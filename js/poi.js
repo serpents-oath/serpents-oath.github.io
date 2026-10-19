@@ -12,6 +12,7 @@ import { animateRig, box } from './models.js';
 import { NAMES, t } from './i18n.js';
 import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
+import { findSite } from './giants.js';
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 99991; };
@@ -1388,6 +1389,62 @@ function planRelics(ctx) {
 // never met one, so now there are many and they are easy to find: one every ~600 m of road (a torch-lit cairn with a
 // ram's skull at the verge, the mouth turned to the road 11-25 m off it), and more out in the hills and the rugged country.
 // Every cave shows on the minimap while she is near it (maps.js) and on the world map once she has passed it.
+// Roy (round 22): Damalis' den, a cave of its own for the giants' quest (giants.js), with a mouth three times any other's.
+// It lies 260-380 m from where the giants will stand (giants.js findSite, from where the story has her see them), on the
+// far side from the road when it can, on dry ground with no water or cliff on the straight way back: she drags the haunch
+// home over it. Planned first, so the other caves keep their distance. g.giantsSite0 tells giants.js where that was.
+const DEN_S = 3, DEN_LV = 46;
+function planDen(ctx, free, make) {
+  const g = ctx.g; let s = null;
+  try { const w = g.story?.giantsWatch?.(); s = w && findSite(w.at, w.ahead); } catch (e) { console.warn('poi: no ground for the giants', e); }
+  if (!s) return null;
+  g.giantsSite0 = { x: s.x, z: s.z, a: s.a };
+  const S = DEN_S, R = PR.rng(7311);
+  // the way home: the straight line to the giants, sampled every ~6 m
+  const path = (x, z) => {
+    const d = Math.hypot(x - s.x, z - s.z), n = Math.ceil(d / 6); let hp = T.heightAt(x, z), worst = 0;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n, px = x + (s.x - x) * k, pz = z + (s.z - z) * k, h = T.heightAt(px, pz);
+      if (T.waterLevelAt(px, pz) > .01 && h < (T.waterLevelAt(px, pz) ?? 0) + .3) return null;
+      if (T.coastDist(px, pz) < 8 || !T.inWorld(px, pz)) return null;
+      worst = Math.max(worst, Math.abs(h - hp) / (d / n)); hp = h;
+    }
+    return worst < .55 ? worst : null;
+  };
+  // the mouth looks back toward the giants (give or take), over flat ground, a big hill rising behind it
+  const hillAt = (x, z, ry) => {
+    const base = T.heightAt(x, z);
+    for (const u of [-9, -4.5, 0, 4.5, 9]) for (const v of [6, 10, 15, 21]) { const [dx, dz] = turn(u, v, ry); if (Math.abs(T.heightAt(x + dx, z + dz) - base) > 1.6) return null; }
+    const Rh = 30 + T.hash2(x, z) * 6, back = Rh * .5 + 2 * (S - 1), near = T.placeList.filter((p) => p.kind !== 'sea' && Math.hypot(p.x - x, p.z - z) < p.r + 30 + Rh * 2);
+    for (let u = -Rh * 1.3; u <= Rh * 1.3; u += 6) for (let v = -back - Rh; v <= 8; v += 6) {
+      if (Math.hypot(u / (Rh * 1.3), (v + back) / Rh) > 1.05 && v < -12) continue;
+      const [dx, dz] = turn(u, v, ry), px = x + dx, pz = z + dz;
+      if (!T.inWorld(px, pz) || T.waterLevelAt(px, pz) > .01 || T.coastDist(px, pz) < 20 || T.roadAt(px, pz) < 10 || T.deckAt(px, pz, true) != null) return null;
+      if (near.some((p) => Math.hypot(p.x - px, p.z - pz) < p.r + 30) || ctx.claimed(px, pz, 2) || ctx.hitsLot(px, pz, 1, 2)) return null;
+    }
+    return { base, H: 15 + T.hash2(z, x) * 3, Rh };
+  };
+  let best = null;
+  for (let i = 0; i < 260; i++) {
+    const far = i < 160, a = far ? s.a + (R() - .5) * 2.4 : R() * TAU, d = 260 + R() * 120; // beyond them first, then anywhere round
+    const x = s.x + Math.sin(a) * d, z = s.z + Math.cos(a) * d;
+    if (free(x, z, 26, 0) == null || !groundOK(x, z, 9, 3)) continue;
+    const wst = path(x, z); if (wst == null) continue;
+    const back = Math.atan2(s.x - x, s.z - z), ry = back + (R() - .5) * .8, hill = hillAt(x, z, ry); if (!hill) continue;
+    const sc = -wst * 40 - Math.abs(d - 310) * .05 - (far ? 0 : 6) - Math.abs(wrapA(ry - back)) * 3;
+    if (!best || sc > best.sc) best = { x, z, ry, hill, sc };
+    if (far && best && i > 30 && best.sc > -9) break; // good enough
+  }
+  if (!best) return null;
+  const { x, z, ry, hill } = best, lots = [];
+  // two skull cairns with torches flank the way in, twice a roadside one's size
+  for (const sx of [-1, 1]) {
+    const [dx, dz] = turn(sx * 9.5, 1.5 * S + 9, ry), vx = x + dx, vz = z + dz;
+    lots.push(addLot(ctx, null, { type: 'caveMarker', args: [sx > 0 ? 1 : 3], x: vx, z: vz, ry: ry + sx * .25, rad: 1.8, s: 2.1, lampR: 14, lampI: 2.6, noPad: true }));
+  }
+  { const [dx, dz] = turn(0, 1.5 * S + 7, ry); g.world.chunks.reserve(x + dx, z + dz, 12); } // no trees in the yard before the mouth
+  return make(x, z, ry, 3, lots, false, hill, { S, id: 'den', seed: 977, den: true, minLv: DEN_LV, name: L('מאורת דמאליס', "Damalis' Den") });
+}
 const CAVE_BIOMES = new Set([T.B.ROCK, T.B.SCRUB, T.B.PINE, T.B.FOREST, T.B.MEADOW, T.B.OLIVE, T.B.DARK, T.B.VOLCANIC, T.B.HEROES]);
 function planCaves(ctx) {
   const g = ctx.g, R = PR.rng(5151), H = T.HALF, B = T.B;
@@ -1422,19 +1479,23 @@ function planCaves(ctx) {
     }
     return null;
   };
-  const make = (x, z, ry, variant, lots, road, hill) => {
-    const n = g.caves.length, seed = 100 + n * 7, [fx, fz] = turn(0, 3.3, ry);
-    T.addCaveHill(x, z, ry, hill.H, hill.Rh); T.addFlat(x + fx, z + fz, 2.8, 6, hill.base); // the hill, a level doorstep
+  // o.S scales the mouth (Damalis' den: 3); o.id, o.name, o.minLv, o.den for a cave of the story's own
+  const make = (x, z, ry, variant, lots, road, hill, o = {}) => {
+    const n = g.caves.length, S = o.S || 1, seed = o.seed ?? 100 + n * 7, id = o.id || 'cave' + n, [fx, fz] = turn(0, 3.3 * S, ry);
+    // a big mouth keeps the hill's own notch (terrain.js, sized for a normal one) buried in its mound, a little behind it
+    { const [bx, bz] = turn(0, -2 * (S - 1), ry); T.addCaveHill(x + bx, z + bz, ry, hill.H, hill.Rh); }
+    T.addFlat(x + fx, z + fz, 2.8 * S, 6 * S, hill.base); // the hill, a level doorstep
     { const [hx, hz] = turn(0, -hill.Rh * .5, ry); ctx.addLot({ x: x + hx, z: z + hz, rad: hill.Rh * .9, type: 'hill' }); } // later lots keep off it
-    lots.unshift(addLot(ctx, null, { type: 'cave', args: [variant, seed], x, z, y: hill.base, ry, rad: 5.5, lampR: 10, noPad: true }));
-    addFeature(g, 'cave' + n, lots, { r: 115 });
-    const [mx, mz] = turn(0, 3.4, ry);
-    const c = { id: 'cave' + n, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: L('מערה', 'Cave'), road };
+    lots.unshift(addLot(ctx, null, { type: 'cave', args: [variant, seed], x, z, y: hill.base, ry, rad: 5.5 * S, s: S, lampR: 10 * S, lampI: S > 1 ? 4 : undefined, noPad: true, cost: COST.cave * S }));
+    addFeature(g, id, lots, { r: 115 + 40 * (S - 1) });
+    const [mx, mz] = turn(0, S > 1 ? 1.5 * S + 4 : 3.4, ry), [ix, iz] = turn(0, S > 1 ? 1.5 * S + 1.2 : 3.4, ry);
+    const c = { id, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: o.name || L('מערה', 'Cave'), road, den: !!o.den, S };
     g.caves.push(c);
-    g.addInteract({ pos: { x: c.x, z: c.z }, r: 2.6, h: 2.4, kind: 'quiet', label: L('להיכנס למערה', 'Enter the cave'), cond: () => !g.world.realm && !!g.interiors,
-      onUse: () => { c.level = Math.max(1, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } });
+    g.addInteract({ pos: { x: x + ix, z: z + iz }, r: S > 1 ? 4.6 : 2.6, h: 2.4 * S, kind: 'quiet', label: o.den ? L('להיכנס למאורה', 'Enter the den') : L('להיכנס למערה', 'Enter the cave'), cond: () => !g.world.realm && !!g.interiors,
+      onUse: () => { c.level = Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } });
     return c;
   };
+  planDen(ctx, free, make);
   // by the roads
   for (const road of T.roads) {
     const P = road.pts; let run = 0, next = 220 + R() * 300;
@@ -1636,8 +1697,8 @@ function treeFeatures(g, prefix, list, r = 140) {
 // ================================================================== chests
 function chestApi(g) {
   const chests = [];
-  const LOCKED = L('נעול. השומרים של התיבה עוד בסביבה, והם לא במצב רוח לחלוק.', "Locked. Its guards are still around, and they're not in a sharing mood.");
-  const UNLOCK = L('קליק. המנעול נכנע.', 'Click. The lock gives up.');
+  const LOCKED = L('נעול. השומרים שלה עוד בסביבה.', 'Locked. Its guards are still around.');
+  const UNLOCK = L('קליק. המנעול נפתח.', 'Click. The lock opens.');
   const HIDDEN = L('תיבה נסתרת', 'Hidden chest');
   g.addChest = (o) => {
     const c = { ...o, opened: !!g.flags['chest_' + o.id], guardsDone: !!g.flags['chestG_' + o.id] || !(o.guards && o.guards.length), spawned: false, foes: [], revealed: false, prop: null };
@@ -1738,10 +1799,10 @@ const TRADE_NAME = {
   weaponsmith: L('מוכר הנשק', 'Weaponsmith'), armourer: L('השריונאי', 'Armourer'), trader: L('הסוחר הנודד', 'Trader'), priest: L('הכוהן', 'Priest'),
 };
 const TRADE_WHERE = {
-  weaponsmith: L('כלי נשק, ליד הנפחייה. קונה גם שלל מהציד.', 'Weapons, by the forge. Also buys what the hunt brings.'),
-  weaponsmithSquare: L('כלי נשק, בכיכר. קונה גם שלל מהציד.', 'Weapons, on the square. Also buys what the hunt brings.'),
-  armourer: L('קסדות, קמעות, שריון ומגפיים, בשוק. קונה גם שלל מהציד.', 'Helms, amulets, armour and boots, at the market. Also buys the hunt.'),
-  trader: L('דברים נדירים תמורת שרידים עתיקים, בקצה השוק.', 'Rare things for ancient relics, at the end of the market.'),
+  weaponsmith: L('כלי נשק, ליד הנפחייה. קונה גם שלל.', 'Weapons, by the forge. Buys loot too.'),
+  weaponsmithSquare: L('כלי נשק, בכיכר. קונה גם שלל.', 'Weapons, on the square. Buys loot too.'),
+  armourer: L('שריון, קסדות, קמעות ומגפיים, בשוק.', 'Armour, helms, amulets and boots, at the market.'),
+  trader: L('דברים נדירים תמורת שרידים, בקצה השוק.', 'Rare things for relics, at the end of the market.'),
   priest: L('כישורים ושיקויים, ליד המקדשון.', 'Skills and draughts, by the shrine.'),
   temple: L('כישורים ושיקויים, בתוך המקדש.', 'Skills and draughts, inside the temple.'),
 };
@@ -1792,152 +1853,149 @@ const tintOf = (S) => TOWN_TINTS[hashStr(S.id + 'tint') % TOWN_TINTS.length];
 
 const LINES = {
   general: [
-    ['יום טוב! הזיתים השנה כבדים, כולם פה מתלהבים.', 'Good day! The olives are heavy this year, everyone here is hyped.'],
-    ['סבתא שלי אומרת שפעם האלים הסתובבו בדרכים האלה. היום רק גובי המסים.', 'My grandma says the gods used to walk these roads. Now it\'s just the tax collectors.'],
-    ['לא שותים מהנחל אחרי החשכה. הנימפות לא אוהבות לחלוק, והן נעלבות מהר.', 'Don\'t drink from the stream after dark. The nymphs hate sharing, and they hold grudges.'],
-    ['תיזהרי מהעיזים. יש להן דעות, והן לא מתביישות להגיד אותן.', 'Mind the goats. They have opinions, and they share them.'],
-    ['אכלת? יש לחם וגבינה אצלנו על השולחן. די, אל תתביישי.', 'Have you eaten? There\'s bread and cheese on our table. Come on, don\'t be shy.'],
-    ['לפני דרך ארוכה, תנסכי קצת יין להרמס. זה לא עולה כלום, והוא זוכר.', 'Pour a splash of wine for Hermes before a long trip. Costs nothing, and he remembers.'],
-    ['אומרים שאבן דרך זוכרת כל מי שנגע בה אי פעם. קצת מצמרר, אבל שימושי.', 'They say a waystone remembers everyone who ever touched it. Bit creepy, very useful.'],
-    ['חג הקציר מתקרב. דמטר הייתה נדיבה במיוחד השנה.', 'Harvest festival\'s coming up. Demeter went full generous mode this year.'],
-    ['את הולכת כמו מישהי שיודעת לאן. זה נדיר פה, תאמיני לי.', 'You walk like someone who knows where she\'s going. Rare around here, trust me.'],
-    ['זרים מביאים חדשות, או צרות. ואת, מה את מביאה?', 'Strangers bring news or trouble. Which one are you?'],
-    ['שוב שודדים בדרך הצפונית. אם אפשר, תלכי ביום. למה לחפש צרות?', 'Bandits on the north road again. Travel by day if you can. Why look for drama?'],
-    ['פעם ראיתי קנטאור. טוב, את החצי האחורי שלו. הוא בדיוק הלך.', 'I saw a centaur once. Well, the back half. It was leaving.'],
-    ['כל ילד פה מכיר את הסיפור של פרסאוס. רובם מבלבלים את הסוף.', 'Every kid here knows the Perseus story. Most of them mess up the ending.'],
-    ['אף פעם אל תסמכי על משיט שמחייך. תשלמי לו, אבל תשאירי עין פתוחה.', 'Never trust a smiling ferryman. Pay him, but keep one eye open.'],
-    ['בן דוד שלי נשבע שראה איש מאבן הולך בין ערביים. הוא גם נשבע שהוא יודע לרקוד.', 'My cousin swears he saw a stone man walking at dusk. He also swears he can dance.'],
-    ['שקט היום. ככה זה צריך להיות. אל תהרסי לי.', 'Quiet today. That\'s how I like it. Don\'t ruin it.'],
-    ['רעמים מעל ההרים ואין ענן בשמיים. זאוס שוב במצב רוח.', 'Thunder over the mountains and not a cloud in sight. Zeus is in a mood again.'],
-    ['אם את יוצאת לדרך, תעירי את אבני הדרך. הן יחזירו אותך הביתה בשנייה.', 'If you\'re heading out, wake the waystones. They\'ll zip you back home.'],
-    ['ינשופים מקננים במקדש. אומרים שאתנה משגיחה. או שהם פשוט אוהבים את הנוף.', 'Owls are nesting in the temple. Athena\'s watching, they say. Or they just like the view.'],
-    ['בכיכר מחלקים תאנים בערב. תבואי לפני הילדים, הם בלי רחמים.', 'They hand out figs on the square in the evening. Beat the kids there, they\'re ruthless.'],
-    ['מישהו שוב גנב את האמפורה של השכן. כל שנה אותו סיפור, כבר ממש מסורת.', 'Someone nicked the neighbour\'s amphora again. Same thing every year. It\'s basically tradition now.'],
-    ['הכלבים נבחו כל הלילה על הגבעה. משהו עבר שם, או שהם סתם עושים דרמות.', 'The dogs barked at the hill all night. Something passed up there, or they\'re just drama queens.'],
-    ['ראית את לוח המשימות בכיכר? תמיד מישהו פה איבד משהו.', 'Seen the quest board on the square? Someone around here has always lost something.'],
-    ['השכנה שלי מתעקשת שהיא צאצאית של הרקלס. כולם פה צאצאים של הרקלס, מותק.', 'My neighbour insists she\'s descended from Heracles. Everyone here is, honey.'],
-    ['יאללה, עוד יום, עוד אמפורה. ככה זה פה.', 'Another day, another amphora. That\'s life here.'],
-    ['אם תראי חמור בלי בעלים, הוא שלי. הוא לא בורח, הוא "מטייל".', 'If you see a donkey with no owner, he\'s mine. He doesn\'t run away, he "travels".'],
-    ['הפילוסופים באתונה מתווכחים על משמעות החיים. אנחנו פה מתווכחים על משמעות הגבינה.', 'In Athens the philosophers argue about the meaning of life. Here we argue about cheese.'],
-    ['שמעתי שיש מפלצות שמפחדות מאש. שמעתי גם שיש כאלה שלא. אז... בהצלחה.', 'I heard some monsters fear fire. I also heard some don\'t. So... good luck.'],
-    ['בכל פעם שמישהו אומר "מה כבר יכול לקרות", צץ קיקלופ. סתם. בערך.', 'Every time someone says "what could go wrong", a cyclops shows up. Kidding. Mostly.'],
-    ['האמת, הדרכים פה ארוכות. תמלאי מים, ותודי לי אחר כך.', 'Honestly, the roads here are long. Fill your waterskin, thank me later.'],
-    ['הבן שלי רוצה להיות גיבור. אמרתי לו קודם שיסדר את החדר.', 'My son wants to be a hero. I told him to tidy his room first.'],
-    ['אצלנו בכפר יש שתי עונות: עונת הזיתים ועונת התלונות על הזיתים.', 'Our village has two seasons: olive season and complaining-about-olives season.'],
+    ['יום טוב! הזיתים השנה כבדים.', 'Good day! The olives are heavy this year.'],
+    ['סבתא שלי אומרת שפעם האלים הלכו בדרכים האלה.', 'My grandma says the gods once walked these roads.'],
+    ['לא שותים מהנחל אחרי החשכה. הנימפות לא אוהבות לחלוק.', "Don't drink from the stream after dark. The nymphs don't like to share."],
+    ['תיזהרי מהעיזים. יש להן דעות.', 'Mind the goats. They have opinions.'],
+    ['אכלת? יש לחם וגבינה על השולחן. אל תתביישי.', "Have you eaten? There's bread and cheese on the table. Don't be shy."],
+    ['לפני דרך ארוכה, טיפת יין להרמס. הוא זוכר.', 'Before a long trip, a drop of wine for Hermes. He remembers.'],
+    ['אומרים שאבן דרך זוכרת כל מי שנגע בה.', 'They say a waystone remembers everyone who touched it.'],
+    ['חג הקציר מתקרב. דמטר הייתה נדיבה השנה.', "Harvest festival's coming. Demeter was generous this year."],
+    ['את הולכת כמו מישהי שיודעת לאן.', "You walk like someone who knows where she's going."],
+    ['זרים מביאים חדשות. מה את מביאה?', 'Strangers bring news. What do you bring?'],
+    ['שוב שודדים בדרך הצפונית. עדיף ללכת ביום.', 'Bandits on the north road again. Better travel by day.'],
+    ['פעם ראיתי קנטאור. טוב, את החצי האחורי שלו.', 'I saw a centaur once. Well, the back half.'],
+    ['כל ילד פה מכיר את הסיפור של פרסאוס.', 'Every child here knows the tale of Perseus.'],
+    ['בן דוד שלי נשבע שראה איש מאבן הולך בין ערביים.', 'My cousin swears he saw a stone man walking at dusk.'],
+    ['שקט היום. ככה אני אוהב.', "Quiet today. That's how I like it."],
+    ['רעמים מעל ההרים ואין ענן. זאוס במצב רוח.', "Thunder over the hills and not a cloud. Zeus is in a mood."],
+    ['יוצאת לדרך? תעירי את אבני הדרך, הן יחזירו אותך הביתה.', "Heading out? Wake the waystones, they'll bring you home."],
+    ['ינשופים מקננים במקדש. אתנה משגיחה עלינו.', "Owls are nesting in the temple. Athena's watching over us."],
+    ['בערב מחלקים תאנים בכיכר. תבואי מוקדם.', 'They hand out figs on the square in the evening. Come early.'],
+    ['הכלבים נבחו כל הלילה על הגבעה. משהו עבר שם.', 'The dogs barked at the hill all night. Something passed by.'],
+    ['ראית את לוח המשימות בכיכר? תמיד מישהו צריך עזרה.', 'Seen the quest board on the square? Someone always needs help.'],
+    ['השכנה שלי בטוחה שהיא צאצאית של הרקלס.', "My neighbour's sure she's descended from Heracles."],
+    ['עוד יום, עוד אמפורה.', 'Another day, another amphora.'],
+    ['ראית חמור בלי בעלים? הוא שלי. הוא אוהב לטייל.', 'Seen a donkey with no owner? Mine. He likes to wander.'],
+    ['באתונה מתווכחים על משמעות החיים. פה, על גבינה.', 'In Athens they argue about the meaning of life. Here, about cheese.'],
+    ['יש מפלצות שמפחדות מאש. לא כולן. בהצלחה.', 'Some monsters fear fire. Not all. Good luck.'],
+    ['הדרכים פה ארוכות. תמלאי מים.', 'The roads here are long. Fill your waterskin.'],
+    ['הבן שלי רוצה להיות גיבור. קודם שיסדר את החדר.', 'My son wants to be a hero. First he can tidy his room.'],
+    ['יש לנו שתי עונות: זיתים, ותלונות על הזיתים.', 'We have two seasons: olives, and talking about olives.'],
   ],
   coast: [
-    ['הים עצבני היום. הדייגים מתפללים פעמיים לפני שזורקים רשת.', 'The sea\'s cranky today. The fishers pray twice before every cast.'],
-    ['מריחה? מלח ואורן. ככה מריח בית.', 'Smell that? Salt and pine. That\'s what home smells like.'],
-    ['ספינה נכנסה לנמל בשבוע שעבר עם מפרשים קרועים ובלי צוות. אף אחד לא נוגע בה. אבל ממש אף אחד.', 'A ship drifted in last week with torn sails and no crew. Nobody touches it. Like, nobody.'],
-    ['יש לך סירה? תשמרי על החוף בטווח ראייה ומטבע מתחת ללשון. ליתר ביטחון.', 'Got a boat? Keep the coast in sight and a coin under your tongue. Just in case.'],
-    ['השחפים פה גונבים פיתות מהיד. זה לא אישי, זה עסקים.', 'The gulls here snatch bread right out of your hand. It\'s not personal, it\'s business.'],
-    ['הגלים זורקים לחוף דברים מוזרים אחרי סערה. פעם מצאתי סנדל של מישהו מפורסם. כנראה.', 'The waves wash up weird stuff after a storm. Once I found a famous person\'s sandal. Probably.'],
-    ['תבואי לרציף בשקיעה. הנוף? מהמם.', 'Come down to the dock at sunset. The view? Unreal.'],
+    ['הים סוער היום. הדייגים מתפללים פעמיים.', 'The sea is rough today. The fishers pray twice.'],
+    ['מריחה? מלח ואורן. ככה מריח בית.', 'Smell that? Salt and pine. That is home.'],
+    ['ספינה בלי צוות נכנסה לנמל בשבוע שעבר. אף אחד לא נוגע בה.', 'A ship with no crew drifted in last week. Nobody touches it.'],
+    ['יש לך סירה? תשמרי על החוף בטווח ראייה.', 'Got a boat? Keep the coast in sight.'],
+    ['השחפים פה גונבים לחם מהיד.', 'The gulls here snatch bread from your hand.'],
+    ['אחרי סערה הגלים זורקים לחוף דברים מוזרים.', 'After a storm the waves wash up strange things.'],
+    ['תבואי לרציף בשקיעה. הנוף יפהפה.', 'Come to the dock at sunset. The view is lovely.'],
   ],
   inland: [
-    ['החיטה יצאה עבה השנה. אפילו העורבים השמינו.', 'The wheat came in thick this year. Even the crows got chubby.'],
-    ['הרועים שוב ראו אורות על הגבעה. אף אחד לא עולה לבדוק. עצלנים או חכמים, תחליטי את.', 'The shepherds saw lights on the hill again. Nobody goes up to check. Lazy or smart, you decide.'],
-    ['רוחות הנהר נעלבות כשאנשים שוכחים מנחות. ואז, פתאום, אין מים. מקרה? לא נראה לי.', 'River spirits get offended when people skip offerings. Then suddenly, no water. Coincidence? Don\'t think so.'],
-    ['פה רחוק מהים, אז כל הדגים מגיעים מיובשים. וגם הבדיחות.', 'We\'re far from the sea, so the fish arrive dried. The jokes too.'],
-    ['הדבורים השנה במצב רוח מצוין. הדבש? אש.', 'The bees are in a great mood this year. The honey? Fire.'],
+    ['החיטה יצאה עבה השנה. אפילו העורבים השמינו.', 'The wheat came in thick this year. Even the crows got plump.'],
+    ['הרועים שוב ראו אורות על הגבעה.', 'The shepherds saw lights on the hill again.'],
+    ['רוחות הנהר נעלבות כששוכחים מנחות.', 'River spirits take offence when we forget offerings.'],
+    ['פה רחוק מהים, אז הדגים מגיעים מיובשים.', "We're far from the sea, so the fish come dried."],
+    ['הדבורים במצב רוח טוב השנה. הדבש מצוין.', "The bees are happy this year. The honey's wonderful."],
   ],
   night: [
-    ['לא כדאי להסתובב בשעה כזאת. לחושך יש שיניים לאחרונה.', 'You shouldn\'t be out this late. The dark\'s got teeth lately.'],
-    ['גם לך אין שינה? הכלבים לא מפסיקים ליילל.', 'Can\'t sleep either? The dogs won\'t stop howling.'],
-    ['תישארי ליד המנורות. מה שמסתובב בלילה לא סובל אש.', 'Stay near the lamps. Whatever walks at night can\'t stand fire.'],
-    ['בלילה המפלצות חזקות יותר. אבל גם נותנות יותר ניסיון. סתם שתדעי.', 'Monsters hit harder at night. They also give more experience. Just saying.'],
-    ['ששש. אמא שלי ישנה, ואם היא תתעורר, זה יהיה מסוכן יותר מכל זאב.', 'Shh. My mum\'s asleep, and if she wakes up it\'s scarier than any wolf.'],
+    ['מאוחר להסתובב. לחושך יש שיניים לאחרונה.', "It's late to be out. The dark has teeth lately."],
+    ['גם לך אין שינה? הכלבים לא מפסיקים ליילל.', "Can't sleep either? The dogs won't stop howling."],
+    ['תישארי ליד המנורות. מה שמסתובב בלילה שונא אש.', 'Stay near the lamps. What walks at night hates fire.'],
+    ['בלילה המפלצות חזקות יותר, וגם נותנות יותר ניסיון.', 'Monsters hit harder at night, and teach you more.'],
+    ['ששש. אמא שלי ישנה.', "Shh. My mum's asleep."],
   ],
   smith: [
-    ['תביאי לי ארד, ואעשה לך משהו ששר כשהוא חותך.', 'Bring me bronze and I\'ll make you something that sings when it cuts.'],
-    ['גם הפייסטוס היה נפח. צולע, לא הכי יפה, והטוב מכולם. מודל לחיקוי.', 'Hephaestus was a smith too. Limped, not the prettiest, best of them all. Goals.'],
-    ['הלהב שלך עבר הרבה, רואים. תשמני אותו, הוא יגיד תודה.', 'That blade\'s been through a lot, I can tell. Oil it, it\'ll thank you.'],
-    ['ברזל לוהט לא משקר. אנשים כן.', 'Hot iron doesn\'t lie. People do.'],
-    ['אל תעמדי קרוב מדי לסדן. ניצוצות לא שואלים לשלומך.', 'Don\'t stand too close to the anvil. Sparks don\'t ask how you\'re doing.'],
-    ['כל לקוח רוצה "משהו כמו של אכילס". תשמעי, אכילס היה צריך מגפיים טובים יותר.', 'Every customer wants "something like Achilles had". Mate, Achilles needed better boots.'],
+    ['תביאי ארד, ואעשה לך להב ששר.', "Bring me bronze and I'll make you a blade that sings."],
+    ['גם הפייסטוס היה נפח, והטוב מכולם.', 'Hephaestus was a smith too, the best of them all.'],
+    ['הלהב שלך עבר הרבה. תשמני אותו.', "Your blade's seen a lot. Oil it."],
+    ['ברזל לוהט לא משקר.', "Hot iron doesn't lie."],
+    ['לא קרוב מדי לסדן. ניצוצות.', 'Not too close to the anvil. Sparks.'],
+    ['כולם רוצים "משהו כמו של אכילס". אני עושה טוב יותר.', 'Everyone wants "something like Achilles had". I make better.'],
   ],
   fisher: [
-    ['הרשתות עלו ריקות, ואחר כך מלאות צלופחים שחורים. סימן רע.', 'The nets came up empty, then full of black eels. Bad vibes.'],
-    ['אף פעם לא שורקים בסירה. קוראים לרוח, והרוח אף פעם לא באה לבד.', 'Never whistle on a boat. You\'ll call the wind, and the wind never comes alone.'],
-    ['מעבר לכף המים מסתובבים במעגלים. תתרחקי משם, ברצינות.', 'Out past the point the water spins in circles. Stay away, seriously.'],
-    ['הטונה שוחה דרומה. עונה טובה, אם הים ייתן לנו לשמור עליה.', 'The tuna are running south. Good season, if the sea lets us keep it.'],
-    ['הדג הכי גדול שתפסתי? הוא ברח. אבל הוא היה בגודל של סירה, באמת.', 'Biggest fish I ever caught? It got away. But it was boat-sized, I swear.'],
-    ['פוסידון נותן ופוסידון לוקח. בעיקר לוקח, אם לומר את האמת.', 'Poseidon gives and Poseidon takes. Mostly takes, to be honest.'],
+    ['הרשתות עלו מלאות צלופחים שחורים. סימן רע.', 'The nets came up full of black eels. A bad sign.'],
+    ['לא שורקים בסירה. זה קורא לרוח.', "Never whistle on a boat. It calls the wind."],
+    ['מעבר לכף המים מסתובבים במעגלים. תתרחקי.', 'Past the point the water spins in circles. Keep away.'],
+    ['הטונה שוחה דרומה. עונה טובה.', 'The tuna are running south. A good season.'],
+    ['הדג הכי גדול שתפסתי? ברח. בגודל של סירה, באמת.', 'My biggest fish? Got away. Boat-sized, truly.'],
+    ['פוסידון נותן ופוסידון לוקח.', 'Poseidon gives and Poseidon takes.'],
   ],
   shepherd: [
-    ['איבדתי החודש שתי כבשים לזאבים. או למשהו גדול יותר. לא בדקתי.', 'Lost two ewes to wolves this month. Or to something bigger. Didn\'t check.'],
-    ['פאן מנגן בגבעות בצהריים. אם את שומעת חליל, אל תלכי אחריו. סתם, תעשי מה שבא לך.', 'Pan plays in these hills at noon. If you hear pipes, don\'t follow. Or do, I\'m not your mum.'],
-    ['כבשים מרגישות סערה לפני שהשמיים יודעים עליה. הן מטאורולוגיות מעולות.', 'Sheep feel a storm before the sky knows. Excellent meteorologists.'],
-    ['ספרתי את הכבשים שלוש פעמים ונרדמתי פעמיים. זה עובד.', 'Counted the sheep three times and fell asleep twice. It works.'],
-    ['העיז הזאת? היא הבוסית פה. אני רק כוח עזר.', 'That goat? She\'s the boss. I just work for her.'],
+    ['איבדתי החודש שתי כבשים לזאבים. או למשהו גדול יותר.', 'Lost two ewes to wolves this month. Or something bigger.'],
+    ['פאן מנגן בגבעות בצהריים. אם תשמעי חליל, תיזהרי.', 'Pan plays in these hills at noon. If you hear pipes, take care.'],
+    ['כבשים מרגישות סערה לפני השמיים.', 'Sheep feel a storm before the sky does.'],
+    ['ספרתי את הכבשים ונרדמתי. זה עובד.', 'Counted the sheep and fell asleep. It works.'],
+    ['העיז הזאת היא הבוסית פה.', "That goat's the boss here."],
   ],
   merchant: [
-    ['תאנים מכיוס, שמן מאטיקה, כדים מקורינתוס! להסתכל, לא לגעת.', 'Figs from Chios, oil from Attica, jars from Corinth! Look, don\'t touch.'],
-    ['כסף זה כסף, מותק. גם האלים לוקחים מנחות.', 'Coin is coin, darling. Even the gods take offerings.'],
-    ['המסחר דליל מאז שהדרכים נהיו מסוכנות. תביאי חברות, יש הנחה.', 'Trade\'s been slow since the roads got dangerous. Bring friends, I\'ll do a discount.'],
-    ['זה? מקורי לגמרי. ישר מטרויה. אל תשאלי שאלות.', 'This? Totally authentic. Straight from Troy. Don\'t ask questions.'],
-    ['המבצע של היום: שני כדים במחיר של שניים. מה, זה לא מבצע?', 'Today\'s deal: two jars for the price of two. What, that\'s not a deal?'],
+    ['תאנים מכיוס, שמן מאטיקה, כדים מקורינתוס!', 'Figs from Chios, oil from Attica, jars from Corinth!'],
+    ['גם האלים לוקחים מנחות, מותק.', 'Even the gods take offerings, dear.'],
+    ['המסחר דליל מאז שהדרכים נהיו מסוכנות.', "Trade's been slow since the roads got dangerous."],
+    ['זה? ישר מטרויה. כמעט.', 'This? Straight from Troy. Almost.'],
+    ['המבצע של היום: שני כדים במחיר של שניים!', "Today's deal: two jars for the price of two!"],
   ],
   priest: [
     ['תשאירי קצת דבש במקדשון. האלים שמים לב לדברים קטנים.', 'Leave a little honey at the shrine. The gods notice small things.'],
-    ['העשן עלה עקום בקורבן של הבוקר. משהו לא מסתדר בעולם.', 'The smoke rose crooked at this morning\'s sacrifice. Something\'s off in the world.'],
-    ['כל שבועה נשמעת, ילדה. כל אחת ואחת. אז תבחרי את המילים בזהירות.', 'Every oath is heard, kid. Every single one. So choose your words.'],
-    ['אנשים מתפללים לזאוס על גשם ואז מתלוננים על בוץ. תחליטו.', 'People pray to Zeus for rain, then complain about mud. Pick one.'],
-    ['המנחה הכי טובה? תודה כנה. והעוגות של השכנה, גם כן.', 'Best offering? Honest thanks. And the neighbour\'s cakes, those too.'],
+    ['העשן עלה עקום הבוקר. משהו לא בסדר בעולם.', "The smoke rose crooked this morning. Something's wrong in the world."],
+    ['כל שבועה נשמעת, ילדה. בחרי מילים בזהירות.', 'Every oath is heard, child. Choose your words with care.'],
+    ['מתפללים לגשם ואז מתלוננים על הבוץ.', 'We pray for rain, then grumble about mud.'],
+    ['המנחה הכי טובה? תודה כנה.', 'The best offering? Honest thanks.'],
   ],
   elder: [
-    ['כשהייתי צעיר, האורקל ענתה תשובות ישירות. היום רק חידות. הנוער של היום...', 'When I was young the Oracle gave straight answers. Now it\'s all riddles. Kids these days.'],
-    ['הכפר הזה עמד פה לפני החומות של טרויה, ויעמוד גם אחרינו.', 'This village was here before the walls of Troy, and it\'ll be here after us.'],
-    ['תכבדי את הדרכים הישנות. ידיים טובות משלנו סללו אותן.', 'Respect the old roads. Better hands than ours laid them.'],
-    ['יש לך את המבט של אמא שלך. לא, אף פעם לא פגשתי אותה. אבל יש לך אותו.', 'You\'ve got your mother\'s look. No, never met her. But you\'ve got it.'],
-    ['בגילי כבר לא רצים אחרי מפלצות. נותנים לצעירות לעשות את זה ומספרים על זה סיפורים.', 'At my age you don\'t chase monsters. You let the young ones do it, then tell stories about it.'],
-    ['אם יש לך רגע, קפצי לבקר. תמיד יש פה מישהו שצריך עזרה.', 'If you\'ve got a sec, stop by. Someone here always needs a hand.'],
+    ['כשהייתי צעיר, האורקל ענתה ישר. היום רק חידות.', 'When I was young the Oracle answered plainly. Now, only riddles.'],
+    ['הכפר הזה עמד פה לפני חומות טרויה.', 'This village stood here before the walls of Troy.'],
+    ['תכבדי את הדרכים הישנות. ידיים טובות סללו אותן.', 'Respect the old roads. Good hands laid them.'],
+    ['יש לך מבט של מישהי שאוהבים אותה.', 'You have the look of someone who is loved.'],
+    ['בגילי נותנים לצעירות לרדוף מפלצות, ומספרים עליהן סיפורים.', 'At my age you let the young chase monsters, then tell the tales.'],
+    ['קפצי לבקר מתי שתרצי. תמיד מישהו פה צריך עזרה.', "Drop by any time. Someone here always needs a hand."],
   ],
 };
 // a line or two that only makes sense in one place
 const PLACE_LINES = {
-  elaia: [['Rain? בטח, כולם מכירים את Rain. תחזירי אותו הביתה, טוב?', 'Rain? Sure, everyone knows Rain. Bring him home, okay?']],
-  athenai: [['באתונה יש פילוסוף בכל פינה. תשאלי אחד מה השעה ותקבלי הרצאה.', 'Athens has a philosopher on every corner. Ask one the time and you get a lecture.']],
-  piraeus: [['הנמל של אתונה. כל מה שמגיע לעיר עובר פה קודם. כולל רכילות.', 'Athens\' harbour. Everything bound for the city passes through here first. Gossip included.']],
-  korinthos: [['קורינתוס: כדים, מסחר, ובעיקר אנשים שמוכרים לך כדים.', 'Corinth: jars, trade, and mostly people selling you jars.']],
-  sparta: [['כן.', 'Yes.'], ['בספרטה לא מדברים הרבה. זה היה המשפט של השבוע.', 'In Sparta we don\'t talk much. That was my sentence for the week.']],
-  delphoi: [['התור לאורקל ארוך. תביאי כריך.', 'The line for the Oracle is long. Bring a sandwich.']],
-  thebai: [['מאז הספינקס, אף אחד פה לא אוהב חידות. ממש טראומה קולקטיבית.', 'Since the Sphinx, nobody here likes riddles. Collective trauma, honestly.']],
-  larisa: [['לריסה, עיר הסוסים. הסוסים פה חכמים יותר מחצי מהאנשים.', 'Larisa, city of horses. The horses here are smarter than half the people.']],
-  olympia: [['פה מתאמנים לאולימפיאדה. אני? מתאמן בלשבת ולהסתכל.', 'People train for the Games here. Me? I train at sitting and watching.']],
-  knossos: [['המבוך? אף אחד לא מדבר על המבוך. טוב, חוץ מהמדריכים.', 'The Labyrinth? Nobody talks about the Labyrinth. Well, except the tour guides.']],
+  elaia: [['Rain? כולם מכירים את Rain. תחזירי אותו הביתה.', 'Rain? Everyone knows Rain. Bring him home.']],
+  athenai: [['באתונה יש פילוסוף בכל פינה.', 'Athens has a philosopher on every corner.']],
+  piraeus: [['כל מה שמגיע לאתונה עובר פה קודם. גם רכילות.', 'Everything bound for Athens passes here first. Gossip too.']],
+  korinthos: [['קורינתוס: כדים, מסחר, ועוד כדים.', 'Corinth: jars, trade, and more jars.']],
+  sparta: [['כן.', 'Yes.'], ['בספרטה לא מדברים הרבה.', "In Sparta we don't talk much."]],
+  delphoi: [['התור לאורקל ארוך. תביאי אוכל.', 'The line for the Oracle is long. Bring food.']],
+  thebai: [['מאז הספינקס, אף אחד פה לא אוהב חידות.', 'Since the Sphinx, nobody here likes riddles.']],
+  larisa: [['לריסה, עיר הסוסים. הסוסים פה חכמים.', 'Larisa, city of horses. Clever horses, too.']],
+  olympia: [['פה מתאמנים לאולימפיאדה.', 'People train for the Games here.']],
+  knossos: [['המבוך? פה לא מדברים עליו.', "The Labyrinth? We don't talk about it here."]],
   mykonos: [['מיקונוס: רוח, טחנות, ועוד רוח.', 'Mykonos: wind, windmills, and more wind.']],
-  naxos: [['דיוניסוס עשה פה מסיבה בשבוע שעבר. האי עוד לא התאושש.', 'Dionysus threw a party here last week. The island hasn\'t recovered.']],
-  hephaistia: [['האי של הנפח. אם משהו מתפוצץ, זה כנראה בכוונה.', 'The smith\'s island. If something explodes, it\'s probably on purpose.']],
-  ithaca: [['המלך שלנו יצא לטיול קצר. לפני עשר שנים. הוא יחזור, הוא תמיד חוזר.', 'Our king went on a short trip. Ten years ago. He\'ll be back, he always is.']],
-  iolkos: [['מכאן יצאה הארגו. כל תייר שני רוצה להצטלם ליד הרציף.', 'The Argo sailed from here. Every other tourist wants a selfie with the pier.'],
-    ['גיזת הזהב? אם היה לי חוט אחד ממנה, הייתי פורש לגמלאות.', 'The Golden Fleece? If I had one thread of it, I\'d retire.']],
-  pella: [['פה בצפון קר, אבל האנשים חמים. טוב, חלק.', 'Up north it\'s cold, but the people are warm. Well, some of them.']],
-  kastoria: [['באגם יש מפלצת. או בול עץ. תלוי את מי שואלים.', 'There\'s a monster in the lake. Or a log. Depends who you ask.']],
-  kerkyra: [['מדי פעם נשטף פה לחוף איזה בחור שטוען שהוא מלך. אנחנו מגישים לו מרק.', 'Every now and then some guy washes up claiming he\'s a king. We serve him soup.']],
-  trikka: [['אסקלפיוס נולד פה, אז כולם פה חושבים שהם רופאים.', 'Asclepius was born here, so everyone here thinks they\'re a doctor.']],
-  naupaktos: [['במספנה בונים ספינות כל היום. ואז מתווכחים מי ישוט בהן ראשון.', 'At the yard they build ships all day. Then argue about who sails first.']],
-  stymphalos: [['הציפורים פה? הרקלס כבר גירש אותן פעם. הן חזרו. כרגיל.', 'The birds here? Heracles chased them off once. They came back. Classic.']],
-  epidauros: [['פה באים להתרפא. ולפעמים גם לתיאטרון, אם הרופא ממליץ.', 'People come here to heal. And sometimes to the theatre, doctor\'s orders.']],
-  gytheion: [['הנמל של ספרטה. פה מותר לדבר יותר משלוש מילים. בקושי.', 'Sparta\'s port. Here you\'re allowed more than three words. Barely.']],
-  chios: [['מסטיק מכיוס, הכי טוב בעולם. לועסים ומרגישים עשירים.', 'Chios mastic, best in the world. Chew it and feel rich.']],
-  kos: [['פה לומדים רפואה. אם תתעלפי, לפחות תתעלפי במקום הנכון.', 'People study medicine here. If you faint, at least you\'ll faint in the right place.']],
-  zakros: [['הארמון פה קטן יותר מקנוסוס. אבל עם נוף לים, אז מי צוחק עכשיו.', 'Our palace is smaller than Knossos. But it\'s got a sea view, so who\'s laughing now.']],
+  naxos: [['דיוניסוס עשה פה מסיבה בשבוע שעבר. האי עוד מתאושש.', 'Dionysus threw a party here last week. The island is still recovering.']],
+  hephaistia: [['האי של הנפח. אם משהו מתפוצץ, זה בכוונה.', "The smith's island. If something explodes, it's on purpose."]],
+  ithaca: [['המלך שלנו יצא לטיול קצר לפני עשר שנים. הוא יחזור.', "Our king left on a short trip ten years ago. He'll be back."]],
+  iolkos: [['מכאן יצאה הארגו.', 'The Argo sailed from here.'],
+    ['גיזת הזהב? חוט אחד ממנה, והייתי פורש.', "The Golden Fleece? One thread of it and I'd retire."]],
+  pella: [['פה בצפון קר, אבל האנשים חמים.', "It's cold up north, but the people are warm."]],
+  kastoria: [['באגם יש מפלצת. או בול עץ.', "There's a monster in the lake. Or a log."]],
+  kerkyra: [['מדי פעם נשטף לחוף מישהו שטוען שהוא מלך. אנחנו מגישים לו מרק.', 'Now and then a man washes up saying he is a king. We give him soup.']],
+  trikka: [['אסקלפיוס נולד פה. כולם פה קצת רופאים.', "Asclepius was born here. We're all a bit of a doctor."]],
+  naupaktos: [['במספנה בונים ספינות כל היום.', 'At the yard they build ships all day.']],
+  stymphalos: [['הרקלס גירש פעם את הציפורים. הן חזרו.', 'Heracles chased the birds off once. They came back.']],
+  epidauros: [['פה באים להתרפא, ולפעמים לתיאטרון.', 'People come here to heal, and sometimes for the theatre.']],
+  gytheion: [['הנמל של ספרטה. פה מדברים קצת יותר.', "Sparta's port. Here we talk a little more."]],
+  chios: [['מסטיק מכיוס, הכי טוב בעולם.', 'Chios mastic, the best in the world.']],
+  kos: [['פה לומדים רפואה. מקום טוב להתעלף בו.', 'People study medicine here. A good place to faint.']],
+  zakros: [['הארמון שלנו קטן מקנוסוס, אבל עם נוף לים.', 'Our palace is smaller than Knossos, but it has a sea view.']],
 };
 const LANDMARK_LINES = {
-  library: [['מעל דלפי, מתחת למקדש של אפולו, יש ספרייה שאף אחד לא זוכר מי בנה. וגם לא מי שילם.', 'Above Delphi, under Apollo\'s temple, there\'s a library nobody remembers building. Or paying for.'],
-    ['מלומדים הלכו לחפש את הספרייה הישנה ליד דלפי. הספרים חזרו. המלומדים פחות.', 'Scholars went looking for the old library near Delphi. The books came back. The scholars, less so.']],
-  omphalos: [['בדלפי מונחת האבן של טבור העולם, במקום שבו נפגשו שני הנשרים של זאוס. אנשים מצטלמים איתה.', 'At Delphi lies the stone at the navel of the world, where Zeus\'s two eagles met. People take selfies with it.']],
-  labyrinth: [['בקנוסוס לא מדברים על המבוך. אפילו לא באור יום. במיוחד לא באור יום.', 'In Knossos nobody talks about the Labyrinth. Not even in daylight. Especially not in daylight.'],
-    ['אומרים שמתחת לקנוסוס שומעים געייה בלילות ירח מלא. לא, זו לא פרה.', 'They say you can hear a bellow under Knossos on full-moon nights. No, it\'s not a cow.']],
-  olympus: [['ביום בהיר רואים שלג על האולימפוס. אף אחד לא מטפס לשם. אף אחד שפוי, לפחות.', 'On a clear day you can see snow on Olympus. Nobody climbs it. Nobody sane, anyway.']],
-  hesperides: [['מלחים מספרים על גן בקצה המערבי של העולם, עם תפוחים מזהב. נשמע כמו תוכנית חיסכון.', 'Sailors talk about a garden at the western edge of the world with golden apples. Sounds like a pension plan.']],
-  gorgon: [['יש אי בים מלא פסלים. אף אחד לא פיסל אותם. תחשבי על זה רגע.', 'There\'s an island out at sea full of statues. Nobody carved them. Sit with that.']],
-  noreturn: [['ספינות שמפליגות לאי הלבן לא חוזרות. השם שלו די מסגיר את זה.', 'Ships that sail for the white island don\'t come back. The name is kind of a spoiler.']],
-  whirlpool: [['הליקה טבעה במפרץ בלילה אחד. עכשיו המים שם מסתובבים כמו אבן ריחיים. לא מקום לשחייה.', 'Helike sank under the gulf in one night. Now the water spins like a millstone. Not a swimming spot.']],
-  temple: [['מקדש אתנה על דרך הגבעה. לפסל שלה אין פנים. תשאלי את הכוהנת למה, יש לה תשובה ארוכה.', 'The Temple of Athena sits on the hill road. Her statue has no face. Ask the priestess why, she has a long answer.']],
-  heroes: [['אחרי המקדש, הגיבורים המתים עומדים לאורך הדרך. אל תעצרי לקרוא שמות. באמת.', 'Past the temple, the dead heroes line the road. Don\'t stop to read the names. Really.']],
-  acheron: [['איפה שהנהרות השחורים נפגשים, המתים עומדים בתור למעבורת. גם שם יש תורים.', 'Where the black rivers meet, the dead queue for the ferry. Even there, queues.']],
+  library: [['מעל דלפי, מתחת למקדש אפולו, יש ספרייה שאיש לא זוכר מי בנה.', "Above Delphi, under Apollo's temple, is a library no one remembers building."],
+    ['מלומדים הלכו לחפש את הספרייה ליד דלפי. רק הספרים חזרו.', 'Scholars went looking for the library near Delphi. Only the books came back.']],
+  omphalos: [['בדלפי מונחת אבן טבור העולם, איפה שנפגשו הנשרים של זאוס.', "At Delphi lies the navel stone of the world, where Zeus's eagles met."]],
+  labyrinth: [['בקנוסוס לא מדברים על המבוך, גם לא באור יום.', 'In Knossos nobody speaks of the Labyrinth, not even by day.'],
+    ['בלילות ירח מלא שומעים געייה מתחת לקנוסוס.', 'On full-moon nights you can hear a bellow under Knossos.']],
+  olympus: [['ביום בהיר רואים שלג על האולימפוס. אף אחד לא מטפס לשם.', 'On a clear day you can see snow on Olympus. Nobody climbs it.']],
+  hesperides: [['מלחים מספרים על גן בקצה המערבי של העולם, עם תפוחי זהב.', 'Sailors tell of a garden at the western edge of the world, with golden apples.']],
+  gorgon: [['יש אי בים מלא פסלים. אף אחד לא פיסל אותם.', "There's an island full of statues. Nobody carved them."]],
+  noreturn: [['ספינות שמפליגות לאי הלבן לא חוזרות.', "Ships that sail for the white island don't come back."]],
+  whirlpool: [['הליקה טבעה במפרץ בלילה אחד. היום המים שם מסתובבים.', 'Helike sank under the gulf in one night. Now the water there spins.']],
+  temple: [['מקדש אתנה על דרך הגבעה. לפסל שלה אין פנים.', 'The Temple of Athena sits on the hill road. Her statue has no face.']],
+  heroes: [['אחרי המקדש, הגיבורים המתים עומדים לאורך הדרך.', 'Past the temple, the dead heroes line the road.']],
+  acheron: [['איפה שהנהרות השחורים נפגשים, המתים מחכים למעבורת.', 'Where the black rivers meet, the dead wait for the ferry.']],
 };
 
 function planFolk(S) {
@@ -2269,7 +2327,7 @@ export function registerPOIs(g) {
     // the town's priest lives in there (the villager out here stays hidden); the inside one wears the same face (pseed)
     const pf = S.folk.find((f) => f.role === 'priest');
     const d = S.templeDoor, priest = () => [...(g.villagers?.values?.() || [])].find((n) => n.place === S.id && n.role === 'priest') || (S.priestStub ||= { key: pf ? 'tf_' + pf.id : S.id + '_priest', role: 'priest', place: S.id, S, f: pf, talking: false, anim: { moving: false } });
-    g.addInteract({ pos: { x: d.x, z: d.z }, r: 2.4, h: 3.4, kind: 'quiet', label: L('להיכנס למקדש (הכוהן: כישורים)', 'Enter the temple (the priest: skills)'), cond: () => !g.world.realm && !!g.interiors,
+    g.addInteract({ pos: { x: d.x, z: d.z }, r: 2.4, h: 3.4, kind: 'quiet', label: L('להיכנס למקדש (כישורים)', 'Enter the temple (skills)'), cond: () => !g.world.realm && !!g.interiors,
       onUse: () => g.interiors.enterTemple({ id: 'temple_' + S.id, name: S.p.name, x: d.x, z: d.z, face: d.ry, seed: 1 + hashStr(S.id) % 97, pseed: pf?.seed, tint: tintOf(S), priest: priest() }) });
   }
   // caves in the hills: each opens into a tunnel map of its own
@@ -2349,7 +2407,7 @@ export function registerPOIs(g) {
       for (const c of g.caves || []) {
         if (g.flags['caveSeen_' + c.id] || Math.abs(c.x - p.x) > 55 || Math.abs(c.z - p.z) > 55 || Math.hypot(c.x - p.x, c.z - p.z) > 55) continue;
         g.flags['caveSeen_' + c.id] = 1;
-        if (!g.cutscene && g.state === 'play' && g.story?.ch !== 'prologue') g.ui?.toast?.(t(L('מערה! הכניסה מסומנת במפה.', 'A cave! Its mouth is marked on the map.')), 3000);
+        if (!g.cutscene && g.state === 'play' && g.story?.ch !== 'prologue') g.ui?.toast?.(t(L('מערה! היא מסומנת במפה.', 'A cave! It is on your map.')), 3000);
       }
     },
   };

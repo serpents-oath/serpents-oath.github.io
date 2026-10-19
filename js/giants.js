@@ -2,9 +2,11 @@
 // Round 15 showed them from far off in a cutscene (c2_giants, story.js); now they stay where they were seen, trading club
 // blows on a loop, and V can walk up to them. They stop, and tell her why they fight (they rested for ages because they were
 // sick of it, then got bored, and fighting is all they know) and what would stop them: a barbecue like in the old days, with
-// a cut of meat fit for giants. Damalis, a furious half-heifer half-woman, waits in the deepest chamber of the nearest cave.
-// Her giant haunch V drags on a rope over her shoulder (Player.drag, the 'drag' pose in models.js), out of the cave and
-// across the land. The giants roast it on a fire of whole trees, sit down, and fight no more.
+// a cut of meat fit for giants. Damalis, a furious half-heifer half-woman (round 22: much bigger), waits in the arena at the
+// end of her own den (poi.js planDen: a cave with a mouth three times any other's, 260-380 m beyond them; interiors.js
+// builds its arena). Her giant haunch V drags on a rope over her shoulder (Player.drag, the 'drag' pose in models.js), out
+// of the cave and across the land. The giants roast it on a fire of whole trees, sit down, and fight no more.
+// Round 22: meeting them no longer starts the quest; it is offered, and only from level 50 (NEED) can she take it.
 // g.flags.gq keeps it all: {x, z, a (the way she looked at them from the road), cave, met, cow, meat: {w, x, z, a}, fed}.
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
@@ -28,6 +30,10 @@ const sfx = (n, o) => audio.sfxPlay(n, o);
 const SC = 8.5; // the giants: cyclopes grown to the size of the old Gigantes (~33 m)
 const NEAR = 520, TALK_R = 44, ROPE = 3.6, MEAT_K = 1.3; // build radius; where they notice her; her hand to the haunch's middle; the haunch's size
 const QID = 'q_giants';
+const NEED = 50; // Roy (round 22): "recommended level 50", and only then can she take it (quests.js may ask for more: need())
+const DSC = 1.8; // Damalis' size over the bestiary's heifer (round 22: "significantly bigger"; her reach and stomp grow with it)
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+let QDEF = null; import('./quests.js').then((m) => { QDEF = m.QUESTS?.find?.((q) => q.id === QID) || null; }).catch(() => {});
 
 Object.assign(NAMES, {
   brontes: { n: L('ברונטס', 'Brontes'), c: '#e0a878' },
@@ -39,23 +45,24 @@ const TX = {
   den: L('מאורת דמאליס', "Damalis' Den"),
   bossName: L('דמאליס', 'Damalis'),
   bossTitle: L('חצי פרה, חצי אישה, כולה עצבים', 'Half heifer, half woman, all temper'),
-  rage: L('דמאליס רואה אדום!', 'Damalis sees red!'),
-  dropped: L('<b>נתח בשר ענק!</b> קחי את החבל וגררי אותו אל הענקים.', '<b>A giant haunch!</b> Take the rope and drag it to the giants.'),
-  grab: L('לאחוז בחבל של הנתח', 'Take the rope'),
-  letGo: L('להניח את הנתח', 'Let go of the haunch'),
-  dragHint: L('גוררים לאט. מכה, גלגול או כישור משחררים את החבל, ו-T לוקח אותו שוב.', 'Dragging is slow. A blow, a roll or a skill lets go of the rope; T takes it again.'),
+  rage: L('דמאליס רותחת!', 'Damalis sees red!'),
+  dropped: L('<b>נתח ענק!</b> גררי אותו בחבל אל הענקים.', '<b>A giant haunch!</b> Drag it to the giants.'),
+  grab: L('לאחוז בחבל', 'Take the rope'),
+  letGo: L('להניח את הנתח', 'Let go'),
+  dragHint: L('מכה, גלגול או כישור משחררים את החבל; T לוקח שוב.', 'A blow, roll or skill drops the rope; T takes it again.'),
   talk: L('לדבר עם הענקים', 'Talk to the giants'),
+  need: (n) => L(`<b>על האש לענקים</b>: רמה מומלצת ${n}`, `<b>A Barbecue for Giants</b>: recommended level ${n}`),
 };
 const BARKS = [
-  L('<b>ברונטס:</b> הבשר! הבאת את הבשר?', '<b>Brontes:</b> The meat! Did you bring the meat?'),
-  L('<b>סטרופס:</b> דמאליס במערה ההיא. אל תתני לה לדרוך עלייך.', "<b>Steropes:</b> Damalis is in that cave. Don't let her step on you."),
-  L('<b>ברונטס:</b> אנחנו לא רבים. רק מתאמנים. לקראת הריב.', "<b>Brontes:</b> We're not fighting. Just practising. For the fight."),
+  L('<b>ברונטס:</b> הבאת את הבשר?', '<b>Brontes:</b> Did you bring the meat?'),
+  L('<b>סטרופס:</b> דמאליס במאורה. שמרי על עצמך.', '<b>Steropes:</b> Damalis is in her den. Take care.'),
+  L('<b>ברונטס:</b> אנחנו רק מתאמנים. לקראת הריב.', "<b>Brontes:</b> We're just practising. For the fight."),
 ];
 const FEAST_CHAT = [
-  [['brontes', L('לא רבנו כבר יומיים. זה מוזר. מוזר טוב.', "We haven't fought in two days. It's strange. Good strange.")]],
-  [['steropes', L('נזכרנו בעוד שיר. גם בו אף אחד לא יודע את המילים.', 'We remembered another song. Nobody knows the words to that one either.')]],
-  [['brontes', L('אם תמצאי עוד פרה כזאת, תגידי. אבל לא בקרוב. היא הייתה ממש עצבנית.', 'If you find another cow like that, let us know. But not soon. She was really angry.')]],
-  [['steropes', L('ברונטס אומר שהוא היה מנצח בריב. הוא לא היה מנצח.', "Brontes says he would have won the fight. He wouldn't have.")], ['brontes', L('הייתי מנצח.', 'I would have won.')]],
+  [['brontes', L('יומיים בלי ריב. מוזר. מוזר טוב.', 'Two days without a fight. Strange. Good strange.')]],
+  [['steropes', L('נזכרנו בעוד שיר. גם לו אין מילים.', 'We remembered another song. No words to that one either.')]],
+  [['brontes', L('תודה שוב, קטנה. בלעדייך עוד היינו רבים.', 'Thank you again, little one. We would still be fighting.')]],
+  [['steropes', L('ברונטס אומר שהיה מנצח בריב.', 'Brontes says he would have won.')], ['brontes', L('הייתי מנצח.', 'I would have.')]],
 ];
 
 // ------------------------------------------------------------------ where they stand
@@ -124,7 +131,7 @@ function makeHaunch() {
 class Heifer extends Enemy {
   constructor(g, type, x, z, opts = {}) {
     super(g, type, x, z, { ...opts, boss: true, elite: true, spawnFx: false });
-    this.baseScale = this.rig.s.scale; this.rig.root.scale.setScalar(this.baseScale); // her own size (not an elite's quarter more)
+    this.baseScale = this.rig.s.scale * DSC; this.rig.root.scale.setScalar(this.baseScale); // her own size (not an elite's quarter more), DSC times the bestiary's
     this.ui = null; this.engaged = false; this.rage = false; this.stompCd = 3; this.steamT = 0; this.mooT = 2; this.stompTele = null;
     this.state = 'idle'; this.facing = opts.facing ?? 0;
   }
@@ -174,8 +181,8 @@ class Heifer extends Enemy {
       if (this.t <= 0) this.stomp();
     } else if (this.state === 'stomp') {
       this.t += dt / .55; if (this.t >= 1) { this.state = 'chase'; this.cd = .7; }
-    } else if (this.state === 'chase' && this.engaged && this.stompCd <= 0 && d < 5.2 && !g.cutscene && this.stunT <= 0) {
-      this.state = 'stompWind'; this.stompDur = this.t = this.rage ? .75 : 1; this.stompTele = g.proj.circle(this.pos.x, this.pos.z, 4.8);
+    } else if (this.state === 'chase' && this.engaged && this.stompCd <= 0 && d < STOMP_R + .6 && !g.cutscene && this.stunT <= 0) {
+      this.state = 'stompWind'; this.stompDur = this.t = this.rage ? .85 : 1.1; this.stompTele = g.proj.circle(this.pos.x, this.pos.z, STOMP_R);
       sfx('snort', { vol: .9 });
     }
     if (this.engaged && this.mooT <= 0) { this.mooT = 7 + Math.random() * 6; sfx('moo', { vol: .8 }); }
@@ -184,15 +191,15 @@ class Heifer extends Enemy {
     if ((this.steamT -= dt) <= 0 && !this.dead) {
       this.steamT = this.rage ? .12 : .35;
       const hd = this.rig.head; hd.updateWorldMatrix(true, false); const at = hd.localToWorld(V3(0, .05, .34));
-      g.fx.spawn(at, this.rage ? 3 : 2, { colors: this.rage ? ['#ffd0c8', '#ff8a7a'] : ['#ffffff', '#e8e8f0'], speed: 1.4, life: .7, gravity: -1.5, size: .16, spread: .1 });
+      g.fx.spawn(at, this.rage ? 3 : 2, { colors: this.rage ? ['#ffd0c8', '#ff8a7a'] : ['#ffffff', '#e8e8f0'], speed: 1.4 * DSC, life: .7, gravity: -1.5, size: .16 * DSC, spread: .1 * DSC });
     }
   }
   stomp() {
-    const g = this.g, p = g.player, R = 4.8;
+    const g = this.g, p = g.player, R = STOMP_R;
     this.state = 'stomp'; this.t = 0; this.stompTele?.kill(); this.stompTele = null; this.stompCd = this.rage ? 4 + Math.random() * 2 : 6.5 + Math.random() * 2.5;
-    sfx('quake_slam', { vol: .9 }); sfx('rock_land', { vol: .7 }); sfx('bell', { vol: .35 }); g.shake(.55);
+    sfx('quake_slam', { vol: 1 }); sfx('rock_land', { vol: .8 }); sfx('bell', { vol: .35 }); g.shake(.65);
     g.skillFx?.ring?.(this.pos, { r0: .6, r1: R, color: '#e8d8b0', life: .45 });
-    g.fx.spawn(V3(this.pos.x, this.pos.y + .2, this.pos.z), 34, { colors: ['#8a7b62', '#b0a080', '#6a5e52'], speed: 7, life: .7, gravity: 6, spread: 1.4 });
+    g.fx.spawn(V3(this.pos.x, this.pos.y + .2, this.pos.z), 44, { colors: ['#8a7b62', '#b0a080', '#6a5e52'], speed: 9, life: .75, gravity: 6, spread: 2.4 });
     if (p && !p.dead && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < R + .3) p.damage(this.dmg * 1.3, this.pos.clone(), { heavy: true });
   }
   finish(dt) {
@@ -202,11 +209,14 @@ class Heifer extends Enemy {
     super.finish(dt);
   }
 }
+// her body, reach and blows at DSC times the bestiary heifer: the hit circle she is struck in (radius), how far her fists
+// reach (range, lunge), where the health plate and the sparks sit (height, hy), the charge's landing, and the stomp
+const STOMP_R = 4.8 * 1.5;
 function registerHeifer(g) {
   if (!ETYPES.heifer) ETYPES.heifer = {
-    hp: 300, dmg: 24, speed: 3.6, range: 3.1, windup: .72, lunge: 7, radius: 1.1, recover: 1.1, color: '#ece6da', height: 3.7, hy: 2.1,
-    splash: ['#ffffff', '#c8323c', '#ece6da'], make: makeHeifer, animate: animateBiped, expMul: 10, heavy: true, noStagger: true, boss: true, aggro: 17,
-    combo: .35, charge: true, leap: { min: 5, max: 15, cd: 5.5, h: .2, r: 2.2, dur: .6 },
+    hp: 300, dmg: 24, speed: 3.9, range: 3.1 * 1.6, windup: .8, lunge: 7 * 1.3, radius: 1.1 * DSC, recover: 1.1, color: '#ece6da', height: 3.7 * DSC, hy: 2.1 * DSC,
+    splash: ['#ffffff', '#c8323c', '#ece6da'], make: makeHeifer, animate: animateBiped, expMul: 10, heavy: true, noStagger: true, boss: true, aggro: 22,
+    combo: .35, charge: true, leap: { min: 7, max: 18, cd: 5.5, h: .3, r: 2.2 * 1.6, dur: .65 },
   };
   (g.enemyClass ||= {}).heifer = Heifer;
 }
@@ -217,9 +227,9 @@ export class GiantsQuest {
     this.g = g; registerHeifer(g);
     this.F = (g.flags.gq ||= {});
     this.gs = null; this.mode = 'fight'; this.tt = -2.6; this.ev = []; this.busy = false; this.hidden = false; this.away = true; this.bark = 0;
-    this.meat = null; this.lift = null; this.feast = null; this.chatI = 0;
+    this.meat = null; this.lift = null; this.feast = null; this.chatI = 0; this.wideK = 1; this.wideSet = null; this.fovBack = false;
     g.quests.ext[QID] = (s) => this.target(s);
-    (g.quests.extOffer ||= {})[QID] = () => (this.F.x != null && !this.F.met ? { x: this.F.x, z: this.F.z, sub: TX.giants } : null); // the map marks them till she meets them
+    (g.quests.extOffer ||= {})[QID] = () => (this.F.x != null && this.open() ? { x: this.F.x, z: this.F.z, sub: TX.giants } : null); // the map marks them till she takes it
     // the rope: a thin cylinder from her hand to the knot, stretched each frame
     const rg = new THREE.CylinderGeometry(.035, .035, 1, 5); rg.translate(0, .5, 0);
     this.rope = new THREE.Mesh(rg, mat('#a8844a')); this.rope.visible = false; this.rope.castShadow = true; g.scene.add(this.rope);
@@ -232,9 +242,14 @@ export class GiantsQuest {
       pos: { x: 0, z: 0 }, r: 7, h: 2, kind: 'quest', label: TX.talk,
       cond: () => !!this.F.fed && !!this.gs && !g.world.realm && !this.busy, onUse: () => this.chat(),
     });
+    // once met and not yet taken: talking to them offers the quest again (from level NEED)
+    this.offerIt = g.addInteract({
+      pos: { x: 0, z: 0 }, r: TALK_R, h: 2, kind: 'quest', label: TX.talk,
+      cond: () => !!this.F.met && this.open() && !!this.gs && !this.hidden && !g.world.realm && !this.busy && !g.cutscene, onUse: () => this.offer(),
+    });
     // saves from before round 19: the beat played (and they went away); they are back where they were most likely seen
     if (this.F.x == null && g.story?.done?.has('c2_giants')) {
-      const w = g.story.giantsWatch?.(), s = w && findSite(w.at, w.ahead);
+      const s0 = g.giantsSite0, w = !s0 && g.story.giantsWatch?.(), s = s0 ? { ...s0, h: T.heightAt(s0.x, s0.z) } : w && findSite(w.at, w.ahead);
       if (s) Object.assign(this.F, s);
     }
     if (this.F.meat && !this.F.fed) this.makeMeat();
@@ -243,9 +258,15 @@ export class GiantsQuest {
   get c() { return { x: this.F.x, z: this.F.z }; }
   get dragging() { return !!this.g.player?.drag; }
   questOn() { return !!this.g.quests?.act?.[QID]; }
-  // story.js, c2_giants: find their ground from where she stands, and keep them there from now on (hidden until show())
+  done() { return !!this.F.fed || !!this.g.quests?.done?.has?.(QID); }
+  open() { return !this.questOn() && !this.done(); } // not taken yet
+  // the level she needs to take it: the quest's own (quests.js levelOf, 50 for this one), else Roy's 50
+  need() { const q = this.g.quests; return q?.levelOf ? q.levelOf(QID) : Math.max(NEED, QDEF?.lvl >= 30 ? QDEF.lvl : 0); }
+  ready() { const q = this.g.quests; return q?.canTake ? q.canTake(QID) : (this.g.hero?.level || 1) >= this.need(); }
+  // story.js, c2_giants: find their ground from where she stands, and keep them there from now on (hidden until show()).
+  // Where poi.js expected them (g.giantsSite0, which their den was planned from) wins when she saw them from near there.
   beat(at, ahead) {
-    const s = findSite(at, ahead); if (!s) return null;
+    const s0 = this.g.giantsSite0, s = s0 && dist(s0, at) < 260 ? { ...s0, h: T.heightAt(s0.x, s0.z) } : findSite(at, ahead); if (!s) return null;
     Object.assign(this.F, s); this.hidden = true; this.tt = -2.6; this.mode = 'fight';
     return { c: { x: s.x, z: s.z }, h: s.h, top: SC * 3.9, show: () => { this.hidden = false; } };
   }
@@ -338,9 +359,12 @@ export class GiantsQuest {
   }
 
   // ---------------------------------------------------------------- the cave and its keeper
-  // the lair: the nearest cave far enough from them not to be on top of them (and not the one an old treasure map points to)
+  // the lair: her own den (poi.js planDen); else (no ground for one) the nearest cave far enough from them not to be on top
+  // of them, and not the one an old treasure map points to. A save that sent her to another cave before round 22 moves to
+  // the den, unless Damalis already fell there (the haunch may still lie in it)
   lair() {
-    const g = this.g, F = this.F, caves = g.caves || [];
+    const g = this.g, F = this.F, caves = g.caves || [], den = this.denC ??= caves.find((c) => c.den) || null;
+    if (den && !F.cow && F.cave !== den.id) F.cave = den.id;
     if (F.cave && caves.some((c) => c.id === F.cave)) return caves.find((c) => c.id === F.cave);
     let best = null, bd = Infinity;
     for (const c of caves) { if (c.id === g.flags.tmap) continue; const d = dist(c, this.c); if (d > 70 && d < bd) { bd = d; best = c; } }
@@ -348,18 +372,21 @@ export class GiantsQuest {
     return best;
   }
   // interiors.js, entering a cave: her lair while the quest wants her, else nothing special (null)
+  // (in her den she stands in the middle of the arena, facing the way in)
   caveBoss(def, o) {
     const F = this.F;
-    if (def.id !== F.cave || F.cow || !this.questOn()) return null;
-    const nd = o.deep, a = Math.atan2(nd.from.x - nd.x, nd.from.z - nd.z), at = off(nd, a + Math.PI, Math.min(2.5, nd.r * .25));
-    const e = this.g.spawnEnemy('heifer', at.x, at.z, { level: (o.lv || 10) + 2, elite: true, facing: a });
+    if (def.id !== this.lair()?.id || F.cow || !this.questOn()) return null;
+    const nd = o.deep, a = Math.atan2(nd.from.x - nd.x, nd.from.z - nd.z), at = nd.arena ? { x: nd.x, z: nd.z } : off(nd, a + Math.PI, Math.min(2.5, nd.r * .25));
+    const e = this.g.spawnEnemy('heifer', at.x, at.z, { level: Math.max((o.lv || 10) + 2, this.need()), elite: true, facing: a });
     e.home.set(at.x, 0, at.z); e.onDeath = () => this.cowDown(e, o.realm);
     return [e];
   }
-  // she falls: the haunch she guarded thuds down where she stood
+  // she falls: the haunch she guarded thuds down where she stood, or the nearest open floor to it (never in a wall: its rope
+  // end must be in reach)
   cowDown(e, realm) {
-    const g = this.g, F = this.F;
-    F.cow = 1; F.meat = { w: realm?.id || 'world', x: e.pos.x, z: e.pos.z, a: e.facing + Math.PI / 2 };
+    const g = this.g, F = this.F, a = e.facing + Math.PI / 2;
+    const q = (realm?.floorSpot?.(e.pos.x, e.pos.z, 3.4)) || g.dropSpot?.(e.pos.x, e.pos.z, 3.4) || e.pos;
+    F.cow = 1; F.meat = { w: realm?.id || 'world', x: q.x, z: q.z, a };
     this.makeMeat(); this.lift = null;
     const m = this.meat; m.drop = { t: 0 };
     g.S.toast(TX.dropped, 6000);
@@ -381,6 +408,14 @@ export class GiantsQuest {
     if (!this.F.hinted) { this.F.hinted = 1; g.S.toast(TX.dragHint, 6500); }
   }
   letGo() { const p = this.g.player; if (p) p.drag = null; this.rope.visible = false; this.saveMeat(); }
+  // interiors.js: a finished cave let her out by itself (round 22); the haunch she left in it comes out with her, on its rope
+  carryOut(realmId) {
+    const g = this.g, F = this.F, m = this.meat, p = g.player;
+    if (!m || !p || !F.meat || F.fed || this.lift || F.meat.w !== realmId || g.world.realm) return false;
+    const a = p.facing + Math.PI, q = g.dropSpot?.(p.pos.x + Math.sin(a) * ROPE, p.pos.z + Math.cos(a) * ROPE, 2) || { x: p.pos.x + Math.sin(a) * ROPE, z: p.pos.z + Math.cos(a) * ROPE };
+    F.meat.w = 'world'; m.x = q.x; m.z = q.z; m.a = Math.atan2(Math.cos(p.facing), Math.sin(p.facing)); m.drop = null;
+    this.grab(); this.saveMeat(); return true;
+  }
   saveMeat() { const m = this.meat; if (m && this.F.meat) Object.assign(this.F.meat, { x: Math.round(m.x * 100) / 100, z: Math.round(m.z * 100) / 100, a: m.a }); }
   tickMeat(dt) {
     const g = this.g, m = this.meat, p = g.player; if (!m || !p) return;
@@ -436,35 +471,61 @@ export class GiantsQuest {
 
   // ---------------------------------------------------------------- per frame
   update(dt) {
-    const g = this.g, F = this.F, p = g.player, cam = g.R.camera, fv = this.fovT || (this.fov0 ??= cam.fov);
-    if (Math.abs(cam.fov - fv) > .02) { cam.fov += (fv - cam.fov) * Math.min(1, dt * 2.5); cam.updateProjectionMatrix(); } // a cutscene's lens, eased back after
+    const g = this.g, F = this.F, p = g.player, cam = g.R.camera;
+    // a cutscene's lens (fovT), eased back to the play camera's after; untouched otherwise, so nothing else's lens is fought
+    if (this.fovT || this.fovBack) {
+      const fv = this.fovT || this.fov0;
+      if (Math.abs(cam.fov - fv) > .02) { cam.fov += (fv - cam.fov) * Math.min(1, dt * 2.5); cam.updateProjectionMatrix(); }
+      else if (!this.fovT) { cam.fov = fv; cam.updateProjectionMatrix(); this.fovBack = false; }
+    }
+    const inWorld = !!p && !g.world.realm && F.x != null, d = inWorld ? dist(p.pos, this.c) : Infinity;
+    this.camWide(dt, d);
     if (!p || F.x == null) { if (this.meat) this.tickMeat(dt); return; }
-    // the cave they sent her to goes by her name while the quest wants her
-    if (this.questOn() && !F.cow) { const c = this.lair(); if (c && c.name !== TX.den) c.name = TX.den; }
+    // her den goes by her name (an old save's other cave too, while the quest wants her there)
+    { const c = this.lair(); if (c && (c.den || (this.questOn() && !F.cow)) && c.name !== TX.den) c.name = TX.den; }
     if (this.meat) this.tickMeat(dt);
-    const inWorld = !g.world.realm, d = inWorld ? dist(p.pos, this.c) : Infinity;
     if (!inWorld || d > NEAR + 80) { this.unbuild(); return; }
     if (d < NEAR) this.build();
     if (!this.gs) return;
-    if (d < 140) g.camWide = Math.max(g.camWide || 1, 1 + .8 * Math.min(1, Math.max(0, 1 - (d - 30) / 100))); // the follow camera steps back to take them in (main.js cameraInput)
     for (const x of this.gs) x.r.root.visible = !this.hidden;
     this.tickPair(dt);
     if (this.lift) this.tickLift(dt);
     if (this.mode === 'feast') { this.chatIt.pos.x = this.c.x; this.chatIt.pos.z = this.c.z; this.chatIt.r = 30; }
+    this.offerIt.pos.x = this.c.x; this.offerIt.pos.z = this.c.z;
     if (this.busy || this.hidden || g.cutscene || p.dead || g.storyFight || F.fed) return;
-    // she comes up to them
+    // she comes up to them: the first time they talk; after that, the quest is offered (from level NEED) or they ask after the meat
     const meatNear = this.meat && F.meat?.w === 'world' && dist(this.meat, this.c) < TALK_R + 6;
     if (d < TALK_R) {
       if (!F.met) { this.meet(); return; }
       if (F.cow && (meatNear || (this.dragging && d < TALK_R - 8))) { this.feed(); return; }
-      if (this.away) { this.away = false; g.S.toast(BARKS[this.bark++ % BARKS.length], 4500); this.mode = 'halt'; for (const x of this.gs) { x.look = true; x.lookAt = null; } }
+      if (this.away) {
+        this.away = false; this.mode = 'halt'; for (const x of this.gs) { x.look = true; x.lookAt = null; }
+        if (this.open() && this.ready()) { this.offer(); return; }
+        g.S.toast(this.open() ? TX.need(this.need()) : BARKS[this.bark++ % BARKS.length], 4500);
+      }
     } else if (d > TALK_R + 18) { this.away = true; if (this.mode === 'halt') this.mode = 'fight'; }
+  }
+  // the follow camera steps back to take them in while she is near (main.js cameraInput reads g.camWide), and comes back to
+  // the usual distance as she walks off. Eased here by her distance, so a teleport, a cave or a reload only ever starts it
+  // from where it is and it always settles at 1 away from them. knights.js rewrites g.camWide every frame before this runs;
+  // when nothing has (it still holds what was set here last frame), this starts from 1 instead of keeping its own old value
+  camWide(dt, d) {
+    const g = this.g, seen = !!this.gs && !this.hidden && d < 110;
+    const want = seen ? 1 + (this.mode === 'feast' ? .45 : .8) * clamp01(1 - (d - 40) / 60) : 1; // all of it within 40 m, none past 100
+    this.wideK += (want - this.wideK) * (1 - Math.exp(-2.2 * dt));
+    if (Math.abs(this.wideK - want) < .003) this.wideK = want;
+    const base = g.camWide === this.wideSet ? 1 : g.camWide || 1;
+    this.wideSet = g.camWide = Math.max(base, this.wideK);
   }
 
   // ---------------------------------------------------------------- scenes
   // ---- cutscene framing. The play camera is a narrow 30° lens; these shots open it up (fovT, eased in update()) and pick,
   // among a few spots, the first from which nothing solid (a hill, a tree, a giant's arm) hides what the shot is about.
-  fov(f, k) { this.fovT = f; if (f && k >= 20) { const c = this.g.R.camera; c.fov = f; c.updateProjectionMatrix(); } }
+  fov(f, k) {
+    const c = this.g.R.camera;
+    if (!this.fovT && !this.fovBack) this.fov0 = c.fov; // the play camera's lens, to come back to
+    this.fovT = f; this.fovBack = true; if (f && k >= 20) { c.fov = f; c.updateProjectionMatrix(); }
+  }
   // what hides pts from cp: the ground under each line, then a ray through the scene's meshes (bodies in skip don't count,
   // nor anything under a metre across: grass, pebbles, sparks). Trees and bushes are kept apart as soft: a shot may clear
   // those out of its way for as long as the scene lasts, a hill or a wall it may not.
@@ -560,6 +621,7 @@ export class GiantsQuest {
   async meet() {
     const g = this.g, S = g.S, p = g.player, F = this.F;
     this.busy = true; p.drag?.letGo?.();
+    let ask = false;
     try {
       S.setCutscene(true); this.mode = 'halt';
       for (const x of this.gs) { x.look = true; x.lookAt = null; }
@@ -568,9 +630,9 @@ export class GiantsQuest {
       this.side = Math.random() < .5 ? 1 : -1;
       this.back(p.pos, V3(nr.p.x, this.gnd(nr.p) + SC * 3.5, nr.p.z), 50);
       await S.wait(1.2);
-      await S.talk([['V', L('היי! אתם שם למעלה! אפשר להפסיק רגע להרביץ אחד לשני?', 'Hey! You two up there! Can you stop hitting each other for a second?')]]);
+      await S.talk([['V', L('היי, אתם שם למעלה! אפשר לעצור רגע?', 'Hey, you two up there! Can you stop for a moment?')]]);
       this.pov(p.pos, this.headOf(nr));
-      await S.talk([['brontes', L('...מי צייץ?', '...Who squeaked?')], ['steropes', L('שם למטה. ליד הבוהן שלך. משהו קטן עם חרב.', 'Down there. By your toe. Something small with a sword.')]]);
+      await S.talk([['brontes', L('...מי צייץ?', '...Who squeaked?')], ['steropes', L('שם למטה, ליד הבוהן שלך. מישהי קטנה עם חרב.', 'Down there, by your toe. Someone small with a sword.')]]);
       // the near one comes over and gets down on one knee to see her
       nr.goal = off(p.pos, angOf(p.pos, nr.p), 17); far.goal = off(p.pos, angOf(p.pos, far.p), 30);
       this.wide(p.pos, V3(nr.p.x, this.gnd(nr.p) + SC * 3.5, nr.p.z), 1.2);
@@ -580,30 +642,27 @@ export class GiantsQuest {
       this.wide(p.pos, this.headOf(nr).add(V3(0, 2, 0)), 1.4);
       await S.wait(.8);
       await S.talk([
-        ['V', L('למה אתם רבים בכלל?', 'Why are you even fighting?')],
-        ['brontes', L('...שאלה טובה. סטרופס, למה אנחנו רבים?', '...Good question. Steropes, why are we fighting?')],
-        ['steropes', L('אין לי מושג. רבנו המון זמן, ואז נמאס לנו. אז נחנו.', 'No idea. We fought for ages, then we got sick of it. So we rested.')],
+        ['V', L('למה אתם רבים?', 'Why are you fighting?')],
+        ['brontes', L('...שאלה טובה. סטרופס, למה?', '...Good question. Steropes, why?')],
+        ['steropes', L('רבנו המון זמן, התעייפנו ונחנו.', 'We fought for ages, got tired, and rested.')],
       ]);
       this.down(nr, p.pos);
       await S.talk([
-        ['brontes', L('נחנו הרבה זמן. ממש הרבה. ואז היה משעמם.', 'We rested a long time. A really long time. And then it got boring.')],
-        ['steropes', L('אז חזרנו לריב. זה מה שאנחנו יודעים לעשות. כבר לא זוכרים משהו אחר.', "So we went back to fighting. It's what we know. We don't remember anything else anymore.")],
-        ['V', L('ואין שום דבר שיגרום לכם להפסיק?', 'And nothing would make you stop?')],
+        ['brontes', L('ואז המנוחה נהייתה משעממת.', 'Then resting got boring.')],
+        ['steropes', L('אז חזרנו לריב. זה כל מה שאנחנו זוכרים.', "So we went back to fighting. It's all we remember.")],
+        ['V', L('ושום דבר לא יעצור אתכם?', 'And nothing would stop you?')],
       ]);
       this.pov(p.pos, this.headOf(nr));
       await S.talk([
         ['brontes', L('...על האש.', '...A barbecue.')],
-        ['steropes', L('פעם, לפני הכל, היינו עושים על האש. אש גדולה, נתח בשר ענק, שרים עד הבוקר. על נתח כזה אף אחד לא רב.', 'Once, before everything, we had barbecues. A big fire, a giant cut of meat, singing till morning. Nobody fights over a cut like that.')],
-        ['brontes', L('אבל אין יותר נתחים כאלה. חוץ מ... דמאליס. במערה שם.', "But there aren't cuts like that anymore. Except... Damalis. In the cave over there.")],
-        ['steropes', L('חצי פרה, חצי אישה, כולה עצבים. אף אחד לא מתקרב אליה.', 'Half cow, half woman, all temper. Nobody goes near her.')],
+        ['steropes', L('פעם היו לנו: אש גדולה, נתח ענק, שירים עד הבוקר.', 'Long ago: a big fire, a giant cut, songs till dawn.')],
+        ['brontes', L('נתח כזה יש רק לדמאליס, במאורה שלה.', 'Only Damalis has a cut like that, in her den.')],
+        ['steropes', L('חצי פרה, חצי אישה, וחזקה מאוד.', 'Half cow, half woman, and very strong.')],
       ]);
       this.wide(p.pos, this.headOf(nr).add(V3(0, 2, 0)), 1.4);
-      await S.talk([
-        ['V', L('תשאירו את זה לי. ואתם, בינתיים, אל תהרגו אחד את השני.', "Leave that to me. And you two, in the meantime, don't kill each other.")],
-        ['steropes', L('לא מבטיחים.', 'No promises.')],
-      ]);
-      F.met = 1; this.lair();
-      g.quests.begin(QID, TX.giants);
+      if (this.ready()) await S.talk([['V', L('אולי אני אוכל לעזור.', 'Maybe I can help.')]]);
+      else await S.talk([['brontes', L('היא תמעך אותך, קטנה. תחזרי כשתהיי חזקה יותר.', "She'd squash you, little one. Come back when you're stronger.")]]);
+      F.met = 1; this.lair(); ask = true;
       nr.kneel = 0;
       S.camFollow(1.5);
     } finally {
@@ -611,6 +670,26 @@ export class GiantsQuest {
       this.mode = 'fight'; for (const x of this.gs || []) x.goal = null;
       g.autosave?.();
     }
+    if (ask) await this.offer(true);
+  }
+  // the quest card (round 22: never taken by itself). quests.js offer() shows "recommended level N" and locks Accept below
+  // it, starting the quest on Accept; without it (an older quests.js) the level is checked here and the card drawn here
+  async offer(quiet = false) {
+    const g = this.g, S = g.S, Q = g.quests; if (this.busy || !this.open()) return;
+    this.busy = true;
+    try {
+      if (!quiet) await S.say('brontes', L('באת בשביל העל האש, קטנה?', 'Here about the barbecue, little one?'));
+      let ok = false;
+      if (Q.offer) ok = await Q.offer(QID, TX.giants, TX.giants);
+      else if (!this.ready()) S.toast(TX.need(this.need()), 5000);
+      else {
+        ok = !g.ui?.questOffer || !QDEF || await g.ui.questOffer({ giver: TX.giants, title: QDEF.title, text: QDEF.offer, reward: Q.rewardView?.(QDEF), need: this.need(), level: g.hero?.level ?? 1 });
+        ok = ok && this.open() && this.ready() && Q.begin(QID, TX.giants);
+      }
+      if (!ok || !this.questOn()) return;
+      this.lair();
+      await S.say('steropes', L('ננסה לא לריב עד שתחזרי.', "We'll try not to fight till you're back."));
+    } finally { this.busy = false; g.autosave?.(); }
   }
   // the near one picks the haunch up between two fingers (it rises to his hand, then rides there)
   tickLift(dt) {
@@ -631,9 +710,8 @@ export class GiantsQuest {
       this.back(p.pos, V3(nr.p.x, this.gnd(nr.p) + SC * 3.5, nr.p.z), 50);
       await S.wait(1);
       await S.talk([
-        ['brontes', L('סטרופס. אתה מריח את זה?', 'Steropes. You smell that?')],
-        ['steropes', L('...בשר.', '...Meat.')],
-        ['brontes', L('בשר!!', 'MEAT!!')],
+        ['brontes', L('סטרופס, אתה מריח?', 'Steropes, you smell that?')],
+        ['steropes', L('...בשר!', '...Meat!')],
       ]);
       S.shake(.35); S.sfx('boss_roar', { vol: .6 });
       nr.goal = off(m, angOf(m, nr.p), 10); far.goal = off(m, angOf(m, far.p), 24);
@@ -645,10 +723,9 @@ export class GiantsQuest {
       await S.wait(1.6);
       this.wide(p.pos, this.headOf(nr).add(V3(0, 2, 0)), 1.4);
       await S.talk([
-        ['steropes', L('...זה קטן.', "...It's tiny.")],
-        ['brontes', L('זה לא הגודל, סטרופס. זה הריח. זה הזיכרון.', "It's not the size, Steropes. It's the smell. It's the memory.")],
-        ['steropes', L('...אז מה, מדליקים?', '...So, do we light it?')],
-        ['brontes', L('מדליקים!', 'We light it!')],
+        ['steropes', L('...הוא קטן.', "...It's small.")],
+        ['brontes', L('זה לא הגודל. זה הריח, הזיכרון.', "It's not the size. It's the smell, the memory.")],
+        ['steropes', L('אז מדליקים!', "Then let's light it!")],
       ]);
       await S.fade(1, .9);
       // a fire of whole trees between them, the haunch on a spit, and the two of them sitting by it
@@ -661,17 +738,15 @@ export class GiantsQuest {
       await S.wait(.4);
       await S.fade(0, 1.4);
       await S.talk([
-        ['steropes', L('אתה זוכר את השיר, ברונטס?', 'Do you remember the song, Brontes?')],
-        ['brontes', L('איזה שיר?', 'What song?')],
-        ['steropes', L('זה שאף אחד לא ידע את המילים שלו.', 'The one nobody knew the words to.')],
-        ['brontes', L('אה. ההוא. הממממ...', 'Ah. That one. Hmmmm...')],
+        ['steropes', L('זוכר את השיר, ברונטס? זה בלי המילים?', 'Remember the song, Brontes? The one with no words?')],
+        ['brontes', L('אה, ההוא. הממממ...', 'Ah, that one. Hmmmm...')],
       ]);
       S.sfx('rumble', { vol: .35 }); await S.wait(.8);
       this.side = 1; this.down(this.gs.find((x) => x.name === 'brontes') || this.gs[0], p.pos, 1.2);
       await S.wait(.6);
       await S.talk([
-        ['brontes', L('קטנה. תודה. מצאנו את זה בין השיניים לפני מאה שנה. קחי, זה שלך.', 'Little one. Thank you. We found this between our teeth a hundred years ago. Take it, it is yours.')],
-        ['V', L('...תודה. אני חושבת.', '...Thanks. I think.')],
+        ['brontes', L('תודה, קטנה. קחי, זה בשבילך.', "Thank you, little one. Take this, it's yours.")],
+        ['V', L('תודה לכם. תהנו מהחג.', 'Thank you. Enjoy the feast.')],
       ]);
       g.quests.advanceExt(QID, 'drag');
       S.camFollow(1.5);
