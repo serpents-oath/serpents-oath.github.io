@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arms round 22</title>
+<style>html,body{margin:0;background:#d8cba8}#stage{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="stage"></canvas>
+<script type="module">
+// Round 22 checks: V from any side with a weapon (in hand or stowed), gear, wings and a walk/run/hover; Rain's
+// god garb; the risen. ?who=V,V,rain,raingod,risen &w=<weapon id per V, comma> &gear=a+b,c &stow=1 &move=walk|run|0
+// &t=.5 &yaw=3.14 (view from: 0 front, PI back) &pitch=.15 &zoom=1 &ly=1 &vel=0..1 (hover lean, wings) &hd=1 (scale 2)
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as M from '../js/models.js';
+import * as C from '../js/cast.js';
+import { WEAPONS, GEAR, makeWeapon, makeGearModel } from '../js/weapons.js';
+const P = new URLSearchParams(location.search);
+const who = (P.get('who') || 'V').split(',');
+const wl = (P.get('w') || '').split(','), gl = (P.get('gear') || '').split(',');
+const W = +(P.get('ww') || 1280), H = +(P.get('hh') || 720), px = +(P.get('px') || 2);
+const cv = document.getElementById('stage'); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const R = createRenderer(cv, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: false, fov: 20 });
+R.camera.near = .1; R.camera.updateProjectionMatrix();
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#d8cba8');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), M.mat('#bfb08a')); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const rigs = [], errs = [];
+who.forEach((k, i) => {
+  let r;
+  try {
+    if (k === 'V') r = M.makeV();
+    else if (k === 'rain') r = M.makeRain();
+    else if (k === 'raingod') r = M.makeRain({ god: true });
+    else if (k === 'risen') r = M.makeRisen ? M.makeRisen(i) : C.makeRisen?.(i);
+    else r = (C.CAST[k] || M['make' + k])();
+  } catch (e) { errs.push(k + ': ' + e.message); return; }
+  scene.add(r.root); r.root.position.x = (i - (who.length - 1) / 2) * 1.3;
+  r.root.rotation.y = +(P.get('ry') || 0);
+  if (k === 'V') {
+    const id = wl[i] || wl[0] || 'village_spear';
+    if (WEAPONS[id]) M.equipWeapon(r, makeWeapon(id), WEAPONS[id].style);
+    for (const g of (gl[i] ?? gl[0] ?? '').split(/[+ ]/).filter(Boolean)) if (GEAR[g]) M.equipGear(r, GEAR[g].slot, makeGearModel(g));
+    if (P.get('stow')) M.stowWeapons(r, true);
+  }
+  rigs.push(r);
+});
+const mv = P.get('move'), vel = +(P.get('vel') || 0);
+const st = { moving: !!mv && mv !== '0', run: mv === 'run', speed: mv === 'run' ? 1 : .5, vel, style: undefined };
+const T = +(P.get('t') || .5);
+for (const r of rigs) { st.style = r.style; for (let k = 0; k < Math.round(T * 60); k++) M.animateRig(r, 1 / 60, { ...st, style: r.style }); }
+const yaw = +(P.get('yaw') || 0), pitch = +(P.get('pitch') || .15), zoom = +(P.get('zoom') || 1);
+const span = who.length * 1.3 + .6, dist = Math.max(span * .5 / Math.tan(THREE.MathUtils.degToRad(10)) / (W / H), 2.1 / Math.tan(THREE.MathUtils.degToRad(10))) / zoom;
+const look = new THREE.Vector3(+(P.get('lx') || 0), +(P.get('ly') || 1.0), 0);
+R.camera.position.copy(look).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist));
+R.camera.lookAt(look);
+R.render(scene);
+window.__v = { rigs, scene, R, errs, M };
+document.title = errs.length ? 'ERR ' + errs.join(' | ') : 'ok';
+</script></body></html>

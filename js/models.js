@@ -540,12 +540,12 @@ export function makeV() {
   const sh = new THREE.Group(); r.elbowL.add(sh); sh.position.set(-.1, -.12, .04);
   const disc = cyl(sh, .34, .05, '#262832', 0, 0, 0, 12); disc.rotation.z = Math.PI / 2;
   const rim = cyl(sh, .36, .035, '#8a909c', .012, 0, 0, 12); rim.rotation.z = Math.PI / 2;
-  const sun = cyl(sh, .12, .06, '#c2c7d0', -.03, 0, 0, 8); sun.rotation.z = Math.PI / 2;
+  const sun = cyl(sh, .12, .06, '#c2c7d0', -.03, 0, 0, 8); sun.rotation.z = Math.PI / 2; sun.userData.boss = true; // (boss: a slung weapon lies across it, see seatWeapon)
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * Math.PI * 2; const sp = cone(sh, .035, .11, '#c9ced6', -.035, Math.sin(a) * .19, Math.cos(a) * .19, 4, { noShadow: true });
-    sp.rotation.x = Math.PI / 2 - a; sp.rotation.order = 'YXZ';
+    sp.rotation.x = Math.PI / 2 - a; sp.rotation.order = 'YXZ'; sp.userData.boss = true;
   }
-  ball(sh, .05, '#262832', -.06, .02, .03, 0, { noShadow: true });
+  ball(sh, .05, '#262832', -.06, .02, .03, 0, { noShadow: true }).userData.boss = true;
   if (PXART) pxShield(disc, rim, sun);
   r.shield = sh;
   r.warParts = war; r.homeParts = home;
@@ -1000,7 +1000,7 @@ export function setOutfit(r, kind) {
   for (const o of r.homeParts) show(o, home);
   for (const k of ['weaponR', 'weaponL', 'shieldL', 'sword']) if (r[k]) r[k].visible = !home;
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
-  if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL;
+  if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
 }
 
 // pixel art (round 16): the story makers below wear the story cast's textures from cast.js (storyTex: a story or kit kind
@@ -1008,11 +1008,27 @@ export function setOutfit(r, kind) {
 const spx = (kind, col, o) => PXART ? { ...o, material: C.storyTex(kind, col) } : o;
 const sdress = (m, kind, col, t) => { if (PXART && m) { m.material = C.storyTex(kind, col); if (t) m.rotation.y += Math.PI; } return m; };
 const rigPart = (p, f) => p.children.find((o) => o.isMesh && f(o.geometry.parameters || {})); // one of humanoid()'s own parts
-export function makeRain() { // V's fisherman: dark curls, short beard, cream chiton with a sea-blue border and mantle
+export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cream chiton with a sea-blue border and mantle
   const SK = '#d9a47e', HAIR = '#2c1d14', CH = '#e8dfc8', SEA = '#2f6f9a';
-  const r = humanoid({ skin: SK, top: CH, bottom: CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 });
+  const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 });
   C.curls(r, HAIR, { n: 9, s: .062, h: .8 });
   C.beard(r, '#3b281b', .07, .95);
+  // round 22 (Roy): at the very start he stands on Olympus in the clothes of the gods. The same face and curls, but a
+  // long white chiton to the ankles with a gold hem and a sea-blue key, a deep sea-blue himation bordered in gold, a gold
+  // laurel, gold at the arms and a gold-strapped pair of high sandals; nothing of the fisherman (no knife, no net rope)
+  if (o.god) {
+    const WH = '#f4f1ea', GOLD = '#e2b23c', DEEP = '#1f4f86';
+    C.chiton(r, WH, { y1: -.8, trim: GOLD, key: SEA });
+    C.neckTrim(r, GOLD);
+    C.drape(r, DEEP, GOLD, -.74, .22, .38);
+    C.belt(r, GOLD, .14, '#f4d060', .06);
+    C.wreath(r, GOLD, .33, null, '#f4d060');
+    C.armband(r, GOLD); C.bracer(r, GOLD, 'LR', .17);
+    C.sandals(r, '#8a5a2a', GOLD, true);
+    ball(r.torso, .04, '#e8f4ff', -.2, .58, .13, 0, { basic: true, noShadow: true }); // a pale sea-glass brooch on the himation
+    r.god = true;
+    return finish(C.bake(r));
+  }
   C.chiton(r, CH, { y1: -.44, trim: SEA, key: '#e8e0cc' });
   C.neckTrim(r, SEA);
   C.drape(r, SEA, '#d8b060', -.74, .18, .36);
@@ -1162,6 +1178,58 @@ export function makeShade() {
   const sw = sword(r.handR, '#8a5a3a', .62);
   r.sword = sw;
   return finish(r);
+}
+
+// Round 22 (Roy): RISE's risen dead (skills.js calls this). Every one the same dark blue and a little skeletal: a bare
+// skull with dark sockets and a cold blue light in them, a row of teeth, ribs over a hollow dark chest, a spine down the
+// back, bony shins, and grave rags of the same blue hanging from the shoulders and hips. The seed only varies height,
+// rags, a hood, and what the hand holds (a notched sword, a broken spear or nothing); never the colour.
+// Returns a humanoid rig (animateRig, finish) with r.risen = true, r.mats (its own materials, nothing shared) and
+// r.fade(a) (0..1: rise in / sink away; outlines go with it).
+export function makeRisen(seed = 0) {
+  const R = C.rng(seed * 13 + 5), DB = '#1c2c5c', DK = '#0b1230', BN = '#3c5c9e', BL = '#5a7cc4', GL = '#7cd0ff', HOLE = '#04060e';
+  const r = humanoid({ skin: DB, top: DK, bottom: DK, legs: DB, boots: DB, sleeve: DB, faceless: true, scale: .95 + R() * .12 });
+  const { head: hd, torso: T } = r;
+  // the skull: brow ridge, sockets with a glow, the nose hole, cheekbones, teeth on a narrow jaw
+  box(hd, .3, .04, .06, BN, 0, .26, .16);
+  for (const sx of [-1, 1]) {
+    box(hd, .075, .065, .03, HOLE, sx * .07, .2, .182, { noShadow: true });
+    ball(hd, .02, GL, sx * .07, .2, .196, 0, { basic: true, noShadow: true });
+    box(hd, .06, .03, .05, BN, sx * .12, .13, .15, { noShadow: true }).rotation.y = sx * .5;
+  }
+  box(hd, .03, .045, .02, HOLE, 0, .14, .196, { noShadow: true });
+  box(hd, .13, .035, .03, BL, 0, .075, .178, { noShadow: true });
+  for (let i = -2; i <= 2; i++) box(hd, .006, .036, .01, HOLE, i * .024, .075, .194, { noShadow: true });
+  box(hd, .16, .05, .14, DB, 0, .03, .1);
+  if (R() < .45) { const h = ball(hd, .235, DK, 0, .25, -.04, 1); h.scale.set(1.02, .95, 1.08); } // a hood of grave cloth
+  // ribs and breastbone over the dark chest, the spine down the back, a pelvis
+  box(T, .035, .26, .03, BN, 0, .36, .17, { noShadow: true });
+  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) { const y = .49 - i * .07, b = box(T, .15 - i * .01, .026, .03, i % 2 ? BN : BL, sx * .085, y, .155 - i * .004, { noShadow: true }); b.rotation.z = sx * -.22; b.rotation.y = sx * .35; }
+  for (let i = 0; i < 6; i++) box(T, .04, .04, .03, BN, 0, .55 - i * .085, -.16, { noShadow: true });
+  box(T, .26, .07, .05, BN, 0, .03, .14, { noShadow: true });
+  // bony shins and forearms laid over the limbs
+  for (const K of [r.kneeL, r.kneeR]) { box(K, .04, .26, .04, BN, 0, -.15, .07, { noShadow: true }); ball(K, .055, BL, 0, 0, .05, 0, { noShadow: true }); }
+  for (const E of [r.elbowL, r.elbowR]) box(E, .035, .24, .035, BN, 0, -.14, .05, { noShadow: true });
+  // rags: strips from the shoulders and the hips, ragged lengths
+  for (let i = 0; i < 9; i++) {
+    const a = (i + R() * .5) / 9 * Math.PI * 2, len = .22 + R() * .3, f = pivot(T, Math.sin(a) * .22, R() < .5 ? .06 : .58, Math.cos(a) * .17);
+    f.rotation.y = a; f.rotation.x = .12; box(f, .07 + R() * .05, len, .02, i % 3 ? DK : DB, 0, -len / 2, 0, { noShadow: true });
+  }
+  const arm = R();
+  if (arm < .4) { r.sword = sword(r.handR, BL, .55 + R() * .15); r.sword.traverse((o) => { if (o.isMesh && o.material.color?.getHexString() !== BL.slice(1)) o.material = mat(o.position.z < .1 ? DK : BN); }); } // a notched blade, blue like the rest
+  else if (arm < .7) { const sp = pivot(r.handR, 0, 0, 0); tcyl(sp, .025, .025, 1.3, DB, 0, 0, .3, 5).rotation.x = Math.PI / 2; const c = cone(sp, .05, .2, BL, 0, 0, 1.02, 4); c.rotation.x = Math.PI / 2; r.held = sp; }
+  finish(r);
+  // its own materials, so each one can fade on its own
+  const mats = [], ols = [];
+  r.root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData.outline) { ols.push(o); return; }
+    o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+    for (const m of [].concat(o.material)) { m.userData.base = m.opacity; mats.push(m); }
+  });
+  r.risen = true; r.mats = mats; r.isRisen = true;
+  r.fade = (a) => { for (const m of mats) { m.transparent = a < .999; m.opacity = (m.userData.base ?? 1) * a; m.depthWrite = a > .5; } for (const o of ols) o.visible = a > .9; };
+  return r;
 }
 
 // ---------- pixel-art beasts (PXART): the hound, raven, war horses, steeds, mimic, heart and flask, dressed with pxart.js tiles
@@ -1360,6 +1428,7 @@ export function animateRig(r, dt, st) {
   if (r.quad) return animateQuad(r, dt, st);
   r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
+  if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; } // last frame's hover (hoverRig) off first
   const moving = st.moving;
   const spd = st.speed || 1;
   r.phase += dt * (moving ? 10 * spd : 2);
@@ -1453,10 +1522,50 @@ export function animateRig(r, dt, st) {
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
+  if (r.wings?.length) hoverRig(r, dt, st);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
   if (r.flaps || r.gearFlaps) fitFlaps(r, dt); // and every other skirt (round 18)
   if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps)) groundFlaps(r); // and in a roll, never through the ground
+}
+// Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
+// ~.3 m up with a slow bob in time with the wing beats, her legs hang loose and trail behind as she goes, and she leans
+// into her flight the way a flier must: forward with her speed (more at a run, and more while she speeds up, less as she
+// slows), banking into her turns (the turn rate is read from the root's yaw). Pitch and bank turn about her middle, not
+// her feet. Off for riding, sitting, kneeling, swimming and rolling, and in her home clothes (the wings are war gear).
+// r.hovering tells the engine to skip her footsteps (see the round 22 report).
+function hoverRig(r, dt, st) {
+  const worn = r.backSock?.visible !== false && !r.unarmed;
+  const fly = worn && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead;
+  r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
+  const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
+  r.hovering = w > .5;
+  const yaw = r.root.rotation.y, turn = clamp(wrap(yaw - (r._hy ?? yaw)) / Math.max(dt, 1e-3), -5, 5); r._hy = yaw;
+  const v = r._hv ||= { sp: 0, acc: 0, bank: 0, t: Math.random() * 6, beat: 0 }, kk = 1 - Math.exp(-dt * 5);
+  const acc = (sp - v.sp) / Math.max(dt, 1e-3); v.sp += (sp - v.sp) * kk; v.acc += (clamp(acc, -3, 3) - v.acc) * kk;
+  v.bank += (clamp(turn * (.05 + v.sp * .07), -.4, .4) - v.bank) * kk;
+  v.t += dt * (1.2 + v.sp * 1.3) * Math.PI * 2 * (worn ? 1 : 0); v.beat = Math.sin(v.t);
+  wingBeat(r, v, w, dt);
+  if (w <= 0) return;
+  const pitch = (.05 + v.sp * .17 + clamp(v.acc, -2, 2) * .03) * w, h = .95, lift = (.3 + v.beat * .035 + v.sp * .05) * w;
+  r.body.rotation.x += pitch; r.body.rotation.z -= v.bank * w; // (the body is mirrored: a world bank to her left is +z here)
+  const y = lift + h * (1 - Math.cos(pitch)), z = -h * Math.sin(pitch);
+  r.body.position.y += y; r.body.position.z += z; r._hov = { y, z, rx: pitch };
+  // legs hang from the hips, knees soft, trailing further back the faster she flies, one a beat behind the other
+  if (!r._pk && !on(st.attackT)) {
+    const tr = .18 + v.sp * .55, m = (o, p, val) => { o[p] += (val - o[p]) * w; };
+    m(r.legL.rotation, 'x', tr + Math.sin(v.t * .5) * .06); m(r.legR.rotation, 'x', tr * .75 + .08 + Math.sin(v.t * .5 + 1.4) * .06);
+    m(r.legL.rotation, 'z', -.04); m(r.legR.rotation, 'z', .04);
+    if (r.kneeL) { m(r.kneeL.rotation, 'x', .35 + v.sp * .35); m(r.kneeR.rotation, 'x', .55 + v.sp * .3); }
+  }
+}
+// the wings: folded down her back when she isn't flying; hovering, slow full beats; at a walk, quicker; at a run they
+// sweep back into a glide with short strokes
+function wingBeat(r, v, w, dt) {
+  const b = v.beat, sp = v.sp;
+  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 + b * .08)), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25)));
+  const k = 1 - Math.exp(-dt * 12);
+  for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }
 // V at rest stands tall: chest up, chin up, weight on the back leg with the front foot turned out, arms close at her
 // sides. While she talks a hand now and then comes up with the words, then settles back. Hand targets in torso space
@@ -2404,8 +2513,8 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
   // stowed-weapon code puts it (only worn there, it never blocks); rig.shield stays the one in her hand (none)
   rig.shieldBack = null;
   if (base && arm && !shieldy && rig.torso) {
-    rig.torso.add(base); base.position.set(0, .24, -.27); base.quaternion.setFromEuler(_be.set(0, -Math.PI / 2, 0, 'ZXY'));
-    base.visible = true; rig.shield = null; rig.shieldBack = base;
+    rig.torso.add(base); seatShield(rig, base); // flat against her back (round 22, Roy: it stood off her)
+    base.visible = !rig.wings?.length; rig.shield = null; rig.shieldBack = base; // (with the dragon wings on, the wings take her back)
   }
   rig.style = style || 'blade';
   if (rig.unarmed) for (const k of ['weaponR', 'weaponL', 'shieldL']) if (rig[k]) rig[k].visible = false;
@@ -2427,26 +2536,94 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
 // Weapons on the back: the shield flat against the shoulder blades, the weapon slung diagonally over it, hilt above
 // the right shoulder (a second blade crosses it). on=false puts everything back in the hands exactly as it was.
 // Used while V swims and while she talks somewhere safe.
-const _bq = new THREE.Quaternion(), _bv = new THREE.Vector3(), _be = new THREE.Euler();
+// Round 22 (Roy: "the shield and weapon on her back stand off her, it looks funny, make them tight"): nothing is placed at
+// a fixed depth any more. Each piece is laid on what is under it (seatBack): rays cast at her back from behind find the
+// hindmost surface along the piece's footprint (her clothes, a cuirass, a pelt, the wings' harness, then the shield for
+// the weapon), the piece is tilted to that slope and set down just clear of it.
+const _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bv = new THREE.Vector3(), _be = new THREE.Euler();
+const _rc = new THREE.Raycaster(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3(), _bm = new THREE.Matrix4(), _bm2 = new THREE.Matrix4(), _bb = new THREE.Box3(), _bb2 = new THREE.Box3();
+const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vector3(), _bc = new THREE.Vector3();
+// what can be under a piece on her back: the torso and all it carries (head and hair included), never the arms (they
+// swing), the pieces in `skip`, or what is hidden
+function backMeshes(rig, skip) {
+  const out = [], no = new Set([rig.armL, rig.armR, ...skip].filter(Boolean));
+  const walk = (o) => { if (no.has(o) || o.visible === false) return; if (o.isMesh && !o.userData.outline) out.push(o); for (const c of o.children) walk(c); };
+  walk(rig.torso); return out;
+}
+// torso-space z of the hindmost surface behind the point (x, y) of her back (null: nothing there)
+function backAt(rig, ms, x, y) {
+  const T = rig.torso; _ro.set(x, y, -1.5).applyMatrix4(T.matrixWorld); _rd.set(0, 0, 1).transformDirection(T.matrixWorld);
+  _rc.set(_ro, _rd); const h = _rc.intersectObjects(ms, false)[0];
+  const z = h ? T.worldToLocal(h.point).z : null;
+  return z != null && z < -.05 ? z : null; // past the edge of her back a ray finds her front (a braid on her chest): not her back
+}
+// an object's bounds in its own space (ignoring outlines)
+function ownBox(o) {
+  o.updateMatrixWorld(true); _bm.copy(o.matrixWorld).invert(); _bb.makeEmpty();
+  o.traverse((m) => { if (!m.isMesh || m.userData.outline || !m.geometry) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); _bb.union(_bb2.copy(m.geometry.boundingBox).applyMatrix4(_bm2.multiplyMatrices(_bm, m.matrixWorld))); });
+  return _bb;
+}
+// (what is in her hands hangs from her arms, so only what already lies on her back is under a new piece: the wings'
+// harness, then the shield, then a first blade; the wings themselves beat and are never counted)
+// the round shield flat on her shoulder blades: centre at torso (0, .3), tilted to the slope of her back
+export function seatShield(rig, sh) {
+  if (!rig.torso || !sh) return;
+  const c = _bc.fromArray(sh.userData.center || [0, 0, 0]), bb = ownBox(sh), inner = bb.max.x - c.x, R = Math.min(.42, Math.max(bb.max.y - c.y, bb.max.z - c.z, .2));
+  rig.root.updateMatrixWorld(true);
+  const ms = backMeshes(rig, [sh, ...(rig.wings || [])]), yc = .34, pts = [];
+  for (const fy of [-.8, -.4, 0, .4, .8]) for (const fx of [-.3, 0, .3]) { const y = yc + fy * R; if (y < .02) continue; const z = backAt(rig, ms, fx * R, y); if (z != null) pts.push([fy * R, z]); } // (her skirt below swings clear on its hinges)
+  let a = 0, z0 = -.17;
+  if (pts.length > 2) { // a plane z = z0 + a*y through the samples, then stood off by the furthest one that pokes through
+    const n = pts.length, my = pts.reduce((q, p) => q + p[0], 0) / n, mz = pts.reduce((q, p) => q + p[1], 0) / n;
+    const vy = pts.reduce((q, p) => q + (p[0] - my) ** 2, 0); a = clamp(vy > 1e-6 ? pts.reduce((q, p) => q + (p[0] - my) * (p[1] - mz), 0) / vy : 0, -.15, .3);
+    z0 = Math.min(...pts.map(([y, z]) => z - a * y));
+  }
+  const th = Math.atan(a), q = _bq.setFromEuler(_be.set(th, -Math.PI / 2, 0, 'ZXY'));
+  sh.quaternion.copy(q);
+  sh.position.set(0, yc, z0 - (inner + .01) / Math.cos(th)).sub(_bv.copy(c).applyQuaternion(q));
+  if (rig.torso !== sh.parent) rig.torso.add(sh);
+}
+// a weapon laid along its line on her back: grip at torso (x, y), blade pointing along `ang` in her back's plane (0 = up,
+// turning toward her left shoulder), its flat against what is under it (shield included)
+function seatWeapon(rig, w, x, y, ang) {
+  const ud = w.userData || {}, tip = ud.tip ?? .9, butt = ud.butt ?? -.15, bb = ownBox(w), half = Math.min(.05, Math.max(.015, -bb.min.y, bb.max.y));
+  rig.root.updateMatrixWorld(true);
+  const ms = backMeshes(rig, [rig.weaponR, rig.weaponL, ...(rig.wings || [])]).filter((m) => !m.userData.boss); // (it lies on the shield's face, across its boss; a pair of blades only touch where they cross)
+  const dx = Math.sin(ang), dy = Math.cos(ang), pts = [];
+  for (let u = butt; u <= tip + 1e-6; u += Math.max(.06, (tip - butt) / 14)) { const yy = y + dy * u; if (yy < .02 || yy > .7) continue; const z = backAt(rig, ms, x + dx * u, yy); if (z != null) pts.push([u, z]); } // her back only: the skirt below swings on hinges, her head turns
+  let a = 0, z0 = -.16;
+  if (pts.length > 1) {
+    const n = pts.length, mu = pts.reduce((q, p) => q + p[0], 0) / n, mz = pts.reduce((q, p) => q + p[1], 0) / n, vu = pts.reduce((q, p) => q + (p[0] - mu) ** 2, 0);
+    a = clamp(vu > 1e-6 ? pts.reduce((q, p) => q + (p[0] - mu) * (p[1] - mz), 0) / vu : 0, -.12, .12); // (a long haft past her back would fan out on a steep slope)
+    z0 = Math.min(...pts.map(([u, z]) => z - a * u));
+  }
+  // weapon +z along the blade (its slope out from her back included), weapon +y (its flat) toward her body
+  _bz.set(dx, dy, a).normalize(); _by.set(0, 0, 1).addScaledVector(_bz, -_bz.z).normalize(); _bx.crossVectors(_by, _bz);
+  w.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx, _by, _bz));
+  rig.torso.add(w); w.position.set(x, y, z0 - half - .008);
+}
+// lay everything on her back again (after a change of armour or wings)
+export function seatBack(rig) {
+  if (!rig.torso) return;
+  if (rig.wingMount) seatWings(rig);
+  if (rig._stowed) { stowWeapons(rig, false); stowWeapons(rig, true); }
+  else if (rig.shieldBack) seatShield(rig, rig.shieldBack);
+}
 export function stowWeapons(rig, on) {
   if (!!rig._stowed === !!on || !rig.torso) return;
   if (on) {
     rig._stowed = [];
-    // order ZXY: the weapon is pitched first (rx), then leaned sideways across the back (rz, in the torso's frame)
-    const put = (o, x, y, z, rx, ry, rz) => {
-      if (!o || !o.parent || o.visible === false) return;
-      rig._stowed.push({ o, parent: o.parent, pos: o.position.clone(), q: o.quaternion.clone() });
-      rig.torso.add(o); o.position.set(x, y, z); o.quaternion.setFromEuler(_be.set(rx, ry, rz, 'ZXY'));
-    };
-    put(rig.shield, 0, .24, -.27, 0, -Math.PI / 2, 0);
-    const sh = rig.shield || rig.shieldBack, back = sh && sh.visible !== false ? -.37 : -.25, st = rig.style || 'blade';
+    const keep = (o) => { if (!o || !o.parent || o.visible === false) return false; rig._stowed.push({ o, parent: o.parent, pos: o.position.clone(), q: o.quaternion.clone() }); return true; };
+    if (keep(rig.shield)) seatShield(rig, rig.shield);
+    const st = rig.style || 'blade';
+    // ang: 0 = blade up, PI = blade down; positive turns the blade toward her left (torso -x: the rig is mirrored)
     if (st === 'dual') { // two blades crossed low on the back, hilts out to the sides
-      put(rig.weaponR, -.16, .34, back, 1.75, 0, .6);
-      put(rig.weaponL, .16, .34, back - .04, 1.75, 0, -.6);
+      if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, -.16, .34, Math.PI - .6);
+      if (keep(rig.weaponL)) seatWeapon(rig, rig.weaponL, .16, .34, Math.PI + .6);
     } else if (st === 'blade') { // hilt behind the right shoulder, tip down toward the left hip
-      put(rig.weaponR, .2, .62, back, 1.75, 0, -.5);
-    } else { // spears, hafts and hammers: head up over the left shoulder, butt by the right hip
-      put(rig.weaponR, .2, .12, back, -1.75, 0, .45);
+      if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, .2, .62, Math.PI + .5);
+    } else if (keep(rig.weaponR)) { // spears, hafts and hammers: head up over the left shoulder, butt by the right hip
+      seatWeapon(rig, rig.weaponR, .2, .12, -.45);
     }
   } else {
     for (const s of rig._stowed) { s.parent.add(s.o); s.o.position.copy(s.pos); s.o.quaternion.copy(s.q); }
@@ -2500,10 +2677,37 @@ function equipLimbGear(rig, slot, model) {
     model?.traverse((o) => { const f = o.userData.flap; if (f) rig.gearFlaps.push({ pv: o, ...f, th: f.tilt }); });
   }
   (rig.gear ||= {})[slot] = model || null;
+  if (slot === 'body') seatBack(rig); // a cuirass or a pelt changes what the wings, shield and weapons lie on
   return rig;
+}
+// wings (slot 'back', round 22): the model is authored in torso space; its mount (userData.wingMount) is set against her
+// back by seatWings, its two wing pivots (userData.wing = side) are beaten by wingBeat and she hovers (hoverRig)
+function equipBack(rig, model) {
+  let s = rig.backSock;
+  if (!s) { s = rig.backSock = pivot(rig.torso, 0, 0, 0); s.name = 'gearSock:back'; if (rig.warParts) { rig.warParts.push(s); s.visible = !rig.unarmed; } } // V's home clothes (prologue) hide it
+  for (const c of [...s.children]) s.remove(c);
+  rig.wings = []; rig.wingMount = null;
+  if (model) {
+    let has = !!model.userData.outlined; model.traverse((o) => { if (o.userData.outline) has = true; });
+    if (!has) addOutline(model, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
+    s.add(model);
+    model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; });
+  }
+  if (rig.shieldBack) rig.shieldBack.visible = !rig.wings.length && !rig.unarmed; // the slung shield gives her back to the wings
+  (rig.gear ||= {}).back = model || null;
+  seatBack(rig);
+  return rig;
+}
+function seatWings(rig) { // the harness just clear of her back (or cuirass) between the shoulder blades
+  const m = rig.wingMount; if (!m) return;
+  rig.root.updateMatrixWorld(true);
+  const ms = backMeshes(rig, [rig.backSock, rig.shieldBase, rig.shieldL, rig.weaponR, rig.weaponL].filter((o) => o && o.parent === rig.torso));
+  let z = -.12; for (const y of [.3, .4, .5, .6]) for (const x of [-.1, 0, .1]) { const q = backAt(rig, ms, x, y); if (q != null) z = Math.min(z, q); }
+  m.position.z = z - .03;
 }
 export function equipGear(rig, slot, model) {
   if (slot === 'body' || slot === 'feet') return equipLimbGear(rig, slot, model);
+  if (slot === 'back' || slot === 'wings') return equipBack(rig, model);
   const helm = slot === 'helm' || slot === 'helmet' || slot === 'head';
   let sock = helm ? rig.helmSocket : rig.neckSocket;
   if (!sock) {

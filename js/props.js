@@ -3286,8 +3286,8 @@ const HOUSE = {
   shut: ['#2f6fb3', '#3f7a5a', '#8a3a2a', '#2f8a8a', '#5d6f3a', '#3a5a8a'], door: ['#6e4629', '#5a3a26', '#2f5f8a', '#7a3a2a', '#3f6a4a'],
   roof: ['#c86a40', '#bf6038', '#cf7446', '#b85a3a'], fl: [['#e04848', '#f2e6c4'], ['#e05a9a', '#f2e6c4'], ['#e8a33a', '#c25ad8'], ['#e04848', '#e8a33a']],
 };
-export function makeTownhouse(variant = 0, seed = 1, color = '#b42a2a') {
-  if (CITY_STYLE < 5) return gHouse(variant, seed, color);
+export function makeTownhouse(variant = 0, seed = 1, color = '#b42a2a', o = {}) {
+  if (CITY_STYLE < 5) return gHouse(variant, seed, color, o);
   variant = ((variant | 0) % 5 + 5) % 5;
   const p = newProp('townhouse_' + variant), r = p.root, R = rng(seed * 17 + variant * 3 + 1);
   const pick = (a) => a[Math.floor(R() * a.length)];
@@ -4248,7 +4248,7 @@ export function gGate(seed = 1, color = '#b42a2a') {
 // edged with white antefixes, whitish plaster over a low painted socle, few small windows, plain wooden doors, a pastas
 // (porch) or an upper loggia on the court, a well, a tree, jars. Same five footprints, door anchors and colliders as
 // gHouse (the prologue home in Elaia is variant 0: its door and court stay where they were), so layouts need no change.
-function hHouse(variant, seed, color) {
+function hHouse(variant, seed, color, o = {}) {
   const S = gs(), p = newProp('townhouse_' + variant), r = p.root, R = rng(seed * 17 + variant * 3 + 1);
   const PL = gpick(R, S.hw), SC = gpick(R, S.soc), DC = gpick(R, S.door), RF = gpick(R, S.rf), flip = R() < .5 ? 1 : -1, ax = (a) => a * flip;
   const green = R(), SOC = .62, PIT = .3, OV = .36, EARTH = '#cdbb98', DARK = '#2c241e';
@@ -4307,8 +4307,21 @@ function hHouse(variant, seed, color) {
     fbx(p, 'plas', F, um, y0 + .3, .1, w, .6, .1, PL, { top: S.cap });
   };
   const jars = (x, z, n = 2) => { for (let i = 0; i < n; i++) jar(p, x + (i - (n - 1) / 2) * .5, z + (i % 2) * .2, .8 + R() * .35, i % 2 ? '#a8562e' : CC.tile); };
+  const chimneyH = (x, z, h) => { sbox(p, 'plas', .55, h, .55, PL, x, h / 2 + 1.2, z, { top: S.cap }); sbox(p, 'flat', .65, .1, .65, S.cap, x, h + 1.25, z); }; // the hearth's flue through the roof
   let doorU = 0, D2 = 2.5;
-  if (variant === 0) { // the courtyard house: a back range (one or two storeys), a side range, a walled court with the door
+  if (variant === 0 && o.roofed) { // round 22 (Roy: "V and Rain's house still has no proper roof"): the prologue home, the
+    // courtyard house's footprint closed under one hipped terracotta roof (no open court showing from above), the back
+    // range's upper storey kept on seeds that have one; the same door, windows, door anchor and colliders
+    const hw = 3.2, hd = 2.6, G = 3.0, BD = 2.2, SW = 2.2, z0 = -hd + BD, two = R() < .5, cx0 = -hw, cx1 = hw - SW, zr = -hd + BD / 2;
+    room(hw * 2, hd * 2, G, 0, 0);
+    if (two) { const UW = 3.8; room(UW, BD, 5.6, ax(-hw + UW / 2), zr, { storey: G }); for (const s of [-1, 1]) win({ x: ax(s < 0 ? -hw : -hw + UW), z: zr, nx: s * flip, nz: 0 }, 0, 4.3); win({ x: 0, z: zr + BD / 2, nx: 0, nz: 1 }, ax(-hw + UW / 2), 4.3); }
+    chimneyH(ax(hw - 1.1), -hd + .9, G + .3);
+    const F0 = { x: 0, z: hd, nx: 0, nz: 1 }, FS = { x: ax(hw), z: (z0 + hd) / 2, nx: flip, nz: 0 }, FO = { x: ax(-hw), z: 0, nx: -flip, nz: 0 }, FB = { x: 0, z: -hd, nx: 0, nz: -1 };
+    doorU = ax((cx0 + cx1) / 2 - .5); door(F0, doorU);
+    win(F0, ax(hw - SW / 2), 1.8); win(F0, ax(cx0 + .7), 1.8); win(FS, .3, 1.8); win(FO, .5, 1.8); win(FB, -1.2, 1.8); if (two) win(FB, ax(1.3), 4.3);
+    D2 = hd;
+    rect(p, 0, 0, hw, hd);
+  } else if (variant === 0) { // the courtyard house: a back range (one or two storeys), a side range, a walled court with the door
     const hw = 3.2, hd = 2.6, G = 3.0, BD = 2.2, SW = 2.2, z0 = -hd + BD, two = R() < .5, cx0 = -hw, cx1 = hw - SW, zr = -hd + BD / 2;
     if (two) { // stepped massing: the upper storey only over the far end of the back range, so the court still shows from behind
       const UW = 3.8; room(UW, BD, 5.6, ax(-hw + UW / 2), zr, { storey: G }); room(hw * 2 - UW, BD, G, ax(hw - (hw * 2 - UW) / 2), zr);
@@ -4415,9 +4428,9 @@ function hHouse(variant, seed, color) {
   p.door = anchor(r, doorU, 0, D2 + .9);
   return cdone(p);
 }
-export function gHouse(variant = 0, seed = 1, color = '#b42a2a') {
+export function gHouse(variant = 0, seed = 1, color = '#b42a2a', o = {}) {
   variant = ((variant | 0) % 5 + 5) % 5;
-  if (gs().id === 'hel') return hHouse(variant, seed, color);
+  if (gs().id === 'hel') return hHouse(variant, seed, color, o);
   const S = gs(), p = newProp('townhouse_' + variant), r = p.root, R = rng(seed * 17 + variant * 3 + 1);
   const PL = gpick(R, S.hw), SC = gpick(R, S.soc), DC = gpick(R, S.door), SH = gpick(R, S.shut), RF = gpick(R, S.rf), flip = R() < .5 ? 1 : -1, ax = (a) => a * flip;
   const flatR = S.roof === 'flat' || S.roof === 'flatH', gab = R() < (S.gab || 0);
