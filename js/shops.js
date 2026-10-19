@@ -68,13 +68,41 @@ export const SHOP_TITLE = {
   trader: L('הסוחר הנודד: הכול, תמורת שרידים', 'The travelling trader: anything, for relics'),
 };
 const INTRO = {
-  priest: L('האלים מלמדים את מי שמוכנה ללמוד. ובואי נודה על האמת, גם את מי שתורמת לבית שלהם.', 'The gods teach those willing to learn. And those who pay for their house, let\'s be honest.'),
-  weaponsmith: L('כל מה שעל המדף חושל השבוע. ואם יש לך עורות או קרניים, אני קונה.', 'Everything on the rack was forged this week. And if you have hides or horns, I buy.'),
-  armourer: L('קסדה טובה שווה יותר מחרב טובה. את החרבות תמצאי אצל הנפח. ואם יש לך עורות או קרניים, אני קונה.', 'A good helm is worth more than a good sword. Swords are at the forge. And if you have hides or horns, I buy.'),
-  trader: L('אני לא מקבל מטבעות. רק חפצים מהעידן הקדום, כאלה שזוהרים. יש לך?', "I don't take coins. Only things from the old age, the kind that glow. Got any?"),
+  priest: L('האלים מלמדים את מי שמוכנה ללמוד.', 'The gods teach those willing to learn.'),
+  weaponsmith: L('הכול חושל השבוע. ואני קונה עורות וקרניים.', 'All forged this week. I buy hides and horns too.'),
+  armourer: L('קסדה טובה שווה יותר מחרב. ואני קונה עורות וקרניים.', 'A good helm beats a good sword. And I buy hides and horns.'),
+  trader: L('אני לא לוקח מטבעות. רק חפצים זוהרים מהעידן הקדום. יש לך?', 'No coins. Only glowing things from the old age. Got any?'),
 };
+// round 22 (Roy): the first time V opens each trade, the shortest word on what it is for (the tip UI is ui.js's)
+const SHOP_TIP = {
+  priest: L('במקדש לומדים כישורים וקונים שיקויים.', 'The temple teaches skills and sells draughts.'),
+  weaponsmith: L('נשק ברמת העיר. הנפח גם קונה את השלל.', "Weapons at the town's level. The smith buys your hunt too."),
+  armourer: L('קסדות, קמעות, שריון ומגפיים.', 'Helms, amulets, armour and boots.'),
+  trader: L('הסוחר לוקח רק שרידים עתיקים, ממפלצות נדירות.', 'The trader takes only ancient relics, from rare monsters.'),
+};
+// ------------------------------------------------------------ the opening's shopping (round 22, Roy)
+// Once only, in V's own town: the weaponsmith has the spear, the armourer the battle dress, the temple the starter skill
+// (the skills owner's 'charge'; without it the list is two), and her savings cover exactly what is left on the list
+// (story.js sets the purse when the morning starts). The state lives in g.flags.tutShop (saved): {place, want, got, skill, done}.
+export const TUT_PRICE = { weaponsmith: 120, armourer: 180, priest: 200 };
+export function tutStart(g, skill, roles) {
+  const T = g.flags.tutShop ||= { place: 'elaia', got: {} };
+  T.skill = skill; T.want = ['weaponsmith', 'armourer', 'priest'].filter((r) => roles.includes(r) && (r !== 'priest' || (skill && SKILLS[skill])));
+  return T;
+}
+export const tutLeft = (g) => { const T = g.flags.tutShop; return T ? T.want.reduce((n, r) => n + (T.got[r] ? 0 : TUT_PRICE[r]), 0) : 0; };
+export const tutDone = (g) => { const T = g.flags.tutShop; return !T || T.want.every((r) => T.got[r]); };
+const tutOf = (g, npc) => { const T = g.flags.tutShop; return T && !T.done && npc.place === T.place ? T : null; };
+function tutOffer(g, T, role) {
+  const got = !!T.got[role], price = [coin(TUT_PRICE[role])];
+  if (role === 'weaponsmith') { const w = WEAPONS.village_spear;
+    return { key: 't:' + role, tut: role, id: w.id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, טווח ${w.reach}. חנית פשוטה לשתי ידיים.`, `Damage ${w.dmg}, reach ${w.reach}. A plain two-handed spear.`), icon: iconFor(w.id), rarity: 'common', style: w.style, price, owned: got }; }
+  if (role === 'armourer') return { key: 't:' + role, tut: role, id: 'battle_dress', kind: 'outfit', name: L('שמלת קרב', 'Battle Dress'), desc: L('עור שחור ומגיני ארד. בגד לדרך, לא לשוק.', 'Black leather and bronze guards. Made for the road.'), icon: iconFor('linen_cuirass'), rarity: 'rare', price, owned: got };
+  const s = SKILLS[T.skill];
+  return { key: 't:' + role, tut: role, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic', mana: s.mana, cd: s.cd, price, owned: got };
+}
 // a trader with a horse to sell (vehicles.js) takes drachmas for that one
-const INTRO_HORSE = L('על הסחורה אני לא לוקח מטבעות, רק חפצים מהעידן הקדום. אבל את הסוס הזה אמכור בדרכמות, הוא אוכל יותר ממני.', "For my wares I take no coins, only things from the old age. But this horse I'll sell for drachmas; he eats more than I do.");
+const INTRO_HORSE = L('הסחורה עולה שרידים עתיקים. את הסוס אמכור בדרכמות.', "My wares cost relics. The horse I'll sell for drachmas.");
 
 
 export class Shops {
@@ -104,7 +132,7 @@ export class Shops {
       npc.rack = ids; npc.rackDay = this.day();
       for (const id of ids) {
         const w = WEAPONS[id], q = QUALITY[w.quality];
-        out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}. נשק ברמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}. A level ${w.ilvl} weapon.`),
+        out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}, רמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}, level ${w.ilvl}.`),
           icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(Math.round((15 + w.ilvl * 9) * q.mul * q.mul * 3 / 5) * 5)], owned: H.weapons.includes(id) });
       }
     } else if (role === 'armourer') {
@@ -132,12 +160,18 @@ export class Shops {
       const hid = npc.heroic && npc.heroicLv === H.level ? npc.heroic : withQuality(rollWeapon(H.level, R), () => 5);
       npc.heroic = hid; npc.heroicLv = H.level;
       const hw = WEAPONS[hid];
-      out.push({ key: 'w:' + hid, id: hid, kind: 'weapon', name: hw.name, desc: L(`נזק ${hw.dmg}, נשק ברמה ${hw.ilvl}. הטוב ביותר שנפחייה יכולה לייצר.`, `Damage ${hw.dmg}, a level ${hw.ilvl} weapon. The best a forge can make.`),
+      out.push({ key: 'w:' + hid, id: hid, kind: 'weapon', name: hw.name, desc: L(`נזק ${hw.dmg}, רמה ${hw.ilvl}. הטוב ביותר בנפחייה.`, `Damage ${hw.dmg}, level ${hw.ilvl}. The forge's best.`),
         icon: iconFor(hid), rarity: hw.rarity, style: hw.style, price: [relic(3)], owned: H.weapons.includes(hid) });
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }
     for (const o of out) o.can = !o.owned && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level);
+    // the opening's shopping: what she came for heads the list, and the rest waits (her purse is exactly enough)
+    const T = tutOf(g, npc);
+    if (T) {
+      for (const o of out) { o.can = false; o.note = L('קודם מה שבאת לקנות', 'First, what you came for'); }
+      if (T.want.includes(role)) { const o = tutOffer(g, T, role); o.can = !o.owned && H.count('drachma') >= TUT_PRICE[role]; out.unshift(o); }
+    }
     return out;
   }
   // trophies the smiths will take: everything the hunt brings, except what an open quest still asks for
@@ -159,6 +193,13 @@ export class Shops {
     const g = this.g, H = g.hero, o = this.stock(npc).find((x) => x.key === key);
     if (!o || !o.can) return false;
     for (const c of o.price) H.takeItem(c.id, c.n);
+    if (o.tut) { // the opening's list: the spear is the one she already carries in a new game, the dress is put on at home
+      g.flags.tutShop.got[o.tut] = 1;
+      if (o.kind === 'skill' && !H.skills.includes(o.id)) { g.learnSkill(o.id); g.ui.tip?.('skills', L('כישור עולה מאנה (הפס הכחול) ונטען אחרי כל שימוש.', 'Skills cost mana (the blue bar) and recharge after use.')); }
+      if (o.kind === 'weapon' && !H.weapons.includes(o.id)) g.give(o.id, 1);
+      g.syncHud?.(true); g.autosave?.();
+      return this.state(npc);
+    }
     if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else g.give(o.id, 1);
     return this.state(npc);
   }
@@ -173,6 +214,7 @@ export class Shops {
     const g = this.g;
     if (g.ui.modal || npc.talking) return;
     npc.talking = true;
+    g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]);
     try { await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc) }); }
     finally { npc.talking = false; if (npc.anim) npc.anim.talk = false; g.autosave?.(); }
   }
