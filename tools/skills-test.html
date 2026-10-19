@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skills sandbox</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #1e1a22; color: #e7ddc4; font: 12px/1.35 system-ui, sans-serif; overflow-x: hidden; }
+  #view { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  #bar { position: fixed; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  #bar button, #bar select { background: #e7ddc4; color: #2a1c12; border: 2px solid #4a3a2a; border-radius: 3px; padding: 2px 6px; font: inherit; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  #bar button img { width: 24px; height: 24px; image-rendering: pixelated; }
+  #bar button.off { opacity: .45; }
+  #stat { position: fixed; left: 8px; bottom: 8px; background: #0008; padding: 4px 8px; border-radius: 3px; white-space: pre; font: 11px ui-monospace, monospace; }
+  #toast { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); background: #2a1c12e0; border: 2px solid #c99a3f; padding: 6px 14px; border-radius: 4px; display: none; font-size: 14px; }
+  .ft { position: fixed; pointer-events: none; font: 700 14px system-ui; text-shadow: 0 1px 0 #000, 1px 0 0 #000; transition: transform .8s, opacity .8s; }
+  .ft.crit { color: #ffd24a; font-size: 18px; } .ft.miss { color: #8ab4ff; } .ft.heal { color: #6ee07a; } .ft.dmg { color: #ffffff; }
+  #sheet { display: none; }
+  body.sheet #view, body.sheet #bar, body.sheet #stat { display: none; }
+  body.sheet #sheet { display: block; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar"></div>
+<div id="stat"></div>
+<div id="toast"></div>
+<canvas id="sheet"></canvas>
+<script type="module" src="./skills-test.js"></script>
+</body>
+</html>

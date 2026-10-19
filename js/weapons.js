@@ -1,0 +1,2154 @@
+// The Serpent's Oath: arms, items, skills and their pixel icons (Arms agent).
+//
+// WEAPONS  starter 'village_spear' (Philon's 'village_blade' comes in chapter 2) + 20 weapons over tiers 1..5 (blade / twohand / polearm / dual)
+// makeWeapon(id) -> { right: Group, left: Group|null }   grip at the origin, blade along +z (like sword() in models.js)
+// ITEMS + makeItemModel(id)   potions, quest items, keys and trophies, models for world pickups
+// SKILLS                      data for the 8 skills
+// GEAR + makeGearModel(id)   helmets, amulets, body armour and footwear
+// iconFor(id) -> Promise<dataURL>   48x48 pixel icon for any weapon, item, gear, skill or 'shield_<kind>' (cached)
+//
+// Combat numbers: `speed` is the attack-rate multiplier (starter 1), so dps = dmg * speed.
+// `reach` is the hit distance in metres. `crit` is the crit chance (crit damage = CRIT_MULT unless a
+// 'crit' special raises it). Specials are plain data for the engine, see SPECIAL_TYPES below.
+import * as THREE from './three.module.min.js';
+import { box, tcyl, ball, cone, pivot, mat, GEAR_BONE_REST } from './models.js';
+import { createRenderer, addOutline, outlineMat, toonRamp } from './render.js';
+import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
+import { BOOK, BOOK_DRAW, gradeOf, STORY_GIFTS } from './skillbook.js';
+
+const PI = Math.PI, HP = PI / 2;
+
+// ---------------------------------------------------------------------------------------------
+// shared tables
+// ---------------------------------------------------------------------------------------------
+export const RARITY = { common: '#c8c2b0', rare: '#4aa3ff', epic: '#b46cff', legendary: '#ffb22e' };
+export const RARITY_NAMES = {
+  common: { he: 'רגיל', en: 'Common' }, rare: { he: 'נדיר', en: 'Rare' },
+  epic: { he: 'אפי', en: 'Epic' }, legendary: { he: 'אגדי', en: 'Legendary' },
+};
+export const STYLE_NAMES = {
+  blade: { he: 'חרב ומגן', en: 'Sword + shield' },
+  spear: { he: 'חנית ומגן', en: 'Spear + shield' },
+  twohand: { he: 'דו־ידני', en: 'Two-handed' },
+  polearm: { he: 'רומח', en: 'Polearm' },
+  dual: { he: 'זוג להבים', en: 'Dual wield' },
+};
+export const ELEMENTS = {
+  fire: { color: '#ff7a2a', name: { he: 'אש', en: 'Fire' } },
+  frost: { color: '#8fe8ff', name: { he: 'כפור', en: 'Frost' } },
+  lightning: { color: '#ffe866', name: { he: 'ברק', en: 'Lightning' } },
+  poison: { color: '#8dff5a', name: { he: 'רעל', en: 'Poison' } },
+  shadow: { color: '#b07aff', name: { he: 'צל', en: 'Shadow' } },
+  holy: { color: '#fff1b0', name: { he: 'קודש', en: 'Holy' } },
+};
+export const CRIT_MULT = 1.75; // default crit damage multiplier
+export const CRIT_BASE = .1; // round 19 (Roy): every blow has at least a 1-in-10 chance to land critical; keener weapons keep their own
+
+// Specials, all fields are plain numbers the engine reads:
+//   burn      {chance, dps, dur}            fire damage over time
+//   chill     {chance, slow, dur}           slows movement and attacks by `slow` (0..1)
+//   chain     {chance, jumps, range, mult}  lightning arcs to `jumps` foes within `range` m for mult x hit damage
+//   poison    {chance, dps, dur, stacks}    damage over time, stacks up to `stacks`
+//   lifesteal {pct}                         heals pct of the damage dealt
+//   stagger   {chance, dur}                 interrupts the foe's wind-up, flinch for dur s
+//   crit      {mult}                        crit damage multiplier (replaces CRIT_MULT)
+//   execute   {below, mult}                 x mult damage on foes under `below` of their max HP
+//   mana      {perHit}                      mana restored per hit
+export const SPECIAL_TYPES = ['burn', 'chill', 'chain', 'poison', 'lifesteal', 'stagger', 'crit', 'execute', 'mana'];
+
+const pc = (v) => Math.round(v * 100) + '%';
+export function specialText(sp) {
+  if (!sp) return null;
+  switch (sp.type) {
+    case 'burn': return { he: `הצתה: ${pc(sp.chance)} סיכוי, ${sp.dps} נזק לשנייה למשך ${sp.dur} ש׳`, en: `Burn: ${pc(sp.chance)} chance, ${sp.dps} dmg/s for ${sp.dur}s` };
+    case 'chill': return { he: `צינה: ${pc(sp.chance)} סיכוי להאט ב־${pc(sp.slow)} למשך ${sp.dur} ש׳`, en: `Chill: ${pc(sp.chance)} chance to slow by ${pc(sp.slow)} for ${sp.dur}s` };
+    case 'chain': return { he: `ברק שרשרת: ${pc(sp.chance)} סיכוי לקפוץ אל ${sp.jumps} אויבים (${pc(sp.mult)} נזק)`, en: `Chain lightning: ${pc(sp.chance)} chance to arc to ${sp.jumps} foes (${pc(sp.mult)} dmg)` };
+    case 'poison': return { he: `רעל: ${pc(sp.chance)} סיכוי, ${sp.dps} נזק לשנייה למשך ${sp.dur} ש׳, עד ${sp.stacks} שכבות`, en: `Poison: ${pc(sp.chance)} chance, ${sp.dps} dmg/s for ${sp.dur}s, stacks ${sp.stacks}x` };
+    case 'lifesteal': return { he: `שאיבת חיים: ${pc(sp.pct)} מהנזק`, en: `Lifesteal: ${pc(sp.pct)} of damage dealt` };
+    case 'stagger': return { he: `הלם: ${pc(sp.chance)} סיכוי לקטוע את מכת האויב`, en: `Stagger: ${pc(sp.chance)} chance to break the foe's attack` };
+    case 'crit': return { he: `מכה קטלנית: נזק פי ${sp.mult}`, en: `Critical hits deal x${sp.mult}` };
+    case 'execute': return { he: `חיסול: נזק פי ${sp.mult} לאויבים מתחת ל־${pc(sp.below)} חיים`, en: `Execute: x${sp.mult} damage to foes below ${pc(sp.below)} health` };
+    case 'mana': return { he: `חוכמה: כל מכה משיבה ${sp.perHit} מאנה`, en: `Wisdom: each hit restores ${sp.perHit} mana` };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// WEAPONS
+// ---------------------------------------------------------------------------------------------
+// dps per tier grows ~25% (blade baseline 13 / 16.3 / 20.3 / 25.4 / 31.8). Style rules:
+//   blade   speed ~1, reach 2.2-2.5, with a shield (block + Shield Charge)
+//   spear   one-handed spear + shield (dory and aspis): speed ~.9, reach 3.2-3.3
+//   twohand speed .64-.7, reach 2.9-3.1, ~10% more dps, big hits, often stagger
+//   polearm speed .8-.9, reach 3.4-3.8 (longest), thrusts
+//   dual    speed 1.6-1.85, reach 2.0-2.1, low damage per hit, ~10% more dps, higher crit
+const S = {
+  burn: (chance, dps, dur) => ({ type: 'burn', chance, dps, dur }),
+  chill: (chance, slow, dur) => ({ type: 'chill', chance, slow, dur }),
+  chain: (chance, jumps, range, mult) => ({ type: 'chain', chance, jumps, range, mult }),
+  poison: (chance, dps, dur, stacks) => ({ type: 'poison', chance, dps, dur, stacks }),
+  lifesteal: (pct) => ({ type: 'lifesteal', pct }),
+  stagger: (chance, dur) => ({ type: 'stagger', chance, dur }),
+  crit: (mult) => ({ type: 'crit', mult }),
+  execute: (below, mult) => ({ type: 'execute', below, mult }),
+  mana: (perHit) => ({ type: 'mana', perHit }),
+};
+// which shield a sword or spear comes with (makeWeapon(id).left builds it)
+const SHIELD_OF = { village_blade: 'crescent', perseus_harpe: 'crescent', athena_xiphos: 'crescent', poseidon_trident: 'shell', tide_trident: 'shell' };
+export const SHIELD_NAMES = {
+  round: { he: 'אספיס ארד', en: 'Bronze aspis' }, crescent: { he: 'מגן הירח והשמש', en: 'Sun-and-moon shield' }, shell: { he: 'מגן צדפה', en: 'Scallop shield' },
+};
+// how many foes one ordinary swing can land on: two, unless it's a great sweeping weapon of the higher tiers
+export const cleaveFor = (w) => w.rarity === 'legendary' ? 6 : (w.style === 'twohand' || w.style === 'polearm') && w.tier >= 4 ? 4
+  : (w.style === 'twohand' || w.style === 'polearm') && w.tier >= 3 && w.rarity === 'epic' ? 3 : 2;
+const W = (id, style, tier, rarity, minLevel, dmg, speed, reach, crit, element, trail, specials, name, desc, source) => ({
+  id, style, tier, rarity, minLevel, dmg, speed, reach, crit, element, trail,
+  special: specials[0] || null, specials, dps: Math.round(dmg * speed * 10) / 10,
+  name, desc, source, twoHanded: style !== 'blade' && style !== 'spear',
+  shield: style === 'blade' || style === 'spear' ? SHIELD_OF[id] || 'round' : null,
+});
+export const WEAPONS = Object.fromEntries([
+  // V sets out with the two-handed spear; Philon hands her his sword (village_blade, with her shield) on the Road of the Dead Heroes
+  W('village_spear', 'polearm', 1, 'common', 1, 12.5, .88, 3.4, .05, null, ['#eef2f6', '#a8702e'], [],
+    { he: 'חנית הכפר', en: 'Village Spear' },
+    { he: 'חנית פשוטה מהנפחייה של הכפר: מוט מעץ אפר וחוד ארד. כשאוחזים בה בשתי ידיים, היא מרחיקה כל אויב.', en: 'A plain spear from the village smithy: an ash shaft and a bronze head. In both hands it keeps anything at a distance.' },
+    { he: 'החנית שאיתה יצאת לדרך', en: 'The spear you set out with' }),
+  W('village_blade', 'blade', 1, 'common', 1, 11, 1, 2.3, .05, null, ['#e8ecf2', '#9aa3b0'], [],
+    { he: 'הקסיפוס של פילון', en: "Philon's Xiphos" },
+    { he: 'החרב הקצרה והישנה של פילון, שעשתה איתו את כל הדרך מתבאי. לא מפוארת, אבל מעולם לא בגדה בו. ואיתה מגן ליד השמאלית.', en: "Philon's old short sword, carried all the way from Thebes. Not grand, but it has never let him down. It comes with a shield for her left arm." },
+    { he: 'מתנה מפילון בדרך הגיבורים המתים', en: "Philon's gift on the Road of the Dead Heroes" }),
+
+  // ---- tier 1 (levels 2-5): the Aegean coast
+  W('bronze_kopis', 'blade', 1, 'common', 2, 13, .95, 2.3, .07, null, ['#f3c877', '#a8702e'], [],
+    { he: 'קופיס ארד', en: 'Bronze Kopis' },
+    { he: 'להב ארד מעוקל קדימה. כל משקלו בקצה, וכל מכה נוחתת כמו גרזן.', en: 'A forward-curving bronze chopper. Its weight sits in the tip, so every cut lands like an axe.' },
+    { he: 'הנפח של הכפר', en: 'Village blacksmith' }),
+  W('olive_club', 'blade', 1, 'common', 3, 15, .85, 2.2, .05, null, ['#c9a06a', '#6e4a2c'], [S.stagger(.2, .45)],
+    { he: 'אלת זית', en: 'Olive Club' },
+    { he: 'עץ זית מסוקס משובץ מסמרי ארד, בדיוק כמו שהרקלס אהב. מרעיד גולגלות.', en: 'Knotted olive wood studded with bronze, the way Heracles liked it. Rattles skulls.' },
+    { he: 'חורשת הזיתים: חזירי בר', en: 'Olive grove: wild boars' }),
+  W('hoplite_dory', 'spear', 1, 'common', 4, 13, .9, 3.2, .05, null, ['#eef2f6', '#8a6640'], [],
+    { he: 'חנית ההופליט', en: 'Hoplite Dory' },
+    { he: 'החנית של הפלנקס, עם אספיס ארד ביד השנייה: עלה ברזל בקצה אחד וחוד ארד בשני. מרחיקה ממך שיניים וטפרים.', en: 'The spear of the phalanx, with a bronze aspis on the other arm: an iron leaf at one end, a bronze spike at the other. Keeps teeth at a distance.' },
+    { he: 'צללים של הופליטים שנפלו', en: 'Shades of fallen hoplites' }),
+  W('harbor_daggers', 'dual', 1, 'common', 3, 8.5, 1.6, 2.0, .12, null, ['#e9eef3', '#3c6e9a'], [],
+    { he: 'פגיונות הנמל', en: 'Harbour Daggers' },
+    { he: 'זוג סכיני דייגים עם ידיות של חבל מזופת. הדייגים נשבעים בהם, המבריחים מקללים אותם.', en: 'A pair of gutting knives with tarred-rope grips. Fishermen swear by them; smugglers swear at them.' },
+    { he: 'הדייג שבנמל', en: 'The harbour fisherman' }),
+
+  // ---- tier 2 (levels 7-10): hills, forests and islands
+  W('minoan_labrys', 'blade', 2, 'rare', 7, 18, .92, 2.3, .14, null, ['#f6cf7c', '#b02a24'], [S.crit(2.2)],
+    { he: 'לאבריס מינואי', en: 'Minoan Labrys' },
+    { he: 'הגרזן הכפול המקודש של כרתים, קטן מספיק ליד אחת. שני הסהרונים שלו מוצאים כל סדק בשריון.', en: 'The sacred double axe of Crete, small enough for one hand. Its twin crescents find every gap in armour.' },
+    { he: 'תיבה במקדש החוף', en: 'Chest in the shore temple' }),
+  W('cyclops_maul', 'twohand', 2, 'rare', 9, 27, .66, 2.9, .05, null, ['#d8cfc0', '#b07a34'], [S.stagger(.4, .7)],
+    { he: 'פטיש הקיקלופ', en: 'Cyclops Maul' },
+    { he: 'סלע קשור לגזע עץ בחישוקי ארד. העין החקוקה בו לעולם אינה ממצמצת.', en: 'A boulder lashed to a tree trunk with bronze bands. The eye carved on it never blinks.' },
+    { he: 'הקיקלופ שבמערת האי', en: 'The cyclops of the island cave' }),
+  W('amazon_sagaris', 'dual', 2, 'rare', 8, 11, 1.6, 2.0, .12, null, ['#f2f5f8', '#a8302a'], [S.stagger(.12, .35)],
+    { he: 'גרזיני האמזונות', en: 'Amazon Sagaris' },
+    { he: 'זוג גרזיני סגריס של רוכבות היפוליטה: להב בצד אחד, מקור בצד השני.', en: "Twin sagaris axes of Hippolyta's riders: a blade on one side, a beak on the other." },
+    { he: 'משימת המחנה האמזוני', en: 'Amazon camp quest' }),
+  W('hermes_blades', 'dual', 2, 'rare', 10, 9, 1.85, 2.0, .2, null, ['#ffffff', '#f2c94c'], [S.crit(2)],
+    { he: 'להבי הכנף של הרמס', en: 'Winged Blades of Hermes' },
+    { he: 'קלים כמו שמועה ומהירים פי שניים. השליח משאיל אותם רק למי שלעולם אינו עוצר.', en: 'Light as a rumour and twice as fast. The messenger lends them only to those who never stop running.' },
+    { he: 'מקדש הדרכים של הרמס', en: "Hermes' crossroads shrine" }),
+
+  // ---- tier 3 (levels 12-15): the island of statues, Crete, the sea
+  W('perseus_harpe', 'blade', 3, 'rare', 12, 20, 1, 2.4, .1, null, ['#e6eef8', '#7a8aa0'], [S.execute(.3, 2)],
+    { he: 'הארפה של פרסאוס', en: 'Harpe of Perseus' },
+    { he: 'חרב־המגל העשויה אדמנט, שכרתה ראש של גורגונה. מדוזה מסרבת להביט בה, ואת מבינה למה.', en: "The adamant sickle-sword that took a Gorgon's head. Medusa will not look at it, and you understand why." },
+    { he: 'גן הפסלים', en: 'The Garden of Statues' }),
+  W('asterion_axe', 'twohand', 3, 'epic', 14, 33, .68, 3.0, .15, null, ['#f4c97a', '#9a2a22'], [S.crit(2.4), S.stagger(.25, .6)],
+    { he: 'הגרזן הגדול של אסטריון', en: "Asterion's Great Axe" },
+    { he: 'הלאבריס של המינוטאור עצמו, מוכתר בקרני שור. מעטים מסוגלים להרים אותו, ועוד פחות לעצור אותו.', en: "The Minotaur's own labrys, crowned with bull horns. Few can lift it; fewer can stop it." },
+    { he: 'לב המבוך של כרתים', en: 'Heart of the Labyrinth' }),
+  W('poseidon_trident', 'spear', 3, 'epic', 15, 22, .92, 3.3, .08, 'frost', ['#c8f6ff', '#2a8aa0'], [S.chill(.3, .4, 2.5)],
+    { he: 'הקלשון של פוסידון', en: 'Trident of Poseidon' },
+    { he: 'חושל בארמון שמתחת לגלים, ולצידו מגן צדפה. כל דקירה נושאת את קור המעמקים ומאטה את מה שהיא נוגעת בו.', en: 'Forged in the palace beneath the waves, carried with a scallop-shell shield. Each thrust brings the cold of the deep and slows what it touches.' },
+    { he: 'ממלכת פוסידון', en: "Poseidon's kingdom" }),
+  W('medusa_fangs', 'dual', 3, 'epic', 13, 13, 1.7, 2.1, .12, 'poison', ['#c6ff9a', '#3f7a3a'], [S.poison(.35, 5, 4, 3)],
+    { he: 'פגיונות הארס של מדוזה', en: "Medusa's Venom Daggers" },
+    { he: 'שני פגיונות שהושחזו מניבי הנחשים של מדוזה, מתנה של אמון. הארס הירוק נוטף מהם וזוכר כל עוול.', en: "Two daggers ground from the fangs of Medusa's serpents, a gift of trust. Green venom drips from them and remembers every wrong." },
+    { he: 'מתנה ממדוזה', en: 'A gift from Medusa' }),
+
+  // ---- tier 4 (levels 17-20): the forgotten library, the underworld, Olympus' shadow
+  W('athena_xiphos', 'blade', 4, 'epic', 17, 25, 1, 2.4, .1, 'holy', ['#fff6d6', '#e8b840'], [S.mana(3)],
+    { he: 'קסיפוס של אתנה', en: 'Xiphos of Athena' },
+    { he: 'בעל כנפי ינשוף וחיוור כירח; הוא מחדד את המחשבה כמו את הלהב.', en: 'Owl-winged and moon-pale, it sharpens the mind as much as the edge.' },
+    { he: 'הספרייה הנשכחת', en: 'The Forgotten Library' }),
+  W('hephaestus_hammer', 'twohand', 4, 'epic', 19, 44, .64, 2.9, .06, 'fire', ['#ffd04a', '#ff5a1a'], [S.burn(.45, 9, 3), S.stagger(.3, .6)],
+    { he: 'פטיש הנפחייה של הפייסטוס', en: 'Forge-Hammer of Hephaestus' },
+    { he: 'עדיין לוהט מהכבשן של האל בלב הר האטנה. מצית אויבים ומפיל אותם מרגליהם.', en: "Still glowing from the god's furnace under Etna. Sets foes alight and knocks them off their feet." },
+    { he: 'הנפחייה של הפייסטוס', en: "Hephaestus' forge" }),
+  W('hades_axe', 'twohand', 4, 'epic', 20, 42, .66, 3.0, .08, 'shadow', ['#d6b8ff', '#2a2a36'], [S.lifesteal(.08)],
+    { he: 'גרזן הקרב של האדס', en: "Hades' Battle Axe" },
+    { he: 'גרזן שחור כפול להבים, ועל ראשו גולגולת וכנפי עטלף. כל נשמה שהוא קוצר משלמת לך מס של חיים.', en: 'A black double-bladed axe with a skull and bat wings on its head. Every soul it reaps pays you a toll in life.' },
+    { he: 'ארמון האדס', en: "Hades' palace" }),
+  W('erinyes_sickles', 'dual', 4, 'epic', 18, 16, 1.75, 2.1, .12, 'fire', ['#ffb03a', '#c8261a'], [S.burn(.25, 6, 3)],
+    { he: 'חרבות הלהבה של האריניות', en: 'Flame Swords of the Erinyes' },
+    { he: 'זוג חרבות שהודלקו מהלפידים של האריניות. הלהבה אינה כבה, והן לעולם אינן שוכחות חוב.', en: 'Twin swords lit from the torches of the Furies. The flame never dies, and they never forget a debt.' },
+    { he: 'שדות העונש בשאול', en: 'Fields of Punishment' }),
+
+  // ---- tier 5 (levels 22-25): the gods' own arms
+  W('keraunos', 'polearm', 5, 'legendary', 22, 38, .84, 3.7, .1, 'lightning', ['#fff8c8', '#5ab0ff'], [S.chain(.35, 3, 5, .6)],
+    { he: 'מטה הקרן של זאוס', en: "Zeus' Horn Staff" },
+    { he: 'מטה ארוך שבראשו קרן גביש תכלת שברקים מפצפצים סביבה. מכל מכה קופץ ברק אל האויבים הקרובים.', en: 'A long staff crowned with a horn of pale-blue crystal that crackles with lightning. Each strike sends bolts leaping to the nearest foes.' },
+    { he: 'הלילה שבו האולימפוס נפל', en: 'The night Olympus fell' }),
+  W('ares_warbringer', 'twohand', 5, 'legendary', 24, 50, .7, 3.1, .18, 'fire', ['#ff4a3a', '#5a0a12'], [S.lifesteal(.06), S.crit(2.5)],
+    { he: 'מביא המלחמה של ארס', en: "Ares' Warbringer" },
+    { he: 'חרב הענק של אל המלחמה, מוכתרת כמו הקסדה שלו. היא שותה את מה שהיא שופכת.', en: "The war god's greatsword, crested like his helm. It drinks what it spills." },
+    { he: 'דו־קרב מול ארס', en: 'Duel with Ares' }),
+  W('kronos_scythe', 'polearm', 5, 'legendary', 25, 40, .8, 3.8, .1, 'shadow', ['#e6d2ff', '#3a2a6a'], [S.chill(.4, .5, 3), S.execute(.25, 2)],
+    { he: 'החרמש של קרונוס', en: 'Scythe of Kronos' },
+    { he: 'החרמש שהפריד את השמיים מהארץ. הזמן מאט סביב הלהב שלו, והוא קוצר את החלשים.', en: 'The sickle that parted sky from earth. Time slows around its edge, and it reaps the weakened.' },
+    { he: 'המקום שבו נולדו האלים', en: 'Where the gods were born' }),
+  W('sun_and_moon', 'dual', 5, 'legendary', 23, 19, 1.8, 2.1, .14, 'holy', ['#fff1a8', '#9fd0ff'], [S.burn(.25, 8, 3), S.chill(.25, .35, 2)],
+    { he: 'השמש והירח של התאומים', en: 'Sun and Moon of the Twins' },
+    { he: 'להב השמש של אפולו ולהב הירח של ארטמיס, כמו הסמל שעל המגן שלך. אחד שורף, השני מקפיא.', en: "Apollo's sun blade and Artemis' moon blade, the emblem on your own shield. One burns, one freezes." },
+    { he: 'גני ההספרידות', en: 'Garden of the Hesperides' }),
+
+  // ---- a gift, never found: the reaping scythe of Hades' Keres, forged for V at her own level (see forgedWeapon)
+  W('keres_scythe', 'polearm', 3, 'epic', 1, 8.7, .96, 3.6, .12, 'shadow', ['#c8a8ff', '#2a1e3a'], [S.lifesteal(.05), S.execute(.2, 1.8)],
+    { he: 'חרמש הקרס', en: 'Scythe of the Keres' },
+    { he: 'החרמש של הקרס, משרתותיו של האדס הקוצרות את הנופלים בשדות הקרב. להב שחור, להבה סגולה, ושום רחמים על מי שכבר כורע.', en: "The scythe of the Keres, Hades' servants who reap the fallen on the battlefield. A black blade, a violet flame, and no mercy for whoever is already kneeling." },
+    { he: 'מתנה מהאדס', en: 'A gift from Hades' }),
+  // ---- and one from Poseidon's temple on the Island of No Return: a short one-handed trident that carries his wave
+  W('tide_trident', 'spear', 3, 'epic', 1, 10.5, .96, 3.0, .08, 'frost', ['#bff4ea', '#2a7a6a'], [S.chill(.25, .35, 2)],
+    { he: 'קלשון הגאות', en: 'Tide Trident' },
+    { he: 'קלשון קצר מארד ירוק מהמקדש של פוסידון באי, קל מספיק ליד אחת, ולצידו מגן צדפה. המים עוד זוכרים אותו: הגל של פוסידון יוצא ממנו כמו מבית.', en: "A short trident of green bronze from Poseidon's temple on the island, light enough for one hand, carried with a scallop shield. The water still remembers it: Poseidon's wave rises from it as if coming home." },
+    { he: 'מתנה מהמקדש של פוסידון', en: "A gift from Poseidon's temple" }),
+].map((w) => [w.id, { ...w, cleave: cleaveFor(w) }]));
+WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
+export const WEAPON_ORDER = Object.keys(WEAPONS);
+
+// ---- forged weapons: the familiar patterns, found out in the world at any strength
+// A monster may drop a weapon made at its own level: one of the plain patterns below, in one of six qualities.
+// It isn't locked to V's level: a rusty kopis from a hill wolf is weak, a masterwork maul from an elite cyclops is
+// strong, and either can be swung the moment it's picked up. The id carries everything (f~pattern~level~quality~salt),
+// so a save needs nothing new and the weapon rebuilds itself on load.
+export const QUALITY = [
+  { mul: .74, rarity: 'common', he: ['חלוד', 'חלודה', 'חלודים'], en: 'Rusty' },
+  { mul: .88, rarity: 'common', he: ['פשוט', 'פשוטה', 'פשוטים'], en: 'Plain' },
+  { mul: 1, rarity: 'common', he: ['מושחז', 'מושחזת', 'מושחזים'], en: 'Honed' },
+  { mul: 1.13, rarity: 'rare', he: ['משובח', 'משובחת', 'משובחים'], en: 'Fine' },
+  { mul: 1.27, rarity: 'epic', he: ['של אמן', 'של אמן', 'של אמן'], en: 'Masterwork' },
+  { mul: 1.42, rarity: 'legendary', he: ['של גיבורים', 'של גיבורים', 'של גיבורים'], en: 'Heroic' },
+];
+// pattern -> Hebrew gender of its name (0 masculine, 1 feminine, 2 plural) for the quality word
+const FORGE = { bronze_kopis: 0, olive_club: 1, hoplite_dory: 1, harbor_daggers: 2, minoan_labrys: 0, cyclops_maul: 0, amazon_sagaris: 2 };
+// patterns that are only ever given, at V's level, never dropped. Both come masterwork (quality 4, x1.27): the scythe
+// is then about 10-15% over Philon's sword carried to the same level (a hit with its crits and executions 13.5 vs 11.8,
+// a second of swinging 13 vs 11.8, a skill 12.4 vs 11, all times 1.046^(level-1)), and the trident a step past it
+const GIFTS = { keres_scythe: 0, tide_trident: 0 };
+export const isForged = (id) => typeof id === 'string' && id.startsWith('f~');
+export function forgedWeapon(id) {
+  if (WEAPONS[id]) return WEAPONS[id];
+  if (!isForged(id)) return null;
+  const [, base, lv, qq] = id.split('~'), B = WEAPONS[base], Q = QUALITY[+qq], lvl = Math.max(1, Math.min(32, +lv || 1));
+  if (!B || !Q || !(base in FORGE || base in GIFTS)) return null;
+  // the pattern's damage carried to this level (dps grows about 4.6% a level, like the tiers above), times quality
+  const dmg = Math.max(3, Math.round(B.dmg * Math.pow(1.046, lvl - B.minLevel) * Q.mul * 10) / 10);
+  const specials = +qq >= 3 ? B.specials : [];
+  const w = {
+    ...B, id, base, forged: true, quality: +qq, ilvl: lvl, minLevel: 1, rarity: Q.rarity, tier: Math.min(5, 1 + Math.floor((lvl - 1) / 5)),
+    dmg, dps: Math.round(dmg * B.speed * 10) / 10, crit: +(B.crit + (+qq >= 4 ? .03 : 0)).toFixed(2),
+    specials, special: specials[0] || null,
+    name: base in GIFTS ? B.name : { he: `${B.name.he} ${Q.he[FORGE[base]]}`, en: `${Q.en} ${B.name.en}` },
+    source: base in GIFTS ? B.source : { he: `נמצא בשטח, נשק של רמה ${lvl}`, en: `Found in the wild, a level ${lvl} weapon` },
+  };
+  w.cleave = cleaveFor(w);
+  WEAPONS[id] = w;
+  return w;
+}
+// a weapon for a monster of level lvl: stronger monsters drop better patterns, and luck (plus an elite) the quality
+export function rollWeapon(lvl, rnd = Math.random, elite = false) {
+  const pool = Object.keys(FORGE).filter((b) => WEAPONS[b].minLevel <= lvl + 2);
+  const base = pool[Math.floor(rnd() * pool.length)];
+  const r = rnd() + (elite ? .35 : 0);
+  const q = r < .22 ? 0 : r < .52 ? 1 : r < .8 ? 2 : r < .94 ? 3 : r < 1.06 ? 4 : 5;
+  const at = Math.max(1, Math.round(lvl + (rnd() - .5) * 2));
+  const id = `f~${base}~${at}~${q}~${Math.floor(rnd() * 1e4).toString(36)}`;
+  forgedWeapon(id);
+  return id;
+}
+
+// ---------------------------------------------------------------------------------------------
+// ITEMS
+// ---------------------------------------------------------------------------------------------
+const I = (id, kind, color, name, desc, extra) => ({ id, kind, color, name, desc, stack: kind === 'potion' || kind === 'trophy', ...extra });
+export const ITEMS = Object.fromEntries([
+  I('potion_hp', 'potion', '#d42a36', { he: 'שיקוי ריפוי', en: 'Healing Draught' },
+    { he: 'יין אדום ממקדש אסקלפיוס, סמיך מעשבים. משיב 40% מהחיים.', en: "Red wine from Asclepius' temple, thick with herbs. Restores 40% of your health." }, { restore: { hp: .4 } }),
+  I('potion_mp', 'potion', '#2f6dff', { he: 'צוף האלים', en: 'Nectar' },
+    { he: 'לגימה ממשקה האלים. משיבה 50% מהמאנה.', en: 'A sip of the drink of the gods. Restores 50% of your mana.' }, { restore: { mp: .5 } }),
+  I('moly_herb', 'quest', '#f4f2ea', { he: 'עשב מולי', en: 'Moly Herb' },
+    { he: 'שורש שחור ופרח לבן כחלב. הרמס נתן אותו לאודיסאוס נגד כשפי קירקה.', en: "Black root, milk-white flower. Hermes gave it to Odysseus against Circe's spells." }),
+  I('lost_amphora', 'quest', '#c46a34', { he: 'האמפורה האבודה', en: 'Lost Amphora' },
+    { he: 'כד יין מצויר בסאטירים רוקדים. מישהו בכפר מחפש אותו.', en: 'A wine jar painted with dancing satyrs. Someone in the village is missing it.' }),
+  I('bronze_key', 'key', '#c08436', { he: 'מפתח ארד', en: 'Bronze Key' },
+    { he: 'כבד, וירוק מרוב שנים. הוא פותח משהו עתיק.', en: 'Heavy and green with age. It opens something old.' }),
+  I('wolf_pelt', 'trophy', '#8a8a92', { he: 'פרוות זאב', en: 'Wolf Pelt' },
+    { he: 'פרווה אפורה ועבה מזאבי הגבעות. הבורסקאי משלם טוב.', en: 'Thick grey fur from the hill wolves. The tanner pays well.' }),
+  I('harpy_feather', 'trophy', '#7a5ab0', { he: 'נוצת הרפיה', en: 'Harpy Feather' },
+    { he: 'קצה של ארד וריח של סערה.', en: 'Bronze-tipped, and it smells of storms.' }),
+  I('olive_branch', 'quest', '#7f9a44', { he: 'ענף זית', en: 'Olive Branch' },
+    { he: 'העץ של אתנה. הושיטי אותו, ואפילו אויבים עשויים להקשיב.', en: "Athena's tree. Offer it, and even enemies may listen." }),
+  I('sealed_letter', 'quest', '#b81e28', { he: 'מכתב חתום', en: 'Sealed Letter' },
+    { he: 'שעווה אדומה וחותם שאינך מכירה. לא שלך לפתוח... עדיין.', en: 'Red wax and a seal you do not know. Not yours to open... yet.' }),
+  I('fishing_net', 'quest', '#a08a5a', { he: 'רשת דייגים', en: 'Fishing Net' },
+    { he: 'נקרעה בידי משהו עם יותר מדי שיניים.', en: 'Torn by something with too many teeth.' }),
+  I('honey_jar', 'quest', '#ffb52e', { he: 'צנצנת דבש', en: 'Honey Jar' },
+    { he: 'דבש קורנית מהר הימטוס. דובים, דבורים ומשוררים, כולם רוצים אותו.', en: 'Thyme honey from Mount Hymettus. Bears, bees and bards all want it.' }),
+  I('lyre_string', 'quest', '#ffd24a', { he: 'מיתר הלירה', en: 'Lyre String' },
+    { he: 'מיתר מהלירה של אורפאוס. הוא מזמזם מעצמו כשהמתים קרובים.', en: "A string from Orpheus' lyre. It hums by itself when the dead are near." }),
+  I('broken_statuette', 'quest', '#e8e2d6', { he: 'פסלון שבור', en: 'Broken Statuette' },
+    { he: 'דמות שיש בלי ראש, כמו הפסלים חסרי הפנים של אתנה.', en: "A marble figure with no head, like Athena's faceless statues." }),
+  I('sacred_lamp', 'quest', '#ff9a2a', { he: 'מנורת הלהבה הקדושה', en: 'Lamp of the Sacred Flame' },
+    { he: 'הודלקה מהאח של הסטיה. אסור לה לכבות.', en: "Lit from Hestia's hearth. It must not go out." }),
+  I('fleece_thread', 'quest', '#ffc83a', { he: 'חוט מגיזת הזהב', en: 'Golden Fleece Thread' },
+    { he: 'חוט יחיד מגיזת הזהב, חמים כמו קיר בשמש.', en: 'A single thread of the Golden Fleece, warm as a sunlit wall.' }),
+  I('shepherd_flute', 'quest', '#d8b870', { he: 'חליל הרועים', en: "Shepherd's Pipes" },
+    { he: 'חליל הקנים של פאן. כשמנגנים בו, העדרים באים בריצה.', en: "Pan's reed pipes. When they play, the flocks come running." }),
+  I('charon_obol', 'key', '#9fe8c8', { he: 'האובול של כארון', en: "Charon's Obol" },
+    { he: 'המטבע שמכיר את המתים. המשיט אינו מקבל שום מטבע אחר.', en: 'The coin that knows the dead. The ferryman takes no other.' }),
+  I('fate_thread', 'quest', '#e8f0ff', { he: 'חוט הגורל', en: 'Thread of Fate' },
+    { he: 'טווי בידי המוירות. הוא מושך בעדינות אל מה שנקרע.', en: 'Spun by the Moirai. It tugs gently toward what was torn.' }),
+  I('gaze_stone', 'quest', '#3ac06a', { he: 'אבן המבט הראשון', en: 'Stone of the First Gaze' },
+    { he: 'אבן שאינה הופכת אדם לפסל. רק מדוזה יכלה לתת אותה.', en: 'A stone that does not turn people to stone. Only Medusa could give it.' }),
+  I('rain_ring', 'quest', '#34d1bf', { he: 'הטבעת של Rain', en: "Rain's Ring" },
+    { he: 'הטבעת שהחליקה מידו בלילה שבו נלקח.', en: 'The ring that slipped from his hand the night he was taken.' }),
+  I('golden_apple', 'trophy', '#f2c040', { he: 'תפוח הזהב', en: 'Golden Apple' },
+    { he: 'מגני ההספרידות. כבד יותר ממה שהוא נראה.', en: 'From the garden of the Hesperides. Heavier than it looks.' }),
+  I('boar_tusk', 'trophy', '#efe6cc', { he: 'ניב חזיר בר', en: 'Boar Tusk' },
+    { he: 'מעוקל כמו מגל. הוכחה שלא ברחת.', en: 'Curved like a sickle. Proof that you did not run.' }),
+  I('serpent_scale', 'trophy', '#2fae7a', { he: 'קשקש נחש ים', en: 'Serpent Scale' },
+    { he: 'מנצנץ בירוק וזהב. נחשי הים משילים אותם כשהם גדלים.', en: 'It shimmers green and gold. Sea serpents shed them as they grow.' }),
+  I('minotaur_horn', 'trophy', '#e8dcc0', { he: 'קרן המינוטאור', en: "Minotaur's Horn" },
+    { he: 'נשברה משומר המבוך. עדיין נודף ממנה ריח של מבוך.', en: 'Broken from the guardian of the Labyrinth. It still smells of the maze.' }),
+  // side-quest errands
+  I('garum_jar', 'quest', '#b8532e', { he: 'צנצנת גרום', en: 'Jar of Garum' },
+    { he: 'רוטב דגים מותסס. ריח של נמל ביום חם, והטבחים משוגעים עליו.', en: 'Fermented fish sauce. Smells like a harbour on a hot day. Chefs are obsessed.' }),
+  I('rose_oil', 'quest', '#e86a9a', { he: 'שמן ורדים', en: 'Rose Oil' },
+    { he: 'בושם מאפידאורוס. טיפה אחת, וכל השוק מסתובב.', en: 'Perfume from Epidauros. One drop and the whole market turns around.' }),
+  I('spring_water', 'quest', '#7fd0ff', { he: 'מים ממעיין קדוש', en: 'Sacred Spring Water' },
+    { he: 'צלולים וקרים. המרפאים נשבעים שהם עושים פלאים. על צמא, לפחות, זה עובד.', en: 'Clear and cold. The healers swear by it. Works great on thirst, at least.' }),
+  I('mastic_resin', 'quest', '#e8e0a0', { he: 'שרף מסטיק', en: 'Mastic Resin' },
+    { he: 'דמעות של עץ מכיוס. לועסים את זה. כן, באמת.', en: 'Tears of a Chios tree. People chew it. Yes, really.' }),
+  I('wine_skin', 'quest', '#8a2a4a', { he: 'נאד יין', en: 'Wineskin' },
+    { he: 'נשאר מהמסיבה של דיוניסוס. איכשהו עדיין מלא.', en: "Left over from Dionysus' party. Somehow still full." }),
+  // what the hunt brings home; the armourers buy it all
+  I('wool', 'trophy', '#f2eee4', { he: 'צמר', en: 'Wool' }, { he: 'צרור צמר רך מכבשה. האורגות בכל עיר ישמחו.', en: 'A soft bundle of fleece. The weavers in every town will be glad of it.' }),
+  I('goat_horn', 'trophy', '#d8c8a8', { he: 'קרן עז', en: 'Goat Horn' }, { he: 'קרן מעוקלת ומחוספסת. עושים ממנה ידיות וחצוצרות.', en: 'A rough, curling horn. Made into hilts and trumpets.' }),
+  I('deer_hide', 'trophy', '#a8763e', { he: 'עור צבי', en: 'Deer Hide' }, { he: 'עור דק וחזק. הסנדלרים משלמים עליו טוב.', en: 'Thin, strong leather. Sandal-makers pay well for it.' }),
+  I('raw_meat', 'trophy', '#c0484a', { he: 'בשר טרי', en: 'Fresh Meat' }, { he: 'נתח בשר לצלייה. כל פונדק יקנה.', en: 'A cut for the spit. Any tavern will buy it.' }),
+  I('canned_meat', 'quest', '#b8b0a0', { he: 'בשר משומר', en: 'Canned Meat' }, { he: 'קופסת פח עם בשר. ריין תמיד אמר לקחת אחת ליתר ביטחון.', en: 'A tin of meat. Rain always said to take one just in case.' }),
+  // money and treasure: drachmas buy from priests and armourers; relics are what the travelling traders want
+  I('drachma', 'coin', '#e8c050', { he: 'דרכמות', en: 'Drachmas' },
+    { he: 'מטבעות כסף עם ינשוף של אתנה. הכוהנים והנפחים בכל עיר מקבלים אותם.', en: "Silver coins stamped with Athena's owl. Priests and armourers in every town take them." }, { stack: true }),
+  // read in the satchel: a map marks a cave with a sure reward; a scroll tells something of what is coming
+  I('treasure_map', 'map', '#d8b878', { he: 'מפת אוצר', en: 'Treasure Map' },
+    { he: 'קלף מקומט עם סימן דיו ליד מערה. פתחי אותו בתיק כדי לגלות איפה.', en: 'A creased parchment with an ink mark by a cave. Only whoever opens it in the satchel will know where.' }, { usable: true }),
+  I('lore_scroll', 'scroll', '#e8dcb8', { he: 'מגילה עתיקה', en: 'Ancient Scroll' },
+    { he: 'מגילה חתומה בשעווה. מישהו כתב כאן משהו שחשוב לזכור.', en: 'A scroll sealed in wax. Someone wrote down something worth remembering.' }, { usable: true }),
+  I('relic', 'relic', '#7af0dc', { he: 'שריד עתיק', en: 'Ancient Relic' },
+    { he: 'חפץ מעידן הגיבורים, זוהר מבפנים. הסוחרים הנודדים מחליפים עליו כמעט כל דבר.', en: 'A thing from the age of heroes, glowing from within. The travelling traders will swap almost anything for one.' }, { stack: true }),
+].map((it) => [it.id, it]));
+
+// ---------------------------------------------------------------------------------------------
+// SKILLS: 14 skills. mana, cd (s), needs ('shield' | 'twohand' | 'dual' | null), anim (rig pose id),
+// dur (s the cast takes), source (where it is learned); the other numbers are read by skills.js.
+// power is a multiplier of a hit with the weapon in hand (skillBase in rpg.js: its damage at its pace, times its quality),
+// so level, weapon, rarity and crits all count.
+// ---------------------------------------------------------------------------------------------
+export const NEEDS = { shield: ['blade', 'spear'], twohand: ['twohand', 'polearm'], dual: ['dual'], light: ['blade', 'spear', 'dual'], sword: ['blade'], reach: ['spear', 'polearm'] };
+export const NEEDS_TEXT = {
+  shield: { he: 'הכישור הזה דורש מגן: חרב או חנית עם מגן', en: 'This skill needs a shield: a sword or spear with a shield' },
+  twohand: { he: 'הכישור הזה דורש נשק דו־ידני', en: 'This skill needs a two-handed weapon' },
+  dual: { he: 'הכישור הזה דורש זוג להבים', en: 'This skill needs a pair of blades' },
+  light: { he: 'הכישור הזה דורש נשק קל: חרב, חנית או להבים כפולים', en: 'This skill needs a light weapon: a sword, a spear or dual blades' },
+  sword: { he: 'הכישור הזה דורש חרב ומגן', en: 'This skill needs a sword and shield' },
+  reach: { he: 'הכישור הזה דורש חנית או רומח', en: 'This skill needs a spear or a polearm' },
+};
+// can a skill (object or id) be used with a weapon style?
+export function meetsNeeds(skill, style) {
+  const s = typeof skill === 'string' ? SKILLS[skill] : skill;
+  return !s || !s.needs || (NEEDS[s.needs] || [s.needs]).includes(style);
+}
+const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, ...extra });
+export const SKILLS = Object.fromEntries([
+  K('aegis', '#d8c8a0', '#5a3a22', 15, 7, null, 'charge', .6, 1, // no shield needed: Athena's shield of light goes before her (she starts with a two-handed spear)
+    { he: 'הסתערות מגן', en: 'Shield Charge' },
+    { he: 'הסתערות של 5 מטרים מאחורי מגן האור של אתנה: הודפת ומהממת את כל מי שבדרך.', en: "Rush 5 m behind Athena's shield of light, knocking back and stunning everything in your path." },
+    { he: 'הכוהנת במקדש אתנה', en: "The priestess at Athena's temple" },
+    { power: 1.3, range: 5, stun: 1.4, knock: 1.8, width: 1.4 }),
+  K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
+    { he: 'הצעד של הרמס', en: "Hermes' Stride" },
+    { he: 'זינוק של 7 מטרים על עקבים מכונפים, פוגע בכל מי שבדרך.', en: 'Dash 7 m on winged heels, striking everything in your path.' },
+    { he: 'מקדש הדרכים של הרמס', en: "Hermes' crossroads shrine" },
+    { power: 1.5, range: 7, width: 1.5 }),
+  K('whirl', '#ff5a3a', '#4a1a14', 20, 8, null, 'whirl', 1.5, 3,
+    { he: 'הסופה של ארס', en: 'Cyclone of Ares' },
+    { he: 'סופת להבים: שלושה סיבובים וחמש מכות סביבך בכל הכיוונים. אפשר לזוז תוך כדי.', en: 'A storm of steel: three turns and five hits all around you. You can move while you spin.' },
+    { he: 'פילון מלמד אותך', en: 'Taught by Philon' },
+    { power: .62, hits: 5, radius: 3.3, move: .75 }),
+  K('fate', '#9aa4b8', '#56607a', 25, 25, null, 'cast', .7, 4, // round 17: Roy found the old slow too weak; the id stays 'fate' so saves keep it
+    { he: 'להב אטרופוס', en: "Atropos' Edge" },
+    { he: 'חוט הגורל נכרך סביב הנשק וצובע אותו בשחור פחמן זוהר: במשך 7 שניות המכות שלך חזקות ב־50%.', en: 'The thread of fate winds round your weapon and turns it to glowing carbon black: for 7s your blows land 50% harder.' },
+    { he: 'מתנה מאטרופוס', en: 'A gift from Atropos' },
+    { boost: .5, time: 7, buff: true }),
+  K('heal', '#6ee07a', '#123a1c', 30, 20, null, 'cast', .8, 6,
+    { he: 'ריפוי קדוש', en: 'Holy Heal' },
+    { he: 'עמוד אור ירוק ואנח זוהר: משיבים 35% מהחיים במשך 2.5 שניות.', en: 'A pillar of green light and a glowing ankh restore 35% of your health over 2.5s.' },
+    { he: 'המרפא של אסקלפיוס', en: "Asclepius' healer" },
+    { heal: .35, time: 2.5 }),
+  K('quake', '#e0603a', '#4a1410', 30, 12, 'twohand', 'smash', .85, 10,
+    { he: 'חבטת גרזן', en: 'Axe Smash' },
+    { he: 'מכה מלמעלה בשתי ידיים שמבקיעה את האדמה: נזק כבד מלפנים וגל הלם שמפיל את מי שסביב. דורש נשק דו־ידני.', en: 'An overhead two-handed slam that splits the ground: a heavy blow in front and a shockwave that knocks down everyone around. Needs a two-handed weapon.' },
+    { he: 'נפח בכפר שלמרגלות ההר', en: 'A blacksmith at the foot of the mountain' },
+    { power: 2.4, reach: 1.7, radius: 2.2, wave: 5, wavePower: 1.1, stun: .8 }),
+  K('thunder', '#ffe866', '#1a2a6a', 40, 18, 'reach', 'cast', .9, 22,
+    { he: 'קריאת ברק', en: 'Lightning Call' },
+    { he: 'קוראת לברקים של זאוס: עד חמישה אויבים בטווח 9 מטרים נפגעים ומהוממים לרגע.', en: "Call down Zeus' lightning on up to five foes within 9 m, stunning them for a moment." },
+    { he: 'דיון, שלמרגלות האולימפוס', en: 'Dion, at the foot of Olympus' },
+    { power: 2.5, targets: 5, radius: 9, stun: .5 }),
+  K('gaze', '#8fe05a', '#16301a', 45, 24, null, 'gaze', .7, 12,
+    { he: 'מבט הנחש', en: "Serpent's Gaze" },
+    { he: 'המבט שמדוזה לימדה אותך: מאבן את האויבים בחרוט שלפנייך למשך 3.5 שניות. בוסים רק מואטים.', en: 'The gaze Medusa taught you: turns foes in a cone ahead to stone for 3.5s. Bosses are only slowed.' },
+    { he: 'מדוזה מלמדת אותך', en: 'Taught by Medusa' },
+    { range: 8, cone: PI / 3, time: 3.5 }),
+  K('fireball', '#ff7a2a', '#4a120c', 22, 6, 'sword', 'fireball', .55, 9,
+    { he: 'כדור אש קטלני', en: 'Deadly Fireball' },
+    { he: 'כדור אש שנזרק קדימה ומתפוצץ ברדיוס 3 מטרים, ומשאיר את האויבים בוערים.', en: 'Hurl a ball of fire that explodes in a 3 m blast and leaves foes burning.' },
+    { he: 'הנפחייה של הפייסטוס', en: "Hephaestus' forge" },
+    { power: 2.2, range: 16, speed: 18, radius: 3, burn: 7, time: 4 }),
+  K('flurry', '#e8f0ff', '#2a2430', 20, 9, 'dual', 'flurry', .9, 11,
+    { he: 'רצף דקירות', en: 'Dagger Flurry' },
+    { he: 'שש דקירות מהירות בזינוק של 3 מטרים, עם בבואות שנשארות מאחור. דורש זוג להבים.', en: 'Six lightning-fast thrusts while lunging 3 m, leaving after-images behind. Needs a pair of blades.' },
+    { he: 'המחנה של האמזונות', en: 'The Amazon camp' },
+    { power: .65, hits: 6, lunge: 3, reach: 2.2 }),
+  K('fog', '#9a8ac8', '#1a1630', 30, 22, null, 'fog', .7, 8,
+    { he: 'ערפל אפל', en: 'Dark Fog' },
+    { he: 'ענן עשן אפל ברדיוס 5 מטרים למשך 6 שניות: האויבים בתוכו מאבדים אותך, מואטים ומחטיאים, והמכות שלך מתוכו קטלניות יותר.', en: 'A cloud of dark smoke, 5 m wide, for 6s: foes inside lose track of you, slow down and miss, and your strikes from within crit more.' },
+    { he: 'הכוהנים במקדשים', en: 'The temple priests' },
+    { radius: 5, time: 6, slow: .35, crit: .25 }),
+  K('wave', '#4ab8ff', '#0e2a4a', 35, 14, 'reach', 'wave', .8, 19,
+    { he: 'גל מים', en: 'Water Wave' },
+    { he: 'גל של פוסידון שוטף 8 מטרים קדימה: נזק, הדיפה וצינה שמאטה.', en: "Poseidon's wave sweeps 8 m ahead: damage, knockback and a chill that slows." },
+    { he: 'פוסידון, בממלכה שמתחת לים', en: 'Poseidon, in the kingdom beneath the sea' },
+    { power: 1.8, range: 8, cone: 1.25, knock: 2.2, slow: .4, time: 3 }),
+  K('prophecy', '#ffd88a', '#3a2614', 40, 30, null, 'prophecy', .9, 17,
+    { he: 'הנבואה של טירסיאס', en: "Tiresias' Prophecy" },
+    { he: 'למשך 10 שניות, אויבים בטווח 15 מטרים מסומנים בעין: הם סופגים יותר נזק ואת פוגעת בהם יותר במכות קטלניות. גם תיבות וחפצים נסתרים בסביבה מתגלים במפה.', en: 'For 10s, foes within 15 m are marked with an eye: they take more damage and you crit them more. Hidden chests and quest items nearby appear on the map.' },
+    { he: 'טירסיאס העיוור', en: 'Tiresias the blind seer' },
+    { radius: 15, time: 10, vuln: .25, crit: .15 }),
+  K('hellfire', '#b46cff', '#1e0e2a', 28, 13, null, 'cast', .7, 13,
+    { he: 'אש הפלגתון', en: 'Fire of the Phlegethon' },
+    { he: 'טבעת של אש סגולה מנהר האש של השאול פורצת מתחתייך: פוגעת בכל מי שברדיוס 5 מטרים ומשאירה אותם בוערים.', en: 'A ring of violet fire from the Underworld\'s burning river bursts beneath you: it strikes everything within 5 m and leaves them burning.' },
+    { he: 'מתנה מהאדס', en: 'A gift from Hades' },
+    { power: 1.9, radius: 5, burn: 8, time: 4 }),
+  K('venomtrail', '#8fe05a', '#14301a', 26, 15, null, 'cast', .5, 15,
+    { he: 'שובל הארס של קאמפה', en: "Kampe's Venom Trail" },
+    { he: 'במשך 5 שניות, כל צעד שלך משאיר ארס על האדמה. כל אויב שעובר בשובל מורעל, והרעל פוגע בו שוב ושוב במשך 3 שניות.', en: 'For 5s every step you take leaves venom on the ground. Any foe that crosses the trail is poisoned, and the poison keeps biting for 3s.' },
+    { he: 'הארס של קאמפה, אחרי הקרב בטרטרוס', en: "Kampe's venom, after the fight in Tartarus" },
+    { time: 5, tick: 3, poison: 9, radius: .95, linger: 3.5 }),
+  ...BOOK, // the skill book: 36 more skills over five grades (skillbook.js)
+  // ultimates: they live on F only, cost no mana and recharge slowly
+  K('oath', '#ffd24a', '#3a1a08', 0, 60, null, 'ult', 1.75, 1,
+    { he: 'שבועת הנחש', en: "The Serpent's Oath" },
+    { he: 'הכוח העליון הראשון. V עפה לשמיים, נחשי זהב מסתחררים סביבה, והיא נוחתת במכה שמפרקת הכול ברדיוס 10 מטרים. נטען דקה, ושווה כל שנייה.', en: 'First ultimate. V launches skyward, golden serpents coil around her, and she lands with a hit that wrecks everything within 10 m. Takes a minute to recharge. Worth it.' },
+    { he: 'הכוהן של תבאי, החל מרמה 10', en: 'The priest of Thebai, from level 10' },
+    { ult: true, rank: 1, power: 6, radius: 10, stun: 2.2, knock: 3 }),
+  K('rise', '#9fe8ff', '#0e1a2a', 0, 90, null, 'rise', 1.9, 1,
+    { he: 'קומו', en: 'RISE' },
+    { he: 'הכוח העליון של המתים. 20 רוחות קמות מהאדמה ונלחמות לצידך 25 שניות. אי אפשר לפגוע בהן, ורק הן מסוגלות לשבור את מגן המתים.', en: 'The ultimate of the dead. 20 spirits rise from the ground and fight beside you for 25 seconds. They cannot be hurt, and only they can break a ward of the dead.' },
+    { he: 'הזקן של דלפי, החל מרמה 18, אחרי השאול', en: 'The elder of Delphoi, from level 18, after the Underworld' },
+    { ult: true, rank: 2, count: 20, time: 25, power: 1 }),
+  K('zeus', '#bfe4ff', '#10183a', 0, 100, null, 'rise', 2.4, 1,
+    { he: 'זעם האולימפוס', en: 'Wrath of Olympus' },
+    { he: 'הכוח העליון החזק מכולם. V מתרוממת, השמיים מחשיכים, ושלושה גלים של ברקים מכים בכל אויב ברדיוס 16 מטרים, ואז רעם אחד שמפיל את כולם. נטען יותר מדקה וחצי.', en: 'The highest ultimate. V rises, the sky goes dark, and three waves of lightning strike every foe within 16 m, then one thunderclap that floors them all. Recharges in over a minute and a half.' },
+    { he: 'הזקן של דיון, החל מרמה 25', en: 'The elder of Dion, from level 25' },
+    { ult: true, rank: 3, power: 3.6, radius: 16, waves: 3, stun: .7, final: 4, knock: 2.5 }),
+].map((s) => [s.id, s]));
+export const ULTS = ['oath', 'rise', 'zeus'];
+// a skill learned later in the journey hits harder: +6% of its power for every level past 1 it unlocks at
+// (Thunder at 22 hits about 2.3x what it did, Dash at 3 barely moves). Ultimates keep their own numbers.
+for (const s of Object.values(SKILLS)) {
+  if (s.ult) continue;
+  const k = 1 + ((s.unlock || 1) - 1) * .06; s.tier = k; s.grade = gradeOf(s.unlock || 1);
+  for (const f of ['power', 'wavePower', 'burn', 'poison']) if (s[f]) s[f] = +(s[f] * k).toFixed(3);
+}
+// skills the story hands over as gifts (a god, a priestess, Hades): never sold in any shop
+for (const id of STORY_GIFTS) if (SKILLS[id]) SKILLS[id].gift = true;
+export const SKILL_ORDER = Object.keys(SKILLS);
+
+// ---------------------------------------------------------------------------------------------
+// GEAR: helmets (slot 'head'), amulets ('neck'), cuirasses ('body') and footwear ('feet'). Bonus units:
+//   guard: fraction of damage taken removed (add to statsFor().guard)   hp / mp: flat max HP / mana
+//   power: fraction added to damage power   crit: crit chance added   mpRegen / hpRegen: points per second
+//   exp: fraction more experience   lifesteal: fraction of damage dealt healed   speed: fraction added to move speed
+// ---------------------------------------------------------------------------------------------
+const GR = (id, slot, rarity, minLevel, bonus, color, name, desc, source) => ({ id, slot, rarity, minLevel, bonus, color, name, desc, source });
+export const GEAR = Object.fromEntries([
+  GR('leather_cap', 'head', 'common', 1, { guard: .02, hp: 10 }, '#7a5634',
+    { he: 'כובע עור', en: 'Leather Cap' }, { he: 'כובע עור פשוט עם רצועת ארד. עדיף מכלום.', en: 'A plain leather cap with a bronze band. Better than nothing.' }, { he: 'השוק בכפר', en: 'The village market' }),
+  GR('corinthian_helm', 'head', 'rare', 6, { guard: .05, hp: 25 }, '#c08436',
+    { he: 'קסדה קורינתית', en: 'Corinthian Helm' }, { he: 'קסדת ארד סגורה עם ציצה אדומה, כמו של הגיבורים בשירים.', en: 'A closed bronze helm with a red crest, like the heroes in the songs.' }, { he: 'הנפח של קורינתוס', en: 'The smith of Korinthos' }),
+  GR('spartan_helm', 'head', 'epic', 12, { guard: .07, hp: 40, power: .05 }, '#a8302a',
+    { he: 'קסדה ספרטנית', en: 'Spartan Helm' }, { he: 'ציצה רוחבית של מפקד. מי שחובש אותה לא נסוג.', en: "A commander's transverse crest. Whoever wears it does not retreat." }, { he: 'המבחן בספרטה', en: 'The trial at Sparta' }),
+  GR('owl_helm', 'head', 'epic', 16, { guard: .06, mp: 30, crit: .03 }, '#d8dce4',
+    { he: 'קסדת הינשוף של אתונה', en: 'Owl Helm of Athens' }, { he: 'קסדה אטית בכסף וזהב, וינשוף קטן שומר עלייך מלמעלה.', en: 'An Attic helm of silver and gold, with a little owl watching over you.' }, { he: 'האקרופוליס של אתונה', en: 'The Acropolis of Athens' }),
+  GR('darkness_helm', 'head', 'legendary', 22, { guard: .1, hp: 60, crit: .06 }, '#2a2436',
+    { he: 'קסדת החושך של האדס', en: 'Helm of Darkness' }, { he: 'הקסדה של אדון המתים. הצללים נצמדים אלייך, והאויבים מאבדים אותך לרגע.', en: 'The helm of the Lord of the Dead. Shadows cling to you, and foes lose sight of you for a heartbeat.' }, { he: 'מתנה מהאדס', en: 'A gift from Hades' }),
+  GR('sun_amulet', 'neck', 'rare', 5, { power: .08 }, '#e0303a',
+    { he: 'קמע השמש', en: 'Sun Amulet' }, { he: 'שמש של זהב ואבן אדומה בלבה. המכות שלך חמות יותר.', en: 'A golden sun with a red stone at its heart. Your blows land hotter.' }, { he: 'מקדש אפולו', en: "Apollo's shrine" }),
+  GR('sea_amulet', 'neck', 'rare', 8, { mp: 20, mpRegen: .6 }, '#2f7dff',
+    { he: 'קמע הים', en: 'Sea Amulet' }, { he: 'אבן כחולה כמו המים העמוקים. המאנה זורמת אלייך כמו גאות.', en: 'A stone as blue as deep water. Mana flows back to you like the tide.' }, { he: 'הדייגים של פיראוס', en: 'The fishermen of Piraeus' }),
+  GR('owl_amulet', 'neck', 'epic', 10, { exp: .15 }, '#c8ccd6',
+    { he: 'קמע הינשוף', en: 'Owl Amulet' }, { he: 'הינשוף של אתנה לומד איתך. כל קרב מלמד יותר.', en: "Athena's owl learns with you. Every fight teaches more." }, { he: 'הספרייה הנשכחת', en: 'The Forgotten Library' }),
+  GR('serpent_amulet', 'neck', 'epic', 14, { lifesteal: .04 }, '#3ac06a',
+    { he: 'קמע הנחש', en: 'Serpent Amulet' }, { he: 'נחש ירוק שנושך את זנבו. מה שאת פוצעת מחזיר לך חיים.', en: 'A green serpent biting its own tail. What you wound gives you life.' }, { he: 'מדוזה', en: 'Medusa' }),
+  GR('fleece_amulet', 'neck', 'legendary', 20, { hp: 40, hpRegen: 1.5 }, '#ffc83a',
+    { he: 'קמע גיזת הזהב', en: 'Golden Fleece Amulet' }, { he: 'פיסה מגיזת הזהב, חמה תמיד. הגוף מתרפא גם באמצע הקרב.', en: 'A scrap of the Golden Fleece, always warm. Your body mends even mid-battle.' }, { he: 'גני ההספרידות', en: 'Garden of the Hesperides' }),
+  // more helmets
+  GR('pilos_helm', 'head', 'common', 2, { guard: .025, hp: 12 }, '#c89a48',
+    { he: 'קסדת פילוס', en: 'Pilos Helm' }, { he: 'חרוט ארד פשוט, כמו כובע לבד של נוודים. קל, זול, ועובד.', en: "A plain bronze cone, like a traveller's felt cap. Light, cheap, and it works." }, { he: 'הסוחר באתונה', en: 'The merchant of Athens' }),
+  GR('boar_helm', 'head', 'rare', 9, { guard: .045, hp: 20, crit: .025 }, '#e6dfcc',
+    { he: 'קסדת ניבי החזיר', en: 'Boar-Tusk Helm' }, { he: 'שורות של ניבי חזיר תפורות על עור. נסטור נשבע שאודיסאוס חבש אחת בדיוק כזאת.', en: 'Rows of boar tusks sewn onto leather. Nestor swears Odysseus wore one just like it.' }, { he: 'הסיפורים של נסטור', en: "Nestor's stories" }),
+  GR('thracian_helm', 'head', 'epic', 15, { guard: .065, hp: 35, power: .04 }, '#4a5a78',
+    { he: 'קסדה תרקית', en: 'Thracian Helm' }, { he: 'קסדה מהצפון שהקודקוד שלה מתעקל קדימה כמו גל. הסוסים של תסליה נרגעים כשהם רואים אותה.', en: 'A northern helm whose crown curls forward like a wave. The horses of Thessaly calm down when they see it.' }, { he: 'הפרשים של לריסה', en: 'The riders of Larisa' }),
+  GR('achilles_helm', 'head', 'legendary', 26, { guard: .1, hp: 70, power: .08 }, '#ffc83a',
+    { he: 'הקסדה של אכילס', en: "Achilles' Helm" }, { he: 'הפייסטוס חישל אותה בלילה אחד, וזהב זורם לה בציצה. מי שחובשת אותה נלחמת כמו אש.', en: 'Hephaestus forged it in a single night, with gold running down the crest. Whoever wears it fights like fire.' }, { he: 'המקדש על האולימפוס', en: 'The temple on Olympus' }),
+  // body: cuirasses and corslets (slot 'body')
+  GR('linen_cuirass', 'body', 'common', 4, { guard: .03, hp: 15 }, '#e8dcc0',
+    { he: 'שריון פשתן', en: 'Linen Cuirass' }, { he: 'שכבות של פשתן מודבק, קשות כמו עץ וקלות כמו חיטון. השוליים צבועים בכחול של הים.', en: 'Layers of glued linen, hard as wood and light as a chiton. The hem is dyed sea blue.' }, { he: 'הסוחר בקורינתוס', en: 'The merchant of Korinthos' }),
+  GR('muscle_cuirass', 'body', 'rare', 8, { guard: .05, hp: 25, power: .03 }, '#c08436',
+    { he: 'שריון שרירים מארד', en: 'Bronze Muscle Cuirass' }, { he: 'ארד שעוצב כמו חזה של גיבור. קצת מצחיק, אבל חצים פשוט מחליקים ממנו.', en: "Bronze shaped like a hero's chest. A little silly, but arrows just slide off." }, { he: 'השוק של ארגוס', en: 'The market of Argos' }),
+  GR('scale_cuirass', 'body', 'epic', 13, { guard: .07, hp: 40, hpRegen: .6 }, '#3a9a6a',
+    { he: 'שריון קשקשי הנחש', en: 'Serpent-Scale Corslet' }, { he: 'קשקשים ירוקים של נחש ים, תפורים כמו רעפים. הם עוד זוכרים איך להחלים.', en: 'Green sea-serpent scales sewn on like roof tiles. They still remember how to heal.' }, { he: 'הרציף של הארגו', en: 'The Argo pier' }),
+  GR('nemean_pelt', 'body', 'legendary', 23, { guard: .11, hp: 80, power: .06 }, '#d8a048',
+    { he: 'עור האריה הנמאי', en: 'Nemean Lion Pelt' }, { he: 'העור שהרקלס פשט מהאריה שאף להב לא חודר בו. הוא השאיר אותו ליד עץ הזהב, ומישהי הייתה צריכה למצוא אותו.', en: 'The hide Heracles took from the lion no blade could pierce. He left it by the golden tree, and someone had to find it.' }, { he: 'גני ההספרידות', en: 'Garden of the Hesperides' }),
+  // feet: sandals, greaves and boots (slot 'feet'); speed = fraction added to move speed
+  GR('krepides', 'feet', 'common', 1, { guard: .015, speed: .03 }, '#8a5a34',
+    { he: 'סנדלי שרוכים', en: 'Laced Krepides' }, { he: 'סנדלי עור עם שרוכים עד הברך. טובים לריצה על החוף, וגם לבריחה ממנו.', en: 'Leather sandals laced up to the knee. Good for running on the beach, and away from it.' }, { he: 'הדייגים של אליאה', en: 'The fishers of Elaia' }),
+  GR('bronze_greaves', 'feet', 'rare', 10, { guard: .045, hp: 20 }, '#c08436',
+    { he: 'מגני שוק מארד', en: 'Bronze Greaves' }, { he: 'ארד דק שנצמד לשוק בלי רצועות, כמו שהספרטנים אוהבים. מעט מילים, הרבה הגנה.', en: 'Thin bronze that hugs the shin without straps, the way Spartans like it. Few words, lots of protection.' }, { he: 'הנפח של ספרטה', en: 'The smith of Sparta' }),
+  GR('atalanta_boots', 'feet', 'epic', 11, { guard: .02, speed: .07, crit: .03 }, '#c89a6a',
+    { he: 'המגפיים של אטלנטה', en: "Atalanta's Boots" }, { he: 'עור צבי רך ותפוח זהב קטן על כל שרוך. אף אחד לא השיג אותה בריצה, חוץ מפעם אחת, בגלל תפוחים.', en: 'Soft deerskin with a tiny golden apple on each lace. Nobody ever outran her, except once, because of apples.' }, { he: 'המשחקים באולימפיה', en: 'The games at Olympia' }),
+  GR('talaria', 'feet', 'legendary', 20, { guard: .03, speed: .12, mp: 25 }, '#f4f0e0',
+    { he: 'הסנדלים המכונפים', en: 'Winged Sandals' }, { he: 'הסנדלים של הרמס, אותם שפרסאוס נעל כשברח מהגורגונות. הרגליים כמעט לא נוגעות באדמה.', en: 'The sandals of Hermes, the very pair Perseus wore fleeing the Gorgons. Your feet barely touch the ground.' }, { he: 'האי של הגורגונה', en: "The Gorgon's island" }),
+  // ice: 1 = a sure footing on the glazed sheets of the high snowfields (ice.js; without it V slides, entities.js iceStep)
+  GR('ice_boots', 'feet', 'rare', 4, { guard: .02, hp: 10, ice: 1 }, '#5e6f80',
+    { he: 'מגפי הקרח התרקיים', en: 'Thracian Ice Boots' }, { he: 'מגפי לבד מרופדים בפרווה, עם קוצי ארד מתחת לסוליה. הם נוגסים בקרח, ואת לא מחליקה עליו.', en: 'Felt boots lined with fur, with bronze spikes under the sole. They bite into the ice, so you don\'t slip on it.' }, { he: 'השריונאים בערים', en: 'The town armourers' }),
+].map((x) => [x.id, x]));
+export const GEAR_BONUS_NAMES = {
+  guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
+  crit: { he: 'מכה קטלנית', en: 'Crit' }, mpRegen: { he: 'מאנה לשנייה', en: 'Mana/s' }, hpRegen: { he: 'חיים לשנייה', en: 'HP/s' },
+  exp: { he: 'EXP', en: 'EXP' }, lifesteal: { he: 'שאיבת חיים', en: 'Lifesteal' }, speed: { he: 'מהירות', en: 'Speed' },
+  ice: { he: 'אחיזה בקרח', en: 'Ice grip' },
+};
+
+// ---------------------------------------------------------------------------------------------
+// geometry helpers (all weapon parts live in the x-z plane: x across the blade, z along it, y is thickness)
+// ---------------------------------------------------------------------------------------------
+const gcache = new Map();
+const cached = (key, make) => { let g = gcache.get(key); if (!g) { g = make(); gcache.set(key, g); } return g; };
+function flatGeo(pts, depth) {
+  const key = 'f' + depth.toFixed(4) + ':' + pts.map((p) => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(';');
+  return cached(key, () => {
+    const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+    const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 1 });
+    g.translate(0, 0, -depth / 2); g.rotateX(HP); // shape y -> +z, extrusion -> y
+    return g;
+  });
+}
+const torusGeo = (r, t, a = PI * 2) => cached(`t${r},${t},${a}`, () => new THREE.TorusGeometry(r, t, 5, 14, a));
+function M(parent, geo, color, x = 0, y = 0, z = 0, opts) {
+  const m = new THREE.Mesh(geo, mat(color, opts && (opts.basic ? { basic: true } : opts.emissive ? { emissive: opts.emissive } : undefined)));
+  m.position.set(x, y, z); m.castShadow = !(opts && (opts.noShadow || opts.basic)); parent.add(m); return m;
+}
+const flat = (p, pts, depth, color, opts) => M(p, flatGeo(pts, depth), color, 0, 0, 0, opts);
+// tapered rod along z from z0 (radius rA) to z1 (radius rB)
+function rod(p, rA, rB, z0, z1, color, seg = 7, opts, x = 0, y = 0) {
+  const m = tcyl(p, rB, rA, z1 - z0, color, x, y, (z0 + z1) / 2, seg, opts); m.rotation.x = HP; m.userData.px = 'rod'; return m;
+}
+const band = (p, r, z, w, color, opts) => px(rod(p, r, r, z - w / 2, z + w / 2, color, 8, opts), 'band');
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+// tapered rod between two points
+function seg(p, a, b, rA, rB, color, n = 6, opts) {
+  _a.set(...a); _b.set(...b);
+  const m = tcyl(p, rB, rA, _a.distanceTo(_b), color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, n, opts);
+  m.quaternion.setFromUnitVectors(_up, _b.sub(_a).normalize()); return m;
+}
+// a chain of segments through points (curved hafts, horns, tusks), radius tapering r0 -> r1
+function chain(p, pts, r0, r1, color, n = 6, opts) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const t0 = i / (pts.length - 1), t1 = (i + 1) / (pts.length - 1);
+    seg(p, pts[i], pts[i + 1], r0 + (r1 - r0) * t0, r0 + (r1 - r0) * t1, color, n, opts);
+    if (i > 0) ball(p, r0 + (r1 - r0) * t0, color, ...pts[i], 0, opts);
+  }
+}
+// symmetric outline from its right half (base -> tip); a last point on x = 0 is the shared tip
+function sym(half) {
+  const tip = half[half.length - 1][0] === 0;
+  const left = half.slice(0, tip ? -1 : undefined).reverse().map(([x, z]) => [-x, z]);
+  return [...half, ...left];
+}
+const mirrorX = (pts) => pts.map(([x, z]) => [-x, z]).reverse();
+// inward offset of a polygon by d (miter, clamped at sharp tips)
+function inset(pts, d) {
+  const n = pts.length; let A = 0;
+  for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; A += p[0] * q[1] - q[0] * p[1]; }
+  const s = A > 0 ? 1 : -1;
+  return pts.map((p, i) => {
+    const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    let ex = p[0] - a[0], ez = p[1] - a[1], l = Math.hypot(ex, ez) || 1; ex /= l; ez /= l;
+    let fx = b[0] - p[0], fz = b[1] - p[1]; l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
+    const n1x = -ez * s, n1z = ex * s, n2x = -fz * s, n2z = fx * s;
+    let mx = n1x + n2x, mz = n1z + n2z; l = Math.hypot(mx, mz);
+    if (l < 1e-5) { mx = n1x; mz = n1z; l = 1; }
+    mx /= l; mz /= l;
+    const c = Math.max(.4, mx * n1x + mz * n1z);
+    return [p[0] + mx * d / c, p[1] + mz * d / c];
+  });
+}
+const noOL = (m) => { m.userData.noOutline = true; return m; };
+const px = (m, role) => { m.userData.px = role; return m; }; // the part's role for the pixel-art dressing (pxArms)
+// a blade: bright edge plate + a slightly thicker, darker inset core (reads as a bevelled edge), optional fuller
+function blade(p, pts, edge, core, o = {}) {
+  const t = o.t ?? .03, d = o.inset ?? .017;
+  const e = px(flat(p, pts, t, edge, o.edgeGlow ? { basic: true } : { emissive: o.edgeEm ?? '#262626' }), 'edge');
+  const c = px(noOL(flat(p, inset(pts, d), t + .014, core, o.coreGlow ? { basic: true } : o.coreEm ? { emissive: o.coreEm } : undefined)), 'core');
+  const xs = pts.map((q) => q[0]), lo = Math.min(...xs), hi = Math.max(...xs); c.userData.pxRidge = lo < 0 && hi > 0 && Math.abs(lo + hi) < .3 * (hi - lo); // a symmetric blade: two-tone with a ridge
+  if (o.fuller) { const [col, z0, z1, w, glow, x = 0] = o.fuller; px(noOL(box(p, w, t + .024, z1 - z0, col, x, 0, (z0 + z1) / 2, glow ? { basic: true } : { noShadow: true })), 'fuller'); }
+  return { e, c };
+}
+// a flat plate (guards, wings, axe heads) with an outline-only edge colour
+function plate(p, pts, t, color, edge, d = .014) {
+  if (!edge) return px(flat(p, pts, t, color), 'plate');
+  px(flat(p, pts, t, edge, { emissive: '#1e1e1e' }), 'pedge');
+  return px(noOL(flat(p, inset(pts, d), t + .012, color)), 'plate');
+}
+function arc(cx, cz, r, a0, a1, n) { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } return o; }
+
+// palette
+const P = {
+  leather: '#3a2618', leatherD: '#24170f', wood: '#6e4a2c', woodL: '#8f6a42', woodD: '#4a3020',
+  bronze: '#c08436', bronzeL: '#f4cc7c', bronzeD: '#8a5a24', gold: '#e8b840', goldL: '#ffe490', goldD: '#a8781e',
+  steel: '#aab3c0', steelL: '#eef2f6', steelD: '#76808e', iron: '#4a4852', ironD: '#2e2c34', silver: '#cfd6e0',
+  bone: '#e6dfcc', red: '#a82a24',
+};
+// a leather-wrapped grip with darker wraps
+function grip(p, z0, z1, r = .032, c = P.leather, wrap = P.leatherD, n = 3) {
+  px(rod(p, r, r, z0, z1, c, 7), 'grip');
+  for (let i = 0; i < n; i++) px(band(p, r + .005, z0 + (z1 - z0) * (i + .5) / n, .022, wrap, { noShadow: true }), 'wrap');
+}
+
+// ---------------------------------------------------------------------------------------------
+// weapon builders (g is the group, grip at origin, +z toward the tip)
+// ---------------------------------------------------------------------------------------------
+const BUILD = {
+  village_spear(g) { // the starter: ash shaft, bronze leaf head, butt spike, hide wraps where her two hands hold it
+    rod(g, .026, .026, -.52, 1.5, '#a07c52', 6);
+    // the rear wrap sits where her rear hand closes near the butt (equipWeapon's gripZ puts it at about -.4..-.16)
+    grip(g, -.4, -.16, .032, '#5a3a26', '#3a2418', 2); grip(g, .36, .6, .031, '#5a3a26', '#3a2418', 2);
+    rod(g, .034, .006, -.52, -.74, P.bronzeD, 4); band(g, .036, -.52, .035, P.bronzeD);
+    rod(g, .026, .036, 1.44, 1.58, P.bronzeD, 7); band(g, .039, 1.47, .025, '#3a2418', { noShadow: true });
+    blade(g, sym([[.02, 1.56], [.068, 1.7], [.06, 1.84], [0, 2.0]]), P.bronzeL, P.bronze, { fuller: [P.bronzeD, 1.59, 1.9, .014] });
+  },
+  village_blade(g) { // Philon's sword (id kept for saves): models.sword with a touch more detail
+    grip(g, -.1, .13, .03, '#3a2a20', '#2a1c14');
+    ball(g, .048, '#80858f', 0, 0, -.13, 0);
+    box(g, .25, .05, .06, '#80858f', 0, 0, .15);
+    blade(g, sym([[.044, .17], [.046, .82], [0, .98]]), '#e4e8ee', '#b4bac6', { fuller: ['#8c95a3', .22, .76, .016] });
+  },
+  bronze_kopis(g) {
+    grip(g, -.1, .13, .032);
+    flat(g, [[-.032, -.09], [.032, -.09], [.04, -.15], [.0, -.2], [-.07, -.19], [-.09, -.14], [-.05, -.13]], .055, P.bronze); // bird-head pommel
+    box(g, .17, .055, .05, P.bronzeD, 0, 0, .155);
+    blade(g, [[-.032, .17], [-.042, .38], [-.036, .58], [-.012, .76], [.04, .9], [.11, .99], [.135, .88], [.138, .72], [.115, .54], [.075, .38], [.04, .26], [.036, .17]],
+      P.bronzeL, P.bronze, { fuller: [P.bronzeD, .22, .62, .014, false, -.012] });
+  },
+  olive_club(g) {
+    grip(g, -.14, .14, .036, '#4a2e1c', '#2e1c12');
+    ball(g, .045, P.bronze, 0, 0, -.16, 0);
+    band(g, .045, .17, .04, P.bronze);
+    rod(g, .045, .1, .19, .92, '#7a5634', 8);
+    const end = ball(g, .108, '#7a5634', 0, 0, .93, 1); end.scale.z = .8;
+    for (const [a, z, r] of [[.4, .35, .035], [2.6, .5, .045], [4.4, .62, .05], [1.2, .74, .05], [3.4, .84, .05], [5.6, .8, .045]]) {
+      const rr = .05 + (z - .19) / .73 * .05; ball(g, r, '#5e3f22', Math.cos(a) * rr, Math.sin(a) * rr, z, 0);
+    }
+    for (let i = 0; i < 10; i++) { // bronze studs
+      const a = i * 2.4, z = .42 + (i % 5) * .11, rr = .055 + (z - .19) / .73 * .05;
+      const c = cone(g, .022, .07, P.bronzeL, Math.cos(a) * rr, Math.sin(a) * rr, z, 4, { noShadow: true });
+      c.quaternion.setFromUnitVectors(_up, _a.set(Math.cos(a), Math.sin(a), 0));
+    }
+    for (const sx of [-1, 1]) { const lf = flat(g, [[0, 0], [.03 * sx, .05], [.012 * sx, .11], [-.01 * sx, .05]], .012, '#7f9a44'); lf.position.set(.04 * sx, .02, .16); lf.rotation.y = -.5 * sx; }
+  },
+  hoplite_dory(g) {
+    rod(g, .028, .028, -.58, 1.46, '#8a6640', 6);
+    grip(g, -.13, .13, .034, '#5a3a26', '#3a2418');
+    band(g, .036, -.15, .02, P.bronze); band(g, .036, .15, .02, P.bronze);
+    rod(g, .04, .006, -.58, -.86, P.bronze, 4); band(g, .04, -.58, .04, P.bronzeD);
+    rod(g, .03, .04, 1.4, 1.56, P.bronzeD, 7);
+    blade(g, sym([[.022, 1.53], [.075, 1.68], [.072, 1.82], [0, 2.02]]), P.steelL, P.steel, { fuller: [P.steelD, 1.56, 1.92, .016] });
+    for (let i = 0; i < 3; i++) { const c = cone(g, .026, .16, '#b8322c', (i - 1) * .024, -.02, 1.36, 4); c.rotation.x = -HP + (i - 1) * .1; }
+  },
+  harbor_daggers(g) {
+    rod(g, .03, .03, -.1, .1, '#7a5c3a', 7);
+    for (let i = 0; i < 4; i++) band(g, .035, -.08 + i * .053, .02, '#3c6e9a', { noShadow: true });
+    ball(g, .04, P.bronze, 0, 0, -.13, 0);
+    box(g, .15, .045, .045, P.bronze, 0, 0, .12); ball(g, .028, P.bronze, .08, 0, .12, 0); ball(g, .028, P.bronze, -.08, 0, .12, 0);
+    blade(g, sym([[.034, .14], [.052, .27], [.042, .44], [0, .6]]), '#e9eef3', '#a7b2be', { fuller: ['#7d8896', .17, .44, .012] });
+  },
+  minoan_labrys(g) {
+    rod(g, .03, .03, -.16, .82, '#5c3a22', 7);
+    grip(g, -.14, .12, .034);
+    band(g, .036, .25, .025, P.gold); band(g, .036, .45, .025, P.gold);
+    box(g, .075, .075, .22, P.goldD, 0, 0, .66);
+    const wing = [[.035, .6], [.1, .565], [.18, .5], [.27, .44], [.3, .55], [.31, .66], [.3, .77], [.27, .88], [.18, .82], [.1, .76], [.035, .72]];
+    blade(g, wing, P.bronzeL, P.bronze, { inset: .02 });
+    blade(g, mirrorX(wing), P.bronzeL, P.bronze, { inset: .02 });
+    for (const sx of [-1, 1]) noOL(cyl0(g, .045, .05, P.red, sx * .2, 0, .66, 'y'));
+    cone(g, .03, .14, P.gold, 0, 0, .83, 4).rotation.x = HP;
+  },
+  cyclops_maul(g) {
+    rod(g, .046, .05, -.38, 1.14, '#5e4128', 7);
+    grip(g, -.34, .14, .052, P.leather, P.leatherD, 4);
+    rod(g, .06, .03, -.38, -.46, P.bronze, 6);
+    const st = box(g, .38, .32, .44, '#8f877a', 0, 0, 1.32); st.rotation.z = .08;
+    box(g, .3, .36, .3, '#7d7568', .04, 0, 1.36).rotation.y = .12;
+    box(g, .26, .26, .2, '#9a9284', -.06, .03, 1.54).rotation.x = .2;
+    for (const z of [1.18, 1.46]) box(g, .42, .36, .06, P.bronze, 0, 0, z);
+    for (const sy of [-1, 1]) { // the carved eye on both faces
+      noOL(cyl0(g, .1, .03, P.bronzeD, 0, .17 * sy, 1.32, 'y'));
+      noOL(cyl0(g, .08, .04, '#efe9da', 0, .175 * sy, 1.32, 'y'));
+      noOL(cyl0(g, .04, .05, '#7a2a1a', 0, .18 * sy, 1.32, 'y'));
+      noOL(cyl0(g, .018, .056, '#140c0a', 0, .182 * sy, 1.32, 'y'));
+    }
+    for (const x of [-.12, .12]) cone(g, .04, .12, P.bronzeL, x, 0, 1.64, 4).rotation.x = HP;
+  },
+  amazon_sagaris(g) {
+    rod(g, .027, .027, -.12, .66, '#8a2e24', 7);
+    grip(g, -.12, .1, .031, P.leatherD, '#140c08');
+    for (const z of [.16, .3, .44]) band(g, .032, z, .022, P.gold);
+    box(g, .065, .065, .17, P.gold, 0, 0, .58);
+    blade(g, [[.03, .53], [.11, .49], [.2, .42], [.245, .52], [.25, .62], [.22, .74], [.12, .68], [.03, .64]], P.steelL, P.steel, { inset: .018 });
+    const sp = cone(g, .032, .22, P.steel, -.13, 0, .585, 4); sp.rotation.z = HP;
+    cone(g, .022, .1, P.gold, 0, 0, .7, 4).rotation.x = HP;
+  },
+  hermes_blades(g) {
+    grip(g, -.1, .1, .029, '#2a3a6a', '#16203e');
+    ball(g, .042, P.gold, 0, 0, -.13, 0);
+    box(g, .1, .045, .045, P.gold, 0, 0, .12);
+    for (const sx of [-1, 1]) {
+      const wp = pivot(g, .04 * sx, 0, .11); wp.rotation.z = .35 * sx;
+      const pts = [[0, .0], [.06, .05], [.15, .1], [.24, .1], [.2, .06], [.25, .04], [.18, .02], [.21, -.01], [.13, -.01], [.14, -.04], [.06, -.02]];
+      plate(wp, sx > 0 ? pts : mirrorX(pts), .02, '#f4f6fa', P.gold, .012);
+    }
+    blade(g, sym([[.03, .14], [.044, .3], [.034, .5], [0, .66]]), '#ffffff', '#ccd6e2', { fuller: [P.gold, .17, .5, .014] });
+  },
+  perseus_harpe(g) {
+    grip(g, -.1, .13, .031, '#1e1a22', '#0e0c10');
+    for (const z of [-.06, .08]) band(g, .035, z, .018, P.gold, { noShadow: true });
+    const pm = cyl0(g, .055, .03, P.gold, 0, 0, -.13, 'z'); pm.castShadow = true;
+    box(g, .15, .05, .05, P.gold, 0, 0, .155);
+    blade(g, [[-.036, .17], [-.036, .74], [-.024, .9], [0, 1.0], [.02, .9], [.034, .8], [.09, .83], [.17, .82], [.235, .76], [.27, .66], [.262, .55], [.226, .6], [.18, .67], [.12, .7], [.07, .66], [.04, .58], [.036, .17]],
+      '#e6eef8', '#94a2b8', { inset: .016 });
+  },
+  asterion_axe(g) {
+    rod(g, .045, .045, -.46, 1.4, P.woodD, 7);
+    grip(g, -.42, .1, .05, P.leather, P.leatherD, 4);
+    for (const z of [.22, .42, .62]) band(g, .05, z, .04, '#9a2a22');
+    rod(g, .055, .01, -.46, -.62, P.bronzeD, 4);
+    box(g, .11, .11, .38, P.bronzeD, 0, 0, 1.12);
+    const wing = [[.05, .92], [.18, .86], [.34, .76], [.47, .7], [.53, .88], [.555, 1.06], [.53, 1.26], [.47, 1.46], [.34, 1.4], [.18, 1.3], [.05, 1.24]];
+    blade(g, wing, '#f4c97a', '#a8702e', { inset: .028, t: .036 });
+    blade(g, mirrorX(wing), '#f4c97a', '#a8702e', { inset: .028, t: .036 });
+    for (const sx of [-1, 1]) { noOL(cyl0(g, .07, .06, '#8a1e1a', sx * .3, 0, 1.08, 'y')); noOL(cyl0(g, .035, .066, '#1e1210', sx * .3, 0, 1.08, 'y')); }
+    for (const sx of [-1, 1]) chain(g, [[sx * .05, 0, 1.26], [sx * .16, 0, 1.38], [sx * .22, 0, 1.52], [sx * .19, 0, 1.66]], .05, .012, '#ece0c4', 6);
+    cone(g, .04, .18, P.bronzeL, 0, 0, 1.38, 4).rotation.x = HP;
+  },
+  poseidon_trident(g) {
+    rod(g, .03, .03, -.58, 1.42, '#24606c', 7);
+    grip(g, -.13, .13, .036, '#1a2e4a', '#0e1a2c');
+    for (let i = 0; i < 6; i++) band(g, .034, .24 + i * .2, .03, P.gold, { noShadow: true });
+    rod(g, .04, .006, -.58, -.8, P.gold, 5);
+    const cup = [...arc(0, 1.66, .2, PI * 1.05, PI * 1.95, 8), ...arc(0, 1.66, .14, PI * 1.95, PI * 1.05, 8)];
+    plate(g, cup, .06, P.gold, P.goldL);
+    rod(g, .045, .03, 1.38, 1.5, P.gold, 7);
+    ball(g, .06, '#7fe8ff', 0, 0, 1.5, 1, { basic: true });
+    const head = (x, z0, z1, flip) => {
+      rod(g, .024, .02, z0, z1, '#bfe8f0', 6, undefined, x);
+      const tip = [[.0, z1 - .02], [.055, z1 + .04], [.03, z1 + .03], [.02, z1 + .1], [0, z1 + .2]];
+      const pts = sym(tip).map(([px, pz]) => [px * (flip || 1) + x, pz]);
+      blade(g, pts, '#e6fbff', '#8ed6e6', { inset: .012, t: .026 });
+      ball(g, .02, '#cff8ff', x + .05, 0, z1 + .04, 0, { basic: true }); ball(g, .02, '#cff8ff', x - .05, 0, z1 + .04, 0, { basic: true });
+    };
+    head(0, 1.5, 1.9); head(-.19, 1.62, 1.82); head(.19, 1.62, 1.82);
+  },
+  tide_trident(g) { // a short temple trident of green bronze, for one hand: the shell shield goes in the other
+    rod(g, .027, .027, -.42, 1.0, '#3e7a68', 7);
+    grip(g, -.13, .13, .034, '#24423a', '#14261f');
+    for (const z of [.34, .66]) band(g, .033, z, .026, P.bronze, { noShadow: true });
+    rod(g, .036, .006, -.42, -.6, P.bronzeD, 5);
+    const cup = [...arc(0, 1.16, .16, PI * 1.05, PI * 1.95, 8), ...arc(0, 1.16, .11, PI * 1.95, PI * 1.05, 8)];
+    plate(g, cup, .05, '#4f8a76', '#8ac8b0');
+    rod(g, .04, .028, .96, 1.04, P.bronze, 7);
+    ball(g, .045, '#8fffe0', 0, 0, 1.04, 1, { basic: true });
+    const head = (x, z0, z1) => {
+      rod(g, .02, .017, z0, z1, '#5f9a86', 6, undefined, x);
+      blade(g, sym([[0, z1 - .02], [.045, z1 + .03], [.026, z1 + .025], [.016, z1 + .08], [0, z1 + .16]]).map(([px, pz]) => [px + x, pz]), '#d8f4ea', '#6ab49c', { inset: .01, t: .022 });
+    };
+    head(0, 1.02, 1.3); head(-.15, 1.13, 1.25); head(.15, 1.13, 1.25);
+  },
+  medusa_fangs(g) { // venom daggers dripping green
+    rod(g, .031, .031, -.1, .11, '#2a4a2a', 7);
+    for (let i = 0; i < 4; i++) band(g, .036, -.08 + i * .055, .02, '#18301a', { noShadow: true });
+    const hd = ball(g, .05, '#4f8f44', 0, 0, -.14, 1); hd.scale.set(.9, .7, 1.2);
+    cone(g, .035, .08, '#4f8f44', 0, 0, -.21, 4).rotation.x = -HP;
+    for (const sx of [-1, 1]) box(g, .016, .016, .016, '#ffe14a', sx * .03, .03, -.17, { basic: true });
+    box(g, .15, .045, .045, '#6a5a2a', 0, 0, .125);
+    for (const sx of [-1, 1]) { const c = cone(g, .026, .07, '#6a5a2a', sx * .085, 0, .1, 4); c.rotation.x = PI; }
+    const pts = [[.036, .14], [.052, .3], [.046, .46], [.022, .58], [0, .66], [-.03, .56], [-.052, .52], [-.036, .48], [-.058, .43], [-.04, .39], [-.06, .33], [-.042, .29], [-.056, .23], [-.04, .14]];
+    blade(g, pts, '#b8d8a4', '#5e7a52', { inset: .016, fuller: ['#7dff4a', .2, .5, .016, true] });
+    noOL(flat(g, [[-.026, .5], [.032, .48], [.02, .58], [0, .64], [-.02, .58]], .046, '#6aff3a', { basic: true }));
+    for (const [x, z, l] of [[.054, .34, .06], [.048, .44, .09], [-.062, .4, .07], [.015, .66, .08]]) {
+      const sx = Math.sign(x) || 0;
+      if (sx) { noOL(box(g, l, .02, .02, '#6aff3a', x + sx * l / 2, 0, z, { basic: true })); ball(g, .02, '#9dff6a', x + sx * l, 0, z - .01, 0, { basic: true }); }
+      else { noOL(box(g, .02, .02, l, '#6aff3a', 0, 0, z + l / 2, { basic: true })); ball(g, .022, '#9dff6a', 0, 0, z + l, 0, { basic: true }); }
+    }
+  },
+  athena_xiphos(g) {
+    grip(g, -.1, .13, .031, '#2a4a8a', '#16285a');
+    const pm = ball(g, .05, P.gold, 0, 0, -.135, 1); pm.scale.set(1.1, .8, .9);
+    box(g, .1, .05, .05, P.gold, 0, 0, .14);
+    const wing = [[.03, .11], [.1, .12], [.17, .16], [.23, .24], [.2, .25], [.2, .2], [.15, .2], [.15, .17], [.09, .17], [.03, .17]];
+    plate(g, wing, .03, P.gold, P.goldL, .01); plate(g, mirrorX(wing), .03, P.gold, P.goldL, .01);
+    for (const sx of [-1, 1]) { noOL(cyl0(g, .028, .06, P.goldL, sx * .03, 0, .14, 'y')); box(g, .022, .066, .022, '#5ab8ff', sx * .03, 0, .14, { basic: true }); }
+    blade(g, sym([[.042, .17], [.054, .36], [.07, .62], [.05, .82], [0, 1.0]]), '#fff6d6', '#dce2ec', { fuller: ['#ffe9a0', .22, .8, .018, true] });
+  },
+  hephaestus_hammer(g) {
+    rod(g, .042, .046, -.4, 1.2, '#3c3a40', 7);
+    grip(g, -.38, .12, .05, '#4a2a18', '#2a160c', 4);
+    for (const z of [.3, .6, .9]) band(g, .05, z, .035, P.bronze);
+    rod(g, .06, .05, -.4, -.47, P.bronze, 6); ball(g, .032, '#ff8a2a', 0, 0, -.49, 0, { basic: true });
+    box(g, .46, .24, .28, '#46444c', 0, 0, 1.3);
+    box(g, .12, .32, .36, '#3a3840', .27, 0, 1.3);
+    flat(g, [[-.23, 1.17], [-.44, 1.27], [-.44, 1.33], [-.23, 1.43]], .22, '#3a3840');
+    for (const x of [-.17, .17]) box(g, .05, .27, .31, P.bronze, x, 0, 1.3);
+    noOL(box(g, .02, .36, .2, '#ffc040', .335, 0, 1.3, { basic: true }));
+    noOL(box(g, .016, .33, .26, '#ff7a1a', .336, 0, 1.3, { basic: true }));
+    for (const [x, z, w, r] of [[-.04, 1.27, .2, .5], [.06, 1.36, .14, -.7], [-.32, 1.3, .1, .2]]) { const c = noOL(box(g, w, .252, .022, '#ff7a1a', x, 0, z, { basic: true })); c.rotation.y = r; }
+    rod(g, .06, .05, 1.16, 1.2, P.bronze, 7);
+  },
+  hades_axe(g) { // black double axe, skull and bat wings on the head (the reference sheet)
+    rod(g, .045, .045, -.5, 1.44, '#1e1c24', 7);
+    grip(g, -.42, .12, .05, '#2a2030', '#14101a', 4);
+    for (const z of [.3, .55, .8]) band(g, .052, z, .035, '#8a8e9a');
+    const bt = ball(g, .07, '#3a3a46', 0, 0, -.52, 1); bt.scale.z = 1.2;
+    rod(g, .05, .006, -.55, -.78, '#8a8e9a', 4);
+    box(g, .12, .12, .42, '#2a2a34', 0, 0, 1.18);
+    const wing = [[.06, 1.0], [.18, .94], [.32, .86], [.49, .77], [.53, .9], [.565, 1.06], [.565, 1.26], [.53, 1.42], [.49, 1.56], [.32, 1.48], [.18, 1.4], [.06, 1.34]];
+    blade(g, wing, '#b4bac8', '#2a2a34', { inset: .03, t: .04 });
+    blade(g, mirrorX(wing), '#b4bac8', '#2a2a34', { inset: .03, t: .04 });
+    const bat = [[.07, 1.1], [.14, 1.18], [.22, 1.28], [.34, 1.3], [.31, 1.22], [.37, 1.16], [.3, 1.14], [.29, 1.06], [.23, 1.1], [.18, 1.03], [.12, 1.08]];
+    for (const sy of [-1, 1]) for (const pts of [bat, mirrorX(bat)]) { const b = noOL(flat(g, pts, .012, '#4a4a58')); b.position.y = sy * .029; }
+    for (const sy of [-1, 1]) {
+      const sk = noOL(ball(g, .1, P.bone, 0, sy * .03, 1.2, 1)); sk.scale.set(1, .55, 1.05);
+      noOL(box(g, .1, .05, .06, P.bone, 0, sy * .035, 1.1));
+      for (const sx of [-1, 1]) box(g, .035, .03, .035, '#c07cff', sx * .04, sy * .085, 1.22, { basic: true });
+      noOL(box(g, .02, .02, .03, '#1a1418', 0, sy * .086, 1.16, { noShadow: true }));
+    }
+    rod(g, .05, .006, 1.38, 1.7, '#4a4a58', 5);
+  },
+  erinyes_sickles(g) { // twin flame swords
+    grip(g, -.11, .11, .03, '#5a1a14', '#2a0c08');
+    ball(g, .042, P.gold, 0, 0, -.14, 0);
+    box(g, .2, .05, .05, P.gold, 0, 0, .13);
+    for (const sx of [-1, 1]) { const c = cone(g, .03, .08, P.goldL, sx * .11, 0, .16, 4); c.rotation.z = -sx * .4; }
+    const R = [[.04, .16], [.05, .26], [.11, .36], [.055, .37], [.05, .48], [.1, .6], [.048, .59], [.04, .7], [.08, .8], [.03, .8], [0, .97]];
+    const L = [[-.03, .82], [-.07, .82], [-.035, .72], [-.05, .6], [-.1, .5], [-.052, .48], [-.05, .38], [-.095, .28], [-.05, .27], [-.04, .16]];
+    blade(g, [...R, ...L], '#ff6a1a', '#ffc040', { inset: .022, edgeGlow: true, coreGlow: true, fuller: ['#fff6c0', .2, .74, .016, true] });
+  },
+  keraunos(g) { // Zeus' Horn Staff: a crystal horn crackling with lightning
+    rod(g, .03, .03, -.6, 1.48, '#2c3348', 7);
+    grip(g, -.44, -.2, .036, '#22305a', '#121a36'); // under the rear hand near the butt (equipWeapon's gripZ)
+    for (let i = 0; i < 5; i++) band(g, .036, .3 + i * .22, .03, P.gold, { noShadow: true });
+    crystal(g, [0, 0, -.6], [0, 0, -1], .2, .055, '#a8dcff');
+    band(g, .045, -.6, .04, P.gold);
+    rod(g, .036, .07, 1.4, 1.54, P.gold, 8);
+    for (const a of [0, PI / 2, PI, PI * 1.5]) seg(g, [Math.cos(a) * .06, Math.sin(a) * .06, 1.52], [Math.cos(a) * .1, Math.sin(a) * .1, 1.66], .018, .012, P.goldL, 4);
+    crystal(g, [0, 0, 1.52], [0, 0, 1], .62, .09, '#a8dcff', true);
+    for (const [dx, dy, l] of [[.42, .12, .4], [-.42, -.1, .38], [.15, .42, .32], [-.12, -.42, .34], [.3, -.28, .26], [-.3, .3, .26]]) crystal(g, [dx * .12, dy * .12, 1.56], [dx, dy, 1], l, .05, '#c8ecff', true);
+    const bolt = (pts, c) => { for (let i = 0; i < pts.length - 1; i++) seg(g, pts[i], pts[i + 1], .011, .011, c, 3, { basic: true }); };
+    bolt([[.05, 0, 1.3], [.14, .03, 1.42], [.09, -.02, 1.55], [.2, .02, 1.7], [.14, 0, 1.82], [.24, .03, 1.96]], '#fff6b0');
+    bolt([[-.05, 0, 1.36], [-.15, -.02, 1.5], [-.08, .02, 1.62], [-.19, 0, 1.78], [-.12, -.03, 1.9]], '#9fe8ff');
+    bolt([[.03, .05, 1.1], [-.04, .1, 1.2], [.04, .08, 1.3], [-.02, .12, 1.42]], '#e8f8ff');
+  },
+  ares_warbringer(g) {
+    grip(g, -.32, .18, .038, '#2a1a16', '#9a1e22', 5);
+    const helm = ball(g, .075, P.bronze, 0, 0, -.42, 1); helm.scale.set(1, .95, 1.1);
+    box(g, .1, .022, .04, '#140c0a', 0, .062, -.43, { noShadow: true });
+    box(g, .03, .1, .05, '#140c0a', 0, .03, -.39, { noShadow: true });
+    const crest = [[-.0, -.33], [.07, -.36], [.12, -.44], [.11, -.55], [.06, -.62], [.0, -.6], [.05, -.52], [.05, -.42]];
+    const cr = flat(g, crest.map(([x, z]) => [z + .42, x]), .04, '#c0242c'); cr.rotation.y = -HP; cr.position.set(0, .06, -.42);
+    box(g, .46, .065, .075, '#3a343c', 0, 0, .23);
+    for (const sx of [-1, 1]) { const sp = cone(g, .035, .16, '#58505a', sx * .26, 0, .29, 4); sp.rotation.set(HP, 0, -sx * .5); }
+    ball(g, .045, '#ff3040', 0, 0, .23, 1, { basic: true });
+    blade(g, sym([[.1, .27], [.112, .5], [.098, 1.3], [.072, 1.5], [0, 1.74]]), '#ff4a2a', '#3e3842', { inset: .024, t: .036, edgeGlow: true, fuller: ['#e8202e', .32, 1.36, .022, true] });
+  },
+  keres_scythe(g) { // black haft wound with bone, a curved violet-edged blade, a skull at the joint
+    chain(g, [[0, 0, -.5], [0, 0, .3], [.02, 0, 1.0], [0, 0, 1.6]], .034, .03, '#1a1622', 6);
+    grip(g, -.4, -.16, .038, '#2a1e30', '#9a7ad8'); // under the rear hand near the butt (equipWeapon's gripZ)
+    for (const z of [.45, .95, 1.35]) band(g, .04, z, .03, P.bone, { noShadow: true });
+    rod(g, .045, .006, -.5, -.74, '#6a5a8a', 4);
+    const outer = [[-.04, 1.5], [.0, 1.66], [.18, 1.78], [.44, 1.82], [.7, 1.74], [.9, 1.56], [1.02, 1.32]];
+    const inner = [[.86, 1.48], [.64, 1.62], [.4, 1.66], [.18, 1.6], [.02, 1.48]];
+    blade(g, [...outer, ...inner], '#c8a8ff', '#1e1828', { inset: .028, t: .036, edgeGlow: true });
+    const sk = noOL(ball(g, .085, P.bone, 0, 0, 1.52, 1)); sk.scale.set(1, .8, 1.1);
+    for (const sx of [-1, 1]) noOL(box(g, .026, .03, .02, '#b48cff', sx * .032, .07, 1.53, { basic: true }));
+  },
+  kronos_scythe(g) {
+    chain(g, [[0, 0, -.5], [0, 0, .2], [.035, 0, .9], [.01, 0, 1.45], [-.04, 0, 1.78]], .032, .028, '#2c2430', 6);
+    grip(g, -.38, -.14, .037, '#1e1622', '#d8b04a'); // under the rear hand near the butt (equipWeapon's gripZ)
+    for (const z of [.5, 1.1]) band(g, .036, z, .03, P.gold, { noShadow: true });
+    seg(g, [.03, 0, .62], [-.16, 0, .7], .02, .018, P.woodD, 5); ball(g, .025, P.gold, -.16, 0, .7, 0);
+    rod(g, .045, .006, -.5, -.72, P.gold, 4);
+    const outer = [[-.06, 1.7], [-.02, 1.84], [.14, 1.94], [.4, 1.98], [.66, 1.92], [.86, 1.78], [1.0, 1.56]];
+    const inner = [[.84, 1.7], [.62, 1.79], [.38, 1.82], [.16, 1.77], [.0, 1.66]];
+    const sc = [...outer, ...inner];
+    blade(g, sc, '#e6d2ff', '#2e2448', { inset: .026, t: .034, edgeGlow: true });
+    for (const [x, z] of [[.2, 1.86], [.42, 1.9], [.6, 1.85], [.33, 1.86], [.75, 1.76]]) noOL(box(g, .018, .056, .018, '#ffffff', x, 0, z, { basic: true }));
+    const hg = pivot(g, -.03, 0, 1.66); // hourglass at the joint
+    for (const sz of [-1, 1]) { cyl0(hg, .06, .02, P.gold, 0, 0, sz * .09, 'z'); const c = cone(hg, .045, .08, '#ffd080', 0, 0, sz * .04, 6, { basic: true }); c.rotation.x = sz > 0 ? -HP : HP; }
+    for (const sx of [-1, 1]) seg(hg, [sx * .05, 0, -.09], [sx * .05, 0, .09], .008, .008, P.goldD, 4);
+  },
+  sun_and_moon: {
+    right(g) { // Apollo's sun blade
+      grip(g, -.1, .1, .03, '#f0e2c0', P.gold);
+      ball(g, .04, '#ffd25a', 0, 0, -.13, 0, { basic: true });
+      noOL(cyl0(g, .085, .045, P.gold, 0, 0, .14, 'y')).castShadow = true;
+      ball(g, .045, '#fff0a0', 0, 0, .14, 0, { basic: true }).scale.y = .7;
+      for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2; const r = cone(g, .025, .08, P.goldL, Math.cos(a) * .11, 0, .14 + Math.sin(a) * .11, 4, { noShadow: true }); r.rotation.z = 0; r.quaternion.setFromUnitVectors(_up, _a.set(Math.cos(a), 0, Math.sin(a))); }
+      blade(g, [[-.034, .2], [-.046, .4], [-.03, .58], [.025, .76], [.052, .58], [.05, .38], [.036, .2]], '#fff1a8', '#e9b23a', { inset: .016, edgeGlow: true });
+    },
+    left(g) { // Artemis' moon blade
+      grip(g, -.1, .1, .03, '#26305a', P.silver);
+      ball(g, .04, P.silver, 0, 0, -.13, 0);
+      plate(g, [...arc(0, .1, .13, .15 * PI, .85 * PI, 7), ...arc(0, .155, .1, .82 * PI, .18 * PI, 7)], .035, '#c8d4e4', '#f2f8ff', .01);
+      ball(g, .035, '#d8ecff', 0, 0, .16, 0, { basic: true });
+      blade(g, [[-.036, .2], [-.075, .36], [-.088, .52], [-.06, .66], [0, .76], [-.012, .62], [-.016, .48], [.004, .34], [.036, .2]], '#e6f4ff', '#93a8c8', { inset: .015, edgeGlow: true });
+    },
+  },
+};
+// short cylinder (disc) with its axis along x, y or z
+function cyl0(p, r, h, color, x = 0, y = 0, z = 0, axis = 'y', opts) {
+  const m = tcyl(p, r, r, h, color, x, y, z, 12, opts);
+  if (axis === 'x') m.rotation.z = HP; else if (axis === 'z') m.rotation.x = HP;
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------
+// shields (makeWeapon(id).left for sword and spear styles): built in the left hand's space so that,
+// attached to rig.handL with no offset, the centre sits where V's built-in shield sits (-.1, .2, .02),
+// face pointing out of the arm (-x)
+// ---------------------------------------------------------------------------------------------
+const crystalGeo = () => cached('octa', () => new THREE.OctahedronGeometry(1, 0));
+// an elongated crystal from `base` along `dir` (len, radius r); glow adds a bright core
+function crystal(p, base, dir, len, r, color, glow) {
+  _b.set(...dir).normalize();
+  const m = M(p, crystalGeo(), color, base[0] + _b.x * len / 2, base[1] + _b.y * len / 2, base[2] + _b.z * len / 2, { emissive: '#1a3a5a' });
+  m.scale.set(r, len / 2, r); m.quaternion.setFromUnitVectors(_up, _b);
+  if (glow) { const c = noOL(M(p, crystalGeo(), '#f0fbff', m.position.x, m.position.y, m.position.z, { basic: true })); c.scale.set(r * .45, len * .42, r * .45); c.quaternion.copy(m.quaternion); }
+  return m;
+}
+const SHIELD_BUILD = {
+  round(F) { // bronze hoplite aspis with a Spartan lambda
+    const d = px(ball(F, .42, '#c08436', 0, 0, 0, 2), 'shieldface'); d.scale.set(1, .2, 1);
+    const rim = M(F, torusGeo(.42, .035), '#e8b860', 0, 0, 0, { emissive: '#2a1a00' }); rim.rotation.x = HP; rim.castShadow = true;
+    const ring = noOL(M(F, torusGeo(.29, .014), '#5a2a14', 0, .062, 0)); ring.rotation.x = HP;
+    for (const s of [-1, 1]) { const l = noOL(box(F, .3, .022, .055, '#8a1a14', .0, .084, s * .06)); l.rotation.y = s * .42; }
+    noOL(ball(F, .04, '#e8b860', 0, .08, 0, 0));
+  },
+  crescent(F) { // black shield, silver sunburst and crescent moon (V's own design)
+    cyl0(F, .36, .05, '#262832', 0, 0, 0, 'y').castShadow = true;
+    const rim = M(F, torusGeo(.36, .03), '#9aa0ac', 0, 0, 0); rim.rotation.x = HP; rim.castShadow = true;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; noOL(ball(F, .022, '#cfd4dc', Math.cos(a) * .315, .03, Math.sin(a) * .315, 0, { noShadow: true })); }
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * PI * 2, r0 = .13;
+      const sp = noOL(flat(F, [[-.035, 0], [.035, 0], [0, .15]], .03, '#c9ced6'));
+      sp.position.set(Math.cos(a) * r0, .03, Math.sin(a) * r0); sp.rotation.y = -a + HP;
+    }
+    noOL(cyl0(F, .13, .04, '#3a3c48', 0, .03, 0, 'y'));
+    const moon = [...arc(0, 0, .12, PI * .32, PI * 1.68, 10), ...arc(.055, 0, .095, PI * 1.6, PI * .4, 10)];
+    noOL(flat(F, moon, .03, '#e6e9ee')).position.y = .055;
+  },
+  shell(F) { // Poseidon's scallop shell
+    const H = -.3, R = .62, n = 11, a0 = -1.15, a1 = 1.15;
+    for (let i = 0; i < n; i++) {
+      const aa = a0 + (a1 - a0) * i / n, ab = a0 + (a1 - a0) * (i + 1) / n, am = (aa + ab) / 2;
+      const pt = (a, r) => [H + Math.cos(a) * r, Math.sin(a) * r];
+      const pts = [[H + .02, 0], pt(aa, R * .96), pt(am, R * 1.02), pt(ab, R * .96)];
+      const w = flat(F, pts, .035, i % 2 ? '#d8b49a' : '#f2e4d2', i % 2 ? undefined : { emissive: '#2a2018' });
+      w.position.y = .05 * Math.cos(am * 1.3) + (i % 2 ? 0 : .012);
+    }
+    flat(F, [[H - .06, -.14], [H - .06, .14], [H + .06, .09], [H + .06, -.09]], .05, '#c89a7a');
+    noOL(ball(F, .035, '#e8f8ff', H + .04, .06, 0, 0, { basic: true }));
+  },
+};
+function makeShield(kind, rarity = 'rare') {
+  const root = new THREE.Group(); root.name = 'shield:' + kind;
+  const S = pivot(root, -.1, .2, .02);
+  const F = pivot(S, 0, 0, 0); F.rotation.z = HP; // F-local +y points out of the arm (-x)
+  (SHIELD_BUILD[kind] || SHIELD_BUILD.round)(F);
+  if (PXART) pxArms(root, kind, rarity);
+  addOutline(root, SKIP);
+  root.userData = { shield: kind, outlined: true, center: [-.1, .2, .02] };
+  return root;
+}
+export { makeShield };
+
+// ---------------------------------------------------------------------------------------------
+// gear models. Helmets are authored in rig.head space (origin at the head pivot, face +z: skull centre
+// y .19, eyes y .2, hair top y .46); amulets in rig.torso space (neck y .62, chest front z ~.17 at y .45).
+// ---------------------------------------------------------------------------------------------
+const capGeo = (r, th) => cached(`cap${r},${th}`, () => new THREE.SphereGeometry(r, 14, 7, 0, PI * 2, 0, th));
+function cap(p, r, th, color, y, z = -.02, opts) { const m = px(M(p, capGeo(r, th), color, 0, y, z, opts), 'helm'); return m; }
+// a plume in the y-z plane (pts are [height, z]) or across x when `across`
+function plume(p, pts, t, color, edge, y, across) {
+  const pv = pivot(p, 0, y, 0); pv.rotation.set(0, across ? HP : 0, HP);
+  plate(pv, pts, t, color, edge, .02); pv.traverse((o) => { if (o.isMesh) o.userData.px = 'plume'; }); return pv;
+}
+const CREST = [[0, .2], [.09, .22], [.17, .15], [.22, .03], [.22, -.1], [.18, -.24], [.1, -.36], [-.02, -.4], [-.04, -.3], [0, -.18], [.01, -.04], [0, .08]];
+function cheekGuards(p, color, y = .12) {
+  for (const sx of [-1, 1]) { const c = box(p, .045, .2, .17, color, sx * .205, y, .08); c.rotation.y = sx * .35; c.rotation.z = -sx * .08; }
+}
+function amuletChain(p, color = '#d8b04a') {
+  const n = p.children.length;
+  chain(p, [[-.14, .62, .05], [-.12, .54, .15], [-.06, .47, .2], [0, .45, .21], [.06, .47, .2], [.12, .54, .15], [.14, .62, .05]], .011, .011, color, 4, { noShadow: true });
+  for (const o of p.children.slice(n)) o.userData.px = 'chain';
+}
+// body armour: a cuirass over V's chest (y .13..59, radius .215..272, z squashed to .74), bands, shoulder flaps,
+// pauldrons on the arm bones and a ring of pteruges over her own leather skirt
+const CUI = { r0: .215, r1: .272, y0: .13, y1: .59 };
+const cuiR = (y) => CUI.r0 + (CUI.r1 - CUI.r0) * (y - CUI.y0) / (CUI.y1 - CUI.y0);
+function cuirass(t, color, opts) {
+  const c = px(tcyl(t, CUI.r1, CUI.r0, CUI.y1 - CUI.y0, color, 0, (CUI.y0 + CUI.y1) / 2, 0, 10, opts), 'cuirass'); c.scale.z = .74; return c;
+}
+function cuiBand(t, y, h, color) {
+  const b = px(tcyl(t, cuiR(y + h / 2) + .009, cuiR(y - h / 2) + .009, h, color, 0, y, 0, 10), 'band'); b.scale.z = .755; return b;
+}
+// a pivot on the cuirass surface at height y and angle a (0 = front), d out from it, facing out
+function onCui(t, y, a, d = .006) {
+  const r = cuiR(y), p = pivot(t, Math.sin(a) * (r + d), y, Math.cos(a) * (r * .74 + d));
+  p.rotation.order = 'YXZ'; p.rotation.set(.12, Math.atan2(Math.sin(a), Math.cos(a) / .74), 0); return p;
+}
+const belt = (t, color) => { const z = px(tcyl(t, .245, .245, .075, color, 0, .095, 0, 10), 'belt'); z.scale.z = .82; return z; };
+function epomides(t, color, edge) {
+  for (const sx of [-1, 1]) {
+    const p = pivot(t, sx * .165, .615, 0); p.rotation.z = -sx * .22;
+    box(p, .14, .04, .36, color);
+    if (edge) box(p, .15, .046, .03, edge, 0, 0, .17, { noShadow: true });
+  }
+}
+function pauldrons(b, color, edge) {
+  for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+    const pv = pivot(b(nm), sx * .01, 0, 0); pv.rotation.z = -sx * .3;
+    px(cap(pv, .112, PI * .5, color, 0, 0), 'pauldron');
+    px(tcyl(pv, .108, .118, .05, edge || color, 0, -.03, 0, 10), 'band');
+  }
+}
+function pteruges(t, n, colA, colB, tip, o = {}) {
+  const r = o.r ?? .25, y = o.y ?? .07, h = o.h ?? .29, w = o.w ?? .085, tilt = o.tilt ?? .22;
+  for (let i = 0; i < n; i++) {
+    const a = (i + .5) / n * PI * 2, p = pivot(t, Math.sin(a) * r, y, Math.cos(a) * r);
+    p.rotation.order = 'YXZ'; p.rotation.set(-tilt, a, 0); p.userData.flap = { a, len: h, tilt, hw: w / 2 }; // swung clear of her legs (models.js fitFlaps)
+    px(box(p, w, h, .026, i % 2 ? colB : colA, 0, -h / 2, 0), 'pteryx');
+    if (tip) box(p, w + .008, .045, .034, tip, 0, -h + .02, 0, { noShadow: true });
+  }
+}
+// footwear: one boot per knee (knee space: shin y .01..-.29, foot box at y -.34, ground at -.44)
+function bootPair(b, fn) { for (const [sx, nm] of [[-1, 'kneeL'], [1, 'kneeR']]) fn(b(nm), sx); }
+function bootFoot(k, upper, sole) {
+  px(box(k, .15, .101, .25, upper, 0, -.342, .045), 'boot'); // its top clears V's own foot (top at -.295), which used to show through
+  ball(k, .076, upper, 0, -.352, .15, 0).scale.set(1, .62, .7);
+  px(box(k, .158, .032, .275, sole, 0, -.392, .045), 'sole');
+}
+const shinR = (y) => .082 + .008 * (y + .29) / .27;
+const shin = (k, color) => tcyl(k, .09, .082, .27, color, 0, -.155, 0, 8);
+const shinBand = (k, y, h, color) => px(tcyl(k, shinR(y) + .007, shinR(y) + .007, h, color, 0, y, 0, 8, { noShadow: true }), 'band');
+const GEAR_BUILD = {
+  leather_cap(h) {
+    cap(h, .248, PI * .47, '#7a5634', .28, -.03).scale.set(1, .95, 1.05);
+    const b = tcyl(h, .25, .25, .04, P.bronze, 0, .3, -.03, 14); b.scale.z = 1.05;
+    for (const sx of [-1, 1]) box(h, .04, .12, .1, '#6a4a2c', sx * .23, .22, -.03);
+    ball(h, .03, P.bronzeL, 0, .3, .23, 0);
+  },
+  corinthian_helm(h) {
+    cap(h, .262, PI * .56, '#c08436', .27, -.02).scale.set(1, 1.02, 1.08);
+    const br = tcyl(h, .262, .262, .03, '#e0a850', 0, .27, -.02, 14); br.scale.z = 1.08;
+    cheekGuards(h, '#b07a30');
+    box(h, .036, .13, .03, '#b07a30', 0, .2, .262);
+    const ng = box(h, .36, .18, .05, '#b07a30', 0, .14, -.22); ng.rotation.x = .25;
+    box(h, .05, .06, .3, '#5a3a20', 0, .515, -.08);
+    plume(h, CREST, .07, '#c0242c', '#e8484a', .52);
+  },
+  spartan_helm(h) {
+    cap(h, .262, PI * .56, '#a87a3a', .27, -.02).scale.set(1, 1.02, 1.08);
+    const br = tcyl(h, .262, .262, .03, '#d8a850', 0, .27, -.02, 14); br.scale.z = 1.08;
+    cheekGuards(h, '#8a6230');
+    box(h, .036, .13, .03, '#8a6230', 0, .2, .262);
+    const ng = box(h, .36, .18, .05, '#8a6230', 0, .14, -.22); ng.rotation.x = .25;
+    box(h, .34, .05, .06, '#3a2418', 0, .52, -.02);
+    plume(h, [[0, .4], [.1, .42], [.18, .34], [.22, .18], [.23, 0], [.22, -.18], [.18, -.34], [.1, -.42], [0, -.4], [.02, -.2], [.02, .2]], .07, '#b02a24', '#1e1410', .53, true);
+  },
+  owl_helm(h) {
+    cap(h, .258, PI * .5, '#d8dce4', .27, -.02).scale.set(1, 1, 1.06);
+    const br = tcyl(h, .26, .26, .045, P.gold, 0, .29, -.02, 14); br.scale.z = 1.06;
+    for (const sx of [-1, 1]) { const c = box(h, .04, .16, .13, P.gold, sx * .21, .16, .05); c.rotation.y = sx * .35; }
+    box(h, .05, .06, .26, '#2a4a8a', 0, .51, -.12);
+    plume(h, [[0, .0], [.08, -.02], [.14, -.12], [.13, -.26], [.06, -.36], [-.02, -.34], [0, -.2]], .05, '#2a4a8a', '#4a7ad8', .52);
+    const ow = pivot(h, 0, .5, .1);
+    const bd = ball(ow, .07, '#c8ccd6', 0, .04, 0, 1); bd.scale.set(.9, 1.1, .8);
+    ball(ow, .058, '#d8dce4', 0, .14, .01, 1);
+    for (const sx of [-1, 1]) { box(ow, .03, .03, .02, '#ffd84a', sx * .025, .15, .055, { basic: true }); cone(ow, .018, .05, '#c8ccd6', sx * .035, .2, 0, 4); const w = box(ow, .03, .09, .08, '#a8acb6', sx * .06, .04, -.01); w.rotation.z = sx * .2; }
+    cone(ow, .012, .03, P.gold, 0, .12, .06, 4).rotation.x = PI;
+  },
+  darkness_helm(h) {
+    cap(h, .268, PI * .64, '#1e1a26', .27, -.02).scale.set(1, 1.04, 1.08);
+    const mk = box(h, .34, .13, .06, '#2a2436', 0, .225, .225); mk.rotation.x = -.15;
+    for (const sx of [-1, 1]) box(h, .085, .022, .02, '#c07cff', sx * .07, .215, .262, { basic: true });
+    box(h, .04, .14, .04, '#2a2436', 0, .14, .25);
+    for (const sx of [-1, 1]) chain(h, [[sx * .17, .38, .02], [sx * .28, .46, -.04], [sx * .32, .58, -.12], [sx * .28, .68, -.2]], .045, .01, '#3a3048', 6);
+    for (const z of [.12, -.04, -.2]) cone(h, .04, .14, '#3a3048', 0, .54 + (z > 0 ? -.02 : 0), z, 4);
+    ball(h, .035, '#c07cff', 0, .34, .24, 0, { basic: true });
+    for (const [x, y, z] of [[.22, .44, -.12], [-.2, .5, -.18], [.08, .58, -.24]]) ball(h, .04, '#6a4a9a', x, y, z, 0, { basic: true, opacity: .55 });
+  },
+  sun_amulet(n) {
+    amuletChain(n);
+    const p = pivot(n, 0, .42, .215);
+    cyl0(p, .07, .03, '#e8b840', 0, 0, 0, 'z').castShadow = true;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; const c = cone(p, .022, .06, '#ffd860', Math.cos(a) * .09, Math.sin(a) * .09, 0, 4, { noShadow: true }); c.rotation.z = a - HP; }
+    const gm = ball(p, .04, '#e0303a', 0, 0, .025, 1, { emissive: '#4a0000' }); gm.scale.z = .7;
+    box(p, .015, .015, .01, '#ffffff', -.012, .014, .05, { basic: true });
+  },
+  sea_amulet(n) {
+    amuletChain(n, '#c8ccd6');
+    const p = pivot(n, 0, .42, .215);
+    const fr = M(p, torusGeo(.06, .016), '#e8b840', 0, 0, 0); fr.scale.y = 1.25; fr.castShadow = true;
+    const gm = ball(p, .055, '#2f7dff', 0, 0, .01, 1, { emissive: '#001a4a' }); gm.scale.set(1, 1.25, .6);
+    box(p, .016, .02, .01, '#e8f8ff', -.015, .025, .045, { basic: true });
+    cone(p, .02, .04, '#e8b840', 0, -.09, 0, 4).rotation.x = PI;
+  },
+  owl_amulet(n) {
+    amuletChain(n, '#c8ccd6');
+    const p = pivot(n, 0, .42, .215);
+    cyl0(p, .07, .025, '#c8ccd6', 0, 0, 0, 'z').castShadow = true;
+    for (const sx of [-1, 1]) { noOL(M(p, torusGeo(.022, .008), '#6a6e78', sx * .026, .012, .015)); box(p, .014, .014, .01, '#ffd84a', sx * .026, .012, .022, { basic: true }); }
+    noOL(cone(p, .012, .025, '#e8b840', 0, -.016, .018, 4)).rotation.x = PI;
+    for (const sx of [-1, 1]) noOL(cone(p, .012, .03, '#8a8e98', sx * .04, .055, .01, 4));
+  },
+  serpent_amulet(n) {
+    amuletChain(n, '#3a5a3a');
+    const p = pivot(n, 0, .42, .215);
+    const r = M(p, torusGeo(.06, .02), '#3ac06a', 0, 0, 0, { emissive: '#0a2a10' }); r.castShadow = true;
+    const hd = ball(p, .03, '#2a9a5a', .03, .05, .01, 1); hd.scale.set(1.3, .8, .8);
+    box(p, .01, .01, .01, '#ffe14a', .045, .058, .03, { basic: true });
+    ball(p, .022, '#e8f8a0', 0, 0, 0, 0, { basic: true });
+  },
+  fleece_amulet(n) {
+    amuletChain(n);
+    const p = pivot(n, 0, .41, .215);
+    for (const [x, y, r] of [[0, 0, .05], [-.045, .01, .036], [.045, .01, .036], [-.03, -.04, .035], [.03, -.04, .035], [0, .045, .034]]) ball(p, r, '#ffc83a', x, y, 0, 1, { emissive: '#4a3000' });
+    const hd = ball(p, .03, '#f0b830', 0, .075, .02, 1); hd.scale.y = .8;
+    for (const sx of [-1, 1]) { const c = M(p, torusGeo(.018, .007, PI * 1.4), '#e8dcc0', sx * .035, .08, .02); c.rotation.y = sx * .4; }
+  },
+  // ---- more helmets (head space, like the ones above) ----
+  pilos_helm(h) {
+    const c = px(cone(h, .266, .34, '#c89a48', 0, .44, -.02, 12), 'helm'); c.scale.z = 1.06;
+    const br = tcyl(h, .274, .274, .036, '#e8b860', 0, .285, -.02, 14); br.scale.z = 1.06;
+    const rg = tcyl(h, .196, .196, .02, '#9a6a2a', 0, .37, -.02, 12); rg.scale.z = 1.06;
+    ball(h, .032, P.bronzeL, 0, .615, -.02, 0);
+  },
+  boar_helm(h) {
+    const L = '#5a3a22';
+    cap(h, .262, PI * .55, L, .27, -.02).scale.set(1, 1.02, 1.06);
+    const br = tcyl(h, .268, .268, .04, '#3a2416', 0, .285, -.02, 14); br.scale.z = 1.06;
+    // rows of boar tusks, each row leaning the other way (Iliad 10)
+    [[16, .05], [14, .12], [10, .185]].forEach(([n, hh], row) => {
+      const rr = Math.sqrt(.262 * .262 - hh * hh) + .012, lean = Math.asin(hh / .262);
+      for (let i = 0; i < n; i++) {
+        const a = (i + row * .5) / n * PI * 2;
+        const tk = box(h, .072, .036, .022, i % 2 ? '#e6dfcc' : '#d2c8ae', Math.sin(a) * rr, .27 + hh * 1.02, -.02 + Math.cos(a) * rr * 1.06);
+        tk.rotation.order = 'YXZ'; tk.rotation.set(-lean, a, (row % 2 ? 1 : -1) * .45);
+      }
+    });
+    for (const sx of [-1, 1]) { const c = box(h, .04, .15, .13, L, sx * .215, .17, .03); c.rotation.y = sx * .3; }
+    tcyl(h, .02, .03, .07, P.bronze, 0, .55, -.02, 6);
+    ball(h, .036, '#e6dfcc', 0, .6, -.02, 0);
+  },
+  thracian_helm(h) {
+    const S = '#4a5a78', SL = '#7a8cb0', G = P.gold;
+    cap(h, .262, PI * .54, S, .27, -.02).scale.set(1, 1.04, 1.07);
+    const br = tcyl(h, .266, .266, .034, G, 0, .275, -.02, 14); br.scale.z = 1.07;
+    // the Phrygian apex: the crown rises and curls forward like a wave, a gold ridge along it
+    chain(h, [[0, .42, -.12], [0, .53, -.07], [0, .6, .02], [0, .6, .11], [0, .54, .16]], .14, .05, S, 8);
+    ball(h, .052, SL, 0, .535, .165, 0);
+    chain(h, [[0, .5, -.25], [0, .63, -.1], [0, .675, .02], [0, .66, .13], [0, .59, .2]], .016, .014, G, 5);
+    // a visor peak and long cheek pieces embossed with a gold beard
+    const pk = box(h, .3, .022, .09, S, 0, .27, .235); pk.rotation.x = -.28;
+    for (const sx of [-1, 1]) {
+      const cp = pivot(h, sx * .21, .12, .07); cp.rotation.set(0, sx * .32, -sx * .06);
+      box(cp, .045, .25, .16, S);
+      for (let i = 0; i < 3; i++) box(cp, .05, .022, .11 - i * .02, G, 0, -.08 + i * .05, .01, { noShadow: true });
+    }
+  },
+  achilles_helm(h) {
+    const G = '#f2b630', GL = '#ffe490', GD = '#b07a18';
+    cap(h, .266, PI * .6, G, .27, -.02, { emissive: '#3a2400' }).scale.set(1, 1.03, 1.08);
+    const br = tcyl(h, .27, .27, .036, GL, 0, .27, -.02, 14); br.scale.z = 1.08;
+    cheekGuards(h, GD);
+    box(h, .036, .13, .03, GD, 0, .2, .262);
+    const ng = box(h, .36, .18, .05, GD, 0, .14, -.22); ng.rotation.x = .25;
+    // brow: a red stone between two embossed flames
+    ball(h, .03, '#ff5a2a', 0, .315, .255, 0, { basic: true });
+    for (const sx of [-1, 1]) { const f = cone(h, .03, .11, GL, sx * .085, .33, .24, 4); f.rotation.z = -sx * 1.1; }
+    // a tall holder and a golden horsehair crest whose tail runs down the back
+    box(h, .05, .1, .32, GD, 0, .54, -.06);
+    plume(h, [[0, .26], [.11, .27], [.21, .19], [.27, .04], [.27, -.12], [.22, -.28], [.12, -.4], [0, -.44], [-.03, -.3], [0, -.16], [.01, 0], [0, .14]], .08, G, '#ff8a2a', .58);
+    chain(h, [[0, .64, -.4], [0, .52, -.48], [0, .34, -.46], [0, .14, -.38], [0, -.02, -.33]], .05, .02, G, 6);
+  },
+  // ---- body armour (torso space; parts made with b('armL') etc. ride that bone, see GEAR_BONE_REST in models.js) ----
+  linen_cuirass(t) {
+    const C = '#e8dcc0', CD = '#cdbf9c', SEA = '#2f7f9a';
+    cuirass(t, C);
+    cuiBand(t, .165, .05, SEA);
+    for (let i = 0; i < 14; i++) box(onCui(t, .165, i / 14 * PI * 2, .016), .03, .022, .01, '#f4ead4', 0, 0, 0, { noShadow: true });
+    cuiBand(t, .45, .02, CD);
+    belt(t, CD);
+    epomides(t, C, SEA);
+    for (const sx of [-1, 1]) ball(t, .024, SEA, sx * .13, .55, cuiR(.55) * .74 + .012, 0, { noShadow: true });
+    pteruges(t, 12, C, CD, SEA);
+  },
+  muscle_cuirass(t, b) {
+    const B = P.bronze, BL = P.bronzeL;
+    cuirass(t, B);
+    for (const sx of [-1, 1]) ball(onCui(t, .47, sx * .36, -.012), .095, '#cc9444', 0, 0, 0, 1).scale.set(1.05, .62, .4);
+    for (const y of [.235, .3, .365]) for (const sx of [-1, 1]) box(onCui(t, y, sx * .17, -.004), .064, .05, .02, '#c88c3c');
+    ball(onCui(t, .19, 0, 0), .013, P.bronzeD, 0, 0, 0, 0, { noShadow: true });
+    cuiBand(t, .148, .036, BL); cuiBand(t, .578, .028, BL);
+    belt(t, '#5a3a20');
+    epomides(t, B, BL);
+    pauldrons(b, B, BL);
+    pteruges(t, 12, '#5a3a20', '#7a4e2c', BL);
+  },
+  scale_cuirass(t, b) {
+    const G = '#2f8a5e', GD = '#1d5a3c', GL = '#5ac88a', AU = P.gold;
+    cuirass(t, GD);
+    for (let row = 0; row < 7; row++) {
+      const y = .54 - row * .062, n = 14;
+      for (let i = 0; i < n; i++) {
+        const s = box(onCui(t, y, (i + (row % 2) * .5) / n * PI * 2, .004), .056, .056, .016, (i + row) % 3 ? G : GL, 0, 0, 0, { noShadow: true });
+        s.rotation.z = PI / 4;
+      }
+    }
+    cuiBand(t, .145, .036, AU); cuiBand(t, .582, .028, AU);
+    belt(t, GD);
+    epomides(t, G, AU);
+    pauldrons(b, G, AU);
+    pteruges(t, 12, G, GD, AU);
+  },
+  nemean_pelt(t, b) {
+    const F = '#d8a048', FD = '#a8702a', FL = '#f0c878', MN = '#8a4a1c', MN2 = '#a85a20', CL = '#f4ecd8';
+    cuirass(t, F);
+    belt(t, '#4a2e1a');
+    box(t, .07, .06, .03, P.gold, 0, .095, .205);
+    pteruges(t, 12, F, FD, MN, { h: .25 });
+    // a mane round the shoulders and the back of the neck, open under the chin
+    for (let i = 0; i < 11; i++) {
+      const a = PI * .32 + i / 10 * PI * 1.36;
+      ball(t, .075, i % 2 ? MN : MN2, Math.sin(a) * .2, .625, Math.cos(a) * .17, 0).scale.set(1, .8, 1);
+    }
+    // the forepaws knot across the chest
+    for (const sx of [-1, 1]) {
+      chain(t, [[sx * .17, .6, .02], [sx * .15, .5, cuiR(.5) * .74 + .01], [-sx * .03, .31, cuiR(.31) * .74 + .025]], .042, .032, F, 6);
+      const pw = ball(t, .042, FL, -sx * .05, .29, cuiR(.29) * .74 + .03, 0); pw.scale.set(1.1, .9, .8);
+      for (const k of [-1, 0, 1]) cone(t, .01, .035, CL, -sx * .05 + k * .02, .255, cuiR(.27) * .74 + .05, 4, { noShadow: true }).rotation.x = PI;
+    }
+    // the hide hangs down the back, the lion's head at its top
+    const cp = pivot(t, 0, .6, -.2); cp.rotation.x = .2; cp.userData.flap = { a: PI, len: 1, tilt: .2, hw: .22, sgn: 1 }; // swung clear of her heels (models.js fitFlaps)
+    box(cp, .44, .86, .035, F, 0, -.43, -.01);
+    for (const x of [-.14, 0, .14]) cone(cp, .06, .12, FD, x, -.9, -.01, 4).rotation.x = PI;
+    for (const sx of [-1, 1]) {
+      chain(cp, [[sx * .2, -.72, -.02], [sx * .25, -.88, -.03], [sx * .24, -1, -.02]], .04, .03, F, 5);
+      for (const k of [-1, 1]) cone(cp, .01, .035, CL, sx * .24 + k * .015, -1.04, -.02, 4, { noShadow: true }).rotation.x = PI;
+    }
+    const hd = pivot(cp, 0, -.12, -.05); hd.rotation.y = PI;
+    for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2; ball(hd, .05, i % 2 ? MN : MN2, Math.sin(a) * .12, Math.cos(a) * .11, -.02, 0); }
+    ball(hd, .1, F, 0, 0, .02, 1).scale.set(1.15, 1, .6);
+    ball(hd, .055, FL, 0, -.045, .07, 0).scale.set(1.1, .8, .8);
+    box(hd, .036, .024, .02, '#3a2416', 0, -.01, .115, { noShadow: true });
+    for (const sx of [-1, 1]) {
+      box(hd, .036, .012, .01, '#3a2416', sx * .045, .035, .085, { noShadow: true });
+      ball(hd, .03, FD, sx * .085, .095, 0, 0);
+      cone(hd, .011, .035, CL, sx * .025, -.09, .09, 4, { noShadow: true }).rotation.x = PI;
+    }
+    // furry shoulders
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+      const a = b(nm); ball(a, .108, F, sx * .01, .02, 0, 1).scale.set(1, .75, 1.05);
+      for (let i = 0; i < 4; i++) cone(a, .025, .06, FD, sx * .03, -.06, (i - 1.5) * .05, 4).rotation.x = PI;
+    }
+  },
+  // ---- footwear (knee space, one boot per knee) ----
+  krepides(t, b) {
+    const L = '#8a5a34', LD = '#5a3a20', LC = '#e8dcc0';
+    bootPair(b, (k) => {
+      bootFoot(k, L, LD);
+      shin(k, L);
+      tcyl(k, .102, .098, .045, LD, 0, -.02, 0, 8);
+      for (const y of [-.1, -.17, -.24]) shinBand(k, y, .014, LC);
+      for (const y of [-.135, -.205, -.27]) for (const s of [-1, 1]) box(k, .07, .013, .012, LC, 0, y, .09, { noShadow: true }).rotation.z = s * .6;
+      for (const z of [-.01, .09]) box(k, .162, .106, .026, LC, 0, -.345, z, { noShadow: true });
+    });
+  },
+  bronze_greaves(t, b) {
+    const B = P.bronze, BL = P.bronzeL, BD = P.bronzeD;
+    bootPair(b, (k) => {
+      bootFoot(k, '#4a3020', '#2a1c12');
+      const g = px(tcyl(k, .102, .088, .3, B, 0, -.155, .006, 9), 'greave'); g.scale.z = 1.08;
+      const calf = ball(k, .085, B, 0, -.1, -.04, 1); calf.scale.set(1.12, 1.25, .95);
+      const t0 = tcyl(k, .106, .106, .024, BL, 0, -.01, .006, 9); t0.scale.z = 1.08;
+      const t1 = tcyl(k, .092, .092, .022, BL, 0, -.3, .006, 9); t1.scale.z = 1.08;
+      const kn = ball(k, .08, B, 0, .02, .065, 1); kn.scale.set(1, .85, .7);
+      ball(k, .022, BL, 0, .025, .12, 0, { noShadow: true });
+      box(k, .014, .25, .012, BD, 0, -.16, .102, { noShadow: true });
+    });
+  },
+  atalanta_boots(t, b) {
+    const D = '#c89a6a', DD = '#9a6a42', FUR = '#f0e4c8', GR = '#4a8a3a', AU = '#ffc83a';
+    bootPair(b, (k, sx) => {
+      bootFoot(k, D, DD);
+      shin(k, D);
+      for (const [a, y] of [[1.7, -.08], [2.5, -.19], [3.5, -.12], [4.5, -.23], [2.2, -.27]]) ball(k, .017, FUR, Math.sin(a * sx) * .088, y, Math.cos(a) * .088, 0, { noShadow: true });
+      tcyl(k, .11, .1, .07, FUR, 0, -.025, 0, 8);
+      for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2; cone(k, .022, .05, FUR, Math.sin(a) * .1, -.072, Math.cos(a) * .1, 4).rotation.x = PI; }
+      for (const y of [-.13, -.2, -.265]) for (const s of [-1, 1]) box(k, .07, .013, .012, GR, 0, y, .09, { noShadow: true }).rotation.z = s * .6;
+      ball(k, .03, AU, sx * .075, -.075, .07, 1, { emissive: '#4a3000' });
+      box(k, .01, .022, .008, '#3a2416', sx * .075, -.042, .07, { noShadow: true });
+      box(k, .026, .008, .016, GR, sx * .087, -.04, .07, { noShadow: true });
+    });
+  },
+  // felt boots with a white fur cuff, strapped twice, and a bronze crampon under each sole
+  ice_boots(t, b) {
+    const F = '#5e6f80', FD = '#3a4652', FUR = '#e8e4dc', ST = '#2e3a46', BR = P.bronze;
+    bootPair(b, (k) => {
+      bootFoot(k, F, FD);
+      shin(k, F);
+      tcyl(k, .11, .1, .08, FUR, 0, -.03, 0, 8);
+      for (let i = 0; i < 9; i++) { const a = (i + .5) / 9 * PI * 2; cone(k, .021, .05, FUR, Math.sin(a) * .1, -.078, Math.cos(a) * .1, 4).rotation.x = PI; }
+      for (const y of [-.15, -.235]) shinBand(k, y, .018, ST);
+      box(k, .16, .02, .03, ST, 0, -.33, .13, { noShadow: true }); // the strap over the instep
+      box(k, .15, .012, .26, BR, 0, -.413, .045, { noShadow: true });
+      for (const [x, z] of [[-.05, -.06], [.05, -.06], [-.05, .05], [.05, .05], [-.03, .15], [.03, .15]]) cone(k, .016, .045, BR, x, -.435, z, 4).rotation.x = PI;
+    });
+  },
+  talaria(t, b) {
+    const W = '#f4f0e0', AU = P.gold;
+    bootPair(b, (k, sx) => {
+      bootFoot(k, W, AU);
+      tcyl(k, .088, .08, .21, W, 0, -.2, 0, 8);
+      tcyl(k, .096, .093, .03, AU, 0, -.095, 0, 8);
+      for (const y of [-.16, -.23]) shinBand(k, y, .016, AU);
+      // a wing on each side of the ankle, swept back and up
+      for (const s of [-1, 1]) {
+        const big = s === sx ? 1.35 : 1.05;
+        ball(k, .028, P.goldL, s * .088, -.27, -.03, 0, { emissive: '#4a3000' });
+        const wg = pivot(k, s * .095, -.27, -.03); wg.rotation.set(0, -s * .4, HP); wg.scale.setScalar(big);
+        plate(wg, [[0, .03], [.05, .02], [.12, -.04], [.18, -.14], [.15, -.17], [.11, -.13], [.11, -.21], [.07, -.17], [.05, -.23], [.01, -.15], [-.01, -.05]], .018, W, AU);
+        const w2 = pivot(wg, 0, s * -.014, 0);
+        plate(w2, [[.0, .0], [.06, -.02], [.1, -.08], [.07, -.1], [.03, -.07]], .014, '#ffffff', P.goldL);
+      }
+    });
+  },
+};
+const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'] };
+export function makeGearModel(id) {
+  const G = GEAR[id]; const root = new THREE.Group(); root.name = 'gear:' + id;
+  const slot = G ? G.slot : 'head';
+  // limb parts: one group per rig bone, placed at that bone's rest offset; equipGear moves them onto the bone
+  const bone = (name) => { const g = pivot(root, ...GEAR_BONE_REST[name]); g.userData.bone = name; return g; };
+  // helmets are authored in rig.head space and amulets in rig.torso space, but their sockets sit at the skull centre
+  // (head y .19) and the pendant spot (torso 0, .5, .175), see GEAR_DIMS in models.js
+  const host = slot === 'head' ? pivot(root, 0, -.19, 0) : slot === 'neck' ? pivot(root, 0, -.5, -.175) : root;
+  (GEAR_BUILD[id] || GEAR_BUILD.leather_cap)(host, bone);
+  if (PXART) pxArms(root, id, G?.rarity);
+  addOutline(root, SKIP);
+  const [socket, space] = GEAR_SOCKET[slot] || GEAR_SOCKET.head;
+  root.userData = { gear: id, slot, socket, space, outlined: true };
+  return root;
+}
+
+// ---------------------------------------------------------------------------------------------
+// pixel-art dressing (round 16; ?art=off keeps the flat colours). pxArms gives every lit part of a weapon, shield or gear
+// model a small canvas texture hand-shaded from ramp(its colour): metal with rolled rims, rivets, ridges, glints and (by
+// rarity) an engraved Greek key, wood grain, wound grips, stitched leather, cloth strands, fur tufts, scales, feathers and
+// gem facets. The look comes from the part's shape (texels sized to it, PXD a metre), its colour's family and the role the
+// builders tag with px(). Geometry, grips and sockets stay as they are; textures and materials are cached, painted once.
+// ---------------------------------------------------------------------------------------------
+const PXD = 128;
+const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 }, METAL = { bronze: 1, gold: 1, steel: 1, iron: 1 };
+// per item: colours (or role + colour) whose family the colour alone gets wrong
+const PXFAM = {
+  nemean_pelt: { '#d8a048': 'fur', '#a8702a': 'fur', '#f0c878': 'fur', '#8a4a1c': 'fur', '#a85a20': 'fur' }, fleece_amulet: { '#ffc83a': 'fur', '#f0b830': 'fur' },
+  atalanta_boots: { '#f0e4c8': 'fur' }, ice_boots: { '#e8e4dc': 'fur', '#5e6f80': 'cloth', '#3a4652': 'leather' }, krepides: { '#e8dcc0': 'leather' }, talaria: { '#f4f0e0': 'leather', 'plate#f4f0e0': 'feather', 'plate#ffffff': 'feather' },
+  linen_cuirass: { '#e8dcc0': 'linen', '#cdbf9c': 'linen', '#f4ead4': 'linen' }, scale_cuirass: { '#2f8a5e': 'scale', '#1d5a3c': 'scale', '#5ac88a': 'scale' },
+  serpent_amulet: { '#3ac06a': 'scale', '#2a9a5a': 'scale' }, medusa_fangs: { '#4f8f44': 'scale', '#6a5a2a': 'bronze' }, poseidon_trident: { '#bfe8f0': 'steel' }, tide_trident: { '#3e7a68': 'bronze', '#4f8a76': 'bronze', '#5f9a86': 'bronze' },
+  hermes_blades: { 'plate#f4f6fa': 'feather' }, round: { '#8a1a14': 'paint', '#5a2a14': 'paint' }, shell: { '#d8b49a': 'shell', '#f2e4d2': 'shell', '#c89a7a': 'shell' },
+};
+// the inlay of an item's engraving (otherwise it is cut dark into its own metal)
+const PXACC = {
+  owl_helm: P.gold, darkness_helm: '#c07cff', achilles_helm: '#ff5a2a', thracian_helm: P.gold, spartan_helm: '#c0242c', linen_cuirass: '#2f7f9a', scale_cuirass: P.gold, owl_amulet: P.gold,
+  hades_axe: '#c07cff', keres_scythe: '#b48cff', kronos_scythe: P.gold, athena_xiphos: P.gold, ares_warbringer: '#e8202e', poseidon_trident: '#4ad8f0', tide_trident: '#8fffe0', hermes_blades: P.gold,
+  perseus_harpe: P.gold, medusa_fangs: '#6aff3a', sun_and_moon: P.gold, erinyes_sickles: P.gold, keraunos: '#9fe8ff', crescent: '#cfd4dc',
+};
+const _hs = {}, _cc = new THREE.Color();
+function famOf(hex) { // a colour's material: warm and saturated = bronze/gold, greys = steel/iron/stone, pale and warm = bone...
+  _cc.set(hex).getHSL(_hs); const h = _hs.h * 360, s = _hs.s, l = _hs.l;
+  if (h >= 22 && h <= 58 && s >= .48 && l >= .3 && l <= .8) return h >= 38 ? 'gold' : 'bronze';
+  if (l < .16) return (h < 50 || h > 340) && s > .25 ? 'leather' : 'iron';
+  if (l > .74) return s < .08 || (h > 170 && h < 270) ? 'steel' : 'bone';
+  if (s < .14 || (h > 180 && h < 270 && s < .36)) return l < .33 ? 'iron' : h > 15 && h < 70 && s > .04 ? 'stone' : 'steel';
+  return (h < 15 || h > 340) && s > .55 ? 'cloth' : h < 45 || h > 340 ? 'leather' : 'cloth';
+}
+const KEY = ['#####.', '....#.', '###.#.', '#...#.', '#.####']; // a Greek key, 6 texels a repeat
+// an engraved key band, rows y-2..y+7: lines cut dark (or inlaid with the item's accent), a lit lip under each cut
+function pxKey(c, k, y, x0 = 0, x1 = c.W) {
+  const ink = k.A ? k.A[k.fam === 'iron' ? 2 : 3] : k.T[1], lip = k.T[5], on = (x, j) => j < 5 && KEY[j][((x - x0) % 6 + 6) % 6] === '#';
+  c.R(x0, y - 2, x1 - x0, 1, ink); c.R(x0, y - 1, x1 - x0, 1, lip); c.R(x0, y + 6, x1 - x0, 1, ink); c.R(x0, y + 7, x1 - x0, 1, lip);
+  for (let x = x0; x < x1; x++) for (let j = 0; j < 5; j++) if (on(x, j)) { c.P(x, y + j, ink); if (!on(x, j + 1)) c.P(x, y + j + 1, lip); }
+}
+function pxWalk(c, col, n) { let x = c.rnd() * c.W | 0, y = c.rnd() * c.H | 0; for (let i = 0; i < n; i++) { c.P(x, y, col); if (c.rnd() < .5) x += c.rnd() < .5 ? 1 : -1; else y++; } } // a crack
+// the family's surface over the whole canvas, T = ramp(colour, 6) darkest first; across: grain and strands run along u, not v
+function pxFill(c, fam, T, across) {
+  const { W, H, R, P, rnd } = c, A = W * H, at = across ? (a, b, col) => P(b, a, col) : P, LU = across ? H : W, LV = across ? W : H;
+  R(0, 0, W, H, T[{ bone: 4, shell: 4, linen: 4, feather: 4, fur: 2 }[fam] ?? 3]);
+  if (METAL[fam]) for (let i = A / 64 | 0; i--;) { const a = rnd() * LU | 0, b = rnd() * LV | 0, col = rnd() < .65 ? T[4] : T[2]; at(a, b, col); at(a, b + 1, col); } // a few brushed scratches along the part
+  else if (fam === 'wood') for (let a = 0; a < LU; a++) { const b = rnd() * LV | 0, n = 3 + rnd() * LV * .6 | 0, col = rnd() < .7 ? T[2] : T[4]; for (let j = 0; j < n; j++) at(a, b + j, col); }
+  else if (fam === 'leather' || fam === 'paint') for (let i = A / 24 | 0; i--;) { const x = rnd() * W | 0, y = rnd() * H | 0; if (rnd() < .6) { R(x, y, 2 + (rnd() * 2 | 0), 1, T[2]); P(x, y - 1, T[4]); } else P(x, y, T[4]); }
+  else if (fam === 'cloth') { for (let a = 0; a < LU; a += 3) for (let b = 0; b < LV; b++) at(a, b, T[2]); for (let i = A / 16 | 0; i--;) { const a = rnd() * LU | 0, b = rnd() * LV | 0; at(a, b, T[4]); at(a, b + 1, T[4]); } }
+  else if (fam === 'bone' || fam === 'shell') { for (let i = A / 18 | 0; i--;) R(rnd() * W | 0, rnd() * H | 0, 2, 1, T[3]); if (fam === 'shell') for (let y = 1; y < H; y += 4) R(0, y, W, 1, T[3]); else for (let i = A / 300 | 0; i--;) pxWalk(c, T[2], 8); }
+  else if (fam === 'stone') { for (let i = A / 12 | 0; i--;) R(rnd() * W | 0, rnd() * H | 0, 2, 2, rnd() < .5 ? T[2] : T[4]); for (let i = Math.max(1, A / 350 | 0); i--;) pxWalk(c, T[1], 10); for (let i = A / 70 | 0; i--;) P(rnd() * W | 0, rnd() * H | 0, T[5]); }
+  else if (fam === 'fur') for (let x = 0; x < W; x += 3) for (let y = -(rnd() * 9 | 0), k = 0; y < H; k++) { // staggered locks that lean a little: a lit strand, a shaded one, a dark tip
+    const h = 5 + (rnd() * 5 | 0), dx = (k + x) % 2;
+    for (let j = 0; j < h; j++) { const xx = x + dx + (j > h / 2 ? 1 : 0); P(xx, y + j, j < h - 2 ? T[4] : T[3]); P(xx + 1, y + j, T[3]); if (j > 1) P(xx + 2, y + j, T[2]); }
+    P(x + dx + 2, y + h - 1, T[1]); y += h - 1 + (rnd() * 3 | 0);
+  }
+  else if (fam === 'scale') { // rows from the bottom up, so each row laps over the tops of the one below
+    const Rw = (x, y, w, h, col) => { for (let i = 0; i < w; i++) R(((x + i) % W + W) % W, y, 1, h, col); };
+    for (let y = H - 3, r = 0; y > -5; y -= 4, r++) for (let x = (r % 2) * 4; x < W; x += 8) { Rw(x + 1, y, 6, 1, T[4]); Rw(x, y + 1, 8, 2, T[3]); P(x, y + 1, T[4]); P(x + 2, y + 1, T[5]); Rw(x + 6, y + 1, 2, 2, T[2]); Rw(x + 1, y + 3, 6, 1, T[2]); Rw(x + 2, y + 4, 4, 1, T[1]); }
+  } else if (fam === 'feather') { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x + 2 * y) % 5 === 0) P(x, y, T[3]); for (let y = 6; y < H; y += 8) R(0, y, W, 1, T[2]); }
+  else if (fam === 'linen') for (let i = A / 5 | 0; i--;) { const x = rnd() * W | 0, y = rnd() * H | 0; if ((x + y) % 2) P(x, y, T[3]); }
+  else if (fam === 'gem' || fam === 'crystal') for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = (x + y) % 6, b = (x - y + 600) % 6; P(x, y, !a || !b ? T[2] : a < 3 && b < 3 ? T[4] : T[3]); }
+}
+// one part's texture: the fill, then what its shape and role add (k.kind: cyl, cone, disc, box, ball, dome, torus, flat, shield)
+function pxPaint(c, k) {
+  const { W, H, R, P, rnd } = c, { T, fam, role } = k, met = METAL[fam], hi = met ? T[5] : T[4];
+  const row = (y, col) => R(0, y, W, 1, col), colm = (x, col) => R(x, 0, 1, H, col);
+  if (role === 'grip') { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) P(x, y, [T[1], T[4], T[3], T[2]][(y + Math.floor(x * 4 / W)) % 4]); return; } // a strip wound round
+  if (role === 'chain') { for (let y = 0; y < H; y++) row(y, [T[5], T[3], T[1], T[2]][y % 4]); for (let y = 0; y < H; y += 8) R(0, y + 1, W >> 1, 2, T[1]); return; }
+  if (role === 'fuller') { R(0, 0, W, H, T[1]); colm(0, T[0]); if (W > 2) colm(W - 1, T[3]); return; }
+  pxFill(c, fam, T, (k.kind === 'box' && W > H) || (k.kind === 'flat' && role === 'plume'));
+  switch (k.kind) {
+    case 'cyl': case 'cone': {
+      if (role === 'cuirass') return pxCuirass(c, k);
+      if (role === 'greave') return pxGreave(c, k);
+      if (k.kind === 'cone' && role !== 'helm') { if (met) { colm(W >> 2, T[4]); R(W >> 2, 0, 1, 2, T[5]); colm(W * 3 >> 2, T[2]); } row(H - 1, T[1]); return; }
+      if (role === 'helm') { row(H - 1, T[1]); row(H - 2, hi); row(H - 3, T[2]); for (let x = 1; x < W; x += 6) { P(x, H - 5, T[5]); P(x + 1, H - 4, T[1]); } for (let i = 0; i < 4; i++) { colm(i * W >> 2, T[4]); colm((i * W >> 2) + 1, T[2]); } return; }
+      if (role === 'band' || role === 'wrap' || role === 'belt' || H <= 10) {
+        row(0, hi); if (H > 3) row(1, T[4]); row(H - 1, T[1]); if (H > 4) row(H - 2, T[2]);
+        const m = H >> 1;
+        if (role === 'belt') for (let x = 3; x < W; x += 8) stud(c, x, m, ramp('#e8b840', 6), T[1]); // gold studs
+        else if (met && H >= 6) for (let x = 2; x < W; x += 6) { P(x, m, T[5]); P(x + 1, m, T[3]); P(x + 1, m + 1, T[1]); }
+        else if (!met && H >= 5) for (let x = 0; x < W; x += 3) P(x, m, T[5]);
+        if (met && k.rank >= 2 && H >= 12 && W >= 24) pxKey(c, k, m - 2);
+      } else if (met) { colm(W >> 2, T[4]); for (let y = rnd() * 6 | 0; y < H; y += 7) P(W >> 2, y, T[5]); colm(W * 3 >> 2, T[2]); } // a long rod: a polished streak
+      return;
+    }
+    case 'disc': { // a cylinder's end: a dark lip, a lit bevel, a boss, engraved dots on metal
+      const r0 = W / 2;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + .5 - r0, dy = y + .5 - r0, r = Math.hypot(dx, dy), e = r0 - r, l = (dx + dy) / r0, b = Math.max(1.5, r0 * .2); if (e < 1) P(x, y, T[1]); else if (e < 2 + r0 / 16) P(x, y, l < -.35 ? hi : l > .35 ? T[2] : T[4]); else if (r < b) P(x, y, r > b - 1 ? T[1] : T[4]); } // lip, bevel, boss
+      if (W >= 10) R(r0 - 1, r0 - 1, 1, 1, T[5]);
+      if (met && W >= 14) for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; P(r0 + Math.cos(a) * r0 * .47 - .5, r0 + Math.sin(a) * r0 * .47 - .5, k.A ? k.A[4] : T[2]); }
+      if (W >= 8) P(r0 * .55, r0 * .55, T[5]);
+      return;
+    }
+    case 'box': {
+      if (role === 'sole') { R(0, 0, W, H, T[2]); row(0, T[4]); for (let x = 1; x < W; x += 3) P(x, H - 1, T[0]); return; }
+      if (W >= 3 && H >= 3) { row(0, T[4]); colm(0, T[4]); row(H - 1, T[1]); colm(W - 1, T[2]); P(0, 0, hi); } else if (H >= 2) { row(0, T[4]); row(H - 1, T[1]); }
+      if (met && W >= 10 && H >= 10) { for (const [x, y] of [[2, 2], [W - 3, 2], [2, H - 3], [W - 3, H - 3]]) stud(c, x, y, T); if (k.rank >= 2 && W >= 16 && H >= 16) { const ink = k.A ? k.A[3] : T[1]; R(5, 5, W - 10, 1, ink); R(5, H - 6, W - 10, 1, ink); R(5, 5, 1, H - 10, ink); R(W - 6, 5, 1, H - 10, ink); R(6, 6, W - 12, 1, T[5]); } }
+      else if (!met && fam !== 'fur' && fam !== 'scale' && W >= 6 && H >= 6) { for (let x = 2; x < W - 2; x += 2) { P(x, 1, T[5]); P(x, H - 2, T[5]); } for (let y = 3; y < H - 2; y += 2) { P(1, y, T[5]); P(W - 2, y, T[5]); } } // a stitched hem
+      if (role === 'pteryx' && W >= 6 && H >= 12) stud(c, W >> 1, 4, ramp('#f4cc7c', 6), T[1]); // a bronze rivet at the top
+      return;
+    }
+    case 'ball': {
+      const y = Math.max(1, H * .3 | 0);
+      if (fam === 'gem' || fam === 'crystal') { for (const u of [.25, .75]) { const x = u * W | 0; R(x, y, 2, 2, T[5]); P(x + 2, y, '#ffffff'); P(x, y - 1, '#ffffff'); } return; }
+      if (met) { for (const u of [.2, .7]) { const x = u * W | 0; R(x, y, 2, 1, T[5]); R(x, y + 1, 2, 1, T[4]); } row(H - 1, T[1]); }
+      return;
+    }
+    case 'dome': { // sphere caps: helmets (front at u .25) and pauldrons
+      const F = W >> 2, S = (i, y, col) => { P(F + i, y, col); P(F - 1 - i, y, col); };
+      if (role === 'pauldron') { for (let y = 4; y < H - 3; y += 5) { row(y, T[1]); row(y + 1, T[4]); } row(H - 1, T[1]); row(H - 2, hi); for (let x = 2; x < W; x += 8) stud(c, x, H - 4, T); return; }
+      if (!met) { // a leather or hide cap: six stitched gores meeting at the crown, a stitched rim
+        for (let i = 0; i < 6; i++) { const x = (F + i * W / 6) | 0; colm(x, T[1]); for (let y = 1; y < H; y += 2) P(x + 1, y, T[5]); }
+        row(H - 1, T[1]); row(H - 2, T[2]); for (let x = 0; x < W; x += 3) P(x, H - 3, T[5]); return;
+      }
+      // a metal helm: a rolled and riveted rim, an engraved band by rarity, a raised ridge brow to nape, arched brows, a lit crown
+      row(H - 1, T[1]); row(H - 2, T[3]); row(H - 3, hi); row(H - 4, T[2]);
+      for (let x = 1; x < W; x += 6) { P(x, H - 2, T[5]); P(x + 1, H - 1, T[0]); }
+      if (k.rank >= 1 && H >= 30) pxKey(c, k, H - 22);
+      for (const x0 of [F, F + (W >> 1)]) for (let y = 0; y < H - 4; y++) { P(x0 - 1, y, hi); P(x0, y, T[4]); P(x0 + 1, y, T[2]); }
+      for (let i = 0; i < 8; i++) { const y = H - 8 - Math.round(Math.sin(i / 7 * PI) * 3); S(3 + i, y, T[1]); S(3 + i, y + 1, T[5]); }
+      for (let i = 0; i < W >> 3; i++) P(F - (W >> 4) - 3 + i, 2 + (i >> 2), T[5]);
+      return;
+    }
+    case 'torus': { // rings and rims: lit faces with rivets, a dark inner edge
+      for (let y = 0; y < H; y++) { const a = (1 - (y + .5) / H) * PI * 2, o = Math.cos(a), s = Math.sin(a); if (o < -.6) row(y, T[1]); else if (met && o < .7) row(y, Math.abs(s) > .6 ? T[4] : T[2]); }
+      if (met && H >= 6 && W >= 24) for (let x = 0; x < W; x += 8) for (const y of [H >> 2, (H * 3) >> 2]) { P(x, y, T[5]); P(x + 1, y + 1, T[1]); }
+      return;
+    }
+    case 'shield': { // a hoplite aspis seen as rings (canvas rows run from the boss to the rim): hammered bronze, a dotted ring, a key band, a lip
+      const ry = (r) => Math.round(Math.asin(r) / PI * H);
+      R(0, ry(1), W, H, T[2]); R(0, 0, W, ry(.12), T[4]); row(ry(.12), T[1]);
+      for (let x = 0; x < W; x += 4) { P(x, ry(.3), T[5]); P(x + 1, ry(.3) + 1, T[1]); }
+      pxKey(c, k, ry(.6)); row(ry(.86), T[1]); row(ry(.86) + 1, T[5]);
+      return;
+    }
+    case 'flat': { // extruded plates (world UVs, the texture tiles): blades, guards, wings, plumes
+      if (role === 'core' && k.ridge) { // a symmetric blade: the lit half, the shade half, a bright ridge line between and a chevron of sheen
+        const h2 = W >> 1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const lit = x >= h2, d = (y + (lit ? W - x : x)) % 32; P(x, y, lit ? (d < 2 ? T[4] : T[3]) : (d < 2 ? T[3] : T[2])); }
+        colm(W - 1, T[5]); colm(W - 2, T[4]); colm(0, T[1]);
+        if (k.rank >= 2) for (const [x0, s] of [[3, 1], [W - 5, -1]]) for (const [dx, dy] of [[1, 0], [0, 1], [2, 1], [1, 2], [1, 3], [0, 4], [2, 4], [1, 5]]) { P(x0 + dx * s, 10 + dy, k.A ? k.A[3] : T[1]); P(x0 + dx * s, 11 + dy, T[5]); } // etched lozenges beside the ridge, one a repeat
+        return;
+      }
+      if (role === 'edge' || (role === 'pedge' && met)) { R(0, 0, W, H, T[4]); for (let i = 0; i < 40; i++) { const x = rnd() * W | 0, y = rnd() * H | 0; P(x, y, T[5]); P(x, y + 1, T[5]); } for (let i = 0; i < 16; i++) P(rnd() * W | 0, rnd() * H | 0, T[3]); return; }
+      if (role === 'core') { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = (x + y) % 32; if (d < 2 || d === 4) P(x, y, d ? T[4] : T[5]); } return; } // an axe or sickle: a double stroke of sheen
+      if (met) for (let y = 4; y < H; y += 8) for (let x = (y >> 3) % 2 * 4; x < W; x += 8) { P(x, y, k.A ? k.A[3] : T[2]); P(x, y + 1, T[5]); } // chased dots
+      return;
+    }
+  }
+}
+function pxCuirass(c, k) { // front at u 0
+  const { W, H, R, P } = c, { T, fam } = k, S = (i, y, col) => { P(i, y, col); P(-1 - i, y, col); };
+  if (fam === 'fur') return;
+  if (fam === 'linen' || fam === 'scale') { // glued linen: quilted squares and a painted key; scales: just the lacing down the front
+    if (fam === 'linen') { for (let y = 5; y < H; y += 8) R(0, y, W, 1, T[3]); for (let x = 4; x < W; x += 10) for (let y = 0; y < H; y += 2) P(x, y, T[3]); if (k.A) pxKey(c, k, 4); }
+    for (let y = 2; y < H - 2; y += 3) { S(1, y, T[0]); S(2, y + 1, T[5]); }
+    return;
+  }
+  R(0, 0, W, 1, T[1]); R(0, 1, W, 1, T[5]); R(0, 2, W, 1, T[4]); R(0, H - 1, W, 1, T[1]); R(0, H - 2, W, 1, T[4]); R(0, H - 3, W, 1, T[5]); // rolled rims
+  if (k.rank >= 1) pxKey(c, k, 6);
+  for (const x of [W >> 2, (W * 3) >> 2]) { R(x, 3, 1, H - 6, T[1]); R(x + 1, 3, 1, H - 6, T[4]); for (let y = 7; y < H - 5; y += 8) stud(c, x - 3, y, T, T[1]); } // riveted side seams
+  for (let y = 16; y < H - 6; y++) { P(0, y, T[2]); P(-1, y, T[1]); P(1, y, T[4]); } // the line down the chest
+}
+function pxGreave(c, k) { // front at u 0: rolled rims, the shin's ridge, the calf's muscles chased at the back
+  const { W, H, R, P } = c, T = k.T, B = W >> 1;
+  R(0, 0, W, 1, T[1]); R(0, 1, W, 1, T[5]); R(0, H - 1, W, 1, T[1]); R(0, H - 2, W, 1, T[5]);
+  for (let y = 3; y < H - 3; y++) { P(0, y, T[4]); P(-1, y, T[5]); }
+  for (const s of [-1, 1]) for (let y = 4; y < H - 6; y++) { const i = 3 + Math.round(Math.sin((y - 4) / (H - 10) * PI) * W * .09); P(B + s * i, y, T[2]); P(B + s * (i + 1), y, T[4]); }
+}
+const _pp = new THREE.Vector3(), _pq = new THREE.Quaternion(), _ps = new THREE.Vector3();
+const tx = (m, lo, hi, step = 2) => Math.max(lo, Math.min(hi, Math.round(m * PXD / step) * step)); // metres -> texels
+function pxLook(key, W, H, k, em, rep) {
+  return paOnce('wm' + key + em, () => {
+    const t = paTex('w' + key, W, H, (c) => pxPaint(c, k));
+    if (rep) { t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); }
+    return new THREE.MeshToonMaterial({ map: t, gradientMap: toonRamp(), emissive: em || 0x000000 });
+  });
+}
+// dress a freshly built model (before addOutline): id picks PXFAM / PXACC, rarity the engraving
+export function pxArms(root, id, rarity) {
+  const ov = PXFAM[id] || {}, rank = RANK[rarity] ?? 0, acc = PXACC[id] || '';
+  root.updateMatrixWorld(true);
+  root.traverse((m) => {
+    const mt = m.material;
+    if (!m.isMesh || m.userData.outline || !mt || Array.isArray(mt) || !mt.isMeshToonMaterial || mt.transparent || mt.map) return;
+    const g = m.geometry, gp = g.parameters || {}, t = g.type, hex = '#' + mt.color.getHexString(), role = m.userData.px || '';
+    const em = mt.emissive.r + mt.emissive.g + mt.emissive.b > 0 ? '#' + mt.emissive.getHexString() : '';
+    let fam = ov[role + hex] || ov[hex] || famOf(hex);
+    if (t === 'OctahedronGeometry') fam = 'crystal';
+    else if (em && t === 'IcosahedronGeometry' && !ov[hex] && _cc.set(em).getHSL(_hs).s > .4) fam = 'gem';
+    if (role === 'plume') fam = 'cloth';
+    else if ((role === 'grip' || role === 'wrap' || role === 'pteryx' || role === 'boot' || role === 'belt') && METAL[fam]) fam = 'leather';
+    else if ((role === 'edge' || role === 'core' || role === 'fuller') && !METAL[fam]) fam = 'steel';
+    else if (role === 'rod' && !METAL[fam] && fam !== 'bone' && fam !== 'scale') fam = 'wood';
+    m.matrixWorld.decompose(_pp, _pq, _ps); const sx = Math.abs(_ps.x), sy = Math.abs(_ps.y), sz = Math.abs(_ps.z);
+    const k = { fam, role, T: ramp(hex, 6), rank, A: acc ? ramp(acc, 6) : null, ridge: !!m.userData.pxRidge };
+    const base = `${fam}|${role}|${hex}|${rank}|${acc}|${k.ridge ? 1 : 0}`;
+    const look = (kind, W, H, rep) => pxLook(`${kind}|${base}|${W}x${H}`, W, H, { ...k, kind }, em, rep);
+    if (t === 'CylinderGeometry' || t === 'ConeGeometry') {
+      const r = Math.max(gp.radiusTop ?? 0, gp.radiusBottom ?? 0, gp.radius ?? 0), s = (sx + sz) / 2;
+      const W = tx(2 * PI * r * s, 4, 128, 4), H = tx(gp.height * sy, 2, 256), D = tx(2 * r * s, 2, 64);
+      if (W * H < 24 && D < 6) return;
+      const side = look(t === 'ConeGeometry' ? 'cone' : 'cyl', W, H);
+      m.material = D >= 6 ? [side, look('disc', D, D), look('disc', D, D)] : side;
+    } else if (t === 'BoxGeometry') {
+      const w = sx * (gp.width ?? 1), h = sy * (gp.height ?? 1), d = sz * (gp.depth ?? 1);
+      if (Math.max(w, h, d) * PXD < 5) return;
+      const f = (a, b) => look('box', tx(a, 2, 128), tx(b, 2, 128)), X = f(d, h), Y = f(w, d), Z = f(w, h);
+      m.material = [X, X, Y, Y, Z, Z];
+    } else if (t === 'IcosahedronGeometry' || t === 'OctahedronGeometry') {
+      if (role === 'shieldface') { m.material = look('shield', 128, 96); return; }
+      const s = (sx + sy + sz) / 3, W = tx(2 * PI * gp.radius * s, 4, 96, 4), H = tx(PI * gp.radius * s, 2, 48);
+      if (W * H >= 24) m.material = look('ball', W, H);
+    } else if (t === 'SphereGeometry') { const s = (sx + sz) / 2; m.material = look('dome', tx(2 * PI * gp.radius * s, 8, 192, 8), tx(gp.radius * gp.thetaLength * sy, 4, 64)); }
+    else if (t === 'TorusGeometry') { const s = (sx + sy) / 2, W = tx(gp.arc * gp.radius * s, 4, 128, 4), H = tx(2 * PI * gp.tube * s, 2, 16); if (W * H >= 24) m.material = look('torus', W, H); }
+    else if (t === 'ExtrudeGeometry') m.material = look('flat', 32, 32, PXD / 32);
+  });
+  return root;
+}
+
+const SKIP = (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.userData.noOutline;
+const GRIP_L = { blade: null, dual: null, twohand: -.2, polearm: .45 };
+const _box = new THREE.Box3();
+function buildPart(w, fn, mirror) {
+  const root = new THREE.Group(); root.name = 'weapon:' + w.id;
+  const g = mirror ? pivot(root, 0, 0, 0) : root;
+  if (mirror) g.scale.x = -1;
+  fn(g);
+  if (PXART) pxArms(root, w.base || w.id, w.rarity);
+  addOutline(root, SKIP);
+  root.updateMatrixWorld(true);
+  _box.setFromObject(root);
+  // tip/butt: weapon-local z extent; gripL: suggested z for the left hand on two-handed hafts
+  root.userData = { weapon: w.id, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style] };
+  return root;
+}
+export function makeWeapon(id) {
+  const w = forgedWeapon(id) || WEAPONS.village_blade;
+  const B = BUILD[w.base || w.id];
+  const fr = B.right || B;
+  const right = buildPart(w, fr, false);
+  const left = w.style === 'dual' ? buildPart(w, B.left || fr, !B.left) : w.shield ? makeShield(w.shield, w.rarity) : null;
+  return { right, left };
+}
+
+// ---------------------------------------------------------------------------------------------
+// item models (world pickups): upright, base at y = 0, ~0.4-0.6 m tall (exaggerated so they read from above)
+// ---------------------------------------------------------------------------------------------
+function flask(g, liquid, hi, round = true) {
+  const b = ball(g, .17, liquid, 0, .19, 0, 1); if (!round) b.scale.set(.8, 1.15, .8);
+  ball(g, .12, hi, -.02, .21, .02, 1, { basic: true, noShadow: true }).scale.set(.9, .9, .9);
+  noOL(ball(g, .17 * 1.0, liquid, 0, .19, 0, 1, { noShadow: true })).visible = false;
+  box(g, .04, .06, .02, '#ffffff', -.08, .26, .13, { basic: true });
+  tcyl(g, .05, .06, .14, '#dfe9ef', 0, .38, 0, 7);
+  band0(g, .065, .33, .03, P.gold);
+  tcyl(g, .055, .045, .07, '#8a6040', 0, .48, 0, 7);
+  return b;
+}
+const band0 = (p, r, y, h, c) => tcyl(p, r, r, h, c, 0, y, 0, 10);
+function leafAt(p, x, y, z, ry, rz, len = .12, c = '#7f9a44') {
+  const l = flat(p, [[0, 0], [.03, len * .4], [0, len], [-.03, len * .4]], .014, c);
+  l.position.set(x, y, z); l.rotation.set(0, ry, 0); l.rotateX(-HP + rz); return l;
+}
+export const ITEM_BUILD = { // exported so a chapter's own key items can bring their models (isle.js)
+  potion_hp(g) { flask(g, '#d42a36', '#ff6a6a'); },
+  potion_mp(g) { flask(g, '#2f6dff', '#8ad0ff', false); for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } },
+  moly_herb(g) {
+    const r = ball(g, .08, '#1e1a1e', 0, .07, 0, 1); r.scale.set(1, 1.2, 1);
+    for (let i = 0; i < 4; i++) cone(g, .02, .12, '#2a2226', Math.cos(i * 1.6) * .05, .02, Math.sin(i * 1.6) * .05, 4).rotation.x = PI;
+    seg(g, [0, .12, 0], [0, .42, 0], .016, .012, '#5a8a3a');
+    for (let i = 0; i < 5; i++) leafAt(g, 0, .16 + i * .05, 0, i * 2.4, 1.0, .14, '#6a9a44');
+    for (const [x, y, z] of [[0, .48, 0], [.08, .42, .03], [-.07, .43, -.04]]) { ball(g, .055, '#f6f4ee', x, y, z, 1); ball(g, .022, '#ffd84a', x, y + .03, z + .03, 0, { noShadow: true }); }
+  },
+  lost_amphora(g) {
+    const b = ball(g, .17, '#c46a34', 0, .28, 0, 1); b.scale.set(1, 1.35, 1);
+    tcyl(g, .03, .09, .1, '#c46a34', 0, .06, 0, 9);
+    tcyl(g, .065, .08, .14, '#c46a34', 0, .5, 0, 9);
+    tcyl(g, .09, .07, .04, '#a85428', 0, .58, 0, 9);
+    band0(g, .172, .3, .1, '#24160e');
+    for (let i = 0; i < 6; i++) box(g, .03, .05, .02, '#d88a4a', Math.sin(i * PI / 3) * .175, .3, Math.cos(i * PI / 3) * .175, { noShadow: true }).rotation.y = i * PI / 3;
+    for (const sx of [-1, 1]) chain(g, [[sx * .06, .54, 0], [sx * .15, .54, 0], [sx * .16, .44, 0], [sx * .12, .38, 0]], .022, .022, '#a85428', 5);
+  },
+  bronze_key(g) {
+    const k = pivot(g, 0, .05, 0); k.rotation.z = .25;
+    const bow = M(k, torusGeo(.09, .028), P.bronze, 0, .45, 0);
+    seg(k, [0, .36, 0], [0, .04, 0], .026, .026, P.bronze);
+    for (const y of [.08, .16]) box(k, .1, .04, .04, P.bronzeD, .06, y, 0);
+    box(k, .04, .1, .04, P.bronzeD, .1, .08, 0);
+    ball(k, .035, '#5aa08a', 0, .45, 0, 0);
+    band0(k, .036, .34, .03, P.bronzeL);
+    bow.castShadow = true;
+  },
+  wolf_pelt(g) {
+    const b = box(g, .5, .08, .36, '#7a7a82', 0, .05, 0); b.rotation.y = .2;
+    box(g, .44, .07, .3, '#9a9aa2', .02, .12, .02).rotation.y = .1;
+    for (const x of [-.12, .02, .16]) box(g, .05, .075, .3, '#5a5a62', x, .125, .02, { noShadow: true }).rotation.y = .1;
+    const h = ball(g, .1, '#8a8a92', -.24, .2, .06, 1); h.scale.set(1, .85, 1.1);
+    box(g, .1, .07, .14, '#8a8a92', -.24, .17, .17);
+    box(g, .04, .03, .03, '#1a1418', -.24, .2, .24);
+    for (const sx of [-1, 1]) cone(g, .04, .1, '#6a6a72', -.24 + sx * .06, .3, .04, 4);
+    for (const sx of [-1, 1]) box(g, .02, .02, .02, '#ffd84a', -.24 + sx * .045, .24, .14, { basic: true });
+  },
+  harpy_feather(g) {
+    const f = pivot(g, 0, 0, 0); f.rotation.z = -.35;
+    const vane = [[0, .06], [.07, .14], [.1, .3], [.08, .46], [.03, .58], [0, .62], [-.05, .5], [-.08, .34], [-.07, .18]];
+    const v = plate(pivot(f, 0, 0, 0), vane, .02, '#6a4aa0', '#3fc6c0', .02);
+    v.parent.rotation.x = -HP;
+    for (const [y, s] of [[.22, 1], [.32, -1], [.42, 1]]) { const n = box(f, .012, .006, .08, '#2a1a44', s * .03, y, .012, { noShadow: true }); n.rotation.z = s * .8; }
+    seg(f, [0, 0, 0], [0, .6, 0], .014, .006, '#e8dcc0');
+    const tip = cone(f, .03, .08, P.bronze, 0, .64, 0, 4);
+  },
+  olive_branch(g) {
+    const b = pivot(g, 0, .04, 0); b.rotation.z = .5;
+    chain(b, [[0, 0, 0], [.02, .2, 0], [0, .4, .02], [.03, .55, 0]], .02, .01, '#6a4a2c', 5);
+    for (let i = 0; i < 8; i++) leafAt(b, .01, .1 + i * .06, 0, i * 2.2, .9, .13, i % 2 ? '#8aa65a' : '#6f8a3a');
+    for (const [x, y, z] of [[.06, .26, .03], [-.05, .38, .02], [.05, .46, -.02]]) { const o = ball(b, .035, '#3a2a40', x, y, z, 1); o.scale.y = 1.2; }
+  },
+  sealed_letter(g) {
+    const s = pivot(g, 0, .1, 0); s.rotation.y = .4;
+    cyl0(s, .08, .42, '#e8dcb8', 0, 0, 0, 'x').castShadow = true;
+    for (const sx of [-1, 1]) cyl0(s, .088, .04, '#c8b890', sx * .2, 0, 0, 'x');
+    box(s, .05, .17, .17, '#7a1a20', 0, 0, 0);
+    noOL(cyl0(s, .055, .03, '#c81e28', 0, 0, .085, 'z'));
+    noOL(cyl0(s, .03, .036, '#e8505a', 0, 0, .085, 'z'));
+    for (const sx of [-1, 1]) { const r = box(s, .03, .1, .01, '#7a1a20', sx * .03, -.12, .08); r.rotation.z = sx * .3; }
+  },
+  fishing_net(g) {
+    const d = ball(g, .24, '#a08a5a', 0, .02, 0, 1); d.scale.set(1, .55, 1);
+    for (let i = 0; i < 6; i++) { const r = M(g, torusGeo(.238, .008, PI), '#5a4a30', 0, .02, 0, { noShadow: true }); r.rotation.set(0, i * PI / 6, 0); r.scale.y = .58; }
+    for (const y of [.06, .12]) { const t = M(g, torusGeo(.22 - y * .6, .008), '#5a4a30', 0, y, 0, { noShadow: true }); t.rotation.x = HP; }
+    for (let i = 0; i < 5; i++) ball(g, .04, '#e8823a', Math.cos(i * 1.26) * .22, .05, Math.sin(i * 1.26) * .22, 0);
+    const rope = M(g, torusGeo(.08, .02), '#c8a66a', .2, .06, .14); rope.rotation.x = HP;
+  },
+  honey_jar(g) {
+    tcyl(g, .13, .11, .26, '#c8823e', 0, .13, 0, 10);
+    ball(g, .13, '#c8823e', 0, .26, 0, 1).scale.y = .4;
+    tcyl(g, .08, .1, .06, '#c8823e', 0, .32, 0, 10);
+    const cl = ball(g, .12, '#e0d0a4', 0, .37, 0, 1); cl.scale.y = .45;
+    band0(g, .085, .34, .03, '#8a3a20');
+    for (const [x, y, h] of [[.1, .27, .12], [-.04, .26, .16]]) { box(g, .04, h, .03, '#ffb52e', x, y - h / 2 + .04, .1, { basic: true }); ball(g, .025, '#ffc84a', x, y - h + .04, .1, 0, { basic: true }); }
+    band0(g, .135, .12, .06, '#2a1a10');
+    const bee = pivot(g, .18, .38, .05); ball(bee, .03, '#ffd030', 0, 0, 0, 0); box(bee, .012, .062, .062, '#1a1410', 0, 0, 0, { noShadow: true }); box(bee, .05, .01, .03, '#e8f4ff', 0, .03, 0, { basic: true });
+  },
+  lyre_string(g) {
+    const s = ball(g, .14, '#7a4a28', 0, .14, 0, 1); s.scale.set(1, .9, .5);
+    noOL(ball(g, .1, '#a8784a', 0, .15, .03, 1, { noShadow: true })).scale.set(1, .9, .5);
+    for (const sx of [-1, 1]) chain(g, [[sx * .08, .2, 0], [sx * .16, .36, 0], [sx * .13, .5, 0], [sx * .17, .58, 0]], .026, .016, '#efe4c8', 5);
+    seg(g, [-.17, .52, 0], [.17, .52, 0], .018, .018, '#6a3a20');
+    for (let i = 0; i < 5; i++) { const x = -.06 + i * .03; seg(g, [x, .18, .04], [x, .52, .02], .005, .005, i === 2 ? '#ffe066' : '#e8e0d0', 3, i === 2 ? { basic: true } : { noShadow: true }); }
+    ball(g, .03, '#ffe066', 0, .52, .03, 0, { basic: true });
+  },
+  broken_statuette(g) {
+    box(g, .3, .08, .24, '#d8d0c2', 0, .04, 0);
+    for (const sx of [-1, 1]) seg(g, [sx * .05, .08, 0], [sx * .055, .3, 0], .04, .035, '#ece6da');
+    const t = tcyl(g, .1, .08, .24, '#ece6da', 0, .42, 0, 8); t.scale.z = .7;
+    tcyl(g, .11, .1, .1, '#e2dacd', 0, .3, 0, 8);
+    seg(g, [-.1, .5, 0], [-.14, .36, .03], .032, .028, '#ece6da');
+    tcyl(g, .04, .05, .05, '#ece6da', 0, .56, 0, 6);
+    box(g, .1, .02, .01, '#6a645a', .01, .45, .072, { noShadow: true }).rotation.z = .6;
+    box(g, .08, .02, .01, '#6a645a', -.02, .37, .072, { noShadow: true }).rotation.z = -.4;
+    const arm = seg(g, [.14, .02, .14], [.3, .04, .1], .03, .028, '#ece6da');
+    ball(g, .07, '#ece6da', -.18, .06, .1, 0);
+  },
+  sacred_lamp(g) {
+    const L = pivot(g, 0, 0, 0); L.rotation.y = -HP;
+    tcyl(L, .1, .12, .04, '#9a4420', 0, .02, 0, 10);
+    const b = ball(L, .2, '#c4622e', 0, .12, 0, 1); b.scale.set(1, .45, .85);
+    noOL(band0(L, .195, .12, .035, '#1e1410'));
+    noOL(cyl0(L, .08, .02, '#1e1410', 0, .2, 0, 'y'));
+    const n = tcyl(L, .05, .075, .22, '#c4622e', 0, .13, .2, 8); n.rotation.x = HP;
+    noOL(cyl0(L, .035, .02, '#120a08', 0, .17, .3, 'y'));
+    const h = M(L, torusGeo(.06, .022), '#c4622e', 0, .17, -.19); h.rotation.y = HP; h.castShadow = true;
+    for (const [r, hh, c, y] of [[.055, .2, '#ff6a1a', .27], [.036, .14, '#ffb03a', .25], [.02, .08, '#fff0a0', .23]]) cone(L, r, hh, c, 0, y, .3, 6, { basic: true });
+  },
+  fleece_thread(g) {
+    const y0 = .17;
+    M(g, cached('yarn', () => new THREE.IcosahedronGeometry(.16, 1)), '#f2b830', 0, y0, 0, { emissive: '#4a3000' }).castShadow = true;
+    for (const [rx, ry] of [[.3, 0], [1.2, .6], [.6, 1.7], [1.9, 2.4], [0, 1.1]]) { const t = noOL(M(g, torusGeo(.158, .014), '#ffe680', 0, y0, 0, { emissive: '#6a5000' })); t.rotation.set(rx, ry, 0); }
+    chain(g, [[.12, y0 - .08, .08], [.22, .04, .12], [.32, .03, .06], [.4, .04, .14]], .016, .012, '#ffe680', 4, { basic: true });
+  },
+  shepherd_flute(g) {
+    const p = pivot(g, 0, .02, 0); p.rotation.z = -.1;
+    p.rotation.y = .35;
+    for (let i = 0; i < 7; i++) { const h = .5 - i * .05, x = -.18 + i * .06; cyl0(p, .025, h, i % 2 ? '#e2c47a' : '#c8a456', x, h / 2, 0, 'y'); noOL(cyl0(p, .014, .012, '#2a1a0c', x, h + .001, 0, 'y')); }
+    box(p, .42, .035, .064, '#7a2a1a', 0, .1, 0); box(p, .3, .035, .064, '#7a2a1a', -.06, .24, 0);
+  },
+  charon_obol(g) {
+    const c = pivot(g, 0, .2, 0); c.rotation.set(-.2, .3, 0);
+    c.rotation.set(-.1, .55, 0);
+    cyl0(c, .2, .045, '#dfe2d6', 0, 0, 0, 'z').castShadow = true;
+    noOL(cyl0(c, .165, .055, '#80857c', 0, 0, 0, 'z'));
+    const sk = noOL(ball(c, .085, '#ecebe0', 0, .025, .03, 1)); sk.scale.z = .35;
+    noOL(box(c, .07, .05, .03, '#ecebe0', 0, -.05, .03));
+    for (const sx of [-1, 1]) box(c, .03, .03, .02, '#5affc8', sx * .033, .03, .062, { basic: true });
+    for (let i = 0; i < 3; i++) noOL(box(c, .012, .03, .02, '#5a5e56', -.02 + i * .02, -.06, .048, { noShadow: true }));
+  },
+  fate_thread(g) {
+    seg(g, [0, 0, 0], [0, .58, 0], .022, .016, '#8a6640');
+    cyl0(g, .12, .035, '#6a4a2c', 0, .07, 0, 'y');
+    const sp = ball(g, .13, '#e8f0ff', 0, .3, 0, 1, { basic: true }); sp.scale.y = 1.25;
+    for (let i = 0; i < 4; i++) noOL(band0(g, .12 - Math.abs(i - 1.5) * .025, .21 + i * .06, .014, '#8fa8e0'));
+    chain(g, [[.12, .34, 0], [.2, .3, .05], [.25, .18, .12], [.2, .08, .2]], .012, .012, '#ffffff', 4, { basic: true });
+  },
+  gaze_stone(g) {
+    const r = M(g, torusGeo(.14, .03), P.bronze, 0, .16, 0); r.rotation.x = HP; r.castShadow = true;
+    cone(g, .03, .08, P.bronze, .15, .16, 0, 4).rotation.z = -HP;
+    for (const sx of [-1, 1]) box(g, .014, .014, .014, '#ffe14a', .17, .18, sx * .015, { basic: true });
+    const gem = ball(g, .15, '#2a9a5a', 0, .26, 0, 0); gem.scale.set(.9, 1.2, .9);
+    ball(g, .09, '#7affa8', 0, .28, .04, 0, { basic: true, noShadow: true }).scale.set(.9, 1.2, .9);
+    box(g, .03, .05, .02, '#eafff0', -.05, .34, .1, { basic: true });
+  },
+  rain_ring(g) {
+    const r = M(g, torusGeo(.13, .032), P.gold, 0, .16, 0, { emissive: '#3a2a00' }); r.castShadow = true; r.rotation.y = .5;
+    const s = ball(g, .06, '#34d1bf', Math.sin(.5) * 0, .3, 0, 0, { basic: true }); s.scale.y = .8;
+    noOL(cyl0(g, .07, .03, P.goldD, 0, .28, 0, 'y'));
+  },
+  wool(g) { for (const [x, y, z, r] of [[0, .12, 0, .14], [.1, .1, .05, .1], [-.09, .1, -.03, .11], [.02, .22, .01, .1]]) ball(g, r, '#f2eee4', x, y, z, 1); },
+  goat_horn(g) { for (let i = 0; i < 6; i++) { const a = i * .45; tcyl(g, .07 - i * .01, .08 - i * .01, .1, '#d8c8a8', Math.sin(a) * .1, .06 + i * .07, Math.cos(a) * .06 - .06, 6).rotation.x = -a * .6; } },
+  deer_hide(g) { const h = box(g, .42, .03, .3, '#a8763e', 0, .03, 0); h.rotation.y = .4; box(g, .3, .035, .18, '#c8986a', .02, .04, .01).rotation.y = .4; for (const sx of [-1, 1]) box(g, .06, .02, .05, '#e8d8b8', sx * .1, .05, .05); },
+  raw_meat(g) { const m = ball(g, .13, '#c0484a', 0, .1, 0, 1); m.scale.set(1.3, .7, 1); ball(g, .07, '#f2e6d8', .14, .1, 0, 1); tcyl(g, .025, .025, .14, '#f2e6d8', .2, .1, 0, 5).rotation.z = PI / 2; },
+  canned_meat(g) { tcyl(g, .085, .085, .17, '#b8b0a0', 0, .085, 0, 10); tcyl(g, .088, .088, .06, '#c0484a', 0, .085, 0, 10); tcyl(g, .086, .086, .02, '#d8d2c4', 0, .17, 0, 10); },
+  drachma(g) { // a little heap of owl coins
+    for (const [x, y, z, rx] of [[0, .03, 0, 0], [.07, .07, .03, .2], [-.06, .06, -.02, -.25], [.01, .11, -.01, .1]]) { const c = pivot(g, x, y, z); c.rotation.set(PI / 2 + rx, 0, rx); cyl0(c, .1, .03, '#e8c050', 0, 0, 0, 'z').castShadow = true; noOL(cyl0(c, .075, .035, '#c89a30', 0, 0, 0, 'z')); }
+  },
+  treasure_map(g) { // a rolled parchment tied with a cord, a red seal
+    const r = pivot(g, 0, .07, 0); r.rotation.set(0, .5, PI / 2);
+    cyl0(r, .07, .42, '#d8b878', 0, 0, 0, 'y').castShadow = true; noOL(cyl0(r, .072, .05, '#8a3a2a', 0, .06, 0, 'y'));
+    ball(g, .04, '#b8322a', .03, .15, .02, 0);
+  },
+  lore_scroll(g) { // a scroll on two wooden rods
+    const r = pivot(g, 0, .08, 0); r.rotation.set(0, -.4, PI / 2);
+    cyl0(r, .06, .36, '#efe4c8', 0, 0, 0, 'y').castShadow = true;
+    for (const sy of [-1, 1]) { cyl0(r, .025, .1, '#6a4428', 0, sy * .22, 0, 'y'); ball(r, .035, '#c8a040', 0, sy * .28, 0, 0); }
+  },
+  relic(g) { // a small golden idol on a gem, lit from inside
+    ball(g, .12, '#3ad0c0', 0, .14, 0, 1, { emissive: '#0a5a50' });
+    tcyl(g, .07, .1, .1, '#e0b040', 0, .27, 0, 6); ball(g, .07, '#e8c050', 0, .38, 0, 1);
+    for (const sx of [-1, 1]) box(g, .05, .1, .04, '#e0b040', sx * .1, .3, 0).rotation.z = sx * .5;
+  },
+  golden_apple(g) {
+    const a = ball(g, .17, '#f2c040', 0, .18, 0, 1, { emissive: '#4a3000' }); a.scale.y = .92; a.castShadow = true;
+    box(g, .06, .06, .02, '#fff6c0', -.07, .25, .14, { basic: true });
+    seg(g, [0, .32, 0], [.02, .4, 0], .014, .01, '#5a3a20');
+    leafAt(g, .03, .38, 0, .4, .9, .14, '#5aa03a');
+  },
+  boar_tusk(g) {
+    for (const sx of [-1, 1]) chain(g, [[sx * .05, .06, 0], [sx * .12, .14, .03], [sx * .15, .28, .04], [sx * .1, .42, .02], [sx * .04, .48, 0]], .045, .008, '#efe6cc', 6);
+    seg(g, [-.06, .06, 0], [.06, .06, 0], .02, .02, '#5a3a20');
+    ball(g, .03, P.bronze, 0, .06, .02, 0);
+  },
+  serpent_scale(g) {
+    const s = pivot(g, 0, .02, 0); s.rotation.set(-HP + .25, .3, 0);
+    const pts = [[0, -.02], [.14, .1], [.17, .26], [.1, .42], [0, .48], [-.1, .42], [-.17, .26], [-.14, .1]];
+    plate(s, pts, .03, '#2f9a6a', '#bff0a0', .025);
+    noOL(flat(s, inset(pts, .07), .05, '#5adaa0', { basic: true })).scale.set(.6, 1, .6);
+    s.children.forEach((c) => { c.position.z += .0; });
+    s.rotation.x = 0; s.children.forEach((c) => c.rotateX(-HP));
+  },
+  minotaur_horn(g) {
+    chain(g, [[-.14, .06, 0], [-.04, .12, 0], [.06, .22, .02], [.1, .36, .04], [.06, .5, .04]], .07, .012, '#e8dcc0', 7);
+    chain(g, [[.08, .42, .04], [.06, .5, .04]], .03, .012, '#3a2a20', 6);
+    cyl0(g, .078, .06, P.bronze, -.13, .065, 0, 'x');
+  },
+};
+export function makeItemModel(id) {
+  const root = new THREE.Group(); root.name = 'item:' + id;
+  (ITEM_BUILD[id] || ITEM_BUILD.potion_hp)(root);
+  addOutline(root, SKIP);
+  root.userData = { item: id, outlined: true };
+  return root;
+}
+
+// ---------------------------------------------------------------------------------------------
+// icons: one shared offscreen pixel renderer for weapons/items, hand-drawn pixel art for skills
+// ---------------------------------------------------------------------------------------------
+const ICON = 48;
+let IR = null;
+function iconRig() {
+  if (IR) return IR;
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = ICON;
+  const R = createRenderer(canvas, { fixed: [ICON, ICON], alpha: true, shadows: false, fov: 10, outlinePx: 1 });
+  R.post.uniforms.vig.value = 0; R.post.uniforms.outline.value = 0; R.post.uniforms.dither.value = .3; R.post.uniforms.sat.value = 1.18;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#fff6e8', '#4a3a58', 1.5));
+  const key = new THREE.DirectionalLight('#fff1dc', 1.9); key.position.set(-4, 6, 7); scene.add(key);
+  const rim = new THREE.DirectionalLight('#bcd4ff', 1.1); rim.position.set(5, -2, -3); scene.add(rim);
+  const holder = new THREE.Group(); scene.add(holder);
+  const out = document.createElement('canvas'); out.width = out.height = ICON;
+  IR = { R, scene, holder, canvas, out, ctx: out.getContext('2d', { willReadFrequently: true }) };
+  return IR;
+}
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion();
+// fit `obj` (already rotated) into the icon; vertices with obj-local z < crop are ignored (long hafts run off the corner)
+function renderIcon(obj, crop = -Infinity, margin = 1.06) {
+  const I = iconRig();
+  const content = new THREE.Group(); content.add(obj); I.holder.add(content);
+  I.scene.updateMatrixWorld(true);
+  _inv.copy(obj.matrixWorld).invert();
+  const bb = new THREE.Box3();
+  obj.traverse((m) => {
+    if (!m.isMesh || m.userData.outline || !m.visible) return;
+    const pos = m.geometry.attributes.position; _m.multiplyMatrices(_inv, m.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      _v.fromBufferAttribute(pos, i).applyMatrix4(_m);
+      if (_v.z < crop) continue;
+      bb.expandByPoint(_v.applyMatrix4(obj.matrixWorld));
+    }
+  });
+  const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  const s = 2 / Math.max(sz.x, sz.y, .01);
+  content.scale.setScalar(s); content.position.copy(c).multiplyScalar(-s);
+  const cam = I.R.camera;
+  cam.position.set(0, 0, margin / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) + 2); cam.lookAt(0, 0, 0);
+  const ov = outlineMat.visible; outlineMat.visible = false;
+  try { I.R.render(I.scene); } finally { outlineMat.visible = ov; I.holder.remove(content); }
+  const ctx = I.ctx; ctx.clearRect(0, 0, ICON, ICON); ctx.drawImage(I.canvas, 0, 0);
+  inkOutline(ctx, ICON, [26, 16, 12]);
+  return I.out.toDataURL('image/png');
+}
+// 1px dark outline around every opaque pixel
+function inkOutline(ctx, N, rgb) {
+  const img = ctx.getImageData(0, 0, N, N), d = img.data;
+  const op = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 128;
+  const add = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!op(x, y) && (op(x - 1, y) || op(x + 1, y) || op(x, y - 1) || op(x, y + 1))) add.push((y * N + x) * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; d[i + 3] = d[i + 3] > 128 ? 255 : 0; }
+  for (const i of add) { d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+// weapon pose: grip bottom-left, tip top-right, flat of the blade toward the camera, a quarter turn of depth
+const DIAG = new THREE.Vector3(1, 1, 0).normalize(), ACROSS = new THREE.Vector3(-1, 1, 0).normalize();
+function poseWeapon(o, flip = 1, twist = -.5) {
+  const zA = flip > 0 ? DIAG : new THREE.Vector3(-1, 1, 0).normalize();
+  const yA = new THREE.Vector3(0, 0, 1), xA = new THREE.Vector3().crossVectors(yA, zA);
+  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA));
+  o.quaternion.premultiply(_q.setFromAxisAngle(zA, twist * flip));
+  o.quaternion.premultiply(_q.setFromAxisAngle(flip > 0 ? ACROSS : DIAG, .18 * flip));
+}
+function weaponIcon(id) {
+  const w = WEAPONS[id]; const { right } = makeWeapon(id); const left = w.style === 'dual' ? makeWeapon(id).left : null;
+  const grp = new THREE.Group();
+  const tip = right.userData.tip;
+  const crop = w.style === 'polearm' ? tip * .42 : w.style === 'twohand' ? -.12 : -Infinity;
+  if (left) { // crossed pair: grips at the bottom corners, crossing a little below the middle
+    poseWeapon(right, 1); poseWeapon(left, -1);
+    const a = tip * .707 * (w.id === 'erinyes_sickles' ? .16 : .42);
+    right.position.set(-a, 0, .06); left.position.set(a, 0, -.06);
+    grp.add(right, left);
+    // crop in grp space is meaningless for a pair; fit the whole pair
+    return renderIcon(grp, -Infinity);
+  }
+  poseWeapon(right, 1); grp.add(right);
+  if (crop > -Infinity) { // crop measured along the weapon: wrap in a frame whose local z is the weapon axis
+    const fr = new THREE.Group(); fr.quaternion.copy(right.quaternion); right.quaternion.identity(); fr.add(right);
+    return renderIcon(fr, crop);
+  }
+  return renderIcon(grp);
+}
+function itemIcon(id) {
+  const o = makeItemModel(id);
+  const grp = new THREE.Group(); grp.add(o);
+  o.rotation.set(.42, -.55, 0, 'XYZ');
+  return renderIcon(grp, -Infinity, 1.1);
+}
+
+// ---- skill icons: 24x24 hand-drawn pixel art, scaled 2x nearest-neighbour
+function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+const shade = (c, k) => { const [r, g, b] = hex(c); const f = (v) => Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+class Px {
+  constructor(n = 24) { this.n = n; this.c = document.createElement('canvas'); this.c.width = this.c.height = n; this.x = this.c.getContext('2d', { willReadFrequently: true }); }
+  p(x, y, col) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= this.n || y >= this.n) return; this.x.fillStyle = col; this.x.fillRect(x, y, 1, 1); }
+  rect(x, y, w, h, col) { this.x.fillStyle = col; this.x.fillRect(x, y, w, h); }
+  line(x0, y0, x1, y1, col, w = 1) {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2 + 1;
+    for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (w > 1) this.disk(x, y, w / 2 - .01, col); else this.p(x, y, col); }
+  }
+  disk(cx, cy, r, col) { for (let y = Math.floor(cy - r - 1); y <= cy + r + 1; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r + .3) this.p(x, y, col); }
+  ring(cx, cy, r, col, a0 = 0, a1 = PI * 2, w = 1) { const n = Math.ceil(r * 8 * Math.abs(a1 - a0) / PI) + 2; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; if (w > 1) this.disk(cx + Math.cos(a) * r, cy + Math.sin(a) * r, w / 2 - .01, col); else this.p(cx + Math.cos(a) * r, cy + Math.sin(a) * r, col); } }
+  poly(pts, col) { this.x.fillStyle = col; this.x.beginPath(); this.x.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) this.x.lineTo(q[0], q[1]); this.x.closePath(); this.x.fill(); this.hard(); }
+  hard() { const img = this.x.getImageData(0, 0, this.n, this.n); for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 110 ? 255 : 0; this.x.putImageData(img, 0, 0); }
+  outline(rgb = [20, 12, 10]) { inkOutline(this.x, this.n, rgb); }
+}
+const SKILL_DRAW = {
+  zeus(d, c) { // Wrath of Olympus: a jagged bolt splitting a dark cloud over a mountain peak
+    d.poly([[2, 21], [9, 11], [12, 14], [16, 8], [22, 21]], '#3a4468'); d.poly([[14, 10], [16, 8], [18, 11]], '#e8ecf2');
+    d.disk(7, 5, 3.2, '#4a5a8a'); d.disk(12, 4, 3.8, '#5a6a9a'); d.disk(17, 5, 3.2, '#4a5a8a'); d.rect(5, 5, 14, 3, '#4a5a8a');
+    d.poly([[12, 7], [9, 13], [12, 13], [10, 19], [16, 11], [13, 11], [15, 7]], c); d.line(12, 8, 10, 12, '#ffffff');
+  },
+  oath(d, c) { // The Serpent's Oath: a golden serpent coiled round a downward blade, rays behind
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; d.line(12 + Math.cos(a) * 6, 12 + Math.sin(a) * 6, 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10, shade(c, .9)); }
+    d.rect(11, 3, 3, 14, '#e8ecf2'); d.line(12, 3, 12, 16, '#ffffff'); d.poly([[10, 17], [15, 17], [12.5, 21]], '#e8ecf2'); d.rect(8, 6, 9, 2, '#a86a2a');
+    d.ring(12.5, 11, 5, c); d.ring(12.5, 15, 4, shade(c, .8)); d.disk(17, 9, 1.6, c); d.p(18, 8, '#3a1a08');
+  },
+  rise(d, c) { // RISE: pale spirits lifting out of a grave line
+    d.rect(2, 19, 20, 2, '#3a3a48');
+    for (const [x, h, k] of [[5, 9, .8], [12, 13, 1.15], [19, 9, .8]]) {
+      d.poly([[x - 3, 19], [x + 3, 19], [x + 2.5, 19 - h + 3], [x, 19 - h], [x - 2.5, 19 - h + 3]], shade(c, k));
+      d.p(x - 1, 19 - h + 3, '#0e1a2a'); d.p(x + 1, 19 - h + 3, '#0e1a2a');
+    }
+    d.line(9, 5, 15, 5, '#ffffff'); d.line(12, 3, 12, 7, '#ffffff');
+  },
+  aegis(d, c) { // Shield Charge: a heater shield rushing right
+    for (const [y, x0, x1] of [[7, 2, 6], [11, 1, 7], [15, 2, 6], [19, 4, 7]]) d.line(x0, y, x1, y, shade(c, 1.2));
+    d.poly([[8, 3.5], [20, 3.5], [20, 11], [14, 21], [8, 11]], '#c9ced6');
+    d.poly([[10, 5.5], [18, 5.5], [18, 11], [14, 17.5], [10, 11]], '#8a909c');
+    d.line(14, 6, 14, 16, '#e8ecf2'); d.line(10, 9, 18, 9, '#e8ecf2'); d.disk(14, 9, 1.2, '#f4f6fa');
+    d.line(9, 4, 9, 10, '#ffffff'); d.line(21, 6, 22, 5, '#ffffff'); d.line(21, 12, 23, 12, '#ffffff');
+  },
+  dash(d, c) {
+    for (const [y, x0, x1] of [[15, 1, 5], [18, 2, 6], [21, 1, 4]]) d.line(x0, y, x1, y, c);
+    d.poly([[8, 20], [22, 20], [22, 17], [18, 15.5], [15, 13], [15, 5], [9, 5], [9, 14], [7.5, 17]], '#a86a3a');
+    d.rect(8, 19, 15, 2, '#4a2a16'); d.line(9, 8, 14, 8, '#e0b070'); d.line(9, 12, 14, 12, '#e0b070'); d.line(17, 15, 19, 17, '#e0b070');
+    d.line(10, 6, 14, 6, '#c8884a');
+    for (const [x0, y0, x1, y1] of [[9, 9, 2, 3], [9, 11, 1, 7], [9, 13, 2, 11]]) d.line(x0, y0, x1, y1, '#f4f6fa', 2.2);
+    d.line(8, 9, 3, 4, '#c8d0dc'); d.line(8, 11, 2, 8, '#c8d0dc'); d.p(2, 3, '#ffffff');
+  },
+  whirl(d, c) {
+    for (let k = 0; k < 3; k++) {
+      const a0 = k * PI * 2 / 3 - .4;
+      for (let t = 0; t <= 1; t += .02) { const a = a0 + t * 2.3, r = 3.5 + t * 6, w = .5 + t * 1.3; d.disk(12 + Math.cos(a) * r, 12 + Math.sin(a) * r, w, t > .8 ? shade(c, 1.45) : t > .45 ? c : shade(c, .7)); }
+    }
+    d.rect(11, 5, 3, 11, '#e4e8ee'); d.rect(12, 5, 1, 11, '#ffffff'); d.p(12, 4, '#ffffff');
+    d.rect(9, 16, 7, 2, '#80858f'); d.rect(11, 18, 3, 3, '#3a2a20'); d.p(12, 21, '#80858f');
+  },
+  fate(d, c) { // Atropos' Edge: a carbon-black blade, a silver sheen down its edge, the golden thread wound round it
+    d.line(4, 20, 7, 17, '#8a6640', 2); d.line(3, 16, 8, 21, '#c8a060');
+    d.line(8, 16, 20, 4, '#24252b', 3); d.line(9, 16, 20, 5, '#3e424e'); d.line(8, 15, 19, 4, '#7a8294');
+    for (let t = 0; t <= 1; t += .035) { const x = 8.5 + t * 11, y = 15.5 - t * 11, w = Math.sin(t * PI * 7) * 1.9; d.p(x + w * .7, y + w * .7, Math.sin(t * PI * 7) > 0 ? '#ffd24a' : '#a87a1e'); }
+    d.p(20, 4, '#ffffff'); d.p(14, 9, '#e8eef8'); d.p(11, 13, c);
+  },
+  heal(d, c) { // Holy Heal: a glowing green ankh
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; d.line(12 + Math.cos(a) * 5, 12 + Math.sin(a) * 5, 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10, i % 2 ? shade(c, .55) : shade(c, .75)); }
+    d.ring(12, 7, 3.3, c, 0, PI * 2, 2.2); d.rect(6, 11, 13, 3, c); d.rect(10.5, 13, 4, 9, c);
+    d.line(7, 11, 17, 11, shade(c, 1.5)); d.line(11, 14, 11, 20, shade(c, 1.4)); d.ring(12, 7, 3.3, shade(c, 1.5), PI * .9, PI * 1.5, 1);
+  },
+  quake(d, c) { // Axe Smash: a double axe crashing down
+    for (const [x0, y0, x1, y1] of [[3, 21, 8, 21], [2, 19, 5, 17], [8, 22, 11, 19], [1, 15, 4, 14]]) d.line(x0, y0, x1, y1, '#c8a878');
+    d.line(5, 19, 16, 8, '#7a4a28', 2); d.p(5, 20, '#4a2a16');
+    const C = [16, 8], u = [.707, -.707], v = [.707, .707], P2 = (a, b) => [C[0] + v[0] * a + u[0] * b, C[1] + v[1] * a + u[1] * b];
+    for (const s of [1, -1]) {
+      d.poly([P2(s * 1.5, -1.6), P2(s * 6, -4.2), P2(s * 7.2, 0), P2(s * 6, 4.2), P2(s * 1.5, 1.6)], '#d8dce4');
+      d.poly([P2(s * 2.5, -1.2), P2(s * 5, -2.6), P2(s * 5.5, 0), P2(s * 5, 2.6), P2(s * 2.5, 1.2)], '#8a909c');
+    }
+    d.disk(16, 8, 1.6, '#e8b840');
+    d.ring(16, 8, 9.5, '#ffffff', PI * .55, PI * .95, 1);
+  },
+  thunder(d, c) {
+    for (const [x, y, r] of [[8, 6, 3.5], [13, 5, 4.2], [17, 7, 3.2], [11, 8, 3]]) d.disk(x, y, r, '#5a6478');
+    d.rect(5, 7, 15, 3, '#5a6478'); d.line(6, 4, 9, 3, '#8a94a8');
+    d.poly([[12, 9], [8, 16], [11, 16], [9, 22], [16, 13], [12, 13], [15, 9]], c);
+    d.line(12, 10, 10, 15, '#ffffff'); d.p(10, 20, '#ffffff');
+    for (const [x, y] of [[5, 18], [18, 19], [19, 15]]) { d.p(x, y, '#9fd8ff'); d.p(x + 1, y - 1, '#9fd8ff'); }
+  },
+  gaze(d, c) {
+    d.poly([[2, 13], [7, 8], [12, 7], [17, 8], [22, 13], [17, 18], [12, 19], [7, 18]], '#e8f0d8');
+    d.disk(12, 13, 5, c); d.disk(12, 13, 3.5, shade(c, 1.25));
+    d.line(12, 9, 12, 17, '#101408'); d.p(13, 10, '#ffffff'); d.p(14, 11, '#ffffff');
+    for (const s of [-1, 1]) { d.ring(12 + s * 6, 5, 3, '#4f8f44', s > 0 ? PI * .9 : PI * .1, s > 0 ? PI * 2 : -PI * 1, 1); d.p(12 + s * 9, 5, '#4f8f44'); d.p(12 + s * 9, 4, '#ffe14a'); }
+  },
+  fireball(d, c) { // a comet of fire
+    d.poly([[6, 11], [12, 9], [22, 2], [17, 9], [21, 8], [14, 15], [10, 18]], '#ff5a1a');
+    d.poly([[9, 12], [13, 11], [19, 5], [16, 10], [18, 10], [13, 14]], '#ffa030');
+    d.disk(9, 15, 5.2, '#ff4a1a'); d.disk(9, 15, 3.8, '#ffa030'); d.disk(8.5, 15.5, 2.2, '#fff0a0'); d.p(7, 14, '#ffffff');
+  },
+  flurry(d, c) { // daggers thrusting with white streaks
+    for (let i = 0; i < 4; i++) {
+      const y = 5 + i * 4.3, x0 = 2 + (i % 2) * 2, x1 = 14 + (i % 2) * 2;
+      d.line(x0, y + 1.5, x1 - 1, y, shade(c, .55)); d.line(x0 + 3, y + 1, x1 - 1, y, '#ffffff');
+      d.line(x1, y, x1 + 5, y - 1, '#d8dce4'); d.p(x1 + 6, y - 1, '#ffffff'); d.line(x1, y - 1.5, x1, y + 1.5, '#a87a3a'); d.p(x1 - 1, y, '#3a2a20');
+    }
+  },
+  hellfire(d, c) { // a ring of violet flames rising from dark ground
+    d.rect(2, 18, 20, 4, '#2a1a30');
+    for (let i = 0; i < 7; i++) { const x = 3 + i * 3; d.poly([[x - 2, 19], [x, 9 + (i % 3) * 2], [x + 2, 19]], i % 2 ? '#b46cff' : '#8a3ad8'); d.poly([[x - 1, 19], [x, 14 + (i % 2)], [x + 1, 19]], '#ff9a4a'); }
+    d.disk(12, 19, 2.2, '#ffd04a'); d.p(12, 18, '#ffffff');
+  },
+  fog(d, c) { // a dark vortex of smoke
+    for (let t = 0; t < 9; t += .12) { const a = t * 1.05, r = .6 + t * 1.05; d.disk(12 + Math.cos(a) * r, 12 + Math.sin(a) * r * .9, .9 + t * .14, t < 2 ? '#e8dcff' : t < 5 ? shade(c, 1.1) : t < 7 ? c : shade(c, .7)); }
+    for (let t = 0; t < 9; t += .12) { const a = t * 1.05 + PI, r = .6 + t * 1.05; d.disk(12 + Math.cos(a) * r, 12 + Math.sin(a) * r * .9, .5 + t * .1, t < 3 ? '#c8b8f0' : '#5a4a7a'); }
+    for (const [x, y] of [[4, 5], [19, 4], [20, 19], [5, 19]]) d.p(x, y, '#ffffff');
+  },
+  wave(d, c) { // the great wave curling over
+    d.poly([[2, 22], [2, 14], [4, 9], [8, 5], [13, 3], [18, 3.5], [21.5, 6.5], [21, 10], [18, 8], [15, 8], [13, 10], [13, 14], [17, 17], [22, 17], [22, 22]], '#2f7ad0');
+    d.disk(17, 12.5, 3, shade(c, 1.0)); d.line(13, 14, 17, 16.5, '#2f7ad0');
+    d.line(4, 15, 6, 9, '#5ab0f0'); d.line(6, 9, 10, 6, '#5ab0f0'); d.line(5, 19, 9, 13, '#1e5aa8');
+    d.line(4, 9, 8, 5, '#e8f8ff'); d.line(8, 5, 13, 3, '#e8f8ff'); d.line(13, 3, 18, 3.5, '#e8f8ff'); d.line(18, 3.5, 21.5, 6.5, '#e8f8ff');
+    for (const [x, y] of [[21, 8], [20, 9], [19, 8], [18, 9], [17, 8.5], [16, 9], [15, 8.5]]) d.p(x, y, '#ffffff');
+    for (const [x, y] of [[15, 19], [18, 18], [20, 20], [9, 20], [5, 21]]) d.line(x, y, x + 2, y, '#e8f8ff');
+  },
+  prophecy(d, c) { // the seer's eye and floating glyphs
+    d.poly([[3, 13], [8, 8.5], [12, 8], [16, 8.5], [21, 13], [16, 17], [12, 17.5], [8, 17]], '#f2ead8');
+    d.disk(12, 12.8, 4, '#3a7ad8'); d.disk(12, 12.8, 2.6, '#5aa8f0'); d.disk(12, 12.8, 1.5, '#0e0c10'); d.p(11, 11, '#ffffff'); d.p(13.5, 11.5, '#ffffff');
+    d.line(4, 12, 8, 8, '#3a2214'); d.line(8, 8, 16, 8, '#3a2214'); d.line(16, 8, 20, 12, '#3a2214');
+    for (const x of [7, 10, 13, 16]) d.line(x, 8, x - .5, 6.5, '#3a2214');
+    const g1 = [[3, 2], [3, 3], [5, 2], [5, 3], [7, 2], [7, 3], [4, 4], [6, 4], [5, 4], [5, 5], [5, 6]]; for (const [x, y] of g1) d.p(x, y + 1, c);
+    const g2 = [[18, 3], [19, 2], [20, 2], [21, 3], [21, 4], [20, 5], [18, 4], [18, 5], [17, 6], [19, 6], [22, 6], [20, 6]]; for (const [x, y] of g2) d.p(x, y, c);
+    for (const [x, y] of [[4, 20], [7, 21], [17, 21], [20, 19]]) d.p(x, y, shade(c, 1.3));
+  },
+};
+Object.assign(SKILL_DRAW, BOOK_DRAW); // icons of the skill book (skillbook.js)
+function skillIcon(id) {
+  const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);
+  const bg = new Px(), fg = new Px();
+  // the sheet's square tile: black edge, carved brown frame, deep coloured field lit from the centre
+  bg.rect(0, 0, 24, 24, '#0e0a08'); bg.rect(1, 1, 22, 22, '#4a3626');
+  bg.rect(1, 1, 22, 1, '#7a5a3e'); bg.rect(1, 1, 1, 22, '#6a4c34'); bg.rect(1, 22, 22, 1, '#2a1c12'); bg.rect(22, 1, 1, 22, '#2a1c12');
+  bg.rect(2, 2, 20, 20, '#120c0a'); bg.rect(3, 3, 18, 18, bg0);
+  for (let y = 3; y < 21; y++) for (let x = 3; x < 21; x++) {
+    const r = Math.hypot(x - 11.5, y - 11.5) / 9, v = (1 - r) * 1.5 + ((x + y * 2) % 4) * .1;
+    if (v > 1.05) bg.p(x, y, shade(bg0, 1.25)); else if (v > .6) bg.p(x, y, shade(bg0, 1.1)); else if (r > 1.05) bg.p(x, y, shade(bg0, .7));
+  }
+  SKILL_DRAW[id](fg, c); fg.outline();
+  bg.x.drawImage(fg.c, 0, 0);
+  const out = document.createElement('canvas'); out.width = out.height = ICON;
+  const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(bg.c, 0, 0, ICON, ICON);
+  return out.toDataURL('image/png');
+}
+function gearIcon(id) {
+  const o = makeGearModel(id), grp = new THREE.Group(); grp.add(o);
+  const slot = GEAR[id].slot;
+  if (slot === 'head') o.rotation.set(.32, -.62, 0);
+  else if (slot === 'body') o.rotation.set(.14, -.5, 0);
+  else if (slot === 'feet') o.rotation.set(.2, -.75, 0);
+  else { o.rotation.set(.12, -.2, 0); o.position.y = -.3; }
+  return renderIcon(grp, -Infinity, 1.08);
+}
+function shieldIcon(kind) {
+  const o = makeShield(kind), grp = new THREE.Group(); grp.add(o);
+  o.rotation.set(.25, PI / 2 - .35, 0, 'YXZ');
+  return renderIcon(grp, -Infinity, 1.06);
+}
+function fallbackIcon(id) {
+  const d = new Px(); d.disk(12, 12, 9, '#6a5a48'); d.disk(12, 12, 7, '#a89878'); d.outline();
+  d.x.fillStyle = '#1a120c'; d.x.font = 'bold 11px monospace'; d.x.textAlign = 'center'; d.x.fillText((id || '?')[0].toUpperCase(), 12, 16); d.hard();
+  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(d.c, 0, 0, ICON, ICON);
+  return out.toDataURL('image/png');
+}
+function makeIcon(id) {
+  try {
+    if (SKILLS[id]) return skillIcon(id);
+    if (WEAPONS[id]) return weaponIcon(id);
+    if (ITEMS[id]) return itemIcon(id);
+    if (GEAR[id]) return gearIcon(id);
+    if (/^shield_(round|crescent|shell)$/.test(id)) return shieldIcon(id.slice(7));
+    return fallbackIcon(id);
+  } catch (e) { console.warn('iconFor', id, e); return fallbackIcon(id); }
+}
+// icons are rendered a few per frame (a full inventory is ~70 renders + PNG encodes); callers show a sprite meanwhile
+const iconCache = new Map(), iconQ = [];
+let iconPump = 0;
+function pumpIcons() {
+  const t0 = performance.now();
+  while (iconQ.length && performance.now() - t0 < 12) { const [id, res] = iconQ.shift(); res(makeIcon(id)); }
+  iconPump = iconQ.length ? setTimeout(pumpIcons, 0) : 0;
+}
+export function iconFor(id) {
+  if (iconCache.has(id)) return iconCache.get(id);
+  const pr = new Promise((res) => { iconQ[SKILLS[id] ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue
+  iconCache.set(id, pr);
+  return pr;
+}

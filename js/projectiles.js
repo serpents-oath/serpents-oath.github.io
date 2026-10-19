@@ -1,0 +1,160 @@
+// Monsters' ranged attacks: arrows, thrown spears, feather volleys, lobbed rocks and boulders, venom and slow
+// homing wisps. Every shot is readable before it lands: a straight shot paints a red lane on the ground during the
+// shooter's wind-up and then flies down the lane it showed (step out of it, roll through it, or raise the shield
+// toward the shooter); a lobbed shot paints a red circle where it will land, and the circle fills as it falls.
+import * as THREE from './three.module.min.js';
+import { box, ball, cone } from './models.js';
+import { audio } from './audio.js';
+
+const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
+const tmp = new THREE.Vector3();
+const OPT = { noShadow: true }, GLOW = { basic: true, noShadow: true };
+
+// what each kind of shot looks like and how it travels
+export const SHOTS = {
+  arrow: { speed: 27, r: .45, life: 1.2, snd: 'proj_bow', mesh: (p) => { box(p, .05, .05, .9, '#6a4a2a', 0, 0, 0, OPT); cone(p, .07, .2, '#c8ccd4', 0, 0, .5, 4, OPT).rotation.x = Math.PI / 2; box(p, .14, .02, .16, '#e8e0c8', 0, 0, -.42, OPT); } },
+  spear: { speed: 23, r: .55, life: 1.3, snd: 'proj_throw', mesh: (p) => { box(p, .07, .07, 1.5, '#7a5a3a', 0, 0, 0, OPT); cone(p, .1, .32, '#d8dce4', 0, 0, .86, 4, OPT).rotation.x = Math.PI / 2; } },
+  bone: { speed: 21, r: .5, life: 1.3, snd: 'proj_throw', spin: 14, mesh: (p) => { box(p, .1, .1, .7, '#e8e0c8', 0, 0, 0, OPT); ball(p, .1, '#f2ead6', 0, 0, .36, 0, OPT); ball(p, .1, '#f2ead6', 0, 0, -.36, 0, OPT); } },
+  feather: { speed: 20, r: .4, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .14, .03, .55, '#b48cff', 0, 0, 0, OPT); box(p, .05, .04, .6, '#e8c860', 0, .02, 0, OPT); } },
+  sting: { speed: 19, r: .45, life: 1.2, snd: 'boss_spit', glow: '#a0e040', mesh: (p) => { ball(p, .16, '#a0e040', 0, 0, 0, 1, GLOW); ball(p, .09, '#e8ffb0', 0, 0, .1, 0, GLOW); } },
+  wisp: { speed: 6.5, r: .55, life: 4.5, snd: 'proj_cast', homing: 1.5, glow: '#9fe8ff', mesh: (p) => { ball(p, .22, '#9fe8ff', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffffff', 0, 0, 0, 0, GLOW); } },
+  rock: { lob: true, flight: .95, aoe: 1.5, arc: 4, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .28, '#8a7b62', 0, 0, 0, 0, OPT); } },
+  boulder: { lob: true, flight: 1.25, aoe: 2.6, arc: 7, heavy: true, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .6, '#9a8a70', 0, 0, 0, 0, OPT); ball(p, .35, '#7a6a52', .3, .25, .1, 0, OPT); } },
+  venom: { lob: true, flight: .8, aoe: 1.4, arc: 3, snd: 'boss_spit', land: 'venom_splash', glow: '#8fe05a', mesh: (p) => { ball(p, .25, '#8fe05a', 0, 0, 0, 1, GLOW); } },
+};
+
+// the red shapes are laid over the ground, never a flat sheet at the attacker's feet: a lane up a slope or a circle on a
+// hillside stays whole instead of vanishing into the hill halfway (Roy: "looks like a bug, cut off in the middle").
+// Owner: a little more see-through than before (round 15).
+const TELE = (op = .2) => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op, depthWrite: false, fog: false, vertexColors: true, side: THREE.DoubleSide });
+const LIFT = .1, STEP = 1; // height over the ground; how often a lane samples the ground along its length
+// a strip of n rows along +z, two vertices a row (left, right), each with an alpha (a shot's lane fades out at its far end)
+function strip(n) {
+  const geo = new THREE.BufferGeometry(), idx = [];
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((n + 1) * 6), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array((n + 1) * 8).fill(1), 4));
+  for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  geo.setIndex(idx); return geo;
+}
+
+export class Projectiles {
+  constructor(g) { this.g = g; this.list = []; this.teles = new Set(); }
+  // A red lane on the ground from (x, z) along angle a, len long and w wide: the whole reach shows at once, outlined,
+  // and a brighter core widens down its full length as the attacker winds up (never a bar that stops halfway). o.end: 'cap' (a charge that stops right there:
+  // a bar across the end) or 'fade' (a shot that flies on: the lane fades out). o.fan: angle offsets, one lane each
+  // (a volley of feathers spreads, so each gets its own).
+  lane(x, z, a, len, w = .8, o = {}) {
+    const g = this.g, grp = new THREE.Group(), fan = o.fan || [0], cap = o.end === 'cap', n = Math.max(2, Math.ceil(len / STEP));
+    const fadeAt = cap ? len : Math.max(len * .6, len - 4); // where the fade-out starts
+    const legs = fan.map((da) => {
+      const sub = new THREE.Group(); sub.rotation.y = da; grp.add(sub);
+      const mk = (op) => { const m = new THREE.Mesh(strip(n), TELE(op)); m.renderOrder = 5; sub.add(m); return m; };
+      return { da, hl: new Float32Array(n + 1), hr: new Float32Array(n + 1), fill: mk(.08), grow: mk(.26), eL: mk(.38), eR: mk(.38), end: cap ? mk(.45) : null };
+    });
+    let y0 = 0, k = 0, px = NaN, pz = NaN, pa = NaN;
+    // height of the ground under the lane's local point (u across, v along), relative to its start
+    const hAt = (L, u, v) => { const f = Math.min(n, Math.max(0, v / len * n)), j = Math.min(n - 1, Math.floor(f)), t = f - j, l = L.hl[j] + (L.hl[j + 1] - L.hl[j]) * t, r = L.hr[j] + (L.hr[j + 1] - L.hr[j]) * t; return l + (r - l) * Math.min(1, Math.max(0, u / w + .5)); };
+    // rows from v0 to v1, from u0 to u1 across, alpha fading past fadeAt
+    const lay = (L, m, u0, u1, v0, v1) => {
+      const P = m.geometry.attributes.position, C = m.geometry.attributes.color;
+      for (let i = 0; i <= n; i++) {
+        const v = v0 + (v1 - v0) * i / n, al = cap ? 1 : Math.max(0, Math.min(1, (len - v) / Math.max(.01, len - fadeAt)));
+        P.setXYZ(i * 2, u0, hAt(L, u0, v), v); P.setXYZ(i * 2 + 1, u1, hAt(L, u1, v), v); C.setW(i * 2, al); C.setW(i * 2 + 1, al);
+      }
+      P.needsUpdate = C.needsUpdate = true; m.geometry.computeBoundingSphere();
+    };
+    const layGrow = () => { const hw = Math.max(.01, w * .36 * k); for (const L of legs) lay(L, L.grow, -hw, hw, 0, len); };
+    const place = (x2, z2, a2) => {
+      if (Math.abs(x2 - px) + Math.abs(z2 - pz) < .02 && Math.abs(a2 - pa) < .002) return;
+      px = x2; pz = z2; pa = a2; y0 = g.world.ground(x2, z2);
+      grp.position.set(x2, y0 + LIFT, z2); grp.rotation.y = a2;
+      for (const L of legs) {
+        const b = a2 + L.da, fx = Math.sin(b), fz = Math.cos(b), sx = Math.cos(b), sz = -Math.sin(b); // along, and across (local +x)
+        for (let j = 0; j <= n; j++) {
+          const v = len * j / n, cx = x2 + fx * v, cz = z2 + fz * v;
+          L.hl[j] = g.world.ground(cx - sx * w / 2, cz - sz * w / 2) - y0; L.hr[j] = g.world.ground(cx + sx * w / 2, cz + sz * w / 2) - y0;
+        }
+        lay(L, L.fill, -w / 2, w / 2, 0, len); lay(L, L.eL, -w / 2, -w / 2 + .12, 0, len); lay(L, L.eR, w / 2 - .12, w / 2, 0, len);
+        if (L.end) lay(L, L.end, -w / 2, w / 2, len - .16, len);
+      }
+      layGrow();
+    };
+    place(x, z, a); g.scene.add(grp);
+    const T = {
+      set: (kk) => { k = Math.max(0, Math.min(1, kk)); layGrow(); for (const L of legs) L.fill.material.opacity = .06 + k * .08; },
+      move: (x2, z2, a2) => place(x2, z2, a2),
+      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); this.teles.delete(T); },
+    };
+    this.teles.add(T); return T;
+  }
+  // a red circle on the ground (a pounce's landing, a lobbed rock's splash): a rim, and a disc that grows as it comes;
+  // tilted to the slope it lies on and raised over any hump, so no part of it sinks into the hill
+  circle(x, z, r) {
+    const g = this.g, grp = new THREE.Group(), G = g.world, y0 = G.ground(x, z);
+    const e = G.ground(x + r, z), wv = G.ground(x - r, z), s = G.ground(x, z + r), nn = G.ground(x, z - r);
+    const up = Math.max(0, (e + wv) / 2 - y0, (s + nn) / 2 - y0);
+    grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-(e - wv) / (2 * r), 1, -(s - nn) / (2 * r)).normalize());
+    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op)); m.material.vertexColors = false; m.rotation.x = -Math.PI / 2; m.renderOrder = 5; grp.add(m); return m; };
+    const edge = mk(new THREE.RingGeometry(r * .92, r, 32), .5), fill = mk(new THREE.CircleGeometry(r, 32), .08), grow = mk(new THREE.CircleGeometry(r, 32), .22);
+    grp.position.set(x, y0 + up + LIFT, z); g.scene.add(grp);
+    const T = { set: (k) => { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .06 + k * .08; }, kill: () => { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } this.teles.delete(T); } };
+    this.teles.add(T); return T;
+  }
+  // fire a shot of `kind` from (x, y, z) toward point `to` ({x, z}); dmg already scaled for the shooter
+  fire(kind, from, to, dmg, o = {}) {
+    const g = this.g, S = SHOTS[kind]; if (!S) return;
+    const root = new THREE.Group(); S.mesh(root); root.position.copy(from); g.scene.add(root);
+    const a = Math.atan2(to.x - from.x, to.z - from.z);
+    const P = { kind, S, root, dmg, from: from.clone(), t: 0, realm: g.world.realm, heavy: !!(S.heavy || o.heavy), src: o.src || from.clone() };
+    if (S.lob) {
+      const ty = g.world.ground(to.x, to.z);
+      P.to = new THREE.Vector3(to.x, ty, to.z); P.tele = this.circle(to.x, to.z, S.aoe); P.dur = S.flight * (o.flightMul || 1);
+    } else {
+      P.a = a + (o.spread || 0); P.vel = new THREE.Vector3(Math.sin(P.a) * S.speed, 0, Math.cos(P.a) * S.speed); root.rotation.y = P.a;
+    }
+    sfx(S.snd, 'swing', { vol: Math.max(.2, 1 - (g.player ? from.distanceTo(g.player.pos) : 0) / 32) });
+    this.list.push(P);
+    return P;
+  }
+  update(dt) {
+    const g = this.g, p = g.player;
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const P = this.list[i], S = P.S; P.t += dt;
+      if (P.realm !== g.world.realm) { this.kill(i); continue; }
+      if (S.lob) {
+        const k = Math.min(1, P.t / P.dur); P.tele.set(k);
+        P.root.position.lerpVectors(P.from, P.to, k); P.root.position.y += Math.sin(k * Math.PI) * S.arc;
+        P.root.rotation.x += dt * 8; P.root.rotation.z += dt * 5;
+        if (S.glow && Math.random() < .5) g.fx.spawn(P.root.position, 1, { color: S.glow, speed: .4, life: .35, gravity: 2, size: .1 });
+        if (k >= 1) {
+          sfx(S.land, 'hit', { vol: Math.max(.25, 1 - (p ? P.to.distanceTo(p.pos) : 0) / 30) });
+          g.fx.spawn(tmp.copy(P.to).setY(P.to.y + .3), S.heavy ? 22 : 12, { colors: S.glow ? [S.glow, '#ffffff'] : ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.heavy ? 6 : 4, life: .55, gravity: 10 });
+          if (S.heavy && p && P.to.distanceTo(p.pos) < 12) g.shake(.35);
+          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5) p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
+          this.kill(i);
+        }
+        continue;
+      }
+      // straight shots (the wisp turns toward her, slowly enough to outrun, for its first 2 s only, then flies straight on: Roy)
+      if (S.homing && P.t < 2 && p && !p.dead) {
+        const want = Math.atan2(p.pos.x - P.root.position.x, p.pos.z - P.root.position.z);
+        let d = want - P.a; d = Math.atan2(Math.sin(d), Math.cos(d));
+        P.a += Math.max(-S.homing * dt, Math.min(S.homing * dt, d)); P.vel.set(Math.sin(P.a) * S.speed, 0, Math.cos(P.a) * S.speed);
+      }
+      P.root.position.addScaledVector(P.vel, dt);
+      P.root.rotation.y = P.a; if (S.spin) P.root.rotation.x += dt * S.spin;
+      const pos = P.root.position, gy = g.world.ground(pos.x, pos.z);
+      pos.y += (gy + 1.1 - pos.y) * Math.min(1, dt * (S.homing ? 3 : 2.5)); // shots from on high drop to chest height
+      if (S.glow && Math.random() < .6) g.fx.spawn(pos, 1, { color: S.glow, speed: .3, life: .3, gravity: 0, size: .09 });
+      if (p && !p.dead && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < S.r + p.radius && Math.abs(pos.y - (p.pos.y + 1)) < 1.5) {
+        const r = p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
+        if (r === false && p.inv > 0) continue; // rolled through it: the shot flies on
+        sfx('proj_hit', 'hit', { vol: .6 }); g.fx.spawn(pos, 6, { colors: r === 'blocked' ? ['#ffffff', '#ffd04a'] : ['#c8323c', '#ffffff'], speed: 3, life: .3 });
+        this.kill(i); continue;
+      }
+      if (P.t > S.life || pos.y < gy - .2) { g.fx.spawn(pos, 4, { colors: ['#8a7b62', '#c8b890'], speed: 2, life: .3, gravity: 4 }); this.kill(i); }
+    }
+  }
+  kill(i) { const P = this.list[i]; P.tele?.kill(); P.root.removeFromParent(); this.list.splice(i, 1); }
+  clear() { for (let i = this.list.length - 1; i >= 0; i--) this.kill(i); for (const T of [...this.teles]) T.kill(); }
+}

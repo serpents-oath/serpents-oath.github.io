@@ -1,0 +1,221 @@
+// The world map (painted from the terrain itself, a little at a time), fog of war, and the minimap.
+// The map knows every city and landmark from the start; fog only hides the land you have not walked.
+import * as T from './terrain.js';
+import { t } from './i18n.js';
+import { L } from './text.js';
+
+const N = 1024;                 // world map raster
+const FOG = 128;                // fog-of-war cells per side (150 m each)
+const TILE = 32;                // minimap tile per chunk (2 m per pixel)
+const CS = 64;
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const LAND = {
+  [T.B.SEA]: '#d8c79a', [T.B.BEACH]: '#e3d2a2', [T.B.MEADOW]: '#8aa64e', [T.B.OLIVE]: '#a2a65a', [T.B.FARM]: '#c6ad62',
+  [T.B.FOREST]: '#5f8a44', [T.B.PINE]: '#5d7a50', [T.B.SCRUB]: '#b4a574', [T.B.ROCK]: '#9d9484', [T.B.SNOW]: '#f2f2ee',
+  [T.B.MARSH]: '#7a8f5c', [T.B.DARK]: '#6a6870', [T.B.GARDEN]: '#94bf5a', [T.B.VOLCANIC]: '#6a4c46', [T.B.HEROES]: '#9a8564',
+};
+const LANDC = Object.fromEntries(Object.entries(LAND).map(([k, v]) => [k, hex(v)]));
+const PARCH = hex('#dccb9f'), SEA_SH = hex('#86bdb4'), SEA_DP = hex('#3d6f88'), LAKE = hex('#6aa8b4'), COAST = hex('#4e3e2a');
+// linear -> sRGB lookup for chunk vertex colours
+const LUT = new Uint8ClampedArray(1025); for (let i = 0; i <= 1024; i++) LUT[i] = Math.round(Math.pow(i / 1024, 1 / 2.2) * 255);
+const lin = (v) => LUT[Math.max(0, Math.min(1024, (v * 1024) | 0))];
+
+const PLACE_KIND = { home: 'home', city: 'city', town: 'town', village: 'village', landmark: 'landmark', sea: 'landmark' };
+
+export class WorldMap {
+  constructor(g, fogSaved) {
+    this.g = g;
+    this.canvas = document.createElement('canvas'); this.canvas.width = N; this.canvas.height = N;
+    this.ctx = this.canvas.getContext('2d');
+    this.ctx.fillStyle = '#cdbb8e'; this.ctx.fillRect(0, 0, N, N);
+    this.H = new Float32Array(N * N); this.Bm = new Uint8Array(N * N); this.Wt = new Int8Array(N * N); this.SD = new Float32Array(N * N);
+    this.row = 0; this.done = false; this.building = false; this.version = 0;
+    this.fog = new Uint8Array(FOG * FOG); this.fogC = document.createElement('canvas'); this.fogC.width = FOG; this.fogC.height = FOG;
+    this.fogVer = 0; this.fogDirty = true;
+    if (fogSaved) this.loadFog(fogSaved);
+    this.bounds = { x0: -T.HALF, z0: -T.HALF, x1: T.HALF, z1: T.HALF };
+    // minimap: chunk tiles painted from the streamed terrain's own colours
+    this.tiles = new Map();
+    this.local = document.createElement('canvas'); this.local.width = TILE * 8; this.local.height = TILE * 8;
+    this.localKey = ''; this.localDirty = true; this.localB = { x0: 0, z0: 0, x1: 1, z1: 1 };
+    const ch = g.world.chunks, prev = ch.onBuilt;
+    ch.onBuilt = (c) => { prev?.(c); this.addTile(c); };
+    for (const c of ch.chunks.values()) this.addTile(c);
+  }
+  // ------------------------------------------------------------------ the painted world map
+  startBuilding() {
+    if (this.building || this.done) return; this.building = true;
+    const step = () => {
+      const t0 = performance.now();
+      while (this.row < N && performance.now() - t0 < 7) this.sampleRow(this.row++);
+      if (this.row < N) setTimeout(step, 0);
+      else { this.paint(); this.done = true; this.building = false; }
+    };
+    setTimeout(step, 0);
+  }
+  sampleRow(j) {
+    const S = T.SIZE / N;
+    for (let i = 0; i < N; i++) {
+      const x = -T.HALF + (i + .5) * S, z = -T.HALF + (j + .5) * S, k = j * N + i;
+      const h = T.heightAt(x, z), sd = T.lastCoast;
+      this.H[k] = h; this.SD[k] = sd; this.Bm[k] = T.biomeAt(x, z, h, 0, sd);
+      const w = T.waterAt(x, z, h, sd); this.Wt[k] = w === null ? 0 : w > .01 ? 2 : 1;
+    }
+  }
+  paint() {
+    const img = this.ctx.createImageData(N, N), d = img.data, H = this.H, S = T.SIZE / N;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i, w = this.Wt[k];
+      let c;
+      if (w === 1) {
+        const depth = Math.max(0, -H[k]);
+        c = mix(SEA_SH, SEA_DP, Math.min(1, depth / 14));
+        // engraved wave lines near the shore
+        const sd = -this.SD[k]; if (sd < 260 && ((j + (i >> 3)) % 9 === 0) && (sd > 40)) c = mix(c, [235, 240, 230], .18 * (1 - sd / 260));
+      } else if (w === 2) c = LAKE;
+      else {
+        c = LANDC[this.Bm[k]] || LANDC[T.B.MEADOW];
+        // hill shading from the north-west, stronger on high ground
+        const hx = H[k + (i < N - 1 ? 1 : 0)] - H[k - (i > 0 ? 1 : 0)], hz = H[k + (j < N - 1 ? N : 0)] - H[k - (j > 0 ? N : 0)];
+        const shade = Math.max(-.32, Math.min(.32, -(hx + hz) / (S * 2) * 2.2));
+        c = shade > 0 ? mix(c, [255, 248, 225], shade * .55) : mix(c, [60, 48, 40], -shade * .8);
+        if (H[k] > 70) c = mix(c, [246, 246, 240], Math.min(.85, (H[k] - 70) / 60));
+        c = mix(c, PARCH, .2);
+        // a dark ink coast line
+        if ((i > 0 && this.Wt[k - 1] === 1) || (i < N - 1 && this.Wt[k + 1] === 1) || (j > 0 && this.Wt[k - N] === 1) || (j < N - 1 && this.Wt[k + N] === 1)) c = COAST;
+      }
+      const n = ((i * 73856093) ^ (j * 19349663)) & 15; const g = 1 + (n - 7.5) * .006;
+      d[k * 4] = c[0] * g; d[k * 4 + 1] = c[1] * g; d[k * 4 + 2] = c[2] * g; d[k * 4 + 3] = 255;
+    }
+    const x = this.ctx; x.putImageData(img, 0, 0);
+    const P = (wx, wz) => [(wx + T.HALF) / S, (wz + T.HALF) / S];
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    for (const r of T.rivers) {
+      x.strokeStyle = '#4f8fa6'; x.lineWidth = Math.max(1.5, r.w / S * 1.2);
+      x.beginPath(); r.pts.forEach(([a, b], n) => { const [px, pz] = P(a, b); n ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
+    }
+    x.setLineDash([3, 2]);
+    for (const r of T.roads) {
+      x.strokeStyle = 'rgba(110,78,44,.85)'; x.lineWidth = 1.6;
+      x.beginPath(); r.pts.forEach(([a, b], n) => { const [px, pz] = P(a, b); n ? x.lineTo(px, pz) : x.moveTo(px, pz); }); x.stroke();
+    }
+    x.setLineDash([]);
+    this.H = this.Bm = this.Wt = this.SD = null; // free the samples
+    this.image = this.canvas; this.version++;
+    if (this.g.ui.mapOpen) this.refresh();
+  }
+  // ------------------------------------------------------------------ fog of war
+  loadFog(s) {
+    try {
+      const bin = atob(s); for (let i = 0; i < this.fog.length; i++) this.fog[i] = (bin.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    } catch { /* corrupt: start fresh */ }
+  }
+  fogState() {
+    const bytes = new Uint8Array(this.fog.length >> 3);
+    for (let i = 0; i < this.fog.length; i++) if (this.fog[i]) bytes[i >> 3] |= 1 << (i & 7);
+    let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s);
+  }
+  reveal(x, z, r = 260) {
+    const cell = T.SIZE / FOG, ci = (x + T.HALF) / cell, cj = (z + T.HALF) / cell, rr = r / cell;
+    for (let j = Math.floor(cj - rr); j <= Math.ceil(cj + rr); j++) for (let i = Math.floor(ci - rr); i <= Math.ceil(ci + rr); i++) {
+      if (i < 0 || j < 0 || i >= FOG || j >= FOG) continue;
+      if (Math.hypot(i + .5 - ci, j + .5 - cj) > rr) continue;
+      const k = j * FOG + i; if (!this.fog[k]) { this.fog[k] = 1; this.fogDirty = true; }
+    }
+  }
+  revealed(x, z) { const cell = T.SIZE / FOG, i = Math.floor((x + T.HALF) / cell), j = Math.floor((z + T.HALF) / cell); return !!this.fog[j * FOG + i]; }
+  fogCanvas() {
+    if (!this.fogDirty) return this.fogC;
+    this.fogDirty = false; this.fogVer++;
+    const x = this.fogC.getContext('2d'), img = x.createImageData(FOG, FOG);
+    for (let k = 0; k < this.fog.length; k++) img.data[k * 4 + 3] = this.fog[k] ? 0 : 255;
+    x.putImageData(img, 0, 0);
+    return this.fogC;
+  }
+  // ------------------------------------------------------------------ markers
+  markers() {
+    const g = this.g, out = [];
+    for (const [id, p] of Object.entries(T.PLACES)) {
+      if (p.x == null) continue;
+      out.push({ id, kind: PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: g.discovered.has(id) });
+    }
+    for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
+    for (const d of g.docks || []) if (g.discovered.has(d.place)) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });
+    // a discovered town's trades (poi.js tradeSpots): weaponsmith, armourer, trader, priest, each where it keeps shop
+    // (the minimap puts them on their spots; the world map lines them up under the town's name: ax/az, i of n)
+    for (const S of g.poiTowns || []) if (g.discovered.has(S.id)) {
+      const tr = g.tradeSpots?.(S) || [], P = T.PLACES[S.id] || S.p;
+      tr.forEach((m, i) => out.push({ id: 'trade_' + S.id + '_' + m.role, kind: m.role, x: m.x, z: m.z, ax: P.x, az: P.z, i, n: tr.length, name: t(S.p.name), text: m.text, known: true }));
+    }
+    // caves (poi.js planCaves): on the minimap whenever she is near one, on the world map once she has passed close by
+    const pp = g.player?.pos;
+    for (const c of g.caves || []) if (g.flags?.['caveSeen_' + c.id] || (pp && Math.abs(c.x - pp.x) < 170 && Math.abs(c.z - pp.z) < 170)) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
+    for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: 'quest' });
+    for (const m of g.portals?.mapMarkers?.() || []) out.push({ ...m, name: t(m.name) });
+    for (const m of g.hiddenMarks || []) if (m.until > g.time) out.push({ ...m, kind: m.kind || 'quest' });
+    const h = g.vehicles?.horseMarker?.(); if (h) out.push({ ...h, kind: 'horse', known: true });
+    const s = g.story?.target?.();
+    if (s) out.push({ id: 'next', kind: 'story', x: s.x, z: s.z, name: t(s.name), sub: s.sub ? t(s.sub) : '', chapter: s.chapter, next: true, known: true });
+    return out;
+  }
+  // ------------------------------------------------------------------ the open map
+  options() {
+    const p = this.g.player;
+    return {
+      image: this.image || this.canvas, imageVersion: this.version, fog: this.fogCanvas(), fogVersion: this.fogVer, bounds: this.bounds,
+      markers: this.markers(), player: { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing },
+    };
+  }
+  open({ onPick, onGround, groundHint } = {}) {
+    if (!this.done && !this.building) this.startBuilding();
+    this.onPick = onPick;
+    // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
+    this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
+  }
+  refresh() { if (this.g.ui.mapOpen) this.g.ui.refreshMap?.(this.options()); }
+  // ------------------------------------------------------------------ minimap
+  addTile(ch) {
+    const c = ch.colors; if (!c) return;
+    const tile = document.createElement('canvas'); tile.width = TILE; tile.height = TILE;
+    const x = tile.getContext('2d'), img = x.createImageData(TILE, TILE), V = TILE + 1;
+    for (let j = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) {
+      const v = (j * V + i) * 3, o = (j * TILE + i) * 4;
+      img.data[o] = lin(c[v]); img.data[o + 1] = lin(c[v + 1]); img.data[o + 2] = lin(c[v + 2]); img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    this.tiles.set(ch.ci + ',' + ch.cj, tile);
+    if (this.tiles.size > 700) this.tiles.delete(this.tiles.keys().next().value);
+    this.localDirty = true;
+  }
+  composeLocal(px, pz) {
+    const ci = Math.floor(px / CS), cj = Math.floor(pz / CS);
+    const key = (ci >> 1) + ',' + (cj >> 1);
+    if (key === this.localKey && !this.localDirty) return;
+    this.localKey = key; this.localDirty = false;
+    const i0 = (ci >> 1) * 2 - 3, j0 = (cj >> 1) * 2 - 3, x = this.local.getContext('2d');
+    this.localB = { x0: i0 * CS, z0: j0 * CS, x1: (i0 + 8) * CS, z1: (j0 + 8) * CS };
+    x.imageSmoothingEnabled = false;
+    // the painted world map underneath where no chunk has been seen yet
+    if (this.done) {
+      const s = N / T.SIZE;
+      x.drawImage(this.canvas, (this.localB.x0 + T.HALF) * s, (this.localB.z0 + T.HALF) * s, 8 * CS * s, 8 * CS * s, 0, 0, TILE * 8, TILE * 8);
+    } else { x.fillStyle = '#b9b07e'; x.fillRect(0, 0, TILE * 8, TILE * 8); }
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+      const tl = this.tiles.get((i0 + i) + ',' + (j0 + j)); if (tl) x.drawImage(tl, i * TILE, j * TILE);
+    }
+    this.localVer = (this.localVer || 0) + 1;
+  }
+  drawMinimap(pos, facing, realm) {
+    const g = this.g, ui = g.ui;
+    if (!ui.updateMinimap) return;
+    // the gold star goes where V must go right now (the story step or the followed quest), else to the chapter's goal
+    const gt = g.guideTarget?.(), gm = gt ? { id: 'guide', kind: 'story', x: gt.x, z: gt.z, next: true, known: true } : null;
+    if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: g.cam.yawCur }); return; }
+    this.composeLocal(pos.x, pos.z);
+    // the minimap turns with the camera so "up" on it is "up" on screen
+    let near = this.markers().filter((m) => m.next || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
+    if (gm) near = near.filter((m) => !m.next).concat(gm);
+    ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: g.cam.yawCur });
+  }
+}

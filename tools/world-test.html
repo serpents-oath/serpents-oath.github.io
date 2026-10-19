@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>world test</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{width:100%;height:100%;image-rendering:pixelated;display:block}#i{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;background:#0008;padding:4px;white-space:pre}</style></head>
+<body><canvas id="c"></canvas><div id="i"></div>
+<script type="module">
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as T from '../js/terrain.js';
+import { Collide } from '../js/collide.js';
+import { ChunkManager } from '../js/chunks.js';
+import { Water } from '../js/water.js';
+import { Sky } from '../js/sky.js';
+import { groundU } from '../js/chunks.js';
+const qs = new URLSearchParams(location.search);
+const R = createRenderer(document.getElementById('c'));
+R.camera.far = +(qs.get('far') ?? 400); R.camera.updateProjectionMatrix(); R.post.uniforms.cFar.value = R.camera.far;
+if (qs.has('load')) window.__load = +qs.get('load');
+const t0 = performance.now();
+T.initTerrain();
+const tInit = performance.now() - t0;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9cc8e0');
+scene.fog = new THREE.Fog('#9cc8e0', +(qs.get('fn') ?? 60), +(qs.get('ff') ?? 160));
+const sky = new Sky(scene, { hour: +(qs.get('hour') ?? 10) }); sky.frozen = true; groundU.uCloud.value = sky.cloud;
+if (qs.has('lamp')) for (let i = 0; i < 4; i++) sky.addLamp({ x: 0, y: 3, z: 0, _i: i });
+const P = T.PLACES[qs.get('place') || 'elaia'];
+let px = qs.has('x') ? +qs.get('x') : P.x + (+qs.get('dx') || 0), pz = qs.has('z') ? +qs.get('z') : P.z + (+qs.get('dz') || 0);
+const col = new Collide(), cm = new ChunkManager(scene, col); if (window.__load) { cm.loadR = window.__load; cm.keepR = window.__load + 60; }
+const water = new Water(scene); cm.onBuilt = (ch) => water.build(ch); cm.onDispose = (ch) => water.dispose(ch);
+if (qs.has('lake')) { const L = T.LAKES_LIST[+qs.get('lake')]; px = L.x + L.r * .8; pz = L.z; }
+if (qs.has('river')) { const rv = T.RIVERS_LIST[+qs.get('river')]; const pt = rv.pts[Math.floor(rv.pts.length * (+qs.get('rt') || .5))]; px = pt[0]; pz = pt[1]; }
+const t1 = performance.now(); cm.update(px, pz, 0, true); const tChunks = performance.now() - t1;
+const yaw = +(qs.get('yaw') ?? Math.PI / 4), pitch = +(qs.get('pitch') ?? .98), dist = +(qs.get('dist') ?? 40);
+let last = performance.now();
+function frame() {
+  const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+  const gy = cm.ground(px, pz);
+  const look = new THREE.Vector3(px, gy + .8, pz);
+  R.camera.position.set(px + Math.sin(yaw) * Math.cos(pitch) * dist, gy + Math.sin(pitch) * dist, pz + Math.cos(yaw) * Math.cos(pitch) * dist);
+  R.camera.lookAt(look);
+  sky.update(dt, look); water.update(dt, R.camera, scene.fog, sky.waterLight);
+  R.render(scene);
+  document.getElementById('i').textContent = `init ${tInit.toFixed(0)}ms chunks ${cm.chunks.size} in ${tChunks.toFixed(0)}ms (${(tChunks / cm.chunks.size).toFixed(1)}/chunk)\n${P.name.en} ${px.toFixed(0)},${pz.toFixed(0)} h=${gy.toFixed(1)} biome=${cm.info(px, pz).biome} calls=${R.renderer.info.render.calls} tris=${R.renderer.info.render.triangles}`;
+}
+function loop() { frame(); requestAnimationFrame(loop); } loop();
+window.__ready = true;
+</script></body></html>

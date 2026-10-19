@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Test Bench</title>
+<style>
+  :root { --bg: #e7ddc4; --ink: #3a2a1a; --edge: #8a6a3a; --ok: #2f7d32; --bad: #bd2b2b; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; } h2 { font-size: 15px; margin: 18px 0 6px; border-bottom: 2px solid var(--edge); }
+  .grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { background: #f5eedb; border: 1px solid var(--edge); border-radius: 4px; padding: 5px 9px; color: var(--ink); cursor: pointer; font: inherit; }
+  button.on { background: var(--ink); color: var(--bg); }
+  .loop { display: inline-flex; align-items: center; gap: 4px; background: #f5eedb; border: 1px solid var(--edge); border-radius: 4px; padding: 3px 6px; }
+  .loop input { width: 90px; }
+  table { border-collapse: collapse; font: 12px ui-monospace, monospace; } td, th { padding: 2px 8px; border-bottom: 1px solid #cbbd9c; text-align: left; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>The Serpent's Oath: audio bench</h1>
+<div class="grid"><button id="start">Start audio</button><button id="mus">Music on</button><button id="sfxb">Sfx on</button><button id="stop">Stop music</button><button id="check">Run offline checks</button></div>
+<h2>Songs</h2><div class="grid" id="songs"></div>
+<h2>Loops (gain)</h2><div class="grid" id="loops"></div>
+<h2>Footsteps (auto 3/s) and hooves</h2><div class="grid" id="steps"></div><div class="grid" id="hooves" style="margin-top:6px"></div>
+<h2>Sfx</h2><div class="grid" id="sfx"></div>
+<h2>Offline check</h2><div id="out">Not run yet.</div>
+<script type="module">
+import { audio, SONGS, SFX_NAMES, LOOP_NAMES, SURFACES, AudioEngine } from '../js/audio.js';
+const $ = (id) => document.getElementById(id);
+const btn = (parent, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { audio.init(); fn(b); }; parent.appendChild(b); return b; };
+$('start').onclick = () => audio.init();
+$('mus').onclick = (e) => { audio.init(); audio.setMusic(!audio.musicOn); e.target.textContent = audio.musicOn ? 'Music on' : 'Music off'; };
+$('sfxb').onclick = (e) => { audio.init(); audio.setSfx(!audio.sfxOn); e.target.textContent = audio.sfxOn ? 'Sfx on' : 'Sfx off'; };
+$('stop').onclick = () => audio.play(null);
+for (const n of Object.keys(SONGS)) btn($('songs'), n, () => audio.play(n));
+for (const n of LOOP_NAMES) {
+  const w = document.createElement('label'); w.className = 'loop'; w.innerHTML = `${n} <input type="range" min="0" max="1" step="0.05" value="0">`;
+  w.querySelector('input').oninput = (e) => { audio.init(); audio.setLoop(n, +e.target.value); }; $('loops').appendChild(w);
+}
+let walk = null;
+for (const s of SURFACES) btn($('steps'), s, (b) => { clearInterval(walk); document.querySelectorAll('#steps button').forEach((x) => x.classList.remove('on')); if (walk && b.dataset.on) { walk = null; delete b.dataset.on; return; } b.classList.add('on'); b.dataset.on = 1; walk = setInterval(() => audio.footstep(s), 330); });
+let ride = null; const pattern = { walk: [0, .3, .5, .8], trot: [0, 0.02, .3, .32], gallop: [0, .07, .14, .28] }, period = { walk: 1.1, trot: .62, gallop: .45 };
+for (const g of ['walk', 'trot', 'gallop']) for (const s of ['dirt', 'stone', 'wood', 'grass']) btn($('hooves'), `${g} ${s}`, () => {
+  clearInterval(ride); if (ride && ride.k === g + s) { ride = null; return; }
+  const strike = () => pattern[g].forEach((o) => setTimeout(() => audio.hoof(s, g), o * period[g] * 1000)); strike();
+  ride = setInterval(strike, period[g] * 1000); ride.k = g + s;
+});
+for (const n of SFX_NAMES) btn($('sfx'), n, () => audio.sfxPlay(n));
+
+// ---- offline render checks ----
+async function render(secs, setup, raw = true) {
+  const sr = 44100, ctx = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), e = new AudioEngine();
+  e.init({ ctx, offline: true, raw }); setup(e);
+  const buf = await ctx.startRendering(); let peak = 0, sq = 0, nan = 0;
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i]; if (v !== v) { nan++; continue; } const a = Math.abs(v); if (a > peak) peak = a; sq += v * v; } }
+  return { peak: +peak.toFixed(3), rms: +Math.sqrt(sq / (buf.length * 2)).toFixed(4), nan };
+}
+window.runChecks = async (only) => {
+  const rows = [], add = (kind, name, r) => { r.ok = r.nan === 0 && r.peak > .003 && (kind === 'info' || r.peak < 1); rows.push({ kind, name, ...r }); };
+  const t0 = performance.now();
+  if (!only || only === 'sfx') for (const n of SFX_NAMES) add('sfx', n, await render(n === 'bell' ? 4 : 3, (e) => e.sfxPlay(n)));
+  if (!only || only === 'steps') for (const s of SURFACES) { add('step', s, await render(.5, (e) => e.footstep(s))); add('hoof', s, await render(.5, (e) => e.hoof(s, 'gallop'))); }
+  if (!only || only === 'loops') for (const n of LOOP_NAMES) add('loop', n, await render(12, (e) => { e.setLoop(n, 1); e.tick(12); }));
+  if (!only || only === 'songs') for (const n of Object.keys(SONGS)) add('song', n, await render(16, (e) => { e.play(n, { fade: .05 }); e.tick(16); }));
+  if (!only || only === 'mix') {
+    const mix = (e) => { for (const n of ['sea', 'surf', 'wind', 'birds', 'boat', 'sail', 'crowd', 'fire']) e.setLoop(n, 1); e.play('boss', { fade: .05 }); e.tick(10);
+      for (const n of ['skill_thunder', 'skill_quake', 'crit', 'levelup', 'skill_aegis', 'neigh']) e.sfxPlay(n); };
+    const amb = (e) => { for (const n of ['sea', 'surf', 'wind', 'birds', 'boat', 'sail']) e.setLoop(n, 1); e.play('sea', { fade: .05 }); e.tick(10); };
+    add('mix', 'sea voyage raw', await render(10, amb, true));
+    add('info', 'stress raw (no limiter)', await render(10, mix, true));
+    add('mix', 'master chain', await render(10, mix, false));
+  }
+  const ms = Math.round(performance.now() - t0);
+  $('out').innerHTML = `<p>${rows.filter((r) => r.ok).length}/${rows.length} ok in ${ms} ms (peak must be &gt; 0.003 and &lt; 1, no NaN)</p><table><tr><th>kind</th><th>name</th><th>peak</th><th>rms</th><th>NaN</th><th></th></tr>` +
+    rows.map((r) => `<tr><td>${r.kind}</td><td>${r.name}</td><td>${r.peak}</td><td>${r.rms}</td><td>${r.nan}</td><td class="${r.ok ? 'ok' : 'bad'}">${r.ok ? 'ok' : 'FAIL'}</td></tr>`).join('') + '</table>';
+  return rows;
+};
+$('check').onclick = () => { $('out').textContent = 'Rendering...'; window.runChecks(); };
+// silent no-op checks before init / unknown names
+const pre = new AudioEngine();
+pre.sfxPlay('levelup'); pre.sfxPlay('nope'); pre.footstep('grass'); pre.hoof('stone', 'gallop'); pre.setLoop('sea', 1); pre.setLoop('nope', 1); pre.play('sea'); pre.tick(); pre.duck(); pre.stopLoops(); pre.setMusic(false); pre.setSfx(true);
+window.__preInitOk = true;
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gear viewer</title>
+<style>
+  html,body{margin:0;background:#e7ddc4;color:#3a2a1a;font:11px/1.2 monospace}
+  #stage{display:block;image-rendering:pixelated}
+  #icons{display:flex;flex-wrap:wrap;gap:6px;padding:6px}
+  #icons figure{margin:0;text-align:center;width:104px}
+  #icons img{width:96px;height:96px;image-rendering:pixelated;background:#d8cba8}
+</style></head>
+<body><canvas id="stage"></canvas><div id="icons"></div>
+<script type="module">
+// V wearing gear sets, for checking fit and animation. ?sets=a+b+c,d+e (comma between rigs, + between pieces)
+// &walk=1 &t=0.4 (seconds of walk cycle) &yaw=.6 &pitch=.15 &w=1200 &h=520 &px=2 &zoom=1 &back=1 &home=1 &icons=1
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as M from '../js/models.js';
+import { GEAR, makeGearModel, iconFor } from '../js/weapons.js';
+const P = new URLSearchParams(location.search);
+const sets = (P.get('sets') || 'pilos_helm+linen_cuirass+krepides,boar_helm+muscle_cuirass+bronze_greaves,thracian_helm+scale_cuirass+atalanta_boots,achilles_helm+nemean_pelt+talaria').split(',').map((s) => s.split(/[+ ]/).filter(Boolean));
+const W = +(P.get('w') || 1200), H = +(P.get('h') || 520), px = +(P.get('px') || 2);
+const cv = document.getElementById('stage'); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const R = createRenderer(cv, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: false, fov: 20 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#d8cba8');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
+const rigs = [];
+sets.forEach((ids, i) => {
+  const r = M.makeV(); scene.add(r.root);
+  r.root.position.x = (i - (sets.length - 1) / 2) * 1.25;
+  r.root.rotation.y = P.get('back') ? Math.PI : 0;
+  if (P.get('home')) M.setOutfit(r, 'home');
+  for (const id of ids) if (GEAR[id]) M.equipGear(r, GEAR[id].slot, makeGearModel(id));
+  rigs.push(r);
+});
+const st = { moving: !!P.get('walk') }, T = +(P.get('t') || .5);
+for (const r of rigs) { for (let k = 0; k < Math.round(T * 60); k++) M.animateRig(r, 1 / 60, st); }
+const yaw = +(P.get('yaw') || .5), pitch = +(P.get('pitch') || .15), zoom = +(P.get('zoom') || 1);
+const span = sets.length * 1.25 + .6, dist = Math.max(span * .5 / Math.tan(THREE.MathUtils.degToRad(10)) / (W / H), 2.1 / Math.tan(THREE.MathUtils.degToRad(10))) / zoom;
+const look = new THREE.Vector3(+(P.get('lx') || 0), +(P.get('ly') || 1.0), 0);
+R.camera.position.copy(look).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist));
+R.camera.lookAt(look);
+R.render(scene);
+window.__gear = { rigs, scene, R };
+if (P.get('icons')) {
+  const box = document.getElementById('icons');
+  for (const id of Object.keys(GEAR)) {
+    const f = document.createElement('figure'); const img = document.createElement('img'); f.append(img, Object.assign(document.createElement('figcaption'), { textContent: id }));
+    box.append(f); iconFor(id).then((u) => { img.src = u; });
+  }
+}
+</script></body></html>

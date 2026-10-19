@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bestiary viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #141a33; overflow: hidden; font: 12px/1.2 monospace; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  #labels { position: fixed; inset: 0; pointer-events: none; }
+  #labels div { position: absolute; transform: translate(-50%, 0); color: #f3ead2; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; white-space: nowrap; }
+  #info { position: fixed; left: 8px; top: 8px; color: #f3ead2; text-shadow: 1px 1px 0 #000; white-space: pre; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="labels"></div>
+<div id="info"></div>
+<script type="module" src="bestiary-view.js"></script>
+</body>
+</html>

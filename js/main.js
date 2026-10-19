@@ -1,0 +1,1551 @@
+// The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
+import * as THREE from './three.module.min.js';
+import { createRenderer, LOOK, pxRig } from './render.js';
+import * as T from './terrain.js';
+import { World } from './overworld.js';
+import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
+import { input, initInput, moveVector, consume, clearEdges, buildTouch } from './input.js';
+import { createUI, sleep } from './ui.js';
+import { audio, battleSong } from './audio.js';
+import { display, initDisplay } from './display.js';
+import { setLang, t, UI, LANG } from './i18n.js';
+import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
+import { save, loadBest, cloudReady } from './save.js';
+import { CombatFx } from './fx.js';
+import { Hero, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { drawTitleArt } from './titleart.js';
+import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon } from './weapons.js';
+import { TX, L } from './text.js';
+import { checkForUpdate } from './update.js';
+import { castSkill, SkillFx } from './skills.js';
+import { Projectiles } from './projectiles.js';
+import { Weather } from './weather.js';
+import { Shops } from './shops.js';
+import { SHOP_ROLES } from './poi.js';
+import { registerSites, Story } from './story.js';
+import { registerPOIs } from './poi.js';
+import { Roamers } from './roamers.js';
+import { Knights } from './knights.js';
+import { Vistas } from './vistas.js';
+import { Encounters } from './encounters.js';
+import { Interiors } from './interiors.js';
+import { GiantsQuest } from './giants.js';
+import { Vehicles } from './vehicles.js';
+import { Portals } from './portals.js';
+import { registerBosses } from './boss.js';
+import { registerUnderfoes } from './underfoes.js';
+import { Quests } from './quests.js';
+import { Spawner } from './spawner.js';
+import { storyFight, Calm } from './flow.js';
+import { registerFences } from './fences.js';
+import { WorldMap } from './maps.js';
+import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
+
+const canvas = document.getElementById('view');
+const R = createRenderer(canvas);
+R.camera.far = 260; R.camera.updateProjectionMatrix(); R.post.uniforms.cFar.value = 260;
+initInput(canvas);
+initDisplay();
+display.onChange((on) => { const b = document.querySelector('#pause [data-a=disp]'); if (b) b.textContent = t(on ? UI.dispFull : UI.dispWin); });
+const ui = createUI(document.getElementById('ui'));
+ui.onTrackPick = (id, mode) => { const ok = g.quests?.track(id, mode); if (ok) { ui.setTracker(g.quests.trackerRows()); g.autosave?.(); } return ok; };
+// second tiny renderer for the speaker portrait in the dialogue box (same pixel/outline treatment)
+const RP = createRenderer(ui.portraitCanvas, LOOK.native ? { fixed: [112, 112], alpha: true, shadows: false, fov: 7.5, outlinePx: 1.6 } : { fixed: [56, 56], alpha: true, shadows: false, fov: 7.5, outlinePx: 1 }); // HD: one portrait px per css px
+RP.camera.layers.set(1);
+
+const g = {
+  R, ui, scene: null, world: null, player: null, hero: null, enemies: [], allies: [], critters: [], pickups: [], npcs: {}, props: [],
+  waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
+  cam: {
+    mode: 'follow', pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(),
+    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: .87, autoZoom: 1,
+  },
+  flashV: 0, fadeV: 0, fadeTarget: 0, fadeSpeed: 2, fx: null, markTarget: null, cloud: false, speakers: {}, extraRigs: [],
+  stage: 0, discovered: new Set(), flags: {},
+  // shared registries the world modules fill (see ENGINE.md)
+  claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
+};
+window.__g = g;
+Object.defineProperty(window, '__S', { get: () => S });
+
+// ---------------- helpers the modules share ----------------
+const projV = new THREE.Vector3();
+function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z > 1) return null; return [(projV.x * .5 + .5) * innerWidth, (-projV.y * .5 + .5) * innerHeight]; }
+g.floatAt = (pos, text, kind, h = 2) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind); };
+g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
+g.flash = (v, color = '#ffffff') => { g.flashV = v; R.post.uniforms.flashColor.value.set(color); };
+g.hurtV = 0; g.hurtPulse = (v) => (g.hurtV = Math.max(g.hurtV, v)); // red rim of the screen when V is hit (render.js)
+let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
+g.hitstop = hitstop;
+function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
+g.fade = fade;
+g.nearestEnemy = (p, r) => { let best = null, bd = r; for (const e of g.enemies) { if (e.dead || e.state === 'spawn' || e.noAim) continue; const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (d < bd) { bd = d; best = e; } } return best; }; // noAim: a calm colossus is never auto-aimed (knights.js)
+g.footstep = (pos, depth) => { const s = depth > .08 ? 'water' : g.world.surfaceAt(pos.x, pos.z); if (audio.footstep) audio.footstep(s); else audio.sfxPlay('step'); };
+// the arc of blow i of V's current move: the finisher and the charged strike cut the big vertical arc, the
+// two-blade moves alternate sides, a shield bash cuts none and the polearm's spin rings her (horseback passes its own i)
+g.slashFx = (p, i = 0) => {
+  const st = p.style, M = p.atk >= 0 && p.move, x = (M && M.h[i]?.[2]) || {}, at = new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z);
+  if (x.snd === 'bash') return;
+  const span = (p.W?.reach || 2.3) + (x.reach || 0) + (p.charged ? 1.4 : 0) + .3; // the arc runs out to the blade's tip, not a fixed 1.5 m
+  if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span); return; }
+  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span); // fx: the sweep's side when a move sets it (models.js KEYS)
+  if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span);
+};
+g.impactFx = (pos, colors, heavy) => {
+  g.cfx?.impact(pos, colors || ['#ffffff'], heavy);
+  g.fx.spawn(pos, heavy ? 16 : 11, { colors: colors || ['#ffffff'], speed: heavy ? 6.5 : 5, life: .38, gravity: 9, size: .12, spread: .2 });
+};
+g.spawnEnemy = (type, x, z, o = {}) => {
+  const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
+  const C = g.enemyClass?.[type] || Enemy;
+  const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight });
+  g.enemies.push(e); return e;
+};
+g.spawnHeart = (x, z) => g.pickups.push(new Heart(g, x, z));
+// the ring on the ground marks special finds only: weapons, gear, quest and key items, maps, scrolls, relics, anything rare+.
+// the everyday haul (meat, hides, wool, horns, drachmas, potions) just lies there
+const SPECIAL_KIND = new Set(['quest', 'key', 'map', 'scroll', 'relic']);
+const lootSpecial = (id) => { const it = ITEMS[id]; return !!(WEAPONS[id] || GEAR[id] || (it && (SPECIAL_KIND.has(it.kind) || (it.rarity && it.rarity !== 'common')))); };
+g.dropLoot = (id, n, x, z, special) => {
+  let model = null;
+  if (WEAPONS[id]) { // a dropped weapon stands stuck in the ground, point down
+    try { const w = makeWeapon(id).right; model = new THREE.Group(); w.rotation.x = Math.PI * .5 + .12; w.position.y = .55; w.scale.setScalar(.8); model.add(w); } catch { model = null; }
+  } else try { model = makeItemModel(id); } catch { /* fallback ring only */ }
+  const it = ITEMS[id] || WEAPONS[id] || GEAR[id];
+  g.pickups.push(new Loot(g, id, n, x + (Math.random() - .5), z + (Math.random() - .5), model, it?.rarity ? RARITY[it.rarity] : it?.color, special ?? lootSpecial(id)));
+};
+g.onLoot = (id, n) => give(id, n);
+
+// the player's hit: one blow h = [at, mul, extras] of combo move `combo` (see STYLE in entities.js); the weapon
+// decides reach and how many foes it cuts through, the move its arc, weight and knockback; specials ride on top
+g.playerHit = (p, combo, h) => {
+  const H = g.hero, W = H.W, st = p.style, reach = W.reach || 2.3;
+  const [, mul, x] = h || st.steps[combo]?.h[0] || st.steps[0].h[0]; // horseback swings pass no blow: the first one
+  const cm = p.charged ? p.chargeMul || 1 : 1; // a charged strike reaches further and hits much harder
+  const range = reach + (x.reach || 0) + (cm > 1 ? 1.4 : 0), arc = Math.min(Math.PI, (x.arc ?? st.arc) * (cm > 1 ? 1.35 : 1)), heavy = !!x.heavy || cm > 1;
+  const fin = cm > 1 || (h && combo === st.combos - 1);
+  const fwd = (k, y = .3) => new THREE.Vector3(p.pos.x + Math.sin(p.facing) * k, p.pos.y + y, p.pos.z + Math.cos(p.facing) * k);
+  if (cm > 1) {
+    g.shake(.25 + cm * .06); audio.sfxPlay('charge_slam', { vol: 1.3 }); // her blows 30% louder (Roy; entities.js LOUD)
+    const c = fwd(1.6);
+    g.impactFx(c, ['#fff6c0', '#ffd24a', '#ffffff'], true);
+    g.fx.spawn(c, 26, { colors: ['#ffd24a', '#fff6c0', '#c8a060'], speed: 7, life: .5, gravity: 10, size: .14, spread: 1.2 });
+  }
+  // a great weapon brought down on the ground: a shock ring and dust, and everything right around the blow is caught
+  const slam = x.slam ? fwd(1.6, .05) : null;
+  if (slam) {
+    g.shake(.3); if (audio.has?.('quake_slam') !== false) audio.sfxPlay('quake_slam', { vol: .55 * 1.3 });
+    g.skillFx?.ring(slam, { r0: .3, r1: x.slam + .5, color: '#f0e0b8', life: .45 });
+    g.fx.spawn(slam, 20, { colors: ['#a89874', '#d8c8a0', '#8a7b62'], speed: 4.5, life: .55, gravity: 9, size: .14, spread: x.slam * .5 });
+    if (cm > 1) g.skillFx?.smash(slam, 1.1); // a charged great-weapon blow leaves a small split in the ground
+  }
+  let any = false;
+  // an ordinary swing lands on the two nearest foes in its arc; only the great weapons sweep through more
+  const struck = [];
+  for (const e of g.enemies) {
+    if (e.dead || e.state === 'spawn') continue;
+    const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+    if (Math.abs(e.pos.y - p.pos.y) > 3.5 && !e.flying) continue;
+    let da = Math.abs(angTo(p.pos, e.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
+    if ((d < range + e.radius && (da < arc || d < 1)) || (slam && Math.hypot(e.pos.x - slam.x, e.pos.z - slam.z) < x.slam + e.radius)) struck.push([d + da * 1.5, e]);
+  }
+  struck.sort((a, b) => a[0] - b[0]);
+  const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd };
+  for (const [, e] of struck.slice(0, W.cleave ?? cleaveFor(W))) { hitEnemy(e, mul * cm, heavy, p.pos, extra); any = true; }
+  // the wild herds can be hunted too (never the town dogs and hens)
+  for (const c of g.critters || []) {
+    if (c.dead || !HUNT[c.kind] || c.A?.tame || c.air) continue;
+    const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z);
+    let da = Math.abs(angTo(p.pos, c.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
+    if (d < range + c.radius && (da < arc || d < 1)) { hurtAnimal(c, heavy || cm > 1 ? 2 : 1); any = true; }
+  }
+  // and the sheep, goats and oxen in the farm pens outside the towns (citykit buildHerds)
+  for (const hs of g.farmHerds || []) {
+    if (Math.hypot(hs.x - p.pos.x, hs.z - p.pos.z) > hs.r + range + 2) continue;
+    for (const c of hs.list) {
+      if (c.dead || !HUNT[c.kind]) continue;
+      const d = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z);
+      let da = Math.abs(angTo(p.pos, c.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
+      if (d < range + c.radius && (da < arc || d < 1)) { hurtAnimal(c, heavy || cm > 1 ? 2 : 1); any = true; }
+    }
+  }
+  if (any) { hitstop(fin ? .11 : heavy ? .09 : .055); if (fin) g.shake(.2); } // the finisher lands with a bigger stop
+  return any;
+};
+// what each animal takes to bring down (hits) and leaves behind; no EXP for a beast that never fights back (Roy)
+const HUNT = {
+  sheep: { hits: 2, loot: [['wool', 1, .9], ['raw_meat', 1, .5]], fur: ['#f2eee4', '#d8d2c4'] },
+  goat: { hits: 2, loot: [['goat_horn', 1, .8], ['raw_meat', 1, .5]], fur: ['#c8b8a0', '#8a7860'] },
+  deer: { hits: 3, loot: [['deer_hide', 1, .85], ['raw_meat', 1, .6]], fur: ['#a8763e', '#e8d8b8'] },
+  ox: { hits: 4, loot: [['raw_meat', 2, .9], ['raw_meat', 1, .5]], fur: ['#8a5a3a', '#6e462c'] },
+};
+function hurtAnimal(c, n) {
+  if (cheatOn(g, 'onehit')) n = 99; // code 1
+  const H = HUNT[c.kind];
+  c.hits = (c.hits || 0) + n; c.flee = 3.5;
+  audio.sfxPlay('hit', { vol: .6 });
+  g.fx.spawn(new THREE.Vector3(c.pos.x, c.pos.y + .6, c.pos.z), 8, { colors: [...H.fur, '#b0282c'], speed: 2.5, life: .4, gravity: 8 });
+  if (c.hits < H.hits) return;
+  g.fx.spawn(new THREE.Vector3(c.pos.x, c.pos.y + .5, c.pos.z), 22, { colors: H.fur, speed: 3, life: .7, gravity: 4, spread: .8 });
+  for (const [id, k, ch] of H.loot) if (Math.random() < ch) g.dropLoot(id, k, c.pos.x, c.pos.z);
+  g.quests?.onKill({ type: c.kind, pos: c.pos, animal: true });
+  c.dispose();
+}
+function hitEnemy(e, mul, heavy, from, extra = {}) {
+  const H = g.hero, W = H.W;
+  const { dmg, crit } = swingDamage(H, mul, Math.random, g.critBonus || 0, extra.skill ? skillBase(W) : undefined);
+  let amount = dmg;
+  // an old weapon dulls against monsters far above it (see weaponEdge); say so now and then
+  const edge = weaponEdge(W, e.level || 1); amount *= edge;
+  if (edge < .8 && !e.story && performance.now() > (g.weakHintAt || 0)) { g.weakHintAt = performance.now() + 60000; ui.toast(t(TX.weakWeapon), 5000); }
+  for (const s of W.specials || []) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { amount *= s.mult; audio.sfxPlay('proc_execute'); }
+  // code 1: her blows kill outright (a ward of the dead still holds: those fights are scripted around it)
+  if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
+  const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
+  g.fightAt = g.time; // she's fighting (see combatTick)
+  if (r !== true) return r;
+  H.mp = Math.min(H.maxMp, H.mp + 2);
+  const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
+  for (const s of W.specials || []) {
+    const roll = Math.random();
+    if (s.type === 'burn' && roll < s.chance) { e.addDot('burn', s.dps * (1 + (H.level - 1) * .05), s.dur); audio.sfxPlay('proc_burn'); }
+    else if (s.type === 'poison' && roll < s.chance) { e.addDot('poison', s.dps * (1 + (H.level - 1) * .05), s.dur, s.stacks); audio.sfxPlay('proc_poison'); }
+    else if (s.type === 'chill' && roll < s.chance) { e.slowBy(s.slow, s.dur); audio.sfxPlay('proc_chill'); g.fx.spawn(new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z), 6, { colors: ['#c8f6ff', '#ffffff'], speed: 2, life: .5 }); }
+    else if (s.type === 'stagger' && roll < s.chance && !e.T.noStagger) { e.state = 'stagger'; e.t = s.dur; audio.sfxPlay('proc_stagger'); }
+    else if (s.type === 'lifesteal') { g.player.hp += amount * s.pct; }
+    else if (s.type === 'mana') H.mp = Math.min(H.maxMp, H.mp + s.perHit);
+    else if (s.type === 'chain' && roll < s.chance) g.skillFx.chain(e, s.jumps, s.range, amount * s.mult);
+  }
+  return r;
+}
+g.hitEnemy = (e, mul, heavy, from, extra) => hitEnemy(e, mul, heavy, from, { ...extra, skill: true }); // skills.js: a skill's blow, weighed by skillBase
+
+g.onEnemyKilled = (e) => {
+  const H = g.hero;
+  if (e.exp && !e.noExp) giveExp(e.exp, e.pos);
+  for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
+  if (!e.story) {
+    H.kills = (H.kills || 0) + 1;
+    if (H.kills % 50 === 0 && H.kills <= 500) ui.toast(t(TX.wildGrows(Math.round((killGrowth(H.kills).hp - 1) * 100))), 5000);
+    rareDrop(e);
+  }
+  if (e.drop) for (const [id, n] of e.drop) g.dropLoot(id, n, e.pos.x, e.pos.z, true); // a boss's own spoils
+  g.quests?.onKill(e);
+  g.spawner?.onKilled(e);
+  e.onDeath?.(e);
+};
+// one kill in a thousand leaves an ancient relic, the thing the travelling traders want most (see the trader's shop)
+function rareDrop(e) {
+  if (Math.random() >= (g.dropRate ?? .001)) return;
+  const at = new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z);
+  g.fx.spawn(at, 60, { colors: ['#7af0dc', '#fff6d0', '#c07cff'], speed: 5, gravity: -2, life: 1.6, spread: 1.2 });
+  g.skillFx?.beam?.(e.pos, 1.4, '#7af0dc');
+  audio.sfxPlay('levelup'); ui.toast(t(TX.rareDrop), 5000);
+  g.dropLoot('relic', 1, e.pos.x, e.pos.z);
+}
+// a treasure map, opened in the satchel: it marks a cave whose chest is sure to hold something precious
+function readTreasureMap() {
+  const H = g.hero, p = g.player.pos, open = (c) => !g.flags['cave_' + c.id];
+  const caves = (g.caves || []).filter((c) => open(c) && c.id !== g.flags.tmap);
+  if (!caves.length) { ui.toast(t(L('המפה דהויה מדי. אי אפשר לקרוא אותה.', 'The map is too faded to read.')), 4000); return; }
+  // one far enough to be a journey, not the farthest in the world
+  caves.sort((a, b) => Math.abs(Math.hypot(a.x - p.x, a.z - p.z) - 900) - Math.abs(Math.hypot(b.x - p.x, b.z - p.z) - 900));
+  const c = caves[0];
+  H.takeItem('treasure_map', 1);
+  g.flags.tmap = c.id; c.kind = 'treasure';
+  markTreasure();
+  audio.sfxPlay('quest_done');
+  readOut([{ big: true, text: L('מפת אוצר', 'Treasure Map') }, L('קווי הדיו מובילים אל מערה בין הגבעות. ליד הפתח צויר סימן של תיבה. היא מסומנת עכשיו על המפה שלך.', 'The ink lines lead to a cave in the hills. A chest is drawn by its mouth. It is marked on your map now.')]);
+  autosave();
+}
+async function readOut(lines) { const prev = g.cutscene; await S.narrate(lines, { clear: true }); g.cutscene = prev; }
+function markTreasure() {
+  g.hiddenMarks = (g.hiddenMarks || []).filter((m) => m.id !== 'tmap');
+  const c = (g.caves || []).find((q) => q.id === g.flags.tmap);
+  if (!c || g.flags['cave_' + c.id]) { delete g.flags.tmap; return; }
+  c.kind = 'treasure';
+  g.hiddenMarks.push({ id: 'tmap', kind: 'quest', x: c.x, z: c.z, name: t(L('מערת האוצר', 'Treasure cave')), until: Infinity, known: true });
+}
+g.markTreasure = markTreasure;
+// an ancient scroll: one hint of what lies ahead, never the same twice
+const LORE = [
+  L('על מגן המתים: שום להב בידי בני חיים אינו חודר את הצל שעוטף את הגורגונה. רק רוחות שקמות מן העפר שוחקות אותו.', 'On the ward of the dead: no living blade pierces the shadow round the Gorgon. Only spirits risen from the dust wear it down.'),
+  L('באי שאין ממנו חזרה, שלושה מפתחות פותחים את הדרך: הרוח, הגאות והזיכרון.', 'On the Island of No Return, three keys open the way: the Wind, the Tide and the Memory.'),
+  L('בדלפי מדברים על כישוף שמקים את המתים לצדך. לא מלמדים אותו את מי שעוד לא ירדה אל השאול.', 'In Delphi they speak of a spell that raises the dead to your side. It is not taught to one who has not yet gone down to the Underworld.'),
+  L('שלושה כוחות עליונים מחכים לגיבורה: שבועת הנחש בתבאי, "קומו" בדלפי, וזעם האולימפוס בדיון.', 'Three great powers wait for a heroine: the Oath in Thebes, the Rising in Delphi, and the Wrath of Zeus in Dion.'),
+  L('מי שמביט לגורגונה בעיניים הופך לאבן. אבל בגן הפסלים, חלק מהפסלים עוד זוכרים איך קראו להם.', 'Whoever meets the Gorgon\'s eyes turns to stone. But in the garden of statues, some still remember their names.'),
+  L('הפסלים בגן של האי האחרון פונים כולם לאותו כיוון. אולי כדאי לבדוק למה.', 'The statues in the garden of the last island all face the same way. It may be worth finding out why.'),
+  L('המרכבה של הרוכב השחור נוסעת רק בדרכים שהשאול פותח לה. מה שהוא לוקח לא הולך לאיבוד. הוא נשמר.', 'The black knight\'s chariot rides only roads the Underworld opens for it. What it takes is not lost. It is kept.'),
+  L('ציור קיר עתיק במקדש של הגורגונה מספר איך היא הייתה פעם כוהנת. מי שמבינה את הסיפור מבינה גם את הקללה.', 'An old mural in the Gorgon\'s shrine tells how she was once a priestess. Whoever understands the story understands the curse.'),
+];
+function readScroll() {
+  const H = g.hero, read = new Set(g.flags.loreRead || []);
+  let i = LORE.findIndex((_, k) => !read.has(k)); if (i < 0) i = Math.floor(Math.random() * LORE.length);
+  read.add(i); g.flags.loreRead = [...read];
+  H.takeItem('lore_scroll', 1);
+  audio.sfxPlay('ui');
+  readOut([{ big: true, text: L('מגילה עתיקה', 'Ancient Scroll') }, LORE[i]]);
+  autosave();
+}
+const EXP_RATE = .7; // the owner asked for levels to come 30% slower
+function giveExp(n, pos) {
+  const H = g.hero; const before = H.level;
+  n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0))));
+  const up = H.gainExp(n);
+  if (pos) g.floatAt(pos, n, 'exp', 2.6);
+  if (up) {
+    ui.levelUp(H.level, TX.levelUpSub(H));
+    g.player.cheerT = 0; audio.sfxPlay('levelup');
+    g.fx.spawn(new THREE.Vector3(g.player.pos.x, g.player.pos.y + 1, g.player.pos.z), 40, { colors: ['#ffe08a', '#fff6d0', '#34d1bf'], speed: 4, gravity: -3, life: 1.2, spread: 1.4 });
+    const newly = [...Object.values(WEAPONS).filter((w) => H.weapons.includes(w.id)), ...Object.values(GEAR).filter((x) => H.gearOwned.includes(x.id))]
+      .filter((w) => w.minLevel > before && w.minLevel <= H.level);
+    if (newly.length) ui.toast(t(TX.canWield(newly.map((w) => t(w.name)).join(', '))), 5000);
+    autosave();
+  }
+  syncHud(true);
+}
+g.giveExp = giveExp;
+// items, weapons and skills reach the satchel through here
+function give(id, n = 1, quiet = false) {
+  const H = g.hero;
+  if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
+  if (WEAPONS[id]) {
+    if (!H.addWeapon(id)) return;
+    if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: WEAPONS[id].name, icon, rarity: WEAPONS[id].rarity, id })).catch(() => ui.itemGet({ name: WEAPONS[id].name, rarity: WEAPONS[id].rarity, id }));
+    if (!quiet && H.canWield(id) && WEAPONS[id].tier > H.W.tier) ui.toast(t(TX.equipHint), 4500);
+  } else if (GEAR[id]) {
+    if (!H.addGear(id)) return;
+    if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: GEAR[id].name, icon, rarity: GEAR[id].rarity, id })).catch(() => ui.itemGet({ name: GEAR[id].name, rarity: GEAR[id].rarity, id }));
+    if (!quiet) ui.toast(t(TX.gearHint), 4500);
+  } else if (ITEMS[id]) {
+    H.addItem(id, n);
+    if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: ITEMS[id].name, icon, rarity: 'common', count: n, id })).catch(() => ui.itemGet({ name: ITEMS[id].name, count: n, id }));
+    g.quests?.onItem(id);
+  }
+  syncHud(true); autosave();
+}
+g.give = give;
+g.learnSkill = (id, quiet) => {
+  if (!g.hero.learn(id)) return;
+  if (!quiet) {
+    audio.sfxPlay('levelup');
+    iconFor(id).then((icon) => ui.itemGet({ name: SKILLS[id].name, icon, rarity: 'epic', id })).catch(() => {});
+    const slot = g.hero.slots.indexOf(id);
+    ui.toast(t(TX.skillLearned(SKILLS[id], slot >= 0 ? 'QERFXZ'[slot] : null)), 6500);
+  }
+  syncHud(true); autosave();
+};
+
+// ---------------- interactions ----------------
+// {pos, label, r, h, onUse, cond, kind, key}; returns the handle
+g.addInteract = (it) => { it.r = it.r || 2.4; g.interactables.push(it); return it; };
+g.removeInteract = (it) => { const i = g.interactables.indexOf(it); if (i >= 0) g.interactables.splice(i, 1); };
+
+// ---------------- camera ----------------
+const camOff = new THREE.Vector3();
+function camDist() {
+  const z = g.cam.zoom * g.cam.autoZoom * (g.cam.kick || 1);
+  const hv = Math.max(18 * z, 10.5 * z / R.aspect);
+  return hv / 2 / Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2));
+}
+function camOffset(yaw) {
+  const d = camDist(), p = g.cam.pitch;
+  return camOff.set(Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d);
+}
+function followTarget() {
+  const p = g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos;
+  g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
+  g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
+}
+function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; }
+g.snapCam = snapCam;
+function cameraInput(dt) {
+  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // the default view is as far out as it goes
+  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
+  g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
+  g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
+}
+
+// ---------------- objective markers ----------------
+let markers = null;
+const MARK_COL = { quest: '#ffd24a', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff' };
+const ROLE_MARK = { villager: 1, elder: 1, smith: 1, fisher: 1, shepherd: 1, merchant: 1 };
+function buildMarkers() {
+  // the goal: a soft glow on the ground with a slow ripple, and a small arrow at head height bobbing over it
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,226,140,.95)'); gr.addColorStop(.45, 'rgba(255,200,80,.45)'); gr.addColorStop(1, 'rgba(255,190,60,0)');
+  cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
+  const glowTex = new THREE.CanvasTexture(cv);
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), glowMat); glow.rotation.x = -Math.PI / 2; glow.position.y = .07;
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#ffd77a', transparent: true, opacity: .55, depthWrite: false, fog: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1.02, 40), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = .08;
+  // a chunky down-pointing arrow: a flat triangle head on a short shaft, lit from inside so it reads at night
+  const arrowMat = mat('#ffc23a', { emissive: '#8a5a00' });
+  const gold = new THREE.Group(), head = new THREE.Mesh(new THREE.ConeGeometry(.3, .42, 4), arrowMat);
+  head.rotation.x = Math.PI; head.position.y = -.2; const shaft = new THREE.Mesh(new THREE.BoxGeometry(.14, .34, .14), arrowMat); shaft.position.y = .17;
+  gold.add(head, shaft); gold.position.y = 2.6;
+  const grp = new THREE.Group(); grp.add(gold, glow, ring); grp.visible = false; g.scene.add(grp);
+  // the little marks over people and things she can talk to or use
+  const small = [];
+  for (let i = 0; i < 14; i++) {
+    const s = new THREE.Group(), m = mat('#7ff0e2', { basic: true, fog: false });
+    const h = new THREE.Mesh(new THREE.ConeGeometry(.13, .2, 4), m); h.rotation.x = Math.PI; const b = new THREE.Mesh(new THREE.BoxGeometry(.07, .14, .07), m); b.position.y = .15;
+    s.add(h, b); s.material = m; s.visible = false; g.scene.add(s); small.push(s);
+  }
+  markers = { grp, gold, glow, glowMat, ring, ringMat, small };
+}
+// a side quest V chose to follow takes the arrow; otherwise the story keeps it
+function objectiveTarget() { if (g.quests?.tracking) return g.quests.markTarget(); return g.markTarget || null; }
+function updateMarkers(dt) {
+  if (!markers) return;
+  const p = g.player;
+  const show = !g.cutscene && g.state === 'play' && p && !p.dead;
+  const tgt = show ? objectiveTarget() : null;
+  const dist = tgt ? Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z) : 0;
+  const near = tgt && dist < 2.2;
+  markers.grp.visible = !!tgt && !near && dist < 90;
+  if (tgt) {
+    markers.grp.position.set(tgt.x, g.world.ground(tgt.x, tgt.z), tgt.z);
+    markers.gold.position.y = 2.7 + Math.abs(Math.sin(g.time * 2.6)) * .35;
+    markers.gold.rotation.y += dt * 1.4;
+    markers.glowMat.opacity = .55 + Math.sin(g.time * 2.2) * .15;
+    const k = (g.time * .6) % 1; markers.ring.scale.setScalar(.35 + k * .9); markers.ringMat.opacity = .5 * (1 - k);
+  }
+  const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < 26 && it.kind !== 'quiet') : [];
+  // everyone she can talk to wears a mark: gold with a quest, the town trades in their own colours, the rest pale
+  if (show) {
+    const folk = [];
+    for (const v of g.villagers.values()) {
+      if (v.hidden || !v.rig.root.visible) continue;
+      const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z);
+      if (v.badge && !v.questMark) continue; // the town trades wear their own badge (poi.js)
+      if (d < (v.questMark || SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([v.questMark ? 0 : SHOP_ROLES.has(v.role) ? 1 : 2, d, v]);
+    }
+    folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, , v] of folk) { if (close.length >= markers.small.length) break; close.push({ pos: v.pos, h: 2.55 * (v.rig.s?.scale || 1), kind: v.questMark ? 'quest' : v.role }); }
+  }
+  markers.small.forEach((s, i) => {
+    const it = close[i];
+    s.visible = !!it && !(tgt === it?.pos && !near);
+    if (it) { s.position.set(it.pos.x, (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5) + Math.sin(g.time * 4 + i) * .1, it.pos.z); s.rotation.y += dt * 2.5; s.material.color.set(MARK_COL[it.kind] || (it.kind in ROLE_MARK ? '#f2ede2' : '#7ff0e2')); s.scale.setScalar(it.kind in ROLE_MARK ? .8 : 1); }
+  });
+  // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
+  // by V one last time and flies into the minimap (guide 2), whose gold star leads from then on
+  if (near && tgt && !g.flags.guide) g.flags.guide = 1;
+  const a = ui.objArrow, gd = g.flags.guide || 0;
+  if (!tgt || near || gd >= 2 || guideFlying) { a.classList.add('hidden'); return; }
+  R.camera.updateMatrixWorld();
+  projV.set(tgt.x, (p.pos.y) + 1.2, tgt.z);
+  // behind = behind the camera itself. (projV.z > 1 also flags goals past the far plane, which flipped the pointer of a far
+  // goal, such as after a respawn, to point straight down)
+  const behind = projT.copy(projV).applyMatrix4(R.camera.matrixWorldInverse).z > 0;
+  projV.project(R.camera);
+  let x = projV.x, y = projV.y;
+  if (behind) { x = -x; y = -y; }
+  const W = innerWidth, H = innerHeight;
+  if (gd === 1) {
+    if (ui.mapOpen) { a.classList.add('hidden'); return; }
+    const v = projT.set(p.pos.x, p.pos.y + 1.2, p.pos.z).project(R.camera), vx = (v.x * .5 + .5) * W, vy = (-v.y * .5 + .5) * H;
+    const k = behind ? 1e3 : 1, ang = Math.atan2((-y * k * .5 + .5) * H - vy, (x * k * .5 + .5) * W - vx);
+    const sx = THREE.MathUtils.clamp(vx + Math.cos(ang) * 110, 70, W - 70), sy = THREE.MathUtils.clamp(vy + Math.sin(ang) * 110, 90, H - 130);
+    g.flags.guide = 2; guideFlying = true; a.classList.add('hidden');
+    ui.guideFly(sx, sy, ang).then(() => { guideFlying = false; ui.toast(t(GUIDE_TOAST), 6500); });
+    return;
+  }
+  if (!behind && Math.abs(x) < .9 && (y > 0 ? y < .86 : y > -.62)) { a.classList.add('hidden'); return; }
+  // pinned to the screen edge, and kept above the skill bar
+  const m = Math.max(Math.abs(x) / .86, Math.abs(y) / (y > 0 ? .68 : .58)); x /= m; y /= m;
+  a.style.left = (x * .5 + .5) * W + 'px'; a.style.top = (-y * .5 + .5) * H + 'px';
+  a.style.setProperty('--a', Math.atan2(-y * H, x * W).toFixed(3) + 'rad');
+  const dl = dist > 30 ? t(L(`${Math.round(dist)} מ'`, `${Math.round(dist)}m`)) : '';
+  if (a.lastChild.textContent !== dl) a.lastChild.textContent = dl;
+  a.classList.remove('hidden');
+}
+let guideFlying = false;
+const projT = new THREE.Vector3();
+const GUIDE_TOAST = L('מעכשיו <b>כוכב הזהב במפה הקטנה</b> מראה את הדרך. כשהיעד רחוק, הכוכב מחכה על שפת המפה ומצביע אליו.',
+  'From now on <b>the gold star on the minimap</b> shows the way. When the goal is far off, it waits on the rim, pointing toward it.');
+g.guideTarget = () => objectiveTarget();
+
+// ---------------- how to play ----------------
+let howOpen = null;
+function showHowTo() {
+  return new Promise((res) => {
+    const list = input.touch ? TX.howTouch : TX.howDesk;
+    const items = list.map(([k, d]) => `<li><b>${t(k)}</b><span>${t(d)}</span></li>`).join('');
+    const was = g.paused; g.paused = true;
+    const o = ui.overlay('howto', `<h2>${t(UI.howTitle)}</h2><ul>${items}</ul><p class="help">${t(TX.howObj)}</p><button class="slab" data-a="go">${t(UI.howGo)}</button>`);
+    const go = () => {
+      if (!howOpen) return; howOpen = null;
+      audio.sfxPlay('ui'); ui.closeOverlay('howto'); g.paused = was; clock.getDelta(); clearEdges(); save({ howSeen: true }); res();
+    };
+    howOpen = go;
+    o.querySelector('[data-a=go]').onclick = go;
+    setTimeout(() => o.querySelector('button').focus(), 30);
+  });
+}
+
+// ---------------- script API (the story and quests use this) ----------------
+const S = {
+  wait: (sec) => new Promise((res) => g.waiters.push({ t: sec, res })),
+  until: (fn) => new Promise((res) => g.waiters.push({ fn, res })),
+  say: async (who, line) => { const prev = g.cutscene; g.cutscene = true; await ui.say(who, line); g.cutscene = prev; },
+  talk: async (lines) => { const prev = g.cutscene; g.cutscene = true; for (const [w, l] of lines) await ui.say(w, l); g.cutscene = prev; },
+  choose: async (who, line, opts) => { const prev = g.cutscene; g.cutscene = true; const r = await ui.choose(who, line, opts); g.cutscene = prev; return r; },
+  narrate: async (lines, o) => { g.cutscene = true; await ui.narrate(lines, o); },
+  card: (a, b) => ui.card(a, b),
+  objective: (txt) => ui.objective(txt),
+  toast: (html, ms) => ui.toast(t(html), ms),
+  howTo: async () => { if (g.howShown) return; g.howShown = true; await showHowTo(); },
+  near: (pos, r = 2.5) => g.player && Math.hypot(g.player.pos.x - pos.x, g.player.pos.z - pos.z) < r,
+  reach: async (pos, r = 2.5) => { g.markTarget = pos; await S.until(() => S.near(pos, r) && !g.player.dead); g.markTarget = null; g.flags.guide ||= 1; },
+  goTo: async (pos, cond) => { g.markTarget = pos; await S.until(cond); g.markTarget = null; g.flags.guide ||= 1; },
+  interact: (pos, label, r = 2.4, h, kind) => new Promise((res) => {
+    const it = g.addInteract({ pos, label, r, h, kind: kind || 'story', onUse: () => { g.removeInteract(it); res(); } });
+  }),
+  // a fight that retries from a checkpoint if V falls, and never holds the story up (flow.js); `this` is the story's
+  // view of this API (chapter 3 wraps it)
+  fight(spawns, opts = {}) { return storyFight(g, this, spawns, opts); },
+  speaker: (name, rig, animate) => { g.speakers[name] = rig; if (animate) g.extraRigs.push({ rig, anim: { moving: false } }); },
+  ally: (rig, x, z) => { const a = new Ally(g, rig, x, z); g.allies.push(a); return a; },
+  npc: (name, rig, pos, facing = 0) => {
+    rig.root.position.set(pos.x, g.world.ground(pos.x, pos.z), pos.z); rig.root.rotation.y = facing; g.scene.add(rig.root);
+    const n = { rig, pos: rig.root.position, facing, anim: { moving: false }, name };
+    g.npcs[name] = n; g.speakers[name] = rig; return n;
+  },
+  removeNpc: (name) => { const n = g.npcs[name]; if (!n) return; n.rig.root.removeFromParent(); delete g.npcs[name]; delete g.speakers[name]; },
+  walk: (who, to, speed = 4) => new Promise((res) => {
+    const a = who; const target = new THREE.Vector3(to.x, 0, to.z);
+    const u = { fn: (dt) => {
+      const d = Math.hypot(target.x - a.pos.x, target.z - a.pos.z);
+      if (d < .15) { if (a.anim) a.anim.moving = false; res(); return false; }
+      const ang = Math.atan2(target.x - a.pos.x, target.z - a.pos.z);
+      const st = Math.min(d, speed * dt); a.pos.x += Math.sin(ang) * st; a.pos.z += Math.cos(ang) * st;
+      a.pos.y = g.world.ground(a.pos.x, a.pos.z) + (a.yOff || 0);
+      if (a.rig) a.rig.root.rotation.y = ang; a.facing = ang; if (a.anim) { a.anim.moving = true; a.anim.speed = speed / 5; }
+      return true;
+    } };
+    a.walkTarget = true; g.updaters.push(u);
+  }).then(() => { who.walkTarget = false; }),
+  face: (who, target) => { const ang = Math.atan2(target.x - who.pos.x, target.z - who.pos.z); who.facing = ang; if (who.rig) who.rig.root.rotation.y = ang; },
+  camTo: (pos, look, k = 2) => { g.cam.mode = 'manual'; g.cam.locked = false; g.cam.tPos.copy(pos); g.cam.tLook.copy(look); g.cam.k = k; },
+  camFollow: (k = 4) => { g.cam.mode = 'follow'; g.cam.locked = false; g.cam.k = k; },
+  ground: (x, z) => g.world.ground(x, z),
+  fade,
+  flash: (v, c) => g.flash(v, c),
+  shake: (s) => g.shake(s),
+  every: (fn) => g.updaters.push({ fn }),
+  music: (n) => { g.musicAuto = !n; if (n) audio.play(n); else audio.play(null); },
+  sfx: (n, o) => audio.sfxPlay(n, o), // o: { vol, delay, pan }, e.g. a far-off boom
+  setCutscene: (v) => { g.cutscene = v; },
+  fx: (pos, n, o) => g.fx.spawn(pos, n, o),
+  get g() { return g; },
+  V3: (x, y, z) => new THREE.Vector3(x, y, z),
+  THREE,
+  isTouch: () => input.touch,
+  give: (id, n) => give(id, n),
+  learn: (id) => g.learnSkill(id),
+  exp: (n) => giveExp(n, g.player.pos),
+};
+g.S = S;
+
+// ---------------- HUD sync ----------------
+let hudKey = '';
+function syncHud(force) {
+  const H = g.hero, p = g.player; if (!H || !p) return;
+  const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
+  if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
+  ui.setPotions({ hp: H.count('potion_hp'), mp: H.count('potion_mp') });
+  ui.setSkills(H.slots.map((id, i) => {
+    if (!id) return null; const s = SKILLS[id]; const cd = H.cds[id] || 0;
+    const blocked = !meetsNeeds(s, H.W.style);
+    return { key: 'QERFXZ'[i], id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked };
+  }));
+  if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
+  if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
+}
+g.syncHud = syncHud;
+// Ctrl is the speed key now, and the browser keeps Ctrl+W for itself: save, and ask before the tab closes mid-game
+window.addEventListener('beforeunload', (e) => { if (g.state !== 'play' || g.leaving) return; try { g.autosave?.(); } catch {} if (/Electron/.test(navigator.userAgent)) return; e.preventDefault(); e.returnValue = ''; }); // (the desktop app would just refuse to close: it only saves)
+g.onNoStamina = () => { ui.staminaFlash?.(); };
+const skillIcons = {};
+for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] = u; }).catch(() => {});
+
+// ---------------- player death ----------------
+g.onPlayerDeath = async () => {
+  if (g.deathHook) { const h = g.deathHook; g.deathHook = null; h(); return; } // a death the story has plans for
+  g.cutscene = true; await sleep(900);
+  audio.play('fate');
+  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p><button class="slab" data-a="retry">${t(TX.rise)}</button>`);
+  o.querySelector('[data-a=retry]').onclick = async () => {
+    audio.sfxPlay('ui'); ui.closeOverlay('gameover');
+    await fade(1, .5);
+    const p = g.player, H = g.hero;
+    H.hp = H.maxHp; H.mp = H.maxMp; p.dead = false; p.inv = 2;
+    if (!g.storyFight) {
+      for (const e of g.enemies) if (!e.story) e.dispose();
+      g.enemies = g.enemies.filter((e) => !e.dead);
+      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.checkpoint || T.PLACES.elaia;
+      teleport(c.x, c.z);
+    }
+    g.respawned = true; g.cutscene = false; g.musicAuto = true;
+    syncHud(true); fade(0, .8);
+  };
+  o.querySelector('button').focus();
+};
+g.onPlayerHurt = () => { g.fightAt = g.time; syncHud(); };
+
+// ---------------- in a fight, in town, and the left-Ctrl speed-up ----------------
+// g.inCombat: a monster within 18 m is after V (hunting, winding up, striking, shooting, charging), a story fight is on,
+// or she struck or took a blow in the last 4 s. Running costs stamina only then (entities.js), the left-Ctrl speed-up waits it
+// out, and anything else may read it. g.townPeace: she is inside a town's walls (or a temple) with nothing after her:
+// her weapons stay slung and there are no blows and no skills (Roy). g.timeK: how fast the game runs (left Ctrl: x1.5 out of a fight).
+const COMBAT_R = 18, COMBAT_HOLD = 4, FAST_K = 1.5, CALM_STATES = new Set(['idle', 'return', 'spawn', 'patrol', 'lurk']);
+g.inCombat = false; g.townPeace = false; g.timeK = 1;
+function combatTick(rdt) {
+  const p = g.player; if (!p || g.state !== 'play') return;
+  let hunted = false;
+  for (const e of g.enemies) {
+    if (e.dead || e.frozen || CALM_STATES.has(e.state)) continue;
+    if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < (e.boss ? 45 : COMBAT_R)) { hunted = true; break; }
+  }
+  g.inCombat = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  const W = g.world, inTown = W.realm ? W.realm.kind === 'temple' : !!g.townAt?.(p.pos.x, p.pos.z);
+  g.townPeace = inTown && !hunted && !g.storyFight;
+  const want = g.fast && !g.inCombat ? FAST_K : 1;
+  g.timeK += (want - g.timeK) * Math.min(1, rdt * 6); if (Math.abs(want - g.timeK) < .01) g.timeK = want; // eases in and out over a moment
+  ui.setFast?.(g.fast ? (want > 1 ? 'on' : 'held') : null);
+}
+function toggleFast() {
+  g.fast = !g.fast; audio.sfxPlay('ui');
+  ui.toast(t(g.fast ? L('מהירות x1.5 (לא בזמן קרב). לחצי על Ctrl השמאלי כדי לכבות.', 'Speed x1.5 (never during a fight). Left Ctrl to turn it off.') : L('מהירות רגילה', 'Normal speed')), 2600);
+}
+let peaceT = 0; // the "no fighting in town" note, now and then
+function peaceHint() { if (g.time < peaceT) return; peaceT = g.time + 8; ui.toast(t(L('בעיר, הנשק נשאר על הגב.', 'In town, your weapons stay on your back.')), 2600); }
+
+// ---------------- teleport / fast travel ----------------
+async function teleport(x, z, o = {}) {
+  const p = g.player;
+  if (p.mounted) g.vehicles.dismount(true);
+  if (p.boat) g.vehicles.leaveBoat(true);
+  p.pos.set(x, 0, z);
+  if (o.realm !== undefined) { /* handled by portals */ }
+  g.world.preload(x, z);
+  p.snapGround(); snapCam();
+  for (const a of g.allies) { a.pos.set(x + 1.5, 0, z + 1); a.snapGround(); }
+  g.spawner?.reset();
+}
+g.teleport = teleport;
+
+// ---------------- saving ----------------
+let saveT = 0;
+function autosave() {
+  if (!g.hero || g.state !== 'play' || g.noSave) return;
+  const p = g.player;
+  save({
+    v: 2, wh: T.HALF, lang: LANG, pos: g.world.realm ? g.realmReturn : [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
+    hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
+    quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
+    fog: g.map?.fogState(), checkpoint: g.checkpoint ? [g.checkpoint.x, g.checkpoint.z] : null, music: audio.musicOn, sfx: audio.sfxOn,
+  });
+}
+g.autosave = autosave;
+
+// ---------------- discovery ----------------
+function checkDiscovery() {
+  const p = g.player.pos;
+  for (const [k, pl] of Object.entries(T.PLACES)) {
+    if (g.discovered.has(k) || pl.x == null) continue;
+    const r = Math.max(pl.r || 40, 45);
+    if (Math.hypot(p.x - pl.x, p.z - pl.z) < r) {
+      g.discovered.add(k); ui.discover(pl.name, pl.sub || TX.kindName(pl.kind));
+      giveExp(pl.kind === 'landmark' ? 40 + g.hero.level * 4 : 25 + g.hero.level * 3, null);
+      g.quests?.onDiscover(k); autosave();
+    }
+  }
+}
+
+// ---------------- main loop ----------------
+const clock = new THREE.Clock();
+const raycaster = new THREE.Raycaster(); const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
+let touchUI = null;
+function aimPoint() {
+  if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
+  if (!input.mouseMoved) return null;
+  ndc.set(input.mx / innerWidth * 2 - 1, -(input.my / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, R.camera);
+  groundPlane.constant = -g.player.pos.y;
+  return raycaster.ray.intersectPlane(groundPlane, aimPt) ? aimPt : null;
+}
+// screen-relative stick/WASD -> world direction for the current camera yaw
+function worldMove() {
+  const mv = moveVector(), y = g.cam.yawCur;
+  return { x: Math.cos(y) * mv.x + Math.sin(y) * mv.y, y: -Math.sin(y) * mv.x + Math.cos(y) * mv.y };
+}
+g.worldMove = worldMove;
+
+function usePotion(kind) {
+  const H = g.hero, p = g.player, id = kind === 'hp' ? 'potion_hp' : 'potion_mp';
+  if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
+  if (kind === 'hp' && H.hp >= H.maxHp) return; if (kind === 'mp' && H.mp >= H.maxMp) return;
+  H.takeItem(id); p.drinkT = 0; p.anim.drinkColor = kind === 'hp' ? '#d42a36' : '#2f6dff';
+  audio.sfxPlay(audio.has?.('potion') === false ? 'pickup' : 'potion');
+  const r = ITEMS[id].restore;
+  setTimeout(() => {
+    if (kind === 'hp') { const v = H.maxHp * r.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
+    else { H.mp = Math.min(H.maxMp, H.mp + H.maxMp * r.mp); }
+    g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 14, { colors: kind === 'hp' ? ['#ff6a6a', '#ffd0d0'] : ['#6aa0ff', '#d0e0ff'], speed: 2, gravity: -3, life: .8 });
+    // the potion takes hold: a coloured ring at her feet and motes spiralling up her body
+    g.skillFx?.ring(p.pos, { r0: .3, r1: 1.8, color: kind === 'hp' ? '#ff6a7a' : '#6aa0ff', life: .6 });
+    for (let i = 0; i < 3; i++) setTimeout(() => g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + .3 + i * .5, p.pos.z), 8, { colors: kind === 'hp' ? ['#ff8a8a', '#ffffff'] : ['#8ab8ff', '#ffffff'], speed: 1.2, gravity: -4, life: .7, spread: .6 }), i * 120);
+    syncHud(true);
+  }, 760);
+  syncHud(true);
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  let dt = Math.min(clock.getDelta(), 1 / 20);
+  if (howOpen && consume('advance')) howOpen();
+  ui.update();
+  if (g.state === 'title') { titleUpdate(dt); R.render(g.scene); return; }
+  if (g.state === 'loading') { R.render(g.scene); return; }
+  if (consume('pause') && g.state === 'play' && !howOpen) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else togglePause(); }
+  if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
+  if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
+  if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
+  g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
+  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
+  if (stopT > 0) { stopT -= dt; dt *= .05; }
+  combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
+  g.time += dt;
+
+  for (let i = g.waiters.length - 1; i >= 0; i--) {
+    const w = g.waiters[i];
+    if (w.fn ? w.fn() : (w.t -= dt) <= 0) { g.waiters.splice(i, 1); w.res(); }
+  }
+  for (let i = g.updaters.length - 1; i >= 0; i--) if (g.updaters[i].fn(dt) === false) g.updaters.splice(i, 1);
+
+  cameraInput(dt);
+  const p = g.player, H = g.hero;
+  lifeSigns(p);
+  // cooldowns tick even in cutscenes
+  for (const k in H.cds) H.cds[k] = Math.max(0, H.cds[k] - dt);
+  if (p) {
+    let ctl = null;
+    const free = !g.cutscene && !p.dead;
+    if (free) {
+      ctl = { move: worldMove(), attack: consume('attack'), dodge: consume('dodge'), block: input.blockHeld, aim: aimPoint(),
+        sprint: input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
+      if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
+      if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
+      for (let i = 0; i < 6; i++) if (consume('skill' + i)) { const id = H.slots[i]; if (g.townPeace) { if (id) peaceHint(); } else if (id && !p.mounted && !p.swimming && !p.rig.unarmed) { p.drag?.letGo?.(); castSkill(g, id); } }
+      if (consume('potion0')) usePotion('hp');
+      if (consume('potion1')) usePotion('mp');
+      if (consume('whistle')) g.vehicles.whistle();
+      // interactions: nearest available
+      let shown = null, sd = Infinity;
+      for (const it of g.interactables) {
+        if (it.hidden || (it.cond && !it.cond())) continue;
+        const d = Math.hypot(p.pos.x - it.pos.x, p.pos.z - it.pos.z);
+        if (d < it.r && d < sd) { shown = it; sd = d; }
+      }
+      const vehPrompt = !shown ? g.vehicles.prompt() : null;
+      const label = shown ? shown.label : vehPrompt?.label;
+      ui.prompt(label ? (input.touch ? '' : '[T] ') + t(typeof label === 'function' ? label() : label) : null);
+      if (touchUI) touchUI.use.classList.toggle('hidden', !label);
+      if (consume('interact')) {
+        if (shown) { ui.prompt(null); shown.onUse?.(shown); }
+        else if (vehPrompt) vehPrompt.use();
+      }
+    } else { ui.prompt(null); if (touchUI) touchUI.use.classList.add('hidden'); }
+    ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
+    if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
+    if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
+    else p.update(dt, ctl);
+  }
+  for (const k of ['attack', 'dodge', 'interact', 'skill0', 'skill1', 'skill2', 'skill3', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
+  // far wild monsters think four times less often
+  for (const e of g.enemies) {
+    if (e.wild && Math.abs(e.pos.x - p.pos.x) + Math.abs(e.pos.z - p.pos.z) > 75) { e._acc = (e._acc || 0) + dt; if ((e._f = (e._f || 0) + 1) % 4) continue; e.update(Math.min(.2, e._acc)); e._acc = 0; }
+    else e.update(dt);
+  }
+  if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
+  g.proj.update(dt);
+  // weapons go on her back while she swims, and while she talks (or a scene plays) with no monster about
+  {
+    const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
+    const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger));
+  }
+  // actors push each other apart
+  const actors = [p, ...g.allies, ...g.enemies];
+  for (let i = 0; i < actors.length; i++) for (let j = i + 1; j < actors.length; j++) {
+    const a = actors[i], b = actors[j]; if (!a || !b || a.mounted || a.boat) continue;
+    const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
+    if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
+    const d = Math.hypot(dx, dz), m = a.radius + b.radius;
+    if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; } b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
+  }
+  for (const a of g.allies) a.update(dt);
+  for (const c of g.critters) c.update(dt);
+  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); animateRig(n.rig, dt, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
+  for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
+  g.pickups = g.pickups.filter((h) => h.update(dt));
+  g.fx.update(dt);
+  g.cfx.update(dt, R.camera);
+  g.skillFx.update(dt, R.camera);
+  g.vehicles.update(dt);
+  g.poi?.update?.(dt);
+  faceTalk(dt);
+  g.portals.update(dt);
+  g.quests.update(dt);
+  if (!g.cutscene) g.spawner.update(dt);
+  g.roamers?.update(dt);
+  g.knights?.update(dt);
+  g.vistas_?.update(dt);
+  g.encounters?.update(dt);
+  g.interiors?.update(dt);
+  g.giants?.update(dt);
+
+  // camera
+  const k = 1 - Math.exp(-g.cam.k * dt);
+  const dc = g.cam.mode === 'follow' && p ? dialogCam(p) : null;
+  if (dc) {
+    const kk = 1 - Math.exp(-6 * dt); g.cam.locked = false;
+    g.cam.pos.lerp(dc, kk); g.cam.look.lerp(dcL, kk);
+  } else if (g.cam.mode === 'follow' && p) {
+    followTarget();
+    if (g.cam.locked) {
+      g.cam.look.lerp(g.cam.tLook, 1 - Math.exp(-9 * (g.cheatSpeed || 1) * dt)); // keeps up with the speed cheat
+      g.cam.pos.copy(g.cam.look).add(camOffset(g.cam.yawCur));
+    } else {
+      g.cam.pos.lerp(g.cam.tPos, k); g.cam.look.lerp(g.cam.tLook, k);
+      if (g.cam.pos.distanceTo(g.cam.tPos) < .4 && g.cam.look.distanceTo(g.cam.tLook) < .2) g.cam.locked = true;
+    }
+  } else { g.cam.pos.lerp(g.cam.tPos, k); g.cam.look.lerp(g.cam.tLook, k); }
+  talkFrame(dt, !!dc);
+  R.camera.position.copy(g.cam.pos);
+  if (TF.w > .002 && Math.abs(TF.back) > .01) { // backing off for a talk shot rises a little as it goes, and never under the ground
+    tfE.subVectors(g.cam.pos, TF.c).normalize(); if (TF.back > 0 && tfE.y < .2) { tfE.y = .2; tfE.normalize(); }
+    const cp = R.camera.position.addScaledVector(tfE, TF.back * TF.w), gy = g.world.ground(cp.x, cp.z) + 1.2;
+    if (cp.y < gy) cp.y = gy;
+  }
+  if (TF.w > .002 && Math.abs(TF.yaw) > .001) { // round them, clear of what was in the way
+    R.camera.position.sub(TF.c).applyAxisAngle(UP, TF.yaw * TF.w).add(TF.c);
+    const gy = g.world.ground(R.camera.position.x, R.camera.position.z) + 1.2; if (R.camera.position.y < gy) R.camera.position.y = gy;
+  }
+  if (TF.w > .002 && TF.aw > .002) R.camera.position.lerp(TF.ap, TF.aw * TF.w); // (round in front of a giant's face)
+  if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
+  R.camera.lookAt(TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : g.cam.look);
+  const cd = R.camera.position.distanceTo(g.cam.look);
+  g.weather?.update(dt);
+  const wet = g.world.realm ? 0 : g.world.sky.rain || 0; // rain pulls the haze in
+  g.scene.fog.near = cd + (g.world.realm?.fogNear ?? 14 - wet * 6); g.scene.fog.far = cd + (g.world.realm?.fogFar ?? 75 - wet * 28);
+  R.post.uniforms.fogN.value = g.scene.fog.near + (g.scene.fog.far - g.scene.fog.near) * .35; R.post.uniforms.fogF.value = g.scene.fog.far * .97;
+  // the world streams around the focus point (the camera target)
+  g.world.update(dt, g.cam.look, R.camera, g.time);
+  cheatTick(g);
+  R.post.uniforms.sat.value = LOOK.sat - g.world.sky.night * .22;
+  updateMarkers(dt);
+  ambience(dt);
+
+  // periodic: discovery, HUD, minimap, autosave
+  g.tick = (g.tick || 0) + 1;
+  if (g.tick % 10 === 0 && p && !g.world.realm) checkDiscovery();
+  syncHud();
+  if (g.tick % 4 === 0) g.map.drawMinimap(p.pos, p.facing, g.world.realm);
+  if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
+  if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
+  saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
+
+  g.flashV = Math.max(0, g.flashV - dt * 2.5); g.hurtV = Math.max(0, g.hurtV - dt * 1.7);
+  R.post.uniforms.hurt.value = g.hurtV;
+  if (g.fadeV < g.fadeTarget) g.fadeV = Math.min(g.fadeTarget, g.fadeV + dt * g.fadeSpeed); else g.fadeV = Math.max(g.fadeTarget, g.fadeV - dt * g.fadeSpeed);
+  R.post.uniforms.flash.value = g.flashV; R.post.uniforms.fade.value = g.fadeV;
+  R.render(g.scene);
+  renderPortrait();
+}
+
+// ---------------- music and ambient sound follow the place and the hour ----------------
+let ambT = 0;
+function ambience(dt) {
+  ambT -= dt; if (ambT > 0) return; ambT = .5;
+  const p = g.player; if (!p) return;
+  const w = g.world, sky = w.sky, night = sky.night > .5;
+  const fighting = g.enemies.some((e) => e.state === 'chase' || e.state === 'windup' || e.state === 'attack');
+  if (g.musicAuto !== false) {
+    let song = night ? 'overworld_night' : 'overworld_day';
+    const bio = w.biomeAt(p.pos.x, p.pos.z);
+    if (w.realm) song = w.realm.music || 'underworld';
+    else if (p.boat) song = 'sea';
+    else if (g.inTown) song = 'town';
+    else if (p.pos.y > 60 || bio === T.B.SNOW) song = 'mountain';
+    // every monster type has its own theme and the strongest type in the fight plays (round 15; an elite counts as a strong one of its type)
+    if (fighting) song = battleSong(g.enemies.filter((e) => !e.dead && (e.state === 'chase' || e.state === 'windup' || e.state === 'attack')), p.pos, g.time);
+    if (song !== g.song) { g.song = song; audio.play(song); g.mAge = 0; }
+  }
+  // each piece starts strong, sinks slowly into the background, and swells again when monsters come close
+  g.mAge = (g.mAge || 0) + .5;
+  const near = g.enemies.some((e) => !e.dead && e.state !== 'spawn' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < (e.state === 'idle' ? 14 : 24));
+  if (near || fighting) g.mAge = Math.min(g.mAge, 8);
+  // when nothing is happening the music steps well back (a fifth of full) so steps, wind, rain and water carry the
+  // mood; a fight, a boss, a scene or a new place brings it back up
+  const lvl = g.cutscene || near || fighting || g.song === 'boss' ? 1 : g.mAge < 10 ? 1 : Math.max(.2, 1 - (g.mAge - 10) / 18);
+  if (Math.abs(lvl - (g.mLvl ?? 1)) > .02) { audio.setMusicLevel?.(lvl, lvl > (g.mLvl ?? 1) ? .8 : 4); g.mLvl = lvl; }
+  if (!audio.setLoop) return;
+  const sea = w.realm ? w.realm.sea || 0 : seaNear(p.pos); // a realm by the sea says how near it is (isle.js)
+  audio.setLoop('sea', sea * .7); audio.setLoop('surf', sea > .5 ? (sea - .5) * 1.2 : 0);
+  const bio = w.biomeAt(p.pos.x, p.pos.z);
+  const forest = bio === T.B.FOREST || bio === T.B.PINE ? 1 : bio === T.B.MEADOW || bio === T.B.OLIVE ? .4 : 0;
+  audio.setLoop('forest', forest * (night ? .2 : .6));
+  audio.setLoop('birds', (night ? 0 : .5) * (forest + (bio === T.B.FARM ? .4 : 0)));
+  audio.setLoop('night', night && !w.realm ? .6 : 0);
+  const rain = w.realm && !w.realm.rain ? 0 : sky.rain || 0; // a realm with its own rain (the storm isle) is wet too
+  audio.setLoop('wind', (p.pos.y > 40 || bio === T.B.ROCK || bio === T.B.SNOW ? .7 : bio === T.B.BEACH ? .3 : .16) + rain * .25);
+  audio.setLoop('river', g.nearRiver ? .6 : p.swimming ? .35 : 0);
+  audio.setLoop('rain', rain * (g.player.inside ? .35 : .95));
+  if (rain > .3) { audio.setLoop('birds', 0); }
+  audio.setLoop('underworld', w.realm && w.realm.kind !== 'temple' ? w.realm.drone ?? .7 : 0);
+  audio.setLoop('crowd', g.inTown && !night ? .35 : 0);
+}
+function seaNear(p) {
+  let s = 0; const w = g.world;
+  for (const [dx, dz] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18], [30, 30], [-30, -30], [30, -30], [-30, 30]]) { const l = w.waterLevel(p.x + dx, p.z + dz); if (l != null && Math.abs(l) < .05) s++; }
+  return Math.min(1, s / 4);
+}
+
+// ---------------- dialogue camera: one steady, raised two-shot from the side, both faces in frame ----------------
+// (like the chariot scene in the prologue). The framing is chosen once per conversation, on whichever side of the
+// pair the camera already is, and it holds while the two talk instead of swinging from shoulder to shoulder.
+const dcA = new THREE.Vector3(), dcB = new THREE.Vector3(), dcP = new THREE.Vector3(), dcL = new THREE.Vector3();
+function dialogPartner(p) {
+  let best = null, bd = 6;
+  for (const r of Object.values(g.speakers || {})) {
+    if (!r?.root?.parent || !r.root.visible || r === p.rig) continue;
+    r.root.getWorldPosition(dcB); const d = Math.hypot(dcB.x - p.pos.x, dcB.z - p.pos.z);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function dialogCam(p) {
+  const who = ui.speaker;
+  if (!who || who === 'none' || g.state !== 'play' || p.mounted || p.boat || g.walkTalk) return null; // walkTalk: lines said on the move (story.js)
+  let other = null;
+  if (who === 'V') other = g.dlgPartner && g.time - g.dlgT < 25 ? g.dlgPartner : dialogPartner(p);
+  else other = speakerRig(who);
+  if (!other || other === p.rig || !other.root.parent) return null;
+  if (who !== 'V' || !g.dlgPartner) g.dlgPartner = other;
+  const fresh = g.time - g.dlgT > 2 || g.dlgShot?.other !== other;
+  g.dlgT = g.time;
+  other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
+  const d = Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z); if (d > 9 || d < .3) return null;
+  p.facing = Math.atan2(dcB.x - dcA.x, dcB.z - dcA.z);
+  if (fresh) {
+    const ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d, mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
+    let nx = -uz, nz = ux;
+    if ((g.cam.pos.x - mx) * nx + (g.cam.pos.z - mz) * nz < 0) { nx = -nx; nz = -nz; }
+    // lean the shot a touch toward V's back, so she reads as the hero of the frame
+    const back = 7 + d * .55, lean = 1.2, pos = new THREE.Vector3(mx + nx * back - ux * lean, my + 4.6 + d * .2, mz + nz * back - uz * lean);
+    // aimed at the middle of the two of them (feet to heads, ~.95 up); talkFrame then holds them in the very middle
+    g.dlgShot = { other, pos, look: new THREE.Vector3(mx, my + .95, mz) };
+  }
+  dcL.copy(g.dlgShot.look);
+  return dcP.copy(g.dlgShot.pos);
+}
+
+// ---------------- talk shots: the people talking in the very middle of the screen ----------------
+// Roy (round 20, "super critical"): in every conversation the characters stand in the middle of the screen, across and
+// up and down. Whatever camera the scene set up keeps its place; while a line is up its aim turns to the middle of the
+// group (the speaker and whom they talk to, feet to heads), and the camera comes in or backs off along its own line of
+// sight until the group just fills the space above the dialogue box.
+const tfBox = new THREE.Box3(), tfV = new THREE.Vector3(), tfC = new THREE.Vector3(), tfE = new THREE.Vector3(), tfL = new THREE.Vector3();
+const TF = { w: 0, c: new THREE.Vector3(), back: 0, has: false, grp: [], top: .75, topT: -9, yaw: 0, yawT: 0, clr: Infinity };
+const UP = new THREE.Vector3(0, 1, 0);
+g.talkShot = TF; // (for tests)
+const tfB2 = new THREE.Box3();
+const tfM = new THREE.Matrix4(), tfM2 = new THREE.Matrix4();
+function boxSeen(o, inv) { // what of a rig can be seen (hidden outfits, stowed gear and helpers left out); inv: in that space
+  if (!o.visible || o.userData.noFrame) return;
+  if (o.isMesh && !o.userData.outline && o.geometry) {
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    tfBox.union(tfB2.copy(o.geometry.boundingBox).applyMatrix4(inv ? tfM2.multiplyMatrices(inv, o.matrixWorld) : o.matrixWorld));
+  }
+  for (const c of o.children) boxSeen(c, inv);
+}
+function rigBounds(r) { // feet-to-head height and reach of a rig, measured now and then (they crouch, kneel, rise)
+  const b = r._tb ||= { t: -99, y0: 0, h: 1.9, rad: .45 };
+  if (Math.abs(g.time - b.t) > 1.5) {
+    b.t = g.time; r.root.updateMatrixWorld(true); tfBox.makeEmpty(); boxSeen(r.root); r.root.getWorldPosition(tfV);
+    if (!tfBox.isEmpty() && tfBox.max.y - tfBox.min.y < 80) {
+      b.y0 = tfBox.min.y - tfV.y; b.h = tfBox.max.y - tfBox.min.y;
+      b.rad = Math.min(b.h * .35, Math.max(.3, Math.hypot(tfBox.max.x - tfBox.min.x, tfBox.max.z - tfBox.min.z) / 2));
+    }
+    if (r.head && b.h > 4.5) { // a giant's head, in its own space (it nods and turns): its middle and half its height
+      tfM.copy(r.head.matrixWorld).invert(); tfBox.makeEmpty(); boxSeen(r.head, tfM);
+      if (!tfBox.isEmpty()) { (b.hl ||= new THREE.Vector3()).addVectors(tfBox.min, tfBox.max).multiplyScalar(.5); r.head.getWorldScale(tfV); b.hs = (tfBox.max.y - tfBox.min.y) / 2 * tfV.y; }
+    }
+  }
+  return b;
+}
+const tfRC = new THREE.Raycaster(), tfIM = new THREE.Matrix4(), tfP = new THREE.Vector3(), tfD = new THREE.Vector3();
+// how far from the people in grp toward cam the camera can stand with nothing solid in between: the ground under the line,
+// then the scene's meshes (their own bodies, and anything under a metre across, grass, pebbles, sparks, don't count)
+const tfS = new THREE.Sphere();
+function solidsNear(c, r) { // the scene's meshes that might stand within r of c
+  const ms = [];
+  g.scene.traverseVisible((o) => {
+    if (!o.isMesh || o.userData.outline || (o.material?.transparent && o.material.opacity < .6)) return;
+    if (!o.isInstancedMesh) {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      tfS.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if (tfS.center.distanceTo(c) - tfS.radius > r) return;
+    }
+    ms.push(o);
+  });
+  return ms;
+}
+function clearTo(grp, cam, ms) {
+  let best = Infinity;
+  for (const r of grp) {
+    if (!r?.root) continue;
+    const b = rigBounds(r); r.root.getWorldPosition(tfP);
+    if (b.h > 4.5 && !r.frameWhole && r.head && b.hl) r.head.localToWorld(tfP.copy(b.hl)); else tfP.y += b.y0 + b.h * .75; // (its face; a person's chest)
+    tfD.subVectors(cam, tfP); const l = tfD.length(); if (l < .5) continue; tfD.divideScalar(l);
+    let t = l;
+    for (let i = 1; i <= 16; i++) { const k = l * i / 16; if (g.world.ground(tfP.x + tfD.x * k, tfP.z + tfD.z * k) > tfP.y + tfD.y * k - .15) { t = k; break; } }
+    tfRC.set(tfP, tfD); tfRC.near = .25; tfRC.far = t;
+    for (const h of tfRC.intersectObjects(ms, false)) {
+      const o = h.object; let own = false;
+      for (let q = o; q && !own; q = q.parent) for (const x of grp) if (x?.root === q) { own = true; break; }
+      if (own) continue;
+      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
+      t = h.distance; break;
+    }
+    best = Math.min(best, t);
+  }
+  return best;
+}
+function talkGroup(out) {
+  out.length = 0;
+  const who = ui.speaker, p = g.player;
+  if (!who || who === 'none' || g.state !== 'play' || g.walkTalk) return out;
+  const seen = (r) => r?.root?.parent && r.root.visible;
+  const spk = speakerRig(who), vS = p && spk === p.rig;
+  if (seen(spk)) out.push(spk);
+  if (g.talkSolo && out.length) return out; // a shot the story keeps on the speaker alone (story.js)
+  // V talks to whoever she was talking to (the last one to talk to her, or the nearest who can talk); anyone else to V
+  if (spk && !vS && seen(spk)) { TF.last = spk; TF.lastT = g.time; }
+  const other = !vS ? p?.rig : g.dlgPartner && g.time - g.dlgT < 25 && seen(g.dlgPartner) ? g.dlgPartner
+    : TF.last && Math.abs(g.time - TF.lastT) < 30 && seen(TF.last) ? TF.last : dialogPartner(p);
+  if (seen(other) && other !== spk) {
+    if (!out.length) out.push(other);
+    else { // only if they are in the scene: within a few of the speaker's own heights
+      spk.root.getWorldPosition(tfV); other.root.getWorldPosition(tfC);
+      const hs = rigBounds(spk).h, ho = rigBounds(other).h;
+      // (a giant and V: the one talking fills the middle; framed together she would be a speck at its feet)
+      if (Math.max(hs, ho) < 3 * Math.min(hs, ho) && Math.hypot(tfV.x - tfC.x, tfV.z - tfC.z) < Math.max(10, hs * 5, ho * 5)) out.push(other);
+    }
+  }
+  return out;
+}
+function talkFrame(dt, dcOn) {
+  const grp = g.cam.mode === 'manual' || dcOn ? talkGroup(TF.grp) : (TF.grp.length = 0, TF.grp), on = grp.length > 0;
+  TF.w += ((on ? 1 : 0) - TF.w) * (1 - Math.exp(-dt * (on ? 5 : 3)));
+  if (!on) { TF.back *= Math.exp(-dt * 3); TF.clrHas = TF.aHas = false; if (TF.w < .002) { TF.w = 0; TF.has = false; TF.yaw = TF.yawT = 0; } return; }
+  let y0 = Infinity, y1 = -Infinity, sx = 0, sz = 0;
+  let big = false; const fresh0 = !TF.clrHas;
+  // (a tall god beside her, Hades: he alone sets the height, so he fills the shot and she stands in it to her shoulders)
+  const lead = grp.length > 1 ? grp.find((r) => r.frameWhole) : null;
+  for (const r of grp) { // (a giant: its face in the middle, the rest of it below the box: framed whole it would be far off)
+    const b = rigBounds(r); r.root.getWorldPosition(tfV);
+    if (lead && r !== lead) { sx += tfV.x; sz += tfV.z; continue; }
+    if (b.h > 4.5 && !r.frameWhole) { // by its head (a club raised over it is not its face; frameWhole: a tall god, shown whole)
+      big = true; if (r.head && b.hl) r.head.localToWorld(tfV.copy(b.hl)); else tfV.y += b.y0 + b.h * .86;
+      const hs = b.hl ? b.hs : b.h * .08; y0 = Math.min(y0, tfV.y - hs * 1.15); y1 = Math.max(y1, tfV.y + hs * 1.15); // its face
+    } else { y0 = Math.min(y0, tfV.y + b.y0); y1 = Math.max(y1, tfV.y + b.y0 + b.h); }
+    sx += tfV.x; sz += tfV.z;
+  }
+  // someone else in the shot mid-conversation (a giant answering V): a cut to the new shot, not a long swoop across
+  const key = grp.length + (grp[0]?.root.id ?? 0) * 7 + (grp[1]?.root.id ?? 0) * 13, cut = TF.has && TF.w > .5 && key !== TF.key; TF.key = key;
+  tfC.set(sx / grp.length, (y0 + y1) / 2, sz / grp.length);
+  if (!TF.has) { TF.c.copy(tfC); TF.has = true; } else TF.c.lerp(tfC, 1 - Math.exp(-dt * 6));
+  // how far back the camera has to be for the group to clear the dialogue box (and the screen's sides)
+  const E = g.cam.pos, D = Math.max(.5, E.distanceTo(TF.c)), tn = Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2));
+  tfE.subVectors(TF.c, E).normalize(); const rx = -tfE.z, rz = tfE.x, rl = Math.hypot(rx, rz) || 1;
+  let hw = 0;
+  for (const r of grp) { r.root.getWorldPosition(tfV); hw = Math.max(hw, Math.abs((tfV.x - TF.c.x) * rx + (tfV.z - TF.c.z) * rz) / rl + rigBounds(r).rad); }
+  if (g.time - TF.topT > .5 || g.time < TF.topT) { // (the box's top edge, read twice a second)
+    TF.topT = g.time; const db = document.getElementById('dialog')?.getBoundingClientRect();
+    TF.top = db && db.height > 0 ? Math.min(.95, Math.max(.6, db.top / innerHeight)) : .75;
+  }
+  const fy = Math.max(.2, (TF.top - .5) * 2 - .06), need = Math.max(((y1 - y0) / 2 + .08) * Math.sqrt(1 - tfE.y * tfE.y) / (tn * fy), hw / (tn * R.camera.aspect * .9));
+  // in or out along the scene's own line of sight until they fill the space above the box: every talk shot the same
+  // size, whatever the scene set up (closer only so far, and out less in the halls below and never in caves and temples)
+  // (never in toward a giant: the way in may run through the other one)
+  const back0 = need < D ? (big ? 0 : -Math.min(D * .7, Math.max(0, D - 2.5), D - need)) : g.interiors?.cur ? 0 : Math.min(D * (g.world.realm ? 1 : 3), 150, need - D);
+  // nothing solid between them and the camera (a house wall, a hill, a roof): looked at on each new shot and twice a
+  // second. In the way: the camera goes round them (a little, then more, then to the other side) to the first spot that
+  // sees them at the distance it wants, or the one that sees most and in past what is in the way
+  if (cut || !TF.clrHas || Math.abs(g.time - TF.clrT) > .5) {
+    const fresh = cut || !TF.clrHas; TF.clrT = g.time; TF.clrHas = true;
+    const want = D + back0, t0 = performance.now();
+    const test = (yaw) => {
+      tfE.subVectors(E, TF.c).applyAxisAngle(UP, yaw).normalize(); if (back0 > 0 && tfE.y < .2) { tfE.y = .2; tfE.normalize(); }
+      return clearTo(grp, tfL.copy(TF.c).addScaledVector(tfE, want), ms);
+    };
+    const ms = solidsNear(TF.c, want + 3);
+    if (fresh) TF.yawT = 0;
+    let t = TF.aOn ? Infinity : test(TF.yawT);
+    if (t < want - .1 && !lead && (fresh || t < want * .8)) { // (Hades: the scene's own angle on him, in closer if a wall's behind)
+      let by = TF.yawT, bt = t;
+      for (const y of [.35, -.35, .7, -.7, 1.05, -1.05, 1.45, -1.45, 2.1, -2.1, Math.PI]) {
+        const ty = test(y); if (ty > bt + .3) { bt = ty; by = y; } if (ty >= want - .1) break;
+      }
+      TF.yawT = by; t = bt;
+    }
+    TF.clr = t >= want - .1 ? Infinity : Math.max(1.8, t - .35); TF.clrMs = performance.now() - t0;
+  }
+  TF.yaw = cut || fresh0 ? TF.yawT : TF.yaw + (TF.yawT - TF.yaw) * (1 - Math.exp(-dt * 3));
+  let back = back0; if (TF.clr < Infinity) back = Math.min(back, TF.clr - D);
+  if (cut) { TF.c.copy(tfC); TF.back = back; } else TF.back += (back - TF.back) * (1 - Math.exp(-dt * 4));
+  // a giant talking with its back or its cheek to the camera (a shot set up over its shoulder, or the camera backed off
+  // past it): the camera goes round in front of its face, a little below it, from the side it was on, clear of the other
+  const solo = big && grp.length === 1 && grp[0] !== g.player?.rig ? grp[0] : null;
+  if (solo) frontShot(solo, Math.max(need, 6), cut || !TF.aHas); else TF.aOn = false;
+  TF.aHas = !!solo;
+  const aw = TF.aOn ? 1 : 0; TF.aw = cut ? aw : TF.aw + (aw - TF.aw) * (1 - Math.exp(-dt * 4));
+}
+const tfF = new THREE.Vector3(), tfRay = new THREE.Ray(), tfHit = new THREE.Vector3();
+TF.ap = new THREE.Vector3(); TF.aw = 0; TF.aOn = false; TF.ay = 0;
+function frontShot(r, dist, fresh) {
+  const b = rigBounds(r);
+  if (r.head && b.hl) r.head.localToWorld(tfF.copy(b.hl)); else { r.root.getWorldPosition(tfF); tfF.y += b.y0 + b.h * .86; }
+  if (fresh) { // (decided once a line: the way its face looks, and how far round from that the camera stands)
+    const e = (r.head || r.root).matrixWorld.elements, fa = Math.atan2(e[8], e[10]), E = g.cam.pos;
+    const d = Math.atan2(Math.sin(Math.atan2(E.x - tfF.x, E.z - tfF.z) - fa), Math.cos(Math.atan2(E.x - tfF.x, E.z - tfF.z) - fa));
+    TF.aOn = Math.abs(d) > 1.2;
+    if (TF.aOn) {
+      const s = Math.sign(d) || 1, boxes = [];
+      for (const o of Object.values(g.speakers || {})) if (o !== r && o.root.visible && o.root.parent && rigBounds(o).h > 4.5) {
+        o.root.updateMatrixWorld(true); tfBox.makeEmpty(); boxSeen(o.root); if (!tfBox.isEmpty()) boxes.push(tfBox.clone());
+      }
+      TF.ay = fa + s * .45;
+      for (const k of [.45, .15, .75, -.15, -.45, -.75, 1.05, -1.05]) {
+        const a = fa + s * k; tfRay.origin.copy(tfF); tfRay.direction.set(Math.sin(a) * .98, -.2, Math.cos(a) * .98).normalize();
+        if (!boxes.some((bx) => tfRay.intersectBox(bx, tfHit) && tfHit.distanceTo(tfF) < dist)) { TF.ay = a; break; }
+      }
+    }
+  }
+  if (!TF.aOn) return;
+  TF.ap.set(tfF.x + Math.sin(TF.ay) * dist * .98, tfF.y - dist * .2, tfF.z + Math.cos(TF.ay) * dist * .98);
+  const gy = g.world.ground(TF.ap.x, TF.ap.z) + 1.2; if (TF.ap.y < gy) TF.ap.y = gy;
+}
+
+// ---------------- life: who looks at whom, who is talking ----------------
+function speakerRig(who) {
+  if (!who || who === 'none') return null;
+  if (who === 'V') return g.player?.rig || (g.state === 'title' ? titleRig : null);
+  const r = g.speakers?.[who];
+  return r && r.root.visible && r.root.parent ? r : null;
+}
+const lookV = new THREE.Vector3();
+function lifeSigns(p) {
+  const spk = speakerRig(ui.speaker), talking = ui.talking ? spk : null;
+  const spkPos = spk ? spk.root.getWorldPosition(lookV) : null;
+  const near = (pos, r) => p && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < r;
+  const listen = (rig, anim, pos) => {
+    anim.talk = talking === rig;
+    anim.look = spk && spk !== rig ? spkPos : p && rig !== p.rig && near(pos, 7) ? p.pos : null;
+  };
+  for (const n of Object.values(g.npcs)) listen(n.rig, n.anim, n.pos);
+  for (const a of g.allies) listen(a.rig, a.anim, a.pos);
+  for (const x of g.extraRigs) listen(x.rig, x.anim, x.rig.root.position);
+  if (p) {
+    p.anim.talk = talking === p.rig;
+    let look = spk && spk !== p.rig ? spkPos : null;
+    if (!look) for (const n of Object.values(g.npcs)) if (near(n.pos, 4)) { look = n.pos; break; }
+    p.anim.look = look;
+  }
+}
+
+// people in a conversation turn their whole body toward each other, not only their heads:
+// the speaker faces V (V faces whoever she talks to), everyone listening faces the speaker
+const ftA = new THREE.Vector3(), ftB = new THREE.Vector3();
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function faceTalk(dt) {
+  const p = g.player;
+  if (!p || g.state !== 'play' || !ui.speaker || ui.speaker === 'none' || g.walkTalk) return;
+  const spk = speakerRig(ui.speaker); if (!spk) return;
+  spk.root.getWorldPosition(ftA);
+  const vSpeaks = spk === p.rig, k = Math.min(1, dt * 7);
+  const seen = new Set();
+  const turn = (rig, holder) => {
+    if (!rig || seen.has(rig) || rig === p.rig || !rig.armL || rig.static || rig.noTurn || holder?.anim?.sit || holder?.mounted) return;
+    seen.add(rig);
+    const r = rig.root; if (r.parent !== g.scene) return;
+    r.getWorldPosition(ftB);
+    const involved = rig === spk || rig === g.dlgPartner;
+    if (!involved && Math.hypot(ftB.x - p.pos.x, ftB.z - p.pos.z) > 7) return;
+    // the speaker and V's partner look at V; bystanders look at whoever is talking
+    const tx = rig === spk || vSpeaks ? p.pos.x : ftA.x, tz = rig === spk || vSpeaks ? p.pos.z : ftA.z;
+    if (Math.hypot(tx - ftB.x, tz - ftB.z) < .4) return;
+    const ang = Math.atan2(tx - ftB.x, tz - ftB.z);
+    r.rotation.y += wrapPi(ang - r.rotation.y) * k;
+    if (holder && 'facing' in holder) holder.facing = r.rotation.y;
+  };
+  for (const n of Object.values(g.npcs)) turn(n.rig, n);
+  for (const a of g.allies) turn(a.rig, a);
+  if (g.villagers) for (const n of g.villagers.values()) turn(n.rig, n);
+  for (const x of g.extraRigs) turn(x.rig, x);
+  for (const r of Object.values(g.speakers)) turn(r, null);
+}
+
+// ---------------- speaker portrait ----------------
+let portraitRig = null;
+function setPortraitRig(rig) {
+  if (portraitRig === rig) return;
+  if (portraitRig) portraitRig.root.traverse((o) => o.layers.disable(1));
+  portraitRig = rig;
+  if (rig) rig.root.traverse((o) => o.layers.enable(1));
+}
+const pv = new THREE.Vector3(), pq = new THREE.Quaternion(), pdir = new THREE.Vector3(), pscale = new THREE.Vector3();
+let portraitKey = null;
+function renderPortrait() {
+  const open = !ui.dialog.classList.contains('hidden') && ui.speaker;
+  const rig = open ? speakerRig(ui.speaker) : null;
+  setPortraitRig(rig);
+  ui.showPortrait(!!rig, ui.speakerColor);
+  if (!rig || !g.scene) return;
+  if (!portraitKey) { portraitKey = new THREE.DirectionalLight('#fff1dc', 1.3); portraitKey.layers.set(1); g.scene.add(portraitKey, portraitKey.target); }
+  const anchor = rig.head || rig.root;
+  anchor.getWorldPosition(pv); anchor.getWorldScale(pscale);
+  const sc = rig.head ? pscale.y : .75;
+  pv.y += (rig.head ? .2 : .4) * sc;
+  rig.root.getWorldQuaternion(pq);
+  pdir.set(-.45, .1, 1).normalize().applyQuaternion(pq);
+  RP.camera.position.copy(pv).addScaledVector(pdir, 7 * sc);
+  RP.camera.lookAt(pv.x, pv.y - .06 * sc, pv.z);
+  portraitKey.position.copy(RP.camera.position).add(pdir.set(-2, 3, 0).applyQuaternion(pq)); portraitKey.target.position.copy(pv);
+  const bg = g.scene.background; g.scene.background = null;
+  const fog = g.scene.fog; g.scene.fog = null;
+  RP.render(g.scene);
+  g.scene.background = bg; g.scene.fog = fog;
+}
+
+// ---------------- map and satchel ----------------
+function openMap() {
+  if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; }
+  g.map.open({
+    onPick: (wp) => fastTravel(wp),
+    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : null, groundHint: t(CX.tpHint), // code 20
+  });
+}
+function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
+async function fastTravel(wp) {
+  closeMap();
+  if (g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; }
+  g.cutscene = true; audio.sfxPlay('fast_travel');
+  await fade(1, .5);
+  await teleport(wp.x + 2.5, wp.z + 2.5);
+  g.cutscene = false; fade(0, .7); autosave();
+}
+g.fastTravel = fastTravel;
+function invData() {
+  const H = g.hero;
+  return {
+    hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
+    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
+    equipped: H.weapon, weaponStyle: H.W.style,
+    gear: H.gearOwned.map((id) => ({ ...GEAR[id], id, icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })),
+    equippedGear: { ...H.gear },
+    items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
+    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
+      .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
+    slots: H.slots.slice(),
+    quests: g.quests.list(),
+  };
+}
+function openInv(tab) {
+  const H = g.hero;
+  ui.openInventory({
+    tab: tab || 'weapons', data: invData(),
+    onEquip: (id) => {
+      if (!H.canWield(id)) { ui.toast(t(TX.needLevel(WEAPONS[id].minLevel)), 2500); return; }
+      g.player.equip(id); H.newWeapons.delete(id); audio.sfxPlay('equip');
+      ui.refreshInventory(invData()); syncHud(true); autosave();
+    },
+    onDiscard: (id) => { // found weapons can be thrown away so the satchel doesn't overflow
+      if (!WEAPONS[id]?.forged || id === H.weapon) return false;
+      H.weapons = H.weapons.filter((x) => x !== id); H.newWeapons.delete(id);
+      ui.refreshInventory(invData()); autosave();
+    },
+    onEquipGear: (id, slot) => {
+      if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
+      if (!H.wear(id, typeof slot === 'string' ? slot : null)) return false;
+      g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
+      ui.refreshInventory(invData()); syncHud(true); autosave();
+    },
+    onUse: (id) => {
+      if (id === 'treasure_map' || id === 'lore_scroll') { ui.closeInventory?.(); (id === 'treasure_map' ? readTreasureMap : readScroll)(); return false; }
+      if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
+    },
+    onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else H.assign(slot, id); ui.refreshInventory(invData()); syncHud(true); autosave(); },
+    onTrack: (id) => { const ok = g.quests.track(id); if (ok) { ui.setTracker(g.quests.trackerRows()); autosave(); } return ok; },
+  });
+}
+function closeInv() { ui.closeInventory(); clock.getDelta(); clearEdges(); }
+ui.mapBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.mapOpen ? closeMap() : openMap(); };
+ui.invBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.invOpen ? closeInv() : openInv(); };
+ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused && !g.player?.mounted && !g.player?.swimming && !g.player?.rig.unarmed) { const id = g.hero?.slots[i]; if (id) { g.player.drag?.letGo?.(); castSkill(g, id); } } };
+ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePotion(i === 1 ? 'mp' : 'hp'); };
+
+// ---------------- pause ----------------
+function togglePause() {
+  if (document.getElementById('pause')) { closePause(); return; }
+  g.paused = true;
+  const help = t(input.touch ? TX.helpTouch : TX.helpDesktop).replace(/\n/g, '<br>');
+  const o = ui.overlay('pause', `<h2>${t(UI.paused)}</h2>
+    <button class="slab" data-a="resume">${t(UI.resume)}</button>
+    <button class="slab ghost" data-a="how">${t(UI.howTitle)}</button>
+    <button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
+    <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button>
+    ${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
+    <button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>
+    <p class="help">${help}</p><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`);
+  o.querySelector('[data-a=resume]').onclick = closePause;
+  o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); g.paused = false; };
+  o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
+  o.querySelector('[data-a=sfx]').onclick = (e) => { audio.setSfx(!audio.sfxOn); e.target.textContent = t(audio.sfxOn ? UI.sfxOn : UI.sfxOff); save({ sfx: audio.sfxOn }); };
+  o.querySelector('[data-a=sfx]').after(ui.volumePanel());
+  const disp = o.querySelector('[data-a=disp]');
+  if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
+  o.querySelector('[data-a=quit]').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
+  o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
+  o.querySelector('button').focus();
+}
+function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); }
+ui.pauseBtn.onclick = () => togglePause();
+
+// ---------------- title ----------------
+let titleRig = null, titleT = 0;
+function buildTitle() {
+  g.scene = new THREE.Scene();
+  g.scene.background = new THREE.Color('#1a2150'); g.scene.fog = new THREE.Fog('#1a2150', 16, 46);
+  const hemi = new THREE.HemisphereLight('#a9b8ff', '#3a2c3a', 1.15); hemi.layers.enable(1); g.scene.add(hemi);
+  const sun = new THREE.DirectionalLight('#ffd9a0', 1.6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  const sc = sun.shadow.camera; sc.left = -14; sc.right = 14; sc.top = 14; sc.bottom = -14; sc.near = 1; sc.far = 50; sun.shadow.bias = -.002;
+  sun.position.set(-6, 14, 8); g.scene.add(sun, sun.target);
+  const grp = new THREE.Group(); g.scene.add(grp);
+  tcyl(grp, 7.2, 7.6, .5, '#a69d8a', 0, -.3, 0, 28).receiveShadow = true;
+  tcyl(grp, 6.2, 6.4, .3, '#c9c0ab', 0, .02, 0, 28).receiveShadow = true;
+  tcyl(grp, 3, 3, .06, '#d8cfba', 0, .19, 0, 24).receiveShadow = true;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; const b = box(grp, .08, .02, 1.4, '#b3a98f', Math.cos(a) * 4.4, .18, Math.sin(a) * 4.4); b.rotation.y = -a; b.receiveShadow = true; }
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI * (1.05 + i / 7 * .9), x = Math.cos(a) * 6.6, z = Math.sin(a) * 6.6;
+    const h = [5.2, 2.4, 5.2, 3.1, 5.2, 1.6, 5.2, 4][i];
+    box(grp, 1.2, .3, 1.2, '#cfc6b2', x, .3, z); tcyl(grp, .42, .48, h, '#e2dccd', x, .45 + h / 2, z, 10);
+    if (h > 5) box(grp, 1.25, .35, 1.25, '#d8d0bf', x, .45 + h + .17, z);
+  }
+  for (const [x, z, r] of [[-4.6, -3.6, .6], [4.4, -3.8, -.5], [-5.2, 1.6, 1.2]]) {
+    const s = makeStatue('#cfc8b8'); s.root.position.set(x, .78, z); s.root.rotation.y = r; s.armR.rotation.x = -1.2 - Math.random() * .6; s.legL.rotation.x = .3; grp.add(s.root);
+    tcyl(grp, .55, .6, .6, '#9d9585', x, .48, z, 8);
+  }
+  titleRig = null; // the title is the carved tablet now; no V on it
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * Math.PI * 2 + .4;
+    for (let j = 0; j < 9; j++) { const r = 3.6 + Math.sin(j * .9) * .25, aa = a + j * .07; ball(grp, j === 0 ? .13 : .1 - j * .006, j === 0 ? '#c99a3f' : '#4a7a4e', Math.cos(aa) * r, .26, Math.sin(aa) * r, 0); }
+  }
+  g.fx = new Particles(g.scene);
+  R.post.uniforms.fade.value = 0;
+}
+function titleUpdate(dt) {
+  titleT += dt;
+  const a = Math.sin(titleT * .09) * .55;
+  const dist = Math.max(11, 6.5 / R.aspect);
+  R.camera.position.set(Math.sin(a) * dist, 3.6 + Math.sin(titleT * .3) * .3, Math.cos(a) * dist);
+  R.camera.lookAt(0, R.aspect < 1 ? 1.2 : 1.5, 0);
+  if (titleRig) animateRig(titleRig, dt, { moving: false, block: Math.sin(titleT * .5) > .7 });
+  if (Math.random() < .2) g.fx.spawn(new THREE.Vector3((Math.random() - .5) * 14, .2, (Math.random() - .5) * 12), 1, { color: '#34d1bf', speed: .4, life: 2.4, gravity: -.4, size: .07 });
+  g.fx.update(dt);
+}
+function showTitle() {
+  g.state = 'title'; buildTitle();
+  // round 15 (Roy: sound already on the title): the theme is queued at once. It plays now if the page may play sound, else
+  // from the first key, click or tap anywhere (audio.js wakes the context on any gesture)
+  audio.init(); audio.play('theme', { fade: 2.5 });
+  const el = document.createElement('div'); el.id = 'title';
+  el.innerHTML = `<div class="tablet"><div class="tt"><h1>The Serpent's Oath</h1><p class="press">PRESS ANY BUTTON TO CONTINUE</p></div></div>
+    <div class="menu hidden" role="dialog" aria-label="Choose a language">
+      <p class="choose">בחירת שפה · Choose a language</p>
+      <div class="langs"><button class="slab he" data-l="he">עברית</button><button class="slab en" data-l="en">English</button></div>
+      <p class="sync"></p>
+    </div>`;
+  el.querySelector('.tablet').prepend(drawTitleArt());
+  document.getElementById('ui').appendChild(el);
+  el.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', () => chooseLang(b.dataset.l, el)));
+  // press any button: only then the language choice appears
+  const go = (e) => {
+    if (e.type === 'keydown' && (e.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return;
+    window.removeEventListener('keydown', go, true); window.removeEventListener('pointerdown', go, true);
+    e.preventDefault?.(); audio.init(); audio.sfxPlay('ui'); audio.play('theme', { fade: 2.5 });
+    el.classList.add('pressed'); el.querySelector('.menu').classList.remove('hidden');
+    setTimeout(() => el.querySelector('[data-l]').focus(), 60);
+  };
+  window.addEventListener('keydown', go, true); window.addEventListener('pointerdown', go, true);
+}
+function ensureTouch() {
+  const touchy = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  if (touchy && !touchUI) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
+}
+async function chooseLang(l, el) {
+  if (el.dataset.busy) return; el.dataset.busy = '1';
+  setLang(l); audio.init(); audio.sfxPlay('ui');
+  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
+  ensureTouch();
+  el.querySelector('.choose').textContent = '';
+  el.querySelector('.langs').innerHTML = `<p class="choose">${t(TX.loadingProgress)}</p>`;
+  const sv = await loadBest();
+  g.cloud = await cloudReady();
+  if (sv.from === 'cloud') save(Object.fromEntries(Object.entries(sv).filter(([k]) => k !== 'from' && k !== 't')));
+  if (sv.music === false) audio.setMusic(false);
+  if (sv.sfx === false) audio.setSfx(false);
+  if (sv.v === 2 && sv.hero) {
+    el.querySelector('.langs').innerHTML = `<button class="slab" data-a="cont">${t(UI.continue)}</button><button class="slab ghost" data-a="new">${t(UI.newGame)}</button>`;
+    el.querySelector('.sync').textContent = t(g.cloud ? UI.sync : UI.syncLocal);
+    el.querySelector('[data-a=cont]').onclick = () => { el.remove(); startGame(sv); };
+    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen }); };
+    el.querySelector('[data-a=cont]').focus();
+    return;
+  }
+  el.remove(); startGame({ howSeen: sv.howSeen });
+}
+
+// ---------------- loading the world ----------------
+function loadingScreen() {
+  const el = document.createElement('div'); el.id = 'loading';
+  el.innerHTML = `<div class="ld-box"><p class="ld-title">${t(TX.loadingWorld)}</p><div class="ld-bar"><div class="ld-fill"></div></div><p class="ld-sub"></p></div>`;
+  document.getElementById('ui').appendChild(el);
+  return { set: (k, sub) => { el.querySelector('.ld-fill').style.width = Math.round(k * 100) + '%'; if (sub) el.querySelector('.ld-sub').textContent = t(sub); }, done: () => el.remove() };
+}
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+async function startGame(sv) {
+  // saves from before the world shrank: scale stored positions to the new size
+  const wh = sv.wh || 9600, moved = sv.hero && wh !== T.HALF;
+  if (moved) {
+    // towns keep their size while the land between them shrinks: inside one, keep her offset from its centre
+    T.initTerrain();
+    const k = T.HALF / wh, sc = (a) => {
+      if (!Array.isArray(a)) return a;
+      const p = T.placeList.find((q) => q.kind !== 'sea' && Math.hypot(a[0] - q.x / k, a[1] - q.z / k) < q.r + 40);
+      return p ? [p.x + a[0] - p.x / k, p.z + a[1] - p.z / k] : [a[0] * k, a[1] * k];
+    };
+    sv.pos = sc(sv.pos); sv.checkpoint = sc(sv.checkpoint);
+    if (sv.vehicles) { if (sv.vehicles.horse) { sv.vehicles.horse.x *= k; sv.vehicles.horse.z *= k; } sv.vehicles.boats = []; sv.vehicles.aboard = null; }
+    if (sv.quests) sv.quests.spots = {};
+  }
+  g.state = 'loading';
+  const ld = loadingScreen();
+  ld.set(.03, TX.ldLand); await frame();
+  T.initTerrain();
+  ld.set(.15, TX.ldPlaces); await frame();
+  // monsters and animals from the bestiary, if it is present
+  registerBosses(g);
+  registerUnderfoes(g); // the Underworld's own monsters
+  try { const B = await import('./bestiary.js'); registerMonsters(B.MONSTERS || {}); g.CRITTERS = B.CRITTERS || {}; g.animateCritter = B.animateCritter; } catch (e) { console.warn('bestiary', e); g.CRITTERS = {}; }
+  // scene
+  g.scene = new THREE.Scene();
+  g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
+  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.proj = new Projectiles(g); g.weather = new Weather(g);
+  buildMarkers();
+  g.hero = new Hero(sv.hero || {});
+  g.stage = sv.stage || 0; g.flags = sv.flags || {};
+  // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
+  // seen on the map, the treasure map's cave) would now land on some other cave, so it starts over and an
+  // unread treasure map goes back into the satchel
+  if ((g.flags.caveGen || 0) < 2) {
+    if (g.flags.tmap && !g.flags['cave_' + g.flags.tmap]) g.hero.addItem('treasure_map', 1);
+    for (const k of Object.keys(g.flags)) if (k.startsWith('cave_') || k.startsWith('caveSeen_')) delete g.flags[k];
+    delete g.flags.tmap; g.flags.caveGen = 2;
+  }
+  g.discovered = new Set(sv.discovered || []);
+  g.howShown = !!sv.howSeen;
+  g.checkpoint = sv.checkpoint ? { x: sv.checkpoint[0], z: sv.checkpoint[1] } : null;
+  // places, story sites, villages and everything that flattens ground must exist before chunks are built
+  g.story = new Story(g, S, sv.story);
+  registerSites(g);
+  g.poi = registerPOIs(g);
+  g.vehicles = new Vehicles(g, sv.vehicles);
+  g.portals = new Portals(g);
+  g.quests = new Quests(g, sv.quests);
+  g.shops = new Shops(g);
+  g.spawner = new Spawner(g);
+  g.roamers = new Roamers(g);
+  g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)
+  g.vistas_ = new Vistas(g);
+  g.encounters = new Encounters(g);
+  g.interiors = new Interiors(g);
+  g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
+  g.calm = new Calm(g);
+  registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
+  markTreasure();
+  g.map = new WorldMap(g, sv.fog);
+  ld.set(.25, TX.ldWorld); await frame();
+  // the heroine
+  const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : g.story.startPos();
+  g.player = { pos: new THREE.Vector3(start.x, 0, start.z) };
+  // stream the land around her with a progress bar
+  const W = g.world;
+  for (let i = 0; i < 400; i++) {
+    const left = W.chunks.update(start.x, start.z, 30);
+    ld.set(.25 + .6 * (1 - Math.min(1, left / 30)), TX.ldWorld);
+    await frame();
+    if (left <= 0) break;
+  }
+  W.updateFeatures(start.x, start.z, true);
+  g.player = new Player(g, start.x, start.z, g.hero);
+  g.player.facing = Math.PI;
+  // a save from the bigger world that now lands in water or inside a wall: put her on the nearest road
+  if (moved && !g.world.realm && (W.depthAt(start.x, start.z) > .8 || W.collide.blocked(start.x, start.z, .5))) {
+    let bx = start.x, bz = start.z, bd = Infinity;
+    for (const r of T.roads) for (const [x, z] of r.pts) { const d = Math.hypot(x - start.x, z - start.z); if (d < bd) { bd = d; bx = x; bz = z; } }
+    teleport(bx, bz);
+  }
+  ld.set(.95, TX.ldReady); await frame();
+  g.map.startBuilding();
+  snapCam();
+  ld.done();
+  g.state = 'play'; g.paused = false; g.musicAuto = true;
+  ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
+  g.fadeV = 1; fade(0, 1.2);
+  g.story.run();
+}
+
+// dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..
+const qs = new URLSearchParams(location.search);
+showTitle();
+if (qs.get('play')) {
+  const el = document.getElementById('title'); el.remove(); setLang(qs.get('lang') || 'en'); audio.init();
+  if (qs.get('touch')) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
+  if (qs.get('god')) g.godmode = true;
+  if (qs.get('droprate')) g.dropRate = +qs.get('droprate');
+  const sv = { howSeen: !!qs.get('nohow'), wh: T.HALF }; // dev positions are in today's world: no shrink migration
+  if (qs.get('x')) sv.pos = [+qs.get('x'), +qs.get('z')];
+  if (qs.get('place')) { T.initTerrain(); const p = T.PLACES[qs.get('place')]; sv.pos = [p.x + (+qs.get('dx') || 0), p.z + (+qs.get('dz') || 0)]; }
+  if (qs.get('hour')) sv.hour = +qs.get('hour');
+  if (qs.get('stage')) sv.stage = +qs.get('stage');
+  if (qs.get('story')) sv.story = { ch: qs.get('story'), done: (qs.get('done') || '').split(',').filter(Boolean) };
+  if (qs.get('lvl')) sv.hero = { ultsEarned: true, level: +qs.get('lvl'), weapons: Object.keys(WEAPONS), skills: Object.keys(SKILLS), slots: ['whirl', 'fate', 'thunder'], ult: qs.get('ult') || 'oath' };
+  // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
+  if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }
+  g.noSave = !!qs.get('nosave');
+  startGame(sv);
+}
+checkForUpdate(); // (a newer round on the site: a notice, never a block)
+loop();

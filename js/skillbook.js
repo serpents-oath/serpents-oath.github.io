@@ -1,0 +1,1286 @@
+// The Serpent's Oath: the skill book (round 15). Fifty skills in five tiers of ten: the first fourteen live where they
+// always did (data in weapons.js SKILLS, casts in skills.js CAST); the other thirty-six live here, whole:
+//   BOOK       their data (merged into SKILLS by weapons.js; same fields as K() there)
+//   BOOK_DRAW  their 24 px icons (merged into SKILL_DRAW in weapons.js; d is a Px canvas, c the skill's colour)
+//   BOOK_CAST  their casts (merged into CAST in skills.js): (g, p, s, tgt) -> per-frame tick (dt, t 0..1)
+//   BOOK_SND   their phase sounds (merged into PHASE_SND in skills.js)
+// and the blessings (short buffs) a few of them give: bless() adds to Hero.temp, which rpg.js counts in the hero's bonus.
+// Tiers by the level a skill unlocks at: I 1-5, II 6-11, III 12-17, IV 18-23, V 24-30 (gradeOf). Its power grows with
+// that level (weapons.js) and every blow rides the weapon in hand (g.hitEnemy -> rpg.js skillBase), like the old ones.
+// This file imports only three and audio, so weapons.js and skills.js can both import it without a cycle.
+import * as THREE from './three.module.min.js';
+import * as AUD from './audio.js';
+
+const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const GRADES = [1, 6, 12, 18, 24];
+export const gradeOf = (unlock = 1) => GRADES.reduce((n, lv, i) => (unlock >= lv ? i + 1 : n), 1);
+// what the story itself hands V (a priestess, a god, a friend, Medusa): never sold in any shop
+export const STORY_GIFTS = ['aegis', 'whirl', 'fate', 'hellfire', 'gaze', 'wave', 'venomtrail'];
+const SHOP = { he: 'כוהני המקדשים מלמדים אותו, תמורת דרכמות', en: 'Temple priests teach it, for drachmas' };
+
+// ---------------------------------------------------------------------------------------------
+// data (the same order of fields as K() in weapons.js)
+// ---------------------------------------------------------------------------------------------
+const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source: SHOP, ...extra });
+export const BOOK = [
+  // ---- tier I (levels 1-5)
+  K('ember', '#ff8a3a', '#4a1a0c', 14, 6, null, 'gaze', .6, 2,
+    { he: 'פרץ גחלים', en: 'Ember Burst' },
+    { he: 'מניפה של גחלים לוחשות פורצת מכף היד: פוגעת בכל מי שבחרוט של 4.5 מטרים לפנייך ומשאירה אותם בוערים.', en: 'A fan of hissing embers bursts from your palm: it hits everyone in a 4.5 m cone ahead of you and leaves them burning.' },
+    { power: .9, range: 4.5, cone: 1.1, burn: 4, time: 3 }),
+  K('pierce', '#e8d8a8', '#3a2a14', 12, 5, 'reach', 'dash', .5, 2,
+    { he: 'דקירת ההופליט', en: 'Hoplite Thrust' },
+    { he: 'צעד קדימה ודקירה ארוכה אחת: החנית עוברת דרך כל מי שבקו של 5.5 מטרים ודוחפת אותם לאחור. דורש חנית או רומח.', en: 'One step and one long thrust: the point goes through everyone in a 5.5 m line and drives them back. Needs a spear or a polearm.' },
+    { power: 1.5, range: 5.5, width: 1.1, lunge: 1.6, knock: 1.4 }),
+  K('fangs', '#8fe05a', '#16301a', 14, 6, 'dual', 'flurry', .5, 3,
+    { he: 'נשיכת הצפע', en: "Viper's Bite" },
+    { he: 'שני חתכים מוצלבים ומהירים, והלהבים משאירים ארס שמרעיל את האויב למשך 5 שניות. דורש זוג להבים.', en: 'Two quick crossing cuts, and the blades leave venom that poisons the foe for 5s. Needs a pair of blades.' },
+    { power: .8, reach: 2.6, poison: 5, time: 5 }),
+  K('cleave', '#ffb07a', '#3a1c10', 16, 6, 'twohand', 'sweep', .6, 4,
+    { he: 'חבטה רחבה', en: 'Wide Cleave' },
+    { he: 'תנופה רחבה אחת בשתי ידיים שמכסה כמעט את כל מה שלפנייך: פוגעת, הודפת ומערערת את כל מי שבטווח 3.8 מטרים. דורש נשק דו־ידני.', en: 'One wide two-handed swing that covers nearly everything in front of you: it hits, knocks back and staggers everyone within 3.8 m. Needs a two-handed weapon.' },
+    { power: 1.4, radius: 3.8, arc: 3.8, knock: 1.6, stagger: .5 }),
+  K('stoneskin', '#c8b898', '#2e2a24', 18, 20, null, 'cast', .6, 5,
+    { he: 'עור של אבן', en: 'Skin of Stone' },
+    { he: 'העור שלך מתקשה כמו שיש: במשך 8 שניות כל מכה שאת סופגת חלשה ב־25%.', en: 'Your skin hardens like marble: for 8s every blow you take is 25% weaker.' },
+    { guard: .25, time: 8, buff: true }),
+  K('zephyr', '#bff0d8', '#123a30', 16, 14, null, 'fate', .6, 5,
+    { he: 'משב הזפיר', en: "Zephyr's Gust" },
+    { he: 'רוח המערב פורצת סביבך והודפת את כל מי שבטווח 4.5 מטרים, ואז נושאת אותך: מהירות גבוהה ב־30% למשך 6 שניות.', en: 'The west wind bursts around you and blows back everyone within 4.5 m, then carries you: 30% faster for 6s.' },
+    { power: .4, radius: 4.5, knock: 3, speed: .3, time: 6, buff: true }),
+  // ---- tier II (levels 6-11)
+  K('frost', '#9fe0ff', '#10283a', 22, 10, null, 'gaze', .7, 7,
+    { he: 'נשימת החורף', en: 'Winter Breath' },
+    { he: 'נשיפה של כפור בחרוט של 7 מטרים: נזק וקור שמאט מאוד למשך 4 שניות, ומי שקרוב אלייך קופא לגמרי לרגע.', en: 'A breath of frost in a 7 m cone: damage and a chill that slows them hard for 4s, and whoever stands close freezes solid for a moment.' },
+    { power: 1.2, range: 7, cone: 1.2, slow: .6, time: 4, freezeR: 3.5, freeze: 1.2 }),
+  K('riposte', '#ffe6a0', '#3a2a10', 18, 9, 'shield', 'aegis', .9, 7,
+    { he: 'מכת נגד', en: 'Riposte' },
+    { he: 'את נועלת את המגן ושום מכה לא עוברת, ומיד עונה בחתך נגד חזק שמהמם את מי שלפנייך. דורש חרב או חנית עם מגן.', en: 'You lock your shield and nothing gets through, then answer at once with a hard counter-cut that stuns whoever is in front of you. Needs a sword or spear with a shield.' },
+    { power: 2, reach: 3.2, cone: 2.2, stun: .7 }),
+  K('leap', '#ffd8a0', '#3a2414', 20, 9, null, 'slam', .8, 8,
+    { he: 'הקפיצה של פרסאוס', en: "Perseus' Leap" },
+    { he: 'זינוק של עד 7 מטרים אל האויב ונחיתה שמזעזעת את האדמה: נזק והלם לכל מי שסביב נקודת הנחיתה.', en: 'Leap up to 7 m at a foe and land hard enough to shake the ground: damage and a stun to everyone around where you land.' },
+    { power: 1.3, range: 7, radius: 3, stun: .6, aim: 9 }),
+  K('venom', '#6ee05a', '#10301a', 24, 12, null, 'fireball', .55, 9,
+    { he: 'ארס ההידרה', en: "Hydra's Venom" },
+    { he: 'בקבוקון של ארס שנזרק ומתנפץ לשלולית ירוקה: כל מי שעומד בה מורעל ומואט למשך 5 שניות.', en: 'A vial of venom that shatters into a green pool: everyone standing in it is poisoned and slowed for 5s.' },
+    { power: .8, range: 9, radius: 3.2, poison: 6, time: 5, slow: .3, aim: 10 }),
+  K('warcry', '#ff5a4a', '#3a0e0c', 26, 25, null, 'rise', .7, 10,
+    { he: 'זעקת הקרב של ארס', en: 'War Cry of Ares' },
+    { he: 'זעקה שמעוררת את אל המלחמה: במשך 10 שניות המכות שלך חזקות ב־25%, והאויבים סביבך נרתעים ומאטים.', en: 'A cry that wakes the god of war: for 10s your blows land 25% harder, and the foes around you flinch and slow down.' },
+    { boost: .25, time: 10, radius: 6, stagger: .6, slow: .3, buff: true }),
+  // ---- tier III (levels 12-17)
+  K('chain', '#a8d8ff', '#101e3a', 30, 10, null, 'fireball', .55, 12,
+    { he: 'שרשרת ברקים', en: 'Chain Lightning' },
+    { he: 'ברק יוצא מכף היד, פוגע באויב הקרוב וקופץ ממנו לעוד חמישה, וכל אחד מהם מהומם לרגע.', en: 'Lightning leaps from your palm to the nearest foe and jumps on to five more, stunning each for a moment.' },
+    { power: 1.6, range: 10, jumps: 5, jumpR: 5.5, stun: .3, aim: 10 }),
+  K('impale', '#ffe08a', '#3a2a0c', 30, 11, 'reach', 'throw', .65, 13,
+    { he: 'החנית של אכילס', en: "Achilles' Spear" },
+    { he: 'את משליכה חנית של אור שעפה 18 מטרים ועוברת דרך כל מי שבדרך. דורש חנית או רומח.', en: 'You hurl a spear of light that flies 18 m and goes through everyone in its way. Needs a spear or a polearm.' },
+    { power: 2.2, range: 18, width: .7, speed: 34, knock: 1.5, aim: 18 }),
+  K('blink', '#b48cff', '#1e1030', 28, 10, 'dual', 'fog', .6, 14,
+    { he: 'צעד הצל', en: 'Shadow Step' },
+    { he: 'את נעלמת בענן עשן ומופיעה מאחורי האויב הקרוב, עם דקירה שכמעט תמיד קטלנית. דורש זוג להבים.', en: 'You vanish in a puff of smoke and appear behind the nearest foe with a stab that is almost always a critical. Needs a pair of blades.' },
+    { power: 2.4, range: 12, aim: 12 }),
+  K('earthsplit', '#c89a6a', '#2a1a10', 34, 12, 'twohand', 'smash', .85, 15,
+    { he: 'מבקע האדמה', en: 'Earth Splitter' },
+    { he: 'מכה בשתי ידיים שבוקעת את האדמה: שורת קוצים של אבן פורצת 11 מטרים קדימה, מעיפה ומהממת את כל מי שבדרך. דורש נשק דו־ידני.', en: 'A two-handed blow that splits the earth: a row of stone spikes bursts 11 m ahead, tossing and stunning everyone in the way. Needs a two-handed weapon.' },
+    { power: 2, range: 11, width: 1.6, stun: 1, aim: 11 }),
+  K('sunshield', '#ffd24a', '#3a2a08', 38, 30, null, 'cast', .7, 16,
+    { he: 'כיפת הליוס', en: 'Dome of Helios' },
+    { he: 'כיפה של אור שמש נסגרת סביבך: במשך 3.5 שניות שום דבר לא פוגע בך, ומי שהיה קרוב מדי נהדף החוצה.', en: 'A dome of sunlight closes around you: for 3.5s nothing can hurt you, and anyone too close is thrown out.' },
+    { power: .6, radius: 4.5, knock: 2.5, time: 3.5 }),
+  K('crescent', '#d8e8ff', '#1a2040', 30, 9, 'sword', 'sweep', .6, 16,
+    { he: 'הסהר של סלנה', en: "Selene's Crescent" },
+    { he: 'תנופת חרב ששולחת סהר של אור ירח: הוא עף 13 מטרים וחותך כל מי שבדרכו. דורש חרב ומגן.', en: 'A sword swing that sends out a crescent of moonlight: it flies 13 m and cuts everyone in its path. Needs a sword and shield.' },
+    { power: 2, range: 13, width: 1.9, speed: 20, knock: 1.2, aim: 13 }),
+  K('blizzard', '#e0f4ff', '#14243a', 40, 18, null, 'rise', .7, 14,
+    { he: 'סופת השלג של בוריאס', en: "Boreas' Blizzard" },
+    { he: 'סופת שלג מסתחררת סביבך למשך 4 שניות: פוגעת ומאטה את כל מי שבתוכה, ובסוף מקפיאה אותם במקום.', en: 'A blizzard whirls around you for 4s: it hits and slows everyone inside, and at the end freezes them where they stand.' },
+    { power: .45, radius: 6, time: 4, tick: .5, slow: .5, freeze: 1.5 }),
+  // ---- tier IV (levels 18-23)
+  K('keres', '#e03a4a', '#2a080c', 36, 32, null, 'prophecy', .7, 18,
+    { he: 'צמא הדם', en: 'Bloodthirst' },
+    { he: 'הקרס, רוחות הדם של שדות הקרב, נכנסות בך: במשך 10 שניות כל מכה מחזירה לך 15% מהנזק כחיים, והמכות חזקות ב־15%.', en: 'The Keres, blood spirits of the battlefield, fill you: for 10s every blow gives back 15% of its damage as health, and your blows land 15% harder.' },
+    { steal: .15, boost: .15, time: 10, buff: true }),
+  K('phalanx', '#e0a858', '#3a240c', 40, 18, 'shield', 'aegis', 1.6, 19,
+    { he: 'חומת הפלנקס', en: 'Phalanx Wall' },
+    { he: 'שלושה מגני ארד של רוחות ההופליטים נעמדים לפנייך: לשנייה וחצי שום מכה לא עוברת, הם הודפים כל מי שמתקרב, ובסוף מכים כולם יחד קדימה. דורש חרב או חנית עם מגן.', en: 'Three bronze shields of hoplite spirits stand in front of you: for a second and a half nothing gets through, they shove back anyone who comes near, and at the end they all strike forward together. Needs a sword or spear with a shield.' },
+    { power: .8, range: 5, cone: 2.1, knock: 2, wavePower: 1.6, stun: 1 }),
+  K('harvest', '#b080ff', '#1a0e2a', 45, 16, 'twohand', 'whirl', 1, 21,
+    { he: 'המגל של קרונוס', en: "Kronos' Scythe" },
+    { he: 'סיבוב ענק עם הנשק, כמו מגל: פוגע בכל מי שבטווח 6 מטרים, ומי שכבר חלש נקצר בנזק כפול. דורש נשק דו־ידני.', en: 'A huge spin with your weapon like a scythe: it hits everyone within 6 m, and the already weak are reaped for double damage. Needs a two-handed weapon.' },
+    { power: 2.3, radius: 6, execute: .35 }),
+  K('spearrain', '#ffe8a0', '#2a2410', 42, 15, 'reach', 'cast', .8, 20,
+    { he: 'גשם של חניתות', en: 'Rain of Spears' },
+    { he: 'את מרימה את החנית לשמיים, ו־14 חניתות של אור יורדות על השטח שלפנייך. דורש חנית או רומח.', en: 'You raise your spear to the sky, and 14 spears of light rain down on the ground ahead of you. Needs a spear or a polearm.' },
+    { power: .75, count: 14, radius: 5, hitR: 1.5, stun: .25, aim: 12 }),
+  K('iceprison', '#b8ecff', '#0e2236', 48, 24, null, 'fate', .8, 22,
+    { he: 'כלא של קרח', en: 'Prison of Ice' },
+    { he: 'כל האויבים בטווח 7 מטרים קופאים בתוך גושי קרח למשך 3 שניות, וכשהקרח נשבר הוא פוגע בהם. בוסים רק מואטים.', en: 'Every foe within 7 m is frozen in a block of ice for 3s, and when the ice breaks it hurts them. Bosses are only slowed.' },
+    { power: 1.6, radius: 7, time: 3 }),
+  K('thousand', '#f0e8ff', '#22183a', 44, 16, 'dual', 'flurry', 1.4, 23,
+    { he: 'אלף חתכים', en: 'A Thousand Cuts' },
+    { he: 'את מהבהבת מאויב לאויב, עד שישה בטווח 9 מטרים, ומכה כל אחד פעמיים, ואף אחד לא מספיק לגעת בך. דורש זוג להבים.', en: 'You flicker between up to six foes within 9 m and strike each one twice, and nobody gets a touch on you. Needs a pair of blades.' },
+    { power: .9, range: 9, targets: 6, aim: 9 }),
+  K('meteor', '#ff6a2a', '#3a100a', 46, 18, null, 'cast', .7, 20,
+    { he: 'המטאור של הפייסטוס', en: "Hephaestus' Meteor" },
+    { he: 'סלע בוער נופל מהשמיים על האויב: פיצוץ ברדיוס 4 מטרים שמעיף ושורף את כל מי שנתפס בו.', en: 'A burning rock falls from the sky onto the foe: a 4 m blast that throws back and burns everyone caught in it.' },
+    { power: 2.6, radius: 4, burn: 10, time: 4, knock: 2, range: 12, aim: 12 }),
+  K('arrows', '#ffe066', '#3a2e08', 38, 12, null, 'fireball', .6, 18,
+    { he: 'החצים של אפולו', en: "Apollo's Arrows" },
+    { he: 'שבעה חצים של אור שמש יוצאים ממך במניפה, וכל אחד מוצא לעצמו אויב בטווח 14 מטרים.', en: 'Seven arrows of sunlight fan out from you, and each finds its own foe within 14 m.' },
+    { power: 1, count: 7, range: 14, aim: 14 }),
+  // ---- tier V (levels 24-30)
+  K('athena', '#fff2c0', '#2a2410', 55, 20, null, 'cast', .8, 24,
+    { he: 'החנית של אתנה', en: "Athena's Spear" },
+    { he: 'חנית אור ענקית נוחתת מהשמיים על האויב: מכה אדירה במרכז, גל הלם עד 7 מטרים, ומי שנפגע מסונוור ומואט.', en: 'A giant spear of light comes down from the sky on the foe: a mighty blow at the centre, a shockwave out to 7 m, and whoever is hit is dazzled and slowed.' },
+    { power: 2.4, radius: 3, wave: 7, wavePower: 1.1, slow: .5, time: 3, range: 12, aim: 12 }),
+  K('hera', '#5ad8c8', '#0e2a2a', 60, 45, null, 'rise', .9, 24,
+    { he: 'הברכה של הרה', en: "Hera's Blessing" },
+    { he: 'מלכת האלים פורשת עלייך את זנב הטווס שלה: במשך 12 שניות את חזקה ב־25%, סופגת 30% פחות נזק ומחלימה כל הזמן.', en: 'The queen of the gods spreads her peacock tail over you: for 12s you hit 25% harder, take 30% less damage and keep healing.' },
+    { guard: .3, boost: .25, regen: .02, time: 12, buff: true }),
+  K('chimaera', '#ffa040', '#3a1808', 55, 18, null, 'gaze', 1.8, 25,
+    { he: 'הנשימה של הכימרה', en: "Chimera's Breath" },
+    { he: 'סילון של אש יוצא ממך למשך שנייה וחצי בחרוט של 9 מטרים: שורף כל מה שלפנייך, ואפשר להמשיך ללכת ולכוון.', en: 'A stream of fire pours from you for a second and a half in a 9 m cone: it burns everything in front of you, and you can keep walking and aiming.' },
+    { power: .55, range: 9, cone: 1, burn: 12, time: 4, tick: .25, move: .45 }),
+  K('titanedge', '#cfe4ff', '#141c34', 58, 20, 'sword', 'sweep', .9, 25,
+    { he: 'הלהב של הטיטאנים', en: "Titans' Edge" },
+    { he: 'חרב רפאים בגודל של טיטאן מופיעה בידך ומטאטאת חצי עיגול של 9 מטרים. דורש חרב ומגן.', en: 'A ghostly sword the size of a Titan appears in your hand and sweeps a 9 m half circle. Needs a sword and shield.' },
+    { power: 2.4, radius: 9, arc: 3.5, knock: 2.5 }),
+  K('myrmidons', '#e8b870', '#30200e', 55, 18, 'reach', 'charge', 1, 26,
+    { he: 'ההסתערות של המירמידונים', en: 'Charge of the Myrmidons' },
+    { he: 'את מסתערת 13 מטרים עם החנית קדימה, ורוחות הלוחמים של אכילס רצות לצידך: כל מי שבדרך נהדף, ובסוף דקירה שמהממת את מי שלפנייך. דורש חנית או רומח.', en: "You charge 13 m spear first with the ghosts of Achilles' warriors running beside you: everyone in the way is thrown aside, and a final thrust stuns whoever is in front. Needs a spear or a polearm." },
+    { power: 1.6, range: 13, width: 1.6, wavePower: 2.2, stun: 1, aim: 13 }),
+  K('storm', '#c8f0f0', '#123030', 62, 22, null, 'wave', .8, 26,
+    { he: 'עין הסערה', en: 'Eye of the Storm' },
+    { he: 'טורנדו יוצא ממך ונע 14 מטרים קדימה: הוא שואב אליו את האויבים שבסביבה ומכה בהם שוב ושוב.', en: 'A tornado spins out from you and travels 14 m ahead: it drags the foes nearby into it and hits them again and again.' },
+    { power: .7, range: 14, time: 3, pull: 4.5, core: 2.2, tick: .3, aim: 14 }),
+  K('hydra', '#5aff8a', '#0e2a18', 58, 18, 'dual', 'flurry', 1.2, 27,
+    { he: 'ראשי ההידרה', en: 'Heads of the Hydra' },
+    { he: 'תשעה ראשי נחש של אור ירוק מזנקים ממך אל האויבים בטווח 8 מטרים, וכל נשיכה משאירה ארס חזק. דורש זוג להבים.', en: 'Nine serpent heads of green light lunge from you at the foes within 8 m, and every bite leaves strong venom. Needs a pair of blades.' },
+    { power: 1.1, hits: 9, range: 8, poison: 10, time: 5 }),
+  K('kronos', '#e8d8a0', '#1e1a2a', 70, 40, null, 'prophecy', .8, 28,
+    { he: 'עצירת הזמן', en: "Kronos' Stillness" },
+    { he: 'קרונוס עוצר את הזמן סביבך: כל האויבים בטווח 14 מטרים קופאים במקום למשך 4 שניות וסופגים יותר נזק. בוסים רק מואטים.', en: 'Kronos stops time around you: every foe within 14 m freezes in place for 4s and takes more damage. Bosses are only slowed.' },
+    { radius: 14, time: 4 }),
+  K('phoenix', '#ff8a2a', '#3a1206', 75, 60, null, 'rise', 1, 29,
+    { he: 'תחיית הפניקס', en: 'Rise of the Phoenix' },
+    { he: 'כנפיים של אש נפרשות ממך: את מחלימה 45% מהחיים, שום דבר לא פוגע בך לשתי שניות וחצי, וטבעת אש שורפת את כל מי שבטווח 7 מטרים.', en: 'Wings of fire spread from you: you recover 45% of your health, nothing can hurt you for two and a half seconds, and a ring of fire burns everyone within 7 m.' },
+    { heal: .45, radius: 7, power: 2, burn: 12, time: 4, safe: 2.5 }),
+  K('colossus', '#d8a868', '#2a1c10', 65, 24, 'twohand', 'ult', 1.3, 28,
+    { he: 'נפילת הקולוסוס', en: 'Fall of the Colossus' },
+    { he: 'את מזנקת גבוה אל האויב ונוחתת כמו פסל ארד ענק: מכה אדירה, גל הלם עד 9 מטרים, וכל מי שסביב מהומם. דורש נשק דו־ידני.', en: 'You leap high at the foe and come down like a giant bronze statue: a mighty blow, a shockwave out to 9 m, and everyone around is stunned. Needs a two-handed weapon.' },
+    { power: 2.6, radius: 4, wave: 9, wavePower: 1.4, stun: 1.2, range: 10, aim: 12 }),
+];
+
+// ---------------------------------------------------------------------------------------------
+// helpers (the same small ones skills.js keeps; copied so this file stays free of cycles)
+// ---------------------------------------------------------------------------------------------
+const audio = AUD.audio;
+const hasSfx = (n) => !AUD.SFX_NAMES || AUD.SFX_NAMES.includes(n);
+const sfxo = (n, o) => { if (hasSfx(n)) try { audio?.sfxPlay(n, o); } catch { /* audio not ready */ } };
+const alive = (e) => e && !e.dead && e.state !== 'spawn';
+const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const fwd = (p) => [Math.sin(p.facing), Math.cos(p.facing)];
+function foes(g, x, z, r) {
+  const out = [];
+  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + (e.radius || .5)) out.push(e);
+  return out;
+}
+function angleOff(p, e, facing = p.facing) {
+  let d = Math.abs(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - facing) % (PI * 2);
+  return d > PI ? PI * 2 - d : d;
+}
+const inCone = (p, e, range, half, facing) => flatDist(p.pos, e.pos) < range + (e.radius || .5) && (angleOff(p, e, facing) < half || flatDist(p.pos, e.pos) < 1);
+const topOf = (e) => V3(e.pos.x, e.pos.y + (e.T?.height || 1.8) * .6, e.pos.z);
+const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
+const once = (at, fn) => { let done = false; return (dt, t) => { if (!done && t >= at) { done = true; fn(); } }; };
+const ground = (g, x, z) => (g.world?.ground ? g.world.ground(x, z) : 0);
+// how far along a line (x,z)+(dx,dz)*u a foe stands, and how far off it to the side
+const along = (e, x, z, dx, dz) => { const ex = e.pos.x - x, ez = e.pos.z - z; return [ex * dx + ez * dz, Math.abs(ex * dz - ez * dx)]; };
+// where a skill lands: the foe she aims at if it is in reach, else the nearest one, else `ahead` metres in front of her
+function aimAt(g, p, tgt, range, ahead) {
+  const e = alive(tgt) && flatDist(tgt.pos, p.pos) < range ? tgt : g.nearestEnemy?.(p.pos, range);
+  if (e) return { x: e.pos.x, z: e.pos.z, e };
+  const [fx, fz] = fwd(p); return { x: p.pos.x + fx * ahead, z: p.pos.z + fz * ahead, e: null };
+}
+// a few particles thrown along a direction (Particles.spawn throws them at random; this steers the ones it just made)
+function jet(g, pos, n, dx, dz, speed, o) {
+  const L = g.fx?.live; if (!L) return; g.fx.spawn(pos, n, o);
+  for (let i = Math.max(0, L.length - n); i < L.length; i++) { const v = L[i].userData.v, s = speed * (.6 + Math.random() * .6); v.set(dx * s + (Math.random() - .5) * 1.5, v.y * .4 + .4, dz * s + (Math.random() - .5) * 1.5); }
+}
+// frozen solid: a stun in a block of ice (bosses only slow down)
+function freeze(g, e, time) {
+  if (!alive(e)) return;
+  if (e.T?.boss) { e.slowBy(.6, time); return; }
+  e.stunT = Math.max(e.stunT || 0, time); e.state = 'chase'; e.slowBy(.5, time + 1);
+  iceBlock(g.skillFx, e, time);
+}
+// a strike that is sure to be critical (Shadow Step from behind): skills.js recomputes g.critBonus every frame
+function sureCrit(g, fn) { const c = g.critBonus || 0; g.critBonus = c + 1; try { fn(); } finally { g.critBonus = c; } }
+// slide her toward a point; the terrain still stops her (walls, trees, deep water)
+const slideTo = (p, x, z) => p.moveBy(x - p.pos.x, z - p.pos.z);
+
+// ---------------------------------------------------------------------------------------------
+// blessings: buffs that add to Hero.temp (counted by rpg.js in the hero's bonus) until they run out
+// ---------------------------------------------------------------------------------------------
+export function bless(g, id, bonus, time, color, label) {
+  const fx = g.skillFx, list = fx.buffs || (fx.buffs = []), i = list.findIndex((b) => b.id === id);
+  if (i >= 0) list.splice(i, 1);
+  list.push({ id, bonus, until: fx.now() + time });
+  aura(fx, g.player, time, color);
+  if (label) g.floatAt?.(g.player.pos, label, 'exp', 2.9);
+  tickBuffs(fx);
+}
+export function tickBuffs(fx) {
+  const H = fx.g.hero; if (!H) return;
+  const now = fx.now(), list = fx.buffs || [];
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].until <= now) list.splice(i, 1);
+  if (!list.length) { if (H.temp) H.temp = null; return; }
+  const sum = {}; for (const b of list) for (const [k, v] of Object.entries(b.bonus)) sum[k] = (sum[k] || 0) + v;
+  H.temp = sum;
+}
+export function clearBuffs(fx) { fx.buffs = []; if (fx.g.hero) fx.g.hero.temp = null; }
+// a power boost is a share of what her level and gear already give (stats.power is additive in rpg.js)
+const powerOf = (g, frac) => frac * (g.hero.stats.power - (g.hero.temp?.power || 0));
+
+// ---------------------------------------------------------------------------------------------
+// visuals (built on SkillFx's add/after/ring...; basic glowing materials, the post pass pixelates them)
+// ---------------------------------------------------------------------------------------------
+const GEO = {};
+const geo = (k, make) => GEO[k] || (GEO[k] = make());
+const boxG = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
+const ballG = () => geo('ball', () => new THREE.IcosahedronGeometry(1, 1));
+const rockG = () => geo('rock', () => new THREE.IcosahedronGeometry(1, 0));
+const ringG = () => geo('ring', () => new THREE.RingGeometry(.84, 1, 40));
+const discG = () => geo('disc', () => new THREE.CircleGeometry(1, 28));
+const coneG = () => geo('cone', () => new THREE.ConeGeometry(1, 1, 5));
+const tipG = () => geo('tip', () => new THREE.ConeGeometry(1, 1, 4).rotateX(PI / 2)); // points +z
+const domeG = () => geo('dome', () => new THREE.SphereGeometry(1, 18, 9, 0, PI * 2, 0, PI / 2));
+const iceG = () => geo('ice', () => new THREE.CylinderGeometry(1, 1.12, 1, 6));
+function glow(color, opacity = 1, additive = true) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+  m.userData.own = true; m.userData.base = opacity; return m;
+}
+function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (parent) parent.add(o); return o; }
+const fadeIO = (k, a = .12, b = .25) => Math.min(1, k / a) * Math.min(1, (1 - k) / b);
+
+// a crescent of light swept round her: o = { r, inner (share of r), arc (rad), color, edge, tilt, y, life, flip, follow }
+function sweepArc(fx, p, o) {
+  const grp = new THREE.Group(), tilt = new THREE.Group(); grp.add(tilt);
+  const y = o.y ?? .9, segs = 24, start = -PI / 2 - o.arc / 2;
+  grp.position.set(p.pos.x, p.pos.y + y, p.pos.z); grp.rotation.y = o.facing ?? p.facing; tilt.rotation.z = o.tilt || 0; if (o.flip) tilt.scale.x = -1;
+  const mk = (r0, r1, color, op) => { const gm = new THREE.RingGeometry(r0, r1, segs, 1, start, o.arc); gm.userData.own = true; gm.setDrawRange(0, 0); const m = mesh(gm, glow(color, op), tilt); m.rotation.x = -PI / 2; return m; };
+  const parts = [[mk(o.r * (o.inner ?? .45), o.r, o.color, .5), .5], [mk(o.r * .92, o.r * 1.02, o.edge || '#ffffff', .95), .95]];
+  return fx.add(grp, o.life || .4, (e, k) => {
+    const n = Math.ceil(segs * Math.min(1, k / .4)), f = k < .45 ? 1 : 1 - (k - .45) / .55;
+    for (const [m, op] of parts) { m.geometry.setDrawRange(0, n * 6); m.material.opacity = op * f; }
+    if (o.follow) grp.position.set(p.pos.x, p.pos.y + y, p.pos.z);
+  });
+}
+// a long bright streak from a to b (a thrust, a beam of the eye)
+function streak(fx, a, b, color, w = .1, life = .22) {
+  const grp = new THREE.Group(), d = V3().subVectors(b, a), len = d.length() || .01;
+  const o = mesh(boxG(), glow(color, .7), grp), i = mesh(boxG(), glow('#ffffff', 1), grp);
+  grp.position.copy(a).addScaledVector(d, .5); grp.lookAt(b);
+  return fx.add(grp, life, (e, k) => { const s = Math.min(1, k * 6); o.scale.set(w * 2.4 * (1 - k * .6), w * 2.4 * (1 - k * .6), len * s); i.scale.set(w, w, len * s); o.material.opacity = .7 * (1 - k); i.material.opacity = 1 - k; });
+}
+// a buff's mark on her: a turning ring at her feet and motes rising, for `life` s
+function aura(fx, p, life, color) {
+  const grp = new THREE.Group(), a = mesh(ringG(), glow(color, .55), grp), b = mesh(ringG(), glow('#ffffff', .35), grp);
+  a.rotation.x = b.rotation.x = -PI / 2; a.position.y = .07; b.position.y = .09;
+  return fx.add(grp, life, (e, k) => {
+    grp.position.copy(p.pos); const f = fadeIO(k, .05, .08) * (.75 + Math.sin(e.t * 5) * .25);
+    a.scale.setScalar(1.05 + Math.sin(e.t * 3) * .06); b.scale.setScalar(.7 + ((e.t * .8) % 1) * .5); b.rotation.z = e.t;
+    a.material.opacity = .55 * f; b.material.opacity = .35 * f * (1 - ((e.t * .8) % 1));
+    if (Math.random() < .25) fx.g.fx?.spawn(V3(p.pos.x + (Math.random() - .5) * 1.2, p.pos.y + .2 + Math.random() * 1.2, p.pos.z + (Math.random() - .5) * 1.2), 1, { colors: [color, '#ffffff'], speed: .3, gravity: -2.5, life: .7, size: .08 });
+  });
+}
+// a block of ice round a frozen foe; it shatters when the stun ends (or the foe dies)
+function iceBlock(fx, e, life) {
+  if (!fx) return;
+  const h = (e.T?.height || 1.8) * (e.baseScale || 1), r = (e.radius || .5) + .3;
+  const grp = new THREE.Group(), body = mesh(iceG(), glow('#bfe8ff', .42, false), grp), shine = mesh(iceG(), glow('#e8f8ff', .3), grp);
+  body.scale.set(r, h, r); body.position.y = h / 2; shine.scale.set(r * 1.06, h * 1.02, r * 1.06); shine.position.y = h / 2;
+  const burst = () => fx.g.fx?.spawn(V3(e.pos.x, e.pos.y + h * .5, e.pos.z), 16, { colors: ['#e8f8ff', '#9fd8ff', '#ffffff'], speed: 5, life: .55, gravity: 10, size: .14, spread: r });
+  return fx.add(grp, life, (x, k) => {
+    if (!alive(e)) { burst(); return false; }
+    grp.position.set(e.pos.x, e.pos.y, e.pos.z); grp.rotation.y = e.facing || 0;
+    const f = Math.min(1, x.t * 6); body.material.opacity = .42 * f; shine.material.opacity = .3 * f * (.7 + Math.sin(x.t * 9) * .3);
+    if (k > .97 && !x.done) { x.done = true; burst(); sfxo('break', { vol: .5 }); }
+  });
+}
+// a thrown thing: o = { speed, range, obj, pierce, width, lob (height of the arc), endY, home (foe), trail(pos) }
+// onHit(foe, pos) once per foe it touches (it stops at the first unless pierce); onEnd(pos) where it ends
+function missile(fx, start, dir, o, onHit, onEnd) {
+  const g = fx.g, obj = o.obj, d = dir.clone().setY(0).normalize(), hit = new Set(), y0 = start.y; let dist = 0;
+  obj.position.copy(start); obj.rotation.y = Math.atan2(d.x, d.z);
+  return fx.add(obj, o.range / o.speed + 1, (e, k, dt) => {
+    // homing arrows bend toward their foe for two seconds at most, then fly on straight
+    if (o.home && alive(o.home) && e.t < 2) {
+      const want = Math.atan2(o.home.pos.x - obj.position.x, o.home.pos.z - obj.position.z); let a = Math.atan2(d.x, d.z), da = want - a;
+      while (da > PI) da -= PI * 2; while (da < -PI) da += PI * 2; a += Math.max(-dt * 7, Math.min(dt * 7, da)); d.set(Math.sin(a), 0, Math.cos(a));
+    }
+    const step = o.speed * dt; dist += step;
+    obj.position.x += d.x * step; obj.position.z += d.z * step; obj.rotation.y = Math.atan2(d.x, d.z);
+    const gy = ground(g, obj.position.x, obj.position.z);
+    if (o.lob) { const u = Math.min(1, dist / o.range); obj.position.y = y0 + ((o.endY ?? gy) - y0) * u + Math.sin(u * PI) * o.lob; obj.rotation.x += dt * 9; }
+    else obj.position.y = Math.max(gy + .7, obj.position.y - dt * .3);
+    o.trail?.(obj.position);
+    if (!o.lob) for (const f of g.enemies || []) {
+      if (!alive(f) || hit.has(f)) continue;
+      if (Math.hypot(f.pos.x - obj.position.x, f.pos.z - obj.position.z) < (f.radius || .5) + (o.width || .45)) {
+        hit.add(f); onHit?.(f, obj.position.clone());
+        if (!o.pierce) { onEnd?.(obj.position.clone(), f); return false; }
+      }
+    }
+    if (dist >= o.range) { onEnd?.(obj.position.clone(), null); return false; }
+  });
+}
+// a spear (or arrow) of light, pointing +z
+function lightSpear(color, len = 2.2, w = .07) {
+  const grp = new THREE.Group();
+  const shaft = mesh(boxG(), glow(color, .9), grp); shaft.scale.set(w, w, len); shaft.position.z = -len * .1;
+  const core = mesh(boxG(), glow('#ffffff', 1), grp); core.scale.set(w * .45, w * .45, len * .9); core.position.z = -len * .1;
+  const tip = mesh(tipG(), glow('#ffffff', 1), grp); tip.scale.set(w * 2.4, w * 2.4, len * .22); tip.position.z = len * .5;
+  const halo = mesh(boxG(), glow(color, .3), grp); halo.scale.set(w * 4, w * 4, len * 1.1);
+  return grp;
+}
+// a ring of stone spikes bursting up at c (they sink again after a moment)
+function spike(fx, c, h) {
+  const grp = new THREE.Group(); grp.position.copy(c);
+  const cols = ['#8a7a64', '#a8967a', '#6a5a48'], spikes = [];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: cols[i] }); m.userData.own = true;
+    const o = mesh(coneG(), m, grp), a = Math.random() * PI * 2, r = i ? .35 : 0, hh = h * (i ? .65 : 1);
+    o.scale.set(.32 * (i ? .7 : 1), hh, .32 * (i ? .7 : 1)); o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); o.rotation.set((Math.random() - .5) * .5, a, (Math.random() - .5) * .5);
+    spikes.push([o, hh]);
+  }
+  return fx.add(grp, .95, (e, k) => {
+    const up = e.t < .1 ? e.t / .1 : k > .7 ? 1 - (k - .7) / .3 : 1;
+    for (const [o, hh] of spikes) o.position.y = -hh / 2 + hh * .5 * up * 1.05 - (1 - up) * hh * .2;
+  });
+}
+// a pool on the ground; every `every` s it calls onTick()
+function pool(fx, c, r, life, color, every, onTick) {
+  const grp = new THREE.Group(); grp.position.set(c.x, c.y + .06, c.z);
+  const disc = mesh(discG(), glow(color, .5, false), grp), rim = mesh(ringG(), glow('#d8ffb0', .7), grp);
+  disc.rotation.x = rim.rotation.x = -PI / 2; disc.scale.setScalar(r); rim.scale.setScalar(r); rim.position.y = .02;
+  let acc = every;
+  return fx.add(grp, life, (e, k, dt) => {
+    const f = fadeIO(k, .06, .15); disc.material.opacity = .5 * f; rim.material.opacity = .7 * f * (.7 + Math.sin(e.t * 6) * .3);
+    disc.scale.setScalar(r * Math.min(1, e.t * 6));
+    acc += dt; if (acc >= every) { acc -= every; onTick(); }
+    if (Math.random() < .5) { const a = Math.random() * PI * 2, d = Math.sqrt(Math.random()) * r; fx.g.fx?.spawn(V3(c.x + Math.sin(a) * d, c.y + .1, c.z + Math.cos(a) * d), 1, { colors: [color, '#d8ffb0', '#2a5a1a'], speed: .3, gravity: -1.2, life: .8, size: .12 }); }
+  });
+}
+// one patch of Kampe's venom: a ragged green puddle that bubbles, then dries; returns where it lies and until when
+function puddle(fx, c, r, life) {
+  const grp = new THREE.Group(); grp.position.set(c.x, c.y + .05, c.z);
+  const disc = mesh(discG(), glow('#3f9a2e', .55, false), grp), rim = mesh(ringG(), glow('#b8f08a', .6), grp);
+  disc.rotation.x = rim.rotation.x = -PI / 2; rim.position.y = .02;
+  const sx = .8 + Math.random() * .45, sz = .8 + Math.random() * .45, rot = Math.random() * PI;
+  disc.rotation.z = rim.rotation.z = rot;
+  fx.add(grp, life, (e, k) => {
+    const f = fadeIO(k, .06, .3), s = r * Math.min(1, e.t * 7);
+    disc.scale.set(s * sx, s * sz, 1); rim.scale.set(s * sx, s * sz, 1);
+    disc.material.opacity = .55 * f; rim.material.opacity = .6 * f * (.7 + Math.sin(e.t * 5 + rot * 3) * .3);
+    if (Math.random() < .1) fx.g.fx?.spawn(V3(c.x + (Math.random() - .5) * r, c.y + .1, c.z + (Math.random() - .5) * r), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: .25, gravity: -1.2, life: .7, size: .1 });
+  });
+  return { x: c.x, z: c.z, r, end: fx.now() + life };
+}
+// a dome of light over her (Helios)
+function dome(fx, p, r, life, color) {
+  const grp = new THREE.Group(), shell = mesh(domeG(), glow(color, .22), grp), edge = mesh(ringG(), glow('#ffffff', .8), grp), inner = mesh(domeG(), glow('#fff6d0', .12), grp);
+  edge.rotation.x = -PI / 2; edge.position.y = .06;
+  return fx.add(grp, life, (e, k) => {
+    grp.position.copy(p.pos); const s = r * Math.min(1, e.t * 5), f = fadeIO(k, .04, .12);
+    shell.scale.setScalar(s); inner.scale.setScalar(s * .94); edge.scale.setScalar(s);
+    shell.material.opacity = (.2 + Math.sin(e.t * 7) * .05) * f; inner.material.opacity = .12 * f; edge.material.opacity = .8 * f;
+    shell.rotation.y = e.t * .8;
+    if (Math.random() < .4) { const a = Math.random() * PI * 2, el = Math.random() * PI / 2; fx.g.fx?.spawn(V3(p.pos.x + Math.cos(el) * Math.sin(a) * s, p.pos.y + Math.sin(el) * s, p.pos.z + Math.cos(el) * Math.cos(a) * s), 1, { colors: ['#fff2b0', '#ffd24a'], speed: .2, gravity: 0, life: .5, size: .1 }); }
+  });
+}
+// three hoplite shields of bronze light in an arc before her (Phalanx)
+function shieldWall(fx, p, life) {
+  const grp = new THREE.Group(), parts = [];
+  for (let i = -1; i <= 1; i++) {
+    const s = new THREE.Group(), face = mesh(discG(), glow('#c88a3a', .45), s), rim = mesh(ringG(), glow('#ffd890', .9), s), boss = mesh(discG(), glow('#fff0c0', .7), s);
+    face.scale.setScalar(.8); rim.scale.setScalar(.82); boss.scale.setScalar(.18); boss.position.z = .02;
+    s.position.set(Math.sin(i * .62) * 1.5, 1.05, Math.cos(i * .62) * 1.5); s.rotation.y = i * .62; grp.add(s); parts.push(face, rim, boss);
+  }
+  return fx.add(grp, life, (e, k) => {
+    grp.position.copy(p.pos); grp.rotation.y = p.facing; const f = fadeIO(k, .08, .12);
+    grp.scale.setScalar(Math.min(1, e.t * 6));
+    parts.forEach((m, j) => { m.material.opacity = m.userData.base * f * (j % 3 === 1 ? .8 + Math.sin(e.t * 12) * .2 : 1); });
+  });
+}
+// a tornado moving from c0 along dir for `dist` m over `life` s; onTick(pos, dt) every frame
+function twister(fx, c0, dir, dist, life, onTick) {
+  const g = fx.g, grp = new THREE.Group(), rings = [];
+  for (let i = 0; i < 8; i++) {
+    const m = mesh(ringG(), glow(i % 2 ? '#e8ffff' : '#9fd8d0', .55 - i * .03), grp); m.rotation.x = -PI / 2;
+    m.position.y = .2 + i * .55; m.scale.setScalar(.45 + i * .32); rings.push(m);
+  }
+  const pos = V3(c0.x, c0.y, c0.z);
+  return fx.add(grp, life, (e, k, dt) => {
+    pos.x = c0.x + dir.x * dist * k; pos.z = c0.z + dir.z * dist * k; pos.y = ground(g, pos.x, pos.z);
+    grp.position.copy(pos); const f = fadeIO(k, .08, .15);
+    rings.forEach((m, i) => { m.rotation.z = e.t * (6 + i); m.position.x = Math.sin(e.t * 5 + i * .7) * .12 * i; m.material.opacity = m.userData.base * f; });
+    if (Math.random() < .8) { const a = Math.random() * PI * 2, r = .5 + Math.random() * 2; g.fx?.spawn(V3(pos.x + Math.sin(a) * r, pos.y + .2 + Math.random() * 3.5, pos.z + Math.cos(a) * r), 1, { colors: ['#e8ffff', '#a89874', '#6a8a4a'], speed: 2.5, gravity: -1, life: .5, size: .12 }); }
+    onTick(pos, dt);
+  });
+}
+// fiery wings behind her (Phoenix)
+function wings(fx, p, life) {
+  const grp = new THREE.Group(), parts = [];
+  for (const sx of [-1, 1]) for (let j = 0; j < 5; j++) {
+    const m = mesh(coneG(), glow(j % 2 ? '#ffd04a' : '#ff6a1a', .7), grp);
+    m.scale.set(.18, 1.6 - j * .18, .05); parts.push({ m, sx, j });
+  }
+  return fx.add(grp, life, (e, k) => {
+    grp.position.set(p.pos.x, p.pos.y + 1.3, p.pos.z); grp.rotation.y = p.facing;
+    const open = Math.min(1, e.t * 3), flap = Math.sin(e.t * 9) * .12, f = fadeIO(k, .05, .3);
+    for (const { m, sx, j } of parts) {
+      const a = sx * (.5 + j * .28) * open + sx * flap; // fanned out from the shoulders
+      m.position.set(sx * (.3 + Math.sin(Math.abs(a)) * .8), Math.cos(a) * .8 - .2, -.35);
+      m.rotation.set(0, 0, -a); m.material.opacity = m.userData.base * f;
+    }
+    if (Math.random() < .6) fx.g.fx?.spawn(V3(p.pos.x + (Math.random() - .5) * 2.4, p.pos.y + 1 + Math.random() * 1.4, p.pos.z + (Math.random() - .5) * .6), 1, { colors: ['#ffd04a', '#ff6a1a', '#ffffff'], speed: .6, gravity: -3, life: .6, size: .12 });
+  });
+}
+// a serpent's neck of green light lunging from her to a foe and back
+function serpentStrike(fx, p, e, color, life = .32) {
+  const segs = [], grp = new THREE.Group(), side = Math.random() < .5 ? -1 : 1;
+  for (let i = 0; i < 9; i++) { const m = mesh(ballG(), glow(i === 8 ? '#e8ffe0' : color, .85), grp); m.scale.setScalar(i === 8 ? .26 : .12 + i * .01); segs.push(m); }
+  const a = V3(), b = V3(), c = V3();
+  return fx.add(grp, life, (x, k) => {
+    a.set(p.pos.x, p.pos.y + 1.2, p.pos.z); if (alive(e)) b.copy(topOf(e));
+    const reach = k < .45 ? k / .45 : 1 - (k - .45) / .55;
+    c.set((a.x + b.x) / 2 + (b.z - a.z) * .25 * side, Math.max(a.y, b.y) + 1.2, (a.z + b.z) / 2 - (b.x - a.x) * .25 * side);
+    segs.forEach((m, i) => { const u = (i + 1) / segs.length * reach, v = 1 - u; m.position.set(v * v * a.x + 2 * v * u * c.x + u * u * b.x, v * v * a.y + 2 * v * u * c.y + u * u * b.y, v * v * a.z + 2 * v * u * c.z + u * u * b.z); m.material.opacity = .85 * Math.min(1, (1 - k) * 4); });
+  });
+}
+// a peacock's tail of eyes fanned behind her (Hera)
+function peacock(fx, p, life) {
+  const grp = new THREE.Group(), parts = [];
+  for (let i = 0; i < 11; i++) {
+    const a = -1.25 + i * .25, f = new THREE.Group();
+    const vane = mesh(ballG(), glow('#2a9a8a', .5), f); vane.scale.set(.22, .5, .05);
+    const eye = mesh(discG(), glow('#ffd24a', .9), f); eye.scale.setScalar(.16); eye.position.set(0, .28, .06);
+    const pupil = mesh(discG(), glow('#2a5ad8', 1), f); pupil.scale.setScalar(.08); pupil.position.set(0, .28, .08);
+    f.position.set(Math.sin(a) * 1.25, Math.cos(a) * 1.25, 0); f.rotation.z = -a; grp.add(f); parts.push(vane, eye, pupil);
+  }
+  return fx.add(grp, life, (e, k, dt, cam) => {
+    grp.position.set(p.pos.x - Math.sin(p.facing) * .35, p.pos.y + .9, p.pos.z - Math.cos(p.facing) * .35); grp.rotation.y = p.facing + PI;
+    grp.scale.setScalar(Math.min(1, e.t * 3) * (1 + k * .15)); const f = fadeIO(k, .05, .35);
+    for (const m of parts) m.material.opacity = m.userData.base * f;
+  });
+}
+// a clock of light on the ground whose hands race, then stop dead (Kronos)
+function clock(fx, c, r, life) {
+  const grp = new THREE.Group(); grp.position.set(c.x, c.y + .08, c.z);
+  const rim = mesh(ringG(), glow('#e8d8a0', .8), grp); rim.rotation.x = -PI / 2; rim.scale.setScalar(r);
+  const marks = [], hands = [];
+  for (let i = 0; i < 12; i++) { const m = mesh(boxG(), glow('#fff2c0', .9), grp), a = i / 12 * PI * 2; m.scale.set(.14, .04, i % 3 ? .6 : 1.2); m.position.set(Math.sin(a) * r * .86, 0, Math.cos(a) * r * .86); m.rotation.y = a; marks.push(m); }
+  for (const [len, w] of [[r * .55, .22], [r * .8, .12]]) { const h = new THREE.Group(), m = mesh(boxG(), glow('#ffffff', .9), h); m.scale.set(w, .05, len); m.position.z = len / 2; grp.add(h); hands.push(h); }
+  return fx.add(grp, life, (e, k) => {
+    const run = Math.max(0, .35 - e.t) / .35; hands[0].rotation.y += run * .25; hands[1].rotation.y += run * 1.1;
+    const f = fadeIO(k, .05, .2); rim.material.opacity = .8 * f;
+    for (const m of marks) m.material.opacity = .9 * f; for (const h of hands) h.children[0].material.opacity = .9 * f;
+    grp.scale.setScalar(Math.min(1, e.t * 4));
+  });
+}
+// a giant ghost blade swept round her (Titans' Edge): from +arc/2 to -arc/2 over `sweep` s
+function giantBlade(fx, p, r, arc, sweep, facing) {
+  const grp = new THREE.Group(), blade = new THREE.Group(); grp.add(blade);
+  const out = mesh(boxG(), glow('#9fc8ff', .5), blade), core = mesh(boxG(), glow('#ffffff', .9), blade), hilt = mesh(boxG(), glow('#ffd890', .9), blade);
+  out.scale.set(.7, .16, r); out.position.z = r / 2 + .4; core.scale.set(.28, .1, r * .98); core.position.z = r / 2 + .4; hilt.scale.set(1.3, .18, .2); hilt.position.z = .4;
+  grp.position.set(p.pos.x, p.pos.y + 1.1, p.pos.z);
+  return fx.add(grp, sweep + .3, (e, k) => {
+    const u = Math.min(1, e.t / sweep), s = u * u * (3 - 2 * u); grp.rotation.y = facing + arc / 2 - arc * s;
+    const f = e.t > sweep ? 1 - (e.t - sweep) / .3 : Math.min(1, e.t * 10);
+    out.material.opacity = .5 * f; core.material.opacity = .9 * f; hilt.material.opacity = .9 * f;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// casts: each returns the tick (dt, t) the Player calls while the skill plays
+// ---------------------------------------------------------------------------------------------
+export const BOOK_CAST = {
+  // Ember Burst: a cone of embers from the palm, everyone in it burns
+  ember(g, p, s) {
+    const fx = g.skillFx; let fired = false;
+    return (dt, t) => {
+      if (t > .32 && t < .8) { const [x, z] = fwd(p); jet(g, V3(p.pos.x + x * .7, p.pos.y + 1.1, p.pos.z + z * .7), 3, x, z, 9, { colors: ['#ffd04a', '#ff7a2a', '#ff3a1a'], life: .45, gravity: -1, size: .13 }); }
+      if (t >= .4 && !fired) {
+        fired = true; fx.cone(p, s.range, s.cone * 2, '#ff8a3a', .45);
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone)) { g.hitEnemy(e, s.power, false, p.pos, { magic: true, el: 'fire' }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
+        g.flash?.(.06, '#ffb060');
+      }
+    };
+  },
+  // Hoplite Thrust: a step in and one long thrust through a line of foes
+  pierce(g, p, s) {
+    let moved = 0, done = false;
+    return (dt, t) => {
+      const [x, z] = fwd(p);
+      if (t > .1 && t < .4 && moved < s.lunge) { const st = Math.min(s.lunge - moved, s.lunge / (s.dur * .3) * dt); p.moveBy(x * st, z * st); moved += st; }
+      if (!done && t >= .36) {
+        done = true;
+        const a = V3(p.pos.x + x * .6, p.pos.y + 1.05, p.pos.z + z * .6), b = V3(p.pos.x + x * s.range, p.pos.y + 1.05, p.pos.z + z * s.range);
+        streak(g.skillFx, a, b, '#e8d8a8', .09, .25); g.skillFx.ring(b, { r0: .2, r1: 1.2, color: '#fff2c0', life: .3, flat: false });
+        let any = false;
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range + 1)) { const [u, w] = along(e, p.pos.x, p.pos.z, x, z); if (u > -.3 && u < s.range + .4 && w < s.width + (e.radius || .5) * .5) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, snd: 'spear' }); } }
+        if (any) { g.shake(.15); g.hitstop(.04); }
+      }
+    };
+  },
+  // Viper's Bite: two crossing cuts, then the venom
+  fangs(g, p, s) {
+    let n = 0;
+    return (dt, t) => {
+      while (n < 2 && t >= [.25, .55][n]) {
+        const last = n === 1; n++;
+        sweepArc(g.skillFx, p, { r: s.reach, arc: 2.2, color: '#8fe05a', edge: '#e8ffd0', tilt: last ? -.7 : .7, flip: last, life: .25, y: 1 });
+        for (const e of foes(g, p.pos.x, p.pos.z, s.reach)) if (inCone(p, e, s.reach, 1.1)) {
+          g.hitEnemy(e, s.power, last, p.pos, { knock: last ? .8 : .3, snd: 'dual' });
+          if (last && alive(e)) { e.addDot('poison', s.poison * lvlMul(g), s.time, 2); g.fx.spawn(topOf(e), 6, { colors: ['#8fe05a', '#3f7a3a'], speed: 2, life: .5 }); }
+        }
+      }
+    };
+  },
+  // Wide Cleave: one huge flat sweep in front
+  cleave(g, p, s) {
+    return once(.46, () => {
+      sweepArc(g.skillFx, p, { r: s.radius, arc: s.arc, color: '#ffb07a', edge: '#ffffff', life: .35, y: .8, inner: .3 });
+      let any = false;
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) if (inCone(p, e, s.radius, s.arc / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'twohand' }); }
+      g.fx.spawn(V3(p.pos.x, p.pos.y + .1, p.pos.z), 12, { colors: ['#a89874', '#c8b890'], speed: 4, gravity: 3, life: .45, size: .14, spread: 1.6 });
+      if (any) { g.shake(.25); g.hitstop(.06); }
+    });
+  },
+  // Skin of Stone: her skin turns to marble for a while (less damage taken)
+  stoneskin(g, p, s) {
+    return once(.4, () => {
+      bless(g, 'stoneskin', { guard: s.guard }, s.time, '#c8b898', '+' + Math.round(s.guard * 100) + '%');
+      g.skillFx.ghost(p.rig, '#c8c0b0', .5); g.skillFx.ring(p.pos, { r0: 2.2, r1: .4, color: '#c8b898', life: .4 });
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1, p.pos.z), 22, { colors: ['#c8c4b8', '#8a867c', '#a89880'], speed: 3, gravity: 5, life: .6, size: .14, spread: .8 });
+      g.flash?.(.06, '#d8d0c0');
+    });
+  },
+  // Zephyr's Gust: a burst of wind blows foes back, then the wind carries her (speed)
+  zephyr(g, p, s) {
+    return once(.45, () => {
+      const fx = g.skillFx;
+      fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#bff0d8', life: .45 }); fx.ring(p.pos, { r0: .3, r1: s.radius * .7, color: '#ffffff', life: .35, y: .5 });
+      for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2; streak(fx, V3(p.pos.x + Math.sin(a) * .8, p.pos.y + .6 + (i % 3) * .3, p.pos.z + Math.cos(a) * .8), V3(p.pos.x + Math.sin(a) * s.radius, p.pos.y + .6 + (i % 3) * .3, p.pos.z + Math.cos(a) * s.radius), '#bff0d8', .04, .3); }
+      g.fx.spawn(V3(p.pos.x, p.pos.y + .6, p.pos.z), 14, { colors: ['#6ab04a', '#a8d060', '#ffffff'], speed: 7, gravity: 1, life: .7, size: .12, spread: 1 });
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, snd: 'magic', magic: true });
+      bless(g, 'zephyr', { speed: s.speed }, s.time, '#bff0d8');
+    });
+  },
+  // Winter Breath: a cone of frost; the close ones freeze
+  frost(g, p, s) {
+    let done = false;
+    return (dt, t) => {
+      if (t > .35 && t < .85) { const [x, z] = fwd(p); jet(g, V3(p.pos.x + x * .7, p.pos.y + 1.15, p.pos.z + z * .7), 3, x, z, 10, { colors: ['#ffffff', '#bfe8ff', '#7ac8ff'], life: .55, gravity: .5, size: .12 }); }
+      if (done || t < .45) return; done = true;
+      g.skillFx.cone(p, s.range, s.cone * 2, '#9fe0ff', .6);
+      for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone)) {
+        g.hitEnemy(e, s.power, false, p.pos, { magic: true, snd: 'magic', el: 'frost' });
+        if (alive(e)) { e.slowBy(s.slow, s.time); if (flatDist(e.pos, p.pos) < s.freezeR + (e.radius || .5)) freeze(g, e, s.freeze); }
+      }
+      g.flash?.(.06, '#d8f4ff');
+    };
+  },
+  // Riposte: the shield locks (nothing gets through), then a counter-cut
+  riposte(g, p, s) {
+    p.inv = Math.max(p.inv || 0, s.dur + .1);
+    g.skillFx.chargeAura?.(p, s.dur * .5);
+    return once(.5, () => {
+      sweepArc(g.skillFx, p, { r: s.reach, arc: s.cone, color: '#ffe6a0', edge: '#ffffff', tilt: .25, life: .3, y: 1 });
+      let any = false;
+      for (const e of foes(g, p.pos.x, p.pos.z, s.reach)) if (inCone(p, e, s.reach, s.cone / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, knock: 1.2 }); }
+      if (any) { g.shake(.22); g.hitstop(.07); g.flash?.(.06, '#fff2c0'); }
+    });
+  },
+  // Perseus' Leap: up and over to the foe, landing with a shockwave
+  leap(g, p, s, tgt) {
+    const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z), far = Math.min(s.range, Math.max(0, d - (P.e ? 1.3 : 0)));
+    const dx = d > .01 ? (P.x - p.pos.x) / d : Math.sin(p.facing), dz = d > .01 ? (P.z - p.pos.z) / d : Math.cos(p.facing);
+    let moved = 0, landed = false, gh = 0; p.inv = Math.max(p.inv || 0, s.dur * .6); p.facing = Math.atan2(dx, dz);
+    return (dt, t) => {
+      if (t > .06 && t < .44) {
+        const st = Math.min(far - moved, far / (s.dur * .38) * dt); if (st > 0) { p.moveBy(dx * st, dz * st); moved += st; }
+        p.lift = Math.sin((t - .06) / .38 * PI) * 1.6;
+        if (t > .1 + gh * .1 && gh < 3) { gh++; g.skillFx.ghost(p.rig, '#ffd8a0', .3); }
+      }
+      if (!landed && t >= .46) {
+        landed = true; p.lift = 0;
+        const c = V3(p.pos.x, p.pos.y, p.pos.z);
+        g.skillFx.smash(c, s.radius * 1.6); g.skillFx.ring(c, { r0: .4, r1: s.radius * 1.3, color: '#ffd8a0', life: .45 });
+        for (const e of foes(g, c.x, c.z, s.radius)) g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 1.4, snd: 'crush' });
+        g.shake(.35); g.hitstop(.06);
+      }
+    };
+  },
+  // Hydra's Venom: a lobbed vial that bursts into a poison pool
+  venom(g, p, s, tgt) {
+    return once(.45, () => {
+      const P = aimAt(g, p, tgt, s.aim, s.range * .85), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
+      const vial = new THREE.Group(), b = mesh(ballG(), glow('#5ad84a', .95, false), vial), n = mesh(boxG(), glow('#d8f0c0', .9, false), vial);
+      b.scale.setScalar(.2); n.scale.set(.08, .14, .08); n.position.y = .2;
+      missile(g.skillFx, V3(p.pos.x + dir.x * .5, p.pos.y + 1.3, p.pos.z + dir.z * .5), dir, { speed: 15, range: Math.min(s.range, Math.max(2, d)), obj: vial, lob: 2.2, endY: ground(g, P.x, P.z) + .2, trail: (q) => g.fx.spawn(q, 1, { colors: ['#8fe05a', '#d8ffb0'], speed: .4, gravity: 1, life: .3, size: .08 }) }, null, (pos) => {
+        const c = V3(pos.x, ground(g, pos.x, pos.z), pos.z);
+        sfxo('venom_splash'); g.fx.spawn(V3(c.x, c.y + .3, c.z), 22, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: 5, gravity: 8, life: .6, size: .14 });
+        for (const e of foes(g, c.x, c.z, s.radius)) g.hitEnemy(e, s.power, false, c, { magic: true, snd: 'water' });
+        pool(g.skillFx, c, s.radius, s.time, '#4ab83a', .5, () => {
+          for (const e of foes(g, c.x, c.z, s.radius)) { e.addDot('poison', s.poison * lvlMul(g), 1.5, 1); e.slowBy(s.slow, .6); }
+        });
+      });
+    });
+  },
+  // Kampe's Venom Trail (round 19, Roy: the gift of the Tartarus fight): for 5 s every step she takes leaves venom on the
+  // ground, and whatever crosses it is poisoned, ticking for 3 s (crossing again starts the 3 s over)
+  venomtrail(g, p, s) {
+    return once(.3, () => {
+      const fx = g.skillFx, spots = [], dps = s.poison * lvlMul(g);
+      let lx = p.pos.x, lz = p.pos.z, acc = 0;
+      const lay = (x, z) => spots.push(puddle(fx, V3(x, ground(g, x, z), z), s.radius, s.linger));
+      fx.ring(p.pos, { r0: .3, r1: 2.4, color: '#8fe05a', life: .45 });
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.1, p.pos.z), 20, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: 3, gravity: 3, life: .6, size: .12 });
+      g.floatAt?.(p.pos, { he: 'שובל ארס', en: 'Venom trail' }, 'exp', 2.9);
+      lay(lx, lz);
+      fx.add(null, s.time + s.linger, (e, k, dt) => {
+        // a new patch every time she has walked a little more than one across, while the 5 s last
+        if (e.t < s.time && !p.dead && !p.swimming && Math.hypot(p.pos.x - lx, p.pos.z - lz) > s.radius * 1.15) { lx = p.pos.x; lz = p.pos.z; lay(lx, lz); }
+        acc += dt; if (acc < .2) return; acc = 0;
+        const now = fx.now();
+        for (let i = spots.length - 1; i >= 0; i--) {
+          const P = spots[i]; if (P.end <= now) { spots.splice(i, 1); continue; }
+          for (const f of foes(g, P.x, P.z, P.r)) { if (!f.dots?.some((d) => d.kind === 'poison')) g.fx.spawn(topOf(f), 5, { colors: ['#8fe05a', '#3f7a3a'], speed: 1.5, life: .45 }); f.addDot('poison', dps, s.tick, 1); }
+        }
+        if (!spots.length && e.t >= s.time) return false;
+      });
+    });
+  },
+  // War Cry of Ares: her blows grow stronger, the foes around flinch
+  warcry(g, p, s) {
+    return once(.32, () => {
+      const fx = g.skillFx;
+      fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#ff5a4a', life: .5 }); fx.ring(p.pos, { r0: .3, r1: s.radius * .6, color: '#ffd0a0', life: .4, flat: false });
+      fx.after(.12, () => fx.ring(p.pos, { r0: .5, r1: s.radius * 1.1, color: '#ff8a5a', life: .5, opacity: .6 }));
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) { if (!e.T?.noStagger && e.state !== 'exposed') { e.state = 'stagger'; e.t = s.stagger; } e.slowBy(s.slow, 3); }
+      bless(g, 'warcry', { power: powerOf(g, s.boost) }, s.time, '#ff5a4a', '+25%');
+      g.shake(.3); g.flash?.(.1, '#ff6a4a');
+    });
+  },
+  // Chain Lightning: from her palm to the nearest foe, then on from foe to foe
+  chain(g, p, s, tgt) {
+    return once(.45, () => {
+      const fx = g.skillFx, [x, z] = fwd(p), hand = V3(p.pos.x + x * .6, p.pos.y + 1.2, p.pos.z + z * .6);
+      const first = alive(tgt) && flatDist(tgt.pos, p.pos) < s.range ? tgt : g.nearestEnemy?.(p.pos, s.range);
+      if (!first) { fx.bolt(hand, V3(p.pos.x + x * 6, p.pos.y + .1, p.pos.z + z * 6), { color: '#a8d8ff', width: .07, jag: .4 }); return; }
+      const done = new Set(); let from = hand, cur = first;
+      for (let i = 0; i <= s.jumps && cur; i++) {
+        done.add(cur); const e = cur, a = from, pow = s.power * Math.pow(.85, i);
+        fx.after(i * .07, () => {
+          if (!alive(e)) return;
+          const b = topOf(e); fx.bolt(a, b, { color: '#a8d8ff', width: .08, jag: .35, segs: 7, life: .26 });
+          g.hitEnemy(e, pow, true, p.pos, { magic: true, stun: s.stun, el: 'lightning' }); sfxo('proc_chain', { n: i + 1 });
+          g.fx.spawn(b, 8, { colors: ['#ffffff', '#a8d8ff'], speed: 4, life: .3 });
+        });
+        from = topOf(e); let best = null, bd = s.jumpR;
+        for (const f of g.enemies || []) { if (!alive(f) || done.has(f)) continue; const dd = flatDist(f.pos, e.pos); if (dd < bd) { bd = dd; best = f; } }
+        cur = best;
+      }
+      g.flash?.(.08, '#d8ecff');
+    });
+  },
+  // Achilles' Spear: a spear of light hurled straight through a line of foes
+  impale(g, p, s, tgt) {
+    return once(.44, () => {
+      const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
+      const sp = lightSpear('#ffe08a', 2.4, .08), start = V3(p.pos.x + dir.x * .6, p.pos.y + 1.5, p.pos.z + dir.z * .6);
+      missile(g.skillFx, start, dir, { speed: s.speed, range: s.range, obj: sp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#ffe08a', '#ffffff'], speed: .3, gravity: 0, life: .3, size: .1 }) },
+        (e, pos) => { g.hitEnemy(e, s.power, true, start, { knock: s.knock, snd: 'spear' }); g.skillFx.ring(pos, { r0: .2, r1: 1.4, color: '#fff2c0', life: .25, flat: false }); g.shake(.12); },
+        (pos) => g.fx.spawn(pos, 10, { colors: ['#ffe08a', '#ffffff'], speed: 3, life: .4 }));
+    });
+  },
+  // Shadow Step: gone in smoke, back behind the foe with a sure critical stab
+  blink(g, p, s, tgt) {
+    const fx = g.skillFx; let gone = false, struck = false, e = null;
+    const puff = (q) => { fx.ring(q, { r0: .3, r1: 1.8, color: '#6a4a9a', life: .35 }); g.fx.spawn(V3(q.x, q.y + .8, q.z), 18, { colors: ['#2e2a3a', '#4a4458', '#b48cff'], speed: 2.5, gravity: -1, life: .6, size: .2, spread: .8 }); };
+    return (dt, t) => {
+      if (!gone && t >= .3) {
+        gone = true; puff(p.pos.clone()); fx.ghost(p.rig, '#b48cff', .4);
+        e = alive(tgt) && flatDist(tgt.pos, p.pos) < s.range ? tgt : g.nearestEnemy?.(p.pos, s.range);
+        if (e) { const d = flatDist(e.pos, p.pos) || 1, ux = (e.pos.x - p.pos.x) / d, uz = (e.pos.z - p.pos.z) / d, back = (e.radius || .5) + .9; slideTo(p, e.pos.x + ux * back, e.pos.z + uz * back); p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z); }
+        else { const [x, z] = fwd(p); p.moveBy(x * s.range * .6, z * s.range * .6); }
+        p.inv = Math.max(p.inv || 0, .5); puff(p.pos.clone());
+      }
+      if (gone && !struck && t >= .55) {
+        struck = true;
+        sweepArc(fx, p, { r: 2.4, arc: 2, color: '#b48cff', edge: '#ffffff', tilt: .5, life: .25, y: 1 });
+        if (alive(e)) sureCrit(g, () => g.hitEnemy(e, s.power, true, p.pos, { stagger: .5, snd: 'dual' }));
+        for (const f of foes(g, p.pos.x, p.pos.z, 2.2)) if (f !== e && inCone(p, f, 2.2, 1)) g.hitEnemy(f, s.power * .5, false, p.pos, { snd: 'dual' });
+        g.hitstop(.06);
+      }
+    };
+  },
+  // Earth Splitter: a row of stone spikes bursts out along the ground ahead
+  earthsplit(g, p, s) {
+    return once(.55, () => {
+      const [x, z] = fwd(p), o = p.pos.clone(), hit = new Set(), step = 1.1, n = Math.ceil(s.range / step);
+      g.skillFx.smash(V3(o.x + x * 1.4, ground(g, o.x + x * 1.4, o.z + z * 1.4), o.z + z * 1.4), 3);
+      g.shake(.35); g.hitstop(.06);
+      for (let i = 1; i <= n; i++) g.skillFx.after(i * .035, () => {
+        const cx = o.x + x * (i * step + .6), cz = o.z + z * (i * step + .6), c = V3(cx, ground(g, cx, cz), cz);
+        spike(g.skillFx, c, .9 + Math.random() * .6);
+        g.fx.spawn(V3(cx, c.y + .2, cz), 4, { colors: ['#8a7058', '#c8a878'], speed: 3, gravity: 9, life: .5, size: .16 });
+        for (const e of foes(g, cx, cz, s.width)) if (!hit.has(e)) { hit.add(e); g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: .6, snd: 'crush' }); if (alive(e) && !e.T?.heavy) e.vy = 6.5; }
+      });
+    });
+  },
+  // Dome of Helios: a dome of sunlight, nothing gets in; whoever stood too close is thrown out
+  sunshield(g, p, s) {
+    return once(.3, () => {
+      p.inv = Math.max(p.inv || 0, s.time);
+      dome(g.skillFx, p, 2.6, s.time, '#ffd24a');
+      g.skillFx.ring(p.pos, { r0: .5, r1: s.radius, color: '#ffd24a', life: .45 });
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, magic: true, snd: 'magic' });
+      g.flash?.(.1, '#fff2b0');
+    });
+  },
+  // Selene's Crescent: a crescent of moonlight flies from the sword
+  crescent(g, p, s, tgt) {
+    return once(.46, () => {
+      const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
+      const grp = new THREE.Group(), arcG = geo('cres', () => new THREE.RingGeometry(1.2, 1.9, 20, 1, -PI / 2 - 1.1, 2.2).rotateX(-PI / 2).translate(0, 0, -1.3));
+      mesh(arcG, glow('#d8e8ff', .7), grp); const edge = mesh(arcG, glow('#ffffff', .9), grp); edge.scale.set(1.02, 1, .96); edge.position.y = .05;
+      missile(g.skillFx, V3(p.pos.x + dir.x * .6, p.pos.y + .9, p.pos.z + dir.z * .6), dir, { speed: s.speed, range: s.range, obj: grp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#d8e8ff', '#ffffff', '#9fb8ff'], speed: .5, gravity: 0, life: .35, size: .1, spread: 2 }) },
+        (e, pos) => { g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, magic: true }); g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#d8e8ff'], speed: 4, life: .35 }); });
+      sweepArc(g.skillFx, p, { r: 2.6, arc: 2.6, color: '#d8e8ff', edge: '#ffffff', life: .3, y: 1 });
+    });
+  },
+  // Boreas' Blizzard: a snowstorm round her that bites and slows, then freezes whoever is still inside
+  blizzard(g, p, s) {
+    return once(.35, () => {
+      const fx = g.skillFx, grp = new THREE.Group(), a = mesh(ringG(), glow('#e0f4ff', .5), grp), b = mesh(ringG(), glow('#9fd8ff', .35), grp), floor = mesh(discG(), glow('#c8ecff', .18, false), grp);
+      a.rotation.x = b.rotation.x = floor.rotation.x = -PI / 2; a.position.y = .8; b.position.y = 1.6; floor.position.y = .05;
+      let acc = 0;
+      fx.add(grp, s.time, (e, k, dt) => {
+        grp.position.copy(p.pos); const f = fadeIO(k, .05, .1);
+        a.scale.setScalar(s.radius * .9); b.scale.setScalar(s.radius * .7); floor.scale.setScalar(s.radius); a.rotation.z = e.t * 3; b.rotation.z = -e.t * 4;
+        a.material.opacity = .5 * f; b.material.opacity = .35 * f; floor.material.opacity = .18 * f;
+        for (let i = 0; i < 4; i++) { const ang = e.t * 4 + Math.random() * PI * 2, r = Math.random() * s.radius; g.fx.spawn(V3(p.pos.x + Math.sin(ang) * r, p.pos.y + .3 + Math.random() * 2.4, p.pos.z + Math.cos(ang) * r), 1, { colors: ['#ffffff', '#e0f4ff', '#bfe8ff'], speed: 1.5, gravity: 1.5, life: .6, size: .1 }); }
+        acc += dt; if (acc >= s.tick) { acc -= s.tick; for (const en of foes(g, p.pos.x, p.pos.z, s.radius)) { g.hitEnemy(en, s.power, false, p.pos, { magic: true, knock: .2, snd: 'magic', el: 'frost' }); if (alive(en)) en.slowBy(s.slow, s.tick + .3); } }
+        if (k > .97 && !e.fin) { e.fin = true; for (const en of foes(g, p.pos.x, p.pos.z, s.radius)) freeze(g, en, s.freeze); sfxo('frost'); }
+      });
+      g.flash?.(.06, '#e0f4ff');
+    });
+  },
+  // Bloodthirst: lifesteal and harder blows for a while
+  keres(g, p, s) {
+    return once(.4, () => {
+      bless(g, 'keres', { lifesteal: s.steal, power: powerOf(g, s.boost) }, s.time, '#e03a4a', '+15%');
+      g.skillFx.ring(p.pos, { r0: 2.4, r1: .4, color: '#e03a4a', life: .45 }); g.skillFx.ghost(p.rig, '#e03a4a', .45);
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1, p.pos.z), 24, { colors: ['#e03a4a', '#7a0c14', '#2a080c'], speed: 3, gravity: -1.5, life: .8, size: .14, spread: 1 });
+      g.flash?.(.1, '#a01a24');
+    });
+  },
+  // Phalanx Wall: three ghost shields stand before her; nothing gets through, they shove, then strike together
+  phalanx(g, p, s) {
+    const fx = g.skillFx; let pulse = 0, fin = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .1);
+    shieldWall(fx, p, s.dur);
+    return (dt, t) => {
+      const [x, z] = fwd(p);
+      while (pulse < 4 && t >= .12 + pulse * .17) {
+        pulse++; fx.ring(V3(p.pos.x + x * 1.6, p.pos.y, p.pos.z + z * 1.6), { r0: .4, r1: 2.4, color: '#e0a858', life: .3 });
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone / 2)) g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, snd: 'bash' });
+      }
+      if (!fin && t >= .84) {
+        fin = true; sweepArc(fx, p, { r: s.range, arc: s.cone, color: '#e0a858', edge: '#fff0c0', life: .3, y: 1 });
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone / 2)) g.hitEnemy(e, s.wavePower, true, p.pos, { stun: s.stun, knock: 2.2, snd: 'bash' });
+        g.shake(.3); g.hitstop(.07);
+      }
+    };
+  },
+  // Kronos' Scythe: one reaping spin and a second that cuts down the weak
+  harvest(g, p, s) {
+    const fx = g.skillFx; let n = 0;
+    fx.whirlRing(p, s.dur * .9, s.radius);
+    return (dt, t) => {
+      while (n < 2 && t >= [.42, .8][n]) {
+        const last = n === 1; n++;
+        const grp = new THREE.Group(), a = mesh(ringG(), glow(last ? '#ffffff' : '#b080ff', .7), grp); a.rotation.x = -PI / 2; grp.position.set(p.pos.x, p.pos.y + .9, p.pos.z);
+        fx.add(grp, .35, (e, k) => { a.scale.setScalar(s.radius * (.6 + k * .5)); a.material.opacity = .7 * (1 - k); });
+        let any = false;
+        for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) {
+          any = true; const weak = last && e.hp / (e.maxHp || 1) < s.execute;
+          g.hitEnemy(e, s.power * (last ? 1 : .6) * (weak ? 2 : 1), last, p.pos, { knock: last ? 1.6 : .5, snd: 'twohand' });
+          if (weak) g.fx.spawn(topOf(e), 10, { colors: ['#b080ff', '#ffffff', '#2a0e3a'], speed: 4, life: .5 });
+        }
+        if (any) { g.shake(last ? .35 : .15); if (last) g.hitstop(.07); }
+      }
+    };
+  },
+  // Rain of Spears: spears of light fall over the ground ahead
+  spearrain(g, p, s, tgt) {
+    return once(.4, () => {
+      const P = aimAt(g, p, tgt, s.aim, 6), fx = g.skillFx;
+      fx.ring(V3(P.x, ground(g, P.x, P.z), P.z), { r0: s.radius * .9, r1: s.radius, color: '#ffe8a0', life: 1.4, opacity: .5 });
+      for (let i = 0; i < s.count; i++) fx.after(.05 + i * .085, () => {
+        const a = Math.random() * PI * 2, r = Math.sqrt(Math.random()) * s.radius, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r, gy = ground(g, x, z);
+        const sp = lightSpear('#ffe8a0', 2, .07); sp.rotation.x = PI / 2.2; // pointing down, a little slanted
+        fx.add(sp, .45, (e, k) => {
+          const fall = Math.min(1, e.t / .16); sp.position.set(x - .9 * (1 - fall), gy + .8 + 9 * (1 - fall), z);
+          sp.traverse((o) => { if (o.material) o.material.opacity = o.material.userData.base * (e.t < .16 ? 1 : 1 - (e.t - .16) / .29); });
+          if (fall >= 1 && !e.hit) {
+            e.hit = true; const c = V3(x, gy, z);
+            fx.ring(c, { r0: .2, r1: s.hitR * 1.1, color: '#fff2c0', life: .3 }); g.fx.spawn(V3(x, gy + .2, z), 5, { colors: ['#c8a878', '#fff2c0'], speed: 3, gravity: 9, life: .4, size: .12 });
+            for (const en of foes(g, x, z, s.hitR)) g.hitEnemy(en, s.power, false, c, { stun: s.stun, knock: .4, snd: 'spear' });
+            if (i % 3 === 0) sfxo('hit_spear', { vol: .5 });
+          }
+        });
+      });
+    });
+  },
+  // Prison of Ice: everyone around frozen in ice; the ice shatters with a blow of its own
+  iceprison(g, p, s) {
+    return once(.5, () => {
+      const fx = g.skillFx, list = foes(g, p.pos.x, p.pos.z, s.radius);
+      fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#b8ecff', life: .5 }); fx.ring(p.pos, { r0: .4, r1: s.radius * .8, color: '#ffffff', life: .4 });
+      for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, c = V3(p.pos.x + Math.sin(a) * s.radius * .85, 0, p.pos.z + Math.cos(a) * s.radius * .85); c.y = ground(g, c.x, c.z); const sp = spike(fx, c, .9); sp.obj.traverse((o) => { if (o.material) o.material.color.set(i % 2 ? '#bfe8ff' : '#e8f8ff'); }); }
+      for (const e of list) freeze(g, e, s.time);
+      fx.after(s.time, () => { for (const e of list) if (alive(e)) { g.hitEnemy(e, s.power, true, p.pos, { magic: true, knock: .6, snd: 'magic', el: 'frost' }); g.fx.spawn(topOf(e), 12, { colors: ['#ffffff', '#bfe8ff'], speed: 5, life: .5, gravity: 9 }); } });
+      g.flash?.(.1, '#e0f4ff'); g.shake(.2);
+    });
+  },
+  // A Thousand Cuts: she flickers from foe to foe, two cuts each
+  thousand(g, p, s) {
+    const fx = g.skillFx, list = foes(g, p.pos.x, p.pos.z, s.range).sort((a, b) => flatDist(a.pos, p.pos) - flatDist(b.pos, p.pos)).slice(0, s.targets);
+    p.inv = Math.max(p.inv || 0, s.dur + .2); let i = 0;
+    const per = .82 / Math.max(1, list.length || 3);
+    return (dt, t) => {
+      while (t >= .06 + i * per && i < Math.max(1, list.length || 3)) {
+        const e = list[i]; i++;
+        fx.ghost(p.rig, '#d8c8ff', .4);
+        if (alive(e)) {
+          const a = Math.random() * PI * 2, r = (e.radius || .5) + 1; slideTo(p, e.pos.x + Math.sin(a) * r, e.pos.z + Math.cos(a) * r); p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+          for (let k = 0; k < 2; k++) fx.after(k * .06, () => { if (!alive(e)) return; const c = topOf(e); streak(fx, V3(c.x - 1, c.y + (k ? -.4 : .4), c.z - (k ? 1 : -1)), V3(c.x + 1, c.y + (k ? .4 : -.4), c.z + (k ? 1 : -1)), '#f0e8ff', .05, .18); g.hitEnemy(e, s.power, k === 1, p.pos, { snd: 'dual', knock: .3 }); sfxo('flurry_stab', { n: k + 1 }); });
+          sfxo('dash_zip', { vol: .6 });
+        } else { const [x, z] = fwd(p); p.moveBy(x * 1.6, z * 1.6); sweepArc(fx, p, { r: 2.2, arc: 2, color: '#f0e8ff', life: .2, tilt: i % 2 ? .6 : -.6 }); }
+      }
+    };
+  },
+  // Hephaestus' Meteor: a burning rock from the sky onto the foe
+  meteor(g, p, s, tgt) {
+    return once(.4, () => {
+      const fx = g.skillFx, P = aimAt(g, p, tgt, s.aim, 8), gy = ground(g, P.x, P.z), c = V3(P.x, gy, P.z);
+      fx.ring(c, { r0: s.radius * .95, r1: s.radius, color: '#ff4a1a', life: 1, opacity: .7 });
+      fx.ring(c, { r0: s.radius, r1: .3, color: '#ff8a3a', life: 1, opacity: .5 });
+      const rock = new THREE.Group(), core = mesh(rockG(), glow('#5a2a1a', 1, false), rock), fire = mesh(ballG(), glow('#ff7a1a', .7), rock), out = mesh(ballG(), glow('#ffd04a', .35), rock);
+      core.scale.setScalar(.8); fire.scale.setScalar(1.05); out.scale.setScalar(1.4);
+      fx.add(rock, 1, (e, k) => { // falls for .9 s, lands at k = .9 (a wide window, so a slow frame cannot skip it)
+        const u = Math.min(1, k / .9) ** 2; rock.position.set(c.x - 9 * (1 - u), gy + 20 * (1 - u) + .6, c.z - 4 * (1 - u)); core.rotation.x += .2; core.rotation.y += .13;
+        g.fx.spawn(rock.position, 3, { colors: ['#ffd04a', '#ff6a1a', '#3a2a24'], speed: 1, gravity: -2, life: .5, size: .3, spread: .8 });
+        if (k >= .9 && !e.boom) {
+          e.boom = true; rock.visible = false; fx.explosion(V3(c.x, gy + .8, c.z), s.radius); fx.smash(c, s.radius * 1.4);
+          for (const en of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(en, s.power, true, c, { magic: true, knock: s.knock, el: 'fire', snd: 'crush' }); if (alive(en)) en.addDot('burn', s.burn * lvlMul(g), s.time); }
+          g.shake(.6); g.hitstop(.08); g.flash?.(.14, '#ffb050'); sfxo('fire_boom'); sfxo('quake_slam', { vol: .7 });
+        }
+      });
+    });
+  },
+  // Apollo's Arrows: seven arrows of sunlight, each finds a foe
+  arrows(g, p, s) {
+    return once(.45, () => {
+      const fx = g.skillFx, list = foes(g, p.pos.x, p.pos.z, s.range).sort((a, b) => flatDist(a.pos, p.pos) - flatDist(b.pos, p.pos));
+      fx.ring(V3(p.pos.x, p.pos.y + 1.2, p.pos.z), { r0: .3, r1: 1.6, color: '#ffe066', life: .3, flat: false });
+      for (let i = 0; i < s.count; i++) {
+        const a = p.facing + (i - (s.count - 1) / 2) * .28, dir = V3(Math.sin(a), 0, Math.cos(a)), e = list.length ? list[i % list.length] : null;
+        fx.after(i * .03, () => missile(fx, V3(p.pos.x + dir.x * .6, p.pos.y + 1.3, p.pos.z + dir.z * .6), dir, { speed: 24, range: s.range, obj: lightSpear('#ffe066', 1.1, .05), width: .5, home: e, trail: (q) => { if (Math.random() < .5) g.fx.spawn(q, 1, { colors: ['#ffe066', '#ffffff'], speed: .2, gravity: 0, life: .25, size: .08 }); } },
+          (en, pos) => { g.hitEnemy(en, s.power, false, p.pos, { magic: true, knock: .4 }); fx.ring(pos, { r0: .2, r1: 1, color: '#fff2b0', life: .2, flat: false }); }));
+      }
+      g.flash?.(.06, '#fff2b0');
+    });
+  },
+  // Athena's Spear: a giant spear of light falls on the foe; a shockwave dazzles all around
+  athena(g, p, s, tgt) {
+    return once(.4, () => {
+      const fx = g.skillFx, P = aimAt(g, p, tgt, s.aim, 7), gy = ground(g, P.x, P.z), c = V3(P.x, gy, P.z);
+      fx.ring(c, { r0: s.radius * .9, r1: s.radius, color: '#fff2c0', life: .7, opacity: .7 }); fx.beam(c, .6, '#fff2c0');
+      const sp = lightSpear('#fff2c0', 7, .28); sp.rotation.x = PI / 2;
+      fx.add(sp, 1.3, (e, k) => {
+        const fall = Math.min(1, Math.max(0, (e.t - .45) / .2)); sp.position.set(c.x, gy + 3.2 + 16 * (1 - fall), c.z);
+        const fade = e.t < .45 ? 0 : e.t > .9 ? 1 - (e.t - .9) / .4 : 1; sp.traverse((o) => { if (o.material) o.material.opacity = o.material.userData.base * fade; });
+        if (fall >= 1 && !e.hit) {
+          e.hit = true; const hit = new Set();
+          fx.smash(c, s.wave * .7); fx.ring(c, { r0: .5, r1: s.wave, color: '#fff2c0', life: .6 }); fx.ring(c, { r0: .3, r1: s.wave * .6, color: '#ffffff', life: .45 }); fx.beam(c, .8, '#ffe8a0');
+          for (const en of foes(g, c.x, c.z, s.radius)) { hit.add(en); g.hitEnemy(en, s.power, true, c, { magic: true, knock: 2, snd: 'crush' }); if (alive(en)) en.slowBy(s.slow, s.time); }
+          fx.shock(c, s.wave, .45, (en) => { if (hit.has(en)) return; hit.add(en); g.hitEnemy(en, s.wavePower, true, c, { magic: true, knock: 1.5 }); if (alive(en)) en.slowBy(s.slow, s.time); });
+          g.shake(.7); g.hitstop(.1); g.flash?.(.22, '#fff6d8'); sfxo('oath_smash', { vol: .8 });
+        }
+      });
+    });
+  },
+  // Hera's Blessing: stronger, tougher and healing for a while
+  hera(g, p, s) {
+    return once(.5, () => {
+      const H = g.hero;
+      bless(g, 'hera', { guard: s.guard, power: powerOf(g, s.boost), hpRegen: s.regen * H.maxHp }, s.time, '#5ad8c8', '+25%');
+      peacock(g.skillFx, p, 2.2); g.skillFx.ring(p.pos, { r0: .4, r1: 3.6, color: '#5ad8c8', life: .5 }); g.skillFx.pillar?.(p, 1.2);
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.4, p.pos.z), 26, { colors: ['#5ad8c8', '#ffd24a', '#2a5ad8', '#ffffff'], speed: 4, gravity: -1, life: .9, size: .12, spread: 1 });
+      g.flash?.(.1, '#a8f0e8');
+    });
+  },
+  // Chimera's Breath: a stream of fire she can walk and aim while it pours
+  chimaera(g, p, s) {
+    const fx = g.skillFx; let acc = s.tick, glowCone = null;
+    return (dt, t) => {
+      if (t < .12 || t > .9) { if (glowCone) { glowCone.life = 0; glowCone = null; } return; }
+      const [x, z] = fwd(p);
+      jet(g, V3(p.pos.x + x * .7, p.pos.y + 1.15, p.pos.z + z * .7), 4, x, z, 11, { colors: ['#ffd04a', '#ff8a2a', '#ff3a1a', '#5a2a1a'], life: .7, gravity: -1.5, size: .18 });
+      acc += dt; if (acc < s.tick) return; acc -= s.tick;
+      fx.cone(p, s.range, s.cone * 2, '#ff7a1a', s.tick * 1.5);
+      for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone)) { g.hitEnemy(e, s.power, false, p.pos, { magic: true, el: 'fire', knock: .2 }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
+    };
+  },
+  // Titans' Edge: a giant ghost sword sweeps a half circle
+  titanedge(g, p, s) {
+    return once(.44, () => {
+      const fx = g.skillFx, f0 = p.facing;
+      giantBlade(fx, p, s.radius, s.arc, .26, f0);
+      sweepArc(fx, p, { r: s.radius + .4, arc: s.arc, color: '#9fc8ff', edge: '#ffffff', life: .55, y: 1, inner: .25, flip: true });
+      const hit = new Set();
+      for (let k = 0; k < 5; k++) fx.after(k * .055, () => {
+        for (const e of foes(g, p.pos.x, p.pos.z, s.radius + .6)) if (!hit.has(e) && inCone(p, e, s.radius + .6, s.arc / 2, f0)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: .6, magic: true }); }
+        if (k === 4 && hit.size) { g.shake(.45); g.hitstop(.08); }
+      });
+      g.flash?.(.08, '#d8e8ff');
+    });
+  },
+  // Charge of the Myrmidons: a long spear-first charge with ghost warriors beside her, then a stunning thrust
+  myrmidons(g, p, s, tgt) {
+    const fx = g.skillFx, hit = new Set(); let moved = 0, gt = 0, fin = false, stopped = false;
+    const P = aimAt(g, p, tgt, s.aim, s.range); p.facing = Math.atan2(P.x - p.pos.x, P.z - p.pos.z);
+    p.inv = Math.max(p.inv || 0, s.dur + .2); fx.chargeAura?.(p, s.dur * .8);
+    return (dt, t) => {
+      const [x, z] = fwd(p);
+      if (t > .1 && t < .8 && !stopped && moved < s.range) {
+        const st = Math.min(s.range - moved, s.range / (s.dur * .7) * dt); if (!p.moveBy(x * st, z * st)) stopped = true; moved += st;
+        if ((gt += dt) > .07) { gt = 0; for (const off of [-1.5, 1.5, -2.8, 2.8]) { const e = fx.ghost(p.rig, '#e8b870', .35); e.obj.position.x += z * off - x * Math.abs(off) * .35; e.obj.position.z += -x * off - z * Math.abs(off) * .35; } }
+        if (Math.random() < .7) g.fx.spawn(V3(p.pos.x - x * .5, p.pos.y + .1, p.pos.z - z * .5), 2, { colors: ['#c8b090', '#a08060'], speed: 1.6, gravity: 2, life: .45, size: .16, spread: 2 });
+        for (const e of foes(g, p.pos.x + x * .8, p.pos.z + z * .8, s.width)) {
+          if (hit.has(e)) continue; hit.add(e);
+          const side = (e.pos.x - p.pos.x) * z - (e.pos.z - p.pos.z) * x >= 0 ? 1 : -1, from = V3(p.pos.x - z * side * 2, p.pos.y, p.pos.z + x * side * 2);
+          g.hitEnemy(e, s.power, true, from, { knock: 1.8, snd: 'spear' }); g.shake(.15);
+        }
+      }
+      if (!fin && t >= .82) {
+        fin = true; const a = V3(p.pos.x + x * .6, p.pos.y + 1.05, p.pos.z + z * .6), b = V3(p.pos.x + x * 5, p.pos.y + 1.05, p.pos.z + z * 5);
+        streak(fx, a, b, '#ffe0a0', .14, .3); fx.ring(b, { r0: .3, r1: 2.4, color: '#e8b870', life: .35, flat: false });
+        for (const e of foes(g, p.pos.x, p.pos.z, 5.5)) if (inCone(p, e, 5.5, .6)) g.hitEnemy(e, s.wavePower, true, p.pos, { stun: s.stun, knock: 2, snd: 'spear' });
+        g.shake(.35); g.hitstop(.08);
+      }
+    };
+  },
+  // Eye of the Storm: a tornado runs ahead, dragging foes in and battering them
+  storm(g, p, s, tgt) {
+    return once(.45, () => {
+      const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
+      let acc = 0, snd = 0;
+      twister(g.skillFx, V3(p.pos.x + dir.x * 1.5, p.pos.y, p.pos.z + dir.z * 1.5), dir, s.range, s.time, (pos, dt) => {
+        for (const e of foes(g, pos.x, pos.z, s.pull)) { if (e.T?.boss || e.T?.heavy) continue; const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1; if (dd > .6) e.moveBy(dx / dd * 5 * dt, dz / dd * 5 * dt); }
+        acc += dt; if (acc >= s.tick) { acc -= s.tick; for (const e of foes(g, pos.x, pos.z, s.core)) g.hitEnemy(e, s.power, false, pos, { magic: true, knock: .1, snd: 'magic' }); if (++snd % 2) sfxo('whirl_spin', { vol: .7 }); }
+      });
+    });
+  },
+  // Heads of the Hydra: nine serpent heads of light lunge at the foes around her
+  hydra(g, p, s) {
+    const fx = g.skillFx; let n = 0;
+    return (dt, t) => {
+      while (n < s.hits && t >= .08 + n * (.8 / s.hits)) {
+        n++; const list = foes(g, p.pos.x, p.pos.z, s.range), e = list.length ? list[(n - 1) % list.length] : null;
+        if (!e) { const a = p.facing + (Math.random() - .5) * 2.4, dummy = { pos: V3(p.pos.x + Math.sin(a) * 4, p.pos.y, p.pos.z + Math.cos(a) * 4), T: { height: 1.4 } }; serpentStrike(fx, p, dummy, '#5aff8a'); continue; }
+        serpentStrike(fx, p, e, '#5aff8a');
+        fx.after(.14, () => { if (!alive(e)) return; g.hitEnemy(e, s.power, n % 3 === 0, p.pos, { magic: true, knock: .3, snd: 'dual' }); if (alive(e)) e.addDot('poison', s.poison * lvlMul(g), s.time, 3); g.fx.spawn(topOf(e), 6, { colors: ['#5aff8a', '#1a5a2a'], speed: 3, life: .4 }); });
+        sfxo('flurry_stab', { n });
+      }
+    };
+  },
+  // Kronos' Stillness: time stops for every foe around her
+  kronos(g, p, s) {
+    return once(.5, () => {
+      const fx = g.skillFx, until = fx.now() + s.time;
+      clock(fx, p.pos.clone(), 5, s.time * .6); fx.glyphs?.(p, 1.6);
+      fx.ring(p.pos, { r0: 1, r1: s.radius, color: '#e8d8a0', life: .8 });
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) {
+        e.marked = Math.max(e.marked || 0, until); // takes more damage while time stands still (Enemy.damage)
+        if (e.T?.boss) { e.slowBy(.7, s.time); continue; }
+        e.stunT = Math.max(e.stunT || 0, s.time); e.state = 'chase';
+        g.fx.spawn(topOf(e), 8, { colors: ['#e8d8a0', '#ffffff'], speed: 0, gravity: 0, life: s.time * .5, size: .1, spread: 1.4 });
+      }
+      g.flash?.(.25, '#c8c0a8'); g.shake(.15);
+    });
+  },
+  // Rise of the Phoenix: wings of fire, a burst of healing, a ring of fire
+  phoenix(g, p, s) {
+    const fx = g.skillFx; let healed = false;
+    p.inv = Math.max(p.inv || 0, s.safe); wings(fx, p, s.dur + 1.2);
+    return (dt, t) => {
+      if (healed || t < .5) return; healed = true;
+      const H = g.hero, part = Math.round(H.maxHp * s.heal / 3);
+      for (let i = 0; i < 3; i++) fx.after(i * .15, () => { if (p.dead) return; p.hp += part; g.floatAt?.(p.pos, part, 'heal', 2.4); g.syncHud?.(); });
+      fx.pillar?.(p, 1); fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#ff8a2a', life: .55 }); fx.ring(p.pos, { r0: .3, r1: s.radius * .7, color: '#ffd04a', life: .45 });
+      for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2, r = s.radius * (.4 + Math.random() * .6); g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .2, p.pos.z + Math.cos(a) * r), 2, { colors: ['#ffd04a', '#ff6a1a', '#ffffff'], speed: 2, gravity: -5, life: .8, size: .16 }); }
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) { g.hitEnemy(e, s.power, true, p.pos, { magic: true, el: 'fire', knock: 1.4 }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
+      g.shake(.4); g.flash?.(.18, '#ffb050');
+    };
+  },
+  // Fall of the Colossus: a towering leap at the foe and a crushing landing
+  colossus(g, p, s, tgt) {
+    const fx = g.skillFx, P = aimAt(g, p, tgt, s.aim, s.range * .7), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z), far = Math.min(s.range, Math.max(0, d - (P.e ? 1.4 : 0)));
+    const dx = d > .01 ? (P.x - p.pos.x) / d : Math.sin(p.facing), dz = d > .01 ? (P.z - p.pos.z) / d : Math.cos(p.facing);
+    let moved = 0, landed = false; p.inv = Math.max(p.inv || 0, s.dur + .3); p.facing = Math.atan2(dx, dz);
+    return (dt, t) => {
+      const up = t < .12 ? 0 : t < .45 ? 1 - (1 - (t - .12) / .33) ** 3 : t < .68 ? 1 : t < .78 ? 1 - ((t - .68) / .1) ** 2 : 0;
+      p.lift = up * 3.2; if (g.cam) g.cam.kick = 1 + up * .2;
+      if (t > .12 && t < .74) { const st = Math.min(far - moved, far / (s.dur * .62) * dt); if (st > 0) { p.moveBy(dx * st, dz * st); moved += st; } }
+      if (t > .15 && t < .7 && Math.random() < .6) g.fx.spawn(V3(p.pos.x, p.pos.y + p.lift + .5, p.pos.z), 2, { colors: ['#d8a868', '#fff2c0'], speed: 1, gravity: -1, life: .5, size: .12 });
+      if (!landed && t >= .78) {
+        landed = true; p.lift = 0; if (g.cam) g.cam.kick = 1;
+        const c = V3(p.pos.x, p.pos.y, p.pos.z), hit = new Set();
+        fx.smash(c, s.wave * .8); fx.beam(c, .7, '#d8a868'); fx.ring(c, { r0: .5, r1: s.wave, color: '#d8a868', life: .7 }); fx.ring(c, { r0: .4, r1: s.wave * .6, color: '#ffffff', life: .5 });
+        for (const e of foes(g, c.x, c.z, s.radius)) { hit.add(e); g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 2.4, snd: 'crush' }); }
+        fx.shock(c, s.wave, .5, (e) => { if (hit.has(e)) return; hit.add(e); g.hitEnemy(e, s.wavePower, true, c, { stun: s.stun, knock: 1.6, snd: 'crush' }); });
+        g.fx.spawn(V3(c.x, c.y + .4, c.z), 44, { colors: ['#d8a868', '#8a7058', '#c8a878', '#5a4a3a'], speed: 10, life: .9, gravity: 12, size: .22, spread: 1.2 });
+        g.shake(.9); g.hitstop(.14); g.flash?.(.2, '#ffe0b0');
+      }
+      if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
+    };
+  },
+};
+
+// phase sounds: [t (0..1 of the cast), sfx name, opts] (see PHASE_SND in skills.js)
+const each = (n, at, name) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1 }]);
+export const BOOK_SND = {
+  ember: () => [[0, 'fire_conjure', { vol: .7 }], [.38, 'fire_launch'], [.42, 'fire']],
+  pierce: () => [[0, 'dash_start'], [.3, 'spear_thrust'], [.34, 'wh_spear', { vol: 1.2 }]],
+  fangs: () => [[.22, 'dual_swing'], [.52, 'dual_swing'], [.56, 'proc_poison']],
+  cleave: () => [[0, 'charge_start', { vol: .6 }], [.4, 'heavy_swing'], [.45, 'wh_twohand', { step: 2 }]],
+  stoneskin: () => [[0, 'rumble', { vol: .6 }], [.38, 'petrify', { vol: .8 }]],
+  zephyr: () => [[0, 'whirl_start'], [.42, 'dash_zip'], [.45, 'wave_rise', { vol: .5 }]],
+  frost: () => [[0, 'gaze_charge', { vol: .6 }], [.4, 'frost'], [.46, 'proc_chill']],
+  riposte: () => [[0, 'aegis_brace'], [.06, 'block_shield', { vol: .7 }], [.48, 'parry'], [.5, 'swing3']],
+  leap: () => [[0, 'oath_crouch', { vol: .7 }], [.08, 'oath_launch', { vol: .7 }], [.46, 'quake_slam']],
+  venom: () => [[0, 'fire_conjure', { vol: .5 }], [.43, 'proj_throw']],
+  warcry: () => [[0, 'rise_cry'], [.3, 'charge_full'], [.33, 'quake_wave', { vol: .6 }]],
+  venomtrail: () => [[0, 'fire_conjure', { vol: .45 }], [.28, 'venom_splash'], [.32, 'proc_poison']],
+  chain: () => [[0, 'thunder_call', { vol: .6 }], [.44, 'lightning'], [.46, 'thunder_bolt', { vol: .7 }]],
+  impale: () => [[0, 'charge_start', { vol: .6 }], [.42, 'proj_throw'], [.44, 'wh_spear']],
+  blink: () => [[0, 'fog_gather', { vol: .6 }], [.28, 'fog_burst'], [.31, 'dash_zip'], [.54, 'flurry_stab']],
+  earthsplit: () => [[0, 'quake_lift'], [.55, 'quake_slam'], [.57, 'crack'], [.6, 'rumble']],
+  sunshield: () => [[0, 'heal_call', { vol: .7 }], [.28, 'aegis_brace'], [.3, 'oath_beam', { vol: .6 }]],
+  crescent: () => [[0, 'charge_start', { vol: .5 }], [.42, 'swing3'], [.46, 'prophecy_reveal', { vol: .5 }]],
+  blizzard: () => [[0, 'fate_spin'], [.32, 'frost'], [.36, 'whirl_start', { vol: .7 }]],
+  keres: () => [[0, 'ward_drain'], [.38, 'heal_bloom', { vol: .6 }]],
+  phalanx: () => [[0, 'aegis_brace'], ...each(4, (i) => .12 + i * .17, 'block_shield'), [.84, 'aegis_rush']],
+  harvest: () => [[0, 'whirl_start'], [.38, 'heavy_swing'], [.76, 'heavy_swing'], [.8, 'proc_execute', { vol: .7 }]],
+  spearrain: () => [[0, 'thunder_call', { vol: .6 }], [.38, 'oath_beam', { vol: .5 }]],
+  iceprison: () => [[0, 'fate_spin'], [.48, 'frost'], [.5, 'petrify']],
+  thousand: () => [[0, 'flurry_start']],
+  meteor: () => [[0, 'fire_conjure'], [.4, 'thunder_call', { vol: .5 }]],
+  arrows: () => [[0, 'prophecy_call', { vol: .5 }], ...each(4, (i) => .44 + i * .02, 'proj_bow')],
+  athena: () => [[0, 'zeus_rise', { vol: .6 }], [.4, 'oath_beam']],
+  hera: () => [[0, 'heal_call'], [.45, 'prophecy_reveal'], [.5, 'heal_bloom']],
+  chimaera: () => [[0, 'fire_conjure'], ...each(6, (i) => .12 + i * .13, 'fire')],
+  titanedge: () => [[0, 'charge_full'], [.42, 'heavy_swing'], [.45, 'oath_wave', { vol: .7 }]],
+  myrmidons: () => [[0, 'aegis_brace'], [.1, 'aegis_rush'], [.3, 'dash_zip'], [.82, 'spear_thrust'], [.84, 'charge_slam']],
+  storm: () => [[0, 'wave_rise'], [.42, 'whirl_start']],
+  hydra: () => [[0, 'boss_hiss', { vol: .5 }]],
+  kronos: () => [[0, 'prophecy_call'], [.48, 'bell'], [.5, 'glyph']],
+  phoenix: () => [[0, 'fire_conjure'], [.2, 'heal_call'], [.5, 'fire_boom'], [.52, 'rise_cry', { vol: .7 }]],
+  colossus: () => [[0, 'oath_crouch'], [.12, 'oath_launch'], [.68, 'oath_fall'], [.78, 'oath_smash'], [.8, 'quake_wave']],
+};
+
+// ---------------------------------------------------------------------------------------------
+// icons: 24 px on the carved tile (weapons.js skillIcon draws the frame and outlines the figure)
+// ---------------------------------------------------------------------------------------------
+const hexRgb = (c) => { const h = c.replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const shade = (c, k) => { const [r, g, b] = hexRgb(c); const f = (v) => Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+const flame = (d, x, y, h, c1, c2) => { d.poly([[x - 2, y], [x - 1.5, y - h * .5], [x, y - h], [x + 1.5, y - h * .5], [x + 2, y]], c1); d.poly([[x - 1, y], [x, y - h * .55], [x + 1, y]], c2); };
+const spearPx = (d, x0, y0, x1, y1, shaft, tip) => { d.line(x0, y0, x1, y1, shaft, 2); const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l; d.poly([[x1 + ux * 3.5, y1 + uy * 3.5], [x1 - uy * 1.8, y1 + ux * 1.8], [x1 + uy * 1.8, y1 - ux * 1.8]], tip); };
+const snowflake = (d, cx, cy, r, c) => { for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; d.line(cx, cy, x, y, c); const bx = cx + Math.cos(a) * r * .6, by = cy + Math.sin(a) * r * .6; d.line(bx, by, bx + Math.cos(a + .8) * r * .3, by + Math.sin(a + .8) * r * .3, c); d.line(bx, by, bx + Math.cos(a - .8) * r * .3, by + Math.sin(a - .8) * r * .3, c); } d.disk(cx, cy, 1.2, '#ffffff'); };
+const roundShield = (d, cx, cy, r, c) => { d.disk(cx, cy, r, shade(c, .55)); d.disk(cx, cy, r - 1, c); d.ring(cx, cy, r - 1, shade(c, 1.35), PI * 1.1, PI * 1.7); d.disk(cx, cy, 1.4, shade(c, 1.5)); };
+export const BOOK_DRAW = {
+  ember(d, c) { // a palm throwing a fan of embers
+    d.disk(6, 18, 3.2, '#e8b890'); d.rect(3, 19, 4, 4, '#d8a880'); d.p(5, 16, '#f8d8b8');
+    for (const [x, y, r, k] of [[11, 13, 2.4, 1], [15, 9, 2.8, 1.1], [18, 15, 2.2, .9], [19, 5, 1.8, 1.2], [21, 11, 1.6, 1.3], [13, 19, 1.4, .8]]) { d.disk(x, y, r, shade(c, k)); d.disk(x - .4, y - .4, r * .5, '#ffe08a'); }
+    d.p(15, 8, '#ffffff'); d.p(19, 4, '#ffffff');
+  },
+  pierce(d, c) { // a spear thrust to the right with speed lines
+    for (const [y, x0, x1] of [[8, 1, 7], [12, 2, 8], [16, 1, 6]]) d.line(x0, y, x1, y, shade(c, .8));
+    spearPx(d, 3, 15, 17, 9, '#8a5a30', '#e8ecf2'); d.line(18, 8, 20, 7, '#ffffff');
+    for (const [x, y] of [[21, 4], [22, 9], [20, 12]]) d.p(x, y, '#ffffff');
+  },
+  fangs(d, c) { // two crossed daggers dripping venom
+    for (const s of [1, -1]) { const x0 = s > 0 ? 4 : 20, x1 = s > 0 ? 18 : 6; d.line(x0, 20, x1, 5, '#d8dce4', 2); d.line(x0, 20, x0 + s * 3, 17, '#6a4a2a', 2); d.line(x0 + s * 1, 15, x0 + s * 5, 19, '#a87a3a'); d.p(x1, 4, '#ffffff'); }
+    d.disk(12, 12, 1.6, c); for (const [x, y] of [[9, 15], [15, 15], [12, 19], [12, 21]]) d.p(x, y, c); d.p(12, 18, shade(c, 1.3));
+  },
+  cleave(d, c) { // a broad axe and its wide white arc
+    d.ring(12, 13, 9, '#ffffff', PI * .9, PI * 2.05, 1); d.ring(12, 13, 8, shade(c, 1.2), PI * .95, PI * 2, 1);
+    d.line(6, 20, 15, 9, '#7a4a28', 2);
+    d.poly([[13, 5], [20, 4], [21, 10], [17, 13], [14, 9]], '#d8dce4'); d.poly([[15, 6], [19, 6], [19.5, 9.5], [17, 11]], '#8a909c'); d.line(20, 4, 21, 10, '#ffffff');
+  },
+  stoneskin(d, c) { // a marble torso, cracked and hard
+    d.poly([[6, 21], [5, 12], [8, 7], [12, 5], [16, 7], [19, 12], [18, 21]], '#9a948a'); d.poly([[8, 20], [7, 12], [9, 8.5], [12, 7], [15, 8.5], [17, 12], [16, 20]], '#c8c2b4');
+    d.disk(12, 4, 2.4, '#b8b2a4'); d.line(9, 11, 11, 14, '#6a645a'); d.line(11, 14, 10, 17, '#6a645a'); d.line(15, 10, 13, 13, '#6a645a'); d.line(8, 9, 10, 8, '#ffffff');
+    for (const [x, y] of [[3, 6], [21, 5], [3, 16], [21, 17]]) d.p(x, y, shade(c, 1.3));
+  },
+  zephyr(d, c) { // gusts curling round a leaf
+    for (const [cy, r, a0] of [[8, 4, .2], [13, 5, 3.4], [18, 4, .4]]) d.ring(12, cy, r, c, a0, a0 + PI * 1.4, 1);
+    for (const [y, x0, x1] of [[6, 2, 9], [11, 15, 22], [16, 2, 10], [21, 14, 21]]) d.line(x0, y, x1, y, shade(c, 1.3));
+    d.poly([[16, 4], [20, 2], [21, 5], [18, 7]], '#6ab04a'); d.line(16, 4, 21, 3, '#a8d060');
+  },
+  frost(d, c) { snowflake(d, 12, 12, 9, c); d.ring(12, 12, 10, shade(c, .6), 0, PI * 2, 1); }, // a snowflake
+  riposte(d, c) { // a round shield, a blade crossing behind it, a spark
+    d.line(4, 4, 20, 20, '#d8dce4', 2); d.p(3, 3, '#ffffff'); d.line(17, 21, 21, 17, '#a87a3a', 2);
+    roundShield(d, 11, 12, 7, '#c89a4a');
+    for (const [x, y] of [[19, 5], [20, 4], [21, 6], [18, 6], [20, 3]]) d.p(x, y, c);
+  },
+  leap(d, c) { // an arc of flight and the crater it ends in
+    for (let t = 0; t <= 1; t += .07) { const x = 3 + t * 15, y = 18 - Math.sin(t * PI) * 13; d.p(x, y, t > .5 ? c : shade(c, .8)); }
+    d.poly([[16, 16], [19, 11], [22, 16]], '#e8ecf2'); d.line(19, 11, 19, 6, '#e8ecf2');
+    d.rect(10, 20, 13, 2, '#5a4a3a'); for (const [x0, y0, x1, y1] of [[16, 20, 13, 17], [20, 20, 23, 17], [18, 19, 18, 16]]) d.line(x0, y0, x1, y1, shade(c, 1.2));
+  },
+  venom(d, c) { // a green flask with bubbles
+    d.rect(10, 3, 4, 2, '#a87a3a'); d.rect(10.5, 5, 3, 4, '#d8f0e8'); d.disk(12, 15, 6.5, '#d8f0e8'); d.disk(12, 15.5, 5.5, c); d.rect(6.5, 11, 11, 2, '#d8f0e8');
+    d.disk(10, 16, 1.2, shade(c, 1.4)); d.disk(14, 14, .9, shade(c, 1.4)); d.p(9, 12, '#ffffff'); d.p(12, 20, shade(c, .6));
+  },
+  venomtrail(d, c) { // footprints across the tile, each one a green puddle dripping
+    for (const [x, y, k] of [[5, 19, .7], [10, 15, .85], [14, 11, 1], [19, 6, 1.15]]) { d.disk(x, y, 2.6, shade(c, k * .55)); d.disk(x, y - .4, 1.9, shade(c, k)); d.p(x - 1, y - 1, '#e8ffd0'); }
+    for (const [x, y] of [[7, 22], [12, 18], [17, 14], [21, 10]]) d.p(x, y, shade(c, .8));
+  },
+  warcry(d, c) { // a crested war helm shouting
+    d.poly([[7, 4], [12, 2], [17, 4], [19, 10], [18, 19], [14, 21], [10, 21], [6, 19], [5, 10]], '#c89a4a'); d.poly([[8, 9], [11, 9], [11, 17], [9, 18], [8, 14]], '#2a1a10'); d.poly([[13, 9], [16, 9], [16, 14], [15, 18], [13, 17]], '#2a1a10');
+    d.rect(11, 9, 2, 7, '#e0b860'); for (let i = 0; i < 9; i++) d.line(4 + i * 2, 3 - Math.sin(i / 8 * PI) * 2, 4 + i * 2, 6, c);
+    for (const [x0, y0, x1, y1] of [[20, 12, 23, 10], [20, 15, 23, 15], [20, 18, 23, 20]]) d.line(x0, y0, x1, y1, '#ffffff');
+  },
+  chain(d, c) { // lightning jumping between three points
+    const P = [[4, 6], [12, 13], [20, 7], [16, 20]];
+    for (let i = 0; i < 3; i++) { const [x0, y0] = P[i], [x1, y1] = P[i + 1], mx = (x0 + x1) / 2 + 2, my = (y0 + y1) / 2 - 2; d.line(x0, y0, mx, my, c, 2); d.line(mx, my, x1, y1, c, 2); d.line(x0, y0, mx, my, '#ffffff'); }
+    for (const [x, y] of P.slice(1)) { d.disk(x, y, 2, shade(c, .6)); d.disk(x, y, 1, '#ffffff'); }
+    d.disk(4, 6, 2.6, '#e8b890');
+  },
+  impale(d, c) { // a spear of light flying
+    for (const [y, x0, x1] of [[9, 1, 8], [13, 2, 10], [17, 1, 7]]) d.line(x0, y, x1, y, shade(c, .7));
+    d.line(3, 15, 18, 8, shade(c, .7), 4); spearPx(d, 3, 15, 18, 8, c, '#ffffff'); d.line(5, 14, 17, 8.5, '#ffffff');
+  },
+  blink(d, c) { // a dagger striking out of a puff of shadow
+    for (const [x, y, r] of [[7, 16, 4], [11, 18, 3.5], [5, 11, 3], [9, 12, 3]]) d.disk(x, y, r, shade(c, .45));
+    for (const [x, y, r] of [[8, 15, 2], [6, 11, 1.6]]) d.disk(x, y, r, shade(c, .8));
+    d.line(10, 14, 20, 4, '#d8dce4', 2); d.p(21, 3, '#ffffff'); d.line(9, 12, 12, 15, '#a87a3a', 2); d.line(14, 13, 22, 21, c); d.line(16, 15, 21, 20, '#ffffff');
+  },
+  earthsplit(d, c) { // a row of stone spikes bursting from a crack
+    d.rect(1, 19, 22, 4, '#5a4a3a'); d.line(2, 20, 22, 20, '#2a1a10');
+    for (const [x, h] of [[4, 6], [9, 10], [15, 13], [20, 9]]) { d.poly([[x - 2.5, 20], [x, 20 - h], [x + 2.5, 20]], '#a8967a'); d.line(x, 20 - h, x + 2, 20, '#6a5a48'); d.p(x, 21 - h, '#e8dcc8'); }
+    for (const [x, y] of [[7, 4], [13, 3], [18, 6]]) d.p(x, y, c);
+  },
+  sunshield(d, c) { // the sun inside a dome of light
+    d.ring(12, 17, 10, shade(c, 1.3), PI, PI * 2, 2); d.rect(1, 17, 22, 2, shade(c, .6));
+    for (let i = 0; i < 8; i++) { const a = PI + i / 7 * PI; d.line(12 + Math.cos(a) * 4, 12 + Math.sin(a) * 4, 12 + Math.cos(a) * 7, 12 + Math.sin(a) * 7, c); }
+    d.disk(12, 12, 3.5, c); d.disk(11, 11, 1.5, '#ffffff');
+  },
+  crescent(d, c) { // a moon crescent flying off a sword
+    d.disk(14, 10, 7, c);
+    const im = d.x.getImageData(0, 0, 24, 24); for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) if (Math.hypot(x - 17, y - 7.5) < 5.6) im.data[(y * 24 + x) * 4 + 3] = 0; d.x.putImageData(im, 0, 0);
+    d.line(3, 21, 11, 13, '#d8dce4', 2); d.line(2, 19, 5, 22, '#a87a3a', 2); d.p(12, 12, '#ffffff');
+    for (const [x, y] of [[20, 15], [21, 19], [17, 18]]) d.p(x, y, '#ffffff');
+  },
+  blizzard(d, c) { // a whirl of snow
+    for (let t = 0; t < 8; t += .1) { const a = t * 1.1, r = 1 + t * 1.15; d.p(12 + Math.cos(a) * r, 12 + Math.sin(a) * r * .8, t < 3 ? '#ffffff' : t < 6 ? c : shade(c, .7)); }
+    snowflake(d, 6, 6, 3, '#ffffff'); snowflake(d, 18, 17, 3, '#ffffff'); for (const [x, y] of [[19, 5], [4, 18], [13, 21], [21, 11]]) d.p(x, y, '#ffffff');
+  },
+  keres(d, c) { // a drop of blood between dark wings
+    for (const s of [-1, 1]) d.poly([[12, 10], [12 + s * 10, 5], [12 + s * 9, 10], [12 + s * 11, 13], [12 + s * 6, 14]], '#3a1a20');
+    for (const s of [-1, 1]) d.line(12, 10, 12 + s * 9, 6, '#6a2a34');
+    d.poly([[12, 5], [16, 13], [16, 17], [12, 21], [8, 17], [8, 13]], c); d.disk(12, 16, 4, c); d.disk(10.5, 14.5, 1.2, '#ffb0b0');
+  },
+  phalanx(d, c) { // three bronze shields side by side
+    roundShield(d, 6, 13, 5, shade(c, .8)); roundShield(d, 18, 13, 5, shade(c, .8)); roundShield(d, 12, 12, 6, c);
+    for (const x of [6, 12, 18]) d.line(x, 2, x, 5, '#e8ecf2');
+  },
+  harvest(d, c) { // a great scythe over a dark moon
+    d.disk(12, 12, 9, shade(c, .35)); d.line(5, 21, 15, 3, '#7a5a3a', 2);
+    d.poly([[15, 3], [7, 5], [3, 10], [6, 8], [12, 6.5], [16, 6]], '#e8ecf2'); d.line(15, 3, 4, 9, '#ffffff');
+    d.ring(12, 12, 9, c, PI * .2, PI * .9, 1);
+  },
+  spearrain(d, c) { // spears falling slantwise
+    for (const [x, y] of [[4, 2], [10, 5], [16, 1], [19, 8], [7, 10]]) spearPx(d, x, y, x + 3, y + 8, '#c8a060', c);
+    d.rect(1, 21, 22, 2, '#5a4a3a'); for (const x of [8, 14, 20]) d.p(x, 20, '#fff2c0');
+  },
+  iceprison(d, c) { // a block of ice with a figure inside
+    d.poly([[6, 3], [18, 3], [21, 8], [21, 20], [18, 22], [6, 22], [3, 20], [3, 8]], shade(c, .75)); d.poly([[7, 5], [17, 5], [19, 9], [19, 19], [7, 20], [5, 9]], c);
+    d.disk(12, 9, 2, shade(c, .55)); d.rect(10, 11, 4, 6, shade(c, .55)); d.line(10, 17, 9, 20, shade(c, .55)); d.line(14, 17, 15, 20, shade(c, .55));
+    d.line(7, 6, 10, 6, '#ffffff'); d.line(6, 8, 6, 12, '#ffffff'); d.line(18, 14, 18, 18, '#ffffff');
+  },
+  thousand(d, c) { // many crossing cuts
+    for (const [x0, y0, x1, y1] of [[2, 4, 20, 18], [4, 20, 21, 3], [2, 12, 22, 11], [11, 2, 13, 22], [3, 8, 19, 22], [5, 16, 22, 7]]) { d.line(x0, y0, x1, y1, shade(c, .7)); }
+    for (const [x0, y0, x1, y1] of [[4, 6, 18, 16], [6, 18, 19, 5]]) d.line(x0, y0, x1, y1, '#ffffff');
+    d.disk(12, 12, 1.5, '#ffffff');
+  },
+  meteor(d, c) { // a burning rock streaking down
+    d.poly([[21, 2], [15, 9], [11, 13], [14, 15], [18, 11], [23, 4]], '#ff4a1a'); d.poly([[20, 4], [15, 10], [13, 12], [17, 10]], '#ffd04a');
+    d.disk(9, 15, 5, '#5a2a1a'); d.disk(9, 15, 3.8, '#8a4a2a'); d.p(8, 13, '#c87a4a'); d.ring(9, 15, 5, c, PI * 1.6, PI * 2.4, 1);
+    d.rect(1, 21, 22, 2, '#3a2a20');
+  },
+  arrows(d, c) { // golden arrows fanning out of a sun
+    d.disk(6, 18, 4, c); d.disk(5, 17, 2, '#ffffff');
+    for (const [x, y] of [[20, 4], [22, 11], [14, 2], [21, 18]]) { d.line(6, 18, x, y, shade(c, .7)); spearPx(d, 6 + (x - 6) * .55, 18 + (y - 18) * .55, x, y, c, '#ffffff'); }
+  },
+  athena(d, c) { // a giant spear of light driven into the ground
+    d.rect(10, 1, 4, 18, shade(c, .5)); d.rect(11, 1, 2, 18, c); d.poly([[8, 15], [16, 15], [12, 22]], '#ffffff'); d.line(12, 1, 12, 15, '#ffffff');
+    d.rect(2, 21, 20, 2, '#5a4a3a'); for (const [x0, y0, x1, y1] of [[8, 20, 3, 17], [16, 20, 21, 17], [6, 22, 2, 22], [18, 22, 22, 22]]) d.line(x0, y0, x1, y1, c);
+  },
+  hera(d, c) { // a peacock feather's eye
+    d.line(12, 22, 12, 12, '#a87a3a'); for (let i = 0; i < 6; i++) { d.line(12, 20 - i * 2, 7 + i * .3, 15 - i * 2, shade(c, .7)); d.line(12, 20 - i * 2, 17 - i * .3, 15 - i * 2, shade(c, .7)); }
+    d.disk(12, 8, 6, c); d.disk(12, 8.5, 4.2, '#ffd24a'); d.disk(12, 9, 3, '#2a8a6a'); d.disk(12, 9.5, 1.8, '#2a3ad8'); d.p(11, 8, '#ffffff');
+  },
+  chimaera(d, c) { // a beast's head breathing fire
+    d.poly([[2, 8], [7, 5], [10, 7], [10, 14], [7, 17], [3, 15]], '#8a5a2a'); d.disk(5, 9, 1, '#ffd04a'); d.poly([[1, 6], [4, 4], [3, 8]], '#5a3a1a');
+    d.poly([[10, 10], [22, 5], [20, 12], [23, 17], [10, 14]], shade(c, .9)); d.poly([[10, 11], [19, 8], [18, 12], [20, 15], [10, 13]], '#ffd04a'); d.line(10, 12, 16, 12, '#ffffff');
+  },
+  titanedge(d, c) { // a giant ghost sword with its sweep
+    d.ring(12, 13, 10, shade(c, .8), PI * .8, PI * 2.2, 1);
+    d.rect(10, 2, 4, 15, shade(c, .7)); d.rect(11, 2, 2, 15, c); d.poly([[10, 2], [12, 0], [14, 2]], c); d.line(12, 1, 12, 16, '#ffffff');
+    d.rect(7, 17, 10, 2, '#d8b060'); d.rect(11, 19, 2, 4, '#7a4a28');
+  },
+  myrmidons(d, c) { // three spearmen charging in a row
+    for (const [o, k] of [[0, .7], [5, .85], [10, 1]]) { spearPx(d, 2 + o * .3, 20 - o, 15 + o * .3, 13 - o, '#8a5a30', '#e8ecf2'); d.disk(5 + o * .3, 18 - o, 2.2, shade(c, k)); d.line(4 + o * .3, 16 - o, 6 + o * .3, 15.5 - o, '#c83a2a'); }
+  },
+  storm(d, c) { // a twisting funnel of wind
+    for (let i = 0; i < 7; i++) { const y = 3 + i * 2.6, r = 9 - i * 1.1, x = 12 + Math.sin(i * .9) * 1.2; d.ring(x, y, r, i % 2 ? c : shade(c, .7), PI * .05, PI * .95, 1); d.line(x - r, y, x - r * .4, y + .5, shade(c, 1.3)); }
+    for (const [x, y] of [[3, 15], [20, 18], [5, 21]]) d.p(x, y, '#a89874');
+  },
+  hydra(d, c) { // three serpent heads rising
+    for (const [x, h, k] of [[5, 12, .75], [12, 17, 1], [19, 12, .75]]) { d.line(x, 22, x + (x < 12 ? 2 : x > 12 ? -2 : 0), 22 - h + 3, shade(c, k * .8), 2); d.disk(x, 22 - h + 2, 2.4, shade(c, k)); d.p(x - 1, 22 - h + 1, '#ffe14a'); d.p(x + 1, 22 - h + 1, '#ffe14a'); d.p(x, 22 - h + 4.5, '#ff5a5a'); }
+  },
+  kronos(d, c) { // an hourglass
+    d.rect(5, 2, 14, 2, '#a87a3a'); d.rect(5, 20, 14, 2, '#a87a3a'); d.rect(6, 4, 1, 16, '#c89a5a'); d.rect(17, 4, 1, 16, '#c89a5a');
+    d.poly([[8, 4], [16, 4], [12.5, 12], [11.5, 12]], '#d8f0ff'); d.poly([[11.5, 12], [12.5, 12], [16, 20], [8, 20]], '#d8f0ff');
+    d.poly([[9.5, 6], [14.5, 6], [12, 11]], c); d.poly([[12, 15], [15, 20], [9, 20]], c); d.line(12, 12, 12, 19, c);
+  },
+  phoenix(d, c) { // a firebird with spread wings
+    for (const s of [-1, 1]) { d.poly([[12, 12], [12 + s * 11, 4], [12 + s * 10, 9], [12 + s * 11, 12], [12 + s * 6, 14]], c); d.poly([[12, 12], [12 + s * 8, 7], [12 + s * 7, 11]], '#ffd04a'); }
+    d.poly([[10, 10], [14, 10], [13, 18], [12, 22], [11, 18]], '#ff5a1a'); d.disk(12, 8, 2.2, '#ffd04a'); d.p(13, 7, '#2a1a10'); d.poly([[14, 8], [16, 9], [14, 9]], '#ffe08a');
+  },
+  colossus(d, c) { // a bronze fist crashing into the ground
+    d.rect(9, 1, 6, 9, shade(c, .8)); d.poly([[6, 9], [18, 9], [19, 15], [17, 18], [7, 18], [5, 15]], c); for (const x of [8, 11, 14]) d.line(x, 10, x, 14, shade(c, .6)); d.line(6, 12, 9, 12, shade(c, 1.3));
+    d.rect(1, 20, 22, 3, '#5a4a3a'); for (const [x0, y0, x1, y1] of [[6, 20, 2, 17], [18, 20, 22, 17], [12, 21, 12, 23], [4, 21, 1, 22]]) d.line(x0, y0, x1, y1, '#ffd8a0');
+  },
+};

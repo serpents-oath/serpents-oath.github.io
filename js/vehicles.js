@@ -1,0 +1,796 @@
+// Horses and boats. Wild herds graze by the roads; the first ride tames a horse (it rears and bucks, then it is yours).
+// Riding: walk / trot / canter / gallop from the stick and how long it is held; H whistles the horse over.
+// Boats wait at every dock; T boards, the stick steers, grounding in the shallows offers "Go ashore".
+import * as THREE from './three.module.min.js';
+import { makeSteed, animateSteed, animateRig, armIK, mat } from './models.js';
+import { makeBoat, animateBoat } from './props.js';
+import * as T from './terrain.js';
+import { TX } from './text.js';
+import { t } from './i18n.js';
+import { audio } from './audio.js';
+
+const L = (he, en) => ({ he, en });
+const TXV = {
+  taming: L('הסוס מתקומם ובועט!', 'The horse rears and bucks!'),
+  tamed: L('הסוס נרגע. עכשיו הוא שלך.', 'The horse calms. It is yours now.'),
+  swapped: L('סוס חדש נרגע תחתייך. הקודם יצא לחופשי.', 'A new horse calms under you. The old one runs free.'),
+  yourHorse: L('הסוס שלך', 'Your horse'),
+  bought: L('הסוס שלך עכשיו. T כדי לעלות עליו, ו-H קורא לו מכל מקום.', 'The horse is yours now. T to mount, and H calls it from anywhere.'),
+  boughtSwap: L('הסוס החדש שלך עכשיו. הקודם יצא לחופשי.', 'The new horse is yours now. The old one runs free.'),
+  forSale: L('סוס למכירה: לשאול את הסוחר', 'Horse for sale: ask the trader'),
+};
+const PI = Math.PI, PI2 = PI * 2;
+const WALK = 2.2, TROT = 5, CANTER = 8.5, GALLOP = 14, SPRINT = 16.5; // m/s
+const BOAT_MAX = 16, SEAT_DROP = .4, SEAT_FWD = .1;
+const BUILD_R = 170, DROP_R = 250, THINK_R = 260;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (x) => x * x * (3 - 2 * x);
+const wrap = (a) => { a = (a + PI) % PI2; if (a < 0) a += PI2; return a - PI; };
+const angTo = (ax, az, bx, bz) => Math.atan2(bx - ax, bz - az);
+// m/s -> animateSteed speed (walk .35, trot .65, gallop 1)
+const spdParam = (m) => (m <= WALK ? m / WALK * .35 : m <= TROT ? .35 + (m - WALK) / (TROT - WALK) * .3 : Math.min(1, .65 + (m - TROT) / (GALLOP - TROT) * .35));
+const gaitName = (m) => (m < 3.2 ? 'walk' : m < 6.8 ? 'trot' : m < 11 ? 'canter' : 'gallop');
+const say = (g, o, ms = 3000) => { const s = t(o); if (g.ui?.toast) g.ui.toast(s, ms); else g.S?.toast?.(s, ms); };
+const sfx = (name, vol = 1) => { try { audio.sfxPlay(name, { vol }); } catch (e) { /* audio not ready */ } };
+const _v = new THREE.Vector3(), _o = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
+// distance from a point to an actor's long axis (half length hl along heading)
+function axisDist(px, pz, x, z, heading, hl) {
+  const fx = Math.sin(heading), fz = Math.cos(heading), dx = px - x, dz = pz - z;
+  const s = clamp(dx * fx + dz * fz, -hl, hl);
+  return Math.hypot(dx - fx * s, dz - fz * s);
+}
+
+// ====================================================================== HORSE
+class Horse {
+  constructor(v, o) {
+    this.v = v; this.id = o.id; this.coat = o.coat || 'bay'; this.owned = !!o.owned;
+    this.pos = new THREE.Vector3(o.x, v.g.world.ground(o.x, o.z), o.z);
+    this.home = { x: o.x, z: o.z }; this.roam = o.roam ?? 16;
+    this.heading = o.heading ?? Math.random() * PI2; this.spd = 0; this.yawRate = 0;
+    this.radius = .8; this.wade = 1.1; this.climb = 1; this.flying = false; // read by world.walkable
+    this.h = null; this.mode = 'idle'; this.modeT = 2 + Math.random() * 8;
+    this.rear = 0; this.buck = 0; this.hopY = 0; this.pitch = 0; this.tameT = -1; this.dist = 1e9;
+    this.voiceT = 5 + Math.random() * 15; this.delay = 0; this.far = false; this.avoid = 0; this.avoidT = 0;
+  }
+  get g() { return this.v.g; }
+  show(on) {
+    if (on && !this.h) { this.h = makeSteed(this.coat); this.h.root.rotation.order = 'YXZ'; }
+    if (!this.h) return;
+    if (on && !this.h.root.parent) { this.g.scene.add(this.h.root); this.pose(0, {}); }
+    else if (!on && this.h.root.parent) this.h.root.removeFromParent();
+  }
+  get shown() { return !!(this.h && this.h.root.parent); }
+  // Actor.moveBy rules: terrain walkability with axis sliding, colliders, ground. Returns the fraction moved.
+  move(dx, dz) {
+    const w = this.g.world, ox = this.pos.x, oz = this.pos.z, want = Math.hypot(dx, dz) || 1e-6;
+    let nx = ox + dx, nz = oz + dz;
+    if (!w.inBounds(nx, nz)) return 0;
+    if (!w.walkable(this, ox, oz, nx, nz)) {
+      if (Math.abs(dx) > 1e-5 && w.walkable(this, ox, oz, nx, oz)) nz = oz;
+      else if (Math.abs(dz) > 1e-5 && w.walkable(this, ox, oz, ox, nz)) nx = ox;
+      else return 0;
+    }
+    this.pos.x = nx; this.pos.z = nz;
+    w.resolve(this.pos, this.radius);
+    this.pos.y = w.ground(this.pos.x, this.pos.z);
+    return Math.min(1, Math.hypot(this.pos.x - ox, this.pos.z - oz) / want);
+  }
+  clear(a, d) {
+    const w = this.g.world, x = this.pos.x, z = this.pos.z, sx = Math.sin(a), sz = Math.cos(a);
+    return w.walkable(this, x, z, x + sx * d, z + sz * d) && w.walkable(this, x + sx * d, z + sz * d, x + sx * d * 2, z + sz * d * 2);
+  }
+  // steer toward `want` (null keeps the heading) and approach the target speed with inertia
+  drive(dt, want, target, o = {}) {
+    const w = this.g.world, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const sl = (w.ground(this.pos.x + fx * 2, this.pos.z + fz * 2) - this.pos.y) / 2;
+    if (sl > .12) target *= clamp(1 - (sl - .12) * 1.6, .3, 1);
+    else if (sl < -.3) target *= clamp(1 + (sl + .3) * 1.2, .5, 1);
+    const depth = this.depth = w.depthAt(this.pos.x, this.pos.z);
+    if (depth > .3) target = Math.min(target, lerp(TROT, WALK * .8, clamp((depth - .3) / .7, 0, 1)));
+    if (want != null) {
+      const d = wrap(want - this.heading), maxR = lerp(3.4, 1.6, clamp(this.spd / GALLOP, 0, 1)) * (o.turnK || 1);
+      if (Math.abs(d) > 1.7 && this.spd > TROT) target = Math.min(target, this.spd * .7); // rein in for a hard turn
+      this.yawRate += (clamp(d * 4, -maxR, maxR) - this.yawRate) * Math.min(1, dt * 6);
+    } else this.yawRate *= Math.max(0, 1 - dt * 6);
+    this.heading = wrap(this.heading + this.yawRate * dt);
+    const acc = (target > this.spd ? (o.acc || 4.5) : 7) * (o.k || 1); // o.k: the speed cheat
+    this.spd += clamp(target - this.spd, -acc * dt, acc * dt);
+    if (this.spd < .02) { this.spd = 0; return 1; }
+    // a long stride (the speed cheat) goes in short steps so walls and water still stop the horse
+    const step = this.spd * dt, n = Math.ceil(step / 1.2); let f = 0;
+    for (let i = 0; i < n; i++) { const fi = this.move(Math.sin(this.heading) * step / n, Math.cos(this.heading) * step / n); f += fi / n; if (fi < .6) break; }
+    if (f < .6) this.spd *= f < .2 ? .4 : .8; // bumped into something
+    return f;
+  }
+  // wild / idle / called horses
+  think(dt) {
+    this.modeT -= dt;
+    if (this.mode === 'come') return this.come(dt);
+    if (this.mode === 'wander') {
+      const d = Math.hypot(this.tx - this.pos.x, this.tz - this.pos.z);
+      const f = this.drive(dt, angTo(this.pos.x, this.pos.z, this.tx, this.tz), d < 2 ? 0 : 1.5, { turnK: .5 });
+      if (d < 2 || this.modeT < 0 || f < .3) { this.mode = 'idle'; this.modeT = 8 + Math.random() * 16; }
+      return;
+    }
+    this.drive(dt, null, 0);
+    if (this.modeT < 0) {
+      const a = Math.random() * PI2, r = Math.random() * this.roam;
+      this.tx = this.home.x + Math.sin(a) * r; this.tz = this.home.z + Math.cos(a) * r;
+      this.mode = 'wander'; this.modeT = 14;
+    }
+  }
+  come(dt) {
+    const p = this.g.player;
+    if (this.delay > 0) {
+      this.delay -= dt; this.drive(dt, null, 0);
+      if (this.delay <= 0) { if (this.far) this.appear(); this.lastD = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z); this.progT = 0; }
+      return;
+    }
+    const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
+    if (d < 3.6 || p.mounted || p.boat || this.g.world.realm) {
+      this.mode = 'idle'; this.modeT = 12; this.home = { x: this.pos.x, z: this.pos.z }; this.roam = 5;
+      if (d < 3.6) sfx('neigh', .8);
+      return;
+    }
+    if (d > 450) { this.appear(); return; }
+    let want = angTo(this.pos.x, this.pos.z, p.pos.x, p.pos.z);
+    if (this.avoidT > 0) { this.avoidT -= dt; want += this.avoid; }
+    else if (d > 6 && !this.clear(want, 3)) {
+      for (const o of [.6, -.6, 1.2, -1.2, 1.9, -1.9]) if (this.clear(want + o, 3)) { this.avoid = o; this.avoidT = .9; want += o; break; }
+    }
+    const target = d > 30 ? GALLOP : d > 14 ? CANTER : d > 7 ? TROT : WALK + .6;
+    this.drive(dt, want, target, { acc: 5.5 });
+    // stuck for 4 s: it turns up behind her, out of view
+    this.progT += dt;
+    if (this.progT > 4) { if (this.lastD - d < 4) this.appear(); this.lastD = d; this.progT = 0; }
+  }
+  appear() {
+    const g = this.g, w = g.world, p = g.player, base = p.facing + PI;
+    this.delay = 0; this.far = false; this.progT = 0;
+    for (const r of [42, 36, 50, 28]) for (const o of [0, .4, -.4, .8, -.8, 1.3, -1.3, 1.9, -1.9, PI]) {
+      const a = base + o, x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
+      if (!w.inBounds(x, z) || w.depthAt(x, z) > .4) continue;
+      let ok = true;
+      for (let k = 1; k < 4 && ok; k++) { const u = k / 4; if (w.depthAt(lerp(x, p.pos.x, u), lerp(z, p.pos.z, u)) > 1) ok = false; }
+      if (!ok) continue;
+      this.pos.set(x, w.ground(x, z), z); w.resolve(this.pos, this.radius); this.pos.y = w.ground(this.pos.x, this.pos.z);
+      this.heading = angTo(this.pos.x, this.pos.z, p.pos.x, p.pos.z); this.spd = CANTER; this.yawRate = 0;
+      this.lastD = r; return;
+    }
+    // nowhere clear: just behind her
+    const a = base; this.pos.set(p.pos.x + Math.sin(a) * 5, 0, p.pos.z + Math.cos(a) * 5); this.pos.y = w.ground(this.pos.x, this.pos.z);
+    this.heading = angTo(this.pos.x, this.pos.z, p.pos.x, p.pos.z); this.spd = 0; this.lastD = 5;
+  }
+  // place the model and run its gait; o: {mounted, graze, hoofVol}
+  pose(dt, o) {
+    const h = this.h; if (!h) return;
+    const g = this.g, w = g.world, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    const hF = w.ground(this.pos.x + fx * .9, this.pos.z + fz * .9), hB = w.ground(this.pos.x - fx * .9, this.pos.z - fz * .9);
+    const pt = clamp(-Math.atan2(hF - hB, 1.8), -.45, .45) * .85;
+    this.pitch = dt > 0 ? this.pitch + (pt - this.pitch) * Math.min(1, dt * 8) : pt;
+    const bk = this.buck;
+    h.root.position.set(this.pos.x, (hF + hB) / 2 + Math.sin(bk) * .85 + this.hopY, this.pos.z);
+    h.root.rotation.set(this.pitch + bk, this.heading, 0, 'YXZ');
+    animateSteed(h, dt, {
+      speed: Math.max(spdParam(this.spd), Math.min(.3, Math.abs(this.yawRate) * .1)), turn: clamp(this.yawRate / 2.5, -1, 1),
+      rear: this.rear, graze: o.graze, mounted: !!o.mounted, mps: this.spd,
+    });
+    if (h.strike && o.hoofVol > 0) {
+      const s = w.surfaceAt(this.pos.x, this.pos.z);
+      try { audio.hoof(s, gaitName(this.spd), o.hoofVol); } catch (e) { /* audio not ready */ }
+      if (this.spd > 6 && this.dist < 45) {
+        _v.set(this.pos.x - fx * .9, this.pos.y + .1, this.pos.z - fz * .9);
+        g.fx?.spawn(_v, s === 'water' ? 3 : 1, { colors: s === 'water' ? ['#ffffff', '#cfe8f5'] : s === 'grass' ? ['#9aa86a', '#b8a77a'] : s === 'snow' ? ['#ffffff', '#e8eef5'] : ['#c9b48a', '#a8946a'], speed: s === 'water' ? 2.4 : 1.4, life: .45, gravity: s === 'water' ? 6 : 1.5, size: .16, up: .6 });
+      }
+    }
+  }
+}
+
+// ====================================================================== HORSES FOR SALE
+// Roy (round 20): now and then a trader has a horse to sell. In a town about two traders in five do (fixed by the
+// trader, so a town keeps its horse between visits); it stands beside the trader's stall, side-on, and he holds it on a
+// lead rope. It sells for drachmas (shops.js); bought, it is hers like a tamed one, and a sold horse stays sold
+// (g.flags.horseSold_<trader id>). The wandering merchant (encounters.js) now and then leads a spare one for sale.
+const QS = new URLSearchParams(location.search), SALE_CHANCE = QS.get('horsesale') ? 1 : .38; // ?horsesale=1: every trader has one
+const COAT_NAME = { bay: L('חום', 'bay'), grey: L('אפור', 'grey'), chestnut: L('ערמוני', 'chestnut'), black: L('שחור', 'black'), white: L('לבן', 'white'), dapple: L('מנומר', 'dapple grey') };
+const hashS = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+export const horsePrice = (lv) => Math.round((700 + lv * 40) / 50) * 50;
+// what a shop lists for a horse of this coat (price: the shop's [{id, n, ...}])
+export const horseOffer = (coat, price) => ({ key: 'h:horse', id: 'horse_' + coat, kind: 'horse', rarity: 'rare', icon: null, price, owned: false,
+  name: L(`סוס רכיבה ${COAT_NAME[coat]?.he || ''}`, `A ${COAT_NAME[coat]?.en || ''} riding horse`),
+  desc: L('אוכף, רסן ורגליים טובות. אחרי הקנייה הוא שלך: T כדי לעלות, ו-H קורא לו.', 'Saddle, bridle and sound legs. Once bought it is yours: T to mount, and H calls it.') });
+// a lead rope between two points, hanging as deep as its slack (a chain of short rods re-aimed each frame)
+const ROPE_N = 16, _rd = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _pts = Array.from({ length: ROPE_N + 1 }, () => new THREE.Vector3());
+let ropeGeo = null;
+export class LeadRope {
+  constructor(len, color = '#7a5a36') { // len: null = a tenth longer than the first stretch it is hung across
+    if (!ropeGeo) { ropeGeo = new THREE.CylinderGeometry(.018, .018, 1, 5); ropeGeo.translate(0, .5, 0); }
+    this.len = len; this.mesh = new THREE.InstancedMesh(ropeGeo, mat(color), ROPE_N); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+  }
+  set(a, b) {
+    const d = a.distanceTo(b); this.len ??= Math.max(1.6, d * 1.1);
+    const sag = Math.min(this.len * .45, Math.sqrt(3 * Math.max(d, .3) * Math.max(0, this.len - d) / 8)); // a parabola as long as the rope
+    for (let i = 0; i <= ROPE_N; i++) { const u = i / ROPE_N; _pts[i].lerpVectors(a, b, u).y -= 4 * sag * u * (1 - u); }
+    for (let i = 0; i < ROPE_N; i++) {
+      _rd.subVectors(_pts[i + 1], _pts[i]); const l = _rd.length() || 1e-4;
+      _rq.setFromUnitVectors(_Y, _rd.multiplyScalar(1 / l)); _rm.compose(_pts[i], _rq, _rs.set(1, l, 1)); this.mesh.setMatrixAt(i, _rm);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); }
+}
+// where a halter's lead clips on: under the chin, between the bit rings
+export function bitPoint(h, out) { h.root.updateMatrixWorld(true); h.bits[0].getWorldPosition(out); h.bits[1].getWorldPosition(_o); return out.add(_o).multiplyScalar(.5).add(_v.set(0, -.06, 0)); }
+// beside the trader, side-on, its head turned a little toward him: [side, out, ahead, turn]. A trader keeps shop behind
+// a market stall (3.2 m wide, poi.js), so the first spots stand the horse just past the stall's end, where the lead runs
+// out through the open side; the rest are for a trader out in the square
+const SALE_SPOTS = [[1, 3.1, -1, -.2], [-1, 3.1, -1, -.2], [1, 3.4, -.5, -.3], [-1, 3.4, -.5, -.3], [1, 2, -.8, -.15], [-1, 2, -.8, -.15], [1, 2.4, .1, -.4], [-1, 2.4, .1, -.4]];
+const _hw = new THREE.Vector3(), _hb = new THREE.Vector3(), _ht = new THREE.Vector3(), _sh = new THREE.Vector3(), _sh2 = new THREE.Vector3();
+
+// ====================================================================== VEHICLES
+export class Vehicles {
+  constructor(g, saved) {
+    this.g = g; this.saved = saved || null; this.horses = []; this.boats = []; this.horse = null;
+    this.atkT = -1; this.atkCd = 0; this.combo = 0; this.twist = 0; this.hitDone = true;
+    this.burstT = 0; this.burstCd = 0; this.holdT = 0; this.galloping = false;
+    this.mountT = 1; this.boardT = 1; this.from = new THREE.Vector3(); this.fromQ = new THREE.Quaternion();
+    this.shore = null; this.shoreT = 0; this.wakeT = 0; this.loopK = -1; this.blockMsgT = 0; this.inRealm = false; this.restored = !saved;
+    this.sales = new Map(); this.saleT = 0; // town traders' horses for sale, by trader
+    const sh = saved?.horse;
+    if (sh && Number.isFinite(sh.x)) { this.horse = new Horse(this, { id: sh.id || 'mine', coat: sh.coat, x: sh.x, z: sh.z, heading: sh.heading, owned: true, roam: 5 }); this.horses.push(this.horse); }
+    try { this.initHerds(); } catch (e) { console.warn('vehicles: herds', e); }
+    try { this.initBoats(); } catch (e) { console.warn('vehicles: boats', e); }
+  }
+
+  // ------------------------------------------------------------ setup
+  openSpot(cx, cz, o = {}) {
+    const g = this.g, w = g.world, places = Object.values(T.PLACES);
+    const ok = (x, z) => {
+      if (!w.inBounds(x, z)) return false;
+      for (const c of g.claims || []) if (Math.hypot(x - c.x, z - c.z) < c.r + 18) return false;
+      for (const p of places) if (Number.isFinite(p.x) && Math.hypot(x - p.x, z - p.z) < (p.r || 40) + 25) return false;
+      if (o.road) { const rd = T.roadAt(x, z); if (rd < o.road[0] || rd > o.road[1]) return false; }
+      const h = w.ground(x, z);
+      if (w.depthAt(x, z) > 0) return false;
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * PI2, x2 = x + Math.sin(a) * 14, z2 = z + Math.cos(a) * 14;
+        if (w.depthAt(x2, z2) > 0 || Math.abs(w.ground(x2, z2) - h) > 2.4) return false;
+      }
+      return true;
+    };
+    for (let ring = 0; ring < 26; ring++) {
+      const n = ring ? 12 : 1;
+      for (let k = 0; k < n; k++) {
+        const a = k / n * PI2 + ring * .37, r = (o.r0 || 0) + ring * 16, x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r;
+        if (ok(x, z)) return { x, z };
+      }
+    }
+    return null;
+  }
+  initHerds() {
+    const P = T.PLACES, g = this.g, mine = this.horse?.id;
+    const herds = [];
+    if (P.temple && P.heroes) herds.push({ id: 'road', at: this.openSpot((P.temple.x + P.heroes.x) / 2, (P.temple.z + P.heroes.z) / 2, { road: [10, 45] }) || this.openSpot((P.temple.x + P.heroes.x) / 2, (P.temple.z + P.heroes.z) / 2), coats: ['bay', 'grey', 'chestnut'] });
+    if (P.larisa) herds.push({ id: 'larisa', at: this.openSpot(P.larisa.x, P.larisa.z, { r0: (P.larisa.r || 60) + 30 }), coats: ['white', 'black', 'dapple', 'bay'] });
+    this.herds = [];
+    for (const hd of herds) {
+      if (!hd.at) continue;
+      g.world.chunks?.reserve?.(hd.at.x, hd.at.z, 26); // an open meadow, no trees
+      this.herds.push({ id: hd.id, x: hd.at.x, z: hd.at.z });
+      hd.coats.forEach((coat, i) => {
+        const id = hd.id + i; if (id === mine) return;
+        const a = i / hd.coats.length * PI2 + .5, r = 3 + (i % 2) * 4;
+        this.horses.push(new Horse(this, { id, coat, x: hd.at.x + Math.sin(a) * r, z: hd.at.z + Math.cos(a) * r, roam: 18 }));
+      });
+      for (const hs of this.horses) if (!hs.owned && hs.id.startsWith(hd.id)) hs.home = { x: hd.at.x, z: hd.at.z };
+    }
+  }
+  initBoats() {
+    const g = this.g, w = g.world;
+    const docks = g.docks?.length ? g.docks : Object.values(T.PLACES).filter((p) => p.dock).map((p) => ({ place: p.id, x: p.dock.x, z: p.dock.z, ang: p.dock.ang, name: p.name }));
+    this.docksFromPoi = !!g.docks?.length;
+    const sv = new Map((this.saved?.boats || []).map((b) => [b.id, b]));
+    for (const b of this.boats) if (b.model) b.model.root.removeFromParent();
+    this.boats = [];
+    for (const d of docks) {
+      const a = d.ang ?? 0, fx = Math.sin(a), fz = Math.cos(a);
+      let m = d.moor ? { x: d.moor.x, z: d.moor.z } : { x: d.x + fx * 4 + Math.cos(a) * 3, z: d.z + fz * 4 - Math.sin(a) * 3 };
+      for (let k = 0; k < 20 && w.depthAt(m.x, m.z) < .9; k++) { m.x += fx * 2; m.z += fz * 2; }
+      const id = 'boat_' + (d.place || d.id || this.boats.length);
+      const b = { id, place: d.place, home: { x: m.x, z: m.z, heading: a }, pos: new THREE.Vector3(m.x, 0, m.z), heading: a, spd: 0, rudder: 0, yawRate: 0, model: null, beached: false, grounded: false, boat: true };
+      const s = sv.get(id);
+      if (s && Number.isFinite(s.x)) { b.pos.x = s.x; b.pos.z = s.z; b.heading = s.heading ?? a; b.beached = !!s.beached; }
+      b.pos.y = this.boatY(b);
+      this.boats.push(b);
+    }
+  }
+  boatY(b) { const w = this.g.world, wl = w.waterLevel(b.pos.x, b.pos.z); return wl ?? w.ground(b.pos.x, b.pos.z) + .15; }
+  showBoat(b, on) {
+    if (on && !b.model) { b.model = makeBoat(); this.placeBoat(b); }
+    if (!b.model) return;
+    if (on && !b.model.root.parent) { this.g.scene.add(b.model.root); this.placeBoat(b); }
+    else if (!on && b.model.root.parent) b.model.root.removeFromParent();
+  }
+  placeBoat(b) { b.pos.y = this.boatY(b); b.model.root.position.copy(b.pos); b.model.root.rotation.y = b.heading; }
+
+  // ------------------------------------------------------------ per frame
+  update(dt) {
+    const g = this.g, p = g.player; if (!p || !p.rig) return;
+    this.updateSales(dt);
+    const realm = !!g.world.realm;
+    if (realm !== this.inRealm) {
+      this.inRealm = realm;
+      if (realm) { for (const hs of this.horses) hs.show(false); for (const b of this.boats) this.showBoat(b, false); }
+    }
+    if (realm) { if (p.mounted) this.dismount(true); if (p.boat) this.leaveBoat(true); this.setLoops(0); return; }
+    if (!this.docksFromPoi && g.docks?.length && !p.boat) this.initBoats(); // poi filled the docks after us
+    if (!this.restored) this.restore();
+    const px = p.pos.x, pz = p.pos.z;
+    for (const hs of this.horses) {
+      const d = hs.dist = Math.hypot(hs.pos.x - px, hs.pos.z - pz);
+      hs.show(d < (hs.shown ? DROP_R : BUILD_R) || hs === p.mounted);
+      if (hs === p.mounted) continue;
+      if (hs.mode !== 'come' && d > THINK_R) continue;
+      hs.rear += (0 - hs.rear) * Math.min(1, dt * 3); hs.buck = 0; hs.hopY = 0;
+      hs.think(dt);
+      if (!hs.shown) continue;
+      hs.pose(dt, { graze: hs.mode === 'come' || hs.spd > .1 ? false : undefined, hoofVol: d < 30 ? (1 - d / 30) * .8 : 0 });
+      this.voice(hs, dt, d);
+      if (!p.mounted && !p.boat && d < 3) { // she can't walk through a horse
+        const m = .45 + (p.radius || .4), ad = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, .8);
+        if (ad < m) {
+          const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), s = clamp((px - hs.pos.x) * fx + (pz - hs.pos.z) * fz, -.8, .8);
+          let nx = px - (hs.pos.x + fx * s), nz = pz - (hs.pos.z + fz * s); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+          p.moveBy(nx * (m - ad), nz * (m - ad));
+        }
+      }
+    }
+    for (const b of this.boats) {
+      const d = Math.hypot(b.pos.x - px, b.pos.z - pz);
+      this.showBoat(b, d < (b.model?.root.parent ? 260 : 180) || b === p.boat);
+      if (b === p.boat) continue;
+      if (b.model?.root.parent && d < 70) { b.model.root.position.y = b.pos.y; animateBoat(b.model, dt, { speed: 0 }); }
+      // a boat left far away goes home when she is back at its dock without it
+      if (d > 250 && Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z) > 30 && Math.hypot(px - b.home.x, pz - b.home.z) < 120) {
+        b.pos.set(b.home.x, 0, b.home.z); b.heading = b.home.heading; b.beached = false; b.spd = 0; b.pos.y = this.boatY(b);
+        if (b.model) this.placeBoat(b);
+      }
+    }
+    if (!p.boat) this.setLoops(0);
+  }
+  // saved while riding or sailing: put her back on
+  restore() {
+    this.restored = true;
+    const p = this.g.player, s = this.saved; if (!s || p.dead) return;
+    if (s.riding && this.horse && Math.hypot(this.horse.pos.x - p.pos.x, this.horse.pos.z - p.pos.z) < 10) { this.horse.show(true); this.mount(this.horse, true); }
+    else if (s.aboard) { const b = this.boats.find((x) => x.id === s.aboard); if (b && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 10) this.board(b, true); }
+  }
+  voice(hs, dt, d) {
+    if (d > 32) return;
+    hs.voiceT -= dt; if (hs.voiceT > 0) return;
+    hs.voiceT = 8 + Math.random() * 20;
+    sfx(Math.random() < .7 ? 'snort' : 'neigh', (1 - d / 32) * (hs.owned ? .9 : .6));
+  }
+  setLoops(k) {
+    if (Math.abs(k - this.loopK) < .02) return;
+    this.loopK = k;
+    try { audio.setLoop('boat', k > 0 ? .3 + .5 * k : 0); audio.setLoop('sail', k > 0 ? clamp(k * 1.1, 0, 1) : 0); } catch (e) { /* audio not ready */ }
+  }
+  tickPlayer(dt) {
+    const p = this.g.player, H = this.g.hero, B = H.stats || {};
+    p.inv = Math.max(0, p.inv - dt); p.hitT = Math.max(0, p.hitT - dt); p.calmT += dt;
+    for (const k of ['rollCd', 'atkCd', 'comboWin', 'atkBuf']) if (typeof p[k] === 'number') p[k] = Math.max(0, p[k] - dt);
+    H.mp = Math.min(H.maxMp, H.mp + dt * (1.1 + H.level * .05 + (B.mpRegen || 0)));
+    if (B.hpRegen && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
+    if (p.calmT > 6 && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // as on foot (entities.js): 70% slower than the old .018
+    if (p.skillT >= 0) {
+      p.skillT += dt / (p.skillDur || .5);
+      p.anim.skill = { id: p.skillAnim, t: Math.min(1, p.skillT) };
+      p.skillTick?.(dt, p.skillT);
+      if (p.skillT >= 1) { p.skillT = -1; p.anim.skill = null; p.skillTick = null; }
+    } else if (p.drinkT >= 0) {
+      p.drinkT += dt / .7; p.anim.drink = p.drinkT;
+      if (p.drinkT >= 1) { p.drinkT = -1; p.anim.drink = -1; }
+    }
+    if (p.cheerT >= 0) { p.cheerT += dt / 1.1; p.anim.cheer = p.cheerT; if (p.cheerT >= 1) { p.cheerT = -1; p.anim.cheer = -1; } }
+    p.knock?.set(0, 0, 0); p.inWater = 0; p.hop = 0; p.atk = -1; p.roll = -1; p.block = false;
+  }
+  control(dt, ctl) {
+    const p = this.g.player; if (!p) return;
+    this.tickPlayer(dt);
+    if (p.dead) { if (p.mounted) this.dismount(true); if (p.boat) this.leaveBoat(true); return; }
+    if (p.mounted) this.ride(dt, ctl);
+    else if (p.boat) this.sail(dt, ctl);
+  }
+
+  // ------------------------------------------------------------ riding
+  ride(dt, ctl) {
+    const g = this.g, p = g.player, hs = p.mounted;
+    hs.show(true); hs.dist = 0;
+    this.atkCd -= dt; this.burstCd -= dt; this.burstT -= dt;
+    hs.rear += (0 - hs.rear) * Math.min(1, dt * 3); hs.buck = 0; hs.hopY = 0;
+    if (hs.tameT >= 0) this.tame(dt, hs);
+    else {
+      const mv = ctl?.move, mag = mv ? Math.min(1, Math.hypot(mv.x, mv.y)) : 0;
+      let want = null, target = 0;
+      if (mag > .15 && this.mountT >= 1) {
+        want = Math.atan2(mv.x, mv.y);
+        this.holdT = mag > .6 ? this.holdT + dt : 0;
+        target = mag < .4 ? WALK : mag < .6 ? TROT : this.holdT > 2.4 ? GALLOP : this.holdT > 1.1 ? CANTER : TROT;
+        if (ctl.dodge && this.burstCd <= 0) {
+          this.burstT = 1.2; this.burstCd = 3; this.holdT = Math.max(this.holdT, 2.4); sfx('snort', 1);
+          g.onPlayerDodge?.({ x: Math.sin(hs.heading), z: Math.cos(hs.heading) });
+        }
+        if (this.burstT > 0 || ctl.sprint) target = SPRINT; // Shift: flat-out gallop
+      } else this.holdT = 0;
+      const k = g.cheatSpeed || 1; hs.drive(dt, want, target * k, { acc: this.burstT > 0 ? 9 : 4.5, k });
+      // the horse speaks up now and then, and when it breaks into a gallop
+      const gal = hs.spd > 11;
+      if (gal && !this.galloping && Math.random() < .35) sfx('neigh', .7);
+      this.galloping = gal;
+      hs.voiceT -= dt * (gal ? 1.6 : 1);
+      if (hs.voiceT < 0) { hs.voiceT = 10 + Math.random() * 18; sfx(gal || Math.random() < .75 ? 'snort' : 'neigh', .7); }
+    }
+    p.pos.copy(hs.pos); p.facing = hs.heading;
+    // mounted slash to the side
+    // no fighting from the saddle: a swing asks V to get down first
+    if (ctl?.attack && hs.tameT < 0 && this.mountT >= 1 && this.atkCd <= 0) { this.atkCd = 4; this.g.S?.toast?.(L('אי אפשר להילחם על הסוס. רדי ממנו עם T.', "You can't fight on horseback. Press T to get down."), 2600); }
+    if (false) {
+      this.atkT = 0; this.hitDone = false; this.combo = (this.combo + 1) % 2; this.atkCd = .55;
+      const e = g.nearestEnemy?.(p.pos, 5.5); this.target = e;
+      this.aim = e ? angTo(p.pos.x, p.pos.z, e.pos.x, e.pos.z) : hs.heading + (this.combo ? .7 : -.7);
+      this.twist = clamp(wrap(this.aim - hs.heading), -1.1, 1.1);
+      sfx(p.style?.sfx?.[0] || 'swing', 1);
+    }
+    if (this.atkT >= 0) {
+      this.atkT += dt / .42;
+      if (!this.hitDone && this.atkT >= .4) {
+        this.hitDone = true;
+        if (this.target && !this.target.dead) this.aim = angTo(p.pos.x, p.pos.z, this.target.pos.x, this.target.pos.z);
+        p.facing = this.aim; g.slashFx?.(p, this.combo); g.playerHit?.(p, 0); p.facing = hs.heading;
+      }
+      if (this.atkT >= 1) this.atkT = -1;
+    }
+    hs.pose(dt, { mounted: true, graze: false, hoofVol: 1 });
+    this.seatRider(dt, hs);
+  }
+  tame(dt, hs) {
+    const g = this.g, t0 = hs.tameT; hs.tameT += dt; const tt = hs.tameT;
+    hs.spd = Math.max(0, hs.spd - dt * 8); this.holdT = 0;
+    hs.rear = tt > .25 && tt < 1.3 ? 1 : 0;
+    if (t0 < .25 && tt >= .25) sfx('neigh', 1);
+    const bt = tt - 1.55;
+    if (bt > 0 && bt < 1.5) {
+      const u = (bt % .5) / .5, s = Math.sin(u * PI);
+      hs.buck = s * .3; hs.hopY = s * .14;
+      hs.yawRate = Math.sin(bt * 6.5) * 1.8; hs.heading = wrap(hs.heading + hs.yawRate * dt);
+      if (u < (bt - dt) % .5 / .5 || bt - dt <= 0) { sfx('snort', 1); g.shake?.(.12); }
+    } else hs.yawRate *= Math.max(0, 1 - dt * 6);
+    if (tt > 3.3) {
+      hs.tameT = -1; hs.mode = 'ridden';
+      const old = this.horse;
+      hs.owned = true; this.horse = hs;
+      if (old && old !== hs) { old.owned = false; old.home = { x: old.pos.x, z: old.pos.z }; old.roam = 16; old.mode = 'idle'; say(g, TXV.swapped, 3500); }
+      else say(g, TXV.tamed, 3500);
+      g.flags.vehHorse = hs.coat;
+      sfx('neigh', 1); g.autosave?.();
+    }
+  }
+  seatRider(dt, hs) {
+    const p = this.g.player, r = p.rig, h = hs.h;
+    h.root.updateMatrixWorld(true);
+    h.seat.getWorldPosition(_v); h.seat.getWorldQuaternion(_q);
+    if (this.atkT >= 0) _q.multiply(_q2.setFromAxisAngle(_Y, this.twist * Math.sin(PI * Math.min(1, this.atkT * 1.2)) * .8));
+    if (this.mountT < 1) {
+      this.mountT = Math.min(1, this.mountT + dt / .45); const e = smooth(this.mountT);
+      r.root.position.lerpVectors(this.from, _v, e); r.root.position.y += Math.sin(PI * e) * .7;
+      r.root.quaternion.slerpQuaternions(this.fromQ, _q, e);
+    } else { r.root.position.copy(_v); r.root.quaternion.copy(_q); }
+    const A = p.anim;
+    A.ride = true; A.rideBob = h.cycle; A.sit = false; A.moving = false; A.roll = -1; A.block = false;
+    A.attackT = this.atkT; A.combo = this.combo; A.style = p.W?.style || A.style;
+    A.stagger = p.hitT > 0 ? p.hitT : hs.buck > .12 ? .12 : 0;
+    animateRig(r, dt, A);
+  }
+  mount(hs, quiet) {
+    const p = this.g.player; if (!p || p.mounted || p.boat || p.dead) return;
+    hs.show(true);
+    this.from.copy(p.rig.root.position); this.fromQ.copy(p.rig.root.quaternion); this.mountT = quiet ? 1 : 0;
+    p.mounted = hs; p.atk = -1; p.roll = -1; p.block = false; p.anim.moving = false;
+    hs.mode = 'ridden'; hs.spd = 0; hs.yawRate = 0; hs.delay = 0;
+    this.atkT = -1; this.holdT = 0; this.burstT = 0;
+    if (!quiet) sfx('mount', 1);
+    if (!hs.owned) { hs.tameT = 0; say(this.g, TXV.taming, 2600); } else hs.tameT = -1;
+  }
+  // T, or forced (teleport, death, realm): she slides off to safe ground at the side, the horse stays and grazes
+  dismount(force, quiet) {
+    const g = this.g, p = g.player, hs = p?.mounted; if (!hs) return;
+    if (hs.tameT >= 0 && !force) return;
+    if (hs.tameT >= 0) { hs.tameT = -1; hs.rear = 0; } // taming broken off: it stays wild
+    const w = g.world, h = hs.heading, lx = Math.cos(h), lz = -Math.sin(h), fx = Math.sin(h), fz = Math.cos(h);
+    let spot = null;
+    for (const [ox, oz] of [[lx * 1.5, lz * 1.5], [-lx * 1.5, -lz * 1.5], [lx * 2.4, lz * 2.4], [-lx * 2.4, -lz * 2.4], [-fx * 2.8, -fz * 2.8], [fx * 2.8, fz * 2.8]]) {
+      const x = hs.pos.x + ox, z = hs.pos.z + oz;
+      if (w.depthAt(x, z) < .6 && w.walkable(p, hs.pos.x, hs.pos.z, x, z)) { spot = { x, z }; break; }
+    }
+    if (!spot) spot = { x: hs.pos.x + lx * 1.5, z: hs.pos.z + lz * 1.5 };
+    p.mounted = null;
+    hs.mode = 'idle'; hs.modeT = 10 + Math.random() * 8; hs.home = { x: hs.pos.x, z: hs.pos.z }; hs.roam = 5; hs.buck = 0; hs.hopY = 0;
+    p.pos.set(spot.x, 0, spot.z); w.resolve(p.pos, p.radius || .4); p.pos.y = w.ground(p.pos.x, p.pos.z);
+    p.facing = h;
+    const A = p.anim; A.ride = false; A.rideBob = 0; A.attackT = -1; A.moving = false; A.stagger = 0;
+    this.atkT = -1; this.mountT = 1;
+    p.rig.root.quaternion.identity(); p.hop = 0; p.sync();
+    if (!force && !quiet) sfx('dismount', 1);
+  }
+  whistle() {
+    const g = this.g, p = g.player; if (!p || p.mounted) return;
+    if (g.world.realm || p.boat) { say(g, TX.whistleFar, 2500); return; }
+    const hs = this.horse; if (!hs) { say(g, TX.noHorse, 2500); return; }
+    sfx('whistle', 1);
+    const d = Math.hypot(hs.pos.x - p.pos.x, hs.pos.z - p.pos.z);
+    if (d < 6) { hs.heading = angTo(hs.pos.x, hs.pos.z, p.pos.x, p.pos.z); setTimeout(() => sfx('neigh', .8), 500); return; }
+    hs.mode = 'come'; hs.far = d >= 400; hs.delay = hs.far ? 2.5 : .6; hs.avoidT = 0; hs.progT = 0; hs.lastD = d;
+    if (!hs.far) setTimeout(() => sfx('neigh', clamp(1 - d / 400, .25, .8)), 700);
+  }
+  horseMarker() {
+    const hs = this.horse; if (!hs || this.g.world.realm) return null;
+    return { id: 'horse', x: hs.pos.x, z: hs.pos.z, name: t(TXV.yourHorse) };
+  }
+
+  // ------------------------------------------------------------ boats
+  nearBoat(px, pz, r) {
+    let best = null, bd = r;
+    for (const b of this.boats) {
+      if (!b.model?.root.parent || b === this.g.player.boat) continue;
+      const d = axisDist(px, pz, b.pos.x, b.pos.z, b.heading, 2.1);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  nearHorse(px, pz, r) {
+    let best = null, bd = r;
+    for (const hs of this.horses) {
+      if (!hs.shown || hs.spd > 3 || hs.dist > 6) continue;
+      const d = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, .8);
+      if (d < bd) { bd = d; best = hs; }
+    }
+    return best;
+  }
+  findShore(b) {
+    const w = this.g.world;
+    for (let r = 2; r <= 9.5; r += 1.5) {
+      let best = null, bs = Infinity;
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * PI2, x = b.pos.x + Math.sin(a) * r, z = b.pos.z + Math.cos(a) * r;
+        if (w.depthAt(x, z) > .08 || !w.inBounds(x, z)) continue;
+        const h = w.ground(x, z); if (h - b.pos.y > 2.5) continue; // not up a cliff
+        const s = Math.abs(wrap(a - b.heading)); // prefer ahead of the bow
+        if (s < bs) { bs = s; best = { x, z }; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  board(b, quiet) {
+    const p = this.g.player; if (!b || !p || p.boat || p.dead) return;
+    if (p.mounted) this.dismount(true, true);
+    this.showBoat(b, true);
+    this.from.copy(p.rig.root.position); this.fromQ.copy(p.rig.root.quaternion); this.boardT = quiet ? 1 : 0;
+    p.boat = b; b.beached = false; b.rudder = 0; b.spd = 0; this.shore = null; this.shoreT = 0;
+    p.atk = -1; p.roll = -1; p.block = false;
+    if (!quiet) sfx('board', 1);
+  }
+  disembark() { const p = this.g.player; if (p?.boat && this.shore) this.leaveBoat(false, this.shore); }
+  leaveBoat(force, spot) {
+    const g = this.g, w = g.world, p = g.player, b = p?.boat; if (!b) return;
+    p.boat = null; b.spd = 0; b.rudder = 0; b.yawRate = 0;
+    if (!spot && !force) spot = this.shore || this.findShore(b);
+    if (spot) { p.pos.set(spot.x, w.ground(spot.x, spot.z), spot.z); p.facing = angTo(b.pos.x, b.pos.z, spot.x, spot.z); }
+    b.beached = b.grounded || w.depthAt(b.pos.x, b.pos.z) < 1.2;
+    const A = p.anim; A.sit = false; A.moving = false; A.attackT = -1;
+    p.rig.root.quaternion.identity(); p.hop = 0; p.sync();
+    this.setLoops(0); this.shore = null; this.boardT = 1;
+    if (!force) sfx('board', .8);
+  }
+  sail(dt, ctl) {
+    const g = this.g, w = g.world, p = g.player, b = p.boat;
+    this.showBoat(b, true);
+    this.blockMsgT -= dt;
+    const mv = ctl?.move, mag = mv ? Math.min(1, Math.hypot(mv.x, mv.y)) : 0;
+    let throttle = 0, rudT = 0;
+    if (mag > .15 && this.boardT >= 1) {
+      const d = wrap(Math.atan2(mv.x, mv.y) - b.heading);
+      rudT = clamp(d * 1.4, -1, 1); throttle = mag * (Math.abs(d) > 2.2 ? .3 : 1);
+    }
+    b.rudder += (rudT - b.rudder) * Math.min(1, dt * 2.2);
+    const depth = w.depthAt(b.pos.x, b.pos.z);
+    const vmax = BOAT_MAX * clamp((depth - .6) / 2.4, .15, 1);
+    const target = throttle * vmax;
+    b.spd += clamp(target - b.spd, -dt * (throttle > 0 ? 3 : 1.4), dt * 2.6);
+    if (b.spd < .01) b.spd = 0;
+    b.yawRate = b.rudder * (.45 + Math.min(1, b.spd / 5) * .45);
+    b.heading = wrap(b.heading + b.yawRate * dt);
+    if (b.spd > 0) {
+      const fx = Math.sin(b.heading), fz = Math.cos(b.heading), step = b.spd * dt;
+      const nx = b.pos.x + fx * step, nz = b.pos.z + fz * step;
+      const bow0 = w.depthAt(b.pos.x + fx * 2.3, b.pos.z + fz * 2.3), bow1 = w.depthAt(nx + fx * 2.3, nz + fz * 2.3);
+      const msg = g.seaBlocked?.(nx, nz);
+      if (msg) {
+        b.pos.x -= fx * 2.5; b.pos.z -= fz * 2.5; b.spd = 0;
+        if (this.blockMsgT <= 0) { say(g, msg, 3500); this.blockMsgT = 4; }
+      } else if (!w.inBounds(nx, nz) || (bow1 < .6 && bow1 <= bow0 + .002)) {
+        if (b.spd > 4) { g.shake?.(.2); sfx('splash', .8); }
+        b.spd = 0; b.grounded = true;
+      } else { b.pos.x = nx; b.pos.z = nz; b.grounded = false; w.resolve(b.pos, 1.1); }
+    }
+    b.pos.y = this.boatY(b);
+    const m = b.model;
+    m.root.position.copy(b.pos); m.root.rotation.y = b.heading;
+    animateBoat(m, dt, { speed: b.spd / BOAT_MAX, turn: -b.rudder });
+    // V on the bench
+    m.root.updateMatrixWorld(true);
+    m.seat.getWorldPosition(_v); m.seat.getWorldQuaternion(_q);
+    _v.add(_o.set(0, -SEAT_DROP, SEAT_FWD).applyQuaternion(_q));
+    const r = p.rig;
+    if (this.boardT < 1) {
+      this.boardT = Math.min(1, this.boardT + dt / .5); const e = smooth(this.boardT);
+      r.root.position.lerpVectors(this.from, _v, e); r.root.position.y += Math.sin(PI * e) * .6;
+      r.root.quaternion.slerpQuaternions(this.fromQ, _q, e);
+    } else { r.root.position.copy(_v); r.root.quaternion.copy(_q); }
+    p.pos.copy(b.pos); p.facing = b.heading;
+    const A = p.anim; A.sit = true; A.ride = false; A.moving = false; A.roll = -1; A.block = false; A.attackT = -1;
+    A.stagger = p.hitT > 0 ? p.hitT : 0;
+    animateRig(r, dt, A);
+    // wake and spray
+    this.wakeT -= dt;
+    if (b.spd > 2 && this.wakeT < 0) {
+      this.wakeT = .07;
+      m.stern.getWorldPosition(_v); _v.y = b.pos.y + .05;
+      g.fx?.spawn(_v, 2, { colors: ['#ffffff', '#e2f2fb'], speed: .6 + b.spd * .05, life: .9, gravity: 0, size: .2, up: .15 });
+      if (b.spd > 8) {
+        const fx = Math.sin(b.heading), fz = Math.cos(b.heading);
+        _v.set(b.pos.x + fx * 2.5, b.pos.y + .2, b.pos.z + fz * 2.5);
+        g.fx?.spawn(_v, 2, { colors: ['#ffffff', '#cfe8f5'], speed: 2.2, life: .5, gravity: 7, size: .14, up: 1 });
+      }
+    }
+    this.setLoops(Math.round(b.spd / BOAT_MAX * 50) / 50);
+    // where she could step ashore
+    this.shoreT -= dt;
+    if (this.shoreT < 0) { this.shoreT = .25; this.shore = b.spd < 5 || b.grounded ? this.findShore(b) : null; }
+  }
+
+  // ------------------------------------------------------------ T prompt
+  prompt() {
+    const g = this.g, p = g.player; if (!p || g.world.realm || p.dead) return null;
+    if (p.boat) {
+      if (!this.shore || (p.boat.spd > 4.5 && !p.boat.grounded) || this.boardT < 1) return null;
+      return this._pAshore ||= { label: TX.disembark, use: () => this.disembark() };
+    }
+    if (p.mounted) {
+      const hs = p.mounted; if (hs.tameT >= 0 || this.mountT < 1) return null;
+      const b = hs.spd < 3 ? this.nearBoat(p.pos.x, p.pos.z, 3.4) : null;
+      if (b) return { label: TX.board, use: () => this.board(b) };
+      return this._pDis ||= { label: TX.dismount, use: () => this.dismount() };
+    }
+    if (p.busy?.()) return null;
+    const hs = this.nearHorse(p.pos.x, p.pos.z, 2.2);
+    if (hs) return { label: TX.mount, use: () => this.mount(hs) };
+    const b = this.nearBoat(p.pos.x, p.pos.z, 2.8);
+    if (b) return { label: TX.board, use: () => this.board(b) };
+    return null;
+  }
+
+  // ------------------------------------------------------------ horses for sale (see HORSES FOR SALE above)
+  // the coat of the horse this town trader has for sale, or null
+  saleFor(npc) {
+    if (!npc || npc.role !== 'trader' || npc.inside || this.g.flags?.['horseSold_' + npc.id]) return null;
+    const h = hashS(npc.id + ':horse'), coats = Object.keys(COAT_NAME);
+    return (h % 1000) / 1000 < SALE_CHANCE ? coats[(h >>> 12) % coats.length] : null;
+  }
+  // the coat of the horse standing by this trader for sale right now (what the shop lists), or null
+  forSale(npc) { return this.sales.get(npc)?.coat || null; }
+  // room for a whole horse along its length, clear of walls, stalls, signs, water and steps
+  saleRoom(x, z, a, npc) {
+    const w = this.g.world, y0 = w.ground(x, z), fx = Math.sin(a), fz = Math.cos(a), sp = npc.S?.spots || {};
+    const keep = [...(sp.stalls || []).flatMap((s) => [s.front, s.back]), sp.well, ...(sp.plaza || []), npc.sign?.position].filter(Boolean);
+    for (const u of [-1.05, -.5, 0, .5, 1.05]) {
+      const px = x + fx * u, pz = z + fz * u;
+      if (w.collide.blocked(px, pz, .42) || w.depthAt(px, pz) > 0 || Math.abs(w.ground(px, pz) - y0) > .45) return false;
+      for (const k of keep) if (k !== npc.spot && Math.hypot(k.x - px, k.z - pz) < 1.1) return false;
+      for (const o of this.g.villagers?.values() || []) if (o !== npc && Math.hypot(o.pos.x - px, o.pos.z - pz) < 1) return false;
+    }
+    return true;
+  }
+  addSale(npc) {
+    const coat = this.saleFor(npc); if (!coat) return;
+    const g = this.g, w = g.world, f = npc.rig.root.rotation.y, fx = Math.sin(f), fz = Math.cos(f), rx = Math.cos(f), rz = -Math.sin(f);
+    let at = null;
+    for (const [side, out, ahead, turn] of SALE_SPOTS) {
+      const x = npc.pos.x + rx * side * out + fx * ahead, z = npc.pos.z + rz * side * out + fz * ahead, a = f + turn * side;
+      if (this.saleRoom(x, z, a, npc)) { at = { x, z, a }; break; }
+    }
+    if (!at) { this.sales.set(npc, null); return; } // no room by this stall: no horse here
+    const hs = new Horse(this, { id: 'sale_' + npc.id, coat, x: at.x, z: at.z, heading: at.a, roam: 0 });
+    hs.show(true);
+    const rope = new LeadRope(null); g.scene.add(rope.mesh);
+    const cols = [-.8, 0, .8].map((u) => ({ type: 'circle', x: at.x + Math.sin(at.a) * u, z: at.z + Math.cos(at.a) * u, r: .5 }));
+    w.collide.addAll(cols);
+    const s = { npc, coat, hs, rope, cols, side: null, tick0: npc.rig.tick };
+    s.it = g.addInteract({ pos: hs.pos, r: 2.4, h: 2.4, kind: 'quiet', label: TXV.forSale, cond: () => !npc.talking && !g.cutscene && !npc.hidden, onUse: () => g.shops?.open(npc) });
+    // he holds the lead in the hand on the horse's side, forward of his hip
+    npc.rig.tick = (r, dt, st) => {
+      s.tick0?.(r, dt, st);
+      if (!s.side) { r.root.updateMatrixWorld(true); s.side = r.armL.getWorldPosition(_sh).distanceToSquared(hs.pos) < r.armR.getWorldPosition(_sh2).distanceToSquared(hs.pos) ? 'L' : 'R'; }
+      if (r.elbowL) armIK(r, s.side, _ht.set(s.side === 'L' ? -.33 : .33, .12, .2), 1);
+    };
+    this.sales.set(npc, s);
+  }
+  dropSale(npc) {
+    const s = this.sales.get(npc); this.sales.delete(npc); if (!s) return;
+    const g = this.g;
+    g.removeInteract(s.it); g.world.collide.removeAll(s.cols); s.rope.dispose();
+    if (s.hs) s.hs.show(false);
+    if (npc.rig.tick !== s.tick0) npc.rig.tick = s.tick0;
+  }
+  updateSales(dt) {
+    const g = this.g, P = g.player.pos;
+    if ((this.saleT -= dt) <= 0) {
+      this.saleT = .5;
+      const live = new Set(); if (!g.world.realm) for (const n of g.villagers?.values() || []) if (n.role === 'trader') live.add(n);
+      for (const npc of [...this.sales.keys()]) if (!live.has(npc) || g.flags?.['horseSold_' + npc.id]) this.dropSale(npc);
+      for (const npc of live) if (!this.sales.has(npc) && !npc.hidden && npc.mode !== 'walk') this.addSale(npc);
+    }
+    for (const s of this.sales.values()) {
+      if (!s) continue;
+      const hs = s.hs, d = hs.dist = Math.hypot(hs.pos.x - P.x, hs.pos.z - P.z), vis = d < 110 && !s.npc.hidden;
+      hs.h.root.visible = s.rope.mesh.visible = vis;
+      if (!vis) continue;
+      hs.pose(dt, { hoofVol: 0 }); this.voice(hs, dt, d);
+      // the rope: his hand to the clip under the chin
+      s.npc.rig.root.updateMatrixWorld(true);
+      (s.side === 'L' ? s.npc.rig.handL : s.npc.rig.handR).getWorldPosition(_hw);
+      s.rope.set(_hw, bitPoint(hs.h, _hb));
+    }
+  }
+  // buy the trader's horse (shops.js has taken the drachmas): it becomes hers where it stands
+  buySale(npc) {
+    const s = this.sales.get(npc); if (!s) return false;
+    const hs = s.hs;
+    this.g.flags['horseSold_' + npc.id] = 1;
+    s.hs = null; this.dropSale(npc);
+    hs.h.root.visible = true; this.adopt(hs, 'bought_' + npc.id);
+    return true;
+  }
+  // the wandering merchant's spare (encounters.js): its model, where it stands, becomes her horse
+  adoptModel(h, coat, pos, heading, id) {
+    const hs = new Horse(this, { id, coat, x: pos.x, z: pos.z, heading });
+    hs.h = h; h.root.rotation.order = 'YXZ'; if (!h.root.parent) this.g.scene.add(h.root);
+    return this.adopt(hs, id);
+  }
+  // a horse that is hers from now on (bought here or from the wandering merchant): no taming
+  adopt(hs, id) {
+    const g = this.g, old = this.horse;
+    hs.id = id || hs.id; hs.owned = true; hs.mode = 'idle'; hs.modeT = 6; hs.home = { x: hs.pos.x, z: hs.pos.z }; hs.roam = 3; hs.spd = 0;
+    if (!this.horses.includes(hs)) this.horses.push(hs);
+    this.horse = hs;
+    if (old && old !== hs) { old.owned = false; old.home = { x: old.pos.x, z: old.pos.z }; old.roam = 16; old.mode = 'idle'; say(g, TXV.boughtSwap, 3500); }
+    else say(g, TXV.bought, 4000);
+    g.flags.vehHorse = hs.coat;
+    sfx('neigh', 1); g.autosave?.();
+    return hs;
+  }
+
+  // ------------------------------------------------------------ save
+  state() {
+    const hs = this.horse, p = this.g.player, r1 = (x) => Math.round(x * 10) / 10;
+    return {
+      horse: hs ? { id: hs.id, coat: hs.coat, x: r1(hs.pos.x), z: r1(hs.pos.z), heading: r1(hs.heading) } : null,
+      riding: !!(p?.mounted && p.mounted === hs),
+      aboard: p?.boat?.id || null,
+      boats: this.boats.filter((b) => Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z) > 2 || Math.abs(wrap(b.heading - b.home.heading)) > .2)
+        .map((b) => ({ id: b.id, x: r1(b.pos.x), z: r1(b.pos.z), heading: r1(b.heading), beached: !!b.beached })),
+    };
+  }
+}

@@ -1,0 +1,170 @@
+// Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
+// and how strong the world's monsters are wherever you stand.
+import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE } from './weapons.js';
+import { PLACES } from './terrain.js';
+export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
+
+export const MAX_LEVEL = 30;
+export const expFor = (L) => Math.round(60 * Math.pow(L, 1.55));        // experience needed to go from L to L+1
+export function statsFor(L) {
+  return { maxHp: 100 + (L - 1) * 18, maxMp: 50 + (L - 1) * 6, power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) };
+}
+export const NIGHT = { hp: 1.25, dmg: 1.25, exp: 1.6 };
+
+export class Hero {
+  constructor(d = {}) {
+    this.level = d.level || 1; this.exp = d.exp || 0;
+    this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
+    // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
+    this.weapon = d.weapon && forgedWeapon(d.weapon) ? d.weapon : 'village_spear';
+    this.weapons = (d.weapons || ['village_spear']).filter((w) => forgedWeapon(w));
+    if (!this.weapons.includes(this.weapon)) this.weapons.unshift(this.weapon);
+    this.items = Object.assign({ potion_hp: 3, potion_mp: 1 }, d.items || {});
+    this.skills = (d.skills || []).filter((s) => SKILLS[s]);
+    // F is the ultimate's own key (slot 3); Q E R X Z hold the regular skills (slots 0 1 2 4 5: X and Z came in round 17)
+    // ultimates are earned late, one tier at a time (see ULTS in weapons.js). Saves from before that rule handed
+    // everyone the Oath for free: only a save that says so (ultsEarned) keeps one.
+    if (!d.ultsEarned) this.skills = this.skills.filter((s) => !SKILLS[s].ult || (s === 'rise' && d.ult === 'rise'));
+    this.ult = d.ult && SKILLS[d.ult]?.ult && this.skills.includes(d.ult) ? d.ult : this.skills.find((s) => SKILLS[s].ult) || null;
+    const old = (d.slots || []).filter((s) => s && this.skills.includes(s) && !SKILLS[s].ult);
+    this.slots = [0, 1, 2, 3, 4, 5].map((i) => { const s = i !== 3 && d.slots?.[i]; return s && this.skills.includes(s) && !SKILLS[s].ult ? s : null; });
+    for (const s of old) if (!this.slots.includes(s)) { const f = this.freeSlot(); if (f >= 0) this.slots[f] = s; }
+    this.slots[3] = this.ult;
+    this.newWeapons = new Set(d.newWeapons || []);
+    // helmets, amulets, body armour and footwear: owned pieces and what is worn in each slot
+    this.gearOwned = (d.gearOwned || []).filter((x) => GEAR[x]);
+    this.gear = { head: null, neck: null, body: null, feet: null };
+    for (const k of Object.keys(this.gear)) { const id = d.gear?.[k]; if (id && GEAR[id]?.slot === k && this.gearOwned.includes(id)) this.gear[k] = id; }
+    this.newGear = new Set(d.newGear || []);
+    const st = this.stats;
+    this.hp = d.hp != null ? Math.min(d.hp, st.maxHp) : st.maxHp; this.mp = d.mp != null ? Math.min(d.mp, st.maxMp) : st.maxMp;
+    this.cds = {};
+  }
+  // what the worn gear adds (see GEAR in weapons.js for the units)
+  get bonus() {
+    const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0 };
+    for (const id of Object.values(this.gear)) if (id && GEAR[id]) for (const [k, v] of Object.entries(GEAR[id].bonus)) b[k] = (b[k] || 0) + v;
+    for (const [k, v] of Object.entries(this.temp || {})) b[k] = (b[k] || 0) + v; // short blessings of skills (skillbook.js)
+    return b;
+  }
+  get stats() {
+    const s = statsFor(this.level), b = this.bonus;
+    return {
+      maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: s.power + b.power, guard: Math.min(.6, s.guard + b.guard),
+      crit: b.crit, mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: b.lifesteal, speed: b.speed,
+    };
+  }
+  get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
+  get expNext() { return this.level >= MAX_LEVEL ? 0 : expFor(this.level); }
+  get W() { return WEAPONS[this.weapon]; }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear] }; }
+  // returns the number of levels gained
+  gainExp(n) {
+    if (this.level >= MAX_LEVEL) return 0;
+    this.exp += Math.round(n); let up = 0;
+    while (this.level < MAX_LEVEL && this.exp >= expFor(this.level)) { this.exp -= expFor(this.level); this.level++; up++; }
+    if (this.level >= MAX_LEVEL) this.exp = 0;
+    if (up) { this.hp = this.maxHp; this.mp = this.maxMp; }
+    return up;
+  }
+  count(id) { return this.items[id] || 0; }
+  addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
+  takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
+  addWeapon(id) { if (!forgedWeapon(id) || this.weapons.includes(id)) return false; this.weapons.push(id); this.newWeapons.add(id); return true; }
+  canWield(id) { return WEAPONS[id] && (this.noLocks || (WEAPONS[id].minLevel || 1) <= this.level); } // noLocks: the MAX code (cheats.js)
+  addGear(id) { if (!GEAR[id] || this.gearOwned.includes(id)) return false; this.gearOwned.push(id); this.newGear.add(id); return true; }
+  canWear(id) { return GEAR[id] && (this.noLocks || (GEAR[id].minLevel || 1) <= this.level); }
+  // put a piece on (or take it off with wear(null, slot)); returns the slot changed
+  wear(id, slot) {
+    if (!id) { if (slot && slot in this.gear) { this.gear[slot] = null; this.clamp(); return slot; } return null; }
+    if (!this.gearOwned.includes(id) || !this.canWear(id)) return null;
+    const k = GEAR[id].slot; this.gear[k] = this.gear[k] === id ? null : id; this.newGear.delete(id); this.clamp(); return k;
+  }
+  clamp() { this.hp = Math.min(this.hp, this.maxHp); this.mp = Math.min(this.mp, this.maxMp); }
+  learn(id) {
+    if (!SKILLS[id] || this.skills.includes(id)) return false;
+    this.skills.push(id);
+    if (SKILLS[id].ult) { if (!this.ult || (SKILLS[id].rank || 0) > (SKILLS[this.ult].rank || 0)) this.setUlt(id); return true; }
+    const free = this.freeSlot(); if (free >= 0) this.slots[free] = id;
+    return true;
+  }
+  freeSlot() { return REG_SLOTS.find((i) => !this.slots[i]) ?? -1; }
+  // swap the ultimate on F
+  setUlt(id) { if (!SKILLS[id]?.ult) return; if (!this.skills.includes(id)) this.skills.push(id); this.ult = id; this.slots[3] = id; }
+  assign(slot, id) {
+    if (!REG_SLOTS.includes(slot) || (id && (!this.skills.includes(id) || SKILLS[id].ult))) return;
+    const prev = this.slots.indexOf(id); if (prev >= 0) this.slots[prev] = this.slots[slot]; this.slots[slot] = id;
+  }
+}
+
+// ------------------------------------------------------------------ the world's danger
+// every named place sets the level of what prowls around it; between places the levels blend
+const DANGER = {
+  elaia: 1, temple: 2, heroes: 3, acheron: 4, athenai: 3, piraeus: 3, korinthos: 6, argos: 8, sparta: 12, olympia: 10, pylos: 11,
+  thebai: 7, kirrha: 13, noreturn: 8, library: 15, delphoi: 14, omphalos: 14, larisa: 15, dion: 18, olympus: 21, dodona: 15,
+  knossos: 12, labyrinth: 14, chania: 13, naxos: 8, mykonos: 9, samos: 13, thera: 14, rhodos: 16, hephaistia: 17, mytilene: 15,
+  ithaca: 18, gorgon: 10, hesperides: 24, whirlpool: 16,
+  iolkos: 12, pella: 19, kastoria: 17, kerkyra: 19, trikka: 16, naupaktos: 13, stymphalos: 9, epidauros: 6, gytheion: 13,
+  chios: 15, kos: 14, zakros: 14,
+};
+export function regionLevel(x, z) {
+  let wsum = 0, lsum = 0;
+  for (const [k, lv] of Object.entries(DANGER)) {
+    const p = PLACES[k]; if (!p || p.x == null) continue;
+    const d = Math.hypot(x - p.x, z - p.z) + 250, w = 1 / (d * d);
+    wsum += w; lsum += w * lv;
+  }
+  return wsum ? lsum / wsum : 1;
+}
+// the story raises the stakes: every finished chapter lifts the weakest monsters anywhere, so the early lands
+// keep up with V, while the far, dangerous places stay as deadly as they always were
+export const storyFloor = (stage = 0) => 1 + stage * 1.8;
+export function monsterLevel(x, z, stage = 0, elite = false) {
+  return Math.max(1, Math.min(32, Math.round(Math.max(regionLevel(x, z), storyFloor(stage)) + (elite ? 2 : 0))));
+}
+// every kill makes the next monster a little tougher (and worth a little more): +0.2% HP and EXP per kill,
+// damage at half that pace. 500 kills reach the cap (x2 HP, x1.5 damage, x2 EXP).
+export function killGrowth(kills = 0) {
+  const k = Math.min(500, Math.max(0, kills));
+  return { hp: 1 + k * .002, dmg: 1 + k * .001, exp: 1 + k * .002 };
+}
+export function scaleMonster(base, lvl, night, elite, kills = 0) {
+  const n = night ? NIGHT : { hp: 1, dmg: 1, exp: 1 }, e = elite ? 2.2 : 1, k = killGrowth(kills), TOUGH = 1.15; // +15%: owner's call
+  return {
+    hp: Math.round(base.hp * (1 + (lvl - 1) * .3) * n.hp * e * k.hp * TOUGH),
+    dmg: Math.round(base.dmg * (1 + (lvl - 1) * .17) * n.dmg * (elite ? 1.35 : 1) * k.dmg * TOUGH),
+    exp: Math.round((10 + lvl * 6) * (base.expMul || 1) * n.exp * (elite ? 3 : 1) * k.exp),
+  };
+}
+// a weapon forged for gentler lands goes blunt against monsters far above it: from 5 levels past the weapon's own
+// level (a found weapon's own level is the one it was made at) (legendaries hold 5 levels longer), each level the monster has on it takes 7% off every blow (skills ride the weapon, so they dull too), down to 30%
+export const weaponEdge = (w, monLvl) => { const gap = monLvl - ((w?.ilvl || w?.minLevel || 1) + 5 + (w?.rarity === 'legendary' ? 5 : 0)); return gap > 0 ? Math.max(.3, 1 - gap * .07) : 1; };
+// how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
+// (a skill passes its own base: skillBase below)
+export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0, base) {
+  const w = hero.W, crit = rnd() < Math.max(CRIT_BASE, w.crit || 0) + (hero.stats.crit || 0) + critBonus;
+  let mult = CRIT_FROM(w);
+  const dmg = (base ?? w.dmg) * hero.stats.power * comboMul * (crit ? mult : 1) * (.92 + rnd() * .16);
+  return { dmg: Math.max(1, Math.round(dmg)), crit };
+}
+// skills ride the weapon in her hand: its damage, its pace (a quick weapon's lighter blows count sqrt(speed) when it's
+// faster than a sword, so a pair of daggers doesn't cast at a third of a maul's strength; slow ones lose nothing)
+// and its quality on top: a rare weapon's skills hit 6% harder, an epic's 12%, a legendary's 20%
+export const SKILL_RARITY = { common: 1, rare: 1.06, epic: 1.12, legendary: 1.2 };
+export const skillBase = (w) => (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed || 1)) * (SKILL_RARITY[w?.rarity] || 1);
+function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'crit'); return c ? c.mult : 1.75; }
+
+// ------------------------------------------------------------------ loot
+export function lootFor(type, lvl, rnd = Math.random, elite = false) {
+  const out = [];
+  if (rnd() < .14) out.push(['potion_hp', 1]);
+  if (rnd() < .07) out.push(['potion_mp', 1]);
+  const trophy = { wolf: 'wolf_pelt', hound: 'wolf_pelt', boar: 'boar_tusk', harpy: 'harpy_feather', serpent: 'serpent_scale' }[type];
+  if (trophy && rnd() < .35) out.push([trophy, 1]);
+  // a few drachmas from most of them, more from the strong ones
+  if (rnd() < .6) out.push(['drachma', Math.max(1, Math.round((2 + lvl * 1.2) * (.6 + rnd() * .8) * (elite ? 3 : 1)))]);
+  // now and then a weapon made at the monster's own level (weak beasts, weak blades); elites drop one far more often
+  if (rnd() < (elite ? .3 : .045)) out.push([rollWeapon(lvl, rnd, elite), 1]);
+  return out;
+}
+export { WEAPONS, ITEMS, SKILLS, GEAR };

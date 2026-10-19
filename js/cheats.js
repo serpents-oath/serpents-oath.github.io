@@ -1,0 +1,100 @@
+// Cheat codes, typed in the pause menu (Codes): 10 = V moves ten times faster, 1 = every blow of hers kills,
+// 20 = a click on the world map teleports her there, MAX = every weapon, every piece of gear and every skill, usable at
+// any level, UNDEAD = nothing brings her below 1 HP (round 20). Letters count in either case. Re-entering a code turns it
+// off (MAX's things stay in the satchel; only the level locks come back). The active set lives in g.flags.cheats, so it
+// rides along in the save like every other flag.
+import * as T from './terrain.js';
+import { t } from './i18n.js';
+import { WEAPONS, GEAR, SKILLS } from './weapons.js';
+
+const L = (he, en) => ({ he, en });
+export const CODES = {
+  10: { id: 'speed', name: L('מהירות פי 10', 'Speed x10') },
+  1: { id: 'onehit', name: L('מכה אחת הורגת', 'One-hit kills') },
+  20: { id: 'tp', name: L('שיגור במפה', 'Map teleport') },
+  MAX: { id: 'max', name: L('כל הנשקים, הציוד והסקילים', 'Every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
+  UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
+};
+// MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots
+function giveAll(g) {
+  const H = g.hero; if (!H) return;
+  for (const id of Object.keys(WEAPONS)) H.addWeapon(id);
+  for (const id of Object.keys(GEAR)) H.addGear(id);
+  for (const id of Object.keys(SKILLS)) H.learn(id);
+  g.syncHud?.(true);
+}
+export const CX = {
+  codes: L('קודים', 'Codes'),
+  enter: L('הקלידי קוד', 'Enter a code'),
+  ok: L('אישור', 'OK'),
+  none: L('אין קודים פעילים', 'No codes active'),
+  on: (n, c) => L(`קוד ${c} הופעל: <b>${n.he}</b>`, `Code ${c} on: <b>${n.en}</b>`),
+  off: (n, c) => L(`קוד ${c} כובה: <b>${n.he}</b>`, `Code ${c} off: <b>${n.en}</b>`),
+  unknown: L('קוד לא מוכר', 'Code unknown'),
+  tpHint: L('שיגור פעיל: לחצי על כל נקודה במפה כדי להשתגר אליה', 'Teleport is on: click any point on the map to go there'),
+  noTpRealm: L('השיגור לא עובד כאן. צאי קודם החוצה.', "Teleport doesn't work here. Step outside first."),
+  noTpFight: L('אי אפשר להשתגר באמצע קרב של הסיפור.', "Can't teleport out of a story fight."),
+};
+export const SPEED_K = 10;
+export const cheatOn = (g, id) => !!g.flags?.cheats?.[id];
+export const activeCheats = (g) => Object.entries(CODES).filter(([, c]) => cheatOn(g, c.id)).map(([code, c]) => ({ code, id: c.id, name: c.name }));
+
+// toggles the code's cheat; returns {known, on, name, code}
+export function enterCode(g, raw) {
+  const code = String(raw).trim().toUpperCase(), c = CODES[code];
+  if (!c) return { known: false };
+  const all = g.flags.cheats ||= {};
+  if (all[c.id]) delete all[c.id]; else { all[c.id] = 1; c.on?.(g); }
+  if (!Object.keys(all).length) delete g.flags.cheats;
+  g.autosave?.();
+  return { known: true, on: cheatOn(g, c.id), name: c.name, code };
+}
+
+// every frame: V's speed follows the cheat, and the land streams harder so it keeps up with her
+export function cheatTick(g) {
+  const p = g.player; if (!p) return;
+  p.undead = cheatOn(g, 'undead');
+  if (g.hero) g.hero.noLocks = cheatOn(g, 'max');
+  p.baseSpeed ??= p.speed;
+  const k = g.cheatSpeed = cheatOn(g, 'speed') ? SPEED_K : 1;
+  p.speed = p.baseSpeed * k;
+  if (k > 1 && !g.world.realm) { g.world.chunks.update(p.pos.x, p.pos.z, 12); g.world.updateFeatures(p.pos.x, p.pos.z); }
+}
+
+// solid ground for a map click: the point itself, else the nearest dry land (or dock deck) in widening rings
+const dry = (x, z) => {
+  if (Math.abs(x) > T.HALF - 80 || Math.abs(z) > T.HALF - 80) return false;
+  if (T.deckAt(x, z) != null) return true;
+  const h = T.heightAt(x, z), w = T.waterAt(x, z, h, T.lastCoast);
+  return w == null || w - h < .5;
+};
+export function landNear(x, z) {
+  const m = T.HALF - 90; x = Math.max(-m, Math.min(m, x)); z = Math.max(-m, Math.min(m, z));
+  if (dry(x, z)) return { x, z };
+  for (let r = 4; r < 3000; r += Math.max(4, r * .08)) {
+    const n = Math.min(72, Math.ceil(Math.PI * 2 * r / 6));
+    let best = null, bd = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (dry(px, pz)) { const d = Math.hypot(px - x, pz - z); if (d < bd) { bd = d; best = { x: px, z: pz }; } }
+    }
+    // step a little further inland so she doesn't stand in the surf
+    if (best) { const a = Math.atan2(best.x - x, best.z - z), ix = best.x + Math.sin(a) * 3, iz = best.z + Math.cos(a) * 3; return dry(ix, iz) ? { x: ix, z: iz } : best; }
+  }
+  return { x, z };
+}
+
+// a click on the open world map (only while code 20 is on)
+export async function mapTeleport(g, x, z, closeMap) {
+  const toast = (o) => g.ui.toast(t(o), 3000);
+  if (g.world.realm) { toast(CX.noTpRealm); return; }
+  if (g.storyFight) { toast(CX.noTpFight); return; }
+  const s = landNear(x, z);
+  closeMap?.();
+  g.cutscene = true;
+  await g.fade(1, .25);
+  await g.teleport(s.x, s.z);
+  const p = g.player; g.world.resolve(p.pos, p.radius); p.snapGround();
+  g.map?.reveal(p.pos.x, p.pos.z); g.map?.refresh();
+  g.cutscene = false; g.fade(0, .5); g.autosave?.();
+}

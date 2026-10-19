@@ -1,0 +1,801 @@
+// The Serpent's Oath: skills (Arms agent). castSkill(g, id) checks the rules and starts a skill;
+// SkillFx holds every lasting visual (projectiles, waves, fog, eye marks, lightning, threads, rings).
+// All damage goes through g.hitEnemy so crits, weapon specials and EXP keep working.
+//
+// State this module sets for the engine:
+//   g.playerHidden = {x, z, r, until} while Dark Fog stands (null afterwards)       until is in g.time seconds
+//   g.critBonus    = crit chance added to the player's hits (fog: while V stands inside it; prophecy: while active)
+//   e.marked       = g.time until which Tiresias' eye marks the enemy (+damage taken, handled by Enemy.damage)
+//   g.revealHidden?.(radius) is called when the prophecy is cast
+import * as THREE from './three.module.min.js';
+import { SKILLS, NEEDS_TEXT, meetsNeeds } from './weapons.js';
+import * as AUD from './audio.js';
+import { t } from './i18n.js';
+import { Ally } from './entities.js';
+import { makeVillager } from './cast.js';
+import { animateRig, mat } from './models.js';
+import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless } from './skillbook.js';
+
+const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const audio = AUD.audio;
+// Atropos' Edge: carbon black with a faint cool glow and a small twill weave (16 px, hard pixels like the rest of the kit)
+const _cv = new THREE.Vector3();
+let CARBON = null;
+function carbonMat() {
+  if (CARBON) return CARBON;
+  const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d');
+  const tone = ['#0c0d10', '#16171b', '#26282f', '#1c1d22'];
+  for (let y = 0; y < 16; y++) for (let i = 0; i < 16; i++) { const along = ((i >> 2) + (y >> 2)) % 2 ? y : i; x.fillStyle = tone[along & 3]; x.fillRect(i, y, 1, 1); }
+  const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; // (raw colours, like pxart.js paTex)
+  CARBON = mat('#ffffff', { emissive: '#34405e' }).clone(); CARBON.map = tex; CARBON.userData = { carbon: true };
+  return CARBON;
+}
+
+// ---- sounds: preferred name first, then the closest existing sound (switching is one line here)
+const SND = {
+  aegis: ['skill_charge', 'skill_aegis'], dash: ['skill_dash'], whirl: ['skill_whirl'], fate: ['skill_fate'], heal: ['skill_heal'],
+  quake: ['skill_smash', 'skill_quake'], thunder: ['skill_thunder', 'lightning'], gaze: ['skill_gaze'], fireball: ['skill_fireball', 'fire'],
+  flurry: ['skill_flurry', 'dual_swing'], fog: ['skill_fog', 'skill_fate'], hellfire: ['skill_fog', 'skill_fireball'], wave: ['skill_wave', 'splash'], prophecy: ['skill_prophecy', 'skill_gaze'],
+};
+const hasSfx = (n) => !AUD.SFX_NAMES || AUD.SFX_NAMES.includes(n);
+const LOUD = 1.3; // skills ring 30% louder (Roy, round 15); the 'ui' blip of a refused cast stays as it is
+export function sfx(...names) { for (const n of names) if (n && hasSfx(n)) { try { audio?.sfxPlay(n, n === 'ui' ? undefined : { vol: LOUD }); } catch { /* audio not ready */ } return n; } return null; }
+const sfxo = (n, o) => { if (hasSfx(n)) try { audio?.sfxPlay(n, { ...o, vol: (o?.vol ?? 1) * LOUD }); } catch { /* audio not ready */ } };
+// ---- phase sounds: [t (0..1 of the cast), sfx name, opts]; played as the cast passes each moment (see phased).
+// A skill listed here uses these instead of SND; per-target sounds (bolts, threads, heal ticks) live in CAST.
+const each = (n, at, name, last) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1, last: i === n - 1 && last }]);
+const PHASE_SND = {
+  aegis: () => [[0, 'aegis_brace'], [.16, 'aegis_rush']],
+  dash: () => [[0, 'dash_start'], [.1, 'dash_zip'], [.86, 'dash_stop']],
+  whirl: (s) => [[0, 'whirl_start'], ...each(s.hits, (i) => .13 + .75 * (i + 1) / (s.hits + 1), 'whirl_spin', true)],
+  fate: () => [[0, 'fate_spin']],
+  heal: () => [[0, 'heal_call'], [.3, 'heal_bloom']],
+  quake: () => [[0, 'quake_lift'], [.55, 'quake_slam'], [.56, 'quake_wave']],
+  thunder: () => [[0, 'thunder_call'], [.52, 'thunder_roll']],
+  gaze: () => [[0, 'gaze_charge'], [.45, 'gaze_flash']],
+  fireball: () => [[0, 'fire_conjure'], [.45, 'fire_launch']],
+  flurry: (s) => [[0, 'flurry_start'], ...each(s.hits, (i) => .06 + i * (.84 / s.hits), 'flurry_stab', true)],
+  fog: () => [[0, 'fog_gather'], [.4, 'fog_burst'], [.45, 'fog_linger']],
+  wave: () => [[0, 'wave_rise'], [.4, 'wave_crash']],
+  prophecy: () => [[0, 'prophecy_call'], [.5, 'prophecy_reveal']],
+  oath: () => [[0, 'oath_crouch'], [.12, 'oath_launch'], [.45, 'oath_hang'], [.68, 'oath_fall'], [.78, 'oath_smash'], [.785, 'oath_beam'], [.8, 'oath_wave']],
+  rise: (s) => [[0, 'rise_summon'], ...each(s.count, (i) => .25 + i / s.count * .65, 'rise_shade'), ...each(Math.floor(s.count / 4), (i) => .25 + (i * 4 + 3) / s.count * .65, 'rise_quake'), [.93, 'rise_cry']],
+  zeus: () => [[0, 'zeus_rise'], [.3, 'zeus_wave', { n: 1 }], [.48, 'zeus_wave', { n: 2 }], [.66, 'zeus_wave', { n: 3 }], [.86, 'zeus_clap'], [.87, 'oath_beam'], [.9, 'thunder_roll']],
+};
+// wrap a cast's tick so the phase sounds fire as t passes them (the t = 0 ones play at once)
+function phased(list, tick) {
+  list = list.slice().sort((a, b) => a[0] - b[0]); let i = 0;
+  const fire = (t) => { while (i < list.length && t >= list[i][0]) { const [, n, o] = list[i++]; sfxo(n, o); } };
+  fire(0);
+  return (dt, t) => { fire(t); if (tick) tick(dt, t); };
+}
+
+// ---- helpers
+const alive = (e) => e && !e.dead && e.state !== 'spawn';
+const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const fwd = (p) => [Math.sin(p.facing), Math.cos(p.facing)];
+function foes(g, x, z, r) {
+  const out = [];
+  for (const e of g.enemies || []) if (alive(e) && Math.hypot(e.pos.x - x, e.pos.z - z) < r + (e.radius || .5)) out.push(e);
+  return out;
+}
+function angleOff(p, e) {
+  let d = Math.abs(Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z) - p.facing) % (PI * 2);
+  return d > PI ? PI * 2 - d : d;
+}
+const inCone = (p, e, range, half) => flatDist(p.pos, e.pos) < range + (e.radius || .5) && (angleOff(p, e) < half || flatDist(p.pos, e.pos) < 1);
+const topOf = (e) => V3(e.pos.x, e.pos.y + (e.T?.height || 1.8) * .6, e.pos.z);
+const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
+
+// ---------------------------------------------------------------------------------------------
+// castSkill
+// ---------------------------------------------------------------------------------------------
+export function castSkill(g, id) {
+  const s = SKILLS[id], H = g.hero, p = g.player;
+  if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
+  if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
+  if (!meetsNeeds(s, H.W.style)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; }
+  if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
+  if (p.dead || p.busy?.() || p.mounted || p.boat) return false;
+  H.mp -= s.mana; H.cds[id] = s.cd;
+  const tgt = g.nearestEnemy?.(p.pos, s.aim || 8);
+  if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
+  p.atk = -1; p.block = false; p.calmT = 0;
+  p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
+  p.skillTick = (CAST[id] || (() => null))(g, p, s, tgt) || null;
+  if (PHASE_SND[id]) p.skillTick = phased(PHASE_SND[id](s), p.skillTick);
+  else if (!s.lateSound) sfx(...(SND[id] || []));
+  g.syncHud?.(true);
+  return true;
+}
+
+// each returns the per-frame tick (dt, t) the Player calls while the skill runs (t 0 -> 1)
+const once = (at, fn) => { let done = false; return (dt, t) => { if (!done && t >= at) { done = true; fn(); } }; };
+const CAST = {
+  // The Serpent's Oath (ultimate): crouch, launch skyward inside coiling golden serpents, hang, then crash down on everything within 10 m
+  oath(g, p, s) {
+    const R = s.radius, hit = new Set(); let landed = false, hung = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .4);
+    g.skillFx.ring(p.pos, { r0: .4, r1: 2.4, color: '#ffd24a', life: .4 });
+    g.skillFx.serpents(p, s.dur * .8);
+    g.flash?.(.08, '#ffe9a0');
+    return (dt, t) => {
+      const up = t < .12 ? 0 : t < .45 ? 1 - (1 - (t - .12) / .33) ** 3 : t < .68 ? 1 + Math.sin((t - .45) / .23 * PI) * .06 : t < .78 ? 1 - ((t - .68) / .1) ** 2 : 0;
+      p.lift = up * 3.6; if (g.cam) g.cam.kick = 1 + up * .28;
+      if (t < .7) p.facing += dt * (t < .45 ? 14 : 4);
+      if (t > .12 && t < .7 && Math.random() < .8) g.fx.spawn(V3(p.pos.x + (Math.random() - .5) * 2, p.pos.y + p.lift + Math.random() * 2, p.pos.z + (Math.random() - .5) * 2), 2, { colors: ['#ffd24a', '#fff2b0', '#ffffff'], speed: 1.4, gravity: -1, life: .6, size: .12 });
+      if (!hung && t >= .45) { hung = true; g.skillFx.halo(p, .4); g.shake(.2); }
+      if (!landed && t >= .78) {
+        landed = true; p.lift = 0;
+        const c = V3(p.pos.x, p.pos.y, p.pos.z);
+        g.shake(.95); g.hitstop(.18); g.flash?.(.28, '#fff0b0');
+        g.skillFx.smash(c, R * .7); g.skillFx.beam(c, .9, '#ffd24a');
+        g.skillFx.ring(c, { r0: .5, r1: R, color: '#ffd24a', life: .7 });
+        g.skillFx.ring(c, { r0: .5, r1: R * .7, color: '#ffffff', life: .5 });
+        g.skillFx.ring(c, { r0: R * .6, r1: R * 1.15, color: '#ff9a3a', life: .9, opacity: .6 });
+        for (const e of foes(g, c.x, c.z, R * .45)) { hit.add(e); g.hitEnemy(e, s.power * 1.2, true, c, { stun: s.stun, knock: s.knock, snd: 'crush' }); }
+        g.skillFx.shock(c, R, .55, (e) => { if (hit.has(e)) return; hit.add(e); g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: s.knock, snd: 'crush' }); });
+        g.fx.spawn(V3(c.x, c.y + .4, c.z), 50, { colors: ['#ffd24a', '#fff2b0', '#c8a878', '#8a7058'], speed: 11, life: 1, gravity: 12, size: .22, spread: 1.2 });
+      }
+      if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
+    };
+  },
+  // Wrath of Olympus (ultimate, top tier): V lifts off the ground, the sky darkens, three waves of lightning find
+  // every foe within 16 m, then one last thunderclap from the sky floors them all
+  zeus(g, p, s) {
+    const R = s.radius, at = [.3, .48, .66], done = at.map(() => false); let clap = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .5);
+    g.skillFx.ring(p.pos, { r0: .4, r1: R, color: '#bfe4ff', life: 1.4, opacity: .5 });
+    g.skillFx.glyphs?.(p, s.dur);
+    g.flash?.(.12, '#2a3460'); g.shake(.25);
+    const strike = (pos, power, e) => {
+      g.skillFx.skyBolt(pos);
+      if (e && alive(e)) { g.hitEnemy(e, power, true, p.pos, { magic: true, stun: s.stun, el: 'lightning' }); sfx('thunder_bolt'); }
+    };
+    return (dt, t) => {
+      const up = t < .15 ? t / .15 : t < .82 ? 1 : Math.max(0, 1 - (t - .82) / .12);
+      p.lift = up * 1.6; if (g.cam) g.cam.kick = 1 + up * .22;
+      if (Math.random() < .5) g.fx.spawn(V3(p.pos.x + (Math.random() - .5) * 1.4, p.pos.y + p.lift + 1 + Math.random(), p.pos.z + (Math.random() - .5) * 1.4), 1, { colors: ['#bfe4ff', '#ffffff'], speed: 2.4, life: .3, size: .08 });
+      at.forEach((w, i) => {
+        if (done[i] || t < w) return; done[i] = true;
+        const list = foes(g, p.pos.x, p.pos.z, R);
+        list.forEach((e, j) => g.skillFx.after(j * .03, () => strike(e.pos.clone(), s.power, e)));
+        // the storm also hits open ground around her, so even an empty field looks like the end of the world
+        for (let k = 0; k < 5; k++) { const a = Math.random() * PI * 2, d = 3 + Math.random() * (R - 3); g.skillFx.after(Math.random() * .25, () => g.skillFx.skyBolt(V3(p.pos.x + Math.sin(a) * d, p.pos.y, p.pos.z + Math.cos(a) * d))); }
+        g.flash?.(.2, '#d8ecff'); g.shake(.35); g.hitstop(.05);
+      });
+      if (!clap && t >= .86) {
+        clap = true; p.lift = 0;
+        const c = V3(p.pos.x, p.pos.y, p.pos.z);
+        g.flash?.(.35, '#ffffff'); g.shake(1); g.hitstop(.16);
+        g.skillFx.beam(c, 1.1, '#bfe4ff');
+        g.skillFx.ring(c, { r0: .5, r1: R, color: '#ffffff', life: .7 });
+        g.skillFx.ring(c, { r0: R * .5, r1: R * 1.1, color: '#6aa8ff', life: 1, opacity: .6 });
+        for (const e of foes(g, c.x, c.z, R)) g.hitEnemy(e, s.final, true, c, { magic: true, stun: s.stun * 2, knock: s.knock, el: 'lightning' });
+        g.fx.spawn(V3(c.x, c.y + .5, c.z), 60, { colors: ['#bfe4ff', '#ffffff', '#6aa8ff'], speed: 12, life: 1, gravity: 6, size: .2, spread: 1.4 });
+      }
+      if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
+    };
+  },
+  // RISE (ultimate): twenty spirits climb out of the ground around V and fight for her
+  rise(g, p, s) {
+    const n = s.count, made = []; let k = 0;
+    p.inv = Math.max(p.inv || 0, s.dur);
+    g.skillFx.ring(p.pos, { r0: .4, r1: 8, color: '#9fe8ff', life: 1.2 });
+    g.skillFx.ring(p.pos, { r0: .3, r1: 5, color: '#e8f8ff', life: .9 });
+    g.skillFx.glyphs?.(p, s.dur);
+    g.flash?.(.1, '#bff0ff');
+    // old summons fade first so there are never more than twenty
+    for (const a of g.allies) if (a.shade) a.life = Math.min(a.life, .8);
+    return (dt, t) => {
+      while (k < n && t >= .25 + k / n * .65) {
+        const ring = k % 3, a = k * 2.399 + Math.random() * .3, r = 2.4 + ring * 2.1 + Math.random() * .8;
+        const sh = new Shade(g, k + Math.floor(g.time * 7) * 31, p.pos.x + Math.sin(a) * r, p.pos.z + Math.cos(a) * r, s);
+        sh.facing = a; g.allies.push(sh); made.push(sh); k++;
+        g.skillFx.ring(sh.pos, { r0: .2, r1: 1.4, color: sh.hue, life: .6 });
+        g.fx.spawn(V3(sh.pos.x, sh.pos.y + .2, sh.pos.z), 10, { colors: [sh.hue, '#ffffff', '#3a3a48'], speed: 3, gravity: -2, life: .9, size: .14, spread: .4 });
+        if (k % 4 === 0) g.shake(.12);
+      }
+    };
+  },
+  // Shield Charge: rush 5 m shield-first, knock back and stun what is in the way
+  aegis(g, p, s) {
+    const hit = new Set(); let moved = 0, stopped = false;
+    p.inv = Math.max(p.inv || 0, s.dur);
+    g.skillFx.chargeAura(p, s.dur * .75);
+    return (dt, t) => {
+      if (t < .16 || t > .82 || stopped || moved >= s.range) return;
+      const [fx, fz] = fwd(p), step = Math.min(s.range - moved, s.range / (s.dur * .62) * dt);
+      if (!p.moveBy(fx * step, fz * step)) stopped = true; moved += step;
+      if (Math.random() < .6) g.fx.spawn(V3(p.pos.x - fx * .5, p.pos.y + .1, p.pos.z - fz * .5), 2, { colors: ['#c8b090', '#a08060'], speed: 1.6, gravity: 2, life: .45, size: .16 });
+      for (const e of foes(g, p.pos.x + fx * .8, p.pos.z + fz * .8, s.width)) {
+        if (hit.has(e)) continue; hit.add(e);
+        g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, knock: s.knock, snd: 'bash' });
+        g.skillFx.ring(topOf(e), { r0: .2, r1: 1.4, color: '#e8ecf2', life: .25, flat: false });
+        g.shake(.22); g.hitstop(.06);
+      }
+    };
+  },
+  // Hermes' Stride: 7 m dash that strikes everything passed
+  dash(g, p, s) {
+    const hit = new Set(); let moved = 0, ghosts = 0;
+    p.inv = Math.max(p.inv || 0, s.dur + .1);
+    return (dt, t) => {
+      if (t < .1 || t > .86 || moved >= s.range) return;
+      const [fx, fz] = fwd(p), step = Math.min(s.range - moved, s.range / (s.dur * .74) * dt);
+      if (!p.moveBy(fx * step, fz * step)) moved = s.range; else moved += step;
+      if (t > .15 + ghosts * .22 && ghosts < 3) { ghosts++; g.skillFx.ghost(p.rig, '#7fd8ff', .35); }
+      g.fx.spawn(V3(p.pos.x, p.pos.y + .6, p.pos.z), 2, { colors: ['#7fd8ff', '#ffffff'], speed: 1, gravity: 0, life: .35, size: .12 });
+      for (const e of foes(g, p.pos.x, p.pos.z, s.width)) { if (hit.has(e)) continue; hit.add(e); g.hitEnemy(e, s.power, false, p.pos); }
+    };
+  },
+  // Cyclone of Ares: three hits all around
+  whirl(g, p, s) {
+    let n = 0; g.skillFx.whirlRing(p, s.dur * .9, s.radius);
+    const t0 = .13, t1 = .88; // the spinning part of the pose
+    return (dt, t) => {
+      // a skirt of dust and embers kicked up around her feet while she turns
+      if (t > t0 && t < t1) {
+        const a = Math.random() * PI * 2, r = s.radius * (.55 + Math.random() * .4);
+        g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .15 + Math.random() * .9, p.pos.z + Math.cos(a) * r), 1, { colors: ['#ff8a5a', '#ffd0a0', '#ffffff'], speed: 2.5, gravity: -1, life: .3, size: .1 });
+        if (Math.random() < .5) g.fx.spawn(V3(p.pos.x, p.pos.y + .05, p.pos.z), 1, { colors: ['#a89874', '#c8b890'], speed: 3, gravity: 1, life: .4, size: .14, spread: .9 });
+      }
+      while (n < s.hits && t >= t0 + (t1 - t0) * (n + 1) / (s.hits + 1)) {
+        n++; const last = n === s.hits;
+        g.skillFx.ring(V3(p.pos.x, p.pos.y + .9, p.pos.z), { r0: s.radius * .4, r1: s.radius * (last ? 1.2 : 1), color: last ? '#ffffff' : '#ff6a4a', life: .22, flat: true, opacity: .7 });
+        let any = false;
+        for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) { any = true; g.hitEnemy(e, s.power * (last ? 1.3 : 1), last, p.pos, { knock: last ? 1.4 : .4 }); }
+        if (any) { g.shake(last ? .25 : .08); if (last) g.hitstop(.06); }
+      }
+    };
+  },
+  // Atropos' Edge (round 17; it was the Thread of Fate, a slow): the thread winds round her weapon and turns it to
+  // glowing carbon black, and her blows land harder while it lasts (a blessing, like the skill book's War Cry)
+  fate(g, p, s) {
+    g.skillFx.spindle(p, s.dur * .95);
+    return once(.35, () => {
+      const fx = g.skillFx, H = g.hero;
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.6, p.pos.z), 26, { colors: ['#1c1d22', '#4a4f5c', '#e8eef8', '#ffd24a'], speed: 4, gravity: 0, life: .5, size: .09, spread: .25 });
+      fx.ring(p.pos, { r0: .4, r1: 2.6, color: '#9aa4b8', life: .5 });
+      bless(g, 'fate', { power: s.boost * (H.stats.power - (H.temp?.power || 0)) }, s.time, '#9aa4b8', '+' + Math.round(s.boost * 100) + '%');
+      fx.carbon(p, s.time);
+      sfxo('fate_bind', { n: 3 });
+      g.shake(.12); g.flash?.(.08, '#c8d0e0');
+    });
+  },
+  // Holy Heal: green pillar and ankh, health over time
+  heal(g, p, s) {
+    return once(.3, () => {
+      const H = g.hero, n = 5, part = Math.round(H.maxHp * s.heal / n);
+      g.skillFx.pillar(p, s.time + .5); g.skillFx.ankh(p, s.time + .3);
+      for (let i = 0; i < n; i++) g.skillFx.after(i * s.time / (n - 1), () => { if (p.dead) return; sfxo('heal_tick', { i }); p.hp += part; g.floatAt?.(p.pos, part, 'heal', 2.2); g.syncHud?.(); });
+      g.flash?.(.12, '#8affa0');
+    });
+  },
+  // Axe Smash: heavy blow in front, then a shockwave
+  quake(g, p, s) {
+    return once(.55, () => {
+      const [fx, fz] = fwd(p), c = V3(p.pos.x + fx * s.reach, p.pos.y, p.pos.z + fz * s.reach);
+      c.y = g.world?.ground ? g.world.ground(c.x, c.z) : p.pos.y;
+      const hit = new Set();
+      for (const e of foes(g, c.x, c.z, s.radius)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun }); }
+      g.skillFx.smash(c, s.wave);
+      g.skillFx.shock(c, s.wave, .5, (e) => { if (hit.has(e)) return; hit.add(e); g.hitEnemy(e, s.wavePower, true, c, { knock: 1.5, stagger: .5, snd: 'crush' }); });
+      g.shake(.42); g.hitstop(.09); g.flash?.(.1, '#ffb070');
+    });
+  },
+  // Lightning Call: bolts on up to five foes
+  thunder(g, p, s) {
+    return once(.5, () => {
+      const list = foes(g, p.pos.x, p.pos.z, s.radius).sort((a, b) => flatDist(a.pos, p.pos) - flatDist(b.pos, p.pos)).slice(0, s.targets);
+      if (!list.length) for (let i = 0; i < 3; i++) { const a = p.facing + (i - 1) * .7, d = 4 + i; g.skillFx.after(i * .1, () => { g.skillFx.skyBolt(V3(p.pos.x + Math.sin(a) * d, p.pos.y, p.pos.z + Math.cos(a) * d)); sfx('thunder_bolt', 'lightning'); }); }
+      list.forEach((e, i) => g.skillFx.after(i * .09, () => {
+        if (!alive(e)) return;
+        g.skillFx.skyBolt(e.pos.clone());
+        g.hitEnemy(e, s.power, true, p.pos, { magic: true, stun: s.stun, el: 'lightning' });
+        sfx('thunder_bolt', 'lightning'); g.flash?.(.18, '#d8ecff'); g.shake(.18);
+      }));
+    });
+  },
+  // Serpent's Gaze: petrify a cone
+  gaze(g, p, s) {
+    return once(.45, () => {
+      g.skillFx.cone(p, s.range, s.cone, '#8fe05a', .55); let stoned = 0;
+      for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone / 2)) {
+        e.petrify(s.time); stoned++; g.fx.spawn(topOf(e), 12, { colors: ['#c8c4b8', '#8a867c', '#b8ffa0'], speed: 2.5, life: .6, gravity: 4 });
+      }
+      if (stoned) sfxo('petrify', { vol: Math.min(1.2, .7 + stoned * .1) }); g.flash?.(.1, '#b8ffa0');
+    });
+  },
+  // Deadly Fireball: a thrown orb that explodes and burns
+  fireball(g, p, s, tgt) {
+    return once(.45, () => {
+      const t0 = alive(tgt) ? tgt : g.nearestEnemy?.(p.pos, s.range);
+      const dir = t0 ? V3(t0.pos.x - p.pos.x, 0, t0.pos.z - p.pos.z).normalize() : V3(Math.sin(p.facing), 0, Math.cos(p.facing));
+      const start = V3(p.pos.x + dir.x * .7, p.pos.y + 1.2, p.pos.z + dir.z * .7);
+      g.skillFx.fireball(start, dir, s, (pos, direct) => {
+        for (const e of foes(g, pos.x, pos.z, s.radius)) {
+          g.hitEnemy(e, s.power * (e === direct ? 1.2 : 1), true, pos, { magic: true, el: 'fire' });
+          if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time);
+        }
+        g.shake(.25); g.hitstop(.05); g.flash?.(.1, '#ffb050'); sfx('fire_boom', 'skill_fireball');
+      });
+    });
+  },
+  // Fire of the Phlegethon (Hades' gift): a ring of violet fire bursts out around her, burns all it touches
+  hellfire(g, p, s) {
+    return once(.5, () => {
+      g.skillFx.ring(p.pos, { r0: .5, r1: s.radius, color: '#b46cff', life: .55 });
+      g.skillFx.ring(p.pos, { r0: .3, r1: s.radius * .7, color: '#ff7a3a', life: .45 });
+      for (let i = 0; i < 18; i++) { const a = i / 18 * PI * 2, r = s.radius * (.5 + Math.random() * .5); g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .2, p.pos.z + Math.cos(a) * r), 3, { colors: ['#b46cff', '#ff7a3a', '#ffd04a'], speed: 2, life: .7, gravity: -5, size: .16 }); }
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) {
+        g.hitEnemy(e, s.power, true, p.pos, { magic: true, el: 'fire', knock: .6 });
+        if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time);
+      }
+      g.shake(.3); g.flash?.(.12, '#b46cff'); sfx('fire_boom', 'skill_fireball');
+    });
+  },
+  // Dagger Flurry: six thrusts while lunging, after-images behind
+  flurry(g, p, s) {
+    let n = 0;
+    return (dt, t) => {
+      const [fx, fz] = fwd(p);
+      if (t < .92) p.moveBy(fx * s.lunge / (s.dur * .92) * dt, fz * s.lunge / (s.dur * .92) * dt);
+      while (n < s.hits && t >= .06 + n * (.84 / s.hits)) {
+        n++; const last = n === s.hits;
+        for (const e of foes(g, p.pos.x + fx * .6, p.pos.z + fz * .6, s.reach)) if (inCone(p, e, s.reach + .6, .75)) g.hitEnemy(e, s.power * (last ? 1.5 : 1), last, p.pos, { knock: last ? 1 : .25 });
+        g.skillFx.ghost(p.rig, n % 2 ? '#9fe8ff' : '#e8f0ff', .32);
+        g.skillFx.thrust(p, n % 2 ? 1 : -1);
+      }
+    };
+  },
+  // Dark Fog: a smoke cloud that hides you
+  fog(g, p, s) { return once(.4, () => g.skillFx.fogCloud(p.pos.clone(), s)); },
+  // Water Wave: a wave sweeps a forward cone
+  wave(g, p, s) {
+    return once(.4, () => {
+      const origin = p.pos.clone();
+      g.skillFx.wave(p, s, (e) => {
+        g.hitEnemy(e, s.power, true, origin, { magic: true, knock: s.knock, snd: 'water', el: null });
+        if (alive(e)) e.slowBy(s.slow, s.time);
+      });
+      g.shake(.2);
+    });
+  },
+  // Tiresias' Prophecy: mark every foe around with an eye, reveal hidden things
+  prophecy(g, p, s) {
+    return once(.5, () => {
+      const fx = g.skillFx, until = fx.now() + s.time;
+      const seen = foes(g, p.pos.x, p.pos.z, s.radius);
+      for (const e of seen) { e.marked = until; fx.mark(e); }
+      if (seen.length) sfxo('prophecy_mark', { n: seen.length });
+      fx.prophecy = { until, crit: s.crit };
+      fx.glyphs(p, 1.8);
+      fx.ring(p.pos, { r0: 1, r1: s.radius, color: '#ffd88a', life: 1 });
+      g.revealHidden?.(s.radius);
+      g.flash?.(.12, '#ffe8b0');
+    });
+  },
+};
+Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's 36 skills (skillbook.js)
+
+// ---------------------------------------------------------------------------------------------
+// SkillFx: all lasting skill visuals (basic materials, additive where they glow; the post pass pixelates)
+// ---------------------------------------------------------------------------------------------
+const GEO = {};
+const geo = (k, make) => GEO[k] || (GEO[k] = make());
+const boxG = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
+const ballG = () => geo('ball', () => new THREE.IcosahedronGeometry(1, 1));
+const ringG = () => geo('ring', () => new THREE.RingGeometry(.84, 1, 40));
+const tubeG = () => geo('tube', () => new THREE.CylinderGeometry(1, 1, 1, 18, 1, true));
+function glow(color, opacity = 1, additive = true) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+  m.userData.own = true; m.userData.base = opacity; return m;
+}
+function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (parent) parent.add(o); return o; }
+function pixTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+  const tx = new THREE.CanvasTexture(c); tx.magFilter = tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; return tx;
+}
+let EYE_TEX = null;
+function eyeTex() {
+  return EYE_TEX || (EYE_TEX = pixTex(16, 10, (x) => {
+    const P = (c, px) => { x.fillStyle = c; for (const [a, b, w = 1, h = 1] of px) x.fillRect(a, b, w, h); };
+    P('#1a1008', [[3, 2, 10, 1], [1, 3, 2, 1], [13, 3, 2, 1], [0, 4, 1, 2], [15, 4, 1, 2], [1, 6, 2, 1], [13, 6, 2, 1], [3, 7, 10, 1], [5, 0, 1, 2], [8, 0, 1, 2], [11, 0, 1, 2]]);
+    P('#f2ead8', [[3, 3, 10, 4], [1, 4, 14, 2]]);
+    P('#3a7ad8', [[6, 3, 4, 4]]); P('#ffd88a', [[5, 4, 1, 2], [10, 4, 1, 2]]); P('#0e0c10', [[7, 4, 2, 2]]); P('#ffffff', [[6, 3, 1, 1]]);
+  }));
+}
+const GLYPHS = ['Ψ', 'Ω', 'Δ', 'Φ', 'Σ', 'Λ', 'Ξ', 'Θ'];
+const glyphTex = {};
+function letterTex(ch) {
+  return glyphTex[ch] || (glyphTex[ch] = pixTex(16, 16, (x) => {
+    x.font = 'bold 13px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#3a2214'; x.fillText(ch, 9, 9.5); x.fillStyle = '#ffd88a'; x.fillText(ch, 8, 8.5);
+    const im = x.getImageData(0, 0, 16, 16); for (let i = 3; i < im.data.length; i += 4) im.data[i] = im.data[i] > 100 ? 255 : 0; x.putImageData(im, 0, 0);
+  }));
+}
+const _q = new THREE.Quaternion(), _z = V3(0, 0, 1), _d = V3();
+function orientBox(o, a, b, w) { _d.subVectors(b, a); const len = _d.length() || .001; o.position.copy(a).addScaledVector(_d, .5); o.quaternion.setFromUnitVectors(_z, _d.divideScalar(len)); o.scale.set(w, w, len); }
+
+// ---- RISE: a spirit of the dead, each one cut from a different villager and tinted its own pale colour
+const HUES = ['#9fe8ff', '#b8a8ff', '#a8ffd8', '#ffe8b0', '#ffc8e8', '#c8f0ff', '#d8c8ff', '#b0ffe8'];
+class Shade extends Ally {
+  constructor(g, seed, x, z, s) {
+    const rig = makeVillager(seed * 7 + 3), hue = HUES[seed % HUES.length], base = new THREE.Color(hue), tmp = new THREE.Color();
+    const mats = [];
+    rig.root.traverse((o) => {
+      if (!o.isMesh) return; o.castShadow = false; o.receiveShadow = false;
+      if (o.userData.outline) { o.visible = false; return; }
+      const src = Array.isArray(o.material) ? o.material[0] : o.material, c = src?.color ? src.color : tmp.set('#888888');
+      const l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11);
+      const m = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .7), transparent: true, opacity: .62, depthWrite: false });
+      m.userData.own = true; o.material = m; mats.push(m);
+    });
+    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: hue, transparent: true, opacity: .25, depthWrite: false, blending: THREE.AdditiveBlending }));
+    wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
+    super(g, rig, x, z);
+    this.shade = true; this.hue = hue; this.mats = mats; this.life = s.time; this.age = 0;
+    this.power = 9 * (s.power || 1); this.speed = 6.5; this.radius = .38; this.ph = Math.random() * 6;
+    this.hop = -2;
+  }
+  update(dt) {
+    this.age += dt; this.life -= dt;
+    const rise = Math.min(1, this.age / .9), fade = Math.min(1, Math.max(0, this.life / 1));
+    for (const m of this.mats) m.opacity = (m.blending === THREE.AdditiveBlending ? .25 : .62) * fade * (.4 + .6 * rise);
+    this.hop = -2 * (1 - rise) ** 2 + .18 + Math.sin(this.age * 2.4 + this.ph) * .08 - (1 - fade) * 1.2;
+    if (rise < 1) { animateRig(this.rig, dt, { moving: false }); this.sync(); }
+    else super.update(dt);
+    if (Math.random() < .05) this.g.fx.spawn(V3(this.pos.x, this.pos.y + .3 + Math.random(), this.pos.z), 1, { colors: [this.hue, '#ffffff'], speed: .3, gravity: -1.2, life: .8, size: .08 });
+    if (this.life <= 0) { this.remove(); this.g.allies = this.g.allies.filter((a) => a !== this); }
+  }
+  remove() { super.remove(); for (const m of this.mats) m.dispose(); }
+}
+
+export class SkillFx {
+  constructor(g) { this.g = g; this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; }
+  get scene() { return this.g.scene; }
+  now() { return this.g.time ?? this.clock; }
+  // add an object with an update fn(e, k, dt, camera) -> false ends it early; life in seconds
+  add(obj, life, upd) { if (obj) this.scene.add(obj); const e = { obj, life, upd, t: 0 }; this.live.push(e); return e; }
+  after(delay, fn) { this.timers.push({ t: delay, fn }); }
+  update(dt, camera) {
+    const g = this.g; this.clock += dt; this.camera = camera;
+    for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.t <= 0) { this.timers.splice(i, 1); try { tm.fn(); } catch (e) { console.warn('skillFx', e); } } }
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const e = this.live[i]; e.t += dt; const k = Math.min(1, e.t / e.life);
+      let keep = k < 1;
+      if (keep && e.upd) { try { keep = e.upd(e, k, dt, camera) !== false; } catch (err) { console.warn('skillFx', err); keep = false; } }
+      if (!keep) { this.drop(e.obj); this.live.splice(i, 1); }
+    }
+    // eye marks follow their foes
+    const now = this.now();
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i], e = m.e;
+      if (!alive(e) || !(e.marked > now)) { this.drop(m.s); this.marks.splice(i, 1); continue; }
+      m.s.position.set(e.pos.x, e.pos.y + (e.T?.height || 1.8) + .95 + Math.sin(now * 4 + i) * .06, e.pos.z);
+      m.s.material.opacity = Math.min(1, (e.marked - now) * 2);
+    }
+    // fog: hides you, slows foes inside, sharpens your strikes from within
+    let crit = 0;
+    const F = this.fogState;
+    if (F) {
+      if (now >= F.until) { g.playerHidden = null; this.fogState = null; }
+      else {
+        for (const e of foes(g, F.x, F.z, F.r)) e.slowBy(F.slow, .35);
+        if (g.player && Math.hypot(g.player.pos.x - F.x, g.player.pos.z - F.z) < F.r) crit += F.crit;
+      }
+    }
+    if (this.prophecy) { if (now >= this.prophecy.until) this.prophecy = null; else crit += this.prophecy.crit; }
+    g.critBonus = crit;
+    tickBuffs(this); // blessings of the skill book run out (Hero.temp)
+    this.tickEdge(dt); // Atropos' Edge
+  }
+  drop(o) {
+    if (!o) return;
+    o.removeFromParent();
+    o.traverse((c) => { if (c.material?.userData?.own) c.material.dispose(); if (c.geometry?.userData?.own) c.geometry.dispose(); });
+  }
+  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; clearBuffs(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
+
+  // ---------- primitives ----------
+  // expanding ring; flat on the ground unless flat === false (then it faces the camera)
+  ring(pos, { r0 = .3, r1 = 3, color = '#ffffff', life = .5, y = .08, opacity = .9, flat = true } = {}) {
+    const m = mesh(ringG(), glow(color, opacity));
+    m.position.set(pos.x, pos.y + (flat ? y : 0), pos.z); if (flat) m.rotation.x = -PI / 2;
+    return this.add(m, life, (e, k, dt, cam) => { const r = r0 + (r1 - r0) * (1 - (1 - k) * (1 - k)); m.scale.set(r, r, r); m.material.opacity = opacity * (1 - k); if (!flat && cam) m.quaternion.copy(cam.quaternion); });
+  }
+  // a jagged lightning bolt between two points
+  bolt(a, b, { color = '#8fd0ff', width = .1, life = .24, jag = .45, segs = 8 } = {}) {
+    const grp = new THREE.Group(), pts = [a.clone()];
+    const dir = V3().subVectors(b, a), side = V3(-dir.z, 0, dir.x).normalize();
+    for (let i = 1; i < segs; i++) { const p = a.clone().addScaledVector(dir, i / segs); p.addScaledVector(side, (Math.random() - .5) * jag * 2); p.y += (Math.random() - .5) * jag; pts.push(p); }
+    pts.push(b.clone());
+    const outer = glow(color, .75), core = glow('#ffffff', 1);
+    for (let i = 0; i < pts.length - 1; i++) { orientBox(mesh(boxG(), outer, grp), pts[i], pts[i + 1], width * 2.6); orientBox(mesh(boxG(), core, grp), pts[i], pts[i + 1], width); }
+    return this.add(grp, life, (e, k) => { const f = k < .5 ? 1 : (1 - k) * 2; outer.opacity = .75 * f * (Math.random() < .25 ? .4 : 1); core.opacity = f; });
+  }
+  // a bolt from the sky onto a ground point, with branches, scorch ring and sparks
+  skyBolt(pos) {
+    // kept under ~9 m so the top never crosses the follow camera
+    const top = V3(pos.x + (Math.random() - .5) * 1.5, pos.y + 9, pos.z + (Math.random() - .5) * 1.5), hit = V3(pos.x, pos.y + .1, pos.z);
+    this.bolt(top, hit, { color: '#ffe866', width: .09, jag: .55, segs: 10, life: .3 });
+    for (let i = 0; i < 2; i++) { const m = top.clone().lerp(hit, .35 + Math.random() * .3); this.bolt(m, m.clone().add(V3((Math.random() - .5) * 3, -2.2, (Math.random() - .5) * 3)), { color: '#ffe866', width: .045, jag: .35, segs: 5, life: .22 }); }
+    this.ring(pos, { r0: .2, r1: 2.4, color: '#bfe6ff', life: .45 });
+    this.g.fx?.spawn(V3(pos.x, pos.y + .3, pos.z), 14, { colors: ['#ffffff', '#bfe6ff', '#fff6b0'], speed: 6, life: .4, gravity: 8, size: .12 });
+  }
+  // a translucent copy of a rig left behind (after-images)
+  ghost(rig, color = '#9fe8ff', life = .35) {
+    const m = glow(color, .5), c = rig.root.clone(true);
+    c.traverse((o) => { if (!o.isMesh) return; if (o.userData.outline) o.visible = false; else o.material = m; o.castShadow = false; });
+    return this.add(c, life, (e, k) => { m.opacity = .5 * (1 - k); });
+  }
+  // The Serpent's Oath: three golden serpents spiralling up around V
+  serpents(p, life) {
+    const grp = new THREE.Group(), segs = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 14; i++) {
+      const o = mesh(ballG(), glow(i === 0 ? '#fff6d0' : j === 1 ? '#ffb43a' : '#ffd24a', .9), grp); o.scale.setScalar(.2 - i * .009); segs.push({ o, j, i });
+    }
+    return this.add(grp, life, (e, k) => {
+      grp.position.set(p.pos.x, p.pos.y + p.hop, p.pos.z);
+      const f = Math.min(1, k * 6) * Math.min(1, (1 - k) * 4);
+      for (const { o, j, i } of segs) {
+        const a = e.t * 7 + j * PI * 2 / 3 - i * .28, r = 1.3 + Math.sin(e.t * 3 + j) * .25, y = .2 + ((e.t * 2.2 + j * .33 - i * .05) % 1 + 1) % 1 * 3.2;
+        o.position.set(Math.sin(a) * r, y, Math.cos(a) * r); o.material.opacity = .9 * f;
+      }
+    });
+  }
+  // Atropos' Edge: her weapon wears CARBON until `time` runs out. Each frame (tickEdge) any toon material on the weapon
+  // is swapped for it, so a weapon change or the hurt blink (white, then red) can't wash it off; afterwards the real
+  // materials go back, and keep going back for a moment in case a blink that began under the buff ends after it
+  carbon(p, time) { const E = this.edge; this.edge = { p, until: this.now() + time, orig: E?.orig || new Map(), puff: 0 }; }
+  tickEdge(dt) {
+    const E = this.edge; if (!E) return;
+    const now = this.now(), rig = E.p.rig, meshes = [];
+    for (const w of [rig?.weaponR, rig?.weaponL]) w?.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx) meshes.push(o); });
+    if (now < E.until) {
+      const C = carbonMat(); C.emissiveIntensity = .6 + Math.sin(now * 5) * .2; // a slow breath of cold light
+      for (const o of meshes) {
+        const m = o.material, arr = Array.isArray(m), list = arr ? m : [m], ok = (x) => x?.isMeshToonMaterial && !x.transparent;
+        if (list.some((x) => x?.userData?.carbon) || !list.some(ok)) continue; // already carbon, or blinking white/red
+        E.orig.set(o, m); o.material = arr ? m.map((x) => (ok(x) ? C : x)) : C; // (the painted weapons carry one material per face)
+      }
+      if ((E.puff -= dt) <= 0 && meshes.length && !E.p.dead) { // dark motes and a silver glint drifting off the blade
+        E.puff = .08; meshes[Math.floor(Math.random() * meshes.length)].getWorldPosition(_cv);
+        this.g.fx.spawn(_cv, 1, { colors: Math.random() < .3 ? ['#c8d4ff'] : ['#2a2c33', '#3a4152'], speed: .5, gravity: -1.2, life: .4, size: .04, spread: .12 });
+      }
+    } else {
+      for (const [o, m] of E.orig) { const c = o.material; if ((Array.isArray(c) ? c : [c]).some((x) => x?.userData?.carbon)) o.material = m; }
+      if (now > E.until + .6) this.edge = null;
+    }
+  }
+  // Thread of Fate: a golden spindle whirling over V's head, its thread spooling round her
+  spindle(p, life) {
+    const grp = new THREE.Group(), m = glow('#ffd24a', .95);
+    const rod = mesh(boxG(), m, grp); rod.scale.set(.07, .9, .07);
+    const whorl = mesh(geo('whorl', () => new THREE.CylinderGeometry(.28, .12, .14, 10)), m, grp); whorl.position.y = -.25;
+    const loops = [0, 1, 2].map((i) => { const o = mesh(ringG(), glow('#fff2b0', .8), grp); o.rotation.x = -PI / 2 + i * .5; o.scale.setScalar(.5 + i * .25); return o; });
+    return this.add(grp, life, (e, k) => {
+      grp.position.set(p.pos.x, p.pos.y + 2.5 + Math.sin(e.t * 6) * .08, p.pos.z);
+      grp.rotation.y = e.t * 18; const f = Math.min(1, k * 6) * Math.min(1, (1 - k) * 4);
+      m.opacity = .95 * f; loops.forEach((o, i) => { o.material.opacity = .8 * f; o.scale.setScalar((.5 + i * .25) * (1 + k * 1.5)); });
+    });
+  }
+  // a bright sphere of light around V at the top of the leap
+  halo(p, life) {
+    const m = mesh(ballG(), glow('#fff2b0', .5)), r = mesh(ringG(), glow('#ffd24a', .9));
+    const grp = new THREE.Group(); grp.add(m, r);
+    return this.add(grp, life, (e, k, dt, cam) => {
+      grp.position.set(p.pos.x, p.pos.y + p.hop + 1, p.pos.z);
+      m.scale.setScalar(.6 + k * 2.4); m.material.opacity = .5 * (1 - k);
+      if (cam) r.quaternion.copy(cam.quaternion); r.scale.setScalar(.8 + k * 3.5); r.material.opacity = .9 * (1 - k);
+    });
+  }
+  // a column of light at the impact point
+  beam(c, life, color) {
+    const grp = new THREE.Group(), o = mesh(tubeG(), glow(color, .55), grp), i = mesh(tubeG(), glow('#ffffff', .8), grp);
+    o.position.y = i.position.y = 9; grp.position.copy(c);
+    return this.add(grp, life, (e, k) => { const w = (1 - k) * (1 - k); o.scale.set(2.6 * w + .1, 18, 2.6 * w + .1); i.scale.set(1.1 * w + .05, 18, 1.1 * w + .05); o.material.opacity = .55 * (1 - k); i.material.opacity = .8 * (1 - k); });
+  }
+  // golden thread from V to a foe, plus a loop at its feet, for `life` s
+  thread(p, e, life) {
+    const grp = new THREE.Group(), mt = glow('#ffd24a', .9), line = mesh(boxG(), mt, grp), loop = mesh(ringG(), glow('#ffe890', .9), grp);
+    loop.rotation.x = -PI / 2; loop.scale.setScalar((e.radius || .5) + .35);
+    const a = V3(), b = V3();
+    return this.add(grp, life, (x, k) => {
+      if (!alive(e)) return false;
+      const f = k > .8 ? (1 - k) * 5 : Math.min(1, k * 8);
+      a.set(p.pos.x, p.pos.y + 1.1, p.pos.z); b.copy(topOf(e));
+      line.visible = x.t < 1.4; if (line.visible) orientBox(line, a, b, .045);
+      mt.opacity = .9 * f * Math.max(0, 1 - x.t / 1.4);
+      loop.position.set(e.pos.x, e.pos.y + .12, e.pos.z); loop.rotation.z += .05; loop.material.opacity = .9 * f;
+    });
+  }
+  // Holy Heal: a green light pillar around V
+  pillar(p, life) {
+    const grp = new THREE.Group(), o = mesh(tubeG(), glow('#5aff7a', .35), grp), i = mesh(tubeG(), glow('#c8ffd0', .45), grp);
+    o.scale.set(1.05, 7, 1.05); o.position.y = 3.5; i.scale.set(.5, 7, .5); i.position.y = 3.5;
+    const base = mesh(ringG(), glow('#8affa0', .8), grp); base.rotation.x = -PI / 2; base.position.y = .06; base.scale.setScalar(1.2);
+    return this.add(grp, life, (e, k, dt) => {
+      grp.position.copy(p.pos);
+      const f = Math.min(1, k * 6) * Math.min(1, (1 - k) * 4);
+      o.material.opacity = .35 * f; i.material.opacity = .45 * f * (.8 + Math.sin(e.t * 14) * .2); base.material.opacity = .8 * f;
+      if (Math.random() < .7) this.g.fx?.spawn(V3(p.pos.x + (Math.random() - .5) * 1.6, p.pos.y + .2, p.pos.z + (Math.random() - .5) * 1.6), 1, { colors: ['#8affa0', '#ffffff'], speed: .4, gravity: -4, life: .9, size: .1, spread: .1 });
+    });
+  }
+  // Holy Heal: a glowing ankh above V's head, facing the camera
+  ankh(p, life) {
+    const grp = new THREE.Group(), m = glow('#7aff8a', 1);
+    const loop = mesh(geo('ankhLoop', () => new THREE.TorusGeometry(.2, .065, 6, 14)), m, grp); loop.position.y = .32; loop.scale.y = 1.25;
+    const bar = mesh(boxG(), m, grp); bar.scale.set(.62, .12, .08);
+    const stem = mesh(boxG(), m, grp); stem.scale.set(.13, .62, .08); stem.position.y = -.31;
+    return this.add(grp, life, (e, k, dt, cam) => {
+      grp.position.set(p.pos.x, p.pos.y + 2.75 + Math.sin(e.t * 3) * .06, p.pos.z);
+      if (cam) grp.quaternion.copy(cam.quaternion);
+      grp.scale.setScalar(Math.min(1, e.t * 5)); m.opacity = Math.min(1, (1 - k) * 4);
+    });
+  }
+  // Shield Charge: a bright bow wave in front of V
+  chargeAura(p, life) {
+    const grp = new THREE.Group(), m = glow('#e8f0ff', .6);
+    const arcM = mesh(geo('bow', () => new THREE.RingGeometry(.7, 1.05, 16, 1, 0, PI)), m, grp); arcM.position.set(0, .5, .55); arcM.rotation.x = 0;
+    return this.add(grp, life, (e, k) => { grp.position.copy(p.pos); grp.rotation.y = p.facing; m.opacity = .6 * (1 - k) * (k > .1 ? 1 : k * 10); arcM.scale.setScalar(1 + k * .3); });
+  }
+  // Cyclone of Ares: blade rings spinning around V
+  whirlRing(p, life, radius) {
+    const grp = new THREE.Group();
+    const a = mesh(geo('whirlA', () => new THREE.RingGeometry(.55, 1, 24, 1, 0, PI * 1.3)), glow('#ff6a4a', .55), grp);
+    const b = mesh(geo('whirlB', () => new THREE.RingGeometry(.92, 1, 24, 1, 0, PI * 1.3)), glow('#ffffff', .95), grp);
+    for (const o of [a, b]) { o.rotation.x = -PI / 2; o.position.y = 1; o.scale.setScalar(radius * .9); }
+    return this.add(grp, life, (e, k) => { grp.position.copy(p.pos); grp.rotation.y = -e.t * 22; const f = Math.min(1, k * 8) * Math.min(1, (1 - k) * 5); a.material.opacity = .55 * f; b.material.opacity = .95 * f; });
+  }
+  // Dagger Flurry: a quick thrust streak from one hand
+  thrust(p, side) {
+    const m = glow('#ffffff', .95), o = mesh(boxG(), m), [fx, fz] = fwd(p);
+    const a = V3(p.pos.x + fz * .18 * side + fx * .4, p.pos.y + 1.05 + (Math.random() - .5) * .3, p.pos.z - fx * .18 * side + fz * .4);
+    const b = a.clone().add(V3(fx * 2, 0, fz * 2));
+    orientBox(o, a, b, .06);
+    return this.add(o, .14, (e, k) => { m.opacity = 1 - k; o.scale.x = o.scale.y = .06 * (1 - k * .5); });
+  }
+  // Serpent's Gaze: a green fan on the ground
+  cone(p, range, angle, color, life) {
+    const grp = new THREE.Group(); grp.position.copy(p.pos); grp.position.y += .1; grp.rotation.y = p.facing;
+    const m = mesh(new THREE.CircleGeometry(1, 20, PI / 2 - angle / 2, angle), glow(color, .55), grp); m.geometry.userData.own = true; m.rotation.x = PI / 2;
+    const edge = mesh(new THREE.RingGeometry(.92, 1, 20, 1, PI / 2 - angle / 2, angle), glow('#e8ffd0', .9), grp); edge.geometry.userData.own = true; edge.rotation.x = PI / 2;
+    return this.add(grp, life, (e, k) => { const r = range * Math.min(1, k * 3.5); m.scale.setScalar(r); edge.scale.setScalar(r); m.material.opacity = .55 * (1 - k); edge.material.opacity = .9 * (1 - k); });
+  }
+  // Axe Smash: cracks, rubble and dust at the impact point
+  smash(c, radius) {
+    const grp = new THREE.Group(); grp.position.copy(c);
+    const m = new THREE.MeshBasicMaterial({ color: '#2a1a10', transparent: true, depthWrite: false }); m.userData.own = true;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2 + Math.random() * .4, l = 1 + Math.random() * radius * .5; const o = mesh(boxG(), m, grp); o.scale.set(.09, .03, l); o.position.set(Math.sin(a) * l / 2, .04, Math.cos(a) * l / 2); o.rotation.y = a; }
+    this.ring(c, { r0: .4, r1: radius * .8, color: '#e8c890', life: .5, opacity: .7 });
+    this.g.fx?.spawn(V3(c.x, c.y + .3, c.z), 22, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 7, life: .7, gravity: 14, size: .2, spread: .8 });
+    return this.add(grp, 1.6, (e, k) => { m.opacity = k < .6 ? 1 : (1 - k) / .4; });
+  }
+  // an expanding shockwave that calls onHit(e) once for each foe it reaches
+  shock(c, radius, life, onHit) {
+    const hit = new Set(), m = mesh(ringG(), glow('#ffd8a0', .85)); m.position.set(c.x, c.y + .12, c.z); m.rotation.x = -PI / 2;
+    return this.add(m, life, (e, k) => {
+      const r = .5 + (radius - .5) * k; m.scale.setScalar(r); m.material.opacity = .85 * (1 - k);
+      for (const f of foes(this.g, c.x, c.z, r)) if (!hit.has(f)) { hit.add(f); onHit(f); }
+    });
+  }
+  // Deadly Fireball: the flying orb; onExplode(pos, directEnemy)
+  fireball(start, dir, s, onExplode) {
+    const g = this.g, grp = new THREE.Group(); grp.position.copy(start);
+    const core = mesh(ballG(), glow('#fff4c0', 1, false), grp); core.scale.setScalar(.2);
+    const mid = mesh(ballG(), glow('#ffb030', .9), grp); mid.scale.setScalar(.34);
+    const out = mesh(ballG(), glow('#ff4a1a', .5), grp); out.scale.setScalar(.52);
+    let dist = 0;
+    const boom = (direct) => { this.explosion(grp.position.clone(), s.radius); onExplode(grp.position.clone(), direct); };
+    return this.add(grp, s.range / s.speed + .5, (e, k, dt) => {
+      const step = s.speed * dt; dist += step;
+      grp.position.x += dir.x * step; grp.position.z += dir.z * step;
+      const gy = g.world?.ground ? g.world.ground(grp.position.x, grp.position.z) : 0;
+      grp.position.y = Math.max(grp.position.y - dt * .4, gy + .9);
+      out.scale.setScalar(.5 + Math.sin(e.t * 30) * .06); out.rotation.y += dt * 9;
+      g.fx?.spawn(grp.position, 2, { colors: ['#ff8a2a', '#ffd04a', '#5a3a2a'], speed: .8, gravity: -1.5, life: .45, size: .16, spread: .3 });
+      for (const f of g.enemies || []) {
+        if (!alive(f)) continue;
+        if (Math.hypot(f.pos.x - grp.position.x, f.pos.z - grp.position.z) < (f.radius || .5) + .45 && Math.abs(f.pos.y + (f.T?.height || 1.8) * .5 - grp.position.y) < 2.4) { boom(f); return false; }
+      }
+      if (dist >= s.range) { boom(null); return false; }
+    });
+  }
+  explosion(pos, r) {
+    const grp = new THREE.Group(); grp.position.copy(pos);
+    const a = mesh(ballG(), glow('#ffd04a', .9), grp), b = mesh(ballG(), glow('#ff5a1a', .7), grp);
+    const gy = this.g.world?.ground ? this.g.world.ground(pos.x, pos.z) : pos.y - 1;
+    this.ring(V3(pos.x, gy, pos.z), { r0: .4, r1: r * 1.1, color: '#ff8a2a', life: .45 });
+    this.g.fx?.spawn(pos, 26, { colors: ['#ffd04a', '#ff7a1a', '#c8261a', '#3a2a24'], speed: 8, life: .6, gravity: 3, size: .2, spread: .6 });
+    return this.add(grp, .38, (e, k) => { a.scale.setScalar(r * .55 * Math.sqrt(k) + .2); b.scale.setScalar(r * .8 * Math.sqrt(k) + .3); a.material.opacity = .9 * (1 - k); b.material.opacity = .7 * (1 - k); });
+  }
+  // Water Wave: a curling wall of water sweeping a forward cone; onHit(e) once per foe
+  wave(p, s, onHit) {
+    const g = this.g, grp = new THREE.Group(); grp.position.copy(p.pos); grp.rotation.y = p.facing;
+    const half = s.cone / 2, origin = p.pos.clone(), facing = p.facing, hit = new Set();
+    const wallG = geo('wave' + s.cone, () => new THREE.CylinderGeometry(1, 1, 1, 22, 3, true, -half, s.cone));
+    const wall = mesh(wallG, glow('#2f86e0', .82, false), grp), inner = mesh(wallG, glow('#5ab8f8', .55), grp), crest = mesh(wallG, glow('#eaf8ff', .95), grp);
+    // the water rushing over the ground behind the crest (reads from the high camera)
+    const floorG = geo('waveF' + s.cone, () => new THREE.RingGeometry(.35, 1, 22, 1, -half - PI / 2, s.cone).rotateX(-PI / 2));
+    const floor = mesh(floorG, glow('#3a9ae8', .45, false), grp); floor.position.y = .06;
+    const sweep = .7;
+    return this.add(grp, sweep + .35, (e, k, dt) => {
+      const kk = Math.min(1, e.t / sweep), r = .8 + (s.range - .8) * kk, h = 2.1 * Math.sin(Math.min(1, kk * 1.15) * PI * .85) + .3;
+      wall.scale.set(r, h, r); wall.position.y = h / 2;
+      inner.scale.set(r * .93, h * .8, r * .93); inner.position.y = h * .4;
+      crest.scale.set(r * 1.02, .32, r * 1.02); crest.position.y = h - .05; floor.scale.set(r, 1, r);
+      const fade = e.t > sweep ? 1 - (e.t - sweep) / .35 : 1;
+      wall.material.opacity = .82 * fade; inner.material.opacity = .55 * fade; crest.material.opacity = .95 * fade; floor.material.opacity = .45 * fade * (1 - kk * .4);
+      if (e.t < sweep) for (let i = 0; i < 2; i++) { const a = facing + (Math.random() - .5) * s.cone; g.fx?.spawn(V3(origin.x + Math.sin(a) * r, origin.y + h, origin.z + Math.cos(a) * r), 1, { colors: ['#ffffff', '#bfe8ff'], speed: 3, life: .5, gravity: 9, size: .14 }); }
+      for (const f of foes(g, origin.x, origin.z, r)) {
+        if (hit.has(f)) continue;
+        let d = Math.abs(Math.atan2(f.pos.x - origin.x, f.pos.z - origin.z) - facing) % (PI * 2); if (d > PI) d = PI * 2 - d;
+        if (d < half + .15 || flatDist(f.pos, origin) < 1.2) { hit.add(f); onHit(f); g.fx?.spawn(topOf(f), 8, { colors: ['#ffffff', '#8fd8ff'], speed: 4, life: .5, gravity: 9 }); }
+      }
+    });
+  }
+  // Dark Fog: a cloud of grey-violet smoke puffs
+  fogCloud(c, s) {
+    const g = this.g, until = this.now() + s.time;
+    this.fogState = { x: c.x, z: c.z, r: s.radius, until, slow: s.slow, crit: s.crit };
+    g.playerHidden = { x: c.x, z: c.z, r: s.radius, until };
+    const grp = new THREE.Group(); grp.position.copy(c);
+    const mats = ['#4a4458', '#6a6478', '#2e2a3a', '#857e94'].map((col) => glow(col, .42, false));
+    const floor = mesh(new THREE.CircleGeometry(s.radius, 28), glow('#14101e', .45, false), grp); floor.geometry.userData.own = true; floor.rotation.x = -PI / 2; floor.position.y = .05;
+    const puffs = [];
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * PI * 2, d = Math.sqrt(Math.random()) * s.radius * .9;
+      const o = mesh(ballG(), mats[i % mats.length], grp);
+      puffs.push({ o, a, d, y: .3 + Math.random() * 1.5, sc: .7 + Math.random() * .9, ph: Math.random() * 6, sp: (Math.random() - .5) * .25 });
+    }
+    return this.add(grp, s.time + .8, (e, k, dt) => {
+      const tIn = Math.min(1, e.t * 2.5), tOut = Math.min(1, (s.time + .8 - e.t) / 1.2), f = tIn * tOut;
+      for (const p of puffs) {
+        p.a += p.sp * dt;
+        p.o.position.set(Math.cos(p.a) * p.d, p.y + Math.sin(e.t * 1.3 + p.ph) * .15, Math.sin(p.a) * p.d);
+        p.o.scale.setScalar(p.sc * (1 + Math.sin(e.t * 2 + p.ph) * .12) * (.4 + .6 * tIn));
+      }
+      mats.forEach((m) => { m.opacity = .6 * f; }); floor.material.opacity = .45 * f;
+    });
+  }
+  // Tiresias' Prophecy: an eye over a marked foe (follows it until e.marked runs out)
+  mark(e) {
+    if (this.marks.some((m) => m.e === e)) return;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: eyeTex(), transparent: true, depthTest: false, fog: false }));
+    s.material.userData.own = true; s.scale.set(.8, .5, 1); s.renderOrder = 22; this.scene.add(s);
+    this.marks.push({ e, s });
+  }
+  // Tiresias' Prophecy: golden Greek letters rising around V
+  glyphs(p, life) {
+    for (let i = 0; i < 8; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: letterTex(GLYPHS[i]), transparent: true, depthTest: false, fog: false }));
+      s.material.userData.own = true; s.scale.set(.5, .5, 1); s.renderOrder = 22;
+      const a = i / 8 * PI * 2, r = 1.1 + (i % 2) * .4, delay = i * .06;
+      this.add(s, life, (e, k) => {
+        const tt = Math.max(0, e.t - delay), aa = a + tt * 1.2;
+        s.position.set(p.pos.x + Math.cos(aa) * r, p.pos.y + .9 + tt * 1.1, p.pos.z + Math.sin(aa) * r);
+        s.material.opacity = tt <= 0 ? 0 : Math.min(1, tt * 5) * Math.min(1, (1 - k) * 3);
+      });
+    }
+  }
+  // chain lightning from a struck foe to `jumps` others within `range`; dmg is the first jump's damage
+  chain(from, jumps = 3, range = 5, dmg = 10) {
+    const g = this.g; if (!from) return;
+    let cur = from; const done = new Set([from]);
+    for (let i = 0; i < jumps; i++) {
+      let best = null, bd = range;
+      for (const e of g.enemies || []) { if (!alive(e) || done.has(e) || e.noAim) continue; const d = flatDist(e.pos, cur.pos); if (d < bd) { bd = d; best = e; } } // noAim: a jump never wakes a calm colossus
+      if (!best) break;
+      done.add(best);
+      const a = topOf(cur), b = topOf(best), tgt = best, src = cur.pos.clone(), amount = Math.max(1, Math.round(dmg * Math.pow(.85, i)));
+      this.after(i * .07, () => {
+        this.bolt(a, b, { width: .07, jag: .3, segs: 6, life: .22 });
+        if (alive(tgt)) { tgt.damage(amount, src, { magic: true }); g.fx?.spawn(b, 6, { colors: ['#ffffff', '#bfe6ff'], speed: 4, life: .3 }); }
+      });
+      cur = best;
+    }
+    if (done.size > 1) sfxo('proc_chain', { n: done.size - 1 });
+  }
+}
