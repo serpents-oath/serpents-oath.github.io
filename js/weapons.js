@@ -218,8 +218,14 @@ export const WEAPONS = Object.fromEntries([
     { he: 'קלשון הגאות', en: 'Tide Trident' },
     { he: 'קלשון קצר מארד ירוק מהמקדש של פוסידון באי, קל מספיק ליד אחת, ולצידו מגן צדפה. המים עוד זוכרים אותו: הגל של פוסידון יוצא ממנו כמו מבית.', en: "A short trident of green bronze from Poseidon's temple on the island, light enough for one hand, carried with a scallop shield. The water still remembers it: Poseidon's wave rises from it as if coming home." },
     { he: 'מתנה מהמקדש של פוסידון', en: "A gift from Poseidon's temple" }),
+  // ---- round 22 (Roy): the black dragon's set (with dragon_plate and dragon_wings in GEAR): the strongest pair of blades
+  W('dragon_fangs', 'dual', 5, 'legendary', 28, 24, 1.8, 2.2, .16, 'fire', ['#ff5a3a', '#1a1014'], [S.burn(.3, 10, 3), S.lifesteal(.05)],
+    { he: 'ניבי הדרקון השחור', en: 'Black Dragon Fangs' },
+    { he: 'שתי חרבות שחורות שחושלו משיני הדרקון השחור, משוננות כמו לסת, ואש אדומה בוערת בתוכן. הן שורפות את מה שהן פוגעות בו ומחזירות לך חיים.', en: "Two black swords forged from the black dragon's teeth, serrated like a jaw, with red fire burning inside. They burn what they strike and give you back life." },
+    { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
 ].map((w) => [w.id, { ...w, cleave: cleaveFor(w) }]));
 WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
+WEAPONS.dragon_fangs.gift = true; WEAPONS.dragon_fangs.set = 'dragon'; // never on a trader's table: the set is a reward (see GEAR.dragon_plate)
 export const WEAPON_ORDER = Object.keys(WEAPONS);
 
 // ---- forged weapons: the familiar patterns, found out in the world at any strength
@@ -540,7 +546,15 @@ export const GEAR = Object.fromEntries([
   // ice: 1 = a sure footing on the glazed sheets of the high snowfields (ice.js; without it V slides, entities.js iceStep)
   GR('ice_boots', 'feet', 'rare', 4, { guard: .02, hp: 10, ice: 1 }, '#5e6f80',
     { he: 'מגפי הקרח התרקיים', en: 'Thracian Ice Boots' }, { he: 'מגפי לבד מרופדים בפרווה, עם קוצי ארד מתחת לסוליה. הם נוגסים בקרח, ואת לא מחליקה עליו.', en: 'Felt boots lined with fur, with bronze spikes under the sole. They bite into the ice, so you don\'t slip on it.' }, { he: 'השריונאים בערים', en: 'The town armourers' }),
+  // round 22 (Roy): the black dragon's set. The plate is the strongest body armour in the game (well over the Nemean pelt
+  // on every count); the wings are a new slot, 'back': worn, V hovers just off the ground and that is her walk and run
+  // (models.js hoverRig), so ice can't take her feet either (ice: 1)
+  GR('dragon_plate', 'body', 'legendary', 28, { guard: .16, hp: 150, power: .1, hpRegen: 1 }, '#2a2430',
+    { he: 'שריון הדרקון השחור', en: 'Black Dragon Plate' }, { he: 'שריון מלא מהקשקשים של הדרקון השחור: לוחות שחורים, קרניים על הכתפיים ואש אדומה שבוערת בין התפרים. שום שריון אחר לא מתקרב אליו.', en: "Full plate of the black dragon's scales: black plates, horns on the shoulders and red fire glowing between the seams. No other armour comes close." }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
+  GR('dragon_wings', 'back', 'legendary', 28, { guard: .03, mp: 40, speed: .15, ice: 1 }, '#1e1a24',
+    { he: 'כנפי הדרקון השחור', en: 'Black Dragon Wings' }, { he: 'כנפיים שחורות של דרקון, עם טפרים בקצוות. כשהן עלייך, את מרחפת מעט מעל האדמה, והקרקע כבר לא מאטה אותך.', en: 'Black dragon wings with claws at their tips. While you wear them you hover just above the ground, and the ground no longer slows you down.' }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
 ].map((x) => [x.id, x]));
+GEAR.dragon_plate.set = GEAR.dragon_wings.set = 'dragon'; // (shops.js: keep a set piece off the traders' tables, see the round 22 report)
 export const GEAR_BONUS_NAMES = {
   guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
   crit: { he: 'מכה קטלנית', en: 'Crit' }, mpRegen: { he: 'מאנה לשנייה', en: 'Mana/s' }, hpRegen: { he: 'חיים לשנייה', en: 'HP/s' },
@@ -925,6 +939,20 @@ const BUILD = {
     for (const sz of [-1, 1]) { cyl0(hg, .06, .02, P.gold, 0, 0, sz * .09, 'z'); const c = cone(hg, .045, .08, '#ffd080', 0, 0, sz * .04, 6, { basic: true }); c.rotation.x = sz > 0 ? -HP : HP; }
     for (const sx of [-1, 1]) seg(hg, [sx * .05, 0, -.09], [sx * .05, 0, .09], .008, .008, P.goldD, 4);
   },
+  // round 22 (Roy): the black dragon's fangs. Black serrated blades with a red fire in the fuller, a guard of folded
+  // dragon wings, a claw gripping an ember for a pommel (the left one is the mirror image)
+  dragon_fangs(g) {
+    const BK = '#221c26', BE = '#3e3644', EM = '#ff3a1e';
+    grip(g, -.11, .11, .031, '#1a1418', '#8a1a1e', 4);
+    ball(g, .04, EM, 0, 0, -.155, 1, { basic: true });
+    for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + .5; seg(g, [Math.cos(a) * .02, Math.sin(a) * .02, -.11], [Math.cos(a) * .05, Math.sin(a) * .05, -.16], .014, .009, BK, 4); cone(g, .01, .04, '#d8ccb0', Math.cos(a) * .045, Math.sin(a) * .045, -.18, 4, { noShadow: true }).rotation.x = -HP; }
+    plate(g, sym([[.03, .11], [.08, .095], [.14, .12], [.19, .2], [.13, .17], [.09, .19], [.045, .18], [0, .19]]), .04, BK, BE, .014);
+    for (const sx of [-1, 1]) { const h = cone(g, .018, .08, '#d8ccb0', sx * .175, 0, .225, 4); h.rotation.x = HP; h.rotation.z = -sx * .35; }
+    ball(g, .03, EM, 0, 0, .15, 0, { basic: true });
+    const R = [[.044, .2], [.05, .3], [.078, .34], [.052, .4], [.056, .5], [.082, .54], [.056, .6], [.052, .7], [.074, .74], [.042, .8], [0, .98]];
+    const L = [[-.03, .84], [-.048, .7], [-.054, .5], [-.05, .32], [-.042, .2]];
+    blade(g, [...R, ...L], '#6a6272', '#16121a', { inset: .018, t: .032, fuller: [EM, .24, .78, .014, true] });
+  },
   sun_and_moon: {
     right(g) { // Apollo's sun blade
       grip(g, -.1, .1, .03, '#f0e2c0', P.gold);
@@ -1003,6 +1031,7 @@ function makeShield(kind, rarity = 'rare') {
   const S = pivot(root, -.1, .2, .02);
   const F = pivot(S, 0, 0, 0); F.rotation.z = HP; // F-local +y points out of the arm (-x)
   (SHIELD_BUILD[kind] || SHIELD_BUILD.round)(F);
+  F.traverse((m) => { if (m.userData.noOutline) m.userData.boss = true; }); // the emblem's raised bits: a weapon slung over the shield lies across them (models.js seatWeapon)
   if (PXART) pxArms(root, kind, rarity);
   addOutline(root, SKIP);
   root.userData = { shield: kind, outlined: true, center: [-.1, .2, .02] };
@@ -1301,6 +1330,68 @@ const GEAR_BUILD = {
       for (let i = 0; i < 4; i++) cone(a, .025, .06, FD, sx * .03, -.06, (i - 1.5) * .05, 4).rotation.x = PI;
     }
   },
+  // round 22 (Roy): the black dragon's full plate. Overlapping black scales over a keeled breastplate, red fire showing in
+  // the seams and an ember at the heart, great horned pauldrons, a spine of small spikes down the back (kept low and
+  // flat: the shield and weapons ride over it, see models.js seatBack) and long scale tassets over the thighs
+  dragon_plate(t, b) {
+    const BK = '#2a2430', BD = '#16131a', BL = '#4a4252', GM = '#5a525e', EM = '#ff3a1e', HORN = '#d8ccb0';
+    cuirass(t, BD);
+    for (let row = 0; row < 7; row++) {
+      const y = .55 - row * .062, n = 14;
+      for (let i = 0; i < n; i++) {
+        const s = box(onCui(t, y, (i + (row % 2) * .5) / n * PI * 2, .004), .06, .06, .018, (i + row) % 4 ? BK : BL, 0, 0, 0, { noShadow: true });
+        s.rotation.z = PI / 4;
+      }
+    }
+    // the keel down the breastbone and two pectoral plates, the ember between them
+    box(onCui(t, .4, 0, .016), .05, .34, .03, GM);
+    for (const sx of [-1, 1]) ball(onCui(t, .46, sx * .34, -.004), .095, BK, 0, 0, 0, 1).scale.set(1.05, .6, .38);
+    ball(onCui(t, .5, 0, .03), .036, EM, 0, 0, 0, 1, { basic: true });
+    for (const sx of [-1, 1]) box(onCui(t, .5, sx * .2, .02), .1, .012, .01, EM, 0, 0, 0, { basic: true, noShadow: true }).rotation.z = sx * .5;
+    cuiBand(t, .148, .036, GM); cuiBand(t, .582, .028, GM);
+    // a gorget round the neck, open at the throat
+    for (let i = 0; i < 9; i++) { const a = PI * .3 + i / 8 * PI * 1.4; box(t, .07, .07, .03, i % 2 ? BK : BL, Math.sin(a) * .15, .63, Math.cos(a) * .12).rotation.y = a; }
+    // the spine: small spikes, low against the back
+    for (let i = 0; i < 4; i++) { const y = .52 - i * .1, c = cone(onCui(t, y, PI, -.004), .022, .05, HORN, 0, 0, .02, 4, { noShadow: true }); c.rotation.x = HP + .5; }
+    belt(t, BD);
+    box(t, .1, .07, .03, GM, 0, .095, .205); ball(t, .022, EM, 0, .095, .222, 0, { basic: true, noShadow: true });
+    epomides(t, BK, EM);
+    // great pauldrons: three layered plates and a horn curving up and back on each shoulder
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+      const pv = pivot(b(nm), sx * .015, .01, 0); pv.rotation.z = -sx * .3;
+      px(cap(pv, .13, PI * .5, BK, 0, 0), 'pauldron');
+      for (let k = 0; k < 3; k++) px(tcyl(pv, .128 - k * .006, .136 - k * .006, .045, k % 2 ? BL : BK, 0, -.035 - k * .045, 0, 10), 'band');
+      px(tcyl(pv, .124, .124, .014, EM, 0, -.17, 0, 10, { basic: true, noShadow: true }), 'band');
+      chain(pv, [[sx * .02, .1, -.02], [sx * .05, .2, -.07], [sx * .04, .27, -.15]], .03, .008, HORN, 5);
+    }
+    // long tassets: overlapping plates, an ember line at each hem
+    pteruges(t, 12, BK, BD, EM, { h: .34, w: .095, r: .255 });
+  },
+  // round 22 (Roy): black dragon wings in the plate's language: black bones, a dark membrane veined with ember red, ivory
+  // claws. Authored in torso space; the mount (userData.wingMount) is set against her back by models.js seatBack, and
+  // the two wing pivots (userData.wing = side) are spread, beaten and folded by models.js wingBeat.
+  dragon_wings(t) {
+    const BONE = '#18141c', MEM = '#2a1c2c', MEMD = '#120e14', EM = '#a8221c', CLAW = '#d8ccb0';
+    const m = pivot(t, 0, .47, -.2); m.userData.wingMount = true;
+    box(m, .17, .3, .05, BONE, 0, -.02, 0); box(m, .12, .22, .02, '#2a2430', 0, -.02, -.03);
+    ball(m, .03, '#ff3a1e', 0, .05, -.045, 0, { basic: true, noShadow: true });
+    for (const sx of [-1, 1]) {
+      const w = pivot(m, sx * .07, .06, -.02); w.userData.wing = sx; w.rotation.order = 'YZX';
+      const s = pivot(w, 0, 0, 0); s.scale.x = sx; // authored for the +x wing, mirrored for the other
+      const f = pivot(s, 0, 0, 0); f.rotation.x = -HP; // shape space: x out, z up (the membrane faces back), y = thickness
+      const M_ = [[0, .02], [.32, .24], [.62, .52], [1.15, .64], [.92, .38], [1.05, .18], [.8, .06], [.85, -.18], [.62, -.1], [.55, -.4], [.34, -.2], [.14, -.32], [0, -.1]];
+      plate(f, M_, .018, MEM, MEMD, .02);
+      const J = [[0, 0, 0], [.32, 0, .24], [.62, 0, .52]], tips = [[1.15, 0, .64], [1.05, 0, .18], [.85, 0, -.18], [.55, 0, -.4]];
+      chain(f, J, .035, .026, BONE, 6);
+      for (const tp of tips) {
+        chain(f, [J[2], tp], .022, .009, BONE, 5);
+        const v = cone(f, .012, .07, CLAW, tp[0], 0, tp[2], 4, { noShadow: true }); v.quaternion.setFromUnitVectors(_up, _a.set(tp[0] - J[2][0], 0, tp[2] - J[2][2]).normalize());
+        for (const dy of [-.012, .012]) seg(f, [J[2][0] + (tp[0] - J[2][0]) * .15, dy, J[2][2] + (tp[2] - J[2][2]) * .15], [J[2][0] + (tp[0] - J[2][0]) * .6, dy, J[2][2] + (tp[2] - J[2][2]) * .6], .006, .004, EM, 3, { basic: true, noShadow: true });
+      }
+      const th = cone(f, .018, .1, CLAW, .62, 0, .58, 4); th.rotation.x = HP; th.rotation.z = -.4; // the thumb claw at the wrist
+      ball(f, .04, BONE, .62, 0, .52, 0);
+    }
+  },
   // ---- footwear (knee space, one boot per knee) ----
   krepides(t, b) {
     const L = '#8a5a34', LD = '#5a3a20', LC = '#e8dcc0';
@@ -1373,7 +1464,7 @@ const GEAR_BUILD = {
     });
   },
 };
-const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'] };
+const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'], back: ['backSocket', 'torso'] };
 export function makeGearModel(id) {
   const G = GEAR[id]; const root = new THREE.Group(); root.name = 'gear:' + id;
   const slot = G ? G.slot : 'head';
@@ -2114,6 +2205,7 @@ function gearIcon(id) {
   if (slot === 'head') o.rotation.set(.32, -.62, 0);
   else if (slot === 'body') o.rotation.set(.14, -.5, 0);
   else if (slot === 'feet') o.rotation.set(.2, -.75, 0);
+  else if (slot === 'back') { o.rotation.set(.3, PI - .35, 0); o.position.y = -.4; o.traverse((w) => { if (w.userData.wing) { w.rotation.y = w.userData.wing * .25; w.rotation.z = w.userData.wing * .2; } }); } // seen from behind, spread
   else { o.rotation.set(.12, -.2, 0); o.position.y = -.3; }
   return renderIcon(grp, -Infinity, 1.08);
 }
