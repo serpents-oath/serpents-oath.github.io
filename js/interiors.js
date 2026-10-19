@@ -598,7 +598,7 @@ function buildCave(g, I, def) {
   };
   const mouthW = den ? 5.5 : 1.6; // how far across the way out leads out
   const realm = {
-    id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'stone', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
+    id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'underworld',
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
     ground, layout: LY, chest, own,

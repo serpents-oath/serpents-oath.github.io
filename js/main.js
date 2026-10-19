@@ -108,6 +108,7 @@ g.spawnHeart = (x, z) => g.pickups.push(new Heart(g, x, z));
 const SPECIAL_KIND = new Set(['quest', 'key', 'map', 'scroll', 'relic']);
 const lootSpecial = (id) => { const it = ITEMS[id]; return !!(WEAPONS[id] || GEAR[id] || (it && (SPECIAL_KIND.has(it.kind) || (it.rarity && it.rarity !== 'common')))); };
 g.dropLoot = (id, n, x, z, special) => {
+  { const q = g.dropSpot?.(x, z, 1.1); if (q) { x = q.x; z = q.z; } } // round 22 (interiors.js dropSpot): never inside a wall or a cave's rock
   let model = null;
   if (WEAPONS[id]) { // a dropped weapon stands stuck in the ground, point down
     try { const w = makeWeapon(id).right; model = new THREE.Group(); w.rotation.x = Math.PI * .5 + .12; w.position.y = .55; w.scale.setScalar(.8); model.add(w); } catch { model = null; }
@@ -115,6 +116,7 @@ g.dropLoot = (id, n, x, z, special) => {
   const it = ITEMS[id] || WEAPONS[id] || GEAR[id];
   g.pickups.push(new Loot(g, id, n, x + (Math.random() - .5), z + (Math.random() - .5), model, it?.rarity ? RARITY[it.rarity] : it?.color, special ?? lootSpecial(id)));
 };
+g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
 g.onLoot = (id, n) => give(id, n);
 
 // the player's hit: one blow h = [at, mul, extras] of combo move `combo` (see STYLE in entities.js); the weapon
@@ -247,7 +249,7 @@ function rareDrop(e) {
 // a treasure map, opened in the satchel: it marks a cave whose chest is sure to hold something precious
 function readTreasureMap() {
   const H = g.hero, p = g.player.pos, open = (c) => !g.flags['cave_' + c.id];
-  const caves = (g.caves || []).filter((c) => open(c) && c.id !== g.flags.tmap);
+  const caves = (g.caves || []).filter((c) => open(c) && c.id !== g.flags.tmap && !c.den); // (not Damalis' den: round 22)
   if (!caves.length) { ui.toast(t(L('המפה דהויה מדי. אי אפשר לקרוא אותה.', 'The map is too faded to read.')), 4000); return; }
   // one far enough to be a journey, not the farthest in the world
   caves.sort((a, b) => Math.abs(Math.hypot(a.x - p.x, a.z - p.z) - 900) - Math.abs(Math.hypot(b.x - p.x, b.z - p.z) - 900));

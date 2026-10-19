@@ -1769,7 +1769,7 @@ function chestApi(g) {
       } else if (c.spawned) {
         const left = c.foes.filter((e) => !e.dead && g.enemies.includes(e));
         const killed = c.foes.filter((e) => e.dead).length;
-        if (!left.length && killed >= c.foes.length) { c.guardsDone = true; g.flags['chestG_' + c.id] = true; if (d < 40) { g.S?.toast?.(UNLOCK, 2200); g.S?.sfx?.('door'); } }
+        if (!left.length && killed >= c.foes.length) { c.guardsDone = true; g.flags['chestG_' + c.id] = true; if (d < 40) { g.S?.toast?.(UNLOCK, 2200); g.S?.sfx?.('door_lock', { open: true }); } }
         else if (!left.length) { c.spawned = false; } // the guards were dropped (far away, a respawn): call them again next time
       }
     }
