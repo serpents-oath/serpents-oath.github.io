@@ -29,7 +29,7 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 const withQuality = (id, f) => { const p = id.split('~'); p[3] = String(f(+p[3])); const nid = p.join('~'); forgedWeapon(nid); return nid; };
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
-const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3 };
+const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, back: 4 };
 const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
 const teachable = (s) => !s.ult && !ULTS.includes(s.id) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id);
@@ -148,7 +148,7 @@ export class Shops {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       const R = PR.rng(seed % 2147483647 || 1), pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && w.id !== 'village_blade' && w.rarity !== 'common');
-      const gear = Object.values(GEAR).filter((x) => x.rarity === 'epic' || x.rarity === 'legendary');
+      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set); // (the black dragon set is a reward, never on a trader's table)
       const skills = Object.values(SKILLS).filter((s) => teachable(s) && (s.unlock || 1) > lv + 3);
       for (const w of pickN(named, 3)) out.push({ key: 'w:' + w.id, id: w.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(w.id), rarity: w.rarity, style: w.style,
         price: [relic(w.rarity === 'legendary' ? 9 : w.rarity === 'epic' ? 6 : 3)], owned: H.weapons.includes(w.id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null });

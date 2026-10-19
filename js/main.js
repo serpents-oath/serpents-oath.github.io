@@ -846,6 +846,7 @@ function loop() {
   if (TF.w > .002 && TF.aw > .002) R.camera.position.lerp(TF.ap, TF.aw * TF.w); // (round in front of a giant's face)
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
   R.camera.lookAt(TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : g.cam.look);
+  nearFit(p);
   const cd = R.camera.position.distanceTo(g.cam.look);
   g.weather?.update(dt);
   const wet = g.world.realm ? 0 : g.world.sky.rain || 0; // rain pulls the haze in
@@ -966,6 +967,22 @@ function dialogCam(p) {
   }
   dcL.copy(g.dlgShot.look);
   return dcP.copy(g.dlgShot.pos);
+}
+
+// ---------------- the near plane: round 22 (Roy), the camera saw inside their faces ----------------
+// The 4 m near plane (kept far for the depth the outlines read) sliced the head of anyone the camera came closer to than
+// that: a talk shot pulled in off a house wall (TF.clr goes down to 1.8 m), a story glide past her head. It comes in to
+// clear whoever is that close, and goes back out after
+const nfV = new THREE.Vector3();
+function nearFit(p) {
+  const cp = R.camera.position; let nr = 4;
+  const near1 = (r) => {
+    if (!r?.root?.parent || !r.root.visible || !r.head) return;
+    r.root.getWorldPosition(nfV); const s = r.root.scale.y || 1; nfV.y += 1.1 * s; // (a person's middle; 1.2 m round it holds the head and arms)
+    const d = nfV.distanceTo(cp) - 1.2 * s; if (d < nr) nr = Math.max(.3, d);
+  };
+  near1(p?.rig); for (const r of Object.values(g.speakers || {})) near1(r); for (const n of Object.values(g.npcs || {})) near1(n?.rig);
+  if (Math.abs(nr - R.camera.near) > .02) { R.camera.near = nr; R.camera.updateProjectionMatrix(); R.post.uniforms.cNear.value = nr; }
 }
 
 // ---------------- talk shots: the people talking in the very middle of the screen ----------------

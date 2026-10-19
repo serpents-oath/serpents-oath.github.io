@@ -2057,7 +2057,8 @@ export function createUI(root) {
   }
   // ---- gear: head (helmets), neck (amulets), body (armour) and feet (footwear) ----
   const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, { id: 'neck', icon: 'amulet', label: UI.neck, group: UI.amulets },
-    { id: 'body', icon: 'armor', label: UI.body, group: UI.armors }, { id: 'feet', icon: 'boots', label: UI.feet, group: UI.boots }];
+    { id: 'body', icon: 'armor', label: UI.body, group: UI.armors }, { id: 'feet', icon: 'boots', label: UI.feet, group: UI.boots },
+    { id: 'back', icon: 'chevrons', label: UI.back || { he: 'גב', en: 'Back' }, group: UI.wings || { he: 'כנפיים', en: 'Wings' } }]; // round 22: the dragon wings
   const BONUS_ORDER = ['power', 'guard', 'hp', 'mp', 'crit', 'lifesteal', 'hpRegen', 'mpRegen', 'exp', 'speed'];
   const BONUS_PCT = new Set(['guard', 'power', 'crit', 'exp', 'lifesteal', 'speed']);
   const BONUS_ICON = { power: 'sword', guard: 'shield', hp: 'potion', mp: 'potion-mp', crit: 'target', lifesteal: 'drop', hpRegen: 'potion', mpRegen: 'drop', exp: 'star', speed: 'chevrons', ice: 'boots' };

@@ -1011,7 +1011,7 @@ export class Interiors {
     this.busy = true;
     const wasCut = g.cutscene; g.cutscene = true;
     try {
-      audio.sfxPlay(kind === 'temple' ? 'door' : 'dodge');
+      if (audio.door) audio.door(kind === 'temple' ? 'temple' : 'cave', true); else audio.sfxPlay(kind === 'temple' ? 'door' : 'dodge');
       await g.fade(1, .6);
       const R = this.realm(kind, def);
       g.realmReturn = [def.x, def.z]; g.realmCheckpoint = R.points.arrive;
@@ -1034,7 +1034,7 @@ export class Interiors {
     this.busy = true;
     const wasCut = g.cutscene; g.cutscene = true;
     try {
-      audio.sfxPlay(c.kind === 'temple' ? 'door' : 'dodge');
+      if (audio.door) audio.door(c.kind === 'temple' ? 'temple' : 'cave', false); else audio.sfxPlay(c.kind === 'temple' ? 'door' : 'dodge');
       await g.fade(1, .6);
       for (const e of g.enemies) e.dispose(); g.enemies = [];
       this.cleanup();

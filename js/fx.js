@@ -36,7 +36,7 @@ export class CombatFx {
     const wide = mk(this.wide.clone(), combo === 2 ? '#bff8ff' : '#7ff0e2', .45);
     const edge = mk(this.edge.clone(), '#ffffff', .95);
     this.scene.add(grp);
-    this.live.push({ kind: 'slash', grp, parts: [wide, edge], t: 0, life: .2, scale: (combo === 2 ? 1.15 : 1) * Math.min(2.6, Math.max(1, span / 1.5)) });
+    this.live.push({ kind: 'slash', grp, parts: [wide, edge], t: 0, life: .2, scale: combo === 2 ? 1.15 : 1 }); // round 22 (Roy): back to the size it was drawn at, the reach of her arm and blade; round 20 grew it out to the hit reach (x1.7 to x2.6), a ring metres off the weapon
   }
   impact(pos, colors, heavy) {
     const mat = new THREE.SpriteMaterial({ map: this.star, transparent: true, depthTest: false, fog: false, color: '#ffffff' });

@@ -33,7 +33,7 @@ export class Hero {
     this.newWeapons = new Set(d.newWeapons || []);
     // helmets, amulets, body armour and footwear: owned pieces and what is worn in each slot
     this.gearOwned = (d.gearOwned || []).filter((x) => GEAR[x]);
-    this.gear = { head: null, neck: null, body: null, feet: null };
+    this.gear = { head: null, neck: null, body: null, feet: null, back: null }; // round 22 (Roy): the black dragon wings are worn on the back
     for (const k of Object.keys(this.gear)) { const id = d.gear?.[k]; if (id && GEAR[id]?.slot === k && this.gearOwned.includes(id)) this.gear[k] = id; }
     this.newGear = new Set(d.newGear || []);
     const st = this.stats;
