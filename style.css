@@ -244,7 +244,7 @@ html[dir="rtl"] #objective { padding: 8px 30px 9px 12px; }
 html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub { letter-spacing: 0; font-family: var(--font-body); }
 #objective.new { animation: objpulse 1.6s steps(8) 1; }
 @keyframes objpulse { 0%, 40% { background-color: #ffe6a0; transform: scale(1.04); } 100% { transform: none; } }
-#tracker { max-width: min(365px, 40vw); padding: 6px 10px 7px; font-size: 16px; line-height: 1.3; background-color: rgba(231, 221, 196, .93); }
+#tracker { max-width: min(365px, 40vw); padding: 6px 10px 7px; font-size: 16px; line-height: 1.3; background-color: rgba(231, 221, 196, .84); }
 .tk-head { display: flex; align-items: center; gap: 6px; font: 700 14px/1 var(--font-px); color: var(--bronze-dk); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 4px; }
 .tk { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0 2px; border-top: 2px dotted rgba(74, 50, 32, .3); }
 .tk .dot { flex: none; width: 7px; height: 7px; margin-top: 4px; background: var(--pi-diamond) center / 7px 7px no-repeat; image-rendering: pixelated; }
@@ -384,7 +384,7 @@ html[lang="he"] .ft.miss { font: 700 20px/1 "Rubik", sans-serif; }
   100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
 }
 .discover { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); width: min(660px, 92vw); text-align: center; animation: dsin 4.3s linear both; }
-.discover::before { content: ""; position: absolute; inset: -18px -30px; z-index: -1; background: radial-gradient(ellipse at center, rgba(14, 9, 5, .62) 0 40%, rgba(14, 9, 5, 0) 72%); }
+.discover::before { content: ""; position: absolute; inset: -18px -30px; z-index: -1; background: radial-gradient(ellipse at center, rgba(14, 9, 5, .56) 0 40%, rgba(14, 9, 5, 0) 72%); }
 .ds-sub { font: 700 18px/1.2 var(--font-px); color: var(--parch); letter-spacing: .24em; text-transform: uppercase; text-shadow: var(--outline); }
 .ds-rule { width: 86%; height: 13px; margin: 9px auto; background: var(--mz-gold) center / 10px 13px repeat-x; image-rendering: pixelated; animation: dsrule 4.3s steps(12) both; }
 .ds-title { font: 700 clamp(30px, 5.6vw, 54px)/1.08 var(--font-title); color: var(--parch-hi); text-shadow: 3px 0 0 #1a110b, -3px 0 0 #1a110b, 0 3px 0 #1a110b, 0 -3px 0 #1a110b, 3px 3px 0 #1a110b, -3px -3px 0 #1a110b, 3px -3px 0 #1a110b, -3px 3px 0 #1a110b, 0 6px 0 rgba(0, 0, 0, .55); }
@@ -394,7 +394,7 @@ html[lang="he"] .ft.miss { font: 700 20px/1 "Rubik", sans-serif; }
 #itemfeed { position: absolute; inset-inline-end: calc(16px + var(--sx)); bottom: calc(108px + var(--saB)); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; z-index: 22; }
 .itemget {
   display: flex; align-items: center; gap: 10px; min-width: 253px; max-width: min(374px, 86vw); padding: 5px 14px 5px 5px;
-  color: var(--parch); background: linear-gradient(var(--leather-2), var(--leather)); border: 3px solid var(--night);
+  color: var(--parch); background: linear-gradient(rgba(59, 41, 27, .9), rgba(43, 29, 19, .9)); border: 3px solid var(--night);
   box-shadow: inset 0 0 0 2px var(--rc), inset 0 0 0 4px #0d0805, 0 3px 0 rgba(0, 0, 0, .5);
   animation: igin .35s steps(4) both;
 }
@@ -425,6 +425,9 @@ html[dir="rtl"] .itemget { padding: 5px 5px 5px 14px; }
   position: absolute; left: 50%; top: 17%; transform: translateX(-50%); padding: 12px 18px; font-size: 20px; line-height: 1.5;
   max-width: min(560px, calc(100vw - 32px)); text-align: center; pointer-events: none; z-index: 26;
 }
+/* round 22 (Roy): every note on screen 10% more see-through (the parchment's alpha x0.9; the ink and the frame stay solid):
+   toast, objective, use prompt, the item feed, the hint and the quest panel (.93 -> .84) */
+#toast, #objective, #prompt, #tip { background-color: rgba(231, 221, 196, .9); }
 /* the guide (first objective only, js/main.js updateMarkers): a riveted bronze medallion holding the gold goal star, with a
    gilded spear-point that circles its rim toward the goal (--a); .fly is the same guide flying into the minimap */
 #objarrow, .guidefly { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 12; }
@@ -632,8 +635,8 @@ html[lang="he"] #howto li b { font: 700 16px/1.2 "Rubik", sans-serif; direction:
   background: rgba(242, 233, 211, .92); border: 2px solid var(--ink); box-shadow: 0 2px 0 rgba(26, 17, 11, .35);
 }
 .mapview.far .mk.place:not(.t-city):not(.t-town):not(.next) .lb { font-size: 14px; }
-.mapview.far .mk:not(.place):not(.next) .lb, .mk.t-quest:not(.next) .lb { display: none; }
-.mk.t-quest:hover .lb, .mk.t-quest:focus-visible .lb { display: block; }
+.mapview.far .mk:not(.place):not(.next) .lb, :is(.mk.t-quest, .mk.t-qoffer, .mk.t-qlock):not(.next) .lb { display: none; }
+:is(.mk.t-quest, .mk.t-qoffer, .mk.t-qlock):hover .lb, :is(.mk.t-quest, .mk.t-qoffer, .mk.t-qlock):focus-visible .lb { display: block; }
 /* places not visited yet: still named and drawn over the fog, but faded like an old engraving */
 .mk.unknown .pi { filter: sepia(1) saturate(.3) brightness(.92) opacity(.72); }
 .mk.unknown .lb { color: var(--ink-3); }
@@ -1351,3 +1354,59 @@ html[dir="rtl"] #ui:has(#touch) #stats { padding: 7px 8px 7px 12px; }
 .kicker { font-size: 14px; letter-spacing: .08em; } /* the shop's trade line, in the wider pixel caps */
 html:not([lang="he"]) :is(.detail h3.nm, .qd h3.qt, .legend h3, .volbox legend, .sech, .overlay h2, .qov h2, #loading .ld-title, .bossbar .bb-name b) { font-weight: 400; }
 @media (pointer: coarse) { #touch .tb[data-mana]::after, #touch .tb.p1[data-count]::after, #touch .tb.p2[data-count]::after { font-size: 10px; } }
+
+/* ---------- round 22 (Roy) ---------- */
+/* the quest panel: a short list of each quest's steps; tap a title to follow it (yellow arrow); folds to its head */
+#tracker .tk { display: block; padding-block: 5px 3px; }
+#tracker .tk-list { margin-inline: -6px; padding-inline: 6px; } /* room for the followed quest's highlight, which reaches 6px out */
+#tracker .tk-go { align-items: center; gap: 6px; }
+#tracker .tk-go b { flex: 1; min-width: 0; font-size: 15px; line-height: 1.25; }
+#tracker .tk.on .tk-go .dot { width: 9px; height: 11px; margin: 0; background: var(--pi-quest) center / 100% 100% no-repeat; filter: none; }
+.tk-steps { list-style: none; margin: 2px 0 0; padding: 0 0 0 13px; display: flex; flex-direction: column; gap: 1px; }
+html[dir="rtl"] .tk-steps { padding: 0 13px 0 0; }
+#tracker .tk-steps li { display: flex; align-items: baseline; gap: 6px; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
+#tracker .tk-steps li > i { flex: none; width: 9px; height: 9px; border: 2px solid var(--ink-3); background: rgba(255, 250, 235, .6); transform: translateY(1px); }
+#tracker .tk-steps li span { display: inline; flex: 1; min-width: 0; font-size: inherit; color: inherit; }
+#tracker .tk-steps li em { flex: none; margin: 0; padding: 0; font: 400 12px/1.2 var(--font-num); color: var(--bronze-dk); direction: ltr; }
+#tracker .tk-steps li.cur { color: var(--ink); font-weight: 600; }
+#tracker .tk-steps li.cur > i { border-color: var(--bronze-dk); background: #ffe14a; }
+#tracker .tk-steps li.ok { color: var(--ink-3); opacity: .7; }
+#tracker .tk-steps li.ok span { text-decoration: line-through; }
+#tracker .tk-steps li.ok > i { background: var(--ink-3) var(--pi-check) center / 7px 7px no-repeat; border-color: var(--ink-3); }
+#tracker .tk-steps li.next { opacity: .55; }
+#tracker .tk-giver { margin: 3px 0 0 13px; }
+html[dir="rtl"] #tracker .tk-giver { margin: 3px 13px 0 0; }
+.tk.on { background: rgba(255, 225, 74, .16); }
+
+/* first-time explanations (ui.tip): a small parchment note under the top bar, above menus, with Got it / No more tips */
+#tip {
+  position: absolute; left: 50%; top: calc(8px + var(--saT)); transform: translateX(-50%); z-index: 60; pointer-events: auto;
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; width: max-content; max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 14px 10px 10px; box-shadow: var(--fr-sm);
+}
+html[dir="rtl"] #tip { padding: 10px 10px 10px 14px; }
+#tip .tq { grid-row: span 2; width: 30px; height: 36px; background: var(--pi-qmark) center / 20px 24px no-repeat, #3a2416; border: 2px solid var(--night); box-shadow: inset 0 0 0 2px var(--bronze); image-rendering: pixelated; }
+#tip p { margin: 0; font: 500 18px/1.4 var(--font-body); color: var(--ink); }
+#tip .tb { display: flex; gap: 8px; justify-content: flex-end; }
+#tip .tb button { font: 600 14px/1 var(--font-body); padding: 5px 10px; border: 2px solid var(--night); background: var(--parch-hi); color: var(--ink); box-shadow: inset 0 -3px 0 var(--parch-3); }
+#tip .tb .tno { background: transparent; box-shadow: none; border-color: transparent; color: var(--ink-3); text-decoration: underline; }
+#tip.pop { animation: tippop .32s steps(4) both; }
+@keyframes tippop { 0% { transform: translate(-50%, -14px); opacity: 0; } 100% { transform: translate(-50%, 0); opacity: 1; } }
+#ui:has(> .overlay) #tip { top: auto; bottom: calc(10px + var(--saB)); } /* over a menu: at its foot, clear of its title */
+@media (max-width: 600px) { #tip p { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { #tip.pop { animation: none; } }
+
+/* the quest scroll: recommended level, and the lock when V is below it */
+.qov .reclv { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font: 600 18px/1.2 var(--font-body); color: var(--bronze-dk); }
+.qov .reclv.low { color: var(--hp); }
+.qov .qlocked { margin: 0; font-size: 17px; line-height: 1.4; color: var(--ink-3); }
+.qbtns .slab[disabled] { opacity: .75; filter: saturate(.4); cursor: var(--cur-arrow, default); }
+
+/* a quest above V's level on the world map: its grey ? wears the level */
+.mk .lvtag { position: absolute; left: 50%; top: 31px; transform: translateX(-50%); padding: 1px 3px; font: 400 10px/1 var(--font-num); color: var(--parch-hi); background: var(--leather); border: 2px solid var(--night); pointer-events: none; }
+.mk.t-qoffer .pi { animation: bob 1s steps(2) infinite; }
+
+/* Settings (pause menu): sits under the volume panel */
+.setwrap { display: flex; flex-direction: column; gap: 10px; }
+.setbox .slab { font-size: 20px; }
+.setbox .sethelp { font-size: 15px; color: var(--ink-3); }
