@@ -842,6 +842,8 @@ export async function islandChapter(story, S0, g) {
     S0.card(L('המשך יבוא', 'To be continued'), L('פרק 5: גן הפסלים', 'Chapter 5: The Garden of Statues'));
     await S0.wait(4.5);
     S0.camFollow(3); S0.setCutscene(false);
+    // round 22 (Roy): the black dragon's hoard, washed up with her: the strongest armour, its twin blades and the wings (never sold)
+    for (const id of ['dragon_plate', 'dragon_fangs', 'dragon_wings']) S0.give(id, 1);
     S0.toast(L('מדוזה מחכה ב<b>אי האחרון</b>, דרומה בסירה. ההמשך בעדכון הבא; עד אז, העולם שלך.', 'Medusa waits on <b>The Last Island</b>, south by boat. More in the next update; till then, the world is yours.'), 12000);
   });
   story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update'));
