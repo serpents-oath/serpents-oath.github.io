@@ -10,9 +10,9 @@ import { Ice } from './ice.js';
 import { FarLand } from './farland.js';
 
 const SURF = {
-  [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'grass', [T.B.PINE]: 'grass',
-  [T.B.SCRUB]: 'dirt', [T.B.ROCK]: 'stone', [T.B.SNOW]: 'snow', [T.B.MARSH]: 'grass', [T.B.DARK]: 'stone', [T.B.GARDEN]: 'grass',
-  [T.B.VOLCANIC]: 'stone', [T.B.HEROES]: 'dirt', [T.B.FARM]: 'dirt',
+  [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'leaves', [T.B.PINE]: 'leaves',
+  [T.B.SCRUB]: 'dirt', [T.B.ROCK]: 'stone', [T.B.SNOW]: 'snow', [T.B.MARSH]: 'mud', [T.B.DARK]: 'stone', [T.B.GARDEN]: 'grass',
+  [T.B.VOLCANIC]: 'gravel', [T.B.HEROES]: 'gravel', [T.B.FARM]: 'dirt',
 };
 
 export class World {
@@ -59,8 +59,8 @@ export class World {
     for (const s of this.surfaces) if (Math.abs(x - s.x) < s.r && Math.abs(z - s.z) < s.r && Math.hypot(x - s.x, z - s.z) < s.r) return s.kind;
     if (this.realm) return this.realm.surface || 'stone';
     if (this.depthAt(x, z) > .05) return 'water';
-    if (this.ice.at(x, z) > .5) return 'marble'; // glaze rings hard and glassy underfoot
-    if (T.roadAt(x, z) < 3) return this.biomeAt(x, z) === T.B.ROCK ? 'stone' : 'dirt';
+    if (this.ice.at(x, z) > .5) return 'ice'; // glaze rings hard and glassy underfoot
+    if (T.roadAt(x, z) < 3) return this.biomeAt(x, z) === T.B.ROCK ? 'stone' : 'gravel'; // round 22: a road crunches
     return SURF[this.biomeAt(x, z)] || 'grass';
   }
   addSurface(x, z, r, kind) { const s = { x, z, r, kind }; this.surfaces.push(s); return s; }

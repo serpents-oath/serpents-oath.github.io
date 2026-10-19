@@ -596,7 +596,7 @@ export class Portals {
   async openGate(id, instant) {
     const R = this.realm(id); if (!R || R.gate.open) return;
     if (instant) { R.gate.open = true; R.gate.doors.forEach((d, i) => { d.rotation.y = (i ? -1 : 1) * 1.35; }); R.gate.dark?.forEach((d) => { d.visible = false; }); return; }
-    audio.sfxPlay('door'); this.g.shake(.4);
+    if (audio.door) audio.door('iron', true); else audio.sfxPlay('door'); this.g.shake(.4);
     await P.openGate(R.gate, true);
   }
   mapMarkers() {

@@ -80,7 +80,8 @@ g.hitstop = hitstop;
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
 g.fade = fade;
 g.nearestEnemy = (p, r) => { let best = null, bd = r; for (const e of g.enemies) { if (e.dead || e.state === 'spawn' || e.noAim) continue; const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (d < bd) { bd = d; best = e; } } return best; }; // noAim: a calm colossus is never auto-aimed (knights.js)
-g.footstep = (pos, depth) => { const s = depth > .08 ? 'water' : g.world.surfaceAt(pos.x, pos.z); if (audio.footstep) audio.footstep(s); else audio.sfxPlay('step'); };
+// o: {run, heavy} (entities.js). Knee-deep water is 'wade', ankle-deep 'water'; the ground's own kind otherwise (overworld.js surfaceAt)
+g.footstep = (pos, depth, o = {}) => { const s = depth > .35 ? 'wade' : depth > .08 ? 'water' : g.world.surfaceAt(pos.x, pos.z); if (audio.step) audio.step(s, o); else if (audio.footstep) audio.footstep(s); else audio.sfxPlay('step'); };
 // the arc of blow i of V's current move: the finisher and the charged strike cut the big vertical arc, the
 // two-blade moves alternate sides, a shield bash cuts none and the polearm's spin rings her (horseback passes its own i)
 g.slashFx = (p, i = 0) => {
@@ -876,6 +877,7 @@ let ambT = 0;
 function ambience(dt) {
   ambT -= dt; if (ambT > 0) return; ambT = .5;
   const p = g.player; if (!p) return;
+  audio.setWeapon?.(g.hero?.W); // her swings and blows sound of the weapon in hand (round 22, audio.js weaponVoice)
   const w = g.world, sky = w.sky, night = sky.night > .5;
   const fighting = g.enemies.some((e) => e.state === 'chase' || e.state === 'windup' || e.state === 'attack');
   if (g.musicAuto !== false) {
