@@ -951,8 +951,13 @@ function dialogCam(p) {
     if ((g.cam.pos.x - mx) * nx + (g.cam.pos.z - mz) * nz < 0) { nx = -nx; nz = -nz; }
     // lean the shot a touch toward V's back, so she reads as the hero of the frame
     const back = 7 + d * .55, lean = 1.2, pos = new THREE.Vector3(mx + nx * back - ux * lean, my + 4.6 + d * .2, mz + nz * back - uz * lean);
-    // aimed at the middle of the two of them (feet to heads, ~.95 up); talkFrame then holds them in the very middle
-    g.dlgShot = { other, pos, look: new THREE.Vector3(mx, my + .95, mz) };
+    // the two of them (feet to heads, middle ~.95 up) in the middle of the frame left clear above the dialogue box:
+    // aim below their middle by as much as puts it at the centre of that clear part (Roy, round 15; talkFrame takes over
+    // for two people talking, round 20)
+    const dbox = document.getElementById('dialog')?.getBoundingClientRect(), clear = dbox && dbox.height > 0 ? Math.min(.92, Math.max(.4, dbox.top / innerHeight)) : .68;
+    const c = new THREE.Vector3(mx, my + .95, mz), dist = pos.distanceTo(c), pitch = Math.asin((pos.y - c.y) / dist);
+    c.y -= (1 - clear) * dist * Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2)) / Math.cos(pitch);
+    g.dlgShot = { other, pos, look: c };
   }
   dcL.copy(g.dlgShot.look);
   return dcP.copy(g.dlgShot.pos);
@@ -1038,7 +1043,6 @@ function talkGroup(out) {
   const seen = (r) => r?.root?.parent && r.root.visible;
   const spk = speakerRig(who), vS = p && spk === p.rig;
   if (seen(spk)) out.push(spk);
-  if (g.talkSolo && out.length) return out; // a shot the story keeps on the speaker alone (story.js)
   // V talks to whoever she was talking to (the last one to talk to her, or the nearest who can talk); anyone else to V
   if (spk && !vS && seen(spk)) { TF.last = spk; TF.lastT = g.time; }
   const other = !vS ? p?.rig : g.dlgPartner && g.time - g.dlgT < 25 && seen(g.dlgPartner) ? g.dlgPartner
@@ -1055,7 +1059,11 @@ function talkGroup(out) {
   return out;
 }
 function talkFrame(dt, dcOn) {
-  const grp = g.cam.mode === 'manual' || dcOn ? talkGroup(TF.grp) : (TF.grp.length = 0, TF.grp), on = grp.length > 0;
+  // only two people talking face to face (Roy, round 22): not a cutscene's own shot, not a line in the middle of a
+  // fight, and not a beast, a monster, a giant or a god twice her size
+  const grp = dcOn && !g.cutscene && !g.storyFight ? talkGroup(TF.grp) : (TF.grp.length = 0, TF.grp);
+  if (grp.length !== 2 || !grp.includes(g.player?.rig) || grp.some((r) => !r.armL || rigBounds(r).h > 3.4)) grp.length = 0;
+  const on = grp.length > 0;
   TF.w += ((on ? 1 : 0) - TF.w) * (1 - Math.exp(-dt * (on ? 5 : 3)));
   if (!on) { TF.back *= Math.exp(-dt * 3); TF.clrHas = TF.aHas = false; if (TF.w < .002) { TF.w = 0; TF.has = false; TF.yaw = TF.yawT = 0; } return; }
   let y0 = Infinity, y1 = -Infinity, sx = 0, sz = 0;

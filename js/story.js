@@ -1909,7 +1909,7 @@ export class Story {
       const T0 = R.throne;
       S.camTo(V3(R.hallCam.x, R.hallCam.y, R.hallCam.z), V3(R.throne.x, 2.4, R.throne.z), 1.5);
       await S.walk(g.player, { x: T0.x, z: T0.z + 8 }, 3.2); S.face(g.player, T0);
-      S.camTo(V3(T0.x + 5, 3, T0.z + 21), V3(T0.x, 2.4, T0.z + 4), 2); // from behind her and low: he towers over her on his dais
+      S.camTo(V3(T0.x + 7, 8.5, T0.z + 25), V3(T0.x, 1.1, T0.z + 5), 2); // from behind her, both of them above the dialogue box
       await S.talk([
         ['hades', L('אישה חיה בביתי. מאות שנים איש לא העז.', "A living woman in my house. Nobody's dared that in centuries.")],
         ['V', L('אני מחפשת את Rain. המרכבה השחורה לקחה אותו.', "I'm looking for Rain. The black chariot took him.")],
@@ -1920,11 +1920,8 @@ export class Story {
       // on his last word he lifts his chin off his fist, stands up and pulls the bident out of the floor
       hades?.rise();
       S.camTo(V3(T0.x + 3.6, 1.6, T0.z + 9.6), V3(T0.x, 3.9, T0.z + 1), 1.4);
-      g.talkSolo = true; // (on him alone: she stands right by the camera, and framed with him she'd sink under the box)
       await S.say('hades', L('לעזור? בני החיים אינם יוצאים מהאולם הזה, בת תמותה. אם את רוצה משהו מאדון המתים, הוכיחי שאת ראויה לו.', "Help? The living don't walk out of this hall, mortal. If you want something from the Lord of the Dead, prove you're worth it."));
-      g.talkSolo = false;
       await S.until(() => !hades || hades.pose !== 'rise');
-      S.camTo(V3(T0.x + 5, 3, T0.z + 21), V3(T0.x, 2.4, T0.z + 4), 1.2); // back behind her: both of them, him standing now
       await S.say('V', L('...אז בוא.', '...Then come on.'));
       await this.hadesTrial(S, g, R, hades);
       // she wakes on the hall floor; he is back on his throne, and something in his voice has changed
@@ -2048,7 +2045,7 @@ export class Story {
     p.pos.set(at.x, 0, at.z); p.snapGround(); S.face(p, R.throne);
     p.anim.kneel = true;
     g.syncHud?.(true);
-    S.camTo(V3(R.throne.x + 4, 3, R.throne.z + 19), V3(R.throne.x, 2.4, R.throne.z + 4), 1.5); // low behind her, as before the fight: he towers
+    S.camTo(V3(R.hallCam.x, R.hallCam.y, R.hallCam.z), V3((R.throne.x + at.x) / 2, 2, (R.throne.z + at.z) / 2), 1.5);
     g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
     S.music('fate');
     await S.wait(.6);
