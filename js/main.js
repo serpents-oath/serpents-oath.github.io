@@ -789,11 +789,11 @@ function loop() {
   // actors push each other apart
   const actors = [p, ...g.allies, ...g.enemies];
   for (let i = 0; i < actors.length; i++) for (let j = i + 1; j < actors.length; j++) {
-    const a = actors[i], b = actors[j]; if (!a || !b || a.mounted || a.boat) continue;
+    const a = actors[i], b = actors[j]; if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) continue; // round 22: RISE's risen push nobody
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
     if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
     const d = Math.hypot(dx, dz), m = a.radius + b.radius;
-    if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; } b.pos.x += dx / d * push; b.pos.z += dz / d * push; }
+    if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
   }
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);

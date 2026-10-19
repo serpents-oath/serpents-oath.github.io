@@ -386,7 +386,7 @@ export const SKILLS = Object.fromEntries([
   K('aegis', '#d8c8a0', '#5a3a22', 15, 7, null, 'charge', .6, 1, // no shield needed: Athena's shield of light goes before her (she starts with a two-handed spear)
     { he: 'הסתערות מגן', en: 'Shield Charge' },
     { he: 'הסתערות של 5 מטרים מאחורי מגן האור של אתנה: הודפת ומהממת את כל מי שבדרך.', en: "Rush 5 m behind Athena's shield of light, knocking back and stunning everything in your path." },
-    { he: 'הכוהנת במקדש אתנה', en: "The priestess at Athena's temple" },
+    { he: 'כוהני המקדשים מלמדים אותו, תמורת דרכמות', en: 'Temple priests teach it, for drachmas' },
     { power: 1.3, range: 5, stun: 1.4, knock: 1.8, width: 1.4 }),
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },
