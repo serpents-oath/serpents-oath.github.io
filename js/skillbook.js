@@ -1,5 +1,6 @@
-// The Serpent's Oath: the skill book (round 15). Fifty skills in five tiers of ten: the first fourteen live where they
-// always did (data in weapons.js SKILLS, casts in skills.js CAST); the other thirty-six live here, whole:
+// The Serpent's Oath: the skill book (round 15). Fifty skills in five tiers of ten (and three more in round 22: Charge,
+// Pegasus' Bound, Hades' Veil): the first fourteen live where they always did (data in weapons.js SKILLS, casts in
+// skills.js CAST); the rest live here, whole:
 //   BOOK       their data (merged into SKILLS by weapons.js; same fields as K() there)
 //   BOOK_DRAW  their 24 px icons (merged into SKILL_DRAW in weapons.js; d is a Px canvas, c the skill's colour)
 //   BOOK_CAST  their casts (merged into CAST in skills.js): (g, p, s, tgt) -> per-frame tick (dt, t 0..1)
@@ -15,7 +16,9 @@ const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const GRADES = [1, 6, 12, 18, 24];
 export const gradeOf = (unlock = 1) => GRADES.reduce((n, lv, i) => (unlock >= lv ? i + 1 : n), 1);
 // what the story itself hands V (a priestess, a god, a friend, Medusa): never sold in any shop
-export const STORY_GIFTS = ['aegis', 'whirl', 'fate', 'hellfire', 'gaze', 'wave', 'venomtrail'];
+// (round 22: the priestess now gives Pegasus' Bound, firstGift, so Athena's Shield Charge is taught in the temples like any
+// other; the Bound is taught there too, so a save past chapter 1 can still learn it)
+export const STORY_GIFTS = ['whirl', 'fate', 'hellfire', 'gaze', 'wave', 'venomtrail'];
 const SHOP = { he: 'כוהני המקדשים מלמדים אותו, תמורת דרכמות', en: 'Temple priests teach it, for drachmas' };
 
 // ---------------------------------------------------------------------------------------------
@@ -24,6 +27,16 @@ const SHOP = { he: 'כוהני המקדשים מלמדים אותו, תמורת 
 const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source: SHOP, ...extra });
 export const BOOK = [
   // ---- tier I (levels 1-5)
+  // round 22 (Roy): the weak first skill V buys with her own money in the town before the journey (story/shops tutorial)
+  K('charge', '#e8c890', '#3a2a18', 8, 6, null, 'charge', .55, 1,
+    { he: 'הסתערות', en: 'Charge' },
+    { he: 'ריצה קצרה של 4 מטרים קדימה: מי שעומד בדרך נדחף לאחור ונפגע קלות.', en: 'A short 4 m rush forward: whoever stands in the way is shoved back and lightly hurt.' },
+    { power: .7, range: 4, width: 1.2, knock: 1, stagger: .25 }),
+  // round 22 (Roy): a leap through a ring of wind, to get places faster; cheap, so it can be chained on the road
+  K('bound', '#bfe8ff', '#143048', 5, 1.2, null, 'dash', .55, 2,
+    { he: 'הזינוק של פגסוס', en: "Pegasus' Bound" },
+    { he: 'זינוק ארוך של 8 מטרים קדימה דרך טבעת של רוח. זול במאנה, ועוזר להתקדם מהר יותר בדרכים.', en: 'A long 8 m leap forward through a ring of wind. Cheap in mana, and it gets you down the road faster.' },
+    { range: 8, aim: .01, firstGift: true }), // firstGift: the priestess's gift from Athena in chapter 1 (story.js FIRST_GIFT; Athena tamed Pegasus)
   K('ember', '#ff8a3a', '#4a1a0c', 14, 6, null, 'gaze', .6, 2,
     { he: 'פרץ גחלים', en: 'Ember Burst' },
     { he: 'מניפה של גחלים לוחשות פורצת מכף היד: פוגעת בכל מי שבחרוט של 4.5 מטרים לפנייך ומשאירה אותם בוערים.', en: 'A fan of hissing embers bursts from your palm: it hits everyone in a 4.5 m cone ahead of you and leaves them burning.' },
@@ -53,6 +66,11 @@ export const BOOK = [
     { he: 'נשימת החורף', en: 'Winter Breath' },
     { he: 'נשיפה של כפור בחרוט של 7 מטרים: נזק וקור שמאט מאוד למשך 4 שניות, ומי שקרוב אלייך קופא לגמרי לרגע.', en: 'A breath of frost in a 7 m cone: damage and a chill that slows them hard for 4s, and whoever stands close freezes solid for a moment.' },
     { power: 1.2, range: 7, cone: 1.2, slow: .6, time: 4, freezeR: 3.5, freeze: 1.2 }),
+  // round 22 (Roy): see-through, and through walls, for six seconds (the world's colliders let her pass; see veilOn)
+  K('veil', '#a8b8f0', '#141a34', 24, 22, null, 'fog', .5, 9,
+    { he: 'הצעיף של האדס', en: "Hades' Veil" },
+    { he: 'את הופכת שקופה כמו צל של השאול: במשך 6 שניות את עוברת דרך קירות, גדרות וסלעים. כשהקסם נגמר את יוצאת למקום הפנוי הקרוב.', en: 'You turn see-through like a shade of the Underworld: for 6s you walk through walls, fences and rocks. When it ends you step out to the nearest open spot.' },
+    { time: 6, aim: .01 }),
   K('riposte', '#ffe6a0', '#3a2a10', 18, 9, 'shield', 'aegis', .9, 7,
     { he: 'מכת נגד', en: 'Riposte' },
     { he: 'את נועלת את המגן ושום מכה לא עוברת, ומיד עונה בחתך נגד חזק שמהמם את מי שלפנייך. דורש חרב או חנית עם מגן.', en: 'You lock your shield and nothing gets through, then answer at once with a hard counter-cut that stuns whoever is in front of you. Needs a sword or spear with a shield.' },
@@ -115,10 +133,11 @@ export const BOOK = [
     { he: 'גשם של חניתות', en: 'Rain of Spears' },
     { he: 'את מרימה את החנית לשמיים, ו־14 חניתות של אור יורדות על השטח שלפנייך. דורש חנית או רומח.', en: 'You raise your spear to the sky, and 14 spears of light rain down on the ground ahead of you. Needs a spear or a polearm.' },
     { power: .75, count: 14, radius: 5, hitR: 1.5, stun: .25, aim: 12 }),
+  // round 22 (Roy): "a ring of ice around you that every monster slides on, but not her" (the id stays for old saves)
   K('iceprison', '#b8ecff', '#0e2236', 48, 24, null, 'fate', .8, 22,
-    { he: 'כלא של קרח', en: 'Prison of Ice' },
-    { he: 'כל האויבים בטווח 7 מטרים קופאים בתוך גושי קרח למשך 3 שניות, וכשהקרח נשבר הוא פוגע בהם. בוסים רק מואטים.', en: 'Every foe within 7 m is frozen in a block of ice for 3s, and when the ice breaks it hurts them. Bosses are only slowed.' },
-    { power: 1.6, radius: 7, time: 3 }),
+    { he: 'טבעת של קרח', en: 'Ring of Ice' },
+    { he: 'טבעת של קרח מתפשטת סביבך עד 7 מטרים: מי שעליה נפגע וקופא לרגע, ובמשך 8 שניות כל המפלצות מחליקות עליה בלי שליטה. את לא מחליקה.', en: 'A ring of ice spreads 7 m around you: whoever is on it is hurt and frozen for a moment, and for 8s every monster on it slides helplessly. You don\'t.' },
+    { power: 1.6, radius: 7, time: 8, freeze: 1 }),
   K('thousand', '#f0e8ff', '#22183a', 44, 16, 'dual', 'flurry', 1.4, 23,
     { he: 'אלף חתכים', en: 'A Thousand Cuts' },
     { he: 'את מהבהבת מאויב לאויב, עד שישה בטווח 9 מטרים, ומכה כל אחד פעמיים, ואף אחד לא מספיק לגעת בך. דורש זוג להבים.', en: 'You flicker between up to six foes within 9 m and strike each one twice, and nobody gets a touch on you. Needs a pair of blades.' },
@@ -505,10 +524,251 @@ function giantBlade(fx, p, r, arc, sweep, facing) {
   });
 }
 
+// Pegasus' Bound: an upright ring of wind facing her line, spinning, that she leaps through
+function hoop(fx, c, facing, life) {
+  const grp = new THREE.Group(), a = mesh(ringG(), glow('#d8f4ff', .85, false), grp), b = mesh(ringG(), glow('#ffffff', .9), grp); // (not additive: it must read over pale sand too)
+  grp.position.copy(c); grp.rotation.y = facing; b.scale.setScalar(.8);
+  for (let i = 0; i < 10; i++) { const ang = i / 10 * PI * 2; fx.g.fx?.spawn(V3(c.x + Math.cos(ang) * Math.cos(facing) * 1.1, c.y + Math.sin(ang) * 1.1, c.z - Math.cos(ang) * Math.sin(facing) * 1.1), 1, { colors: ['#ffffff', '#bfe8ff'], speed: .6, gravity: 0, life: .4, size: .1 }); }
+  return fx.add(grp, life, (e, k) => {
+    const sc = .5 + .7 * Math.min(1, k * 4); a.scale.setScalar(sc * 1.15); b.scale.setScalar(sc * .9); a.rotation.z = e.t * 9; b.rotation.z = -e.t * 12;
+    a.material.opacity = .85 * (1 - k); b.material.opacity = .9 * (1 - k) * (1 - k);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// round 22 (Roy): lasting effects on the world, ticked by SkillFx.update (tickWorld) and undone by SkillFx.clear (clearWorld)
+//   fx.sheets   Ring of Ice sheets {x, z, r, until}: monsters on them slide (their moveBy is caught and turned into a glide)
+//   fx.veil     Hades' Veil {p, until, ...}: her materials swapped for see-through twins, her moveBy without colliders
+// Both work on instance overrides of moveBy (Actor.moveBy in entities.js stays as it is), removed the moment they end.
+// ---------------------------------------------------------------------------------------------
+export function tickWorld(fx, dt) { tickIce(fx, dt); tickVeil(fx, dt); }
+export function clearWorld(fx) {
+  for (const e of fx.sliders || []) unslide(e);
+  fx.sliders = new Set(); fx.sheets = [];
+  if (fx.veil) veilOff(fx, true);
+}
+
+// ---- Ring of Ice: the sheet, a terrain-hugging ring (a hole where she stood, pale ice, white cracks, a bright rim)
+let ICE_TEX = null;
+function iceTex() {
+  if (ICE_TEX) return ICE_TEX;
+  const n = 64, cv = document.createElement('canvas'); cv.width = cv.height = n; const x = cv.getContext('2d');
+  x.fillStyle = '#bfe6fa'; x.fillRect(0, 0, n, n);
+  let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 260; i++) { x.fillStyle = rnd() < .5 ? '#d8f2ff' : '#a8d8f0'; x.fillRect(Math.floor(rnd() * n), Math.floor(rnd() * n), 2, 1); }
+  x.fillStyle = '#ffffff';
+  for (let k = 0; k < 9; k++) { // cracks running out from the middle
+    let px = n / 2, py = n / 2, a = k / 9 * PI * 2 + rnd() * .5;
+    for (let j = 0; j < 40; j++) { a += (rnd() - .5) * .7; px += Math.cos(a); py += Math.sin(a); if (px < 0 || py < 0 || px >= n || py >= n) break; x.fillRect(Math.floor(px), Math.floor(py), 1, 1); }
+  }
+  for (let i = 0; i < 30; i++) x.fillRect(Math.floor(rnd() * n), Math.floor(rnd() * n), 1, 1);
+  ICE_TEX = new THREE.CanvasTexture(cv); ICE_TEX.magFilter = ICE_TEX.minFilter = THREE.NearestFilter; ICE_TEX.generateMipmaps = false;
+  return ICE_TEX;
+}
+function iceSheet(fx, c, r, life) {
+  const g = fx.g, S = { x: c.x, z: c.z, r, until: fx.now() + life };
+  (fx.sheets || (fx.sheets = [])).push(S);
+  const grp = new THREE.Group(), y0 = ground(g, c.x, c.z); grp.position.set(c.x, y0, c.z);
+  // the ring follows the ground under every vertex, so a slope doesn't swallow half of it
+  const gm = new THREE.RingGeometry(.9, r, 48, 8).rotateX(-PI / 2); gm.userData.own = true;
+  const pos = gm.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, ground(g, c.x + pos.getX(i), c.z + pos.getZ(i)) - y0 + .07);
+  const m = new THREE.MeshBasicMaterial({ map: iceTex(), color: '#ffffff', transparent: true, opacity: .62, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  m.userData.own = true;
+  const sheet = mesh(gm, m, grp);
+  const rimG = new THREE.RingGeometry(r - .35, r, 48, 1).rotateX(-PI / 2); rimG.userData.own = true;
+  const rp = rimG.attributes.position; for (let i = 0; i < rp.count; i++) rp.setY(i, ground(g, c.x + rp.getX(i), c.z + rp.getZ(i)) - y0 + .09);
+  const rim = mesh(rimG, glow('#e8f8ff', .8), grp);
+  fx.add(grp, life, (e, k) => {
+    const f = Math.min(1, e.t * 4) * Math.min(1, (life - e.t) / .8);
+    m.opacity = .62 * f; rim.material.opacity = (.55 + Math.sin(e.t * 3) * .2) * f;
+    if (Math.random() < .25) { const a = Math.random() * PI * 2, d = 1 + Math.random() * (r - 1), px = c.x + Math.sin(a) * d, pz = c.z + Math.cos(a) * d; g.fx?.spawn(V3(px, ground(g, px, pz) + .15, pz), 1, { colors: ['#ffffff', '#e8f8ff'], speed: .2, gravity: -.4, life: .5, size: .08 }); }
+    if (k > .97 && !e.done) { e.done = true; sfxo('break', { vol: .35 }); }
+  });
+  void sheet;
+  return S;
+}
+// a monster steps on: its moveBy only gathers where it wants to go; tickIce turns that into a glide with little grip
+function slideOn(fx, e) {
+  const base = e.moveBy; // the class's own (Enemy.moveBy) or whatever override it already wore
+  e._ice = { vx: 0, vz: 0, wx: 0, wz: 0, fresh: true, base, ph: Math.random() * 6 };
+  e.moveBy = function (dx, dz) { const I = this._ice; if (!I || I.raw) return base.call(this, dx, dz); I.wx += dx; I.wz += dz; return true; }; // (raw: tickIce's own glide, whose long strides Actor.moveBy splits through this.moveBy)
+  fx.sliders.add(e);
+}
+function unslide(e) {
+  if (!e._ice) return;
+  const I = e._ice; delete e.moveBy; if (e.moveBy !== I.base) e.moveBy = I.base; // back to the prototype's (or the earlier override)
+  e._ice = null; if (e.rig?.root) e.rig.root.rotation.z = 0;
+}
+function tickIce(fx, dt) {
+  const g = fx.g, now = fx.now(), S = fx.sheets || (fx.sheets = []), L = fx.sliders || (fx.sliders = new Set());
+  for (let i = S.length - 1; i >= 0; i--) if (S[i].until <= now) S.splice(i, 1);
+  if (!S.length && !L.size) return;
+  if (dt <= 0) return;
+  const onIce = (e) => S.some((s) => Math.hypot(e.pos.x - s.x, e.pos.z - s.z) < s.r + (e.radius || .5) * .5);
+  for (const e of g.enemies || []) if (!e.dead && !e.flying && !e._ice && onIce(e)) slideOn(fx, e);
+  for (const e of [...L]) {
+    const I = e._ice;
+    if (!I || e.dead || !g.enemies.includes(e)) { unslide(e); L.delete(e); continue; }
+    const on = onIce(e), heavy = e.T?.boss || e.T?.heavy;
+    // what it tried to do this frame (its own steps and its knock) is the speed it wants; on ice it gets there slowly
+    let wx = I.wx / dt, wz = I.wz / dt; I.wx = I.wz = 0;
+    const kn = e.knock; if (kn && kn.lengthSq() > .01) { I.vx += kn.x * (heavy ? .4 : .9); I.vz += kn.z * (heavy ? .4 : .9); kn.set(0, 0, 0); wx = I.vx; wz = I.vz; } // a blow sends it skating
+    const grip = heavy ? 1.6 : .8, k = I.fresh ? 1 : 1 - Math.exp(-grip * dt); I.fresh = false;
+    I.vx += (wx - I.vx) * k; I.vz += (wz - I.vz) * k;
+    const sp = Math.hypot(I.vx, I.vz), cap = 10; if (sp > cap) { I.vx *= cap / sp; I.vz *= cap / sp; }
+    I.raw = true; const ok = sp < .02 || I.base.call(e, I.vx * dt, I.vz * dt); I.raw = false;
+    if (!ok) { I.vx *= -.3; I.vz *= -.3; } // a wall: it bumps off (moveBy keeps it out)
+    // arms out, swaying: the more its feet disagree with where it is going, the wilder
+    const slip = Math.min(1, Math.hypot(wx - I.vx, wz - I.vz) / 4 + sp / 12);
+    I.ph += dt * 11; if (e.rig?.root) e.rig.root.rotation.z = on ? Math.sin(I.ph) * .16 * slip : 0;
+    if (on && sp > 1.5 && Math.random() < .3) g.fx?.spawn(V3(e.pos.x, e.pos.y + .08, e.pos.z), 1, { colors: ['#ffffff', '#d8f2ff'], speed: .8, gravity: 2, life: .35, size: .09 });
+    if (!on) { e.knock?.set((I.vx - wx) * .6, 0, (I.vz - wz) * .6); unslide(e); L.delete(e); } // off the edge: grip again, what was left of the skid goes on a moment
+  }
+}
+
+// ---- Hades' Veil: see-through, and the colliders (walls, fences, rocks, trees) let her pass. The world's other rules
+// still hold (deep sea, cliffs too steep, the edge of the map, a cave's or a room's own walls: World.walkable), so she
+// never ends up in the void. When it runs out (or the scene changes) she is put on the nearest open spot.
+const GHOSTS = new WeakMap();
+const VEIL_TINT = new THREE.Color('#a8bcff');
+function ghostOf(m) {
+  if (!m || m.userData?.veil) return m;
+  let c = GHOSTS.get(m);
+  if (!c) {
+    c = m.clone(); c.transparent = true; c.opacity = .36; c.depthWrite = false; c.depthTest = false; // she shows through the wall she is in
+    if (c.color) c.color.lerp(VEIL_TINT, .35);
+    if (c.emissive) c.emissive.set('#1c2650');
+    c.userData = { ...c.userData, veil: true }; GHOSTS.set(m, c);
+  }
+  return c;
+}
+const isGhost = (m) => (Array.isArray(m) ? m.some((x) => x?.userData?.veil) : !!m?.userData?.veil);
+// her moveBy while veiled: Actor.moveBy without the push out of the colliders. A wall that stands on a step of the
+// ground (a terrace, a city wall on its bank) is a step too steep to walk, so inside a collider the climb rule is waived
+// (STEEP); everywhere else the slopes, the deep water and the edges hold as ever
+const STEEP = { climb: 99, flying: false, noTown: false };
+function phaseMove(dx, dz) {
+  const n = Math.ceil(Math.hypot(dx, dz) / .6);
+  if (n > 1) { let ok = false; for (let i = 0; i < n; i++) ok = phaseMove.call(this, dx / n, dz / n) || ok; return ok; }
+  const w = this.g.world, C = w.collide, ox = this.pos.x, oz = this.pos.z; let nx = ox + dx, nz = oz + dz;
+  STEEP.g = this.g; STEEP.wade = this.wade;
+  const can = (x, z) => w.walkable(this, ox, oz, x, z) || (!!C && (C.blocked(x, z, .3) || C.blocked(ox, oz, .3)) && w.walkable(STEEP, ox, oz, x, z));
+  if (!can(nx, nz)) {
+    if (Math.abs(dx) > 1e-5 && can(nx, oz)) nz = oz;
+    else if (Math.abs(dz) > 1e-5 && can(ox, nz)) nx = ox;
+    else return false;
+  }
+  this.pos.x = nx; this.pos.z = nz;
+  if (!this.flying) this.pos.y = w.ground(nx, nz);
+  return true;
+}
+export function veilOn(g, p, time) {
+  const fx = g.skillFx; if (!fx || !p) return;
+  if (fx.veil) { fx.veil.until = fx.now() + time; return; }
+  fx.veil = { p, until: fx.now() + time, orig: new Map(), hid: new Set(), shadow: new Set(), mats: new Set(), mote: 0 };
+  if (p.moveBy !== phaseMove) { fx.veil.own = Object.prototype.hasOwnProperty.call(p, 'moveBy') ? p.moveBy : null; p.moveBy = phaseMove; }
+  p.veiled = true; g.playerVeiled = true; // (for anyone who wants to know: the camera, monsters, a scene)
+  tickVeil(fx, 0);
+}
+function tickVeil(fx, dt) {
+  const V = fx.veil; if (!V) return;
+  const p = V.p, now = fx.now(), left = V.until - now;
+  if (left <= 0 || p.dead || !p.rig) { veilOff(fx); return; }
+  p.rig.root.traverse((o) => {
+    if (!o.isMesh || o.userData.fx) return;
+    if (o.userData.outline && !o.userData.hd) { if (o.visible) { o.visible = false; V.hid.add(o); } return; } // no ink line round a ghost
+    if (o.castShadow) { o.castShadow = false; V.shadow.add(o); }
+    const m = o.material; if (!m || isGhost(m)) return;
+    V.orig.set(o, m); o.material = Array.isArray(m) ? m.map(ghostOf) : ghostOf(m);
+    for (const x of Array.isArray(o.material) ? o.material : [o.material]) V.mats.add(x);
+  });
+  // the last second and a half it flickers, so she knows to get out of the wall
+  const op = left < 1.5 ? (Math.floor(left * 8) % 2 ? .62 : .3) : .34 + Math.sin(now * 5) * .04;
+  for (const m of V.mats) m.opacity = op;
+  if ((V.mote -= dt) <= 0) { V.mote = .07; fx.g.fx?.spawn(V3(p.pos.x + (Math.random() - .5) * .6, p.pos.y + .3 + Math.random() * 1.4, p.pos.z + (Math.random() - .5) * .6), 1, { colors: ['#2a2c40', '#4a4f78', '#a8b8f0'], speed: .3, gravity: -1.4, life: .6, size: .09 }); }
+}
+function veilOff(fx, quiet) {
+  const V = fx.veil; if (!V) return; fx.veil = null;
+  const p = V.p, g = fx.g;
+  for (const [o, m] of V.orig) if (isGhost(o.material)) o.material = m;
+  for (const o of V.hid) o.visible = true;
+  for (const o of V.shadow) o.castShadow = true;
+  if (p.moveBy === phaseMove) { delete p.moveBy; if (V.own) p.moveBy = V.own; }
+  p.veiled = false; g.playerVeiled = false;
+  if (!p.dead && g.world) unstick(g, p);
+  if (!quiet) { g.skillFx?.ring(p.pos, { r0: .3, r1: 1.8, color: '#a8b8f0', life: .35 }); sfxo('fog_burst', { vol: .5 }); }
+}
+// she must never be left inside a wall: if a collider holds her, step out to the nearest open spot (rings outward)
+function unstick(g, p) {
+  const w = g.world, C = w.collide, r = (p.radius || .45) + .05;
+  const free = (x, z) => !C?.blocked(x, z, r) && w.walkable(p, x, z, x, z);
+  let x = p.pos.x, z = p.pos.z;
+  if (!free(x, z)) {
+    let best = null;
+    for (let d = .25; d < 16 && !best; d += .25) {
+      const n = Math.max(12, Math.ceil(d * PI * 2 / .3));
+      let bd = 1e9;
+      for (let i = 0; i < n; i++) { const a = i / n * PI * 2, qx = x + Math.sin(a) * d, qz = z + Math.cos(a) * d; if (free(qx, qz)) { const k = Math.abs(ground(g, qx, qz) - p.pos.y); if (k < bd) { bd = k; best = [qx, qz]; } } } // of the spots this far out, the one level with her
+    }
+    if (best) { x = best[0]; z = best[1]; }
+  }
+  p.pos.x = x; p.pos.z = z; p.pos.y = w.ground(x, z);
+  w.resolve(p.pos, p.radius); // (also tells the colliders where she now stands, collide.js LAST)
+  p.sync?.();
+}
+
 // ---------------------------------------------------------------------------------------------
 // casts: each returns the tick (dt, t) the Player calls while the skill plays
 // ---------------------------------------------------------------------------------------------
 export const BOOK_CAST = {
+  // Charge (round 22): the plain rush she can afford before the journey: 4 m shoulder first, a shove, a light blow
+  charge(g, p, s) {
+    const hit = new Set(); let moved = 0, stopped = false;
+    p.inv = Math.max(p.inv || 0, s.dur * .5);
+    return (dt, t) => {
+      if (t < .12 || t > .8 || stopped || moved >= s.range) return;
+      const [x, z] = fwd(p), st = Math.min(s.range - moved, s.range / (s.dur * .68) * dt);
+      if (!p.moveBy(x * st, z * st)) stopped = true; moved += st;
+      if (Math.random() < .7) g.fx.spawn(V3(p.pos.x - x * .4, p.pos.y + .1, p.pos.z - z * .4), 2, { colors: ['#c8b090', '#a08060', '#e8d8b8'], speed: 1.8, gravity: 2, life: .45, size: .15 });
+      for (const e of foes(g, p.pos.x + x * .7, p.pos.z + z * .7, s.width)) {
+        if (hit.has(e)) continue; hit.add(e);
+        g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'bash' });
+        g.shake(.12); g.hitstop(.04);
+      }
+    };
+  },
+  // Pegasus' Bound (round 22): a ring of wind opens ahead, she leaps 8 m through it and lands light (walls still stop her)
+  bound(g, p, s) {
+    const fx = g.skillFx, [x, z] = fwd(p), far = s.range, c0 = p.pos.clone(); let moved = 0, landed = false, gh = 0;
+    p.inv = Math.max(p.inv || 0, s.dur * .6);
+    hoop(fx, V3(c0.x + x * 2.6, ground(g, c0.x + x * 2.6, c0.z + z * 2.6) + 1.3, c0.z + z * 2.6), p.facing, .7);
+    fx.ring(c0, { r0: .3, r1: 1.8, color: '#bfe8ff', life: .35 });
+    return (dt, t) => {
+      if (t > .08 && t < .72 && moved < far) {
+        const u0 = (t - .08) / .64, st = Math.min(far - moved, far / (s.dur * .64) * dt * (1.25 - .5 * u0)); // fast off the ground, easing in to land
+        if (!p.moveBy(x * st, z * st)) moved = far; else moved += st;
+        p.lift = Math.sin(Math.min(1, u0) * PI) * 1.3;
+        if (t > .14 + gh * .16 && gh < 3) { gh++; fx.ghost(p.rig, '#bfe8ff', .28); }
+        if (Math.random() < .6) g.fx.spawn(V3(p.pos.x, p.pos.y + p.lift + .8, p.pos.z), 1, { colors: ['#e8f8ff', '#bfe8ff'], speed: .8, gravity: 0, life: .35, size: .1 });
+      }
+      if (!landed && t >= .74) {
+        landed = true; p.lift = 0;
+        fx.ring(p.pos, { r0: .3, r1: 2.2, color: '#e8f8ff', life: .4 }); fx.ring(p.pos, { r0: .2, r1: 1.4, color: '#bfe8ff', life: .3 });
+        g.fx.spawn(V3(p.pos.x, p.pos.y + .1, p.pos.z), 8, { colors: ['#e8dcc8', '#c8b8a0'], speed: 2.4, gravity: 3, life: .4, size: .13, spread: .4 });
+      }
+      if (t >= .99) p.lift = 0;
+    };
+  },
+  // Hades' Veil (round 22): she fades to a see-through shade and walls stop holding her, for s.time seconds (veilOn)
+  veil(g, p, s) {
+    return once(.3, () => {
+      veilOn(g, p, s.time);
+      g.skillFx.ring(p.pos, { r0: 2.2, r1: .3, color: '#a8b8f0', life: .45 });
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1, p.pos.z), 22, { colors: ['#2a2c40', '#4a4f78', '#a8b8f0', '#e8ecff'], speed: 2.4, gravity: -1, life: .7, size: .14, spread: .6 });
+      g.flash?.(.06, '#a8b8f0');
+    });
+  },
   // Ember Burst: a cone of embers from the palm, everyone in it burns
   ember(g, p, s) {
     const fx = g.skillFx; let fired = false;
@@ -849,14 +1109,15 @@ export const BOOK_CAST = {
       });
     });
   },
-  // Prison of Ice: everyone around frozen in ice; the ice shatters with a blow of its own
+  // Ring of Ice (round 22, Roy; it was the Prison of Ice): a sheet of ice spreads round her and stays; whoever stands on
+  // it is hurt and frozen for a moment, then every monster on it slides (iceSheet / tickIce), while she walks as ever
   iceprison(g, p, s) {
     return once(.5, () => {
-      const fx = g.skillFx, list = foes(g, p.pos.x, p.pos.z, s.radius);
-      fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#b8ecff', life: .5 }); fx.ring(p.pos, { r0: .4, r1: s.radius * .8, color: '#ffffff', life: .4 });
-      for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, c = V3(p.pos.x + Math.sin(a) * s.radius * .85, 0, p.pos.z + Math.cos(a) * s.radius * .85); c.y = ground(g, c.x, c.z); const sp = spike(fx, c, .9); sp.obj.traverse((o) => { if (o.material) o.material.color.set(i % 2 ? '#bfe8ff' : '#e8f8ff'); }); }
-      for (const e of list) freeze(g, e, s.time);
-      fx.after(s.time, () => { for (const e of list) if (alive(e)) { g.hitEnemy(e, s.power, true, p.pos, { magic: true, knock: .6, snd: 'magic', el: 'frost' }); g.fx.spawn(topOf(e), 12, { colors: ['#ffffff', '#bfe8ff'], speed: 5, life: .5, gravity: 9 }); } });
+      const fx = g.skillFx, c = p.pos.clone();
+      iceSheet(fx, c, s.radius, s.time);
+      fx.ring(c, { r0: .5, r1: s.radius, color: '#b8ecff', life: .5 }); fx.ring(c, { r0: .4, r1: s.radius * .8, color: '#ffffff', life: .4 });
+      for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, q = V3(c.x + Math.sin(a) * s.radius * .95, 0, c.z + Math.cos(a) * s.radius * .95); q.y = ground(g, q.x, q.z); const sp = spike(fx, q, .7); sp.obj.traverse((o) => { if (o.material) o.material.color.set(i % 2 ? '#bfe8ff' : '#e8f8ff'); }); }
+      for (const e of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(e, s.power, true, c, { magic: true, knock: 0, snd: 'magic', el: 'frost' }); freeze(g, e, s.freeze); } // (no knock: they stay on the ice)
       g.flash?.(.1, '#e0f4ff'); g.shake(.2);
     });
   },
@@ -1069,6 +1330,9 @@ export const BOOK_CAST = {
 // phase sounds: [t (0..1 of the cast), sfx name, opts] (see PHASE_SND in skills.js)
 const each = (n, at, name) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1 }]);
 export const BOOK_SND = {
+  charge: () => [[0, 'dash_start', { vol: .8 }], [.12, 'aegis_rush', { vol: .6 }]],
+  bound: () => [[0, 'dash_start', { vol: .6 }], [.08, 'dash_zip', { vol: .8 }], [.74, 'dash_stop', { vol: .7 }]],
+  veil: () => [[0, 'fog_gather', { vol: .7 }], [.28, 'ward_drain', { vol: .6 }], [.3, 'fog_burst', { vol: .5 }]],
   ember: () => [[0, 'fire_conjure', { vol: .7 }], [.38, 'fire_launch'], [.42, 'fire']],
   pierce: () => [[0, 'dash_start'], [.3, 'spear_thrust'], [.34, 'wh_spear', { vol: 1.2 }]],
   fangs: () => [[.22, 'dual_swing'], [.52, 'dual_swing'], [.56, 'proc_poison']],
@@ -1118,6 +1382,24 @@ const spearPx = (d, x0, y0, x1, y1, shaft, tip) => { d.line(x0, y0, x1, y1, shaf
 const snowflake = (d, cx, cy, r, c) => { for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; d.line(cx, cy, x, y, c); const bx = cx + Math.cos(a) * r * .6, by = cy + Math.sin(a) * r * .6; d.line(bx, by, bx + Math.cos(a + .8) * r * .3, by + Math.sin(a + .8) * r * .3, c); d.line(bx, by, bx + Math.cos(a - .8) * r * .3, by + Math.sin(a - .8) * r * .3, c); } d.disk(cx, cy, 1.2, '#ffffff'); };
 const roundShield = (d, cx, cy, r, c) => { d.disk(cx, cy, r, shade(c, .55)); d.disk(cx, cy, r - 1, c); d.ring(cx, cy, r - 1, shade(c, 1.35), PI * 1.1, PI * 1.7); d.disk(cx, cy, 1.4, shade(c, 1.5)); };
 export const BOOK_DRAW = {
+  charge(d, c) { // two bold chevrons rushing right, speed lines and a kick of dust behind
+    for (const [y, x0, x1] of [[6, 1, 6], [12, 1, 4], [18, 1, 6]]) d.line(x0, y, x1, y, '#fff2d8');
+    for (const [x, k] of [[7, .8], [13, 1.15]]) d.poly([[x, 3], [x + 4, 3], [x + 10, 12], [x + 4, 21], [x, 21], [x + 6, 12]], shade(c, k));
+    d.line(17.5, 4, 22.5, 11, '#ffffff');
+    for (const [x, y, r] of [[4, 21, 1.8], [2, 19, 1.2], [7, 22, 1.2]]) d.disk(x, y, r, '#a89070');
+  },
+  bound(d, c) { // a leap arcing through an upright ring of wind
+    for (let a = 0; a < PI * 2; a += .06) d.disk(12 + Math.cos(a) * 4, 10 + Math.sin(a) * 7, .75, shade(c, .75));
+    for (let t = 0; t <= 1; t += .03) { const x = 2 + t * 20, y = 21 - Math.sin(t * PI) * 11; if (t > .1) d.disk(x, y, .7, t < .55 ? c : '#ffffff'); }
+    for (let a = -PI / 2; a < PI / 2; a += .06) d.disk(12 + Math.cos(a) * 4, 10 + Math.sin(a) * 7, .75, '#ffffff'); // the ring's near side, in front of the arc
+    d.poly([[22, 20], [18, 17], [20, 17.5], [18.5, 15], [23, 18.5]], '#ffffff');
+  },
+  veil(d, c) { // a pale figure half through a stone wall
+    d.rect(11, 2, 6, 20, '#6a645a'); for (const y of [5, 9, 13, 17]) d.line(11, y, 16, y, '#4a463e'); for (const [x, y] of [[13, 3], [14, 7], [13, 11], [14, 15], [13, 19]]) d.line(x, y, x, y + 1, '#4a463e');
+    d.disk(8, 6, 2.4, shade(c, 1.2)); d.poly([[5, 9], [11, 9], [12, 21], [3, 21]], c); d.poly([[6, 10], [10, 10], [10.5, 20], [5, 20]], shade(c, 1.25));
+    d.disk(18, 6, 2.4, shade(c, .7)); d.poly([[16, 9], [20, 9], [22, 21], [16, 21]], shade(c, .6)); d.p(7, 6, '#1a1a2a'); d.p(9, 6, '#1a1a2a');
+    for (const [x, y] of [[2, 4], [4, 13], [21, 3], [22, 12]]) d.p(x, y, '#ffffff');
+  },
   ember(d, c) { // a palm throwing a fan of embers
     d.disk(6, 18, 3.2, '#e8b890'); d.rect(3, 19, 4, 4, '#d8a880'); d.p(5, 16, '#f8d8b8');
     for (const [x, y, r, k] of [[11, 13, 2.4, 1], [15, 9, 2.8, 1.1], [18, 15, 2.2, .9], [19, 5, 1.8, 1.2], [21, 11, 1.6, 1.3], [13, 19, 1.4, .8]]) { d.disk(x, y, r, shade(c, k)); d.disk(x - .4, y - .4, r * .5, '#ffe08a'); }
@@ -1224,10 +1506,10 @@ export const BOOK_DRAW = {
     for (const [x, y] of [[4, 2], [10, 5], [16, 1], [19, 8], [7, 10]]) spearPx(d, x, y, x + 3, y + 8, '#c8a060', c);
     d.rect(1, 21, 22, 2, '#5a4a3a'); for (const x of [8, 14, 20]) d.p(x, 20, '#fff2c0');
   },
-  iceprison(d, c) { // a block of ice with a figure inside
-    d.poly([[6, 3], [18, 3], [21, 8], [21, 20], [18, 22], [6, 22], [3, 20], [3, 8]], shade(c, .75)); d.poly([[7, 5], [17, 5], [19, 9], [19, 19], [7, 20], [5, 9]], c);
-    d.disk(12, 9, 2, shade(c, .55)); d.rect(10, 11, 4, 6, shade(c, .55)); d.line(10, 17, 9, 20, shade(c, .55)); d.line(14, 17, 15, 20, shade(c, .55));
-    d.line(7, 6, 10, 6, '#ffffff'); d.line(6, 8, 6, 12, '#ffffff'); d.line(18, 14, 18, 18, '#ffffff');
+  iceprison(d, c) { // a ring of ice on the ground, seen from above, a little figure skidding across it
+    d.disk(12, 12, 10, shade(c, .6)); d.disk(12, 12, 9, c); d.disk(12, 12, 4, '#3a2a1a'); d.disk(12, 12, 3, '#5a4a32');
+    d.ring(12, 12, 9, '#ffffff', PI * 1.05, PI * 1.6); for (const [x0, y0, x1, y1] of [[16, 9, 20, 6], [7, 15, 4, 18], [15, 16, 18, 20]]) d.line(x0, y0, x1, y1, '#ffffff');
+    for (const [x0, y0, x1, y1] of [[17, 13, 20, 16], [16, 15, 19, 18]]) d.line(x0, y0, x1, y1, shade(c, 1.45)); // skid marks
   },
   thousand(d, c) { // many crossing cuts
     for (const [x0, y0, x1, y1] of [[2, 4, 20, 18], [4, 20, 21, 3], [2, 12, 22, 11], [11, 2, 13, 22], [3, 8, 19, 22], [5, 16, 22, 7]]) { d.line(x0, y0, x1, y1, shade(c, .7)); }
