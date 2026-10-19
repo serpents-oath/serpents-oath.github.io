@@ -7,6 +7,7 @@ import * as I18N from './i18n.js';
 import { input, consume } from './input.js';
 import { audio } from './audio.js';
 import { CRIT_BASE } from './weapons.js';
+import { save, localLoad } from './save.js';
 
 const LANGV = () => I18N.LANG;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -173,6 +174,21 @@ const SPR = {
     '..kGgk..',
     '..kggk..',
     '..kkkk..',
+  ],
+  // round 22 (Roy): a quest V can take (the "!" above is now one under way)
+  qmark: [
+    '..kkkkkk..',
+    '.kYGGGGgk.',
+    'kYGgkkkGgk',
+    'kGgk..kGgk',
+    '.kk..kGGgk',
+    '....kGGgk.',
+    '...kGGgk..',
+    '...kGgk...',
+    '....kk....',
+    '...kkkk...',
+    '...kGgk...',
+    '...kkkk...',
   ],
   waystone: [
     '....kkkk....',
@@ -720,6 +736,27 @@ function parchTex(S = 64) {
 }
 
 const ART = { size: {}, url: {}, cnv: {}, tex: null };
+const QYEL = { Y: '#fffbd0', G: '#ffe14a', g: '#e0a81c' }, QDIM = { Y: '#e4ded0', G: '#aaa395', g: '#77715f', k: '#2a221a' };
+// 3x5 pixel digits for the level on a grey quest mark
+const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
+// the mark over a quest-giver's head in the world (quests.js draws it on a sprite): '?', '!' or 'lock' (a grey '?' over
+// a small dark plate with the quest's level). One pixel per texel, a 1px ink rim all round.
+const signCache = new Map();
+export function questSignArt(kind, lvl = 0) {
+  const key = kind + ':' + lvl; if (signCache.has(key)) return signCache.get(key);
+  const rows = kind === '!' ? SPR.quest : SPR.qmark, pal = { ...PAL, ...(kind === 'lock' ? QDIM : QYEL) };
+  const num = kind === 'lock' && lvl ? String(lvl) : '', nw = num.length * 4 - 1;
+  const W = Math.max(rows[0].length, num ? nw + 4 : 0) + 2, H = rows.length + (num ? 9 : 0) + 2;
+  const c = cnv(W, H), x = c.getContext('2d'), ox = Math.round((W - rows[0].length) / 2);
+  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const col = pal[r[i]]; if (col) { x.fillStyle = col; x.fillRect(ox + i, 1 + j, 1, 1); } } });
+  if (num) {
+    const py = rows.length + 2, px = Math.round((W - nw - 4) / 2);
+    x.fillStyle = '#1a110b'; x.fillRect(px, py, nw + 4, 9); x.fillStyle = '#3a2416'; x.fillRect(px + 1, py + 1, nw + 2, 7);
+    x.fillStyle = '#efe6cf';
+    [...num].forEach((d, k) => { const m = DIG[+d]; for (let b = 0; b < 15; b++) if (m[b] === '1') x.fillRect(px + 2 + k * 4 + (b % 3), py + 2 + ((b / 3) | 0), 1, 1); });
+  }
+  signCache.set(key, c); return c;
+}
 function installArt() {
   if (ART.ready) return ART;
   // Silkscreen: crisp pixel digits/labels. Added here when the page did not load it already.
@@ -753,6 +790,8 @@ function installArt() {
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
   set('pi-home', sprite(SPR.village, { r: '#2fc0ac', R: '#0f5249', b: '#c8322f' }));
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
+  // the quest marks are yellow (round 22, Roy): '?' to take, '!' under way, a grey '?' while the quest is above V's level
+  set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
   set('pi-shield', ringSprite(12, { band: 2, fill: (dx, dy, d) => ((dx + 1.2) * (dx + 1.2) + dy * dy < 7 && !((dx - 0.3) * (dx - 0.3) + dy * dy < 4) ? '#d6dae2' : '#33404d') }));
   set('pi-emblem', sprite(SPR.emblem));
   set('pi-gstar', sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }));
@@ -803,7 +842,7 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 // map marker kinds -> sprite. Places (city/town/village/landmark/home/story) are always drawn, even under fog.
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
-  quest: 'quest', portal: 'portal', dock: 'dock', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
+  quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', // the town trades (shops.js)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
 };
@@ -875,6 +914,10 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
 }
 // anything that may be a {he,en} object, a NAMES key, or plain text
 const label = (o) => (o == null ? '' : t(o));
+
+// the one UI (createUI): `tip` is also a module export so a file that never sees `g` can ask for a hint
+let uiRef = null;
+export const tip = (key, text) => uiRef?.tip?.(key, text) ?? false;
 
 // =====================================================================================
 export function createUI(root) {
@@ -1036,26 +1079,39 @@ export function createUI(root) {
   let trackerList = null, trackerKey = '';
   // every open side quest, newest-tracked first. Tapping a quest points the arrow at its next step; the small
   // button under it points the arrow back at the one who sent V, so she always knows where to collect the reward.
-  let tkOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches; // folded on phones until opened
+  // round 22 (Roy): the quest panel is a short list of what each quest needs (every step: done ticked, the current one
+  // with its count, the ones ahead greyed); folded or open is kept in the save (and this browser), so it stays as she left it
+  let tkOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches, tkRead = false; // folded on phones until opened
   try { const v = localStorage.getItem('so_tk'); if (v) tkOpen = v === '1'; } catch (e) { /* storage blocked */ }
+  const tkLoad = () => { if (tkRead) return; tkRead = true; const v = localLoad().tkOpen; if (typeof v === 'boolean') tkOpen = v; };
+  const stepHtml = (st) => `<li class="${st.done ? 'ok' : st.cur ? 'cur' : 'next'}"><i aria-hidden="true"></i><span>${tx(st.text)}</span>${st.progress != null && !st.done ? `<em>${esc(st.progress)}</em>` : ''}</li>`;
   function renderTracker(list, force) {
-    const key = JSON.stringify([tkOpen, (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver])]);
+    if (list?.length) tkLoad();
+    const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
     if (!force && key === trackerKey) return; trackerKey = key;
     if (!list || !list.length) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
+    const first = tracker.classList.contains('hidden');
     tracker.classList.remove('hidden'); tracker.classList.toggle('shut', !tkOpen);
-    tracker.innerHTML = `<button class="tk-head" aria-expanded="${tkOpen}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button>
-      <div class="tk-list">` + list.map((q) => `
-      <div class="tk${q.main ? ' main' : ''}${q.done ? ' done' : ''}${q.tracked ? ' on' : ''}${q.ready ? ' ready' : ''}">
+    tracker.innerHTML = `<button class="tk-head" aria-expanded="${tkOpen}" title="${tx(tkOpen ? UI.minimise : UI.expand)}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button>
+      <div class="tk-list">` + list.map((q) => {
+      // compact: the followed quest lists all its steps, the others only the step they are on
+      const all = q.steps?.length ? q.steps : [{ text: q.text, cur: true, progress: q.progress }], steps = q.tracked || list.length === 1 ? all : all.filter((x) => x.cur);
+      return `<div class="tk${q.main ? ' main' : ''}${q.done ? ' done' : ''}${q.tracked ? ' on' : ''}${q.ready ? ' ready' : ''}">
         <button class="tk-go" data-id="${esc(q.id)}" aria-pressed="${!!q.tracked && !q.toGiver}" title="${esc(tx(TK.goStep))}">
-          <i class="dot" aria-hidden="true"></i><div><b>${tx(q.title)}</b>${q.text ? `<span>${tx(q.text)}</span>` : ''}</div>
-          ${q.progress != null ? `<em>${esc(q.progress)}</em>` : ''}</button>
-        ${q.giver ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico('quest', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
-      </div>`).join('') + '</div>';
-    $('.tk-head', tracker).onclick = () => { tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ } sfx('ui'); renderTracker(trackerList, true); };
+          <i class="dot" aria-hidden="true"></i><b>${tx(q.title)}</b></button>
+        <ul class="tk-steps">${steps.map(stepHtml).join('')}</ul>
+        ${q.giver && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico('quest', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
+      </div>`;
+    }).join('') + '</div>';
+    $('.tk-head', tracker).onclick = () => {
+      tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
+      save({ tkOpen }); sfx('ui'); renderTracker(trackerList, true);
+    };
     for (const b of tracker.querySelectorAll('.tk-go, .tk-giver')) b.onclick = () => {
       const giver = b.classList.contains('tk-giver');
       if (ui.onTrackPick?.(b.dataset.id, giver ? 'giver' : 'step')) { sfx('ui'); if (giver) ui.toast(t(TK.headed(list.find((q) => q.id === b.dataset.id)?.giver)), 2600); }
     };
+    if (first) ui.tip('tracker', UI.tips.tracker);
   }
   ui.setTracker = (list) => { trackerList = list; renderTracker(list); };
 
@@ -1159,7 +1215,7 @@ export function createUI(root) {
     const cs = Math.cos(rot), sn = Math.sin(rot), rim = W / 2 - 9;
     const tm = (performance.now() - MMS.t0) / 1000;
     const blit = (name, sx, sy, k = 1) => { const im = ART.cnv['pi-' + name]; if (!im) return; const w = im.width * k, hh = im.height * k; x.drawImage(im, Math.round(sx - w / 2), Math.round(sy - hh / 2), w, hh); };
-    const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 1 : 0) - (m2.next ? 1 : 0));
+    const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : 0) - (m2.next ? 2 : m2.qnext ? 1 : 0));
     for (const m of list) {
       const kind = mkKind(m), known = mkKnown(m);
       if (!known && !PLACE_KINDS.includes(kind) && !m.next) continue;
@@ -1180,6 +1236,26 @@ export function createUI(root) {
           x.globalAlpha = 1 - ph * 0.8; x.strokeStyle = '#f2cf72'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
           x.globalAlpha = 1; blit('gstar', sx, sy);
         }
+        continue;
+      }
+      if (m.qnext) {
+        // round 22 (Roy): the followed quest's own arrow, yellow like its '!': on its spot under a yellow ripple, or riding
+        // the rim with a yellow point aimed out at it. It sits beside the story's gold star, never in its place.
+        const rimQ = W / 2 - 28, out = d > rimQ, ux = d ? sx / d : 0, uy = d ? sy / d : -1;
+        if (out) { sx = ux * rimQ; sy = uy * rimQ; }
+        sx += W / 2; sy += W / 2;
+        if (out) {
+          // a dark medallion ringed in yellow, its point nudging outward toward the quest (as the story's bronze one does)
+          const nud = Math.floor(tm * 2.5) % 2, b0 = 10 + nud, px = -uy, py = ux, tri = (r0, r1, w) => { x.beginPath(); x.moveTo(sx + ux * r1, sy + uy * r1); x.lineTo(sx + ux * r0 + px * w, sy + uy * r0 + py * w); x.lineTo(sx + ux * r0 - px * w, sy + uy * r0 - py * w); x.closePath(); x.fill(); };
+          x.fillStyle = '#1a110b'; tri(b0 - 2, b0 + 11, 7); x.fillStyle = '#ffe14a'; tri(b0, b0 + 8, 4.2);
+          x.fillStyle = '#1a110b'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 11, 0, Math.PI * 2); x.fill();
+          x.fillStyle = '#3a2416'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 8, 0, Math.PI * 2); x.fill();
+          x.strokeStyle = '#ffe14a'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 9.5, 0, Math.PI * 2); x.stroke();
+        } else {
+          const ph = (tm * 1.2 + .5) % 1, rr = 6 + Math.floor(ph * 4) * 2;
+          x.globalAlpha = 1 - ph * 0.8; x.strokeStyle = '#ffe14a'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
+        }
+        x.globalAlpha = 1; blit('quest', sx, sy);
         continue;
       }
       if (d > rim) { if (!(m.active || m.tracked)) continue; sx *= rim / d; sy *= rim / d; }
@@ -1407,6 +1483,41 @@ export function createUI(root) {
     clearTimeout(toastT); if (ms) toastT = setTimeout(() => toast.classList.add('hidden'), ms);
   };
   ui.hideToast = () => toast.classList.add('hidden');
+
+  // ---------------- first-time explanations (round 22, Roy) ----------------
+  // ui.tip(key, L(he, en)): the shortest hint of what something is, the first time it opens; once per key, ever (kept in
+  // the save, so it follows her to another device), never while Settings > Explanations is off. One at a time: later
+  // ones wait their turn. Returns true when the hint will show.
+  const tipEl = h(`<div id="tip" class="frame hidden" role="status" aria-live="polite"><i class="tq" aria-hidden="true"></i><p></p>
+    <div class="tb"><button type="button" class="tgot"></button><button type="button" class="tno"></button></div></div>`);
+  root.append(tipEl);
+  let TIPS = null, tipCur = null, tipT = null;
+  const tipQ = [];
+  const tipState = () => { if (!TIPS) { const sv = localLoad(); TIPS = { off: !!sv.tips?.off, seen: new Set(sv.tips?.seen || []) }; } return TIPS; };
+  const tipSave = () => { const S = tipState(); save({ tips: { off: S.off, seen: [...S.seen] } }); };
+  const hideTip = () => { clearTimeout(tipT); tipEl.classList.add('hidden'); tipCur = null; };
+  function nextTip() {
+    hideTip();
+    const S = tipState(), n = tipQ.shift(); if (!n || S.off) { tipQ.length = 0; return; }
+    tipCur = n; S.seen.add(n.key); tipSave();
+    $('p', tipEl).innerHTML = t(n.text);
+    $('.tgot', tipEl).textContent = t(UI.tipGot); $('.tno', tipEl).textContent = t(UI.tipNoMore);
+    tipEl.classList.remove('hidden'); tipEl.classList.remove('pop'); void tipEl.offsetWidth; tipEl.classList.add('pop');
+    say(`${t(UI.tipHint)}: ${$('p', tipEl).textContent}`);
+    tipT = setTimeout(nextTip, clamp($('p', tipEl).textContent.length * 85, 7000, 14000));
+  }
+  $('.tgot', tipEl).onclick = (e) => { e.stopPropagation(); sfx('ui'); nextTip(); };
+  $('.tno', tipEl).onclick = (e) => { e.stopPropagation(); sfx('ui'); ui.setTips(false); };
+  ui.tip = (key, text) => {
+    const S = tipState();
+    if (S.off || !key || !text || S.seen.has(key) || tipCur?.key === key || tipQ.some((q) => q.key === key)) return false;
+    tipQ.push({ key, text }); if (!tipCur) nextTip();
+    return true;
+  };
+  ui.tipsOn = () => !tipState().off;
+  ui.setTips = (on) => { tipState().off = !on; if (!on) { tipQ.length = 0; hideTip(); } tipSave(); };
+  ui.tipSeen = (key) => tipState().seen.has(key);
+  uiRef = ui;
   let promptTxt = null;
   ui.prompt = (txt) => {
     if (txt === promptTxt) return; promptTxt = txt;
@@ -1440,7 +1551,15 @@ export function createUI(root) {
       inp.addEventListener('change', () => { if (inp.dataset.k !== 'music') sfx(inp.dataset.k === 'sfx' ? 'hit_blade' : 'ui'); });
       inp.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); }); // arrows move the slider, not V
     });
-    return el;
+    // round 22 (Roy): Settings, under the volume: first-time explanations on or off (ui.tip). It rides with the volume
+    // panel so the pause menu (main.js) needs no change to show it.
+    const set = h(`<fieldset class="volbox setbox"><legend>${tx(UI.settings)}</legend>
+      <button type="button" class="slab ghost tipsw"></button><small class="sethelp">${tx(UI.tipsHelp)}</small></fieldset>`);
+    const sw = $('.tipsw', set), draw = () => { const on = ui.tipsOn(); sw.textContent = t(on ? UI.tipsOn : UI.tipsOff); sw.setAttribute('aria-pressed', String(on)); };
+    sw.onclick = () => { ui.setTips(!ui.tipsOn()); draw(); sfx('ui'); };
+    draw();
+    const wrap = document.createElement('div'); wrap.className = 'setwrap'; wrap.append(el, set);
+    return wrap;
   };
   // cheat codes (pause menu): a slab opens a small box; a code toggles its cheat, the chips show what is on (a click turns one off)
   ui.codesPanel = ({ text: C, list, enter }) => {
@@ -1653,6 +1772,7 @@ export function createUI(root) {
     renderMarkers(M); drawFog(M); renderLegend(M);
     layout(); clampView(); apply();
     setTimeout(() => view.focus({ preventScroll: true }), 30);
+    ui.tip('map', UI.tips.map);
   };
   function toUV(p) {
     const b = map?.opts.bounds;
@@ -1697,7 +1817,7 @@ export function createUI(root) {
       const aria = [name, t(UI.mk[kind] || ''), m.next ? (chapterOf(m) || t(UI.nextDest)) : '', known ? '' : t(UI.mk.unexplored)].filter(Boolean).join(', ');
       const e = add(`<button type="button" class="${cls}" aria-label="${esc(aria)}">
         ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${ico(MK_ICON[kind], MK_SCALE[kind] || 2)}
-        ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
+        ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
       e.addEventListener('click', (ev) => { ev.stopPropagation(); showPop(m, e); });
       if (m.next && !M.nextEl) M.nextEl = e;
@@ -1722,7 +1842,7 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'quest', 'waystone', 'portal', 'dock', 'horse', ...TRADE_KINDS];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'horse', ...TRADE_KINDS];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
@@ -1744,7 +1864,7 @@ export function createUI(root) {
     const ch = m.next ? chapterOf(m) : '';
     M.pop.innerHTML = `<div class="pophead">${ico(MK_ICON[kind], 2)}<div><b>${esc(mkName(m, kind))}</b><small>${tx(UI.mk[kind])}</small></div></div>
       ${m.next ? `<p class="nextline">${ico('gstar', 1)}<span>${esc(ch ? ch + ' · ' + t(UI.nextDest) : t(UI.nextDest))}</span></p>` : ''}
-      ${m.text ? `<p>${tx(m.text)}</p>` : ''}
+      ${m.text ? `<p>${tx(m.text)}</p>` : ''}${m.sub && /^q/.test(kind) ? `<p>${esc(m.sub)}</p>` : ''}
       ${kind === 'waystone' ? (canTravel ? `<button type="button" class="slab go">${ico('waystone', 2)}<span>${tx(UI.travelTo)}</span></button>` : (!known ? `<p class="dim">${tx(UI.notAttuned)}</p>` : ''))
         : !known ? `<p class="dim">${tx(UI.notVisited)}</p>` : ''}`;
     M.pop.classList.remove('hidden'); M.popFor = m; placePop();
@@ -1826,6 +1946,7 @@ export function createUI(root) {
     });
     renderInv();
     setTimeout(() => $(`.tab[data-tab="${inv.tab}"]`, el)?.focus(), 30);
+    ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
   const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onTrack: o.onTrack });
   ui.refreshInventory = (data, tab) => {
@@ -1857,6 +1978,7 @@ export function createUI(root) {
     inv.el.dataset.tab = inv.tab;
     renderWho();
     ({ weapons: renderWeapons, gear: renderGear, items: renderItems, skills: renderSkills, quests: renderQuests })[inv.tab]();
+    if (ui.tipSeen?.('satchel')) ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]); // each tab explains itself once
     $$('.scrolly', inv.pane).forEach((e, i) => { if (scroll[i]) e.scrollTop = scroll[i]; });
   }
   const empty = () => `<div class="empty-note">${ico('emblem', 2)}<p>${tx(UI.nothing)}</p></div>`;
@@ -1870,11 +1992,17 @@ export function createUI(root) {
       ${eq ? `<span class="badge eqb">${ico('check', 1)}</span>` : ''}${locked ? `<span class="badge lk">${ico('lock', 1)}${esc(o.minLevel)}</span>` : ''}
       ${count != null && count !== 1 ? `<span class="badge cnt">${esc(count)}</span>` : ''}</button>`;
   }
+  // a second click on the same tile within a moment = double-click (mouse or a double tap): round 22 (Roy), any weapon or
+  // piece of gear is equipped by it, through the same button the detail pane shows (so locks and checks stay the same)
+  let lastTap = { id: null, t: 0 };
   function bindTiles(kind, render) {
     $$('.tile', inv.pane).forEach((b) => b.addEventListener('click', () => {
-      inv.sel[kind] = b.dataset.id; sfx('ui');
+      const now = performance.now(), dbl = lastTap.id === kind + ':' + b.dataset.id && now - lastTap.t < 500;
+      lastTap = { id: dbl ? null : kind + ':' + b.dataset.id, t: now };
+      inv.sel[kind] = b.dataset.id; if (!dbl) sfx('ui');
       $$('.tile', inv.pane).forEach((x) => { const on = x === b; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', String(on)); });
       render();
+      if (dbl && (kind === 'weapons' || kind === 'gear')) { const go = $('.detail .act .go', inv.pane); if (go && !go.disabled) go.click(); }
     }));
   }
   // ---- weapons ----
@@ -2065,6 +2193,13 @@ export function createUI(root) {
           ${s.ult ? `<div class="assign ultas"><span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>${locked ? '' : `<button class="key${D.slots[3] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="3" aria-pressed="${D.slots[3] === s.id}" aria-label="${tx(UI.assign)} ${esc(keys[3])}">${esc(keys[3])}</button>`}</div>` : `<div class="assign" role="group" aria-label="${tx(UI.assign)}">${reg.map((i) => [keys[i], i]).map(([k, i]) => `<button class="key${D.slots[i] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="${i}" aria-pressed="${D.slots[i] === s.id}" aria-label="${tx(UI.assign)} ${esc(k)}"${locked ? ' disabled' : ''}>${esc(k)}</button>`).join('')}</div>`}
         </li>`;
       }).join('')}</ul></div>`;
+    // double-click a learned skill: onto the first free key (the ultimate onto F); with every key taken, onto the first
+    $$('.sklist .sk', inv.pane).forEach((li, k) => li.addEventListener('dblclick', (e) => {
+      const s = list[k]; if (!s || s.unlocked === false || e.target.closest('.assign')) return;
+      const i = s.ult ? 3 : reg.find((j) => !D.slots[j]) ?? reg[0];
+      if (D.slots[i] === s.id || (!s.ult && D.slots.includes(s.id))) return;
+      $(`.assign .key[data-skill="${CSS.escape(s.id)}"][data-slot="${i}"]`, li)?.click();
+    }));
     $$('.assign .key', inv.pane).forEach((b) => b.addEventListener('click', async () => {
       const id = b.dataset.skill, i = +b.dataset.slot;
       if (D.slots[i] === id) return;
@@ -2128,22 +2263,28 @@ export function createUI(root) {
   // quest offer (accept / decline)
   // =====================================================================================
   ui.questOpen = false;
-  ui.questOffer = ({ giver, title, text, reward } = {}) => new Promise((resolve) => {
+  // need: the quest's level (round 22, Roy): "recommended level N" on the scroll; with level below it Accept is locked
+  // ("come back at level N") and the scroll resolves false
+  ui.questOffer = ({ giver, title, text, reward, need, level } = {}) => new Promise((resolve) => {
     ui.closeQuestOffer?.();
     sfx('ui');
+    const locked = need != null && level != null && level < need;
     const info = typeof giver === 'string' && NAMES[giver] ? NAMES[giver] : null;
     const gname = info ? t(info.n) : giver ? t(giver) : '';
     const gcol = info?.c || '#d29a3a';
     const el = h(`<div id="questoffer" class="overlay qov" role="dialog" aria-modal="true" aria-labelledby="qottl">
       <div class="qscroll"><div class="rod" aria-hidden="true"></div>
         <div class="sheet scrolly">
-          <div class="kicker">${ico('quest', 2)}<span>${tx(UI.newQuest)}</span>${ico('quest', 2)}</div>
+          <div class="kicker">${ico(locked ? 'qmark-dim' : 'qmark', 2)}<span>${tx(UI.newQuest)}</span>${ico(locked ? 'qmark-dim' : 'qmark', 2)}</div>
           ${gname ? `<div class="giver"><span class="name${lum(gcol) < 0.5 ? ' dark' : ''}" style="--spk:${esc(gcol)}"><span class="rb">${esc(gname)}</span></span></div>` : ''}
           <h2 id="qottl">${tx(title)}</h2>
           <div class="mzr" aria-hidden="true"></div>
           ${text ? `<p class="qtext">${tx(text)}</p>` : ''}
           ${reward ? `<div class="reward"><b>${tx(UI.reward)}</b>${rewardHtml(reward)}</div>` : ''}
-          <div class="qbtns"><button class="slab accept">${ico('check', 2)}<span>${tx(UI.accept)}</span></button><button class="slab ghost decline">${tx(UI.decline)}</button></div>
+          ${need != null ? `<p class="reclv${locked ? ' low' : ''}">${ico(locked ? 'lock' : 'star', 2)}<span>${esc(fmt(t(UI.recLevel), { n: need }))}</span></p>` : ''}
+          ${locked ? `<p class="qlocked">${esc(fmt(t(UI.questLocked), { n: need }))}</p>` : ''}
+          <div class="qbtns">${locked ? `<button class="slab accept" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.comeBack), { n: need }))}</span></button><button class="slab ghost decline">${tx(UI.ok)}</button>`
+            : `<button class="slab accept">${ico('check', 2)}<span>${tx(UI.accept)}</span></button><button class="slab ghost decline">${tx(UI.decline)}</button>`}</div>
         </div>
         <div class="rod" aria-hidden="true"></div><div class="seal" aria-hidden="true"></div></div></div>`);
     root.appendChild(el);
@@ -2157,13 +2298,14 @@ export function createUI(root) {
       resolve(v);
     };
     ui.closeQuestOffer = () => done(false);
-    $('.accept', el).onclick = (e) => { e.stopPropagation(); done(true); };
+    $('.accept', el).onclick = (e) => { e.stopPropagation(); if (!locked) done(true); };
     $('.decline', el).onclick = (e) => { e.stopPropagation(); done(false); };
+    ui.tip('questOffer', UI.tips.questOffer);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(false); }
       e.stopPropagation(); // keep Space/T from also advancing dialogue or swinging
     });
-    setTimeout(() => $('.accept', el)?.focus(), 30);
+    setTimeout(() => $(locked ? '.decline' : '.accept', el)?.focus(), 30);
   });
 
   // ---- town shops: the priest (skills), the weaponsmith (weapons), the armourer (gear) and the trader (anything, for relics).
@@ -2208,6 +2350,7 @@ export function createUI(root) {
       resolve();
     };
     ui.closeShop = done;
+    ui.tip('shop', UI.tips.shop);
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
     const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     window.addEventListener('keydown', keyClose, true);

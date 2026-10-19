@@ -1,6 +1,6 @@
 // Cheat codes, typed in the pause menu (Codes): 10 = V moves ten times faster, 1 = every blow of hers kills,
 // 20 = a click on the world map teleports her there, MAX = every weapon, every piece of gear and every skill, usable at
-// any level, UNDEAD = nothing brings her below 1 HP (round 20). Letters count in either case. Re-entering a code turns it
+// any level, and V at level 99 (round 22, Roy), UNDEAD = nothing brings her below 1 HP (round 20). Letters count in either case. Re-entering a code turns it
 // off (MAX's things stay in the satchel; only the level locks come back). The active set lives in g.flags.cheats, so it
 // rides along in the save like every other flag.
 import * as T from './terrain.js';
@@ -12,15 +12,20 @@ export const CODES = {
   10: { id: 'speed', name: L('מהירות פי 10', 'Speed x10') },
   1: { id: 'onehit', name: L('מכה אחת הורגת', 'One-hit kills') },
   20: { id: 'tp', name: L('שיגור במפה', 'Map teleport') },
-  MAX: { id: 'max', name: L('כל הנשקים, הציוד והסקילים', 'Every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
+  MAX: { id: 'max', name: L('רמה 99, כל הנשקים, הציוד והסקילים', 'Level 99, every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
 };
-// MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots
+// MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots, and V at level 99
+// (round 22, Roy) with full health and mana. The level stays when the code is turned off, like the things she got.
+export const MAX_CHEAT_LEVEL = 99;
 function giveAll(g) {
   const H = g.hero; if (!H) return;
   for (const id of Object.keys(WEAPONS)) H.addWeapon(id);
   for (const id of Object.keys(GEAR)) H.addGear(id);
   for (const id of Object.keys(SKILLS)) H.learn(id);
+  if (H.level < MAX_CHEAT_LEVEL) { H.level = MAX_CHEAT_LEVEL; H.exp = 0; g.ui?.levelUp?.(H.level); }
+  const st = H.stats; H.hp = st.maxHp; H.mp = st.maxMp;
+  g.quests?.refreshMarks?.(); // the grey ? marks turn yellow: every quest is in reach now
   g.syncHud?.(true);
 }
 export const CX = {

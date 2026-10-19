@@ -151,7 +151,7 @@ export class WorldMap {
     // caves (poi.js planCaves): on the minimap whenever she is near one, on the world map once she has passed close by
     const pp = g.player?.pos;
     for (const c of g.caves || []) if (g.flags?.['caveSeen_' + c.id] || (pp && Math.abs(c.x - pp.x) < 170 && Math.abs(c.z - pp.z) < 170)) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
-    for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: 'quest' });
+    for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: m.kind || 'quest' }); // quest (!), qoffer (?), qlock (grey ? + level)
     for (const m of g.portals?.mapMarkers?.() || []) out.push({ ...m, name: t(m.name) });
     for (const m of g.hiddenMarks || []) if (m.until > g.time) out.push({ ...m, kind: m.kind || 'quest' });
     const h = g.vehicles?.horseMarker?.(); if (h) out.push({ ...h, kind: 'horse', known: true });
@@ -214,7 +214,8 @@ export class WorldMap {
     if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: g.cam.yawCur }); return; }
     this.composeLocal(pos.x, pos.z);
     // the minimap turns with the camera so "up" on it is "up" on screen
-    let near = this.markers().filter((m) => m.next || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
+    // (the followed quest's mark rides the rim from any distance, like the story's star: round 22)
+    let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
     if (gm) near = near.filter((m) => !m.next).concat(gm);
     ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: g.cam.yawCur });
   }
