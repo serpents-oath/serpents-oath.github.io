@@ -804,7 +804,7 @@ export async function islandChapter(story, S0, g) {
     S.face(p, PT.door); S.camTo(V3(5, dy + 4.5, -150), V3(0, dy + 2.4, -160.3), 1.5);
     for (const id of ['key_wind', 'key_tide', 'key_memory']) { g.hero.takeItem?.(id); R.keys++; S.sfx('glyph'); await S.wait(.6); }
     await S.say('none', L('שלושת המפתחות ננעלים במקומם. הדלת נאנחת ונפתחת.', 'The three keys lock into place. The door sighs open.'));
-    R.doorOpen = true; S.sfx('door'); S.shake(.3);
+    R.doorOpen = true; S.sfx('door_stone', { open: true }); S.shake(.3); // the old sealed door grinds open
     await S.wait(1.4);
     await S.walk(p, { x: -2.2, z: -171 }, 3.2); // off to one side, so the inscription along the bottom stays in view
     S.face(p, PT.mural);
@@ -903,7 +903,7 @@ async function echoFight(story, S, g, I, R) {
   I.mark = g.markTarget = null;
   S.objective(null);
   S.setCutscene(true); S.music(null);
-  R.arenaLocked = true; S.sfx('door'); S.shake(.4);
+  R.arenaLocked = true; S.sfx('door_bars', { open: false }); S.shake(.4); // the way out is barred
   if (p.pos.z > -134) await S.walk(p, PT.inside, 3);
   const spawn = () => { const b = g.spawnEnemy('isleEcho', PT.echo.x, PT.echo.z, { story: true, level: Math.max(7, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: PT.arena, arenaR: 13 }); b.holdDeath = true; return b; };
   let boss = spawn();

@@ -1061,13 +1061,13 @@ export class Story {
     // then side by side to the middle of the yard; the door shuts behind them
     const dw = new THREE.Group(); place(dw, off(R.door, F + Math.PI, .9), R.door.y, F); g.scene.add(dw);
     box(dw, .97, 2.02, .09, '#140e0b', 0, 1.01, .045, { noShadow: true });
-    S.sfx('door');
+    S.sfx('door_house', { open: true });
     await S.wait(.3);
     const out = (who, d, to, sp) => S.walk(who, off(R.door, F, d), sp).then(() => S.walk(who, to, sp));
     const vOut = out(g.player, .35, ST.vAt, 1.6);
     await S.wait(.55);
     await out(rain, .05, ST.rainAt, 1.5); await vOut;
-    dw.removeFromParent(); S.sfx('door');
+    dw.removeFromParent(); S.sfx('door_house', { open: false });
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
     // the yard shot settles on the two of them, framed high so the dialogue box leaves them in the clear
     const mid = { x: (ST.vAt.x + ST.rainAt.x) / 2, z: (ST.vAt.z + ST.rainAt.z) / 2 };
@@ -1389,7 +1389,7 @@ export class Story {
     });
     await S.until(() => !kn.dragging);
     // Rain into the front of the car, the knight up behind him: a hand on Rain's shoulder, the spear back in the other
-    S.sfx('door');
+    S.sfx('door_cart', { open: false });
     ch.root.attach(rain.rig.root); rain.rig.root.position.set(-.3, .62, .42); rain.rig.root.rotation.set(0, 0, 0);
     ch.root.attach(rr); rr.position.set(.22, .6, -.32); rr.rotation.set(0, 0, 0);
     ch.rider.handR.add(spear.o); spear.o.position.copy(spear.p); spear.o.quaternion.copy(spear.q);
@@ -2326,7 +2326,7 @@ export class Story {
     g.markTarget = null;
     S.objective(null);
     S.setCutscene(true); S.music(null);
-    rm.arenaLocked = true; S.sfx('door'); S.shake(.4);
+    rm.arenaLocked = true; S.sfx('door_bars', { open: false }); S.shake(.4);
     const inside = { x: 0, z: gz - 6 };
     if (p.pos.z > gz - 5) await S.walk(p, inside, 3);
     // round 22 (Roy): Kampe 10% stronger, health and blows (on top of whatever her type says in boss.js)
