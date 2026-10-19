@@ -601,7 +601,7 @@ const FOES = {
   },
   emberHound: {
     name: L('כלב גחלים', 'Ember Hound'), hint: L('קופץ אל העיגול האדום, והאדמה שם ממשיכה לבעור. אל תעמדי באש.', 'It leaps into the red circle, and the ground there keeps burning. Don\'t stand in the fire.'),
-    stats: { hp: 28, dmg: 8, speed: 5.4, range: 1.6, windup: .38, lunge: 9, radius: .5, recover: .7, color: '#2e2420', height: 1.45, hy: .75, splash: ['#ffffff', '#ff8a2a', '#ffd04a'], aggro: 16, leap: { min: 3.5, max: 8.5, cd: 4.5, h: 1.6, r: 1.7 } },
+    stats: { hp: 28, dmg: 8, speed: 5.4, range: 1.6, windup: .38, lunge: 9, radius: .5, recover: .7, color: '#2e2420', height: 1.45, hy: .75, splash: ['#ffffff', '#ff8a2a', '#ffd04a'], aggro: 16, leap: { min: 3.5, max: 8.5, cd: 4.5, h: 1.6, r: 1.7, wind: .8 } }, // (wind: its circle shows .8 s, not .55: round 22)
     make: makeEmberHound, animate: animEmberHound, mat: 'flesh', music: 'b_beast',
     post(e) { if (e._ls === 'leap' && e.state !== 'leap' && !e.dead && e.leapTo) { burnPatch(e.g, e.leapTo.x, e.leapTo.z, 1.7, e.dmg * .22); sfx('fire_boom', 'fire', { vol: .5 }); } },
   },
@@ -612,7 +612,8 @@ const FOES = {
     make: makeLampad, animate: animLampad, mat: 'spirit', music: 'b_undead',
     start(e, d) {
       if (d > 3.8) return;
-      e.beginSp('flare', { wind: 1.05, tele: e.g.proj.circle(e.pos.x, e.pos.z, 4.2) }); sfx('magic', 'fire', { vol: .7 });
+      // round 22 (Roy): the ring she marks came down too fast to get out of: 1.05 s became 1.85 s (4.2 m at a walk is .8 s)
+      e.beginSp('flare', { wind: 1.85, tele: e.g.proj.circle(e.pos.x, e.pos.z, 4.2) }); sfx('magic', 'fire', { vol: .7 });
     },
     step(e, S, dt) {
       const g = e.g;

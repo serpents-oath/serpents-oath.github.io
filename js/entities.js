@@ -7,6 +7,8 @@ import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS } from './weapons.js';
 import { swingDamage, scaleMonster } from './rpg.js';
 import { pxRig } from './render.js';
+import { t } from './i18n.js';
+import { L } from './text.js';
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
@@ -148,6 +150,7 @@ export class Player extends Actor {
     this.wade = 4.5; // V swims in rivers, lakes and near the shore; the open sea needs a boat
     this.st = 100; this.stMax = 100; this.stT = 0; this.tired = false; this.sprinting = false; this.swimming = false;
     this.holdT = 0; this.charge = -1; this.chargeMul = 1; this.swimT = 0;
+    this.snare = 0; this.snareT = 0; this.snareC = '#cfe8ff'; // round 22: webs, frost, a siren's song, roots and ink slow her for a moment
     this.equip(hero.weapon); this.wearGear();
   }
   get maxHp() { return this.hero.maxHp; }
@@ -195,6 +198,13 @@ export class Player extends Actor {
     }
   }
   busy() { return this.atk >= 0 || this.roll >= 0 || this.skillT >= 0 || this.drinkT >= 0 || this.charge >= 0; }
+  // slowed by k (0..1) for dur s; the stronger one wins, a roll still carries her its full length
+  slowBy(k, dur, color = '#cfe8ff') {
+    if (this.g.godmode || this.dead || this.inv > 0) return;
+    if (this.snareT <= 0) this.g.floatAt?.(this.pos, t(L('האטה', 'Slowed')), 'miss', 2.4);
+    this.snare = Math.max(this.snareT > 0 ? this.snare : 0, Math.min(.7, k)); this.snareT = Math.max(this.snareT, dur); this.snareC = color;
+  }
+  get snareK() { return this.snareT > 0 ? 1 - this.snare : 1; }
   // stamina: rolls and sprinting spend it, it flows back after a short rest
   spend(n) { if (this.st < n) { this.g.onNoStamina?.(); return false; } this.st -= n; this.stT = .7; return true; }
   // a step of walking at speed (vx, vz). On ice (ice.js) without ice boots (bonus.ice) her feet find little grip (Roy:
@@ -223,6 +233,7 @@ export class Player extends Actor {
     this.inv = Math.max(0, this.inv - dt); this.rollCd = Math.max(0, this.rollCd - dt);
     this.atkCd = Math.max(0, this.atkCd - dt); this.comboWin = Math.max(0, this.comboWin - dt);
     this.hitT = Math.max(0, this.hitT - dt); this.atkBuf = Math.max(0, this.atkBuf - dt); this.calmT += dt;
+    if (this.snareT > 0) { this.snareT -= dt; if (Math.random() < dt * 9) g.fx.spawn(tmp.set(this.pos.x + (Math.random() - .5) * .7, this.pos.y + .15, this.pos.z + (Math.random() - .5) * .7), 1, { color: this.snareC, speed: .5, life: .5, gravity: -1, size: .09 }); }
     if (this.drag && ctl && (ctl.attack || ctl.dodge || ctl.attackHeld)) { this.drag.letGo?.(); ctl.attack = ctl.dodge = ctl.attackHeld = false; } // a blow or a roll: first she lets go of the rope (giants.js)
     // mana flows back; out of a fight the body mends
     const H = this.hero;
@@ -332,7 +343,7 @@ export class Player extends Actor {
       } else if (moving) {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
-        const sp = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK; // a load on a rope: slow, heavy steps
+        const sp = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
         this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
@@ -424,6 +435,25 @@ export class Player extends Actor {
   }
 }
 
+// a patch of burning (or poisoned, or freezing) ground a monster leaves: a glow on the floor that bites whoever stands in it
+const PATCH_MAT = new Map();
+export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6) {
+  const y = g.world.ground(x, z), realm = g.world.realm;
+  if (!PATCH_MAT.has(color)) PATCH_MAT.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const m = new THREE.Mesh(new THREE.CircleGeometry(r, 18), PATCH_MAT.get(color).clone());
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y + .12, z); m.renderOrder = 4; g.scene.add(m);
+  let t = 0, tick = .3;
+  g.updaters.push({ fn: (dt) => {
+    t += dt; tick -= dt;
+    if (t >= life || g.world.realm !== realm) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); return false; }
+    m.material.opacity = Math.min(1, (life - t) * 1.2) * (.45 + Math.sin(t * 13) * .1);
+    if (Math.random() < .4) g.fx.spawn(tmp.set(x + (Math.random() - .5) * r * 1.6, y + .2, z + (Math.random() - .5) * r * 1.6), 1, { colors: [color, '#ffffff'], speed: 1, gravity: -2.5, life: .5, size: .11 });
+    const v = g.player;
+    if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, {}); } else if (tick <= 0) tick = .1;
+    return true;
+  } });
+}
+
 // ---------------- enemies ----------------
 // base stats at level 1; looks come from the bestiary (registerMonsters) or the old story models
 export const ETYPES = {
@@ -435,9 +465,9 @@ export const ETYPES = {
   harpy: { hp: 26, dmg: 9, speed: 5, range: 1.8, windup: .45, lunge: 8, radius: .5, recover: .9, color: '#7a5ab0', height: 1.8, splash: ['#ffffff', '#b48cff', '#e8c860'], flying: true, aggro: 17, ranged: { kind: 'feather', count: 3, spread: .22, min: 4, max: 12, cd: 3, windup: .6, mul: .55, kite: true } },
   skeleton: { hp: 40, dmg: 11, speed: 3.3, range: 2, windup: .5, lunge: 5, radius: .45, recover: .9, color: '#e8e0c8', height: 1.9, splash: ['#ffffff', '#e8e0c8', '#9a9080'], aggro: 13, ranged: { kind: 'bone', min: 4, max: 13, cd: 3.4, windup: .75, mul: .8 }, combo: .3 },
   satyr: { hp: 36, dmg: 10, speed: 4.6, range: 1.9, windup: .42, lunge: 7, radius: .5, recover: .8, color: '#8a5a3a', height: 1.9, splash: ['#ffffff', '#c8323c', '#c8a060'], aggro: 13, ranged: { kind: 'rock', min: 5, max: 13, cd: 3.6, windup: .7, mul: .75 }, combo: .3 },
-  cyclops: { hp: 170, dmg: 26, speed: 2.6, range: 3.3, windup: .9, lunge: 5, radius: 1.3, recover: 1.4, color: '#b08a6a', height: 4.6, splash: ['#ffffff', '#c8323c', '#d8b090'], expMul: 4, heavy: true, aggro: 16, noStagger: true, ranged: { kind: 'boulder', min: 6, max: 19, cd: 5.5, windup: 1.1, mul: 1 } },
+  cyclops: { hp: 150, dmg: 20, speed: 2.6, range: 3.3, windup: .9, lunge: 5, radius: 1.3, recover: 1.4, color: '#b08a6a', height: 4.6, splash: ['#ffffff', '#c8323c', '#d8b090'], expMul: 4, heavy: true, aggro: 16, noStagger: true, ranged: { kind: 'boulder', min: 6, max: 19, cd: 5.5, windup: 1.1, mul: 1 } },
   crab: { hp: 34, dmg: 9, speed: 3.2, range: 1.6, windup: .45, lunge: 6, radius: .6, recover: .8, color: '#c84a2a', height: .9, splash: ['#ffffff', '#ff8a5a', '#ffd0a0'], aggro: 9, swims: true },
-  serpent: { hp: 70, dmg: 14, speed: 3.6, range: 2.6, windup: .6, lunge: 8, radius: .8, recover: 1, color: '#2fae7a', height: 2.4, splash: ['#ffffff', '#5ae0a0', '#e8d060'], expMul: 1.6, aggro: 14, swims: true, ranged: { kind: 'venom', min: 4, max: 12, cd: 3.2, windup: .65, mul: .7 } },
+  serpent: { hp: 56, dmg: 12, speed: 3.6, range: 2.6, windup: .6, lunge: 8, radius: .8, recover: 1, color: '#2fae7a', height: 2.4, splash: ['#ffffff', '#5ae0a0', '#e8d060'], expMul: 1.6, aggro: 14, swims: true, ranged: { kind: 'venom', min: 4, max: 12, cd: 3.2, windup: .65, mul: .7 } },
   scorpion: { hp: 42, dmg: 12, speed: 3.8, range: 2, windup: .5, lunge: 7, radius: .7, recover: .9, color: '#3a2a22', height: 1, splash: ['#ffffff', '#ff8a2a', '#a0c040'], aggro: 12, ranged: { kind: 'sting', min: 4, max: 11, cd: 3, windup: .6, mul: .7 } },
   stoneSoldier: { hp: 64, dmg: 14, speed: 2.9, range: 2.1, windup: .6, lunge: 5, radius: .5, recover: 1, color: '#9a968c', height: 2, splash: ['#ffffff', '#c8c4b8', '#8a8478'], expMul: 1.4, aggro: 13, noStagger: true, ranged: { kind: 'spear', min: 5, max: 14, cd: 4, windup: .85, mul: .9 }, combo: .35 },
   centaur: { hp: 80, dmg: 15, speed: 5.4, range: 2.4, windup: .5, lunge: 10, radius: .9, recover: 1, color: '#8a5a3a', height: 2.6, splash: ['#ffffff', '#c8323c', '#c8a060'], expMul: 1.8, aggro: 18, ranged: { kind: 'arrow', min: 6, max: 18, cd: 2.4, windup: .8, mul: .85, kite: true } },
@@ -446,9 +476,9 @@ export const ETYPES = {
 export function registerMonsters(MONSTERS = {}) {
   for (const [id, M] of Object.entries(MONSTERS)) {
     const base = ETYPES[id] || { hp: 40, dmg: 10, speed: 3.6, range: 1.9, windup: .5, lunge: 6, radius: .5, recover: .9, color: '#555', height: 1.8, splash: ['#ffffff', '#c8323c'], aggro: 13 };
-    ETYPES[id] = Object.assign({}, base, {
+    ETYPES[id] = Object.assign({}, base, M.stats || {}, {
       make: M.make, animate: M.animate, height: M.height || base.height, radius: M.radius || base.radius, flying: M.flying ?? base.flying, quad: M.quad,
-      hy: M.hy, color: M.color || base.color, splash: M.splash || base.splash, elite: M.elite,
+      hy: M.hy, color: M.color || base.color, splash: M.splash || base.splash, elite: M.elite, name: M.name || base.name,
     });
   }
 }
@@ -494,9 +524,19 @@ export class Enemy extends Actor {
     this.flashT = 0; this.flinch = 0;
     // the owner asked for a harder fight: wild monsters hit harder and take a little more to put down
     if (!opts.boss && !T.boss) { this.dmg = Math.round(this.dmg * 1.2); this.hp = this.maxHp = Math.round(this.maxHp * 1.1); }
+    // round 22 (Roy: "some are too weak, some too strong"): her guard (level + gear, up to 60%) and HP outgrow a monster's
+    // blow (+17% a level), so a wolf that took ten bites to kill her at level 1 took thirty at level 30. Past level 4 each
+    // level adds 4.5% to the blow, which keeps it near 10-15 bites the whole way (balance table: reports/beasts.md)
+    if (!opts.boss && !T.boss) this.dmg = Math.round(this.dmg * (1 + .045 * Math.max(0, this.level - 4)));
+    // an elite (x2.2 HP, x1.35 blow in rpg.js) on top of a cyclops' or a giant's own size killed her in 3-4 blows and took
+    // 45 of hers: it keeps its weight but loses the worst of it (5-6 blows, ~33 of hers at its own level)
+    if (this.elite && !opts.boss && !T.boss) { this.dmg = Math.round(this.dmg * .72); this.hp = this.maxHp = Math.round(this.maxHp * .75); }
     this.flank = (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .5); // packs come at her from the sides
-    this.rcd = T.ranged ? 1 + Math.random() * T.ranged.cd : 0; this.lcd = T.leap ? (T.charge ? .4 + Math.random() * 1.2 : 1 + Math.random() * T.leap.cd) : 0; this.lane = null; this.tele = null;
-    if (this.flying) { this.hover = 1.6; this.pos.y += this.hover; }
+    this.rcd = T.ranged ? 1 + Math.random() * T.ranged.cd : 0; this.lcd = T.leap ? (T.leap.cd0 != null ? T.leap.cd0 + Math.random() * .6 : T.charge ? .4 + Math.random() * 1.2 : 1 + Math.random() * T.leap.cd) : 0; // cd0: a kind that opens with its pounce this.lane = null; this.tele = null;
+    if (this.flying) { this.hover = T.hover ?? 1.6; this.pos.y += this.hover; }
+    // round 22: the new kinds' own moves (see feat below), healers, ambushers that wait still until she is close
+    this.feat = null; this.featCd = T.feat ? (T.feat.cd0 != null ? T.feat.cd0 + Math.random() * .5 : 1.2 + Math.random() * 2.4) : 0; this.healCd = 2 + Math.random() * 2; this.hidden = false;
+    if (T.ambush && !this.story && this.state !== 'spawn') this.state = 'lurk';
     if (this.state === 'spawn') g.fx.spawn(tmp.set(x, this.pos.y + .5, z), 10, { color: '#2a2440', speed: 2, life: .7, gravity: -1 });
     this.facing = Math.random() * Math.PI * 2;
     this.night = null;
@@ -511,14 +551,227 @@ export class Enemy extends Actor {
     return best;
   }
   groundY() { const w = this.g.world; return w.ground(this.pos.x, this.pos.z) + (this.flying ? this.hover + Math.sin(this.g.time * 3 + this.home.x) * .25 : 0); }
-  moveBy(dx, dz) { const r = super.moveBy(dx, dz); if (this.flying) this.pos.y = this.groundY(); return r; }
+  // round 22 (Roy): "monsters can't pass through walls or get inside walls by accident". The overworld's colliders push a
+  // body out by its whole radius, but a realm's walls (caves, the Underworld, the isle) are a point test in World.walkable:
+  // a big body's centre stood at the wall with half of it inside, and a flyer skipped the test altogether. rimBlocked
+  // counts how much of the body (eight points round its rim, and the centre worth more than all of them, so a step can
+  // never trade rim points for a centre in the rock) is in a realm wall; a step may never add to it.
+  rimBlocked(x, z) {
+    const R = this.g.world.realm; if (!R?.blocked) return 0;
+    let n = R.blocked(x, z) ? 20 : 0; const r = Math.min(this.radius * .9, 1.8);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if (R.blocked(x + Math.sin(a) * r, z + Math.cos(a) * r)) n++; }
+    return n;
+  }
+  moveBy(dx, dz) {
+    const w = this.g.world, ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
+    let r = super.moveBy(dx, dz);
+    if (r && w.realm?.blocked) {
+      const was = this.rimBlocked(ox, oz);
+      if (this.rimBlocked(this.pos.x, this.pos.z) > was) { // (one already caught in a wall may only work its way out)
+        // into a wall: slide along it on one axis if that keeps clear, else stay put
+        this.pos.set(ox, oy, oz); r = false;
+        for (const [ax, az] of [[dx, 0], [0, dz]]) {
+          if (Math.abs(ax) + Math.abs(az) < 1e-5 || this.rimBlocked(ox + ax, oz + az) > was) continue;
+          if (super.moveBy(ax, az) && this.rimBlocked(this.pos.x, this.pos.z) <= was) { r = true; break; }
+          this.pos.set(ox, oy, oz);
+        }
+        if (!r) { // (a realm's rocks and pillars push a body out sideways: never into the wall behind it)
+          w.resolve(this.pos, this.radius); if (this.rimBlocked(this.pos.x, this.pos.z) > was) this.pos.set(ox, oy, oz);
+          if (!this.flying) this.pos.y = w.ground(this.pos.x, this.pos.z);
+        }
+      }
+    }
+    if (this.flying) this.pos.y = this.groundY(); return r;
+  }
+  // anything that moved it from outside its own steps since its last frame (bodies pushing apart in main.js, a skill's
+  // shove, RISE's spirits crowding Kampe, a scene) gets the same tests a step gets; one that put it into a wall or a
+  // cliff is undone (Roy: RISE pushed Kampe into the wall)
+  keepOut() {
+    const p = this.pos, s = this._safe, w = this.g.world;
+    if (!s || s.realm !== w.realm || Math.abs(p.x - s.x) + Math.abs(p.z - s.z) > 30) return;
+    if (Math.abs(p.x - s.x) + Math.abs(p.z - s.z) < 1e-6) return;
+    const bad = (!this.flying && !w.walkable(this, s.x, s.z, p.x, p.z)) || this.rimBlocked(p.x, p.z) > this.rimBlocked(s.x, s.z);
+    if (bad) { p.x = s.x; p.z = s.z; }
+    w.resolve(p, this.radius);
+    if (this.rimBlocked(p.x, p.z) > this.rimBlocked(s.x, s.z)) { p.x = s.x; p.z = s.z; }
+    if (!this.flying) p.y = w.ground(p.x, p.z);
+  }
+  markSafe() { const s = this._safe ||= { x: 0, z: 0, realm: null }; s.x = this.pos.x; s.z = this.pos.z; s.realm = this.g.world.realm; }
+
+  // ---------------- round 22: the new kinds' own moves (T.feat), all read on the ground before they land ----------------
+  // kind: 'slam' (a ring round itself), 'spin' (a quick small ring: a whirl of blades), 'boom' (it swells and bursts, and
+  // is gone), 'breath' / 'gaze' (a cone: fire, frost or venom / a stare that drags her feet), 'dive' (a flyer climbs and
+  // drops down a lane), 'burrow' (it goes under, comes up beneath her in a ring), 'blink' (a puff, and it is behind her),
+  // 'summon' (it calls its young). F: {kind, min, max, cd, wind, r, len, half, mul, snare, burn, type, n, max}
+  featStart(d, tp) {
+    const F = this.T.feat, g = this.g, k = F.kind;
+    if (d < (F.min ?? 0) || d > (F.max ?? 99)) return false;
+    if (k === 'summon' && (this.brood ||= []).filter((e) => !e.dead).length >= (F.cap ?? 4)) { this.featCd = 3; return false; }
+    if (k === 'burrow' && (this.g.world.depthAt(this.pos.x, this.pos.z) > .2)) return false;
+    const a = angTo(this.pos, tp), S = this.feat = { kind: k, t: 0, ph: 'wind', wind: F.wind ?? 1, a, hit: false, h0: this.hover };
+    if (k === 'slam' || k === 'spin' || k === 'boom') S.tele = g.proj.circle(this.pos.x, this.pos.z, F.r);
+    else if (k === 'breath' || k === 'gaze') S.tele = g.proj.cone(this.pos.x, this.pos.z, a, F.len, F.half);
+    else if (k === 'dive') { S.len = Math.min(d + 3, F.len || 14); S.tele = g.proj.lane(this.pos.x, this.pos.z, a, S.len, 1.7, { end: 'cap' }); }
+    else if (k === 'burrow') { S.wind = .55; S.ph = 'down'; }
+    else if (k === 'blink') { S.wind = .32; S.ph = 'out'; }
+    this.state = 'feat';
+    sfx(F.snd || ({ slam: 'boss_roar', spin: 'heavy_swing', boom: 'charge_start', breath: 'boss_hiss', gaze: 'magic', dive: 'caw', burrow: 'rumble', blink: 'magic', summon: 'boss_roar' })[k], 'swing', { vol: .6 });
+    return true;
+  }
+  endFeat() {
+    const S = this.feat; if (!S) return;
+    this.feat = null; S.tele?.kill();
+    if (this.hidden) { this.hidden = false; this.rig.root.visible = true; }
+    this.rig.root.scale.setScalar(this.baseScale);
+    if (S.kind === 'dive') this.hover = S.h0 ?? this.hover;
+    const F = this.T.feat; this.featCd = (F?.cd ?? 6) * (.8 + Math.random() * .45); this.cd = Math.max(this.cd, .45);
+    if (this.state === 'feat') this.state = 'chase';
+  }
+  featStep(dt, tgt, tp, d) {
+    const S = this.feat, F = this.T.feat, g = this.g, p = g.player, anim = this.anim, T = this.T;
+    if (!S) { this.state = 'chase'; return; }
+    if (g.cutscene || !p || p.dead) { this.endFeat(); return; }
+    S.t += dt; anim.feat = S.kind; anim.featPh = S.ph; anim.featK = Math.min(1, S.t / Math.max(.01, S.wind));
+    const inR = (x, z, r) => Math.hypot(p.pos.x - x, p.pos.z - z) < r + p.radius * .5;
+    const hurt = (mul, o = {}) => { const r = p.damage(this.dmg * mul, o.from || this.pos.clone(), { heavy: !!o.heavy }); if (r === true) this.onHitV(p, o); return r; };
+    const ringFx = (r, color) => { const y = g.world.ground(this.pos.x, this.pos.z); g.skillFx?.ring?.({ x: this.pos.x, y, z: this.pos.z }, { r0: .4, r1: r + .2, color, life: .45 }); };
+    switch (S.kind) {
+      case 'slam': case 'spin': case 'boom': {
+        if (S.ph === 'wind') {
+          S.tele.set(S.t / S.wind); anim.windup = Math.max(0, S.wind - S.t);
+          if (S.kind === 'boom' && Math.random() < dt * 14) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + (T.hy ?? 1), this.pos.z), 1, { colors: F.colors || ['#ffd04a', '#ff6a1a'], speed: 1.5, life: .35, gravity: -1, size: .12 });
+          if (S.kind === 'boom') this.rig.root.scale.setScalar(this.baseScale * (1 + S.t / S.wind * .35 + Math.sin(S.t * 30) * .04));
+          if (S.t >= S.wind) {
+            S.tele.kill(); S.tele = null; S.ph = 'go'; S.t = 0;
+            if (inR(this.pos.x, this.pos.z, F.r)) hurt(F.mul ?? 1.3, { heavy: S.kind !== 'spin' });
+            ringFx(F.r, F.color || (S.kind === 'boom' ? '#ffb04a' : '#e8d8b0'));
+            g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .3, this.pos.z), S.kind === 'boom' ? 30 : 16, { colors: F.colors || ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.kind === 'boom' ? 7 : 5, life: .6, gravity: 8, spread: F.r * .4 });
+            if (S.kind !== 'spin') { g.shake(.25); sfx(S.kind === 'boom' ? 'fire_boom' : 'quake_slam', 'rumble', { vol: .7 }); } else sfx('heavy_swing', 'swing3');
+            if (F.burn) burnPatch(g, this.pos.x, this.pos.z, F.r * .7, this.dmg * F.burn, F.patch);
+            if (S.kind === 'boom') { this.boomed = true; this.feat = null; this.die(); return; }
+          }
+        } else { anim.attackT = Math.min(1, .45 + S.t / .5 * .55); if (S.t >= (F.rec ?? .55)) this.endFeat(); }
+        break;
+      }
+      case 'breath': case 'gaze': {
+        if (S.ph === 'wind') {
+          if (S.t < S.wind * .5) { S.a = lerpAng(S.a, angTo(this.pos, p.pos), 1 - Math.pow(.02, dt)); S.tele.move(this.pos.x, this.pos.z, S.a); }
+          this.facing = lerpAng(this.facing, S.a, 1 - Math.pow(.001, dt)); S.tele.set(S.t / S.wind); anim.windup = Math.max(0, S.wind - S.t);
+          if (S.t >= S.wind) {
+            S.tele.kill(); S.tele = null; S.ph = 'go'; S.t = 0;
+            const dx = p.pos.x - this.pos.x, dz = p.pos.z - this.pos.z;
+            if (Math.hypot(dx, dz) < F.len + p.radius * .5 && angDiff(Math.atan2(dx, dz), S.a) < F.half + .08) { hurt(F.mul ?? 1.1, { heavy: S.kind === 'breath' }); if (F.snare) p.slowBy?.(F.snare[0], F.snare[1], F.colors?.[0]); }
+            sfx(S.kind === 'gaze' ? 'petrify' : F.kind2 === 'frost' ? 'frost' : 'fire', 'magic', { vol: .7 });
+          }
+        } else {
+          anim.attackT = .5; const head = this.rig.head || this.rig.root, m = head.getWorldPosition(tmp2), fx = Math.sin(S.a), fz = Math.cos(S.a);
+          for (let i = 0; i < 3; i++) { const u = Math.random(), sd = (Math.random() - .5) * u * F.len * Math.tan(F.half) * 2, y0 = m.y; g.fx.spawn(tmp.set(m.x + fx * (.5 + u * F.len) + fz * sd, y0 + (g.world.ground(m.x, m.z) + .4 - y0) * u, m.z + fz * (.5 + u * F.len) - fx * sd), 1, { colors: F.colors || ['#ff8a2a', '#ffd04a'], speed: 1.2, life: .45, gravity: -.6, size: .2 }); }
+          if (S.t >= .55) this.endFeat();
+        }
+        break;
+      }
+      case 'dive': {
+        if (S.ph === 'wind') {
+          if (S.t < S.wind * .5) S.a = lerpAng(S.a, angTo(this.pos, p.pos), 1 - Math.pow(.03, dt));
+          this.facing = lerpAng(this.facing, S.a, 1 - Math.pow(.0005, dt)); S.tele.move(this.pos.x, this.pos.z, S.a); S.tele.set(S.t / S.wind); anim.windup = Math.max(0, S.wind - S.t);
+          this.hover = (S.h0 ?? 1.6) + (3.6 - (S.h0 ?? 1.6)) * Math.min(1, S.t / S.wind * 1.4);
+          if (S.t >= S.wind) { S.ph = 'go'; S.t = 0; S.run = 0; sfx('dash_zip', 'swing'); }
+        } else if (S.ph === 'go') {
+          S.tele?.set(1); anim.attackT = .4;
+          const st = (F.speed || 16) * (1 - this.slow) * dt, ok = this.moveBy(Math.sin(S.a) * st, Math.cos(S.a) * st); S.run += st; this.facing = S.a;
+          this.hover = 3.6 + (.4 - 3.6) * Math.min(1, S.run / Math.max(1, S.len * .6));
+          if (!S.hit && inR(this.pos.x, this.pos.z, this.radius + .6)) { S.hit = true; hurt(F.mul ?? 1.2, { heavy: true }); }
+          if (S.run >= S.len || !ok) { S.tele?.kill(); S.tele = null; S.ph = 'rec'; S.t = 0; }
+        } else { this.hover = .4 + ((S.h0 ?? 1.6) - .4) * Math.min(1, S.t / .7); if (S.t >= .7) this.endFeat(); }
+        break;
+      }
+      case 'burrow': {
+        if (S.ph === 'down') { // it digs in: sinks, throwing up earth
+          anim.sink = S.t / S.wind; this.hop = -(T.height || 1.5) * anim.sink;
+          if (Math.random() < dt * 20) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 2, { colors: ['#8a7b62', '#5a4a3a', '#b0a080'], speed: 3, life: .45, gravity: 8 });
+          if (S.t >= S.wind) { S.ph = 'under'; S.t = 0; this.hidden = true; this.rig.root.visible = false; this.bar.visible = false; sfx('rumble', null, { vol: .5 }); }
+        } else if (S.ph === 'under') { // a ridge of earth runs toward her
+          const a = angTo(this.pos, p.pos), sp = (T.speed || 4) * 1.5 * dt; this.moveBy(Math.sin(a) * sp, Math.cos(a) * sp);
+          if (Math.random() < dt * 16) g.fx.spawn(tmp.set(this.pos.x, g.world.ground(this.pos.x, this.pos.z) + .05, this.pos.z), 2, { colors: ['#8a7b62', '#6a5a46'], speed: 1.6, life: .5, gravity: 5, size: .16 });
+          if (Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < 1 || S.t > 3.2) { S.ph = 'up'; S.t = 0; S.tele = g.proj.circle(this.pos.x, this.pos.z, F.r || 1.8); S.upWind = F.up ?? .85; }
+        } else if (S.ph === 'up') {
+          S.tele.set(S.t / S.upWind); anim.windup = Math.max(0, S.upWind - S.t); g.shake(.04);
+          if (Math.random() < dt * 25) g.fx.spawn(tmp.set(this.pos.x + (Math.random() - .5) * 2, g.world.ground(this.pos.x, this.pos.z) + .05, this.pos.z + (Math.random() - .5) * 2), 1, { colors: ['#8a7b62', '#6a5a46'], speed: 2, life: .4, gravity: 7 });
+          if (S.t >= S.upWind) {
+            S.tele.kill(); S.tele = null; S.ph = 'rise'; S.t = 0; this.hidden = false; this.rig.root.visible = true; this.facing = angTo(this.pos, p.pos);
+            if (inR(this.pos.x, this.pos.z, F.r || 1.8)) hurt(F.mul ?? 1.25, { heavy: true });
+            g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .3, this.pos.z), 26, { colors: ['#8a7b62', '#5a4a3a', '#b0a080'], speed: 6, life: .6, gravity: 9, spread: 1 });
+            g.shake(.3); sfx('rock_land', 'quake_slam', { vol: .8 }); if (F.burn) burnPatch(g, this.pos.x, this.pos.z, (F.r || 1.8) * .8, this.dmg * F.burn, F.patch);
+          }
+        } else { anim.sink = Math.max(0, 1 - S.t / .3); this.hop = -(T.height || 1.5) * anim.sink; anim.attackT = .5 + S.t; if (S.t >= .55) { this.hop = 0; this.endFeat(); } }
+        break;
+      }
+      case 'blink': {
+        if (S.ph === 'out') {
+          this.rig.root.scale.setScalar(this.baseScale * Math.max(.05, 1 - S.t / S.wind));
+          if (S.t >= S.wind) {
+            g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1, this.pos.z), 16, { colors: F.colors || ['#2a2440', '#9fe8ff'], speed: 3, life: .5, gravity: -1, spread: .6 });
+            const at = this.blinkSpot(p); if (at) { this.pos.x = at.x; this.pos.z = at.z; this.pos.y = this.flying ? this.groundY() : g.world.ground(at.x, at.z); this.markSafe(); }
+            this.facing = angTo(this.pos, p.pos); S.ph = 'in'; S.t = 0;
+            g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1, this.pos.z), 16, { colors: F.colors || ['#2a2440', '#9fe8ff'], speed: 3, life: .5, gravity: -1, spread: .6 }); sfx('magic', null, { vol: .5 });
+          }
+        } else {
+          this.rig.root.scale.setScalar(this.baseScale * Math.min(1, .05 + S.t / .22));
+          if (S.t >= .22) { this.endFeat(); this.state = 'windup'; this.t = T.windup; } // and the blow comes, with its usual warning
+        }
+        break;
+      }
+      case 'summon': {
+        anim.windup = S.ph === 'wind' ? Math.max(0, S.wind - S.t) : -1;
+        if (S.ph === 'wind' && S.t >= S.wind) {
+          S.ph = 'rec'; S.t = 0; g.flash?.(.08, F.colors?.[0] || '#ffffff');
+          for (let i = 0; i < (F.n || 2); i++) {
+            const a = this.facing + (i - ((F.n || 2) - 1) / 2) * .9, x = this.pos.x + Math.sin(a) * 2.2, z = this.pos.z + Math.cos(a) * 2.2;
+            if (g.world.realm?.blocked?.(x, z) || g.world.collide.blocked(x, z, .4)) continue;
+            try { const e = g.spawnEnemy(F.type, x, z, { level: Math.max(1, this.level - 1), story: this.story, aggroBonus: 10 }); e.wild = this.wild; e.pack = this.pack; if (e.state === 'idle' || e.state === 'lurk') e.state = 'chase'; this.brood.push(e); } catch (err) { console.warn('summon', err); }
+          }
+        } else if (S.ph === 'rec') { anim.attackT = .5; if (S.t >= .6) this.endFeat(); }
+        break;
+      }
+      default: this.endFeat();
+    }
+  }
+  // a clear spot beside or behind her for a blink (never in a wall, the sea or out of the realm)
+  blinkSpot(p) {
+    const w = this.g.world;
+    for (let k = 0; k < 8; k++) {
+      const a = p.facing + Math.PI + (Math.random() - .5) * 2.4, r = 2.1 + Math.random() * .8, x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
+      if (!w.inBounds(x, z) || w.depthAt(x, z) > .3 || w.collide.blocked(x, z, this.radius) || this.rimBlocked(x, z)) continue;
+      if (Math.abs(w.ground(x, z) - w.ground(p.pos.x, p.pos.z)) > 1.2) continue;
+      return { x, z };
+    }
+    return null;
+  }
+  // what a blow that lands on her brings with it: a drink of her life, a snare
+  onHitV(v, o = {}) {
+    const T = this.T, g = this.g;
+    if (T.drain) { const h = Math.round(this.dmg * T.drain); this.hp = Math.min(this.maxHp, this.hp + h); g.floatAt?.(this.pos, '+' + h, 'heal', T.height); g.fx.spawn(tmp.set(v.pos.x, v.pos.y + 1.1, v.pos.z), 8, { colors: ['#c8323c', '#ffb0b0'], speed: 2, life: .5, gravity: -1 }); }
+    if (T.snare && v.slowBy) v.slowBy(T.snare[0], T.snare[1], T.snare[2]);
+  }
+  // a healer (a maenad's thyrsus): the worst-hurt of its own near it (itself too) knits up; a green ring shows it
+  healPack() {
+    const g = this.g, H = this.T.heal; this.healCd = H.cd ?? 6;
+    let best = null, bk = .92;
+    for (const e of g.enemies) { if (e.dead || e.hidden || e.boss || Math.hypot(e.pos.x - this.pos.x, e.pos.z - this.pos.z) > (H.r ?? 8)) continue; const k = e.hp / e.maxHp; if (k < bk) { bk = k; best = e; } }
+    if (!best) { this.healCd = 1.5; return; }
+    const n = Math.round(best.maxHp * (H.k ?? .2)); best.hp = Math.min(best.maxHp, best.hp + n);
+    g.floatAt?.(best.pos, '+' + n, 'heal', best.T.height); sfx('skill_heal', 'magic', { vol: .45 });
+    g.skillFx?.ring?.(best.pos, { r0: .3, r1: 1.6, color: H.color || '#8fe05a', life: .5 });
+    g.fx.spawn(tmp.set(best.pos.x, best.pos.y + 1, best.pos.z), 10, { colors: [H.color || '#8fe05a', '#ffffff'], speed: 1.5, life: .6, gravity: -3 });
+  }
   // she is in a town and it is not: it will not come after her (g.townAt, poi.js; story fights are exempt)
   townShut(tp) { const g = this.g; return this.noTown && !g.storyFight && !!g.townAt?.(tp.x, tp.z, 3) && !g.townAt(this.pos.x, this.pos.z, 3); }
   update(dt) {
     const g = this.g, T = this.T;
     if (this.dead) return;
+    this.keepOut();
     if (this.wardDown > 0) { this.wardDown -= dt; if (this.wardDown <= 0) { this.wardHp = this.wardMax; g.floatAt?.(this.pos, this.T.wardText || 'IMMUNE', 'miss', 3); } }
-    this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt;
+    this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt; this.featCd -= dt;
     if (this.lane && this.state !== 'aim') { this.lane.kill(); this.lane = null; }
     if (this.tele && this.state !== 'leapWind' && this.state !== 'leap' && this.state !== 'rushWind' && this.state !== 'rush') { this.tele.kill(); this.tele = null; }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
@@ -538,13 +791,14 @@ export class Enemy extends Actor {
     const tgt = this.target(); const tp = tgt ? tgt.pos : this.home;
     const d = tgt ? Math.hypot(tp.x - this.pos.x, tp.z - this.pos.z) : 999;
     const anim = this.anim; anim.moving = false; anim.windup = -1; anim.attackT = -1; anim.speed = sp; anim.flinch = this.flinch; anim.fly = this.flying;
+    anim.feat = null; anim.lurk = this.state === 'lurk' ? 1 : 0; anim.mode = this.state;
     if (T.mimic && this.rig.weak) this.rig.weak.visible = this.exposed > 0;
-    if (this.stunT > 0) { this.stunT -= dt; anim.stagger = this.stunT; if (Math.random() < .1) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height + .2, this.pos.z), 1, { color: '#ffe866', speed: .6, gravity: 0, life: .5, size: .12 }); this.finish(dt); return; }
+    if (this.stunT > 0) { if (this.feat) this.endFeat(); this.stunT -= dt; anim.stagger = this.stunT; if (Math.random() < .1) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height + .2, this.pos.z), 1, { color: '#ffe866', speed: .6, gravity: 0, life: .5, size: .12 }); this.finish(dt); return; }
     const homeD = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
     switch (this.state) {
       case 'spawn': {
         this.t -= dt; const s = Math.min(1, 1 - this.t / 1); this.rig.root.scale.setScalar(Math.max(.01, s) * this.baseScale);
-        if (this.t <= 0) { this.rig.root.scale.setScalar(this.baseScale); this.state = this.story ? 'chase' : 'idle'; }
+        if (this.t <= 0) { this.rig.root.scale.setScalar(this.baseScale); this.state = this.story ? 'chase' : T.ambush ? 'lurk' : 'idle'; }
         break;
       }
       case 'idle': {
@@ -559,8 +813,18 @@ export class Enemy extends Actor {
         }
         break;
       }
+      case 'lurk': {
+        // an ambusher keeps still (a tree, a girl by the road, a heap of stones) until she is right on it
+        if (tgt && d < (T.ambush.r || 6) && !g.cutscene && !this.townShut(tp)) {
+          this.state = 'chase'; this.cd = .15; this.alert(); sfx('en_ambush', 'boss_hiss', { vol: .7 }); g.shake(.12);
+          g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .4, this.pos.z), 14, { colors: T.splash || ['#8a7b62'], speed: 3, life: .5, gravity: 6 });
+          g.floatAt?.(this.pos, '!', 'crit', T.height || 2);
+        }
+        break;
+      }
+      case 'feat': this.featStep(dt, tgt, tp, d); break;
       case 'return': {
-        if (homeD < 2) { this.state = 'idle'; break; }
+        if (homeD < 2) { this.state = T.ambush ? 'lurk' : 'idle'; break; }
         const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, .2);
         this.moveBy(Math.sin(a) * T.speed * dt, Math.cos(a) * T.speed * dt); anim.moving = true;
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .25 * dt);
@@ -572,6 +836,9 @@ export class Enemy extends Actor {
         if (!this.story && (homeD > 45 || d > this.aggro * 2.6 || this.townShut(tp))) { this.state = 'return'; break; }
         this.faceTo(tp, 1 - Math.pow(.001, dt));
         const Rg = T.ranged, Lp = T.leap, onV = tgt === g.player && !g.cutscene && g.proj;
+        if (T.heal && (this.healCd -= dt) <= 0) this.healPack();
+        // its own move (a slam, a breath, a dive, a burrow, a blink, a call for help, a burst): see featStart
+        if (T.feat && onV && this.featCd <= 0 && this.featStart(d, tp)) break;
         // a shot from range: arrows, spears, rocks, venom, wisps
         if (Rg && onV && this.rcd <= 0 && d > Math.max(T.range * 1.6, Rg.min * .6) && d < Rg.max) {
           this.state = 'aim'; this.t = Rg.windup / Math.max(.4, sp); this.aimA = angTo(this.pos, tp); this.aimP = new THREE.Vector3(tp.x, 0, tp.z); break;
@@ -588,9 +855,10 @@ export class Enemy extends Actor {
           this.facing = lerpAng(this.facing, angTo(this.pos, tp), 1 - Math.pow(.01, dt)); anim.moving = true; anim.speed = .7; break;
         }
         if (Lp && onV && this.lcd <= 0 && d > Lp.min && d < Lp.max) {
-          this.state = 'leapWind'; this.t = .55; this.leapTo = new THREE.Vector3(tp.x, 0, tp.z); this.tele = g.proj.circle(tp.x, tp.z, Lp.r); break;
+          this.state = 'leapWind'; this.t = this.leapWu = Lp.wind || .55; this.leapTo = new THREE.Vector3(tp.x, 0, tp.z); this.tele = g.proj.circle(tp.x, tp.z, Lp.r); break;
         }
         // shooters that like distance back away when she closes in, and circle her when they're where they want to be
+        if (T.turret) { if (d <= T.range * .9 && this.cd <= 0) { this.state = 'windup'; this.t = T.windup / Math.max(.4, sp); } break; } // rooted: it never takes a step
         if (Rg?.kite && d > T.range && d < Rg.min * .85) {
           const a = angTo(tp, this.pos) + this.strafe * .5; this.moveBy(Math.sin(a) * T.speed * .8 * sp * dt, Math.cos(a) * T.speed * .8 * sp * dt); anim.moving = true; break;
         }
@@ -598,7 +866,7 @@ export class Enemy extends Actor {
           const a = angTo(this.pos, tp) + this.strafe * Math.PI / 2; this.moveBy(Math.sin(a) * T.speed * .45 * sp * dt, Math.cos(a) * T.speed * .45 * sp * dt); anim.moving = true; anim.speed = .6 * sp; break;
         }
         if (d > T.range * .9) {
-          const s = T.speed * sp * dt; const a = angTo(this.pos, tp) + (d > 2.6 && d < 8 ? this.flank * Math.min(1, (d - 2.6) / 2) : 0);
+          const s = T.speed * sp * dt; const a = angTo(this.pos, tp) + (d > 2.6 && d < 8 ? this.flank * Math.min(1, (d - 2.6) / 2) : 0) + (T.zig && d > 2.4 ? Math.sin(g.time * T.zig + this.home.x) * .9 : 0); // zig: weaves side to side as it comes
           if (!this.moveBy(Math.sin(a) * s, Math.cos(a) * s)) this.moveBy(Math.sin(a + this.strafe * 1.2) * s, Math.cos(a + this.strafe * 1.2) * s);
           anim.moving = true;
         } else if (this.cd <= 0) { this.state = 'windup'; this.t = T.windup / Math.max(.4, sp); }
@@ -627,6 +895,7 @@ export class Enemy extends Actor {
               if (v === g.player && hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .6) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); continue; }
               const r = v.damage(this.dmg, this.pos, { heavy: T.heavy });
               if (r === 'blocked' && !T.heavy) { this.state = 'stagger'; this.t = .5; this.cd = 1; }
+              if (r === true) this.onHitV(v);
             }
           }
         }
@@ -659,7 +928,7 @@ export class Enemy extends Actor {
       }
       case 'loose': { this.t -= dt; anim.attackT = .5 + (1 - this.t / .35) * .5; if (this.t <= 0) this.state = 'chase'; break; }
       case 'leapWind': {
-        this.t -= dt; anim.windup = this.t; this.faceTo(this.leapTo, 1 - Math.pow(.001, dt)); this.tele?.set(1 - this.t / .55);
+        this.t -= dt; anim.windup = this.t; this.faceTo(this.leapTo, 1 - Math.pow(.001, dt)); this.tele?.set(1 - this.t / (this.leapWu || .55));
         if (g.cutscene) { this.state = 'chase'; break; }
         if (this.t <= 0) { this.state = 'leap'; this.t = 0; this.leapFrom = this.pos.clone(); sfx('pounce', 'swing'); }
         break;
@@ -719,13 +988,14 @@ export class Enemy extends Actor {
     const night = !!this.g.world?.sky?.isNight;
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
     if (this.T.animate) { pxRig(this.rig.root); this.T.animate(this.rig, dt, this.anim); } else animateRig(this.rig, dt, this.anim);
+    this.markSafe();
     this.sync();
     this.updateBar();
   }
   updateBar() {
     const g = this.g;
     this.bar.position.set(this.pos.x, this.pos.y + this.hop + ((this.T.height || 2) + (this.rig.lift || 0)) * (this.elite ? 1.25 : 1) + .35, this.pos.z);
-    const show = (this.hp < this.maxHp || this.state === 'chase' || this.elite) && !this.dead;
+    const show = (this.hp < this.maxHp || this.state === 'chase' || this.elite) && !this.dead && !this.hidden && this.state !== 'lurk';
     this.bar.visible = show;
     const k = Math.round(this.hp / this.maxHp * 33);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
@@ -763,21 +1033,31 @@ export class Enemy extends Actor {
       if (!g.mimicHint) { g.mimicHint = true; g.onMimicBlock?.(); }
       return 'blocked';
     }
-    if (this.state === 'idle' || this.state === 'return') this.state = 'chase';
+    if (this.hidden) return false; // under the ground: nothing reaches it
+    if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) this.state = 'chase';
     if (this.marked > g.time) amount *= 1.25;
+    // a shell, a shield wall or a golden hide: a light blow from in front mostly glances off (a heavy blow, a skill, or
+    // one from the side or behind goes in)
+    const Gd = this.T.guard;
+    if (Gd && !heavy && !o.magic && from && this.state !== 'stagger' && this.stunT <= 0 && angDiff(angTo(this.pos, from), this.facing) < (Gd.arc ?? 1)) {
+      amount *= Gd.k ?? .3; sfx('deflect', 'clang', { vol: .8 });
+      g.fx.spawn(tmp.set(this.pos.x + Math.sin(this.facing) * this.radius, this.pos.y + (this.T.hy ?? 1), this.pos.z + Math.cos(this.facing) * this.radius), 6, { colors: ['#ffffff', '#ffd04a'], speed: 3, life: .25 });
+      if (!this.guardHintT || g.time > this.guardHintT) { this.guardHintT = g.time + 5; g.floatAt?.(this.pos, t(L('מגן! מהצד או מכה כבדה', 'Guarded! Hit its side, or hit hard')), 'miss', (this.T.height || 2) + .4); }
+    }
     amount = Math.max(1, Math.round(amount));
     this.hp -= amount; this.hitT = .2; this.hitSound(o, heavy); g.shake(heavy ? .16 : .09);
     g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; }
-    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (o.knock ?? 1); this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
+    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
     if (!this.T.heavy) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
     g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
-    if (!this.T.noStagger) {
+    if (this.feat) { if ((heavy || o.stun) && this.feat.ph === 'wind' && !this.T.noStagger) this.endFeat(); } // a move under way only breaks while it is still winding up, to a heavy blow
+    if (!this.T.noStagger && !this.feat) {
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
-    if (o.stun) { this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
+    if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
     if (this.hp <= 0) { sfx('kill_blow', null, { heavy: this.T.heavy || this.elite || this.T.boss }); this.die(); }
     return true;
   }
@@ -785,7 +1065,7 @@ export class Enemy extends Actor {
   // the body's material and the weapon's element are layered in, a crit adds its own ring
   hitSound(o, heavy) {
     const kind = o.snd || (o.shade ? 'spirit' : o.magic ? 'magic' : o.style) || 'blade';
-    const mat = this.petT > 0 ? 'stone' : MAT_OF[this.type] || 'flesh';
+    const mat = this.petT > 0 ? 'stone' : this.T.mat || MAT_OF[this.type] || 'flesh';
     sfx('hit_' + kind, o.crit ? 'crit' : 'hit', { mat, heavy, el: o.el, vol: (kind === 'spirit' ? 1 : 1.4) * LOUD });
     if (o.crit) sfx('hit_crit', null, { vol: LOUD });
   }
@@ -801,14 +1081,22 @@ export class Enemy extends Actor {
   }
   die() {
     if (this.dead) return;
+    if (this.feat) { const S = this.feat; this.feat = null; S.tele?.kill(); this.rig.root.visible = true; }
     this.dead = true; audio.sfxPlay('die');
     const g = this.g;
+    // a hydra's whelp: where it falls, smaller heads wriggle free
+    const Sp = this.T.split;
+    if (Sp && !this.boomed) for (let i = 0; i < (Sp.n || 2); i++) {
+      const a = Math.random() * Math.PI * 2, x = this.pos.x + Math.sin(a) * 1.2, z = this.pos.z + Math.cos(a) * 1.2;
+      if (g.world.collide.blocked(x, z, .3) || g.world.realm?.blocked?.(x, z)) continue;
+      try { const e = g.spawnEnemy(Sp.type, x, z, { level: this.level, story: this.story, spawnFx: false }); e.wild = this.wild; e.pack = this.pack; e.state = 'chase'; } catch (err) { console.warn('split', err); }
+    }
     g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1 });
     this.remove(); this.bar.removeFromParent(); this.clearTele();
     g.onEnemyKilled?.(this);
   }
   clearTele() { this.lane?.kill(); this.lane = null; this.tele?.kill(); this.tele = null; }
-  dispose() { this.dead = true; this.clearTele(); this.remove(); this.bar.removeFromParent(); this.bar.material.map.dispose(); this.bar.material.dispose(); }
+  dispose() { this.dead = true; if (this.feat) { this.feat.tele?.kill(); this.feat = null; } this.clearTele(); this.remove(); this.bar.removeFromParent(); this.bar.material.map.dispose(); this.bar.material.dispose(); }
 }
 
 // ---------------- companion ----------------
@@ -818,7 +1106,7 @@ export class Ally extends Actor {
   update(dt) {
     const g = this.g; this.cd = Math.max(0, this.cd - dt);
     let target = null, td = 7;
-    for (const e of g.enemies) { if (e.dead || e.mormo || e.state === 'spawn' || e.state === 'idle') continue; const d = e.pos.distanceTo(this.pos); if (d < td) { td = d; target = e; } }
+    for (const e of g.enemies) { if (e.dead || e.mormo || e.hidden || e.state === 'spawn' || e.state === 'idle' || e.state === 'lurk') continue; const d = e.pos.distanceTo(this.pos); if (d < td) { td = d; target = e; } }
     this.anim.moving = false; this.anim.attackT = -1;
     if (this.atk >= 0) {
       this.atk += dt / .4; this.anim.attackT = this.atk; this.anim.combo = 2;

@@ -21,6 +21,21 @@ export const SHOTS = {
   rock: { lob: true, flight: .95, aoe: 1.5, arc: 4, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .28, '#8a7b62', 0, 0, 0, 0, OPT); } },
   boulder: { lob: true, flight: 1.25, aoe: 2.6, arc: 7, heavy: true, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .6, '#9a8a70', 0, 0, 0, 0, OPT); ball(p, .35, '#7a6a52', .3, .25, .1, 0, OPT); } },
   venom: { lob: true, flight: .8, aoe: 1.4, arc: 3, snd: 'boss_spit', land: 'venom_splash', glow: '#8fe05a', mesh: (p) => { ball(p, .25, '#8fe05a', 0, 0, 0, 1, GLOW); } },
+  // round 22: the new kinds' shots. snare: [how much it slows her, for how long, the colour of the motes at her feet]
+  web: { speed: 15, r: .6, life: 1.2, snd: 'boss_spit', snare: [.5, 2.2, '#f0f0e8'], mesh: (p) => { ball(p, .2, '#f4f2ea', 0, 0, 0, 0, OPT); for (let i = 0; i < 4; i++) box(p, .5, .02, .02, '#e8e6dc', 0, 0, 0, OPT).rotation.y = i * .8; } },
+  icicle: { speed: 22, r: .42, life: 1.2, snd: 'proj_throw', glow: '#cfefff', mesh: (p) => { cone(p, .09, .7, '#dff6ff', 0, 0, .1, 4, GLOW).rotation.x = Math.PI / 2; } },
+  frost: { speed: 13, r: .55, life: 1.6, snd: 'proj_cast', glow: '#9fdcff', snare: [.45, 2, '#cfefff'], mesh: (p) => { ball(p, .22, '#bfe8ff', 0, 0, 0, 1, GLOW); for (const a of [0, 1.05, 2.1]) box(p, .5, .04, .04, '#ffffff', 0, 0, 0, GLOW).rotation.y = a; } },
+  song: { speed: 11, r: 1, life: 1.6, snd: 'proj_cast', glow: '#ffb0e8', snare: [.55, 2.4, '#ffc8f0'], mesh: (p) => { for (let i = 0; i < 3; i++) { const m = cone(p, .5 - i * .1, .06, '#ffb0e8', 0, 0, -i * .25, 10, GLOW); m.rotation.x = Math.PI / 2; } } },
+  spark: { speed: 25, r: .4, life: 1, snd: 'proj_cast', glow: '#ffb84a', mesh: (p) => { ball(p, .14, '#ffd27a', 0, 0, 0, 0, GLOW); box(p, .05, .05, .45, '#ff8a2a', 0, 0, -.2, GLOW); } },
+  hex: { speed: 12, r: .55, life: 2.2, snd: 'proj_cast', glow: '#c9a0ff', homing: 1.2, mesh: (p) => { ball(p, .2, '#b48cff', 0, 0, 0, 1, GLOW); box(p, .3, .3, .02, '#f0e0ff', 0, 0, 0, GLOW).rotation.z = .78; } },
+  riddle: { speed: 15, r: .5, life: 1.6, snd: 'proj_cast', glow: '#ffe08a', mesh: (p) => { box(p, .34, .34, .04, '#ffe08a', 0, 0, 0, GLOW).rotation.z = .78; box(p, .2, .2, .05, '#7a4a10', 0, 0, 0, GLOW).rotation.z = .78; } },
+  bronze: { speed: 24, r: .38, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .16, .03, .6, '#c99a3c', 0, 0, 0, OPT); box(p, .04, .05, .62, '#f0d080', 0, .02, 0, OPT); } },
+  spore: { lob: true, flight: 1, aoe: 1.6, arc: 3.5, snd: 'boss_spit', land: 'venom_splash', glow: '#f0c0ff', snare: [.5, 2.2, '#f0c0ff'], mesh: (p) => { ball(p, .26, '#e8b0f0', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffffff', .1, .1, 0, 0, GLOW); } },
+  ink: { lob: true, flight: .85, aoe: 1.7, arc: 2.8, snd: 'boss_spit', land: 'splash', snare: [.45, 2, '#3a3050'], mesh: (p) => { ball(p, .28, '#1a1424', 0, 0, 0, 1, OPT); } },
+  brine: { lob: true, flight: .9, aoe: 1.5, arc: 3.4, snd: 'proj_cast', land: 'splash', glow: '#7fd8f0', mesh: (p) => { ball(p, .26, '#5ac0e8', 0, 0, 0, 1, GLOW); ball(p, .13, '#e8fbff', 0, .05, 0, 0, GLOW); } },
+  ember: { lob: true, flight: .85, aoe: 1.5, arc: 3, snd: 'skill_fireball', land: 'fire_boom', glow: '#ff7a2a', mesh: (p) => { ball(p, .24, '#ff6a1a', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffe08a', 0, 0, 0, 0, GLOW); } },
+  tongue: { speed: 20, r: .5, life: .45, snd: 'boss_spit', snare: [.5, 1.6, '#ff9ab0'], mesh: (p) => { ball(p, .16, '#e86a8a', 0, 0, 0, 0, OPT); box(p, .08, .05, .9, '#d85a7a', 0, 0, -.45, OPT); } },
+  roots: { speed: 14, r: .6, life: 1.1, snd: 'rock_land', snare: [.55, 2.2, '#8fe05a'], mesh: (p) => { for (let i = 0; i < 3; i++) cone(p, .1, .5, '#5a3a22', (i - 1) * .15, .1, 0, 4, OPT).rotation.x = -.4; } },
 };
 
 // the red shapes are laid over the ground, never a flat sheet at the attacker's feet: a lane up a slope or a circle on a
@@ -100,6 +115,21 @@ export class Projectiles {
     const T = { set: (k) => { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .06 + k * .08; }, kill: () => { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } this.teles.delete(T); } };
     this.teles.add(T); return T;
   }
+  // a red cone on the ground from (x, z) along angle a, len long, half-angle half (a breath, a gaze): a rim and a fill that
+  // grows out from the mouth as it comes. move(x, z, a) turns it with the monster while it still aims
+  cone(x, z, a, len, half) {
+    const g = this.g, grp = new THREE.Group();
+    const mk = (geo, op) => { const m = new THREE.Mesh(geo, TELE(op)); m.material.vertexColors = false; m.rotation.x = -Math.PI / 2; m.renderOrder = 5; grp.add(m); return m; };
+    const t0 = -Math.PI / 2 - half, edge = mk(new THREE.RingGeometry(len * .93, len, 24, 1, t0, half * 2), .5), fill = mk(new THREE.CircleGeometry(len, 24, t0, half * 2), .08), grow = mk(new THREE.CircleGeometry(len, 24, t0, half * 2), .22);
+    for (const sx of [-1, 1]) { const e = mk(new THREE.PlaneGeometry(.12, len).translate(0, -len / 2, 0), .45); e.rotation.set(-Math.PI / 2, 0, sx * half); }
+    g.scene.add(grp);
+    const T = {
+      move: (x2, z2, a2) => { grp.position.set(x2, g.world.ground(x2, z2) + LIFT + .05, z2); grp.rotation.y = a2; },
+      set: (k) => { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .06 + k * .08; },
+      kill: () => { grp.removeFromParent(); grp.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); this.teles.delete(T); },
+    };
+    T.move(x, z, a); this.teles.add(T); return T;
+  }
   // fire a shot of `kind` from (x, y, z) toward point `to` ({x, z}); dmg already scaled for the shooter
   fire(kind, from, to, dmg, o = {}) {
     const g = this.g, S = SHOTS[kind]; if (!S) return;
@@ -130,13 +160,14 @@ export class Projectiles {
           sfx(S.land, 'hit', { vol: Math.max(.25, 1 - (p ? P.to.distanceTo(p.pos) : 0) / 30) });
           g.fx.spawn(tmp.copy(P.to).setY(P.to.y + .3), S.heavy ? 22 : 12, { colors: S.glow ? [S.glow, '#ffffff'] : ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.heavy ? 6 : 4, life: .55, gravity: 10 });
           if (S.heavy && p && P.to.distanceTo(p.pos) < 12) g.shake(.35);
-          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5) p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
+          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5 && p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true }) === true && S.snare) p.slowBy?.(...S.snare);
           this.kill(i);
         }
         continue;
       }
-      // straight shots (the wisp turns toward her, slowly enough to outrun, for its first 2 s only, then flies straight on: Roy)
-      if (S.homing && P.t < 2 && p && !p.dead) {
+      // straight shots (the wisp turns toward her, slowly enough to outrun, for its first second only, then flies straight
+      // on: round 22 (Roy): "it follows you one second and no more"; was 2 s)
+      if (S.homing && P.t < (S.homeFor ?? 1) && p && !p.dead) {
         const want = Math.atan2(p.pos.x - P.root.position.x, p.pos.z - P.root.position.z);
         let d = want - P.a; d = Math.atan2(Math.sin(d), Math.cos(d));
         P.a += Math.max(-S.homing * dt, Math.min(S.homing * dt, d)); P.vel.set(Math.sin(P.a) * S.speed, 0, Math.cos(P.a) * S.speed);
@@ -149,10 +180,13 @@ export class Projectiles {
       if (p && !p.dead && Math.hypot(p.pos.x - pos.x, p.pos.z - pos.z) < S.r + p.radius && Math.abs(pos.y - (p.pos.y + 1)) < 1.5) {
         const r = p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true });
         if (r === false && p.inv > 0) continue; // rolled through it: the shot flies on
+        if (r === true && S.snare) p.slowBy?.(...S.snare);
         sfx('proj_hit', 'hit', { vol: .6 }); g.fx.spawn(pos, 6, { colors: r === 'blocked' ? ['#ffffff', '#ffd04a'] : ['#c8323c', '#ffffff'], speed: 3, life: .3 });
         this.kill(i); continue;
       }
-      if (P.t > S.life || pos.y < gy - .2) { g.fx.spawn(pos, 4, { colors: ['#8a7b62', '#c8b890'], speed: 2, life: .3, gravity: 4 }); this.kill(i); }
+      // round 22: a wall stops a shot (it never flies on through a house, a rock or a cave wall)
+      const wall = P.t > .12 && (g.world.realm?.blocked ? g.world.realm.blocked(pos.x, pos.z) : g.world.collide.blocked(pos.x, pos.z, .05));
+      if (P.t > S.life || pos.y < gy - .2 || wall) { g.fx.spawn(pos, 4, { colors: ['#8a7b62', '#c8b890'], speed: 2, life: .3, gravity: 4 }); this.kill(i); }
     }
   }
   kill(i) { const P = this.list[i]; P.tele?.kill(); P.root.removeFromParent(); this.list.splice(i, 1); }

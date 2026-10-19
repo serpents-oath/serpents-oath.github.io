@@ -13,26 +13,57 @@ const irnd = (a, b) => Math.floor(rnd(a, b + 1));
 
 // ---------------------------------------------------------------- monster tables
 // [type, weight, packMin, packMax]
-const FIELDS = [['boar', 3, 1, 2], ['satyr', 2, 1, 3], ['wolf', 2, 2, 3]];
-const WOODS = [['wolf', 4, 2, 4], ['boar', 2, 1, 2], ['satyr', 2, 1, 3], ['harpy', 1, 1, 2]];
-const HILLS = [['harpy', 3, 1, 3], ['scorpion', 3, 1, 2], ['wolf', 2, 2, 3]];
+// round 22 (Roy): the biome tables gained the new kinds that fit any land of their sort (horde.js); the regions below add
+// each land's own (the Sphinx by Thebes, the Hydra's brood at Lerna, Talos' bronze kin on Crete...)
+const FIELDS = [['boar', 3, 1, 2], ['satyr', 2, 1, 3], ['wolf', 2, 2, 3], ['sminthRat', 2, 3, 5], ['gadfly', 1, 3, 4]];
+const WOODS = [['wolf', 4, 2, 4], ['boar', 2, 1, 2], ['satyr', 2, 1, 3], ['harpy', 1, 1, 2], ['dryad', 2, 1, 2], ['kallikantzaros', 1, 3, 4]];
+const HILLS = [['harpy', 3, 1, 3], ['scorpion', 3, 1, 2], ['wolf', 2, 2, 3], ['basilisk', 1, 1, 1], ['blemmyes', 1, 1, 2]];
 const TABLES = {
   [B.MEADOW]: FIELDS, [B.OLIVE]: FIELDS, [B.FARM]: FIELDS, [B.ROAD]: FIELDS,
   [B.FOREST]: WOODS, [B.PINE]: WOODS,
   [B.SCRUB]: HILLS, [B.ROCK]: HILLS,
-  [B.BEACH]: [['crab', 4, 1, 3], ['serpent', 1, 1, 1]],
-  [B.MARSH]: [['serpent', 2, 1, 1], ['crab', 2, 1, 3], ['skeleton', 2, 1, 3]],
-  [B.DARK]: [['shade', 3, 1, 3], ['skeleton', 3, 1, 3], ['hound', 2, 2, 3], ['stoneSoldier', 1, 1, 2]],
-  [B.HEROES]: [['shade', 3, 1, 2], ['hound', 2, 2, 3], ['skeleton', 3, 1, 3]],
-  [B.VOLCANIC]: [['scorpion', 3, 1, 2], ['skeleton', 2, 1, 3], ['harpy', 2, 1, 2]],
-  [B.GARDEN]: [['serpent', 2, 1, 1], ['harpy', 2, 1, 2]],
-  [B.SNOW]: [['wolf', 4, 2, 4], ['harpy', 1, 1, 2]],
+  [B.BEACH]: [['crab', 4, 1, 3], ['serpent', 1, 1, 1], ['karkinos', 1, 1, 1], ['seaNettle', 1, 2, 3]],
+  [B.MARSH]: [['serpent', 2, 1, 1], ['crab', 2, 1, 3], ['skeleton', 2, 1, 3], ['lernaSnake', 2, 3, 5], ['letoFrog', 2, 2, 3]],
+  [B.DARK]: [['shade', 3, 1, 3], ['skeleton', 3, 1, 3], ['hound', 2, 2, 3], ['stoneSoldier', 1, 1, 2], ['keres', 2, 1, 2], ['boneArcher', 2, 1, 2], ['nykteris', 1, 4, 6]],
+  [B.HEROES]: [['shade', 3, 1, 2], ['hound', 2, 2, 3], ['skeleton', 3, 1, 3], ['boneArcher', 2, 1, 3], ['vrykolakas', 1, 1, 2]],
+  [B.VOLCANIC]: [['scorpion', 3, 1, 2], ['skeleton', 2, 1, 3], ['harpy', 2, 1, 2], ['salamander', 2, 2, 4], ['tripod', 1, 1, 1]],
+  [B.GARDEN]: [['serpent', 2, 1, 1], ['harpy', 2, 1, 2], ['lotusBloom', 2, 1, 2], ['goldenRam', 1, 1, 2]],
+  [B.SNOW]: [['wolf', 4, 2, 4], ['harpy', 1, 1, 2], ['boread', 2, 1, 2], ['khione', 1, 1, 2]],
 };
-const NIGHT = [['shade', 2, 1, 2], ['skeleton', 2, 1, 3], ['hound', 2, 2, 3]];
-const ELITES = { [B.SCRUB]: 'cyclops', [B.ROCK]: 'cyclops' };
+const NIGHT = [['shade', 2, 1, 2], ['skeleton', 2, 1, 3], ['hound', 2, 2, 3], ['strix', 1, 1, 2], ['nykteris', 1, 4, 6], ['vrykolakas', 1, 1, 1]];
+const ELITES = { [B.SCRUB]: 'cyclops', [B.ROCK]: 'cyclops', [B.SNOW]: 'gegenes', [B.BEACH]: 'cetusWhelp',
+  [B.VOLCANIC]: 'chimeraWhelp', [B.DARK]: 'heroWraith', [B.HEROES]: 'heroWraith', [B.GARDEN]: 'ladonWhelp' };
 // biome density multipliers (wilder places hold more)
 const DENS = { [B.DARK]: 1.3, [B.HEROES]: 1.25, [B.VOLCANIC]: 1.2, [B.FARM]: .7, [B.ROAD]: .7, [B.BEACH]: .8, [B.GARDEN]: .8 };
-const SWIMS = new Set(['crab', 'serpent']);
+const SWIMS = new Set(['crab', 'serpent']); // (and every kind whose ETYPES has swims: it may stand in the shallows)
+const WET = new Set([B.BEACH, B.MARSH]);
+const SHORE = new Set(['triton', 'scyllaPup', 'polypus', 'karkinos', 'telchine', 'hippocamp', 'seaNettle', 'cetusWhelp', 'siren']); // sea kinds: only on a shore or marsh
+// ---------------------------------------------------------------- regions (round 22, Roy: "some regions dense, some sparse")
+// Each region is the land round its places (the nearest region place to a spot decides; the pull fades past ~900 m).
+// dens multiplies how many monsters the land holds; mix is the share of packs drawn from the region's own list (the rest
+// come from the biome table above); elite replaces the biome's elite there. A sea kind (SHORE) is only picked on a shore or marsh.
+const REGIONS = [
+  { id: 'attica', at: ['elaia', 'athenai', 'piraeus', 'temple'], dens: .75, mix: .5, list: [['sminthRat', 3, 3, 5], ['corax', 2, 2, 4], ['marathonBull', 1, 1, 1], ['gadfly', 2, 3, 5], ['maenad', 1, 1, 2], ['myrmex', 2, 2, 3]] },
+  { id: 'boeotia', at: ['thebai', 'library', 'kirrha'], dens: 1, mix: .55, elite: 'sphinx', list: [['teumessianFox', 2, 1, 2], ['maenad', 2, 2, 3], ['myrmex', 2, 2, 4], ['basilisk', 1, 1, 1], ['corax', 1, 2, 3]] },
+  { id: 'delphi', at: ['delphoi', 'omphalos', 'naupaktos'], dens: .8, mix: .5, list: [['pythonling', 2, 1, 1], ['corax', 2, 2, 3], ['maenad', 1, 1, 2], ['stoneborn', 1, 1, 1]] },
+  { id: 'corinth', at: ['korinthos', 'epidauros'], dens: 1, mix: .45, elite: 'nemean', list: [['lion', 3, 1, 2], ['myrmex', 2, 2, 4], ['marathonBull', 1, 1, 1], ['sminthRat', 1, 3, 5]] },
+  { id: 'lerna', at: ['argos'], dens: 1.35, mix: .65, elite: 'nemean', list: [['hydraling', 2, 1, 1], ['lernaSnake', 3, 3, 6], ['letoFrog', 2, 2, 3], ['empusa', 1, 1, 1], ['lamia', 1, 1, 1], ['lion', 1, 1, 2]] },
+  { id: 'stymphalos', at: ['stymphalos'], dens: 1.25, mix: .65, list: [['stymphalian', 4, 2, 4], ['letoFrog', 1, 2, 3], ['lernaSnake', 1, 3, 4]] },
+  { id: 'arcadia', at: ['olympia', 'pylos'], dens: 1.3, mix: .6, elite: 'gegenes', list: [['arcadianBear', 2, 1, 1], ['ceryneianHind', 2, 1, 1], ['lycan', 2, 2, 3], ['dryad', 2, 1, 2], ['centaurBrute', 1, 1, 2], ['strix', 1, 1, 2]] },
+  { id: 'laconia', at: ['sparta', 'gytheion'], dens: 1.05, mix: .5, list: [['lycan', 2, 2, 3], ['kouretes', 1, 2, 3], ['ceryneianHind', 1, 1, 1], ['karkinos', 1, 1, 1], ['triton', 1, 1, 2], ['arcadianBear', 1, 1, 1]] },
+  { id: 'thessaly', at: ['larisa', 'trikka', 'iolkos', 'pella', 'kastoria'], dens: 1.1, mix: .55, elite: 'gegenes', list: [['centaurBrute', 3, 1, 2], ['lycan', 1, 2, 3], ['gryphon', 1, 1, 1], ['aethon', 1, 1, 2], ['blemmyes', 1, 1, 2], ['strix', 1, 1, 2]] },
+  { id: 'dodona', at: ['dodona'], dens: .85, mix: .6, list: [['dryad', 3, 1, 3], ['kallikantzaros', 2, 3, 5], ['strix', 1, 1, 2], ['arcadianBear', 1, 1, 1]] },
+  { id: 'olympus', at: ['olympus', 'dion'], dens: 1.15, mix: .6, elite: 'typhonling', list: [['gryphon', 2, 1, 2], ['aethon', 2, 1, 2], ['boread', 2, 1, 2], ['khione', 2, 1, 2], ['stoneborn', 1, 1, 2]] },
+  { id: 'crete', at: ['knossos', 'labyrinth', 'chania', 'zakros'], dens: 1.2, mix: .6, list: [['minotaurKin', 2, 1, 1], ['kouretes', 2, 2, 3], ['amphisbaena', 2, 1, 2], ['scolopendra', 2, 1, 2], ['khalkotauros', 1, 1, 1]] },
+  { id: 'aegean', at: ['naxos', 'mykonos', 'samos', 'chios', 'mytilene', 'kos'], dens: .9, mix: .6, elite: 'cetusWhelp', list: [['siren', 2, 1, 3], ['triton', 2, 1, 2], ['hippocamp', 2, 1, 2], ['seaNettle', 2, 2, 3], ['scyllaPup', 1, 1, 2], ['polypus', 1, 1, 1], ['karkinos', 1, 1, 1], ['maenad', 1, 2, 3]] },
+  { id: 'forge', at: ['hephaistia', 'rhodos'], dens: 1.15, mix: .65, list: [['telchine', 2, 1, 2], ['kourai', 2, 1, 2], ['tripod', 2, 1, 2], ['khalkotauros', 1, 1, 1], ['salamander', 2, 2, 3]] },
+  { id: 'thera', at: ['thera'], dens: 1.25, mix: .65, elite: 'chimeraWhelp', list: [['salamander', 3, 2, 4], ['enceladusBrood', 2, 1, 2], ['tripod', 1, 1, 1], ['seaNettle', 1, 2, 3]] },
+  { id: 'west', at: ['ithaca', 'kerkyra'], dens: 1, mix: .55, elite: 'laistrygon', list: [['siren', 2, 1, 2], ['scyllaPup', 2, 1, 2], ['polypus', 1, 1, 1], ['lotusBloom', 1, 1, 2], ['hippocamp', 1, 1, 2], ['triton', 1, 1, 2]] },
+  { id: 'dead', at: ['heroes', 'acheron', 'noreturn'], dens: 1.3, mix: .55, elite: 'arachne', list: [['keres', 2, 1, 2], ['vrykolakas', 2, 1, 2], ['boneArcher', 2, 1, 3], ['spiderling', 2, 4, 6], ['nykteris', 1, 4, 6], ['empusa', 1, 1, 1]] },
+  { id: 'gorgon', at: ['gorgon'], dens: 1.3, mix: .65, elite: 'arachne', list: [['gorgonite', 3, 1, 2], ['basilisk', 2, 1, 1], ['amphisbaena', 2, 1, 2], ['keres', 1, 1, 2], ['stoneborn', 1, 1, 1]] },
+  { id: 'hesperides', at: ['hesperides'], dens: 1.2, mix: .65, elite: 'orthrus', list: [['goldenRam', 2, 1, 2], ['lotusBloom', 2, 1, 2], ['gryphon', 1, 1, 1], ['khione', 1, 1, 1]] },
+];
+
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
 
 const SP = {
@@ -207,17 +238,30 @@ export class Spawner {
     if (g.storyFight || g.player.dead || this.lull > 0 || this.gap > 0) return;
     const night = !!g.world.sky?.isNight;
     const here = g.world.biomeAt(p.x, p.z);
-    const target = Math.round(SP.dayTarget * (DENS[here] ?? 1) * (night ? SP.nightMul : 1));
+    const reg = this.regionAt(p.x, p.z), rd = reg ? 1 + ((reg.R.dens ?? 1) - 1) * reg.k : 1; // the land's own density
+    const target = Math.round(SP.dayTarget * (DENS[here] ?? 1) * rd * (night ? SP.nightMul : 1));
     if (n >= target || this.wild().length >= SP.maxWild) return;
     const spot = this.findSpot(SP.near, SP.far, true);
     if (!spot) { this.gap = .5; return; }
     this.spawnPack(spot.x, spot.z, spot.biome, night);
     this.gap = rnd(...SP.gap);
   }
-  pick(biome, night) {
+  // the region round (x, z) and how strongly it holds there (1 near its places, fading out past ~900 m)
+  regionAt(x, z) {
+    let best = null, bd = Infinity;
+    for (const R of REGIONS) for (const id of R.at) { const pl = T.PLACES[id]; if (!pl || pl.x == null) continue; const d = Math.hypot(x - pl.x, z - pl.z); if (d < bd) { bd = d; best = R; } }
+    return best ? { R: best, k: bd < 900 ? 1 : Math.max(0, 1 - (bd - 900) / 900) } : null;
+  }
+  pick(biome, night, x, z) {
     let list = TABLES[biome];
     if (!list) return null;
     if (night) list = list.concat(NIGHT);
+    const reg = x != null ? this.regionAt(x, z) : null;
+    if (reg?.k > 0) { // the region's own kinds take `mix` of the packs (the weights scale so their share comes out right)
+      const own = reg.R.list.filter((e) => ETYPES[e[0]] && (!SHORE.has(e[0]) || WET.has(biome)));
+      const tb = list.reduce((s, e) => s + e[1], 0), to = own.reduce((s, e) => s + e[1], 0), m = reg.R.mix * reg.k;
+      if (to > 0 && m > 0) list = list.map((e) => [e[0], e[1] * (1 - m) / tb, e[2], e[3]]).concat(own.map((e) => [e[0], e[1] * m / to, e[2], e[3]]));
+    }
     list = list.filter((e) => ETYPES[e[0]]);
     const tot = list.reduce((s, e) => s + e[1], 0);
     let r = Math.random() * tot;
@@ -226,20 +270,20 @@ export class Spawner {
   }
   spawnPack(x, z, biome, night) {
     const g = this.g, id = ++this.packId;
-    const eliteType = ELITES[biome];
+    const reg = this.regionAt(x, z), re = reg?.k > .5 && reg.R.elite, eliteType = re && (!SHORE.has(re) || WET.has(biome)) ? re : ELITES[biome];
     if (eliteType && ETYPES[eliteType] && this.eliteCd <= 0 && Math.random() < SP.eliteChance) {
       this.eliteCd = SP.eliteCd;
       this.make(eliteType, x, z, { elite: true }, id);
       return;
     }
-    const e = this.pick(biome, night);
+    const e = this.pick(biome, night, x, z);
     if (!e) return;
     const [type, , a, b] = e, count = irnd(a, b + 1);
     for (let i = 0; i < count; i++) {
       let px = x, pz = z;
       if (i) for (let k = 0; k < 4; k++) {
         const ang = Math.random() * TAU, r = rnd(1.8, 3.6), qx = x + Math.cos(ang) * r, qz = z + Math.sin(ang) * r;
-        if (this.dryOk(qx, qz, SWIMS.has(type))) { px = qx; pz = qz; break; }
+        if (this.dryOk(qx, qz, SWIMS.has(type) || !!ETYPES[type]?.swims)) { px = qx; pz = qz; break; }
       }
       this.make(type, px, pz, {}, id);
     }

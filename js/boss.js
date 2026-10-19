@@ -587,6 +587,7 @@ export class Boss extends Enemy {
   update(dt) {
     const g = this.g, T = this.T, st = this.st;
     if (this.dead) return;
+    this.keepOut(); // round 22: a shove from outside (RISE's crowd) never leaves her in the arena wall
     this.flashT > 0 && (this.flashT -= dt) <= 0 && this.restoreMats();
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
@@ -665,7 +666,7 @@ export class Boss extends Enemy {
   finish(dt) {
     this.st.dying = this.dying;
     animateKampe(this.rig, dt, this.st);
-    this.sync();
+    this.markSafe(); this.sync();
     this.drawHp();
   }
   clearFx() {
