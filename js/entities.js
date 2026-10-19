@@ -348,7 +348,7 @@ export class Player extends Actor {
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
         if (Math.random() < (run ? .35 : 0)) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 1, { color: depth > .1 ? '#cfefff' : '#a89874', speed: 1.2, life: .35, gravity: 2, size: .1 });
-        if (this.stepT > .32) { this.stepT = 0; g.footstep?.(this.pos, depth); }
+        if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
       } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0); // let go on ice: she glides on and stops
       if (this.block && ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.0001, dt));
     } else { this.block = false; }

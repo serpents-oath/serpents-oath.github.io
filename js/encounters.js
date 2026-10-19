@@ -376,7 +376,7 @@ export class Encounters {
   }
   caveNear() {
     const g = this.g, P = g.player.pos; let best = null, bd = 650;
-    for (const c of g.caves || []) { if (g.flags['cave_' + c.id] || c.id === this.caveId) continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < bd) { bd = d; best = c; } }
+    for (const c of g.caves || []) { if (g.flags['cave_' + c.id] || c.id === this.caveId || c.den) continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
   pointCave() {

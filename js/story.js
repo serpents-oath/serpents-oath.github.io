@@ -1231,8 +1231,8 @@ export class Story {
     // rigs face): H.kn the knight's hands on Rain's shoulders (1 = both, .5 = one, the other on his spear),
     // H.hands V's and Rain's hands locked between them, H.reach Rain's free arm stretched out toward her, H.push the
     // knight's arm driving into her chest
-    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
-    const ease = (k, dt) => { for (const n of ['kn', 'hands', 'reach', 'push', 'guard']) hw[n] += (H[n] - hw[n]) * Math.min(1, dt * (n === 'push' ? 18 : 7)); };
+    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, wind: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0, wind: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
+    const ease = (k, dt) => { for (const n of ['kn', 'hands', 'reach', 'push', 'guard', 'wind']) hw[n] += (H[n] - hw[n]) * Math.min(1, dt * (n === 'push' ? 18 : n === 'wind' ? 12 : 7)); };
     const wp = (o, dy = 0) => { const v = o.getWorldPosition(V3()); v.y += dy; return v; };
     // pair each of a rig's two hands with the nearer of two world points
     const twoHands = (r, a, b, k) => {
@@ -1259,6 +1259,10 @@ export class Story {
     };
     kn.rig.tick = (r, dt, st) => {
       kt0?.(r, dt, st);
+      if (hw.wind > .01) { // round 22 (Roy): the blow is wound up first: the hand nearer her drawn back high, his chest turned away
+        const v = wp(g.player.rig.torso, .3), L0 = wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v), arm = L0 ? r.armL : r.armR, el = L0 ? r.elbowL : r.elbowR;
+        arm.rotation.x = -2.4 * hw.wind; arm.rotation.z = (L0 ? 1 : -1) * .55 * hw.wind; if (el) el.rotation.x = -1.1 * hw.wind; r.torso.rotation.y += (L0 ? -1 : 1) * .5 * hw.wind;
+      }
       if (hw.push > .01) { // the shove: the hand nearer her straight into her chest, his weight behind it
         const v = wp(g.player.rig.torso, .3); poseReach(r, wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v) ? 'L' : 'R', v, hw.push);
         r.torso.rotation.x += .3 * hw.push;
@@ -1324,7 +1328,10 @@ export class Story {
     const shoveAt = off(off(rp2, toCart + Math.PI, .55), toCart - Math.PI / 2, .75);
     let guard = true; rain.rig.noTurn = true; // (the talk would turn him round to her)
     S.every(() => { if (guard) { S.face(rain, kn.pos); if (!g.player.walkTarget || !g.player.anim.run) S.face(g.player, kn.pos); } return guard; });
-    S.walk(kn, off(rp2, toCart, 3.2), 1.4);
+    // round 22 (Roy: "he walks backwards and only then hits her"): this walk was still under way when the next one began,
+    // and the two fought over him: he drifted on toward her while facing back the way the first was taking him. Each leg
+    // of his approach now starts only when the one before has ended.
+    const kn1 = S.walk(kn, off(rp2, toCart, 3.2), 1.4);
     g.player.walkTarget = true; g.player.anim.run = true;
     await S.walk(g.player, vStop, 6.5);
     g.player.walkTarget = true; g.player.anim.run = false; H.guard = 1;
@@ -1336,12 +1343,15 @@ export class Story {
       ['V', L('תתרחק ממנו!', 'Get away from him!')],
     ]);
     // the knight comes on, round Rain's far side, straight at her; for a moment she holds on to Rain's hand
-    const knGo = S.walk(kn, off(rp2, toCart - Math.PI / 2, 1.15), 2.3).then(() => S.walk(kn, shoveAt, 2.3));
+    const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart - Math.PI / 2, 1.15), 2.3)).then(() => S.walk(kn, shoveAt, 2.3));
     await S.say('none', L('לרגע אחד, אצבעותיהם ננעלו זו בזו.', 'For one second, their fingers locked together.'));
     await knGo;
     // he tears their hands apart and shoves her away, hard: she reels back and goes down on the stones
     guard = false; rain.rig.noTurn = false; H.guard = 0; hw.guard = 0;
-    S.face(kn, g.player.pos); H.hands = 0; hw.hands = 0; H.push = 1; S.sfx('heavy_swing');
+    // he draws his hand back and strikes her with it (Roy: "he should walk up and hit her with his hand")
+    S.face(kn, g.player.pos); H.hands = 0; hw.hands = 0; H.wind = 1;
+    await S.wait(.3);
+    H.wind = 0; H.push = 1; S.sfx('heavy_swing');
     await S.wait(.1);
     S.sfx('hit_bash'); S.sfx('v_hurt'); S.shake(.7); S.flash(.2, '#ffffff');
     dn.stag = 1; H.reach = 1; S.face(rain, g.player.pos);

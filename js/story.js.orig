@@ -326,7 +326,7 @@ function buildHome(g, S) {
   const grp = (at, ry = F) => { const o = new THREE.Group(); place(o, at, W.ground(at.x, at.z), ry); root.add(o); return o; };
   // their town house (a seed whose door sits left of centre, so the washing line has the right half of the yard)
   let house = null;
-  for (const seed of [3, 1, 2, 4, 5, 6, 7, 8]) { house = P.makeTownhouse(0, seed); if (house.door.position.x < 0) break; }
+  for (const seed of [3, 1, 2, 4, 5, 6, 7, 8]) { house = P.makeTownhouse(0, seed, undefined, { roofed: true }); if (house.door.position.x < 0) break; }
   add(house, S.house, F);
   S.refs.door = worldOf(house.door);
   // the neighbours either side: a narrow house, and a little shop with an awning
@@ -352,14 +352,14 @@ function buildHome(g, S) {
   cols.push({ type: 'box', x: rack.position.x, z: rack.position.z, hw: 1.2, hd: .2, rot: -rack.rotation.y });
   // the washing line down the right of the yard; what V has hung stays hung (g.flags.story_wash)
   const [l0, l1] = S.line, lineY = W.ground(l0.x, l0.z) + 1.92, len = Math.hypot(l1.x - l0.x, l1.z - l0.z);
-  for (const q of S.line) { const o = grp(q); box(o, .1, 2.05, .1, '#6a4a30', 0, 1.02, 0); box(o, .5, .07, .07, '#6a4a30', 0, 1.95, 0); cols.push({ type: 'circle', x: q.x, z: q.z, r: .15 }); }
+  for (const q of S.line) { const o = grp(q); box(o, .1, 2.05, .1, '#6a4a30', 0, 1.02, 0); box(o, .5, .07, .07, '#6a4a30', 0, 1.95, 0); cols.push({ type: 'circle', x: q.x, z: q.z, r: .05 }); } // (the .1 m pole itself: her own .45 m body keeps her off it)
   { const o = grp({ x: (l0.x + l1.x) / 2, z: (l0.z + l1.z) / 2 }); o.position.y = lineY; box(o, .02, .02, len, '#d8cfb4', 0, 0, 0); }
   const hung = g.flags.story_wash || 0;
   S.refs.wash = S.pegs.map((q, i) => { const o = grp(q); o.position.y = lineY; const gm = garment(o, i); gm.visible = !!(hung & (1 << i)); return gm; });
   // the basket of wet washing, emptied piece by piece
   { const o = grp(S.basket); tcyl(o, .34, .26, .34, '#b08a50', 0, .17, 0, 9); const rim = new THREE.Mesh(new THREE.TorusGeometry(.34, .03, 4, 12), mat('#8a6a3a')); rim.rotation.x = Math.PI / 2; rim.position.y = .34; o.add(rim);
     S.refs.basket = ['#e8dfc8', '#6a3a6e', '#f2ece0'].map((c, i) => { const b = box(o, .34 - i * .04, .08, .28 - i * .03, c, (i - 1) * .05, .36 + i * .07, (1 - i) * .04); b.visible = !(hung & (1 << i)); return b; });
-    cols.push({ type: 'circle', x: o.position.x, z: o.position.z, r: .35 }); }
+    cols.push({ type: 'circle', x: o.position.x, z: o.position.z, r: .2 }); } // round 22 (Roy: "by the laundry rack you can't pass, and nothing is there"): with the post at .15 this and her .45 m body closed the 1.2 m between the basket and the line's back post
   // the three lanterns of the yard
   const lit = g.flags.story_lamps || 0;
   S.refs.lanterns = S.lamps.map((p, i) => {
