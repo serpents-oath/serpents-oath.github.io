@@ -1,6 +1,10 @@
 // Interiors: places that are maps of their own, swapped in for the overworld the way portals.js swaps in the Underworld.
 //   Caves   a procedural tunnel per cave (from its seed): a candlelit entry hall, three or four chambers joined by
 //           winding passages, sometimes a side grotto; monsters wait in the chambers, a chest in the deepest one.
+//           Damalis' den (def.den, poi.js planDen) is wider at the mouth and ends in an arena: a round sand floor ringed
+//           by tiers of dressed stone, braziers and bones, where she waits (giants.js caveBoss).
+//           Round 22: a cave V has really finished (the chest opened this visit, nothing alive, nothing holding her)
+//           lets her out by itself after a short beat; and every drop lands on open floor (g.dropSpot / realm.floorSpot).
 //   Temples a marble hall with two rows of columns, a cella with the cult statue, braziers, oil lamps, a mosaic floor,
 //           light shafts and incense; the town's priest stands by the altar and opens the priest's shop.
 // API (main.js keeps one as g.interiors and calls update(dt) every frame; poi.js calls the enter methods):
@@ -121,7 +125,7 @@ class Field {
   }
 }
 
-function caveLayout(seed) {
+function caveLayout(seed, den = false) {
   const R = P.rng(seed * 3 + 911);
   const nodes = [], paths = [];
   const shape = (r) => ({ r, ex: .78 + R() * .4, rot: R() * Math.PI, ph: [R() * TAU, R() * TAU, R() * TAU] });
@@ -146,10 +150,10 @@ function caveLayout(seed) {
     pts.forEach((p) => { p.w = w0 + (w1 - w0) * (p.l / (len || 1)) + (vnoise(p.l * .12, ns) - .5) * 1.1; });
     const path = { pts, len, a, b }; paths.push(path); return path;
   };
-  const mouth = { x: 0, z: 11 }, entry = { x: 0, z: -2, kind: 'entry', ...shape(4.8) };
+  const mouth = { x: 0, z: 11 }, entry = den ? { x: 0, z: -5, kind: 'entry', ...shape(7.5) } : { x: 0, z: -2, kind: 'entry', ...shape(4.8) };
   nodes.push(entry);
-  corridor({ x: 0, z: 13 }, entry, 2.5, 2.3, 0);
-  const n = 3 + (R() < .55 ? 1 : 0);
+  corridor({ x: 0, z: 13 }, entry, den ? 6.4 : 2.5, den ? 4.8 : 2.3, 0); // the den's mouth is three times as wide
+  const n = den ? 3 : 3 + (R() < .55 ? 1 : 0);
   let prev = entry, a = Math.PI;
   const clear = (c, r, skip) => nodes.every((o) => o === skip || Math.hypot(o.x - c.x, o.z - c.z) > o.r + r + 7)
     && paths.every((pa) => pa.b === skip || pa.a === skip || pa.pts.every((q) => Math.hypot(q.x - c.x, q.z - c.z) > r + q.w + 3));
@@ -158,12 +162,13 @@ function caveLayout(seed) {
     let c = null, r = 0, a2 = a;
     for (let tries = 0; tries < 40 && !c; tries++) {
       a2 = clamp(a + (R() - .5) * (1.3 + tries * .03), Math.PI - 1.3, Math.PI + 1.3);
-      const d = 22 + R() * 11 + (last ? 4 : 0); r = last ? 8.6 + R() * 1.4 : 5.8 + R() * 2.6;
+      const d = 22 + R() * 11 + (last ? (den ? 17 : 4) : 0); r = last ? (den ? ARENA_R : 8.6 + R() * 1.4) : 5.8 + R() * 2.6;
       const q = { x: prev.x + Math.sin(a2) * d, z: prev.z + Math.cos(a2) * d };
       if (clear(q, r, prev) || tries === 39) c = q;
     }
     const node = { ...c, kind: last ? 'deep' : 'chamber', ...shape(r), from: prev };
-    nodes.push(node); corridor(prev, node, 2 + R() * .5, 1.9 + R() * .6, .55);
+    if (last && den) Object.assign(node, { arena: true, round: true, ex: 1 }); // a true circle
+    nodes.push(node); corridor(prev, node, den ? 2.7 + R() * .4 : 2 + R() * .5, den ? 2.9 : 1.9 + R() * .6, .55);
     prev = node; a = a2;
   }
   // a side grotto off one of the middle chambers
@@ -181,13 +186,114 @@ function caveLayout(seed) {
   return { nodes, paths, mouth, deep: nodes.find((q) => q.kind === 'deep') };
 }
 
+// the den's arena: the walkable circle, then tiers of dressed stone round it (width, rise); fewer on the camera's side
+const ARENA_R = 15.5, TIER_W = 1.25, TIER_H = .55, TIERS = 4;
 const ROCK = ['#4a3c32', '#524236', '#45382f', '#584739'], ROCKTOP = ['#221c19', '#26201c', '#1e1916'];
 const FLOOR = ['#6a5a4a', '#74624f', '#625344', '#7a6852'];
+const SAND = ['#a88c62', '#b29670', '#9c8058', '#b89c74'], TREAD = ['#8e8472', '#98907e'], RISER = '#4a4238';
 const BOULDER = ['#3a3029', '#42362d', '#352c25', '#2a231f'];
 const CANDLE = ['#efe6cc', '#e6d8b0', '#f4ecd8', '#d8c8a0'];
 
+// ---------------- Damalis' arena (the den's deepest chamber): tiers of dressed stone round the sand, built as lathe arcs
+// (one merged mesh) so every step reads crisp from above; braziers round the sand and a high warm light over it, a ring
+// painted on the floor, bones and horned skulls, broken columns along the top tier, and two gate pillars with torches
+// where the tunnel comes in
+function buildArena(root, stat, own, o) {
+  const { A, R, ground, arcN, ARCS, lamps, pools, flames, cols, used, cp } = o;
+  const r0 = A.r + .15, y0 = ground(A.x, A.z), ent = A.ent, cA = new THREE.Color();
+  // the tiers
+  const pos = [], nor = [], col = [];
+  for (let i = 0; i < ARCS; i++) {
+    const n = arcN[i]; if (!n) continue;
+    const pts = [], cl = [], P2 = (r, y, c) => { pts.push(new THREE.Vector2(r, y)); cl.push(c); };
+    let r = r0, y = y0 - .15;
+    for (let k = 0; k < n; k++) {
+      const y1 = y0 + (k + 1) * TIER_H, tc = TREAD[(k + i) % 2];
+      P2(r, y, RISER); P2(r, y1, RISER); P2(r + .03, y1, tc); P2(r + TIER_W, y1, tc);
+      r += TIER_W; y = y1;
+    }
+    P2(r + .03, y, RISER); P2(r + 1.8, y + 1.4, '#3a332c'); // and back into the rock
+    const geo = new THREE.LatheGeometry(pts, 3, i / ARCS * TAU, TAU / ARCS + .003), np = pts.length, ca = [];
+    for (let sgm = 0; sgm <= 3; sgm++) for (let j = 0; j < np; j++) { cA.set(cl[j]).multiplyScalar(.92 + .16 * h2(i, j, 5)); ca.push(cA.r, cA.g, cA.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(ca, 3));
+    const flat = geo.toNonIndexed(); flat.computeVertexNormals(); geo.dispose();
+    pos.push(...flat.attributes.position.array); nor.push(...flat.attributes.normal.array); col.push(...flat.attributes.color.array); flat.dispose();
+  }
+  if (pos.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.translate(A.x, 0, A.z); own.push(geo);
+    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide }); own.push(m);
+    const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = mesh.castShadow = true; root.add(mesh);
+  }
+  const arcOf = (a) => arcN[Math.floor(((a % TAU) + TAU) % TAU / TAU * ARCS) % ARCS];
+  const gate = (A.gw + 1.6) / A.r, nearGate = (a) => Math.abs(Math.atan2(Math.sin(a - ent), Math.cos(a - ent))) < gate + .15;
+  const at = (a, d) => ({ x: A.x + Math.sin(a) * d, z: A.z + Math.cos(a) * d });
+  // braziers round the sand, and a warm light high over the middle
+  for (let i = 0; i < 8; i++) {
+    const a = ent + (i + .5) / 8 * TAU, q = at(a, A.r - 1.8);
+    if (nearGate(a) || Math.hypot(q.x - cp.x, q.z - cp.z) < 3.5) continue;
+    const b = brazier(stat, q.x, ground(q.x, q.z), q.z, 1.35); flames.add(b.x, b.y, b.z, 2.5);
+    lamps.push({ x: b.x, y: b.y + 1.2, z: b.z, color: '#ff9a40', r: 16, i: 3 }); pools.push({ x: q.x, y: ground(q.x, q.z) + .07, z: q.z, r: 8.5, color: '#ff8a30', k: .42 });
+    cols.push({ type: 'circle', x: q.x, z: q.z, r: .65 }); used.push({ x: q.x, z: q.z, r: 1.6 });
+  }
+  lamps.push({ x: A.x, y: y0 + 11, z: A.z, color: '#ffc488', r: 30, i: 2.6, flicker: false });
+  pools.push({ x: A.x, y: y0 + .06, z: A.z, r: 17, color: '#ffb070', k: .2 });
+  // a ring painted on the sand, and the scuffed circle where she paces
+  for (const [ri, ro, c] of [[4.4, 4.85, '#6e3a24'], [11.0, 11.5, '#6e3a24'], [.0, .9, '#7a4a2c']]) {
+    const geo = new THREE.RingGeometry(ri, ro, 48); geo.rotateX(-Math.PI / 2); own.push(geo);
+    const m = new THREE.Mesh(geo, mat(c, { noShadow: true })); m.position.set(A.x, y0 + .1, A.z); stat.add(m);
+  }
+  // bones on the sand and on the tiers; horned skulls up on the top tier, looking down at the sand
+  const bones = (x, z, y, n, sp) => { for (let k = 0; k < n; k++) { const bx = x + (R() - .5) * sp, bz = z + (R() - .5) * sp, a = R() * TAU, l = .3 + R() * .45; rod(stat, [bx, y + .05, bz], [bx + Math.sin(a) * l, y + .05, bz + Math.cos(a) * l], .045, k % 2 ? '#d8cfb8' : '#c4baa0', 4, { noShadow: true }); } };
+  for (let i = 0; i < 14; i++) {
+    const a = R() * TAU, q = at(a, 9 + R() * (A.r - 10.5)); if (nearGate(a) || Math.hypot(q.x - cp.x, q.z - cp.z) < 3) continue;
+    const y = ground(q.x, q.z); bones(q.x, q.z, y, 3 + Math.floor(R() * 4), 1.4);
+    if (R() < .55) { const sk = skull(stat, 2.8, '#d8cfb8', '#100c0a'); sk.position.set(q.x, y + .15, q.z); sk.rotation.set(R() * .4, R() * TAU, R() * .4); }
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = R() * TAU, n = arcOf(a); if (!n) continue;
+    const k = Math.floor(R() * n), q = at(a, r0 + k * TIER_W + TIER_W * (.3 + R() * .4)), y = y0 + (k + 1) * TIER_H;
+    if (R() < .5) bones(q.x, q.z, y, 2 + Math.floor(R() * 3), .8);
+    else { const sk = skull(stat, 2.6 + R() * .6, '#d8cfb8', '#100c0a'); sk.position.set(q.x, y + .14, q.z); sk.rotation.set(R() * .3, a + Math.PI + (R() - .5), 0); }
+  }
+  const horned = (x, y, z, face, s) => {
+    const gq = new THREE.Group(); gq.position.set(x, y, z); gq.rotation.y = face; stat.add(gq);
+    const sk = skull(gq, s, '#e2d8c0', '#100c0a'); sk.position.y = .07 * s;
+    box(gq, .05 * s, .03 * s, .1 * s, '#e2d8c0', 0, .03 * s, .06 * s); // the long muzzle of a bull
+    for (const sx of [-1, 1]) {
+      const h1 = cone(gq, .025 * s, .12 * s, '#d8c8a0', sx * .085 * s, .1 * s, 0, 6); h1.rotation.z = -sx * 1.25;
+      const h2b = cone(gq, .016 * s, .08 * s, '#3a3026', sx * .15 * s, .15 * s, 0, 6); h2b.rotation.z = -sx * .35;
+    }
+    return gq;
+  };
+  for (let i = 0; i < 5; i++) {
+    const a = ent + Math.PI + (i - 2) * .38, n = arcOf(a); if (n < TIERS) continue;
+    const q = at(a, r0 + (n - .5) * TIER_W); horned(q.x, y0 + n * TIER_H, q.z, a + Math.PI, 11 + R() * 3);
+  }
+  // broken columns along the top tier, where they are high
+  for (let i = 0; i < 9; i++) {
+    const a = ent + Math.PI + (i - 4) * .3 + (R() - .5) * .08, n = arcOf(a); if (n < TIERS) continue;
+    const q = at(a, r0 + (n - .45) * TIER_W), yb = y0 + n * TIER_H, h = R() < .4 ? 4.6 : 1.2 + R() * 2.4;
+    tcyl(stat, .62, .66, .3, '#9a907c', q.x, yb + .15, q.z, 10); tcyl(stat, .46, .5, h, i % 2 ? '#b0a690' : '#a49a84', q.x, yb + .3 + h / 2, q.z, 10);
+    if (h > 4) box(stat, 1.25, .32, 1.25, '#a49a84', q.x, yb + .3 + h + .16, q.z);
+    else for (let k = 0; k < 2; k++) { const d = tcyl(stat, .46, .46, .5, '#a49a84', q.x + Math.sin(a + 1.6 + k) * (1.1 + k * .7), yb + .25, q.z + Math.cos(a + 1.6 + k) * (1.1 + k * .7), 10); d.rotation.set(Math.PI / 2, a + k, 0); }
+  }
+  // the gate: a pillar each side of the way in, a torch and a horned skull on each
+  for (const sx of [-1, 1]) {
+    const a = ent + sx * gate, q = at(a, A.r + .9), yb = ground(q.x, q.z), H = 4.2;
+    box(stat, 1.3, .4, 1.3, '#7a7262', q.x, yb + .2, q.z); box(stat, 1.05, H, 1.05, sx > 0 ? '#9a907c' : '#a29884', q.x, yb + .4 + H / 2, q.z); box(stat, 1.35, .35, 1.35, '#8a8070', q.x, yb + .4 + H + .17, q.z);
+    horned(q.x, yb + .4 + H + .35, q.z, a + Math.PI, 9);
+    const tq = at(a - sx * .05, A.r - .1); tcyl(stat, .1, .07, .2, '#3a3a42', tq.x, yb + 2.6, tq.z, 6); flames.add(tq.x, yb + 2.75, tq.z, 1.9);
+    lamps.push({ x: tq.x, y: yb + 3.4, z: tq.z, color: '#ffa050', r: 12, i: 2.6 }); pools.push({ x: tq.x, y: yb + .07, z: tq.z, r: 6, color: '#ff9a40', k: .35 });
+    cols.push({ type: 'circle', x: q.x, z: q.z, r: .85 });
+  }
+}
+
 function buildCave(g, I, def) {
-  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), LY = caveLayout(seed);
+  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), den = !!def.den, LY = caveLayout(seed, den);
+  const A = den ? LY.deep : null, TOUT = ARENA_R + .15 + TIERS * TIER_W; // the arena, and the outer edge of its tiers
+  const inArena = (x, z, m = 0) => !!A && Math.hypot(x - A.x, z - A.z) < TOUT + m;
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], pools = [], flames = new FlameSet();
   // ---------------- the field
@@ -200,7 +306,7 @@ function buildCave(g, I, def) {
     const c = Math.cos(nd.rot), s = Math.sin(nd.rot), M = nd.r * 1.45 + 7;
     F.paint(nd.x - M, nd.z - M, nd.x + M, nd.z + M, (x, z) => {
       const dx = x - nd.x, dz = z - nd.z, lx = dx * c - dz * s, lz = dx * s + dz * c, th = Math.atan2(lz, lx);
-      const rr = nd.r * (1 + .13 * Math.sin(3 * th + nd.ph[0]) + .08 * Math.sin(5 * th + nd.ph[1]) + .06 * Math.sin(2 * th + nd.ph[2]));
+      const rr = nd.round ? nd.r : nd.r * (1 + .13 * Math.sin(3 * th + nd.ph[0]) + .08 * Math.sin(5 * th + nd.ph[1]) + .06 * Math.sin(2 * th + nd.ph[2]));
       return rr - Math.hypot(lx, lz * nd.ex);
     });
   }
@@ -214,13 +320,33 @@ function buildCave(g, I, def) {
   // rough, uneven walls
   for (let j = 0; j < F.nz; j++) for (let i = 0; i < F.nx; i++) {
     const x = F.x0 + i * F.c, z = F.z0 + j * F.c, k = j * F.nx + i;
-    if (F.F[k] > -8) F.F[k] += (vnoise(x * .45, z * .45, seed) - .5) * .9 + (vnoise(x * 1.3, z * 1.3, seed + 3) - .5) * .3;
+    const keep = A ? smooth(A.r + 1, A.r + 7, Math.hypot(x - A.x, z - A.z)) : 1; // the arena's rim stays a clean circle
+    if (F.F[k] > -8) F.F[k] += ((vnoise(x * .45, z * .45, seed) - .5) * .9 + (vnoise(x * 1.3, z * 1.3, seed + 3) - .5) * .3) * keep;
   }
   const f = (x, z) => F.at(x, z);
+  // ---------------- the arena's tiers, in ARCS arcs round it: none where the tunnel comes in, two on the camera's side
+  // (it looks from +x+z: there they must not hide her), four elsewhere. tiersAt: how many in the arc at angle a
+  // (the gap follows the tunnel itself, wherever its last bend brings it in; A.ent/A.gw: where, and how wide, for the gate)
+  const ARCS = 32, arcN = [];
+  if (A) {
+    for (let i = 0; i < ARCS; i++) { const a = (i + .5) / ARCS * TAU; arcN.push((Math.sin(a) + Math.cos(a)) * .7071 > .42 ? 2 : TIERS); }
+    const pa = LY.paths.find((q) => q.b === A); let cross = null;
+    for (const q of pa ? pa.pts : []) {
+      const d = Math.hypot(q.x - A.x, q.z - A.z); if (d < A.r - 1 || d > TOUT + 2) continue;
+      const a = Math.atan2(q.x - A.x, q.z - A.z), half = (q.w + 1.4) / d;
+      for (let i = 0; i < ARCS; i++) { const c = (i + .5) / ARCS * TAU, da = Math.abs(Math.atan2(Math.sin(c - a), Math.cos(c - a))); if (da < half + Math.PI / ARCS) arcN[i] = 0; }
+      if (!cross || Math.abs(d - A.r - 1) < Math.abs(cross.d - A.r - 1)) cross = { d, a, w: q.w };
+    }
+    A.ent = cross ? cross.a : Math.atan2(A.from.x - A.x, A.from.z - A.z); A.gw = cross ? cross.w : 3;
+  }
+  const tiersAt = (x, z) => { const a = Math.atan2(x - A.x, z - A.z); return arcN[Math.floor(((a % TAU) + TAU) % TAU / TAU * ARCS) % ARCS]; };
+  // the stone under a point of the rim: its tier's top (the lathe below draws the steps crisply)
+  const tierY = (x, z) => { const n = tiersAt(x, z), d = Math.hypot(x - A.x, z - A.z) - (A.r + .15); return n ? Math.min(n, Math.max(0, Math.floor(d / TIER_W) + 1)) * TIER_H : 0; };
+  const onRim = (x, z, m = 1) => !!A && Math.hypot(x - A.x, z - A.z) > A.r - .6 && Math.hypot(x - A.x, z - A.z) < TOUT + m && tiersAt(x, z) > 0;
   // ---------------- puddles
   const puddles = [];
   for (let tries = 0; tries < 60 && puddles.length < 5 + (seed % 3); tries++) {
-    const nd = LY.nodes[1 + Math.floor(R() * (LY.nodes.length - 1))], a = R() * TAU, d = R() * nd.r * .7;
+    const nd = LY.nodes[1 + Math.floor(R() * (LY.nodes.length - 1))], a = R() * TAU, d = R() * nd.r * .7; if (nd.arena) continue;
     const x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d, rx = .9 + R() * 1.4, rz = .6 + R() * .9;
     if (f(x, z) < Math.max(rx, rz) + .6 || puddles.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
     puddles.push({ x, z, rx, rz, rot: R() * Math.PI });
@@ -241,10 +367,14 @@ function buildCave(g, I, def) {
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
     const x = GX0 + i, z = GZ0 + j, fv = f(x, z), k = j * NX + i; FV[k] = fv;
     let y = floorY(x, z);
-    if (fv < 0) {
+    const dA = A ? Math.hypot(x - A.x, z - A.z) : 1e9;
+    if (A && dA < A.r + 1 && fv >= 0) y *= .25; // the arena's sand, near level
+    else if (A && dA < TOUT + .6 && tiersAt(x, z) > 0) y = tierY(x, z) - .1; // under the tiers
+    else if (fv < 0) {
       const gx = f(x + .6, z) - f(x - .6, z), gz = f(x, z + .6) - f(x, z - .6), gl = Math.hypot(gx, gz) || 1;
       const camSide = clamp(((gx + gz) * -.7071 / gl) * 1.4, 0, 1);
       y += (1 - Math.exp(fv * 1.1)) * (2.3 + 2.6 * vnoise(x * .18, z * .18, seed + 5)) * (1 - .5 * camSide);
+      if (A && dA < TOUT + 9) y += tiersAt(x, z) * TIER_H * (1 - smooth(TOUT + 3, TOUT + 9, dA)); // the rock rises from the top tier
     } else { const pd = inPuddle(x, z); if (pd) y = Math.min(y, pd.p.y - .16 * (1 - pd.v)); }
     H[k] = y;
   }
@@ -257,7 +387,8 @@ function buildCave(g, I, def) {
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const k = j * NX + i, x = GX0 + i, z = GZ0 + j, fv = FV[k], r = h2(x, z, seed);
       pos[k * 3] = x; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z;
-      if (fv >= .2) {
+      if (fv >= .2 && A && Math.hypot(x - A.x, z - A.z) < A.r + .5) c.set(SAND[Math.floor(vnoise(x * .6, z * .6, seed + 13) * 3.99 + r * .5) % 4]); // the arena's sand
+      else if (fv >= .2) {
         c.set(FLOOR[Math.floor(vnoise(x * .5, z * .5, seed + 11) * 3.99 + r * .6) % 4]);
         c.multiplyScalar(.7 + .3 * smooth(.2, 1.6, fv));
         if (inPuddle(x, z)) c.set('#1c272b');
@@ -284,7 +415,7 @@ function buildCave(g, I, def) {
   };
   for (let z = bz0; z < bz1; z += 1.7) for (let x = bx0; x < bx1; x += 1.7) {
     const jx = x + (R() - .5) * 1.2, jz = z + (R() - .5) * 1.2, fv = f(jx, jz);
-    if (fv < -1.2 || fv > .15 || R() < .45) continue;
+    if (fv < -1.2 || fv > .15 || R() < .45 || onRim(jx, jz)) continue;
     const r = .35 + (-fv) * .3 + R() * .45;
     rock(jx, ground(jx, jz) + r * .1, jz, r, BOULDER[Math.floor(R() * 4)], .55 + R() * .45);
     if (fv > -.5) cols.push({ type: 'circle', x: jx, z: jz, r: r * .6 });
@@ -352,7 +483,7 @@ function buildCave(g, I, def) {
   };
   const kinds = ['rock', 'skulls', 'ledge', 'floor'];
   for (const nd of LY.nodes) {
-    const nC = nd.kind === 'entry' ? 2 : nd.kind === 'grotto' ? 1 : nd.kind === 'deep' ? 4 : 3, a0 = R() * TAU;
+    const nC = nd.arena ? 0 : nd.kind === 'entry' ? (den ? 4 : 2) : nd.kind === 'grotto' ? 1 : nd.kind === 'deep' ? 4 : 3, a0 = R() * TAU;
     for (let i = 0; i < nC; i++) {
       const a = a0 + i / nC * TAU + (R() - .5) * .6, s = wallSpot(nd, a, 1); if (!s || !free(s.x, s.z, 1.5)) continue;
       const k = nd.kind === 'grotto' ? 'skulls' : kinds[Math.floor(R() * 4)];
@@ -373,7 +504,7 @@ function buildCave(g, I, def) {
   }
   // braziers in the bigger chambers, two by the chest
   const deep = LY.deep, din = Math.atan2(deep.x - deep.from.x, deep.z - deep.from.z);
-  for (const nd of LY.nodes) if (nd.kind === 'chamber' && nd.r > 7) {
+  for (const nd of LY.nodes) if ((nd.kind === 'chamber' && nd.r > 7) || (den && nd.kind === 'entry')) for (let k = 0; k < (den && nd.kind === 'entry' ? 2 : 1); k++) {
     const s = spot(nd, 2.2, 99, .55); if (!s || !free(s.x, s.z, 1.5)) continue;
     const b = brazier(stat, s.x, ground(s.x, s.z), s.z); flames.add(b.x, b.y, b.z, 2.2); used.push({ x: s.x, z: s.z, r: 1.6 });
     lamps.push({ x: b.x, y: b.y + 1, z: b.z, color: '#ff8a3a', r: 15, i: 3 }); pools.push({ x: b.x, y: ground(b.x, b.z) + .07, z: b.z, r: 8, color: '#ff8030', k: .38 });
@@ -398,6 +529,7 @@ function buildCave(g, I, def) {
   }
   // ---------------- dressing: stalagmites, rubble, bones, roots, puddles
   for (const nd of LY.nodes) {
+    if (nd.arena) continue; // (dressed below)
     const nS = Math.round(nd.r * .9);
     for (let i = 0; i < nS; i++) {
       const s = R() < .6 ? spot(nd, .5, 2, 1.25) : spot(nd, -2.2, -.3, 1.45); if (!s || !free(s.x, s.z, .8)) continue;
@@ -419,11 +551,11 @@ function buildCave(g, I, def) {
     }
   }
   for (let i = 0; i < 220; i++) { // rubble
-    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < .4 || fv > 4 || inPuddle(x, z)) continue;
+    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < .4 || fv > 4 || inPuddle(x, z) || inArena(x, z, -TIERS * TIER_W)) continue;
     const r = .06 + R() * .16, m = new THREE.Mesh(rockGeo[i % 2], mat(i % 3 ? '#4e443b' : '#3a322c')); m.position.set(x, ground(x, z) + r * .3, z); m.scale.set(r, r * .6, r); m.rotation.y = R() * 3; stat.add(m);
   }
   for (let i = 0, made = 0; i < 400 && made < 26; i++) { // roots creeping down over the rock lip and across the floor
-    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < -1.6 || fv > -1) continue;
+    const x = bx0 + R() * (bx1 - bx0), z = bz0 + R() * (bz1 - bz0), fv = f(x, z); if (fv < -1.6 || fv > -1 || onRim(x, z, 2)) continue;
     const gx = f(x + .5, z) - f(x - .5, z), gz = f(x, z + .5) - f(x, z - .5), gl = Math.hypot(gx, gz) || 1, ux = gx / gl, uz = gz / gl;
     const a = [x, ground(x, z) + .1, z], b = [x + ux * 1.4 + (R() - .5) * .5, 0, z + uz * 1.4 + (R() - .5) * .5], c = [b[0] + ux * (.6 + R()) + (R() - .5), 0, b[2] + uz * (.6 + R()) + (R() - .5)];
     b[1] = ground(b[0], b[2]) + .25; c[1] = ground(c[0], c[2]) + .03;
@@ -440,6 +572,7 @@ function buildCave(g, I, def) {
     }
     ball(stat, .04, '#cfe8f0', p.x - p.rx * .3, p.y + .02, p.z, 0, { basic: true, noShadow: true });
   }
+  if (A) buildArena(root, stat, own, { A, R, ground, arcN, ARCS, lamps, pools, flames, cols, used, cp });
   // ---------------- the mouth: daylight falling in from outside
   const M = LY.mouth;
   lamps.push({ x: M.x, y: 3.2, z: M.z - .5, color: '#fff0d0', r: 14, i: 4.5, flicker: false });
@@ -452,8 +585,20 @@ function buildCave(g, I, def) {
   const arrive = { x: 0, z: 5.5 };
   const pts = { shore: arrive, arrive, mouth: M, chest: cp, exit: FAR };
   LY.nodes.forEach((nd, i) => { pts['n' + i] = { x: nd.x, z: nd.z }; });
+  // the nearest open floor to (x, z) with `clear` metres of it all round: off the walls, the puddles and anything solid
+  // (drops, the haunch: whatever she must walk up to); searched outward in rings
+  const floorSpot = (x, z, clear = 1) => {
+    const ok = (px, pz) => f(px, pz) >= clear + .3 && !inPuddle(px, pz) && pz < M.z - 1
+      && cols.every((c) => Math.hypot(px - c.x, pz - c.z) > (c.type === 'box' ? Math.hypot(c.hw, c.hd) : c.r) + Math.min(clear, 1) * .7);
+    if (ok(x, z)) return { x, z };
+    for (let d = .5; d < 30; d += .5) for (let i = 0, n = Math.max(8, Math.round(d * 5)); i < n; i++) {
+      const a = i / n * TAU, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; if (ok(px, pz)) return { x: px, z: pz };
+    }
+    return { x: arrive.x, z: arrive.z };
+  };
+  const mouthW = den ? 5.5 : 1.6; // how far across the way out leads out
   const realm = {
-    id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'stone', fogNear: 1, fogFar: 24, points: pts,
+    id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'stone', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'underworld',
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
     ground, layout: LY, chest, own,
@@ -465,12 +610,20 @@ function buildCave(g, I, def) {
       flames.update(tt);
       chest.update?.(dt, tt);
       const p = g.player;
-      if (p && !p.dead && !g.cutscene && !I.busy && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < 1.6) I.leave();
+      if (p && !p.dead && !g.cutscene && !I.busy && Math.abs(p.pos.x - M.x) < mouthW && p.pos.z > M.z - .2 && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < mouthW) I.leave();
+      // all done here (Roy, round 22): she opened the chest on this visit, nothing is left alive and nothing a story holds
+      // her for (g.caveHolds: fn(realm, def) -> true to keep her): a short beat, then out she goes
+      if (p && !p.dead && !g.cutscene && !I.busy && realm.openedNow) {
+        const fine = !g.enemies.some((e) => !e.dead && !e.animal) && !(g.caveHolds || []).some((h) => h(realm, def)) && !g.ui?.questOpen;
+        realm.doneT = fine ? (realm.doneT || 0) + dt : 0;
+        if (realm.doneT > 2.4) { realm.openedNow = false; I.autoLeave(); }
+      }
     },
     // on every visit: the chest's state, the monsters, the interactions
     enter(def2) {
       const its = [], lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
       const looted = !!g.flags?.['cave_' + def2.id];
+      realm.openedNow = false; realm.doneT = 0;
       if (looted && !chest.opened) { chest.opened = true; chest.lid.rotation.x = chest.openAngle; }
       else if (!looted && chest.opened) P.resetChest(chest);
       if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
@@ -525,6 +678,7 @@ function openCaveChest(g, R, def, lv) {
     const relic = rich || Math.random() < .06;
     if (relic) items.push(['relic', 1]);
     for (const [id, n] of items) g.give?.(id, n);
+    R.openedNow = true; R.doneT = 0; // (the realm's update lets her out once nothing else is left: round 22)
     if (relic) {
       const at = new THREE.Vector3(c.root.position.x, c.root.position.y + 1, c.root.position.z);
       g.fx?.spawn(at, 60, { colors: ['#7af0dc', '#fff6d0', '#c07cff'], speed: 5, gravity: -2, life: 1.6, spread: 1.2 });
@@ -796,8 +950,48 @@ function disposeRealm(R) {
   for (const x of R.own || []) x.dispose?.();
   R.root.removeFromParent();
 }
+// Round 22 (Roy: "items must never end up inside walls, then you can't take them"): where a drop may land near (x, z).
+// In a cave, the nearest open floor (realm.floorSpot); in the open world, pushed out of every collider and off deep water,
+// searched outward when that is not enough. `clear`: metres of room it needs all round.
+export function dropSpot(g, x, z, clear = 1) {
+  const W = g.world, R = W.realm;
+  if (R?.floorSpot) return R.floorSpot(x, z, clear);
+  const free = (px, pz) => {
+    if (!W.inBounds(px, pz) || W.depthAt(px, pz) > .6) return null;
+    const q = { x: px, z: pz }; W.collide?.resolve?.(q, clear, false);
+    if (Math.hypot(q.x - px, q.z - pz) > 3 || W.depthAt(q.x, q.z) > .6) return null;
+    const q2 = { x: q.x, z: q.z }; // and clear of everything after the push (not wedged between two)
+    return W.collide?.resolve?.(q2, clear, false) ? null : q;
+  };
+  const q0 = free(x, z); if (q0) return q0;
+  for (let d = 1; d < 16; d += 1) for (let i = 0, n = Math.round(d * 5); i < n; i++) {
+    const a = i / n * TAU, q = free(x + Math.sin(a) * d, z + Math.cos(a) * d); if (q) return q;
+  }
+  return { x, z };
+}
 export class Interiors {
-  constructor(g) { this.g = g; this.cache = new Map(); this.cur = null; this.busy = false; }
+  constructor(g) {
+    this.g = g; this.cache = new Map(); this.cur = null; this.busy = false;
+    g.dropSpot = (x, z, clear) => dropSpot(g, x, z, clear);
+    // every drop through g.dropLoot lands where she can pick it up. main.js may do this itself (then it marks dropLoot.safe;
+    // see the round 22 report); until it does, the drop is moved here first, with room for its own half-metre scatter
+    if (typeof g.dropLoot === 'function' && !g.dropLoot.safe) {
+      const raw = g.dropLoot;
+      g.dropLoot = Object.assign((id, n, x, z, special) => { const q = g.dropSpot(x, z, 1.1); return raw(id, n, q.x, q.z, special); }, { safe: true, raw });
+    }
+  }
+  // a cave she has finished lets her out (round 22): a word, whatever still lies on the floor into her bag, the usual fade,
+  // and she stands outside its mouth; the giants' haunch, if it lay in there, comes along on its rope (giants.js carryOut)
+  async autoLeave() {
+    const g = this.g, c = this.cur; if (!c || this.busy) return false;
+    g.ui?.toast?.(t(L('המערה שקטה. הגיע הזמן לצאת.', 'The cave is quiet. Time to head out.')), 2600);
+    for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root && h.t > .3) { g.onLoot?.(h.id, h.n); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); }
+    await new Promise((r) => setTimeout(r, 1100));
+    if (this.cur !== c || g.world.realm !== c.R || g.player?.dead) return false;
+    const id = c.R.id, ok = await this.leave();
+    if (ok) g.giants?.carryOut?.(id);
+    return ok;
+  }
   get active() { return !!this.cur; }
   realm(kind, def) {
     const key = kind + ':' + def.id;
@@ -827,7 +1021,7 @@ export class Interiors {
       g.player.facing = Math.PI; g.song = null; g.musicAuto = true;
       this.cur = { kind, def, R, its: [] };
       this.cur.its = R.enter(def);
-      const sub = kind === 'temple' ? L('מקדש', 'Temple') : def.kind === 'treasure' && !g.flags?.['cave_' + def.id] ? L('המפה הובילה לכאן', 'The map led here') : L('מנהרה לאור נרות', 'A candlelit tunnel');
+      const sub = kind === 'temple' ? L('מקדש', 'Temple') : def.den ? L('בסוף המנהרה, זירה', 'An arena waits at the end') : def.kind === 'treasure' && !g.flags?.['cave_' + def.id] ? L('המפה הובילה לכאן', 'The map led here') : L('מנהרה לאור נרות', 'A candlelit tunnel');
       g.ui.discover?.(def.name || (kind === 'temple' ? L('המקדש', 'The temple') : L('מערה', 'Cave')), sub);
       return true;
     } finally {
