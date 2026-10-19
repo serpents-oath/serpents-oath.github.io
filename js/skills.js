@@ -435,8 +435,9 @@ class Shade extends Ally {
     try { rig = makeRisen?.(seed * 7 + 3) || null; own = !!rig; } catch (e) { console.warn('makeRisen', e); }
     if (!rig) rig = makeVillager(seed * 7 + 3);
     const hue = RISEN_HUE, base = new THREE.Color(hue), tmp = new THREE.Color();
-    const mats = [];
-    rig.root.traverse((o) => {
+    const mats = [], fadeFn = own && rig.fade ? rig.fade : null; // makeRisen's own fade (its materials, outlines with it)
+    if (fadeFn) for (const m of rig.mats || []) m.userData.own = true; // (each risen one owns its materials: disposed in remove)
+    else rig.root.traverse((o) => {
       if (!o.isMesh) return; o.castShadow = false; o.receiveShadow = false;
       if (o.userData.outline) { o.visible = false; return; }
       const src = Array.isArray(o.material) ? o.material[0] : o.material;
@@ -445,10 +446,10 @@ class Shade extends Ally {
       else { const c = src?.color ? src.color : tmp.set('#888888'), l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11); m = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .8), transparent: true, opacity: .8, depthWrite: false }); }
       m.userData = { ...m.userData, own: true, op: own ? (src.opacity ?? 1) * .9 : .8 }; o.material = m; mats.push(m);
     });
-    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: '#2a48b0', transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
-    wisp.material.userData = { op: .22 }; wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
+    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: '#2a48b0', transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending }));
+    wisp.material.userData = { op: .12 }; wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
     super(g, rig, x, z);
-    this.shade = true; this.ghostly = true; this.hue = '#6a8cf0'; this.mats = mats; this.life = s.time; this.age = 0;
+    this.shade = true; this.ghostly = true; this.hue = '#6a8cf0'; this.mats = mats; this.fadeFn = fadeFn; this.ownMats = fadeFn ? rig.mats || [] : []; this.life = s.time; this.age = 0;
     this.power = 9 * (s.power || 1); this.speed = 6.5; this._r = .38; this.ph = Math.random() * 6;
     this.hop = -2;
   }
@@ -459,6 +460,7 @@ class Shade extends Ally {
     this.age += dt; this.life -= dt;
     const rise = Math.min(1, this.age / .9), fade = Math.min(1, Math.max(0, this.life / 1));
     for (const m of this.mats) m.opacity = m.userData.op * fade * (.4 + .6 * rise);
+    this.fadeFn?.(fade * (.4 + .6 * rise));
     this.hop = -2 * (1 - rise) ** 2 + .18 + Math.sin(this.age * 2.4 + this.ph) * .08 - (1 - fade) * 1.2;
     if (rise < 1) { animateRig(this.rig, dt, { moving: false }); this.sync(); }
     else this.fight(dt);
@@ -496,7 +498,7 @@ class Shade extends Ally {
     if (px || pz) this.moveBy(px * Math.min(1, dt * 6), pz * Math.min(1, dt * 6));
     animateRig(this.rig, dt, A); this.sync();
   }
-  remove() { super.remove(); for (const m of this.mats) m.dispose(); }
+  remove() { super.remove(); for (const m of this.mats) m.dispose(); for (const m of this.ownMats) m.dispose(); }
 }
 // a free spot for a risen one near (x, z): not inside a collider, not in deep water; null when there is none close
 function riseSpot(g, x, z) {

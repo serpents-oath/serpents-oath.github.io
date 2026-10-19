@@ -614,9 +614,9 @@ function tickIce(fx, dt) {
     // what it tried to do this frame (its own steps and its knock) is the speed it wants; on ice it gets there slowly
     let wx = I.wx / dt, wz = I.wz / dt; I.wx = I.wz = 0;
     const kn = e.knock; if (kn && kn.lengthSq() > .01) { I.vx += kn.x * (heavy ? .4 : .9); I.vz += kn.z * (heavy ? .4 : .9); kn.set(0, 0, 0); wx = I.vx; wz = I.vz; } // a blow sends it skating
-    const grip = heavy ? 1.4 : .7, k = I.fresh ? 1 : 1 - Math.exp(-grip * dt); I.fresh = false;
+    const grip = heavy ? 1.6 : .8, k = I.fresh ? 1 : 1 - Math.exp(-grip * dt); I.fresh = false;
     I.vx += (wx - I.vx) * k; I.vz += (wz - I.vz) * k;
-    const sp = Math.hypot(I.vx, I.vz), cap = 14; if (sp > cap) { I.vx *= cap / sp; I.vz *= cap / sp; }
+    const sp = Math.hypot(I.vx, I.vz), cap = 10; if (sp > cap) { I.vx *= cap / sp; I.vz *= cap / sp; }
     I.raw = true; const ok = sp < .02 || I.base.call(e, I.vx * dt, I.vz * dt); I.raw = false;
     if (!ok) { I.vx *= -.3; I.vz *= -.3; } // a wall: it bumps off (moveBy keeps it out)
     // arms out, swaying: the more its feet disagree with where it is going, the wilder
