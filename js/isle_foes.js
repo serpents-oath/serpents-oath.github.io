@@ -464,6 +464,7 @@ export class EchoBoss extends Boss {
   update(dt) {
     const g = this.g, T = this.T, st = this.st;
     if (this.dead) return;
+    this.keepOut();
     this.flashT > 0 && (this.flashT -= dt) <= 0 && this.restoreMats();
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
     for (let i = this.dots.length - 1; i >= 0; i--) {
@@ -496,7 +497,7 @@ export class EchoBoss extends Boss {
     }
     this.finish(dt);
   }
-  finish(dt) { this.st.dying = this.dying; animateEcho(this.rig, dt, this.st); this.sync(); this.drawHp(); }
+  finish(dt) { this.st.dying = this.dying; animateEcho(this.rig, dt, this.st); this.markSafe(); this.sync(); this.drawHp(); }
   clearFx() {
     super.clearFx();
     for (const E of this.echoes) E.tele.kill(); this.echoes = [];

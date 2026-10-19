@@ -5,6 +5,8 @@
 import * as THREE from './three.module.min.js';
 import { mat, box, tcyl, ball, cone, pivot, finish } from './models.js';
 import { pxRig } from './render.js';
+import { HORDE } from './horde.js'; // round 22 (Roy): 65 more kinds, built from this file's kit (exported at the end)
+import { L } from './text.js';
 import { PXART, PAL, ramp, paTex, pxMat, paOnce, paTile, paScallops, paFur, paGrit, paStrands, paWood, paMetal, paLeather, rivet, stud, skin, tileMat, pxEye, NEU } from './pxart.js';
 
 // ------------------------------------------------------------------ helpers
@@ -1445,6 +1447,57 @@ export const MONSTERS = {
   stoneSoldier: { make: makeStoneSoldier, animate: animateBiped, height: 2.55, hy: 1.2, radius: .5, color: '#9a958b', splash: ['#ffffff', '#b9b4a8', '#8dff6a'] },
   centaur: { make: makeCentaur, animate: animateCentaur, height: 2.75, hy: 1.3, radius: .7, quad: true, ranged: true, color: '#8a5a34', splash: ['#ffffff', '#c8323c', '#8a5a34'] },
 };
+Object.assign(MONSTERS, HORDE);
+// ================================================================== THE BESTIARY (round 22, Roy: an entry for every kind, Hebrew and English)
+// BESTIARY[id] = { name, info, cls }: name and info are L(he, en) pairs, cls the family (beast, folk, undead, spirit,
+// construct, crawler, sea, sky, myth, giant, boss). 35 kinds the game already had, 65 from horde.js: 100 in all.
+const OLD = {
+  wolf: ['beast', 'זאב', 'Wolf', 'זאבי ההרים של יוון, בלהקות של שניים עד ארבעה. קופץ מכמה צעדים אל העיגול שסימן.', 'The mountain wolves of Greece, in packs of two to four. It pounces into the ring it marks from a few strides off.'],
+  boar: ['beast', 'חזיר בר', 'Boar', 'חזיר בר עם ניבים. רוקע ברגל ומסתער בקו ישר: צאי מהפס.', 'A tusked wild boar. It paws the ground and charges in a straight line: get out of the strip.'],
+  harpy: ['sky', 'הרפיה', 'Harpy', 'החוטפות, חצי אישה וחצי ציפור. מתרחקות ויורות מניפה של נוצות.', 'The snatchers, half woman, half bird. They keep away and shoot a fan of feathers.'],
+  skeleton: ['undead', 'שלד', 'Skeleton', 'לוחם מת שקם. זורק עצמות מרחוק ומכה פעמיים מקרוב.', 'A dead warrior risen. It throws bones from afar and strikes twice up close.'],
+  satyr: ['folk', 'סאטיר', 'Satyr', 'מבני לווייתו של דיוניסוס, חצי עז. זורק אבנים ורץ מהר.', 'Of the following of Dionysus, half goat. It throws stones and runs fast.'],
+  cyclops: ['giant', 'קיקלופ', 'Cyclops', 'ענק בעל עין אחת. זורק סלעים גדולים ומכה חזק: לא נרתע ממכות קלות.', 'A one-eyed giant. It hurls boulders and hits hard, and light blows do not stagger it.'],
+  crab: ['sea', 'סרטן', 'Crab', 'סרטן החוף. הולך גם במים.', 'The shore crab. It walks in the water too.'],
+  serpent: ['sea', 'נחש ים', 'Sea Serpent', 'נחש גדול של החופים והביצות. יורק ארס מרחוק.', 'A great serpent of shores and marshes. It spits venom from afar.'],
+  scorpion: ['crawler', 'עקרב', 'Scorpion', 'עקרב ענק של הגבעות היבשות. יורה עוקץ ירוק מרחוק.', 'A giant scorpion of the dry hills. It shoots a green sting from afar.'],
+  stoneSoldier: ['construct', 'חייל אבן', 'Stone Soldier', 'פסל לוחם שהתעורר. זורק חנית ולא נרתע.', 'A warrior statue woken to life. It throws its spear and does not flinch.'],
+  centaur: ['myth', 'קנטאור', 'Centaur', 'קשת מהיר, חצי אדם וחצי סוס. מתרחק ויורה חיצים.', 'A swift archer, half man, half horse. It keeps its distance and shoots.'],
+  hound: ['beast', 'כלב השאול', 'Hell Hound', 'כלבי השאול השחורים. קופצים אל העיגול שסימנו.', 'The black hounds of the Underworld. They pounce into the ring they mark.'],
+  shade: ['spirit', 'צל', 'Shade', 'נשמה של מת שלא מצאה מנוחה. יורה אור נוהה שרודף אחרייך לרגע.', 'The soul of one dead who found no rest. It throws a pale light that follows you for a moment.'],
+  mimic: ['construct', 'פסל מתחזה', 'Mimic Statue', 'פסל שמתחזה לפסל. מכות לא חודרות עד שהוא נפתח: חכי לרגע.', 'A statue pretending to be a statue. Blows glance off until it opens: wait for the moment.'],
+  lostsoul: ['spirit', 'נשמה אבודה', 'Lost Soul', 'נשמה שנשכחה על גדת האכרון. עפה וזורקת אור נוהה.', 'A soul forgotten on the banks of the Acheron. It floats and throws a pale light.'],
+  thirster: ['undead', 'צל צמא', 'Thirsting Shade', 'נצמד אלייך ושותה ממך חיים.', 'It clings to you and drinks your life.'],
+  boneHoplite: ['undead', 'הופליט עצמות', 'Bone Hoplite', 'מתכופף מאחורי המגן ומסתער עם החנית.', 'It crouches behind its shield and rushes with its spear.'],
+  erinys: ['spirit', 'אריניה', 'Erinys', 'רוח נקמה מכונפת. כשהיא מתרוממת וצורחת, היא צוללת אלייך.', 'A winged spirit of vengeance. When she rises and screams, she dives at you.'],
+  emberHound: ['beast', 'כלב גחלים', 'Ember Hound', 'קופץ אל העיגול האדום, והאדמה שם ממשיכה לבעור.', 'It leaps into the red ring, and the ground there keeps burning.'],
+  lampad: ['spirit', 'למפאדה', 'Lampad', 'נימפת הלפידים של הקטה. זורקת אש סגולה, וכשהלפיד מורם, עיגול של אש נוחת.', "Hecate's torch nymph. She throws violet fire, and when the torch goes up a ring of fire comes down."],
+  kampe: ['boss', 'קאמפה', 'Kampe', 'הסוהרת של טרטרוס, ששמרה על הקיקלופים הכבולים.', 'The warden of Tartarus, who kept the chained cyclopes.'],
+  hadesLord: ['boss', 'האדס', 'Hades', 'אדון השאול עצמו.', 'The lord of the Underworld himself.'],
+  heifer: ['beast', 'הפרה של דמליס', "Damalis' Heifer", 'פרה ענקית מעדרה של הענקית דמליס.', 'A giant heifer from the herd of the giantess Damalis.'],
+  giant_erymanthos: ['giant', 'החזיר מארימנתוס', 'The Erymanthian Boar', 'ענק היערות של ארקדיה. משוטט בדרכים שלו, רמה 70.', 'Giant of the Arcadian woods. It roams its own roads, level 70.'],
+  giant_polyphemos: ['giant', 'פוליפמוס', 'Polyphemus', 'הקיקלופ הזקן של ההרים.', 'The old cyclops of the mountains.'],
+  giant_lykaon: ['giant', 'ליקאון', 'Lykaon', 'המלך שהפך לזאב.', 'The king who became a wolf.'],
+  giant_talos: ['giant', 'טאלוס', 'Talos', 'ענק הארד ששומר על כרתים.', 'The bronze giant who guards Crete.'],
+  giant_colossus: ['giant', 'הקולוסוס הנודד', 'The Wandering Colossus', 'לא נוגע במי שלא נוגע בו.', 'Harms none who leave it be.'],
+  giant_knight: ['giant', 'האביר שמצא נחת', 'The Knight Who Found Peace', 'אביר ענק שמשוטט בעולם, רמה 70.', 'A giant knight who roams the world, level 70.'],
+  mormo: ['spirit', 'מורמו', 'Mormo', 'הבובה של הלילה. זזה רק כשלא מסתכלים עליה.', 'The bogey of the night. It moves only while you are not looking at it.'],
+  isleDrowned: ['undead', 'מלח טבוע', 'Drowned Sailor', 'מלח מהספינות שהסערה שברה, שהים לא החזיר.', 'A sailor from the ships the storm broke, whom the sea kept.'],
+  isleSquall: ['sky', 'סופה פראית', 'Feral Squall', 'פיסה מרוח הצפון שבוראס איבד כאן, שהתפראה. יורה סערה מרחוק.', 'A scrap of the north wind Boreas lost here, gone feral. It throws storm from afar.'],
+  isleCyclops: ['giant', 'צל קיקלופ נפח', 'Cyclops Smith Shade', 'צל של קיקלופ שחישל את הקלשון של פוסידון. קופץ אל עיגול רחב.', "The shade of a cyclops who forged Poseidon's trident. It leaps into a wide ring."],
+  isleEcholing: ['spirit', 'הדהודון', 'Echoling', 'רוח קטנה עם ברדס, כמעט רק פה. חוזרת על מה שאת חושבת.', 'A small hooded wisp, mostly mouth. It repeats what you think.'],
+  isleEcho: ['boss', 'אכו', 'Echo', 'הנימפה שהרה קיללה לחזור רק על דברי אחרים, שקיבלה קול משלה מהמלך בלי השם.', 'The nymph Hera cursed to repeat only what others say, given a voice of her own by the Nameless King.'],
+};
+const HCLS = { sminthRat: 'beast', corax: 'sky', marathonBull: 'beast', gadfly: 'crawler', maenad: 'folk', myrmex: 'crawler', dryad: 'spirit', arcadianBear: 'beast', ceryneianHind: 'beast', lycan: 'myth', strix: 'sky', kallikantzaros: 'folk', centaurBrute: 'myth', teumessianFox: 'beast',
+  gryphon: 'myth', aethon: 'sky', stoneborn: 'construct', gegenes: 'giant', blemmyes: 'folk', basilisk: 'myth', sphinx: 'myth', boread: 'sky', khione: 'spirit', hydraling: 'myth', lernaSnake: 'beast', letoFrog: 'beast', empusa: 'spirit', lamia: 'myth',
+  triton: 'sea', scyllaPup: 'sea', polypus: 'sea', karkinos: 'sea', telchine: 'sea', hippocamp: 'sea', seaNettle: 'sea', siren: 'sky', cetusWhelp: 'sea', laistrygon: 'giant', khalkotauros: 'construct', kourai: 'construct', tripod: 'construct', salamander: 'beast',
+  enceladusBrood: 'crawler', chimeraWhelp: 'myth', keres: 'spirit', vrykolakas: 'undead', gorgonite: 'myth', boneArcher: 'undead', heroWraith: 'undead', spiderling: 'crawler', arachne: 'myth', nykteris: 'sky', ladonWhelp: 'myth', goldenRam: 'beast', lotusBloom: 'spirit',
+  orthrus: 'myth', typhonling: 'myth', stymphalian: 'sky', minotaurKin: 'myth', kouretes: 'folk', amphisbaena: 'beast', scolopendra: 'crawler', pythonling: 'myth', lion: 'beast', nemean: 'myth' };
+export const BESTIARY = {};
+for (const [id, [cls, nh, ne, ih, ie]] of Object.entries(OLD)) BESTIARY[id] = { name: L(nh, ne), info: L(ih, ie), cls };
+for (const [id, M] of Object.entries(HORDE)) BESTIARY[id] = { name: M.name, info: L(M.info.he, M.info.en), cls: HCLS[id] || 'beast', horde: true };
+// the kit horde.js builds its kinds from
+export { rigBase, phases, weights, layer, toward, glance, eyes, nightKit, glint, tick, seg, rbox, leg, quadBase, applyQuad, hurt, biped, bipedBase, applyBiped, FUR, SCALE, FEATHER, GRIT, HIDE, SKINT, BONE, STONE, CHITIN, STRANDS, LEATHER, BRONZE, LEAF, RINGS, WOOD, xiphos, club };
 
 // ================================================================== CRITTERS (non-hostile ambient life)
 function critterBase(bodyH) { const r = rigBase(bodyH); r.grazeW = 0; r.cyc = Math.random() * 6; return r; }

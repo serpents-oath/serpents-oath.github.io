@@ -162,7 +162,16 @@ export class Giant extends Enemy {
     st.s += sp * dt;
     const [tx, tz] = pointAt(R, st.s + 6);
     const a = Math.atan2(tx - this.pos.x, tz - this.pos.z), dd = Math.hypot(tx - this.pos.x, tz - this.pos.z);
-    if (dd > .5) { this.facing = lerpAng(this.facing, a, 1 - Math.pow(.05, dt)); if (!this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt)) { this.pos.x = tx; this.pos.z = tz; this.snapGround(); } anim.moving = true; }
+    // blocked on its walk: it edges round the thing (either side); only far out of her sight may it skip ahead along its
+    // route, and never onto a spot inside a wall (round 22, Roy: monsters must never pass through or stand in walls)
+    if (dd > .5) {
+      this.facing = lerpAng(this.facing, a, 1 - Math.pow(.05, dt));
+      if (!this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt) && !this.moveBy(Math.sin(a + this.strafe * 1.2) * sp * dt, Math.cos(a + this.strafe * 1.2) * sp * dt)) {
+        const p = g.player, far = !p || Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) > 140;
+        if (far && !g.world.collide.blocked(tx, tz, this.radius)) { this.pos.x = tx; this.pos.z = tz; this.snapGround(); } else this.strafe = -this.strafe;
+      }
+      anim.moving = true;
+    }
     this.finish(dt);
   }
 }
@@ -221,7 +230,7 @@ export class Mormo extends Enemy {
       // behind her when it means to wait, in front of her when it means to strike
       const a = near ? p.facing + (Math.random() - .5) * .6 : p.facing + Math.PI + (Math.random() - .5) * 2.2, r = near ? 1.8 : 7 + Math.random() * 5;
       const x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
-      if (g.world.depthAt(x, z) > .3 || !g.world.inBounds(x, z)) continue;
+      if (g.world.depthAt(x, z) > .3 || !g.world.inBounds(x, z) || g.world.collide.blocked(x, z, this.radius)) continue; // (never into a wall)
       this.pos.x = x; this.pos.z = z; this.snapGround(); break;
     }
     this.facing = angTo(this.pos, p.pos); this.fade = 0;
