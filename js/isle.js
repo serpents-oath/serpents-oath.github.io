@@ -189,6 +189,48 @@ function muralTex() {
   });
 }
 
+// the beach stele's writing (1.1 x 2.5 m of its face, 200 px a metre): a script nobody reads any more. It has a real
+// alphabet of 18 letters (strokes, hooks and dots on a 3x4 grid) set in words of two to six letters, so letters repeat
+// the way they do in writing: short rows round the three signs and a block of lines under them, between two rules.
+// Seeded, so it reads the same on every visit
+function inscriptionTex() {
+  return canvasTex(220, 500, (x, W, H) => {
+    let sd = 7; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const grid = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2], [1, 3]];
+    const ABC = [];
+    for (let i = 0; i < 18; i++) { // each letter: two or three strokes (now and then a curve), maybe a dot or a ring
+      const st = []; for (let k = 0, n = 2 + (R() < .45 ? 1 : 0); k < n; k++) { const a = R() * 9 | 0; let b = R() * 9 | 0; if (b === a) b = (a + 4) % 9; st.push([a, b, R() < .22]); }
+      ABC.push({ st, dot: R() < .3 ? R() * 10 | 0 : -1, ring: R() < .12 });
+    }
+    const letter = (L0, gx, gy, s) => {
+      const P = (i) => [gx + grid[i][0] * s * .5, gy + grid[i][1] * s * .4];
+      x.beginPath();
+      for (const [a, b, c] of L0.st) { const [p, q] = P(a), [u, v] = P(b); x.moveTo(p, q); if (c) x.quadraticCurveTo((p + u) / 2 + s * .3, (q + v) / 2, u, v); else x.lineTo(u, v); }
+      if (L0.ring) { x.moveTo(gx + s * .5 + s * .2, gy + s * .55); x.arc(gx + s * .5, gy + s * .55, s * .2, 0, TAU); }
+      x.stroke();
+      if (L0.dot >= 0) { const [p, q] = P(L0.dot); x.fillRect(p - 1.5, q - 1.5, 3, 3); }
+    };
+    const text = []; for (let i = 0; i < 400; i++) text.push(R() < .2 ? -1 : R() * 18 | 0); // the words: -1 is a space
+    let ti = 0;
+    const row = (y, x0, x1, s) => { // fill a row with the running text, never starting a line on a space
+      while (text[ti % text.length] < 0) ti++;
+      for (let gx = x0; gx + s <= x1; ti++) { const c = text[ti % text.length]; if (c >= 0) letter(ABC[c], gx, y, s); gx += c < 0 ? s * .8 : s * 1.15; }
+    };
+    const ink = (col, w) => { x.strokeStyle = col; x.fillStyle = col; x.lineWidth = w; x.lineCap = 'round'; x.lineJoin = 'round'; };
+    const all = () => {
+      ti = 0;
+      // either side of the knot (row 80), the wave (196) and the ear (310), then a block of lines under them, above the plinth
+      for (const y of [58, 80]) { row(y, 10, 74, 16); row(y, 150, 214, 16); }
+      for (const y of [184]) { row(y, 8, 60, 16); row(y, 160, 216, 16); }
+      for (const y of [290, 312]) { row(y, 10, 74, 16); row(y, 146, 214, 16); }
+      for (let i = 0; i < 4; i++) row(358 + i * 22, 16, 206, 15);
+      x.fillRect(14, 346, 192, 2); x.fillRect(14, 448, 192, 2); // rules above and below the block
+    };
+    ink('rgba(8,10,12,.85)', 4); all(); // the cut, dark and wide
+    ink('rgba(130,232,220,.95)', 1.9); all(); // the old light still in the strokes
+  });
+}
+
 // ---------------------------------------------------------------- building the realm
 function rock(par, x, y, z, s, col = '#3a3e42', R = Math.random) { const m = ball(par, s, col, x, y, z, 0); m.scale.set(1 + R() * .5, .6 + R() * .7, 1 + R() * .5); m.rotation.set(R() * 3, R() * 3, R() * 3); return m; }
 function column(par, x, y, z, h, r = .5, col = '#9c9c92', cap = true) {
@@ -257,7 +299,9 @@ function buildIsle(g) {
     torus(st, .13, .035, '#6fd8cc', 0, 2.2, .26, GL); torus(st, .08, .03, '#6fd8cc', .1, 2.2, .26, GL); // the knot
     for (let i = 0; i < 3; i++) box(st, .14, .04, .02, '#6fd8cc', -.18 + i * .18, 1.62 + (i % 2) * .05, .26, GL); // the wave
     torus(st, .13, .035, '#6fd8cc', 0, 1.05, .26, { ...GL, arc: Math.PI * 1.4 }).rotation.z = -.9; // the ear
-    for (let i = 0; i < 4; i++) box(st, .8, .03, .02, '#262a2e', 0, .5 - i * .08, .26, { noShadow: true });
+    // round 22 (Roy): real writing on it, in a script nobody reads any more: rows of cut letters, faintly lit like the signs
+    const ins = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.5), new THREE.MeshBasicMaterial({ map: inscriptionTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    ins.position.set(0, 1.35, .253); st.add(ins);
     circ(s.x, s.z, .95);
   }
   for (let i = 0; i < 9; i++) { const x = (R() - .5) * 30, z = 44 + R() * 9; if (Math.hypot(x - PT.stele.x, z - PT.stele.z) < 3 || Math.abs(x) < 3) continue; const l = tcyl(stat, .12 + R() * .08, .16, 2 + R() * 2.5, R() < .5 ? '#8a8478' : '#a29a8a', x, gy(x, z) + .12, z, 6); l.rotation.set(Math.PI / 2, R() * 3, .1); }
@@ -505,7 +549,7 @@ class Isle {
       cond: () => !g.world.realm && story.ch === 'ch4' && story.done.has('c4_shore') && !story.done.has('c4_end'),
       onUse: () => this.enter(arrivalOf(story), { slow: true }) });
   }
-  // the moon between two clouds, the true island out in the storm, a path of moonlight on the water
+  // the moon between two clouds and the true island out in the storm
   vision(G) {
     const g = this.g, gy = g.world.ground(G.x, G.z), fx = Math.sin(G.face), fz = Math.cos(G.face), sx = fz, sz = -fx;
     const grp = new THREE.Group(); g.scene.add(grp);
@@ -514,12 +558,10 @@ class Isle {
     const moon = sprite(moonTex(), 24, 24); moon.position.copy(at(120, 0, gy + 30)); moon.renderOrder = 1;
     const ct = cloudTex(), cl = sprite(ct, 60, 26, .95), cr = sprite(ct, 60, 26, .95); cl.renderOrder = cr.renderOrder = 2;
     const isle = sprite(islandTex(), 100, 18, 0); isle.position.copy(at(105, -6, 8)); // its shore line (row 150 of 160) on the sea
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 96), new THREE.MeshBasicMaterial({ color: '#c8d8ff', transparent: true, opacity: 0, depthWrite: false, fog: false }));
-    path.rotation.set(-Math.PI / 2, 0, G.face + Math.PI); path.position.copy(at(54, 0, .12)); path.renderOrder = 3;
-    grp.add(moon, cl, cr, isle, path);
-    const V = { grp, k: 0, island: 0, path: 0,
+    grp.add(moon, cl, cr, isle); // (round 22, Roy: no strip of moonlight on the water any more, it read as a white path into the sea)
+    const V = { grp, k: 0, island: 0,
       set(k) { V.k = k; const s = 62 - k * 30; cl.position.copy(at(122, -s, gy + 30 - k * 2)); cr.position.copy(at(122, s, gy + 31 - k)); }, // they stop either side of her, not over her
-      tick(dt, tt) { isle.material.opacity += (V.island - isle.material.opacity) * Math.min(1, dt * 2); path.material.opacity = V.path * (.32 + Math.sin(tt * 3) * .06); },
+      tick(dt) { isle.material.opacity += (V.island - isle.material.opacity) * Math.min(1, dt * 2); },
       kill() { grp.removeFromParent(); grp.traverse((m) => { m.geometry?.dispose?.(); m.material?.map?.dispose?.(); m.material?.dispose?.(); }); } };
     V.set(0); return V;
   }
@@ -551,7 +593,7 @@ export async function islandChapter(story, S0, g) {
 
   // ---- c4_shore: the quiet island, the moon between two clouds, the storm
   if (!done('c4_shore')) {
-    if (done('c4_teaser')) S0.toast(L('מעל <b>האי שאין ממנו חזרה</b> מתקבצת סערה. משהו שם מחכה לך: חזרי לחוף שמתחת לשער מן השאול.', 'A storm is gathering over <b>the Island of No Return</b>. Something there is waiting for you: go back to the shore below the gate out of the Underworld.'), 11000);
+    if (done('c4_teaser')) S0.toast(L('סערה מעל <b>האי שאין ממנו חזרה</b>. חזרי לחוף שמתחת לשער השאול.', 'A storm gathers over <b>the Island of No Return</b>. Return to the shore below the Underworld gate.'), 11000);
     story.setGoal(G, T.PLACES.noreturn.name, 4, L('הסערה שמעל האי', 'The storm over the island'));
     if (!S0.near(G, 26)) { S0.objective(L('לכי אל החוף שמתחת לשער', 'Go down to the shore below the gate')); await S0.goTo(G, () => S0.near(G, 26) && !W.realm && !g.cutscene && !p.dead && !p.boat); S0.objective(null); }
     await story.beat('c4_shore', () => shoreScene(story, S0, g, I, G));
@@ -579,9 +621,9 @@ export async function islandChapter(story, S0, g) {
     const s = PT.stele, y = W.ground(s.x, s.z);
     S.face(p, s); S.camTo(V3(s.x + 3.2, y + 3, s.z + 5), V3(s.x, y + 1.7, s.z), 1.6);
     await S.talk([
-      ['none', L('על האבן חרוטים שלושה סימנים: קשר של חבל, גל ואוזן. מתחתם כתוב:', 'Three signs are carved into the stone: a knotted rope, a wave, and an ear. Beneath them it reads:')],
-      ['none', L('״שלושה מפתחות לדלת שבלב האי: הרוח שנגנבה, הגאות ששקעה, והזיכרון שמדבר. מי שיאסוף את שלושתם, יראה את האמת.״', '"Three keys for the door at the heart of the island: the wind that was stolen, the tide that sank, and the memory that speaks. Whoever gathers all three will see the truth."')],
-      ['V', L('שלושה מפתחות. ברור שלא יכול להיות רק אחד.', "Three keys. Of course it couldn't just be one.")],
+      ['none', L('על האבן חרוטים קשר, גל ואוזן, וכתב עתיק. V קוראת מה שהיא יכולה:', 'Carved on the stone: a knot, a wave, an ear, and an ancient script. V reads what she can:')],
+      ['none', L('״שלושה מפתחות לדלת שבלב האי: הרוח שנגנבה, הגאות ששקעה, והזיכרון שמדבר.״', '"Three keys for the door at the heart of the island: the stolen wind, the sunken tide, and the memory that speaks."')],
+      ['V', L('שלושה מפתחות. אז מתחילים.', "Three keys. Then let's begin.")],
     ]);
     S.camFollow(3); S.setCutscene(false);
   });
@@ -595,7 +637,7 @@ export async function islandChapter(story, S0, g) {
     const wy = W.ground(PT.cove.x, PT.cove.z);
     S.face(p, PT.wreck);
     S.camTo(V3(PT.cove.x - 6, wy + 7, PT.cove.z + 12), V3(PT.wreck.x - 3, wy + 4, PT.wreck.z), 1.4);
-    await S.say('V', L('הספינה הזאת טבעה לפני מאה שנה לפחות, ומישהו עדיין מדליק בה פנס.', "That ship sank a hundred years ago at least, and someone's still lighting a lantern on it."));
+    await S.say('V', L('הספינה הזאת טבעה מזמן, ומישהו עדיין מדליק בה פנס.', 'That ship sank long ago, and someone still lights a lantern on it.'));
     const c = PT.cove;
     for (const [dx, dz] of [[-5, -4], [4, -6], [8, 0]]) { const x = c.x + dx, z = c.z + dz; S.fx(V3(x, W.ground(x, z) + .3, z), 16, { colors: ['#9fd8e0', '#ffffff', '#2c4a4a'], speed: 3, life: .7, gravity: 6 }); }
     S.sfx('splash');
@@ -623,30 +665,30 @@ export async function islandChapter(story, S0, g) {
     for (let i = 0; i <= 10; i++) { nik.rig.root.scale.setScalar(Math.max(.01, i / 10)); await S.wait(.05); }
     S.face(p, H);
     await S.talk([
-      ['helmsman', L('תודה לך. שלוש מאות שנה הם לא נתנו לי לנוח. אולי עכשיו ישתקו לכמה לילות.', "Thank you. Three hundred years they wouldn't let me rest. Maybe now they'll keep quiet for a few nights.")],
+      ['helmsman', L('תודה. שלוש מאות שנה הם לא נתנו לי לנוח.', "Thank you. Three hundred years they wouldn't let me rest.")],
       ['V', L('מי אתה?', 'Who are you?')],
-      ['helmsman', L('ניקיאס. הקברניט של ״הסנונית״, הספינה הכי מהירה שיצאה אי פעם מפיראוס. לפחות ככה סיפרתי לכולם.', "Nikias. Helmsman of the Swallow, the fastest ship that ever sailed out of Piraeus. At least, that's what I told everyone.")],
-      ['helmsman', L('רציתי להיות מהיר יותר מכל ספינה בים. אז גנבתי מבוריאס את הרוח הצפונית. תפסתי אותה בנאד של עור עזים, וקשרתי חזק.', 'I wanted to be faster than any ship on the sea. So I stole the north wind from Boreas. Caught it in a goatskin bag and tied it tight.')],
+      ['helmsman', L('ניקיאס, הקברניט של ״הסנונית״. הספינה הכי מהירה מפיראוס, ככה סיפרתי.', 'Nikias, helmsman of the Swallow. Fastest ship out of Piraeus, or so I said.')],
+      ['helmsman', L('רציתי להיות הכי מהיר בים, אז גנבתי מבוריאס את רוח הצפון.', "I wanted to be fastest at sea, so I stole Boreas' north wind, in a goatskin.")],
       ['V', L('גנבת רוח. ועוד מאל.', 'You stole a wind. From a god.')],
-      ['helmsman', L('הייתי צעיר. בוריאס מצא אותנו אחרי שלושה ימים ונשף אותנו היישר אל הסלעים האלה. הצוות טבע. אני נשארתי להחזיק את הקשר.', 'I was young. Boreas found us three days later and blew us straight onto these rocks. The crew drowned. I stayed to hold the knot.')],
-      ['helmsman', L('כל עוד הוא קשור, הסערה נשארת כאן ולא יוצאת אל הים. שלוש מאות שנה אני מחזיק אותה.', "As long as it's tied, the storm stays here and never gets out to sea. Three hundred years I've been holding it.")],
-      ['V', L('והקשר הזה... הוא מפתח הרוח, נכון?', "And that knot... it's the Key of the Wind, isn't it?")],
-      ['helmsman', L('את חדה. קחי אותו. הידיים שלי עייפות, ואת נראית כמו מישהי שיודעת להחזיק חזק.', 'Sharp, you are. Take it. My hands are tired, and you look like someone who knows how to hold on.')],
+      ['helmsman', L('הייתי צעיר. בוריאס נשף אותנו אל הסלעים. הצוות טבע, ואני נשארתי לשמור על הקשר.', 'I was young. Boreas blew us onto these rocks. The crew drowned; I stayed to hold the knot.')],
+      ['helmsman', L('כל עוד הוא קשור, הסערה נשארת כאן ולא יוצאת אל הים.', "While it's tied, the storm stays here and never reaches the sea.")],
+      ['V', L('והקשר הזה הוא מפתח הרוח?', 'And that knot is the Key of the Wind?')],
+      ['helmsman', L('קחי אותו. הידיים שלי עייפות, ואת יודעת להחזיק חזק.', 'Take it. My hands are tired, and you know how to hold on.')],
     ]);
     nik.rig.knot.visible = false; S.give('key_wind'); S.sfx('item');
     R.windCalm = true;
     await S.talk([
-      ['helmsman', L('הסערה תירגע קצת, מספיק כדי שתוכלי לעלות בשביל הפסלים. אבל היזהרי במקדש של פוסידון. הגדולים עוד שומרים שם, והמוות רק הפך אותם לעקשנים יותר.', "The storm will ease a little, enough for you to get up the statue path. But be careful in Poseidon's temple. The big ones still keep watch there, and death has only made them more stubborn.")],
+      ['helmsman', L('בשביל הפסלים הסערה תירגע. אבל במקדש של פוסידון הגדולים עוד שומרים.', "The statue path will calm. But in Poseidon's temple, the big ones still keep watch.")],
       ['V', L('הגדולים?', 'The big ones?')],
-      ['helmsman', L('הקיקלופים. הם חישלו לו את הקלשון. ותאמיני לי, הם לא שמחו כשהוא שבר אותו.', "The cyclopes. They forged his trident for him. And believe me, they weren't happy when he broke it.")],
-      ['helmsman', L('לכי. ואם תפגשי פעם את בוריאס, תגידי לו שאני מצטער.', "Go. And if you ever meet Boreas, tell him I'm sorry.")],
-      ['V', L('אני אגיד לו. תנוח קצת, ניקיאס.', "I'll tell him. Get some rest, Nikias.")],
+      ['helmsman', L('הקיקלופים. הם חישלו לו את הקלשון, ולא שמחו כשהוא שבר אותו.', "The cyclopes. They forged his trident, and weren't glad when he broke it.")],
+      ['helmsman', L('ואם תפגשי את בוריאס, תגידי לו שאני מצטער.', "And if you meet Boreas, tell him I'm sorry.")],
+      ['V', L('אגיד לו. תנוח, ניקיאס.', "I'll tell him. Rest, Nikias.")],
     ]);
     S.fx(V3(H.x, hy + 1.2, H.z), 30, { colors: ['#a8dceb', '#ffffff'], speed: 3, life: 1, gravity: -2, spread: 1 }); S.sfx('magic');
     for (let i = 10; i >= 0; i--) { nik.rig.root.scale.setScalar(Math.max(.01, i / 10)); await S.wait(.05); }
     S.removeNpc('helmsman');
     S.camFollow(3); S.setCutscene(false);
-    S.toast(L('קיבלת את <b>מפתח הרוח</b>. הרוח ששמרה על השביל נרגעה.', 'You got the <b>Key of the Wind</b>. The wind that barred the path has died down.'), 6000);
+    S.toast(L('קיבלת את <b>מפתח הרוח</b>. הרוח שחסמה את השביל נרגעה.', 'You got the <b>Key of the Wind</b>. The wind on the path has dropped.'), 6000);
     g.realmCheckpoint = PT.cove;
   });
 
@@ -659,14 +701,14 @@ export async function islandChapter(story, S0, g) {
     const T0 = PT.trident, ty = W.ground(T0.x, T0.z);
     S.face(p, T0);
     S.camTo(V3(T0.x + 11, ty + 10, T0.z + 15), V3(T0.x, ty + 3, T0.z - 2), 1.2);
-    await S.say('none', L('במרכז המקדש השקוע נעוץ בסלע חצי של קלשון ענק מארד. המים סביבו עדיין רועדים, כאילו המכה נפלה רק אתמול.', 'In the middle of the sunken temple, half of a giant bronze trident is driven into the rock. The water around it still trembles, as if the blow fell only yesterday.'));
-    await S.say('V', L('אז כאן פוסידון שבר את הקלשון שלו. בטח היה לו התקף זעם רציני.', 'So this is where Poseidon broke his trident. Must have been some tantrum.'));
+    await S.say('none', L('במקדש השקוע נעוץ בסלע חצי קלשון ענק. המים עוד רועדים.', 'In the sunken temple, half a giant trident juts from the rock. The water still trembles.'));
+    await S.say('V', L('אז כאן פוסידון שבר את הקלשון שלו.', 'So this is where Poseidon broke his trident.'));
     for (const [dx, dz] of [[-6, -6], [6, -8]]) { const x = T0.x + dx, z = T0.z + dz; S.fx(V3(x, W.ground(x, z) + .5, z), 26, { colors: ['#9fe8d8', '#ffffff', '#2c5052'], speed: 4, life: .9, gravity: 6, spread: 1.4 }); }
     S.sfx('splash'); S.shake(.4);
     await S.wait(.6);
     await S.say('V', L('...ואלה בטח הגדולים.', "...and those must be the big ones."));
     S.camFollow(3); S.setCutscene(false);
-    S.toast(L('כשצל הקיקלופ מתכופף, <b>עיגול אדום</b> מסמן איפה הוא ינחת. צאי ממנו.', 'When a cyclops shade crouches, a <b>red circle</b> marks where it will land. Get out of it.'), 6500);
+    S.toast(L('צל קיקלופ שמתכופף ינחת ב<b>עיגול האדום</b>. צאי ממנו.', 'A crouching cyclops shade lands in the <b>red circle</b>. Get out.'), 6500);
     const l = lv();
     await S.fight([
       { type: 'isleCyclops', at: T0, dx: -6, dz: -6, level: l }, { type: 'isleCyclops', at: T0, dx: 6, dz: -8, delay: 1.5, level: l },
@@ -685,15 +727,15 @@ export async function islandChapter(story, S0, g) {
     S.setCutscene(true);
     const a = PT.altar, ay = W.ground(a.x, a.z);
     S.face(p, a); S.camTo(V3(a.x + 4.5, ay + 4, a.z + 6), V3(a.x, ay + 1.4, a.z), 1.6);
-    await S.say('none', L('על המזבח, בתוך קונכייה של ארד, מונח מפתח ירקרק, ולפניו קלשון קטן מארד ירוק, לא ארוך יותר מזרוע. סביבם, שעונים על הקיר, כלי העבודה של הקיקלופים: פטישים וצבתות בגודל של דלת.', "On the altar, in a bronze shell, lies a green-tinged key, and in front of it a small trident of green bronze, no longer than an arm. Around them, leaning on the wall, are the cyclopes' tools: hammers and tongs the size of a door."));
+    await S.say('none', L('על המזבח, בקונכיית ארד: מפתח ירקרק וקלשון קטן מארד ירוק, בין כלי עבודה של קיקלופים בגודל דלת.', 'On the altar, in a bronze shell: a green key and a small green-bronze trident, among cyclops tools the size of a door.'));
     R.altarKey.visible = false; S.give('key_tide'); S.sfx('item');
     await S.wait(.6);
     R.drain(); S.sfx('rumble'); S.shake(.5);
     S.camTo(V3(9, ay + 9, -52), V3(0, ay - 1, -68), .9);
-    await S.say('none', L('ברגע שהמפתח עוזב את הקונכייה, המים מתחילים לסגת, כמו גאות שיורדת בבת אחת. מתחתם נחשפות מדרגות שיורדות אל מתחת לצוק.', 'The moment the key leaves the shell, the water starts to pull back, like a tide going out all at once. Beneath it, steps appear, leading down under the cliff.'));
+    await S.say('none', L('כשהמפתח יוצא מהקונכייה, המים נסוגים וחושפים מדרגות מתחת לצוק.', 'As the key leaves the shell, the water drains, baring steps under the cliff.'));
     await S.until(() => R.tide < -1.6);
     S.camTo(V3(a.x + 3.2, ay + 3.4, a.z + 4.4), V3(a.x, ay + 1.2, a.z + .5), 1.6);
-    await S.say('V', L('ואת זה אני לוקחת גם. קלשון מהמקדש שלו, קטן מספיק ליד אחת, והמגן נשאר ביד השנייה.', "And I'm taking this too. A trident from his own temple, small enough for one hand, and the shield stays in the other."));
+    await S.say('V', L('ואת זה אני לוקחת. קלשון ליד אחת, והמגן נשאר בשנייה.', "And I'll take this too. A trident for one hand, the shield in the other."));
     // a story gift like Hades' scythe: made at her level, never sold or dropped; a spear, so the wave below casts from it
     R.altarTri.visible = false; S.sfx('item');
     const tri = `f~tide_trident~${Math.max(1, g.hero.level)}~4~tide`; forgedWeapon(tri); S.give(tri); // forged first: give() only knows weapons already in WEAPONS
@@ -702,9 +744,9 @@ export async function islandChapter(story, S0, g) {
     // the last of the tide curls round her ankles and leaves something behind: Poseidon's wave (a story gift, never sold)
     for (let i = 0; i < 3; i++) { S.fx(V3(p.pos.x, W.ground(p.pos.x, p.pos.z) + .2, p.pos.z), 18, { colors: ['#4ab8ff', '#bfe8ff', '#ffffff'], speed: 3, life: .8, gravity: -1, spread: .8 }); await S.wait(.25); }
     S.sfx('splash');
-    await S.say('none', L('המים האחרונים נכרכים סביב הקרסוליים שלה ולא ממהרים לעזוב, כאילו מישהו מתחת לים לוחץ לה את היד. הקלשון הקטן מזמזם בידה: משהו מהגאות נשאר אצלה.', "The last of the water wraps round her ankles and takes its time letting go, as if someone beneath the sea were shaking her hand. The little trident hums in her grip: something of the tide stays with her."));
+    await S.say('none', L('המים האחרונים נכרכים סביב קרסוליה כמו לחיצת יד מהים. הקלשון מזמזם בידה.', 'The last water wraps her ankles like a handshake from the sea. The trident hums in her grip.'));
     g.learnSkill('wave');
-    await S.say('V', L('אני אקח את זה כתודה, פוסידון. על זה שפיניתי לך את המקדש.', "I'll take that as a thank-you, Poseidon. For clearing out your temple."));
+    await S.say('V', L('תודה, פוסידון.', 'Thank you, Poseidon.'));
     S.camFollow(3); S.setCutscene(false);
     g.realmCheckpoint = PT.stepsTop;
   });
@@ -724,20 +766,20 @@ export async function islandChapter(story, S0, g) {
     I.mark = g.markTarget = PT.whisper;
     await S.until(() => p.pos.z < -100.5);
     R.masksTalk = 1;
-    await S.say('rainVoice', L('לא, V. אל תבואי. לכי הביתה. בבקשה. את לא יכולה להציל אותי.', "No, V. Don't come. Go home. Please. You can't save me."));
+    await S.say('rainVoice', L('לא, V. אל תבואי. לכי הביתה. את לא יכולה להציל אותי.', "No, V. Don't come. Go home. You can't save me."));
     R.masksTalk = 0;
-    await S.say('V', L('...זה לא נשמע כמוך. אתה אף פעם לא אומר לי מה לעשות.', "...That doesn't sound like you. You never tell me what to do."));
+    await S.say('V', L('זה לא נשמע כמוך. אתה אף פעם לא אומר לי מה לעשות.', "That doesn't sound like you. You never tell me what to do."));
     await S.until(() => S0.near(PT.whisper, 3.5) || p.pos.z < -110);
     I.mark = g.markTarget = null; S.objective(null);
     S.setCutscene(true);
     const wy = W.ground(PT.whisper.x, PT.whisper.z);
     S.camTo(V3(PT.whisper.x + 7, wy + 7, PT.whisper.z + 8), V3(PT.whisper.x - 1, wy + 1.4, PT.whisper.z - 3), 1.2);
     R.masksTalk = 1;
-    await S.say('rainVoice', L('לכי הביתה, V. אף פעם לא ביקשתי שתבואי. אולי טוב לי יותר בלעדייך.', "Go home, V. I never asked you to come. Maybe I'm better off without you."));
+    await S.say('rainVoice', L('לכי הביתה, V. לא ביקשתי שתבואי. אולי טוב לי בלעדייך.', "Go home, V. I never asked you to come. Maybe I'm better off without you."));
     R.masksTalk = 0;
     await S.wait(1.2);
     await S.talk([
-      ['V', L('...עכשיו אני יודעת שזה לא אתה. הוא בחיים לא היה אומר משהו כל כך אכזרי.', "...Now I know it's not you. He'd never say anything that cruel.")],
+      ['V', L('עכשיו אני יודעת שזה לא אתה. הוא לא היה אומר משהו כל כך אכזרי.', "Now I know it's not you. He'd never say anything so cruel.")],
       ['V', L('או כל כך טיפשי.', 'Or that stupid.')],
     ]);
     R.masksTalk = 1;
@@ -761,8 +803,8 @@ export async function islandChapter(story, S0, g) {
     const dy = W.ground(0, -158);
     S.face(p, PT.door); S.camTo(V3(5, dy + 4.5, -150), V3(0, dy + 2.4, -160.3), 1.5);
     for (const id of ['key_wind', 'key_tide', 'key_memory']) { g.hero.takeItem?.(id); R.keys++; S.sfx('glyph'); await S.wait(.6); }
-    await S.say('none', L('שלושת המפתחות ננעלים במקומם: הקשר, הגל והאוזן. הדלת נאנחת ונפתחת.', 'The three keys lock into place: the knot, the wave and the ear. The door sighs and swings open.'));
-    R.doorOpen = true; S.sfx('door'); S.shake(.3);
+    await S.say('none', L('שלושת המפתחות ננעלים במקומם. הדלת נאנחת ונפתחת.', 'The three keys lock into place. The door sighs open.'));
+    R.doorOpen = true; S.sfx('door_stone', { open: true }); S.shake(.3); // the old sealed door grinds open
     await S.wait(1.4);
     await S.walk(p, { x: -2.2, z: -171 }, 3.2); // off to one side, so the inscription along the bottom stays in view
     S.face(p, PT.mural);
@@ -770,14 +812,14 @@ export async function islandChapter(story, S0, g) {
     S.camTo(V3(.8, my + 3.2, -161.6), V3(0, my + .95, -178.5), 1.1); // from the doorway: the whole wall above the dialog
     await S.wait(.8);
     await S.talk([
-      ['none', L('על הקיר האחורי, ציור ישן בצבעי חרס: שלוש אחיות עם שיער של נחשים. סתנו, אוריאלה ומדוזה. הגורגונות.', 'On the back wall, an old painting in clay colours: three sisters with hair of snakes. Stheno, Euryale and Medusa. The Gorgons.')],
-      ['none', L('אבל זה לא הסיפור שמספרים בשווקים. מדוזה עומדת באמצע, ידיה פרושות, ואחיותיה מאחוריה. מול חניתות של לוחמים.', "But it's not the story they tell in the markets. Medusa stands in the middle with her arms spread, her sisters behind her. Facing the spears of warriors.")],
+      ['none', L('על הקיר, ציור ישן: שלוש אחיות עם שיער של נחשים. הגורגונות.', 'On the wall, an old painting: three sisters with snakes for hair. The Gorgons.')],
+      ['none', L('לא כמו בסיפורי השוק. מדוזה עומדת מלפנים, ידיה פרושות, ומגוננת על אחיותיה מפני חניתות.', 'Not as the markets tell it. Medusa stands in front, arms spread, shielding her sisters from spears.')],
       ['V', L('היא לא תוקפת אותם. היא... מגינה עליהן.', "She's not attacking them. She's... protecting them.")],
       ['none', L('מתחת לציור חרוטה כתובת:', 'Beneath the painting, an inscription is carved:')],
       ['none', L('״העולם זוכר את המבט שהפך אותו לאבן, אך שכח את היד שהחזיקה את השער.״', '"The world remembers the gaze that turned it to stone, but forgot the hand that held the gate."')],
-      ['V', L('איזה שער? ומה זה אומר על מדוזה?', 'What gate? And what does that say about Medusa?')],
-      ['V', L('כל החיים שמעתי שהיא מפלצת. אבל אף סיפור לא סיפר מה היא עשתה לפני כן.', "All my life I've heard she's a monster. But none of the stories ever said what she did before.")],
-      ['V', L('טוב, מדוזה. בואי נשמע את הצד שלך בסיפור.', "Okay, Medusa. Let's hear your side of the story.")],
+      ['V', L('איזה שער?', 'What gate?')],
+      ['V', L('כל החיים שמעתי שהיא מפלצת. אף סיפור לא סיפר מה היא עשתה קודם.', 'All my life I heard she was a monster. No story said what she did before.')],
+      ['V', L('טוב, מדוזה. בואי נשמע את הצד שלך.', "All right, Medusa. Let's hear your side.")],
     ]);
     S.camFollow(3); S.setCutscene(false);
   });
@@ -794,12 +836,13 @@ export async function islandChapter(story, S0, g) {
     await g.teleport(G.x + fx, G.z + fz); p.facing = G.face; // the same spot at the water's edge, now at dawn
     S.camTo(V3(G.x - fx * 3.4 + fz * 1.6, gy + 2.6, G.z - fz * 3.4 - fx * 1.6), V3(G.x + fx * 30, gy - .4, G.z + fz * 30), 2); // the horizon above the dialog
     await g.fade(0, 1.6);
-    await S0.say('none', L('כשהיא פוקחת את העיניים, הסערה איננה. השמש עולה, והים שקט כאילו כלום לא קרה.', "When she opens her eyes, the storm is gone. The sun is coming up, and the sea is calm, as if nothing happened."));
+    await S0.say('none', L('היא מתעוררת. הסערה איננה, השמש זורחת, הים שקט.', 'She wakes. The storm is gone, the sun is up, the sea is calm.'));
     await S0.say('V', L('האי האחרון. דרומה, בסירה. מדוזה, אני באה.', 'The Last Island. South, by boat. Medusa, here I come.'));
+    if (story.coda) { await story.coda(); story.done.add('c4_olympus'); } // round 22 (Roy): where Rain really comes from (story.js)
     S0.card(L('המשך יבוא', 'To be continued'), L('פרק 5: גן הפסלים', 'Chapter 5: The Garden of Statues'));
     await S0.wait(4.5);
     S0.camFollow(3); S0.setCutscene(false);
-    S0.toast(L('מדוזה מחכה ב<b>אי האחרון</b>, דרומה בסירה. הסיפור ממשיך בעדכון הבא, ועד אז כל העולם פתוח לך: משימות, כלי נשק, מערות וסוס.', "Medusa's waiting on <b>The Last Island</b>, south by boat. The story picks up in the next update; till then the whole world's yours: quests, weapons, caves and a horse."), 12000);
+    S0.toast(L('מדוזה מחכה ב<b>אי האחרון</b>, דרומה בסירה. ההמשך בעדכון הבא; עד אז, העולם שלך.', 'Medusa waits on <b>The Last Island</b>, south by boat. More in the next update; till then, the world is yours.'), 12000);
   });
   story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update'));
 }
@@ -816,8 +859,8 @@ async function shoreScene(story, S, g, I, G) {
   S.camTo(V3(G.x + fx * 6 + fz * 4, gy + 3.2, G.z + fz * 6 - fx * 4), V3(p.pos.x, gy + 1.2, p.pos.z), 1.5);
   S.card(ACT, L('פרק 4: האי שאין ממנו חזרה', 'Chapter 4: The Island of No Return'));
   await S.wait(3.2);
-  await S.say('V', L('זה האי שאף אחד לא חוזר ממנו? יש פה דשא. ופרחים. ציפיתי ליותר.', "This is the island nobody comes back from? There's grass. And flowers. I expected more."));
-  await S.say('none', L('ברגע שהיא אומרת את זה, השמיים מתחילים להחשיך. עננים נוהרים מן הים, מהר מדי, כאילו מישהו קרא להם.', "The moment she says it, the sky starts to darken. Clouds pour in from the sea, too fast, as if someone had called them."));
+  await S.say('V', L('זה האי שאף אחד לא חוזר ממנו? יש פה דשא ופרחים.', "This is the island nobody returns from? There's grass and flowers."));
+  await S.say('none', L('השמיים מחשיכים. עננים נוהרים מהים, מהר מדי, כאילו נקראו.', 'The sky darkens. Clouds pour in from the sea, too fast, as if called.'));
   await g.fade(1, 1.2);
   sky.hour = 22.6; sky.frozen = true;
   if (g.weather) { g.weather.force = true; g.weather.want = 1; g.weather.k = .8; }
@@ -826,18 +869,18 @@ async function shoreScene(story, S, g, I, G) {
   const u = { fn: (dt) => { tt += dt; V.tick(dt, tt); return !u.done; } }; g.updaters.push(u);
   S.camTo(V3(G.x - fx * 3.4 + fz * 1.2, gy + 2.3, G.z - fz * 3.4 - fx * 1.2), V3(G.x + fx * 40, gy + 5.8, G.z + fz * 40), 3);
   await g.fade(0, 1.4);
-  await S.say('none', L('הירח מטפס מעל הים ונעצר בדיוק בין שני עננים.', 'The moon climbs over the sea and stops right between two clouds.'));
+  await S.say('none', L('הירח מטפס מעל הים ונעצר בדיוק בין שני עננים.', 'The moon climbs over the sea and stops between two clouds.'));
   for (let k = 0; k <= 1; k += .025) { V.set(k); await S.wait(.04); }
   S.sfx('lightning'); g.flash(.7, '#dfe8ff'); S.shake(.3); V.island = 1;
   setTimeout(() => audio.sfxPlay('rumble', { vol: .9 }), 700);
   await S.wait(1.2);
   await S.say('V', L('רגע... יש שם עוד אי. בתוך הסערה.', "Wait... there's another island out there. Inside the storm."));
-  await S.say('none', L('האגדות מספרות שהאי האמיתי נגלה רק כשהירח עומד בין שני עננים. זה המקום שבו פוסידון שבר פעם את הקלשון שלו על סלע, ומאז הים לא נרגע.', 'The legends say the true island shows itself only when the moon stands between two clouds: the place where Poseidon once broke his trident on a rock, and the sea has never calmed since.'));
-  await S.say('V', L('כמובן. האי שאני עומדת עליו הוא רק הצל שלו.', "Of course. The island I'm standing on is only its shadow."));
-  V.path = 1; S.sfx('thread');
-  S.camTo(V3(G.x - fx * 6 + fz * 2.5, gy + 3.2, G.z - fz * 6 - fx * 2.5), V3(G.x + fx * 40, 1, G.z + fz * 40), 1.8); // down along the path of light
+  await S.say('none', L('האגדות אומרות שהאי האמיתי נגלה רק כשהירח בין שני עננים: שם שבר פוסידון את הקלשון.', 'Legend says the true island appears only with the moon between two clouds: where Poseidon broke his trident.'));
+  await S.say('V', L('והאי שאני עומדת עליו הוא רק הצל שלו.', "And the island I'm standing on is only its shadow."));
+  S.sfx('thread');
+  S.camTo(V3(G.x - fx * 6 + fz * 2.5, gy + 3.2, G.z - fz * 6 - fx * 2.5), V3(G.x + fx * 40, 1, G.z + fz * 40), 1.8); // out over the water to it
   await S.wait(2.4);
-  await S.say('V', L('אף אחד לא חוזר משם? אז אני אהיה הראשונה.', "Nobody comes back from there? Then I'll be the first."));
+  await S.say('V', L('אף אחד לא חוזר משם? אני אחזור.', 'Nobody comes back from there? I will.'));
   S.walk(p, off(G, G.face, 3.5), 2.2);
   await S.wait(1.4);
   await I.enter('beach', { slow: true, dark: true });
@@ -846,7 +889,7 @@ async function shoreScene(story, S, g, I, G) {
   S.camFollow(6);
   await g.fade(0, 1.6);
   g.ui.discover(L('האי שאין ממנו חזרה', 'The Island of No Return'), L('האי האמיתי, בתוך הסערה', 'The true island, inside the storm'));
-  await S.say('V', L('...אוקיי. זה כבר לא החוף שעמדתי עליו.', "...Okay. That's not the beach I was standing on."));
+  await S.say('V', L('...זה כבר לא החוף שעמדתי עליו.', "...This isn't the beach I was standing on."));
   S.setCutscene(false);
 }
 
@@ -860,7 +903,7 @@ async function echoFight(story, S, g, I, R) {
   I.mark = g.markTarget = null;
   S.objective(null);
   S.setCutscene(true); S.music(null);
-  R.arenaLocked = true; S.sfx('door'); S.shake(.4);
+  R.arenaLocked = true; S.sfx('door_bars', { open: false }); S.shake(.4); // the way out is barred
   if (p.pos.z > -134) await S.walk(p, PT.inside, 3);
   const spawn = () => { const b = g.spawnEnemy('isleEcho', PT.echo.x, PT.echo.z, { story: true, level: Math.max(7, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: PT.arena, arenaR: 13 }); b.holdDeath = true; return b; };
   let boss = spawn();
@@ -875,18 +918,18 @@ async function echoFight(story, S, g, I, R) {
   boss.st.act = 'call'; await S.wait(1.1); boss.st.act = 'idle';
   await S.talk([
     ['echo', L('...טיפשי... טיפשי...', '...stupid... stupid...')],
-    ['V', L('את אכו. הנימפה שהרה קיללה. זאת שיכולה רק לחזור על מה שאחרים אומרים.', "You're Echo. The nymph Hera cursed. The one who can only repeat what other people say.")],
+    ['V', L('את אכו. הנימפה שהרה קיללה לחזור רק על מה שאחרים אומרים.', "You're Echo. The nymph Hera cursed to repeat only what others say.")],
     ['echo', L('״מה אם הוא כבר איננו? מה אם אני מאחרת?״', '"What if he\'s already gone? What if I\'m too late?"')],
-    ['V', L('...את לא חוזרת על מה שאני אומרת. את חוזרת על מה שאני חושבת.', "...You're not repeating what I say. You're repeating what I think.")],
-    ['echo', L('המלך שאין לו שם נתן לי קול משלי. כל מה שהוא ביקש היה שאשמור על הדלת. ושאקשיב לכולם.', 'The king with no name gave me a voice of my own. All he asked was that I guard the door. And listen to everyone.')],
+    ['V', L('את לא חוזרת על מה שאני אומרת. את חוזרת על מה שאני חושבת.', "You're not repeating what I say. You're repeating what I think.")],
+    ['echo', L('המלך שאין לו שם נתן לי קול משלי. כל מה שביקש: שאשמור על הדלת.', 'The king with no name gave me my own voice. All he asked was that I guard the door.')],
     ['echo', L('״אני כל כך עייפה. אני כל כך מפחדת.״', '"I\'m so tired. I\'m so scared."')],
     ['V', L('צאי לי מהראש.', 'Get out of my head.')],
   ]);
   S.camFollow(3);
   S.setCutscene(false);
-  S.toast(L('<b>אכו</b> מכה במקום שבו עמדת לפני רגע. אל תעצרי במקום.', "<b>Echo</b> strikes where you stood a moment ago. Don't stand still."), 7000);
+  S.toast(L('<b>אכו</b> מכה במקום שבו עמדת. אל תעצרי.', '<b>Echo</b> strikes where you just stood. Keep moving.'), 7000);
   let told = false;
-  g.onBossSummon = () => { if (told) return; told = true; S.toast(L('כל עוד ההדים שלה בחיים, אכו <b>שומרת מרחק</b>. תשתיקי אותם והיא תחזור אלייך.', "While her echoes are alive, Echo <b>keeps her distance</b>. Silence them and she'll come back to you."), 6500); };
+  g.onBossSummon = () => { if (told) return; told = true; S.toast(L('כל עוד ההדים שלה חיים, אכו <b>שומרת מרחק</b>. השתיקי אותם.', 'While her echoes live, Echo <b>keeps her distance</b>. Silence them.'), 6500); };
   g.onBossPhase = () => S.toast(L('<b>אכו:</b> בואו, כולכם! תגידו לה מה היא חושבת!', "<b>Echo:</b> Come, all of you! Tell her what she's thinking!"), 4500);
   g.respawned = false;
   for (;;) {
@@ -912,10 +955,10 @@ async function echoFight(story, S, g, I, R) {
   S.camTo(V3(kp.x + 6, ay + 4.5, kp.z + 8), V3(kp.x, ay + 1.8, kp.z), 1.5);
   await S.talk([
     ['echo', L('...שקט. סוף סוף שקט.', '...Quiet. Finally, quiet.')],
-    ['echo', L('את יודעת מה הדבר הראשון שאמרתי בקול שלי? אחרי אלף שנה? ״כן, אדוני.״', "You know the first thing I said in my own voice? After a thousand years? 'Yes, my lord.'")],
+    ['echo', L('יודעת מה אמרתי ראשון בקול שלי, אחרי אלף שנה? ״כן, אדוני.״', "You know the first thing I said in my own voice, after a thousand years? 'Yes, my lord.'")],
     ['V', L('מי הוא, אכו? המלך הזה.', 'Who is he, Echo? This king.')],
     ['echo', L('הוא כל מי שנשכח. והוא לא ישכח אותך.', "He's everyone who was ever forgotten. And he won't forget you.")],
-    ['echo', L('קחי. הזיכרון היה שלך מההתחלה.', 'Take it. The memory was yours all along.')],
+    ['echo', L('קחי. הזיכרון היה שלך.', 'Take it. The memory was always yours.')],
   ]);
   S.give('key_memory'); S.sfx('item');
   await S.say('echo', L('תודה.', 'Thank you.'));

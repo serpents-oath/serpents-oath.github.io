@@ -5,11 +5,13 @@ import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import { L } from './text.js';
 import { NAMES, t } from './i18n.js';
-import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, tcyl, ball, mat, animateRig, setOutfit, poseProud, poseReach, poseWave } from './models.js';
-import { makeCharon, makeHades, makeFerryBoat, charonWork } from './cast.js';
+import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, tcyl, ball, cone, mat, animateRig, setOutfit, poseProud, poseReach, poseWave } from './models.js';
+import { makeCharon, makeHades, makeFerryBoat, charonWork, torus, wreath, sash, cape } from './cast.js';
 import { ETYPES } from './entities.js';
 import * as P from './props.js';
 import { islandChapter } from './isle.js';
+import { SKILLS } from './weapons.js';
+import { tutStart, tutLeft, tutDone } from './shops.js';
 
 const TAU = Math.PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -24,6 +26,10 @@ Object.assign(NAMES, {
   kampe: { n: { he: 'קאמפה', en: 'Kampe' }, c: '#8fe05a' },
 });
 
+// round 22 (Roy): V buys a weak starter skill in the opening (the skills owner's 'charge'; skipped until it exists), so the
+// priestess's gift in chapter 1 is another one: a skill marked firstGift (skills owner), else Athena's Shield Charge
+const STARTER = () => (SKILLS.charge ? 'charge' : null);
+const FIRST_GIFT = () => Object.values(SKILLS).find((s) => s.firstGift)?.id || 'aegis';
 const ACT1 = L('מערכה ראשונה · האלים לא עונים', "Act One · The Gods Aren't Picking Up");
 const CHAPTERS = ['prologue', 'ch1', 'ch2', 'ch3', 'ch4'];
 const AVENUE = [17.5, 22.5, 27.5, 32.5]; // the faceless statues between the road and the temple steps
@@ -262,7 +268,7 @@ async function farewell(S, g, ST) {
   if (Math.hypot(ph.pos.x - spot.x, ph.pos.z - spot.z) > .3) await S.walk(ph, spot, 2.2);
   S.face(ph, p.pos); S.face(p, ph.pos);
   await S.talk([
-    ['philon', L('אז זהו. מכאן זה רק את, הסירה, ובחור עם משוט שלא חייך מאז מלחמת הטיטאנים.', "So this is it. From here it's you, the boat, and a guy with an oar who hasn't smiled since the Titan war.")],
+    ['philon', L('אז זהו. מכאן זה את, הסירה והמשיט.', "So this is it. From here it's you, the boat and the ferryman.")],
     ['V', L('ואתה? תסתדר פה לבד?', "And you? You'll be okay here alone?")],
   ]);
   // a hand on her shoulder
@@ -272,7 +278,7 @@ async function farewell(S, g, ST) {
   ph.rig.tick = (r, dt, st) => { tick0?.(r, dt, st); hk += (want - hk) * Math.min(1, dt * 5); arms[near].getWorldPosition(tgt); tgt.y += .06; poseReach(r, 'L', tgt, hk); };
   await S.wait(.4);
   await S.talk([
-    ['philon', L('ראיתי אותך נלחמת. אני לא דואג לך. אני דואג למי שיעמוד לך בדרך.', "I've seen you fight. I'm not worried about you. I'm worried about whoever gets in your way.")],
+    ['philon', L('ראיתי אותך נלחמת. אני דואג רק למי שיעמוד בדרכך.', "I've seen you fight. I only worry for whoever stands in your way.")],
     ['V', L('תשמור לי על הגדה, זקן.', 'Keep the bank warm for me, old man.')],
   ]);
   want = 0;
@@ -580,12 +586,12 @@ function buildAtropos(g, S) {
 }
 // a word with Charon on his landing (round 19): a different grumble each time, in the order they come
 const CHARON_CHAT = [
-  [['charon', L('שוב את. החיים תמיד חוזרים. המתים לפחות יודעים לשתוק.', 'You again. The living always come back. At least the dead know how to keep quiet.')]],
+  [['charon', L('שוב את. החיים תמיד חוזרים.', 'You again. The living always come back.')]],
   [['V', L('מה יש בארגזים?', "What's in the crates?")], ['charon', L('מטבעות. של אלה שלא חזרו.', "Coins. From the ones who didn't come back.")]],
-  [['charon', L('החבל הזה ראה יותר נשמות ממה שתראי בכל חייך. תני לי לסיים לגלגל אותו.', "This rope has seen more souls than you'll see in your whole life. Let me finish coiling it.")]],
-  [['V', L('אתה אף פעם לא נח?', "Don't you ever rest?")], ['charon', L('נחתי פעם. לפני שלוש מאות שנה. לא אהבתי את זה.', "I rested once. Three hundred years ago. Didn't care for it.")]],
+  [['charon', L('החבל הזה ראה יותר נשמות ממך. תני לי לסיים לגלגל אותו.', 'This rope has seen more souls than you. Let me finish coiling it.')]],
+  [['V', L('אתה אף פעם לא נח?', "Don't you ever rest?")], ['charon', L('נחתי פעם, לפני שלוש מאות שנה. לא אהבתי.', "I rested once, three hundred years ago. Didn't like it.")]],
   [['charon', L('הנהר שקט היום. זה אף פעם לא סימן טוב.', "The river's quiet today. That's never a good sign.")]],
-  [['charon', L('כשתרצי לחצות, תגידי. עד אז, תזוזי מהארגזים שלי.', 'When you want to cross, say so. Until then, keep off my crates.')]],
+  [['charon', L('כשתרצי לחצות, תגידי.', 'When you want to cross, say so.')]],
 ];
 async function charonChat(g, charon) {
   const S = g.story?.S, p = g.player; if (!S || !p) return;
@@ -758,9 +764,131 @@ function glyphRing(g, pos, y) {
   const light = new THREE.PointLight('#dfe6ff', 0, 10, 1.5); light.position.set(pos.x, y + 1, pos.z); g.scene.add(light);
   return { grp, light };
 }
+// ---------------------------------------------------------------- Olympus (round 22, Roy)
+// The very first shot of the game: Rain, in the clothes of the gods, on a marble terrace above the clouds with all of
+// Olympus across from him, drawing a golden thread down out of the sky and twisting it into a ring. Nobody says what it
+// is; the end of the story does (his thread tied to hers: olympusCoda). The terrace hangs high over Elaia, off to one
+// side of the house, so the town streams in under it while the shot plays and no talk camera pairs him with V.
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; };
+const flat = (map, w, h, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: false, opacity: o.op ?? 1, side: THREE.DoubleSide })); m.renderOrder = o.order ?? 0; return m; };
+function olympusTex() { // the massif at dawn, in three ranges fading into the haze: snow above, gold light on the eastern faces, temples on the ledges
+  return canvasTex(480, 200, (x, W, H) => {
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const ridge = (base, amp, peaks) => { // a jagged skyline: a few big peaks plus midpoint wobble
+      const pts = []; for (let i = 0; i <= W; i += 4) { let y = base; for (const [px, ph, pw] of peaks) y = Math.min(y, base - ph * Math.max(0, 1 - Math.abs(i - px) / pw)); pts.push([i, y + (rnd() - .5) * amp]); }
+      for (let k = 1; k < pts.length - 1; k++) pts[k][1] = (pts[k - 1][1] + pts[k][1] * 2 + pts[k + 1][1]) / 4; return pts; };
+    const fill = (pts, top, bot) => { const g = x.createLinearGradient(0, Math.min(...pts.map((q) => q[1])), 0, H); g.addColorStop(0, top); g.addColorStop(1, bot); x.fillStyle = g; x.beginPath(); x.moveTo(0, H); for (const [a, b] of pts) x.lineTo(a, b); x.lineTo(W, H); x.fill(); };
+    const snow = (pts, line, col) => { x.fillStyle = col; for (let k = 1; k < pts.length; k++) { const [a, b] = pts[k]; if (b < line) x.fillRect(a - 2, b, 4, Math.max(2, (line - b) * .55 + rnd() * 6)); } };
+    const back = ridge(120, 10, [[90, 40, 90], [300, 55, 110], [430, 30, 70]]); fill(back, '#b9a6c8', '#e8c8c0'); snow(back, 92, 'rgba(255,246,236,.85)');
+    const mid = ridge(150, 8, [[60, 30, 70], [210, 104, 120], [250, 128, 70], [330, 80, 90], [420, 40, 60]]); fill(mid, '#8a74a4', '#d8b4b0');
+    snow(mid, 70, '#fbf2e6');
+    // the dawn on the eastern (left) faces of the high peaks
+    x.fillStyle = 'rgba(255,206,140,.2)'; for (const [px, top] of [[250, 22], [210, 46], [330, 70]]) { x.beginPath(); x.moveTo(px, top); x.lineTo(px - 46, H * .62); x.lineTo(px - 14, H * .62); x.fill(); }
+    const front = ridge(180, 6, [[140, 40, 80], [380, 46, 90]]); fill(front, '#6e5a8a', '#c8a0a8');
+    const temple = (cx, by, w, gold) => { x.fillStyle = '#fbf6ea'; x.fillRect(cx - w / 2, by - 2, w, 2); for (let i = 0; i <= w; i += 3) x.fillRect(cx - w / 2 + i, by - 9, 1.5, 7); x.fillStyle = gold; x.beginPath(); x.moveTo(cx - w / 2 - 2, by - 9); x.lineTo(cx, by - 14); x.lineTo(cx + w / 2 + 2, by - 9); x.fill(); };
+    temple(250, 28, 22, '#ffd34a'); temple(214, 52, 14, '#f0c040'); temple(288, 58, 12, '#e8b838'); temple(332, 78, 12, '#f0c040'); temple(170, 96, 10, '#d8a830');
+    x.fillStyle = 'rgba(255,244,210,.95)'; for (const [a, b] of [[250, 14], [214, 38], [332, 64]]) x.fillRect(a - 1, b - 1, 2, 2); // gold glints
+    // the foot of it all sinks into the cloud: fade the bottom out
+    x.globalCompositeOperation = 'destination-out'; const f = x.createLinearGradient(0, H * .62, 0, H); f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = f; x.fillRect(0, 0, W, H);
+    x.globalCompositeOperation = 'source-over';
+  });
+}
+const skyTex = () => canvasTex(4, 128, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1e2a64'); g.addColorStop(.45, '#7a5a9a'); g.addColorStop(.75, '#f0a080'); g.addColorStop(1, '#ffe2a0'); x.fillStyle = g; x.fillRect(0, 0, W, H); });
+const cloudSeaTex = () => { const t = canvasTex(256, 256, (x, W, H) => { for (let i = 0; i < 90; i++) { const cx = Math.random() * W, cy = Math.random() * H, r = 14 + Math.random() * 34, g = x.createRadialGradient(cx, cy, 2, cx, cy, r); g.addColorStop(0, i % 3 ? 'rgba(255,236,226,.9)' : 'rgba(250,206,196,.9)'); g.addColorStop(1, 'rgba(255,230,220,0)'); x.fillStyle = g; for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) { x.save(); x.translate(dx, dy); x.fillRect(cx - r, cy - r, r * 2, r * 2); x.restore(); } } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t; };
+let puffT = null;
+const puffTex = () => puffT ||= canvasTex(128, 48, (x, W, H) => { let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 26; i++) { const cx = 14 + rnd() * (W - 28), cy = H * .62 - Math.sin(cx / W * Math.PI) * H * .25 + (rnd() - .5) * 8, r = 6 + rnd() * 12, g = x.createRadialGradient(cx, cy, 1, cx, cy, r);
+    g.addColorStop(0, i % 3 ? 'rgba(255,240,232,.95)' : 'rgba(252,214,204,.95)'); g.addColorStop(1, 'rgba(255,232,224,0)'); x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2); } });
+// a god's dress on whatever Rain the cast gives back: the cast's own makeRain({god:true}) (marks it r.god), or a gold
+// laurel, a gold sash and a long white mantle laid over the fisherman
+function rainGod() {
+  const r = makeRain({ god: true }); if (r.god) return r;
+  wreath(r, '#e8c35a', .33, null, '#c89a30'); sash(r, '#e8c35a', .08, .72); cape(r, '#f6f1e4', 1.2, .5, { flare: .12 });
+  r.god = 'dressed here'; return r;
+}
+function olympusStage(g, ST, withRain, place) {
+  const W = g.world, base = place || ST.home, O = T.PLACES.olympus || { x: base.x, z: base.z - 1 }, dir = angOf(base, O);
+  const c = off(base, dir + Math.PI / 2, 34), y0 = W.ground(base.x, base.z) + 220;
+  const root = new THREE.Group(); root.position.set(c.x, y0, c.z); root.rotation.y = dir; g.scene.add(root); // local +z faces Olympus
+  const loc = (x, y, z) => root.localToWorld(V3(x, y, z));
+  // the terrace: a marble floor, a balustrade along the edge over the clouds, a colonnade behind, two gold braziers
+  const M = '#ece6d8', M2 = '#d8d0c0', G = '#e0b848';
+  box(root, 13, .6, 9, M, 0, -.3, 0); box(root, 13.4, .14, 9.4, M2, 0, -.62, 0);
+  for (let i = -6; i <= 6; i++) tcyl(root, .09, .11, .7, M, i, .35, 4.3, 6);
+  box(root, 13, .14, .3, M2, 0, .76, 4.3);
+  for (let i = 0; i < 5; i++) { const x = -5 + i * 2.5; tcyl(root, .32, .36, 5, M, x, 2.5, -3.6, 10); box(root, .9, .2, .9, M2, x, 5.1, -3.6); }
+  box(root, 12.4, .5, 1.2, M2, 0, 5.45, -3.6); box(root, 12.4, .12, 1.25, G, 0, 5.2, -3.6, { basic: true, noShadow: true });
+  const flames = [];
+  for (const sx of [-1, 1]) {
+    tcyl(root, .08, .14, 1, '#b08a3a', sx * 4.6, .5, 2.6, 6); tcyl(root, .42, .18, .3, G, sx * 4.6, 1.1, 2.6, 8);
+    const f = cone(root, .26, .7, '#ffb040', sx * 4.6, 1.55, 2.6, 6, { basic: true, noShadow: true }); flames.push(f);
+  }
+  // below and beyond: a sea of cloud to the horizon, the dawn sky, and Olympus across the gulf (all within the far plane)
+  const sea = flat(cloudSeaTex(), 520, 520, { op: .96 }); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -9, 60); root.add(sea);
+  const sky = flat(skyTex(), 420, 190); sky.position.set(0, 40, 200); sky.rotation.y = Math.PI; root.add(sky);
+  const mtn = flat(olympusTex(), 250, 104, { order: 1 }); mtn.position.set(-8, 22, 170); mtn.rotation.y = Math.PI; root.add(mtn);
+  const puffs = [];
+  for (let i = 0; i < 9; i++) { const p = flat(puffTex(), 40 + Math.random() * 30, 14, { op: .85, order: 2 }); p.position.set((Math.random() - .5) * 160, -6 + Math.random() * 5, 40 + i * 12); p.rotation.y = Math.PI; root.add(p); puffs.push(p); }
+  let rain = null, at = loc(0, 0, 2.6);
+  const held = withRain && { rig: null, anim: { moving: false } };
+  if (withRain) { rain = rainGod(); rain.root.position.copy(at); rain.root.rotation.y = dir; rain.noTurn = true; g.scene.add(rain.root); held.rig = rain; g.extraRigs.push(held); }
+  let tt = 0;
+  const u = { fn: (dt) => { tt += dt; flames.forEach((f, i) => f.scale.set(1, .8 + Math.sin(tt * 9 + i * 2) * .15 + Math.random() * .1, 1)); puffs.forEach((p, i) => { p.position.x += Math.sin(i) * dt * .6; }); return !u.done; } };
+  g.updaters.push(u);
+  return { root, rain, dir, loc, at, kill() { u.done = true; root.removeFromParent(); rain?.root.removeFromParent(); if (held) g.extraRigs.splice(g.extraRigs.indexOf(held) >>> 0, 1); root.traverse((m) => { m.material?.map?.dispose?.(); }); } };
+}
+// the golden thread coming down out of the sky into his hands (or, in the coda, hanging on alone where he left it)
+function goldThread(st, to) {
+  const pts = [st.loc(9, 34, 70), st.loc(4, 16, 26), st.loc(1.2, 5, 8), to.clone ? to.clone() : to];
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 90, .035, 5), new THREE.MeshBasicMaterial({ color: '#ffd86a', fog: false }));
+  const n = tube.geometry.index.count; tube.geometry.setDrawRange(0, 0); st.root.parent.add(tube);
+  return { tube, set(k) { tube.geometry.setDrawRange(0, Math.floor(n * Math.min(1, k) / 3) * 3); }, cut(k) { const s = Math.floor(n * Math.min(1, k) / 3) * 3; tube.geometry.setDrawRange(s, n - s); }, kill() { tube.removeFromParent(); tube.geometry.dispose(); } };
+}
+async function olympusVision(S, g, ST) {
+  const p = g.player, st = olympusStage(g, ST, true), r = st.rain, sky = g.world.sky, h0 = sky.hour;
+  sky.hour = 6.1; // a gold dawn light on the marble
+  p.rig.root.visible = false;
+  const shot = (a, b, k) => { S.camTo(st.loc(...a), st.loc(...b), k); if (!k) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); } };
+  // from behind and above his shoulder, out over the clouds to the mountain
+  shot([-2.6, 2.7, -5.4], [3.5, 7, 40], 0); g.cam.k = .35;
+  S.camTo(st.loc(-1.9, 2.5, -4.1), st.loc(3, 7.4, 40), .35);
+  await g.fade(0, 1.6);
+  await S.wait(1.6);
+  // he lifts his hands, and a thread of light comes down to them
+  const hand = V3(), tgtL = V3(), tgtR = V3(); let up = 0, want = 1, close = 0;
+  const tick0 = r.tick; r.tick = (rr, dt, s) => {
+    tick0?.(rr, dt, s); up += (want - up) * Math.min(1, dt * 2.5);
+    const ch = rr.torso.getWorldPosition(V3()), f = st.dir, side = f + Math.PI / 2, lift = .55 + .5 * (1 - close), sp = .28 * (1 - close) + .07;
+    tgtL.set(ch.x + Math.sin(f) * .5 + Math.sin(side) * sp, ch.y + lift, ch.z + Math.cos(f) * .5 + Math.cos(side) * sp);
+    tgtR.set(ch.x + Math.sin(f) * .5 - Math.sin(side) * sp, ch.y + lift, ch.z + Math.cos(f) * .5 - Math.cos(side) * sp);
+    poseReach(rr, 'L', tgtL, up); poseReach(rr, 'R', tgtR, up);
+    hand.lerpVectors(tgtL, tgtR, .5);
+  };
+  await S.wait(1.2);
+  const th = goldThread(st, st.loc(0, 2.1, 3.1)); S.sfx('thread');
+  for (let k = 0; k <= 1; k += .04) { th.set(k); await S.wait(.05); }
+  S.fx(hand.clone(), 24, { colors: ['#fff2b0', '#ffd86a', '#ffffff'], speed: 2.2, life: .9, gravity: -1, size: .12 });
+  // a closer, lower shot from his side: the thread winds down into a ring between his palms
+  shot([4.2, 2.4, 6.4], [0, 1.9, 2.4], 1.4);
+  await S.wait(1.2);
+  const ring = torus(st.root.parent, .15, .03, '#ffe07a', 0, 0, 0, { basic: true, noShadow: true }); ring.position.copy(hand); ring.scale.setScalar(.01);
+  let rk = 0; S.every((dt) => { rk = Math.min(1, rk + dt * .8); ring.position.copy(hand); ring.rotation.y += dt * 3; ring.scale.setScalar(.01 + rk); th.cut(rk); return rk < 1 && ring.parent != null; });
+  S.sfx('magic'); await S.wait(1.4);
+  close = 1; S.flash(.35, '#ffe9b0'); th.kill();
+  await S.wait(.6); ring.removeFromParent(); want = 0;
+  await S.wait(.7);
+  // and he looks down through the clouds, toward the mortal world, and says it to nobody there
+  await S.say('rain', L('אם זה המחיר, אני משלם אותו.', "If that's the price, I'll pay it."));
+  await S.wait(.4);
+  await g.fade(1, 1.4);
+  r.tick = tick0; st.kill(); sky.hour = h0; p.rig.root.visible = true;
+}
+
+// round 22: first-time hints go through the tip UI when it is there (once per key; Settings can turn tips off), else a toast
+const hint = (S, key, text, ms) => { const ui = window.__g?.ui; return ui?.tip ? ui.tip(key, text) : S.toast(text, ms); };
 function combatToast(S) {
-  if (S.isTouch()) S.toast(L('<b>מכה</b> כדי לתקוף (3 ברצף = קומבו) · החזיקי <b>מגן</b> כדי לחסום · <b>גלגול</b> כדי להתחמק', 'Tap <b>ATK</b> to hit (3 in a row = combo). Hold <b>SHIELD</b> to block. <b>ROLL</b> to dodge.'), 7000);
-  else S.toast(L(`קליק שמאלי לתקיפה (3 ברצף = קומבו) · החזיקי קליק ימני כדי לחסום במגן · ${kb('Space')} לגלגול`, `Left click to strike (3 in a row for a combo). Hold right click to shield. ${kb('Space')} to roll.`), 7000);
+  if (S.isTouch()) hint(S, 'combat', L('<b>מכה</b> לתקיפה (3 ברצף = קומבו) · <b>מגן</b> חוסם · <b>גלגול</b> מתחמק', '<b>ATK</b> hits (3 = combo). <b>SHIELD</b> blocks. <b>ROLL</b> dodges.'), 7000);
+  else hint(S, 'combat', L(`קליק שמאלי מכה (3 ברצף = קומבו) · קליק ימני חוסם · ${kb('Space')} גלגול`, `Left click strikes (3 = combo). Right click blocks. ${kb('Space')} rolls.`), 7000);
 }
 
 // ================================================================ the story
@@ -865,10 +993,18 @@ export class Story {
   }
 
   // ------------------------------------------------------------ PROLOGUE: The Day the Sun Stood Still
+  // round 22 (Roy): Olympus first, then the evening and the night they take Rain (p_night), then the morning she spends
+  // every coin they have on the road (p_shop: the shop tutorial). A reload after the night picks up at the morning.
   async prologue(S, g) {
+    await this.beat('p_night', () => this.evening(S, g));
+    await this.beat('p_shop', () => this.morning(S, g));
+  }
+  async evening(S, g) {
     const ST = layout(), sky = g.world.sky, W = g.world;
     sky.hour = 18.6; sky.frozen = true; // a late summer evening, the golden hour (the light drains fast once the stars go)
     g.teleport(ST.vAt.x, ST.vAt.z);
+    S.setCutscene(true); g.fadeV = g.fadeTarget = 1;
+    await olympusVision(S, g, ST); // (the town streams in below while it plays)
     await S.until(() => ST.refs.lanterns && ST.refs.door);
     const gy = W.ground(ST.home.x, ST.home.z), R = ST.refs, F = ST.sea, yd = ST.yd;
     S.setCutscene(true);
@@ -890,6 +1026,7 @@ export class Story {
       g.cam.mode = 'manual'; g.cam.pos.set(city.cx + 30, gy + 85, city.cz + 95); g.cam.look.set(city.cx, gy, city.cz);
       S.camTo(g.cam.pos.clone(), g.cam.look.clone(), 1);
     }
+    g.fade(0, 1.2);
     // down over the roofs to a raised shot of the yard from the gate side, their door in the middle of it (high enough to
     // clear the ridge: from under the roof the tiles hide the door). Round 20 (Roy): one glide instead of two hops, eased
     // at both ends, the place on a curve over the roofs and the look panning across to their door on the same clock,
@@ -911,9 +1048,9 @@ export class Story {
       }));
     };
     const LINES = [
-      L('בעיר נמל מוקפת חומה על חוף הים האגאי, בין תעלות מים, גשרי אבן ועצי זית, גרו V ו-Rain.', 'In a walled harbour city on the Aegean coast, among canals, stone bridges and olive trees, lived V and Rain.'),
-      L('בלי מרכבות זהב, בלי נבואות חרוטות בשיש. היה להם בית קטן, גינה, ויכוחים על שטויות, ובדיחות פנימיות שרק הם הבינו.', 'No golden chariots, no prophecies carved in marble. Just a small house, a garden, fights about nothing, and inside jokes nobody else got.'),
-      L('והבטחה אחת פשוטה: מה שלא יקרה, עוברים את זה ביחד.', 'And one simple promise: whatever happens, they get through it together.'),
+      L('בעיר נמל על הים האגאי, בין תעלות ועצי זית, גרו V ו-Rain.', 'In a harbour city on the Aegean, among canals and olives, lived V and Rain.'),
+      L('בלי מרכבות זהב ובלי נבואות. בית קטן, גינה, ובדיחות שרק הם הבינו.', 'No golden chariots, no prophecies. A small house, a garden, and jokes only they got.'),
+      L('והבטחה אחת: מה שלא יקרה, עוברים את זה ביחד.', 'And one promise: whatever happens, they face it together.'),
     ];
     await S.narrate(LINES, { clear: true, onLine: (i) => { if (i === LINES.length - 1) goDown(); } });
     S.card(L('פרולוג', 'Prologue'), L('היום שבו השמש נעצרה', 'The Day the Sun Stood Still'));
@@ -924,25 +1061,25 @@ export class Story {
     // then side by side to the middle of the yard; the door shuts behind them
     const dw = new THREE.Group(); place(dw, off(R.door, F + Math.PI, .9), R.door.y, F); g.scene.add(dw);
     box(dw, .97, 2.02, .09, '#140e0b', 0, 1.01, .045, { noShadow: true });
-    S.sfx('door');
+    S.sfx('door_house', { open: true });
     await S.wait(.3);
     const out = (who, d, to, sp) => S.walk(who, off(R.door, F, d), sp).then(() => S.walk(who, to, sp));
     const vOut = out(g.player, .35, ST.vAt, 1.6);
     await S.wait(.55);
     await out(rain, .05, ST.rainAt, 1.5); await vOut;
-    dw.removeFromParent(); S.sfx('door');
+    dw.removeFromParent(); S.sfx('door_house', { open: false });
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
     // the yard shot settles on the two of them, framed high so the dialogue box leaves them in the clear
     const mid = { x: (ST.vAt.x + ST.rainAt.x) / 2, z: (ST.vAt.z + ST.rainAt.z) / 2 };
     S.camTo(S.V3(yc.x, gy + 8, yc.z), S.V3(mid.x, gy - .1, mid.z), 2);
     await S.wait(.5);
     await S.talk([ // held on the yard shot: the two of them in the middle of it, the house behind
-      ['rain', L('שומעת את הים? נשמע כמו אל זקן שנוחר בשנתו.', 'Hear the sea? Sounds like an old god snoring in his sleep.')],
-      ['V', L('אתה אומר את זה כל ערב. מילה במילה.', 'You say that every single evening. Word for word.')],
-      ['rain', L('וכל ערב זה נכון. את תולה את הכביסה? אני אחזיק לך את הסל.', "And every evening it's true. You hanging the washing? I'll hold the basket.")],
-      ['V', L('אתה תחזיק את הסל ותעביר הערות.', "You'll hold the basket and make comments.")],
-      ['rain', L('ביקורת בונה. זה שירות שאני נותן.', "Constructive criticism. It's a service I provide.")],
-      ['rain', L('זה כמו שאני תמיד אומר. תיקחי איתך קצת בשר משומר ליתר ביטחון, מה יכול להיות?', "Like I always say. Take some canned meat with you, just in case. What could possibly go wrong?")],
+      ['rain', L('שומעת את הים? כמו אל זקן שנוחר.', 'Hear the sea? Like an old god snoring.')],
+      ['V', L('אתה אומר את זה כל ערב.', 'You say that every evening.')],
+      ['rain', L('וכל ערב זה נכון. אני אחזיק לך את הסל.', "And every evening it's true. I'll hold the basket.")],
+      ['V', L('ותעביר הערות.', 'And make comments.')],
+      ['rain', L('ביקורת בונה. בחינם.', 'Constructive criticism. Free of charge.')],
+      ['rain', L('כמו שאני תמיד אומר: קצת בשר משומר, ליתר ביטחון.', 'Like I always say: a little canned meat, just in case.')],
     ]);
     // the washing: three pieces from the basket onto the line, Rain at the basket supervising
     S.camFollow(2);
@@ -977,7 +1114,7 @@ export class Story {
       await S.interact({ x: q.x, y: W.ground(q.x, q.z) + 1.2, z: q.z }, HANG[i], 2.2, .9);
       busy = busy.then(async () => {
         await hang(i);
-        if (hung === 1) await S.say('rain', L('הפוך. היא תלויה הפוך.', "Upside down. It's upside down."));
+        if (hung === 1) await S.say('rain', L('היא תלויה הפוך.', "It's upside down."));
         if (hung === 2) await S.say('V', L('היא לא. תחזיק את הסל.', "It's not. Hold the basket."));
       });
       await busy;
@@ -988,9 +1125,9 @@ export class Story {
     await S.walk(g.player, off(rain.pos, angOf(rain.pos, g.player.pos), 1.15), 2.2);
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
     await S.talk([
-      ['rain', L('מושלם. אני קופץ לשוק לפני שסוגרים. צריכה משהו?', "Perfect. I'm popping down to the market before they close. Need anything?")],
-      ['V', L('לחם. ובלי דגים הפעם, Rain. אכלנו מספיק דגים לכל החיים.', "Bread. And no more fish, Rain. We have enough fish for a lifetime.")],
-      ['rain', L('דג אחד קטן. אם הוא יסתכל עליי בעיניים עצובות, זה כבר לא בידיים שלי.', "One small fish. If he gives me the sad eyes, it's out of my hands.")],
+      ['rain', L('אני קופץ לשוק לפני שסוגרים. צריכה משהו?', "I'm popping to the market before it closes. Need anything?")],
+      ['V', L('לחם. ובלי דגים הפעם.', 'Bread. And no fish this time.')],
+      ['rain', L('דג אחד קטן. אם הוא יסתכל עליי בעיניים עצובות...', 'One small fish. If he gives me the sad eyes...')],
     ]);
     // off he goes to the gate; he gets as far as the lane
     const gate = yd(0, 5.6);
@@ -1010,7 +1147,7 @@ export class Story {
     await S.wait(3.6);
     let shown = stars.n;
     S.every((dt) => { shown = Math.max(0, shown - dt * 70); stars.pts.geometry.setDrawRange(0, Math.floor(shown)); return shown > 0; });
-    await S.narrate([L('הכול התחיל בלילה שבו נעלמו הכוכבים. לא עננים כיסו אותם. הם פשוט כבו, אחד אחרי השני.', 'It started the night the stars disappeared. Not clouds. They just blinked out, one after another.')], { clear: true });
+    await S.narrate([L('הכול התחיל בלילה שבו כבו הכוכבים, אחד אחרי השני.', 'It began the night the stars went out, one by one.')], { clear: true });
     S.setCutscene(true);
     // the sea stops mid-break and every flame leans north, toward Olympus
     const wu = W.water.uniforms.uTime, frozenAt = wu.value; let frozen = true;
@@ -1021,9 +1158,9 @@ export class Story {
     S.sfx('crack'); S.shake(.8); S.flash(.4, '#ffffff');
     await S.wait(1);
     await S.talk([
-      ['V', L('הים... הוא השתתק. אין אף גל. גם הרוח נעצרה.', "The sea... it's gone quiet. Not one wave. And the wind just stopped.")],
-      ['rain', L('והלהבות נוטות צפונה. לכיוון האולימפוס.', 'And the flames are leaning north. Toward Olympus.')],
-      ['rain', L('תישארי פה. אני הולך לבדוק מה קורה.', "Stay here. I'm gonna go check it out.")],
+      ['V', L('הים השתתק. אין אף גל. גם הרוח נעצרה.', "The sea's gone quiet. Not one wave. And the wind stopped.")],
+      ['rain', L('והלהבות נוטות צפונה. אל האולימפוס.', 'And the flames lean north. Toward Olympus.')],
+      ['rain', L('תישארי פה. אני הולך לבדוק.', "Stay here. I'll go and look.")],
       ['V', L('Rain, רגע...', 'Rain, wait...')],
     ]);
     S.music('dread');
@@ -1252,7 +1389,7 @@ export class Story {
     });
     await S.until(() => !kn.dragging);
     // Rain into the front of the car, the knight up behind him: a hand on Rain's shoulder, the spear back in the other
-    S.sfx('door');
+    S.sfx('door_cart', { open: false });
     ch.root.attach(rain.rig.root); rain.rig.root.position.set(-.3, .62, .42); rain.rig.root.rotation.set(0, 0, 0);
     ch.root.attach(rr); rr.position.set(.22, .6, -.32); rr.rotation.set(0, 0, 0);
     ch.rider.handR.add(spear.o); spear.o.position.copy(spear.p); spear.o.quaternion.copy(spear.q);
@@ -1262,8 +1399,8 @@ export class Story {
     S.every(() => { if (!live || rain.rig.root.parent !== ch.root) return false; rain.rig.root.getWorldPosition(rw); rain.rig.root.rotation.y = angOf(rw, g.player.pos) - ch.root.rotation.y; return true; });
     const camC = off(off(g.player.pos, toCart + Math.PI, 5), toCart + Math.PI / 2, 2);
     S.camTo(V3(camC.x, cy + 2.2, camC.z), V3(land.x, lgY + 2.4, land.z), 1.8);
-    await S.say('rider', L('אם תלכי אחריו, לא תצילי אותו. רק תגרמי לו לסבול יותר.', "Follow him, and you won't save him. You'll just make him suffer more."));
-    await S.say('rain', L('V! אני אחזור! אני מבטיח לך!', "V! I'll come back! I promise you!"));
+    await S.say('rider', L('אם תלכי אחריו, רק תגרמי לו לסבול יותר.', "Follow him, and you'll only make him suffer more."));
+    await S.say('rain', L('V! אני אחזור! אני מבטיח!', "V! I'll come back! I promise!"));
     // the team wheels round in a tight half circle (horses first, never backwards), then gallops and climbs away
     // into the dark; something small falls from the car as it comes about. V scrambles up and runs after it: she gains
     // on it while it turns, then it pulls away and lifts off, and she stumbles to a stop, her arm still out after him
@@ -1325,7 +1462,7 @@ export class Story {
     g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
     S.music('fate');
     await S.wait(2.4);
-    await S.say('none', L('היא כרעה על ברכיה. זמן רב לא הצליחה לנשום. רק לבכות.', "She dropped to her knees. For a long time she couldn't breathe. Only cry."));
+    await S.say('none', L('היא כרעה על ברכיה ולא הצליחה לנשום. רק לבכות.', "She fell to her knees. She couldn't breathe. Only cry."));
     await S.wait(1.2);
     shown = 0; S.every((dt) => { shown = Math.min(stars.n, shown + dt * 120); stars.pts.geometry.setDrawRange(0, Math.floor(shown)); return shown < stars.n; });
     frozen = false;
@@ -1346,7 +1483,7 @@ export class Story {
     g.player.anim.kneel = false;
     await S.wait(.4);
     vr.tick = vr0;
-    // she goes inside, and comes out ready for war
+    // she goes inside; she doesn't sleep (round 22, Roy)
     S.setCutscene(false);
     S.objective(L('היכנסי הביתה', 'Go into the house'));
     const door = ST.refs.door || off(ST.house, ST.sea, 3.4);
@@ -1354,23 +1491,61 @@ export class Story {
     S.objective(null);
     S.setCutscene(true);
     await S.fade(1, .8);
-    setOutfit(g.player.rig, 'war');
-    await S.narrate([
-      L('היא נכנסה הביתה, השליכה את השמלה ופתחה את הארגז שאיש לא פתח מעולם. שריון, חנית, ומגן שעליו שמש וירח.', 'She went inside, ditched the dress, and opened the chest nobody ever opened. Armour, a spear, and a shield with a sun and a moon on it.'),
-      L('היא לא ידעה מי לקח אותו. לאן. ואם הוא בכלל חי.', "She didn't know who took him. Where to. Or if he was even alive."),
-      L('היא ידעה רק דבר אחד: היא תחזיר אותו הביתה.', 'She knew one thing: she was bringing him home.'),
-      L('גם אם תצטרך לעבור דרך ממלכת המתים. גם אם תצטרך לעמוד מול זאוס עצמו.', 'Even if that meant crossing the kingdom of the dead. Even if it meant facing Zeus himself.'),
-      L('וגם אם תצטרך לבקש עזרה מהיצור המסוכן ביותר בכל יוון.', 'Even if it meant asking the most dangerous creature in all of Greece for help.'),
-    ]);
-    // she packs, and says the canned meat out loud, the way Rain always did (round 18)
-    S.give('canned_meat', 1);
-    await S.say('V', L('שריון, חנית, ומגן. ובשר משומר, כמו שריין תמיד אמר. ליתר ביטחון.', 'Armour, a spear, a shield. And canned meat, like Rain always said. Just in case.'));
-    await S.narrate([{ big: true, text: L('ממדוזה.', 'Medusa.') }]);
     stars.pts.removeFromParent(); S.removeNpc('rain');
-    // the morning after
+    await S.narrate([
+      L('כל הלילה היא לא עצמה עין.', "She didn't sleep all night."),
+      L('היא לא ידעה מי לקח אותו, או לאן. רק שהיא תחזיר אותו הביתה.', "She didn't know who took him, or where. Only that she would bring him home."),
+      L('גם דרך ממלכת המתים. גם מול זאוס עצמו.', 'Even through the kingdom of the dead. Even before Zeus himself.'),
+      L('גם אם תצטרך את עזרת היצור המסוכן ביותר ביוון:', 'Even with the help of the most dangerous creature in Greece:'),
+      { big: true, text: L('מדוזה.', 'Medusa.') },
+    ]);
+  }
+
+  // the morning: everything they saved, spent in Elaia on what the road needs (shops.js holds the stock and the prices)
+  async morning(S, g) {
+    const ST = layout(), sky = g.world.sky, p = g.player, H = g.hero, R = ST.refs;
+    S.setCutscene(true); if (g.fadeV < .5) await S.fade(1, .6);
     sky.hour = 7.2; sky.frozen = false;
-    g.teleport(ST.vAt.x, ST.vAt.z); g.player.facing = angOf(ST.home, T.PLACES.temple);
+    await g.teleport(ST.vAt.x, ST.vAt.z); p.facing = ST.sea + Math.PI;
+    setOutfit(p.rig, 'home');
     g.checkpoint = { x: ST.vAt.x, z: ST.vAt.z };
+    const town = g.poiTowns?.find((q) => q.id === 'elaia'), spots = town && g.tradeSpots ? g.tradeSpots(town) : [];
+    const T0 = tutStart(g, STARTER(), spots.map((q) => q.role));
+    H.items.drachma = tutLeft(g); g.syncHud?.(true); // exactly enough for what is left on her list, set for this moment only
+    S.camFollow(50);
+    await S.fade(0, 1.2);
+    await S.say('V', L('כל מה שחסכנו. חנית, בגדים לדרך, ומשהו שילמד אותי להילחם.', 'All we saved. A spear, clothes for the road, and something to teach me to fight.'));
+    S.setCutscene(false);
+    S.toast(L('<b>החסכונות שלך</b> מספיקים בדיוק לרשימה. מעל כל מוכר יש שלט.', '<b>Your savings</b> cover your list exactly. Each seller has a sign.'), 7000);
+    // the arrow goes to the nearest trade she still needs; the list shows what is left
+    const ROLE = { weaponsmith: L('חנית', 'a spear'), armourer: L('שמלת קרב', 'a battle dress'), priest: L('כישור', 'a skill') };
+    const list = () => { const L0 = T0.want.map((r) => (T0.got[r] ? '✓ ' : '') + t(ROLE[r])); return L(`קני בעיר: ${L0.join(' · ')}`, `Buy in town: ${L0.join(' · ')}`); };
+    let shown = '';
+    while (!tutDone(g)) {
+      const left = spots.filter((q) => T0.want.includes(q.role) && !T0.got[q.role]);
+      const q = left.sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z))[0];
+      if (q) this.setGoal(q, q.name, L('פרולוג', 'Prologue'), q.text);
+      const k = JSON.stringify(T0.got); if (k !== shown) { shown = k; S.objective(list()); }
+      await Promise.race([S.wait(1), S.until(() => JSON.stringify(T0.got) !== shown)]);
+    }
+    S.objective(null); this.setGoal(null);
+    await S.wait(.6);
+    // round 22 (Roy): one short card on what comes later
+    const up = L('<b>רק ההתחלה.</b> בערים יש נשק, ציוד וכישורים טובים יותר, והנפחים קונים שלל.', '<b>Only the start.</b> Towns sell better weapons, gear and skills; smiths buy your hunt.');
+    if (g.ui.tip) g.ui.tip('upgrade', up); else S.toast(t(up), 9000);
+    // home to change, and out again dressed for the road
+    this.setGoal(ST.home, L('הבית', 'Home'), L('פרולוג', 'Prologue'));
+    S.objective(L('חזרי הביתה להתכונן לדרך', 'Go home and get ready'));
+    const door = R.door || off(ST.house, ST.sea, 3.4);
+    await S.interact({ x: door.x, z: door.z }, L('להתכונן לדרך', 'Get ready'), 3.4, 1.6);
+    S.objective(null); this.setGoal(null);
+    S.setCutscene(true);
+    await S.fade(1, .8);
+    setOutfit(p.rig, 'war'); T0.done = true;
+    await g.teleport(ST.vAt.x, ST.vAt.z); p.facing = angOf(ST.home, T.PLACES.temple);
+    S.give('canned_meat', 1);
+    await S.fade(0, 1);
+    await S.say('V', L('חנית, שמלת קרב, ובשר משומר, כמו ש-Rain תמיד אמר. ליתר ביטחון.', 'A spear, a battle dress, and canned meat, like Rain always said. Just in case.'));
     S.setCutscene(false);
   }
 
@@ -1387,19 +1562,19 @@ export class Story {
       S.card(ACT1, L('פרק 1: מקדש אתנה ללא פנים', 'Chapter 1: The Temple of Faceless Athena'));
       await S.wait(3.8);
       await S.talk([
-        ['V', L('למחרת בבוקר העיר פשוט המשיכה בשגרה. כאילו אף אחד לא נעלם.', 'Next morning, the town just carried on. Like nobody had vanished.')],
-        ['V', L('אם מישהו יודע למה כוחות אלוהיים חוטפים בן אדם, זאת אתנה. אלת החוכמה, זה כל הקטע שלה.', "If anyone knows why divine powers would grab a guy, it's Athena. Goddess of wisdom, that's her whole thing.")],
+        ['V', L('העיר המשיכה בשגרה, כאילו אף אחד לא נעלם.', 'The town just carried on, as if nobody had vanished.')],
+        ['V', L('אם מישהו יודע למה אלים לוקחים אדם, זאת אתנה, אלת החוכמה.', "If anyone knows why gods take a man, it's Athena, goddess of wisdom.")],
       ]);
       S.setCutscene(false);
-      S.toast(S.isTouch() ? L('נגיעה במפה הקטנה פותחת את מפת העולם. כוכב הזהב מראה לאן הולכים.', 'Tap the minimap to open the world map. The gold star shows where to go next.')
-        : L(`${kb('M')} פותח את מפת העולם. כוכב הזהב מראה לאן הולכים.`, `${kb('M')} opens the world map. The gold star shows where to go next.`), 7000);
+      hint(S, 'map', S.isTouch() ? L('נגיעה במפה הקטנה פותחת את המפה. כוכב הזהב מראה לאן הולכים.', 'Tap the minimap for the map. The gold star shows the way.')
+        : L(`${kb('M')} פותח את המפה. כוכב הזהב מראה לאן הולכים.`, `${kb('M')} opens the map. The gold star shows the way.`), 7000);
     });
-    const climb = L('עלי בדרך אל מקדש אתנה שעל הגבעה', "Take the road up to Athena's temple on the hill");
+    const climb = L('עלי אל מקדש אתנה שעל הגבעה', "Climb to Athena's temple on the hill");
     S.objective(climb);
     await this.beat('c1_f1', async () => {
       const f = await onRoad(S, g, ST.c1f1, 9);
       S.setCutscene(true);
-      await S.say('V', L('עקבות שחורים על השביל... המרכבה השאירה לנו מזכרת. איזה כיף.', 'Black tracks on the path... the chariot left us a souvenir. Lovely.'));
+      await S.say('V', L('עקבות שחורים על השביל... המרכבה עברה כאן.', 'Black tracks on the path... the chariot came this way.'));
       S.setCutscene(false);
       combatToast(S);
       const a = rdir(roadIdx(f)), q = (d, s) => off(off(f, a, d), a + Math.PI / 2, s);
@@ -1408,8 +1583,8 @@ export class Story {
     });
     await this.beat('c1_f2', async () => {
       const f = await onRoad(S, g, ST.c1f2, 9);
-      S.toast(S.isTouch() ? L('אויב מתכונן להכות? החזיקי <b>מגן</b>, או לחצי <b>גלגול</b> כדי לזוז הצידה.', 'Enemy winding up? Hold <b>SHIELD</b> or <b>ROLL</b> out of the way.')
-        : L(`אויב מתכונן להכות? החזיקי קליק ימני כדי לחסום במגן, או התגלגלי הצידה עם ${kb('Space')}`, `Enemy winding up? Hold right click to shield, or roll out of the way with ${kb('Space')}`), 6000);
+      hint(S, 'block', S.isTouch() ? L('אויב מתכונן להכות? <b>מגן</b> או <b>גלגול</b>.', 'Enemy winding up? <b>SHIELD</b> or <b>ROLL</b>.')
+        : L(`אויב מתכונן להכות? קליק ימני למגן, או ${kb('Space')} לגלגול`, `Enemy winding up? Right click to shield, or ${kb('Space')} to roll`), 6000);
       const a = rdir(roadIdx(f)), q = (d, s) => off(off(f, a, d), a + Math.PI / 2, s);
       await S.fight([{ type: 'hound', at: q(6, -4) }, { type: 'hound', at: q(6, 4) }, { type: 'hound', at: q(-4, -2), delay: 1 }, { type: 'hound', at: q(9, 2), delay: 1 }], { after: 'temple' });
       S.objective(climb);
@@ -1420,7 +1595,7 @@ export class Story {
       await S.reach(gate, 12);
       this.wake('temple');
       S.setCutscene(true);
-      await S.say('V', L('הפסלים... אין להם פנים. לא שבורים, לא שחוקים. כאילו אף פעם לא היו להם.', "The statues... they've got no faces. Not broken, not worn down. Like they never had any."));
+      await S.say('V', L('לפסלים אין פנים. לא שבורים... כאילו אף פעם לא היו להם.', 'The statues have no faces. Not broken... as if they never had any.'));
       { // a look up the avenue at her, watering the flowers in front of the temple
         const q = pr.pos, a = angOf(q, g.player.pos), c = off(off(q, a, 9), a + Math.PI / 2, 3), gy = W.ground(q.x, q.z);
         S.camTo(V3(c.x, gy + 4.2, c.z), V3(q.x, gy + .4, q.z), 1.6);
@@ -1436,39 +1611,38 @@ export class Story {
       S.face(g.player, pr.pos);
       const busy = garden.stop();
       twoShot(S, g, g.player.pos, pr.pos, 2, off(ST.temple, ST.templeFace, 40));
-      await S.say('priestess', L('רגע, רגע... רק שהכלניות יקבלו את שלהן. הן נעלבות כשעוצרים להן באמצע.', 'Hold on... let the anemones have their share. They sulk if you stop halfway.'));
+      await S.say('priestess', L('רגע... הכלניות נעלבות כשעוצרים באמצע.', 'One moment... the anemones sulk if I stop halfway.'));
       await busy;
       S.face(pr, g.player.pos);
       S.music('temple');
       await S.talk([
-        ['V', L('סליחה שאני מפריעה. זה לא יכול לחכות.', "Sorry to interrupt. This can't wait.")],
-        ['priestess', L('זה אף פעם לא יכול לחכות. טוב, אני מקשיבה.', "It never can. All right, I'm listening.")],
+        ['V', L('סליחה שאני מפריעה. זה דחוף.', "Sorry to interrupt. It's urgent.")],
+        ['priestess', L('זה תמיד דחוף. אני מקשיבה.', "It always is. I'm listening.")],
       ]);
       garden.setDown();
       await S.talk([
-        ['V', L('אני צריכה לדעת מי לקח את בעלי. קוראים לו Rain.', 'I need to know who took my husband. His name is Rain.')],
-        ['priestess', L('הטבעת הזאת שאת מחזיקה... היא נגעה במקום שאפילו לאלים אסור להיכנס אליו.', "That ring you're holding... it's touched a place even the gods aren't allowed into.")],
-        ['V', L('לאלים אסור?', "The gods aren't allowed?")],
-        ['priestess', L('יש מקומות שגם האלים מפחדים מהם.', 'Some places scare even the gods.')],
-        ['priestess', L('לפני מלחמות הטיטאנים, לפני שזאוס, פוסידון והאדס חילקו ביניהם את העולם, היה כוח עתיק יותר: הראשית. המקום שבו נולדו הגבולות, בין חיים למוות, בין זיכרון לשכחה.', 'Before the Titan wars, before Zeus, Poseidon and Hades split up the world, there was something older: the Origin. Where the borders were born, between life and death, between remembering and forgetting.')],
-        ['priestess', L('במעמקי העולם נשמרו שבעה חותמים. כל עוד הם שלמים, כל אל שולט בתחום שלו. ומישהו התחיל לשבור אותם.', "Seven seals were kept deep under the world. As long as they hold, each god runs their own realm. And someone's started breaking them.")],
-        ['V', L('ומה הקשר של Rain לכל זה?', 'And what does Rain have to do with any of this?')],
-        ['priestess', L('אולי לקחו אותו כי הוא יכול לפתוח את החותם האחרון. אולי כי הוא היחיד שיכול לעצור את מי ששובר אותם. ואולי...', "Maybe they took him because he can open the last seal. Maybe because he's the only one who can stop whoever's breaking them. Or maybe...")],
+        ['V', L('לקחו את בעלי, Rain. אני צריכה לדעת מי.', 'My husband, Rain, was taken. I need to know who.')],
+        ['priestess', L('הטבעת שבידך נגעה במקום שגם לאלים אסור להיכנס אליו.', 'The ring in your hand touched a place even gods may not enter.')],
+        ['priestess', L('לפני הטיטאנים, לפני שזאוס, פוסידון והאדס חילקו את העולם, הייתה הראשית, שם נולד הגבול בין חיים למוות.', 'Before the Titans, before Zeus, Poseidon and Hades split the world, there was the Origin, where life and death were divided.')],
+        ['priestess', L('שבעה חותמים במעמקי העולם. כל עוד הם שלמים, כל אל שולט בתחומו. ומישהו שובר אותם.', 'Seven seals lie under the world. While they hold, each god keeps his realm. And someone is breaking them.')],
+        ['V', L('ומה הקשר של Rain?', 'And what has Rain to do with it?')],
+        ['priestess', L('אולי הוא יכול לפתוח את החותם האחרון. אולי רק הוא יכול לעצור את זה. ואולי...', 'Perhaps he can open the last seal. Perhaps only he can stop it. Or perhaps...')],
         ['V', L('אולי מה?', 'Maybe what?')],
         ['priestess', L('אולי מישהו רוצה שאת תצאי לדרך.', 'Maybe someone wants you out on the road.')],
-        ['V', L('אז מזל טוב לו, זה עבד.', 'Well, congrats to him. It worked.')],
-        ['priestess', L('למקום שאליו לקחו אותו אין דרך רגילה. תצטרכי שלושה דברים: מטבע שמכיר את המתים, חוט שיודע לעקוב אחרי גורל שנקרע, ואבן שלא הופכת אנשים לפסלים.', "There's no normal road to where they took him. You'll need three things: a coin that knows the dead, a thread that can follow a torn fate, and a stone that doesn't turn people into statues.")],
-        ['priestess', L('את הראשון תקבלי מכארון, המשיט של המתים. את השני מהמוירות, אלות הגורל. ואת השלישי... רק ממדוזה.', 'The first from Charon, ferryman of the dead. The second from the Moirai, the Fates. And the third... only from Medusa.')],
+        ['V', L('אז זה עבד.', 'Then it worked.')],
+        ['priestess', L('לשם אין דרך רגילה. תצטרכי שלושה דברים: מטבע שמכיר את המתים, חוט גורל קרוע, ואבן שלא הופכת לאבן.', "No ordinary road goes there. You'll need three things: a coin that knows the dead, a torn thread of fate, and a stone that makes no statues.")],
+        ['priestess', L('את הראשון מכארון. את השני מהמוירות. ואת השלישי... רק ממדוזה.', 'The first from Charon. The second from the Fates. The third... only from Medusa.')],
       ]);
-      const c = await S.choose('V', L('מדוזה. זאת שמבט אחד שלה הופך אנשים לאבן.', 'Medusa. The one whose stare turns people to stone.'), [
-        L('ואיך מפלצת כזאת אמורה לעזור לי להציל אותו?', 'And how is a monster like that supposed to help me save him?'),
+      const c = await S.choose('V', L('מדוזה? זאת שהמבט שלה הופך לאבן?', 'Medusa? Whose stare turns people to stone?'), [
+        L('איך מפלצת כזאת תעזור לי להציל אותו?', 'How could a monster like that help me save him?'),
         L('אז אני הולכת אליה.', "Then I'm going to her."),
       ]);
-      if (c === 0) await S.say('priestess', L('שאלה לא נכונה. השאלה האמיתית היא מי לימד אותך שמדוזה היא המפלצת בסיפור הזה.', "Wrong question. The real question is who taught you that Medusa's the monster in this story."));
-      else await S.say('priestess', L('יופי. רק תזכרי: מי שלימד אותך לפחד ממנה לא בהכרח סיפר לך את כל הסיפור.', "Good. Just remember: whoever taught you to fear her didn't necessarily tell you the whole story."));
-      await S.say('priestess', L('קחי את המפה הזאת. סימנתי עליה את הדרך לנהר האכרון. ועוד מתנה מאתנה: מגן של אור, שמקדים אותך כשאת מסתערת. גם כשאין לך מגן ביד.', "Take this map. I marked the road to the river Acheron on it. And one more gift from Athena: a shield of light that goes before you when you charge. Even with no shield in your hand."));
+      if (c === 0) await S.say('priestess', L('שאלה לא נכונה. שאלי מי לימד אותך שמדוזה היא המפלצת.', 'Wrong question. Ask who taught you that Medusa is the monster.'));
+      else await S.say('priestess', L('יופי. רק זכרי: מי שלימד אותך לפחד ממנה לא סיפר הכול.', "Good. Remember: whoever taught you to fear her didn't tell it all."));
+      const gift = SKILLS[FIRST_GIFT()];
+      await S.say('priestess', L(`קחי את המפה, הדרך לאכרון מסומנת בה. ומתנה מאתנה: ${gift.name.he}.`, `Take this map; the road to the Acheron is marked. And Athena's gift: ${gift.name.en}.`));
       S.sfx('magic'); S.flash(.3, '#ffe2b0');
-      g.learnSkill('aegis');
+      g.learnSkill(gift.id);
       S.camFollow(3);
       S.setCutscene(false);
       g.checkpoint = { x: ST.priestess.x, z: ST.priestess.z };
@@ -1498,13 +1672,13 @@ export class Story {
         return rv.root.parent != null;
       });
       S.sfx('caw');
-      await S.say('raven', L('רוצה להגיע למתים? לכי למקום שבו נהר אחד נשפך לתוך נהר אחר. ואל תסמכי על אף אחד שמציע לך קיצור דרך.', "Want to reach the dead? Go where one river pours into another. And don't trust anyone who offers you a shortcut."));
+      await S.say('raven', L('רוצה להגיע למתים? לכי למקום שבו נהר נשפך לנהר. ואל תסמכי על קיצורי דרך.', 'To reach the dead, go where one river pours into another. And trust no shortcut.'));
       rv.circle = false; S.sfx('caw');
       const north = rdir(ST.road.ti + 14);
       rv.root.rotation.y = north;
       await S.until(() => { rv.root.position.x += Math.sin(north) * .16; rv.root.position.z += Math.cos(north) * .16; rv.root.position.y += .05; return rv.root.position.y > gy + 14; });
       g.scene.remove(rv.root); delete g.speakers.raven;
-      await S.say('V', L('צפונה. בסדר. Rain, אני בדרך.', "North. Fine. Rain, I'm on my way."));
+      await S.say('V', L('צפונה. Rain, אני בדרך.', "North. Rain, I'm coming."));
       S.setCutscene(false);
     });
     garden?.dispose(); S.removeNpc('priestess');
@@ -1539,14 +1713,14 @@ export class Story {
       if (!near(at, 18) || !g.vistas_) return;
       S.setCutscene(true);
       await g.vistas_.reveal(v);
-      await S.say('V', L('עשן... מישהו שם בצרה. כרגע יש לי דברים דחופים יותר, אבל אחזור לבדוק מה קרה שם. סימנתי את זה במפה.', "Smoke... someone's in trouble out there. There are more urgent things right now, but I'll check what happened there further along. It's on my map."));
+      await S.say('V', L('עשן... מישהו בצרה. סימנתי במפה, אחזור לבדוק.', "Smoke... someone's in trouble. It's on my map; I'll come back."));
       S.setCutscene(false);
     });
     await this.beat('c2_philon', async () => {
       this.setGoal(ST.camp, HP.name, 2, L('מדורה בפתח העמק', 'A campfire at the mouth of the valley'));
       await S.reach(ST.camp, 22);
       S.setCutscene(true);
-      await S.say('V', L('הדרך לשערי השאול עוברת בעמק הזה. הרקלס, אורפאוס ותזאוס עברו פה פעם. ומישהו הדליק פה מדורה.', 'The road to the gates of the dead runs through this valley. Heracles, Orpheus and Theseus all walked it once. And someone lit a fire here.'));
+      await S.say('V', L('בעמק הזה עברו הרקלס, אורפאוס ותזאוס בדרך אל המתים. ומישהו הדליק כאן מדורה.', 'Heracles, Orpheus and Theseus walked this valley to the dead. Someone lit a fire here.'));
       S.setCutscene(false);
       S.objective(L('גשי למדורה', 'Head over to the campfire'));
       await S.interact(ST.philon, L('לדבר עם הזקן', 'Talk to the old man'), 3);
@@ -1554,11 +1728,11 @@ export class Story {
       S.setCutscene(true);
       ph.anim.kneel = false; S.face(ph, g.player.pos); S.face(g.player, ph.pos);
       await S.talk([
-        ['philon', L('תירגעי, אל תפחדי. אם הייתי רוצה לפגוע בך, הייתי עושה את זה עוד לפני שראית את האש.', "Relax. If I wanted to hurt you, I'd have done it before you saw the fire.")],
-        ['philon', L('קוראים לי פילון. הייתי חייל בצבא של מלך, במלחמה נגד תבאי. היום אני רק מחפש את הדרך הביתה.', "Name's Philon. I was a soldier in a king's army, in the war against Thebes. These days I'm just looking for the way home.")],
-        ['V', L('אני V. אני מחפשת את בעלי. לקחו אותו, ואני יורדת אל המתים כדי למצוא אותו.', "I'm V. I'm looking for my husband. He was taken, and I'm going to the dead to find him.")],
-        ['philon', L('למתים. עם חנית שאת עוד מחזיקה כמו מטאטא. אמיצה.', 'To the dead. With a spear you still hold like a broom. Bold.')],
-        ['philon', L('הדרך שלי עוברת באותו עמק. אם לא אכפת לך, אני מצטרף. ואלמד אותך לשמוע צעדים מאחורי הסלעים.', "My road goes through the same valley. If you don't mind, I'll tag along. And I'll teach you to hear footsteps behind the rocks.")],
+        ['philon', L('אל תפחדי. אילו רציתי לפגוע בך, כבר הייתי עושה את זה.', "Don't be afraid. If I meant you harm, I'd have done it already.")],
+        ['philon', L('שמי פילון. נלחמתי בתבאי. היום אני רק מחפש את הדרך הביתה.', "I'm Philon. I fought at Thebes. Now I'm just looking for the way home.")],
+        ['V', L('אני V. לקחו את בעלי, ואני יורדת אל המתים כדי למצוא אותו.', "I'm V. My husband was taken, and I'm going to the dead to find him.")],
+        ['philon', L('למתים, עם חנית שאת מחזיקה כמו מטאטא. אמיצה.', 'To the dead, with a spear held like a broom. Brave.')],
+        ['philon', L('הדרך שלי עוברת באותו עמק. אצטרף, ואלמד אותך לשמוע צעדים מאחורי סלעים.', "My road runs through that valley too. I'll come, and teach you to hear steps behind rocks.")],
       ]);
       joinPhilon();
       S.music('valley');
@@ -1572,19 +1746,18 @@ export class Story {
     await this.beat('c2_f1', async () => {
       const f = await onRoad(S, g, ST.c2f1, 9);
       S.setCutscene(true);
-      await S.say('philon', L('ששש. שומעת? מתכת חלודה. צללים של אלה שנפלו פה ושכחו איך קוראים להם.', 'Shh. Hear that? Rusty metal. Shades of the ones who fell here and forgot their own names.'));
+      await S.say('philon', L('ששש. מתכת חלודה. צללים של מי שנפלו פה ושכחו את שמם.', 'Shh. Rusty metal. Shades of the fallen who forgot their names.'));
       S.setCutscene(false);
       const a = rdir(roadIdx(f)), q = (d, s) => off(off(f, a, d), a + Math.PI / 2, s);
       await S.fight([{ type: 'shade', at: q(6, -4) }, { type: 'shade', at: q(6, 4) }, { type: 'hound', at: q(9, 0), delay: 1.2 }, { type: 'hound', at: q(-2, -5), delay: .5 }], { after: 'valley' });
       S.setCutscene(true);
       await S.talk([
-        ['philon', L('אכילס היה כמעט בלתי מנוצח, ובכל זאת נפל. אורפאוס הגיע עד למתים, ובכל זאת איבד את האהובה שלו. אפילו הרקלס שילם מחיר.', 'Achilles was basically unbeatable, and he still fell. Orpheus made it all the way to the dead, and still lost his love. Even Heracles paid a price.')],
-        ['philon', L('כוח לא מבטיח ניצחון. לפעמים הוא רק גורם לך לחשוב שמותר לך לקחת כל מה שבא לך.', "Strength doesn't guarantee a win. Sometimes it just makes you think you can take whatever you want.")],
+        ['philon', L('אכילס כמעט לא היה מנוצח, ונפל. אורפאוס הגיע עד המתים, ואיבד את אהובתו.', 'Achilles was nearly unbeatable, and fell. Orpheus reached the dead, and lost his love.')],
+        ['philon', L('כוח לא מבטיח ניצחון. לפעמים הוא רק גורם לחשוב שהכול מותר.', 'Strength promises no victory. Sometimes it just makes you think anything goes.')],
         ['V', L('איבדת מישהו, פילון?', 'Did you lose someone, Philon?')],
-        ['philon', L('מי שממשיך ללכת מספיק זמן, תמיד מאבד מישהו.', 'Keep walking long enough, and you always lose someone.')],
-        ['philon', L('ועוד דבר: החנית שלך טובה בשטח פתוח, אבל במקום שאליו אנחנו הולכים יהיה צפוף. קחי את החרב הישנה שלי. היא עשתה איתי את כל הדרך מתבאי.', "Also, that spear's fine in the open, but where we're going it gets tight. Take my old sword. It came with me all the way from Thebes.")],
-        ['V', L('ומה איתך?', 'What about you?')],
-        ['philon', L('לי נשאר המקל. ואת המגן שימי על היד השמאלית, ואת החרב בימנית. חרב בלי מגן היא סתם סכין ארוכה.', "I've still got my staff. And put your shield on your left arm, the sword in your right. A sword without a shield is just a long knife.")],
+        ['philon', L('מי שהולך מספיק זמן, תמיד מאבד מישהו.', 'Walk long enough, and you always lose someone.')],
+        ['philon', L('החנית טובה בשטח פתוח, אבל לאן שאנחנו הולכים צפוף. קחי את החרב הישנה שלי.', "A spear's fine in the open, but where we're going it's tight. Take my old sword.")],
+        ['philon', L('לי נשאר המקל. מגן בשמאל, חרב בימין. חרב לבד היא סכין ארוכה.', "I'll keep my staff. Shield left, sword right. A sword alone is just a long knife.")],
       ]);
       S.give('village_blade', 1); // Philon's sword (she sets out with the spear, village_spear)
       S.setCutscene(false);
@@ -1595,7 +1768,7 @@ export class Story {
       await S.fight([{ type: 'shade', at: q(5, -4) }, { type: 'shade', at: q(5, 4) }, { type: 'shade', at: q(8, 0), delay: 1 }, { type: 'hound', at: q(-3, 5), delay: 1 }, { type: 'hound', at: q(-3, -5) }], { after: 'valley' });
       S.setCutscene(true);
       await S.talk([
-        ['philon', L('את נלחמת רק עם הידיים. כשמקיפים אותך, תסתובבי מהמותניים ותני ללהב להוביל אותך בסיבוב. ככה.', "You're fighting with just your arms. When they surround you, turn from the hips and let the blade swing you around. Like this.")],
+        ['philon', L('את נלחמת רק עם הידיים. כשמקיפים אותך, תסתובבי מהמותניים. ככה.', "You fight with your arms alone. When they surround you, turn from the hips. Like this.")],
       ]);
       g.learnSkill('whirl');
       S.setCutscene(false);
@@ -1615,9 +1788,9 @@ export class Story {
       let hinted = false;
       g.onMimicBlock = async () => {
         if (hinted) return; hinted = true;
-        S.toast(S.isTouch()
-          ? L('הם מחקים כל תנועה שלך, ומלפנים אי אפשר לפגוע בהם. לחצי <b>גלגול</b>: הם יחקו גם את זה ויחשפו את הגב.', "They copy your every move and can't be hit from the front. Press <b>ROLL</b>: they'll copy that too and show you their backs.")
-          : L(`הם מחקים כל תנועה שלך, ומלפנים אי אפשר לפגוע בהם. התגלגלי עם ${kb('Space')}: הם יחקו גם את זה ויחשפו את הגב.`, `They copy your every move and can't be hit from the front. Roll with ${kb('Space')}: they'll copy that too and show you their backs.`), 9000);
+        hint(S, 'mirror', S.isTouch()
+          ? L('מלפנים אי אפשר לפגוע בהם, והם מחקים אותך. <b>גלגול</b>, והם יחשפו גב.', "They can't be hit from the front, and they copy you. <b>ROLL</b> and they'll turn their backs.")
+          : L(`מלפנים אי אפשר לפגוע בהם, והם מחקים אותך. התגלגלי (${kb('Space')}) והם יחשפו גב.`, `They can't be hit from the front, and they copy you. Roll (${kb('Space')}) and they'll turn their backs.`), 9000);
       };
       const q = (d, s) => off(off(bp, a, d), a + Math.PI / 2, s);
       // "survive": if she can't crack them, after a while they melt back into the mist and the road goes on
@@ -1625,15 +1798,15 @@ export class Story {
       S.objective(null);
       S.setCutscene(true);
       await S.talk([
-        ['V', L('הם לא תקפו מיד. הם... למדו איך אני נלחמת.', "They didn't attack right away. They... studied how I fight.")],
-        ['V', L('פילון, תראה. על הכתף שלו. שלושה ראשים. אותו סימן כמו על המרכבה.', 'Philon, look. On its shoulder. Three heads. Same mark as on the chariot.')],
+        ['V', L('הם לא תקפו מיד. הם למדו איך אני נלחמת.', "They didn't attack at once. They studied how I fight.")],
+        ['V', L('פילון, תראה. שלושה ראשים. אותו סימן כמו על המרכבה.', 'Philon, look. Three heads. The same mark as on the chariot.')],
       ]);
       if (philon) S.face(philon, bp);
-      await S.say('none', L('פילון מתכופף ובוחן את הסימן. לרגע, משהו בפניו משתנה.', 'Philon kneels and studies the mark. For a second, something in his face shifts.'));
+      await S.say('none', L('פילון בוחן את הסימן. לרגע, פניו משתנות.', 'Philon studies the mark. His face changes.'));
       await S.say('philon', L('אנחנו צריכים לזוז.', 'We should get moving.'));
       const c = await S.choose('V', L('הוא לא מסביר למה.', "He doesn't say why."), [L('אתה מכיר את הסימן הזה?', 'You know this mark?'), L('(לא לשאול. עוד לא.)', "(Don't ask. Not yet.)")]);
-      if (c === 0) await S.say('philon', L('אני מכיר הרבה סימנים של דברים שעדיף לשכוח. בואי. הנהר לא יחכה לנו.', "I know a lot of marks for things better forgotten. Come on. The river won't wait."));
-      else await S.say('V', L('(יש לו סוד. אבל לי יש משימה.)', "(He's got a secret. But I've got a job to do.)"));
+      if (c === 0) await S.say('philon', L('אני מכיר הרבה סימנים שעדיף לשכוח. בואי, הנהר לא יחכה.', "I know many marks better forgotten. Come, the river won't wait."));
+      else await S.say('V', L('(יש לו סוד. אבל קודם Rain.)', '(He has a secret. But Rain comes first.)'));
       S.setCutscene(false);
     });
     await this.beat('c2_atropos', async () => {
@@ -1646,7 +1819,7 @@ export class Story {
       S.music('fate');
       const yp = ST.atropos, gy = W.ground(yp.x, yp.z), at = ST.refs.atropos, front = off(yp, yp.face, 3.2), cam = off(off(yp, yp.face, 9), yp.face + Math.PI / 2, 3);
       S.camTo(V3(cam.x, gy + 6, cam.z), V3(yp.x, gy + 2.2, yp.z), 1.5);
-      await S.say('none', L('בקצה העמק עומד פסל של אישה עם מספריים, חוט ופלך. אטרופוס, אחת המוירות.', 'At the end of the valley stands a statue of a woman with shears, thread and a spindle. Atropos, one of the Fates.'));
+      await S.say('none', L('בקצה העמק, פסל אישה עם מספריים וחוט: אטרופוס, אחת המוירות.', "At the valley's end, a stone woman with shears and thread: Atropos, a Fate."));
       await S.walk(g.player, front, 3);
       S.face(g.player, yp);
       const e1 = box(at.head, .1, .06, .02, '#cfe6ff', -.09, .25, .21, { basic: true }), e2 = box(at.head, .1, .06, .02, '#cfe6ff', .09, .25, .21, { basic: true });
@@ -1654,20 +1827,20 @@ export class Story {
       await S.talk([
         ['atropos', L('הגעת מוקדם מדי.', "You're early. Too early.")],
         ['V', L('אני מחפשת את בעלי.', "I'm looking for my husband.")],
-        ['atropos', L('כולם מחפשים את מי שאיבדו. מעטים מוכנים לשמוע כמה זה יעלה להם.', "Everyone's looking for someone they lost. Not many want to hear what finding them costs.")],
-        ['V', L('אוקיי, ומה המחיר?', "Okay, so what's the price?")],
-        ['atropos', L('הגורל אינו דלת שפותחים וסוגרים. כל חוט שתשני ימשוך איתו חוט אחר.', "Fate isn't a door you open and close. Every thread you change pulls another one with it.")],
-        ['V', L('אני לא זזה מפה בלי תשובות.', "I'm not going anywhere without answers.")],
+        ['atropos', L('כולם מחפשים מישהו שאיבדו. מעטים רוצים לשמוע את המחיר.', 'Everyone seeks someone lost. Few want to hear the price.')],
+        ['V', L('ומה המחיר?', 'What is the price?')],
+        ['atropos', L('כל חוט שתשני ימשוך איתו חוט אחר.', 'Every thread you change pulls another with it.')],
+        ['V', L('אני לא זזה בלי תשובות.', "I won't leave without answers.")],
       ]);
       const mid = off(yp, yp.face, 1.8), thread = box(g.scene, .04, .04, 2.6, '#e8eef8', mid.x, gy + 1.3, mid.z, { basic: true }); thread.rotation.y = yp.face;
       S.sfx('thread');
-      await S.say('none', L('אטרופוס מושיטה לה חוט כסוף. כש-V אוחזת בו, היא שומעת קול מרחוק.', 'Atropos holds out a silver thread. When V grabs it, she hears a voice from far away.'));
+      await S.say('none', L('V אוחזת בחוט כסוף, ושומעת קול מרחוק.', 'V takes a silver thread, and hears a voice from far away.'));
       await S.say('rain', L('אל תתני להם לכתוב את הסוף שלנו.', "Don't let them write our ending."));
       await S.say('V', L('Rain...!', 'Rain...!'));
       S.sfx('crack'); S.flash(.6, '#ffffff'); S.shake(.3);
       g.scene.remove(thread);
       at.head.remove(e1); at.head.remove(e2);
-      await S.say('atropos', L('עכשיו את חלק מהסיפור. והסיפור כבר שם לב אלייך. קחי את החוט. כרכי אותו על הלהב, והוא יחתוך כמו המספריים שלי.', "Now you're part of the story. And the story's already noticed you. Take the thread. Wind it round your blade and it will cut like my shears."));
+      await S.say('atropos', L('עכשיו את חלק מהסיפור. כרכי את החוט על הלהב, והוא יחתוך כמו המספריים שלי.', "Now you're part of the story. Wind the thread round your blade and it will cut like my shears."));
       S.give('fate_thread', 1);
       g.learnSkill('fate');
       S.camFollow(3);
@@ -1706,8 +1879,8 @@ export class Story {
       await S.wait(1);
       S.setCutscene(false);
       await walkTalk(S, g, [
-        ['V', L('ענקים שנלחמים זה בזה? כבר יותר ממאה שנה שלא היו מלחמות ענקים.', "Giants fighting each other? There hasn't been a giant war in over a hundred years.")],
-        ['V', L('משהו קורה שם, ואני בטוחה שזה קשור לכל זה. אבדוק את זה כשאוכל.', "Something's going on over there, and I'm sure it's tied to all this. I'll look into it when I can.")],
+        ['V', L('ענקים נלחמים? לא היו מלחמות ענקים כבר מאה שנה.', "Giants fighting? There's been no giant war in a hundred years.")],
+        ['V', L('זה בטח קשור לכל זה. אבדוק כשאוכל.', "It must be tied to all this. I'll look when I can.")],
       ]); // (they stay: giants.js, round 19)
     });
     await this.beat('c2_charon', async () => {
@@ -1723,12 +1896,10 @@ export class Story {
       S.camTo(V3(cam.x, gy + 7, cam.z), V3(land.x, R.level + 1.4, land.z), 1.5);
       S.face(g.player, land);
       await S.talk([
-        ['charon', L('אישה חיה. בלי מטבע של מתים. בלי הזמנה. ועם חוט גורל קרוע.', 'A living woman. No coin for the dead. No invitation. And a torn thread of fate.')],
-        ['charon', L('ומי את בכלל, שאת מעזה לבוא הנה?', 'And who are you, to dare show up here?')],
-        ['V', L('אישה שבאה להחזיר את בעלה הביתה.', 'A woman who came to bring her husband home.')],
-        ['charon', L('אז דעי לך: לא כל מי שנכנס לממלכת האדס יוצא ממנה.', "Then know this: not everyone who walks into Hades' kingdom gets to walk out.")],
+        ['charon', L('אישה חיה. בלי מטבע, בלי הזמנה, ועם חוט גורל קרוע.', 'A living woman. No coin, no invitation, and a torn thread of fate.')],
+        ['charon', L('לא כל מי שנכנס לממלכת האדס יוצא ממנה.', "Not all who enter Hades' kingdom leave it.")],
         ['V', L('אז תיקח אותי לשם.', 'Then take me there.')],
-        ['charon', L('המעבר עולה מטבע. ולך אין.', "The crossing costs a coin. And you don't have one.")],
+        ['charon', L('המעבר עולה מטבע, ולך אין.', 'The crossing costs a coin. You have none.')],
       ]);
       if (philon) {
         S.face(philon, g.player.pos);
@@ -1740,7 +1911,7 @@ export class Story {
         await S.talk([
           ['charon', L('...אני זוכר את המטבע הזה.', '...I remember this coin.')],
           ['V', L('פילון, אתה לא בא?', "Philon, you're not coming?")],
-          ['philon', L('לא הפעם. המשיט ואני כבר נפגשנו פעם. לכי. אני מחכה לך פה, על הגדה.', "Not this time. The ferryman and I have met before. Go. I'll wait for you right here on the bank.")],
+          ['philon', L('לא הפעם. המשיט ואני כבר נפגשנו. לכי, אני אחכה על הגדה.', "Not this time. The ferryman and I have met. Go, I'll wait on the bank.")],
         ]);
         // Philon stays on the bank
         g.allies = g.allies.filter((a) => a !== philon);
@@ -1781,7 +1952,7 @@ export class Story {
       await this.beat('c3_farewell', () => farewell(S, g, ST));
       const ride = await ferryRide(S, g, ST);
       await S.wait(2.8);
-      await S.say('none', L('הסירה של כארון חוצה מים בלי תחתית. בלי רוח, בלי גלים. רק לחישות.', "Charon's boat crosses water with no bottom. No wind, no waves. Just whispers."));
+      await S.say('none', L('הסירה חוצה מים בלי תחתית. בלי רוח, בלי גלים. רק לחישות.', 'The boat crosses bottomless water. No wind, no waves. Only whispers.'));
       await ride.end();
       await g.portals.enter('underworld', { from: ST.bank, arrive: 'shore', quiet: true });
       S.removeNpc('philon');
@@ -1789,10 +1960,10 @@ export class Story {
       S.card(ACT1, L('פרק 3: ממלכת האדס', 'Chapter 3: The Kingdom of Hades'));
       await S.wait(2.6);
       const owCharon = g.speakers.charon; g.speakers.charon = W.realm?.charon || owCharon; // the Underworld's own Charon, by his boat
-      await S.say('charon', L('מכאן את ממשיכה לבד. ואל תעני כשהם קוראים לך בשמך.', "You're on your own from here. And don't answer when they call your name."));
+      await S.say('charon', L('מכאן את לבד. ואל תעני כשהם קוראים בשמך.', "From here you're alone. Don't answer when they call your name."));
       g.speakers.charon = owCharon;
       this.done.add('c3_crossed'); // from now on Charon rows her back and forth whenever she asks
-      S.toast(L('כארון נשאר ליד הסירה. הוא ישיט אותך אל הגדה ובחזרה מתי שתרצי.', 'Charon stays by his boat. He can row you back to the bank, and over again, whenever you like.'), 6000);
+      hint(S, 'ferry', L('כארון ישיט אותך הלוך וחזור מתי שתרצי.', 'Charon will row you back and forth whenever you like.'), 6000);
       S.setCutscene(false);
     }
     this.setGoal(null);
@@ -1804,14 +1975,14 @@ export class Story {
       S.setCutscene(true);
       await S.talk([
         ['soul', L('את חמה... למה את חמה?', "You're warm... why are you warm?")],
-        ['V', L('כי אני עוד לא שלכם.', "'Cause I'm not yours yet.")],
+        ['V', L('כי אני עוד לא שלכם.', "Because I'm not yours yet.")],
         ['soul', L('כולם אומרים את זה בהתחלה.', 'Everyone says that at first.')],
       ]);
       S.setCutscene(false);
     });
     await this.beat('c3_fight', async () => {
       await reachOrPast(S, g, R.meadow, 8);
-      await S.say('V', L('המתים לא ממש מתים על זה שחיים מסתובבים פה.', "The dead aren't big fans of the living wandering around."));
+      await S.say('V', L('המתים לא אוהבים שחיים מסתובבים פה.', "The dead don't like the living wandering here."));
       const m = R.meadow;
       const level = Math.max(3, g.hero.level);
       await S.fight([ // the Underworld has its own dead (underfoes.js), not the overworld's monsters
@@ -1839,13 +2010,13 @@ export class Story {
       S.camTo(V3(gx + 6.5, 1.6, gz + 15), V3(gx, 4.4, gz), 1.6);
       await S.walk(p, stop, 3);
       S.face(p, D);
-      await S.say('none', L('מול השער עומד כלב. כלב אחד, שלושה ראשים, ובערך בגודל של בית.', 'In front of the gate stands a dog. One dog, three heads, and roughly the size of a house.'));
-      await S.say('V', L('אוקיי. כלב גדול. כלב גדול מאוד. שלושה כלבים גדולים מאוד שחולקים גוף אחד.', 'Okay. Big dog. Very big dog. Three very big dogs sharing one body.'));
+      await S.say('none', L('לפני השער עומד כלב. שלושה ראשים, ובגודל של בית.', 'Before the gate stands a dog. Three heads, big as a house.'));
+      await S.say('V', L('כלב גדול. כלב גדול מאוד. שלושה כלבים גדולים בגוף אחד.', 'Big dog. Very big dog. Three very big dogs in one body.'));
       dog.mode = 'growl'; S.sfx('rumble'); S.shake(.7);
       S.camTo(V3(gx + 11.5, 4.4, gz + 8), V3(gx, 2.7, gz + 4.6), 2.2); // side two-shot: V small before the giant
       await S.wait(.7);
       await S.say('cerberus', L('גררררררר.', 'Grrrrrrrr.'));
-      await S.say('V', L('היי, היי. אני לא באה לגנוב כלום. רק לעבור. אולי ללטף. בעיקר לעבור.', "Hey, hey. I'm not here to steal anything. Just passing through. Maybe a pat. Mostly passing through."));
+      await S.say('V', L('היי, היי. אני רק עוברת. אולי ללטף. בעיקר לעבור.', 'Hey, hey. Just passing through. Maybe a pat. Mostly passing.'));
       // she holds out her hand and edges closer; the growl dies down into sniffing
       hand.aim = (o) => o.set(p.pos.x + Math.sin(p.facing) * .62, p.pos.y + 1.32, p.pos.z + Math.cos(p.facing) * .62);
       hand.want = .85;
@@ -1853,10 +2024,10 @@ export class Story {
       dog.mode = 'guard';
       await S.walk(p, { x: gx, z: gz + 6.4 }, 1.1);
       S.face(p, D);
-      await S.say('V', L('מי כלב טוב? מי שומר על השער הכי יפה בכל השאול? אתה. ואתה. וגם אתה.', "Who's a good boy? Who guards the prettiest gate in the whole Underworld? You are. And you. And you too."));
+      await S.say('V', L('מי כלב טוב? אתה. ואתה. וגם אתה.', "Who's a good boy? You are. And you. And you too."));
       // the canned meat from the chest is what wins him: she holds it out with the sweet talk, and he lets her by (round 18)
       if (g.hero.count('canned_meat')) {
-        await S.say('V', L('ואת זה בשבילך. בשר משומר. ריין תמיד אמר שצריך לקחת קצת ליתר ביטחון.', "And this one's for you. Canned meat. Rain always said to bring some just in case."));
+        await S.say('V', L('וזה בשבילך. בשר משומר, כמו ש-Rain תמיד אמר.', 'And this is for you. Canned meat, like Rain always said.'));
         g.hero.takeItem('canned_meat'); S.sfx('pickup');
         hand.want = .85; await S.wait(.4);
       }
@@ -1872,8 +2043,8 @@ export class Story {
       hand.aim = (o) => { head.getWorldPosition(o); o.y += .42; o.x += Math.sin(side) * .22; o.z += Math.cos(side) * .22; };
       hand.crouch = .16; hand.stroke = .08; hand.want = 1;
       await S.wait(.8);
-      await S.say('none', L('הראש האמצעי מניח את הסנטר לרגליה. הזנב מכשכש כל כך חזק שהאבק עף.', 'The middle head lays its chin at her feet. The tail wags so hard the dust flies.'));
-      await S.say('V', L('אף אחד לא מלטף אותך פה למטה, הא? רק נשמות מתות ופרצופים עצובים.', 'Nobody pets you down here, huh? Just dead souls and gloomy faces.'));
+      await S.say('none', L('הראש האמצעי מניח סנטר לרגליה. הזנב מכשכש.', 'The middle head rests its chin at her feet. The tail wags.'));
+      await S.say('V', L('אף אחד לא מלטף אותך פה למטה, הא?', 'Nobody pets you down here, huh?'));
       await S.say('cerberus', L('...הב.', '...woof.'));
       // and he gets up and lies down again out of her way
       hand.want = 0; hand.crouch = 0; hand.stroke = 0;
@@ -1884,7 +2055,7 @@ export class Story {
       if (dog.mode !== 'rest') { D.set(dog.restAt.x, 0, dog.restAt.z); dog.root.rotation.y = dog.restAt.face; dog.mode = 'rest'; }
       dog.look = p.pos;
       S.face(p, R.gateFront);
-      await S.say('V', L('תודה, מתוקים. בדרך חזרה אני מביאה לכם מקל. מקל ענק.', "Thanks, sweeties. On the way back I'm bringing you a stick. A huge stick."));
+      await S.say('V', L('תודה, מתוקים. בדרך חזרה אביא לכם מקל ענק.', "Thanks, sweeties. I'll bring you a huge stick on the way back."));
       vr.tick = vt0;
       S.camFollow(3);
       S.setCutscene(false);
@@ -1911,16 +2082,16 @@ export class Story {
       await S.walk(g.player, { x: T0.x, z: T0.z + 8 }, 3.2); S.face(g.player, T0);
       S.camTo(V3(T0.x + 7, 8.5, T0.z + 25), V3(T0.x, 1.1, T0.z + 5), 2); // from behind her, both of them above the dialogue box
       await S.talk([
-        ['hades', L('אישה חיה בביתי. מאות שנים איש לא העז.', "A living woman in my house. Nobody's dared that in centuries.")],
+        ['hades', L('אישה חיה בביתי. מאות שנים איש לא העז.', 'A living woman in my house. None has dared in centuries.')],
         ['V', L('אני מחפשת את Rain. המרכבה השחורה לקחה אותו.', "I'm looking for Rain. The black chariot took him.")],
-        ['hades', L('המרכבה השחורה אינה שלי. אילו הייתה שלי, הוא היה כאן, ולא היית צריכה לשאול.', "That black chariot isn't mine. If it were, he'd be here, and you wouldn't have to ask.")],
-        ['hades', L('גם ממני לקחו משהו. נשמות נעלמות משדות האספודל, אחת אחרי השנייה, כמו הכוכבים בלילה ההוא. מישהו שובר את החותמים, ואני מרגיש כל סדק.', "Someone took something from me too. Souls are vanishing from the Asphodel one by one, like the stars that night. Someone's breaking the seals, and I feel every crack.")],
+        ['hades', L('המרכבה השחורה אינה שלי. אילו הייתה, הוא היה כאן.', "That chariot isn't mine. If it were, he would be here.")],
+        ['hades', L('גם ממני לוקחים. נשמות נעלמות משדות האספודל, כמו הכוכבים. מישהו שובר את החותמים.', 'They take from me too. Souls vanish from the Asphodel, like the stars. Someone is breaking the seals.')],
         ['V', L('אז תעזור לי לעצור אותו.', 'Then help me stop him.')],
       ]);
       // on his last word he lifts his chin off his fist, stands up and pulls the bident out of the floor
       hades?.rise();
       S.camTo(V3(T0.x + 3.6, 1.6, T0.z + 9.6), V3(T0.x, 3.9, T0.z + 1), 1.4);
-      await S.say('hades', L('לעזור? בני החיים אינם יוצאים מהאולם הזה, בת תמותה. אם את רוצה משהו מאדון המתים, הוכיחי שאת ראויה לו.', "Help? The living don't walk out of this hall, mortal. If you want something from the Lord of the Dead, prove you're worth it."));
+      await S.say('hades', L('החיים אינם יוצאים מהאולם הזה, בת תמותה. רוצה את עזרתי? הוכיחי שאת ראויה.', "The living don't leave this hall, mortal. Want my help? Prove you're worth it."));
       await S.until(() => !hades || hades.pose !== 'rise');
       await S.say('V', L('...אז בוא.', '...Then come on.'));
       await this.hadesTrial(S, g, R, hades);
@@ -1929,20 +2100,20 @@ export class Story {
         ['hades', L('קומי.', 'Get up.')],
         ['V', L('אני... אני מתתי.', 'I... I died.')],
         ['hades', L('בביתי, המוות הוא הצעה. לא גזר דין.', 'In my house, death is a suggestion. Not a sentence.')],
-        ['hades', L('איש אינו מנצח את אדון המתים באולם שלו. לא גיבורים, לא אלים. ואת ידעת זאת, ובכל זאת הנפת מולי להב.', 'Nobody beats the Lord of the Dead in his own hall. Not heroes, not gods. You knew that, and you still came at me with a blade in your hand.')],
-        ['hades', L('רק משום שהעזת לנסות, אתן לך הזדמנות.', "Just for daring to try, I'll give you the chance.")],
-        ['hades', L('קחי את חרמש הקרס, משרתותיי הקוצרות את הנופלים בשדות הקרב. הוא יגדל יחד איתך.', 'Take the scythe of the Keres, my servants who reap the fallen on the battlefield. It will grow with you.')],
+        ['hades', L('איש אינו מנצח את אדון המתים באולמו. ידעת, ובכל זאת הנפת מולי להב.', 'No one beats the Lord of the Dead in his hall. You knew, and still raised a blade to me.')],
+        ['hades', L('על האומץ הזה, אתן לך הזדמנות.', "For that courage, I'll give you a chance.")],
+        ['hades', L('קחי את חרמש הקרס, קוצרות שדות הקרב. הוא יגדל איתך.', 'Take the scythe of the Keres, reapers of battlefields. It will grow with you.')],
       ]);
       g.give(`f~keres_scythe~${g.hero.level}~4~h`);
-      await S.say('hades', L('ואת אש הפלגתון, הנהר הבוער מתחת לרגלייך. שתזכיר להם מאיפה חזרת.', 'And the fire of the Phlegethon, the river burning under your feet. Let it remind them where you came back from.'));
+      await S.say('hades', L('ואת אש הפלגתון, הנהר הבוער שמתחתייך.', 'And the fire of the Phlegethon, the burning river below you.'));
       g.learnSkill('hellfire');
       await S.talk([
-        ['hades', L('והנשמות שנעלמות... הן לא נעלמות. הן יורדות. מתחת לאולם הזה שוכן טרטרוס, ובטרטרוס יש חותם.', "And the souls that vanish... they don't vanish. They go down. Under this hall lies Tartarus, and in Tartarus there's a seal.")],
-        ['hades', L('קאמפה שומרת שם. הסוהרת שלי, זו ששמרה על הטיטאנים. מישהו קנה אותה, והיא מאכילה את החותם בנשמות שלי עד שייסדק.', "Kampe keeps it. My jailer, the one who guarded the Titans. Someone bought her, and she's feeding my souls to the seal until it cracks.")],
+        ['hades', L('הנשמות לא נעלמות. הן יורדות לטרטרוס, מתחת לאולם, אל חותם.', "The souls don't vanish. They go down to Tartarus, under this hall, to a seal.")],
+        ['hades', L('קאמפה, הסוהרת שלי, שומרת עליו. מישהו קנה אותה, והיא מאכילה את החותם בנשמותיי.', 'Kampe, my jailer, guards it. Someone bought her; she feeds my souls to the seal.')],
         ['V', L('ואתה רוצה שאני ארד לשם.', 'And you want me to go down there.')],
-        ['hades', L('השער לאי שאין ממנו חזרה נמצא בקרקעית. אין לך דרך אחרת. ומשם, מדוזה כבר קרובה. תגידי לה שהאדס עדיין זוכר.', "The gate to the Island of No Return is at the bottom. There's no other way. And from there, Medusa's not far. Tell her Hades still remembers.")],
+        ['hades', L('השער לאי שאין ממנו חזרה נמצא בקרקעית, קרוב למדוזה. תגידי לה שהאדס זוכר.', 'The gate to the Island of No Return is at the bottom, near Medusa. Tell her Hades remembers.')],
         ['V', L('זוכר מה?', 'Remembers what?')],
-        ['hades', L('היא תבין.', "She'll get it.")],
+        ['hades', L('היא תבין.', "She'll understand.")],
       ]);
       S.camFollow(3);
       S.setCutscene(false);
@@ -1979,20 +2150,25 @@ export class Story {
     const REACH = 5.7, SLAM_R = 2.8, pd = p.damage; // REACH: where the prongs land, ahead of where he wound up
     p.damage = function (n, from, o) { return from === boss.pos ? false : pd.call(this, n, from, o); };
     let tele = null, aimA = 0, tMax = 1;
-    // three slams in a row that leave her standing are misses: then violet fire comes down on the whole hall. The
-    // meteor on her spot is sure death, so the fight can't be dragged out by dodging (round 18)
-    let misses = 0;
+    // round 22 (Roy): the trial always ends under his violet fire, and one meteor surely hits her. Two slams that miss
+    // bring it down; a slam that lands leaves her on her knees at one breath and brings it down at once; and if she
+    // outlasts him he calls it himself. The sure one follows her until it lands, ring and all, so it visibly hits.
+    let misses = 0, raining = false;
     const fire = () => {
-      const tx = p.pos.x, tz = p.pos.z, hits = [{ x: tx, z: tz, sure: true }];
-      for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 7; hits.push({ x: tx + Math.cos(a) * r, z: tz + Math.sin(a) * r }); }
+      if (raining) return; raining = true;
+      const hits = [{ x: p.pos.x, z: p.pos.z, sure: true }];
+      for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 7; hits.push({ x: p.pos.x + Math.cos(a) * r, z: p.pos.z + Math.sin(a) * r }); }
       S.flash(.25, '#b07aff'); S.sfx('boss_roar'); g.shake(.8);
       for (const h of hits) {
-        const y = W.ground(h.x, h.z), tl = g.proj.circle(h.x, h.z, h.sure ? 1.2 : 1.6);
+        let y = W.ground(h.x, h.z), tl = g.proj.circle(h.x, h.z, h.sure ? 1.2 : 1.6), tk = 0;
         const grp = new THREE.Group(); grp.position.set(h.x, y + 20, h.z);
         grp.add(new THREE.Mesh(new THREE.SphereGeometry(.6, 10, 8), new THREE.MeshBasicMaterial({ color: '#b07aff' })));
         grp.add(new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), new THREE.MeshBasicMaterial({ color: '#b07aff', transparent: true, opacity: .35, depthWrite: false })));
-        g.skillFx.add(grp, .9, (e, k) => { grp.position.y = y + 20 * (1 - k) * (1 - k); tl.set(k); });
-        g.skillFx.after(.9, () => {
+        g.skillFx.add(grp, 1.1, (e, k) => {
+          if (h.sure && !p.dead && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) > .35) { h.x = p.pos.x; h.z = p.pos.z; y = W.ground(h.x, h.z); tl.kill(); tl = g.proj.circle(h.x, h.z, 1.2); }
+          tk = k; grp.position.set(h.x, y + 20 * (1 - k) * (1 - k), h.z); tl.set(k);
+        });
+        g.skillFx.after(1.1, () => {
           tl.kill(); S.fx(V3(h.x, y + .3, h.z), 40, { colors: ['#b07aff', '#2a2436', '#ffffff'], speed: 6, life: .9, gravity: 6, size: .2 });
           g.skillFx.smash(V3(h.x, y, h.z), 1.2); g.skillFx.ring(V3(h.x, y + .08, h.z), { r0: .3, r1: 2.2, color: '#b07aff', life: .5 });
           if (!p.dead && (h.sure || Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < 1.6)) { if (h.sure) p.inv = 0; p.block = false; H.hp = Math.min(H.hp, 1); pd.call(p, H.maxHp * 9, boss.pos, { heavy: true }); } // no dodge outruns the sure one
@@ -2004,8 +2180,8 @@ export class Story {
       g.shake(1.2); g.hitstop?.(.1); S.flash(.1, '#b07aff'); S.sfx('quake_slam'); S.sfx('crack', { delay: .06 });
       S.fx(V3(c.x, y + .3, c.z), 46, { colors: ['#3a3640', '#26222c', '#5a5460', '#b07aff'], speed: 7, life: 1.1, gravity: 14, size: .18 });
       crackFloor(g, c.x, c.z, aimA);
-      if (!p.dead && p.inv <= 0 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < SLAM_R + .3) { misses = 0; p.block = false; H.hp = Math.min(H.hp, 1); pd.call(p, H.maxHp * 9, boss.pos, { heavy: true }); } // (thrown back away from him)
-      else if (!p.dead && ++misses >= 3) { misses = 0; fire(); }
+      if (!p.dead && p.inv <= 0 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < SLAM_R + .3) { misses = 0; p.block = false; pd.call(p, Math.max(0, H.hp - 1), boss.pos, { heavy: true }); H.hp = 1; fire(); } // (thrown back away from him)
+      else if (!p.dead && ++misses >= 2) { misses = 0; fire(); }
     };
     g.updaters.push({ fn: () => {
       if (boss.dead || !boss.rig.root.parent) { tele?.kill(); tele = null; return false; }
@@ -2025,10 +2201,11 @@ export class Story {
     // if she outlasts him, he stops playing
     await S.until(() => p.dead || g.time - t0 > 40);
     if (!p.dead) {
-      S.setCutscene(true);
-      S.flash(.4, '#b07aff'); S.shake(.8); S.sfx('boss_roar');
+      S.flash(.4, '#b07aff'); S.shake(.8);
       await S.say('hades', L('מספיק.', 'Enough.'));
-      p.inv = 0; H.hp = 1; p.block = false; pd.call(p, H.maxHp * 9, boss.pos, { heavy: true });
+      raining = false; fire();
+      await Promise.race([S.until(() => p.dead), S.wait(4)]);
+      if (!p.dead) { p.inv = 0; H.hp = 1; p.block = false; pd.call(p, H.maxHp * 9, boss.pos, { heavy: true }); } // (never left standing)
     }
     await S.until(() => fell);
     p.damage = pd; g.storyFight = false;
@@ -2067,14 +2244,14 @@ export class Story {
       S.objective(null);
       g.ui.discover(L('טרטרוס', 'Tartarus'), L('התהום שמתחת לשאול', 'The pit beneath the Underworld'));
       await S.wait(1.2);
-      await S.say('V', L('מדרגות למטה, אור אדום, ריח של גופרית. מה כבר יכול להשתבש.', 'Stairs going down, red light, a smell of sulphur. What could go wrong.'));
+      await S.say('V', L('מדרגות למטה, אור אדום וריח של גופרית.', 'Stairs going down, red light, a smell of sulphur.'));
     });
     const lv = () => Math.max(4, g.hero.level);
     await this.beat('c3_ambush', async () => {
       S.objective(L('המשיכי לרדת', 'Keep going down'));
       await reachOrPast(S, g, R.ambush, 9);
       S.objective(null);
-      await S.say('V', L('ברור. ועדת קבלת פנים.', 'Of course. A welcoming committee.'));
+      await S.say('V', L('ועדת קבלת פנים.', 'A welcoming party.'));
       const a = R.ambush, l = lv();
       await S.fight([
         { type: 'boneHoplite', at: a, dx: -4, dz: -5, level: l }, { type: 'boneHoplite', at: a, dx: 4, dz: -6, level: l }, { type: 'lampad', at: a, dx: 0, dz: -8, level: l },
@@ -2091,18 +2268,18 @@ export class Story {
       const c = { x: R.farBank.x - 5, z: R.farBank.z - 3 }, gy = W.ground(c.x, c.z);
       S.camTo(V3(R.farBank.x + 6, gy + 7, R.farBank.z + 6), V3(c.x, gy + 1.5, c.z), 1.4);
       S.face(g.player, c);
-      await S.say('none', L('מעבר לגשר תלויים כלובים. בתוכם מהבהבות נשמות, ואורן נמשך מהן כמו חוט, אל המעמקים.', 'Past the bridge hang cages. Souls flicker inside, and their light is being drawn off them like thread, down into the deep.'));
+      await S.say('none', L('מעבר לגשר תלויים כלובים. האור של הנשמות שבהם נמשך כמו חוט, אל המעמקים.', "Past the bridge hang cages. The souls' light is drawn out like thread, into the deep."));
       g.speakers.soul = realm()?.caged?.[0]?.rig || g.speakers.soul;
       await S.talk([
-        ['soul', L('את... את רואה אותנו? היא לוקחת מאיתנו את האור. כל יום עוד קצת.', "You... you can see us? She takes our light. A little more every day.")],
+        ['soul', L('את רואה אותנו? היא לוקחת את האור שלנו. כל יום עוד קצת.', 'You can see us? She takes our light. A little more each day.')],
         ['V', L('מי?', 'Who?')],
-        ['soul', L('הסוהרת. היא אומרת שזה בשביל המלך החדש. שכשהחותם ייפתח, גם אנחנו נהיה חופשיים.', "The warden. She says it's for the new king. That when the seal opens, we'll be free too.")],
-        ['V', L('אני לא יודעת מי המלך הזה, אבל אף אחד לא משתחרר כשגונבים לו את האור. תחזיקו מעמד.', "I don't know who this king is, but nobody gets free by having their light stolen. Hang on.")],
+        ['soul', L('הסוהרת. היא אומרת שזה למען המלך החדש, ושכשהחותם ייפתח נהיה חופשיים.', "The warden. She says it's for the new king, and when the seal opens we'll be free.")],
+        ['V', L('אף אחד לא משתחרר כשגונבים לו את האור. תחזיקו מעמד.', 'No one is freed by having their light stolen. Hold on.')],
       ]);
       S.camFollow(3);
       S.setCutscene(false);
       const q = R.pit, l = lv();
-      await S.say('V', L('...ועוד מישהו שמע אותי מבטיחה.', '...and somebody else heard me promise.'));
+      await S.say('V', L('...ומישהו נוסף שמע אותי.', '...and someone else heard me.'));
       await S.fight([
         { type: 'emberHound', at: q, dx: -5, dz: -3, level: l }, { type: 'emberHound', at: q, dx: 5, dz: -4, level: l }, { type: 'emberHound', at: q, dx: 0, dz: -7, delay: .8, level: l },
         { type: 'boneHoplite', at: q, dx: -4, dz: -8, delay: 1.5, level: l }, { type: 'thirster', at: q, dx: 4, dz: -8, level: l }, { type: 'emberHound', at: q, dx: 0, dz: 4, delay: 1, level: l },
@@ -2121,12 +2298,12 @@ export class Story {
       S.face(g.player, T0);
       g.ui.discover(L('כלא הטיטאנים', 'The Prison of the Titans'), L('כאן קאמפה שמרה עליהם', 'Where Kampe kept them'));
       await S.wait(1.2);
-      await S.say('none', L('המערה נסגרת לאולם של אבן שחורה וקרה. שרשראות עבות כמו גזעי עצים יורדות מהחושך אל תוך הרצפה, ומסדק באמצעה עולה יד של אבן, גדולה כמו בית, כבולה בפרק.', 'The cavern closes into a hall of cold black stone. Chains as thick as tree trunks come down out of the dark into the floor, and from a crack in the middle rises a hand of stone, big as a house, cuffed at the wrist.'));
+      await S.say('none', L('אולם של אבן שחורה. שרשראות ענק יורדות מהחושך, ומסדק ברצפה עולה יד אבן ענקית, כבולה בפרק.', 'A hall of black stone. Huge chains hang from the dark, and from a crack rises a giant stone hand, cuffed at the wrist.'));
       const tn = realm()?.titan; if (tn) tn.twitch = 1;
       S.sfx('rumble'); S.shake(.35);
       await S.say('V', L('זו... יד של טיטאן. האסירים של קאמפה.', "That's... a Titan's hand. Kampe's prisoners."));
-      await S.say('none', L('האור הגנוב זורם על פני היד בדרכו אל החותם, ובכל פעם שהוא עובר, האצבעות זזות עוד קצת.', 'The stolen light streams past the hand on its way to the seal, and every time it passes, the fingers move a little more.'));
-      await S.say('V', L('אוקיי. בואו לא נעיר את מי שזה שייך לו.', "Okay. Let's not wake up whoever that belongs to."));
+      await S.say('none', L('האור הגנוב זורם ליד היד אל החותם, והאצבעות זזות.', 'The stolen light streams past the hand to the seal, and the fingers twitch.'));
+      await S.say('V', L('בואו לא נעיר את מי שזה שייך לו.', "Let's not wake whoever that belongs to."));
       S.camFollow(3);
       S.setCutscene(false);
       const q = R.chains, l = lv();
@@ -2149,10 +2326,11 @@ export class Story {
     g.markTarget = null;
     S.objective(null);
     S.setCutscene(true); S.music(null);
-    rm.arenaLocked = true; S.sfx('door'); S.shake(.4);
+    rm.arenaLocked = true; S.sfx('door_bars', { open: false }); S.shake(.4);
     const inside = { x: 0, z: gz - 6 };
     if (p.pos.z > gz - 5) await S.walk(p, inside, 3);
-    const spawn = () => { const b = g.spawnEnemy('kampe', R.kampe.x, R.kampe.z, { story: true, level: Math.max(6, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: R.seal }); b.holdDeath = true; return b; };
+    // round 22 (Roy): Kampe 10% stronger, health and blows (on top of whatever her type says in boss.js)
+    const spawn = () => { const b = g.spawnEnemy('kampe', R.kampe.x, R.kampe.z, { story: true, level: Math.max(6, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: R.seal }); b.holdDeath = true; b.hp = b.maxHp = Math.round(b.maxHp * 1.1); b.dmg *= 1.1; return b; };
     let boss = spawn();
     g.speakers.kampe = boss.rig;
     const ay = W.ground(R.arena.x, R.arena.z);
@@ -2165,16 +2343,16 @@ export class Story {
     await S.talk([
       ['kampe', L('עוד נשמה חמה. האדס שלח לי מתנה?', 'Another warm soul. Did Hades send me a present?')],
       ['V', L('את קאמפה. הסוהרת.', "You're Kampe. The warden.")],
-      ['kampe', L('שלושה עידנים שמרתי פה על טיטאנים, בחושך. אף אחד לא הודה לי. אף אחד לא ביקר.', 'Three ages I kept Titans down here in the dark. Nobody thanked me. Nobody visited.')],
-      ['kampe', L('ואז הוא בא. בלי שם, בלי פנים. הבטיח לי שמיים. וכל מה שביקש היה קצת אור.', 'Then he came. No name, no face. He promised me the sky. All he asked for was a little light.')],
+      ['kampe', L('שלושה עידנים שמרתי פה על טיטאנים, בחושך. אף אחד לא ביקר.', 'Three ages I kept Titans in this dark. Nobody visited.')],
+      ['kampe', L('ואז הוא בא, בלי שם ובלי פנים. הבטיח לי שמיים, תמורת קצת אור.', 'Then he came, with no name and no face. He promised me the sky, for a little light.')],
       ['V', L('האור הזה שייך למתים. תחזירי אותו.', 'That light belongs to the dead. Give it back.')],
-      ['kampe', L('בואי תיקחי אותו, מתוקה.', 'Come and take it, sweetheart.')],
+      ['kampe', L('בואי קחי אותו.', 'Come and take it.')],
     ]);
     S.camFollow(3);
     S.setCutscene(false);
-    S.toast(L('<b>הסימנים האדומים על הרצפה</b> מראים איפה המכה תנחת. צאי מהם לפני שהם מתמלאים.', '<b>The red shapes on the floor</b> show where a blow will land. Get out before they fill up.'), 7000);
+    S.toast(L('<b>סימנים אדומים</b> מראים איפה המכה תנחת. צאי מהם בזמן.', '<b>Red marks</b> show where a blow lands. Get out in time.'), 7000);
     let fedTold = false;
-    g.onBossSummon = () => { if (fedTold) return; fedTold = true; S.toast(L('כל עוד הצללים שהיא זימנה עומדים, קאמפה <b>נסוגה ותוקפת מרחוק</b>. תחסלי אותם והיא תחזור אלייך.', "While the shades she called still stand, Kampe <b>hangs back and strikes from afar</b>. Cut them down and she'll come back to you."), 6500); };
+    g.onBossSummon = () => { if (fedTold) return; fedTold = true; S.toast(L('כל עוד הצללים שזימנה עומדים, קאמפה <b>תוקפת מרחוק</b>. חסלי אותם.', 'While her shades stand, Kampe <b>strikes from afar</b>. Cut them down.'), 6500); };
     g.onBossPhase = () => S.toast(L('<b>קאמפה:</b> אתם שומעים אותי, אבודים?! קומו!', '<b>Kampe:</b> You hear me, lost ones?! Rise!'), 4500);
     g.respawned = false;
     for (;;) {
@@ -2207,16 +2385,16 @@ export class Story {
     boss.holdDeath = false;
     await S.until(() => boss.done);
     // round 19 (Roy): what is left of her is venom, and V's blade keeps some of it
-    await S.say('none', L('מה שנשאר מקאמפה נמס לשלולית ירוקה ורותחת. הארס מטפס במעלה הלהב של V, נספג בו, ונשאר.', "What's left of Kampe melts into a green, seething pool. The venom climbs V's blade, soaks in, and stays."));
+    await S.say('none', L('קאמפה נמסה לשלולית ירוקה ורותחת. הארס שלה נספג בלהב של V.', "Kampe melts into a seething green pool. Her venom soaks into V's blade."));
     g.learnSkill('venomtrail');
     S.music('hope');
     await S.wait(.6);
     const sz = R.seal, sy = W.ground(sz.x, sz.z);
     S.camTo(V3(sz.x - 9, sy + 8, sz.z + 12), V3(sz.x, sy + 1, sz.z - 2), 1.2);
-    await S.say('none', L('הסדקים בחותם מאפירים ונסגרים. מהכלובים, מעבר לגשר, הנשמות עולות למעלה, אור אחרי אור, בחזרה אל שדות האספודל.', 'The cracks in the seal go grey and close. Back past the bridge, the souls rise out of their cages, light after light, home to the Asphodel.'));
+    await S.say('none', L('הסדקים בחותם נסגרים. הנשמות עולות, אור אחרי אור, הביתה לאספודל.', "The seal's cracks close. The souls rise, light by light, home to the Asphodel."));
     g.speakers.hades = g.portals.hades?.() || g.speakers.hades;
-    await S.say('hades', L('החותם מחזיק. בינתיים. הנשמות שלי חוזרות הביתה, ואני... חייב לך, בת תמותה. אני שונא להיות חייב.', 'The seal holds. For now. My souls are going home, and I... owe you, mortal. I hate owing.'));
-    await S.say('V', L('תרשום על החשבון. ותתחיל לחשוב על מלך אחד בלי שם.', 'Put it on my tab. And start thinking about a certain king with no name.'));
+    await S.say('hades', L('החותם מחזיק, בינתיים. הנשמות שלי חוזרות הביתה. אני חייב לך, בת תמותה.', 'The seal holds, for now. My souls are going home. I owe you, mortal.'));
+    await S.say('V', L('אזכור את זה. ותתחיל לחשוב על מלך אחד בלי שם.', "I'll remember that. And start thinking about a certain king with no name."));
     S.give('potion_hp', 3); S.give('potion_mp', 2);
     rm.arenaLocked = false;
     S.camFollow(3);
@@ -2234,7 +2412,7 @@ export class Story {
     if (!g.world.realm) {
       this.setGoal(gate.at, gate.name, 3, L('האדס קורא לך בחזרה', 'Hades calls you back'));
       if (!this.done.has('c3_call')) {
-        S.toast(L('קול עמוק עולה מתחת לאדמה. <b>האדס:</b> "בת תמותה. לפני שאת מפליגה הלאה, יש משהו מתחת לאולם שלי שאת חייבת לראות." חזרי לשאול דרך השער.', 'A deep voice rises from under the ground. <b>Hades:</b> "Mortal. Before you sail on, there is something beneath my hall you must see." Go back down through the gate.'), 12000);
+        S.toast(L('קול מהאדמה. <b>האדס:</b> "בת תמותה, בואי לראות מה יש מתחת לאולם שלי." חזרי לשאול דרך השער.', 'A voice from the ground. <b>Hades:</b> "Mortal, come see what lies under my hall." Go back down through the gate.'), 12000);
         this.done.add('c3_call'); g.autosave();
       }
       S.objective(L('חזרי לשאול דרך השער', 'Go back down through the gate'));
@@ -2250,9 +2428,9 @@ export class Story {
       const hades = g.portals.hades?.(); if (hades) g.speakers.hades = hades;
       S.camTo(V3(R.hallCam.x, R.hallCam.y, R.hallCam.z), V3(R.throne.x, 2.4, R.throne.z), 1.5);
       await S.talk([
-        ['hades', L('הנשמות שנעלמות משדות האספודל יורדות למטה, לטרטרוס. קאמפה, הסוהרת שלי, מאכילה בהן את החותם עד שייסדק.', 'The souls vanishing from the Asphodel go down, into Tartarus. Kampe, my jailer, is feeding them to the seal until it cracks.')],
-        ['hades', L('מישהו קנה אותה. רדי במדרגות שמאחורי הכס ותעצרי אותה. הדרך החוצה אל האי עוברת דרכה בכל מקרה.', "Someone bought her. Take the stair behind my throne and stop her. The way out to the island runs through her anyway.")],
-        ['V', L('איזה כיף שאתה תמיד שומר לי את החלקים הטובים.', 'Love how you always save the good parts for me.')],
+        ['hades', L('הנשמות האבודות יורדות לטרטרוס. קאמפה, הסוהרת שלי, מאכילה בהן את החותם.', 'The lost souls go down to Tartarus. Kampe, my jailer, feeds them to the seal.')],
+        ['hades', L('מישהו קנה אותה. רדי במדרגות שמאחורי הכס ועצרי אותה. הדרך לאי עוברת דרכה.', 'Someone bought her. Take the stair behind my throne and stop her. The island lies past her.')],
+        ['V', L('אז למטה.', 'Then down I go.')],
       ]);
       S.camFollow(3);
       S.setCutscene(false);
@@ -2264,11 +2442,34 @@ export class Story {
     g.markTarget = null;
     S.objective(null);
   }
+  // round 22 (Roy): the end of the story so far ties it together: Rain is a demigod of Olympus, the man in the very first
+  // shot, and the ring he twisted from his own thread is the knot that binds his fate to hers. Back on that terrace, empty
+  // now, the thread still hangs where he stood, and a voice says what it was. (When the last chapters are written this
+  // belongs in the epilogue; the report has the text.)
+  async coda() {
+    const g = this.g, S = this.S, p = g.player, sky = g.world.sky, h0 = sky.hour, fr = sky.frozen, wasCut = g.cutscene;
+    S.setCutscene(true); await g.fade(1, 1.2);
+    const st = olympusStage(g, layout(), false, { x: p.pos.x, z: p.pos.z }); sky.hour = 6.1; sky.frozen = true;
+    p.rig.root.visible = false;
+    const th = goldThread(st, st.loc(0, 1.5, 2.6)); th.set(1);
+    let tt = 0; S.every((dt) => { tt += dt; th.tube.material.color.setHSL(.12, 1, .62 + Math.sin(tt * 3) * .08); return th.tube.parent != null; });
+    S.camTo(st.loc(-3.4, 4.2, -6), st.loc(1, 3, 40), 50); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
+    S.camTo(st.loc(-2.2, 3, -4.2), st.loc(.5, 2.6, 30), .3);
+    await g.fade(0, 1.6);
+    await S.say('none', L('הרחק מעל העננים, מול האולימפוס, חוט הזהב עדיין זוהר.', 'Far above the clouds, before Olympus, the golden thread still shines.'));
+    await S.say('voice', L('הוא נולד כאן, חצי אל. הוא ויתר על האולימפוס וקשר את החוט שלו לשלה. הטבעת שלו היא הקשר.', 'He was born here, half a god. He gave up Olympus and tied his thread to hers. His ring is the knot.'));
+    await S.say('voice', L('לכן המרכבה באה בשבילו, ולכן הדרך שלה עוברת במתים, בגורל ובמדוזה. שום דבר לא היה מקרה.', 'That is why the chariot came for him, and why her road runs through the dead, fate and Medusa. None of it was chance.'));
+    await g.fade(1, 1.4);
+    th.kill(); st.kill(); sky.hour = h0; sky.frozen = fr; p.rig.root.visible = true;
+    S.camFollow(50); await S.wait(.2);
+    await g.fade(0, 1.2); S.setCutscene(wasCut);
+  }
   async ch4(S, g) {
     if (!this.done.has('c3_kampe')) await this.lateTartarus(S, g);
     // the island itself (isle.js, round 15): it took the place of the old "to be continued" card, and saves that already
     // saw that card (c4_teaser) pick the chapter up at the shore; it ends on its own teaser for chapter 5
     await islandChapter(this, S, g);
+    if (this.done.has('c4_end')) await this.beat('c4_olympus', () => this.coda()); // saves that finished the island before round 22
     return new Promise(() => {});
   }
 }
