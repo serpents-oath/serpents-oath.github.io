@@ -101,7 +101,7 @@ const TOWN = (() => {
 const DANGER = (() => {
   const prog = ['E', 'E', 'E', 'E', 'F', 'F', 'E', 'E', 'D', 'C', 'D', 'E', 'E', 'F', 'E', 'E'];
   const OST = { E: 'E2:1 E2:1 B2:1 E2:1 E2:1 C3:1 E2:1 B2:1', F: 'F2:1 F2:1 C3:1 F2:1 F2:1 D3:1 F2:1 C3:1', D: 'D2:1 D2:1 A2:1 D2:1 D2:1 Bb2:1 D2:1 A2:1', C: 'C2:1 C2:1 G2:1 C2:1 C2:1 A2:1 C2:1 G2:1' };
-  const PAD = { E: 'E3+B3+F4', F: 'F3+C4+G#4', D: 'D3+A3+F4', C: 'C3+G3+E4' };
+  const PAD = { E: 'E3+B3+G4', F: 'F3+C4+A4', D: 'D3+A3+F4', C: 'C3+G3+E4' }; // round 22: E-F and F-G# clashes out of the pad
   const mel = 'r:32 E5:2 r:2 E5:2 F5:2 E5:4 r:4 E5:2 r:2 E5:2 G#5:2 F5:4 E5:4 F5:6 E5:2 D5:4 C5:4 B4:8 C5:4 D5:4 E5:12 r:4 G#4:2 A4:2 B4:2 C5:2 D5:2 E5:2 F5:2 G#5:2 A5:8 F5:4 D5:4 E5:8 C5:4 A4:4 F5:6 E5:2 D5:4 F5:4 E5:16 B4:2 C5:2 B4:2 G#4:2 E4:8 F4:2 G#4:2 A4:2 B4:2 C5:8 B4:4 G#4:4 F4:4 E4:4 E4:2 r:2 E4:2 r:2 E5:4 r:4';
   const bb = 'b..k..k.s...k.s.', q1 = 'K..k..k.s...k.s.', q2 = 'K..k..k.s..kk.ss';
   return { bpm: 132, rev: .5, ch: [
@@ -122,7 +122,7 @@ const UNDERMETAL = (() => {
   return { bpm: 140, rev: .6, ch: [
     { w: 'saw', v: .07, cut: 1800, m: rep(chug, 8) },
     { w: 'pulse12', v: .085, vib: 1.2, pan: .15, m: rep(lead, 4) },
-    { w: 'choir', v: .035, att: 3, rel: 3, m: 'E3+B3+G4:64 F3+Bb3+C4:64 Eb3+Bb3+Gb4:64 E3+B3+G4:64' },
+    { w: 'choir', v: .035, att: 3, rel: 3, m: 'E3+B3+G4:64 F3+A3+C4:64 D3+A3+F4:64 E3+B3+G4:64' }, // round 22: plain triads (the chug keeps its tritone)
     { d: gallop.repeat(16), v: .62 },
     { d: hats.repeat(16), v: .14 },
     { d: crash.repeat(2), v: .5 },
@@ -211,13 +211,13 @@ const BATTLE = (() => {
   // the dead (skeletons, shades, lost souls): bone clappers, a cold choir, C minor sliding to diminished
   {
     const prog = ['C', 'C', 'Ab', 'B', 'C', 'C', 'Ab', 'B'];
-    const OST = { C: 'C2:4 r:4 C2:2 r:2 G1:4', Ab: 'Ab1:4 r:4 Ab1:2 r:2 Eb2:4', B: 'B1:4 r:4 B1:2 r:2 F2:4' };
-    const mel = 'G4:4 Ab4:4 G4:4 Eb4:4 Gb4:4 Eb4:4 C4:8 C5:4 Bb4:2 Ab4:2 G4:4 Ab4:4 B4:8 D5:4 F5:4 G5:4 F5:2 Eb5:2 D5:4 C5:4 Eb5:4 D5:2 C5:2 Gb4:8 Ab4:4 C5:4 Eb5:4 D5:4 C5:8 B4:8';
+    const OST = { C: 'C2:4 r:4 C2:2 r:2 G1:4', Ab: 'Ab1:4 r:4 Ab1:2 r:2 Eb2:4', B: 'B1:4 r:4 B1:2 r:2 D2:4' };
+    const mel = 'G4:4 Ab4:4 G4:4 Eb4:4 F4:4 Eb4:4 C4:8 C5:4 Bb4:2 Ab4:2 G4:4 Ab4:4 B4:8 D5:4 F5:4 G5:4 F5:2 Eb5:2 D5:4 C5:4 Eb5:4 D5:2 C5:2 G4:8 Ab4:4 C5:4 Eb5:4 D5:4 C5:8 B4:8';
     S.b_undead = { bpm: 96, rev: 1.1, battle: true, ch: [
       { w: 'aulos', v: .13, cut: 1900, vib: 1.4, pan: -.1, m: mel },
-      { w: 'choir', v: .05, att: .4, rel: .8, m: rep('C4+Eb4+G4:16 C4+Eb4+Gb4:16 Ab3+C4+Eb4:16 B3+D4+F4:16', 2) },
+      { w: 'choir', v: .05, att: .4, rel: .8, m: rep('C4+Eb4+G4:16 C4+Eb4+Ab4:16 Ab3+C4+Eb4:16 B3+D4+G4:16', 2) }, // round 22: no diminished chords
       { w: 'kith', v: .45, ring: .6, sub: .12, m: per(prog, OST) },
-      { w: 'lyre', v: .12, pan: .3, ring: 1.5, m: rep('r:12 C6:4', 4) + ' ' + rep('r:12 Gb5:4', 4) },
+      { w: 'lyre', v: .12, pan: .3, ring: 1.5, m: rep('r:12 C6:4', 4) + ' ' + rep('r:12 G5:4', 4) },
       { d: 'b...r.r.k...r.rr'.repeat(7) + 'b...r.r.k.r.rrrr', v: .6 },
     ] };
   }
@@ -293,7 +293,7 @@ const BATTLE = (() => {
     4: { d: 'h...h...k...h...'.repeat(8), v: .4 } } });
   // the Mormo: a tritone away, slow, almost silent between the strokes of the big drum
   S.b_mormo = vary(S.b_undead, { tr: 6, bpm: 72, rev: 1.5, ch: {
-    0: { cut: 1600, vib: 2, v: .11, m: 'r:16 Gb5:12 r:4 r:16 F5:8 Eb5:8 r:16 Gb5:12 F5:4 B4:16 r:16' },
+    0: { cut: 1600, vib: 2, v: .11, m: 'r:16 G5:12 r:4 r:16 F5:8 Eb5:8 r:16 G5:12 F5:4 B4:16 r:16' },
     4: { d: 'b...........k...'.repeat(8), v: .55 } } });
   // mimics: the march turned sly, a plucked staccato lead and clappers
   S.b_mimic = vary(S.b_stone, { tr: 1, bpm: 118, ch: {
@@ -452,10 +452,10 @@ export const SONGS = {
   town: TOWN,
   danger: DANGER,
   underworld: { bpm: 54, rev: 1.9, ch: [
-    { w: 'pad', v: .07, cut: 500, att: 3, rel: 3, m: 'D2+A2:64 D2+Ab2:64 D2+A2:64 C#2+G#2:64' },
-    { w: 'choir', v: .03, att: 2, rel: 2, m: 'r:32 F3+Bb3:32 r:32 F3+B3:32 r:32 E3+Bb3:32 r:32 F3+A3:32' },
-    { w: 'kith', v: .5, ring: 2.5, sub: .2, m: 'D2:16 r:16 Eb2:8 r:24 D2:16 r:48 D2:16 r:16 Ab1:8 r:24 G1:16 r:48' },
-    { w: 'aulos', v: .1, cut: 1400, vib: 1.4, m: 'r:64 F4:12 Eb4:4 D4:16 r:32 r:64 Ab4:12 G4:4 F4:8 Eb4:8 D4:32' },
+    { w: 'pad', v: .07, cut: 500, att: 3, rel: 3, m: 'D2+A2:64 Bb1+F2:64 D2+A2:64 A1+E2:64' }, // round 22: consonant (was D-Ab, C#-G#)
+    { w: 'choir', v: .03, att: 2, rel: 2, m: 'r:32 F3+A3:32 r:32 F3+Bb3:32 r:32 F3+A3:32 r:32 E3+A3:32' },
+    { w: 'kith', v: .5, ring: 2.5, sub: .2, m: 'D2:16 r:16 F2:8 r:24 Bb1:16 r:48 D2:16 r:16 A1:8 r:24 A1:16 r:48' },
+    { w: 'aulos', v: .1, cut: 1400, vib: 1.4, m: 'r:64 F4:12 E4:4 D4:16 r:32 r:64 A4:12 G4:4 F4:8 E4:8 D4:32' },
     { d: hits(256, { 0: 'b', 128: 'b', 224: 'c' }), v: .5 },
   ] },
   underworld_metal: UNDERMETAL,
@@ -467,8 +467,9 @@ export const SONGS = {
 const LEGACY = new Set(['pulse12', 'pulse25', 'pulse50', 'triangle', 'saw']);
 // round 15 (gentler music): low-pass per music channel kind (Hz), and drum levels by key (jingles, cymbals and tek pulled back most)
 // round 19 (Roy: still too harsh): lower again, and the jingles, cymbals, tambourine and tek pulled back further
-const SOFT_LP = { lyre: 3600, kith: 2500, drum: 4200 };
-const DRUM_SOFT = { k: .85, b: .85, s: .6, h: .5, t: .5, c: .45, r: .6 };
+// round 22 (Roy: still not pleasant enough): lower again, the jingles, cymbals, tambourine and clappers well back
+const SOFT_LP = { lyre: 3000, kith: 2200, drum: 3300 };
+const DRUM_SOFT = { k: .82, b: .8, s: .45, h: .32, t: .32, c: .3, r: .42 };
 function prepSong(s) {
   s.len = 0;
   for (const c of s.ch) {
@@ -537,7 +538,7 @@ function renderPluck(midi, kind) {
   const L = Math.max(2, Math.ceil(24000 / f - D)), sr = Math.round(f * (L + D));
   const T60 = kind === 'kith' ? clamp(4.6 - (midi - 36) * .07, 1.4, 4.6) : clamp(3.4 - (midi - 52) * .06, .8, 3.2);
   const dur = Math.min(T60 * .8, 3.2), N = Math.ceil(dur * sr), y = new Float32Array(N);
-  const bright = kind === 'kith' ? .28 : .5, P = L + 2;
+  const bright = kind === 'kith' ? .25 : .4, P = L + 2; // round 22: a softer finger (was .28 / .5)
   const ex = new Float32Array(P); let lp = 0;
   for (let i = 0; i < P; i++) { lp += bright * (nz() - lp); ex[i] = lp; }
   const pp = Math.max(1, Math.round(P * (kind === 'kith' ? .18 : .13)));
@@ -548,7 +549,7 @@ function renderPluck(midi, kind) {
   if (three) for (let n = P; n < N; n++) y[n] = g * (.25 * y[n - L] + .5 * y[n - L - 1] + .25 * y[n - L - 2]);
   else for (let n = P; n < N; n++) y[n] = g * .5 * (y[n - L] + y[n - L - 1]);
   // body: DC block, wooden warmth, gut-string presence, soften the top
-  const hp = BQ('hp', 55, .7, sr), b1 = BQ('pk', 230, 1.1, sr, 3.5), b2 = BQ('pk', 2600, 1.4, sr, kind === 'kith' ? 0 : 2), l2 = BQ('lp', 7000, .7, sr);
+  const hp = BQ('hp', 55, .7, sr), b1 = BQ('pk', 230, 1.1, sr, 3.5), b2 = BQ('pk', 2600, 1.4, sr, kind === 'kith' ? -1 : .5), l2 = BQ('lp', 5800, .7, sr);
   for (let i = 0; i < N; i++) y[i] = l2.run(b2.run(b1.run(hp.run(y[i]))));
   fadeOut(y, sr, .04);
   return { data: normalize(y, .85 * (midi > 76 ? Math.max(.6, 1 - (midi - 76) * .02) : 1)), sr };
@@ -564,8 +565,9 @@ function renderDrum(k, sr) {
       y[i] = Math.sin(ph) * Math.exp(-t / (big ? .38 : .17)) + Math.sin(ph * (big ? 1.5 : 1.59)) * Math.exp(-t / (big ? .12 : .06)) * .3 + lp.run(nz()) * Math.exp(-t / (big ? .02 : .012)) * .5;
     }
   } else if (k === 's') {
-    const hp = BQ('hp', 2000, .7, sr), bp = BQ('bp', 2400, 1.2, sr);
-    for (let i = 0; i < N; i++) { const t = i / sr; y[i] = hp.run(nz()) * Math.exp(-t / .006) * .6 + (Math.sin(2 * Math.PI * 380 * t) * .6 + Math.sin(2 * Math.PI * 630 * t) * .4) * Math.exp(-t / .035) + bp.run(nz()) * Math.exp(-t / .025) * 1.4; }
+    const hp = BQ('hp', 2000, .7, sr), bp = BQ('bp', 1700, 1.2, sr);
+    // round 22: the tek is more skin than snare now (the noise was 0.6 + 1.4, a hiss that cut through everything)
+    for (let i = 0; i < N; i++) { const t = i / sr; y[i] = hp.run(nz()) * Math.exp(-t / .004) * .25 + (Math.sin(2 * Math.PI * 360 * t) * .7 + Math.sin(2 * Math.PI * 610 * t) * .4) * Math.exp(-t / .04) + bp.run(nz()) * Math.exp(-t / .02) * .7; }
   } else if (k === 'h' || k === 't') {
     const open = k === 't', parts = [5300, 6720, 7900, 9250, 10600].filter((f) => f < sr * .45).map((f) => [f * rnd(.98, 1.02), rnd(0, 6)]);
     const ons = open ? [0, .01, .022, .05, .09] : [0, .007, .016], dec = open ? .11 : .035, bp = BQ('bp', 7000, 1.5, sr), sl = BQ('bp', 450, 1.5, sr);
@@ -629,6 +631,77 @@ function renderImpact(surface, sr, hoof, hi) {
     case 'water': burst(0, 'bp', 800, .8, .1, 1, .006); burst(.01, 'hp', 2500, .7, .12, .4, .01); for (let i = 0; i < 3; i++) bloop(rnd(.04, .2), rnd(350, 900), rnd(.025, .045), .25); break;
     default: burst(0, 'lp', 300, .8, .035, 1, .002); ring(0, 85, .05, .6); grains(6, 0, .06, 1100, .9, .008, .45); // dirt
   }
+  fadeOut(y, sr, .02);
+  return normalize(y, .9);
+}
+
+// round 22 (Roy: a walking / running sound for every kind of ground): V's footsteps. A walking step is a heel strike
+// and a softer toe roll 50-75 ms later; a running step lands harder on the forefoot and kicks the ground up behind it
+// (the spray: grass swish, gravel scatter, sand hiss, a splash). Four variants per surface and gait, rendered on first use.
+const STEP_DUR = { water: .45, wade: .6, mud: .38, snow: .3, sand: .28, leaves: .26, gravel: .26, ice: .26, cave: .24, marble: .24, wood: .24, floor: .22, grass: .22, dirt: .2, stone: .18, rug: .16 };
+function renderStep(surface, sr, run) {
+  const dur = (STEP_DUR[surface] || .2) + (run ? .04 : .07), N = Math.ceil(dur * sr), y = new Float32Array(N), k = rnd(.9, 1.1);
+  const grains = (count, t0, t1, f, q, dec, amp) => {
+    const bq = BQ('bp', f * k, q, sr), env = new Float32Array(N);
+    for (let g = 0; g < count; g++) { const st = Math.floor(rnd(t0, t1) * sr), a = amp * rnd(.4, 1), d = dec * rnd(.6, 1.4) * sr; for (let i = st; i < N && i < st + d * 6; i++) env[i] += a * Math.exp(-(i - st) / d); }
+    for (let i = 0; i < N; i++) y[i] += bq.run(nz()) * env[i];
+  };
+  const burst = (t0, type, f, q, dec, amp, att = .001) => {
+    const bq = BQ(type, f * k, q, sr), st = Math.floor(t0 * sr), A = Math.max(1, att * sr), D = dec * sr;
+    for (let i = st; i < N; i++) { const u = i - st; y[i] += bq.run(nz()) * (u < A ? u / A : Math.exp(-(u - A) / D)) * amp; }
+  };
+  const ring = (t0, f, dec, amp) => { const st = Math.floor(t0 * sr); for (let i = st; i < N; i++) { const u = (i - st) / sr; y[i] += Math.sin(2 * Math.PI * f * k * u) * Math.exp(-u / dec) * amp * Math.min(1, u * sr / 8); } };
+  const bloop = (t0, f0, d, amp, up = .9) => { const st = Math.floor(t0 * sr), L = Math.floor(d * sr); let ph = 0; for (let j = 0; j < L && st + j < N; j++) { const u = j / L; ph += 2 * Math.PI * f0 * (1 + up * u) / sr; y[st + j] += Math.sin(ph) * Math.min(1, u * 12) * Math.exp(-u * 3.5) * amp; } };
+  // [the impact (t0, amp), the spray kicked up when running (t0, amp)]
+  const S = {
+    grass: [(t, a) => { burst(t, 'lp', 260, .7, .025, .5 * a, .004); grains(5, t, t + .07, 3800, .8, .009, .7 * a); grains(3, t + .01, t + .09, 1800, 1, .006, .35 * a); },
+      (t, a) => grains(9, t, t + .13, 4300, .8, .01, .55 * a)],
+    leaves: [(t, a) => { burst(t, 'lp', 240, .7, .02, .45 * a, .004); grains(14, t, t + .09, 3000, 1.2, .003, .8 * a); grains(6, t, t + .08, 5200, 1, .002, .45 * a); },
+      (t, a) => { grains(12, t, t + .15, 3600, 1.1, .003, .5 * a); grains(5, t + .02, t + .15, 1900, 1, .006, .3 * a); }],
+    dirt: [(t, a) => { burst(t, 'lp', 320, .7, .022, .9 * a, .002); grains(6, t, t + .05, 1100, .9, .007, .6 * a); grains(4, t + .005, t + .06, 2600, 1, .004, .35 * a); },
+      (t, a) => grains(7, t, t + .1, 1600, .9, .006, .35 * a)],
+    gravel: [(t, a) => { burst(t, 'lp', 300, .7, .02, .7 * a, .002); grains(16, t, t + .07, 2400, 1.5, .003, .75 * a); grains(8, t, t + .06, 4200, 1.2, .002, .45 * a); },
+      (t, a) => { grains(15, t + .01, t + .14, 2800, 1.3, .003, .5 * a); grains(5, t + .02, t + .15, 1500, 1.2, .004, .3 * a); }],
+    mud: [(t, a) => { burst(t, 'lp', 220, .7, .035, .9 * a, .006); bloop(t + .012, rnd(170, 240), .06, .5 * a, .5); burst(t + .004, 'bp', 700, 1.2, .03, .4 * a, .01); },
+      (t, a) => { bloop(t + .07, rnd(280, 400), .05, .4 * a); burst(t + .07, 'bp', 1200, 1.4, .025, .25 * a, .008); }],
+    sand: [(t, a) => { burst(t, 'bp', 2300, .6, .05, .9 * a, .015); grains(6, t + .005, t + .09, 1500, .8, .01, .4 * a); burst(t, 'lp', 200, .7, .02, .3 * a, .005); },
+      (t, a) => { burst(t + .01, 'bp', 3000, .6, .06, .5 * a, .02); grains(8, t + .01, t + .14, 2200, .8, .008, .3 * a); }],
+    stone: [(t, a) => { burst(t, 'hp', 2200, .7, .004, .8 * a); burst(t, 'lp', 700, .8, .014, .9 * a); grains(2, t + .004, t + .03, 3200, 1.2, .003, .3 * a); },
+      (t, a) => { grains(4, t, t + .06, 2600, 1.4, .002, .3 * a); burst(t + .005, 'hp', 3500, .7, .03, .15 * a, .01); }],
+    cave: [(t, a) => { burst(t, 'hp', 1900, .7, .004, .6 * a); burst(t, 'lp', 600, .8, .016, .9 * a); grains(5, t + .004, t + .05, 1800, 1.3, .003, .35 * a); },
+      (t, a) => { grains(6, t, t + .1, 2300, 1.4, .002, .3 * a); ring(t + rnd(.04, .1), rnd(2200, 3000), .02, .12 * a); }], // a pebble skitters off
+    marble: [(t, a) => { burst(t, 'hp', 3000, .7, .003, .7 * a); ring(t, 2350, .035, .25 * a); ring(t, 3900, .02, .12 * a); burst(t, 'lp', 520, .8, .012, .7 * a); },
+      (t, a) => { burst(t + .01, 'hp', 4000, .7, .04, .2 * a, .01); ring(t + .01, 2350, .03, .1 * a); }],
+    wood: [(t, a) => { burst(t, 'hp', 1800, .7, .003, .5 * a); ring(t, 210, .045, .7 * a); ring(t, 520, .025, .35 * a); burst(t, 'lp', 400, .8, .015, .5 * a); },
+      (t, a) => { ring(t + .005, 175, .06, .3 * a); burst(t, 'hp', 1800, .7, .003, .2 * a); }], // the boards boom
+    floor: [(t, a) => { burst(t, 'hp', 1600, .7, .003, .4 * a); ring(t, 160, .05, .6 * a); ring(t, 390, .03, .3 * a); burst(t, 'lp', 350, .8, .015, .45 * a); },
+      (t, a) => { ring(t + .01, 140, .05, .25 * a); burst(t, 'hp', 2400, .7, .02, .1 * a, .005); }],
+    rug: [(t, a) => { burst(t, 'lp', 200, .7, .03, .7 * a, .005); grains(4, t, t + .05, 900, .8, .01, .2 * a); }, (t, a) => burst(t, 'lp', 500, .7, .03, .2 * a, .005)],
+    snow: [(t, a) => { grains(18, t, t + .13, 3200, 1, .006, .55 * a); grains(8, t, t + .1, 1500, 1, .008, .35 * a); burst(t, 'lp', 220, .7, .03, .5 * a, .006); },
+      (t, a) => { grains(14, t, t + .12, 2600, 1, .006, .45 * a); burst(t + .01, 'hp', 3000, .7, .05, .15 * a, .01); }],
+    ice: [(t, a) => { burst(t, 'hp', 3200, .7, .002, .7 * a); ring(t, 3100, .02, .15 * a); ring(t, 5200, .012, .08 * a); burst(t, 'lp', 500, .8, .01, .5 * a); },
+      (t, a) => burst(t + .01, 'bp', 2500, 2, .07, .3 * a, .02)], // the sole skids
+    water: [(t, a) => { burst(t, 'bp', 900, .8, .06, .9 * a, .008); burst(t + .01, 'hp', 2500, .7, .08, .35 * a, .01); bloop(t + rnd(.03, .1), rnd(400, 700), .035, .3 * a); bloop(t + rnd(.08, .18), rnd(500, 900), .03, .22 * a); },
+      (t, a) => { burst(t + .02, 'hp', 2500, .7, .1, .45 * a, .01); bloop(t + rnd(.1, .2), rnd(450, 800), .03, .25 * a); bloop(t + rnd(.15, .28), rnd(600, 1000), .025, .2 * a); }],
+    wade: [(t, a) => { burst(t, 'bp', 600, .7, .12, 1 * a, .02); burst(t, 'lp', 300, .7, .1, .6 * a, .03); burst(t + .03, 'hp', 2200, .7, .15, .3 * a, .02); for (let i = 0; i < 3; i++) bloop(t + rnd(.08, .35), rnd(300, 800), rnd(.025, .045), .25 * a); },
+      (t, a) => { burst(t + .05, 'hp', 2000, .7, .18, .4 * a, .03); for (let i = 0; i < 3; i++) bloop(t + rnd(.15, .45), rnd(500, 1000), .03, .2 * a); }],
+  };
+  const [hit, spray] = S[surface] || S.dirt;
+  if (run) { hit(0, 1.15); spray(.008, 1); }
+  else { hit(0, 1); hit(rnd(.05, .075), .38); } // heel, then toe
+  fadeOut(y, sr, .025);
+  return normalize(y, .9);
+}
+
+// a loaded, heavy step's low thud and an armour harness's clink (layered over a step)
+function renderThump(sr) {
+  const N = Math.ceil(.16 * sr), y = new Float32Array(N), f0 = rnd(70, 90); let ph = 0;
+  for (let i = 0; i < N; i++) { const t = i / sr; ph += 2 * Math.PI * (f0 * (.6 + .4 * Math.exp(-t / .03))) / sr; y[i] = Math.sin(ph) * Math.exp(-t / .045) * Math.min(1, i / 30); }
+  return normalize(y, .9);
+}
+function renderClink(sr) {
+  const N = Math.ceil(.18 * sr), y = new Float32Array(N), P = [[rnd(2400, 2900), .5], [rnd(3900, 4500), .3], [rnd(5600, 6400), .2]];
+  for (const o of [0, rnd(.012, .03), rnd(.04, .07)]) { const st = Math.floor(o * sr), a = rnd(.4, 1); for (let i = st; i < N; i++) { const u = (i - st) / sr; let m = 0; for (const [f, g] of P) m += Math.sin(2 * Math.PI * f * u) * g; y[i] += m * a * Math.exp(-u / .025); } }
   fadeOut(y, sr, .02);
   return normalize(y, .9);
 }
@@ -739,6 +812,68 @@ function hitCore(A, t, o, k, vm = 1) {
   if (o.el && ELEM[o.el]) ELEM[o.el](A, t + .01, .9 * vm);
   if (o.heavy) A.tone(t, { fc: [[0, 80], [.2, 38]], a: .002, d: .22, v: .35 * vm });
 }
+// ---- round 22 (Roy: the weapons sound wrong. Metal must sound like metal, a big weapon push a stronger rush of air,
+// a wooden one sound like wood). A weapon's voice is {wm: material, ws: size}: from W.sound {mat, size} (or W.mat /
+// W.size) when the weapon data gives one, else the table below, else guessed from its id and style. V's swings (wh_*)
+// and blows (hit_*) take it from opts.w (a weapon, or a {wm, ws}), else from the last audio.setWeapon(W).
+export const WEAPON_MATS = ['iron', 'bronze', 'wood', 'stone', 'bone', 'crystal'];
+export const WEAPON_SIZES = ['small', 'medium', 'large', 'huge'];
+const WVOICE = {
+  village_spear: ['bronze', 'large'], village_blade: ['iron', 'medium'], bronze_kopis: ['bronze', 'medium'], olive_club: ['wood', 'medium'], hoplite_dory: ['iron', 'medium'],
+  harbor_daggers: ['iron', 'small'], minoan_labrys: ['bronze', 'medium'], cyclops_maul: ['stone', 'huge'], amazon_sagaris: ['iron', 'small'], hermes_blades: ['iron', 'small'],
+  perseus_harpe: ['iron', 'medium'], asterion_axe: ['bronze', 'large'], poseidon_trident: ['bronze', 'medium'], medusa_fangs: ['bone', 'small'], athena_xiphos: ['iron', 'medium'],
+  hephaestus_hammer: ['iron', 'huge'], hades_axe: ['iron', 'large'], erinyes_sickles: ['iron', 'small'], keraunos: ['crystal', 'large'], ares_warbringer: ['iron', 'huge'],
+  kronos_scythe: ['iron', 'large'], sun_and_moon: ['iron', 'small'], keres_scythe: ['iron', 'large'], tide_trident: ['bronze', 'medium'],
+};
+const STYLE_SIZE = { dual: 'small', blade: 'medium', spear: 'medium', polearm: 'large', twohand: 'large' };
+const WMAT_ALIAS = { metal: 'iron', steel: 'iron', adamant: 'iron', dragon: 'iron', gold: 'bronze', copper: 'bronze', brass: 'bronze', timber: 'wood', oak: 'wood', rock: 'stone', obsidian: 'stone', glass: 'crystal', ice: 'crystal', ivory: 'bone', horn: 'bone', tooth: 'bone' };
+export function weaponVoice(W) {
+  if (!W) return { wm: 'iron', ws: 'medium' };
+  if (W.wm) return { wm: WMAT_ALIAS[W.wm] || (WEAPON_MATS.includes(W.wm) ? W.wm : 'iron'), ws: WEAPON_SIZES.includes(W.ws) ? W.ws : 'medium' };
+  const id = String(W.id || ''), t = WVOICE[id] || WVOICE[W.base];
+  let wm = (W.sound && W.sound.mat) || W.mat || (t && t[0]), ws = (W.sound && W.sound.size) || W.size || (t && t[1]);
+  if (!wm) wm = /club|staff|wood|stick|oak|olive|branch|cudgel/.test(id) ? 'wood' : /maul|stone|rock|boulder|obsidian/.test(id) ? 'stone' : /bone|fang|tooth|tusk|claw/.test(id) ? 'bone'
+    : /crystal|glass|ice/.test(id) ? 'crystal' : /bronze|labrys|kopis|trident/.test(id) ? 'bronze' : 'iron';
+  if (!ws) ws = /maul|hammer|great|warbringer|colossal|titan/.test(id) ? 'huge' : /dagger|knife|fang|sickle|claw/.test(id) ? 'small' : STYLE_SIZE[W.style] || 'medium';
+  return { wm: WMAT_ALIAS[wm] || (WEAPON_MATS.includes(wm) ? wm : 'iron'), ws: WEAPON_SIZES.includes(ws) ? ws : 'medium' };
+}
+const WSZ = { small: .8, medium: 1, large: 1.25, huge: 1.55 };
+// the swing: what the weapon adds to the rush of air (d: the whoosh's length). Metal sings a faint "shing", bronze a
+// warmer one, wood is a hollow rough whump with a creak of the grip, stone a heavy low push, bone a dry rattle, crystal a chime
+const WSWING = {
+  iron(A, t, d, k, z) { A.metal(t + d * .35, 3600 * k / Math.pow(z, .3), [1, 1.5, 2.13], [.4, .25, .15], [.2 * z, .14 * z, .09 * z], .022); A.nz(t + d * .25, { type: 'highpass', f: 6200, a: d * .15, d: d * .3, v: .07 }); },
+  bronze(A, t, d, k, z) { A.metal(t + d * .35, 2500 * k / Math.pow(z, .3), [1, 1.58, 2.3], [.4, .25, .15], [.22 * z, .15 * z, .1 * z], .02); },
+  wood(A, t, d, k, z) { A.nz(t, { buf: 'pink', type: 'bandpass', q: .9, fc: [[0, 260 / z], [d * .45, 720 / z], [d, 270 / z]], a: d * .4, d: d * .6, v: .3 }); A.crinkle(t, .05, .07, 1100, 1.2, .01, .02); },
+  stone(A, t, d) { A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 200], [d * .45, 650], [d, 200]], a: d * .4, d: d * .6, v: .45 }); },
+  bone(A, t, d) { A.crk(t + d * .2, d * .4, 60, .05, 3000); },
+  crystal(A, t, d) { A.tone(t + d * .2, { fc: [[0, 2637], [d, 2960]], a: d * .3, d: d * .6, v: .016 }); A.tone(t + d * .25, { f: 3951, a: d * .3, d: d * .5, v: .009 }); },
+};
+// a big weapon shoves a column of air: a low pink rush and a sub-thump under the whoosh (none for small and medium ones)
+function airPush(A, t, d, z) {
+  if (z <= 1) return;
+  A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 170], [d * .45, 640], [d, 190]], a: d * .42, d: d * .6, v: .55 * (z - 1) });
+  A.tone(t + .02, { fc: [[0, 88], [d * .8, 44]], a: d * .35, d: d * .5, v: .32 * (z - 1) });
+}
+// the blow: what the weapon itself sounds like on the body (the body's own sound is hitCore's)
+const WHIT = {
+  iron(A, t, v, k, z) { A.nz(t, { type: 'highpass', fc: [[0, 6500 * k], [.05, 2600 * k]], d: .05, v: .4 * v }); A.metal(t + .003, 3400 * k / Math.pow(z, .4), [1, 1.47, 2.09, 2.76], [.5, .3, .2, .12], [.15 * z, .1 * z, .075 * z, .05 * z], .065 * v); },
+  bronze(A, t, v, k, z) { A.nz(t, { type: 'bandpass', f: 3200 * k, q: 1.2, d: .04, v: .32 * v }); A.metal(t + .003, 2300 * k / Math.pow(z, .4), [1, 1.58, 2.24, 2.92], [.5, .32, .2, .12], [.2 * z, .14 * z, .1 * z, .07 * z], .065 * v); },
+  wood(A, t, v, k, z) { A.tone(t, { fc: [[0, 560 * k / z], [.05, 420 * k / z]], a: .001, d: .07, v: .38 * v }); A.tone(t + .002, { f: 1250 * k / z, a: .001, d: .035, v: .14 * v }); A.nz(t, { type: 'bandpass', f: 1000 * k / z, q: 2.2, d: .04, v: .45 * v }); A.nz(t, { type: 'lowpass', f: 600, d: .05, v: .3 * v }); },
+  stone(A, t, v, k) { A.nz(t, { type: 'lowpass', f: 650 * k, d: .14, v: .55 * v }); A.tone(t, { fc: [[0, 105 * k], [.14, 45]], d: .16, v: .45 * v }); A.crk(t + .004, .16, [180, 30], .25 * v, 1700, 'bandpass', .9); },
+  bone(A, t, v, k) { A.nz(t, { type: 'bandpass', f: 2600 * k, q: 4, d: .025, v: .45 * v }); A.nz(t + .01, { type: 'bandpass', f: 1500 * k, q: 4, d: .025, v: .3 * v }); A.crk(t + .005, .06, 160, .18 * v, 2800); },
+  crystal(A, t, v, k) { A.nz(t, { type: 'highpass', f: 5000, d: .02, v: .3 * v }); A.metal(t, 2200 * k, [1, 2.76, 5.4], [.5, .35, .2], [.45, .3, .2], .04 * v); },
+};
+function wHit(A, t, o, k, v = 1) {
+  const z = WSZ[o.ws] || 1; (WHIT[o.wm] || WHIT.iron)(A, t, v, k, z);
+  if (z > 1) A.tone(t, { fc: [[0, 120 / z], [.18 * z, 38]], a: .002, d: .16 * z, v: .3 * (z - 1) * v }); // the weight behind it
+}
+// the shared body of every V swing: a whoosh sized to the weapon, the big ones' air push, the material's layer
+function wSwing(A, t, o, k, { f, dur, q, v, pan }) {
+  const z = WSZ[o.ws] || 1, fz = 1 / Math.pow(z, .8), d = dur * Math.pow(z, .7), wood = o.wm === 'wood' || o.wm === 'stone';
+  whoosh(A, t, { f: f.map((x) => x * fz * (wood ? .85 : 1)), dur: d, q: q * (wood ? .7 : o.wm === 'bone' ? 1.2 : 1), v: v * (.85 + .15 * z), pan });
+  airPush(A, t, d, z); (WSWING[o.wm] || WSWING.iron)(A, t, d, k, z);
+  return d;
+}
 
 // ---------------- sound effects ----------------
 // Each entry: f(A, t, opts) builds nodes on A (engine) starting at t; rv = reverb send, duck = [level, secs].
@@ -807,7 +942,102 @@ const SFX = {
   inv_open: { rv: .1, f(A, t) { A.crinkle(t, .3, .7, 1100, .9, .014, .03); A.metal(t + .12, 2900, [1, 1.41], [.6, .3], [.08, .06], .08); A.metal(t + .19, 3300, [1, 1.41], [.6, .3], [.08, .06], .06); } },
   inv_close: { rv: .1, f(A, t) { A.crinkle(t, .2, .6, 1000, .9, .014, .03); A.nz(t + .16, { type: 'lowpass', f: 350, d: .06, v: .4 }); A.metal(t + .05, 3100, [1, 1.41], [.6, .3], [.08, .06], .06); } },
   bell: { rv: .7, f(A, t) { A.metal(t, 330, [.5, 1, 1.19, 1.5, 2, 2.5, 3, 4.2], [.3, .45, .3, .2, .4, .15, .1, .06], [3.5, 2.8, 2.2, 1.8, 1.5, 1, .8, .5], .25); A.nz(t, { type: 'highpass', f: 2000, d: .015, v: .3 }); } },
-  door: { rv: .3, f(A, t) { A.bufp(t, A._tex('creak1'), .55, .75); A.nz(t + .6, { type: 'bandpass', f: 2500, q: 3, d: .02, v: .5 }); A.tone(t + .6, { f: 900, d: .03, v: .15 }); A.nz(t + .62, { type: 'bandpass', f: 180, q: 3, d: .12, v: .5 }); } },
+  // round 22 (Roy: the doors don't sound good, and each kind of door needs its own sound): door_<kind>, opts.open
+  // (default true; false = it shuts). audio.door(kind, open) picks one; 'door' alone (opts.kind) stays for old callers.
+  door: { rv: .3, f(A, t, o) { SFX['door_' + doorKind(o.kind)].f(A, t, o); } },
+  // a wooden house door: the latch lifts, the hinges creak, air moves; shut: a short creak, the wooden thud, the latch drops
+  door_house: { rv: .25, f(A, t, o) {
+    const latch = (x, v = 1) => { A.nz(x, { type: 'bandpass', f: 2600, q: 4, d: .015, v: .4 * v }); A.metal(x, 2900 * rnd(.95, 1.05), [1, 1.6], [.5, .3], [.04, .03], .045 * v); };
+    if (o.open !== false) {
+      latch(t); A.nz(t + .055, { type: 'bandpass', f: 1800, q: 4, d: .012, v: .25 });
+      A.bufp(t + .1, A._tex('creak0'), .3, rnd(.85, 1.05)); A.nz(t + .12, { buf: 'pink', type: 'lowpass', f: 500, a: .25, d: .35, v: .12 });
+    } else {
+      A.bufp(t, A._tex('creak1'), .2, 1.25); A.nz(t, { buf: 'pink', type: 'lowpass', f: 450, a: .12, d: .15, v: .14 });
+      A.tone(t + .3, { fc: [[0, 120], [.12, 70]], a: .002, d: .14, v: .5 }); A.nz(t + .3, { type: 'bandpass', f: 240, q: 1.4, d: .1, v: .55 }); A.nz(t + .3, { type: 'bandpass', f: 1100, q: 2, d: .03, v: .25 });
+      latch(t + .34, .8);
+    }
+  } },
+  // a temple's bronze double doors: a slow deep groan, the bronze humming in its frame, a scrape over the stone floor and
+  // a boom where they come to rest; shut: the groan, then the great boom
+  door_temple: { rv: .6, f(A, t, o) {
+    const boom = (x, v) => { A.tone(x, { fc: [[0, 75], [.6, 38]], a: .003, d: .7, v: .5 * v }); A.metal(x, 140 * rnd(.97, 1.03), [1, 2.4, 3.9], [.5, .3, .2], [1.2, .9, .6], .07 * v); A.nz(x, { type: 'lowpass', f: 420, d: .3, v: .45 * v }); };
+    if (o.open !== false) {
+      A.bufp(t, A._tex('creak2'), .4, .45); A.bufp(t + .18, A._tex('creak0'), .26, .55);
+      A.metal(t + .05, 160, [1, 2.32, 3.7, 4.9, 6.1], [.5, .35, .25, .18, .1], [1.8, 1.4, 1.1, .8, .6], .05);
+      const r = A.nz(t + .1, { buf: 'brown', type: 'bandpass', f: 320, q: 1, a: .3, h: .6, d: .5, v: .35 }); A.wobble(r.g2, t + .1, 1.2, .08, .06);
+      boom(t + 1.25, .7);
+    } else {
+      A.bufp(t, A._tex('creak2'), .32, .55);
+      const r = A.nz(t, { buf: 'brown', type: 'bandpass', f: 300, q: 1, a: .2, h: .3, d: .3, v: .3 }); A.wobble(r.g2, t, .7, .08, .06);
+      boom(t + .7, 1); A.crk(t + .72, .5, [80, 8], .1, 2000);
+    }
+  } },
+  // a big gate (wood strapped with iron: town, fort, arena gateways): two creaking leaves, the strapping and chain rattling,
+  // the beams rolling; it stops with a thud. Shut: a slam, then the iron bolt
+  door_gate: { rv: .45, f(A, t, o) {
+    if (o.open !== false) {
+      A.bufp(t, A._tex('creak1'), .32, .62); A.bufp(t + .12, A._tex('creak2'), .26, .7);
+      A.crinkle(t + .05, .8, .14, 3200, 3, .02, .05);
+      const r = A.nz(t, { buf: 'brown', type: 'bandpass', f: 200, q: 1, a: .25, h: .5, d: .4, v: .3 }); A.wobble(r.g2, t, 1, .08, .06);
+      A.tone(t + 1.1, { fc: [[0, 90], [.2, 55]], a: .003, d: .25, v: .45 }); A.nz(t + 1.1, { type: 'bandpass', f: 300, q: 1.3, d: .15, v: .45 });
+    } else {
+      A.bufp(t, A._tex('creak1'), .26, .8);
+      const x = t + .45; A.tone(x, { fc: [[0, 100], [.35, 45]], a: .002, d: .4, v: .7 }); A.nz(x, { type: 'bandpass', f: 260, q: 1.2, d: .25, v: .7 }); A.nz(x, { type: 'bandpass', f: 1200, q: 2, d: .05, v: .35 });
+      A.metal(x + .17, 900, [1, 2.1, 3.3], [.5, .3, .2], [.3, .2, .12], .1); A.nz(x + .17, { type: 'highpass', f: 3000, d: .02, v: .3 });
+    }
+  } },
+  // a stone slab (tombs, vaults, sealed doors of old): a gritty grinding slide with a low rumble, a heavy clunk at the end
+  door_stone: { rv: .5, f(A, t, o) {
+    const L = o.open !== false ? 1.4 : .7;
+    const r = A.nz(t, { buf: 'brown', type: 'lowpass', f: 380, a: .15, h: L - .3, d: .35, v: .28 }); A.wobble(r.g2, t, L + .1, .06, .04);
+    A.crk(t, L, 90, .13, 1500, 'bandpass', 1.2); A.nz(t, { type: 'bandpass', f: 900, q: 1.5, a: .15, h: L - .3, d: .3, v: .1 });
+    A.tone(t, { f: 48, a: .2, h: L - .4, d: .4, v: .12 });
+    const x = t + L + .05; A.tone(x, { fc: [[0, 85], [.3, 42]], a: .002, d: .35, v: o.open !== false ? .45 : .6 }); A.nz(x, { type: 'lowpass', f: 600, d: .2, v: .5 }); A.crk(x, .45, [60, 5], .12, 2200);
+  } },
+  // iron bars / a portcullis: raised on a ratcheting chain (clicks and a hum of links); dropped: a rattle and the iron slam
+  door_bars: { rv: .4, f(A, t, o) {
+    if (o.open !== false) {
+      for (let i = 0; i < 14; i++) { const x = t + i * .075 + rnd(0, .01); A.metal(x, rnd(1900, 2300), [1, 1.5], [.5, .3], [.04, .03], .045); A.nz(x, { type: 'highpass', f: 3000, d: .008, v: .12 }); }
+      A.crinkle(t, 1.1, .12, 2600, 2, .015, .04); A.tone(t, { f: 110, a: .2, h: .7, d: .3, v: .06, filt: ['lowpass', 400, .7] });
+    } else {
+      A.crinkle(t, .35, .2, 2800, 2, .01, .02);
+      const x = t + .35; A.metal(x, 210, [1, 1.83, 2.76, 3.9, 5.3], [.5, .4, .3, .2, .1], [.9, .7, .5, .35, .25], .13);
+      A.tone(x, { fc: [[0, 70], [.5, 35]], a: .002, d: .5, v: .55 }); A.nz(x, { type: 'lowpass', f: 1500, d: .08, v: .5 }); A.crk(x + .02, .3, [200, 20], .12, 3000);
+    }
+  } },
+  // heavy iron doors (the gate of the underworld): a rusty hinge squeal over a huge iron body humming, a clang at the stop
+  door_iron: { rv: .55, f(A, t, o) {
+    const op = o.open !== false, L = op ? 1.2 : .6;
+    A.tone(t, { w: 'sawtooth', fc: [[0, 620], [L * .45, 760], [L, 690]], a: .08, h: L * .6, d: .25, v: .022, filt: ['bandpass', 1400, 4], am: [17, .5] });
+    A.bufp(t + .05, A._tex('creak0'), .25, .9);
+    A.metal(t, 95, [1, 2.7, 4.2, 5.9], [.5, .3, .2, .12], [1.6, 1.1, .8, .5], .05);
+    const x = t + L; A.metal(x, 180, [1, 2.45, 3.6, 5.2], [.5, .35, .2, .12], [1.1, .8, .55, .35], op ? .1 : .14);
+    A.tone(x, { fc: [[0, 80], [.5, 38]], a: .002, d: .55, v: op ? .4 : .6 }); A.nz(x, { type: 'lowpass', f: 900, d: .1, v: .45 });
+  } },
+  // a cave mouth (no door): the air changes (a low rush that swells and settles), pebbles under the boots, a drip within
+  door_cave: { rv: .5, f(A, t, o) {
+    const L = o.open !== false ? 1 : .8;
+    A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 150], [L * .4, 520], [L, 170]], a: L * .4, d: L * .6, v: .45 });
+    A.crk(t + .08, .5, 25, .1, 2500);
+    for (let i = 0; i < 3; i++) A.tone(t + rnd(.1, .5), { f: rnd(2000, 3000), a: .001, d: .02, v: .03 });
+    A.tone(t + rnd(.45, .75), { fc: [[0, 1200], [.04, 2200]], a: .001, d: .05, v: .05 });
+  } },
+  // a lock (a chest, a cell, a door unlocked): the key goes in, turns in two clicks, the bolt slides and clunks home
+  door_lock: { rv: .2, f(A, t, o) {
+    const click = (x, f) => A.metal(x, f, [1, 1.7], [.5, .3], [.05, .03], .06);
+    const clunk = (x) => { A.tone(x, { fc: [[0, 220], [.06, 140]], a: .001, d: .07, v: .3 }); A.metal(x, 900, [1, 2.2], [.5, .3], [.12, .08], .07); };
+    const slide = (x, up) => A.nz(x, { type: 'bandpass', fc: up ? [[0, 1200], [.12, 1800]] : [[0, 1800], [.12, 1200]], q: 2, a: .02, d: .12, v: .28 });
+    A.nz(t, { type: 'bandpass', f: 3000, q: 3, d: .03, v: .18 });
+    if (o.open !== false) { click(t + .12, 2500); click(t + .2, 2250); slide(t + .25, true); clunk(t + .38); }
+    else { slide(t + .08, false); clunk(t + .2); click(t + .3, 2400); }
+  } },
+  // a cart's or chariot's little door / side-board: a latch, a small creak, a wooden knock
+  door_cart: { rv: .1, f(A, t, o) {
+    const latch = (x) => { A.nz(x, { type: 'bandpass', f: 2400, q: 4, d: .012, v: .35 }); A.metal(x, 2700, [1, 1.6], [.5, .3], [.03, .02], .04); };
+    const knock = (x, v) => { A.tone(x, { fc: [[0, 170], [.08, 95]], a: .001, d: .09, v: .42 * v }); A.nz(x, { type: 'bandpass', f: 650, q: 1.5, d: .06, v: .4 * v }); };
+    if (o.open !== false) { latch(t); A.bufp(t + .06, A._tex('creak2'), .14, 1.4); knock(t + .3, .5); }
+    else { A.bufp(t, A._tex('creak1'), .1, 1.5); knock(t + .16, 1); latch(t + .19); }
+  } },
 
   // ----- travel / portals / horse / boat -----
   portal_enter: { rv: .8, f(A, t) {
@@ -979,53 +1209,50 @@ const SFX = {
   } },
   // ===== V's blows: whooshes per weapon style and combo step =====
   // opts: {step: combo index, sp: weapon speed (shorter swing when faster)}
-  wh_blade: { rv: .08, gap: .05, f(A, t, o) {
+  // round 22: every swing goes through wSwing (the weapon's size and material, see weaponVoice); wv: the style whose
+  // default voice is used when no weapon is known
+  wh_blade: { rv: .08, gap: .05, wv: 'blade', f(A, t, o) {
     const k = rnd(.92, 1.08), s = o.step | 0, sp = clamp(o.sp || 1, .6, 2);
     if (s === 2) {
-      whoosh(A, t, { f: [420 * k, 2100 * k, 480 * k], dur: .3 / sp, q: 1.3, v: .8, pan: [.45, -.45] });
+      wSwing(A, t, o, k, { f: [420 * k, 2100 * k, 480 * k], dur: .3 / sp, q: 1.3, v: .8, pan: [.45, -.45] });
       A.tone(t + .03, { fc: [[0, 160], [.22, 70]], a: .03, d: .2, v: .18 });
-      A.metal(t, 3000 * k, [1, 1.5, 2.1], [.5, .3, .2], [.25, .15, .1], .035);
-    } else whoosh(A, t, { f: s ? [760 * k, 3100 * k, 1000 * k] : [600 * k, 2700 * k, 900 * k], dur: (s ? .15 : .17) / sp, q: 1.6, v: .75, pan: s ? [-.35, .35] : [.35, -.35] });
+    } else wSwing(A, t, o, k, { f: s ? [760 * k, 3100 * k, 1000 * k] : [600 * k, 2700 * k, 900 * k], dur: (s ? .15 : .17) / sp, q: 1.6, v: .75, pan: s ? [-.35, .35] : [.35, -.35] });
   } },
-  wh_spear: { rv: .06, gap: .05, f(A, t, o) {
+  wh_spear: { rv: .06, gap: .05, wv: 'spear', f(A, t, o) {
     const k = rnd(.92, 1.08), sp = clamp(o.sp || 1, .6, 2);
     if ((o.step | 0) === 2) {
-      whoosh(A, t, { f: [380 * k, 1900 * k, 420 * k], dur: .3 / sp, q: 1.3, v: .8, pan: [-.4, .4] });
-      A.tone(t + .04, { fc: [[0, 900 * k], [.2, 1300 * k]], a: .05, d: .15, v: .03 });
+      wSwing(A, t, o, k, { f: [380 * k, 1900 * k, 420 * k], dur: .3 / sp, q: 1.3, v: .8, pan: [-.4, .4] });
       A.tone(t + .02, { fc: [[0, 150], [.2, 70]], a: .03, d: .2, v: .16 });
     } else {
-      A.nz(t, { type: 'bandpass', q: 2.6, fc: [[0, 650 * k], [.1 / sp, 3600 * k]], a: .02, h: .03 / sp, d: .07, v: .82 });
-      A.tone(t + .02, { fc: [[0, 1300 * k], [.1, 1850 * k]], a: .02, d: .09, v: .03 });
+      const d = wSwing(A, t, o, k, { f: [650 * k, 3600 * k, 1500 * k], dur: .13 / sp, q: 2.6, v: .8 }); // a thrust: a short rising hiss
       A.tone(t, { fc: [[0, 220], [.1, 90]], a: .01, d: .1, v: .13 });
       A.crinkle(t, .06, .18, 1300, 1.2, .008, .015);
+      if (o.wm !== 'wood') A.tone(t + d * .4, { fc: [[0, 1300 * k], [.1, 1850 * k]], a: .02, d: .09, v: .03 });
     }
   } },
-  wh_twohand: { rv: .12, gap: .08, f(A, t, o) {
-    const k = rnd(.92, 1.06), sp = clamp(o.sp || 1, .5, 2), big = (o.step | 0) === 2, d = (big ? .5 : .4) / sp;
-    whoosh(A, t, { f: big ? [190 * k, 900 * k, 210 * k] : [250 * k, 1100 * k, 270 * k], dur: d, q: 1.2, v: .92, pan: big ? [0, 0] : [.3, -.3] });
-    A.nz(t, { buf: 'pink', type: 'lowpass', f: 520, a: d * .45, d: d * .5, v: .45 });
-    A.tone(t + .03, { fc: [[0, 95], [d * .8, 46]], a: d * .3, d: d * .5, v: big ? .36 : .26 });
+  wh_twohand: { rv: .12, gap: .08, wv: 'twohand', f(A, t, o) {
+    const k = rnd(.92, 1.06), sp = clamp(o.sp || 1, .5, 2), big = (o.step | 0) === 2;
+    const d = wSwing(A, t, o, k, { f: big ? [190 * k, 900 * k, 210 * k] : [250 * k, 1100 * k, 270 * k], dur: (big ? .5 : .4) / sp, q: 1.2, v: .92, pan: big ? [0, 0] : [.3, -.3] });
+    A.tone(t + .03, { fc: [[0, 95], [d * .8, 46]], a: d * .3, d: d * .5, v: big ? .3 : .2 });
     if (big) A.crinkle(t, .12, .3, 900, .9, .012, .03);
   } },
-  wh_polearm: { rv: .08, gap: .05, f(A, t, o) {
+  wh_polearm: { rv: .08, gap: .05, wv: 'polearm', f(A, t, o) {
     const k = rnd(.92, 1.08), sp = clamp(o.sp || 1, .6, 2);
     if ((o.step | 0) === 2) {
-      whoosh(A, t, { f: [330 * k, 1700 * k, 380 * k], dur: .4 / sp, q: 1.2, v: .85, pan: [-.65, .65] });
-      A.tone(t + .03, { fc: [[0, 880 * k], [.18 / sp, 1400 * k], [.38 / sp, 760 * k]], a: .1, h: .1, d: .16, v: .04 });
+      wSwing(A, t, o, k, { f: [330 * k, 1700 * k, 380 * k], dur: .4 / sp, q: 1.2, v: .85, pan: [-.65, .65] });
       A.tone(t + .05, { fc: [[0, 130], [.3, 65]], a: .06, d: .25, v: .2 });
+      if (o.wm !== 'wood') A.tone(t + .03, { fc: [[0, 880 * k], [.18 / sp, 1400 * k], [.38 / sp, 760 * k]], a: .1, h: .1, d: .16, v: .03 }); // the long haft hums
     } else {
-      A.nz(t, { type: 'bandpass', q: 2.2, fc: [[0, 580 * k], [.13 / sp, 3000 * k]], a: .03, h: .03, d: .08, v: .82 });
-      A.tone(t + .02, { fc: [[0, 1600 * k], [.12, 2250 * k]], a: .02, d: .1, v: .035 });
+      wSwing(A, t, o, k, { f: [580 * k, 3000 * k, 1300 * k], dur: .15 / sp, q: 2.2, v: .82 });
       A.tone(t, { fc: [[0, 200], [.12, 85]], a: .01, d: .12, v: .14 });
     }
   } },
-  wh_dual: { rv: .06, gap: .04, f(A, t, o) {
+  wh_dual: { rv: .06, gap: .04, wv: 'dual', f(A, t, o) {
     const k = rnd(.93, 1.07), s = o.step | 0, sp = clamp(o.sp || 1, .6, 2.4), sd = s % 2 ? -1 : 1;
     if (s >= 3) {
-      for (const [w, kk, p] of [[0, 1, -.4], [.025, .84, .4]]) whoosh(A, t + w, { f: [800 * k * kk, 3000 * k * kk, 900 * k * kk], dur: .2 / sp, q: 1.6, v: .7, pan: [p, -p] });
-      A.metal(t + .06, 3300 * k, [1, 1.5, 2.2], [.5, .3, .2], [.2, .12, .08], .04);
+      for (const [w, kk, p] of [[0, 1, -.4], [.025, .84, .4]]) wSwing(A, t + w, o, k * kk, { f: [800 * k * kk, 3000 * k * kk, 900 * k * kk], dur: .2 / sp, q: 1.6, v: .7, pan: [p, -p] });
       A.tone(t + .02, { fc: [[0, 180], [.18, 80]], a: .02, d: .16, v: .14 });
-    } else for (const [w, kk, p] of [[0, 1, -.35 * sd], [.06 / sp, .86, .35 * sd]]) whoosh(A, t + w, { f: [1100 * k * kk, 3500 * k * kk, 1400 * k * kk], dur: .1 / sp, q: 2, v: .7, pan: [p, p * .3] });
+    } else for (const [w, kk, p] of [[0, 1, -.35 * sd], [.06 / sp, .86, .35 * sd]]) wSwing(A, t + w, o, k * kk, { f: [1100 * k * kk, 3500 * k * kk, 1400 * k * kk], dur: .1 / sp, q: 2, v: .7, pan: [p, p * .3] });
   } },
   // charged strike: wind-up, ready, release, slam
   charge_start: { rv: .2, gap: .4, f(A, t) {
@@ -1039,13 +1266,13 @@ const SFX = {
     A.metal(t, 2637, [1, 1.5, 2.0], [.5, .3, .2], [.5, .35, .25], .05);
     A.nz(t, { type: 'highpass', fc: [[0, 4000], [.3, 9000]], a: .01, d: .35, v: .08 });
   } },
-  wh_charge: { rv: .2, gap: .1, f(A, t) {
-    whoosh(A, t, { f: [180, 1500, 230], dur: .42, q: 1, v: 1, pan: [.3, -.3] });
+  wh_charge: { rv: .2, gap: .1, wv: 'blade', f(A, t, o) {
+    wSwing(A, t, o, 1, { f: [180, 1500, 230], dur: .42, q: 1, v: 1, pan: [.3, -.3] });
     A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 300], [.2, 1500], [.4, 300]], a: .15, d: .25, v: .55 });
     A.tone(t, { fc: [[0, 80], [.4, 35]], a: .12, d: .3, v: .4 });
     A.nz(t + .14, { type: 'highpass', f: 3500, a: .005, d: .05, v: .3 });
   } },
-  charge_slam: { rv: .35, gap: .1, f(A, t) {
+  charge_slam: { rv: .35, gap: .1, wv: 'blade', f(A, t, o) { wHit(A, t, o, 1, .7);
     A.nz(t, { type: 'highpass', f: 900, d: .06, v: .7 });
     A.tone(t, { fc: [[0, 130], [.45, 32]], a: .002, d: .5, v: .75 });
     const r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 1800], [.55, 120]], a: .003, d: .55, v: .9 }); A.wobble(r.g2, t, .6, .07, .08);
@@ -1054,16 +1281,18 @@ const SFX = {
   } },
 
   // ===== impacts on foes. opts: {mat: flesh|bone|stone|shell|spirit, heavy, el: weapon element} =====
-  hit_blade: { gap: .03, f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); A.nz(t, { type: 'highpass', fc: [[0, 6500 * k], [.05, 2600 * k]], d: .05, v: .42 }); A.metal(t + .003, 3400 * k, [1, 1.47, 2.09], [.5, .3, .2], [.09, .06, .04], .045); } },
-  hit_spear: { gap: .03, f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); A.nz(t, { type: 'bandpass', q: 2.2, fc: [[0, 2700 * k], [.04, 1100 * k]], d: .045, v: .5 }); A.tone(t, { fc: [[0, 250 * k], [.06, 90]], a: .001, d: .07, v: .35 }); } },
-  hit_twohand: { rv: .15, gap: .04, f(A, t, o) {
+  // round 22: the weapon's own sound on impact is wHit (its material and size, see weaponVoice)
+  hit_blade: { gap: .03, wv: 'blade', f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); wHit(A, t, o, k); } },
+  hit_spear: { gap: .03, wv: 'spear', f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); A.nz(t, { type: 'bandpass', q: 2.2, fc: [[0, 2700 * k], [.04, 1100 * k]], d: .045, v: .45 }); A.tone(t, { fc: [[0, 250 * k], [.06, 90]], a: .001, d: .07, v: .35 }); wHit(A, t, o, k, .7); } },
+  hit_twohand: { rv: .15, gap: .04, wv: 'twohand', f(A, t, o) {
     const k = rnd(.9, 1.08); hitCore(A, t, { ...o, heavy: true }, k);
-    A.tone(t, { fc: [[0, 115 * k], [.25, 36]], a: .002, d: .3, v: .6 });
-    A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 2400], [.22, 280]], d: .22, v: .55 });
-    A.crk(t + .01, .15, [220, 40], .25, 2200, 'bandpass', .9);
+    A.tone(t, { fc: [[0, 115 * k], [.25, 36]], a: .002, d: .3, v: .42 });
+    A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 2400], [.22, 280]], d: .22, v: .5 });
+    A.crk(t + .01, .15, [220, 40], .22, 2200, 'bandpass', .9);
+    wHit(A, t, o, k);
   } },
-  hit_polearm: { rv: .08, gap: .03, f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); A.nz(t, { type: 'bandpass', f: 1250 * k, q: 1.4, d: .06, v: .42 }); A.tone(t, { fc: [[0, 190 * k], [.08, 70]], d: .09, v: .32 }); A.metal(t, 2500 * k, [1, 1.5, 2.2], [.5, .3, .2], [.12, .08, .05], .045); } },
-  hit_dual: { gap: .025, f(A, t, o) { const k = rnd(.9, 1.12); hitCore(A, t, o, k, .75); for (const [w, p] of [[0, -.3], [.022, .3]]) A.nz(t + w, { type: 'highpass', f: 3800 * k, d: .03, v: .4, pan: p }); A.metal(t + .022, 3900 * k, [1, 1.5], [.5, .3], [.06, .04], .03); } },
+  hit_polearm: { rv: .08, gap: .03, wv: 'polearm', f(A, t, o) { const k = rnd(.9, 1.1); hitCore(A, t, o, k); A.nz(t, { type: 'bandpass', f: 1250 * k, q: 1.4, d: .06, v: .4 }); A.tone(t, { fc: [[0, 190 * k], [.08, 70]], d: .09, v: .3 }); wHit(A, t, o, k, .85); } },
+  hit_dual: { gap: .025, wv: 'dual', f(A, t, o) { const k = rnd(.9, 1.12); hitCore(A, t, o, k, .75); wHit(A, t, o, k, .6); wHit(A, t + .022, o, k * 1.07, .5); } },
   hit_bash: { rv: .3, gap: .05, f(A, t, o) {
     const k = rnd(.94, 1.06); (MAT[o.mat] || MAT.flesh)(A, t, .7, k);
     A.metal(t, 300 * k, [1, 1.58, 2.24, 2.92, 3.8], [.5, .4, .3, .2, .12], [.6, .45, .32, .22, .15], .2);
@@ -1428,9 +1657,24 @@ const SFX = {
   } },
 };
 export const SFX_NAMES = ['step', ...Object.keys(SFX)];
-export const SURFACES = ['grass', 'dirt', 'stone', 'sand', 'wood', 'water', 'snow', 'marble'];
+// round 22: the doors audio.door(kind, open) knows, and other names for them
+export const DOOR_KINDS = ['house', 'temple', 'gate', 'stone', 'bars', 'iron', 'cave', 'lock', 'cart'];
+export const DOOR_ALIAS = { wood: 'house', wooden: 'house', home: 'house', inn: 'house', shop: 'house', bronze: 'temple', shrine: 'temple', palace: 'temple', fort: 'gate', town: 'gate',
+  arena: 'bars', portcullis: 'bars', grate: 'bars', cell: 'bars', cage: 'bars', underworld: 'iron', hades: 'iron', vault: 'stone', tomb: 'stone', rock: 'stone', mural: 'stone',
+  slab: 'stone', mouth: 'cave', tunnel: 'cave', chest: 'lock', unlock: 'lock', key: 'lock', chariot: 'cart', wagon: 'cart', hatch: 'cart' };
+function doorKind(k) { return DOOR_ALIAS[k] || (DOOR_KINDS.includes(k) ? k : 'house'); }
+// round 22: every ground has its own step (see renderStep). wood = outdoor boards (decks, bridges, piers), floor = a
+// room's planks, cave = a cave's damp stone (with its echo), wade = knee-deep water, ice = a frozen glaze
+export const SURFACES = ['grass', 'leaves', 'dirt', 'gravel', 'mud', 'sand', 'stone', 'cave', 'marble', 'wood', 'floor', 'rug', 'snow', 'ice', 'water', 'wade'];
+// other names callers may use for them
+export const SURFACE_ALIAS = { meadow: 'grass', forest: 'leaves', needles: 'leaves', path: 'dirt', earth: 'dirt', road: 'gravel', pebbles: 'gravel', swamp: 'mud', marsh: 'mud',
+  beach: 'sand', rock: 'stone', cobble: 'stone', dungeon: 'cave', tunnel: 'cave', underworld: 'cave', tile: 'marble', temple: 'marble', deck: 'wood', bridge: 'wood', pier: 'wood',
+  plank: 'wood', interior: 'floor', house: 'floor', indoor: 'floor', carpet: 'rug', glaze: 'ice', frost: 'ice', shallows: 'water', shallow: 'water', puddle: 'water', deep: 'wade' };
+export const stepSurface = (s) => (STEP_LV[s] ? s : STEP_LV[SURFACE_ALIAS[s]] ? SURFACE_ALIAS[s] : 'dirt');
 // footsteps sit up front in the mix: the owner wants to hear the walk (grass, gravel, stone) more than the music
-const STEP_LV = { grass: .85, dirt: .9, stone: .9, marble: .85, sand: .7, wood: 1, water: .9, snow: .8 };
+const STEP_LV = { grass: .85, leaves: .8, dirt: .9, gravel: .85, mud: .85, sand: .7, stone: .9, cave: .85, marble: .85, wood: 1, floor: .85, rug: .6, snow: .8, ice: .8, water: .9, wade: .85 };
+const STEP_VERB = { cave: .5, marble: .35, floor: .12, wood: .15, stone: .06 };
+const HOOF_OF = { leaves: 'grass', gravel: 'dirt', mud: 'dirt', cave: 'stone', floor: 'wood', rug: 'dirt', ice: 'marble', wade: 'water' }; // (hooves keep the old eight)
 const GAITS = { walk: [.55, 1], trot: [.7, 1], canter: [.8, .97], gallop: [.95, .94] };
 
 // ---------------- ambience loops ----------------
@@ -1458,14 +1702,17 @@ const LOOPS = {
       A.chain(fz, hf, fzg, p); fz.start(t + 1.5, rnd(0, 1)); fz.stop(t + 6.5);
     }, .3);
   } },
-  wind: { rv: .1, build(A, L) {
-    const gust = A.G(.6); gust.connect(L.in); A._wander(L, gust.gain, .3, 1, 1.8, 4.5, 1.1);
-    const w1 = A._lsrc(L, A.white, 1, 0), b1 = A.F('bandpass', 700, 7), g1 = A.G(2), p1 = A.P(-.35);
-    A.chain(w1, b1, g1, p1, gust); A._wander(L, b1.frequency, 420, 1050, 1.5, 3.5, .9); A._wander(L, g1.gain, 1, 4, 1, 3, .7);
-    const w2 = A._lsrc(L, A.white, 1, .9), b2 = A.F('bandpass', 1300, 9), g2 = A.G(1), p2 = A.P(.4);
-    A.chain(w2, b2, g2, p2, gust); A._wander(L, b2.frequency, 850, 1900, 1.3, 3, .8); A._wander(L, g2.gain, .4, 2.5, 1, 3, .7);
-    const w3 = A._lsrc(L, A.brown, 1, 1.3), lp = A.F('lowpass', 400, .6), g3 = A.G(.7);
-    A.chain(w3, lp, g3, gust); A._wander(L, lp.frequency, 220, 650, 1.5, 3.5, 1);
+  // round 22 (Roy: far too much wind noise): the level follows the gain main.js asks for to the power 1.7, so the
+  // everywhere-breeze (.16) sits ~18 dB under what it was and the heights (.7) ~11 dB; and a softer voice: pink noise
+  // through wide low bands (Q 1-1.4, was 7-9: those narrow bands whistled), slower gusts, the low rush underneath
+  wind: { rv: .08, lvl: (g) => .4 * Math.pow(g, 1.7), build(A, L) {
+    const gust = A.G(.6); gust.connect(L.in); A._wander(L, gust.gain, .35, 1, 2.5, 6, 1.6);
+    const w1 = A._lsrc(L, A.pink, 1, 0), b1 = A.F('bandpass', 520, 1.1), g1 = A.G(.9), p1 = A.P(-.3);
+    A.chain(w1, b1, A.F('lowpass', 1400, .5), g1, p1, gust); A._wander(L, b1.frequency, 330, 760, 2, 4.5, 1.3); A._wander(L, g1.gain, .5, 1.2, 1.5, 4, 1.1);
+    const w2 = A._lsrc(L, A.pink, .97, 1.9), b2 = A.F('bandpass', 900, 1.4), g2 = A.G(.3), p2 = A.P(.35);
+    A.chain(w2, b2, A.F('lowpass', 1800, .5), g2, p2, gust); A._wander(L, b2.frequency, 650, 1250, 1.8, 4, 1.2); A._wander(L, g2.gain, .12, .45, 1.5, 4, 1.1);
+    const w3 = A._lsrc(L, A.brown, 1, 1.3), lp = A.F('lowpass', 320, .6), g3 = A.G(.9);
+    A.chain(w3, lp, g3, gust); A._wander(L, lp.frequency, 200, 480, 2, 4.5, 1.4);
   } },
   forest: { rv: .15, build(A, L) {
     const buf = A._tex('rustle'), gust = A.G(.8); gust.connect(L.in); A._wander(L, gust.gain, .45, 1, 1.5, 4, 1);
@@ -1542,6 +1789,9 @@ const MAX_SFX = 28;
 // volume sliders (0..1 each), kept in this browser; the bus gain follows a squared curve so 50% sounds like half
 // round 15 (Roy: gentler music): music bus x0.7 (.5 -> .35, about 3 dB), its reverb return too (MUSIC_WET)
 // round 19 (Roy: softer still): .35 -> .25 (about 3 dB more), and a shelf takes the bite off everything above 3 kHz
+// round 22: the music compressor (init) adds its own make-up gain (~+6 dB on the quiet open-world songs): taken back here so
+// the open-world themes sit where they were, and the busy battle themes come out ~3-4 dB under their old peaks
+const MUSIC_TRIM = .6;
 const VOL_KEY = 'so_volume', MUSIC_BASE = .25, MUSIC_WET = .52, MASTER_BASE = .8; // music sits under the world's own sounds
 const volCurve = (x) => clamp(x, 0, 1) ** 2;
 function loadVol() {
@@ -1592,7 +1842,9 @@ class Audio {
     const mv = volCurve(this.vol.music), fx = this.sfxOn ? volCurve(this.vol.sfx) : 0;
     this.musicIn = this.G(1); this.music = this.G(this._musicGain());
     const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 3000; shelf.gain.value = -6;
-    this.chain(this.musicIn, shelf, this.music, this.master);
+    // round 22 (Roy: more pleasant): a slow, gentle compressor evens the music out (no drum hit or reed swell jumps out)
+    const mc = ctx.createDynamicsCompressor(); mc.threshold.value = -26; mc.knee.value = 12; mc.ratio.value = 2; mc.attack.value = .03; mc.release.value = .35;
+    this.chain(this.musicIn, mc, shelf, this.G(MUSIC_TRIM), this.music, this.master); // (the trim takes back the compressor's own make-up gain)
     this.musicWIn = this.G(1); this.musicW = this.G(this.musicOn ? MUSIC_WET * mv : 0); this.chain(this.musicWIn, this.musicW, this.verbIn);
     this.sfx = this.G(fx); this.sfx.connect(this.master);
     this.sfxW = this.G(fx); this.sfxW.connect(this.verbIn);
@@ -1605,10 +1857,13 @@ class Audio {
       for (let i = 1; i < N; i++) re[i] = (2 / (i * Math.PI)) * Math.sin(i * Math.PI * duty);
       this.waves[k] = ctx.createPeriodicWave(re, im);
     }
-    { // double-reed: odd harmonics dominant (cylindrical bore), even ones present, rolling off above the 9th
+    { // double-reed: odd harmonics dominant (cylindrical bore), even ones present. round 22 (Roy: more pleasant): a
+      // steeper fall (1/n^1.15, was 1/n^.75, and gone faster above the 7th) for a warm, duduk-like reed, not a nasal one
       const N = 32, re = new Float32Array(N), im = new Float32Array(N);
-      for (let i = 1; i < N; i++) { let a = (i % 2 ? 1 : .45) / Math.pow(i, .75); if (i > 9) a *= Math.pow(9 / i, 1.2); im[i] = a; }
+      for (let i = 1; i < N; i++) { let a = (i % 2 ? 1 : .55) / Math.pow(i, 1.15); if (i > 7) a *= Math.pow(7 / i, 1.6); im[i] = a; }
       this.waves.reed = ctx.createPeriodicWave(re, im);
+      // pads and the choir: soft waves in place of the sawtooth's buzz (pad ~1/n^1.9; the choir keeps more upper partials for its vowels)
+      for (const [k, e, M] of [['warm', 1.9, 14], ['warm2', 1.25, 28]]) { const r2 = new Float32Array(M), i2 = new Float32Array(M); for (let i = 1; i < M; i++) i2[i] = 1 / Math.pow(i, e); this.waves[k] = ctx.createPeriodicWave(r2, i2); }
     }
     // noise
     const sr = ctx.sampleRate, mk = (secs, fn) => { const b = ctx.createBuffer(1, Math.floor(secs * sr), sr), d = b.getChannelData(0); fn(d); normalize(d, .9); return b; };
@@ -1744,12 +1999,18 @@ class Audio {
   // ---------- sfx ----------
   // whether an sfx name exists (works before init)
   has(name) { return name === 'step' || Object.prototype.hasOwnProperty.call(SFX, name); }
+  // round 22: a door opening (open true) or shutting; kind one of DOOR_KINDS or a DOOR_ALIAS name; opts {vol, pan, delay}
+  door(kind = 'house', open = true, opts) { this.sfxPlay('door_' + doorKind(kind), { ...(typeof opts === 'number' ? { vol: opts } : opts || {}), open: open !== false }); }
+  // round 22: V's weapon, so her swings and blows sound of its material and size (see weaponVoice). Cheap: call it every
+  // frame with g.hero.W, or on equip. Works before init.
+  setWeapon(W) { const key = W ? (W.id || '') + '|' + (W.style || '') : ''; if (key === this.wKey) return; this.wKey = key; this.wv = W ? weaponVoice(W) : null; }
   // opts: number (volume) or {vol, pan, delay, verb}
   sfxPlay(name, opts) {
     if (!this.ctx) return;
-    if (name === 'step') return this.footstep(this.surface, typeof opts === 'number' ? opts : opts && opts.vol);
+    if (name === 'step') return this.step(opts && opts.surface || this.surface, opts || {});
     const def = SFX[name]; if (!def) return;
-    const now = this.ctx.currentTime, o = typeof opts === 'number' ? { vol: opts } : (opts || {});
+    const now = this.ctx.currentTime; let o = typeof opts === 'number' ? { vol: opts } : (opts || {});
+    if (def.wv) o = { ...o, ...(o.w || o.wm ? weaponVoice(o.w || o) : this.wv || weaponVoice({ style: def.wv })) }; // V's weapon (round 22)
     if (now - (this.lastSfx[name] ?? -9) < (def.gap ?? .035)) return;
     this._prune(now); if (this.active.length >= MAX_SFX) return;
     this.lastSfx[name] = now;
@@ -1765,30 +2026,46 @@ class Audio {
     if (def.duck) this.duck(def.duck[0], def.duck[1]);
     if (!this.offline) setTimeout(() => { try { node.disconnect(); out.disconnect(); } catch (e) {} }, (end - now + 2.5) * 1000);
   }
-  _oneShot(buf, v, rate, pan, verb) {
+  _oneShot(buf, v, rate, pan, verb, delay = 0, lp) {
     const ctx = this.ctx, s = this.S(buf, false, rate), g = this.G(v), p = this.P(pan);
-    this.chain(s, g, p, this.sfx); if (verb) { const w = this.G(verb); p.connect(w); w.connect(this.sfxW); }
-    s.start(ctx.currentTime + .003); this.active.push(ctx.currentTime + buf.duration / rate);
+    if (lp) this.chain(s, this.F('lowpass', lp, .6), g); else s.connect(g);
+    this.chain(g, p, this.sfx); if (verb) { const w = this.G(verb); p.connect(w); w.connect(this.sfxW); }
+    s.start(ctx.currentTime + .003 + delay); this.active.push(ctx.currentTime + delay + buf.duration / rate);
   }
   _impacts(surface, hoof) {
     const key = (hoof ? 'h_' : 's_') + surface;
     if (!this.steps[key]) this.steps[key] = [0, 1, 2, 3].map((i) => this._buf(renderImpact(surface, TSR, hoof, i % 2 === 0), TSR));
     return this.steps[key];
   }
-  // surface: grass|dirt|stone|sand|wood|water|snow|marble (unknown -> dirt). Call ~3x/s while walking.
-  footstep(surface, vol = 1) {
+  _stepBufs(surface, run) {
+    const key = (run ? 'r_' : 'w_') + surface;
+    return this.steps[key] || (this.steps[key] = [0, 1, 2, 3].map(() => this._buf(renderStep(surface, TSR, run), TSR)));
+  }
+  // round 22: V's footstep, once per foot plant. surface: one of SURFACES (or a SURFACE_ALIAS name; unknown -> dirt).
+  // o: {run (a running step: harder, with the ground kicked up), heavy (a slow loaded step: lower and weightier),
+  // armor ('plate' | 'mail': a faint clink of the harness), vol}. A number for o is the volume (the old footstep call).
+  step(surface, o = {}) {
     if (!this.ctx) return;
-    const s = STEP_LV[surface] ? surface : 'dirt'; this.surface = s;
+    if (typeof o === 'number') o = { vol: o };
+    const s = stepSurface(surface); this.surface = s;
     const now = this.ctx.currentTime; if (now - this.lastStep < .06) return; this.lastStep = now;
     this._prune(now); if (this.active.length >= MAX_SFX - 6) return;
-    const bufs = this._impacts(s, false); let i = Math.random() * 4 | 0; if (i === this.stepVar[s]) i = (i + 1) % 4; this.stepVar[s] = i;
+    const run = !!o.run, bufs = this._stepBufs(s, run), vk = (run ? 'r' : 'w') + s;
+    let i = Math.random() * 4 | 0; if (i === this.stepVar[vk]) i = (i + 1) % 4; this.stepVar[vk] = i;
     this.stepSide = -(this.stepSide || .07);
-    this._oneShot(bufs[i], clamp(vol ?? 1, 0, 2) * STEP_LV[s] * .5 * rnd(.8, 1), rnd(.92, 1.08), this.stepSide, s === 'marble' ? .35 : s === 'wood' ? .15 : 0);
+    const hv = o.heavy ? 1 : 0, v = clamp(o.vol ?? 1, 0, 2) * STEP_LV[s] * .5 * rnd(.82, 1) * (run ? 1.2 : 1) * (hv ? 1.15 : 1);
+    const rate = rnd(.93, 1.07) * (hv ? .86 : 1), verb = STEP_VERB[s] || 0;
+    this._oneShot(bufs[i], v, rate, this.stepSide, verb);
+    if (s === 'cave') this._oneShot(bufs[i], v * .22, rate * .97, -this.stepSide * 2, verb, .085, 1400); // the near wall answers
+    if (hv) { const tb = this.steps.thump || (this.steps.thump = [0, 1].map(() => this._buf(renderThump(TSR), TSR))); this._oneShot(tb[Math.random() * 2 | 0], v * .7, rnd(.9, 1.1), 0, 0); }
+    if (o.armor) { const ab = this.steps.armor || (this.steps.armor = [0, 1, 2].map(() => this._buf(renderClink(TSR), TSR))); this._oneShot(ab[Math.random() * 3 | 0], v * (o.armor === 'plate' ? .5 : .32), rnd(.92, 1.08) * (o.armor === 'plate' ? .85 : 1.1), this.stepSide, .1, .02); }
   }
+  // (kept) the old call: a walking step at this volume
+  footstep(surface, vol = 1) { this.step(surface, { vol }); }
   // gait: 'walk'|'trot'|'canter'|'gallop' or speed 0..1. Call once per hoof strike.
   hoof(surface, gait = 'walk', vol = 1) {
     if (!this.ctx) return;
-    const s = STEP_LV[surface] ? surface : 'dirt';
+    let s = stepSurface(surface); s = HOOF_OF[s] || s;
     const gk = typeof gait === 'number' ? (gait < .5 ? 'walk' : gait < .8 ? 'trot' : gait < .95 ? 'canter' : 'gallop') : GAITS[gait] ? gait : 'walk';
     const now = this.ctx.currentTime; this._prune(now); if (this.active.length >= MAX_SFX - 4) return;
     const bufs = this._impacts(s, true), n = this.hoofN = (this.hoofN + 1) % 4, i = (n % 2) + (Math.random() < .5 ? 0 : 2);
@@ -1822,25 +2099,26 @@ class Audio {
     const kind = c.d ? 'drum' : (c.w || 'lyre'), rc = { c, kind, ring: [], stops: [] };
     const out = this.G(c.d ? (c.v ?? .6) : LEGACY.has(kind) ? 1 : (c.v ?? .2));
     // round 15 (gentler): plucks and drums pass a soft low-pass, so string attacks and jingles don't bite
-    const sf = SOFT_LP[c.d ? 'drum' : kind]; let tail = out;
+    const sf = SOFT_LP[c.d ? 'drum' : kind] || (LEGACY.has(kind) ? (c.cut || 2400) * .75 : 0); let tail = out; // round 22: the 8-bit voices too
     if (sf) { tail = this.F('lowpass', sf, .5); out.connect(tail); }
     if (c.pan) this.chain(tail, this.P(c.pan), bus); else tail.connect(bus);
     rc.out = out;
     if (kind === 'aulos') {
       const osc = this.O('reed', 440), vib = this.O('sine', 5.1), vg = this.G(0), env = this.G(0);
       vib.connect(vg); vg.connect(osc.frequency);
-      const br = this.S(this.white, true), bg = this.G(.06);
-      this.chain(br, this.F('bandpass', 2600, .8), bg, env); osc.connect(env);
-      const p1 = this.F('peaking', 1250, 2.2), p2 = this.F('peaking', 2800, 3); p1.gain.value = 3; p2.gain.value = 1.5; // was 5 / 3: a rounder, less nasal reed
-      this.chain(env, this.F('highpass', 160, .7), p1, p2, this.F('lowpass', (c.cut || 3600) * .85, .6), out);
+      // round 22 (Roy: more pleasant): far less breath hiss (it was white noise at 2.6 kHz) and a darker, rounder tone
+      const br = this.S(this.pink, true), bg = this.G(.025);
+      this.chain(br, this.F('bandpass', 1500, .7), bg, env); osc.connect(env);
+      const p1 = this.F('peaking', 1100, 1.6); p1.gain.value = 1.5; // was +5, then +3 at 1250 Hz and +1.5 at 2.8 kHz
+      this.chain(env, this.F('highpass', 160, .7), p1, this.F('lowpass', (c.cut || 3600) * .66, .5), out);
       osc.start(t); vib.start(t); br.start(t, Math.random());
       rc.stops.push(osc, vib, br); rc.voice = { osc, vg, env, bg };
     } else if (kind === 'pad' || kind === 'choir') {
       let input;
       if (kind === 'pad') { input = this.F('lowpass', c.cut || 1400, .5); input.connect(out); }
-      else { input = this.G(1); for (const [f, q, gg] of [[730, 5, 2.2], [1090, 6, 1.3], [2440, 8, .55]]) this.chain(input, this.F('bandpass', f, q), this.G(gg), out); }
+      else { input = this.G(1.2); for (const [f, q, gg] of [[730, 5, 2.2], [1090, 6, 1.3], [2440, 8, .35]]) this.chain(input, this.F('bandpass', f, q), this.G(gg), out); }
       rc.in = input;
-      const l = this.O('sine', kind === 'choir' ? 4.8 : .3), lg = this.G(kind === 'choir' ? 9 : 5); l.connect(lg); l.start(t); rc.stops.push(l); rc.lfo = lg;
+      const l = this.O('sine', kind === 'choir' ? 4.6 : .3), lg = this.G(kind === 'choir' ? 7 : 5); l.connect(lg); l.start(t); rc.stops.push(l); rc.lfo = lg;
     }
     return rc;
   }
@@ -1868,7 +2146,7 @@ class Audio {
   update(h) { this.tick(h); } // alias (tests schedule far ahead with a large horizon)
   _drum(dest, ch, t) {
     const key = ch.toLowerCase(), buf = this.drums[key]; if (!buf) return;
-    const s = this.S(buf, false, rnd(.985, 1.015)), g = this.G((ch !== key ? 1.1 : 1) * (DRUM_SOFT[key] ?? 1) * rnd(.8, .95));
+    const s = this.S(buf, false, rnd(.985, 1.015)), g = this.G((ch !== key ? 1.06 : 1) * (DRUM_SOFT[key] ?? 1) * rnd(.84, .95));
     s.connect(g); g.connect(dest); s.start(t + rnd(0, .004));
   }
   _note(rc, n, t, dur) {
@@ -1883,7 +2161,7 @@ class Audio {
   }
   _pluck(rc, m, kind, t, vel, keep) {
     const buf = this._ks(m, kind), s = this.S(buf), g = this.G(0); s.connect(g); g.connect(rc.out); s.start(t);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .007); // a 7 ms ramp takes the click off the pluck
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + .009); // a 9 ms ramp takes the click off the pluck
     const rec = { s, g, end: t + buf.duration };
     if (keep < buf.duration) { const e = t + Math.max(.05, keep); g.gain.setValueAtTime(vel, e); g.gain.setTargetAtTime(0, e, .06); try { s.stop(e + .4); } catch (er) {} rec.end = e + .4; }
     const now = this.ctx.currentTime; rc.ring = rc.ring.filter((r) => r.end > now); rc.ring.push(rec);
@@ -1892,16 +2170,16 @@ class Audio {
   _aulosNote(rc, n, t, dur) {
     const v = rc.voice, f = n.f, F = v.osc.frequency, Gn = v.env.gain, vel = rnd(.9, 1);
     if (n.leg) { F.setTargetAtTime(f, t, .014); Gn.setTargetAtTime(vel * .62, t, .01); Gn.setTargetAtTime(vel, t + .035, .03); }
-    else { F.setValueAtTime(f * .975, t); F.setTargetAtTime(f, t, .03); Gn.setTargetAtTime(vel, t, .045); v.bg.gain.setValueAtTime(.12, t); v.bg.gain.setTargetAtTime(.06, t + .02, .05); }
+    else { F.setValueAtTime(f * .985, t); F.setTargetAtTime(f, t, .035); Gn.setTargetAtTime(vel, t, .06); v.bg.gain.setValueAtTime(.045, t); v.bg.gain.setTargetAtTime(.025, t + .02, .06); } // a softer tongue
     v.vg.gain.setTargetAtTime(0, t, .02);
-    if (dur > .3) v.vg.gain.setTargetAtTime(f * .0065 * (rc.c.vib ?? 1), t + Math.min(.25, dur * .4), .12);
+    if (dur > .3) v.vg.gain.setTargetAtTime(f * .005 * (rc.c.vib ?? 1), t + Math.min(.3, dur * .45), .16); // a slower, shallower vibrato
     if (!n.slur) Gn.setTargetAtTime(0, t + Math.max(.04, dur - Math.min(.09, dur * .3)), .03);
   }
   _padNote(rc, n, t, dur) {
     const c = rc.c, a = c.att ?? .5, r = c.rel ?? 1, lv = 1 / Math.sqrt(n.m.length);
     for (const m of n.m) {
       const g = this.G(0); g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(lv, t, a / 3); g.gain.setTargetAtTime(0, t + dur, r / 3); g.connect(rc.in);
-      for (const d of [-7, 7]) { const o = this.O('sawtooth', mtof(m)); o.detune.value = d + rnd(-2, 2); if (rc.lfo) rc.lfo.connect(o.detune); o.connect(g); o.start(t); o.stop(t + dur + r * 1.6); }
+      for (const d of [-7, 7]) { const o = this.O(rc.kind === 'pad' ? 'warm' : 'warm2', mtof(m)); o.detune.value = d + rnd(-2, 2); if (rc.lfo) rc.lfo.connect(o.detune); o.connect(g); o.start(t); o.stop(t + dur + r * 1.6); } // round 22: soft waves, not sawtooths
     }
   }
   // legacy chip voice (pulse12/25/50, triangle, saw)
@@ -1922,7 +2200,7 @@ class Audio {
     if (!L) { if (g <= 0) return; L = this._startLoop(name, def); }
     if (Math.abs(g - L.target) < .005) return;
     const now = this.ctx.currentTime; L.target = g; if (g <= 0) L.zeroAt = now;
-    L.out.gain.setTargetAtTime(g, now, .16);
+    L.out.gain.setTargetAtTime(def.lvl ? def.lvl(g) : g, now, .16); // (a loop may bend the asked-for gain, see wind)
   }
   stopLoops() { for (const k in this.loops) this.setLoop(k, 0); }
   _startLoop(name, def) {
