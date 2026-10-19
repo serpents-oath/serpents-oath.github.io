@@ -398,7 +398,7 @@ function buildMarkers() {
   markers = { grp, gold, glow, glowMat, ring, ringMat, small };
 }
 // a side quest V chose to follow takes the arrow; otherwise the story keeps it
-function objectiveTarget() { if (g.quests?.tracking) return g.quests.markTarget(); return g.markTarget || null; }
+function objectiveTarget() { return g.markTarget || null; } // round 22: quests have their own yellow arrow (quests.js)
 function updateMarkers(dt) {
   if (!markers) return;
   const p = g.player;
@@ -420,6 +420,7 @@ function updateMarkers(dt) {
     const folk = [];
     for (const v of g.villagers.values()) {
       if (v.hidden || !v.rig.root.visible) continue;
+      if (v.questSign) continue; // round 22: quests.js draws the "?" / "!" sign over this one
       const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z);
       if (v.badge && !v.questMark) continue; // the town trades wear their own badge (poi.js)
       if (d < (v.questMark || SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([v.questMark ? 0 : SHOP_ROLES.has(v.role) ? 1 : 2, d, v]);

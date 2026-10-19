@@ -4,7 +4,7 @@ import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE } fro
 import { PLACES } from './terrain.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
 
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 99; // round 22: the giants ask for 50, the MAX code gives 99
 export const expFor = (L) => Math.round(60 * Math.pow(L, 1.55));        // experience needed to go from L to L+1
 export function statsFor(L) {
   return { maxHp: 100 + (L - 1) * 18, maxMp: 50 + (L - 1) * 6, power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) };
