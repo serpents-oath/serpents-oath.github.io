@@ -7,6 +7,7 @@ import { ChunkManager, groundU } from './chunks.js';
 import { Water } from './water.js';
 import { Sky } from './sky.js';
 import { Ice } from './ice.js';
+import { FarLand } from './farland.js';
 
 const SURF = {
   [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'grass', [T.B.PINE]: 'grass',
@@ -22,6 +23,7 @@ export class World {
     this.water = new Water(scene);
     this.sky = new Sky(scene, { hour: opts.hour ?? 9 });
     this.ice = new Ice(scene, this); // glazed sheets on the high snowfields (ice.js)
+    this.farland = new FarLand(scene); // the hills' shape where chunks haven't streamed in yet (round 22)
     groundU.uCloud.value = this.sky.cloud;
     this.chunks.onBuilt = (ch) => this.water.build(ch);
     this.chunks.onDispose = (ch) => this.water.dispose(ch);
@@ -105,6 +107,7 @@ export class World {
     this.ice.update(dt, focus, !this.realm);
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);
     this.water.far.visible = !this.realm;
+    if (!this.realm && T.terrainReady()) this.farland.update(); this.farland.visible = !this.realm;
   }
   // stream everything around a point right now (loading screens, teleports)
   preload(x, z) { if (!this.realm) this.chunks.update(x, z, 0, true); this.updateFeatures(x, z, true); }

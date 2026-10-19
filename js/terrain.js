@@ -514,6 +514,7 @@ function settlePlace(id, p) {
 }
 
 let ready = false;
+export const terrainReady = () => ready;
 export function initTerrain(onProgress = () => {}) {
   if (ready) return;
   buildCoast(); onProgress(.3);
