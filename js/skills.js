@@ -11,10 +11,12 @@ import * as THREE from './three.module.min.js';
 import { SKILLS, NEEDS_TEXT, meetsNeeds } from './weapons.js';
 import * as AUD from './audio.js';
 import { t } from './i18n.js';
-import { Ally } from './entities.js';
+import { Ally, angTo, lerpAng } from './entities.js';
 import { makeVillager } from './cast.js';
+import * as CASTNS from './cast.js';
 import { animateRig, mat } from './models.js';
-import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless } from './skillbook.js';
+import * as MODELS from './models.js';
+import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld } from './skillbook.js';
 
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const audio = AUD.audio;
@@ -177,23 +179,25 @@ const CAST = {
       if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
     };
   },
-  // RISE (ultimate): twenty spirits climb out of the ground around V and fight for her
+  // RISE (ultimate): twenty of the dead climb out of the ground around V and fight for her (Shade, below)
   rise(g, p, s) {
     const n = s.count, made = []; let k = 0;
     p.inv = Math.max(p.inv || 0, s.dur);
-    g.skillFx.ring(p.pos, { r0: .4, r1: 8, color: '#9fe8ff', life: 1.2 });
-    g.skillFx.ring(p.pos, { r0: .3, r1: 5, color: '#e8f8ff', life: .9 });
+    g.skillFx.ring(p.pos, { r0: .4, r1: 8, color: '#5a7ae8', life: 1.2 });
+    g.skillFx.ring(p.pos, { r0: .3, r1: 5, color: '#c8d8ff', life: .9 });
     g.skillFx.glyphs?.(p, s.dur);
-    g.flash?.(.1, '#bff0ff');
+    g.flash?.(.1, '#8aa8ff');
     // old summons fade first so there are never more than twenty
     for (const a of g.allies) if (a.shade) a.life = Math.min(a.life, .8);
     return (dt, t) => {
       while (k < n && t >= .25 + k / n * .65) {
         const ring = k % 3, a = k * 2.399 + Math.random() * .3, r = 2.4 + ring * 2.1 + Math.random() * .8;
-        const sh = new Shade(g, k + Math.floor(g.time * 7) * 31, p.pos.x + Math.sin(a) * r, p.pos.z + Math.cos(a) * r, s);
-        sh.facing = a; g.allies.push(sh); made.push(sh); k++;
+        const at = riseSpot(g, p.pos.x + Math.sin(a) * r, p.pos.z + Math.cos(a) * r); k++;
+        if (!at) continue; // never out of a wall or a rock
+        const sh = new Shade(g, k + Math.floor(g.time * 7) * 31, at[0], at[1], s);
+        sh.facing = a; g.allies.push(sh); made.push(sh);
         g.skillFx.ring(sh.pos, { r0: .2, r1: 1.4, color: sh.hue, life: .6 });
-        g.fx.spawn(V3(sh.pos.x, sh.pos.y + .2, sh.pos.z), 10, { colors: [sh.hue, '#ffffff', '#3a3a48'], speed: 3, gravity: -2, life: .9, size: .14, spread: .4 });
+        g.fx.spawn(V3(sh.pos.x, sh.pos.y + .2, sh.pos.z), 10, { colors: [sh.hue, '#c8d8ff', '#1a2448'], speed: 3, gravity: -2, life: .9, size: .14, spread: .4 });
         if (k % 4 === 0) g.shake(.12);
       }
     };
@@ -377,7 +381,7 @@ const CAST = {
     });
   },
 };
-Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's 36 skills (skillbook.js)
+Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
 
 // ---------------------------------------------------------------------------------------------
 // SkillFx: all lasting skill visuals (basic materials, additive where they glow; the post pass pixelates)
@@ -418,38 +422,90 @@ function letterTex(ch) {
 const _q = new THREE.Quaternion(), _z = V3(0, 0, 1), _d = V3();
 function orientBox(o, a, b, w) { _d.subVectors(b, a); const len = _d.length() || .001; o.position.copy(a).addScaledVector(_d, .5); o.quaternion.setFromUnitVectors(_z, _d.divideScalar(len)); o.scale.set(w, w, len); }
 
-// ---- RISE: a spirit of the dead, each one cut from a different villager and tinted its own pale colour
-const HUES = ['#9fe8ff', '#b8a8ff', '#a8ffd8', '#ffe8b0', '#ffc8e8', '#c8f0ff', '#d8c8ff', '#b0ffe8'];
+// ---- RISE: a risen one of the dead, all of one dark blue and a little skeletal (round 22, Roy). The look is the Arms
+// owner's makeRisen(seed) (cast.js or models.js) when it exists; until then a villager cut in that same dark blue.
+// They never push: V walks through them and no monster or boss is ever shoved by them (it shoved Kampe into a wall):
+// main.js pushes actors apart by radius (a + b), and a risen one's radius reads NO_PUSH there, so no pair overlaps;
+// its own moveBy (walls, slopes) sees the real one. ghostly is set too, for a main.js that skips such actors outright.
+const RISEN_HUE = '#1c2a58', NO_PUSH = -99;
+const makeRisen = CASTNS.makeRisen || MODELS.makeRisen;
 class Shade extends Ally {
   constructor(g, seed, x, z, s) {
-    const rig = makeVillager(seed * 7 + 3), hue = HUES[seed % HUES.length], base = new THREE.Color(hue), tmp = new THREE.Color();
+    let rig = null, own = false;
+    try { rig = makeRisen?.(seed * 7 + 3) || null; own = !!rig; } catch (e) { console.warn('makeRisen', e); }
+    if (!rig) rig = makeVillager(seed * 7 + 3);
+    const hue = RISEN_HUE, base = new THREE.Color(hue), tmp = new THREE.Color();
     const mats = [];
     rig.root.traverse((o) => {
       if (!o.isMesh) return; o.castShadow = false; o.receiveShadow = false;
       if (o.userData.outline) { o.visible = false; return; }
-      const src = Array.isArray(o.material) ? o.material[0] : o.material, c = src?.color ? src.color : tmp.set('#888888');
-      const l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11);
-      const m = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .7), transparent: true, opacity: .62, depthWrite: false });
-      m.userData.own = true; o.material = m; mats.push(m);
+      const src = Array.isArray(o.material) ? o.material[0] : o.material;
+      let m;
+      if (own && src) { m = src.clone(); m.transparent = true; m.depthWrite = false; } // its own colours, only able to fade
+      else { const c = src?.color ? src.color : tmp.set('#888888'), l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11); m = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .8), transparent: true, opacity: .8, depthWrite: false }); }
+      m.userData = { ...m.userData, own: true, op: own ? (src.opacity ?? 1) * .9 : .8 }; o.material = m; mats.push(m);
     });
-    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: hue, transparent: true, opacity: .25, depthWrite: false, blending: THREE.AdditiveBlending }));
-    wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
+    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: '#2a48b0', transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending }));
+    wisp.material.userData = { op: .22 }; wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
     super(g, rig, x, z);
-    this.shade = true; this.hue = hue; this.mats = mats; this.life = s.time; this.age = 0;
-    this.power = 9 * (s.power || 1); this.speed = 6.5; this.radius = .38; this.ph = Math.random() * 6;
+    this.shade = true; this.ghostly = true; this.hue = '#6a8cf0'; this.mats = mats; this.life = s.time; this.age = 0;
+    this.power = 9 * (s.power || 1); this.speed = 6.5; this._r = .38; this.ph = Math.random() * 6;
     this.hop = -2;
   }
+  get radius() { return this._moving ? this._r : NO_PUSH; }
+  set radius(v) { this._r = v; }
+  moveBy(dx, dz) { this._moving = true; try { return super.moveBy(dx, dz); } finally { this._moving = false; } }
   update(dt) {
     this.age += dt; this.life -= dt;
     const rise = Math.min(1, this.age / .9), fade = Math.min(1, Math.max(0, this.life / 1));
-    for (const m of this.mats) m.opacity = (m.blending === THREE.AdditiveBlending ? .25 : .62) * fade * (.4 + .6 * rise);
+    for (const m of this.mats) m.opacity = m.userData.op * fade * (.4 + .6 * rise);
     this.hop = -2 * (1 - rise) ** 2 + .18 + Math.sin(this.age * 2.4 + this.ph) * .08 - (1 - fade) * 1.2;
     if (rise < 1) { animateRig(this.rig, dt, { moving: false }); this.sync(); }
-    else super.update(dt);
-    if (Math.random() < .05) this.g.fx.spawn(V3(this.pos.x, this.pos.y + .3 + Math.random(), this.pos.z), 1, { colors: [this.hue, '#ffffff'], speed: .3, gravity: -1.2, life: .8, size: .08 });
+    else this.fight(dt);
+    if (Math.random() < .05) this.g.fx.spawn(V3(this.pos.x, this.pos.y + .3 + Math.random(), this.pos.z), 1, { colors: [this.hue, '#c8d8ff'], speed: .3, gravity: -1.2, life: .8, size: .08 });
     if (this.life <= 0) { this.remove(); this.g.allies = this.g.allies.filter((a) => a !== this); }
   }
+  // Ally.update, but it stands off a foe by the foe's own size (it used to walk into a boss's body), its blows barely
+  // move what they hit, and the risen keep a little apart from each other on their own (main.js no longer does it)
+  fight(dt) {
+    const g = this.g, A = this.anim; this.cd = Math.max(0, this.cd - dt);
+    let target = null, gap = 7;
+    for (const e of g.enemies) { if (e.dead || e.mormo || e.state === 'spawn' || e.state === 'idle') continue; const d = flatDist(e.pos, this.pos) - (e.radius || .5); if (d < gap) { gap = d; target = e; } }
+    A.moving = false; A.attackT = -1;
+    if (this.atk >= 0) {
+      this.atk += dt / .4; A.attackT = this.atk; A.combo = 2;
+      const T = this.target;
+      if (!this.hitDone && this.atk > .45 && T && !T.dead) {
+        this.hitDone = true;
+        if (flatDist(T.pos, this.pos) < 2 + (T.radius || .5)) T.damage(T.T.mimic ? this.power * 1.5 : this.power * (1 + (g.hero?.level || 1) * .12), this.pos, { magic: T.T.mimic, shade: true, knock: T.T.boss ? 0 : .25 });
+      }
+      if (this.atk >= 1) this.atk = -1;
+    } else if (target && !g.cutscene) {
+      this.faceTo(target.pos, .2);
+      if (gap < .3) { const a = angTo(target.pos, this.pos); this.moveBy(Math.sin(a) * 2 * dt, Math.cos(a) * 2 * dt); } // too deep in a big foe's body: step back out
+      if (gap > 1.1) { const a = angTo(this.pos, target.pos); this.moveBy(Math.sin(a) * this.speed * .8 * dt, Math.cos(a) * this.speed * .8 * dt); A.moving = true; }
+      else if (this.cd <= 0) { this.atk = 0; this.hitDone = false; this.target = target; this.cd = 1.3; sfx('shade_swing', 'swing'); }
+    } else if (g.player) {
+      const p = g.player.pos, d = flatDist(this.pos, p);
+      if (d > 40) { this.pos.set(p.x - Math.sin(g.player.facing) * 2, 0, p.z - Math.cos(g.player.facing) * 2); this.snapGround(); }
+      else if (d > 3) { const a = angTo(this.pos, p), sp = Math.min(this.speed * (d > 6 ? 1.5 : 1), d * 3); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); this.facing = lerpAng(this.facing, a, .2); A.moving = true; A.speed = d > 6 ? 1.4 : 1; }
+    }
+    // keep a pace apart from the other risen (only they move for it, through moveBy, so walls still hold)
+    let px = 0, pz = 0;
+    for (const o of g.allies) { if (o === this || !o.shade) continue; const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < .8 && d > 1e-4) { px += dx / d * (.8 - d); pz += dz / d * (.8 - d); } }
+    if (px || pz) this.moveBy(px * Math.min(1, dt * 6), pz * Math.min(1, dt * 6));
+    animateRig(this.rig, dt, A); this.sync();
+  }
   remove() { super.remove(); for (const m of this.mats) m.dispose(); }
+}
+// a free spot for a risen one near (x, z): not inside a collider, not in deep water; null when there is none close
+function riseSpot(g, x, z) {
+  const w = g.world;
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.399, d = i ? .6 + i * .35 : 0, qx = x + Math.sin(a) * d, qz = z + Math.cos(a) * d;
+    if (!w?.collide?.blocked(qx, qz, .45) && w.depthAt(qx, qz) < .8 && (!w.realm?.blocked || !w.realm.blocked(qx, qz)) && w.inBounds(qx, qz)) return [qx, qz];
+  }
+  return null;
 }
 
 export class SkillFx {
@@ -490,13 +546,14 @@ export class SkillFx {
     g.critBonus = crit;
     tickBuffs(this); // blessings of the skill book run out (Hero.temp)
     this.tickEdge(dt); // Atropos' Edge
+    tickWorld(this, dt); // round 22: the Ring of Ice's sheets and Hades' Veil (skillbook.js)
   }
   drop(o) {
     if (!o) return;
     o.removeFromParent();
     o.traverse((c) => { if (c.material?.userData?.own) c.material.dispose(); if (c.geometry?.userData?.own) c.geometry.dispose(); });
   }
-  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; clearBuffs(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
+  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
 
   // ---------- primitives ----------
   // expanding ring; flat on the ground unless flat === false (then it faces the camera)
