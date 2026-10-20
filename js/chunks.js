@@ -856,9 +856,13 @@ function groundColor(c, m4, x, z, h, sd, b, slope, ny, wl, lap, e, cf) {
 }
 
 // ------------------------------------------------------------------ manager
+// The chunks standing right now, for the far land (farland.js), which must never draw over them: live.ver changes
+// whenever a chunk is built or dropped, so it re-reads the set only then (round 23, Roy: "the map on the path is green")
+export const live = { mgr: null, ver: 0 };
 export class ChunkManager {
   constructor(scene, collide) {
     this.scene = scene; this.collide = collide; this.chunks = new Map(); this.reservations = []; this.onBuilt = null; this.onDispose = null;
+    live.mgr = this;
     this.loadR = 112; this.keepR = 170;
   }
   key(i, j) { return i * 100000 + j; }
@@ -883,16 +887,16 @@ export class ChunkManager {
     for (const [, i, j] of want) {
       if (!force && built > 0 && performance.now() - t0 > budgetMs) break;
       const ch = new Chunk(i, j); ch.build(this); this.chunks.set(this.key(i, j), ch);
-      this.scene.add(ch.group); this.collide.addAll(ch.colliders); built++;
+      this.scene.add(ch.group); this.collide.addAll(ch.colliders); built++; live.ver++;
       this.onBuilt?.(ch);
     }
     for (const [k, ch] of this.chunks) {
       const cx = ch.x0 + CS / 2, cz = ch.z0 + CS / 2;
-      if (Math.hypot(cx - px, cz - pz) - CS * .71 > this.keepR) { this.collide.removeAll(ch.colliders); ch.dispose(); this.chunks.delete(k); this.onDispose?.(ch); }
+      if (Math.hypot(cx - px, cz - pz) - CS * .71 > this.keepR) { this.collide.removeAll(ch.colliders); ch.dispose(); this.chunks.delete(k); this.onDispose?.(ch); live.ver++; }
     }
     return want.length - built;
   }
-  clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); }
+  clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); live.ver++; }
 }
 // the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js)
 export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), solid: SOLID }; }
