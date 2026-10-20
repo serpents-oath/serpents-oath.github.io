@@ -1,7 +1,7 @@
 // Everything that walks the world: the heroine, her companions, monsters, harmless animals and pickups.
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
-import { SHOTS } from './projectiles.js';
+import { SHOTS, shotReach } from './projectiles.js';
 import { animateRig, makeV, makeShade, makeMimic, makeHound, makeHeart, equipWeapon, equipGear } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS } from './weapons.js';
@@ -504,6 +504,71 @@ function plate(lvl, elite) {
   return { sp, draw };
 }
 
+// ---------------- name tags ----------------
+// round 23 (Roy: "above the monsters their name, small, in a gentle way"): a small name over each monster near V, in
+// the game's language. Drawn as page text, not in the 3D pixel buffer: at ~20 game px a metre a name in the world would
+// be 6 px tall and Hebrew would not read. Only monsters (g.enemies; never V, an ally or a townsman); it fades out from
+// 9 to 20 m; at most 5 at once, nearest first (an elite counts as 4 m nearer), and a name never sits on another one or repeats a packmate's close by,
+// so a crowd shows a few names, not a wall of them. A boss whose bar (with its name) is up at the top shows none here;
+// a lurker keeps its disguise, a mimic its statue face. The pass runs in the scene's onBeforeRender, after the camera
+// has moved for the frame, so the tags never trail the monsters.
+let BEST = null; import('./bestiary.js').then((B) => { BEST = B.BESTIARY; }).catch(() => {});
+const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TAG_NEAR = 9, TAG_FAR = 20, TAG_MAX = 5;
+const tagName = (e) => { const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; };
+function hookTags(g) {
+  if (TAGS.scene === g.scene || !g.scene || typeof document === 'undefined') return;
+  TAGS.scene = g.scene; for (const s of TAGS.pool) s.style.display = 'none'; // a new game's scene: the old one's tags go
+  const prev = g.scene.onBeforeRender;
+  g.scene.onBeforeRender = function (r, s, cam, rt) { prev?.call(this, r, s, cam, rt); try { tagPass(g, cam); } catch (err) { /* a tag must never stop a frame */ } };
+}
+function tagPass(g, cam) {
+  if (!TAGS.el) {
+    const host = document.getElementById('ui'); if (!host) return;
+    TAGS.el = document.createElement('div'); TAGS.el.id = 'nametags'; TAGS.el.setAttribute('aria-hidden', 'true');
+    TAGS.el.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:9';
+    host.insertBefore(TAGS.el, host.firstChild); // under the HUD, the dialogue and the menus
+  }
+  const p = g.player, ui = g.ui || {}, used = [];
+  const on = g.state === 'play' && p && !p.dead && !g.cutscene && !g.paused && !ui.mapOpen && !ui.invOpen && !ui.questOpen && !(ui.speaker && ui.speaker !== 'none');
+  if (on) {
+    const cand = [];
+    for (const e of g.enemies) {
+      if (e.dead || e.hidden || e.noTag || e.state === 'lurk' || e.state === 'spawn' || !e.rig?.root?.visible || (e.T.mimic && e.state === 'idle')) continue;
+      if (e.ui && !e.ui.hidden && !e.ui.classList?.contains('gone')) continue; // its name is on the boss bar
+      const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); if (d < TAG_FAR) cand.push([d - (e.elite ? 4 : 0), e, d]);
+    }
+    cand.sort((a, b) => a[0] - b[0]);
+    const W = innerWidth, H = innerHeight;
+    for (const [, e, d] of cand) {
+      if (used.length >= TAG_MAX) break;
+      const name = tagName(e); if (!name) continue;
+      // just over the hp plate (or where it would be): the plate's own height formula (updateBar), plus its half-height
+      const top = e.pos.y + (e.hop || 0) + ((e.T.height || 2) + (e.rig.lift || 0)) * (e.elite ? 1.25 : 1) * (e.boss ? 1.2 : 1) + (e.bar?.visible ? .62 : .4);
+      tagV.set(e.pos.x, top, e.pos.z).project(cam); if (tagV.z > 1 || tagV.z < -1) continue;
+      const x = (tagV.x * .5 + .5) * W, y = (-tagV.y * .5 + .5) * H; if (x < -60 || x > W + 60 || y < 0 || y > H + 20) continue;
+      const w = name.length * 6.2 + 16, box = [x - w / 2, y - 15, x + w / 2, y];
+      if (used.some((u) => box[0] < u.b[2] && box[2] > u.b[0] && box[1] < u.b[3] + 2 && box[3] + 2 > u.b[1])) continue; // on top of a nearer one
+      if (used.some((u) => u.name === name && Math.hypot(u.x - x, u.y - y) < 150)) continue; // a pack wears its name once
+      used.push({ e, d, x, y, name, b: box });
+    }
+  }
+  for (let i = 0; i < Math.max(used.length, TAGS.pool.length); i++) {
+    let s = TAGS.pool[i];
+    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:1px 0 0 #1a120c,-1px 0 0 #1a120c,0 1px 0 #1a120c,0 -1px 0 #1a120c,0 2px 0 rgba(10,6,4,.45)'; TAGS.el.appendChild(s); TAGS.pool.push(s); }
+    const u = used[i];
+    if (!u) { if (s.style.display !== 'none') s.style.display = 'none'; continue; }
+    const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite ? '*' : '') + he;
+    if (s._k !== key) {
+      s._k = key; s.textContent = u.name;
+      s.style.font = he ? '500 12px/1 Rubik, sans-serif' : '500 12px/1 "Pixelify Sans", sans-serif';
+      s.style.color = u.e.elite ? '#f0cf7a' : '#ece2c8'; s.style.letterSpacing = he ? '0' : '.03em';
+    }
+    s.style.display = '';
+    s.style.opacity = (.82 * Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR)))).toFixed(2);
+    s.style.transform = `translate(${(u.x).toFixed(1)}px, ${(u.y).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+
 export class Enemy extends Actor {
   constructor(g, type, x, z, opts = {}) {
     const T = ETYPES[type] || ETYPES.hound;
@@ -518,6 +583,7 @@ export class Enemy extends Actor {
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;
     this.slow = 0; this.slowT = 0; this.dots = []; this.stunT = 0; this.petT = 0;
     const pl = plate(this.level, this.elite); this.bar = pl.sp; this.drawBar = pl.draw; this.bar.visible = false; g.scene.add(this.bar);
+    hookTags(g); // the small name over its head (round 23)
     this.baseScale = (this.rig.s?.scale || 1) * (this.elite ? 1.25 : 1);
     if (this.state === 'spawn') this.rig.root.scale.setScalar(.01); else this.rig.root.scale.setScalar(this.baseScale);
     this.mats = []; this.faceBits = []; this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx) this.mats.push([o, o.material]); else if (o.isMesh && o.userData.hd) this.faceBits.push([o, o.material]); }); // faceBits: the painted eyes, brows and mouth
@@ -773,7 +839,7 @@ export class Enemy extends Actor {
     if (this.wardDown > 0) { this.wardDown -= dt; if (this.wardDown <= 0) { this.wardHp = this.wardMax; g.floatAt?.(this.pos, this.T.wardText || 'IMMUNE', 'miss', 3); } }
     this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt; this.featCd -= dt;
     if (this.lane && this.state !== 'aim') { this.lane.kill(); this.lane = null; }
-    if (this.tele && this.state !== 'leapWind' && this.state !== 'leap' && this.state !== 'rushWind' && this.state !== 'rush') { this.tele.kill(); this.tele = null; }
+    if (this.tele && this.state !== 'leapWind' && this.state !== 'leap' && this.state !== 'rushWind' && this.state !== 'rush' && this.state !== 'windup' && this.state !== 'attack') { this.tele.kill(); this.tele = null; }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     // status: slowed, burning/poisoned, stunned, turned to stone
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
@@ -840,7 +906,7 @@ export class Enemy extends Actor {
         // its own move (a slam, a breath, a dive, a burrow, a blink, a call for help, a burst): see featStart
         if (T.feat && onV && this.featCd <= 0 && this.featStart(d, tp)) break;
         // a shot from range: arrows, spears, rocks, venom, wisps
-        if (Rg && onV && this.rcd <= 0 && d > Math.max(T.range * 1.6, Rg.min * .6) && d < Rg.max) {
+        if (Rg && onV && this.rcd <= 0 && d > Math.max(T.range * 1.6, Rg.min * .6) && d < Math.min(Rg.max, shotReach(Rg.kind) - .3)) { // (a wisp or a snowball is gone after its second: only within that)
           this.state = 'aim'; this.t = Rg.windup / Math.max(.4, sp); this.aimA = angTo(this.pos, tp); this.aimP = new THREE.Vector3(tp.x, 0, tp.z); break;
         }
         // a pounce from a few strides away
@@ -878,6 +944,14 @@ export class Enemy extends Actor {
       }
       case 'windup': {
         this.t -= dt; anim.windup = this.t; this.faceTo(tp, 1 - Math.pow(.01, dt));
+        // round 23 (Roy: "the cyclopes sometimes don't show their hit area"): their thrown boulder painted its circle, but the
+        // club itself painted nothing, so the blow that hurts most came from nowhere. A heavy kind (cyclopes, giants, the
+        // smith's shade) now lays the red wedge of its blow while it winds up: exactly the reach and arc the hit uses below
+        // (T.range + .9, plus the lunge's step, 1.1 rad either side), turning with it as it turns
+        if (T.heavy && !this.mormo && g.proj && !g.cutscene) {
+          if (!this.tele) { this.teleT = Math.max(.1, this.t); this.tele = g.proj.cone(this.pos.x, this.pos.z, this.facing, T.range + .9 + (T.lunge || 0) * .14, 1.1); }
+          this.tele.move(this.pos.x, this.pos.z, this.facing); this.tele.set(1 - Math.max(0, this.t) / this.teleT);
+        }
         if (this.t <= 0) { this.state = 'attack'; this.t = 0; this.hitDone = false; sfx('en_swing', T.heavy ? 'swing3' : 'swing', { heavy: T.heavy, vol: Math.max(.25, 1 - (g.player ? this.pos.distanceTo(g.player.pos) : 0) / 30) }); }
         break;
       }
@@ -885,7 +959,7 @@ export class Enemy extends Actor {
         this.t += dt / (.28 / Math.max(.4, sp)); anim.attackT = this.t;
         if (this.t < .5) this.moveBy(Math.sin(this.facing) * T.lunge * sp * dt, Math.cos(this.facing) * T.lunge * sp * dt);
         if (!this.hitDone && this.t > .4) {
-          this.hitDone = true;
+          this.hitDone = true; if (this.tele) { this.tele.kill(); this.tele = null; } // (the wedge goes as the blow lands)
           if (T.heavy) { g.shake(.3); g.fx.spawn(tmp.set(this.pos.x + Math.sin(this.facing) * 2, this.pos.y + .2, this.pos.z + Math.cos(this.facing) * 2), 12, { colors: ['#8a7b62', '#b0a080'], speed: 4, life: .5 }); }
           for (const v of this.mormo ? [g.player] : [g.player, ...g.allies]) {
             if (!v || v.dead) continue;
@@ -914,7 +988,7 @@ export class Enemy extends Actor {
         this.facing = lerpAng(this.facing, this.aimA, 1 - Math.pow(.0005, dt));
         const lob = SHOTS[Rg.kind]?.lob;
         if (!lob) {
-          if (!this.lane) { const n = Rg.count || 1; this.lane = g.proj.lane(this.pos.x, this.pos.z, this.aimA, Rg.max + 5, 2 * (SHOTS[Rg.kind]?.r || .4), { end: 'fade', fan: n > 1 ? Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * (Rg.spread || 0)) : null }); } // one lane per shot of a volley, as wide as the shot
+          if (!this.lane) { const n = Rg.count || 1; this.lane = g.proj.lane(this.pos.x, this.pos.z, this.aimA, Math.min(Rg.max + 5, shotReach(Rg.kind)), 2 * (SHOTS[Rg.kind]?.r || .4), { end: 'fade', fan: n > 1 ? Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * (Rg.spread || 0)) : null }); } // one lane per shot of a volley, as wide as the shot
           this.lane.move?.(this.pos.x, this.pos.z, this.aimA); this.lane.set(1 - Math.max(0, this.t) / Rg.windup);
         }
         if (this.t <= 0) {
