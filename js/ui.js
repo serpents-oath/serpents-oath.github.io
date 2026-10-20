@@ -5,6 +5,7 @@
 import { t, UI, NAMES } from './i18n.js';
 import * as I18N from './i18n.js';
 import { input, consume } from './input.js';
+import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
 import { CRIT_BASE } from './weapons.js';
 import { save, localLoad } from './save.js';
@@ -983,6 +984,13 @@ export function createUI(root) {
   const invBtn = hudBtn('invbtn', 'bag', 'I');
   const pauseBtn = hudBtn('pausebtn', 'pause', 'Esc');
   $('.hudbtns', hud).append(mapBtn, invBtn, pauseBtn);
+  // round 23: every key cap on the HUD shows the key as the player bound it (keys.js); the skills' come with setSkills
+  const keyCaps = () => {
+    $('.k', mapBtn).textContent = actionKey('map', true) || '—'; $('.k', invBtn).textContent = actionKey('inventory', true) || '—';
+    $('.k', pauseBtn).textContent = 'Esc';
+    $$('.slot.potion .key', hud).forEach((k, i) => { k.textContent = actionKey('potion' + i, true) || '—'; });
+  };
+  keyCaps(); KEYS.onChange(keyCaps);
 
   const floats = h(`<div id="floats" aria-hidden="true"></div>`);
   const banner = h(`<div id="banner"></div>`);
@@ -1159,7 +1167,7 @@ export function createUI(root) {
     if (!st && !fastEl) return;
     if (!fastEl) { fastEl = h('<div class="fastk" aria-live="polite"><i aria-hidden="true">»</i>x1.5</div>'); mm.appendChild(fastEl); }
     if (fastEl.dataset.st === (st || '')) return;
-    fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn) : '';
+    fastEl.dataset.st = st || ''; fastEl.hidden = !st; fastEl.classList.toggle('held', st === 'held'); fastEl.title = st ? t(st === 'held' ? UI.fastHeld : UI.fastOn).replace('{k}', actionKey('fast')) : '';
   };
   ui.setNorth = (rad) => { $('.north', mm).style.transform = `rotate(${rad || 0}rad)`; };
   // the first objective is behind her: the guide shows itself beside V aimed at the goal, then arcs into the minimap and
@@ -1322,7 +1330,7 @@ export function createUI(root) {
       if (s.needs) el.dataset.needs = s.needs; else delete el.dataset.needs;
       el.title = label(s.name) + (wrong ? ` · ${t(UI.wrongWeapon)}` : '');
     }
-    if (!touch && s.key && prev.key !== s.key) { prev.key = s.key; $('.key', el).textContent = s.key; }
+    if (!touch && prev.key !== s.key) { prev.key = s.key; $('.key', el).textContent = s.key || '—'; el.classList.toggle('nokey', !s.key); } // the key as bound (keys.js); none: '—'
   }
   let lastSlots = [];
   // style: the equipped weapon's style ('blade' | 'spear' | 'twohand' | 'polearm' | 'dual') or an array of tags
@@ -1332,7 +1340,7 @@ export function createUI(root) {
     lastSlots = slots;
     for (let i = 0; i < 6; i++) {
       const s = slots[i] || null;
-      if (skillEls[i]) applySkill(skillEls[i], skHud[i], s, false);
+      if (skillEls[i]) { applySkill(skillEls[i], skHud[i], s, false); if (!s) { skHud[i].key = null; $('.key', skillEls[i]).textContent = actionKey('skill' + i, true) || '—'; skillEls[i].classList.remove('nokey'); } }
       const tb = root.querySelector(`#touch .tb.s${i + 1}`);
       if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], s, true); }
     }
@@ -1791,11 +1799,11 @@ export function createUI(root) {
       zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022));
     }, { passive: false });
     view.addEventListener('keydown', (e) => {
-      const k = e.key, step = 60;
-      if (k === 'ArrowLeft' || k === 'a' || k === 'A') M.ox += step;
-      else if (k === 'ArrowRight' || k === 'd' || k === 'D') M.ox -= step;
-      else if (k === 'ArrowUp' || k === 'w' || k === 'W') M.oy += step;
-      else if (k === 'ArrowDown' || k === 's' || k === 'S') M.oy -= step;
+      const k = e.key, step = 60, a = KEYS.actionOf(e.code); // the arrows, and whatever keys walk V (keys.js)
+      if (k === 'ArrowLeft' || a === 'left') M.ox += step;
+      else if (k === 'ArrowRight' || a === 'right') M.ox -= step;
+      else if (k === 'ArrowUp' || a === 'up') M.oy += step;
+      else if (k === 'ArrowDown' || a === 'down') M.oy -= step;
       else if (k === '+' || k === '=') { zoomAt(M.vw / 2, M.vh / 2, 1.3); e.preventDefault(); return; }
       else if (k === '-' || k === '_') { zoomAt(M.vw / 2, M.vh / 2, 1 / 1.3); e.preventDefault(); return; }
       else if (k === 'c' || k === 'C' || k === '0') { centerPlayer(); return; }
@@ -1964,6 +1972,7 @@ export function createUI(root) {
     gear: (D.gear || []).map((w) => ({ ...w })),
     equippedGear: { ...(D.equippedGear || {}) },
     slots: D.slots ? [...D.slots] : null,
+    keys: D.keys ? [...D.keys] : null, bindKeys: !!D.bindKeys,
   });
   ui.openInventory = (opts = {}) => {
     if (inv) { ui.refreshInventory(opts.data, opts.tab); Object.assign(inv.cb, pickCbs(opts)); return; }
@@ -2002,7 +2011,7 @@ export function createUI(root) {
     setTimeout(() => $(`.tab[data-tab="${inv.tab}"]`, el)?.focus(), 30);
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onTrack: o.onTrack });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack });
   ui.refreshInventory = (data, tab) => {
     if (!inv) return;
     if (data) inv.data = copyData(data);
@@ -2222,11 +2231,17 @@ export function createUI(root) {
     if (!list.length) { inv.pane.innerHTML = empty(); return; }
     const keys = D.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
     const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], shown = [...reg, 3]; // slot 3 is the ultimate (F); the touch arc has four buttons
+    const bindMode = !!D.bindKeys && !input.touch; // round 23 (Roy): one BIND button opens the keyboard window (keyboard.js)
     if (!D.slots) {
       D.slots = [null, null, null, null, null, null];
       for (const s of list) { let i = s.slot; if (typeof i === 'string') i = keys.indexOf(i.toUpperCase()); if (i >= 0 && i < 6) D.slots[i] = s.id; }
     }
     const byId = (id) => list.find((s) => s.id === id);
+    // the BIND column: the key the skill sits on now (or '—'), and the button
+    const bindHtml = (s, locked) => {
+      const i = D.slots.indexOf(s.id), k = i >= 0 ? keys[i] : '—';
+      return `<div class="assign bindas">${s.ult ? `<span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>` : ''}<span class="bindrow"><kbd class="bk${k === '—' ? ' none' : ''}" title="${tx(UI.boundTo)}">${esc(k)}</kbd>${locked ? '' : `<button type="button" class="bindb" data-skill="${esc(s.id)}" aria-label="${tx(UI.bindAria)}: ${tx(s.name)}" title="${tx(UI.bindAria)}">${tx(UI.bind)}</button>`}</span></div>`;
+    };
     const wstyle = D.weaponStyle ?? ui.weaponStyle ?? D.weapons.find((w) => w.id === D.equipped || w.equipped)?.style ?? null;
     const needHtml = (s) => {
       if (!s.needs) return '';
@@ -2234,9 +2249,9 @@ export function createUI(root) {
       return `<span class="need${ok ? '' : ' bad'}">${ico(NEEDS_ICON[n] || 'sword', 1)}${esc(fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }))}</span>`;
     };
     inv.pane.innerHTML = `<div class="skillpane scrolly">
-      <div class="loadout">${sech(UI.loadout)}<div class="ls-row">${shown.map((i) => {
+      <div class="loadout">${sech(UI.loadout)}${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}<div class="ls-row">${shown.map((i) => {
         const k = keys[i], s = byId(D.slots[i]), wrong = s && !needsOk(s.needs, wstyle);
-        return `<div class="ls${s ? '' : ' empty'}${wrong ? ' wrong' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}"${wrong ? ` title="${tx(UI.wrongWeapon)}"` : ''}><kbd>${esc(k)}</kbd><span class="tic" ${s ? iconAttr(s.icon, s.id, 'bolt') : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`;
+        return `<div class="ls${s ? '' : ' empty'}${wrong ? ' wrong' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}"${wrong ? ` title="${tx(UI.wrongWeapon)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? iconAttr(s.icon, s.id, 'bolt') : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`;
       }).join('')}</div></div>
       ${sech(UI.tabSkills)}
       <ul class="sklist">${list.map((s) => {
@@ -2246,12 +2261,16 @@ export function createUI(root) {
           <div class="info"><b>${tx(s.name)}</b>${s.desc ? `<p>${tx(s.desc)}</p>` : ''}
             <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}${s.power && !s.ult ? `<span class="tierp">${tx({ he: 'עוצמה', en: 'Power' })} ×${esc(s.power.toFixed(1))}</span>` : ''}${needHtml(s)}</span>
             ${s.note || locked ? `<span class="note">${tx(s.note || UI.locked)}</span>` : ''}</div>
-          ${s.ult ? `<div class="assign ultas"><span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>${locked ? '' : `<button class="key${D.slots[3] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="3" aria-pressed="${D.slots[3] === s.id}" aria-label="${tx(UI.assign)} ${esc(keys[3])}">${esc(keys[3])}</button>`}</div>` : `<div class="assign" role="group" aria-label="${tx(UI.assign)}">${reg.map((i) => [keys[i], i]).map(([k, i]) => `<button class="key${D.slots[i] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="${i}" aria-pressed="${D.slots[i] === s.id}" aria-label="${tx(UI.assign)} ${esc(k)}"${locked ? ' disabled' : ''}>${esc(k)}</button>`).join('')}</div>`}
+          ${bindMode ? bindHtml(s, locked) : s.ult ? `<div class="assign ultas"><span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>${locked ? '' : `<button class="key${D.slots[3] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="3" aria-pressed="${D.slots[3] === s.id}" aria-label="${tx(UI.assign)} ${esc(keys[3])}">${esc(keys[3])}</button>`}</div>` : `<div class="assign" role="group" aria-label="${tx(UI.assign)}">${reg.map((i) => [keys[i], i]).map(([k, i]) => `<button class="key${D.slots[i] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="${i}" aria-pressed="${D.slots[i] === s.id}" aria-label="${tx(UI.assign)} ${esc(k)}"${locked ? ' disabled' : ''}>${esc(k)}</button>`).join('')}</div>`}
         </li>`;
       }).join('')}</ul></div>`;
+    // BIND: the keyboard window, holding this skill (main.js openKeys -> keyboard.js); the scroll button: every key
+    $$('.bindb', inv.pane).forEach((b) => b.addEventListener('click', () => { inv.cb.onBindSkill?.(b.dataset.skill); }));
+    const ak = $('.allkeys', inv.pane); if (ak) ak.onclick = () => inv.cb.onKeys?.();
     // double-click a learned skill: onto the first free key (the ultimate onto F); with every key taken, onto the first
     $$('.sklist .sk', inv.pane).forEach((li, k) => li.addEventListener('dblclick', (e) => {
       const s = list[k]; if (!s || s.unlocked === false || e.target.closest('.assign')) return;
+      if (bindMode) { inv.cb.onBindSkill?.(s.id); return; }
       const i = s.ult ? 3 : reg.find((j) => !D.slots[j]) ?? reg[0];
       if (D.slots[i] === s.id || (!s.ult && D.slots.includes(s.id))) return;
       $(`.assign .key[data-skill="${CSS.escape(s.id)}"][data-slot="${i}"]`, li)?.click();

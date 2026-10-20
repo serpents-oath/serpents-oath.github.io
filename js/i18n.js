@@ -1,3 +1,4 @@
+import { actionKeys } from './keys.js';
 export let LANG = 'en';
 export function setLang(l) {
   LANG = l;
@@ -17,22 +18,23 @@ export const UI = {
   syncLocal: { he: 'ההתקדמות נשמרת בדפדפן הזה', en: 'Progress is saved in this browser' },
   howTitle: { he: 'איך משחקים', en: 'How to play' },
   howGo: { he: 'יוצאים לדרך', en: 'Let\'s go' },
+  // the keys are read from the bindings as they are now (keys.js), so a remapped key shows where it went
   howDesk: [
-    ['W A S D', { he: 'תנועה', en: 'Move' }],
+    [() => actionKeys(['up', 'left', 'down', 'right']), { he: 'תנועה', en: 'Move' }],
     ['Mouse', { he: 'כיוון', en: 'Aim' }],
     ['Left click', { he: 'מכה (3 ברצף = קומבו)', en: 'Strike (3 in a row = combo)' }],
     ['Right click', { he: 'מגן (בהחזקה)', en: 'Hold to shield' }],
-    ['Space', { he: 'גלגול / המשך דיאלוג', en: 'Roll / continue dialogue' }],
-    ['Q E R X Z', { he: 'כישורים (עולים מאנה)', en: 'Skills (cost mana)' }],
-    ['F', { he: 'הכוח העליון (ULT)', en: 'Ultimate' }],
-    ['1 / 2', { he: 'שיקוי חיים / שיקוי מאנה', en: 'Health potion / mana potion' }],
-    ['T', { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],
-    ['H', { he: 'לקרוא לסוס', en: 'Call your horse' }],
-    ['Left Ctrl', { he: 'מהירות משחק x1.5 (לא בזמן קרב)', en: 'Game speed x1.5 (not during fights)' }],
-    ['M', { he: 'מפת העולם (מסע מהיר מאבני דרך)', en: 'World map (fast travel from waystones)' }],
-    ['I', { he: 'התיק: ציוד, כישורים ומשימות', en: 'Inventory, skills and quests' }],
+    [() => actionKeys(['dodge']), { he: 'גלגול / המשך דיאלוג', en: 'Roll / continue dialogue' }],
+    [() => actionKeys(['skill0', 'skill1', 'skill2', 'skill4', 'skill5']), { he: 'כישורים (עולים מאנה)', en: 'Skills (cost mana)' }],
+    [() => actionKeys(['skill3']), { he: 'הכוח העליון (ULT)', en: 'Ultimate' }],
+    [() => actionKeys(['potion0']) + ' / ' + actionKeys(['potion1']), { he: 'שיקוי חיים / שיקוי מאנה', en: 'Health potion / mana potion' }],
+    [() => actionKeys(['interact']), { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],
+    [() => actionKeys(['whistle']), { he: 'לקרוא לסוס', en: 'Call your horse' }],
+    [() => actionKeys(['fast']), { he: 'מהירות משחק x1.5 (לא בזמן קרב)', en: 'Game speed x1.5 (not during fights)' }],
+    [() => actionKeys(['map']), { he: 'מפת העולם (מסע מהיר מאבני דרך)', en: 'World map (fast travel from waystones)' }],
+    [() => actionKeys(['inventory']), { he: 'התיק: ציוד, כישורים ומשימות. ליד כל כישור: BIND לבחירת מקש', en: 'Inventory, skills and quests. Next to each skill: BIND to choose its key' }],
     ['Wheel', { he: 'זום', en: 'Zoom' }],
-    ['Esc', { he: 'הפסקה', en: 'Pause' }],
+    [() => ['Esc', ...actionKeys(['pause']).split(' ').filter((k) => k !== '—')].join(' / '), { he: 'הפסקה (ושם גם: מקשים)', en: 'Pause (and there: key bindings)' }],
   ],
   howTouch: [
     [{ he: 'ג׳ויסטיק', en: 'Left stick' }, { he: 'תנועה (בצד שמאל של המסך)', en: 'Move (left side of the screen)' }],
@@ -46,7 +48,7 @@ export const UI = {
     [{ he: 'מפה', en: 'Map' }, { he: 'נגיעה במפה הקטנה: מפת העולם ומסע מהיר', en: 'Tap the minimap: world map and fast travel' }],
     [{ he: 'תיק', en: 'Bag' }, { he: 'ציוד, כישורים ומשימות', en: 'Inventory, skills and quests' }],
   ],
-  fastOn: { he: 'מהירות x1.5 פעילה (Ctrl שמאלי לכיבוי)', en: 'Speed x1.5 is on (left Ctrl to turn off)' },
+  fastOn: { he: 'מהירות x1.5 פעילה ({k} לכיבוי)', en: 'Speed x1.5 is on ({k} to turn off)' },
   fastHeld: { he: 'מהירות x1.5 תופעל כשהקרב ייגמר', en: 'Speed x1.5 waits for the fight to end' },
   howObj: { he: 'המשימה הנוכחית והמשימות שבמעקב מופיעות למעלה, ויהלום זהב מסמן לאן ללכת.', en: 'Your objective and tracked quests are shown at the top, and a gold diamond marks where to go.' },
   paused: { he: 'הפסקה', en: 'Paused' },
@@ -169,6 +171,11 @@ export const UI = {
   cooldown: { he: 'טעינה', en: 'Cooldown' },
   sec: { he: ' שנ׳', en: 's' },
   assign: { he: 'להקצות למקש', en: 'Assign to key' },
+  bind: { he: 'BIND', en: 'BIND' }, // Roy's own word for the button, in both languages
+  bindAria: { he: 'בחירת מקש לכישור', en: 'Choose a key for' },
+  boundTo: { he: 'המקש של הכישור', en: "This skill's key" },
+  allKeys: { he: 'כל המקשים', en: 'All keys' },
+  allKeysTip: { he: 'לשנות כל מקש: תנועה, גלגול, מגן, שיקויים, מפה...', en: 'Remap any key: move, roll, block, potions, map...' },
   loadout: { he: 'הכישורים שלך', en: 'Your skills' },
   locked: { he: 'נעול', en: 'Locked' },
   active: { he: 'פעילות', en: 'Active' },

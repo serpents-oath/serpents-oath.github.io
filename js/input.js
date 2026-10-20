@@ -1,4 +1,5 @@
-// Unified input: keyboard + mouse, and on-screen touch controls.
+// Unified input: keyboard + mouse, and on-screen touch controls. Keys go through the binding table in keys.js.
+import { keys, isModifier } from './keys.js';
 export const input = {
   keys: new Set(), mx: 0, my: 0, mouseMoved: false,
   attackHeld: false, blockHeld: false, sprintHeld: false,
@@ -10,42 +11,46 @@ const press = (e) => input.edges.add(e);
 export const consume = (e) => { if (input.edges.has(e)) { input.edges.delete(e); return true; } return false; };
 export const clearEdges = () => input.edges.clear();
 
+// held actions go through the key table (keys.js): any key the action sits on
+export const held = (action) => { for (const c of keys.keysOf(action)) if (input.keys.has(c)) return true; return false; };
 export function moveVector() {
   let x = 0, y = 0;
-  const k = input.keys;
-  if (k.has('KeyW') || k.has('ArrowUp')) y -= 1;
-  if (k.has('KeyS') || k.has('ArrowDown')) y += 1;
-  if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
-  if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+  if (held('up')) y -= 1;
+  if (held('down')) y += 1;
+  if (held('left')) x -= 1;
+  if (held('right')) x += 1;
   x += input.stick.x; y += input.stick.y;
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
   return { x, y };
 }
 
-// one-press actions on the keyboard
-const KEYMAP = {
-  KeyQ: 'skill0', KeyE: 'skill1', KeyR: 'skill2', KeyF: 'skill3', KeyX: 'skill4', KeyZ: 'skill5', Digit1: 'potion0', Digit2: 'potion1', Numpad1: 'potion0', Numpad2: 'potion1',
-  KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory',
-};
+// one-press actions: the key's action is pressed as an edge of the same name (skill0..5, potion0/1, whistle, map, inventory, pause)
 export const pressEdge = press;
-let ctrlTap = false;
+let tapKey = null; // the speed key on a modifier fires on release, if no other key went with it (left Ctrl: x1.5; Ctrl+W stays the browser's)
+const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable;
 
 export function initInput(canvas) {
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) { if (e.code === 'Space' || e.code === 'Enter') e.preventDefault(); return; }
+    const a = keys.actionOf(e.code);
+    if (e.repeat) { if (a && !typing(e)) e.preventDefault(); return; }
     input.keys.add(e.code);
-    if (e.code === 'Space') { press('dodge'); press('advance'); e.preventDefault(); }
-    if (e.code === 'Enter') press('advance');
-    if (e.code === 'KeyT') { press('interact'); press('advance'); }
-    if (e.code === 'KeyJ') { press('attack'); input.attackHeld = true; } // held, like the left button, it winds up a charged strike
-    if (e.code === 'KeyK') input.blockHeld = true;
-    if (e.code === 'Escape' || e.code === 'KeyP') press('pause');
-    if (e.ctrlKey && /^(Key|Digit)/.test(e.code) && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName || '')) e.preventDefault(); // Ctrl+S/R/D/F mid-game do nothing (the browser keeps Ctrl+W/T/N)
-    ctrlTap = e.code === 'ControlLeft'; // left Ctrl toggles the x1.5 speed-up on release, if no other key went with it (Ctrl+W stays the browser's)
-    const k = KEYMAP[e.code]; if (k) { press(k); if (e.code === 'Tab') e.preventDefault(); }
+    if (e.ctrlKey && /^(Key|Digit)/.test(e.code) && !typing(e)) e.preventDefault(); // Ctrl+S/R/D/F mid-game do nothing (the browser keeps Ctrl+W/T/N)
+    const tap = tapKey === null && a === 'fast' && isModifier(e.code) ? e.code : null; tapKey = tap;
+    if (e.code === 'Space' && !typing(e)) { press('advance'); e.preventDefault(); } // Space always moves dialogue on too ("Space or click to continue"), whatever it is bound to
+    if (!a || typing(e)) return;
+    if (!tap && !/^(Escape|Enter|F5|F11|F12)$/.test(e.code)) e.preventDefault(); // a bound key does only its game job (Space doesn't scroll, Tab doesn't move focus)
+    if (tap) return; // fires on release
+    fire(a);
   });
-  window.addEventListener('keyup', (e) => { input.keys.delete(e.code); if (e.code === 'ControlLeft' && ctrlTap) press('fast'); ctrlTap = false; if (e.code === 'KeyK') input.blockHeld = false; if (e.code === 'KeyJ') input.attackHeld = false; });
+  window.addEventListener('keyup', (e) => {
+    input.keys.delete(e.code);
+    const a = keys.actionOf(e.code);
+    if (tapKey && tapKey === e.code && a) fire(a);
+    tapKey = null;
+    if (a === 'block' && !held('block')) input.blockHeld = false;
+    if (a === 'attack' && !held('attack')) input.attackHeld = false;
+  });
   window.addEventListener('blur', () => { input.keys.clear(); input.blockHeld = false; if (input.attackHeld) press('attackCancel'); input.attackHeld = false; }); // a lost focus drops a wind-up, it doesn't fire it
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('wheel', (e) => { input.wheel += Math.sign(e.deltaY); }, { passive: true });
@@ -56,6 +61,19 @@ export function initInput(canvas) {
     if (e.button === 1) e.preventDefault();
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) input.attackHeld = false; if (e.button === 2) input.blockHeld = false; });
+}
+
+// what a key's action does the moment it goes down
+function fire(a) {
+  switch (a) {
+    case 'up': case 'down': case 'left': case 'right': case 'sprint': return; // held: read every frame (moveVector, held)
+    case 'advance': press('advance'); return;
+    case 'dodge': press('dodge'); press('advance'); return;
+    case 'interact': press('interact'); press('advance'); return;
+    case 'attack': press('attack'); input.attackHeld = true; return; // held, like the left button, it winds up a charged strike
+    case 'block': input.blockHeld = true; return;
+    default: press(a);
+  }
 }
 
 export function buildTouch(root, labels) {

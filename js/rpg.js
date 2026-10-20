@@ -2,6 +2,7 @@
 // and how strong the world's monsters are wherever you stand.
 import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf } from './weapons.js';
 import { PLACES } from './terrain.js';
+import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
 
 export const MAX_LEVEL = 99; // round 22: the giants ask for 50, the MAX code gives 99
@@ -91,7 +92,8 @@ export class Hero {
     const free = this.freeSlot(); if (free >= 0) this.slots[free] = id;
     return true;
   }
-  freeSlot() { return REG_SLOTS.find((i) => !this.slots[i]) ?? -1; }
+  // an empty regular place; one that sits on a key first (round 23: the player may have moved a place's key away, keys.js)
+  freeSlot() { const f = REG_SLOTS.filter((i) => !this.slots[i]); return f.find((i) => keys.keyOf('skill' + i)) ?? f[0] ?? -1; }
   // swap the ultimate on F
   setUlt(id) { if (!SKILLS[id]?.ult) return; if (!this.skills.includes(id)) this.skills.push(id); this.ult = id; this.slots[3] = id; }
   assign(slot, id) {

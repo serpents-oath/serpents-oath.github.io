@@ -1,0 +1,211 @@
+// The key-binding window (round 23, Roy): a keyboard drawn in the game's parchment-and-bronze language. Click a key to
+// lift its action, then click (or press) the key to put it on. Whatever that key held and is left without a key drops
+// into the tray under the keyboard, to be bound again from there. BIND in the satchel's skills tab opens it holding
+// that skill. "Reset to default" brings back today's keys. The table itself lives in keys.js; this file only draws.
+import { t } from './i18n.js';
+import { keys, keyLabel, ACTION, LOCKED, BROWSER } from './keys.js';
+import { audio } from './audio.js';
+import { input } from './input.js';
+
+const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* audio not started */ } };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tx = (o) => esc(t(o));
+const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+
+export const KX = {
+  title: { he: 'מקשים', en: 'Key bindings' },
+  close: { he: 'סגירה', en: 'Close' },
+  done: { he: 'סיום', en: 'Done' },
+  reset: { he: 'חזרה לברירת המחדל', en: 'Reset to default' },
+  resetDone: { he: 'כל המקשים חזרו למקומם המקורי.', en: 'Every key is back where it started.' },
+  tray: { he: 'בלי מקש', en: 'Unbound' },
+  trayEmpty: { he: 'לכל פעולה יש מקש.', en: 'Every action has a key.' },
+  trayDrop: { he: 'שחררי כאן כדי להוריד מהמקש', en: 'Drop here to take it off its key' },
+  idle: { he: 'לחצי על מקש כדי להרים את מה שעליו, ואז על המקש החדש. אפשר גם ללחוץ על המקש במקלדת. קליק ימני מוריד פעולה מהמקש.', en: 'Click a key to lift what is on it, then click its new key (or press it on your keyboard). Right-click a key to clear it.' },
+  holding: { he: 'בחרי מקש בשביל <b>{a}</b> (לחיצה או הקשה). Esc לביטול.', en: 'Choose a key for <b>{a}</b> (click or press it). Esc to cancel.' },
+  placed: { he: '<b>{a}</b> על <kbd>{k}</kbd>.', en: '<b>{a}</b> is on <kbd>{k}</kbd>.' },
+  dropped: { he: '<b>{a}</b> ירד למגש: צריך לתת לו מקש חדש.', en: '<b>{a}</b> went to the tray: give it a new key.' },
+  offBar: { he: '<b>{a}</b> ירד מסרגל הכישורים.', en: '<b>{a}</b> left the skill bar.' },
+  cleared: { he: '<b>{a}</b> הורד מהמקש.', en: '<b>{a}</b> is off its key.' },
+  locked: { he: 'המקש <kbd>{k}</kbd> שמור: {a}.', en: '<kbd>{k}</kbd> is reserved: {a}.' },
+  lockedPause: { he: 'הפסקה וסגירת חלונות', en: 'pause and close windows' },
+  lockedEnter: { he: 'המשך דיאלוג', en: 'continue dialogue' },
+  lockedBrowser: { he: 'של הדפדפן', en: "the browser's own" },
+  barFull: { he: 'חמשת המקומות לכישורים תפוסים: שימי אותו על מקש שכבר יש עליו כישור כדי להחליף ביניהם.', en: 'All five skill places are taken: put it on a key that already holds a skill to swap them.' },
+  empty: { he: 'מקש ריק', en: 'Empty key' },
+  emptySlot: { he: 'מקום ריק לכישור', en: 'Empty skill place' },
+  emptySlotNote: { he: 'כישור חדש שתלמדי יישב כאן.', en: 'A newly learnt skill lands here.' },
+  groups: { move: { he: 'תנועה', en: 'Move' }, fight: { he: 'קרב', en: 'Combat' }, skill: { he: 'כישורים', en: 'Skills' }, item: { he: 'שיקויים', en: 'Potions' }, world: { he: 'עולם', en: 'World' }, menu: { he: 'תפריטים', en: 'Menus' } },
+};
+
+// the layout, in key units: [code, x, y, w, h]. Main block 15 wide, the arrows' cluster and the number pad beside it.
+const lockWhy = (code) => t(code === 'Escape' ? KX.lockedPause : code === 'Enter' ? KX.lockedEnter : KX.lockedBrowser);
+const isLock = (code) => !!(LOCKED[code] || BROWSER[code]);
+// a 1-unit cap writes a long key name short (Home -> HOM, Num 7 -> N7)
+const legend = (code, w) => { const l = keyLabel(code); return w < 1.5 && (l.length > 5 || /^Numpad/.test(code)) ? keyLabel(code, true) : l; };
+const LAYOUT = (() => {
+  const L = [], row = (y, x0, list) => { let x = x0; for (const k of list) { if (typeof k === 'number') { x += k; continue; } const [c, w = 1, h = 1] = Array.isArray(k) ? k : [k]; L.push([c, x, y, w, h]); x += w; } };
+  const Y = [0, 1.3, 2.3, 3.3, 4.3, 5.3];
+  row(Y[0], 0, ['Escape', 1, 'F1', 'F2', 'F3', 'F4', .5, 'F5', 'F6', 'F7', 'F8', .5, 'F9', 'F10', 'F11', 'F12']);
+  row(Y[1], 0, ['Backquote', ...'1234567890'.split('').map((d) => 'Digit' + d), 'Minus', 'Equal', ['Backspace', 2]]);
+  row(Y[2], 0, [['Tab', 1.5], ...'QWERTYUIOP'.split('').map((d) => 'Key' + d), 'BracketLeft', 'BracketRight', ['Backslash', 1.5]]);
+  row(Y[3], 0, [['CapsLock', 1.75], ...'ASDFGHJKL'.split('').map((d) => 'Key' + d), 'Semicolon', 'Quote', ['Enter', 2.25]]);
+  row(Y[4], 0, [['ShiftLeft', 2.25], ...'ZXCVBNM'.split('').map((d) => 'Key' + d), 'Comma', 'Period', 'Slash', ['ShiftRight', 2.75]]);
+  row(Y[5], 0, [['ControlLeft', 1.5], 1.25, ['AltLeft', 1.25], ['Space', 6.5], ['AltRight', 1.25], 1.75, ['ControlRight', 1.5]]);
+  const nx = 15.5;
+  row(Y[1], nx, ['Insert', 'Home', 'PageUp']); row(Y[2], nx, ['Delete', 'End', 'PageDown']);
+  row(Y[4], nx, [1, 'ArrowUp']); row(Y[5], nx, ['ArrowLeft', 'ArrowDown', 'ArrowRight']);
+  const px = 19;
+  row(Y[1], px, [1, 'NumpadDivide', 'NumpadMultiply', 'NumpadSubtract']);
+  row(Y[2], px, ['Numpad7', 'Numpad8', 'Numpad9', ['NumpadAdd', 1, 2]]);
+  row(Y[3], px, ['Numpad4', 'Numpad5', 'Numpad6']);
+  row(Y[4], px, ['Numpad1', 'Numpad2', 'Numpad3', ['NumpadEnter', 1, 2]]);
+  row(Y[5], px, [['Numpad0', 2], 'NumpadDecimal']);
+  return L;
+})();
+const KB_W = 23, KB_H = 6.3;
+const ON_BOARD = new Set(LAYOUT.map((k) => k[0]));
+
+let open = null;
+export const keyboardOpen = () => !!open;
+
+// opts: { describe(action) -> {name, short, pi, icon, color, empty}, tray() -> [action ids], pickSkill: {id, name, icon, color},
+//         bindSkill(id, code) -> {ok, msg, displaced, out}, onChange(), onClose() }
+export function openKeyboard(root, opts = {}) {
+  if (open) open.close(true);
+  const prevFocus = document.activeElement;
+  const el = document.createElement('div');
+  el.id = 'keybinds'; el.className = 'overlay kbov';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'kbttl');
+  el.innerHTML = `<div class="kbbook parch">
+      <div class="invhead"><div></div><h2 id="kbttl" class="ribbon"><span>${tx(KX.title)}</span></h2>
+        <button class="mt x" aria-label="${tx(KX.close)}" title="${tx(KX.close)}"><i class="pi" aria-hidden="true" style="width:24px;height:24px;background-image:var(--pi-close)"></i></button></div>
+      <p class="kbhint" aria-live="polite"></p>
+      <div class="kbwrap"><div class="kbd" dir="ltr" style="--kw:${KB_W};--kh:${KB_H}"></div></div>
+      <div class="kbtray" role="group"><h4 class="sech"><span>${tx(KX.tray)}</span></h4><div class="chips"></div></div>
+      <div class="kbfoot"><button class="slab ghost reset">${tx(KX.reset)}</button><button class="slab done">${tx(KX.done)}</button></div>
+    </div>`;
+  root.appendChild(el);
+  const $ = (s) => el.querySelector(s);
+  const board = $('.kbd'), hint = $('.kbhint'), chips = $('.chips'), tray = $('.kbtray');
+  // what is being moved: {action, from} (a key's action, or a tray chip's with from null) or {skill} from BIND
+  let pick = opts.pickSkill ? { skill: opts.pickSkill.id } : null;
+  let msg = null;
+  const D = (a) => (a ? opts.describe?.(a) || { name: ACTION[a]?.name || a } : null);
+  const pickName = () => (pick?.skill ? t(opts.pickSkill.name) : pick ? t(D(pick.action).name) : '');
+  const capHtml = (code, x, y, w, h) => {
+    const lock = isLock(code), a = lock ? null : keys.actionOf(code), d = D(a);
+    const lifted = pick && !pick.skill && pick.from === code;
+    let face = '';
+    if (lock) face = `<i class="pi lk" aria-hidden="true" style="background-image:var(--pi-lock)"></i>`;
+    else if (d) {
+      const art = d.icon ? `<span class="art" style="background-image:url('${esc(d.icon)}')"></span>`
+        : d.pi ? `<i class="pi" aria-hidden="true" style="background-image:var(--pi-${esc(d.pi)})"></i>` : '';
+      face = `${art}<span class="ka${art ? '' : ' glyph'}">${tx(d.short || '')}</span>`;
+    }
+    const grp = a ? ACTION[a]?.group : '';
+    const name = lock ? lockWhy(code) : d ? t(d.name) : t(KX.empty);
+    return `<button type="button" class="kc${a ? ' has g-' + grp : ''}${d?.empty ? ' emptyslot' : ''}${lock ? ' locked' : ''}${lifted ? ' lifted' : ''}${w >= 1.5 && w < 4 ? ' wide' : ''}" data-code="${code}"
+      style="--x:${x};--y:${y};--w:${w};--h:${h}${d?.color ? `;--sk:${esc(d.color)}` : ''}" aria-label="${esc(keyLabel(code))}: ${esc(name)}"${lock ? ' aria-disabled="true"' : ''} title="${esc(keyLabel(code))} · ${esc(name)}">
+      <span class="lg">${esc(legend(code, w))}</span>${face}</button>`;
+  };
+  const chipHtml = (a) => {
+    const d = D(a), on = pick && !pick.skill && pick.action === a && !pick.from;
+    const art = d.icon ? `<span class="art" style="background-image:url('${esc(d.icon)}')"></span>` : d.pi ? `<i class="pi" aria-hidden="true" style="background-image:var(--pi-${esc(d.pi)})"></i>` : `<span class="glyph">${tx(d.short)}</span>`;
+    return `<button type="button" class="kchip g-${ACTION[a]?.group || ''}${on ? ' lifted' : ''}" data-a="${a}"${d.color ? ` style="--sk:${esc(d.color)}"` : ''} aria-pressed="${on}">${art}<span>${tx(d.name)}</span></button>`;
+  };
+  function draw() {
+    board.innerHTML = LAYOUT.map((k) => capHtml(...k)).join('');
+    const list = opts.tray?.() || [];
+    // a key the board doesn't draw (a binding from another keyboard): still listed, so nothing hides
+    const off = Object.entries(keys.table).filter(([c]) => !ON_BOARD.has(c));
+    chips.innerHTML = list.map(chipHtml).join('') + off.map(([c, a]) => `<span class="kchip off"><kbd>${esc(keyLabel(c))}</kbd><span>${tx(D(a).name)}</span></span>`).join('')
+      || `<span class="dim">${tx(KX.trayEmpty)}</span>`;
+    tray.classList.toggle('drop', !!(pick && !pick.skill && pick.from));
+    tray.title = pick && pick.from ? t(KX.trayDrop) : '';
+    hint.innerHTML = msg || (pick ? fmt(t(KX.holding), { a: esc(pickName()) }) : t(KX.idle));
+    el.classList.toggle('holding', !!pick);
+  }
+  const say = (s) => { msg = s; };
+  const after = (r, name, code) => {
+    const parts = [fmt(t(KX.placed), { a: esc(name), k: esc(keyLabel(code)) })];
+    if (r?.out) parts.push(fmt(t(KX.offBar), { a: esc(t(r.out)) }));
+    if (r?.displaced) parts.push(fmt(t(KX.dropped), { a: esc(t(D(r.displaced).name)) }));
+    say(parts.join(' '));
+    opts.onChange?.();
+  };
+  function drop(code) {
+    if (!pick) return;
+    if (isLock(code)) { sfx('ui'); say(fmt(t(KX.locked), { k: esc(keyLabel(code)), a: lockWhy(code) })); draw(); return; }
+    if (pick.skill) {
+      const name = t(opts.pickSkill.name), r = opts.bindSkill?.(pick.skill, code);
+      if (!r || !r.ok) { sfx('ui'); say(r?.msg ? t(r.msg) : ''); draw(); return; }
+      pick = null; sfx('equip'); after(r, name, code); draw(); focusKey(code); return;
+    }
+    if (pick.from === code) { pick = null; msg = null; sfx('ui'); draw(); focusKey(code); return; }
+    const name = t(D(pick.action).name);
+    const displaced = keys.place(pick.action, code, { from: pick.from });
+    pick = null; sfx('equip'); after({ displaced }, name, code); draw(); focusKey(code);
+  }
+  function lift(code) {
+    if (isLock(code)) { sfx('ui'); say(fmt(t(KX.locked), { k: esc(keyLabel(code)), a: lockWhy(code) })); draw(); return; }
+    const a = keys.actionOf(code);
+    if (!a) { msg = null; draw(); return; }
+    pick = { action: a, from: code }; msg = null; sfx('ui'); draw(); focusKey(code);
+  }
+  function clearKey(code) {
+    const a = keys.actionOf(code); if (!a || isLock(code)) return;
+    const name = t(D(a).name); const left = keys.clear(code);
+    pick = null; sfx('ui');
+    say(left ? fmt(t(KX.dropped), { a: esc(name) }) : fmt(t(KX.cleared), { a: esc(name) }));
+    opts.onChange?.(); draw();
+  }
+  const focusKey = (code) => setTimeout(() => board.querySelector(`.kc[data-code="${code}"]`)?.focus({ preventScroll: true }), 0);
+  board.addEventListener('click', (e) => {
+    const b = e.target.closest('.kc'); if (!b) return;
+    const code = b.dataset.code;
+    if (pick) drop(code); else lift(code);
+  });
+  board.addEventListener('contextmenu', (e) => { const b = e.target.closest('.kc'); e.preventDefault(); if (b) clearKey(b.dataset.code); });
+  chips.addEventListener('click', (e) => {
+    const b = e.target.closest('.kchip[data-a]');
+    if (!b) { if (pick && pick.from) clearKey(pick.from); return; }
+    e.stopPropagation();
+    const a = b.dataset.a;
+    if (pick && !pick.skill && pick.action === a && !pick.from) { pick = null; msg = null; draw(); return; }
+    pick = { action: a, from: null }; msg = null; sfx('ui'); draw();
+    $(`.kchip[data-a="${a}"]`)?.focus({ preventScroll: true });
+  });
+  tray.addEventListener('click', (e) => { if (!e.target.closest('.kchip') && pick && pick.from) clearKey(pick.from); });
+  $('.reset').onclick = () => { keys.reset(); pick = null; say(t(KX.resetDone)); sfx('equip'); opts.onChange?.(); draw(); };
+  $('.done').onclick = () => close();
+  $('.x').onclick = () => close();
+  el.addEventListener('pointerdown', (e) => { if (e.target === el) close(); });
+  // the real keyboard: while the window is open no key reaches the game. With something lifted, the pressed key takes
+  // it; with nothing lifted, the pressed key's action is lifted. Escape cancels, then closes; Tab/Enter/Space keep
+  // moving focus and pressing buttons while nothing is lifted.
+  const onKey = (e) => {
+    if (!el.isConnected) return;
+    e.stopPropagation();
+    if (e.repeat) { e.preventDefault(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); if (pick) { pick = null; msg = null; sfx('ui'); draw(); } else close(); return; }
+    if (!pick && /^(Tab|Enter|NumpadEnter|Space|ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(e.code)) return; // keyboard use of the window itself
+    e.preventDefault();
+    if (pick) drop(e.code); else lift(e.code);
+  };
+  const onKeyUp = (e) => { if (!el.isConnected) return; input.keys.delete(e.code); e.stopPropagation(); };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  function close(silent) {
+    if (!el.isConnected) return;
+    window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKeyUp, true);
+    el.remove(); open = null; if (!silent) sfx('ui');
+    if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true });
+    opts.onClose?.();
+  }
+  open = { el, close, redraw: draw };
+  draw();
+  setTimeout(() => $('.kbd .kc.has')?.focus({ preventScroll: true }), 30);
+  return open;
+}
+export const closeKeyboard = () => open?.close();

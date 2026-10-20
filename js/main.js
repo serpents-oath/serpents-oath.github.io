@@ -4,15 +4,17 @@ import { createRenderer, LOOK, pxRig } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
-import { input, initInput, moveVector, consume, clearEdges, buildTouch } from './input.js';
+import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
+import { keys, actionKey, actionKeys, ACTION } from './keys.js';
+import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { audio, battleSong } from './audio.js';
 import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
-import { save, loadBest, cloudReady } from './save.js';
+import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
-import { Hero, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { Hero, REG_SLOTS, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon } from './weapons.js';
 import { TX, L } from './text.js';
@@ -334,7 +336,8 @@ g.learnSkill = (id, quiet) => {
     audio.sfxPlay('levelup');
     iconFor(id).then((icon) => ui.itemGet({ name: SKILLS[id].name, icon, rarity: 'epic', id })).catch(() => {});
     const slot = g.hero.slots.indexOf(id);
-    ui.toast(t(TX.skillLearned(SKILLS[id], slot >= 0 ? 'QERFXZ'[slot] : null)), 6500);
+    const k = slot >= 0 ? keys.keyOf('skill' + slot) : null; // the key that skill's place sits on (keys.js); none: bind it in the satchel
+    ui.toast(t(TX.skillLearned(SKILLS[id], k ? actionKey('skill' + slot) : null)), 6500);
   }
   syncHud(true); autosave();
 };
@@ -478,7 +481,7 @@ let howOpen = null;
 function showHowTo() {
   return new Promise((res) => {
     const list = input.touch ? TX.howTouch : TX.howDesk;
-    const items = list.map(([k, d]) => `<li><b>${t(k)}</b><span>${t(d)}</span></li>`).join('');
+    const items = list.map(([k, d]) => `<li><b>${t(typeof k === 'function' ? k() : k)}</b><span>${t(d)}</span></li>`).join(''); // desktop keys are read from the bindings (i18n.js howDesk)
     const was = g.paused; g.paused = true;
     const o = ui.overlay('howto', `<h2>${t(UI.howTitle)}</h2><ul>${items}</ul><p class="help">${t(TX.howObj)}</p><button class="slab" data-a="go">${t(UI.howGo)}</button>`);
     const go = () => {
@@ -565,7 +568,7 @@ function syncHud(force) {
   ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
-    return { key: 'QERFXZ'[i], id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked };
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked };
   }));
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
@@ -663,6 +666,7 @@ function autosave() {
     hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
     quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
     fog: g.map?.fogState(), checkpoint: g.checkpoint ? [g.checkpoint.x, g.checkpoint.z] : null, music: audio.musicOn, sfx: audio.sfxOn,
+    keys: keys.toJSON(), // round 23: the player's key bindings (keys.js); null = today's defaults, as every older save reads
   });
 }
 g.autosave = autosave;
@@ -727,12 +731,12 @@ function loop() {
   ui.update();
   if (g.state === 'title') { titleUpdate(dt); R.render(g.scene); return; }
   if (g.state === 'loading') { R.render(g.scene); return; }
-  if (consume('pause') && g.state === 'play' && !howOpen) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
-  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
+  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
   if (stopT > 0) { stopT -= dt; dt *= .05; }
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
@@ -753,7 +757,7 @@ function loop() {
     const free = !g.cutscene && !p.dead;
     if (free) {
       ctl = { move: worldMove(), attack: consume('attack'), dodge: consume('dodge'), block: input.blockHeld, aim: aimPoint(),
-        sprint: input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
+        sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
       for (let i = 0; i < 6; i++) if (consume('skill' + i)) { const id = H.slots[i]; if (g.townPeace) { if (id) peaceHint(); } else if (id && !p.mounted && !p.swimming && !p.rig.unarmed) { p.drag?.letGo?.(); castSkill(g, id); } }
@@ -769,7 +773,7 @@ function loop() {
       }
       const vehPrompt = !shown ? g.vehicles.prompt() : null;
       const label = shown ? shown.label : vehPrompt?.label;
-      ui.prompt(label ? (input.touch ? '' : '[T] ') + t(typeof label === 'function' ? label() : label) : null);
+      ui.prompt(label ? (input.touch || !keys.keyOf('interact') ? '' : `[${actionKey('interact')}] `) + t(typeof label === 'function' ? label() : label) : null);
       if (touchUI) touchUI.use.classList.toggle('hidden', !label);
       if (consume('interact')) {
         if (shown) { ui.prompt(null); shown.onUse?.(shown); }
@@ -781,7 +785,7 @@ function loop() {
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
     else p.update(dt, ctl);
   }
-  for (const k of ['attack', 'dodge', 'interact', 'skill0', 'skill1', 'skill2', 'skill3', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  for (const k of ['attack', 'dodge', 'interact', 'skill0', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
   // far wild monsters think four times less often
   for (const e of g.enemies) {
@@ -1310,6 +1314,8 @@ function invData() {
     skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
     slots: H.slots.slice(),
+    keys: input.touch ? undefined : H.slots.map((_, i) => actionKey('skill' + i)), // each skill place's key as the player bound it (keys.js); touch: the arc's I..IV
+    bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
   };
 }
@@ -1338,6 +1344,8 @@ function openInv(tab) {
       if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
     },
     onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else H.assign(slot, id); ui.refreshInventory(invData()); syncHud(true); autosave(); },
+    onBindSkill: (id) => openKeys(id),
+    onKeys: () => openKeys(),
     onTrack: (id) => { const ok = g.quests.track(id); if (ok) { ui.setTracker(g.quests.trackerRows()); autosave(); } return ok; },
   });
 }
@@ -1347,14 +1355,69 @@ ui.invBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.invOpen ? 
 ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused && !g.player?.mounted && !g.player?.swimming && !g.player?.rig.unarmed) { const id = g.hero?.slots[i]; if (id) { g.player.drag?.letGo?.(); castSkill(g, id); } } };
 ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePotion(i === 1 ? 'mp' : 'hp'); };
 
+// ---------------- key bindings (round 23, Roy) ----------------
+// BIND next to a skill opens the keyboard window holding that skill; the pause menu and the skills tab open it to remap
+// anything. The table is keys.js; which skill sits in which of the six places is the hero's (rpg.js slots).
+function describeAction(a) {
+  const A = ACTION[a]; if (!A) return null;
+  if (A.group !== 'skill') return A;
+  const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
+  if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
+  return { name: s.name, short: '', icon: skillIcons[id] || null, pi: 'bolt', color: s.color };
+}
+// actions the tray can hold: every fixed action, and the skill places that hold a skill
+const bindable = () => Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill' || g.hero?.slots[ACTION[a].slot]);
+// put a learnt skill on a key: onto the skill bar first (its own place, the place on that key, a free place, or a place
+// with no key left), then that place onto the key and only that key
+function bindSkill(id, code) {
+  const H = g.hero, s = SKILLS[id];
+  if (!H || !s || !H.skills.includes(id) || keys.isLocked(code)) return { ok: false };
+  const onKey = keys.actionOf(code), onSlot = /^skill\d$/.test(onKey || '') ? +onKey.slice(5) : -1;
+  let n = H.slots.indexOf(id), out = null;
+  if (s.ult) { n = 3; if (H.ult !== id) { out = H.ult; H.setUlt(id); } }
+  else if (n < 0) {
+    if (REG_SLOTS.includes(onSlot)) n = onSlot; // the skill on that key leaves the bar for this one
+    else n = REG_SLOTS.find((i) => !H.slots[i]) ?? REG_SLOTS.find((i) => !keys.keysOf('skill' + i).length) ?? -1;
+    if (n < 0) return { ok: false, msg: KX.barFull };
+    out = H.slots[n]; H.assign(n, id);
+  }
+  const displaced = keys.place('skill' + n, code, { only: true });
+  return { ok: true, slot: n, displaced, out: out && out !== id ? SKILLS[out].name : null };
+}
+g.bindSkill = bindSkill;
+function keysChanged() {
+  if (!g.noSave) save({ keys: keys.toJSON() });
+  syncHud(true);
+  if (ui.invOpen) ui.refreshInventory(invData());
+}
+function openKeys(skillId) {
+  const s = skillId && SKILLS[skillId];
+  audio.sfxPlay('ui');
+  return openKeyboard(document.getElementById('ui'), {
+    describe: describeAction, tray: () => keys.unbound(bindable()), bindSkill,
+    pickSkill: s ? { id: s.id, name: s.name, icon: skillIcons[s.id], color: s.color } : null,
+    onChange: keysChanged,
+    onClose: () => { clock.getDelta(); clearEdges(); const ph = document.querySelector('#pause .help'); if (ph) ph.innerHTML = t(deskHelp()).replace(/\n/g, '<br>'); },
+  });
+}
+g.openKeys = openKeys;
+// help lines written from the keys as they are bound now
+function deskHelp() {
+  const k = (a) => actionKey(a), sk = actionKeys(['skill0', 'skill1', 'skill2', 'skill4', 'skill5']);
+  return L(
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לסוס · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call horse · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
+}
+
 // ---------------- pause ----------------
 function togglePause() {
   if (document.getElementById('pause')) { closePause(); return; }
   g.paused = true;
-  const help = t(input.touch ? TX.helpTouch : TX.helpDesktop).replace(/\n/g, '<br>');
+  const help = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
   const o = ui.overlay('pause', `<h2>${t(UI.paused)}</h2>
     <button class="slab" data-a="resume">${t(UI.resume)}</button>
     <button class="slab ghost" data-a="how">${t(UI.howTitle)}</button>
+    ${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}
     <button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
     <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button>
     ${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
@@ -1362,6 +1425,8 @@ function togglePause() {
     <p class="help">${help}</p><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`);
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); g.paused = false; };
+  const kb = o.querySelector('[data-a=keys]');
+  if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
   o.querySelector('[data-a=sfx]').onclick = (e) => { audio.setSfx(!audio.sfxOn); e.target.textContent = t(audio.sfxOn ? UI.sfxOn : UI.sfxOff); save({ sfx: audio.sfxOn }); };
   o.querySelector('[data-a=sfx]').after(ui.volumePanel());
@@ -1461,11 +1526,11 @@ async function chooseLang(l, el) {
     el.querySelector('.langs').innerHTML = `<button class="slab" data-a="cont">${t(UI.continue)}</button><button class="slab ghost" data-a="new">${t(UI.newGame)}</button>`;
     el.querySelector('.sync').textContent = t(g.cloud ? UI.sync : UI.syncLocal);
     el.querySelector('[data-a=cont]').onclick = () => { el.remove(); startGame(sv); };
-    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen }); };
+    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen, keys: sv.keys }); }; // a new game keeps the player's keys
     el.querySelector('[data-a=cont]').focus();
     return;
   }
-  el.remove(); startGame({ howSeen: sv.howSeen });
+  el.remove(); startGame({ howSeen: sv.howSeen, keys: sv.keys });
 }
 
 // ---------------- loading the world ----------------
@@ -1506,6 +1571,7 @@ async function startGame(sv) {
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
   g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.proj = new Projectiles(g); g.weather = new Weather(g);
   buildMarkers();
+  keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   g.hero = new Hero(sv.hero || {});
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
@@ -1587,6 +1653,7 @@ if (qs.get('play')) {
   // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
   if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }
   g.noSave = !!qs.get('nosave');
+  if (!g.noSave) sv.keys = localLoad().keys; // the dev start still keeps the player's own keys
   startGame(sv);
 }
 checkForUpdate(); // (a newer round on the site: a notice, never a block)
