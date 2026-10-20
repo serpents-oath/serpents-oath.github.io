@@ -96,7 +96,7 @@ export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
-  if (!meetsNeeds(s, H.W.style)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; }
+  if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // round 23: H, so a skill that needs a shield asks for a worn one (weapons.js hasShield)
   if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
   if (p.dead || p.busy?.() || p.mounted || p.boat) return false;
   H.mp -= s.mana; H.cds[id] = s.cd;

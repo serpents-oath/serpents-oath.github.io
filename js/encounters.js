@@ -486,7 +486,7 @@ export class Encounters {
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: W.name, desc: L(`נזק ${W.dmg}, מהירות ${W.speed}, טווח ${W.reach}. נשק ברמה ${W.ilvl}.`, `Damage ${W.dmg}, speed ${W.speed}, reach ${W.reach}. A level ${W.ilvl} weapon.`),
           icon: iconFor(id), rarity: W.rarity, style: W.style, cost: Math.round((18 + W.ilvl * 10) * q.mul * q.mul * 3 / 5) * 5, once: true }); // sellers ask three times what they did
       }
-      const gear = Object.values(GEAR).filter((x) => x.rarity !== 'legendary' && x.rarity !== 'common' && (x.minLevel || 1) <= lv + 3);
+      const gear = Object.values(GEAR).filter((x) => x.rarity !== 'legendary' && x.rarity !== 'common' && !x.gift && !x.set && (x.minLevel || 1) <= lv + 3); // round 23: never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
       if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round((60 + (x.minLevel || 1) * 20) * (x.rarity === 'epic' ? 3.2 : 1.8) * 3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
       for (const [id, cost, once] of [['potion_hp', (14 + lv * 2) * 2], ['potion_mp', (17 + lv * 2) * 2], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', cost, once: !!once });

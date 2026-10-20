@@ -564,7 +564,7 @@ function syncHud(force) {
   ui.setPotions({ hp: H.count('potion_hp'), mp: H.count('potion_mp') });
   ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; const cd = H.cds[id] || 0;
-    const blocked = !meetsNeeds(s, H.W.style);
+    const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
     return { key: 'QERFXZ'[i], id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked };
   }));
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);

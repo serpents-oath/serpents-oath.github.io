@@ -235,6 +235,7 @@ export const UI = {
     hpRegen: { he: '{v} התחדשות חיים', en: '{v} health regen' }, exp: { he: '{v} EXP', en: '{v} EXP' },
     lifesteal: { he: '{v} שאיבת חיים', en: '{v} lifesteal' }, speed: { he: '{v} מהירות תנועה', en: '{v} move speed' },
     ice: { he: 'לא מחליקים על קרח', en: 'No slipping on ice' }, // (no number: ice boots either grip or they don't)
+    block: { he: '{v} חסימה במגן', en: '{v} shield block' }, // round 23: a shield's share of a blocked blow (weapons.js SHIELD_GEAR)
   },
   // skill requirements
   needs: { he: 'דורש: {x}', en: 'Needs: {x}' },

@@ -4,7 +4,7 @@ import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
 import { animateRig, makeV, makeShade, makeMimic, makeHound, makeHeart, equipWeapon, equipGear } from './models.js';
 import { audio } from './audio.js';
-import { makeWeapon, makeGearModel, WEAPONS } from './weapons.js';
+import { makeWeapon, makeGearModel, WEAPONS, hasShield } from './weapons.js';
 import { swingDamage, scaleMonster } from './rpg.js';
 import { pxRig } from './render.js';
 import { t } from './i18n.js';
@@ -190,7 +190,7 @@ export class Player extends Actor {
   }
   // helmet, amulet, armour and footwear models follow hero.gear
   wearGear() {
-    for (const slot of ['head', 'neck', 'body', 'feet']) {
+    for (const slot of ['head', 'neck', 'body', 'feet', 'back', 'shield']) { // round 23: the dragon wings ('back') were never put on, so she never flew; the shield is gear now
       const id = this.hero.gear?.[slot];
       if (this._gear?.[slot] === id) continue;
       let m = null; if (id) try { m = makeGearModel(id); } catch (e) { console.warn('gear', e); }
@@ -403,13 +403,14 @@ export class Player extends Actor {
       const a = angTo(this.pos, from);
       if (angDiff(a, this.facing) < 1.2) {
         // the guard takes it: sparks and a clang off the shield (or blade), a short jolt, no red; a grey number for what gets through
-        sfx(this.W.shield ? 'block_shield' : 'parry', 'clang', { heavy: o.heavy || heavy });
+        const shd = hasShield(this.hero); // round 23: the worn shield (weapons.js hasShield; an old save without the slot: the weapon's own)
+        sfx(shd ? 'block_shield' : 'parry', 'clang', { heavy: o.heavy || heavy });
         tmp.set(this.pos.x + Math.sin(this.facing) * .6, this.pos.y + 1.1, this.pos.z + Math.cos(this.facing) * .6);
         g.fx.spawn(tmp, 7 + Math.round(w * 10), { colors: ['#fff', '#ffd04a', '#fff6c0'], speed: 4 + w * 3, life: .3, gravity: 8, size: .1 });
         g.cfx?.impact(tmp, ['#fff6c0', '#ffd04a'], heavy);
         g.shake(.1 + w * .2); g.hitstop?.(.03 + w * .05);
         const kb = 3 + w * 4; this.knock.set(Math.sin(a + Math.PI) * kb, 0, Math.cos(a + Math.PI) * kb);
-        amount *= 1 - (this.W.shield ? this.style.block : NO_SHIELD); if (amount < 1) return 'blocked';
+        amount *= 1 - (shd ? Math.min(.95, this.style.block + (this.hero.bonus.block || 0)) : NO_SHIELD); if (amount < 1) return 'blocked'; // a better shield stops more (GEAR bonus.block)
         this.hp -= amount; g.floatAt?.(this.pos, Math.round(amount), 'miss', 2.3); g.onPlayerHurt?.(amount, true); return 'blocked';
       }
     }

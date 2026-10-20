@@ -1,6 +1,6 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
-import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf } from './weapons.js';
 import { PLACES } from './terrain.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
 
@@ -33,7 +33,10 @@ export class Hero {
     this.newWeapons = new Set(d.newWeapons || []);
     // helmets, amulets, body armour and footwear: owned pieces and what is worn in each slot
     this.gearOwned = (d.gearOwned || []).filter((x) => GEAR[x]);
-    this.gear = { head: null, neck: null, body: null, feet: null, back: null }; // round 22 (Roy): the black dragon wings are worn on the back
+    this.gear = { head: null, neck: null, body: null, feet: null, back: null, shield: null }; // round 22 (Roy): the black dragon wings are worn on the back; round 23: the shield is bought and worn on its own
+    // round 23: a save from before the shield was gear carried each weapon's own shield: she keeps those (her sun-and-moon
+    // shield, Poseidon's scallop, the round aspis), owned, and wears the one her weapon in hand had
+    if (d.gear && !('shield' in d.gear)) { const own = [...new Set([...(d.weapons || []), d.weapon].map(shieldItemOf).filter(Boolean))]; for (const id of own) if (!this.gearOwned.includes(id)) this.gearOwned.push(id); d = { ...d, gear: { ...d.gear, shield: shieldItemOf(d.weapon) || null } }; }
     for (const k of Object.keys(this.gear)) { const id = d.gear?.[k]; if (id && GEAR[id]?.slot === k && this.gearOwned.includes(id)) this.gear[k] = id; }
     this.newGear = new Set(d.newGear || []);
     const st = this.stats;
@@ -42,7 +45,7 @@ export class Hero {
   }
   // what the worn gear adds (see GEAR in weapons.js for the units)
   get bonus() {
-    const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0 };
+    const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0 }; // block: a shield's share of a blow it stops, on top of the style's (entities.js)
     for (const id of Object.values(this.gear)) if (id && GEAR[id]) for (const [k, v] of Object.entries(GEAR[id].bonus)) b[k] = (b[k] || 0) + v;
     for (const [k, v] of Object.entries(this.temp || {})) b[k] = (b[k] || 0) + v; // short blessings of skills (skillbook.js)
     return b;
@@ -51,7 +54,7 @@ export class Hero {
     const s = statsFor(this.level), b = this.bonus;
     return {
       maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: s.power + b.power, guard: Math.min(.6, s.guard + b.guard),
-      crit: b.crit, mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: b.lifesteal, speed: b.speed,
+      crit: b.crit, mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: b.lifesteal, speed: b.speed, block: b.block,
     };
   }
   get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
@@ -70,7 +73,7 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { if (!forgedWeapon(id) || this.weapons.includes(id)) return false; this.weapons.push(id); this.newWeapons.add(id); return true; }
+  addWeapon(id) { if (!forgedWeapon(id) || this.weapons.includes(id)) return false; this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   canWield(id) { return WEAPONS[id] && (this.noLocks || (WEAPONS[id].minLevel || 1) <= this.level); } // noLocks: the MAX code (cheats.js)
   addGear(id) { if (!GEAR[id] || this.gearOwned.includes(id)) return false; this.gearOwned.push(id); this.newGear.add(id); return true; }
   canWear(id) { return GEAR[id] && (this.noLocks || (GEAR[id].minLevel || 1) <= this.level); }
