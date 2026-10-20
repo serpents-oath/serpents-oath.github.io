@@ -13,7 +13,8 @@
 import * as PR from './props.js';
 import { L } from './text.js';
 import { regionLevel } from './rpg.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
+import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
 import * as T from './terrain.js';
 import { gradeOf } from './skillbook.js';
@@ -80,27 +81,115 @@ const SHOP_TIP = {
   armourer: L('קסדות, קמעות, שריון ומגפיים.', 'Helms, amulets, armour and boots.'),
   trader: L('הסוחר לוקח רק שרידים עתיקים, ממפלצות נדירות.', 'The trader takes only ancient relics, from rare monsters.'),
 };
-// ------------------------------------------------------------ the opening's shopping (round 22, Roy)
-// Once only, in V's own town: the weaponsmith has the spear, the armourer the battle dress, the temple the starter skill
-// (the skills owner's 'charge'; without it the list is two), and her savings cover exactly what is left on the list
-// (story.js sets the purse when the morning starts). The state lives in g.flags.tutShop (saved): {place, want, got, skill, done}.
-export const TUT_PRICE = { weaponsmith: 120, armourer: 180, priest: 200 };
+// ------------------------------------------------------------ the opening's shopping (round 22; round 23, Roy)
+// Once only, in V's own town: the weaponsmith has a sword AND a shield (round 23, Roy: "you buy the shield too, besides
+// the sword"), the armourer the black battle dress she wears for the rest of the game, the temple the starter skill
+// (the skills owner's 'charge'; without it the list is three). Her savings cover exactly what is left on the list (story.js
+// sets the purse when the morning starts). Each item is bought once and put on at the stall; nothing else in those
+// three shops can be bought until the list is done (so she can't spend the sword's money on a second dress and be stuck).
+// Each tutorial seller wears a "?" (npc.tutSign, drawn by ui.js) until all of theirs is bought, and the first time she
+// steps up to one, the seller says what to buy in a dialogue line before the shop opens.
+// State, saved in g.flags.tutShop: {place, want: [item], got: {item: 1}, said: {role: 1}, skill, done, v: 2}.
+export const TUT_ITEMS = {
+  sword: { role: 'weaponsmith', price: 100 }, shield: { role: 'weaponsmith', price: 60 },
+  dress: { role: 'armourer', price: 180 }, charge: { role: 'priest', price: 200 },
+};
+export const TUT_PRICE = Object.fromEntries(Object.entries(TUT_ITEMS).map(([k, v]) => [k, v.price]));
+// the sword: a plain bronze kopis forged at level 1 (about Philon's xiphos, which he still hands her in chapter 2); it
+// carries a round bronze aspis, shown on her arm only once the shield is bought (see tutApply)
+export const TUT_SWORD = 'f~bronze_kopis~1~1~tut';
+const TUT_SAY = {
+  weaponsmith: L('בשביל הדרך שלך: חרב ומגן. החרב ביד ימין, המגן בשמאל. קני את שניהם.', 'For your road: a sword and a shield. Sword in the right hand, shield on the left. Buy both.'),
+  armourer: L('שמלת הקרב השחורה. עור ומגיני ארד, נוחה לדרך ארוכה. היא שלך.', 'The black battle dress. Leather and bronze guards, easy on a long road. It\'s yours.'),
+  priest: L('הכישור הראשון שלך: הסתערות. את רצה קדימה ומפילה את מי שבדרך.', 'Your first skill: Charge. You rush ahead and knock down whoever is in the way.'),
+};
+const TUT_MARK = L('★ את זה קונים', '★ Buy this');
 export function tutStart(g, skill, roles) {
   const T = g.flags.tutShop ||= { place: 'elaia', got: {} };
-  T.skill = skill; T.want = ['weaponsmith', 'armourer', 'priest'].filter((r) => roles.includes(r) && (r !== 'priest' || (skill && SKILLS[skill])));
+  if (T.v !== 2) { // a save from round 22, in the middle of the old list (spear, dress, skill): the dress and the skill carry over
+    const o = T.got || {}; T.got = {}; if (o.armourer) T.got.dress = 1; if (o.priest) T.got.charge = 1; T.v = 2;
+  }
+  T.said ||= {}; T.skill = skill;
+  T.want = Object.keys(TUT_ITEMS).filter((k) => roles.includes(TUT_ITEMS[k].role) && (k !== 'charge' || (skill && SKILLS[skill])));
   return T;
 }
-export const tutLeft = (g) => { const T = g.flags.tutShop; return T ? T.want.reduce((n, r) => n + (T.got[r] ? 0 : TUT_PRICE[r]), 0) : 0; };
-export const tutDone = (g) => { const T = g.flags.tutShop; return !T || T.want.every((r) => T.got[r]); };
-const tutOf = (g, npc) => { const T = g.flags.tutShop; return T && !T.done && npc.place === T.place ? T : null; };
-function tutOffer(g, T, role) {
-  const got = !!T.got[role], price = [coin(TUT_PRICE[role])];
-  if (role === 'weaponsmith') { const w = WEAPONS.village_spear;
-    return { key: 't:' + role, tut: role, id: w.id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, טווח ${w.reach}. חנית פשוטה לשתי ידיים.`, `Damage ${w.dmg}, reach ${w.reach}. A plain two-handed spear.`), icon: iconFor(w.id), rarity: 'common', style: w.style, price, owned: got }; }
-  if (role === 'armourer') return { key: 't:' + role, tut: role, id: 'battle_dress', kind: 'outfit', name: L('שמלת קרב', 'Battle Dress'), desc: L('עור שחור ומגיני ארד. בגד לדרך, לא לשוק.', 'Black leather and bronze guards. Made for the road.'), icon: iconFor('linen_cuirass'), rarity: 'rare', price, owned: got };
-  const s = SKILLS[T.skill];
-  return { key: 't:' + role, tut: role, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic', mana: s.mana, cd: s.cd, price, owned: got };
+export const tutLeft = (g) => { const T = g.flags.tutShop; return T ? T.want.reduce((n, k) => n + (T.got[k] ? 0 : TUT_PRICE[k]), 0) : 0; };
+export const tutDone = (g) => { const T = g.flags.tutShop; return !T || T.want.every((k) => T.got[k]); };
+// what of a seller's list is still to buy
+export const tutRoleLeft = (g, role) => { const T = g.flags.tutShop; return !!T && !T.done && T.want.some((k) => TUT_ITEMS[k].role === role && !T.got[k]); };
+const tutOf = (g, npc) => { const T = g.flags.tutShop; return T && !T.done && T.v === 2 && npc.place === T.place ? T : null; };
+// the black battle dress as a shop icon (round 23, Roy: the black one she wears from then on, not the white chiton)
+let DRESS_ICON = null;
+function dressIcon() {
+  if (DRESS_ICON) return DRESS_ICON;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), R = (col, a, b, w, h) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+    R('#141218', 17, 6, 14, 3); R('#1c1a22', 14, 9, 20, 15); // shoulders and bodice
+    R('#c08a3a', 12, 9, 6, 4); R('#c08a3a', 30, 9, 6, 4); R('#e2b060', 13, 10, 3, 1); R('#e2b060', 32, 10, 3, 1); // bronze shoulder guards
+    R('#2a2632', 18, 12, 12, 9); R('#3a3442', 19, 13, 2, 7); // laced front
+    R('#8a5a2a', 14, 23, 20, 3); R('#e2b060', 22, 23, 4, 3); // belt and buckle
+    x.fillStyle = '#1c1a22'; x.beginPath(); x.moveTo(14, 26); x.lineTo(34, 26); x.lineTo(39, 43); x.lineTo(9, 43); x.closePath(); x.fill(); // the skirt
+    R('#2e2a36', 16, 27, 2, 15); R('#2e2a36', 23, 27, 2, 16); R('#2e2a36', 30, 27, 2, 15); // its leather strips
+    for (const sx of [12, 20, 28, 35]) R('#c08a3a', sx, 41, 3, 2); // bronze studs on the hem
+    R('#0a090c', 9, 43, 30, 1);
+    DRESS_ICON = c.toDataURL();
+  } catch (e) { DRESS_ICON = null; }
+  return DRESS_ICON;
 }
+// a shield of its own (the arms owner may add shields as gear, slot 'shield'): the cheapest one, if there is any
+const gearShield = () => Object.values(GEAR).filter((x) => x.slot === 'shield').sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null;
+function tutOffer(g, T, k) {
+  const got = !!T.got[k], price = [coin(TUT_PRICE[k])], base = { key: 't:' + k, tut: k, price, owned: got, note: got ? null : TUT_MARK };
+  if (k === 'sword') { const w = forgedWeapon(TUT_SWORD);
+    return { ...base, id: w.id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, טווח ${w.reach}. חרב ליד אחת: המגן בשנייה.`, `Damage ${w.dmg}, reach ${w.reach}. A one-handed sword: the shield goes on the other arm.`), icon: iconFor(w.id), rarity: 'common', style: w.style }; }
+  if (k === 'shield') { const gs = gearShield();
+    if (gs) return { ...base, id: gs.id, kind: 'gear', slot: gs.slot, name: gs.name, desc: gs.desc, icon: iconFor(gs.id), rarity: gs.rarity || 'common' };
+    return { ...base, id: 'shield_round', kind: 'shield', name: SHIELD_NAMES.round, desc: L('מגן ארד עגול. החזיקי חסימה כדי לעצור מכות.', 'A round bronze shield. Hold block to stop blows.'), icon: iconFor('shield_round'), rarity: 'common' }; }
+  if (k === 'dress') return { ...base, id: 'battle_dress', kind: 'outfit', name: L('שמלת קרב שחורה', 'Black Battle Dress'), desc: L('עור שחור ומגיני ארד. הבגד שלך לכל הדרך.', 'Black leather and bronze guards. Your clothes for the whole road.'), icon: dressIcon(), rarity: 'rare' };
+  const s = SKILLS[T.skill];
+  return { ...base, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic', mana: s.mana, cd: s.cd };
+}
+// what the list puts on her, now: the dress, the sword in her hand, the shield on her arm only once bought. Also run
+// after a reload in the middle of the list (story.js morning), and every frame of it (tutHold) so nothing she hasn't
+// bought shows: a new game's hero owns the village spear, and the sword's own aspis comes with the sword
+export function tutApply(g, k) {
+  const T = g.flags.tutShop, H = g.hero, p = g.player, r = p?.rig; if (!T || !r) return;
+  if (T.got.dress && (!k || k === 'dress')) { setOutfit(r, 'war'); if (!T.got.sword) r.unarmed = true; }
+  if (T.got.sword && (!k || k === 'sword' || k === 'shield')) {
+    if (!H.weapons.includes(TUT_SWORD)) g.give?.(TUT_SWORD, 1);
+    r.unarmed = false; // (in her home chiton too: Roy wants it in her hand the moment it is bought)
+    if (H.weapon !== TUT_SWORD || k) p.equip?.(TUT_SWORD);
+  }
+  if (T.got.shield && k === 'shield') { const gs = gearShield(); if (gs && !H.gearOwned?.includes(gs.id)) g.give?.(gs.id, 1); if (gs && H.wear?.(gs.id, gs.slot)) p.wearGear?.(); }
+  tutHold(g);
+}
+export function tutHold(g) {
+  const T = g.flags.tutShop, r = g.player?.rig; if (!T || T.done || !r) return;
+  const hide = (o) => { if (o) o.visible = false; };
+  if (!T.got.sword) { for (const q of ['weaponR', 'weaponL', 'shieldL', 'sword']) hide(r[q]); hide(r.shieldBase ?? r.shield); hide(r.shieldBack); }
+  else if (!T.got.shield) { hide(r.shieldL); hide(r.shieldBase ?? r.shield); hide(r.shieldBack); }
+}
+// the highlight on what to buy (the shop window is ui.js's; this only styles what the tutorial marks: its offers' keys
+// start with "t:"), and everything else in that shop greyed out
+function tutCss() {
+  if (typeof document === 'undefined' || document.getElementById('tutShopCss')) return;
+  const st = document.createElement('style'); st.id = 'tutShopCss';
+  st.textContent = `#shop .offer:has(.buy[data-k^="t:"]:not([disabled])){outline:2px solid #ffd54a;outline-offset:2px;border-radius:8px;box-shadow:0 0 14px rgba(255,213,74,.55);animation:tutPulse 1.5s ease-in-out infinite}
+#shop .offer:has(.buy[data-k^="t:"]:not([disabled])) .note{color:#a86a00;font-weight:700}
+#shop .offer:has(.buy[data-k^="t:"]:not([disabled])) .buy{box-shadow:0 0 0 2px #ffd54a}
+#shop .offers:has(.buy[data-k^="t:"]) .offer:not(:has(.buy[data-k^="t:"])){opacity:.45;filter:grayscale(.7)}
+@keyframes tutPulse{50%{box-shadow:0 0 22px rgba(255,213,74,.9)}}
+@media (prefers-reduced-motion:reduce){#shop .offer{animation:none!important}}`;
+  document.head.appendChild(st);
+}
+// ------------------------------------------------------------ the black dragon's set (round 23, Roy)
+// Not a story gift any more: a set for very high levels. Its pieces (set 'dragon' in WEAPONS and GEAR) show on the
+// weaponsmith's and the armourer's tables only once V is level 60, and never cheap
+export const DRAGON_LV = 60;
+const DRAGON_PRICE = { body: 90000, back: 80000, weapon: 75000, head: 60000, neck: 60000, feet: 60000 };
+const dragonOffer = (H, x, kind) => { const min = Math.max(DRAGON_LV, x.minLevel || 1);
+  return { key: (kind === 'weapon' ? 'w:' : 'g:') + x.id, id: x.id, kind, name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: 'legendary', style: x.style, slot: x.slot,
+    price: [coin(DRAGON_PRICE[kind === 'weapon' ? 'weapon' : x.slot] || 70000)], owned: kind === 'weapon' ? H.weapons.includes(x.id) : H.gearOwned.includes(x.id), min, note: min > H.level ? lvLine(min) : null }; };
 // a trader with a horse to sell (vehicles.js) takes drachmas for that one
 const INTRO_HORSE = L('הסחורה עולה שרידים עתיקים. את הסוס אמכור בדרכמות.', "My wares cost relics. The horse I'll sell for drachmas.");
 
@@ -135,20 +224,22 @@ export class Shops {
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}, רמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}, level ${w.ilvl}.`),
           icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(Math.round((15 + w.ilvl * 9) * q.mul * q.mul * 3 / 5) * 5)], owned: H.weapons.includes(id) });
       }
+      if (H.level >= DRAGON_LV) for (const w of Object.values(WEAPONS)) if (w.set === 'dragon') out.push(dragonOffer(H, w, 'weapon')); // round 23 (Roy)
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
       for (const x of Object.values(GEAR)) {
-        if (x.rarity === 'legendary' || (x.minLevel || 1) > lv + 4) continue;
+        if (x.rarity === 'legendary' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4) continue;
         out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
           price: [coin(Math.round((50 + (x.minLevel || 1) * 18) * RAR_MUL[x.rarity] * 3 / 5) * 5)], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
       out.sort((a, b) => (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || a.min - b.min);
+      if (H.level >= DRAGON_LV) for (const x of Object.values(GEAR)) if (x.set === 'dragon') out.push(dragonOffer(H, x, 'gear')); // round 23 (Roy): last, and dear
     } else if (role === 'trader') {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       const R = PR.rng(seed % 2147483647 || 1), pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
-      const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && w.id !== 'village_blade' && w.rarity !== 'common');
-      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set); // (the black dragon set is a reward, never on a trader's table)
+      const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && !w.set && w.id !== 'village_blade' && w.rarity !== 'common');
+      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set); // (the black dragon set: only the smiths, from level 60)
       const skills = Object.values(SKILLS).filter((s) => teachable(s) && (s.unlock || 1) > lv + 3);
       for (const w of pickN(named, 3)) out.push({ key: 'w:' + w.id, id: w.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(w.id), rarity: w.rarity, style: w.style,
         price: [relic(w.rarity === 'legendary' ? 9 : w.rarity === 'epic' ? 6 : 3)], owned: H.weapons.includes(w.id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null });
@@ -166,11 +257,15 @@ export class Shops {
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }
     for (const o of out) o.can = !o.owned && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level);
-    // the opening's shopping: what she came for heads the list, and the rest waits (her purse is exactly enough)
+    // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
     if (T) {
-      for (const o of out) { o.can = false; o.note = L('קודם מה שבאת לקנות', 'First, what you came for'); }
-      if (T.want.includes(role)) { const o = tutOffer(g, T, role); o.can = !o.owned && H.count('drachma') >= TUT_PRICE[role]; out.unshift(o); }
+      tutCss();
+      const mine = T.want.filter((k) => TUT_ITEMS[k].role === role).map((k) => tutOffer(g, T, k));
+      for (const o of mine) o.can = !o.owned && H.count('drachma') >= TUT_PRICE[o.tut];
+      const rest = out.filter((o) => !mine.some((m) => m.id === o.id)); // (the temple's own Charge isn't listed twice)
+      for (const o of rest) { o.can = false; o.note = L('לא עכשיו: קודם מה שבאת לקנות', 'Not now: first, what you came for'); }
+      return [...mine, ...rest];
     }
     return out;
   }
@@ -193,10 +288,11 @@ export class Shops {
     const g = this.g, H = g.hero, o = this.stock(npc).find((x) => x.key === key);
     if (!o || !o.can) return false;
     for (const c of o.price) H.takeItem(c.id, c.n);
-    if (o.tut) { // the opening's list: the spear is the one she already carries in a new game, the dress is put on at home
-      g.flags.tutShop.got[o.tut] = 1;
+    if (o.tut) { // the opening's list: each thing goes on her at the stall, once (round 23, Roy: no going home to dress)
+      const T = g.flags.tutShop; T.got[o.tut] = 1;
       if (o.kind === 'skill' && !H.skills.includes(o.id)) { g.learnSkill(o.id); g.ui.tip?.('skills', L('כישור עולה מאנה (הפס הכחול) ונטען אחרי כל שימוש.', 'Skills cost mana (the blue bar) and recharge after use.')); }
-      if (o.kind === 'weapon' && !H.weapons.includes(o.id)) g.give(o.id, 1);
+      tutApply(g, o.tut);
+      npc.tutSign = tutRoleLeft(g, npc.role); if (npc.S?.priestStub) npc.S.priestStub.tutSign = npc.tutSign;
       g.syncHud?.(true); g.autosave?.();
       return this.state(npc);
     }
@@ -214,7 +310,13 @@ export class Shops {
     const g = this.g;
     if (g.ui.modal || npc.talking) return;
     npc.talking = true;
-    g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]);
+    // round 23 (Roy): a tutorial seller first says what to buy, in a line of dialogue, and only then opens the shop
+    const T = tutOf(g, npc);
+    if (T && tutRoleLeft(g, npc.role) && !T.said[npc.role] && g.S?.say) {
+      T.said[npc.role] = 1;
+      try { if (npc.anim) npc.anim.talk = true; await g.S.say(npc.key, TUT_SAY[npc.role]); } catch (e) { console.warn('tut say', e); }
+    }
+    else g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]);
     try { await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc) }); }
     finally { npc.talking = false; if (npc.anim) npc.anim.talk = false; g.autosave?.(); }
   }

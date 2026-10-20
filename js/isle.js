@@ -62,7 +62,7 @@ Object.assign(ITEM_BUILD, {
 const SEA = -.35, TIDE = .8;
 const shoreZ = (x) => 57 + Math.sin(x * .4) * .7 + Math.sin(x * .13 + 1.1) * .6;
 const PTS = {
-  beach: { x: 0, z: 47 }, stele: { x: -7, z: 41.5 }, steleUse: { x: -6.3, z: 43.4 }, coveIn: { x: 4.5, z: 26 }, cove: { x: 9, z: 18 },
+  beach: { x: 0, z: 47 }, boat: { x: 7.5, z: 56.2 }, stele: { x: -7, z: 41.5 }, steleUse: { x: -6.3, z: 43.4 }, coveIn: { x: 4.5, z: 26 }, cove: { x: 9, z: 18 },
   wreck: { x: 24, z: 12 }, helm: { x: 16, z: 11.5 }, wind: { x: 4.2, z: 3 }, statues: { x: 1, z: -12 }, templeIn: { x: 0, z: -30.5 },
   temple: { x: 0, z: -46 }, trident: { x: 0, z: -46 }, altar: { x: -8, z: -60.6 }, altarUse: { x: -8, z: -58.6 }, stepsTop: { x: 0, z: -61 },
   mouth: { x: 0, z: -82 }, whisper: { x: 0, z: -107 }, gateFront: { x: 0, z: -123 }, arenaGate: { x: 0, z: -131 }, inside: { x: 0, z: -134.5 },
@@ -307,6 +307,8 @@ function buildIsle(g) {
   for (let i = 0; i < 9; i++) { const x = (R() - .5) * 30, z = 44 + R() * 9; if (Math.hypot(x - PT.stele.x, z - PT.stele.z) < 3 || Math.abs(x) < 3) continue; const l = tcyl(stat, .12 + R() * .08, .16, 2 + R() * 2.5, R() < .5 ? '#8a8478' : '#a29a8a', x, gy(x, z) + .12, z, 6); l.rotation.set(Math.PI / 2, R() * 3, .1); }
   for (let i = 0; i < 16; i++) { const a = R() * TAU, x = Math.cos(a) * (17 + R() * 4), z = 49 + Math.sin(a) * 9; if (z > shoreZ(x) - 1) continue; rock(stat, x, gy(x, z) + .2, z, .7 + R() * .9, '#2a2c30', R); }
   // the wreck in its cove, a ghost lantern swinging on the stump of the mast
+  // round 23 (Roy): the little boat she came in, pulled up on the black beach (the way back out is beside it)
+  { const b = P.makeBoat(), bx = PT.boat.x, bz = PT.boat.z; b.root.position.set(bx, Math.max(SEA - .05, gy(bx, bz)) + .05, bz); b.root.rotation.set(.04, -.25, .03); stat.add(b.root); cols.push({ type: 'circle', x: bx, z: bz - 1.2, r: .9 }, { type: 'circle', x: bx, z: bz + .4, r: .9 }); }
   const wreck = P.makeWreck(4); wreck.root.position.set(PT.wreck.x, gy(PT.wreck.x, PT.wreck.z) - .2, PT.wreck.z); wreck.root.rotation.y = 1.15; wreck.root.scale.setScalar(2.1); stat.add(wreck.root);
   cols.push(...P.collidersToWorld(wreck));
   const lantern = pivot(root, PT.wreck.x - 3.5, gy(PT.wreck.x, PT.wreck.z) + 6.2, PT.wreck.z + 1.2);
@@ -491,6 +493,35 @@ function buildIsle(g) {
 class Isle {
   constructor(g) { this.g = g; this.R = null; this.spot = null; this.mark = null; this.use = null; }
   realm() { return this.R ||= buildIsle(this.g); }
+  // round 23 (Roy): the small boat V takes from the beach below the gate out of the Underworld to the Island of No
+  // Return. It is an ordinary boat of vehicles.js (id 'boat_noreturn', g.vehicles.boats), so once the island is behind
+  // her she can board it there and sail on (the sea owner takes it to The Last Island). Its home: pulled up at the
+  // water's edge a few strides along the shore from where she watches the storm (gate()), bow to the sea.
+  boatSpot() {
+    if (this.bSpot) return this.bSpot;
+    const w = this.g.world, G = this.gate();
+    for (const side of [4.5, -4.5, 8, -8, 0]) {
+      const base = off(G, G.face + Math.PI / 2, side);
+      for (let d = 0; d < 30; d += .5) {
+        const q = off(base, G.face, d);
+        if (w.depthAt(q.x, q.z) > .3) { const c = off(q, G.face, .9); if (w.depthAt(c.x + Math.sin(G.face) * 6, c.z + Math.cos(G.face) * 6) > .8) return (this.bSpot = { x: c.x, z: c.z, heading: G.face }); break; }
+      }
+    }
+    const c = off(G, G.face, 6); return (this.bSpot = { x: c.x, z: c.z, heading: G.face });
+  }
+  boat() {
+    const g = this.g, V = g.vehicles; if (!V?.boats) return null;
+    let b = V.boats.find((x) => x.id === 'boat_noreturn');
+    if (b) return b;
+    const h = this.boatSpot(), sv = (V.saved?.boats || []).find((x) => x.id === 'boat_noreturn');
+    b = { id: 'boat_noreturn', place: 'noreturn', story: true, home: { x: h.x, z: h.z, heading: h.heading }, pos: new THREE.Vector3(h.x, 0, h.z), heading: h.heading, spd: 0, rudder: 0, yawRate: 0, model: null, beached: true, grounded: false, boat: true };
+    if (sv && Number.isFinite(sv.x)) { b.pos.x = sv.x; b.pos.z = sv.z; b.heading = sv.heading ?? h.heading; b.beached = !!sv.beached; }
+    b.pos.y = V.boatY ? V.boatY(b) : 0;
+    V.boats.push(b); g.storyBoat = { id: b.id, place: 'noreturn', x: h.x, z: h.z, heading: h.heading };
+    return b;
+  }
+  // (vehicles.js rebuilds its list once if the docks arrive late: put the boat back whenever it goes missing)
+  keepBoat() { if (this.boatKept) return; this.boatKept = true; let t = 0; this.g.updaters.push({ fn: (dt) => { if ((t += dt) > 2) { t = 0; this.boat(); } return true; } }); this.boat(); }
   // where V stands to see the storm: on the shore below the gate out of the Underworld, facing the sea
   gate() {
     if (this.spot) return this.spot;
@@ -522,7 +553,7 @@ class Isle {
     if (g.weather) { g.weather.force = null; g.weather.want = 0; }
     if (this.mark) g.markTarget = this.mark;
     if (this.obj !== undefined) g.ui.objective(this.obj); // what the island asked of her before she stepped out
-    if (!this.exitUse) this.exitUse = g.addInteract({ pos: { x: 6, z: 54.5 }, r: 3, h: 2, kind: 'quiet', label: L('לחזור דרך הסערה (הסיפור יחכה כאן)', 'Go back through the storm (the story waits here)'), cond: () => g.world.realm === R && !g.storyFight && !R.arenaLocked, onUse: () => this.leave(G, { away: true }) });
+    if (!this.exitUse) this.exitUse = g.addInteract({ pos: { x: PTS.boat.x - 1.6, z: PTS.boat.z - 2.4 }, r: 2.6, h: 1.4, kind: 'quiet', label: L('לחזור בסירה דרך הסערה (הסיפור יחכה כאן)', 'Take the boat back through the storm (the story waits here)'), cond: () => g.world.realm === R && !g.storyFight && !R.arenaLocked, onUse: () => this.leave(G, { away: true }) });
     g.cutscene = wasCut;
     if (!o.dark) await g.fade(0, 1);
   }
@@ -577,6 +608,7 @@ export async function islandChapter(story, S0, g) {
   registerIsleFoes(g);
   const I = g.isle ||= new Isle(g), R = I.realm(), PT = R.points, W = g.world, p = g.player, done = (id) => story.done.has(id);
   const GO = T.PLACES.gorgon, G = I.gate();
+  I.keepBoat(); // the boat on the beach below the gate, from here on (also after the island, to sail on)
   if (done('c4_end')) { story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update')); return; }
   R.windCalm = done('c4_wind'); if (done('c4_tide')) R.drain(true); R.doorOpen = done('c4_mural'); R.keys = done('c4_mural') ? 3 : 0;
   if (done('c4_tide')) R.altarKey.visible = R.altarTri.visible = false;
@@ -664,6 +696,14 @@ export async function islandChapter(story, S0, g) {
     S.fx(V3(H.x, hy + 1, H.z), 24, { colors: ['#a8dceb', '#ffffff', '#6aa8bc'], speed: 2.5, life: .9, gravity: -1.5, spread: 1 }); S.sfx('glyph');
     for (let i = 0; i <= 10; i++) { nik.rig.root.scale.setScalar(Math.max(.01, i / 10)); await S.wait(.05); }
     S.face(p, H);
+    // round 23 (Roy): the camera jumped about all through this talk (the follow camera's talk shots re-aimed at every line
+    // while the ghost drifted). One fixed side shot of the two of them, from the open side away from the wreck, for
+    // the whole conversation
+    { const m = { x: (p.pos.x + H.x) / 2, z: (p.pos.z + H.z) / 2 }, u = angOf(p.pos, H), my = W.ground(m.x, m.z);
+      let side = u + Math.PI / 2; const c1 = off(m, side, 9), c2 = off(m, side + Math.PI, 9);
+      if (Math.hypot(c2.x - PT.wreck.x, c2.z - PT.wreck.z) > Math.hypot(c1.x - PT.wreck.x, c1.z - PT.wreck.z)) side += Math.PI;
+      const c = off(off(m, side, 9), u + Math.PI, 1.2); // a touch behind her, so she leads the frame
+      S.camTo(V3(c.x, my + 3.6, c.z), V3(m.x, my + .9, m.z), 2.5); }
     await S.talk([
       ['helmsman', L('תודה. שלוש מאות שנה הם לא נתנו לי לנוח.', "Thank you. Three hundred years they wouldn't let me rest.")],
       ['V', L('מי אתה?', 'Who are you?')],
@@ -838,12 +878,10 @@ export async function islandChapter(story, S0, g) {
     await g.fade(0, 1.6);
     await S0.say('none', L('היא מתעוררת. הסערה איננה, השמש זורחת, הים שקט.', 'She wakes. The storm is gone, the sun is up, the sea is calm.'));
     await S0.say('V', L('האי האחרון. דרומה, בסירה. מדוזה, אני באה.', 'The Last Island. South, by boat. Medusa, here I come.'));
-    if (story.coda) { await story.coda(); story.done.add('c4_olympus'); } // round 22 (Roy): where Rain really comes from (story.js)
     S0.card(L('המשך יבוא', 'To be continued'), L('פרק 5: גן הפסלים', 'Chapter 5: The Garden of Statues'));
     await S0.wait(4.5);
     S0.camFollow(3); S0.setCutscene(false);
-    // round 22 (Roy): the black dragon's hoard, washed up with her: the strongest armour, its twin blades and the wings (never sold)
-    for (const id of ['dragon_plate', 'dragon_fangs', 'dragon_wings']) S0.give(id, 1);
+    // (round 23, Roy: the black dragon set is no gift any more; the smiths sell it from level 60, shops.js)
     S0.toast(L('מדוזה מחכה ב<b>אי האחרון</b>, דרומה בסירה. ההמשך בעדכון הבא; עד אז, העולם שלך.', 'Medusa waits on <b>The Last Island</b>, south by boat. More in the next update; till then, the world is yours.'), 12000);
   });
   story.setGoal(GO, GO.name, 4, L('הפרק הבא יגיע בעדכון הקרוב', 'This chapter drops in the next update'));
@@ -883,9 +921,33 @@ async function shoreScene(story, S, g, I, G) {
   S.camTo(V3(G.x - fx * 6 + fz * 2.5, gy + 3.2, G.z - fz * 6 - fx * 2.5), V3(G.x + fx * 40, 1, G.z + fz * 40), 1.8); // out over the water to it
   await S.wait(2.4);
   await S.say('V', L('אף אחד לא חוזר משם? אני אחזור.', 'Nobody comes back from there? I will.'));
-  S.walk(p, off(G, G.face, 3.5), 2.2);
-  await S.wait(1.4);
-  await I.enter('beach', { slow: true, dark: true });
+  // round 23 (Roy): a small boat lies on the sand; she pushes it out and rows into the storm, and the crossing is cut
+  const b = I.boat();
+  if (b && g.vehicles?.board) {
+    if (p.boat) g.vehicles.leaveBoat(true, { x: p.pos.x, z: p.pos.z });
+    const h = b.home; b.pos.set(h.x, 0, h.z); b.heading = h.heading; b.spd = 0; b.beached = true; b.pos.y = g.vehicles.boatY(b); g.vehicles.showBoat(b, true); if (b.model) g.vehicles.placeBoat(b);
+    const bf = Math.sin(b.heading), bz = Math.cos(b.heading), sideA = b.heading + Math.PI / 2;
+    const stern = { x: b.pos.x - bf * 3.1, z: b.pos.z - bz * 3.1 }, by = W.ground(stern.x, stern.z);
+    const cs = off(off(b.pos, sideA, -7.5), b.heading + Math.PI, 7); // from up the beach and to the side: the boat, her, and the sea beyond
+    const csy = Math.max(W.ground(cs.x, cs.z), by) + 4.6, mid = off(b.pos, b.heading + Math.PI, 1.5);
+    S.camTo(V3(cs.x, csy, cs.z), V3(mid.x, by + .4, mid.z), 1.6); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); // (a cut, not a swoop in from the sea)
+    await S.say('none', L('על החול, ליד המים, שוכבת סירה קטנה.', 'On the sand, by the water, lies a small boat.'));
+    await S.walk(p, stern, 2.4); S.face(p, b.pos);
+    S.sfx('splash');
+    await S.wait(.5);
+    g.vehicles.board(b);
+    await S.wait(.9);
+    // out through the shallows, slowly, toward the island in the storm
+    let t = 0, live = true; const from = { x: b.pos.x, z: b.pos.z };
+    g.updaters.push({ fn: (dt) => { if (!live || p.boat !== b) return false; t += dt; const k = Math.min(1, t / 6), d = 14 * k * k * (3 - 2 * k); b.pos.x = from.x + bf * d; b.pos.z = from.z + bz * d; b.spd = 0; if (Math.random() < dt * 3) S.fx(V3(b.pos.x - bf * 2.4, W.waterLevel?.(b.pos.x, b.pos.z) ?? 0, b.pos.z - bz * 2.4), 3, { colors: ['#ffffff', '#cfe0ea'], speed: .7, life: .6, gravity: 2, size: .08 }); return true; } });
+    S.camTo(V3(cs.x, csy + .8, cs.z), V3(from.x + bf * 10, by, from.z + bz * 10), .8);
+    await S.say('none', L('היא דוחפת אותה למים, עולה, ומשיטה אל תוך הסערה.', 'She pushes it into the water, climbs in, and rows into the storm.'));
+    await S.wait(1.5);
+    await g.fade(1, 1.4);
+    live = false; g.vehicles.leaveBoat(true, { x: p.pos.x, z: p.pos.z });
+    b.pos.set(h.x, 0, h.z); b.heading = h.heading; b.beached = true; b.pos.y = g.vehicles.boatY(b); if (b.model) g.vehicles.placeBoat(b); // (and it waits on this beach for her return)
+  } else { S.walk(p, off(G, G.face, 3.5), 2.2); await S.wait(1.4); }
+  await I.enter('beach', { slow: true, dark: true, quiet: !!b });
   u.done = true; V.kill();
   S.setCutscene(true);
   S.camFollow(6);
