@@ -63,6 +63,10 @@ async function onRoad(S, g, pt, r) {
 }
 // the same down in the Underworld, where the way runs south (falling z): reached, or walked past
 const S_every = (g, fn) => g.updaters.push({ fn });
+let HALO = null; // a soft violet glow (additive), shared by the braziers of hallPath
+const haloMat = () => HALO ||= new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(220,180,255,.9)'); gr.addColorStop(.35, 'rgba(176,110,255,.45)'); gr.addColorStop(1, 'rgba(120,60,200,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(),
+  blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 const reachOrPast = (S, g, pt, r, past = 10) => S.goTo(pt, () => !g.player.dead && g.world.realm?.id === 'underworld' && (S.near(pt, r) || g.player.pos.z < pt.z - past));
 
 function layout() {
@@ -2153,11 +2157,11 @@ export class Story {
       ]);
       // round 23 (Roy): where to go next wasn't to be seen. The braziers along the way behind the throne light one by
       // one, from her feet round the dais to the doorway, and the camera looks down that way before it lets her go
+      S.camTo(V3(T0.x - 8, 6.5, T0.z + 10), V3(T0.x - 4, 1, T0.z - 8), 1.4); // from the front left, past the side of the throne (under the column caps)
+      await S.wait(.8);
       const lit = this.hallPath(g, R, true);
-      S.camTo(V3(T0.x - 9, 7.5, T0.z + 4), V3(R.door.x, 1.2, R.door.z), 1.2);
-      await S.say('hades', L('הדרך אל הטרטרוס מאחורי כסאי. האש תראה לך.', 'The way to Tartarus is behind my throne. The fire will show you.'));
       await S.until(() => lit.k >= 1);
-      await S.wait(.6);
+      await S.say('hades', L('הדרך אל הטרטרוס מאחורי כסאי. האש תראה לך.', 'The way to Tartarus is behind my throne. The fire will show you.'));
       S.camFollow(3);
       S.setCutscene(false);
       g.musicAuto = true;
@@ -2185,16 +2189,17 @@ export class Story {
     }
     const fires = pts.map((q) => {
       const y = W.ground(q.x, q.z), b = new THREE.Group(); b.position.set(q.x, y, q.z); grp.add(b);
-      tcyl(b, .16, .22, .32, '#2a2430', 0, .16, 0, 6); tcyl(b, .24, .18, .08, '#3a3242', 0, .34, 0, 8);
-      const f = cone(b, .14, .42, '#c48aff', 0, .58, 0, 6, { basic: true, noShadow: true }), c = cone(b, .07, .24, '#f2e6ff', 0, .5, 0, 5, { basic: true, noShadow: true });
-      f.visible = c.visible = !reveal; return { f, c, at: V3(q.x, y + .6, q.z) };
+      tcyl(b, .2, .28, .45, '#2a2430', 0, .22, 0, 6); tcyl(b, .32, .24, .1, '#3a3242', 0, .48, 0, 8);
+      const f = cone(b, .22, .7, '#c48aff', 0, .88, 0, 6, { basic: true, noShadow: true }), c = cone(b, .11, .4, '#f2e6ff', 0, .76, 0, 5, { basic: true, noShadow: true });
+      const h = new THREE.Sprite(haloMat()); h.position.y = .85; h.scale.setScalar(1.6); b.add(h); // a soft glow round the flame, so the row reads from the high camera
+      f.visible = c.visible = h.visible = !reveal; return { f, c, h, at: V3(q.x, y + .85, q.z) };
     });
     const P = { grp, k: reveal ? 0 : 1, kill: () => { live = false; grp.removeFromParent(); } };
     let live = true, t = 0, n = reveal ? 0 : fires.length;
     S_every(g, (dt) => {
       if (!live || !grp.parent) return false;
       t += dt;
-      while (n < fires.length && t > .25 + n * .12) { const F = fires[n++]; F.f.visible = F.c.visible = true; g.fx?.spawn(F.at, 6, { colors: ['#c48aff', '#ffffff'], speed: 1.2, life: .5, gravity: -2, size: .07 }); if (n % 3 === 1) g.S?.sfx?.('torch_light', { vol: .4 }); }
+      while (n < fires.length && t > .2 + n * .09) { const F = fires[n++]; F.f.visible = F.c.visible = F.h.visible = true; g.fx?.spawn(F.at, 6, { colors: ['#c48aff', '#ffffff'], speed: 1.2, life: .5, gravity: -2, size: .07 }); if (n % 3 === 1) g.S?.sfx?.('torch_light', { vol: .4 }); }
       P.k = n / fires.length;
       for (const F of fires) if (F.f.visible) { const s = .85 + Math.sin(t * 13 + F.at.x * 3 + F.at.z) * .15; F.f.scale.set(1, s, 1); F.c.scale.set(1, 2 - s, 1); }
       return true;
