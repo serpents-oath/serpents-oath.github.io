@@ -2,7 +2,7 @@
 // Every humanoid comes from humanoid() in models.js, so it animates with animateRig and takes finish() outlines.
 // Extra rig fields: r.holds (hands kept on a held prop), r.snakes (Medusa), r.tick (per-rig idle life), r.lean.
 import * as THREE from './three.module.min.js';
-import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE } from './models.js';
+import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap } from './models.js';
 import { addOutline } from './render.js';
 import * as PG from './pxgods.js'; // the gods' and heroes' own parts as pixel art (round 16)
 import { PXART, ramp, rivet, kitMat, paFolds, paHem, paStitch, paBand, paLeather, paMetal, paHair, paCurl, paBeard, paWood, paLaces } from './pxart.js';
@@ -229,6 +229,7 @@ function beard(r, col, len = .25, wide = 1, o = {}) {
 function robe(r, col, o = {}) {
   const top = o.top ?? .21, bot = o.bot ?? .36, y0 = o.y0 ?? .06, y1 = o.y1 ?? -.8, len = y0 - y1;
   const m = turn(tcyl(r.torso, top, bot, len, col, 0, (y0 + y1) / 2, o.z ?? 0, 10, kx(len > .6 ? 'robeL' : 'robeS', col))); m.scale.z = o.sz ?? .85;
+  if (y1 < -.2) clothFit(o.rig || r, m); // round 23 (Roy): the legs push the cloth out, they never pass through it (models.js fitRobes)
   if (o.folds && !PXART) { // (pixel art: the texture paints the folds)
     const n = o.n ?? 7, slope = Math.atan((bot - top) / len), rm = (top + bot) / 2 + .012;
     for (let i = 0; i < n; i++) {
@@ -260,6 +261,7 @@ function bracer(r, col, sides = 'LR', len = .15) {
 function cape(r, col, len = .9, w = .44, o = {}) {
   const p = pivot(r.torso, 0, .62, -.17); p.rotation.x = o.flare ?? .12;
   box(p, w, len, .045, col, 0, -len / 2, 0, kx('cape', col));
+  if (!o.still) capeFlap(r, p, len, w); // round 23 (Roy): it swings back off her legs and arms, never through them (models.js fitFlaps)
   for (const sx of [-1, 1]) { const s = ball(r.torso, .12, col, sx * .25, .6, -.02, 0, kx('ball', col)); s.scale.set(1.15, .6, 1.2); }
   return p;
 }
@@ -322,17 +324,17 @@ function hem(r, col, y, rad, sz = .85, h = .045, par = r.torso) { // a coloured 
   const m = turn(tcyl(par, rad, rad + .006, h, col, 0, y, 0, 10, kx(h > .036 ? 'hem' : 'trim', col, { noShadow: true }))); m.scale.z = sz; return m;
 }
 function meander(r, col, y, rad, sz = .85, n = 12, par = r.torso) { // little key-pattern blocks on a hem band
-  if (PXART) { const m = turn(tcyl(par, rad + .004, rad + .01, .04, col, 0, y, 0, 10, kx('keyCut', col, { noShadow: true }))); m.scale.z = sz; return; } // a woven key, cut out over the band
+  if (PXART) { const m = turn(tcyl(par, rad + .004, rad + .01, .04, col, 0, y, 0, 10, kx('keyCut', col, { noShadow: true }))); m.scale.z = sz; return m; } // a woven key, cut out over the band
   for (let i = 0; i < n; i++) { const a = (i + .5) / n * PI * 2; const b = box(par, .035, .03, .012, col, Math.sin(a) * (rad + .01), y, Math.cos(a) * (rad + .01) * sz, { noShadow: true }); b.rotation.y = a; }
 }
 function chiton(r, col, o = {}) { // robe + hem trim (+ key pattern), returns {y1, bot}
   const y1 = o.y1 ?? -.82, bot = o.bot ?? (y1 < -.6 ? .35 : .3), top = o.top ?? .21, sz = o.sz ?? .85;
-  robe(r, col, { top, bot, y0: o.y0, y1, folds: o.folds ?? shade(col, .82), n: o.n ?? 7, sz });
+  const rm = robe(r, col, { top, bot, y0: o.y0, y1, folds: o.folds ?? shade(col, .82), n: o.n ?? 7, sz, rig: o.rig });
   if (PXART) dressChest(r, col, 'bodice');
   if (o.trim) {
     const len = (o.y0 ?? .06) - y1, rad = bot - (bot - top) * (.05 / len) + .004;
-    hem(r, o.trim, y1 + .03, rad, sz, .055);
-    if (o.key) meander(r, o.key, y1 + .03, rad + .006, sz, 12);
+    clothFit(r, hem(r, o.trim, y1 + .03, rad, sz, .055), rm); // (the band goes out with the hem it edges)
+    if (o.key) { const k = meander(r, o.key, y1 + .03, rad + .006, sz, 12); if (k) clothFit(r, k, rm); }
   }
   return { y1, bot };
 }
@@ -360,13 +362,15 @@ function drape(r, col, trim, tilt = -.72, w = .2, y = .34) { // himation band fr
   if (trim) { const t = tcyl(p, .273, .273, .03, trim, 0, -w / 2 + .012, 0, 10, kx('trim', trim, { noShadow: true })); t.scale.z = .79; }
   const sx = -Math.sign(tilt);
   const sh = ball(r.torso, .115, col, sx * .22, .6, 0, 0, kx('ball', col)); sh.scale.set(1.1, .55, 1.15);
-  const bk = box(r.torso, .2, .78, .045, col, sx * .12, .2, -.19, kx('fall', col)); bk.rotation.z = sx * .12; // fall of cloth down the back
-  if (trim) box(r.torso, .2, .04, .05, trim, sx * .07, -.18, -.19, kx('ribbon', trim, { noShadow: true })).rotation.z = sx * .12;
+  const fp = pivot(r.torso, sx * .12, .59, -.19); fp.rotation.z = sx * .12; // fall of cloth down the back, hung from the shoulder
+  box(fp, .2, .78, .045, col, 0, -.39, 0, kx('fall', col));
+  if (trim) box(fp, .2, .04, .05, trim, 0, -.76, 0, kx('ribbon', trim, { noShadow: true }));
+  capeFlap(r, fp, .78, .2); // round 23: a long stride swings it back off her legs instead of through it
   return p;
 }
 function wrapSkirt(r, col, trim, y1 = -.8) { // himation wound round the hips over a chiton
-  const m = tcyl(r.torso, .25, .37, .5, col, 0, y1 + .45, 0, 10, kx('wrap', col)); m.scale.z = .86; m.rotation.z = .1;
-  if (trim) { const t = tcyl(r.torso, .365, .372, .04, trim, 0, y1 + .22, 0, 10, kx('hem', trim, { noShadow: true })); t.scale.z = .86; t.rotation.z = .1; }
+  const m = tcyl(r.torso, .25, .37, .5, col, 0, y1 + .45, 0, 10, kx('wrap', col)); m.scale.z = .86; m.rotation.z = .1; clothFit(r.rig || r, m); // (round 23: fitted to the legs like a robe)
+  if (trim) { const t = tcyl(r.torso, .365, .372, .04, trim, 0, y1 + .22, 0, 10, kx('hem', trim, { noShadow: true })); t.scale.z = .86; t.rotation.z = .1; clothFit(r, t, m); }
   return m;
 }
 function chlamys(r, col, trim, len = .62) { // short riding cloak pinned on the right shoulder
@@ -824,9 +828,22 @@ export function makeNamelessKing() {
 export const HADES_SEAT = { scale: 2.1, hip: .6, seat: .4, armX: .5, armY: .68, armZ: [-.62, .36], plant: [-.7, 1.05, .5], step: 1 }; // round 18: hip up and the seat shallower, so the thighs rest on it and the shins clear its front edge // step: he stands up this far in front of the seat
 export function makeHades(o = {}) {
   const SK = '#676b77', BLK = '#1e1d24', BLK2 = '#2e2d35', IRON = '#2c2b33', IRON2 = '#56556a', LINE = '#3a2450', SOUL = '#b07aff';
-  const r = humanoid({ skin: SK, top: SK, bottom: BLK, legs: SK, boots: '#141318', sleeve: null, eyes: '#ff3a30', white: '#2a1a1c', brow: '#0e0e12', browTilt: .3, lips: '#2a2a30', scale: HADES_SEAT.scale });
+  const CH = '#1b1a21', CH2 = '#2a2832', HIM = '#4a2258', HIM2 = '#6a3680', BRZ = '#b08a4a'; // round 23: a black chiton, a deep grave-purple himation, dull bronze borders
+  const r = humanoid({ skin: SK, top: CH, bottom: CH, legs: SK, boots: '#141318', sleeve: null, eyes: '#ff3a30', white: '#2a1a1c', brow: '#0e0e12', browTilt: .36, lips: '#2a2a30', scale: HADES_SEAT.scale });
   for (const e of r.eyes) box(e, .05, .03, .012, '#ff4a3a', 0, 0, .012, { basic: true, noShadow: true });
-  pecs(r, SK, 1.05); if (PXART) dressChest(r, SK, 'skin'); // pixel art: collarbones, breastbone and belly drawn on the bare chest
+  // round 23 (Roy: "a man's dress for Hades, don't be shy, and a little more muscular, he isn't threatening enough"): the
+  // chiton covers his chest, pinned on the left shoulder like a fighter's exomis, so the right shoulder, pec and the bident
+  // arm stay bare and heavy; thick arms, a bull neck and traps; the himation over the left shoulder and wound round his hips
+  if (PXART) dressChest(r, CH, 'bodice');
+  for (const A of [r.armL, r.armR]) A.scale.set(1.2, 1, 1.2); // thick arms (x and z only: the reach the throne and his blows are posed for is the same)
+  for (const E of [r.elbowL, r.elbowR]) E.scale.set(1.12, 1, 1.12);
+  const pR = ball(r.torso, .135, SK, .11, .47, .1, 1, kx('pec', SK)); pR.scale.set(1.1, .82, .62); // the bare right pec, the chiton's edge across under it
+  const dR = ball(r.armR, .125, SK, .02, -.02, 0, 1, kx('pec', SK)); dR.scale.set(1, 1.05, 1.05); // a big deltoid on the bare shoulder
+  const dL = ball(r.armL, .125, CH, -.02, -.01, 0, 1, kx('ball', CH)); dL.scale.set(1.05, .9, 1.05); // the left one under the pinned cloth
+  for (const A of [r.armL, r.armR]) { const b = ball(A, .085, SK, 0, -.13, .035, 1, kx('ball', SK)); b.scale.set(1, 1.5, .95); } // biceps
+  for (const sx of [-1, 1]) { const t = ball(r.torso, .1, sx > 0 ? SK : CH, sx * .13, .6, -.06, 1, kx('ball', sx > 0 ? SK : CH)); t.scale.set(1.25, .62, 1); } // traps: the neck sits down in them
+  turn(tcyl(r.torso, .085, .1, .1, SK, 0, .64, 0, 7, kx('ball', SK))); // a bull neck
+  ball(r.torso, .045, BRZ, -.2, .62, .1, 0, kx('gem', BRZ, NSH)); // the pin on the left shoulder
   hairCap(r, '#121116', { h: .78 }); longHair(r, '#121116', .7, 1.1, { front: false });
   beard(r, '#121116', .32, .92, { mouth: '#1a1418' });
   // horned iron circlet, and behind it a crown of spikes with soul-fire on their points
@@ -863,14 +880,16 @@ export function makeHades(o = {}) {
   }
   // black robes (their own group: seated, the lap drape takes over), sash, a long cape lined in purple; skull belt
   r.robeG = pivot(r.torso, 0, 0, 0);
-  robe({ torso: r.robeG }, BLK, { top: .22, bot: .4, y1: -.86, folds: BLK2, n: 8 });
-  for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, tt = box(r.robeG, .1, .1 + (i % 3) * .05, .03, BLK, Math.sin(a) * .4, -.88 - (i % 3) * .03, Math.cos(a) * .34, px('tatter', BLK, PXART ? NSH : undefined)); tt.rotation.y = a; }
+  const rg = Object.assign(Object.create(r), { torso: r.robeG, rig: r }); // (the chiton's skirt and the wrap go in robeG: seated, the lap drape takes over)
+  chiton(rg, CH, { y1: -.88, bot: .42, top: .22, folds: CH2, n: 9, trim: BRZ, key: HIM2, rig: r }); // the long chiton, to his ankles
+  const hw = tcyl(r.robeG, .29, .47, .58, HIM, 0, -.5, 0, 12, kx('wrap', HIM)); hw.scale.z = .9; hw.rotation.z = .12; clothFit(r, hw); // the himation wound round his hips and thighs, over the chiton
+  const ht = tcyl(r.robeG, .465, .472, .05, BRZ, 0, -.77, 0, 12, kx('hem', BRZ, NSH)); ht.scale.z = .9; ht.rotation.z = .12; clothFit(r, ht, hw);
   r.lap = pivot(r.hip, 0, 0, 0); r.lap.visible = false;
-  box(r.lap, .5, .08, .6, BLK, 0, .07, .2, px('drape', BLK)); box(r.lap, .48, .5, .05, BLK, 0, -.2, .5, px('fall', BLK));
-  if (!PXART) for (let i = 0; i < 4; i++) box(r.lap, .025, .48, .02, BLK2, -.17 + i * .113, -.2, .53, { noShadow: true }); // (pixel art: the fall's texture has the folds)
-  sash(r, BLK, .22, -.75, .36);
+  box(r.lap, .5, .08, .6, HIM, 0, .07, .2, px('drape', HIM)); box(r.lap, .48, .5, .05, CH, 0, -.2, .5, px('fall', CH)); box(r.lap, .5, .04, .06, BRZ, 0, -.43, .5, px('ribbon', BRZ, NSH));
+  if (!PXART) for (let i = 0; i < 4; i++) box(r.lap, .025, .48, .02, CH2, -.17 + i * .113, -.2, .53, { noShadow: true }); // (pixel art: the fall's texture has the folds)
+  drape(r, HIM, BRZ, .72, .26, .36); // and its upper end thrown over the left shoulder, across the chest, down the back
   const cp = cape(r, BLK2, 1.5, .64, { flare: .1 }); box(cp, .6, 1.42, .02, LINE, 0, -.73, .035, px('cape', LINE, NSH));
-  belt(r, '#26252b', .12, null, .09);
+  belt(r, '#26252b', .12, null, .1);
   const bs = pxSkull(batSkull(r.torso, 1.4, '#d6d8de', '#9da2ac'), '#d6d8de', '#9da2ac'); bs.position.set(0, .13, .185);
   for (const sx of [-1, 1]) pxSkull(skull(r.torso, 1.1, '#cfc8b8'), '#cfc8b8').position.set(sx * .17, .03, .19);
   bracer(r, IRON, 'LR');

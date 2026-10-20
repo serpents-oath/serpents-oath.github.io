@@ -578,9 +578,9 @@ function buildAtropos(g, S) {
   const W = g.world, root = new THREE.Group(), y = W.ground(S.atropos.x, S.atropos.z);
   place(root, S.atropos, y, S.atropos.face);
   box(root, 1.8, .55, 1.8, '#8f887a', 0, .27, 0); box(root, 2.4, .2, 2.4, '#7d7668', 0, .1, 0);
-  const at = makeStatue('#d7d2c6', false); at.root.position.y = .55; at.root.scale.setScalar(1.6); root.add(at.root);
-  box(at.handR, .06, .06, .5, '#b9bec8', 0, 0, .25); box(at.handL, .12, .5, .12, '#a07a4a', 0, 0, .1);
-  at.armR.rotation.x = -.6; at.armL.rotation.x = -.8;
+  // round 23 (Roy: "she holds just two rectangles, it isn't clear"): her own gilded shears raised in the right hand, the
+  // spindle and its silver thread in the left, the thread running into the open blades (models.js makeStatue, fateShears)
+  const at = makeStatue('#d7d2c6', false, { atropos: true }); at.root.position.y = .55; at.root.scale.setScalar(1.6); root.add(at.root);
   S.refs.atropos = at; g.speakers.atropos = at;
   return { root, colliders: P.collidersToWorld({ colliders: [{ type: 'box', x: 0, z: 0, hw: 1.2, hd: 1.2, rot: 0 }] }, root), dispose: () => { S.refs.atropos = null; } };
 }
