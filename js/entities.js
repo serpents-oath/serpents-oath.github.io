@@ -198,6 +198,7 @@ export class Player extends Actor {
   kick(depth) {
     const g = this.g, w = g.world; if (!g.fx) return;
     const s = depth > .35 ? 'wade' : depth > .08 ? 'water' : w.surfaceAt?.(this.pos.x, this.pos.z) || 'dirt', cols = KICK[s] || KICK.dirt;
+    if (s === 'stone' || s === 'marble' || s === 'wood' || s === 'floor' || s === 'rug' || s === 'cave') return; // round 25 (Roy): nothing to kick up on cast floors (concrete, tile, marble)
     const fx = Math.sin(this.facing), fz = Math.cos(this.facing), side = (this.kickL = !this.kickL) ? .14 : -.14, wet = s === 'water' || s === 'wade';
     tmp.set(this.pos.x - fx * .18 + fz * side, this.pos.y + .06, this.pos.z - fz * .18 - fx * side);
     g.fx.spawn(tmp, wet ? 6 : 5, { colors: cols, vel: KICKV.set(-fx * 1.3, s === 'snow' || wet ? 1.7 : 1.3, -fz * 1.3), speed: .9, up: .6, life: s === 'snow' ? .6 : .5, gravity: 6, size: .12, spread: .14 });

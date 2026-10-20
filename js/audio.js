@@ -1739,7 +1739,8 @@ const LOOPS = {
   // round 22 (Roy: far too much wind noise): the level follows the gain main.js asks for to the power 1.7, so the
   // everywhere-breeze (.16) sits ~18 dB under what it was and the heights (.7) ~11 dB; and a softer voice: pink noise
   // through wide low bands (Q 1-1.4, was 7-9: those narrow bands whistled), slower gusts, the low rush underneath
-  wind: { rv: .08, lvl: (g) => .4 * Math.pow(g, 1.7), build(A, L) {
+  wind: { rv: .05, lvl: (g) => .13 * Math.pow(g, 1.9), // round 25 (Roy: still unbearable): about 10 dB quieter again
+    build(A, L) {
     const gust = A.G(.6); gust.connect(L.in); A._wander(L, gust.gain, .35, 1, 2.5, 6, 1.6);
     const w1 = A._lsrc(L, A.pink, 1, 0), b1 = A.F('bandpass', 520, 1.1), g1 = A.G(.9), p1 = A.P(-.3);
     A.chain(w1, b1, A.F('lowpass', 1400, .5), g1, p1, gust); A._wander(L, b1.frequency, 330, 760, 2, 4.5, 1.3); A._wander(L, g1.gain, .5, 1.2, 1.5, 4, 1.1);
@@ -1826,7 +1827,7 @@ const MAX_SFX = 28;
 // round 22: the music compressor (init) adds its own make-up gain (~+6 dB on the quiet open-world songs): taken back here so
 // the open-world themes sit where they were, and the busy battle themes come out ~3-4 dB under their old peaks
 const MUSIC_TRIM = .6;
-const VOL_KEY = 'so_volume', MUSIC_BASE = .25, MUSIC_WET = .52, MASTER_BASE = .8; // music sits under the world's own sounds
+const VOL_KEY = 'so_volume', MUSIC_BASE = .2, MUSIC_WET = .416, MASTER_BASE = .8; // music sits under the world's own sounds
 const volCurve = (x) => clamp(x, 0, 1) ** 2;
 function loadVol() {
   const v = { master: 1, music: 1, sfx: 1 };

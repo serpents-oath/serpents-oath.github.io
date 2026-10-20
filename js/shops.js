@@ -323,7 +323,7 @@ export class Shops {
       T.said[npc.role] = 1;
       try { if (npc.anim) npc.anim.talk = true; await g.S.say(npc.key, TUT_SAY[npc.role]); } catch (e) { console.warn('tut say', e); }
     }
-    else g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]);
+    else if (!T) g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]); // round 25 (Roy): the tutorial seller already said it; no second note inside
     try { await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc) }); }
     finally { npc.talking = false; if (npc.anim) npc.anim.talk = false; g.autosave?.(); }
   }
