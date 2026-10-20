@@ -1,4 +1,5 @@
 // Engine-level text for the open world (HUD hints, loading, travel, levels). Story and quest lines live with their scripts.
+import { actionKey } from './keys.js';
 import { t, UI, NAMES } from './i18n.js';
 
 export const L = (he, en) => ({ he, en });
@@ -6,15 +7,15 @@ const pct = (v) => Math.round(v * 100);
 
 export const TX = {
   levelUpSub: (H) => L(`חיים ${Math.round(H.maxHp)} · מאנה ${Math.round(H.maxMp)} · עוצמה ${pct(H.stats.power)}%`, `Health ${Math.round(H.maxHp)} · Mana ${Math.round(H.maxMp)} · Power ${pct(H.stats.power)}%`),
-  canWield: (names) => L(`עכשיו את יכולה להחזיק: <b>${names}</b>. החליפי בתיק (I).`, `You can now wield: <b>${names}</b>. Swap in your satchel (I).`),
-  equipHint: L('נשק חדש וחזק יותר! הצטיידי בו בתיק (I).', 'A stronger weapon! Equip it in your satchel (I).'),
-  gearHint: L('ציוד חדש! לבשי אותו בתיק (I).', 'New gear! Put it on in your satchel (I).'),
-  weakWeapon: L('הנשק שלך חלש מדי כאן. הגיע הזמן לנשק חזק יותר (I).', 'Your weapon is too weak here. Time for a stronger one (I).'),
+  canWield: (names) => L(`עכשיו את יכולה להחזיק: <b>${names}</b>. החליפי בתיק (${actionKey('inventory')}).`, `You can now wield: <b>${names}</b>. Swap in your satchel (${actionKey('inventory')}).`),
+  get equipHint() { const k = actionKey('inventory'); return L(`נשק חדש וחזק יותר! הצטיידי בו בתיק (${k}).`, `A stronger weapon! Equip it in your satchel (${k}).`); },
+  get gearHint() { const k = actionKey('inventory'); return L(`ציוד חדש! לבשי אותו בתיק (${k}).`, `New gear! Put it on in your satchel (${k}).`); },
+  get weakWeapon() { const k = actionKey('inventory'); return L(`הנשק שלך חלש מדי כאן. הגיע הזמן לנשק חזק יותר (${k}).`, `Your weapon is too weak here. Time for a stronger one (${k}).`); },
   wildGrows: (pct) => L(`<b>המפלצות מתחזקות:</b> +${pct}% חיים`, `<b>The wild grows stronger:</b> +${pct}% HP`),
   rareDrop: L('<b>שלל נדיר!</b> משהו נוצץ בין השרידים', '<b>Rare drop!</b> Something gleamed among the remains'),
   skillLearned: (s, key) => L(
-    `כישור חדש: <b>${s.name.he}</b>${key ? ` · מקש <b>${key}</b>` : ' · הקצי אותו למקש בתיק (I)'}`,
-    `New skill: <b>${s.name.en}</b>${key ? ` · key <b>${key}</b>` : ' · assign it to a key in your satchel (I)'}`),
+    `כישור חדש: <b>${s.name.he}</b>${key ? ` · מקש <b>${key}</b>` : ` · הקצי אותו למקש בתיק (${actionKey('inventory')}): BIND`}`,
+    `New skill: <b>${s.name.en}</b>${key ? ` · key <b>${key}</b>` : ` · give it a key in your satchel (${actionKey('inventory')}): BIND`}`),
   howDesk: UI.howDesk,
   howTouch: UI.howTouch,
   howObj: UI.howObj,
@@ -54,7 +55,7 @@ export const TX = {
   read: L('לקרוא', 'Read'),
   talk: (who) => L(`לדבר עם ${who.he}`, `Talk to ${who.en}`),
   touchStone: L('לגעת באבן הדרך', 'Touch the waystone'),
-  waystoneWoke: (name) => L(`אבן הדרך של <b>${name.he}</b> התעוררה. אפשר לקפוץ אליה מהמפה (M).`, `The <b>${name.en}</b> waystone is awake. Jump to it from the map (M).`),
+  waystoneWoke: (name) => L(`אבן הדרך של <b>${name.he}</b> התעוררה. אפשר לקפוץ אליה מהמפה (${actionKey('map')}).`, `The <b>${name.en}</b> waystone is awake. Jump to it from the map (${actionKey('map')}).`),
   checkpoint: L('נקודת התחייה עודכנה', 'Respawn point saved'),
   chestEmpty: L('התיבה ריקה.', 'The chest is empty.'),
   sealed: L('השער חתום בכוח גדול משלך.', 'The gate is sealed by a power greater than yours.'),

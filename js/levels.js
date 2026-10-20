@@ -1,9 +1,10 @@
+import { actionKey } from './keys.js';
 import * as THREE from './three.module.min.js';
 import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, cyl, mat } from './models.js';
 
 // he / en helper
 const L = (he, en) => ({ he, en });
-const kb = (k) => `<kbd>${k}</kbd>`;
+const kb = (k) => `<kbd>${actionKey({ Space: 'dodge', M: 'map' }[k] || k)}</kbd>`; // round 23: the key as the player bound it (keys.js)
 
 // ---------------------------------------------------------------- themes
 const NIGHT = {

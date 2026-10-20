@@ -1,6 +1,7 @@
 // The story in the open world: the places the chapters play at (registered before any chunk is built)
 // and the chapter scripts. Each chapter is a run of beats; a finished beat is saved, so a reload resumes
 // at the first unfinished one. `target()` is the next destination the map, minimap and arrow point at.
+import { actionKey } from './keys.js';
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import { L } from './text.js';
@@ -17,7 +18,7 @@ const TAU = Math.PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const off = (p, a, d) => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
 const angOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
-const kb = (k) => `<kbd>${k}</kbd>`;
+const kb = (k) => `<kbd>${actionKey({ Space: 'dodge', M: 'map' }[k] || k)}</kbd>`; // round 23: the key as the player bound it (keys.js)
 
 Object.assign(NAMES, {
   soul: { n: { he: 'נשמה אבודה', en: 'A lost soul' }, c: '#a8c8c0' },
