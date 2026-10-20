@@ -16,8 +16,9 @@ const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const GRADES = [1, 6, 12, 18, 24];
 export const gradeOf = (unlock = 1) => GRADES.reduce((n, lv, i) => (unlock >= lv ? i + 1 : n), 1);
 // what the story itself hands V (a priestess, a god, a friend, Medusa): never sold in any shop
-// (round 22: the priestess now gives Pegasus' Bound, firstGift, so Athena's Shield Charge is taught in the temples like any
-// other; the Bound is taught there too, so a save past chapter 1 can still learn it)
+// (round 22: the priestess gave Pegasus' Bound, so Athena's Shield Charge is taught in the temples like any other.
+// Round 23: her gift is Skin of Stone (firstGift) and the Bound is a level-30 temple skill; both are taught in the
+// temples, so a save past chapter 1 can still learn the gift)
 export const STORY_GIFTS = ['whirl', 'fate', 'hellfire', 'gaze', 'wave', 'venomtrail'];
 const SHOP = { he: 'כוהני המקדשים מלמדים אותו, תמורת דרכמות', en: 'Temple priests teach it, for drachmas' };
 
@@ -30,13 +31,8 @@ export const BOOK = [
   // round 22 (Roy): the weak first skill V buys with her own money in the town before the journey (story/shops tutorial)
   K('charge', '#e8c890', '#3a2a18', 8, 6, null, 'charge', .55, 1,
     { he: 'הסתערות', en: 'Charge' },
-    { he: 'ריצה קצרה של 4 מטרים קדימה: מי שעומד בדרך נדחף לאחור ונפגע קלות.', en: 'A short 4 m rush forward: whoever stands in the way is shoved back and lightly hurt.' },
-    { power: .7, range: 4, width: 1.2, knock: 1, stagger: .25 }),
-  // round 22 (Roy): a leap through a ring of wind, to get places faster; cheap, so it can be chained on the road
-  K('bound', '#bfe8ff', '#143048', 5, 1.2, null, 'dash', .55, 2,
-    { he: 'הזינוק של פגסוס', en: "Pegasus' Bound" },
-    { he: 'זינוק ארוך של 8 מטרים קדימה דרך טבעת של רוח. זול במאנה, ועוזר להתקדם מהר יותר בדרכים.', en: 'A long 8 m leap forward through a ring of wind. Cheap in mana, and it gets you down the road faster.' },
-    { range: 8, aim: .01, firstGift: true }), // firstGift: the priestess's gift from Athena in chapter 1 (story.js FIRST_GIFT; Athena tamed Pegasus)
+    { he: 'ריצה קצרה של 4 מטרים קדימה. עם מגן, את מסתערת מאחוריו ודוחפת לאחור את מי שבדרך. בלי מגן, הנשק שבידך מוביל, החוד קודם, ופוגע חזק יותר.', en: 'A short 4 m rush. With a shield you charge behind it and shove back whoever is in the way. Without one, the weapon in your hand leads, point first, and hits harder.' },
+    { power: .7, range: 4, width: 1.2, knock: 1.6, stagger: .4, pointPower: 1, pointKnock: .3, pointStagger: .2 }), // round 23: knock/stagger behind a shield (a hard shove), point* when the weapon leads
   K('ember', '#ff8a3a', '#4a1a0c', 14, 6, null, 'gaze', .6, 2,
     { he: 'פרץ גחלים', en: 'Ember Burst' },
     { he: 'מניפה של גחלים לוחשות פורצת מכף היד: פוגעת בכל מי שבחרוט של 4.5 מטרים לפנייך ומשאירה אותם בוערים.', en: 'A fan of hissing embers bursts from your palm: it hits everyone in a 4.5 m cone ahead of you and leaves them burning.' },
@@ -53,10 +49,14 @@ export const BOOK = [
     { he: 'חבטה רחבה', en: 'Wide Cleave' },
     { he: 'תנופה רחבה אחת בשתי ידיים שמכסה כמעט את כל מה שלפנייך: פוגעת, הודפת ומערערת את כל מי שבטווח 3.8 מטרים. דורש נשק דו־ידני.', en: 'One wide two-handed swing that covers nearly everything in front of you: it hits, knocks back and staggers everyone within 3.8 m. Needs a two-handed weapon.' },
     { power: 1.4, radius: 3.8, arc: 3.8, knock: 1.6, stagger: .5 }),
+  // round 23: Athena's gift by the priestess in chapter 1 (firstGift, story.js FIRST_GIFT), in place of Pegasus' Bound.
+  // A guard, nothing like the Charge she buys: Athena's own marble (her statues), and the aegis that bears Medusa's head
+  // turns things to stone, the very thing the priestess has just told her to seek. Temples teach it too (it is not in
+  // STORY_GIFTS), so a save already past chapter 1 can still learn it; a save that got the Bound keeps it.
   K('stoneskin', '#c8b898', '#2e2a24', 18, 20, null, 'cast', .6, 5,
     { he: 'עור של אבן', en: 'Skin of Stone' },
     { he: 'העור שלך מתקשה כמו שיש: במשך 8 שניות כל מכה שאת סופגת חלשה ב־25%.', en: 'Your skin hardens like marble: for 8s every blow you take is 25% weaker.' },
-    { guard: .25, time: 8, buff: true }),
+    { guard: .25, time: 8, buff: true, firstGift: true, source: { he: 'מתנה מאתנה, בידי הכוהנת שלה. גם כוהני המקדשים מלמדים אותו', en: "Athena's gift, from her priestess. Temple priests teach it too" } }),
   K('zephyr', '#bff0d8', '#123a30', 16, 14, null, 'fate', .6, 5,
     { he: 'משב הזפיר', en: "Zephyr's Gust" },
     { he: 'רוח המערב פורצת סביבך והודפת את כל מי שבטווח 4.5 מטרים, ואז נושאת אותך: מהירות גבוהה ב־30% למשך 6 שניות.', en: 'The west wind bursts around you and blows back everyone within 4.5 m, then carries you: 30% faster for 6s.' },
@@ -191,6 +191,13 @@ export const BOOK = [
     { he: 'נפילת הקולוסוס', en: 'Fall of the Colossus' },
     { he: 'את מזנקת גבוה אל האויב ונוחתת כמו פסל ארד ענק: מכה אדירה, גל הלם עד 9 מטרים, וכל מי שסביב מהומם. דורש נשק דו־ידני.', en: 'You leap high at the foe and come down like a giant bronze statue: a mighty blow, a shockwave out to 9 m, and everyone around is stunned. Needs a two-handed weapon.' },
     { power: 2.6, radius: 4, wave: 9, wavePower: 1.4, stun: 1.2, range: 10, aim: 12 }),
+  // round 22 (Roy): a leap through a ring of wind, to get places faster. Round 23 (Roy: "keep it in the game, it's great,
+  // but it should be bought later, a skill for level 30+"; "LEAP should cost 25 mana"): no longer the priestess's gift;
+  // temple priests teach it, and only from level 30 (shops.js lets a skill be bought from its unlock level)
+  K('bound', '#bfe8ff', '#143048', 25, 1.2, null, 'dash', .55, 30,
+    { he: 'הזינוק של פגסוס', en: "Pegasus' Bound" },
+    { he: 'זינוק ארוך של 8 מטרים קדימה דרך טבעת של רוח. עוזר להתקדם מהר בדרכים ולצאת ממצוקה.', en: 'A long 8 m leap forward through a ring of wind. It gets you down the road faster, and out of trouble.' },
+    { range: 8, aim: .01, templeOnly: true, source: { he: 'כוהני המקדשים מלמדים אותו, החל מרמה 30', en: 'Temple priests teach it, from level 30' } }), // templeOnly: never on a trader's table (shops.js, optional)
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -718,23 +725,49 @@ function unstick(g, p) {
   p.sync?.();
 }
 
+// Charge (round 23): is there a shield on her arm (on her back, or put away in a town, it doesn't count), and what is in
+// her hand. The rig is what shows, so a shield bought apart from the weapon counts as well as one that comes with it.
+export function chargeLead(g, p) {
+  const r = p.rig || {}, S = r.shield, style = r.style || g.hero?.W?.style || 'blade';
+  const shield = !!S && S.visible !== false && !r._stowed && S.parent !== r.torso && !(S === r.shieldBack);
+  return { shield, style: r._stowed ? 'bare' : style };
+}
+// how far ahead of her the charge lands (behind a shield, at the shield; otherwise where the point leads), and its sound
+const LEAD_REACH = { shield: .8, polearm: 1.5, twohand: 1.15, dual: .95, blade: 1, spear: 1.35, bare: .7 };
+const LEAD_SND = { polearm: 'spear', spear: 'spear', twohand: 'twohand', dual: 'dual' };
+
 // ---------------------------------------------------------------------------------------------
 // casts: each returns the tick (dt, t) the Player calls while the skill plays
 // ---------------------------------------------------------------------------------------------
 export const BOOK_CAST = {
-  // Charge (round 22): the plain rush she can afford before the journey: 4 m shoulder first, a shove, a light blow
+  // Charge (round 22; round 23, Roy: "with a shield, the charge is with the shield; without one, the spear or the swords
+  // or whatever weapon is in her hand leads the charge"): a 4 m rush that reads as one or the other. Behind the shield
+  // it shoves and staggers what it meets (a bash); with the weapon leading, the point lands first and harder, and
+  // further ahead of her (a spear's length), with less shove. The look is skills.js (SkillFx.chargeLead, chargePose).
   charge(g, p, s) {
+    const lead = chargeLead(g, p), sh = lead.shield || lead.style === 'bare', reach = LEAD_REACH[lead.shield ? 'shield' : lead.style] ?? 1; // (weapons put away in a town: the old shoulder-first shove)
     const hit = new Set(); let moved = 0, stopped = false;
     p.inv = Math.max(p.inv || 0, s.dur * .5);
+    g.skillFx.chargeLead?.(p, lead, s.dur + .2); // (it ends itself when the skill does)
     return (dt, t) => {
       if (t < .12 || t > .8 || stopped || moved >= s.range) return;
       const [x, z] = fwd(p), st = Math.min(s.range - moved, s.range / (s.dur * .68) * dt);
       if (!p.moveBy(x * st, z * st)) stopped = true; moved += st;
       if (Math.random() < .7) g.fx.spawn(V3(p.pos.x - x * .4, p.pos.y + .1, p.pos.z - z * .4), 2, { colors: ['#c8b090', '#a08060', '#e8d8b8'], speed: 1.8, gravity: 2, life: .45, size: .15 });
-      for (const e of foes(g, p.pos.x + x * .7, p.pos.z + z * .7, s.width)) {
+      for (const e of foes(g, p.pos.x + x * reach, p.pos.z + z * reach, s.width)) {
         if (hit.has(e)) continue; hit.add(e);
-        g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'bash' });
-        g.shake(.12); g.hitstop(.04);
+        const at = V3(e.pos.x - x * (e.radius || .5), p.pos.y + 1.05, e.pos.z - z * (e.radius || .5));
+        if (sh) { // the shield meets it: a bronze clang, a ring off the shield's face, a hard shove
+          g.hitEnemy(e, s.power, false, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'bash' });
+          g.skillFx.ring(at, { r0: .2, r1: 1.3, color: '#ffe2a8', life: .25, flat: false });
+          g.fx.spawn(at, 8, { colors: ['#ffe2a8', '#ffffff', '#c8a060'], speed: 3.2, gravity: 4, life: .3, size: .1, spread: .2 });
+          g.shake(.14); g.hitstop(.05);
+        } else { // the point goes in first: a white spark at the tip, a heavier blow, little shove
+          g.hitEnemy(e, s.pointPower, true, p.pos, { knock: s.pointKnock, stagger: s.pointStagger, snd: LEAD_SND[lead.style] });
+          streak(g.skillFx, at.clone().addScaledVector(V3(x, 0, z), -.9), at.clone().addScaledVector(V3(x, 0, z), .5), '#e8f4ff', .07, .18);
+          g.fx.spawn(at, 10, { colors: ['#ffffff', '#e8f4ff', '#ffd8a0'], speed: 4, gravity: 6, life: .3, size: .09, spread: .15 });
+          g.shake(.12); g.hitstop(.06);
+        }
       }
     };
   },
