@@ -77,6 +77,32 @@ g.floatAt = (pos, text, kind, h = 2) => { const s = toScreen(pos.x, pos.y + h, p
 g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
 g.flash = (v, color = '#ffffff') => { g.flashV = v; R.post.uniforms.flashColor.value.set(color); };
 g.hurtV = 0; g.hurtPulse = (v) => (g.hurtV = Math.max(g.hurtV, v)); // red rim of the screen when V is hit (render.js)
+// round 24 (Roy: "the whole game stutters, after the hit and on the third blow"): a shader is built the first time a material
+// of its kind is drawn, and freed when the last material using it is disposed, so every combat effect used to stall its frame
+// until one was alive. Idle, a moment after the game starts, the effect materials are compiled in the background
+// (compileAsync) and kept alive on probes so their programs are never freed; the footstep and ambience buffers that audio.js
+// renders on first use are rendered too, one small slice at a time.
+function idleWarm() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  (async () => {
+    await wait(1200);
+    try {
+      const probes = g.cfx.probes(); g.scene.add(probes); g.fxProbes = probes; // (kept: it holds the programs)
+      await R.renderer.compileAsync(probes, R.camera, g.scene);
+      probes.removeFromParent();
+    } catch (e) { console.warn('warm', e); }
+    const q = []; // audio buffers, the current ground first
+    const surf = ['grass', 'dirt', 'stone', 'leaves', 'sand', 'gravel', 'mud', 'wood', 'floor', 'marble', 'cave', 'snow', 'ice', 'water', 'wade', 'rug'];
+    for (const s of surf) { q.push(() => audio._stepBufs?.(s, false)); q.push(() => audio._stepBufs?.(s, true)); }
+    for (const k of ['rustle', 'river', 'fire', 'crickA', 'crickB', 'babble']) q.push(() => audio._tex?.(k));
+    for (let n = 0; n < q.length; n++) {
+      await wait(n < 8 ? 300 : 1200);
+      while (g.state !== 'play' || g.paused || g.enemies.some((e) => !e.dead && e.state === 'chase')) await wait(1500); // never in the middle of a fight
+      if (!audio.ctx) { n--; await wait(3000); continue; }
+      try { q[n](); } catch { /* a missing buffer just renders when it is first needed */ }
+    }
+  })();
+}
 let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
 g.hitstop = hitstop;
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
@@ -102,8 +128,11 @@ g.spawnEnemy = (type, x, z, o = {}) => {
   const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
   const C = g.enemyClass?.[type] || Enemy;
   const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight });
-  g.enemies.push(e); return e;
+  g.enemies.push(e);
+  if (!warmedTypes.has(type)) { warmedTypes.add(type); g.scene.userData.warm?.(e.rig.root); } // a new kind of foe: its shaders link in the background
+  return e;
 };
+const warmedTypes = new Set();
 g.spawnHeart = (x, z) => g.pickups.push(new Heart(g, x, z));
 // the ring on the ground marks special finds only: weapons, gear, quest and key items, maps, scrolls, relics, anything rare+.
 // the everyday haul (meat, hides, wool, horns, drachmas, potions) just lies there
@@ -174,7 +203,7 @@ g.playerHit = (p, combo, h) => {
       if (d < range + c.radius && (da < arc || d < 1)) { hurtAnimal(c, heavy || cm > 1 ? 2 : 1); any = true; }
     }
   }
-  if (any) { hitstop(fin ? .11 : heavy ? .09 : .055); if (fin) g.shake(.2); } // the finisher lands with a bigger stop
+  if (any) { hitstop(fin ? .085 : heavy ? .075 : .05); if (fin) g.shake(.2); } // the finisher lands with a bigger stop
   return any;
 };
 // what each animal takes to bring down (hits) and leaves behind; no EXP for a beast that never fights back (Roy)
@@ -737,7 +766,7 @@ function loop() {
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
   if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
-  if (stopT > 0) { stopT -= dt; dt *= .05; }
+  if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
 
@@ -1569,6 +1598,15 @@ async function startGame(sv) {
   try { const B = await import('./bestiary.js'); registerMonsters(B.MONSTERS || {}); g.CRITTERS = B.CRITTERS || {}; g.animateCritter = B.animateCritter; } catch (e) { console.warn('bestiary', e); g.CRITTERS = {}; }
   // scene
   g.scene = new THREE.Scene();
+  // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
+  // new foe) first has its shaders linked in the background (compileAsync); this returns that promise, or null when all are known
+  const warmSeen = new WeakSet();
+  g.scene.userData.warm = (obj) => {
+    let fresh = false;
+    obj.traverse((o) => { const mt = o.material; if (mt && !Array.isArray(mt) && !warmSeen.has(mt)) { warmSeen.add(mt); fresh = true; } });
+    if (!fresh) return null;
+    try { return R.renderer.compileAsync(obj, R.camera, g.scene).catch(() => {}); } catch { return null; }
+  };
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
   g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.proj = new Projectiles(g); g.weather = new Weather(g);
   buildMarkers();
@@ -1630,7 +1668,7 @@ async function startGame(sv) {
   g.map.startBuilding();
   snapCam();
   ld.done();
-  g.state = 'play'; g.paused = false; g.musicAuto = true;
+  g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   g.fadeV = 1; fade(0, 1.2);
   g.story.run();

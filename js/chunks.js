@@ -1215,7 +1215,9 @@ export class ChunkManager {
     for (const [, i, j] of want) {
       if (!force && built > 0 && performance.now() - t0 > budgetMs) break;
       const ch = new Chunk(i, j); ch.build(this); this.chunks.set(this.key(i, j), ch);
-      this.scene.add(ch.group); this.collide.addAll(ch.colliders); built++; live.ver++;
+      const wp = this.scene.userData.warm?.(ch.group); // new materials link in the background first (main.js), then the chunk shows
+      if (wp) wp.then(() => { if (this.chunks.get(this.key(i, j)) === ch) this.scene.add(ch.group); }); else this.scene.add(ch.group);
+      this.collide.addAll(ch.colliders); built++; live.ver++;
       this.onBuilt?.(ch);
     }
     for (const [k, ch] of this.chunks) {
