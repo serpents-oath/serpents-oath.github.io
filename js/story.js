@@ -49,6 +49,8 @@ function besideRoad(i, d) {
   const score = (q) => (dry(q) ? 100 : 0) + T.heightAt(q.x, q.z);
   return score(s1) >= score(s2) ? { ...s1, face: a + Math.PI } : { ...s2, face: a };
 }
+// the right-hand side of the road in the direction of travel (rising index), facing the road
+function rightOfRoad(i, d) { const p = rpt(i), a = rdir(i) - Math.PI / 2; return { ...off(p, a, d), face: a + Math.PI }; }
 // Roy: the story must never wait for her to go back for a spot she rode past. A beat on the road is reached when she
 // comes within r of its point, or once she is on the road further along (round it off the verge, or in from further up):
 // then it happens where she is. Returns the point it happens at.
@@ -81,7 +83,7 @@ function layout() {
   const home = off(E, sea, hd);
   const ei = roadIdx(E), ti = roadIdx(PL.temple), hi = roadIdx(PL.heroes), ai = roadIdx(PL.acheron);
   const temple = besideRoad(ti, 36);
-  const camp = besideRoad(hi - 40, 11);
+  const camp = rightOfRoad(hi - 40, 12); // Roy r24: on the right of the way north (the left is crowded), on a small rise
   const atropos = besideRoad(ai - 20, 9);
   // Charon waits where the Acheron runs closest to the confluence
   const riv = T.rivers.find((r) => r.id === 'acheron');
@@ -686,7 +688,11 @@ export function registerSites(g) {
   S.templeH = tf.h;
   T.addFlat(S.temple.x, S.temple.z, 7, 3, tf.h + .38); // the stylobate, so V walks on it
   for (const z of AVENUE) { const q = off(S.temple, S.templeFace, z); g.claims.push({ x: q.x, z: q.z, r: 6 }); W.chunks.reserve(q.x, q.z, 6); }
-  claim(S.camp, 14, 8, 10); claim(S.ruins, 20, 0); claim(S.atropos, 10, 4, 8); claim(S.bank, 12, 3, 2.5);
+  { // a small round rise under the camp, 2.4 m above the average of the ground around it (Roy r24: he liked Philon on a hill)
+    let sum = 0; for (let k = 0; k < 8; k++) { const q = off(S.camp, k * Math.PI / 4, 16); sum += T.rawGround(q.x, q.z); }
+    claim(S.camp, 14, 6.5, 11, Math.max(1.4, sum / 8) + 2.4);
+  }
+  claim(S.ruins, 20, 0); claim(S.atropos, 10, 4, 8); claim(S.bank, 12, 3, 2.5);
   W.addSurface(S.temple.x, S.temple.z, 12, 'marble');
   W.addSurface(S.home.x, S.home.z, 9, 'stone');
   W.addFeature({ id: 'story_home', x: S.home.x, z: S.home.z, r: 170, build: () => buildHome(g, S) });
@@ -1850,10 +1856,18 @@ export class Story {
     await this.beat('c2_ruins', async () => {
       const bp = await onRoad(S, g, ST.ruins, 8);
       S.setCutscene(true);
-      const gy = W.ground(bp.x, bp.z), a = rdir(roadIdx(bp)), cam = off(bp, a + Math.PI, 10), ahead = off(bp, a, 3);
-      S.camTo(V3(cam.x, gy + 12, cam.z), V3(ahead.x, gy, ahead.z), 2);
-      for (let i = 0; i < 40; i++) { const q = off(off(bp, a, 4 + (Math.random() - .5) * 4), a + Math.PI / 2, (Math.random() - .5) * 10); S.fx(V3(q.x, gy + .4, q.z), 1, { colors: ['#9a94a8', '#b4aec0'], speed: .5, gravity: -.25, life: 2.5, size: .2 }); }
-      await S.wait(1.2);
+      // Roy r24: the shot used to sit low behind a rise and show the mist through a hillside, and lasted 1.2 s. Now: the first
+      // candidate position (high behind her, then from either side, then higher) with open sight to the spot, and 4 s of it
+      const gy = W.ground(bp.x, bp.z), a = rdir(roadIdx(bp)), ahead = off(bp, a, 5), ly = gy + 1.2;
+      const clear = (c) => { for (let i = 1; i < 16; i++) { const k = i / 16, x = c.x + (ahead.x - c.x) * k, z = c.z + (ahead.z - c.z) * k, y = c.y + (ly - c.y) * k; if (W.ground(x, z) + 1.2 > y) return false; } return true; };
+      const cands = [[11, 0, 9], [12, 1.2, 10], [12, -1.2, 10], [14, 0, 14], [16, 1.2, 16], [16, -1.2, 16], [20, 0, 12]].map(([d, s2, h]) => { const c = off(off(bp, a + Math.PI, d), a + Math.PI / 2, s2 * 5); return V3(c.x, Math.max(W.ground(c.x, c.z), gy) + h, c.z); });
+      const cam = cands.find(clear) || cands[cands.length - 1];
+      S.camTo(cam, V3(ahead.x, ly, ahead.z), 1.2);
+      for (let i = 0; i < 60; i++) { const q = off(off(bp, a, 3 + Math.random() * 9), a + Math.PI / 2, (Math.random() - .5) * 12); S.fx(V3(q.x, W.ground(q.x, q.z) + .4, q.z), 1, { colors: ['#9a94a8', '#b4aec0'], speed: .5, gravity: -.25, life: 3.8, size: .24 }); }
+      S.sfx('rumble', { vol: .5 });
+      await S.wait(2.2);
+      S.camTo(V3(cam.x + (ahead.x - cam.x) * .25, cam.y - 1.5, cam.z + (ahead.z - cam.z) * .25), V3(ahead.x, ly, ahead.z), .35); // a slow push-in
+      await S.wait(2.2);
       S.camFollow(3);
       await S.say('philon', L('משהו בערפל... תתרחקי! אלה לא צללים!', "Something in the mist... back off! Those aren't shades!"));
       S.setCutscene(false);
@@ -1890,10 +1904,14 @@ export class Story {
       S.objective(null);
       S.setCutscene(true);
       S.music('fate');
+      // Roy r24 ("stuck when talking to the statue"): riding in, the walk below never ended (the horse drives her position), so the
+      // scene hung before the first line. She slides off first, and the walk is capped so nothing here can wait forever.
+      if (g.player.mounted) g.vehicles.dismount(true, true);
       const yp = ST.atropos, gy = W.ground(yp.x, yp.z), at = ST.refs.atropos, front = off(yp, yp.face, 3.2), cam = off(off(yp, yp.face, 9), yp.face + Math.PI / 2, 3);
       S.camTo(V3(cam.x, gy + 6, cam.z), V3(yp.x, gy + 2.2, yp.z), 1.5);
       await S.say('none', L('בקצה העמק, פסל אישה עם מספריים וחוט: אטרופוס, אחת המוירות.', "At the valley's end, a stone woman with shears and thread: Atropos, a Fate."));
-      await S.walk(g.player, front, 3);
+      await Promise.race([S.walk(g.player, front, 3), S.wait(6)]);
+      g.player.pos.x = front.x; g.player.pos.z = front.z; g.player.snapGround?.();
       S.face(g.player, yp);
       const e1 = box(at.head, .1, .06, .02, '#cfe6ff', -.09, .25, .21, { basic: true }), e2 = box(at.head, .1, .06, .02, '#cfe6ff', .09, .25, .21, { basic: true });
       S.sfx('magic'); S.flash(.3, '#cfe6ff');
