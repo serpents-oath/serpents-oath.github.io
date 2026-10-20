@@ -670,8 +670,8 @@ function renderStep(surface, sr, run) {
       (t, a) => { grains(4, t, t + .06, 2600, 1.4, .002, .3 * a); burst(t + .005, 'hp', 3500, .7, .03, .15 * a, .01); }],
     cave: [(t, a) => { burst(t, 'hp', 1900, .7, .004, .6 * a); burst(t, 'lp', 600, .8, .016, .9 * a); grains(5, t + .004, t + .05, 1800, 1.3, .003, .35 * a); },
       (t, a) => { grains(6, t, t + .1, 2300, 1.4, .002, .3 * a); ring(t + rnd(.04, .1), rnd(2200, 3000), .02, .12 * a); }], // a pebble skitters off
-    marble: [(t, a) => { burst(t, 'hp', 3000, .7, .003, .7 * a); ring(t, 2350, .035, .25 * a); ring(t, 3900, .02, .12 * a); burst(t, 'lp', 520, .8, .012, .7 * a); },
-      (t, a) => { burst(t + .01, 'hp', 4000, .7, .04, .2 * a, .01); ring(t + .01, 2350, .03, .1 * a); }],
+    marble: [(t, a) => { burst(t, 'hp', 2700, .7, .0035, .75 * a); burst(t, 'lp', 620, .8, .012, .85 * a); burst(t, 'bp', 1500, 1.1, .006, .3 * a); burst(t + .006, 'bp', 1100, .8, .07, .04 * a, .015); },
+      (t, a) => burst(t + .004, 'hp', 3300, .7, .01, .16 * a, .003)], // round 24 (Roy): tiles, a plain heel-toe tap and a little room, no ringing
     wood: [(t, a) => { burst(t, 'hp', 1800, .7, .003, .5 * a); ring(t, 210, .045, .7 * a); ring(t, 520, .025, .35 * a); burst(t, 'lp', 400, .8, .015, .5 * a); },
       (t, a) => { ring(t + .005, 175, .06, .3 * a); burst(t, 'hp', 1800, .7, .003, .2 * a); }], // the boards boom
     floor: [(t, a) => { burst(t, 'hp', 1600, .7, .003, .4 * a); ring(t, 160, .05, .6 * a); ring(t, 390, .03, .3 * a); burst(t, 'lp', 350, .8, .015, .45 * a); },

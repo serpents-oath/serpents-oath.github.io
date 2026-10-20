@@ -710,7 +710,7 @@ function makeStars(g, S, gy) {
 }
 function chariot(g) {
   const root = new THREE.Group(), cart = new THREE.Group(); root.add(cart);
-  const BLK = '#1a1a21', BLK2 = '#26262f', RELIEF = '#3c3c48', ASH = '#73737f', BONE = '#c4c0b4', HOLE = '#060608';
+  const BLK = '#0b0b0f', BLK2 = '#111116', RELIEF = '#22222a', ASH = '#45454f', BONE = '#c4c0b4', HOLE = '#060608';
   const skull = (par, s, x, y, z, ry = 0) => {
     const k = new THREE.Group(); k.position.set(x, y, z); k.rotation.y = ry; par.add(k);
     ball(k, .07 * s, BONE, 0, .015 * s, 0, 1).scale.set(1, .95, .85); box(k, .07 * s, .035 * s, .05 * s, BONE, 0, -.05 * s, .01 * s);
@@ -765,7 +765,7 @@ function chariot(g) {
   // the night scene is dark: give the rider, horses and car a cold moonlit lift so their detail reads
   root.traverse((o) => {
     if (!o.isMesh || o.userData.outline || !o.material || !('emissive' in o.material)) return;
-    o.material = o.material.clone(); o.material.emissive.set('#161a26'); o.material.emissiveIntensity = 1;
+    o.material = o.material.clone(); o.material.emissive.set('#06070b'); // round 24 (Roy): the car reads black, not grey o.material.emissiveIntensity = 1;
   });
   // ...but the knight himself stays black: only a faint cold rim, so his bright plate edges carry the shape
   rider.root.traverse((o) => { if (o.isMesh && o.material?.emissive && !o.userData.outline) o.material.emissive.set('#0c0e16'); });
@@ -1539,21 +1539,20 @@ export class Story {
     signs();
     S.camFollow(50);
     await S.fade(0, 1.2);
-    await S.say('V', L('כל מה שחסכנו. חרב ומגן, בגד לדרך, ומשהו שילמד אותי להילחם.', 'All we saved. A sword and a shield, clothes for the road, and something to teach me to fight.'));
+    await S.say('V', L('אין לי כלום. לא חרב, לא מגן, אפילו לא בגד לדרך. אז אני לוקחת את כל מה שחסכנו, וקונה את מה שצריך.', "I have nothing. No sword, no shield, not even clothes for the road. So I'm taking everything we saved, and buying what I need."));
     if (!H.count('canned_meat') && !T0.meat) { // Rain's tin, taken from the shelf before she goes out (it wins Cerberus over)
       T0.meat = 1; S.give('canned_meat', 1);
       await S.say('V', L('ובשר משומר, כמו ש-Roye תמיד אמר. ליתר ביטחון.', 'And canned meat, like Roye always said. Just in case.'));
     }
     S.setCutscene(false);
-    S.toast(L('<b>החסכונות שלך</b> מספיקים בדיוק לרשימה. המוכרים עם <b>?</b> מחכים לך.', '<b>Your savings</b> cover your list exactly. The sellers with a <b>?</b> are waiting for you.'), 7000);
+    S.toast(L('<b>כל החסכונות</b> מספיקים בדיוק לרשימה. המוכרים עם <b>?</b> מחכים לך.', '<b>All the savings</b> cover your list exactly. The sellers with a <b>?</b> are waiting for you.'), 7000);
     // the arrow goes to the nearest trade she still needs; the list shows what is left
     const ITEM = { sword: L('חרב', 'a sword'), shield: L('מגן', 'a shield'), dress: L('שמלת קרב', 'a battle dress'), charge: L('כישור', 'a skill') };
     const list = () => { const L0 = T0.want.map((k) => (T0.got[k] ? '✓ ' : '') + t(ITEM[k])); return L(`קני בעיר: ${L0.join(' · ')}`, `Buy in town: ${L0.join(' · ')}`); };
     let shown = '';
     while (!tutDone(g)) {
-      const left = spots.filter((q) => tutRoleLeft(g, q.role));
-      const q = left.sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z))[0];
-      if (q) this.setGoal(q, q.name, L('פרולוג', 'Prologue'), q.text);
+      // round 24 (Roy): no gold star on the nearest one; every seller on the list wears the same "?"
+      this.setGoal(null);
       const k = JSON.stringify(T0.got); if (k !== shown) { shown = k; S.objective(list()); }
       signs();
       await Promise.race([S.wait(1), S.until(() => JSON.stringify(T0.got) !== shown)]);
@@ -1562,6 +1561,8 @@ export class Story {
     await S.wait(1.2); // a moment to see the last thing marked as hers, then the shop closes by itself
     g.ui.closeShop?.();
     await S.until(() => !g.ui.modal && !g.cutscene);
+    // round 24 (Roy): the last thing bought in the temple: she walks out first, and the road starts outside
+    if (g.world.realm) { S.objective(L('צאי מהמקדש', 'Leave the temple')); await S.until(() => !g.world.realm && !g.cutscene); await S.wait(.6); }
     T0.done = true; signs(); g.player.equip?.(H.weapon); // (everything she bought shows from here on)
     S.objective(null);
     g.autosave?.();
