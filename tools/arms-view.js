@@ -63,6 +63,7 @@ function lineup() {
   for (let i = 0; i < 40; i++) { const t = models.box(scene, .5 + Math.random(), .02, .5 + Math.random(), '#b8986a', (Math.random() - .5) * 30, .01, (Math.random() - .5) * 20); t.receiveShadow = true; }
 
   const ids = Q.get('only') ? Q.get('only').split(',') : WEAPON_ORDER;
+  const SIDE = !!Q.get('side'); // side=1: side view, one row (camera on her right; use yaw=0&pitch=.1&pose=idle|walk|run)
   const rows = +(Q.get('rows') || (ids.length > 7 ? 3 : 1)), perRow = Math.ceil(ids.length / rows);
   const pose = Q.get('pose') || 'idle', at = +(Q.get('t') || .45);
   const rigs = [];
@@ -74,6 +75,7 @@ function lineup() {
     const cx = (col - (perRow - 1) / 2) * 2.2, cz = (row - (rows - 1) / 2) * 3.1;
     r.root.position.set(Math.cos(yaw0) * cx + Math.sin(yaw0) * cz, 0, -Math.sin(yaw0) * cx + Math.cos(yaw0) * cz);
     r.root.rotation.y = yaw0 + +(Q.get('face') || -.7);
+    if (SIDE) { r.root.position.set((col - (perRow - 1) / 2) * 2.4, 0, 0); r.root.rotation.y = Math.PI / 2; }
     scene.add(r.root);
     const w = WEAPONS[id], wg = makeWeapon(id);
     if (models.equipWeapon) models.equipWeapon(r, wg, w.style);
@@ -82,21 +84,26 @@ function lineup() {
     rigs.push({ r, w, id, combo: i % 3 });
   });
   const labels = rigs.map(({ w }) => { const l = el('div', 'lbl', w.name.en); wrap.append(l); return l; });
-  const yaw = +(Q.get('yaw') || Math.PI / 4), pitch = .98;
+  const yaw = +(Q.get('yaw') || Math.PI / 4), pitch = +(Q.get('pitch') || .98);
   const dist = +(Q.get('dist') || 15.5 / 2 / Math.tan(THREE.MathUtils.degToRad(15)));
   const look = new THREE.Vector3(+(Q.get('lx') || 0), .8, +(Q.get('lz') || 0));
   R.camera.position.copy(look).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist));
   R.camera.lookAt(look);
   const v = new THREE.Vector3();
   let last = performance.now(), T = 0;
-  function frame(now) {
-    const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  const stepAll = (dt) => {
     for (const { r, w, combo } of rigs) {
       const st = { moving: false, style: w.style };
       if (pose === 'attack') { st.attackT = Q.get('t') ? at : (T * .8) % 1; st.combo = combo; }
       if (pose === 'block') st.block = true;
+      if (pose === 'walk' || pose === 'run') { st.moving = true; st.run = pose === 'run'; st.speed = st.run ? 1.55 : 1; }
       models.animateRig(r, dt, st);
     }
+  };
+  if (SIDE) for (let i = 0; i < +(Q.get('steps') || 100); i++) { T += 1 / 30; stepAll(1 / 30); } // settle the pose, then hold it still
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    if (!SIDE) { T += dt; stepAll(dt); }
     R.render(scene);
     rigs.forEach(({ r }, i) => {
       v.setFromMatrixPosition(r.root.matrixWorld).project(R.camera);
