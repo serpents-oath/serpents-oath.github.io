@@ -107,7 +107,7 @@ export class World {
     this.ice.update(dt, focus, !this.realm);
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);
     this.water.far.visible = !this.realm;
-    if (!this.realm && T.terrainReady()) this.farland.update(); this.farland.visible = !this.realm;
+    if (!this.realm && T.terrainReady()) this.farland.update(5); this.farland.visible = !this.realm;
   }
   // stream everything around a point right now (loading screens, teleports)
   preload(x, z) { if (!this.realm) this.chunks.update(x, z, 0, true); this.updateFeatures(x, z, true); }
