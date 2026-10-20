@@ -11,13 +11,15 @@ import { L } from './text.js';
 import { NAMES } from './i18n.js';
 import { makeRain, box, tcyl, ball, cone, mat, poseReach } from './models.js';
 import { torus } from './cast.js';
+import { audio } from './audio.js';
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const off = (p, a, d) => ({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d });
 const angOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const ease = (k) => k * k * (3 - 2 * k);
-// the one who speaks in the dark has no name on screen (only Rain's own colour on it)
-Object.assign(NAMES, { veiled: { n: { he: '???', en: '???' }, c: '#8fb4ff' } });
+// the one who speaks in the dark has no name on screen at all (round 24, Roy: not even "???"; an empty name hides the
+// plate, ui.js setSpeaker), only Rain's own colour on the box
+Object.assign(NAMES, { veiled: { n: '', c: '#8fb4ff' } });
 
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; };
 const flat = (map, w, h, o = {}) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: o.color ?? '#ffffff', transparent: true, depthWrite: false, fog: false, opacity: o.op ?? 1, side: THREE.DoubleSide, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending })); m.renderOrder = o.order ?? 0; return m; };
@@ -73,6 +75,16 @@ const cloudTex = (seed) => canvasTex(256, 128, (x, W, H) => {
 });
 const cloudSeaTex = () => { const t = canvasTex(128, 128, (x, W, H) => { x.fillStyle = '#141c38'; x.fillRect(0, 0, W, H); const r = rng(5); for (let i = 0; i < 50; i++) { const cx = r() * W, cy = r() * H, rad = 8 + r() * 18, g = x.createRadialGradient(cx, cy, 1, cx, cy, rad); g.addColorStop(0, i % 3 ? 'rgba(70,84,130,.8)' : 'rgba(110,126,170,.7)'); g.addColorStop(1, 'rgba(60,70,110,0)'); x.fillStyle = g; for (const dx of [-W, 0, W]) for (const dy of [-H, 0, H]) x.fillRect(cx - rad + dx, cy - rad + dy, rad * 2, rad * 2); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); return t; };
 const glowTex = () => canvasTex(32, 32, (x) => { const g = x.createRadialGradient(16, 16, 1, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); });
+// a bolt of lightning: a jagged stroke down the canvas with a fork, a cold halo round a white core
+const boltTex = (seed) => canvasTex(64, 256, (x, W, H) => {
+  const r = rng(seed), main = [[W / 2, 0]]; let px = W / 2;
+  for (let y = 10; y <= H; y += 10) { px = Math.max(10, Math.min(W - 10, px + (r() - .5) * 16)); main.push([px, y]); }
+  const k0 = 8 + (r() * 6 | 0), fork = [main[k0]]; let fx = main[k0][0];
+  for (let y = main[k0][1] + 10; y < main[k0][1] + 90; y += 10) { fx = Math.max(4, Math.min(W - 4, fx + (r() > .5 ? 7 : -3) + (r() - .5) * 8)); fork.push([fx, y]); }
+  x.lineCap = x.lineJoin = 'round';
+  for (const pts of [main, fork]) for (const [w, c] of [[10, 'rgba(120,150,255,.22)'], [4, 'rgba(190,210,255,.7)'], [1.6, '#ffffff']]) {
+    x.strokeStyle = c; x.lineWidth = pts === fork ? w * .6 : w; x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke(); }
+});
 const shaftTex = () => canvasTex(16, 64, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); const s = x.createLinearGradient(0, 0, W, 0); s.addColorStop(0, 'rgba(0,0,0,1)'); s.addColorStop(.25, 'rgba(0,0,0,0)'); s.addColorStop(.75, 'rgba(0,0,0,0)'); s.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = s; x.fillRect(0, 0, W, H); });
 
 // ---------------------------------------------------------------- the sets
@@ -99,10 +111,25 @@ function revealSet(g, ST) {
     const x0 = sx * w * (.12 + layer * .04), y = 10 + layer * 3.5; p.position.set(x0, y, z); p.scale.x = sx; root.add(p); // (tall, and well over the middle: no gap at the top of the frame where the halves meet)
     banks.push({ p, x0, x1: sx * (w * .95 + 18), y, dz: layer });
   }
+  // round 24 (Roy: lightning and thunder): the sky behind the massif flares, the cloud lights from within, and now and
+  // then a bolt comes down in the gap. strike(x, power, bolt) sets one off; the light flickers twice and dies
+  const skyFlash = flat(glowTex(), 400, 210, { add: true, op: 0, color: '#8ea4ff', order: 1 }); skyFlash.position.set(0, 40, 195); root.add(skyFlash);
+  const cloudFlash = flat(glowTex(), 170, 80, { add: true, op: 0, color: '#b8c6ff', order: 7 }); cloudFlash.position.set(0, 12, 26); root.add(cloudFlash);
+  const bolts = [boltTex(3), boltTex(9), boltTex(17)].map((m) => { const b = flat(m, 12, 54, { add: true, op: 0, order: 3 }); b.position.set(0, 34, 140); root.add(b); return b; });
+  let L = 0, Lt = 9, bolt = null, nb = 0;
+  const strike = (x, pw = 1, withBolt = false) => {
+    L = pw; Lt = 0; skyFlash.position.x = x * .6; cloudFlash.position.x = x * .25;
+    for (const b of bolts) b.material.opacity = 0;
+    bolt = withBolt ? bolts[nb++ % bolts.length] : null; if (bolt) { bolt.position.x = x; bolt.scale.x = nb % 2 ? 1 : -1; }
+  };
+  const flashAt = (t) => (t < .07 ? 1 : t < .13 ? .25 : t < .22 ? .9 : Math.max(0, 1 - (t - .22) / .5) * .55);
   const wisps = []; for (let i = 0; i < 5; i++) { const p = flat(cloudTex(20 + i), 40, 14, { op: .7, order: 3 }); p.position.set(-80 + i * 40, -4 + (i % 2) * 3, 90 + i * 12); root.add(p); wisps.push(p); }
-  let tt = 0, k = 0; const u = { fn: (dt) => { tt += dt; for (const w of wisps) w.position.x += dt * .8; for (const b of banks) { const e = ease(Math.min(1, k)); b.p.position.x = b.x0 + (b.x1 - b.x0) * Math.pow(e, 1 + b.dz * .25); b.p.position.y = b.y + Math.sin(tt * .4 + b.dz) * .3; } return !u.done; } };
+  let tt = 0, k = 0; const u = { fn: (dt) => { tt += dt; Lt += dt;
+    const e = L * flashAt(Lt); skyFlash.material.opacity = Math.min(1, e * .6); cloudFlash.material.opacity = Math.min(1, e * .4);
+    if (bolt) bolt.material.opacity = Lt < .3 ? Math.min(1, e * 1.2) : 0;
+    for (const w of wisps) w.position.x += dt * .8; for (const b of banks) { const e = ease(Math.min(1, k)); b.p.position.x = b.x0 + (b.x1 - b.x0) * Math.pow(e, 1 + b.dz * .25); b.p.position.y = b.y + Math.sin(tt * .4 + b.dz) * .3; } return !u.done; } };
   g.updaters.push(u);
-  return { ...s, part: (v) => { k = v; }, kill() { u.done = true; dispose(root); } };
+  return { ...s, strike, part: (v) => { k = v; }, kill() { u.done = true; dispose(root); } };
 }
 
 // a hall of the gods, inside Olympus, at night: a dark nave of columns, a tall doorway on the moonlit peaks behind, and
@@ -166,44 +193,54 @@ export async function olympusOpening(S, g, ST) {
   const hold = !g.discovered?.has('elaia') && g.discovered?.add('elaia');
   sky.override = { ...NIGHT };
   const shot = (st, a, b, k) => { S.camTo(st.loc(...a), st.loc(...b), k); if (!k) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); } };
-  // 1. the night: a bank of cloud, and as it parts to the sides, Olympus by moonlight, its halls lit gold
+  // round 24 (Roy: "the whole opening must be much faster, up to the point where we see him; the sound doesn't fit:
+  // dark music, and lightning and thunder"): about five seconds of storm over Olympus (was thirteen), on 'omen'
+  // (audio.js: low drones a semitone apart), with the storm's wind and no crickets
+  const at = (sec, fn) => { let tt = 0; S.every((dt) => { tt += dt; if (tt < sec) return true; fn(); return false; }); };
+  g.musicAuto = false; audio.play('omen', { fade: .8 });
+  g.ambOverride = { wind: .9 };
+  // 1. the night: a bank of cloud, and as it parts to the sides, Olympus by moonlight, its halls lit gold, in a storm
   g.__intro = 'clouds';
   const A = revealSet(g, ST);
   shot(A, [0, 6, -14], [0, 17, 120], 0); g.cam.k = .3;
-  S.camTo(A.loc(0, 6.5, -6), A.loc(0, 19, 120), .25);
-  await g.fade(0, 1.6);
-  await S.wait(.8);
-  let k = 0; await new Promise((res) => S.every((dt) => { k = Math.min(1, k + dt / 6.5); A.part(k); if (k >= 1) { res(); return false; } return true; }));
+  S.camTo(A.loc(0, 6.5, -8), A.loc(0, 19, 120), .45);
+  const bolt = (x, pw, b, vol, far) => { A.strike(x, pw, b); S.flash(far ? .08 : .22 * pw, '#c8d4ff'); if (!far) S.shake(.12 * pw); S.sfx('thunder', { vol, far }); };
+  at(.25, () => bolt(-50, .6, false, .55, true));
+  at(1.7, () => bolt(34, 1, true, .9));
+  at(3.05, () => bolt(-14, 1.25, true, 1.1));
+  await g.fade(0, .8);
+  let k = 0; await new Promise((res) => S.every((dt) => { k = Math.min(1, k + dt / 2.6); A.part(k); if (k >= 1) { res(); return false; } return true; }));
   g.__intro = 'olympus';
-  await S.wait(1.8);
-  await g.fade(1, 1.3); // and away
+  await S.wait(.9);
+  audio.play(null, { fade: .7 }); g.ambOverride = {}; // the music and the wind go with the light: in there, nothing
+  await g.fade(1, .7); // and away
   A.kill();
-  // 2. inside: a hall of the gods at night, and someone at the far end of it, working at something in the dark
+  // 2. inside: a hall of the gods at night, and someone at the end of it, working at something in the dark. Round 24
+  // (Roy: no music, only the sound of his hands at it; an angle that makes it harder to see that it's him): straight to
+  // him, from behind and over his shoulder, low in the dark of the nave. The moon from the doorway catches the long
+  // hair down his back and the embers show his hands at work past his arm; the face is turned away from us
   g.__intro = 'hall';
   sky.override = { ...NIGHT, hemiI: .3, sunI: .1 };
   const H = hallSet(g, ST);
-  shot(H, [1.2, 1.9, -9], [0, 1.9, 6], 0); g.cam.k = .3;
-  S.camTo(H.loc(.6, 1.75, -4), H.loc(0, 1.75, 6), .3);
-  await g.fade(0, 1.6);
-  await S.wait(2.6);
-  // closer, from his side, a little low: a profile against the dark, the embers catching the edge of the beard and the
-  // hands, the hair falling down his back; the eyes stay in shadow under the brow. Almost certainly him; not quite
+  let busy = true, nx = .2; S.every((dt) => { if (!busy || H.root.parent == null) return false; nx -= dt; if (nx <= 0) { nx = .3 + Math.random() * .75; S.sfx('fiddle', { vol: .55 + Math.random() * .35, pan: (Math.random() - .5) * .3 }); } return true; });
   g.__intro = 'close';
-  shot(H, [-3.4, 1.35, 2.3], [0, 1.2, 3.7], 0); g.cam.k = .25;
-  S.camTo(H.loc(-3.05, 1.3, 2.55), H.loc(0, 1.2, 3.7), .25);
-  await S.wait(1.4);
-  S.fx(H.glint.getWorldPosition(V3()), 8, { colors: ['#fff2b0', '#ffd86a'], speed: .6, life: .7, gravity: -.4, size: .05 }); S.sfx('thread', { vol: .5 });
-  await S.wait(1.2);
+  shot(H, [-1.9, 2.15, 7.4], [.1, 1.3, 3.4], 0); g.cam.k = .25;
+  S.camTo(H.loc(-1.65, 2.05, 6.9), H.loc(.1, 1.25, 3.4), .25);
+  await g.fade(0, 1);
+  await S.wait(1);
+  S.fx(H.glint.getWorldPosition(V3()), 6, { colors: ['#fff2b0', '#ffd86a'], speed: .5, life: .6, gravity: -.4, size: .045 }); S.sfx('fiddle', { k: 2, vol: .8 });
+  await S.wait(.9);
   // the line itself (round 22's, word for word; Roy: "don't change the text, what he says now is great")
   g.__intro = 'line';
   await S.say('veiled', L('אם זה המחיר, אני משלם אותו.', "If that's the price, I'll pay it."));
   // his hands close on it; the embers sink; and the screen goes black, slowly
   g.__intro = 'dark';
-  H.stopWork(); H.glint.visible = false;
+  H.stopWork(); H.glint.visible = false; busy = false;
   let dim = 1; S.every((dt) => { dim = Math.max(.15, dim - dt * .35); H.lamps[0].i = .9 * dim; H.glow.material.opacity = .45 * dim; return dim > .15 && H.root.parent != null; });
   await S.wait(.5);
   await g.fade(1, 3.2);
   await S.wait(1);
   if (hold) g.discovered.delete('elaia');
-  H.kill(); sky.override = ov || null; p.rig.root.visible = true; ui?.showHud?.(true); g.__intro = 'town';
+  H.kill(); sky.override = ov || null; g.ambOverride = null; g.musicAuto = true; g.song = null; // (the town's own music and air come back with it)
+  p.rig.root.visible = true; ui?.showHud?.(true); g.__intro = 'town';
 }

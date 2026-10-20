@@ -8,7 +8,7 @@ import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } f
 import { keys, actionKey, actionKeys, ACTION } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
-import { audio, battleSong } from './audio.js';
+import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
@@ -918,6 +918,7 @@ function ambience(dt) {
   const lvl = g.cutscene || near || fighting || g.song === 'boss' ? 1 : g.mAge < 10 ? 1 : Math.max(.2, 1 - (g.mAge - 10) / 18);
   if (Math.abs(lvl - (g.mLvl ?? 1)) > .02) { audio.setMusicLevel?.(lvl, lvl > (g.mLvl ?? 1) ? .8 : 4); g.mLvl = lvl; }
   if (!audio.setLoop) return;
+  if (g.ambOverride) { for (const n of LOOP_NAMES) audio.setLoop(n, g.ambOverride[n] || 0); return; } // a scene sets its own air (opening.js: the storm, then silence)
   const sea = w.realm ? w.realm.sea || 0 : seaNear(p.pos); // a realm by the sea says how near it is (isle.js)
   audio.setLoop('sea', sea * .7); audio.setLoop('surf', sea > .5 ? (sea - .5) * 1.2 : 0);
   const bio = w.biomeAt(p.pos.x, p.pos.z);
