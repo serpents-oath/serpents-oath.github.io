@@ -446,7 +446,7 @@ export class Vehicles {
     const p = this.g.player, H = this.g.hero, B = H.stats || {};
     p.inv = Math.max(0, p.inv - dt); p.hitT = Math.max(0, p.hitT - dt); p.calmT += dt;
     for (const k of ['rollCd', 'atkCd', 'comboWin', 'atkBuf']) if (typeof p[k] === 'number') p[k] = Math.max(0, p[k] - dt);
-    H.mp = Math.min(H.maxMp, H.mp + dt * (1.1 + H.level * .05 + (B.mpRegen || 0)));
+    H.mp = Math.min(H.maxMp, H.mp + dt * .5 * (1.1 + H.level * .05 + (B.mpRegen || 0))); // round 23 (Roy): half the old rate
     if (B.hpRegen && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
     if (p.calmT > 6 && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // as on foot (entities.js): 70% slower than the old .018
     if (p.skillT >= 0) {
