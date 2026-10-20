@@ -101,7 +101,7 @@ export const ZONES = [
 
 // named places. coast: true pulls the place onto the shore and gives it a dock.
 export const PLACES = {
-  elaia: { u: .228, v: -.035, kind: 'home', coast: true, r: 100, name: { he: 'אליאה', en: 'Elaia' }, sub: { he: 'עיר הנמל של V ו-Rain', en: 'Harbour town of V and Rain' } },
+  elaia: { u: .228, v: -.035, kind: 'home', coast: true, r: 100, name: { he: 'אליאה', en: 'Elaia' }, sub: { he: 'עיר הנמל של Val ו-Roye', en: 'Harbour town of Val and Roye' } },
   temple: { u: .17, v: -.075, kind: 'landmark', r: 50, name: { he: 'מקדש אתנה', en: 'Temple of Athena' }, sub: { he: 'המקדש חסר הפנים', en: 'The faceless temple' } },
   heroes: { u: .175, v: -.2, kind: 'landmark', r: 70, name: { he: 'דרך הגיבורים המתים', en: 'Road of Dead Heroes' } },
   acheron: { u: .186, v: -.288, kind: 'landmark', r: 30, name: { he: 'מפגש הנהרות', en: 'Confluence of the Acheron' } },

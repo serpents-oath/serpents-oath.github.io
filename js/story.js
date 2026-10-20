@@ -1059,7 +1059,7 @@ export class Story {
       }));
     };
     const LINES = [
-      L('בעיר נמל על הים האגאי, בין תעלות ועצי זית, גרו V ו-Rain.', 'In a harbour city on the Aegean, among canals and olives, lived V and Rain.'),
+      L('בעיר נמל על הים האגאי, בין תעלות ועצי זית, גרו Val ו-Roye.', 'In a harbour city on the Aegean, among canals and olives, lived Val and Roye.'),
       L('בלי מרכבות זהב ובלי נבואות. בית קטן, גינה, ובדיחות שרק הם הבינו.', 'No golden chariots, no prophecies. A small house, a garden, and jokes only they got.'),
       L('והבטחה אחת: מה שלא יקרה, עוברים את זה ביחד.', 'And one promise: whatever happens, they face it together.'),
     ];
@@ -1091,7 +1091,7 @@ export class Story {
     S.setCutscene(false);
     await S.howTo();
     let hung = 0;
-    const HANG = [L('לתלות את החולצה של Rain', "Hang Rain's shirt"), L('לתלות את השמלה', 'Hang the dress'), L('לתלות את המגבת', 'Hang the towel')];
+    const HANG = [L('לתלות את החולצה של Roye', "Hang Roye's shirt"), L('לתלות את השמלה', 'Hang the dress'), L('לתלות את המגבת', 'Hang the towel')];
     const objective = () => S.objective(L(`תלי את הכביסה על החבל (${hung}/3)`, `Hang the washing on the line (${hung}/3)`));
     objective();
     const vr = g.player.rig;
@@ -1165,12 +1165,12 @@ export class Story {
       ['V', L('הים השתתק. אין אף גל. גם הרוח נעצרה.', "The sea's gone quiet. Not one wave. And the wind stopped.")],
       ['rain', L('והלהבות נוטות צפונה. אל האולימפוס.', 'And the flames lean north. Toward Olympus.')],
       ['rain', L('תישארי פה. אני הולך לבדוק.', "Stay here. I'll go and look.")],
-      ['V', L('Rain, רגע...', 'Rain, wait...')],
+      ['V', L('Roye, רגע...', 'Roye, wait...')],
     ]);
     S.music('dread');
     const rainGo = S.walk(rain, off(ST.pathEnd, ST.sea, 1), 4.2);
     S.setCutscene(false);
-    S.objective(L('לכי אחרי Rain במורד הסמטה', 'Follow Rain down the lane'));
+    S.objective(L('לכי אחרי Roye במורד הסמטה', 'Follow Roye down the lane'));
     await S.reach(ST.pathEnd, 5);
     S.objective(null);
     S.setCutscene(true);
@@ -1343,7 +1343,7 @@ export class Story {
     const gm = off(rp2, toCart, .9), camH = off(gm, toCart + Math.PI / 2 - .45, 10.5); // swung a little to the knight's side: their faces, his back
     S.camTo(V3(camH.x, cy + 3, camH.z), V3(gm.x, cy + .45, gm.z), 2.5);
     await S.talk([
-      ['rain', L('V, תתרחקי! תברחי!', 'V, get back! Run!')],
+      ['rain', L('Val, תתרחקי! תברחי!', 'Val, get back! Run!')],
       ['V', L('תתרחק ממנו!', 'Get away from him!')],
     ]);
     // the knight comes on, round Rain's far side, straight at her; for a moment she holds on to Rain's hand
@@ -1414,7 +1414,7 @@ export class Story {
     const camC = off(off(g.player.pos, toCart + Math.PI, 5), toCart + Math.PI / 2, 2);
     S.camTo(V3(camC.x, cy + 2.2, camC.z), V3(land.x, lgY + 2.4, land.z), 1.8);
     await S.say('rider', L('אם תלכי אחריו, רק תגרמי לו לסבול יותר.', "Follow him, and you'll only make him suffer more."));
-    await S.say('rain', L('V! אני אחזור! אני מבטיח!', "V! I'll come back! I promise!"));
+    await S.say('rain', L('Val! אני אחזור! אני מבטיח!', "Val! I'll come back! I promise!"));
     // the team wheels round in a tight half circle (horses first, never backwards), then gallops and climbs away
     // into the dark; something small falls from the car as it comes about. V scrambles up and runs after it: she gains
     // on it while it turns, then it pulls away and lifts off, and she stumbles to a stop, her arm still out after him
@@ -1460,7 +1460,7 @@ export class Story {
         return t < 6;
       });
       await S.wait(.9);
-      await S.say('V', L('Rain! תחזיר אותו!', 'Rain! Bring him back!'));
+      await S.say('V', L('Roye! תחזיר אותו!', 'Roye! Bring him back!'));
       await S.until(() => t >= 5.4);
       Object.assign(g.player.anim, { moving: false, run: false });
     }
@@ -1542,7 +1542,7 @@ export class Story {
     await S.say('V', L('כל מה שחסכנו. חרב ומגן, בגד לדרך, ומשהו שילמד אותי להילחם.', 'All we saved. A sword and a shield, clothes for the road, and something to teach me to fight.'));
     if (!H.count('canned_meat') && !T0.meat) { // Rain's tin, taken from the shelf before she goes out (it wins Cerberus over)
       T0.meat = 1; S.give('canned_meat', 1);
-      await S.say('V', L('ובשר משומר, כמו ש-Rain תמיד אמר. ליתר ביטחון.', 'And canned meat, like Rain always said. Just in case.'));
+      await S.say('V', L('ובשר משומר, כמו ש-Roye תמיד אמר. ליתר ביטחון.', 'And canned meat, like Roye always said. Just in case.'));
     }
     S.setCutscene(false);
     S.toast(L('<b>החסכונות שלך</b> מספיקים בדיוק לרשימה. המוכרים עם <b>?</b> מחכים לך.', '<b>Your savings</b> cover your list exactly. The sellers with a <b>?</b> are waiting for you.'), 7000);
@@ -1565,7 +1565,7 @@ export class Story {
     T0.done = true; signs(); g.player.equip?.(H.weapon); // (everything she bought shows from here on)
     S.objective(null);
     g.autosave?.();
-    await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Rain.', "Sword, shield, the black dress. I'm ready. Wait for me, Rain."));
+    await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Roye.', "Sword, shield, the black dress. I'm ready. Wait for me, Roye."));
     // round 22 (Roy): one short card on what comes later
     const up = L('<b>רק ההתחלה.</b> בערים יש נשק, ציוד וכישורים טובים יותר, והנפחים קונים שלל.', '<b>Only the start.</b> Towns sell better weapons, gear and skills; smiths buy your hunt.');
     if (g.ui.tip) g.ui.tip('upgrade', up); else S.toast(t(up), 9000);
@@ -1643,11 +1643,11 @@ export class Story {
       ]);
       garden.setDown();
       await S.talk([
-        ['V', L('לקחו את בעלי, Rain. אני צריכה לדעת מי.', 'My husband, Rain, was taken. I need to know who.')],
+        ['V', L('לקחו את בעלי, Roye. אני צריכה לדעת מי.', 'My husband, Roye, was taken. I need to know who.')],
         ['priestess', L('הטבעת שבידך נגעה במקום שגם לאלים אסור להיכנס אליו.', 'The ring in your hand touched a place even gods may not enter.')],
         ['priestess', L('לפני הטיטאנים, לפני שזאוס, פוסידון והאדס חילקו את העולם, הייתה הראשית, שם נולד הגבול בין חיים למוות.', 'Before the Titans, before Zeus, Poseidon and Hades split the world, there was the Origin, where life and death were divided.')],
         ['priestess', L('שבעה חותמים במעמקי העולם. כל עוד הם שלמים, כל אל שולט בתחומו. ומישהו שובר אותם.', 'Seven seals lie under the world. While they hold, each god keeps his realm. And someone is breaking them.')],
-        ['V', L('ומה הקשר של Rain?', 'And what has Rain to do with it?')],
+        ['V', L('ומה הקשר של Roye?', 'And what has Roye to do with it?')],
         ['priestess', L('אולי הוא יכול לפתוח את החותם האחרון. אולי רק הוא יכול לעצור את זה. ואולי...', 'Perhaps he can open the last seal. Perhaps only he can stop it. Or perhaps...')],
         ['V', L('אולי מה?', 'Maybe what?')],
         ['priestess', L('אולי מישהו רוצה שאת תצאי לדרך.', 'Maybe someone wants you out on the road.')],
@@ -1700,7 +1700,7 @@ export class Story {
       rv.root.rotation.y = north;
       await S.until(() => { rv.root.position.x += Math.sin(north) * .16; rv.root.position.z += Math.cos(north) * .16; rv.root.position.y += .05; return rv.root.position.y > gy + 14; });
       g.scene.remove(rv.root); delete g.speakers.raven;
-      await S.say('V', L('צפונה. Rain, אני בדרך.', "North. Rain, I'm coming."));
+      await S.say('V', L('צפונה. Roye, אני בדרך.', "North. Roye, I'm coming."));
       S.setCutscene(false);
     });
     garden?.dispose(); S.removeNpc('priestess');
@@ -1752,7 +1752,7 @@ export class Story {
       await S.talk([
         ['philon', L('אל תפחדי. אילו רציתי לפגוע בך, כבר הייתי עושה את זה.', "Don't be afraid. If I meant you harm, I'd have done it already.")],
         ['philon', L('שמי פילון. נלחמתי בתבאי. היום אני רק מחפש את הדרך הביתה.', "I'm Philon. I fought at Thebes. Now I'm just looking for the way home.")],
-        ['V', L('אני V. לקחו את בעלי, ואני יורדת אל המתים כדי למצוא אותו.', "I'm V. My husband was taken, and I'm going to the dead to find him.")],
+        ['V', L('אני Val. לקחו את בעלי, ואני יורדת אל המתים כדי למצוא אותו.', "I'm Val. My husband was taken, and I'm going to the dead to find him.")],
         ['philon', L('למתים, עם חרב שעוד לא ראתה קרב. אמיצה.', "To the dead, with a sword that's never seen a fight. Brave.")],
         ['philon', L('הדרך שלי עוברת באותו עמק. אצטרף, ואלמד אותך לשמוע צעדים מאחורי סלעים.', "My road runs through that valley too. I'll come, and teach you to hear steps behind rocks.")],
       ]);
@@ -1828,7 +1828,7 @@ export class Story {
       await S.say('philon', L('אנחנו צריכים לזוז.', 'We should get moving.'));
       const c = await S.choose('V', L('הוא לא מסביר למה.', "He doesn't say why."), [L('אתה מכיר את הסימן הזה?', 'You know this mark?'), L('(לא לשאול. עוד לא.)', "(Don't ask. Not yet.)")]);
       if (c === 0) await S.say('philon', L('אני מכיר הרבה סימנים שעדיף לשכוח. בואי, הנהר לא יחכה.', "I know many marks better forgotten. Come, the river won't wait."));
-      else await S.say('V', L('(יש לו סוד. אבל קודם Rain.)', '(He has a secret. But Rain comes first.)'));
+      else await S.say('V', L('(יש לו סוד. אבל קודם Roye.)', '(He has a secret. But Roye comes first.)'));
       S.setCutscene(false);
     });
     await this.beat('c2_atropos', async () => {
@@ -1859,9 +1859,9 @@ export class Story {
       const hand = off(g.player.pos, g.player.facing, .45);
       S.fx(V3(hand.x, gy + 1.2, hand.z), 18, { colors: ['#e8eef8', '#cfe6ff', '#ffffff'], speed: .8, life: .9, gravity: -.6, size: .05 });
       S.sfx('thread');
-      await S.say('none', L('V אוחזת בחוט כסוף, ושומעת קול מרחוק.', 'V takes a silver thread, and hears a voice from far away.'));
+      await S.say('none', L('Val אוחזת בחוט כסוף, ושומעת קול מרחוק.', 'Val takes a silver thread, and hears a voice from far away.'));
       await S.say('rain', L('אל תתני להם לכתוב את הסוף שלנו.', "Don't let them write our ending."));
-      await S.say('V', L('Rain...!', 'Rain...!'));
+      await S.say('V', L('Roye...!', 'Roye...!'));
       S.sfx('crack'); S.flash(.6, '#ffffff'); S.shake(.3);
       at.head.remove(e1); at.head.remove(e2);
       await S.say('atropos', L('עכשיו את חלק מהסיפור. כרכי את החוט על הלהב, והוא יחתוך כמו המספריים שלי.', "Now you're part of the story. Wind the thread round your blade and it will cut like my shears."));
@@ -2051,7 +2051,7 @@ export class Story {
       await S.say('V', L('מי כלב טוב? אתה. ואתה. וגם אתה.', "Who's a good boy? You are. And you. And you too."));
       // the canned meat from the chest is what wins him: she holds it out with the sweet talk, and he lets her by (round 18)
       if (g.hero.count('canned_meat')) {
-        await S.say('V', L('וזה בשבילך. בשר משומר, כמו ש-Rain תמיד אמר.', 'And this is for you. Canned meat, like Rain always said.'));
+        await S.say('V', L('וזה בשבילך. בשר משומר, כמו ש-Roye תמיד אמר.', 'And this is for you. Canned meat, like Roye always said.'));
         g.hero.takeItem('canned_meat'); S.sfx('pickup');
         hand.want = .85; await S.wait(.4);
       }
@@ -2108,7 +2108,7 @@ export class Story {
       S.camTo(V3(T0.x + 7, 8.5, T0.z + 25), V3(T0.x, 1.1, T0.z + 5), 2); // from behind her, both of them above the dialogue box
       await S.talk([
         ['hades', L('אישה חיה בביתי. מאות שנים איש לא העז.', 'A living woman in my house. None has dared in centuries.')],
-        ['V', L('אני מחפשת את Rain. המרכבה השחורה לקחה אותו.', "I'm looking for Rain. The black chariot took him.")],
+        ['V', L('אני מחפשת את Roye. המרכבה השחורה לקחה אותו.', "I'm looking for Roye. The black chariot took him.")],
         ['hades', L('המרכבה השחורה אינה שלי. אילו הייתה, הוא היה כאן.', "That chariot isn't mine. If it were, he would be here.")],
         ['hades', L('גם ממני לוקחים. נשמות נעלמות משדות האספודל, כמו הכוכבים. מישהו שובר את החותמים.', 'They take from me too. Souls vanish from the Asphodel, like the stars. Someone is breaking the seals.')],
         ['V', L('אז תעזור לי לעצור אותו.', 'Then help me stop him.')],
@@ -2453,7 +2453,7 @@ export class Story {
     boss.holdDeath = false;
     await S.until(() => boss.done);
     // round 19 (Roy): what is left of her is venom, and V's blade keeps some of it
-    await S.say('none', L('קאמפה נמסה לשלולית ירוקה ורותחת. הארס שלה נספג בלהב של V.', "Kampe melts into a seething green pool. Her venom soaks into V's blade."));
+    await S.say('none', L('קאמפה נמסה לשלולית ירוקה ורותחת. הארס שלה נספג בלהב של Val.', "Kampe melts into a seething green pool. Her venom soaks into Val's blade."));
     g.learnSkill('venomtrail');
     S.music('hope');
     await S.wait(.6);

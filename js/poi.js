@@ -1976,7 +1976,7 @@ const LINES = {
 };
 // a line or two that only makes sense in one place
 const PLACE_LINES = {
-  elaia: [['Rain? כולם מכירים את Rain. תחזירי אותו הביתה.', 'Rain? Everyone knows Rain. Bring him home.']],
+  elaia: [['Roye? כולם מכירים את Roye. תחזירי אותו הביתה.', 'Roye? Everyone knows Roye. Bring him home.']],
   athenai: [['באתונה יש פילוסוף בכל פינה.', 'Athens has a philosopher on every corner.']],
   piraeus: [['כל מה שמגיע לאתונה עובר פה קודם. גם רכילות.', 'Everything bound for Athens passes here first. Gossip too.']],
   korinthos: [['קורינתוס: כדים, מסחר, ועוד כדים.', 'Corinth: jars, trade, and more jars.']],

@@ -653,7 +653,7 @@ export async function islandChapter(story, S0, g) {
     const s = PT.stele, y = W.ground(s.x, s.z);
     S.face(p, s); S.camTo(V3(s.x + 3.2, y + 3, s.z + 5), V3(s.x, y + 1.7, s.z), 1.6);
     await S.talk([
-      ['none', L('על האבן חרוטים קשר, גל ואוזן, וכתב עתיק. V קוראת מה שהיא יכולה:', 'Carved on the stone: a knot, a wave, an ear, and an ancient script. V reads what she can:')],
+      ['none', L('על האבן חרוטים קשר, גל ואוזן, וכתב עתיק. Val קוראת מה שהיא יכולה:', 'Carved on the stone: a knot, a wave, an ear, and an ancient script. Val reads what she can:')],
       ['none', L('״שלושה מפתחות לדלת שבלב האי: הרוח שנגנבה, הגאות ששקעה, והזיכרון שמדבר.״', '"Three keys for the door at the heart of the island: the stolen wind, the sunken tide, and the memory that speaks."')],
       ['V', L('שלושה מפתחות. אז מתחילים.', "Three keys. Then let's begin.")],
     ]);
@@ -799,14 +799,14 @@ export async function islandChapter(story, S0, g) {
     g.ui.discover(L('מערת ההדים', 'The Cave of Echoes'), L('כאן ההד לא חוזר על הקול שלך', "Here the echo doesn't copy your voice"));
     await S.until(() => p.pos.z < -89);
     R.masksTalk = 1;
-    await S.say('rainVoice', L('V? ...זאת את? בואי, אני כאן בפנים.', "V? ...is that you? Come on, I'm in here."));
+    await S.say('rainVoice', L('Val? ...זאת את? בואי, אני כאן בפנים.', "Val? ...is that you? Come on, I'm in here."));
     R.masksTalk = 0;
-    await S.say('V', L('Rain?!', 'Rain?!'));
+    await S.say('V', L('Roye?!', 'Roye?!'));
     S.objective(L('לכי אחרי הקול', 'Follow the voice'));
     I.mark = g.markTarget = PT.whisper;
     await S.until(() => p.pos.z < -100.5);
     R.masksTalk = 1;
-    await S.say('rainVoice', L('לא, V. אל תבואי. לכי הביתה. את לא יכולה להציל אותי.', "No, V. Don't come. Go home. You can't save me."));
+    await S.say('rainVoice', L('לא, Val. אל תבואי. לכי הביתה. את לא יכולה להציל אותי.', "No, Val. Don't come. Go home. You can't save me."));
     R.masksTalk = 0;
     await S.say('V', L('זה לא נשמע כמוך. אתה אף פעם לא אומר לי מה לעשות.', "That doesn't sound like you. You never tell me what to do."));
     await S.until(() => S0.near(PT.whisper, 3.5) || p.pos.z < -110);
@@ -815,7 +815,7 @@ export async function islandChapter(story, S0, g) {
     const wy = W.ground(PT.whisper.x, PT.whisper.z);
     S.camTo(V3(PT.whisper.x + 7, wy + 7, PT.whisper.z + 8), V3(PT.whisper.x - 1, wy + 1.4, PT.whisper.z - 3), 1.2);
     R.masksTalk = 1;
-    await S.say('rainVoice', L('לכי הביתה, V. לא ביקשתי שתבואי. אולי טוב לי בלעדייך.', "Go home, V. I never asked you to come. Maybe I'm better off without you."));
+    await S.say('rainVoice', L('לכי הביתה, Val. לא ביקשתי שתבואי. אולי טוב לי בלעדייך.', "Go home, Val. I never asked you to come. Maybe I'm better off without you."));
     R.masksTalk = 0;
     await S.wait(1.2);
     await S.talk([

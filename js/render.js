@@ -108,7 +108,7 @@ void main(){
   float dth = (B[i] / 16. - .5) / levels * dither;
   c = floor((c + dth) * levels + .5) / levels;
   vec2 q = vUv - .5; c *= 1. - dot(q, q) * vig;
-  c = mix(c, vec3(.6, .03, .05), hurt * smoothstep(.07, .3, dot(q, q))); // V is hit: the screen's rim pulses blood red
+  c = mix(c, vec3(.6, .03, .05), hurt * smoothstep(.07, .3, dot(q, q))); // Val is hit: the screen's rim pulses blood red
   c = mix(c, flashColor, flash);
   c *= (1. - fade);
   float a = alphaBg > .5 && texture2D(tDepth, vUv).r > .99999 ? 0. : 1.;

@@ -65,7 +65,7 @@ export const UI = {
   volSfx: { he: 'אפקטים', en: 'Effects' },
   restart: { he: 'להתחיל את הפרק מחדש', en: 'Restart chapter' },
   quit: { he: 'למסך הפתיחה', en: 'Back to title' },
-  fell: { he: 'V נפלה', en: 'V is down' },
+  fell: { he: 'Val נפלה', en: 'Val is down' },
   fellSub: { he: 'ההבטחה עדיין בתוקף.', en: 'The promise still stands.' },
   retry: { he: 'לנסות שוב', en: 'Try again' },
   skip: { he: 'לחיצה להמשך', en: 'Tap to continue' },
@@ -258,8 +258,8 @@ export const UI = {
 };
 
 export const NAMES = {
-  V: { n: 'V', c: '#34d1bf' },
-  rain: { n: 'Rain', c: '#8fb4ff' },
+  V: { n: 'Val', c: '#34d1bf' },
+  rain: { n: 'Roye', c: '#8fb4ff' },
   philon: { n: { he: 'פילון', en: 'Philon' }, c: '#d9a55a' },
   priestess: { n: { he: 'הכוהנת', en: 'The Priestess' }, c: '#f2e6c4' },
   rider: { n: { he: 'הרוכב השחור', en: 'The Black Rider' }, c: '#e0485a' },

@@ -24,7 +24,7 @@ const fxm = (m) => { m.userData.fx = true; m.userData.outline = true; m.castShad
 Object.assign(NAMES, {
   helmsman: { n: { he: 'ניקיאס הקברניט', en: 'Nikias the Helmsman' }, c: '#9fd8e8' },
   echo: { n: { he: 'אכו', en: 'Echo' }, c: '#7ff7e8' },
-  rainVoice: { n: { he: 'הקול של Rain', en: "Rain's voice" }, c: '#8fb4ff' },
+  rainVoice: { n: { he: 'הקול של Roye', en: "Roye's voice" }, c: '#8fb4ff' },
 });
 
 // ================================================================== models

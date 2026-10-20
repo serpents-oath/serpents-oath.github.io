@@ -322,7 +322,7 @@ export const ITEMS = Object.fromEntries([
     { he: 'טווי בידי המוירות. הוא מושך בעדינות אל מה שנקרע.', en: 'Spun by the Moirai. It tugs gently toward what was torn.' }),
   I('gaze_stone', 'quest', '#3ac06a', { he: 'אבן המבט הראשון', en: 'Stone of the First Gaze' },
     { he: 'אבן שאינה הופכת אדם לפסל. רק מדוזה יכלה לתת אותה.', en: 'A stone that does not turn people to stone. Only Medusa could give it.' }),
-  I('rain_ring', 'quest', '#34d1bf', { he: 'הטבעת של Rain', en: "Rain's Ring" },
+  I('rain_ring', 'quest', '#34d1bf', { he: 'הטבעת של Roye', en: "Roye's Ring" },
     { he: 'הטבעת שהחליקה מידו בלילה שבו נלקח.', en: 'The ring that slipped from his hand the night he was taken.' }),
   I('golden_apple', 'trophy', '#f2c040', { he: 'תפוח הזהב', en: 'Golden Apple' },
     { he: 'מגני ההספרידות. כבד יותר ממה שהוא נראה.', en: 'From the garden of the Hesperides. Heavier than it looks.' }),
@@ -348,7 +348,7 @@ export const ITEMS = Object.fromEntries([
   I('goat_horn', 'trophy', '#d8c8a8', { he: 'קרן עז', en: 'Goat Horn' }, { he: 'קרן מעוקלת ומחוספסת. עושים ממנה ידיות וחצוצרות.', en: 'A rough, curling horn. Made into hilts and trumpets.' }),
   I('deer_hide', 'trophy', '#a8763e', { he: 'עור צבי', en: 'Deer Hide' }, { he: 'עור דק וחזק. הסנדלרים משלמים עליו טוב.', en: 'Thin, strong leather. Sandal-makers pay well for it.' }),
   I('raw_meat', 'trophy', '#c0484a', { he: 'בשר טרי', en: 'Fresh Meat' }, { he: 'נתח בשר לצלייה. כל פונדק יקנה.', en: 'A cut for the spit. Any tavern will buy it.' }),
-  I('canned_meat', 'quest', '#b8b0a0', { he: 'בשר משומר', en: 'Canned Meat' }, { he: 'קופסת פח עם בשר. ריין תמיד אמר לקחת אחת ליתר ביטחון.', en: 'A tin of meat. Rain always said to take one just in case.' }),
+  I('canned_meat', 'quest', '#b8b0a0', { he: 'בשר משומר', en: 'Canned Meat' }, { he: 'קופסת פח עם בשר. Roye תמיד אמר לקחת אחת ליתר ביטחון.', en: 'A tin of meat. Roye always said to take one just in case.' }),
   // money and treasure: drachmas buy from priests and armourers; relics are what the travelling traders want
   I('drachma', 'coin', '#e8c050', { he: 'דרכמות', en: 'Drachmas' },
     { he: 'מטבעות כסף עם ינשוף של אתנה. הכוהנים והנפחים בכל עיר מקבלים אותם.', en: "Silver coins stamped with Athena's owl. Priests and armourers in every town take them." }, { stack: true }),
@@ -473,7 +473,7 @@ export const SKILLS = Object.fromEntries([
   // ultimates: they live on F only, cost no mana and recharge slowly
   K('oath', '#ffd24a', '#3a1a08', 0, 60, null, 'ult', 1.75, 1,
     { he: 'שבועת הנחש', en: "The Serpent's Oath" },
-    { he: 'הכוח העליון הראשון. V עפה לשמיים, נחשי זהב מסתחררים סביבה, והיא נוחתת במכה שמפרקת הכול ברדיוס 10 מטרים. נטען דקה, ושווה כל שנייה.', en: 'First ultimate. V launches skyward, golden serpents coil around her, and she lands with a hit that wrecks everything within 10 m. Takes a minute to recharge. Worth it.' },
+    { he: 'הכוח העליון הראשון. Val עפה לשמיים, נחשי זהב מסתחררים סביבה, והיא נוחתת במכה שמפרקת הכול ברדיוס 10 מטרים. נטען דקה, ושווה כל שנייה.', en: 'First ultimate. Val launches skyward, golden serpents coil around her, and she lands with a hit that wrecks everything within 10 m. Takes a minute to recharge. Worth it.' },
     { he: 'הכוהן של תבאי, החל מרמה 10', en: 'The priest of Thebai, from level 10' },
     { ult: true, rank: 1, power: 6, radius: 10, stun: 2.2, knock: 3 }),
   K('rise', '#9fe8ff', '#0e1a2a', 0, 90, null, 'rise', 1.9, 1,
@@ -483,7 +483,7 @@ export const SKILLS = Object.fromEntries([
     { ult: true, rank: 2, count: 20, time: 25, power: 1 }),
   K('zeus', '#bfe4ff', '#10183a', 0, 100, null, 'rise', 2.4, 1,
     { he: 'זעם האולימפוס', en: 'Wrath of Olympus' },
-    { he: 'הכוח העליון החזק מכולם. V מתרוממת, השמיים מחשיכים, ושלושה גלים של ברקים מכים בכל אויב ברדיוס 16 מטרים, ואז רעם אחד שמפיל את כולם. נטען יותר מדקה וחצי.', en: 'The highest ultimate. V rises, the sky goes dark, and three waves of lightning strike every foe within 16 m, then one thunderclap that floors them all. Recharges in over a minute and a half.' },
+    { he: 'הכוח העליון החזק מכולם. Val מתרוממת, השמיים מחשיכים, ושלושה גלים של ברקים מכים בכל אויב ברדיוס 16 מטרים, ואז רעם אחד שמפיל את כולם. נטען יותר מדקה וחצי.', en: 'The highest ultimate. Val rises, the sky goes dark, and three waves of lightning strike every foe within 16 m, then one thunderclap that floors them all. Recharges in over a minute and a half.' },
     { he: 'הזקן של דיון, החל מרמה 25', en: 'The elder of Dion, from level 25' },
     { ult: true, rank: 3, power: 3.6, radius: 16, waves: 3, stun: .7, final: 4, knock: 2.5 }),
 ].map((s) => [s.id, s]));

@@ -113,7 +113,7 @@ const prologue = {
     S.face(g.player, rain.pos);
 
     await S.narrate([
-      L('בכפר קטן לחופי הים האגאי, בין עצי זית לאבנים עתיקות, חיו V ו-Rain.', 'In a small village on the Aegean shore, among olive trees and ancient stones, lived V and Rain.'),
+      L('בכפר קטן לחופי הים האגאי, בין עצי זית לאבנים עתיקות, חיו Val ו-Roye.', 'In a small village on the Aegean shore, among olive trees and ancient stones, lived Val and Roye.'),
       L('לא היו להם מרכבות זהב או נבואות על לוחות שיש. היו להם בית קטן, גינה, ויכוחים על דברים חסרי חשיבות, ובדיחות שרק שניהם הבינו.', 'They had no golden chariots, no prophecies carved in marble. They had a small house, a garden, arguments about nothing, and jokes only the two of them understood.'),
       L('והבטחה אחת פשוטה: לא משנה מה יקרה, הם יעברו את זה יחד.', 'And one simple promise: whatever happens, they would get through it together.'),
     ], { clear: true });
@@ -163,13 +163,13 @@ const prologue = {
       ['V', L('הגלים... הם נעצרו באמצע.', 'The waves... they stopped mid-break.')],
       ['rain', L('והלהבות נוטות צפונה. אל האולימפוס.', 'And the flames are leaning north. Toward Olympus.')],
       ['rain', L('תישארי כאן. אני הולך לבדוק.', 'Stay here. I\'m going to look.')],
-      ['V', L('Rain, חכה—', 'Rain, wait—')],
+      ['V', L('Roye, חכה—', 'Roye, wait—')],
     ]);
     S.music('dread');
     await S.walk(rain, V3(rain.pos.x + 2.6, 0, rain.pos.z), 5);
     S.walk(rain, S.pt('a').clone().add(V3(0, 0, 1)), 5);
     S.setCutscene(false);
-    S.objective(L('לכי אחרי Rain אל קצה השביל', 'Follow Rain to the end of the path'));
+    S.objective(L('לכי אחרי Roye אל קצה השביל', 'Follow Roye to the end of the path'));
     await S.reach('a', 5);
     S.objective(null);
     S.setCutscene(true);
@@ -198,7 +198,7 @@ const prologue = {
     S.sfx('glyph');
     S.every((dt) => { gr.grp.rotation.y += dt * 1.4; gr.light.intensity = Math.min(14, gr.light.intensity + dt * 12); return gr.grp.parent != null; });
     S.flash(.6, '#ffffff');
-    await S.say('V', L('Rain!', 'Rain!'));
+    await S.say('V', L('Roye!', 'Roye!'));
     S.camTo(V3(rp.x, 7, rp.z + 9), V3(rp.x, 1, rp.z), 2);
     g.player.walkTarget = true;
     await S.walk(g.player, V3(rp.x + .9, 0, rp.z + .5), 8);
@@ -322,13 +322,13 @@ const ch1 = {
     S.music('temple');
     S.camTo(V3(q.x + 4, 6, q.z + 9), V3(q.x, 1.4, q.z + 1.2), 2);
     await S.talk([
-      ['V', L('אני צריכה לדעת מי לקח את בעלי. קוראים לו Rain.', 'I need to know who took my husband. His name is Rain.')],
+      ['V', L('אני צריכה לדעת מי לקח את בעלי. קוראים לו Roye.', 'I need to know who took my husband. His name is Roye.')],
       ['priestess', L('הטבעת הזאת שבידך... היא נגעה במקום שאליו אין לאלים רשות להיכנס.', 'That ring in your hand... it has touched a place the gods are not permitted to enter.')],
       ['V', L('לאלים אין רשות?', 'The gods aren\'t permitted?')],
       ['priestess', L('יש מקומות שבהם גם האלים מפחדים.', 'There are places even the gods fear.')],
       ['priestess', L('לפני מלחמות הטיטאנים, לפני שזאוס, פוסידון והאדס חילקו את העולם, היה כוח קדום יותר: הראשית. המקום שממנו נולדו הגבולות בין חיים למוות, בין זיכרון לשכחה.', 'Before the Titan wars, before Zeus, Poseidon and Hades divided the world, there was an older power: the Origin. The place where the borders were born — between life and death, between memory and forgetting.')],
       ['priestess', L('במעמקי העולם נשמרו שבעה חותמים. כל עוד הם שלמים, האלים שולטים בתחומם. ומישהו התחיל לשבור אותם.', 'Seven seals were kept in the depths of the world. While they hold, the gods rule their realms. And someone has begun to break them.')],
-      ['V', L('ומה Rain קשור לזה?', 'What does Rain have to do with it?')],
+      ['V', L('ומה Roye קשור לזה?', 'What does Roye have to do with it?')],
       ['priestess', L('אולי הוא נלקח כי הוא יכול לפתוח את החותם האחרון. אולי כי הוא הדבר היחיד שיכול לעצור את מי ששובר אותם. ואולי...', 'Perhaps he was taken because he can open the last seal. Perhaps because he is the only thing that can stop the one breaking them. Or perhaps...')],
       ['V', L('אולי מה?', 'Perhaps what?')],
       ['priestess', L('אולי מישהו רוצה שאת תצאי לדרך.', 'Perhaps someone wants you to set out.')],
@@ -366,7 +366,7 @@ const ch1 = {
     rv.fly = true; S.sfx('caw');
     await S.until(() => { rv.root.position.x += .14; rv.root.position.y += .05; rv.root.rotation.y = Math.PI / 2; return rv.root.position.x > fp.x + 16; });
     g.scene.remove(rv.root);
-    await S.say('V', L('מזרחה. בסדר. Rain, אני באה.', 'East. All right. Rain, I\'m coming.'));
+    await S.say('V', L('מזרחה. בסדר. Roye, אני באה.', 'East. All right. Roye, I\'m coming.'));
     await S.fade(1, 1.2);
   },
 };
@@ -451,7 +451,7 @@ const ch2 = {
     await S.talk([
       ['philon', L('אל תפחדי. אילו רציתי לפגוע בך, הייתי עושה את זה לפני שראית את האש.', 'Don\'t be afraid. If I meant you harm, I\'d have done it before you saw the fire.')],
       ['philon', L('שמי פילון. הייתי חייל בצבא של מלך שנלחם נגד תבאי. עכשיו אני רק מחפש את הדרך הביתה.', 'My name is Philon. I was a soldier in a king\'s army, in the war against Thebes. Now I\'m only looking for the way home.')],
-      ['V', L('אני V. אני מחפשת את בעלי. הוא נלקח, ואני הולכת אל המתים כדי למצוא אותו.', 'I\'m V. I\'m looking for my husband. He was taken, and I\'m going to the dead to find him.')],
+      ['V', L('אני Val. אני מחפשת את בעלי. הוא נלקח, ואני הולכת אל המתים כדי למצוא אותו.', 'I\'m Val. I\'m looking for my husband. He was taken, and I\'m going to the dead to find him.')],
       ['philon', L('אל המתים. ובחרב שאת עוד מחזיקה כמו מטאטא.', 'To the dead. With a sword you still hold like a broom.')],
       ['philon', L('הדרך שלי עוברת באותו עמק. אם תרשי לי, אצטרף. ואלמד אותך להקשיב לצעדים שמאחורי הסלעים.', 'My road runs through the same valley. If you\'ll allow it, I\'ll come along. And I\'ll teach you to listen for footsteps behind the rocks.')],
     ]);
@@ -535,9 +535,9 @@ const ch2 = {
     // silver thread
     const thread = box(g.scene, .04, .04, 2.6, '#e8eef8', yp.x, 1.3, yp.z + 1.8, { basic: true });
     S.sfx('thread');
-    await S.say('none', L('אטרופוס מושיטה לה חוט כסוף. כש-V אוחזת בו, היא שומעת קול רחוק.', 'Atropos offers her a silver thread. When V takes hold of it, she hears a distant voice.'));
+    await S.say('none', L('אטרופוס מושיטה לה חוט כסוף. כש-V אוחזת בו, היא שומעת קול רחוק.', 'Atropos offers her a silver thread. When Val takes hold of it, she hears a distant voice.'));
     await S.say('rain', L('אל תתני להם לכתוב את הסוף שלנו.', 'Don\'t let them write our ending.'));
-    await S.say('V', L('Rain...!', 'Rain...!'));
+    await S.say('V', L('Roye...!', 'Roye...!'));
     S.sfx('crack'); S.flash(.6, '#ffffff'); S.shake(.3);
     g.scene.remove(thread);
     for (const s of [-1, 1]) { const half = box(g.scene, .04, .04, 1.2, '#e8eef8', yp.x + s * .4, 1.1, yp.z + 1.8 + s * .5, { basic: true }); setTimeout(() => g.scene.remove(half), 1600); }
