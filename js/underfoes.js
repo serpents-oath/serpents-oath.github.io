@@ -326,12 +326,12 @@ export function makeErinys() {
 export function animErinys(r, dt, st) {
   r.t += dt; const T = r.t, mv = gait(r, dt, st, 1), w = wind(r, st), at = st.attackT ?? -1, sp = st.sp === 'dive' ? st.spPh : null, aim = st.mode === 'aim' || st.mode === 'loose';
   r.flap = (r.flap || 0) + dt * (sp === 'wind' ? 2 : sp === 'go' ? 0 : sp === 'rec' ? 13 : 7.5 + mv * 2);
-  const W = { pitch: .12 + mv * .3, wZ: Math.sin(r.flap) * .75 + .1, wY: .2, oZ: Math.sin(r.flap - .9) * .45, lL: .35, lR: .25, kn: .6, aRx: -.5, aRz: .25, eR: -.9, aLx: -.6, aLz: -.3, eL: -.9, nX: 0, jaw: .3, lash: 0 };
+  const W = { pitch: .12 + mv * .3, wZ: Math.sin(r.flap) * .75 + .1, wY: .2, oZ: Math.sin(r.flap - .9) * .45, lL: .16, lR: .08, kn: .2, aRx: -.5, aRz: .25, eR: -.9, aLx: -.6, aLz: -.3, eL: -.9, nX: 0, jaw: .3, lash: 0 };
   if (w >= 0 && !aim) Object.assign(W, { aRx: -2.6, aRz: .4, eR: -.6, nX: -.2, jaw: 1, lash: -1, pitch: -.1 });
   if (at >= 0 && !aim) { const k = ease(at / .4); Object.assign(W, { aRx: lerp(-2.6, -.2, k), eR: lerp(-.6, -.1, k), aRz: .2, pitch: lerp(-.1, .45, k), lash: lerp(-1, 1.2, k), jaw: 1 }); }
   if (aim && st.mode === 'aim') Object.assign(W, { aLx: -2.5, aLz: -.5, eL: -.7, pitch: -.15, nX: -.2, jaw: .8 }); // the torch drawn back over her head
   if (st.mode === 'loose') Object.assign(W, { aLx: -1.1, aLz: -.2, eL: -.1, pitch: .3 });
-  if (sp === 'wind') Object.assign(W, { pitch: -.45, wZ: -.55 + Math.sin(T * 30) * .05, wY: -.1, oZ: -.3, nX: -.5, jaw: 1.4, lL: .1, lR: .15, kn: .9, aRx: -2.4, aLx: -2.4 }); // wings held high, a scream
+  if (sp === 'wind') Object.assign(W, { pitch: -.45, wZ: -.55 + Math.sin(T * 30) * .05, wY: -.1, oZ: -.3, nX: -.5, jaw: 1.4, lL: .1, lR: .15, kn: .3, aRx: -2.4, aLx: -2.4 }); // wings held high, a scream
   else if (sp === 'go') Object.assign(W, { pitch: 1.25, wZ: .25, wY: 1.25, oZ: .35, nX: .7, jaw: 1.4, lL: -.4, lR: -.3, kn: 0, aRx: -1.3, aLx: -1.3, eR: -.2, eL: -.2, aRz: .1, aLz: -.1 }); // wings swept back, claws first
   else if (sp === 'rec') Object.assign(W, { pitch: .25, nX: -.2, jaw: .6 });
   if (st.flinch) { W.pitch -= st.flinch * 1.4; W.wZ += st.flinch * 1.5; }
@@ -340,7 +340,10 @@ export function animErinys(r, dt, st) {
   r.body.position.y = -Math.sin(r.flap) * .08 * (sp ? 0 : 1);
   r.head.rotation.x = P.nX; r.jaw.scale.y = .5 + P.jaw;
   for (const { w: wg, o, sx } of r.wings) { wg.rotation.set(0, sx * P.wY, sx * P.wZ); o.rotation.set(0, sx * .2, sx * P.oZ); }
-  r.legL.rotation.x = P.lL + Math.sin(T * 2) * .1; r.legR.rotation.x = P.lR + Math.sin(T * 2 + 1) * .1; r.kneeL.rotation.x = r.kneeR.rotation.x = P.kn;
+  // round 23 (Roy: legs must not poke through skirts): her legs hang inside the bell of her skirt and its rags (a thigh at
+  // most ~.3 rad off the drop, the knee bent ~.2); they trailed back at .35 with the knees at .6, and the shins came out
+  // through the back of the skirt and the rags behind
+  r.legL.rotation.x = P.lL + Math.sin(T * 2) * .06; r.legR.rotation.x = P.lR + Math.sin(T * 2 + 1) * .06; r.kneeL.rotation.x = r.kneeR.rotation.x = P.kn;
   r.armR.rotation.set(P.aRx, 0, P.aRz); r.elbowR.rotation.x = P.eR; r.armL.rotation.set(P.aLx, 0, P.aLz); r.elbowL.rotation.x = P.eL;
   r.torch.rotation.x = .3 - P.aLx - P.eL; r.scourge.rotation.x = -.5 - P.aRx - P.eR - P.lash * .9; // torch upright, scourge handle forward (raised back on a wind-up)
   r.lashes.forEach((ls, k) => ls.forEach((p, j) => { p.rotation.x = (j ? .3 : 1.2) + P.lash * (j ? .2 : .5) + Math.sin(T * 5 + k + j * .8) * .12; p.rotation.y = (k - 1) * .2 * (j ? .4 : 1); }));

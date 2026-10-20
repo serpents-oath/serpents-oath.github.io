@@ -8,7 +8,7 @@ import { Enemy, ETYPES, angTo } from './entities.js';
 import { humanoid, box, tcyl, ball, cone, pivot, finish, mat } from './models.js';
 import { bake, torus, strap, robe, beard } from './cast.js';
 import { Boss, BOSSES } from './boss.js';
-import { SHOTS } from './projectiles.js';
+import { SHOTS, TELE_K } from './projectiles.js'; // TELE_K: round 23, telegraphs 20% more see-through
 import { audio, BATTLE_OF } from './audio.js';
 import { NAMES, t } from './i18n.js';
 import { L } from './text.js';
@@ -110,7 +110,12 @@ export function makeCyclopsShade() {
   const helm = ball(r.head, .225, BR, 0, .3, -.02, 1); helm.scale.set(1.04, .62, 1.05);
   box(r.head, .05, .14, .42, '#2f5e4e', 0, .44, -.04); // a low crest
   for (const sx of [-1, 1]) { const pa = ball(r.torso, .16, BR, sx * .3, .6, 0, 1); pa.scale.set(1.2, .7, 1.15); pa.userData.px = ['lames', { n: 4 }]; } // (px: lames, in the pixel-art dress)
-  const ap = box(r.torso, .4, .62, .04, '#5a3e2c', 0, -.1, .2); ap.rotation.x = -.06; // the smith's apron
+  // the smith's apron. Round 23 (Roy: "clipping for the clothes ... so the legs don't pass through"): it hangs from a hinge
+  // at its top edge and is one of the rig's skirt flaps, which animateRig (models.js fitFlaps) swings out just far enough
+  // to clear his thighs and knees in every stride; it was a board fixed to his chest that his leading thigh walked through
+  const apv = pivot(r.torso, 0, .21, .2); apv.rotation.order = 'YXZ'; apv.rotation.x = -.06;
+  box(apv, .4, .62, .04, '#5a3e2c', 0, -.31, 0);
+  (r.flaps ||= []).push({ pv: apv, a: 0, len: .62, tilt: .06, hw: .2, th: .06 });
   box(r.torso, .46, .06, .3, '#3a2a20', 0, .16, 0);
   for (const E of [r.elbowL, r.elbowR]) tcyl(E, .075, .07, .16, BR, 0, -.18, 0, 6);
   // the anchor: shaft, stock, ring, the two arms ending in flukes
@@ -291,31 +296,31 @@ export class IsleFoe extends Enemy {
 }
 
 // ================================================================== telegraphs (as boss.js draws them, plus a ring)
-const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25, depthWrite: false, fog: false });
+const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25 * TELE_K, depthWrite: false, fog: false });
 function teleCircle(g, x, z, r, lift = .08) {
   const grp = new THREE.Group();
-  const edge = new THREE.Mesh(new THREE.RingGeometry(r * .93, r, 40), TELE_MAT()); edge.rotation.x = -Math.PI / 2; edge.material.opacity = .6;
+  const edge = new THREE.Mesh(new THREE.RingGeometry(r * .93, r, 40), TELE_MAT()); edge.rotation.x = -Math.PI / 2; edge.material.opacity = .6 * TELE_K;
   const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); fill.rotation.x = -Math.PI / 2;
-  const grow = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); grow.rotation.x = -Math.PI / 2; grow.material.opacity = .28;
+  const grow = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); grow.rotation.x = -Math.PI / 2; grow.material.opacity = .28 * TELE_K;
   grp.add(edge, fill, grow); grp.renderOrder = 5;
   grp.position.set(x, g.world.ground(x, z) + lift, z); g.scene.add(grp);
-  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .12 + k * .1; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
+  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.12 + k * .1) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
 function teleSector(g, x, z, facing, r, half, lift = .08) {
   const grp = new THREE.Group();
-  const mk = (rr, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 32, -Math.PI / 2 - half, half * 2), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op; return m; };
+  const mk = (rr, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 32, -Math.PI / 2 - half, half * 2), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op * TELE_K; return m; };
   const fill = mk(r, .14), grow = mk(r, .28), edge = new THREE.Mesh(new THREE.RingGeometry(r * .94, r, 32, 1, -Math.PI / 2 - half, half * 2), TELE_MAT());
-  edge.rotation.x = -Math.PI / 2; edge.material.opacity = .6;
+  edge.rotation.x = -Math.PI / 2; edge.material.opacity = .6 * TELE_K;
   grp.add(fill, grow, edge); grp.position.set(x, g.world.ground(x, z) + lift, z); grp.rotation.y = facing; g.scene.add(grp);
-  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .1 + k * .1; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
+  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.1 + k * .1) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
 // a ring from r0 out to r1: the safe hole in the middle stays clear, the band fills from its outer edge inward
 function teleRing(g, x, z, r0, r1, lift = .08) {
   const grp = new THREE.Group(), w = r1 - r0;
-  const mk = (a, b, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op; grp.add(m); return m; };
+  const mk = (a, b, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op * TELE_K; grp.add(m); return m; };
   const fill = mk(r0, r1, .12), eIn = mk(r0, r0 + .25, .6), eOut = mk(r1 - .25, r1, .6), grow = mk(r1 - .01, r1, .28);
   grp.renderOrder = 5; grp.position.set(x, g.world.ground(x, z) + lift, z); g.scene.add(grp);
-  return { grp, set(k) { const a = r1 - w * Math.max(.01, k); grow.geometry.dispose(); grow.geometry = new THREE.RingGeometry(a, r1, 56); fill.material.opacity = .1 + k * .1; }, kill() { grp.removeFromParent(); for (const m of [fill, eIn, eOut, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
+  return { grp, set(k) { const a = r1 - w * Math.max(.01, k); grow.geometry.dispose(); grow.geometry = new THREE.RingGeometry(a, r1, 56); fill.material.opacity = (.1 + k * .1) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [fill, eIn, eOut, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
 
 // ================================================================== Echo

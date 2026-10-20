@@ -416,6 +416,7 @@ export class Encounters {
     const g = this.g, tr = this.trader; if (!tr) return;
     g.removeInteract(tr.it); tr.h.root.removeFromParent(); tr.m?.root.removeFromParent(); tr.rig.root.removeFromParent(); this.cache.rope?.mesh.removeFromParent();
     delete g.speakers.enc_trader; this.trader = null;
+    g.mapPins?.delete('trader'); // (round 23: his pin leaves the map with him)
   }
   ride(tr, dt) {
     const g = this.g, w = g.world, P = g.player.pos, d = Math.hypot(tr.pos.x - P.x, tr.pos.z - P.z);
@@ -444,6 +445,10 @@ export class Encounters {
       if (w.walkable(tr, tr.pos.x, tr.pos.z, nx, nz)) { tr.pos.x = nx; tr.pos.z = nz; w.resolve(tr.pos, tr.radius); } else tr.spd *= .5;
     }
     tr.pos.y = w.ground(tr.pos.x, tr.pos.z);
+    // round 23 (Roy: "when a wandering trader comes near you, mark him on the map", with the centre-screen note as it is):
+    // his pin on the minimap and the big map (drawn by ui.js from g.mapPins) follows him from the moment he is announced
+    // until he rides out of reach (dropTrader takes it away)
+    tr.pin ||= { x: 0, z: 0, kind: 'trader' }; tr.pin.x = tr.pos.x; tr.pin.z = tr.pos.z; g.mapPins?.set('trader', tr.pin);
     // the pack horse keeps a lead-rope's length behind
     const mx = tr.pos.x - tr.mpos.x, mz = tr.pos.z - tr.mpos.z, md = Math.hypot(mx, mz) || 1, gap = md - 3.4;
     let ms = 0;

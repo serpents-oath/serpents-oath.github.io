@@ -559,6 +559,12 @@ function applyBiped(r, P, st, dt) {
   if (st.flinch) { P.bX -= st.flinch * 1.3; P.nX -= st.flinch; }
   if (st.stagger) P.bZ += Math.sin(st.stagger * 30) * .15;
   r.hip.position.y = P.hipY;
+  // round 23 (Roy: "clipping for the clothes ... so the legs don't pass through"): in a robe or ragged tunic (r.robeLim, or
+  // a horde kind dressed 'robe'/'rags', whose hem falls to mid-thigh) the thigh may swing only as far as the cloth allows
+  // (~.4 rad off the torso's own line, softly, so a stride eases into the limit instead of stopping dead); the full stride
+  // walked both thighs straight out through the front and back of the robe
+  const RL = r.robeLim ?? (r.o && (r.o.body === 'robe' || r.o.body === 'rags') ? .4 : 0);
+  if (RL) { const lim = (v) => P.tX + Math.sign(v - P.tX) * RL * Math.tanh(Math.abs(v - P.tX) / RL); P.lL = lim(P.lL); P.lR = lim(P.lR); }
   r.legL.rotation.set(P.lL, 0, P.lLz); r.legR.rotation.set(P.lR, 0, P.lRz);
   r.kneeL.rotation.x = P.kL; r.kneeR.rotation.x = P.kR;
   r.armL.rotation.set(P.aLx, 0, P.aLz); r.armR.rotation.set(P.aRx, 0, P.aRz);
@@ -569,6 +575,12 @@ function applyBiped(r, P, st, dt) {
   r.body.rotation.set(P.bX, 0, P.bZ);
   if (r.jaw) r.jaw.rotation.x = P.jaw;
   if (r.cape) r.cape.rotation.x = .15 + r.gw * .35 + Math.sin(r.t * 2.3) * .04;
+  // round 23: an apron or a front skirt panel hung from a hinge at the waist (r.aprons) swings out ahead of whichever thigh
+  // is further forward (in the torso's own frame, so a forward lean takes it out too): out at once, back slowly
+  if (r.aprons) for (const A of r.aprons) {
+    const f = Math.max(0, P.tX - P.lL, P.tX - P.lR) * (A.k ?? 1.15);
+    A.th = f >= A.th ? f : A.th + (f - A.th) * Math.min(1, dt * 7); A.pv.rotation.x = A.tilt - A.th;
+  }
   // blink for faces with eye pivots
   if (r.eyes.length) { r.blink -= dt; const shut = r.blink < .1; for (const e of r.eyes) e.scale.y = shut ? .15 : 1; if (r.blink < 0) r.blink = 2 + Math.random() * 3; }
 }
@@ -937,9 +949,12 @@ export function makeHeifer() {
   ball(torso, .24, HW, 0, .6, -.08, 1).scale.set(1.45, .7, 1.05); // the hump of shoulder a draught animal has
   // a butcher's apron: bib and skirt, ties over the shoulders, old stains
   box(torso, .36, .52, .035, AP, 0, .28, .255).rotation.x = -.06;
-  box(torso, .46, .5, .035, AP, 0, -.24, .3).rotation.x = .1;
+  // round 23 (Roy: clothes must not let the legs pass through): the apron's skirt hangs from a hinge at the waist and
+  // swings out with her leading thigh (r.aprons, applyBiped); it was fixed to her and every stride walked a knee through it
+  const apv = pivot(torso, 0, .01, .3); apv.rotation.x = -.04; r.aprons = [{ pv: apv, tilt: -.04, th: 0 }];
+  box(apv, .46, .5, .035, AP, 0, -.25, 0);
   for (const s of [-1, 1]) box(torso, .045, .03, .5, ST, s * .17, .55, .02).rotation.x = -.15;
-  for (const [x, y, w, h] of [[.08, .34, .1, .07], [-.1, .12, .07, .1], [.12, -.18, .12, .08], [-.06, -.35, .08, .06]]) box(torso, w, h, .01, BL, x, y, .3 + (y < 0 ? .045 : -.02), { noShadow: true });
+  for (const [x, y, w, h] of [[.08, .34, .1, .07], [-.1, .12, .07, .1], [.12, -.18, .12, .08], [-.06, -.35, .08, .06]]) box(y < 0 ? apv : torso, w, h, .01, BL, x, y < 0 ? y - .01 : y, y < 0 ? .03 : .28, { noShadow: true });
   // collar and bell
   ring(torso, .17, .035, ST, .64, .9);
   const bell = pivot(torso, 0, .6, .19); r.bell = bell;

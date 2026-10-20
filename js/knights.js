@@ -10,6 +10,7 @@ import { Enemy, ETYPES, angTo, lerpAng } from './entities.js';
 import { box, tcyl, ball, cone, pivot, finish } from './models.js';
 import { bossBar } from './boss.js';
 import { audio } from './audio.js';
+import { TELE_K } from './projectiles.js'; // round 23: telegraphs 20% more see-through
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { rollWeapon, forgedWeapon } from './weapons.js';
@@ -209,7 +210,7 @@ function blend(P, a, b, e) {
 // ------------------------------------------------------------------ red ground that lies on the terrain
 // a sector of radius r and half-angle `half` (Math.PI = a full disc) along angle a; set(k) grows the inner fill
 function teleDrape(g, half) {
-  const SEG = 30, RING = 7, mat = (op) => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const SEG = 30, RING = 7, mat = (op) => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: op * TELE_K, depthWrite: false, fog: false, side: THREE.DoubleSide });
   const grid = (f0, f1, rings) => {
     const geo = new THREE.BufferGeometry(), pos = new Float32Array((SEG + 1) * (rings + 1) * 3), idx = [];
     for (let j = 0; j < rings; j++) for (let i = 0; i < SEG; i++) { const a = j * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
@@ -232,7 +233,7 @@ function teleDrape(g, half) {
   };
   const T = {
     place(x, z, a, r) { last = [x, z, a, r]; lay(parts[0][0], x, z, a, r, 1); lay(parts[2][0], x, z, a, r, 1); lay(parts[1][0], x, z, a, r, Math.max(.01, k)); },
-    set(v) { k = v; meshes[0].material.opacity = .12 + v * .14; if (last) lay(parts[1][0], last[0], last[1], last[2], last[3], Math.max(.01, v)); },
+    set(v) { k = v; meshes[0].material.opacity = (.12 + v * .14) * TELE_K; if (last) lay(parts[1][0], last[0], last[1], last[2], last[3], Math.max(.01, v)); },
     kill() { grp.removeFromParent(); for (const [G, m] of parts) { G.geo.dispose(); m.dispose(); } },
   };
   return T;

@@ -8,6 +8,7 @@ import { Enemy, ETYPES, angTo, lerpAng } from './entities.js';
 import { humanoid, box, tcyl, ball, cone, pivot, finish } from './models.js';
 import { bake, torus, belt } from './cast.js';
 import { audio } from './audio.js';
+import { TELE_K } from './projectiles.js'; // round 23: telegraphs 20% more see-through, one factor for all
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { PXART, pxDress } from './pxfoes.js';
@@ -57,7 +58,7 @@ function arms(r, SK, SC, SC2, BR, BR2) {
   }
   // the whip: a wrapped handle with a bronze pommel, then a long lash of braided hide studded with bone barbs (its
   // segments hang off the body, not the hand: animateKampe lays them along a curve from the handle's tip each frame)
-  const wh = pivot(r.handR, 0, -.04, .01); wh.rotation.x = Math.PI / 4;
+  const wh = pivot(r.handR, 0, -.04, .01); wh.rotation.x = Math.PI / 4; r.whipH = wh; r.whipQ0 = wh.quaternion.clone(); // (animateKampe turns it to point down out of the whip's own move)
   box(wh, .056, .056, .44, '#3a2216', 0, 0, .07);
   for (let i = 0; i < 4; i++) box(wh, .064, .064, .025, i % 2 ? BR2 : '#6a4a2a', 0, 0, -.05 + i * .07, { noShadow: true });
   ball(wh, .05, BR, 0, 0, -.17, 0);
@@ -200,7 +201,7 @@ export function makeKampe() {
   const sting = cone(bulb, .05, .32, GL, 0, .32, 0, 5, { basic: true }); sting.rotation.x = 0;
   r.sting = sting; r.stail = st;
   r.kind = 'kampe'; r.t = 0;
-  r.pose = { tY: 0, tX: 0, hX: 0, hY: 0, aLx: -.5, aLz: -.25, aRx: -.5, aRz: .25, eL: -.7, eR: -.7, rise: 0, curl: 0, strike: 0, mouth: 0, sink: 0, sw: 0 };
+  r.pose = { tY: 0, tX: 0, hX: 0, hY: 0, aLx: -.5, aLz: -.25, aRx: -.32, aRz: .3, eL: -.7, eR: -.45, rise: 0, curl: 0, strike: 0, mouth: 0, sink: 0, sw: 0, wd: 1 };
   if (PXART) { // pixel art: scaled hide, plated belly, glossy chitin, ringed horns, the bronze band cut with runes that burn like her
     // mark, braided hide for the whip; a warden's ring of keys and a hanging chain at her belt, a skull hung on it
     band.userData.px = ['metal', { runes: '#ff6a2a', rust: '#3a5a2a' }];
@@ -223,7 +224,7 @@ export function animateKampe(r, dt, st) {
   r.t += dt;
   const T = r.t, P = r.pose, k = 1 - Math.pow(st.ph === 'strike' ? .0001 : .004, dt);
   // the target pose
-  const W = { tY: Math.sin(T * .7) * .06, tX: .06 + Math.sin(T * 1.4) * .03, hX: Math.sin(T * 1.1) * .05, hY: Math.sin(T * .5) * .2, aLx: -.55 + Math.sin(T * 1.4) * .08, aLz: -.3, aRx: -.55 + Math.sin(T * 1.4 + 1) * .08, aRz: .3, eL: -.8, eR: -.8, rise: Math.sin(T * 1.4) * .02, curl: 0, strike: 0, mouth: 0, sink: 0, sw: 0 };
+  const W = { tY: Math.sin(T * .7) * .06, tX: .06 + Math.sin(T * 1.4) * .03, hX: Math.sin(T * 1.1) * .05, hY: Math.sin(T * .5) * .2, aLx: -.55 + Math.sin(T * 1.4) * .08, aLz: -.3, aRx: -.32 + Math.sin(T * 1.4 + 1) * .05, aRz: .3, eL: -.8, eR: -.45, wd: st.act === 'whip' || st.act === 'slam' || st.act === 'roar' ? 0 : 1, rise: Math.sin(T * 1.4) * .02, curl: 0, strike: 0, mouth: 0, sink: 0, sw: 0 };
   const a = st.act, ph = st.ph, p = st.p || 0;
   if (a === 'whip') { // the whip arm goes up and back over her shoulder, then cracks down the lane
     if (ph === 'wind') Object.assign(W, { tY: .5 * ease(p * 1.4), tX: -.2, hX: -.1, aRx: -2.7, aRz: .35, eR: -1.3, aLx: -.9, aLz: -.5, eL: -.5, rise: .12 });
@@ -261,6 +262,16 @@ export function animateKampe(r, dt, st) {
   r.armL.rotation.set(P.aLx, 0, P.aLz); r.armR.rotation.set(P.aRx, 0, P.aRz);
   r.elbowL.rotation.x = P.eL; r.elbowR.rotation.x = P.eR;
   r.body.position.y = P.rise - P.sink * .55;
+  // round 23 (Roy: "her whip downward, so she looks more threatening"): out of the whip's own move (and the two-handed
+  // slam and the roar) her fist hangs low at her side with the handle pointing straight down, a little ahead, and the
+  // lash falls from it to the floor and lies out in front of her (whipPose). wd eases between that and the old grip.
+  if (r.whipH) {
+    r.root.updateMatrixWorld(true);
+    _wq.copy(r.handR.getWorldQuaternion(_wq2)).invert();
+    _wv.set(0, -1, .22).normalize().applyQuaternion(r.body.getWorldQuaternion(_wq2)).applyQuaternion(_wq); // down (and a touch forward) in the hand's own space
+    _wq2.setFromUnitVectors(_Z, _wv);
+    r.whipH.quaternion.copy(r.whipQ0).slerp(_wq2, clamp01(P.wd));
+  }
   // the face: the jaw drops with the mouth, the forked tongue flicks out every few seconds, and at every wind-up the
   // eyes narrow and their glow flares (a warning read from her face as well as from the floor)
   if (r.jaw) r.jaw.rotation.x = .04 + P.mouth * .6;
@@ -312,7 +323,9 @@ export function animateKampe(r, dt, st) {
 // of the move (lying on the floor at rest, streaming back over her shoulder in the wind-up, straight down the red lane
 // on the crack, snapping back in an S on the recoil); then cut into equal segments so it never stretches, and kept
 // above the floor. Worked out in body space (x her right, z ahead), where the crack's end sits on her centre line.
+const _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion(), _wv = new THREE.Vector3(), _Z = new THREE.Vector3(0, 0, 1);
 const _h = new THREE.Vector3(), _q = new THREE.Vector3(), _UP = new THREE.Vector3(0, 1, 0), NW = 32, _cs = Array.from({ length: NW + 1 }, () => new THREE.Vector3()), _cum = new Float32Array(NW + 1);
+const P_WD = (r) => r.pose?.wd ?? 0;
 function whipPose(r, dt, st) {
   const L = r.lash; if (!L) return;
   r.root.updateMatrixWorld(true);
@@ -322,7 +335,10 @@ function whipPose(r, dt, st) {
   if (a === 'whip' && ph === 'wind') { tg[0].set(H.x + .2, H.y + .7, H.z - .5); tg[1].set(H.x + .5, H.y - .3, H.z - 2); tg[2].set(H.x + .4 + Math.sin(T * 3) * .2, gy, H.z - 4.2); }
   else if (a === 'whip' && ph === 'strike') { fast = true; tg[2].set(0, gy, 5.1); tg[0].lerpVectors(H, tg[2], .3).y += .45; tg[1].lerpVectors(H, tg[2], .65).y += .12; }
   else if (a === 'whip' && ph === 'recover' && p < .5) { tg[0].set(H.x + .3, H.y + .6, H.z + 1); tg[1].set(H.x + 1.4, gy + .7, H.z + 2.2); tg[2].set(H.x + 2.2, gy, H.z + .5); }
-  else { const s1 = Math.sin(T * .9), s2 = Math.sin(T * .7 + 1); tg[0].set(H.x + .2, gy + .25, H.z + .3); tg[1].set(H.x + 1.2 + s1 * .2, gy, H.z + 1.6); tg[2].set(H.x + 2.6 + s2 * .3, gy, H.z + .2 + s1 * .3); }
+  else if (P_WD(r) > .5) { // round 23: held down: it drops from the handle's tip to the floor and lies out ahead of her, its end twitching
+    const s1 = Math.sin(T * .9), s2 = Math.sin(T * .7 + 1), tw = Math.sin(T * 5.3) * Math.sin(T * 1.7);
+    tg[0].set(H.x + .04, gy + Math.max(0, H.y - gy) * .3, H.z + .12); tg[1].set(H.x + .55 + s1 * .12, gy, H.z + .95); tg[2].set(H.x + .45 + s2 * .2 + tw * .2, gy, H.z + 1.9 + s1 * .2);
+  } else { const s1 = Math.sin(T * .9), s2 = Math.sin(T * .7 + 1); tg[0].set(H.x + .2, gy + .25, H.z + .3); tg[1].set(H.x + 1.2 + s1 * .2, gy, H.z + 1.6); tg[2].set(H.x + 2.6 + s2 * .3, gy, H.z + .2 + s1 * .3); }
   const kk = r.wInit ? 1 - Math.pow(fast ? .00005 : .01, dt) : 1; r.wInit = true;
   for (let i = 0; i < 3; i++) c[i].lerp(tg[i], kk);
   for (let i = 0; i <= NW; i++) {
@@ -333,12 +349,14 @@ function whipPose(r, dt, st) {
   }
   const SEG = r.lashSeg, pts = r.lp || (r.lp = Array.from({ length: L.length + 1 }, () => new THREE.Vector3()));
   pts[0].copy(H);
+  const coil = P_WD(r) > .5 ? .38 : 0; let turn = 0; // (held down, the lash left over coils on the floor instead of running on straight)
   for (let m = 1, j = 1; m <= L.length; m++) {
     const s = m * SEG;
     while (j < NW && _cum[j] < s) j++;
     if (_cum[j] >= s) pts[m].lerpVectors(_cs[j - 1], _cs[j], (s - _cum[j - 1]) / Math.max(1e-5, _cum[j] - _cum[j - 1]));
     else { // the curve is shorter than the lash: the rest runs on along the floor
       _q.subVectors(_cs[NW], _cs[NW - 1]).setY(0); if (_q.lengthSq() < 1e-8) _q.set(0, 0, 1);
+      if (coil) { turn += coil; _q.applyAxisAngle(_UP, -turn); }
       pts[m].copy(pts[m - 1]).addScaledVector(_q.normalize(), SEG); pts[m].y = Math.max(gy, pts[m].y - SEG * .8);
     }
   }
@@ -351,33 +369,33 @@ function whipPose(r, dt, st) {
 }
 
 // ================================================================== telegraphs
-const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25, depthWrite: false, fog: false }); // round 15: every shape ~30% more see-through (Roy)
+const TELE_MAT = () => new THREE.MeshBasicMaterial({ color: '#ff3a2a', transparent: true, opacity: .25 * TELE_K, depthWrite: false, fog: false }); // round 15: every shape ~30% more see-through (Roy)
 function teleCircle(g, x, z, r, lift = .08) {
   const grp = new THREE.Group();
-  const edge = new THREE.Mesh(new THREE.RingGeometry(r * .93, r, 40), TELE_MAT()); edge.rotation.x = -Math.PI / 2; edge.material.opacity = .5;
+  const edge = new THREE.Mesh(new THREE.RingGeometry(r * .93, r, 40), TELE_MAT()); edge.rotation.x = -Math.PI / 2; edge.material.opacity = .5 * TELE_K;
   const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); fill.rotation.x = -Math.PI / 2;
-  const grow = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); grow.rotation.x = -Math.PI / 2; grow.material.opacity = .22;
+  const grow = new THREE.Mesh(new THREE.CircleGeometry(r, 40), TELE_MAT()); grow.rotation.x = -Math.PI / 2; grow.material.opacity = .22 * TELE_K;
   grp.add(edge, fill, grow); grp.renderOrder = 5;
   grp.position.set(x, g.world.ground(x, z) + lift, z); g.scene.add(grp);
-  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .1 + k * .09; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
+  return { grp, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.1 + k * .09) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
 function teleSector(g, x, z, facing, r, half, lift = .08) {
   const grp = new THREE.Group();
-  const mk = (rr, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 32, -Math.PI / 2 - half, half * 2), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op; return m; };
+  const mk = (rr, op) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 32, -Math.PI / 2 - half, half * 2), TELE_MAT()); m.rotation.x = -Math.PI / 2; m.material.opacity = op * TELE_K; return m; };
   const fill = mk(r, .12), grow = mk(r, .22), edge = new THREE.Mesh(new THREE.RingGeometry(r * .94, r, 32, 1, -Math.PI / 2 - half, half * 2), TELE_MAT());
-  edge.rotation.x = -Math.PI / 2; edge.material.opacity = .5;
+  edge.rotation.x = -Math.PI / 2; edge.material.opacity = .5 * TELE_K;
   grp.add(fill, grow, edge); grp.position.set(x, g.world.ground(x, z) + lift, z); grp.rotation.y = facing; g.scene.add(grp);
-  return { grp, lift, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = .09 + k * .09; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
+  return { grp, lift, set(k) { grow.scale.setScalar(Math.max(.01, k)); fill.material.opacity = (.09 + k * .09) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [edge, fill, grow]) { m.geometry.dispose(); m.material.dispose(); } } };
 }
 // a lane like the shooters' (projectiles.js), with hard edges, that can sit on the seal: fills toward the far end
 const LANE_GEO = new THREE.PlaneGeometry(1, 1).translate(0, -.5, 0).rotateX(-Math.PI / 2); // flat, from the origin along +z
 function teleLane(g, x, z, a, len, w, lift = .08) {
-  const grp = new THREE.Group(), mk = (op) => { const m = new THREE.Mesh(LANE_GEO, TELE_MAT()); m.material.opacity = op; grp.add(m); return m; };
+  const grp = new THREE.Group(), mk = (op) => { const m = new THREE.Mesh(LANE_GEO, TELE_MAT()); m.material.opacity = op * TELE_K; grp.add(m); return m; };
   const fill = mk(.1), grow = mk(.24), eL = mk(.5), eR = mk(.5);
   fill.scale.set(w, 1, len); grow.scale.set(w * .6, 1, .01);
   for (const [e, sx] of [[eL, -1], [eR, 1]]) { e.scale.set(.14, 1, len); e.position.x = sx * (w / 2 - .07); }
   grp.renderOrder = 5; g.scene.add(grp);
-  const T = { grp, lift, move(x2, z2, a2) { grp.position.set(x2, g.world.ground(x2, z2) + T.lift, z2); grp.rotation.y = a2; }, set(k) { grow.scale.z = Math.max(.01, len * k); fill.material.opacity = .09 + k * .1; }, kill() { grp.removeFromParent(); for (const m of [fill, grow, eL, eR]) m.material.dispose(); } };
+  const T = { grp, lift, move(x2, z2, a2) { grp.position.set(x2, g.world.ground(x2, z2) + T.lift, z2); grp.rotation.y = a2; }, set(k) { grow.scale.z = Math.max(.01, len * k); fill.material.opacity = (.09 + k * .1) * TELE_K; }, kill() { grp.removeFromParent(); for (const m of [fill, grow, eL, eR]) m.material.dispose(); } };
   T.move(x, z, a); return T;
 }
 
