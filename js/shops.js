@@ -13,7 +13,7 @@
 import * as PR from './props.js';
 import { L } from './text.js';
 import { regionLevel } from './rpg.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
 import * as T from './terrain.js';
@@ -30,7 +30,8 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 const withQuality = (id, f) => { const p = id.split('~'); p[3] = String(f(+p[3])); const nid = p.join('~'); forgedWeapon(nid); return nid; };
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
-const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, back: 4 };
+const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
+const gearPrice = (x) => Math.round((50 + (x.minLevel || 1) * 18) * RAR_MUL[x.rarity] * 3 / 5) * 5;
 const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
 const teachable = (s) => !s.ult && !ULTS.includes(s.id) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id);
@@ -137,7 +138,7 @@ function dressIcon() {
   return DRESS_ICON;
 }
 // a shield of its own (the arms owner may add shields as gear, slot 'shield'): the cheapest one, if there is any
-const gearShield = () => Object.values(GEAR).filter((x) => x.slot === 'shield').sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null;
+const gearShield = () => GEAR.shield_round || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the round bronze aspis)
 function tutOffer(g, T, k) {
   const got = !!T.got[k], price = [coin(TUT_PRICE[k])], base = { key: 't:' + k, tut: k, price, owned: got, note: got ? null : TUT_MARK };
   if (k === 'sword') { const w = forgedWeapon(TUT_SWORD);
@@ -224,13 +225,19 @@ export class Shops {
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}, רמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}, level ${w.ilvl}.`),
           icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(Math.round((15 + w.ilvl * 9) * q.mul * q.mul * 3 / 5) * 5)], owned: H.weapons.includes(id) });
       }
+      // round 23 (Roy: "in the weapon shop she buys the shield too"): the shields of the town's level and a little above
+      // (weapons.js SHIELD_GEAR, buckler to tower); the legendary ones only from the wandering traders, her own never
+      for (const id of SHIELD_GEAR) {
+        const x = GEAR[id]; if (x.gift || x.rarity === 'legendary' || (x.minLevel || 1) > lv + 4) continue;
+        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
+      }
       if (H.level >= DRAGON_LV) for (const w of Object.values(WEAPONS)) if (w.set === 'dragon') out.push(dragonOffer(H, w, 'weapon')); // round 23 (Roy)
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
       for (const x of Object.values(GEAR)) {
-        if (x.rarity === 'legendary' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4) continue;
+        if (x.slot === 'shield' || x.gift || x.rarity === 'legendary' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4) continue; // (shields hang in the weaponsmith's)
         out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
-          price: [coin(Math.round((50 + (x.minLevel || 1) * 18) * RAR_MUL[x.rarity] * 3 / 5) * 5)], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
+          price: [coin(gearPrice(x))], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
       out.sort((a, b) => (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || a.min - b.min);
@@ -239,8 +246,8 @@ export class Shops {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       const R = PR.rng(seed % 2147483647 || 1), pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && !w.set && w.id !== 'village_blade' && w.rarity !== 'common');
-      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set); // (the black dragon set: only the smiths, from level 60)
-      const skills = Object.values(SKILLS).filter((s) => teachable(s) && (s.unlock || 1) > lv + 3);
+      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set && !x.gift); // (the black dragon set: only the smiths, from level 60; a story gift is never sold)
+      const skills = Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // round 23: Pegasus' Bound is a temple's to teach
       for (const w of pickN(named, 3)) out.push({ key: 'w:' + w.id, id: w.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(w.id), rarity: w.rarity, style: w.style,
         price: [relic(w.rarity === 'legendary' ? 9 : w.rarity === 'epic' ? 6 : 3)], owned: H.weapons.includes(w.id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null });
       for (const x of pickN(gear, 2)) out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
