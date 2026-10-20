@@ -408,7 +408,7 @@ export class Encounters {
     g.scene.add(tr.h.root, tr.m.root, tr.rig.root, C.rope.mesh); tr.h.root.rotation.order = tr.m.root.rotation.order = 'YXZ';
     g.speakers.enc_trader = tr.rig;
     tr.it = g.addInteract({ pos: tr.pos, r: 3.6, h: 3.4, kind: 'trader', label: TX.tradeLabel, cond: () => !tr.talking && !g.cutscene, onUse: () => this.trade() });
-    g.S.toast(TX.trader, 3500); sfx('neigh', { vol: .5 });
+    g.ui.toast(t(TX.trader), 3500, 'centre'); // round 23: Roy likes this one in the middle (explicit: a bundle has no module names on its stack) sfx('neigh', { vol: .5 });
     this.ride(tr, 0);
     return true;
   }
