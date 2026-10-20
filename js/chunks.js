@@ -29,6 +29,11 @@ const GRASSY = new Set([T.B.MEADOW, T.B.OLIVE, T.B.FARM, T.B.FOREST, T.B.PINE, T
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ------------------------------------------------------------------ vegetation geometry (merged, vertex coloured)
+// Round 23 (Roy: "the trees and the other geography objects still don't look good enough", with a chart of detailed
+// trees per region): crowns are built from layered clumps (a dark skirt, mid masses, sunlit caps and bright flecks),
+// and every part carries a surface kind (attribute aK: 1 leaves, 2 bark, 3 snow, 4 stone) that the vegetation shader
+// (VEG_FS below) paints with leaf-sized flecks, bark grooves, snow sparkle or stone grain. The look costs fragment work,
+// not triangles: the budgets stay near the old ones because a wood holds dozens of each per chunk.
 function part(geo, color, o = {}) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
   if (o.round) { const p = g.attributes.position.array, nn = g.attributes.normal.array; for (let i = 0; i < p.length; i += 3) { const L = Math.hypot(p[i], p[i + 1], p[i + 2]) || 1; nn[i] = p[i] / L; nn[i + 1] = p[i + 1] / L; nn[i + 2] = p[i + 2] / L; } }
@@ -38,7 +43,8 @@ function part(geo, color, o = {}) {
   const c = col(color), n = g.attributes.position.count, cs = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { cs[i * 3] = c.r; cs[i * 3 + 1] = c.g; cs[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(cs, 3));
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+  g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(o.k || 0), 1));
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color' && k !== 'aK') g.deleteAttribute(k);
   if (o.shade) shadeFacets(g, o.shade, o.seed || n, o.band);
   return g;
 }
@@ -70,33 +76,39 @@ function shadeFacets(g, amt, seed, band) {
 }
 function merge(parts) {
   let n = 0; for (const p of parts) n += p.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cl = new Float32Array(n * 3); let o = 0;
-  for (const p of parts) { pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); cl.set(p.attributes.color.array, o * 3); o += p.attributes.position.count; }
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), cl = new Float32Array(n * 3), kk = new Float32Array(n); let o = 0;
+  for (const p of parts) { pos.set(p.attributes.position.array, o * 3); nor.set(p.attributes.normal.array, o * 3); cl.set(p.attributes.color.array, o * 3); if (p.attributes.aK) kk.set(p.attributes.aK.array, o); o += p.attributes.position.count; }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('aK', new THREE.BufferAttribute(kk, 1));
   g.computeBoundingSphere(); return g;
 }
 const cyl = (rt, rb, h, s = 6) => new THREE.CylinderGeometry(rt, rb, h, s);
 const ico = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
+const octa = (r) => new THREE.OctahedronGeometry(r, 0);
 const coneG = (r, h, s = 6) => new THREE.ConeGeometry(r, h, s);
 const S = 1; // canopy shading strength
+const K_LEAF = 1, K_BARK = 2, K_SNOW = 3, K_STONE = 4;
 
-// ------------------------------------------------------------------ trees: limbs and lumpy leaf clumps, crowns shaded in bands.
-// Each species has two shapes (v = 0, 1); the chunk picks one per tree by position. Budgets (triangles) stay near the old ones
-// times ~1.5, because a wood holds dozens of each per chunk.
 const UPV = new THREE.Vector3(0, 1, 0);
 // a tapering open tube from a to b: trunks, branches, roots
-function limb(a, b, r0, r1, color, seg = 5) {
+function limb(a, b, r0, r1, color, seg = 5, k = K_BARK) {
   const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
   const g = new THREE.CylinderGeometry(r1, r0, L, seg, 1, true);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
-  return part(g, color, { shade: .55, seed: a[0] * 9 + b[2] * 5 + L });
+  return part(g, color, { shade: .55, seed: a[0] * 9 + b[2] * 5 + L, k });
+}
+// a pointed blade from a (its base) to b (its tip): agave and succulent leaves, frond tips, flower spikes
+function spike(a, b, r, color, seg = 4, k = K_LEAF) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
+  const g = new THREE.ConeGeometry(r, L, seg, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return part(g, color, { shade: .8, seed: a[0] * 5 + b[1] * 3 + L * 7, k });
 }
 // a bent trunk through pts with radii rs; knuckles (lumpy knots) hide the joints and make it gnarled
 function trunk(P, pts, rs, color, seg, knot = 0) {
   for (let i = 0; i < pts.length - 1; i++) {
     P.push(limb(pts[i], pts[i + 1], rs[i], rs[i + 1], color, seg));
-    if (knot && i < pts.length - 2) P.push(part(ico(rs[i + 1] * knot, 0), color, { x: pts[i + 1][0], y: pts[i + 1][1], z: pts[i + 1][2], lump: .5, shade: .6 }));
+    if (knot && i < pts.length - 2) P.push(part(ico(rs[i + 1] * knot, 0), color, { x: pts[i + 1][0], y: pts[i + 1][1], z: pts[i + 1][2], lump: .5, shade: .6, k: K_BARK }));
   }
 }
 // root flares spreading from the foot of the trunk
@@ -105,79 +117,122 @@ function roots(P, n, r, len, color, R, seg = 3) {
   for (let i = 0; i < n; i++) { const a = i / n * 6.28 + R() * .8, L = len * (.75 + R() * .5); P.push(limb([Math.cos(a) * r * .4, r * 1.3, Math.sin(a) * r * .4], [Math.cos(a) * L, -.04, Math.sin(a) * L], r * .75, r * .2, color, seg)); }
 }
 // a leaf clump: d = 1 for big round masses (smooth light bands), 0 for small faceted tufts
-const leaf = (r, d, color, o) => part(ico(r, d), color, { shade: .75, round: true, lump: d > 0 ? .34 : .45, ...o });
+const blob = (r, d) => (d > 0 ? new THREE.SphereGeometry(r, r > .9 ? 9 : 7, 4) : ico(r, 0)); // big flat masses get a rounder rim
+const leaf = (r, d, color, o) => part(blob(r, d), color, { shade: .75, round: true, lump: d > 0 ? .3 : .45, k: K_LEAF, ...o });
 const deg = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+// one layered mass of foliage, as in Roy's chart: shadowed lobes peeking out under it, the body, a sunlit cap up top
+// (C = [shadow, body, light, fleck]); about 100 triangles
+function clump(P, x, y, z, r, C, band, R, o = {}) {
+  const sy = o.sy ?? .8;
+  { const a = R() * 6.28; P.push(leaf(r * .62, 0, C[0], { x: x + Math.cos(a) * r * .55, y: y - r * .42 * sy, z: z + Math.sin(a) * r * .55, sx: 1.25, sy: .7, band })); }
+  P.push(leaf(r, o.d ?? 1, C[1], { x, y, z, sy, band }));
+  P.push(leaf(r * .58, 0, C[2], { x: x + (R() - .5) * r * .3, y: y + r * .55 * sy, z: z + (R() - .5) * r * .3, sy: .62, band }));
+  if (o.fleck !== false) P.push(leaf(r * .26, 0, C[3], { x: x + (R() - .5) * r * .7, y: y + r * .78 * sy, z: z + (R() - .5) * r * .7, sy: .7, band }));
+}
+// the deep greens of a broadleaf: shadow, body, sunlit, fleck (the old crowns were one lime green; the chart's are deep
+// greens with bright tops)
+const OAKC = [['#1f3a20', '#33592b', '#4a7634', '#6c9744'], ['#22401f', '#3a6230', '#517f39', '#76a148'], ['#1d3822', '#2f5530', '#45703a', '#6a9446']];
 
 function oakG(v) {
-  const R = T.mulberry(31 + v * 17), P = [], bark = '#56402e', bark2 = '#4a3828', top = v ? 2.0 : 1.75, W = .78, band = [1.9, v ? 4.3 : 3.9];
-  const deg = (a, r) => [Math.cos(a) * r * (v ? 1.2 : 1), Math.sin(a) * r * (v ? .8 : 1)]; // the second shape: a lopsided, spreading crown
-  trunk(P, [[0, 0, 0], [.06, top * .55, .02], [v ? -.12 : .1, top, .05]], [.3, .23, .19], bark, 7);
-  roots(P, 5, .12, .5, bark2, R);
+  const R = T.mulberry(31 + v * 17), P = [], bark = '#5a4330', bark2 = '#463426', top = v ? 2.1 : 1.85, W = v ? 1.15 : 1.0, band = [1.9, v ? 4.6 : 4.3, .45];
+  const dg = (a, r) => [Math.cos(a) * r * (v ? 1.2 : 1), Math.sin(a) * r * (v ? .82 : 1)]; // the second shape: a lopsided, spreading crown
+  trunk(P, [[0, 0, 0], [.08, top * .55, .02], [v ? -.12 : .1, top, .05]], [.34, .26, .21], bark, 7);
+  roots(P, 5, .14, .6, bark2, R);
   const tx = v ? -.12 : .1;
-  // main limbs out towards the crown masses
-  for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + .4, W * .95); P.push(limb([tx, top - .1, .05], [x * .75, top + .75 + (i % 2) * .25, z * .75], .13, .05, bark, 4)); }
-  // a dark skirt of low clumps, the main masses, a sunlit dome and bright leaf flecks on top
-  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .9, W * 1.05); P.push(leaf(.7, 0, '#2a4c26', { x, y: top + .55, z, sy: .62, band })); }
-  const mids = ['#3d6e32', '#4a7f3a', '#447834', '#53893e'];
-  for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + .4 + R() * .3, W * (1 + R() * .15)); P.push(leaf(.86 + R() * .1, 1, mids[i], { x, y: top + 1.1 + R() * .25, z, sy: .85, band })); }
-  P.push(leaf(.9, 1, '#5a9444', { x: v ? -.2 : .1, y: top + 1.75, z: -.05, sy: .8, band }));
-  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.3 + R(), .45 + R() * .3); P.push(leaf(.34 + R() * .08, 0, i % 2 ? '#7fb256' : '#8cbf5e', { x, y: top + 2.1 + R() * .2, z, sy: .7, band })); }
+  // main limbs out towards the crown masses (they show between the lobes)
+  for (let i = 0; i < 4; i++) { const [x, z] = dg(i * 1.57 + .4, W * .95); P.push(limb([tx, top - .15, .05], [x * .8, top + .8 + (i % 2) * .25, z * .8], .14, .05, bark, 4)); }
+  // a broad crown of four layered masses round a high central dome
+  for (let i = 0; i < 4; i++) { const [x, z] = dg(i * 1.57 + .4 + R() * .3, W * (1 + R() * .12)); clump(P, x, top + 1.05 + R() * .25, z, .88 + R() * .1, OAKC[i % 3], band, R, { fleck: i % 2 === 0 }); }
+  clump(P, v ? -.2 : .1, top + 1.85, -.05, .92, OAKC[1], band, R);
   return merge(P);
 }
+const OLIVEC = ['#45553e', '#5f7254', '#7a8e6a', '#9cae8a'];
 function oliveG(v) {
-  const R = T.mulberry(57 + v * 13), P = [], bark = '#6b5a48', bark2 = '#857260', band = [1.45, 2.75, .15];
+  const R = T.mulberry(57 + v * 13), P = [], bark = '#5f5040', bark2 = '#7d6a58', band = [1.45, 2.75, .15];
   // gnarled, twisted, often split trunk with knots, and a swollen foot
   if (v) { trunk(P, [[-.05, 0, 0], [-.32, .7, .18], [-.4, 1.45, .05]], [.2, .15, .09], bark, 5, 1.3); trunk(P, [[.08, 0, 0], [.38, .75, -.18], [.45, 1.5, -.1]], [.19, .14, .08], bark2, 5, 1.3); }
   else trunk(P, [[0, 0, 0], [.22, .45, .08], [-.04, .95, .16], [.24, 1.4, .02]], [.27, .21, .17, .11], bark, 5, 1.3);
-  P.push(part(ico(.36, 0), bark, { y: .12, sy: .45, lump: .5, shade: .6 }));
+  P.push(part(ico(.36, 0), bark, { y: .12, sy: .45, lump: .5, shade: .6, k: K_BARK }));
   roots(P, 3, .13, .5, bark2, R);
   for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .3, .8); P.push(limb([v ? (i % 2 ? .45 : -.4) : .24, 1.4, 0], [x, 1.85 + R() * .2, z], .08, .03, bark2, 3)); }
-  // a loose crown of silvery grey-green tufts, open enough for the branches to show
-  for (let i = 0; i < 2; i++) P.push(leaf(.62, 0, i ? '#8a9c7a' : '#6f8366', { x: (v ? -.1 : .15) + (i - .5) * .5, y: 2.05 + i * .12, z: (v ? .1 : -.1) - (i - .5) * .3, sy: .6, band }));
-  const cols = ['#6a7e5a', '#90a27a', '#768a66', '#a5b590', '#869a74', '#627556'];
-  for (let i = 0; i < 6; i++) { const [x, z] = deg(i * 1.05 + (R() - .5) * .9, .55 + R() * .4); P.push(leaf(.42 + R() * .2, 0, cols[i], { x, y: 1.85 + R() * .5, z, sy: .55 + R() * .15, ry: R() * 3, lump: .35, band })); }
-  P.push(leaf(.24, 0, '#c6cfbc', { x: .2, y: 2.45, z: -.15, sy: .6, band }));
+  // a loose crown of silvery grey-green tufts, open enough for the branches to show, each with a pale sunlit top
+  for (let i = 0; i < 2; i++) P.push(leaf(.62, 0, i ? OLIVEC[1] : OLIVEC[0], { x: (v ? -.1 : .15) + (i - .5) * .5, y: 2.0 + i * .12, z: (v ? .1 : -.1) - (i - .5) * .3, sy: .6, band }));
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = deg(i * 1.05 + (R() - .5) * .9, .55 + R() * .4), r = .4 + R() * .2, y = 1.85 + R() * .5;
+    P.push(leaf(r, 0, i % 2 ? OLIVEC[1] : '#566a4c', { x, y, z, sy: .55 + R() * .15, ry: R() * 3, lump: .35, band }));
+    if (i % 2 === 0) P.push(leaf(r * .5, 0, OLIVEC[2], { x: x * .9, y: y + r * .35, z: z * .9, sy: .6, band }));
+  }
+  P.push(leaf(.24, 0, OLIVEC[3], { x: .2, y: 2.45, z: -.15, sy: .6, band }));
   return merge(P);
 }
-function cypressG(v) {
-  const R = T.mulberry(73 + v * 11), P = [], H = v ? 5.4 : 6.1, band = [.4, H];
-  P.push(limb([0, 0, 0], [0, .8, 0], .15, .1, '#5b4632', 5));
-  roots(P, 3, .1, .35, '#5b4632', R);
+// one cypress spire into P at (x, z), height H
+function cypressInto(P, x, z, H, v, R, s = 1) {
+  const band = [.4, H];
+  P.push(limb([x, 0, z], [x, .8, z], .15 * s, .1 * s, '#5b4632', 5));
   // a dense flame-shaped spire, its surface broken into lumps
-  const prof = (v ? [[.04, .3], [.5, .6], [.7, 1.3], [.74, 2.1], [.66, 3.0], [.5, 3.9], [.3, 4.7], [.03, H]] : [[.04, .3], [.44, .6], [.6, 1.3], [.64, 2.2], [.58, 3.2], [.46, 4.1], [.3, 5.0], [.03, H]]).map(([r, y]) => new THREE.Vector2(r, y));
-  P.push(part(new THREE.LatheGeometry(prof, 7), '#2e5436', { lump: .32, flat: true, seed: 3 + v, shade: S, band }));
-  // bulges of foliage up the sides and a lighter tip
-  const bulge = ['#356040', '#3f6a46', '#49764c'];
-  for (let i = 0; i < 4; i++) { const y = 1.4 + i * (H - 2.2) / 4, a = i * 2.4 + v; P.push(leaf(.4 - i * .05, 0, bulge[i % 3], { x: Math.cos(a) * .42, y, z: Math.sin(a) * .42, sy: 2.2, band })); }
-  P.push(leaf(.17, 0, '#5f8f58', { y: H - .55, sy: 1.8, band }));
+  const prof = (v ? [[.04, .3], [.5, .6], [.7, 1.3], [.74, 2.1], [.66, 3.0], [.5, 3.9], [.3, 4.7], [.03, 5.4]] : [[.04, .3], [.44, .6], [.6, 1.3], [.64, 2.2], [.58, 3.2], [.46, 4.1], [.3, 5.0], [.03, 6.1]]).map(([r, y]) => new THREE.Vector2(r * s, y * H / (v ? 5.4 : 6.1)));
+  P.push(part(new THREE.LatheGeometry(prof, 7), '#24452c', { x, z, lump: .32, flat: true, seed: 3 + v + x, shade: S, band, k: K_LEAF }));
+  // bulges of foliage up the sides, lit on the sun side, and a lighter tip
+  const bulge = ['#2c5034', '#36603c', '#447048'];
+  for (let i = 0; i < 4; i++) { const y = 1.4 + i * (H - 2.2) / 4, a = i * 2.4 + v + x; P.push(leaf((.4 - i * .05) * s, 0, bulge[i % 3], { x: x + Math.cos(a) * .42 * s, y, z: z + Math.sin(a) * .42 * s, sy: 2.2, band })); }
+  P.push(leaf(.17 * s, 0, '#5f8f58', { x, y: H - .55, z, sy: 1.8, band }));
+}
+function cypressG(v) {
+  const R = T.mulberry(73 + v * 11), P = [];
+  cypressInto(P, 0, 0, v ? 5.4 : 6.1, v, R);
+  roots(P, 3, .1, .35, '#5b4632', R);
+  return merge(P);
+}
+// a cluster of three cypresses of different heights (the chart's "cypress cluster")
+function cypressesG(v) {
+  const R = T.mulberry(77 + v * 5), P = [];
+  cypressInto(P, 0, 0, v ? 6.4 : 6.0, v, R);
+  cypressInto(P, .85, .45, v ? 4.6 : 5.0, 1 - v, R, .85);
+  cypressInto(P, -.55, .8, v ? 3.8 : 4.2, v, R, .75);
   return merge(P);
 }
 function stonepineG(v) {
-  const R = T.mulberry(91 + v * 19), P = [], bark = '#7a5234', bark2 = '#93664a', top = v ? 4.0 : 3.5, lean = v ? -.45 : .35, band = [top + .1, top + 1.4];
+  const R = T.mulberry(91 + v * 19), P = [], bark = '#7a5234', bark2 = '#93664a', top = v ? 4.0 : 3.5, lean = v ? -.45 : .35, band = [top + .1, top + 1.4, .45];
   // a tall bare trunk with a slight lean, forking into a few bare limbs under the umbrella
   trunk(P, [[0, 0, 0], [lean * .3, top * .5, .05], [lean, top - .3, .1]], [.22, .17, .14], bark, 6);
   roots(P, 3, .12, .5, bark2, R);
   for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .5, 1.2); P.push(limb([lean, top - .4, .1], [lean * .6 + x, top + .3, z], .1, .04, bark2, 4)); }
   // umbrella: a broad flat dome of clumps, dark underneath, sunlit on top
-  const W = v ? 1.05 : 1.25, mids = ['#3a5c33', '#45683a', '#3f6236', '#4d7240'];
+  const W = v ? 1.05 : 1.25, mids = ['#30502c', '#3a5c33', '#355830', '#426638'];
   for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + R() * .4, W); P.push(leaf(1.0 + R() * .12, 1, mids[i], { x: lean * .6 + x, y: top + .45 + R() * .15, z, sy: .4, band })); }
-  P.push(leaf(1.05, 1, '#557a44', { x: lean * .6, y: top + .7, z: 0, sy: .38, band }));
-  for (let i = 0; i < 2; i++) { const [x, z] = deg(i * 3.14 + .8, W * .9); P.push(leaf(.6, 0, '#2c4628', { x: lean * .6 + x, y: top + .2, z, sy: .4, band })); }
-  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + R(), .7); P.push(leaf(.34, 0, '#6e9654', { x: lean * .6 + x, y: top + 1.0, z, sy: .45, band })); }
+  P.push(leaf(1.05, 1, '#4b6e3c', { x: lean * .6, y: top + .7, z: 0, sy: .38, band }));
+  for (let i = 0; i < 2; i++) { const [x, z] = deg(i * 3.14 + .8, W * .9); P.push(leaf(.6, 0, '#223a20', { x: lean * .6 + x, y: top + .2, z, sy: .4, band })); }
+  for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.6 + R(), .55 + R() * .5); P.push(leaf(.34, 0, i % 2 ? '#5f8448' : '#6a9050', { x: lean * .6 + x, y: top + 1.0, z, sy: .45, band })); }
   return merge(P);
 }
+// tiers of needles for the pines and firs: drooping open cones with ragged rims, and (snow) a white mantle on each
+function tiers(P, n, H, y0, rr, cols, v, R, snow, seg = [7, 1]) {
+  const band = [1.1, H];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), y = y0 + t * (H - y0 - 1.0), r = (rr[0] - t * rr[1]) * (v ? .92 : 1), h = 1.25 - t * .4;
+    const g = new THREE.ConeGeometry(r, h, seg[0], seg[1], true), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) if (Math.abs(p.getY(k) + h / 2) < 1e-4) { const a = Math.atan2(p.getZ(k), p.getX(k)), j = 1 + Math.sin(a * 4 + i) * .12; p.setX(k, p.getX(k) * j); p.setZ(k, p.getZ(k) * j); p.setY(k, p.getY(k) - .14); } // ragged, drooping rim
+    P.push(part(g, cols[i], { y: y + h / 2, ry: i * .7 + R(), lump: .2, seed: i * 5 + v, shade: S, band, k: K_LEAF }));
+    if (snow) { const gs = new THREE.ConeGeometry(r * .93, h * .8, 7, 1, true); P.push(part(gs, i % 2 ? '#eef3f8' : '#e4ecf4', { y: y + h * .6 + .05, ry: i * .7 + .2, lump: .3, seed: i * 3 + 1, shade: .6, k: K_SNOW })); }
+  }
+}
+const PINEC = ['#1d3a28', '#234430', '#2a4d36', '#31573d', '#396046', '#426a4e'];
 function pineG(v) {
-  const R = T.mulberry(113 + v * 7), P = [], H = v ? 5.2 : 4.6, band = [1.1, H];
+  const R = T.mulberry(113 + v * 7), P = [], H = v ? 5.2 : 4.6;
   P.push(limb([0, 0, 0], [0, 1.4, 0], .17, .1, '#4e3a2a', 5));
   roots(P, 3, .12, .45, '#4e3a2a', R);
-  // drooping tiers with ragged rims, darker below
-  const n = v ? 6 : 5, cols = ['#22422c', '#294b35', '#30553c', '#375e44', '#3f684b', '#487252'];
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), y0 = 1.0 + t * (H - 2.0), r = (1.35 - t * 1.0) * (v ? .9 : 1), h = 1.25 - t * .35;
-    const g = new THREE.ConeGeometry(r, h, 8, 2, true), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) if (Math.abs(p.getY(k)) < 1e-4) { p.setX(k, p.getX(k) * .78); p.setZ(k, p.getZ(k) * .78); } // the skirt flares: needles droop
-    P.push(part(g, cols[i], { y: y0 + h / 2, ry: i * .7 + R(), lump: .22, seed: i * 5 + v, shade: S, band }));
-  }
+  tiers(P, v ? 6 : 5, H, 1.0, [1.35, 1.0], PINEC, v, R, false, [8, 2]);
+  return merge(P);
+}
+const FIRC = ['#183428', '#1c3a2e', '#214234', '#264a3a', '#2c5240', '#325a46', '#38624c', '#406a52'];
+// Greek fir high in the mountains: tall, narrow and dark, its tiers drooping at the tips
+function firG(v, snow = false) {
+  const R = T.mulberry(191 + v * 13 + (snow ? 3 : 0)), P = [], H = v ? 7.2 : 6.2;
+  P.push(limb([0, 0, 0], [0, .9, 0], .2, .14, '#4a3a2c', 6));
+  roots(P, 3, .12, .45, '#4a3a2c', R);
+  tiers(P, v ? 8 : 7, H, .7, [1.2, .98], FIRC, v, R, snow);
+  P.push(part(coneG(.12, .7, 5), snow ? '#eef3f8' : '#4c7a5c', { y: H - .1, k: snow ? K_SNOW : K_LEAF }));
+  if (snow) P.push(part(ico(.8, 0), '#e6edf4', { y: .05, sy: .18, sx: 1.4, sz: 1.4, k: K_SNOW })); // a drift at its foot
   return merge(P);
 }
 function deadG(v) {
@@ -192,51 +247,206 @@ function deadG(v) {
   }
   return merge(P);
 }
-// date palm for the coasts: a ringed trunk curving away from the sea wind and a crown of arching fronds
+// a feathered frond: a flat strip along the points `pts` (each [x, y, z, halfWidth]) across the horizontal `side`
+// direction, its two edges zig-zagging (leaflets) and drooping a little either side of the midrib; faces turned up
+function frond(pts, side, color, o = {}) {
+  const P = [], dr = o.droop ?? .7, E = (i, sgn) => { const [x, y, z, w] = pts[i], k = i % 2 ? 1 : .55; return [x + side[0] * w * k * sgn, y - w * k * dr, z + side[1] * w * k * sgn]; };
+  const tri = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; if (uz * vx - ux * vz < 0) P.push(...a, ...c, ...b); else P.push(...a, ...b, ...c); };
+  for (let i = 0; i < pts.length - 1; i++) for (const sg of [-1, 1]) { const c0 = pts[i].slice(0, 3), c1 = pts[i + 1].slice(0, 3), e0 = E(i, sg), e1 = E(i + 1, sg); tri(c0, c1, e1); tri(c0, e1, e0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  return part(g, color, { shade: .7, seed: pts[0][0] * 7 + pts[1][2] * 3, k: K_LEAF, band: o.band });
+}
+// date palm for the coasts: a ringed trunk curving away from the sea wind and a crown of arching feathered fronds
 function palmG(v) {
-  const R = T.mulberry(151 + v * 29), P = [], bark = '#8a6e4c', bark2 = '#6e5638', H = v ? 5.2 : 4.4, lean = v ? .9 : -.6;
+  const R = T.mulberry(151 + v * 29), P = [], bark = '#7e6446', bark2 = '#5e4a32', H = v ? 5.2 : 4.4, lean = v ? .9 : -.6;
   const pt = (t) => [lean * t * t, H * t, lean * .3 * t * t];
-  for (let i = 0; i < 6; i++) { const a = pt(i / 6), b = pt((i + 1) / 6); P.push(limb(a, b, .2 - i * .015, .185 - i * .015, i % 2 ? bark : bark2, 6)); P.push(part(cyl(.215 - i * .015, .215 - i * .015, .1, 6), bark2, { x: b[0], y: b[1] - .06, z: b[2] })); }
-  const top = pt(1), greens = ['#3e7a34', '#4c8a3c', '#35692e', '#5a9846'];
-  for (let i = 0; i < 9; i++) { // each frond: three flat blades bending further down the further out they go
-    const a = i / 9 * Math.PI * 2 + R() * .3, ca = Math.cos(a), sa = Math.sin(a); let x = top[0], y = top[1], z = top[2], pitch = .55 + R() * .3 - (i % 3 === 0 ? .4 : 0);
-    for (let s = 0; s < 3; s++) {
-      const L = .8 - s * .1, nx = x + ca * Math.cos(pitch) * L, ny = y + Math.sin(pitch) * L, nz = z + sa * Math.cos(pitch) * L;
-      P.push(part(new THREE.BoxGeometry(L, .03, .52 - s * .13), greens[(i + s) % 4], { x: (x + nx) / 2, y: (y + ny) / 2, z: (z + nz) / 2, rz: pitch, ry: -a, shade: .7, seed: i * 3 + s }));
-      x = nx; y = ny; z = nz; pitch -= .5 + R() * .15;
-    }
+  for (let i = 0; i < 6; i++) { const a = pt(i / 6), b = pt((i + 1) / 6); P.push(limb(a, b, .2 - i * .015, .185 - i * .015, i % 2 ? bark : bark2, 6)); P.push(part(cyl(.225 - i * .015, .2 - i * .015, .12, 6), bark2, { x: b[0], y: b[1] - .06, z: b[2], k: K_BARK })); }
+  const top = pt(1), greens = ['#2a5a2c', '#33652f', '#244e28', '#3f7236', '#4a7e3a'], band = [top[1] - 1.6, top[1] + .6];
+  P.push(part(ico(.36, 0), '#5c4a30', { x: top[0], y: top[1] - .15, z: top[2], sy: .8, k: K_BARK })); // the shaggy boss under the crown
+  for (let i = 0; i < 11; i++) { // each frond arches up and out, then droops, its leaflets zig-zagging along both edges
+    const a = i / 11 * Math.PI * 2 + R() * .3, ca = Math.cos(a), sa = Math.sin(a), L = 2.3 + R() * .5 - (i % 3 === 0 ? .4 : 0); let x = top[0], y = top[1], z = top[2], pitch = .7 + R() * .3 - (i % 3 === 0 ? .5 : 0);
+    const pts = [[x, y, z, .02]];
+    for (let s = 1; s <= 8; s++) { const d = L / 8; x += ca * Math.cos(pitch) * d; y += Math.sin(pitch) * d; z += sa * Math.cos(pitch) * d; pitch -= .2 + R() * .05; pts.push([x, y, z, .3 * Math.pow(Math.sin(Math.PI * Math.min(1, s / 8.5)), .6) + .02]); }
+    P.push(frond(pts, [-sa, ca], greens[i % 5], { band }));
   }
-  for (let i = 0; i < 3; i++) { const a = i * 2.1 + v; P.push(part(ico(.15, 0), '#c8822a', { x: top[0] + Math.cos(a) * .3, y: top[1] - .3, z: top[2] + Math.sin(a) * .3, sy: 1.4 })); } // dates
-  P.push(part(ico(.28, 0), '#5a7a2e', { x: top[0], y: top[1] + .1, z: top[2] }));
+  for (let i = 0; i < 4; i++) { const a = i * 1.6 + v; P.push(part(octa(.16), i % 2 ? '#c8822a' : '#a8601e', { x: top[0] + Math.cos(a) * .3, y: top[1] - .32, z: top[2] + Math.sin(a) * .3, sy: 1.5 })); } // dates
+  P.push(part(ico(.28, 0), '#5a7a2e', { x: top[0], y: top[1] + .12, z: top[2], k: K_LEAF }));
   return merge(P);
 }
 // oriental plane by water and on village greens: a stout pale trunk with peeling bark under a huge rounded crown
 function planeG(v) {
-  const R = T.mulberry(171 + v * 31), P = [], bark = '#8c8270', bark2 = '#b8ae96', top = v ? 2.6 : 2.3, W = v ? 1.5 : 1.3, band = [2.4, 5.6];
+  const R = T.mulberry(171 + v * 31), P = [], bark = '#8c8270', bark2 = '#b8ae96', top = v ? 2.6 : 2.3, W = v ? 1.5 : 1.3, band = [2.4, 5.6, .45];
   trunk(P, [[0, 0, 0], [.1, top * .5, -.05], [-.05, top, .08]], [.42, .32, .26], bark, 8);
   roots(P, 6, .18, .8, bark, R);
-  for (let i = 0; i < 7; i++) P.push(part(ico(.15 + R() * .08, 0), bark2, { x: Math.cos(i * 2.3) * .3, y: .4 + i * .28, z: Math.sin(i * 2.3) * .3, sx: .6, sz: .6, sy: 1.3 })); // pale patches
+  for (let i = 0; i < 4; i++) P.push(part(ico(.17 + R() * .08, 0), bark2, { x: Math.cos(i * 2.3) * .3, y: .4 + i * .45, z: Math.sin(i * 2.3) * .3, sx: .6, sz: .6, sy: 1.3 })); // pale patches
   for (let i = 0; i < 5; i++) { const a = i * 1.26 + .3; P.push(limb([0, top - .2, 0], [Math.cos(a) * W, top + 1 + (i % 2) * .4, Math.sin(a) * W], .16, .07, bark, 5)); }
-  const mids = ['#4a8a3a', '#57983f', '#3f7a33', '#62a246', '#4f9040'];
-  for (let i = 0; i < 4; i++) { const a = i * 1.57 + .7; P.push(leaf(.9, 0, '#2e5a28', { x: Math.cos(a) * W * 1.1, y: top + .7, z: Math.sin(a) * W * 1.1, sy: .6, band })); }
-  for (let i = 0; i < 5; i++) { const a = i * 1.26 + R() * .4; P.push(leaf(1.05 + R() * .15, 1, mids[i], { x: Math.cos(a) * W, y: top + 1.5 + R() * .3, z: Math.sin(a) * W, sy: .82, band })); }
-  P.push(leaf(1.15, 1, '#6aac4c', { y: top + 2.3, sy: .8, band }));
-  for (let i = 0; i < 4; i++) { const a = i * 1.6 + R(); P.push(leaf(.4, 0, '#8cc460', { x: Math.cos(a) * .7, y: top + 2.9, z: Math.sin(a) * .7, sy: .7, band })); }
+  const PC = [['#24481f', '#3a6a2e', '#52863a', '#8ab858'], ['#22441f', '#35632b', '#4c7f36', '#7fae50']];
+  for (let i = 0; i < 5; i++) { const a = i * 1.26 + R() * .4; clump(P, Math.cos(a) * W, top + 1.45 + R() * .3, Math.sin(a) * W, 1.02 + R() * .12, PC[i % 2], band, R, { fleck: i % 2 === 1 }); }
+  clump(P, 0, top + 2.3, 0, 1.1, PC[0], band, R);
   return merge(P);
 }
-// Greek fir high in the mountains: tall, narrow and dark, its tiers drooping at the tips
-function firG(v) {
-  const R = T.mulberry(191 + v * 13), P = [], H = v ? 7.2 : 6.2, band = [.6, H];
-  P.push(limb([0, 0, 0], [0, .9, 0], .2, .14, '#4a3a2c', 6));
-  roots(P, 3, .12, .45, '#4a3a2c', R);
-  const n = v ? 8 : 7, cols = ['#1e3a2e', '#224034', '#27483a', '#2c5040', '#325846', '#38604c', '#3e6852', '#467258'];
+// weeping willow by rivers and lakes: a short stout trunk, a domed crown and long hanging curtains of leaves
+function willowG(v) {
+  const R = T.mulberry(181 + v * 37), P = [], bark = '#5a4a38', top = v ? 2.4 : 2.1, W = v ? 1.45 : 1.25, band = [.6, top + 2.6];
+  trunk(P, [[0, 0, 0], [.12, top * .55, .05], [-.05, top, 0]], [.32, .25, .2], bark, 7, 1.1);
+  roots(P, 4, .15, .6, bark, R);
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + .5; P.push(limb([0, top - .1, 0], [Math.cos(a) * W * .8, top + 1.0, Math.sin(a) * W * .8], .12, .05, bark, 4)); }
+  const C = ['#3a5628', '#4a6830', '#5e7e3a', '#82a04e'];
+  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .3, W * .55); P.push(leaf(1.0, 1, i % 2 ? C[1] : C[0], { x, y: top + 1.25, z, sy: .62, band })); }
+  P.push(leaf(.75, 0, C[2], { y: top + 1.75, sy: .6, band })); P.push(leaf(.3, 0, C[3], { x: .2, y: top + 2.05, z: -.1, sy: .7, band }));
+  // the curtains: long narrow hanging blades from the rim of the crown down to near the ground
+  const n = v ? 20 : 17;
   for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), y0 = .7 + t * (H - 1.6), r = 1.15 - t * .95, h = 1.1 - t * .3;
-    const g = new THREE.ConeGeometry(r, h, 7, 1, true), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) if (Math.abs(p.getY(k) + h / 2) < 1e-4) p.setY(k, p.getY(k) - .12);
-    P.push(part(g, cols[i], { y: y0 + h / 2, ry: i * .9 + R(), lump: .18, seed: i * 7 + v, shade: S, band }));
+    const a = i / n * 6.28 + R() * .3, rr = W * (.9 + R() * .25), y1 = top + 1.15 + R() * .3, y0 = .3 + R() * .7, [x, z] = deg(a, rr);
+    P.push(limb([x, y1, z], [x * 1.08, y0, z * 1.08], .27 + R() * .06, .06, C[i % 3], 4, K_LEAF));
   }
-  P.push(part(coneG(.12, .7, 5), '#4c7a5c', { y: H - .1 }));
+  return merge(P);
+}
+// orange tree for farms and gardens: a short forked trunk, a dense glossy dark crown studded with oranges
+function fruitG(v) {
+  const R = T.mulberry(201 + v * 41), P = [], bark = '#6a4c34', band = [1.3, 3.3];
+  P.push(limb([0, 0, 0], [.08, 1.25, 0], .19, .13, bark, 6));
+  for (let i = 0; i < 3; i++) { const a = i * 2.1 + .4; P.push(limb([.06, 1.1, 0], [Math.cos(a) * .55, 1.85, Math.sin(a) * .55], .08, .04, bark, 4)); }
+  const C = [['#1c3a1e', '#2f5a2a', '#477a34', '#6f9f44'], ['#1e3c20', '#33602c', '#4c8036', '#78a84a']];
+  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .4, .55); clump(P, x, 2.0, z, .72, C[i % 2], band, R, { fleck: false }); }
+  clump(P, 0, 2.55, 0, .75, C[1], band, R);
+  const OR = v ? ['#f0b02a', '#e8a020'] : ['#f08a1e', '#e8781a'];
+  for (let i = 0; i < 10; i++) { const a = i * 2.4 + R() * .5, r = .75 + R() * .35, y = 1.75 + R() * 1.2; P.push(part(octa(.12), OR[i % 2], { x: Math.cos(a) * r, y, z: Math.sin(a) * r * .9 })); }
+  return merge(P);
+}
+// a slender young tree (the chart's "thin tree"): a bare whip of a trunk and three small layered tufts
+function thinG(v) {
+  const R = T.mulberry(221 + v * 7), P = [], bark = '#5e4a38', H = v ? 3.4 : 3.0, band = [1.6, H + .7];
+  trunk(P, [[0, 0, 0], [.08, H * .5, 0], [v ? -.1 : .12, H, .05]], [.11, .08, .05], bark, 5);
+  const C = v ? ['#3e5a2a', '#58763a', '#7b9a4a', '#a4bd62'] : ['#2a4a26', '#3f6630', '#5a863e', '#8ab250'];
+  const pts = [[.45, H - .55, .2], [-.4, H - .3, -.15], [.05, H + .25, 0]];
+  for (const [x, y, z] of pts) { P.push(limb([x * .2, y - .6, z * .2], [x * .8, y, z * .8], .04, .02, bark, 3)); clump(P, x, y, z, .48, C, band, R, { d: 0, fleck: false }); }
+  return merge(P);
+}
+// acacia-like umbrella tree of the dry country: a thin forked trunk, splayed limbs and a flat layered canopy
+function acaciaG(v) {
+  const R = T.mulberry(241 + v * 11), P = [], bark = '#5a4636', top = v ? 3.2 : 2.8, band = [top + .2, top + 1.3];
+  trunk(P, [[0, 0, 0], [.1, top * .45, 0]], [.17, .13], bark, 5);
+  for (let i = 0; i < 4; i++) { const a = i * 1.57 + .6 + R() * .3, [x, z] = deg(a, 1.1 + R() * .4); P.push(limb([.1, top * .45, 0], [x, top + .2, z], .1, .04, bark, 4)); }
+  const W = v ? 1.5 : 1.3;
+  // a flat canopy of separate lobes at slightly different heights, gaps between them where the limbs show
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.26 + R() * .3, [x, z] = deg(a, W * (.8 + R() * .25)), y = top + .35 + R() * .3;
+    P.push(leaf(.75, 0, '#2e4024', { x, y: y - .1, z, sx: 1.2, sy: .2, sz: 1.2, band }));
+    P.push(leaf(.68, 1, i % 2 ? '#4a5e2e' : '#55693a', { x, y: y + .04, z, sx: 1.15, sy: .22, sz: 1.15, band }));
+    P.push(leaf(.32, 0, '#6e8444', { x: x + (R() - .5) * .3, y: y + .14, z: z + (R() - .5) * .3, sy: .35, band }));
+  }
+  P.push(leaf(.7, 0, '#4f6434', { y: top + .7, sx: 1.2, sy: .22, sz: 1.2, band }));
+  return merge(P);
+}
+// dragon tree (the chart's desert tree) for the hottest coasts: a stout trunk forking again and again into a dense
+// umbrella, every branch tip a tuft of stiff sword leaves
+function dragonG(v) {
+  const R = T.mulberry(261 + v * 3), P = [], bark = '#8a7a66', bark2 = '#6e604e', top = v ? 1.9 : 1.6;
+  trunk(P, [[0, 0, 0], [0, top, 0]], [.38, .3], bark, 7);
+  roots(P, 4, .16, .5, bark2, R);
+  const tips = [];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.26 + R() * .3, [x, z] = deg(a, .8), m = [x, top + .9, z];
+    P.push(limb([0, top - .1, 0], m, .17, .11, bark, 5));
+    for (let j = 0; j < 2; j++) { const [x2, z2] = deg(a + (j - .5) * .9, .7), e = [m[0] + x2, m[1] + .8 + R() * .2, m[2] + z2]; P.push(limb(m, e, .1, .07, bark2, 4)); tips.push(e); }
+  }
+  P.push(leaf(1.45, 1, '#1e3622', { y: top + 1.55, sx: 1.05, sy: .22, sz: 1.05 })); // the shade under the tufts
+  for (const [x, y, z] of tips) {
+    P.push(leaf(.42, 0, '#2c5230', { x, y: y + .05, z, sy: .55 }));
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + x * 3, [dx, dz] = deg(a, .62), up = k % 2 ? .45 : .2; P.push(spike([x, y + .1, z], [x + dx, y + up, z + dz], .12, k % 2 ? '#4a7a40' : '#3a6636', 3)); }
+  }
+  return merge(P);
+}
+// agave on the hot coasts and in the scrub: a rosette of thick blue-green blades (v 1: with its tall flower spike)
+function agaveG(v) {
+  const R = T.mulberry(281 + v * 13), P = [];
+  for (let i = 0; i < 12; i++) {
+    const a = i * 2.4, out = i < 7 ? 1.05 : .55, up = i < 7 ? .5 : 1.0, L = (i < 7 ? 1.25 : 1.0) + R() * .2, [x, z] = deg(a, out * L);
+    P.push(spike([0, .1, 0], [x, up * L, z], .2, i < 7 ? '#587e68' : '#71967c', 4));
+  }
+  P.push(part(ico(.3, 0), '#4a7462', { y: .18, sy: .6, k: K_LEAF }));
+  if (v) {
+    P.push(limb([0, .2, 0], [.1, 3.0, 0], .06, .035, '#7a6a3a', 4));
+    for (let i = 0; i < 5; i++) { const y = 2.0 + i * .22, a = i * 2.2; P.push(limb([.07, y, 0], [.07 + Math.cos(a) * .4, y + .15, Math.sin(a) * .4], .02, .015, '#7a6a3a', 3)); P.push(part(ico(.13, 0), i % 2 ? '#e8c43a' : '#d8b030', { x: .07 + Math.cos(a) * .42, y: y + .2, z: Math.sin(a) * .42, sy: .7 })); }
+  }
+  return merge(P);
+}
+// prickly pear, the cactus of Greek coasts and stone walls: flat oval pads stacked on pads, red fruit on their rims
+function pricklypearG(v) {
+  const R = T.mulberry(301 + v * 17), P = [], C = ['#4f7a38', '#5f8a42', '#6e9a4c'];
+  const pad = (x, y, z, ry, rz, s, c) => { P.push(part(ico(.36 * s, 0), c, { x, y, z, sx: .9, sy: 1.15, sz: .3, ry, rz, lump: .15, shade: .9, k: K_LEAF })); return [x - Math.sin(rz) * .38 * s, y + Math.cos(rz) * .38 * s, z]; };
+  const base = [[0, .38, 0, 0, 0, 1.1], [.4, .35, .2, 1.2, -.3, .95], [-.35, .32, -.15, 2.2, .3, .9]];
+  base.forEach(([x, y, z, ry, rz, s], i) => {
+    const t = pad(x, y, z, ry, rz, s, C[i % 3]);
+    for (let j = 0; j < (i === 0 ? 2 : 1); j++) { const rz2 = (j ? .5 : -.4) + (R() - .5) * .3, t2 = pad(t[0] + (j ? -.1 : .12), t[1] + .32, t[2], ry + (R() - .5) * .6, rz2, s * .85, C[(i + j + 1) % 3]); if (v || i === 0) P.push(part(octa(.07), '#c8324a', { x: t2[0], y: t2[1] + .02, z: t2[2] })); }
+  });
+  const g = merge(P); g.scale(1.5, 1.5, 1.5); g.computeBoundingSphere(); return g;
+}
+// oleander, the flowering shrub of dry river beds and coasts: dark slender-leaved mounds starred with pink (v 1: white and red)
+function oleanderG(v) {
+  const R = T.mulberry(321 + v * 19), P = [], band = [0, 1.6];
+  const C = ['#1f3a22', '#2f5530', '#45703c', '#6a9450'];
+  clump(P, 0, .75, 0, .62, C, band, R, { d: 0 }); clump(P, .55, .55, .25, .48, C, band, R, { d: 0, fleck: false }); clump(P, -.45, .5, -.25, .45, C, band, R, { d: 0, fleck: false });
+  const F = v ? ['#f6f0e6', '#d83a4a', '#f6f0e6'] : ['#f07ab0', '#e85a98', '#f8a8cc'];
+  for (let i = 0; i < 14; i++) { const a = i * 2.4 + R(), r = .3 + R() * .5, y = .7 + R() * .6; P.push(part(octa(.08), F[i % 3], { x: Math.cos(a) * r, y, z: Math.sin(a) * r * .8 })); }
+  return merge(P);
+}
+// a flower bed in the meadows and gardens: low leafy mats thick with flowers of many colours
+function flowerbedG(v) {
+  const R = T.mulberry(341 + v * 23), P = [];
+  for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + R() * .5, .55); P.push(leaf(.55, 0, i % 2 ? '#3e6a30' : '#4f7a38', { x, y: .12, z, sy: .32, band: [0, .4] })); }
+  const F = v ? ['#f2e6c4', '#e8a33a', '#ffffff', '#f6d64a'] : ['#e04848', '#b06ad8', '#f07ab0', '#f2e6c4', '#e8a33a'];
+  for (let i = 0; i < 18; i++) { const a = i * 2.4 + R(), r = Math.sqrt(R()) * 1.0; P.push(part(octa(.075), F[i % F.length], { x: Math.cos(a) * r, y: .26 + R() * .14, z: Math.sin(a) * r })); }
+  return merge(P);
+}
+// twiggy dry brush of the scrub (and, frosted, of the snow): a fan of thin forking stems
+function brushG(snow) {
+  const R = T.mulberry(361 + (snow ? 9 : 0)), P = [], C = snow ? ['#dce6ec', '#c4d0d8'] : ['#8a7a62', '#6e604e'], tw = snow ? 1.6 : 1;
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.4 + R() * .4, L = 1.0 + R() * .7, [x, z] = deg(a, L * .6), e = [x, L, z];
+    P.push(limb([0, 0, 0], e, .035 * tw, .015 * tw, C[i % 2], 3, snow ? K_SNOW : K_BARK));
+    if (i % 2 === 0) { const [x2, z2] = deg(a + .8, .25); P.push(limb([x * .6, L * .6, z * .6], [x * .6 + x2, L * .6 + .3, z * .6 + z2], .02, .01, C[1], 3, snow ? K_SNOW : K_BARK)); }
+  }
+  if (snow) P.push(part(ico(.45, 0), '#e8eef4', { y: .04, sy: .2, k: K_SNOW }));
+  else P.push(part(ico(.3, 0), '#8a8050', { y: .06, sy: .3, k: K_LEAF }));
+  return merge(P);
+}
+// succulents among the rocks of the dry country: a few small rosettes of fat pointed leaves
+function succulentG() {
+  const R = T.mulberry(381), P = [];
+  [[0, 0, .5], [.6, .3, .38], [-.45, .5, .32]].forEach(([x, z, s], j) => {
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + j, [dx, dz] = deg(a, s * 1.2); P.push(spike([x, .02, z], [x + dx, s * (.7 + (i % 2) * .5), z + dz], s * .38, j === 1 ? '#8a9a62' : i % 2 ? '#5f7a5c' : '#6f8a62', 4)); }
+    if (j === 0) P.push(part(octa(.07), '#e8a05a', { x, y: s * 1.1, z }));
+  });
+  return merge(P);
+}
+// snowy birch: slender white trunks with dark marks, twiggy branches, sparse wintry crowns with snow lying on them
+function birchG(v) {
+  const R = T.mulberry(401 + v * 3), P = [], bark = '#ebe7dd', H = v ? 5.6 : 5.0, band = [2.2, H + 1];
+  const stems = v ? [[0, 0, .1, .1], [.35, .25, .2, -.1]] : [[0, 0, .05, .12], [.3, -.2, .25, -.05], [-.25, .2, -.15, -.12]];
+  for (const [x, z, lx, lz] of stems) {
+    const mid = [x + lx * .5, H * .5, z + lz * .5], tip = [x + lx * 1.4, H * (.9 + Math.abs(x) * .2), z + lz * 1.4];
+    P.push(limb([x, 0, z], mid, .13, .1, bark, 5)); P.push(limb(mid, tip, .1, .045, bark, 5));
+    for (let i = 0; i < 2; i++) { const t = .18 + i * .25; P.push(part(new THREE.BoxGeometry(.24, .06, .24), '#2a2622', { x: x + lx * t, y: H * t, z: z + lz * t, ry: R() * 3 })); } // the dark marks
+    for (let i = 0; i < 2; i++) {
+      const a = R() * 6.28 + i * 3.1, y = H * (.58 + i * .16), [dx, dz] = deg(a, .7 + R() * .3), o = [x + lx * y / H + dx, y + .5, z + lz * y / H + dz];
+      P.push(limb([x + lx * y / H, y, z + lz * y / H], o, .04, .015, '#8a7a68', 3));
+      P.push(leaf(.42, 0, i % 2 ? '#8a9a52' : '#a0a85c', { x: o[0], y: o[1], z: o[2], sx: 1.2, sy: .55, sz: 1.2, band }));
+      P.push(part(ico(.34, 0), '#f2f6fa', { x: o[0], y: o[1] + .16, z: o[2], sx: 1.2, sy: .3, sz: 1.2, lump: .3, k: K_SNOW }));
+    }
+    P.push(leaf(.36, 0, '#94a058', { x: tip[0], y: tip[1], z: tip[2], sy: .7, band })); P.push(part(ico(.3, 0), '#f2f6fa', { x: tip[0], y: tip[1] + .17, z: tip[2], sy: .35, k: K_SNOW }));
+  }
+  P.push(part(ico(.9, 0), '#e6edf4', { y: .04, sy: .15, sx: 1.3, sz: 1.3, k: K_SNOW }));
+  return merge(P);
+}
+// snowy bush: low evergreen mounds under a thick cap of snow
+function snowbushG() {
+  const R = T.mulberry(421), P = [];
+  [[0, 0, .55], [.5, .2, .42], [-.45, -.15, .4]].forEach(([x, z, r], i) => {
+    P.push(leaf(r, 0, i % 2 ? '#2a4a34' : '#22402e', { x, y: r * .55, z, sy: .75, band: [0, .9] }));
+    P.push(part(ico(r * .92, 0), i % 2 ? '#eef3f8' : '#e2eaf2', { x: x + (R() - .5) * .1, y: r * .85, z, sy: .42, lump: .3, shade: .6, k: K_SNOW }));
+  });
   return merge(P);
 }
 // limestone crags of the rugged country (terrain.js ruggedAt): a stack of strata, or a broad tilted outcrop
@@ -246,54 +456,71 @@ function cragG() {
   let y = 0, w = 2.6, d = 2.2;
   for (let i = 0; i < 4; i++) {
     const h = 1.1 + R() * .5;
-    P.push(part(new THREE.BoxGeometry(w, h, d, 2, 1, 2), LIME[i % 4], { x: (R() - .5) * .3, y: y + h / 2, z: (R() - .5) * .3, ry: R() * .6, lump: .22, seed: i * 5 + 1, shade: .9 }));
+    P.push(part(new THREE.BoxGeometry(w, h, d, 2, 1, 2), LIME[i % 4], { x: (R() - .5) * .3, y: y + h / 2, z: (R() - .5) * .3, ry: R() * .6, lump: .22, seed: i * 5 + 1, shade: .9, k: K_STONE }));
     y += h * .92; w *= .78; d *= .8;
   }
-  P.push(part(ico(.5, 0), '#6f8a4a', { y: y + .1, sy: .4, lump: .3 })); // scrub on top
-  for (let i = 0; i < 3; i++) { const a = i * 2.2 + R(); P.push(part(ico(.45 + R() * .2, 0), LIME[3], { x: Math.cos(a) * 1.8, y: .2, z: Math.sin(a) * 1.8, sy: .7, lump: .4, shade: .9 })); }
+  P.push(leaf(.5, 0, '#5a7a3e', { y: y + .1, sy: .4, lump: .3 })); P.push(leaf(.3, 0, '#7a9a4c', { x: .15, y: y + .3, sy: .4 })); // scrub on top
+  for (let i = 0; i < 3; i++) { const a = i * 2.2 + R(); P.push(part(ico(.45 + R() * .2, 0), LIME[3], { x: Math.cos(a) * 1.8, y: .2, z: Math.sin(a) * 1.8, sy: .7, lump: .4, shade: .9, k: K_STONE })); }
+  for (let i = 0; i < 2; i++) { const a = i * 3 + 1; P.push(leaf(.32, 0, '#4f6e36', { x: Math.cos(a) * 1.4, y: .25, z: Math.sin(a) * 1.4, sy: .6 })); } // tufts in the cracks at its foot
   return merge(P);
 }
 function outcropG() {
   const R = T.mulberry(227), P = [];
-  P.push(part(ico(1.6, 1), LIME[1], { y: .6, sx: 1.5, sy: .95, sz: 1.05, rz: .25, lump: .25, shade: .9 }));
-  P.push(part(ico(1.1, 1), LIME[2], { x: -.9, y: 1.1, z: .3, sx: 1.2, sy: 1.05, rz: -.2, lump: .3, shade: .9 }));
-  P.push(part(new THREE.BoxGeometry(2.2, .5, 1.6), LIME[0], { x: .5, y: 1.85, z: -.2, ry: .4, rz: .12, lump: .2, shade: .9 }));
-  P.push(part(ico(.55, 0), '#7a9050', { x: -.3, y: 2.25, z: .2, sy: .45 }));
-  for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(); P.push(part(ico(.35 + R() * .25, 0), LIME[3], { x: Math.cos(a) * 2.6, y: .15, z: Math.sin(a) * 2, sy: .7, lump: .4, shade: .9 })); }
+  P.push(part(ico(1.6, 1), LIME[1], { y: .6, sx: 1.5, sy: .95, sz: 1.05, rz: .25, lump: .25, shade: .9, k: K_STONE }));
+  P.push(part(ico(1.1, 1), LIME[2], { x: -.9, y: 1.1, z: .3, sx: 1.2, sy: 1.05, rz: -.2, lump: .3, shade: .9, k: K_STONE }));
+  P.push(part(new THREE.BoxGeometry(2.2, .5, 1.6), LIME[0], { x: .5, y: 1.85, z: -.2, ry: .4, rz: .12, lump: .2, shade: .9, k: K_STONE }));
+  P.push(leaf(.55, 0, '#5f7a40', { x: -.3, y: 2.25, z: .2, sy: .45 })); P.push(leaf(.3, 0, '#86a052', { x: -.15, y: 2.45, z: .1, sy: .45 }));
+  for (let i = 0; i < 4; i++) { const a = i * 1.7 + R(); P.push(part(ico(.35 + R() * .25, 0), LIME[3], { x: Math.cos(a) * 2.6, y: .15, z: Math.sin(a) * 2, sy: .7, lump: .4, shade: .9, k: K_STONE })); }
   return merge(P);
+}
+// grass tuft: a fan of blades in two greens (the instance colour tints it per biome), darker at the heart
+function tuftG() {
+  const P = [], B = [[0, 0, .36, .2, 0, '#ffffff'], [.08, .05, .32, -.35, .2, '#dcdcdc'], [-.07, -.04, .28, .35, -.3, '#f4f4f4'], [.02, -.08, .3, -.15, -.45, '#c4c4c4'], [-.05, .08, .24, .45, .4, '#e8e8e8']];
+  for (const [x, z, h, rz, rx, c] of B) P.push(part(coneG(.055, h, 3), c, { x, y: h / 2 - .02, z, rz, rx }));
+  return merge(P);
+}
+function rockG() {
+  return merge([part(ico(.55, 0), '#8e877c', { y: .18, sy: .6, shade: .8, k: K_STONE }), part(ico(.35, 0), '#a29a8c', { x: .45, y: .12, z: .2, sy: .6, shade: .8, k: K_STONE }), part(ico(.18, 0), '#7a7368', { x: -.4, y: .06, z: .3, sy: .6, k: K_STONE })]);
+}
+function boulderG() {
+  return merge([part(ico(1.3, 1), '#8a8276', { y: .55, sy: .72, shade: .8, k: K_STONE }), part(ico(.8, 0), '#9c9486', { x: .95, y: .35, z: .4, sy: .7, shade: .8, k: K_STONE }), part(ico(.6, 0), '#7c756a', { x: -.8, y: .3, z: -.5, sy: .7, shade: .8, k: K_STONE }),
+    part(ico(.32, 0), '#6a645a', { x: .3, y: .1, z: -1.0, sy: .6, k: K_STONE })]);
 }
 let VEG = null;
 function vegGeometry() {
   if (VEG) return VEG;
   VEG = {
-    cypress: cypressG(0), cypress2: cypressG(1), olive: oliveG(0), olive2: oliveG(1), stonepine: stonepineG(0), stonepine2: stonepineG(1),
+    cypress: cypressG(0), cypress2: cypressG(1), cypresses: cypressesG(0), cypresses2: cypressesG(1), olive: oliveG(0), olive2: oliveG(1), stonepine: stonepineG(0), stonepine2: stonepineG(1),
     oak: oakG(0), oak2: oakG(1), pine: pineG(0), pine2: pineG(1), dead: deadG(0), dead2: deadG(1),
-    palm: palmG(0), palm2: palmG(1), plane: planeG(0), plane2: planeG(1), fir: firG(0), fir2: firG(1), crag: cragG(), outcrop: outcropG(),
-    fruit: merge([limb([0, 0, 0], [.08, 1.5, 0], .2, .13, '#6a4c34', 6), limb([.08, 1.3, 0], [.6, 1.9, .2], .08, .04, '#6a4c34', 4), limb([.06, 1.2, 0], [-.5, 1.8, -.2], .08, .04, '#6a4c34', 4),
-      leaf(1, 1, '#4a8c38', { y: 2.15, band: [1.4, 3.1] }), leaf(.75, 1, '#5ea044', { x: .7, y: 1.95, z: .3, band: [1.4, 3.1] }), leaf(.7, 1, '#3e7a2e', { x: -.6, y: 2, z: -.3, band: [1.4, 3.1] }),
-      ...[[.5, 2.4, .7], [-.5, 2.6, .5], [.9, 1.9, -.3], [-.2, 1.6, .9], [.2, 2.9, -.4], [-.8, 2.1, -.6]].map(([x, y, z]) => part(ico(.13, 0), '#ffb43a', { x, y, z }))]),
-    bush: merge([leaf(.52, 0, '#4a7236', { y: .35, sy: .75, band: [0, .9] }), leaf(.42, 0, '#5e8a46', { x: .45, y: .3, z: .1, sy: .75, ry: .7, band: [0, .9] }), leaf(.37, 0, '#40653a', { x: -.35, y: .28, z: -.2, sy: .75, ry: 1.3, band: [0, .9] }),
-      leaf(.22, 0, '#7aa858', { x: .1, y: .62, z: .05, band: [0, .9] })]),
-    shrub: merge([part(ico(.42, 0), '#6a7342', { y: .28, sy: .7, shade: S }), part(ico(.32, 0), '#757e4a', { x: .35, y: .22, z: .15, sy: .7, shade: S }), part(ico(.3, 0), '#5f6a3c', { x: -.3, y: .22, z: -.1, sy: .7, shade: S })]),
-    reeds: merge([...Array.from({ length: 9 }, (_, i) => part(coneG(.05, 1.3 + (i % 3) * .3, 3), i % 2 ? '#8a9a52' : '#7a8c48', { x: Math.cos(i * 2.4) * .3, y: .6, z: Math.sin(i * 2.4) * .3, rz: Math.cos(i) * .15 })), part(cyl(.035, .035, .25, 4), '#6a4a30', { y: 1.5 })]),
-    rock: merge([part(ico(.55, 0), '#8e877c', { y: .18, sy: .6, shade: .8 }), part(ico(.35, 0), '#a29a8c', { x: .45, y: .12, z: .2, sy: .6, shade: .8 })]),
-    boulder: merge([part(ico(1.3, 1), '#8a8276', { y: .55, sy: .72, shade: .8 }), part(ico(.8, 0), '#9c9486', { x: .95, y: .35, z: .4, sy: .7, shade: .8 }), part(ico(.6, 0), '#7c756a', { x: -.8, y: .3, z: -.5, sy: .7, shade: .8 })]),
-    stump: merge([part(cyl(.25, .35, .7, 6), '#2e2624', { y: .35 }), part(cyl(.05, .08, .7, 4), '#2e2624', { x: .2, y: .8, rz: -.6 })]),
-    tuft: merge([part(coneG(.06, .34, 3), '#ffffff', { y: .15, rz: .25 }), part(coneG(.06, .3, 3), '#e6e6e6', { x: .08, y: .14, z: .05, rz: -.3 }), part(coneG(.05, .26, 3), '#f2f2f2', { x: -.07, y: .12, z: -.04, rx: .3 })]),
-    flower: merge([part(coneG(.025, .3, 3), '#4f7a3a', { y: .14 }), part(ico(.075, 0), '#ffffff', { y: .3 })]),
-    driftwood: merge([part(cyl(.08, .1, 1.6, 5), '#9a8a74', { y: .08, rz: Math.PI / 2, ry: .4 })]),
+    palm: palmG(0), palm2: palmG(1), plane: planeG(0), plane2: planeG(1), fir: firG(0), fir2: firG(1), snowfir: firG(0, true), snowfir2: firG(1, true),
+    willow: willowG(0), willow2: willowG(1), fruit: fruitG(0), fruit2: fruitG(1), thin: thinG(0), thin2: thinG(1), acacia: acaciaG(0), acacia2: acaciaG(1),
+    dragon: dragonG(0), agave: agaveG(0), agave2: agaveG(1), pricklypear: pricklypearG(0), pricklypear2: pricklypearG(1), oleander: oleanderG(0), oleander2: oleanderG(1),
+    flowerbed: flowerbedG(0), flowerbed2: flowerbedG(1), drybrush: brushG(false), frostshrub: brushG(true), succulent: succulentG(), snowbirch: birchG(0), snowbirch2: birchG(1), snowbush: snowbushG(),
+    crag: cragG(), outcrop: outcropG(),
+    bush: (() => { const R = T.mulberry(17), P = [], C = ['#203c20', '#335a2c', '#4a7636', '#7aa64e'], band = [0, 1.0]; clump(P, 0, .45, 0, .52, C, band, R, { d: 0 }); P.push(leaf(.4, 0, C[1], { x: .45, y: .3, z: .12, sy: .75, band })); P.push(leaf(.32, 0, C[0], { x: -.35, y: .24, z: -.2, sy: .75, ry: 1.3, band })); return merge(P); })(),
+    // maquis of the scrub: grey-olive mounds, a dusty sunlit top
+    shrub: (() => { const R = T.mulberry(19), P = [], C = ['#3e4628', '#5a6338', '#737c48', '#959c62'], band = [0, .8]; clump(P, 0, .32, 0, .42, C, band, R, { d: 0, sy: .7 }); P.push(leaf(.32, 0, C[1], { x: .35, y: .22, z: .15, sy: .7, band })); P.push(leaf(.3, 0, C[0], { x: -.3, y: .2, z: -.1, sy: .7, band })); return merge(P); })(),
+    reeds: merge([...Array.from({ length: 9 }, (_, i) => part(coneG(.05, 1.3 + (i % 3) * .3, 3), i % 2 ? '#8a9a52' : '#7a8c48', { x: Math.cos(i * 2.4) * .3, y: .6, z: Math.sin(i * 2.4) * .3, rz: Math.cos(i) * .15, k: K_LEAF })), part(cyl(.035, .035, .25, 4), '#6a4a30', { y: 1.5 }), part(cyl(.035, .035, .22, 4), '#6a4a30', { x: .2, y: 1.3, z: .1 })]),
+    rock: rockG(),
+    boulder: boulderG(),
+    stump: merge([part(cyl(.25, .35, .7, 6), '#2e2624', { y: .35, k: K_BARK }), part(cyl(.05, .08, .7, 4), '#2e2624', { x: .2, y: .8, rz: -.6, k: K_BARK })]),
+    tuft: tuftG(),
+    flower: merge([part(coneG(.025, .3, 3), '#4f7a3a', { y: .14 }), part(coneG(.06, .16, 3), '#3e6a30', { x: .05, y: .06, rz: -.6 }), part(octa(.08), '#ffffff', { y: .3 })]),
+    driftwood: merge([part(cyl(.08, .1, 1.6, 5), '#9a8a74', { y: .08, rz: Math.PI / 2, ry: .4, k: K_BARK })]),
     // decorative only (never solid): wet rocks breaking the water, each with a ring of white foam at the waterline (y = 0)
-    searock: merge([part(ico(1, 1), '#6e6862', { y: -.35, sy: .95, shade: 1 }), part(ico(.62, 0), '#857e74', { x: .7, y: -.2, z: .3, sy: .9, shade: 1 }), part(ico(.5, 0), '#5a5550', { x: -.62, y: -.3, z: -.42, shade: 1 }),
+    searock: merge([part(ico(1, 1), '#6e6862', { y: -.35, sy: .95, shade: 1, k: K_STONE }), part(ico(.62, 0), '#857e74', { x: .7, y: -.2, z: .3, sy: .9, shade: 1, k: K_STONE }), part(ico(.5, 0), '#5a5550', { x: -.62, y: -.3, z: -.42, shade: 1, k: K_STONE }),
       part(ico(1.55, 0), '#f4f8f6', { y: .03, sy: .02 }), part(ico(1.15, 0), '#d4ecea', { x: .3, y: .05, z: -.1, sy: .02, ry: .5 })]),
     // decorative ledge stones for painted cliffs and highland edges
-    ledge: merge([part(new THREE.BoxGeometry(1.6, .7, .9), '#7f776c', { y: .2, ry: .1, shade: .9 }), part(new THREE.BoxGeometry(1.0, .5, .8), '#958c7e', { x: .9, y: .1, z: .25, ry: -.3, shade: .9 }),
-      part(new THREE.BoxGeometry(.8, .45, .7), '#6c655c', { x: -.85, y: .08, z: -.1, ry: .4, shade: .9 })]),
+    ledge: merge([part(new THREE.BoxGeometry(1.6, .7, .9), '#7f776c', { y: .2, ry: .1, shade: .9, k: K_STONE }), part(new THREE.BoxGeometry(1.0, .5, .8), '#958c7e', { x: .9, y: .1, z: .25, ry: -.3, shade: .9, k: K_STONE }),
+      part(new THREE.BoxGeometry(.8, .45, .7), '#6c655c', { x: -.85, y: .08, z: -.1, ry: .4, shade: .9, k: K_STONE })]),
   };
   return VEG;
 }
 // collider radius for each kind (0 = walk through)
-const SOLID = { cypress: .4, olive: .45, stonepine: .4, oak: .55, pine: .45, dead: .3, fruit: .45, boulder: 1.3, stump: .3, palm: .3, plane: .6, fir: .45, rock: .42, crag: 1.45, outcrop: 2.0, ledge: .75, searock: .85 };
-// what grows where: [kind, chance per 4x4 cell]
+const SOLID = { cypress: .4, cypresses: .75, olive: .45, stonepine: .4, oak: .6, pine: .45, dead: .3, fruit: .45, boulder: 1.3, stump: .3, palm: .3, plane: .6, fir: .45, snowfir: .45,
+  willow: .5, thin: .18, acacia: .3, dragon: .5, agave: .4, pricklypear: .45, snowbirch: .25, rock: .42, crag: 1.45, outcrop: 2.0, ledge: .75, searock: .85 };
+// what grows where: [kind, chance per 4x4 cell]. (These tables drive the original placement stream: leave them be, add
+// new growth to EXTRA below, which runs on its own stream in the cells these leave empty.)
 const FLORA = {
   [T.B.MEADOW]: [['oak', .03], ['olive', .02], ['cypress', .02], ['stonepine', .012], ['plane', .006], ['dead', .002], ['bush', .035], ['rock', .012], ['flower', .16], ['tuft', .5]],
   [T.B.OLIVE]: [['olive', .0], ['cypress', .006], ['bush', .015], ['rock', .01], ['flower', .05], ['tuft', .35]],
@@ -310,6 +537,35 @@ const FLORA = {
   [T.B.VOLCANIC]: [['dead', .012], ['stump', .02], ['rock', .09], ['boulder', .012]],
   [T.B.HEROES]: [['dead', .022], ['cypress', .026], ['rock', .04], ['tuft', .28]],
 };
+// round 23: the chart's missing species, by region: agave, prickly pear, oleander and the odd dragon tree on the hot
+// coasts; dry brush, succulents, umbrella trees and saplings in the scrub; snow-laden firs, birches, snowy bushes and
+// frosted brush in the snow; weeping willows in the marshes; orange trees on the farms; flower beds in the meadows
+const EXTRA = {
+  [T.B.BEACH]: [['agave', .014], ['pricklypear', .009], ['oleander', .006], ['dragon', .0012]],
+  [T.B.SCRUB]: [['drybrush', .08], ['succulent', .03], ['acacia', .01], ['thin', .007], ['agave', .01], ['pricklypear', .008], ['oleander', .005]],
+  [T.B.SNOW]: [['snowfir', .05], ['snowbirch', .02], ['snowbush', .035], ['frostshrub', .025]],
+  [T.B.ROCK]: [['drybrush', .014], ['succulent', .014]],
+  [T.B.PINE]: [['bush', .012]],
+  [T.B.MEADOW]: [['flowerbed', .008], ['thin', .003]],
+  [T.B.FOREST]: [['flowerbed', .003]],
+  [T.B.GARDEN]: [['flowerbed', .03]],
+  [T.B.MARSH]: [['willow', .014], ['flowerbed', .008]],
+  [T.B.FARM]: [['fruit', .008]],
+  [T.B.OLIVE]: [['fruit', .004], ['flowerbed', .003]],
+  [T.B.HEROES]: [['drybrush', .02]], [T.B.DARK]: [['drybrush', .025]], [T.B.VOLCANIC]: [['drybrush', .01]],
+};
+// a species swapped for its local cousin by a hash of the spot (the placement stream is untouched)
+function swapKind(kind, b, x, z, h, e) {
+  const q = T.hash2(x * .23 + 7, z * .29 - 3);
+  if ((kind === 'pine' || kind === 'fir') && (b === T.B.SNOW || q < smooth(80, 104, h))) return 'snowfir';
+  if (kind === 'cypress' && b !== T.B.FARM && q < .3) return 'cypresses';
+  if (kind === 'plane' && e < 12 && q < .55) return 'willow';
+  if (kind === 'stonepine' && b === T.B.SCRUB && q < .35) return 'acacia';
+  if (kind === 'oak' && b === T.B.MEADOW && q < .12) return 'thin';
+  if (kind === 'olive' && b === T.B.FARM && q < .4) return 'fruit';
+  if (kind === 'shrub' && q < .18) return q < .06 ? 'oleander' : 'drybrush';
+  return kind;
+}
 const TUFT = { [T.B.MEADOW]: ['#4c6f35', '#82a959', '#5a7d3d', '#93b565', '#8e9a52'], [T.B.OLIVE]: ['#68703e', '#9ea464'], [T.B.FARM]: ['#baa870', '#c7b579'], [T.B.FOREST]: ['#426135', '#5c7749', '#4f703e'],
   [T.B.PINE]: ['#506444', '#5b6e4e'], [T.B.SCRUB]: ['#a39760', '#8f8a54'], [T.B.ROCK]: ['#7f8a5a', '#8a9060'], [T.B.MARSH]: ['#5e7248', '#6b8151'], [T.B.BEACH]: ['#b8b07a', '#a8a070'],
   [T.B.DARK]: ['#6a6a70', '#5a5a62'], [T.B.GARDEN]: ['#6b9e4c', '#7aad57'], [T.B.HEROES]: ['#7a6a48', '#6e5f42'] };
@@ -317,8 +573,9 @@ const TUFT_DRY = ['#a8a062', '#b6ad72', '#948d55', '#8f9a58']; // tufts in a sun
 const FLOWERS = ['#e04848', '#f2e6c4', '#e8a33a', '#b06ad8', '#ffffff', '#f07ab0'];
 // leaf tints per tree so a wood is many greens, not one
 const LEAF_TINTS = ['#ffffff', '#f0ffe0', '#fff4d6', '#e2f4e6', '#ffffff', '#f6ffd0', '#e8f0d8'];
-const TREES = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'bush', 'palm', 'plane', 'fir']);
-const SWAY = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'dead', 'palm', 'plane', 'fir']);
+const TREES = new Set(['oak', 'pine', 'cypress', 'cypresses', 'olive', 'stonepine', 'fruit', 'bush', 'palm', 'plane', 'fir', 'willow', 'thin', 'acacia', 'dragon', 'oleander']);
+const SWAY = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'dead', 'palm', 'plane', 'fir', 'cypresses', 'willow', 'thin', 'acacia', 'dragon', 'snowfir', 'snowbirch']);
+const NO_SHADOW = new Set(['tuft', 'flower', 'reeds', 'flowerbed', 'succulent', 'frostshrub']);
 // trees sway in the wind: the crown (above ~1.2 units) leans with slow gusts and its leaves flutter; the shadow follows
 const vegU = { uTime: { value: 0 } };
 const SWAY_VS = `#include <begin_vertex>
@@ -327,13 +584,52 @@ const SWAY_VS = `#include <begin_vertex>
   float w = sin(uTime * 1.1 + ph) * .7 + sin(uTime * 2.3 + ph * 1.7) * .3;
   transformed.xz += vec2(w, w * .6) * hh * hh * .006 + sin(uTime * 3.1 + dot(position, vec3(2.1, 1.3, 1.7))) * .02 * min(hh, 1.); }
 #endif`;
-let treeMat = null;
+// the surfaces (attribute aK, in the model's own space so the pattern rides along with the sway):
+// leaves: leaf-sized cells, some lit bright where they face the sky, some dark gaps, each leaf's lower lip shaded;
+// bark: vertical grooves and knots; snow: soft blue shade and sparkles; stone: grain, cracks and pale lichen
+const VEG_VS = `vK = aK; vLp = position; vLn = normal;`;
+const VEG_FS_HEAD = `varying float vK; varying vec3 vLp; varying vec3 vLn;
+float vh3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`;
+// (cheap on purpose: one or two arithmetic hashes per pixel whatever the surface, no sines, no smooth noise)
+const VEG_FS = `
+if (vK > .5) { float k = 0.;
+  if (vK < 1.5) {
+    vec3 q = vLp * vec3(5.5, 7., 5.5); q.xz += floor(q.y) * vec2(.5, .37);
+    vec3 c = floor(q); float h = vh3(c), h2 = fract(h * 13.7 + .31);
+    k = (h - .5) * .2 + (fract(q.y) > .72 ? -.09 : .025);
+    k += h2 > .8 ? .1 + .16 * max(vLn.y, 0.) : (h2 < .14 ? -.26 : 0.);
+  } else if (vK < 2.5) {
+    float h = vh3(floor(vec3((vLp.x * .8 + vLp.z) * 12., vLp.y * 2.2, vLp.z * 3.)));
+    k = h > .68 ? -.26 : (h < .06 ? .12 : (h - .4) * .1);
+  } else if (vK < 3.5) {
+    float h = vh3(floor(vLp * 9.));
+    k = (h - .5) * .06 + (h > .96 ? .1 : 0.);
+    diffuseColor.rgb *= mix(vec3(.84, .9, 1.04), vec3(1.), clamp(vLn.y * 1.6, 0., 1.));
+  } else {
+    float h = vh3(floor(vLp * vec3(6., 9., 6.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
+    k = (h - .5) * .16 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08;
+  }
+  diffuseColor.rgb *= 1. + k; }`;
+const vegShader = (sway) => (sh) => {
+  if (sway) sh.uniforms.uTime = vegU.uTime;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn;`)
+    .replace('#include <begin_vertex>', (sway ? SWAY_VS : '#include <begin_vertex>') + '\n' + VEG_VS);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
+};
+let treeMat = null, natMat = null;
 function treeMaterial() {
   if (treeMat) return treeMat;
   const sway = (sh) => { sh.uniforms.uTime = vegU.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS); };
-  treeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), shadowSide: THREE.DoubleSide }); treeMat.onBeforeCompile = sway; // open tubes and tiers cast whole shadows
+  treeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), shadowSide: THREE.DoubleSide }); treeMat.onBeforeCompile = vegShader(true); // open tubes and tiers cast whole shadows
+  treeMat.customProgramCacheKey = () => 'veg-sway';
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = sway; treeMat.userData.depth = d;
   return treeMat;
+}
+// the still things of the wild (bushes, rocks, tufts, crags): the same surfaces, no sway
+function natMaterial() {
+  if (natMat) return natMat;
+  natMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); natMat.onBeforeCompile = vegShader(false); natMat.customProgramCacheKey = () => 'veg-still';
+  return natMat;
 }
 
 let terrainMat = null, vegMat = null, idxBuf = null;
@@ -349,12 +645,20 @@ const GROUND_FS_BODY = `
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
   float n1 = vn(vWp.xz * .5), n2 = vn(vWp.xz * 1.6 + 3.1), n3 = vn(vWp.xz * .11 - 5.);
   float rock = vMat.x, sand = vMat.y, snow = vMat.z, grass = clamp(1. - rock - sand - snow, 0., 1.);
-  float k = 0.;
-  // grass: darker clumps, sunny patches, single bright blade tips and dark gaps
+  float k = 0., blade = 0.;
+  // grass: darker clumps and sunny patches, and over them (round 23, Roy's grass reference) a sward of upright blades
+  // on the screen's pixel grid: two staggered layers of tapering blades, each lit at the tip and dark at the root, a few
+  // cooler blue-green ones among them, dark gaps of shade between
   if (grass > .01) {
     float kg = (n1 - .5) * .18 + (n3 - .5) * .16 - step(.62, n1) * .08 + step(.7, n2) * .07;
-    kg += g > .9 ? .15 : (g < .07 ? -.14 : 0.);
-    kg += step(.93, gh(floor(r * vec2(9., 4.)) + 3.)) * .1;
+    float tone = -.1;
+    for (int L = 0; L < 2; L++) {
+      vec2 bq = r * vec2(5.2, 2.1) + vec2(float(L) * .5, float(L) * .43); bq.x += floor(bq.y) * .37;
+      vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 41. + float(L) * 9.), bh2 = gh(bc * 1.3 + 7.);
+      float lean = (bh - .5) * .6 * (1. - bf.y), w = .07 + .36 * bf.y;   // tip at the top of the cell (screen up)
+      if (abs(bf.x - .5 - lean) < w) { blade = 1.; tone = (bh2 - .5) * .16 + (1. - bf.y) * .13 - bf.y * .05 + (bh2 > .86 ? .07 : 0.); }
+    }
+    kg += tone + (g > .94 ? .08 : 0.);
     k += kg * grass;
   }
   // sand: wind ripples and grains
@@ -372,9 +676,15 @@ const GROUND_FS_BODY = `
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
   if (snow > .01) k += snow * ((n1 - .5) * .08 + (g > .97 ? .07 : 0.) - step(.72, n3) * .05);
   diffuseColor.rgb *= 1. + k;
+  if (grass > .01 && blade > 0. && gh(floor(r * vec2(5.2, 2.1)) + 3.) > .72) diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., 1.1), grass); // cooler blades
   if (snow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), snow * clamp(step(.66, n2) * .35 + steep * .7, 0., 1.));
   // roads: crisp packed earth (stone up in the mountains) with wheel ruts, pebbles and a worn rim
   float rd = vEdge.z + (n2 - .5) * .8 + (g - .5) * .3;
+  // the turf's edge along a road: a lip of dark soil with pale roots under the overhanging blades, a sunlit fringe above it
+  if (rd >= 3.3 && rd < 3.75 && vEdge.x > .3 && vEdge.y > 1. && grass > .3) {
+    vec3 soil = vec3(.36, .27, .17) * (.85 + g * .25) * (step(.9, vn(vec2((vWp.x - vWp.z) * 7., rd * 9.))) * .45 + 1.);
+    diffuseColor.rgb = blade > 0. && rd > 3.42 ? diffuseColor.rgb * 1.12 : mix(diffuseColor.rgb, soil, .85 * grass);
+  }
   if (rd < 3.3 && vEdge.x > .3 && vEdge.y > 1.) {
     vec3 rc = mix(vec3(.73, .62, .44), vec3(.70, .66, .58), clamp(rock + snow, 0., 1.));
     rc *= abs(vEdge.z - 1.45) < .36 ? .91 : 1.;
@@ -407,7 +717,8 @@ const GROUND_FS_BODY = `
     float b = fract(e * 1.5 + n3 * 3. + n1);
     rk *= b < .2 ? .76 : (b < .34 ? 1.15 : 1.);
     rk *= 1. + (g - .5) * .16 - step(.9, vn(vec2(dot(vWp.xz, vec2(.7)) * 2.6, e * .5))) * .22;
-    rk = e > fh - .3 ? diffuseColor.rgb * .55 : rk;             // the shadow under the overhanging turf
+    rk *= e > fh - 1. && step(.9, vn(vec2(dot(vWp.xz, vec2(.7, -.7)) * 5., e * 3.))) > 0. ? 1.25 : 1.; // pale roots in the soil under the turf
+    rk = e > fh - .3 ? (blade > 0. && e > fh - .42 ? diffuseColor.rgb * 1.08 : diffuseColor.rgb * .55) : rk; // the shadow under the overhanging turf, blades hanging over its lip
     diffuseColor.rgb = mix(diffuseColor.rgb, rk, smoothstep(.03, .25, vMat.w));
   }
   // coast: a darker band of wet sand along the waterline
@@ -626,10 +937,11 @@ class Chunk {
   }
   plant(mgr) {
     const veg = vegGeometry(), R = T.mulberry(this.ci * 7919 + this.cj * 104729 + 13), lists = {};
+    const R3 = T.mulberry(this.ci * 5153 + this.cj * 30011 + 29); // the round-23 extras' own stream (three draws per cell, always)
     const add0 = (kind, x, z, y, s, rot, color) => { (lists[kind] ||= []).push([x, y, z, s, rot, color]); };
     const CELLV = 4, n = CS / CELLV;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = this.x0 + (i + R()) * CELLV, z = this.z0 + (j + R()) * CELLV;
+      const x = this.x0 + (i + R()) * CELLV, z = this.z0 + (j + R()) * CELLV, e1 = R3(), e2 = R3(), e3 = R3();
       const lx = (x - this.x0) / STEP, lz = (z - this.z0) / STEP;
       const vi = Math.min(RES, Math.round(lx)), vj = Math.min(RES, Math.round(lz)), k = vj * V + vi;
       const b = this.Bm[k], h = this.ground(x, z);
@@ -643,12 +955,13 @@ class Chunk {
       // olive groves in tidy rows
       if (b === T.B.OLIVE && i % 2 === 0 && j % 2 === 0 && R() < .7) { const ox = this.x0 + (i + .5) * CELLV + (R() - .5) * .6, oz = this.z0 + (j + .5) * CELLV + (R() - .5) * .6, oh = this.ground(ox, oz), s = .85 + R() * .3; add('olive', ox, oz, oh, s, R() * 6); if (!fd) this.colliders.push({ type: 'circle', x: ox, z: oz, r: SOLID.olive * s, kind: 'olive' }); continue; }
       const dens = .75 + .5 * (T.perlin(x / 90, z / 90) + .5);
-      let roll = R();
+      let roll = R(), placed = false;
       for (const [kind0, p0] of flora) {
         const p = p0 * (kind0 === 'tuft' || kind0 === 'flower' ? 1 : dens);
         if (roll < p) {
           // date palms along the coasts, plane trees on river and lake banks (hashed, so the random stream is untouched)
-          const kind = !SWAY.has(kind0) || kind0 === 'dead' ? kind0 : this.SDv[k] < 55 && T.hash2(x * .13, z * .17) < .55 * smooth(55, 22, this.SDv[k]) ? 'palm' : this.E[k] < 24 && T.hash2(x * .19, z * .11) < .5 ? 'plane' : kind0;
+          let kind = !SWAY.has(kind0) || kind0 === 'dead' ? kind0 : this.SDv[k] < 55 && T.hash2(x * .13, z * .17) < .55 * smooth(55, 22, this.SDv[k]) ? 'palm' : this.E[k] < 24 && T.hash2(x * .19, z * .11) < .5 ? 'plane' : kind0;
+          kind = swapKind(kind, b, x, z, h, this.E[k]);
           const s = kind === 'boulder' ? .7 + R() * .8 : kind === 'tuft' ? 1.3 + R() * .9 : kind === 'flower' ? 1.2 + R() * .5 : .8 + R() * .45;
           let color = null;
           if (kind === 'tuft') { const tc = (b === T.B.MEADOW || b === T.B.OLIVE) && dryness(x, z) > .3 ? TUFT_DRY : TUFT[b] || TUFT[T.B.MEADOW]; color = tc[Math.floor(R() * tc.length)]; }
@@ -658,9 +971,24 @@ class Chunk {
           add(kind, x, z, h, s, R() * 6.28, color);
           if (kind === 'tuft') for (let e = 0; e < 2; e++) add(kind, x + (R() - .5) * 1.6, z + (R() - .5) * 1.6, h, s * (.7 + R() * .4), R() * 6, color);
           if (SOLID[kind] && !fd) this.colliders.push({ type: 'circle', x, z, r: SOLID[kind] * s, kind });
+          placed = true;
           break;
         }
         roll -= p;
+      }
+      // round 23: the extra species, in the cells the tables above left empty (high rock and pine country takes the snow's)
+      const ex = h > 96 && (b === T.B.ROCK || b === T.B.PINE) ? EXTRA[T.B.SNOW] : EXTRA[b];
+      if (!placed && ex && !(b === T.B.BEACH && this.SDv[k] < 7)) {
+        let r3 = e1 * (h > 96 && b !== T.B.SNOW ? 1.6 : 1) / dens;
+        for (const [kind, p] of ex) {
+          if (r3 < p) {
+            const s = kind === 'flowerbed' || kind === 'succulent' ? .8 + e2 * .5 : .8 + e2 * .45;
+            add(kind, x, z, h, s, e3 * 6.28, null);
+            if (SOLID[kind] && !fd) this.colliders.push({ type: 'circle', x, z, r: SOLID[kind] * s, kind });
+            break;
+          }
+          r3 -= p;
+        }
       }
     }
     this.decorate(mgr, (kind, x, z, ...r) => { if (T.fieldAt(x, z) || T.townGroundAt(x, z) >= .3) return false; add0(kind, x, z, ...r); return true; });
@@ -669,20 +997,20 @@ class Chunk {
     for (const k of Object.keys(lists)) if (veg[k + '2']) { const b = []; lists[k] = lists[k].filter((e) => T.hash2(e[0] * .37, e[2] * .53) < .5 || !b.push(e)); if (b.length) lists[k + '2'] = b; if (!lists[k].length) delete lists[k]; }
     for (const [kind, arr] of Object.entries(lists)) {
       const base = kind.replace(/2$/, ''), tree = TREES.has(base), sway = SWAY.has(base);
-      const im = new THREE.InstancedMesh(veg[kind], sway ? treeMaterial() : vegMat, arr.length);
+      const im = new THREE.InstancedMesh(veg[kind], sway ? treeMaterial() : natMaterial(), arr.length);
       im.userData.kind = kind;
       if (sway) im.customDepthMaterial = treeMaterial().userData.depth;
       arr.forEach(([x, y, z, s, rot, color], i) => {
         tmpQ.setFromEuler(tmpE.set(kind === 'boulder' || kind === 'rock' || kind === 'ledge' ? (R() - .5) * .3 : 0, rot, 0));
         // trees: a little wider or taller each, so no two in a grove match
-        const w = sway ? .88 + R() * .24 : 1, hh = base === 'cypress' ? .85 + R() * .4 : sway ? .9 + R() * .22 : 1;
+        const w = sway ? .88 + R() * .24 : 1, hh = base === 'cypress' || base === 'cypresses' ? .85 + R() * .4 : sway ? .9 + R() * .22 : 1;
         tmpM.compose(tmpP.set(x, y - (kind === 'boulder' ? .25 * s : kind === 'ledge' ? .1 * s : .02), z), tmpQ, tmpS.set(s * w, s * hh, s * w));
         im.setMatrixAt(i, tmpM);
         if (color) tmpC.set(color); else if (tree) tmpC.set(LEAF_TINTS[Math.floor(R2() * LEAF_TINTS.length)]); else tmpC.setRGB(1, 1, 1);
         if (kind !== 'flower') tmpC.multiplyScalar(.86 + R() * .24);
         im.setColorAt(i, tmpC);
       });
-      im.castShadow = kind !== 'tuft' && kind !== 'flower' && kind !== 'reeds';
+      im.castShadow = !NO_SHADOW.has(base);
       im.receiveShadow = true;
       im.computeBoundingSphere();
       this.group.add(im);
@@ -899,4 +1227,4 @@ export class ChunkManager {
   clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); live.ver++; }
 }
 // the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js)
-export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), solid: SOLID }; }
+export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), natMat: natMaterial(), solid: SOLID }; }
