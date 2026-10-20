@@ -591,14 +591,23 @@ g.onPlayerDeath = async () => {
     if (!g.storyFight) {
       for (const e of g.enemies) if (!e.story) e.dispose();
       g.enemies = g.enemies.filter((e) => !e.dead);
-      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.checkpoint || T.PLACES.elaia;
-      teleport(c.x, c.z);
+      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : nearestHaven(p.pos);
+      await teleport(c.x, c.z);
+      if (!g.world.realm) { g.world.resolve?.(p.pos, p.radius || .4); p.snapGround(); snapCam(); autosave(); } // (out of any house wall at the town's heart)
     }
     g.respawned = true; g.cutscene = false; g.musicAuto = true;
     syncHud(true); fade(0, .8);
   };
   o.querySelector('button').focus();
 };
+// round 23 (Roy): a fall wakes her in the nearest town (any settlement, her home too), or at the story's own checkpoint
+// when that is nearer (a long talk shouldn't send her back down the road)
+const HAVENS = new Set(['home', 'city', 'town', 'village']);
+function nearestHaven(at) {
+  let best = g.checkpoint || T.PLACES.elaia, bd = g.checkpoint ? Math.hypot(best.x - at.x, best.z - at.z) : Infinity;
+  for (const pl of Object.values(T.PLACES)) if (HAVENS.has(pl.kind)) { const d = Math.hypot(pl.x - at.x, pl.z - at.z); if (d < bd) { bd = d; best = pl; } }
+  return best;
+}
 g.onPlayerHurt = () => { g.fightAt = g.time; syncHud(); };
 
 // ---------------- in a fight, in town, and the left-Ctrl speed-up ----------------
