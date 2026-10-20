@@ -1,6 +1,7 @@
 // Cheat codes, typed in the pause menu (Codes): 10 = V moves ten times faster, 1 = every blow of hers kills,
 // 20 = a click on the world map teleports her there, MAX = every weapon, every piece of gear and every skill, usable at
-// any level, and V at level 99 (round 22, Roy), UNDEAD = nothing brings her below 1 HP (round 20). Letters count in either case. Re-entering a code turns it
+// any level, and V at level 99 (round 22, Roy), UNDEAD = nothing brings her below 1 HP (round 20), MAP = the whole world
+// map uncovered (round 23, Roy; once, not a switch). Letters count in either case. Re-entering a code turns it
 // off (MAX's things stay in the satchel; only the level locks come back). The active set lives in g.flags.cheats, so it
 // rides along in the save like every other flag.
 import * as T from './terrain.js';
@@ -14,7 +15,14 @@ export const CODES = {
   20: { id: 'tp', name: L('שיגור במפה', 'Map teleport') },
   MAX: { id: 'max', name: L('רמה 99, כל הנשקים, הציוד והסקילים', 'Level 99, every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
+  // round 23 (Roy): "a code that shows me the whole map". Done at once and for good (the fog is saved), so it is not a
+  // switch: it never shows as an active code and typing it again just says so again
+  MAP: { id: 'map', once: true, name: L('כל המפה גלויה', 'The whole map revealed'), on: (g) => revealMap(g) },
 };
+function revealMap(g) {
+  g.map?.revealAll?.();
+  g.ui?.toast?.(t(CX.mapAll), 8000, 'note'); // under the pause menu it waits; it is still there when the menu closes
+}
 // MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots, and V at level 99
 // (round 22, Roy) with full health and mana. The level stays when the code is turned off, like the things she got.
 export const MAX_CHEAT_LEVEL = 99;
@@ -39,6 +47,7 @@ export const CX = {
   tpHint: L('שיגור פעיל: לחצי על כל נקודה במפה כדי להשתגר אליה', 'Teleport is on: click any point on the map to go there'),
   noTpRealm: L('השיגור לא עובד כאן. צאי קודם החוצה.', "Teleport doesn't work here. Step outside first."),
   noTpFight: L('אי אפשר להשתגר באמצע קרב של הסיפור.', "Can't teleport out of a story fight."),
+  mapAll: L('<b>כל המפה גלויה.</b> פתחי אותה עם M.', '<b>The whole map is revealed.</b> Open it with M.'),
 };
 export const SPEED_K = 10;
 export const cheatOn = (g, id) => !!g.flags?.cheats?.[id];
@@ -48,6 +57,7 @@ export const activeCheats = (g) => Object.entries(CODES).filter(([, c]) => cheat
 export function enterCode(g, raw) {
   const code = String(raw).trim().toUpperCase(), c = CODES[code];
   if (!c) return { known: false };
+  if (c.once) { c.on?.(g); g.autosave?.(); return { known: true, on: true, once: true, name: c.name, code }; }
   const all = g.flags.cheats ||= {};
   if (all[c.id]) delete all[c.id]; else { all[c.id] = 1; c.on?.(g); }
   if (!Object.keys(all).length) delete g.flags.cheats;

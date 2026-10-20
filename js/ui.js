@@ -635,6 +635,20 @@ const SPR = {
     '..kBk..',
     '...k...',
   ],
+  // round 23 (Roy): the wandering trader on the maps: a fat coin purse, its drawstring tied, a gold coin stamped on it
+  purse: [
+    '...kkkk...',
+    '..kGgGgk..',
+    '...kbbk...',
+    '..kNnnNk..',
+    '.kNnnnnNk.',
+    'kNnnGGnnNk',
+    'kNnGYggnNk',
+    'kNnnGgnnNk',
+    'kbNnnnnNbk',
+    '.kbbnnbbk.',
+    '..kkkkkk..',
+  ],
   // the trades' signs (shops.js): the trader's amphora and the priest's temple with its flame
   amphora: [
     '...kkkkkk...',
@@ -796,6 +810,9 @@ function installArt() {
   set('pi-emblem', sprite(SPR.emblem));
   set('pi-gstar', sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }));
   set('pi-amphora', sprite(SPR.amphora, { N: '#d9783e', n: '#9a4524' })); set('pi-shrine', sprite(SPR.shrine));
+  // round 23 (Roy): the wandering trader's pin (g.mapPins, kind 'trader'): the purse on a disc of the trader's purple, so it
+  // never reads as a town's trader (the amphora) or as V's own satchel
+  { const d = ringSprite(18, { band: 2, fill: '#3e1a4e' }), x = d.getContext('2d'); x.drawImage(sprite(SPR.purse), 4, 4); set('pi-merchant', d); }
   installCursors(st);
   ART.ready = true;
   return ART;
@@ -845,6 +862,8 @@ const MK_ICON = {
   quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', // the town trades (shops.js)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
+  merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
+  tutshop: 'qmark', // round 23: a tutorial seller V still has to buy from (npc.tutSign, story.js): the yellow '?'
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour
@@ -1478,11 +1497,46 @@ export function createUI(root) {
   });
 
   let toastT = null;
-  ui.toast = (html, ms = 4200) => {
+  // ---------------- two kinds of message (round 23, Roy: "general notes, like the combo, under the icons by the map") ----------------
+  // The centre parchment (#toast) is for what happens in the world and the story: a scene's words, someone calling out, the
+  // wandering trader riding up (Roy likes that one where it is), an ambush, a boss's warning. Everything else is a general
+  // note about the game itself (how to fight, quest accepted / updated, can wield, need level, speed on, a cave marked...)
+  // and goes to a small column of notes under the map / satchel / pause buttons, out of the play area.
+  // ui.toast(html, ms, where): `where` 'centre' or 'note' decides; without it: a line someone says ("<b>Name:</b> ...")
+  // is centre, and so is anything from the story and world-event modules below; the rest is a note.
+  const CENTRE_SRC = new Set(['story', 'isle', 'encounters', 'flow', 'boss']);
+  const SPEAKER = /^\s*<b>[^<]{1,40}:<\/b>/;
+  // the module that asked (the first one on the stack that isn't this file or main.js's g.S.toast relay; main.js itself
+  // only sends notes): cheap, once a message, and every browser's stack names the script's URL
+  const callerSrc = () => { const st = new Error().stack || ''; for (const m of st.matchAll(/\/js\/([\w-]+)\.js/g)) if (m[1] !== 'ui' && m[1] !== 'main') return m[1]; return 'main'; };
+  ui.toastWhere = (html, where) => (where === 'centre' || where === 'note' ? where : SPEAKER.test(html) ? 'centre' : CENTRE_SRC.has(callerSrc()) ? 'centre' : 'note');
+  ui.toast = (html, ms = 4200, where) => {
+    if (!html) return;
+    if (ui.toastWhere(String(html), where) === 'note') { ui.note(html, ms); return; }
     toast.innerHTML = html; toast.classList.remove('hidden');
     clearTimeout(toastT); if (ms) toastT = setTimeout(() => toast.classList.add('hidden'), ms);
   };
   ui.hideToast = () => toast.classList.add('hidden');
+  // the notes column: newest at the foot, three at most (the oldest steps aside), the same note again only restarts its
+  // clock. It never takes clicks, so it can't get in the way of the buttons above it.
+  const notes = h(`<div id="notes" aria-live="polite"></div>`);
+  root.append(notes);
+  const dropNote = (el) => { if (!el || el._out) return; el._out = true; clearTimeout(el._t); el.classList.add('out'); setTimeout(() => el.remove(), 320); };
+  ui.note = (html, ms = 4200) => {
+    if (!html) return;
+    html = String(html);
+    let el = [...notes.querySelectorAll('.note')].find((e) => e._html === html && !e._out);
+    if (!el) {
+      el = h(`<div class="note"><i class="nd" aria-hidden="true"></i><p></p></div>`); el._html = html; $('p', el).innerHTML = html;
+      notes.append(el);
+      const live = [...notes.querySelectorAll('.note')].filter((e) => !e._out);
+      while (live.length > 3) dropNote(live.shift());
+    } else { el.classList.remove('pop'); void el.offsetWidth; }
+    el.classList.add('pop');
+    clearTimeout(el._t); el._t = setTimeout(() => dropNote(el), Math.max(2600, ms || 6000));
+    return el;
+  };
+  ui.hideNotes = () => { for (const e of notes.querySelectorAll('.note')) dropNote(e); };
 
   // ---------------- first-time explanations (round 22, Roy) ----------------
   // ui.tip(key, L(he, en)): the shortest hint of what something is, the first time it opens; once per key, ever (kept in
@@ -1490,7 +1544,7 @@ export function createUI(root) {
   // ones wait their turn. Returns true when the hint will show.
   const tipEl = h(`<div id="tip" class="frame hidden" role="status" aria-live="polite"><i class="tq" aria-hidden="true"></i><p></p>
     <div class="tb"><button type="button" class="tgot"></button><button type="button" class="tno"></button></div></div>`);
-  root.append(tipEl);
+  notes.prepend(tipEl); // round 23: the explanations are general notes too: at the head of the notes column (over a menu: at its foot, style.css)
   let TIPS = null, tipCur = null, tipT = null;
   const tipQ = [];
   const tipState = () => { if (!TIPS) { const sv = localLoad(); TIPS = { off: !!sv.tips?.off, seen: new Set(sv.tips?.seen || []) }; } return TIPS; };
@@ -1576,7 +1630,7 @@ export function createUI(root) {
     const use = (code) => {
       if (!String(code).trim()) return;
       const r = enter(code), m = !r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code);
-      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known); ui.toast(t(m), 2600);
+      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known); if (!r.once) ui.toast(t(m), 2600); // a one-off code (MAP) sends its own note
       sfx(r.known ? 'ui' : 'deflect'); inp.value = ''; draw(); msg.scrollIntoView({ block: 'nearest' });
     };
     open.onclick = () => { const on = box.classList.toggle('hidden') === false; open.setAttribute('aria-expanded', String(on)); if (on) { draw(); setTimeout(() => { box.scrollIntoView({ block: 'nearest' }); inp.focus({ preventScroll: true }); }, 20); } };
@@ -1842,7 +1896,7 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'horse', ...TRADE_KINDS];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'horse', ...TRADE_KINDS, 'merchant'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
