@@ -1667,7 +1667,12 @@ export function animateRig(r, dt, st) {
     r.armL.rotation.x = -.6;
     r.handR.rotation.x = 1.25;
   } else {
-    r.handR.rotation.x += ((r.sword && !bare ? 1.05 : 0) - r.handR.rotation.x) * k; // rest the blade pointing down
+    // round 24 (Roy: the first sword pointed at the floor): a held sword stands up in the fist, the blade near upright and
+    // leaning a little forward (forearm raised, wrist cocked back), the arm swinging only a little as she walks. Other rigs'
+    // swords (the old sword(): enemies, props) keep the blade-down rest.
+    const held = !!(r.weaponR && r.weaponR === r.sword && !bare && (st.style || r.style || 'blade') === 'blade');
+    if (held) { aR = aR * .3 - .32; if (!st.block) lerp(r.elbowR.rotation, 'x', -.72 - (moving ? Math.max(0, sw) * .15 : 0)); r.armR.rotation.z += (.08 - r.armR.rotation.z) * k; aRz = .08; }
+    r.handR.rotation.x += ((held ? -.32 : r.sword && !bare ? 1.05 : 0) - r.handR.rotation.x) * k; // rest the blade pointing down
     lerp(r.armR.rotation, 'x', aR); lerp(r.armR.rotation, 'z', aRz);
     lerp(r.torso.rotation, 'y', tY);
     r.torso.rotation.x += (tX - r.torso.rotation.x) * k;
@@ -1971,20 +1976,20 @@ function sampleKeys(keys, t) {
 // ---- the two-handed spear (village_spear and every polearm): rear hand by the right hip near the butt, front hand on
 // the mid-shaft, side-on with the left foot forward, point at a foe's face height ----
 // (the stances keep the hips high: a deeper knee pushes the front thigh out through the war skirt)
-const P_GUARD = pose(0, { h: [.22, .16, -.1], d: [-.13, .3, .945], y: 1.15, p: .08, dr: .03, f: .2, b: .22, g: .74, hz: .02 });
+const P_GUARD = pose(0, { h: [.22, .16, -.1], d: [-.13, .62, .78], y: 1.15, p: .08, dr: .03, f: .2, b: .22, g: .74, hz: .02 });
 const CARRY = {
   polearm: {
     rest: P_GUARD,
-    walk: pose(0, { h: [.24, .17, -.02], d: [-.1, .45, .89], y: .55, p: .05, g: .62 }), // the low port, point high
-    run: pose(0, { h: [.3, .08, .06], d: [0, .26, .97], y: 0, p: 0, g: NaN, gs: -1 }), // trailed in one hand at the balance
+    walk: pose(0, { h: [.24, .17, -.02], d: [-.1, .66, .74], y: .55, p: .05, g: .62 }), // the low port, point high
+    run: pose(0, { h: [.3, .08, .06], d: [0, .45, .89], y: 0, p: 0, g: NaN, gs: -1 }), // trailed in one hand at the balance
     block: pose(0, { h: [.24, .24, .12], d: [-.68, .66, .32], y: .55, p: .02, dr: .06, f: .1, b: .2, g: .7 }), // haft across, rising to the left
   },
   // ---- scythes (polearms with a blade across the head, rig.reap): the same hands with the head carried low, so the
   // blade never crosses her face ----
   scythe: {
-    rest: pose(0, { h: [.22, .2, -.06], d: [-.25, -.18, .95], y: 1.15, p: .08, dr: .03, f: .2, b: .22, g: .6, hz: .02 }),
-    walk: pose(0, { h: [.22, .22, .02], d: [-.25, -.1, .96], y: .9, p: .05, g: .48 }),
-    run: pose(0, { h: [.3, .08, .06], d: [0, -.12, .99], y: 0, p: 0, g: NaN, gs: -1 }),
+    rest: pose(0, { h: [.22, .2, -.06], d: [-.25, .5, .83], y: 1.15, p: .08, dr: .03, f: .2, b: .22, g: .6, hz: .02 }),
+    walk: pose(0, { h: [.22, .22, .02], d: [-.25, .5, .83], y: .9, p: .05, g: .48 }),
+    run: pose(0, { h: [.3, .08, .06], d: [0, .3, .95], y: 0, p: 0, g: NaN, gs: -1 }),
   },
   // ---- hoplite spear and shield: upright at her side at rest, sloped over the shoulder on the march, overhand behind
   // the raised shield when she blocks ----
@@ -2241,7 +2246,7 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
 const _hR = new THREE.Vector3(), _dR = new THREE.Vector3(), _hL = new THREE.Vector3(), _dL = new THREE.Vector3(), _gp = new THREE.Vector3(), _fwc = {};
 const GUARD = { // idle hand pose (torso space) of the styles without a CARRY: right hand, blade dir, left hand / dir, grip
   twohand: { h: [.06, .3, .32], d: [-.2, .75, .62], g: -.16 },
-  dual: { h: [.32, .14, .14], d: [.12, -.4, .9], hl: [-.32, .14, .14], dl: [-.12, -.4, .9] },
+  dual: { h: [.32, .14, .14], d: [.12, .42, .9], hl: [-.32, .14, .14], dl: [-.12, .42, .9] }, // round 24: blades up and forward, not into the floor
 };
 const BLOCK = {
   twohand: { h: [.3, .7, .24], d: [-.96, .22, .12], g: .45, ty: -.15 },
