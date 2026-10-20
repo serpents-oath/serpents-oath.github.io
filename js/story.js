@@ -11,7 +11,7 @@ import { ETYPES } from './entities.js';
 import * as P from './props.js';
 import { islandChapter } from './isle.js';
 import { SKILLS } from './weapons.js';
-import { tutStart, tutLeft, tutDone } from './shops.js';
+import { tutStart, tutLeft, tutDone, tutApply, tutHold, tutRoleLeft } from './shops.js';
 
 const TAU = Math.PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -62,6 +62,11 @@ async function onRoad(S, g, pt, r) {
   return at;
 }
 // the same down in the Underworld, where the way runs south (falling z): reached, or walked past
+const S_every = (g, fn) => g.updaters.push({ fn });
+let HALO = null; // a soft violet glow (additive), shared by the braziers of hallPath
+const haloMat = () => HALO ||= new THREE.SpriteMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(220,180,255,.9)'); gr.addColorStop(.35, 'rgba(176,110,255,.45)'); gr.addColorStop(1, 'rgba(120,60,200,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })(),
+  blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 const reachOrPast = (S, g, pt, r, past = 10) => S.goTo(pt, () => !g.player.dead && g.world.realm?.id === 'underworld' && (S.near(pt, r) || g.player.pos.z < pt.z - past));
 
 function layout() {
@@ -604,7 +609,18 @@ function buildFerry(g, S) {
   const W = g.world, R = S.river, root = new THREE.Group(), cols = [];
   // a short landing of black planks out over the river
   const dock = P.makeDock(6), dq = off(R.rp, R.n, R.edge + .5);
-  place(dock.root, dq, R.level, R.n + Math.PI); root.add(dock.root); cols.push(...P.collidersToWorld(dock));
+  place(dock.root, dq, R.level, R.n + Math.PI); root.add(dock.root);
+  // round 23 (Roy): he walked through the landing's crates. His work walk keeps to a lane from x -.4 to +.25 (cast.js
+  // charonWork: he stands at x -.07 to lift from the crate at +.55, coils the line at +.02), but the two crates and the
+  // barrel on the left stood in it (their inner faces at -.23 and -.39): out to the planks' edge they go
+  for (const o of dock.root.children) {
+    const q = o.position;
+    if (Math.abs(q.z - 1.0) < .02 && Math.abs(q.x + .6) < .02) q.x = -.8; // the big crate
+    else if (Math.abs(q.z - 1.05) < .02 && Math.abs(q.x + .62) < .02) q.x = -.82; // the one on top of it
+    else if (Math.abs(q.z - 2.4) < .02 && Math.abs(q.x + .7) < .02) q.x = -.86; // the barrel
+  }
+  for (const c of dock.colliders || []) if (c.type === 'circle' && c.x < -.55 && c.x > -.75 && c.z > .9 && c.z < 2.5) c.x -= c.z > 2 ? .16 : .2; // (and their colliders)
+  cols.push(...P.collidersToWorld(dock));
   const boat = new THREE.Group(); place(boat, S.boat, R.level - .25, R.along); root.add(boat);
   // his small, long wooden boat (cast.js), its line made fast to the nearer bollard at the end of the landing
   const ferry = makeFerryBoat(); boat.add(ferry.root); root.updateMatrixWorld(true);
@@ -639,6 +655,9 @@ function buildFerry(g, S) {
       charon.root.getWorldPosition(cw); chatAt.x = cw.x; chatAt.z = cw.z;
       const d = pc ? Math.hypot(pc.pos.x - cw.x, pc.pos.z - cw.z) : 1e9;
       if (pc) dock.root.worldToLocal(vL.set(pc.pos.x, pc.pos.y, pc.pos.z));
+      // (coming to meet her he walks to the shore end, between the crates: aim that walk at the gap, not at her side;
+      // once there he turns to her real place)
+      if (pc && charon.work?.job === 'toV') vL.x = Math.max(-.23, Math.min(-.07, vL.x));
       charonWork(charon, dt, { dock: dock.root, crate, attend: !g.world.realm && (d < 7.5 || (g.cutscene && d < 18)), vLocal: pc ? vL : null });
       charon.anim.talk = !!(g.ui?.talking && g.ui.speaker === 'charon');
       animateRig(charon, dt, charon.anim);
@@ -1511,9 +1530,11 @@ export class Story {
     ]);
   }
 
-  // the morning: everything they saved, spent in Elaia on what the road needs (shops.js holds the stock and the prices)
+  // the morning: everything they saved, spent in Elaia on what the road needs (shops.js holds the stock and the prices).
+  // round 23 (Roy): a sword and a shield, the black battle dress and Charge; each goes on her at the stall, the sellers on
+  // her list wear a "?", and when the last thing is bought the road simply starts (no going home to change)
   async morning(S, g) {
-    const ST = layout(), sky = g.world.sky, p = g.player, H = g.hero, R = ST.refs;
+    const ST = layout(), sky = g.world.sky, p = g.player, H = g.hero;
     S.setCutscene(true); if (g.fadeV < .5) await S.fade(1, .6);
     sky.hour = 7.2; sky.frozen = false;
     await g.teleport(ST.vAt.x, ST.vAt.z); p.facing = ST.sea + Math.PI;
@@ -1522,41 +1543,47 @@ export class Story {
     const town = g.poiTowns?.find((q) => q.id === 'elaia'), spots = town && g.tradeSpots ? g.tradeSpots(town) : [];
     const T0 = tutStart(g, STARTER(), spots.map((q) => q.role));
     H.items.drachma = tutLeft(g); g.syncHud?.(true); // exactly enough for what is left on her list, set for this moment only
+    tutApply(g); // (a reload in the middle of the list: what she bought is on her again)
+    // nothing she hasn't bought shows on her (a new game's hero owns the village spear; the sword brings its own aspis)
+    S.every(() => { tutHold(g); return !T0.done; });
+    // the "?" over each seller still on her list (ui.js draws npc.tutSign over the head and on the map)
+    const signs = () => {
+      for (const n of g.villagers?.values?.() || []) if (n.place === T0.place) n.tutSign = !T0.done && tutRoleLeft(g, n.role);
+      if (town?.priestStub) town.priestStub.tutSign = !T0.done && tutRoleLeft(g, 'priest');
+    };
+    signs();
     S.camFollow(50);
     await S.fade(0, 1.2);
-    await S.say('V', L('כל מה שחסכנו. חנית, בגדים לדרך, ומשהו שילמד אותי להילחם.', 'All we saved. A spear, clothes for the road, and something to teach me to fight.'));
+    await S.say('V', L('כל מה שחסכנו. חרב ומגן, בגד לדרך, ומשהו שילמד אותי להילחם.', 'All we saved. A sword and a shield, clothes for the road, and something to teach me to fight.'));
+    if (!H.count('canned_meat') && !T0.meat) { // Rain's tin, taken from the shelf before she goes out (it wins Cerberus over)
+      T0.meat = 1; S.give('canned_meat', 1);
+      await S.say('V', L('ובשר משומר, כמו ש-Rain תמיד אמר. ליתר ביטחון.', 'And canned meat, like Rain always said. Just in case.'));
+    }
     S.setCutscene(false);
-    S.toast(L('<b>החסכונות שלך</b> מספיקים בדיוק לרשימה. מעל כל מוכר יש שלט.', '<b>Your savings</b> cover your list exactly. Each seller has a sign.'), 7000);
+    S.toast(L('<b>החסכונות שלך</b> מספיקים בדיוק לרשימה. המוכרים עם <b>?</b> מחכים לך.', '<b>Your savings</b> cover your list exactly. The sellers with a <b>?</b> are waiting for you.'), 7000);
     // the arrow goes to the nearest trade she still needs; the list shows what is left
-    const ROLE = { weaponsmith: L('חנית', 'a spear'), armourer: L('שמלת קרב', 'a battle dress'), priest: L('כישור', 'a skill') };
-    const list = () => { const L0 = T0.want.map((r) => (T0.got[r] ? '✓ ' : '') + t(ROLE[r])); return L(`קני בעיר: ${L0.join(' · ')}`, `Buy in town: ${L0.join(' · ')}`); };
+    const ITEM = { sword: L('חרב', 'a sword'), shield: L('מגן', 'a shield'), dress: L('שמלת קרב', 'a battle dress'), charge: L('כישור', 'a skill') };
+    const list = () => { const L0 = T0.want.map((k) => (T0.got[k] ? '✓ ' : '') + t(ITEM[k])); return L(`קני בעיר: ${L0.join(' · ')}`, `Buy in town: ${L0.join(' · ')}`); };
     let shown = '';
     while (!tutDone(g)) {
-      const left = spots.filter((q) => T0.want.includes(q.role) && !T0.got[q.role]);
+      const left = spots.filter((q) => tutRoleLeft(g, q.role));
       const q = left.sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z))[0];
       if (q) this.setGoal(q, q.name, L('פרולוג', 'Prologue'), q.text);
       const k = JSON.stringify(T0.got); if (k !== shown) { shown = k; S.objective(list()); }
+      signs();
       await Promise.race([S.wait(1), S.until(() => JSON.stringify(T0.got) !== shown)]);
     }
-    S.objective(null); this.setGoal(null);
-    await S.wait(.6);
+    S.objective(list()); this.setGoal(null);
+    await S.wait(1.2); // a moment to see the last thing marked as hers, then the shop closes by itself
+    g.ui.closeShop?.();
+    await S.until(() => !g.ui.modal && !g.cutscene);
+    T0.done = true; signs(); g.player.equip?.(H.weapon); // (everything she bought shows from here on)
+    S.objective(null);
+    g.autosave?.();
+    await S.say('V', L('חרב, מגן, השמלה השחורה. אני מוכנה. מחכה לי, Rain.', "Sword, shield, the black dress. I'm ready. Wait for me, Rain."));
     // round 22 (Roy): one short card on what comes later
     const up = L('<b>רק ההתחלה.</b> בערים יש נשק, ציוד וכישורים טובים יותר, והנפחים קונים שלל.', '<b>Only the start.</b> Towns sell better weapons, gear and skills; smiths buy your hunt.');
     if (g.ui.tip) g.ui.tip('upgrade', up); else S.toast(t(up), 9000);
-    // home to change, and out again dressed for the road
-    this.setGoal(ST.home, L('הבית', 'Home'), L('פרולוג', 'Prologue'));
-    S.objective(L('חזרי הביתה להתכונן לדרך', 'Go home and get ready'));
-    const door = R.door || off(ST.house, ST.sea, 3.4);
-    await S.interact({ x: door.x, z: door.z }, L('להתכונן לדרך', 'Get ready'), 3.4, 1.6);
-    S.objective(null); this.setGoal(null);
-    S.setCutscene(true);
-    await S.fade(1, .8);
-    setOutfit(p.rig, 'war'); T0.done = true;
-    await g.teleport(ST.vAt.x, ST.vAt.z); p.facing = angOf(ST.home, T.PLACES.temple);
-    S.give('canned_meat', 1);
-    await S.fade(0, 1);
-    await S.say('V', L('חנית, שמלת קרב, ובשר משומר, כמו ש-Rain תמיד אמר. ליתר ביטחון.', 'A spear, a battle dress, and canned meat, like Rain always said. Just in case.'));
-    S.setCutscene(false);
   }
 
   // ------------------------------------------------------------ CHAPTER 1: The Temple of Faceless Athena
@@ -1741,7 +1768,7 @@ export class Story {
         ['philon', L('אל תפחדי. אילו רציתי לפגוע בך, כבר הייתי עושה את זה.', "Don't be afraid. If I meant you harm, I'd have done it already.")],
         ['philon', L('שמי פילון. נלחמתי בתבאי. היום אני רק מחפש את הדרך הביתה.', "I'm Philon. I fought at Thebes. Now I'm just looking for the way home.")],
         ['V', L('אני V. לקחו את בעלי, ואני יורדת אל המתים כדי למצוא אותו.', "I'm V. My husband was taken, and I'm going to the dead to find him.")],
-        ['philon', L('למתים, עם חנית שאת מחזיקה כמו מטאטא. אמיצה.', 'To the dead, with a spear held like a broom. Brave.')],
+        ['philon', L('למתים, עם חרב שעוד לא ראתה קרב. אמיצה.', "To the dead, with a sword that's never seen a fight. Brave.")],
         ['philon', L('הדרך שלי עוברת באותו עמק. אצטרף, ואלמד אותך לשמוע צעדים מאחורי סלעים.', "My road runs through that valley too. I'll come, and teach you to hear steps behind rocks.")],
       ]);
       joinPhilon();
@@ -1766,10 +1793,10 @@ export class Story {
         ['philon', L('כוח לא מבטיח ניצחון. לפעמים הוא רק גורם לחשוב שהכול מותר.', 'Strength promises no victory. Sometimes it just makes you think anything goes.')],
         ['V', L('איבדת מישהו, פילון?', 'Did you lose someone, Philon?')],
         ['philon', L('מי שהולך מספיק זמן, תמיד מאבד מישהו.', 'Walk long enough, and you always lose someone.')],
-        ['philon', L('החנית טובה בשטח פתוח, אבל לאן שאנחנו הולכים צפוף. קחי את החרב הישנה שלי.', "A spear's fine in the open, but where we're going it's tight. Take my old sword.")],
-        ['philon', L('לי נשאר המקל. מגן בשמאל, חרב בימין. חרב לבד היא סכין ארוכה.', "I'll keep my staff. Shield left, sword right. A sword alone is just a long knife.")],
+        ['philon', L('החרב שלך חדשה. שלי עברה איתי את כל הדרך מתבאי, ולא בגדה בי אף פעם. קחי אותה.', "Your sword is new. Mine came with me all the way from Thebes and never let me down. Take it.")],
+        ['philon', L('לי מספיק המקל. מגן בשמאל, חרב בימין, כמו שאת כבר עושה.', "My staff's enough for me. Shield left, sword right, just as you already do.")],
       ]);
-      S.give('village_blade', 1); // Philon's sword (she sets out with the spear, village_spear)
+      S.give('village_blade', 1); // Philon's sword (round 23: she sets out with the sword and shield she bought in Elaia)
       S.setCutscene(false);
       S.objective(valley);
     });
@@ -1842,13 +1869,15 @@ export class Story {
         ['atropos', L('כל חוט שתשני ימשוך איתו חוט אחר.', 'Every thread you change pulls another with it.')],
         ['V', L('אני לא זזה בלי תשובות.', "I won't leave without answers.")],
       ]);
-      const mid = off(yp, yp.face, 1.8), thread = box(g.scene, .04, .04, 2.6, '#e8eef8', mid.x, gy + 1.3, mid.z, { basic: true }); thread.rotation.y = yp.face;
+      // round 23 (Roy): no more bar of white between them (a 2.6 m box stood in for the thread and read as a strip of
+      // light); the silver thread shows as a glint gathering in her hand
+      const hand = off(g.player.pos, g.player.facing, .45);
+      S.fx(V3(hand.x, gy + 1.2, hand.z), 18, { colors: ['#e8eef8', '#cfe6ff', '#ffffff'], speed: .8, life: .9, gravity: -.6, size: .05 });
       S.sfx('thread');
       await S.say('none', L('V אוחזת בחוט כסוף, ושומעת קול מרחוק.', 'V takes a silver thread, and hears a voice from far away.'));
       await S.say('rain', L('אל תתני להם לכתוב את הסוף שלנו.', "Don't let them write our ending."));
       await S.say('V', L('Rain...!', 'Rain...!'));
       S.sfx('crack'); S.flash(.6, '#ffffff'); S.shake(.3);
-      g.scene.remove(thread);
       at.head.remove(e1); at.head.remove(e2);
       await S.say('atropos', L('עכשיו את חלק מהסיפור. כרכי את החוט על הלהב, והוא יחתוך כמו המספריים שלי.', "Now you're part of the story. Wind the thread round your blade and it will cut like my shears."));
       S.give('fate_thread', 1);
@@ -2073,7 +2102,8 @@ export class Story {
     await this.beat('c3_gate', async () => {
       S.objective(L('פתחי את השער באובול של כארון', "Open the gate with Charon's obol"));
       await S.reach(R.gateFront, 6);
-      await S.interact({ x: R.gateFront.x, z: R.gateFront.z }, L('להניח את האובול בשער', 'Place the obol in the gate'), 3, 2.2);
+      // round 23 (Roy): the T point right at the doors (they stand at z -6, the closed doorway stops her at about -2.7)
+      await S.interact({ x: R.gate.x, z: R.gate.z + 3.6 }, L('להניח את האובול בשער', 'Place the obol in the gate'), 1.7, 2.2);
       S.objective(null);
       g.hero.takeItem('charon_obol');
       await g.portals.openGate('underworld');
@@ -2125,6 +2155,13 @@ export class Story {
         ['V', L('זוכר מה?', 'Remembers what?')],
         ['hades', L('היא תבין.', "She'll understand.")],
       ]);
+      // round 23 (Roy): where to go next wasn't to be seen. The braziers along the way behind the throne light one by
+      // one, from her feet round the dais to the doorway, and the camera looks down that way before it lets her go
+      S.camTo(V3(T0.x - 8, 6.5, T0.z + 10), V3(T0.x - 4, 1, T0.z - 8), 1.4); // from the front left, past the side of the throne (under the column caps)
+      await S.wait(.8);
+      const lit = this.hallPath(g, R, true);
+      await S.until(() => lit.k >= 1);
+      await S.say('hades', L('הדרך אל הטרטרוס מאחורי כסאי. האש תראה לך.', 'The way to Tartarus is behind my throne. The fire will show you.'));
       S.camFollow(3);
       S.setCutscene(false);
       g.musicAuto = true;
@@ -2135,6 +2172,39 @@ export class Story {
     await g.portals.waitExit('underworld');
     g.markTarget = null;
     S.objective(null);
+  }
+
+  // round 23 (Roy): the way out of Hades' hall, lit. Low braziers of violet fire in two rows, from in front of the dais,
+  // round its left side (the camera looks in from +x) and through the doorway behind the throne to the top of the stair.
+  // reveal: they catch one after another (k goes 0..1); otherwise they are all burning at once
+  hallPath(g, R, reveal) {
+    if (this._hallPath?.grp.parent) return this._hallPath;
+    const W = g.world, grp = new THREE.Group(); (W.realm?.root || g.scene).add(grp);
+    const way = [[0, -43], [-4, -44.5], [-7, -47.5], [-7.2, -52], [-7, -56.5], [-4.5, -59.5], [-1.6, -61.5], [0, -64.5], [R.stair.x * .5, -70]];
+    const pts = []; // one every 1.7 m along it, alternately left and right of the line
+    for (let i = 0, acc = 0; i < way.length - 1; i++) {
+      const [ax, az] = way[i], [bx, bz] = way[i + 1], len = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / len, nz = (bx - ax) / len;
+      for (; acc < len; acc += 1.7) { const f = acc / len, sd = pts.length % 2 ? 1 : -1; pts.push({ x: ax + (bx - ax) * f + nx * sd * 1.05, z: az + (bz - az) * f + nz * sd * 1.05 }); }
+      acc -= len;
+    }
+    const fires = pts.map((q) => {
+      const y = W.ground(q.x, q.z), b = new THREE.Group(); b.position.set(q.x, y, q.z); grp.add(b);
+      tcyl(b, .2, .28, .45, '#2a2430', 0, .22, 0, 6); tcyl(b, .32, .24, .1, '#3a3242', 0, .48, 0, 8);
+      const f = cone(b, .22, .7, '#c48aff', 0, .88, 0, 6, { basic: true, noShadow: true }), c = cone(b, .11, .4, '#f2e6ff', 0, .76, 0, 5, { basic: true, noShadow: true });
+      const h = new THREE.Sprite(haloMat()); h.position.y = .85; h.scale.setScalar(1.6); b.add(h); // a soft glow round the flame, so the row reads from the high camera
+      f.visible = c.visible = h.visible = !reveal; return { f, c, h, at: V3(q.x, y + .85, q.z) };
+    });
+    const P = { grp, k: reveal ? 0 : 1, kill: () => { live = false; grp.removeFromParent(); } };
+    let live = true, t = 0, n = reveal ? 0 : fires.length;
+    S_every(g, (dt) => {
+      if (!live || !grp.parent) return false;
+      t += dt;
+      while (n < fires.length && t > .2 + n * .09) { const F = fires[n++]; F.f.visible = F.c.visible = F.h.visible = true; g.fx?.spawn(F.at, 6, { colors: ['#c48aff', '#ffffff'], speed: 1.2, life: .5, gravity: -2, size: .07 }); if (n % 3 === 1) g.S?.sfx?.('torch_light', { vol: .4 }); }
+      P.k = n / fires.length;
+      for (const F of fires) if (F.f.visible) { const s = .85 + Math.sin(t * 13 + F.at.x * 3 + F.at.z) * .15; F.f.scale.set(1, s, 1); F.c.scale.set(1, 2 - s, 1); }
+      return true;
+    });
+    return (this._hallPath = P);
   }
 
   // ------------------------------------------------------------ the trial in Hades' hall
@@ -2250,7 +2320,10 @@ export class Story {
     g.realmCheckpoint = R.door;
     await this.beat('c3_descent', async () => {
       S.objective(L('רדי במדרגות שמאחורי הכס', 'Take the stair behind the throne'));
+      const lit = this.hallPath(g, R); // (after a reload, the braziers are already burning)
+      if (g.player.pos.z > R.door.z + 2) await reachOrPast(S, g, R.door, 3, 1); // first the doorway, so the marker never points through the throne
       await reachOrPast(S, g, R.stair, 6, 8);
+      lit.kill();
       S.objective(null);
       g.ui.discover(L('טרטרוס', 'Tartarus'), L('התהום שמתחת לשאול', 'The pit beneath the Underworld'));
       await S.wait(1.2);
@@ -2479,7 +2552,7 @@ export class Story {
     // the island itself (isle.js, round 15): it took the place of the old "to be continued" card, and saves that already
     // saw that card (c4_teaser) pick the chapter up at the shore; it ends on its own teaser for chapter 5
     await islandChapter(this, S, g);
-    if (this.done.has('c4_end')) await this.beat('c4_olympus', () => this.coda()); // saves that finished the island before round 22
+    // (round 23, Roy: no scene explaining Rain after Echo; coda() waits for the real epilogue)
     return new Promise(() => {});
   }
 }
