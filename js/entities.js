@@ -36,6 +36,11 @@ const SKILL_WALK = .55; // she can walk through any skill at about half pace (th
 const MAT_OF = { skeleton: 'bone', stoneSoldier: 'stone', crab: 'shell', scorpion: 'shell', shade: 'spirit', lostsoul: 'spirit' };
 
 // ---------------- particles ----------------
+const ZERO3 = new THREE.Vector3(), KICKV = new THREE.Vector3();
+// round 23 (Roy): wherever she runs, a little of the ground flies up behind her heels: its colours by what's underfoot
+const KICK = { grass: ['#5a4430', '#9cc45a', '#7a5a3a'], leaves: ['#7a8a3a', '#a07a3a', '#4e3a26'], sand: ['#f0dca6', '#b89a62', '#fff0c8'],
+  snow: ['#ffffff', '#eef6fb', '#dfeaf2'], ice: ['#e6f6ff', '#c8e8fa'], dirt: ['#6e5236', '#a8865a', '#4e3a26'], mud: ['#5a4630', '#6e5a3a'],
+  gravel: ['#7e6e52', '#5e523e', '#c8b892'], stone: ['#a49e94', '#88827a'], cave: ['#6a6058', '#4e4640'], water: ['#e6f6ff', '#bfe6ff'], wade: ['#e6f6ff', '#bfe6ff'] };
 export class Particles {
   constructor(scene) {
     this.scene = scene; this.pool = []; this.live = [];
@@ -50,7 +55,7 @@ export class Particles {
       const s = (opts.size || .14) * (.6 + Math.random() * .8); p.scale.setScalar(s);
       p.position.set(pos.x + (Math.random() - .5) * (opts.spread ?? .4), pos.y + (Math.random() - .5) * (opts.spread ?? .4), pos.z + (Math.random() - .5) * (opts.spread ?? .4));
       const sp = opts.speed ?? 3;
-      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp), life: opts.life ?? .6, max: opts.life ?? .6, g: opts.gravity ?? 6 };
+      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp).add(opts.vel || ZERO3), life: opts.life ?? .6, max: opts.life ?? .6, g: opts.gravity ?? 6 };
       this.live.push(p);
     }
   }
@@ -189,6 +194,14 @@ export class Player extends Actor {
     if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.W.speed || 1, vol: LOUD });
   }
   // helmet, amulet, armour and footwear models follow hero.gear
+  // a heel's worth of the ground thrown up and back as she runs (each footfall, the foot that just pushed off)
+  kick(depth) {
+    const g = this.g, w = g.world; if (!g.fx) return;
+    const s = depth > .35 ? 'wade' : depth > .08 ? 'water' : w.surfaceAt?.(this.pos.x, this.pos.z) || 'dirt', cols = KICK[s] || KICK.dirt;
+    const fx = Math.sin(this.facing), fz = Math.cos(this.facing), side = (this.kickL = !this.kickL) ? .14 : -.14, wet = s === 'water' || s === 'wade';
+    tmp.set(this.pos.x - fx * .18 + fz * side, this.pos.y + .06, this.pos.z - fz * .18 - fx * side);
+    g.fx.spawn(tmp, wet ? 6 : 5, { colors: cols, vel: KICKV.set(-fx * 1.3, s === 'snow' || wet ? 1.7 : 1.3, -fz * 1.3), speed: .9, up: .6, life: s === 'snow' ? .6 : .5, gravity: 6, size: .12, spread: .14 });
+  }
   wearGear() {
     for (const slot of ['head', 'neck', 'body', 'feet', 'back', 'shield']) { // round 23: the dragon wings ('back') were never put on, so she never flew; the shield is gear now
       const id = this.hero.gear?.[slot];
@@ -347,8 +360,7 @@ export class Player extends Actor {
         this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
-        if (Math.random() < (run ? .35 : 0)) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 1, { color: depth > .1 ? '#cfefff' : '#a89874', speed: 1.2, life: .35, gravity: 2, size: .1 });
-        if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
+        if (this.stepT > .32) { this.stepT = 0; if (!this.rig?.hovering) { g.footstep?.(this.pos, depth, { run, heavy: !!this.drag }); if (run) this.kick(depth); } } // round 22 (Roy): on the dragon wings she flies a hand over the ground, no steps
       } else if (this.anim.slip > .01 || (this.iceV && (this.iceV.x || this.iceV.z))) this.iceStep(dt, 0, 0); // let go on ice: she glides on and stops
       if (this.block && ctl.aim) this.faceTo(ctl.aim, 1 - Math.pow(.0001, dt));
     } else { this.block = false; }
