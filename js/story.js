@@ -1235,8 +1235,8 @@ export class Story {
     // rigs face): H.kn the knight's hands on Rain's shoulders (1 = both, .5 = one, the other on his spear),
     // H.hands V's and Rain's hands locked between them, H.reach Rain's free arm stretched out toward her, H.push the
     // knight's arm driving into her chest
-    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, wind: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0, wind: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
-    const ease = (k, dt) => { for (const n of ['kn', 'hands', 'reach', 'push', 'guard', 'wind']) hw[n] += (H[n] - hw[n]) * Math.min(1, dt * (n === 'push' ? 18 : n === 'wind' ? 12 : 7)); };
+    const H = { kn: 0, hands: 0, reach: 0, sob: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0, drag: 0, gh: 'L' }, hw = { kn: 0, hands: 0, reach: 0, push: 0, guard: 0, wind: 0, lie: 0, hair: 0 }, vr0 = vr.tick, rt0 = rain.rig.tick, kt0 = kn.rig.tick;
+    const ease = (k, dt) => { for (const n of ['kn', 'hands', 'reach', 'push', 'guard', 'wind', 'lie', 'hair']) hw[n] += (H[n] - hw[n]) * Math.min(1, dt * (n === 'push' ? 18 : n === 'wind' ? 12 : 7)); };
     const wp = (o, dy = 0) => { const v = o.getWorldPosition(V3()); v.y += dy; return v; };
     // pair each of a rig's two hands with the nearer of two world points
     const twoHands = (r, a, b, k) => {
@@ -1260,6 +1260,14 @@ export class Story {
         const d = V3(v.x - s0.x, 0, v.z - s0.z).normalize();
         poseReach(r, side, V3(s0.x + d.x * .48, s0.y - .3, s0.z + d.z * .48), hw.guard);
       }
+      if (hw.lie > .01) { // round 24 (Roy): down on the ground (the body itself is laid flat by roye below); dragged, he
+        // kicks and twists, both hands up at the fist in his hair
+        const k = hw.lie, kick = H.drag ? 1 : .25, m = (a, b) => a + (b - a) * k;
+        r.legL.rotation.x = m(r.legL.rotation.x, -.25 + Math.sin(ct * 9) * .5 * kick); r.legR.rotation.x = m(r.legR.rotation.x, -.25 + Math.sin(ct * 9 + 2.4) * .5 * kick);
+        if (r.kneeL) { r.kneeL.rotation.x = m(r.kneeL.rotation.x, .5 + Math.sin(ct * 9 + 1) * .45 * kick); r.kneeR.rotation.x = m(r.kneeR.rotation.x, .5 + Math.sin(ct * 9 + 3.4) * .45 * kick); }
+        r.torso.rotation.x = m(r.torso.rotation.x, H.drag ? .12 + Math.sin(ct * 5) * .1 : .3); r.torso.rotation.z = Math.sin(ct * 6) * .14 * kick * k;
+        if (H.drag) { const h = wp(kn.rig.handR); poseReach(r, 'L', V3(h.x + Math.sin(ct * 8) * .06, h.y - .04, h.z), k); poseReach(r, 'R', V3(h.x, h.y - .04 + Math.sin(ct * 7) * .06, h.z), k); }
+      }
     };
     kn.rig.tick = (r, dt, st) => {
       kt0?.(r, dt, st);
@@ -1271,6 +1279,7 @@ export class Story {
         const v = wp(g.player.rig.torso, .3); poseReach(r, wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v) ? 'L' : 'R', v, hw.push);
         r.torso.rotation.x += .3 * hw.push;
       }
+      if (hw.hair > .01) { poseReach(r, 'R', wp(rain.rig.head, .1), hw.hair); r.torso.rotation.x += .2 * hw.hair; } // his fist in Rain's hair, behind him
       if (hw.kn < .01) return;
       const [a, b] = shoulders();
       if (H.kn > .75) twoHands(r, a, b, hw.kn);
@@ -1346,24 +1355,59 @@ export class Story {
       ['rain', L('Val, תתרחקי! תברחי!', 'Val, get back! Run!')],
       ['V', L('תתרחק ממנו!', 'Get away from him!')],
     ]);
-    // the knight comes on, round Rain's far side, straight at her; for a moment she holds on to Rain's hand
-    const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart - Math.PI / 2, 1.15), 2.3)).then(() => S.walk(kn, shoveAt, 2.3));
+    // round 24 (Roy): the knight goes for Rain first and throws him aside, then shoves her down hard, then takes Rain by
+    // the hair and drags him along the ground back to the car, walking, while Rain kicks and fights to get free
+    const dragTo = off(side, toCart + Math.PI, .3);
+    const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart, 1.05), 2.3));
     await S.say('none', L('לרגע אחד, אצבעותיהם ננעלו זו בזו.', 'For one second, their fingers locked together.'));
     await knGo;
-    // he tears their hands apart and shoves her away, hard: she reels back and goes down on the stones
-    guard = false; rain.rig.noTurn = false; H.guard = 0; hw.guard = 0;
-    // he draws his hand back and strikes her with it (Roy: "he should walk up and hit her with his hand")
-    S.face(kn, g.player.pos); H.hands = 0; hw.hands = 0; H.wind = 1;
+    // Rain laid on the ground: feet at roye.at, the body tilted up phi off the ground toward roye.dir (his head's way)
+    const Lb = Math.max(1.2, wp(rain.rig.head).y - rain.pos.y + .1);
+    const roye = { on: false, at: { x: 0, z: 0 }, dir: 0, phi: .06 };
+    S.every(() => {
+      if (!live || rain.rig.root.parent !== g.scene) return false;
+      if (!roye.on) return true;
+      const r = rain.rig.root; r.rotation.order = 'YXZ'; r.rotation.x = -(Math.PI / 2 - roye.phi) * Math.min(1, hw.lie * 1.2);
+      rain.facing = r.rotation.y = roye.dir + Math.PI; rain.anim.moving = false;
+      rain.pos.set(roye.at.x, W.ground(roye.at.x, roye.at.z) + .12 * hw.lie, roye.at.z);
+      return true;
+    });
+    guard = false; rain.rig.noTurn = true; H.guard = 0; hw.guard = 0; H.hands = 0; hw.hands = 0;
+    // a backhand that throws Rain off his feet, to the side
+    S.face(kn, rain.pos); H.wind = 1;
+    await S.wait(.28);
+    H.wind = 0; S.sfx('heavy_swing');
+    await S.wait(.08);
+    S.sfx('hit_bash'); S.shake(.6);
+    const fling = off(off(rp2, toCart - Math.PI / 2, 2.5), toCart, .5), fdir = angOf(fling, dragTo);
+    {
+      const s0 = { x: rain.pos.x, z: rain.pos.z }, y0 = rain.rig.root.rotation.y; let t = 0;
+      roye.on = true; roye.dir = fdir; H.lie = 1;
+      await S.until((dt = 1 / 60) => {
+        t = Math.min(.5, t + 1 / 60); const e = 1 - Math.pow(1 - t / .5, 2);
+        roye.at.x = s0.x + (fling.x - s0.x) * e; roye.at.z = s0.z + (fling.z - s0.z) * e;
+        const da = fdir + Math.PI - y0; roye.dir = y0 - Math.PI + Math.atan2(Math.sin(da), Math.cos(da)) * e; roye.phi = .06 + .9 * (1 - e);
+        return t >= .5;
+      });
+      roye.dir = fdir; roye.phi = .06;
+      S.sfx('rock_land'); S.shake(.35);
+      S.fx(V3(fling.x, W.ground(fling.x, fling.z) + .15, fling.z), 18, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 2.4, life: .7, gravity: 4, spread: .6 });
+    }
+    S.sfx('v_hurt', { pitch: .7 });
+    rain.rig.noTurn = false;
+    await S.say('V', L('Roye!', 'Roye!'));
+    // then he turns on her: he draws his hand back and drives it into her, hard; she reels back and goes down on the stones
+    await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 3);
+    S.face(kn, g.player.pos); H.wind = 1;
     await S.wait(.3);
     H.wind = 0; H.push = 1; S.sfx('heavy_swing');
     await S.wait(.1);
     S.sfx('hit_bash'); S.sfx('v_hurt'); S.shake(.7); S.flash(.2, '#ffffff');
-    dn.stag = 1; H.reach = 1; S.face(rain, g.player.pos);
+    dn.stag = 1;
     {
-      const p = g.player.pos, s0 = { x: p.x, z: p.z }, a1 = angOf(kn.pos, p), a2 = angOf(rain.pos, p);
-      const a = Math.atan2(Math.sin(a1) + Math.sin(a2), Math.cos(a1) + Math.cos(a2)), s1 = off(s0, a, 2.1), k0 = { x: kn.pos.x, z: kn.pos.z }, k1 = off(k0, a1, .5);
-      const m = { x: (rp2.x + s1.x) / 2, z: (rp2.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 10.5); // wide enough to keep where she lands in frame
-      S.camTo(V3(c.x, cy + 3, c.z), V3(m.x, cy + .45, m.z), 3);
+      const p = g.player.pos, s0 = { x: p.x, z: p.z }, a = angOf(kn.pos, p), s1 = off(s0, a, 2.1), k0 = { x: kn.pos.x, z: kn.pos.z }, k1 = off(k0, a, .5);
+      const m = { x: (fling.x + s1.x) / 2, z: (fling.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 11.5); // wide enough for both of them on the ground
+      S.camTo(V3(c.x, cy + 3.2, c.z), V3(m.x, cy + .45, m.z), 3);
       let t = 0;
       S.every((dt) => { // thrown back across the stones; he follows the blow through with a half step
         t += dt; const e = 1 - Math.pow(1 - Math.min(1, t / .55), 2.2), u = Math.min(1, t / .2);
@@ -1377,31 +1421,37 @@ export class Story {
       S.sfx('rock_land'); S.shake(.35);
       S.fx(V3(p.x, p.y + .15, p.z), 22, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 2.6, life: .7, gravity: 4, spread: .5 });
     }
-    dn.reach = 1; dn.at = () => wp(rain.rig.torso, .35);
-    // only then does he take Rain: round behind him, and both hands clamp on his shoulders
-    await S.walk(kn, off(rp2, toCart - Math.PI / 2, .85), 3);
-    await S.walk(kn, knAt, 2.6);
-    S.face(kn, rp2); S.face(rain, g.player.pos); H.kn = 1;
-    S.sfx('crack'); S.shake(.5);
+    dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
+    // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
+    const grabAt = off(fling, fdir, Lb + .6);
+    await S.walk(kn, grabAt, 2.6);
+    S.face(kn, dragTo); H.hair = 1;
+    await S.wait(.25);
+    S.sfx('crack'); S.shake(.4); S.sfx('v_hurt', { pitch: .7 });
+    {
+      let t = 0; // his head comes up off the stones in the fist
+      await S.until(() => { t = Math.min(.35, t + 1 / 60); roye.phi = .06 + (Math.asin(Math.min(.9, .78 / Lb)) - .06) * t / .35; return t >= .35; });
+    }
     await S.say('V', L('לא!', 'No!'));
-    // the knight drags him backwards to the car, both hands on him; Rain faces her the whole way, fighting, reaching
-    const dragTo = off(side, toCart + Math.PI, .3);
-    kn.dragging = true;
+    // the drag: he walks back to the car, Rain behind him on his back, feet scraping, both hands at the fist, twisting
+    H.drag = 1; kn.dragging = true;
     S.every((dt) => {
       if (!kn.dragging) return false;
-      const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, 1.9 * dt), a = angOf(kn.pos, dragTo);
-      if (d < .12) { kn.dragging = false; kn.anim.moving = rain.anim.moving = false; return false; }
+      const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, 1.5 * dt), a = angOf(kn.pos, dragTo);
+      if (d < .12) { kn.dragging = false; kn.anim.moving = false; return false; }
       kn.pos.x += Math.sin(a) * st; kn.pos.z += Math.cos(a) * st; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
-      S.face(kn, g.player.pos);
-      const q = off(kn.pos, kn.facing, .5);
-      rain.pos.set(q.x, W.ground(q.x, q.z), q.z);
-      rain.rig.root.rotation.y = kn.facing + Math.sin(ct * 9) * .2; rain.facing = rain.rig.root.rotation.y;
-      kn.anim.moving = rain.anim.moving = true; kn.anim.speed = rain.anim.speed = .4;
-      const mx = (kn.pos.x + g.player.pos.x) / 2, mz = (kn.pos.z + g.player.pos.z) / 2, c = off({ x: mx, z: mz }, toCart + Math.PI * .5, 12);
-      g.cam.tLook.set(mx, cy + 1.3, mz); g.cam.tPos.set(c.x, cy + 5.2, c.z); g.cam.locked = false;
+      kn.facing = kn.rig.root.rotation.y = a; kn.anim.moving = true; kn.anim.speed = .45;
+      const hand = off(kn.pos, a + Math.PI, .6), c = Lb * Math.cos(roye.phi);
+      roye.dir = a; roye.at.x = hand.x - Math.sin(a) * c + Math.sin(ct * 6) * .05; roye.at.z = hand.z - Math.cos(a) * c;
+      if (Math.random() < dt * 6) S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .1, roye.at.z), 2, { colors: ['#6a5a4a', '#8a7a64'], speed: 1, life: .5, gravity: 4 });
+      // weighted to the two of them (Val stays at the edge of the frame), from a little behind them so the team isn't in the way
+      const mx = kn.pos.x * .4 + roye.at.x * .35 + g.player.pos.x * .25, mz = kn.pos.z * .4 + roye.at.z * .35 + g.player.pos.z * .25, cc = off(off({ x: mx, z: mz }, toCart + Math.PI * .5, 9.5), toCart + Math.PI, 3.5);
+      g.cam.tLook.set(mx, cy + .8, mz); g.cam.tPos.set(cc.x, cy + 4.6, cc.z); g.cam.locked = false;
       return true;
     });
     await S.until(() => !kn.dragging);
+    roye.on = false; H.drag = 0; H.lie = 0; hw.lie = 0; H.hair = 0; hw.hair = 0; rain.anim.moving = false;
+    rain.rig.root.rotation.order = 'XYZ';
     // Rain into the front of the car, the knight up behind him: a hand on Rain's shoulder, the spear back in the other
     S.sfx('door_cart', { open: false });
     ch.root.attach(rain.rig.root); rain.rig.root.position.set(-.3, .62, .42); rain.rig.root.rotation.set(0, 0, 0);
