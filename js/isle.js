@@ -511,8 +511,8 @@ class Isle {
   }
   boat() {
     const g = this.g, V = g.vehicles; if (!V?.boats) return null;
-    let b = V.boats.find((x) => x.id === 'boat_noreturn');
-    if (b) return b;
+    let b = V.boats.find((x) => x.id === 'boat_noreturn') || V.isleBoat?.(); // (vehicles.js floats the one she sails on to the Last Island)
+    if (b) { g.storyBoat ||= { id: b.id, place: 'noreturn', x: b.pos.x, z: b.pos.z, heading: b.heading }; return b; }
     const h = this.boatSpot(), sv = (V.saved?.boats || []).find((x) => x.id === 'boat_noreturn');
     b = { id: 'boat_noreturn', place: 'noreturn', story: true, home: { x: h.x, z: h.z, heading: h.heading }, pos: new THREE.Vector3(h.x, 0, h.z), heading: h.heading, spd: 0, rudder: 0, yawRate: 0, model: null, beached: true, grounded: false, boat: true };
     if (sv && Number.isFinite(sv.x)) { b.pos.x = sv.x; b.pos.z = sv.z; b.heading = sv.heading ?? h.heading; b.beached = !!sv.beached; }

@@ -579,10 +579,11 @@ for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] =
 
 // ---------------- player death ----------------
 g.onPlayerDeath = async () => {
+  const note = g.deathNote; g.deathNote = null; // round 23: what killed her, when it says so (sea.js: a shark, a whale)
   if (g.deathHook) { const h = g.deathHook; g.deathHook = null; h(); return; } // a death the story has plans for
   g.cutscene = true; await sleep(900);
   audio.play('fate');
-  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p><button class="slab" data-a="retry">${t(TX.rise)}</button>`);
+  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p><button class="slab" data-a="retry">${t(TX.rise)}</button>`);
   o.querySelector('[data-a=retry]').onclick = async () => {
     audio.sfxPlay('ui'); ui.closeOverlay('gameover');
     await fade(1, .5);
