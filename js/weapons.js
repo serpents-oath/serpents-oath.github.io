@@ -575,7 +575,7 @@ export const GEAR = Object.fromEntries([
   // with a sword or a one-handed spear (on her back with anything two-handed), its look by `kind` (SHIELD_BUILD). Bonus
   // `block` is the share of a blocked blow it stops on top of her guard (entities.js, owner B; capped). The three shields
   // that used to come with weapons are items too (her own sun-and-moon one, the aspis, Poseidon's scallop), so old saves
-  // keep what they carried (rpg.js migration, owner D). The legendary four are never on an armourer's table.
+  // keep what they carried (rpg.js migration, owner D). The legendary three are never on a smith's table (traders only).
   GR('shield_buckler', 'shield', 'common', 1, { guard: .01, block: .01, hp: 5 }, '#8a5a30',
     { he: 'מגן עץ קטן', en: 'Oak Buckler' }, { he: 'עיגול קטן של קרשי אלון, שפה וטבור מברזל. מגן ראשון וטוב לידיים שלומדות.', en: 'A small round of oak planks with an iron rim and boss. A good first shield for hands still learning.' }, { he: 'הנפחים בערים', en: 'The town smiths' }),
   GR('shield_pelta', 'shield', 'common', 3, { guard: .012, block: .015, speed: .02 }, '#c9a26a',
