@@ -1410,3 +1410,58 @@ html[dir="rtl"] #tip { padding: 10px 10px 10px 14px; }
 .setwrap { display: flex; flex-direction: column; gap: 10px; }
 .setbox .slab { font-size: 20px; }
 .setbox .sethelp { font-size: 15px; color: var(--ink-3); }
+
+/* =====================================================================================
+   round 23 (Roy): general notes under the map / satchel / pause buttons (js/ui.js ui.note; ui.toast decides which kind).
+   The centre parchment (#toast) keeps the world's and the story's moments; how-to notes, quest updates and the like sit
+   here, out of the play area. The column hangs under the buttons on the same side as the minimap (inline-end, so it
+   follows the minimap to the left in Hebrew). No z-index on the column itself, so the hint inside it can still rise
+   over a menu.
+   ===================================================================================== */
+#notes {
+  position: absolute; top: calc(var(--saT) + var(--mm) + 96px); inset-inline-end: calc(12px + var(--sx));
+  width: min(300px, 42vw); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none;
+}
+#ui:has(#minimap.hidden) #notes { top: calc(var(--saT) + 70px); }
+#ui:has(> #hud.hidden) #notes { top: calc(var(--saT) + 10px); }
+.note {
+  position: relative; z-index: 24; display: flex; align-items: flex-start; gap: 8px; max-width: 100%;
+  padding: 7px 11px 8px 9px; font: 500 16px/1.38 var(--font-body); color: var(--ink);
+  background-color: rgba(231, 221, 196, .9); background-image: var(--tex-parch); background-size: 128px 128px; image-rendering: pixelated;
+  border: 3px solid var(--night); box-shadow: var(--fr-sm);
+}
+html[dir="rtl"] .note { padding: 7px 9px 8px 11px; }
+.note p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.note b { color: var(--ink-2); }
+.note kbd { display: inline-block; min-width: 22px; padding: 2px 4px 1px; margin: 0 1px; text-align: center; font: 700 11px/1.2 var(--font-num); color: var(--parch-hi); background: var(--ink-2); border: 2px solid var(--night); }
+.note .nd { flex: none; width: 12px; height: 12px; margin-top: 4px; background: var(--pi-diamond) center / 12px 12px no-repeat; image-rendering: pixelated; }
+.note.pop { animation: notein .28s steps(4) both; }
+.note.out { animation: noteout .3s steps(3) forwards; }
+@keyframes notein { 0% { opacity: 0; transform: translateX(18px); } 100% { opacity: 1; transform: none; } }
+html[dir="rtl"] .note.pop { animation-name: notein-rtl; }
+@keyframes notein-rtl { 0% { opacity: 0; transform: translateX(-18px); } 100% { opacity: 1; transform: none; } }
+@keyframes noteout { 100% { opacity: 0; transform: translateY(-6px); } }
+/* the first-time hint (ui.tip) heads the column; over a menu it goes back to the menu's foot, centred, above the menu */
+#notes #tip { position: relative; left: auto; top: auto; bottom: auto; transform: none; z-index: 60; width: 100%; max-width: none; gap: 4px 10px; padding: 9px 11px 9px 9px; }
+html[dir="rtl"] #notes #tip { padding: 9px 9px 9px 11px; }
+#notes #tip p { font-size: 16px; }
+#notes #tip .tq { width: 26px; height: 32px; background-size: 18px 22px, auto; }
+#notes #tip.pop { animation: notein .3s steps(4) both; }
+html[dir="rtl"] #notes #tip.pop { animation-name: notein-rtl; }
+#ui:has(> .overlay) #notes #tip { position: fixed; left: 50%; top: auto; bottom: calc(10px + var(--saB)); transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 24px)); }
+#ui:has(> .overlay) #notes #tip.pop { animation: tippop .32s steps(4) both; }
+#ui:has(> .overlay) #notes #tip p { font-size: 18px; }
+#ui:has(> .overlay) .note { visibility: hidden; } /* a menu is open: the notes wait under it */
+/* phones: a narrower column; in landscape the buttons stand beside the minimap, so the column starts higher */
+@media (max-width: 600px), (max-height: 500px) {
+  #notes { width: min(260px, 52vw); }
+  .note { font-size: 14px; padding: 5px 9px 6px 7px; }
+  #notes #tip p { font-size: 14px; }
+}
+@media (max-width: 600px) { #itemfeed { z-index: 25; } }
+@media (max-height: 500px) and (orientation: landscape) { #notes { top: calc(var(--saT) + var(--mm) + 30px); } }
+@media (prefers-reduced-motion: reduce) { .note.pop, .note.out, #notes #tip.pop { animation: none; } }
+
+/* map pins (round 23): the wandering trader's purse bobs a little so it reads as someone on the move */
+.mk.t-merchant .pi, .mk.t-tutshop .pi { animation: bob 1s steps(2) infinite; }
+@media (max-height: 500px) and (orientation: landscape) { #notes .note:not(:nth-last-child(-n+2)) { display: none; } } /* short screens: the two newest */

@@ -132,6 +132,8 @@ export const UI = {
     trader: { he: 'סוחר נודד', en: 'Trader' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
     // round 22 (Roy): ? = a quest to take, ! = a quest under way, grey ? = a quest above her level
     qoffer: { he: 'משימה לקחת', en: 'Quest to take' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level' },
+    // round 23 (Roy): the wandering trader while he is near, and a tutorial seller V still has to buy from
+    merchant: { he: 'סוחר בדרכים', en: 'Travelling trader' }, tutshop: { he: 'קונים כאן', en: 'Buy here' },
   },
   questLeads: { he: 'המשימה במעקב', en: 'Followed quest' },
   // inventory

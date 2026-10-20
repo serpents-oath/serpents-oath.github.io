@@ -21,6 +21,16 @@ const PARCH = hex('#dccb9f'), SEA_SH = hex('#86bdb4'), SEA_DP = hex('#3d6f88'), 
 const LUT = new Uint8ClampedArray(1025); for (let i = 0; i <= 1024; i++) LUT[i] = Math.round(Math.pow(i / 1024, 1 / 2.2) * 255);
 const lin = (v) => LUT[Math.max(0, Math.min(1024, (v * 1024) | 0))];
 
+const PIN_NAME = { trader: L('סוחר בדרכים', 'Travelling trader'), buy: L('קונים כאן', 'Buy here') };
+// the tutorial's sellers still to visit: the town folk (and story people) that carry npc.tutSign (story.js, round 23)
+export function tutSellers(g) {
+  const out = [];
+  for (const n of g.villagers?.values?.() || []) if (n?.tutSign && n.pos) out.push(n);
+  for (const n of Object.values(g.npcs || {})) if (n?.tutSign && n.pos && !out.includes(n)) out.push(n);
+  return out;
+}
+// where her '?' stands: over the seller, or over the temple door when the priest keeps shop inside (poi.js dress)
+export const tutSpot = (n) => (n.inside && n.badge ? n.badge.position : n.pos);
 const PLACE_KIND = { home: 'home', city: 'city', town: 'town', village: 'village', landmark: 'landmark', sea: 'landmark' };
 
 export class WorldMap {
@@ -35,6 +45,7 @@ export class WorldMap {
     this.fogVer = 0; this.fogDirty = true;
     if (fogSaved) this.loadFog(fogSaved);
     this.bounds = { x0: -T.HALF, z0: -T.HALF, x1: T.HALF, z1: T.HALF };
+    g.mapPins ||= new Map(); // round 23: anyone may pin something on both maps: g.mapPins.set(id, {x, z, kind, name?})
     // minimap: chunk tiles painted from the streamed terrain's own colours
     this.tiles = new Map();
     this.local = document.createElement('canvas'); this.local.width = TILE * 8; this.local.height = TILE * 8;
@@ -124,6 +135,8 @@ export class WorldMap {
       const k = j * FOG + i; if (!this.fog[k]) { this.fog[k] = 1; this.fogDirty = true; }
     }
   }
+  // the MAP cheat (cheats.js, round 23 Roy): the whole world map uncovered at once; it stays uncovered (saved like any fog)
+  revealAll() { this.fog.fill(1); this.fogDirty = true; this.refresh(); }
   revealed(x, z) { const cell = T.SIZE / FOG, i = Math.floor((x + T.HALF) / cell), j = Math.floor((z + T.HALF) / cell); return !!this.fog[j * FOG + i]; }
   fogCanvas() {
     if (!this.fogDirty) return this.fogC;
@@ -155,6 +168,15 @@ export class WorldMap {
     for (const m of g.portals?.mapMarkers?.() || []) out.push({ ...m, name: t(m.name) });
     for (const m of g.hiddenMarks || []) if (m.until > g.time) out.push({ ...m, kind: m.kind || 'quest' });
     const h = g.vehicles?.horseMarker?.(); if (h) out.push({ ...h, kind: 'horse', known: true });
+    // round 23 (Roy): pins other modules set and clear (g.mapPins: id -> {x, z, kind, name?}); the wandering trader
+    // (encounters.js, kind 'trader') shows as his purse while he is near, never as a town's trader
+    for (const [id, m] of g.mapPins || []) {
+      if (!m || m.x == null || m.z == null) continue;
+      const kind = m.kind === 'trader' ? 'merchant' : m.kind || 'landmark';
+      out.push({ id: 'pin_' + id, kind, x: m.x, z: m.z, name: m.name ? t(m.name) : kind === 'merchant' ? t(PIN_NAME.trader) : undefined, sub: m.sub ? t(m.sub) : '', known: true, active: true });
+    }
+    // a tutorial seller V still has to buy from (story.js sets npc.tutSign): a yellow '?' on her spot until she buys
+    for (const n of tutSellers(g)) { const at = tutSpot(n); out.push({ id: 'tut_' + (n.id || n.key), kind: 'tutshop', x: at.x, z: at.z, name: t(n.name?.en ? n.name : PIN_NAME.buy), sub: t(PIN_NAME.buy), known: true, active: true }); }
     const s = g.story?.target?.();
     if (s) out.push({ id: 'next', kind: 'story', x: s.x, z: s.z, name: t(s.name), sub: s.sub ? t(s.sub) : '', chapter: s.chapter, next: true, known: true });
     return out;

@@ -9,6 +9,7 @@ import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon } from './weapons.js';
 import { questSignArt } from './ui.js';
 import { mat } from './models.js';
+import { tutSellers, tutSpot } from './maps.js';
 
 const TAU = Math.PI * 2;
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
@@ -834,6 +835,149 @@ const Q = [
     steps: [{ k: 'collect', item: 'serpent_scale', n: 4, hunt: ['serpent'], at: 'rhodos', r: 700, text: L('אספי קשקשי נחש ליד רודוס', 'Collect serpent scales near Rhodes') }],
     reward: { items: [['serpent_amulet', 1], ['drachma', 80]] },
   },
+  // ================================================================ round 23 (Roy): a keeper with a quest at every temple
+  // ("in every temple, without exception, except those with story people"): every walled town's temple (the keeper stands
+  // on the steps, poi.js; the priest inside still sells skills) and Zeus' temple on Olympus. Not Elaia's (the story's
+  // opening), not the Temple of Athena, the Last Island or the Island of No Return (the story's). Levels follow the
+  // ground they send V to (rpg.js DANGER), like every other quest.
+  {
+    id: 'q_tk_athenai', giver: { place: 'athenai', role: 'acolyte' }, lvl: 4,
+    title: L('המנורה של המקדש', 'The Temple Lamp'),
+    offer: L('ילד שאל את מנורת המקדש כדי לראות ינשופים בלילה, ואיבד אותה בגבעות. תמצאי אותה? אתנה כבר סלחה לו.',
+      'A boy borrowed the temple lamp to watch owls at night and lost it in the hills. Will you find it? Athena has already forgiven him.'),
+    remind: L('המנורה בגבעות סביב העיר. היא נוצצת בשמש.', 'The lamp is in the hills around the city. It glints in the sun.'),
+    done: L('היא חזרה! הלילה האש תדלק שוב. קחי, ותודה.', "It's back! Tonight the flame burns again. Here, and thank you."),
+    steps: [{ k: 'find', item: 'sacred_lamp', at: 'athenai', r0: 130, r1: 340, text: L('מצאי את מנורת המקדש בגבעות סביב אתונה', 'Find the temple lamp in the hills around Athens') }],
+    reward: { items: [['potion_hp', 2], ['drachma', 30]] },
+  },
+  {
+    id: 'q_tk_piraeus', giver: { place: 'piraeus', role: 'acolyte' }, lvl: 4,
+    title: L('צדפים לפוסידון', 'Shells for Poseidon'),
+    offer: L('לפני שהם מפליגים, המלחים משאירים צדף על המזבח של פוסידון. אבל הסרטנים על החוף צובטים כל מי שמתקרב. תגרשי חמישה?',
+      "Before they sail, the sailors leave a shell on Poseidon's altar. But the crabs on the beach pinch anyone who comes near. Drive off five?"),
+    remind: L('הסרטנים על החוף, ממש ליד הנמל.', 'The crabs are on the beach, right by the harbour.'),
+    done: L('עכשיו אפשר לאסוף צדפים בשקט. שהים יהיה טוב אלייך.', 'Now the shells can be gathered in peace. May the sea be kind to you.'),
+    steps: [{ k: 'kill', type: ['crab'], n: 5, at: 'piraeus', r: 500, text: L('גרשי 5 סרטנים על החוף ליד פיראוס', 'Drive off 5 crabs on the beach near Piraeus') }],
+    reward: { items: [['potion_hp', 2], ['drachma', 30]] },
+  },
+  {
+    id: 'q_tk_mytilene', giver: { place: 'mytilene', role: 'acolyte' }, lvl: 15,
+    title: L('מיתר למוזות', 'A String for the Muses'),
+    offer: L('בערב מנגנים כאן שירים למוזות, ומיתר של הנבל נקרע ועף ברוח לגבעות. תמצאי אותו? בלעדיו השיר נשמע עצוב.',
+      'In the evening we play songs for the Muses here, and a lyre string snapped and blew away into the hills. Will you find it? Without it the song sounds sad.'),
+    remind: L('המיתר בגבעות סביב העיר. הוא דק ומבריק.', 'The string is in the hills around town. It is thin and shiny.'),
+    done: L('הנבל שלם! הערב נשיר גם בשבילך.', 'The lyre is whole! Tonight we will sing for you too.'),
+    steps: [{ k: 'find', item: 'lyre_string', at: 'mytilene', r0: 120, r1: 360, text: L('מצאי את מיתר הנבל בגבעות סביב מיטילנה', 'Find the lyre string in the hills around Mytilene') }],
+    reward: { items: [['potion_mp', 3], ['drachma', 50]] },
+  },
+  {
+    id: 'q_tk_korinthos', giver: { place: 'korinthos', role: 'acolyte' }, lvl: 6,
+    title: L('מים לאגן', 'Water for the Basin'),
+    offer: L('בחג ממלאים את אגן המקדש ממעיין שעל הגבעה, והברכיים שלי כבר לא מה שהיו. תמלאי כד בשבילי?',
+      'On feast days the temple basin is filled from a spring up on the hill, and my knees are not what they were. Will you fill a jug for me?'),
+    remind: L('המעיין על הגבעה מחוץ לעיר. כד אחד מספיק.', 'The spring is on the hill outside town. One jug is enough.'),
+    done: L('מים קרים ונקיים. האגן יהיה מלא בחג. תודה, באמת.', 'Cold, clean water. The basin will be full for the feast. Thank you, truly.'),
+    steps: [
+      { k: 'use', at: 'korinthos', r0: 140, r1: 380, shrine: true, give: [['spring_water', 1]],
+        label: L('מלאי את הכד', 'Fill the jug'), msg: L('המים קרים וצלולים. הכד מלא.', 'The water is cold and clear. The jug is full.'),
+        text: L('מלאי כד במעיין שעל הגבעה ליד קורינתוס', 'Fill a jug at the spring on the hill near Corinth') },
+      { k: 'return', take: [['spring_water', 1]] },
+    ],
+    noReturn: true, expMul: .55,
+    reward: { items: [['potion_mp', 2], ['drachma', 40]] },
+  },
+  {
+    id: 'q_tk_thebai', giver: { place: 'thebai', role: 'acolyte' }, lvl: 8,
+    title: L('משמרת לילה', 'Night Watch'),
+    offer: L('עולי רגל ישנים על מדרגות המקדש, וזאבים מייללים ליד הדלת כל לילה. תגרשי חמישה? אז כולם יישנו בשקט.',
+      'Pilgrims sleep on the temple steps, and wolves howl by the door every night. Drive off five? Then everyone can sleep.'),
+    remind: L('הזאבים יוצאים רק בלילה, בגבעות סביב העיר.', 'The wolves only come out at night, in the hills around town.'),
+    done: L('הלילה היה שקט כמו מקדש. קחי, ותנוחי קצת.', 'Last night was as quiet as a temple. Here, and get some rest.'),
+    steps: [{ k: 'kill', type: ['wolf'], n: 5, at: 'thebai', r: 700, night: true, text: L('גרשי 5 זאבים בלילה ליד תבאי', 'Drive off 5 wolves at night near Thebes') }],
+    reward: { items: [['potion_hp', 2], ['potion_mp', 1], ['drachma', 40]] },
+  },
+  {
+    id: 'q_tk_sparta', giver: { place: 'sparta', role: 'acolyte' }, lvl: 12,
+    title: L('הפרס של ארטמיס', "Artemis' Prize"),
+    offer: L('בחג של ארטמיס הבנות רצות מרוץ, והזוכה מקבלת עור צבי רך. השנה אין לנו אף אחד. תביאי שלושה?',
+      "At Artemis' feast the girls run a race, and the winner gets a soft deer hide. This year we have none. Bring three?"),
+    remind: L('שלושה עורות צבי. הצבאים ביערות סביב ספרטה.', 'Three deer hides. The deer are in the woods around Sparta.'),
+    done: L('שלושה! אז יהיו שלוש זוכות השנה. תודה.', 'Three! Then there will be three winners this year. Thank you.'),
+    steps: [{ k: 'collect', item: 'deer_hide', n: 3, at: 'sparta', r: 800, text: L('אספי עורות צבי ביערות ליד ספרטה', 'Collect deer hides in the woods near Sparta') }],
+    reward: { items: [['potion_mp', 2], ['drachma', 70]] },
+  },
+  {
+    id: 'q_tk_knossos', giver: { place: 'knossos', role: 'acolyte' }, lvl: 12,
+    title: L('הנחשים של האלה', "The Goddess' Snakes"),
+    offer: L('האלה שלנו מחזיקה נחשים בידיים, ואנחנו מניחים לרגליה קשקשים כמנחה. הנחשים בחוף נושכים את הדייגים. תביאי שלושה קשקשים?',
+      'Our goddess holds snakes in her hands, and we lay scales at her feet as an offering. The serpents on the shore bite the fishermen. Bring three scales?'),
+    remind: L('שלושה קשקשים. הנחשים בחופים ליד קנוסוס.', 'Three scales. The serpents are on the shores near Knossos.'),
+    done: L('יפים ונוצצים. הדייגים יודו לך, וגם אני.', 'Beautiful and shining. The fishermen thank you, and so do I.'),
+    steps: [{ k: 'collect', item: 'serpent_scale', n: 3, hunt: ['serpent'], at: 'knossos', r: 750, text: L('אספי קשקשי נחש ליד קנוסוס', 'Collect serpent scales near Knossos') }],
+    reward: { items: [['potion_hp', 2], ['drachma', 60]] },
+  },
+  {
+    id: 'q_tk_delphoi', giver: { place: 'delphoi', role: 'acolyte' }, lvl: 14,
+    title: L('הרפיות מעל המקדש', 'Harpies over the Sanctuary'),
+    offer: L('עולי הרגל מביאים עוגות דבש לאפולו, וההרפיות חוטפות אותן מהידיים. תבריחי ארבע? אפולו יעריך את זה.',
+      'Pilgrims bring honey cakes for Apollo, and the harpies snatch them right out of their hands. Chase off four? Apollo will appreciate it.'),
+    remind: L('ההרפיות מקננות בצוקים מעל דלפי.', 'The harpies nest on the cliffs above Delphi.'),
+    done: L('העוגות מגיעות שוב אל המזבח. הנה משהו מהנשקייה של המקדש.', 'The cakes reach the altar again. Here is something from the temple armoury.'),
+    steps: [{ k: 'kill', type: ['harpy'], n: 4, at: 'delphoi', r: 800, text: L('הבריחי 4 הרפיות ליד דלפי', 'Chase off 4 harpies near Delphi') }],
+    reward: { forge: 1, items: [['potion_hp', 1]] },
+  },
+  {
+    id: 'q_tk_larisa', giver: { place: 'larisa', role: 'acolyte' }, lvl: 15,
+    title: L('הפסלון של אסקלפיוס', 'The Little Asclepius'),
+    offer: L('פסלון של אסקלפיוס נפל מעגלה בדרך לכאן. החולים מתגעגעים אליו. תחפשי בשדות סביב העיר?',
+      'A small statue of Asclepius fell off a cart on the way here. The sick miss him. Will you look in the fields around town?'),
+    remind: L('הפסלון בשדות סביב לריסה. הוא קטן, תסתכלי טוב.', 'The statue is in the fields around Larisa. He is small, look carefully.'),
+    done: L('הנה הוא! קצת שבור, אבל שלם בלב. תודה.', "There he is! A little chipped, but whole at heart. Thank you."),
+    steps: [{ k: 'find', item: 'broken_statuette', at: 'larisa', r0: 140, r1: 420, text: L('מצאי את הפסלון בשדות סביב לריסה', 'Find the statue in the fields around Larisa') }],
+    reward: { items: [['potion_hp', 3], ['drachma', 50]] },
+  },
+  {
+    id: 'q_tk_rhodos', giver: { place: 'rhodos', role: 'acolyte' }, lvl: 16,
+    title: L('האש של הליוס', "Helios' Flame"),
+    offer: L('פעם בשנה מדליקים את אש המקדש מחדש, ממזבח על הגבעה שהשמש נוגעת בו ראשון. תביאי את הלפיד?',
+      "Once a year the temple fire is lit anew, from an altar on the hill the sun touches first. Will you bring the torch?"),
+    remind: L('המזבח על הגבעה מחוץ לעיר. הדליקי שם ותחזרי.', 'The altar is on the hill outside town. Light it there and come back.'),
+    done: L('אש חדשה ונקייה. השנה תהיה טובה. קחי.', 'A fresh, clean fire. It will be a good year. Here.'),
+    steps: [
+      { k: 'use', at: 'rhodos', r0: 160, r1: 420, shrine: true,
+        label: L('הדליקי את הלפיד', 'Light the torch'), msg: L('הלפיד נדלק בלהבה זהובה ושקטה.', 'The torch catches with a quiet, golden flame.'),
+        text: L('הדליקי לפיד במזבח שעל הגבעה ליד רודוס', 'Light a torch at the altar on the hill near Rhodes') },
+    ],
+    expMul: .55,
+    reward: { items: [['potion_mp', 3], ['drachma', 80]] },
+  },
+  {
+    id: 'q_tk_pella', giver: { place: 'pella', role: 'acolyte' }, lvl: 19,
+    title: L('יין לדיוניסוס', 'Wine for Dionysus'),
+    offer: L('החג של דיוניסוס קרוב, והיין הכי טוב בא מדיון. הסוחר שם כבר יודע. תביאי לי נאד אחד?',
+      'The feast of Dionysus is near, and the best wine comes from Dion. The merchant there already knows. Bring me one wineskin?'),
+    remind: L('הסוחר בדיון, למרגלות האולימפוס.', 'The merchant is in Dion, at the foot of Olympus.'),
+    done: L('איזה ריח! דיוניסוס יחייך השנה. קחי, ותודה.', 'What a smell! Dionysus will smile this year. Here, and thank you.'),
+    steps: [
+      { k: 'talk', who: { place: 'dion', role: 'merchant' }, give: [['wine_skin', 1]],
+        line: L('בשביל המקדש בפלה? הנה, הכי טוב שיש. ובזהירות בדרך.', 'For the temple in Pella? Here, the very best. And go carefully.'),
+        text: L('קחי נאד יין מהסוחר בדיון', 'Get a wineskin from the merchant in Dion') },
+      { k: 'return', take: [['wine_skin', 1]] },
+    ],
+    noReturn: true, expMul: .6,
+    reward: { items: [['potion_hp', 2], ['potion_mp', 2], ['drachma', 120]] },
+  },
+  {
+    id: 'q_tk_olympus', giver: { place: 'olympus', role: 'acolyte' }, lvl: 23,
+    title: L('האח של הסטיה', "Hestia's Hearth"),
+    offer: L('כאן למעלה עולי הרגל מביאים עצים לאח של הסטיה. אבל בלילות מפלצות משוטטות על המדרון, ואף אחד לא עולה. תפני את הדרך לילה אחד?',
+      "Up here the pilgrims bring wood for Hestia's hearth. But at night monsters prowl the slopes, and no one climbs. Will you clear the way one night?"),
+    remind: L('בלילה, על מדרונות האולימפוס. שמונה מספיקות.', 'At night, on the slopes of Olympus. Eight will do.'),
+    done: L('הבוקר עלו שלושה עולי רגל עם עצים. האש בוערת. זה בשבילך.', 'Three pilgrims came up this morning with wood. The fire is burning. This is for you.'),
+    steps: [{ k: 'kill', type: null, n: 8, at: 'olympus', r: 800, night: true, text: L('הביסי 8 מפלצות בלילה על מדרונות האולימפוס', 'Defeat 8 monsters at night on the slopes of Olympus') }],
+    expMul: .7,
+    reward: { forge: 2, items: [['potion_hp', 3], ['potion_mp', 3]] },
+  },
   // round 19: the two giants at war on the road to the Acheron (giants.js): they ask for it themselves, and every step ends there.
   // round 22 (Roy): recommended level 50, and only at 50 can she take it (giants.js asks through quests.offer)
   {
@@ -1211,8 +1355,14 @@ export class Quests {
     const show = !g.cutscene && g.state === 'play' && !p.dead && !g.world?.realm;
     const near = [];
     if (show) for (const v of g.villagers?.values?.() || []) {
-      if (!v.questSign || v.hidden || !v.rig?.root?.visible) continue;
-      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < 56) near.push([d, v]);
+      if (v.tutSign || !v.questSign || v.hidden || !v.rig?.root?.visible) continue;
+      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < 56) near.push([d, v, v.questSign, v.pos]);
+    }
+    // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a yellow '?' from further
+    // off, over the temple door when the priest keeps shop inside; only those, never every seller on the map
+    if (show) for (const v of tutSellers(g)) {
+      const at = tutSpot(v); if (!v.inside && (v.hidden || v.rig?.root?.visible === false)) continue;
+      const d = Math.abs(at.x - p.pos.x) + Math.abs(at.z - p.pos.z); if (d < 90) near.push([d - 1000, v, '?', at]); // first in line for a sprite
     }
     near.sort((a, b) => a[0] - b[0]);
     const t0 = g.time || 0;
@@ -1222,14 +1372,15 @@ export class Quests {
       if (!sp) continue;
       const v = near[i]?.[1];
       if (!v || sp.parent !== g.scene) { sp.visible = false; if (v && sp.parent !== g.scene) g.scene.add(sp); continue; }
-      const kind = v.questSign, lvl = kind === 'lock' ? v.questLvl : 0, tex = this.signTex(kind, lvl);
+      const kind = near[i][2], at = near[i][3], lvl = kind === 'lock' ? v.questLvl : 0, tex = this.signTex(kind, lvl);
       if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
       const im = tex.image, k = .058; // metres a pixel: the '?' stands ~0.8 m tall over her head
       sp.scale.set(im.width * k, im.height * k, 1);
-      // above the head, and above a trade's round badge when she wears one (the grey mark doesn't hide the badge)
-      const head = (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1) + .55;
+      // above the head, and above a trade's round badge when she wears one (the grey mark doesn't hide the badge); a
+      // priest inside her temple: over the badge that floats at the door
+      const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) + .55;
       const y = head + (v.badge?.visible ? .4 : 0);
-      sp.position.set(v.pos.x, y + im.height * k / 2 + (kind === 'lock' ? 0 : Math.abs(Math.sin(t0 * 2.4 + i)) * .14), v.pos.z);
+      sp.position.set(at.x, y + im.height * k / 2 + (kind === 'lock' ? 0 : Math.abs(Math.sin(t0 * 2.4 + i)) * .14), at.z);
       sp.material.opacity = kind === 'lock' ? .85 : 1; sp.visible = true;
     }
     // the followed quest's mark

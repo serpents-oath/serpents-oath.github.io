@@ -429,7 +429,7 @@ function planSettlement(ctx, p) {
   for (const b of benches) for (const sx of [-.38, .38]) sp.seats.push({ ...at(b, sx, -.02), sit: true });
   for (const s of stalls) sp.stalls.push({ back: at(s, 0, .35), front: at(s, (R() - .5) * 1.4, 2.7, Math.PI) });
   if (shrine) sp.shrine = at(shrine, 0, 1.7, Math.PI);
-  if (temple) { sp.shrine = at(temple, 4.4, 9.8, 0); S.templeDoor = at(temple, 0, 8.4, 0); }
+  if (temple) { sp.shrine = at(temple, 4.4, 9.8, 0); S.templeDoor = at(temple, 0, 8.4, 0); S.templeKeeper = at(temple, -4.4, 9.8, 0); }
   if (forge) sp.forge = at(forge, .75, .95, Math.PI);
   if (fire) for (const a of [0, 2.1, 4.2]) sp.out.push({ x: fire.x + Math.sin(a) * 2.2, z: fire.z + Math.cos(a) * 2.2, ry: a + Math.PI });
   for (let k = 0; k < 40 && sp.plaza.length < 8; k++) { const a = R() * TAU, d = 2.5 + R() * (plazaR - 3.5), [x, z] = S.ago ? S.ago.at((R() - .5) * 2 * (S.ago.hu - 2), (R() - .5) * 2 * (S.ago.hv - 2)) : [cx + Math.cos(a) * d, cz + Math.sin(a) * d]; if (!ctx.hitsLot(x, z, .4, .6) && !ctx.claimed(x, z, 1)) sp.plaza.push({ x, z, ry: R() * TAU }); }
@@ -1776,6 +1776,21 @@ function chestApi(g) {
   };
 }
 
+// round 23 (Roy): the temples outside the towns get a keeper with a quest too: Zeus' temple on Olympus (the Temple of
+// Athena, the Last Island and the Island of No Return belong to the story). Each is a household of one that the
+// townsfolk run like a town's (spawned near, gone far); it never counts as a town anywhere else (g.poiTowns, g.townAt).
+const TEMPLE_KEEPERS = [{ id: 'olympus', lx: -4, lz: 21.5 }];
+function templeHouses(g) {
+  const out = [];
+  for (const k of TEMPLE_KEEPERS) {
+    const lm = g.landmarks?.[k.id], p = T.PLACES[k.id]; if (!lm?.lot || !p) continue; // the story claimed the spot: no temple, no keeper
+    const [dx, dz] = turn(k.lx, k.lz, lm.ry || 0), spot = { x: lm.x + dx, z: lm.z + dz, ry: lm.ry || 0 };
+    const S = { id: k.id, p, cx: lm.x, cz: lm.z, r: 40, big: 0, landmark: k.id, templeKeeper: spot, npcs: [], spots: { doors: [], plaza: [spot], seats: [], stalls: [], out: [] } };
+    S.folk = [{ id: k.id + '_acolyte0', role: 'acolyte', i: 0, k: 0, seed: hashStr(k.id) * 7 + 11, nightOut: true }];
+    out.push(S);
+  }
+  return out;
+}
 // ================================================================== townsfolk
 const MALE = [['ניקיאס', 'Nikias'], ['תרון', 'Theron'], ['ליקוס', 'Lykos'], ['קליאס', 'Kallias'], ['דמוס', 'Demos'], ['אריסטון', 'Ariston'],
   ['קלאון', 'Kleon'], ['מנון', 'Menon'], ['טימון', 'Timon'], ['גלאוקוס', 'Glaukos'], ['יאסון', 'Iason'], ['נסטור', 'Nestor'], ['לינוס', 'Linos'],
@@ -1789,8 +1804,9 @@ const TITLE = {
   merchant: [' הסוחר', ' the Merchant', ' הסוחרת', ' the Merchant'], priest: [' הכוהן', ' the Priest', ' הכוהנת', ' the Priestess'],
   weaponsmith: [' מוכר הנשק', ' the Weaponsmith', ' מוכרת הנשק', ' the Weaponsmith'],
   armourer: [' השריונאי', ' the Armourer', ' השריונאית', ' the Armourer'], trader: [' הסוחר הנודד', ' the Trader', ' הסוחרת הנודדת', ' the Trader'],
+  acolyte: [' שומר המקדש', ' the Temple Keeper', ' שומרת המקדש', ' the Temple Keeper'],
 };
-const ROLE_COLOR = { elder: '#d8a84e', smith: '#e07a3a', fisher: '#5aa0dc', shepherd: '#a2c050', merchant: '#e0b048', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff', villager: '#cdbb98' };
+const ROLE_COLOR = { elder: '#d8a84e', smith: '#e07a3a', fisher: '#5aa0dc', shepherd: '#a2c050', merchant: '#e0b048', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff', villager: '#cdbb98', acolyte: '#f0d890' };
 // the four trades (see shops.js); their marks over the head share these colours. Towns keep all four, villages only
 // the priest and the weaponsmith. The first three keep their old order so their faces (the seeds) stay as they were
 export const SHOP_ROLES = new Set(['priest', 'weaponsmith', 'armourer', 'trader']);
@@ -1936,6 +1952,12 @@ const LINES = {
     ['זה? ישר מטרויה. כמעט.', 'This? Straight from Troy. Almost.'],
     ['המבצע של היום: שני כדים במחיר של שניים!', "Today's deal: two jars for the price of two!"],
   ],
+  acolyte: [
+    ['כל בוקר מטאטאים כאן את המדרגות. האלים אוהבים כניסה נקייה.', 'The steps are swept every morning. The gods like a clean doorway.'],
+    ['הכוהן בפנים, אם את צריכה כישורים. כאן בחוץ שומרים על האש.', 'The priest is inside, if you need skills. Out here we keep the fire.'],
+    ['עולי רגל מביאים סיפורים יותר ממנחות. גם זה טוב.', 'Pilgrims bring more stories than offerings. That is good too.'],
+    ['שבי רגע בצל העמודים. הדרך תחכה.', 'Sit a moment in the shade of the columns. The road will wait.'],
+  ],
   priest: [
     ['תשאירי קצת דבש במקדשון. האלים שמים לב לדברים קטנים.', 'Leave a little honey at the shrine. The gods notice small things.'],
     ['העשן עלה עקום הבוקר. משהו לא בסדר בעולם.', "The smoke rose crooked this morning. Something's wrong in the world."],
@@ -2007,10 +2029,14 @@ function planFolk(S) {
   for (let i = 0; i < Math.min(S.big === 3 ? 2 : 1, S.spots.stalls.length); i++) if (!S.home || i) roles.push('merchant');
   roles.push(...tradesOf(S));
   while (roles.length < n + 2) roles.push('villager');
+  // round 23 (Roy): every temple gets someone with a quest: a temple keeper on the steps (the priest is inside selling
+  // skills). Not Elaia's: its temple belongs to the story's opening (the tutorial priest). Added last, so every other
+  // villager keeps the seed, face and id it always had.
+  if (S.templeKeeper && !S.home) roles.push('acolyte');
   const count = {}, base = hashStr(S.id);
   S.folk = roles.map((role, k) => {
     const i = count[role] = (count[role] ?? -1) + 1;
-    return { id: S.id + '_' + role + i, role, i, k, seed: base * 7 + k * 131 + 11, nightOut: SHOP_ROLES.has(role) || role === 'fisher' || (role === 'villager' && i < 2) };
+    return { id: S.id + '_' + role + i, role, i, k, seed: base * 7 + k * 131 + 11, nightOut: SHOP_ROLES.has(role) || role === 'acolyte' || role === 'fisher' || (role === 'villager' && i < 2) };
   });
 }
 
@@ -2023,7 +2049,7 @@ class Townsfolk {
     let rig;
     if (f.role === 'elder') rig = makeElder(); else if (f.role === 'smith') rig = makeBlacksmith();
     else if (f.role === 'fisher') rig = makeFisherman(); else if (f.role === 'shepherd') rig = makeShepherd();
-    else if (f.role === 'priest') rig = makeTemplePriest(f.seed, tintOf(S));
+    else if (f.role === 'priest' || f.role === 'acolyte') rig = makeTemplePriest(f.seed, tintOf(S));
     else if (f.role === 'weaponsmith') rig = makeWeaponsmith(f.seed, tintOf(S));
     else if (f.role === 'armourer') rig = makeArmourer(f.seed, tintOf(S));
     else if (f.role === 'trader') rig = makeTrader(f.seed, tintOf(S));
@@ -2081,6 +2107,7 @@ class Townsfolk {
       case 'smith': return sp.forge;
       case 'merchant': return sp.stalls[npc.f.i]?.back;
       case 'priest': case 'weaponsmith': case 'armourer': case 'trader': return tradeSpot(npc.S, npc.role);
+      case 'acolyte': return npc.S.templeKeeper || sp.plaza[0];
       case 'fisher': return sp.shore || sp.plaza[1];
       case 'shepherd': return sp.out[npc.f.i % Math.max(1, sp.out.length)];
       default: return sp.doors.length ? sp.doors[npc.f.k % sp.doors.length] : sp.plaza[npc.f.k % Math.max(1, sp.plaza.length)];
@@ -2117,7 +2144,7 @@ class Townsfolk {
     if (role === 'smith' && sp.forge && r < .72 && stay(sp.forge, 'work', 10, 22)) return;
     if (role === 'merchant' && sp.stalls[npc.f.i] && r < .8 && stay(sp.stalls[npc.f.i].back, 'idle', 10, 24)) return;
     // the trades never leave their spot, day or night, so V always finds them in the same place
-    if (SHOP_ROLES.has(role)) { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, 'idle', 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
+    if (SHOP_ROLES.has(role) || role === 'acolyte') { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, 'idle', 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
     if (role === 'fisher' && sp.shore && r < .6 && stay(sp.shore, 'idle', 12, 26)) return;
     if (role === 'shepherd' && sp.out.length && r < .7 && stay(pickArr(sp.out), 'idle', 10, 20)) return;
     if (role === 'elder' && r < .5) { const s = sp.seats.find((q) => !q.occ); if (s && stay(s, 'sit', 18, 40)) return; }
@@ -2356,7 +2383,7 @@ export function registerPOIs(g) {
     if (F.paths.length || F.idle.length) crowds.add('farm_' + S.id, S.cx, S.cz, rOut, F.paths, Math.min(8, F.paths.length * 2), F.idle);
   }
   const tFarm1 = performance.now();
-  const folk = new Townsfolk(g, towns);
+  const folk = new Townsfolk(g, towns.concat(templeHouses(g)));
   const rivers = riverIndex();
   g.poiStats = { ms: Math.round(performance.now() - t0), towns: towns.length, features: FEATURES.length, sites: nSites, waystones: g.waystones.length, docks: g.docks.length, hamlets: hamlets.length, fields: nFields, msTowns: Math.round(tTowns), msFarm: Math.round(tFarm1 - tFarm0) };
   g.poiTowns = towns;
