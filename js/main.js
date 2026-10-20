@@ -946,10 +946,11 @@ function dialogCam(p) {
   else other = speakerRig(who);
   if (!other || other === p.rig || !other.root.parent) return null;
   if (who !== 'V' || !g.dlgPartner) g.dlgPartner = other;
-  const fresh = g.time - g.dlgT > 2 || g.dlgShot?.other !== other;
   g.dlgT = g.time;
   other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
   const d = Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z); if (d > 9 || d < .3) return null;
+  const L0 = g.dlgShot?.look, fresh = !L0 || g.dlgShot.other !== other || g.time - g.dlgT0 > 2 || Math.hypot(L0.x - (dcA.x + dcB.x) / 2, L0.z - (dcA.z + dcB.z) / 2) > 4; // (and not a shot left where they talked before)
+  g.dlgT0 = g.time;
   p.facing = Math.atan2(dcB.x - dcA.x, dcB.z - dcA.z);
   if (fresh) {
     const ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d, mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
@@ -1104,7 +1105,8 @@ function talkFrame(dt, dcOn) {
   // someone else in the shot mid-conversation (a giant answering V): a cut to the new shot, not a long swoop across
   const key = grp.length + (grp[0]?.root.id ?? 0) * 7 + (grp[1]?.root.id ?? 0) * 13, cut = TF.has && TF.w > .5 && key !== TF.key; TF.key = key;
   tfC.set(sx / grp.length, (y0 + y1) / 2, sz / grp.length);
-  if (!TF.has) { TF.c.copy(tfC); TF.has = true; } else TF.c.lerp(tfC, 1 - Math.exp(-dt * 6));
+  // (round 23, Roy: Philon's lines swung the camera back to his camp: a centre left from a talk far away is a cut, not a pan)
+  if (!TF.has || TF.c.distanceToSquared(tfC) > 36) { TF.c.copy(tfC); TF.has = true; } else TF.c.lerp(tfC, 1 - Math.exp(-dt * 6));
   // how far back the camera has to be for the group to clear the dialogue box (and the screen's sides)
   const E = g.cam.pos, D = Math.max(.5, E.distanceTo(TF.c)), tn = Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2));
   tfE.subVectors(TF.c, E).normalize(); const rx = -tfE.z, rz = tfE.x, rl = Math.hypot(rx, rz) || 1;
