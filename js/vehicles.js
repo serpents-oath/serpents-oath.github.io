@@ -1,6 +1,8 @@
 // Horses and boats. Wild herds graze by the roads; the first ride tames a horse (it rears and bucks, then it is yours).
 // Riding: walk / trot / canter / gallop from the stick and how long it is held; H whistles the horse over.
 // Boats wait at every dock; T boards, the stick steers, grounding in the shallows offers "Go ashore".
+// Round 23 (Roy): the boat V takes to the Island of No Return waits on that beach (boat_noreturn) and sails on to the Last
+// Island and back; the sea around her has dolphins, whales and sharks (sea.js, driven from update / prompt / board here).
 import * as THREE from './three.module.min.js';
 import { makeSteed, animateSteed, animateRig, armIK, mat } from './models.js';
 import { makeBoat, animateBoat } from './props.js';
@@ -8,6 +10,7 @@ import * as T from './terrain.js';
 import { TX } from './text.js';
 import { t } from './i18n.js';
 import { audio } from './audio.js';
+import { Sea } from './sea.js';
 
 const L = (he, en) => ({ he, en });
 const TXV = {
@@ -18,6 +21,8 @@ const TXV = {
   bought: L('הסוס שלך עכשיו. T כדי לעלות עליו, ו-H קורא לו מכל מקום.', 'The horse is yours now. T to mount, and H calls it from anywhere.'),
   boughtSwap: L('הסוס החדש שלך עכשיו. הקודם יצא לחופשי.', 'The new horse is yours now. The old one runs free.'),
   forSale: L('סוס למכירה: לשאול את הסוחר', 'Horse for sale: ask the trader'),
+  isleBoard: L('לעלות לסירה (דרומה: האי האחרון)', 'Board the boat (south: The Last Island)'),
+  isleSail: L('<b>האי האחרון</b> מחכה דרומה. היזהרי מכרישים ומלווייתנים בדרך.', '<b>The Last Island</b> lies to the south. Mind the sharks and whales on the way.'),
 };
 const PI = Math.PI, PI2 = PI * 2;
 const WALK = 2.2, TROT = 5, CANTER = 8.5, GALLOP = 14, SPRINT = 16.5; // m/s
@@ -237,10 +242,12 @@ export class Vehicles {
     this.mountT = 1; this.boardT = 1; this.from = new THREE.Vector3(); this.fromQ = new THREE.Quaternion();
     this.shore = null; this.shoreT = 0; this.wakeT = 0; this.loopK = -1; this.blockMsgT = 0; this.inRealm = false; this.restored = !saved;
     this.sales = new Map(); this.saleT = 0; // town traders' horses for sale, by trader
+    this.extra = []; this.isleB = null; // boats that wait away from any dock (addBoat), and the island's own (isleBoat)
     const sh = saved?.horse;
     if (sh && Number.isFinite(sh.x)) { this.horse = new Horse(this, { id: sh.id || 'mine', coat: sh.coat, x: sh.x, z: sh.z, heading: sh.heading, owned: true, roam: 5 }); this.horses.push(this.horse); }
     try { this.initHerds(); } catch (e) { console.warn('vehicles: herds', e); }
     try { this.initBoats(); } catch (e) { console.warn('vehicles: boats', e); }
+    try { this.sea = g.sea = new Sea(g, this); } catch (e) { console.warn('vehicles: sea', e); }
   }
 
   // ------------------------------------------------------------ setup
@@ -297,13 +304,64 @@ export class Vehicles {
       const a = d.ang ?? 0, fx = Math.sin(a), fz = Math.cos(a);
       let m = d.moor ? { x: d.moor.x, z: d.moor.z } : { x: d.x + fx * 4 + Math.cos(a) * 3, z: d.z + fz * 4 - Math.sin(a) * 3 };
       for (let k = 0; k < 20 && w.depthAt(m.x, m.z) < .9; k++) { m.x += fx * 2; m.z += fz * 2; }
-      const id = 'boat_' + (d.place || d.id || this.boats.length);
-      const b = { id, place: d.place, home: { x: m.x, z: m.z, heading: a }, pos: new THREE.Vector3(m.x, 0, m.z), heading: a, spd: 0, rudder: 0, yawRate: 0, model: null, beached: false, grounded: false, boat: true };
-      const s = sv.get(id);
-      if (s && Number.isFinite(s.x)) { b.pos.x = s.x; b.pos.z = s.z; b.heading = s.heading ?? a; b.beached = !!s.beached; }
-      b.pos.y = this.boatY(b);
-      this.boats.push(b);
+      this.boats.push(this.mkBoat({ id: 'boat_' + (d.place || d.id || this.boats.length), place: d.place, x: m.x, z: m.z, heading: a }, sv));
     }
+    for (const e of this.extra) this.boats.push(this.mkBoat(e, sv));
+    if (this.isleB) this.isleB = this.boats.find((b) => b.id === this.isleB.id) || null;
+  }
+  // a boat at its home spot (or where the save left it). spec: {id, place, x, z, heading, label?}
+  mkBoat(e, sv) {
+    const b = { id: e.id, place: e.place, home: { x: e.x, z: e.z, heading: e.heading }, pos: new THREE.Vector3(e.x, 0, e.z), heading: e.heading, spd: 0, rudder: 0, yawRate: 0, model: null, beached: !!e.beached, grounded: false, boat: true, label: e.label || null };
+    const s = sv?.get(e.id);
+    if (s && Number.isFinite(s.x)) { b.pos.x = s.x; b.pos.z = s.z; b.heading = s.heading ?? e.heading; b.beached = !!s.beached; }
+    b.pos.y = this.boatY(b);
+    return b;
+  }
+  // a boat that waits away from any dock (kept through initBoats; its place is saved like a dock boat's). Returns the boat.
+  addBoat(e) {
+    const have = this.boats.find((b) => b.id === e.id); if (have) return have;
+    this.extra.push(e);
+    const b = this.mkBoat(e, new Map((this.saved?.boats || []).map((x) => [x.id, x])));
+    this.boats.push(b); return b;
+  }
+  // put a boat back at its home spot (lost at sea: sea.js), unless she is in it
+  sendHome(b) {
+    if (!b || b === this.g.player?.boat) return;
+    b.pos.set(b.home.x, 0, b.home.z); b.heading = b.home.heading; b.beached = false; b.spd = 0; b.rudder = 0; b.pos.y = this.boatY(b);
+    if (b.model) { b.model.root.rotation.z = 0; this.placeBoat(b); }
+  }
+  // Round 23 (Roy): the small boat V takes to the Island of No Return. It waits drawn up at the water's edge below the gate out
+  // of the Underworld (the shore isle.js calls the gate, Isle.gate), a little to the side of the spot where she walks into
+  // the storm, bow to the open sea, so she can sail it south to the Last Island and back. id 'boat_noreturn'; story scenes
+  // stage it with g.vehicles.isleBoat() (its pos and heading; showBoat(b, true) builds its model; board / leaveBoat).
+  isleBoat() {
+    if (this.isleB) return this.isleB;
+    const g = this.g, w = g.world, pl = T.PLACES.noreturn; if (!pl || !Number.isFinite(pl.x)) return null;
+    const G = g.isle?.gate?.() || this.isleGate(); if (!G) return null;
+    const fx = Math.sin(G.face), fz = Math.cos(G.face), sx = fz, sz = -fx;
+    // beside her walk-in spot (its T prompt is 3.4 m wide), then out along the shore's normal to water that floats it
+    for (const side of [7, -7, 11, -11, 4, -4, 0]) {
+      let x = G.x + sx * side, z = G.z + sz * side, ok = false;
+      for (let k = 0; k < 60; k++) { if (w.depthAt(x, z) >= .4 && w.depthAt(x + fx * 3, z + fz * 3) >= .55) { ok = true; break; } x += fx * .5; z += fz * .5; }
+      if (!ok || Math.hypot(x - G.x, z - G.z) > 34) continue;
+      x += fx * 1.2; z += fz * 1.2; // the stern just off the sand
+      return (this.isleB = this.addBoat({ id: 'boat_noreturn', place: 'noreturn', x, z, heading: G.face, label: () => (g.story?.done?.has?.('c4_end') ? TXV.isleBoard : TX.board) })); // (the Last Island named once the story has)
+    }
+    return null;
+  }
+  // the same shore as isle.js Isle.gate(), for before the chapter has made g.isle: the nearest open sea from the gate
+  isleGate() {
+    const g = this.g, pl = T.PLACES.noreturn, base = g.portals?.exitTo || pl, off = (q, a, d) => ({ x: q.x + Math.sin(a) * d, z: q.z + Math.cos(a) * d });
+    const sea = (q) => T.waterLevelAt(q.x, q.z) === 0 && T.heightAt(q.x, q.z) < -.4;
+    let face = pl.seaDir ?? Math.atan2(pl.x - base.x, pl.z - base.z), best = null;
+    for (let i = 0; i < 36; i++) {
+      const a = i / 36 * PI2;
+      for (let d = 6; d < 320; d += 3) { if (sea(off(base, a, d))) { if (sea(off(base, a, d + 14)) && sea(off(base, a, d + 30)) && (!best || d < best.d)) best = { a, d }; break; } }
+    }
+    if (best) face = best.a;
+    let stand = off(base, face, best ? Math.max(4, best.d - 6) : 10);
+    for (let k = 0; k < 20 && T.heightAt(stand.x, stand.z) < .25; k++) stand = off(stand, face + PI, 1.5);
+    return { x: stand.x, z: stand.z, face };
   }
   boatY(b) { const w = this.g.world, wl = w.waterLevel(b.pos.x, b.pos.z); return wl ?? w.ground(b.pos.x, b.pos.z) + .15; }
   showBoat(b, on) {
@@ -318,6 +376,13 @@ export class Vehicles {
   update(dt) {
     const g = this.g, p = g.player; if (!p || !p.rig) return;
     this.updateSales(dt);
+    if (!this.isleB && g.portals && !(this.isleTry > 3)) { this.isleTry = (this.isleTry || 0) + 1; try { this.isleBoat(); } catch (e) { console.warn('vehicles: island boat', e); } }
+    // the island's boat on the maps once chapter 4 is over (F1 draws g.mapPins): the way to the Last Island starts there
+    if (this.isleB && g.mapPins && (this.pinT = (this.pinT || 0) - dt) <= 0) {
+      this.pinT = 1; const B = this.isleB, on = !!g.story?.done?.has?.('c4_end') && B !== p.boat && !g.world.realm;
+      if (on) g.mapPins.set('isleBoat', { x: B.pos.x, z: B.pos.z, kind: 'boat', name: t(L('הסירה שלך', 'Your boat')) }); else g.mapPins.delete('isleBoat');
+    }
+    try { this.sea?.update(dt); } catch (e) { console.warn('sea', e); this.seaErr = (this.seaErr || 0) + 1; if (this.seaErr > 3) this.sea = null; } // the sea must never stop the game
     const realm = !!g.world.realm;
     if (realm !== this.inRealm) {
       this.inRealm = realm;
@@ -558,13 +623,16 @@ export class Vehicles {
     }
     return best;
   }
-  findShore(b) {
+  // where she can step out: dry land close by, else (round 23: the long flat beaches of the islands, where the boat grounds
+  // far out) water shallow enough to wade ashore from
+  findShore(b) { return this.shoreAt(b, .08, 9.5) || (b.grounded || b.spd < .5 ? this.shoreAt(b, .5, 9.5) : null); }
+  shoreAt(b, maxD, maxR) {
     const w = this.g.world;
-    for (let r = 2; r <= 9.5; r += 1.5) {
+    for (let r = 2; r <= maxR; r += 1.5) {
       let best = null, bs = Infinity;
       for (let k = 0; k < 16; k++) {
         const a = k / 16 * PI2, x = b.pos.x + Math.sin(a) * r, z = b.pos.z + Math.cos(a) * r;
-        if (w.depthAt(x, z) > .08 || !w.inBounds(x, z)) continue;
+        if (w.depthAt(x, z) > maxD || !w.inBounds(x, z)) continue;
         const h = w.ground(x, z); if (h - b.pos.y > 2.5) continue; // not up a cliff
         const s = Math.abs(wrap(a - b.heading)); // prefer ahead of the bow
         if (s < bs) { bs = s; best = { x, z }; }
@@ -581,6 +649,9 @@ export class Vehicles {
     p.boat = b; b.beached = false; b.rudder = 0; b.spd = 0; this.shore = null; this.shoreT = 0;
     p.atk = -1; p.roll = -1; p.block = false;
     if (!quiet) sfx('board', 1);
+    // the island's boat, once chapter 4 is over: which way the Last Island lies (once)
+    if (b === this.isleB && !quiet && !this.sea?.overboard && this.g.story?.done?.has?.('c4_end') && !this.g.flags.seaIsleHint) { this.g.flags.seaIsleHint = 1; say(this.g, TXV.isleSail, 6000); }
+    this.sea?.onBoard(b);
   }
   disembark() { const p = this.g.player; if (p?.boat && this.shore) this.leaveBoat(false, this.shore); }
   leaveBoat(force, spot) {
@@ -615,15 +686,22 @@ export class Vehicles {
     if (b.spd > 0) {
       const fx = Math.sin(b.heading), fz = Math.cos(b.heading), step = b.spd * dt;
       const nx = b.pos.x + fx * step, nz = b.pos.z + fz * step;
-      const bow0 = w.depthAt(b.pos.x + fx * 2.3, b.pos.z + fz * 2.3), bow1 = w.depthAt(nx + fx * 2.3, nz + fz * 2.3);
+      // shallow water ahead that is not getting deeper grounds her. Measured a metre ahead of the bow, not one frame's step: from
+      // a standstill that step is a few millimetres, too little for a gentle beach to show any slope, and a boat drawn up on the
+      // sand (round 23: the island's boat) could never put out to sea
+      const bow0 = w.depthAt(b.pos.x + fx * 2.3, b.pos.z + fz * 2.3), bow1 = w.depthAt(b.pos.x + fx * 3.3, b.pos.z + fz * 3.3);
       const msg = g.seaBlocked?.(nx, nz);
       if (msg) {
         b.pos.x -= fx * 2.5; b.pos.z -= fz * 2.5; b.spd = 0;
         if (this.blockMsgT <= 0) { say(g, msg, 3500); this.blockMsgT = 4; }
-      } else if (!w.inBounds(nx, nz) || (bow1 < .6 && bow1 <= bow0 + .002)) {
+      } else if (!w.inBounds(nx, nz) || (bow1 < .6 && bow1 <= bow0 + .004)) {
         if (b.spd > 4) { g.shake?.(.2); sfx('splash', .8); }
         b.spd = 0; b.grounded = true;
-      } else { b.pos.x = nx; b.pos.z = nz; b.grounded = false; w.resolve(b.pos, 1.1); }
+      } else {
+        const ox = b.pos.x, oz = b.pos.z; b.pos.x = nx; b.pos.z = nz; b.grounded = false;
+        // a rock or a pier in the way stops the boat (round 23: it used to keep its full speed, pressed against it for good)
+        if (w.resolve(b.pos, 1.1) && Math.hypot(b.pos.x - ox, b.pos.z - oz) < step * .5) { if (b.spd > 5) { g.shake?.(.15); sfx('splash', .6); } b.spd *= Math.pow(.02, dt); }
+      }
     }
     b.pos.y = this.boatY(b);
     const m = b.model;
@@ -677,8 +755,9 @@ export class Vehicles {
     if (p.busy?.()) return null;
     const hs = this.nearHorse(p.pos.x, p.pos.z, 2.2);
     if (hs) return { label: TX.mount, use: () => this.mount(hs) };
-    const b = this.nearBoat(p.pos.x, p.pos.z, 2.8);
-    if (b) return { label: TX.board, use: () => this.board(b) };
+    const ob = this.sea?.overboard; // in the water beside her own boat (a shark threw her out): a wider reach, its own words
+    const b = ob && ob.model?.root.parent && axisDist(p.pos.x, p.pos.z, ob.pos.x, ob.pos.z, ob.heading, 2.1) < 3.8 ? ob : this.nearBoat(p.pos.x, p.pos.z, 2.8);
+    if (b) return { label: this.sea?.climbLabel(b) || b.label || TX.board, use: () => this.board(b) };
     return null;
   }
 
@@ -788,7 +867,7 @@ export class Vehicles {
     return {
       horse: hs ? { id: hs.id, coat: hs.coat, x: r1(hs.pos.x), z: r1(hs.pos.z), heading: r1(hs.heading) } : null,
       riding: !!(p?.mounted && p.mounted === hs),
-      aboard: p?.boat?.id || null,
+      aboard: p?.boat?.id || this.sea?.overboard?.id || null, // (thrown out by a shark: a reload puts her back in it)
       boats: this.boats.filter((b) => Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z) > 2 || Math.abs(wrap(b.heading - b.home.heading)) > .2)
         .map((b) => ({ id: b.id, x: r1(b.pos.x), z: r1(b.pos.z), heading: r1(b.heading), beached: !!b.beached })),
     };
