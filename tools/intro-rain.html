@@ -1,0 +1,31 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Rain viewer (intro)</title>
+<style>html,body{margin:0;background:#cdbf9c}#view{display:block;image-rendering:pixelated}#grid{display:flex;gap:6px;padding:6px}#grid canvas{image-rendering:pixelated;border:2px solid #3a2a1a;background:#d8cba8}#pc{display:none}</style></head>
+<body><canvas id="view"></canvas><div id="grid"></div><canvas id="pc"></canvas>
+<script type="module">
+// Round 23 intro: Rain with his long hair, fisherman and god, from the front, side, back and three-quarter, at close
+// range (?dist=) and as the dialogue portrait. ?dark=1 lights the row like the Olympus hall (cold fill, one ember below).
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as M from '../js/models.js';
+const P = new URLSearchParams(location.search), dark = !!P.get('dark');
+const scene = new THREE.Scene(); scene.background = new THREE.Color(dark ? '#05060c' : '#cdbf9c');
+const hemi = new THREE.HemisphereLight(dark ? '#3a4a80' : '#ffe6c4', dark ? '#0a0810' : '#6a5a48', dark ? .35 : 1.05); hemi.layers.enable(1); scene.add(hemi);
+const sun = new THREE.DirectionalLight(dark ? '#7a90d0' : '#fff0d0', dark ? .25 : 1.25); sun.position.set(-10, 18, 6); sun.layers.enable(1); scene.add(sun);
+const key = new THREE.DirectionalLight('#fff1dc', 1.3); key.layers.set(1); scene.add(key, key.target);
+const faces = [0, Math.PI / 2, Math.PI, Math.PI / 4];
+const rigs = [];
+['n', 'g'].forEach((k, row) => faces.forEach((f, i) => { const r = M.makeRain(k === 'g' ? { god: true } : {}); r.root.position.set((row * 4 + i - 3.5) * 1.1, 0, 0); r.root.rotation.y = f; scene.add(r.root); rigs.push(r);
+  if (dark) { const l = new THREE.PointLight('#ff8a3a', 3, 4, 1.6); l.position.set((row * 4 + i - 3.5) * 1.1, .9, .6); scene.add(l); } }));
+for (let i = 0; i < 60; i++) for (const r of rigs) M.animateRig(r, 1 / 60, { moving: P.get('walk') === '1' });
+const canvas = document.getElementById('view'), R = createRenderer(canvas, { fixed: [640, 360] }); canvas.style.width = '1280px'; canvas.style.height = '720px';
+R.camera.position.set(0, 1.6, +(P.get('dist') || 8)); R.camera.lookAt(0, 1, 0); R.render(scene);
+const pc = document.getElementById('pc'), RP = createRenderer(pc, { fixed: [56, 56], alpha: true, shadows: false, fov: 7.5, outlinePx: 1 }); RP.camera.layers.set(1);
+const pv = new THREE.Vector3(), pq = new THREE.Quaternion(), pd = new THREE.Vector3();
+for (const r of [rigs[0], rigs[4]]) { r.root.rotation.y = 0; r.root.traverse((o) => o.layers.enable(1)); scene.updateMatrixWorld(true);
+  r.head.getWorldPosition(pv); pv.y += .2; r.root.getWorldQuaternion(pq); pd.set(-.45, .1, 1).normalize().applyQuaternion(pq);
+  RP.camera.position.copy(pv).addScaledVector(pd, 7); RP.camera.lookAt(pv.x, pv.y - .06, pv.z); key.position.copy(RP.camera.position).add(pd.set(-2, 3, 0)); key.target.position.copy(pv);
+  const bg = scene.background; scene.background = null; RP.render(scene); scene.background = bg; r.root.traverse((o) => o.layers.disable(1));
+  const c = document.createElement('canvas'); c.width = c.height = 224; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(pc, 0, 0, 224, 224); document.getElementById('grid').append(c); }
+window.done = true;
+</script></body></html>

@@ -1134,10 +1134,20 @@ export function setOutfit(r, kind) {
 const spx = (kind, col, o) => PXART ? { ...o, material: C.storyTex(kind, col) } : o;
 const sdress = (m, kind, col, t) => { if (PXART && m) { m.material = C.storyTex(kind, col); if (t) m.rotation.y += Math.PI; } return m; };
 const rigPart = (p, f) => p.children.find((o) => o.isMesh && f(o.geometry.parameters || {})); // one of humanoid()'s own parts
+// round 23 (Roy: "give him long hair, so he's a little easier to recognise"): his curls grow out into a dark mane past
+// the shoulders, side locks framing the face and a heavy fall down his back, the same in the fisherman's clothes and
+// the gods'. It is the one shape that reads in silhouette (the dark Olympus hall of the opening leans on it)
+function rainHair(r, col) {
+  C.locks(r, col, .6, 3, true); // the side locks framing his face, to the shoulders
+  const b = C.longHair(r, col, .6, 1.02, { front: false }); b.position.z -= .02; // the fall down his back, to the shoulder blades
+  for (const [x, l] of [[-.1, .2], [0, .26], [.1, .2]]) { const t = tcyl(r.head, .06, .015, l, col, x, -.1 - .3 - l / 2 + .04, -.15, 5, C.kx('locks', col)); t.rotation.z = -x * .8; } // its ends, in locks
+  for (const sx of [-1, 1]) { const l = tcyl(r.head, .055, .03, .42, col, sx * .2, -.06, -.06, 5, C.kx('locks', col)); l.rotation.z = sx * .16; l.rotation.x = .12; } // a lock over each shoulder
+}
 export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cream chiton with a sea-blue border and mantle
   const SK = '#d9a47e', HAIR = '#2c1d14', CH = '#e8dfc8', SEA = '#2f6f9a';
   const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 });
   C.curls(r, HAIR, { n: 9, s: .062, h: .8 });
+  rainHair(r, HAIR);
   C.beard(r, '#3b281b', .07, .95);
   // round 22 (Roy): at the very start he stands on Olympus in the clothes of the gods. The same face and curls, but a
   // long white chiton to the ankles with a gold hem and a sea-blue key, a deep sea-blue himation bordered in gold, a gold

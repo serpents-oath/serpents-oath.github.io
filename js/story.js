@@ -11,6 +11,7 @@ import { makeCharon, makeHades, makeFerryBoat, charonWork, torus, wreath, sash, 
 import { ETYPES } from './entities.js';
 import * as P from './props.js';
 import { islandChapter } from './isle.js';
+import { olympusOpening } from './opening.js';
 import { SKILLS } from './weapons.js';
 import { tutStart, tutLeft, tutDone, tutApply, tutHold, tutRoleLeft } from './shops.js';
 
@@ -785,6 +786,8 @@ function glyphRing(g, pos, y) {
   return { grp, light };
 }
 // ---------------------------------------------------------------- Olympus (round 22, Roy)
+// (round 23: the game no longer opens on this terrace; opening.js has the night reveal and the dark hall. The set below
+// stays for the unused coda.)
 // The very first shot of the game: Rain, in the clothes of the gods, on a marble terrace above the clouds with all of
 // Olympus across from him, drawing a golden thread down out of the sky and twisting it into a ring. Nobody says what it
 // is; the end of the story does (his thread tied to hers: olympusCoda). The terrace hangs high over Elaia, off to one
@@ -864,51 +867,37 @@ function goldThread(st, to) {
   const n = tube.geometry.index.count; tube.geometry.setDrawRange(0, 0); st.root.parent.add(tube);
   return { tube, set(k) { tube.geometry.setDrawRange(0, Math.floor(n * Math.min(1, k) / 3) * 3); }, cut(k) { const s = Math.floor(n * Math.min(1, k) / 3) * 3; tube.geometry.setDrawRange(s, n - s); }, kill() { tube.removeFromParent(); tube.geometry.dispose(); } };
 }
-async function olympusVision(S, g, ST) {
-  const p = g.player, st = olympusStage(g, ST, true), r = st.rain, sky = g.world.sky, h0 = sky.hour;
-  sky.hour = 6.1; // a gold dawn light on the marble
-  p.rig.root.visible = false;
-  const shot = (a, b, k) => { S.camTo(st.loc(...a), st.loc(...b), k); if (!k) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); } };
-  // from behind and above his shoulder, out over the clouds to the mountain
-  shot([-2.6, 2.7, -5.4], [3.5, 7, 40], 0); g.cam.k = .35;
-  S.camTo(st.loc(-1.9, 2.5, -4.1), st.loc(3, 7.4, 40), .35);
-  await g.fade(0, 1.6);
-  await S.wait(1.6);
-  // he lifts his hands, and a thread of light comes down to them
-  const hand = V3(), tgtL = V3(), tgtR = V3(); let up = 0, want = 1, close = 0;
-  const tick0 = r.tick; r.tick = (rr, dt, s) => {
-    tick0?.(rr, dt, s); up += (want - up) * Math.min(1, dt * 2.5);
-    const ch = rr.torso.getWorldPosition(V3()), f = st.dir, side = f + Math.PI / 2, lift = .55 + .5 * (1 - close), sp = .28 * (1 - close) + .07;
-    tgtL.set(ch.x + Math.sin(f) * .5 + Math.sin(side) * sp, ch.y + lift, ch.z + Math.cos(f) * .5 + Math.cos(side) * sp);
-    tgtR.set(ch.x + Math.sin(f) * .5 - Math.sin(side) * sp, ch.y + lift, ch.z + Math.cos(f) * .5 - Math.cos(side) * sp);
-    poseReach(rr, 'L', tgtL, up); poseReach(rr, 'R', tgtR, up);
-    hand.lerpVectors(tgtL, tgtR, .5);
-  };
-  await S.wait(1.2);
-  const th = goldThread(st, st.loc(0, 2.1, 3.1)); S.sfx('thread');
-  for (let k = 0; k <= 1; k += .04) { th.set(k); await S.wait(.05); }
-  S.fx(hand.clone(), 24, { colors: ['#fff2b0', '#ffd86a', '#ffffff'], speed: 2.2, life: .9, gravity: -1, size: .12 });
-  // a closer, lower shot from his side: the thread winds down into a ring between his palms
-  shot([4.2, 2.4, 6.4], [0, 1.9, 2.4], 1.4);
-  await S.wait(1.2);
-  const ring = torus(st.root.parent, .15, .03, '#ffe07a', 0, 0, 0, { basic: true, noShadow: true }); ring.position.copy(hand); ring.scale.setScalar(.01);
-  let rk = 0; S.every((dt) => { rk = Math.min(1, rk + dt * .8); ring.position.copy(hand); ring.rotation.y += dt * 3; ring.scale.setScalar(.01 + rk); th.cut(rk); return rk < 1 && ring.parent != null; });
-  S.sfx('magic'); await S.wait(1.4);
-  close = 1; S.flash(.35, '#ffe9b0'); th.kill();
-  await S.wait(.6); ring.removeFromParent(); want = 0;
-  await S.wait(.7);
-  // and he looks down through the clouds, toward the mortal world, and says it to nobody there
-  await S.say('rain', L('אם זה המחיר, אני משלם אותו.', "If that's the price, I'll pay it."));
-  await S.wait(.4);
-  await g.fade(1, 1.4);
-  r.tick = tick0; st.kill(); sky.hour = h0; p.rig.root.visible = true;
-}
-
 // round 22: first-time hints go through the tip UI when it is there (once per key; Settings can turn tips off), else a toast
 const hint = (S, key, text, ms) => { const ui = window.__g?.ui; return ui?.tip ? ui.tip(key, text) : S.toast(text, ms); };
 function combatToast(S) {
   if (S.isTouch()) hint(S, 'combat', L('<b>מכה</b> לתקיפה (3 ברצף = קומבו) · <b>מגן</b> חוסם · <b>גלגול</b> מתחמק', '<b>ATK</b> hits (3 = combo). <b>SHIELD</b> blocks. <b>ROLL</b> dodges.'), 7000);
   else hint(S, 'combat', L(`קליק שמאלי מכה (3 ברצף = קומבו) · קליק ימני חוסם · ${kb('Space')} גלגול`, `Left click strikes (3 = combo). Right click blocks. ${kb('Space')} rolls.`), 7000);
+}
+
+// round 23 (Roy): the first look at V and Rain is the two of them busy in their yard. Rain mends a tear in his net on the
+// rack (both hands at it, the needle going in and out), V waters the potted olive from a clay jug, a few drops at a time.
+// stop(): both leave off and stand; she sets the jug down by the pot (it stays there until clear(), after the washing)
+function yardChores(S, g, rain, { net, olive, gy, F }) {
+  const vr = g.player.rig, rr = rain.rig, along = F; // (the net's face runs along the yard, toward the sea)
+  const jug = new THREE.Group(); vr.handR.add(jug); jug.position.set(0, -.08, .05);
+  ball(jug, .14, '#b0643a', 0, -.1, 0, 1).scale.set(1, 1.15, 1); tcyl(jug, .045, .07, .13, '#9a5430', 0, .08, 0, 6); tcyl(jug, .07, .055, .04, '#9a5430', 0, .16, 0, 6);
+  box(jug, .03, .16, .04, '#8a4a28', 0, .0, -.14, { noShadow: true }); // its handle
+  let k = 1, t = 0, drip = 0; const a = V3(), b = V3(), pour = V3(), jp = V3();
+  const n0 = off(net, along, -.22), n1 = off(net, along, .22), toV = angOf(olive, g.player.pos);
+  const tickR = rr.tick, tickV = vr.tick;
+  rr.tick = (r, dt, st) => { tickR?.(r, dt, st); if (k <= .001) return; t += dt;
+    a.set(n0.x, gy + 1.12 + Math.sin(t * 1.3) * .05, n0.z); b.set(n1.x, gy + 1.05, n1.z); // one hand holds the mesh, the other works the needle through it
+    poseReach(r, 'L', a, k); poseReach(r, 'R', b, k, { stroke: .05, t: t * 1.4 }); r.head.rotation.x += (.3 - r.head.rotation.x) * Math.min(1, dt * 4) * k; };
+  vr.tick = (r, dt, st) => { tickV?.(r, dt, st); if (k <= .001) return;
+    const q = off(olive, toV, .2); pour.set(q.x, gy + .82 + Math.sin(t * 2.1) * .03, q.z); poseReach(r, 'R', pour, k, { crouch: .3 });
+    if ((drip -= dt) < 0 && k > .9) { drip = .28; jug.getWorldPosition(jp); jp.y -= .05; S.fx(jp, 2, { colors: ['#9fd0ff', '#e0f4ff'], speed: .3, life: .45, gravity: 7, size: .04 }); } };
+  const done = { set: false };
+  return {
+    stop() { const u = { fn: (dt) => { k = Math.max(0, k - dt * 2.5); if (k > 0) return true; rr.tick = tickR; vr.tick = tickV; return false; } }; g.updaters.push(u);
+      // the jug goes down on the paving by the pot
+      const at = off(olive, toV + .9, .55); jug.removeFromParent(); jug.position.set(at.x, gy + .26, at.z); jug.rotation.set(0, 0, 0); g.scene.add(jug); done.set = true; },
+    clear() { if (!done.set) { rr.tick = tickR; vr.tick = tickV; } jug.removeFromParent(); },
+  };
 }
 
 // ================================================================ the story
@@ -1024,7 +1013,7 @@ export class Story {
     sky.hour = 18.6; sky.frozen = true; // a late summer evening, the golden hour (the light drains fast once the stars go)
     g.teleport(ST.vAt.x, ST.vAt.z);
     S.setCutscene(true); g.fadeV = g.fadeTarget = 1;
-    await olympusVision(S, g, ST); // (the town streams in below while it plays)
+    await olympusOpening(S, g, ST); // round 23 (Roy): clouds part on Olympus at night, then him in the dark (opening.js; the town streams in below while it plays)
     await S.until(() => ST.refs.lanterns && ST.refs.door);
     const gy = W.ground(ST.home.x, ST.home.z), R = ST.refs, F = ST.sea, yd = ST.yd;
     S.setCutscene(true);
@@ -1033,15 +1022,17 @@ export class Story {
     g.flags.story_lamps = 7; g.flags.story_wash = 0;
     for (const l of R.lanterns) if (!l.on) { setLantern(l, true); l.on = true; l.extra = true; sky.addLamp(l.light); }
     R.wash.forEach((w, i) => { w.visible = false; R.basket[i].visible = true; });
-    // they start in the little court behind their front door (R.door is .9 out from the wall face; the wall is .3 thick),
-    // one behind the other on the door's line, and step out once the camera has come down to the yard
-    const inV = off(R.door, F + Math.PI, 1.95), inR = off(R.door, F + Math.PI, 2.65);
-    g.teleport(inV.x, inV.z); g.player.facing = F;
-    const rain = S.npc('rain', makeRain(), inR, F);
+    // round 23 (Roy: "when we first see V and Rain, they're already outside the house, busy with something out there"):
+    // the camera comes down on the two of them at work in the yard, Rain mending his net at the rack and V watering the
+    // olive, a few steps apart; then the talk, then the washing
+    const net = yd(-4.3, 1.2), olive = yd(-4.1, 3.7), atR = yd(-3.62, 1.05), atV = yd(-3.95, 2.85);
+    g.teleport(atV.x, atV.z); g.player.facing = angOf(atV, olive);
+    const rain = S.npc('rain', makeRain(), atR, angOf(atR, net));
     setOutfit(g.player.rig, 'home'); // an ordinary evening: no armour, no weapon
+    const chores = yardChores(S, g, rain, { net, olive, gy, F });
     this.setGoal(ST.home, L('הבית', 'Home'), L('פרולוג', 'Prologue'));
     // the story opens high over Elaia, and comes down to their yard
-    const city = g.poiTowns?.find((q) => q.id === 'elaia'), dv = off(R.door, F, 2);
+    const city = g.poiTowns?.find((q) => q.id === 'elaia'), dv = off(R.door, F, 2), atWork = { x: (atR.x + atV.x) / 2, z: (atR.z + atV.z) / 2 };
     if (city) {
       g.cam.mode = 'manual'; g.cam.pos.set(city.cx + 30, gy + 85, city.cz + 95); g.cam.look.set(city.cx, gy, city.cz);
       S.camTo(g.cam.pos.clone(), g.cam.look.clone(), 1);
@@ -1051,7 +1042,7 @@ export class Story {
     // clear the ridge: from under the roof the tiles hide the door). Round 20 (Roy): one glide instead of two hops, eased
     // at both ends, the place on a curve over the roofs and the look panning across to their door on the same clock,
     // 15% longer than the hops took (2.4 s + 2.4 s), and it sets off under the last caption instead of after it
-    const yc = off(off(dv, F, 9), F + Math.PI / 2, 3.5), YARD = S.V3(yc.x, gy + 8.5, yc.z), DOOR = S.V3(dv.x, gy + 1, dv.z);
+    const yc = off(off(dv, F, 9), F + Math.PI / 2, 3.5), YARD = S.V3(yc.x, gy + 8.5, yc.z), DOOR = S.V3(atWork.x, gy + .9, atWork.z); // (round 23: the glide ends on the two of them at work)
     let glide = null;
     const goDown = () => {
       if (glide || !city) return;
@@ -1077,23 +1068,16 @@ export class Story {
     goDown(); // (in case the captions were skipped past)
     if (glide) await glide;
     else { S.camTo(YARD, DOOR, 50); await S.wait(.2); }
-    // the door swings in on a dark doorway, and out they come one after the other along its line (clear of the jambs),
-    // then side by side to the middle of the yard; the door shuts behind them
-    const dw = new THREE.Group(); place(dw, off(R.door, F + Math.PI, .9), R.door.y, F); g.scene.add(dw);
-    box(dw, .97, 2.02, .09, '#140e0b', 0, 1.01, .045, { noShadow: true });
-    S.sfx('door_house', { open: true });
-    await S.wait(.3);
-    const out = (who, d, to, sp) => S.walk(who, off(R.door, F, d), sp).then(() => S.walk(who, to, sp));
-    const vOut = out(g.player, .35, ST.vAt, 1.6);
-    await S.wait(.55);
-    await out(rain, .05, ST.rainAt, 1.5); await vOut;
-    dw.removeFromParent(); S.sfx('door_house', { open: false });
+    // a moment of the two of them at it, then he looks up from the net, and she from the olive
+    await S.wait(2.2);
+    chores.stop();
+    await S.wait(.5);
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
     // the yard shot settles on the two of them, framed high so the dialogue box leaves them in the clear
-    const mid = { x: (ST.vAt.x + ST.rainAt.x) / 2, z: (ST.vAt.z + ST.rainAt.z) / 2 };
+    const mid = { x: (atV.x + atR.x) / 2, z: (atV.z + atR.z) / 2 };
     S.camTo(S.V3(yc.x, gy + 8, yc.z), S.V3(mid.x, gy - .1, mid.z), 2);
     await S.wait(.5);
-    await S.talk([ // held on the yard shot: the two of them in the middle of it, the house behind
+    await S.talk([ // held on the yard shot: the two of them by the wall, the house beside them
       ['rain', L('שומעת את הים? כמו אל זקן שנוחר.', 'Hear the sea? Like an old god snoring.')],
       ['V', L('אתה אומר את זה כל ערב.', 'You say that every evening.')],
       ['rain', L('וכל ערב זה נכון. אני אחזיק לך את הסל.', "And every evening it's true. I'll hold the basket.")],
@@ -1139,7 +1123,7 @@ export class Story {
       });
       await busy;
     }));
-    S.objective(null);
+    S.objective(null); chores.clear();
     await S.wait(.5);
     S.setCutscene(true);
     await S.walk(g.player, off(rain.pos, angOf(rain.pos, g.player.pos), 1.15), 2.2);
