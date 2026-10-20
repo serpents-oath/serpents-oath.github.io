@@ -1118,8 +1118,13 @@ export class Story {
       await S.interact({ x: q.x, y: W.ground(q.x, q.z) + 1.2, z: q.z }, HANG[i], 2.2, .9);
       busy = busy.then(async () => {
         await hang(i);
-        if (hung === 1) await S.say('rain', L('היא תלויה הפוך.', "It's upside down."));
-        if (hung === 2) await S.say('V', L('היא לא. תחזיק את הסל.', "It's not. Hold the basket."));
+        // round 24 (Roy, camera glitch): these two quips are said in the follow shot, which used to swoop 18 m down to a talk
+        // shot (through the neighbour's roof) and back: walkTalk keeps the camera where it is for them
+        g.walkTalk = true;
+        try {
+          if (hung === 1) await S.say('rain', L('היא תלויה הפוך.', "It's upside down."));
+          if (hung === 2) await S.say('V', L('היא לא. תחזיק את הסל.', "It's not. Hold the basket."));
+        } finally { g.walkTalk = false; }
       });
       await busy;
     }));
@@ -1128,6 +1133,10 @@ export class Story {
     S.setCutscene(true);
     await S.walk(g.player, off(rain.pos, angOf(rain.pos, g.player.pos), 1.15), 2.2);
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
+    { // round 24 (Roy, camera glitch): glide to the yard two-shot first, rather than letting the talk shot swoop 20 m down from the follow camera
+      const m2 = { x: (rain.pos.x + g.player.pos.x) / 2, z: (rain.pos.z + g.player.pos.z) / 2 };
+      S.camTo(S.V3(yc.x, gy + 8, yc.z), S.V3(m2.x, gy - .1, m2.z), 2.2); await S.wait(1.2);
+    }
     await S.talk([
       ['rain', L('אני קופץ לשוק לפני שסוגרים. צריכה משהו?', "I'm popping to the market before it closes. Need anything?")],
       ['V', L('לחם. ובלי דגים הפעם.', 'Bread. And no fish this time.')],
@@ -1279,7 +1288,7 @@ export class Story {
         const v = wp(g.player.rig.torso, .3); poseReach(r, wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v) ? 'L' : 'R', v, hw.push);
         r.torso.rotation.x += .3 * hw.push;
       }
-      if (hw.hair > .01) { poseReach(r, 'R', wp(rain.rig.head, .1), hw.hair); r.torso.rotation.x += .2 * hw.hair; } // his fist in Rain's hair, behind him
+      if (hw.hair > .01) { poseReach(r, 'R', wp(rain.rig.head, .1), hw.hair); r.torso.rotation.x -= .06 * hw.hair; r.head && (r.head.rotation.x -= .1 * hw.hair); } // his fist in Rain's hair at his hip, behind him; he stands tall (round 24, Roy)
       if (hw.kn < .01) return;
       const [a, b] = shoulders();
       if (H.kn > .75) twoHands(r, a, b, hw.kn);
@@ -1423,14 +1432,14 @@ export class Story {
     }
     dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
     // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
-    const grabAt = off(fling, fdir, Lb + .6);
+    const phiUp = Math.asin(Math.min(.9, 1.0 / Lb)), grabAt = off(fling, fdir, Lb * Math.cos(phiUp) + .45);
     await S.walk(kn, grabAt, 2.6);
     S.face(kn, dragTo); H.hair = 1;
     await S.wait(.25);
     S.sfx('crack'); S.shake(.4); S.sfx('v_hurt', { pitch: .7 });
     {
       let t = 0; // his head comes up off the stones in the fist
-      await S.until(() => { t = Math.min(.35, t + 1 / 60); roye.phi = .06 + (Math.asin(Math.min(.9, .78 / Lb)) - .06) * t / .35; return t >= .35; });
+      await S.until(() => { t = Math.min(.35, t + 1 / 60); roye.phi = .06 + (phiUp - .06) * t / .35; return t >= .35; });
     }
     await S.say('V', L('לא!', 'No!'));
     // the drag: he walks back to the car, Rain behind him on his back, feet scraping, both hands at the fist, twisting
@@ -1441,7 +1450,7 @@ export class Story {
       if (d < .12) { kn.dragging = false; kn.anim.moving = false; return false; }
       kn.pos.x += Math.sin(a) * st; kn.pos.z += Math.cos(a) * st; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
       kn.facing = kn.rig.root.rotation.y = a; kn.anim.moving = true; kn.anim.speed = .45;
-      const hand = off(kn.pos, a + Math.PI, .6), c = Lb * Math.cos(roye.phi);
+      const hand = off(kn.pos, a + Math.PI, .45), c = Lb * Math.cos(roye.phi);
       roye.dir = a; roye.at.x = hand.x - Math.sin(a) * c + Math.sin(ct * 6) * .05; roye.at.z = hand.z - Math.cos(a) * c;
       if (Math.random() < dt * 6) S.fx(V3(roye.at.x, W.ground(roye.at.x, roye.at.z) + .1, roye.at.z), 2, { colors: ['#6a5a4a', '#8a7a64'], speed: 1, life: .5, gravity: 4 });
       // weighted to the two of them (Val stays at the edge of the frame), from a little behind them so the team isn't in the way
