@@ -219,7 +219,7 @@ export const WEAPONS = Object.fromEntries([
     { he: 'קלשון קצר מארד ירוק מהמקדש של פוסידון באי, קל מספיק ליד אחת, ולצידו מגן צדפה. המים עוד זוכרים אותו: הגל של פוסידון יוצא ממנו כמו מבית.', en: "A short trident of green bronze from Poseidon's temple on the island, light enough for one hand, carried with a scallop shield. The water still remembers it: Poseidon's wave rises from it as if coming home." },
     { he: 'מתנה מהמקדש של פוסידון', en: "A gift from Poseidon's temple" }),
   // ---- round 22 (Roy): the black dragon's set (with dragon_plate and dragon_wings in GEAR): the strongest pair of blades
-  W('dragon_fangs', 'dual', 5, 'legendary', 28, 24, 1.8, 2.2, .16, 'fire', ['#ff5a3a', '#1a1014'], [S.burn(.3, 10, 3), S.lifesteal(.05)],
+  W('dragon_fangs', 'dual', 5, 'legendary', 60, 34, 1.8, 2.2, .18, 'fire', ['#ff5a3a', '#1a1014'], [S.burn(.35, 16, 3), S.lifesteal(.06)], // round 23 (Roy): level 60 like the whole set, and strong to match
     { he: 'ניבי הדרקון השחור', en: 'Black Dragon Fangs' },
     { he: 'שתי חרבות שחורות שחושלו משיני הדרקון השחור, משוננות כמו לסת, ואש אדומה בוערת בתוכן. הן שורפות את מה שהן פוגעות בו ומחזירות לך חיים.', en: "Two black swords forged from the black dragon's teeth, serrated like a jaw, with red fire burning inside. They burn what they strike and give you back life." },
     { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
@@ -377,10 +377,21 @@ export const NEEDS_TEXT = {
   reach: { he: 'הכישור הזה דורש חנית או רומח', en: 'This skill needs a spear or a polearm' },
 };
 // can a skill (object or id) be used with a weapon style?
-export function meetsNeeds(skill, style) {
+// hero (optional, round 23): with it, a skill that needs a shield needs one actually on her arm (hasShield)
+export function meetsNeeds(skill, style, hero) {
   const s = typeof skill === 'string' ? SKILLS[skill] : skill;
+  if (s?.needs === 'shield' && hero) return hasShield(hero);
   return !s || !s.needs || (NEEDS[s.needs] || [s.needs]).includes(style);
 }
+// Round 23 (Roy: "in the weapon shop she buys the shield too, besides the sword"): a shield is an item of its own (GEAR slot
+// 'shield'). She has one up when her weapon is one-handed (a sword or a spear) and a shield is worn. A save from before the
+// slot existed (no 'shield' key in hero.gear at all) still counts the shield its weapon came with, as it always did.
+export function hasShield(hero) {
+  const w = hero && forgedWeapon(hero.weapon); if (!w || (w.style !== 'blade' && w.style !== 'spear')) return false;
+  return hero.gear && 'shield' in hero.gear ? !!hero.gear.shield : !!w.shield;
+}
+// the shield item a weapon used to come with (the old saves' migration, rpg.js): her own, Poseidon's scallop, else the aspis
+export const shieldItemOf = (weaponId) => { const k = forgedWeapon(weaponId)?.shield; return k === 'crescent' ? 'shield_crescent' : k === 'shell' ? 'shield_shell' : k ? 'shield_round' : null; };
 const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, ...extra });
 export const SKILLS = Object.fromEntries([
   K('aegis', '#d8c8a0', '#5a3a22', 15, 7, null, 'charge', .6, 1, // no shield needed: Athena's shield of light goes before her (she starts with a two-handed spear)
@@ -549,17 +560,59 @@ export const GEAR = Object.fromEntries([
   // round 22 (Roy): the black dragon's set. The plate is the strongest body armour in the game (well over the Nemean pelt
   // on every count); the wings are a new slot, 'back': worn, V hovers just off the ground and that is her walk and run
   // (models.js hoverRig), so ice can't take her feet either (ice: 1)
-  GR('dragon_plate', 'body', 'legendary', 28, { guard: .16, hp: 150, power: .1, hpRegen: 1 }, '#2a2430',
+  // round 23 (Roy: "don't hand me the dragon clothes and weapon! they are for very high levels"): every piece is level 60,
+  // stronger to match, and the set gains an amulet and boots. Sold only to a V of level 60 and dear (shops.js, owner E)
+  GR('dragon_plate', 'body', 'legendary', 60, { guard: .18, hp: 220, power: .12, hpRegen: 1.5 }, '#2a2430',
     { he: 'שריון הדרקון השחור', en: 'Black Dragon Plate' }, { he: 'שריון מלא מהקשקשים של הדרקון השחור: לוחות שחורים, קרניים על הכתפיים ואש אדומה שבוערת בין התפרים. שום שריון אחר לא מתקרב אליו.', en: "Full plate of the black dragon's scales: black plates, horns on the shoulders and red fire glowing between the seams. No other armour comes close." }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
-  GR('dragon_wings', 'back', 'legendary', 28, { guard: .03, mp: 40, speed: .15, ice: 1 }, '#1e1a24',
+  GR('dragon_wings', 'back', 'legendary', 60, { guard: .04, mp: 60, speed: .18, ice: 1 }, '#1e1a24',
     { he: 'כנפי הדרקון השחור', en: 'Black Dragon Wings' }, { he: 'כנפיים שחורות של דרקון, עם טפרים בקצוות. כשהן עלייך, את מרחפת מעט מעל האדמה, והקרקע כבר לא מאטה אותך.', en: 'Black dragon wings with claws at their tips. While you wear them you hover just above the ground, and the ground no longer slows you down.' }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
+  GR('dragon_amulet', 'neck', 'legendary', 60, { power: .14, hp: 80, lifesteal: .04 }, '#ff3a1e',
+    { he: 'עין הדרקון השחור', en: "Black Dragon's Eye" }, { he: 'עין של אש בתוך טופר שחור, תלויה על שרשרת קשקשים. כשהיא עלייך, כל מכה שלך שורפת כמו נשיפה של דרקון ומחזירה לך חיים.', en: "An eye of fire in a black claw, on a chain of scales. While you wear it every blow burns like a dragon's breath and gives you back life." }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
+  GR('dragon_boots', 'feet', 'legendary', 60, { guard: .05, hp: 60, speed: .1, ice: 1 }, '#2a2430',
+    { he: 'מגפי הדרקון השחור', en: 'Black Dragon Greaves' }, { he: 'מגני שוק מקשקשים שחורים עד הברך וטפרים מעל האצבעות. התפר האדום בוער, והקרח לא נוגס בהם.', en: 'Black scale greaves to the knee and claws over the toes. The red seam glows, and ice cannot bite them.' }, { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
+  // round 23 (Roy: "add 10 more kinds of shield, by level. The higher the level, the more special it looks; play with size and
+  // shape. And of course it costs more and is harder to get the stronger it is"). Slot 'shield': the shield on her left arm
+  // with a sword or a one-handed spear (on her back with anything two-handed), its look by `kind` (SHIELD_BUILD). Bonus
+  // `block` is the share of a blocked blow it stops on top of her guard (entities.js, owner B; capped). The three shields
+  // that used to come with weapons are items too (her own sun-and-moon one, the aspis, Poseidon's scallop), so old saves
+  // keep what they carried (rpg.js migration, owner D). The legendary three are never on a smith's table (traders only).
+  GR('shield_buckler', 'shield', 'common', 1, { guard: .01, block: .01, hp: 5 }, '#8a5a30',
+    { he: 'מגן עץ קטן', en: 'Oak Buckler' }, { he: 'עיגול קטן של קרשי אלון, שפה וטבור מברזל. מגן ראשון וטוב לידיים שלומדות.', en: 'A small round of oak planks with an iron rim and boss. A good first shield for hands still learning.' }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_pelta', 'shield', 'common', 3, { guard: .012, block: .015, speed: .02 }, '#c9a26a',
+    { he: 'פלטה תרקית', en: 'Thracian Pelta' }, { he: 'מגן קל בצורת סהר, נצרים מתחת לעור ועין צבועה באמצע. הקלעים של תרקיה רצים איתו כאילו אין להם כלום ביד.', en: 'A light crescent of wicker under hide, with a painted eye in the middle. The skirmishers of Thrace run with it as if their hands were empty.' }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_round', 'shield', 'common', 5, { guard: .018, block: .02, hp: 12 }, '#c08436',
+    { he: 'אספיס ארד', en: 'Bronze Aspis' }, { he: 'המגן העגול של ההופליטים, ארד מרוקע ולמבדה ספרטנית. מכסה אותך מהסנטר עד הברך.', en: "The hoplite's round shield, hammered bronze with a Spartan lambda. It covers you from chin to knee." }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_square', 'shield', 'rare', 8, { guard: .025, block: .03, hp: 20 }, '#c08436',
+    { he: 'מגן ריבועי מארד', en: 'Square Bronze Shield' }, { he: 'ריבוע של אלון מצופה ארד, רצועות משובצות בצורת צלב. עבודה של חיילים, לא של מלכים, והיא מחזיקה.', en: "A square of oak faced with bronze, studded straps in a cross. Soldiers' work, not kings', and it holds." }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_dipylon', 'shield', 'rare', 11, { guard: .03, block: .035, hp: 28 }, '#ece2cc',
+    { he: 'מגן שמונה מעור שור', en: 'Figure-of-Eight Shield' }, { he: 'מגן של הגיבורים הקדומים: עור שור מנומר על מסגרת, שתי אונות ומותן צרה באמצע. כזה נשא אייאקס לפני שהיה לו מגדל.', en: 'A shield of the old heroes: dappled oxhide on a frame, two lobes and a narrow waist. Ajax carried one before he had a tower.' }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_oval', 'shield', 'rare', 14, { guard: .035, block: .04, hp: 36 }, '#2e5c9a',
+    { he: 'תוראוס, מגן סגלגל', en: 'Thureos' }, { he: 'מגן סגלגל וגבוה עם עמוד שדרה מעץ, צבוע כחול כמו הים וטבעת לבנה של גלים סביבו.', en: 'A tall oval shield with a wooden spine, painted sea blue with a white ring of waves round it.' }, { he: 'הנפחים בערים', en: 'The town smiths' }),
+  GR('shield_tower', 'shield', 'epic', 18, { guard: .045, block: .06, hp: 55 }, '#9a6a3a',
+    { he: 'מגן המגדל של אייאקס', en: "Ajax's Tower Shield" }, { he: 'שבעה עורות שור ושכבת ארד, גבוה מהכתף עד הברך. כבד, אבל מאחוריו העולם שקט.', en: 'Seven oxhides and a skin of bronze, tall from shoulder to knee. Heavy, but behind it the world goes quiet.' }, { he: 'הנפחים בערים הגדולות', en: 'The smiths of the great cities' }),
+  GR('shield_gorgon', 'shield', 'epic', 24, { guard: .045, block: .05, hp: 50, power: .04 }, '#e8b840',
+    { he: 'אספיס הגורגונה', en: 'Gorgon Aspis' }, { he: 'אספיס גדול מארד, ופני הגורגונה מוזהבים באמצע, עם נחשים במקום שיער. אויבים מהססים לרגע לפני שהם מכים בו.', en: 'A great bronze aspis with the Gorgon\'s gilded face at its heart and snakes for hair. Foes falter for a heartbeat before they strike it.' }, { he: 'הנפחים בערים הגדולות', en: 'The smiths of the great cities' }),
+  GR('shield_achilles', 'shield', 'legendary', 32, { guard: .055, block: .07, hp: 85, power: .05 }, '#2a7a8a',
+    { he: 'המגן של אכילס', en: "Shield of Achilles" }, { he: 'הפייסטוס חישל עליו את כל העולם: שמיים ושמש וירח באמצע, ערים ושדות סביבם, והאוקיינוס זורם על השפה.', en: 'Hephaestus forged the whole world on it: sky, sun and moon at the middle, cities and fields round them, and Ocean flowing along the rim.' }, { he: 'סוחרים נודדים, לעיתים רחוקות', en: 'Wandering traders, rarely' }),
+  GR('shield_helios', 'shield', 'legendary', 42, { guard: .06, block: .075, hp: 110, hpRegen: 1.2 }, '#ffb030',
+    { he: 'מגן השמש של הליוס', en: 'Shield of Helios' }, { he: 'זהב מרוקע וכתר של קרני אש סביבו. הוא חם תמיד, והגוף שמאחוריו מתרפא כמו בבוקר.', en: 'Beaten gold with a crown of flame-coloured rays. It is always warm, and the body behind it mends like morning.' }, { he: 'סוחרים נודדים, לעיתים רחוקות', en: 'Wandering traders, rarely' }),
+  GR('shield_aegis', 'shield', 'legendary', 52, { guard: .07, block: .08, hp: 140, mp: 40 }, '#cfd6e0',
+    { he: 'האגיס של אתנה', en: "Athena's Aegis" }, { he: 'המגן של אתנה עצמה: קשקשי כסף, ראש הגורגונה עם עיני אור, ושוליים של נחשי זהב. אין חזק ממנו.', en: "Athena's own shield: silver scales, the Gorgon's head with eyes of light, and a fringe of golden snakes. None is stronger." }, { he: 'סוחרים נודדים, לעיתים רחוקות מאוד', en: 'Wandering traders, very rarely' }),
+  GR('shield_crescent', 'shield', 'rare', 1, { guard: .015, block: .02, hp: 10 }, '#262832',
+    { he: 'מגן הירח והשמש', en: 'Sun-and-Moon Shield' }, { he: 'המגן השחור שלך, עם השמש והסהר מכסף. הוא איתך מההתחלה.', en: 'Your own black shield, with the silver sun and crescent moon. It has been with you from the start.' }, { he: 'שלך', en: 'Your own' }),
+  GR('shield_shell', 'shield', 'epic', 12, { guard: .03, block: .035, mp: 25, mpRegen: .4 }, '#f2e4d2',
+    { he: 'מגן צדפה', en: 'Scallop Shield' }, { he: 'צדפה ענקית מהארמון שמתחת לגלים. המאנה זורמת אלייך ממנה כמו גאות.', en: 'A giant scallop shell from the palace beneath the waves. Mana flows back to you from it like the tide.' }, { he: 'פוסידון', en: 'Poseidon' }),
 ].map((x) => [x.id, x]));
-GEAR.dragon_plate.set = GEAR.dragon_wings.set = 'dragon'; // (shops.js: keep a set piece off the traders' tables, see the round 22 report)
+GEAR.dragon_plate.set = GEAR.dragon_wings.set = GEAR.dragon_amulet.set = GEAR.dragon_boots.set = 'dragon'; // (shops.js: keep a set piece off the traders' tables, see the round 22 report)
+// shields: the model each one wears (makeShield); the two that come with gifts are never sold
+for (const x of Object.values(GEAR)) if (x.slot === 'shield') x.kind = x.id.slice(7);
+GEAR.shield_crescent.gift = GEAR.shield_shell.gift = true;
+export const SHIELD_GEAR = Object.values(GEAR).filter((x) => x.slot === 'shield').sort((a, b) => a.minLevel - b.minLevel).map((x) => x.id); // low to high
 export const GEAR_BONUS_NAMES = {
   guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
   crit: { he: 'מכה קטלנית', en: 'Crit' }, mpRegen: { he: 'מאנה לשנייה', en: 'Mana/s' }, hpRegen: { he: 'חיים לשנייה', en: 'HP/s' },
   exp: { he: 'EXP', en: 'EXP' }, lifesteal: { he: 'שאיבת חיים', en: 'Lifesteal' }, speed: { he: 'מהירות', en: 'Speed' },
-  ice: { he: 'אחיזה בקרח', en: 'Ice grip' },
+  ice: { he: 'אחיזה בקרח', en: 'Ice grip' }, block: { he: 'חסימה', en: 'Block' },
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1025,7 +1078,120 @@ const SHIELD_BUILD = {
     flat(F, [[H - .06, -.14], [H - .06, .14], [H + .06, .09], [H + .06, -.09]], .05, '#c89a7a');
     noOL(ball(F, .035, '#e8f8ff', H + .04, .06, 0, 0, { basic: true }));
   },
+  // ---- round 23 (Roy: "10 more kinds of shield, by level; the higher, the more special it looks; play with the size and
+  // the shape: round, square, rectangle, oval"). In F: x is up the arm (the shield's height), z across it, +y out. Low ones
+  // are small, plain and wooden; up the ladder they grow, take Greek shapes (pelta, figure-of-eight, thureos, Ajax's tower),
+  // then bronze and gold with a Gorgon, Achilles' rings of the world, Helios' rays and at the top Athena's aegis.
+  buckler(F) { // L1: a small round of oak planks, an iron rim and boss: a beginner's shield
+    const d = cyl0(F, .29, .045, '#8a5a30', 0, 0, 0, 'y'); px(d, 'wood'); d.castShadow = true;
+    for (const z of [-.15, 0, .15]) noOL(box(F, .5 - Math.abs(z) * 1.1, .006, .012, '#5a3a1e', 0, .026, z + .075)); // the plank seams
+    const rim = M(F, torusGeo(.29, .022), P.iron); rim.rotation.x = HP; rim.castShadow = true;
+    noOL(ball(F, .07, P.steelD, 0, .03, 0, 1)).scale.set(1, .55, 1);
+  },
+  pelta(F) { // L3: the Thracian pelta, a light crescent of wicker under hide, its horns up, a painted eye between them
+    const o = crescentPts(.36, .2, .34, 22), d = flat(F, o, .035, '#c9a26a'); px(d, 'hide');
+    const band = flat(F, crescentPts(.36, .2, .34, 22).map(([x, z]) => [x * .86 - .02, z * .86]), .012, '#7a2a1a'); band.position.y = .02; noOL(band); // a red painted band inside the edge
+    noOL(flat(F, crescentPts(.36, .2, .34, 22).map(([x, z]) => [x * .78 - .03, z * .78]), .014, '#c9a26a')).position.y = .024;
+    noOL(ball(F, .06, '#f2ead8', -.08, .03, 0, 1)).scale.set(1, .4, 1.5); noOL(ball(F, .03, '#2a1a10', -.08, .045, 0, 0)); // the eye
+    for (const s of [-1, 1]) noOL(ball(F, .03, P.bronze, .2, .025, s * .27, 0)); // bronze tips on the horns
+  },
+  square(F) { // L8: a square of bronze over oak, a cross of studded straps, a boss: plain soldier's work
+    const sq = [[-.29, -.29], [-.29, .29], [.29, .29], [.29, -.29]];
+    px(flat(F, sq.map(([x, z]) => [x * 1.07, z * 1.07]), .04, P.bronzeD), 'rim').castShadow = true;
+    px(flat(F, sq, .05, P.bronze), 'plate').position.y = .006;
+    for (const r of [0, HP]) { const s = noOL(box(F, .6, .01, .06, P.bronzeD, 0, .034, 0)); s.rotation.y = r; }
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, rr = .27 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); noOL(ball(F, .016, P.bronzeL, Math.cos(a) * rr, .032, Math.sin(a) * rr, 0, { noShadow: true })); }
+    const dm = noOL(flat(F, [[0, -.13], [.13, 0], [0, .13], [-.13, 0]], .014, '#8a1a14')); dm.position.y = .036; // a red painted lozenge under the boss
+    noOL(ball(F, .08, P.bronzeL, 0, .03, 0, 1)).scale.set(1, .6, 1);
+  },
+  dipylon(F) { // L11: the figure-of-eight shield of the old heroes: dappled oxhide on a frame, two lobes, a waist cut at each side
+    const pts = fig8Pts(.4, .28, 32);
+    px(flat(F, pts.map(([x, z]) => [x * 1.05, z * 1.06]), .04, '#5a3a20'), 'rim').castShadow = true;
+    px(flat(F, pts, .05, '#ece2cc'), 'hide').position.y = .006;
+    for (const [x, z, r] of [[.2, -.08, .07], [.26, .09, .05], [-.16, .1, .08], [-.28, -.06, .05], [.02, -.12, .04], [-.04, .13, .035]]) noOL(ball(F, r, '#5a3a24', x, .03, z, 0)).scale.set(1.3, .15, 1); // the hide's dark patches
+    noOL(box(F, .78, .012, .025, '#5a3a20', 0, .034, 0)); // the spine of the frame
+  },
+  oval(F) { // L14: the thureos, a tall oval with a long wooden spine and boss, painted blue with a white wave round it
+    const o = ellPts(.38, .26, 26);
+    px(flat(F, o.map(([x, z]) => [x * 1.05, z * 1.07]), .04, P.bronzeD), 'rim').castShadow = true;
+    px(flat(F, o, .05, '#2e5c9a'), 'plate').position.y = .006;
+    noOL(flat(F, ellPts(.31, .19, 26), .01, '#e8eef4')).position.y = .033; noOL(flat(F, ellPts(.27, .155, 26), .012, '#2e5c9a')).position.y = .035; // a white ring
+    px(box(F, .7, .03, .05, P.woodL, 0, .04, 0), 'wood'); // the spina
+    noOL(ball(F, .07, P.bronzeL, 0, .05, 0, 1)).scale.set(1.6, .6, 1);
+  },
+  tower(F) { // L18: Ajax's tower shield, seven oxhides and a bronze skin, a tall rectangle that covers her from shoulder to knee
+    const W = .3, Hh = .58, rc = [[-Hh, -W], [-Hh, W], [Hh, W], [Hh, -W]];
+    px(flat(F, rc.map(([x, z]) => [x * 1.03, z * 1.06]), .05, P.bronzeD), 'rim').castShadow = true;
+    px(flat(F, rc, .06, '#9a6a3a'), 'hide').position.y = .006;
+    for (let i = 0; i < 7; i++) noOL(box(F, .012, .008, W * 1.94, i % 2 ? '#6e4a2a' : '#b88a52', -Hh + .1 + i * .16, .037, 0)); // the seven hides' edges
+    px(box(F, .14, .012, W * 2.04, P.bronze, Hh - .05, .04, 0), 'plate'); px(box(F, .14, .012, W * 2.04, P.bronze, -Hh + .05, .04, 0), 'plate'); // bronze top and foot
+    for (const s of [-1, 1]) px(box(F, Hh * 1.9, .012, .05, P.bronze, 0, .04, s * (W - .02)), 'plate'); // bronze edges up the sides
+    noOL(flat(F, [[.22, -.12], [.22, .12], [-.06, 0]], .014, '#1e1a16')).position.y = .044; // Ajax's black bull on the hides: the head
+    for (const s of [-1, 1]) noOL(flat(F, crescentPts(.07, .05, .05, 8).map(([x, z]) => [x + .25, z * 1.4 + s * .12]), .014, '#e8dcc0')).position.y = .046; // its horns
+    noOL(ball(F, .025, '#ff4a2a', .12, .05, 0, 0, { basic: true }));
+    for (const s of [-1, 1]) for (const x of [-.4, -.1, .2]) noOL(ball(F, .018, P.bronzeL, x, .05, s * (W - .02), 0, { noShadow: true }));
+  },
+  gorgon(F) { // L24: a great bronze aspis with the Gorgon's face in relief: gilt face, red eyes, a ring of green snakes for hair
+    const d = px(ball(F, .48, '#b87a30', 0, 0, 0, 2), 'shieldface'); d.scale.set(1, .2, 1);
+    const rim = M(F, torusGeo(.48, .04), P.goldL, 0, 0, 0, { emissive: '#2a1a00' }); rim.rotation.x = HP; rim.castShadow = true;
+    const ring = noOL(M(F, torusGeo(.35, .016), '#6a3010', 0, .07, 0)); ring.rotation.x = HP;
+    const face = ball(F, .15, P.gold, 0, .07, 0, 1, { emissive: '#3a2400' }); face.scale.set(1.1, .45, 1); face.userData.boss = true;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, s = noOL(cone(F, .03, .14, '#3a8a3a', Math.cos(a) * .19, .08, Math.sin(a) * .19, 4)); s.rotation.set(0, 0, 0); s.rotation.order = 'YXZ'; s.rotation.y = -a; s.rotation.x = HP; s.userData.boss = true; } // snakes
+    for (const s of [-1, 1]) noOL(ball(F, .025, '#ff3a20', .04, .125, s * .055, 0, { basic: true })).userData.boss = true; // her eyes
+    noOL(box(F, .02, .01, .08, '#5a1a10', -.07, .13, 0)).userData.boss = true; // the mouth
+  },
+  achilles(F) { // L32: the shield Hephaestus made for Achilles: the earth and sky at the middle, rings of the world round it, Ocean at the rim
+    const d = px(ball(F, .54, '#c88a3a', 0, 0, 0, 2), 'shieldface'); d.scale.set(1, .2, 1);
+    const rim = M(F, torusGeo(.54, .045), '#2a7a8a', 0, 0, 0, { emissive: '#06222a' }); rim.rotation.x = HP; rim.castShadow = true; // Ocean round it all
+    for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2; noOL(ball(F, .02, '#e8f8ff', Math.cos(a) * .54, .045, Math.sin(a) * .54, 0, { noShadow: true })); } // the foam
+    for (const [r, c] of [[.44, '#e8c860'], [.33, '#d8dce4'], [.22, '#e8c860']]) { const t = noOL(M(F, torusGeo(r, .018), c, 0, .085, 0)); t.rotation.x = HP; }
+    for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * PI * 2; noOL(box(F, .03, .01, .05, i % 2 ? P.silver : P.goldL, Math.cos(a) * .385, .095, Math.sin(a) * .385)).rotation.y = -a; } // the cities, the fields, the dancers
+    for (let i = 0; i < 10; i++) { const a = (i + .25) / 10 * PI * 2; noOL(box(F, .02, .01, .03, '#6a4a20', Math.cos(a) * .275, .1, Math.sin(a) * .275)).rotation.y = -a; }
+    const sky = noOL(cyl0(F, .15, .02, '#2a4a8a', 0, .1, 0, 'y')); sky.userData.boss = true;
+    noOL(ball(F, .045, '#ffe060', .05, .115, -.04, 0, { basic: true })).userData.boss = true; // the sun
+    noOL(flat(F, [...arc(0, 0, .04, PI * .3, PI * 1.7, 6), ...arc(.018, 0, .032, PI * 1.6, PI * .4, 6)], .012, '#f0f4ff')).position.set(-.04, .115, .05); // the moon
+    for (const [x, z] of [[.08, .07], [-.08, -.08], [.1, -.1], [-.02, .1]]) noOL(ball(F, .012, '#ffffff', x, .115, z, 0, { basic: true, noShadow: true })); // stars
+  },
+  helios(F) { // L42: the shield of the Sun: beaten gold, a crown of flame-coloured rays round the rim, the god's face blazing at the boss
+    const d = px(ball(F, .44, P.gold, 0, 0, 0, 2), 'shieldface'); d.scale.set(1, .22, 1);
+    const rim = M(F, torusGeo(.44, .04), P.goldL, 0, 0, 0, { emissive: '#4a3000' }); rim.rotation.x = HP; rim.castShadow = true;
+    for (let i = 0; i < 16; i++) { // the rays, long and short by turns
+      const a = i / 16 * PI * 2, L = i % 2 ? .13 : .22, r0 = .44;
+      const ray = flat(F, [[0, -.05], [L, 0], [0, .05]], .03, i % 2 ? '#ffb030' : '#ff7a1a', { emissive: '#4a1a00' }); ray.position.set(Math.cos(a) * (r0 - .02), 0, Math.sin(a) * (r0 - .02)); ray.rotation.y = -a;
+    }
+    const t = noOL(M(F, torusGeo(.3, .02), '#ff9a2a', 0, .08, 0, { emissive: '#4a2000' })); t.rotation.x = HP;
+    const sun = noOL(ball(F, .14, '#fff0a0', 0, .08, 0, 1, { basic: true })); sun.scale.set(1, .4, 1); sun.userData.boss = true;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; const s = noOL(flat(F, [[0, -.025], [.09, 0], [0, .025]], .02, '#ffe070', { basic: true })); s.position.set(Math.cos(a) * .14, .1, Math.sin(a) * .14); s.rotation.y = -a; s.userData.boss = true; }
+  },
+  aegis(F) { // L52: Athena's aegis: polished silver scales, the Gorgon's head at its heart with eyes of light, a fringe of golden snakes
+    const o = ellPts(.5, .42, 30);
+    px(flat(F, o.map(([x, z]) => [x * 1.04, z * 1.05]), .05, P.goldD), 'rim').castShadow = true;
+    const face = px(ball(F, .46, P.silver, 0, 0, 0, 2), 'shieldface'); face.scale.set(1.08, .2, .92); // (the face dome, a touch long)
+    for (let i = 0; i < 22; i++) { // the snake fringe, heads out past the rim
+      const a = i / 22 * PI * 2, x = Math.cos(a) * .5, z = Math.sin(a) * .42, s = noOL(cone(F, .03, .16, i % 2 ? P.gold : P.goldL, x * 1.08, 0, z * 1.08, 4, { emissive: '#3a2800' }));
+      s.rotation.order = 'YXZ'; s.rotation.y = -Math.atan2(z, x) + HP; s.rotation.x = HP; s.userData.boss = true;
+    }
+    for (let k = 0; k < 3; k++) { const t = noOL(M(F, torusGeo(.2 + k * .08, .01), '#a8b4c4', 0, .075 - k * .012, 0)); t.rotation.x = HP; t.scale.set(1.08, .92, 1); } // rings of scales
+    const head = ball(F, .16, '#e8dcc8', 0, .09, 0, 1, { emissive: '#2a2010' }); head.scale.set(1.1, .5, 1); head.userData.boss = true; // the Gorgoneion
+    noOL(box(F, .03, .012, .1, '#8a1a1a', -.07, .17, 0)).userData.boss = true; // her mouth, open
+    for (const s of [-1, 1]) { const b = noOL(box(F, .016, .012, .07, '#3a2a20', .085, .165, s * .05)); b.rotation.y = s * .4; b.userData.boss = true; } // brows
+    for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2, s = noOL(cone(F, .024, .11, '#4a9a5a', Math.cos(a) * .18, .1, Math.sin(a) * .18, 4)); s.rotation.order = 'YXZ'; s.rotation.y = -a + HP; s.rotation.x = HP; s.userData.boss = true; }
+    for (const s of [-1, 1]) noOL(ball(F, .03, '#bff4ff', .035, .17, s * .055, 0, { basic: true })).userData.boss = true; // eyes of light
+  },
 };
+// shield outlines in F's face plane ([x up, z across]): an ellipse, a crescent (a circle with a bite out of its top), a figure of eight
+function ellPts(rx, rz, n) { const o = []; for (let i = 0; i < n; i++) { const a = i / n * PI * 2; o.push([Math.cos(a) * rx, Math.sin(a) * rz]); } return o; }
+function crescentPts(R, r, d, n) { // outer circle R at the origin, less a circle r centred d up its axis
+  const x0 = (R * R - r * r + d * d) / (2 * d), z0 = Math.sqrt(Math.max(0, R * R - x0 * x0)), t0 = Math.atan2(z0, x0), t1 = Math.atan2(z0, x0 - d);
+  const o = arc(0, 0, R, t0, PI * 2 - t0, n), m = Math.round(n / 2); // round the bottom, then back across the bite
+  for (let i = 1; i < m; i++) { const b = -t1 - (PI * 2 - 2 * t1) * i / m; o.push([d + Math.cos(b) * r, Math.sin(b) * r]); }
+  return o;
+}
+function fig8Pts(h, w, n) { // two lobes one over the other, pinched at the waist
+  const o = [];
+  for (let i = 0; i < n; i++) { const a = i / n * PI * 2, x = Math.cos(a) * h, pinch = 1 - .45 * Math.exp(-((x / h) ** 2) / .04); o.push([x, Math.sin(a) * w * pinch]); }
+  return o;
+}
 function makeShield(kind, rarity = 'rare') {
   const root = new THREE.Group(); root.name = 'shield:' + kind;
   const S = pivot(root, -.1, .2, .02);
@@ -1367,6 +1533,33 @@ const GEAR_BUILD = {
     // long tassets: overlapping plates, an ember line at each hem
     pteruges(t, 12, BK, BD, EM, { h: .34, w: .095, r: .255 });
   },
+  // round 23 (Roy: "the dragon set also needs an AMULET and boots"): in the plate's language. The amulet: a chain of black
+  // scales, a black claw closing round the dragon's eye (an ember gem with a slit pupil), two small horns over it
+  dragon_amulet(n) {
+    const BK = '#2a2430', BL = '#4a4252', EM = '#ff3a1e', HORN = '#d8ccb0';
+    amuletChain(n, '#3a3440');
+    const p = pivot(n, 0, .42, .215);
+    const back = ball(p, .06, BK, 0, 0, -.01, 1); back.scale.set(1, 1.25, .45);
+    const eye = ball(p, .04, EM, 0, 0, .012, 1, { emissive: '#7a1000' }); eye.scale.set(1, 1.2, .6);
+    box(p, .012, .05, .01, '#1a0a08', 0, 0, .036, { basic: true, noShadow: true }); // the slit pupil
+    for (let i = 0; i < 4; i++) { const a = -1 + i * .67, c = cone(p, .014, .06, BL, Math.sin(a) * .052, -Math.cos(a) * .052, .022, 4, { noShadow: true }); c.rotation.z = a + PI; c.rotation.x = -.3; } // the claw's talons round it
+    for (const sx of [-1, 1]) chain(p, [[sx * .03, .06, 0], [sx * .05, .1, -.01], [sx * .045, .14, -.03]], .012, .004, HORN, 4);
+  },
+  // the boots: black scale greaves to the knee over clawed black boots, a red seam glowing down the shin, a spiked knee cop
+  dragon_boots(t, b) {
+    const BK = '#2a2430', BD = '#16131a', BL = '#4a4252', EM = '#ff3a1e', HORN = '#d8ccb0';
+    bootPair(b, (k) => {
+      bootFoot(k, BK, BD);
+      px(shin(k, BK), 'greave');
+      for (let row = 0; row < 4; row++) for (let i = 0; i < 8; i++) { const a = (i + (row % 2) * .5) / 8 * PI * 2, y = -.05 - row * .065, r = shinR(y) + .012; const sc = box(k, .045, .045, .014, (i + row) % 3 ? BK : BL, Math.sin(a) * r, y, Math.cos(a) * r, { noShadow: true }); sc.rotation.set(0, a, PI / 4); }
+      box(k, .014, .22, .012, EM, 0, -.16, shinR(-.16) + .02, { basic: true, noShadow: true }); // the ember seam
+      shinBand(k, -.03, .03, BL); shinBand(k, -.285, .03, BL);
+      const cop = ball(k, .075, BK, 0, .01, .05, 1); cop.scale.set(1, .9, .7);
+      const sp = cone(k, .025, .09, HORN, 0, .03, .11, 4); sp.rotation.x = HP + .3; // a horn spike off the knee
+      for (const x of [-.045, 0, .045]) { const c = cone(k, .018, .07, HORN, x, -.37, .19, 4); c.rotation.x = HP; } // claws over the toes
+      for (const sx of [-1, 1]) { const w = cone(k, .02, .08, BL, sx * .085, -.08, -.02, 4); w.rotation.z = -sx * 1.1; } // little wing spurs at the top
+    });
+  },
   // round 22 (Roy): black dragon wings in the plate's language: black bones, a dark membrane veined with ember red, ivory
   // claws. Authored in torso space; the mount (userData.wingMount) is set against her back by models.js seatBack, and
   // the two wing pivots (userData.wing = side) are spread, beaten and folded by models.js wingBeat.
@@ -1466,7 +1659,9 @@ const GEAR_BUILD = {
 };
 const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'], back: ['backSocket', 'torso'] };
 export function makeGearModel(id) {
-  const G = GEAR[id]; const root = new THREE.Group(); root.name = 'gear:' + id;
+  const G = GEAR[id];
+  if (G?.slot === 'shield') { const sh = makeShield(G.kind, G.rarity); Object.assign(sh.userData, { gear: id, slot: 'shield' }); return sh; } // (models.js equipGear 'shield' puts it on her arm or her back)
+  const root = new THREE.Group(); root.name = 'gear:' + id;
   const slot = G ? G.slot : 'head';
   // limb parts: one group per rig bone, placed at that bone's rest offset; equipGear moves them onto the bone
   const bone = (name) => { const g = pivot(root, ...GEAR_BONE_REST[name]); g.userData.bone = name; return g; };
@@ -1715,8 +1910,36 @@ function buildPart(w, fn, mirror) {
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
   // tip/butt: weapon-local z extent; gripL: suggested z for the left hand on two-handed hafts
-  root.userData = { weapon: w.id, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style] };
+  root.userData = { weapon: w.id, style: w.style, outlined: true, tip: +_box.max.z.toFixed(2), butt: +_box.min.z.toFixed(2), gripL: GRIP_L[w.style], grip2: GRIP_L[w.style], edge: sharpPart(root, _box.min.z, _box.max.z) };
   return root;
+}
+// Round 23 (Roy: "the swing's effect must always be where the weapon's sharp part is"): where the cutting part of a weapon
+// lies, in its own space, from its shape: the weapon is cut into slices along its length and the grip's width (the slices
+// round the hand, at z 0) is the measure; from the tip down, the head is every slice markedly wider than the grip (a
+// sword's blade and guard, a spear's head, an axe's bit, a scythe's blade), until the haft or grip comes back. Returns
+// {a, b}: b = the head's point furthest from the hand (a blade's or spearhead's tip, an axe's or scythe's outer edge), a = a
+// point on the axis where the head begins (no higher than half way to b): a to b is the line of the sharp part. models.js
+// edgeAt reads it to lay the swing's trail along it.
+const _sv = new THREE.Vector3();
+function sharpPart(root, z0, z1) {
+  const N = 36, len = Math.max(.05, z1 - z0), W = new Float32Array(N), fx = new Float32Array(N), far = [0, 0, z1], bin = (z) => Math.min(N - 1, Math.max(0, Math.floor((z - z0) / len * N)));
+  let fd = -1;
+  root.traverse((m) => {
+    const a = m.isMesh && !m.userData.outline && m.geometry?.attributes?.position; if (!a) return;
+    for (let i = 0; i < a.count; i++) {
+      _sv.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); const b = bin(_sv.z), ax = Math.abs(_sv.x);
+      if (ax > W[b]) { W[b] = ax; fx[b] = _sv.x; }
+    }
+  });
+  const g = bin(0), grip = Math.max(.012, Math.min(W[g], W[Math.max(0, g - 1)] || W[g], W[Math.min(N - 1, g + 1)] || W[g])) * 1.6;
+  let lo = N - 1; while (lo > 0 && W[lo] <= grip) lo--; // (a thin point at the very tip)
+  while (lo > 0 && W[lo - 1] > grip && z0 + (lo - 1) / N * len > .02) lo--;
+  const za = Math.max(.04, z0 + lo / N * len);
+  root.traverse((m) => { // the head's point furthest out (sideways counts for more: an axe's bit over the spike on its top)
+    const a = m.isMesh && !m.userData.outline && m.geometry?.attributes?.position; if (!a) return;
+    for (let i = 0; i < a.count; i++) { _sv.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); if (_sv.z < Math.min(za, z1 * .5)) continue; const d = Math.abs(_sv.x) * 1.5 + _sv.z; if (d > fd) { fd = d; far[0] = _sv.x; far[1] = 0; far[2] = _sv.z; } }
+  });
+  return { a: [0, 0, +Math.min(za, far[2] * .5).toFixed(3)], b: far.map((v) => +v.toFixed(3)) }; // (a no higher than half way: a<b is the line the trail is laid along)
 }
 export function makeWeapon(id) {
   const w = forgedWeapon(id) || WEAPONS.village_blade;
@@ -2205,6 +2428,7 @@ function gearIcon(id) {
   if (slot === 'head') o.rotation.set(.32, -.62, 0);
   else if (slot === 'body') o.rotation.set(.14, -.5, 0);
   else if (slot === 'feet') o.rotation.set(.2, -.75, 0);
+  else if (slot === 'shield') o.rotation.set(.25, PI / 2 - .35, 0, 'YXZ'); // face on, a little turned (as shieldIcon)
   else if (slot === 'back') { o.rotation.set(.3, PI - .35, 0); o.position.y = -.4; o.traverse((w) => { if (w.userData.wing) { w.rotation.y = w.userData.wing * .25; w.rotation.z = w.userData.wing * .2; } }); } // seen from behind, spread
   else { o.rotation.set(.12, -.2, 0); o.position.y = -.3; }
   return renderIcon(grp, -Infinity, 1.08);

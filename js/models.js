@@ -918,6 +918,16 @@ function fitFlaps(r, dt) {
     Lg.updateMatrix(); K.updateMatrix(); _lm.multiplyMatrices(Lg.matrix, K.matrix);
     for (const q of LEGPTS) { _pv.set(q[0], q[1], q[2]).applyMatrix4(q[4] ? _lm : Lg.matrix); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, q[3] + .03); }
   }
+  const nLeg = np;
+  if (r._flapArms && r.torso && r.elbowL) { // round 23: a cape also keeps off the arms (elbow, forearm, hand), in hip space
+    r.torso.updateMatrix();
+    for (const [A, E] of [[r.armL, r.elbowL], [r.armR, r.elbowR]]) {
+      A.updateMatrix(); E.updateMatrix(); _lm.multiplyMatrices(r.torso.matrix, A.matrix);
+      _pv.set(0, -.3, 0).applyMatrix4(_lm); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, .085);
+      _lm.multiply(E.matrix);
+      for (const y of [-.15, -.3]) { _pv.set(0, y, 0).applyMatrix4(_lm); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, .08); }
+    }
+  }
   const fall = 1 - Math.exp(-dt * 7);
   let space = null; const pts = (r._flapPts ||= []);
   const local = (par) => { // the spheres in this parent's space, through local matrices up to the hip (world ones may be stale)
@@ -931,7 +941,7 @@ function fitFlaps(r, dt) {
     local(par);
     const sx = Math.sin(f.a), cz = Math.cos(f.a), x = pv.position.x, y = pv.position.y, z = pv.position.z;
     let t = f.tilt;
-    for (let j = 0; j < np; j++) {
+    for (let j = 0, nj = f.arms ? np : nLeg; j < nj; j++) {
       const v = pts[j], dx = v.x - x, dz = v.z - z, out = dx * sx + dz * cz, ex = Math.abs(dx * cz - dz * sx) - f.hw;
       if (ex >= v.w) continue; // off to the side: another flap's
       const rq = ex > 0 ? Math.sqrt(v.w * v.w - ex * ex) : v.w, drop = y - v.y, d = Math.hypot(out, drop);
@@ -944,6 +954,121 @@ function fitFlaps(r, dt) {
     pv.rotation.x = (f.sgn ?? -1) * f.th; // sgn: a flap built facing front that hangs at the back swings out with +x
     if (pv.scale.y < 1) pv.scale.y = Math.min(1, pv.scale.y + dt * 3); // bunched up on the ground in a roll (groundFlaps)
   }
+}
+// ---------- round 23 (Roy: "the weapon effect must be exactly today's size, but always where the weapon's sharp part is") ----------
+// The V rigs animated lately (fx.js finds hers by where the swing is) and where her weapon's sharp part is right now, in the
+// world: B its point furthest out (tip or edge), A a point on the line of the head back toward the hand (weapons.js sharpPart)
+const _vLive = new Set();
+export function liveV() { const now = performance.now(); for (const r of _vLive) if (now - r._liveT > 2500 || !r.root.parent) _vLive.delete(r); return _vLive; }
+export function edgeAt(r, side, B, A) {
+  const w = side === 'L' ? r.weaponL : r.weaponR, e = w?.userData?.edge; if (!e || !w.visible || !w.parent) return false;
+  B.fromArray(e.b); A.fromArray(e.a); w.localToWorld(B); w.localToWorld(A); return true;
+}
+// ---------- round 23 (Roy: "clipping for the clothes, for every character and enemy, so the legs don't pass through") ----------
+// A robe, a long chiton or a skirt wound round the hips is a cylinder hung from the waist (cast.js robe, wrapSkirt).
+// clothFit gives it its own geometry with rings down its length; fitRobes then pushes each ring out, column by column,
+// just far enough to clear the thighs, knees, shins and feet in whatever pose the rig is in. The cloth hangs in a
+// straight line from the waist (which never moves) to the furthest point it has to clear and falls straight on from
+// there, the way cloth tents over a knee; neighbouring columns stay within a step of each other so it bulges instead of
+// splitting; out at once, back slowly. A hem band or key border on it (follow) takes its last ring's shape.
+const ROBE_ROWS = 6;
+export function clothFit(r, m, follow) {
+  if (!r || !m?.geometry?.parameters) return m;
+  const q = m.geometry.parameters, geo = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, Math.max(16, q.radialSegments), follow ? 1 : ROBE_ROWS, !!q.openEnded);
+  geo.computeBoundingSphere(); geo.boundingSphere.radius += .6; // (pushed out, it still must not be culled)
+  for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; // (an outline shares its mesh's geometry)
+  m.geometry = geo;
+  const p = geo.attributes.position, n = Math.max(16, q.radialSegments), rest = Float32Array.from(p.array), col = new Int16Array(p.count), row = new Int16Array(p.count), rr = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), rad = Math.hypot(x, z); rr[i] = rad;
+    col[i] = rad < 1e-4 ? -1 : ((Math.round(Math.atan2(x, z) / (Math.PI * 2) * n) % n) + n) % n;
+    row[i] = follow ? 0 : Math.round((q.height / 2 - p.getY(i)) / q.height * ROBE_ROWS);
+  }
+  const C = { m, n, h: q.height, rt: q.radiusTop, rb: q.radiusBottom, rest, col, row, rr, R: new Float32Array(n * (ROBE_ROWS + 1)), key: '' };
+  m.userData.cloth = C;
+  if (follow?.userData.cloth) { C.of = follow.userData.cloth; (C.of.fol ||= []).push(C); }
+  else { (r.robes ||= []).push(C); if (q.height > .6) r.longRobe = true; }
+  return m;
+}
+const _rbs = [];
+function fitRobes(r, dt) {
+  if (!r.legL || !r.kneeL) return;
+  let key = '';
+  for (const o of [r.legL, r.legR, r.kneeL, r.kneeR, r.torso, r.hip]) key += o.rotation.x.toFixed(3) + o.rotation.z.toFixed(3) + o.rotation.y.toFixed(2);
+  let np = 0;
+  for (const [Lg, K] of [[r.legL, r.kneeL], [r.legR, r.kneeR]]) {
+    Lg.updateMatrix(); K.updateMatrix(); _lm.multiplyMatrices(Lg.matrix, K.matrix);
+    for (const q of LEGPTS) { _pv.set(q[0], q[1], q[2]).applyMatrix4(q[4] ? _lm : Lg.matrix); (_rbs[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, q[3] + .03); }
+  }
+  const fall = 1 - Math.exp(-dt * 6);
+  for (const C of r.robes) {
+    const m = C.m; if (!m.parent || !m.visible) continue;
+    if (C.key === key && !C.moving) continue; C.key = key;
+    // the leg spheres in the robe's own (unscaled) space: up the local matrices to the hip, then inverted
+    _fm.identity(); for (let o = m; o && o !== r.hip; o = o.parent) { o.updateMatrix(); _fm.premultiply(o.matrix); }
+    _fi.copy(_fm).invert();
+    const sc = 1 / Math.min(m.scale.x, m.scale.z), n = C.n, NR = ROBE_ROWS, yt = C.h / 2, R = C.R, T = (C.T ||= new Float32Array(R.length));
+    const rho = (y) => C.rb + (C.rt - C.rb) * (y + yt) / C.h; // the rest radius at height y
+    for (let c = 0; c < n; c++) for (let i = 0; i <= NR; i++) T[c * (NR + 1) + i] = rho(yt - i * C.h / NR);
+    for (let j = 0; j < np; j++) {
+      if (C.h < .7 && LEGPTS[j % LEGPTS.length][4]) continue; // a knee-length tunic covers the thighs: the shins and feet go out under it
+      const v = _rbs[j]; _pv.set(v.x, v.y, v.z).applyMatrix4(_fi); const w0 = v.w * sc, ys = _pv.y;
+      if (ys > yt || ys < -yt - .02) continue; // (a foot out under the hem of a short tunic pushes nothing)
+      const span = yt - ys, push = (c, ns) => {
+        if (ns <= rho(Math.max(-yt, ys))) return;
+        for (let i = 0; i <= NR; i++) {
+          const y = yt - i * C.h / NR, k = c * (NR + 1) + i;
+          const need = y >= ys ? (span > .02 ? C.rt + (ns - C.rt) * (yt - y) / span : C.rt) : ns; // tented from the waist down to it, straight below
+          if (need > T[k]) T[k] = need;
+        }
+      };
+      for (let c = 0; c < n; c++) { // a column whose line runs into the sphere goes out past it
+        const a = c / n * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a), lat = Math.abs(_pv.x * dz - _pv.z * dx), pr = _pv.x * dx + _pv.z * dz;
+        if (lat < w0 && pr > 0) push(c, pr + Math.sqrt(w0 * w0 - lat * lat) + .012);
+      }
+      // and the two either side of it go out so the flat between them passes outside it too (a knee between two columns)
+      const D = Math.hypot(_pv.x, _pv.z) + w0 + .012, ph = Math.atan2(_pv.x, _pv.z), st = Math.PI * 2 / n, c0 = Math.floor(((ph % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / st);
+      const need = D * Math.cos(ph - (c0 + .5) * st) / Math.cos(st / 2); push(c0 % n, need); push((c0 + 1) % n, need);
+    }
+    for (let pass = 0; pass < 2; pass++) for (let c = 0; c < 2 * n; c++) for (let i = 0; i <= NR; i++) { // a step at most between columns
+      const a = (c % n) * (NR + 1) + i, b = ((c + 1) % n) * (NR + 1) + i, a2 = ((2 * n - c) % n) * (NR + 1) + i, b2 = ((2 * n - c - 1) % n) * (NR + 1) + i;
+      if (T[b] < T[a] - .05) T[b] = T[a] - .05; if (T[b2] < T[a2] - .05) T[b2] = T[a2] - .05;
+    }
+    let moving = false;
+    for (let k = 0; k < R.length; k++) { const t = T[k]; if (!R[k] || t >= R[k]) R[k] = t; else { R[k] += (t - R[k]) * fall; if (R[k] - t > .002) moving = true; } }
+    C.moving = moving;
+    const p = m.geometry.attributes.position, A = p.array;
+    for (let i = 0; i < p.count; i++) {
+      const c = C.col[i]; if (c < 0) continue;
+      const rw = C.row[i], k0 = C.rest[i * 3 + 1], s = R[c * (NR + 1) + rw] / Math.max(1e-4, rho(k0));
+      A[i * 3] = C.rest[i * 3] * s; A[i * 3 + 2] = C.rest[i * 3 + 2] * s;
+    }
+    p.needsUpdate = true;
+    if (C.fol) for (const F of C.fol) { // a hem band: each vertex out as far as the robe's last ring at its angle
+      const fp = F.m.geometry.attributes.position, FA = fp.array, dy = (F.m.rotation.y || 0) - (m.rotation.y || 0);
+      for (let i = 0; i < fp.count; i++) {
+        if (F.col[i] < 0) continue;
+        const a = Math.atan2(F.rest[i * 3], F.rest[i * 3 + 2]) + dy, c = (((Math.round(a / (Math.PI * 2) * n)) % n) + n) % n, s = R[c * (NR + 1) + NR] / C.rb;
+        FA[i * 3] = F.rest[i * 3] * s; FA[i * 3 + 2] = F.rest[i * 3 + 2] * s;
+      }
+      fp.needsUpdate = true;
+    }
+  }
+}
+// in a long robe nobody runs with their knees up at their chest: the stride is held to what the cloth allows (a thigh
+// at most ~.5 rad off the vertical, ~.75 in a knee-length tunic, the knee bent no more than ~.7), so the robe moves with
+// the legs instead of ballooning
+function robeStride(r, m0) {
+  const lim = (v, m) => Math.sign(v) * m * Math.tanh(Math.abs(v) / m);
+  for (const L of [r.legL, r.legR]) L.rotation.x = lim(L.rotation.x, m0);
+  for (const K of [r.kneeL, r.kneeR]) if (K.rotation.x > 0) K.rotation.x = lim(K.rotation.x, .7);
+}
+// a cape, a cloak or a fall of cloth down the back (cast.js cape, drape) hung from a hinge pivot at the shoulders: it
+// swings back off her legs and arms like a skirt flap does (fitFlaps), out at once and back slowly
+export function capeFlap(r, pv, len, w) {
+  if (!r || !pv) return pv;
+  (r.flaps ||= []).push({ pv, a: Math.PI, len, tilt: pv.rotation.x, hw: w / 2, th: pv.rotation.x, sgn: 1, arms: true });
+  r._flapArms = true; return pv;
 }
 // the home dress in a roll: each panel's upper half, then its lower half, swings out along the ground just far enough
 // to keep out of it (fitDress's own floor assumes she is upright), and failing that draws up short
@@ -1000,7 +1125,8 @@ export function setOutfit(r, kind) {
   for (const o of r.homeParts) show(o, home);
   for (const k of ['weaponR', 'weaponL', 'shieldL', 'sword']) if (r[k]) r[k].visible = !home;
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
-  if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
+  if (r.gearShieldOn) { const s = r.shield || r.shieldBack; if (r.shieldBase) r.shieldBase.visible = false; if (s) s.visible = !home && !(s === r.shieldBack && r.wings?.length); } // (round 23: the worn shield, see placeShield)
+  else if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
 }
 
 // pixel art (round 16): the story makers below wear the story cast's textures from cast.js (storyTex: a story or kit kind
@@ -1399,7 +1525,7 @@ export function makeHorse(c = '#26252e') { // black war horse (chariot team): mu
   return { root, mane, legs, head: hp, tail: tp };
 }
 
-export function makeStatue(color = '#cfc8b8', faceless = true) {
+export function makeStatue(color = '#cfc8b8', faceless = true, o = {}) {
   const dim = new THREE.Color(color).multiplyScalar(.72).getStyle(), mid = new THREE.Color(color).multiplyScalar(.88).getStyle();
   const r = humanoid({ skin: color, top: color, bottom: color, boots: color, sleeve: color, faceless, white: color, eyes: dim, brow: dim, lips: dim });
   // marble drapery: long folded chiton, mantle over one shoulder, curled hair
@@ -1409,7 +1535,45 @@ export function makeStatue(color = '#cfc8b8', faceless = true) {
   for (let i = 0; i < 7; i++) { const az = -1.1 + i / 6 * 2.2; ball(r.head, .05, mid, Math.sin(az) * .2, .36 - Math.abs(az) * .05, -.03 + Math.cos(az) * .2, 0, { noShadow: true }); }
   C.reDress(r, { [color]: ['marble', 'marble', 'marble'], [mid]: [null, 'marble'] }); if (PXART) { r.skull.material = mat(color); const mm = new Set([color, mid].map((c) => C.storyTex('marble', '#' + new THREE.Color(c).getHexString()))); r.root.traverse((m) => { if (m.isMesh && mm.has(m.material)) C.uvBox(m, 3); }); } // pixel art: the bare marble (limbs, curls) flecked and veined, chisel strokes, at one even size (planar uvs); the face stays smooth
   r.static = true;
+  if (o.atropos) fateShears(r);
   return finish(C.bake(r));
+}
+// round 23 (Roy: "she holds just two rectangles, it isn't clear"): Atropos, the Fate who cuts the thread. Her right hand
+// holds a pair of gilded shears up beside her face, the blades open (two long tapered blades crossed at a rivet, two
+// finger rings below it, the grip in her fist); her left holds a spindle wound with a ball of silver thread, and the
+// thread runs from it into the open blades, about to be cut. Gold and a glowing silver line on the white marble, so
+// they read from the play camera. r.shears, r.spindle; r.threadEnd is the point between the blades where the thread is cut.
+function fateShears(r) {
+  const GOLD = '#d8aa3e', GOLD2 = '#f4d27a', DARK = '#8a6420', SILVER = '#eef4ff';
+  armIK(r, 'R', _hR.set(.24, .5, .3)); aimHand(r, 'R', _dR.set(.18, .8, .45), 1, _gp.set(0, .6, .8)); // (the blades open toward the front and the sky: the camera sees the V of them)
+  armIK(r, 'L', _hL.set(-.2, .2, .4)); aimHand(r, 'L', _dL.set(-.15, .35, .9));
+  const sh = r.shears = pivot(r.handR, 0, 0, .02); sh.scale.setScalar(1.25); // (a touch over life size, like every prop that must read from above)
+  const blade = (side) => { // a long blade from the rivet to its point, flat side to the front, its edge bevelled bright
+    const p = pivot(sh, 0, 0, .12); p.rotation.y = side * .3;
+    const s = new THREE.Shape(); s.moveTo(-.035, 0); s.lineTo(.03, 0); s.lineTo(.012, .36); s.lineTo(-.006, .4); s.lineTo(-.03, .2); s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: .018, bevelEnabled: false }); geo.translate(0, 0, -.009); geo.rotateX(Math.PI / 2); // shape y -> +z
+    const m = new THREE.Mesh(geo, mat(GOLD, { emissive: '#3a2400' })); m.scale.x = side; m.castShadow = true; p.add(m);
+    box(p, .006, .02, .3, GOLD2, side * .022, .002, .2, { basic: true, noShadow: true }).rotation.y = side * -.05; // the edge catching the light
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.055, .014, 6, 12), mat(GOLD)); ring.position.set(-side * .05, 0, -.06); ring.rotation.x = Math.PI / 2; ring.castShadow = true; sh.add(ring); // a finger ring
+    box(sh, .024, .02, .1, GOLD, -side * .03, 0, .03).rotation.y = side * .45; // the shank from the ring to the rivet
+    return p;
+  };
+  blade(1); blade(-1);
+  ball(sh, .03, DARK, 0, .016, .12, 0, { noShadow: true }); ball(sh, .03, DARK, 0, -.016, .12, 0, { noShadow: true }); // the rivet
+  r.threadEnd = pivot(sh, 0, 0, .3);
+  // the spindle in her left hand, a ball of silver thread wound on it
+  const sp = r.spindle = pivot(r.handL, 0, 0, .02);
+  tcyl(sp, .014, .018, .5, '#a07a4a', 0, 0, .12, 6).rotation.x = Math.PI / 2;
+  const wh = tcyl(sp, .07, .07, .025, DARK, 0, 0, -.1, 10); wh.rotation.x = Math.PI / 2; // the whorl
+  const sk = ball(sp, .085, SILVER, 0, 0, .18, 1, { emissive: '#3a4a60' }); sk.scale.set(1, 1, 1.45);
+  for (let i = 0; i < 4; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(.083 - Math.abs(i - 1.5) * .012, .006, 4, 12), mat('#c8d4ea')); t.position.z = .1 + i * .05; sp.add(t); } // its turns
+  // the thread itself, from the ball into the blades: a thin glowing line, a straight span between the two hands
+  r.root.updateMatrixWorld(true);
+  const a = sk.getWorldPosition(new THREE.Vector3()), b = r.threadEnd.getWorldPosition(new THREE.Vector3());
+  r.root.worldToLocal(a); r.root.worldToLocal(b);
+  const th = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, 1, 4), mat(SILVER, { basic: true })); th.userData.noOutline = true;
+  th.position.copy(a).add(b).multiplyScalar(.5); th.scale.y = a.distanceTo(b); th.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+  r.root.add(th); r.thread = th;
 }
 
 export function makeHeart() {
@@ -1526,6 +1690,8 @@ export function animateRig(r, dt, st) {
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
   if (r.flaps || r.gearFlaps) fitFlaps(r, dt); // and every other skirt (round 18)
+  if (r.robes) { if (!st.sit && !st.ride && !r._pk) robeStride(r, r.longRobe ? .5 : .75); fitRobes(r, dt); } // and every robe (round 23)
+  if (r.isV) { r._liveT = performance.now(); _vLive.add(r); } // (fx.js lays her swing's trail along her weapon's sharp part)
   if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps)) groundFlaps(r); // and in a roll, never through the ground
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
@@ -1541,14 +1707,23 @@ function hoverRig(r, dt, st) {
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
   const yaw = r.root.rotation.y, turn = clamp(wrap(yaw - (r._hy ?? yaw)) / Math.max(dt, 1e-3), -5, 5); r._hy = yaw;
-  const v = r._hv ||= { sp: 0, acc: 0, bank: 0, t: Math.random() * 6, beat: 0 }, kk = 1 - Math.exp(-dt * 5);
-  const acc = (sp - v.sp) / Math.max(dt, 1e-3); v.sp += (sp - v.sp) * kk; v.acc += (clamp(acc, -3, 3) - v.acc) * kk;
-  v.bank += (clamp(turn * (.05 + v.sp * .07), -.4, .4) - v.bank) * kk;
+  const v = r._hv ||= { sp: 0, acc: 0, bank: 0, t: Math.random() * 6, beat: 0, fw: 0, lat: 0 }, kk = 1 - Math.exp(-dt * 5);
+  // round 23 (Roy: "fly in the direction of the keys, sideways too, leaning a little toward where she goes"): the way she
+  // really travels, read from the root's own motion and taken into her frame (forward, and across: +x is her left), so a
+  // strafe (aiming, guarding: she faces one way and flies another) leans her into it and backing off tips her back.
+  // A jump of more than 20 m/s is a teleport, not flight; no root motion at all (a viewer, a scene) falls back on st.
+  const P = r.root.position, hp = r._hp ||= P.clone(), id = 1 / Math.max(dt, 1e-3), vx = (P.x - hp.x) * id, vz = (P.z - hp.z) * id; hp.copy(P);
+  let fw = vx * Math.sin(yaw) + vz * Math.cos(yaw), lat = vx * Math.cos(yaw) - vz * Math.sin(yaw);
+  if (Math.hypot(vx, vz) > 20 || (st.moving && Math.hypot(vx, vz) < .05)) { fw = sp * 6; lat = 0; }
+  v.fw += (clamp(fw / 6, -.6, 1.2) - v.fw) * kk; v.lat += (clamp(lat / 6, -1, 1) - v.lat) * kk;
+  const spd = clamp(Math.max(Math.abs(v.fw), Math.abs(v.lat)), 0, 1); // how fast, any way she flies (the beat and the legs' trail)
+  const acc = (spd - v.sp) / Math.max(dt, 1e-3); v.sp += (spd - v.sp) * kk; v.acc += (clamp(acc, -3, 3) - v.acc) * kk;
+  v.bank += (clamp(turn * (.05 + v.sp * .07) + v.lat * .22, -.4, .4) - v.bank) * kk;
   v.t += dt * (1.2 + v.sp * 1.3) * Math.PI * 2 * (worn ? 1 : 0); v.beat = Math.sin(v.t);
   wingBeat(r, v, w, dt);
   if (w <= 0) return;
-  const pitch = (.05 + v.sp * .17 + clamp(v.acc, -2, 2) * .03) * w, h = .95, lift = (.3 + v.beat * .035 + v.sp * .05) * w;
-  r.body.rotation.x += pitch; r.body.rotation.z -= v.bank * w; // (the body is mirrored: a world bank to her left is +z here)
+  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1)) * w, h = .95, lift = (.3 + v.beat * .035 + v.sp * .05) * w;
+  r.body.rotation.z += v.bank * w; r.body.rotation.x += pitch; // (the body sits in the mirrored flip: +z here tips her head to her own left; round 22 had it the wrong way, she leaned out of her turns)
   const y = lift + h * (1 - Math.cos(pitch)), z = -h * Math.sin(pitch);
   r.body.position.y += y; r.body.position.z += z; r._hov = { y, z, rx: pitch };
   // legs hang from the hips, knees soft, trailing further back the faster she flies, one a beat behind the other
@@ -2491,7 +2666,7 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
   for (const key of ['weaponR', 'weaponL', 'shieldL']) if (rig[key]) { rig[key].parent?.remove(rig[key]); rig[key] = null; }
   if (rig.sword && rig.sword.parent) rig.sword.parent.remove(rig.sword);
   rig.sword = null;
-  if (rig.shieldBase === undefined) { const b = rig.shieldBase = rig.shield || null; if (b?.parent) rig._shieldArm = { parent: b.parent, pos: b.position.clone(), q: b.quaternion.clone() }; }
+  shieldHome(rig);
   const base = rig.shieldBase, shieldy = style === 'blade' || style === 'spear', arm = rig._shieldArm;
   // her own shield back on the left arm first (it may hang on her back), so a weapon's shield takes its exact place
   if (base && arm && base.parent !== arm.parent) { arm.parent.add(base); base.position.copy(arm.pos); base.quaternion.copy(arm.q); }
@@ -2517,6 +2692,7 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
     base.visible = !rig.wings?.length; rig.shield = null; rig.shieldBack = base; // (with the dragon wings on, the wings take her back)
   }
   rig.style = style || 'blade';
+  if (rig.gearShieldOn) placeShield(rig); // round 23: the worn shield, not the weapon's own
   if (rig.unarmed) for (const k of ['weaponR', 'weaponL', 'shieldL']) if (rig[k]) rig[k].visible = false;
   if (rig.unarmed && base) base.visible = false;
   // where the left hand holds a two-handed haft (weapon-local z); spears use the per-move slide of the keyframes
@@ -2533,6 +2709,48 @@ export function equipWeapon(rig, w = {}, style = 'blade') {
   return rig;
 }
 
+// her own shield (V's built-in one) and where it sits on her arm, remembered the first time anything is equipped
+function shieldHome(rig) {
+  if (rig.shieldBase === undefined) { const b = rig.shieldBase = rig.shield || null; if (b?.parent) rig._shieldArm = { parent: b.parent, pos: b.position.clone(), q: b.quaternion.clone() }; }
+}
+// Round 23 (Roy: "in the weapon shop she buys the shield too"): the shield is gear of its own (weapons.js GEAR slot
+// 'shield'). Once a rig has been given that slot (equipGear, even empty), a weapon's own shield is never shown: she carries
+// the worn one, on her left arm with a sword or a one-handed spear, slung on her back with anything two-handed, or none
+// at all. Her own sun-and-moon shield (shield_crescent) is the one built into her rig, painted as it always was.
+function equipShield(rig, model) {
+  const st = rig._stowed; if (st) stowWeapons(rig, false);
+  if (rig.gearShield && rig.gearShield !== model && rig.gearShield !== rig.shieldBase) rig.gearShield.parent?.remove(rig.gearShield);
+  rig.gearShieldOn = true; rig.gearShield = model || null;
+  placeShield(rig);
+  if (st) stowWeapons(rig, true);
+  (rig.gear ||= {}).shield = model || null;
+  return rig;
+}
+function placeShield(rig) {
+  shieldHome(rig);
+  const base = rig.shieldBase, arm = rig._shieldArm, shieldy = rig.style === 'blade' || rig.style === 'spear';
+  if (rig.shieldL && rig.shieldL !== rig.gearShield) rig.shieldL.parent?.remove(rig.shieldL); // (the weapon's own)
+  rig.shieldL = null; rig.shield = null; rig.shieldBack = null;
+  if (base && arm && base.parent !== arm.parent) { arm.parent.add(base); base.position.copy(arm.pos); base.quaternion.copy(arm.q); }
+  if (base) base.visible = false;
+  let sh = rig.gearShield;
+  if (sh?.userData.gear === 'shield_crescent' && base) { sh.parent?.remove(sh); sh = base; } // her own
+  if (!sh) return;
+  if (sh !== base) {
+    let has = !!sh.userData.outlined; sh.traverse((o) => { if (o.userData.outline) has = true; });
+    if (!has) addOutline(sh, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
+  }
+  if (shieldy) { // on the arm, where a weapon's own shield went
+    if (sh !== base) {
+      if (arm) { arm.parent.add(sh); sh.position.copy(arm.pos); sh.quaternion.copy(arm.q); }
+      else if (rig.elbowL) { rig.elbowL.add(sh); sh.position.set(-.1, -.12, .04); sh.quaternion.identity(); }
+      rig.shieldL = sh;
+    }
+    rig.shield = sh; sh.visible = !rig.unarmed;
+  } else if (rig.torso) { // slung on her back, flat (seatShield); the dragon wings take her back from it
+    rig.torso.add(sh); seatShield(rig, sh); rig.shieldBack = sh; sh.visible = !rig.wings?.length && !rig.unarmed;
+  }
+}
 // Weapons on the back: the shield flat against the shoulder blades, the weapon slung diagonally over it, hilt above
 // the right shoulder (a second blade crosses it). on=false puts everything back in the hands exactly as it was.
 // Used while V swims and while she talks somewhere safe.
@@ -2708,6 +2926,7 @@ function seatWings(rig) { // the harness just clear of her back (or cuirass) bet
 export function equipGear(rig, slot, model) {
   if (slot === 'body' || slot === 'feet') return equipLimbGear(rig, slot, model);
   if (slot === 'back' || slot === 'wings') return equipBack(rig, model);
+  if (slot === 'shield') return equipShield(rig, model);
   const helm = slot === 'helm' || slot === 'helmet' || slot === 'head';
   let sock = helm ? rig.helmSocket : rig.neckSocket;
   if (!sock) {
