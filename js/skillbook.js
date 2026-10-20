@@ -75,7 +75,7 @@ export const BOOK = [
     { he: 'מכת נגד', en: 'Riposte' },
     { he: 'את נועלת את המגן ושום מכה לא עוברת, ומיד עונה בחתך נגד חזק שמהמם את מי שלפנייך. דורש חרב או חנית עם מגן.', en: 'You lock your shield and nothing gets through, then answer at once with a hard counter-cut that stuns whoever is in front of you. Needs a sword or spear with a shield.' },
     { power: 2, reach: 3.2, cone: 2.2, stun: .7 }),
-  K('leap', '#ffd8a0', '#3a2414', 20, 9, null, 'slam', .8, 8,
+  K('leap', '#ffd8a0', '#3a2414', 25, 9, null, 'slam', .8, 8,
     { he: 'הקפיצה של פרסאוס', en: "Perseus' Leap" },
     { he: 'זינוק של עד 7 מטרים אל האויב ונחיתה שמזעזעת את האדמה: נזק והלם לכל מי שסביב נקודת הנחיתה.', en: 'Leap up to 7 m at a foe and land hard enough to shake the ground: damage and a stun to everyone around where you land.' },
     { power: 1.3, range: 7, radius: 3, stun: .6, aim: 9 }),
@@ -194,7 +194,7 @@ export const BOOK = [
   // round 22 (Roy): a leap through a ring of wind, to get places faster. Round 23 (Roy: "keep it in the game, it's great,
   // but it should be bought later, a skill for level 30+"; "LEAP should cost 25 mana"): no longer the priestess's gift;
   // temple priests teach it, and only from level 30 (shops.js lets a skill be bought from its unlock level)
-  K('bound', '#bfe8ff', '#143048', 25, 1.2, null, 'dash', .55, 30,
+  K('bound', '#bfe8ff', '#143048', 5, 1.2, null, 'dash', .55, 30,
     { he: 'הזינוק של פגסוס', en: "Pegasus' Bound" },
     { he: 'זינוק ארוך של 8 מטרים קדימה דרך טבעת של רוח. עוזר להתקדם מהר בדרכים ולצאת ממצוקה.', en: 'A long 8 m leap forward through a ring of wind. It gets you down the road faster, and out of trouble.' },
     { range: 8, aim: .01, templeOnly: true, source: { he: 'כוהני המקדשים מלמדים אותו, החל מרמה 30', en: 'Temple priests teach it, from level 30' } }), // templeOnly: never on a trader's table (shops.js, optional)
@@ -402,17 +402,20 @@ function pool(fx, c, r, life, color, every, onTick) {
   });
 }
 // one patch of Kampe's venom: a ragged green puddle that bubbles, then dries; returns where it lies and until when
+// round 23 (Roy: "Kampe's Venom Trail: make it a little smaller to look at, it is harsh on the eye"): each patch is drawn
+// at 78% of its reach (what it poisons is unchanged), the pool is a darker green at about 60% of the opacity, the
+// rim is no longer an additive glow and its pulse is a third as deep, and it gives off half the motes
 function puddle(fx, c, r, life) {
   const grp = new THREE.Group(); grp.position.set(c.x, c.y + .05, c.z);
-  const disc = mesh(discG(), glow('#3f9a2e', .55, false), grp), rim = mesh(ringG(), glow('#b8f08a', .6), grp);
+  const disc = mesh(discG(), glow('#3c7a30', .34, false), grp), rim = mesh(ringG(), glow('#8fc070', .36, false), grp);
   disc.rotation.x = rim.rotation.x = -PI / 2; rim.position.y = .02;
   const sx = .8 + Math.random() * .45, sz = .8 + Math.random() * .45, rot = Math.random() * PI;
   disc.rotation.z = rim.rotation.z = rot;
   fx.add(grp, life, (e, k) => {
-    const f = fadeIO(k, .06, .3), s = r * Math.min(1, e.t * 7);
+    const f = fadeIO(k, .06, .3), s = r * .78 * Math.min(1, e.t * 7);
     disc.scale.set(s * sx, s * sz, 1); rim.scale.set(s * sx, s * sz, 1);
-    disc.material.opacity = .55 * f; rim.material.opacity = .6 * f * (.7 + Math.sin(e.t * 5 + rot * 3) * .3);
-    if (Math.random() < .1) fx.g.fx?.spawn(V3(c.x + (Math.random() - .5) * r, c.y + .1, c.z + (Math.random() - .5) * r), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: .25, gravity: -1.2, life: .7, size: .1 });
+    disc.material.opacity = .34 * f; rim.material.opacity = .36 * f * (.9 + Math.sin(e.t * 5 + rot * 3) * .1);
+    if (Math.random() < .05) fx.g.fx?.spawn(V3(c.x + (Math.random() - .5) * r, c.y + .1, c.z + (Math.random() - .5) * r), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: .25, gravity: -1.2, life: .7, size: .1 });
   });
   return { x: c.x, z: c.z, r, end: fx.now() + life };
 }
@@ -942,8 +945,8 @@ export const BOOK_CAST = {
       const fx = g.skillFx, spots = [], dps = s.poison * lvlMul(g);
       let lx = p.pos.x, lz = p.pos.z, acc = 0;
       const lay = (x, z) => spots.push(puddle(fx, V3(x, ground(g, x, z), z), s.radius, s.linger));
-      fx.ring(p.pos, { r0: .3, r1: 2.4, color: '#8fe05a', life: .45 });
-      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.1, p.pos.z), 20, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: 3, gravity: 3, life: .6, size: .12 });
+      fx.ring(p.pos, { r0: .3, r1: 1.7, color: '#8fe05a', life: .4, opacity: .5 });
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.1, p.pos.z), 10, { colors: ['#8fe05a', '#b8d8a0', '#2a5a1a'], speed: 2.4, gravity: 3, life: .5, size: .1 });
       g.floatAt?.(p.pos, { he: 'שובל ארס', en: 'Venom trail' }, 'exp', 2.9);
       lay(lx, lz);
       fx.add(null, s.time + s.linger, (e, k, dt) => {
