@@ -321,11 +321,18 @@ function hayBale(parent, x, y, z, w = 1.1, ry = 0) {
   for (const sx of [-.28, .28]) box(g, .04, .52, .62, PAL.straw2, sx * w, .25, 0, { noShadow: true });
   return g;
 }
+// round 23 (Roy: nature props looked too plain): a bush is layered like the wild ones in chunks.js, a shaded skirt
+// low down, the leafy masses, a sunlit cap on top (same random draws as before, so every placed bush keeps its shape)
+const _shadeC = new Map();
+const leafTone = (c, k) => { const key = c + k; let v = _shadeC.get(key); if (!v) { const t = new THREE.Color(c); v = '#' + (k < 1 ? t.multiplyScalar(k) : t.lerp(new THREE.Color('#e4ee9a'), k - 1)).getHexString(); _shadeC.set(key, v); } return v; };
 function bush(parent, x, y, z, s, R, cols = [PAL.leaf, PAL.leaf2, PAL.leaf3]) {
-  for (let i = 0; i < 3; i++) ball(parent, s * (.6 + R() * .4), cols[i % cols.length], x + (R() - .5) * s, y + s * .4, z + (R() - .5) * s, 0).scale.y = .75;
+  ball(parent, s * .62, leafTone(cols[1 % cols.length], .62), x, y + s * .22, z, 0).scale.set(1.35, .5, 1.35);
+  let top = null;
+  for (let i = 0; i < 3; i++) { const bx = x + (R() - .5) * s, bz = z + (R() - .5) * s, m = ball(parent, s * (.6 + R() * .4), cols[i % cols.length], bx, y + s * .4, bz, 0); m.scale.y = .75; if (!top) top = [bx, bz]; }
+  ball(parent, s * .3, leafTone(cols[2 % cols.length], 1.22), top[0] * .7 + x * .3, y + s * .82, top[1] * .7 + z * .3, 0).scale.y = .6;
 }
 function flowers(parent, x, z, n, R, cols = ['#e04848', '#f2e6c4', '#e8a33a', '#c25ad8']) {
-  for (let i = 0; i < n; i++) ball(parent, .07, cols[i % cols.length], x + (R() - .5) * 1.2, .14, z + (R() - .5) * 1.2, 0, { basic: true, noShadow: true });
+  for (let i = 0; i < n; i++) { const fx = x + (R() - .5) * 1.2, fz = z + (R() - .5) * 1.2; ball(parent, .07, cols[i % cols.length], fx, .14, fz, 0, { basic: true, noShadow: true }); ball(parent, .1, '#4a7a36', fx, .05, fz, 0, { noShadow: true }).scale.y = .45; } // a leafy rosette under each
 }
 
 // ------------------------------------------------------------------ swirl shader (portals, whirlpool)
