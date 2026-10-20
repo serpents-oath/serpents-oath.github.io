@@ -405,6 +405,15 @@ export const SONGS = {
     { w: 'pad', v: .08, cut: 700, att: .6, rel: .8, m: 'E3:16 F3:16' },
     { d: 'k...k...k...k..sk...k...k...kkss', v: .6 },
   ] },
+  // round 24 (Roy: the opening's sound didn't fit; dark music, with thunder): the night sky over Olympus. Low drones
+  // a semitone apart (D against Eb), a low choir that never resolves, slow kithara strokes in the bass, far drums
+  omen: { bpm: 60, rev: 1.9, ch: [
+    { w: 'pad', v: .1, cut: 480, att: .7, rel: 2.5, m: 'D2+A2:32 Eb2+Bb2:16 D2+A2:16' },
+    { w: 'choir', v: .045, att: 1.2, rel: 2, m: 'D3+F3:24 r:8 Db3+E3:16 r:16' },
+    { w: 'kith', v: .5, sub: .3, ring: 3, m: 'D2:12 r:4 D2:4 Eb2:4 r:8 D2:16 r:8 Eb2:4 D2:4' },
+    { w: 'pad', v: .03, cut: 900, att: 2, rel: 2, m: 'r:16 G#3:16 r:16 A3:16' },
+    { d: hits(64, { 0: 'b', 12: 'b', 32: 'b', 40: 'k', 44: 'b' }), v: .55 },
+  ] },
   temple: { bpm: 66, rev: 1.6, ch: [
     { w: 'aulos', v: .14, cut: 3000, vib: 1.3, m: 'D5:6 C#5:2 A4:8 Bb4:4 A4:2 G4:2 F4:8 E4:4 F4:4 G4:4 A4:4 C#5:8 D5:8' },
     { w: 'kith', v: .45, sub: .18, ring: 1.5, m: 'D2:16 Bb1:16 G2:16 A2:16' },
@@ -899,6 +908,31 @@ const SFX = {
   glyph: { rv: .7, f(A, t) { A.tone(t, { fc: [[0, 220], [1.2, 880]], a: .3, h: .4, d: .6, v: .12, vib: [6, 10, .3] }); A.tone(t + .1, { fc: [[0, 330], [1.2, 1320]], a: .3, h: .4, d: .6, v: .08 }); [69, 76, 81].forEach((m, i) => A.pl(t + .9 + i * .08, m, .3)); } },
   magic: { rv: .6, f(A, t) { for (let i = 0; i < 4; i++) { const f = 523 * Math.pow(1.26, i); A.tone(t + i * .08, { f, d: .5, v: .14 }); A.tone(t + i * .08, { f: f * 2, d: .3, v: .04 }); } } },
   caw: { rv: .3, f(A, t) { for (const w of [0, .24]) A.tone(t + w, { w: 'sawtooth', fc: [[0, 620], [.05, 700], [.2, 430]], a: .01, d: .2, v: .5, filt: ['bandpass', 1300, 2.5], am: [70, .4] }); } },
+  // round 24 (the opening): thunder in the clouds. The crack of the bolt (a split snap and a buzz of crackle), then the
+  // long roll, wobbling as it travels. opts.far: no crack, a lower and later roll (lightning seen far off)
+  thunder: { rv: .7, f(A, t, o) {
+    const far = !!o.far, r0 = far ? .18 : .04;
+    if (!far) {
+      A.nz(t, { type: 'highpass', f: 1400, d: .07, v: 1 }); A.crk(t, .35, [160, 40], .55, 2200);
+      A.nz(t + .01, { buf: 'pink', type: 'lowpass', fc: [[0, 3200], [.4, 400]], a: .003, d: .45, v: .8 });
+      A.tone(t, { fc: [[0, 110], [.5, 38]], a: .004, d: .55, v: .6 });
+    }
+    const r = A.nz(t + r0, { buf: 'brown', type: 'lowpass', fc: [[0, far ? 260 : 520], [3.6, 70]], a: far ? .5 : .12, h: .6, d: 3, v: far ? 1.3 : 1.6 }); A.wobble(r.g2, t + r0, 3.6, .18, .2);
+    const r2 = A.nz(t + r0 + .5, { buf: 'brown', type: 'lowpass', fc: [[0, 180], [2.5, 50]], a: .4, d: 2.4, v: .9 }); A.wobble(r2.g2, t + r0 + .5, 2.8, .25, .3);
+    A.tone(t + r0, { fc: [[0, 46], [3, 28]], a: .2, h: .5, d: 2.5, v: .45 });
+    A.crk(t + r0 + .2, 2, [30, 4], .12, 900, 'bandpass', 1);
+  } },
+  // round 24 (the opening, the one in the dark at work): small sounds of hands busy with something. opts.k picks one
+  // (else a random one): 0 cloth rustling, 1 a thin metal tick (a pin, a link), 2 thread drawn tight, 3 a small thing
+  // set down on stone, 4 a tiny chain of clinks
+  fiddle: { rv: .3, gap: .08, f(A, t, o) {
+    const k = o.k ?? (Math.random() * 5 | 0);
+    if (k === 0) { A.crinkle(t, rnd(.25, .5), .22, rnd(700, 1100), .8, .012, .035); A.nz(t, { buf: 'pink', type: 'lowpass', f: 600, a: .08, d: .25, v: .08 }); }
+    else if (k === 1) { A.metal(t, rnd(3200, 4200), [1, 1.53, 2.4], [.5, .3, .15], [.09, .06, .04], .05); A.nz(t, { type: 'highpass', f: 5000, d: .006, v: .1 }); }
+    else if (k === 2) { A.nz(t, { type: 'bandpass', q: 6, fc: [[0, rnd(1800, 2400)], [.18, rnd(3000, 3800)]], a: .03, d: .16, v: .14 }); A.crk(t, .18, 60, .05, 3500); }
+    else if (k === 3) { A.tone(t, { fc: [[0, 260], [.05, 170]], a: .001, d: .06, v: .14, filt: ['lowpass', 900, .7] }); A.nz(t, { type: 'bandpass', f: rnd(1200, 1800), q: 2, d: .025, v: .16 }); A.metal(t + .005, rnd(1900, 2400), [1, 2.7], [.3, .15], [.05, .03], .04); }
+    else for (let i = 0; i < 3 + (Math.random() * 3 | 0); i++) A.metal(t + i * rnd(.04, .08), rnd(4200, 5400), [1, 1.41], [.5, .25], [.05, .03], .03);
+  } },
   thread: { rv: .6, f(A, t) { A.pl(t, 88, .5); A.tone(t, { f: 1760, a: .05, d: .6, v: .08, vib: [5.5, 6] }); A.nz(t + .45, { type: 'highpass', fc: [[0, 6000], [.3, 2000]], d: .3, v: .12 }); } },
 
   // ----- progression / items / ui -----
