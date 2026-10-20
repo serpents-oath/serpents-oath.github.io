@@ -70,7 +70,7 @@ export class World {
   removeFeature(f) { this.unbuild(f); const i = this.features.indexOf(f); if (i >= 0) this.features.splice(i, 1); }
   build(f) {
     const b = f.build(this) || {};
-    if (b.root && !b.root.parent) this.scene.add(b.root);
+    if (b.root && !b.root.parent) { const wp = this.scene.userData.warm?.(b.root); if (wp) wp.then(() => { if (f.built === b && !b.root.parent) this.scene.add(b.root); }); else this.scene.add(b.root); } // (new materials link first: main.js)
     if (b.colliders) this.collide.addAll(b.colliders);
     for (const l of b.lamps || []) this.sky.addLamp(l);
     f.built = b; this.live.add(f);

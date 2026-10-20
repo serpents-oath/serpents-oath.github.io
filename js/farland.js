@@ -100,7 +100,7 @@ export class FarLand {
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -2; this.mesh.userData.farland = true;
     this.lo = null;
-    this.scene.add(this.mesh);
+    const wp = this.scene.userData.warm?.(this.mesh); if (wp) wp.then(() => this.scene.add(this.mesh)); else this.scene.add(this.mesh); // its shader links in the background first (main.js)
   }
   // the far land's surface at a point (the same two triangles a cell as finish builds), for the tests
   heightAt(x, z) {
