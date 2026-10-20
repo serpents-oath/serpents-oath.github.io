@@ -14,7 +14,7 @@ import { t } from './i18n.js';
 import { Ally, angTo, lerpAng } from './entities.js';
 import { makeVillager } from './cast.js';
 import * as CASTNS from './cast.js';
-import { animateRig, mat } from './models.js';
+import { animateRig, mat, armIK, aimHand } from './models.js';
 import * as MODELS from './models.js';
 import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld } from './skillbook.js';
 
@@ -422,6 +422,48 @@ function letterTex(ch) {
 const _q = new THREE.Quaternion(), _z = V3(0, 0, 1), _d = V3();
 function orientBox(o, a, b, w) { _d.subVectors(b, a); const len = _d.length() || .001; o.position.copy(a).addScaledVector(_d, .5); o.quaternion.setFromUnitVectors(_z, _d.divideScalar(len)); o.scale.set(w, w, len); }
 
+// ---- Charge (round 23, Roy: "with a shield, the charge is with the shield; without one, the spear or the swords or
+// whatever weapon is in her hand leads the charge"). models.js poses the run itself ('charge': legs pumping, the lean
+// into it); this goes over it, arms and the turn of her shoulders only, after animateRig (SkillFx.update runs after the
+// player's update), so it needs nothing from models.js but the two IK helpers it exports.
+// Body frame: x her right, y up from the hip pivot, z ahead (as models.js authors V's fighting poses).
+// h the right hand, d where its weapon points, l/dl the left hand and its blade (dual), g where the left hand takes the
+// haft (along the weapon, from the right hand; null: free), ty the turn of the shoulders (+: left shoulder ahead)
+export const CHARGE_LEAD = {
+  polearm: { h: [.2, .12, .1], d: [-.07, .03, 1], g: .42, ty: .3 }, // couched like a lance at her right hip, the point far ahead
+  twohand: { h: [.12, .26, .32], d: [-.04, .3, 1], g: -.16, ty: .15 }, // both hands low, the blade (or the head) driven ahead
+  dual: { h: [.19, .36, .44], d: [-.13, .05, 1], l: [-.19, .36, .44], dl: [.13, .05, 1], ty: 0 }, // both points ahead, side by side
+  blade: { h: [.17, .36, .5], d: [-.06, .06, 1], ty: -.3 }, // the sword arm out straight, right shoulder first
+  spear: { h: [.22, .14, .1], d: [-.06, .03, 1], ty: .2 }, // one-handed spear couched under the arm
+  // behind the shield: the shield forearm up across her chest so the face is square ahead (measured: the face looks
+  // within 8 degrees of straight ahead, centred on her, chest to brow); the weapon held low at the hip, point ahead
+  shield: { arm: [-1.85, .35, 1.1, -2.2], ty: .4, blade: { h: [.26, .1, .2], d: [-.1, .14, 1] }, spear: { h: [.24, .14, .02], d: [-.05, .04, 1] } },
+};
+const _lq = new THREE.Quaternion(), _lh = V3(), _ld = V3(), _lm = new THREE.Matrix4(), _le = new THREE.Euler();
+const smooth01 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const winT = (t, a, b, c, d) => (t < a || t > d ? 0 : t < b ? smooth01((t - a) / (b - a)) : t <= c ? 1 : 1 - smooth01((t - c) / (d - c))); // (models.js win)
+// a body-frame point or direction in torso space (the chest's lean and turn undone)
+function toTorso(r, v, out) { _lq.copy(r.body.quaternion).multiply(r.hip.quaternion).multiply(r.torso.quaternion).invert(); return out.set(v[0], v[1], v[2]).applyQuaternion(_lq); }
+// the point `z` along the right hand's weapon, in torso space (models.js handToTorso)
+function alongRight(r, z, out) { r.armR.updateMatrix(); r.elbowR.updateMatrix(); r.handR.updateMatrix(); _lm.multiplyMatrices(r.armR.matrix, r.elbowR.matrix).multiply(r.handR.matrix); return out.set(0, 0, z).applyMatrix4(_lm); }
+export function chargePose(r, lead, t) {
+  const w = winT(t, 0, .1, .85, 1); if (w <= 0 || !r?.torso || !r.armR || lead.style === 'bare') return; // (weapons put away in a town: models.js's shoulder-first rush)
+  const T = r.torso, L = lead.shield ? CHARGE_LEAD.shield : CHARGE_LEAD[lead.style] || CHARGE_LEAD.blade;
+  T.rotation.y = L.ty * w; // (models.js turned her .55, left shoulder first, for every weapon)
+  const R = (h, d, k = w) => { armIK(r, 'R', toTorso(r, h, _lh), k); aimHand(r, 'R', toTorso(r, d, _ld).normalize(), k); };
+  if (lead.shield) {
+    const [ax, ay, az, ex] = L.arm, A = r.armL, E = r.elbowL;
+    A.quaternion.slerp(_lq.setFromEuler(_le.set(ax, ay, az)), w); E.rotation.set(E.rotation.x + (ex - E.rotation.x) * w, E.rotation.y * (1 - w), E.rotation.z * (1 - w));
+    const H = L[lead.style] || L.blade; R(H.h, H.d);
+    T.rotation.x += .1 * w; r.head.rotation.x += .28 * w; // head down behind the rim
+    return;
+  }
+  R(L.h, L.d);
+  if (L.l) { armIK(r, 'L', toTorso(r, L.l, _lh), w); aimHand(r, 'L', toTorso(r, L.dl, _ld).normalize(), w); }
+  else if (L.g != null) { const g = lead.style === 'twohand' ? r.grip2 ?? L.g : L.g; armIK(r, 'L', alongRight(r, g, _lh), 1); aimHand(r, 'L', toTorso(r, L.d, _ld).normalize(), 1); } // (models.js twoHands)
+  else { const A = r.armL, E = r.elbowL; A.quaternion.slerp(_lq.setFromEuler(_le.set(.55, 0, -.3)), w); E.rotation.x += (-.6 - E.rotation.x) * w; } // the free arm swings back
+}
+
 // ---- RISE: a risen one of the dead, all of one dark blue and a little skeletal (round 22, Roy). The look is the Arms
 // owner's makeRisen(seed) (cast.js or models.js) when it exists; until then a villager cut in that same dark blue.
 // They never push: V walks through them and no monster or boss is ever shoved by them (it shoved Kampe into a wall):
@@ -699,6 +741,36 @@ export class SkillFx {
     const grp = new THREE.Group(), m = glow('#e8f0ff', .6);
     const arcM = mesh(geo('bow', () => new THREE.RingGeometry(.7, 1.05, 16, 1, 0, PI)), m, grp); arcM.position.set(0, .5, .55); arcM.rotation.x = 0;
     return this.add(grp, life, (e, k) => { grp.position.copy(p.pos); grp.rotation.y = p.facing; m.opacity = .6 * (1 - k) * (k > .1 ? 1 : k * 10); arcM.scale.setScalar(1 + k * .3); });
+  }
+  // Charge (round 23): poses her arms over the run (chargePose) and lights what leads: the shield's face, or the weapon's
+  // point(s) with a short shaft of wind running ahead of it. lead = { shield, style } (skillbook.js chargeLead)
+  chargeLead(p, lead, life) {
+    const r = p.rig, grp = new THREE.Group(), tips = [], col = lead.shield ? '#ffe2a8' : '#e8f4ff';
+    let face = null, rim = null;
+    if (lead.shield && r.shield) {
+      face = mesh(geo('chargeFace', () => new THREE.CircleGeometry(.42, 20)), glow(col, .0), grp);
+      rim = mesh(geo('chargeRim', () => new THREE.RingGeometry(.4, .5, 20)), glow('#ffffff', 0), grp);
+    } else if (lead.style !== 'bare') for (const W of [r.weaponR, r.weaponL]) if (W && W.visible !== false) {
+      const ud = W.userData || {}, o = mesh(geo('chargeWind', () => new THREE.ConeGeometry(.09, 1, 6, 1, true).rotateX(PI / 2).translate(0, 0, .5)), glow(col, 0), grp);
+      tips.push({ W, tip: ud.tip ?? .85, o });
+    }
+    this.add(grp, life, (e, k) => {
+      if (p.skillId !== 'charge' || p.skillT < 0 || p.dead) return false;
+      chargePose(r, lead, p.skillT);
+      const a = winT(p.skillT, .1, .2, .75, .95);
+      r.root.updateMatrixWorld(true);
+      if (face) { // a glow on the shield's face, just in front of it
+        const S = r.shield, c = S.userData.center || [0, 0, 0];
+        S.localToWorld(_lh.set(c[0] - .06, c[1], c[2])); S.localToWorld(_ld.set(c[0] - 1, c[1], c[2])).sub(_lh).normalize(); // its face looks along its own -x
+        for (const o of [face, rim]) { o.position.copy(_lh); o.quaternion.setFromUnitVectors(_z, _ld); }
+        face.material.opacity = .22 * a; rim.material.opacity = (.5 + Math.sin(e.t * 40) * .15) * a;
+      }
+      for (const T of tips) { // a thin shaft of wind from the point forward, longer as she gathers speed
+        T.W.localToWorld(_lh.set(0, 0, T.tip)); T.W.localToWorld(_ld.set(0, 0, T.tip + 1)).sub(_lh).normalize();
+        T.o.position.copy(_lh); T.o.quaternion.setFromUnitVectors(_z, _ld); T.o.scale.set(1, 1, .4 + 1.1 * a); T.o.material.opacity = .55 * a;
+        if (a > .3 && Math.random() < .5) this.g.fx.spawn(_lh.clone(), 1, { colors: ['#ffffff', col], speed: .6, gravity: 0, life: .2, size: .07 });
+      }
+    });
   }
   // Cyclone of Ares: blade rings spinning around V
   whirlRing(p, life, radius) {
