@@ -138,7 +138,7 @@ function dressIcon() {
   return DRESS_ICON;
 }
 // a shield of its own (the arms owner may add shields as gear, slot 'shield'): the cheapest one, if there is any
-const gearShield = () => GEAR.shield_round || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the round bronze aspis)
+const gearShield = () => GEAR.shield_buckler || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the level-1 round buckler: she buys it at level 1)
 function tutOffer(g, T, k) {
   const got = !!T.got[k], price = [coin(TUT_PRICE[k])], base = { key: 't:' + k, tut: k, price, owned: got, note: got ? null : TUT_MARK };
   if (k === 'sword') { const w = forgedWeapon(TUT_SWORD);

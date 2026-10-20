@@ -238,7 +238,7 @@ export class Player extends Actor {
     // mana flows back; out of a fight the body mends
     const H = this.hero;
     const B = H.stats;
-    H.mp = Math.min(H.maxMp, H.mp + dt * (1.1 + H.level * .05 + B.mpRegen));
+    H.mp = Math.min(H.maxMp, H.mp + dt * .5 * (1.1 + H.level * .05 + B.mpRegen)); // round 23 (Roy): mana comes back at half the old rate
     if (B.hpRegen && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * B.hpRegen);
     if (this.calmT > 6 && !this.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // Roy: 70% slower than it was (.018)
     // remember presses made mid-swing (up to two: three quick clicks play the whole combo) for the rest of that swing
