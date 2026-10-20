@@ -250,6 +250,119 @@ function densify(pts, step) {
   return out;
 }
 
+// ------------------------------------------------------------------ roads in the eight directions
+// Round 23 (Roy): "all the paths on the map should line up with how she moves: W, A, S, D or a mix of two, like WD for
+// sideways right; now they're at the wrong angle, so you have to keep tapping the keys". The camera's yaw is fixed at
+// π/4, so the keys and their diagonals walk along world angles that are multiples of 45°. Every road is now laid as
+// straight runs in those eight directions, fitted to the old smooth course (the Catmull-Rom curve through the same
+// waypoints) so towns, landmarks, river crossings and everything placed beside a road stay where they were:
+// - each leg between two waypoints is tried as two runs (straight then diagonal, or diagonal then straight) and as three
+//   (half, other, half); the first that keeps within TOL of the curve and adds no water is taken, else the leg is split
+//   at the curve's farthest point from its chord and each half is fitted again;
+// - runs in the same direction merge; a turn sharper than 45° gets short chamfers, so every corner is a 45° step;
+// - no meander any more (it bent every run).
+const DIR8 = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+const ROAD_TOL = 30;
+// Catmull-Rom points of the leg from P[i] to P[i + 1] (both included), every ~step units
+function crLeg(P, i, step) {
+  const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+  const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step)), out = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => .5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+    out.push(k === 0 ? [p1[0], p1[1]] : k === n ? [p2[0], p2[1]] : [f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+  }
+  return out;
+}
+const roadWet = (x, z) => coastDist(x, z) < 8 || waterLevelAt(x, z) > .01;
+// metres of a polyline (a, then the vertices) over water, sampled every 6 m
+function wetLen(a, V) {
+  let w = 0, p = a;
+  for (const q of V) { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.ceil(L / 6)); for (let k = 0; k < n; k++) if (roadWet(p[0] + (q[0] - p[0]) * (k + .5) / n, p[1] + (q[1] - p[1]) * (k + .5) / n)) w += L / n; p = q; }
+  return w;
+}
+// the ways from A to B in two or three runs of the eight directions (vertices after A, B last)
+function octiWays(A, B) {
+  const dx = B[0] - A[0], dz = B[1] - A[1], ax = Math.abs(dx), az = Math.abs(dz), sx = Math.sign(dx), sz = Math.sign(dz), m = Math.min(ax, az);
+  const D = [sx * m, sz * m], S = ax > az ? [sx * (ax - az), 0] : [0, sz * (az - ax)];
+  const walk = (parts) => { const V = []; let x = A[0], z = A[1]; for (const [u, v] of parts) { if (Math.hypot(u, v) < .5) continue; x += u; z += v; V.push([x, z]); } V[V.length - 1] = [B[0], B[1]]; return V; };
+  const h = (q) => [q[0] / 2, q[1] / 2];
+  return [walk([S, D]), walk([D, S]), walk([h(S), D, h(S)]), walk([h(D), S, h(D)])].filter((V) => V.length);
+}
+// fit runs to the curve C between indices a and b (vertices after C[a], C[b] last)
+function octiFit(C, a, b, depth = 0) {
+  const A = C[a], B = C[b];
+  let curveWet = null, best = null, bestE = Infinity;
+  for (const V of octiWays(A, B)) {
+    let e = 0; for (let k = a + 1; k < b; k++) { let d = Infinity, p = A; for (const q of V) { d = Math.min(d, segDist(C[k][0], C[k][1], p[0], p[1], q[0], q[1])[0]); p = q; } e = Math.max(e, d); }
+    if (e > ROAD_TOL && b - a > 2 && depth < 24) continue;
+    curveWet ??= wetLen(A, C.slice(a + 1, b + 1));
+    if (wetLen(A, V) > curveWet + 8 && b - a > 2 && depth < 24) continue;
+    if (e < bestE - 4 * (V.length - (best?.length ?? V.length))) { best = V; bestE = e; } // a run more must save 4 m
+  }
+  if (best) return best;
+  // nothing fits: split where the curve strays furthest from the chord
+  let k = (a + b) >> 1, far = -1;
+  for (let i = a + 1; i < b; i++) { const d = segDist(C[i][0], C[i][1], A[0], A[1], B[0], B[1])[0]; if (d > far) { far = d; k = i; } }
+  return [...octiFit(C, a, k, depth + 1), ...octiFit(C, k, b, depth + 1)];
+}
+const ROAD_MINRUN = 24;
+function octiRoad(way, hard) {
+  const dirOf = (p, q) => Math.round(Math.atan2(q[1] - p[1], q[0] - p[0]) / (Math.PI / 4));
+  // the runs as vectors, in stretches between the hard waypoints (the places it serves, which it must pass through)
+  const stretches = []; let runs = [];
+  for (let i = 0; i < way.length - 1; i++) {
+    const C = crLeg(way, i, 10); let p = C[0];
+    for (const q of octiFit(C, 0, C.length - 1)) { runs.push([q[0] - p[0], q[1] - p[1]]); p = q; }
+    if (hard[i + 1]) { runs.end = way[i + 1]; stretches.push(runs); runs = []; }
+  }
+  const M = [[way[0][0], way[0][1]]];
+  for (const R0 of stretches) {
+    let R = R0;
+    // a short run between longer ones is a fussy little jog: it moves into a run of the same direction in the same
+    // stretch (the runs' order changes, their sum, so the stretch's end, does not; the way shifts by under 24 m)
+    const dir = (v) => (Math.round(Math.atan2(v[1], v[0]) / (Math.PI / 4)) + 8) % 8, len = (v) => Math.hypot(v[0], v[1]);
+    const merge = (R) => { const o = []; for (const v of R) { if (len(v) < .5) continue; const l = o[o.length - 1]; if (l && dir(l) === dir(v)) o[o.length - 1] = [l[0] + v[0], l[1] + v[1]]; else o.push(v); } return o; };
+    R = merge(R);
+    for (let guard = 0; guard < 200; guard++) {
+      let pick = -1, into = -1;
+      R.forEach((v, i) => { if (len(v) >= ROAD_MINRUN || (pick >= 0 && len(v) >= len(R[pick]))) return; let best = -1; R.forEach((w, j) => { if (j !== i && dir(w) === dir(v) && (best < 0 || Math.abs(j - i) < Math.abs(best - i))) best = j; }); if (best >= 0) { pick = i; into = best; } });
+      if (pick < 0) break;
+      R[into] = [R[into][0] + R[pick][0], R[into][1] + R[pick][1]]; R.splice(pick, 1); R = merge(R);
+    }
+    for (const v of R) { const p = M[M.length - 1]; M.push([p[0] + v[0], p[1] + v[1]]); }
+    M[M.length - 1] = [R0.end[0], R0.end[1]]; // exactly on the place (the sums only drift by float error)
+  }
+  // runs that now meet in the same direction across a hard waypoint join up
+  for (let i = M.length - 2; i > 0; i--) if (((dirOf(M[i - 1], M[i]) - dirOf(M[i], M[i + 1])) % 8 + 8) % 8 === 0) M.splice(i, 1);
+  // chamfer every turn sharper than 45°: k-1 short runs turning 45° each, cut back a along the run in and b along the run out
+  const out = [M[0]];
+  for (let i = 1; i < M.length - 1; i++) {
+    const P0 = M[i - 1], P = M[i], P1 = M[i + 1], i1 = (dirOf(P0, P) + 8) % 8, i2 = (dirOf(P, P1) + 8) % 8;
+    let t = ((i2 - i1) % 8 + 8) % 8; if (t > 4) t -= 8;
+    const k = Math.abs(t); if (k <= 1 || k >= 4) { out.push(P); continue; }
+    const d1 = DIR8[i1], d2 = DIR8[i2], es = []; for (let j = 1; j < k; j++) es.push(DIR8[(i1 + Math.sign(t) * j + 8) % 8]);
+    const sx = es.reduce((s, e) => s + e[0], 0), sz = es.reduce((s, e) => s + e[1], 0), det = d1[0] * d2[1] - d1[1] * d2[0];
+    // a d1 + b d2 = c (sum of es), per unit c
+    const a1 = (sx * d2[1] - sz * d2[0]) / det, b1 = (d1[0] * sz - d1[1] * sx) / det;
+    const L1 = Math.hypot(P[0] - P0[0], P[1] - P0[1]), L2 = Math.hypot(P1[0] - P[0], P1[1] - P[1]);
+    const c = Math.min(k === 2 ? 16 : 12, .45 * L1 / a1, .45 * L2 / b1);
+    let q = [P[0] - d1[0] * a1 * c, P[1] - d1[1] * a1 * c]; out.push(q);
+    for (const e of es.slice(0, -1)) { q = [q[0] + e[0] * c, q[1] + e[1] * c]; out.push(q); }
+    out.push([P[0] + d2[0] * b1 * c, P[1] + d2[1] * b1 * c]);
+  }
+  out.push(M[M.length - 1]);
+  return out;
+}
+// even samples at most `step` apart along a polyline, keeping every vertex (so each sample segment lies on one run)
+function resample(V, step) {
+  const out = [V[0]];
+  for (let i = 0; i < V.length - 1; i++) {
+    const a = V[i], b = V[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    for (let k = 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ height, in stages
 export let lastCoast = 0;
 function baseHeight(x, z) {
@@ -553,9 +666,7 @@ export function initTerrain(onProgress = () => {}) {
   onProgress(.65);
   for (const R0 of ROADS) {
     const way = R0.map((w) => (typeof w === 'string' ? [PLACES[w].x, PLACES[w].z] : [W(w[0]), W(w[1])]));
-    const pts = densify(way, 60);
-    for (let i = 1; i < pts.length - 1; i++) { const n = perlin(i * .11 + way[0][0] * .001, 3.3) * 22; const a = pts[i - 1], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1; pts[i][0] += -dz / L * n; pts[i][1] += dx / L * n; }
-    const fine = densify(pts, 14);
+    const fine = resample(octiRoad(way, R0.map((w, i) => typeof w === 'string' || i === R0.length - 1)), 14); // round 23: straight runs in the 8 directions V walks (octiRoad, below)
     const raw = fine.map(([x, z]) => riverHeight(x, z));
     const hs = raw.map((_, i) => { let s = 0, c = 0; for (let k = -6; k <= 6; k++) { const j = Math.min(raw.length - 1, Math.max(0, i + k)); s += raw[j]; c++; } return Math.max(1.1, s / c); });
     // over rivers the road rises onto a bridge deck
