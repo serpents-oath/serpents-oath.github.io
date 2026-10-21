@@ -105,7 +105,7 @@ function idleWarm() {
     }
   })();
 }
-let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
+let slowT = 0, stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
 g.hitstop = hitstop;
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
 g.fade = fade;
@@ -349,6 +349,8 @@ function giveExp(n, pos) {
   const up = H.gainExp(n);
   if (pos) g.floatAt(pos, n, 'exp', 2.6);
   if (up) {
+    // round 29 (Roy): the blow that lifts her a level lands in slow motion, and the level-up plays right after it
+    const celebrate = () => {
     ui.levelUp(H.level, TX.levelUpSub(H));
     g.player.cheerT = 0; audio.sfxPlay('levelup');
     g.fx.spawn(new THREE.Vector3(g.player.pos.x, g.player.pos.y + 1, g.player.pos.z), 40, { colors: ['#ffe08a', '#fff6d0', '#34d1bf'], speed: 4, gravity: -3, life: 1.2, spread: 1.4 });
@@ -356,6 +358,8 @@ function giveExp(n, pos) {
       .filter((w) => w.minLevel > before && w.minLevel <= H.level);
     if (newly.length) ui.toast(t(TX.canWield(newly.map((w) => t(w.name)).join(', '))), 5000);
     autosave();
+    };
+    if (pos) { slowT = .8; setTimeout(celebrate, 800); } else celebrate();
   }
   syncHud(true);
 }
@@ -789,6 +793,7 @@ function loop() {
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
   if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
+  if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
