@@ -992,19 +992,50 @@ const BUILD = {
     for (const sz of [-1, 1]) { cyl0(hg, .06, .02, P.gold, 0, 0, sz * .09, 'z'); const c = cone(hg, .045, .08, '#ffd080', 0, 0, sz * .04, 6, { basic: true }); c.rotation.x = sz > 0 ? -HP : HP; }
     for (const sx of [-1, 1]) seg(hg, [sx * .05, 0, -.09], [sx * .05, 0, .09], .008, .008, P.goldD, 4);
   },
-  // round 22 (Roy): the black dragon's fangs. Black serrated blades with a red fire in the fuller, a guard of folded
-  // dragon wings, a claw gripping an ember for a pommel (the left one is the mirror image)
+  // round 22 (Roy): the black dragon's fangs; round 26 (Roy: "bigger and more impressive"): ~45% longer and half again as broad.
+  // Each is one fang of the black dragon: a black blade whose belly swells and hooks back to the point like a tooth, a saw of
+  // smaller fangs down the spine, an ember fuller with burning runes, dragon scales over the ricasso, the blade coming out of
+  // a horned dragon's open jaws over spread wings, and a claw gripping an ember for a pommel (the left one is the mirror image)
   dragon_fangs(g) {
-    const BK = '#221c26', BE = '#3e3644', EM = '#ff3a1e';
-    grip(g, -.11, .11, .031, '#1a1418', '#8a1a1e', 4);
-    ball(g, .04, EM, 0, 0, -.155, 1, { basic: true });
-    for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + .5; seg(g, [Math.cos(a) * .02, Math.sin(a) * .02, -.11], [Math.cos(a) * .05, Math.sin(a) * .05, -.16], .014, .009, BK, 4); cone(g, .01, .04, '#d8ccb0', Math.cos(a) * .045, Math.sin(a) * .045, -.18, 4, { noShadow: true }).rotation.x = -HP; }
-    plate(g, sym([[.03, .11], [.08, .095], [.14, .12], [.19, .2], [.13, .17], [.09, .19], [.045, .18], [0, .19]]), .04, BK, BE, .014);
-    for (const sx of [-1, 1]) { const h = cone(g, .018, .08, '#d8ccb0', sx * .175, 0, .225, 4); h.rotation.x = HP; h.rotation.z = -sx * .35; }
-    ball(g, .03, EM, 0, 0, .15, 0, { basic: true });
-    const R = [[.044, .2], [.05, .3], [.078, .34], [.052, .4], [.056, .5], [.082, .54], [.056, .6], [.052, .7], [.074, .74], [.042, .8], [0, .98]];
-    const L = [[-.03, .84], [-.048, .7], [-.054, .5], [-.05, .32], [-.042, .2]];
-    blade(g, [...R, ...L], '#6a6272', '#16121a', { inset: .018, t: .032, fuller: [EM, .24, .78, .014, true] });
+    const BK = '#221c26', BE = '#4a4052', SC = '#3a2e3e', EM = '#ff5a3a', HOT = '#ffc070', FANG = '#d8ccb0';
+    grip(g, -.13, .13, .033, '#1a1014', '#8a1a1e', 4);
+    band(g, .04, .135, .03, BE);
+    // pommel: three talons round an ember
+    ball(g, .052, EM, 0, 0, -.2, 1, { basic: true });
+    band(g, .042, -.14, .03, BE);
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * PI * 2 + .5, c = Math.cos(a), sn = Math.sin(a);
+      seg(g, [c * .024, sn * .024, -.13], [c * .062, sn * .062, -.19], .016, .011, BK, 4);
+      seg(g, [c * .062, sn * .062, -.19], [c * .04, sn * .04, -.255], .011, .004, FANG, 4, { noShadow: true });
+    }
+    // guard: spread dragon wings, scaled, with a scalloped trailing edge
+    const wing = [[.04, .13], [.1, .12], [.17, .14], [.24, .19], [.29, .27], [.25, .25], [.22, .27], [.18, .23], [.15, .26], [.11, .22], [.07, .26], [.035, .25]];
+    plate(g, [...wing, ...mirrorX(wing)], .042, SC, BE, .016);
+    for (const sx of [-1, 1]) seg(g, [sx * .05, 0, .14], [sx * .29, 0, .275], .016, .008, BE, 4); // the wing's bone
+    // the dragon's head at the crossing: a skull with ember eyes on both faces, swept-back horns, and open jaws the blade comes out of
+    const hd = ball(g, .07, BK, 0, 0, .19, 1); hd.scale.set(1.05, .85, 1.15);
+    for (const sy of [-1, 1]) for (const sx of [-1, 1]) noOL(box(g, .026, .016, .016, EM, sx * .032, sy * .058, .2, { basic: true }));
+    for (const sx of [-1, 1]) {
+      chain(g, [[sx * .05, 0, .21], [sx * .12, 0, .15], [sx * .16, 0, .06]], .02, .004, FANG, 4); // horns swept back toward the hand
+      flat(g, [[sx * .045, .22], [sx * .095, .25], [sx * .09, .33], [sx * .06, .3]], .05, BK); // the open jaw on each side of the blade
+      for (const z of [.26, .3]) { const t = cone(g, .01, .035, FANG, sx * .066, 0, z, 4, { noShadow: true }); t.rotation.z = sx * HP; } // its teeth bite the blade
+    }
+    // the blade: a fang (cutting belly on +x, hooked point, straight spine on -x)
+    const B = [[.05, .26], [.082, .38], [.108, .54], [.122, .72], [.12, .9], [.104, 1.06], [.076, 1.2], [.036, 1.31], [-.03, 1.4], [-.052, 1.3], [-.058, 1.16], [-.06, .26]];
+    blade(g, B, '#6a6a74', '#1a1014', { inset: .024, t: .036, edgeEm: '#1e1416', fuller: [EM, .32, 1.12, .02, true, .026] });
+    // burning runes along the fuller
+    for (const [z, r] of [[.42, .5], [.58, -.6], [.74, .4], [.9, -.5], [1.04, .6]]) {
+      for (const k of [0, 1.1]) { const m = noOL(box(g, .009, .066, .05, HOT, .026, 0, z, { basic: true })); m.rotation.y = r + k; }
+    }
+    // the saw of smaller fangs down the spine, biggest at the root
+    for (let i = 0; i < 7; i++) {
+      const z = .32 + i * .12, k = 1 - i * .07;
+      plate(g, [[-.054, z], [-.054 - .05 * k, z + .085 * k], [-.054, z + .1 * k]], .026, BE, '#6a5e74', .008);
+    }
+    // dragon scales over the ricasso, on both faces
+    for (const [x, z] of [[.0, .3], [.06, .3], [.03, .35], [-.03, .35], [.075, .4]]) {
+      noOL(flat(g, [[x, z - .03], [x + .024, z], [x, z + .03], [x - .024, z]], .052, SC));
+    }
   },
   sun_and_moon: {
     right(g) { // Apollo's sun blade
@@ -1691,13 +1722,13 @@ const PXFAM = {
   atalanta_boots: { '#f0e4c8': 'fur' }, ice_boots: { '#e8e4dc': 'fur', '#5e6f80': 'cloth', '#3a4652': 'leather' }, krepides: { '#e8dcc0': 'leather' }, talaria: { '#f4f0e0': 'leather', 'plate#f4f0e0': 'feather', 'plate#ffffff': 'feather' },
   linen_cuirass: { '#e8dcc0': 'linen', '#cdbf9c': 'linen', '#f4ead4': 'linen' }, scale_cuirass: { '#2f8a5e': 'scale', '#1d5a3c': 'scale', '#5ac88a': 'scale' },
   serpent_amulet: { '#3ac06a': 'scale', '#2a9a5a': 'scale' }, medusa_fangs: { '#4f8f44': 'scale', '#6a5a2a': 'bronze' }, poseidon_trident: { '#bfe8f0': 'steel' }, tide_trident: { '#3e7a68': 'bronze', '#4f8a76': 'bronze', '#5f9a86': 'bronze' },
-  hermes_blades: { 'plate#f4f6fa': 'feather' }, round: { '#8a1a14': 'paint', '#5a2a14': 'paint' }, shell: { '#d8b49a': 'shell', '#f2e4d2': 'shell', '#c89a7a': 'shell' },
+  hermes_blades: { 'plate#f4f6fa': 'feather' }, dragon_fangs: { '#3a2e3e': 'scale' }, round: { '#8a1a14': 'paint', '#5a2a14': 'paint' }, shell: { '#d8b49a': 'shell', '#f2e4d2': 'shell', '#c89a7a': 'shell' },
 };
 // the inlay of an item's engraving (otherwise it is cut dark into its own metal)
 const PXACC = {
   owl_helm: P.gold, darkness_helm: '#c07cff', achilles_helm: '#ff5a2a', thracian_helm: P.gold, spartan_helm: '#c0242c', linen_cuirass: '#2f7f9a', scale_cuirass: P.gold, owl_amulet: P.gold,
   hades_axe: '#c07cff', keres_scythe: '#b48cff', kronos_scythe: P.gold, athena_xiphos: P.gold, ares_warbringer: '#e8202e', poseidon_trident: '#4ad8f0', tide_trident: '#8fffe0', hermes_blades: P.gold,
-  perseus_harpe: P.gold, medusa_fangs: '#6aff3a', sun_and_moon: P.gold, erinyes_sickles: P.gold, keraunos: '#9fe8ff', crescent: '#cfd4dc',
+  perseus_harpe: P.gold, medusa_fangs: '#6aff3a', dragon_fangs: '#ff5a3a', sun_and_moon: P.gold, erinyes_sickles: P.gold, keraunos: '#9fe8ff', crescent: '#cfd4dc',
 };
 const _hs = {}, _cc = new THREE.Color();
 function famOf(hex) { // a colour's material: warm and saturated = bronze/gold, greys = steel/iron/stone, pale and warm = bone...

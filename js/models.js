@@ -2851,8 +2851,9 @@ export function stowWeapons(rig, on) {
     const st = rig.style || 'blade';
     // ang: 0 = blade up, PI = blade down; positive turns the blade toward her left (torso -x: the rig is mirrored)
     if (st === 'dual') { // two blades crossed low on the back, hilts out to the sides
-      if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, -.16, .34, Math.PI - .6);
-      if (keep(rig.weaponL)) seatWeapon(rig, rig.weaponL, .16, .34, Math.PI + .6);
+      const lg = Math.max(0, (rig.weaponR?.userData?.tip ?? 1) - 1); // round 26: a longer pair (dragon_fangs) sits higher and spreads wider, so the tips stay off the ground
+      if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, -.16, .34 + lg * .3, Math.PI - .6 - lg * .4);
+      if (keep(rig.weaponL)) seatWeapon(rig, rig.weaponL, .16, .34 + lg * .3, Math.PI + .6 + lg * .4);
     } else if (st === 'blade') { // hilt behind the right shoulder, tip down toward the left hip
       if (keep(rig.weaponR)) seatWeapon(rig, rig.weaponR, .2, .62, Math.PI + .5);
     } else if (keep(rig.weaponR)) { // spears, hafts and hammers: head up over the left shoulder, butt by the right hip
