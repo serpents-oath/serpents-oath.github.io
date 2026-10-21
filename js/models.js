@@ -1836,7 +1836,8 @@ export function animateRig(r, dt, st) {
   if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps)) groundFlaps(r); // and in a roll, never through the ground
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
-// ~.3 m up with a slow bob in time with the wing beats, her legs hang loose and trail behind as she goes, and she leans
+// ~.36 m up (round 26; .3 before) with a slow bob in time with the wing beats, her legs in a flier's pose (one long, one
+// bent) trailing behind as she goes, every blow and skill struck from the air (round 26), and she leans
 // into her flight the way a flier must: forward with her speed (more at a run, and more while she speeds up, less as she
 // slows), banking into her turns (the turn rate is read from the root's yaw). Pitch and bank turn about her middle, not
 // her feet. Off for riding, sitting, kneeling, swimming and rolling, and in her home clothes (the wings are war gear).
@@ -1860,26 +1861,37 @@ function hoverRig(r, dt, st) {
   const spd = clamp(Math.max(Math.abs(v.fw), Math.abs(v.lat)), 0, 1); // how fast, any way she flies (the beat and the legs' trail)
   const acc = (spd - v.sp) / Math.max(dt, 1e-3); v.sp += (spd - v.sp) * kk; v.acc += (clamp(acc, -3, 3) - v.acc) * kk;
   v.bank += (clamp(turn * (.05 + v.sp * .07) + v.lat * .22, -.4, .4) - v.bank) * kk;
-  v.t += dt * (1.2 + v.sp * 1.3) * Math.PI * 2 * (worn ? 1 : 0); v.beat = Math.sin(v.t);
+  // round 26 (Roy: "attacking with wings, the whole animation must fit flight"): a blow or a skill is struck from the
+  // air. v.str swells through the strike (a move's or a skill's own 0..1 time; a held charge is not a strike): the wings
+  // beat harder and quicker, she pitches into it and lifts a little with the downstroke, and her legs counter it (the
+  // straight leg sweeps back, the bent one draws up) instead of the ground poses' planted stance.
+  const at = on(st.attackT) ? st.attackT : st.skill && st.skill.id !== 'chargeHold' && st.skill.id !== 'swim' && on(st.skill.t) ? st.skill.t : -1;
+  v.str = (v.str || 0) + ((at >= 0 ? Math.sin(Math.PI * clamp(at * 1.15, 0, 1)) : 0) - (v.str || 0)) * (1 - Math.exp(-dt * 14));
+  v.t += dt * (1.2 + v.sp * 1.3 + v.str * 2.2) * Math.PI * 2 * (worn ? 1 : 0); v.beat = Math.sin(v.t);
   wingBeat(r, v, w, dt);
   if (w <= 0) return;
-  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1)) * w, h = .95, lift = (.3 + v.beat * .035 + v.sp * .05) * w;
+  // round 26 (Roy: "20% higher, it's barely noticeable"): the float is .36 m (was .3), her lowest foot clear by ~.43
+  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1) + v.str * .14) * w, h = .95, lift = (.36 + v.beat * (.042 + v.str * .03) + v.sp * .06 + v.str * .04) * w;
   r.body.rotation.z += v.bank * w; r.body.rotation.x += pitch; // (the body sits in the mirrored flip: +z here tips her head to her own left; round 22 had it the wrong way, she leaned out of her turns)
+  // the fighting poses' hips: no crouch into a stance and no push over a planted front foot in the air, only a dip
+  const H = r.hip, m = (o, p, val) => { o[p] += (val - o[p]) * w; };
+  m(H.position, 'y', .9 - (.9 - H.position.y) * .25); m(H.position, 'z', H.position.z * .3);
   const y = lift + h * (1 - Math.cos(pitch)), z = -h * Math.sin(pitch);
   r.body.position.y += y; r.body.position.z += z; r._hov = { y, z, rx: pitch };
-  // legs hang from the hips, knees soft, trailing further back the faster she flies, one a beat behind the other
-  if (!r._pk && !on(st.attackT)) {
-    const tr = .18 + v.sp * .55, m = (o, p, val) => { o[p] += (val - o[p]) * w; };
-    m(r.legL.rotation, 'x', tr + Math.sin(v.t * .5) * .06); m(r.legR.rotation, 'x', tr * .75 + .08 + Math.sin(v.t * .5 + 1.4) * .06);
-    m(r.legL.rotation, 'z', -.04); m(r.legR.rotation, 'z', .04);
-    if (r.kneeL) { m(r.kneeL.rotation, 'x', .35 + v.sp * .35); m(r.kneeR.rotation, 'x', .55 + v.sp * .3); }
-  }
+  // round 26 (Roy: "one leg stretched and one slightly bent, about 20%"): her flying legs, always (idle, flying, striking;
+  // they take over from the walk, the run and the fighting poses' planted feet): the left stretched long, toe pointed down
+  // and a little back, the right a little forward with its knee bent ~20% of the way; both trail back the faster she
+  // flies, and drift slowly, out of step with each other
+  const d = v.t * .32, tr = v.sp * .5, s = v.str;
+  m(r.legL.rotation, 'x', .38 + tr * 1.2 + s * .3 + Math.sin(d) * .05); m(r.legR.rotation, 'x', -.3 + tr * 1.5 - s * .12 + Math.sin(d + 1.9) * .06);
+  if (r.kneeL) { m(r.kneeL.rotation, 'x', .06 + v.sp * .06); m(r.kneeR.rotation, 'x', .55 + tr * .5 + s * .45 + Math.sin(d + .7) * .04); }
+  m(r.legL.rotation, 'z', -.035); m(r.legR.rotation, 'z', .05); m(r.legL.rotation, 'y', 0); m(r.legR.rotation, 'y', 0);
 }
 // the wings: folded down her back when she isn't flying; hovering, slow full beats; at a walk, quicker; at a run they
 // sweep back into a glide with short strokes
 function wingBeat(r, v, w, dt) {
-  const b = v.beat, sp = v.sp;
-  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 + b * .08)), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25)));
+  const b = v.beat, sp = v.sp, s = v.str || 0; // a strike: deeper, fuller strokes (round 26)
+  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
   const k = 1 - Math.exp(-dt * 12);
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }

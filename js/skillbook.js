@@ -916,7 +916,8 @@ export const BOOK_CAST = {
       if (!landed && t >= .46) {
         landed = true; p.lift = 0;
         const c = V3(p.pos.x, p.pos.y, p.pos.z);
-        g.skillFx.smash(c, s.radius * 1.6); g.skillFx.ring(c, { r0: .4, r1: s.radius * 1.3, color: '#ffd8a0', life: .45 });
+        if (!p.rig?.hovering) g.skillFx.smash(c, s.radius * 1.6); // on the dragon wings (round 26) she comes down to a hover, not onto the ground: no cracks
+        g.skillFx.ring(c, { r0: .4, r1: s.radius * 1.3, color: '#ffd8a0', life: .45 });
         for (const e of foes(g, c.x, c.z, s.radius)) g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 1.4, snd: 'crush' });
         g.shake(.35); g.hitstop(.06);
       }

@@ -131,7 +131,7 @@ const CAST = {
         landed = true; p.lift = 0;
         const c = V3(p.pos.x, p.pos.y, p.pos.z);
         g.shake(.95); g.hitstop(.18); g.flash?.(.28, '#fff0b0');
-        g.skillFx.smash(c, R * .7); g.skillFx.beam(c, .9, '#ffd24a');
+        if (!p.rig?.hovering) g.skillFx.smash(c, R * .7); g.skillFx.beam(c, .9, '#ffd24a'); // winged (round 26): she comes down to a hover, no cracks under her
         g.skillFx.ring(c, { r0: .5, r1: R, color: '#ffd24a', life: .7 });
         g.skillFx.ring(c, { r0: .5, r1: R * .7, color: '#ffffff', life: .5 });
         g.skillFx.ring(c, { r0: R * .6, r1: R * 1.15, color: '#ff9a3a', life: .9, opacity: .6 });
@@ -242,7 +242,10 @@ const CAST = {
       if (t > t0 && t < t1) {
         const a = Math.random() * PI * 2, r = s.radius * (.55 + Math.random() * .4);
         g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .15 + Math.random() * .9, p.pos.z + Math.cos(a) * r), 1, { colors: ['#ff8a5a', '#ffd0a0', '#ffffff'], speed: 2.5, gravity: -1, life: .3, size: .1 });
-        if (Math.random() < .5) g.fx.spawn(V3(p.pos.x, p.pos.y + .05, p.pos.z), 1, { colors: ['#a89874', '#c8b890'], speed: 3, gravity: 1, life: .4, size: .14, spread: .9 });
+        if (Math.random() < .5) { // on the dragon wings (round 26) she turns in the air: no dust off her feet, the wings' downdraft instead
+          if (p.rig?.hovering) g.fx.spawn(V3(p.pos.x, p.pos.y + .1, p.pos.z), 1, { colors: ['#ffffff', '#e8eef4'], speed: 3.5, gravity: -.3, life: .3, size: .07, spread: 1.1 });
+          else g.fx.spawn(V3(p.pos.x, p.pos.y + .05, p.pos.z), 1, { colors: ['#a89874', '#c8b890'], speed: 3, gravity: 1, life: .4, size: .14, spread: .9 });
+        }
       }
       while (n < s.hits && t >= t0 + (t1 - t0) * (n + 1) / (s.hits + 1)) {
         n++; const last = n === s.hits;
