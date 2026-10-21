@@ -16,7 +16,7 @@ import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
-import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf } from './weapons.js';
+import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, swingLook, heroicOnly } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
@@ -118,9 +118,10 @@ g.slashFx = (p, i = 0) => {
   const st = p.style, M = p.atk >= 0 && p.move, x = (M && M.h[i]?.[2]) || {}, at = new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z);
   if (x.snd === 'bash') return;
   const span = (p.W?.reach || 2.3) + (x.reach || 0) + (p.charged ? 1.4 : 0) + .3; // the arc runs out to the blade's tip, not a fixed 1.5 m
-  if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span); return; }
-  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span); // fx: the sweep's side when a move sets it (models.js KEYS)
-  if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span);
+  const look = swingLook(p.W); // round 30: the weapon's own swing (a legendary's glows and throws motes)
+  if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span, look); return; }
+  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span, look); // fx: the sweep's side when a move sets it (models.js KEYS)
+  if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span, look);
 };
 g.impactFx = (pos, colors, heavy) => {
   g.cfx?.impact(pos, colors || ['#ffffff'], heavy);
@@ -369,6 +370,7 @@ g.giveExp = giveExp;
 function give(id, n = 1, quiet = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
+  id = heroicOnly(id); // round 30: a winged set's piece comes Heroic only
   if (WEAPONS[id]) {
     const got = H.addWeapon(id); if (!got) return;
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: WEAPONS[id].name, icon, rarity: WEAPONS[id].rarity, id })).catch(() => ui.itemGet({ name: WEAPONS[id].name, rarity: WEAPONS[id].rarity, id }));

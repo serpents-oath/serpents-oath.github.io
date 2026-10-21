@@ -1,0 +1,73 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sets viewer</title>
+<style>
+  html,body{margin:0;background:#e7ddc4;color:#3a2a1a;font:11px/1.2 monospace}
+  #stage{display:block;image-rendering:pixelated}
+  .set{display:flex;flex-wrap:wrap;gap:4px;padding:4px 6px;align-items:center}
+  .set b{width:120px}
+  .set figure{margin:0;text-align:center;width:84px}
+  .set img{width:72px;height:72px;image-rendering:pixelated;background:#d8cba8}
+  .lbl{position:absolute;transform:translateX(-50%);font-weight:bold;background:#fff8;padding:1px 3px}
+</style></head>
+<body><div id="wrap" style="position:relative"><canvas id="stage"></canvas></div><div id="icons"></div>
+<script type="module">
+// Round 30: V wearing whole sets (every piece and the set's weapon). ?sets=fairy,angel,chaos,devil,dragon &grade=0|1|2
+// &pose=idle|walk|run|attack &t=.5 &yaw=.5 &pitch=.15 &back=1 &w=1400 &h=600 &icons=1 &zoom=1
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as M from '../js/models.js';
+import { GEAR, WEAPONS, SET_DEFS, SET_SLOTS, makeGearModel, makeWeapon, iconFor, withGrade } from '../js/weapons.js';
+const P = new URLSearchParams(location.search);
+const ids = (P.get('sets') || 'fairy,angel,chaos,devil,dragon').split(',');
+const grade = +(P.get('grade') || 0);
+const W = +(P.get('w') || 1400), H = +(P.get('h') || 600), px = +(P.get('px') || 2);
+const cv = document.getElementById('stage'); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const R = createRenderer(cv, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: false, fov: 20 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#d8cba8');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
+const piecesOf = (S) => SET_SLOTS.flatMap((k) => { const v = S[k]; if (!v) return []; const L = k === 'weapon' ? (Array.isArray(v) ? v : [v]) : [v]; return L.map((x) => Array.isArray(x) ? x[0] : x); });
+const rigs = [], gap = +(P.get('gap') || 1.7);
+ids.forEach((sid, i) => {
+  const S = SET_DEFS.find((s) => s.id === sid); if (!S) return;
+  const r = M.makeV(); scene.add(r.root);
+  r.root.position.x = (i - (ids.length - 1) / 2) * gap;
+  r.root.rotation.y = P.get('back') ? Math.PI : 0;
+  let style = 'blade';
+  for (const id0 of piecesOf(S)) {
+    const id = grade ? withGrade(id0, grade) : id0;
+    if (GEAR[id]) M.equipGear(r, GEAR[id].slot, makeGearModel(id));
+    else if (WEAPONS[id]) { const w = WEAPONS[id]; style = w.style; M.equipWeapon(r, makeWeapon(id), w.style); }
+  }
+  rigs.push({ r, S, style });
+});
+const pose = P.get('pose') || 'idle', T = +(P.get('t') || .6);
+for (const { r, style } of rigs) for (let k = 0; k < Math.round(T * 60); k++) {
+  const st = { moving: pose === 'walk' || pose === 'run', run: pose === 'run', speed: pose === 'run' ? 1.55 : 1, style };
+  if (pose === 'attack') { st.attackT = (k / 60 * .9) % 1; st.combo = 0; }
+  M.animateRig(r, 1 / 60, st);
+}
+const yaw = +(P.get('yaw') || .5), pitch = +(P.get('pitch') || .15), zoom = +(P.get('zoom') || 1);
+const span = ids.length * gap + .8, dist = Math.max(span * .5 / Math.tan(THREE.MathUtils.degToRad(10)) / (W / H), 3 / Math.tan(THREE.MathUtils.degToRad(10))) / zoom;
+const look = new THREE.Vector3(0, +(P.get('ly') || 1.2), 0);
+R.camera.position.copy(look).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist));
+R.camera.lookAt(look);
+R.render(scene);
+const v = new THREE.Vector3(), wrap = document.getElementById('wrap');
+for (const { r, S } of rigs) { v.setFromMatrixPosition(r.root.matrixWorld).project(R.camera); const l = document.createElement('div'); l.className = 'lbl'; l.textContent = S.en; l.style.left = ((v.x + 1) / 2 * W) + 'px'; l.style.top = ((1 - v.y) / 2 * H + 6) + 'px'; wrap.append(l); }
+window.__sets = { rigs, scene, R };
+if (P.get('icons')) {
+  const box = document.getElementById('icons');
+  for (const sid of (P.get('iconsets') || ids.join(',')).split(',')) {
+    const S = SET_DEFS.find((s) => s.id === sid); if (!S) continue;
+    const row = document.createElement('div'); row.className = 'set'; row.append(Object.assign(document.createElement('b'), { textContent: `${S.en} L${S.lvl}` }));
+    for (const id0 of piecesOf(S)) {
+      const id = grade ? withGrade(id0, grade) : id0, f = document.createElement('figure'), img = document.createElement('img');
+      f.append(img, Object.assign(document.createElement('figcaption'), { textContent: (GEAR[id] || WEAPONS[id])?.name.en || id }));
+      row.append(f); iconFor(id).then((u) => { img.src = u; });
+    }
+    box.append(row);
+  }
+}
+</script></body></html>

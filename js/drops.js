@@ -8,7 +8,7 @@
 //  * From item level 10 up, Epic and Legendary come ONLY from bosses and quests. Monsters, chests and shops give Normal.
 //  * Below item level 10 an Epic may drop from anything, rarely. Legendary: never from a monster.
 //  * Weapons and gear that drop are for a hero who can use them: item level <= hero level + 2 (quests: the quest's own level).
-import { GEAR, WEAPONS, rollWeapon, withGrade, forgedWeapon } from './weapons.js';
+import { GEAR, WEAPONS, rollWeapon, withGrade, forgedWeapon, SET_DEFS, SET_SLOTS } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
 
 export const DROPS = {
@@ -31,6 +31,10 @@ export const DROPS = {
   namedShare: .5, // of a graded weapon: a named one from the ladder (the rest are forged patterns)
   // quests (one-time): Epic share by quest level, and the few Legendary rewards (ids)
   quest: { epic: [[10, .15], [20, .45], [999, .65]], legendary: ['q_tk_olympus', 'q_zeus', 'q_giants'] },
+  // round 30 (Roy): the five WINGED sets (fairy, angel, chaos, devil, black dragon; level 150, Heroic only) are never sold,
+  // never given by quests and never dropped by monsters: a boss of level >= minLvl, fought by a hero who can wear the piece,
+  // has this tiny chance (per kind) of leaving ONE random piece of one of them, on top of its usual roll. Farmed bosses: none.
+  winged: { minLvl: 140, story: .03, giant: .004, knight: .006, boss: .004 },
   // prices: drachmas; the relic trader asks relics for graded items
   price: { a: 20, b: 25, c: .45, gearMul: .8, relicEpic: 10, relicLegendary: 30 },
 };
@@ -67,7 +71,19 @@ export function bossGrade(kind, lvl, rnd = Math.random, heroLvl) {
 }
 export function bossDrops(kind, lvl, rnd = Math.random, heroLvl) {
   const g = bossGrade(kind, lvl, rnd, heroLvl);
-  return g ? [[dropItem(lvl, g, rnd, { heroLvl }), 1]] : [];
+  const out = g ? [[dropItem(lvl, g, rnd, { heroLvl }), 1]] : [];
+  const w = wingedDrop(kind, lvl, rnd, heroLvl); if (w) out.push([w, 1]);
+  return out;
+}
+// round 30: the winged sets' tiny boss chance (DROPS.winged): a random piece of a random winged set, Heroic, or null
+export function wingedDrop(kind, lvl, rnd = Math.random, heroLvl) {
+  const T = DROPS.winged, sets = SET_DEFS.filter((S) => S.winged);
+  if (lvl < T.minLvl || !sets.length) return null;
+  if (heroLvl != null && (heroLvl + DROPS.ahead < 150 || lvl < heroLvl - DROPS.farmGap)) return null;
+  if (rnd() >= (T[kind] ?? T.boss)) return null;
+  const S = sets[Math.floor(rnd() * sets.length)];
+  const ids = SET_SLOTS.flatMap((k) => { const v = S[k]; return v == null ? [] : (Array.isArray(v) && k === 'weapon' ? v : [v]).map((x) => (Array.isArray(x) ? x[0] : x)); }).filter((id) => WEAPONS[id] || GEAR[id]);
+  return ids.length ? withGrade(ids[Math.floor(rnd() * ids.length)], 2) : null;
 }
 // which kind of boss an enemy is, or null when it is not one
 export function bossKind(e) {
