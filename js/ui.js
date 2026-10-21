@@ -1405,7 +1405,10 @@ export function createUI(root) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     while (floats.childElementCount > 46) floats.firstChild.remove();
     let s = typeof text === 'object' && text ? t(text) : text;
-    if (typeof s === 'number') s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'crit' ? `${s}!` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
+    // round 30 (levels to 300): a big number reads short (312k, 3.3M)
+    const big = typeof s === 'number' && kind !== 'lvl' && Math.abs(s) >= 1e5;
+    if (big) s = Math.abs(s) >= 1e6 ? (s / 1e6).toFixed(Math.abs(s) < 1e7 ? 2 : 1).replace(/\.?0+$/, '') + 'M' : Math.round(s / 1e3) + 'k';
+    if (typeof s === 'number' || big) s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'crit' ? `${s}!` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
     if ((s == null || s === '') && kind === 'miss') s = t(UI.miss);
     const el = document.createElement('span');
     el.className = 'ft ' + kind; el.textContent = s;

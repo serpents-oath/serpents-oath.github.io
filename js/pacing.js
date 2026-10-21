@@ -1,23 +1,29 @@
-// Round 28 (Roy): the monsters' side of the 1-100 progression. Pure numbers, no imports but progress.js, so rpg.js, entities.js
+// Round 28 (Roy): the monsters' side of the 1-100 progression (round 30: 1-300). Pure numbers, no imports but progress.js, so rpg.js, entities.js
 // and the balance sim (tests/pacing_sim.mjs) all read the same formulas.
 //   HP  : a monster's hide grows as weapon x power (progress.js monsterHpMul), so a level-matched Normal weapon kills a level-L
 //         monster in the same number of blows at every level.
 //   DMG : a monster's blow grows as the hero's own effective health (maxHp / (1 - guard)), so a level-matched hero takes the same
-//         number of blows to fall at every level (~9 bare, ~11 in an on-level Normal set); each level the monster has over the
+//         number of blows to fall at every level (~7.5 bare, ~9 in an on-level Normal set since round 30s +10%); each level the monster has over the
 //         hero adds UNDER to its blows, each level the hero has over it takes nothing off (it is simply out-gunned by then).
 //   EXP : see expFor; a kill is worth (10 + 6 L).
-import { monsterHpMul, MAX_LEVEL } from './progress.js';
+import { monsterHpMul, MAX_LEVEL, LVL_KNEE } from './progress.js';
+// Round 30 (Roy): to level 300 (progress.js: the ladder grows 1.5% a level past 100), and every monster +10% (R30_MONSTER).
 
+const capL = (L) => Math.max(1, Math.min(MAX_LEVEL, L));
 export const heroStats = (L) => ({ maxHp: 100 + (L - 1) * 18, maxMp: 50 + (L - 1) * 6, power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) });
-export const monsterHpLevel = (L) => monsterHpMul(Math.max(1, L));
-export const monsterDmgLevel = (L) => { const s = heroStats(Math.max(1, L)); return s.maxHp / 100 / (1 - s.guard); };
+export const monsterHpLevel = (L) => monsterHpMul(capL(L));
+export const monsterDmgLevel = (L) => { const s = heroStats(capL(L)); return s.maxHp / 100 / (1 - s.guard); };
 export const UNDER = .06;
 export const underLevelMul = (monLvl, heroLvl) => 1 + UNDER * Math.max(0, monLvl - heroLvl);
 export const BOSS_DMG = .3; // a named boss's authored blow (written for "a hit that matters") x this: ~9-12 blows to fall, its attack mix does the rest
 
-// experience to go from L to L+1: 60 L^1.55 up to the mid-game, then ever steeper (level 100 is ~120-150 h of play)
-export const expFor = (L) => Math.round(60 * Math.pow(L, 1.55) * (1 + Math.pow(L / 22, 1.5)));
+// experience to go from L to L+1: 60 L^1.55 up to the mid-game, then ever steeper (level 100 is ~120-150 h of play).
+// Round 30: past level 100 a level costs as many on-level kills as 99 -> 100 did (x EXP_HI_RISE a level, 1 = flat): the bar
+// still grows with every level (as a kill's worth does), but the climb no longer runs away (tests/pacing_sim.mjs prints the hours)
+const expLow = (L) => Math.round(60 * Math.pow(L, 1.55) * (1 + Math.pow(L / 22, 1.5)));
 export const killExp = (L, mul = 1) => Math.round((10 + 6 * L) * mul);
+export const EXP_HI_RISE = 1;
+export const expFor = (L) => L <= LVL_KNEE ? expLow(L) : Math.round(expLow(LVL_KNEE) * (10 + 6 * L) / (10 + 6 * LVL_KNEE) * Math.pow(EXP_HI_RISE, L - LVL_KNEE));
 export const EXP_RATE = .7;
 
 // every kill makes the next monster a little tougher: softened in round 28 (the level curve already does the work)
@@ -30,10 +36,11 @@ export function killGrowth(kills = 0) {
 export const TOUGH = 1.15;        // owner's call (round 21): every monster 15% sturdier and harder-hitting
 export const WILD_HP = 1.1, WILD_DMG = 1.2; // the owner asked for a harder fight (entities.js): wild, non-boss monsters
 export const ELITE_HP = 2.2 * .75, ELITE_DMG = 1.35 * .72;
+export const R30_MONSTER = 1.1;  // owner's call (round 30): every monster, bosses and all, 10% more hit points and 10% harder blows
 export function monsterStats(base, lvl, { night = false, elite = false, boss = false, kills = 0 } = {}) {
   const N = night ? { hp: 1.25, dmg: 1.25, exp: 1.6 } : { hp: 1, dmg: 1, exp: 1 }, k = killGrowth(kills);
-  const hp = base.hp * monsterHpLevel(lvl) * TOUGH * N.hp * k.hp * (boss ? (elite ? 2.2 : 1) : (WILD_HP * (elite ? ELITE_HP : 1)));
-  const dmg = base.dmg * monsterDmgLevel(lvl) * TOUGH * N.dmg * k.dmg * (boss ? BOSS_DMG * (elite ? 1.35 : 1) : (WILD_DMG * (elite ? ELITE_DMG : 1)));
+  const hp = base.hp * monsterHpLevel(lvl) * TOUGH * R30_MONSTER * N.hp * k.hp * (boss ? (elite ? 2.2 : 1) : (WILD_HP * (elite ? ELITE_HP : 1)));
+  const dmg = base.dmg * monsterDmgLevel(lvl) * TOUGH * R30_MONSTER * N.dmg * k.dmg * (boss ? BOSS_DMG * (elite ? 1.35 : 1) : (WILD_DMG * (elite ? ELITE_DMG : 1)));
   const exp = killExp(lvl, (base.expMul || 1) * N.exp * (elite ? 3 : 1) * k.exp);
   return { hp, dmg, exp };
 }
