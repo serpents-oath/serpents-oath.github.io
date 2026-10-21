@@ -10,6 +10,7 @@ export const TX = {
   canWield: (names) => L(`עכשיו את יכולה להחזיק: <b>${names}</b>. החליפי בתיק (${actionKey('inventory')}).`, `You can now wield: <b>${names}</b>. Swap in your satchel (${actionKey('inventory')}).`),
   get equipHint() { const k = actionKey('inventory'); return L(`נשק חדש וחזק יותר! הצטיידי בו בתיק (${k}).`, `A stronger weapon! Equip it in your satchel (${k}).`); },
   get gearHint() { const k = actionKey('inventory'); return L(`ציוד חדש! לבשי אותו בתיק (${k}).`, `New gear! Put it on in your satchel (${k}).`); },
+  spareCopy: (name, n) => L(`${name.he}: עותק נוסף (${n} בסך הכל). שלושה זהים מתאחדים אצל האלכימאי.`, `${name.en}: spare copy (${n} in all). Three of a kind fuse at the Alchemist.`),
   get weakWeapon() { const k = actionKey('inventory'); return L(`הנשק שלך חלש מדי כאן. הגיע הזמן לנשק חזק יותר (${k}).`, `Your weapon is too weak here. Time for a stronger one (${k}).`); },
   wildGrows: (pct) => L(`<b>המפלצות מתחזקות:</b> +${pct}% חיים`, `<b>The wild grows stronger:</b> +${pct}% HP`),
   rareDrop: L('<b>שלל נדיר!</b> משהו נוצץ בין השרידים', '<b>Rare drop!</b> Something gleamed among the remains'),

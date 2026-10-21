@@ -24,6 +24,7 @@ import { Projectiles } from './projectiles.js';
 import { Weather } from './weather.js';
 import { Shops } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
+import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
 import { Roamers } from './roamers.js';
@@ -349,13 +350,15 @@ function give(id, n = 1, quiet = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
   if (WEAPONS[id]) {
-    if (!H.addWeapon(id)) return;
+    const got = H.addWeapon(id); if (!got) return;
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: WEAPONS[id].name, icon, rarity: WEAPONS[id].rarity, id })).catch(() => ui.itemGet({ name: WEAPONS[id].name, rarity: WEAPONS[id].rarity, id }));
-    if (!quiet && H.canWield(id) && WEAPONS[id].tier > H.W.tier) ui.toast(t(TX.equipHint), 4500);
+    if (!quiet && got === 'spare') ui.toast(t(TX.spareCopy(WEAPONS[id].name, H.copies(id))), 3500);
+    else if (!quiet && H.canWield(id) && WEAPONS[id].tier > H.W.tier) ui.toast(t(TX.equipHint), 4500);
   } else if (GEAR[id]) {
-    if (!H.addGear(id)) return;
+    const got = H.addGear(id); if (!got) return;
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: GEAR[id].name, icon, rarity: GEAR[id].rarity, id })).catch(() => ui.itemGet({ name: GEAR[id].name, rarity: GEAR[id].rarity, id }));
-    if (!quiet) ui.toast(t(TX.gearHint), 4500);
+    if (!quiet && got === 'spare') ui.toast(t(TX.spareCopy(GEAR[id].name, H.copies(id))), 3500);
+    else if (!quiet) ui.toast(t(TX.gearHint), 4500);
   } else if (ITEMS[id]) {
     H.addItem(id, n);
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: ITEMS[id].name, icon, rarity: 'common', count: n, id })).catch(() => ui.itemGet({ name: ITEMS[id].name, count: n, id }));
@@ -408,7 +411,7 @@ function cameraInput(dt) {
 
 // ---------------- objective markers ----------------
 let markers = null;
-const MARK_COL = { quest: '#ffd24a', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff' };
+const MARK_COL = { quest: '#ffd24a', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff', alchemist: '#4adcb4' };
 const ROLE_MARK = { villager: 1, elder: 1, smith: 1, fisher: 1, shepherd: 1, merchant: 1 };
 function buildMarkers() {
   // the goal: a soft glow on the ground with a slow ripple, and a small arrow at head height bobbing over it
@@ -1341,9 +1344,9 @@ function invData() {
   const H = g.hero;
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
-    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
+    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
     equipped: H.weapon, weaponStyle: H.W.style,
-    gear: H.gearOwned.map((id) => ({ ...GEAR[id], id, icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })),
+    gear: H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })),
     equippedGear: { ...H.gear },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
     skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
@@ -1365,7 +1368,7 @@ function openInv(tab) {
     },
     onDiscard: (id) => { // found weapons can be thrown away so the satchel doesn't overflow
       if (!WEAPONS[id]?.forged || id === H.weapon) return false;
-      H.weapons = H.weapons.filter((x) => x !== id); H.newWeapons.delete(id);
+      H.loseCopies(id, 1);
       ui.refreshInventory(invData()); autosave();
     },
     onEquipGear: (id, slot) => {
@@ -1637,6 +1640,7 @@ async function startGame(sv) {
   g.portals = new Portals(g);
   g.quests = new Quests(g, sv.quests);
   g.shops = new Shops(g);
+  g.fusion = new Fusion(g);
   g.spawner = new Spawner(g);
   g.roamers = new Roamers(g);
   g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)

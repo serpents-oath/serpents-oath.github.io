@@ -2081,6 +2081,24 @@ export function makeWeaponsmith(seed = 1, tint = '#b42a2a') {
   const hs = sword(r.handR, STEEL, .66); hs.rotation.x = -1.15; r.blade = hs;
   return done(r);
 }
+// round 28 (Roy): the fusion NPC of every town, the alchemist: a sea-green robe with a violet sash, a wreath of herbs and a leather
+// apron of phials, a glowing retort in the hand (the lit flask is its own sign). Three of a thing become one of a finer grade.
+export function makeAlchemist(seed = 1, tint = '#3ab89a') {
+  const R = rng(seed + 811), female = R() < .5, TEAL = '#2e8a78', VIOL = '#5a2a7a', APRON = '#6a4a2a', GLASS = '#9ae8d0';
+  const { r, hair } = serviceBody(R, female, { top: TEAL, sleeve: TEAL, kind: 'alchemist', grey: R() < .3 });
+  if (female) { longHair(r, hair, .5); } else { hairCap(r, hair); if (R() < .6) beard(r, hair, .26, 1); }
+  wreath(r, '#5aa84a', .33, null, '#c8e070');
+  chiton(r, TEAL, { y1: -.78, trim: VIOL, key: tint }); sash(r, VIOL, .16, .7); neckTrim(r, '#e8c050');
+  const ap = box(r.torso, .46, .6, .06, APRON, 0, .25, .2, kx('apron', APRON)); ap.rotation.x = -.04;
+  for (let i = 0; i < 4; i++) { const c = [GLASS, '#e8a040', '#c04a8a', '#7ad060'][i]; ball(r.torso, .05, c, -.15 + i * .1, .3, .245, PXART ? 1 : 0, kx('gem', c)); }
+  belt(r, APRON, .12, '#e8c050', .05); pouch(r, '#5a3a24', 1); sandals(r, '#5a3a22', '#8a5a30', female);
+  // a retort of glowing liquid, always bubbling
+  const lp = new THREE.Group(); r.handR.add(lp); lp.position.set(0, -.08, .1);
+  ball(lp, .1, GLASS, 0, 0, 0, 1, kx('gem', GLASS)).scale.set(1, .9, 1); tcyl(lp, .03, .035, .12, GLASS, 0, .12, 0, 6, kx('gem', GLASS));
+  const fl = cone(lp, .04, .12, '#7affd0', 0, .24, 0, 5, { basic: true, noShadow: true }); (r.flames ||= []).push(fl);
+  r.tick = flamesTick;
+  return done(r);
+}
 export function makeTrader(seed = 1, tint = '#e8b040') {
   const R = rng(seed + 603), female = R() < .45, SAFF = '#e0a030', PURP = '#4a1e5a', GOLD = '#e8c050';
   const { r, hair, skin } = serviceBody(R, female, { top: SAFF, sleeve: SAFF, kind: 'trader' });
@@ -2743,7 +2761,7 @@ export const CAST = {
   hesperid2: () => makeHesperid(2), zeus: makeZeus, athena: makeAthena, lostSoul: makeLostSoul, guardStone: () => makeSealGuardian('stone'),
   guardFire: () => makeSealGuardian('fire'), guardWater: () => makeSealGuardian('water'), blacksmith: makeBlacksmith, fisherman: makeFisherman,
   shepherd: makeShepherd, elder: makeElder,
-  priest: () => makeTemplePriest(3), weaponsmith: () => makeWeaponsmith(3), armourer: () => makeArmourer(3), trader: () => makeTrader(3),
+  priest: () => makeTemplePriest(3), weaponsmith: () => makeWeaponsmith(3), armourer: () => makeArmourer(3), trader: () => makeTrader(3), alchemist: () => makeAlchemist(3),
   apollo: makeApollo, ares: makeAres, artemis: makeArtemis, hermes: makeHermes, hephaestus: makeHephaestus, aphrodite: makeAphrodite, hestia: makeHestia,
   demeter: makeDemeter, hera: makeHera, dionysus: makeDionysus, heracles: makeHeracles, achilles: makeAchilles, odysseus: makeOdysseus, perseus: makePerseus,
   hecate: makeHecate, atlas: makeAtlas, prometheus: makePrometheus, circe: makeCirce, pan: makePan, eros: makeEros, persephone: makePersephone, hebe: makeHebe,
