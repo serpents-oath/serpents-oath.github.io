@@ -12,7 +12,7 @@ const L = (he, en) => ({ he, en });
 export const CODES = {
   10: { id: 'speed', name: L('מהירות פי 10', 'Speed x10') },
   1: { id: 'onehit', name: L('מכה אחת הורגת', 'One-hit kills') },
-  20: { id: 'tp', name: L('שיגור במפה', 'Map teleport') },
+  20: { id: 'tp', name: L('שיגור במפה, וכל המפה גלויה', 'Map teleport, and the whole map revealed'), on: (g) => g.map?.revealAll?.() }, // round 30 (Roy): code 20 also uncovers the whole map
   MAX: { id: 'max', name: L('רמה 100, כל הנשקים, הציוד והסקילים', 'Level 100, every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
   // round 23 (Roy): "a code that shows me the whole map". Done at once and for good (the fog is saved), so it is not a
@@ -31,6 +31,7 @@ function giveAll(g) {
   for (const id of Object.keys(WEAPONS)) H.addWeapon(id);
   for (const id of Object.keys(GEAR)) H.addGear(id);
   for (const id of Object.keys(SKILLS)) H.learn(id);
+  g.vehicles?.giveAllMounts?.(); // round 30: every mount (the horse coats, the rooster, the four dragons)
   if (H.level < MAX_CHEAT_LEVEL) { H.level = MAX_CHEAT_LEVEL; H.exp = 0; g.ui?.levelUp?.(H.level); }
   const st = H.stats; H.hp = st.maxHp; H.mp = st.maxMp;
   g.quests?.refreshMarks?.(); // the grey ? marks turn yellow: every quest is in reach now

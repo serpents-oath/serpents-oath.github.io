@@ -16,7 +16,7 @@ import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
-import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf } from './weapons.js';
+import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
@@ -35,6 +35,7 @@ import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
+import { MOUNTS, MOUNT_SKILL } from './mounts.js';
 import { Portals } from './portals.js';
 import { registerBosses } from './boss.js';
 import { registerUnderfoes } from './underfoes.js';
@@ -69,7 +70,7 @@ const g = {
   // shared registries the world modules fill (see ENGINE.md)
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
-window.__g = g;
+window.__g = g; g.R = R; // (tests read the rendered camera)
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -249,7 +250,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   // code 1: her blows kill outright (a ward of the dead still holds: those fights are scripted around it)
   if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
   const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
-  g.fightAt = g.time; // she's fighting (see combatTick)
+  g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
   H.mp = Math.min(H.maxMp, H.mp + 2);
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
@@ -277,7 +278,7 @@ g.onEnemyKilled = (e) => {
     rareDrop(e);
   }
   if (e.drop) for (const [id, n] of e.drop) g.dropLoot(id, n, e.pos.x, e.pos.z, true); // a boss's own spoils
-  { const bk = bossKind(e); if (bk) for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } } // round 28: Epic / Legendary (drops.js)
+  { const bk = bossKind(e); if (bk) { for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } g.vehicles?.bossLoot?.(e); } } // round 28: Epic / Legendary (drops.js); round 30: a rare mount, now and then
   g.quests?.onKill(e);
   g.spawner?.onKilled(e);
   e.onDeath?.(e);
@@ -426,11 +427,11 @@ function followTarget() {
   g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
   g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
 }
-function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; }
+function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 function cameraInput(dt) {
   if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // the default view is as far out as it goes
-  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
+  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
 }
@@ -600,8 +601,14 @@ const S = {
     a.walkTarget = true; g.updaters.push(u);
   }).then(() => { who.walkTarget = false; }),
   face: (who, target) => { const ang = Math.atan2(target.x - who.pos.x, target.z - who.pos.z); who.facing = ang; if (who.rig) who.rig.root.rotation.y = ang; },
-  camTo: (pos, look, k = 2) => { g.cam.mode = 'manual'; g.cam.locked = false; g.cam.tPos.copy(pos); g.cam.tLook.copy(look); g.cam.k = k; },
-  camFollow: (k = 4) => { g.cam.mode = 'follow'; g.cam.locked = false; g.cam.k = k; },
+  // round 30 (Roy): a new shot sets off gently: its pull (k) builds up over 0.7 s from nothing (main.js camera, g.cam.kT),
+  // so a move eases in as well as out. Only a real change of shot restarts it, not a scene steering its shot every frame
+  camTo: (pos, look, k = 2) => {
+    if (k >= 20) g.cam.kT = -9; // (a pull this hard means "there now", under a fade: no build-up)
+    else if (g.cam.mode !== 'manual' || g.cam.tPos.distanceTo(pos) > 1.5 || g.cam.tLook.distanceTo(look) > 3) g.cam.kT = g.time;
+    g.cam.mode = 'manual'; g.cam.locked = false; g.cam.tPos.copy(pos); g.cam.tLook.copy(look); g.cam.k = k;
+  },
+  camFollow: (k = 4) => { if (g.cam.mode !== 'follow' || g.cam.locked) g.cam.kT = g.time; g.cam.mode = 'follow'; g.cam.locked = false; g.cam.k = k; },
   ground: (x, z) => g.world.ground(x, z),
   fade,
   flash: (v, c) => g.flash(v, c),
@@ -651,6 +658,7 @@ function barSlots() {
 function castFromSlot(i) {
   const H = g.hero, p = g.player, id = H?.slots[i], s = id && SKILLS[id];
   if (!s || !p) return;
+  if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
   if (g.townPeace && !s.peaceOk) { peaceHint(); return; }
   if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return;
   p.drag?.letGo?.(); castSkill(g, id);
@@ -666,9 +674,14 @@ for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] =
 g.onPlayerDeath = async () => {
   const note = g.deathNote; g.deathNote = null; // round 23: what killed her, when it says so (sea.js: a shark, a whale)
   if (g.deathHook) { const h = g.deathHook; g.deathHook = null; h(); return; } // a death the story has plans for
-  g.cutscene = true; await sleep(900);
+  g.cutscene = true;
+  // round 30 (Roy): a fall costs 30% of this level's EXP (of what the level asks for), never below its start: no level is lost
+  const H0 = g.hero, lost = H0.expNext > 0 ? Math.min(H0.exp, Math.round(H0.expNext * .3)) : 0;
+  if (lost > 0) { H0.exp -= lost; syncHud(true); autosave(); }
+  await sleep(900);
   audio.play('fate');
-  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p><button class="slab" data-a="retry">${t(TX.rise)}</button>`);
+  const lostTxt = lost > 0 ? `<p class="exp-lost">${t(L(`איבדת ${lost} נקודות ניסיון.`, `You lost ${lost} EXP.`))}</p>` : '';
+  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p>${lostTxt}<button class="slab" data-a="retry">${t(TX.rise)}</button>`);
   o.querySelector('[data-a=retry]').onclick = async () => {
     audio.sfxPlay('ui'); ui.closeOverlay('gameover');
     await fade(1, .5);
@@ -702,7 +715,11 @@ g.onPlayerHurt = () => { g.fightAt = g.time; syncHud(); };
 // out, and anything else may read it. g.townPeace: she is inside a town's walls (or a temple) with nothing after her:
 // her weapons stay slung and there are no blows and no skills (Roy). g.timeK: how fast the game runs (left Ctrl: x1.5 out of a fight).
 const COMBAT_R = 18, COMBAT_HOLD = 4, FAST_K = 1.5, CALM_STATES = new Set(['idle', 'return', 'spawn', 'patrol', 'lurk']);
-g.inCombat = false; g.townPeace = false; g.timeK = 1;
+// round 30: g.inCombat() is a function now (was a flag), and g.hasAttacked says whether she has struck a monster in this
+// fight (set in hitEnemy, cleared when the fight is over). Fast travel waits for the fight to end; the mounts read both
+// (a mount may still be called while she has only been chased, never once she has struck; one she sits on stays)
+let combatNow = false;
+g.inCombat = () => combatNow; g.hasAttacked = false; g.townPeace = false; g.timeK = 1;
 function combatTick(rdt) {
   const p = g.player; if (!p || g.state !== 'play') return;
   let hunted = false;
@@ -710,10 +727,11 @@ function combatTick(rdt) {
     if (e.dead || e.frozen || CALM_STATES.has(e.state)) continue;
     if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < (e.boss ? 45 : COMBAT_R)) { hunted = true; break; }
   }
-  g.inCombat = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  combatNow = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  if (!combatNow) g.hasAttacked = false;
   const W = g.world, inTown = W.realm ? W.realm.kind === 'temple' : !!g.townAt?.(p.pos.x, p.pos.z);
   g.townPeace = inTown && !hunted && !g.storyFight;
-  const want = g.fast && !g.inCombat ? FAST_K : 1;
+  const want = g.fast && !combatNow ? FAST_K : 1;
   g.timeK += (want - g.timeK) * Math.min(1, rdt * 6); if (Math.abs(want - g.timeK) < .01) g.timeK = want; // eases in and out over a moment
   ui.setFast?.(g.fast ? (want > 1 ? 'on' : 'held') : null);
 }
@@ -915,7 +933,7 @@ function loop() {
   g.giants?.update(dt);
 
   // camera
-  const k = 1 - Math.exp(-g.cam.k * dt);
+  const kd = g.time - (g.cam.kT ?? -9), kr = kd < 0 ? 1 : Math.min(1, kd / .7), k = 1 - Math.exp(-g.cam.k * kr * kr * (3 - 2 * kr) * dt); // (the pull builds up: S.camTo)
   const dc = g.cam.mode === 'follow' && p ? dialogCam(p) : null;
   if (dc) {
     const kk = 1 - Math.exp(-6 * dt); g.cam.locked = false;
@@ -942,8 +960,10 @@ function loop() {
     const gy = g.world.ground(R.camera.position.x, R.camera.position.z) + 1.2; if (R.camera.position.y < gy) R.camera.position.y = gy;
   }
   if (TF.w > .002 && TF.aw > .002) R.camera.position.lerp(TF.ap, TF.aw * TF.w); // (round in front of a giant's face)
+  const camLook = TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : ceLook.copy(g.cam.look);
+  camEase(dt, R.camera.position, camLook, !!dc);
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
-  R.camera.lookAt(TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : g.cam.look);
+  R.camera.lookAt(camLook);
   nearFit(p);
   const cd = R.camera.position.distanceTo(g.cam.look);
   g.weather?.update(dt);
@@ -963,6 +983,7 @@ function loop() {
   syncHud();
   if (g.tick % 4 === 0) g.map.drawMinimap(p.pos, p.facing, g.world.realm);
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
+  if (g.tick % 60 === 0) ownDresses();
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
   saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
 
@@ -1018,6 +1039,16 @@ function ambience(dt) {
   audio.setLoop('underworld', w.realm && w.realm.kind !== 'temple' ? w.realm.drone ?? .7 : 0);
   audio.setLoop('crowd', g.inTown && !night ? .35 : 0);
 }
+// round 30 (Roy): her two dresses (weapons.js OUTFITS) are hers for good once she has the black one: bought at the
+// armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
+// either can be put on again
+function ownDresses() {
+  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
+  if (!got) return;
+  for (const id of OUTFITS) if (!H.gearOwned.includes(id)) H.addGear(id);
+}
+g.ownDresses = ownDresses;
 function seaNear(p) {
   let s = 0; const w = g.world;
   for (const [dx, dz] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18], [30, 30], [-30, -30], [30, -30], [-30, 30]]) { const l = w.waterLevel(p.x + dx, p.z + dz); if (l != null && Math.abs(l) < .05) s++; }
@@ -1068,6 +1099,42 @@ function dialogCam(p) {
   dcL.copy(g.dlgShot.look);
   return dcP.copy(g.dlgShot.pos);
 }
+
+// ---------------- round 30 (Roy): every move into and out of a talk or a scene eases in and out, never a snap ----------------
+// The scene cameras (S.camTo), the follow camera catching up after a scene, the dialogue camera and the talk shots all
+// move by exponential approach: it eases out, but sets off at full speed in a single frame (the "pop" Roy saw when the
+// first talk with Roye ended and the camera swooped from the yard shot down behind her). What is drawn now follows that
+// camera (its place and the point it looks at) as a critically damped spring on the gap, fed its speed, so a steady move
+// carries through unchanged and only the starts and stops are rounded off: soft (w 4.2, and 2.8 for the long swoops into a talk shot and back behind her) in scenes and talks and for a
+// moment after, tight (w 26, a few centimetres) in play. A real cut (the camera put somewhere new: more than 6 m in one
+// frame, the view turned over 40 degrees, g.camCut, or a black screen) is still a cut.
+const CE = { has: false, p: new THREE.Vector3(), pv: new THREE.Vector3(), l: new THREE.Vector3(), lv: new THREE.Vector3(), rp: new THREE.Vector3(), rl: new THREE.Vector3(), w: 26, calmT: 9 };
+const ceLook = new THREE.Vector3(), ceF = new THREE.Vector3(), ceA = new THREE.Vector3(), ceB = new THREE.Vector3(), ceE = new THREE.Vector3(), ceEv = new THREE.Vector3();
+function ceStep(x, xv, r0, r1, dt, w) { // the raw point went r0 -> r1 at a steady rate this frame; exact over the step at any frame rate
+  const ex = Math.exp(-w * dt);
+  ceB.subVectors(r1, r0).divideScalar(dt); // raw velocity
+  ceE.subVectors(r0, x); ceEv.subVectors(ceB, xv); // the gap and how fast it grows
+  ceA.copy(ceEv).addScaledVector(ceE, w); // e' + w e
+  const e1 = ceF.copy(ceE).addScaledVector(ceA, dt).multiplyScalar(ex), e1v = ceEv.addScaledVector(ceA, -w * dt).multiplyScalar(ex);
+  x.subVectors(r1, e1); xv.subVectors(ceB, e1v);
+}
+function camEase(dt, pos, look, dcOn) {
+  if (!(dt > 0)) return;
+  const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking;
+  const scene = g.cutscene || talk || dcOn || TF.w > .01 || g.cam.mode !== 'follow' || !g.cam.locked;
+  CE.calmT = scene ? 0 : CE.calmT + dt;
+  const glide = dcOn || (g.cam.mode === 'follow' && !g.cam.locked); // (into a talk shot, or back down behind her after one: the long swoops)
+  const wT = CE.calmT < .5 ? (glide ? 2.8 : 4.2) : 26;
+  CE.w += (wT - CE.w) * (1 - Math.exp(-dt * (wT > CE.w ? 1.4 : 8)));
+  ceA.subVectors(look, pos).normalize(); ceB.subVectors(CE.rl, CE.rp).normalize();
+  const cut = !CE.has || g.camCut || g.fadeV > .98 || pos.distanceTo(CE.rp) > 6 || ceA.dot(ceB) < .77;
+  g.camCut = false;
+  if (cut) { CE.has = true; CE.p.copy(pos); CE.l.copy(look); CE.pv.set(0, 0, 0); CE.lv.set(0, 0, 0); CE.rp.copy(pos); CE.rl.copy(look); return; }
+  ceStep(CE.p, CE.pv, CE.rp, pos, dt, CE.w); ceStep(CE.l, CE.lv, CE.rl, look, dt, CE.w);
+  CE.rp.copy(pos); CE.rl.copy(look);
+  pos.copy(CE.p); look.copy(CE.l);
+}
+g.camEase = CE; // (for tests)
 
 // ---------------- the near plane: round 22 (Roy), the camera saw inside their faces ----------------
 // The 4 m near plane (kept far for the depth the outlines read) sliced the head of anyone the camera came closer to than
@@ -1380,7 +1447,7 @@ function openMap() {
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
 async function fastTravel(wp) {
   closeMap();
-  if (g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; }
+  if (g.inCombat() || g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; } // round 30 (Roy): no fast travel in a fight
   g.cutscene = true; audio.sfxPlay('fast_travel');
   await fade(1, .5);
   await teleport(wp.x + 2.5, wp.z + 2.5);
@@ -1393,8 +1460,8 @@ function invData() {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
     weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
     equipped: H.weapon, weaponStyle: H.W.style,
-    gear: H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })),
-    equippedGear: { ...H.gear },
+    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
+    equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
     skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
@@ -1420,6 +1487,7 @@ function openInv(tab) {
       ui.refreshInventory(invData()); autosave();
     },
     onEquipGear: (id, slot) => {
+      if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
       if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
       if (!H.wear(id, typeof slot === 'string' ? slot : null)) return false;
       g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
@@ -1496,8 +1564,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לסוס · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call horse · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
 }
 
 // ---------------- pause ----------------

@@ -29,7 +29,7 @@ export const UI = {
     [() => actionKeys(['skill3']), { he: 'הכוח העליון (ULT)', en: 'Ultimate' }],
     [() => actionKeys(['potion0']) + ' / ' + actionKeys(['potion1']), { he: 'שיקוי חיים / שיקוי מאנה', en: 'Health potion / mana potion' }],
     [() => actionKeys(['interact']), { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],
-    [() => actionKeys(['whistle']), { he: 'לקרוא לסוס', en: 'Call your horse' }],
+    [() => actionKeys(['whistle']), { he: 'לקרוא לרכוב (ושוב: לשלוח אותו)', en: 'Call your mount (again: send it off)' }],
     [() => actionKeys(['fast']), { he: 'מהירות משחק x1.5 (לא בזמן קרב)', en: 'Game speed x1.5 (not during fights)' }],
     [() => actionKeys(['map']), { he: 'מפת העולם (מסע מהיר מאבני דרך)', en: 'World map (fast travel from waystones)' }],
     [() => actionKeys(['inventory']), { he: 'התיק: ציוד, כישורים ומשימות. ליד כל כישור: BIND לבחירת מקש', en: 'Inventory, skills and quests. Next to each skill: BIND to choose its key' }],
@@ -44,7 +44,7 @@ export const UI = {
     [{ he: 'פעולה', en: 'USE' }, { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],
     [{ he: 'קשת הכישורים', en: 'Skill arc' }, { he: 'ארבעה כישורים, כל אחד עולה מאנה', en: 'Four skills, each costs mana' }],
     [{ he: 'בקבוקון', en: 'Flask' }, { he: 'לשתות שיקוי חיים', en: 'Drink a health potion' }],
-    [{ he: 'פרסה', en: 'Horseshoe' }, { he: 'לקרוא לסוס', en: 'Call your horse' }],
+    [{ he: 'פרסה', en: 'Horseshoe' }, { he: 'לקרוא לרכוב (ושוב: לשלוח אותו)', en: 'Call your mount (again: send it off)' }],
     [{ he: 'מפה', en: 'Map' }, { he: 'נגיעה במפה הקטנה: מפת העולם ומסע מהיר', en: 'Tap the minimap: world map and fast travel' }],
     [{ he: 'תיק', en: 'Bag' }, { he: 'ציוד, כישורים ומשימות', en: 'Inventory, skills and quests' }],
   ],
@@ -71,11 +71,11 @@ export const UI = {
   skip: { he: 'לחיצה להמשך', en: 'Tap to continue' },
   helpDesktop: {
     he: 'WASD תנועה, עכבר לכיוון\nקליק שמאלי מכה, קליק ימני (בהחזקה) מגן\nרווח גלגול, T דיבור ופעולה, Q E R X Z כישורים, F כוח עליון, 1/2 שיקויים\nH סוס, M מפה, I תיק, Ctrl שמאלי מהירות, גלגלת זום, Esc הפסקה',
-    en: 'WASD move, mouse to aim\nLeft click strike, hold right click to shield\nSpace roll, T talk and interact, Q E R X Z skills, F ultimate, 1/2 potions\nH horse, M map, I inventory, left Ctrl speed, wheel zoom, Esc pause',
+    en: 'WASD move, mouse to aim\nLeft click strike, hold right click to shield\nSpace roll, T talk and interact, Q E R X Z skills, F ultimate, 1/2 potions\nH mount, M map, I inventory, left Ctrl speed, wheel zoom, Esc pause',
   },
   helpTouch: {
     he: 'ג׳ויסטיק משמאל לתנועה\nכפתורים מימין: מכה, מגן (החזקה), גלגול, פעולה, כישורים, שיקוי, סוס\nנגיעה במפה הקטנה פותחת את מפת העולם',
-    en: 'Left stick to move\nRight buttons: attack, shield (hold), roll, use, skills, potion, horse\nTap the minimap for the world map',
+    en: 'Left stick to move\nRight buttons: attack, shield (hold), roll, use, skills, potion, mount\nTap the minimap for the world map',
   },
   btnAtk: { he: 'מכה', en: 'ATK' },
   btnBlock: { he: 'מגן', en: 'SHIELD' },
@@ -87,7 +87,7 @@ export const UI = {
 
   // ---- open-world HUD, map, inventory, quests (UI agent) ----
   btnPotion: { he: 'שיקוי', en: 'POTION' },
-  btnWhistle: { he: 'סוס', en: 'HORSE' },
+  btnWhistle: { he: 'רכוב', en: 'MOUNT' },
   lv: { he: 'רמה', en: 'LV' },
   level: { he: 'רמה', en: 'Level' },
   levelUp: { he: 'עלית רמה!', en: 'Level up!' },

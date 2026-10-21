@@ -914,7 +914,7 @@ function iconAttr(icon, key, fb) {
   return fbs;
 }
 // generic sprite for a weapon / gear / item / skill record
-const GEAR_FB = { head: 'helm', neck: 'amulet', body: 'armor', feet: 'boots', shield: 'shield', back: 'chevrons' };
+const GEAR_FB = { head: 'helm', neck: 'amulet', body: 'armor', feet: 'boots', shield: 'shield', back: 'chevrons', mount: 'horse' };
 function fbIcon(o) {
   if (!o) return 'diamond';
   if (o.kind === 'horse') return 'horse'; // a trader's horse for sale (vehicles.js)
@@ -1420,7 +1420,10 @@ export function createUI(root) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     while (floats.childElementCount > 46) floats.firstChild.remove();
     let s = typeof text === 'object' && text ? t(text) : text;
-    if (typeof s === 'number') s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'crit' ? `${s}!` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
+    // round 30 (levels to 300): a big number reads short (312k, 3.3M)
+    const big = typeof s === 'number' && kind !== 'lvl' && Math.abs(s) >= 1e5;
+    if (big) s = Math.abs(s) >= 1e6 ? (s / 1e6).toFixed(Math.abs(s) < 1e7 ? 2 : 1).replace(/\.?0+$/, '') + 'M' : Math.round(s / 1e3) + 'k';
+    if (typeof s === 'number' || big) s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'crit' ? `${s}!` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
     if ((s == null || s === '') && kind === 'miss') s = t(UI.miss);
     const el = document.createElement('span');
     el.className = 'ft ' + kind; el.textContent = s;
@@ -2180,7 +2183,8 @@ export function createUI(root) {
   const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, { id: 'neck', icon: 'amulet', label: UI.neck, group: UI.amulets },
     { id: 'body', icon: 'armor', label: UI.body, group: UI.armors }, { id: 'feet', icon: 'boots', label: UI.feet, group: UI.boots },
     { id: 'shield', icon: 'shield', label: UI.shield || { he: 'מגן', en: 'Shield' }, group: UI.shields || { he: 'מגינים', en: 'Shields' } }, // round 23: shields are gear (weapons.js SHIELD_GEAR)
-    { id: 'back', icon: 'chevrons', label: UI.back || { he: 'גב', en: 'Back' }, group: UI.wings || { he: 'כנפיים', en: 'Wings' } }]; // round 22: the dragon wings
+    { id: 'back', icon: 'chevrons', label: UI.back || { he: 'גב', en: 'Back' }, group: UI.wings || { he: 'כנפיים', en: 'Wings' } }, // round 22: the dragon wings
+    { id: 'mount', icon: 'horse', label: { he: 'רכוב', en: 'Mount' }, group: { he: 'רכובים', en: 'Mounts' } }]; // round 30: mounts are items (vehicles.js, mounts.js)
   const BONUS_ORDER = ['power', 'guard', 'block', 'hp', 'mp', 'crit', 'lifesteal', 'hpRegen', 'mpRegen', 'exp', 'speed']; // block: round 23, a shield's
   const BONUS_PCT = new Set(['guard', 'power', 'crit', 'exp', 'lifesteal', 'speed', 'block']);
   const BONUS_ICON = { power: 'sword', guard: 'shield', hp: 'potion', mp: 'potion-mp', crit: 'target', lifesteal: 'drop', hpRegen: 'potion', mpRegen: 'drop', exp: 'star', speed: 'chevrons', ice: 'boots', block: 'shield' };
@@ -2488,7 +2492,7 @@ export function createUI(root) {
       resolve();
     };
     ui.closeShop = done;
-    ui.tip('shop', UI.tips.shop);
+    // (round 30, Roy: no tip note at the foot of the screen with a shop)
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
     const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     window.addEventListener('keydown', keyClose, true);

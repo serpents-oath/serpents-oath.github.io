@@ -939,6 +939,34 @@ for (const x of Object.values(GEAR)) if (x.slot === 'shield') x.kind = (x.model 
 GEAR.shield_crescent.gift = GEAR.shield_shell.gift = true;
 for (const id of Object.keys(GEAR)) for (const g of [1, 2]) gearVariant(GEAR[id], g); // (the Epic and Legendary form of every piece, after the gift / set flags above so they carry them)
 export const SHIELD_GEAR = Object.values(GEAR).filter((x) => x.slot === 'shield').sort((a, b) => a.minLevel - b.minLevel).map((x) => x.id); // low to high
+// round 30 (Roy: her own dress stayed in the bag and the black one vanished when she changed back): V's two dresses are
+// body pieces of their own, both kept for good once she has the black one (main.js), worn in the body slot like a
+// cuirass. No model and no bonus: they only choose what she wears under everything (models.js setDress). An empty body
+// slot is the black battle dress, as before
+const OUTFIT_ICON = {};
+const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), R = (col, a, b, w, h) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+    if (k === 'war') { // the black battle dress (as the armourer's tile, shops.js)
+      R('#141218', 17, 6, 14, 3); R('#1c1a22', 14, 9, 20, 15); R('#c08a3a', 12, 9, 6, 4); R('#c08a3a', 30, 9, 6, 4); R('#e2b060', 13, 10, 3, 1); R('#e2b060', 32, 10, 3, 1);
+      R('#2a2632', 18, 12, 12, 9); R('#3a3442', 19, 13, 2, 7); R('#8a5a2a', 14, 23, 20, 3); R('#e2b060', 22, 23, 4, 3);
+      x.fillStyle = '#1c1a22'; x.beginPath(); x.moveTo(14, 26); x.lineTo(34, 26); x.lineTo(39, 43); x.lineTo(9, 43); x.closePath(); x.fill();
+      for (const sx of [16, 23, 30]) R('#2e2a36', sx, 27, 2, 15); for (const sx of [12, 20, 28, 35]) R('#c08a3a', sx, 41, 3, 2); R('#0a090c', 9, 43, 30, 1);
+    } else { // her own: a long cream chiton with a sea-blue key at the hem, a rope belt, the saffron himation over a shoulder
+      R('#d8cbb0', 16, 5, 16, 3); R('#efe4cc', 13, 8, 22, 16); R('#f8f0de', 16, 9, 4, 13); R('#d8cbb0', 31, 9, 3, 15);
+      x.fillStyle = '#d89a3a'; x.beginPath(); x.moveTo(13, 8); x.lineTo(19, 8); x.lineTo(34, 22); x.lineTo(30, 24); x.closePath(); x.fill();
+      R('#b8945a', 13, 23, 22, 2); R('#e0b04a', 22, 23, 3, 2);
+      x.fillStyle = '#efe4cc'; x.beginPath(); x.moveTo(13, 25); x.lineTo(35, 25); x.lineTo(40, 44); x.lineTo(8, 44); x.closePath(); x.fill();
+      R('#d8cbb0', 18, 26, 1, 14); R('#d8cbb0', 27, 26, 1, 14); R('#2f7f9a', 8, 39, 32, 5);
+      for (let i = 9; i < 39; i += 4) { R('#efe4cc', i, 40, 2, 1); R('#efe4cc', i + 1, 41, 1, 2); } R('#1d5a6e', 8, 44, 32, 1);
+    }
+    return c.toDataURL();
+  } catch (e) { return null; }
+})();
+const OUTFIT = (id, look, rarity, name, desc) => (GEAR[id] = { id, slot: 'body', outfit: look, rarity: 'common', origin: rarity, grade: 0, baseId: id, minLevel: 1, ilvl: 1, bonus: {}, authBonus: {}, affixes: [], gift: true, color: look === 'war' ? '#1c1a22' : '#efe4cc', name, desc, iconURL: () => outfitIcon(look) });
+OUTFIT('val_dress', 'home', 'rare', { he: 'השמלה של VAL', en: "Val's Dress" }, { he: 'החיטון השמנתי שלה מהבית, עם המפתח הכחול של הים בשוליים. בלי שריון, רק היא.', en: 'Her cream chiton from home, with the sea-blue key at the hem. No armour, just her.' });
+OUTFIT('battle_dress', 'war', 'rare', { he: 'שמלת קרב שחורה', en: 'Black Battle Dress' }, { he: 'עור שחור ומגיני ארד. הבגד שלך לכל הדרך.', en: 'Black leather and bronze guards. Your clothes for the whole road.' });
+export const OUTFITS = ['battle_dress', 'val_dress'];
 export const GEAR_BONUS_NAMES = {
   guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
   crit: { he: 'מכה קטלנית', en: 'Crit' }, mpRegen: { he: 'מאנה לשנייה', en: 'Mana/s' }, hpRegen: { he: 'חיים לשנייה', en: 'HP/s' },
@@ -2594,7 +2622,7 @@ function iconRig() {
 }
 const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion();
 // fit `obj` (already rotated) into the icon; vertices with obj-local z < crop are ignored (long hafts run off the corner)
-function renderIcon(obj, crop = -Infinity, margin = 1.06) {
+export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
   const I = iconRig();
   const content = new THREE.Group(); content.add(obj); I.holder.add(content);
   I.scene.updateMatrixWorld(true);
@@ -2801,6 +2829,8 @@ const SKILL_DRAW = {
   },
 };
 Object.assign(SKILL_DRAW, BOOK_DRAW); // icons of the skill book (skillbook.js)
+export const addSkillDraw = (id, fn) => { SKILL_DRAW[id] = fn; }; // round 30: a skill painted by another module (mounts.js)
+export const EXTRA_ICONS = {}; // round 30: id -> () => data URL, for things that are not weapons, gear or items (mounts.js)
 function skillIcon(id) {
   const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);
   const bg = new Px(), fg = new Px();
@@ -2842,9 +2872,11 @@ function fallbackIcon(id) {
 }
 function makeIcon(id) {
   try {
+    if (EXTRA_ICONS[id]) return EXTRA_ICONS[id]();
     if (SKILLS[id]) return skillIcon(id);
     if (WEAPONS[id]) return weaponIcon(id);
     if (ITEMS[id]) return itemIcon(id);
+    if (GEAR[id]?.iconURL) return GEAR[id].iconURL() || fallbackIcon(id); // (round 30: V's dresses, drawn flat)
     if (GEAR[id]) return gearIcon(id);
     if (/^shield_(round|crescent|shell)$/.test(id)) return shieldIcon(id.slice(7));
     return fallbackIcon(id);

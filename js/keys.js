@@ -22,7 +22,7 @@ export const ACTIONS = [
   { id: 'skill4', group: 'skill', slot: 4 }, { id: 'skill5', group: 'skill', slot: 5 }, { id: 'skill3', group: 'skill', slot: 3 },
   { id: 'potion0', group: 'item', name: { he: 'שיקוי חיים', en: 'Health potion' }, short: { he: 'חיים', en: 'HP' }, pi: 'potion' },
   { id: 'potion1', group: 'item', name: { he: 'שיקוי מאנה', en: 'Mana potion' }, short: { he: 'מאנה', en: 'MP' }, pi: 'potion-mp' },
-  { id: 'whistle', group: 'world', name: { he: 'לקרוא לסוס', en: 'Call your horse' }, short: { he: 'סוס', en: 'HORSE' }, pi: 'horseshoe' },
+  { id: 'whistle', group: 'world', name: { he: 'לקרוא לרכוב / לשלוח אותו', en: 'Call / send off your mount' }, short: { he: 'רכוב', en: 'MOUNT' }, pi: 'horseshoe' }, // round 30: the Call mount skill (vehicles.js callMount)
   { id: 'map', group: 'menu', name: { he: 'מפת העולם', en: 'World map' }, short: { he: 'מפה', en: 'MAP' }, pi: 'compass' },
   { id: 'inventory', group: 'menu', name: { he: 'התיק', en: 'Satchel' }, short: { he: 'תיק', en: 'BAG' }, pi: 'bag' },
   { id: 'pause', group: 'menu', name: { he: 'הפסקה', en: 'Pause' }, short: { he: 'הפסקה', en: 'PAUSE' }, pi: 'pause' },

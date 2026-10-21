@@ -742,7 +742,7 @@ export async function islandChapter(story, S0, g) {
     const T0 = PT.trident, ty = W.ground(T0.x, T0.z);
     S.face(p, T0);
     S.camTo(V3(T0.x + 11, ty + 10, T0.z + 15), V3(T0.x, ty + 3, T0.z - 2), 1.2);
-    await S.say('none', L('במקדש השקוע נעוץ בסלע חצי קלשון ענק. המים עוד רועדים.', 'In the sunken temple, half a giant trident juts from the rock. The water still trembles.'));
+    await S.say('none', L('במקדש השקוע נעוץ בסלע חצי קלשון ענק.', 'In the sunken temple, half a giant trident juts from the rock.'));
     await S.say('V', L('אז כאן פוסידון שבר את הקלשון שלו.', 'So this is where Poseidon broke his trident.'));
     for (const [dx, dz] of [[-6, -6], [6, -8]]) { const x = T0.x + dx, z = T0.z + dz; S.fx(V3(x, W.ground(x, z) + .5, z), 26, { colors: ['#9fe8d8', '#ffffff', '#2c5052'], speed: 4, life: .9, gravity: 6, spread: 1.4 }); }
     S.sfx('splash'); S.shake(.4);
@@ -785,7 +785,7 @@ export async function islandChapter(story, S0, g) {
     // the last of the tide curls round her ankles and leaves something behind: Poseidon's wave (a story gift, never sold)
     for (let i = 0; i < 3; i++) { S.fx(V3(p.pos.x, W.ground(p.pos.x, p.pos.z) + .2, p.pos.z), 18, { colors: ['#4ab8ff', '#bfe8ff', '#ffffff'], speed: 3, life: .8, gravity: -1, spread: .8 }); await S.wait(.25); }
     S.sfx('splash');
-    await S.say('none', L('המים האחרונים נכרכים סביב קרסוליה כמו לחיצת יד מהים. הקלשון מזמזם בידה.', 'The last water wraps her ankles like a handshake from the sea. The trident hums in her grip.'));
+    await S.wait(.6); // (round 30, Roy: no atmosphere narration)
     g.learnSkill('wave');
     await S.say('V', L('תודה, פוסידון.', 'Thank you, Poseidon.'));
     S.camFollow(3); S.setCutscene(false);
@@ -877,7 +877,7 @@ export async function islandChapter(story, S0, g) {
     await g.teleport(G.x + fx, G.z + fz); p.facing = G.face; // the same spot at the water's edge, now at dawn
     S.camTo(V3(G.x - fx * 3.4 + fz * 1.6, gy + 2.6, G.z - fz * 3.4 - fx * 1.6), V3(G.x + fx * 30, gy - .4, G.z + fz * 30), 2); // the horizon above the dialog
     await g.fade(0, 1.6);
-    await S0.say('none', L('היא מתעוררת. הסערה איננה, השמש זורחת, הים שקט.', 'She wakes. The storm is gone, the sun is up, the sea is calm.'));
+    await S0.wait(1.4); // (round 30: the calm dawn is there to see)
     await S0.say('V', L('האי האחרון. דרומה, בסירה. מדוזה, אני באה.', 'The Last Island. South, by boat. Medusa, here I come.'));
     S0.card(L('המשך יבוא', 'To be continued'), L('פרק 5: גן הפסלים', 'Chapter 5: The Garden of Statues'));
     await S0.wait(4.5);
@@ -901,7 +901,6 @@ async function shoreScene(story, S, g, I, G) {
   S.card(ACT, L('פרק 4: האי שאין ממנו חזרה', 'Chapter 4: The Island of No Return'));
   await S.wait(3.2);
   await S.say('V', L('זה האי שאף אחד לא חוזר ממנו? יש פה דשא ופרחים.', "This is the island nobody returns from? There's grass and flowers."));
-  await S.say('none', L('השמיים מחשיכים. עננים נוהרים מהים, מהר מדי, כאילו נקראו.', 'The sky darkens. Clouds pour in from the sea, too fast, as if called.'));
   await g.fade(1, 1.2);
   sky.hour = 22.6; sky.frozen = true;
   if (g.weather) { g.weather.force = true; g.weather.want = 1; g.weather.k = .8; }
@@ -910,7 +909,7 @@ async function shoreScene(story, S, g, I, G) {
   const u = { fn: (dt) => { tt += dt; V.tick(dt, tt); return !u.done; } }; g.updaters.push(u);
   S.camTo(V3(G.x - fx * 3.4 + fz * 1.2, gy + 2.3, G.z - fz * 3.4 - fx * 1.2), V3(G.x + fx * 40, gy + 5.8, G.z + fz * 40), 3);
   await g.fade(0, 1.4);
-  await S.say('none', L('הירח מטפס מעל הים ונעצר בדיוק בין שני עננים.', 'The moon climbs over the sea and stops between two clouds.'));
+  await S.wait(.6); // (round 30: the moon is there to see)
   for (let k = 0; k <= 1; k += .025) { V.set(k); await S.wait(.04); }
   S.sfx('lightning'); g.flash(.7, '#dfe8ff'); S.shake(.3); V.island = 1;
   setTimeout(() => audio.sfxPlay('rumble', { vol: .9 }), 700);
@@ -931,8 +930,8 @@ async function shoreScene(story, S, g, I, G) {
     const stern = { x: b.pos.x - bf * 3.1, z: b.pos.z - bz * 3.1 }, by = W.ground(stern.x, stern.z);
     const cs = off(off(b.pos, sideA, -7.5), b.heading + Math.PI, 7); // from up the beach and to the side: the boat, her, and the sea beyond
     const csy = Math.max(W.ground(cs.x, cs.z), by) + 4.6, mid = off(b.pos, b.heading + Math.PI, 1.5);
-    S.camTo(V3(cs.x, csy, cs.z), V3(mid.x, by + .4, mid.z), 1.6); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); // (a cut, not a swoop in from the sea)
-    await S.say('none', L('על החול, ליד המים, שוכבת סירה קטנה.', 'On the sand, by the water, lies a small boat.'));
+    S.camTo(V3(cs.x, csy, cs.z), V3(mid.x, by + .4, mid.z), 1.6); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true; // (a cut, not a swoop in from the sea)
+    await S.wait(1.2); // (round 30: the boat is there to see)
     await S.walk(p, stern, 2.4); S.face(p, b.pos);
     S.sfx('splash');
     await S.wait(.5);
@@ -942,8 +941,7 @@ async function shoreScene(story, S, g, I, G) {
     let t = 0, live = true; const from = { x: b.pos.x, z: b.pos.z };
     g.updaters.push({ fn: (dt) => { if (!live || p.boat !== b) return false; t += dt; const k = Math.min(1, t / 6), d = 14 * k * k * (3 - 2 * k); b.pos.x = from.x + bf * d; b.pos.z = from.z + bz * d; b.spd = 0; if (Math.random() < dt * 3) S.fx(V3(b.pos.x - bf * 2.4, W.waterLevel?.(b.pos.x, b.pos.z) ?? 0, b.pos.z - bz * 2.4), 3, { colors: ['#ffffff', '#cfe0ea'], speed: .7, life: .6, gravity: 2, size: .08 }); return true; } });
     S.camTo(V3(cs.x, csy + .8, cs.z), V3(from.x + bf * 10, by, from.z + bz * 10), .8);
-    await S.say('none', L('היא דוחפת אותה למים, עולה, ומשיטה אל תוך הסערה.', 'She pushes it into the water, climbs in, and rows into the storm.'));
-    await S.wait(1.5);
+    await S.wait(3.2); // (round 30: shown, not narrated)
     await g.fade(1, 1.4);
     live = false; g.vehicles.leaveBoat(true, { x: p.pos.x, z: p.pos.z });
     b.pos.set(h.x, 0, h.z); b.heading = h.heading; b.beached = true; b.pos.y = g.vehicles.boatY(b); if (b.model) g.vehicles.placeBoat(b); // (and it waits on this beach for her return)

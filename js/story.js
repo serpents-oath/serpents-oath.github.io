@@ -85,6 +85,11 @@ function layout() {
   const ei = roadIdx(E), ti = roadIdx(PL.temple), hi = roadIdx(PL.heroes), ai = roadIdx(PL.acheron);
   const temple = besideRoad(ti, 36);
   const camp = rightOfRoad(hi - 40, 12); // Roy r24: on the right of the way north (the left is crowded), on a small rise
+  // round 30 (Roy): the walk from Philon's fire to the faceless warriors at the ruins is 30% shorter: the two fights on the
+  // way and the ruins (with their columns and arch) come closer to the camp along the road, each 70% of its old distance
+  const near = (i) => { const r = ROAD().pts, c = hi - 40, len = (a, b) => { let d = 0; for (let k = Math.max(0, a); k < Math.min(r.length - 1, b); k++) d += Math.hypot(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]); return d; };
+    const want = len(c, i) * .7; let k = c, d = 0; while (k < r.length - 1 && d + Math.hypot(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]) <= want) { d += Math.hypot(r[k + 1][0] - r[k][0], r[k + 1][1] - r[k][1]); k++; } return k; };
+  const ri = near(hi + 34);
   const atropos = besideRoad(ai - 20, 9);
   // Charon waits where the Acheron runs closest to the confluence
   const riv = T.rivers.find((r) => r.id === 'acheron');
@@ -102,10 +107,10 @@ function layout() {
     lamps: [yd(-1.75, 4.05), yd(1.75, 4.05), yd(-4.4, -1.4)],
     line: [yd(3.4, -1.7), yd(3.4, 3)], pegs: [-.6, .75, 2.1].map((f) => yd(3.4, f)), basket: yd(2.3, -2.1),
     pathEnd: off(home, sea, 22), landing: off(home, sea, 33.5),
-    road: { ei, ti, hi, ai },
+    road: { ei, ti, hi, ai, ri },
     c1f1: rpt(ei + (ti - ei) * .42), c1f2: rpt(ei + (ti - ei) * .78), feather: rpt(ti + 12),
     temple, templeFace: temple.face, priestess: off(temple, temple.face, 11),
-    camp, philon: off(camp, camp.face + 1.9, 2), c2f1: rpt(hi - 12), c2f2: rpt(hi + 10), ruins: rpt(hi + 34),
+    camp, philon: off(camp, camp.face + 1.9, 2), c2f1: rpt(near(hi - 12)), c2f2: rpt(near(hi + 10)), ruins: rpt(ri),
     atropos, river: { rp, along, n, edge, level: riv.level[k] }, bank: off(rp, n, edge + 4), boat: off(off(rp, n, edge - 3.2), along, 3),
     refs: {},
   };
@@ -244,10 +249,10 @@ async function ferryRide(S, g, ST, o = {}) {
       camYaw = cut ? yaw : camYaw + Math.atan2(Math.sin(yaw - camYaw), Math.cos(yaw - camYaw)) * (1 - Math.pow(.4, dt));
       const sx = Math.sin(camYaw), sz = Math.cos(camYaw), lx = Math.cos(camYaw) * side, lz = -Math.sin(camYaw) * side;
       g.cam.k = 1.3; g.cam.tPos.set(pos.x + lx * 11 + sx * 2.5, by + 6.8, pos.z + lz * 11 + sz * 2.5); g.cam.tLook.set(pos.x + sx * .8, by - 1.6, pos.z + sz * .8);
-      if (cut) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); }
+      if (cut) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true; }
     }
   } });
-  await S.wait(.05); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
+  await S.wait(.05); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
   await g.fade(0, .9);
   return {
     end: async () => {
@@ -578,7 +583,7 @@ function buildCamp(g, S) {
   return { root, colliders: cols, lamps, update: (dt, tt) => fire.update?.(dt, tt) };
 }
 function buildRuins(g, S) {
-  const W = g.world, root = new THREE.Group(), cols = [], a = rdir(S.road.hi + 34) + Math.PI / 2;
+  const W = g.world, root = new THREE.Group(), cols = [], a = rdir(S.road.ri) + Math.PI / 2;
   for (const [mk, d, seed] of [[P.makeRuinedColumns, 8, 4], [P.makeBrokenArch, -8, 2], [P.makeRuinedColumns, 15, 9]]) {
     const q = off(S.ruins, a, d), p = mk(seed); place(p.root, q, W.ground(q.x, q.z), a + (d > 0 ? 0 : Math.PI)); root.add(p.root); cols.push(...P.collidersToWorld(p));
   }
@@ -1237,7 +1242,7 @@ export class Story {
     gallop = 0;
     const camB = off(off(rp, toCart + Math.PI * .5, 13), toCart, 2.5);
     S.camTo(V3(camB.x, cy + 5.5, camB.z), V3((rp.x + land.x) / 2, cy + 1.4, (rp.z + land.z) / 2), 1.6);
-    await S.say('none', L('למרכבה לא היה צל.', 'The chariot had no shadow.'));
+    await S.wait(1.2); // (round 30, Roy: no narration over what the scene already shows)
     ch.rider.flare = 1; // the eye slits flare as he speaks
     await S.say('rider', L('מצאנו אותו.', 'We found him.'));
     // the knight steps down off the car and walks to Rain
@@ -1302,17 +1307,35 @@ export class Story {
         if (H.drag) { const h = wp(kn.rig.handR); poseReach(r, 'L', V3(h.x + Math.sin(ct * 8) * .06, h.y - .04, h.z), k); poseReach(r, 'R', V3(h.x, h.y - .04 + Math.sin(ct * 7) * .06, h.z), k); }
       }
     };
+    const mixTo = (a, b, k) => a + (b - a) * k, blow = { k: 0, u: 0, base: 0 };
     kn.rig.tick = (r, dt, st) => {
       kt0?.(r, dt, st);
+      // (round 30: every pose here is mixed toward a value, never added on: animateRig only eases back toward its own pose,
+      // so an offset added every frame piled up; that is what tipped his head far back as he dragged Roye to the car)
       if (hw.wind > .01) { // round 22 (Roy): the blow is wound up first: the hand nearer her drawn back high, his chest turned away
         const v = wp(g.player.rig.torso, .3), L0 = wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v), arm = L0 ? r.armL : r.armR, el = L0 ? r.elbowL : r.elbowR;
-        arm.rotation.x = -2.4 * hw.wind; arm.rotation.z = (L0 ? 1 : -1) * .55 * hw.wind; if (el) el.rotation.x = -1.1 * hw.wind; r.torso.rotation.y += (L0 ? -1 : 1) * .5 * hw.wind;
+        arm.rotation.x = -2.4 * hw.wind; arm.rotation.z = (L0 ? 1 : -1) * .55 * hw.wind; if (el) el.rotation.x = -1.1 * hw.wind; r.torso.rotation.y = mixTo(r.torso.rotation.y, (L0 ? -1 : 1) * .5, hw.wind);
       }
       if (hw.push > .01) { // the shove: the hand nearer her straight into her chest, his weight behind it
         const v = wp(g.player.rig.torso, .3); poseReach(r, wp(r.armL).distanceTo(v) < wp(r.armR).distanceTo(v) ? 'L' : 'R', v, hw.push);
-        r.torso.rotation.x += .3 * hw.push;
+        r.torso.rotation.x = mixTo(r.torso.rotation.x, .3, hw.push);
       }
-      if (hw.hair > .01) { poseReach(r, 'R', wp(rain.rig.head, .1), hw.hair); r.torso.rotation.x -= .06 * hw.hair; r.head && (r.head.rotation.x -= .1 * hw.hair); } // his fist in Rain's hair at his hip, behind him; he stands tall (round 24, Roy)
+      if (blow.k > .01) { // round 30 (Roy): the blow that throws Roye is a forehand sweep of his right arm, from out at his right,
+        // wound back, across in front of him to his left, where Roye goes; his whole body turns into it
+        const a = blow.base, fx = Math.sin(a), fz = Math.cos(a), lx = Math.sin(a + Math.PI / 2), lz = Math.cos(a + Math.PI / 2);
+        const sL = wp(r.armL), sR = wp(r.armR), rc = wp(r.root);
+        const side = (sL.x - rc.x) * lx + (sL.z - rc.z) * lz < (sR.x - rc.x) * lx + (sR.z - rc.z) * lz ? 'L' : 'R', s0 = side === 'L' ? sL : sR; // (the arm on his right, whichever way the rig is built)
+        const th = blow.u * (blow.u < 0 ? 1.45 : 1.25), ca = Math.cos(th), sa = Math.sin(th), reach = .78;
+        const tgt = V3(s0.x + (fx * ca + lx * sa) * reach, s0.y + (blow.u < 0 ? .32 * -blow.u : -.08), s0.z + (fz * ca + lz * sa) * reach);
+        poseReach(r, side, tgt, blow.k);
+        if (!kn.walkTarget) r.root.rotation.y = a + (blow.u < 0 ? .5 * blow.u : .55 * blow.u) * blow.k; // (once he walks on, the walk turns him)
+        r.torso.rotation.x = mixTo(r.torso.rotation.x, .12, blow.k);
+      }
+      if (hw.hair > .01) { // his fist in Rain's hair at his hip, behind him; he stands tall, his head up and his eyes on the way ahead (round 24 and 30, Roy)
+        poseReach(r, 'R', wp(rain.rig.head, .1), hw.hair);
+        r.torso.rotation.x = mixTo(r.torso.rotation.x, -.03, hw.hair);
+        if (r.head) { r.head.rotation.x = mixTo(r.head.rotation.x, .04, hw.hair); r.head.rotation.y = mixTo(r.head.rotation.y, 0, hw.hair); }
+      }
       if (hw.kn < .01) return;
       const [a, b] = shoulders();
       if (H.kn > .75) twoHands(r, a, b, hw.kn);
@@ -1324,17 +1347,24 @@ export class Story {
     // V: her hands in his; the shove (dn.stag reeling back, dn.on down on the ground, propped on one hand); dn.reach an
     // arm out after him (dn.at: where to); dn.trip a stumble at the end of the chase; then her knees. The dress follows
     // every pose by itself (models.js fitDress runs after this tick).
-    const sob = { t: 0, k: 0 }, dn = { stag: 0, sk: 0, on: 0, k: 0, reach: 0, rk: 0, trip: 0, tk: 0, at: null };
-    const mixTo = (a, b, k) => a + (b - a) * k;
+    const sob = { t: 0, k: 0 }, dn = { stag: 0, sk: 0, on: 0, k: 0, reach: 0, rk: 0, trip: 0, tk: 0, guard: 0, gk: 0, at: null };
     vr.tick = (r, dt, st) => {
       vr0?.(r, dt, st);
       if (hw.hands > .01) { const [a, b] = handsAt(); twoHands(r, a, b, hw.hands); }
       if (hw.guard > .01) { const h = wp(H.gh === 'L' ? rain.rig.handL : rain.rig.handR); poseReach(r, wp(r.armL).distanceTo(h) < wp(r.armR).distanceTo(h) ? 'L' : 'R', h, hw.guard); } // her hand in his
-      dn.sk += (dn.stag - dn.sk) * Math.min(1, dt * 16); dn.k += (dn.on - dn.k) * Math.min(1, dt * (dn.on ? 9 : 3));
-      dn.rk += (dn.reach - dn.rk) * Math.min(1, dt * 6); dn.tk += (dn.trip - dn.tk) * Math.min(1, dt * 12);
-      if (dn.sk > .01) { // reeling back from the blow: chest thrown back, chin down, both arms flung out in front
-        const k = dn.sk; r.torso.rotation.x = mixTo(r.torso.rotation.x, -.6, k); r.head.rotation.x = mixTo(r.head.rotation.x, .35, k);
-        for (const [a, e] of [[r.armL, r.elbowL], [r.armR, r.elbowR]]) { a.rotation.x = mixTo(a.rotation.x, -1.3, k); if (e) e.rotation.x = mixTo(e.rotation.x, -.3, k); }
+      dn.sk += (dn.stag - dn.sk) * Math.min(1, dt * 12); dn.k += (dn.on - dn.k) * Math.min(1, dt * (dn.on ? 9 : 3));
+      dn.rk += (dn.reach - dn.rk) * Math.min(1, dt * 6); dn.tk += (dn.trip - dn.tk) * Math.min(1, dt * 12); dn.gk += (dn.guard - dn.gk) * Math.min(1, dt * (dn.guard ? 14 : 4));
+      if (dn.sk > .01) { // round 30 (Roy): driven back by the blow, on her feet: braced, leaning back a little, one foot behind the other
+        const k = dn.sk; r.torso.rotation.x = mixTo(r.torso.rotation.x, -.28, k); r.head.rotation.x = mixTo(r.head.rotation.x, .22, k);
+        r.legL.rotation.x = mixTo(r.legL.rotation.x, -.38, k); r.legR.rotation.x = mixTo(r.legR.rotation.x, .32, k);
+        if (r.kneeL) { r.kneeL.rotation.x = mixTo(r.kneeL.rotation.x, .45, k); r.kneeR.rotation.x = mixTo(r.kneeR.rotation.x, .25, k); }
+        r.hip.position.y = mixTo(r.hip.position.y, r.hip.position.y - .07, k);
+      }
+      if (dn.gk > .01) { // round 30 (Roy): she sees it coming and gets her forearms up in front of her face
+        const hd = wp(r.head), f = g.player.facing, fx = Math.sin(f), fz = Math.cos(f), lx = Math.sin(f + Math.PI / 2), lz = Math.cos(f + Math.PI / 2);
+        const c = V3(hd.x + fx * .3, hd.y - .1, hd.z + fz * .3), pl = V3(c.x + lx * .07, c.y, c.z + lz * .07), pr = V3(c.x - lx * .07, c.y - .06, c.z - lz * .07);
+        const dl = wp(r.armL).distanceTo(pl) + wp(r.armR).distanceTo(pr), dr = wp(r.armL).distanceTo(pr) + wp(r.armR).distanceTo(pl);
+        poseReach(r, 'L', dl <= dr ? pl : pr, dn.gk); poseReach(r, 'R', dl <= dr ? pr : pl, dn.gk);
       }
       if (dn.k > .01) { // sitting where she fell, legs out in front, leaning back on one straight arm
         const k = dn.k; r.hip.position.y = mixTo(r.hip.position.y, .19, k);
@@ -1392,7 +1422,7 @@ export class Story {
     // the hair and drags him along the ground back to the car, walking, while Rain kicks and fights to get free
     const dragTo = off(side, toCart + Math.PI, .3);
     const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart, 1.05), 2));
-    await S.say('none', L('לרגע אחד, אצבעותיהם ננעלו זו בזו.', 'For one second, their fingers locked together.'));
+    await S.wait(1.6); // their fingers locked together, for one second (round 30: shown, not narrated)
     await knGo;
     // Rain laid on the ground: feet at roye.at, the body tilted up phi off the ground toward roye.dir (his head's way)
     const Lb = Math.max(1.2, wp(rain.rig.head).y - rain.pos.y + .1);
@@ -1406,13 +1436,24 @@ export class Story {
       return true;
     });
     guard = false; rain.rig.noTurn = true; H.guard = 0; hw.guard = 0; H.hands = 0; hw.hands = 0;
-    // a backhand that throws Rain off his feet, to the side
-    S.face(kn, rain.pos); H.wind = 1;
-    await S.wait(.28);
-    H.wind = 0; S.sfx('heavy_swing');
-    await S.wait(.08);
+    // round 30 (Roy): a sweep of his arm that throws Rain off his feet to the LEFT, the way the arm goes: wound back out at
+    // his right, then across in front of him to his left. Seen from behind him over his left
+    // shoulder: his left is the screen's left, and his body never stands between us and Roye
+    S.face(kn, rain.pos); blow.base = kn.rig.root.rotation.y; g.__beat = 'blow';
+    const ka = blow.base, kL = ka + Math.PI / 2, kp = kn.pos;
+    {
+      const c = off(off(kp, ka + Math.PI, 4.6), kL, 4.4), look = off(off(rain.pos, kL, 1.2), ka, .6);
+      S.camTo(V3(c.x, cy + 3.2, c.z), V3(look.x, cy + .9, look.z), 2.5); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
+    }
+    const swing = (u0, u1, dur) => new Promise((res) => { let t = 0; S.every((dt) => { t = Math.min(dur, t + dt); const e = t / dur, s2 = e * e * (3 - 2 * e); blow.u = u0 + (u1 - u0) * s2; if (t < dur) return true; res(); return false; }); });
+    { let t = 0; S.every((dt) => { t += dt; blow.k = Math.min(1, t / .18); return t < .18; }); }
+    await swing(0, -1, .32); // wound back
+    await S.wait(.1);
+    S.sfx('heavy_swing');
+    await swing(-1, 0, .11); // across: the hand meets him
     S.sfx('hit_bash'); S.shake(.6);
-    const fling = off(off(rp2, toCart - Math.PI / 2, 2.5), toCart, .5), fdir = angOf(fling, dragTo);
+    swing(0, 1, .2).then(() => S.wait(.35)).then(() => { let t = 0; S.every((dt) => { t += dt; blow.k = Math.max(0, 1 - t / .45); if (blow.k <= 0 && !kn.walkTarget) kn.rig.root.rotation.y = kn.facing = blow.base; return blow.k > 0; }); });
+    const fling = off(off(rain.pos, kL, 2.7), ka, .6), fdir = angOf(fling, dragTo);
     {
       const s0 = { x: rain.pos.x, z: rain.pos.z }, y0 = rain.rig.root.rotation.y; let t = 0;
       roye.on = true; roye.dir = fdir; H.lie = 1;
@@ -1429,32 +1470,44 @@ export class Story {
     S.sfx('v_hurt', { pitch: .7 });
     rain.rig.noTurn = false;
     kn.rig.glareW = 1; // his head comes round to her first
+    { // back out to the side: Roye on the ground, the knight, and her
+      const m = { x: (fling.x + g.player.pos.x + kp.x) / 3, z: (fling.z + g.player.pos.z + kp.z) / 3 }, c = off(m, toCart + Math.PI / 2, 11);
+      S.camTo(V3(c.x, cy + 3.4, c.z), V3(m.x, cy + .5, m.z), 1.6);
+    }
     await S.say('V', L('Roye!', 'Roye!'));
-    // then he turns on her: he draws his hand back and drives it into her, hard; she reels back and goes down on the stones
+    // then he turns on her: he draws his hand back and drives it into her, hard; she gets her guard up and is driven back, on her feet (round 30)
     await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 2.5);
-    kn.rig.glareW = 0;
+    kn.rig.glareW = 0; g.__beat = 'shove';
     S.face(kn, g.player.pos); H.wind = 1;
-    await S.wait(.3);
+    { // round 30: on her, three-quarters from the front past his shoulder, so her guard reads, and she is driven back across the frame
+      S.face(g.player, kn.pos); // (she faces him: it was still turned to where Roye fell)
+      const vp = g.player.pos, a = angOf(vp, kn.pos), c = off(vp, a + .78, 7.6), m = { x: (vp.x * 2 + kn.pos.x) / 3, z: (vp.z * 2 + kn.pos.z) / 3 };
+      S.camTo(V3(c.x, cy + 2.4, c.z), V3(m.x, cy + .8, m.z), 2.5); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
+    }
+    await S.wait(.12);
+    dn.guard = 1; // round 30 (Roy): she sees it coming and gets her guard up
+    await S.wait(.18);
     H.wind = 0; H.push = 1; S.sfx('heavy_swing');
     await S.wait(.1);
     S.sfx('hit_bash'); S.sfx('v_hurt'); S.shake(.7); S.flash(.2, '#ffffff');
     dn.stag = 1;
     {
       const p = g.player.pos, s0 = { x: p.x, z: p.z }, a = angOf(kn.pos, p), s1 = off(s0, a, 2.1), k0 = { x: kn.pos.x, z: kn.pos.z }, k1 = off(k0, a, .5);
-      const m = { x: (fling.x + s1.x) / 2, z: (fling.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 11.5); // wide enough for both of them on the ground
-      S.camTo(V3(c.x, cy + 3.2, c.z), V3(m.x, cy + .45, m.z), 3);
+      const m = { x: (fling.x + s1.x) / 2, z: (fling.z + s1.z) / 2 }, c = off(m, toCart + Math.PI / 2, 11.5); // then wide enough for her and Roye on the ground
+      S.wait(1.1).then(() => S.camTo(V3(c.x, cy + 3.2, c.z), V3(m.x, cy + .45, m.z), 1.6));
       let t = 0;
-      S.every((dt) => { // thrown back across the stones; he follows the blow through with a half step
+      let dust = 0;
+      S.every((dt) => { // driven back across the stones on her feet, skidding; he follows the blow through with a half step
         t += dt; const e = 1 - Math.pow(1 - Math.min(1, t / .55), 2.2), u = Math.min(1, t / .2);
         p.x = s0.x + (s1.x - s0.x) * e; p.z = s0.z + (s1.z - s0.z) * e; p.y = W.ground(p.x, p.z);
         kn.pos.x = k0.x + (k1.x - k0.x) * u; kn.pos.z = k0.z + (k1.z - k0.z) * u; kn.pos.y = W.ground(kn.pos.x, kn.pos.z);
+        if ((dust -= dt) < 0 && t < .45) { dust = .07; S.fx(V3(p.x, p.y + .08, p.z), 4, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 1.4, life: .5, gravity: 4, spread: .25 }); }
         return t < .55;
       });
+      S.sfx('step', { heavy: true });
       await S.wait(.16); H.push = 0;
-      await S.wait(.14); dn.stag = 0; dn.on = 1;
-      await S.wait(.22);
-      S.sfx('rock_land'); S.shake(.35);
-      S.fx(V3(p.x, p.y + .15, p.z), 22, { colors: ['#6a5a4a', '#8a7a64', '#a89874'], speed: 2.6, life: .7, gravity: 4, spread: .5 });
+      await S.wait(.3); S.sfx('step'); dn.stag = 0;
+      await S.wait(.5); dn.guard = 0; // her guard comes down slowly: she is still standing
     }
     dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
     // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
@@ -1469,7 +1522,7 @@ export class Story {
     }
     await S.say('V', L('לא!', 'No!'));
     // the drag: he walks back to the car, Rain behind him on his back, feet scraping, both hands at the fist, twisting
-    H.drag = 1; kn.dragging = true; kn.rig.glareW = .8; // looking back over his shoulder at her as he goes
+    H.drag = 1; kn.dragging = true; kn.rig.glareW = 0; g.__beat = 'drag'; // round 30 (Roy): head up, looking ahead as he goes
     S.every((dt) => {
       if (!kn.dragging) return false;
       const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, 1.5 * dt), a = angOf(kn.pos, dragTo);
@@ -1501,7 +1554,7 @@ export class Story {
     await S.say('rider', L('אם תלכי אחריו, רק תגרמי לו לסבול יותר.', "Follow him, and you'll only make him suffer more."));
     await S.say('rain', L('Val! אני אחזור! אני מבטיח!', "Val! I'll come back! I promise!"));
     // the team wheels round in a tight half circle (horses first, never backwards), then gallops and climbs away
-    // into the dark; something small falls from the car as it comes about. V scrambles up and runs after it: she gains
+    // into the dark; something small falls from the car as it comes about. V runs after it: she gains
     // on it while it turns, then it pulls away and lifts off, and she stumbles to a stop, her arm still out after him
     S.sfx('rumble'); S.shake(.7); gallop = 1;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.16, .05, 4, 10), mat('#e8c35a', { basic: true }));
@@ -1529,7 +1582,7 @@ export class Story {
         if (dropped) { const gy0 = W.ground(ringAt.x, ringAt.z) + .08; vy += 9 * dt; ring.position.y = Math.max(gy0, ring.position.y - vy * dt); }
         return t < 6 && live;
       });
-      // V: up off the stones and after it (never past where it stood), her arm out to him, until it is out of reach
+      // V: after it (never past where it stood), her arm out to him, until it is out of reach
       const lim = off(land, toCart + Math.PI, 1.4); let vt = 0, vs = 0, trip = -1;
       dn.on = 0; dn.at = () => V3(P0.x, P0.y + 1.4, P0.z);
       S.every((dt) => {
@@ -1558,11 +1611,9 @@ export class Story {
     const vp = g.player.pos, vy = g.player.pos.y; S.face(g.player, off(vp, toCart, 5));
     const camD = off(off(vp, toCart, 7.6), toCart + Math.PI / 2, 2.2);
     S.camTo(V3(camD.x, vy + 2.5, camD.z), V3(vp.x, vy - .45, vp.z), 1.2); // looking a little below her, so the dialogue box leaves her knees in view
-    g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
+    g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
     S.music('fate');
-    await S.wait(2.4);
-    await S.say('none', L('היא כרעה על ברכיה ולא הצליחה לנשום. רק לבכות.', "She fell to her knees. She couldn't breathe. Only cry."));
-    await S.wait(1.2);
+    await S.wait(3.6); // (round 30: her crying shown, not narrated)
     shown = 0; S.every((dt) => { shown = Math.min(stars.n, shown + dt * 120); stars.pts.geometry.setDrawRange(0, Math.floor(shown)); return shown < stars.n; });
     frozen = false;
     for (const l of ST.refs.lanterns || []) { l.flame.rotation.x = 0; l.flame.scale.set(1, 1, 1); }
@@ -1784,8 +1835,17 @@ export class Story {
       rv.circle = false; S.sfx('caw');
       const north = rdir(ST.road.ti + 14);
       rv.root.rotation.y = north;
-      await S.until(() => { rv.root.position.x += Math.sin(north) * .16; rv.root.position.z += Math.cos(north) * .16; rv.root.position.y += .05; return rv.root.position.y > gy + 14; });
-      g.scene.remove(rv.root); delete g.speakers.raven;
+      // round 30 (Roy: a stall after the raven's line): it used to climb away a fixed step per frame (four seconds and more of
+      // nothing, the controls locked) before she spoke. Now it beats off north on the clock while she says her line
+      // straight after it, and she has the road back as soon as she has said it
+      delete g.speakers.raven; g.dlgPartner = null; // (her line is to herself: no talk shot swinging after a bird in the sky)
+      S.every((dt) => {
+        if (!rv.root.parent) return false;
+        rv.root.position.x += Math.sin(north) * 9 * dt; rv.root.position.z += Math.cos(north) * 9 * dt; rv.root.position.y += 3.2 * dt;
+        if (rv.root.position.y > gy + 16) { g.scene.remove(rv.root); return false; }
+        return true;
+      });
+      await S.wait(.5);
       await S.say('V', L('צפונה. Roye, אני בדרך.', "North. Roye, I'm coming."));
       S.setCutscene(false);
     });
@@ -1977,7 +2037,7 @@ export class Story {
       const total = Math.hypot(ST.bank.x - ST.atropos.x, ST.bank.z - ST.atropos.z), p = g.player, left = () => Math.hypot(ST.bank.x - p.pos.x, ST.bank.z - p.pos.z);
       let n = 0, gi = null, at = null;
       while (!gi) { // (no open ground in sight from here: a few more steps)
-        await S.until(() => !((n = (n + 1) % 10) || p.dead || W.realm || g.cutscene || g.inCombat || p.boat) && (left() < total * .62 || left() < 45));
+        await S.until(() => !((n = (n + 1) % 10) || p.dead || W.realm || g.cutscene || g.inCombat?.() || p.boat) && (left() < total * .62 || left() < 45));
         at = { x: p.pos.x, z: p.pos.z }; gi = g.giants?.beat(at, angOf(at, ST.bank)) || null;
         if (!gi) { if (left() < 45) return; await S.wait(2); }
       }
@@ -2073,8 +2133,7 @@ export class Story {
       S.setCutscene(true);
       await this.beat('c3_farewell', () => farewell(S, g, ST));
       const ride = await ferryRide(S, g, ST);
-      await S.wait(2.8);
-      await S.say('none', L('הסירה חוצה מים בלי תחתית. בלי רוח, בלי גלים. רק לחישות.', 'The boat crosses bottomless water. No wind, no waves. Only whispers.'));
+      await S.wait(5.2); // (round 30, Roy: no atmosphere narration on the crossing; the river itself is enough)
       await ride.end();
       await g.portals.enter('underworld', { from: ST.bank, arrive: 'shore', quiet: true });
       S.removeNpc('philon');
@@ -2132,7 +2191,7 @@ export class Story {
       S.camTo(V3(gx + 6.5, 1.6, gz + 15), V3(gx, 4.4, gz), 1.6);
       await S.walk(p, stop, 3);
       S.face(p, D);
-      await S.say('none', L('לפני השער עומד כלב. שלושה ראשים, ובגודל של בית.', 'Before the gate stands a dog. Three heads, big as a house.'));
+      await S.wait(.8); // (round 30: the dog is there to see; no narration)
       await S.say('V', L('כלב גדול. כלב גדול מאוד. שלושה כלבים גדולים בגוף אחד.', 'Big dog. Very big dog. Three very big dogs in one body.'));
       dog.mode = 'growl'; S.sfx('rumble'); S.shake(.7);
       S.camTo(V3(gx + 11.5, 4.4, gz + 8), V3(gx, 2.7, gz + 4.6), 2.2); // side two-shot: V small before the giant
@@ -2165,7 +2224,7 @@ export class Story {
       hand.aim = (o) => { head.getWorldPosition(o); o.y += .42; o.x += Math.sin(side) * .22; o.z += Math.cos(side) * .22; };
       hand.crouch = .16; hand.stroke = .08; hand.want = 1;
       await S.wait(.8);
-      await S.say('none', L('הראש האמצעי מניח סנטר לרגליה. הזנב מכשכש.', 'The middle head rests its chin at her feet. The tail wags.'));
+      await S.wait(1.4); // (round 30: shown, not narrated)
       await S.say('V', L('אף אחד לא מלטף אותך פה למטה, הא?', 'Nobody pets you down here, huh?'));
       await S.say('cerberus', L('...הב.', '...woof.'));
       // and he gets up and lies down again out of her way
@@ -2386,7 +2445,7 @@ export class Story {
     p.anim.kneel = true;
     g.syncHud?.(true);
     S.camTo(V3(R.hallCam.x, R.hallCam.y, R.hallCam.z), V3((R.throne.x + at.x) / 2, 2, (R.throne.z + at.z) / 2), 1.5);
-    g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
+    g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
     S.music('fate');
     await S.wait(.6);
     await g.fade(0, 1.6);
@@ -2434,7 +2493,7 @@ export class Story {
       const c = { x: R.farBank.x - 5, z: R.farBank.z - 3 }, gy = W.ground(c.x, c.z);
       S.camTo(V3(R.farBank.x + 6, gy + 7, R.farBank.z + 6), V3(c.x, gy + 1.5, c.z), 1.4);
       S.face(g.player, c);
-      await S.say('none', L('מעבר לגשר תלויים כלובים. האור של הנשמות שבהם נמשך כמו חוט, אל המעמקים.', "Past the bridge hang cages. The souls' light is drawn out like thread, into the deep."));
+      await S.wait(1.6); // (round 30: the cages are there to see; the souls say what is happening)
       g.speakers.soul = realm()?.caged?.[0]?.rig || g.speakers.soul;
       await S.talk([
         ['soul', L('את רואה אותנו? היא לוקחת את האור שלנו. כל יום עוד קצת.', 'You can see us? She takes our light. A little more each day.')],
@@ -2464,7 +2523,7 @@ export class Story {
       S.face(g.player, T0);
       g.ui.discover(L('כלא הטיטאנים', 'The Prison of the Titans'), L('כאן קאמפה שמרה עליהם', 'Where Kampe kept them'));
       await S.wait(1.2);
-      await S.say('none', L('אולם של אבן שחורה. שרשראות ענק יורדות מהחושך, ומסדק ברצפה עולה יד אבן ענקית, כבולה בפרק.', 'A hall of black stone. Huge chains hang from the dark, and from a crack rises a giant stone hand, cuffed at the wrist.'));
+      await S.wait(.8); // (round 30: the hall is there to see; no narration)
       const tn = realm()?.titan; if (tn) tn.twitch = 1;
       S.sfx('rumble'); S.shake(.35);
       await S.say('V', L('זו... יד של טיטאן. האסירים של קאמפה.', "That's... a Titan's hand. Kampe's prisoners."));
@@ -2619,7 +2678,7 @@ export class Story {
     p.rig.root.visible = false;
     const th = goldThread(st, st.loc(0, 1.5, 2.6)); th.set(1);
     let tt = 0; S.every((dt) => { tt += dt; th.tube.material.color.setHSL(.12, 1, .62 + Math.sin(tt * 3) * .08); return th.tube.parent != null; });
-    S.camTo(st.loc(-3.4, 4.2, -6), st.loc(1, 3, 40), 50); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook);
+    S.camTo(st.loc(-3.4, 4.2, -6), st.loc(1, 3, 40), 50); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true;
     S.camTo(st.loc(-2.2, 3, -4.2), st.loc(.5, 2.6, 30), .3);
     await g.fade(0, 1.6);
     await S.say('none', L('הרחק מעל העננים, מול האולימפוס, חוט הזהב עדיין זוהר.', 'Far above the clouds, before Olympus, the golden thread still shines.'));
