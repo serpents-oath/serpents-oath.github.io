@@ -2,9 +2,9 @@
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
-import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, makeStoneGuardA, animateStoneGuard } from './models.js';
+import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
-import { makeWeapon, makeGearModel, WEAPONS, hasShield } from './weapons.js';
+import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield } from './weapons.js';
 import { swingDamage, scaleMonster } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { pxRig } from './render.js';
@@ -157,7 +157,7 @@ export class Player extends Actor {
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
     this.block = false; this.calmT = 99; this.skillT = -1; this.skillId = null; this.drinkT = -1; this.cheerT = -1;
     this.mounted = null; this.boat = null; this.inWater = 0;
-    this.wade = 4.5; // V swims in rivers, lakes and near the shore; the open sea needs a boat
+    this.wade = 99; // round 30 (Roy): she swims anywhere, the open sea too (it used to stop her at 4.5 m, an invisible wall out at sea)
     this.st = 100; this.stMax = 100; this.stT = 0; this.tired = false; this.sprinting = false; this.swimming = false;
     this.holdT = 0; this.charge = -1; this.chargeMul = 1; this.swimT = 0;
     this.snare = 0; this.snareT = 0; this.snareC = '#cfe8ff'; // round 22: webs, frost, a siren's song, roots and ink slow her for a moment
@@ -212,8 +212,10 @@ export class Player extends Actor {
     for (const slot of ['head', 'neck', 'body', 'feet', 'back', 'shield']) { // round 23: the dragon wings ('back') were never put on, so she never flew; the shield is gear now
       const id = this.hero.gear?.[slot];
       if (this._gear?.[slot] === id) continue;
-      let m = null; if (id) try { m = makeGearModel(id); } catch (e) { console.warn('gear', e); }
+      const look = slot === 'body' && GEAR[id]?.outfit; // (round 30: one of her two dresses, no armour model: models.js setDress)
+      let m = null; if (id && !look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', e); }
       equipGear(this.rig, slot, m); (this._gear ||= {})[slot] = id;
+      if (slot === 'body') setDress(this.rig, look || 'war');
     }
   }
   busy() { return this.atk >= 0 || this.roll >= 0 || this.skillT >= 0 || this.drinkT >= 0 || this.charge >= 0; }
@@ -361,7 +363,7 @@ export class Player extends Actor {
         if (this.charge < 0) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.01, dt)); // a held button roots her: turn, don't walk
       } else if (moving) {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
-        if (run) { this.sprinting = true; if (g.inCombat !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
+        if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
         const sp = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
         this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));

@@ -1127,6 +1127,18 @@ export function setOutfit(r, kind) {
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
   if (r.gearShieldOn) { const s = r.shield || r.shieldBack; if (r.shieldBase) r.shieldBase.visible = false; if (s) s.visible = !home && !(s === r.shieldBack && r.wings?.length); } // (round 23: the worn shield, see placeShield)
   else if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
+  if (!home && r.dressKind === 'home') setDress(r, 'home'); // (round 30: the dress she chose stays on when a scene arms her again)
+}
+// round 30: which dress she wears on the road (her body-slot outfit, weapons.js OUTFITS): 'war', the black battle dress,
+// or 'home', her own cream chiton. Only the clothes change: weapons, shield and worn gear stay as they are. Under the
+// prologue's home clothes (setOutfit 'home', unarmed) the choice waits for the road
+export function setDress(r, kind) {
+  if (!r?.warParts) return;
+  r.dressKind = kind === 'home' ? 'home' : 'war';
+  if (r.unarmed) return;
+  const home = r.dressKind === 'home', show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
+  for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home); // (the gear sockets carry what she wears over it)
+  for (const o of r.homeParts) show(o, home);
 }
 
 // pixel art (round 16): the story makers below wear the story cast's textures from cast.js (storyTex: a story or kit kind

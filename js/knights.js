@@ -555,7 +555,7 @@ export class Knights {
     const g = this.g, id = 'knight_' + i;
     g.hiddenMarks = (g.hiddenMarks || []).filter((m) => m.id !== id);
     g.hiddenMarks.push({ id, kind: 'giant', x: e.pos.x, z: e.pos.z, name: t(KNIGHT.name), until: (g.time || 0) + 240, known: true });
-    const p = g.player, ui = g.ui || {}, free = !g.cutscene && !g.inCombat && !g.storyFight && !ui.talking && !ui.modal && !(ui.speaker && ui.speaker !== 'none') && !e.engaged;
+    const p = g.player, ui = g.ui || {}, free = !g.cutscene && !g.inCombat?.() && !g.storyFight && !ui.talking && !ui.modal && !(ui.speaker && ui.speaker !== 'none') && !e.engaged;
     if (!g.flags.knightSeen && !this.busy && free && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 140) this.reveal(e);
   }
   // the first one she ever sees: the camera pulls back to take it in as it walks, and it is named
