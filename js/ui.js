@@ -1308,7 +1308,7 @@ export function createUI(root) {
       el.classList.toggle('empty', !s);
       setIconVar(el, s?.icon, '--icon', () => prev.id === id);
       el.setAttribute('aria-label', s ? `${s.key ? s.key + ': ' : ''}${label(s.name)}${s.mana ? ` (${s.mana} ${t(UI.mana)})` : ''}` : t(UI.emptySlot));
-      if (s) el.title = label(s.name);
+      el.removeAttribute('title');
       if (touch && !$('.cd', el)) el.appendChild(h('<span class="cd"></span>'));
     }
     if (!s) return;
@@ -1328,16 +1328,53 @@ export function createUI(root) {
     if (wrong !== prev.wrong || s.needs !== prev.needs) {
       prev.wrong = wrong; prev.needs = s.needs; el.classList.toggle('wrong', wrong);
       if (s.needs) el.dataset.needs = s.needs; else delete el.dataset.needs;
-      el.title = label(s.name) + (wrong ? ` · ${t(UI.wrongWeapon)}` : '');
     }
     if (!touch && prev.key !== s.key) { prev.key = s.key; $('.key', el).textContent = s.key || '—'; el.classList.toggle('nokey', !s.key); } // the key as bound (keys.js); none: '—'
   }
   let lastSlots = [];
+  // ---- round 28 (Roy): a hover tooltip on the six skill slots (replaces the native title)
+  const skTip = h('<div id="sktip" role="tooltip" aria-hidden="true"></div>'); root.appendChild(skTip);
+  let tipI = -1, tipHtml = '', tipHold = null;
+  const tipBlocked = () => hud.classList.contains('hidden') || hud.classList.contains('cut') || !!root.querySelector('.overlay:not(.hidden), #dialog:not(.hidden), #narr:not(.hidden)');
+  function tipHide() { tipI = -1; tipHtml = ''; skTip.classList.remove('on'); skTip.setAttribute('aria-hidden', 'true'); }
+  function tipRender() {
+    if (tipI < 0) return;
+    const el = skillEls[tipI], s = lastSlots[tipI];
+    if (!el || tipBlocked()) { tipHide(); return; }
+    const k = (s ? s.key : actionKey('skill' + tipI, true)) || '—';
+    let html;
+    if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('inventory', true) || 'I' }))}</p>`;
+    else {
+      const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
+      const cdLeft = (s.cd || 0) * (s.cdTotal || 0), state = wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
+      html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>`
+        + `<div class="tt-t${n && wrong ? ' bad' : ''}">${esc(s.ult ? t(UI.skTipUlt) : n ? fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }) : t(UI.skTipAny))}</div>`
+        + (s.desc ? `<p>${esc(label(s.desc))}</p>` : '')
+        + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}<span>${esc(t(UI.cooldown))} ${esc(s.cdTotal ?? '—')}${esc(t(UI.sec))}</span>${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
+        + `<div class="tt-s ${state[0]}">${esc(state[1])}</div>`;
+    }
+    skTip.style.setProperty('--sk', s?.color || '#d29a3a');
+    if (html !== tipHtml) { tipHtml = html; skTip.innerHTML = html; skTip.dir = document.documentElement.lang === 'he' ? 'rtl' : 'ltr'; }
+    skTip.classList.add('on'); skTip.setAttribute('aria-hidden', 'false');
+    const r = el.getBoundingClientRect(), w = skTip.offsetWidth, hh = skTip.offsetHeight;
+    const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    let y = r.top - hh - 12; if (y < 8) y = r.bottom + 12;
+    skTip.style.left = x + 'px'; skTip.style.top = y + 'px';
+  }
+  function tipShow(i) { tipI = i; tipHtml = ''; tipRender(); }
+  skillEls.forEach((b, i) => {
+    b.addEventListener('mouseenter', () => tipShow(i)); b.addEventListener('mouseleave', tipHide);
+    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) tipShow(i); }); b.addEventListener('blur', tipHide);
+    b.addEventListener('touchstart', () => { clearTimeout(tipHold); tipHold = setTimeout(() => tipShow(i), 450); }, { passive: true });
+    for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, () => { clearTimeout(tipHold); setTimeout(tipHide, 1400); });
+  });
+  addEventListener('keydown', (e) => { if (tipI >= 0 && e.key === 'Escape') tipHide(); });
   // style: the equipped weapon's style ('blade' | 'spear' | 'twohand' | 'polearm' | 'dual') or an array of tags
   ui.weaponStyle = null;
   ui.setWeaponStyle = (style) => { ui.weaponStyle = style ?? null; ui.setSkills(lastSlots); };
   ui.setSkills = (slots = []) => {
     lastSlots = slots;
+    if (tipI >= 0) tipRender();
     for (let i = 0; i < 6; i++) {
       const s = slots[i] || null;
       if (skillEls[i]) { applySkill(skillEls[i], skHud[i], s, false); if (!s) { skHud[i].key = null; $('.key', skillEls[i]).textContent = actionKey('skill' + i, true) || '—'; skillEls[i].classList.remove('nokey'); } }

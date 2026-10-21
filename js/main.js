@@ -602,7 +602,7 @@ function syncHud(force) {
   ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked };
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
   }));
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
