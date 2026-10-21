@@ -456,15 +456,27 @@ export function makeBoat() {
     const u0 = i / nU, u1 = (i + 1) / nU;
     beam(body, [sx * S.w(u0) * .97, S.top(u0) + .03, S.z(u0)], [sx * S.w(u1) * .97, S.top(u1) + .03, S.z(u1)], .12, .09, '#c08a3a');
   }
-  // floorboards, benches
-  box(body, .9, .05, 2.8, '#8a5e38', 0, -.13, -.1);
-  const bench = (u, wd) => { const z = S.z(u), y = S.top(u) - .28; box(body, S.w(u) * 1.8 * wd, .08, .34, '#9a6c40', 0, y, z); return [z, y]; };
+  // round 30 (Roy: the sea showed through the floor): a deck from side to side, wherever the inner hull reaches its height,
+  // in planks; it stands above the waterline (and the boat rides p.lift higher), so the water under it never shows
+  {
+    const DY = .08, NC = 6, NU = 24, pos = [], col = [], c = new THREE.Color();
+    const half = (u) => { const w = S.w(u) * .9, t = S.top(u) - .02, b = S.bot(u) + .09; if (DY <= b) return 0; const k = 1 - (DY - b) / (t - b); return w * Math.sqrt(Math.max(0, 1 - k * k)) + .03; };
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NC; j++) {
+      const u0 = i / NU, u1 = (i + 1) / NU, h0 = half(u0), h1 = half(u1), x = (h, jj) => h * (-1 + 2 * jj / NC), z0 = S.z(u0), z1 = S.z(u1);
+      const A = [x(h0, j), DY, z0], B = [x(h0, j + 1), DY, z0], C = [x(h1, j), DY, z1], D = [x(h1, j + 1), DY, z1];
+      pos.push(...A, ...C, ...B, ...B, ...C, ...D); c.set(j % 2 ? '#7a5232' : '#8a5e38'); for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+    }
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); dg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); dg.computeVertexNormals();
+    const deck = new THREE.Mesh(dg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide })); deck.receiveShadow = true; body.add(deck);
+  }
+  p.lift = .14;
+  const bench = (u, wd) => { const z = S.z(u), y = S.top(u) - .2; box(body, S.w(u) * 1.8 * wd, .08, .34, '#9a6c40', 0, y, z); return [z, y]; };
   const [seatZ, seatY] = bench(.32, .95); bench(.68, .9);
   p.seat = anchor(body, 0, seatY + .05, seatZ);
   p.stern = anchor(body, 0, seatY - .05, -1.85);
   // mast, yard
   cyl(body, .08, 4.7, '#6b4a2c', 0, 2.2, .3, 6);
-  box(body, .3, .12, .3, '#5a3a22', 0, .02, .3);
+  box(body, .3, .12, .3, '#5a3a22', 0, .14, .3);
   rod(body, [-1.55, 4.25, .38], [1.55, 4.25, .38], .055, '#6b4a2c', 5);
   cone(body, .1, .3, '#e2ab38', 0, 4.68, .3, 5, { noShadow: true });
   for (const sx of [-1, 1]) { rod(body, [0, 4.45, .3], [sx * S.w(.5) * .95, S.top(.5), 0], .015, PAL.rope, 3, { noShadow: true }); }
@@ -500,9 +512,9 @@ export function makeBoat() {
     const s1 = cyl(body, .2, .04, u > .8 ? '#239e94' : '#c08a3a', x, y, z, 10, { noShadow: true }); s1.rotation.z = HP;
     const s2 = cyl(body, .08, .05, '#e8e0cc', x + sx * .01, y, z, 6, { noShadow: true }); s2.rotation.z = HP;
   }
-  amphora(body, .35, -.1, 1.5, .8, PAL.terra, .3);
-  ropeCoil(body, -.3, -.1, 1.55, .9);
-  box(body, .5, .3, .4, '#8a6a46', -.25, .05, -1.55);
+  amphora(body, .35, .08, 1.5, .8, PAL.terra, .3); // (on the deck)
+  ropeCoil(body, -.3, .08, 1.55, .9);
+  box(body, .5, .3, .4, '#8a6a46', -.25, .23, -1.55);
   // oars (2 per side) pivot on the rail
   p.oars = [];
   for (const sx of [-1, 1]) for (const u of [.42, .58]) {
@@ -538,7 +550,7 @@ export function animateBoat(b, dt, o = {}) {
   const speed = clamp01(o.speed ?? 0), turn = Math.max(-1, Math.min(1, o.turn ?? 0));
   b.t += dt; b.spd += (speed - b.spd) * Math.min(1, dt * 3); b.turn += (turn - b.turn) * Math.min(1, dt * 3);
   const t = b.t, s = b.spd;
-  b.body.position.y = Math.sin(t * 1.7) * .05 + Math.sin(t * 2.9 + 1) * .025;
+  b.body.position.y = (b.lift || 0) + Math.sin(t * 1.7) * .05 + Math.sin(t * 2.9 + 1) * .025;
   b.body.rotation.z = Math.sin(t * 1.15) * .035 + b.turn * s * .14;
   b.body.rotation.x = Math.sin(t * 1.45 + .5) * .022 - s * .04;
   // sail: reefed when idle, full and billowing at speed

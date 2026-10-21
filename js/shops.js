@@ -76,13 +76,6 @@ const INTRO = {
   armourer: L('קסדה טובה שווה יותר מחרב. ואני קונה עורות וקרניים.', 'A good helm beats a good sword. And I buy hides and horns.'),
   trader: L('אני לא לוקח מטבעות. רק חפצים זוהרים מהעידן הקדום. יש לך?', 'No coins. Only glowing things from the old age. Got any?'),
 };
-// round 22 (Roy): the first time V opens each trade, the shortest word on what it is for (the tip UI is ui.js's)
-const SHOP_TIP = {
-  priest: L('במקדש לומדים כישורים וקונים שיקויים.', 'The temple teaches skills and sells draughts.'),
-  weaponsmith: L('נשק ברמת העיר. הנפח גם קונה את השלל.', "Weapons at the town's level. The smith buys your hunt too."),
-  armourer: L('קסדות, קמעות, שריון ומגפיים.', 'Helms, amulets, armour and boots.'),
-  trader: L('הסוחר לוקח רק שרידים עתיקים, ממפלצות נדירות.', 'The trader takes only ancient relics, from rare monsters.'),
-};
 // ------------------------------------------------------------ the opening's shopping (round 22; round 23, Roy)
 // Once only, in V's own town: the weaponsmith has a sword AND a shield (round 23, Roy: "you buy the shield too, besides
 // the sword"), the armourer the black battle dress she wears for the rest of the game, the temple the starter skill
@@ -330,7 +323,7 @@ export class Shops {
       T.said[npc.role] = 1;
       try { if (npc.anim) npc.anim.talk = true; await g.S.say(npc.key, TUT_SAY[npc.role]); } catch (e) { console.warn('tut say', e); }
     }
-    else if (!T) g.ui.tip?.('shop_' + npc.role, SHOP_TIP[npc.role]); // round 25 (Roy): the tutorial seller already said it; no second note inside
+    // round 30 (Roy): no tip note at the foot of the screen with any shop (the old SHOP_TIP); the shop says what it sells
     try { await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc) }); }
     finally { npc.talking = false; if (npc.anim) npc.anim.talk = false; g.autosave?.(); }
   }
