@@ -1,7 +1,7 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
 import { killDrops } from './drops.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf } from './weapons.js';
 import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
@@ -35,13 +35,16 @@ export class Hero {
     this.slots[3] = this.ult;
     this.newWeapons = new Set(d.newWeapons || []);
     // helmets, amulets, body armour and footwear: owned pieces and what is worn in each slot
-    this.gearOwned = (d.gearOwned || []).filter((x) => GEAR[x]);
+    this.gearOwned = (d.gearOwned || []).filter((x) => itemOf(x) && GEAR[x]); // (itemOf registers a graded variant before GEAR[x] is asked)
     this.gear = { head: null, neck: null, body: null, feet: null, back: null, shield: null }; // round 22 (Roy): the black dragon wings are worn on the back; round 23: the shield is bought and worn on its own
     // round 23: a save from before the shield was gear carried each weapon's own shield: she keeps those (her sun-and-moon
     // shield, Poseidon's scallop, the round aspis), owned, and wears the one her weapon in hand had
     if (d.gear && !('shield' in d.gear)) { const own = [...new Set([...(d.weapons || []), d.weapon].map(shieldItemOf).filter(Boolean))]; for (const id of own) if (!this.gearOwned.includes(id)) this.gearOwned.push(id); d = { ...d, gear: { ...d.gear, shield: shieldItemOf(d.weapon) || null } }; }
     for (const k of Object.keys(this.gear)) { const id = d.gear?.[k]; if (id && GEAR[id]?.slot === k && this.gearOwned.includes(id)) this.gear[k] = id; }
     this.newGear = new Set(d.newGear || []);
+    // round 28: extra copies of the same item beyond the first (which lives in weapons / gearOwned), for the fusion NPC (fusion.js)
+    this.spare = {};
+    for (const [k, v] of Object.entries(d.spare || {})) if ((v | 0) > 0 && (this.weapons.includes(k) || this.gearOwned.includes(k))) this.spare[k] = v | 0;
     const st = this.stats;
     this.hp = d.hp != null ? Math.min(d.hp, st.maxHp) : st.maxHp; this.mp = d.mp != null ? Math.min(d.mp, st.maxMp) : st.maxMp;
     this.cds = {};
@@ -63,7 +66,7 @@ export class Hero {
   get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
   get expNext() { return this.level >= MAX_LEVEL ? 0 : expFor(this.level); }
   get W() { return WEAPONS[this.weapon]; }
-  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear] }; }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare }; }
   // returns the number of levels gained
   gainExp(n) {
     if (this.level >= MAX_LEVEL) return 0;
@@ -76,9 +79,19 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { if (!forgedWeapon(id) || this.weapons.includes(id)) return false; this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  addWeapon(id) { if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
+  addSpare(id, n = 1) { this.spare[id] = (this.spare[id] | 0) + n; return 'spare'; }
+  copies(id) { return this.weapons.includes(id) || this.gearOwned.includes(id) ? 1 + (this.spare[id] | 0) : 0; }
+  isWorn(id) { return id === this.weapon || Object.values(this.gear).includes(id); }
+  // gives up n copies (spares first, then the first copy; the caller checks copies(id) >= n and that a lone first copy is not in use)
+  loseCopies(id, n) {
+    const sp = this.spare[id] | 0, take = Math.min(sp, n);
+    if (take) { this.spare[id] = sp - take; if (this.spare[id] <= 0) delete this.spare[id]; }
+    if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); }
+  }
   canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
-  addGear(id) { if (!GEAR[id] || this.gearOwned.includes(id)) return false; this.gearOwned.push(id); this.newGear.add(id); return true; }
+  addGear(id) { if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
   canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.level); }
   // put a piece on (or take it off with wear(null, slot)); returns the slot changed
   wear(id, slot) {

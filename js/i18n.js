@@ -134,7 +134,7 @@ export const UI = {
     story: { he: 'אתר בעלילה', en: 'Story site' }, next: { he: 'היעד הבא', en: 'Next destination' },
     unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet' },
     weaponsmith: { he: 'נשקייה', en: 'Weaponsmith' }, armourer: { he: 'שריונאי', en: 'Armourer' },
-    trader: { he: 'סוחר נודד', en: 'Trader' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
+    trader: { he: 'סוחר נודד', en: 'Trader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
     // round 22 (Roy): ? = a quest to take, ! = a quest under way, grey ? = a quest above her level
     qoffer: { he: 'משימה לקחת', en: 'Quest to take' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level' },
     // round 23 (Roy): the wandering trader while he is near, and a tutorial seller V still has to buy from
@@ -149,6 +149,7 @@ export const UI = {
   equip: { he: 'להצטייד', en: 'Equip' },
   equipped: { he: 'בשימוש', en: 'Equipped' },
   use: { he: 'להשתמש', en: 'Use' },
+  minLevel: { he: 'רמה מינימלית {n}', en: 'Min. level {n}' },
   needLevel: { he: 'דרושה רמה {n}', en: 'Requires level {n}' },
   dmg: { he: 'נזק', en: 'Damage' },
   speed: { he: 'מהירות', en: 'Speed' },

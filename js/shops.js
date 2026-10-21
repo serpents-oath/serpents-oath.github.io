@@ -270,7 +270,7 @@ export class Shops {
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }
-    for (const o of out) o.can = !o.owned && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level);
+    for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level);
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
     if (T) {
@@ -295,7 +295,7 @@ export class Shops {
     const wallet = role === 'trader' ? [{ id: 'relic', n: H.count('relic'), name: ITEMS.relic.name, icon: iconFor('relic') }, ...(horse ? [coins] : [])] : [coins];
     let sell = null;
     if (BUYS_HUNT.has(role)) { const L0 = this.sellable(), n = L0.reduce((a, [, k, v]) => a + k * v, 0); sell = { n, text: L(`למכור את השלל (${n} דרכמות)`, `Sell the hunt (${n} drachmas)`) }; }
-    return { who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: this.stock(npc), sell };
+    return { level: H.level, who: npc.key, title: SHOP_TITLE[role], intro: horse ? INTRO_HORSE : INTRO[role], wallet, offers: this.stock(npc), sell };
   }
   // ------------------------------------------------------------ trading
   buy(npc, key) {

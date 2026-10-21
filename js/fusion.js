@@ -1,0 +1,146 @@
+// Round 28 (Roy): the Alchemist of every town fuses THREE copies of the same item into ONE of the next grade
+// (Normal -> Masterwork -> Heroic; Heroic cannot be fused). Copies are counted by hero.spare (rpg.js): the first copy lives in
+// hero.weapons / hero.gearOwned, every further one in hero.spare[id]. Weapons and gear alike, forged ids included.
+// The panel (this file) draws itself with the UI kit (ui.kit) in the style of the shops.
+import { L } from './text.js';
+import { t, NAMES } from './i18n.js';
+import { itemOf, gradeOf, withGrade, itemLevel, iconFor, ITEMS } from './weapons.js';
+import { GRADES, gradeIndex } from './progress.js';
+
+export const FUSE_N = 3; // copies it takes
+export const fuseFee = (id) => { const d = itemOf(id); return 20 + Math.round(6 * itemLevel(d) * (gradeOf(id) + 1)); }; // drachmas: small, grows with level and grade
+const TXT = {
+  title: L('האלכימאי: איחוד פריטים', 'The Alchemist: fusion'),
+  intro: L('שלושה פריטים זהים הופכים לאחד, בדרגה גבוהה יותר: רגיל למעולה, מעולה לגיבורי. פריט גיבורי כבר אי אפשר לשדרג.',
+    'Three identical items become one of the next grade: Normal to Masterwork, Masterwork to Heroic. A Heroic item cannot be fused any higher.'),
+  empty: L('אין לך שלושה פריטים זהים. קני עוד עותקים, או הביאי שלל ממפלצות ומשימות.', 'You have no three identical items yet. Buy more copies, or bring spoils from monsters and quests.'),
+  fuse: L('לאחד', 'Fuse'), close: L('להתראות', 'Goodbye'), pick: L('בחרי פריט לאיחוד', 'Pick an item to fuse'),
+  copies: (n) => L(`${n} עותקים`, `${n} copies`), fee: L('תשלום', 'Fee'), takes: L('שלושה עותקים', 'Three copies'), gives: L('עותק אחד', 'One copy'),
+  worn: L('ענדת או אוחזת בו: החליפי אותו קודם, כדי שלא יישארו לך רק שלושה עותקים בשימוש.', 'It is in use and these are your only three copies: put something else on first.'),
+  poor: L('אין מספיק דרכמות.', 'Not enough drachmas.'),
+  done: L('האיחוד הצליח!', 'Fusion complete!'), made: L('נוצר', 'Created'), again: L('להמשיך', 'Continue'),
+  left: (n) => L(`נשארו לך ${n}`, `${n} left`),
+};
+const STAT = { dmg: L('נזק', 'Damage'), speed: L('מהירות', 'Speed'), guard: L('הגנה', 'Guard'), hp: L('חיים', 'Health'), mp: L('מאנה', 'Mana'), power: L('עוצמה', 'Power'), crit: L('קריט', 'Crit'),
+  mpRegen: L('מאנה/שנ׳', 'Mana regen'), hpRegen: L('חיים/שנ׳', 'Health regen'), exp: L('ניסיון', 'Exp'), lifesteal: L('מנצל חיים', 'Lifesteal'), speedB: L('מהירות', 'Speed'), block: L('חסימה', 'Block') };
+
+export class Fusion {
+  constructor(g) { this.g = g; }
+  // every id with at least three copies that can still go up a grade
+  list() {
+    const H = this.g.hero, ids = [...new Set([...H.weapons, ...H.gearOwned])];
+    return ids.filter((id) => H.copies(id) >= FUSE_N && gradeOf(id) < 2 && itemOf(id)).map((id) => ({ id, def: itemOf(id), copies: H.copies(id), fee: fuseFee(id), grade: gradeOf(id) }))
+      .sort((a, b) => itemLevel(b.def) - itemLevel(a.def) || b.grade - a.grade);
+  }
+  // null when it can go ahead, else the text why not
+  why(id) {
+    const H = this.g.hero;
+    if (gradeOf(id) >= 2) return L('גיבורי: אין דרגה גבוהה יותר', 'Heroic: no higher grade');
+    if (H.copies(id) < FUSE_N) return L('חסרים עותקים', 'Not enough copies');
+    if (H.copies(id) === FUSE_N && H.isWorn(id)) return TXT.worn;
+    if (H.count('drachma') < fuseFee(id)) return TXT.poor;
+    return null;
+  }
+  // returns the new id, or null
+  fuse(id) {
+    const g = this.g, H = g.hero;
+    if (this.why(id)) return null;
+    const out = withGrade(id, gradeOf(id) + 1);
+    H.takeItem('drachma', fuseFee(id));
+    H.loseCopies(id, FUSE_N);
+    g.give(out, 1); // (a second copy of it counts as a spare; announces itself)
+    g.syncHud?.(true); g.autosave?.();
+    return out;
+  }
+  async open(npc) {
+    const g = this.g, ui = g.ui;
+    if (ui.modal || npc?.talking) return;
+    if (npc) npc.talking = true;
+    try { await this.panel(npc); } finally { if (npc) { npc.talking = false; if (npc.anim) npc.anim.talk = false; } g.autosave?.(); }
+  }
+  panel(npc) {
+    const g = this.g, ui = g.ui, K = ui.kit, { esc, tx, iconAttr, rar, h } = K, H = g.hero;
+    return new Promise((resolve) => {
+      ui.closeShop?.();
+      K.sfx('ui');
+      const info = npc && NAMES[npc.key];
+      const el = h(`<div id="shop" class="overlay qov shopov fusion" role="dialog" aria-modal="true" aria-labelledby="fusettl">
+        <div class="qscroll"><div class="rod" aria-hidden="true"></div><div class="sheet scrolly"></div><div class="rod" aria-hidden="true"></div></div></div>`);
+      K.root.appendChild(el);
+      ui.questOpen = true; ui._adv = null;
+      const sheet = el.querySelector('.sheet'), prevFocus = document.activeElement;
+      let sel = null, result = null;
+      const gname = (id) => tx(itemOf(id).name);
+      const tags = (d, id, lvl) => `<span class="tags shoptags"><span class="rar r-${rar(d.rarity)}">${tx(ui.gradeTxt(d.rarity))}</span>${ui.minLvTag(itemLevel(d), lvl)}</span>`;
+      const icon = (id, cls = 'bigic') => `<span class="${cls} r-${rar(itemOf(id).rarity)}"><span class="tic" ${iconAttr(iconFor(id), id, 'diamond')}></span></span>`;
+      const fmtv = (k, v) => (k === 'speed' ? (+v).toFixed(2) : Math.abs(v) < 1.5 && k !== 'dmg' && k !== 'hp' && k !== 'mp' ? Math.round(v * 100) + '%' : Math.round(v * 10) / 10);
+      const stats = (a, b) => {
+        const rows = [];
+        if (a.dmg != null) for (const k of ['dmg']) rows.push([k, a[k], b[k]]);
+        const keys = new Set([...Object.keys(a.bonus || {}), ...Object.keys(b.bonus || {})]);
+        for (const k of keys) rows.push([k, a.bonus?.[k] ?? 0, b.bonus?.[k] ?? 0]);
+        return rows.filter(([, x, y]) => x || y).map(([k, x, y]) => `<div class="fz-row"><span>${tx(STAT[k] || { he: k, en: k })}</span><span>${esc(fmtv(k, x))} <i aria-hidden="true">→</i> <b>${esc(fmtv(k, y))}</b></span></div>`).join('');
+      };
+      const draw = (focus) => {
+        const items = this.list();
+        if (sel && !items.some((x) => x.id === sel)) sel = null;
+        if (!sel && items.length) sel = items[0].id;
+        const coins = H.count('drachma');
+        let body;
+        if (result) {
+          const d = itemOf(result);
+          body = `<div class="fz-done"><div class="kicker"><span>${tx(TXT.done)}</span></div>${icon(result, 'bigic fz-big')}
+            <h3 class="nm r-${rar(d.rarity)}">${gname(result)}</h3>${tags(d, result, H.level)}
+            <p class="qtext">${tx(TXT.left(H.copies(result)))}</p>
+            <div class="qbtns"><button type="button" class="slab go fz-ok">${tx(TXT.again)}</button></div></div>`;
+        } else {
+          const rows = items.map((x) => `<li class="offer r-${rar(x.def.rarity)}${x.id === sel ? ' fz-sel' : ''}" data-id="${esc(x.id)}" tabindex="0" role="button" aria-pressed="${x.id === sel}">
+            ${icon(x.id)}<span class="otx"><b class="nm r-${rar(x.def.rarity)}">${gname(x.id)}</b>${tags(x.def, x.id, H.level)}</span>
+            <span class="obuy"><small>${tx(TXT.copies(x.copies))}</small></span></li>`).join('');
+          let prev = '';
+          const cur = items.find((x) => x.id === sel);
+          if (cur) {
+            const nid = withGrade(cur.id, cur.grade + 1), nd = itemOf(nid), why = this.why(cur.id);
+            prev = `<div class="mzr" aria-hidden="true"></div>
+              <div class="fz-prev"><div class="fz-side">${icon(cur.id)}<b class="nm r-${rar(cur.def.rarity)}">${gname(cur.id)}</b><small>× ${FUSE_N}</small></div>
+                <div class="fz-arrow" aria-hidden="true">⇒</div>
+                <div class="fz-side">${icon(nid)}<b class="nm r-${rar(nd.rarity)}">${gname(nid)}</b><small>× 1</small>${tags(nd, nid, H.level)}</div></div>
+              <div class="fz-stats">${stats(cur.def, nd)}</div>
+              <p class="fz-fee">${tx(TXT.fee)}: <span class="coin"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b>${esc(cur.fee)}</b></span></p>
+              ${why ? `<p class="qlocked">${tx(why)}</p>` : ''}
+              <div class="qbtns"><button type="button" class="slab go fz-do" ${why ? 'disabled' : ''}>${tx(TXT.fuse)}</button></div>`;
+          }
+          body = items.length ? `<p class="qtext">${tx(TXT.pick)}</p><ul class="offers">${rows}</ul>${prev}` : `<p class="qtext">${tx(TXT.empty)}</p>`;
+        }
+        sheet.innerHTML = `
+          <div class="kicker"><span id="fusettl">${tx(TXT.title)}</span></div>
+          ${info ? `<div class="giver"><span class="name" style="--spk:${esc(info.c)}"><span class="rb">${esc(t(info.n))}</span></span></div>` : ''}
+          ${result ? '' : `<p class="qtext">${tx(TXT.intro)}</p>`}
+          <div class="wallet"><span class="coin"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b>${esc(coins)}</b><span>${tx(ITEMS.drachma.name)}</span></span></div>
+          ${body}
+          <div class="qbtns"><button type="button" class="slab ghost close">${tx(TXT.close)}</button></div>`;
+        sheet.querySelectorAll('.offer[data-id]').forEach((li) => {
+          const pick = () => { sel = li.dataset.id; K.sfx('ui'); draw(); };
+          li.onclick = (e) => { e.stopPropagation(); pick(); };
+          li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(); } };
+        });
+        const doIt = sheet.querySelector('.fz-do');
+        if (doIt) doIt.onclick = (e) => { e.stopPropagation(); const r = this.fuse(sel); if (r) { result = r; K.sfx('equip'); draw(); } else K.sfx('ui'); };
+        const ok = sheet.querySelector('.fz-ok'); if (ok) ok.onclick = (e) => { e.stopPropagation(); result = null; draw(); };
+        sheet.querySelector('.close').onclick = (e) => { e.stopPropagation(); done(); };
+        setTimeout(() => (sheet.querySelector(focus || '.fz-ok, .fz-do') || sheet.querySelector('.close'))?.focus({ preventScroll: true }), 20);
+      };
+      const done = () => {
+        if (!el.isConnected) return;
+        el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+        if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
+        resolve();
+      };
+      ui.closeShop = done;
+      const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+      window.addEventListener('keydown', keyClose, true);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } e.stopPropagation(); });
+      draw();
+    });
+  }
+}

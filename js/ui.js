@@ -7,7 +7,8 @@ import * as I18N from './i18n.js';
 import { input, consume } from './input.js';
 import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
-import { CRIT_BASE } from './weapons.js';
+import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
+import { GRADES, gradeIndex } from './progress.js';
 import { save, localLoad } from './save.js';
 
 const LANGV = () => I18N.LANG;
@@ -861,14 +862,14 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
   quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
-  weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', // the town trades (shops.js)
+  weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', // the town trades (shops.js)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
   tutshop: 'qmark', // round 23: a tutorial seller V still has to buy from (npc.tutSign, story.js): the yellow '?'
 };
-const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest'];
+const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour
-const BADGE_FILL = { weaponsmith: '#5a1e12', armourer: '#24461c', trader: '#3e1a4e', priest: '#1d3a7a' };
+const BADGE_FILL = { weaponsmith: '#5a1e12', armourer: '#24461c', trader: '#3e1a4e', priest: '#1d3a7a', alchemist: '#0e5a4a' };
 const badges = {};
 export function tradeBadge(role) {
   if (!BADGE_FILL[role]) return null;
@@ -1004,6 +1005,7 @@ export function createUI(root) {
   const toast = h(`<div id="toast" class="frame hidden"></div>`);
   const objArrow = h(`<div id="objarrow" class="hidden" aria-hidden="true"><i class="disc"></i><i class="tip"></i><span class="d"></span></div>`);
   root.append(hud, floats, objArrow, banner, feed, prompt, toast, catcher, dialog, narr, card, live);
+  ui.kit = { root, h, esc, tx, iconAttr, rar, sfx }; // for fusion.js (round 28)
   Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, dialog, narr, card, prompt, toast, objArrow });
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
@@ -1433,7 +1435,7 @@ export function createUI(root) {
     play('item');
     const el = h(`<div class="itemget r-${r}">
       <span class="slotic"><span class="tic" ${iconAttr(icon, id)}></span></span>
-      <span class="txt"><small>${tx(UI.received)}${r !== 'common' ? ` · <em>${tx(UI.rarity[r])}</em>` : ''}</small><b>${tx(name)}</b></span>
+      <span class="txt"><small>${tx(UI.received)}${r !== 'common' ? ` · <em>${tx(gradeTxt(r))}</em>` : ''}</small><b>${tx(name)}</b></span>
       ${count > 1 ? `<span class="x">×${esc(count)}</span>` : ''}</div>`);
     if (!icon && !iconCache.has(id)) $('.tic', el).style.backgroundImage = 'var(--pi-star)';
     feed.prepend(el);
@@ -2084,6 +2086,10 @@ export function createUI(root) {
   const empty = () => `<div class="empty-note">${ico('emblem', 2)}<p>${tx(UI.nothing)}</p></div>`;
   // parchment section header between two meander bands (reference sheet)
   const sech = (label, tag = 'h4') => `<${tag} class="sech"><span>${tx(label)}</span></${tag}>`;
+  // round 28 (Roy): every item shows its grade (Masterwork / Heroic, in the rarity's colour) and its minimum level (red above the hero's)
+  const gradeTxt = (r) => { const G = GRADES[gradeIndex(r)]; return G.en ? { he: G.he, en: G.en } : UI.rarity.common; };
+  const minLvTag = (n, lvl) => (n ? `<span class="minlv${lvl != null && n > lvl ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n }))}</span>` : '');
+  ui.minLvTag = minLvTag; ui.gradeTxt = gradeTxt;
   function tileHtml(o, { eq, locked, sel, count, fallback }) {
     const r = rar(o.rarity);
     const ic = iconAttr(o.icon, o.id, fallback || fbIcon(o));
@@ -2112,7 +2118,7 @@ export function createUI(root) {
     const eqId = D.equipped ?? list.find((w) => w.equipped)?.id;
     const lvl = D.level ?? D.stats?.level ?? st.level;
     if (!list.some((w) => w.id === inv.sel.weapons)) inv.sel.weapons = eqId ?? list[0].id;
-    const tiles = (L) => L.map((w) => tileHtml(w, { eq: w.id === eqId, locked: (w.minLevel || 0) > lvl, sel: w.id === inv.sel.weapons })).join('');
+    const tiles = (L) => L.map((w) => tileHtml(w, { eq: w.id === eqId, locked: (w.minLevel || 0) > lvl, sel: w.id === inv.sel.weapons, count: w.copies > 1 ? w.copies : undefined })).join('');
     const STY = ['blade', 'spear', 'twohand', 'polearm', 'dual'];
     const body = list.some((w) => STY.includes(w.style))
       ? [...STY, null].map((g) => { const L = list.filter((w) => (STY.includes(w.style) ? w.style : null) === g); return L.length ? `${sech(g ? UI.styles[g] : UI.tabWeapons)}<div class="grid" aria-label="${tx(g ? UI.styles[g] : UI.tabWeapons)}">${tiles(L)}</div>` : ''; }).join('')
@@ -2133,7 +2139,7 @@ export function createUI(root) {
       $('.detail', inv.pane).innerHTML = `
         <div class="dhead"><span class="bigic r-${r}"><span class="tic" ${iconAttr(w.icon, w.id, fbIcon(w))}></span></span>
           <div><h3 class="nm r-${r}">${tx(w.name)}</h3>
-          <div class="tags"><span class="rar r-${r}">${tx(UI.rarity[r])}</span>${w.style ? `<span>${tx(UI.styles[w.style] || w.style)}</span>` : ''}${w.forged ? `<span>${tx(UI.level)} ${esc(w.ilvl)}</span>` : w.tier ? `<span>${tx(UI.tier)} ${ROMAN[w.tier] || w.tier}</span>` : ''}</div></div></div>
+          <div class="tags"><span class="rar r-${r}">${tx(gradeTxt(r))}</span>${w.style ? `<span>${tx(UI.styles[w.style] || w.style)}</span>` : ''}${minLvTag(w.ilvl || w.minLevel, lvl)}${w.copies > 1 ? `<span>×${esc(w.copies)}</span>` : ''}</div></div></div>
         <div class="stats">${row('dmg', UI.dmg, w.dmg, eqW?.dmg, 0)}${row('speed', UI.speed, w.speed, eqW?.speed, 2)}${row('reach', UI.reach, w.reach, eqW?.reach, 1)}
           ${crit != null ? `<div class="srow"><span class="sl">${tx(UI.crit)}</span><span class="sv wide">${crit}%</span></div>` : ''}</div>
         ${w.element ? `<div class="elem e-${esc(w.element)}">${ico(ELEM_ICON[w.element] || 'star', 2)}<span>${tx(UI.elements[w.element] || w.element)}</span></div>` : ''}
@@ -2197,7 +2203,7 @@ export function createUI(root) {
     };
     inv.pane.innerHTML = `<div class="split"><div class="gearcol scrolly">
       <div class="doll">${GEAR_SLOTS.map(slotCard).join('')}</div>
-      ${GEAR_SLOTS.map((S) => { const L = list.filter((g) => (g.slot || 'head') === S.id); return L.length ? `${sech(S.group)}<div class="grid" aria-label="${tx(S.group)}">${L.map((g) => tileHtml(g, { eq: isEq(g), locked: isLocked(g), sel: g.id === inv.sel.gear, fallback: fb(g) })).join('')}</div>` : ''; }).join('')}
+      ${GEAR_SLOTS.map((S) => { const L = list.filter((g) => (g.slot || 'head') === S.id); return L.length ? `${sech(S.group)}<div class="grid" aria-label="${tx(S.group)}">${L.map((g) => tileHtml(g, { eq: isEq(g), locked: isLocked(g), sel: g.id === inv.sel.gear, fallback: fb(g), count: g.copies > 1 ? g.copies : undefined })).join('')}</div>` : ''; }).join('')}
       </div><div class="detail scrolly"></div></div>`;
     const draw = () => {
       const g = list.find((x) => x.id === inv.sel.gear); if (!g) return;
@@ -2207,7 +2213,7 @@ export function createUI(root) {
       $('.detail', inv.pane).innerHTML = `
         <div class="dhead"><span class="bigic r-${r}"><span class="tic" ${ic}></span></span>
           <div><h3 class="nm r-${r}">${tx(g.name)}</h3>
-          <div class="tags"><span class="rar r-${r}">${tx(UI.rarity[r])}</span><span>${tx(S.label)}</span>${g.minLevel ? `<span>${tx(UI.lv)} ${esc(g.minLevel)}</span>` : ''}</div></div></div>
+          <div class="tags"><span class="rar r-${r}">${tx(gradeTxt(r))}</span><span>${tx(S.label)}</span>${minLvTag(g.minLevel, lvl)}${g.copies > 1 ? `<span>×${esc(g.copies)}</span>` : ''}</div></div></div>
         ${sech(UI.bonuses, 'h5')}
         ${bonusList(g) || `<p class="desc dim">—</p>`}
         ${g.desc ? `<p class="desc">${tx(g.desc)}</p>` : ''}
@@ -2435,6 +2441,11 @@ export function createUI(root) {
     ui.questOpen = true; ui._adv = null;
     const sheet = $('.sheet', el), prevFocus = document.activeElement;
     const price = (p) => p.map((c) => `<span class="coin"><i class="tic" ${iconAttr(c.icon, c.id, 'diamond')}></i><b>${esc(c.n)}</b><span class="sr">${tx(c.name)}</span></span>`).join('');
+    const shopTags = (f) => {
+      const d = f.kind === 'weapon' || f.kind === 'gear' ? itemOf(f.id) : null, mn = f.min || (d ? itemLevel(d) : 0), r = rar(f.rarity);
+      if (!d && !f.min) return '';
+      return `<span class="tags shoptags">${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}</span>`;
+    };
     const draw = (focusKey) => {
       sheet.innerHTML = `
         <div class="kicker">${ico('bag', 2)}<span>${tx(S.title)}</span>${ico('bag', 2)}</div>
@@ -2444,9 +2455,9 @@ export function createUI(root) {
         <div class="mzr" aria-hidden="true"></div>
         <ul class="offers">${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
-          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}</span>
+          <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
-            <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can && !f.owned ? '' : 'disabled'}>${f.owned ? tx({ he: 'כבר שלך', en: 'Owned' }) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
+            <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
           : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}</ul>
         <div class="qbtns">${S.sell ? `<button type="button" class="slab sell" ${S.sell.n ? '' : 'disabled'}>${ico('star', 2)}<span>${tx(S.sell.text)}</span></button>` : ''}
           <button type="button" class="slab ghost close">${tx({ he: 'להתראות', en: 'Goodbye' })}</button></div>`;
