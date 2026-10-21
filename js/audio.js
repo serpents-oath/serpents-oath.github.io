@@ -1739,7 +1739,7 @@ const LOOPS = {
   // round 22 (Roy: far too much wind noise): the level follows the gain main.js asks for to the power 1.7, so the
   // everywhere-breeze (.16) sits ~18 dB under what it was and the heights (.7) ~11 dB; and a softer voice: pink noise
   // through wide low bands (Q 1-1.4, was 7-9: those narrow bands whistled), slower gusts, the low rush underneath
-  wind: { rv: .05, lvl: (g) => .13 * Math.pow(g, 1.9), // round 25 (Roy: still unbearable): about 10 dB quieter again
+  wind: { rv: .05, lvl: (g) => .065 * Math.pow(g, 1.9), // round 25 (Roy: still unbearable): about 10 dB quieter again; round 30 ("unbearable" still): halved again (-6 dB)
     build(A, L) {
     const gust = A.G(.6); gust.connect(L.in); A._wander(L, gust.gain, .35, 1, 2.5, 6, 1.6);
     const w1 = A._lsrc(L, A.pink, 1, 0), b1 = A.F('bandpass', 520, 1.1), g1 = A.G(.9), p1 = A.P(-.3);

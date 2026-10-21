@@ -39,7 +39,7 @@ export class World {
   depthAt(x, z) { const w = this.waterLevel(x, z); if (w == null) return 0; return Math.max(0, w - this.ground(x, z)); }
   biomeAt(x, z) { return this.realm ? -1 : this.chunks.info(x, z).biome; }
   iceAt(x, z) { return this.realm ? 0 : this.ice.at(x, z); } // 0..1: how much of a glazed sheet is underfoot
-  inBounds(x, z) { return this.realm ? this.realm.inBounds(x, z) : Math.abs(x) < T.HALF - 60 && Math.abs(z) < T.HALF - 60; }
+  inBounds(x, z) { return this.realm ? this.realm.inBounds(x, z) : Math.abs(x) < T.HALF - 15 && Math.abs(z) < T.HALF - 15; }
   walkable(a, ox, oz, nx, nz) {
     if (!this.inBounds(nx, nz)) return false;
     // monsters and wild animals stop at a town's edge (they may still walk out of one); g.townAt is null in a realm

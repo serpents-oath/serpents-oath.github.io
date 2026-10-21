@@ -16,7 +16,7 @@ import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
-import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf } from './weapons.js';
+import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
@@ -249,7 +249,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   // code 1: her blows kill outright (a ward of the dead still holds: those fights are scripted around it)
   if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
   const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
-  g.fightAt = g.time; // she's fighting (see combatTick)
+  g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
   H.mp = Math.min(H.maxMp, H.mp + 2);
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
@@ -641,9 +641,14 @@ for (const id of Object.keys(SKILLS)) iconFor(id).then((u) => { skillIcons[id] =
 g.onPlayerDeath = async () => {
   const note = g.deathNote; g.deathNote = null; // round 23: what killed her, when it says so (sea.js: a shark, a whale)
   if (g.deathHook) { const h = g.deathHook; g.deathHook = null; h(); return; } // a death the story has plans for
-  g.cutscene = true; await sleep(900);
+  g.cutscene = true;
+  // round 30 (Roy): a fall costs 30% of this level's EXP (of what the level asks for), never below its start: no level is lost
+  const H0 = g.hero, lost = H0.expNext > 0 ? Math.min(H0.exp, Math.round(H0.expNext * .3)) : 0;
+  if (lost > 0) { H0.exp -= lost; syncHud(true); autosave(); }
+  await sleep(900);
   audio.play('fate');
-  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p><button class="slab" data-a="retry">${t(TX.rise)}</button>`);
+  const lostTxt = lost > 0 ? `<p class="exp-lost">${t(L(`איבדת ${lost} נקודות ניסיון.`, `You lost ${lost} EXP.`))}</p>` : '';
+  const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p>${lostTxt}<button class="slab" data-a="retry">${t(TX.rise)}</button>`);
   o.querySelector('[data-a=retry]').onclick = async () => {
     audio.sfxPlay('ui'); ui.closeOverlay('gameover');
     await fade(1, .5);
@@ -677,7 +682,11 @@ g.onPlayerHurt = () => { g.fightAt = g.time; syncHud(); };
 // out, and anything else may read it. g.townPeace: she is inside a town's walls (or a temple) with nothing after her:
 // her weapons stay slung and there are no blows and no skills (Roy). g.timeK: how fast the game runs (left Ctrl: x1.5 out of a fight).
 const COMBAT_R = 18, COMBAT_HOLD = 4, FAST_K = 1.5, CALM_STATES = new Set(['idle', 'return', 'spawn', 'patrol', 'lurk']);
-g.inCombat = false; g.townPeace = false; g.timeK = 1;
+// round 30: g.inCombat() is a function now (was a flag), and g.hasAttacked says whether she has struck a monster in this
+// fight (set in hitEnemy, cleared when the fight is over). Fast travel waits for the fight to end; the mounts read both
+// (a mount may still be called while she has only been chased, never once she has struck; one she sits on stays)
+let combatNow = false;
+g.inCombat = () => combatNow; g.hasAttacked = false; g.townPeace = false; g.timeK = 1;
 function combatTick(rdt) {
   const p = g.player; if (!p || g.state !== 'play') return;
   let hunted = false;
@@ -685,10 +694,11 @@ function combatTick(rdt) {
     if (e.dead || e.frozen || CALM_STATES.has(e.state)) continue;
     if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < (e.boss ? 45 : COMBAT_R)) { hunted = true; break; }
   }
-  g.inCombat = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  combatNow = !p.dead && (hunted || !!g.storyFight || g.time - (g.fightAt ?? -99) < COMBAT_HOLD);
+  if (!combatNow) g.hasAttacked = false;
   const W = g.world, inTown = W.realm ? W.realm.kind === 'temple' : !!g.townAt?.(p.pos.x, p.pos.z);
   g.townPeace = inTown && !hunted && !g.storyFight;
-  const want = g.fast && !g.inCombat ? FAST_K : 1;
+  const want = g.fast && !combatNow ? FAST_K : 1;
   g.timeK += (want - g.timeK) * Math.min(1, rdt * 6); if (Math.abs(want - g.timeK) < .01) g.timeK = want; // eases in and out over a moment
   ui.setFast?.(g.fast ? (want > 1 ? 'on' : 'held') : null);
 }
@@ -937,6 +947,7 @@ function loop() {
   syncHud();
   if (g.tick % 4 === 0) g.map.drawMinimap(p.pos, p.facing, g.world.realm);
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
+  if (g.tick % 60 === 0) ownDresses();
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
   saveT += dt; if (saveT > 20) { saveT = 0; autosave(); }
 
@@ -992,6 +1003,16 @@ function ambience(dt) {
   audio.setLoop('underworld', w.realm && w.realm.kind !== 'temple' ? w.realm.drone ?? .7 : 0);
   audio.setLoop('crowd', g.inTown && !night ? .35 : 0);
 }
+// round 30 (Roy): her two dresses (weapons.js OUTFITS) are hers for good once she has the black one: bought at the
+// armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
+// either can be put on again
+function ownDresses() {
+  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
+  if (!got) return;
+  for (const id of OUTFITS) if (!H.gearOwned.includes(id)) H.addGear(id);
+}
+g.ownDresses = ownDresses;
 function seaNear(p) {
   let s = 0; const w = g.world;
   for (const [dx, dz] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18], [30, 30], [-30, -30], [30, -30], [-30, 30]]) { const l = w.waterLevel(p.x + dx, p.z + dz); if (l != null && Math.abs(l) < .05) s++; }
@@ -1354,7 +1375,7 @@ function openMap() {
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
 async function fastTravel(wp) {
   closeMap();
-  if (g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; }
+  if (g.inCombat() || g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; } // round 30 (Roy): no fast travel in a fight
   g.cutscene = true; audio.sfxPlay('fast_travel');
   await fade(1, .5);
   await teleport(wp.x + 2.5, wp.z + 2.5);

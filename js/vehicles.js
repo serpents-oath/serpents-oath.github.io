@@ -695,6 +695,7 @@ export class Vehicles {
         b.pos.x -= fx * 2.5; b.pos.z -= fz * 2.5; b.spd = 0;
         if (this.blockMsgT <= 0) { say(g, msg, 3500); this.blockMsgT = 4; }
       } else if (!w.inBounds(nx, nz) || (bow1 < .6 && bow1 <= bow0 + .004)) {
+        if (!w.inBounds(nx, nz) && this.blockMsgT <= 0) { say(g, { he: 'מכאן והלאה הים אינסופי. כדאי לחזור.', en: 'Past here the sea has no end. Better turn back.' }, 3500); this.blockMsgT = 4; } // (round 30: the edge of the map says so, not a silent wall)
         if (b.spd > 4) { g.shake?.(.2); sfx('splash', .8); }
         b.spd = 0; b.grounded = true;
       } else {

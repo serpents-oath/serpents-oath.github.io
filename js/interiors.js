@@ -288,6 +288,18 @@ function buildArena(root, stat, own, o) {
     lamps.push({ x: tq.x, y: yb + 3.4, z: tq.z, color: '#ffa050', r: 12, i: 2.6 }); pools.push({ x: tq.x, y: yb + .07, z: tq.z, r: 6, color: '#ff9a40', k: .35 });
     cols.push({ type: 'circle', x: q.x, z: q.z, r: .85 });
   }
+  // round 30 (Roy): an iron gate between the two pillars. It lies sunk in the floor until she steps onto the sand with the
+  // keeper alive, then slams up behind her (realm.update), and sinks again when the keeper falls. Its bars sit in `root`,
+  // not the baked `stat`, so they can move.
+  const pq = [-1, 1].map((sx) => at(ent + sx * gate, A.r + .9)), mx = (pq[0].x + pq[1].x) / 2, mz = (pq[0].z + pq[1].z) / 2;
+  const len = Math.hypot(pq[1].x - pq[0].x, pq[1].z - pq[0].z), grp = new THREE.Group(), bars = new THREE.Group();
+  grp.position.set(mx, ground(mx, mz), mz); grp.rotation.y = Math.atan2(-(pq[1].z - pq[0].z), pq[1].x - pq[0].x); grp.add(bars); root.add(grp);
+  const IRON = '#2c2a30', IRON2 = '#4a4650', span = len - 1.3, n = Math.max(5, Math.round(span / .34));
+  for (let i = 0; i < n; i++) { const x = -span / 2 + i * span / (n - 1); tcyl(bars, .055, .055, 4, IRON, x, 2, 0, 6); cone(bars, .09, .32, IRON2, x, 4.16, 0, 5); }
+  for (const y of [.5, 1.9, 3.4]) box(bars, span + .1, .13, .12, IRON2, 0, y, 0);
+  bars.position.y = -4.6; bars.visible = false;
+  const half = gate + .12;
+  return { gate: { grp, bars, k: 0, closed: false, x: A.x, z: A.z, ent, half, rIn: A.r - .45, rOut: A.r + 6.5 } };
 }
 
 function buildCave(g, I, def) {
@@ -572,7 +584,22 @@ function buildCave(g, I, def) {
     }
     ball(stat, .04, '#cfe8f0', p.x - p.rx * .3, p.y + .02, p.z, 0, { basic: true, noShadow: true });
   }
-  if (A) buildArena(root, stat, own, { A, R, ground, arcN, ARCS, lamps, pools, flames, cols, used, cp });
+  const arena = A ? buildArena(root, stat, own, { A, R, ground, arcN, ARCS, lamps, pools, flames, cols, used, cp }) : null, AG = arena?.gate || null;
+  const gateShut = (x, z) => { if (!AG?.closed) return false; const dx = x - AG.x, dz = z - AG.z, d = Math.hypot(dx, dz); return d > AG.rIn && d < AG.rOut && Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - AG.ent), Math.cos(Math.atan2(dx, dz) - AG.ent))) < AG.half; };
+  // round 30 (Roy): the way out at the cave's end. Once every monster and its keeper are down, a shaft of daylight and a
+  // knotted rope show by the deepest chamber's wall, and T there takes her straight out (the mouth still works too)
+  const exitAt = (() => { const a = din + Math.PI / 2; for (const s of [1, -1]) { const x = deep.x + Math.sin(a * s) * deep.r * .5, z = deep.z + Math.cos(a * s) * deep.r * .5; if (f(x, z) > 1.6) return { x, z }; } return { x: deep.x - Math.sin(din) * deep.r * .3, z: deep.z - Math.cos(din) * deep.r * .3 }; })();
+  const way = new THREE.Group(); way.visible = false; root.add(way);
+  {
+    const ey = ground(exitAt.x, exitAt.z); way.position.set(exitAt.x, ey, exitAt.z);
+    const sg = new THREE.CylinderGeometry(.9, 1.5, 16, 16, 1, true), sm = new THREE.MeshBasicMaterial({ color: '#fff0c8', transparent: true, opacity: .16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    own.push(sg, sm); const shaft = new THREE.Mesh(sg, sm); shaft.position.y = 8; way.add(shaft);
+    const pg = new THREE.CircleGeometry(1.7, 24), pm = new THREE.MeshBasicMaterial({ color: '#fff2d0', transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    pg.rotateX(-Math.PI / 2); own.push(pg, pm); const pool = new THREE.Mesh(pg, pm); pool.position.y = .06; way.add(pool);
+    tcyl(way, .045, .045, 13, '#7a5a36', 0, 6.8, 0, 5);
+    for (let k = 0; k < 10; k++) ball(way, .085, '#6a4a2a', 0, .6 + k * .55, 0, 0);
+    way.userData = { shaft: sm, pool: pm };
+  }
   // ---------------- the mouth: daylight falling in from outside
   const M = LY.mouth;
   lamps.push({ x: M.x, y: 3.2, z: M.z - .5, color: '#fff0d0', r: 14, i: 4.5, flicker: false });
@@ -601,15 +628,35 @@ function buildCave(g, I, def) {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'underworld',
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
-    ground, layout: LY, chest, own,
+    ground, layout: LY, chest, own, arenaGate: AG,
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
     inBounds: (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1,
-    blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2,
+    blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2 || gateShut(x, z),
     update(dt, tt) {
       if (realm._tt === tt) return; realm._tt = tt;
       flames.update(tt);
       chest.update?.(dt, tt);
       const p = g.player;
+      // the arena gate (Damalis' den): shut behind her once she is on the sand with its keeper alive, open when it falls
+      // (or she is not in there: dead, carried out)
+      const alive = (realm.boss || []).some((e) => !e.dead && g.enemies.includes(e));
+      if (AG) {
+        const inside = p && !p.dead && Math.hypot(p.pos.x - AG.x, p.pos.z - AG.z) < AG.rIn - 1.6;
+        if (!AG.closed && alive && inside && !I.busy) {
+          AG.closed = true; AG.bars.visible = true; audio.sfxPlay('clang'); g.shake?.(.35);
+          g.ui?.toast?.(t(L('השער נטרק מאחורייך! אין דרך החוצה עד שהיא תיפול.', 'The gate slams shut behind you! No way out until she falls.')), 3800);
+        } else if (AG.closed && (!alive || !p || p.dead || Math.hypot(p.pos.x - AG.x, p.pos.z - AG.z) > AG.rIn + 1)) {
+          AG.closed = false; audio.sfxPlay('clang');
+          if (!alive && p && !p.dead) g.ui?.toast?.(t(L('השער של הזירה נפתח.', 'The arena gate grinds open.')), 3000);
+        }
+        const tk = AG.closed ? 1 : 0; AG.k += clamp(tk - AG.k, -dt / 1.4, dt / .35);
+        AG.bars.position.y = -4.6 * (1 - AG.k * AG.k * (3 - 2 * AG.k)); AG.bars.visible = AG.k > .002;
+      }
+      // the way out at the far end: everything that lived here is down
+      const clear = !alive && (realm.spawned || []).every((e) => e.hp <= 0) && !g.enemies.some((e) => !e.dead && !e.animal); // (killed, not cleared away by her own fall)
+      if (clear && !realm.cleared && p && !p.dead) g.ui?.toast?.(t(L('המערה נוקתה. בקצה המערה מחכה חבל שמוביל החוצה.', 'The cave is clear. At its far end a rope leads up and out.')), 4200);
+      realm.cleared = clear; way.visible = clear;
+      if (clear) { const pu = .7 + .3 * Math.sin(tt * 2.2); way.userData.shaft.opacity = .16 * pu; way.userData.pool.opacity = .3 * pu; }
       if (p && !p.dead && !g.cutscene && !I.busy && Math.abs(p.pos.x - M.x) < mouthW && p.pos.z > M.z - .2 && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < mouthW) I.leave();
       // all done here (Roy, round 22): she opened the chest on this visit, nothing is left alive and nothing a story holds
       // her for (g.caveHolds: fn(realm, def) -> true to keep her): a short beat, then out she goes
@@ -623,7 +670,8 @@ function buildCave(g, I, def) {
     enter(def2) {
       const its = [], lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
       const looted = !!g.flags?.['cave_' + def2.id];
-      realm.openedNow = false; realm.doneT = 0;
+      realm.openedNow = false; realm.doneT = 0; realm.cleared = false; way.visible = false;
+      if (AG) { AG.closed = false; AG.k = 0; AG.bars.visible = false; AG.bars.position.y = -4.6; }
       if (looted && !chest.opened) { chest.opened = true; chest.lid.rotation.x = chest.openAngle; }
       else if (!looted && chest.opened) P.resetChest(chest);
       if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
@@ -647,7 +695,7 @@ function buildCave(g, I, def) {
         const b = put(deep, bt, { elite: true, level: lv + 1 }); if (b) boss.push(b);
         for (let i = 0; i < 1 + (Math.random() < .5); i++) { const e = put(deep, pick()); if (e) boss.push(e); }
       }
-      realm.boss = boss;
+      realm.boss = boss; realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
       // the chest
       if (!looted) its.push(g.addInteract({
         pos: { x: cp.x, z: cp.z }, r: 2.4, h: 1.9, label: TX.open,
@@ -655,6 +703,7 @@ function buildCave(g, I, def) {
         onUse: () => openCaveChest(g, realm, def2, lv),
       }));
       its.push(g.addInteract({ pos: { x: M.x, z: M.z - 1.4 }, r: 2.2, h: 2.4, kind: 'quiet', label: L('לצאת מהמערה', 'Leave the cave'), cond: () => g.world.realm === realm, onUse: () => I.leave() }));
+      its.push(g.addInteract({ pos: { x: exitAt.x, z: exitAt.z }, r: 2.4, h: 2.4, label: L('לטפס החוצה מהמערה', 'Climb out of the cave'), cond: () => g.world.realm === realm && realm.cleared, onUse: () => I.autoLeave({ quiet: true }) }));
       return its;
     },
   };
@@ -982,11 +1031,12 @@ export class Interiors {
   }
   // a cave she has finished lets her out (round 22): a word, whatever still lies on the floor into her bag, the usual fade,
   // and she stands outside its mouth; the giants' haunch, if it lay in there, comes along on its rope (giants.js carryOut)
-  async autoLeave() {
+  // (o.quiet: she asked for it herself, at the rope at the cave's end: no word, no wait)
+  async autoLeave(o = {}) {
     const g = this.g, c = this.cur; if (!c || this.busy) return false;
-    g.ui?.toast?.(t(L('המערה שקטה. הגיע הזמן לצאת.', 'The cave is quiet. Time to head out.')), 2600);
+    if (!o.quiet) g.ui?.toast?.(t(L('המערה שקטה. הגיע הזמן לצאת.', 'The cave is quiet. Time to head out.')), 2600);
     for (const h of [...(g.pickups || [])]) if (h.id != null && h.n != null && h.root && h.t > .3) { g.onLoot?.(h.id, h.n); h.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x !== h); }
-    await new Promise((r) => setTimeout(r, 1100));
+    if (!o.quiet) await new Promise((r) => setTimeout(r, 1100));
     if (this.cur !== c || g.world.realm !== c.R || g.player?.dead) return false;
     const id = c.R.id, ok = await this.leave();
     if (ok) g.giants?.carryOut?.(id);
