@@ -2065,7 +2065,7 @@ export function createUI(root) {
       e.preventDefault(); n = (n + tabs.length) % tabs.length; inv.tab = tabs[n].dataset.tab; renderInv(); tabs[n].focus();
     });
     renderInv();
-    setTimeout(() => $(`.tab[data-tab="${inv.tab}"]`, el)?.focus(), 30);
+    setTimeout(() => inv && $(`.tab[data-tab="${inv.tab}"]`, el)?.focus(), 30);
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
   const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack });
