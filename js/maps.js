@@ -154,7 +154,8 @@ export class WorldMap {
       out.push({ id, kind: PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: g.discovered.has(id) });
     }
     for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
-    for (const d of g.docks || []) if (g.discovered.has(d.place)) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });
+    for (const d of g.docks || []) if (g.discovered.has(d.place) && !d.ferry) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });
+    for (const m of g.ferry?.mapMarkers?.() || []) out.push(m); // ferry.js: each port's ship and captain
     // a discovered town's trades (poi.js tradeSpots): weaponsmith, armourer, trader, priest, each where it keeps shop
     // (the minimap puts them on their spots; the world map lines them up under the town's name: ax/az, i of n)
     for (const S of g.poiTowns || []) if (g.discovered.has(S.id)) {

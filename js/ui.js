@@ -248,6 +248,20 @@ const SPR = {
     '..kkxxxxkk..',
     '....kkkk....',
   ],
+  ferry: [ // ferry.js: a port's ferry and her captain (a sailing ship on the water)
+    '.....kk.....',
+    '....kwrk....',
+    '...kwwrrk...',
+    '..kwwwrrrk..',
+    '..kwwwrrrk..',
+    '...kkkKkk...',
+    '.....kK.....',
+    'kk..kkKkk..k',
+    'kNkkNNNNNkkN',
+    '.kNNNnnnNNk.',
+    'uukbbbbbbkuu',
+    'UuuukkkkuuuU',
+  ],
   dock: [
     '.....kk.....',
     '....kMmk....',
@@ -799,7 +813,7 @@ function installArt() {
   set('medal-hud', ringSprite(28, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 7 ? '#3a2416' : '#2a1a10') })); // the dock's level medallion, room for the larger digits
   set('clock-disc', clockDisc());
   set('clock-dome', domeSprite());
-  const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'horse', 'cave',
+  const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
     'horseshoe', 'player', 'sun', 'potion', 'lock', 'check', 'sword', 'bolt', 'scroll', 'star', 'chevrons', 'fire', 'frost',
     'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual'];
   for (const n of icons) set('pi-' + n, sprite(SPR[n]));
@@ -861,7 +875,7 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 // map marker kinds -> sprite. Places (city/town/village/landmark/home/story) are always drawn, even under fog.
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
-  quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
+  quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', // the town trades (shops.js)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
@@ -1943,7 +1957,7 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'horse', ...TRADE_KINDS, 'merchant'];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);

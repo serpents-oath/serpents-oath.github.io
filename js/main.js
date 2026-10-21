@@ -28,6 +28,7 @@ import { SHOP_ROLES } from './poi.js';
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
+import { Ferry } from './ferry.js';
 import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';
 import { Vistas } from './vistas.js';
@@ -886,6 +887,7 @@ function loop() {
   g.vistas_?.update(dt);
   g.encounters?.update(dt);
   g.interiors?.update(dt);
+  g.ferry?.update(dt);
   g.giants?.update(dt);
 
   // camera
@@ -1668,6 +1670,7 @@ async function startGame(sv) {
   g.vistas_ = new Vistas(g);
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
+  g.ferry = new Ferry(g);
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
