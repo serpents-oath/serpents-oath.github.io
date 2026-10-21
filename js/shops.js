@@ -13,7 +13,9 @@
 import * as PR from './props.js';
 import { L } from './text.js';
 import { regionLevel } from './rpg.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel } from './weapons.js';
+import { gradeIndex } from './progress.js';
+import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
 import * as T from './terrain.js';
@@ -23,15 +25,14 @@ import { horseOffer, horsePrice } from './vehicles.js';
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 // what the weaponsmith and the armourer pay for the hunt
 export const SELL = { wool: 3, goat_horn: 4, deer_hide: 7, raw_meat: 2, wolf_pelt: 6, boar_tusk: 6, harpy_feather: 9, serpent_scale: 12, minotaur_horn: 60 };
-const RAR_MUL = { common: 1, rare: 1.8, epic: 3.2, legendary: 6 };
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('relic') });
-// the same forged weapon at another quality (f~pattern~level~quality~salt)
-const withQuality = (id, f) => { const p = id.split('~'); p[3] = String(f(+p[3])); const nid = p.join('~'); forgedWeapon(nid); return nid; };
+
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
 const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
-const gearPrice = (x) => Math.round((50 + (x.minLevel || 1) * 18) * RAR_MUL[x.rarity] * 3 / 5) * 5;
+// round 28: price by the item's level and grade (drops.js); the smiths sell Normal grade only
+const gearPrice = (x) => drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) });
 const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
 const teachable = (s) => !s.ult && !ULTS.includes(s.id) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id);
@@ -218,24 +219,24 @@ export class Shops {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
       const R = PR.rng((seed + this.day() * 7919) % 2147483647 || 1);
       const rack = (npc.rack && npc.rackDay === this.day()) ? npc.rack : null;
-      const ids = rack || Array.from({ length: 5 }, () => withQuality(rollWeapon(Math.max(1, lv + Math.round((R() - .4) * 3)), R), (q) => Math.min(4, Math.max(1, q))));
+      const ids = rack || Array.from({ length: 5 }, () => rollWeapon(Math.max(1, lv + Math.round((R() - .4) * 3)), R));
       npc.rack = ids; npc.rackDay = this.day();
       for (const id of ids) {
-        const w = WEAPONS[id], q = QUALITY[w.quality];
+        const w = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: L(`נזק ${w.dmg}, מהירות ${w.speed}, טווח ${w.reach}, רמה ${w.ilvl}.`, `Damage ${w.dmg}, speed ${w.speed}, reach ${w.reach}, level ${w.ilvl}.`),
-          icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(Math.round((15 + w.ilvl * 9) * q.mul * q.mul * 3 / 5) * 5)], owned: H.weapons.includes(id) });
+          icon: iconFor(id), rarity: w.rarity, style: w.style, price: [coin(drachmaPrice(w.ilvl, { grade: w.grade | 0 }))], owned: H.weapons.includes(id), min: w.minLevel, note: w.minLevel > H.level ? lvLine(w.minLevel) : null });
       }
       // round 23 (Roy: "in the weapon shop she buys the shield too"): the shields of the town's level and a little above
       // (weapons.js SHIELD_GEAR, buckler to tower); the legendary ones only from the wandering traders, her own never
       for (const id of SHIELD_GEAR) {
-        const x = GEAR[id]; if (x.gift || x.rarity === 'legendary' || (x.minLevel || 1) > lv + 4) continue;
+        const x = GEAR[id]; if (x.gift || x.rarity !== 'common' || (x.minLevel || 1) > lv + 4 || (x.minLevel || 1) < lv - 12) continue;
         out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
       if (H.level >= DRAGON_LV) for (const w of Object.values(WEAPONS)) if (w.set === 'dragon') out.push(dragonOffer(H, w, 'weapon')); // round 23 (Roy)
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
       for (const x of Object.values(GEAR)) {
-        if (x.slot === 'shield' || x.gift || x.rarity === 'legendary' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4) continue; // (shields hang in the weaponsmith's)
+        if (x.slot === 'shield' || x.gift || x.rarity !== 'common' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4 || (x.minLevel || 1) < lv - 12) continue; // (shields hang in the weaponsmith's)
         out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
           price: [coin(gearPrice(x))], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
@@ -244,22 +245,28 @@ export class Shops {
       if (H.level >= DRAGON_LV) for (const x of Object.values(GEAR)) if (x.set === 'dragon') out.push(dragonOffer(H, x, 'gear')); // round 23 (Roy): last, and dear
     } else if (role === 'trader') {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
-      const R = PR.rng(seed % 2147483647 || 1), pickN = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
-      const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && !w.set && w.id !== 'village_blade' && w.rarity !== 'common');
-      const gear = Object.values(GEAR).filter((x) => (x.rarity === 'epic' || x.rarity === 'legendary') && !x.set && !x.gift); // (the black dragon set: only the smiths, from level 60; a story gift is never sold)
+      // round 28: the only shop that sells Epic and Legendary, for relics, items of about V's level (a rack that changes every
+      // five levels she gains); named weapons and gear from the ladder, plus a forged Epic at her own level
+      const rS = PR.rng((seed + Math.floor(H.level / 5) * 104729) % 2147483647 || 1);
+      const near = (x) => (x.minLevel || 1) <= H.level + 4 && (x.minLevel || 1) >= H.level - 8;
+      const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && !w.set && !/^village_/.test(w.id) && near(w));
+      const gear = Object.values(GEAR).filter((x) => !x.set && !x.gift && x.slot !== 'shield' && near(x));
       const skills = Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // round 23: Pegasus' Bound is a temple's to teach
-      for (const w of pickN(named, 3)) out.push({ key: 'w:' + w.id, id: w.id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(w.id), rarity: w.rarity, style: w.style,
-        price: [relic(w.rarity === 'legendary' ? 9 : w.rarity === 'epic' ? 6 : 3)], owned: H.weapons.includes(w.id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null });
-      for (const x of pickN(gear, 2)) out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
-        price: [relic(x.rarity === 'legendary' ? 9 : 6)], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
-      for (const s of pickN(skills, 1)) out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic',
+      const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
+      for (const x0 of pickG(named, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), w = WEAPONS[id];
+        out.push({ key: 'w:' + id, id, kind: 'weapon', name: w.name, desc: w.desc, icon: iconFor(id), rarity: w.rarity, style: w.style,
+          price: [relic(relicPrice(gr))], owned: H.weapons.includes(id), min: w.minLevel || 1, note: (w.minLevel || 1) > H.level ? lvLine(w.minLevel) : null }); }
+      for (const x0 of pickG(gear, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), x = GEAR[id];
+        out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: x.slot,
+          price: [relic(relicPrice(gr))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null }); }
+      for (const s of pickG(skills, 1)) out.push({ key: 's:' + s.id, id: s.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(s.id), rarity: 'epic',
         price: [relic(6)], owned: H.skills.includes(s.id), min: s.unlock || 1, note: (s.unlock || 1) > H.level ? lvLine(s.unlock) : null });
-      // a heroic weapon forged at V's own level, the best a forge can make
-      const hid = npc.heroic && npc.heroicLv === H.level ? npc.heroic : withQuality(rollWeapon(H.level, R), () => 5);
+      // a forged Epic weapon at V's own level
+      const hid = npc.heroic && npc.heroicLv === H.level ? npc.heroic : withGrade(rollWeapon(H.level, rS), 1);
       npc.heroic = hid; npc.heroicLv = H.level;
       const hw = WEAPONS[hid];
-      out.push({ key: 'w:' + hid, id: hid, kind: 'weapon', name: hw.name, desc: L(`נזק ${hw.dmg}, רמה ${hw.ilvl}. הטוב ביותר בנפחייה.`, `Damage ${hw.dmg}, level ${hw.ilvl}. The forge's best.`),
-        icon: iconFor(hid), rarity: hw.rarity, style: hw.style, price: [relic(3)], owned: H.weapons.includes(hid) });
+      out.push({ key: 'w:' + hid, id: hid, kind: 'weapon', name: hw.name, desc: L(`נזק ${hw.dmg}, רמה ${hw.ilvl}. מעולה, עשוי לפי רמתך.`, `Damage ${hw.dmg}, level ${hw.ilvl}. Masterwork, made to your level.`),
+        icon: iconFor(hid), rarity: hw.rarity, style: hw.style, price: [relic(relicPrice(1))], owned: H.weapons.includes(hid), min: hw.minLevel || 1 });
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }

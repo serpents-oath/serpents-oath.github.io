@@ -17,7 +17,8 @@ import * as T from './terrain.js';
 import { L } from './text.js';
 import { t, NAMES } from './i18n.js';
 import { regionLevel } from './rpg.js';
-import { WEAPONS, ITEMS, GEAR, iconFor, rollWeapon, forgedWeapon, QUALITY } from './weapons.js';
+import { WEAPONS, ITEMS, GEAR, iconFor, rollWeapon } from './weapons.js';
+import { chestWeapon, drachmaPrice } from './drops.js';
 import { humanoid, makeSteed, animateSteed, animateRig, box, ball, tcyl, pivot, finish } from './models.js';
 import { bake, chiton, cape, petasos, beard, belt, pouch, boots, hairCap, strap, makeVillager, kx } from './cast.js';
 import { Animal } from './spawner.js';
@@ -331,7 +332,7 @@ export class Encounters {
           await S.say('enc_wounded', TX.thanks);
           g.give('drachma', 20 + lv * 5);
           const r = Math.random();
-          g.give(r < .3 ? 'treasure_map' : r < .55 ? 'lore_scroll' : rollWeapon(lv, Math.random), 1);
+          g.give(r < .3 ? 'treasure_map' : r < .55 ? 'lore_scroll' : chestWeapon(lv, Math.random, H.level), 1);
           S.exp(35 + lv * 10);
         } else { await S.say('enc_wounded', has ? TX.sad : TX.stopped); if (!has) S.exp(10 + lv * 3); }
         g.autosave?.();
@@ -359,7 +360,7 @@ export class Encounters {
         const x = it.pos.x, z = it.pos.z, r = Math.random();
         g.dropLoot('drachma', 12 + lv * 4, x, z);
         if (Math.random() < .6) g.dropLoot('potion_hp', 1, x, z);
-        if (r < .4) g.dropLoot(rollWeapon(lv, Math.random), 1, x, z, true); else if (r < .55) g.dropLoot('treasure_map', 1, x, z, true); else g.dropLoot('wool', 3, x, z);
+        if (r < .4) g.dropLoot(chestWeapon(lv, Math.random, g.hero.level), 1, x, z, true); else if (r < .55) g.dropLoot('treasure_map', 1, x, z, true); else g.dropLoot('wool', 3, x, z);
         S.exp(15 + lv * 4);
       } });
     c.its.push(it);
@@ -480,14 +481,14 @@ export class Encounters {
     const H = this.g.hero, lv = tr.lvl, coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
     if (!tr.stock) {
       const R = PR.rng(tr.seed || 1), out = [];
+      // round 28: Normal grade only, at the level of the land he rides; the price follows the item's level (drops.js)
       for (let i = 0; i < 2; i++) {
-        const base = rollWeapon(Math.max(1, lv + Math.round((R() - .3) * 3)), R), p = base.split('~'); p[3] = String(Math.min(3, Math.max(1, +p[3]))); const id = p.join('~'); forgedWeapon(id);
-        const W = WEAPONS[id], q = QUALITY[W.quality];
+        const id = rollWeapon(Math.max(1, lv + Math.round((R() - .3) * 3)), R), W = WEAPONS[id];
         out.push({ key: 'w:' + id, id, kind: 'weapon', name: W.name, desc: L(`נזק ${W.dmg}, מהירות ${W.speed}, טווח ${W.reach}. נשק ברמה ${W.ilvl}.`, `Damage ${W.dmg}, speed ${W.speed}, reach ${W.reach}. A level ${W.ilvl} weapon.`),
-          icon: iconFor(id), rarity: W.rarity, style: W.style, cost: Math.round((18 + W.ilvl * 10) * q.mul * q.mul * 3 / 5) * 5, once: true }); // sellers ask three times what they did
+          icon: iconFor(id), rarity: W.rarity, style: W.style, cost: Math.round(drachmaPrice(W.ilvl) * 1.3 / 5) * 5, once: true, min: W.minLevel }); // (a traveller asks a third over the smith)
       }
-      const gear = Object.values(GEAR).filter((x) => x.rarity !== 'legendary' && x.rarity !== 'common' && !x.gift && !x.set && (x.minLevel || 1) <= lv + 3); // round 23: never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
-      if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round((60 + (x.minLevel || 1) * 20) * (x.rarity === 'epic' ? 3.2 : 1.8) * 3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
+      const gear = Object.values(GEAR).filter((x) => !x.gift && !x.set && x.slot !== 'shield' && (x.minLevel || 1) <= lv + 3 && (x.minLevel || 1) >= lv - 8); // never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
+      if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round(drachmaPrice(x.minLevel || 1, { gear: true }) * 1.3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
       for (const [id, cost, once] of [['potion_hp', (14 + lv * 2) * 2], ['potion_mp', (17 + lv * 2) * 2], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', cost, once: !!once });
       if (tr.spare) out.unshift({ ...horseOffer(tr.spare, null), cost: horsePrice(lv), once: true });

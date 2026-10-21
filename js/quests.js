@@ -6,7 +6,8 @@ import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
-import { rollWeapon } from './weapons.js';
+import { rollWeapon, withGrade } from './weapons.js';
+import { questGrade, questItem } from './drops.js';
 import { questSignArt } from './ui.js';
 import { mat } from './models.js';
 import { tutSellers, tutSpot } from './maps.js';
@@ -1212,9 +1213,15 @@ export class Quests {
     if (this.tracked === q.id) { this.tracked = Object.keys(this.act)[0] || null; this.guide = 'step'; }
     g.ui.discover(q.title, TXQ.complete); g.S.sfx('quest_done');
     const R = q.reward;
-    for (const [id, n] of R.items || []) g.give(id, n);
-    // a weapon forged for her: around her own level, better the more `forge` says
-    if (R.forge != null && R.forge > 0) g.give(rollWeapon(Math.max(q.lvl, g.hero.level) + R.forge, Math.random, R.forge > 1), 1);
+    // round 28 (drops.js questGrade): the weapons and gear a quest names come in the quest's grade (mostly Normal, mid-tier ones
+    // Epic, three Legendary); a quest that names none adds one of its level and grade
+    const gr = questGrade(q); let gotGear = false;
+    for (const [id, n] of R.items || []) {
+      if (WEAPONS[id] || GEAR[id]) { gotGear = true; g.give(gr ? withGrade(id, gr) : id, n); } else g.give(id, n);
+    }
+    // a weapon forged for her: around the quest's level, better the more `forge` says
+    if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
+    if (!gotGear) g.give(questItem(q), 1);
     if (R.skill) g.learnSkill(R.skill);
     if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); g.ui.toast?.(L(`כוח עליון חדש על F: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בתיק (I)`, `New ultimate on F: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in your satchel (I)`), 6500); }
     if (R.exp) g.giveExp(R.exp, g.player?.pos);
@@ -1499,7 +1506,8 @@ export class Quests {
     const R = q.reward, items = [];
     for (const [id, n] of R.items || []) {
       const d = WEAPONS[id] || GEAR[id] || ITEMS[id]; if (!d) continue;
-      items.push({ id, name: d.name, rarity: d.rarity || 'common', count: n });
+      const gd = (WEAPONS[id] || GEAR[id]) ? withGrade(id, questGrade(q)) : id, dd = WEAPONS[gd] || GEAR[gd] || d;
+      items.push({ id: gd, name: dd.name, rarity: dd.rarity || 'common', count: n });
     }
     for (const s of q.steps) if (s.k === 'chest') for (const [id, n] of s.items) {
       const d = WEAPONS[id] || GEAR[id]; if (d) items.push({ id, name: d.name, rarity: d.rarity || 'common', count: n });

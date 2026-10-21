@@ -9,7 +9,7 @@ import * as T from './terrain.js';
 import { L } from './text.js';
 import { t, NAMES } from './i18n.js';
 import { regionLevel } from './rpg.js';
-import { rollWeapon } from './weapons.js';
+import { chestWeapon } from './drops.js';
 import { makeTrader, makeShepherd, makeElder, makeVillager } from './cast.js';
 import { audio } from './audio.js';
 
@@ -158,7 +158,7 @@ export class Vistas {
     } finally { this.busy = false; }
     const lv = st.lvl;
     g.give('drachma', 20 + lv * 6);
-    g.give(rollWeapon(lv + 1, Math.random, st.v.kind === 'fallen'), 1);
+    g.give(chestWeapon(lv + 1, Math.random, g.hero.level, st.v.kind === 'fallen'), 1);
     g.give('potion_hp', 1);
     const r = Math.random();
     if (r < .5) g.give('lore_scroll', 1); else if (r < .85) g.give('treasure_map', 1);

@@ -20,7 +20,7 @@ import { audio } from './audio.js';
 import { animateRig, box, tcyl, ball, cone, mat, makeStatue, skull } from './models.js';
 import { makeTemplePriest } from './cast.js';
 import * as P from './props.js';
-import { rollWeapon } from './weapons.js';
+import { chestWeapon } from './drops.js';
 import { toonRamp } from './render.js';
 
 const TAU = Math.PI * 2;
@@ -671,7 +671,7 @@ function openCaveChest(g, R, def, lv) {
     R.opening = false;
     if (c.ring) c.ring.visible = false; if (c.sparkles) c.sparkles.visible = false;
     g.flags['cave_' + def.id] = true;
-    const items = [[rollWeapon(rich ? lv + 2 : lv, Math.random, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
+    const items = [[chestWeapon(lv, Math.random, g.hero.level, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
     items.push([Math.random() < .65 ? 'potion_hp' : 'potion_mp', rich ? 2 : 1]);
     if (!rich && Math.random() < .12) items.push(['treasure_map', 1]);
     if (!rich && Math.random() < .15) items.push(['lore_scroll', 1]);

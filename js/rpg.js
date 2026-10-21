@@ -1,5 +1,6 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
+import { killDrops } from './drops.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel } from './weapons.js';
 import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
@@ -160,7 +161,7 @@ export const skillBase = (w) => (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed 
 function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'crit'); return c ? c.mult : 1.75; }
 
 // ------------------------------------------------------------------ loot
-export function lootFor(type, lvl, rnd = Math.random, elite = false) {
+export function lootFor(type, lvl, rnd = Math.random, elite = false, heroLvl) {
   const out = [];
   if (rnd() < .14) out.push(['potion_hp', 1]);
   if (rnd() < .07) out.push(['potion_mp', 1]);
@@ -168,8 +169,9 @@ export function lootFor(type, lvl, rnd = Math.random, elite = false) {
   if (trophy && rnd() < .35) out.push([trophy, 1]);
   // a few drachmas from most of them, more from the strong ones
   if (rnd() < .6) out.push(['drachma', Math.max(1, Math.round((2 + lvl * 1.2) * (.6 + rnd() * .8) * (elite ? 3 : 1)))]);
-  // now and then a weapon made at the monster's own level (weak beasts, weak blades); elites drop one far more often
-  if (rnd() < (elite ? .3 : .045)) out.push([rollWeapon(lvl, rnd, elite), 1]);
+  // round 28: now and then a weapon or a piece of gear near the monster's level, Normal grade (Epic only under item level 10, rarely),
+  // never above the hero's level + 2; the odds live in drops.js
+  for (const d of killDrops(lvl, rnd, elite, heroLvl)) out.push(d);
   return out;
 }
 export { WEAPONS, ITEMS, SKILLS, GEAR };

@@ -16,7 +16,8 @@ import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
-import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon } from './weapons.js';
+import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf } from './weapons.js';
+import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
 import { castSkill, SkillFx } from './skills.js';
@@ -143,6 +144,12 @@ g.dropLoot = (id, n, x, z, special) => {
   let model = null;
   if (WEAPONS[id]) { // a dropped weapon stands stuck in the ground, point down
     try { const w = makeWeapon(id).right; model = new THREE.Group(); w.rotation.x = Math.PI * .5 + .12; w.position.y = .55; w.scale.setScalar(.8); model.add(w); } catch { model = null; }
+  } else if (GEAR[id]) { // round 28: a dropped piece of gear lies on the ground, centred and shrunk to the size of a satchel find
+    try {
+      const m = makeGearModel(id), bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3()), sz = Math.max(.01, ...bb.getSize(new THREE.Vector3()).toArray());
+      const k = .75 / sz; m.position.set(-c.x * k, .45 - c.y * k, -c.z * k); m.scale.setScalar(k);
+      model = new THREE.Group(); model.add(m);
+    } catch { model = null; }
   } else try { model = makeItemModel(id); } catch { /* fallback ring only */ }
   const it = ITEMS[id] || WEAPONS[id] || GEAR[id];
   g.pickups.push(new Loot(g, id, n, x + (Math.random() - .5), z + (Math.random() - .5), model, it?.rarity ? RARITY[it.rarity] : it?.color, special ?? lootSpecial(id)));
@@ -262,17 +269,25 @@ g.hitEnemy = (e, mul, heavy, from, extra) => hitEnemy(e, mul, heavy, from, { ...
 g.onEnemyKilled = (e) => {
   const H = g.hero;
   if (e.exp && !e.noExp) giveExp(e.exp, e.pos);
-  for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
+  for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
     H.kills = (H.kills || 0) + 1;
     if (H.kills % 50 === 0 && H.kills <= 500) ui.toast(t(TX.wildGrows(Math.round((killGrowth(H.kills).hp - 1) * 100))), 5000);
     rareDrop(e);
   }
   if (e.drop) for (const [id, n] of e.drop) g.dropLoot(id, n, e.pos.x, e.pos.z, true); // a boss's own spoils
+  { const bk = bossKind(e); if (bk) for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } } // round 28: Epic / Legendary (drops.js)
   g.quests?.onKill(e);
   g.spawner?.onKilled(e);
   e.onDeath?.(e);
 };
+// a graded find from a boss gets its own flare, so it is not missed among the spoils
+function bossGem(e, id) {
+  const gr = gradeOf(id); if (!gr) return;
+  const c = gr > 1 ? ['#ffd24a', '#fff6d0', '#ffffff'] : ['#c07cff', '#e8d0ff', '#ffffff'];
+  g.fx.spawn(new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z), gr > 1 ? 70 : 40, { colors: c, speed: 5, gravity: -2, life: 1.6, spread: 1.2 });
+  audio.sfxPlay('levelup');
+}
 // one kill in a thousand leaves an ancient relic, the thing the travelling traders want most (see the trader's shop)
 function rareDrop(e) {
   if (Math.random() >= (g.dropRate ?? .001)) return;

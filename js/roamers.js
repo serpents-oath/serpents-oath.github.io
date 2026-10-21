@@ -15,7 +15,7 @@ import { audio } from './audio.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { regionLevel } from './rpg.js';
-import { rollWeapon } from './weapons.js';
+import { dropItem } from './drops.js'; // (round 28: a giant's Normal spoils; its Epic / Legendary roll is main.js bossDrops)
 
 const TAU = Math.PI * 2, W = (u) => u * T.HALF;
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -132,7 +132,7 @@ export class Giant extends Enemy {
   die() {
     if (this.dead) return;
     const G = this.G, lv = this.level;
-    this.drop = [[rollWeapon(lv + 2, Math.random, true), 1], ['drachma', 40 + lv * 8], ['potion_hp', 2]];
+    this.drop = [[dropItem(lv + 1, 0, Math.random, { heroLvl: this.g.hero?.level }), 1], ['drachma', 40 + lv * 8], ['potion_hp', 2]];
     if (Math.random() < .35) this.drop.push(['relic', 1]);
     this.g.flags['giant_' + G.id] = (this.g.time || 0) + RESPAWN_MIN;
     this.disengage(); sfx('boss_roar', 'rumble', { vol: 1 });
