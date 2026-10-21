@@ -1977,7 +1977,7 @@ export class Story {
       const total = Math.hypot(ST.bank.x - ST.atropos.x, ST.bank.z - ST.atropos.z), p = g.player, left = () => Math.hypot(ST.bank.x - p.pos.x, ST.bank.z - p.pos.z);
       let n = 0, gi = null, at = null;
       while (!gi) { // (no open ground in sight from here: a few more steps)
-        await S.until(() => !((n = (n + 1) % 10) || p.dead || W.realm || g.cutscene || g.inCombat || p.boat) && (left() < total * .62 || left() < 45));
+        await S.until(() => !((n = (n + 1) % 10) || p.dead || W.realm || g.cutscene || g.inCombat?.() || p.boat) && (left() < total * .62 || left() < 45));
         at = { x: p.pos.x, z: p.pos.z }; gi = g.giants?.beat(at, angOf(at, ST.bank)) || null;
         if (!gi) { if (left() < 45) return; await S.wait(2); }
       }

@@ -6,17 +6,18 @@ import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
 
-// round 28 (Roy): levels run to 100; the numbers of the growth live in pacing.js (and progress.js), shared with the balance sim
-import { MAX_LEVEL, CHAPTER_LEVEL } from './progress.js';
+// round 28 (Roy): levels run to 100 (round 30: 300); the numbers of the growth live in pacing.js (and progress.js), shared with the balance sim
+import { MAX_LEVEL, CHAPTER_LEVEL, ladderGap } from './progress.js';
 import { heroStats, expFor as pacingExpFor, killGrowth as pacingKillGrowth, monsterStats } from './pacing.js';
 export { MAX_LEVEL };
 export const expFor = pacingExpFor;        // experience needed to go from L to L+1 (pacing.js)
 export const statsFor = heroStats;
 export const NIGHT = { hp: 1.25, dmg: 1.25, exp: 1.6 };
+export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 legendary pieces, one per slot, sum to crit .73 / lifesteal .52)
 
 export class Hero {
   constructor(d = {}) {
-    this.level = d.level || 1; this.exp = d.exp || 0;
+    this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
     this.weapon = d.weapon && forgedWeapon(d.weapon) ? d.weapon : 'village_spear';
@@ -60,7 +61,9 @@ export class Hero {
     const s = statsFor(this.level), b = this.bonus;
     return {
       maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: s.power + b.power, guard: Math.min(.6, s.guard + b.guard),
-      crit: b.crit, mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: b.lifesteal, speed: b.speed, block: b.block,
+      // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped
+      // (never reached by a level-100 set; the level-150 legendary sets and the MAX code's whole wardrobe can touch them)
+      crit: Math.min(STAT_CAP.crit, b.crit), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal), speed: b.speed, block: b.block,
     };
   }
   get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
@@ -156,7 +159,9 @@ export function scaleMonster(base, lvl, night, elite, kills = 0, boss = false) {
 // 3 levels (a grace) under the monster still works; past that every level the monster has on it takes 7% off every blow (skills ride
 // the weapon, so they dull too), down to 25%. A Legendary is no longer excused: its grade is already in its damage.
 export const WEAPON_GRACE = 3;
-export const weaponEdge = (w, monLvl) => { const gap = monLvl - (itemLevel(w) + WEAPON_GRACE); return gap > 0 ? Math.max(.25, 1 - gap * .07) : 1; };
+// round 30: the gap is counted on the ladder's own slope (progress.js ladderGap): past level 100 items grow 1.5% a level, not 7%,
+// so a level-150 legendary still bites a level-170 monster (gap ~3.8 round-28 levels) instead of going blunt at once
+export const weaponEdge = (w, monLvl) => { const from = itemLevel(w) + WEAPON_GRACE; if (monLvl <= from) return 1; const gap = ladderGap(from, monLvl); return gap > 0 ? Math.max(.25, 1 - gap * .07) : 1; };
 // how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
 // (a skill passes its own base: skillBase below)
 export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0, base) {

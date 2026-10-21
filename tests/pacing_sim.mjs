@@ -1,11 +1,11 @@
-// Round 28 pacing sim (node ESM):  node /home/claude/r28/tests/pacing_sim.mjs
-// Prints the 1-100 balance table, the exp curve, the story-pace table and the stage-5/6 wall numbers.
+// Round 28 pacing sim (node ESM):  node tests/pacing_sim.mjs   (round 30: levels to 300; R28_JS=<js dir> reads another tree)
+// Prints the 1-300 balance table, the exp curve, the story-pace table, the stage-5/6 wall numbers and the past-100 ladder.
 // Reads the real formulas (js/pacing.js, js/progress.js) and the real quest levels (js/quests.js).
 import fs from 'node:fs';
-const ROOT = process.env.R28_JS || '/home/claude/wt/r28-pacing/js';
+const ROOT = process.env.R28_JS || new URL('../js', import.meta.url).pathname;
 const P = await import(ROOT + '/pacing.js'), PR = await import(ROOT + '/progress.js');
 const { heroStats, monsterStats, monsterHpLevel, underLevelMul, expFor, killExp, EXP_RATE } = P;
-const { weaponDmgRef, GRADES, CHAPTER_LEVEL } = PR;
+const { weaponDmgRef, GRADES, CHAPTER_LEVEL, MAX_LEVEL, ladderGap } = PR;
 const f0 = (x) => Math.round(x).toLocaleString('en'), f1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
 // ---- assumptions (stated, not measured): one effective weapon hit per second (swing rate x uptime, skills ~ crits), a bare
 // hero, and gear survivability of an on-level set (normal +25%, epic +50%, legendary +80%)
@@ -14,8 +14,8 @@ const REG = { hp: 40, dmg: 11 }, ELITE = { hp: 150, dmg: 20 }; // a skeleton and
 const BOSS = { hades: { hp: +(process.env.HADES_HP || 850), dmg: +(process.env.HADES_DMG || 22) }, kampe: { hp: 714 * 1.1, dmg: 22 * 1.1 }, echo: { hp: 700, dmg: 21 } };
 const hit = (L, g = 0) => weaponDmgRef(L) * heroStats(L).power * GRADES[g].mul;
 const dieHits = (L, mon, g = 0, heroL = L) => 100 * (heroStats(L).maxHp / 100) * SURV[g] / (mon.dmg * underLevelMul(L, heroL)) * 1; // blows to fall (guard already inside monster dmg)
-const row = (...c) => c.map((x, i) => String(x).padStart(i ? 9 : 5)).join('');
-const LV = [1, 5, 10, 20, 30, 50, 75, 100];
+const row = (...c) => c.map((x, i) => String(x).padStart(i ? 11 : 5)).join('');
+const LV = [1, 5, 10, 20, 30, 50, 75, 100, 125, 150, 200, 250, 300];
 
 console.log('=== 1. per-level table (regular = base 40hp/11dmg, elite = 150/20, day, kills=0) ===');
 console.log(row('L', 'heroHP', 'heroMP', 'power', 'hitN', 'hitE', 'hitL', 'regHP', 'regDmg', 'eliHP', 'eliDmg', 'bossHP*', 'hkN', 'hkE', 'hkL', 'hkElN', 'dieN', 'dieE', 'dieL', 'elDieN', 'exp/k', 'kills/Lv'));
@@ -29,11 +29,11 @@ for (const L of LV) {
 console.log(' (hkN/E/L = hits to kill a regular with a level-matched Normal/Epic/Legendary weapon; hkElN = elite w/ Normal; dieN/E/L = regular blows to fall with a matching Normal/Epic/Legendary set, elDieN = elite blows w/ Normal; bossHP* = a base-700 boss; exp/k includes EXP_RATE .7 and avg expMul 1.3)');
 
 console.log('\n=== 2. exp curve ===');
-let cum = 0, hrs = 0; const marks = new Set([2, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100]); const cumAt = {};
-for (let L = 1; L < 100; L++) {
+let cum = 0, hrs = 0; const marks = new Set([2, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 100, 101, 110, 125, 150, 175, 200, 250, 300]); const cumAt = {};
+for (let L = 1; L < MAX_LEVEL; L++) {
   const ek = killExp(L, AVG_EXPMUL) * EXP_RATE, kills = expFor(L) / ek; cum += expFor(L); hrs += kills / KILLS_PER_H; cumAt[L + 1] = { cum, hrs, kills };
 }
-for (const L of [...marks]) { const c = cumAt[L]; if (c) console.log(`  reach L${String(L).padEnd(3)} cumExp ${f0(c.cum).padStart(10)}  kills for the last level ${f0(c.kills).padStart(5)}  grind-only hours ${f1(c.hrs).padStart(6)}`); }
+for (const L of [...marks]) { const c = cumAt[L]; if (c) console.log(`  reach L${String(L).padEnd(3)} needs ${f0(expFor(L - 1)).padStart(10)} cumExp ${f0(c.cum).padStart(13)}  kills for the last level ${f0(c.kills).padStart(5)}  grind-only hours ${f1(c.hrs).padStart(6)}`); }
 console.log(`  (grind-only = kills at ${KILLS_PER_H}/h at on-level monsters, no quests; quests/bosses/pickups only shorten it)`);
 
 console.log('\n=== 3. bosses (expected hero level, level-matched Normal weapon, 1 effective hit/s) ===');
@@ -62,7 +62,7 @@ const quests = [...fs.readFileSync(ROOT + '/quests.js', 'utf8').matchAll(/\blvl:
 const INCID_BY = [8, 30, 30, 30, 30], INCID = +(process.env.INCID || 30); // wild kills along the way per chapter (the road is lined with them), at the chapter's floor +1
 function runStory(sideShare) {
   let L = 1, exp = 0; const out = []; const done = new Set();
-  const give = (n) => { exp += n; while (L < 100 && exp >= expFor(L)) { exp -= expFor(L); L++; } };
+  const give = (n) => { exp += n; while (L < MAX_LEVEL && exp >= expFor(L)) { exp -= expFor(L); L++; } };
   CH.forEach((c, ci) => {
     for (const [cnt, lv, mul] of c.fights) for (let i = 0; i < cnt; i++) give(killExp(lv, mul) * EXP_RATE);
     for (const [lv, mul] of c.boss) give(killExp(lv, mul) * EXP_RATE);
@@ -99,3 +99,15 @@ for (const st of [4, 5, 6]) {
   console.log(`      regular at floor vs hero at L_story (${Ls}): ${at(Ls)}, blows x${f1(underLevelMul(fl, Ls))};  vs hero at all-quests level (${La}): ${at(La)}`);
   console.log(`      grind to reach the floor: ${f1(grindHours(La, fl))} h with a Normal weapon / ${f1(grindHours(La, fl, 2))} h Legendary, after every quest; ${f1(grindHours(Ls, fl))} h from story-only (assumes grinding AT the floor: no easier ground)`);
 }
+
+console.log('\n=== 6. past level 100: the level-150 legendary set (weapon edge = rpg.js weaponEdge on the ladder\'s own slope) ===');
+const edge = (il, ml) => { const from = il + 3; if (ml <= from) return 1; const gp = ladderGap(from, ml); return gp > 0 ? Math.max(.25, 1 - gp * .07) : 1; };
+console.log(row('monL', 'w150N', 'w150L', 'w150L+edge', 'onLvlN', 'regHP', 'hk150L', 'hkOnN', 'dieBare', 'dieL150'));
+for (const ml of [100, 130, 150, 160, 175, 190, 200, 225, 250, 300]) {
+  const hL = Math.max(ml, 150), r = monsterStats(REG, ml), hit150L = weaponDmgRef(150) * heroStats(hL).power * GRADES[2].mul * edge(150, ml), hitOn = weaponDmgRef(ml) * heroStats(hL).power;
+  const s = heroStats(hL), die = (surv) => s.maxHp * surv / (r.dmg * (1 - s.guard));
+  console.log(row(ml, f0(weaponDmgRef(150)), f0(weaponDmgRef(150) * GRADES[2].mul), f1(edge(150, ml)), f0(weaponDmgRef(ml)), f0(r.hp), f1(r.hp / hit150L), f1(r.hp / hitOn), f1(die(1)), f1(die(ml <= 175 ? SURV[2] : 1 + (SURV[2] - 1) * Math.max(0, 1 - (ml - 150) / 150)))));
+}
+console.log('  (hero at max(monL,150); w150N/L = level-150 Normal / Legendary weapon hit before power; hk150L = hits to kill a regular with the');
+console.log('   level-150 Legendary incl. its edge, hkOnN = with an on-level Normal; dieL150 ~ blows to fall in the level-150 Legendary set, its share fading past 175)');
+console.log('  ladder: a level is worth x' + (weaponDmgRef(101) / weaponDmgRef(100)).toFixed(3) + ' past 100 (x' + (weaponDmgRef(100) / weaponDmgRef(99)).toFixed(3) + ' below); a 150 Legendary = an on-level Normal at L' + (() => { let l = 150; while (weaponDmgRef(l + 1) <= weaponDmgRef(150) * GRADES[2].mul) l++; return l; })());
