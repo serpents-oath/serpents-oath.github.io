@@ -686,7 +686,7 @@ export const SKILLS = Object.fromEntries([
     { he: 'הזקן של דיון, החל מרמה 25', en: 'The elder of Dion, from level 25' },
     { ult: true, rank: 3, power: 3.6, radius: 16, waves: 3, stun: .7, final: 4, knock: 2.5 }),
 ].map((s) => [s.id, s]));
-export const ULTS = ['oath', 'rise', 'zeus'];
+export const ULTS = ['oath', 'rise', 'zeus', 'inferno', 'gaia', 'void']; // round 30: fire, earth and the void past Olympus (skillbook.js, quests.js)
 // a skill learned later in the journey hits harder: +6% of its power for every level past 1 it unlocks at
 // (Thunder at 22 hits about 2.3x what it did, Dash at 3 barely moves). Ultimates keep their own numbers.
 for (const s of Object.values(SKILLS)) {

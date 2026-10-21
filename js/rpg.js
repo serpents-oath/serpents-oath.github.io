@@ -3,8 +3,10 @@
 import { killDrops } from './drops.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf } from './weapons.js';
 import { PLACES } from './terrain.js';
-import { keys } from './keys.js';
-export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
+import { keys, MAX_SKILL_SLOTS } from './keys.js';
+export const REG_SLOTS = [0, 1, 2, 4, 5]; // the first regular skill places: Q E R, then X Z (3 is the ultimate on F)
+// round 30 (Roy): places are unlimited. Any place but 3 is a regular one; 6, 7, ... come when a skill is bound to a new key
+export const isRegSlot = (i) => Number.isInteger(i) && i >= 0 && i !== 3 && i < MAX_SKILL_SLOTS;
 
 // round 28 (Roy): levels run to 100; the numbers of the growth live in pacing.js (and progress.js), shared with the balance sim
 import { MAX_LEVEL, CHAPTER_LEVEL } from './progress.js';
@@ -30,7 +32,8 @@ export class Hero {
     if (!d.ultsEarned) this.skills = this.skills.filter((s) => !SKILLS[s].ult || (s === 'rise' && d.ult === 'rise'));
     this.ult = d.ult && SKILLS[d.ult]?.ult && this.skills.includes(d.ult) ? d.ult : this.skills.find((s) => SKILLS[s].ult) || null;
     const old = (d.slots || []).filter((s) => s && this.skills.includes(s) && !SKILLS[s].ult);
-    this.slots = [0, 1, 2, 3, 4, 5].map((i) => { const s = i !== 3 && d.slots?.[i]; return s && this.skills.includes(s) && !SKILLS[s].ult ? s : null; });
+    const n = Math.max(6, Math.min(MAX_SKILL_SLOTS, (d.slots || []).length)), seen = new Set();
+    this.slots = Array.from({ length: n }, (_, i) => { const s = i !== 3 && d.slots?.[i]; if (!s || seen.has(s) || !this.skills.includes(s) || SKILLS[s].ult) return null; seen.add(s); return s; });
     for (const s of old) if (!this.slots.includes(s)) { const f = this.freeSlot(); if (f >= 0) this.slots[f] = s; }
     this.slots[3] = this.ult;
     this.newWeapons = new Set(d.newWeapons || []);
@@ -107,13 +110,17 @@ export class Hero {
     const free = this.freeSlot(); if (free >= 0) this.slots[free] = id;
     return true;
   }
-  // an empty regular place; one that sits on a key first (round 23: the player may have moved a place's key away, keys.js)
-  freeSlot() { const f = REG_SLOTS.filter((i) => !this.slots[i]); return f.find((i) => keys.keyOf('skill' + i)) ?? f[0] ?? -1; }
+  // an empty regular place that sits on a key (round 23: the player may have moved a place's key away, keys.js); -1 when there is
+  // none: round 30, the skill then waits off the bar until it gets a key of its own (main.js learnSkill finds it a free one)
+  freeSlot() { for (let i = 0; i < this.slots.length; i++) if (isRegSlot(i) && !this.slots[i] && keys.keyOf('skill' + i)) return i; return -1; }
+  // a place for a skill being bound to a new key: an empty one with no key, else a new one at the end
+  newSlot() { for (let i = 0; i < this.slots.length; i++) if (isRegSlot(i) && !this.slots[i] && !keys.keyOf('skill' + i)) return i; this.slots.push(null); return this.slots.length - 1; }
   // swap the ultimate on F
   setUlt(id) { if (!SKILLS[id]?.ult) return; if (!this.skills.includes(id)) this.skills.push(id); this.ult = id; this.slots[3] = id; }
   assign(slot, id) {
-    if (!REG_SLOTS.includes(slot) || (id && (!this.skills.includes(id) || SKILLS[id].ult))) return;
-    const prev = this.slots.indexOf(id); if (prev >= 0) this.slots[prev] = this.slots[slot]; this.slots[slot] = id;
+    if (!isRegSlot(slot) || (id && (!this.skills.includes(id) || SKILLS[id].ult))) return;
+    while (this.slots.length <= slot) this.slots.push(null);
+    const prev = id ? this.slots.indexOf(id) : -1; if (prev >= 0) this.slots[prev] = this.slots[slot]; this.slots[slot] = id;
   }
 }
 

@@ -1689,6 +1689,42 @@ const SFX = {
     A.crk(t, .4, 140, .5, 2500); A.metal(t, 98, [1, 1.6, 2.3, 3.1], [.5, .4, .3, .2], [1.5, 1.1, .8, .5], .14);
     A.choir(t + .05, [62, 69, 74, 81], .02, .3, 1, .14); A.dr(t, 'b', .9);
   } },
+  // round 30: the three new ultimates (skillbook.js inferno, gaia, void)
+  inferno_rise: { rv: .5, duck: [.6, 2], f(A, t) { // a furnace roaring up around her: a rising fire-roar, crackle, a low swell
+    const r = A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 300], [.8, 2400], [2, 900]], a: .5, h: .9, d: .7, v: .9, am: [13, .35] }); A.wobble(r.g2, t, 2, .07, .08);
+    A.nz(t, { type: 'bandpass', q: 1.2, fc: [[0, 500], [1.2, 1800]], a: .6, h: .6, d: .6, v: .3 });
+    A.crk(t + .1, 1.9, [30, 120], .3, 2600); A.tone(t, { fc: [[0, 45], [1.2, 70]], a: .6, h: .6, d: .6, v: .35 });
+  } },
+  inferno_nova: { rv: .7, duck: [.4, 1.5], f(A, t) { // the ring of fire bursting out
+    A.tone(t, { fc: [[0, 110], [1, 28]], a: .002, d: 1, v: .9 }); A.nz(t, { type: 'highpass', f: 1800, d: .08, v: .7 });
+    const r = A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 4000], [1.4, 300]], a: .004, d: 1.4, v: 1.2 }); A.wobble(r.g2, t, 1.4, .06, .1);
+    A.crk(t + .02, 1.2, [120, 15], .45, 2200); A.choir(t + .05, [50, 57, 62], .02, .2, .9, .1);
+  } },
+  gaia_rise: { rv: .5, duck: [.5, 1.5], f(A, t) { // stone tearing up out of the earth: a deep groan, grinding, cracks
+    const r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 160], [.4, 420], [1.3, 120]], a: .05, h: .3, d: 1, v: 1.3 }); A.wobble(r.g2, t, 1.4, .06, .08);
+    A.tone(t, { w: 'sawtooth', fc: [[0, 38], [.5, 55], [1.2, 30]], a: .05, h: .3, d: .9, v: .22, filt: ['lowpass', 200, 1] });
+    A.crk(t, 1.1, [70, 10], .5, 1300, 'bandpass', 1); A.metal(t + .05, 120, [1, 1.9, 2.7], [.4, .3, .2], [.4, .3, .2], .08);
+  } },
+  gaia_wave: { rv: .45, gap: .2, f(A, t) { // a further ring of spikes: a shorter groan and a burst of cracks
+    const r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 260], [.6, 130]], a: .02, d: .7, v: 1 }); A.wobble(r.g2, t, .8, .06, .08);
+    A.crk(t + .03, .6, [50, 8], .4, 1500, 'bandpass', 1); A.tone(t, { fc: [[0, 70], [.6, 30]], a: .005, d: .6, v: .5 });
+  } },
+  void_open: { rv: .9, duck: [.4, 1], f(A, t) { // space tearing: an inward rush, a sub drop, a dissonant choir sucked down
+    A.nz(t, { type: 'bandpass', q: 2, fc: [[0, 6000], [.7, 300]], a: .02, d: .7, v: .55 });
+    A.tone(t, { fc: [[0, 160], [.9, 26]], a: .01, h: .2, d: .8, v: .75 }); A.tone(t, { w: 'sawtooth', fc: [[0, 220], [.9, 40]], a: .01, d: .9, v: .08, filt: ['lowpass', 600, 2] });
+    A.choir(t, [61, 62, 68], .05, .3, .6, .08);
+  } },
+  void_hum: { rv: .8, f(A, t) { // the void turning: a beating sub drone and a slow whirl of air for about 3.5 s
+    A.tone(t, { f: 41, a: .4, h: 2.6, d: .6, v: .45, am: [3.1, .5] }); A.tone(t, { f: 43.5, a: .4, h: 2.6, d: .6, v: .3 });
+    const r = A.nz(t, { buf: 'pink', type: 'bandpass', q: 3, fc: [[0, 400], [1.5, 1400], [3.2, 300]], a: .5, h: 2.2, d: .8, v: .4, am: [.9, .7] }); A.wobble(r.g2, t, 3.4, .25, .2);
+    A.tone(t, { w: 'triangle', fc: [[0, 880], [3.4, 220]], a: .8, h: 1.8, d: .8, v: .03, vib: [5, 30, 1] });
+  } },
+  void_collapse: { rv: 1, duck: [.3, 2.5], f(A, t) { // the swallow and the blast: a short reversed swell, silence, then the boom
+    A.nz(t, { type: 'bandpass', q: 1.5, fc: [[0, 300], [.3, 5000]], a: .3, d: .02, v: .6 });
+    A.tone(t + .3, { fc: [[0, 140], [1.6, 22]], a: .002, d: 1.6, v: 1 }); A.nz(t + .3, { type: 'highpass', f: 1200, d: .1, v: .9 });
+    const r = A.nz(t + .3, { buf: 'brown', type: 'lowpass', fc: [[0, 3000], [2, 90]], a: .003, d: 2, v: 1.5 }); A.wobble(r.g2, t + .3, 2.2, .1, .12);
+    A.crk(t + .3, .5, 140, .5, 2600); A.metal(t + .3, 70, [1, 1.5, 2.2, 3.3], [.5, .4, .3, .2], [1.6, 1.2, .8, .5], .12);
+  } },
 };
 export const SFX_NAMES = ['step', ...Object.keys(SFX)];
 // round 22: the doors audio.door(kind, open) knows, and other names for them

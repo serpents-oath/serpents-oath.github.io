@@ -5,7 +5,7 @@ import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
 import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
-import { keys, actionKey, actionKeys, ACTION } from './keys.js';
+import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
@@ -14,7 +14,7 @@ import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
 import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
-import { Hero, REG_SLOTS, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
@@ -389,6 +389,12 @@ function give(id, n = 1, quiet = false) {
 g.give = give;
 g.learnSkill = (id, quiet) => {
   if (!g.hero.learn(id)) return;
+  // round 30 (Roy: unlimited places): no keyed place free, so the new skill takes a key nothing sits on (keys.js freeKey)
+  { const H = g.hero, s = SKILLS[id], at = H.slots.indexOf(id);
+    if (!s.ult || H.ult === id) {
+      const has = at >= 0 && keys.keyOf('skill' + at), code = !has && keys.freeKey();
+      if (code && bindSkill(id, code).ok) keysChanged(true);
+    } }
   if (!quiet) {
     audio.sfxPlay('levelup');
     iconFor(id).then((icon) => ui.itemGet({ name: SKILLS[id].name, icon, rarity: 'epic', id })).catch(() => {});
@@ -623,14 +629,33 @@ function syncHud(force) {
   if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
   ui.setPotions({ hp: H.count('potion_hp'), mp: H.count('potion_mp') });
   ui.setSkills(H.slots.map((id, i) => {
-    if (!id) return null; const s = SKILLS[id]; const cd = H.cds[id] || 0;
+    if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
     return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
-  }));
+  }), barSlots());
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
 }
 g.syncHud = syncHud;
+// round 30 (Roy: "the skill bar shows all bound skills"): the places on the bar, in order: every place on a key (a skill, or one of
+// the first six still empty), regular ones by place, the ultimate's last. A skill with no key waits in the satchel and the key tray.
+function barSlots() {
+  const H = g.hero, out = [];
+  const n = Math.max(H.slots.length, 6);
+  for (let i = 0; i < n; i++) if (i !== 3 && keys.keyOf('skill' + i) && (H.slots[i] || i < 6)) out.push(i);
+  if (keys.keyOf('skill3')) out.push(3);
+  return out;
+}
+// the skill on a place, cast (the bar's own button, a key, the touch arc). Round 30: a skill marked anyState (the mount's call, which
+// the MOUNTS work adds) is cast from the saddle, the water or the boat too; castSkill and its own cast decide what it does there.
+function castFromSlot(i) {
+  const H = g.hero, p = g.player, id = H?.slots[i], s = id && SKILLS[id];
+  if (!s || !p) return;
+  if (g.townPeace && !s.peaceOk) { peaceHint(); return; }
+  if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return;
+  p.drag?.letGo?.(); castSkill(g, id);
+}
+g.castFromSlot = castFromSlot;
 // Ctrl is the speed key now, and the browser keeps Ctrl+W for itself: save, and ask before the tab closes mid-game
 window.addEventListener('beforeunload', (e) => { if (g.state !== 'play' || g.leaving) return; try { g.autosave?.(); } catch {} if (/Electron/.test(navigator.userAgent)) return; e.preventDefault(); e.returnValue = ''; }); // (the desktop app would just refuse to close: it only saves)
 g.onNoStamina = () => { ui.staminaFlash?.(); };
@@ -818,7 +843,7 @@ function loop() {
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
-      for (let i = 0; i < 6; i++) if (consume('skill' + i)) { const id = H.slots[i]; if (g.townPeace) { if (id) peaceHint(); } else if (id && !p.mounted && !p.swimming && !p.rig.unarmed) { p.drag?.letGo?.(); castSkill(g, id); } }
+      for (const e of [...input.edges]) { const i = skillSlotOf(e); if (i < 0) continue; input.edges.delete(e); castFromSlot(i); } // every place, however many (round 30)
       if (consume('potion0')) usePotion('hp');
       if (consume('potion1')) usePotion('mp');
       if (consume('whistle')) g.vehicles.whistle();
@@ -843,7 +868,8 @@ function loop() {
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
     else p.update(dt, ctl);
   }
-  for (const k of ['attack', 'dodge', 'interact', 'skill0', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
+  for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
   // far wild monsters think four times less often
   for (const e of g.enemies) {
@@ -1374,6 +1400,7 @@ function invData() {
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
     slots: H.slots.slice(),
     keys: input.touch ? undefined : H.slots.map((_, i) => actionKey('skill' + i)), // each skill place's key as the player bound it (keys.js); touch: the arc's I..IV
+    bar: input.touch ? undefined : barSlots(), // round 30: the places the bar shows (every bound skill)
     bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
   };
@@ -1402,7 +1429,7 @@ function openInv(tab) {
       if (id === 'treasure_map' || id === 'lore_scroll') { ui.closeInventory?.(); (id === 'treasure_map' ? readTreasureMap : readScroll)(); return false; }
       if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
     },
-    onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else H.assign(slot, id); ui.refreshInventory(invData()); syncHud(true); autosave(); },
+    onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } ui.refreshInventory(invData()); syncHud(true); autosave(); },
     onBindSkill: (id) => openKeys(id),
     onKeys: () => openKeys(),
     onTrack: (id) => { const ok = g.quests.track(id); if (ok) { ui.setTracker(g.quests.trackerRows()); autosave(); } return ok; },
@@ -1411,7 +1438,7 @@ function openInv(tab) {
 function closeInv() { ui.closeInventory(); clock.getDelta(); clearEdges(); }
 ui.mapBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.mapOpen ? closeMap() : openMap(); };
 ui.invBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.invOpen ? closeInv() : openInv(); };
-ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused && !g.player?.mounted && !g.player?.swimming && !g.player?.rig.unarmed) { const id = g.hero?.slots[i]; if (id) { g.player.drag?.letGo?.(); castSkill(g, id); } } };
+ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) castFromSlot(i); };
 ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePotion(i === 1 ? 'mp' : 'hp'); };
 
 // ---------------- key bindings (round 23, Roy) ----------------
@@ -1424,28 +1451,33 @@ function describeAction(a) {
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
   return { name: s.name, short: '', icon: skillIcons[id] || null, pi: 'bolt', color: s.color };
 }
-// actions the tray can hold: every fixed action, and the skill places that hold a skill
-const bindable = () => Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill' || g.hero?.slots[ACTION[a].slot]);
-// put a learnt skill on a key: onto the skill bar first (its own place, the place on that key, a free place, or a place
-// with no key left), then that place onto the key and only that key
+// actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
+const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean)];
+// put a learnt skill on a key (round 30, Roy: unlimited places, any key). The key's own action, if it has one, goes to the tray
+// (keys.place hands it back when it is left with no key); a skill already on that key leaves the bar for this one, and its
+// cooldown stays with it (H.cds is by skill, not by place). An ultimate always goes to place 3, so only one is ever on a key.
 function bindSkill(id, code) {
   const H = g.hero, s = SKILLS[id];
-  if (!H || !s || !H.skills.includes(id) || keys.isLocked(code)) return { ok: false };
-  const onKey = keys.actionOf(code), onSlot = /^skill\d$/.test(onKey || '') ? +onKey.slice(5) : -1;
-  let n = H.slots.indexOf(id), out = null;
-  if (s.ult) { n = 3; if (H.ult !== id) { out = H.ult; H.setUlt(id); } }
-  else if (n < 0) {
-    if (REG_SLOTS.includes(onSlot)) n = onSlot; // the skill on that key leaves the bar for this one
-    else n = REG_SLOTS.find((i) => !H.slots[i]) ?? REG_SLOTS.find((i) => !keys.keysOf('skill' + i).length) ?? -1;
-    if (n < 0) return { ok: false, msg: KX.barFull };
-    out = H.slots[n]; H.assign(n, id);
+  if (!H || !s || !H.skills.includes(id) || !code || keys.isLocked(code)) return { ok: false };
+  const onSlot = skillSlotOf(keys.actionOf(code));
+  let n, out = null;
+  const free = (i) => { if (i < 0) return; H.slots[i] = null; for (const c of keys.keysOf('skill' + i)) if (c !== code) keys.clear(c); }; // a place left empty gives up its keys
+  if (s.ult) {
+    n = 3; if (H.ult !== id) { out = H.ult; H.setUlt(id); }
+    if (isRegSlot(onSlot) && H.slots[onSlot]) { out = H.slots[onSlot]; H.slots[onSlot] = null; } // the regular skill on that key is replaced
+  } else {
+    const was = H.slots.indexOf(id);
+    if (isRegSlot(onSlot)) { // that key holds a regular place: this skill takes it (and leaves its old one)
+      n = onSlot; if (was !== n) { out = H.slots[n]; if (was >= 0) free(was); H.assign(n, id); }
+    } else { n = was >= 0 ? was : H.newSlot(); H.assign(n, id); } // a fixed action, the ultimate or nothing on that key: a place of its own
   }
   const displaced = keys.place('skill' + n, code, { only: true });
-  return { ok: true, slot: n, displaced, out: out && out !== id ? SKILLS[out].name : null };
+  return { ok: true, slot: n, displaced: displaced && skillSlotOf(displaced) >= 0 && !H.slots[skillSlotOf(displaced)] ? null : displaced, out: out && out !== id ? SKILLS[out]?.name : null };
 }
 g.bindSkill = bindSkill;
-function keysChanged() {
+function keysChanged(quiet) {
   if (!g.noSave) save({ keys: keys.toJSON() });
+  if (!quiet) autosave(); // round 30: a binding can move a skill between places (the hero's slots), so they are kept with the keys
   syncHud(true);
   if (ui.invOpen) ui.refreshInventory(invData());
 }
@@ -1462,7 +1494,7 @@ function openKeys(skillId) {
 g.openKeys = openKeys;
 // help lines written from the keys as they are bound now
 function deskHelp() {
-  const k = (a) => actionKey(a), sk = actionKeys(['skill0', 'skill1', 'skill2', 'skill4', 'skill5']);
+  const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
     `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לסוס · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
     `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call horse · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
