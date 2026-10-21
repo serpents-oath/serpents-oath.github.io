@@ -1,5 +1,9 @@
 // Horses and boats. Wild herds graze by the roads; the first ride tames a horse (it rears and bucks, then it is yours).
-// Riding: walk / trot / canter / gallop from the stick and how long it is held; H whistles the horse over.
+// Riding: walk / trot / canter / gallop from the stick and how long it is held.
+// Round 30 (Roy): mounts are items (mounts.js): a horse of each coat, a giant rooster and four dragons, one equipped in the
+// satchel's Mount slot. The "Call mount" skill (and H, the old whistle) summons the equipped one beside her and she rides
+// it; pressing again sends it away (callMount). A tamed or bought horse becomes a horse item. In a fight she can't call one
+// once she has struck a blow; if she is already riding when it starts she stays on, to flee (combatBlocked).
 // Boats wait at every dock; T boards, the stick steers, grounding in the shallows offers "Go ashore".
 // Round 23 (Roy): the boat V takes to the Island of No Return waits on that beach (boat_noreturn) and sails on to the Last
 // Island and back; the sea around her has dolphins, whales and sharks (sea.js, driven from update / prompt / board here).
@@ -11,6 +15,9 @@ import { TX } from './text.js';
 import { t } from './i18n.js';
 import { audio } from './audio.js';
 import { Sea } from './sea.js';
+import { MOUNTS, MOUNT_SPEC, MOUNT_SKILL, RARE_MOUNTS, DRAGON_COLORS, horseItem, makeRooster, animateRooster, makeDragon, animateDragon } from './mounts.js';
+import { iconFor } from './weapons.js';
+import { keys, actionKey } from './keys.js';
 
 const L = (he, en) => ({ he, en });
 const TXV = {
@@ -18,15 +25,38 @@ const TXV = {
   tamed: L('הסוס נרגע. עכשיו הוא שלך.', 'The horse calms. It is yours now.'),
   swapped: L('סוס חדש נרגע תחתייך. הקודם יצא לחופשי.', 'A new horse calms under you. The old one runs free.'),
   yourHorse: L('הסוס שלך', 'Your horse'),
-  bought: L('הסוס שלך עכשיו. T כדי לעלות עליו, ו-H קורא לו מכל מקום.', 'The horse is yours now. T to mount, and H calls it from anywhere.'),
+  bought: L('הסוס שלך עכשיו. T כדי לעלות עליו, והכישור "לקרוא לרכוב" (H) מזמן אותו מכל מקום.', 'The horse is yours now. T to mount, and the "Call mount" skill (H) brings it anywhere.'),
   boughtSwap: L('הסוס החדש שלך עכשיו. הקודם יצא לחופשי.', 'The new horse is yours now. The old one runs free.'),
   forSale: L('סוס למכירה: לשאול את הסוחר', 'Horse for sale: ask the trader'),
+  getDown: L('לרדת', 'Get down'),
+  ride: L('לרכוב', 'Ride'),
   isleBoard: L('לעלות לסירה (דרומה: האי האחרון)', 'Board the boat (south: The Last Island)'),
   isleSail: L('<b>האי האחרון</b> מחכה דרומה. היזהרי מכרישים ומלווייתנים בדרך.', '<b>The Last Island</b> lies to the south. Mind the sharks and whales on the way.'),
 };
+// round 30: mounts as items (callMount and the rest)
+const TXM = {
+  none: L('עוד אין לך רכוב. סוסים אפשר לאלף בעדרים או לקנות אצל סוחרים.', 'No mount yet. Tame a horse from a herd, or buy one from a trader.'),
+  noneEquipped: L('אין רכוב בחריץ הרכוב. פתחי את התיק (ציוד) ובחרי אחד.', 'No mount in the Mount slot. Open your satchel (Gear) and pick one.'),
+  notHere: L('אי אפשר לקרוא לרכוב כאן.', "You can't call a mount here."),
+  tooDeep: L('עמוק מדי כאן בשביל רכוב שלא עף.', 'Too deep here for a mount that cannot fly.'),
+  combat: L('באמצע קרב, אחרי שתקפת, אי אפשר לקרוא לרכוב.', "You can't call a mount in a fight once you've struck a blow."),
+  found: (n) => L(`מצאת רכוב נדיר: <b>${n.he}</b>! הוא בחריץ הרכוב בתיק.`, `You found a rare mount: <b>${n.en}</b>! It's in your satchel's Mount slot.`),
+  helpTitle: L('רכוב חדש!', 'A new mount!'),
+  helpBody: (k) => L(`הרכובים שלך יושבים בתיק, בלשונית הציוד, בחריץ <b>רכוב</b>; רק אחד מצויד בכל פעם.<br><br>הכישור <b>לקרוא לרכוב</b> (המקש <b>${k.he}</b>, ואפשר לקשור אותו למקש אחר בתיק): לחיצה אחת מזמנת את הרכוב ואת עולה עליו מיד, לחיצה נוספת שולחת אותו. T מוריד אותך והוא מחכה.<br><br>באמצע קרב אי אפשר לזמן אחרי שתקפת, אבל אם כבר רכבת כשהקרב התחיל, את נשארת עליו כדי לברוח.`,
+    `Your mounts live in your satchel, on the Gear tab, in the <b>Mount</b> slot; one is equipped at a time.<br><br>The <b>Call Mount</b> skill (key <b>${k.en}</b>; you can bind it to another key in the satchel): press once and the mount appears and you ride at once; press again to send it away. T gets you down and it waits.<br><br>In a fight you can't call it once you've struck a blow, but if you were already riding when it began, you stay on to flee.`),
+  helpOk: L('הבנתי', 'Got it'),
+};
+const SKILLS_CD = 1;
+const DRAGON_TINT = Object.fromEntries(Object.entries(DRAGON_COLORS).map(([k, D]) => [k, D.wing]));
+// the key the Call mount skill sits on: its own skill place if it has one, else H (the old whistle action)
+function keyName(g) {
+  const H = g.hero, i = H?.slots?.indexOf?.(MOUNT_SKILL) ?? -1, a = i >= 0 && keys.keyOf('skill' + i) ? 'skill' + i : 'whistle', k = actionKey(a) || 'H';
+  return { he: k, en: k };
+}
 const PI = Math.PI, PI2 = PI * 2;
 const WALK = 2.2, TROT = 5, CANTER = 8.5, GALLOP = 14, SPRINT = 16.5; // m/s
 const BOAT_MAX = 16, SEAT_DROP = .4, SEAT_FWD = .1;
+const DRAGON_HOVER = .5; // the dragon's root over the ground or the sea: its hanging claws ride ~.72 m up, twice V's winged hover (.36, models.js hoverRig)
 const BUILD_R = 170, DROP_R = 250, THINK_R = 260;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -50,17 +80,20 @@ function axisDist(px, pz, x, z, heading, hl) {
 class Horse {
   constructor(v, o) {
     this.v = v; this.id = o.id; this.coat = o.coat || 'bay'; this.owned = !!o.owned;
+    this.kind = o.kind || 'horse'; this.color = o.color || 'green'; this.itemId = o.itemId || null; this.spec = MOUNT_SPEC[this.kind] || MOUNT_SPEC.horse;
+    this.camK = this.spec.camK; this.fold = 0; this.big = -1; // (dragons: wings folded back 0..1, a great beat under way 0..1)
     this.pos = new THREE.Vector3(o.x, v.g.world.ground(o.x, o.z), o.z);
     this.home = { x: o.x, z: o.z }; this.roam = o.roam ?? 16;
     this.heading = o.heading ?? Math.random() * PI2; this.spd = 0; this.yawRate = 0;
-    this.radius = .8; this.wade = 1.1; this.climb = 1; this.flying = false; // read by world.walkable
+    this.radius = this.kind === 'dragon' ? 1.3 : .8; this.wade = 1.1; this.climb = 1; this.flying = this.kind === 'dragon'; // read by world.walkable
+    if (this.flying) this.pos.y = this.flyY();
     this.h = null; this.mode = 'idle'; this.modeT = 2 + Math.random() * 8;
     this.rear = 0; this.buck = 0; this.hopY = 0; this.pitch = 0; this.tameT = -1; this.dist = 1e9;
     this.voiceT = 5 + Math.random() * 15; this.delay = 0; this.far = false; this.avoid = 0; this.avoidT = 0;
   }
   get g() { return this.v.g; }
   show(on) {
-    if (on && !this.h) { this.h = makeSteed(this.coat); this.h.root.rotation.order = 'YXZ'; }
+    if (on && !this.h) { this.h = this.kind === 'rooster' ? makeRooster() : this.kind === 'dragon' ? makeDragon(this.color) : makeSteed(this.coat); this.h.root.rotation.order = 'YXZ'; }
     if (!this.h) return;
     if (on && !this.h.root.parent) { this.g.scene.add(this.h.root); this.pose(0, {}); }
     else if (!on && this.h.root.parent) this.h.root.removeFromParent();
@@ -78,24 +111,28 @@ class Horse {
     }
     this.pos.x = nx; this.pos.z = nz;
     w.resolve(this.pos, this.radius);
-    this.pos.y = w.ground(this.pos.x, this.pos.z);
+    this.pos.y = this.flying ? this.flyY() : w.ground(this.pos.x, this.pos.z);
     return Math.min(1, Math.hypot(this.pos.x - ox, this.pos.z - oz) / want);
   }
+  // a dragon keeps DRAGON_HOVER over the land or the sea under it (its claws about twice as high as V hovers with wings)
+  flyY() { const w = this.g.world, x = this.pos.x, z = this.pos.z; return Math.max(w.ground(x, z), w.waterLevel(x, z) ?? -1e9) + DRAGON_HOVER; }
   clear(a, d) {
     const w = this.g.world, x = this.pos.x, z = this.pos.z, sx = Math.sin(a), sz = Math.cos(a);
     return w.walkable(this, x, z, x + sx * d, z + sz * d) && w.walkable(this, x + sx * d, z + sz * d, x + sx * d * 2, z + sz * d * 2);
   }
   // steer toward `want` (null keeps the heading) and approach the target speed with inertia
   drive(dt, want, target, o = {}) {
-    const w = this.g.world, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    const sl = (w.ground(this.pos.x + fx * 2, this.pos.z + fz * 2) - this.pos.y) / 2;
-    if (sl > .12) target *= clamp(1 - (sl - .12) * 1.6, .3, 1);
-    else if (sl < -.3) target *= clamp(1 + (sl + .3) * 1.2, .5, 1);
-    const depth = this.depth = w.depthAt(this.pos.x, this.pos.z);
-    if (depth > .3) target = Math.min(target, lerp(TROT, WALK * .8, clamp((depth - .3) / .7, 0, 1)));
+    const w = this.g.world, fx = Math.sin(this.heading), fz = Math.cos(this.heading), S = this.spec;
+    if (!this.flying) { // (a dragon flies over slopes and water alike)
+      const sl = (w.ground(this.pos.x + fx * 2, this.pos.z + fz * 2) - this.pos.y) / 2;
+      if (sl > .12) target *= clamp(1 - (sl - .12) * 1.6, .3, 1);
+      else if (sl < -.3) target *= clamp(1 + (sl + .3) * 1.2, .5, 1);
+      const depth = this.depth = w.depthAt(this.pos.x, this.pos.z);
+      if (depth > .3) target = Math.min(target, lerp(S.trot, S.walk * .8, clamp((depth - .3) / .7, 0, 1)));
+    } else this.depth = 0;
     if (want != null) {
-      const d = wrap(want - this.heading), maxR = lerp(3.4, 1.6, clamp(this.spd / GALLOP, 0, 1)) * (o.turnK || 1);
-      if (Math.abs(d) > 1.7 && this.spd > TROT) target = Math.min(target, this.spd * .7); // rein in for a hard turn
+      const d = wrap(want - this.heading), maxR = lerp(3.4, 1.6, clamp(this.spd / S.gallop, 0, 1)) * (o.turnK || 1) * (this.fold > .5 ? .55 : 1);
+      if (Math.abs(d) > 1.7 && this.spd > S.trot && !(o.keep)) target = Math.min(target, this.spd * .7); // rein in for a hard turn
       this.yawRate += (clamp(d * 4, -maxR, maxR) - this.yawRate) * Math.min(1, dt * 6);
     } else this.yawRate *= Math.max(0, 1 - dt * 6);
     this.heading = wrap(this.heading + this.yawRate * dt);
@@ -170,6 +207,7 @@ class Horse {
   // place the model and run its gait; o: {mounted, graze, hoofVol}
   pose(dt, o) {
     const h = this.h; if (!h) return;
+    if (this.kind === 'dragon') return this.poseDragon(dt, o);
     const g = this.g, w = g.world, fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     const hF = w.ground(this.pos.x + fx * .9, this.pos.z + fz * .9), hB = w.ground(this.pos.x - fx * .9, this.pos.z - fz * .9);
     const pt = clamp(-Math.atan2(hF - hB, 1.8), -.45, .45) * .85;
@@ -177,17 +215,36 @@ class Horse {
     const bk = this.buck;
     h.root.position.set(this.pos.x, (hF + hB) / 2 + Math.sin(bk) * .85 + this.hopY, this.pos.z);
     h.root.rotation.set(this.pitch + bk, this.heading, 0, 'YXZ');
-    animateSteed(h, dt, {
+    if (this.kind === 'rooster') animateRooster(h, dt, { mps: this.spd, turn: clamp(this.yawRate / 2.5, -1, 1), sprint: !!o.sprint, mounted: !!o.mounted, crow: this.crowT });
+    else animateSteed(h, dt, {
       speed: Math.max(spdParam(this.spd), Math.min(.3, Math.abs(this.yawRate) * .1)), turn: clamp(this.yawRate / 2.5, -1, 1),
       rear: this.rear, graze: o.graze, mounted: !!o.mounted, mps: this.spd,
     });
+    if (this.crowT > 0) this.crowT = Math.max(0, this.crowT - dt / 1.2);
     if (h.strike && o.hoofVol > 0) {
       const s = w.surfaceAt(this.pos.x, this.pos.z);
-      try { audio.hoof(s, gaitName(this.spd), o.hoofVol); } catch (e) { /* audio not ready */ }
+      try { if (this.kind === 'rooster') audio.sfxPlay('step', { surface: s, vol: o.hoofVol * .9 }); else audio.hoof(s, gaitName(this.spd), o.hoofVol); } catch (e) { /* audio not ready */ }
       if (this.spd > 6 && this.dist < 45) {
         _v.set(this.pos.x - fx * .9, this.pos.y + .1, this.pos.z - fz * .9);
         g.fx?.spawn(_v, s === 'water' ? 3 : 1, { colors: s === 'water' ? ['#ffffff', '#cfe8f5'] : s === 'grass' ? ['#9aa86a', '#b8a77a'] : s === 'snow' ? ['#ffffff', '#e8eef5'] : ['#c9b48a', '#a8946a'], speed: s === 'water' ? 2.4 : 1.4, life: .45, gravity: s === 'water' ? 6 : 1.5, size: .16, up: .6 });
       }
+    }
+  }
+  // the dragon: it hovers (its height eases over the land and the sea under it), leans into its speed and banks
+  poseDragon(dt, o) {
+    const h = this.h, g = this.g, want = this.flyY();
+    this.pos.y = dt > 0 ? this.pos.y + (want - this.pos.y) * Math.min(1, dt * 5) : want;
+    if (this.pos.y < want - .35) this.pos.y = want - .35; // never down into a rise
+    h.root.position.copy(this.pos);
+    h.root.rotation.set(0, this.heading, 0, 'YXZ');
+    animateDragon(h, dt, { mps: this.spd, turn: clamp(this.yawRate / 2, -1, 1), fold: this.fold, big: this.big, mounted: !!o.mounted, roar: this.roarT });
+    if (this.roarT > 0) this.roarT = Math.max(0, this.roarT - dt / 1.4);
+    if (h.strike && this.dist < 60) sfx('dragon_flap', clamp(1 - this.dist / 60, .1, 1) * (o.mounted ? .55 : .45));
+    // wind off the wings stirs the ground (or the sea) under a dragon that hangs low
+    if (h.strike && this.dist < 45 && g.fx) {
+      const w = g.world, wet = w.depthAt(this.pos.x, this.pos.z) > .05;
+      _v.set(this.pos.x, Math.max(w.ground(this.pos.x, this.pos.z), w.waterLevel(this.pos.x, this.pos.z) ?? -1e9) + .1, this.pos.z);
+      g.fx.spawn(_v, 6, { colors: wet ? ['#ffffff', '#cfe8f5'] : ['#c9b48a', '#a8946a', '#9aa86a'], speed: 4, life: .5, gravity: 2, size: .1, up: .3, spread: 2.5 });
     }
   }
 }
@@ -204,7 +261,7 @@ export const horsePrice = (lv) => Math.round((700 + lv * 40) / 50) * 50;
 // what a shop lists for a horse of this coat (price: the shop's [{id, n, ...}])
 export const horseOffer = (coat, price) => ({ key: 'h:horse', id: 'horse_' + coat, kind: 'horse', rarity: 'rare', icon: null, price, owned: false,
   name: L(`סוס רכיבה ${COAT_NAME[coat]?.he || ''}`, `A ${COAT_NAME[coat]?.en || ''} riding horse`),
-  desc: L('אוכף, רסן ורגליים טובות. אחרי הקנייה הוא שלך: T כדי לעלות, ו-H קורא לו.', 'Saddle, bridle and sound legs. Once bought it is yours: T to mount, and H calls it.') });
+  desc: L('אוכף, רסן ורגליים טובות. אחרי הקנייה הוא שלך, בחריץ הרכוב בתיק: T כדי לעלות, ו"לקרוא לרכוב" (H) מזמן אותו.', 'Saddle, bridle and sound legs. Once bought it is yours, in the Mount slot of your satchel: T to mount, and "Call mount" (H) brings it.') });
 // a lead rope between two points, hanging as deep as its slack (a chain of short rods re-aimed each frame)
 const ROPE_N = 16, _rd = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _pts = Array.from({ length: ROPE_N + 1 }, () => new THREE.Vector3());
 let ropeGeo = null;
@@ -236,15 +293,18 @@ const _hw = new THREE.Vector3(), _hb = new THREE.Vector3(), _ht = new THREE.Vect
 // ====================================================================== VEHICLES
 export class Vehicles {
   constructor(g, saved) {
-    this.g = g; this.saved = saved || null; this.horses = []; this.boats = []; this.horse = null;
+    this.g = g; this.saved = saved || null; this.horses = []; this.boats = []; this.active = null;
     this.atkT = -1; this.atkCd = 0; this.combo = 0; this.twist = 0; this.hitDone = true;
     this.burstT = 0; this.burstCd = 0; this.holdT = 0; this.galloping = false;
     this.mountT = 1; this.boardT = 1; this.from = new THREE.Vector3(); this.fromQ = new THREE.Quaternion();
     this.shore = null; this.shoreT = 0; this.wakeT = 0; this.loopK = -1; this.blockMsgT = 0; this.inRealm = false; this.restored = !saved;
     this.sales = new Map(); this.saleT = 0; // town traders' horses for sale, by trader
     this.extra = []; this.isleB = null; // boats that wait away from any dock (addBoat), and the island's own (isleBoat)
-    const sh = saved?.horse;
-    if (sh && Number.isFinite(sh.x)) { this.horse = new Horse(this, { id: sh.id || 'mine', coat: sh.coat, x: sh.x, z: sh.z, heading: sh.heading, owned: true, roam: 5 }); this.horses.push(this.horse); }
+    // round 30: the mounts she owns (mounts.js ids) and the one in the Mount slot; a save from before keeps its horse as a horse item
+    this.owned = (Array.isArray(saved?.mounts) ? saved.mounts : []).filter((id) => MOUNTS[id]);
+    this.equipped = saved?.mount && this.owned.includes(saved.mount) ? saved.mount : null;
+    if (!Array.isArray(saved?.mounts) && saved?.horse?.coat) { const id = horseItem(saved.horse.coat); this.owned.push(id); this.equipped = id; }
+    this.helpDue = false; this.combatStart = -99; this.wasInC = false; this.boostT = -1; this.boostCd = 0; this.prevSprint = false;
     try { this.initHerds(); } catch (e) { console.warn('vehicles: herds', e); }
     try { this.initBoats(); } catch (e) { console.warn('vehicles: boats', e); }
     try { this.sea = g.sea = new Sea(g, this); } catch (e) { console.warn('vehicles: sea', e); }
@@ -275,8 +335,10 @@ export class Vehicles {
     }
     return null;
   }
+  // the summoned mount (null when none is out); `horse` kept for old callers
+  get horse() { return this.active; }
   initHerds() {
-    const P = T.PLACES, g = this.g, mine = this.horse?.id;
+    const P = T.PLACES, g = this.g, mine = null;
     const herds = [];
     if (P.temple && P.heroes) herds.push({ id: 'road', at: this.openSpot((P.temple.x + P.heroes.x) / 2, (P.temple.z + P.heroes.z) / 2, { road: [10, 45] }) || this.openSpot((P.temple.x + P.heroes.x) / 2, (P.temple.z + P.heroes.z) / 2), coats: ['bay', 'grey', 'chestnut'] });
     if (P.larisa) herds.push({ id: 'larisa', at: this.openSpot(P.larisa.x, P.larisa.z, { r0: (P.larisa.r || 60) + 30 }), coats: ['white', 'black', 'dapple', 'bay'] });
@@ -383,12 +445,16 @@ export class Vehicles {
       if (on) g.mapPins.set('isleBoat', { x: B.pos.x, z: B.pos.z, kind: 'boat', name: t(L('הסירה שלך', 'Your boat')) }); else g.mapPins.delete('isleBoat');
     }
     try { this.sea?.update(dt); } catch (e) { console.warn('sea', e); this.seaErr = (this.seaErr || 0) + 1; if (this.seaErr > 3) this.sea = null; } // the sea must never stop the game
+    this.trackCombat();
+    if (this.helpDue) this.showHelp();
     const realm = !!g.world.realm;
     if (realm !== this.inRealm) {
       this.inRealm = realm;
       if (realm) { for (const hs of this.horses) hs.show(false); for (const b of this.boats) this.showBoat(b, false); }
     }
-    if (realm) { if (p.mounted) this.dismount(true); if (p.boat) this.leaveBoat(true); this.setLoops(0); return; }
+    if (realm) { if (p.mounted) this.dismount(true); if (p.boat) this.leaveBoat(true); if (this.active) this.vanish(this.active, true); this.setLoops(0); return; }
+    // a summoned mount left standing far behind goes home on its own (she can call it again)
+    if (this.active && this.active !== p.mounted && Math.hypot(this.active.pos.x - p.pos.x, this.active.pos.z - p.pos.z) > 200) this.vanish(this.active, true);
     if (!this.docksFromPoi && g.docks?.length && !p.boat) this.initBoats(); // poi filled the docks after us
     if (!this.restored) this.restore();
     const px = p.pos.x, pz = p.pos.z;
@@ -400,12 +466,13 @@ export class Vehicles {
       hs.rear += (0 - hs.rear) * Math.min(1, dt * 3); hs.buck = 0; hs.hopY = 0;
       hs.think(dt);
       if (!hs.shown) continue;
+      if (hs.flying) hs.fold *= Math.max(0, 1 - dt * 4);
       hs.pose(dt, { graze: hs.mode === 'come' || hs.spd > .1 ? false : undefined, hoofVol: d < 30 ? (1 - d / 30) * .8 : 0 });
       this.voice(hs, dt, d);
-      if (!p.mounted && !p.boat && d < 3) { // she can't walk through a horse
-        const m = .45 + (p.radius || .4), ad = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, .8);
+      if (!p.mounted && !p.boat && d < (hs.flying ? 5 : 3)) { // she can't walk through a horse (or a dragon)
+        const m = .45 + (p.radius || .4) + (hs.flying ? .5 : 0), ad = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 2 : .8);
         if (ad < m) {
-          const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), s = clamp((px - hs.pos.x) * fx + (pz - hs.pos.z) * fz, -.8, .8);
+          const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hl = hs.flying ? 2 : .8, s = clamp((px - hs.pos.x) * fx + (pz - hs.pos.z) * fz, -hl, hl);
           let nx = px - (hs.pos.x + fx * s), nz = pz - (hs.pos.z + fz * s); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
           p.moveBy(nx * (m - ad), nz * (m - ad));
         }
@@ -427,15 +494,23 @@ export class Vehicles {
   // saved while riding or sailing: put her back on
   restore() {
     this.restored = true;
-    const p = this.g.player, s = this.saved; if (!s || p.dead) return;
-    if (s.riding && this.horse && Math.hypot(this.horse.pos.x - p.pos.x, this.horse.pos.z - p.pos.z) < 10) { this.horse.show(true); this.mount(this.horse, true); }
+    const p = this.g.player, s = this.saved;
+    if (this.owned.length) this.grantSkill(); // (a save from before round 30 with a horse: the skill, and its note, now)
+    if (!s || p.dead) return;
+    if (s.riding && this.equipped && !this.g.world.realm) { const hs = this.spawnMount(this.equipped, p.pos.x, p.pos.z, p.facing); if (hs) this.mount(hs, true); }
     else if (s.aboard) { const b = this.boats.find((x) => x.id === s.aboard); if (b && Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z) < 10) this.board(b, true); }
   }
   voice(hs, dt, d) {
     if (d > 32) return;
     hs.voiceT -= dt; if (hs.voiceT > 0) return;
     hs.voiceT = 8 + Math.random() * 20;
-    sfx(Math.random() < .7 ? 'snort' : 'neigh', (1 - d / 32) * (hs.owned ? .9 : .6));
+    this.call(hs, Math.random() < .7 ? 'low' : 'loud', (1 - d / 32) * (hs.owned ? .9 : .6));
+  }
+  // a mount's voice: a horse snorts and neighs, the rooster clucks and crows, a dragon rumbles and roars
+  call(hs, kind, vol = 1) {
+    if (hs.kind === 'rooster') { if (kind === 'loud') { hs.crowT = 1; sfx('rooster_crow', vol); } else sfx('rooster_cluck', vol * .8); }
+    else if (hs.kind === 'dragon') { if (kind === 'loud') { hs.roarT = 1; sfx('boss_roar', vol * .55); } else sfx('dragon_growl', vol * .6); }
+    else sfx(kind === 'loud' ? 'neigh' : 'snort', vol);
   }
   setLoops(k) {
     if (Math.abs(k - this.loopK) < .02) return;
@@ -471,43 +546,38 @@ export class Vehicles {
 
   // ------------------------------------------------------------ riding
   ride(dt, ctl) {
-    const g = this.g, p = g.player, hs = p.mounted;
+    const g = this.g, p = g.player, hs = p.mounted, S = hs.spec, dragon = hs.kind === 'dragon';
     hs.show(true); hs.dist = 0;
-    this.atkCd -= dt; this.burstCd -= dt; this.burstT -= dt;
+    this.atkCd -= dt; this.burstCd -= dt; this.burstT -= dt; this.boostCd -= dt;
     hs.rear += (0 - hs.rear) * Math.min(1, dt * 3); hs.buck = 0; hs.hopY = 0;
+    let sprint = false;
     if (hs.tameT >= 0) this.tame(dt, hs);
     else {
       const mv = ctl?.move, mag = mv ? Math.min(1, Math.hypot(mv.x, mv.y)) : 0;
       let want = null, target = 0;
+      if (dragon && this.dragonBoost(dt, hs, ctl)) return; // (a ram sent the dragon off)
       if (mag > .15 && this.mountT >= 1) {
         want = Math.atan2(mv.x, mv.y);
         this.holdT = mag > .6 ? this.holdT + dt : 0;
-        target = mag < .4 ? WALK : mag < .6 ? TROT : this.holdT > 2.4 ? GALLOP : this.holdT > 1.1 ? CANTER : TROT;
-        if (ctl.dodge && this.burstCd <= 0) {
-          this.burstT = 1.2; this.burstCd = 3; this.holdT = Math.max(this.holdT, 2.4); sfx('snort', 1);
+        target = mag < .4 ? S.walk : mag < .6 ? S.trot : this.holdT > 2.4 ? S.gallop : this.holdT > 1.1 ? S.canter : S.trot;
+        if (!dragon && ctl.dodge && this.burstCd <= 0) {
+          this.burstT = 1.2; this.burstCd = 3; this.holdT = Math.max(this.holdT, 2.4); this.call(hs, 'low', 1);
           g.onPlayerDodge?.({ x: Math.sin(hs.heading), z: Math.cos(hs.heading) });
         }
-        if (this.burstT > 0 || ctl.sprint) target = SPRINT; // Shift: flat-out gallop
+        if (!dragon && (this.burstT > 0 || ctl.sprint)) { target = S.sprint; sprint = true; } // Shift: flat-out gallop (the rooster flaps along)
       } else this.holdT = 0;
-      const k = g.cheatSpeed || 1; hs.drive(dt, want, target * k, { acc: this.burstT > 0 ? 9 : 4.5, k });
-      // the horse speaks up now and then, and when it breaks into a gallop
-      const gal = hs.spd > 11;
-      if (gal && !this.galloping && Math.random() < .35) sfx('neigh', .7);
+      if (dragon && this.boostT >= 0) { target = this.boostT < .3 ? Math.max(hs.spd, S.gallop * .6) : S.sprint; if (want == null) want = hs.heading; } // the dive goes on ahead even with the stick let go
+      const k = g.cheatSpeed || 1; hs.drive(dt, want, target * k, { acc: this.burstT > 0 ? 9 : dragon && this.boostT >= .3 ? 22 : 4.5, k, keep: dragon && this.boostT >= 0 });
+      // the mount speaks up now and then, and when it breaks into a gallop
+      const gal = hs.spd > S.gallop * .78;
+      if (gal && !this.galloping && Math.random() < .35) this.call(hs, 'loud', .7);
       this.galloping = gal;
       hs.voiceT -= dt * (gal ? 1.6 : 1);
-      if (hs.voiceT < 0) { hs.voiceT = 10 + Math.random() * 18; sfx(gal || Math.random() < .75 ? 'snort' : 'neigh', .7); }
+      if (hs.voiceT < 0) { hs.voiceT = 10 + Math.random() * 18; this.call(hs, gal || Math.random() < .75 ? 'low' : 'loud', .7); }
     }
     p.pos.copy(hs.pos); p.facing = hs.heading;
-    // mounted slash to the side
     // no fighting from the saddle: a swing asks V to get down first
-    if (ctl?.attack && hs.tameT < 0 && this.mountT >= 1 && this.atkCd <= 0) { this.atkCd = 4; this.g.S?.toast?.(L('אי אפשר להילחם על הסוס. רדי ממנו עם T.', "You can't fight on horseback. Press T to get down."), 2600); }
-    if (false) {
-      this.atkT = 0; this.hitDone = false; this.combo = (this.combo + 1) % 2; this.atkCd = .55;
-      const e = g.nearestEnemy?.(p.pos, 5.5); this.target = e;
-      this.aim = e ? angTo(p.pos.x, p.pos.z, e.pos.x, e.pos.z) : hs.heading + (this.combo ? .7 : -.7);
-      this.twist = clamp(wrap(this.aim - hs.heading), -1.1, 1.1);
-      sfx(p.style?.sfx?.[0] || 'swing', 1);
-    }
+    if (ctl?.attack && hs.tameT < 0 && this.mountT >= 1 && this.atkCd <= 0) { this.atkCd = 4; this.g.S?.toast?.(L('אי אפשר להילחם מהאוכף. רדי עם T, או שלחי את הרכוב בכישור שלו.', "You can't fight from the saddle. Get down with T, or send your mount off with its skill."), 2600); }
     if (this.atkT >= 0) {
       this.atkT += dt / .42;
       if (!this.hitDone && this.atkT >= .4) {
@@ -517,8 +587,48 @@ export class Vehicles {
       }
       if (this.atkT >= 1) this.atkT = -1;
     }
-    hs.pose(dt, { mounted: true, graze: false, hoofVol: 1 });
+    if (!p.mounted) return; // (the dragon's ram sent it off)
+    hs.pose(dt, { mounted: true, graze: false, hoofVol: 1, sprint });
     this.seatRider(dt, hs);
+  }
+  // the dragon's Shift: one great wingbeat (.3 s), then the wings fold back along its body and it dives ahead at speed for as
+  // long as Shift is held (at least a second); a monster in its path takes a heavy blow, and the dragon flies off (callMount)
+  dragonBoost(dt, hs, ctl) {
+    const g = this.g, p = g.player, held = !!ctl?.sprint, edge = held && !this.prevSprint;
+    this.prevSprint = held;
+    if (this.boostT < 0) {
+      hs.fold += (0 - hs.fold) * Math.min(1, dt * 4); hs.big = -1;
+      if (edge && this.boostCd <= 0 && this.mountT >= 1) { this.boostT = 0; this.call(hs, 'loud', .5); sfx('dragon_flap', 1.2); g.shake?.(.15); }
+      return;
+    }
+    this.boostT += dt;
+    const bt = this.boostT;
+    hs.big = bt < .45 ? bt / .45 : -1;
+    hs.fold = bt < .3 ? 0 : Math.min(1, (bt - .3) / .25);
+    if (bt > .3 && bt - dt <= .3) { sfx('dash_start', 1); g.fx?.spawn(_v.set(hs.pos.x, hs.pos.y + 2, hs.pos.z), 18, { colors: ['#ffffff', '#e8f0ff'], speed: 9, life: .4, gravity: 0, size: .1, spread: 3 }); }
+    // a wake of wind behind the dive
+    if (bt > .4 && Math.random() < .6) g.fx?.spawn(_v.set(hs.pos.x - Math.sin(hs.heading) * 6 + (Math.random() - .5) * 3, hs.pos.y + 1.5 + Math.random() * 1.5, hs.pos.z - Math.cos(hs.heading) * 6 + (Math.random() - .5) * 3), 1, { colors: ['#ffffff', '#dfe8f0'], speed: 1, life: .3, gravity: 0, size: .08 });
+    // the ram: anything alive just ahead of the head, or under the body, once the wings are back
+    if (bt > .35 && hs.spd > 12) {
+      const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hit = [];
+      for (const e of g.enemies || []) {
+        if (e.dead || e.hidden || e.state === 'spawn' || e.noAim) continue;
+        const dx = e.pos.x - hs.pos.x, dz = e.pos.z - hs.pos.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+        if (along > -2.5 && along < 6.5 && side < 2.6 + (e.radius || .5) && Math.abs((e.pos.y || 0) - hs.pos.y) < 6) hit.push(e);
+      }
+      if (hit.length) { this.ram(hs, hit); return true; }
+    }
+    if (bt > 1.1 && !held) { this.boostT = -1; this.boostCd = .8; hs.big = -1; }
+  }
+  ram(hs, hit) {
+    const g = this.g, at = _o.set(hs.pos.x + Math.sin(hs.heading) * 3, hs.pos.y + .5, hs.pos.z + Math.cos(hs.heading) * 3);
+    for (const e of hit) g.hitEnemy?.(e, 10, true, { x: hs.pos.x, y: hs.pos.y, z: hs.pos.z }, { knock: 4, stun: 1.2, snd: 'crush' });
+    g.shake?.(.7); g.hitstop?.(.12); g.flash?.(.12, '#fff0d0');
+    g.fx?.spawn(at, 40, { colors: ['#ffffff', '#ffd8a0', '#c9b48a', '#8a7058'], speed: 10, life: .8, gravity: 8, size: .14, spread: 2 });
+    g.skillFx?.ring?.(at, { r0: .5, r1: 6, color: '#ffffff', life: .5, opacity: .7 });
+    sfx('hit_crush', 1); this.call(hs, 'loud', .7);
+    this.boostT = -1; this.boostCd = 1; hs.big = -1;
+    this.dismiss(true);
   }
   tame(dt, hs) {
     const g = this.g, t0 = hs.tameT; hs.tameT += dt; const tt = hs.tameT;
@@ -534,12 +644,13 @@ export class Vehicles {
     } else hs.yawRate *= Math.max(0, 1 - dt * 6);
     if (tt > 3.3) {
       hs.tameT = -1; hs.mode = 'ridden';
-      const old = this.horse;
-      hs.owned = true; this.horse = hs;
-      if (old && old !== hs) { old.owned = false; old.home = { x: old.pos.x, z: old.pos.z }; old.roam = 16; old.mode = 'idle'; say(g, TXV.swapped, 3500); }
-      else say(g, TXV.tamed, 3500);
+      // round 30: a tamed horse is a horse item of its coat, put in the Mount slot; this one is her summoned mount now
+      const old = this.active; if (old && old !== hs) this.vanish(old, true);
+      hs.owned = true; hs.itemId = horseItem(hs.coat); this.active = hs;
+      say(g, TXV.tamed, 3500);
       g.flags.vehHorse = hs.coat;
-      sfx('neigh', 1); g.autosave?.();
+      sfx('neigh', 1);
+      this.giveMount(hs.itemId, { equip: true, quiet: true });
     }
   }
   seatRider(dt, hs) {
@@ -560,6 +671,7 @@ export class Vehicles {
   }
   mount(hs, quiet) {
     const p = this.g.player; if (!p || p.mounted || p.boat || p.dead) return;
+    if (!hs.owned && this.combatBlocked()) { say(this.g, TXM.combat, 2500); return; } // (taming a wild horse mid-fight: no)
     hs.show(true);
     this.from.copy(p.rig.root.position); this.fromQ.copy(p.rig.root.quaternion); this.mountT = quiet ? 1 : 0;
     p.mounted = hs; p.atk = -1; p.roll = -1; p.block = false; p.anim.moving = false;
@@ -585,22 +697,148 @@ export class Vehicles {
     p.pos.set(spot.x, 0, spot.z); w.resolve(p.pos, p.radius || .4); p.pos.y = w.ground(p.pos.x, p.pos.z);
     p.facing = h;
     const A = p.anim; A.ride = false; A.rideBob = 0; A.attackT = -1; A.moving = false; A.stagger = 0;
-    this.atkT = -1; this.mountT = 1;
+    this.atkT = -1; this.mountT = 1; this.boostT = -1; hs.fold = 0; hs.big = -1;
     p.rig.root.quaternion.identity(); p.hop = 0; p.sync();
     if (!force && !quiet) sfx('dismount', 1);
+    if (force && hs === this.active) this.vanish(hs, true); // (a teleport, a fall, a scene: the summoned mount goes; she can call it again)
   }
-  whistle() {
-    const g = this.g, p = g.player; if (!p || p.mounted) return;
-    if (g.world.realm || p.boat) { say(g, TX.whistleFar, 2500); return; }
-    const hs = this.horse; if (!hs) { say(g, TX.noHorse, 2500); return; }
-    sfx('whistle', 1);
-    const d = Math.hypot(hs.pos.x - p.pos.x, hs.pos.z - p.pos.z);
-    if (d < 6) { hs.heading = angTo(hs.pos.x, hs.pos.z, p.pos.x, p.pos.z); setTimeout(() => sfx('neigh', .8), 500); return; }
-    hs.mode = 'come'; hs.far = d >= 400; hs.delay = hs.far ? 2.5 : .6; hs.avoidT = 0; hs.progT = 0; hs.lastD = d;
-    if (!hs.far) setTimeout(() => sfx('neigh', clamp(1 - d / 400, .25, .8)), 700);
+  // round 30: the old whistle (H) is the Call mount skill now
+  whistle() { return this.callMount(); }
+  // ------------------------------------------------------------ mounts as items (mounts.js)
+  // is her own summoning barred? In a fight, once she has struck a blow (round 30, Roy). WORLD's g.inCombat (a flag, or a
+  // function) and g.hasAttacked are used when present; else her last blow (main.js g.fightAt) inside this fight counts.
+  inFight() { const g = this.g; return typeof g.inCombat === 'function' ? !!g.inCombat() : !!g.inCombat; }
+  trackCombat() {
+    const g = this.g, inC = this.inFight();
+    if (inC && !this.wasInC) this.combatStart = g.time;
+    this.wasInC = inC;
+  }
+  combatBlocked() {
+    const g = this.g; if (!this.inFight()) return false;
+    if (typeof g.hasAttacked === 'function') return !!g.hasAttacked();
+    if (typeof g.hasAttacked === 'boolean') return g.hasAttacked;
+    return (g.fightAt ?? -99) >= this.combatStart - 1.5;
+  }
+  // the skill / H: summon the equipped mount and ride it; riding, send it away
+  callMount() {
+    const g = this.g, p = g.player; if (!p || p.dead || g.cutscene) return false;
+    if (p.mounted) { if (p.mounted.tameT >= 0 || this.mountT < 1) return false; this.dismiss(); return true; }
+    if (g.world.realm || p.boat) { say(g, TXM.notHere, 2500); return false; }
+    if (!this.owned.length) { say(g, TXM.none, 2500); return false; }
+    if (!this.equipped) { say(g, TXM.noneEquipped, 3500); return false; }
+    if (this.combatBlocked()) { say(g, TXM.combat, 2500); return false; }
+    if (p.busy?.() || p.drag) return false;
+    const M = MOUNTS[this.equipped];
+    if (M.kind !== 'dragon' && (p.swimming || g.world.depthAt(p.pos.x, p.pos.z) > .9)) { say(g, TXM.tooDeep, 2500); return false; }
+    let hs = this.active;
+    if (hs && (hs.itemId !== this.equipped || hs.tameT >= 0)) { this.vanish(hs, true); hs = null; }
+    if (hs) { hs.pos.set(p.pos.x, 0, p.pos.z); hs.pos.y = hs.flying ? hs.flyY() : g.world.ground(p.pos.x, p.pos.z); hs.heading = p.facing; hs.spd = 0; hs.show(true); }
+    else hs = this.spawnMount(this.equipped, p.pos.x, p.pos.z, p.facing);
+    if (!hs) return false;
+    this.puff(hs, true);
+    hs.pose(0, {});
+    this.mount(hs);
+    if (g.hero?.cds) g.hero.cds[MOUNT_SKILL] = SKILLS_CD;
+    this.call(hs, 'loud', .8);
+    return true;
+  }
+  // a mount of this item, out in the world beside her (not ridden yet)
+  spawnMount(id, x, z, heading) {
+    const M = MOUNTS[id]; if (!M) return null;
+    if (this.active) this.vanish(this.active, true);
+    const hs = new Horse(this, { id: 'summon_' + id, kind: M.kind, coat: M.coat, color: M.color, itemId: id, x, z, heading, owned: true, roam: 3 });
+    hs.mode = 'idle'; hs.modeT = 8; hs.tameT = -1;
+    this.horses.push(hs); this.active = hs; hs.show(true); hs.pose(0, {});
+    return hs;
+  }
+  // send the ridden (or standing) mount away: she gets down, it vanishes in a swirl
+  dismiss(quiet) {
+    const p = this.g.player, hs = p?.mounted || this.active; if (!hs) return;
+    if (p.mounted === hs) this.dismount(false, true);
+    this.vanish(hs, quiet);
+    if (this.g.hero?.cds) this.g.hero.cds[MOUNT_SKILL] = SKILLS_CD;
+  }
+  vanish(hs, quiet) {
+    if (!hs) return;
+    if (this.g.player?.mounted === hs) { this.g.player.mounted = null; const A = this.g.player.anim; A.ride = false; this.g.player.rig.root.quaternion.identity(); }
+    if (hs.shown && !quiet) this.puff(hs, false);
+    else if (hs.shown) this.puff(hs, false, true);
+    hs.show(false);
+    const i = this.horses.indexOf(hs); if (i >= 0) this.horses.splice(i, 1);
+    if (this.active === hs) this.active = null;
+  }
+  // the swirl of a summoning (or a sending off): motes in the mount's colours rising round it
+  puff(hs, coming, silent) {
+    const g = this.g, M = MOUNTS[hs.itemId] || {}, big = hs.kind === 'dragon' ? 2.2 : 1;
+    const cols = hs.kind === 'dragon' ? ['#ffffff', '#ffe8a0', DRAGON_TINT[M.color] || '#ffd84a'] : hs.kind === 'rooster' ? ['#ffffff', '#ffd27a', '#e0241c'] : ['#ffffff', '#ffe8a0', '#c8b48a'];
+    g.fx?.spawn(_v.set(hs.pos.x, hs.pos.y + 1 * big, hs.pos.z), Math.round(14 * big), { colors: cols, speed: 2.6 * big, life: .55, gravity: -1.5, size: .08 * big, spread: 1.2 * big, up: .6 });
+    g.skillFx?.ring?.(_v.set(hs.pos.x, hs.pos.y + .1, hs.pos.z), { r0: .3, r1: 2.6 * big, color: '#fff2c8', life: .5, opacity: .7 });
+    if (!silent) sfx(coming ? 'mount_summon' : 'mount_dismiss', .9);
+  }
+  // the satchel: a mount found, bought or tamed. o: {equip, quiet}. The first one brings the skill and its note.
+  giveMount(id, o = {}) {
+    const g = this.g, M = MOUNTS[id]; if (!M) return false;
+    const fresh = !this.owned.includes(id);
+    if (fresh) this.owned.push(id);
+    if (o.equip || !this.equipped) this.equipped = id;
+    if (fresh && !o.quiet) {
+      iconFor(id).then((icon) => g.ui?.itemGet?.({ name: M.name, icon, rarity: M.rarity, id })).catch(() => g.ui?.itemGet?.({ name: M.name, rarity: M.rarity, id }));
+      sfx('levelup', .8);
+    }
+    this.grantSkill();
+    g.syncHud?.(true); g.autosave?.();
+    return fresh;
+  }
+  grantSkill() {
+    const g = this.g, H = g.hero; if (!H) return;
+    if (!H.skills.includes(MOUNT_SKILL)) H.skills.push(MOUNT_SKILL); // (not seated on a place of its own: it rides on H; bindable in the satchel)
+    if (!g.flags?.mountHelp) this.helpDue = true;
+  }
+  // the note on how to call a mount, once, when the game is free to show it
+  showHelp() {
+    const g = this.g, U = g.ui, p = g.player;
+    if (!U?.overlay || g.state !== 'play' || g.cutscene || g.paused || p?.dead || U.invOpen || U.mapOpen || U.questOpen || U.talking || U.modal || document.querySelector('.overlay')) return;
+    this.helpDue = false; g.flags.mountHelp = 1;
+    const key = keyName(g);
+    const was = g.paused; g.paused = true;
+    const o = U.overlay('mounthelp', `<h2>${t(TXM.helpTitle)}</h2><p>${t(TXM.helpBody(key))}</p><button class="slab" data-a="go">${t(TXM.helpOk)}</button>`);
+    const go = () => { U.closeOverlay('mounthelp'); g.paused = was; sfx('ui', 1); g.autosave?.(); };
+    o.querySelector('[data-a=go]').onclick = go;
+    setTimeout(() => o.querySelector('button')?.focus(), 30);
+  }
+  equipMount(id) {
+    if (id && !this.owned.includes(id)) return false;
+    this.equipped = id || null;
+    const p = this.g.player;
+    if (this.active && this.active.itemId !== this.equipped && p?.mounted !== this.active) this.vanish(this.active); // (the ridden one stays until she sends it off)
+    this.g.autosave?.();
+    return true;
+  }
+  // the satchel's Mount slot (main.js invData): owned mounts as gear-like records
+  mountList() {
+    return this.owned.map((id) => { const M = MOUNTS[id]; return { ...M, id, slot: 'mount', icon: iconFor(id), equipped: this.equipped === id, locked: false, copies: 1, minLevel: 0 }; });
+  }
+  // MAX (cheats.js): every mount
+  giveAllMounts() {
+    for (const id of Object.keys(MOUNTS)) if (!this.owned.includes(id)) this.owned.push(id);
+    if (!this.equipped) this.equipped = 'mount_dragon_red';
+    this.grantSkill();
+  }
+  // a boss falls: a very small chance it leaves a rare mount (round 30: the rooster ~1 in 80, a dragon ~1 in 170)
+  bossLoot(e) {
+    if (!e || e.story && !e.boss) return null;
+    const left = RARE_MOUNTS.filter((id) => !this.owned.includes(id)); if (!left.length) return null;
+    const u = Math.random();
+    let id = null;
+    if (u < .006) id = left.filter((x) => x !== 'mount_rooster')[Math.floor(Math.random() * 4)] || null;
+    else if (u < .006 + .0125 && left.includes('mount_rooster')) id = 'mount_rooster';
+    if (!id) return null;
+    this.giveMount(id);
+    say(this.g, TXM.found(MOUNTS[id].name), 6000);
+    return id;
   }
   horseMarker() {
-    const hs = this.horse; if (!hs || this.g.world.realm) return null;
+    const hs = this.active, p = this.g.player; if (!hs || hs === p?.mounted || this.g.world.realm) return null;
     return { id: 'horse', x: hs.pos.x, z: hs.pos.z, name: t(TXV.yourHorse) };
   }
 
@@ -618,7 +856,7 @@ export class Vehicles {
     let best = null, bd = r;
     for (const hs of this.horses) {
       if (!hs.shown || hs.spd > 3 || hs.dist > 6) continue;
-      const d = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, .8);
+      const d = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 2 : .8) - (hs.flying ? 1 : 0);
       if (d < bd) { bd = d; best = hs; }
     }
     return best;
@@ -750,11 +988,11 @@ export class Vehicles {
       const hs = p.mounted; if (hs.tameT >= 0 || this.mountT < 1) return null;
       const b = hs.spd < 3 ? this.nearBoat(p.pos.x, p.pos.z, 3.4) : null;
       if (b) return { label: TX.board, use: () => this.board(b) };
-      return this._pDis ||= { label: TX.dismount, use: () => this.dismount() };
+      return this._pDis ||= { label: TXV.getDown, use: () => this.dismount() };
     }
     if (p.busy?.()) return null;
     const hs = this.nearHorse(p.pos.x, p.pos.z, 2.2);
-    if (hs) return { label: TX.mount, use: () => this.mount(hs) };
+    if (hs) return { label: hs.owned ? TXV.ride : TX.mount, use: () => this.mount(hs) };
     const ob = this.sea?.overboard; // in the water beside her own boat (a shark threw her out): a wider reach, its own words
     const b = ob && ob.model?.root.parent && axisDist(p.pos.x, p.pos.z, ob.pos.x, ob.pos.z, ob.heading, 2.1) < 3.8 ? ob : this.nearBoat(p.pos.x, p.pos.z, 2.8);
     if (b) return { label: this.sea?.climbLabel(b) || b.label || TX.board, use: () => this.board(b) };
@@ -849,23 +1087,26 @@ export class Vehicles {
     return this.adopt(hs, id);
   }
   // a horse that is hers from now on (bought here or from the wandering merchant): no taming
+  // round 30: it is a horse item of its coat (equipped), and this one stands here as her summoned mount
   adopt(hs, id) {
-    const g = this.g, old = this.horse;
+    const g = this.g, old = this.active;
+    if (old && old !== hs && old !== g.player?.mounted) this.vanish(old, true);
     hs.id = id || hs.id; hs.owned = true; hs.mode = 'idle'; hs.modeT = 6; hs.home = { x: hs.pos.x, z: hs.pos.z }; hs.roam = 3; hs.spd = 0;
+    hs.itemId = horseItem(hs.coat);
     if (!this.horses.includes(hs)) this.horses.push(hs);
-    this.horse = hs;
-    if (old && old !== hs) { old.owned = false; old.home = { x: old.pos.x, z: old.pos.z }; old.roam = 16; old.mode = 'idle'; say(g, TXV.boughtSwap, 3500); }
-    else say(g, TXV.bought, 4000);
+    if (!(old && old === g.player?.mounted)) this.active = hs;
+    say(g, TXV.bought, 4000);
     g.flags.vehHorse = hs.coat;
-    sfx('neigh', 1); g.autosave?.();
+    sfx('neigh', 1);
+    this.giveMount(hs.itemId, { equip: true, quiet: true });
     return hs;
   }
 
   // ------------------------------------------------------------ save
   state() {
-    const hs = this.horse, p = this.g.player, r1 = (x) => Math.round(x * 10) / 10;
+    const hs = this.active, p = this.g.player, r1 = (x) => Math.round(x * 10) / 10;
     return {
-      horse: hs ? { id: hs.id, coat: hs.coat, x: r1(hs.pos.x), z: r1(hs.pos.z), heading: r1(hs.heading) } : null,
+      mounts: [...this.owned], mount: this.equipped, horse: null, // round 30: mounts are items (the summoned one is not kept)
       riding: !!(p?.mounted && p.mounted === hs),
       aboard: p?.boat?.id || this.sea?.overboard?.id || null, // (thrown out by a shark: a reload puts her back in it)
       boats: this.boats.filter((b) => Math.hypot(b.pos.x - b.home.x, b.pos.z - b.home.z) > 2 || Math.abs(wrap(b.heading - b.home.heading)) > .2)

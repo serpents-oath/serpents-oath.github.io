@@ -2594,7 +2594,7 @@ function iconRig() {
 }
 const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _q = new THREE.Quaternion();
 // fit `obj` (already rotated) into the icon; vertices with obj-local z < crop are ignored (long hafts run off the corner)
-function renderIcon(obj, crop = -Infinity, margin = 1.06) {
+export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
   const I = iconRig();
   const content = new THREE.Group(); content.add(obj); I.holder.add(content);
   I.scene.updateMatrixWorld(true);
@@ -2801,6 +2801,8 @@ const SKILL_DRAW = {
   },
 };
 Object.assign(SKILL_DRAW, BOOK_DRAW); // icons of the skill book (skillbook.js)
+export const addSkillDraw = (id, fn) => { SKILL_DRAW[id] = fn; }; // round 30: a skill painted by another module (mounts.js)
+export const EXTRA_ICONS = {}; // round 30: id -> () => data URL, for things that are not weapons, gear or items (mounts.js)
 function skillIcon(id) {
   const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);
   const bg = new Px(), fg = new Px();
@@ -2842,6 +2844,7 @@ function fallbackIcon(id) {
 }
 function makeIcon(id) {
   try {
+    if (EXTRA_ICONS[id]) return EXTRA_ICONS[id]();
     if (SKILLS[id]) return skillIcon(id);
     if (WEAPONS[id]) return weaponIcon(id);
     if (ITEMS[id]) return itemIcon(id);

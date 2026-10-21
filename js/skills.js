@@ -94,6 +94,7 @@ const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 // ---------------------------------------------------------------------------------------------
 export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
+  if (s?.mount) return !!g.vehicles?.callMount?.(); // round 30: Call mount (mounts.js) summons or sends off, riding or not (vehicles.js)
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
   if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // round 23: H, so a skill that needs a shield asks for a worn one (weapons.js hasShield)

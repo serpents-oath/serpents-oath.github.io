@@ -1691,6 +1691,7 @@ const SFX = {
   } },
 };
 export const SFX_NAMES = ['step', ...Object.keys(SFX)];
+export const addSfx = (name, def) => { SFX[name] = def; }; // round 30: sounds defined by other modules (mounts.js)
 // round 22: the doors audio.door(kind, open) knows, and other names for them
 export const DOOR_KINDS = ['house', 'temple', 'gate', 'stone', 'bars', 'iron', 'cave', 'lock', 'cart'];
 export const DOOR_ALIAS = { wood: 'house', wooden: 'house', home: 'house', inn: 'house', shop: 'house', bronze: 'temple', shrine: 'temple', palace: 'temple', fort: 'gate', town: 'gate',

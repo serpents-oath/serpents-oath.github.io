@@ -31,6 +31,7 @@ function giveAll(g) {
   for (const id of Object.keys(WEAPONS)) H.addWeapon(id);
   for (const id of Object.keys(GEAR)) H.addGear(id);
   for (const id of Object.keys(SKILLS)) H.learn(id);
+  g.vehicles?.giveAllMounts?.(); // round 30: every mount (the horse coats, the rooster, the four dragons)
   if (H.level < MAX_CHEAT_LEVEL) { H.level = MAX_CHEAT_LEVEL; H.exp = 0; g.ui?.levelUp?.(H.level); }
   const st = H.stats; H.hp = st.maxHp; H.mp = st.maxMp;
   g.quests?.refreshMarks?.(); // the grey ? marks turn yellow: every quest is in reach now

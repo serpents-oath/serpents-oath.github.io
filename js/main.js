@@ -35,6 +35,7 @@ import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
+import { MOUNTS, MOUNT_SKILL } from './mounts.js';
 import { Portals } from './portals.js';
 import { registerBosses } from './boss.js';
 import { registerUnderfoes } from './underfoes.js';
@@ -277,7 +278,7 @@ g.onEnemyKilled = (e) => {
     rareDrop(e);
   }
   if (e.drop) for (const [id, n] of e.drop) g.dropLoot(id, n, e.pos.x, e.pos.z, true); // a boss's own spoils
-  { const bk = bossKind(e); if (bk) for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } } // round 28: Epic / Legendary (drops.js)
+  { const bk = bossKind(e); if (bk) { for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } g.vehicles?.bossLoot?.(e); } } // round 28: Epic / Legendary (drops.js); round 30: a rare mount, now and then
   g.quests?.onKill(e);
   g.spawner?.onKilled(e);
   e.onDeath?.(e);
@@ -424,7 +425,7 @@ function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.
 g.snapCam = snapCam;
 function cameraInput(dt) {
   if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // the default view is as far out as it goes
-  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
+  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
 }
@@ -818,7 +819,7 @@ function loop() {
         sprint: held('sprint') || input.sprintHeld, attackHeld: input.attackHeld, attackCancel: consume('attackCancel') };
       if (p.rig.unarmed) { ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.dodge = false; } // the opening, before she dresses for the road: no fighting, no rolling
       if (g.townPeace) { if (ctl.attack) peaceHint(); ctl.attack = false; ctl.attackHeld = false; ctl.block = false; ctl.attackCancel = true; } // no swing, wind-up or guard in town
-      for (let i = 0; i < 6; i++) if (consume('skill' + i)) { const id = H.slots[i]; if (g.townPeace) { if (id) peaceHint(); } else if (id && !p.mounted && !p.swimming && !p.rig.unarmed) { p.drag?.letGo?.(); castSkill(g, id); } }
+      for (let i = 0; i < 6; i++) if (consume('skill' + i)) { const id = H.slots[i]; if (id === MOUNT_SKILL) g.vehicles.callMount(); else if (g.townPeace) { if (id) peaceHint(); } else if (id && !p.mounted && !p.swimming && !p.rig.unarmed) { p.drag?.letGo?.(); castSkill(g, id); } } // round 30: Call mount works riding, swimming and in town (vehicles.js)
       if (consume('potion0')) usePotion('hp');
       if (consume('potion1')) usePotion('mp');
       if (consume('whistle')) g.vehicles.whistle();
@@ -1367,8 +1368,8 @@ function invData() {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
     weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
     equipped: H.weapon, weaponStyle: H.W.style,
-    gear: H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })),
-    equippedGear: { ...H.gear },
+    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
+    equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
     skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
@@ -1393,6 +1394,7 @@ function openInv(tab) {
       ui.refreshInventory(invData()); autosave();
     },
     onEquipGear: (id, slot) => {
+      if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
       if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
       if (!H.wear(id, typeof slot === 'string' ? slot : null)) return false;
       g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
@@ -1411,7 +1413,7 @@ function openInv(tab) {
 function closeInv() { ui.closeInventory(); clock.getDelta(); clearEdges(); }
 ui.mapBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.mapOpen ? closeMap() : openMap(); };
 ui.invBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.invOpen ? closeInv() : openInv(); };
-ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused && !g.player?.mounted && !g.player?.swimming && !g.player?.rig.unarmed) { const id = g.hero?.slots[i]; if (id) { g.player.drag?.letGo?.(); castSkill(g, id); } } };
+ui.onSkill = (i) => { if (g.hero?.slots[i] === MOUNT_SKILL) { if (g.state === 'play' && !g.cutscene && !g.paused) g.vehicles.callMount(); return; } if (g.state === 'play' && !g.cutscene && !g.paused && !g.player?.mounted && !g.player?.swimming && !g.player?.rig.unarmed) { const id = g.hero?.slots[i]; if (id) { g.player.drag?.letGo?.(); castSkill(g, id); } } };
 ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePotion(i === 1 ? 'mp' : 'hp'); };
 
 // ---------------- key bindings (round 23, Roy) ----------------
@@ -1464,8 +1466,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(['skill0', 'skill1', 'skill2', 'skill4', 'skill5']);
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לסוס · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call horse · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
 }
 
 // ---------------- pause ----------------
