@@ -6,6 +6,7 @@ import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipG
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, hasShield } from './weapons.js';
 import { swingDamage, scaleMonster } from './rpg.js';
+import { underLevelMul } from './pacing.js';
 import { pxRig } from './render.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
@@ -634,8 +635,12 @@ export class Enemy extends Actor {
     this.type = type; this.T = T; this.radius = T.radius; this.flying = !!T.flying; this.wade = T.swims ? 99 : .7; this.climb = T.flying ? 99 : 1.2;
     this.level = opts.level || 1; this.elite = !!opts.elite; this.story = !!opts.story;
     this.noTown = !this.story; // wild things never walk into a town (World.walkable), nor chase her into one (townShut)
-    const S = scaleMonster(T, this.level, !!opts.night, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0);
-    this.hp = this.maxHp = S.hp; this.dmg = S.dmg; this.exp = S.exp;
+    // round 28: one model for hit points, blows and experience (pacing.js): the hide grows as weapon x power, the blow as the
+    // hero's own health, so a level-matched fight lasts as long at every level; the wild-monster toughening (blows x1.2, hide x1.1,
+    // elites x.72 / x.75) is part of it, bosses (named ones: T.boss / T.bossScale, or opts.boss) skip it. Under-levelled hurts: see dmg below
+    const bossy = !!(opts.boss || T.boss || T.bossScale);
+    const S = scaleMonster(T, this.level, !!opts.night, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
+    this.hp = this.maxHp = S.hp; this._dmg = S.dmg; this.exp = S.exp;
     this.home = new THREE.Vector3(x, 0, z); this.aggro = (T.aggro || 13) + (opts.aggroBonus || 0);
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;
@@ -646,15 +651,6 @@ export class Enemy extends Actor {
     if (this.state === 'spawn') this.rig.root.scale.setScalar(.01); else this.rig.root.scale.setScalar(this.baseScale);
     this.mats = []; this.faceBits = []; this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx) this.mats.push([o, o.material]); else if (o.isMesh && o.userData.hd) this.faceBits.push([o, o.material]); }); // faceBits: the painted eyes, brows and mouth
     this.flashT = 0; this.flinch = 0;
-    // the owner asked for a harder fight: wild monsters hit harder and take a little more to put down
-    if (!opts.boss && !T.boss) { this.dmg = Math.round(this.dmg * 1.2); this.hp = this.maxHp = Math.round(this.maxHp * 1.1); }
-    // round 22 (Roy: "some are too weak, some too strong"): her guard (level + gear, up to 60%) and HP outgrow a monster's
-    // blow (+17% a level), so a wolf that took ten bites to kill her at level 1 took thirty at level 30. Past level 4 each
-    // level adds 4.5% to the blow, which keeps it near 10-15 bites the whole way (balance table: reports/beasts.md)
-    if (!opts.boss && !T.boss) this.dmg = Math.round(this.dmg * (1 + .045 * Math.max(0, this.level - 4)));
-    // an elite (x2.2 HP, x1.35 blow in rpg.js) on top of a cyclops' or a giant's own size killed her in 3-4 blows and took
-    // 45 of hers: it keeps its weight but loses the worst of it (5-6 blows, ~33 of hers at its own level)
-    if (this.elite && !opts.boss && !T.boss) { this.dmg = Math.round(this.dmg * .72); this.hp = this.maxHp = Math.round(this.maxHp * .75); }
     this.flank = (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .5); // packs come at her from the sides
     this.rcd = T.ranged ? 1 + Math.random() * T.ranged.cd : 0; this.lcd = T.leap ? (T.leap.cd0 != null ? T.leap.cd0 + Math.random() * .6 : T.charge ? .4 + Math.random() * 1.2 : 1 + Math.random() * T.leap.cd) : 0; // cd0: a kind that opens with its pounce this.lane = null; this.tele = null;
     if (this.flying) { this.hover = T.hover ?? 1.6; this.pos.y += this.hover; }
@@ -666,6 +662,9 @@ export class Enemy extends Actor {
     this.facing = Math.random() * Math.PI * 2;
     this.night = null;
   }
+  // its blow: the authored one at its level, harder for every level it has over the hero (+6% each, pacing.js UNDER)
+  get dmg() { const H = this.g.hero; return H ? this._dmg * underLevelMul(this.level, H.level) : this._dmg; }
+  set dmg(v) { this._dmg = v; }
   target() {
     const g = this.g; if (!g.player || g.player.dead) return null;
     // inside the dark fog she is lost to anyone not already at arm's length

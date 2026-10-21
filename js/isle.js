@@ -11,6 +11,7 @@ import * as T from './terrain.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { audio } from './audio.js';
+import { chapterFoe } from './pacing.js';
 import { box, tcyl, ball, cone, pivot, mat } from './models.js';
 import { torus } from './cast.js';
 import * as P from './props.js';
@@ -621,7 +622,7 @@ export async function islandChapter(story, S0, g) {
   S.goTo = async (pos, cond) => { I.mark = g.markTarget = pos; await S.until(cond); I.mark = g.markTarget = null; };
   S.interact = (pos, label, r = 2.4, h, kind) => new Promise((res) => { const it = g.addInteract({ pos, label, r, h, kind: kind || 'story', cond: here, onUse: () => { g.removeInteract(it); res(); } }); });
   const reachOrPast = (pos, r, dz) => S.goTo(pos, () => (S0.near(pos, r) || p.pos.z < pos.z - (dz ?? r)) && !p.dead);
-  const lv = () => Math.max(6, g.hero.level);
+  const lv = () => chapterFoe(3, 1);
 
   // ---- c4_shore: the quiet island, the moon between two clouds, the storm
   if (!done('c4_shore')) {
@@ -969,7 +970,7 @@ async function echoFight(story, S, g, I, R) {
   S.setCutscene(true); S.music(null);
   R.arenaLocked = true; S.sfx('door_bars', { open: false }); S.shake(.4); // the way out is barred
   if (p.pos.z > -134) await S.walk(p, PT.inside, 3);
-  const spawn = () => { const b = g.spawnEnemy('isleEcho', PT.echo.x, PT.echo.z, { story: true, level: Math.max(7, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: PT.arena, arenaR: 13 }); b.holdDeath = true; return b; };
+  const spawn = () => { const b = g.spawnEnemy('isleEcho', PT.echo.x, PT.echo.z, { story: true, level: chapterFoe(3, 2), night: false, facing: 0, frozen: true, aggroBonus: 60, center: PT.arena, arenaR: 13 }); b.holdDeath = true; return b; };
   let boss = spawn();
   g.speakers.echo = boss.rig;
   const ay = W.ground(PT.arena.x, PT.arena.z);

@@ -503,9 +503,9 @@ function pointAt(Rt, s) {
 
 function registerKnight() {
   if (ETYPES.giant_knight) return;
-  // base stats at level 1, scaled to level 70 by rpg.js scaleMonster: about 12,000 HP and 1,450 damage by day.
+  // base stats at level 1, scaled to level 70 by pacing.js (round 28): about 600,000 HP (a level-70 hero's Normal weapon needs ~100 s of clean hits) and blows that fell her in a few strokes (lethal() below sets the floor).
   // height/hy here only place the damage numbers and hit sparks (at its legs, where V reaches); the body is 18.5 m.
-  ETYPES.giant_knight = { hp: 480, dmg: 100, speed: KNIGHT.chase, range: KNIGHT.sweepR, windup: 1.75, lunge: 0, radius: 3, recover: 2, color: '#3b322d', height: 7, hy: 3,
+  ETYPES.giant_knight = { hp: 960, dmg: 100, speed: KNIGHT.chase, range: KNIGHT.sweepR, windup: 1.75, lunge: 0, radius: 3, recover: 2, color: '#3b322d', height: 7, hy: 3,
     splash: ['#ffffff', '#6fe8cc', '#d8cdb0'], make: makeDeadKnight, animate: animateDeadKnight, expMul: 50, heavy: true, noStagger: true, boss: true, aggro: 0 }; // its battle theme: audio.js themeOf makes one from the giants' family
 }
 
