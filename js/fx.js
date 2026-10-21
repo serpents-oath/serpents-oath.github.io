@@ -145,17 +145,40 @@ export class CombatFx {
     ring.material.color.set(colors[1] || '#ffffff'); ring.position.copy(pos); this.scene.add(ring);
     this.live.push({ kind: 'ring', s: ring, t: 0, life: .2, size: heavy ? 3 : 2.2 });
   }
+  // round 29 (Roy): the level-up burst: a gold pillar of light climbs out of the ground, two shock rings run out along it,
+  // and sparks rise. Built once per level (rare), freed when it ends.
+  levelBurst(pos) {
+    const grp = new THREE.Group(); grp.position.copy(pos);
+    const add = (m) => new THREE.MeshBasicMaterial({ color: m.c, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const mk = (geo, c) => { const m = new THREE.Mesh(geo, add({ c })); m.renderOrder = 11; grp.add(m); return m; };
+    const core = mk(new THREE.CylinderGeometry(.55, .75, 16, 18, 1, true), '#fff1b8'); core.position.y = 8;
+    const halo = mk(new THREE.CylinderGeometry(1.15, 1.5, 16, 18, 1, true), '#ffc24a'); halo.position.y = 8;
+    const rings = [0, 1].map((i) => { const r = mk(new THREE.RingGeometry(.85, 1, 40), i ? '#34d1bf' : '#ffe08a'); r.rotation.x = -Math.PI / 2; r.position.y = .08; return r; });
+    const sparks = [];
+    for (let i = 0; i < 26; i++) { const m = new THREE.SpriteMaterial({ map: this.star, transparent: true, depthTest: false, fog: false, color: i % 3 ? '#ffe08a' : '#8ff0e0', blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.renderOrder = 12; sp.userData = { a: Math.random() * 6.28, r: .4 + Math.random() * 1.2, d: Math.random() * .5, v: 3 + Math.random() * 4 }; grp.add(sp); sparks.push(sp); }
+    this.scene.add(grp);
+    this.live.push({ kind: 'burst', grp, core, halo, rings, sparks, t: 0, life: 2.4 });
+  }
   update(dt, camera) {
     this.clock = (this.clock || 0) + dt; this.track();
     for (let i = this.live.length - 1; i >= 0; i--) {
       const e = this.live[i]; e.t += dt; const k = e.t / e.life;
       if (k >= 1) {
         if (e.kind === 'trail') { this.scene.remove(e.grp); this.trailPool.push(e.tp); }
+        else if (e.kind === 'burst') { this.scene.remove(e.grp); e.grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
         else if (e.kind === 'slash') { this.scene.remove(e.grp); for (const p of e.parts) { p.geometry.dispose(); p.material.dispose(); } }
         else { this.scene.remove(e.s); (e.kind === 'ring' ? this.ringPool : this.sparkPool).push(e.s); }
         this.live.splice(i, 1); continue;
       }
       if (e.kind === 'trail') { trailDraw(e, k); continue; }
+      if (e.kind === 'burst') {
+        const up = Math.min(1, e.t / .35), fade = 1 - Math.max(0, (e.t - .9) / 1.5);
+        e.core.scale.set(1 + e.t * .15, up, 1 + e.t * .15); e.core.position.y = 8 * up; e.core.material.opacity = .5 * fade;
+        e.halo.scale.set(1 + e.t * .35, up, 1 + e.t * .35); e.halo.position.y = 8 * up; e.halo.material.opacity = .28 * fade;
+        e.rings.forEach((r, j) => { const kk = Math.min(1, Math.max(0, (e.t - j * .22) / 1.1)); r.scale.setScalar(.5 + kk * 7); r.material.opacity = (1 - kk) * .9; });
+        for (const sp of e.sparks) { const u = sp.userData, tt = Math.max(0, e.t - u.d); sp.position.set(Math.sin(u.a + tt * 1.5) * u.r, .3 + tt * u.v, Math.cos(u.a + tt * 1.5) * u.r); sp.scale.setScalar(.5 * (1 - Math.min(1, tt / 1.6))); sp.material.opacity = tt > 0 && tt < 1.6 ? 1 - tt / 1.6 : 0; }
+        continue;
+      }
       if (e.kind === 'slash') {
         const sweep = Math.min(1, k / .45), segs = Math.ceil(16 * sweep);
         const fade = k < .45 ? 1 : 1 - (k - .45) / .55;
@@ -168,5 +191,5 @@ export class CombatFx {
       }
     }
   }
-  clear() { for (const e of this.live) { this.scene.remove(e.grp || e.s); if (e.kind === 'trail') this.trailPool.push(e.tp); else if (e.kind === 'spark') this.sparkPool.push(e.s); else if (e.kind === 'ring') this.ringPool.push(e.s); } this.live = []; }
+  clear() { for (const e of this.live) { this.scene.remove(e.grp || e.s); if (e.kind === 'burst') e.grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); if (e.kind === 'trail') this.trailPool.push(e.tp); else if (e.kind === 'spark') this.sparkPool.push(e.s); else if (e.kind === 'ring') this.ringPool.push(e.s); } this.live = []; }
 }

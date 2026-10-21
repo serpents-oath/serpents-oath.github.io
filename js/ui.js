@@ -1423,7 +1423,7 @@ export function createUI(root) {
     $$('.levelup', banner).forEach((e) => e.remove());
     const el = h(`<div class="levelup" role="status">
       <div class="rays" aria-hidden="true"></div>
-      <div class="lu-title">${tx(UI.levelUp)}</div>
+      <div class="lu-title">LVL UP!</div>
       <div class="lu-medal"><span>${tx(UI.lv)}</span><b>${esc(level)}</b></div>
       <div class="lu-sub">${tx(sub ?? UI.levelUpSub)}</div></div>`);
     banner.appendChild(el);

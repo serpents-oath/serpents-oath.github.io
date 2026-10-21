@@ -353,6 +353,7 @@ function giveExp(n, pos) {
     const celebrate = () => {
     ui.levelUp(H.level, TX.levelUpSub(H));
     g.player.cheerT = 0; audio.sfxPlay('levelup');
+    g.cfx.levelBurst(new THREE.Vector3(g.player.pos.x, g.player.pos.y, g.player.pos.z));
     g.fx.spawn(new THREE.Vector3(g.player.pos.x, g.player.pos.y + 1, g.player.pos.z), 40, { colors: ['#ffe08a', '#fff6d0', '#34d1bf'], speed: 4, gravity: -3, life: 1.2, spread: 1.4 });
     const newly = [...Object.values(WEAPONS).filter((w) => H.weapons.includes(w.id)), ...Object.values(GEAR).filter((x) => H.gearOwned.includes(x.id))]
       .filter((w) => w.minLevel > before && w.minLevel <= H.level);
