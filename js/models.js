@@ -2986,9 +2986,10 @@ export function makeSteed(coat = 'bay') {
   // ---- barrel, chest, quarters ----
   ball(body, .4, bc, 0, 0, 0, 1).scale.set(.68, .8, 1.3);
   ball(body, .36, bc, 0, .02, .44, 1).scale.set(.8, .95, .95);
-  ball(body, .37, bc, 0, .05, -.5, 1).scale.set(.86, .9, .9);
+  const qR = ball(body, .37, bc, 0, .05, -.5, 1); qR.scale.set(.86, .9, .9);
+  const qS = [], spotsB = [];
   for (const sx of [-1, 1]) {
-    ball(body, .22, bc, sx * .15, -.1, -.55, 1).scale.set(.75, 1.15, 1);
+    const q = ball(body, .22, bc, sx * .15, -.1, -.55, 1); q.scale.set(.75, 1.15, 1); qS.push(q);
     ball(body, .19, bc, sx * .14, -.06, .48, 1).scale.set(.7, 1.25, .95);
   }
   ball(body, .14, bc, 0, .28, .42, 0).scale.set(.9, .8, 1.5); // withers
@@ -2998,7 +2999,7 @@ export function makeSteed(coat = 'bay') {
       const zc = -.6 + rnd() * 1.1, a = (rnd() - .5) * 2.4, sx = rnd() < .5 ? -1 : 1;
       const rz = zc < -.25 ? [.32, .33] : zc > .3 ? [.29, .33] : [.275, .32];
       const sp = ball(body, .045 + rnd() * .03, C.spots, sx * Math.cos(a) * rz[0] * .98, Math.sin(a) * rz[1] * .9 + .02, zc, 0, { noShadow: true });
-      sp.scale.set(.5, 1, 1.2);
+      sp.scale.set(.5, 1, 1.2); if (zc < -.3) spotsB.push(sp);
     }
   }
   // ---- neck & head ----
@@ -3063,8 +3064,9 @@ export function makeSteed(coat = 'bay') {
     const ft = pivot(kn, 0, hind ? -.32 : -.3, 0);
     ball(ft, .053, low, 0, 0, 0, 0);
     tcyl(ft, .042, .05, .11, low, 0, -.06, .015, 6).rotation.x = -.25;
-    tcyl(ft, .06, .075, .085, hoofC, 0, -.14, .035, 7);
-    legs.push(L); joints.push({ up: L, knee: kn, fet: ft, hind: !!hind });
+    const hf = pivot(ft, 0, -.115, .03); // round 26: the coffin joint, so the hoof can lie flat while the pastern sinks, and flip up in the swing
+    tcyl(hf, .06, .075, .085, hoofC, 0, -.025, .005, 7);
+    legs.push(L); joints.push({ up: L, knee: kn, fet: ft, hoof: hf, hind: !!hind });
   });
   // ---- saddle with bronze fittings ----
   box(body, .6, .03, .64, C.cloth, 0, .335, 0);
@@ -3088,13 +3090,18 @@ export function makeSteed(coat = 'bay') {
   const md = tcyl(body, .055, .055, .02, BRONZE, 0, .03, .79, 8); md.rotation.x = Math.PI / 2;
   const roll = tcyl(body, .065, .065, .34, '#c8b48a', 0, .42, -.3, 8); roll.rotation.z = Math.PI / 2;
   for (const sx of [-1, 1]) box(body, .02, .14, .14, LEATHER, sx * .1, .42, -.3, { noShadow: true });
+  // round 26: the croup (quarters, hind legs, tail) hangs from the loins on its own pivot, so the back can round and
+  // stretch with the gallop stride (the lumbosacral flex)
+  const croup = pivot(body, 0, .1, -.32);
+  root.updateMatrixWorld(true);
+  for (const o of [qR, ...qS, ...legs.slice(2), tail[0], ...spotsB]) croup.attach(o);
   const saddle = pivot(body, 0, .49, -.02); // rider's hip point; counter-rotates part of the body pitch so riders stay upright
   const seat = pivot(saddle, 0, -.9, 0);
   // ---- reins (re-aimed every frame between the bit and the hands) ----
   const reins = [];
   for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(boxGeo(), mat(LEATHER)); m.castShadow = true; body.add(m); reins.push(m); }
   const h = {
-    root, body, neck, head, legs, tail, seat, saddle, mane, ears, bits, reins, joints, coat, steed: true,
+    root, body, croup, neck, head, legs, tail, seat, saddle, mane, ears, bits, reins, joints, coat, steed: true,
     cycle: 0, spd: 0, t: Math.random() * 10, gait: 'idle', strike: 0, rear: 0, graze: 0, grazeT: 4 + Math.random() * 6,
     swishT: 2 + Math.random() * 3, swish: 0, earT: [1 + Math.random() * 3, 2 + Math.random() * 3], lastP: [0, 0, 0, 0], rest: 0,
   };
@@ -3108,109 +3115,283 @@ export function makeSteed(coat = 'bay') {
   return h;
 }
 
-// gait table: frequency (strides/s), duty factor, swing amplitudes, lifts, body motion, phase offsets [FL, FR, HL, HR]
+// round 26 (Roy: "the horse gallops strangely"): the gaits rebuilt on real footfalls, with every hoof placed by IK.
+// Footfall times T in the stride [FL, FR, HL, HR] (0 = right hind down), written so neighbouring gaits blend without a
+// jump: walk 4-beat lateral (RH RF LH LF); trot in diagonal pairs; canter 3-beat, right lead (LH, then RH with LF, then
+// RF, a short float); gallop 4-beat transverse, right lead (LH, RH, LF, RF, then the gathered suspension).
+// d: duty (share of the stride a hoof is down), f: strides/s at v m/s; lF/lH fetlock lift in the swing (fore/hind),
+// fF/fH pastern fold and hF/hH hoof flip (rad, relative), sink: fetlock drop at mid-stance, bo: heel lift at breakover,
+// zF/zH: where under the horse each stance is centred (+ forward), sm: the longest stance sweep (m) the legs reach, ov/back: the fore's reach-and-draw-back and the
+// early tuck, crouch: lower body; body curves: amplitude, harmonics per stride, phase (bob, pitch nose-down +, neck,
+// loins flex; triples, summed), tail lift.
 const GAITS = [
-  { name: 'walk', f: 1.0, duty: .64, af: .3, ah: .28, lf: .9, lh: .8, bob: .022, pitch: .015, neck: .05, off: [.25, .75, 0, .5] },
-  { name: 'trot', f: 1.5, duty: .46, af: .42, ah: .38, lf: 1.4, lh: 1.1, bob: .045, pitch: .02, neck: .02, off: [0, .5, .5, 0] },
-  { name: 'gallop', f: 2.05, duty: .36, af: .6, ah: .56, lf: 1.75, lh: 1.25, bob: .085, pitch: .1, neck: .14, off: [.32, .44, 0, .12] },
+  { name: 'walk', T: [.75, .25, .5, 0], d: () => .62, f: (v) => 1 + .25 * v, lF: .17, lH: .13, fF: .8, fH: .6, hF: .5, hH: .4, sink: .08, ph0: .04, bo: .35, zF: -.03, zH: .08, ov: .02, back: .02, crouch: .03, sm: .75,
+    bob: [.016, 2, .12], pitch: [.012, 2, 0], neck: [.07, 2, .3], flex: [.01, 2, .1], tail: 0 },
+  { name: 'trot', T: [1, .5, .5, 0], d: () => .42, f: (v) => 1.6 + .1 * v, lF: .34, lH: .25, fF: 1.2, fH: .9, hF: .7, hH: .5, sink: .2, ph0: .08, bo: .5, zF: -.06, zH: .12, ov: .04, back: .04, crouch: .05, sm: .85,
+    bob: [.035, 2, .2], pitch: [.01, 2, .1], neck: [.025, 2, .27], flex: [.015, 2, .2], tail: .3 },
+  { name: 'canter', T: [1, .25, .78, 0], d: () => .3, f: (v) => 1.8 + .04 * v, lF: .42, lH: .26, fF: 1.35, fH: .85, hF: .8, hH: .45, sink: .26, ph0: .1, bo: .6, zF: -.09, zH: .12, ov: .06, back: .06, crouch: .07, sm: 1.15,
+    bob: [.05, 1, .14], pitch: [.07, 1, .3], neck: [.12, 1, .4], flex: [.05, 1, .72], tail: .65 },
+  { name: 'gallop', T: [1.22, .34, .88, 0], d: (v) => clamp(.31 - .018 * (v - 11), .22, .31), f: (v) => 1.95 + .045 * v, lF: .44, lH: .28, fF: 1.5, fH: .9, hF: .9, hH: .5, sink: .32, ph0: .12, bo: .7, zF: -.1, zH: .13, ov: .08, back: .05, crouch: .09, sm: 1.25,
+    bob: [.045, 1, .24, .035, 2, .02], pitch: [.09, 1, .45], neck: [.16, 1, .5], flex: [.07, 1, .78], tail: 1 },
 ];
-const _lc = [0, 0, 0];
-function hoofCycle(p, g, front) {
-  const amp = front ? g.af : g.ah, lift = front ? g.lf : g.lh;
-  if (p < g.duty) { // stance: hoof planted, leg sweeps back under the body
-    const s = p / g.duty; _lc[0] = -amp + 2 * amp * s; _lc[1] = front ? 0 : -.1 * Math.sin(Math.PI * s); _lc[2] = -.22 * Math.sin(Math.PI * s);
-  } else { // swing: fold up and reach forward
-    const s = (p - g.duty) / (1 - g.duty), e = s * s * (3 - 2 * s), up = Math.sin(Math.PI * s);
-    _lc[0] = amp - 2 * amp * e;
-    if (front) { _lc[0] -= up * .18; _lc[1] = up * lift * (1 - .35 * s); _lc[2] = up * lift * .75; }
-    else { _lc[0] -= up * .12; _lc[1] = -up * lift * .8; _lc[2] = up * lift * .8; }
+const _sgp = [0, 0, 0, 0], GK = ['lF', 'lH', 'fF', 'fH', 'hF', 'hH', 'sink', 'ph0', 'bo', 'zF', 'zH', 'ov', 'back', 'crouch', 'tail', 'sm'], _G = {}, _gw = [0, 0, 0, 0], _gT = [0, 0, 0, 0];
+// m/s for the 0..1 speed knob (vehicles' spdParam backwards) when the caller gives no real ground speed
+const steedV = (s) => (s <= .35 ? s / .35 * 2.2 : s <= .65 ? 2.2 + (s - .35) / .3 * 2.8 : 5 + (s - .65) / .35 * 9);
+function gaitWeights(v, w) {
+  const u1 = smooth((v - 2.7) / .8), u2 = smooth((v - 6.2) / 1), u3 = smooth((v - 10.2) / 1.4);
+  w[0] = 1 - u1; w[1] = u1 * (1 - u2); w[2] = u2 * (1 - u3); w[3] = u3;
+}
+const bodyWave = (key, c) => { let r = 0; for (let g = 0; g < 4; g++) if (_gw[g]) for (let j = 0, B = GAITS[g][key]; j < B.length; j += 3) r += _gw[g] * B[j] * Math.cos(Math.PI * 2 * B[j + 1] * (c - B[j + 2])); return r; };
+// the leg's rest geometry, read once off the rig: pivot, segment lengths, the scapula / femur swing that carries the
+// elbow / stifle toward the hoof (that is what lets a leg reach so far fore and aft), the rest fetlock in the root frame
+const SOLE_P = [-.115, .03], SOLE_H = [-.0675, .005]; // fetlock -> coffin joint, coffin joint -> sole (y, z)
+function steedIK(h) {
+  if (h._ik) return h._ik;
+  return (h._ik = h.joints.map((J) => {
+    const P0y = J.up.position.y, P0z = J.up.position.z, L1 = J.hind ? Math.hypot(.44, .14) : .44, L2 = J.hind ? .32 : .3, a0 = J.hind ? Math.atan2(.14, .44) : 0;
+    const Wy = P0y + (J.hind ? .26 : .44), Wz = P0z + (J.hind ? .13 : -.08), psi0 = Math.atan2(-(P0z - Wz), -(P0y - Wy));
+    const Fy = P0y - (J.hind ? .44 + L2 : L1 + L2), Fz = P0z - (J.hind ? .14 : 0);
+    return { P0y, P0z, L1, L2, a0, Wy, Wz, Ls: Math.hypot(P0y - Wy, P0z - Wz), psi0, kap: J.hind ? 1 : .9, th0: Math.atan2(-(Fz - Wz), -(Fy - Wy)),
+      Fy: (J.hind ? 1.2 : 1.1) + Fy, Fz: (J.hind ? -.32 : 0) + Fz }; // rest fetlock in the root frame (croup at body + (.1, -.32))
+  }));
+}
+const _rot = (y, z, a, o) => { const c = Math.cos(a), s = Math.sin(a); o[0] = y * c - z * s; o[1] = y * s + z * c; return o; };
+const _ang = (y, z) => Math.atan2(-z, -y); // a limb's angle from hanging straight down (+ = swung back)
+const A_SP = _ang(SOLE_P[0], SOLE_P[1]), A_SH = _ang(SOLE_H[0], SOLE_H[1]);
+const _v2 = [0, 0], _v3 = [0, 0], _E = [0, 0], _fr = { y: 0, z: 0, th: 0 }, _st = { Fy: 0, Fz: 0, ph: 0, ps: 0 }, _st0 = { Fy: 0, Fz: 0, ph: 0, ps: 0 }, _st1 = { Fy: 0, Fz: 0, ph: 0, ps: 0 };
+// root frame -> the leg's parent frame (_fr: its origin and pitch in the root frame)
+const _loc = (y, z, o) => { const dy = y - _fr.y, dz = z - _fr.z, c = Math.cos(_fr.th), s = Math.sin(_fr.th); o[0] = dy * c + dz * s; o[1] = -dy * s + dz * c; return o; };
+// the elbow / stifle for a fetlock target (parent frame): the scapula (fore) and femur (hind) swing it along an arc
+// about the withers / hip toward the hoof, the way the whole limb turns from there, which is what lets a leg reach so
+// far. ws (0..1) instead sets the elbow where the leg below it is just straight (a planted fore leg is a locked column:
+// its knee never bends under load, the shoulder takes the give)
+function elbowAt(I, ly, lz, o, ws = 0) {
+  const psi = I.psi0 + I.kap * clamp(_ang(ly - I.Wy, lz - I.Wz) - I.th0, -1.2, 1.2);
+  o[0] = I.Wy - I.Ls * Math.cos(psi); o[1] = I.Wz - I.Ls * Math.sin(psi);
+  if (ws > 0) { // where the circle about the withers meets the circle of the straight leg about the fetlock
+    const dy = ly - I.Wy, dz = lz - I.Wz, D = Math.hypot(dy, dz), Lw = (I.L1 + I.L2) * .997;
+    if (D < I.Ls + Lw && D > Math.abs(I.Ls - Lw)) {
+      const a = (I.Ls * I.Ls - Lw * Lw + D * D) / (2 * D), q = Math.sqrt(Math.max(0, I.Ls * I.Ls - a * a)), my = I.Wy + dy * a / D, mz = I.Wz + dz * a / D;
+      let y = my - dz / D * q, z = mz + dy / D * q;
+      const y2 = my + dz / D * q, z2 = mz - dy / D * q;
+      if ((y2 - o[0]) ** 2 + (z2 - o[1]) ** 2 < (y - o[0]) ** 2 + (z - o[1]) ** 2) { y = y2; z = z2; }
+      o[0] += (y - o[0]) * ws; o[1] += (z - o[1]) * ws;
+    } else if (D >= I.Ls + Lw) { o[0] += (I.Wy + dy / D * I.Ls - o[0]) * ws; o[1] += (I.Wz + dz / D * I.Ls - o[1]) * ws; } // out of reach: all in line
   }
-  return _lc;
+  return o;
+}
+// a hoof on the ground at stance progress s: it lands at the front of the sweep and stays put while the body passes
+// over it (sole at zc + S/2 - S s), the fetlock sinks mid-stance, then the heel lifts and it breaks over the toe. Where
+// the limb cannot reach (the stance's two ends), the pastern and then the hoof straighten toward the elbow, as a real
+// leg's do at landing and toe-off. Out: fetlock (Fy, Fz) in the root frame, pastern and hoof world angles (+ = tipped back)
+function stanceAt(I, s, S, zc, amp, G, o, ws = 0) {
+  const bo = smooth((s - .6) / .4) * G.bo * amp, Hy = -.0025 + .03 * bo, Hz = zc + S * (.5 - s), Lmax = I.L1 + I.L2 - .004;
+  let ps = bo, ph = -(G.ph0 + G.sink * Math.sin(Math.PI * s)) * amp + bo * (G.ph0 + 1.1);
+  const fet = (ph, ps) => { _rot(SOLE_H[0], SOLE_H[1], ps, _v2); _rot(SOLE_P[0], SOLE_P[1], ph, _v3); o.Fy = Hy - _v2[0] - _v3[0]; o.Fz = Hz - _v2[1] - _v3[1]; };
+  const miss = () => { _loc(o.Fy, o.Fz, _v2); elbowAt(I, _v2[0], _v2[1], _E, ws); return Math.hypot(_v2[0] - _E[0], _v2[1] - _E[1]) - Lmax; };
+  fet(ph, ps);
+  if (miss() > 0) { // straighten the pastern toward the elbow, then the hoof
+    _loc(Hy - _rot(SOLE_H[0], SOLE_H[1], ps, _v3)[0], Hz - _v3[1], _v3);
+    const phS = _ang(_v3[0] - _E[0], _v3[1] - _E[1]) + _fr.th - A_SP, ph0 = ph;
+    fet(phS, ps);
+    if (miss() <= 0) { let lo = 0, hi = 1; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; fet(ph0 + (phS - ph0) * m, ps); if (miss() > 0) lo = m; else hi = m; } ph = ph0 + (phS - ph0) * hi; }
+    else {
+      ph = phS; _loc(Hy, Hz, _v3);
+      const psS = _ang(_v3[0] - _E[0], _v3[1] - _E[1]) + _fr.th - A_SH, ps0 = ps;
+      let lo = 0, hi = 1; for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; fet(ph, ps0 + (psS - ps0) * m); if (miss() > 0) lo = m; else hi = m; } ps = ps0 + (psS - ps0) * hi;
+    }
+    fet(ph, ps);
+  }
+  o.ph = ph; o.ps = ps;
+  return o;
+}
+// two-bone IK in the leg's parent frame (_fr): swings the elbow/stifle, then solves upper leg + cannon to reach the
+// fetlock (the fore knee folds forward, the hock back). Returns the cannon's angle in the root frame.
+function steedLegIK(J, I, Fy, Fz, ws = 0) {
+  _loc(Fy, Fz, _v2); const ly = _v2[0], lz = _v2[1];
+  elbowAt(I, ly, lz, _E, ws); const Ey = _E[0], Ez = _E[1];
+  J.up.position.y = Ey; J.up.position.z = Ez;
+  const ty = ly - Ey, tz = lz - Ez, d = Math.hypot(ty, tz), Lm = I.L1 + I.L2, ds = Lm - .012, tT = Math.atan2(-tz, -ty);
+  const dd = d > ds ? ds + .012 * (1 - Math.exp(-(d - ds) / .012)) : Math.max(d, .08); // soft IK: the joint eases straight instead of snapping
+  const al = Math.acos(clamp((I.L1 * I.L1 + dd * dd - I.L2 * I.L2) / (2 * I.L1 * dd), -1, 1)), tU = tT + (J.hind ? al : -al);
+  const Ky = Ey - I.L1 * Math.cos(tU), Kz = Ez - I.L1 * Math.sin(tU), a = tU - I.a0, b = wrap(Math.atan2(-(lz - Kz), -(ly - Ky)) - a);
+  J.up.rotation.x = a; J.knee.rotation.x = b; J._miss = d - Lm + .002;
+  return _fr.th + a + b;
+}
+// the body's frame at stride phase c: height (before any sink) and pitch, the croup's offset and pitch. A rear pivots
+// about the hind hips so the hind hooves stay planted.
+const _bf = {}, _bf2 = {}, SINK_N = 32, _need = new Float32Array(SINK_N);
+function bodyFrame(h, c, amp, R, gz, o) {
+  const bob = bodyWave('bob', c) * amp; o.pitch = bodyWave('pitch', c) * amp; o.flex = bodyWave('flex', c) * amp;
+  const th = o.th = o.pitch - R * .85 + gz * .07;
+  _rot(-.16, -.55, th, _v3);
+  o.y = 1.1 - _G.crouch * amp - bob - gz * .03 + (-.16 - _v3[0]); o.z = -.55 - _v3[1];
+  o.cr = -o.flex * (1 - R); _rot(h.croup.position.y, h.croup.position.z, th, _v3); o.cdy = _v3[0]; o.cdz = _v3[1]; o.thC = th + o.cr;
+  return o;
+}
+// how far the body must sink at each point of the stride for every planted hoof to be reached (a long stance sweep
+// outruns the legs at its two ends), spread out smoothly ahead and behind, so the back settles into each landing and
+// rises out of it instead of dropping with a jolt. Recomputed when the speed or the gait changes.
+function sinkTable(h, I, amp, d, S) {
+  const t = h._sink ||= new Float32Array(SINK_N); h._sinkV = h.v; h._sinkA = amp; h._sinkD = d;
+  for (let j = 0; j < SINK_N; j++) {
+    const c = j / SINK_N; bodyFrame(h, c, amp, 0, 0, _bf2); let w = 0;
+    for (let i = 0; i < 4; i++) {
+      const p = (((c - _gT[i]) % 1) + 1) % 1; if (p >= d) continue;
+      const L = I[i], hind = h.joints[i].hind;
+      _fr.y = _bf2.y + (hind ? _bf2.cdy : 0); _fr.z = _bf2.z + (hind ? _bf2.cdz : 0); _fr.th = hind ? _bf2.thC : _bf2.th;
+      const ws = hind ? 0 : 1;
+      stanceAt(L, p / d, S, L.Fz + .035 + (hind ? _G.zH : _G.zF) * amp, amp, _G, _st, ws);
+      _loc(_st.Fy, _st.Fz, _v2); elbowAt(L, _v2[0], _v2[1], _E, ws);
+      w = Math.max(w, Math.hypot(_v2[0] - _E[0], _v2[1] - _E[1]) - L.L1 - L.L2 + .005);
+    }
+    _need[j] = Math.max(0, w) * 1.4;
+  }
+  for (let j = 0; j < SINK_N; j++) {
+    let e = 0;
+    for (let k = 0; k < SINK_N; k++) { let x = Math.abs(j - k) / SINK_N; x = Math.min(x, 1 - x); if (x < .18) e = Math.max(e, _need[k] * Math.cos(x / .18 * Math.PI / 2) ** 2); }
+    t[j] = e;
+  }
 }
 const _rp = new THREE.Vector3(), _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
 // st: {speed 0..1 (.35 walk, .65 trot, 1 gallop), turn -1..1 (+ = turning left), rear 0..1|bool, graze bool|undefined,
-//      mounted bool (reins to the rider's hands), mps (optional real ground speed m/s, keeps hooves from skating)}
+//      mounted bool (reins to the rider's hands), mps (optional real ground speed m/s: the stride is fitted to it so the
+//      hooves never skate)}
 export function animateSteed(h, dt, st = {}) {
   h.t += dt;
-  const kS = 1 - Math.pow(.03, dt), k = 1 - Math.pow(.002, dt);
+  const kS = 1 - Math.pow(.03, dt), k = 1 - Math.pow(.002, dt), I = steedIK(h);
   h.spd += (clamp(st.speed || 0, 0, 1) - h.spd) * kS;
-  const s = h.spd, moving = s > .03;
-  // gait weights
-  const w = [0, 0, 0];
-  if (s <= .35) w[0] = 1; else if (s <= .65) { const u = smooth((s - .35) / .3); w[0] = 1 - u; w[1] = u; } else { const u = smooth((s - .65) / .35); w[1] = 1 - u; w[2] = u; }
-  const amp = clamp(s / .22, 0, 1); // fade the stride in from standstill
-  let f = w[0] * GAITS[0].f + w[1] * GAITS[1].f + w[2] * GAITS[2].f;
-  if (st.mps > 0) { // stride from the real ground speed: hoof travel per stance = 2 L sin(amp)
-    const g = GAITS[w.indexOf(Math.max(...w))]; f = clamp(st.mps * g.duty / (2 * .93 * Math.sin(g.af) + .01), .6, 2.6);
-  } else if (s < .35) f *= .55 + .45 * s / .35;
+  const vt = st.mps > 0 ? st.mps : steedV(clamp(st.speed || 0, 0, 1)) * (st.mps === 0 ? .4 : 1); // (mps 0 with a speed: turning on the spot, short steps)
+  h.v = (h.v ?? vt) + (vt - (h.v ?? vt)) * (1 - Math.pow(.004, dt));
+  const v = h.v, s = h.spd, moving = v > .05 || s > .03, amp = clamp(Math.max(v / .9, s / .2), 0, 1);
+  // ---- gait: blend the neighbouring gaits' parameters by speed ----
+  gaitWeights(v, _gw);
+  let d = 0, f = 0, dom = 0;
+  for (const key of GK) _G[key] = 0;
+  _gT.fill(0);
+  for (let g = 0; g < 4; g++) {
+    const W = _gw[g]; if (!W) continue; const G = GAITS[g];
+    if (W > _gw[dom]) dom = g;
+    d += W * G.d(v); f += W * G.f(v);
+    for (const key of GK) _G[key] += W * G[key];
+    for (let i = 0; i < 4; i++) _gT[i] += W * G.T[i];
+  }
+  f = Math.max(f, v * d / _G.sm); // the stride lengthens with speed up to the legs' reach (sm), then quickens
+  if (!(st.mps > 0) && s < .3) f *= .5 + .5 * s / .3;
+  const S = moving ? clamp(v * d / f, 0, 1.4) * Math.min(1, amp * 1.5) : 0; // hoof travel while down = speed x stance time
   if (moving) h.cycle = (h.cycle + dt * f) % 1;
-  const dom = w.indexOf(Math.max(...w)), G = GAITS[dom];
-  h.gait = !moving ? 'idle' : G.name;
+  h.gait = !moving ? 'idle' : GAITS[dom].name;
   // rear / graze envelopes
   h.rear += ((st.rear === true ? 1 : +st.rear || 0) - h.rear) * (1 - Math.pow(.004, dt));
   if (st.graze === undefined && !st.mounted && !moving && h.rear < .05) { h.grazeT -= dt; if (h.grazeT < -6 - (h.t % 3)) h.grazeT = 6 + Math.random() * 8; }
   else h.grazeT = Math.max(h.grazeT, 3);
   const grazeOn = st.graze === true || (st.graze === undefined && h.grazeT < 0);
   h.graze += ((grazeOn && !moving ? 1 : 0) - h.graze) * (1 - Math.pow(.15, dt));
-  const R = h.rear, gz = h.graze;
-  // ---- legs ----
+  const R = h.rear, gz = h.graze, cyc = h.cycle;
+  // ---- body: bob, pitch (the forehand rises as the hinds drive and on the leading fore's push-off), loins flex,
+  // and the sink that lets the planted legs reach (sinkTable) ----
+  const B = bodyFrame(h, cyc, amp, R, gz, _bf), pitch = B.pitch;
+  if (moving && (!h._sink || Math.abs(v - h._sinkV) > .06 || Math.abs(amp - h._sinkA) > .04 || Math.abs(d - h._sinkD) > .004)) sinkTable(h, I, amp, d, S);
+  let sink = 0;
+  if (h._sink && amp > 0) { const x = cyc * SINK_N, j = Math.floor(x) % SINK_N, u = x - Math.floor(x); sink = (h._sink[j] * (1 - u) + h._sink[(j + 1) % SINK_N] * u) * (1 - R) * Math.min(1, amp / Math.max(h._sinkA, .01)); }
+  const breath = Math.sin(h.t * 1.4) * .004, th = B.th;
+  const tb = h.body;
+  tb.rotation.x = th; tb.rotation.z = -(st.turn || 0) * .1 * s + Math.sin(cyc * Math.PI * 2) * .02 * _gw[0] * amp;
+  h.croup.rotation.x = B.cr;
+  h.saddle.rotation.x = -pitch * .5 + R * .72 + R * .3; // rider absorbs half the gallop rock and leans forward into a rear
+  const y0 = B.y + breath - sink, z0 = B.z, cdy = B.cdy, cdz = B.cdz, thC = B.thC;
+  // ---- legs: each hoof down for d of the stride, then folded and carried forward to its next footfall ----
   h.strike = 0;
-  h.joints.forEach((J, i) => {
-    let a = 0, b = 0, c = 0;
-    if (amp > 0) for (let gi = 0; gi < 3; gi++) {
-      if (!w[gi]) continue;
-      const p = (h.cycle + GAITS[gi].off[i]) % 1, L = hoofCycle(p, GAITS[gi], !J.hind);
-      a += L[0] * w[gi]; b += L[1] * w[gi]; c += L[2] * w[gi];
-    }
-    a *= amp; b *= amp; c *= amp;
-    if (moving) { const p = (h.cycle + G.off[i]) % 1; if (p < h.lastP[i] - .5) h.strike++; h.lastP[i] = p; }
-    // idle: rest a hind hoof now and then; grazing steps a fore leg forward
-    if (!moving && i === 3) { b += -.35 * h.rest; c += .7 * h.rest; a += .08 * h.rest; }
-    if (i === 0) { a -= .22 * gz; b += .05 * gz; }
-    if (J.hind) { a += R * .75; b -= R * .25; c += R * .15; }
-    else { const paw = Math.sin(h.t * 8 + i * 2.2) * .4; a += R * (-.55 + paw); b += R * (1.55 - Math.abs(paw) * .5); c += R * .9; }
-    J.up.rotation.x += (a - J.up.rotation.x) * k; J.knee.rotation.x += (b - J.knee.rotation.x) * k; J.fet.rotation.x += (c - J.fet.rotation.x) * k;
-  });
+  for (let i = 0; i < 4; i++) { const p = _sgp[i] = (((cyc - _gT[i]) % 1) + 1) % 1; if (moving) { if (p < h.lastP[i] - .5) h.strike++; h.lastP[i] = p; } }
+  const solve = (drop) => {
+    tb.position.set(0, y0 - drop, z0);
+    const cy0 = tb.position.y + cdy, cz0 = tb.position.z + cdz; let worst = 0;
+    h.joints.forEach((J, i) => {
+      const L = I[i], G = _G, hind = J.hind, p = _sgp[i];
+      const zc = L.Fz + .035 + (hind ? G.zH : G.zF) * amp, wsF = hind ? 0 : 1;
+      _fr.y = hind ? cy0 : tb.position.y; _fr.z = hind ? cz0 : tb.position.z; _fr.th = hind ? thC : th;
+      let ph, ps, cw, m = 0, fold = 0;
+      if (p < d || !moving) {
+        const o = stanceAt(L, moving ? p / d : .5, S, zc, amp, G, _st, wsF);
+        cw = steedLegIK(J, L, o.Fy, o.Fz, wsF); ph = o.ph; ps = o.ps; J._stn = true;
+      } else { // swing: lift and tuck the hoof, then reach forward and set it down where the next stance begins
+        const u = (p - d) / (1 - d), a0 = stanceAt(L, 1, S, zc, amp, G, _st0, wsF), a1 = stanceAt(L, 0, S, zc, amp, G, _st1, wsF);
+        fold = Math.pow(Math.sin(Math.PI * (1 - Math.pow(1 - u, 1.6))), 1.3) * amp; m = Math.sin(Math.PI * u); // (eased in: no snap at toe-off)
+        const lift = (hind ? G.lH : G.lF) * amp;
+        let Fz, Fy;
+        if (!hind) {
+          const E = smooth((u - .22) / .58), ov = G.ov * amp; // the knee stays folded while the forearm swings, then flicks the hoof out
+          Fz = a0.Fz + (a1.Fz + ov - a0.Fz) * E - ov * smooth((u - .74) / .26) - G.back * amp * Math.sin(Math.PI * clamp(u / .45, 0, 1));
+          Fy = a0.Fy + (a1.Fy - a0.Fy) * u + lift * Math.pow(Math.sin(Math.PI * (1 - Math.pow(1 - u, 1.8))), 1.2); // high early, the leg straight and reaching before it lands
+        } else {
+          const E = smooth((u - .04) / .84);
+          Fz = a0.Fz + (a1.Fz - a0.Fz) * E - G.back * .7 * amp * Math.sin(Math.PI * clamp(u / .4, 0, 1));
+          Fy = a0.Fy + (a1.Fy - a0.Fy) * u + lift * Math.sin(Math.PI * (1 - Math.pow(1 - u, 1.35)));
+        }
+        cw = steedLegIK(J, L, Fy, Fz, wsF * (1 - smooth(u / .4) + smooth((u - .6) / .4))); J._stn = false;
+        const e = smooth(u); ph = a0.ph + (a1.ph - a0.ph) * e; ps = a0.ps + (a1.ps - a0.ps) * e;
+      }
+      // pastern and hoof: world angles on the ground, folded up against the cannon in the swing
+      let c = (1 - m) * (ph - cw) + m * (hind ? G.fH : G.fF) * fold;
+      let hf = (1 - m) * (ps - ph) + m * (hind ? G.hH : G.hF) * fold;
+      let a = J.up.rotation.x, b = J.knee.rotation.x;
+      // idle: rest a hind hoof now and then; grazing steps a fore leg forward
+      if (!moving && i === 3) { b += -.35 * h.rest; c += .55 * h.rest; hf += .25 * h.rest; a += .08 * h.rest; }
+      if (i === 0) { a -= .22 * gz; b += .05 * gz; }
+      if (!hind && R > 0) { // rearing: the fore legs leave the IK and paw the air
+        const paw = Math.sin(h.t * 8 + i * 2.2) * .4;
+        a += (R * (-.55 + paw) - a) * R; b += (R * (1.55 - Math.abs(paw) * .5) - b) * R; c += (R * .9 - c) * R; hf *= 1 - R;
+        J.up.position.y += (L.P0y - J.up.position.y) * R; J.up.position.z += (L.P0z - J.up.position.z) * R;
+      }
+      J.up.rotation.x = a; J.knee.rotation.x = b; J.fet.rotation.x = c; J.hoof.rotation.x = hf;
+      if (J._stn && !(i === 3 && h.rest > .05)) worst = Math.max(worst, J._miss);
+    });
+    return worst;
+  };
+  // where a planted leg cannot reach its hoof (landing far forward, leaving far behind) the body sinks onto it, the
+  // way a horse's back drops into each landing; the sink eases off again between footfalls
+  const was = h.drop || 0; let drop = Math.max(0, was - dt * .5), miss = solve(drop);
+  if (miss > .003 && R < .5) { // (a leftover the sink table missed: eased in over a few frames, not in one)
+    for (let k = 0; k < 2 && miss > .003; k++) { drop += miss * 1.3; miss = solve(drop); }
+    drop = was + (drop - was) * (1 - Math.pow(1e-6, dt)); solve(drop);
+  }
+  h.drop = drop;
   if (!moving) { h.restT = (h.restT ?? 5) - dt; if (h.restT < 0) { h.restOn = !h.restOn; h.restT = h.restOn ? 4 + Math.random() * 5 : 6 + Math.random() * 6; } }
   h.rest += ((!moving && h.restOn && gz < .2 && R < .05 ? 1 : 0) - h.rest) * (1 - Math.pow(.1, dt));
-  // ---- body: bob, pitch, roll, lean into turns ----
-  const cy = h.cycle * Math.PI * 2;
-  let bob = 0, pitch = 0, roll = 0;
-  bob += (w[0] * GAITS[0].bob + w[1] * GAITS[1].bob) * Math.cos(cy * 2) * amp + w[2] * GAITS[2].bob * Math.sin(cy - .9) * amp;
-  pitch += (w[0] * GAITS[0].pitch + w[1] * GAITS[1].pitch) * Math.sin(cy * 2) * amp - w[2] * GAITS[2].pitch * Math.sin(cy - .6) * amp;
-  roll += w[0] * .02 * Math.sin(cy) * amp;
-  const breath = Math.sin(h.t * 1.4) * .004;
-  const th = pitch - R * .85 + gz * .07;
-  // rear pivots about the hind hips so the hind hooves stay planted
-  _rp.set(0, -.16, -.55); _ra.copy(_rp).applyAxisAngle(_rb.set(1, 0, 0), th);
-  const tb = h.body;
-  tb.rotation.x = th; tb.rotation.z = -(st.turn || 0) * .1 * s + roll;
-  tb.position.set(0, 1.1 + bob + breath - gz * .03 + (_rp.y - _ra.y), _rp.z - _ra.z);
-  h.saddle.rotation.x = -pitch * .5 + R * .72 + R * .3; // rider absorbs half the gallop rock and leans forward into a rear
-  // ---- neck & head ----
-  const nod = (w[0] * GAITS[0].neck * Math.sin(cy * 2 + .6) + w[2] * GAITS[2].neck * Math.sin(cy - 2.2)) * amp;
-  const nx = .6 + w[2] * .28 * amp + nod + gz * 1.65 - R * .45 - (st.mounted && !moving ? .08 : 0);
-  h.neck.rotation.x += (nx - h.neck.rotation.x) * k;
+  // ---- neck & head: the neck pumps with the stride (stretching down and forward over the fore stance, up as the
+  // hinds drive), the head nodding against it so the face stays steadier ----
+  const fast = (_gw[2] + _gw[3]) * amp, nod = bodyWave('neck', cyc) * amp;
+  h._nx ??= .6; h._hx ??= .3; h._mv ??= 0;
+  h._nx += (.6 + _gw[2] * amp * .22 + _gw[3] * amp * .4 + gz * 1.65 - R * .45 - (st.mounted && !moving ? .08 : 0) - h._nx) * k;
+  const nx = h._nx + nod;
+  h._nv = dt > 0 ? (nx - h.neck.rotation.x) / dt : 0;
+  h.neck.rotation.x = nx;
   h.neck.rotation.y += ((st.turn || 0) * .3 - h.neck.rotation.y) * k;
   const chew = gz > .8 ? Math.sin(h.t * 7) * .04 : 0;
-  h.head.rotation.x += (.3 - nod * .6 - w[2] * .15 * amp + gz * .55 + R * .4 + chew - h.head.rotation.x) * k;
+  h._hx += (.3 - _gw[2] * amp * .12 - _gw[3] * amp * .22 + gz * .55 + R * .4 + chew - h._hx) * k;
+  h.head.rotation.x = h._hx - nod * .55;
   h.head.rotation.y += ((st.turn || 0) * .2 + (!moving && gz < .1 ? Math.sin(h.t * .37) * .12 : 0) - h.head.rotation.y) * k;
-  // ---- tail: hangs, swishes at flies, streams out at speed ----
+  // ---- tail: hangs, swishes at flies, lifts and streams at speed, a wave running down it with each bound ----
   h.swishT -= dt; if (h.swishT < 0) { h.swish = 1; h.swishT = 2.5 + Math.random() * 4; }
   h.swish = Math.max(0, h.swish - dt * .8);
-  const sw = Math.sin(Math.min(1, h.swish) * Math.PI);
+  const sw = Math.sin(Math.min(1, h.swish) * Math.PI), flow = _G.tail * amp, P2 = Math.PI * 2;
   h.tail.forEach((sg, i) => {
-    const flow = w[2] * amp;
-    const x = (i === 0 ? .42 + flow * .85 + w[1] * amp * .25 - R * .3 : .1 - flow * .06 + Math.sin(h.t * 15 - i * 1.1) * .09 * flow);
-    sg.rotation.x += (x - sg.rotation.x) * k;
-    sg.rotation.z = Math.sin(h.t * 8 - i * .9) * .35 * sw + Math.sin(cy - i * .7) * .08 * amp * (1 - flow);
+    const wave = Math.sin(P2 * cyc - i * .95 - .6) * (i ? .16 : .1) * flow;
+    const x = (i === 0 ? .42 + flow * .8 - R * .3 + B.flex * 1.5 : .1 - flow * .07) + wave;
+    sg.rotation.x += (x - sg.rotation.x) * (1 - Math.pow(1e-5, dt));
+    sg.rotation.z = Math.sin(h.t * 8 - i * .9) * .35 * sw + Math.sin(P2 * cyc - i * .7) * .06 * amp * (1 - flow) + Math.sin(h.t * 13 - i * 1.3) * .03 * flow;
   });
-  // ---- mane flutter, ear flicks ----
-  h.mane.forEach((mp, i) => { mp.rotation.z = -.55 + Math.sin(h.t * (6 + 8 * s) + i * .9) * (.04 + .16 * s); mp.rotation.x = -.35 * s * amp; });
+  // ---- mane: streams back with speed and flips against the neck's pumping; ear flicks ----
+  const mv = clamp(-(h._nv || 0) * .12, -.35, .35);
+  h._mv += (mv - h._mv) * (1 - Math.pow(.001, dt));
+  h.mane.forEach((mp, i) => {
+    mp.rotation.z = -.55 + Math.sin(h.t * (6 + 8 * s) + i * .9) * (.04 + .12 * s) + h._mv * .5 * (i / 6);
+    mp.rotation.x = -.35 * s * amp + h._mv * (.4 + i * .1) + Math.sin(P2 * cyc - i * .6) * .12 * fast;
+  });
   h.ears.forEach((ep, i) => {
     h.earT[i] -= dt; if (h.earT[i] < -.3) h.earT[i] = 1.5 + Math.random() * 4;
     const fl = h.earT[i] < 0 ? Math.sin((h.earT[i] / -.3) * Math.PI) : 0;
-    ep.rotation.x = -.15 - .5 * w[2] * amp - .5 * R - .9 * fl; ep.rotation.y = (i ? -1 : 1) * .5 * fl;
+    ep.rotation.x = -.15 - .5 * fast - .5 * R - .9 * fl; ep.rotation.y = (i ? -1 : 1) * .5 * fl;
   });
   // ---- reins: from the bit rings to the rider's hands (or draped on the withers) ----
   h.neck.updateMatrix(); h.head.updateMatrix(); _m5.multiplyMatrices(h.neck.matrix, h.head.matrix);
