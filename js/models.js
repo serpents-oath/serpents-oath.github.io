@@ -1557,6 +1557,196 @@ export function makeMimic() {
   return finish(r);
 }
 
+// ---------- round 27 (Roy): the mimic redesigned as a faceless stone hoplite behind a huge shield; three OPTIONS, not wired in ----------
+// "They should look like a faceless Greek warrior (as if made of stone) and hold a huge shield, almost the size of their
+// body. Then when they show their back, you can attack them properly." Each option is humanoid() (the same joints, so
+// animateRig works), carved in stone: a blank face, a shield nearly body height on the left forearm in front, a spear or
+// xiphos in the right hand, cracks on the back and r.weak (hidden; a glowing core through the cracks while exposed).
+//   A  weathered marble: Corinthian helm with a tall crest, round aspis (gorgon, meander rim), spear
+//   B  basalt / obsidian: a blank egg head with a carved plume, a figure-8 Dipylon shield, short xiphos, glowing teal cracks
+//   C  sandstone: Attic helm with cheek guards, a tower shield carved as a temple column, a heavy spear, moss and lichen
+// stoneGuardPose(r, k): the shield carry (shield arm across the front, weapon arm cocked); the shield and weapon are fitted
+// to the rig in that pose, so callers blend it in after animateRig. Tools: tools/stone-guards.html.
+export const STONE_POSE = { aLx: -.5, aLy: 0, aLz: -.2, eL: -1.25, aRx: -.25, aRy: 0, aRz: .32, eR: -1.05 };
+export function stoneGuardPose(r, k = 1) {
+  const P = STONE_POSE, l = (o, p, v) => { o[p] += (v - o[p]) * k; };
+  l(r.armL.rotation, 'x', P.aLx); l(r.armL.rotation, 'y', P.aLy); l(r.armL.rotation, 'z', P.aLz); l(r.elbowL.rotation, 'x', P.eL);
+  l(r.armR.rotation, 'x', P.aRx); l(r.armR.rotation, 'y', P.aRy); l(r.armR.rotation, 'z', P.aRz); l(r.elbowR.rotation, 'x', P.eR);
+}
+const _sgV = new THREE.Vector3(), _sgQ = new THREE.Quaternion();
+// a group laid out in the root's own frame (x = her left, +z = front, y up, unscaled metres of the 1.85 rig), then
+// carried by joint j (keeps where it is now, with the rig in stoneGuardPose)
+function sgMount(r, j, x, y, z, rx = 0, ry = 0, rz = 0) { const g = pivot(r.root, x, y, z); g.rotation.set(rx, ry, rz); r.root.updateMatrixWorld(true); j.attach(g); return g; }
+function sgHandAt(r, side) { r.root.updateMatrixWorld(true); return r.root.worldToLocal(r['hand' + side].getWorldPosition(_sgV)).clone(); }
+function stoneBody(r, S, S2, S3) { // the carved hoplite under each option: muscle cuirass, shoulder flaps, pteruges, greaves
+  const { torso } = r;
+  for (const L of [r.legL, r.legR]) L.scale.set(1.15, 1, 1.15);
+  for (const A of [r.armL, r.armR]) { tcyl(A, .085, .07, .26, S, 0, -.14, 0, 7); tcyl(A.children.find((c) => c.isGroup), .07, .062, .24, S, 0, -.13, 0, 7); } // stone limbs, thicker (no scale on the arms: the shield and weapon ride them)
+  const cu = tcyl(torso, .29, .23, .48, S, 0, .38, 0, 10); cu.scale.z = .8; // muscle cuirass
+  for (const sx of [-1, 1]) { const pc = ball(torso, .13, S3, sx * .1, .5, .15, 1); pc.scale.set(1.05, .75, .5); } // pectorals
+  for (let i = 0; i < 2; i++) for (const sx of [-1, 1]) box(torso, .1, .07, .04, S3, sx * .055, .33 - i * .085, .2, { noShadow: true }); // the carved belly
+  box(torso, .02, .3, .03, S2, 0, .33, .215, { noShadow: true });
+  const col = tcyl(torso, .17, .2, .05, S2, 0, .63, 0, 10); col.scale.z = .85; // collar
+  const bl = tcyl(torso, .25, .25, .06, S2, 0, .12, 0, 10); bl.scale.z = .82; // belt
+  for (const sx of [-1, 1]) { const f = box(torso, .2, .05, .26, S2, sx * .26, .66, 0); f.rotation.z = -sx * .35; } // linothorax shoulder flaps
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 12; i++) { // two rows of pteruges
+    const a = (i + row * .5) / 12 * Math.PI * 2, rr = .25 + row * .02, p = box(torso, .085, .2, .035, row ? S2 : S, Math.sin(a) * rr, -.02 - row * .14, Math.cos(a) * rr * .85);
+    p.rotation.y = a; p.rotation.x = .15 * Math.cos(a);
+  }
+  for (const K of [r.kneeL, r.kneeR]) { ball(K, .085, S3, 0, 0, .03, 0); const gv = tcyl(K, .09, .075, .26, S3, 0, -.15, .012, 8); gv.scale.z = .9; } // greaves
+}
+function stoneBack(r, CR, GLOW, hot) { // the back: cracks always show where to strike; r.weak glows through them while exposed
+  const { torso } = r, NS = { noShadow: true }, G = { basic: true, noShadow: true };
+  const rays = [[0, .11, .5], [.9, .16, .62], [1.9, .12, .5], [2.8, .15, .55], [3.9, .13, .62], [5, .16, .5]];
+  const cr = (p, z, col, o, w = .022) => rays.forEach(([a, len, k]) => {
+    const b = box(p, w, len, w, col, Math.sin(a) * len * .5, Math.cos(a) * len * .5, z, o); b.rotation.z = -a;
+    const t = box(p, w * .8, len * k, w * .8, col, Math.sin(a) * len + Math.sin(a + .6) * len * k * .5, Math.cos(a) * len + Math.cos(a + .6) * len * k * .5, z, o); t.rotation.z = -a - .6; // a fork at its end
+  });
+  const back = pivot(torso, 0, .4, -.19); cr(back, 0, CR, NS);
+  box(back, .14, .12, .02, CR, 0, 0, -.004, NS).rotation.z = .5; // the broken-in middle
+  r.weak = new THREE.Group(); torso.add(r.weak); r.weak.position.set(0, .4, -.2);
+  ball(r.weak, .11, GLOW, 0, 0, 0, 0, G); ball(r.weak, .065, hot, 0, 0, -.06, 0, G);
+  cr(r.weak, -.012, hot, G, .018);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, c = cone(r.weak, .028, .11, hot, Math.sin(a) * .31, Math.cos(a) * .31, -.03, 3, G); c.rotation.z = -a; } // a ring of sparks round it
+  r.weak.visible = false;
+}
+function stoneSkin(r, tiles) { if (PXART) PXK.skin(r.root, tiles); }
+
+// ---- A: weathered marble, Corinthian helm, round aspis with a gorgon and a meander rim, spear
+export function makeStoneGuardA() {
+  const S = '#dfe1e2', S2 = '#b2b5b8', S3 = '#eceeee', FACE = '#f8f6f0', CR = '#3a3834', BZ = '#b08a58', BZ2 = '#8a6a40', BZ3 = '#c8a46c', CREST = '#a4584a', CREST2 = '#82443a';
+  const r = humanoid({ skin: S3, top: S, bottom: S2, legs: S, boots: S2, sleeve: S, faceless: true, scale: 1.25 });
+  stoneBody(r, S, S2, S3);
+  const { head } = r, NS = { noShadow: true };
+  // Corinthian helm: a closed shell, the blank marble face seen only through its T opening, a nose guard down the middle
+  const hm = ball(head, .238, S, 0, .21, -.01, 1); hm.scale.set(1.02, 1.08, 1.1);
+  for (const sx of [-1, 1]) { const ch = box(head, .1, .2, .2, S, sx * .135, .08, .08); ch.rotation.set(.1, sx * .45, sx * .06); } // cheek plates
+  box(head, .25, .085, .04, CR, 0, .2, .24, NS); box(head, .1, .17, .04, CR, 0, .1, .238, NS); // the T opening's shadowed edge
+  box(head, .22, .06, .04, FACE, 0, .198, .248, NS); box(head, .072, .14, .04, FACE, 0, .1, .246, NS); // the blank face seen through it
+  box(head, .05, .12, .05, S, 0, .2, .262); // nose guard
+  box(head, .3, .04, .06, S2, 0, .265, .2).rotation.x = -.2; // brow ridge
+  const nf = box(head, .34, .14, .1, S, 0, .02, -.17); nf.rotation.x = .55; // the neck guard flaring out at the back
+  for (const sx of [-1, 1]) { const fl = box(head, .06, .12, .14, S, sx * .16, -.02, .12); fl.rotation.set(-.2, sx * .5, -sx * .25); } // the cheek plates flaring at the jaw
+  // a tall crest on a stilt, fanned front to back, its paint faded to terracotta
+  box(head, .04, .12, .04, S2, 0, .44, -.02);
+  for (let i = 0; i < 9; i++) { const u = i / 8, c = box(head, .06, .2 + Math.sin(u * Math.PI) * .12, .085, i % 2 ? CREST2 : CREST, 0, .56 + Math.sin(u * Math.PI) * .08, .2 - u * .5); c.rotation.x = -.45 + u * .9; }
+  const tl = box(head, .06, .38, .08, CREST, 0, .36, -.32); tl.rotation.x = .25; // the tail down the back
+  // pose, then the shield and the spear fitted to it
+  stoneGuardPose(r);
+  const sh = pivot(r.shield = sgMount(r, r.elbowL, .22, 1.02, .5), 0, 0, 0); sh.scale.setScalar(1.1);
+  const face = tcyl(sh, .64, .64, .09, BZ, 0, 0, 0, 16); face.rotation.x = Math.PI / 2; face.scale.z = 1;
+  const dome = ball(sh, .56, BZ, 0, 0, -.02, 1); dome.scale.set(1, 1, .16);
+  const rim = tcyl(sh, .68, .68, .07, BZ3, 0, 0, .02, 16); rim.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 20; i++) { // the meander round the rim: a key, its hook alternating, carved proud
+    const a = i / 20 * Math.PI * 2, g = pivot(sh, Math.sin(a) * .56, Math.cos(a) * .56, .065); g.rotation.z = -a;
+    box(g, .1, .022, .02, BZ2, 0, .04, 0, NS); box(g, .022, .08, .02, BZ2, .04, 0, 0, NS); box(g, .06, .022, .02, BZ2, .01, -.04, 0, NS); box(g, .022, .04, .02, BZ2, -.02, -.02, 0, NS);
+  }
+  const ring = tcyl(sh, .47, .47, .02, BZ2, 0, 0, .075, 16, NS); ring.rotation.x = Math.PI / 2; ring.scale.set(1, 1, 1);
+  const ring2 = tcyl(sh, .45, .45, .025, BZ, 0, 0, .078, 16, NS); ring2.rotation.x = Math.PI / 2;
+  // the gorgoneion: a round face, snakes for hair, staring dots and a tongue
+  const gf = ball(sh, .17, BZ3, 0, 0, .09, 1); gf.scale.set(1, 1, .45);
+  for (let i = 0; i < 10; i++) { const a = (i / 10 - .5) * Math.PI * 1.45, sn = cone(sh, .035, .16, BZ3, Math.sin(a) * .22, Math.cos(a) * .22, .1, 4); sn.rotation.z = -a; sn.rotation.x = .3; }
+  for (const sx of [-1, 1]) box(sh, .045, .035, .03, CR, sx * .06, .04, .165, NS);
+  box(sh, .1, .03, .03, CR, 0, -.07, .16, NS); box(sh, .03, .05, .03, CREST, 0, -.1, .16, NS);
+  // spear: a long marble shaft cocked up over the shield, a leaf blade and a butt spike
+  const hp = sgHandAt(r, 'R'), sp = sgMount(r, r.handR, hp.x, hp.y, hp.z, .55, 0, -.08); r.held = sp;
+  tcyl(sp, .03, .03, 2.5, S2, 0, .45, 0, 6);
+  const bl = ball(sp, .075, S3, 0, 1.82, 0, 1); bl.scale.set(.6, 2.6, .25); cone(sp, .035, .16, S3, 0, 2.06, 0, 4);
+  cone(sp, .04, .2, S2, 0, -.88, 0, 4).rotation.x = Math.PI;
+  stoneBack(r, CR, '#ffcf5a', '#fff2b0');
+  stoneSkin(r, Object.fromEntries([S, S2, S3, BZ, BZ2, BZ3, CREST, CREST2].map((h) => [h, bkGrit(h, { fleck: 6, pit: .7, crack: .06 })])));
+  r.stone = 'A';
+  return finish(r);
+}
+
+// ---- B: basalt / obsidian, a blank egg head with a carved plume, Dipylon figure-8 shield, xiphos, teal cracks glowing
+export function makeStoneGuardB() {
+  const S = '#42424e', S2 = '#2c2c34', S3 = '#565664', HEAD = '#606072', OB = '#1c1c24', TE = '#2ee8c8', TE2 = '#9ffbe8', NS = { noShadow: true }, G = { basic: true, noShadow: true };
+  const r = humanoid({ skin: S3, top: S, bottom: S2, legs: S, boots: S2, sleeve: S, faceless: true, scale: 1.25 });
+  stoneBody(r, S, S2, S3);
+  const { head, torso } = r;
+  r.skull.material = mat(HEAD); r.skull.scale.set(.98, 1.22, 1.02); r.skull.position.y = .21; // a smooth egg, nothing on it
+  box(head, .2, .015, .01, '#ffffff', -.04, .27, .2, { ...G, opacity: .35 }).rotation.z = .55; // a sheen across the glassy face
+  // a sculpted plume grown out of the skull, swept back, ribbed
+  { const pl = ball(head, 1, S, 0, .5, -.12, 2); pl.scale.set(.045, .16, .38); pl.rotation.x = -.3; const p2 = ball(head, 1, S, 0, .3, -.36, 2); p2.scale.set(.04, .26, .09); p2.rotation.x = -.35; // a smooth carved fan over the crown, its tail falling down the back
+    for (let i = 0; i < 4; i++) box(head, .1, .012, .5 - i * .08, TE, 0, .53 - i * .05, -.12 - i * .02, G).rotation.x = -.3; } // teal light in its grooves
+  // teal cracks on the head, chest and arms: the glow inside showing through
+  const crack = (p, pts, w = .016) => { for (let i = 1; i < pts.length; i++) { const [x0, y0, z0] = pts[i - 1], [x1, y1, z1] = pts[i], l = Math.hypot(x1 - x0, y1 - y0); const b = box(p, w, l, w, TE, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, G); b.rotation.z = -Math.atan2(x1 - x0, y1 - y0); } };
+  crack(head, [[.05, .38, .17], [.02, .3, .2], [.06, .22, .21], [.02, .14, .2]]);
+  crack(torso, [[-.12, .62, .17], [-.08, .52, .22], [-.13, .42, .23], [-.06, .3, .225]]);
+  crack(torso, [[.18, .52, .19], [.12, .45, .22]]);
+  stoneGuardPose(r);
+  // Dipylon shield, shoulder to shin: two bulging ovals joined at a pinched waist, the side cut-outs dark; a raised rib down it
+  const sh = sgMount(r, r.elbowL, .22, .96, .5); r.shield = sh;
+  const lobe = (y, rx, ry, col, z, d) => { const b = ball(sh, 1, col, 0, y, z, 2); b.scale.set(rx, ry, d); return b; };
+  lobe(.38, .42, .36, S2, -.02, .12); lobe(-.36, .46, .42, S2, -.02, .12); // the rim behind
+  lobe(.38, .39, .33, S, 0, .15); lobe(-.36, .43, .39, S, 0, .15);
+  box(sh, .5, .36, .14, S, 0, .01, -.01); // the waist between them
+  for (const sx of [-1, 1]) { const n = ball(sh, .13, OB, sx * .28, .02, .02, 1); n.scale.set(1, 1.15, .6); } // the notches, deep
+  box(sh, .09, 1.28, .08, S3, 0, 0, .1); ball(sh, .1, S3, 0, 0, .14, 1).scale.set(1, 1, .5);
+  crack(sh, [[-.3, .5, .14], [-.18, .4, .16], [-.22, .26, .16], [-.06, .14, .17]]);
+  crack(sh, [[.32, -.2, .15], [.2, -.32, .17], [.24, -.5, .16], [.1, -.64, .12]]);
+  crack(sh, [[-.1, -.1, .17], [-.24, -.24, .16]]);
+  // xiphos: a leaf blade of obsidian with a teal edge, a disc pommel
+  const hp = sgHandAt(r, 'R'), xs = sgMount(r, r.handR, hp.x, hp.y, hp.z, 1.0, 0, 0); r.held = xs;
+  tcyl(xs, .03, .03, .14, S2, 0, -.02, 0, 6); tcyl(xs, .05, .05, .03, S3, 0, -.1, 0, 8);
+  box(xs, .2, .035, .05, S3, 0, .07, 0);
+  const lf = ball(xs, 1, OB, 0, .38, 0, 1); lf.scale.set(.075, .3, .022); cone(xs, .05, .14, OB, 0, .72, 0, 4).scale.z = .35;
+  box(xs, .012, .58, .03, TE, 0, .42, 0, G);
+  stoneBack(r, '#0a2a28', TE, TE2);
+  stoneSkin(r, Object.fromEntries([S, S2, S3].map((h) => [h, bkGrit(h, { fleck: 3, pit: .3, bump: .6 })]).concat([[OB, bkMirror(OB)], [HEAD, bkMirror(HEAD)]])));
+  r.stone = 'B';
+  return finish(r);
+}
+
+// ---- C: sandstone, Attic helm with cheek guards, a tower shield carved as a temple column, heavy spear, moss and lichen
+export function makeStoneGuardC() {
+  const S = '#dcc08a', S2 = '#bc9c66', S3 = '#e8d4a4', FACE = '#f0e2bc', CR = '#5a4028', MO = '#6a8a34', MO2 = '#4a6a28', LI = '#b8c070', NS = { noShadow: true };
+  const r = humanoid({ skin: S3, top: S, bottom: S2, legs: S, boots: S2, sleeve: S, faceless: true, scale: 1.25 });
+  stoneBody(r, S, S2, S3);
+  const { head, torso } = r;
+  r.skull.material = mat(FACE); // the face left smooth (no grit), so the blank reads
+  // Attic helm: a dome with a peaked brow, hinged cheek guards down the sides, the blank face left open
+  const hm = ball(head, .232, S, 0, .3, -.03, 1); hm.scale.set(1.05, .66, 1.1); r.skull.scale.set(.95, 1.04, .95);
+  const pk = box(head, .34, .05, .12, S2, 0, .23, .17); pk.rotation.x = -.15; // the peak over the brow
+  cone(head, .05, .09, S2, 0, .2, .235, 4).rotation.x = 1.6; box(head, .2, .02, .02, CR, 0, .195, .2, NS); // its point between the brows, its shadow on the blank face
+  for (const sx of [-1, 1]) { const ch = box(head, .06, .22, .17, S, sx * .19, .09, .07); ch.rotation.set(.15, sx * .35, sx * .12); ball(head, .03, S2, sx * .215, .22, .06, 0, NS); } // cheek guards, their hinges
+  const ng = box(head, .3, .16, .08, S, 0, .14, -.2); ng.rotation.x = .35; // neck guard, flared
+  // a low crest on a holder, front to back
+  box(head, .04, .07, .36, S2, 0, .47, -.04);
+  for (let i = 0; i < 9; i++) { const u = i / 8, c = box(head, .075, .12 + Math.sin(u * Math.PI) * .06, .075, i % 2 ? S2 : S3, 0, .54 + Math.sin(u * Math.PI) * .05, .18 - u * .5); c.rotation.x = -.5 + u; }
+  stoneGuardPose(r);
+  // the tower shield: a bowed slab nearly her height, a fluted Ionic column carved standing proud on it (stepped base, volute capital, an architrave)
+  const sh = sgMount(r, r.elbowL, .2, .92, .52); r.shield = sh;
+  const W = .86, H = 1.62;
+  for (const [x, a] of [[-W / 3, .22], [0, 0], [W / 3, -.22]]) { const s = box(sh, W / 3 + .01, H, .09, S2, x, 0, -Math.abs(x) * .22); s.rotation.y = a; } // three staves, bowed round her
+  const shaft = tcyl(sh, .2, .23, H - .5, S3, 0, -.03, .05, 14); shaft.scale.z = .45; // the column's shaft
+  for (let i = -3; i <= 3; i++) { const a = i * .36, f = box(sh, .018, H - .56, .02, S2, Math.sin(a) * .205, -.03, .05 + Math.cos(a) * .1, NS); f.rotation.y = a * .5; } // its flutes
+  box(sh, .5, .07, .12, S3, 0, -H / 2 + .23, .08); box(sh, .62, .08, .12, S, 0, -H / 2 + .15, .07); // the stepped base
+  box(sh, .58, .07, .12, S3, 0, H / 2 - .21, .09); box(sh, .44, .06, .1, S, 0, H / 2 - .28, .08); // capital: abacus over echinus, and volutes
+  for (const sx of [-1, 1]) { const v = tcyl(sh, .085, .085, .1, S3, sx * .26, H / 2 - .28, .11, 10); v.rotation.x = Math.PI / 2; const e = tcyl(sh, .045, .045, .02, S2, sx * .26, H / 2 - .28, .165, 8, NS); e.rotation.x = Math.PI / 2; box(sh, .02, .02, .02, CR, sx * .26, H / 2 - .28, .18, NS); }
+  box(sh, W, .1, .1, S, 0, H / 2 - .1, .05); for (let i = 0; i < 8; i++) box(sh, .05, .04, .04, S2, -W / 2 + .08 + i * (W - .16) / 7, H / 2 - .16, .1, NS); // the architrave with dentils
+  box(sh, W + .04, .05, .1, S3, 0, H / 2 - .02, 0); box(sh, W + .04, .05, .1, S3, 0, -H / 2 + .02, 0);
+  // weathering: a chipped corner, a crack, moss in the hollows and lichen spots
+  box(sh, .02, .32, .02, CR, -.13, -.32, .12, NS).rotation.z = .4; box(sh, .02, .16, .02, CR, -.05, -.5, .12, NS).rotation.z = -.3;
+  const moss = (p, x, y, z, s, sy = .45) => { const m = ball(p, s, MO, x, y, z, 1); m.scale.set(1, sy, 1); for (let i = 0; i < 3; i++) ball(p, s * .45, i % 2 ? MO2 : LI, x + Math.sin(i * 2.1) * s * .8, y + s * sy * .5, z + Math.cos(i * 2.1) * s * .5, 0, NS); return m; };
+  moss(sh, -.3, -.72, .06, .12, .6).scale.z = .6; moss(sh, .28, .7, .06, .09, .6).scale.z = .6; moss(sh, .1, -.62, .1, .07, .7).scale.z = .5;
+  for (const [x, y] of [[.15, .3], [-.18, .1], [.05, -.28]]) ball(sh, .03, LI, x, y, .1, 0, NS).scale.z = .4;
+  moss(head, .16, .36, -.06, .06); moss(torso, -.24, .7, .02, .1); moss(torso, .2, .66, -.06, .08);
+  for (const K of [r.kneeL, r.kneeR]) moss(K, .02, -.44, .08, .07, .5);
+  for (const [x, y, z] of [[.12, .45, .2], [-.18, .3, .19], [.05, .2, -.21]]) ball(torso, .035, LI, x, y, z, 0, NS).scale.z = .4;
+  // a heavy spear: thick shaft, a broad leaf head with a midrib, a bronze-coloured binding, a butt spike
+  const hp = sgHandAt(r, 'R'), sp = sgMount(r, r.handR, hp.x, hp.y, hp.z, .55, 0, -.08); r.held = sp;
+  tcyl(sp, .042, .042, 2.4, S2, 0, .4, 0, 6);
+  const bl = ball(sp, .1, S3, 0, 1.78, 0, 1); bl.scale.set(.7, 2.8, .28); box(sp, .02, .44, .06, S2, 0, 1.8, 0, NS); cone(sp, .04, .14, S3, 0, 2.08, 0, 4);
+  tcyl(sp, .052, .052, .14, S, 0, 1.5, 0, 6);
+  cone(sp, .05, .24, S2, 0, -.9, 0, 4).rotation.x = Math.PI;
+  stoneBack(r, CR, '#ff9a3a', '#ffe0a0');
+  stoneSkin(r, Object.fromEntries([S, S2, S3].map((h) => [h, bkGrit(h, { fleck: 14, pit: 1.2, bump: .5 })]).concat([MO, MO2].map((h) => [h, bkFur(h, 4, 3, 1)]))));
+  r.stone = 'C';
+  return finish(r);
+}
+
 export function makeHound() {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const c = '#1a1720';
