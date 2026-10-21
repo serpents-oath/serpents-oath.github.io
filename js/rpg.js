@@ -1,7 +1,7 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
 import { killDrops } from './drops.js';
-import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
 import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
@@ -17,6 +17,7 @@ export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 le
 
 export class Hero {
   constructor(d = {}) {
+    d = migrateHeroic(d); // round 30: the winged sets' pieces are Heroic only (an older save's dragon set becomes Heroic)
     this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
@@ -82,7 +83,7 @@ export class Hero {
   count(id) { return this.items[id] || 0; }
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
-  addWeapon(id) { if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
+  addWeapon(id) { id = heroicOnly(id); if (!forgedWeapon(id)) return false; if (this.weapons.includes(id)) return this.addSpare(id); this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
   // a second (third, ...) copy of an item already owned counts in spare[id]; returns 'spare' (truthy) so callers still announce it
   addSpare(id, n = 1) { this.spare[id] = (this.spare[id] | 0) + n; return 'spare'; }
   copies(id) { return this.weapons.includes(id) || this.gearOwned.includes(id) ? 1 + (this.spare[id] | 0) : 0; }
@@ -94,7 +95,7 @@ export class Hero {
     if (n > take) { this.weapons = this.weapons.filter((x) => x !== id); this.gearOwned = this.gearOwned.filter((x) => x !== id); this.newWeapons.delete(id); this.newGear.delete(id); }
   }
   canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
-  addGear(id) { if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
+  addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
   canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.level); }
   // put a piece on (or take it off with wear(null, slot)); returns the slot changed
   wear(id, slot) {

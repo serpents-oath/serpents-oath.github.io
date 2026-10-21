@@ -179,7 +179,9 @@ function tutCss() {
 }
 // ------------------------------------------------------------ the black dragon's set (round 23, Roy)
 // Not a story gift any more: a set for very high levels. Its pieces (set 'dragon' in WEAPONS and GEAR) show on the
-// weaponsmith's and the armourer's tables only once V is level 60, and never cheap
+// weaponsmith's and the armourer's tables only once V is level 60, and never cheap.
+// Round 30 (Roy): no longer sold at all. It is one of the five winged sets (level 150, Heroic only), and those come only
+// from bosses, by a tiny chance (drops.js DROPS.winged). dragonOffer is kept unused for now.
 export const DRAGON_LV = 60;
 const DRAGON_PRICE = { body: 90000, back: 80000, weapon: 75000, head: 60000, neck: 60000, feet: 60000 };
 const dragonOffer = (H, x, kind) => { const min = Math.max(DRAGON_LV, x.minLevel || 1);
@@ -225,7 +227,6 @@ export class Shops {
         const x = GEAR[id]; if (x.gift || x.rarity !== 'common' || (x.minLevel || 1) > lv + 4 || (x.minLevel || 1) < lv - 12) continue;
         out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
-      if (H.level >= DRAGON_LV) for (const w of Object.values(WEAPONS)) if (w.set === 'dragon') out.push(dragonOffer(H, w, 'weapon')); // round 23 (Roy)
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
       for (const x of Object.values(GEAR)) {
@@ -235,7 +236,6 @@ export class Shops {
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
       out.sort((a, b) => (SLOT_ORDER[a.slot] ?? 9) - (SLOT_ORDER[b.slot] ?? 9) || a.min - b.min);
-      if (H.level >= DRAGON_LV) for (const x of Object.values(GEAR)) if (x.set === 'dragon') out.push(dragonOffer(H, x, 'gear')); // round 23 (Roy): last, and dear
     } else if (role === 'trader') {
       // named weapons and fine gear from the far places, and skills the temples near here don't teach yet
       // round 28: the only shop that sells Epic and Legendary, for relics, items of about V's level (a rack that changes every

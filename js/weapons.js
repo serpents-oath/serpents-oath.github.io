@@ -144,7 +144,183 @@ const finalizeWeapon = (w) => {
   out.special = out.specials[0] || null; out.cleave = cleaveFor(out);
   return out;
 };
-export const WEAPONS = Object.fromEntries([
+// ---------------------------------------------------------------------------------------------
+// Round 30 (Roy): SETS. "Sets must be coherent: if a set exists (e.g. Chaos), all its pieces are named and styled by that
+// set: head, body, feet, shield, neck, back, weapon." Every family of names among the arms is one set here, complete in
+// all seven slots: the pieces it already had keep their ids (old saves stay good) but take the set's name and colour, and
+// what was missing is added, worn in a model of the same make and the set's tint. One level per set (the hand-made pieces
+// of rounds 1-27 keep theirs: `classic`; the new pieces come at the set's level). Each piece knows its set (x.suit).
+// A slot is either an id that already exists (a member), [id, model] (a member that changes model), or [newId, model, o]
+// (a new piece: o = {he, en} names, el = a weapon's element). names: {id: [he, en]} renames a member whose name doesn't
+// carry the set's. Above level 100 the ladder goes on with ten more sets to 290 (MAX_LEVEL 300).
+// The five WINGED sets (FAIRY, ANGEL, CHAOS, DEVIL and the black DRAGON) are level 150, Heroic (legendary) only, never sold
+// and only a boss may leave a piece of one, very rarely (drops.js DROPS.winged); each has its own wings (see the models).
+// ---------------------------------------------------------------------------------------------
+const LN = (he, en) => ({ he, en });
+export const SET_DEFS = [
+  { id: 'serpent', lvl: 14, classic: true, he: 'הנחש', en: 'Serpent', tint: '#3ac06a', desc: LN('ירוק כמו נחש שמשיל את עורו ונשאר צעיר לעולם.', 'Green as a snake that sheds its skin and stays young for ever.'),
+    head: ['serpent_helm', 'thracian_helm'], neck: 'serpent_amulet', body: 'scale_cuirass', feet: ['serpent_greaves', 'bronze_greaves'], back: ['serpent_wings', 'membrane_wings'], shield: ['shield_serpent', 'shield_oval'],
+    weapon: [['serpent_makhaira', 'makhaira', { el: 'poison', he: 'מכאירת הנחש', en: 'Serpent Makhaira' }]] },
+  { id: 'owl', lvl: 16, classic: true, he: 'הינשוף', en: 'Owl', tint: '#b8c4d8', desc: LN('כסף וכחול, בצבעי הינשוף של אתנה: הוא רואה בחושך ולומד מכל קרב.', "Silver and blue, the colours of Athena's owl: it sees in the dark and learns from every fight."),
+    head: 'owl_helm', neck: 'owl_amulet', body: ['owl_cuirass', 'muscle_cuirass'], feet: ['owl_greaves', 'bronze_greaves'], back: ['owl_wings', 'feather_wings'], shield: ['shield_owl', 'shield_round'], weapon: 'athena_xiphos',
+    names: { athena_xiphos: ['קסיפוס הינשוף', 'Owl Xiphos'] } },
+  { id: 'hermes', lvl: 20, classic: true, he: 'הרמס', en: "Hermes'", key: 'Hermes', tint: '#f0e8c8', desc: LN('לבן וזהב, קל כמו שליח האלים: הרגליים כמעט לא נוגעות באדמה.', 'White and gold, light as the messenger of the gods: your feet hardly touch the ground.'),
+    head: ['hermes_helm', 'hermes_helm'], neck: ['hermes_amulet', 'sun_amulet'], body: ['hermes_cuirass', 'linen_cuirass'], feet: 'talaria', back: ['hermes_wings', 'feather_wings'], shield: ['shield_hermes', 'shield_pelta'], weapon: 'hermes_blades',
+    names: { talaria: ['הסנדלים המכונפים של הרמס', "Hermes' Talaria"] } },
+  { id: 'hades', lvl: 22, classic: true, he: 'האדס', en: "Hades'", key: 'Hades', tint: '#3a3048', desc: LN('שחור וסגול, מהממלכה שמתחת לאדמה. הצללים נצמדים למי שלובשת אותו.', 'Black and violet, from the kingdom under the earth. The shadows cling to whoever wears it.'),
+    head: 'darkness_helm', neck: ['hades_amulet', 'serpent_amulet'], body: ['hades_plate', 'scale_cuirass'], feet: ['hades_greaves', 'bronze_greaves'], back: ['night_wings', 'membrane_wings'], shield: ['shield_hades', 'shield_round'], weapon: 'hades_axe',
+    names: { darkness_helm: ['קסדת החושך של האדס', "Hades' Helm of Darkness"], night_wings: ['כנפי האדס', "Hades' Wings"] } },
+  { id: 'harpy', lvl: 22, he: 'ההרפיה', en: 'Harpy', tint: '#8a6ab0', desc: LN('נוצות סגולות של ציפורי הסערה, חדות בקצוות כמו הטפרים שלהן.', 'Purple feathers of the storm-birds, sharp at the edges like their talons.'),
+    head: ['harpy_helm', 'boar_helm'], neck: ['harpy_amulet', 'owl_amulet'], body: ['harpy_corslet', 'scale_cuirass'], feet: ['harpy_boots', 'atalanta_boots'], back: ['harpy_wings', 'feather_wings'], shield: ['shield_harpy', 'shield_pelta'], weapon: 'harpy_talons' },
+  { id: 'gorgon', lvl: 24, classic: true, he: 'הגורגונה', en: 'Gorgon', tint: '#c8a040', desc: LN('זהב וירוק של אחיות מדוזה. מי שמביט ישר אל הפנים האלה שוכח איך זזים.', "The gold and green of Medusa's sisters. Whoever looks straight into that face forgets how to move."),
+    head: ['gorgon_helm', 'thracian_helm'], neck: ['gorgon_amulet', 'serpent_amulet'], body: ['gorgon_corslet', 'scale_cuirass'], feet: ['gorgon_greaves', 'bronze_greaves'], back: ['gorgon_wings', 'feather_wings'], shield: 'shield_gorgon',
+    weapon: [['gorgon_spear', 'hoplite_dory', { el: 'poison', he: 'חנית הגורגונה', en: 'Gorgon Spear' }]] },
+  { id: 'heracles', lvl: 26, classic: true, he: 'הרקלס', en: "Heracles'", key: 'Heracles', tint: '#d8a048', desc: LN('השלל של שתים־עשרה העבודות: עור האריה, תפוחי הזהב, נוצות הציפורים מסטימפליס.', 'The spoils of the twelve labours: the lion skin, the golden apples, the feathers of the Stymphalian birds.'),
+    head: ['heracles_helm', 'boar_helm'], neck: ['heracles_amulet', 'fleece_amulet'], body: 'nemean_pelt', feet: 'apple_boots', back: ['stymphalian_wings', 'feather_wings'], shield: ['shield_heracles', 'shield_round'],
+    weapon: [['heracles_club', 'cyclops_maul', { he: 'אלת הרקלס', en: "Heracles' Club" }]],
+    names: { nemean_pelt: ['עור האריה של הרקלס', "Heracles' Lion Pelt"], apple_boots: ['מגפי תפוחי הזהב של הרקלס', "Heracles' Golden-Apple Boots"], stymphalian_wings: ['כנפי הסטימפלידות של הרקלס', "Heracles' Stymphalian Wings"] } },
+  { id: 'achilles', lvl: 28, classic: true, he: 'אכילס', en: "Achilles'", key: 'Achilles', tint: '#ffc83a', desc: LN('זהב של גיבור, מהנפחייה של הפייסטוס. רק העקב נשאר חשוף.', "A hero's gold, from Hephaestus' forge. Only the heel is left bare."),
+    head: 'achilles_helm', neck: ['achilles_amulet', 'sun_amulet'], body: ['achilles_cuirass', 'muscle_cuirass'], feet: ['achilles_greaves', 'bronze_greaves'], back: ['achilles_wings', 'feather_wings'], shield: 'shield_achilles', weapon: 'pelias_spear',
+    names: { pelias_spear: ['חנית אכילס', "Achilles' Spear"] } },
+  { id: 'silver', lvl: 30, he: 'הכסף', en: 'Silver', tint: '#c8c8d0', desc: LN('כסף מבהיק, שמצליח להאיר גם בחושך. הוא לא מכביד, ולא נסדק.', 'Bright silver that shines even in the dark. It does not weigh, and it does not crack.'),
+    head: 'silver_corinthian', neck: 'argent_fleece', body: 'steel_cuirass', feet: 'silver_greaves', back: ['silver_wings', 'feather_wings'], shield: ['shield_silver', 'shield_square'],
+    weapon: [['silver_spatha', 'spatha', { he: 'ספאתה כסופה', en: 'Silver Spatha' }]],
+    names: { silver_corinthian: ['קסדה קורינתית מכסף', 'Silver Corinthian Helm'], argent_fleece: ['קמע גיזת הכסף', 'Silver Fleece Amulet'], steel_cuirass: ['שריון שרירים מכסף', 'Silver Muscle Cuirass'], silver_greaves: ['מגני שוק מכסף', 'Silver Greaves'] } },
+  { id: 'hydra', lvl: 38, he: 'ההידרה', en: 'Hydra', tint: '#3a9a6a', desc: LN('קשקשים ירוקים מצווארי ההידרה. מה שנחתך מהם צומח חזרה, וכך גם הכוח.', "Green scales from the Hydra's necks. What is cut from them grows back, and so does your strength."),
+    head: 'hydra_helm', neck: ['hydra_amulet', 'serpent_amulet'], body: 'hydra_corslet', feet: ['hydra_greaves', 'dragon_boots'], back: ['hydra_wings', 'membrane_wings'], shield: ['shield_hydra', 'shield_oval'],
+    weapon: [['hydra_fangs', 'twin_makhairai', { el: 'poison', he: 'ניבי ההידרה', en: 'Hydra Fangs' }]] },
+  { id: 'gigante', lvl: 46, he: 'הגיגנטים', en: 'Gigante', tint: '#5a6a58', desc: LN('ברזל ירקרק וכבד של בני האדמה שנלחמו באלים. כל צעד מרעיד את הקרקע.', 'The heavy greenish iron of the earth-born who fought the gods. Every step shakes the ground.'),
+    head: 'gigante_helm', neck: ['gigante_amulet', 'sun_amulet'], body: 'gigante_cuirass', feet: 'gigante_greaves', back: ['gigante_wings', 'membrane_wings'], shield: ['shield_gigante', 'shield_tower'], weapon: ['giant_maul', 'gigantes_axe'],
+    names: { giant_maul: ['פטיש הגיגנטים', 'Gigante Maul'] } },
+  { id: 'moirai', lvl: 50, he: 'המוירות', en: 'Moirai', tint: '#e8e0f8', desc: LN('לבן ולילך כמו חוט הגורל. מי שלובשת אותו יודעת מה יבוא רגע לפני שזה בא.', 'White and lilac like the thread of fate. Whoever wears it knows what comes a moment before it does.'),
+    head: ['moirai_helm', 'corinthian_helm'], neck: 'moirai_amulet', body: ['moirai_cuirass', 'linen_cuirass'], feet: ['moirai_sandals', 'krepides', { he: 'סנדלי המוירות', en: 'Moirai Sandals' }], back: ['moirai_wings', 'feather_wings'], shield: ['shield_moirai', 'shield_dipylon'], weapon: 'moirai_shears' },
+  { id: 'chimera', lvl: 56, he: 'הכימרה', en: 'Chimera', tint: '#c8402a', desc: LN('אדום כמו הנשימה שלה: אריה, עז ונחש בגוף אחד, ואש שלא נגמרת.', 'Red as her breath: lion, goat and serpent in one body, and a fire that never ends.'),
+    head: 'chimera_helm', neck: ['chimera_amulet', 'sun_amulet'], body: 'chimera_pelt', feet: ['chimera_greaves', 'dragon_boots'], back: ['chimera_wings', 'membrane_wings'], shield: 'shield_chimera', weapon: 'chimera_glaive' },
+  { id: 'athena', lvl: 58, classic: true, he: 'אתנה', en: "Athena's", key: 'Athena', tint: '#e8ecf8', desc: LN('כסף ולבן וזהב, החוכמה במלחמה. האלה מעניקה אותו למי שמנצחת בלי לשנוא.', 'Silver, white and gold, wisdom in war. The goddess gives it to those who win without hatred.'),
+    head: ['athena_helm', 'corinthian_helm'], neck: ['athena_amulet', 'owl_amulet'], body: ['athena_cuirass', 'muscle_cuirass'], feet: ['athena_sandals', 'talaria', { he: 'סנדלי אתנה', en: "Athena's Sandals" }], back: ['athena_wings', 'feather_wings'], shield: 'shield_aegis', weapon: 'athena_lance' },
+  { id: 'ember', lvl: 64, he: 'הגחלת', en: 'Ember', tint: '#ff5a2a', desc: LN('שחור שזוהר באדום בין התפרים, כמו גחלת שלא כבתה מאז שנולד העולם.', 'Black glowing red between the seams, like an ember unquenched since the world was born.'),
+    head: 'ember_helm', neck: 'flame_amulet', body: ['ember_plate', 'dragon_plate'], feet: 'flame_boots', back: ['ember_wings', 'membrane_wings'], shield: ['shield_ember', 'shield_helios'],
+    weapon: [['ember_broadsword', 'broadsword', { el: 'fire', he: 'חרב הגחלת', en: 'Ember Broadsword' }]],
+    names: { flame_amulet: ['קמע הגחלת', 'Ember Amulet'], flame_boots: ['מגפי הגחלת', 'Ember Greaves'] } },
+  { id: 'typhon', lvl: 68, he: 'טיפון', en: "Typhon's", key: 'Typhon', tint: '#b8302a', desc: LN('קשקשים אדומים מראשי הנחשים של הענק שישן מתחת לאטנה. הם עוד זוכרים איך להתרפא.', 'Red scales from the serpent heads of the giant asleep under Etna. They still remember how to heal.'),
+    head: ['typhon_helm', 'darkness_helm'], neck: ['typhon_amulet', 'serpent_amulet'], body: 'typhon_corslet', feet: ['typhon_greaves', 'dragon_boots'], back: ['typhon_wings', 'membrane_wings'], shield: ['shield_typhon', 'shield_gorgon'], weapon: 'typhon_halberd',
+    names: { typhon_corslet: ['שריון טיפון', "Typhon's Corslet"] } },
+  { id: 'storm', lvl: 72, he: 'הסערה', en: 'Storm', tint: '#6ab0ff', desc: LN('כחול ולבן של ענן סערה, וברק שקופץ בין החוליות. את שומעת את הרעם לפני המכה.', 'The blue and white of a storm cloud, and lightning leaping between the links. You hear the thunder before the blow.'),
+    head: ['storm_helm', 'spartan_helm'], neck: ['storm_charm', 'sea_amulet', { he: 'קמע הסערה', en: 'Storm Amulet' }], body: ['storm_cuirass', 'muscle_cuirass'], feet: ['storm_sandals', 'talaria', { he: 'סנדלי הסערה', en: 'Storm Sandals' }],
+    back: ['storm_wings', 'feather_wings'], shield: 'shield_thunder', weapon: 'storm_dory',
+    names: { shield_thunder: ['מגן הסערה', 'Storm Shield'], storm_dory: ['חנית הסערה', 'Storm Spear'] } },
+  { id: 'titan', lvl: 76, he: 'הטיטאן', en: 'Titan', tint: '#e8c040', desc: LN('זהב כבד של מי שהחזיקו את השמיים לפני האלים. קשה לנוע בו וקל להרגיש בו בטוחה.', 'The heavy gold of those who held up the sky before the gods. Hard to move in, easy to feel safe in.'),
+    head: 'titan_crown', neck: ['titan_amulet', 'fleece_amulet'], body: 'titan_cuirass', feet: 'titan_greaves', back: ['titan_wings', 'feather_wings'], shield: ['shield_titan', 'shield_achilles'], weapon: 'titan_edge' },
+  { id: 'nyx', lvl: 84, he: 'ניקס', en: 'Nyx', tint: '#5a4a8a', desc: LN('סגול־שחור כמו שמי לילה בלי כוכבים, של אלת הלילה עצמה. אין לו צל, כי הוא הצל.', 'Violet-black as a starless sky, the goddess of Night herself. It casts no shadow, because it is the shadow.'),
+    head: ['nyx_helm', 'darkness_helm'], neck: ['nyx_amulet', 'sea_amulet'], body: 'nyx_plate', feet: ['nyx_greaves', 'dragon_boots'], back: ['nyx_wings', 'membrane_wings'], shield: 'shield_night', weapon: 'nyx_daggers',
+    names: { nyx_plate: ['שריון ניקס', 'Nyx Plate'], shield_night: ['אספיס ניקס', 'Nyx Aspis'] } },
+  { id: 'olympian', lvl: 88, he: 'האולימפוס', en: 'Olympian', tint: '#fff1b0', desc: LN('זהב ולבן כמו פסגה בשמש: מה שהאלים לובשים כשהם יורדים בין בני התמותה.', 'Gold and white like a peak in the sun: what the gods wear when they walk among mortals.'),
+    head: 'olympian_helm', neck: ['olympian_amulet', 'fleece_amulet'], body: 'olympian_pelt', feet: ['olympian_sandals', 'talaria', { he: 'סנדלי האולימפוס', en: 'Olympian Sandals' }], back: ['dawn_wings', 'feather_wings'], shield: 'shield_olympus',
+    weapon: [['olympian_greatsword', 'rhomphaia', { el: 'holy', he: 'חרב האולימפוס הגדולה', en: 'Olympian Greatsword' }]],
+    names: { dawn_wings: ['כנפי האולימפוס', 'Olympian Wings'], shield_olympus: ['מגן האולימפוס', 'Olympian Shield'] } },
+  { id: 'star', lvl: 92, he: 'הכוכבים', en: 'Star', tint: '#8ab4ff', desc: LN('כחול של כוכבים נופלים, קר וחם גם יחד. הדרך נפתחת מתחת למי שלובשת אותו.', 'The blue of falling stars, cold and warm at once. The road opens under whoever wears it.'),
+    head: 'kronos_helm', neck: 'star_amulet', body: ['star_plate', 'scale_cuirass'], feet: 'star_boots', back: ['star_wings', 'feather_wings'], shield: ['shield_star', 'shield_helios'],
+    weapon: [['star_spatha', 'spatha', { el: 'frost', he: 'ספאתת הכוכבים', en: 'Star Spatha' }]],
+    names: { kronos_helm: ['קסדת הכוכבים', 'Star Helm'] } },
+  // ---- on to level 300: the old gods and the Titans
+  { id: 'aether', lvl: 110, he: 'האיתר', en: 'Aether', tint: '#bfe8ff', desc: LN('עשוי מהאוויר הזך שהאלים נושמים, מעל העננים. קל כמו אור.', 'Made of the pure air the gods breathe, above the clouds. Light as light.'),
+    head: ['aether_helm', 'corinthian_helm'], neck: ['aether_amulet', 'sea_amulet'], body: ['aether_cuirass', 'muscle_cuirass'], feet: ['aether_sandals', 'talaria', { he: 'סנדלי האיתר', en: 'Aether Sandals' }], back: ['aether_wings', 'feather_wings'], shield: ['shield_aether', 'shield_oval'],
+    weapon: [['aether_spatha', 'spatha', { el: 'lightning', he: 'ספאתת האיתר', en: 'Aether Spatha' }]] },
+  { id: 'hyperion', lvl: 130, he: 'היפריון', en: "Hyperion's", key: 'Hyperion', tint: '#ffb84a', desc: LN('של הטיטאן אבי השמש: זהב לוהט שהעין לא יכולה להחזיק בו.', 'Of the Titan, father of the Sun: blazing gold the eye cannot hold.'),
+    head: ['hyperion_helm', 'achilles_helm'], neck: ['hyperion_amulet', 'sun_amulet'], body: ['hyperion_cuirass', 'muscle_cuirass'], feet: ['hyperion_greaves', 'bronze_greaves'], back: ['hyperion_wings', 'feather_wings'], shield: ['shield_hyperion', 'shield_helios'],
+    weapon: [['hyperion_sunblade', 'flamberge', { el: 'fire', he: 'חרב השמש של היפריון', en: "Hyperion's Sunblade" }]] },
+  { id: 'selene', lvl: 150, he: 'סלנה', en: "Selene's", key: 'Selene', tint: '#d8e0ff', desc: LN('כסף של ירח מלא, של אלת הירח. קר ושקט ובוהק בלילה.', 'The silver of a full moon, of the goddess of the Moon. Cold and quiet and bright at night.'),
+    head: ['selene_helm', 'owl_helm'], neck: ['selene_amulet', 'sea_amulet'], body: ['selene_cuirass', 'scale_cuirass'], feet: ['selene_boots', 'atalanta_boots'], back: ['selene_wings', 'feather_wings'], shield: ['shield_selene', 'shield_crescent'],
+    weapon: [['selene_crescents', 'twin_makhairai', { el: 'frost', he: 'סהרוני סלנה', en: "Selene's Crescents" }]] },
+  { id: 'prometheus', lvl: 170, he: 'פרומתאוס', en: "Prometheus'", key: 'Prometheus', tint: '#ff7a2a', desc: LN('של הטיטאן שגנב את האש מהאלים: שחור ולוהט, והלהבה בו לא כבה.', 'Of the Titan who stole fire from the gods: black and burning, and the flame in it never dies.'),
+    head: ['prometheus_helm', 'spartan_helm'], neck: ['prometheus_amulet', 'sun_amulet'], body: ['prometheus_plate', 'dragon_plate'], feet: ['prometheus_greaves', 'dragon_boots'], back: ['prometheus_wings', 'membrane_wings'], shield: ['shield_prometheus', 'shield_helios'],
+    weapon: [['prometheus_torchblade', 'broadsword', { el: 'fire', he: 'חרב הלפיד של פרומתאוס', en: "Prometheus' Torchblade" }]] },
+  { id: 'atlas', lvl: 190, he: 'אטלס', en: "Atlas'", key: 'Atlas', tint: '#9a8a6a', desc: LN('אבן וארד של הטיטאן שמחזיק את השמיים על כתפיו. שום מכה לא מזיזה אותו.', 'The stone and bronze of the Titan who holds the sky on his shoulders. No blow moves it.'),
+    head: ['atlas_helm', 'thracian_helm'], neck: ['atlas_amulet', 'owl_amulet'], body: ['atlas_cuirass', 'muscle_cuirass'], feet: ['atlas_greaves', 'bronze_greaves'], back: ['atlas_wings', 'membrane_wings'], shield: ['shield_atlas', 'shield_tower'],
+    weapon: [['atlas_greatsword', 'colossus_blade', { he: 'חרב הענק של אטלס', en: "Atlas' Greatsword" }]] },
+  { id: 'thanatos', lvl: 210, he: 'תנטוס', en: "Thanatos'", key: 'Thanatos', tint: '#4a4a5e', desc: LN('אפור וקר, של המוות עצמו. מי שהוא נוגע בו כבר לא מתווכח.', 'Grey and cold, of Death himself. Whoever it touches no longer argues.'),
+    head: ['thanatos_helm', 'darkness_helm'], neck: ['thanatos_amulet', 'serpent_amulet'], body: ['thanatos_cuirass', 'scale_cuirass'], feet: ['thanatos_greaves', 'dragon_boots'], back: ['thanatos_wings', 'membrane_wings'], shield: ['shield_thanatos', 'shield_round'],
+    weapon: [['thanatos_scythe', 'kronos_scythe', { el: 'shadow', he: 'חרמש תנטוס', en: "Thanatos' Scythe" }]] },
+  { id: 'nemesis', lvl: 230, he: 'נמסיס', en: "Nemesis'", key: 'Nemesis', tint: '#c83a5a', desc: LN('אדום של נקמה צודקת. האלה מחזירה לכל אחד בדיוק את מה שעשה.', 'The red of rightful vengeance. The goddess pays everyone back exactly what they did.'),
+    head: ['nemesis_helm', 'corinthian_helm'], neck: ['nemesis_amulet', 'fleece_amulet'], body: ['nemesis_cuirass', 'muscle_cuirass'], feet: ['nemesis_boots', 'atalanta_boots'], back: ['nemesis_wings', 'feather_wings'], shield: ['shield_nemesis', 'shield_square'],
+    weapon: [['nemesis_twinblades', 'twin_gladii', { el: 'holy', he: 'חרבות הנקמה של נמסיס', en: "Nemesis' Twinblades" }]] },
+  { id: 'oceanus', lvl: 250, he: 'אוקיינוס', en: 'Oceanus', tint: '#2a9ad8', desc: LN('של הנהר הגדול שמקיף את העולם: כחול עמוק, ומים שלא נגמרים.', 'Of the great river that circles the world: deep blue, and water without end.'),
+    head: ['oceanus_helm', 'thracian_helm'], neck: ['oceanus_amulet', 'sea_amulet'], body: ['oceanus_cuirass', 'scale_cuirass'], feet: ['oceanus_boots', 'ice_boots'], back: ['oceanus_wings', 'membrane_wings'], shield: ['shield_oceanus', 'shield_shell'],
+    weapon: [['oceanus_trident', 'poseidon_trident', { el: 'frost', he: 'קלשון אוקיינוס', en: 'Oceanus Trident' }]] },
+  { id: 'erebus', lvl: 270, he: 'ארבוס', en: 'Erebus', tint: '#2a1a3a', desc: LN('החושך הראשון, שהיה עוד לפני הלילה. האור נבלע בו ולא חוזר.', 'The first darkness, older than Night. Light is swallowed by it and does not come back.'),
+    head: ['erebus_helm', 'darkness_helm'], neck: ['erebus_amulet', 'serpent_amulet'], body: ['erebus_plate', 'dragon_plate'], feet: ['erebus_greaves', 'dragon_boots'], back: ['erebus_wings', 'membrane_wings'], shield: ['shield_erebus', 'shield_gorgon'],
+    weapon: [['erebus_rhomphaia', 'rhomphaia', { el: 'shadow', he: 'רומפאיית ארבוס', en: 'Erebus Rhomphaia' }]] },
+  { id: 'aion', lvl: 290, he: 'איון', en: "Aion's", key: 'Aion', tint: '#f0e0a0', desc: LN('של הזמן האינסופי עצמו, שמקיף את גלגל המזלות. מה שנעשה בו נשאר לנצח.', 'Of endless Time itself, who turns the wheel of the stars. What is done in it stays for ever.'),
+    head: ['aion_helm', 'achilles_helm'], neck: ['aion_amulet', 'fleece_amulet'], body: ['aion_cuirass', 'muscle_cuirass'], feet: ['aion_sandals', 'talaria', { he: 'סנדלי איון', en: "Aion's Sandals" }], back: ['aion_wings', 'feather_wings'], shield: ['shield_aion', 'shield_aegis'],
+    weapon: [['aion_eternity', 'colossus_blade', { el: 'holy', he: 'להב הנצח של איון', en: "Aion's Eternity Blade" }]] },
+  // ---- the five WINGED sets: level 150, Heroic only, a boss's rarest gift
+  { id: 'fairy', lvl: 150, winged: true, he: 'הפיות', en: 'Fairy', tint: '#ffb8e8', desc: LN('עלי כותרת, טל וכנפי זכוכית של עם הפיות. קל כמו פרח ומהיר כמו משב רוח.', 'Petals, dew and glass wings of the fairy folk. Light as a flower and quick as a breeze.'),
+    head: 'fairy_circlet', neck: 'fairy_amulet', body: 'fairy_dress', feet: 'fairy_slippers', back: 'fairy_wings', shield: 'shield_fairy', weapon: 'fairy_blades' },
+  { id: 'angel', lvl: 150, winged: true, he: 'המלאכים', en: 'Angel', tint: '#fff4d0', desc: LN('לבן וזהב, הילה של אור וכנפיים גדולות של נוצות. מה שנוגע בו מתרפא.', 'White and gold, a halo of light and great feathered wings. Whatever it touches heals.'),
+    head: 'angel_helm', neck: 'angel_amulet', body: 'angel_plate', feet: 'angel_greaves', back: 'angel_wings', shield: 'shield_angel', weapon: 'seraph_blade' },
+  { id: 'chaos', lvl: 150, winged: true, he: 'הכאוס', en: 'Chaos', tint: '#ff4ad8', desc: LN('רסיסים של העולם השבור מלפני הבריאה, שחור ואש סגולה. שום דבר בו לא נשאר במקום.', 'Shards of the broken world before creation, black and violet fire. Nothing in it stays put.'),
+    head: 'chaos_crown', neck: 'chaos_amulet', body: 'chaos_plate', feet: 'chaos_greaves', back: 'chaos_wings', shield: 'shield_chaos', weapon: 'chaos_twins' },
+  { id: 'devil', lvl: 150, winged: true, he: 'השטן', en: 'Devil', tint: '#ff3a1a', desc: LN('ארגמן ושחור ואש מהתהום. קרניים, טפרים וכנפי עטלף קרועות.', 'Crimson and black and fire from the abyss. Horns, claws and ragged bat wings.'),
+    head: 'devil_helm', neck: 'devil_amulet', body: 'devil_plate', feet: 'devil_greaves', back: 'devil_wings', shield: 'shield_devil', weapon: 'devil_trident' },
+  { id: 'dragon', lvl: 150, winged: true, he: 'הדרקון השחור', en: 'Black Dragon', key: 'Dragon', tint: '#ff3a1e', desc: LN('הקשקשים, הניבים והכנפיים של הדרקון השחור. אש אדומה בוערת בין התפרים.', 'The scales, fangs and wings of the black dragon. Red fire burns between the seams.'),
+    head: 'dragon_helm', neck: 'dragon_amulet', body: 'dragon_plate', feet: 'dragon_boots', back: 'dragon_wings', shield: 'shield_dragon', weapon: 'dragon_fangs' },
+];
+export const SET_SLOTS = ['head', 'neck', 'body', 'feet', 'back', 'shield', 'weapon'];
+const SET_NAME = {
+  head: (S) => LN(`קסדת ${S.he}`, `${S.en} Helm`), neck: (S) => LN(`קמע ${S.he}`, `${S.en} Amulet`), body: (S) => LN(`שריון ${S.he}`, `${S.en} Cuirass`),
+  feet: (S) => LN(`מגפי ${S.he}`, `${S.en} Greaves`), back: (S) => LN(`כנפי ${S.he}`, `${S.en} Wings`), shield: (S) => LN(`מגן ${S.he}`, `${S.en} Shield`),
+};
+const SET_SRC = LN('שלל מאויבים חזקים ומשימות', 'Spoils of mighty foes and quests');
+const WINGED_SRC = LN('רק בוס, לעיתים רחוקות מאוד, משאיר חלק מהסט הזה', 'Only a boss, and very rarely, leaves a piece of this set');
+// standalone pieces whose names wrongly claimed a set (round 30)
+const SET_RENAMES = { storm_amulet: ['קמע הענן', 'Cloud Amulet'], titan_eye: ['עין הקדמונים', 'Eye of the Ancients'], ice_boots: ['מגפי הקרח', 'Ice Boots'], xyston_spear: ['קסיסטון הפרשים', 'Cavalry Xyston'] };
+const SET_MODELS = { raven_wings: 'feather_wings', bat_wings: 'membrane_wings' }; // (the round 28 wings were all the dragon's, tinted)
+const setKey = (S) => (S.key || S.en).toLowerCase();
+const slotItems = (v) => (v == null ? [] : Array.isArray(v) ? v : [v]); // a weapon slot: one entry or a list of them
+// the element's own special for a new set weapon (its strength rides the hit, scaleSp)
+const EL_SPECIAL = { fire: () => S.burn(.3, 6, 3), frost: () => S.chill(.3, .35, 2.5), lightning: () => S.chain(.3, 3, 5, .5), poison: () => S.poison(.3, 5, 4, 3), shadow: () => S.lifesteal(.05), holy: () => S.mana(4) };
+// pass 1 (weapons, before finalizeWeapon): members renamed, re-levelled and re-tinted, new set weapons made
+function setWeapons() {
+  for (const [id, [he, en]] of Object.entries(SET_RENAMES)) if (RAWW[id]) RAWW[id].name = LN(he, en);
+  for (const Sd of SET_DEFS) {
+    for (const v of slotItems(Sd.weapon)) {
+      const [id, model, o = {}] = Array.isArray(v) ? v : [v];
+      let w = RAWW[id];
+      if (!w) {
+        const el = o.el || null, tr = el ? [mixHex(ELEMENTS[el].color, '#ffffff', .55), ELEMENTS[el].color] : [mixHex(Sd.tint, '#ffffff', .6), Sd.tint];
+        w = A(id, model, Sd.lvl, Sd.tint, { element: el, trail: tr, specials: [...(el ? [EL_SPECIAL[el]()] : []), ...RAWW[model].specials.slice(0, 1)] }, LN(o.he, o.en), Sd.desc, Sd.winged ? WINGED_SRC : SET_SRC);
+      } else {
+        if (!(Sd.classic && !w.base)) { LADDER[id] = Sd.lvl; w.minLevel = Sd.lvl; }
+        if (w.base) w.tint = Sd.tint;
+        const nm = Sd.names?.[id]; if (nm) w.name = LN(...nm);
+      }
+      w.suit = Sd.id;
+    }
+  }
+}
+// pass 2 (gear, before finalizeGear): the same for helmets, amulets, armour, boots, wings and shields
+function setGear() {
+  for (const [id, [he, en]] of Object.entries(SET_RENAMES)) if (RAWG[id]) RAWG[id].name = LN(he, en);
+  for (const [id, m] of Object.entries(SET_MODELS)) if (RAWG[id]) RAWG[id].model = m;
+  for (const Sd of SET_DEFS) for (const slot of SET_SLOTS) {
+    if (slot === 'weapon') continue;
+    const v = Sd[slot]; if (!v) continue;
+    const [id, model, o = {}] = Array.isArray(v) ? v : [v];
+    let x = RAWG[id];
+    if (!x) {
+      const T = RAWG[model] || (slot === 'back' ? RAWG.dragon_wings : RAWG.leather_cap), nm = o.he ? LN(o.he, o.en) : SET_NAME[slot](Sd);
+      x = RAWG[id] = { id, slot, rarity: 'epic', minLevel: Sd.lvl, bonus: { ...T.bonus }, color: mixHex(T.color, Sd.tint, .65), model, tint: Sd.tint, name: nm, desc: Sd.desc, source: SET_SRC };
+    } else {
+      if (!(Sd.classic && !x.model)) x.minLevel = Sd.lvl;
+      if (x.model) { x.tint = Sd.tint; x.color = mixHex(RAWG[x.model]?.color || x.color, Sd.tint, .65); }
+      if (model) x.model = model;
+      const nm = Sd.names?.[id]; if (nm) x.name = LN(...nm);
+      else if (!x.name.en.toLowerCase().includes(setKey(Sd))) x.name = SET_NAME[slot](Sd);
+    }
+    x.suit = Sd.id;
+  }
+}
+[
   // V sets out with the two-handed spear; Philon hands her his sword (village_blade, with her shield) on the Road of the Dead Heroes
   W('village_spear', 'polearm', 1, 'common', 1, 12.5, .88, 3.4, .05, null, ['#eef2f6', '#a8702e'], [],
     { he: 'חנית הכפר', en: 'Village Spear' },
@@ -343,9 +519,46 @@ export const WEAPONS = Object.fromEntries([
     { he: 'תאומי הכאוס', en: 'Twins of Chaos' },
     { he: 'שתי חרבות מהריק שלפני העולם: אחת בוערת, אחת קופאת, ושתיהן לא יציבות.', en: 'Two swords from the void before the world: one burns, one freezes, and neither is steady.' },
     { he: 'הריק שלפני הכל', en: 'The void before everything' }),
-].map((w) => [w.id, finalizeWeapon(w)]));
+];
+// ---- round 30 (Roy: "sword variety: small, large, huge swords, both two-handed and one per hand; big and impressive is
+// good"): nine swords on the ladder (and in the smiths' forges, FORGE below), from a short gladius to a giant's blade
+const SWORD_SRC = LN('נפחים, סוחרים ושלל מאויבים', 'Smiths, traders and the spoils of foes');
+[
+  W('gladius', 'blade', 1, 'common', 5, 12, 1.05, 2.2, .08, null, ['#f0f4f8', '#9aa3b0'], [],
+    LN('חרב קצרה', 'Shortsword'), LN('להב קצר ורחב בצורת עלה, עם מגן עגול מעץ. מהיר בתוך הצפיפות, ותמיד ליד.', 'A short, broad leaf-shaped blade with a round wooden guard. Quick in a crush, always at hand.'), SWORD_SRC),
+  W('twin_gladii', 'dual', 1, 'common', 6, 7.5, 1.7, 2.0, .12, null, ['#f6e0b0', '#a8702e'], [],
+    LN('חרבות קצרות תאומות', 'Twin Shortswords'), LN('שתי חרבות קצרות מארד, אחת לכל יד. מה שאחת מחמיצה, השנייה מוצאת.', 'Two short bronze swords, one for each hand. What one misses, the other finds.'), SWORD_SRC),
+  W('rhomphaia', 'twohand', 3, 'rare', 16, 22, .72, 3.1, .08, null, ['#eef2f6', '#76808e'], [S.execute(.25, 1.8)],
+    LN('רומפאיה', 'Rhomphaia'), LN('להב ארוך ומעוקל מעט של לוחמי תרקיה, על ידית ארוכה לשתי ידיים. הוא קוצר שורות שלמות.', 'The long, slightly curved blade of the Thracian warriors, on a hilt long enough for two hands. It reaps whole ranks.'), SWORD_SRC),
+  W('makhaira', 'blade', 4, 'rare', 22, 15, 1.0, 2.35, .1, null, ['#f0f4f8', '#8a95a6'], [S.crit(2.1)],
+    LN('מכאירה', 'Makhaira'), LN('סייף מעוקל עם להב אחד חד, שנחתך מהכתף אל המותן. קל ביד וקטלני בקצה.', 'A curved single-edged sabre that cuts from shoulder to hip. Light in the hand and deadly at the tip.'), SWORD_SRC),
+  W('spatha', 'blade', 5, 'rare', 38, 15, .95, 2.6, .07, null, ['#f4f8fc', '#9aa8bc'], [S.stagger(.2, .45)],
+    LN('ספאתה ארוכה', 'Long Spatha'), LN('חרב ישרה וארוכה ליד אחת, עם מגן ביד השנייה. מגיעה רחוק יותר מכל קסיפוס.', 'A long, straight one-handed sword, with a shield in the other hand. It reaches further than any xiphos.'), SWORD_SRC),
+  W('twin_makhairai', 'dual', 5, 'epic', 42, 8.5, 1.62, 2.2, .13, null, ['#fff0c8', '#c89a3a'], [S.crit(2.2)],
+    LN('מכאירות תאומות', 'Twin Makhairai'), LN('שני סייפים מעוקלים עם ניצבי זהב. הם רוקדים יחד, ומה שביניהם לא נשאר שלם.', 'Two curved sabres with golden guards. They dance together, and nothing between them stays whole.'), SWORD_SRC),
+  W('flamberge', 'twohand', 5, 'epic', 48, 25, .66, 3.2, .1, 'frost', ['#e8f4ff', '#6aa8e8'], [S.chill(.3, .35, 2.5), S.stagger(.3, .6)],
+    LN('שובר הגלים', 'Wavebreaker'), LN('להב גלי ענק לשתי ידיים, מעוצב כמו גל שנשבר. כל מכה מצננת את הדם.', 'A huge wave-edged blade for two hands, shaped like a breaking wave. Every blow chills the blood.'), SWORD_SRC),
+  W('broadsword', 'blade', 5, 'epic', 58, 16, .9, 2.55, .06, null, ['#fff4d0', '#d8a838'], [S.stagger(.25, .5), S.execute(.25, 1.8)],
+    LN('חרב רחבה של מיקנה', 'Mycenaean Broadsword'), LN('להב רחב וכבד ליד אחת עם ניצב כנפיים מזהב, כמו של המלכים במיקנה. כבד, ולכן כל מכה נוחתת.', 'A broad, heavy one-handed blade with a winged golden guard, like the kings of Mycenae bore. Heavy, so every blow lands.'), SWORD_SRC),
+  W('colossus_blade', 'twohand', 5, 'legendary', 85, 30, .6, 3.5, .08, null, ['#ffffff', '#c89a3a'], [S.stagger(.45, .8), S.crit(2.3)],
+    LN('להב הקולוסוס', 'Colossus Blade'), LN('חרב ענקית, ארוכה מגובהה של מי שמחזיקה בה, שנחצבה לענק הארד של רודוס. כשהיא נופלת, האדמה רועדת.', "A gigantic sword, longer than the one who wields it, forged for the bronze giant of Rhodes. When it falls, the earth shakes."), SWORD_SRC),
+  // ---- the winged sets' weapons (level 150, Heroic only)
+  W('fairy_blades', 'dual', 5, 'legendary', 150, 8.5, 1.85, 2.1, .18, 'holy', ['#fff0fa', '#ff8ae0'], [S.mana(6), S.crit(2.4)],
+    LN('עוקצי הפיות', 'Fairy Stings'), LN('שני עוקצים דקים של גביש ירוק חיוור, ופרח בכל ניצב. הם פוגעים לפני שרואים אותם.', 'Two slender stings of pale green crystal, a flower at each guard. They strike before they are seen.'), WINGED_SRC),
+  W('seraph_blade', 'twohand', 5, 'legendary', 150, 30, .66, 3.4, .12, 'holy', ['#ffffff', '#ffd84a'], [S.execute(.3, 2.2), S.mana(6)],
+    LN('חרב המלאכים', 'Angel Greatsword'), LN('חרב ענקית של אור לבן, כנפי זהב לניצב והילה סביבה. היא שורפת את מה שמאחורי הצללים.', 'A huge sword of white light, golden wings for a guard and a halo round it. It burns away what hides in shadow.'), WINGED_SRC),
+  W('chaos_twins', 'dual', 5, 'legendary', 150, 9, 1.75, 2.15, .16, 'shadow', ['#ffd0f8', '#ff2ad8'], [S.burn(.3, 8, 3), S.chill(.3, .4, 2), S.lifesteal(.05)],
+    LN('תאומי הכאוס', 'Twins of Chaos'), LN('שני להבים משוננים של ריק, בשוליים אש סגולה, ורסיסים של עולם שבור מרחפים לידם. אחד בוער, אחד קופא.', 'Two jagged blades of void rimmed in violet fire, shards of a broken world drifting beside them. One burns, one freezes.'), WINGED_SRC),
+  W('devil_trident', 'polearm', 5, 'legendary', 150, 22, .82, 3.8, .1, 'fire', ['#ffd0a0', '#ff2a0a'], [S.burn(.4, 14, 3), S.lifesteal(.06)],
+    LN('קלשון השטן', "Devil's Trident"), LN('קלשון שחור מהתהום עם שיניים משוננות ושוליים של אש, וקרניים מתעקלות מהבסיס. כל פצע ממשיך לבעור.', 'A black trident from the abyss, barbed prongs edged in fire and horns curling from the socket. Every wound keeps burning.'), WINGED_SRC),
+];
+setWeapons();
+export const WEAPONS = Object.fromEntries(Object.values(RAWW).map((w) => [w.id, finalizeWeapon(w)]));
 WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
-WEAPONS.dragon_fangs.gift = true; WEAPONS.dragon_fangs.set = 'dragon'; // never on a trader's table: the set is a reward (see GEAR.dragon_plate)
+// round 30: the winged sets' pieces are flagged `set` (never on a trader's table, never in an ordinary drop) and legendaryOnly
+// (withGrade always makes them Heroic; an old save's plain one is raised, migrateOwned)
+const wingedFlags = (T) => { for (const Sd of SET_DEFS) if (Sd.winged) for (const k of SET_SLOTS) for (const v of slotItems(Sd[k])) { const x = T[Array.isArray(v) ? v[0] : v]; if (x) { x.set = Sd.id; x.legendaryOnly = true; } } };
+wingedFlags(WEAPONS);
 
 // ---------------------------------------------------------------------------------------------
 // Round 28 (Roy): THREE GRADES for everything. Normal is the base id; Epic is `base^e`; Legendary is `base^l`. A graded
@@ -369,9 +582,21 @@ export function withGrade(id, g) {
   if (typeof id !== 'string') return id;
   let out;
   if (id.startsWith('f~')) { const p = id.split('~'); p[3] = String(GRADE_DIGIT[g]); out = p.join('~'); }
-  else out = baseOf(id) + GRADE_SUFFIX[g];
+  else { if ((WEAPONS[baseOf(id)] || GEAR[baseOf(id)])?.legendaryOnly) g = 2; out = baseOf(id) + GRADE_SUFFIX[g]; } // (round 30: a winged set's piece is only ever Heroic)
   itemOf(out); // (register it: give() and the Hero constructor only know ids already in the tables)
   return out;
+}
+// round 30: the five winged sets exist only as Heroic (legendary). Any lower grade of one of their pieces (an old save's dragon
+// set, a quest or a cheat handing out a base id) becomes the Heroic piece
+export const heroicOnly = (id) => (typeof id === 'string' && !isForged(id) && gradeOf(id) !== 2 && (WEAPONS[baseOf(id)] || GEAR[baseOf(id)])?.legendaryOnly ? withGrade(id, 2) : id);
+// ...and a save's lists, before the Hero reads them (rpg.js)
+export function migrateHeroic(d) {
+  if (!d || typeof d !== 'object') return d;
+  const L = (a) => (Array.isArray(a) ? [...new Set(a.map(heroicOnly))] : a);
+  const o = { ...d, weapon: heroicOnly(d.weapon), weapons: L(d.weapons), gearOwned: L(d.gearOwned), newWeapons: L(d.newWeapons), newGear: L(d.newGear) };
+  if (d.gear) o.gear = Object.fromEntries(Object.entries(d.gear).map(([k, v]) => [k, heroicOnly(v)]));
+  if (d.spare) { o.spare = {}; for (const [k, v] of Object.entries(d.spare)) { const k2 = heroicOnly(k); o.spare[k2] = (o.spare[k2] | 0) + (v | 0); } }
+  return o;
 }
 // the same ITEM whatever its grade (what 3 copies must share to fuse): the base id, or pattern + level for a forged one (salt dropped)
 export const itemKey = (id) => (isForged(id) ? id.split('~').slice(1, 3).join('~') : baseOf(id));
@@ -383,9 +608,9 @@ export function itemOf(id) {
 
 // ---- hebrew grade words follow the noun and its gender (0 masc, 1 fem, 2 plural)
 const HE_GRADE = [null, ['מעולה', 'מעולה', 'מעולים'], ['גיבורי', 'גיבורית', 'גיבוריים']];
-const heGender = (he) => (/^(כנפי|סנדלי|מגפי|מגני|פגיונ|חרבות|גרזיני|להבי|ניבי|טפרי|תאומי|מספריים|זוג)/.test(he) ? 2 : /^(קסדה|קסדת|חנית|אלת|הארפה|פלטה|חרב\b|חרבו|חרב־|כובע?ת|שמלת)/.test(he) ? 1 : 0);
+const heGender = (he) => (/^(כנפי|סנדלי|מגפי|מגני|פגיונ|חרבות|גרזיני|להבי|ניבי|טפרי|תאומי|מספריים|זוג|עוקצי|מכאירות|נעלי|סהרוני)/.test(he) ? 2 : /^(קסדה|קסדת|חנית|אלת|הארפה|פלטה|חרב(\s|$)|חרבו|חרב־|חרבת|כובע?ת|שמלת|מכאירה|מכאירת|ספאת|רומפאי|עין)/.test(he) ? 1 : 0); // (round 30: \b never matched after a Hebrew letter)
 const gradeName = (name, g, gender = heGender(name.he)) => (g ? { he: `${name.he} ${HE_GRADE[g][gender]}`, en: `${GRADES[g].en} ${name.en}` } : name);
-const mixHex = (a, b, k) => { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); const f = (s) => Math.round((x >> s & 255) * (1 - k) + (y >> s & 255) * k); return '#' + ((1 << 24) | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1); };
+function mixHex(a, b, k) { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); const f = (s) => Math.round((x >> s & 255) * (1 - k) + (y >> s & 255) * k); return '#' + ((1 << 24) | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1); } // (a declaration: the round 30 set pass uses it before this line runs)
 
 // ---- the extra specials of the higher grades: first the element's own, then what suits the style
 const EL_EXTRA = { fire: 'burn', frost: 'chill', lightning: 'chain', poison: 'poison', shadow: 'lifesteal', holy: 'mana' };
@@ -437,6 +662,8 @@ export const WEAPON_ORDER = Object.keys(WEAPONS);
 export const QUALITY = GRADES.map((G, i) => ({ mul: G.mul, rarity: G.rarity, he: HE_GRADE[i] || ['', '', ''], en: G.en }));
 // pattern -> Hebrew gender of its name (0 masculine, 1 feminine, 2 plural)
 const FORGE = { bronze_kopis: 0, olive_club: 1, hoplite_dory: 1, harbor_daggers: 2, minoan_labrys: 0, cyclops_maul: 0, amazon_sagaris: 2, village_spear: 1 };
+// round 30 (Roy: "sword variety"): the swords are forged too, from the short gladius to the colossus blade (each from its own level)
+Object.assign(FORGE, { gladius: 1, twin_gladii: 2, makhaira: 1, rhomphaia: 1, spatha: 1, twin_makhairai: 2, flamberge: 0, broadsword: 1, colossus_blade: 0 });
 // patterns that are only ever given, at V's level, never dropped. They come Epic (digit 3): the scythe and the trident are
 // worth a little over Philon's sword carried to the same level (x1.4 Epic, less the GIFT_MUL below)
 const GIFTS = { keres_scythe: 0, tide_trident: 0 };
@@ -478,6 +705,31 @@ export function rollWeapon(lvl, rnd = Math.random, elite = false, opts = {}) {
   return id;
 }
 
+
+// ---- round 30 (Roy: "legendary weapons, especially high level ones, should have swing trails in other colours that look more
+// interesting"). What a weapon's swing draws (fx.js CombatFx.trail): null is the plain cyan arc of every normal weapon.
+// Epic: the arc in the weapon's own colours. Legendary: its own colours glowing (additive), a wide soft aura round the arc and
+// motes thrown off the blade; the more levels the weapon has the more motes, the longer and wider the arc, and from level 100
+// a second, wider echo arc behind it. The five winged sets each have their own swing.
+const SET_SWING = {
+  fairy: { wide: '#ff8ae0', edge: '#f0fff8', aura: '#5affc0', motes: { colors: ['#ffc8f4', '#b8ffe0', '#fff6a0'], rise: .6, size: .22, spread: 1.6 }, echo: '#7affd0' },
+  angel: { wide: '#ffd860', edge: '#ffffff', aura: '#fff2c0', motes: { colors: ['#fff4c0', '#ffffff', '#ffe080'], rise: -.8, size: .3, spread: .8 }, echo: '#fff8e0' },
+  chaos: { wide: '#7a1aff', edge: '#ff4ad8', aura: '#4a0aa8', flick: ['#ff4ad8', '#40e8ff', '#ffffff'], motes: { colors: ['#ff4ad8', '#9a4aff', '#40e8ff'], rise: 0, size: .26, spread: 2.4, jitter: 1 }, echo: '#40e8ff' },
+  devil: { wide: '#ff2a0a', edge: '#ffd040', aura: '#a00a00', motes: { colors: ['#ffb030', '#ff5010', '#ffe080'], rise: 3.2, size: .2, spread: 1.2 }, echo: '#ff6a10' },
+  dragon: { wide: '#ff5a1a', edge: '#fff0a0', aura: '#6a1aa8', motes: { colors: ['#ff8a2a', '#ffd060', '#b05aff'], rise: 2.2, size: .24, spread: 1.4 }, echo: '#b05aff' },
+};
+export function swingLook(w) {
+  if (!w || !w.grade) return null;
+  const B = WEAPONS[w.base || w.id] || w, tr = B.trail || ['#ffffff', '#7ff0e2'], el = w.element && ELEMENTS[w.element].color;
+  if (w.grade === 1) return { wide: w.trail?.[1] || el || tr[1], edge: mixHex(w.trail?.[0] || tr[0], '#ffffff', .4) }; // (an Epic's own trail: its element, or violet)
+  const lv = itemLevel(w), up = Math.min(1, Math.max(0, (lv - 20) / 130)); // 0 at level 20 .. 1 at 150 and over
+  const S = SET_SWING[w.suit] || {
+    wide: el || mixHex('#ffb22e', tr[1], .2), edge: mixHex(tr[0], '#ffffff', .5), aura: el ? mixHex(el, '#ffffff', .3) : '#ffd24a', // (no element: molten gold)
+    motes: { colors: [mixHex(tr[0], '#ffffff', .4), el || '#ffd24a', '#ffe8a0'], rise: w.element === 'fire' ? 2.4 : w.element === 'frost' ? -.6 : .8, size: .2, spread: 1.2, jitter: w.element === 'lightning' ? 1 : 0 },
+    echo: lv >= 100 ? mixHex(el || '#ffd24a', '#ffffff', .2) : null,
+  };
+  return { ...S, add: true, n: Math.round(3 + up * 9 + (SET_SWING[w.suit] ? 4 : 0)), scale: 1 + up * .18, life: 1.15 + up * .35, echo: lv >= 100 || SET_SWING[w.suit] ? S.echo : null };
+}
 // ---------------------------------------------------------------------------------------------
 // ITEMS
 // ---------------------------------------------------------------------------------------------
@@ -778,7 +1030,7 @@ function gearVariant(B, g) {
 
 const RAWG = {};
 const GR = (id, slot, rarity, minLevel, bonus, color, name, desc, source) => (RAWG[id] = { id, slot, rarity, minLevel, bonus, color, name, desc, source });
-export const GEAR = Object.fromEntries([
+[
   GR('leather_cap', 'head', 'common', 1, { guard: .02, hp: 10 }, '#7a5634',
     { he: 'כובע עור', en: 'Leather Cap' }, { he: 'כובע עור פשוט עם רצועת ארד. עדיף מכלום.', en: 'A plain leather cap with a bronze band. Better than nothing.' }, { he: 'השוק בכפר', en: 'The village market' }),
   GR('corinthian_helm', 'head', 'rare', 6, { guard: .05, hp: 25 }, '#c08436',
@@ -932,8 +1184,46 @@ export const GEAR = Object.fromEntries([
   GA('shield_night', 'shield_round', 80, '#2a2a46', 'אספיס הלילה', 'Aspis of Night', 'אספיס כהה בלי סמל. אין עליו שום דבר, וזה מה שמפחיד.', 'A dark aspis with no device. There is nothing on it, and that is what frightens.'),
   GA('shield_olympus', 'shield_aegis', 89, '#fff1b0', 'מגן האולימפוס', 'Shield of Olympus', 'זהב ולבן, כסוף בקצותיו, כמו פסגה בשמש.', 'Gold and white, silver at the edges, like a peak in the sun.'),
   GA('shield_world', 'shield_achilles', 97, '#9a5ad8', 'מגן סוף העולם', "Shield of the World's End", 'מגן שמצויר עליו סוף כל הדברים, ועדיין לא נשבר.', 'A shield painted with the end of all things, and still unbroken.'),
-].map((x) => [x.id, finalizeGear(x)]));
-GEAR.dragon_plate.set = GEAR.dragon_wings.set = GEAR.dragon_amulet.set = GEAR.dragon_boots.set = 'dragon'; // (shops.js: keep a set piece off the traders' tables, see the round 22 report)
+];
+// ---- round 30: the five WINGED sets (FAIRY, ANGEL, CHAOS, DEVIL, the black DRAGON), level 150, Heroic only. The authored
+// numbers only say which stats a piece has (GEAR_BAL makes the values); the wings carry the dragon's speed and ice grip
+{
+  const WG = (id, slot, bonus, color, he, en, dhe, den) => GR(id, slot, 'legendary', 150, bonus, color, LN(he, en), LN(dhe, den), WINGED_SRC);
+  // FAIRY: quick, light, wise
+  WG('fairy_circlet', 'head', { guard: 1, hp: 1, mpRegen: .6, exp: .15 }, '#6ac87a', 'נזר הפיות', 'Fairy Circlet', 'כובע של עלים, נזר של פרחים ושתי מחושים שקצותיהם זוהרים. המחשבה צלולה כמו טל.', 'A cap of leaves, a circlet of flowers and two feelers with glowing tips. The mind clear as dew.');
+  WG('fairy_amulet', 'neck', { exp: .15, mpRegen: .6, speed: .07 }, '#c8fff0', 'קמע הפיות', 'Fairy Amulet', 'טיפת טל של אור שנלכדה בין עלים מכסף.', 'A dewdrop of light caught between silver leaves.');
+  WG('fairy_dress', 'body', { guard: 1, hp: 1, mpRegen: .6, speed: .07 }, '#ffb8e8', 'שריון הפיות', 'Fairy Petal Armour', 'עלי כותרת ורודים וסגולים על חזייה ירוקה, וחצאית של עלי כותרת ארוכים. קל כמו פרח.', 'Pink and lilac petals over a green bodice, and a skirt of long petals. Light as a flower.');
+  WG('fairy_slippers', 'feet', { guard: 1, hp: 1, speed: .1, ice: 1 }, '#6ac87a', 'נעלי הפיות', 'Fairy Slippers', 'נעלי עלים רכות עם קצה מסולסל וכנף זכוכית קטנה בכל קרסול.', 'Soft leaf slippers with curled toes and a little glass wing at each ankle.');
+  WG('fairy_wings', 'back', { guard: .04, mp: 60, speed: .18, ice: 1 }, '#c8f0ff', 'כנפי הפיות', 'Fairy Wings', 'שני זוגות כנפי זכוכית, עורקים של אור ושוליים זוהרים. הן רועדות כמו כנפי שפירית.', 'Two pairs of glass wings, veins of light and glowing rims. They quiver like a dragonfly\'s.');
+  WG('shield_fairy', 'shield', { guard: 1, block: 1, hp: 1, mpRegen: .6 }, '#6ac87a', 'מגן הפיות', 'Fairy Shield', 'עלה ענק עם עורקים, פרח בלבו וטל עליו.', 'A giant veined leaf, a flower at its heart and dew upon it.');
+  // ANGEL: life, light, guard
+  WG('angel_helm', 'head', { guard: 1, hp: 1, hpRegen: 1, mp: 30 }, '#f4f0e6', 'קסדת המלאכים', 'Angel Helm', 'קסדה לבנה וזהב, כנף של נוצות מכל רקה והילה של אור מעליה.', 'A white and gold helm, a feathered wing from each temple and a halo of light above it.');
+  WG('angel_amulet', 'neck', { hp: 80, hpRegen: 1.5, mp: 30 }, '#fff0a0', 'קמע המלאכים', 'Angel Amulet', 'כוכב של שמונה קרני זהב סביב לב של אור לבן.', 'A star of eight golden rays round a heart of white light.');
+  WG('angel_plate', 'body', { guard: 1, hp: 1, hpRegen: 1 }, '#f4f0e6', 'שריון המלאכים', 'Angel Plate', 'שריון לבן בשולי זהב, שמש על החזה וכנפי נוצות על הכתפיים.', 'White plate trimmed in gold, a sun on the breast and feathered wings on the shoulders.');
+  WG('angel_greaves', 'feet', { guard: 1, hp: 1, speed: .07, ice: 1 }, '#f4f0e6', 'מגפי המלאכים', 'Angel Greaves', 'מגני שוק לבנים, ברכיים מזהב וכנף של נוצות על כל אחד.', 'White greaves, golden knees and a feathered wing on each.');
+  WG('angel_wings', 'back', { guard: .04, mp: 60, speed: .18, hpRegen: 1, ice: 1 }, '#f4f0e6', 'כנפי המלאכים', 'Angel Wings', 'כנפיים גדולות של נוצות לבנות בשולי זהב. כשהן נפרשות, האור נעשה רך.', 'Great wings of white feathers rimmed in gold. When they spread, the light grows soft.');
+  WG('shield_angel', 'shield', { guard: 1, block: 1, hp: 1, hpRegen: 1 }, '#f4f0e6', 'מגן המלאכים', 'Angel Shield', 'מגן לבן בצורת עפיפון, קרני זהב, כוכב בוער במרכז ושוליים של נוצות.', 'A white kite shield, golden rays, a burning star at the boss and a fringe of feathers.');
+  // CHAOS: raw power and luck
+  WG('chaos_crown', 'head', { guard: 1, hp: 1, crit: .03, power: .06 }, '#2a1438', 'כתר הכאוס', 'Chaos Crown', 'קסדה שחורה כמו ריק, כתר של גבישים שבורים, וכמה רסיסים מרחפים מעליו.', 'A helm black as the void, a crown of broken crystal, a few shards drifting above it.');
+  WG('chaos_amulet', 'neck', { power: .06, crit: .03, lifesteal: .04 }, '#140c1a', 'קמע הכאוס', 'Chaos Amulet', 'כדור שחור של כלום בתוך טבעת שבורה של רסיסים, ולב סגול.', 'A black orb of nothing in a broken ring of shards, and a violet heart.');
+  WG('chaos_plate', 'body', { guard: 1, hp: 1, power: .06, crit: .03 }, '#140c1a', 'שריון הכאוס', 'Chaos Plate', 'שריון שחור שנסדק לאורכו באש סגולה, וגבישים במקום כתפיות.', 'Black plate cracked through with violet fire, and crystals for pauldrons.');
+  WG('chaos_greaves', 'feet', { guard: 1, hp: 1, speed: .07, crit: .03, ice: 1 }, '#2a1438', 'מגפי הכאוס', 'Chaos Greaves', 'מגני שוק של ריק, תפר זוהר וקוצי גביש.', 'Greaves of void, a glowing seam and crystal spikes.');
+  WG('chaos_wings', 'back', { guard: .04, mp: 60, speed: .18, crit: .03, ice: 1 }, '#140c1a', 'כנפי הכאוס', 'Chaos Wings', 'בלי נוצות ובלי קרום: כנף שעשויה מרסיסים שבורים של עולם, ובין הרסיסים אש סגולה.', 'No feathers and no membrane: a wing made of broken shards of a world, violet fire between them.');
+  WG('shield_chaos', 'shield', { guard: 1, block: 1, hp: 1, power: .06 }, '#140c1a', 'מגן הכאוס', 'Chaos Shield', 'מגן עגול שהתנפץ ולא נפל: לוחות ריק ותפרים של אש, וחור שחור במרכז.', 'A round shield that shattered and did not fall: plates of void, seams of fire, a black hole at its heart.');
+  // DEVIL: fury and blood
+  WG('devil_helm', 'head', { guard: 1, hp: 1, power: .06, lifesteal: .04 }, '#7a1414', 'קסדת השטן', 'Devil Helm', 'קסדה ארגמנית עם קרניים גדולות ומתעקלות, מסכה עם ניבים ועיני גחלים.', 'A crimson helm with great curling horns, a fanged visor and ember eyes.');
+  WG('devil_amulet', 'neck', { power: .06, lifesteal: .04, hp: 60 }, '#ff3a1a', 'קמע השטן', 'Devil Amulet', 'לב בוער של גופרית בתוך טופר שחור עם קרניים.', 'A burning heart of brimstone in a black horned claw.');
+  WG('devil_plate', 'body', { guard: 1, hp: 1, power: .06, lifesteal: .04 }, '#7a1414', 'שריון השטן', 'Devil Plate', 'שריון ארגמן עם צלעות שחורות, כתפיות קוצניות וגחלים בין התפרים.', 'Crimson plate ribbed in black, spiked pauldrons and embers in the seams.');
+  WG('devil_greaves', 'feet', { guard: 1, hp: 1, speed: .07, ice: 1 }, '#1e0c0e', 'מגפי השטן', 'Devil Greaves', 'מגני שוק שחורים, ברכיים קוצניות ואצבעות עם טפרים.', 'Black greaves, spiked knees and clawed toes.');
+  WG('devil_wings', 'back', { guard: .04, mp: 60, speed: .18, power: .06, ice: 1 }, '#7a1414', 'כנפי השטן', 'Devil Wings', 'קרום ארגמן קרוע על עצמות שחורות, טופר מכל אצבע ועורקים של גחלים.', 'Ragged crimson membranes on black bone, a claw at every finger and ember veins.');
+  WG('shield_devil', 'shield', { guard: 1, block: 1, hp: 1, lifesteal: .04 }, '#1e0c0e', 'מגן השטן', 'Devil Shield', 'אספיס שחור עם טבעת קוצים ופנים ארגמניות עם קרניים.', 'A black aspis with a ring of spikes and a horned crimson face.');
+  // the black DRAGON grows a helm and a shield
+  WG('dragon_helm', 'head', { guard: 1, hp: 1, power: .06, hpRegen: 1 }, '#2a2430', 'קסדת הדרקון השחור', 'Black Dragon Helm', 'ראש של דרקון: גולגולת שחורה מקשקשים, חרטום מעל הפנים, קרניים לאחור ועיני אש.', "A dragon's head: a black scaled skull, a snout over the face, horns swept back and eyes of fire.");
+  WG('shield_dragon', 'shield', { guard: 1, block: 1, hp: 1, power: .06 }, '#2a2430', 'מגן הדרקון השחור', 'Black Dragon Shield', 'מגן קשקשים שחור בצורת עפיפון, וגולגולת דרקון עם עיני אש במרכזו.', "A black scaled kite shield, a dragon's skull with eyes of fire at its heart.");
+}
+setGear();
+export const GEAR = Object.fromEntries(Object.values(RAWG).map((x) => [x.id, finalizeGear(x)]));
+wingedFlags(GEAR); // (shops.js / drops.js / encounters.js: a `set` piece is kept off the traders' tables and out of ordinary drops)
 // shields: the model each one wears (makeShield); the two that come with gifts are never sold
 for (const x of Object.values(GEAR)) if (x.slot === 'shield') x.kind = (x.model || x.id).slice(7);
 GEAR.shield_crescent.gift = GEAR.shield_shell.gift = true;
@@ -1051,10 +1341,10 @@ function blade(p, pts, edge, core, o = {}) {
   return { e, c };
 }
 // a flat plate (guards, wings, axe heads) with an outline-only edge colour
-function plate(p, pts, t, color, edge, d = .014) {
-  if (!edge) return px(flat(p, pts, t, color), 'plate');
+function plate(p, pts, t, color, edge, d = .014, o) {
+  if (!edge) return px(flat(p, pts, t, color, o), 'plate');
   px(flat(p, pts, t, edge, { emissive: '#1e1e1e' }), 'pedge');
-  return px(noOL(flat(p, inset(pts, d), t + .012, color)), 'plate');
+  return px(noOL(flat(p, inset(pts, d), t + .012, color, o)), 'plate');
 }
 function arc(cx, cz, r, a0, a1, n) { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } return o; }
 
@@ -2049,6 +2339,492 @@ const GEAR_BUILD = {
     });
   },
 };
+// =============================================================================================
+// Round 30 (Roy) models: swords of every size, the five winged legendary sets (FAIRY, ANGEL, CHAOS, DEVIL and the black
+// DRAGON), each with its own wings, and plain feathered wings for the sets that fly on birds' wings
+// =============================================================================================
+// ---- swords. "Sword variety: small, large, huge swords, both two-handed and one per hand; big and impressive is good".
+// One parametric sword: the blade's outline in the x-z plane from z0 (just over the guard). o.L length, o.w half-width at
+// the root, o.leaf a swell toward the middle (a gladius), o.taper where the point begins (0..1), o.narrow how much it thins
+// on the way, o.curve the point's lean (+x), o.wave / o.waves a flamberge's ripple, o.back the share of the width on the
+// spine side (a single-edged sabre < 1)
+function swordPts(o) {
+  const n = 18, z0 = o.z0 ?? .18, L = o.L, tp0 = o.taper ?? .8, nw = o.narrow || 0, R = [], Lf = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n * .94, z = z0 + u * L;
+    const sw = 1 + (o.leaf || 0) * Math.sin(PI * Math.min(1, u / .8));
+    const tp = u < tp0 ? 1 - nw * u : (1 - nw * tp0) * (1 - (u - tp0) / (1 - tp0) * .9);
+    const hw = Math.max(.004, o.w * sw * tp);
+    const cx = (o.curve || 0) * u * u + (o.wave ? Math.sin(u * PI * (o.waves || 6)) * o.wave * Math.min(1, u * 8) * (1 - u * .4) : 0);
+    R.push([cx + hw, z]); Lf.push([cx - hw * (o.back ?? 1), z]);
+  }
+  return [...R, [(o.curve || 0) * .98, z0 + L], ...Lf.reverse()];
+}
+// the whole sword: grip [z0, z1, radius] round the hand at z 0, a pommel ('ball' | 'disc' | 'ring' | 'spike'), a guard
+// ('cross' | 'disc' | 'wing' | 'horns' | 'ring', half-width gw), an optional ricasso (a wrapped stretch over the guard
+// that a second hand can take, big swords), then the blade. o.c: colours. Returns the blade's first z (for extras).
+function sword(g, o) {
+  const C = { edge: P.steelL, core: P.steel, fuller: P.steelD, guard: P.bronze, guardL: P.bronzeL, grip: P.leather, wrap: P.leatherD, ...o.c };
+  C.pom ||= C.guard;
+  const [g0, g1, gr] = o.grip || [-.1, .13, .03], gz = g1 + .022, gw = o.gw ?? .1;
+  grip(g, g0, g1, gr, C.grip, C.wrap, o.wraps || 3);
+  const pr = o.pr ?? gr * 1.5, pz = g0 - pr * .7;
+  if (o.pommel === 'disc') cyl0(g, pr * 1.15, pr * .75, C.pom, 0, 0, pz, 'y');
+  else if (o.pommel === 'ring') { const t = M(g, torusGeo(pr * .8, pr * .28), C.pom, 0, 0, pz - pr * .4); t.rotation.x = HP; t.castShadow = true; }
+  else if (o.pommel === 'spike') { ball(g, pr, C.pom, 0, 0, pz, 0); const c = cone(g, pr * .7, pr * 2.4, C.guardL, 0, 0, pz - pr * 1.5, 5); c.rotation.x = -HP; }
+  else ball(g, pr, C.pom, 0, 0, pz, 1);
+  if (o.guard === 'disc') cyl0(g, gw, .05, C.guard, 0, 0, gz, 'z');
+  else if (o.guard === 'wing') {
+    const wg = [[.02, gz - .025], [gw * .45, gz - .035], [gw * .8, gz - .015], [gw, gz + .06], [gw * .82, gz + .05], [gw * .6, gz + .07], [gw * .35, gz + .045], [.02, gz + .055]];
+    plate(g, [...wg, ...mirrorX(wg)], .05, C.guard, C.guardL, .014);
+    ball(g, Math.max(.035, gr * 1.2), C.guardL, 0, 0, gz + .01, 0);
+  } else if (o.guard === 'horns') {
+    box(g, gw * 1.3, .052, .058, C.guard, 0, 0, gz);
+    for (const sx of [-1, 1]) chain(g, [[sx * gw * .6, 0, gz], [sx * gw * .95, 0, gz + .03], [sx * gw * 1.05, 0, gz + .15]], .026, .006, C.guardL, 4);
+  } else if (o.guard === 'ring') { const t = M(g, torusGeo(gw * .55, .016), C.guard, 0, 0, gz); t.castShadow = true; box(g, gw * 1.3, .04, .04, C.guard, 0, 0, gz); }
+  else { box(g, gw * 2, .05, .06, C.guard, 0, 0, gz); for (const sx of [-1, 1]) ball(g, .032, C.guardL, sx * gw, 0, gz, 0); }
+  let z0 = gz + .03;
+  if (o.ricasso) { // a wrapped stretch of the blade over the guard and two parrying lugs at its top
+    px(rod(g, o.w * .55, o.w * .55, z0 - .01, z0 + o.ricasso, C.core, 6), 'core');
+    grip(g, z0, z0 + o.ricasso * .8, Math.max(.026, o.w * .45), C.grip, C.wrap, 2);
+    for (const sx of [-1, 1]) { const c = cone(g, .022, .07, C.guardL, sx * o.w * .9, 0, z0 + o.ricasso, 4); c.rotation.z = -sx * HP; }
+    z0 += o.ricasso;
+  }
+  blade(g, swordPts({ ...o, z0 }), C.edge, C.core, {
+    inset: o.inset ?? Math.min(.03, o.w * .32), t: o.t ?? (.026 + o.w * .1), edgeGlow: o.glow, coreGlow: o.coreGlow, edgeEm: o.edgeEm,
+    fuller: o.fuller === false ? null : [C.fuller, z0 + .05, z0 + o.L * (o.fl ?? .68), Math.max(.01, o.w * .26), !!o.fullerGlow],
+  });
+  return z0;
+}
+const SWORDS = {
+  // small
+  gladius: { L: .6, w: .046, leaf: .22, taper: .78, grip: [-.1, .11, .031], gw: .085, guard: 'disc', pommel: 'ball', pr: .052, c: { guard: '#7a5634', guardL: '#a8865a', pom: '#8a6a44' } },
+  twin_gladii: { L: .56, w: .043, leaf: .25, taper: .76, grip: [-.1, .1, .029], gw: .08, guard: 'disc', pommel: 'ball', pr: .045, c: { edge: P.bronzeL, core: P.bronze, fuller: P.bronzeD, grip: '#5a1a14', wrap: '#2a0c08', pom: P.bronzeL } },
+  // curved, one-handed
+  makhaira: { L: .84, w: .044, curve: .14, back: .5, taper: .7, grip: [-.11, .12, .03], gw: .09, guard: 'cross', pommel: 'ring', pr: .05, fuller: false },
+  twin_makhairai: { L: .82, w: .043, curve: .17, back: .45, taper: .66, grip: [-.1, .11, .029], gw: .085, guard: 'horns', pommel: 'ring', pr: .045, fuller: false, c: { guard: P.gold, guardL: P.goldL, pom: P.gold } },
+  // long and large, one-handed (with a shield)
+  spatha: { L: 1.02, w: .04, taper: .88, grip: [-.12, .13, .031], gw: .12, guard: 'cross', pommel: 'disc', pr: .05 },
+  broadsword: { L: 1.04, w: .085, taper: .84, narrow: .25, grip: [-.13, .13, .033], gw: .2, guard: 'wing', pommel: 'ball', pr: .055, c: { guard: P.gold, guardL: P.goldL, pom: P.gold } },
+  // huge, two-handed
+  rhomphaia: { L: 1.5, w: .05, curve: .16, back: .6, taper: .82, grip: [-.42, .2, .035], wraps: 5, gw: .07, guard: 'ring', pommel: 'spike', pr: .05, fuller: false },
+  flamberge: { L: 1.62, w: .062, wave: .024, waves: 8, taper: .9, grip: [-.36, .2, .037], wraps: 5, gw: .24, guard: 'horns', pommel: 'ball', pr: .06, ricasso: .16, c: { edge: '#e6eef8', core: '#8a98b0' } },
+  colossus_blade: { L: 2.0, w: .15, taper: .86, narrow: .15, grip: [-.46, .22, .042], wraps: 6, gw: .32, guard: 'wing', pommel: 'spike', pr: .07, ricasso: .2, t: .05, c: { edge: '#d8dce4', core: '#4a4852', guard: '#3a343c', guardL: P.bronzeL, pom: P.bronze, fuller: P.bronze } },
+};
+for (const [id, o] of Object.entries(SWORDS)) BUILD[id] = (g) => sword(g, o);
+// the colossus blade also carries a bronze inlay down its fuller and a notch-backed spine, the way a giant's sword should
+BUILD.colossus_blade = (g) => {
+  const z0 = sword(g, SWORDS.colossus_blade);
+  for (let i = 0; i < 6; i++) { const z = z0 + .25 + i * .22; noOL(box(g, .05, .07, .05, P.bronzeL, 0, 0, z)).rotation.y = PI / 4; }
+  for (let i = 0; i < 4; i++) { const z = z0 + .3 + i * .32; plate(g, [[-.15, z], [-.2, z + .06], [-.15, z + .12]], .04, '#3a343c', '#6a646e', .01); }
+};
+
+// ---- the winged sets' weapons
+// a see-through plate (fairy wings, glows): basic material, no outline, no pixel dressing
+function glass(p, pts, depth, color, op = .55) {
+  const m = new THREE.Mesh(flatGeo(pts, depth), mat(color, { basic: true, opacity: op })); m.castShadow = false; m.userData.noOutline = true; m.renderOrder = 2; p.add(m); return m;
+}
+// a plate with a glowing rim and a dark core (the chaos shards, hell's edges)
+function glowPlate(p, pts, t, core, glowC, d = .012) {
+  px(flat(p, pts, t, glowC, { basic: true }), 'pedge');
+  return px(noOL(flat(p, inset(pts, d), t + .012, core)), 'plate');
+}
+// a petal (or leaf) authored along +z in the x-z plane
+const petalPts = (w, l) => [[0, 0], [w * .55, l * .25], [w * .5, l * .7], [0, l], [-w * .5, l * .7], [-w * .55, l * .25]];
+const featherPts = (w, l) => [[0, 0], [w * .45, l * .06], [w * .55, l * .55], [w * .4, l * .86], [w * .08, l], [-w * .3, l * .9], [-w * .42, l * .5], [-w * .3, l * .06]];
+// a flower of n petals round the z axis at z, facing +z (on a sword's crossing), or facing +y with `up`
+function flower(p, x, y, z, r, n, colA, colB, core, up) {
+  const f = pivot(p, x, y, z); if (up) f.rotation.x = -HP;
+  for (let i = 0; i < n; i++) { const pv = pivot(f, 0, 0, 0); pv.rotation.z = i / n * PI * 2; const q = flat(pv, petalPts(r * .7, r), .01, i % 2 ? colA : colB, { emissive: '#2a1a24' }); q.rotation.x = -HP; q.userData.noOutline = true; }
+  ball(f, r * .3, core, 0, 0, .005, 0, { basic: true, noShadow: true });
+  return f;
+}
+Object.assign(BUILD, {
+  // FAIRY: a pair of slender stings of pale green crystal, a flower at each crossing, a vine round the root, dew on the blade
+  fairy_blades(g) {
+    const z0 = sword(g, { L: .8, w: .03, taper: .5, narrow: .2, grip: [-.1, .1, .026], gw: .06, guard: 'cross', pommel: 'ball', pr: .038, glow: true, fuller: false,
+      c: { edge: '#d8fff0', core: '#7ad8b0', grip: '#4a8a5a', wrap: '#e8b8ff', guard: '#c8a8ff', guardL: '#ffffff', pom: '#ffb8e8' } });
+    flower(g, 0, 0, z0 - .02, .07, 6, '#ffb8e8', '#ffe0f6', '#fff6a0');
+    for (let i = 0; i < 6; i++) { const a = i * 1.4, z = z0 + i * .045; ball(g, .011, '#5ab06a', Math.cos(a) * .034, Math.sin(a) * .034, z, 0, { noShadow: true }); } // the vine
+    for (const sx of [-1, 1]) leafAt(g, sx * .03, 0, z0 + .12, sx > 0 ? 0 : PI, .9, .07, '#6ac87a').rotation.z += sx * .4;
+    for (const z of [.42, .6, .75]) noOL(ball(g, .013, '#f0fff8', .012, 0, z, 0, { basic: true, noShadow: true }));
+    for (const sx of [-1, 1]) { const w = pivot(g, sx * .03, 0, z0 - .05); w.rotation.y = sx * .9; glass(w, [[0, 0], [.04, .05], [.05, .13], [.02, .15], [-.01, .07]], .006, '#c8f0ff', .6); } // two little wings at the crossing
+  },
+  // ANGEL: a huge white-gold greatsword: a blade of light, gold feathered wings for a guard, a halo round the crossing
+  seraph_blade(g) {
+    const AU = P.gold, AUL = P.goldL;
+    const z0 = sword(g, { L: 1.8, w: .1, taper: .84, narrow: .22, grip: [-.4, .2, .038], wraps: 5, gw: .09, guard: 'cross', pommel: 'ball', pr: .065, ricasso: .12, glow: true, coreGlow: true, fullerGlow: true,
+      c: { edge: '#fffbe8', core: '#f4ead0', fuller: '#ffe070', grip: '#f0e8d8', wrap: AU, guard: AU, guardL: AUL, pom: '#fff0a0' } });
+    const gz = .242;
+    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { // the feathered wings of the guard, rising toward the blade
+      const a = .05 + i * .2, d = [sx * Math.cos(a), Math.sin(a)], pv = pivot(g, sx * .05, 0, gz); pv.rotation.y = Math.atan2(d[0], d[1]);
+      const l = .26 - i * .025; plate(pv, featherPts(.06, l), .022, i % 2 ? '#fffaf0' : '#f0e8d8', AU, .01);
+    }
+    const halo = noOL(M(g, torusGeo(.16, .014), '#fff0a0', 0, 0, z0 + .05, { basic: true })); halo.castShadow = false;
+    for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; noOL(ball(g, .016, '#ffffff', Math.cos(a) * .16, Math.sin(a) * .16, z0 + .05, 0, { basic: true, noShadow: true })); }
+    noOL(ball(g, .05, '#fffbe0', 0, 0, gz, 0, { basic: true }));
+    for (const z of [z0 + .4, z0 + .8, z0 + 1.2]) noOL(box(g, .06, .07, .012, '#fffbe0', 0, 0, z, { basic: true })).rotation.y = PI / 4; // runes of light
+  },
+  // CHAOS: two jagged blades of void, rims of magenta fire, shards of broken world floating beside them
+  chaos_twins(g) {
+    const BK = '#140c1a', VO = '#2a1438', MG = '#ff4ad8', VI = '#9a4aff';
+    grip(g, -.1, .11, .03, '#2a1a30', VI, 3);
+    crystal(g, [0, 0, -.11], [0, 0, -1], .16, .04, VI, true);
+    for (const sx of [-1, 1]) crystal(g, [sx * .03, 0, .13], [sx, 0, .45], .2, .032, MG, true);
+    ball(g, .045, VO, 0, 0, .14, 0); noOL(ball(g, .028, MG, 0, 0, .14, 0, { basic: true }));
+    const R = [], L = [];
+    for (let i = 0; i <= 9; i++) { const z = .18 + i * .09, k = 1 - i / 11; R.push([(.04 + (i % 2) * .035) * k + .01, z]); L.push([-(.04 + ((i + 1) % 2) * .03) * k - .008, z + .045]); }
+    blade(g, [...R, [.0, 1.12], ...L.reverse()], MG, BK, { inset: .02, t: .032, edgeGlow: true, fuller: [VI, .24, .86, .012, true] });
+    for (const [x, z, s] of [[.13, .48, .9], [-.12, .66, .7], [.11, .86, .6], [-.09, 1.0, .5]]) crystal(g, [x, 0, z], [x * 2, .2, 1], .12 * s, .03 * s, s > .65 ? VI : MG, true); // shards adrift beside the blade
+  },
+  // DEVIL: a black trident of hell: a twisted haft, horns curling back from the socket, three barbed prongs edged in fire
+  devil_trident(g) {
+    const BK = '#1e0c0e', IR = '#3a1a1c', RD = '#ff3a1a', EM = '#ffb040', HORN = '#2a1414';
+    chain(g, [[0, 0, -.6], [.012, 0, 0], [-.012, 0, .6], [.01, 0, 1.2], [0, 0, 1.44]], .032, .03, BK, 6);
+    grip(g, -.44, -.2, .036, '#3a0e10', RD);
+    for (let i = 0; i < 4; i++) { const z = .2 + i * .3; band(g, .04, z, .03, IR, { noShadow: true }); for (const a of [0, PI]) { const c = cone(g, .016, .06, IR, Math.cos(a) * .045, Math.sin(a) * .045, z, 4, { noShadow: true }); c.rotation.z = a - HP; } }
+    rod(g, .04, .006, -.6, -.82, IR, 4); band(g, .042, -.6, .04, IR);
+    rod(g, .04, .07, 1.4, 1.52, IR, 8); ball(g, .07, BK, 0, 0, 1.52, 1);
+    for (const sx of [-1, 1]) chain(g, [[sx * .05, 0, 1.52], [sx * .14, 0, 1.5], [sx * .2, 0, 1.38], [sx * .17, 0, 1.26], [sx * .12, 0, 1.28]], .03, .006, HORN, 5); // the horns
+    for (const sx of [-1, 1]) noOL(box(g, .028, .016, .02, RD, sx * .03, .06, 1.54, { basic: true })); // ember eyes on the socket
+    const prong = (x, len, lean) => { // a barbed prong edged in fire
+      const z1 = 1.56, pts = [[x - .025, z1], [x + .025, z1], [x + .03 + lean * .3, z1 + len * .55], [x + .065 + lean * .4, z1 + len * .5], [x + .025 + lean * .6, z1 + len * .7], [x + lean, z1 + len], [x - .03 + lean * .6, z1 + len * .62], [x - .03 + lean * .2, z1 + len * .3]];
+      glowPlate(g, pts, .03, BK, RD, .011);
+    };
+    prong(0, .5, 0); prong(-.13, .38, -.06); prong(.13, .38, .06);
+    plate(g, [[-.17, 1.53], [.17, 1.53], [.15, 1.6], [-.15, 1.6]], .04, IR, '#5a2a2a', .01);
+    for (const x of [-.13, 0, .13]) { const f = cone(g, .03, .09, EM, x, 0, 1.64, 5, { basic: true }); f.rotation.x = HP; f.userData.noOutline = true; }
+  },
+});
+
+// ---- the winged sets' armour. Helmets in rig.head space, amulets / cuirasses in rig.torso space, boots in knee space
+// (see the notes over GEAR_BUILD). Palettes: fairy pastel green, pink and lilac; angel white and gold; chaos void black
+// with magenta and violet; devil crimson and black with ember; dragon black with ember red.
+const FA = { leaf: '#6ac87a', leafD: '#3a8a4a', pink: '#ffb8e8', pinkL: '#ffe0f6', lilac: '#c8a8ff', dew: '#e8fff8', gold: '#f0d878' };
+const AN = { white: '#f4f4f8', whiteD: '#dcdce6', gold: P.gold, goldL: P.goldL, glow: '#fff0a0' };
+const CH = { bk: '#140c1a', vo: '#2a1438', iron: '#3a2e44', mg: '#ff4ad8', vi: '#9a4aff' };
+const DV = { bk: '#1e0c0e', cr: '#7a1414', crD: '#4a0a0c', iron: '#3a1a1c', ember: '#ff3a1a', fire: '#ffb040', horn: '#3a2420' };
+const DR = { bk: '#2a2430', bd: '#16131a', bl: '#4a4252', em: '#ff3a1e', horn: '#d8ccb0' };
+Object.assign(GEAR_BUILD, {
+  // ======== FAIRY
+  fairy_circlet(h) { // a cap of overlapping leaves, a circlet of flowers, two antennae with glowing tips, a dewdrop on the brow
+    cap(h, .254, PI * .45, FA.leafD, .27, -.02).scale.set(1, .96, 1.05);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, l = leafAt(h, Math.sin(a) * .2, .4, Math.cos(a) * .2 - .02, a, -.6, .16, i % 2 ? FA.leaf : '#8ad890'); l.userData.px = 'plume'; }
+    const ring = M(h, torusGeo(.255, .014), FA.gold, 0, .29, -.02); ring.rotation.x = HP; ring.scale.y = 1.05; ring.castShadow = true;
+    for (let i = 0; i < 7; i++) { const a = (i - 3) * .42; flower(h, Math.sin(a) * .26, .3, Math.cos(a) * .26 - .02, .07, 5, i % 2 ? FA.pink : FA.lilac, FA.pinkL, '#fff6a0').rotation.y = a; }
+    for (const sx of [-1, 1]) { chain(h, [[sx * .06, .44, .1], [sx * .1, .56, .14], [sx * .16, .64, .1]], .01, .006, '#4a6a4a', 4); noOL(ball(h, .022, '#e8fff0', sx * .16, .65, .1, 0, { basic: true })); }
+    noOL(ball(h, .028, '#bff4ff', 0, .32, .25, 0, { basic: true })).scale.set(.8, 1.2, .6);
+  },
+  fairy_amulet(n) { // a dewdrop of light caught in silver leaves
+    amuletChain(n, '#d8e8e0');
+    const p = pivot(n, 0, .42, .215);
+    for (const sx of [-1, 1]) leafAt(p, sx * .02, .02, 0, sx > 0 ? HP : -HP, 1.2, .08, FA.leaf);
+    const d = noOL(ball(p, .045, '#c8fff0', 0, -.02, .02, 1, { basic: true })); d.scale.set(.85, 1.25, .7);
+    ball(p, .02, '#ffffff', -.012, .0, .045, 0, { basic: true, noShadow: true });
+    flower(p, 0, .05, .02, .05, 5, FA.pink, FA.pinkL, '#fff6a0');
+  },
+  fairy_dress(t, b) { // petal armour: a leaf-green bodice under overlapping pink and lilac petals, a skirt of long petals
+    cuirass(t, FA.leafD);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 9; i++) {
+      const a = (i + row * .5) / 9 * PI * 2, y = .52 - row * .13, pv = onCui(t, y, a, .004);
+      const q = flat(pv, petalPts(.09, .14), .012, row % 2 ? FA.pink : FA.lilac, { emissive: '#2a1a24' }); q.rotation.x = HP; q.position.y = .06;
+    }
+    cuiBand(t, .148, .03, FA.gold); cuiBand(t, .585, .024, FA.gold);
+    flower(t, 0, .47, .21, .07, 6, FA.pink, FA.pinkL, '#fff6a0');
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) { const pv = pivot(b(nm), sx * .01, 0, 0); pv.rotation.z = -sx * .3; for (let i = 0; i < 5; i++) { const q = pivot(pv, 0, .03, 0); q.rotation.y = i / 5 * PI * 2; const l = flat(q, petalPts(.09, .15), .012, i % 2 ? FA.pink : FA.pinkL); l.rotation.x = .9; l.position.z = .04; } }
+    belt(t, FA.leaf);
+    pteruges(t, 12, FA.pink, FA.lilac, FA.pinkL, { h: .36, w: .1, r: .25, tilt: .3 });
+  },
+  fairy_slippers(t, b) { // soft leaf boots with curled toes, a cuff of petals and a little glass wing at each ankle
+    bootPair(b, (k, sx) => {
+      bootFoot(k, FA.leaf, FA.leafD);
+      shin(k, '#8ad890');
+      for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2, q = pivot(k, Math.sin(a) * .095, -.04, Math.cos(a) * .095); q.rotation.y = a; const l = flat(q, petalPts(.06, .1), .01, i % 2 ? FA.pink : FA.lilac); l.rotation.x = PI - .4; }
+      const toe = cone(k, .03, .1, FA.leafD, 0, -.33, .26, 5); toe.rotation.x = HP + .9;
+      for (const y of [-.14, -.22]) shinBand(k, y, .014, FA.gold);
+      const w = pivot(k, sx * .09, -.26, -.03); w.rotation.set(0, sx * .5, -sx * .2);
+      glass(w, [[0, 0], [.05, .05], [.08, .14], [.03, .16], [-.01, .06]].map(([x, z]) => [x * sx, z]), .006, '#c8f0ff', .6);
+    });
+  },
+  // the wings: two pairs of glass lobes (a big upper one, a smaller lower one) veined in light, a glowing rim
+  fairy_wings(t) {
+    wingRig(t, (f) => {
+      const lobe = (pts, col, op) => { glass(f, pts, .008, col, op); for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; seg(f, [a[0], 0, a[1]], [b[0], 0, b[1]], .006, .006, '#ffffff', 3, { basic: true, noShadow: true }); } };
+      const up = [[0, .02], [.2, .2], [.48, .52], [.7, .78], [.82, .84], [.88, .72], [.8, .5], [.6, .26], [.36, .08], [.1, -.04]];
+      const lo = [[0, -.04], [.18, -.12], [.4, -.3], [.52, -.48], [.48, -.56], [.36, -.5], [.18, -.32], [.04, -.14]];
+      lobe(up, '#c8f0ff', .42); lobe(lo, '#ffd8f4', .42);
+      for (const [x, z] of [[.42, .44], [.62, .66], [.3, .24], [.7, .55]]) seg(f, [.02, .004, 0], [x, .004, z], .005, .003, '#e8fff8', 3, { basic: true, noShadow: true });
+      for (const [x, z] of [[.3, -.3], [.42, -.46]]) seg(f, [.02, .004, -.04], [x, .004, z], .005, .003, '#ffe8f8', 3, { basic: true, noShadow: true });
+      for (const [x, z] of [[.6, .62], [.36, .3], [.3, -.28], [.75, .7]]) noOL(ball(f, .018, '#ffffff', x, .01, z, 0, { basic: true, noShadow: true }));
+    }, { hc: FA.leafD, scale: 1.1, harness: (m) => { box(m, .14, .22, .04, FA.leafD, 0, -.02, 0); flower(m, 0, .02, .02, .06, 5, FA.pink, FA.pinkL, '#fff6a0'); } });
+  },
+  // ======== ANGEL
+  angel_helm(h) { // a white-and-gold helm with a feathered wing sweeping back from each temple and a halo of light over it
+    cap(h, .262, PI * .55, AN.white, .27, -.02).scale.set(1, 1.02, 1.08);
+    const br = tcyl(h, .264, .264, .045, AN.gold, 0, .29, -.02, 14); br.scale.z = 1.08;
+    for (const sx of [-1, 1]) { const c = box(h, .04, .16, .13, AN.gold, sx * .21, .17, .05); c.rotation.y = sx * .35; }
+    box(h, .05, .2, .04, AN.gold, 0, .4, .2).rotation.x = -.3; // the nasal ridge up over the brow
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const pv = pivot(h, sx * .24, .33, -.02); pv.rotation.y = sx * (HP + .5); const q = pivot(pv, 0, 0, 0); q.rotation.x = -.5 - i * .22; const q2 = pivot(q, 0, 0, 0); q2.rotation.z = HP;
+      plate(q2, featherPts(.07, .26 - i * .04), .02, i % 2 ? AN.whiteD : AN.white, AN.gold, .01);
+    }
+    const halo = noOL(M(h, torusGeo(.2, .018), AN.glow, 0, .66, -.04, { basic: true })); halo.rotation.x = HP - .25; halo.castShadow = false;
+    noOL(ball(h, .03, '#ffffff', 0, .33, .265, 0, { basic: true }));
+  },
+  angel_amulet(n) { // a star of eight gold rays round a core of white light
+    amuletChain(n, AN.gold);
+    const p = pivot(n, 0, .42, .215);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2, L = i % 2 ? .06 : .1; const r = flat(pivot(p, 0, 0, 0), [[0, -.016], [L, 0], [0, .016]], .016, i % 2 ? AN.gold : AN.goldL, { emissive: '#4a3000' }); r.parent.rotation.z = a; r.rotation.x = HP; }
+    noOL(ball(p, .035, '#fffbe8', 0, 0, .015, 1, { basic: true }));
+  },
+  angel_plate(t, b) { // white plate trimmed in gold, a sun on the breast, wings of gold feathers for pauldrons, a skirt of long white feathers
+    cuirass(t, AN.white);
+    cuiBand(t, .148, .036, AN.gold); cuiBand(t, .585, .028, AN.gold); cuiBand(t, .36, .02, AN.goldL);
+    box(onCui(t, .42, 0, .014), .04, .3, .03, AN.gold);
+    for (const sx of [-1, 1]) ball(onCui(t, .46, sx * .34, -.004), .09, AN.white, 0, 0, 0, 1).scale.set(1.05, .6, .38);
+    const sun = pivot(onCui(t, .46, 0, .03), 0, 0, 0);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; const r = flat(pivot(sun, 0, 0, 0), [[0, -.012], [i % 2 ? .05 : .08, 0], [0, .012]], .012, AN.goldL, { emissive: '#4a3000' }); r.parent.rotation.z = a; r.rotation.x = HP; }
+    noOL(ball(sun, .03, '#fffbe0', 0, 0, .01, 0, { basic: true }));
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+      const pv = pivot(b(nm), sx * .015, .01, 0); pv.rotation.z = -sx * .3;
+      px(cap(pv, .12, PI * .5, AN.white, 0, 0), 'pauldron'); px(tcyl(pv, .118, .124, .03, AN.gold, 0, -.02, 0, 10), 'band');
+      for (let i = 0; i < 4; i++) { const q = pivot(pv, 0, .02, -.02); q.rotation.set(-.3, sx * (-.3 + i * .3), sx * (1.2 + i * .1)); plate(q, featherPts(.06, .2 - i * .02), .018, i % 2 ? AN.whiteD : AN.white, AN.gold, .008); }
+    }
+    belt(t, AN.gold);
+    pteruges(t, 14, AN.white, AN.whiteD, AN.gold, { h: .38, w: .085, r: .255 });
+  },
+  angel_greaves(t, b) { // white greaves, gold knee cops, a gold feather wing on the outside of each
+    bootPair(b, (k, sx) => {
+      bootFoot(k, AN.white, AN.gold);
+      const g = px(tcyl(k, .1, .088, .3, AN.white, 0, -.155, .006, 9), 'greave'); g.scale.z = 1.08;
+      shinBand(k, -.02, .03, AN.gold); shinBand(k, -.29, .03, AN.gold);
+      const kn = ball(k, .078, AN.gold, 0, .02, .065, 1); kn.scale.set(1, .85, .7);
+      box(k, .014, .24, .012, AN.goldL, 0, -.16, .1, { noShadow: true });
+      for (let i = 0; i < 3; i++) { const q = pivot(k, sx * .09, -.1, -.03); q.rotation.y = PI + sx * .3; const q2 = pivot(q, 0, 0, 0); q2.rotation.x = -(.5 + i * .35); const q3 = pivot(q2, 0, 0, 0); q3.rotation.z = HP; plate(q3, featherPts(.05, .17 - i * .03), .016, AN.white, AN.gold, .008); }
+    });
+  },
+  // great white wings: long primaries fanned from the wrist, secondaries down the arm, two rows of coverts, gold rims
+  angel_wings(t) {
+    wingRig(t, (f) => featherWing(f, { n1: 10, n2: 9, rows: 2, len: .8, w: 1.5, c: { arm: AN.whiteD, a: AN.white, b: '#f8f8fc', edge: '#c8ccd8', cov: '#fcfcff', tip: AN.gold, em: '#5a5a62' } }),
+      { scale: 1.25, harness: (m) => { box(m, .18, .3, .05, AN.gold, 0, -.02, 0); noOL(ball(m, .04, '#fffbe0', 0, .05, -.045, 0, { basic: true })); } });
+  },
+  // ======== CHAOS
+  chaos_crown(h) { // a void-black helm with a crown of broken crystal rising off it, some shards adrift over it, eyes of magenta light
+    cap(h, .266, PI * .6, CH.bk, .27, -.02).scale.set(1, 1.03, 1.08);
+    const mk = box(h, .34, .12, .06, CH.iron, 0, .22, .225); mk.rotation.x = -.15;
+    for (const sx of [-1, 1]) box(h, .08, .02, .02, CH.mg, sx * .07, .215, .262, { basic: true });
+    const ring = M(h, torusGeo(.262, .02), CH.iron, 0, .34, -.02); ring.rotation.x = HP; ring.scale.y = 1.07;
+    for (let i = 0; i < 9; i++) { const a = (i - 4) * .36, L = .14 + (i % 3) * .07; crystal(h, [Math.sin(a) * .25, .36, Math.cos(a) * .25 - .02], [Math.sin(a) * .4, 1, Math.cos(a) * .4], L, .03, i % 2 ? CH.vi : CH.mg, true); }
+    for (const [x, y, z, L] of [[.12, .74, -.04, .1], [-.16, .7, -.12, .08], [.02, .8, -.18, .07]]) crystal(h, [x, y, z], [x, 1, z], L, .022, CH.mg, true); // adrift
+  },
+  chaos_amulet(n) { // a black orb of nothing in a broken ring of shards, a magenta core
+    amuletChain(n, CH.iron);
+    const p = pivot(n, 0, .42, .215);
+    ball(p, .05, CH.bk, 0, 0, 0, 1);
+    noOL(ball(p, .022, CH.mg, 0, 0, .04, 0, { basic: true }));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; crystal(p, [Math.cos(a) * .065, Math.sin(a) * .065, 0], [Math.cos(a), Math.sin(a), .2], .05, .014, i % 2 ? CH.vi : CH.mg, true); }
+  },
+  chaos_plate(t, b) { // black plate split by glowing magenta cracks, shards of crystal for pauldrons, a void at the heart
+    cuirass(t, CH.bk);
+    cuiBand(t, .148, .036, CH.iron); cuiBand(t, .585, .028, CH.iron);
+    for (const sx of [-1, 1]) ball(onCui(t, .46, sx * .34, -.004), .095, CH.vo, 0, 0, 0, 1).scale.set(1.05, .6, .38);
+    for (const [y, a, r, l] of [[.5, .2, .6, .14], [.38, -.3, -.5, .16], [.27, .5, .3, .12], [.44, 2.8, .7, .15], [.3, -2.6, -.4, .13], [.22, -.1, 1.1, .1]]) { const c = noOL(box(onCui(t, y, a, .012), .012, l, .01, CH.mg, 0, 0, 0, { basic: true })); c.rotation.z = r; }
+    const core = ball(onCui(t, .47, 0, .02), .045, CH.bk, 0, 0, 0, 1); noOL(ball(core.parent, .022, CH.mg, 0, 0, .03, 0, { basic: true }));
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+      const pv = pivot(b(nm), sx * .015, .01, 0); pv.rotation.z = -sx * .3;
+      px(cap(pv, .124, PI * .5, CH.vo, 0, 0), 'pauldron'); px(tcyl(pv, .12, .128, .04, CH.iron, 0, -.03, 0, 10), 'band');
+      for (const [a, L] of [[-.4, .16], [0, .22], [.4, .14]]) crystal(pv, [sx * .03, .08, a * .1], [sx * .5, 1, a], L, .03, CH.vi, true);
+    }
+    belt(t, CH.iron);
+    pteruges(t, 12, CH.bk, CH.vo, CH.mg, { h: .34, w: .09, r: .255 });
+  },
+  chaos_greaves(t, b) {
+    bootPair(b, (k) => {
+      bootFoot(k, CH.bk, CH.vo);
+      px(shin(k, CH.vo), 'greave');
+      box(k, .014, .22, .012, CH.mg, 0, -.16, shinR(-.16) + .02, { basic: true, noShadow: true });
+      shinBand(k, -.03, .03, CH.iron); shinBand(k, -.285, .03, CH.iron);
+      const cop = ball(k, .075, CH.bk, 0, .01, .05, 1); cop.scale.set(1, .9, .7);
+      crystal(k, [0, .03, .1], [0, .6, 1], .12, .024, CH.mg, true);
+      for (const sx of [-1, 1]) crystal(k, [sx * .08, -.12, -.02], [sx, .3, -.4], .1, .02, CH.vi, true);
+    });
+  },
+  // shard wings: no membrane and no feathers, a wing's shape made of broken black plates edged in magenta fire, the gaps
+  // between them open, a few shards drifting off the tip
+  chaos_wings(t) {
+    wingRig(t, (f) => {
+      const J = [[0, 0, 0], [.3, 0, .26], [.62, 0, .5]];
+      chain(f, J, .03, .022, CH.iron, 5);
+      const shards = [
+        [[.04, .06], [.26, .3], [.2, .02], [.08, -.06]], [[.3, .32], [.58, .56], [.5, .26], [.28, .2]], [[.62, .56], [1.0, .74], [.82, .44], [.6, .44]],
+        [[.66, .4], [.98, .38], [.9, .14], [.62, .26]], [[.6, .2], [.86, .02], [.7, -.14], [.52, .06]], [[.48, .02], [.6, -.26], [.42, -.34], [.36, -.04]],
+        [[.3, -.06], [.36, -.4], [.2, -.32], [.16, -.06]], [[.12, -.1], [.12, -.3], [.02, -.2], [.02, -.08]], [[.24, .14], [.44, .18], [.4, -.02], [.22, 0]],
+      ];
+      shards.forEach((s, i) => glowPlate(f, s, .022, i % 3 ? CH.bk : CH.vo, i % 2 ? CH.mg : CH.vi, .014));
+      for (const [x, z, L] of [[1.12, .82, .12], [1.08, .5, .09], [.98, .16, .08]]) crystal(f, [x, 0, z], [1, 0, .4], L, .025, CH.mg, true);
+    }, { scale: 1.15, harness: (m) => { box(m, .17, .3, .05, CH.bk, 0, -.02, 0); noOL(ball(m, .035, CH.mg, 0, .05, -.045, 0, { basic: true })); } });
+  },
+  // ======== DEVIL
+  devil_helm(h) { // a crimson-black helm with great horns curling back and out, a fanged visor, ember eyes
+    cap(h, .268, PI * .62, DV.cr, .27, -.02).scale.set(1, 1.04, 1.08);
+    const mk = box(h, .34, .13, .06, DV.bk, 0, .22, .225); mk.rotation.x = -.15;
+    for (const sx of [-1, 1]) { box(h, .085, .022, .02, DV.ember, sx * .07, .225, .262, { basic: true }); for (const dx of [-.04, 0, .04]) { const f = cone(h, .012, .05, DV.horn, sx * .05 + dx * .5, .15, .25, 4, { noShadow: true }); f.rotation.x = PI; } }
+    for (const sx of [-1, 1]) chain(h, [[sx * .17, .4, .04], [sx * .32, .46, .02], [sx * .42, .6, -.04], [sx * .4, .76, -.12], [sx * .3, .84, -.16], [sx * .24, .8, -.1]], .06, .01, '#3a2420', 6); // the great horns, curling up and in
+    for (const z of [.14, 0, -.14, -.26]) { const c = cone(h, .03, .1, DV.bk, 0, .52 - Math.abs(z) * .1, z, 4); c.rotation.x = -.3; }
+    noOL(ball(h, .03, DV.fire, 0, .35, .245, 0, { basic: true }));
+  },
+  devil_amulet(n) { // a burning heart of brimstone gripped in a black horned claw
+    amuletChain(n, DV.iron);
+    const p = pivot(n, 0, .42, .215);
+    const ht = ball(p, .045, DV.ember, 0, 0, .01, 1, { emissive: '#7a1000' }); ht.scale.set(1.1, 1, .6);
+    noOL(ball(p, .022, DV.fire, 0, .01, .035, 0, { basic: true }));
+    for (let i = 0; i < 4; i++) { const a = -1 + i * .67, c = cone(p, .014, .07, DV.bk, Math.sin(a) * .055, -Math.cos(a) * .055, .02, 4, { noShadow: true }); c.rotation.z = a + PI; c.rotation.x = -.3; }
+    for (const sx of [-1, 1]) chain(p, [[sx * .03, .05, 0], [sx * .07, .09, -.01], [sx * .06, .13, -.03]], .013, .004, DV.horn, 4);
+  },
+  devil_plate(t, b) { // crimson plate ridged like ribs, spiked black pauldrons, ember in the seams, a skirt of black blades
+    cuirass(t, DV.cr);
+    for (let i = 0; i < 5; i++) { const y = .26 + i * .065; for (const sx of [-1, 1]) { const r = box(onCui(t, y, sx * .45, .012), .16, .022, .02, DV.bk, 0, 0, 0); r.rotation.z = sx * .25; } }
+    box(onCui(t, .4, 0, .016), .05, .34, .03, DV.bk);
+    for (const sx of [-1, 1]) box(onCui(t, .5, sx * .2, .02), .1, .012, .01, DV.ember, 0, 0, 0, { basic: true, noShadow: true }).rotation.z = sx * .5;
+    cuiBand(t, .148, .036, DV.bk); cuiBand(t, .585, .028, DV.bk);
+    ball(onCui(t, .49, 0, .03), .036, DV.ember, 0, 0, 0, 1, { basic: true });
+    for (let i = 0; i < 4; i++) { const c = cone(onCui(t, .52 - i * .1, PI, -.004), .022, .07, DV.horn, 0, 0, .02, 4, { noShadow: true }); c.rotation.x = HP + .5; }
+    for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) {
+      const pv = pivot(b(nm), sx * .015, .01, 0); pv.rotation.z = -sx * .3;
+      px(cap(pv, .13, PI * .5, DV.bk, 0, 0), 'pauldron');
+      for (let k = 0; k < 2; k++) px(tcyl(pv, .128 - k * .006, .136 - k * .006, .05, k % 2 ? DV.crD : DV.cr, 0, -.04 - k * .05, 0, 10), 'band');
+      for (const [a, L] of [[-.5, .12], [0, .17], [.5, .12]]) { const c = cone(pv, .025, L, DV.horn, sx * .02, .09, a * .1, 4); c.rotation.set(a * .5, 0, -sx * .4); }
+    }
+    belt(t, DV.bk);
+    pteruges(t, 12, DV.bk, DV.crD, DV.ember, { h: .34, w: .09, r: .255 });
+  },
+  devil_greaves(t, b) { // black greaves with a crimson shin, spiked knees and cloven, clawed toes
+    bootPair(b, (k) => {
+      bootFoot(k, DV.bk, DV.crD);
+      px(shin(k, DV.cr), 'greave');
+      box(k, .014, .22, .012, DV.ember, 0, -.16, shinR(-.16) + .02, { basic: true, noShadow: true });
+      shinBand(k, -.03, .03, DV.bk); shinBand(k, -.285, .03, DV.bk);
+      const cop = ball(k, .075, DV.bk, 0, .01, .05, 1); cop.scale.set(1, .9, .7);
+      const sp = cone(k, .028, .12, DV.horn, 0, .04, .12, 4); sp.rotation.x = HP + .4;
+      for (const x of [-.04, .04]) { const c = cone(k, .022, .08, DV.horn, x, -.37, .2, 4); c.rotation.x = HP; }
+      for (const sx of [-1, 1]) { const c = cone(k, .02, .09, DV.horn, sx * .09, -.1, -.02, 4); c.rotation.z = -sx * 1.2; }
+    });
+  },
+  // ragged crimson membranes on black bone, hooked claws at every finger, spines down the leading edge, ember veins
+  devil_wings(t) {
+    wingRig(t, (f) => {
+      const MEM = [[0, .02], [.3, .26], [.6, .52], [1.1, .7], [.98, .5], [1.02, .4], [.9, .3], [1.0, .1], [.84, .04], [.86, -.12], [.72, -.06], [.66, -.26], [.56, -.16], [.5, -.42], [.38, -.26], [.26, -.36], [.16, -.2], [0, -.12]];
+      plate(f, MEM, .018, DV.cr, DV.crD, .02);
+      const J = [[0, 0, 0], [.3, 0, .26], [.6, 0, .52]], tips = [[1.1, 0, .7], [1.0, 0, .1], [.86, 0, -.12], [.5, 0, -.42]];
+      chain(f, J, .036, .026, DV.bk, 6);
+      for (const tp of tips) { chain(f, [J[2], tp], .022, .009, DV.bk, 5); const v = cone(f, .016, .1, DV.horn, tp[0], 0, tp[2], 4, { noShadow: true }); v.quaternion.setFromUnitVectors(_up, _a.set(tp[0] - J[2][0], 0, tp[2] - J[2][2]).normalize()); }
+      for (const tp of tips) seg(f, [J[2][0] + (tp[0] - J[2][0]) * .2, .012, J[2][2] + (tp[2] - J[2][2]) * .2], [J[2][0] + (tp[0] - J[2][0]) * .7, .012, J[2][2] + (tp[2] - J[2][2]) * .7], .006, .004, DV.ember, 3, { basic: true, noShadow: true });
+      for (let i = 1; i < 6; i++) { const u = i / 6, x = J[1][0] * u * 2 > .6 ? .6 : .6 * u, z = .52 * u; const c = cone(f, .018, .07, DV.horn, x, 0, z + .02, 4); c.rotation.x = HP; c.rotation.z = .5; } // spines on the leading edge
+      const th = cone(f, .022, .14, DV.horn, .62, 0, .6, 4); th.rotation.x = HP; th.rotation.z = -.5;
+    }, { scale: 1.12, harness: (m) => { box(m, .17, .3, .05, DV.bk, 0, -.02, 0); ball(m, .03, DV.ember, 0, .05, -.045, 0, { basic: true, noShadow: true }); } });
+  },
+  // ======== the BLACK DRAGON (round 30: the set grows a helm and a shield and goes up to level 150)
+  dragon_helm(h) { // a dragon's head: a black scaled skull, a snout visor over the face, horns swept back, ember eyes, a crest of scales
+    cap(h, .268, PI * .62, DR.bk, .27, -.02).scale.set(1, 1.04, 1.1);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 10; i++) { const a = (i + row * .5) / 10 * PI * 2, y = .36 + row * .07, r = .25 - row * .05; const s = box(h, .06, .06, .016, (i + row) % 3 ? DR.bk : DR.bl, Math.sin(a) * r, y, Math.cos(a) * r * 1.08 - .02, { noShadow: true }); s.rotation.set(0, a, PI / 4); }
+    const sn = box(h, .26, .1, .14, DR.bl, 0, .2, .25); sn.rotation.x = -.2; // the snout visor
+    for (const sx of [-1, 1]) { box(h, .07, .022, .02, DR.em, sx * .085, .27, .3, { basic: true }); for (const dx of [0, .05]) { const f = cone(h, .011, .045, DR.horn, sx * (.04 + dx), .14, .3, 4, { noShadow: true }); f.rotation.x = PI; } }
+    for (const sx of [-1, 1]) chain(h, [[sx * .14, .42, .04], [sx * .22, .5, -.08], [sx * .26, .56, -.24], [sx * .24, .58, -.36]], .04, .006, DR.horn, 5);
+    for (let i = 0; i < 5; i++) { const z = .12 - i * .1, c = cone(h, .026, .09 - i * .008, DR.bl, 0, .53 - i * .02, z, 4); c.rotation.x = -.4; } // the crest
+  },
+});
+// the black dragon's wings, grown (round 30): a third bigger, spines down the leading edge, more claws
+{
+  const old = GEAR_BUILD.dragon_wings;
+  GEAR_BUILD.membrane_wings = old; // (the plain membrane pair the bat-winged sets wear)
+  GEAR_BUILD.dragon_wings = (t) => {
+    old(t);
+    t.traverse((o) => {
+      if (!o.userData.wing) return;
+      const s = o.children[0]; s.scale.set(s.scale.x * 1.32, 1.32, 1.32);
+      const f = s.children[0];
+      for (let i = 1; i < 7; i++) { const u = i / 7, c = cone(f, .02, .08, DR.horn, .62 * u, 0, .52 * u + .03, 4); c.rotation.x = HP; c.rotation.z = .4; }
+      for (const [x, z] of [[.3, .27], [.62, .53]]) { const c = cone(f, .025, .1, DR.horn, x, 0, z + .04, 4); c.rotation.x = HP; c.rotation.z = -.2; }
+    });
+  };
+}
+// plain feathered wings (the bird-winged sets: harpy, owl, Hermes, Heracles' Stymphalian birds, the Olympians...), pale so a
+// set's tint takes; and the helper the angel's grander pair uses
+function featherWing(f, o) {
+  const C = o.c, n1 = o.n1 || 7, n2 = o.n2 || 6, len = o.len || .62;
+  const J = [[0, 0, 0], [.3, 0, .24], [.58, 0, .42]];
+  chain(f, J, .04, .03, C.arm, 6);
+  const k = o.w || 1, put = (x, z, th, w, l, col, y = 0, edge = C.edge) => { const pv = pivot(f, x, y, z); pv.rotation.y = Math.atan2(Math.cos(th), Math.sin(th)); return plate(pv, featherPts(w * k, l), .016, col, edge, .008, C.em ? { emissive: C.em } : undefined); };
+  for (let i = 0; i < n1; i++) { const u = i / (n1 - 1), th = .62 - u * 1.2; put(.58 - u * .06, .42 - u * .05, th, .1, len * (1 - .25 * u), i % 2 ? C.a : C.b, -.004 * (i % 2), C.tip || C.edge); } // primaries off the wrist
+  for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, th = -.62 - u * .8; put(.52 * (1 - u), .4 * (1 - u), th, .11, len * (.62 - .12 * u), i % 2 ? C.a : C.b, .006); } // secondaries down the arm
+  for (let r = 0; r < (o.rows || 1); r++) for (let i = 0; i < n2 + 2; i++) { const u = i / (n2 + 1), th = -.3 - u * 1.0 + r * .1; put(.58 * (1 - u), .42 * (1 - u) + .02, th, .09, len * (.3 - r * .06), C.cov, .014 + r * .006); } // coverts over the arm
+}
+function wingRig(t, fill, o = {}) {
+  const m = pivot(t, 0, .47, -.2); m.userData.wingMount = true;
+  if (o.harness) o.harness(m); else box(m, .16, .28, .05, o.hc || '#5a5048', 0, -.02, 0);
+  for (const sx of [-1, 1]) {
+    const w = pivot(m, sx * .07, .06, -.02); w.userData.wing = sx; w.rotation.order = 'YZX';
+    const s = pivot(w, 0, 0, 0); s.scale.set(sx * (o.scale || 1), o.scale || 1, o.scale || 1); // authored for the +x wing, mirrored for the other
+    const f = pivot(s, 0, 0, 0); f.rotation.x = -HP; // shape space: x out, z up (the wing faces back), y = thickness
+    fill(f, sx);
+  }
+  return m;
+}
+// Hermes' petasos: the pilos with a small white wing on each side
+GEAR_BUILD.hermes_helm = (h) => {
+  GEAR_BUILD.pilos_helm(h);
+  for (const sx of [-1, 1]) { const q = pivot(h, sx * .25, .34, -.02); q.rotation.y = sx * (HP + .6); for (let i = 0; i < 3; i++) { const q2 = pivot(q, 0, 0, 0); q2.rotation.x = -.4 - i * .3; const q3 = pivot(q2, 0, 0, 0); q3.rotation.z = HP; plate(q3, featherPts(.06, .2 - i * .04), .016, '#f4f0e0', P.gold, .008); } }
+};
+GEAR_BUILD.feather_wings = (t) => wingRig(t, (f) => featherWing(f, { c: { arm: '#b8b0a4', a: '#e8e2d8', b: '#d8d0c4', edge: '#8a8278', cov: '#f2ece2' } }), { hc: '#6a6058' });
+
+// ---- the winged sets' shields (in F: x up the arm, z across, +y out of the face)
+Object.assign(SHIELD_BUILD, {
+  fairy(F) { // a great leaf, veined, a flower at its heart and dew on it
+    const leaf = [[-.5, 0], [-.36, .2], [-.08, .3], [.2, .26], [.42, .14], [.56, 0], [.42, -.14], [.2, -.26], [-.08, -.3], [-.36, -.2]];
+    px(flat(F, leaf.map(([x, z]) => [x * 1.05, z * 1.08]), .04, FA.leafD), 'rim').castShadow = true;
+    px(flat(F, leaf, .05, FA.leaf), 'plate').position.y = .006;
+    noOL(box(F, .9, .012, .02, '#d8f8c0', .02, .034, 0));
+    for (const x of [-.3, -.1, .1, .3]) for (const s of [-1, 1]) { const v = noOL(box(F, .2, .01, .014, '#c8f0b0', x + .06, .034, s * .08)); v.rotation.y = s * .7; }
+    flower(F, 0, .05, 0, .12, 6, FA.pink, FA.pinkL, '#fff6a0', true);
+    for (const [x, z] of [[.3, .1], [-.25, -.12], [.15, -.15]]) noOL(ball(F, .025, FA.dew, x, .045, z, 0, { basic: true, noShadow: true }));
+  },
+  angel(F) { // a white kite of light: gold rays, a burning star at the boss, a fringe of small white feathers
+    const kite = [[.5, 0], [.36, .3], [-.1, .32], [-.56, 0], [-.1, -.32], [.36, -.3]];
+    px(flat(F, kite.map(([x, z]) => [x * 1.05, z * 1.08]), .045, AN.gold), 'rim').castShadow = true;
+    px(flat(F, kite, .055, AN.white), 'plate').position.y = .006;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; const r = noOL(flat(F, [[0, -.025], [i % 2 ? .18 : .28, 0], [0, .025]], .012, AN.goldL, { emissive: '#4a3000' })); r.position.y = .036; r.rotation.y = -a; }
+    const st = noOL(ball(F, .09, '#fffbe0', 0, .06, 0, 1, { basic: true })); st.scale.set(1, .5, 1); st.userData.boss = true;
+    for (let i = 0; i < 10; i++) { const a = i / 10 * PI * 2, q = pivot(F, Math.cos(a) * .44, 0, Math.sin(a) * .3); q.rotation.y = -a + HP; plate(q, featherPts(.05, .12), .012, AN.white, AN.gold, .006); }
+  },
+  chaos(F) { // a shattered round: broken plates of void with open seams of magenta between them, a black hole at the boss
+    for (let i = 0; i < 7; i++) {
+      const a0 = i / 7 * PI * 2 + .05, a1 = (i + 1) / 7 * PI * 2 - .05, r0 = .14, r1 = .46 + (i % 2) * .04, pts = [];
+      for (let k = 0; k <= 4; k++) { const a = a0 + (a1 - a0) * k / 4; pts.push([Math.cos(a) * r1, Math.sin(a) * r1]); }
+      for (let k = 4; k >= 0; k--) { const a = a0 + (a1 - a0) * k / 4; pts.push([Math.cos(a) * r0, Math.sin(a) * r0]); }
+      glowPlate(F, pts, .05, i % 2 ? CH.bk : CH.vo, i % 2 ? CH.mg : CH.vi, .016);
+    }
+    const hole = noOL(ball(F, .12, '#05030a', 0, .02, 0, 1)); hole.scale.set(1, .4, 1); hole.userData.boss = true;
+    const rg = noOL(M(F, torusGeo(.13, .014), CH.mg, 0, .04, 0, { basic: true })); rg.rotation.x = HP; rg.userData.boss = true;
+    for (const [x, z] of [[.5, .2], [-.48, -.22], [.12, -.52]]) crystal(F, [x, .02, z], [x, .2, z], .1, .025, CH.mg, true);
+  },
+  devil(F) { // a black spiked aspis with a horned crimson face, ember eyes, a ring of iron spikes round the rim
+    const d = px(ball(F, .46, DV.bk, 0, 0, 0, 2), 'shieldface'); d.scale.set(1, .2, 1);
+    const rim = M(F, torusGeo(.46, .04), DV.iron, 0, 0, 0); rim.rotation.x = HP; rim.castShadow = true;
+    for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, c = cone(F, .03, .12, DV.horn, Math.cos(a) * .5, 0, Math.sin(a) * .5, 4); c.rotation.order = 'YXZ'; c.rotation.y = -Math.atan2(Math.sin(a), Math.cos(a)) + HP; c.rotation.x = HP; }
+    const face = ball(F, .17, DV.cr, 0, .07, 0, 1); face.scale.set(1.1, .45, 1); face.userData.boss = true;
+    for (const s of [-1, 1]) { noOL(ball(F, .025, DV.fire, .05, .13, s * .06, 0, { basic: true })).userData.boss = true; const h = chain(F, [[.1, .08, s * .1], [.22, .1, s * .2], [.3, .1, s * .16]], .03, .006, DV.horn, 4); }
+    for (const dz of [-.04, 0, .04]) { const f = noOL(cone(F, .012, .04, '#e8dcc0', -.08, .12, dz, 4)); f.rotation.z = -HP; f.userData.boss = true; }
+  },
+  dragon(F) { // a kite of overlapping black scales, a dragon's skull at the boss with ember eyes, its wings spread round the edge
+    const kite = [[.52, 0], [.34, .32], [-.12, .34], [-.58, 0], [-.12, -.34], [.34, -.32]];
+    px(flat(F, kite.map(([x, z]) => [x * 1.05, z * 1.08]), .045, DR.bl), 'rim').castShadow = true;
+    px(flat(F, kite, .055, DR.bd), 'plate').position.y = .006;
+    for (let r = 0; r < 6; r++) for (let i = -3; i <= 3; i++) { const x = .36 - r * .15, z = i * .085 + (r % 2) * .04; if (Math.abs(z) > .3 - Math.abs(x) * .3) continue; const s = noOL(flat(F, [[x - .04, z], [x, z + .04], [x + .04, z], [x, z - .04]], .012, (r + i) % 3 ? DR.bk : DR.bl)); s.position.y = .036; }
+    const sk = ball(F, .12, DR.bk, .04, .07, 0, 1); sk.scale.set(1.3, .45, .9); sk.userData.boss = true;
+    for (const s of [-1, 1]) { noOL(box(F, .03, .012, .04, DR.em, .08, .12, s * .045, { basic: true })).userData.boss = true; chain(F, [[.1, .08, s * .06], [.2, .1, s * .12], [.3, .08, s * .1]], .025, .005, DR.horn, 4); }
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const c = noOL(cone(F, .015, .05, DR.horn, -.04 - i * .06, .1, s * .02, 4)); c.rotation.z = -HP; c.userData.boss = true; }
+  },
+});
 const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'], back: ['backSocket', 'torso'] };
 export function makeGearModel(id) {
   const G = GEAR[id];
@@ -2082,6 +2858,10 @@ const PXD = 128;
 const RANK = { common: 0, rare: 1, epic: 2, legendary: 3 }, METAL = { bronze: 1, gold: 1, steel: 1, iron: 1 };
 // per item: colours (or role + colour) whose family the colour alone gets wrong
 const PXFAM = {
+  // round 30: feathered wings read as feathers, the angel's whites as polished white metal
+  feather_wings: { 'plate#e8e2d8': 'feather', 'plate#d8d0c4': 'feather', 'plate#f2ece2': 'feather' }, hermes_helm: { 'plate#f4f0e0': 'feather' },
+  devil_helm: { '#7a1414': 'bronze', '#3a2420': 'bone' }, devil_plate: { '#7a1414': 'bronze', '#4a0a0c': 'bronze', '#3a2420': 'bone' }, devil_greaves: { '#7a1414': 'bronze', '#3a2420': 'bone' }, devil_wings: { '#3a2420': 'bone' }, devil_trident: { '#3a2420': 'bone' },
+  angel_wings: { 'plate#f4f4f8': 'feather', 'plate#f8f8fc': 'feather', 'plate#fcfcff': 'feather' }, fairy_dress: { '#6ac87a': 'cloth', '#3a8a4a': 'cloth' }, fairy_circlet: { '#3a8a4a': 'cloth' },
   nemean_pelt: { '#d8a048': 'fur', '#a8702a': 'fur', '#f0c878': 'fur', '#8a4a1c': 'fur', '#a85a20': 'fur' }, fleece_amulet: { '#ffc83a': 'fur', '#f0b830': 'fur' },
   atalanta_boots: { '#f0e4c8': 'fur' }, ice_boots: { '#e8e4dc': 'fur', '#5e6f80': 'cloth', '#3a4652': 'leather' }, krepides: { '#e8dcc0': 'leather' }, talaria: { '#f4f0e0': 'leather', 'plate#f4f0e0': 'feather', 'plate#ffffff': 'feather' },
   linen_cuirass: { '#e8dcc0': 'linen', '#cdbf9c': 'linen', '#f4ead4': 'linen' }, scale_cuirass: { '#2f8a5e': 'scale', '#1d5a3c': 'scale', '#5ac88a': 'scale' },
