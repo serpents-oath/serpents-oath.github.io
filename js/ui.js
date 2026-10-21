@@ -973,7 +973,7 @@ export function createUI(root) {
             <div class="bar exp"><span class="lab">EXP</span><div class="track"><div class="fill"></div><span class="num"></span></div></div>
           </div>
         </div>
-        <div id="skillbar">${[[0, 'Q'], [1, 'E'], [2, 'R'], [4, 'X'], [5, 'Z'], [3, 'F']].map(([i, k]) => skillSlot(i, k)).join('')}<span class="sep" aria-hidden="true"></span>
+        <div id="skillbar"><div class="skslots">${[[0, 'Q'], [1, 'E'], [2, 'R'], [4, 'X'], [5, 'Z'], [3, 'F']].map(([i, k]) => skillSlot(i, k)).join('')}</div><span class="sep" aria-hidden="true"></span>
           <button class="slot potion php empty" data-p="0" tabindex="-1"><span class="ic"></span><kbd class="key">1</kbd><span class="cnt">0</span></button>
           <button class="slot potion pmp empty" data-p="1" tabindex="-1"><span class="ic"></span><kbd class="key">2</kbd><span class="cnt">0</span></button>
         </div>
@@ -1299,9 +1299,25 @@ export function createUI(root) {
   };
 
   // ---------------- skills + potions ----------------
-  const skillEls = []; $$('.slot.skill', hud).forEach((b) => { skillEls[+b.dataset.i] = b; }); skillEls[3]?.classList.add('ult'); // by slot: X and Z (4, 5) sit before the ultimate on the bar
-  const skHud = [{}, {}, {}, {}, {}, {}], skTouch = [{}, {}, {}, {}, {}, {}];
-  skillEls.forEach((b, i) => b.addEventListener('click', () => ui.onSkill?.(i)));
+  // round 30 (Roy: unlimited skill places): the bar holds one button per place it is told to show (ui.setSkills' `bar`), made as needed
+  const skillEls = [], skHud = [], skTouch = [{}, {}, {}, {}, {}, {}];
+  const skRow = $('#skillbar .skslots', hud);
+  const hookSkill = (b, i) => {
+    skillEls[i] = b; skHud[i] = skHud[i] || {}; if (i === 3) b.classList.add('ult');
+    b.addEventListener('click', () => ui.onSkill?.(i));
+    b.addEventListener('mouseenter', () => tipShow(i)); b.addEventListener('mouseleave', tipHide);
+    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) tipShow(i); }); b.addEventListener('blur', tipHide);
+    b.addEventListener('touchstart', () => { clearTimeout(tipHold); tipHold = setTimeout(() => tipShow(i), 450); }, { passive: true });
+    for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, () => { clearTimeout(tipHold); setTimeout(tipHide, 1400); });
+  };
+  let barKey = '0,1,2,4,5,3';
+  function layoutBar(bar) {
+    const k = bar.join(','); if (k === barKey) return; barKey = k;
+    if (tipI >= 0 && !bar.includes(tipI)) tipHide();
+    for (const el of [...skRow.children]) if (!bar.includes(+el.dataset.i)) { el.remove(); skillEls[+el.dataset.i] = null; skHud[+el.dataset.i] = {}; }
+    for (const i of bar) { if (!skillEls[i]) hookSkill(h(skillSlot(i, '')), i); skRow.appendChild(skillEls[i]); } // (appendChild moves it into the bar's order)
+    const n = bar.length; skRow.parentNode.classList.toggle('many', n > 8); skRow.parentNode.classList.toggle('lots', n > 13);
+  }
   $$('.slot.potion', hud).forEach((b) => b.addEventListener('click', () => ui.onPotion?.(+b.dataset.p)));
   function applySkill(el, prev, s, touch) {
     const id = s ? s.id ?? s.name ?? '?' : null;
@@ -1364,24 +1380,23 @@ export function createUI(root) {
     skTip.style.left = x + 'px'; skTip.style.top = y + 'px';
   }
   function tipShow(i) { tipI = i; tipHtml = ''; tipRender(); }
-  skillEls.forEach((b, i) => {
-    b.addEventListener('mouseenter', () => tipShow(i)); b.addEventListener('mouseleave', tipHide);
-    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) tipShow(i); }); b.addEventListener('blur', tipHide);
-    b.addEventListener('touchstart', () => { clearTimeout(tipHold); tipHold = setTimeout(() => tipShow(i), 450); }, { passive: true });
-    for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, () => { clearTimeout(tipHold); setTimeout(tipHide, 1400); });
-  });
+  $$('.slot.skill', skRow).forEach((b) => hookSkill(b, +b.dataset.i)); // the first six, drawn with the HUD
   addEventListener('keydown', (e) => { if (tipI >= 0 && e.key === 'Escape') tipHide(); });
   // style: the equipped weapon's style ('blade' | 'spear' | 'twohand' | 'polearm' | 'dual') or an array of tags
   ui.weaponStyle = null;
   ui.setWeaponStyle = (style) => { ui.weaponStyle = style ?? null; ui.setSkills(lastSlots); };
-  ui.setSkills = (slots = []) => {
+  // slots: by place (null: empty); bar: the places the desktop bar shows, in order (main.js barSlots; none given: the first six)
+  ui.setSkills = (slots = [], bar) => {
     lastSlots = slots;
+    if (bar) layoutBar(bar);
     if (tipI >= 0) tipRender();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < skillEls.length; i++) {
       const s = slots[i] || null;
       if (skillEls[i]) { applySkill(skillEls[i], skHud[i], s, false); if (!s) { skHud[i].key = null; $('.key', skillEls[i]).textContent = actionKey('skill' + i, true) || '—'; skillEls[i].classList.remove('nokey'); } }
+    }
+    for (let i = 0; i < 4; i++) { // the touch arc: places 0 1 2 and the ultimate
       const tb = root.querySelector(`#touch .tb.s${i + 1}`);
-      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], s, true); }
+      if (tb) { if (skTouch[i].el !== tb) skTouch[i] = { el: tb }; applySkill(tb, skTouch[i], slots[i] || null, true); }
     }
   };
   const potEls = $$('.slot.potion', hud);
@@ -2277,7 +2292,7 @@ export function createUI(root) {
     const D = inv.data, list = D.skills;
     if (!list.length) { inv.pane.innerHTML = empty(); return; }
     const keys = D.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
-    const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], shown = [...reg, 3]; // slot 3 is the ultimate (F); the touch arc has four buttons
+    const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], shown = D.bar && !input.touch ? D.bar : [...reg, 3]; // slot 3 is the ultimate (F); the touch arc has four buttons; round 30: the desktop shows every bound place (main.js barSlots)
     const bindMode = !!D.bindKeys && !input.touch; // round 23 (Roy): one BIND button opens the keyboard window (keyboard.js)
     if (!D.slots) {
       D.slots = [null, null, null, null, null, null];
@@ -2286,7 +2301,7 @@ export function createUI(root) {
     const byId = (id) => list.find((s) => s.id === id);
     // the BIND column: the key the skill sits on now (or '—'), and the button
     const bindHtml = (s, locked) => {
-      const i = D.slots.indexOf(s.id), k = i >= 0 ? keys[i] : '—';
+      const i = D.slots.indexOf(s.id), k = i >= 0 ? keys[i] || '—' : '—';
       return `<div class="assign bindas">${s.ult ? `<span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>` : ''}<span class="bindrow"><kbd class="bk${k === '—' ? ' none' : ''}" title="${tx(UI.boundTo)}">${esc(k)}</kbd>${locked ? '' : `<button type="button" class="bindb" data-skill="${esc(s.id)}" aria-label="${tx(UI.bindAria)}: ${tx(s.name)}" title="${tx(UI.bindAria)}">${tx(UI.bind)}</button>`}</span></div>`;
     };
     const wstyle = D.weaponStyle ?? ui.weaponStyle ?? D.weapons.find((w) => w.id === D.equipped || w.equipped)?.style ?? null;
@@ -2297,7 +2312,7 @@ export function createUI(root) {
     };
     inv.pane.innerHTML = `<div class="skillpane scrolly">
       <div class="loadout">${sech(UI.loadout)}${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}<div class="ls-row">${shown.map((i) => {
-        const k = keys[i], s = byId(D.slots[i]), wrong = s && !needsOk(s.needs, wstyle);
+        const k = keys[i] || '—', s = byId(D.slots[i]), wrong = s && !needsOk(s.needs, wstyle);
         return `<div class="ls${s ? '' : ' empty'}${wrong ? ' wrong' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}"${wrong ? ` title="${tx(UI.wrongWeapon)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? iconAttr(s.icon, s.id, 'bolt') : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`;
       }).join('')}</div></div>
       ${sech(UI.tabSkills)}

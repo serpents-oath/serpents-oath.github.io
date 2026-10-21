@@ -99,6 +99,27 @@ export function castSkill(g, id) {
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
   if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // round 23: H, so a skill that needs a shield asks for a worn one (weapons.js hasShield)
   if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
+  // round 30: a skill that does its own thing (the mount's call the MOUNTS work adds: s.onCast(g, p, s), false = refused).
+  // No pose, no wind-up; it works from the saddle, the water or the boat when the skill is marked anyState (main.js castFromSlot)
+  if (s.onCast) {
+    if (p.dead || (!s.anyState && (p.mounted || p.boat))) return false;
+    if (s.onCast(g, p, s) === false) return false;
+    H.mp -= s.mana || 0; H.cds[id] = s.cd || 0; g.syncHud?.(true);
+    return true;
+  }
+  // round 30 (Roy): a blessing she casts on the move (Atropos' Edge, Skin of Stone): no stop, no pose, no turn; she keeps walking
+  // or running at full pace while the cast's light and sound play out around her
+  if (s.onMove) {
+    if (p.dead || p.mounted || p.boat) return false;
+    H.mp -= s.mana; H.cds[id] = s.cd;
+    let tick = (CAST[id] || (() => null))(g, p, s, null) || null, k = 0;
+    if (PHASE_SND[id]) tick = phased(PHASE_SND[id](s), tick);
+    else if (!s.lateSound) sfx(...(SND[id] || []));
+    const dur = s.dur || .5;
+    (g.updaters || []).push({ fn: (dt) => { if (p.dead) return false; k = Math.min(1, k + dt / dur); tick?.(dt, k); return k < 1; } });
+    g.syncHud?.(true);
+    return true;
+  }
   if (p.dead || p.busy?.() || p.mounted || p.boat) return false;
   H.mp -= s.mana; H.cds[id] = s.cd;
   const tgt = g.nearestEnemy?.(p.pos, s.aim || 8);
@@ -386,6 +407,7 @@ const CAST = {
   },
 };
 Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
+if (SKILLS.fate) SKILLS.fate.onMove = true; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 
 // ---------------------------------------------------------------------------------------------
 // SkillFx: all lasting skill visuals (basic materials, additive where they glow; the post pass pixelates)
@@ -517,8 +539,19 @@ class Shade extends Ally {
   // move what they hit, and the risen keep a little apart from each other on their own (main.js no longer does it)
   fight(dt) {
     const g = this.g, A = this.anim; this.cd = Math.max(0, this.cd - dt);
-    let target = null, gap = 7;
-    for (const e of g.enemies) { if (e.dead || e.mormo || e.state === 'spawn' || e.state === 'idle') continue; const d = flatDist(e.pos, this.pos) - (e.radius || .5); if (d < gap) { gap = d; target = e; } }
+    // round 30 (Roy): they don't cling to her. They hunt anything that moves near her (a monster that hasn't noticed her yet
+    // too), and with nothing to fight they roam around her (Shade.roam)
+    let target = null, gap = 9;
+    const P = g.player?.pos, HUNT = 15;
+    for (const e of g.enemies) {
+      if (e.dead || e.mormo || e.state === 'spawn' || e.hidden) continue;
+      if (P && flatDist(e.pos, P) > HUNT + (e.radius || .5)) continue;
+      const d = flatDist(e.pos, this.pos) - (e.radius || .5); if (d < gap + (this.target === e ? 2 : 0)) { gap = d; target = e; }
+    }
+    if (!target && P) for (const e of g.enemies) { // a foe in the hunting ground but further from this one: still worth the walk
+      if (e.dead || e.mormo || e.state === 'spawn' || e.hidden || flatDist(e.pos, P) > HUNT + (e.radius || .5)) continue;
+      const d = flatDist(e.pos, this.pos) - (e.radius || .5); if (d < 24 && (!target || d < gap)) { gap = d; target = e; }
+    }
     A.moving = false; A.attackT = -1;
     if (this.atk >= 0) {
       this.atk += dt / .4; A.attackT = this.atk; A.combo = 2;
@@ -533,16 +566,29 @@ class Shade extends Ally {
       if (gap < .3) { const a = angTo(target.pos, this.pos); this.moveBy(Math.sin(a) * 2 * dt, Math.cos(a) * 2 * dt); } // too deep in a big foe's body: step back out
       if (gap > 1.1) { const a = angTo(this.pos, target.pos); this.moveBy(Math.sin(a) * this.speed * .8 * dt, Math.cos(a) * this.speed * .8 * dt); A.moving = true; }
       else if (this.cd <= 0) { this.atk = 0; this.hitDone = false; this.target = target; this.cd = 1.3; sfx('shade_swing', 'swing'); }
-    } else if (g.player) {
-      const p = g.player.pos, d = flatDist(this.pos, p);
-      if (d > 40) { this.pos.set(p.x - Math.sin(g.player.facing) * 2, 0, p.z - Math.cos(g.player.facing) * 2); this.snapGround(); }
-      else if (d > 3) { const a = angTo(this.pos, p), sp = Math.min(this.speed * (d > 6 ? 1.5 : 1), d * 3); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); this.facing = lerpAng(this.facing, a, .2); A.moving = true; A.speed = d > 6 ? 1.4 : 1; }
-    }
+    } else if (g.player) this.roam(dt);
     // keep a pace apart from the other risen (only they move for it, through moveBy, so walls still hold)
     let px = 0, pz = 0;
     for (const o of g.allies) { if (o === this || !o.shade) continue; const dx = this.pos.x - o.pos.x, dz = this.pos.z - o.pos.z, d = Math.hypot(dx, dz); if (d < .8 && d > 1e-4) { px += dx / d * (.8 - d); pz += dz / d * (.8 - d); } }
     if (px || pz) this.moveBy(px * Math.min(1, dt * 6), pz * Math.min(1, dt * 6));
     animateRig(this.rig, dt, A); this.sync();
+  }
+  // nothing to fight: drift between spots 3.5 to 9 m around her, pause a moment at each, pick another; she walks on, the spots
+  // go with her. Too far behind (over 14 m) they hurry back; lost (over 40 m) they reappear at her back
+  roam(dt) {
+    const g = this.g, A = this.anim, pl = g.player, p = pl.pos, d = flatDist(this.pos, p);
+    if (d > 40) { this.pos.set(p.x - Math.sin(pl.facing) * 2, 0, p.z - Math.cos(pl.facing) * 2); this.snapGround(); this.roamAt = null; return; }
+    this.roamT = (this.roamT ?? Math.random() * 1.5) - dt;
+    if (!this.roamAt || this.roamT <= 0 || d > 14) {
+      const a = Math.random() * PI * 2, r = 3.5 + Math.random() * 5.5;
+      this.roamAt = { a, r }; this.roamT = 2.5 + Math.random() * 3; this.rest = 0;
+    }
+    const tx = p.x + Math.sin(this.roamAt.a) * this.roamAt.r, tz = p.z + Math.cos(this.roamAt.a) * this.roamAt.r, td = Math.hypot(tx - this.pos.x, tz - this.pos.z);
+    if (td > .6) {
+      const a = Math.atan2(tx - this.pos.x, tz - this.pos.z), far = d > 10, sp = Math.min(this.speed * (far ? 1.4 : .5), td * 3);
+      if (!this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt)) this.roamT = 0; // a wall: somewhere else
+      this.facing = lerpAng(this.facing, a, .15); A.moving = true; A.speed = far ? 1.3 : .7;
+    } else if ((this.rest = (this.rest || 0) + dt) > .4) this.facing = lerpAng(this.facing, this.facing + Math.sin(this.age * .9 + this.ph) * .5, .03); // looking about
   }
   remove() { super.remove(); for (const m of this.mats) m.dispose(); for (const m of this.ownMats) m.dispose(); }
 }
@@ -630,10 +676,10 @@ export class SkillFx {
     this.g.fx?.spawn(V3(pos.x, pos.y + .3, pos.z), 14, { colors: ['#ffffff', '#bfe6ff', '#fff6b0'], speed: 6, life: .4, gravity: 8, size: .12 });
   }
   // a translucent copy of a rig left behind (after-images)
-  ghost(rig, color = '#9fe8ff', life = .35) {
-    const m = glow(color, .5), c = rig.root.clone(true);
+  ghost(rig, color = '#9fe8ff', life = .35, op = .5) { // op: how solid it starts
+    const m = glow(color, op), c = rig.root.clone(true);
     c.traverse((o) => { if (!o.isMesh) return; if (o.userData.outline) o.visible = false; else o.material = m; o.castShadow = false; });
-    return this.add(c, life, (e, k) => { m.opacity = .5 * (1 - k); });
+    return this.add(c, life, (e, k) => { m.opacity = op * (1 - k); });
   }
   // The Serpent's Oath: three golden serpents spiralling up around V
   serpents(p, life) {

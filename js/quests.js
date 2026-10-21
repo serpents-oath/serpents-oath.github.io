@@ -5,6 +5,7 @@ import * as T from './terrain.js';
 import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
+import { actionKey } from './keys.js';
 import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem } from './drops.js';
@@ -752,6 +753,52 @@ const Q = [
     expMul: 1.5,
     reward: { ult: 'zeus', items: [['potion_hp', 3], ['potion_mp', 3]] },
   },
+  // round 30 (Roy): three more ultimates, each past the last: fire at Hephaistia, earth at Olympia, the void at Mytilene
+  {
+    id: 'q_inferno', giver: { place: 'hephaistia', role: 'smith' }, lvl: 32, after: ['q_zeus'],
+    title: L('תופת הפייסטוס', 'Inferno of Hephaestus'),
+    offer: L('הזעם של זאוס בידייך, אבל אש? אש היא של הנפח. בתרה יש הר שבוער מבפנים, והיצורים סביבו שותים מהאש שלו. הביסי עשרה מהם, ואז עלי אל הלוע ותני לאש לבחור בך.',
+      "You hold Zeus' wrath, but fire? Fire belongs to the smith. On Thera there is a mountain that burns inside, and the creatures around it drink its fire. Beat ten of them, then climb to the crater and let the fire choose you."),
+    remind: L('עשרה יצורים סביב תרה, ואז הלוע של ההר הבוער.', 'Ten creatures around Thera, then the crater of the burning mountain.'),
+    done: L('אני מריח את האש עלייך מכאן. מעכשיו, כשתקראי לכוח העליון, ההר יענה.', 'I can smell the fire on you from here. From now on, when you call your ultimate, the mountain answers.'),
+    steps: [
+      { k: 'kill', type: null, n: 10, at: 'thera', r: 900, text: L('הביסי 10 יצורים סביב תרה', 'Defeat 10 creatures around Thera') },
+      { k: 'visit', at: 'thera', r0: 0, r1: 45, r: 10, msg: L('הלוע נושף עלייך חום, והאש לא שורפת. היא נכנסת לכפות ידייך.', "The crater breathes heat on you, and the fire doesn't burn. It sinks into your palms."),
+        text: L('עמדי בלוע של תרה', 'Stand in the crater of Thera') },
+    ],
+    expMul: 1.6,
+    reward: { ult: 'inferno', items: [['potion_hp', 3], ['potion_mp', 3]] },
+  },
+  {
+    id: 'q_gaia', giver: { place: 'olympia', role: 'elder' }, lvl: 45, after: ['q_inferno'],
+    title: L('זעם גאיה', 'Wrath of Gaia'),
+    offer: L('לפני זאוס, לפני המשחקים, כאן עמד מזבח של גאיה, האדמה עצמה. היא עדיין ערה מתחת לרגליים שלנו. הביסי חמישה־עשר יצורים ששוטטים על האדמה שלה, ואז היכנעי לה ליד המזבח הישן.',
+      "Before Zeus, before the games, an altar to Gaia stood here, the earth herself. She is still awake under our feet. Beat fifteen creatures that roam her land, then kneel to her by the old altar."),
+    remind: L('חמישה־עשר יצורים סביב אולימפיה, ואז המזבח של גאיה.', "Fifteen creatures around Olympia, then Gaia's altar."),
+    done: L('הרגשתי את האדמה זזה כשכרעת. היא איתך עכשיו.', 'I felt the ground move when you knelt. She is with you now.'),
+    steps: [
+      { k: 'kill', type: null, n: 15, at: 'olympia', r: 900, text: L('הביסי 15 יצורים סביב אולימפיה', 'Defeat 15 creatures around Olympia') },
+      { k: 'visit', at: 'olympia', r0: 0, r1: 40, r: 10, msg: L('את כורעת, והאדמה פועמת מתחת לכפות ידייך כמו לב ענק.', 'You kneel, and the ground beats under your palms like a giant heart.'),
+        text: L('כרעי ליד המזבח של גאיה באולימפיה', "Kneel by Gaia's altar at Olympia") },
+    ],
+    expMul: 1.8,
+    reward: { ult: 'gaia', items: [['potion_hp', 4], ['potion_mp', 4]] },
+  },
+  {
+    id: 'q_void', giver: { place: 'mytilene', role: 'elder' }, lvl: 60, after: ['q_gaia'],
+    title: L('לוע הכאוס', 'Maw of Chaos'),
+    offer: L('לפני האדמה ולפני השמיים היה רק כאוס: ריק שבולע הכול. יש אי שאין ממנו חזרה, ושם הריק דק כמו קליפה. הביסי שם שמונה־עשר יצורים בלילה, ואז עמדי במקום שבו הקליפה נסדקת. אם תחזרי, הריק יחזור איתך.',
+      'Before the earth and before the sky there was only Chaos: a void that swallows everything. There is an island of no return, and there the void is thin as a shell. Beat eighteen creatures there at night, then stand where the shell cracks. If you come back, the void comes back with you.'),
+    remind: L('שמונה־עשר יצורים בלילה על האי שאין ממנו חזרה, ואז הסדק.', 'Eighteen creatures at night on the Island of No Return, then the crack.'),
+    done: L('חזרת. ואני רואה אותו בעינייך, את הריק. השתמשי בו בזהירות.', 'You came back. And I can see it in your eyes, the void. Use it carefully.'),
+    steps: [
+      { k: 'kill', type: null, n: 18, at: 'noreturn', r: 900, night: true, text: L('הביסי 18 יצורים בלילה על האי שאין ממנו חזרה', 'Defeat 18 creatures at night on the Island of No Return') },
+      { k: 'visit', at: 'noreturn', r0: 0, r1: 45, r: 10, msg: L('האוויר נשאב פנימה, הכוכבים מתעקמים, ולרגע אין כלום. ואז את שוב כאן, והריק בתוכך.', 'The air is sucked inward, the stars bend, and for a moment there is nothing. Then you are here again, with the void inside you.'),
+        text: L('עמדי במקום שבו הריק דק', 'Stand where the void is thin') },
+    ],
+    expMul: 2,
+    reward: { ult: 'void', items: [['potion_hp', 5], ['potion_mp', 5]] },
+  },
   // ================================================================ the walled cities: the hunt brings home trade goods
   {
     id: 'q_wool', giver: { place: 'sparta', role: 'elder' }, lvl: 10,
@@ -1223,7 +1270,7 @@ export class Quests {
     if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
     if (!gotGear) g.give(questItem(q), 1);
     if (R.skill) g.learnSkill(R.skill);
-    if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); g.ui.toast?.(L(`כוח עליון חדש על F: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בתיק (I)`, `New ultimate on F: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in your satchel (I)`), 6500); }
+    if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('inventory') === '—' ? 'I' : actionKey('inventory'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בתיק (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in your satchel (${ik})`), 6500); }
     if (R.exp) g.giveExp(R.exp, g.player?.pos);
     // now and then a quest-giver adds something old they had lying about: a scroll with a hint of what is coming, or a map
     const roll = Math.random();

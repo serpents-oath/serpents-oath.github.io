@@ -1,4 +1,4 @@
-import { actionKeys } from './keys.js';
+import { actionKeys, regSkillActions } from './keys.js';
 export let LANG = 'en';
 export function setLang(l) {
   LANG = l;
@@ -25,7 +25,7 @@ export const UI = {
     ['Left click', { he: 'מכה (3 ברצף = קומבו)', en: 'Strike (3 in a row = combo)' }],
     ['Right click', { he: 'מגן (בהחזקה)', en: 'Hold to shield' }],
     [() => actionKeys(['dodge']), { he: 'גלגול / המשך דיאלוג', en: 'Roll / continue dialogue' }],
-    [() => actionKeys(['skill0', 'skill1', 'skill2', 'skill4', 'skill5']), { he: 'כישורים (עולים מאנה)', en: 'Skills (cost mana)' }],
+    [() => actionKeys(regSkillActions()), { he: 'כישורים (עולים מאנה)', en: 'Skills (cost mana)' }],
     [() => actionKeys(['skill3']), { he: 'הכוח העליון (ULT)', en: 'Ultimate' }],
     [() => actionKeys(['potion0']) + ' / ' + actionKeys(['potion1']), { he: 'שיקוי חיים / שיקוי מאנה', en: 'Health potion / mana potion' }],
     [() => actionKeys(['interact']), { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],

@@ -4,8 +4,10 @@
 // then it waits in the tray under the keyboard until the player binds it again.
 // Escape always pauses and closes windows and Enter always moves dialogue on: those two are never rebound.
 
-// the actions, in the order the tray and the help list show them. skill0..skill5 are the skill bar's six places
+// the actions, in the order the tray and the help list show them. skill0..skill5 are the skill bar's first six places
 // (rpg.js Hero.slots: 0 1 2 regular, 3 the ultimate, 4 5 regular); which skill sits in each is the hero's, the key is ours.
+// Round 30 (Roy: "unlimited skill slots"): there are as many places as skills she binds. skill6, skill7, ... are made up on
+// demand (ACTION below answers for any skillN); place 3 stays the ultimate's, so only one ultimate is ever on a key.
 export const ACTIONS = [
   { id: 'up', group: 'move', name: { he: 'תנועה למעלה', en: 'Move up' }, short: { he: '▲', en: '▲' } },
   { id: 'left', group: 'move', name: { he: 'תנועה שמאלה', en: 'Move left' }, short: { he: '◀', en: '◀' } },
@@ -26,7 +28,22 @@ export const ACTIONS = [
   { id: 'pause', group: 'menu', name: { he: 'הפסקה', en: 'Pause' }, short: { he: 'הפסקה', en: 'PAUSE' }, pi: 'pause' },
   { id: 'fast', group: 'menu', name: { he: 'מהירות משחק x1.5 (לא בקרב)', en: 'Game speed x1.5 (not in fights)' }, short: { he: 'x1.5', en: 'x1.5' }, pi: 'chevrons' },
 ];
-export const ACTION = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
+// 'skill12' -> 12; anything else -> -1
+export const skillSlotOf = (a) => { const m = typeof a === 'string' && /^skill(\d{1,3})$/.exec(a); return m ? +m[1] : -1; };
+export const MAX_SKILL_SLOTS = 400; // far more than there are skills: only a guard against a broken save
+const BASE = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
+const DYN = {};
+// every fixed action, and a skill place for any skillN (made the first time it is asked for)
+export const ACTION = new Proxy(BASE, {
+  get(o, k) {
+    if (typeof k !== 'string' || k in o) return o[k];
+    const n = skillSlotOf(k); if (n < 0 || n >= MAX_SKILL_SLOTS) return undefined;
+    return DYN[k] || (DYN[k] = { id: k, group: 'skill', slot: n });
+  },
+  has(o, k) { return k in o || (skillSlotOf(k) >= 0 && skillSlotOf(k) < MAX_SKILL_SLOTS); },
+});
+// the keys a newly learnt skill takes when the default places are full (round 30): near the left hand first
+const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyL', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'];
 const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..skill5 (F is the ultimate's place)
 
 // today's keys: the defaults a new game and every old save start from, and what "Reset to default" brings back
@@ -95,6 +112,14 @@ export const keys = {
     changed();
   },
   onChange(fn) { subs.add(fn); return () => subs.delete(fn); },
+  // round 30: every skill place that sits on a key now, by place (the ultimate's place 3 left out unless `ult`)
+  skillActions(ult = false) {
+    const out = new Set();
+    for (const a of Object.values(map)) { const n = skillSlotOf(a); if (n >= 0 && (ult || n !== 3)) out.add(a); }
+    return [...out].sort((a, b) => skillSlotOf(a) - skillSlotOf(b));
+  },
+  // a key that holds nothing, for a newly learnt skill (the letters near the hand first, then the number row)
+  freeKey() { return FREE_KEYS.find((c) => !map[c] && !keys.isLocked(c)) || null; },
   get table() { return { ...map }; },
 };
 
@@ -123,4 +148,6 @@ export function keyLabel(code, short = false) {
 // the key an action sits on, written for text ("—" when it has none)
 export const actionKey = (action, short = false) => keyLabel(keys.keyOf(action), short);
 // a few actions' keys for help lines: "W A S D", "Q E R X Z"
+// the regular skills' keys in place order ("Q E R X Z C ...")
+export const regSkillActions = () => keys.skillActions(false);
 export const actionKeys = (list, short = false) => list.map((a) => keys.keyOf(a)).filter(Boolean).map((c) => keyLabel(c, short)).join(' ') || '—';

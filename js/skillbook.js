@@ -56,7 +56,7 @@ export const BOOK = [
   K('stoneskin', '#c8b898', '#2e2a24', 18, 20, null, 'cast', .6, 5,
     { he: 'עור של אבן', en: 'Skin of Stone' },
     { he: 'העור שלך מתקשה כמו שיש: במשך 8 שניות כל מכה שאת סופגת חלשה ב־25%.', en: 'Your skin hardens like marble: for 8s every blow you take is 25% weaker.' },
-    { guard: .25, time: 8, buff: true, firstGift: true, source: { he: 'מתנה מאתנה, בידי הכוהנת שלה. גם כוהני המקדשים מלמדים אותו', en: "Athena's gift, from her priestess. Temple priests teach it too" } }),
+    { guard: .25, time: 8, buff: true, onMove: true, firstGift: true, source: { he: 'מתנה מאתנה, בידי הכוהנת שלה. גם כוהני המקדשים מלמדים אותו', en: "Athena's gift, from her priestess. Temple priests teach it too" } }),
   K('zephyr', '#bff0d8', '#123a30', 16, 14, null, 'fate', .6, 5,
     { he: 'משב הזפיר', en: "Zephyr's Gust" },
     { he: 'רוח המערב פורצת סביבך והודפת את כל מי שבטווח 4.5 מטרים, ואז נושאת אותך: מהירות גבוהה ב־30% למשך 6 שניות.', en: 'The west wind bursts around you and blows back everyone within 4.5 m, then carries you: 30% faster for 6s.' },
@@ -198,6 +198,23 @@ export const BOOK = [
     { he: 'הזינוק של פגסוס', en: "Pegasus' Bound" },
     { he: 'זינוק ארוך של 8 מטרים קדימה דרך טבעת של רוח. עוזר להתקדם מהר בדרכים ולצאת ממצוקה.', en: 'A long 8 m leap forward through a ring of wind. It gets you down the road faster, and out of trouble.' },
     { range: 8, aim: .01, templeOnly: true, source: { he: 'כוהני המקדשים מלמדים אותו, החל מרמה 30', en: 'Temple priests teach it, from level 30' } }), // templeOnly: never on a trader's table (shops.js, optional)
+  // ---- round 30 (Roy): three more ultimates past Wrath of Olympus, one tier each (rank 4 5 6; quests.js q_inferno, q_gaia, q_void).
+  // Like the first three they live on the ultimate's key only, cost no mana and recharge slowly; their numbers are their own.
+  K('inferno', '#ff6a1a', '#3a0c04', 0, 110, null, 'rise', 2.3, 1,
+    { he: 'תופת הפייסטוס', en: 'Inferno of Hephaestus' },
+    { he: 'כוח עליון של אש. Val מתרוממת בתוך עמוד אש מסתחרר ששורף כל מי שקרוב, עשרה סלעים בוערים נופלים מהשמיים על האויבים ברדיוס 15 מטרים, ובסוף גל אש אחד מתפוצץ ממנה ומשאיר את כולם בוערים.', en: 'An ultimate of fire. Val rises inside a whirling column of flame that burns everyone close, ten blazing rocks fall from the sky on foes within 15 m, and at the end one wave of fire bursts out of her and leaves them all burning.' },
+    { ult: true, rank: 4, power: 2.6, radius: 15, storm: 5, stormPower: 1.1, rocks: 10, nova: 5, burn: 30, time: 5, knock: 2.6, stun: .6,
+      source: { he: 'הנפח של הפייסטיה, החל מרמה 32', en: 'The smith of Hephaistia, from level 32' } }),
+  K('gaia', '#c8964a', '#2a1a0c', 0, 120, null, 'slam', 1.5, 1,
+    { he: 'זעם גאיה', en: 'Wrath of Gaia' },
+    { he: 'כוח עליון של אדמה. Val מכה באדמה, ושלושה גלים של קוצי סלע ענקיים פורצים ממנה החוצה עד 16 מטרים: כל אויב בדרך מוטח לאוויר ומהומם, ואז האדמה נסגרת עליהם במכה אחרונה.', en: 'An ultimate of earth. Val strikes the ground, and three waves of huge stone spikes burst outward from her to 16 m: every foe in their way is flung into the air and stunned, then the earth closes on them in one last blow.' },
+    { ult: true, rank: 5, power: 4.2, radius: 16, waves: 3, stun: 1.8, final: 7, knock: 3,
+      source: { he: 'הזקן של אולימפיה, ליד המזבח העתיק של גאיה, החל מרמה 45', en: "The elder of Olympia, by Gaia's ancient altar, from level 45" } }),
+  K('void', '#a05aff', '#0a0614', 0, 150, null, 'gaze', 1.1, 1,
+    { he: 'לוע הכאוס', en: 'Maw of Chaos' },
+    { he: 'הכוח העליון החזק מכולם: חור שחור. Val פותחת את הריק הקדמון לפניה, והוא שואב אליו כל אויב ברדיוס 18 מטרים ומכרסם בהם 4 שניות, ואז קורס פנימה בפיצוץ שמוחק כמעט כל דבר.', en: 'The mightiest ultimate: a black hole. Val tears open the first void before her; it drags in every foe within 18 m and gnaws at them for 4 seconds, then collapses in a blast that erases almost anything.' },
+    { ult: true, rank: 6, power: 1.1, radius: 18, pull: 7, life: 4, tick: .5, final: 14, stun: 1.2, knock: 3.2,
+      source: { he: 'הזקן של מיטילנה, החל מרמה 60', en: 'The elder of Mytilene, from level 60' } }),
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -740,6 +757,154 @@ const LEAD_REACH = { shield: .8, polearm: 1.5, twohand: 1.15, dual: .95, blade: 
 const LEAD_SND = { polearm: 'spear', spear: 'spear', twohand: 'twohand', dual: 'dual' };
 
 // ---------------------------------------------------------------------------------------------
+// round 30 (Roy): the pieces of the three new ultimates (fire, earth, the void)
+// ---------------------------------------------------------------------------------------------
+const STONE = {};
+// a flat-shaded stone material per colour (shared, never disposed); spikes and slabs sink away instead of fading
+const stoneMat = (c) => STONE[c] || (STONE[c] = new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+const spikeG = () => geo('spike', () => new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0)); // base on the ground, tip at y = 1
+const flameG = () => geo('flame', () => new THREE.ConeGeometry(.5, 1, 6, 1, true).translate(0, .5, 0));
+// Inferno: the column of flame turning round her (tongues on a rising helix, a ring of fire at her feet)
+function firestorm(fx, p, life, radius) {
+  const grp = new THREE.Group(), cols = ['#ff4a1a', '#ff8a2a', '#ffd04a', '#ff6a1a'], tongues = [];
+  for (let i = 0; i < 26; i++) { const o = mesh(flameG(), glow(cols[i % 4], .75), grp); tongues.push({ o, a: i * 2.4, r: .9 + (i % 5) * radius * .16, h: .2 + (i % 7) * .55, ph: Math.random() * 6 }); }
+  const base = mesh(ringG(), glow('#ff6a1a', .6), grp), inner = mesh(discG(), glow('#ff3a0a', .22), grp);
+  base.rotation.x = inner.rotation.x = -PI / 2; base.position.y = .08; inner.position.y = .06;
+  return fx.add(grp, life, (e, k) => {
+    grp.position.set(p.pos.x, p.pos.y, p.pos.z);
+    const f = fadeIO(k, .12, .2), grow = Math.min(1, k * 5);
+    base.scale.setScalar(radius * grow); inner.scale.setScalar(radius * .95 * grow); base.material.opacity = .6 * f; inner.material.opacity = .22 * f;
+    for (const T of tongues) {
+      const a = T.a + e.t * (5 - T.r * .4), r = T.r * grow, fl = .75 + Math.sin(e.t * 17 + T.ph) * .25;
+      T.o.position.set(Math.sin(a) * r, T.h * grow + Math.sin(e.t * 3 + T.ph) * .2, Math.cos(a) * r);
+      T.o.scale.set(.55 * fl, (1.4 + T.h * .5) * fl * grow, .55 * fl); T.o.rotation.y = -a; T.o.material.opacity = .75 * f * fl;
+    }
+    if (Math.random() < .9) { const a = Math.random() * PI * 2, r = Math.random() * radius; fx.g.fx?.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .2 + Math.random() * 3, p.pos.z + Math.cos(a) * r), 2, { colors: ['#ffd04a', '#ff7a1a', '#ff3a1a', '#3a2a24'], speed: 1.2, gravity: -4, life: .6, size: .16 }); }
+  });
+}
+// one burning rock out of the sky onto (x, z): a red ring marks it, it lands .55 s later
+function skyRock(g, s, x, z, i) {
+  const fx = g.skillFx, gy = ground(g, x, z), c = V3(x, gy, z), fall = .55, sx = (Math.random() - .5) * 10, sz = -4 - Math.random() * 4;
+  fx.ring(c, { r0: 2.6, r1: 3, color: '#ff4a1a', life: fall + .15, opacity: .7 });
+  const rock = new THREE.Group(), core = mesh(rockG(), stoneMat('#4a2416'), rock), fire = mesh(ballG(), glow('#ff7a1a', .75), rock), out = mesh(ballG(), glow('#ffd04a', .35), rock);
+  core.scale.setScalar(.7); fire.scale.setScalar(.95); out.scale.setScalar(1.35);
+  if (i % 3 === 0) sfxo('fire_launch', { vol: .6 });
+  fx.add(rock, fall + .05, (e, k) => {
+    const u = Math.min(1, e.t / fall), uu = u * u; rock.position.set(x + sx * (1 - uu), gy + .6 + 22 * (1 - uu), z + sz * (1 - uu)); core.rotation.x += .25; core.rotation.y += .17;
+    g.fx.spawn(rock.position, 2, { colors: ['#ffd04a', '#ff6a1a', '#3a2a24'], speed: 1, gravity: -2, life: .45, size: .26, spread: .6 });
+    if (u >= 1 && !e.boom) {
+      e.boom = true; rock.visible = false; fx.explosion(V3(x, gy + .7, z), 3.2); fx.smash(c, 3.6);
+      for (const en of foes(g, x, z, 3.2)) { g.hitEnemy(en, s.power, true, c, { magic: true, el: 'fire', knock: 1.4, snd: 'crush' }); if (alive(en)) en.addDot('burn', s.burn * .6 * lvlMul(g), s.time); }
+      g.shake(.35); sfxo('fire_boom', { vol: .75 });
+      return false;
+    }
+  });
+}
+// a wall of flame running out from c to radius R
+function fireRing(fx, c, R, life) {
+  const grp = new THREE.Group(), n = 40, tongues = []; grp.position.copy(c);
+  for (let i = 0; i < n; i++) tongues.push(mesh(flameG(), glow(i % 3 ? '#ff7a1a' : '#ffd04a', .8), grp));
+  return fx.add(grp, life, (e, k) => {
+    const r = 1 + (R - 1) * (1 - (1 - k) ** 2), f = 1 - k;
+    tongues.forEach((o, i) => { const a = i / n * PI * 2; o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); const fl = .7 + Math.sin(e.t * 20 + i) * .3; o.scale.set(.9, (2.4 - k * 1.6) * fl, .9); o.material.opacity = .8 * f; });
+  });
+}
+// Gaia: one ring of the quake running out (dust thrown up along it, a ring of light on the ground)
+function quakeRing(g, c, r, w) {
+  const fx = g.skillFx;
+  fx.ring(c, { r0: .5, r1: r, color: w % 2 ? '#e8c890' : '#c8964a', life: .55 + w * .1, opacity: .75 });
+  for (let i = 0; i < 18; i++) { const a = i / 18 * PI * 2, d = r * (.5 + Math.random() * .5); fx.after(d / r * .4, () => g.fx.spawn(V3(c.x + Math.sin(a) * d, ground(g, c.x + Math.sin(a) * d, c.z + Math.cos(a) * d) + .2, c.z + Math.cos(a) * d), 3, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 4, gravity: 10, life: .7, size: .2, spread: .6 })); }
+}
+// a stone spike bursting out of the ground at (x, z), h metres tall: up in .12 s, holds, sinks back
+function earthSpike(g, x, z, h, color) {
+  const fx = g.skillFx, gy = ground(g, x, z), grp = new THREE.Group(), o = mesh(spikeG(), stoneMat(color), grp), tip = mesh(spikeG(), stoneMat('#c8b8a0'), grp);
+  o.castShadow = true; tip.position.y = .62; grp.position.set(x, gy - .1, z); grp.rotation.set((Math.random() - .5) * .35, Math.random() * PI, (Math.random() - .5) * .35);
+  const w = .5 + h * .22;
+  g.fx.spawn(V3(x, gy + .2, z), 5, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 3.5, gravity: 12, life: .5, size: .16, spread: .4 });
+  return fx.add(grp, 1.25, (e, k) => {
+    const up = Math.min(1, e.t / .12), down = e.t > .75 ? Math.min(1, (e.t - .75) / .5) : 0, s = up * (1 - down * .2);
+    o.scale.set(w, h * s, w); tip.scale.set(w * .38, h * .38 * s, w * .38); tip.position.y = h * .62 * s;
+    grp.position.y = gy - .1 - down * h * .9;
+  });
+}
+// a slab of rock slamming down on a foe
+function stoneFist(g, q, size) {
+  const fx = g.skillFx, gy = ground(g, q.x, q.z), o = mesh(rockG(), stoneMat('#7a6a58'));
+  o.castShadow = true; o.rotation.set(Math.random(), Math.random() * PI, Math.random());
+  fx.ring(V3(q.x, gy, q.z), { r0: size * .9, r1: size, color: '#c8964a', life: .35, opacity: .6 });
+  let landed = false;
+  return fx.add(o, 1.2, (e) => {
+    const u = Math.min(1, e.t / .32), down = e.t > .7 ? (e.t - .7) / .5 : 0;
+    o.scale.set(size, size * .8, size); o.position.set(q.x, gy + size * .45 + 9 * (1 - u * u) - down * size * 1.2, q.z);
+    if (u >= 1 && !landed) { landed = true; g.fx.spawn(V3(q.x, gy + .3, q.z), 14, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 6, gravity: 14, life: .6, size: .2, spread: .8 }); fx.smash(V3(q.x, gy, q.z), size * 2); }
+  });
+}
+// where the void opens: on the thickest knot of foes within reach (not right on top of her), else 7 m ahead
+function voidSpot(g, p, tgt, s) {
+  let best = null, bn = 0;
+  const list = foes(g, p.pos.x, p.pos.z, 14);
+  for (const e of list) { let n = 0; for (const o of list) if (flatDist(o.pos, e.pos) < 5) n++; if (n > bn || (n === bn && e === tgt)) { bn = n; best = e; } }
+  const [fx, fz] = fwd(p);
+  if (!best) return { x: p.pos.x + fx * 7, z: p.pos.z + fz * 7 };
+  const d = flatDist(best.pos, p.pos);
+  if (d < 4) { const a = d > .1 ? Math.atan2(best.pos.x - p.pos.x, best.pos.z - p.pos.z) : p.facing; return { x: p.pos.x + Math.sin(a) * 4, z: p.pos.z + Math.cos(a) * 4 }; }
+  return { x: best.pos.x, z: best.pos.z };
+}
+// the black hole: a black core rimmed in violet light, a tilted disc of fire turning round it, two thin jets, a shadow on the
+// ground; it drags foes in (bosses barely), gnaws at them every s.tick s, then collapses into a blast
+function blackHole(g, s, c, gy) {
+  const fx = g.skillFx, R = s.radius, grp = new THREE.Group(); grp.position.copy(c);
+  const coreM = new THREE.MeshBasicMaterial({ color: '#000000', fog: false }); coreM.userData.own = true;
+  const core = mesh(ballG(), coreM, grp);
+  const rim = mesh(ballG(), glow('#d8b0ff', .7), grp), halo = mesh(ballG(), glow('#6a2ac0', .35), grp);
+  rim.material.side = THREE.BackSide; halo.material.side = THREE.BackSide;
+  const tilt = new THREE.Group(); grp.add(tilt); tilt.rotation.set(.42, 0, .18);
+  const spin = new THREE.Group(); tilt.add(spin);
+  const diskG = (a, b) => geo('acc' + a + '_' + b, () => new THREE.RingGeometry(a, b, 56, 1));
+  const disks = [[1.05, 1.3, '#fff2d8', .9], [1.3, 1.9, '#ffb04a', .65], [1.9, 2.7, '#c0502a', .45], [2.7, 3.6, '#7a2ab0', .3]].map(([a, b, col, op]) => { const m = mesh(diskG(a, b), glow(col, op), spin); m.rotation.x = -PI / 2; return [m, op]; });
+  const motes = []; for (let i = 0; i < 22; i++) { const m = mesh(ballG(), glow(i % 3 ? '#ffd8a0' : '#c08aff', .9), spin); const r = 1.3 + Math.random() * 2.3; m.scale.setScalar(.06 + Math.random() * .08); motes.push({ m, r, a: Math.random() * PI * 2, y: (Math.random() - .5) * .12 }); }
+  const jets = [1, -1].map((sg) => { const j = mesh(boxG(), glow('#c8a0ff', .5), tilt); j.userData.sg = sg; return j; });
+  const shadow = mesh(discG(), glow('#000000', .5, false)); shadow.rotation.x = -PI / 2; shadow.position.set(c.x, gy + .07, c.z); fx.add(shadow, s.life + .3, (e, k) => { shadow.scale.setScalar(4.5 * Math.min(1, e.t * 2) * (k > .9 ? (1 - k) / .1 : 1)); });
+  fx.ring(V3(c.x, gy, c.z), { r0: R * .97, r1: R, color: '#a05aff', life: s.life, opacity: .45 });
+  fx.ring(V3(c.x, gy, c.z), { r0: R, r1: .5, color: '#c08aff', life: 1.1, opacity: .6 });
+  g.flash?.(.18, '#2a0a4a'); g.shake(.4); sfxo('void_open'); fx.after(.35, () => sfxo('void_hum'));
+  const tickAt = new Map(); let gone = false;
+  fx.add(grp, s.life + .45, (e, k, dt) => {
+    const T = e.t, grow = Math.min(1, T / .5), end = T > s.life ? Math.min(1, (T - s.life) / .35) : 0, sc = grow * (1 - end * end);
+    grp.scale.setScalar(Math.max(.001, sc));
+    core.scale.setScalar(1.15); rim.scale.setScalar(1.32 + Math.sin(T * 9) * .04 + end * .6); halo.scale.setScalar(1.9 + Math.sin(T * 3) * .1);
+    rim.material.opacity = .7 + end * .3; spin.rotation.y += dt * (2.4 + T * .6);
+    for (const [m, op] of disks) m.material.opacity = op * (.8 + Math.sin(T * 7) * .2);
+    for (const M of motes) { M.a += dt * 7 / M.r; M.m.position.set(Math.sin(M.a) * M.r, M.y, Math.cos(M.a) * M.r); }
+    for (const j of jets) { const l = 5 + Math.sin(T * 11) * .6; j.scale.set(.09, l, .09); j.position.y = j.userData.sg * (l / 2 + 1); j.material.opacity = .5 * grow * (1 - end); }
+    if (end <= 0) {
+      // the drag: particles sucked in on a swirl, and the foes after them
+      const L = g.fx?.live;
+      if (L) for (let i = 0; i < 4; i++) {
+        const a = Math.random() * PI * 2, r = R * (.35 + Math.random() * .65), q = V3(c.x + Math.sin(a) * r, gy + .3 + Math.random() * 3.2, c.z + Math.cos(a) * r);
+        g.fx.spawn(q, 1, { colors: ['#c08aff', '#ffd8a0', '#5a2a8a', '#ffffff'], speed: 1, gravity: 0, life: .9, size: .12 });
+        const v = L[L.length - 1]?.userData?.v; if (v) { const dx = c.x - q.x, dy = c.y - q.y, dz = c.z - q.z, l = Math.hypot(dx, dy, dz) || 1, sp = 6 + r * .5; v.set(dx / l * sp + dz / l * 3, dy / l * sp, dz / l * sp - dx / l * 3); }
+      }
+      for (const en of foes(g, c.x, c.z, R)) {
+        const d = flatDist(en.pos, c), boss = en.T?.boss || en.T?.heavy, k2 = boss ? .2 : 1;
+        if (d > 1.1) { const sp = s.pull * (.45 + .55 * (1 - d / R)) * k2 * dt; en.moveBy?.((c.x - en.pos.x) / d * sp, (c.z - en.pos.z) / d * sp); }
+        if (!boss) en.stunT = Math.max(en.stunT || 0, .3);
+        if (T > .4 && g.time >= (tickAt.get(en) ?? 0)) { tickAt.set(en, g.time + s.tick); g.hitEnemy(en, s.power, false, c, { magic: true, knock: 0, snd: 'magic' }); }
+      }
+    } else if (!gone && end >= .95) {
+      gone = true;
+      const q = V3(c.x, gy, c.z);
+      g.flash?.(.35, '#ffffff'); g.shake(1.2); g.hitstop(.2);
+      fx.beam(q, 1, '#c08aff'); fx.ring(q, { r0: .5, r1: R * .9, color: '#ffffff', life: .6 }); fx.ring(q, { r0: R * .3, r1: R * 1.1, color: '#a05aff', life: 1, opacity: .7 });
+      fx.ring(q, { r0: .3, r1: R * .6, color: '#ffb04a', life: .45, flat: false, y: 2.6 });
+      for (const en of foes(g, c.x, c.z, R * .8)) g.hitEnemy(en, s.final, true, q, { magic: true, stun: s.stun, knock: s.knock, snd: 'crush' });
+      g.fx.spawn(V3(c.x, c.y, c.z), 80, { colors: ['#ffffff', '#d8b0ff', '#a05aff', '#ffb04a', '#2a0a4a'], speed: 16, life: 1.1, gravity: 2, size: .22, spread: 1.6 });
+      sfxo('void_collapse');
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // casts: each returns the tick (dt, t) the Player calls while the skill plays
 // ---------------------------------------------------------------------------------------------
 export const BOOK_CAST = {
@@ -785,7 +950,7 @@ export const BOOK_CAST = {
         const u0 = (t - .08) / .64, st = Math.min(far - moved, far / (s.dur * .64) * dt * (1.25 - .5 * u0)); // fast off the ground, easing in to land
         if (!p.moveBy(x * st, z * st)) moved = far; else moved += st;
         p.lift = Math.sin(Math.min(1, u0) * PI) * 1.3;
-        if (t > .14 + gh * .16 && gh < 3) { gh++; fx.ghost(p.rig, '#bfe8ff', .28); }
+        if (t > .14 + gh * .16 && gh < 3) { gh++; fx.ghost(p.rig, '#bfe8ff', .28, .1); } // round 30 (Roy): the white after-images 80% fainter (.5 -> .1)
         if (Math.random() < .6) g.fx.spawn(V3(p.pos.x, p.pos.y + p.lift + .8, p.pos.z), 1, { colors: ['#e8f8ff', '#bfe8ff'], speed: .8, gravity: 0, life: .35, size: .1 });
       }
       if (!landed && t >= .74) {
@@ -1362,6 +1527,96 @@ export const BOOK_CAST = {
       if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
     };
   },
+  // ---- round 30 (Roy): three new ultimates ----
+  // Inferno of Hephaestus (fire, rank 4): she rises inside a whirling column of flame that burns whoever is close (s.storm m),
+  // ten burning rocks rain on the foes around her (the nearest first, then open ground), and a ring of fire bursts out of her
+  inferno(g, p, s) {
+    const fx = g.skillFx, R = s.radius, c0 = p.pos.clone(), hitStorm = new Map(), rocksAt = [];
+    let novaDone = false, k = 0;
+    p.inv = Math.max(p.inv || 0, s.dur + .6);
+    fx.ring(c0, { r0: .4, r1: s.storm, color: '#ff6a1a', life: .7 }); fx.ring(c0, { r0: R * .96, r1: R, color: '#ff4a1a', life: 2.4, opacity: .55 });
+    g.flash?.(.12, '#ff7a2a'); g.shake(.3);
+    firestorm(fx, p, s.dur + .3, s.storm);
+    for (let i = 0; i < s.rocks; i++) rocksAt.push(.3 + i * .045);
+    let ri = 0;
+    return (dt, t) => {
+      const up = t < .2 ? t / .2 : t < .82 ? 1 : Math.max(0, 1 - (t - .82) / .12);
+      p.lift = up * 1.4 + Math.sin(t * 20) * .03 * up; if (g.cam) g.cam.kick = 1 + up * .22;
+      // the column burns whoever stands in it, about three times a second each
+      if (t > .1 && t < .86) for (const e of foes(g, p.pos.x, p.pos.z, s.storm)) {
+        const nx = hitStorm.get(e) ?? 0; if (g.time < nx) continue; hitStorm.set(e, g.time + .33);
+        g.hitEnemy(e, s.stormPower, false, p.pos, { magic: true, el: 'fire', knock: .5, snd: 'magic' }); if (alive(e)) e.addDot('burn', s.burn * .4 * lvlMul(g), 2.5);
+      }
+      while (ri < rocksAt.length && t >= rocksAt[ri]) {
+        const list = foes(g, p.pos.x, p.pos.z, R).sort((a, b) => flatDist(a.pos, p.pos) - flatDist(b.pos, p.pos));
+        const e = list.length ? list[ri % list.length] : null, a = Math.random() * PI * 2, d = 4 + Math.random() * (R - 4);
+        const x = e ? e.pos.x : p.pos.x + Math.sin(a) * d, z = e ? e.pos.z : p.pos.z + Math.cos(a) * d;
+        skyRock(g, s, x, z, ri); ri++;
+      }
+      if (!novaDone && t >= .88) {
+        novaDone = true; p.lift = 0; if (g.cam) g.cam.kick = 1;
+        const c = V3(p.pos.x, p.pos.y, p.pos.z);
+        g.flash?.(.3, '#ffb050'); g.shake(1); g.hitstop(.15);
+        fx.beam(c, 1, '#ff7a1a'); fx.explosion(V3(c.x, c.y + 1, c.z), 5);
+        fx.ring(c, { r0: .5, r1: R, color: '#ffd04a', life: .7 }); fx.ring(c, { r0: R * .4, r1: R * 1.12, color: '#ff4a1a', life: 1, opacity: .7 });
+        fireRing(fx, c, R, .75);
+        for (const e of foes(g, c.x, c.z, R)) { g.hitEnemy(e, s.nova, true, c, { magic: true, el: 'fire', knock: s.knock, stun: s.stun, snd: 'crush' }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
+        g.fx.spawn(V3(c.x, c.y + .6, c.z), 70, { colors: ['#fff2b0', '#ffd04a', '#ff7a1a', '#c8261a', '#3a2a24'], speed: 13, life: 1.1, gravity: 4, size: .24, spread: 1.4 });
+        sfxo('inferno_nova'); sfxo('fire_boom', { vol: .9 });
+      }
+      if (t >= .99) { p.lift = 0; if (g.cam) g.cam.kick = 1; }
+      k = t;
+    };
+  },
+  // Wrath of Gaia (earth, rank 5): she leaps and strikes the ground; three rings of stone spikes run out from her to s.radius,
+  // flinging every foe they pass into the air (stunned), and then the earth closes on them: one last blow where each one stands
+  gaia(g, p, s) {
+    const fx = g.skillFx, R = s.radius; let struck = false;
+    p.inv = Math.max(p.inv || 0, s.dur + 1.2);
+    return (dt, t) => {
+      if (struck || t < .44) return; struck = true;
+      const c = V3(p.pos.x, p.pos.y, p.pos.z), hit = new Map();
+      g.shake(1); g.hitstop(.12); g.flash?.(.18, '#e8c890');
+      if (!p.rig?.hovering) fx.smash(c, 6);
+      fx.ring(c, { r0: .5, r1: 5, color: '#e8c890', life: .5 }); fx.beam(c, .6, '#c8964a');
+      g.fx.spawn(V3(c.x, c.y + .3, c.z), 40, { colors: ['#8a7058', '#c8a878', '#5a4a3a', '#3a2e24'], speed: 9, life: 1, gravity: 14, size: .24, spread: 1.2 });
+      for (let w = 0; w < s.waves; w++) fx.after(w * .42, () => {
+        const r1 = R * (.55 + w * .225), n = 12 + w * 8;
+        quakeRing(g, c, r1, w);
+        for (let i = 0; i < n; i++) { const a = i / n * PI * 2 + w * .37, rr = r1 * (.35 + Math.random() * .65); fx.after(rr / R * .55, () => earthSpike(g, c.x + Math.sin(a) * rr, c.z + Math.cos(a) * rr, 1.2 + Math.random() * 1.4 + w * .35, '#8a7a68')); }
+        for (const e of foes(g, c.x, c.z, r1)) {
+          if ((hit.get(e) || 0) > w) continue; hit.set(e, w + 1);
+          const d = flatDist(e.pos, c);
+          fx.after(d / R * .55, () => {
+            if (!alive(e)) return;
+            earthSpike(g, e.pos.x, e.pos.z, 2.6 + (e.radius || .5), '#a89070');
+            g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 1.2, snd: 'crush' });
+            if (alive(e) && !e.T?.heavy && !e.T?.boss) e.vy = 8.5; // flung up off the spike
+          });
+        }
+        sfxo(w ? 'gaia_wave' : 'gaia_rise', { vol: 1 - w * .15 }); g.shake(.55);
+      });
+      // the earth closes on them: a slab of rock slams down where each one stands
+      fx.after(s.waves * .42 + .5, () => {
+        const list = foes(g, c.x, c.z, R * 1.05);
+        for (const e of list) { const q = e.pos.clone(); stoneFist(g, q, (e.radius || .5) + 1.2); fx.after(.32, () => { if (alive(e)) g.hitEnemy(e, s.final, true, q, { stun: s.stun * .6, knock: s.knock * .5, snd: 'crush' }); }); }
+        fx.after(.32, () => { g.shake(.9); g.hitstop(.1); g.flash?.(.14, '#e8c890'); sfxo('quake_slam'); sfxo('rock_land', { vol: .8 }); });
+        if (!list.length) for (let i = 0; i < 6; i++) { const a = Math.random() * PI * 2, d = 4 + Math.random() * (R - 4); stoneFist(g, V3(c.x + Math.sin(a) * d, 0, c.z + Math.cos(a) * d), 1.5); }
+      });
+    };
+  },
+  // Maw of Chaos (black hole, rank 6): she thrusts her palm and tears open the void a few metres ahead (on the thickest knot of
+  // foes in reach, else ahead of her). It drags in everything within s.radius for s.life seconds, gnawing at what it holds,
+  // then collapses into a blinding blast
+  void(g, p, s, tgt) {
+    let opened = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .4);
+    return (dt, t) => {
+      if (opened || t < .32) return; opened = true;
+      const P = voidSpot(g, p, tgt, s), gy = ground(g, P.x, P.z);
+      blackHole(g, s, V3(P.x, gy + 2.6, P.z), gy);
+    };
+  },
 };
 
 // phase sounds: [t (0..1 of the cast), sfx name, opts] (see PHASE_SND in skills.js)
@@ -1407,6 +1662,10 @@ export const BOOK_SND = {
   kronos: () => [[0, 'prophecy_call'], [.48, 'bell'], [.5, 'glyph']],
   phoenix: () => [[0, 'fire_conjure'], [.2, 'heal_call'], [.5, 'fire_boom'], [.52, 'rise_cry', { vol: .7 }]],
   colossus: () => [[0, 'oath_crouch'], [.12, 'oath_launch'], [.68, 'oath_fall'], [.78, 'oath_smash'], [.8, 'quake_wave']],
+  // round 30: the three new ultimates (their own sounds in audio.js: inferno_*, gaia_*, void_*)
+  inferno: () => [[0, 'inferno_rise'], [.08, 'zeus_rise', { vol: .5 }], [.2, 'fire_conjure']],
+  gaia: () => [[0, 'oath_crouch', { vol: .8 }], [.1, 'oath_launch', { vol: .6 }], [.44, 'quake_slam'], [.45, 'gaia_rise'], [.47, 'crack']],
+  void: () => [[0, 'ward_drain', { vol: .7 }], [.12, 'fog_gather', { vol: .8 }]],
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1601,5 +1860,23 @@ export const BOOK_DRAW = {
   colossus(d, c) { // a bronze fist crashing into the ground
     d.rect(9, 1, 6, 9, shade(c, .8)); d.poly([[6, 9], [18, 9], [19, 15], [17, 18], [7, 18], [5, 15]], c); for (const x of [8, 11, 14]) d.line(x, 10, x, 14, shade(c, .6)); d.line(6, 12, 9, 12, shade(c, 1.3));
     d.rect(1, 20, 22, 3, '#5a4a3a'); for (const [x0, y0, x1, y1] of [[6, 20, 2, 17], [18, 20, 22, 17], [12, 21, 12, 23], [4, 21, 1, 22]]) d.line(x0, y0, x1, y1, '#ffd8a0');
+  },
+  // round 30: the three new ultimates
+  inferno(d, c) { // a whirling column of fire with burning rocks falling round it
+    flame(d, 12, 22, 19, c, '#ffd04a'); flame(d, 7, 22, 11, '#c8261a', c); flame(d, 17, 22, 12, '#c8261a', c);
+    d.ring(12, 15, 7, '#ffd04a', PI * .1, PI * .9, 1); d.ring(12, 10, 5, '#fff2b0', PI * 1.1, PI * 1.9, 1);
+    for (const [x, y] of [[3, 4], [20, 2], [22, 9]]) { d.disk(x, y, 1.6, '#5a2a1a'); d.line(x + 1, y - 1, x + 3, y - 3, '#ffd04a'); }
+    d.rect(1, 22, 22, 1, '#3a1a0c');
+  },
+  gaia(d, c) { // stone spikes bursting out of a cracked ground
+    d.rect(1, 19, 22, 4, '#4a3a2a'); for (const [x0, y0, x1, y1] of [[3, 20, 7, 22], [12, 19, 10, 22], [17, 20, 21, 22]]) d.line(x0, y0, x1, y1, '#1a120a');
+    for (const [x, h, w, k] of [[5, 9, 3, .8], [12, 17, 4, 1], [19, 11, 3, .85]]) { d.poly([[x - w, 20], [x, 20 - h], [x + w, 20]], shade(c, k)); d.poly([[x - w * .2, 20 - h * .6], [x, 20 - h], [x + w * .25, 20 - h * .55]], '#e8d8b8'); d.line(x - w * .5, 20, x - w * .1, 20 - h * .7, shade(c, .6)); }
+    for (const [x, y] of [[8, 5], [16, 4], [2, 12], [22, 6]]) d.p(x, y, '#c8a878');
+  },
+  void(d, c) { // a black sphere in a tilted ring of fire, violet light round its edge
+    for (let i = 0; i < 64; i++) { const a = i / 64 * PI * 2, x = 12 + Math.cos(a) * 10.5, y = 12 + Math.sin(a) * 3.6; if (Math.sin(a) < 0 && Math.abs(Math.cos(a)) < .55) continue; d.p(x, y, i % 3 ? '#ffb04a' : '#fff2d8'); d.p(x, y + 1, '#c0502a'); }
+    d.disk(12, 12, 6.6, c); d.disk(12, 12, 5.4, '#000000'); d.ring(12, 12, 6, '#e8d0ff', PI * 1.05, PI * 1.6);
+    for (let i = 0; i < 40; i++) { const a = i / 40 * PI * 2, x = 12 + Math.cos(a) * 10.5, y = 12 + Math.sin(a) * 3.6; if (Math.sin(a) > 0) { d.p(x, y, i % 3 ? '#ffb04a' : '#fff2d8'); } }
+    for (const [x, y] of [[3, 3], [21, 20], [20, 3], [4, 20]]) d.p(x, y, shade(c, 1.4));
   },
 };

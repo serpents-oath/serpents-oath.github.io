@@ -289,6 +289,15 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
 /* skill bar (desktop, the dock's lower row): Q E R F + potions 1 2 */
 #skillbar { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 17px 16px 13px; direction: ltr; }
 #ui:has(#touch) #skillbar { display: none; }
+/* round 30: as many skill places as she binds; a long bar packs its slots smaller, a very long one goes to two rows */
+#skillbar .skslots { display: flex; align-items: center; justify-content: center; gap: inherit; flex-wrap: wrap; max-width: min(1100px, calc(100vw - 260px)); }
+#ui:not(:has(#touch)) .hud-bottom:has(#skillbar.many) { width: max-content; } /* (a centred box shrinks to half the screen: let a long bar use the width) */
+#skillbar.many .skslots { gap: 7px; }
+#skillbar.many .slot.skill { width: 54px; height: 54px; }
+#skillbar.many .slot.skill .ic { background-size: 40px 40px; }
+#skillbar.lots .skslots { gap: 6px; row-gap: 10px; }
+#skillbar.lots .slot.skill { width: 48px; height: 48px; }
+#skillbar.lots .slot.skill .ic { background-size: 36px 36px; }
 .slot {
   position: relative; width: 64px; height: 64px; padding: 0; flex: none; color: var(--parch);
   background: var(--leather); border: 3px solid var(--night);
