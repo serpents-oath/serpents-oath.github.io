@@ -5,7 +5,7 @@ import { SHOTS, shotReach } from './projectiles.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, hasShield } from './weapons.js';
-import { swingDamage, scaleMonster } from './rpg.js';
+import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { pxRig } from './render.js';
 import { t } from './i18n.js';
@@ -633,7 +633,7 @@ export class Enemy extends Actor {
     const T = ETYPES[type] || ETYPES.hound;
     super(g, T.make(), x, z);
     this.type = type; this.T = T; this.radius = T.radius; this.flying = !!T.flying; this.wade = T.swims ? 99 : .7; this.climb = T.flying ? 99 : 1.2;
-    this.level = opts.level || 1; this.elite = !!opts.elite; this.story = !!opts.story;
+    this.level = Math.max(1, Math.min(MAX_LEVEL, Math.round(opts.level || 1))); this.elite = !!opts.elite; this.story = !!opts.story;
     this.noTown = !this.story; // wild things never walk into a town (World.walkable), nor chase her into one (townShut)
     // round 28: one model for hit points, blows and experience (pacing.js): the hide grows as weapon x power, the blow as the
     // hero's own health, so a level-matched fight lasts as long at every level; the wild-monster toughening (blows x1.2, hide x1.1,
