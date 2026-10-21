@@ -1232,65 +1232,191 @@ export function makePriestess() { // temple priestess: white chiton with gold ke
   return finish(C.bake(r));
 }
 
-export function makeRider() { // Hades' dark knight: hood over a closed visor, layered black plate, skulls, long tattered cape
-  // near-black plate read through thin, bright edge lines (the owner's reference: black on black, crisp seams)
-  const BLK = '#0c0c10', BLK2 = '#15151b', EDGE = '#8a8a98', ASH = '#a2a2ac', BONE = '#c4c0b4', VOID = '#040406', GLOW = '#4c7cff';
-  const r = humanoid({ skin: '#09090c', top: BLK, bottom: '#0b0b0e', legs: BLK2, boots: '#08080b', sleeve: BLK2, faceless: true, scale: 1.15 });
-  // hood over a closed great-helm
-  const HOOD = '#0a0a0d';
+// round 26 (Roy: "invest a bit more in the Dark Knight who abducts Roye"): Hades' dark knight, taller and heavier. A deep
+// hood over a closed, beaked great-helm with two cold eye slits glowing under a heavy brow; a layered gorget; sculpted
+// black plate whose every edge carries a thin cold rim line (unlit, so the shape still reads in the night scene); horned,
+// layered pauldrons with skulls; clawed gauntlets, cuisses, spiked knee cops, ridged greaves, pointed sabatons; a skull
+// buckle and skull trophies chained to the belt; a long tattered cape lined in old blood that flows with his walk; a
+// long war-spear, leaf blade wrapped in the blue grave-flame (r.flame). Its own tick (models.js riderTick) gives him a
+// slow, heavy stride (r.onStep(side) on each foot plant), a glowering chin-down stance, the cape and trophies swinging,
+// the eyes' slow pulse (r.flare = 1 flares them) and r.glare (a world point, r.glareW 0..1) turns his head to it.
+export function makeRider() {
+  const BLK = '#0c0c10', BLK2 = '#15151b', PLATE = '#1c1c25', ASH = '#a2a2ac', BONE = '#c4c0b4', VOID = '#040406';
+  const RIM = '#3e4558', RIM2 = '#6e7a98', LINE = '#220a0d'; // cold rim lines (unlit), the cape's old-blood lining
+  const r = humanoid({ skin: '#09090c', top: BLK, bottom: '#0b0b0e', legs: BLK2, boots: '#08080b', sleeve: BLK2, faceless: true, scale: 1.24 });
+  const ln = (p, w, h, d, x, y, z, col = RIM) => box(p, w, h, d, col, x, y, z, { basic: true, noShadow: true }); // a lit edge
+  const ring = (p, rad, y, sz = .8, col = RIM, h = .012) => { const m = tcyl(p, rad, rad, h, col, 0, y, 0, 12, { basic: true, noShadow: true }); m.scale.z = sz; return m; };
+  const glowM = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
+  // ---- the hood, deep and peaked, over a closed great-helm
+  const HOOD = '#0a0a0d', H = (o) => spx('capelet', HOOD, o);
   r.skull.material = mat('#18181e');
-  ball(r.head, .29, HOOD, 0, .23, -.08, 1, spx('capelet', HOOD)).scale.set(1.03, 1.12, 1.04); // (a shaded-ramp cloth: a tinted one goes flat black this dark)
-  ball(r.head, .21, HOOD, 0, .4, .06, 1, spx('capelet', HOOD)).scale.set(1.18, .45, .82);
-  for (const sx of [-1, 1]) ball(r.head, .13, HOOD, sx * .19, .16, .07, 1, spx('capelet', HOOD)).scale.set(.6, 1.8, 1.05);
-  const pk = cone(r.head, .15, .32, HOOD, 0, .5, -.2, 6, spx('capelet', HOOD)); pk.rotation.x = -.6;
-  ball(r.head, .24, HOOD, 0, .04, -.1, 1, spx('capelet', HOOD)).scale.set(1.45, .7, 1.25); // falls onto the pauldrons
-  const rim = sdress(C.torus(r.head, .2, .022, '#5a5a66', 0, .2, .16, { noShadow: true, arc: PI * 1.25 }), 'gold', '#5a5a66'); rim.rotation.z = -PI * .125;
-  const fp = box(r.head, .24, .27, .06, '#26262e', 0, .17, .17, spx('kvisor', '#26262e')); fp.rotation.x = -.06; // face plate
-  box(r.head, .02, .27, .015, EDGE, 0, .17, .204, { noShadow: true }).rotation.x = -.06; // sharp centre ridge
-  for (const sx of [-1, 1]) box(r.head, .012, .26, .012, EDGE, sx * .12, .17, .2, { noShadow: true });
-  box(r.head, .2, .03, .02, VOID, 0, .22, .208, { noShadow: true }); box(r.head, .03, .12, .02, VOID, 0, .14, .208, { noShadow: true });
-  box(r.head, .18, .02, .012, GLOW, 0, .222, .214, { basic: true, noShadow: true });
-  // layered breastplate with a skull, plated belly lames
-  const bp = tcyl(r.torso, .275, .22, .36, BLK2, 0, .4, .0, PXART ? 12 : 8, spx('kplate', BLK2)); bp.scale.z = .8; if (PXART) bp.rotation.y = PI;
-  C.hem(r, EDGE, .575, .262, .8, .03);
-  for (let i = 0; i < 3; i++) { const l = tcyl(r.torso, .232 - i * .006, .225 - i * .006, .07, i % 2 ? BLK2 : BLK, 0, .2 - i * .065, 0, 8, spx('klame', BLK)); l.scale.z = .8; C.hem(r, EDGE, .17 - i * .065, .224 - i * .006, .8, .012); }
-  C.pxSkull(skull(r.torso, 1.6, BONE, VOID), BONE).position.set(0, .42, .225);
-  for (const sx of [-1, 1]) { const ln = box(r.torso, .012, .3, .012, EDGE, sx * .17, .4, .215, { noShadow: true }); ln.rotation.z = sx * .18; } // plate seams
-  // skull pauldrons, layered
+  ball(r.head, .3, HOOD, 0, .24, -.09, 1, H()).scale.set(1.04, 1.13, 1.06);
+  ball(r.head, .22, HOOD, 0, .41, .05, 1, H()).scale.set(1.18, .46, .86); // the hood's brow, shading the eyes
+  for (const sx of [-1, 1]) ball(r.head, .135, HOOD, sx * .195, .16, .07, 1, H()).scale.set(.6, 1.85, 1.08);
+  const pk = cone(r.head, .16, .4, HOOD, 0, .52, -.24, 6, H()); pk.rotation.x = -.75; // the peak falls back
+  ball(r.head, .25, HOOD, 0, .03, -.15, 1, H()).scale.set(1.5, .7, 1.05); // falls onto the pauldrons, the gorget left clear in front
+  const hr = C.torus(r.head, .205, .011, RIM, 0, .2, .17, { noShadow: true, arc: PI * 1.25, basic: true }); hr.rotation.z = -PI * .125; // the hood's opening, lit
+  // the helm's face: two plates meeting in a beak, a heavy brow, breathing holes, a chin guard
   for (const sx of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const pa = ball(r.torso, .17 - i * .015, i % 2 ? BLK2 : BLK, sx * (.31 + i * .015), .62 - i * .07, 0, 1, spx('kdome', BLK)); pa.scale.set(1.12, .6, 1.12);
-      const ed = sdress(C.torus(r.torso, .165 - i * .015, .008, EDGE, sx * (.31 + i * .015), .6 - i * .07, 0, { noShadow: true, arc: PI }), 'gold', EDGE); ed.rotation.set(PI / 2, 0, 0); ed.scale.set(1.12, 1.12, 1);
+    const pg = pivot(r.head, sx * .058, .165, .185); pg.rotation.y = sx * .42;
+    box(pg, .135, .27, .05, '#22222a', 0, 0, 0, spx('kvisor', '#22222a'));
+    ln(pg, .012, .27, .012, sx * .065, 0, .026); // its outer edge
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) box(pg, .014, .014, .01, VOID, -sx * .015 + sx * j * .03, -.06 - i * .028, .027, { noShadow: true });
+    const sl = box(pg, .085, .02, .012, VOID, -sx * .004, .04, .024, { noShadow: true }); sl.rotation.z = sx * .2; // the slit
+    r.eyeCore = box(pg, .07, .011, .01, '#cfe4ff', -sx * .004, .041, .029, { material: (r._eyeM ||= new THREE.MeshBasicMaterial({ color: '#cfe4ff' })), noShadow: true }); r.eyeCore.rotation.z = sx * .2;
+    const hl = box(pg, .11, .034, .004, '#4c7cff', -sx * .006, .041, .034, { material: (r._haloM ||= glowM('#4c7cff', .35)), noShadow: true }); hl.rotation.z = sx * .2; // a soft halo round it
+  }
+  ln(r.head, .014, .28, .014, 0, .165, .216, RIM2); // the beak's ridge
+  const brow = box(r.head, .29, .05, .075, PLATE, 0, .245, .18, spx('kdome', PLATE)); brow.rotation.x = .3;
+  ln(r.head, .27, .01, .012, 0, .226, .214, RIM2);
+  box(r.head, .2, .055, .06, PLATE, 0, .035, .165, spx('kdome', PLATE)); ln(r.head, .19, .01, .012, 0, .008, .196); // chin guard
+  r.eyeHalo = r._haloM; r.eyeMat = r._eyeM;
+  // ---- the gorget: three lames round the throat
+  for (let i = 0; i < 3; i++) { const g0 = tcyl(r.torso, .14 + i * .025, .165 + i * .025, .06, i % 2 ? PLATE : BLK2, 0, .69 - i * .045, 0, 10, spx('klame', BLK2)); g0.scale.z = .85; } ring(r.torso, .217, .571, .85);
+  // ---- breastplate: layered, ridged, a skull on it; plated belly lames
+  const bp = tcyl(r.torso, .285, .225, .38, BLK2, 0, .4, .0, PXART ? 12 : 8, spx('kplate', BLK2)); bp.scale.z = .82; if (PXART) bp.rotation.y = PI;
+  ring(r.torso, .287, .59, .82, RIM2, .014);
+  for (const sx of [-1, 1]) { // pectoral plates over it, their lower edges lit, and the plate seams
+    const pp = box(r.torso, .2, .15, .05, PLATE, sx * .11, .5, .205, spx('kdome', PLATE)); pp.rotation.set(-.2, sx * .3, sx * .12);
+    const pe = ln(r.torso, .2, .012, .012, sx * .112, .427, .225); pe.rotation.set(0, sx * .3, sx * .12);
+    const sm = ln(r.torso, .012, .26, .012, sx * .19, .37, .2); sm.rotation.z = sx * .2;
+  }
+  for (let i = 0; i < 3; i++) { const l = tcyl(r.torso, .238 - i * .006, .23 - i * .006, .07, i % 2 ? BLK2 : BLK, 0, .2 - i * .065, 0, 8, spx('klame', BLK)); l.scale.z = .8; } ring(r.torso, .226, .036, .8);
+  C.pxSkull(skull(r.torso, 1.5, BONE, VOID), BONE).position.set(0, .36, .235);
+  // ---- pauldrons: four lames each, lit rims, a crown of swept-back horns, a skull
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const pa = ball(r.torso, .188 - i * .016, i % 2 ? BLK2 : PLATE, sx * (.33 + i * .016), .65 - i * .058, 0, 1, spx('kdome', BLK)); pa.scale.set(1.14, .56, 1.14);
+      if (i % 3) continue; const ed = C.torus(r.torso, .184 - i * .016, .007, i ? RIM : RIM2, sx * (.33 + i * .016), .63 - i * .058, 0, { noShadow: true, basic: true }); ed.rotation.set(PI / 2, 0, 0); ed.scale.set(1.14, 1.14, 1);
     }
-    cone(r.torso, .035, .16, EDGE, sx * .42, .7, -.04, 4, spx('spike', EDGE)).rotation.z = -sx * .9; // a spike off each shoulder
-    const sk = C.pxSkull(skull(r.torso, .9, ASH, VOID), ASH); sk.position.set(sx * .36, .66, .1); sk.rotation.set(-.3, sx * .5, 0);
-    ball(r.torso, .03, EDGE, sx * .3, .7, -.02, 0, spx('gem', EDGE, { noShadow: true }));
+    for (const [z, h, lean] of [[.07, .2, -.2], [-.03, .28, -.45], [-.13, .2, -.7]]) { // horns, raked back
+      const hn = cone(r.torso, .04, h, PLATE, sx * .39, .7 + h * .35, z, 5, spx('spike', '#3a3a46')); hn.rotation.set(lean, 0, -sx * .55);
+    }
+    const sk = C.pxSkull(skull(r.torso, .85, ASH, VOID), ASH); sk.position.set(sx * .4, .6, .16); sk.rotation.set(-.2, sx * .55, 0);
   }
-  // faulds and tassets
+  // ---- faulds and long tassets
   for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * PI * 2; const t = box(r.torso, .12, .26, .035, i % 2 ? BLK : BLK2, Math.sin(a) * .25, -.18, Math.cos(a) * .21, spx('ktasset', BLK)); t.rotation.y = a; t.rotation.x = .12 * Math.cos(a);
-    const e = box(r.torso, .12, .014, .04, EDGE, Math.sin(a) * .255, -.305, Math.cos(a) * .215, { noShadow: true }); e.rotation.y = a; // bright bottom edge on each tasset
+    const a = (i / 8) * PI * 2; const t = box(r.torso, .125, .32, .035, i % 2 ? BLK : PLATE, Math.sin(a) * .255, -.2, Math.cos(a) * .215, spx('ktasset', BLK)); t.rotation.y = a; t.rotation.x = .14 * Math.cos(a);
+    const e = ln(r.torso, .125, .012, .04, Math.sin(a) * .262, -.355, Math.cos(a) * .222); e.rotation.y = a;
   }
-  C.belt(r, '#26262e', .07, null, .07, .23);
-  C.pxSkull(skull(r.torso, .6, ASH, VOID), ASH).position.set(0, .08, .2);
-  // gauntlets, vambraces, knee cops, sabatons
-  C.bracer(r, BLK, 'LR', .22);
-  for (const E of [r.elbowL, r.elbowR]) { tcyl(E, .072, .068, .03, EDGE, 0, -.06, 0, 6, spx('gold', EDGE, { noShadow: true })); ball(E, .065, BLK2, 0, -.3, .01, 0, spx('kdome', BLK2)); }
-  for (const K of [r.kneeL, r.kneeR]) { ball(K, .09, BLK2, 0, .01, .04, 0, spx('kdome', BLK2)); cone(K, .04, .1, EDGE, 0, .02, .12, 4, spx('spike', EDGE)).rotation.x = PI / 2; tcyl(K, .092, .082, .26, BLK, 0, -.13, 0, PXART ? 10 : 7, spx('kgreave', BLK)).rotation.y = PXART ? PI : 0; }
+  // ---- the belt: a skull buckle, and skull trophies hung on chains at his hips
+  const bt = tcyl(r.torso, .24, .24, .075, '#1a1a20', 0, .06, 0, 10, spx('klame', '#1a1a20')); bt.scale.z = .8; ring(r.torso, .242, .1, .8);
+  box(r.torso, .1, .085, .02, PLATE, 0, .06, .195, spx('kdome', PLATE)); C.pxSkull(skull(r.torso, .62, ASH, VOID), ASH).position.set(0, .065, .208);
+  r.trophies = [];
+  for (const [a, s] of [[1.15, .7], [-1.25, .62], [2.2, .55]]) {
+    const tp = pivot(r.torso, Math.sin(a) * .25, .03, Math.cos(a) * .205); tp.rotation.y = a; r.trophies.push(tp);
+    for (let i = 0; i < 3; i++) box(tp, .016, .03, .01, '#3a3a44', 0, -.02 - i * .03, .02, { noShadow: true }).rotation.y = i % 2 ? PI / 2 : 0;
+    C.pxSkull(skull(tp, s, BONE, VOID), BONE).position.set(0, -.14, .03);
+  }
+  // ---- arms: rerebraces, spiked couters, vambraces, clawed gauntlets
+  for (const [A, E] of [[r.armL, r.elbowL], [r.armR, r.elbowR]]) {
+    C.turn(tcyl(A, .082, .072, .2, PLATE, 0, -.15, 0, 8, spx('kgreave', PLATE))); 
+    ball(E, .075, PLATE, 0, .01, -.02, 0, spx('kdome', PLATE));
+    cone(E, .028, .13, PLATE, 0, .01, -.1, 4, spx('spike', '#3a3a46')).rotation.x = -PI / 2;
+    C.turn(tcyl(E, .068, .062, .22, BLK2, 0, -.15, 0, 8, spx('bracer', BLK2))); ring(E, .064, -.255, 1);
+    tcyl(E, .085, .064, .07, PLATE, 0, -.25, 0, 8, spx('kdome', PLATE)); // the gauntlet's flared cuff
+    box(E, .1, .12, .11, BLK2, 0, -.335, .01, spx('kdome', BLK2));
+    ln(E, .105, .012, .02, 0, -.37, .06, RIM2); // the knuckles
+    for (let i = 0; i < 4; i++) cone(E, .011, .05, '#2a2a34', -.036 + i * .024, -.415, .045, 4, { noShadow: true }).rotation.x = PI; // claws
+  }
+  // ---- legs: cuisses, spiked knee cops, ridged greaves, pointed sabatons
+  for (const L of [r.legL, r.legR]) C.turn(tcyl(L, .11, .092, .3, PLATE, 0, -.17, 0, 8, spx('kgreave', PLATE)));
+  for (const K of [r.kneeL, r.kneeR]) {
+    ball(K, .095, PLATE, 0, .01, .04, 0, spx('kdome', PLATE)); cone(K, .04, .12, PLATE, 0, .03, .13, 4, spx('spike', '#3a3a46')).rotation.x = PI / 2;
+    tcyl(K, .094, .082, .26, BLK, 0, -.14, 0, PXART ? 10 : 7, spx('kgreave', BLK)).rotation.y = PXART ? PI : 0;
+    ln(K, .012, .24, .012, 0, -.14, .093);
+    box(K, .15, .075, .27, PLATE, 0, -.325, .055, spx('kdome', PLATE)); ln(K, .15, .012, .012, 0, -.29, .19, RIM2);
+    const toe = cone(K, .05, .1, PLATE, 0, -.335, .22, 4, spx('spike', '#3a3a46')); toe.rotation.x = PI / 2; toe.scale.set(1.4, 1, .6);
+  }
   if (PXART) { // the rig's own thighs and upper arms in the same plate
     for (const L of [r.legL, r.legR]) sdress(rigPart(L, (q) => q.radiusTop === .095), 'kgreave', BLK2, true);
     for (const A of [r.armL, r.armR]) sdress(rigPart(A, (q) => q.radiusTop === .068), 'kgreave', BLK2, true);
   }
-  // long tattered cape
-  const cp = C.cape(r, '#060608', 1.45, .62, { flare: .16 });
-  for (let i = 0; i < 7; i++) box(cp, .085, .14 + (i * 7 % 5) * .05, .04, i % 2 ? '#060608' : '#0c0c10', -.27 + i * .09, -1.45 - (i * 7 % 5) * .025, 0, spx('tatter', '#16161c', PXART ? { noShadow: true } : undefined));
-  box(cp, .62, .04, .05, '#2a2a32', 0, -.05, 0, spx('gold', '#2a2a32', { noShadow: true }));
-  // spear with the blue grave-flame
+  // ---- the cape: eight long strips in three hinged lengths, ragged at the hem, lined in old blood; the whole hangs off
+  // a hinge that swings it clear of his legs and arms (capeFlap), and riderTick ripples each length and trails it as he walks
+  const CL = 1.58, CW = .74, NC = 8, cp = pivot(r.torso, 0, .62, -.2); cp.rotation.x = .16; capeFlap(r, cp, CL, CW);
+  for (const sx of [-1, 1]) { const s = ball(r.torso, .13, '#060608', sx * .25, .6, -.04, 0, spx('cape', '#060608')); s.scale.set(1.15, .6, 1.2); }
+  r.capeCols = [];
+  for (let i = 0; i < NC; i++) {
+    const x = -CW / 2 + (i + .5) * CW / NC, col = [], ragged = ((i * 5) % 3) * .07 + (i % 2) * .04, c = i % 2 ? '#060608' : '#0b0b0f';
+    let p = pivot(cp, x, 0, 0); p.rotation.z = x * .12;
+    for (let j = 0; j < 3; j++) {
+      const len = j < 2 ? CL / 3 : CL / 3 - ragged, last = j === 2;
+      box(p, CW / NC + .018, len, .04, c, 0, -len / 2, 0, spx(last ? 'tatter' : 'cape', last ? '#16161c' : c));
+      box(p, CW / NC + .004, len - .03, .01, LINE, 0, -len / 2 + .01, .024, { noShadow: true }); // the lining
+      if (i === 0 || i === NC - 1) ln(p, .012, len - .02, .012, (i ? 1 : -1) * (CW / NC / 2 + .006), -len / 2, -.02); // its edges catch the light
+      else if (i % 2 && j < 2) ln(p, .01, len * .9, .008, 0, -len / 2, -.022, '#262c3e'); // and the crown of each fold, faintly
+      col.push(p);
+      if (!last) p = pivot(p, 0, -len, 0);
+    }
+    r.capeCols.push(col);
+  }
+  // ---- the spear: a long dark shaft, a barbed iron collar, a leaf blade wrapped in the blue grave-flame
   const spear = new THREE.Group(); r.handR.add(spear);
-  C.shaft(tcyl(spear, .03, .03, 2.4, '#26221f', 0, 0, .5, 5), '#26221f', 2.4).rotation.x = Math.PI / 2;
-  tcyl(spear, .045, .045, .08, EDGE, 0, 0, 1.68, 6, spx('gold', EDGE)).rotation.x = Math.PI / 2;
-  r.flame = cone(spear, .09, .35, '#5ab0ff', 0, 0, 1.85, 5, { basic: true }); r.flame.rotation.x = Math.PI / 2;
+  C.shaft(tcyl(spear, .03, .034, 2.5, '#26221f', 0, 0, .55, 6), '#26221f', 2.5).rotation.x = PI / 2;
+  tcyl(spear, .05, .042, .1, PLATE, 0, 0, 1.76, 6, spx('gold', '#3a3a46')).rotation.x = PI / 2;
+  for (const sx of [-1, 1]) { const b = cone(spear, .022, .14, PLATE, sx * .07, 0, 1.76, 4, spx('spike', '#3a3a46')); b.rotation.z = -sx * PI / 2; b.rotation.y = sx * .5; } // barbs
+  C.pxSkull(skull(spear, .5, BONE, VOID), BONE).position.set(0, .045, 1.62);
+  const bl = ball(spear, .08, '#2a2a34', 0, 0, 2.02, 0, spx('gold', '#4a4a56')); bl.scale.set(.75, .22, 3.1); // the leaf blade
+  ln(spear, .008, .03, .4, 0, 0, 2.03, RIM2);
+  cone(spear, .035, .05, PLATE, 0, 0, -.72, 4).rotation.x = -PI / 2; // the butt spike
+  r.flame = cone(spear, .1, .5, '#5ab0ff', 0, 0, 2.02, 5, { material: glowM('#5ab0ff', .55) }); r.flame.rotation.x = PI / 2;
+  cone(r.flame, .05, .34, '#bfe0ff', 0, -.03, 0, 5, { material: glowM('#bfe0ff', .5) });
+  r.spear = spear;
+  r.tick = riderTick; r.glowTick = riderGlow; r.glareW = 0; r.flare = 0;
   return finish(C.bake(r));
+}
+// the knight's own motion, after animateRig (story ticks chain it first). Offsets he adds are taken back off next frame
+// (as far as animateRig's own easing has left them), so they never pile up and the story's poses stack on top unchanged.
+const _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _rf = new THREE.Vector3();
+function riderTick(r, dt, st) {
+  if (!(dt > 0)) return;
+  const O = (r._off ||= {}), k = 1 - Math.pow(.0005, dt), kh = 1 - Math.pow(.02, dt), kd = 1 - Math.pow(.004, dt);
+  const add = (o, p, key, v, keep) => { o[p] += v - (O[key] || 0) * keep; O[key] = v; };
+  const mv = !!st.moving, spd = st.speed || 1;
+  r._mk = (r._mk || 0) + ((mv ? 1 : 0) - (r._mk || 0)) * Math.min(1, dt * 6); const mk = r._mk;
+  if (mv) r.phase -= dt * 10 * spd * .08; // a slower stride
+  const s = Math.sin(r.phase), c = Math.cos(r.phase);
+  if (mv && r._pc !== undefined && (c > 0) !== (r._pc > 0)) { r._sk = 1; r.onStep?.(c > 0 ? 'L' : 'R'); } // a foot comes down
+  r._pc = c; r._sk = Math.max(0, (r._sk || 0) - dt * 4); const sk = r._sk * r._sk;
+  // the stride: longer, the swinging leg's knee lifting, the body dropping onto each foot; arms heavy, swinging little
+    if (!r._ext) { add(r.kneeL.rotation, 'x', 'kl', Math.max(0, -c) * .45 * mk, 1 - kd); add(r.kneeR.rotation, 'x', 'kr', Math.max(0, c) * .45 * mk, 1 - kd); }
+  add(r.legL.rotation, 'z', 'lz', -.07 * (1 - mk), 1); add(r.legR.rotation, 'z', 'rz', .07 * (1 - mk), 1); // a wide stance standing
+  r.hip.position.y -= .045 * sk * mk;
+  add(r.torso.rotation, 'x', 'tx', (mv ? .06 + sk * .05 : -.04) * (mv ? mk : 1 - mk), 1 - k);
+  add(r.torso.rotation, 'y', 'ty', -s * .07 * mk, 1 - k);
+  add(r.armL.rotation, 'x', 'ax', s * .7 * .6 * .55 * mk, 1 - k); add(r.armR.rotation, 'x', 'bx', -s * .7 * .6 * .55 * mk, 1 - k);
+  add(r.armL.rotation, 'z', 'az', -.11, 1 - k); add(r.armR.rotation, 'z', 'bz', .11, 1 - k); // arms out past the plate
+  add(r.head.rotation, 'x', 'hx', .09 - .05 * mk, 1 - kh); // chin down, glowering
+  // the glare: his head turns to r.glare (a world point), whatever it was looking at, and his shoulders a little after it
+  r._gw = (r._gw || 0) + ((r.glare ? r.glareW ?? 1 : 0) - (r._gw || 0)) * Math.min(1, dt * 4);
+  r.head.rotation.y -= (O.hy || 0) * (1 - kh); O.hy = 0; let gy = 0;
+  if (r._gw > .01 && r.glare) {
+    r.root.getWorldPosition(_rv); r.root.getWorldQuaternion(_rq); _rf.set(0, 0, 1).applyQuaternion(_rq);
+    const d = wrap(Math.atan2(r.glare.x - _rv.x, r.glare.z - _rv.z) - Math.atan2(_rf.x, _rf.z));
+    gy = -Math.max(-1.3, Math.min(1.3, d)); // (the rig is mirrored: its head turns the other way)
+    O.hy = (gy * .8 - r.head.rotation.y) * r._gw; r.head.rotation.y += O.hy;
+  }
+  add(r.torso.rotation, 'y', 'gy', gy * .25 * r._gw, 1 - k);
+  // the cape: each length ripples a little after the one above it, trails back as he walks, swings out on a turn
+  r._ct = (r._ct || 0) + dt;
+  const yaw = r.root.rotation.y, dy = r._yaw === undefined ? 0 : wrap(yaw - r._yaw); r._yaw = yaw;
+  r._sw = (r._sw || 0) + (Math.max(-1, Math.min(1, dy / dt * .25)) - (r._sw || 0)) * Math.min(1, dt * 3);
+  const t = r._ct, fl = mk * (.22 + .2 * Math.min(1.5, spd)), w = mv ? 4.5 : 1.3;
+  for (let i = 0; i < r.capeCols.length; i++) for (let j = 0; j < 3; j++) {
+    const p = r.capeCols[i][j], wav = Math.sin(t * w + i * .8 - j * 1.1) * (.025 + .035 * j) * (1 + mk * .8);
+    p.rotation.x = (j ? .015 : 0) + fl * (.06 + j * .12) + sk * mk * .05 * j + wav;
+    p.rotation.y = 0; p.rotation.z = (j ? 0 : (i - (r.capeCols.length - 1) / 2) * .015) + r._sw * .07 * (j + 1) + Math.sin(t * w * .7 + i * .55 - j * .9) * .015 * (j + 1);
+  }
+  for (let i = 0; i < r.trophies.length; i++) { const p = r.trophies[i]; p.rotation.x = Math.sin(r.phase + i * 1.3) * .25 * mk + Math.sin(t * 1.4 + i) * .04 - sk * .15; p.rotation.z = Math.cos(r.phase * .5 + i) * .12 * mk; }
+  riderGlow(r, dt);
+}
+// the eye slits' slow cold pulse; r.flare (set to 1) flares them and dies away
+function riderGlow(r, dt) {
+  r._gt = (r._gt || 0) + dt; r.flare = Math.max(0, (r.flare || 0) - dt * .6);
+  const f = r.flare, p = .5 + .5 * Math.sin(r._gt * 1.7);
+  if (r.eyeHalo) r.eyeHalo.opacity = Math.min(1, .26 + p * .14 + f * .6);
+  if (r.eyeMat) r.eyeMat.color.setRGB(.72 + .28 * f, .84 + .16 * f, 1);
 }
 // a little bone skull facing +z (dark sockets), for armour and chariots
 export function skull(parent, s = 1, bone = '#d8d4c8', hole = '#08080a') {

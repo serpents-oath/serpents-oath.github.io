@@ -1203,6 +1203,13 @@ export class Story {
       ct += dt;
       for (const h of [ch.h1, ch.h2]) { h.legs.forEach((l, i) => (l.rotation.x = Math.sin(ct * 12 + i) * .6 * gallop)); h.mane.forEach((m) => { m.scale.y = .8 + Math.random() * .6 * (.3 + gallop); }); }
       ch.rider.flame.scale.set(1, 1, .8 + Math.random() * .5);
+      // round 26 (Roy): his eyes pulse (his own tick does it once he is afoot); afoot, a faint cold smoke trails off his cape
+      const kr = ch.rider.root;
+      if (!g.npcs.rider) ch.rider.glowTick?.(ch.rider, dt);
+      else if (kr.parent === g.scene && Math.random() < dt * 12) {
+        const a = kr.rotation.y + Math.PI + (Math.random() - .5) * 1.2, d = .3 + Math.random() * .35;
+        S.fx(V3(kr.position.x + Math.sin(a) * d, kr.position.y + .08 + Math.random() * .45, kr.position.z + Math.cos(a) * d), 1, { colors: ['#34447a', '#4c5e9c', '#28305a'], speed: .25, life: 1.4, gravity: -.5, size: .065, spread: .25 });
+      }
       if (gallop > .3 && Math.random() < .6) { const q = off(ch.root.position, ch.root.rotation.y + Math.PI, 3.4); S.fx(V3(q.x + (Math.random() - .5) * 2, ch.root.position.y + 1.2, q.z), 1, { colors: ['#ff8a2a', '#ffd04a', '#3a3040'], speed: 1, life: .7, gravity: -1, size: .14 }); }
       return live && ch.root.parent != null;
     });
@@ -1230,6 +1237,7 @@ export class Story {
     const camB = off(off(rp, toCart + Math.PI * .5, 13), toCart, 2.5);
     S.camTo(V3(camB.x, cy + 5.5, camB.z), V3((rp.x + land.x) / 2, cy + 1.4, (rp.z + land.z) / 2), 1.6);
     await S.say('none', L('למרכבה לא היה צל.', 'The chariot had no shadow.'));
+    ch.rider.flare = 1; // the eye slits flare as he speaks
     await S.say('rider', L('מצאנו אותו.', 'We found him.'));
     // the knight steps down off the car and walks to Rain
     const rr = ch.rider.root, side = off(land, toCart - Math.PI / 2, 1.9); // the far side from the camera
@@ -1263,6 +1271,15 @@ export class Story {
       return [V3(m.x + Math.sin(u) * .13, m.y, m.z + Math.cos(u) * .13), V3(m.x - Math.sin(u) * .13, m.y, m.z - Math.cos(u) * .13)];
     };
     const shoulders = () => [wp(rain.rig.armL, .03), wp(rain.rig.armR, .03)];
+    // round 26 (Roy): every footfall of his is heavy: a dull iron thud, a small shake, dust off the stones. kn.rig.glare
+    // (models.js riderTick): his head turns to Val at the beats below (glareW 0 = his own look)
+    kn.rig.onStep = (side) => {
+      if (!live || kn.rig.root.parent !== g.scene) return;
+      const f = wp(side === 'L' ? kn.rig.kneeL : kn.rig.kneeR);
+      S.sfx('step', { heavy: true, armor: 'plate', vol: 1.1 }); S.shake(.12);
+      S.fx(V3(f.x, kn.pos.y + .05, f.z), 4, { colors: ['#4a4038', '#6a5a4a', '#2a2630'], speed: .9, life: .45, gravity: 3, size: .08, spread: .25 });
+    };
+    kn.rig.glare = g.player.pos; kn.rig.glareW = 1; // he watches her come running
     rain.rig.tick = (r, dt, st) => {
       rt0?.(r, dt, st); ease(H, dt);
       if (hw.hands > .01) { const [a, b] = handsAt(); twoHands(r, a, b, hw.hands); }
@@ -1362,7 +1379,7 @@ export class Story {
     const kn1 = S.walk(kn, off(rp2, toCart, 3.2), 1.4);
     g.player.walkTarget = true; g.player.anim.run = true;
     await S.walk(g.player, vStop, 6.5);
-    g.player.walkTarget = true; g.player.anim.run = false; H.guard = 1;
+    g.player.walkTarget = true; g.player.anim.run = false; H.guard = 1; kn.rig.glareW = 0;
     // side on to the three of them, centred between her and the knight, low enough that the dialogue box leaves them clear
     const gm = off(rp2, toCart, .9), camH = off(gm, toCart + Math.PI / 2 - .45, 10.5); // swung a little to the knight's side: their faces, his back
     S.camTo(V3(camH.x, cy + 3, camH.z), V3(gm.x, cy + .45, gm.z), 2.5);
@@ -1373,7 +1390,7 @@ export class Story {
     // round 24 (Roy): the knight goes for Rain first and throws him aside, then shoves her down hard, then takes Rain by
     // the hair and drags him along the ground back to the car, walking, while Rain kicks and fights to get free
     const dragTo = off(side, toCart + Math.PI, .3);
-    const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart, 1.05), 2.3));
+    const knGo = kn1.then(() => S.walk(kn, off(rp2, toCart, 1.05), 2));
     await S.say('none', L('לרגע אחד, אצבעותיהם ננעלו זו בזו.', 'For one second, their fingers locked together.'));
     await knGo;
     // Rain laid on the ground: feet at roye.at, the body tilted up phi off the ground toward roye.dir (his head's way)
@@ -1410,9 +1427,11 @@ export class Story {
     }
     S.sfx('v_hurt', { pitch: .7 });
     rain.rig.noTurn = false;
+    kn.rig.glareW = 1; // his head comes round to her first
     await S.say('V', L('Roye!', 'Roye!'));
     // then he turns on her: he draws his hand back and drives it into her, hard; she reels back and goes down on the stones
-    await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 3);
+    await S.walk(kn, off(g.player.pos, angOf(g.player.pos, kn.pos), .9), 2.5);
+    kn.rig.glareW = 0;
     S.face(kn, g.player.pos); H.wind = 1;
     await S.wait(.3);
     H.wind = 0; H.push = 1; S.sfx('heavy_swing');
@@ -1439,7 +1458,7 @@ export class Story {
     dn.reach = 1; dn.at = () => wp(rain.rig.torso, .2);
     // he walks to where Rain lies, stands over his head with his back to him, reaches down and takes him by the hair
     const phiUp = Math.asin(Math.min(.9, 1.0 / Lb)), grabAt = off(fling, fdir, Lb * Math.cos(phiUp) + .45);
-    await S.walk(kn, grabAt, 2.6);
+    await S.walk(kn, grabAt, 2.2);
     S.face(kn, dragTo); H.hair = 1;
     await S.wait(.25);
     S.sfx('crack'); S.shake(.4); S.sfx('v_hurt', { pitch: .7 });
@@ -1449,7 +1468,7 @@ export class Story {
     }
     await S.say('V', L('לא!', 'No!'));
     // the drag: he walks back to the car, Rain behind him on his back, feet scraping, both hands at the fist, twisting
-    H.drag = 1; kn.dragging = true;
+    H.drag = 1; kn.dragging = true; kn.rig.glareW = .8; // looking back over his shoulder at her as he goes
     S.every((dt) => {
       if (!kn.dragging) return false;
       const d = Math.hypot(dragTo.x - kn.pos.x, dragTo.z - kn.pos.z), st = Math.min(d, 1.5 * dt), a = angOf(kn.pos, dragTo);
@@ -1472,7 +1491,7 @@ export class Story {
     ch.root.attach(rain.rig.root); rain.rig.root.position.set(-.3, .62, .42); rain.rig.root.rotation.set(0, 0, 0);
     ch.root.attach(rr); rr.position.set(.22, .6, -.32); rr.rotation.set(0, 0, 0);
     ch.rider.handR.add(spear.o); spear.o.position.copy(spear.p); spear.o.quaternion.copy(spear.q);
-    H.kn = .5;
+    H.kn = .5; kn.rig.glareW = 1;
     // aboard, Rain keeps turning to face her, whichever way the car points
     const rw = V3();
     S.every(() => { if (!live || rain.rig.root.parent !== ch.root) return false; rain.rig.root.getWorldPosition(rw); rain.rig.root.rotation.y = angOf(rw, g.player.pos) - ch.root.rotation.y; return true; });
