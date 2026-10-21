@@ -1480,7 +1480,7 @@ const OLD = {
   centaur: ['myth', 'קנטאור', 'Centaur', 'קשת מהיר, חצי אדם וחצי סוס. מתרחק ויורה חיצים.', 'A swift archer, half man, half horse. It keeps its distance and shoots.'],
   hound: ['beast', 'כלב השאול', 'Hell Hound', 'כלבי השאול השחורים. קופצים אל העיגול שסימנו.', 'The black hounds of the Underworld. They pounce into the ring they mark.'],
   shade: ['spirit', 'צל', 'Shade', 'נשמה של מת שלא מצאה מנוחה. יורה אור נוהה שרודף אחרייך לרגע.', 'The soul of one dead who found no rest. It throws a pale light that follows you for a moment.'],
-  mimic: ['construct', 'פסל מתחזה', 'Mimic Statue', 'פסל שמתחזה לפסל. מכות לא חודרות עד שהוא נפתח: חכי לרגע.', 'A statue pretending to be a statue. Blows glance off until it opens: wait for the moment.'],
+  mimic: ['construct', 'הופליט ללא פנים', 'Faceless Hoplite', 'לוחם שיש בלי פנים מאחורי מגן ענק: מלפנים שום מכה לא חודרת. הוא מחקה אותך, אז התגלגלי והוא יסתובב ויחשוף את הגב הזוהר. מסתער עם המגן לאורך פס, וקופץ ונעלם: צאי מהעיגול לפני שהוא נוחת.', 'A faceless marble warrior behind a shield nearly his own height: no blow gets through from the front. He copies you, so roll and he turns, baring his glowing back. He charges shield-first down a lane, and leaps out of sight: get out of the ring before he lands.'],
   lostsoul: ['spirit', 'נשמה אבודה', 'Lost Soul', 'נשמה שנשכחה על גדת האכרון. עפה וזורקת אור נוהה.', 'A soul forgotten on the banks of the Acheron. It floats and throws a pale light.'],
   thirster: ['undead', 'צל צמא', 'Thirsting Shade', 'נצמד אלייך ושותה ממך חיים.', 'It clings to you and drinks your life.'],
   boneHoplite: ['undead', 'הופליט עצמות', 'Bone Hoplite', 'מתכופף מאחורי המגן ומסתער עם החנית.', 'It crouches behind its shield and rushes with its spear.'],

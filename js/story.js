@@ -1899,13 +1899,13 @@ export class Story {
       S.camFollow(3);
       await S.say('philon', L('משהו בערפל... תתרחקי! אלה לא צללים!', "Something in the mist... back off! Those aren't shades!"));
       S.setCutscene(false);
-      S.objective(L('החזיקי מעמד מול היצורים חסרי הפנים', 'Survive the faceless things'));
+      S.objective(L('החזיקי מעמד מול הלוחמים חסרי הפנים', 'Survive the faceless warriors'));
       let hinted = false;
       g.onMimicBlock = async () => {
         if (hinted) return; hinted = true;
         hint(S, 'mirror', S.isTouch()
-          ? L('מלפנים אי אפשר לפגוע בהם, והם מחקים אותך. <b>גלגול</b>, והם יחשפו גב.', "They can't be hit from the front, and they copy you. <b>ROLL</b> and they'll turn their backs.")
-          : L(`מלפנים אי אפשר לפגוע בהם, והם מחקים אותך. התגלגלי (${kb('Space')}) והם יחשפו גב.`, `They can't be hit from the front, and they copy you. Roll (${kb('Space')}) and they'll turn their backs.`), 9000);
+          ? L('המגן שלהם עוצר הכול מלפנים, והם מחקים אותך. <b>גלגול</b>, והם יסתובבו ויחשפו את הגב.', "Their shields stop everything from the front, and they copy you. <b>ROLL</b> and they'll turn and bare their backs.")
+          : L(`המגן שלהם עוצר הכול מלפנים, והם מחקים אותך. התגלגלי (${kb('Space')}) והם יסתובבו ויחשפו את הגב.`, `Their shields stop everything from the front, and they copy you. Roll (${kb('Space')}) and they'll turn and bare their backs.`), 9000);
       };
       const q = (d, s) => off(off(bp, a, d), a + Math.PI / 2, s);
       // "survive": if she can't crack them, after a while they melt back into the mist and the road goes on

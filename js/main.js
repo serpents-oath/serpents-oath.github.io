@@ -107,7 +107,7 @@ let stopT = 0; const hitstop = (s) => (stopT = Math.max(stopT, s));
 g.hitstop = hitstop;
 function fade(to, dur = 1) { g.fadeTarget = to; g.fadeSpeed = 1 / Math.max(.01, dur); return S.until(() => Math.abs(g.fadeV - to) < .01); }
 g.fade = fade;
-g.nearestEnemy = (p, r) => { let best = null, bd = r; for (const e of g.enemies) { if (e.dead || e.state === 'spawn' || e.noAim) continue; const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (d < bd) { bd = d; best = e; } } return best; }; // noAim: a calm colossus is never auto-aimed (knights.js)
+g.nearestEnemy = (p, r) => { let best = null, bd = r; for (const e of g.enemies) { if (e.dead || e.state === 'spawn' || e.noAim || e.hidden) continue; const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (d < bd) { bd = d; best = e; } } return best; }; // noAim: a calm colossus is never auto-aimed (knights.js)
 // o: {run, heavy} (entities.js). Knee-deep water is 'wade', ankle-deep 'water'; the ground's own kind otherwise (overworld.js surfaceAt)
 g.footstep = (pos, depth, o = {}) => { const s = depth > .35 ? 'wade' : depth > .08 ? 'water' : g.world.surfaceAt(pos.x, pos.z); if (audio.step) audio.step(s, o); else if (audio.footstep) audio.footstep(s); else audio.sfxPlay('step'); };
 // the arc of blow i of V's current move: the finisher and the charged strike cut the big vertical arc, the
@@ -182,7 +182,7 @@ g.playerHit = (p, combo, h) => {
   // an ordinary swing lands on the two nearest foes in its arc; only the great weapons sweep through more
   const struck = [];
   for (const e of g.enemies) {
-    if (e.dead || e.state === 'spawn') continue;
+    if (e.dead || e.state === 'spawn' || e.hidden) continue; // (hidden: under the ground, or a stone hoplite up out of sight)
     const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     if (Math.abs(e.pos.y - p.pos.y) > 3.5 && !e.flying) continue;
     let da = Math.abs(angTo(p.pos, e.pos) - p.facing) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;

@@ -1,23 +1,25 @@
-// Stone guards (round 27): the three design options for the redesigned mimic, side by side. One row per option:
-// 3/4 front, side, back with r.weak shown (the 'exposed' look), and the game camera (pitch .98, yaw pi/4, the game's pixel
-// size) with one facing the camera and one turned away, exposed. ?set=A,B,C &cw=240&ch=360&px=2 &pose=0 (the rig's own idle)
+// Stone guard (round 27): the faceless marble hoplite, the mimic's model (Roy chose option A of three). Row 1: 3/4 front,
+// side, back with r.weak shown (the 'exposed' look), and the game camera (pitch .98, yaw pi/4, the game's pixel size) with
+// one facing the camera and one turned away, exposed. Row 2: animateStoneGuard's poses (the thrust, the charge, the
+// crouch, the landing, exposed). ?cw=240&ch=360&px=2 &pose=0 (the rig's own idle, no shield carry)
 import * as THREE from '../js/three.module.min.js';
 import { createRenderer } from '../js/render.js';
 import * as M from '../js/models.js';
 
 const P = new URLSearchParams(location.search);
-const MAKE = { A: M.makeStoneGuardA, B: M.makeStoneGuardB, C: M.makeStoneGuardC };
-const NAMES = { A: 'A  marble hoplite: Corinthian helm, gorgon aspis, spear', B: 'B  basalt guardian: blank head, Dipylon shield, xiphos', C: 'C  sandstone warrior: Attic helm, column tower shield, heavy spear' };
-const list = (P.get('set') || 'A,B,C').split(',');
+const MAKE = { A: M.makeStoneGuardA };
+const NAMES = { A: 'Faceless hoplite: marble, Corinthian helm, gorgon aspis, spear' };
+const list = ['A'];
 const cw = +(P.get('cw') || 330), ch = +(P.get('ch') || 480), px = +(P.get('px') || 2);
 const YAW = Math.PI / 4, PITCH = .98, posed = P.get('pose') !== '0';
 
-function rig(k, exposed) {
+function rig(k, exposed, st) {
   const r = MAKE[k]();
-  for (let i = 0; i < 40; i++) { M.animateRig(r, 1 / 60, { moving: false }); if (posed) M.stoneGuardPose(r, 1); }
+  for (let i = 0; i < 60; i++) { if (posed) M.animateStoneGuard(r, 1 / 60, st || { moving: false }); else M.animateRig(r, 1 / 60, { moving: false }); }
   r.weak.visible = !!exposed;
   return r;
 }
+const ACTS = [['wind', { mode: 'windup' }], ['thrust', { mode: 'attack', attackT: .5 }], ['charge wind', { mode: 'sgChargeWind' }], ['charge', { mode: 'sgCharge', moving: true, speed: 1.9 }], ['crouch', { mode: 'sgCrouch' }], ['landing', { mode: 'sgLand', land: .9 }], ['exposed', { mode: 'exposed' }, true]];
 
 // ---- close views: a turntable portrait per angle, keyed from the camera's upper left
 const scene = new THREE.Scene();
@@ -70,5 +72,10 @@ for (const k of list) {
   row.append(Object.assign(document.createElement('h2'), { textContent: NAMES[k] || k }));
   row.append(fig(portrait(rig(k), .55), '3/4 front'), fig(portrait(rig(k), Math.PI / 2 * 1.0), 'side (shield arm)'), fig(portrait(rig(k, true), Math.PI + .5), 'back, exposed'), fig(gameView(k), 'game camera (1:1 game px x2)'));
   sheet.append(row);
+  const row2 = document.createElement('div'); row2.className = 'row';
+  row2.append(Object.assign(document.createElement('h2'), { textContent: 'actions' }));
+  const ay = P.get('ay') != null ? +P.get('ay') : null; // ?ay=: one yaw for every action portrait
+  for (const [n, st, ex] of ACTS) row2.append(fig(portrait(rig(k, ex, st), ay ?? (ex ? Math.PI + .9 : 1.0)), n));
+  sheet.append(row2);
 }
 window.done = true;

@@ -2,7 +2,7 @@
 // All of them stand on the terrain (pos.y is the ground), respect deep water and cliffs, and bump into trees.
 import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
-import { animateRig, makeV, makeShade, makeMimic, makeHound, makeHeart, equipWeapon, equipGear } from './models.js';
+import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, hasShield } from './weapons.js';
 import { swingDamage, scaleMonster } from './rpg.js';
@@ -11,6 +11,10 @@ import { t } from './i18n.js';
 import { L } from './text.js';
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+// the states whose ground telegraph (this.tele) stays up; any other state takes it down
+const TELE_STATES = new Set(['leapWind', 'leap', 'rushWind', 'rush', 'windup', 'attack', 'sgChargeWind', 'sgCharge', 'sgAir', 'sgFall']);
+// the stone hoplite's moves it will not break off to copy her roll (mid-charge, crouched to spring, in the air)
+const SG_BUSY = new Set(['sgCharge', 'sgCrouch', 'sgAir', 'sgFall']);
 const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
 const HURT_RED = new THREE.MeshBasicMaterial({ color: '#ff3a3a' }); // V's body blinks white, then this, when she is hit
 const STONE = new THREE.MeshToonMaterial({ color: '#9a968c' });
@@ -468,12 +472,52 @@ export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6) {
   } });
 }
 
+// the ground where a stone hoplite came down (round 27): a pale crater and dark cracks running out from it, a decal laid
+// flat over the slope, there for a few seconds and then fading
+let CRACK_TEX = null;
+function crackTex() {
+  if (CRACK_TEX) return CRACK_TEX;
+  const N = 64, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const px = (i, j, col) => { x.fillStyle = col; x.fillRect(Math.round(i), Math.round(j), 1, 1); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const d = Math.hypot(i - N / 2 + .5, j - N / 2 + .5); if (d < 9 + rnd() * 2) px(i, j, d < 5 ? 'rgba(40,32,24,.75)' : 'rgba(70,58,44,.55)'); else if (d < 12 && rnd() < .5) px(i, j, 'rgba(200,190,170,.5)'); }
+  for (let k = 0; k < 11; k++) { // the cracks: wandering out from the rim, forking once
+    let a = k / 11 * Math.PI * 2 + rnd() * .4, i = N / 2 + Math.sin(a) * 8, j = N / 2 + Math.cos(a) * 8; const len = 14 + rnd() * 14;
+    for (let n = 0; n < len; n++) {
+      a += (rnd() - .5) * .5; i += Math.sin(a); j += Math.cos(a); px(i, j, 'rgba(30,24,18,.9)'); if (n < len * .5) px(i + 1, j, 'rgba(30,24,18,.6)');
+      if (n === Math.floor(len * .55)) { let b = a + (rnd() < .5 ? .7 : -.7), u = i, v = j; for (let m = 0; m < len * .35; m++) { b += (rnd() - .5) * .4; u += Math.sin(b); v += Math.cos(b); px(u, v, 'rgba(30,24,18,.8)'); } }
+    }
+  }
+  CRACK_TEX = new THREE.CanvasTexture(c); CRACK_TEX.magFilter = CRACK_TEX.minFilter = THREE.NearestFilter; CRACK_TEX.generateMipmaps = false;
+  return CRACK_TEX;
+}
+export function stoneCracks(g, x, z, r, life = 4.5) {
+  const W = g.world, realm = W.realm, y0 = W.ground(x, z);
+  const e = W.ground(x + r, z), wv = W.ground(x - r, z), s = W.ground(x, z + r), n = W.ground(x, z - r), up = Math.max(0, (e + wv) / 2 - y0, (s + n) / 2 - y0);
+  const grp = new THREE.Group(); grp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-(e - wv) / (2 * r), 1, -(s - n) / (2 * r)).normalize());
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: crackTex(), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * Math.PI * 2; m.renderOrder = 3; grp.add(m);
+  grp.position.set(x, y0 + up + .05, z); g.scene.add(grp);
+  let t = 0;
+  g.updaters.push({ fn: (dt) => {
+    t += dt;
+    if (t >= life || W.realm !== realm) { grp.removeFromParent(); m.geometry.dispose(); m.material.dispose(); return false; }
+    m.material.opacity = Math.min(1, (life - t) / 1.5);
+    return true;
+  } });
+}
+
 // ---------------- enemies ----------------
 // base stats at level 1; looks come from the bestiary (registerMonsters) or the old story models
 export const ETYPES = {
   hound: { hp: 28, dmg: 8, speed: 5.2, range: 1.6, windup: .35, lunge: 9, radius: .5, recover: .7, color: '#16141c', height: 1.3, splash: ['#ffffff', '#c8323c', '#ff8a6a'], make: makeHound, aggro: 15, leap: { min: 3.5, max: 8, cd: 4.5, h: 1.4, r: 1.6 } },
   shade: { hp: 46, dmg: 13, speed: 2.7, range: 1.9, windup: .6, lunge: 4, radius: .45, recover: .9, color: '#3b4561', height: 2.1, splash: ['#ffffff', '#9fe8ff', '#5a7aa8'], make: makeShade, noStagger: true, aggro: 13, ranged: { kind: 'wisp', min: 3, max: 14, cd: 4.2, windup: .8, mul: .8 } },
-  mimic: { hp: 52, dmg: 11, speed: 3, range: 2.2, windup: .55, lunge: 5, radius: .55, recover: .8, color: '#b9b6c4', height: 2.6, splash: ['#ffffff', '#e6e2f0', '#34d1bf'], make: makeMimic, mimic: true, aggro: 16 },
+  // round 27 (Roy): the mimic is now a faceless marble hoplite behind a huge aspis (models.js makeStoneGuardA), twice as
+  // strong (hp 52 -> 104, blow 11 -> 22), a touch slower on foot (3 -> 2.7: it is stone, and the charge closes the gap
+  // now). Still blocks every blow but magic until it copies her roll and turns its back (exposed, x1.25 there). Its own
+  // moves (stone, see stoneMove): a shield-first charge down a red lane, and a leap out of sight that comes down in a ring
+  mimic: { hp: 104, dmg: 22, speed: 2.7, range: 2.4, windup: .6, lunge: 4, radius: .6, recover: 1, color: '#dfe1e2', height: 2.7, hy: 1.4, splash: ['#ffffff', '#dfe1e2', '#ffcf5a'], make: makeStoneGuardA, animate: animateStoneGuard, mimic: true, aggro: 16,
+    stone: { charge: { min: 4.5, max: 12, cd: 7, wind: .85, speed: 13, over: 4 }, leap: { min: 0, max: 14, cd: 11, crouch: .5, rise: .38, fill: 1.4, fall: .2, h: 13, r: 2.5 }, gap: 3 } },
   wolf: { hp: 30, dmg: 8, speed: 5.6, range: 1.7, windup: .38, lunge: 9, radius: .55, recover: .8, color: '#6a6a72', height: 1.3, splash: ['#ffffff', '#c8323c', '#d8d8e0'], aggro: 15, leap: { min: 3.5, max: 8, cd: 4.5, h: 1.4, r: 1.6 }, combo: .25 },
   boar: { hp: 46, dmg: 11, speed: 4.3, range: 1.8, windup: .55, lunge: 13, radius: .65, recover: 1.1, color: '#5a3c2a', height: 1.2, splash: ['#ffffff', '#c8323c', '#8a5a3a'], aggro: 11, charge: true, leap: { min: 4, max: 11, cd: 5, h: .25, r: 1.8, dur: .6 } },
   harpy: { hp: 26, dmg: 9, speed: 5, range: 1.8, windup: .45, lunge: 8, radius: .5, recover: .9, color: '#7a5ab0', height: 1.8, splash: ['#ffffff', '#b48cff', '#e8c860'], flying: true, aggro: 17, ranged: { kind: 'feather', count: 3, spread: .22, min: 4, max: 12, cd: 3, windup: .6, mul: .55, kite: true } },
@@ -615,6 +659,7 @@ export class Enemy extends Actor {
     this.rcd = T.ranged ? 1 + Math.random() * T.ranged.cd : 0; this.lcd = T.leap ? (T.leap.cd0 != null ? T.leap.cd0 + Math.random() * .6 : T.charge ? .4 + Math.random() * 1.2 : 1 + Math.random() * T.leap.cd) : 0; // cd0: a kind that opens with its pounce this.lane = null; this.tele = null;
     if (this.flying) { this.hover = T.hover ?? 1.6; this.pos.y += this.hover; }
     // round 22: the new kinds' own moves (see feat below), healers, ambushers that wait still until she is close
+    if (T.stone) { this.sgC = 2 + Math.random() * 4; this.sgL = 4.5 + Math.random() * 6; } // staggered: three of them never open with the same move together
     this.feat = null; this.featCd = T.feat ? (T.feat.cd0 != null ? T.feat.cd0 + Math.random() * .5 : 1.2 + Math.random() * 2.4) : 0; this.healCd = 2 + Math.random() * 2; this.hidden = false;
     if (T.ambush && !this.story && this.state !== 'spawn') this.state = 'lurk';
     if (this.state === 'spawn') g.fx.spawn(tmp.set(x, this.pos.y + .5, z), 10, { color: '#2a2440', speed: 2, life: .7, gravity: -1 });
@@ -851,9 +896,9 @@ export class Enemy extends Actor {
     if (this.dead) return;
     this.keepOut();
     if (this.wardDown > 0) { this.wardDown -= dt; if (this.wardDown <= 0) { this.wardHp = this.wardMax; g.floatAt?.(this.pos, this.T.wardText || 'IMMUNE', 'miss', 3); } }
-    this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt; this.featCd -= dt;
+    this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt; this.featCd -= dt; if (T.stone) { this.sgC -= dt; this.sgL -= dt; }
     if (this.lane && this.state !== 'aim') { this.lane.kill(); this.lane = null; }
-    if (this.tele && this.state !== 'leapWind' && this.state !== 'leap' && this.state !== 'rushWind' && this.state !== 'rush' && this.state !== 'windup' && this.state !== 'attack') { this.tele.kill(); this.tele = null; }
+    if (this.tele && !TELE_STATES.has(this.state)) { this.tele.kill(); this.tele = null; }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
     // status: slowed, burning/poisoned, stunned, turned to stone
     if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
@@ -873,6 +918,7 @@ export class Enemy extends Actor {
     const anim = this.anim; anim.moving = false; anim.windup = -1; anim.attackT = -1; anim.speed = sp; anim.flinch = this.flinch; anim.fly = this.flying;
     anim.feat = null; anim.lurk = this.state === 'lurk' ? 1 : 0; anim.mode = this.state;
     if (T.mimic && this.rig.weak) this.rig.weak.visible = this.exposed > 0;
+    if (T.stone && this.exposed > 0 && Math.random() < dt * 14) { const b = this.facing + Math.PI; g.fx.spawn(tmp.set(this.pos.x + Math.sin(b) * .4, this.pos.y + 1.3, this.pos.z + Math.cos(b) * .4), 1, { colors: ['#fff2b0', '#ffcf5a'], speed: .8, gravity: -2.5, life: .6, size: .1 }); } // gold motes off its open back
     if (this.stunT > 0) { if (this.feat) this.endFeat(); this.stunT -= dt; anim.stagger = this.stunT; if (Math.random() < .1) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height + .2, this.pos.z), 1, { color: '#ffe866', speed: .6, gravity: 0, life: .5, size: .12 }); this.finish(dt); return; }
     const homeD = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
     switch (this.state) {
@@ -917,6 +963,7 @@ export class Enemy extends Actor {
         this.faceTo(tp, 1 - Math.pow(.001, dt));
         const Rg = T.ranged, Lp = T.leap, onV = tgt === g.player && !g.cutscene && g.proj;
         if (T.heal && (this.healCd -= dt) <= 0) this.healPack();
+        if (T.stone && onV && this.stoneMove(d, tp)) break; // the stone hoplite's charge and leap
         // its own move (a slam, a breath, a dive, a burrow, a blink, a call for help, a burst): see featStart
         if (T.feat && onV && this.featCd <= 0 && this.featStart(d, tp)) break;
         // a shot from range: arrows, spears, rocks, venom, wisps
@@ -1056,10 +1103,11 @@ export class Enemy extends Actor {
         break;
       }
       case 'stagger': { this.t -= dt; anim.stagger = this.t; if (this.t <= 0) this.state = 'chase'; break; }
+      case 'sgChargeWind': case 'sgCharge': case 'sgRecover': case 'sgCrouch': case 'sgAir': case 'sgFall': case 'sgLand': this.stoneStep(dt, tp, anim); break;
       case 'mimicRoll': {
         this.t += dt / .38; anim.roll = this.t;
         this.moveBy(this.rollDir.x * 10 * dt, this.rollDir.z * 10 * dt);
-        if (this.t >= 1) { anim.roll = -1; this.state = 'exposed'; this.t = 1.8; this.exposed = 1.8; this.facing = angTo(this.pos, tp) + Math.PI; }
+        if (this.t >= 1) { anim.roll = -1; this.state = 'exposed'; this.t = this.exposed = T.stone ? 2.2 : 1.8; this.facing = angTo(this.pos, tp) + Math.PI; } // (the hoplite's 2.2 s: its HP doubled)
         break;
       }
       case 'exposed': {
@@ -1090,8 +1138,122 @@ export class Enemy extends Actor {
   }
   alert() { if (this.T.flying) audio.sfxPlay('swing'); }
   restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
+  // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
+  // on the floor shows where they will land as it charges up, then they land in that circle and deal damage". Starts one
+  // when its own cooldown is out and no other hoplite started one in the last T.stone.gap seconds (g._sgGap), so three
+  // of them take turns. The leap wherever she is (up close too: it springs away and comes down on her), else the charge from mid range.
+  stoneMove(d, tp) {
+    const g = this.g, S = this.T.stone;
+    if ((g._sgGap || 0) > g.time) return false;
+    if (this.sgL <= 0 && d > S.leap.min && d < S.leap.max) {
+      this.state = 'sgCrouch'; this.t = S.leap.crouch; this.sgL = S.leap.cd * (.85 + Math.random() * .3); this.sgC = Math.max(this.sgC, 2.5);
+      g._sgGap = g.time + S.gap + S.leap.fill; sfx('en_swing', 'swing', { vol: .5 }); return true;
+    }
+    if (this.sgC <= 0 && d > S.charge.min && d < S.charge.max) {
+      const C = S.charge; this.state = 'sgChargeWind'; this.t = C.wind; this.rushA = angTo(this.pos, tp); this.rushLen = d + C.over; this.rushHit = false;
+      this.sgC = C.cd * (.85 + Math.random() * .3); this.sgL = Math.max(this.sgL, 2.5); g._sgGap = g.time + S.gap;
+      this.tele = g.proj.lane(this.pos.x, this.pos.z, this.rushA, this.rushLen + this.radius + .4, 2 * (this.radius + .4), { end: 'cap' }); // the strip its shield sweeps
+      sfx('en_ambush', 'boss_hiss', { vol: .45 }); return true;
+    }
+    return false;
+  }
+  stoneStep(dt, tp, anim) {
+    const g = this.g, T = this.T, S = T.stone, P = g.player, sp = 1 - this.slow;
+    switch (this.state) {
+      // CHARGE: braced behind the shield, scraping a foot, the lane filling; it turns with her for the first part only
+      case 'sgChargeWind': {
+        const C = S.charge; this.t -= dt;
+        if (g.cutscene) { this.state = 'chase'; break; }
+        if (this.t > C.wind * .4) { this.rushA = lerpAng(this.rushA, angTo(this.pos, tp), 1 - Math.pow(.05, dt)); this.rushLen = Math.min(C.max, Math.hypot(tp.x - this.pos.x, tp.z - this.pos.z)) + C.over; this.tele?.move?.(this.pos.x, this.pos.z, this.rushA); }
+        this.facing = lerpAng(this.facing, this.rushA, 1 - Math.pow(.0005, dt)); this.tele?.set(1 - this.t / C.wind);
+        if (Math.random() < dt * 10) g.fx.spawn(tmp.set(this.pos.x - Math.sin(this.facing) * .5, this.pos.y + .1, this.pos.z - Math.cos(this.facing) * .5), 3, { colors: ['#d8d2c0', '#a49c88'], speed: 2, life: .35, gravity: 6 });
+        if (this.t <= 0) { this.state = 'sgCharge'; this.t = 0; this.facing = this.rushA; sfx('pounce', 'swing', { vol: .9 }); g.shake(.08); }
+        break;
+      }
+      // the rush: heavy, shield first; whoever it meets is hit and thrown back along its line
+      case 'sgCharge': {
+        const st = S.charge.speed * sp * dt; this.t += st; anim.moving = true; anim.speed = 1.9;
+        const ok = this.moveBy(Math.sin(this.rushA) * st, Math.cos(this.rushA) * st);
+        if (Math.random() < dt * 14) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 2, { colors: ['#d8d2c0', '#a49c88'], speed: 1.5, life: .4, gravity: 3 });
+        if (!this.rushHit && P && !P.dead && Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z) < this.radius + .8) {
+          this.rushHit = true;
+          const r = P.damage(this.dmg, tmp2.set(this.pos.x - Math.sin(this.rushA) * 2, this.pos.y, this.pos.z - Math.cos(this.rushA) * 2), { heavy: true });
+          if (r) { // (false: she rolled through it untouched, and it thunders on past)
+            if (this.rig) this.rig.clang = .8; g.shake(.25); sfx('bash', 'clang', { heavy: true });
+            this.tele?.kill(); this.tele = null; this.cd = .6; // the shield meets her: it stops dead there, and she goes flying
+            if (r === 'blocked') { this.state = 'stagger'; this.t = .8; break; } // she braced and took it on her guard: it rebounds
+            P.knock?.set(Math.sin(this.rushA) * 14, 0, Math.cos(this.rushA) * 14); this.onHitV?.(P); this.state = 'sgRecover'; this.t = .9; break;
+          }
+        }
+        if (this.t >= this.rushLen || !ok) {
+          this.tele?.kill(); this.tele = null; this.cd = .5;
+          if (!ok) { g.shake(.18); sfx('rock_land', 'crack', { vol: .6 }); this.state = 'stagger'; this.t = 1.1; } // into a wall: a longer stun
+          else { this.state = 'sgRecover'; this.t = .75; }
+        }
+        break;
+      }
+      // after the charge: it plants its feet and turns back to her, the shield still up (only her roll opens it)
+      case 'sgRecover': { this.t -= dt; this.faceTo(tp, 1 - Math.pow(.2, dt)); if (this.t <= 0) this.state = 'chase'; break; }
+      // LEAP: a deep crouch, then up and out of sight
+      case 'sgCrouch': {
+        this.t -= dt; this.faceTo(tp, 1 - Math.pow(.01, dt));
+        if (g.cutscene) { this.state = 'chase'; break; }
+        if (this.t <= 0) {
+          this.state = 'sgAir'; this.t = 0; this.leapFrom = this.pos.clone(); sfx('pounce', 'swing'); g.shake(.1);
+          const c = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
+          g.skillFx?.ring?.(c, { r0: .3, r1: 1.8, color: '#e8e2d0', life: .4 });
+          g.fx.spawn(tmp.set(c.x, c.y + .2, c.z), 16, { colors: ['#d8d2c0', '#a49c88', '#8a8270'], speed: 4, life: .5, gravity: 5 });
+        }
+        break;
+      }
+      case 'sgAir': {
+        const L = S.leap; this.t = Math.min(1, this.t + dt / L.rise); const u = 1 - (1 - this.t) * (1 - this.t);
+        this.hop = L.h * u; this.hidden = this.t > .35; // out of reach once it has cleared her head
+        if (this.t >= 1) {
+          // gone: the ring goes down where she stands right now, and stays there (she can get out of it)
+          this.hidden = true; this.rig.root.visible = false; this.bar.visible = false;
+          const x = P && !P.dead ? P.pos.x : this.pos.x, z = P && !P.dead ? P.pos.z : this.pos.z;
+          this.sgAt = new THREE.Vector3(x, 0, z); this.tele = g.proj.circle(x, z, L.r); this.tele.set(0);
+          this.state = 'sgFall'; this.t = 0; sfx('rumble', null, { vol: .35 });
+        }
+        break;
+      }
+      case 'sgFall': {
+        const L = S.leap; this.t += dt; this.tele?.set(Math.min(1, this.t / L.fill));
+        const fall0 = L.fill - L.fall;
+        if (this.t >= fall0 && !this.rig.root.visible) { // the last moment: it drops into view right over the ring, facing her
+          this.pos.x = this.sgAt.x; this.pos.z = this.sgAt.z; this.pos.y = g.world.ground(this.pos.x, this.pos.z); this.rig.root.visible = true;
+          if (P) this.facing = angTo(this.pos, P.pos);
+        }
+        if (this.rig.root.visible) { const u = Math.min(1, (this.t - fall0) / L.fall); this.hop = L.h * .7 * (1 - u * u); if (P && this.t < L.fill) this.facing = lerpAng(this.facing, angTo(this.pos, P.pos), 1 - Math.pow(.02, dt)); }
+        else this.hop = L.h;
+        if (this.t >= L.fill) this.stoneSlam();
+        break;
+      }
+      case 'sgLand': { this.t -= dt; anim.land = Math.max(0, this.t / .8); if (this.t <= 0) { this.state = 'chase'; this.cd = .35; } break; }
+    }
+    anim.mode = this.state;
+  }
+  // the landing: the blow to anyone in the ring, and the ground showing it (a shockwave, cracks that fade, dust, a shake)
+  stoneSlam() {
+    const g = this.g, L = this.T.stone.leap, P = g.player;
+    this.hop = 0; this.vy = 0; this.hidden = false; this.rig.root.visible = true; this.tele?.kill(); this.tele = null;
+    this.pos.y = g.world.ground(this.pos.x, this.pos.z);
+    const c = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
+    g.shake(.55); sfx('quake_slam', 'rumble', { heavy: true }); sfx('rock_land', 'crack', { vol: .8 });
+    g.skillFx?.ring?.(c, { r0: .6, r1: L.r + 1.6, color: '#fff2c8', life: .55, opacity: .95 });
+    g.skillFx?.ring?.(c, { r0: .3, r1: L.r, color: '#b8a888', life: .8, opacity: .8 });
+    g.fx.spawn(tmp.set(c.x, c.y + .3, c.z), 30, { colors: ['#d8d2c0', '#a49c88', '#8a8270', '#ffffff'], speed: 7, life: .7, gravity: 9, spread: L.r * .8 });
+    g.fx.spawn(tmp.set(c.x, c.y + .2, c.z), 14, { colors: ['#c8c0ac', '#e8e2d0'], speed: 2, life: 1.4, gravity: -.6, size: .3, spread: L.r });
+    stoneCracks(g, c.x, c.z, L.r * 1.05);
+    if (P && !P.dead && Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < L.r + (P.radius || .4) * .5) {
+      const r = P.damage(this.dmg * 1.2, this.leapFrom || c, { heavy: true });
+      if (r === true) { const a = angTo(c, P.pos); P.knock?.set(Math.sin(a) * 9, 0, Math.cos(a) * 9); this.onHitV?.(P); }
+    }
+    this.state = 'sgLand'; this.t = .8; this.cd = .6;
+  }
   onPlayerDodge(dir) {
-    if (!this.T.mimic || this.dead || this.state === 'spawn' || this.state === 'mimicRoll' || this.state === 'exposed') return;
+    if (!this.T.mimic || this.dead || this.hidden || this.state === 'spawn' || this.state === 'mimicRoll' || this.state === 'exposed' || SG_BUSY.has(this.state)) return;
     if (this.pos.distanceTo(this.g.player.pos) > 9) return;
     this.state = 'mimicRoll'; this.t = 0; this.rollDir = dir.clone();
     this.facing = Math.atan2(dir.x, dir.z);
@@ -1116,12 +1278,21 @@ export class Enemy extends Actor {
         return false;
       }
     }
+    if (this.hidden) return false; // under the ground (or up out of sight): nothing reaches it
     if (this.T.mimic && this.exposed <= 0 && !o.magic) {
-      sfx('deflect', 'clang'); g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.4, this.pos.z), 5, { colors: ['#fff', '#b9b6c4'], speed: 3, life: .25 });
+      // the aspis takes it: a clang, the shield knocked back and flashing, sparks off its face
+      sfx('deflect', 'clang', { vol: 1 }); if (this.rig) this.rig.clang = 1;
+      const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+      tmp.set(this.pos.x + fx * (this.radius + .35), this.pos.y + this.hop + (this.T.hy ?? 1.4), this.pos.z + fz * (this.radius + .35));
+      g.fx.spawn(tmp, 9, { colors: ['#ffffff', '#ffe08a', '#c8a46c'], speed: 4.5, life: .28, gravity: 8, size: .1 });
+      g.cfx?.impact?.(tmp, ['#ffffff', '#ffd04a'], false);
+      if (!this.clangHintT || g.time > this.clangHintT) { this.clangHintT = g.time + 3; g.floatAt?.(this.pos, t(L('נחסם', 'Blocked')), 'miss', (this.T.height || 2) + .3); }
       if (!g.mimicHint) { g.mimicHint = true; g.onMimicBlock?.(); }
       return 'blocked';
     }
-    if (this.hidden) return false; // under the ground: nothing reaches it
+    if (this.T.stone && this.exposed > 0) { // its open back: the gold core takes it hard
+      amount *= 1.25; g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 });
+    }
     if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) this.state = 'chase';
     if (this.marked > g.time) amount *= 1.25;
     // a shell, a shield wall or a golden hide: a light blow from in front mostly glances off (a heavy blow, a skill, or

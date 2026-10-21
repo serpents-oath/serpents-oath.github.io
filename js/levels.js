@@ -488,13 +488,13 @@ const ch2 = {
     S.camFollow(3);
     await S.say('philon', L('מן הערפל... תתרחקי! אלה לא צללים!', 'Out of the mist... get back! Those aren\'t shades!'));
     S.setCutscene(false);
-    S.objective(L('שרדי את היצורים שבלי פנים', 'Survive the faceless things'));
+    S.objective(L('שרדי את הלוחמים שבלי פנים', 'Survive the faceless warriors'));
     let hinted = false;
     g.onMimicBlock = async () => {
       if (hinted) return; hinted = true;
       S.toast(S.isTouch()
-        ? L('הם מחקים כל תנועה שלך, ואי אפשר לפגוע בהם מלפנים. לחצי <b>גלגול</b>: הם יחקו גם אותו ויחשפו את הגב.', 'They copy your every move and can\'t be hurt from the front. Press <b>ROLL</b>: they\'ll copy it too and expose their backs.')
-        : L(`הם מחקים כל תנועה שלך, ואי אפשר לפגוע בהם מלפנים. התגלגלי עם ${kb('Space')}: הם יחקו גם את זה ויחשפו את הגב.`, `They copy your every move and can't be hurt from the front. Roll with ${kb('Space')}: they'll copy that too and expose their backs.`), 9000);
+        ? L('המגן הענק שלהם עוצר כל מכה מלפנים, והם מחקים כל תנועה שלך. לחצי <b>גלגול</b>: הם יחקו גם אותו, יסתובבו ויחשפו את הגב.', 'Their huge shields stop every blow from the front, and they copy your every move. Press <b>ROLL</b>: they\'ll copy it too, turn, and bare their backs.')
+        : L(`המגן הענק שלהם עוצר כל מכה מלפנים, והם מחקים כל תנועה שלך. התגלגלי עם ${kb('Space')}: הם יחקו גם את זה, יסתובבו ויחשפו את הגב.`, `Their huge shields stop every blow from the front, and they copy your every move. Roll with ${kb('Space')}: they'll copy that too, turn, and bare their backs.`), 9000);
     };
     await S.fight([{ type: 'mimic', at: 'b', dx: -3, dz: -1 }, { type: 'mimic', at: 'b', dx: 3, dz: -1 }, { type: 'mimic', at: 'b', dx: 0, dz: -2.5, delay: 2 }], { after: 'valley' });
     S.objective(null);
