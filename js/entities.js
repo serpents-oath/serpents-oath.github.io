@@ -516,7 +516,7 @@ export const ETYPES = {
   // strong (hp 52 -> 104, blow 11 -> 22), a touch slower on foot (3 -> 2.7: it is stone, and the charge closes the gap
   // now). Still blocks every blow but magic until it copies her roll and turns its back (exposed, x1.25 there). Its own
   // moves (stone, see stoneMove): a shield-first charge down a red lane, and a leap out of sight that comes down in a ring
-  mimic: { hp: 104, dmg: 22, speed: 2.7, range: 2.4, windup: .6, lunge: 4, radius: .6, recover: 1, color: '#dfe1e2', height: 2.7, hy: 1.4, splash: ['#ffffff', '#dfe1e2', '#ffcf5a'], make: makeStoneGuardA, animate: animateStoneGuard, mimic: true, aggro: 16,
+  mimic: { hp: 104, dmg: 16.5, speed: 2.7, range: 2.4, windup: .6, lunge: 4, radius: .6, recover: 1, color: '#dfe1e2', height: 2.7, hy: 1.4, splash: ['#ffffff', '#dfe1e2', '#ffcf5a'], make: makeStoneGuardA, animate: animateStoneGuard, mimic: true, aggro: 16,
     stone: { charge: { min: 4.5, max: 12, cd: 7, wind: .85, speed: 13, over: 4 }, leap: { min: 0, max: 14, cd: 11, crouch: .5, rise: .38, fill: 1.4, fall: .2, h: 13, r: 2.5 }, gap: 3 } },
   wolf: { hp: 30, dmg: 8, speed: 5.6, range: 1.7, windup: .38, lunge: 9, radius: .55, recover: .8, color: '#6a6a72', height: 1.3, splash: ['#ffffff', '#c8323c', '#d8d8e0'], aggro: 15, leap: { min: 3.5, max: 8, cd: 4.5, h: 1.4, r: 1.6 }, combo: .25 },
   boar: { hp: 46, dmg: 11, speed: 4.3, range: 1.8, windup: .55, lunge: 13, radius: .65, recover: 1.1, color: '#5a3c2a', height: 1.2, splash: ['#ffffff', '#c8323c', '#8a5a3a'], aggro: 11, charge: true, leap: { min: 4, max: 11, cd: 5, h: .25, r: 1.8, dur: .6 } },
