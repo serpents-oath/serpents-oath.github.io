@@ -1879,8 +1879,12 @@ export function makeHeart() {
 // ---------- animation ----------
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-export function animateRig(r, dt, st) {
-  pxRig(r.root); // characters wear the pixel shading (render.js)
+export function animateRig(r, dt, st0) {
+  pxRig(r.root);
+  // round 29 (Roy): in the air on her wings she does not walk or run: arms, hands and weapon stay still and ride with
+  // her body (hoverRig lifts, bobs and leans it); the limbs see a still V, the wings and hover still see her real motion
+  let st = st0;
+  if (r.wings?.length && r._hw > .05 && st0.moving) { st = r._stAir ||= {}; for (const k in st) delete st[k]; Object.assign(st, st0, { moving: false, run: false }); } // characters wear the pixel shading (render.js)
   if (r.quad) return animateQuad(r, dt, st);
   r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
@@ -1983,7 +1987,7 @@ export function animateRig(r, dt, st) {
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
-  if (r.wings?.length) hoverRig(r, dt, st);
+  if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
   if (r.flaps || r.gearFlaps) fitFlaps(r, dt); // and every other skirt (round 18)
