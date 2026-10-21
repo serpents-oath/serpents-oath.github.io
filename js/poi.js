@@ -13,6 +13,7 @@ import { NAMES, t } from './i18n.js';
 import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
 import { findSite } from './giants.js';
+import { ferryBerth } from './ferry.js';
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 99991; };
@@ -1299,6 +1300,7 @@ function planDock(ctx, S) {
   const [mx, mz] = turn(2.45, len - 3, ang), [tx, tz] = turn(0, len - 1, ang), [cx, cz] = turn(0, len / 2, ang);
   g.docks.push({ place: p.id, x: rx + tx, z: rz + tz, ang, moor: { x: rx + mx, z: rz + mz }, name: p.name, len,
     deck: { x: rx + cx, z: rz + cz, hw: 1.2, hd: len / 2, rot: -ang, y: .5 } });
+  { const dk = g.docks[g.docks.length - 1]; dk.ferry = ferryBerth(g, dk, (l) => ctx.addLot(l)); } // ferry.js: her ship's berth
   for (let s = 1; s < len; s += 2.4) { const [ax, az] = turn(0, s, ang); g.world.addSurface(rx + ax, rz + az, 1.35, 'wood'); }
   g.world.chunks.reserve(rx + cx, rz + cz, len / 2 + 2);
   S.spots.shore = { x: rx - sx * 2.2, z: rz - sz * 2.2, ry: ang };

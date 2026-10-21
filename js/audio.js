@@ -471,6 +471,17 @@ export const SONGS = {
   boss: BOSS,
   olympus: OLYMPUS,
   theme: THEME,
+  // ferry.js (round 30): the kraken. Drones a semitone apart (D against Eb) under a slow swell like the sea's heave,
+  // low brass stabs, deep kithara strokes, a choir that never resolves, a low reed motif and far drums
+  kraken: { bpm: 74, rev: 1.7, ch: [
+    { w: 'pad', v: .1, cut: 420, att: .8, rel: 2.5, m: 'D2+A2:64 Eb2+Bb2:32 D2+A2:32' },
+    { w: 'pad', v: .07, cut: 320, att: 3, rel: 3, m: 'D3+F3:32 Db3+E3:32 D3+F3:32 C3+Eb3:32' },
+    { w: 'saw', v: .055, cut: 900, m: 'D3+A3+D4:3 r:13 r:16 r:8 Eb3+Bb3:2 D3+A3:4 r:2 r:16 D3+A3+D4:3 r:13 r:12 F3+C4:2 E3+B3:2 Eb3+Bb3+Eb4:6 r:10 r:16' },
+    { w: 'kith', v: .5, sub: .3, ring: 2.5, m: 'D2:8 r:8 D2:4 Eb2:4 r:8 D2:12 r:4 A1:8 r:8 D2:8 r:8 D2:4 Eb2:4 r:8 Bb1:16 A1:16' },
+    { w: 'choir', v: .04, att: 1.5, rel: 2, m: 'r:32 D3+F3:24 r:8 r:32 Eb3+G3:16 D3+F3:16' },
+    { w: 'aulos', v: .1, cut: 1400, vib: 1.3, m: 'r:64 D4:6 Eb4:2 F4:4 Eb4:4 D4:12 r:4 A3:6 Bb3:2 C4:4 Bb3:4 A3:16' },
+    { d: hits(128, { 0: 'b', 24: 'k', 32: 'b', 64: 'b', 88: 'k', 96: 'b', 104: 'b', 120: 'c' }), v: .55 },
+  ] },
   ...BATTLE,
 };
 const LEGACY = new Set(['pulse12', 'pulse25', 'pulse50', 'triangle', 'saw']);

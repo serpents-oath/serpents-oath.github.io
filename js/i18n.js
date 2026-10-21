@@ -129,7 +129,7 @@ export const UI = {
   mk: {
     player: { he: 'את', en: 'You' }, quest: { he: 'משימה', en: 'Quest' }, waystone: { he: 'אבן דרך', en: 'Waystone' },
     village: { he: 'כפר', en: 'Village' }, landmark: { he: 'אתר', en: 'Landmark' }, portal: { he: 'שער', en: 'Portal' },
-    dock: { he: 'רציף', en: 'Dock' }, horse: { he: 'הסוס שלך', en: 'Your horse' }, giant: { he: 'ענק משוטט', en: 'Roaming giant' },
+    dock: { he: 'רציף', en: 'Dock' }, ferry: { he: 'מעבורת', en: 'Ferry' }, horse: { he: 'הסוס שלך', en: 'Your horse' }, giant: { he: 'ענק משוטט', en: 'Roaming giant' },
     city: { he: 'עיר', en: 'City' }, town: { he: 'עיירה', en: 'Town' }, home: { he: 'בית', en: 'Home' },
     story: { he: 'אתר בעלילה', en: 'Story site' }, next: { he: 'היעד הבא', en: 'Next destination' },
     unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet' },
