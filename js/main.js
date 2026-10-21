@@ -170,8 +170,13 @@ g.playerHit = (p, combo, h) => {
   if (slam) {
     g.shake(.3); if (audio.has?.('quake_slam') !== false) audio.sfxPlay('quake_slam', { vol: .55 * 1.3 });
     g.skillFx?.ring(slam, { r0: .3, r1: x.slam + .5, color: '#f0e0b8', life: .45 });
-    g.fx.spawn(slam, 20, { colors: ['#a89874', '#d8c8a0', '#8a7b62'], speed: 4.5, life: .55, gravity: 9, size: .14, spread: x.slam * .5 });
-    if (cm > 1) g.skillFx?.smash(slam, 1.1); // a charged great-weapon blow leaves a small split in the ground
+    // on the dragon wings (round 26) the blow comes down out of the air: a gust off the wings' downstroke, not dust
+    // thrown up and a split in the ground under a planted stance
+    if (p.rig?.hovering) g.fx.spawn(slam, 16, { colors: ['#ffffff', '#e8eef4', '#c8d4e0'], speed: 5, life: .4, gravity: -.5, size: .08, spread: x.slam * .5 });
+    else {
+      g.fx.spawn(slam, 20, { colors: ['#a89874', '#d8c8a0', '#8a7b62'], speed: 4.5, life: .55, gravity: 9, size: .14, spread: x.slam * .5 });
+      if (cm > 1) g.skillFx?.smash(slam, 1.1); // a charged great-weapon blow leaves a small split in the ground
+    }
   }
   let any = false;
   // an ordinary swing lands on the two nearest foes in its arc; only the great weapons sweep through more
