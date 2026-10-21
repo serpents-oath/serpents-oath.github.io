@@ -192,7 +192,7 @@ export async function olympusOpening(S, g, ST) {
   // the town's name card waits for the town (main.js checkDiscovery would put "Elaia" over the clouds: she stands in it)
   const hold = !g.discovered?.has('elaia') && g.discovered?.add('elaia');
   sky.override = { ...NIGHT };
-  const shot = (st, a, b, k) => { S.camTo(st.loc(...a), st.loc(...b), k); if (!k) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); } };
+  const shot = (st, a, b, k) => { S.camTo(st.loc(...a), st.loc(...b), k); if (!k) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.camCut = true; } };
   // round 24 (Roy: "the whole opening must be much faster, up to the point where we see him; the sound doesn't fit:
   // dark music, and lightning and thunder"): about five seconds of storm over Olympus (was thirteen), on 'omen'
   // (audio.js: low drones a semitone apart), with the storm's wind and no crickets

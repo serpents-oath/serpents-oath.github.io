@@ -22,7 +22,7 @@ const TXV = {
   boughtSwap: L('הסוס החדש שלך עכשיו. הקודם יצא לחופשי.', 'The new horse is yours now. The old one runs free.'),
   forSale: L('סוס למכירה: לשאול את הסוחר', 'Horse for sale: ask the trader'),
   isleBoard: L('לעלות לסירה (דרומה: האי האחרון)', 'Board the boat (south: The Last Island)'),
-  isleSail: L('<b>האי האחרון</b> מחכה דרומה. היזהרי מכרישים ומלווייתנים בדרך.', '<b>The Last Island</b> lies to the south. Mind the sharks and whales on the way.'),
+  isleSail: L('<b>האי האחרון</b> מחכה דרומה. החזיקי <b>Shift</b> כדי להפליג מהר יותר. היזהרי מכרישים ומלווייתנים בדרך.', '<b>The Last Island</b> lies to the south. Hold <b>Shift</b> to sail faster. Mind the sharks and whales on the way.'),
 };
 const PI = Math.PI, PI2 = PI * 2;
 const WALK = 2.2, TROT = 5, CANTER = 8.5, GALLOP = 14, SPRINT = 16.5; // m/s
@@ -677,9 +677,12 @@ export class Vehicles {
     }
     b.rudder += (rudT - b.rudder) * Math.min(1, dt * 2.2);
     const depth = w.depthAt(b.pos.x, b.pos.z);
-    const vmax = BOAT_MAX * clamp((depth - .6) / 2.4, .15, 1);
+    // round 30 (Roy): the boat to the Last Island (chapter 4 on) is half again as fast, and Shift drives any boat on harder
+    // (a 60% boost, gathered twice as quickly), easing back when it is let go
+    const fast = b.id === 'boat_noreturn' ? 1.5 : 1, boost = ctl?.sprint && throttle > 0 ? 1.6 : 1;
+    const vmax = BOAT_MAX * fast * boost * clamp((depth - .6) / 2.4, .15, 1);
     const target = throttle * vmax;
-    b.spd += clamp(target - b.spd, -dt * (throttle > 0 ? 3 : 1.4), dt * 2.6);
+    b.spd += clamp(target - b.spd, -dt * (throttle > 0 ? 3 : 1.4), dt * 2.6 * fast * (boost > 1 ? 2 : 1));
     if (b.spd < .01) b.spd = 0;
     b.yawRate = b.rudder * (.45 + Math.min(1, b.spd / 5) * .45);
     b.heading = wrap(b.heading + b.yawRate * dt);
@@ -733,7 +736,7 @@ export class Vehicles {
         g.fx?.spawn(_v, 2, { colors: ['#ffffff', '#cfe8f5'], speed: 2.2, life: .5, gravity: 7, size: .14, up: 1 });
       }
     }
-    this.setLoops(Math.round(b.spd / BOAT_MAX * 50) / 50);
+    this.setLoops(Math.min(1, Math.round(b.spd / BOAT_MAX * 50) / 50));
     // where she could step ashore
     this.shoreT -= dt;
     if (this.shoreT < 0) { this.shoreT = .25; this.shore = b.spd < 5 || b.grounded ? this.findShore(b) : null; }

@@ -69,7 +69,7 @@ const g = {
   // shared registries the world modules fill (see ENGINE.md)
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
-window.__g = g;
+window.__g = g; g.R = R; // (tests read the rendered camera)
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -420,7 +420,7 @@ function followTarget() {
   g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
   g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
 }
-function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; }
+function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 function cameraInput(dt) {
   if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // the default view is as far out as it goes
@@ -594,8 +594,14 @@ const S = {
     a.walkTarget = true; g.updaters.push(u);
   }).then(() => { who.walkTarget = false; }),
   face: (who, target) => { const ang = Math.atan2(target.x - who.pos.x, target.z - who.pos.z); who.facing = ang; if (who.rig) who.rig.root.rotation.y = ang; },
-  camTo: (pos, look, k = 2) => { g.cam.mode = 'manual'; g.cam.locked = false; g.cam.tPos.copy(pos); g.cam.tLook.copy(look); g.cam.k = k; },
-  camFollow: (k = 4) => { g.cam.mode = 'follow'; g.cam.locked = false; g.cam.k = k; },
+  // round 30 (Roy): a new shot sets off gently: its pull (k) builds up over 0.7 s from nothing (main.js camera, g.cam.kT),
+  // so a move eases in as well as out. Only a real change of shot restarts it, not a scene steering its shot every frame
+  camTo: (pos, look, k = 2) => {
+    if (k >= 20) g.cam.kT = -9; // (a pull this hard means "there now", under a fade: no build-up)
+    else if (g.cam.mode !== 'manual' || g.cam.tPos.distanceTo(pos) > 1.5 || g.cam.tLook.distanceTo(look) > 3) g.cam.kT = g.time;
+    g.cam.mode = 'manual'; g.cam.locked = false; g.cam.tPos.copy(pos); g.cam.tLook.copy(look); g.cam.k = k;
+  },
+  camFollow: (k = 4) => { if (g.cam.mode !== 'follow' || g.cam.locked) g.cam.kT = g.time; g.cam.mode = 'follow'; g.cam.locked = false; g.cam.k = k; },
   ground: (x, z) => g.world.ground(x, z),
   fade,
   flash: (v, c) => g.flash(v, c),
@@ -889,7 +895,7 @@ function loop() {
   g.giants?.update(dt);
 
   // camera
-  const k = 1 - Math.exp(-g.cam.k * dt);
+  const kd = g.time - (g.cam.kT ?? -9), kr = kd < 0 ? 1 : Math.min(1, kd / .7), k = 1 - Math.exp(-g.cam.k * kr * kr * (3 - 2 * kr) * dt); // (the pull builds up: S.camTo)
   const dc = g.cam.mode === 'follow' && p ? dialogCam(p) : null;
   if (dc) {
     const kk = 1 - Math.exp(-6 * dt); g.cam.locked = false;
@@ -916,8 +922,10 @@ function loop() {
     const gy = g.world.ground(R.camera.position.x, R.camera.position.z) + 1.2; if (R.camera.position.y < gy) R.camera.position.y = gy;
   }
   if (TF.w > .002 && TF.aw > .002) R.camera.position.lerp(TF.ap, TF.aw * TF.w); // (round in front of a giant's face)
+  const camLook = TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : ceLook.copy(g.cam.look);
+  camEase(dt, R.camera.position, camLook, !!dc);
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
-  R.camera.lookAt(TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : g.cam.look);
+  R.camera.lookAt(camLook);
   nearFit(p);
   const cd = R.camera.position.distanceTo(g.cam.look);
   g.weather?.update(dt);
@@ -1042,6 +1050,42 @@ function dialogCam(p) {
   dcL.copy(g.dlgShot.look);
   return dcP.copy(g.dlgShot.pos);
 }
+
+// ---------------- round 30 (Roy): every move into and out of a talk or a scene eases in and out, never a snap ----------------
+// The scene cameras (S.camTo), the follow camera catching up after a scene, the dialogue camera and the talk shots all
+// move by exponential approach: it eases out, but sets off at full speed in a single frame (the "pop" Roy saw when the
+// first talk with Roye ended and the camera swooped from the yard shot down behind her). What is drawn now follows that
+// camera (its place and the point it looks at) as a critically damped spring on the gap, fed its speed, so a steady move
+// carries through unchanged and only the starts and stops are rounded off: soft (w 4.2, and 2.8 for the long swoops into a talk shot and back behind her) in scenes and talks and for a
+// moment after, tight (w 26, a few centimetres) in play. A real cut (the camera put somewhere new: more than 6 m in one
+// frame, the view turned over 40 degrees, g.camCut, or a black screen) is still a cut.
+const CE = { has: false, p: new THREE.Vector3(), pv: new THREE.Vector3(), l: new THREE.Vector3(), lv: new THREE.Vector3(), rp: new THREE.Vector3(), rl: new THREE.Vector3(), w: 26, calmT: 9 };
+const ceLook = new THREE.Vector3(), ceF = new THREE.Vector3(), ceA = new THREE.Vector3(), ceB = new THREE.Vector3(), ceE = new THREE.Vector3(), ceEv = new THREE.Vector3();
+function ceStep(x, xv, r0, r1, dt, w) { // the raw point went r0 -> r1 at a steady rate this frame; exact over the step at any frame rate
+  const ex = Math.exp(-w * dt);
+  ceB.subVectors(r1, r0).divideScalar(dt); // raw velocity
+  ceE.subVectors(r0, x); ceEv.subVectors(ceB, xv); // the gap and how fast it grows
+  ceA.copy(ceEv).addScaledVector(ceE, w); // e' + w e
+  const e1 = ceF.copy(ceE).addScaledVector(ceA, dt).multiplyScalar(ex), e1v = ceEv.addScaledVector(ceA, -w * dt).multiplyScalar(ex);
+  x.subVectors(r1, e1); xv.subVectors(ceB, e1v);
+}
+function camEase(dt, pos, look, dcOn) {
+  if (!(dt > 0)) return;
+  const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking;
+  const scene = g.cutscene || talk || dcOn || TF.w > .01 || g.cam.mode !== 'follow' || !g.cam.locked;
+  CE.calmT = scene ? 0 : CE.calmT + dt;
+  const glide = dcOn || (g.cam.mode === 'follow' && !g.cam.locked); // (into a talk shot, or back down behind her after one: the long swoops)
+  const wT = CE.calmT < .5 ? (glide ? 2.8 : 4.2) : 26;
+  CE.w += (wT - CE.w) * (1 - Math.exp(-dt * (wT > CE.w ? 1.4 : 8)));
+  ceA.subVectors(look, pos).normalize(); ceB.subVectors(CE.rl, CE.rp).normalize();
+  const cut = !CE.has || g.camCut || g.fadeV > .98 || pos.distanceTo(CE.rp) > 6 || ceA.dot(ceB) < .77;
+  g.camCut = false;
+  if (cut) { CE.has = true; CE.p.copy(pos); CE.l.copy(look); CE.pv.set(0, 0, 0); CE.lv.set(0, 0, 0); CE.rp.copy(pos); CE.rl.copy(look); return; }
+  ceStep(CE.p, CE.pv, CE.rp, pos, dt, CE.w); ceStep(CE.l, CE.lv, CE.rl, look, dt, CE.w);
+  CE.rp.copy(pos); CE.rl.copy(look);
+  pos.copy(CE.p); look.copy(CE.l);
+}
+g.camEase = CE; // (for tests)
 
 // ---------------- the near plane: round 22 (Roy), the camera saw inside their faces ----------------
 // The 4 m near plane (kept far for the depth the outlines read) sliced the head of anyone the camera came closer to than

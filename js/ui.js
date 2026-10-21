@@ -2473,7 +2473,7 @@ export function createUI(root) {
       resolve();
     };
     ui.closeShop = done;
-    ui.tip('shop', UI.tips.shop);
+    // (round 30, Roy: no tip note at the foot of the screen with a shop)
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
     const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     window.addEventListener('keydown', keyClose, true);
