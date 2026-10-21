@@ -14,7 +14,8 @@ import * as THREE from './three.module.min.js';
 import { box, tcyl, ball, cone, pivot, mat, GEAR_BONE_REST } from './models.js';
 import { createRenderer, addOutline, outlineMat, toonRamp } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
-import { BOOK, BOOK_DRAW, gradeOf, STORY_GIFTS } from './skillbook.js';
+import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
+import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 
 const PI = Math.PI, HP = PI / 2;
 
@@ -101,12 +102,48 @@ export const SHIELD_NAMES = {
 // how many foes one ordinary swing can land on: two, unless it's a great sweeping weapon of the higher tiers
 export const cleaveFor = (w) => w.rarity === 'legendary' ? 6 : (w.style === 'twohand' || w.style === 'polearm') && w.tier >= 4 ? 4
   : (w.style === 'twohand' || w.style === 'polearm') && w.tier >= 3 && w.rarity === 'epic' ? 3 : 2;
-const W = (id, style, tier, rarity, minLevel, dmg, speed, reach, crit, element, trail, specials, name, desc, source) => ({
-  id, style, tier, rarity, minLevel, dmg, speed, reach, crit, element, trail,
+// ---- Round 28: the ladder. Every named weapon has an item level (= its minimum level) on one smooth ladder 1..100, its
+// damage comes from the shared formula (progress.js weaponDmgRef x style x grade), not from the numbers authored in W() below
+// (those only keep the old round-1-27 feel: speed, reach, crit, specials and their strength relative to a hit).
+const LADDER = {
+  village_spear: 1, village_blade: 1, bronze_kopis: 2, harbor_daggers: 3, olive_club: 3, hoplite_dory: 4,
+  minoan_labrys: 7, amazon_sagaris: 8, cyclops_maul: 9, hermes_blades: 10,
+  perseus_harpe: 12, medusa_fangs: 13, asterion_axe: 14, poseidon_trident: 15,
+  athena_xiphos: 17, erinyes_sickles: 18, hephaestus_hammer: 19, hades_axe: 20,
+  keraunos: 24, sun_and_moon: 26, ares_warbringer: 28, kronos_scythe: 36,
+  keres_scythe: 1, tide_trident: 1, dragon_fangs: 60,
+};
+// dps of each style relative to a one-hander (today's table: twohand and dual ~10% more, a spear + shield a little less)
+export const STYLE_DPS = { blade: 1, spear: .97, polearm: 1, twohand: 1.1, dual: 1.1 };
+// a named weapon that used to be epic / legendary keeps a small edge over a plain forged one of its level
+const SIGNATURE = { common: 1, rare: 1, epic: 1.05, legendary: 1.1 };
+export const tierOf = (L) => (L < 6 ? 1 : L < 11 ? 2 : L < 16 ? 3 : L < 21 ? 4 : 5);
+// damage of a weapon of item level L, style and speed (hit damage; dps = this x speed = weaponDmgRef(L) x style factor)
+export const weaponDmg = (L, style, speed, mul = 1) => Math.round(weaponDmgRef(L) * (STYLE_DPS[style] || 1) / speed * mul * 10) / 10;
+// burn / poison strength rides the hit it was authored with
+const scaleSp = (list, k) => list.map((s) => ((s.type === 'burn' || s.type === 'poison') ? { ...s, dps: Math.max(1, Math.round(s.dps * k)) } : { ...s }));
+const RAWW = {};
+const W = (id, style, tier, rarity, minLevel, dmg, speed, reach, crit, element, trail, specials, name, desc, source) => (RAWW[id] = {
+  id, style, tier, rarity, minLevel, dmg, authDmg: dmg, speed, reach, crit, element, trail,
   special: specials[0] || null, specials, dps: Math.round(dmg * speed * 10) / 10,
   name, desc, source, twoHanded: style !== 'blade' && style !== 'spear',
   shield: style === 'blade' || style === 'spear' ? SHIELD_OF[id] || 'round' : null,
 });
+// a new named weapon that wears an existing model in another colour: A(id, model, level, tint, {element, trail, specials}, name, desc, source)
+const A = (id, model, level, tint, o, name, desc, source) => {
+  const M = RAWW[model];
+  const r = (RAWW[id] = { ...M, id, base: model, tint, minLevel: level, ...o, name, desc, source });
+  r.specials = o.specials || M.specials; r.special = r.specials[0] || null; r.shield = M.shield === 'shell' || M.shield === 'crescent' ? 'round' : M.shield; LADDER[id] = level;
+  return r;
+};
+const finalizeWeapon = (w) => {
+  const L = LADDER[w.id] ?? w.minLevel, sig = SIGNATURE[w.rarity] || 1;
+  const dmg = weaponDmg(L, w.style, w.speed, sig);
+  const out = { ...w, origin: w.rarity, rarity: 'common', grade: 0, baseId: w.id, minLevel: L, ilvl: L, tier: tierOf(L), dmg, dps: Math.round(dmg * w.speed * 10) / 10,
+    specials: scaleSp(w.specials, dmg / w.authDmg), };
+  out.special = out.specials[0] || null; out.cleave = cleaveFor(out);
+  return out;
+};
 export const WEAPONS = Object.fromEntries([
   // V sets out with the two-handed spear; Philon hands her his sword (village_blade, with her shield) on the Road of the Dead Heroes
   W('village_spear', 'polearm', 1, 'common', 1, 12.5, .88, 3.4, .05, null, ['#eef2f6', '#a8702e'], [],
@@ -223,58 +260,220 @@ export const WEAPONS = Object.fromEntries([
     { he: 'ניבי הדרקון השחור', en: 'Black Dragon Fangs' },
     { he: 'שתי חרבות שחורות שחושלו משיני הדרקון השחור, משוננות כמו לסת, ואש אדומה בוערת בתוכן. הן שורפות את מה שהן פוגעות בו ומחזירות לך חיים.', en: "Two black swords forged from the black dragon's teeth, serrated like a jaw, with red fire burning inside. They burn what they strike and give you back life." },
     { he: 'אוצר הדרקון השחור', en: "The black dragon's hoard" }),
-].map((w) => [w.id, { ...w, cleave: cleaveFor(w) }]));
+
+  // ---- round 28: the later ladder (levels 24..95). Same hands-on models in other metals and colours (A = an existing pattern, retinted)
+  // blades
+  A('argo_blade', 'athena_xiphos', 30, '#3aa6a0', { element: 'frost', trail: ['#c8fff4', '#2a8aa0'], specials: [S.chill(.3, .35, 2.5)] },
+    { he: 'חרב הארגו', en: 'Blade of the Argo' },
+    { he: 'חרב שחושלה מברזל הקרקס של ספינת הארגו, ירוקה מרוב מלח. היא מאטה את מי שהיא נוגעת בו כמו גאות.', en: 'Forged from the iron keel-plates of the Argo, green with salt. It slows what it touches like a tide.' },
+    { he: 'האי של הארגונאוטים', en: 'The Isle of the Argonauts' }),
+  A('theseus_blade', 'perseus_harpe', 44, '#c8a060', { element: null, trail: ['#fff0c8', '#a8702e'], specials: [S.execute(.3, 2.2)] },
+    { he: 'חרבו של תזאוס', en: "Theseus' Blade" },
+    { he: 'החרב שהונחה מתחת לסלע של אביו, וכל ילד באתונה מכיר אותה. היא מסיימת את מה שכבר נפצע.', en: "The sword left under the stone by his father; every child in Athens knows it. It finishes what is already wounded." },
+    { he: 'המצודה של אתונה העתיקה', en: 'The citadel of old Athens' }),
+  A('orichalcum_blade', 'athena_xiphos', 60, '#e87a3a', { element: 'fire', trail: ['#ffe0a0', '#ff5a1a'], specials: [S.burn(.3, 5, 3), S.mana(4)] },
+    { he: 'חרב האוריכלקום', en: 'Orichalcum Blade' },
+    { he: 'מתכת אדומה וזוהרת מאטלנטיס שטבעה. הלהב חם ביד, ושום מגן ארד לא עומד בפניו.', en: 'The red, glowing metal of drowned Atlantis. The edge is warm in the hand and no bronze shield stands before it.' },
+    { he: 'מקדש הים העמוק', en: 'The deep-sea temple' }),
+  A('titan_edge', 'perseus_harpe', 80, '#7a4ad8', { element: 'shadow', trail: ['#e6d2ff', '#4a2a8a'], specials: [S.lifesteal(.05), S.crit(2.4)] },
+    { he: 'להב הטיטאן', en: 'Titan Edge' },
+    { he: 'מגל של הטיטאנים הכלואים בטרטרוס, סגול כמו חצות. הוא שותה חיים וחותך עמוק.', en: 'A sickle of the Titans bound in Tartarus, violet as midnight. It drinks life and cuts deep.' },
+    { he: 'שערי הטרטרוס', en: 'The gates of Tartarus' }),
+  // spears (with a shield)
+  A('xyston_spear', 'hoplite_dory', 34, '#a8302a', { element: null, trail: ['#ffe8e0', '#a8302a'], specials: [S.stagger(.25, .5)] },
+    { he: 'קסיסטון ספרטני', en: 'Spartan Xyston' },
+    { he: 'חנית הפרשים הספרטנית, ארוכה, אדומה בקצה, ועם אספיס ביד השנייה. מי שנדקר ממנה מסתחרר.', en: 'The Spartan cavalry spear, long and red at the tip, with an aspis on the other arm. Whoever is struck by it reels.' },
+    { he: 'מחנה ספרטה', en: 'The camp at Sparta' }),
+  A('pelias_spear', 'poseidon_trident', 50, '#e8c040', { element: 'holy', trail: ['#fff8d0', '#e8b840'], specials: [S.execute(.25, 1.9)] },
+    { he: 'חנית הפליון', en: 'Spear of Mount Pelion' },
+    { he: 'עץ אפר מהר פליון, החנית שהקנטאור כירון נתן לאכילס. מתחת לזהב עוד מרגישים את הכבוד שלה.', en: 'Ash wood from Mount Pelion, the spear the centaur Chiron gave Achilles. Beneath the gold you can still feel its honour.' },
+    { he: 'המערה של כירון', en: "Chiron's cave" }),
+  A('athena_lance', 'hoplite_dory', 70, '#e0e8f8', { element: 'holy', trail: ['#ffffff', '#9fd0ff'], specials: [S.mana(5), S.stagger(.2, .5)] },
+    { he: 'רומח אתנה', en: "Athena's Lance" },
+    { he: 'חנית של כסף ואור, שהאלה מניחה בידי מי שמנצח בלי לשנוא. המחשבה חדה כמו הקצה.', en: 'A spear of silver and light, which the goddess places in the hands of those who win without hatred. The mind is as sharp as the point.' },
+    { he: 'מקדש אתנה על האולימפוס', en: "Athena's temple on Olympus" }),
+  A('storm_dory', 'poseidon_trident', 90, '#ffe866', { element: 'lightning', trail: ['#fffbd8', '#5ab0ff'], specials: [S.chain(.3, 3, 6, .6)] },
+    { he: 'חנית הסערה', en: 'Stormspear' },
+    { he: 'חנית מארד שחור שברק קופץ ממנה לכל מה שבקרבת מקום. את שומעת את הרעם לפני המכה.', en: 'A spear of black bronze from which lightning leaps to everything nearby. You hear the thunder before the blow.' },
+    { he: 'לב הסערה', en: 'The heart of the storm' }),
+  // two-handed
+  A('giant_maul', 'cyclops_maul', 40, '#8a8f98', { element: null, trail: ['#e8e8f0', '#6a6f78'], specials: [S.stagger(.4, .8)] },
+    { he: 'פטיש הענק', en: "Giant's Maul" },
+    { he: 'גוש הרים שנקשר לגזע אורן שלם. הקרקע רועדת בכל נפילה שלו, והאויבים נופלים איתה.', en: 'A lump of mountain lashed to a whole pine. The ground shakes with every fall of it, and foes fall with it.' },
+    { he: 'עמק הענקים', en: 'The valley of the giants' }),
+  A('gigantes_axe', 'asterion_axe', 55, '#4a8a5a', { element: 'poison', trail: ['#c6ffb0', '#2f6a3a'], specials: [S.poison(.3, 6, 4, 3), S.crit(2.4)] },
+    { he: 'גרזן הגיגנטים', en: 'Axe of the Gigantes' },
+    { he: 'גרזן של בני האדמה שנלחמו באלים. הלהב ירוק מרעל שהם ירקו אל הדם שנשפך.', en: 'The axe of the earth-born who fought the gods. The blade is green with venom they spat into spilled blood.' },
+    { he: 'שדה הפלגרא', en: 'The Phlegraean Fields' }),
+  A('ouranos_blade', 'ares_warbringer', 75, '#6ab0ff', { element: 'frost', trail: ['#e8f6ff', '#3a7ad8'], specials: [S.chill(.35, .4, 2.5), S.crit(2.4)] },
+    { he: 'חרבו של אורנוס', en: "Blade of Ouranos" },
+    { he: 'חרב של שמיים קפואים, כחולה ושקופה כמו אוויר גבוה. בכל מכה אוזל הדם מהפנים של האויב.', en: 'A sword of frozen sky, blue and clear as high air. With each blow the colour drains from the foe.' },
+    { he: 'ראש הרקיע', en: 'The roof of the sky' }),
+  A('tartarus_cleaver', 'hades_axe', 95, '#ff3a3a', { element: 'fire', trail: ['#ffd0a0', '#ff2a1a'], specials: [S.burn(.4, 14, 3), S.lifesteal(.07)] },
+    { he: 'גרזן הטרטרוס', en: 'Cleaver of Tartarus' },
+    { he: 'גרזן מתחת לאדמה הלוהטת, אדום מגחלים שלא כבו אלפי שנה. כל נפש שהוא קוצר מחממת אותך.', en: 'An axe from the burning deep, red with embers unquenched for ten thousand years. Every soul it reaps warms you.' },
+    { he: 'הבור של הטרטרוס', en: 'The pit of Tartarus' }),
+  // polearms
+  A('chimera_glaive', 'kronos_scythe', 52, '#c85a2a', { element: 'fire', trail: ['#ffe0a0', '#d8501a'], specials: [S.burn(.35, 8, 3), S.execute(.25, 2)] },
+    { he: 'חרב־המוט של הכימרה', en: 'Chimera Glaive' },
+    { he: 'מוט ארוך שבקצהו להב מעוקל מניבי הכימרה. הלהב אדום כמו נשימתה והוא מצית מה שהוא פוצע.', en: "A long shaft ending in a curved blade from the Chimera's fangs. The edge is red as her breath and sets alight what it wounds." },
+    { he: 'ההר של ליקיה', en: 'The mountain of Lycia' }),
+  A('typhon_halberd', 'keraunos', 72, '#7aff9a', { element: 'poison', trail: ['#e0ffd0', '#2a8a4a'], specials: [S.poison(.35, 7, 4, 4)] },
+    { he: 'הלברד טיפון', en: "Typhon's Halberd" },
+    { he: 'רומח ארוך שקצהו קרן של הענק שעוד ישן מתחת להר אטנה. ארס ירוק שוקק בעורקיו.', en: 'A long polearm tipped by a horn of the giant who still sleeps under Etna. Green venom stirs in its veins.' },
+    { he: 'המערה של טיפון', en: "Typhon's cave" }),
+  A('ophion_pike', 'village_spear', 88, '#9a5ad8', { element: 'shadow', trail: ['#e6d2ff', '#4a2a8a'], specials: [S.lifesteal(.05), S.execute(.25, 2)] },
+    { he: 'רומח אופיון', en: 'Pike of Ophion' },
+    { he: 'מוט שחור שנגזר מקרן הנחש הקדמון. מי שהוא פוגע בו שוכח לנשום.', en: 'A black shaft cut from the horn of the primeval serpent. Whoever it strikes forgets to breathe.' },
+    { he: 'היער שמתחת לעולם', en: 'The forest under the world' }),
+  // dual
+  A('harpy_talons', 'hermes_blades', 33, '#8a5ad8', { element: null, trail: ['#f0e0ff', '#8a5ad8'], specials: [S.crit(2.2)] },
+    { he: 'טפרי ההרפיה', en: 'Harpy Talons' },
+    { he: 'שני פגיונות מעוקלים מטפרי הרפיות ענקיות. קלים כמו נוצה, חדים כמו שמועה.', en: 'Two curved daggers from the talons of the great harpies. Light as a feather, sharp as a rumour.' },
+    { he: 'צוקי ההרפיות', en: 'The cliffs of the harpies' }),
+  A('moirai_shears', 'medusa_fangs', 46, '#d8d8e8', { element: 'shadow', trail: ['#f0f0ff', '#6a6a88'], specials: [S.execute(.3, 2), S.lifesteal(.04)] },
+    { he: 'מספריים של המוירות', en: 'Shears of the Moirai' },
+    { he: 'המספריים שחותכים את חוט החיים, לשתי להבים. מי שהחוט שלו כבר דק במיוחד נחתך מיד.', en: 'The shears that cut the thread of life, as two blades. Anyone whose thread is already thin is cut at once.' },
+    { he: 'מערת המוירות', en: 'The cave of the Moirai' }),
+  A('nyx_daggers', 'erinyes_sickles', 76, '#5a4a8a', { element: 'shadow', trail: ['#d6b8ff', '#2a1a4a'], specials: [S.lifesteal(.05), S.crit(2.3)] },
+    { he: 'פגיוני ניקס', en: 'Daggers of Nyx' },
+    { he: 'שני להבים שחורים כמו לילה בלי ירח. אין להם צל, כי הם עצמם הצל.', en: 'Two blades black as a moonless night. They cast no shadow, because they are the shadow.' },
+    { he: 'ארמון הלילה', en: 'The palace of Night' }),
+  A('chaos_twins', 'sun_and_moon', 92, '#ff5ad8', { element: 'holy', trail: ['#fff0f8', '#d84ad8'], specials: [S.burn(.3, 8, 3), S.chill(.3, .4, 2)] },
+    { he: 'תאומי הכאוס', en: 'Twins of Chaos' },
+    { he: 'שתי חרבות מהריק שלפני העולם: אחת בוערת, אחת קופאת, ושתיהן לא יציבות.', en: 'Two swords from the void before the world: one burns, one freezes, and neither is steady.' },
+    { he: 'הריק שלפני הכל', en: 'The void before everything' }),
+].map((w) => [w.id, finalizeWeapon(w)]));
 WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
 WEAPONS.dragon_fangs.gift = true; WEAPONS.dragon_fangs.set = 'dragon'; // never on a trader's table: the set is a reward (see GEAR.dragon_plate)
-export const WEAPON_ORDER = Object.keys(WEAPONS);
 
-// ---- forged weapons: the familiar patterns, found out in the world at any strength
-// A monster may drop a weapon made at its own level: one of the plain patterns below, in one of six qualities.
-// It isn't locked to V's level: a rusty kopis from a hill wolf is weak, a masterwork maul from an elite cyclops is
-// strong, and either can be swung the moment it's picked up. The id carries everything (f~pattern~level~quality~salt),
-// so a save needs nothing new and the weapon rebuilds itself on load.
-export const QUALITY = [
-  { mul: .74, rarity: 'common', he: ['חלוד', 'חלודה', 'חלודים'], en: 'Rusty' },
-  { mul: .88, rarity: 'common', he: ['פשוט', 'פשוטה', 'פשוטים'], en: 'Plain' },
-  { mul: 1, rarity: 'common', he: ['מושחז', 'מושחזת', 'מושחזים'], en: 'Honed' },
-  { mul: 1.13, rarity: 'rare', he: ['משובח', 'משובחת', 'משובחים'], en: 'Fine' },
-  { mul: 1.27, rarity: 'epic', he: ['של אמן', 'של אמן', 'של אמן'], en: 'Masterwork' },
-  { mul: 1.42, rarity: 'legendary', he: ['של גיבורים', 'של גיבורים', 'של גיבורים'], en: 'Heroic' },
-];
-// pattern -> Hebrew gender of its name (0 masculine, 1 feminine, 2 plural) for the quality word
-const FORGE = { bronze_kopis: 0, olive_club: 1, hoplite_dory: 1, harbor_daggers: 2, minoan_labrys: 0, cyclops_maul: 0, amazon_sagaris: 2 };
-// patterns that are only ever given, at V's level, never dropped. Both come masterwork (quality 4, x1.27): the scythe
-// is then about 10-15% over Philon's sword carried to the same level (a hit with its crits and executions 13.5 vs 11.8,
-// a second of swinging 13 vs 11.8, a skill 12.4 vs 11, all times 1.046^(level-1)), and the trident a step past it
-const GIFTS = { keres_scythe: 0, tide_trident: 0 };
+// ---------------------------------------------------------------------------------------------
+// Round 28 (Roy): THREE GRADES for everything. Normal is the base id; Epic is `base^e`; Legendary is `base^l`. A graded
+// variant is built from its base (damage x GRADES[g].mul, an extra special or two, a brighter trail, the base's own model
+// with a glow) and registered in WEAPONS / GEAR (not enumerable: loops over the tables still see only the base items).
+// Forged weapons: `f~pattern~level~digit~salt`, digit 0 / 3 / 5 = grade 0 / 1 / 2 (old saves wrote quality 0..5: 0-2 -> normal,
+// 3-4 -> epic, 5 -> legendary, and a new id uses the same digits, so nothing ambiguous and nothing to migrate).
+// ---------------------------------------------------------------------------------------------
+export const GRADE_SUFFIX = ['', '^e', '^l'];
+const GRADE_DIGIT = [0, 3, 5], DIGIT_GRADE = [0, 0, 0, 1, 1, 2];
 export const isForged = (id) => typeof id === 'string' && id.startsWith('f~');
-export function forgedWeapon(id) {
-  if (WEAPONS[id]) return WEAPONS[id];
-  if (!isForged(id)) return null;
-  const [, base, lv, qq] = id.split('~'), B = WEAPONS[base], Q = QUALITY[+qq], lvl = Math.max(1, Math.min(32, +lv || 1));
-  if (!B || !Q || !(base in FORGE || base in GIFTS)) return null;
-  // the pattern's damage carried to this level (dps grows about 4.6% a level, like the tiers above), times quality
-  const dmg = Math.max(3, Math.round(B.dmg * Math.pow(1.046, lvl - B.minLevel) * Q.mul * 10) / 10);
-  const specials = +qq >= 3 ? B.specials : [];
-  const w = {
-    ...B, id, base, forged: true, quality: +qq, ilvl: lvl, minLevel: 1, rarity: Q.rarity, tier: Math.min(5, 1 + Math.floor((lvl - 1) / 5)),
-    dmg, dps: Math.round(dmg * B.speed * 10) / 10, crit: +(B.crit + (+qq >= 4 ? .03 : 0)).toFixed(2),
-    specials, special: specials[0] || null,
-    name: base in GIFTS ? B.name : { he: `${B.name.he} ${Q.he[FORGE[base]]}`, en: `${Q.en} ${B.name.en}` },
-    source: base in GIFTS ? B.source : { he: `נמצא בשטח, נשק של רמה ${lvl}`, en: `Found in the wild, a level ${lvl} weapon` },
-  };
+export const gradeOf = (id) => {
+  if (typeof id !== 'string') return 0;
+  if (id.startsWith('f~')) return DIGIT_GRADE[+id.split('~')[3]] ?? 0;
+  return id.endsWith('^e') ? 1 : id.endsWith('^l') ? 2 : 0;
+};
+// the grade-0 form of an item: the base id of a named item, the same pattern/level/salt of a forged one
+export const baseOf = (id) => (typeof id !== 'string' ? id : id.startsWith('f~') ? withGradeId(id, 0) : id.replace(/\^[el]$/, ''));
+export function withGrade(id, g) {
+  g = Math.max(0, Math.min(2, g | 0));
+  if (typeof id !== 'string') return id;
+  let out;
+  if (id.startsWith('f~')) { const p = id.split('~'); p[3] = String(GRADE_DIGIT[g]); out = p.join('~'); }
+  else out = baseOf(id) + GRADE_SUFFIX[g];
+  itemOf(out); // (register it: give() and the Hero constructor only know ids already in the tables)
+  return out;
+}
+// the same ITEM whatever its grade (what 3 copies must share to fuse): the base id, or pattern + level for a forged one (salt dropped)
+export const itemKey = (id) => (isForged(id) ? id.split('~').slice(1, 3).join('~') : baseOf(id));
+export const itemLevel = (d) => (d ? d.ilvl || d.minLevel || 1 : 1);
+export function itemOf(id) {
+  if (typeof id !== 'string') return null;
+  return forgedWeapon(id) || GEAR[id] || (/\^[el]$/.test(id) && GEAR[baseOf(id)] ? gearVariant(GEAR[baseOf(id)], gradeOf(id)) : null) || null;
+}
+
+// ---- hebrew grade words follow the noun and its gender (0 masc, 1 fem, 2 plural)
+const HE_GRADE = [null, ['מעולה', 'מעולה', 'מעולים'], ['גיבורי', 'גיבורית', 'גיבוריים']];
+const heGender = (he) => (/^(כנפי|סנדלי|מגפי|מגני|פגיונ|חרבות|גרזיני|להבי|ניבי|טפרי|תאומי|מספריים|זוג)/.test(he) ? 2 : /^(קסדה|קסדת|חנית|אלת|הארפה|פלטה|חרב\b|חרבו|חרב־|כובע?ת|שמלת)/.test(he) ? 1 : 0);
+const gradeName = (name, g, gender = heGender(name.he)) => (g ? { he: `${name.he} ${HE_GRADE[g][gender]}`, en: `${GRADES[g].en} ${name.en}` } : name);
+const mixHex = (a, b, k) => { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); const f = (s) => Math.round((x >> s & 255) * (1 - k) + (y >> s & 255) * k); return '#' + ((1 << 24) | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1); };
+
+// ---- the extra specials of the higher grades: first the element's own, then what suits the style
+const EL_EXTRA = { fire: 'burn', frost: 'chill', lightning: 'chain', poison: 'poison', shadow: 'lifesteal', holy: 'mana' };
+const STYLE_EXTRA = { blade: ['crit', 'stagger', 'execute'], spear: ['stagger', 'chill', 'execute'], twohand: ['stagger', 'execute', 'crit'], polearm: ['execute', 'chain', 'stagger'], dual: ['crit', 'poison', 'burn'] };
+function mkSpecial(type, w) {
+  const d = w.dmg * w.speed;
+  switch (type) {
+    case 'burn': return S.burn(.3, Math.max(2, Math.round(d * .28)), 3);
+    case 'chill': return S.chill(.3, .35, 2.5);
+    case 'chain': return S.chain(.3, 3, 5, .5);
+    case 'poison': return S.poison(.3, Math.max(2, Math.round(d * .25)), 4, 3);
+    case 'lifesteal': return S.lifesteal(.05);
+    case 'stagger': return S.stagger(.25, .5);
+    case 'crit': return S.crit(2.2);
+    case 'execute': return S.execute(.25, 1.8);
+    case 'mana': return S.mana(3 + Math.floor(itemLevel(w) / 15));
+  }
+  return null;
+}
+function extraSpecials(w, have, n) {
+  const got = new Set(have.map((s) => s.type)), out = [];
+  for (const t of [EL_EXTRA[w.element], ...(STYLE_EXTRA[w.style] || []), 'lifesteal', 'stagger', 'crit']) {
+    if (out.length >= n) break;
+    if (t && !got.has(t)) { out.push(mkSpecial(t, w)); got.add(t); }
+  }
+  return out;
+}
+// the trail of a higher grade: brighter, with the element's glow (epic) or gold (legendary)
+const gradeTrail = (w, g) => (g === 1 ? [mixHex(w.trail[0], '#ffffff', .25), w.element ? ELEMENTS[w.element].color : mixHex(w.trail[1], '#b46cff', .5)]
+  : [mixHex(w.trail[0], '#ffffff', .5), w.element ? mixHex(ELEMENTS[w.element].color, '#ffd24a', .35) : '#ffb22e']);
+function weaponVariant(B, g) {
+  const G = GRADES[g], id = B.id + GRADE_SUFFIX[g];
+  const dmg = Math.round(B.dmg * G.mul * 10) / 10;
+  const w0 = { ...B, dmg };
+  const specials = [...scaleSp(B.specials, G.mul), ...extraSpecials(w0, B.specials, G.specials)];
+  const w = { ...w0, id, base: B.base || B.id, grade: g, rarity: G.rarity, name: gradeName(B.name, g), trail: gradeTrail(B, g), dps: Math.round(dmg * B.speed * 10) / 10, specials, special: specials[0] || null };
   w.cleave = cleaveFor(w);
-  WEAPONS[id] = w;
+  Object.defineProperty(WEAPONS, id, { value: w, enumerable: false, configurable: true, writable: true });
   return w;
 }
-// a weapon for a monster of level lvl: stronger monsters drop better patterns, and luck (plus an elite) the quality
-export function rollWeapon(lvl, rnd = Math.random, elite = false) {
+for (const id of Object.keys(WEAPONS)) for (const g of [1, 2]) weaponVariant(WEAPONS[id], g);
+export const WEAPON_ORDER = Object.keys(WEAPONS);
+
+// ---- forged weapons: the familiar patterns, found out in the world at any level 1..100
+// A monster may drop a weapon made at its own level: one of the plain patterns below. Normal grade by chance; Epic and Legendary
+// only when the caller asks for them (rollWeapon's opts.grade: bosses and quests). The id carries everything
+// (f~pattern~level~digit~salt), so a save needs nothing new and the weapon rebuilds itself on load.
+// QUALITY is the old name of the grade table (kept so older call sites read QUALITY[w.quality].mul): w.quality is the grade now.
+export const QUALITY = GRADES.map((G, i) => ({ mul: G.mul, rarity: G.rarity, he: HE_GRADE[i] || ['', '', ''], en: G.en }));
+// pattern -> Hebrew gender of its name (0 masculine, 1 feminine, 2 plural)
+const FORGE = { bronze_kopis: 0, olive_club: 1, hoplite_dory: 1, harbor_daggers: 2, minoan_labrys: 0, cyclops_maul: 0, amazon_sagaris: 2, village_spear: 1 };
+// patterns that are only ever given, at V's level, never dropped. They come Epic (digit 3): the scythe and the trident are
+// worth a little over Philon's sword carried to the same level (x1.4 Epic, less the GIFT_MUL below)
+const GIFTS = { keres_scythe: 0, tide_trident: 0 };
+const GIFT_MUL = .88;
+export function forgedWeapon(id) {
+  if (typeof id !== 'string') return null;
+  if (WEAPONS[id]) return WEAPONS[id];
+  if (!isForged(id)) {
+    const m = /^(.+)\^([el])$/.exec(id);
+    return m && WEAPONS[m[1]] ? weaponVariant(WEAPONS[m[1]], m[2] === 'e' ? 1 : 2) : null;
+  }
+  const [, base, lv, qq] = id.split('~'), B = WEAPONS[base], g = DIGIT_GRADE[+qq], lvl = Math.max(1, Math.min(MAX_LEVEL, Math.round(+lv) || 1));
+  if (!B || g == null || !(base in FORGE || base in GIFTS)) return null;
+  const G = GRADES[g], gift = base in GIFTS;
+  const dmg = Math.max(3, weaponDmg(lvl, B.style, B.speed, G.mul * (gift ? GIFT_MUL : 1)));
+  const w0 = { ...B, dmg, ilvl: lvl };
+  const specials = g ? [...scaleSp(B.specials, dmg / B.dmg), ...extraSpecials(w0, B.specials, G.specials)] : [];
+  const w = {
+    ...B, id, base: B.base || base, baseId: withGradeId(id, 0), forged: true, grade: g, quality: g, ilvl: lvl, minLevel: lvl, rarity: G.rarity, tier: tierOf(lvl),
+    dmg, dps: Math.round(dmg * B.speed * 10) / 10, crit: +(B.crit + (g ? .02 * g : 0)).toFixed(2), trail: g ? gradeTrail(B, g) : B.trail,
+    specials, special: specials[0] || null,
+    name: gift ? gradeName(B.name, 0) : gradeName(B.name, g, FORGE[base]),
+    source: gift ? B.source : { he: `נמצא בשטח, נשק של רמה ${lvl}`, en: `Found in the wild, a level ${lvl} weapon` },
+  };
+  w.cleave = cleaveFor(w);
+  Object.defineProperty(WEAPONS, id, { value: w, enumerable: false, configurable: true, writable: true });
+  return w;
+}
+const withGradeId = (id, g) => { const p = id.split('~'); p[3] = String(GRADE_DIGIT[g]); return p.join('~'); };
+// a weapon for a monster of level lvl: stronger monsters drop better patterns. Normal grade unless opts.grade (0|1|2) says otherwise
+// (the DROPS rules: Epic / Legendary only from bosses and quests). elite nudges the level up by one.
+export function rollWeapon(lvl, rnd = Math.random, elite = false, opts = {}) {
   const pool = Object.keys(FORGE).filter((b) => WEAPONS[b].minLevel <= lvl + 2);
   const base = pool[Math.floor(rnd() * pool.length)];
-  const r = rnd() + (elite ? .35 : 0);
-  const q = r < .22 ? 0 : r < .52 ? 1 : r < .8 ? 2 : r < .94 ? 3 : r < 1.06 ? 4 : 5;
-  const at = Math.max(1, Math.round(lvl + (rnd() - .5) * 2));
-  const id = `f~${base}~${at}~${q}~${Math.floor(rnd() * 1e4).toString(36)}`;
+  const g = Math.max(0, Math.min(2, opts.grade | 0));
+  const at = Math.max(1, Math.min(MAX_LEVEL, Math.round(lvl + (elite ? 1 : 0) + (rnd() - .5) * 2)));
+  const id = `f~${base}~${at}~${GRADE_DIGIT[g]}~${Math.floor(rnd() * 1e4).toString(36)}`;
   forgedWeapon(id);
   return id;
 }
@@ -492,7 +691,7 @@ export const ULTS = ['oath', 'rise', 'zeus'];
 // (Thunder at 22 hits about 2.3x what it did, Dash at 3 barely moves). Ultimates keep their own numbers.
 for (const s of Object.values(SKILLS)) {
   if (s.ult) continue;
-  const k = 1 + ((s.unlock || 1) - 1) * .06; s.tier = k; s.grade = gradeOf(s.unlock || 1);
+  const k = 1 + ((s.unlock || 1) - 1) * .06; s.tier = k; s.grade = skillTier(s.unlock || 1);
   for (const f of ['power', 'wavePower', 'burn', 'poison']) if (s[f]) s[f] = +(s[f] * k).toFixed(3);
 }
 // skills the story hands over as gifts (a god, a priestess, Hades): never sold in any shop
@@ -505,7 +704,80 @@ export const SKILL_ORDER = Object.keys(SKILLS);
 //   power: fraction added to damage power   crit: crit chance added   mpRegen / hpRegen: points per second
 //   exp: fraction more experience   lifesteal: fraction of damage dealt healed   speed: fraction added to move speed
 // ---------------------------------------------------------------------------------------------
-const GR = (id, slot, rarity, minLevel, bonus, color, name, desc, source) => ({ id, slot, rarity, minLevel, bonus, color, name, desc, source });
+
+// ---------------------------------------------------------------------------------------------
+// Round 28 (Roy): gear on the 1..100 ladder, three grades. The numbers authored in GR() above only say WHICH stats a piece has
+// (its flavour); how much comes from the piece's item level, its slot and its grade (GEAR_BAL below). Full on-level Normal set:
+// about +25% effective survivability (guard and HP) at any level, Legendary about +80% (see tests/items_check.mjs).
+// ---------------------------------------------------------------------------------------------
+const GLEVEL = { achilles_helm: 28 }; // authored levels that moved (everything else keeps its round 1-27 level)
+const maxHpAt = (L) => 100 + (L - 1) * 18, maxMpAt = (L) => 50 + (L - 1) * 6; // (rpg.js statsFor)
+export const GEAR_BAL = {
+  guardSet: (L) => .023 + .0006 * L, // guard a whole on-level Normal set adds (statsFor guard caps at .45, Hero.stats at .6)
+  hpShare: (L) => .09 + .07 * Math.max(0, 1 - L / 40), // HP a whole on-level Normal set adds, as a share of statsFor maxHp (more at the start, where 100 HP is little)
+  slotGuard: { head: .22, body: .36, feet: .14, shield: .22, back: .06, neck: 0 },
+  slotHp: { head: .2, body: .3, feet: .14, shield: .2, neck: .16, back: 0 },
+  hpGrade: [1, 1.12, 1.6], // extra HP a higher grade carries on top of GRADES[g].stats (survivability, the whole point of the armour)
+  signature: { common: 1, rare: 1.03, epic: 1.08, legendary: 1.15 }, // a named piece that used to be rarer is a little better than a plain one of its level
+};
+// per-stat value of a typical piece at item level L (x authored/typical for that stat)
+const KEYS = {
+  power: [.06, (L) => .03 + .0011 * L], crit: [.03, (L) => .02 + .0005 * L], mp: [30, (L) => .12 * maxMpAt(L)],
+  mpRegen: [.6, (L) => .5 + .035 * L], hpRegen: [1, (L) => Math.max(.6, .003 * maxHpAt(L))], exp: [.15, (L) => .1 + .002 * L],
+  lifesteal: [.04, (L) => .02 + .0006 * L], speed: [.07, (L) => .04 + .0006 * L],
+};
+const AFFIX = {
+  head: ['mpRegen', 'crit', 'power'], neck: ['hpRegen', 'lifesteal', 'exp', 'power'], body: ['hpRegen', 'power', 'crit'],
+  feet: ['speed', 'hpRegen', 'crit'], back: ['mp', 'hpRegen', 'crit'], shield: ['hpRegen', 'mpRegen', 'power'],
+};
+const r3 = (v) => Math.round(v * 10000) / 10000;
+function gearBonus(B, g) {
+  const L = B.ilvl, sig = GEAR_BAL.signature[B.origin] || 1, G = GRADES[g], gm = G.stats, a = B.authBonus, out = {}, S = B.slot;
+  for (const [k, v] of Object.entries(a)) {
+    let x;
+    if (k === 'guard') x = GEAR_BAL.guardSet(L) * GEAR_BAL.slotGuard[S] * sig * gm;
+    else if (k === 'hp') x = GEAR_BAL.hpShare(L) * maxHpAt(L) * GEAR_BAL.slotHp[S] * sig * gm * GEAR_BAL.hpGrade[g];
+    else if (k === 'block') x = (.01 + .0008 * L) * sig * gm;
+    else if (k === 'ice') { out.ice = v; continue; }
+    else if (KEYS[k]) x = KEYS[k][1](L) * (v / KEYS[k][0]) * sig * gm;
+    else x = v * gm;
+    out[k] = k === 'hp' || k === 'mp' ? Math.round(x) : r3(x);
+  }
+  if (out.guard != null && !out.guard) delete out.guard;
+  const affixes = [];
+  if (g) {
+    const list = [...(AFFIX[S] || AFFIX.head), 'hpRegen', 'mpRegen', 'power', 'crit', 'lifesteal', 'speed', 'exp'], h = [...B.id].reduce((n, c) => n + c.charCodeAt(0), 0);
+    for (let i = 0, n = 0; i < list.length && n < G.specials; i++) {
+      const k = list[(h + i) % list.length];
+      if (k in out) continue;
+      out[k] = k === 'mp' ? Math.round(KEYS.mp[1](L) * .7) : r3(KEYS[k][1](L) * .8 * gm * (k === 'hpRegen' ? 1 : 1));
+      affixes.push(k); n++;
+    }
+  }
+  return { bonus: out, affixes };
+}
+const finalizeGear = (x) => {
+  const L = GLEVEL[x.id] ?? x.minLevel, a = { ...x.bonus };
+  if (x.slot !== 'neck' && x.slot !== 'back') { a.guard ||= 1; a.hp ||= 1; } // (every helmet, cuirass, boot and shield armours and toughens: the value is the formula's, authored numbers only pick the stats)
+  const o = { ...x, origin: x.rarity, rarity: 'common', grade: 0, baseId: x.id, minLevel: L, ilvl: L, authBonus: a };
+  o.bonus = gearBonus(o, 0).bonus; o.affixes = [];
+  return o;
+};
+// an alias: a new piece wearing an existing piece's model in another colour: GA(id, model, level, tint, name, desc)
+const GEAR_SRC = { he: 'שלל מאויבים חזקים ומשימות', en: 'Spoils of mighty foes and quests' };
+const GA = (id, model, level, tint, he, en, dhe, den) => {
+  const M = RAWG[model];
+  return (RAWG[id] = { ...M, id, model, tint, minLevel: level, color: mixHex(M.color, tint, .65), name: { he, en }, desc: { he: dhe, en: den }, source: M.slot === 'back' ? GEAR_SRC : GEAR_SRC });
+};
+function gearVariant(B, g) {
+  const G = GRADES[g], id = B.id + GRADE_SUFFIX[g], { bonus, affixes } = gearBonus(B, g);
+  const x = { ...B, id, grade: g, rarity: G.rarity, name: gradeName(B.name, g), bonus, affixes };
+  Object.defineProperty(GEAR, id, { value: x, enumerable: false, configurable: true, writable: true });
+  return x;
+}
+
+const RAWG = {};
+const GR = (id, slot, rarity, minLevel, bonus, color, name, desc, source) => (RAWG[id] = { id, slot, rarity, minLevel, bonus, color, name, desc, source });
 export const GEAR = Object.fromEntries([
   GR('leather_cap', 'head', 'common', 1, { guard: .02, hp: 10 }, '#7a5634',
     { he: 'כובע עור', en: 'Leather Cap' }, { he: 'כובע עור פשוט עם רצועת ארד. עדיף מכלום.', en: 'A plain leather cap with a bronze band. Better than nothing.' }, { he: 'השוק בכפר', en: 'The village market' }),
@@ -602,11 +874,70 @@ export const GEAR = Object.fromEntries([
     { he: 'מגן הירח והשמש', en: 'Sun-and-Moon Shield' }, { he: 'המגן השחור שלך, עם השמש והסהר מכסף. הוא איתך מההתחלה.', en: 'Your own black shield, with the silver sun and crescent moon. It has been with you from the start.' }, { he: 'שלך', en: 'Your own' }),
   GR('shield_shell', 'shield', 'epic', 12, { guard: .03, block: .035, mp: 25, mpRegen: .4 }, '#f2e4d2',
     { he: 'מגן צדפה', en: 'Scallop Shield' }, { he: 'צדפה ענקית מהארמון שמתחת לגלים. המאנה זורמת אלייך ממנה כמו גאות.', en: 'A giant scallop shell from the palace beneath the waves. Mana flows back to you from it like the tide.' }, { he: 'פוסידון', en: 'Poseidon' }),
-].map((x) => [x.id, x]));
+  // ---- round 28: the later ladder (levels 12..97): new pieces on the existing models, in other colours (GA = retinted model)
+  // helmets
+  GA('gigante_helm', 'thracian_helm', 36, '#5a6a58', 'קסדת הגיגנטים', 'Gigante Helm', 'קסדה כבדה מברזל ירקרק, עם קודקוד מתעקל כמו גל שעומד לשבור. מי שנלחם בענקים לומד לא להתכופף.', 'A heavy helm of greenish iron, its crown curling like a wave about to break. Those who fight giants learn not to duck.'),
+  GA('silver_corinthian', 'corinthian_helm', 44, '#c8c8d0', 'קורינתית כסופה', 'Silvered Corinthian', 'קסדה קורינתית משוחזרת בכסף, וציצה לבנה. היא מבהיקה גם בחושך.', 'A Corinthian helm refined in silver with a white crest. It gleams even in the dark.'),
+  GA('hydra_helm', 'boar_helm', 52, '#3a9a6a', 'קסדת קשקשי ההידרה', 'Hydra-Scale Helm', 'קשקשים ירוקים מצוואר ההידרה, תפורים על עור. מה שנחתך ממנה צומח חזרה, וכך גם הכוח שלך.', "Green scales from the Hydra's neck sewn on leather. What was cut from her grows back, and so does your strength."),
+  GA('ember_helm', 'darkness_helm', 60, '#ff5a2a', 'קסדת הגחלת', 'Ember Helm', 'קסדה שחורה שזוהרת באדום בין התפרים, כמו גחלת שלא כבתה. האויבים מסיטים את המבט.', 'A black helm glowing red between its seams, like an ember that never died. Foes look away.'),
+  GA('titan_crown', 'spartan_helm', 68, '#e8c040', 'כתר הטיטאן', 'Titan Crown', 'כתר זהב עם ציצה של מפקד, שהיה שייך למי שהוביל את הטיטאנים. מי שחובשת אותו לא נסוגה, ואין לה סיבה.', 'A golden crown with a commander\'s crest, once worn by one who led the Titans. Whoever wears it does not retreat, and has no reason to.'),
+  GA('olympian_helm', 'owl_helm', 76, '#ffd878', 'קסדת האולימפי', 'Olympian Helm', 'קסדת זהב ולבן שהאלים חובשים כשהם יורדים בין בני התמותה. הינשוף שעל ציצתה רואה גם את מה שעוד לא קרה.', 'A gold and white helm the gods wear when they come down among mortals. The owl on its crest sees what has not happened yet.'),
+  GA('chimera_helm', 'darkness_helm', 84, '#c8402a', 'קסדת הכימרה', 'Chimera Helm', 'שלושה ראשים חרוטים בקסדה אחת: אריה, עז ונחש. האויבים לא יודעים לאיזה מהם להביט.', 'Three heads cast in one helm: lion, goat and serpent. Foes cannot tell which to watch.'),
+  GA('kronos_helm', 'achilles_helm', 92, '#8a5ad8', 'קסדת קרונוס', 'Helm of Kronos', 'קסדה סגולה שהזמן זורם בה לאט. מי שחובשת אותה מבחינה בכל מכה לפני שהיא באה.', 'A violet helm in which time runs slow. Whoever wears it sees every blow before it lands.'),
+  // amulets
+  GA('amber_amulet', 'sun_amulet', 26, '#e8a838', 'קמע הענבר', 'Amber Amulet', 'חרוז ענבר עתיק שנלכד בו יצור לפני אלפי שנים. החום שלו נשאר במכות שלך.', 'An ancient bead of amber with a creature caught in it ages ago. Its warmth stays in your blows.'),
+  GA('storm_amulet', 'sea_amulet', 33, '#7a6aff', 'קמע הסופה', 'Storm Amulet', 'אבן סגולה וסמיכה כמו ענן לפני סופה. המאנה זורמת אלייך עם כל רעם.', 'A stone violet and dense as a cloud before a storm. Mana rushes to you with every thunderclap.'),
+  GA('titan_eye', 'owl_amulet', 40, '#d89a3a', 'עין הטיטאן', "Titan's Eye", 'עין זהב מחוטבת באבן. היא ראתה את שחר העולם ולומדת איתך מהר יותר.', 'A golden eye cut in stone. It saw the dawn of the world and learns with you, faster.'),
+  GA('styx_amulet', 'serpent_amulet', 47, '#7a4ad8', 'קמע הסטיקס', 'Styx Amulet', 'נחש סגול שעולה ממי הנהר שהאלים נשבעים בו. מה שאת פוצעת נותן לך חיים.', 'A violet serpent rising from the river the gods swear by. What you wound gives you life.'),
+  GA('argent_fleece', 'fleece_amulet', 54, '#e0e0f0', 'קמע הגיזה הכסופה', 'Argent Fleece Amulet', 'גיזה כסופה מאיל שהאלים אוהבים. הגוף מתרפא גם כשהקרב מתעצם.', 'Silver fleece from a ram the gods love. The body mends even as the battle swells.'),
+  GA('flame_amulet', 'sun_amulet', 68, '#ff4a2a', 'קמע הלהבה', 'Flame Amulet', 'שמש אדומה כמו עין הדרקון בקטן. המכות שלך שורפות יותר.', "A red sun, like a dragon's eye in miniature. Your blows burn hotter."),
+  GA('wave_amulet', 'sea_amulet', 76, '#2affd8', 'קמע הגל הגדול', 'Great Wave Amulet', 'אבן בצבע המים הירוקים והעמוקים. המאנה חוזרת אלייך כמו גל שלא נגמר.', 'A stone the colour of deep green water. Mana returns to you like a wave that never ends.'),
+  GA('moirai_amulet', 'owl_amulet', 84, '#f0e8ff', 'קמע המוירות', 'Moirai Amulet', 'חוט הגורל קשור סביב עין לבנה. מי שנושאת אותו לומדת מכל קרב כאילו כבר ראתה אותו.', 'The thread of fate knotted around a white eye. Its bearer learns from every fight as if she had seen it before.'),
+  GA('star_amulet', 'fleece_amulet', 92, '#9ad8ff', 'קמע הכוכב', 'Star Amulet', 'רסיס מכוכב שנפל, קר וחם גם יחד. הגוף מתרפא כמו אחרי לילה שלם.', 'A shard of a fallen star, cold and warm at once. The body mends as after a full night.'),
+  // body armour
+  GA('quilted_cuirass', 'linen_cuirass', 18, '#a8c8e8', 'שריון פשתן מרופד', 'Quilted Linen Cuirass', 'שכבות פשתן עבות, תפורות כמו שמיכה, עם צלעות ברזל מאחור. קל ויעיל.', 'Thick linen layers stitched like a quilt, with iron ribs sewn behind. Light and effective.'),
+  GA('steel_cuirass', 'muscle_cuirass', 30, '#b8b8c0', 'שריון שרירים מפלדה', 'Steel Muscle Cuirass', 'פלדה מהוקצעת במקום ארד. אותה צורה, אבל חצים כבר אפילו לא משריטים אותו.', 'Polished steel in place of bronze. The same shape, but arrows no longer even scratch it.'),
+  GA('hydra_corslet', 'scale_cuirass', 37, '#6a5ad8', 'שריון קשקשי ההידרה', 'Hydra-Scale Corslet', 'קשקשים סגולים־כחולים מצוואר הידרה, שההחלמה בהם לא נגמרת.', "Violet-blue scales from a hydra's neck, whose healing never ends."),
+  GA('chimera_pelt', 'nemean_pelt', 44, '#6a6a78', 'עור הכימרה', 'Chimera Pelt', 'עור אפור ומעורב: שערות אריה, צמר עז וקשקשי נחש. אף אחד לא ידע איך לחתוך אותו.', "A grey mixed hide: a lion's hair, a goat's wool and serpent scales. No one ever knew how to cut it."),
+  GA('gigante_cuirass', 'muscle_cuirass', 51, '#8a5a3a', 'שריון הגיגנטים', 'Gigante Cuirass', 'ארד כהה ועבה, חזית של בני האדמה. כבד מכדי לחשוב עליו.', 'Dark thick bronze, the breastplate of the earth-born. Too heavy to think about.'),
+  GA('typhon_corslet', 'scale_cuirass', 68, '#d83a3a', 'שריון קשקשי טיפון', 'Typhon Corslet', 'קשקשים אדומים מראשי הנחשים של טיפון. הם עוד זוכרים איך להתרפא.', 'Red scales from the serpent heads of Typhon. They still remember how to heal.'),
+  GA('titan_cuirass', 'muscle_cuirass', 76, '#e8c040', 'שריון הטיטאן', 'Titan Cuirass', 'זהב כבד בצורת חזה של אל. קשה לנוע בו וקל להרגיש בו בטוחה.', "Heavy gold in the shape of a god's chest. Hard to move in, easy to feel safe in."),
+  GA('olympian_pelt', 'nemean_pelt', 84, '#f0e0b0', 'עור האריה האולימפי', 'Olympian Lion Pelt', 'אריה לבן מהר האלים, עורו רך כחלב ועמיד כשמיים.', 'A white lion from the mountain of the gods, its hide soft as milk and tough as the sky.'),
+  GA('nyx_plate', 'dragon_plate', 92, '#5a4a8a', 'שריון הלילה', 'Plate of Night', 'לוחות סגולים־שחורים כשמי לילה בלי כוכבים. בין התפרים עוד בוערת אש.', 'Violet-black plates like a starless night sky. Fire still burns between the seams.'),
+  // footwear
+  GA('hunter_krepides', 'krepides', 16, '#5a7a3a', 'סנדלי הציידות', "Huntress' Sandals", 'סנדלי עור ירוקים של ציידות ארטמיס. אף פסיעה לא נשמעת.', "Green leather sandals of Artemis' huntresses. No step is heard."),
+  GA('silver_greaves', 'bronze_greaves', 26, '#c8c8d0', 'מגני שוק מכסף', 'Silver Greaves', 'כסף דק הנצמד לשוק, כמו אצל הספרטנים, רק מבהיק יותר.', "Thin silver clinging to the shin like the Spartans', only brighter."),
+  GA('apple_boots', 'atalanta_boots', 33, '#e8c040', 'מגפי תפוחי הזהב', 'Golden-Apple Boots', 'עור צבי וזהב: על כל שרוך תפוח קטן. אף אחד לא השיג אותה, ואותך גם לא ישיגו.', 'Deerskin and gold with a tiny apple on each lace. Nobody ever caught her, nor will they catch you.'),
+  GA('thunder_sandals', 'talaria', 40, '#9ad8ff', 'סנדלי הרעם', 'Thunder Sandals', 'סנדלים מכונפים בכחול של ברק. הרגליים נושאות אותך ממקום למקום בפצפוץ.', 'Winged sandals blue as lightning. Your feet carry you from place to place with a crackle.'),
+  GA('gigante_greaves', 'bronze_greaves', 47, '#5a6a58', 'מגני שוק הגיגנטים', 'Gigante Greaves', 'מגני שוק כבדים שנעלו הענקים. כל צעד מרעיד את האדמה.', 'Heavy greaves the giants wore. Every step shakes the earth.'),
+  GA('north_boots', 'ice_boots', 54, '#8ad8ff', 'מגפי הצפון הקפוא', 'Frozen North Boots', 'מגפי פרווה ופלדה מהארץ שמעבר לרוח הצפונית. הקרח כבר לא מחליק אותך.', 'Fur and steel boots from the land beyond the north wind. Ice no longer slides you.'),
+  GA('flame_boots', 'dragon_boots', 68, '#ff6a2a', 'מגפי הלהבה', 'Flame Greaves', 'מגני שוק בשחור וכתום, כמו מחשבה על אש. מהירים ויציבים על קרח.', 'Greaves of black and orange, like a thought of fire. Quick and steady on ice.'),
+  GA('wind_sandals', 'talaria', 76, '#e8f8ff', 'סנדלי הרוח', 'Wind Sandals', 'כנפיים לבנות מהרוח המערבית. הרגליים כמעט לא נוגעות באדמה.', 'White wings from the west wind. Your feet hardly touch the ground.'),
+  GA('titan_greaves', 'bronze_greaves', 84, '#e8c040', 'מגני שוק הטיטאן', 'Titan Greaves', 'זהב מרוקע על מגני שוק שמחזיקים את העולם. מי שנועלת אותם לא נבהלת משום דבר.', 'Hammered gold on greaves that hold up the world. Whoever wears them fears nothing.'),
+  GA('star_boots', 'atalanta_boots', 92, '#9a5ad8', 'מגפי הכוכבים', 'Star Boots', 'מגפי עור סגולים עם כוכבים קטנים על השרוכים. הדרך נפתחת מתחתם.', 'Violet leather boots with tiny stars on the laces. The road opens beneath them.'),
+  // wings (the back slot: worn, V hovers just off the ground, like the dragon's)
+  GA('raven_wings', 'dragon_wings', 12, '#3a3a48', 'כנפי עורב', 'Raven Wings', 'כנפיים שחורות וקטנות מנוצות עורב. קלות על הגב ומרימות אותך מעל האדמה.', 'Small black wings of raven feathers. Light on the back, lifting you off the ground.'),
+  GA('harpy_wings', 'dragon_wings', 20, '#8a6ab0', 'כנפי הרפיה', 'Harpy Wings', 'כנפי סערה סגולות של הרפיה, חדות בקצוות.', 'Purple storm wings of a harpy, sharp at the tips.'),
+  GA('bat_wings', 'dragon_wings', 28, '#4a2a5a', 'כנפי עטלף', 'Bat Wings', 'כנפיים דקות כמו קרום, שקטות כמו הלילה.', 'Thin membrane wings, quiet as night.'),
+  GA('night_wings', 'dragon_wings', 36, '#2a3a6a', 'כנפי הלילה', 'Night Wings', 'כנפיים כחולות כהות, שהכוכבים משתקפים בהן.', 'Dark blue wings in which the stars are reflected.'),
+  GA('stymphalian_wings', 'dragon_wings', 44, '#c08436', 'כנפי סטימפליס', 'Stymphalian Wings', 'כנפי ארד של הציפורים שהרקלס הבריח. כל נוצה מצלצלת.', 'Bronze wings of the birds Heracles drove off. Every feather rings.'),
+  GA('gorgon_wings', 'dragon_wings', 52, '#3ac06a', 'כנפי הגורגונה', 'Gorgon Wings', 'כנפי זהב וירוק של אחיות מדוזה. מי שמביט בהן שוכח מה רצה.', "Gold and green wings of Medusa's sisters. Whoever gazes at them forgets what he wanted."),
+  GA('ember_wings', 'dragon_wings', 68, '#ff7a2a', 'כנפי הגחלת', 'Ember Wings', 'כנפיים שנראות כמו גחלים הזורמות אל הלילה. הקרח לא תופס אותך.', 'Wings like embers streaming into the night. Ice cannot hold you.'),
+  GA('storm_wings', 'dragon_wings', 76, '#6ab0ff', 'כנפי הסערה', 'Storm Wings', 'כנפיים כחולות־לבנות של ענן סערה. את רצה בין רעמים.', 'Blue-white wings of a storm cloud. You run between thunderclaps.'),
+  GA('dawn_wings', 'dragon_wings', 84, '#fff1b0', 'כנפי השחר', 'Dawn Wings', 'כנפיים בצבע האור הראשון של היום. כל מה שהן נוגעות בו מתחמם.', 'Wings the colour of the first light of day. Whatever they touch grows warm.'),
+  GA('chaos_wings', 'dragon_wings', 92, '#c83aff', 'כנפי הכאוס', 'Chaos Wings', 'כנפיים שצבען משתנה בכל רגע, כאילו אינן שייכות לשום עולם.', 'Wings that change colour every moment, as if they belonged to no world.'),
+  // shields (kind = the model's)
+  GA('shield_chimera', 'shield_helios', 62, '#d83a2a', 'מגן הכימרה', 'Chimera Shield', 'מגן של אש ופרווה אדומה, וכתר קרניים סביבו.', 'A shield of fire and red fur, crowned with horns.'),
+  GA('shield_thunder', 'shield_oval', 71, '#ffe866', 'מגן הרעם', 'Thunder Shield', 'מגן גבוה שברק צהוב רץ עליו.', 'A tall shield with yellow lightning running over it.'),
+  GA('shield_night', 'shield_round', 80, '#2a2a46', 'אספיס הלילה', 'Aspis of Night', 'אספיס כהה בלי סמל. אין עליו שום דבר, וזה מה שמפחיד.', 'A dark aspis with no device. There is nothing on it, and that is what frightens.'),
+  GA('shield_olympus', 'shield_aegis', 89, '#fff1b0', 'מגן האולימפוס', 'Shield of Olympus', 'זהב ולבן, כסוף בקצותיו, כמו פסגה בשמש.', 'Gold and white, silver at the edges, like a peak in the sun.'),
+  GA('shield_world', 'shield_achilles', 97, '#9a5ad8', 'מגן סוף העולם', "Shield of the World's End", 'מגן שמצויר עליו סוף כל הדברים, ועדיין לא נשבר.', 'A shield painted with the end of all things, and still unbroken.'),
+].map((x) => [x.id, finalizeGear(x)]));
 GEAR.dragon_plate.set = GEAR.dragon_wings.set = GEAR.dragon_amulet.set = GEAR.dragon_boots.set = 'dragon'; // (shops.js: keep a set piece off the traders' tables, see the round 22 report)
 // shields: the model each one wears (makeShield); the two that come with gifts are never sold
-for (const x of Object.values(GEAR)) if (x.slot === 'shield') x.kind = x.id.slice(7);
+for (const x of Object.values(GEAR)) if (x.slot === 'shield') x.kind = (x.model || x.id).slice(7);
 GEAR.shield_crescent.gift = GEAR.shield_shell.gift = true;
+for (const id of Object.keys(GEAR)) for (const g of [1, 2]) gearVariant(GEAR[id], g); // (the Epic and Legendary form of every piece, after the gift / set flags above so they carry them)
 export const SHIELD_GEAR = Object.values(GEAR).filter((x) => x.slot === 'shield').sort((a, b) => a.minLevel - b.minLevel).map((x) => x.id); // low to high
 export const GEAR_BONUS_NAMES = {
   guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
@@ -1223,13 +1554,15 @@ function fig8Pts(h, w, n) { // two lobes one over the other, pinched at the wais
   for (let i = 0; i < n; i++) { const a = i / n * PI * 2, x = Math.cos(a) * h, pinch = 1 - .45 * Math.exp(-((x / h) ** 2) / .04); o.push([x, Math.sin(a) * w * pinch]); }
   return o;
 }
-function makeShield(kind, rarity = 'rare') {
+function makeShield(kind, rarity = 'rare', tint = null, grade = 0) {
   const root = new THREE.Group(); root.name = 'shield:' + kind;
   const S = pivot(root, -.1, .2, .02);
   const F = pivot(S, 0, 0, 0); F.rotation.z = HP; // F-local +y points out of the arm (-x)
   (SHIELD_BUILD[kind] || SHIELD_BUILD.round)(F);
   F.traverse((m) => { if (m.userData.noOutline) m.userData.boss = true; }); // the emblem's raised bits: a weapon slung over the shield lies across them (models.js seatWeapon)
+  if (tint) tintTree(root, tint, .5);
   if (PXART) pxArms(root, kind, rarity);
+  glowTree(root, grade);
   addOutline(root, SKIP);
   root.userData = { shield: kind, outlined: true, center: [-.1, .2, .02] };
   return root;
@@ -1691,7 +2024,7 @@ const GEAR_BUILD = {
 const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'], back: ['backSocket', 'torso'] };
 export function makeGearModel(id) {
   const G = GEAR[id];
-  if (G?.slot === 'shield') { const sh = makeShield(G.kind, G.rarity); Object.assign(sh.userData, { gear: id, slot: 'shield' }); return sh; } // (models.js equipGear 'shield' puts it on her arm or her back)
+  if (G?.slot === 'shield') { const sh = makeShield(G.kind, G.rarity, G.tint, G.grade); Object.assign(sh.userData, { gear: id, slot: 'shield' }); return sh; } // (models.js equipGear 'shield' puts it on her arm or her back)
   const root = new THREE.Group(); root.name = 'gear:' + id;
   const slot = G ? G.slot : 'head';
   // limb parts: one group per rig bone, placed at that bone's rest offset; equipGear moves them onto the bone
@@ -1699,8 +2032,11 @@ export function makeGearModel(id) {
   // helmets are authored in rig.head space and amulets in rig.torso space, but their sockets sit at the skull centre
   // (head y .19) and the pendant spot (torso 0, .5, .175), see GEAR_DIMS in models.js
   const host = slot === 'head' ? pivot(root, 0, -.19, 0) : slot === 'neck' ? pivot(root, 0, -.5, -.175) : root;
-  (GEAR_BUILD[id] || GEAR_BUILD.leather_cap)(host, bone);
-  if (PXART) pxArms(root, id, G?.rarity);
+  const bid = G?.model || G?.baseId || id; // (a graded or retinted piece wears its base's model)
+  (GEAR_BUILD[bid] || GEAR_BUILD.leather_cap)(host, bone);
+  if (G?.tint) tintTree(root, G.tint, .5);
+  if (PXART) pxArms(root, bid, G?.rarity);
+  glowTree(root, G?.grade);
   addOutline(root, SKIP);
   const [socket, space] = GEAR_SOCKET[slot] || GEAR_SOCKET.head;
   root.userData = { gear: id, slot, socket, space, outlined: true };
@@ -1886,6 +2222,33 @@ function pxLook(key, W, H, k, em, rep) {
     return new THREE.MeshToonMaterial({ map: t, gradientMap: toonRamp(), emissive: em || 0x000000 });
   });
 }
+// round 28: a retinted copy of a model for the new pieces that reuse an old pattern (materials are shared and cached, so every
+// tinted mesh gets its own cloned material, one per original), and the glow of a higher grade (epic violet, legendary gold)
+const _tc = new THREE.Color(), _tm = new Map();
+function tintTree(root, hex, k = .5) {
+  _tc.set(hex);
+  root.traverse((m) => {
+    if (!m.isMesh || m.userData.outline || !m.material || Array.isArray(m.material) || !m.material.isMeshToonMaterial) return;
+    const key = m.material.uuid + hex + k;
+    let t = _tm.get(key);
+    if (!t) { t = m.material.clone(); t.color.lerp(_tc, m.material.emissive.getHex() ? k * .5 : k); _tm.set(key, t); }
+    m.material = t;
+  });
+}
+function glowTree(root, grade) {
+  if (!grade) return;
+  const k = grade === 1 ? .2 : .34, acc = grade === 1 ? RARITY.epic : RARITY.legendary;
+  root.traverse((m) => {
+    if (!m.isMesh || m.userData.outline || !m.material) return;
+    const one = (mt) => {
+      if (!mt.isMeshToonMaterial) return mt;
+      const key = mt.uuid + 'g' + grade; let t = _tm.get(key);
+      if (!t) { t = mt.clone(); t.emissive.add(_tc.set(acc).multiplyScalar(k)); if (mt.map) t.emissiveMap = mt.map; _tm.set(key, t); } // (through the texture, so dark plates stay dark and only the lit metal glows)
+      return t;
+    };
+    m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
+  });
+}
 // dress a freshly built model (before addOutline): id picks PXFAM / PXACC, rarity the engraving
 export function pxArms(root, id, rarity) {
   const ov = PXFAM[id] || {}, rank = RANK[rarity] ?? 0, acc = PXACC[id] || '';
@@ -1936,7 +2299,9 @@ function buildPart(w, fn, mirror) {
   const g = mirror ? pivot(root, 0, 0, 0) : root;
   if (mirror) g.scale.x = -1;
   fn(g);
+  if (w.tint) tintTree(root, w.tint, .5);
   if (PXART) pxArms(root, w.base || w.id, w.rarity);
+  glowTree(root, w.grade);
   addOutline(root, SKIP);
   root.updateMatrixWorld(true);
   _box.setFromObject(root);
@@ -1977,7 +2342,7 @@ export function makeWeapon(id) {
   const B = BUILD[w.base || w.id];
   const fr = B.right || B;
   const right = buildPart(w, fr, false);
-  const left = w.style === 'dual' ? buildPart(w, B.left || fr, !B.left) : w.shield ? makeShield(w.shield, w.rarity) : null;
+  const left = w.style === 'dual' ? buildPart(w, B.left || fr, !B.left) : w.shield ? makeShield(w.shield, w.rarity, null, w.grade) : null;
   return { right, left };
 }
 

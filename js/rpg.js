@@ -1,6 +1,6 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
-import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel } from './weapons.js';
 import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
@@ -76,9 +76,9 @@ export class Hero {
   addItem(id, n = 1) { this.items[id] = (this.items[id] || 0) + n; return this.items[id]; }
   takeItem(id, n = 1) { if ((this.items[id] || 0) < n) return false; this.items[id] -= n; if (this.items[id] <= 0) delete this.items[id]; return true; }
   addWeapon(id) { if (!forgedWeapon(id) || this.weapons.includes(id)) return false; this.weapons.push(id); this.newWeapons.add(id); if (shieldItemOf(id) === 'shield_shell') this.addGear('shield_shell'); return true; } // round 23: Poseidon's trident still comes with his scallop shield; any other shield is bought (or is her own)
-  canWield(id) { return WEAPONS[id] && (this.noLocks || (WEAPONS[id].minLevel || 1) <= this.level); } // noLocks: the MAX code (cheats.js)
+  canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { if (!GEAR[id] || this.gearOwned.includes(id)) return false; this.gearOwned.push(id); this.newGear.add(id); return true; }
-  canWear(id) { return GEAR[id] && (this.noLocks || (GEAR[id].minLevel || 1) <= this.level); }
+  canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.level); }
   // put a piece on (or take it off with wear(null, slot)); returns the slot changed
   wear(id, slot) {
     if (!id) { if (slot && slot in this.gear) { this.gear[slot] = null; this.clamp(); return slot; } return null; }
@@ -138,9 +138,11 @@ export function scaleMonster(base, lvl, night, elite, kills = 0, boss = false) {
   const S = monsterStats(base, lvl, { night, elite, boss, kills });
   return { hp: Math.round(S.hp), dmg: Math.round(S.dmg), exp: S.exp };
 }
-// a weapon forged for gentler lands goes blunt against monsters far above it: from 5 levels past the weapon's own
-// level (a found weapon's own level is the one it was made at) (legendaries hold 5 levels longer), each level the monster has on it takes 7% off every blow (skills ride the weapon, so they dull too), down to 30%
-export const weaponEdge = (w, monLvl) => { const gap = monLvl - ((w?.ilvl || w?.minLevel || 1) + 5 + (w?.rarity === 'legendary' ? 5 : 0)); return gap > 0 ? Math.max(.3, 1 - gap * .07) : 1; };
+// round 28: a weapon far below the monster goes blunt. Items grow 7% a level (progress.js LVL_GROWTH) and so do monsters, so a weapon
+// 3 levels (a grace) under the monster still works; past that every level the monster has on it takes 7% off every blow (skills ride
+// the weapon, so they dull too), down to 25%. A Legendary is no longer excused: its grade is already in its damage.
+export const WEAPON_GRACE = 3;
+export const weaponEdge = (w, monLvl) => { const gap = monLvl - (itemLevel(w) + WEAPON_GRACE); return gap > 0 ? Math.max(.25, 1 - gap * .07) : 1; };
 // how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
 // (a skill passes its own base: skillBase below)
 export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0, base) {
@@ -151,8 +153,9 @@ export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0
 }
 // skills ride the weapon in her hand: its damage, its pace (a quick weapon's lighter blows count sqrt(speed) when it's
 // faster than a sword, so a pair of daggers doesn't cast at a third of a maul's strength; slow ones lose nothing)
-// and its quality on top: a rare weapon's skills hit 6% harder, an epic's 12%, a legendary's 20%
-export const SKILL_RARITY = { common: 1, rare: 1.06, epic: 1.12, legendary: 1.2 };
+// and (round 28) a small extra for its grade on top of the damage the grade already gives: an epic's skills hit 6% harder than its
+// blows alone would say, a legendary's 10%
+export const SKILL_RARITY = { common: 1, rare: 1, epic: 1.06, legendary: 1.1 };
 export const skillBase = (w) => (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed || 1)) * (SKILL_RARITY[w?.rarity] || 1);
 function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'crit'); return c ? c.mult : 1.75; }
 
