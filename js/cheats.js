@@ -1,6 +1,6 @@
 // Cheat codes, typed in the pause menu (Codes): 10 = V moves ten times faster, 1 = every blow of hers kills,
 // 20 = a click on the world map teleports her there, MAX = every weapon, every piece of gear and every skill, usable at
-// any level, and V at level 99 (round 22, Roy), UNDEAD = nothing brings her below 1 HP (round 20), MAP = the whole world
+// any level, and V at level 100 (round 22, Roy), UNDEAD = nothing brings her below 1 HP (round 20), MAP = the whole world
 // map uncovered (round 23, Roy; once, not a switch). Letters count in either case. Re-entering a code turns it
 // off (MAX's things stay in the satchel; only the level locks come back). The active set lives in g.flags.cheats, so it
 // rides along in the save like every other flag.
@@ -13,7 +13,7 @@ export const CODES = {
   10: { id: 'speed', name: L('מהירות פי 10', 'Speed x10') },
   1: { id: 'onehit', name: L('מכה אחת הורגת', 'One-hit kills') },
   20: { id: 'tp', name: L('שיגור במפה', 'Map teleport') },
-  MAX: { id: 'max', name: L('רמה 99, כל הנשקים, הציוד והסקילים', 'Level 99, every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
+  MAX: { id: 'max', name: L('רמה 100, כל הנשקים, הציוד והסקילים', 'Level 100, every weapon, piece of gear and skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
   // round 23 (Roy): "a code that shows me the whole map". Done at once and for good (the fog is saved), so it is not a
   // switch: it never shows as an active code and typing it again just says so again
@@ -23,9 +23,9 @@ function revealMap(g) {
   g.map?.revealAll?.();
   g.ui?.toast?.(t(CX.mapAll), 8000, 'note'); // under the pause menu it waits; it is still there when the menu closes
 }
-// MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots, and V at level 99
+// MAX: the whole armoury into the satchel at once (no item-get parade), the skills into free slots, and V at level 100
 // (round 22, Roy) with full health and mana. The level stays when the code is turned off, like the things she got.
-export const MAX_CHEAT_LEVEL = 99;
+export const MAX_CHEAT_LEVEL = 100;
 function giveAll(g) {
   const H = g.hero; if (!H) return;
   for (const id of Object.keys(WEAPONS)) H.addWeapon(id);

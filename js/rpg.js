@@ -5,11 +5,12 @@ import { PLACES } from './terrain.js';
 import { keys } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the regular skill slots: Q E R, then X Z (3 is the ultimate on F)
 
-export const MAX_LEVEL = 99; // round 22: the giants ask for 50, the MAX code gives 99
-export const expFor = (L) => Math.round(60 * Math.pow(L, 1.55));        // experience needed to go from L to L+1
-export function statsFor(L) {
-  return { maxHp: 100 + (L - 1) * 18, maxMp: 50 + (L - 1) * 6, power: 1 + (L - 1) * .06, guard: Math.min(.45, (L - 1) * .016) };
-}
+// round 28 (Roy): levels run to 100; the numbers of the growth live in pacing.js (and progress.js), shared with the balance sim
+import { MAX_LEVEL, CHAPTER_LEVEL } from './progress.js';
+import { heroStats, expFor as pacingExpFor, killGrowth as pacingKillGrowth, monsterStats } from './pacing.js';
+export { MAX_LEVEL };
+export const expFor = pacingExpFor;        // experience needed to go from L to L+1 (pacing.js)
+export const statsFor = heroStats;
 export const NIGHT = { hp: 1.25, dmg: 1.25, exp: 1.6 };
 
 export class Hero {
@@ -121,25 +122,21 @@ export function regionLevel(x, z) {
   }
   return wsum ? lsum / wsum : 1;
 }
-// the story raises the stakes: every finished chapter lifts the weakest monsters anywhere, so the early lands
-// keep up with V, while the far, dangerous places stay as deadly as they always were
-export const storyFloor = (stage = 0) => 1 + stage * 1.8;
+// the story raises the stakes: every finished chapter lifts the weakest monsters anywhere to that chapter's level
+// (progress.js CHAPTER_LEVEL), so the early lands keep up with V, while the far, dangerous places stay as deadly as they always were.
+// Past the last chapter written the table runs on (stage 5 and 6 are the future chapters: far above what the story alone gives)
+export const storyFloor = (stage = 0) => CHAPTER_LEVEL[Math.max(0, Math.min(CHAPTER_LEVEL.length - 1, stage | 0))];
 export function monsterLevel(x, z, stage = 0, elite = false) {
-  return Math.max(1, Math.min(32, Math.round(Math.max(regionLevel(x, z), storyFloor(stage)) + (elite ? 2 : 0))));
+  return Math.max(1, Math.min(MAX_LEVEL, Math.round(Math.max(regionLevel(x, z), storyFloor(stage)) + (elite ? 2 : 0))));
 }
-// every kill makes the next monster a little tougher (and worth a little more): +0.2% HP and EXP per kill,
-// damage at half that pace. 500 kills reach the cap (x2 HP, x1.5 damage, x2 EXP).
-export function killGrowth(kills = 0) {
-  const k = Math.min(500, Math.max(0, kills));
-  return { hp: 1 + k * .002, dmg: 1 + k * .001, exp: 1 + k * .002 };
-}
-export function scaleMonster(base, lvl, night, elite, kills = 0) {
-  const n = night ? NIGHT : { hp: 1, dmg: 1, exp: 1 }, e = elite ? 2.2 : 1, k = killGrowth(kills), TOUGH = 1.15; // +15%: owner's call
-  return {
-    hp: Math.round(base.hp * (1 + (lvl - 1) * .3) * n.hp * e * k.hp * TOUGH),
-    dmg: Math.round(base.dmg * (1 + (lvl - 1) * .17) * n.dmg * (elite ? 1.35 : 1) * k.dmg * TOUGH),
-    exp: Math.round((10 + lvl * 6) * (base.expMul || 1) * n.exp * (elite ? 3 : 1) * k.exp),
-  };
+// every kill makes the next monster a little tougher (and worth a little more); pacing.js killGrowth (500 kills: x1.4 HP and EXP, x1.2 blows)
+export const killGrowth = pacingKillGrowth;
+// a monster's hit points, blows and experience at level lvl from its authored base (level 1). pacing.js monsterStats has the model:
+// HP follows the level-matched weapon x power, blows follow the hero's own health, so the fight lasts as long at every level.
+// boss: a named boss (authored for a hit that matters; no wild-monster toughening, its blow x pacing.js BOSS_DMG)
+export function scaleMonster(base, lvl, night, elite, kills = 0, boss = false) {
+  const S = monsterStats(base, lvl, { night, elite, boss, kills });
+  return { hp: Math.round(S.hp), dmg: Math.round(S.dmg), exp: S.exp };
 }
 // a weapon forged for gentler lands goes blunt against monsters far above it: from 5 levels past the weapon's own
 // level (a found weapon's own level is the one it was made at) (legendaries hold 5 levels longer), each level the monster has on it takes 7% off every blow (skills ride the weapon, so they dull too), down to 30%

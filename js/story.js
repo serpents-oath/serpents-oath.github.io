@@ -9,6 +9,7 @@ import { NAMES, t } from './i18n.js';
 import { makeRain, makePhilon, makePriestess, makeRider, makeHorse, makeRaven, makeStatue, box, tcyl, ball, cone, mat, animateRig, setOutfit, poseProud, poseReach, poseWave } from './models.js';
 import { makeCharon, makeHades, makeFerryBoat, charonWork, torus, wreath, sash, cape } from './cast.js';
 import { ETYPES } from './entities.js';
+import { chapterFoe } from './pacing.js';
 import * as P from './props.js';
 import { islandChapter } from './isle.js';
 import { olympusOpening } from './opening.js';
@@ -2105,7 +2106,7 @@ export class Story {
       await reachOrPast(S, g, R.meadow, 8);
       await S.say('V', L('המתים לא אוהבים שחיים מסתובבים פה.', "The dead don't like the living wandering here."));
       const m = R.meadow;
-      const level = Math.max(3, g.hero.level);
+      const level = chapterFoe(2, 1); // round 28: fixed at the chapter's level, it no longer follows her
       await S.fight([ // the Underworld has its own dead (underfoes.js), not the overworld's monsters
         { type: 'thirster', at: m, dx: -4, dz: -5, level }, { type: 'boneHoplite', at: m, dx: 4, dz: -6, level }, { type: 'thirster', at: m, dx: 0, dz: -8, delay: 1, level },
         { type: 'boneHoplite', at: m, dx: -5, dz: 3, delay: 1.5, level }, { type: 'thirster', at: m, dx: 5, dz: 2, delay: 1.5, level },
@@ -2295,14 +2296,14 @@ export class Story {
   async hadesTrial(S, g, R, throneRig) {
     const p = g.player, H = g.hero, W = g.world;
     if (!ETYPES.hadesLord) ETYPES.hadesLord = {
-      hp: 4000, dmg: 34, speed: 3.6, range: 6.2, windup: 1, lunge: 2, radius: 1.05, recover: 1, color: '#2a2436', height: 4.7, make: makeHades,
+      hp: 4000, dmg: 22, bossScale: true, expMul: 12, speed: 3.6, range: 6.2, windup: 1, lunge: 2, radius: 1.05, recover: 1, color: '#2a2436', height: 4.7, make: makeHades,
       animate: (r, dt, st) => { st.mode = r.foe?.state; animateRig(r, dt, st); }, // his rig tells a wind-up from a wisp being aimed
       splash: ['#ffffff', '#b07aff', '#2a2436'], noStagger: true, heavy: true, aggro: 80, ward: 1, wardDown: 99, wardText: t(L('חסין', 'IMMUNE')),
       ranged: { kind: 'wisp', min: 4, max: 16, cd: 3.2, windup: .7, mul: .9 },
     };
     // he has just stood up off his throne with the bident in his hand: the fighter takes his place right where he stands
     const sp = throneRig ? throneRig.body.getWorldPosition(new THREE.Vector3()) : off(R.throne, angOf(R.throne, R.hall), 1.6);
-    const boss = g.spawnEnemy('hadesLord', sp.x, sp.z, { story: true, level: H.level + 10, night: false, aggroBonus: 80, spawnFx: false });
+    const boss = g.spawnEnemy('hadesLord', sp.x, sp.z, { story: true, level: chapterFoe(2, 3), night: false, aggroBonus: 80, spawnFx: false });
     boss.rig.foe = boss; boss.facing = angOf(boss.pos, p.pos); boss.sync();
     if (throneRig) throneRig.root.visible = false;
     g.speakers.hades = boss.rig;
@@ -2411,7 +2412,7 @@ export class Story {
       await S.wait(1.2);
       await S.say('V', L('מדרגות למטה, אור אדום וריח של גופרית.', 'Stairs going down, red light, a smell of sulphur.'));
     });
-    const lv = () => Math.max(4, g.hero.level);
+    const lv = () => chapterFoe(2, 2);
     await this.beat('c3_ambush', async () => {
       S.objective(L('המשיכי לרדת', 'Keep going down'));
       await reachOrPast(S, g, R.ambush, 9);
@@ -2495,7 +2496,7 @@ export class Story {
     const inside = { x: 0, z: gz - 6 };
     if (p.pos.z > gz - 5) await S.walk(p, inside, 3);
     // round 22 (Roy): Kampe 10% stronger, health and blows (on top of whatever her type says in boss.js)
-    const spawn = () => { const b = g.spawnEnemy('kampe', R.kampe.x, R.kampe.z, { story: true, level: Math.max(6, g.hero.level + 1), night: false, facing: 0, frozen: true, aggroBonus: 60, center: R.seal }); b.holdDeath = true; b.hp = b.maxHp = Math.round(b.maxHp * 1.1); b.dmg *= 1.1; return b; };
+    const spawn = () => { const b = g.spawnEnemy('kampe', R.kampe.x, R.kampe.z, { story: true, level: chapterFoe(2, 2), night: false, facing: 0, frozen: true, aggroBonus: 60, center: R.seal }); b.holdDeath = true; b.hp = b.maxHp = Math.round(b.maxHp * 1.1); b._dmg *= 1.1; return b; };
     let boss = spawn();
     g.speakers.kampe = boss.rig;
     const ay = W.ground(R.arena.x, R.arena.z);

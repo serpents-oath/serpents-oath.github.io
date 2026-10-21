@@ -19,4 +19,4 @@ export const monsterHpMul = (L) => Math.pow(LVL_GROWTH, Math.max(0, L - 1)) * (1
 
 // how many levels each chapter's wild monsters and story fights are fixed at (the player is NOT followed up any more:
 // arriving under-levelled hurts). Index: g.stage (chapters finished). Entries past ch4 are the (not yet built) later chapters.
-export const CHAPTER_LEVEL = [1, 3, 6, 10, 14, 20, 34];
+export const CHAPTER_LEVEL = [1, 3, 6, 10, 14, 30, 44];
