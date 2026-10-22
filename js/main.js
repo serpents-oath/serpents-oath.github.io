@@ -834,6 +834,27 @@ function worldMove() {
 }
 g.worldMove = worldMove;
 
+// round 33 (Roy: "I got stuck... if she presses every key and can't move, put her a bit aside where she can"):
+// while she pushes three or more different ways for 1.5 s and stays within 40 cm, she is set down on the nearest open spot.
+// One way only (walking into a wall) never counts, so a wall is never a door.
+const stuck = { x: 0, z: 0, t: 0, dirs: 0, idle: 0 };
+function unstick(dt, ctl) {
+  const p = g.player, mv = ctl?.move;
+  const pushing = mv && Math.hypot(mv.x, mv.y) > .5 && !p.busy() && !p.drag;
+  stuck.idle = pushing ? 0 : stuck.idle + dt; // a short let-go between keys keeps counting
+  if (stuck.idle > 1 || Math.hypot(p.pos.x - stuck.x, p.pos.z - stuck.z) > .4) { stuck.x = p.pos.x; stuck.z = p.pos.z; stuck.t = 0; stuck.dirs = 0; return; }
+  if (!pushing) return;
+  stuck.t += dt; stuck.dirs |= 1 << (Math.round(Math.atan2(mv.x, mv.y) / (Math.PI / 4)) & 7);
+  let n = 0; for (let b = stuck.dirs; b; b &= b - 1) n++;
+  if (stuck.t < 1.5 || n < 3) return;
+  const W = g.world, q = g.dropSpot?.(p.pos.x + mv.x * .8, p.pos.z + mv.y * .8, .9);
+  if (q && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > .2) {
+    p.pos.x = q.x; p.pos.z = q.z; p.snapGround?.();
+    g.fx.spawn(new THREE.Vector3(q.x, W.ground(q.x, q.z) + .4, q.z), 12, { colors: ['#e8dcc0', '#ffffff'], speed: 2.5, life: .45, gravity: 2, size: .14, spread: .5 });
+  }
+  stuck.x = p.pos.x; stuck.z = p.pos.z; stuck.t = 0; stuck.dirs = 0;
+}
+
 function usePotion(kind) {
   const H = g.hero, p = g.player, id = kind === 'hp' ? 'potion_hp' : 'potion_mp';
   if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
@@ -913,7 +934,7 @@ function loop() {
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
-    else p.update(dt, ctl);
+    else { p.update(dt, ctl); unstick(dt, ctl); }
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
   for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
