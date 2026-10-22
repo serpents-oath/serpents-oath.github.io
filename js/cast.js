@@ -216,7 +216,7 @@ function hangBoxes(r, p, col, kind, len, w, d, n, o = {}) {
     if (o.lining) { const ln = box(par, w * .94, L - (j === n - 1 ? .04 : -.004), .02, o.lining, 0, -L / 2 + (j === n - 1 ? .02 : 0), .035, o.liningOpts || { noShadow: true }); if (n > 1 && PXART) ln.geometry = segBox(j, n); }
     if (j < n - 1) { par = pivot(par, 0, -L, 0); segs.push(par); }
   }
-  if (n > 1) hangChain(r, segs, { frame: o.frame || p, end: [0, -L, 0], k: o.k ?? 55, damp: o.damp ?? 5, air: o.air ?? .45, rad: .03, sec: 0, lo: -.12, hi: 1.25, side: .35, first: o.first ?? 'max' });
+  if (n > 1) hangChain(r, segs, { frame: o.frame || p, end: [0, -L, 0], k: o.k ?? 55, damp: o.damp ?? 5, air: o.air ?? .45, rad: .03, sec: 0, lo: o.lo ?? 0, hi: 1.25, side: .35, first: o.first ?? 'max' });
   p.userData.segs = segs; p.userData.end = par; p.userData.segLen = L;
   return segs;
 }

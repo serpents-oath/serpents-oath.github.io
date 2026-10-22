@@ -1719,7 +1719,7 @@ function riderCape(H, dt, r0) {
   const { t, fl, w, mk, sk } = C, n = r.capeCols.length;
   for (let i = 0; i < n; i++) {
     const col = r.capeCols[i];
-    if (H) { col[0].rotation.x = 0; bendChain(col, H.R, { lo: -.12, hi: 1.25, side: .35, first: 'max' }); }
+    if (H) { col[0].rotation.x = 0; bendChain(col, H.R, { lo: 0, hi: 1.25, side: .35, first: 'max' }); }
     else for (const p of col) p.rotation.set(0, 0, 0);
     for (let j = 0; j < 3; j++) {
       const p = col[j], wav = Math.sin(t * w + i * .8 - j * 1.1) * (.025 + .035 * j) * (1 + mk * .8);
