@@ -1499,6 +1499,7 @@ function invData() {
     bar: input.touch ? undefined : barSlots(), // round 30: the places the bar shows (every bound skill)
     bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
+    mounts: g.vehicles?.mountCollection?.() || null, // round 33: all nine mounts, owned or not (the satchel's Mounts section)
     setStatus: setStatus(H), // round 33: the sets she wears (catalog.js): pieces, bonus %, next threshold, passive
   };
 }

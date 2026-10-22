@@ -1920,3 +1920,10 @@ html[lang="he"] .ldcfg small { font: 700 12px/1.2 var(--font-body); }
 .skdet .dualp { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-3); }
 .skdet .dualp.on { color: var(--ink-2); font-weight: 600; }
 #itemtip { max-height: calc(100vh - 8px); overflow: hidden; }
+.icard.unowned { background: #2e241b; }
+.icard.unowned .tic { filter: grayscale(.85) brightness(.6); }
+.icard.unowned .tnm { opacity: .7; }
+.icard .badge.uo { top: auto; bottom: 4px; inset-inline-end: 6px; padding: 2px 4px; color: var(--parch-hi); background: var(--ink-2); }
+html[lang="he"] .icard .badge.uo, html[lang="he"] .icard .badge.new { font: 600 11px/1 var(--font-body); }
+.mbox .warn { color: #a8302a; }
+.icard.unowned { padding-bottom: 20px; }

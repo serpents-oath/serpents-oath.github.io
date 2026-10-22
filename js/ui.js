@@ -62,6 +62,8 @@ const IX = {
   castLocked: L('עוד לא למדת את הכישור הזה.', "You haven't learnt this skill yet."), castBlocked: L('אי אפשר להטיל עכשיו: קודם לסגור את התיק או את המפה.', "Can't cast now: close the satchel or the map first."),
   // the hands (Roy's dual-wield addendum §7): a matched pair, a mastered two-hander, the loadout as a whole
   hands: L('ידיים', 'Hands'),
+  owned: L('שלך', 'Owned'), notOwned: L('עוד לא שלך', 'Not owned yet'), ownState: L('בעלות', 'Ownership'), allOwn: L('שלך או לא', 'Owned or not'),
+  mWalk: L('הליכה', 'Walk'), mGallop: L('דהרה', 'Gallop'), mSprint: L('ספרינט (Shift)', 'Sprint (Shift)'), mFly: L('עף', 'Flies'), mWater: L('דוהר על המים', 'Gallops on water'), mSource: L('איך משיגים', 'How to get it'),
   pairBoth: L('זוג תואם: להב בכל יד. פריט אחד שתופס את שתי הידיים.', 'A matched pair: one blade in each hand. One item that occupies both hands.'),
   pairNoShield: L('כל עוד הזוג בידייך אי אפשר לשאת מגן.', 'No shield can be carried while this pair is in your hands.'),
   pairStats: L('העוצמה היא של מכה אחת; הזוג מכה ימין ושמאל לסירוגין. הנתונים של הפריט נספרים פעם אחת.', 'Power is per strike; the pair strikes right and left in turn. The item\'s stats count once.'),
@@ -2314,7 +2316,7 @@ export function createUI(root) {
 
   // ---- equipment entries: one per item a section shows, read through the catalog (catalog.js itemInfo) ----
   const INVF = { weapons: {}, gear: {}, mounts: {} }; // the filters, per section, for this session (they only change what is shown)
-  const FDEF = { q: '', cat: 'all', rar: 'all', lvl: 'all', set: 'all', eq: 'all', av: 'all' };
+  const FDEF = { q: '', cat: 'all', rar: 'all', lvl: 'all', set: 'all', eq: 'all', av: 'all', own: 'all' };
   const heroLvl = () => inv?.data.level ?? inv?.data.hero?.level ?? inv?.data.stats?.level ?? st.level ?? 1;
   const RAR3 = ['normal', 'epic', 'legendary'];
   const rarCls = (r3) => (r3 === 'legendary' ? 'legendary' : r3 === 'epic' ? 'epic' : 'common');
@@ -2322,19 +2324,19 @@ export function createUI(root) {
   const SLOT_CAT = { head: 'helmet', body: 'body', feet: 'boots', back: 'wings', neck: 'amulet', shield: 'shield', mount: 'mount' };
   const ARMOR_CATS = ['helmet', 'body', 'boots', 'wings', 'amulet'];
   const WEAPON_CATS = ['shield', 'sword1', 'axe1', 'sword2', 'axe2', 'spear2', 'dualSword', 'dualAxe'];
-  const CAT_ICON = { helmet: 'helm', body: 'armor', boots: 'boots', wings: 'chevrons', amulet: 'amulet', mount: 'horse' };
+  const CAT_ICON = { helmet: 'helm', body: 'armor', boots: 'boots', wings: 'chevrons', amulet: 'amulet', mount: 'horse', horse: 'horse', chicken: 'horseshoe', dragon: 'fire' };
   const styleCat = (o) => weaponCat({ W: o, weapon: o.id });
   function mkEntry(o, src, eq) {
     const mount = o.slot === 'mount', info = mount ? null : catInfo(o.id);
     let cat = mount ? 'mount' : info?.weaponType || (src === 'weapon' ? styleCat(o) : null);
     if (!cat) cat = ARMOR_CATS.includes(info?.slot) ? info.slot : SLOT_CAT[o.slot] || 'helmet';
     const rarity = mount ? null : info?.rarity || RAR3[gradeIndex(o.rarity)] || 'normal';
-    const req = info?.reqLevel ?? o.ilvl ?? o.minLevel ?? o.level ?? 1;
+    const req = mount ? (o.legacy ? 0 : o.requiredLevel ?? o.minLevel ?? 1) : info?.reqLevel ?? o.ilvl ?? o.minLevel ?? o.level ?? 1;
     const name = info?.name || o.name, setName = info?.setId ? info.setName : null;
     const fam = info?.family ? famName(info.family) : null;
-    const hay = [name, setName, IX.cat[cat], fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.desc && null]
+    const hay = [name, setName, IX.cat[cat], fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
       .filter(Boolean).map((x) => (typeof x === 'string' ? x : `${x.he || ''} ${x.en || ''}`)).join(' ').toLowerCase();
-    return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null };
+    return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
   }
   const famName = (f) => { const F = CAT.FAMILIES?.[f]; return F?.name || (typeof f === 'string' ? f.replace(/^\w/, (c) => c.toUpperCase()) : f); };
   const gearEqId = (slot) => { const v = inv.data.equippedGear?.[slot]; return (v && typeof v === 'object' ? v.id : v) ?? null; };
@@ -2344,7 +2346,10 @@ export function createUI(root) {
       const eqW = D.equipped ?? D.weapons.find((w) => w.equipped)?.id;
       return [...D.weapons.map((w) => mkEntry(w, 'weapon', w.id === eqW)), ...D.gear.filter((g) => g.slot === 'shield').map((g) => mkEntry(g, 'gear', gearEqId('shield') === g.id))];
     }
-    if (sec === 'mounts') return D.gear.filter((g) => g.slot === 'mount').map((g) => mkEntry(g, 'gear', gearEqId('mount') === g.id || (!gearEqId('mount') && !!g.equipped)));
+    if (sec === 'mounts') { // all nine (mounts.js, vehicles.js mountCollection), owned or not; an older game: the owned ones
+      const L0 = D.mounts?.length ? D.mounts.map((m) => ({ ...m, slot: 'mount' })) : D.gear.filter((g) => g.slot === 'mount');
+      return L0.map((g) => mkEntry(g, 'gear', g.owned !== false && (gearEqId('mount') === g.id || (!gearEqId('mount') && !!g.equipped))));
+    }
     return D.gear.filter((g) => g.slot !== 'shield' && g.slot !== 'mount').map((g) => mkEntry(g, 'gear', gearEqId(g.slot) === g.id));
   }
   // the entry worn in the same place as e (the one a comparison is made against), or null
@@ -2362,6 +2367,7 @@ export function createUI(root) {
       && (F.set === 'all' || (F.set === 'none' ? !e.setId : e.setId === F.set))
       && (F.eq === 'all' || (F.eq === 'on') === e.eq)
       && (F.av === 'all' || (F.av === 'locked') === e.locked)
+      && (F.own === 'all' || F.own == null || (F.own === 'no') === !!e.unowned)
       && (!q || q.split(/\s+/).every((w) => e.hay.includes(w))));
   }
   // ---- live numbers: the catalog's final stats (the ones play uses), compared with what is worn in the same place ----
@@ -2429,6 +2435,17 @@ export function createUI(root) {
   const isTwo = (c) => /2$/.test(c || ''), isPair = (c) => /^dual/.test(c || '');
   const shieldOk = (main, lvl) => (!main ? true : isPair(main.cat) ? false : isTwo(main.cat) ? lvl >= MLV() : true);
   const IMPACT_TXT = { axe2: L('מכות כבדות שמטלטלות את האויב.', 'Heavy blows that stagger.'), spear2: L('טווח ארוך: דקירות ששומרות על מרחק.', 'Long reach: thrusts that keep foes at a distance.'), sword2: L('קשתות רחבות שפוגעות בכמה אויבים.', 'Wide arcs that catch several foes.') };
+  // a mount (mounts.js record): how it moves, where it comes from, what it gives
+  function mountBlock(e, compact) {
+    if (e.cat !== 'mount') return '';
+    const o = e.o, M = o.movementConfig || {}, sp = (v) => (v != null ? (+v).toFixed(v < 10 ? 1 : 0) : '—');
+    const rows = [[IX.mWalk, M.walk], [IX.mGallop, M.gallop], [IX.mSprint, M.sprint]].filter(([, v]) => v != null)
+      .map(([l, v]) => `<div class="strow"><span class="sl">${tx(l)}</span><span class="sv" dir="ltr">${sp(v)} m/s</span></div>`).join('');
+    const tags = [o.flying ? IX.mFly : null, M.waterWalk ? IX.mWater : null].filter(Boolean).map((x) => `<li>${tx(x)}</li>`).join('');
+    return `${rows ? `<div class="stbl compact">${rows}</div>` : ''}<div class="hands mbox"><span class="hh">${ico('horse', 1)}${tx(o.speciesName || IX.cat.mount)}</span><ul>
+      ${tags}${o.bonusText ? `<li>${tx(o.bonusText)}</li>` : ''}${o.source && (!compact || e.unowned) ? `<li><b>${tx(IX.mSource)}:</b> ${tx(o.source)}</li>` : ''}
+      ${e.unowned ? `<li class="warn">${tx(IX.notOwned)}</li>` : e.locked ? `<li class="warn">${esc(fmt(t(UI.needLevel), { n: e.req }))}</li>` : ''}</ul></div>`;
+  }
   function handsBlock(e, all, compact) {
     const c = e.cat, I = e.info || {}, lvl = heroLvl(), out = [];
     if (isPair(c)) {
@@ -2478,7 +2495,7 @@ export function createUI(root) {
       <div class="stbl cmp compact">${rows}</div>
       ${B.dropped ? `<p class="warn">${esc(fmt(t(IX.dropsShield), { x: t(B.dropped.name) }))}</p>` : ''}${compact ? '' : `<p class="ldn">${tx(IX.ldNote)}</p>`}</div>`;
   }
-  const tagsHtml = (e, lvl) => `<span class="rar r-${rarCls(e.rarity)}">${tx(e.rarity ? IX.rar[e.rarity] : IX.cat.mount)}</span><span>${tx(IX.cat[e.cat] || e.cat)}</span>${minLvTag(e.req, lvl)}${e.setId ? `<span class="settag">${tx(e.setName)}</span>` : e.cat !== 'mount' ? `<span class="solotag">${tx(IX.standalone)}</span>` : ''}`;
+  const tagsHtml = (e, lvl) => `${e.cat === 'mount' ? `<span>${tx(e.o.speciesName || IX.cat.mount)}</span>` : `<span class="rar r-${rarCls(e.rarity)}">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>`}<span>${tx(IX.cat[e.cat] || e.cat)}</span>${minLvTag(e.req, lvl)}${e.setId ? `<span class="settag">${tx(e.setName)}</span>` : e.cat !== 'mount' ? `<span class="solotag">${tx(IX.standalone)}</span>` : ''}`;
 
   // ---- one equipment section: filters, cards (grouped by category), detail ----
   function renderEquip(sec) {
@@ -2498,6 +2515,7 @@ export function createUI(root) {
         ${mounts ? '' : sel('set', IX.set, [['all', IX.allSets], ['none', IX.standalone], ...sets.map(([id, nm]) => [id, nm || { he: id, en: id }])])}
         ${sel('eq', IX.eqState, [['all', IX.allEq], ['on', IX.eqOn], ['off', IX.eqOff]])}
         ${sel('av', IX.avState, [['all', IX.allAv], ['ok', IX.avOk], ['locked', IX.avLocked]])}
+        ${mounts ? sel('own', IX.ownState, [['all', IX.allOwn], ['yes', IX.owned], ['no', IX.notOwned]]) : ''}
         <button type="button" class="ireset" title="${tx(IX.reset)}">${ico('close', 1)}<span>${tx(IX.reset)}</span></button>
       </div>
       ${cats.length ? `<div class="ichips" role="radiogroup" aria-label="${tx(IX.category)}">${['all', ...cats].map((c) => `<button type="button" class="ichip" role="radio" data-c="${esc(c)}" title="${tx(IX.cat[c] || { he: c, en: c })}">${c === 'all' ? '' : catIco(c)}<span>${tx(c === 'all' ? IX.allCat : IX.catShort[c] || IX.cat[c] || { he: c, en: c })}</span><b class="n"></b></button>`).join('')}</div>` : ''}
@@ -2556,7 +2574,7 @@ export function createUI(root) {
         ${statRows(e, sec === 'weapons' ? null : cur)}
         ${loadoutCmp(e, all)}
         ${e.cat === 'mount' || !isW ? bonusList(o, '', e.cat === 'mount' ? null : CORE_BONUS) : ''}
-        ${setBlock(e)}${famBlock(e)}
+        ${setBlock(e)}${famBlock(e)}${mountBlock(e)}
         ${sec === 'weapons' ? handsBlock(e, all) : hand ? `<p class="hand">${ico(e.cat === 'shield' ? 'shield' : 'sword', 1)}<span>${tx(hand)}</span></p>` : ''}
         ${o.element ? `<div class="elem e-${esc(o.element)}">${ico(ELEM_ICON[o.element] || 'star', 2)}<span>${tx(UI.elements[o.element] || o.element)}</span></div>` : ''}
         ${spec ? `<p class="spec"><b>${tx(UI.special)}:</b> ${tx(spec)}</p>` : ''}
@@ -2569,6 +2587,7 @@ export function createUI(root) {
       if (e.src === 'weapon') return `${e.eq ? `<button class="slab" disabled>${ico('check', 2)}<span>${tx(UI.equipped)}</span></button>`
         : e.locked ? `<button class="slab" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.needLevel), { n: e.req }))}</span></button>`
         : `<button class="slab go">${ico('sword', 2)}<span>${tx(UI.equip)}</span></button>`}${o.forged && !e.eq ? `<button class="slab drop">${ico('close', 2)}<span>${tx({ he: 'להשליך', en: 'Discard' })}</span></button>` : ''}`;
+      if (e.unowned) return `<button type="button" class="slab" disabled>${ico('lock', 2)}<span>${tx(IX.notOwned)}</span></button>`;
       return e.eq ? `<button type="button" class="slab ghost off">${ico(S.icon, 2)}<span>${tx(UI.remove)}</span></button>`
         : e.locked ? `<button type="button" class="slab" disabled>${ico('lock', 2)}<span>${esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></button>`
         : `<button type="button" class="slab go">${ico(S.icon, 2)}<span>${tx(UI.equip)}</span></button>`;
@@ -2620,13 +2639,13 @@ export function createUI(root) {
   const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
   function cardHtml(e, lvl) {
     const o = e.o, r = rarCls(e.rarity);
-    return `<button type="button" class="icard r-${r}${e.eq ? ' eq' : ''}${e.locked ? ' locked' : ''}" data-k="${esc(e.k)}" aria-pressed="false">
+    return `<button type="button" class="icard r-${r}${e.eq ? ' eq' : ''}${e.locked ? ' locked' : ''}${e.unowned ? ' unowned' : ''}" data-k="${esc(e.k)}" aria-pressed="false">
       <span class="tic" ${iconAttr(o.icon, o.id, fbIcon(o))}></span>
       <span class="ib"><b class="tnm">${tx(e.name)}</b>
         <small class="im">${e.rarity ? `<span class="ir">${tx(IX.rar[e.rarity])}</span> · ` : ''}${tx(IX.catShort[e.cat] || IX.cat[e.cat] || { he: e.cat, en: e.cat })} · <span class="lv${e.req > lvl ? ' low' : ''}" dir="ltr">${tx(IX.lv)} ${esc(e.req)}</span></small>
         <small class="is">${e.cat === 'mount' ? tx(o.speciesName || o.kindName || '') : e.setId ? tx(e.setName) : `<i>${tx(IX.standalone)}</i>`}</small></span>
       ${e.eq ? `<span class="badge eqb" title="${tx(UI.equipped)}">${ico('check', 1)}</span>` : ''}${e.locked ? `<span class="badge lk" title="${esc(fmt(t(UI.needLevel), { n: e.req }))}">${ico('lock', 1)}${esc(e.req)}</span>` : ''}
-      ${o.isNew && !e.eq ? `<span class="badge new">${tx(UI.isNew)}</span>` : ''}${o.copies > 1 ? `<span class="badge cnt">×${esc(o.copies)}</span>` : ''}</button>`;
+      ${e.unowned ? `<span class="badge uo">${tx(IX.notOwned)}</span>` : ''}${o.isNew && !e.eq ? `<span class="badge new">${tx(UI.isNew)}</span>` : ''}${o.copies > 1 ? `<span class="badge cnt">×${esc(o.copies)}</span>` : ''}</button>`;
   }
   // a category's little picture: the weapon drawn by the skill icons' own pixel weapons (skilltree.js), or the armor sprite
   function catIco(c, cls = '') {
@@ -2644,7 +2663,7 @@ export function createUI(root) {
       ${statRows(e, wsec ? null : cur, true)}
       ${loadoutCmp(e, all, true)}
       ${e.cat === 'mount' ? bonusList(e.o, 'mini2') : bonusList(e.o, 'mini2', CORE_BONUS)}
-      ${setBlock(e, true)}${famBlock(e)}
+      ${setBlock(e, true)}${famBlock(e)}${mountBlock(e, true)}
       ${wsec ? handsBlock(e, all, true) : hand ? `<p class="hand">${tx(hand)}</p>` : ''}
       ${e.eq ? `<p class="tt-eq">${ico('check', 1)} ${tx(UI.equipped)}</p>` : cur && !wsec ? `<p class="tt-cmp">${esc(fmt(t(IX.cmpNote), { x: t(cur.name) }))}</p>` : ''}`;
   }

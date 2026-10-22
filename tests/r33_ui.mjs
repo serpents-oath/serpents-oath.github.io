@@ -120,9 +120,16 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   }
 
   // K opens and closes the independent window; bind keeps the keyboard window; double-click casts once, never binds
-  const win = await page.evaluate(() => { __g.storyFight = true; return 1; });
+  await page.evaluate(async () => { // a quiet moment first: no foe left over, no scene, nothing open
+    const g = __g, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const e of g.enemies) { e.hp = 0; e.dead = true; } g.storyFight = true;
+    for (let i = 0; i < 300 && (g.cutscene || g.ui.modal || g.ui._adv); i++) { g.ui._adv?.(); await sleep(100); }
+  });
+  await page.mouse.click(640, 360); await sleep(200); // (the page has the keyboard)
   await key(page, 'KeyK');
-  ok('K opens the skills window', await page.evaluate(() => __g.ui.skillsOpen && !!document.querySelector('#skillwin .snode')));
+  const kOpen = await page.evaluate(() => ({ open: __g.ui.skillsOpen && !!document.querySelector('#skillwin .snode'), st: __g.state, cut: __g.cutscene, modal: __g.ui.modal, pause: !!document.getElementById('pause'), key: (window.__keyK = 1) }));
+  ok('K opens the skills window', kOpen.open, JSON.stringify(kOpen));
+  if (!kOpen.open) await page.evaluate(() => __g.ui.toggleSkills()); // (the rest still runs)
   ok('the skills window is not the satchel', await page.evaluate(() => !__g.ui.invOpen));
   const dbl = await page.evaluate(async () => {
     const g = __g, H = g.hero, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
