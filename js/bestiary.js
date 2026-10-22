@@ -3,7 +3,8 @@
 // {moving, speed, windup (>=0 while winding up), attackT (0..1), flinch, stagger, fly}.
 // Poses are layered: locomotion/idle base, then a windup (telegraph) pose, then the strike pose.
 import * as THREE from './three.module.min.js';
-import { mat, box, tcyl, ball, cone, pivot, finish } from './models.js';
+import { mat, box, tcyl, ball, cone, pivot, finish as finish0 } from './models.js';
+import { VFOES, vround, vskin, vEyeMat, tailRope, jiggle, tickRopes, hairLocks, autoTail } from './foestyle.js'; // round 33: the new V look for the foes
 import { pxRig } from './render.js';
 import { HORDE } from './horde.js'; // round 22 (Roy): 65 more kinds, built from this file's kit (exported at the end)
 import { L } from './text.js';
@@ -126,9 +127,11 @@ const discGeo = () => _disc ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI /
 function fx(m) { m.userData.outline = true; m.userData.fx = true; m.castShadow = false; m.receiveShadow = false; return m; }
 
 // paired eyes: normal by day, a larger glowing block at night
-function eyes(r, parent, xs, y, z, w, h, day, glow, rz = 0, kind = 'round') {
+function eyes(r, parent, xs, y, z, w, h, day, glow, rz = 0, kind = 'round', o = {}) {
+  if (VFOES && PXART) { w *= o.white ? 1.5 : 1.18; h *= o.white ? 1.55 : 1.22; } // round 33: V-style eyes: bigger, a lid line, the iris lit from below, a catchlight (o.white: a human eye's white)
   for (const x of xs) {
-    const e = box(parent, w, h, .02, day, x, y, z, { noShadow: true, material: PXART ? pxEye(day, kind) : null }); e.rotation.z = rz * Math.sign(x || 1); r.dayEyes.push(e);
+    const e = box(parent, w, h, .02, day, x, y, z, { noShadow: true, material: PXART ? (VFOES ? vEyeMat(day, kind, o) : pxEye(day, kind)) : null }); e.rotation.z = rz * Math.sign(x || 1); r.dayEyes.push(e);
+    if (VFOES && o.brow) box(parent, w * 1.0, h * .22, .018, o.brow, x + Math.sign(x || 1) * w * .08, y + h * .9, z + .001, { noShadow: true }).rotation.z = (o.browTilt ?? -.18) * Math.sign(x || 1); // a thin brow
     const g = box(parent, w * 1.4, h * 1.5, .026, glow, x, y, z + .006, { basic: true, noShadow: true }); g.rotation.z = e.rotation.z; g.visible = false; r.nightBits.push(g);
   }
 }
@@ -177,7 +180,22 @@ function tickGlint(r, ph) {
     s.material.rotation = ph.wu * 2.4;
   }
 }
-function tick(r, dt, ph) { tickNight(r, dt); tickGlint(r, ph); }
+function tick(r, dt, ph) { tickNight(r, dt); tickGlint(r, ph); tickRopes(r, dt); }
+// round 33 (FOES): every foe maker ends in finish(): the new V's rounder shapes (vround), then the physical tail: the tail
+// joint and its segments (r.tail, r.tailSeg) become a rope that lags, swings and settles (tickRopes, from tick() above)
+const autoRopes = autoTail; // (foestyle.js)
+// a biped's chest (a truncated cone, flat on top) gets a rounded top over the shoulders, and the shoulder joints a fuller
+// ball: the round, soft shoulders of the new V instead of a drum with a lid
+function vBody(r) {
+  if (!VFOES || !r.torso || !r.armL || r.noCap) return;
+  const chest = r.torso.children.find((m) => m.isMesh && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.height >= .38 && m.position.y > .2 && m.position.y < .5);
+  if (!chest) return;
+  const p = chest.geometry.parameters, top = chest.position.y + p.height / 2;
+  const cap = ball(r.torso, p.radiusTop, '#000000', chest.position.x, top - p.radiusTop * .12, chest.position.z, 1, { material: chest.material });
+  cap.scale.set(chest.scale.x * 1.02, .36, chest.scale.z * 1.02);
+  for (const A of [r.armL, r.armR]) { const sh = A.children.find((m) => m.isMesh && m.geometry.type === 'IcosahedronGeometry'); if (sh) sh.scale.multiplyScalar(1.14); }
+}
+const finish = (r) => { vBody(r); vround(r.root, { skip: (m) => m === r.skull }); vskin(r.root); autoRopes(r); return finish0(r); };
 
 // ------------------------------------------------------------------ pixel-art skins (PXART; ?art=off keeps the flat colours)
 // Each maker builds in flat colours as before, then skin() (pxart.js) dresses every part built in a mapped colour with a
@@ -189,8 +207,12 @@ const sts = (h) => Math.max(2, Math.round(h * .55));
 const _q = new THREE.Color(), _hs = {};
 const rampC = (hex) => paOnce('rC' + hex, () => {
   _q.set(hex).getHSL(_hs); const c0 = _hs.s * (1 - Math.abs(2 * _hs.l - 1)) * 1.2, l0 = _hs.l;
-  return ramp(hex, 6).map((q, i) => { _q.set(q).getHSL(_hs); const l = i > 3 ? Math.min(_hs.l, l0 + (i === 4 ? .14 : .26)) : _hs.l, k = 1 - Math.abs(2 * l - 1); return '#' + _q.setHSL(_hs.h, Math.min(_hs.s, k > .01 ? c0 / k : 0), l).getHexString(); });
+  const Q = ramp(hex, 6).map((q, i) => { _q.set(q).getHSL(_hs); const l = i > 3 ? Math.min(_hs.l, l0 + (i === 4 ? .14 : .26)) : _hs.l, k = 1 - Math.abs(2 * l - 1); return '#' + _q.setHSL(_hs.h, Math.min(_hs.s, k > .01 ? c0 / k : 0), l).getHexString(); });
+  return VFOES ? vtones(Q) : Q;
 });
+// round 33: the new V's palette on every hide and coat: the deep shades lean to a cool violet, the lights to a warm cream
+const VCOOL = ['#2a1f45', '#3a2d5c', '#4a3d6c'], VWARM = ['#ffe2b0', '#fff2d2'], _q2 = new THREE.Color();
+const vtones = (Q) => Q.map((c, i) => '#' + (i < 3 ? _q.set(c).lerp(_q2.set(VCOOL[i]), [.26, .16, .07][i]) : i > 3 ? _q.set(c).lerp(_q2.set(VWARM[i - 4]), i === 4 ? .08 : .18) : _q.set(c)).getHexString());
 const FUR = (hex, cw = 6, ch = 5, L = 3) => paTile(`furC${hex}${cw}.${ch}.${L}`, cw * 4, ch * 4, (c) => paFur(c, rampC(hex), { cw, ch, long: L }));
 const SCALE = (hex, w = 6, h = 6) => paTile(`sca${hex}${w}.${h}`, w * 4, Math.max(2, h >> 1) * 4, (c) => { // scales: staggered rows of plates,
   const { R, P, W, H, rnd } = c, Q = rampC(hex), rh = Math.max(2, h >> 1), Pw = (x, y, col) => P(x, ((y % H) + H) % H, col); R(0, 0, W, H, Q[3]); // each edged
@@ -254,7 +276,12 @@ function leg(parent, x, y, z, reach, o) {
   if (o.joint) ball(knee, o.r2 * 1.1, o.c1, 0, 0, 0, 0, { noShadow: true });
   tcyl(knee, o.r2, o.r2 * .8, l2, o.c2 || o.c1, 0, -l2 / 2, 0, o.sides2 ?? 5);
   const fw = o.fw ?? o.r2 * 2.3, fl = o.fl ?? o.r2 * 3, fz = o.fz ?? .025, fy = -l2 - fh / 2 + .01;
-  box(knee, fw, fh, fl, o.cf || o.c2 || o.c1, 0, fy, fz);
+  if (VFOES && !o.flat) { // round 33: a rounded haunch or shoulder over the leg, a domed paw or a hoof drum instead of a slab
+    ball(hip, o.r1 * 1.18, o.c1, -Math.sign(x) * o.r1 * .3, -l1 * .2, -o.r1 * .08, 1).scale.set(.72, 1.5, 1.08);
+    // (one part per foot, as before, so a crowd costs no more draw calls; toes only on big clawless paws)
+    if (o.cleft) tcyl(knee, fw * .4, fw * .52, fh * 1.15, o.cf || o.c2 || o.c1, 0, fy + fh * .02, fz * .6, 10).scale.z = fl / fw * .85;
+    else { ball(knee, .5, o.cf || o.c2 || o.c1, 0, fy + fh * .12, fz, 1).scale.set(fw * 1.04, fh * 1.75, fl * 1.08); if (!o.claw && fw >= .14) for (const t of [-1, 0, 1]) ball(knee, fw * .17, o.cf || o.c2 || o.c1, t * fw * .26, fy - fh * .12, fz + fl * .4, 0).scale.set(1, .75, 1.1); }
+  } else box(knee, fw, fh, fl, o.cf || o.c2 || o.c1, 0, fy, fz);
   if (PXART && o.claw) for (const s of [-1, 0, 1]) cone(knee, fw * .13, fl * .32, o.claw, s * fw * .3, fy - fh * .2, fz + fl * .5, 3, { noShadow: true }).rotation.x = 2.1; // claws over the toes
   if (PXART && o.cleft) box(knee, fw * .1, fh * 1.02, fl * .55, o.cleft, 0, fy, fz + fl * .24, { noShadow: true }); // a cloven hoof
   return { hip, knee };
@@ -449,6 +476,7 @@ export function makeHarpy() {
     c.rotation.set(-1.9 + Math.abs(a) * .2, 0, -a * .6);
   }
   eyes(r, head, [-.058, .058], .16, .148, .05, .028, '#f2c22e', '#ff3a3a', -.2, 'slit');
+  if (VFOES) hairLocks(r, head, { color: HR, color2: '#3a2040', n: 3, k: 4, len: .38, r: .05, at: [0, .2, -.14], spread: .09, tip: F2 }); // round 33: locks that fly as she does
   for (const s of [-1, 1]) box(head, .07, .02, .02, HR, s * .06, .195, .148, { noShadow: true }).rotation.z = s * .4;
   box(head, .03, .05, .03, SK, 0, .12, .158, { noShadow: true });
   r.mouth = box(head, .065, .016, .02, '#5a1420', 0, .075, .146, { noShadow: true });
@@ -742,7 +770,7 @@ export function makeSatyr() {
     seg(head, [s * .14, .48, -.03], [s * .2, .53, -.18], .032, .005, HOd, 5);
     const ear = cone(head, .045, .17, SK, s * .2, .2, -.02, 4); ear.rotation.z = -s * 1.25;
     const e = pivot(head, s * .068, .2, .175); r.eyes.push(e);
-    box(e, .058, .036, .016, '#f2e6c8', 0, 0, 0, { noShadow: true, material: PXART ? pxEye('#d8a830', 'bar') : null }); // pixel art: a goat's barred gold eye
+    box(e, .058, .036, .016, '#f2e6c8', 0, 0, 0, { noShadow: true, material: PXART ? (VFOES ? vEyeMat('#d8a830', 'bar', { white: '#f2e6c8' }) : pxEye('#d8a830', 'bar')) : null }); // pixel art: a goat's barred gold eye
     if (!PXART) box(e, .028, .036, .012, '#3a1c0c', -s * .006, 0, .01, { noShadow: true });
     const g = box(e, .07, .045, .02, '#ffd23a', 0, 0, .016, { basic: true, noShadow: true }); g.visible = false; r.nightBits.push(g);
     box(head, .08, .024, .02, HR, s * .07, .245, .175, { noShadow: true }).rotation.z = s * .3;
@@ -1512,7 +1540,7 @@ export const BESTIARY = {};
 for (const [id, [cls, nh, ne, ih, ie]] of Object.entries(OLD)) BESTIARY[id] = { name: L(nh, ne), info: L(ih, ie), cls };
 for (const [id, M] of Object.entries(HORDE)) BESTIARY[id] = { name: M.name, info: L(M.info.he, M.info.en), cls: HCLS[id] || 'beast', horde: true };
 // the kit horde.js builds its kinds from
-export { rigBase, phases, weights, layer, toward, glance, eyes, nightKit, glint, tick, seg, rbox, leg, quadBase, applyQuad, hurt, biped, bipedBase, applyBiped, FUR, SCALE, FEATHER, GRIT, HIDE, SKINT, BONE, STONE, CHITIN, STRANDS, LEATHER, BRONZE, LEAF, RINGS, WOOD, xiphos, club };
+export { finish as vfinish, autoRopes, rigBase, phases, weights, layer, toward, glance, eyes, nightKit, glint, tick, seg, rbox, leg, quadBase, applyQuad, hurt, biped, bipedBase, applyBiped, FUR, SCALE, FEATHER, GRIT, HIDE, SKINT, BONE, STONE, CHITIN, STRANDS, LEATHER, BRONZE, LEAF, RINGS, WOOD, xiphos, club };
 
 // ================================================================== CRITTERS (non-hostile ambient life)
 function critterBase(bodyH) { const r = rigBase(bodyH); r.grazeW = 0; r.cyc = Math.random() * 6; return r; }

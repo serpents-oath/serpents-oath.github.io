@@ -8,7 +8,9 @@
 // Driven from Vehicles.update / prompt / board (vehicles.js), so it needs nothing from main.js; g.deathNote (main.js diff in
 // the round 23 report) words the game-over card, and is simply unused without it.
 import * as THREE from './three.module.min.js';
-import { box, ball, pivot, mat, finish } from './models.js';
+import { box, ball, pivot, mat, finish as finish0 } from './models.js';
+import { vround, vskin } from './foestyle.js'; // round 33 (FOES): the sharks, whales and dolphins in the new V look
+const finish = (r) => { vround(r.root); vskin(r.root, { min: .3 }); return finish0(r); };
 import { audio } from './audio.js';
 import { t } from './i18n.js';
 
@@ -112,7 +114,7 @@ function seaShadow(len, wid) {
   const m = new THREE.Mesh(shadowG, new THREE.MeshBasicMaterial({ color: '#06202e', transparent: true, opacity: .3, depthWrite: false }));
   m.scale.set(wid, 1, len); m.renderOrder = 3; m.castShadow = false; return m;
 }
-function makeShark() {
+export function makeShark() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), G = '#5a6d7e', D = '#3c4b5a', W = '#e8ecef';
   ball(body, .5, G, 0, 0, 0, 1).scale.set(.66, .64, 3.3);
   ball(body, .46, W, 0, -.13, .15, 1).scale.set(.62, .45, 3);
@@ -130,7 +132,7 @@ function makeShark() {
   const lo = box(tail, .06, .62, .28, D, 0, -.22, -.72); lo.rotation.x = .72;
   return finish({ root, body, tail, fin: df });
 }
-function makeWhale() {
+export function makeWhale() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), B = '#37435a', K = '#2a3346', P = '#c8cfd6', F = '#dde3e8';
   ball(body, 1, B, 0, 0, 0, 2).scale.set(1.45, 1.3, 5.2);
   ball(body, .95, P, 0, -.5, 1.3, 1).scale.set(1.25, .8, 3.6); // the pale grooved throat
@@ -146,7 +148,7 @@ function makeWhale() {
   for (const s of [-1, 1]) { const f = box(fl, 1.9, .12, .95, K, s * 1.05, 0, -.3); f.rotation.y = s * .45; box(fl, .7, .13, .5, P, s * 1.5, -.02, -.55, { noShadow: true }).rotation.y = s * .45; }
   return finish({ root, body, tail, flukes: fl, fins });
 }
-function makeDolphin() {
+export function makeDolphin() {
   const root = new THREE.Group(), body = pivot(root, 0, 0, 0), G = '#6e8496', D = '#4c5f70', W = '#e2e9ee';
   ball(body, .34, G, 0, 0, 0, 1).scale.set(.8, .82, 3.1);
   ball(body, .3, W, 0, -.1, .15, 1).scale.set(.72, .55, 2.6);
