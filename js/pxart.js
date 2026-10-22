@@ -2,7 +2,7 @@
 // NearestFilter, plus hand-made mips that keep flat palette colours far off (no shimmer). Used by every character maker
 // (models.js, cast.js, bestiary...), so a rig's parts can be dressed like hand-shaded sprites.
 import * as THREE from './three.module.min.js';
-import { toonRamp, LOOK, NEWV } from './render.js';
+import { toonRamp } from './render.js';
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 export const PXART = !/[?&]art=off\b/.test(location.search); // the pixel-art outfits; ?art=off = the old flat-coloured ones
@@ -16,13 +16,10 @@ export const PAL = {
   boot: ['#1a1016', '#2e1e1e', '#46302a', '#62452f', '#82603c', '#a8834e'],
   steel: ['#1c1e2a', '#40444f', '#70747e', '#a6a9b0', '#dcdcd8', '#ffffff'],
   gold: ['#4a2a12', '#8a5620', '#c88a30', '#e8b84a', '#fff0a0'],
-  hair: ['#0e3f56', '#156a7a', '#1f9a90', '#33cbbd', '#5ee0d2', '#a4f2d6'],
-  skin: ['#9a5e58', '#c48a74', '#ecbd98'],
+  // round 33 (Roy: the original V, ~40% towards the Blender Val): a bluer, brighter turquoise and paler skin
+  hair: ['#0e3757', '#156688', '#1f95a5', '#31c7c9', '#66e3de', '#abf5e3'],
+  skin: ['#9a6165', '#cb9284', '#efc7ad'],
 };
-// look g (round 33 style test): V as in the Blender frames: brighter sea-turquoise braids and pale skin
-// round 33 (Roy: the original V, ~40% towards the Blender Val): a bluer, brighter turquoise and paler skin
-if (NEWV && !LOOK.paint) Object.assign(PAL, { hair: ['#0e3757', '#156688', '#1f95a5', '#31c7c9', '#66e3de', '#abf5e3'], skin: ['#9a6165', '#cb9284', '#efc7ad'] });
-if (LOOK.paint) Object.assign(PAL, { hair: ['#0d2e58', '#14609a', '#1e8fbe', '#2ec3d8', '#6fe6ec', '#b4f8f2'], skin: ['#9a6474', '#d39c98', '#f2d3c6'] });
 
 // ramp(hex, n): an n-shade palette around one base colour, darkest first, hue-shifted like hand-made pixel art:
 // shades drift towards blue-purple and gain saturation, lights drift towards yellow and lose a little.

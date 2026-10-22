@@ -4,8 +4,7 @@
 // Everything added for looks is purely visual: no colliders, no changes to heights the game reads.
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
-import { toonRamp, LOOK } from './render.js';
-const PAINT = !!LOOK.paint; // look g (round 33 style test): lusher painted land, see the PAINT branches below
+import { toonRamp } from './render.js';
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
 const V = RES + 1, G = RES + 3; // vertices per side; sampled grid with a one-vertex ring for normals
@@ -18,10 +17,6 @@ const PAL = {
   [T.B.SNOW]: ['#eef2f6', '#e2e9f0', '#f7f9fb'], [T.B.MARSH]: ['#5d724c', '#6b8256', '#536945'], [T.B.DARK]: ['#5c5c66', '#51515b', '#67676e'],
   [T.B.GARDEN]: ['#78a757', '#86b662', '#6b9a50'], [T.B.VOLCANIC]: ['#4d3c3a', '#433533', '#5c4743'], [T.B.HEROES]: ['#8a7656', '#816e50', '#958262'],
 };
-if (PAINT) Object.assign(PAL, {
-  [T.B.MEADOW]: ['#4f8a3a', '#62a145', '#79b44f'], [T.B.OLIVE]: ['#6c8c44', '#7d9c4c', '#638340'], [T.B.FARM]: ['#8f9a4e', '#86964a', '#9fa65a'],
-  [T.B.FOREST]: ['#3a6a34', '#468040', '#335d2e'], [T.B.SCRUB]: ['#98985a', '#8c9256', '#a6a462'], [T.B.GARDEN]: ['#5fa84a', '#70b856', '#559a44'],
-  [T.B.MARSH]: ['#4f7c48', '#5e8c52', '#46703f'], [T.B.HEROES]: ['#8a7a58', '#7f7052', '#968664'] });
 const PALC = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, v.map(col)]));
 const ROAD = col('#b9a072'), ROAD2 = col('#a99064'), STONE = col('#b0a796'), PAVEC = col('#c4bcaa'), CLIFF = col('#8c8274'), CLIFF2 = col('#746b60');
 const WET = col('#c4ae80'), SHALLOW = col('#86c2ae'), DEEP = col('#3c6f86'), LAKEBED = col('#5f7f62');
@@ -601,11 +596,7 @@ if (vK > .5) { float k = 0.;
   if (vK < 1.5) {
     vec3 q = vLp * vec3(5.5, 7., 5.5); q.xz += floor(q.y) * vec2(.5, .37);
     vec3 c = floor(q); float h = vh3(c), h2 = fract(h * 13.7 + .31);
-#ifdef PAINT_LOOK
-    k = (h - .5) * .16 + (fract(q.y) > .7 ? -.17 : .05) + (fract(q.x) < .08 || fract(q.z) < .08 ? -.12 : 0.);
-#else
     k = (h - .5) * .2 + (fract(q.y) > .72 ? -.09 : .025);
-#endif
     k += h2 > .8 ? .1 + .16 * max(vLn.y, 0.) : (h2 < .14 ? -.26 : 0.);
   } else if (vK < 2.5) {
     float h = vh3(floor(vec3((vLp.x * .8 + vLp.z) * 12., vLp.y * 2.2, vLp.z * 3.)));
@@ -623,7 +614,7 @@ const vegShader = (sway) => (sh) => {
   if (sway) sh.uniforms.uTime = vegU.uTime;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn;`)
     .replace('#include <begin_vertex>', (sway ? SWAY_VS : '#include <begin_vertex>') + '\n' + VEG_VS);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (PAINT ? '#define PAINT_LOOK\n' : '') + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
 };
 let treeMat = null, natMat = null;
 function treeMaterial() {
@@ -661,23 +652,12 @@ const GROUND_FS_BODY = `
   if (grass > .01) {
     float kg = (n1 - .5) * .18 + (n3 - .5) * .16 - step(.62, n1) * .08 + step(.7, n2) * .07;
     float tone = -.1;
-#ifdef PAINT_LOOK
-    kg = (step(.56, n1) * .07 - step(.4, 1. - n1) * .06) + (step(.6, n3) * .06 - step(.62, 1. - n3) * .05) + step(.74, n2) * .05;
-    for (int L = 0; L < 1; L++) {
-      vec2 bq = r * vec2(3.4, 1.5); bq.x += floor(bq.y) * .37;
-      vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 41.), bh2 = gh(bc * 1.3 + 7.);
-      float lean = (bh - .5) * .5 * (1. - bf.y), w = .05 + .22 * bf.y;
-      if (bh > .8 && abs(bf.x - .5 - lean) < w && bf.y > .25) { blade = 1.; tone = (1. - bf.y) * .2 - .1 + (bh2 > .7 ? .06 : -.03); }
-      { vec2 fq = r * 5.; vec2 fc = mod(floor(fq), 517.); if (gh(fc + 77.) < .006 && length(fract(fq) - .5) < .4) blade = 2.; }
-    }
-#else
     for (int L = 0; L < 2; L++) {
       vec2 bq = r * vec2(5.2, 2.1) + vec2(float(L) * .5, float(L) * .43); bq.x += floor(bq.y) * .37;
       vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 41. + float(L) * 9.), bh2 = gh(bc * 1.3 + 7.);
       float lean = (bh - .5) * .6 * (1. - bf.y), w = .07 + .36 * bf.y;   // tip at the top of the cell (screen up)
       if (abs(bf.x - .5 - lean) < w) { blade = 1.; tone = (bh2 - .5) * .16 + (1. - bf.y) * .13 - bf.y * .05 + (bh2 > .86 ? .07 : 0.); }
     }
-#endif
     kg += tone + (g > .94 ? .08 : 0.);
     k += kg * grass;
   }
@@ -696,9 +676,6 @@ const GROUND_FS_BODY = `
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
   if (snow > .01) k += snow * ((n1 - .5) * .08 + (g > .97 ? .07 : 0.) - step(.72, n3) * .05);
   diffuseColor.rgb *= 1. + k;
-#ifdef PAINT_LOOK
-  if (grass > .5 && blade > 1.5) { float fc = gh(mod(floor(r * 5.), 517.) + 5.); diffuseColor.rgb = fc < .33 ? vec3(.86, .22, .22) : (fc < .66 ? vec3(.96, .93, .82) : vec3(.95, .76, .25)); }
-#endif
   if (grass > .01 && blade > 0. && gh(floor(r * vec2(5.2, 2.1)) + 3.) > .72) diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., 1.1), grass); // cooler blades
   if (snow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), snow * clamp(step(.66, n2) * .35 + steep * .7, 0., 1.));
   // roads: crisp packed earth (stone up in the mountains) with wheel ruts, pebbles and a worn rim
@@ -709,12 +686,7 @@ const GROUND_FS_BODY = `
     diffuseColor.rgb = blade > 0. && rd > 3.42 ? diffuseColor.rgb * 1.12 : mix(diffuseColor.rgb, soil, .85 * grass);
   }
   if (rd < 3.3 && vEdge.x > .3 && vEdge.y > 1.) {
-#ifdef PAINT_LOOK
-    vec3 rc = mix(vec3(.84, .72, .52), vec3(.74, .70, .62), clamp(rock + snow, 0., 1.));
-    rc *= gh(floor(vWp.xz * 3.)) > .93 ? .8 : 1.; // pebbles
-#else
     vec3 rc = mix(vec3(.73, .62, .44), vec3(.70, .66, .58), clamp(rock + snow, 0., 1.));
-#endif
     rc *= abs(vEdge.z - 1.45) < .36 ? .91 : 1.;
     rc *= 1. + (g - .5) * .1 + (n1 - .5) * .14;
     rc *= g2 > .9 ? 1.13 : (g2 < .07 ? .84 : 1.);
@@ -761,7 +733,7 @@ function materials() {
     sh.uniforms.uCloud = groundU.uCloud;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; attribute vec3 aEdge; attribute float aPave; varying vec3 vWp; varying vec3 vWn; varying vec4 vMat; varying vec3 vEdge; varying float vPave;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = objectNormal; vMat = aMat; vEdge = aEdge; vPave = aPave;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (PAINT ? '#define PAINT_LOOK\n' : '') + GROUND_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + GROUND_FS_BODY);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GROUND_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + GROUND_FS_BODY);
   };
   vegMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() });
   const idx = [];
@@ -1146,7 +1118,7 @@ function paletteColor(c, x, z, b, h) {
     const drift = T.perlin(x / 310 + 7, z / 310 - 3);
     if (drift > 0) c.lerp(WARM, Math.min(.22, drift * .45)); else c.lerp(COOL, Math.min(.2, -drift * .4));
     c.lerp(COOL, smooth(18, 60, h) * .22);
-    if (b === T.B.MEADOW || b === T.B.OLIVE) { const d = dryness(x, z); if (d > .18) c.lerp(DRY, Math.min(PAINT ? .22 : .42, (d - .18) * 1.1)); else if (d < -.3) c.lerp(LUSH, Math.min(.28, (-.3 - d) * .9)); }
+    if (b === T.B.MEADOW || b === T.B.OLIVE) { const d = dryness(x, z); if (d > .18) c.lerp(DRY, Math.min(.42, (d - .18) * 1.1)); else if (d < -.3) c.lerp(LUSH, Math.min(.28, (-.3 - d) * .9)); }
     // dirt patches worn through the grass
     const dp = T.perlin(x / 41 - 13, z / 41 + 8);
     if (dp > .3 && b !== T.B.FOREST && b !== T.B.PINE) c.lerp(ROAD2, Math.min(.5, (dp - .3) * 2.2));

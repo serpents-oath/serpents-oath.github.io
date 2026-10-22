@@ -1,6 +1,6 @@
 // The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
 import * as THREE from './three.module.min.js';
-import { createRenderer, LOOK, pxRig, NEWV } from './render.js';
+import { createRenderer, LOOK, pxRig } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
@@ -64,7 +64,7 @@ const g = {
   waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
   cam: {
     mode: 'follow', pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(),
-    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: LOOK.zoom || (NEWV ? .6 : .87), autoZoom: 1,
+    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: .6, autoZoom: 1,
   },
   flashV: 0, fadeV: 0, fadeTarget: 0, fadeSpeed: 2, fx: null, markTarget: null, cloud: false, speakers: {}, extraRigs: [],
   stage: 0, discovered: new Set(), flags: {},
@@ -449,7 +449,7 @@ function followTarget() {
 function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 function cameraInput(dt) {
-  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // the default view is as far out as it goes
+  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // round 33: the default view (.6) is the closest; the wheel pulls back to the old .87
   const want = (g.player?.boat ? 1.35 : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));

@@ -20,14 +20,9 @@ LOOKS.e = { ...LOOKS.c, detail: 1, pcf: false, shadow: 2048, levels: 24, dither:
 // the world keeps b's colour grade and light (the owner's pick for the towns and the land); the pixel shading is for characters only.
 LOOKS.f = { ...LOOKS.b, rows: 0, minPx: 0, px: 2, dither: 0, outlinePx: 1, pixelShade: true,
   shade: [.86, .86, 1.06], light: [1.04, 1, .94], rim: .55, amb: [.93, .93, 1.05] };
-// g = "painted" (round 33 style test, between f and the Blender style frames): f's pixel grid and character shading, with
-// a lusher, warmer world: saturated greens, warm light / cool purple shade split over everything, a closer camera, clean
-// painted ground patches with sparse tufts instead of the dense blade sward, leaf clumps with drawn edges (see chunks.js PAINT)
-LOOKS.g = { ...LOOKS.f, paint: true, sat: 1.36, vib: .3, con: .08, exp: 1.12, lift: .03, vig: .25, split: 1.4, zoom: .64,
-  shade: [.82, .84, 1.1], light: [1.07, 1.01, .9], rim: .7, amb: [.9, .9, 1.08], sun: 1.08, hemi: 1.06, skySat: 1.35 };
-// round 33: V painted in Blender, in the game's own look (window.SO_NEWV from the test build, or ?newv)
-export const NEWV = !!window.SO_NEWV || /[?&]newv\b/.test(location.search);
-export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-g])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
+// round 33: Roy's new V is the default (refineV / vBraids in models.js); NEWV stays exported, always true, for old imports
+export const NEWV = true;
+export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-f])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
 // tuning aid: ?lk=sat:1.4,amb:.7/.74/1 overrides look values (numbers, or triples joined by /)
 for (const kv of ((/[?&]lk=([^&]+)/.exec(location.search) || [])[1] || '').split(',')) { const [k, v] = kv.split(':'); if (k && v) LOOK[k] = v.includes('/') ? v.split('/').map(Number) : Number(v); }
 const v3 = (a) => `vec3( ${a.map((x) => x.toFixed(3)).join(', ')} )`;
