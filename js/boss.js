@@ -12,6 +12,7 @@ import { TELE_K } from './projectiles.js'; // round 23: telegraphs 20% more see-
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { PXART, pxDress } from './pxfoes.js';
+import { VFOES, tailRope, tickRopes } from './foestyle.js'; // round 33: the new V look (her snakes swing with weight)
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -158,6 +159,7 @@ export function makeKampe() {
     const hd = ball(hp, .045, SC2, 0, .03, .01, 0); hd.scale.set(1.1, 1.4, .9);
     for (const sx of [-1, 1]) box(hp, .012, .012, .012, '#ffd23a', sx * .028, .045, .03, { basic: true, noShadow: true });
     r.snakes.push({ segs, ph: i * 1.3, sp: 1.7 + (i % 3) * .3 });
+    if (VFOES) tailRope(r, segs, { axis: [0, 1, 0], len: .09, k: 110, damp: 7, g: .2, max: .6 });
   }
   // the belt and the beasts' heads that grow at her waist
   belt(r, '#2a1c14', .1, null, .07);
@@ -317,6 +319,7 @@ export function animateKampe(r, dt, st) {
   for (const s of r.snakes) s.segs.forEach((g, j) => { g.rotation.z = Math.sin(T * s.sp + s.ph - j * .9) * .28; g.rotation.x = Math.cos(T * s.sp * .8 + s.ph - j) * .2 + (st.act === 'roar' ? -.3 : 0); });
   for (const [i, b] of r.beasts.entries()) b.rotation.x = Math.sin(T * 3 + i * 2) * .08;
   whipPose(r, dt, st);
+  tickRopes(r, dt);
 }
 
 // the lash: a curve from the handle's tip through two control points to its end, each point easing toward the shape

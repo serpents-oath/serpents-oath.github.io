@@ -7,11 +7,12 @@
 // HORDE[id] = { make, animate, height, hy, radius, flying?, quad?, color, splash, stats (the ETYPES base at level 1),
 // name, info (the bestiary entry, Hebrew and English), mat (hit sound) }.
 import * as THREE from './three.module.min.js';
-import { box, tcyl, ball, cone, pivot, finish } from './models.js';
+import { box, tcyl, ball, cone, pivot } from './models.js';
 import { PXART, skin } from './pxart.js';
+import { VFOES, hairLocks, tailRope, jiggle } from './foestyle.js'; // round 33: the new V look
 import { L } from './text.js';
 import {
-  rigBase, phases, weights, layer, toward, glance, eyes, nightKit, glint, tick, seg, rbox, leg, quadBase, applyQuad, hurt,
+  vfinish as finish, rigBase, phases, weights, layer, toward, glance, eyes, nightKit, glint, tick, seg, rbox, leg, quadBase, applyQuad, hurt,
   biped, bipedBase, applyBiped, FUR, SCALE, FEATHER, GRIT, HIDE, SKINT, BONE, STONE, CHITIN, STRANDS, LEATHER, BRONZE, LEAF, RINGS, WOOD, xiphos, club,
 } from './bestiary.js';
 
@@ -123,8 +124,10 @@ function qHead(r, par, o, k) {
   }
   if (o.horns === 'crown') for (let i = 0; i < 5; i++) { const a = (i / 4 - .5) * 2.2; cone(H, .03, .14, hc, Math.sin(a) * .12, .16, -.02 + Math.cos(a) * .05, 4).rotation.z = -Math.sin(a) * .4; }
   if (o.mane) { // a mane round the neck: tufts in rings
-    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; const m = cone(neck, .1, .26, i % 2 ? o.mane : shade(o.mane, -.12), Math.cos(a) * .2, Math.sin(a) * .2 + .02, -.08, 4); m.rotation.set(Math.sin(a) * 1.2 - .3, 0, -Math.cos(a) * 1.2); }
-    ball(neck, .24, o.mane, 0, .02, -.06, 1).scale.set(1, 1.05, .8);
+    const mp = VFOES ? pivot(neck, 0, .02, -.06) : neck, my = VFOES ? .02 : 0, mz = VFOES ? -.06 : 0; // round 33: the mane sits on its own joint and sways after the head
+    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; const m = cone(mp, .1, .26, i % 2 ? o.mane : shade(o.mane, -.12), Math.cos(a) * .2, Math.sin(a) * .2 + .02 - my, -.08 - mz, 4); m.rotation.set(Math.sin(a) * 1.2 - .3, 0, -Math.cos(a) * 1.2); }
+    ball(mp, .24, o.mane, 0, .02 - my, -.06 - mz, 1).scale.set(1, 1.05, .8);
+    if (VFOES) jiggle(r, mp, { axis: [0, 0, -1], len: .2, k: 200, damp: 10, g: .2, max: .3 });
   }
   eyes(r, H, [-ex, ex], ey, ez, kind === 'frog' ? .07 : .045, kind === 'frog' ? .06 : .03, o.eye || '#e3b540', o.glow || '#ffe65a', kind === 'frog' ? 0 : -.2);
   return { neck, head, H, jaw };
@@ -252,13 +255,21 @@ export function animQuad(r, dt, st) {
 function bHead(r, o) {
   const H = r.head, sk = o.skin, k = o.head;
   let jaw = null;
-  const face = (ey = .17, ez = .15, w = .05) => eyes(r, H, [-w, w], ey, ez, .04, .03, o.eye || '#2a1a10', o.glow || '#ffcf4a');
+  const fem = !!o.fem || k === 'hag', hairC = o.hair || (k === 'hag' ? '#c8c0b0' : null);
+  const face = (ey = .17, ez = .15, w = .05) => eyes(r, H, [-w, w], ey, ez, .04, .03, o.eye || '#2a1a10', o.glow || '#ffcf4a', 0, 'round', { white: '#f2ece2', skin: sk, brow: shade(hairC || shade(sk, -.35), -.12), browTilt: fem ? -.12 : .1 }); // round 33: V-style eyes with whites, thin brows
   if (k === 'man' || k === 'hag' || k === 'snakes' || k === 'gold' || k === 'stone') {
     ball(H, .16, sk, 0, .17, 0, 1).scale.set(1, 1.08, 1);
     box(H, .03, .05, .04, shade(sk, -.1), 0, .15, .155, NS);
     jaw = pivot(H, 0, .07, .04); box(jaw, .12, .04, .1, sk, 0, 0, .04); box(H, .06, .012, .02, '#5a2020', 0, .1, .15, NS);
     face(.2, .14, .055);
-    if (k === 'hag' || o.hair) { ball(H, .17, o.hair || '#c8c0b0', 0, .24, -.04, 1).scale.set(1.05, .75, 1.1); for (const s of [-1, 1]) box(H, .07, .34, .1, o.hair || '#c8c0b0', s * .13, .08, -.06); }
+    if (k === 'hag' || o.hair) {
+      ball(H, .17, hairC, 0, .24, -.04, 1).scale.set(1.05, .75, 1.1);
+      if (VFOES) { // round 33: the hair falls in locks that swing (V's braids, lighter): two at the temples, three down the back
+        hairLocks(r, H, { color: hairC, color2: shade(hairC, -.08), n: 2, k: 2, len: fem ? .34 : .26, r: .06, at: [0, .21, -.03], spread: .135, fan: -.15, tilt: .05, wrap: 0, drop: 0, taper: .35 });
+        hairLocks(r, H, { color: hairC, color2: shade(hairC, -.08), n: 3, k: 3, len: fem ? .42 : .3, r: .05, at: [0, .22, -.13], spread: .08 });
+      } else for (const s of [-1, 1]) box(H, .07, .34, .1, hairC, s * .13, .08, -.06);
+    }
+    if (VFOES && fem) box(H, .05, .014, .02, '#9a4a62', 0, .102, .152, NS); // lips (the new V's rose)
     if (k === 'snakes') for (let i = 0; i < 9; i++) { // a gorgon's hair: snakes
       const a = (i / 9) * TAU, sp = pivot(H, Math.sin(a) * .12, .27, Math.cos(a) * .1 - .03); sp.rotation.set(Math.cos(a) * .9, 0, -Math.sin(a) * .9);
       seg(sp, [0, 0, 0], [0, .14, 0], .025, .018, i % 2 ? '#4a7a3a' : '#2f5d36', 4); ball(sp, .03, '#3f7540', 0, .16, .015, 0).scale.set(1, .8, 1.4); (r.snakes ||= []).push(sp);
@@ -479,8 +490,14 @@ function mkFly(o) {
     const sk = hk === 'skull' ? '#e6dec8' : o.skin || '#e0b090';
     ball(head, .15, sk, 0, .1, .02, 1).scale.set(1, 1.08, 1);
     if (hk === 'skull') { for (const s of [-1, 1]) box(head, .05, .04, .02, '#231c20', s * .05, .1, .155, NS); eyes(r, head, [-.05, .05], .1, .158, .022, .022, o.eye || '#d45a24', o.glow || '#7dffd8', 0, 'gem'); }
-    else { eyes(r, head, [-.05, .05], .12, .14, .035, .025, o.eye || '#2a1a10', o.glow || '#ff8ad8'); box(head, .05, .012, .02, '#8a2a3a', 0, .04, .15, NS); }
-    if (o.hair) { ball(head, .16, o.hair, 0, .17, -.04, 1).scale.set(1.05, .7, 1.1); for (const s of [-1, 1]) box(head, .06, .3, .08, o.hair, s * .12, .0, -.05); for (let i = 0; i < 4; i++) box(head, .1, .35, .04, o.hair, (i - 1.5) * .06, -.05, -.14); }
+    else { eyes(r, head, [-.05, .05], .12, .14, .035, .025, o.eye || '#2a1a10', o.glow || '#ff8ad8', 0, 'round', { white: '#f2ece2', skin: sk, brow: shade(o.hair || '#3a2a20', -.15), browTilt: -.12 }); box(head, .05, .012, .02, VFOES ? '#9a4a62' : '#8a2a3a', 0, .04, .15, NS); }
+    if (o.hair) {
+      ball(head, .16, o.hair, 0, .17, -.04, 1).scale.set(1.05, .7, 1.1);
+      if (VFOES) { // round 33: her hair streams in locks that fly with her
+        hairLocks(r, head, { color: o.hair, color2: shade(o.hair, -.1), n: 2, k: 2, len: .3, r: .05, at: [0, .12, -.02], spread: .12, fan: -.15, tilt: .05, wrap: 0, drop: 0, taper: .35 });
+        hairLocks(r, head, { color: o.hair, color2: shade(o.hair, -.1), n: 3, k: 3, len: .42, r: .05, at: [0, .14, -.13], spread: .08, g: .9 });
+      } else { for (const s of [-1, 1]) box(head, .06, .3, .08, o.hair, s * .12, .0, -.05); for (let i = 0; i < 4; i++) box(head, .1, .35, .04, o.hair, (i - 1.5) * .06, -.05, -.14); }
+    }
     if (o.torso) { const t2 = tcyl(core, .18, .14, .35, sk, 0, .02, .2, 8); t2.rotation.x = -.6; for (const s of [-1, 1]) { const a = pivot(core, s * .16, .1, .25); seg(a, [0, 0, 0], [s * .05, -.28, .12], .045, .035, sk, 5); (r.fArms ||= []).push({ a, s }); } }
   }
   // wings: inner and outer panels, the outer one on its own joint
@@ -741,6 +758,7 @@ function mkJelly(o) {
   ball(body, .2, o.core || '#f0a8e8', 0, .15, 0, 1, GLOW); r.head = body;
   r.str = []; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, p = pivot(body, Math.sin(a) * .3, 0, Math.cos(a) * .3); for (let j = 0; j < 3; j++) seg(p, [0, -j * .25, 0], [0, -(j + 1) * .25, 0], .03 - j * .008, .02 - j * .006, shade(C, -.1), 3, { opacity: .8 }); r.str.push({ p, a }); }
   eyes(r, body, [-.1, .1], .2, .4, .05, .05, '#2a4a6a', '#9ff0ff', 0, 'gem');
+  if (VFOES) for (const S of r.str) jiggle(r, S.p, { axis: [0, -1, 0], len: .7, k: 70, damp: 5, g: .4, max: .7 }); // round 33: the strings trail as it drifts
   r.kind = 'jelly'; r.o = o; glint(r, body, 0, .5, 0, .6); nightKit(r, '#9ff0ff', .7, body, .5);
   return finish(sized(r, o.s || 1));
 }
@@ -759,7 +777,8 @@ function mkOctopus(o) {
   const mantle = ball(body, .5, C, 0, .45, -.25, 1); mantle.scale.set(1, 1.2, 1.3); ball(body, .4, C, 0, .1, .05, 1).scale.set(1.15, .7, 1);
   r.head = pivot(body, 0, .2, .3); eyes(r, r.head, [-.25, .25], .05, .05, .09, .07, '#e8c040', '#ffe060', -.3);
   for (const s of [-1, 1]) ball(body, .13, Lc, s * .25, .25, .25, 0).scale.set(1, 1, .6);
-  r.arms = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, p = pivot(body, Math.sin(a) * .35, 0, Math.cos(a) * .35 + .05); p.rotation.y = a; const segs = []; let par = p; for (let j = 0; j < 4; j++) { const q = pivot(par, 0, 0, j ? .28 : 0); ball(q, .1 - j * .018, j % 2 ? C : D, 0, 0, .14, 0).scale.set(1, .8, 1.6); segs.push(q); par = q; } r.arms.push({ p, segs, a }); }
+  r.arms = []; for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, p = pivot(body, Math.sin(a) * .35, 0, Math.cos(a) * .35 + .05); p.rotation.y = a; const segs = []; let par = p; for (let j = 0; j < 4; j++) { const q = pivot(par, 0, 0, j ? .28 : 0); const ar = VFOES ? .11 - j * .016 : .1 - j * .018; ball(q, ar, j % 2 ? C : D, 0, 0, .14, 0).scale.set(1, .8, VFOES ? .36 / (2 * ar) : 1.6); /* round 33: tapered links that overlap into one arm */ segs.push(q); par = q; } r.arms.push({ p, segs, a }); }
+  if (VFOES) for (const A of r.arms) tailRope(r, A.segs, { axis: [0, 0, 1], len: .28, k: 90, damp: 6, g: .35, max: .7 }); // round 33: the arms trail and coil after its moves
   r.kind = 'octo'; r.o = o; dress(r, [[C, 'hide'], [D, 'hide'], [Lc, 'skin']]); glint(r, r.head, 0, .2, .2, .7); nightKit(r, '#ffe060', 1.1, body, .6);
   return finish(sized(r, o.s || 1));
 }
@@ -794,7 +813,7 @@ def('marathonBull', { b: 'quad', o: { s: 1.15, len: 1.25, w: .62, h: .62, c: '#f
 def('gadfly', { b: 'fly', o: { s: .72, c: '#3a3020', head: 'insect', wing: 'insect', wc: '#d8e8f0', span: .55, stripe: '#e0b030', tail: 'sting', legs: 'insect', eyeC: '#2a8a3a', glow: '#c8ff60' },
   h: 0.82, hy: .3, r: .3, fly: true, color: '#e0b030', splash: ['#ffffff', '#c8e060', '#e0b030'], st: st(7, 4, 6.5, { hover: 1.1, range: 1.2, windup: .25, lunge: 9, recover: .5, zig: 9, aggro: 14, snare: [.3, 1.2, '#e0d060'], mat: 'shell' }),
   n: ['זבוב הרועים', 'Gadfly'], i: ['הזבוב שהרה שלחה לרדוף את איו. נחיל קטן ומעצבן; העקיצה מאטה אותך לרגע.', 'The fly Hera sent to torment Io. A small, maddening swarm; its sting slows you for a moment.'] });
-def('maenad', { b: 'bip', o: { s: .95, skin: '#e6b48c', cloth: '#7a2a5a', cloth2: '#4a1a3a', hair: '#3a1a12', body: 'robe', weapon: 'thyrsus', pelt: '#8a5a3a', glow: '#ff8ad8', eye: '#3a1a10' },
+def('maenad', { b: 'bip', o: { fem: 1, s: .95, skin: '#e6b48c', cloth: '#7a2a5a', cloth2: '#4a1a3a', hair: '#3a1a12', body: 'robe', weapon: 'thyrsus', pelt: '#8a5a3a', glow: '#ff8ad8', eye: '#3a1a10' },
   h: 1.98, r: .42, color: '#7a2a5a', splash: ['#ffffff', BLOOD, '#c890d0'], st: st(26, 7, 4.2, { range: 2.2, windup: .45, aggro: 14, heal: { r: 9, k: .22, cd: 5.5, color: '#c8f060' }, ranged: { kind: 'hex', min: 5, max: 13, cd: 4.5, windup: .8, mul: .7, kite: true } }),
   n: ['מנאדה', 'Maenad'], i: ['חוגגת פרועה של דיוניסוס. מרפאה את חברותיה בתירסוס (טבעת ירוקה) ויורה כישוף נוהה. הכי חשוב: להפיל אותה ראשונה.', "A wild reveller of Dionysus. She heals her pack with her thyrsus (a green ring) and throws a seeking hex. Bring her down first."] });
 def('myrmex', { b: 'bug', o: { s: .75, kind: 'ant', c: '#5a2a1a', d: '#3a1a10', x: '#2a140c', glow: '#ff6a2a' },
@@ -852,7 +871,7 @@ def('sphinx', { b: 'quad', o: { s: 1.3, len: 1.2, w: .56, h: .55, c: '#d8b070', 
 def('boread', { b: 'bip', o: { s: 1.05, skin: '#c8d8e8', cloth: '#5a7aa0', cloth2: '#3a5a80', head: 'man', hair: '#e8f0ff', body: 'robe', weapon: 'spear', metal: '#dff6ff', wings: '#a8c8e8', glow: '#9fdcff', eye: '#3a5a80' },
   h: 2.18, hy: 1.1, r: .5, fly: true, color: '#5a7aa0', splash: ['#ffffff', '#9fdcff', '#e8f0ff'], st: st(42, 11, 4.6, { hover: 1.2, range: 2.3, windup: .5, lunge: 8, aggro: 17, ranged: { kind: 'frost', min: 5, max: 14, cd: 3.8, windup: .75, mul: .7, kite: true } }),
   n: ['בוראד', 'Boread'], i: ['מבני בוראס, רוח הצפון, עם כנפיים על הכתפיים. עף נמוך ויורה כדורי כפור שמאטים אותך.', 'A son of Boreas, the North Wind, with wings on his shoulders. He flies low and throws frost balls that slow you.'] });
-def('khione', { b: 'bip', o: { s: 1, skin: '#e8f0f8', cloth: '#dff0ff', cloth2: '#a8c8e8', head: 'man', hair: '#ffffff', body: 'robe', weapon: 'staff', glowC: '#cfefff', glow: '#9fdcff', eye: '#3a6a9a' },
+def('khione', { b: 'bip', o: { fem: 1, s: 1, skin: '#e8f0f8', cloth: '#dff0ff', cloth2: '#a8c8e8', head: 'man', hair: '#ffffff', body: 'robe', weapon: 'staff', glowC: '#cfefff', glow: '#9fdcff', eye: '#3a6a9a' },
   h: 2.08, r: .45, color: '#dff0ff', splash: ['#ffffff', '#cfefff', '#9fdcff'], st: st(32, 10, 3.8, { range: 2, windup: .5, aggro: 16, mat: 'spirit', ranged: { kind: 'icicle', count: 3, spread: .2, min: 5, max: 15, cd: 3.2, windup: .8, mul: .55, kite: true } }),
   n: ['בת חיוני', 'Daughter of Khione'], i: ['מבנות חיוני, אלת השלג. נשארת רחוקה ויורה מניפה של שלושה קרחונים: התקרבי מהר.', 'One of the daughters of Khione, goddess of snow. She keeps her distance and throws a fan of three icicles: close in fast.'] });
 
@@ -869,7 +888,7 @@ def('letoFrog', { b: 'quad', o: { s: 1, len: .8, w: .62, h: .25, low: true, c: '
 def('empusa', { b: 'bip', o: { s: 1, skin: '#e8c0a8', cloth: '#a83a4a', cloth2: '#6a1a2a', head: 'hag', hair: '#e86a2a', body: 'robe', weapon: 'claws', clawC: '#e8e0d0', lower: 'odd', metal: '#c8a040', lurkPose: 'still', glow: '#ff6a2a', eye: '#c8202a' },
   h: 2.08, r: .45, color: '#a83a4a', splash: ['#ffffff', BLOOD, '#e86a2a'], st: st(36, 11, 5, { range: 1.8, windup: .42, lunge: 9, aggro: 13, ambush: { r: 5.5 }, drain: .5, feat: { kind: 'blink', cd0: .3, min: 3, max: 11, cd: 6, colors: ['#e86a2a', '#ffd04a'] } }),
   n: ['אמפוסה', 'Empusa'], i: ['השדה של הקטה עם רגל של חמור ורגל מנחושת, שיער של אש. עומדת בצד הדרך כמו אישה רגילה, נעלמת ומופיעה מאחורייך, ושותה דם.', "Hecate's demon with one donkey's leg and one of bronze, hair of fire. She stands by the road like an ordinary woman, vanishes, appears behind you, and drinks blood."] });
-def('lamia', { b: 'bip', o: { s: 1.15, skin: '#d8a888', cloth: '#3a6a5a', head: 'man', hair: '#1a2a1a', body: 'bare', lower: 'serpent', tailC: '#3a6a4a', tailC2: '#c8b060', weapon: 'claws', clawC: '#e8e0d0', glow: '#c8ff60', eye: '#c8a020' },
+def('lamia', { b: 'bip', o: { fem: 1, s: 1.15, skin: '#d8a888', cloth: '#3a6a5a', head: 'man', hair: '#1a2a1a', body: 'bare', lower: 'serpent', tailC: '#3a6a4a', tailC2: '#c8b060', weapon: 'claws', clawC: '#e8e0d0', glow: '#c8ff60', eye: '#c8a020' },
   h: 2.37, r: .6, color: '#3a6a4a', splash: ['#ffffff', BLOOD, '#c8b060'], st: st(52, 12, 3.9, { range: 2, windup: .5, lunge: 8, aggro: 14, swims: true, drain: .4, expMul: 1.5, ranged: { kind: 'venom', min: 4, max: 12, cd: 3.4, windup: .65, mul: .7, kite: true } }),
   n: ['למיה', 'Lamia'], i: ['מלכת לוב שהרה גזלה ממנה את ילדיה, וחציה התחתון נעשה נחש. יורקת ארס מרחוק ושותה מהדם בכל מכה.', 'The Libyan queen Hera robbed of her children, her lower half become a serpent. She spits venom from afar and drinks blood with every blow.'] });
 

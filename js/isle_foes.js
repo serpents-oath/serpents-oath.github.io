@@ -13,6 +13,7 @@ import { audio, BATTLE_OF } from './audio.js';
 import { NAMES, t } from './i18n.js';
 import { L } from './text.js';
 import { PXART, pxDress, eyeGlow } from './pxfoes.js';
+import { VFOES, tailRope, tickRopes } from './foestyle.js'; // round 33: the new V look (physical hair and tails)
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3();
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -219,6 +220,10 @@ export function makeEcho() {
     g.rotation.x = Math.PI / 2; g.position.y = 1.15; fxm(g); r.body.add(g); rings.push(g);
   }
   Object.assign(r, { mouth2: mouth, tail, hair, rings, mark: mk, t: 0 });
+  if (VFOES) { // round 33: her stone locks and her trailing ghost-tail carry their own weight: they lag and swing after her moves
+    for (const [hp, p2] of hair) tailRope(r, [hp, p2], { axis: [0, 1, 0], len: .5, k: 55, damp: 4, g: -.04, max: .7 });
+    tailRope(r, tail, { axis: [0, -1, 0], len: .26, k: 70, damp: 5, g: .15, max: .6 });
+  }
   if (PXART) { // pixel art: weathered stone split by cracks that glow with the curse, carved drapery, stone locks, burning eyes
     for (const sx of [-1, 1]) eyeGlow(r.head, '#5ff0d8', .2, sx * .072, .21, .21, .6);
     for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + .4; box(r.torso, .09 + (i % 2) * .04, .15 + (i % 3) * .04, .05, S, Math.sin(a) * .6, -.4 + (i % 3) * .14, Math.cos(a) * .5).rotation.set(i * .7, i * 1.3, .4 + i * .5); } // slabs of her broken statue, hovering round her
@@ -259,6 +264,7 @@ export function animateEcho(r, dt, st) {
   const fade = dy >= 0 ? Math.max(0, 1 - dy) : 1;
   r.rings.forEach((g, i) => { const f = (r.t * (wind ? 1.2 : .45) + i / 3) % 1; g.scale.setScalar(.6 + f * 2.6); g.material.opacity = (1 - f) * (wind ? .6 : .3) * fade; });
   r.mark.scale.setScalar(1 + Math.sin(r.t * 3) * .12);
+  tickRopes(r, dt);
 }
 
 // ================================================================== the monsters
