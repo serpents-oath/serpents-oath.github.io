@@ -15,7 +15,7 @@ import { TX } from './text.js';
 import { t } from './i18n.js';
 import { audio } from './audio.js';
 import { Sea } from './sea.js';
-import { MOUNTS, MOUNT_SPEC, MOUNT_SKILL, RARE_MOUNTS, DRAGON_COLORS, horseItem, makeRooster, animateRooster, makeDragon, animateDragon } from './mounts.js';
+import { MOUNTS, MOUNT_SPEC, MOUNT_SKILL, RARE_MOUNTS, DRAGON_COLORS, horseItem, makeRooster, animateRooster, makeDragon, animateDragon, DRAGON_SCALE } from './mounts.js';
 import { iconFor } from './weapons.js';
 import { keys, actionKey } from './keys.js';
 
@@ -25,7 +25,7 @@ const TXV = {
   tamed: L('הסוס נרגע. עכשיו הוא שלך.', 'The horse calms. It is yours now.'),
   swapped: L('סוס חדש נרגע תחתייך. הקודם יצא לחופשי.', 'A new horse calms under you. The old one runs free.'),
   yourHorse: L('הסוס שלך', 'Your horse'),
-  bought: L('הסוס שלך עכשיו. T כדי לעלות עליו, והכישור "לקרוא לרכוב" (H) מזמן אותו מכל מקום.', 'The horse is yours now. T to mount, and the "Call mount" skill (H) brings it anywhere.'),
+  bought: L('הסוס שלך עכשיו. הכישור "לקרוא לרכוב" (H) מזמן אותו מכל מקום ואת עולה עליו.', 'The horse is yours now. The "Call mount" skill (H) brings it anywhere and you ride.'),
   boughtSwap: L('הסוס החדש שלך עכשיו. הקודם יצא לחופשי.', 'The new horse is yours now. The old one runs free.'),
   forSale: L('סוס למכירה: לשאול את הסוחר', 'Horse for sale: ask the trader'),
   getDown: L('לרדת', 'Get down'),
@@ -42,8 +42,8 @@ const TXM = {
   combat: L('באמצע קרב, אחרי שתקפת, אי אפשר לקרוא לרכוב.', "You can't call a mount in a fight once you've struck a blow."),
   found: (n) => L(`מצאת רכוב נדיר: <b>${n.he}</b>! הוא בחריץ הרכוב בתיק.`, `You found a rare mount: <b>${n.en}</b>! It's in your satchel's Mount slot.`),
   helpTitle: L('רכוב חדש!', 'A new mount!'),
-  helpBody: (k) => L(`הרכובים שלך יושבים בתיק, בלשונית הציוד, בחריץ <b>רכוב</b>; רק אחד מצויד בכל פעם.<br><br>הכישור <b>לקרוא לרכוב</b> (המקש <b>${k.he}</b>, ואפשר לקשור אותו למקש אחר בתיק): לחיצה אחת מזמנת את הרכוב ואת עולה עליו מיד, לחיצה נוספת שולחת אותו. T מוריד אותך והוא מחכה.<br><br>באמצע קרב אי אפשר לזמן אחרי שתקפת, אבל אם כבר רכבת כשהקרב התחיל, את נשארת עליו כדי לברוח.`,
-    `Your mounts live in your satchel, on the Gear tab, in the <b>Mount</b> slot; one is equipped at a time.<br><br>The <b>Call Mount</b> skill (key <b>${k.en}</b>; you can bind it to another key in the satchel): press once and the mount appears and you ride at once; press again to send it away. T gets you down and it waits.<br><br>In a fight you can't call it once you've struck a blow, but if you were already riding when it began, you stay on to flee.`),
+  helpBody: (k) => L(`הרכובים שלך יושבים בתיק, בלשונית הציוד, בחריץ <b>רכוב</b>; רק אחד מצויד בכל פעם.<br><br>הכישור <b>לקרוא לרכוב</b> (המקש <b>${k.he}</b>, ואפשר לקשור אותו למקש אחר בתיק): לחיצה אחת מזמנת את הרכוב ואת עולה עליו מיד, לחיצה נוספת שולחת אותו (ואת יורדת).<br><br>באמצע קרב אי אפשר לזמן אחרי שתקפת, אבל אם כבר רכבת כשהקרב התחיל, את נשארת עליו כדי לברוח.`,
+    `Your mounts live in your satchel, on the Gear tab, in the <b>Mount</b> slot; one is equipped at a time.<br><br>The <b>Call Mount</b> skill (key <b>${k.en}</b>; you can bind it to another key in the satchel): press once and the mount appears and you ride at once; press again to send it away (and you get down).<br><br>In a fight you can't call it once you've struck a blow, but if you were already riding when it began, you stay on to flee.`),
   helpOk: L('הבנתי', 'Got it'),
 };
 const SKILLS_CD = 1;
@@ -56,7 +56,8 @@ function keyName(g) {
 const PI = Math.PI, PI2 = PI * 2;
 const WALK = 2.2, TROT = 5, CANTER = 8.5, GALLOP = 14, SPRINT = 16.5; // m/s
 const BOAT_MAX = 16, SEAT_DROP = .4, SEAT_FWD = .1;
-const DRAGON_HOVER = .5; // the dragon's root over the ground or the sea: its hanging claws ride ~.72 m up, twice V's winged hover (.36, models.js hoverRig)
+const DRAGON_HOVER = .42; // the dragon's root over the ground or the sea: its hanging claws ride ~.6 m up (round 31: 15% lower with the 15% smaller dragon)
+const DIVE_STROKE = 2.4; // s between the strong wing strokes of the dragon's Shift dive
 const BUILD_R = 170, DROP_R = 250, THINK_R = 260;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -85,7 +86,7 @@ class Horse {
     this.pos = new THREE.Vector3(o.x, v.g.world.ground(o.x, o.z), o.z);
     this.home = { x: o.x, z: o.z }; this.roam = o.roam ?? 16;
     this.heading = o.heading ?? Math.random() * PI2; this.spd = 0; this.yawRate = 0;
-    this.radius = this.kind === 'dragon' ? 1.3 : .8; this.wade = 1.1; this.climb = 1; this.flying = this.kind === 'dragon'; // read by world.walkable
+    this.radius = this.kind === 'dragon' ? 1.1 : .8; this.wade = 1.1; this.climb = 1; this.flying = this.kind === 'dragon'; // read by world.walkable
     if (this.flying) this.pos.y = this.flyY();
     this.h = null; this.mode = 'idle'; this.modeT = 2 + Math.random() * 8;
     this.rear = 0; this.buck = 0; this.hopY = 0; this.pitch = 0; this.tameT = -1; this.dist = 1e9;
@@ -237,14 +238,23 @@ class Horse {
     if (this.pos.y < want - .35) this.pos.y = want - .35; // never down into a rise
     h.root.position.copy(this.pos);
     h.root.rotation.set(0, this.heading, 0, 'YXZ');
-    animateDragon(h, dt, { mps: this.spd, turn: clamp(this.yawRate / 2, -1, 1), fold: this.fold, big: this.big, mounted: !!o.mounted, roar: this.roarT });
+    animateDragon(h, dt, { mps: this.spd, turn: clamp(this.yawRate / 2, -1, 1), fold: this.fold, big: this.big, boost: !!this.boosting, mounted: !!o.mounted, roar: this.roarT });
     if (this.roarT > 0) this.roarT = Math.max(0, this.roarT - dt / 1.4);
     if (h.strike && this.dist < 60) sfx('dragon_flap', clamp(1 - this.dist / 60, .1, 1) * (o.mounted ? .55 : .45));
-    // wind off the wings stirs the ground (or the sea) under a dragon that hangs low
-    if (h.strike && this.dist < 45 && g.fx) {
-      const w = g.world, wet = w.depthAt(this.pos.x, this.pos.z) > .05;
-      _v.set(this.pos.x, Math.max(w.ground(this.pos.x, this.pos.z), w.waterLevel(this.pos.x, this.pos.z) ?? -1e9) + .1, this.pos.z);
-      g.fx.spawn(_v, 6, { colors: wet ? ['#ffffff', '#cfe8f5'] : ['#c9b48a', '#a8946a', '#9aa86a'], speed: 4, life: .5, gravity: 2, size: .1, up: .3, spread: 2.5 });
+    // a great beat's downstroke (Shift, and each stroke of the dive): its whump, and its gust below
+    const bigHit = this.big >= .55 && !(this.pbig >= .55); this.pbig = this.big;
+    if (bigHit && this.dist < 60) sfx('dragon_flap', (o.mounted ? 1 : .7) * clamp(1 - this.dist / 60, .1, 1));
+    // wind off the wings: over the sea, rings and spray spread out from under the dragon (Downwash); over land, dust
+    if (this.dist > 70 || !g.fx) return;
+    const w = g.world, x = this.pos.x, z = this.pos.z, wl = w.waterLevel(x, z), gy = w.ground(x, z), wet = wl != null && wl > gy + .12;
+    const wingY = this.pos.y + h.model.position.y + 1.05 * DRAGON_SCALE, hgt = wingY - (wet ? wl : gy);
+    const s = clamp(1 - (hgt - 1.6) / 7, 0, 1); // the downwash weakens with height: it spreads out on its way down
+    if (wet) this.v.wash?.hover(this, wl, s * (1 - h.fold), h.flap, dt);
+    if (!(h.strike || bigHit) || s <= 0) return;
+    if (wet) this.v.wash?.burst(x, wl, z, s * (bigHit ? 1.5 : 1), hgt / 9, bigHit, this.heading, this.spd);
+    else if (this.dist < 45) {
+      _v.set(x, gy + .1, z);
+      g.fx.spawn(_v, bigHit ? 14 : 6, { colors: ['#c9b48a', '#a8946a', '#9aa86a'], speed: bigHit ? 6 : 4, life: .5, gravity: 2, size: .1, up: .3, spread: bigHit ? 3.5 : 2.5 });
     }
   }
 }
@@ -261,7 +271,7 @@ export const horsePrice = (lv) => Math.round((700 + lv * 40) / 50) * 50;
 // what a shop lists for a horse of this coat (price: the shop's [{id, n, ...}])
 export const horseOffer = (coat, price) => ({ key: 'h:horse', id: 'horse_' + coat, kind: 'horse', rarity: 'rare', icon: null, price, owned: false,
   name: L(`סוס רכיבה ${COAT_NAME[coat]?.he || ''}`, `A ${COAT_NAME[coat]?.en || ''} riding horse`),
-  desc: L('אוכף, רסן ורגליים טובות. אחרי הקנייה הוא שלך, בחריץ הרכוב בתיק: T כדי לעלות, ו"לקרוא לרכוב" (H) מזמן אותו.', 'Saddle, bridle and sound legs. Once bought it is yours, in the Mount slot of your satchel: T to mount, and "Call mount" (H) brings it.') });
+  desc: L('אוכף, רסן ורגליים טובות. אחרי הקנייה הוא שלך, בחריץ הרכוב בתיק: "לקרוא לרכוב" (H) מזמן אותו ואת עולה עליו.', 'Saddle, bridle and sound legs. Once bought it is yours, in the Mount slot of your satchel: "Call mount" (H) brings it and you ride.') });
 // a lead rope between two points, hanging as deep as its slack (a chain of short rods re-aimed each frame)
 const ROPE_N = 16, _rd = new THREE.Vector3(), _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _rs = new THREE.Vector3(), _pts = Array.from({ length: ROPE_N + 1 }, () => new THREE.Vector3());
 let ropeGeo = null;
@@ -290,6 +300,82 @@ export function bitPoint(h, out) { h.root.updateMatrixWorld(true); h.bits[0].get
 const SALE_SPOTS = [[1, 3.1, -1, -.2], [-1, 3.1, -1, -.2], [1, 3.4, -.5, -.3], [-1, 3.4, -.5, -.3], [1, 2, -.8, -.15], [-1, 2, -.8, -.15], [1, 2.4, .1, -.4], [-1, 2.4, .1, -.4]];
 const _hw = new THREE.Vector3(), _hb = new THREE.Vector3(), _ht = new THREE.Vector3(), _sh = new THREE.Vector3(), _sh2 = new THREE.Vector3();
 
+// ====================================================================== DOWNWASH
+// Round 31 (Roy): a dragon over the sea or a lake blows the water flat under its wings. Each downstroke drives a column of
+// air down; it reaches the water a moment later (its height / ~9 m/s) and spreads out along the surface: a ring of ruffled
+// water racing outward and slowing as it spreads, a slower, wider swell behind it, and spray torn off the surface and flung
+// outward and low. All of it is weaker the higher the wings are (the column spreads and slows on its way down), stronger
+// for a great beat, and left behind where it struck when the dragon flies on. Between strokes a pale patch of stirred water
+// stays under it, pulsing with the beats.
+const WASH_MAX = 30, _wv = new THREE.Vector3();
+class Downwash {
+  constructor(g) { this.g = g; this.free = []; this.live = []; this.pend = []; this.disc = null; this.discT = 0; this.ringGeo = null; }
+  mesh(thin) {
+    const m = this.free.find((r) => r.userData.thin === thin) ;
+    if (m) { this.free.splice(this.free.indexOf(m), 1); return m; }
+    if (this.live.length >= WASH_MAX) return null;
+    const geo = thin ? (this.thinGeo ||= new THREE.RingGeometry(.86, 1, 56, 1).rotateX(-PI / 2)) : (this.wideGeo ||= new THREE.RingGeometry(.62, 1, 56, 1).rotateX(-PI / 2));
+    const r = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#f2fbff', transparent: true, opacity: 0, depthWrite: false }));
+    r.userData.thin = thin; r.renderOrder = 2; r.frustumCulled = false; return r;
+  }
+  ring(x, y, z, o) {
+    const r = this.mesh(!!o.thin); if (!r) return;
+    r.position.set(x, y, z); r.visible = false; r.scale.setScalar(o.r0);
+    r.userData.o = o; r.userData.t = -(o.delay || 0);
+    if (r.parent !== this.g.scene) this.g.scene.add(r);
+    this.live.push(r);
+  }
+  // a downstroke's gust reaches the water at (x, y, z) after `delay`; s its strength (0..1.5), big a great beat
+  burst(x, y, z, s, delay, big, heading = 0, spd = 0) {
+    this.pend.push({ t: delay, x, y, z, s, big, heading, spd });
+  }
+  land(e) {
+    const g = this.g, { x, z, s, big } = e, y = e.y + .06, R = big ? 1.4 : 1;
+    this.ring(x, y, z, { thin: true, r0: .8, r1: (3.4 + 2.2 * s) * R, life: 1 + .2 * s, op: .65 * Math.min(1, s), color: '#ffffff' });
+    this.ring(x, y - .01, z, { thin: false, r0: 1.2, r1: (5 + 3 * s) * R, life: 1.6 + .3 * s, op: .32 * Math.min(1, s), delay: .12 });
+    if (big) this.ring(x, y - .02, z, { thin: true, r0: 2, r1: 9 * R, life: 2.2, op: .3, delay: .3 });
+    if (!g.fx) return;
+    // spray: torn off in a ring where the gust meets the water, flung out and low, falling back
+    const n = Math.round((big ? 26 : 14) * Math.min(1.3, s)), a0 = Math.random() * PI2;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i / n * PI2 + Math.random() * .3, rr = 1 + Math.random() * 1.2, out = (3 + Math.random() * 3) * (big ? 1.4 : 1) * Math.min(1.2, .4 + s);
+      _wv.set(x + Math.sin(a) * rr, y + .05, z + Math.cos(a) * rr);
+      g.fx.spawn(_wv, 1, { colors: [i % 3 ? '#ffffff' : '#cfe8f5'], vel: _o.set(Math.sin(a) * out, .8 + Math.random() * 1.6 * s, Math.cos(a) * out), speed: .6, up: .5, life: .45 + Math.random() * .3, gravity: 6, size: .05 + Math.random() * .045, spread: .2 });
+    }
+  }
+  // the stirred patch under a hovering dragon: k its strength (0 folded or high), flap the wing's sin phase (down < 0)
+  hover(hs, wl, k, flap, dt) {
+    if (!this.disc) {
+      this.disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: '#e4f4fc', transparent: true, opacity: 0, depthWrite: false }));
+      this.disc.renderOrder = 1; this.disc.frustumCulled = false;
+    }
+    if (this.disc.parent !== this.g.scene) this.g.scene.add(this.disc);
+    this.discT = .15; this.discK = (this.discK || 0) + (k - (this.discK || 0)) * Math.min(1, dt * 4);
+    const pulse = Math.max(0, -flap), d = this.disc;
+    d.position.set(hs.pos.x, wl + .04, hs.pos.z); d.scale.setScalar(2.2 + pulse * 1.1);
+    d.material.opacity = this.discK * (.1 + .16 * pulse); d.visible = d.material.opacity > .01;
+    // flecks of spray off the flattened water on the downstroke
+    if (pulse > .4 && this.g.fx && Math.random() < this.discK * .9) {
+      const a = Math.random() * PI2, rr = 1.6 + Math.random() * 1.4;
+      _wv.set(hs.pos.x + Math.sin(a) * rr, wl + .05, hs.pos.z + Math.cos(a) * rr);
+      this.g.fx.spawn(_wv, 1, { colors: ['#ffffff'], vel: _o.set(Math.sin(a) * 3, .6, Math.cos(a) * 3), speed: .4, up: .4, life: .35, gravity: 5, size: .07, spread: .1 });
+    }
+  }
+  update(dt) {
+    for (let i = this.pend.length - 1; i >= 0; i--) { const e = this.pend[i]; e.t -= dt; if (e.t <= 0) { this.pend.splice(i, 1); this.land(e); } }
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const r = this.live[i], u = r.userData, o = u.o; u.t += dt;
+      if (u.t < 0) continue;
+      const q = u.t / o.life;
+      if (q >= 1) { r.visible = false; this.live.splice(i, 1); this.free.push(r); continue; }
+      const e = 1 - (1 - q) ** 2.2; // racing out, slowing as it spreads
+      r.visible = true; r.scale.setScalar(o.r0 + (o.r1 - o.r0) * e);
+      r.material.opacity = o.op * Math.min(1, u.t / .08) * (1 - q) ** 1.4;
+    }
+    if (this.disc && (this.discT -= dt) < 0) this.disc.visible = false; // (no dragon over the water this moment)
+  }
+}
+
 // ====================================================================== VEHICLES
 export class Vehicles {
   constructor(g, saved) {
@@ -308,6 +394,7 @@ export class Vehicles {
     try { this.initHerds(); } catch (e) { console.warn('vehicles: herds', e); }
     try { this.initBoats(); } catch (e) { console.warn('vehicles: boats', e); }
     try { this.sea = g.sea = new Sea(g, this); } catch (e) { console.warn('vehicles: sea', e); }
+    this.wash = new Downwash(g);
   }
 
   // ------------------------------------------------------------ setup
@@ -444,6 +531,7 @@ export class Vehicles {
       this.pinT = 1; const B = this.isleB, on = !!g.story?.done?.has?.('c4_end') && B !== p.boat && !g.world.realm;
       if (on) g.mapPins.set('isleBoat', { x: B.pos.x, z: B.pos.z, kind: 'boat', name: t(L('הסירה שלך', 'Your boat')) }); else g.mapPins.delete('isleBoat');
     }
+    try { this.wash.update(dt); } catch (e) { console.warn('downwash', e); }
     try { this.sea?.update(dt); } catch (e) { console.warn('sea', e); this.seaErr = (this.seaErr || 0) + 1; if (this.seaErr > 3) this.sea = null; } // the sea must never stop the game
     this.trackCombat();
     if (this.helpDue) this.showHelp();
@@ -470,9 +558,9 @@ export class Vehicles {
       hs.pose(dt, { graze: hs.mode === 'come' || hs.spd > .1 ? false : undefined, hoofVol: d < 30 ? (1 - d / 30) * .8 : 0 });
       this.voice(hs, dt, d);
       if (!p.mounted && !p.boat && d < (hs.flying ? 5 : 3)) { // she can't walk through a horse (or a dragon)
-        const m = .45 + (p.radius || .4) + (hs.flying ? .5 : 0), ad = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 2 : .8);
+        const m = .45 + (p.radius || .4) + (hs.flying ? .5 : 0), ad = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 1.7 : .8);
         if (ad < m) {
-          const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hl = hs.flying ? 2 : .8, s = clamp((px - hs.pos.x) * fx + (pz - hs.pos.z) * fz, -hl, hl);
+          const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hl = hs.flying ? 1.7 : .8, s = clamp((px - hs.pos.x) * fx + (pz - hs.pos.z) * fz, -hl, hl);
           let nx = px - (hs.pos.x + fx * s), nz = pz - (hs.pos.z + fz * s); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
           p.moveBy(nx * (m - ad), nz * (m - ad));
         }
@@ -577,7 +665,7 @@ export class Vehicles {
     }
     p.pos.copy(hs.pos); p.facing = hs.heading;
     // no fighting from the saddle: a swing asks V to get down first
-    if (ctl?.attack && hs.tameT < 0 && this.mountT >= 1 && this.atkCd <= 0) { this.atkCd = 4; this.g.S?.toast?.(L('אי אפשר להילחם מהאוכף. רדי עם T, או שלחי את הרכוב בכישור שלו.', "You can't fight from the saddle. Get down with T, or send your mount off with its skill."), 2600); }
+    if (ctl?.attack && hs.tameT < 0 && this.mountT >= 1 && this.atkCd <= 0) { this.atkCd = 4; this.g.S?.toast?.(L('אי אפשר להילחם מהאוכף. שלחי את הרכוב בכישור "לקרוא לרכוב".', "You can't fight from the saddle. Send your mount off with the Call mount skill."), 2600); }
     if (this.atkT >= 0) {
       this.atkT += dt / .42;
       if (!this.hitDone && this.atkT >= .4) {
@@ -597,7 +685,7 @@ export class Vehicles {
     const g = this.g, p = g.player, held = !!ctl?.sprint, edge = held && !this.prevSprint;
     this.prevSprint = held;
     if (this.boostT < 0) {
-      hs.fold += (0 - hs.fold) * Math.min(1, dt * 4); hs.big = -1;
+      hs.fold += (0 - hs.fold) * Math.min(1, dt * 4); hs.big = -1; hs.boosting = false;
       if (edge && this.boostCd <= 0 && this.mountT >= 1) { this.boostT = 0; this.call(hs, 'loud', .5); sfx('dragon_flap', 1.2); g.shake?.(.15); }
       return;
     }
@@ -605,6 +693,14 @@ export class Vehicles {
     const bt = this.boostT;
     hs.big = bt < .45 ? bt / .45 : -1;
     hs.fold = bt < .3 ? 0 : Math.min(1, (bt - .3) / .25);
+    hs.boosting = bt >= .3; // (the tail lashes in the dive)
+    // round 31 (Roy): every few seconds of the dive another strong stroke: the wings open, beat hard and fold back again
+    const su = bt > 1.9 ? ((bt - 1.9) % DIVE_STROKE) / .8 : 9;
+    if (su < 1) {
+      hs.fold = 1 - smooth(clamp(su / .2, 0, 1)) * (1 - smooth(clamp((su - .74) / .26, 0, 1)));
+      hs.big = su;
+      if (su >= .55 && (bt - dt - 1.9) % DIVE_STROKE / .8 < .55) { hs.spd = Math.min(hs.spec.sprint * 1.15 * (g.cheatSpeed || 1), hs.spd + 5); g.shake?.(.1); }
+    }
     if (bt > .3 && bt - dt <= .3) { sfx('dash_start', 1); g.fx?.spawn(_v.set(hs.pos.x, hs.pos.y + 2, hs.pos.z), 18, { colors: ['#ffffff', '#e8f0ff'], speed: 9, life: .4, gravity: 0, size: .1, spread: 3 }); }
     // a wake of wind behind the dive
     if (bt > .4 && Math.random() < .6) g.fx?.spawn(_v.set(hs.pos.x - Math.sin(hs.heading) * 6 + (Math.random() - .5) * 3, hs.pos.y + 1.5 + Math.random() * 1.5, hs.pos.z - Math.cos(hs.heading) * 6 + (Math.random() - .5) * 3), 1, { colors: ['#ffffff', '#dfe8f0'], speed: 1, life: .3, gravity: 0, size: .08 });
@@ -618,7 +714,7 @@ export class Vehicles {
       }
       if (hit.length) { this.ram(hs, hit); return true; }
     }
-    if (bt > 1.1 && !held) { this.boostT = -1; this.boostCd = .8; hs.big = -1; }
+    if (bt > 1.1 && !held) { this.boostT = -1; this.boostCd = .8; hs.big = -1; hs.boosting = false; }
   }
   ram(hs, hit) {
     const g = this.g, at = _o.set(hs.pos.x + Math.sin(hs.heading) * 3, hs.pos.y + .5, hs.pos.z + Math.cos(hs.heading) * 3);
@@ -627,7 +723,7 @@ export class Vehicles {
     g.fx?.spawn(at, 40, { colors: ['#ffffff', '#ffd8a0', '#c9b48a', '#8a7058'], speed: 10, life: .8, gravity: 8, size: .14, spread: 2 });
     g.skillFx?.ring?.(at, { r0: .5, r1: 6, color: '#ffffff', life: .5, opacity: .7 });
     sfx('hit_crush', 1); this.call(hs, 'loud', .7);
-    this.boostT = -1; this.boostCd = 1; hs.big = -1;
+    this.boostT = -1; this.boostCd = 1; hs.big = -1; hs.boosting = false;
     this.dismiss(true);
   }
   tame(dt, hs) {
@@ -697,7 +793,7 @@ export class Vehicles {
     p.pos.set(spot.x, 0, spot.z); w.resolve(p.pos, p.radius || .4); p.pos.y = w.ground(p.pos.x, p.pos.z);
     p.facing = h;
     const A = p.anim; A.ride = false; A.rideBob = 0; A.attackT = -1; A.moving = false; A.stagger = 0;
-    this.atkT = -1; this.mountT = 1; this.boostT = -1; hs.fold = 0; hs.big = -1;
+    this.atkT = -1; this.mountT = 1; this.boostT = -1; hs.fold = 0; hs.big = -1; hs.boosting = false;
     p.rig.root.quaternion.identity(); p.hop = 0; p.sync();
     if (!force && !quiet) sfx('dismount', 1);
     if (force && hs === this.active) this.vanish(hs, true); // (a teleport, a fall, a scene: the summoned mount goes; she can call it again)
@@ -856,7 +952,7 @@ export class Vehicles {
     let best = null, bd = r;
     for (const hs of this.horses) {
       if (!hs.shown || hs.spd > 3 || hs.dist > 6) continue;
-      const d = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 2 : .8) - (hs.flying ? 1 : 0);
+      const d = axisDist(px, pz, hs.pos.x, hs.pos.z, hs.heading, hs.flying ? 1.7 : .8) - (hs.flying ? 1 : 0);
       if (d < bd) { bd = d; best = hs; }
     }
     return best;
@@ -988,15 +1084,17 @@ export class Vehicles {
       if (!this.shore || (p.boat.spd > 4.5 && !p.boat.grounded) || this.boardT < 1) return null;
       return this._pAshore ||= { label: TX.disembark, use: () => this.disembark() };
     }
+    // round 31 (Roy): T never mounts or gets her down from her own mount: only the Call mount skill summons and sends it
+    // off. (A wild horse of a herd is still tamed by climbing on it with T: it is not a mount of hers yet.)
     if (p.mounted) {
       const hs = p.mounted; if (hs.tameT >= 0 || this.mountT < 1) return null;
       const b = hs.spd < 3 ? this.nearBoat(p.pos.x, p.pos.z, 3.4) : null;
       if (b) return { label: TX.board, use: () => this.board(b) };
-      return this._pDis ||= { label: TXV.getDown, use: () => this.dismount() };
+      return null;
     }
     if (p.busy?.()) return null;
     const hs = this.nearHorse(p.pos.x, p.pos.z, 2.2);
-    if (hs) return { label: hs.owned ? TXV.ride : TX.mount, use: () => this.mount(hs) };
+    if (hs && !hs.owned) return { label: TX.mount, use: () => this.mount(hs) };
     const ob = this.sea?.overboard; // in the water beside her own boat (a shark threw her out): a wider reach, its own words
     const b = ob && ob.model?.root.parent && axisDist(p.pos.x, p.pos.z, ob.pos.x, ob.pos.z, ob.heading, 2.1) < 3.8 ? ob : this.nearBoat(p.pos.x, p.pos.z, 2.8);
     if (b) return { label: this.sea?.climbLabel(b) || b.label || TX.board, use: () => this.board(b) };
