@@ -1736,6 +1736,33 @@ const SFX = {
     const r = A.nz(t + .3, { buf: 'brown', type: 'lowpass', fc: [[0, 3000], [2, 90]], a: .003, d: 2, v: 1.5 }); A.wobble(r.g2, t + .3, 2.2, .1, .12);
     A.crk(t + .3, .5, 140, .5, 2600); A.metal(t + .3, 70, [1, 1.5, 2.2, 3.3], [.5, .4, .3, .2], [1.6, 1.2, .8, .5], .12);
   } },
+  // ---- round 31: the new skills' own sounds
+  bluearc_flare: { rv: .3, f(A, t) { // Prometheus' Arc: a whoosh of fire swept round in a half circle, with a cold blue shimmer over it
+    const r = A.nz(t, { type: 'bandpass', q: 1.4, fc: [[0, 500], [.12, 2600], [.34, 700]], a: .02, h: .08, d: .3, v: .8, pan: -.6 });
+    if (r.p && r.p.pan) { r.p.pan.setValueAtTime(-.6, t); r.p.pan.linearRampToValueAtTime(.6, t + .3); }
+    A.nz(t, { buf: 'pink', type: 'lowpass', f: 1200, a: .02, h: .12, d: .3, v: .4, am: [23, .4] }); A.crk(t + .02, .35, 40, .18, 3200);
+    A.tone(t + .02, { w: 'triangle', fc: [[0, 1320], [.3, 1980]], a: .02, d: .3, v: .05, vib: [7, 40, 1] }); A.tone(t + .02, { w: 'triangle', f: 2637, a: .03, d: .35, v: .025 });
+  } },
+  shuttle_out: { rv: .15, f(A, t) { // Arachne's Shuttle: a taut string's zip going out
+    const r = A.nz(t, { type: 'bandpass', q: 5, fc: [[0, 900], [.2, 7000]], a: .005, h: .06, d: .1, v: .6, pan: -.4 });
+    if (r.p && r.p.pan) { r.p.pan.setValueAtTime(-.4, t); r.p.pan.linearRampToValueAtTime(.5, t + .2); }
+    A.tone(t, { w: 'triangle', fc: [[0, 660], [.18, 1760]], a: .005, d: .2, v: .07 }); A.metal(t + .02, 3200, [1, 1.5], [.4, .25], [.15, .1], .04);
+  } },
+  shuttle_back: { rv: .15, f(A, t) { // and the zip back, a little lower, a bright ring as the cut closes
+    const r = A.nz(t, { type: 'bandpass', q: 5, fc: [[0, 6000], [.2, 800]], a: .005, h: .06, d: .1, v: .6, pan: .5 });
+    if (r.p && r.p.pan) { r.p.pan.setValueAtTime(.5, t); r.p.pan.linearRampToValueAtTime(-.4, t + .2); }
+    A.tone(t, { w: 'triangle', fc: [[0, 1760], [.18, 880]], a: .005, d: .2, v: .07 }); A.metal(t + .2, 2400, [1, 1.47, 2.1], [.45, .3, .2], [.3, .2, .12], .07);
+  } },
+  shuttle_turn: { rv: .1, f(A, t) { A.nz(t, { type: 'bandpass', q: 2, f: 1800, a: .003, d: .06, v: .4 }); A.tone(t, { fc: [[0, 220], [.06, 120]], d: .07, v: .2 }); } },
+  spear_recall: { rv: .4, f(A, t) { // Achilles' Spear, the second cast: a bright snap of light and a landing thump at the spear
+    A.nz(t, { type: 'bandpass', q: 3, fc: [[0, 6000], [.14, 1200]], a: .003, d: .14, v: .55 });
+    A.tone(t, { w: 'triangle', fc: [[0, 1568], [.12, 2349]], a: .005, d: .3, v: .07 }); A.tone(t + .01, { w: 'triangle', f: 3136, a: .01, d: .35, v: .03 });
+    A.tone(t + .12, { fc: [[0, 120], [.12, 55]], a: .002, d: .14, v: .45 }); A.nz(t + .12, { type: 'lowpass', f: 700, d: .08, v: .35 });
+  } },
+  storm_howl: { rv: .6, f(A, t) { // Eye of the Storm: the three tornadoes' howl for about three seconds
+    for (let i = 0; i < 3; i++) { const r = A.nz(t + i * .1, { buf: 'pink', type: 'bandpass', q: 4, fc: [[0, 350 + i * 120], [1.2, 900 + i * 200], [2.8, 400]], a: .3, h: 2, d: .7, v: .32, am: [2.3 + i, .5], pan: (i - 1) * .6 }); A.wobble?.(r.g2, t, 3, .3, .2); }
+    A.tone(t, { f: 55, a: .3, h: 2.2, d: .6, v: .25, am: [1.7, .4] });
+  } },
 };
 export const SFX_NAMES = ['step', ...Object.keys(SFX)];
 export const addSfx = (name, def) => { SFX[name] = def; }; // round 30: sounds defined by other modules (mounts.js)

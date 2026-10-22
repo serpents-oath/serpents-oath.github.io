@@ -35,7 +35,7 @@ const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
 const gearPrice = (x) => drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) });
 const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
-const teachable = (s) => !s.ult && !ULTS.includes(s.id) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id);
+const teachable = (s) => (s.shopUlt || (!s.ult && !ULTS.includes(s.id))) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id); // (round 31: Hera's Blessing, an ultimate the temples teach)
 // a skill costs thirty times what it used to, so it grows with the grade it unlocks at (2,500 to 20,000 drachmas)
 const skillCost = (s) => Math.round(30 * (40 + (s.unlock || 1) * 22) / 50) * 50;
 // what a temple could teach: the region's grade and the next; the far, dangerous towns (level 15+) reach one grade further

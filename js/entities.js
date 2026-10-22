@@ -36,7 +36,7 @@ const angDiff = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > 
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const LOUD = 1.3; // her swings and the blows they land ring 30% louder (Roy, round 15; skills.js does the same for skills)
 const NO_SHIELD = .85 * .4; // a guard with no shield (a parry on the haft or the blades) stops 60% less than a shield's (Roy)
-const SKILL_WALK = .55; // she can walk through any skill at about half pace (the cyclone sets its own, skill.move)
+const SKILL_WALK = 1; // she walks through any skill (round 31, Roy: at her full pace; the cyclone sets its own, skill.move)
 // what a struck foe is made of (picks the impact layer); anything else is flesh, a statue is stone
 const MAT_OF = { skeleton: 'bone', stoneSoldier: 'stone', crab: 'shell', scorpion: 'shell', shade: 'spirit', lostsoul: 'spirit' };
 
@@ -299,14 +299,28 @@ export class Player extends Actor {
       this.anim.skill = { id: 'swim', t: (this.swimT * .9) % 1, moving };
     } else if (this.swimWas) { this.anim.skill = null; }
     this.swimWas = swim;
+    // round 31 (Roy): a roll is allowed in the middle of a skill. A skill that carries her (a dash, a charge, a leap) stops where it
+    // is; any other plays out its effects behind the roll (its tick goes on in g.updaters), only her pose gives way. Not an ultimate
+    if (!swim && this.skillT >= 0 && ctl && ctl.dodge && !this.skillNoRoll && this.rollCd <= 0 && this.charge < 0 && this.spend(22)) {
+      const tick = this.skillTick, dur = this.skillDur || .5; let t = this.skillT;
+      if (tick && !this.skillCarry) g.updaters.push({ fn: (d) => { if (this.dead) return false; t += d / dur; try { tick(d, Math.min(1, t)); } catch (e) { console.warn('skill', e); return false; } return t < 1; } });
+      this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillId = null; this.skillWalk = false;
+      if (this.lift) { this.lift = 0; if (g.cam) g.cam.kick = 1; }
+      this.roll = 0; this.rollCd = .55; this.inv = Math.max(this.inv, .36);
+      if (moving) this.rollDir.set(mv.x, 0, mv.y).normalize(); else this.rollDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
+      this.facing = Math.atan2(this.rollDir.x, this.rollDir.z);
+      audio.sfxPlay('dodge'); g.onPlayerDodge?.(this.rollDir);
+    }
     if (swim) { /* handled above */ } else if (this.skillT >= 0) {
       this.skillT += dt / (this.skillDur || .5);
       this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT) };
       const sx = this.pos.x, sz = this.pos.z;
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); }
-      if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; }
+      this.skillWalk = false;
+      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
+      if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
+      if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {
       this.drinkT += dt / 1.15; this.anim.drink = this.drinkT; // reach to the belt, uncork, drink head-back, flourish
       if (moving && ctl) this.moveBy(mv.x * this.speed * .4 * dt, mv.y * this.speed * .4 * dt);
@@ -374,7 +388,7 @@ export class Player extends Actor {
     } else { this.block = false; }
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
-    if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && this.skillT < 0 && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
+    if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
     this.anim.drag = !!this.drag && !swim;
     this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
     // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
@@ -415,9 +429,12 @@ export class Player extends Actor {
     this._flashT = 0; this._flashDur = heavy ? .33 : .22;
   }
   damage(amount, from, o = {}) {
+    // round 31 (Roy): Riposte's guard swallows the first blow whole and sends it back (skillbook.js riposte)
+    if (this.riposte && !this.dead && from && this.skillId === 'riposte' && this.riposte(amount, from, o)) return 'blocked';
     if (this.inv > 0 || this.dead || this.g.godmode) return false;
     const g = this.g; this.calmT = 0;
     amount *= 1 - this.hero.stats.guard;
+    amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
     const w = this.hitWeight(amount, from, o), heavy = w >= .62;
     if (this.block && from) {
       const a = angTo(this.pos, from);
@@ -451,6 +468,7 @@ export class Player extends Actor {
     this.flashBody(heavy);
     g.floatAt?.(this.pos, Math.max(1, Math.round(amount)), heavy ? 'hurt crit' : 'hurt', 2.3);
     g.onPlayerHurt?.(amount, false);
+    if (this.hp <= 0 && g.skillFx?.cheatDeath?.()) return true; // round 31: Rise of the Phoenix, readied, undoes the death
     if (this.hp <= 0) { this.dead = true; this.anim.attackT = -1; g.onPlayerDeath(); }
     return true;
   }
@@ -672,6 +690,8 @@ export class Enemy extends Actor {
     // inside the dark fog she is lost to anyone not already at arm's length
     const hid = g.playerHidden;
     if (hid && hid.until > g.time && Math.hypot(g.player.pos.x - hid.x, g.player.pos.z - hid.z) < hid.r && this.pos.distanceTo(g.player.pos) > 2.6) return null;
+    // round 31 (Roy): under Hades' Veil they can't see her at all: only her allies (the risen) are still something to fight
+    if (g.playerVeiled) { let b = null, d0 = 400; for (const c of g.allies) { const d = this.pos.distanceToSquared(c.pos); if (d < d0) { b = c; d0 = d; } } return b; }
     let best = g.player, bd = this.pos.distanceToSquared(g.player.pos);
     for (const c of g.allies) { const d = this.pos.distanceToSquared(c.pos); if (d < bd * .6) { best = c; bd = d; } }
     return best;
@@ -1024,7 +1044,7 @@ export class Enemy extends Actor {
           this.hitDone = true; if (this.tele) { this.tele.kill(); this.tele = null; } // (the wedge goes as the blow lands)
           if (T.heavy) { g.shake(.3); g.fx.spawn(tmp.set(this.pos.x + Math.sin(this.facing) * 2, this.pos.y + .2, this.pos.z + Math.cos(this.facing) * 2), 12, { colors: ['#8a7b62', '#b0a080'], speed: 4, life: .5 }); }
           for (const v of this.mormo ? [g.player] : [g.player, ...g.allies]) {
-            if (!v || v.dead) continue;
+            if (!v || v.dead || (v === g.player && g.playerVeiled)) continue; // (veiled: they never strike at her)
             const dd = Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z);
             if (dd < T.range + .4 + (T.heavy ? .5 : 0) && angDiff(angTo(this.pos, v.pos), this.facing) < 1.1) {
               const hid = g.playerHidden;
@@ -1306,9 +1326,11 @@ export class Enemy extends Actor {
     }
     amount = Math.max(1, Math.round(amount));
     this.hp -= amount; this.hitT = .2; this.hitSound(o, heavy); g.shake(heavy ? .16 : .09);
-    g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height);
+    // round 31 (Roy): a skill's numbers rise straight up, the next one a step above the last while they come quick (ticks)
+    if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18 }); }
+    else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; }
-    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
+    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push)
     if (!this.T.heavy) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
     g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);

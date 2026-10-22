@@ -16,7 +16,7 @@ import { makeVillager } from './cast.js';
 import * as CASTNS from './cast.js';
 import { animateRig, mat, armIK, aimHand } from './models.js';
 import * as MODELS from './models.js';
-import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld } from './skillbook.js';
+import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld, chainProc, cheatDeath } from './skillbook.js';
 
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const audio = AUD.audio;
@@ -35,7 +35,7 @@ function carbonMat() {
 
 // ---- sounds: preferred name first, then the closest existing sound (switching is one line here)
 const SND = {
-  aegis: ['skill_charge', 'skill_aegis'], dash: ['skill_dash'], whirl: ['skill_whirl'], fate: ['skill_fate'], heal: ['skill_heal'],
+  dash: ['skill_dash'], whirl: ['skill_whirl'], fate: ['skill_fate'], heal: ['skill_heal'],
   quake: ['skill_smash', 'skill_quake'], thunder: ['skill_thunder', 'lightning'], gaze: ['skill_gaze'], fireball: ['skill_fireball', 'fire'],
   flurry: ['skill_flurry', 'dual_swing'], fog: ['skill_fog', 'skill_fate'], hellfire: ['skill_fog', 'skill_fireball'], wave: ['skill_wave', 'splash'], prophecy: ['skill_prophecy', 'skill_gaze'],
 };
@@ -47,7 +47,6 @@ const sfxo = (n, o) => { if (hasSfx(n)) try { audio?.sfxPlay(n, { ...o, vol: (o?
 // A skill listed here uses these instead of SND; per-target sounds (bolts, threads, heal ticks) live in CAST.
 const each = (n, at, name, last) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1, last: i === n - 1 && last }]);
 const PHASE_SND = {
-  aegis: () => [[0, 'aegis_brace'], [.16, 'aegis_rush']],
   dash: () => [[0, 'dash_start'], [.1, 'dash_zip'], [.86, 'dash_stop']],
   whirl: (s) => [[0, 'whirl_start'], ...each(s.hits, (i) => .13 + .75 * (i + 1) / (s.hits + 1), 'whirl_spin', true)],
   fate: () => [[0, 'fate_spin']],
@@ -58,7 +57,7 @@ const PHASE_SND = {
   fireball: () => [[0, 'fire_conjure'], [.45, 'fire_launch']],
   flurry: (s) => [[0, 'flurry_start'], ...each(s.hits, (i) => .06 + i * (.84 / s.hits), 'flurry_stab', true)],
   fog: () => [[0, 'fog_gather'], [.4, 'fog_burst'], [.45, 'fog_linger']],
-  wave: () => [[0, 'wave_rise'], [.4, 'wave_crash']],
+  wave: () => [[0, 'wave_rise', { vol: .8 }], [.42, 'wave_rise']],
   prophecy: () => [[0, 'prophecy_call'], [.5, 'prophecy_reveal']],
   oath: () => [[0, 'oath_crouch'], [.12, 'oath_launch'], [.45, 'oath_hang'], [.68, 'oath_fall'], [.78, 'oath_smash'], [.785, 'oath_beam'], [.8, 'oath_wave']],
   rise: (s) => [[0, 'rise_summon'], ...each(s.count, (i) => .25 + i / s.count * .65, 'rise_shade'), ...each(Math.floor(s.count / 4), (i) => .25 + (i * 4 + 3) / s.count * .65, 'rise_quake'), [.93, 'rise_cry']],
@@ -96,6 +95,9 @@ export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
   if (s?.mount) return !!g.vehicles?.callMount?.(); // round 30: Call mount (mounts.js) summons or sends off, riding or not (vehicles.js)
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
+  // round 31 (Roy): a double cast (Achilles' Spear). While its first cast's mark waits (fx.recasts), the key does the second, free
+  const rc = g.skillFx?.recasts?.[id];
+  if (rc) { if (rc.ready && rc.fire?.() !== false) return true; sfx('ui'); return false; }
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
   if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // round 23: H, so a skill that needs a shield asks for a worn one (weapons.js hasShield)
   if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
@@ -120,12 +122,15 @@ export function castSkill(g, id) {
     g.syncHud?.(true);
     return true;
   }
-  if (p.dead || p.busy?.() || p.mounted || p.boat) return false;
+  // round 31 (Roy): every skill is cast on the move, and mid-swing too (the swing gives way); not mid-roll, mid-skill or mid-draught
+  if (p.dead || p.mounted || p.boat || p.roll >= 0 || p.skillT >= 0 || p.drinkT >= 0) return false;
+  if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
   H.mp -= s.mana; H.cds[id] = s.cd;
   const tgt = g.nearestEnemy?.(p.pos, s.aim || 8);
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
+  p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id); // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
   p.skillTick = (CAST[id] || (() => null))(g, p, s, tgt) || null;
   if (PHASE_SND[id]) p.skillTick = phased(PHASE_SND[id](s), p.skillTick);
   else if (!s.lateSound) sfx(...(SND[id] || []));
@@ -133,6 +138,8 @@ export function castSkill(g, id) {
   return true;
 }
 
+// skills that carry her themselves (a roll cuts them short instead of letting them play on behind it)
+const CARRIES = new Set(['dash', 'charge', 'bound', 'pierce', 'flurry', 'leap', 'blink', 'thousand', 'myrmidons', 'colossus', 'shuttle']);
 // each returns the per-frame tick (dt, t) the Player calls while the skill runs (t 0 -> 1)
 const once = (at, fn) => { let done = false; return (dt, t) => { if (!done && t >= at) { done = true; fn(); } }; };
 const CAST = {
@@ -224,24 +231,6 @@ const CAST = {
       }
     };
   },
-  // Shield Charge: rush 5 m shield-first, knock back and stun what is in the way
-  aegis(g, p, s) {
-    const hit = new Set(); let moved = 0, stopped = false;
-    p.inv = Math.max(p.inv || 0, s.dur);
-    g.skillFx.chargeAura(p, s.dur * .75);
-    return (dt, t) => {
-      if (t < .16 || t > .82 || stopped || moved >= s.range) return;
-      const [fx, fz] = fwd(p), step = Math.min(s.range - moved, s.range / (s.dur * .62) * dt);
-      if (!p.moveBy(fx * step, fz * step)) stopped = true; moved += step;
-      if (Math.random() < .6) g.fx.spawn(V3(p.pos.x - fx * .5, p.pos.y + .1, p.pos.z - fz * .5), 2, { colors: ['#c8b090', '#a08060'], speed: 1.6, gravity: 2, life: .45, size: .16 });
-      for (const e of foes(g, p.pos.x + fx * .8, p.pos.z + fz * .8, s.width)) {
-        if (hit.has(e)) continue; hit.add(e);
-        g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, knock: s.knock, snd: 'bash' });
-        g.skillFx.ring(topOf(e), { r0: .2, r1: 1.4, color: '#e8ecf2', life: .25, flat: false });
-        g.shake(.22); g.hitstop(.06);
-      }
-    };
-  },
   // Hermes' Stride: 7 m dash that strikes everything passed
   dash(g, p, s) {
     const hit = new Set(); let moved = 0, ghosts = 0;
@@ -307,7 +296,7 @@ const CAST = {
       const [fx, fz] = fwd(p), c = V3(p.pos.x + fx * s.reach, p.pos.y, p.pos.z + fz * s.reach);
       c.y = g.world?.ground ? g.world.ground(c.x, c.z) : p.pos.y;
       const hit = new Set();
-      for (const e of foes(g, c.x, c.z, s.radius)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun }); }
+      for (const e of foes(g, c.x, c.z, s.radius)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, ticks: 2 }); }
       g.skillFx.smash(c, s.wave);
       g.skillFx.shock(c, s.wave, .5, (e) => { if (hit.has(e)) return; hit.add(e); g.hitEnemy(e, s.wavePower, true, c, { knock: 1.5, stagger: .5, snd: 'crush' }); });
       g.shake(.42); g.hitstop(.09); g.flash?.(.1, '#ffb070');
@@ -385,7 +374,7 @@ const CAST = {
     return once(.4, () => {
       const origin = p.pos.clone();
       g.skillFx.wave(p, s, (e) => {
-        g.hitEnemy(e, s.power, true, origin, { magic: true, knock: s.knock, snd: 'water', el: null });
+        g.hitEnemy(e, s.power, true, origin, { magic: true, knock: 0, snd: 'water', el: null, ticks: 2 });
         if (alive(e)) e.slowBy(s.slow, s.time);
       });
       g.shake(.2);
@@ -407,7 +396,8 @@ const CAST = {
   },
 };
 Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
-for (const id of ['fate', 'heal', 'warcry', 'keres', 'hera', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
+for (const id of ['fate', 'heal', 'warcry', 'keres', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // (round 31: Hera's Blessing is an ultimate now, with its own pose)
+ // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 
 // ---------------------------------------------------------------------------------------------
 // SkillFx: all lasting skill visuals (basic materials, additive where they glow; the post pass pixelates)
@@ -418,6 +408,29 @@ const boxG = () => geo('box', () => new THREE.BoxGeometry(1, 1, 1));
 const ballG = () => geo('ball', () => new THREE.IcosahedronGeometry(1, 1));
 const ringG = () => geo('ring', () => new THREE.RingGeometry(.84, 1, 40));
 const tubeG = () => geo('tube', () => new THREE.CylinderGeometry(1, 1, 1, 18, 1, true));
+// Water Wave's curl (round 31): a profile in (z forward, y up), unit tall, swept across x (-.5...5) with its ends tapering
+// low and a slow ripple along the crest. sheet: back slope over the crest into the curling lip; face: the hollow under the
+// lip down to the trough; foam: the white crest along the lip. Colours run deep blue at the foot to pale at the top
+function waveGeos() {
+  return geo('waveCurl', () => {
+    const NX = 28;
+    const sweep = (prof, col) => {
+      const pos = [], cols = [], idx = [], c = new THREE.Color(), n = prof.length;
+      for (let i = 0; i <= NX; i++) {
+        const u = i / NX, x = u - .5, taper = 1 - Math.pow(Math.abs(x) * 2, 3) * .7, rip = 1 + .07 * Math.sin(u * 17) + .04 * Math.sin(u * 41);
+        for (let j = 0; j < n; j++) { const [z, y] = prof[j]; pos.push(x, y * taper * rip, z); col(c, y, j / (n - 1)); cols.push(c.r, c.g, c.b); }
+      }
+      for (let i = 0; i < NX; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = a + n; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); G.setIndex(idx); return G;
+    };
+    const deep = new THREE.Color('#0a3470'), mid = new THREE.Color('#1f78d0'), pale = new THREE.Color('#a8e4ff'), white = new THREE.Color('#ffffff');
+    const grad = (c, y) => { if (y < .55) c.copy(deep).lerp(mid, y / .55); else c.copy(mid).lerp(pale, Math.min(1, (y - .55) / .45)); };
+    const sheet = sweep([[-1.3, 0], [-1, .12], [-.7, .32], [-.42, .58], [-.2, .8], [0, .96], [.18, 1.04], [.34, 1.02], [.46, .92], [.5, .78], [.44, .64], [.34, .6]], grad);
+    const face = sweep([[.3, .62], [.18, .55], [.1, .4], [.12, .2], [.22, 0]], (c, y) => c.copy(deep).lerp(mid, y * 1.3));
+    const foam = sweep([[-.22, .9], [-.06, 1.02], [.12, 1.12], [.3, 1.12], [.46, 1.01], [.55, .82], [.5, .66], [.4, .6]], (c, y, k) => c.copy(white).lerp(pale, Math.abs(k - .4) * .9));
+    return { sheet, face, foam };
+  });
+}
 function glow(color, opacity = 1, additive = true) {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
   m.userData.own = true; m.userData.base = opacity; return m;
@@ -603,7 +616,10 @@ function riseSpot(g, x, z) {
 }
 
 export class SkillFx {
-  constructor(g) { this.g = g; this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; }
+  constructor(g) { this.g = g; this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; this.recasts = {}; this.chainArm = null; this.phoenixArm = null; }
+  // round 31: Chain Lightning's trigger on her weapon's blows (main.js hitEnemy), and the Phoenix's revive (Player.damage)
+  chainProc(e) { chainProc(this.g, e); }
+  cheatDeath() { return cheatDeath(this.g); }
   get scene() { return this.g.scene; }
   now() { return this.g.time ?? this.clock; }
   // add an object with an update fn(e, k, dt, camera) -> false ends it early; life in seconds
@@ -647,7 +663,7 @@ export class SkillFx {
     o.removeFromParent();
     o.traverse((c) => { if (c.material?.userData?.own) c.material.dispose(); if (c.geometry?.userData?.own) c.geometry.dispose(); });
   }
-  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
+  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; this.recasts = {}; this.chainArm = null; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
 
   // ---------- primitives ----------
   // expanding ring; flat on the ground unless flat === false (then it faces the camera)
@@ -786,7 +802,7 @@ export class SkillFx {
       grp.scale.setScalar(Math.min(1, e.t * 5)); m.opacity = Math.min(1, (1 - k) * 4);
     });
   }
-  // Shield Charge: a bright bow wave in front of V
+  // a bright bow wave in front of V (Riposte, the Myrmidons' charge)
   chargeAura(p, life) {
     const grp = new THREE.Group(), m = glow('#e8f0ff', .6);
     const arcM = mesh(geo('bow', () => new THREE.RingGeometry(.7, 1.05, 16, 1, 0, PI)), m, grp); arcM.position.set(0, .5, .55); arcM.rotation.x = 0;
@@ -892,28 +908,51 @@ export class SkillFx {
     this.g.fx?.spawn(pos, 26, { colors: ['#ffd04a', '#ff7a1a', '#c8261a', '#3a2a24'], speed: 8, life: .6, gravity: 3, size: .2, spread: .6 });
     return this.add(grp, .38, (e, k) => { a.scale.setScalar(r * .55 * Math.sqrt(k) + .2); b.scale.setScalar(r * .8 * Math.sqrt(k) + .3); a.material.opacity = .9 * (1 - k); b.material.opacity = .7 * (1 - k); });
   }
-  // Water Wave: a curling wall of water sweeping a forward cone; onHit(e) once per foe
+  // Water Wave (round 31, Roy: "a real wave"): a tall wave rises in front of her, its crest curling forward with a lip of white
+  // foam, rolls ahead down the cone, sweeping up and carrying the foes it meets (real knockback, onHit(e) once per foe), then
+  // throws its lip forward and collapses in a burst of spray. Local +z is her facing; the wave is one swept curl profile
   wave(p, s, onHit) {
-    const g = this.g, grp = new THREE.Group(); grp.position.copy(p.pos); grp.rotation.y = p.facing;
-    const half = s.cone / 2, origin = p.pos.clone(), facing = p.facing, hit = new Set();
-    const wallG = geo('wave' + s.cone, () => new THREE.CylinderGeometry(1, 1, 1, 22, 3, true, -half, s.cone));
-    const wall = mesh(wallG, glow('#2f86e0', .82, false), grp), inner = mesh(wallG, glow('#5ab8f8', .55), grp), crest = mesh(wallG, glow('#eaf8ff', .95), grp);
-    // the water rushing over the ground behind the crest (reads from the high camera)
-    const floorG = geo('waveF' + s.cone, () => new THREE.RingGeometry(.35, 1, 22, 1, -half - PI / 2, s.cone).rotateX(-PI / 2));
-    const floor = mesh(floorG, glow('#3a9ae8', .45, false), grp); floor.position.y = .06;
-    const sweep = .7;
-    return this.add(grp, sweep + .35, (e, k, dt) => {
-      const kk = Math.min(1, e.t / sweep), r = .8 + (s.range - .8) * kk, h = 2.1 * Math.sin(Math.min(1, kk * 1.15) * PI * .85) + .3;
-      wall.scale.set(r, h, r); wall.position.y = h / 2;
-      inner.scale.set(r * .93, h * .8, r * .93); inner.position.y = h * .4;
-      crest.scale.set(r * 1.02, .32, r * 1.02); crest.position.y = h - .05; floor.scale.set(r, 1, r);
-      const fade = e.t > sweep ? 1 - (e.t - sweep) / .35 : 1;
-      wall.material.opacity = .82 * fade; inner.material.opacity = .55 * fade; crest.material.opacity = .95 * fade; floor.material.opacity = .45 * fade * (1 - kk * .4);
-      if (e.t < sweep) for (let i = 0; i < 2; i++) { const a = facing + (Math.random() - .5) * s.cone; g.fx?.spawn(V3(origin.x + Math.sin(a) * r, origin.y + h, origin.z + Math.cos(a) * r), 1, { colors: ['#ffffff', '#bfe8ff'], speed: 3, life: .5, gravity: 9, size: .14 }); }
-      for (const f of foes(g, origin.x, origin.z, r)) {
-        if (hit.has(f)) continue;
-        let d = Math.abs(Math.atan2(f.pos.x - origin.x, f.pos.z - origin.z) - facing) % (PI * 2); if (d > PI) d = PI * 2 - d;
-        if (d < half + .15 || flatDist(f.pos, origin) < 1.2) { hit.add(f); onHit(f); g.fx?.spawn(topOf(f), 8, { colors: ['#ffffff', '#8fd8ff'], speed: 4, life: .5, gravity: 9 }); }
+    const g = this.g, grp = new THREE.Group(), origin = p.pos.clone(), facing = p.facing, hit = new Set();
+    const fx = Math.sin(facing), fz = Math.cos(facing), rx = fz, rz = -fx, gy = origin.y;
+    grp.position.copy(origin); grp.rotation.y = facing;
+    const curl = waveGeos(), body = new THREE.Group(); grp.add(body);
+    const mk = (G, op, add) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }); m.userData.own = true; return mesh(G, m, body); };
+    const sheet = mk(curl.sheet, .9), face = mk(curl.face, .78), foam = mk(curl.foam, .97); foam.renderOrder = 3;
+    const washM = glow('#7cc8f8', .4, false), wash = mesh(geo('waveWash', () => new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2).translate(0, 0, .5)), washM, grp); wash.position.y = .05;
+    const T0 = .28, T1 = 1.05, T2 = 1.45, H = 2.7, d0 = 1.6, end = s.range, half = s.cone / 2, tn = Math.tan(Math.min(1.2, half));
+    let crashed = false, prev = d0;
+    const ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+    return this.add(grp, T2, (e, k, dt) => {
+      const t = e.t;
+      let front, h, tilt = 0, fade = 1;
+      if (t < T0) { const u = ease(t / T0); front = d0 + .4 * u; h = H * (.15 + .85 * u); }
+      else if (t < T1) { const u = (t - T0) / (T1 - T0); front = d0 + .4 + (end - d0 - .4) * (u * (2 - u)); h = H * (1 + .06 * Math.sin(u * PI)); }
+      else { const u = (t - T1) / (T2 - T1); front = end + .9 * u; h = H * (1 - .85 * ease(u)); tilt = .9 * ease(u * 1.4); fade = 1 - ease(u); }
+      const w = Math.max(3, 2 * front * tn + 1), speed = dt > 0 ? (front - prev) / dt : 0; prev = front;
+      body.position.z = front; body.scale.set(w, h, 1.15 + h * .35); body.rotation.x = tilt;
+      sheet.material.opacity = .9 * fade; face.material.opacity = .72 * fade; foam.material.opacity = .97 * fade;
+      wash.scale.set(w * .92, 1, Math.max(.1, front - .6)); washM.opacity = .4 * Math.min(1, t * 4) * fade * (1 - Math.min(1, t / T2) * .5);
+      // spray off the lip, foam boiling at its foot
+      if (t < T1 + .1) for (let i = 0; i < 4; i++) {
+        const x = (Math.random() - .5) * w * .9, lipY = gy + h * (.85 + Math.random() * .2), lipZ = front + .45 * (1.15 + h * .35) * .5;
+        g.fx?.spawn(V3(origin.x + rx * x + fx * lipZ, lipY, origin.z + rz * x + fz * lipZ), 1, { colors: ['#ffffff', '#e8f8ff', '#bfe8ff'], speed: 2.4, life: .55, gravity: 7, size: .13 + Math.random() * .08 });
+        if (i < 2) { const x2 = (Math.random() - .5) * w; g.fx?.spawn(V3(origin.x + rx * x2 + fx * (front + .3), gy + .15, origin.z + rz * x2 + fz * (front + .3)), 1, { colors: ['#ffffff', '#d8f0ff'], speed: 1.2, life: .4, gravity: 2, size: .16 }); }
+      }
+      if (!crashed && t >= T1) {
+        crashed = true; sfxo('wave_crash', { vol: 1.1 }); g.shake?.(.3);
+        for (let i = 0; i < 10; i++) { const x = (i / 9 - .5) * w; g.fx?.spawn(V3(origin.x + rx * x + fx * (front + 1), gy + .6, origin.z + rz * x + fz * (front + 1)), 6, { colors: ['#ffffff', '#cfeeff', '#7cc8f8'], speed: 5, life: .7, gravity: 9, size: .16, spread: .4 }); }
+        this.ring(V3(origin.x + fx * (front + 1), gy, origin.z + fz * (front + 1)), { r0: .5, r1: w * .45, color: '#e8f8ff', life: .45 });
+      }
+      // the wall sweeps up whoever it reaches and carries them along; each is struck once
+      if (t < T1 + .15) for (const f of foes(g, origin.x, origin.z, front + 1.5)) {
+        const dx = f.pos.x - origin.x, dz = f.pos.z - origin.z, lz = dx * fx + dz * fz, lx = dx * rx + dz * rz;
+        if (Math.abs(lx) > w / 2 + .6 || lz < front - 1.6 || lz > front + .9) continue;
+        const heavy = f.T?.turret ? 0 : f.T?.heavy || f.T?.boss ? .35 : 1;
+        if (!hit.has(f)) {
+          hit.add(f); onHit(f);
+          g.fx?.spawn(topOf(f), 10, { colors: ['#ffffff', '#8fd8ff'], speed: 4, life: .5, gravity: 9 });
+          if (alive(f) && f.knock) { const kb = 9 * (s.knock / 2.2) * heavy; f.knock.set(fx * kb + rx * Math.sign(lx) * kb * .25, 0, fz * kb + rz * Math.sign(lx) * kb * .25); }
+        } else if (alive(f) && f.knock && heavy && t < T1) { const v = Math.max(speed, 0) * heavy; if (f.knock.x * fx + f.knock.z * fz < v) f.knock.set(fx * v, 0, fz * v); }
       }
     });
   }

@@ -68,12 +68,12 @@ SKILLS[MOUNT_SKILL] = {
   source: L('מגיע עם הרכוב הראשון שלך', 'Comes with your first mount'),
 };
 // its icon: a horseshoe under a pair of wings
-addSkillDraw(MOUNT_SKILL, (d, c) => {
-  d.ring(12, 14, 6, '#d8a840', PI * .95, PI * 2.05, 2.6); d.ring(12, 14, 6, '#fff2c8', PI * 1.2, PI * 1.55, 1);
-  for (const x of [6, 18]) { d.rect(x - 1, 14, 2.6, 5, '#d8a840'); d.p(x, 17, '#6a4a1a'); }
-  for (const [x, y] of [[8, 10], [12, 8], [16, 10]]) d.p(x, y, '#6a4a1a');
-  d.poly([[1, 3], [8, 8], [6, 12], [3, 12], [1, 9]], '#f4f0e8'); d.poly([[23, 3], [16, 8], [18, 12], [21, 12], [23, 9]], '#f4f0e8');
-  d.line(2, 5, 7, 8, '#c8c8d0'); d.line(22, 5, 17, 8, '#c8c8d0'); d.line(2, 8, 6, 10, '#c8c8d0'); d.line(22, 8, 18, 10, '#c8c8d0');
+addSkillDraw(MOUNT_SKILL, (d, c) => { // round 31 (Roy): a saddle, seen from the side (pommel and horn ahead, cantle behind, the flap and a stirrup)
+  d.poly([[2, 8], [4.5, 7], [8, 11.5], [16, 11.5], [19, 6.5], [21.5, 5.5], [21.5, 9], [19.5, 14], [4.5, 14], [2, 11.5]], '#7a3e18');
+  d.poly([[4.5, 9], [8, 12.3], [16, 12.3], [19, 8.4], [19.6, 10], [17.2, 13], [6, 13], [4.2, 11]], '#b4682a');
+  d.line(8, 11.6, 16, 11.6, '#e0a058'); d.line(3, 8, 5, 7.5, '#d88a48'); d.rect(20, 3, 2.2, 3, '#5a2a10'); d.p(20, 3, '#c87a3a');
+  d.poly([[6, 14], [18, 14], [17, 19.5], [7, 19.5]], '#5e2e10'); d.line(7, 15, 17, 15, '#8a4a20'); for (const x of [8, 10.5, 13, 15.5]) d.p(x, 18, '#d8a860');
+  d.line(12, 14, 12, 20, '#2e1608'); d.rect(9.5, 20.5, 5.5, 1.6, '#c8c8d0'); d.p(9.5, 19.5, '#c8c8d0'); d.p(14.5, 19.5, '#c8c8d0'); d.p(10.5, 20.5, '#ffffff');
 });
 // the satchel's tiles: each mount drawn from its model
 for (const id of Object.keys(MOUNTS)) EXTRA_ICONS[id] = () => mountIcon(id);

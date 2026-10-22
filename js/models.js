@@ -2601,7 +2601,7 @@ function animateExt(r, dt, st, style, k) {
 
   // ---- actions (highest priority first) ----
   if (sk) {
-    skillPose(r, sk.id, sk.t, style, legsDone);
+    skillPose(r, sk.id, sk.t, style, legsDone || !!sk.walk); // round 31: walking through a skill, her legs keep the walk (sk.walk, entities.js)
     armsDone = true; legsDone = true;
   } else if (st.drag) { // hauling something heavy on a rope over her right shoulder (giants.js): both fists at the shoulder, leaning into it
     const s = Math.sin(r.phase * 2) * .035 * (st.moving ? 1 : .3);
@@ -2789,6 +2789,20 @@ function skillPose(r, id, t, style, seated) {
       skillPose(r, 'smash', tt, style, seated);
       if (t < .12 && legs) stance(r, .35 * Math.sin(t / .12 * Math.PI), .2, .2, 1, .12);
       if (t > .12 && t < .7) { T.rotation.x -= .25; if (legs) { r.legL.rotation.x = -.7; r.legR.rotation.x = .35; if (r.kneeL) { r.kneeL.rotation.x = 1.1; r.kneeR.rotation.x = .6; } } }
+      break;
+    }
+    case 'summon': { // RISE (round 31, Roy): the weapon pointed down at the earth, then raised slowly high over her head, point to the sky, to call the dead up
+      const w = win(t, 0, .1, .9, 1), low = win(t, 0, .08, .16, .3), up = smooth(clamp((t - .16) / .32, 0, 1)) * w, j = up > .98 ? Math.sin(t * 95) * .012 : 0;
+      r.head.rotation.x = -.55 * up + .3 * low; T.rotation.x = .28 * low - .2 * up; T.rotation.y = -.1 * low;
+      if (legs) stance(r, .22 * low + .05 * up, .18 * w, .14 * w, 1, .15);
+      const lerp3 = (v, a, b, k) => v.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
+      lerp3(_hR, [.24, .22, .34], [.1, 1.2 + j, .1], up); lerp3(_dR, [.02, -.85, .5], [.02, 1, .06], up).normalize();
+      if (two) twoHands(r, _hR, _dR, style === 'polearm' ? .3 : -.16, 1);
+      else {
+        armIK(r, 'R', _hR, 1); aimHand(r, 'R', _dR, 1);
+        if (dual) { lerp3(_hL, [-.24, .22, .34], [-.12, 1.15 - j, .1], up); armIK(r, 'L', _hL, 1); aimHand(r, 'L', _dL.set(-_dR.x, _dR.y, _dR.z), 1); }
+        else { armIK(r, 'L', lerp3(_hL, [-.36, .2, .22], [-.5, .78, .26], up), 1); aimHand(r, 'L', _dL.set(-.3, 1, .25), 1); } // the free hand lifts too, palm up
+      }
       break;
     }
     case 'rise': { // both arms lift slowly from the ground to the sky, palms up, head thrown back

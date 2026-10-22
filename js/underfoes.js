@@ -512,7 +512,7 @@ function burnPatch(g, x, z, r, dmg, life = 2.6) {
 // ================================================================== the specials
 // U.start(e, d, p) may begin a special; U.step(e, S, dt) runs it (S.ph 'wind' > 'go' > 'latch' / 'rec'); U.end(e, S).
 function hurtV(e, mul, o = {}) {
-  const g = e.g, v = g.player; if (!v || v.dead) return false;
+  const g = e.g, v = g.player; if (!v || v.dead || g.playerVeiled) return false; // (round 31: Hades' Veil)
   const hid = g.playerHidden;
   if (hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .5) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); return false; }
   return v.damage(e.dmg * mul, o.from || e.pos.clone(), { heavy: !!o.heavy });

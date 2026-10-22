@@ -17,9 +17,13 @@ export const statsFor = heroStats;
 export const NIGHT = { hp: 1.25, dmg: 1.25, exp: 1.6 };
 export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 legendary pieces, one per slot, sum to crit .73 / lifesteal .52)
 
+export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
 export class Hero {
   constructor(d = {}) {
     d = migrateHeroic(d); // round 30: the winged sets' pieces are Heroic only (an older save's dragon set becomes Heroic)
+    // round 31 (Roy): two skills were replaced; a save that knew the old one knows its successor, on the same key
+    // (Ember Burst -> Prometheus' Arc, Winter Breath -> Arachne's Shuttle). Shield Charge and Apollo's Arrows are simply gone
+    { const sub = (x) => SKILL_SUCCESSOR[x] || x; if ((d.skills || []).some((x) => SKILL_SUCCESSOR[x])) d = { ...d, skills: [...new Set(d.skills.map(sub))], slots: (d.slots || []).map(sub) }; }
     this.level = Math.max(1, Math.min(MAX_LEVEL, d.level | 0 || 1)); this.exp = d.exp || 0;
     this.kills = d.kills | 0; // every monster V ever felled: the wild grows stronger with each one (see killGrowth)
     // a new V sets out with the two-handed spear (Philon gives her his sword in chapter 2); old saves keep what they hold
@@ -184,6 +188,8 @@ export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0
 // blows alone would say, a legendary's 10%
 export const SKILL_RARITY = { common: 1, rare: 1, epic: 1.06, legendary: 1.1 };
 export const skillBase = (w) => (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed || 1)) * (SKILL_RARITY[w?.rarity] || 1);
+// round 31: a crit roll on its own, for a skill's blow that isn't a swing (Riposte's returned blow): {crit, mult}
+export function critRoll(hero, bonus = 0, rnd = Math.random) { const w = hero.W, crit = rnd() < Math.max(CRIT_BASE, w.crit || 0) + (hero.stats.crit || 0) + bonus; return { crit, mult: crit ? CRIT_FROM(w) : 1 }; }
 function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'crit'); return c ? c.mult : 1.75; }
 
 // ------------------------------------------------------------------ loot
