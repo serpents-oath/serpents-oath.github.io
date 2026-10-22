@@ -22,6 +22,7 @@
 //   collide(p, q, rr) push point p (radius rr) out of the solid bodies and return the surface normal it hit, or null
 //   radius(i)   point i's radius at scale 1 (for collide); floor: a world y it never goes under (or null)
 //   still       the speed (m/s, relative to the anchor) under which the whole rope is let go to rest
+//   sub         the longest substep (s, default .006); soft, slow ropes (cloth, hair) stay stable at ~.011 for half the cost
 import * as THREE from './three.module.min.js';
 
 export const ROPE = { // V's braids: heavy, thick, a little give and a small bounce
@@ -58,7 +59,7 @@ export function stepRope(R, dt, st = {}) {
   } else if (run) {
     // position-based steps, several per frame (stable at any frame rate), every point with its own velocity (m/s)
     const vs = va.length(), k = R.k * (1 - .9 * Math.min(1, Math.max(0, (vs - 11) / 5))); // in a rush of wind the line gives way
-    const n = Math.max(1, Math.ceil(dt / .006)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt / (R.sub || .006))), h = dt / n; // (R.sub: the longest substep; a soft cloth takes longer ones)
     for (let sub = 1; sub <= n; sub++) {
       const f = sub / n; R.p[0].lerpVectors(a0, a, f);
       for (let i = 1; i < N; i++) {
@@ -87,6 +88,7 @@ export function stepRope(R, dt, st = {}) {
     // at rest it is at rest: the last millimetres of drift are let go
     let still = true; for (let i = 1; i < N; i++) if (_A.subVectors(R.v[i], va).lengthSq() > R.still * R.still) { still = false; break; }
     if (still) for (let i = 1; i < N; i++) R.v[i].copy(va);
+    R.still = still; // (moving only with the body: a caller may let it sleep)
   }
   R.p[0].copy(a); R.r = R1;
   return R;

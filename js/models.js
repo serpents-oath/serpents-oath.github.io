@@ -761,7 +761,7 @@ export function hangChain(r, pivots, o = {}) {
   const R = makeRope({
     n: pts.length, link, k: o.k ?? 260, damp: o.damp ?? 16, bounce: o.bounce ?? .05, fold: o.fold ?? 1.5, still: o.still ?? .05,
     drag: o.drag || ((v) => (o.air ?? .06) + .12 * Math.min(1, Math.max(0, (v - 11) / 5))), reach: o.reach || ((i) => .08 + i * .12),
-    scale: () => body.rs, radius: () => o.rad ?? .04, initRest: true,
+    scale: () => body.rs, radius: () => o.rad ?? .04, initRest: true, sub: o.sub ?? ((o.k ?? 260) < 300 ? .011 : .006),
     anchor: (out) => pivots[0].getWorldPosition(out),
     rest: (i, out) => F.localToWorld(out.copy(pts[i])),
     collide: (p, q, rr) => {
@@ -778,6 +778,7 @@ export function hangChain(r, pivots, o = {}) {
   return H;
 }
 function simRopes(r, dt, st) {
+  if (!r.root.visible) return; // (culled: it hangs as it was)
   let on = false; for (const H of r.ropes) if (H.pivots[0].parent && visibleUp(H.pivots[0], r.root)) { on = true; break; }
   if (!on) return;
   r.root.updateMatrixWorld(true);
@@ -788,11 +789,10 @@ function simRopes(r, dt, st) {
   for (const H of r.ropes) {
     if (!H.pivots[0].parent || !visibleUp(H.pivots[0], r.root)) continue;
     const a = H.R.anchor(_hcV), e = H.R.rest(H.R.n - 1, _hcW);
-    if (!rolling && !H.wake && H.sleep > 20 && a.distanceToSquared(H.la) < 1e-8 && e.distanceToSquared(H.lr) < 1e-8 && dt > 0) continue; // asleep: nothing moved it
+    if (!rolling && !H.wake && H.sleep > 20 && a.distanceToSquared(H.la) < 1e-4 && e.distanceToSquared(H.lr) < 1e-4 && dt > 0) continue; // asleep: nothing moved it a centimetre (an idle sway carries it, hinged on the body)
     H.la.copy(a); H.lr.copy(e);
     stepRope(H.R, dt, st); if (H.after) H.after(H, dt); else bendChain(H.pivots, H.R, H.o);
-    let still = true; for (let i = 1; i < H.R.n; i++) if (H.R.v[i].lengthSq() > 1e-6) { still = false; break; }
-    H.sleep = still ? H.sleep + 1 : 0;
+    H.sleep = H.R.still ? H.sleep + 1 : 0;
   }
 }
 const visibleUp = (o, top) => { for (; o && o !== top; o = o.parent) if (!o.visible) return false; return true; };
