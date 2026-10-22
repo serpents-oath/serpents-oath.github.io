@@ -1844,7 +1844,9 @@ function amphora(parent, x, y, z, col = '#b5653a') {
 }
 
 // one recipe per seed: sex, age and trade pick the clothes; colours, hair and props vary within them
-export function makeVillager(seed = 1) {
+// round 33: the first draws of a villager's look (who, skin, hair, the two cloth colours, the trim), shared by makeVillager
+// and the town crowd (folk.js), whose distant figures wear the same colours as the full figure seen up close
+export function villagerLook(seed = 1) {
   const R = rng(seed + 17);
   const female = R() < .46, roll = R(), elder = roll > .78, child = !elder && roll < .1;
   const kind = child ? 'child' : elder ? 'elder' : female ? pick(R, ['peplos', 'peplos', 'chiton', 'veiled', 'chiton'])
@@ -1852,6 +1854,10 @@ export function makeVillager(seed = 1) {
   const skin = pick(R, SKINS), hair = elder ? pick(R, GREYS) : pick(R, female ? HAIRS_F : HAIRS);
   const fine = kind === 'citizen' || kind === 'chiton' || kind === 'merchant' || R() < .25;
   const c1 = pick(R, fine ? FINE : CLOTH), c2 = other(R, fine ? FINE : CLOTH, c1), trim = other(R, TRIMS, c1);
+  return { R, female, elder, child, kind, skin, hair, fine, c1, c2, trim };
+}
+export function makeVillager(seed = 1) {
+  const { R, female, elder, child, kind, skin, hair, fine, c1, c2, trim } = villagerLook(seed);
   const bare = kind === 'worker' && R() < .6, sandal = kind !== 'soldier' && R() < .8;
   const r = humanoid({
     skin, top: bare ? skin : kind === 'soldier' ? '#e6dcc0' : c1, bottom: c1, legs: skin, boots: sandal ? skin : pick(R, BOOTS),
@@ -1865,6 +1871,10 @@ export function makeVillager(seed = 1) {
   const chest = r.torso.children[1];
   if (female) { lashes(r); chest.scale.x = .93; }
   if (child) r.head.scale.setScalar(1.13);
+  { // round 33: builds and heights (a second stream, so every draw above and below stays as it was): slim to broad
+    const R2 = rng(seed * 7 + 3), w = .9 + R2() * .2, hgt = .96 + R2() * .08;
+    if (!child) { chest.scale.x *= w; r.armL.position.x *= .96 + (w - .9) * .4; r.armR.position.x *= .96 + (w - .9) * .4; r.root.scale.multiplyScalar(hgt); }
+  }
   let stout = false;
   if (!female && !child && (stout = R() < .3)) { chest.scale.x *= 1.1; const b = ball(r.torso, .2, bare ? skin : c1, 0, .2, .07, 1, bare ? undefined : kx('ball', c1)); b.scale.set(1.05, .9, .8); } // stout
   if (sandal) sandals(r, pick(R, ['#5a3a22', '#4a2e1a', '#6a4428']), pick(R, ['#7a4e2a', '#8a5a30', '#5a3a22']), female && R() < .4); else boots(r, r.s.boots);
