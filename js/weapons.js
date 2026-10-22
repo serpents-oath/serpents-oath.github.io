@@ -961,7 +961,7 @@ export const SKILL_ORDER = Object.keys(SKILLS);
 // about +25% effective survivability (guard and HP) at any level, Legendary about +80% (see tests/items_check.mjs).
 // ---------------------------------------------------------------------------------------------
 const GLEVEL = { achilles_helm: 28 }; // authored levels that moved (everything else keeps its round 1-27 level)
-const maxHpAt = (L) => 100 + (L - 1) * 18, maxMpAt = (L) => 50 + (L - 1) * 6; // (rpg.js statsFor)
+const maxHpAt = (L) => 100 + (L - 1) * 18, maxMpAt = (L) => 50 + (L - 1) * 8; // (rpg.js statsFor)
 export const GEAR_BAL = {
   guardSet: (L) => .023 + .0006 * L, // guard a whole on-level Normal set adds (statsFor guard caps at .45, Hero.stats at .6)
   hpShare: (L) => .09 + .07 * Math.max(0, 1 - L / 40), // HP a whole on-level Normal set adds, as a share of statsFor maxHp (more at the start, where 100 HP is little)
