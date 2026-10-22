@@ -616,7 +616,7 @@ function plate(lvl, elite) {
 // has moved for the frame, so the tags never trail the monsters.
 let BEST = null; import('./bestiary.js').then((B) => { BEST = B.BESTIARY; }).catch(() => {});
 const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TAG_NEAR = 9, TAG_FAR = 20, TAG_MAX = 5;
-const tagName = (e) => { const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; };
+const tagName = (e) => { if (e.title) return t(e.title); const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; }; // round 33: a leader's title
 function hookTags(g) {
   if (TAGS.scene === g.scene || !g.scene || typeof document === 'undefined') return;
   TAGS.scene = g.scene; for (const s of TAGS.pool) s.style.display = 'none'; // a new game's scene: the old one's tags go
@@ -659,11 +659,11 @@ function tagPass(g, cam) {
     if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:1px 0 0 #1a120c,-1px 0 0 #1a120c,0 1px 0 #1a120c,0 -1px 0 #1a120c,0 2px 0 rgba(10,6,4,.45)'; TAGS.el.appendChild(s); TAGS.pool.push(s); }
     const u = used[i];
     if (!u) { if (s.style.display !== 'none') s.style.display = 'none'; continue; }
-    const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite ? '*' : '') + he;
+    const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite || u.e.leader ? '*' : '') + he;
     if (s._k !== key) {
       s._k = key; s.textContent = u.name;
       s.style.font = he ? '500 12px/1 Rubik, sans-serif' : '500 12px/1 "Pixelify Sans", sans-serif';
-      s.style.color = u.e.elite ? '#f0cf7a' : '#ece2c8'; s.style.letterSpacing = he ? '0' : '.03em';
+      s.style.color = u.e.elite || u.e.leader ? '#f0cf7a' : '#ece2c8'; s.style.letterSpacing = he ? '0' : '.03em';
     }
     s.style.display = '';
     s.style.opacity = (.82 * Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR)))).toFixed(2);
@@ -674,7 +674,9 @@ function tagPass(g, cam) {
 export class Enemy extends Actor {
   constructor(g, type, x, z, opts = {}) {
     const T = ETYPES[type] || ETYPES.hound;
-    super(g, T.make(), x, z);
+    if (opts.leader && (T.mimic || T.boss || T.bossScale)) opts = Object.assign({}, opts, { leader: false }); // (round 33: the Stone Knights and the bosses never lead a group)
+    super(g, T.make(opts.leader ? { leader: true } : undefined), x, z);
+    if (opts.leader) g.mdb?.leaderModel(this.rig, type, T); // round 33: a group's leader (monsterdb.js)
     this.type = type; this.T = T; this.radius = T.radius; this.flying = !!T.flying; this.wade = T.swims ? 99 : .7; this.climb = T.flying ? 99 : 1.2;
     this.level = Math.max(1, Math.min(MAX_LEVEL, Math.round(opts.level || 1))); this.elite = !!opts.elite; this.story = !!opts.story;
     this.noTown = !this.story; // wild things never walk into a town (World.walkable), nor chase her into one (townShut)
@@ -682,13 +684,14 @@ export class Enemy extends Actor {
     // hero's own health, so a level-matched fight lasts as long at every level; the wild-monster toughening (blows x1.2, hide x1.1,
     // elites x.72 / x.75) is part of it, bosses (named ones: T.boss / T.bossScale, or opts.boss) skip it. Under-levelled hurts: see dmg below
     const bossy = !!(opts.boss || T.boss || T.bossScale);
-    const S = scaleMonster(T, this.level, !!opts.night, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
+    // round 33 (spec 8): the night is no longer baked in here: it is a layer on top (monsterdb.js nightTick, from finish), on and off with the clock
+    const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
     this.hp = this.maxHp = S.hp; this._dmg = S.dmg; this.exp = S.exp;
     this.home = new THREE.Vector3(x, 0, z); this.aggro = (T.aggro || 13) + (opts.aggroBonus || 0);
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;
     this.slow = 0; this.slowT = 0; this.dots = []; this.stunT = 0; this.petT = 0;
-    const pl = plate(this.level, this.elite); this.bar = pl.sp; this.drawBar = pl.draw; this.bar.visible = false; g.scene.add(this.bar);
+    const pl = plate(this.level, this.elite || !!opts.leader); this.bar = pl.sp; this.drawBar = pl.draw; this.bar.visible = false; g.scene.add(this.bar);
     hookTags(g); // the small name over its head (round 23)
     this.baseScale = (this.rig.s?.scale || 1) * (this.elite ? 1.25 : 1);
     if (this.state === 'spawn') this.rig.root.scale.setScalar(.01); else this.rig.root.scale.setScalar(this.baseScale);
@@ -704,9 +707,10 @@ export class Enemy extends Actor {
     if (this.state === 'spawn') g.fx.spawn(tmp.set(x, this.pos.y + .5, z), 10, { color: '#2a2440', speed: 2, life: .7, gravity: -1 });
     this.facing = Math.random() * Math.PI * 2;
     this.night = null;
+    g.mdb?.initEnemy(this, opts); // round 33: its species' AI, moves, leader strength, night layer (monsterdb.js)
   }
   // its blow: the authored one at its level, harder for every level it has over the hero (+6% each, pacing.js UNDER)
-  get dmg() { const H = this.g.hero; return H ? this._dmg * underLevelMul(this.level, H.level) : this._dmg; }
+  get dmg() { const H = this.g.hero, k = (this.nightK || 1) * (this.buffUntil > this.g.time ? this.buffK || 1 : 1); return (H ? this._dmg * underLevelMul(this.level, H.level) : this._dmg) * k; } // round 33: x1.3 at night (once), a howl's lift
   set dmg(v) { this._dmg = v; }
   target() {
     const g = this.g; if (!g.player || g.player.dead) return null;
@@ -733,6 +737,7 @@ export class Enemy extends Actor {
   }
   moveBy(dx, dz) {
     const w = this.g.world, ox = this.pos.x, oz = this.pos.z, oy = this.pos.y;
+    if (this.T.aquatic && w.depthAt(ox + dx, oz + dz) < .15 && w.depthAt(ox + dx, oz + dz) <= w.depthAt(ox, oz)) return false; // round 33: a sea thing stays in the sea
     let r = super.moveBy(dx, dz);
     if (r && w.realm?.blocked) {
       const was = this.rimBlocked(ox, oz);
@@ -941,6 +946,7 @@ export class Enemy extends Actor {
     this.keepOut();
     if (this.wardDown > 0) { this.wardDown -= dt; if (this.wardDown <= 0) { this.wardHp = this.wardMax; g.floatAt?.(this.pos, this.T.wardText || 'IMMUNE', 'miss', 3); } }
     this.cd = Math.max(0, this.cd - dt); this.hitT = Math.max(0, this.hitT - dt); this.rcd -= dt; this.lcd -= dt; this.featCd -= dt; if (T.stone) { this.sgC -= dt; this.sgL -= dt; }
+    if (this.mabs) for (const m of this.mabs) m.cd -= dt;
     if (this.lane && this.state !== 'aim') { this.lane.kill(); this.lane = null; }
     if (this.tele && !TELE_STATES.has(this.state)) { this.tele.kill(); this.tele = null; }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.restoreMats(); }
@@ -973,9 +979,9 @@ export class Enemy extends Actor {
       }
       case 'idle': {
         // graze around the den until someone comes close
-        if (tgt && d < this.aggro && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; }
+        if (tgt && (this.ai && !this.story ? g.mdb.ai.wantsFight(this, d, tp) : d < this.aggro) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
         this.wanderT -= dt;
-        if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * 7; this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
+        if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * (this.ai ? g.mdb.ai.wanderR(this) : 7); this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
         if (this.wanderTo) {
           const wd = Math.hypot(this.wanderTo.x - this.pos.x, this.wanderTo.z - this.pos.z);
           if (wd > .4) { const a = angTo(this.pos, this.wanderTo); this.facing = lerpAng(this.facing, a, 1 - Math.pow(.01, dt)); if (!this.moveBy(Math.sin(a) * T.speed * .3 * dt, Math.cos(a) * T.speed * .3 * dt)) this.wanderTo = null; anim.moving = true; anim.speed = .45; }
@@ -993,6 +999,7 @@ export class Enemy extends Actor {
         break;
       }
       case 'feat': this.featStep(dt, tgt, tp, d); break;
+      case 'mab': g.mdb.abilityStep(this, dt, tgt, tp, d); break; // round 33: a monster-only move (species/abilities.js)
       case 'return': {
         if (homeD < 2) { this.state = T.ambush ? 'lurk' : 'idle'; break; }
         const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, .2);
@@ -1003,13 +1010,15 @@ export class Enemy extends Actor {
       }
       case 'chase': {
         if (g.freeze || !tgt) break;
-        if (!this.story && (homeD > 45 || d > this.aggro * 2.6 || this.townShut(tp))) { this.state = 'return'; break; }
+        if (!this.story && (homeD > (this.ai ? g.mdb.ai.leash(this) : 45) || d > this.aggro * 2.6 || this.townShut(tp))) { this.state = 'return'; break; }
+        if (this.ai && g.mdb.ai.chaseStep(this, dt, d, tp)) break; // round 33: the cunning ones fall back when hurt, side-step her swing
         this.faceTo(tp, 1 - Math.pow(.001, dt));
         const Rg = T.ranged, Lp = T.leap, onV = tgt === g.player && !g.cutscene && g.proj;
         if (T.heal && (this.healCd -= dt) <= 0) this.healPack();
         if (T.stone && onV && this.stoneMove(d, tp)) break; // the stone hoplite's charge and leap
         // its own move (a slam, a breath, a dive, a burrow, a blink, a call for help, a burst): see featStart
         if (T.feat && onV && this.featCd <= 0 && this.featStart(d, tp)) break;
+        if (this.mabs && onV && g.mdb.abilityStart(this, d, tp)) break; // round 33: its species' own moves, a leader's move
         // a shot from range: arrows, spears, rocks, venom, wisps
         if (Rg && onV && this.rcd <= 0 && d > Math.max(T.range * 1.6, Rg.min * .6) && d < Math.min(Rg.max, shotReach(Rg.kind) - .3)) { // (a wisp or a snowball is gone after its second: only within that)
           this.state = 'aim'; this.t = Rg.windup / Math.max(.4, sp); this.aimA = angTo(this.pos, tp); this.aimP = new THREE.Vector3(tp.x, 0, tp.z); break;
@@ -1167,9 +1176,11 @@ export class Enemy extends Actor {
     if (this.flying) this.pos.y += (this.groundY() - this.pos.y) * Math.min(1, dt * 6);
     const night = !!this.g.world?.sky?.isNight;
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
+    if (this.g.mdb) this.g.mdb.nightTick(this); // round 33 (spec 8): x1.3 at night on every applicable number, applied once, off at dawn
     if (this.T.animate) { pxRig(this.rig.root); this.T.animate(this.rig, dt, this.anim); } else animateRig(this.rig, dt, this.anim);
     this.markSafe();
     this.sync();
+    if (this.T.aquatic) { const wl = this.g.world.waterLevel?.(this.pos.x, this.pos.z); if (wl != null) this.rig.root.position.y = Math.max(this.rig.root.position.y, wl - .3); }
     this.updateBar();
   }
   updateBar() {
@@ -1180,7 +1191,7 @@ export class Enemy extends Actor {
     const k = Math.round(this.hp / this.maxHp * 33);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
   }
-  alert() { if (this.T.flying) audio.sfxPlay('swing'); }
+  alert() { if (this.T.flying) audio.sfxPlay('swing'); if (this.ai) this.g.mdb?.ai.alerted(this); }
   restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
   // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
   // on the floor shows where they will land as it charges up, then they land in that circle and deal damage". Starts one
@@ -1337,7 +1348,18 @@ export class Enemy extends Actor {
     if (this.T.stone && this.exposed > 0) { // its open back: the gold core takes it hard
       amount *= 1.25; g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 });
     }
-    if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) this.state = 'chase';
+    if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) { this.state = 'chase'; if (this.ai) g.mdb?.ai.alerted(this); }
+    // round 33 (spec 5.1): the player-vs-monster level rule, applied here once to every blow and tick from her side (swings, skills,
+    // skill ticks, spirits, allies, procs): x max(0, 1 + .05 (P - M)), and a forced MISS when P < M - 20 (no crit, no proc gets past it)
+    let gate = null;
+    if (!o.noLevel && g.mdb) {
+      gate = g.mdb.levelGate(this);
+      if (gate.miss) { if (!this.missT || g.time > this.missT) { this.missT = g.time + .35; g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); } if (!g.missHintT || g.time > g.missHintT) { g.missHintT = g.time + 20; g.ui?.toast?.(t(L('המפלצת גבוהה ממך ביותר מ-20 רמות: כל מכה מחטיאה.', 'This monster is more than 20 levels above you: every blow misses.')), 3500); } return 'miss'; }
+      amount *= gate.mul;
+    }
+    if (this.leader) amount *= 1 - .1; // a leader's better hide
+    if (this.shellUntil > g.time) { amount *= .15; sfx('deflect', 'clang', { vol: .7 }); } // in its shell
+    if (this.wallUntil > g.time && from && angDiff(angTo(this.pos, from), this.facing) < 1.4) { amount *= this.wallK ?? .2; sfx('deflect', 'clang', { vol: .7 }); } // behind the shield wall
     if (this.marked > g.time) amount *= 1.25;
     // a shell, a shield wall or a golden hide: a light blow from in front mostly glances off (a heavy blow, a skill, or
     // one from the side or behind goes in)
@@ -1347,7 +1369,7 @@ export class Enemy extends Actor {
       g.fx.spawn(tmp.set(this.pos.x + Math.sin(this.facing) * this.radius, this.pos.y + (this.T.hy ?? 1), this.pos.z + Math.cos(this.facing) * this.radius), 6, { colors: ['#ffffff', '#ffd04a'], speed: 3, life: .25 });
       if (!this.guardHintT || g.time > this.guardHintT) { this.guardHintT = g.time + 5; g.floatAt?.(this.pos, t(L('מגן! מהצד או מכה כבדה', 'Guarded! Hit its side, or hit hard')), 'miss', (this.T.height || 2) + .4); }
     }
-    amount = Math.max(1, Math.round(amount));
+    amount = gate && gate.mul === 0 ? 0 : Math.max(1, Math.round(amount)); // (exactly 20 levels under: 0%, spec 5.1)
     this.hp -= amount; this.hitT = .2; this.hitSound(o, heavy); g.shake(heavy ? .16 : .09);
     // round 31 (Roy): a skill's numbers rise straight up, the next one a step above the last while they come quick (ticks)
     // round 33 (Roy): a plain number's yellow darkens a step when the blow lands above what it should (o.expect: her hit before its
@@ -1361,7 +1383,8 @@ export class Enemy extends Actor {
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
     g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
     if (this.feat) { if ((heavy || o.stun) && this.feat.ph === 'wind' && !this.T.noStagger) this.endFeat(); } // a move under way only breaks while it is still winding up, to a heavy blow
-    if (!this.T.noStagger && !this.feat) {
+    if (this.mabS && (heavy || o.stun) && this.mabS.ph === 'wind' && !this.T.noStagger && !(this.leader && Math.random() < .5)) g.mdb?.abilityEnd(this, true); // round 33: a move under way breaks only in its wind-up
+    if (!this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them)
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
@@ -1378,6 +1401,7 @@ export class Enemy extends Actor {
     if (o.crit) sfx('hit_crit', null, { vol: LOUD });
   }
   addDot(kind, dps, dur, stacks = 1) {
+    if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
     const same = this.dots.filter((d) => d.kind === kind);
     if (same.length >= stacks) { same[0].t = dur; return; }
     this.dots.push({ kind, dps, t: dur, acc: 0 });
@@ -1390,6 +1414,7 @@ export class Enemy extends Actor {
   die() {
     if (this.dead) return;
     if (this.feat) { const S = this.feat; this.feat = null; S.tele?.kill(); this.rig.root.visible = true; }
+    if (this.mabS) this.g.mdb?.abilityEnd(this, true);
     this.dead = true; audio.sfxPlay('die');
     const g = this.g;
     // a hydra's whelp: where it falls, smaller heads wriggle free
@@ -1404,7 +1429,7 @@ export class Enemy extends Actor {
     g.onEnemyKilled?.(this);
   }
   clearTele() { this.lane?.kill(); this.lane = null; this.tele?.kill(); this.tele = null; }
-  dispose() { this.dead = true; if (this.feat) { this.feat.tele?.kill(); this.feat = null; } this.clearTele(); this.remove(); this.bar.removeFromParent(); this.bar.material.map.dispose(); this.bar.material.dispose(); }
+  dispose() { if (this.mabS) this.g.mdb?.abilityEnd(this, true); this.dead = true; if (this.feat) { this.feat.tele?.kill(); this.feat = null; } this.clearTele(); this.remove(); this.bar.removeFromParent(); this.bar.material.map.dispose(); this.bar.material.dispose(); }
 }
 
 // ---------------- companion ----------------

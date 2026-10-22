@@ -1491,10 +1491,10 @@ function planCaves(ctx) {
     lots.unshift(addLot(ctx, null, { type: 'cave', args: [variant, seed], x, z, y: hill.base, ry, rad: 5.5 * S, s: S, lampR: 10 * S, lampI: S > 1 ? 4 : undefined, noPad: true, cost: COST.cave * S }));
     addFeature(g, id, lots, { r: 115 + 40 * (S - 1) });
     const [mx, mz] = turn(0, S > 1 ? 1.5 * S + 4 : 3.4, ry), [ix, iz] = turn(0, S > 1 ? 1.5 * S + 1.2 : 3.4, ry);
-    const c = { id, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: o.name || L('מערה', 'Cave'), road, den: !!o.den, S };
+    const c = { id, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: o.name || L('מערה', 'Cave'), road, den: !!o.den, S, minLv: o.minLv || 0 };
     g.caves.push(c);
     g.addInteract({ pos: { x: x + ix, z: z + iz }, r: S > 1 ? 4.6 : 2.6, h: 2.4 * S, kind: 'quiet', label: o.den ? L('להיכנס למאורה', 'Enter the den') : L('להיכנס למערה', 'Enter the cave'), cond: () => !g.world.realm && !!g.interiors,
-      onUse: () => { c.level = Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } });
+      onUse: () => { c.level = g.mdb && !c.den ? g.mdb.caveConfig(c, g.stage).recommendedLevel : Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } }); // (round 33: the chest and the halls read the band its sign shows)
     return c;
   };
   planDen(ctx, free, make);

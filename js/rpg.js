@@ -9,12 +9,13 @@ export const REG_SLOTS = [0, 1, 2, 4, 5]; // the first regular skill places: Q E
 export const isRegSlot = (i) => Number.isInteger(i) && i >= 0 && i !== 3 && i < MAX_SKILL_SLOTS;
 
 // round 28 (Roy): levels run to 100 (round 30: 300); the numbers of the growth live in pacing.js (and progress.js), shared with the balance sim
-import { MAX_LEVEL, CHAPTER_LEVEL, ladderGap } from './progress.js';
+import { MAX_LEVEL, CHAPTER_LEVEL, ladderGap, weaponDmgRef } from './progress.js';
+import { weaponLevelAdequacyMultiplier, NIGHT_MUL, NIGHT_EXP } from './mlevels.js';
 import { heroStats, expFor as pacingExpFor, killGrowth as pacingKillGrowth, monsterStats } from './pacing.js';
 export { MAX_LEVEL };
 export const expFor = pacingExpFor;        // experience needed to go from L to L+1 (pacing.js)
 export const statsFor = heroStats;
-export const NIGHT = { hp: 1.25, dmg: 1.25, exp: 1.6 };
+export const NIGHT = { hp: NIGHT_MUL, dmg: NIGHT_MUL, exp: NIGHT_EXP }; // round 33 (spec 8): x1.3 on every applicable stat, x1.3 EXP (mlevels.js)
 export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 legendary pieces, one per slot, sum to crit .73 / lifesteal .52)
 
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
@@ -142,7 +143,12 @@ const DANGER = {
   iolkos: 12, pella: 19, kastoria: 17, kerkyra: 19, trikka: 16, naupaktos: 13, stymphalos: 9, epidauros: 6, gytheion: 13,
   chios: 15, kos: 14, zakros: 14,
 };
+// round 33: the region level now comes from the travel graph from Val's birthplace (monsterdb.js regionLevelAt), once it is built;
+// this table stays the fallback (and half of the graph's own blend)
+let REGION_HOOK = null, BASE_HOOK = null;
+export function setRegionLevel(region, base) { REGION_HOOK = region; BASE_HOOK = base; }
 export function regionLevel(x, z) {
+  if (REGION_HOOK) return REGION_HOOK(x, z);
   let wsum = 0, lsum = 0;
   for (const [k, lv] of Object.entries(DANGER)) {
     const p = PLACES[k]; if (!p || p.x == null) continue;
@@ -156,7 +162,8 @@ export function regionLevel(x, z) {
 // Past the last chapter written the table runs on (stage 5 and 6 are the future chapters: far above what the story alone gives)
 export const storyFloor = (stage = 0) => CHAPTER_LEVEL[Math.max(0, Math.min(CHAPTER_LEVEL.length - 1, stage | 0))];
 export function monsterLevel(x, z, stage = 0, elite = false) {
-  return Math.max(1, Math.min(MAX_LEVEL, Math.round(Math.max(regionLevel(x, z), storyFloor(stage)) + (elite ? 2 : 0))));
+  const base = BASE_HOOK ? BASE_HOOK(x, z, stage) : Math.max(regionLevel(x, z), storyFloor(stage)); // (round 33: the land's rise still shows above the story's floor)
+  return Math.max(1, Math.min(MAX_LEVEL, Math.round(base + (elite ? 2 : 0))));
 }
 // every kill makes the next monster a little tougher (and worth a little more); pacing.js killGrowth (500 kills: x1.4 HP and EXP, x1.2 blows)
 export const killGrowth = pacingKillGrowth;
@@ -173,7 +180,10 @@ export function scaleMonster(base, lvl, night, elite, kills = 0, boss = false) {
 export const WEAPON_GRACE = 3;
 // round 30: the gap is counted on the ladder's own slope (progress.js ladderGap): past level 100 items grow 1.5% a level, not 7%,
 // so a level-150 legendary still bites a level-170 monster (gap ~3.8 round-28 levels) instead of going blunt at once
-export const weaponEdge = (w, monLvl) => { const from = itemLevel(w) + WEAPON_GRACE; if (monLvl <= from) return 1; const gap = ladderGap(from, monLvl); return gap > 0 ? Math.max(.25, 1 - gap * .07) : 1; };
+// round 33 (spec 5.2): the one weapon-level adequacy multiplier (mlevels.js), told how much the weapon's own lower damage already
+// takes off (its item level's place on the damage curve against the monster's), so an old weapon is never punished twice
+// (the gap is counted on the ladder's own slope, progress.js ladderGap: past level 100 a level is a smaller step)
+export const weaponEdge = (w, monLvl) => { const wl = Math.max(1, itemLevel(w) || 1), m = Math.max(1, monLvl || 1); if (m <= wl) return 1; return weaponLevelAdequacyMultiplier(1, 1 + ladderGap(wl, m), weaponDmgRef(wl) / weaponDmgRef(m)); };
 // how hard a swing lands: weapon damage x level power x the combo's weight, maybe a critical
 // (a skill passes its own base: skillBase below)
 export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0, base) {
@@ -197,8 +207,7 @@ export function lootFor(type, lvl, rnd = Math.random, elite = false, heroLvl) {
   const out = [];
   if (rnd() < .14) out.push(['potion_hp', 1]);
   if (rnd() < .07) out.push(['potion_mp', 1]);
-  const trophy = { wolf: 'wolf_pelt', hound: 'wolf_pelt', boar: 'boar_tusk', harpy: 'harpy_feather', serpent: 'serpent_scale' }[type];
-  if (trophy && rnd() < .35) out.push([trophy, 1]);
+  // (round 33: the trophies moved into each species' own drop table, monsterdb.js dropsFor, so none drops twice)
   // a few drachmas from most of them, more from the strong ones
   if (rnd() < .6) out.push(['drachma', Math.max(1, Math.round((2 + lvl * 1.2) * (.6 + rnd() * .8) * (elite ? 3 : 1)))]);
   // round 28: now and then a weapon or a piece of gear near the monster's level, Normal grade (Epic only under item level 10, rarely),

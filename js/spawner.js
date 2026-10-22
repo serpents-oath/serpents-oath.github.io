@@ -254,7 +254,8 @@ export class Spawner {
   }
   pick(biome, night, x, z) {
     let list = TABLES[biome];
-    if (!list) return null;
+    if (this.g.mdb) list = this.g.mdb.biomeList(biome, list, night); // round 33: the new species of this biome (monsterdb.js)
+    if (!list || !list.length) return null;
     if (night) list = list.concat(NIGHT);
     const reg = x != null ? this.regionAt(x, z) : null;
     if (reg?.k > 0) { // the region's own kinds take `mix` of the packs (the weights scale so their share comes out right)
@@ -278,15 +279,26 @@ export class Spawner {
     }
     const e = this.pick(biome, night, x, z);
     if (!e) return;
-    const [type, , a, b] = e, count = irnd(a, b + 1);
+    const [type, , a, b] = e, count = irnd(a, b + 1), aq = !!ETYPES[type]?.aquatic;
+    if (aq) { const w = this.waterSpot(x, z); if (!w) return; x = w.x; z = w.z; } // a sea thing: only in the water near the spot
+    // round 33 (spec 4, 9): each one's level from its region and species, spread within the band (seeded by the pack); one leader roll
+    // for the whole group (45% when the group's base level is 15+), never re-rolled for it
+    const M = this.g.mdb, key = M ? 'pack:' + M.SESSION + ':' + id : null, PL = M ? M.packLevels(type, x, z, this.g.stage, count, key) : null;
+    const lead = !!(M && M.leaderFor(key, PL.base, count));
     for (let i = 0; i < count; i++) {
       let px = x, pz = z;
       if (i) for (let k = 0; k < 4; k++) {
         const ang = Math.random() * TAU, r = rnd(1.8, 3.6), qx = x + Math.cos(ang) * r, qz = z + Math.sin(ang) * r;
-        if (this.dryOk(qx, qz, SWIMS.has(type) || !!ETYPES[type]?.swims)) { px = qx; pz = qz; break; }
+        if (aq ? this.g.world.depthAt(qx, qz) > .35 : this.dryOk(qx, qz, SWIMS.has(type) || !!ETYPES[type]?.swims)) { px = qx; pz = qz; break; }
       }
-      this.make(type, px, pz, {}, id);
+      this.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0 } : {}, id);
     }
+  }
+  // round 33: open water (.4 m or deeper) within ~30 m of a spot, for the sea kinds
+  waterSpot(x, z) {
+    const w = this.g.world;
+    for (let k = 0; k < 18; k++) { const a = Math.random() * TAU, r = 4 + Math.random() * 26, qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r; const d = w.depthAt(qx, qz); if (d > .4 && d < 2.2) return { x: qx, z: qz }; }
+    return null;
   }
   make(type, x, z, o, pack) {
     try {
