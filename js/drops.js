@@ -10,6 +10,7 @@
 //  * Weapons and gear that drop are for a hero who can use them: item level <= hero level + 2 (quests: the quest's own level).
 import { GEAR, WEAPONS, rollWeapon, withGrade, forgedWeapon, SET_DEFS, SET_SLOTS } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
+import { rollItem } from './catalog.js'; // round 33: every source hands out the new catalog (17 sets + 48 standalone identities)
 
 export const DROPS = {
   freeBelow: 10, // item levels under this may drop Epic from any kill
@@ -58,6 +59,7 @@ export function dropItem(lvl, grade = 0, rnd = Math.random, { heroLvl, free = fa
   let L = Math.min(maxLvl, clampL(lvl + (rnd() - .5) * 2));
   if (!free && heroLvl != null) L = clampL(Math.min(L, heroLvl + DROPS.ahead));
   const gear = (kind || (rnd() < DROPS.gearShare ? 'gear' : 'weapon')) === 'gear';
+  { const id = rollItem(L, rnd, { kind: gear ? 'gear' : 'weapon', grade }); if (id) return id; } // round 33: the catalog (an item of level L, its own identity's window)
   if (gear) { const x = ladderPick(gearList(), L, rnd); if (x) return withGrade(x.id, grade); }
   else if (rnd() < DROPS.namedShare) { const w = ladderPick(weaponList(), L, rnd); if (w && w.minLevel >= L - 7) return withGrade(w.id, grade); }
   return rollWeapon(Math.max(1, Math.min(L, maxLvl - 1)), rnd, false, { grade }); // (rollWeapon wobbles the level by up to one)
@@ -77,6 +79,7 @@ export function bossDrops(kind, lvl, rnd = Math.random, heroLvl) {
 }
 // round 30: the winged sets' tiny boss chance (DROPS.winged): a random piece of a random winged set, Heroic, or null
 export function wingedDrop(kind, lvl, rnd = Math.random, heroLvl) {
+  if (!DROPS.winged.legacy) return null; // round 33: the old winged sets are retired (the catalog's own sets carry wings from level 150)
   const T = DROPS.winged, sets = SET_DEFS.filter((S) => S.winged);
   if (lvl < T.minLvl || !sets.length) return null;
   if (heroLvl != null && (heroLvl + DROPS.ahead < 150 || lvl < heroLvl - DROPS.farmGap)) return null;
