@@ -1,9 +1,8 @@
 import * as THREE from './three.module.min.js';
-import { toonRamp, faceRamp, addOutline, LOOK, pxRig, NEWV } from './render.js';
+import { toonRamp, faceRamp, addOutline, LOOK, pxRig } from './render.js';
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
-import { VAL_PARTS, VAL_ATLAS } from './valhd.js'; // round 33: V painted in Blender (see paintedV)
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 // ---------- materials & geometry caches ----------
@@ -483,12 +482,10 @@ export const finish = (r) => { if (r.hd) hdSettle(r); addOutline(r.root, (m) => 
 
 // ---------- characters ----------
 export function makeV() {
-  const SK = LOOK.paint ? '#f2d3c6' : NEWV ? '#f0cbb4' : '#ecbd98'; // look g: pale, as in the Blender frames; NEWV: 40% of the way
-  const r = humanoid(NEWV && !LOOK.paint
-    // round 33 (Roy): the Blender Val's face on her own head: open eyes with a sea-teal iris and a catchlight, a lash line
-    // with a lifted wing (the smoky shadow kept light), slimmer arched brows in a deep teal, rose lips, a defined jaw and chin
-    ? { skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 }
-    : { skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#3d3a40', liner: '#231626', lips: '#4a1c44', brow: '#1f1a20', browTilt: .2, smoky: 1, browW: 1.45 });
+  const SK = '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
+  // round 33 (Roy): the Blender Val's face on her own head: open eyes with a sea-teal iris and a catchlight, a lash line
+  // with a lifted wing (the smoky shadow kept light), slimmer arched brows in a deep teal, rose lips, a defined jaw and chin
+  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
   const { torso, head, handR } = r;
   const war = [], home = [], W = (o) => { war.push(o); return o; }, H = (o) => { home.push(o); o.visible = false; return o; };
   if (PXART) pxWar(r, W); // ?art=px: the same war outfit as hand-placed pixel art
@@ -497,7 +494,7 @@ export function makeV() {
     for (const K of [r.kneeL, r.kneeR]) W(tcyl(K, .1, .085, .2, '#2e2019', 0, .06, 0, 7));
     // teal hair: cap, a side-swept fringe, and two thick woven braids that come from behind the ears,
     // lie over the shoulders and rest on the chest, tied off with gold bands
-    const [hairC, hairD, hairL] = LOOK.paint ? ['#2ec3d8', '#1b7fa8', '#8af2f0'] : ['#33cbbd', '#1f9a90', '#5ee0d2'];
+    const [hairC, hairD, hairL] = ['#33cbbd', '#1f9a90', '#5ee0d2'];
     const cap = ball(head, .215, hairC, 0, .29, -.05, 1); cap.scale.set(1.02, .8, 1.04);
     r.hair = [cap, ball(head, .17, hairC, 0, .2, -.1, 1)]; // hidden while a helmet is worn (the braids stay)
     const braids = r.braids = []; // lifted off the chest while body armour is worn (see equipGear)
@@ -568,9 +565,8 @@ export function makeV() {
   // gear sockets: helmSocket = skull centre (see GEAR_DIMS), neckSocket = pendant spot on the upper chest (+z outward)
   r.helmSocket = pivot(head, 0, .19, 0); r.neckSocket = pivot(torso, 0, .5, .175);
   r.isV = true; // her own bearing at rest and while she talks (poiseV)
-  if (NEWV && !LOOK.paint) refineV(r);
+  refineV(r); // round 33 (Roy, approved): slimmer, rounder body with finishes and physical braids
   finish(r);
-  if (LOOK.paint) paintedV(r);
   return r;
 }
 // ---------- round 33 (Roy): braids down her back that move by physics ----------
@@ -737,51 +733,6 @@ function refineV(r) {
   for (const f of r.flaps || []) {
     if (f.hw < .05) ball(f.pv, .015, '#cdd0d6', 0, -.27, .02, 0, { noShadow: true });
     else box(f.pv, .15, .02, .026, '#8a2238', 0, -.292, 0, { noShadow: true });
-  }
-}
-// ---------- round 33: V as painted in Blender ----------
-// The look-g test swaps her body for the Blender model: its rigid parts ride the same pivots, so every pose of animateRig
-// still drives her. The rig's joints move to the model's own (the hip stays at .9, which animateRig keeps setting); the old
-// body meshes are pinned invisible (her weapons, the shield and anything equipped later still show).
-const _b64 = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-let pvMat = null;
-function paintedVMat() {
-  if (pvMat) return pvMat;
-  const tex = new THREE.TextureLoader().load(VAL_ATLAS);
-  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-  const ramp = new THREE.DataTexture(new Uint8Array([178, 178, 178, 255, 222, 222, 222, 255, 255, 255, 255, 255, 255, 255, 255, 255]), 4, 1, THREE.RGBAFormat);
-  ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
-  pvMat = new THREE.MeshToonMaterial({ map: tex, gradientMap: ramp, color: new THREE.Color(1.12, 1.12, 1.12) }); // the light is painted in: a light toon ramp keeps day and night
-  return pvMat;
-}
-function paintedV(r) {
-  const keep = new Set(); for (const k of [r.shield, r.handR, r.handL]) k?.traverse((o) => keep.add(o));
-  r.root.traverse((o) => { if (o.isMesh && !keep.has(o)) Object.defineProperty(o, 'visible', { get: () => false, set: () => {}, configurable: true }); });
-  r.root.updateMatrixWorld(true);
-  const v = new THREE.Vector3(), at = (o, x, y, z) => { o.parent.updateMatrixWorld(true); o.position.copy(o.parent.worldToLocal(v.set(x, y, z))); o.updateMatrixWorld(true); };
-  for (const s of [1, -1]) { // s = 1: her left (+x, the shield side)
-    const L = s > 0 ? 'L' : 'R';
-    at(r['leg' + L], s * .085, .88, 0); at(r['knee' + L], s * .09, .474, .009);
-    at(r['arm' + L], s * .161, 1.288, -.014); at(r['elbow' + L], s * .237, 1.061, -.028); at(r['hand' + L], s * .3125, .833, .019);
-  }
-  at(r.head, 0, 1.364, -.009);
-  const PIV = { hips: r.hip, spine: r.torso, head: r.head, 'uparm.L': r.armL, 'forearm.L': r.elbowL, 'thigh.L': r.legL, 'shin.L': r.kneeL,
-    'uparm.R': r.armR, 'forearm.R': r.elbowR, 'thigh.R': r.legR, 'shin.R': r.kneeR };
-  const inv = new THREE.Matrix4(), m = paintedVMat();
-  r.painted = [];
-  for (const [k, d] of Object.entries(VAL_PARTS)) {
-    const P = PIV[k] || r.torso; P.updateMatrixWorld(true);
-    const pos = new Float32Array(_b64(d.p)), uv = new Float32Array(_b64(d.u));
-    inv.copy(P.matrixWorld).invert();
-    if (inv.determinant() < 0) for (let t = 0; t < pos.length / 9; t++) { // mirrored pivot (the rig's flip): keep the faces outward
-      for (let c = 0; c < 3; c++) { const a = t * 9 + 3 + c, b = t * 9 + 6 + c, q = pos[a]; pos[a] = pos[b]; pos[b] = q; }
-      for (let c = 0; c < 2; c++) { const a = t * 6 + 2 + c, b = t * 6 + 4 + c, q = uv[a]; uv[a] = uv[b]; uv[b] = q; }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.applyMatrix4(inv); geo.computeVertexNormals(); geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; mesh.userData.painted = true;
-    P.add(mesh); r.painted.push(mesh);
   }
 }
 // ---------- pixel-art V (?art=px prototype) ----------

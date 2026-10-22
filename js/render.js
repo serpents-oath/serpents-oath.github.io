@@ -20,37 +20,75 @@ LOOKS.e = { ...LOOKS.c, detail: 1, pcf: false, shadow: 2048, levels: 24, dither:
 // the world keeps b's colour grade and light (the owner's pick for the towns and the land); the pixel shading is for characters only.
 LOOKS.f = { ...LOOKS.b, rows: 0, minPx: 0, px: 2, dither: 0, outlinePx: 1, pixelShade: true,
   shade: [.86, .86, 1.06], light: [1.04, 1, .94], rim: .55, amb: [.93, .93, 1.05] };
-// g = "painted" (round 33 style test, between f and the Blender style frames): f's pixel grid and character shading, with
-// a lusher, warmer world: saturated greens, warm light / cool purple shade split over everything, a closer camera, clean
-// painted ground patches with sparse tufts instead of the dense blade sward, leaf clumps with drawn edges (see chunks.js PAINT)
-LOOKS.g = { ...LOOKS.f, paint: true, sat: 1.36, vib: .3, con: .08, exp: 1.12, lift: .03, vig: .25, split: 1.4, zoom: .64,
-  shade: [.82, .84, 1.1], light: [1.07, 1.01, .9], rim: .7, amb: [.9, .9, 1.08], sun: 1.08, hemi: 1.06, skySat: 1.35 };
-// round 33: V painted in Blender, in the game's own look (window.SO_NEWV from the test build, or ?newv)
-export const NEWV = !!window.SO_NEWV || /[?&]newv\b/.test(location.search);
-export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-g])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
+// round 33: Roy's new V is the default (refineV / vBraids in models.js); NEWV stays exported, always true, for old imports
+export const NEWV = true;
+export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-f])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
 // tuning aid: ?lk=sat:1.4,amb:.7/.74/1 overrides look values (numbers, or triples joined by /)
 for (const kv of ((/[?&]lk=([^&]+)/.exec(location.search) || [])[1] || '').split(',')) { const [k, v] = kv.split(':'); if (k && v) LOOK[k] = v.includes('/') ? v.split('/').map(Number) : Number(v); }
 const v3 = (a) => `vec3( ${a.map((x) => x.toFixed(3)).join(', ')} )`;
-// pixel shading, for characters only (round 16: the owner kept b's light on the towns and the land): toon materials that
-// carry the PXSHADE define get the shade tinted cool, the light tinted warm and a hard highlight on edges facing the sun.
-// pxRig() gives a rig's materials that define, through pxTwin() twins; everything else keeps the plain toon light.
+
+// ---------------- graphics quality (round 33, Roy: "the game must keep running well on a phone") ----------------
+// One setting, in the pause menu, kept in this browser: auto (default) | high | medium | low. Nothing it saves on shows as
+// coarser pixels during play: the pixel grid is chosen from the screen (2 device px per game px, a step coarser only when
+// the screen holds more game pixels than the tier's budget), and the rest is spent where the eye doesn't look: how far
+// the dense grass and flowers reach round her and how thick they grow, how far the land is drawn, the shadow map's size
+// and whether small things (grass, bushes, small rocks) cast shadows at all.
+// In auto, a governor (createRenderer) watches the frame time and slides GFX.load (1 = full, down to .5) to thin the far
+// grass and pull the land in a little while frames are slow, and gives it back when they are quick again; never pixels.
+const TIERS = {
+  high: { cap: 2.4e6, shadow: 2048, grassR: 30, grassD: 1, drawR: 1, castSmall: true },
+  medium: { cap: .7e6, shadow: 2048, grassR: 22, grassD: .72, drawR: .9, castSmall: true },
+  low: { cap: .26e6, shadow: 1024, grassR: 15, grassD: .45, drawR: .76, castSmall: false },
+};
+export const GFX_LEVELS = ['auto', 'high', 'medium', 'low'];
+const GFX_KEY = 'so_gfx';
+const urlGfx = (/[?&]gfx=(auto|high|medium|low)\b/.exec(location.search) || [])[1]; // dev / tests: forced, not kept
+function readGfx() { if (urlGfx) return urlGfx; try { const v = localStorage.getItem(GFX_KEY); if (GFX_LEVELS.includes(v)) return v; } catch (e) { /* storage off */ } return 'auto'; }
+// what the device most likely manages, for auto: phones and tablets start at medium (low on weak GPUs), computers at high
+let autoT = null;
+function autoTier() {
+  if (autoT) return autoT;
+  let gpu = '';
+  try { const c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); const ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''; gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch (e) { /* no gl info */ }
+  const touch = window.matchMedia?.('(pointer: coarse)').matches, mem = navigator.deviceMemory || 8, cores = navigator.hardwareConcurrency || 4;
+  const weak = /Mali-(4|T[67])|Adreno \(TM\) ?[345]\d\d|PowerVR SGX|Intel\(R\) HD Graphics( [2-4]\d{3})?$|GMA|llvmpipe|SwiftShader/i.test(gpu) || mem <= 2;
+  return (autoT = weak ? 'low' : touch ? (mem >= 6 && cores >= 8 && /Adreno \(TM\) ?[67]\d\d/i.test(gpu) ? 'high' : 'medium') : 'high');
+}
+const gfxSubs = new Set();
+export const GFX = { setting: readGfx(), tier: 'high', load: 1, ...TIERS.high };
+function resolveGfx() {
+  GFX.tier = GFX.setting === 'auto' ? autoTier() : GFX.setting;
+  Object.assign(GFX, TIERS[GFX.tier]);
+  if (GFX.setting !== 'auto') GFX.load = 1;
+}
+resolveGfx();
+// change the setting (the pause menu): kept in this browser, applied at once (pixels, shadows, grass, draw distance)
+export function setGfx(level) {
+  if (!GFX_LEVELS.includes(level)) return;
+  GFX.setting = level; GFX.load = 1;
+  try { localStorage.setItem(GFX_KEY, level); } catch (e) { /* storage off: this session only */ }
+  resolveGfx();
+  for (const f of gfxSubs) f(GFX);
+}
+export function onGfx(f) { gfxSubs.add(f); return () => gfxSubs.delete(f); }
+
+// pixel shading. Round 16 gave it to the characters only; round 33 (Roy: "uniform lighting and outlines for the whole
+// world", in the new V's language: cool violet shade, warm light) gives the same split to every toon surface. Characters
+// (the PXSHADE define, through pxRig/pxTwin) keep the full sunlit edge; the world takes the same tints with a softer edge.
 if (LOOK.pixelShade) {
   const C = THREE.ShaderChunk, plain = 'vec3 irradiance = getGradientIrradiance( geometryNormal, directLight.direction ) * directLight.color;',
     amb = 'reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );';
-  C.lights_toon_pars_fragment = C.lights_toon_pars_fragment
-    .replace(plain, `#ifdef PXSHADE
-	float g = getGradientIrradiance( geometryNormal, directLight.direction ).r;
+  const shade = (rim) => `float g = getGradientIrradiance( geometryNormal, directLight.direction ).r;
 	vec3 irradiance = g * directLight.color * mix( ${v3(LOOK.shade)}, ${v3(LOOK.light)}, smoothstep( .5, .95, g ) );
 	float rim = 1. - saturate( dot( geometryNormal, geometryViewDir ) ), lit = saturate( dot( geometryNormal, directLight.direction ) );
-	irradiance += directLight.color * vec3( 1.0, .95, .82 ) * step( .5, rim * lit ) * ${LOOK.rim.toFixed(3)};
+	irradiance += directLight.color * vec3( 1.0, .95, .82 ) * step( .5, rim * lit ) * ${rim.toFixed(3)};`;
+  C.lights_toon_pars_fragment = C.lights_toon_pars_fragment
+    .replace(plain, `#ifdef PXSHADE
+	${shade(LOOK.rim)}
 #else
-	${plain}
+	${shade(LOOK.worldRim ?? .22)}
 #endif`)
-    .replace(amb, `#ifdef PXSHADE
-	reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * ${v3(LOOK.amb)};
-#else
-	${amb}
-#endif`);
+    .replace(amb, `reflectedLight.indirectDiffuse += irradiance * BRDF_Lambert( material.diffuseColor ) * ${v3(LOOK.amb)};`);
 }
 // a toon material's pixel-shaded twin: it inherits everything from the original through the prototype (colour, maps,
 // opacity, later changes to them), so code that tweaks the original still drives the twin; only the define is its own
@@ -97,10 +135,13 @@ void main(){
   float dr = lin(texture2D(tDepth, vUv + vec2(px.x, 0.)).r);
   float du = lin(texture2D(tDepth, vUv + vec2(0., px.y)).r);
   float dd = lin(texture2D(tDepth, vUv - vec2(0., px.y)).r);
-  float thr = .045 * d0 + .25;
+  // round 33 (Roy: one outline language for the whole world): a lower, depth-relative threshold, so houses, trees,
+  // rocks and props get the dark line the characters' hulls give them (grass stays clean); the line itself is the
+  // characters' violet-black, mixed with a little of the colour under it
+  float thr = .022 * d0 + .3;
   float edge = step(thr, max(max(dl, dr), max(du, dd)) - d0);
   edge *= 1. - smoothstep(fogN, fogF, d0); // lines fade into the haze with everything else
-  c = mix(c, c * .38 + vec3(.02, .02, .05), edge * outline);
+  c = mix(c, c * .3 + vec3(.03, .02, .06), edge * outline);
   c = pow(c, vec3(.9));
   c *= expo; c += lift * (1. - c); // brighter look: exposure and lifted shadows
   if (expo > 1.001) c = mix(c, .82 + .18 * (1. - exp(-(c - .82) / .18)), step(.82, c)); // soft shoulder, whites don't clip
@@ -152,15 +193,22 @@ export function createRenderer(canvas, opts = {}) {
       renderer.setSize(w, h, false); rt.setSize(w, h); post.uniforms.res.value.set(w, h);
       camera.aspect = w / h; camera.updateProjectionMatrix(); return;
     }
-    const W = window.innerWidth, H = window.innerHeight, S = Math.min(W, H);
-    // chunky pixels, ~420-440 game px on the short side (was 2 or 3 css px per game px, ~320-360 rows).
-    // Never finer than 1.5 css px (1.65 on touch screens, for fill-rate) nor finer than the old 3x step / 1.2 on big screens.
-    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    let scale = LOOK.px ? LOOK.px : LOOK.native ? 1 / Math.min(2, window.devicePixelRatio || 1) : LOOK.classic ? Math.max(coarse ? 1.65 : 1.5, Math.min(S / 420, (S >= 950 ? 3 : 2) / 1.2)) : Math.max(coarse ? LOOK.minPx + .15 : LOOK.minPx, S / LOOK.rows);
-    if (LOOK.px) scale = LOOK.px + (R.q < 1 ? 1 : 0); // pixel art keeps whole-number pixels: when slow, one step coarser (3x3)
-    else scale /= R.q; // dynamic resolution (below): q < 1 when frames are slow
-    let w = Math.max(160, Math.round(W / scale)), h = Math.max(160, Math.round(H / scale));
-    const cap = (LOOK.native ? 4.2e6 : 1.4e6) / (w * h); if (cap < 1) { w = Math.round(w * Math.sqrt(cap)); h = Math.round(h * Math.sqrt(cap)); }
+    const W = window.innerWidth, H = window.innerHeight, S = Math.min(W, H), dpr = window.devicePixelRatio || 1;
+    let w, h;
+    if (LOOK.px) {
+      // round 33 (Roy: "LOOK.px is in css px, so on a sharp screen every pixel is 4x4"): the grid is counted in device px,
+      // LOOK.px device px per game px, in whole steps (a step coarser only while the screen holds more game pixels than
+      // the quality tier's budget, GFX.cap), so a phone or a retina laptop gets the same fine pixels as a plain monitor
+      const dw = W * dpr, dh = H * dpr; let k = LOOK.px;
+      while (k < 8 && (dw / k) * (dh / k) > GFX.cap) k++;
+      R.pxd = k; w = Math.max(160, Math.round(dw / k)); h = Math.max(160, Math.round(dh / k));
+    } else {
+      // the older looks (?look=base|a..e, previews only): their own grids, in css px
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+      const scale = LOOK.native ? 1 / Math.min(2, dpr) : LOOK.classic ? Math.max(coarse ? 1.65 : 1.5, Math.min(S / 420, (S >= 950 ? 3 : 2) / 1.2)) : Math.max(coarse ? LOOK.minPx + .15 : LOOK.minPx, S / LOOK.rows);
+      w = Math.max(160, Math.round(W / scale)); h = Math.max(160, Math.round(H / scale));
+      const cap = (LOOK.native ? 4.2e6 : 1.4e6) / (w * h); if (cap < 1) { w = Math.round(w * Math.sqrt(cap)); h = Math.round(h * Math.sqrt(cap)); }
+    }
     R.w = w; R.h = h; R.aspect = w / h;
     renderer.setSize(w, h, false);
     rt.setSize(w, h);
@@ -170,16 +218,26 @@ export function createRenderer(canvas, opts = {}) {
   R.resize();
   if (!opts.fixed) window.addEventListener('resize', R.resize);
 
-  // dynamic resolution safety net: when the frame interval stays above ~36 ms for 3 s, drop 10% of the pixels per axis,
-  // down to ~0.82 (about the old pixel count). Never raised again in a session (no oscillation). ?fullres disables it.
-  let lastT = 0, slowT = 0; const born = performance.now();
-  const autoRes = !opts.fixed && !/[?&]fullres\b/.test(location.search);
+  if (!opts.fixed) {
+    onGfx(R.resize);
+    // dragged to another screen (a new devicePixelRatio): the grid follows
+    const watchDpr = () => window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener?.('change', () => { R.resize(); watchDpr(); }, { once: true });
+    watchDpr();
+  }
+  // round 33: the old dynamic resolution (autoRes: after 3 slow seconds a pixel grid one step coarser, 3x3, for good) is
+  // gone. In its place, in auto quality only, the load governor: the mean frame time over 2.5 s windows slides GFX.load
+  // (what chunks.js reads for the grass round her and the draw distance) down a tenth when slow, up a tenth when quick
+  let lastT = 0, winT = 0, winN = 0; const born = performance.now();
+  const govern = !opts.fixed && !/[?&]fullres\b/.test(location.search);
   R.render = (scene) => {
-    if (autoRes) {
+    if (govern && GFX.setting === 'auto') {
       const now = performance.now(), dt = now - lastT; lastT = now;
-      if (now - born < 5000) slowT = 0; // start-up hitches (shader compiles, first chunks) don't count
-      else if (dt > 36 && dt < 400) slowT += dt; else if (dt <= 30) slowT = Math.max(0, slowT - dt * 2);
-      if (slowT > 3000 && R.q > .83) { R.q = Math.max(.82, R.q - .09); slowT = 0; R.resize(); }
+      if (now - born > 6000 && dt < 400) { winT += dt; winN++; } // start-up hitches (shader compiles, first chunks) don't count
+      if (winT > 2500) {
+        const mean = winT / winN; winT = 0; winN = 0;
+        if (mean > 30 && GFX.load > .5) GFX.load = Math.max(.5, GFX.load - .1);
+        else if (mean < 21 && GFX.load < 1) GFX.load = Math.min(1, GFX.load + .1);
+      }
     }
     outlineMat.uniforms.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h * (opts.outlinePx ?? LOOK.outlinePx);
     renderer.setRenderTarget(rt);
