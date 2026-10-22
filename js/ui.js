@@ -66,7 +66,7 @@ const IX = {
   mWalk: L('הליכה', 'Walk'), mGallop: L('דהרה', 'Gallop'), mSprint: L('ספרינט (Shift)', 'Sprint (Shift)'), mFly: L('עף', 'Flies'), mWater: L('דוהר על המים', 'Gallops on water'), mSource: L('איך משיגים', 'How to get it'),
   pairBoth: L('זוג תואם: להב בכל יד. פריט אחד שתופס את שתי הידיים.', 'A matched pair: one blade in each hand. One item that occupies both hands.'),
   pairNoShield: L('כל עוד הזוג בידייך אי אפשר לשאת מגן.', 'No shield can be carried while this pair is in your hands.'),
-  pairStats: L('העוצמה היא של מכה אחת; הזוג מכה ימין ושמאל לסירוגין. הנתונים של הפריט נספרים פעם אחת.', 'Power is per strike; the pair strikes right and left in turn. The item\'s stats count once.'),
+  pairStats: L('העוצמה היא מכת שני הלהבים יחד, וכל מכה מתחלפת של ימין ושמאל לוקחת את חלקה. הנתונים של הפריט נספרים פעם אחת.', 'Power is the blow of both blades together; each alternating right and left strike takes its share. The item\'s stats count once.'),
   pairSword: L('חרבות: קצב מהיר, מכות קטנות־בינוניות ורצפים זורמים.', 'Swords: a fast cadence, small-to-medium hits and flowing combos.'),
   pairAxe: L('גרזנים: איטיים מחרבות, מכות כבדות יותר והלם חזק.', 'Axes: slower than swords, heavier hits and a stronger impact.'),
   twoNormal: L('רגיל: בשתי הידיים, בלי מגן.', 'Normal grip: both hands, no shield.'),
@@ -78,9 +78,10 @@ const IX = {
   shieldUnusable: L('לא ייכנס ליד עם הנשק שבידך עכשיו.', 'Will not fit beside the weapon in your hand now.'),
   loadout: L('הידיים עכשיו ← עם הפריט הזה', 'Your hands now → with this item'),
   ldNow: L('עכשיו', 'Now'), ldNew: L('עם זה', 'With this'),
-  ldPower: L('עוצמת מכה (אחרי האחיזה)', 'Hit power (after the grip)'), ldRate: L('קצב התקפה', 'Attack rate'), ldDps: L('נזק בסיס לשנייה', 'Base damage per second'),
+  ldPower: L('עוצמת מכה (אחרי האחיזה)', 'Hit power (after the grip)'), ldRate: L('קצב התקפה', 'Attack rate'), ldDps: L('נזק בסיס לשנייה', 'Base damage per second'), ldDpsS: L('נזק מתמשך לשנייה', 'Sustained damage per second'),
   ldCrit: L('מכה קטלנית', 'Critical chance'), ldDef: L('הגנה מהמגן', 'Defense from the shield'), ldBlock: L('חסימה', 'Block'), ldHp: L('חיים מהמגן', 'Health from the shield'),
   ldNote: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק בסיס = עוצמה × קצב, לפני כישורים ומכות קטלניות.', 'Compares everything in your hands: weapon, shield and grip. Base damage = power × rate, before skills and critical hits.'),
+  ldNoteS: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק מתמשך = מה שהצירוף באמת מנחית בשנייה (קצב המכות, ההשהיות והמכות הקטלניות הצפויות), לפני כישורים ושאר הציוד.', 'Compares everything in your hands: weapon, shield and grip. Sustained damage = what the combo really lands each second (hit cadence, recovery and expected critical hits), before skills and the rest of your gear.'),
   cfgOne: L('{w} + {s}', '{w} + {s}'), cfgNoShield: L('{w}, בלי מגן', '{w}, no shield'), cfgMastery: L('{w} ביד אחת + {s} (שליטה)', '{w} one-handed + {s} (mastery)'), cfgBare: L('ידיים ריקות', 'Empty hands'),
   dropsShield: L('המגן יוסר: {x}', 'The shield comes off: {x}'),
   // skills with a pair (addendum §6): each skill says how a pair strikes it
@@ -1167,7 +1168,7 @@ export function createUI(root) {
   ui.setCutscene = (on) => { hud.classList.toggle('cut', !!on); };
   // its height, so the use prompt (and, on touch, the objective under the stats plate) clear it
   const dockEl = $('.hud-bottom', hud);
-  new ResizeObserver(() => root.style.setProperty('--dock', dockEl.offsetHeight + 'px')).observe(dockEl);
+  new ResizeObserver(() => root.style.setProperty('--dock', Math.round(dockEl.getBoundingClientRect().height) + 'px')).observe(dockEl); // (on screen: the HUD is scaled by --hudk)
 
   // ---------------- bars ----------------
   const fills = {};
@@ -2289,7 +2290,7 @@ export function createUI(root) {
   }
 
   // ---- gear bonuses (the pieces' own effects: the line list the detail pane shows) ----
-  const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, { id: 'neck', icon: 'amulet', label: UI.neck, group: UI.amulets },
+  const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, // round 33: four armour slots (spec); the amulet is gone (rpg.js refunds it)
     { id: 'body', icon: 'armor', label: UI.body, group: UI.armors }, { id: 'feet', icon: 'boots', label: UI.feet, group: UI.boots },
     { id: 'shield', icon: 'shield', label: UI.shield || { he: 'מגן', en: 'Shield' }, group: UI.shields || { he: 'מגינים', en: 'Shields' } }, // round 23: shields are gear (weapons.js SHIELD_GEAR)
     { id: 'back', icon: 'chevrons', label: UI.back || { he: 'גב', en: 'Back' }, group: UI.wings || { he: 'כנפיים', en: 'Wings' } }, // round 22: the dragon wings
@@ -2322,7 +2323,7 @@ export function createUI(root) {
   const rarCls = (r3) => (r3 === 'legendary' ? 'legendary' : r3 === 'epic' ? 'epic' : 'common');
   const catInfo = (id) => { try { return CAT.itemInfo(id) || null; } catch (e) { return null; } };
   const SLOT_CAT = { head: 'helmet', body: 'body', feet: 'boots', back: 'wings', neck: 'amulet', shield: 'shield', mount: 'mount' };
-  const ARMOR_CATS = ['helmet', 'body', 'boots', 'wings', 'amulet'];
+  const ARMOR_CATS = ['helmet', 'body', 'boots', 'wings'];
   const WEAPON_CATS = ['shield', 'sword1', 'axe1', 'sword2', 'axe2', 'spear2', 'dualSword', 'dualAxe'];
   const CAT_ICON = { helmet: 'helm', body: 'armor', boots: 'boots', wings: 'chevrons', amulet: 'amulet', mount: 'horse', horse: 'horse', chicken: 'horseshoe', dragon: 'fire' };
   const styleCat = (o) => weaponCat({ W: o, weapon: o.id });
@@ -2350,7 +2351,7 @@ export function createUI(root) {
       const L0 = D.mounts?.length ? D.mounts.map((m) => ({ ...m, slot: 'mount' })) : D.gear.filter((g) => g.slot === 'mount');
       return L0.map((g) => mkEntry(g, 'gear', g.owned !== false && (gearEqId('mount') === g.id || (!gearEqId('mount') && !!g.equipped))));
     }
-    return D.gear.filter((g) => g.slot !== 'shield' && g.slot !== 'mount').map((g) => mkEntry(g, 'gear', gearEqId(g.slot) === g.id));
+    return D.gear.filter((g) => g.slot !== 'shield' && g.slot !== 'mount' && g.slot !== 'neck').map((g) => mkEntry(g, 'gear', gearEqId(g.slot) === g.id));
   }
   // the entry worn in the same place as e (the one a comparison is made against), or null
   function equippedLike(e, all) {
@@ -2476,15 +2477,17 @@ export function createUI(root) {
     const block = sh ? (sh.info?.block ?? sh.o?.bonus?.block ?? null) : null;
     const wn = main ? t(main.name) : '', sn = sh ? t(sh.name) : '';
     const cfg = !main ? t(IX.cfgBare) : !sh ? fmt(t(IX.cfgNoShield), { w: wn }) : isTwo(main.cat) ? fmt(t(IX.cfgMastery), { w: wn, s: sn }) : fmt(t(IX.cfgOne), { w: wn, s: sn });
-    return { power, rate, dps: power != null && rate != null ? power * rate : null, crit: (+ms.crit || 0) + (+ss.crit || 0), def: sh ? +ss.defense || 0 : 0, block: block || 0, hp: sh ? +ss.hp || 0 : 0, cfg, dropped: shield && !ok ? shield : null };
+    const LD = main?.info?.loadout, dpsC = LD ? (grip !== 1 ? LD.dpsMastery : LD.dps) ?? null : null; // the catalog's cadence-true figure
+    return { power, rate, dpsC, dps: power != null && rate != null ? power * rate : null, crit: (+ms.crit || 0) + (+ss.crit || 0), def: sh ? +ss.defense || 0 : 0, block: block || 0, hp: sh ? +ss.hp || 0 : 0, cfg, dropped: shield && !ok ? shield : null };
   }
   function loadoutCmp(e, all, compact) {
     if (e.eq || !(e.src === 'weapon' || e.cat === 'shield')) return '';
     const lvl = heroLvl(), m0 = all.find((x) => x.src === 'weapon' && x.eq) || null, s0 = all.find((x) => x.cat === 'shield' && x.eq) || null;
     const A = loadoutOf(m0, s0, lvl), B = e.src === 'weapon' ? loadoutOf(e, s0, lvl) : loadoutOf(m0, e, lvl);
+    const sus = A.dpsC != null && B.dpsC != null; if (sus) { A.dps = A.dpsC; B.dps = B.dpsC; } // both catalog weapons: compare what combat really deals
     const F = { power: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)), rate: (v) => (v == null ? '—' : '×' + (+v).toFixed(2)), dps: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)),
       crit: (v) => fmtStat('crit', v), def: (v) => fmtStat('defense', v), block: (v) => fmtStat('crit', v), hp: (v) => (v ? '+' + Math.round(v) : '0') };
-    const LAB = { power: IX.ldPower, rate: IX.ldRate, dps: IX.ldDps, crit: IX.ldCrit, def: IX.ldDef, block: IX.ldBlock, hp: IX.ldHp };
+    const LAB = { power: IX.ldPower, rate: IX.ldRate, dps: sus ? IX.ldDpsS : IX.ldDps, crit: IX.ldCrit, def: IX.ldDef, block: IX.ldBlock, hp: IX.ldHp };
     const rows = Object.keys(F).filter((k) => !(k === 'def' || k === 'block' || k === 'hp') || A[k] || B[k]).map((k) => {
       const a = A[k], b = B[k], d = a != null && b != null ? b - a : 0, eps = k === 'rate' ? .005 : k === 'crit' || k === 'def' || k === 'block' ? .0005 : .05;
       const delta = Math.abs(d) > eps ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}</em>` : '';
@@ -2493,7 +2496,7 @@ export function createUI(root) {
     return `<div class="ldcmp"><div class="ldh">${tx(IX.loadout)}</div>
       <div class="ldcfg"><span><small>${tx(IX.ldNow)}</small>${esc(A.cfg)}</span><span><small>${tx(IX.ldNew)}</small>${esc(B.cfg)}</span></div>
       <div class="stbl cmp compact">${rows}</div>
-      ${B.dropped ? `<p class="warn">${esc(fmt(t(IX.dropsShield), { x: t(B.dropped.name) }))}</p>` : ''}${compact ? '' : `<p class="ldn">${tx(IX.ldNote)}</p>`}</div>`;
+      ${B.dropped ? `<p class="warn">${esc(fmt(t(IX.dropsShield), { x: t(B.dropped.name) }))}</p>` : ''}${compact ? '' : `<p class="ldn">${tx(sus ? IX.ldNoteS : IX.ldNote)}</p>`}</div>`;
   }
   const tagsHtml = (e, lvl) => `${e.cat === 'mount' ? `<span>${tx(e.o.speciesName || IX.cat.mount)}</span>` : `<span class="rar r-${rarCls(e.rarity)}">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>`}<span>${tx(IX.cat[e.cat] || e.cat)}</span>${minLvTag(e.req, lvl)}${e.setId ? `<span class="settag">${tx(e.setName)}</span>` : e.cat !== 'mount' ? `<span class="solotag">${tx(IX.standalone)}</span>` : ''}`;
 
@@ -2503,7 +2506,7 @@ export function createUI(root) {
     const all = entriesOf(sec);
     if (!all.length) { inv.pane.innerHTML = empty(); return; }
     const lvl = heroLvl(), mounts = sec === 'mounts';
-    const cats = sec === 'weapons' ? WEAPON_CATS : sec === 'gear' ? ARMOR_CATS.filter((c) => c !== 'amulet' || all.some((e) => e.cat === 'amulet')) : [...new Set(all.map((e) => e.species).filter(Boolean))];
+    const cats = sec === 'weapons' ? WEAPON_CATS : sec === 'gear' ? ARMOR_CATS : [...new Set(all.map((e) => e.species).filter(Boolean))];
     const sets = [...new Map(all.filter((e) => e.setId).sort((a, b) => a.req - b.req).map((e) => [e.setId, e.setName])).entries()];
     const opt = (v, lab, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${tx(lab)}</option>`;
     const sel = (k, lab, opts) => `<label class="isel"><span class="sr">${tx(lab)}</span><select data-f="${k}" aria-label="${tx(lab)}" title="${tx(lab)}">${opts.map(([v, l]) => opt(v, l, F[k])).join('')}</select></label>`;
@@ -2541,7 +2544,7 @@ export function createUI(root) {
     };
     const strip = () => { // what is worn in this section's places, live
       const S = $('.eqstrip', inv.pane);
-      const slots = sec === 'weapons' ? [['main', IX.mainHand], ['off', IX.offHand]] : sec === 'gear' ? GEAR_ORDER.filter((s) => s !== 'neck' || all.some((e) => e.o.slot === 'neck')).map((s) => [s, IX.slot[s]]) : [['mount', IX.cat.mount]];
+      const slots = sec === 'weapons' ? [['main', IX.mainHand], ['off', IX.offHand]] : sec === 'gear' ? GEAR_ORDER.map((s) => [s, IX.slot[s]]) : [['mount', IX.cat.mount]];
       const worn = (s) => {
         if (s === 'main') return all.find((e) => e.src === 'weapon' && e.eq) || null;
         if (s === 'off') { // a pair, or a two-hander without the shield it may hold from mastery, takes both hands
@@ -2635,7 +2638,7 @@ export function createUI(root) {
     $('.gearcol', inv.pane).addEventListener('scroll', itemTipHide, { passive: true });
     draw();
   }
-  const GEAR_ORDER = ['head', 'body', 'feet', 'back', 'neck'];
+  const GEAR_ORDER = ['head', 'body', 'feet', 'back'];
   const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
   function cardHtml(e, lvl) {
     const o = e.o, r = rarCls(e.rarity);

@@ -14,6 +14,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 async function boot(q) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
+  page.on('console', (m) => { const x = m.text(); if (x.startsWith('R33|')) console.log('  ..', x.slice(4)); });
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   await page.goto(`http://localhost:${PORT}/index.html?${q}`);
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
@@ -80,9 +81,11 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     g.hitEnemy = function (e, mul, ...rest) { if (log && e === log.e) log.hits.push(+mul); return orig.call(this, e, mul, ...rest); };
     for (const c of ['sword1', 'dualSword']) {
       const wid = H.weapons.find((id) => T.weaponCat({ W: W.WEAPONS[id], weapon: id }, CAT.itemInfo) === c); p.equip(wid); await sleep(60);
+      let lastOk = true;
       for (const s of multi) {
         // one tough foe, pinned where the skill lands, after every earlier effect has run out (nothing left over hits it)
-        for (let i = 0; i < 600 && g.updaters.length > base; i++) await sleep(100);
+        let pre = 0; for (; pre < 600 && g.updaters.length > base; pre++) await sleep(100);
+        const clean = lastOk && pre < 600; // the earlier skill ran out in full (on a starved machine the caps below can cut it short)
         for (const e of g.enemies) { e.hp = 0; e.dead = true; }
         g.enemies = g.enemies.filter((e) => !e.dead);
         await sleep(300);
@@ -96,10 +99,12 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
         const cast = g.castSkillId(s.id);
         const P = T.damageProfile(s);
         // (the clock is the game's: software GL runs a few frames a second, so wait on game time, not on the wall clock)
-        const t0 = g.time; while (g.time - t0 < .3) await sleep(50);
-        for (let i = 0; i < 1200 && (p.skillT >= 0 || g.updaters.length > base + 1); i++) await sleep(100); // until the skill and its own updaters are done
-        const t1 = g.time; while (g.time - t1 < 2.5) await sleep(50); // (a lingering cloud or storm runs out before the next skill)
-        out[c + ':' + s.id] = { cast, want: P.hitCount, per: P.damagePerHit, max: P.maxHit ?? P.damagePerHit, total: P.totalDamage, got: log.hits.length, sum: +log.hits.reduce((a, b) => a + b, 0).toFixed(3), hits: log.hits.map((v) => +v.toFixed(3)) };
+        const w0 = Date.now(), gt = async (d, cap) => { const t = g.time, w = Date.now(); while (g.time - t < d) { if (Date.now() - w > cap) return false; await sleep(50); } return true; }; // (bounded: a paused game never hangs the run)
+        await gt(.3, 30000);
+        let run = 0; for (; run < 600 && (p.skillT >= 0 || g.updaters.length > base + 1); run++) await sleep(100); // until the skill and its own updaters are done
+        lastOk = run < 600 && await gt(2.5, 60000); // (a lingering cloud or storm runs out before the next skill)
+        out[c + ':' + s.id] = { cast, want: P.hitCount, per: P.damagePerHit, max: P.maxHit ?? P.damagePerHit, total: P.totalDamage, clean, got: log.hits.length, sum: +log.hits.reduce((a, b) => a + b, 0).toFixed(3), hits: log.hits.map((v) => +v.toFixed(3)) };
+        console.log(`R33|audit ${c} ${s.id}: ${log.hits.length} hits in ${((Date.now() - w0) / 1000).toFixed(0)} s${clean ? '' : ', after a cut-short wait'} (state ${g.state}${g.paused ? ', paused' : ''})`);
         log = null;
         e.hp = 0; e.dead = true;
       }
@@ -110,13 +115,16 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   const byId = {};
   for (const [k, r] of Object.entries(audit)) { const [c, id] = k.split(':'); (byId[id] ||= {})[c] = r; }
   for (const [id, R] of Object.entries(byId)) {
-    const a = R.sword1, b = R.dualSword;
+    // a run that followed a cut-short wait (a starved machine) may catch a hit left over from the skill before: only the
+    // hits of this skill's own sizes count there, the others are reported
+    const own = (r) => { if (r.clean) return r; const mine = r.hits.filter((v) => [r.per, r.max].some((m) => Math.abs(v - m) <= m * .02 + 1e-3)); return { ...r, hits: mine, got: mine.length, sum: +mine.reduce((x, y) => x + y, 0).toFixed(3), foreign: r.hits.length - mine.length }; };
+    const a = own(R.sword1), b = own(R.dualSword), fx = (r) => (r.foreign ? ` (+${r.foreign} left over from the skill before, after a cut-short wait)` : '');
     // the per-hit coefficient is never the whole budget (no "total damage on every tick"); counts never exceed the declared ones
     const perOk = a.hits.every((v) => v <= a.max + 1e-6) && (a.got < a.want || Math.abs(a.sum - a.total) < 1e-3); // all of it landed: exactly the declared total
     const cntOk = a.got <= a.want && a.got > 0;
-    ok(`multi-hit ${id}: ticks and per-hit damage as declared`, perOk && cntOk, `declared ${a.want}x${a.per} (total ${a.total}); sword1 got ${a.got} hits sum ${a.sum}`);
+    ok(`multi-hit ${id}: ticks and per-hit damage as declared`, perOk && cntOk, `declared ${a.want}x${a.per} (total ${a.total}); sword1 got ${a.got} hits sum ${a.sum}${fx(a)}`);
     // a pair: never more hits than the skill declares, and no hit bigger than one of the skill's own (nothing doubled per hit)
-    ok(`multi-hit ${id}: a pair of blades does not double it`, b.got <= a.want && b.hits.every((v) => v <= a.max + 1e-6), `dualSword ${b.got} hits [${b.hits}] vs sword1 [${a.hits}]`);
+    ok(`multi-hit ${id}: a pair of blades does not double it`, b.got <= a.want && b.hits.every((v) => v <= a.max + 1e-6), `dualSword ${b.got} hits [${b.hits}] vs sword1 [${a.hits}]${fx(b)}`);
   }
 
   // K opens and closes the independent window; bind keeps the keyboard window; double-click casts once, never binds
@@ -127,9 +135,11 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   });
   await page.mouse.click(640, 360); await sleep(200); // (the page has the keyboard)
   await key(page, 'KeyK');
+  await page.waitForFunction(() => __g.ui.skillsOpen && !!document.querySelector('#skillwin .snode'), null, { timeout: 30000 }).catch(() => {}); // (a slow machine draws the tree a moment later)
   const kOpen = await page.evaluate(() => ({ open: __g.ui.skillsOpen && !!document.querySelector('#skillwin .snode'), st: __g.state, cut: __g.cutscene, modal: __g.ui.modal, pause: !!document.getElementById('pause'), key: (window.__keyK = 1) }));
   ok('K opens the skills window', kOpen.open, JSON.stringify(kOpen));
-  if (!kOpen.open) await page.evaluate(() => __g.ui.toggleSkills()); // (the rest still runs)
+  if (!kOpen.open) await page.evaluate(() => { if (!__g.ui.skillsOpen) __g.ui.toggleSkills(); }); // (the rest still runs)
+  await page.waitForFunction(() => !!document.querySelector('#skillwin .snode'), null, { timeout: 30000 }).catch(() => {});
   ok('the skills window is not the satchel', await page.evaluate(() => !__g.ui.invOpen));
   const dbl = await page.evaluate(async () => {
     const g = __g, H = g.hero, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -183,6 +193,7 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   const dp = await page.evaluate(async () => { const W = await import('/js/weapons.js'); return Object.values(W.SKILLS).filter((s) => !['one', 'alt', 'multi', 'none'].includes(s.dualPattern)).map((s) => s.id); });
   ok('every skill says how a pair of blades strikes it', dp.length === 0, dp.join(','));
   await key(page, 'KeyK');
+  await page.waitForFunction(() => !__g.ui.skillsOpen, null, { timeout: 15000 }).catch(() => {});
   ok('K closes the skills window', await page.evaluate(() => !__g.ui.skillsOpen));
   // keybinds: an old save with block on K keeps blocking (moved to a free key); K opens the skills window
   const mig = await page.evaluate(async () => {

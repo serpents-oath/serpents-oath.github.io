@@ -1927,3 +1927,41 @@ html[lang="he"] .ldcfg small { font: 700 12px/1.2 var(--font-body); }
 html[lang="he"] .icard .badge.uo, html[lang="he"] .icard .badge.new { font: 600 11px/1 var(--font-body); }
 .mbox .warn { color: #a8302a; }
 .icard.unowned { padding-bottom: 20px; }
+
+/* =====================================================================================
+   round 33 (Roy): "the whole HUD 10% bigger". One factor, --hudk, scales the three HUD corners (the objective and quest
+   panel, the minimap with its buttons, the dock with the stats and the skill bar) from the corner each is anchored to, so
+   nothing moves off its edge and pointer positions stay true (a transform, not a relayout: js/ui.js measures the dock with
+   getBoundingClientRect for --dock). Phones keep 1: their HUD already fills the short side.
+   ===================================================================================== */
+:root { --hudk: 1.1; }
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) { :root { --hudk: 1; } }
+.hud-start { transform: scale(var(--hudk)); transform-origin: top left; }
+.hud-end { transform: scale(var(--hudk)); transform-origin: top right; }
+html[dir="rtl"] .hud-start { transform-origin: top right; }
+html[dir="rtl"] .hud-end { transform-origin: top left; }
+.hud-bottom { transform: translateX(-50%) scale(var(--hudk)); transform-origin: 50% 100%; max-width: calc((100vw - 24px) / var(--hudk)); }
+#skillbar .skslots { max-width: min(1100px, calc((100vw - 260px) / var(--hudk))); }
+#ui:has(#touch) .hud-bottom { transform: scale(var(--hudk)); transform-origin: top left; }
+html[dir="rtl"] #ui:has(#touch) .hud-bottom { transform-origin: top right; }
+#notes { top: calc(var(--saT) + 10px + (var(--mm) + 86px) * var(--hudk)); }
+@media (max-height: 500px) and (orientation: landscape) { #notes { top: calc(var(--saT) + var(--mm) + 30px); } }
+
+/* =====================================================================================
+   round 33 (Roy): "all text in the game a bit cleaner and sharper". Silkscreen is drawn on an 8 px grid: it is crisp at
+   8, 16, 24 and 32 px and smeared between them, and nearly every label, number and the skill tooltips used it at 9 to 15 px
+   (more so now that the HUD is scaled by 1.1). Small text is now Rubik, a hinted face that stays sharp at any size and
+   any device pixel ratio; Silkscreen stays only where it sits on its grid: the floating numbers (snapped to 16 / 24 / 32)
+   and the 16 px kickers. Digits are tabular so counters do not jitter.
+   ===================================================================================== */
+:root { --font-num: "Rubik", system-ui, sans-serif; --font-px: "Rubik", system-ui, sans-serif; --font-pixel: "Silkscreen", "Rubik", system-ui, sans-serif; }
+#hud, #floats, .slot, .bar, .lvl, .medal, .lu-medal, kbd, .badge, .coin, .icount, .ichip .n { font-variant-numeric: tabular-nums; }
+.ulttag, .slot.skill.ult::before { font-family: var(--font-num); font-weight: 700; }
+.kicker, .loadout h4, .qlist h4 { font-family: var(--font-pixel); }
+.ft { font-family: var(--font-pixel); font-size: 24px; }
+.ft.crit, .ft.lvl, .ft.hurt { font-size: 32px; }
+.ft.hurt.crit { font-size: 40px; }
+.ft.exp, .ft.miss { font-size: 16px; font-weight: 700; }
+html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
+/* nothing under 10 px: the 9 px captions a step up */
+.eqslot .esl, .strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: 10px; }

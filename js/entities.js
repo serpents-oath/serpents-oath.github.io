@@ -610,7 +610,6 @@ function plate(lvl, elite) {
     x.fillStyle = '#bd2b2b'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 5);
     x.fillStyle = '#e65a4a'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 1);
     x.fillStyle = '#e7ddc4'; x.fillRect(1, 3, 10, 7);
-    x.fillStyle = '#2a1d14'; x.font = 'bold 7px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(lvl), 6, 7);
     tex.needsUpdate = true;
   };
   draw(1);
@@ -630,7 +629,7 @@ const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TA
 const tagName = (e) => { const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; };
 function hookTags(g) {
   if (TAGS.scene === g.scene || !g.scene || typeof document === 'undefined') return;
-  TAGS.scene = g.scene; for (const s of TAGS.pool) s.style.display = 'none'; // a new game's scene: the old one's tags go
+  TAGS.scene = g.scene; for (const s of [...TAGS.pool, ...LVC.pool]) s.style.display = 'none'; // a new game's scene: the old one's tags go
   const prev = g.scene.onBeforeRender;
   g.scene.onBeforeRender = function (r, s, cam, rt) { prev?.call(this, r, s, cam, rt); try { tagPass(g, cam); } catch (err) { /* a tag must never stop a frame */ } };
 }
@@ -659,27 +658,61 @@ function tagPass(g, cam) {
       const top = e.pos.y + (e.hop || 0) + ((e.T.height || 2) + (e.rig.lift || 0)) * (e.elite ? 1.25 : 1) * (e.boss ? 1.2 : 1) + (e.bar?.visible ? .62 : .4);
       tagV.set(e.pos.x, top, e.pos.z).project(cam); if (tagV.z > 1 || tagV.z < -1) continue;
       const x = (tagV.x * .5 + .5) * W, y = (-tagV.y * .5 + .5) * H; if (x < -60 || x > W + 60 || y < 0 || y > H + 20) continue;
-      const w = name.length * 6.2 + 16, box = [x - w / 2, y - 15, x + w / 2, y];
+      const w = name.length * 6.8 + 16, box = [x - w / 2, y - 15, x + w / 2, y];
       if (used.some((u) => box[0] < u.b[2] && box[2] > u.b[0] && box[1] < u.b[3] + 2 && box[3] + 2 > u.b[1])) continue; // on top of a nearer one
       if (used.some((u) => u.name === name && Math.hypot(u.x - x, u.y - y) < 150)) continue; // a pack wears its name once
       used.push({ e, d, x, y, name, b: box });
     }
   }
+  levelPass(g, cam);
   for (let i = 0; i < Math.max(used.length, TAGS.pool.length); i++) {
     let s = TAGS.pool[i];
-    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:1px 0 0 #1a120c,-1px 0 0 #1a120c,0 1px 0 #1a120c,0 -1px 0 #1a120c,0 2px 0 rgba(10,6,4,.45)'; TAGS.el.appendChild(s); TAGS.pool.push(s); }
+    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:1px 0 0 #1a120c,-1px 0 0 #1a120c,0 1px 0 #1a120c,0 -1px 0 #1a120c,1px 1px 0 #1a120c,-1px 1px 0 #1a120c,1px -1px 0 #1a120c,-1px -1px 0 #1a120c,0 2px 0 rgba(10,6,4,.5)'; TAGS.el.appendChild(s); TAGS.pool.push(s); }
     const u = used[i];
     if (!u) { if (s.style.display !== 'none') s.style.display = 'none'; continue; }
     const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite ? '*' : '') + he;
     if (s._k !== key) {
       s._k = key; s.textContent = u.name;
-      s.style.font = he ? '500 12px/1 Rubik, sans-serif' : '500 12px/1 "Pixelify Sans", sans-serif';
-      s.style.color = u.e.elite ? '#f0cf7a' : '#ece2c8'; s.style.letterSpacing = he ? '0' : '.03em';
+      // round 33 (Roy: the names over the monsters are hard to read): Rubik, hinted, a size up, in both languages (Pixelify
+      // blurs at 12 px), with a full one-pixel outline
+      s.style.font = '600 13px/1 Rubik, sans-serif';
+      s.style.color = u.e.elite ? '#f6d684' : '#f2ead6'; s.style.letterSpacing = he ? '0' : '.02em';
     }
     s.style.display = '';
-    s.style.opacity = (.82 * Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR)))).toFixed(2);
+    s.style.opacity = (.94 * Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR)))).toFixed(2);
     s.style.transform = `translate(${(u.x).toFixed(1)}px, ${(u.y).toFixed(1)}px) translate(-50%, -100%)`;
   }
+}
+
+// round 33 (Roy: "the monsters' level labels are hard to read"): the plate itself (frame and red bar) stays a sprite in the
+// scene's pixel grid, but its level number was 7 px of canvas inside a 48 px texture, scaled into a low-resolution frame:
+// a smudge. The number is now page text (sharp at any device pixel ratio) laid on the plate's level box every frame,
+// sized from the plate's width on screen, for every plate that shows (the plate's own visibility, not the name rules)
+const LVC = { pool: [] }, lvA = new THREE.Vector3(), lvB = new THREE.Vector3(), lvR = new THREE.Vector3();
+function levelPass(g, cam) {
+  const on = g.state === 'play' && !g.cutscene, W = innerWidth, H = innerHeight;
+  lvR.setFromMatrixColumn(cam.matrixWorld, 0); // the camera's right: the plate (a sprite) faces the camera
+  let n = 0;
+  if (on) for (const e of g.enemies) {
+    const b = e.bar; if (!b?.visible || e.dead) continue;
+    lvA.copy(b.position).project(cam); if (lvA.z > 1 || lvA.z < -1) continue;
+    lvB.copy(b.position).addScaledVector(lvR, b.scale.x / 2).project(cam);
+    const cx = (lvA.x * .5 + .5) * W, cy = (-lvA.y * .5 + .5) * H, half = Math.abs(lvB.x - lvA.x) * .5 * W;
+    if (half < 6 || cx < -40 || cx > W + 40 || cy < -20 || cy > H + 20) continue;
+    let s = LVC.pool[n];
+    if (!s) {
+      s = document.createElement('span'); s.dir = 'ltr';
+      s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;font-family:Rubik,sans-serif;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#241812;background:#efe5cc;border-radius:2px;padding:1px 3px 0;box-shadow:0 1px 0 rgba(10,6,4,.45)';
+      TAGS.el.appendChild(s); LVC.pool.push(s);
+    }
+    n++;
+    const fs = Math.max(10, Math.min(15, Math.round(half * .3))), key = e.level + (e.elite ? '*' : '') + ':' + fs;
+    if (s._k !== key) { s._k = key; s.textContent = String(e.level); s.style.fontSize = fs + 'px'; s.style.border = e.elite ? '2px solid #e8b840' : '1px solid #2a1d14'; }
+    if (s.style.display === 'none') s.style.display = '';
+    // the level box: 1..11 of the plate's 48 columns, rows 3..10 of 12 (plate())
+    s.style.transform = `translate(${(cx - half * .75).toFixed(1)}px, ${(cy + half * .02).toFixed(1)}px) translate(-50%, -50%)`;
+  }
+  for (let i = n; i < LVC.pool.length; i++) if (LVC.pool[i].style.display !== 'none') LVC.pool[i].style.display = 'none';
 }
 
 export class Enemy extends Actor {
