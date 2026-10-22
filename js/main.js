@@ -1,6 +1,6 @@
 // The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
 import * as THREE from './three.module.min.js';
-import { createRenderer, LOOK, pxRig } from './render.js';
+import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
@@ -1601,6 +1601,7 @@ function togglePause() {
     <button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
     <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button>
     ${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
+    <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
     <button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>
     <p class="help">${help}</p><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`);
   o.querySelector('[data-a=resume]').onclick = closePause;
@@ -1612,9 +1613,16 @@ function togglePause() {
   o.querySelector('[data-a=sfx]').after(ui.volumePanel());
   const disp = o.querySelector('[data-a=disp]');
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
+  // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
+  o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
   o.querySelector('[data-a=quit]').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
   o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
   o.querySelector('button').focus();
+}
+const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
+function gfxLabel() {
+  const n = GFX_NAME[GFX.tier];
+  return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
 }
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); }
 ui.pauseBtn.onclick = () => togglePause();
