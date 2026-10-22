@@ -7,6 +7,7 @@
 import * as THREE from './three.module.min.js';
 import { toonRamp, pxRig } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud, rivet, paFolds, paHem, paLeather, paWood, paHair, paScallops, paFur, paGrit } from './pxart.js';
+import { vround, vskin, roundBoxGeo } from './foestyle.js'; // round 33: the new V's rounder shapes for every dressed foe
 export { PXART };
 
 // ------------------------------------------------------------------ drawing helpers (on the paTex kit c)
@@ -235,10 +236,13 @@ export function pfMat(spec, hex, W, H, base = {}) {
 // ------------------------------------------------------------------ UVs: u round the part (front at u .5), v along it
 const geoCache = new Map(), G = (k, make) => { if (!geoCache.has(k)) geoCache.set(k, make()); return geoCache.get(k); };
 // a unit box wrapped like a four-sided cylinder round its long axis ax ('y' upright, 'z' or 'x' lying), sizes (dS, dF, dA)
-function boxUV(ax, dS, dF, dA) {
-  const q = (x) => Math.round(x * 20) / 20, k = `bx${ax}${q(dS / (dS + dF))}${q(dF / dA)}`;
-  return G(k, () => {
-    const g = new THREE.BoxGeometry(1, 1, 1), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+function boxUV(ax, dS, dF, dA, round) { // (round: a bevelled box, round 33 (foestyle.js), UVs laid out on it the same way)
+  const q = (x) => Math.round(x * 20) / 20, k = `bx${ax}${q(dS / (dS + dF))}${q(dF / dA)}${round ? 'r' : ''}`;
+  if (round) return G(k, () => roundBoxGeo(undefined, (g) => wrapBox(g, ax, dS, dF, dA)));
+  return G(k, () => wrapBox(new THREE.BoxGeometry(1, 1, 1), ax, dS, dF, dA));
+}
+function wrapBox(g, ax, dS, dF, dA) {
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
     const [A, F, S] = { y: [1, 2, 0], z: [2, 1, 0], x: [0, 2, 1] }[ax], P = 2 * dS + 2 * dF, kb = Math.min(.5, dF / Math.max(.001, dA));
     for (let i = 0; i < p.count; i++) {
       const c = [p.getX(i), p.getY(i), p.getZ(i)], nn = [n.getX(i), n.getY(i), n.getZ(i)], pS = c[S], pF = c[F], pA = c[A];
@@ -248,7 +252,6 @@ function boxUV(ax, dS, dF, dA) {
       uv.setXY(i, s / P, v);
     }
     return g;
-  });
 }
 // turn the texture round a cylinder, cone or ball (n = how many vertices are its side: a cylinder's caps keep their own disc)
 const shiftU = (geo, du, n = geo.attributes.uv.count) => G(geo.uuid + 'u' + du, () => { const g = geo.clone(), uv = g.attributes.uv; for (let i = 0; i < n; i++) uv.setX(i, uv.getX(i) + du); return g; });
@@ -266,7 +269,7 @@ function layout(m, D, max) {
     case 'TorusGeometry': W = 2 * Math.PI * pr.radius * Math.max(sx, sy, sz) * D; H = 2 * Math.PI * pr.tube * Math.max(sx, sy, sz) * D; break;
     case 'BoxGeometry': if (pr.width === 1 && pr.height === 1 && pr.depth === 1) {
       const ax = sy >= Math.max(sx, sz) * .6 ? 'y' : sz >= sx ? 'z' : 'x', [dS, dF, dA] = ax === 'y' ? [sx, sz, sy] : ax === 'z' ? [sx, sy, sz] : [sy, sz, sx];
-      geo = boxUV(ax, dS, dF, dA); W = (2 * dS + 2 * dF) * D; H = dA * D; break;
+      geo = boxUV(ax, dS, dF, dA, !!g.userData.vr); W = (2 * dS + 2 * dF) * D; H = dA * D; break;
     } // falls through: a box of its own size keeps its UVs
     default: {
       if (!g.attributes.uv) { g.computeBoundingBox(); const b = g.boundingBox, p = g.attributes.position, a = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { a[i * 2] = (p.getX(i) - b.min.x) / Math.max(1e-4, b.max.x - b.min.x); a[i * 2 + 1] = (p.getY(i) - b.min.y) / Math.max(1e-4, b.max.y - b.min.y); } g.setAttribute('uv', new THREE.BufferAttribute(a, 2)); }
@@ -306,6 +309,7 @@ function merge(r) {
 // pxDress(r, rules, o): rules map a flat colour ('#rrggbb') to a painter name or [name, opts]; a part can name its own
 // with userData.px. o.D = texels per metre (100 = V's outfit), o.max = the largest texture side. Call before finish()/bake().
 export function pxDress(r, rules, o = {}) {
+  if (o.round !== false) vround(r.root);
   if (!PXART) return r;
   const D = o.D ?? 100, max = o.max ?? 128, R = {}; for (const k in rules) R[k.toLowerCase()] = rules[k];
   r.root.updateMatrixWorld(true);
@@ -314,6 +318,7 @@ export function pxDress(r, rules, o = {}) {
     const hex = '#' + m.material.color.getHexString(), spec = m.userData.px || R[hex]; if (!spec) continue;
     const { W, H, geo } = layout(m, D, max); m.geometry = geo; m.material = pfMat(spec, m.userData.pxHex || hex, W, H, m.material); m.userData.pf = true;
   }
+  if (o.round !== false) vskin(r.root); // round 33: what no rule names gets the new palette's quiet surface
   if (o.merge !== false) merge(r);
   return r;
 }

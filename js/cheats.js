@@ -14,7 +14,7 @@ export const CODES = {
   10: { id: 'speed', name: L('מהירות פי 10', 'Speed x10') },
   1: { id: 'onehit', name: L('מכה אחת הורגת', 'One-hit kills') },
   20: { id: 'tp', name: L('שיגור במפה, וכל המפה גלויה', 'Map teleport, and the whole map revealed'), on: (g) => g.map?.revealAll?.() }, // round 30 (Roy): code 20 also uncovers the whole map
-  MAX: { id: 'max', name: L('רמה 300, כל הנשקים והציוד בדרגה גיבורית, וכל הסקילים', 'Level 300, every weapon and piece of gear Heroic, and every skill'), on: (g) => giveAll(g) },
+  MAX: { id: 'max', name: L('רמה 300, כל הנשקים והציוד בדרגה אגדית, וכל הסקילים', 'Level 300, every weapon and piece of gear Legendary, and every skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
   // round 23 (Roy): "a code that shows me the whole map". Done at once and for good (the fog is saved), so it is not a
   // switch: it never shows as an active code and typing it again just says so again
@@ -31,6 +31,8 @@ function revealMap(g) {
 export const MAX_CHEAT_LEVEL = 300;
 function giveAll(g) {
   const H = g.hero; if (!H) return;
+  // round 33: Object.keys lists the catalog's identities (17 sets, the 48 standalone items, the two Chaos signatures) and the
+  // story's keepsakes; the retired round 1-31 items are no longer enumerable. Each comes once, LEGENDARY, at its own level
   for (const id of Object.keys(WEAPONS)) H.addWeapon(withGrade(id, 2));
   for (const id of Object.keys(GEAR)) H.addGear(withGrade(id, 2));
   for (const id of Object.keys(SKILLS)) H.learn(id);

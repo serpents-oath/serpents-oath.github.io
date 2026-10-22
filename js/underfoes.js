@@ -17,6 +17,7 @@ import { audio, BATTLE_OF } from './audio.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { PXART, pxDress } from './pxfoes.js';
+import { vround, vskin, setRopeCamera, tickRopes, autoTail, hairLocks, VFOES } from './foestyle.js'; // round 33: the new V look
 
 const TAU = Math.PI * 2, tmp = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3();
 const cl = (x) => Math.max(0, Math.min(1, x)), ease = (x) => { x = cl(x); return x * x * (3 - 2 * x); }, lerp = (a, b, k) => a + (b - a) * k;
@@ -168,7 +169,7 @@ export function animThirster(r, dt, st) {
   for (const { A, E, sx } of r.arms) { A.rotation.set(P.aX + Math.sin(T * 2.1 + sx) * .05, 0, -sx * P.aZ); E.rotation.x = P.eX; }
   for (const g of r.rags) { g.p.children[0] && (g.p.rotation.x = Math.sin(T * 2.4 + g.ph) * .2 - mv * .35); }
   r.eyeGlow.scale.setScalar(r.eyeGlow.userData.size * (1 + (sp === 'wind' ? .8 : 0) + Math.sin(T * 5) * .1));
-  tickGlint(r, w);
+  tickGlint(r, w); tickRopes(r, dt); // round 33: tails and hair
 }
 
 // ================================================================== BONE HOPLITE
@@ -257,7 +258,7 @@ export function animHoplite(r, dt, st) {
   r.handR.rotation.x = P.spX - P.aRx - P.eR - P.tX; // keeps the spear level (spX tips it) whatever the arm does
   r.jaw.rotation.x = P.jaw; r.cape.rotation.x = .15 + r.gw * .35 + Math.sin(T * 2.3) * .04 + (sp === 'go' ? .5 : 0);
   r.eyeGlow.scale.setScalar(r.eyeGlow.userData.size * (sp === 'wind' ? 1.8 : 1 + Math.sin(T * 4) * .08));
-  tickGlint(r, sp === 'wind' ? st.spK : w);
+  tickGlint(r, sp === 'wind' ? st.spK : w); tickRopes(r, dt); // round 33: tails and hair
 }
 
 // ================================================================== ERINYS
@@ -281,6 +282,7 @@ export function makeErinys() {
   r.eyeGlow = halo(head, '#ff3a2a', .3, 0, .16, .17, .55);
   const mo = pivot(head, 0, .085, .135); r.jaw = mo; box(mo, .05, .03, .02, '#240810', 0, -.01, 0, NS);
   const hair = ball(head, .17, BK, 0, .2, -.04, 1); hair.scale.set(1.08, 1.05, 1.12);
+  if (VFOES) hairLocks(r, head, { color: BK, color2: BK2, n: 3, k: 4, len: .44, r: .05, at: [0, .17, -.14], spread: .09, tip: SN }); // round 33: black locks that stream behind her
   for (let i = 0; i < 5; i++) { const a = (i / 4 - .5) * 2.2; const c = cone(head, .06, .4, BK2, Math.sin(a) * .12, .1, -.12, 4); c.rotation.set(-2.5 + Math.abs(a) * .2, 0, -a * .5); }
   r.snakes = [];
   for (let i = 0; i < 6; i++) {
@@ -349,7 +351,7 @@ export function animErinys(r, dt, st) {
   r.lashes.forEach((ls, k) => ls.forEach((p, j) => { p.rotation.x = (j ? .3 : 1.2) + P.lash * (j ? .2 : .5) + Math.sin(T * 5 + k + j * .8) * .12; p.rotation.y = (k - 1) * .2 * (j ? .4 : 1); }));
   for (const s of r.snakes) s.segs.forEach((g, j) => { g.rotation.z = Math.sin(T * 2.2 + s.ph - j * .9) * .3; });
   r.eyeGlow.scale.setScalar(r.eyeGlow.userData.size * (sp === 'wind' ? 2 : 1));
-  tickFlames(r, st.mode === 'aim' ? 1.6 : 1); tickGlint(r, aim ? -1 : w);
+  tickFlames(r, st.mode === 'aim' ? 1.6 : 1); tickGlint(r, aim ? -1 : w); tickRopes(r, dt); // round 33: tails and hair
 }
 
 // ================================================================== EMBER HOUND
@@ -388,6 +390,7 @@ export function makeEmberHound() {
   };
   r.legs = [leg(-.14, .3, false), leg(.14, .3, false), leg(-.14, -.42, true), leg(.14, -.42, true)];
   const tl = pivot(B, 0, .1, -.6); r.tail = tl; tcyl(tl, .035, .06, .42, C, 0, .2, 0, 5); flame(r, tl, .3, CR, HOT, .4);
+  autoTail(r); // round 33: the burning tail swings after its moves
   if (PXART) { // pixel art: charred hide split by seams of fire, ringed horns, a spiked iron collar with a broken chain
     const IR = '#4a4248'; for (const m of head.children) if (m.isMesh && m.geometry.type === 'ConeGeometry') m.userData.px = 'horn';
     tcyl(neck, .15, .16, .07, IR, 0, .06, 0, 10).scale.z = .9;
@@ -412,7 +415,7 @@ export function animEmberHound(r, dt, st) {
   r.body.position.y = r.bodyY + P.by; r.body.rotation.x = P.bx; r.body.rotation.z = st.stagger ? Math.sin(st.stagger * 30) * .14 : 0;
   r.neck.rotation.x = P.nx; r.head.rotation.x = P.hx; r.jaw.rotation.x = P.jaw * .5; r.tail.rotation.x = -P.tail; r.tail.rotation.y = Math.sin(T * 4) * .25;
   r.legs.forEach((g, i) => { g.hip.rotation.x = P.lh[i] - P.bx; g.knee.rotation.x = P.lk[i]; });
-  tickFlames(r, P.fl);
+  tickFlames(r, P.fl); tickRopes(r, dt); // round 33: tails and hair
 }
 
 // ================================================================== LAMPAD
@@ -479,7 +482,7 @@ export function animLampad(r, dt, st) {
   for (const h of r.hair) h.segs.forEach((g, j) => { g.rotation.z = (j ? Math.sin(T * 1.3 + h.ph - j * .8) * .25 + h.a * .12 : 0); g.rotation.x = (j ? -.28 - mv * .2 : Math.PI + .3) + Math.cos(T * 1.1 + h.ph - j) * .14 * (j ? 1 : .3); }); // the ends curl up and back
   r.torchHalo.scale.setScalar(r.torchHalo.userData.size * P.fire * (1 + Math.sin(T * 9) * .05));
   r.eyeGlow.scale.setScalar(r.eyeGlow.userData.size * (sp === 'wind' ? 1.8 : 1));
-  tickFlames(r, P.fire); tickGlint(r, aim ? -1 : w);
+  tickFlames(r, P.fire); tickGlint(r, aim ? -1 : w); tickRopes(r, dt); // round 33: tails and hair
 }
 
 // ================================================================== shots and burning ground
@@ -687,6 +690,14 @@ export class UnderFoe extends Enemy {
 
 // called once at start-up (main.js): the kinds become enemy types, their shots and battle songs are added
 export function registerUnderfoes(g) {
+  // round 33 (FOES): the foes still built by the story makers in models.js (the hell hound, the shade, the lost soul)
+  // get the new V's rounder shapes and painted surfaces as they are made; ropes (tails, manes) see the camera.
+  // The rolling Stone Knights (ETYPES.mimic, makeStoneGuardA) are left exactly as they are, by Roy's word.
+  for (const id of ['hound', 'shade', 'lostsoul']) {
+    const T = ETYPES[id]; if (!T?.make || T.make._v) continue;
+    const mk = T.make; T.make = Object.assign((...a) => { const r = mk(...a); if (r?.root) { vround(r.root, { skip: (m) => m === r.skull }); vskin(r.root); } return r; }, { _v: 1 });
+  }
+  if (g.R?.camera) setRopeCamera(g.R.camera);
   for (const [id, U] of Object.entries(FOES)) ETYPES[id] = Object.assign({ make: U.make, animate: U.animate, name: U.name }, U.stats);
   g.enemyClass = Object.assign(g.enemyClass || {}, Object.fromEntries(Object.keys(FOES).map((k) => [k, UnderFoe])));
   for (const [k, s] of Object.entries(MY_SHOTS)) SHOTS[k] ??= s;
