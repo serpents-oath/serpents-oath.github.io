@@ -18,13 +18,19 @@ import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 
 const PI = Math.PI, HP = PI / 2;
+// Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
+// turns an old save's id into the new one, rollItem picks a drop, legacy(id) looks an old id up (set below), shieldAllowed the
+// hands rule. Kept as hooks so this file never imports catalog.js (catalog.js imports this one).
+export const CATALOG = { resolve: null, migrateId: null, legacy: null, rollItem: null, catOf: null, shieldAllowed: null };
+// what a builder is building right now (catalog models read the item's grade and identity from it: gearkit.js)
+export const BUILD_CTX = { item: null };
 
 // ---------------------------------------------------------------------------------------------
 // shared tables
 // ---------------------------------------------------------------------------------------------
 export const RARITY = { common: '#c8c2b0', rare: '#4aa3ff', epic: '#b46cff', legendary: '#ffb22e' };
 export const RARITY_NAMES = {
-  common: { he: 'רגיל', en: 'Common' }, rare: { he: 'נדיר', en: 'Rare' },
+  common: { he: 'רגיל', en: 'Normal' }, rare: { he: 'נדיר', en: 'Rare' },
   epic: { he: 'אפי', en: 'Epic' }, legendary: { he: 'אגדי', en: 'Legendary' },
 };
 export const STYLE_NAMES = {
@@ -580,6 +586,7 @@ export const baseOf = (id) => (typeof id !== 'string' ? id : id.startsWith('f~')
 export function withGrade(id, g) {
   g = Math.max(0, Math.min(2, g | 0));
   if (typeof id !== 'string') return id;
+  if (CATALOG.migrateId) { const m = CATALOG.migrateId(id); if (m) id = m; } // round 33: an old id asks for the item it is now
   let out;
   if (id.startsWith('f~')) { const p = id.split('~'); p[3] = String(GRADE_DIGIT[g]); out = p.join('~'); }
   else { if ((WEAPONS[baseOf(id)] || GEAR[baseOf(id)])?.legendaryOnly) g = 2; out = baseOf(id) + GRADE_SUFFIX[g]; } // (round 30: a winged set's piece is only ever Heroic)
@@ -588,14 +595,17 @@ export function withGrade(id, g) {
 }
 // round 30: the five winged sets exist only as Heroic (legendary). Any lower grade of one of their pieces (an old save's dragon
 // set, a quest or a cheat handing out a base id) becomes the Heroic piece
-export const heroicOnly = (id) => (typeof id === 'string' && !isForged(id) && gradeOf(id) !== 2 && (WEAPONS[baseOf(id)] || GEAR[baseOf(id)])?.legendaryOnly ? withGrade(id, 2) : id);
+// round 33: also where every incoming id (a save, a quest, a give) is migrated to the new catalog (catalog.js migrateId; null = gone)
+export const heroicOnly = (id) => { if (CATALOG.migrateId && typeof id === 'string') id = CATALOG.migrateId(id); return typeof id === 'string' && !isForged(id) && gradeOf(id) !== 2 && (WEAPONS[baseOf(id)] || GEAR[baseOf(id)])?.legendaryOnly ? withGrade(id, 2) : id; };
 // ...and a save's lists, before the Hero reads them (rpg.js)
 export function migrateHeroic(d) {
   if (!d || typeof d !== 'object') return d;
-  const L = (a) => (Array.isArray(a) ? [...new Set(a.map(heroicOnly))] : a);
+  const L = (a) => (Array.isArray(a) ? [...new Set(a.map(heroicOnly).filter(Boolean))] : a);
   const o = { ...d, weapon: heroicOnly(d.weapon), weapons: L(d.weapons), gearOwned: L(d.gearOwned), newWeapons: L(d.newWeapons), newGear: L(d.newGear) };
   if (d.gear) o.gear = Object.fromEntries(Object.entries(d.gear).map(([k, v]) => [k, heroicOnly(v)]));
-  if (d.spare) { o.spare = {}; for (const [k, v] of Object.entries(d.spare)) { const k2 = heroicOnly(k); o.spare[k2] = (o.spare[k2] | 0) + (v | 0); } }
+  if (d.spare) { o.spare = {}; for (const [k, v] of Object.entries(d.spare)) { const k2 = heroicOnly(k); if (k2) o.spare[k2] = (o.spare[k2] | 0) + (v | 0); } }
+  // round 33: two old items that became the same new one: the second is a spare copy (fusion.js)
+  for (const key of ['weapons', 'gearOwned']) if (Array.isArray(d[key])) { const seen = new Map(); for (const id of d[key].map(heroicOnly).filter(Boolean)) seen.set(id, (seen.get(id) || 0) + 1); for (const [id, n] of seen) if (n > 1) o.spare = { ...(o.spare || {}), [id]: ((o.spare || {})[id] | 0) + n - 1 }; }
   return o;
 }
 // the same ITEM whatever its grade (what 3 copies must share to fuse): the base id, or pattern + level for a forged one (salt dropped)
@@ -603,11 +613,12 @@ export const itemKey = (id) => (isForged(id) ? id.split('~').slice(1, 3).join('~
 export const itemLevel = (d) => (d ? d.ilvl || d.minLevel || 1 : 1);
 export function itemOf(id) {
   if (typeof id !== 'string') return null;
+  if (!WEAPONS[id] && !GEAR[id] && CATALOG.resolve) { const c = CATALOG.resolve(id); if (c) return c; }
   return forgedWeapon(id) || GEAR[id] || (/\^[el]$/.test(id) && GEAR[baseOf(id)] ? gearVariant(GEAR[baseOf(id)], gradeOf(id)) : null) || null;
 }
 
 // ---- hebrew grade words follow the noun and its gender (0 masc, 1 fem, 2 plural)
-const HE_GRADE = [null, ['מעולה', 'מעולה', 'מעולים'], ['גיבורי', 'גיבורית', 'גיבוריים']];
+const HE_GRADE = [null, ['אפי', 'אפית', 'אפיים'], ['אגדי', 'אגדית', 'אגדיים']]; // round 33: NORMAL / EPIC / LEGENDARY (were Masterwork / Heroic)
 const heGender = (he) => (/^(כנפי|סנדלי|מגפי|מגני|פגיונ|חרבות|גרזיני|להבי|ניבי|טפרי|תאומי|מספריים|זוג|עוקצי|מכאירות|נעלי|סהרוני)/.test(he) ? 2 : /^(קסדה|קסדת|חנית|אלת|הארפה|פלטה|חרב(\s|$)|חרבו|חרב־|חרבת|כובע?ת|שמלת|מכאירה|מכאירת|ספאת|רומפאי|עין)/.test(he) ? 1 : 0); // (round 30: \b never matched after a Hebrew letter)
 const gradeName = (name, g, gender = heGender(name.he)) => (g ? { he: `${name.he} ${HE_GRADE[g][gender]}`, en: `${GRADES[g].en} ${name.en}` } : name);
 function mixHex(a, b, k) { const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); const f = (s) => Math.round((x >> s & 255) * (1 - k) + (y >> s & 255) * k); return '#' + ((1 << 24) | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1); } // (a declaration: the round 30 set pass uses it before this line runs)
@@ -671,6 +682,7 @@ const GIFT_MUL = .88;
 export function forgedWeapon(id) {
   if (typeof id !== 'string') return null;
   if (WEAPONS[id]) return WEAPONS[id];
+  if (CATALOG.resolve && /^(set|sa)_/.test(id)) { const c = CATALOG.resolve(id); return c && c.style ? c : null; } // round 33: a catalog weapon
   if (!isForged(id)) {
     const m = /^(.+)\^([el])$/.exec(id);
     return m && WEAPONS[m[1]] ? weaponVariant(WEAPONS[m[1]], m[2] === 'e' ? 1 : 2) : null;
@@ -696,6 +708,7 @@ const withGradeId = (id, g) => { const p = id.split('~'); p[3] = String(GRADE_DI
 // a weapon for a monster of level lvl: stronger monsters drop better patterns. Normal grade unless opts.grade (0|1|2) says otherwise
 // (the DROPS rules: Epic / Legendary only from bosses and quests). elite nudges the level up by one.
 export function rollWeapon(lvl, rnd = Math.random, elite = false, opts = {}) {
+  if (CATALOG.rollItem) { const id = CATALOG.rollItem(lvl + (elite ? 1 : 0) + Math.round((rnd() - .5) * 2), rnd, { kind: 'weapon', grade: Math.max(0, Math.min(2, opts.grade | 0)) }); if (id) return id; } // round 33: the catalog's weapons
   const pool = Object.keys(FORGE).filter((b) => WEAPONS[b].minLevel <= lvl + 2);
   const base = pool[Math.floor(rnd() * pool.length)];
   const g = Math.max(0, Math.min(2, opts.grade | 0));
@@ -838,6 +851,7 @@ export function meetsNeeds(skill, style, hero) {
 // 'shield'). She has one up when her weapon is one-handed (a sword or a spear) and a shield is worn. A save from before the
 // slot existed (no 'shield' key in hero.gear at all) still counts the shield its weapon came with, as it always did.
 export function hasShield(hero) {
+  if (hero && CATALOG.shieldAllowed && hero.gear && 'shield' in hero.gear) return !!hero.gear.shield && CATALOG.shieldAllowed(hero.weapon, hero.level || 1); // round 33: the hands rule (catalog.js), two-handed mastery included
   const w = hero && forgedWeapon(hero.weapon); if (!w || (w.style !== 'blade' && w.style !== 'spear')) return false;
   return hero.gear && 'shield' in hero.gear ? !!hero.gear.shield : !!w.shield;
 }
@@ -1872,6 +1886,7 @@ function fig8Pts(h, w, n) { // two lobes one over the other, pinched at the wais
 }
 function makeShield(kind, rarity = 'rare', tint = null, grade = 0) {
   const root = new THREE.Group(); root.name = 'shield:' + kind;
+  if (!BUILD_CTX.item || BUILD_CTX.item.kind !== kind) BUILD_CTX.item = { kind, grade, rarity };
   const S = pivot(root, -.1, .2, .02);
   const F = pivot(S, 0, 0, 0); F.rotation.z = HP; // F-local +y points out of the arm (-x)
   (SHIELD_BUILD[kind] || SHIELD_BUILD.round)(F);
@@ -2825,7 +2840,8 @@ Object.assign(SHIELD_BUILD, {
 });
 const GEAR_SOCKET = { head: ['helmSocket', 'head'], neck: ['neckSocket', 'torso'], body: ['bodySocket', 'torso'], feet: ['feetSocket', 'torso'], back: ['backSocket', 'torso'] };
 export function makeGearModel(id) {
-  const G = GEAR[id];
+  const G = GEAR[id] || itemOf(id);
+  BUILD_CTX.item = G || null;
   if (G?.slot === 'shield') { const sh = makeShield(G.kind, G.rarity, G.tint, G.grade); Object.assign(sh.userData, { gear: id, slot: 'shield' }); return sh; } // (models.js equipGear 'shield' puts it on her arm or her back)
   const root = new THREE.Group(); root.name = 'gear:' + id;
   const slot = G ? G.slot : 'head';
@@ -2834,7 +2850,7 @@ export function makeGearModel(id) {
   // helmets are authored in rig.head space and amulets in rig.torso space, but their sockets sit at the skull centre
   // (head y .19) and the pendant spot (torso 0, .5, .175), see GEAR_DIMS in models.js
   const host = slot === 'head' ? pivot(root, 0, -.19, 0) : slot === 'neck' ? pivot(root, 0, -.5, -.175) : root;
-  const bid = G?.model || G?.baseId || id; // (a graded or retinted piece wears its base's model)
+  const bid = G?.model || G?.baseId || id; // (a graded or retinted piece wears its base's model; a catalog piece its identity's)
   (GEAR_BUILD[bid] || GEAR_BUILD.leather_cap)(host, bone);
   if (G?.tint) tintTree(root, G.tint, .5);
   if (PXART) pxArms(root, bid, G?.rarity);
@@ -3055,6 +3071,7 @@ function glowTree(root, grade) {
     m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
   });
 }
+const ROLE_FAM = new Set(['fur', 'scale', 'feather', 'stone', 'linen', 'bone', 'shell', 'wood', 'gem', 'crystal', 'leather', 'paint', 'cloth']);
 // dress a freshly built model (before addOutline): id picks PXFAM / PXACC, rarity the engraving
 export function pxArms(root, id, rarity) {
   const ov = PXFAM[id] || {}, rank = RANK[rarity] ?? 0, acc = PXACC[id] || '';
@@ -3067,7 +3084,8 @@ export function pxArms(root, id, rarity) {
     let fam = ov[role + hex] || ov[hex] || famOf(hex);
     if (t === 'OctahedronGeometry') fam = 'crystal';
     else if (em && t === 'IcosahedronGeometry' && !ov[hex] && _cc.set(em).getHSL(_hs).s > .4) fam = 'gem';
-    if (role === 'plume') fam = 'cloth';
+    if (ROLE_FAM.has(role)) fam = role; // round 33: a builder may name the material outright (gearkit.js)
+    else if (role === 'plume') fam = 'cloth';
     else if ((role === 'grip' || role === 'wrap' || role === 'pteryx' || role === 'boot' || role === 'belt') && METAL[fam]) fam = 'leather';
     else if ((role === 'edge' || role === 'core' || role === 'fuller') && !METAL[fam]) fam = 'steel';
     else if (role === 'rod' && !METAL[fam] && fam !== 'bone' && fam !== 'scale') fam = 'wood';
@@ -3145,6 +3163,7 @@ function sharpPart(root, z0, z1) {
 }
 export function makeWeapon(id) {
   const w = forgedWeapon(id) || WEAPONS.village_blade;
+  BUILD_CTX.item = w;
   const B = BUILD[w.base || w.id];
   const fr = B.right || B;
   const right = buildPart(w, fr, false);
@@ -3643,6 +3662,7 @@ function fallbackIcon(id) {
 }
 function makeIcon(id) {
   try {
+    if (typeof id === 'string' && !WEAPONS[id] && !GEAR[id] && !ITEMS[id] && !SKILLS[id]) itemOf(id); // round 33: a catalog id registers itself first
     if (EXTRA_ICONS[id]) return EXTRA_ICONS[id]();
     if (SKILLS[id]) return skillIcon(id);
     if (WEAPONS[id]) return weaponIcon(id);
@@ -3662,8 +3682,33 @@ function pumpIcons() {
   iconPump = iconQ.length ? setTimeout(pumpIcons, 0) : 0;
 }
 export function iconFor(id) {
+  if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
   const pr = new Promise((res) => { iconQ[SKILLS[id] ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue
   iconCache.set(id, pr);
   return pr;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Round 33 (Roy's MASTER spec): the 17-set catalog (catalog.js) REPLACES the round 1-31 sets, named weapons and forged
+// patterns. Those stay defined (old saves, quests and scenes still name their ids, and migrateId turns each into the closest
+// new item), but leave the enumerable tables, so every list (drops, shops, the MAX code, viewers) sees the catalog. The
+// story's own keepsakes stay listed: the village spear, Philon's sword, the Keres' scythe, the tide trident, V's
+// sun-and-moon shield, Poseidon's scallop and her two dresses.
+// ---------------------------------------------------------------------------------------------
+export const HEIRLOOM_IDS = ['village_spear', 'village_blade', 'keres_scythe', 'tide_trident', 'shield_crescent', 'shield_shell', 'val_dress', 'battle_dress'];
+for (const T of [WEAPONS, GEAR]) for (const id of Object.keys(T)) {
+  if (HEIRLOOM_IDS.includes(id)) continue;
+  const v = T[id]; v.legacy = true;
+  Object.defineProperty(T, id, { value: v, enumerable: false, configurable: true, writable: true });
+}
+CATALOG.legacy = (id) => (/^(set|sa)_/.test(id) ? null : forgedWeapon(id) || itemOf(id));
+GEAR_BONUS_NAMES.atkSpeed = { he: 'מהירות התקפה', en: 'Attack speed' };
+// the modelling kit, for the catalog's procedural models (gearkit.js): the same primitives, materials and pixel dressing as
+// every weapon and piece of gear above, and the tables a model registers itself in
+export const KIT = {
+  THREE, box, tcyl, ball, cone, pivot, mat, M, flat, rod, band, seg, chain, sym, mirrorX, inset, noOL, px, blade, plate, arc, P, grip, cyl0, crystal, glass, glowPlate,
+  petalPts, featherPts, featherWing, wingRig, torusGeo, cap, capGeo, plume, CREST, cheekGuards, CUI, cuiR, cuirass, cuiBand, onCui, belt, epomides, pauldrons, pteruges,
+  bootPair, bootFoot, shinR, shin, shinBand, ellPts, crescentPts, fig8Pts, mixHex, tintTree, glowTree, flower, cached, flatGeo,
+  BUILD, GEAR_BUILD, SHIELD_BUILD, PXFAM, PXACC, HP, PI,
+};
