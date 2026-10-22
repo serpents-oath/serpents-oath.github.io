@@ -407,7 +407,7 @@ const CAST = {
   },
 };
 Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
-if (SKILLS.fate) SKILLS.fate.onMove = true; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
+for (const id of ['fate', 'heal', 'warcry', 'keres', 'hera', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 
 // ---------------------------------------------------------------------------------------------
 // SkillFx: all lasting skill visuals (basic materials, additive where they glow; the post pass pixelates)
