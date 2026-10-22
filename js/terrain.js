@@ -1,7 +1,9 @@
 // The world: a mythic Aegean about 19 km across (roughly an hour's walk from edge to edge).
 // Everything here is deterministic: the same seed always yields the same coasts, mountains, rivers and roads.
 
-export const HALF = 5576, SIZE = HALF * 2; // was 9600, 8200, 6970: the owner asked for a smaller world three times (-15%, -15%, -20%); saves migrate by sv.wh (main.js)
+// was 9600, 8200, 6970, 5576: the owner asked for a smaller world four times (-15%, -15%, -20%, and round 31 -10%, mostly
+// for the mainland: the islands keep their size, see ISLE below); saves migrate by sv.wh (main.js)
+export const HALF = 5018, SIZE = HALF * 2;
 const N = 768, CELL = SIZE / N; // coarse signed-distance grid for coasts (25 units per cell)
 
 // ------------------------------------------------------------------ noise
@@ -58,7 +60,6 @@ function blobPoly([u, v, r, e, a, seed]) {
   }
   return out;
 }
-const POLYS = [MAINLAND, CRETE, ...Object.values(BLOBS).map(blobPoly)];
 
 // mountains: centre line, half-width (map units), height (world units)
 const RANGES = [
@@ -165,7 +166,7 @@ const ROADS = [
 const sdf = new Float32Array(N * N);
 function buildCoast() {
   const land = new Uint8Array(N * N);
-  for (const poly of POLYS) {
+  for (const poly of [MAINLAND, CRETE, ...Object.values(BLOBS).map(blobPoly)]) { // (after the islands grew: ISLE)
     const pts = poly.map(([u, v]) => [(u + 1) / 2 * N, (v + 1) / 2 * N]);
     let y0 = N, y1 = 0; for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
     for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(N - 1, Math.ceil(y1)); y++) {
@@ -485,6 +486,25 @@ const MASSIFS = [
   { pts: [[-.385, .06], [-.34, .03]], w: .035, h: 46 }, // Erymanthos
   { pts: [[.255, .745]], w: .03, h: 40 }, // Dikte
 ];
+// Round 31 (Roy): "shrink the map a little, mainly the mainland, by about 10%". HALF went down 10%, which draws all of the
+// map units below 10% smaller; the islands keep their size in metres: each island (Crete included) is drawn ISLE times
+// larger in map units about its own centre, together with what lies on it (places, peaks, zones, road bends). The seas
+// between them narrow a little; the mainland and everything on it (lakes, rivers, plains) simply shrink.
+const ISLE = 5576 / HALF, CRETE_C = [.07, .725];
+const isleOf = (u, v) => {
+  if (v > .6 && u > -.37 && u < .5) return CRETE_C;
+  for (const b of Object.values(BLOBS)) if (Math.hypot(u - b[0], v - b[1]) < b[2] * b[3] * 1.3) return b;
+  return null;
+};
+const grow = (pt, c = isleOf(pt[0], pt[1])) => { if (c) { pt[0] = c[0] + (pt[0] - c[0]) * ISLE; pt[1] = c[1] + (pt[1] - c[1]) * ISLE; } return !!c; };
+{
+  for (const pt of CRETE) grow(pt, CRETE_C);
+  for (const p of Object.values(PLACES)) { if (p.kind === 'sea') continue; const q = [p.u, p.v]; if (grow(q)) [p.u, p.v] = q; }
+  for (const r of [...RANGES, ...MASSIFS]) { let on = false; for (const pt of r.pts) on = grow(pt) || on; if (on) r.w *= ISLE; }
+  for (const zn of ZONES) { const q = [zn.u, zn.v]; if (grow(q)) { [zn.u, zn.v] = q; zn.r *= ISLE; } }
+  for (const R0 of ROADS) for (const w of R0) if (Array.isArray(w)) grow(w);
+  for (const b of Object.values(BLOBS)) b[2] *= ISLE; // last: the tests above use the old sizes
+}
 const idxMassif = makeIndex();
 export let lastCrag = 0;
 function cragAt(x, z, sd) {

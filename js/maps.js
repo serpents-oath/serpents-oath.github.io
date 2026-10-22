@@ -1,5 +1,7 @@
-// The world map (painted from the terrain itself, a little at a time), fog of war, and the minimap.
-// The map knows every city and landmark from the start; fog only hides the land you have not walked.
+// The world map (painted from the terrain itself, a little at a time) and the minimap.
+// Round 31 (Roy): "the map fully revealed, nothing to discover": no fog of war any more, and every place, dock, town trade
+// and cave shows from the start (old saves too: their stored fog is ignored). Discovering a place still gives its exp and
+// its banner; waystones still have to be attuned before she can travel by them.
 import * as T from './terrain.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
@@ -43,7 +45,7 @@ export class WorldMap {
     this.row = 0; this.done = false; this.building = false; this.version = 0;
     this.fog = new Uint8Array(FOG * FOG); this.fogC = document.createElement('canvas'); this.fogC.width = FOG; this.fogC.height = FOG;
     this.fogVer = 0; this.fogDirty = true;
-    if (fogSaved) this.loadFog(fogSaved);
+    this.fog.fill(1); // round 31: everything uncovered (a saved fog, fogSaved, no longer matters)
     this.bounds = { x0: -T.HALF, z0: -T.HALF, x1: T.HALF, z1: T.HALF };
     g.mapPins ||= new Map(); // round 23: anyone may pin something on both maps: g.mapPins.set(id, {x, z, kind, name?})
     // minimap: chunk tiles painted from the streamed terrain's own colours
@@ -128,6 +130,7 @@ export class WorldMap {
     let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s);
   }
   reveal(x, z, r = 260) {
+    if (this.fog[0]) return; // round 31: all uncovered already
     const cell = T.SIZE / FOG, ci = (x + T.HALF) / cell, cj = (z + T.HALF) / cell, rr = r / cell;
     for (let j = Math.floor(cj - rr); j <= Math.ceil(cj + rr); j++) for (let i = Math.floor(ci - rr); i <= Math.ceil(ci + rr); i++) {
       if (i < 0 || j < 0 || i >= FOG || j >= FOG) continue;
@@ -151,20 +154,19 @@ export class WorldMap {
     const g = this.g, out = [];
     for (const [id, p] of Object.entries(T.PLACES)) {
       if (p.x == null) continue;
-      out.push({ id, kind: PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: g.discovered.has(id) });
+      out.push({ id, kind: PLACE_KIND[p.kind] || 'landmark', x: p.x, z: p.z, name: t(p.name), sub: p.sub ? t(p.sub) : '', known: true });
     }
     for (const w of g.waystones || []) out.push({ id: w.id, kind: 'waystone', x: w.x, z: w.z, name: t(w.name), known: !!w.active, active: !!w.active });
-    for (const d of g.docks || []) if (g.discovered.has(d.place) && !d.ferry) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });
+    for (const d of g.docks || []) if (!d.ferry) out.push({ id: 'dock_' + d.place, kind: 'dock', x: d.x, z: d.z, name: t(d.name || ''), known: true });
     for (const m of g.ferry?.mapMarkers?.() || []) out.push(m); // ferry.js: each port's ship and captain
-    // a discovered town's trades (poi.js tradeSpots): weaponsmith, armourer, trader, priest, each where it keeps shop
+    // a town's trades (poi.js tradeSpots): weaponsmith, armourer, trader, priest, each where it keeps shop
     // (the minimap puts them on their spots; the world map lines them up under the town's name: ax/az, i of n)
-    for (const S of g.poiTowns || []) if (g.discovered.has(S.id)) {
+    for (const S of g.poiTowns || []) {
       const tr = g.tradeSpots?.(S) || [], P = T.PLACES[S.id] || S.p;
       tr.forEach((m, i) => out.push({ id: 'trade_' + S.id + '_' + m.role, kind: m.role, x: m.x, z: m.z, ax: P.x, az: P.z, i, n: tr.length, name: t(S.p.name), text: m.text, known: true }));
     }
-    // caves (poi.js planCaves): on the minimap whenever she is near one, on the world map once she has passed close by
-    const pp = g.player?.pos;
-    for (const c of g.caves || []) if (g.flags?.['caveSeen_' + c.id] || (pp && Math.abs(c.x - pp.x) < 170 && Math.abs(c.z - pp.z) < 170)) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
+    // caves (poi.js planCaves): all of them, from the start (round 31)
+    for (const c of g.caves || []) out.push({ id: c.id, kind: 'cave', x: c.x, z: c.z, name: t(c.name), sub: g.flags?.['cave_' + c.id] ? t(L('נחקרה', 'Explored')) : '', known: true });
     for (const m of g.quests?.mapMarkers?.() || []) out.push({ ...m, kind: m.kind || 'quest' }); // quest (!), qoffer (?), qlock (grey ? + level)
     for (const m of g.portals?.mapMarkers?.() || []) out.push({ ...m, name: t(m.name) });
     for (const m of g.hiddenMarks || []) if (m.until > g.time) out.push({ ...m, kind: m.kind || 'quest' });
@@ -186,7 +188,7 @@ export class WorldMap {
   options() {
     const p = this.g.player;
     return {
-      image: this.image || this.canvas, imageVersion: this.version, fog: this.fogCanvas(), fogVersion: this.fogVer, bounds: this.bounds,
+      image: this.image || this.canvas, imageVersion: this.version, fog: null, fogVersion: 0, bounds: this.bounds, // round 31: no fog
       markers: this.markers(), player: { x: p.pos.x, z: p.pos.z, facing: p.facing, angle: p.facing },
     };
   }
