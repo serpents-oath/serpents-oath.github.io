@@ -1,6 +1,6 @@
 // The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
 import * as THREE from './three.module.min.js';
-import { createRenderer, LOOK, pxRig } from './render.js';
+import { createRenderer, LOOK, pxRig, NEWV } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
@@ -64,7 +64,7 @@ const g = {
   waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
   cam: {
     mode: 'follow', pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(),
-    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: .87, autoZoom: 1,
+    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: LOOK.zoom || (NEWV ? .6 : .87), autoZoom: 1,
   },
   flashV: 0, fadeV: 0, fadeTarget: 0, fadeSpeed: 2, fx: null, markTarget: null, cloud: false, speakers: {}, extraRigs: [],
   stage: 0, discovered: new Set(), flags: {},

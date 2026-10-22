@@ -20,7 +20,14 @@ LOOKS.e = { ...LOOKS.c, detail: 1, pcf: false, shadow: 2048, levels: 24, dither:
 // the world keeps b's colour grade and light (the owner's pick for the towns and the land); the pixel shading is for characters only.
 LOOKS.f = { ...LOOKS.b, rows: 0, minPx: 0, px: 2, dither: 0, outlinePx: 1, pixelShade: true,
   shade: [.86, .86, 1.06], light: [1.04, 1, .94], rim: .55, amb: [.93, .93, 1.05] };
-export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-f])\b/.exec(location.search) || [])[1]] || LOOKS.f) }; // f, the pixel-art look, since round 16
+// g = "painted" (round 33 style test, between f and the Blender style frames): f's pixel grid and character shading, with
+// a lusher, warmer world: saturated greens, warm light / cool purple shade split over everything, a closer camera, clean
+// painted ground patches with sparse tufts instead of the dense blade sward, leaf clumps with drawn edges (see chunks.js PAINT)
+LOOKS.g = { ...LOOKS.f, paint: true, sat: 1.36, vib: .3, con: .08, exp: 1.12, lift: .03, vig: .25, split: 1.4, zoom: .64,
+  shade: [.82, .84, 1.1], light: [1.07, 1.01, .9], rim: .7, amb: [.9, .9, 1.08], sun: 1.08, hemi: 1.06, skySat: 1.35 };
+// round 33: V painted in Blender, in the game's own look (window.SO_NEWV from the test build, or ?newv)
+export const NEWV = !!window.SO_NEWV || /[?&]newv\b/.test(location.search);
+export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-g])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
 // tuning aid: ?lk=sat:1.4,amb:.7/.74/1 overrides look values (numbers, or triples joined by /)
 for (const kv of ((/[?&]lk=([^&]+)/.exec(location.search) || [])[1] || '').split(',')) { const [k, v] = kv.split(':'); if (k && v) LOOK[k] = v.includes('/') ? v.split('/').map(Number) : Number(v); }
 const v3 = (a) => `vec3( ${a.map((x) => x.toFixed(3)).join(', ')} )`;
@@ -78,7 +85,7 @@ const POST_FS = `
 precision highp float;
 uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec2 res; uniform float levels; uniform float fade; uniform float flash;
 uniform vec3 flashColor; uniform float vig; uniform float sat; uniform float cNear; uniform float cFar; uniform float outline; uniform float alphaBg; uniform float dither;
-uniform float fogN; uniform float fogF; uniform float hurt; uniform float expo; uniform float lift; uniform float vib; uniform float con; uniform float olw; uniform float dcell;
+uniform float split; uniform float fogN; uniform float fogF; uniform float hurt; uniform float expo; uniform float lift; uniform float vib; uniform float con; uniform float olw; uniform float dcell;
 varying vec2 vUv;
 const float B[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
 float lin(float d){ float z = d * 2. - 1.; return (2. * cNear * cFar) / (cFar + cNear - z * (cFar - cNear)); }
@@ -102,7 +109,7 @@ void main(){
   float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
   c = mix(vec3(l), c, sat + vib * (1. - smoothstep(.0, .5, chroma))); // vibrance: dull colours gain the most
   // gentle split toning: cool shadows, warm light, for a painted sense of depth
-  c *= mix(vec3(.94, .97, 1.05), vec3(1.03, 1.01, .96), smoothstep(.15, .75, l));
+  c *= mix(vec3(1.) - vec3(.06, .03, -.05) * split, vec3(1.) + vec3(.03, .01, -.04) * split, smoothstep(.15, .75, l));
   vec2 p = floor(vUv * res / dcell);
   int i = int(mod(p.x, 4.)) + int(mod(p.y, 4.)) * 4;
   float dth = (B[i] / 16. - .5) / levels * dither;
@@ -131,7 +138,7 @@ export function createRenderer(canvas, opts = {}) {
     uniforms: {
       tDiffuse: { value: rt.texture }, tDepth: { value: depthTex }, res: { value: new THREE.Vector2(4, 4) }, levels: { value: LOOK.levels }, dither: { value: LOOK.dither ?? .4 }, olw: { value: opts.fixed ? 1 : LOOK.olw || 1 }, dcell: { value: opts.fixed ? 1 : LOOK.dcell || 1 }, alphaBg: { value: opts.alpha ? 1 : 0 },
       fade: { value: 0 }, flash: { value: 0 }, flashColor: { value: new THREE.Color(1, 1, 1) }, vig: { value: opts.fixed ? .9 : LOOK.vig }, sat: { value: 1.12 }, hurt: { value: 0 }, expo: { value: LOOK.exp }, lift: { value: LOOK.lift }, vib: { value: LOOK.vib }, con: { value: LOOK.con },
-      cNear: { value: camera.near }, cFar: { value: camera.far }, outline: { value: 1 }, fogN: { value: 1e5 }, fogF: { value: 2e5 },
+      split: { value: LOOK.split ?? 1 }, cNear: { value: camera.near }, cFar: { value: camera.far }, outline: { value: 1 }, fogN: { value: 1e5 }, fogF: { value: 2e5 },
     },
   });
   const postScene = new THREE.Scene();
