@@ -321,6 +321,9 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
 .slot.wrong::after { content: ""; position: absolute; inset: 4px; background: linear-gradient(to top right, transparent calc(50% - 2px), rgba(200, 50, 47, .9) calc(50% - 2px) calc(50% + 2px), transparent calc(50% + 2px)); }
 .slot.wrong .mana { visibility: hidden; }
 .slot.flash { animation: slotflash .5s steps(2) 1; }
+/* round 31: a double cast's second cast is waiting (Achilles' Spear stuck in the ground): a gold pulse round the slot */
+.slot.recast { box-shadow: 0 0 0 2px #ffe08a, 0 0 12px 2px rgba(255, 224, 138, .75); animation: slotrecast .8s steps(4) infinite alternate; }
+@keyframes slotrecast { from { box-shadow: 0 0 0 2px #ffe08a, 0 0 6px 1px rgba(255, 224, 138, .5); } to { box-shadow: 0 0 0 2px #fff6d0, 0 0 16px 4px rgba(255, 224, 138, .9); } }
 @keyframes slotflash { 0%, 60% { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 7px rgba(255, 241, 184, .7), 0 0 0 3px var(--gold); } }
 .slot.potion .ic { background: var(--pi-potion) center / 36px 36px no-repeat; }
 .slot.pmp .ic { background-image: var(--pi-potion-mp); }
@@ -349,8 +352,27 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
   70% { opacity: 1; }
   100% { transform: translate(calc(-50% + var(--dx, 0px)), -280%) scale(.9); opacity: 0; }
 }
-.ft.crit { font-size: 30px; color: #ffb22e; animation: ftcrit 1.3s steps(18) forwards; }
-.ft.crit small { display: block; font-size: 14px; line-height: 1.1; color: #ffe08a; text-align: center; }
+/* round 31 (Roy): her damage numbers (weapon and skills alike) are yellowish; a critical one red-pink */
+.ft.dmg { color: #ffe36a; }
+.ft.crit { font-size: 30px; color: #ff4f86; animation: ftcrit 1.3s steps(18) forwards; }
+.ft.crit small { display: block; font-size: 14px; line-height: 1.1; color: #ffb3cc; text-align: center; }
+/* a skill's ticks rise straight up */
+.ft.up { animation-name: ftrise; }
+.ft.crit.up { animation-name: ftcritrise; }
+@keyframes ftrise {
+  0% { transform: translate(-50%, -30%) scale(.6); opacity: 0; }
+  12% { transform: translate(-50%, -90%) scale(1.2); opacity: 1; }
+  24% { transform: translate(-50%, -110%) scale(1); }
+  70% { opacity: 1; }
+  100% { transform: translate(-50%, -330%) scale(.9); opacity: 0; }
+}
+@keyframes ftcritrise {
+  0% { transform: translate(-50%, -40%) scale(.4); opacity: 0; }
+  10% { transform: translate(-50%, -90%) scale(1.5); opacity: 1; }
+  22% { transform: translate(-50%, -110%) scale(1.1); }
+  75% { opacity: 1; }
+  100% { transform: translate(-50%, -320%) scale(1); opacity: 0; }
+}
 @keyframes ftcrit {
   0% { transform: translate(-50%, -40%) scale(.4); opacity: 0; }
   10% { transform: translate(-50%, -90%) scale(1.5) rotate(-6deg); opacity: 1; }

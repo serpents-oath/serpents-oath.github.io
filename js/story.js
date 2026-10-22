@@ -32,7 +32,7 @@ Object.assign(NAMES, {
 // round 22 (Roy): V buys a weak starter skill in the opening (the skills owner's 'charge'; skipped until it exists), so the
 // priestess's gift in chapter 1 is another one: a skill marked firstGift (skills owner), else Athena's Shield Charge
 const STARTER = () => (SKILLS.charge ? 'charge' : null);
-const FIRST_GIFT = () => Object.values(SKILLS).find((s) => s.firstGift)?.id || 'aegis';
+const FIRST_GIFT = () => Object.values(SKILLS).find((s) => s.firstGift)?.id || 'stoneskin';
 const ACT1 = L('מערכה ראשונה · האלים לא עונים', "Act One · The Gods Aren't Picking Up");
 const CHAPTERS = ['prologue', 'ch1', 'ch2', 'ch3', 'ch4'];
 const AVENUE = [17.5, 22.5, 27.5, 32.5]; // the faceless statues between the road and the temple steps

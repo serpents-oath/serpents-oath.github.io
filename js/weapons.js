@@ -845,11 +845,6 @@ export function hasShield(hero) {
 export const shieldItemOf = (weaponId) => { const k = forgedWeapon(weaponId)?.shield; return k === 'crescent' ? 'shield_crescent' : k === 'shell' ? 'shield_shell' : k ? 'shield_round' : null; };
 const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, ...extra });
 export const SKILLS = Object.fromEntries([
-  K('aegis', '#d8c8a0', '#5a3a22', 15, 7, null, 'charge', .6, 1, // no shield needed: Athena's shield of light goes before her (she starts with a two-handed spear)
-    { he: 'הסתערות מגן', en: 'Shield Charge' },
-    { he: 'הסתערות של 5 מטרים מאחורי מגן האור של אתנה: הודפת ומהממת את כל מי שבדרך.', en: "Rush 5 m behind Athena's shield of light, knocking back and stunning everything in your path." },
-    { he: 'כוהני המקדשים מלמדים אותו, תמורת דרכמות', en: 'Temple priests teach it, for drachmas' },
-    { power: 1.3, range: 5, stun: 1.4, knock: 1.8, width: 1.4 }),
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },
     { he: 'זינוק של 7 מטרים על עקבים מכונפים, פוגע בכל מי שבדרך.', en: 'Dash 7 m on winged heels, striking everything in your path.' },
@@ -857,7 +852,7 @@ export const SKILLS = Object.fromEntries([
     { power: 1.5, range: 7, width: 1.5 }),
   K('whirl', '#ff5a3a', '#4a1a14', 20, 8, null, 'whirl', 1.5, 3,
     { he: 'הסופה של ארס', en: 'Cyclone of Ares' },
-    { he: 'סופת להבים: שלושה סיבובים וחמש מכות סביבך בכל הכיוונים. אפשר לזוז תוך כדי.', en: 'A storm of steel: three turns and five hits all around you. You can move while you spin.' },
+    { he: 'סופת להבים: שלושה סיבובים וחמש מכות סביבך בכל הכיוונים.', en: 'A storm of steel: three turns and five hits all around you.' },
     { he: 'פילון מלמד אותך', en: 'Taught by Philon' },
     { power: .62, hits: 5, radius: 3.3, move: .75 }),
   K('fate', '#9aa4b8', '#56607a', 25, 25, null, 'cast', .7, 4, // round 17: Roy found the old slow too weak; the id stays 'fate' so saves keep it
@@ -902,7 +897,7 @@ export const SKILLS = Object.fromEntries([
     { radius: 5, time: 6, slow: .35, crit: .25 }),
   K('wave', '#4ab8ff', '#0e2a4a', 35, 14, 'reach', 'wave', .8, 19,
     { he: 'גל מים', en: 'Water Wave' },
-    { he: 'גל של פוסידון שוטף 8 מטרים קדימה: נזק, הדיפה וצינה שמאטה.', en: "Poseidon's wave sweeps 8 m ahead: damage, knockback and a chill that slows." },
+    { he: 'גל גבוה של פוסידון מתרומם לפנייך, מתגלגל 8 מטרים קדימה וסוחף איתו את האויבים: נזק, הדיפה חזקה וצינה שמאטה, ואז מתנפץ בקצף.', en: "A tall wave of Poseidon rises before you and rolls 8 m ahead, sweeping foes along: damage, a hard knockback and a chill that slows, then it breaks in foam." },
     { he: 'פוסידון, בממלכה שמתחת לים', en: 'Poseidon, in the kingdom beneath the sea' },
     { power: 1.8, range: 8, cone: 1.25, knock: 2.2, slow: .4, time: 3 }),
   K('prophecy', '#ffd88a', '#3a2614', 40, 30, null, 'prophecy', .9, 17,
@@ -927,7 +922,7 @@ export const SKILLS = Object.fromEntries([
     { he: 'הכוח העליון הראשון. Val עפה לשמיים, נחשי זהב מסתחררים סביבה, והיא נוחתת במכה שמפרקת הכול ברדיוס 10 מטרים. נטען דקה, ושווה כל שנייה.', en: 'First ultimate. Val launches skyward, golden serpents coil around her, and she lands with a hit that wrecks everything within 10 m. Takes a minute to recharge. Worth it.' },
     { he: 'הכוהן של תבאי, החל מרמה 10', en: 'The priest of Thebai, from level 10' },
     { ult: true, rank: 1, power: 6, radius: 10, stun: 2.2, knock: 3 }),
-  K('rise', '#9fe8ff', '#0e1a2a', 0, 90, null, 'rise', 1.9, 1,
+  K('rise', '#9fe8ff', '#0e1a2a', 0, 90, null, 'summon', 1.9, 1, // round 31 (Roy): she raises her weapon to call the dead up (models.js 'summon')
     { he: 'קומו', en: 'RISE' },
     { he: 'הכוח העליון של המתים. 20 רוחות קמות מהאדמה ונלחמות לצידך 25 שניות. אי אפשר לפגוע בהן, ורק הן מסוגלות לשבור את מגן המתים.', en: 'The ultimate of the dead. 20 spirits rise from the ground and fight beside you for 25 seconds. They cannot be hurt, and only they can break a ward of the dead.' },
     { he: 'הזקן של דלפי, החל מרמה 18, אחרי השאול', en: 'The elder of Delphoi, from level 18, after the Underworld' },
@@ -938,11 +933,14 @@ export const SKILLS = Object.fromEntries([
     { he: 'הזקן של דיון, החל מרמה 25', en: 'The elder of Dion, from level 25' },
     { ult: true, rank: 3, power: 3.6, radius: 16, waves: 3, stun: .7, final: 4, knock: 2.5 }),
 ].map((s) => [s.id, s]));
-export const ULTS = ['oath', 'rise', 'zeus', 'inferno', 'gaia', 'void']; // round 30: fire, earth and the void past Olympus (skillbook.js, quests.js)
+export const ULTS = ['oath', 'rise', 'zeus', 'inferno', 'gaia', 'void', 'hera']; // round 30: fire, earth and the void past Olympus (skillbook.js, quests.js); round 31: Hera's Blessing (temples)
+// round 31 (Roy): every ultimate costs 250 mana
+export const ULT_MANA = 250;
+for (const s of Object.values(SKILLS)) if (s.ult) s.mana = ULT_MANA;
 // a skill learned later in the journey hits harder: +6% of its power for every level past 1 it unlocks at
 // (Thunder at 22 hits about 2.3x what it did, Dash at 3 barely moves). Ultimates keep their own numbers.
 for (const s of Object.values(SKILLS)) {
-  if (s.ult) continue;
+  if (s.ult && !s.shopUlt) continue; // (round 31: an ultimate the temples teach, Hera's Blessing, has a grade like any skill they sell)
   const k = 1 + ((s.unlock || 1) - 1) * .06; s.tier = k; s.grade = skillTier(s.unlock || 1);
   for (const f of ['power', 'wavePower', 'burn', 'poison']) if (s[f]) s[f] = +(s[f] * k).toFixed(3);
 }
@@ -3509,13 +3507,6 @@ const SKILL_DRAW = {
       d.p(x - 1, 19 - h + 3, '#0e1a2a'); d.p(x + 1, 19 - h + 3, '#0e1a2a');
     }
     d.line(9, 5, 15, 5, '#ffffff'); d.line(12, 3, 12, 7, '#ffffff');
-  },
-  aegis(d, c) { // Shield Charge: a heater shield rushing right
-    for (const [y, x0, x1] of [[7, 2, 6], [11, 1, 7], [15, 2, 6], [19, 4, 7]]) d.line(x0, y, x1, y, shade(c, 1.2));
-    d.poly([[8, 3.5], [20, 3.5], [20, 11], [14, 21], [8, 11]], '#c9ced6');
-    d.poly([[10, 5.5], [18, 5.5], [18, 11], [14, 17.5], [10, 11]], '#8a909c');
-    d.line(14, 6, 14, 16, '#e8ecf2'); d.line(10, 9, 18, 9, '#e8ecf2'); d.disk(14, 9, 1.2, '#f4f6fa');
-    d.line(9, 4, 9, 10, '#ffffff'); d.line(21, 6, 22, 5, '#ffffff'); d.line(21, 12, 23, 12, '#ffffff');
   },
   dash(d, c) {
     for (const [y, x0, x1] of [[15, 1, 5], [18, 2, 6], [21, 1, 4]]) d.line(x0, y, x1, y, c);

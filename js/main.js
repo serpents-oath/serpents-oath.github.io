@@ -14,7 +14,7 @@ import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
 import { save, loadBest, cloudReady, localLoad } from './save.js';
 import { CombatFx } from './fx.js';
-import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
@@ -77,7 +77,7 @@ Object.defineProperty(window, '__S', { get: () => S });
 // ---------------- helpers the modules share ----------------
 const projV = new THREE.Vector3();
 function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z > 1) return null; return [(projV.x * .5 + .5) * innerWidth, (-projV.y * .5 + .5) * innerHeight]; }
-g.floatAt = (pos, text, kind, h = 2) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind); };
+g.floatAt = (pos, text, kind, h = 2, o) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
 g.flash = (v, color = '#ffffff') => { g.flashV = v; R.post.uniforms.flashColor.value.set(color); };
 g.hurtV = 0; g.hurtPulse = (v) => (g.hurtV = Math.max(g.hurtV, v)); // red rim of the screen when V is hit (render.js)
@@ -243,7 +243,8 @@ function hurtAnimal(c, n) {
 }
 function hitEnemy(e, mul, heavy, from, extra = {}) {
   const H = g.hero, W = H.W;
-  const { dmg, crit } = swingDamage(H, mul, Math.random, g.critBonus || 0, extra.skill ? skillBase(W) : undefined);
+  // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
+  const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0), extra.skill ? skillBase(W) : undefined);
   let amount = dmg;
   // an old weapon dulls against monsters far above it (see weaponEdge); say so now and then
   const edge = weaponEdge(W, e.level || 1); amount *= edge;
@@ -254,8 +255,10 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
   g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
-  H.mp = Math.min(H.maxMp, H.mp + 2);
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
+  if (extra.tick2) return r; // (a skill's second tick: the mana and the weapon's specials came with the first)
+  H.mp = Math.min(H.maxMp, H.mp + 2);
+  if (!extra.skill) g.skillFx?.chainProc?.(e); // round 31: Chain Lightning, charged into her weapon (skillbook.js chainProc)
   for (const s of W.specials || []) {
     const roll = Math.random();
     if (s.type === 'burn' && roll < s.chance) { e.addDot('burn', s.dps * (1 + (H.level - 1) * .05), s.dur); audio.sfxPlay('proc_burn'); }
@@ -268,7 +271,20 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   }
   return r;
 }
-g.hitEnemy = (e, mul, heavy, from, extra) => hitEnemy(e, mul, heavy, from, { ...extra, skill: true }); // skills.js: a skill's blow, weighed by skillBase
+// skills.js: a skill's blow, weighed by skillBase. Round 31 (Roy): extra.ticks splits it into that many blows a beat apart (each rolls
+// its own crit; the shove and the stun come with the first), for the skills whose hit reads as more than one
+g.hitEnemy = (e, mul, heavy, from, extra = {}) => {
+  const n = Math.max(1, extra.ticks | 0); if (n === 1) return hitEnemy(e, mul, heavy, from, { ...extra, skill: true });
+  const part = mul / n, at = from?.clone ? from.clone() : from;
+  for (let i = 1; i < n; i++) g.skillFx?.after(i * .13, () => { if (!e.dead) hitEnemy(e, part, heavy, at, { ...extra, ticks: 0, skill: true, tick2: true, knock: 0, stun: 0, stagger: 0 }); });
+  return hitEnemy(e, part, heavy, from, { ...extra, ticks: 0, skill: true });
+};
+// a skill's blow of a set size (Riposte sends back what it swallowed): it still rolls her crit
+g.hitRaw = (e, amount, from, extra = {}) => {
+  if (!e || e.dead) return false; const H = g.hero, { crit, mult } = critRoll(H, g.critBonus || 0);
+  const r = e.damage(Math.max(1, Math.round(amount * mult)), from, { crit, skill: true, style: H.W.style, ...extra });
+  g.fightAt = g.time; g.hasAttacked = true; return r;
+};
 
 g.onEnemyKilled = (e) => {
   const H = g.hero;
@@ -641,7 +657,8 @@ function syncHud(force) {
   ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
-    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 ? cd / s.cd : 0, ready: cd <= 0 && H.mp >= s.mana && !blocked, mana: s.mana, noMana: H.mp < s.mana, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
+    const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
+    return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? cd / s.cd : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
   }), barSlots());
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);

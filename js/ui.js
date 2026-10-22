@@ -1351,6 +1351,7 @@ export function createUI(root) {
     }
     const noMana = s.noMana ?? (s.ready === false && cd <= 0);
     if (noMana !== prev.noMana) { prev.noMana = noMana; el.classList.toggle('nomana', !!noMana); }
+    if (!!s.recast !== !!prev.recast) { prev.recast = !!s.recast; el.classList.toggle('recast', prev.recast); } // round 31: a double cast's second cast waits
     if (s.mana !== prev.mana) {
       prev.mana = s.mana;
       if (touch) { if (s.mana) el.dataset.mana = s.mana; else delete el.dataset.mana; } else $('.mana', el).textContent = s.mana || '';
@@ -1430,7 +1431,8 @@ export function createUI(root) {
   };
 
   // ---------------- float texts ----------------
-  ui.floatText = (x, y, text, kind = 'dmg') => {
+  // o.up (round 31, Roy): a skill's damage in ticks rises straight up (no sideways drift), each next number a little higher (o.lift px)
+  ui.floatText = (x, y, text, kind = 'dmg', o) => {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     while (floats.childElementCount > 46) floats.firstChild.remove();
     let s = typeof text === 'object' && text ? t(text) : text;
@@ -1443,7 +1445,8 @@ export function createUI(root) {
     el.className = 'ft ' + kind; el.textContent = s;
     if (kind === 'crit' && typeof text === 'number') { const w = document.createElement('small'); w.textContent = t(UI.critHit); el.prepend(w); } // a critical blow says so over its number
     el.style.left = x + 'px'; el.style.top = y + 'px';
-    el.style.setProperty('--dx', ((Math.random() - 0.5) * 34).toFixed(1) + 'px');
+    if (o?.up) { el.classList.add('up'); el.style.setProperty('--dx', '0px'); if (o.lift) el.style.top = (y - o.lift) + 'px'; }
+    else el.style.setProperty('--dx', ((Math.random() - 0.5) * 34).toFixed(1) + 'px');
     el.addEventListener('animationend', () => el.remove());
     floats.appendChild(el);
     setTimeout(() => el.remove(), 2600);

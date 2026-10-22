@@ -33,10 +33,11 @@ export const BOOK = [
     { he: 'הסתערות', en: 'Charge' },
     { he: 'ריצה קצרה של 4 מטרים קדימה. עם מגן, את מסתערת מאחוריו ודוחפת לאחור את מי שבדרך. בלי מגן, הנשק שבידך מוביל, החוד קודם, ופוגע חזק יותר.', en: 'A short 4 m rush. With a shield you charge behind it and shove back whoever is in the way. Without one, the weapon in your hand leads, point first, and hits harder.' },
     { power: .7, range: 4, width: 1.2, knock: 1.6, stagger: .4, pointPower: 1, pointKnock: .3, pointStagger: .2 }), // round 23: knock/stagger behind a shield (a hard shove), point* when the weapon leads
-  K('ember', '#ff8a3a', '#4a1a0c', 14, 6, null, 'gaze', .6, 2,
-    { he: 'פרץ גחלים', en: 'Ember Burst' },
-    { he: 'מניפה של גחלים לוחשות פורצת מכף היד: פוגעת בכל מי שבחרוט של 4.5 מטרים לפנייך ומשאירה אותם בוערים.', en: 'A fan of hissing embers bursts from your palm: it hits everyone in a 4.5 m cone ahead of you and leaves them burning.' },
-    { power: .9, range: 4.5, cone: 1.1, burn: 4, time: 3 }),
+  // round 31 (Roy): Ember Burst is gone; in its place a sweep of blue fire half again as long as the weapon's reach (id 'bluearc')
+  K('bluearc', '#5ab8ff', '#0c1e3a', 14, 6, null, 'sweep', .55, 2,
+    { he: 'הקשת של פרומתאוס', en: "Prometheus' Arc" },
+    { he: 'הנשק מטאטא כמעט חצי עיגול עטוף באש הכחולה של פרומתאוס, ומגיע רחוק פי אחד וחצי מהנשק עצמו: כל מי שבקשת נפגע מיד.', en: "Your weapon sweeps nearly half a circle wreathed in Prometheus' blue fire, reaching half again as far as the weapon itself: everyone in the arc is struck at once." },
+    { power: 1.1, arc: 2.8, reachMul: 1.5 }),
   K('pierce', '#e8d8a8', '#3a2a14', 12, 5, 'reach', 'dash', .5, 2,
     { he: 'דקירת ההופליט', en: 'Hoplite Thrust' },
     { he: 'צעד קדימה ודקירה ארוכה אחת: החנית עוברת דרך כל מי שבקו של 5.5 מטרים ודוחפת אותם לאחור. דורש חנית או רומח.', en: 'One step and one long thrust: the point goes through everyone in a 5.5 m line and drives them back. Needs a spear or a polearm.' },
@@ -44,7 +45,7 @@ export const BOOK = [
   K('fangs', '#8fe05a', '#16301a', 14, 6, 'dual', 'flurry', .5, 3,
     { he: 'נשיכת הצפע', en: "Viper's Bite" },
     { he: 'שני חתכים מוצלבים ומהירים, והלהבים משאירים ארס שמרעיל את האויב למשך 5 שניות. דורש זוג להבים.', en: 'Two quick crossing cuts, and the blades leave venom that poisons the foe for 5s. Needs a pair of blades.' },
-    { power: .8, reach: 2.6, poison: 5, time: 5 }),
+    { power: .8, reach: 3.4, poison: 5, time: 5 }), // round 31 (Roy): the cuts reach out from her, not hugging her
   K('cleave', '#ffb07a', '#3a1c10', 16, 6, 'twohand', 'sweep', .6, 4,
     { he: 'חבטה רחבה', en: 'Wide Cleave' },
     { he: 'תנופה רחבה אחת בשתי ידיים שמכסה כמעט את כל מה שלפנייך: פוגעת, הודפת ומערערת את כל מי שבטווח 3.8 מטרים. דורש נשק דו־ידני.', en: 'One wide two-handed swing that covers nearly everything in front of you: it hits, knocks back and staggers everyone within 3.8 m. Needs a two-handed weapon.' },
@@ -62,19 +63,22 @@ export const BOOK = [
     { he: 'רוח המערב פורצת סביבך והודפת את כל מי שבטווח 4.5 מטרים, ואז נושאת אותך: מהירות גבוהה ב־30% למשך 6 שניות.', en: 'The west wind bursts around you and blows back everyone within 4.5 m, then carries you: 30% faster for 6s.' },
     { power: .4, radius: 4.5, knock: 3, speed: .3, time: 6, buff: true }),
   // ---- tier II (levels 6-11)
-  K('frost', '#9fe0ff', '#10283a', 22, 10, null, 'gaze', .7, 7,
-    { he: 'נשימת החורף', en: 'Winter Breath' },
-    { he: 'נשיפה של כפור בחרוט של 7 מטרים: נזק וקור שמאט מאוד למשך 4 שניות, ומי שקרוב אלייך קופא לגמרי לרגע.', en: 'A breath of frost in a 7 m cone: damage and a chill that slows them hard for 4s, and whoever stands close freezes solid for a moment.' },
-    { power: 1.2, range: 7, cone: 1.2, slow: .6, time: 4, freezeR: 3.5, freeze: 1.2 }),
+  // round 31 (Roy): Winter Breath is gone; in its place a flash out along the strike and straight back (id 'shuttle')
+  K('shuttle', '#ffd86a', '#3a2a08', 22, 10, null, 'dash', .6, 7,
+    { he: 'הבוכיר של אראכנה', en: "Arachne's Shuttle" },
+    { he: 'כמו בוכיר בנול של אראכנה: את חוצה 6 מטרים קדימה בהבזק וחוזרת מיד באותו קו, חותכת כל מי שבדרך בשני הכיוונים ומשאירה אחרייך שובל זהוב של החתך.', en: "Like the shuttle through Arachne's loom: you flash 6 m ahead along your strike and straight back down the same line, cutting everyone in the way both times, and leave a golden trail of the cut behind you." },
+    { power: .9, range: 6, width: 1.3 }),
   // round 22 (Roy): see-through, and through walls, for six seconds (the world's colliders let her pass; see veilOn)
-  K('veil', '#a8b8f0', '#141a34', 24, 22, null, 'fog', .5, 9,
+  // round 31 (Roy): twenty seconds, and the monsters can't see her either (Enemy.target, entities.js)
+  K('veil', '#a8b8f0', '#141a34', 24, 45, null, 'fog', .5, 9,
     { he: 'הצעיף של האדס', en: "Hades' Veil" },
-    { he: 'את הופכת שקופה כמו צל של השאול: במשך 6 שניות את עוברת דרך קירות, גדרות וסלעים. כשהקסם נגמר את יוצאת למקום הפנוי הקרוב.', en: 'You turn see-through like a shade of the Underworld: for 6s you walk through walls, fences and rocks. When it ends you step out to the nearest open spot.' },
-    { time: 6, aim: .01 }),
-  K('riposte', '#ffe6a0', '#3a2a10', 18, 9, 'shield', 'aegis', .9, 7,
+    { he: 'את הופכת שקופה כמו צל של השאול: במשך 20 שניות את עוברת דרך קירות, גדרות וסלעים, והמפלצות לא רואות אותך: הן מאבדות אותך, לא רודפות אחרייך ולא תוקפות. כשהקסם נגמר את יוצאת למקום הפנוי הקרוב.', en: 'You turn see-through like a shade of the Underworld: for 20s you walk through walls, fences and rocks, and monsters cannot see you: they lose you, and neither chase nor attack you. When it ends you step out to the nearest open spot.' },
+    { time: 20, aim: .01 }),
+  // round 31 (Roy): the first blow that lands in the guard is swallowed and sent back to its striker twice as hard
+  K('riposte', '#ffe6a0', '#3a2a10', 18, 9, 'shield', 'aegis', 1.2, 7,
     { he: 'מכת נגד', en: 'Riposte' },
-    { he: 'את נועלת את המגן ושום מכה לא עוברת, ומיד עונה בחתך נגד חזק שמהמם את מי שלפנייך. דורש חרב או חנית עם מגן.', en: 'You lock your shield and nothing gets through, then answer at once with a hard counter-cut that stuns whoever is in front of you. Needs a sword or spear with a shield.' },
-    { power: 2, reach: 3.2, cone: 2.2, stun: .7 }),
+    { he: 'את נועלת את המגן ומחכה למכה: המכה הראשונה שמגיעה אלייך נבלעת במגן ולא פוגעת בך, ואת מחזירה אותה לתוקף בכפליים ומהממת אותו. אם אף אחד לא מכה, את עונה בסוף בחתך נגד רגיל לפנייך. דורש חרב או חנית עם מגן.', en: 'You lock your shield and wait for the blow: the first hit that reaches you is swallowed by the shield and never touches you, and you send it back to its striker twice as hard, stunning it. If nobody strikes, you answer at the end with a plain counter-cut ahead. Needs a sword or spear with a shield.' },
+    { power: 2, reach: 3.2, cone: 2.2, stun: .7, ret: 2, stunRet: 1.2 }),
   K('leap', '#ffd8a0', '#3a2414', 25, 9, null, 'slam', .8, 8,
     { he: 'הקפיצה של פרסאוס', en: "Perseus' Leap" },
     { he: 'זינוק של עד 7 מטרים אל האויב ונחיתה שמזעזעת את האדמה: נזק והלם לכל מי שסביב נקודת הנחיתה.', en: 'Leap up to 7 m at a foe and land hard enough to shake the ground: damage and a stun to everyone around where you land.' },
@@ -88,14 +92,15 @@ export const BOOK = [
     { he: 'זעקה שמעוררת את אל המלחמה: במשך 10 שניות המכות שלך חזקות ב־25%, והאויבים סביבך נרתעים ומאטים.', en: 'A cry that wakes the god of war: for 10s your blows land 25% harder, and the foes around you flinch and slow down.' },
     { boost: .25, time: 10, radius: 6, stagger: .6, slow: .3, buff: true }),
   // ---- tier III (levels 12-17)
-  K('chain', '#a8d8ff', '#101e3a', 30, 10, null, 'fireball', .55, 12,
+  // round 31 (Roy): a trigger on the weapon: its first hit, and every hit for 5 s after it, sends the lightning on (chainProc)
+  K('chain', '#a8d8ff', '#101e3a', 30, 14, null, 'cast', .5, 12,
     { he: 'שרשרת ברקים', en: 'Chain Lightning' },
-    { he: 'ברק יוצא מכף היד, פוגע באויב הקרוב וקופץ ממנו לעוד חמישה, וכל אחד מהם מהומם לרגע.', en: 'Lightning leaps from your palm to the nearest foe and jumps on to five more, stunning each for a moment.' },
-    { power: 1.6, range: 10, jumps: 5, jumpR: 5.5, stun: .3, aim: 10 }),
+    { he: 'ברק נאסף בנשק שלך. המכה הבאה שלך, וכל מכה במשך 5 שניות אחריה, שולחת ברק שקופץ מהאויב לעוד עד חמישה אויבים קרובים ומהמם כל אחד מהם לרגע.', en: 'Lightning gathers in your weapon. Your next hit, and every hit for 5 seconds after it, sends lightning leaping from that foe to up to five more nearby, stunning each for a moment.' },
+    { power: .9, jumps: 5, jumpR: 5.5, stun: .3, window: 5, wait: 15, buff: true }),
   K('impale', '#ffe08a', '#3a2a0c', 30, 11, 'reach', 'throw', .65, 13,
     { he: 'החנית של אכילס', en: "Achilles' Spear" },
-    { he: 'את משליכה חנית של אור שעפה 18 מטרים ועוברת דרך כל מי שבדרך. דורש חנית או רומח.', en: 'You hurl a spear of light that flies 18 m and goes through everyone in its way. Needs a spear or a polearm.' },
-    { power: 2.2, range: 18, width: .7, speed: 34, knock: 1.5, aim: 18 }),
+    { he: 'את משליכה חנית של אור שעפה 18 מטרים, עוברת דרך כל מי שבדרך וננעצת באדמה. כל עוד היא תקועה שם (6 שניות), הפעלה שנייה של הכישור מעבירה אותך אליה בהבזק. דורש חנית או רומח.', en: 'You hurl a spear of light that flies 18 m through everyone in its way and sticks in the ground. While it stands there (6s), casting the skill again takes you to it in a flash. Needs a spear or a polearm.' },
+    { power: 2.2, range: 18, width: .7, speed: 34, knock: 1.5, aim: 18, recast: true, window: 6 }), // round 31 (Roy): a double cast
   K('blink', '#b48cff', '#1e1030', 28, 10, 'dual', 'fog', .6, 14,
     { he: 'צעד הצל', en: 'Shadow Step' },
     { he: 'את נעלמת בענן עשן ומופיעה מאחורי האויב הקרוב, עם דקירה שכמעט תמיד קטלנית. דורש זוג להבים.', en: 'You vanish in a puff of smoke and appear behind the nearest foe with a stab that is almost always a critical. Needs a pair of blades.' },
@@ -114,8 +119,8 @@ export const BOOK = [
     { power: 2, range: 13, width: 1.9, speed: 20, knock: 1.2, aim: 13 }),
   K('blizzard', '#e0f4ff', '#14243a', 40, 18, null, 'rise', .7, 14,
     { he: 'סופת השלג של בוריאס', en: "Boreas' Blizzard" },
-    { he: 'סופת שלג מסתחררת סביבך למשך 4 שניות: פוגעת ומאטה את כל מי שבתוכה, ובסוף מקפיאה אותם במקום.', en: 'A blizzard whirls around you for 4s: it hits and slows everyone inside, and at the end freezes them where they stand.' },
-    { power: .45, radius: 6, time: 4, tick: .5, slow: .5, freeze: 1.5 }),
+    { he: 'סופת שלג מסתחררת סביבך במרחק מכובד למשך 4 שניות: פוגעת ומאטה את כל מי שבטווח 6.5 מטרים, ובסוף מקפיאה אותם במקום.', en: 'A blizzard circles round you at a fair distance for 4s: it hits and slows everyone within 6.5 m, and at the end freezes them where they stand.' },
+    { power: .45, radius: 6.5, time: 4, tick: .5, slow: .5, freeze: 1.5 }),
   // ---- tier IV (levels 18-23)
   K('keres', '#e03a4a', '#2a080c', 36, 32, null, 'prophecy', .7, 18,
     { he: 'צמא הדם', en: 'Bloodthirst' },
@@ -146,22 +151,19 @@ export const BOOK = [
     { he: 'המטאור של הפייסטוס', en: "Hephaestus' Meteor" },
     { he: 'סלע בוער נופל מהשמיים על האויב: פיצוץ ברדיוס 4 מטרים שמעיף ושורף את כל מי שנתפס בו.', en: 'A burning rock falls from the sky onto the foe: a 4 m blast that throws back and burns everyone caught in it.' },
     { power: 2.6, radius: 4, burn: 10, time: 4, knock: 2, range: 12, aim: 12 }),
-  K('arrows', '#ffe066', '#3a2e08', 38, 12, null, 'fireball', .6, 18,
-    { he: 'החצים של אפולו', en: "Apollo's Arrows" },
-    { he: 'שבעה חצים של אור שמש יוצאים ממך במניפה, וכל אחד מוצא לעצמו אויב בטווח 14 מטרים.', en: 'Seven arrows of sunlight fan out from you, and each finds its own foe within 14 m.' },
-    { power: 1, count: 7, range: 14, aim: 14 }),
   // ---- tier V (levels 24-30)
   K('athena', '#fff2c0', '#2a2410', 55, 20, null, 'cast', .8, 24,
     { he: 'החנית של אתנה', en: "Athena's Spear" },
     { he: 'חנית אור ענקית נוחתת מהשמיים על האויב: מכה אדירה במרכז, גל הלם עד 7 מטרים, ומי שנפגע מסונוור ומואט.', en: 'A giant spear of light comes down from the sky on the foe: a mighty blow at the centre, a shockwave out to 7 m, and whoever is hit is dazzled and slowed.' },
     { power: 2.4, radius: 3, wave: 7, wavePower: 1.1, slow: .5, time: 3, range: 12, aim: 12 }),
-  K('hera', '#5ad8c8', '#0e2a2a', 60, 45, null, 'rise', .9, 24,
+  // round 31 (Roy): an ultimate now (on F alone, 250 mana like every ultimate); the temples still teach it, from level 24 (shops.js)
+  K('hera', '#5ad8c8', '#0e2a2a', 250, 120, null, 'rise', 1.2, 24,
     { he: 'הברכה של הרה', en: "Hera's Blessing" },
-    { he: 'מלכת האלים פורשת עלייך את זנב הטווס שלה: במשך 12 שניות את חזקה ב־25%, סופגת 30% פחות נזק ומחלימה כל הזמן.', en: 'The queen of the gods spreads her peacock tail over you: for 12s you hit 25% harder, take 30% less damage and keep healing.' },
-    { guard: .3, boost: .25, regen: .02, time: 12, buff: true }),
+    { he: 'כוח עליון. מלכת האלים יורדת אלייך: זנב הטווס שלה נפרש מאחורייך ועמוד של אור טורקיז וזהב נוחת עלייך. במשך 15 שניות המכות שלך חזקות ב־80% ואת סופגת חצי נזק.', en: 'An ultimate. The queen of the gods comes down to you: her peacock tail spreads behind you and a pillar of turquoise and gold light falls on you. For 15s your blows land 80% harder and you take half damage.' },
+    { ult: true, shopUlt: true, boost: .8, ward: .5, time: 15, buff: true, source: { he: 'כוהני המקדשים מלמדים אותו, החל מרמה 24', en: 'Temple priests teach it, from level 24' } }),
   K('chimaera', '#ffa040', '#3a1808', 55, 18, null, 'gaze', 1.8, 25,
     { he: 'הנשימה של הכימרה', en: "Chimera's Breath" },
-    { he: 'סילון של אש יוצא ממך למשך שנייה וחצי בחרוט של 9 מטרים: שורף כל מה שלפנייך, ואפשר להמשיך ללכת ולכוון.', en: 'A stream of fire pours from you for a second and a half in a 9 m cone: it burns everything in front of you, and you can keep walking and aiming.' },
+    { he: 'סילון של אש יוצא ממך למשך שנייה וחצי בחרוט של 9 מטרים ושורף כל מה שלפנייך.', en: 'A stream of fire pours from you for a second and a half in a 9 m cone and burns everything in front of you.' },
     { power: .55, range: 9, cone: 1, burn: 12, time: 4, tick: .25, move: .45 }),
   K('titanedge', '#cfe4ff', '#141c34', 58, 20, 'sword', 'sweep', .9, 25,
     { he: 'הלהב של הטיטאנים', en: "Titans' Edge" },
@@ -171,22 +173,24 @@ export const BOOK = [
     { he: 'ההסתערות של המירמידונים', en: 'Charge of the Myrmidons' },
     { he: 'את מסתערת 13 מטרים עם החנית קדימה, ורוחות הלוחמים של אכילס רצות לצידך: כל מי שבדרך נהדף, ובסוף דקירה שמהממת את מי שלפנייך. דורש חנית או רומח.', en: "You charge 13 m spear first with the ghosts of Achilles' warriors running beside you: everyone in the way is thrown aside, and a final thrust stuns whoever is in front. Needs a spear or a polearm." },
     { power: 1.6, range: 13, width: 1.6, wavePower: 2.2, stun: 1, aim: 13 }),
-  K('storm', '#c8f0f0', '#123030', 62, 22, null, 'wave', .8, 26,
+  // round 31 (Roy): one vertical swing, and three tornadoes wander off it for 3 s
+  K('storm', '#c8f0f0', '#123030', 62, 22, null, 'smash', .8, 26,
     { he: 'עין הסערה', en: 'Eye of the Storm' },
-    { he: 'טורנדו יוצא ממך ונע 14 מטרים קדימה: הוא שואב אליו את האויבים שבסביבה ומכה בהם שוב ושוב.', en: 'A tornado spins out from you and travels 14 m ahead: it drags the foes nearby into it and hits them again and again.' },
-    { power: .7, range: 14, time: 3, pull: 4.5, core: 2.2, tick: .3, aim: 14 }),
+    { he: 'מכה אנכית גדולה עם הנשק, ושלוש סופות טורנדו יוצאות ממנה: במשך 3 שניות הן נודדות לצדדים בלי סדר ומכות בכל מי שנקלע אליהן.', en: 'One great vertical swing of your weapon, and three tornadoes spin out of it: for 3 seconds they wander from side to side at random and batter whoever they catch.' },
+    { power: .55, time: 3, count: 3, core: 1.9, pull: 3, tick: .3, speed: 3.2, aim: 10 }),
   K('hydra', '#5aff8a', '#0e2a18', 58, 18, 'dual', 'flurry', 1.2, 27,
     { he: 'ראשי ההידרה', en: 'Heads of the Hydra' },
     { he: 'תשעה ראשי נחש של אור ירוק מזנקים ממך אל האויבים בטווח 8 מטרים, וכל נשיכה משאירה ארס חזק. דורש זוג להבים.', en: 'Nine serpent heads of green light lunge from you at the foes within 8 m, and every bite leaves strong venom. Needs a pair of blades.' },
     { power: 1.1, hits: 9, range: 8, poison: 10, time: 5 }),
   K('kronos', '#e8d8a0', '#1e1a2a', 70, 40, null, 'prophecy', .8, 28,
     { he: 'עצירת הזמן', en: "Kronos' Stillness" },
-    { he: 'קרונוס עוצר את הזמן סביבך: כל האויבים בטווח 14 מטרים קופאים במקום למשך 4 שניות וסופגים יותר נזק. בוסים רק מואטים.', en: 'Kronos stops time around you: every foe within 14 m freezes in place for 4s and takes more damage. Bosses are only slowed.' },
+    { he: 'קרונוס עוצר את הזמן סביבך: כל האויבים בטווח 14 מטרים קופאים במקום למשך 4 שניות. בוסים רק מואטים.', en: 'Kronos stops time around you: every foe within 14 m freezes in place for 4s. Bosses are only slowed.' },
     { radius: 14, time: 4 }),
-  K('phoenix', '#ff8a2a', '#3a1206', 75, 60, null, 'rise', 1, 29,
+  // round 31 (Roy): a revive she readies in advance: the first death while it is ready is undone (cheatDeath); 30 min to recharge
+  K('phoenix', '#ff8a2a', '#3a1206', 75, 1800, null, 'rise', 1, 29,
     { he: 'תחיית הפניקס', en: 'Rise of the Phoenix' },
-    { he: 'כנפיים של אש נפרשות ממך: את מחלימה 45% מהחיים, שום דבר לא פוגע בך לשתי שניות וחצי, וטבעת אש שורפת את כל מי שבטווח 7 מטרים.', en: 'Wings of fire spread from you: you recover 45% of your health, nothing can hurt you for two and a half seconds, and a ring of fire burns everyone within 7 m.' },
-    { heal: .45, radius: 7, power: 2, burn: 12, time: 4, safe: 2.5 }),
+    { he: 'אש של פניקס שומרת עלייך. ההפעלה רק מכינה אותה: כל עוד היא מוכנה, ברגע שהיית אמורה למות את קמה מיד מהאפר עם 75% מהחיים, שתי שניות שאף מכה לא פוגעת בך, וטבעת אש שורפת את כל מי שבטווח 7 מטרים. אחרי התחייה את חזקה ב־30%, והתוספת דועכת לאט במשך 5 שניות. הכישור נטען 30 דקות מרגע ההפעלה, וההכנה נשארת עד שהיא נצרכת.', en: 'A phoenix fire watches over you. Casting it only readies it: while it is ready, the moment you would die you rise from the ashes at once with 75% of your health, two seconds in which nothing can hurt you, and a ring of fire that burns everyone within 7 m. After rising you hit 30% harder, and the bonus fades away over 5 seconds. It recharges for 30 minutes from the moment you cast it, and stays ready until it is used.' },
+    { heal: .75, radius: 7, power: 2, burn: 12, time: 4, safe: 2, boost: .3, fade: 5, buff: true }),
   K('colossus', '#d8a868', '#2a1c10', 65, 24, 'twohand', 'ult', 1.3, 28,
     { he: 'נפילת הקולוסוס', en: 'Fall of the Colossus' },
     { he: 'את מזנקת גבוה אל האויב ונוחתת כמו פסל ארד ענק: מכה אדירה, גל הלם עד 9 מטרים, וכל מי שסביב מהומם. דורש נשק דו־ידני.', en: 'You leap high at the foe and come down like a giant bronze statue: a mighty blow, a shockwave out to 9 m, and everyone around is stunned. Needs a two-handed weapon.' },
@@ -268,10 +272,11 @@ const slideTo = (p, x, z) => p.moveBy(x - p.pos.x, z - p.pos.z);
 // ---------------------------------------------------------------------------------------------
 // blessings: buffs that add to Hero.temp (counted by rpg.js in the hero's bonus) until they run out
 // ---------------------------------------------------------------------------------------------
-export function bless(g, id, bonus, time, color, label) {
+// fade (round 31, the Phoenix's rising): the bonus melts away evenly over its time instead of holding to the end
+export function bless(g, id, bonus, time, color, label, fade = false) {
   const fx = g.skillFx, list = fx.buffs || (fx.buffs = []), i = list.findIndex((b) => b.id === id);
   if (i >= 0) list.splice(i, 1);
-  list.push({ id, bonus, until: fx.now() + time });
+  list.push({ id, bonus, until: fx.now() + time, fade: fade ? time : 0 });
   aura(fx, g.player, time, color);
   if (label) g.floatAt?.(g.player.pos, label, 'exp', 2.9);
   tickBuffs(fx);
@@ -281,7 +286,7 @@ export function tickBuffs(fx) {
   const now = fx.now(), list = fx.buffs || [];
   for (let i = list.length - 1; i >= 0; i--) if (list[i].until <= now) list.splice(i, 1);
   if (!list.length) { if (H.temp) H.temp = null; return; }
-  const sum = {}; for (const b of list) for (const [k, v] of Object.entries(b.bonus)) sum[k] = (sum[k] || 0) + v;
+  const sum = {}; for (const b of list) { const f = b.fade ? Math.max(0, (b.until - now) / b.fade) : 1; for (const [k, v] of Object.entries(b.bonus)) sum[k] = (sum[k] || 0) + v * f; }
   H.temp = sum;
 }
 export function clearBuffs(fx) { fx.buffs = []; if (fx.g.hero) fx.g.hero.temp = null; }
@@ -418,24 +423,6 @@ function pool(fx, c, r, life, color, every, onTick) {
     if (Math.random() < .5) { const a = Math.random() * PI * 2, d = Math.sqrt(Math.random()) * r; fx.g.fx?.spawn(V3(c.x + Math.sin(a) * d, c.y + .1, c.z + Math.cos(a) * d), 1, { colors: [color, '#d8ffb0', '#2a5a1a'], speed: .3, gravity: -1.2, life: .8, size: .12 }); }
   });
 }
-// one patch of Kampe's venom: a ragged green puddle that bubbles, then dries; returns where it lies and until when
-// round 23 (Roy: "Kampe's Venom Trail: make it a little smaller to look at, it is harsh on the eye"): each patch is drawn
-// at 78% of its reach (what it poisons is unchanged), the pool is a darker green at about 60% of the opacity, the
-// rim is no longer an additive glow and its pulse is a third as deep, and it gives off half the motes
-function puddle(fx, c, r, life) {
-  const grp = new THREE.Group(); grp.position.set(c.x, c.y + .05, c.z);
-  const disc = mesh(discG(), glow('#3c7a30', .34, false), grp), rim = mesh(ringG(), glow('#8fc070', .36, false), grp);
-  disc.rotation.x = rim.rotation.x = -PI / 2; rim.position.y = .02;
-  const sx = .8 + Math.random() * .45, sz = .8 + Math.random() * .45, rot = Math.random() * PI;
-  disc.rotation.z = rim.rotation.z = rot;
-  fx.add(grp, life, (e, k) => {
-    const f = fadeIO(k, .06, .3), s = r * .78 * Math.min(1, e.t * 7);
-    disc.scale.set(s * sx, s * sz, 1); rim.scale.set(s * sx, s * sz, 1);
-    disc.material.opacity = .34 * f; rim.material.opacity = .36 * f * (.9 + Math.sin(e.t * 5 + rot * 3) * .1);
-    if (Math.random() < .05) fx.g.fx?.spawn(V3(c.x + (Math.random() - .5) * r, c.y + .1, c.z + (Math.random() - .5) * r), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: .25, gravity: -1.2, life: .7, size: .1 });
-  });
-  return { x: c.x, z: c.z, r, end: fx.now() + life };
-}
 // a dome of light over her (Helios)
 function dome(fx, p, r, life, color) {
   const grp = new THREE.Group(), shell = mesh(domeG(), glow(color, .22), grp), edge = mesh(ringG(), glow('#ffffff', .8), grp), inner = mesh(domeG(), glow('#fff6d0', .12), grp);
@@ -509,7 +496,7 @@ function serpentStrike(fx, p, e, color, life = .32) {
   });
 }
 // a peacock's tail of eyes fanned behind her (Hera)
-function peacock(fx, p, life) {
+function peacock(fx, p, life, sc = 1) {
   const grp = new THREE.Group(), parts = [];
   for (let i = 0; i < 11; i++) {
     const a = -1.25 + i * .25, f = new THREE.Group();
@@ -520,8 +507,19 @@ function peacock(fx, p, life) {
   }
   return fx.add(grp, life, (e, k, dt, cam) => {
     grp.position.set(p.pos.x - Math.sin(p.facing) * .35, p.pos.y + .9, p.pos.z - Math.cos(p.facing) * .35); grp.rotation.y = p.facing + PI;
-    grp.scale.setScalar(Math.min(1, e.t * 3) * (1 + k * .15)); const f = fadeIO(k, .05, .35);
+    grp.scale.setScalar(sc * Math.min(1, e.t * 3) * (1 + k * .15)); const f = fadeIO(k, .05, .35);
     for (const m of parts) m.material.opacity = m.userData.base * f;
+  });
+}
+// Hera's Blessing (round 31): a crown of light turning over her head while the blessing lasts
+function crown(fx, p, life) {
+  const grp = new THREE.Group(), band = mesh(ringG(), glow('#ffd24a', .85), grp), parts = [band];
+  band.rotation.x = -PI / 2; band.scale.setScalar(.34);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * PI * 2, o = mesh(tipG(), glow(i % 2 ? '#5ad8c8' : '#fff2b0', .9), grp); o.rotation.x = -PI / 2; o.scale.set(.06, .06, .2); o.position.set(Math.sin(a) * .32, .09, Math.cos(a) * .32); parts.push(o); }
+  return fx.add(grp, life, (e, k) => {
+    grp.position.set(p.pos.x, p.pos.y + (p.lift || 0) + 2.25 + Math.sin(e.t * 2.5) * .04, p.pos.z); grp.rotation.y = e.t * 1.2;
+    const f = fadeIO(k, .02, .06) * (k > .85 ? (Math.floor(e.t * 8) % 2 ? .4 : 1) : 1);
+    for (const m of parts) m.material.opacity = m.material.userData.base * f;
   });
 }
 // a clock of light on the ground whose hands race, then stop dead (Kronos)
@@ -905,6 +903,115 @@ function blackHole(g, s, c, gy) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// round 31 (Roy): the pieces of the reworked skills
+// ---------------------------------------------------------------------------------------------
+// Kampe's Venom Trail: one continuous band of venom along her path (no more separate puddles). A ribbon rebuilt every frame from
+// the points she has walked through; each point dries away after `linger` s (the band narrows to nothing at its old end), and a
+// roll, a teleport or a fall leaves a gap (brk). What it poisons is still a circle round each point (the caller's hit test).
+function venomStrip(fx, half) {
+  const g = fx.g, N = 220, pts = [];
+  const mk = (color, op, w, y) => {
+    const gm = new THREE.BufferGeometry(), pos = new Float32Array(N * 2 * 3), idx = new Uint16Array((N - 1) * 6);
+    gm.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gm.setIndex(new THREE.BufferAttribute(idx, 1)); gm.userData.own = true; gm.setDrawRange(0, 0);
+    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); m.userData.own = true;
+    const o = mesh(gm, m); o.renderOrder = 3; return { o, gm, pos, idx, w, y };
+  };
+  const bands = [mk('#2e6a26', .46, 1, .06), mk('#5aa83e', .3, .55, .075), mk('#b8f08a', .22, .16, .085)];
+  const grp = new THREE.Group(); for (const b of bands) grp.add(b.o);
+  const S = { pts, add(x, z, end, brk) { if (pts.length >= N) pts.shift(); pts.push({ x, z, end, born: fx.now(), brk: !!brk }); } };
+  fx.add(grp, 1e9, () => {
+    const now = fx.now();
+    while (pts.length && pts[0].end <= now) pts.shift();
+    if (S.done && !pts.length) return false;
+    const n = pts.length;
+    for (const B of bands) {
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const P = pts[i], A = pts[Math.max(0, i - 1)], C = pts[Math.min(n - 1, i + 1)];
+        let dx = C.x - A.x, dz = C.z - A.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+        const w = half * B.w * Math.min(1, (P.end - now) / .7) * Math.min(1, (now - P.born) / .12 + .3) * (1 + Math.sin(i * 1.7 + P.born) * .08);
+        const lx = P.x - dz * w, lz = P.z + dx * w, rx = P.x + dz * w, rz = P.z - dx * w;
+        B.pos.set([lx, ground(g, lx, lz) + B.y, lz, rx, ground(g, rx, rz) + B.y, rz], i * 6);
+        if (i > 0 && !P.brk) { const a = (i - 1) * 2; B.idx.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], k); k += 6; }
+      }
+      B.gm.attributes.position.needsUpdate = true; B.gm.index.needsUpdate = true; B.gm.setDrawRange(0, k);
+    }
+    bands[1].o.material.opacity = .3 + Math.sin(now * 5) * .05;
+    if (n && Math.random() < .35) { const P = pts[Math.floor(Math.random() * n)]; g.fx?.spawn(V3(P.x + (Math.random() - .5) * half, ground(g, P.x, P.z) + .1, P.z + (Math.random() - .5) * half), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: .25, gravity: -1.2, life: .7, size: .1 }); }
+  });
+  return S;
+}
+// Prometheus' Arc: blue tongues of fire running along the sweep, then a spray of blue sparks off its rim
+function blueFlames(fx, p, R, arc, facing) {
+  const g = fx.g, grp = new THREE.Group(), n = 16, tongues = [];
+  grp.position.set(p.pos.x, p.pos.y, p.pos.z);
+  for (let i = 0; i < n; i++) {
+    const a = facing + arc / 2 - arc * (i / (n - 1)), r = R * (.62 + (i % 3) * .14);
+    const o = mesh(flameG(), glow(i % 2 ? '#3a8aff' : '#8ad8ff', .85), grp); o.position.set(Math.sin(a) * r, .55 + (i % 2) * .25, Math.cos(a) * r);
+    tongues.push({ o, at: i / (n - 1) * .16, h: .9 + Math.random() * .7 });
+  }
+  for (let i = 0; i < 22; i++) { const a = facing + arc / 2 - arc * Math.random(), r = R * (.5 + Math.random() * .55); fx.after(Math.random() * .2, () => g.fx?.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .6 + Math.random() * .9, p.pos.z + Math.cos(a) * r), 2, { colors: ['#ffffff', '#8ad8ff', '#3a7aff', '#1a3aaa'], speed: 2.6, gravity: -2.2, life: .55, size: .11 })); }
+  return fx.add(grp, .62, (e) => {
+    for (const T of tongues) { const u = Math.max(0, e.t - T.at), up = Math.min(1, u * 9), fade = Math.max(0, 1 - u / .4), fl = .7 + Math.sin(e.t * 30 + T.h * 9) * .3; T.o.scale.set(.42 * fl, T.h * up * fl, .42 * fl); T.o.material.opacity = .85 * fade; }
+  });
+}
+// Arachne's Shuttle: the golden cut she leaves along her line, a thin upright blade of light from where she set out to as far as
+// she got (it grows with her), and a glow on the ground under it; it fades after she is back
+function slashTrail(fx, o, dx, dz, life) {
+  const grp = new THREE.Group(), blade = mesh(boxG(), glow('#ffd86a', .7), grp), core = mesh(boxG(), glow('#fffbe0', .95), grp), floor = mesh(boxG(), glow('#ffb43a', .3), grp);
+  grp.position.copy(o); grp.rotation.y = Math.atan2(dx, dz);
+  const S = { len: .1, flash: 0 };
+  fx.add(grp, life, (e, k) => {
+    const L = Math.max(.1, S.len), f = k > .7 ? (1 - k) / .3 : 1;
+    blade.scale.set(.05, .55 + S.flash * .3, L); blade.position.set(0, 1.05, L / 2);
+    core.scale.set(.025, .14, L); core.position.set(0, 1.05, L / 2);
+    floor.scale.set(.7, .02, L); floor.position.set(0, .06, L / 2);
+    blade.material.opacity = .7 * f; core.material.opacity = .95 * f; floor.material.opacity = .3 * f; S.flash *= .9;
+    if (Math.random() < .6 * f) { const u = Math.random() * L; fx.g.fx?.spawn(V3(o.x + dx * u, o.y + .7 + Math.random() * .7, o.z + dz * u), 1, { colors: ['#fff2b0', '#ffd86a', '#ffffff'], speed: .5, gravity: -.6, life: .45, size: .08 }); }
+  });
+  return S;
+}
+// Achilles' Spear: the spear of light stuck slantwise in the ground, a column of light over it and a ring that shrinks as its time runs out
+function stuckSpear(fx, c, dir, life) {
+  const g = fx.g, grp = new THREE.Group(), sp = lightSpear('#ffe08a', 2.4, .08), tilt = new THREE.Group();
+  tilt.add(sp); sp.rotation.x = PI / 2 - .35; sp.position.y = .9; grp.add(tilt); grp.position.copy(c); grp.rotation.y = Math.atan2(dir.x, dir.z) + PI;
+  const col = mesh(tubeG(), glow('#ffe08a', .2), grp); col.scale.set(.5, 6, .5); col.position.y = 3;
+  const ring = mesh(ringG(), glow('#fff2c0', .8), grp), base = mesh(ringG(), glow('#ffd86a', .5), grp);
+  ring.rotation.x = base.rotation.x = -PI / 2; ring.position.y = .07; base.position.y = .06; base.scale.setScalar(.7);
+  return fx.add(grp, life, (e, k) => {
+    const pulse = .75 + Math.sin(e.t * 7) * .25, f = Math.min(1, e.t * 6);
+    ring.scale.setScalar(.6 + 1.6 * (1 - k)); ring.material.opacity = .8 * f;
+    col.material.opacity = .2 * pulse * f * (k > .8 ? (1 - k) * 5 : 1); base.material.opacity = .5 * pulse * f;
+    sp.traverse((o) => { if (o.material) o.material.opacity = o.material.userData.base * (k > .85 && Math.floor(e.t * 10) % 2 ? .4 : 1); });
+    if (Math.random() < .3) g.fx?.spawn(V3(c.x + (Math.random() - .5) * .6, c.y + .3 + Math.random() * 1.6, c.z + (Math.random() - .5) * .6), 1, { colors: ['#fff2c0', '#ffe08a'], speed: .3, gravity: -1.5, life: .6, size: .08 });
+  });
+}
+const tubeG = () => geo('tube', () => new THREE.CylinderGeometry(1, 1, 1, 18, 1, true));
+// Eye of the Storm: one tornado, a funnel of turning rings that widens upward round a pale core, dust and leaves swept round
+// its foot; step(pos, dt) moves it and does its work every frame
+function funnel(fx, c0, life, step) {
+  const g = fx.g, grp = new THREE.Group(), rings = [], pos = V3(c0.x, c0.y, c0.z);
+  const coreM = glow('#e8ffff', .16), core = mesh(geo('funnelCore', () => new THREE.CylinderGeometry(1.5, .25, 4.6, 14, 1, true).translate(0, 2.3, 0)), coreM, grp);
+  for (let i = 0; i < 11; i++) { const m = mesh(ringG(), glow(i % 3 === 0 ? '#ffffff' : i % 2 ? '#c8f0f0' : '#8fc8c0', .62 - i * .03), grp); m.rotation.x = -PI / 2; rings.push({ m, y: .12 + i * .44, r: .35 + i * .19, ph: i * .8 }); }
+  const dust = mesh(ringG(), glow('#c8b890', .35, false), grp); dust.rotation.x = -PI / 2; dust.position.y = .05;
+  return fx.add(grp, life, (e, k, dt) => {
+    step(pos, dt, e.t); pos.y = ground(g, pos.x, pos.z); grp.position.copy(pos);
+    const f = fadeIO(k, .08, .14), grow = Math.min(1, e.t * 4);
+    core.rotation.y += dt * 9; core.scale.set(grow, grow, grow); coreM.opacity = .16 * f;
+    for (const R of rings) { const w = Math.sin(e.t * 6 + R.ph) * .14 * (R.y / 4); R.m.position.set(w, R.y * grow, Math.cos(e.t * 5 + R.ph) * .1 * (R.y / 4)); R.m.rotation.z = e.t * (9 + R.y); R.m.scale.setScalar(R.r * (1 + Math.sin(e.t * 4 + R.ph) * .06) * grow); R.m.material.opacity = R.m.material.userData.base * f; }
+    dust.scale.setScalar(1.3 + Math.sin(e.t * 8) * .15); dust.material.opacity = .35 * f;
+    for (let i = 0; i < 2; i++) { const a = Math.random() * PI * 2, h = Math.random() * 4, r = .4 + h * .38; const q = V3(pos.x + Math.sin(a) * r, pos.y + .1 + h, pos.z + Math.cos(a) * r), L = g.fx?.live; g.fx?.spawn(q, 1, { colors: ['#ffffff', '#c8b890', '#7a9a5a', '#d8f0f0'], speed: .2, gravity: -.5, life: .5, size: .1 }); const v = L?.[L.length - 1]?.userData?.v; if (v) v.set(Math.cos(a) * 6, 1.5, -Math.sin(a) * 6); }
+  });
+}
+// Rise of the Phoenix, Hera's Blessing: a slow ember (or feather) glow round her while a readied or lasting blessing holds; ends when keep() says so
+function motes(fx, p, colors, keep, rate = .2) {
+  return fx.add(null, 1e9, () => {
+    if (!keep()) return false;
+    if (Math.random() < rate) fx.g.fx?.spawn(V3(p.pos.x + (Math.random() - .5) * .9, p.pos.y + .3 + Math.random() * 1.5, p.pos.z + (Math.random() - .5) * .9), 1, { colors, speed: .25, gravity: -1.6, life: .8, size: .08 });
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // casts: each returns the tick (dt, t) the Player calls while the skill plays
 // ---------------------------------------------------------------------------------------------
 export const BOOK_CAST = {
@@ -970,17 +1077,22 @@ export const BOOK_CAST = {
       g.flash?.(.06, '#a8b8f0');
     });
   },
-  // Ember Burst: a cone of embers from the palm, everyone in it burns
-  ember(g, p, s) {
-    const fx = g.skillFx; let fired = false;
-    return (dt, t) => {
-      if (t > .32 && t < .8) { const [x, z] = fwd(p); jet(g, V3(p.pos.x + x * .7, p.pos.y + 1.1, p.pos.z + z * .7), 3, x, z, 9, { colors: ['#ffd04a', '#ff7a2a', '#ff3a1a'], life: .45, gravity: -1, size: .13 }); }
-      if (t >= .4 && !fired) {
-        fired = true; fx.cone(p, s.range, s.cone * 2, '#ff8a3a', .45);
-        for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone)) { g.hitEnemy(e, s.power, false, p.pos, { magic: true, el: 'fire' }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
-        g.flash?.(.06, '#ffb060');
+  // Prometheus' Arc (round 31, Roy; it replaced Ember Burst): one sweep nearly half round her, wreathed in blue fire and half
+  // again as long as her weapon reaches; everything in it is struck at once
+  bluearc(g, p, s) {
+    return once(.42, () => {
+      const fx = g.skillFx, f0 = p.facing, R = Math.max(2.6, (g.hero?.W?.reach || 2.3) * s.reachMul);
+      sweepArc(fx, p, { r: R, arc: s.arc, color: '#2a6aff', edge: '#d8f4ff', life: .45, y: .95, inner: .3, flip: true });
+      sweepArc(fx, p, { r: R * .96, arc: s.arc, color: '#7ad8ff', edge: '#ffffff', life: .32, y: 1.2, inner: .72, tilt: .1, flip: true });
+      blueFlames(fx, p, R, s.arc, f0);
+      let any = false;
+      for (const e of foes(g, p.pos.x, p.pos.z, R)) if (inCone(p, e, R, s.arc / 2 + .12, f0)) {
+        any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: .9, magic: true, el: 'fire', snd: 'magic' });
+        g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#8ad8ff', '#2a6aff'], speed: 3.5, life: .4, gravity: -1, size: .1 });
       }
-    };
+      if (any) { g.shake(.2); g.hitstop(.05); }
+      g.flash?.(.06, '#8ad0ff');
+    });
   },
   // Hoplite Thrust: a step in and one long thrust through a line of foes
   pierce(g, p, s) {
@@ -993,20 +1105,25 @@ export const BOOK_CAST = {
         const a = V3(p.pos.x + x * .6, p.pos.y + 1.05, p.pos.z + z * .6), b = V3(p.pos.x + x * s.range, p.pos.y + 1.05, p.pos.z + z * s.range);
         streak(g.skillFx, a, b, '#e8d8a8', .09, .25); g.skillFx.ring(b, { r0: .2, r1: 1.2, color: '#fff2c0', life: .3, flat: false });
         let any = false;
-        for (const e of foes(g, p.pos.x, p.pos.z, s.range + 1)) { const [u, w] = along(e, p.pos.x, p.pos.z, x, z); if (u > -.3 && u < s.range + .4 && w < s.width + (e.radius || .5) * .5) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, snd: 'spear' }); } }
+        for (const e of foes(g, p.pos.x, p.pos.z, s.range + 1)) { const [u, w] = along(e, p.pos.x, p.pos.z, x, z); if (u > -.3 && u < s.range + .4 && w < s.width + (e.radius || .5) * .5) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, snd: 'spear', ticks: 2 }); } }
         if (any) { g.shake(.15); g.hitstop(.04); }
       }
     };
   },
-  // Viper's Bite: two crossing cuts, then the venom
+  // Viper's Bite: two crossing cuts, then the venom. Round 31 (Roy: "the animation must have reach, not hug her"): the cuts sweep
+  // out to 3.4 m, a wide band well clear of her body, with a green slash of venom across the far end of each
   fangs(g, p, s) {
     let n = 0;
     return (dt, t) => {
       while (n < 2 && t >= [.25, .55][n]) {
-        const last = n === 1; n++;
-        sweepArc(g.skillFx, p, { r: s.reach, arc: 2.2, color: '#8fe05a', edge: '#e8ffd0', tilt: last ? -.7 : .7, flip: last, life: .25, y: 1 });
+        const last = n === 1, fx = g.skillFx, [x, z] = fwd(p); n++;
+        sweepArc(fx, p, { r: s.reach + .3, arc: 2.2, color: '#5ac83a', edge: '#e8ffd0', tilt: last ? -.55 : .55, flip: last, life: .3, y: 1, inner: .5 });
+        sweepArc(fx, p, { r: s.reach * .8, arc: 1.9, color: '#b8ff8a', edge: '#ffffff', tilt: last ? -.55 : .55, flip: last, life: .22, y: 1.05, inner: .82 });
+        const m = s.reach * .72, cx = p.pos.x + x * m, cz = p.pos.z + z * m, sd = last ? -1 : 1;
+        streak(fx, V3(cx - z * 1.5 * sd - x * .5, p.pos.y + 1.6, cz + x * 1.5 * sd - z * .5), V3(cx + z * 1.5 * sd + x * .5, p.pos.y + .45, cz - x * 1.5 * sd + z * .5), '#8fe05a', .07, .26);
+        for (let i = 0; i < 10; i++) { const a = p.facing + (Math.random() - .5) * 2, r = s.reach * (.55 + Math.random() * .45); g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .7 + Math.random() * .7, p.pos.z + Math.cos(a) * r), 1, { colors: ['#8fe05a', '#d8ffb0', '#2a5a1a'], speed: 1.4, gravity: 3, life: .45, size: .1 }); }
         for (const e of foes(g, p.pos.x, p.pos.z, s.reach)) if (inCone(p, e, s.reach, 1.1)) {
-          g.hitEnemy(e, s.power, last, p.pos, { knock: last ? .8 : .3, snd: 'dual' });
+          g.hitEnemy(e, s.power, last, p.pos, { knock: last ? .8 : .3, snd: 'dual', ticks: 2 });
           if (last && alive(e)) { e.addDot('poison', s.poison * lvlMul(g), s.time, 2); g.fx.spawn(topOf(e), 6, { colors: ['#8fe05a', '#3f7a3a'], speed: 2, life: .5 }); }
         }
       }
@@ -1017,7 +1134,7 @@ export const BOOK_CAST = {
     return once(.46, () => {
       sweepArc(g.skillFx, p, { r: s.radius, arc: s.arc, color: '#ffb07a', edge: '#ffffff', life: .35, y: .8, inner: .3 });
       let any = false;
-      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) if (inCone(p, e, s.radius, s.arc / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'twohand' }); }
+      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) if (inCone(p, e, s.radius, s.arc / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'twohand', ticks: 2 }); }
       g.fx.spawn(V3(p.pos.x, p.pos.y + .1, p.pos.z), 12, { colors: ['#a89874', '#c8b890'], speed: 4, gravity: 3, life: .45, size: .14, spread: 1.6 });
       if (any) { g.shake(.25); g.hitstop(.06); }
     });
@@ -1042,30 +1159,80 @@ export const BOOK_CAST = {
       bless(g, 'zephyr', { speed: s.speed }, s.time, '#bff0d8');
     });
   },
-  // Winter Breath: a cone of frost; the close ones freeze
-  frost(g, p, s) {
-    let done = false;
-    return (dt, t) => {
-      if (t > .35 && t < .85) { const [x, z] = fwd(p); jet(g, V3(p.pos.x + x * .7, p.pos.y + 1.15, p.pos.z + z * .7), 3, x, z, 10, { colors: ['#ffffff', '#bfe8ff', '#7ac8ff'], life: .55, gravity: .5, size: .12 }); }
-      if (done || t < .45) return; done = true;
-      g.skillFx.cone(p, s.range, s.cone * 2, '#9fe0ff', .6);
-      for (const e of foes(g, p.pos.x, p.pos.z, s.range)) if (inCone(p, e, s.range, s.cone)) {
-        g.hitEnemy(e, s.power, false, p.pos, { magic: true, snd: 'magic', el: 'frost' });
-        if (alive(e)) { e.slowBy(s.slow, s.time); if (flatDist(e.pos, p.pos) < s.freezeR + (e.radius || .5)) freeze(g, e, s.freeze); }
+  // Arachne's Shuttle (round 31, Roy; it replaced Winter Breath): she flashes out along her strike and straight back down the same
+  // line, like a shuttle through the loom; each foe in the way is cut going out and again coming back, and a golden trail of the
+  // cut stays along the line a moment
+  shuttle(g, p, s) {
+    const fx = g.skillFx, f0 = p.facing, [x, z] = fwd(p), o = p.pos.clone(), out = new Set(), back = new Set();
+    const T0 = .1, Tm = .48, T1 = .9, ease = (u) => { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+    let far = 0, gh = 0, turned = false, home = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .15);
+    const trail = slashTrail(fx, V3(o.x, o.y, o.z), x, z, s.dur + .7);
+    const cut = (set, last) => {
+      for (const e of foes(g, p.pos.x, p.pos.z, s.width)) {
+        if (set.has(e)) continue; set.add(e);
+        g.hitEnemy(e, s.power, last, p.pos, { knock: last ? .9 : .3, snd: 'dual' }); trail.flash = 1;
+        const c = topOf(e); streak(fx, V3(c.x - z * .9 - x * .4, c.y + .5, c.z + x * .9 - z * .4), V3(c.x + z * .9 + x * .4, c.y - .4, c.z - x * .9 + z * .4), '#ffd86a', .05, .2);
+        g.fx.spawn(c, 6, { colors: ['#fff2b0', '#ffd86a', '#ffffff'], speed: 3.5, life: .3, gravity: 3, size: .09 });
+        if (last) g.hitstop(.03);
       }
-      g.flash?.(.06, '#d8f4ff');
+    };
+    return (dt, t) => {
+      if (t < T0) return;
+      const d = (p.pos.x - o.x) * x + (p.pos.z - o.z) * z;
+      if (t < Tm) { // out
+        const want = s.range * ease((t - T0) / (Tm - T0)), st = want - d;
+        if (st > 1e-3) p.moveBy(x * st, z * st);
+        far = Math.max(far, (p.pos.x - o.x) * x + (p.pos.z - o.z) * z); trail.len = far;
+        cut(out, false);
+      } else if (t < T1) { // and back
+        if (!turned) { turned = true; p.facing = f0 + PI; sfxo('shuttle_turn'); }
+        const want = far * (1 - ease((t - Tm) / (T1 - Tm))), st = want - d;
+        if (st < -1e-3) p.moveBy(x * st, z * st);
+        cut(back, true);
+      } else if (!home) { home = true; p.facing = f0; if (d > .02) p.moveBy(-x * d, -z * d); }
+      if (t < T1 && t > T0 + gh * .09 && gh < 8) { gh++; fx.ghost(p.rig, gh % 2 ? '#ffd86a' : '#fff2c0', .3, .35); }
+      if (Math.random() < .8) g.fx.spawn(V3(p.pos.x, p.pos.y + .9, p.pos.z), 1, { colors: ['#ffd86a', '#ffffff'], speed: .6, gravity: 0, life: .3, size: .1 });
     };
   },
-  // Riposte: the shield locks (nothing gets through), then a counter-cut
+  // Riposte (round 31, Roy: "instead of blocking, it takes the enemy's blow and sends it back stronger"): she locks her shield and
+  // waits; the first blow that reaches her in that guard is swallowed whole (Player.damage asks p.riposte first) and sent back to
+  // whoever struck it, twice as hard, with a stun. Nobody strikes: at the end she answers with the old counter-cut ahead
   riposte(g, p, s) {
-    p.inv = Math.max(p.inv || 0, s.dur + .1);
-    g.skillFx.chargeAura?.(p, s.dur * .5);
-    return once(.5, () => {
-      sweepArc(g.skillFx, p, { r: s.reach, arc: s.cone, color: '#ffe6a0', edge: '#ffffff', tilt: .25, life: .3, y: 1 });
-      let any = false;
-      for (const e of foes(g, p.pos.x, p.pos.z, s.reach)) if (inCone(p, e, s.reach, s.cone / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, knock: 1.2 }); }
-      if (any) { g.shake(.22); g.hitstop(.07); g.flash?.(.06, '#fff2c0'); }
-    });
+    const fx = g.skillFx; let answered = false, cut = false;
+    fx.chargeAura?.(p, s.dur * .8);
+    const glint = fx.add(null, s.dur, () => { if (answered || p.skillId !== 'riposte') return false; if (Math.random() < .5) g.fx.spawn(V3(p.pos.x + Math.sin(p.facing) * .7, p.pos.y + 1.1 + (Math.random() - .5) * .5, p.pos.z + Math.cos(p.facing) * .7), 1, { colors: ['#fff2c0', '#ffe6a0'], speed: .4, gravity: 0, life: .25, size: .08 }); });
+    void glint;
+    p.riposte = (amount, from) => {
+      if (answered || p.dead || p.skillId !== 'riposte' || p.skillT < 0 || p.skillT > .82) return false;
+      let e = null, bd = 4; for (const f of g.enemies || []) { if (!alive(f)) continue; const d = flatDist(f.pos, from) - (f.radius || .5); if (d < bd) { bd = d; e = f; } }
+      answered = true; p.inv = Math.max(p.inv || 0, .3);
+      const back = Math.max(1, amount * s.ret), at = V3(p.pos.x + Math.sin(p.facing) * .7, p.pos.y + 1.1, p.pos.z + Math.cos(p.facing) * .7);
+      fx.ring(at, { r0: .2, r1: 1.6, color: '#fff2c0', life: .3, flat: false }); g.fx.spawn(at, 16, { colors: ['#ffffff', '#ffe6a0', '#ffd04a'], speed: 5, gravity: 6, life: .35, size: .11 });
+      sfxo('block_shield', { vol: 1 }); sfxo('parry'); g.flash?.(.1, '#fff2c0'); g.hitstop(.08); g.shake(.2);
+      g.floatAt?.(p.pos, { he: 'נבלע!', en: 'Absorbed!' }, 'exp', 2.6);
+      if (e) {
+        p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+        fx.after(.1, () => {
+          if (!alive(e)) return;
+          sweepArc(fx, p, { r: Math.max(2.4, flatDist(e.pos, p.pos) + .8), arc: 1.6, color: '#ffe6a0', edge: '#ffffff', tilt: .25, life: .3, y: 1 });
+          streak(fx, at, topOf(e), '#fff2c0', .1, .25);
+          g.hitRaw(e, back, p.pos, { stun: s.stunRet, knock: 1.6, snd: 'bash', heavy: true });
+          sfxo('swing3'); g.shake(.3); g.flash?.(.08, '#ffffff');
+        });
+      }
+      return true;
+    };
+    return (dt, t) => {
+      if (!cut && t >= .82) {
+        cut = true; if (answered) return;
+        sfxo('parry', { vol: .7 }); sfxo('swing3');
+        sweepArc(fx, p, { r: s.reach, arc: s.cone, color: '#ffe6a0', edge: '#ffffff', tilt: .25, life: .3, y: 1 });
+        let any = false;
+        for (const e of foes(g, p.pos.x, p.pos.z, s.reach)) if (inCone(p, e, s.reach, s.cone / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { stun: s.stun, knock: 1.2, ticks: 2 }); }
+        if (any) { g.shake(.22); g.hitstop(.07); g.flash?.(.06, '#fff2c0'); }
+      }
+    };
   },
   // Perseus' Leap: up and over to the foe, landing with a shockwave
   leap(g, p, s, tgt) {
@@ -1083,7 +1250,7 @@ export const BOOK_CAST = {
         const c = V3(p.pos.x, p.pos.y, p.pos.z);
         if (!p.rig?.hovering) g.skillFx.smash(c, s.radius * 1.6); // on the dragon wings (round 26) she comes down to a hover, not onto the ground: no cracks
         g.skillFx.ring(c, { r0: .4, r1: s.radius * 1.3, color: '#ffd8a0', life: .45 });
-        for (const e of foes(g, c.x, c.z, s.radius)) g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 1.4, snd: 'crush' });
+        for (const e of foes(g, c.x, c.z, s.radius)) g.hitEnemy(e, s.power, true, c, { stun: s.stun, knock: 1.4, snd: 'crush', ticks: 2 });
         g.shake(.35); g.hitstop(.06);
       }
     };
@@ -1105,26 +1272,32 @@ export const BOOK_CAST = {
     });
   },
   // Kampe's Venom Trail (round 19, Roy: the gift of the Tartarus fight): for 5 s every step she takes leaves venom on the
-  // ground, and whatever crosses it is poisoned, ticking for 3 s (crossing again starts the 3 s over)
+  // ground, and whatever crosses it is poisoned, ticking for 3 s (crossing again starts the 3 s over). Round 31 (Roy): one
+  // continuous band of venom along her path (venomStrip), no more circles; underneath, each point of it still poisons a circle
   venomtrail(g, p, s) {
     return once(.3, () => {
-      const fx = g.skillFx, spots = [], dps = s.poison * lvlMul(g);
-      let lx = p.pos.x, lz = p.pos.z, acc = 0;
-      const lay = (x, z) => spots.push(puddle(fx, V3(x, ground(g, x, z), z), s.radius, s.linger));
+      const fx = g.skillFx, dps = s.poison * lvlMul(g), strip = venomStrip(fx, s.radius * .85), step = .3;
+      let lx = p.pos.x, lz = p.pos.z, acc = 0, gap = false;
       fx.ring(p.pos, { r0: .3, r1: 1.7, color: '#8fe05a', life: .4, opacity: .5 });
       g.fx.spawn(V3(p.pos.x, p.pos.y + 1.1, p.pos.z), 10, { colors: ['#8fe05a', '#b8d8a0', '#2a5a1a'], speed: 2.4, gravity: 3, life: .5, size: .1 });
       g.floatAt?.(p.pos, { he: 'שובל ארס', en: 'Venom trail' }, 'exp', 2.9);
-      lay(lx, lz);
+      strip.add(lx, lz, fx.now() + s.linger, true);
       fx.add(null, s.time + s.linger, (e, k, dt) => {
-        // a new patch every time she has walked a little more than one across, while the 5 s last
-        if (e.t < s.time && !p.dead && !p.swimming && Math.hypot(p.pos.x - lx, p.pos.z - lz) > s.radius * 1.15) { lx = p.pos.x; lz = p.pos.z; lay(lx, lz); }
-        acc += dt; if (acc < .2) return; acc = 0;
         const now = fx.now();
-        for (let i = spots.length - 1; i >= 0; i--) {
-          const P = spots[i]; if (P.end <= now) { spots.splice(i, 1); continue; }
-          for (const f of foes(g, P.x, P.z, P.r)) { if (!f.dots?.some((d) => d.kind === 'poison')) g.fx.spawn(topOf(f), 5, { colors: ['#8fe05a', '#3f7a3a'], speed: 1.5, life: .45 }); f.addDot('poison', dps, s.tick, 1); }
+        if (e.t < s.time && !p.dead) {
+          const d = Math.hypot(p.pos.x - lx, p.pos.z - lz);
+          if (p.swimming || p.mounted || p.boat) gap = true; // (the water washes it off: the band breaks there)
+          else if (d > 2.6) { lx = p.pos.x; lz = p.pos.z; strip.add(lx, lz, now + s.linger, true); gap = false; } // a roll, a leap, a flash elsewhere: a new band begins where she lands
+          else if (d > step) { lx = p.pos.x; lz = p.pos.z; strip.add(lx, lz, now + s.linger, gap); gap = false; }
+        } else strip.done = true;
+        acc += dt; if (acc < .2) return; acc = 0;
+        const P = strip.pts; if (!P.length) return e.t < s.time ? undefined : false;
+        for (const f of g.enemies || []) {
+          if (!alive(f)) continue; const r = s.radius + (f.radius || .5) * .5;
+          if (!P.some((q) => Math.abs(q.x - f.pos.x) < r && Math.abs(q.z - f.pos.z) < r && Math.hypot(q.x - f.pos.x, q.z - f.pos.z) < r)) continue;
+          if (!f.dots?.some((d) => d.kind === 'poison')) g.fx.spawn(topOf(f), 5, { colors: ['#8fe05a', '#3f7a3a'], speed: 1.5, life: .45 });
+          f.addDot('poison', dps, s.tick, 1);
         }
-        if (!spots.length && e.t >= s.time) return false;
       });
     });
   },
@@ -1139,36 +1312,60 @@ export const BOOK_CAST = {
       g.shake(.3); g.flash?.(.1, '#ff6a4a');
     });
   },
-  // Chain Lightning: from her palm to the nearest foe, then on from foe to foe
-  chain(g, p, s, tgt) {
-    return once(.45, () => {
-      const fx = g.skillFx, [x, z] = fwd(p), hand = V3(p.pos.x + x * .6, p.pos.y + 1.2, p.pos.z + z * .6);
-      const first = alive(tgt) && flatDist(tgt.pos, p.pos) < s.range ? tgt : g.nearestEnemy?.(p.pos, s.range);
-      if (!first) { fx.bolt(hand, V3(p.pos.x + x * 6, p.pos.y + .1, p.pos.z + z * 6), { color: '#a8d8ff', width: .07, jag: .4 }); return; }
-      const done = new Set(); let from = hand, cur = first;
-      for (let i = 0; i <= s.jumps && cur; i++) {
-        done.add(cur); const e = cur, a = from, pow = s.power * Math.pow(.85, i);
-        fx.after(i * .07, () => {
-          if (!alive(e)) return;
-          const b = topOf(e); fx.bolt(a, b, { color: '#a8d8ff', width: .08, jag: .35, segs: 7, life: .26 });
-          g.hitEnemy(e, pow, true, p.pos, { magic: true, stun: s.stun, el: 'lightning' }); sfxo('proc_chain', { n: i + 1 });
-          g.fx.spawn(b, 8, { colors: ['#ffffff', '#a8d8ff'], speed: 4, life: .3 });
-        });
-        from = topOf(e); let best = null, bd = s.jumpR;
-        for (const f of g.enemies || []) { if (!alive(f) || done.has(f)) continue; const dd = flatDist(f.pos, e.pos); if (dd < bd) { bd = dd; best = f; } }
-        cur = best;
-      }
-      g.flash?.(.08, '#d8ecff');
+  // Chain Lightning (round 31, Roy: "a trigger"): lightning gathers in her weapon. Its first blow that lands opens a 5 s window, and
+  // that blow and every one after it inside the window sends lightning on from the struck foe to up to five more (chainProc,
+  // called by main.js hitEnemy for her weapon's own blows). Unused, the charge leaves the weapon after s.wait s
+  chain(g, p, s) {
+    return once(.42, () => {
+      const fx = g.skillFx, [x, z] = fwd(p);
+      fx.chainArm = { s, until: fx.now() + s.wait, live: 0 };
+      fx.bolt(V3(p.pos.x + x * .3 + (Math.random() - .5), p.pos.y + 9, p.pos.z + z * .3), V3(p.pos.x + x * .3, p.pos.y + 1.9, p.pos.z + z * .3), { color: '#a8d8ff', width: .09, jag: .5, segs: 9, life: .3 });
+      fx.ring(p.pos, { r0: .3, r1: 2.2, color: '#a8d8ff', life: .35 });
+      g.flash?.(.08, '#d8ecff'); g.floatAt?.(p.pos, { he: 'הנשק טעון בברק', en: 'Weapon charged' }, 'exp', 2.9);
+      const r = p.rig, tip = V3();
+      fx.add(null, 1e9, () => {
+        const A = fx.chainArm; if (!A || A.s !== s) return false;
+        if (fx.now() > A.until) { fx.chainArm = null; if (A.live) g.floatAt?.(p.pos, { he: 'הברק כבה', en: 'Lightning spent' }, 'miss', 2.6); return false; }
+        const W = r?.weaponR || r?.weaponL; if (!W || p.dead) return;
+        if (Math.random() < (A.live ? .9 : .45)) { W.localToWorld(tip.set(0, 0, (W.userData?.tip ?? .85) * Math.random())); g.fx.spawn(tip.clone(), 1, { colors: ['#ffffff', '#a8d8ff', '#6aa8ff'], speed: A.live ? 2.2 : 1.2, gravity: 0, life: .18, size: .07 }); }
+      });
     });
   },
-  // Achilles' Spear: a spear of light hurled straight through a line of foes
+  // Achilles' Spear (round 31, Roy: a double cast): the spear of light flies its 18 m through everything in its way and sticks in
+  // the ground where it ends. While it stands there (s.window s) the skill is ready again, mana-free: the second cast takes her to
+  // it in a flash (fx.recasts.impale, castSkill). The cooldown starts after the second cast, or when the window runs out
   impale(g, p, s, tgt) {
+    const fx = g.skillFx, H = g.hero;
     return once(.44, () => {
       const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
       const sp = lightSpear('#ffe08a', 2.4, .08), start = V3(p.pos.x + dir.x * .6, p.pos.y + 1.5, p.pos.z + dir.z * .6);
-      missile(g.skillFx, start, dir, { speed: s.speed, range: s.range, obj: sp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#ffe08a', '#ffffff'], speed: .3, gravity: 0, life: .3, size: .1 }) },
-        (e, pos) => { g.hitEnemy(e, s.power, true, start, { knock: s.knock, snd: 'spear' }); g.skillFx.ring(pos, { r0: .2, r1: 1.4, color: '#fff2c0', life: .25, flat: false }); g.shake(.12); },
-        (pos) => g.fx.spawn(pos, 10, { colors: ['#ffe08a', '#ffffff'], speed: 3, life: .4 }));
+      missile(fx, start, dir, { speed: s.speed, range: s.range, obj: sp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#ffe08a', '#ffffff'], speed: .3, gravity: 0, life: .3, size: .1 }) },
+        (e, pos) => { g.hitEnemy(e, s.power, true, start, { knock: s.knock, snd: 'spear', ticks: 2 }); fx.ring(pos, { r0: .2, r1: 1.4, color: '#fff2c0', life: .25, flat: false }); g.shake(.12); },
+        (pos) => {
+          const c = V3(pos.x, ground(g, pos.x, pos.z), pos.z), until = fx.now() + s.window;
+          g.fx.spawn(V3(c.x, c.y + .3, c.z), 12, { colors: ['#ffe08a', '#ffffff', '#c8a878'], speed: 3, gravity: 6, life: .45 }); fx.ring(c, { r0: .2, r1: 1.6, color: '#fff2c0', life: .35 });
+          sfxo('hit_spear', { vol: .6 });
+          const mark = stuckSpear(fx, c, dir, s.window);
+          const R = fx.recasts.impale = { ready: true, until, x: c.x, z: c.z, mark };
+          H.cds.impale = 0; g.syncHud?.(true);
+          R.fire = () => {
+            if (p.dead || p.mounted || p.boat) return false;
+            delete fx.recasts.impale; mark.life = 0; H.cds.impale = s.cd;
+            const from = p.pos.clone();
+            fx.ring(from, { r0: 1.6, r1: .2, color: '#ffe08a', life: .3 }); fx.ghost(p.rig, '#ffe08a', .35, .5);
+            g.fx.spawn(V3(from.x, from.y + 1, from.z), 16, { colors: ['#fff2c0', '#ffe08a', '#ffffff'], speed: 3, gravity: -1, life: .5, size: .12, spread: .5 });
+            streak(fx, V3(from.x, from.y + 1, from.z), V3(R.x, ground(g, R.x, R.z) + 1, R.z), '#ffe08a', .12, .3);
+            if (p.skillT >= 0) { p.skillT = -1; p.anim.skill = null; p.skillTick = null; p.skillId = null; }
+            p.pos.set(R.x, ground(g, R.x, R.z), R.z); unstick(g, p);
+            p.facing = Math.atan2(dir.x, dir.z); p.inv = Math.max(p.inv || 0, .4);
+            const q = p.pos.clone();
+            fx.beam(q, .5, '#ffe08a'); fx.ring(q, { r0: .3, r1: 3, color: '#fff2c0', life: .4 }); fx.ring(q, { r0: .2, r1: 1.8, color: '#ffe08a', life: .3 });
+            g.fx.spawn(V3(q.x, q.y + .2, q.z), 18, { colors: ['#e8dcc8', '#ffe08a', '#ffffff'], speed: 3.5, gravity: 4, life: .5, size: .13, spread: .5 });
+            sfxo('spear_recall'); g.shake(.15); g.flash?.(.06, '#fff2c0'); g.syncHud?.(true);
+            return true;
+          };
+          fx.add(null, s.window + 5, (e) => { if (fx.recasts.impale !== R) return false; if (e.t >= s.window) { delete fx.recasts.impale; H.cds.impale = Math.max(H.cds.impale || 0, s.cd); g.syncHud?.(true); return false; } });
+        });
     });
   },
   // Shadow Step: gone in smoke, back behind the foe with a sure critical stab
@@ -1186,7 +1383,7 @@ export const BOOK_CAST = {
       if (gone && !struck && t >= .55) {
         struck = true;
         sweepArc(fx, p, { r: 2.4, arc: 2, color: '#b48cff', edge: '#ffffff', tilt: .5, life: .25, y: 1 });
-        if (alive(e)) sureCrit(g, () => g.hitEnemy(e, s.power, true, p.pos, { stagger: .5, snd: 'dual' }));
+        if (alive(e)) sureCrit(g, () => g.hitEnemy(e, s.power, true, p.pos, { stagger: .5, snd: 'dual', critAdd: 1, ticks: 2 }));
         for (const f of foes(g, p.pos.x, p.pos.z, 2.2)) if (f !== e && inCone(p, f, 2.2, 1)) g.hitEnemy(f, s.power * .5, false, p.pos, { snd: 'dual' });
         g.hitstop(.06);
       }
@@ -1223,24 +1420,32 @@ export const BOOK_CAST = {
       const grp = new THREE.Group(), arcG = geo('cres', () => new THREE.RingGeometry(1.2, 1.9, 20, 1, -PI / 2 - 1.1, 2.2).rotateX(-PI / 2).translate(0, 0, -1.3));
       mesh(arcG, glow('#d8e8ff', .7), grp); const edge = mesh(arcG, glow('#ffffff', .9), grp); edge.scale.set(1.02, 1, .96); edge.position.y = .05;
       missile(g.skillFx, V3(p.pos.x + dir.x * .6, p.pos.y + .9, p.pos.z + dir.z * .6), dir, { speed: s.speed, range: s.range, obj: grp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#d8e8ff', '#ffffff', '#9fb8ff'], speed: .5, gravity: 0, life: .35, size: .1, spread: 2 }) },
-        (e, pos) => { g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, magic: true }); g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#d8e8ff'], speed: 4, life: .35 }); });
+        (e, pos) => { g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, magic: true, ticks: 2 }); g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#d8e8ff'], speed: 4, life: .35 }); });
       sweepArc(g.skillFx, p, { r: 2.6, arc: 2.6, color: '#d8e8ff', edge: '#ffffff', life: .3, y: 1 });
     });
   },
-  // Boreas' Blizzard: a snowstorm round her that bites and slows, then freezes whoever is still inside
+  // Boreas' Blizzard (round 31, Roy: "a snowstorm circling round her at a respectable range"): a wide band of driven snow turns
+  // round her, from about half the radius out to its edge: flakes streaming round on the wind, three tilted bands of gust, a
+  // pale floor of frost under the band; it bites and slows everyone within the radius, then freezes them where they stand
   blizzard(g, p, s) {
     return once(.35, () => {
-      const fx = g.skillFx, grp = new THREE.Group(), a = mesh(ringG(), glow('#e0f4ff', .5), grp), b = mesh(ringG(), glow('#9fd8ff', .35), grp), floor = mesh(discG(), glow('#c8ecff', .18, false), grp);
-      a.rotation.x = b.rotation.x = floor.rotation.x = -PI / 2; a.position.y = .8; b.position.y = 1.6; floor.position.y = .05;
+      const fx = g.skillFx, R = s.radius, grp = new THREE.Group(), flakes = [], gusts = [];
+      const floor = mesh(geo('blizFloor', () => new THREE.RingGeometry(.45, 1, 48, 1).rotateX(-PI / 2)), glow('#d8f0ff', .16, false), grp); floor.position.y = .05;
+      const fm = [glow('#ffffff', .95), glow('#e0f4ff', .8), glow('#bfe8ff', .7)];
+      for (let i = 0; i < 110; i++) { const o = mesh(boxG(), fm[i % 3], grp); const sz = .05 + Math.random() * .06; o.scale.set(sz, sz, sz * (2.5 + Math.random() * 3)); flakes.push({ o, a: Math.random() * PI * 2, r: R * (.5 + Math.random() * .55), y: .2 + Math.random() * 2.8, w: 2.2 + Math.random() * 1.6, ph: Math.random() * 6 }); }
+      for (let i = 0; i < 3; i++) { const m = mesh(geo('blizGust', () => new THREE.RingGeometry(.93, 1, 48, 1, 0, PI * .9)), glow(i % 2 ? '#ffffff' : '#bfe8ff', .4), grp); m.rotation.x = -PI / 2 + (i - 1) * .12; m.position.y = .5 + i * .8; gusts.push({ m, r: R * (.7 + i * .12), w: 1.8 + i * .5 }); }
       let acc = 0;
       fx.add(grp, s.time, (e, k, dt) => {
-        grp.position.copy(p.pos); const f = fadeIO(k, .05, .1);
-        a.scale.setScalar(s.radius * .9); b.scale.setScalar(s.radius * .7); floor.scale.setScalar(s.radius); a.rotation.z = e.t * 3; b.rotation.z = -e.t * 4;
-        a.material.opacity = .5 * f; b.material.opacity = .35 * f; floor.material.opacity = .18 * f;
-        for (let i = 0; i < 4; i++) { const ang = e.t * 4 + Math.random() * PI * 2, r = Math.random() * s.radius; g.fx.spawn(V3(p.pos.x + Math.sin(ang) * r, p.pos.y + .3 + Math.random() * 2.4, p.pos.z + Math.cos(ang) * r), 1, { colors: ['#ffffff', '#e0f4ff', '#bfe8ff'], speed: 1.5, gravity: 1.5, life: .6, size: .1 }); }
-        acc += dt; if (acc >= s.tick) { acc -= s.tick; for (const en of foes(g, p.pos.x, p.pos.z, s.radius)) { g.hitEnemy(en, s.power, false, p.pos, { magic: true, knock: .2, snd: 'magic', el: 'frost' }); if (alive(en)) en.slowBy(s.slow, s.tick + .3); } }
-        if (k > .97 && !e.fin) { e.fin = true; for (const en of foes(g, p.pos.x, p.pos.z, s.radius)) freeze(g, en, s.freeze); sfxo('frost'); }
+        grp.position.copy(p.pos); const f = fadeIO(k, .08, .12), grow = Math.min(1, e.t * 3);
+        floor.scale.setScalar(R * grow); floor.material.opacity = .16 * f;
+        for (const F of flakes) { F.a += F.w * dt * (1 + .4 * Math.sin(e.t * 3 + F.ph)); const r = F.r * (.6 + .4 * grow); F.o.position.set(Math.sin(F.a) * r, F.y + Math.sin(e.t * 2 + F.ph) * .25, Math.cos(F.a) * r); F.o.rotation.y = F.a + PI / 2; }
+        for (const m of fm) m.opacity = m.userData.base * f;
+        for (const G of gusts) { G.m.rotation.z = e.t * G.w; G.m.scale.setScalar(G.r * grow); G.m.material.opacity = .4 * f * (.7 + Math.sin(e.t * 4 + G.r) * .3); }
+        if (Math.random() < .8) { const a = Math.random() * PI * 2, r = R * (.55 + Math.random() * .45); g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .2 + Math.random() * 2.2, p.pos.z + Math.cos(a) * r), 1, { colors: ['#ffffff', '#e0f4ff'], speed: .5, gravity: .8, life: .6, size: .1 }); }
+        acc += dt; if (acc >= s.tick) { acc -= s.tick; for (const en of foes(g, p.pos.x, p.pos.z, R)) { g.hitEnemy(en, s.power, false, p.pos, { magic: true, knock: .2, snd: 'magic', el: 'frost' }); if (alive(en)) en.slowBy(s.slow, s.tick + .3); } }
+        if (k > .97 && !e.fin) { e.fin = true; for (const en of foes(g, p.pos.x, p.pos.z, R)) freeze(g, en, s.freeze); sfxo('frost'); }
       });
+      fx.ring(p.pos, { r0: R * .4, r1: R, color: '#e0f4ff', life: .5 });
       g.flash?.(.06, '#e0f4ff');
     });
   },
@@ -1283,7 +1488,7 @@ export const BOOK_CAST = {
         let any = false;
         for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) {
           any = true; const weak = last && e.hp / (e.maxHp || 1) < s.execute;
-          g.hitEnemy(e, s.power * (last ? 1 : .6) * (weak ? 2 : 1), last, p.pos, { knock: last ? 1.6 : .5, snd: 'twohand' });
+          g.hitEnemy(e, s.power * (last ? 1 : .6) * (weak ? 2 : 1), last, p.pos, { knock: last ? 1.6 : .5, snd: 'twohand', ticks: 2 });
           if (weak) g.fx.spawn(topOf(e), 10, { colors: ['#b080ff', '#ffffff', '#2a0e3a'], speed: 4, life: .5 });
         }
         if (any) { g.shake(last ? .35 : .15); if (last) g.hitstop(.07); }
@@ -1353,23 +1558,10 @@ export const BOOK_CAST = {
         g.fx.spawn(rock.position, 3, { colors: ['#ffd04a', '#ff6a1a', '#3a2a24'], speed: 1, gravity: -2, life: .5, size: .3, spread: .8 });
         if (k >= .9 && !e.boom) {
           e.boom = true; rock.visible = false; fx.explosion(V3(c.x, gy + .8, c.z), s.radius); fx.smash(c, s.radius * 1.4);
-          for (const en of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(en, s.power, true, c, { magic: true, knock: s.knock, el: 'fire', snd: 'crush' }); if (alive(en)) en.addDot('burn', s.burn * lvlMul(g), s.time); }
+          for (const en of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(en, s.power, true, c, { magic: true, knock: s.knock, el: 'fire', snd: 'crush', ticks: 2 }); if (alive(en)) en.addDot('burn', s.burn * lvlMul(g), s.time); }
           g.shake(.6); g.hitstop(.08); g.flash?.(.14, '#ffb050'); sfxo('fire_boom'); sfxo('quake_slam', { vol: .7 });
         }
       });
-    });
-  },
-  // Apollo's Arrows: seven arrows of sunlight, each finds a foe
-  arrows(g, p, s) {
-    return once(.45, () => {
-      const fx = g.skillFx, list = foes(g, p.pos.x, p.pos.z, s.range).sort((a, b) => flatDist(a.pos, p.pos) - flatDist(b.pos, p.pos));
-      fx.ring(V3(p.pos.x, p.pos.y + 1.2, p.pos.z), { r0: .3, r1: 1.6, color: '#ffe066', life: .3, flat: false });
-      for (let i = 0; i < s.count; i++) {
-        const a = p.facing + (i - (s.count - 1) / 2) * .28, dir = V3(Math.sin(a), 0, Math.cos(a)), e = list.length ? list[i % list.length] : null;
-        fx.after(i * .03, () => missile(fx, V3(p.pos.x + dir.x * .6, p.pos.y + 1.3, p.pos.z + dir.z * .6), dir, { speed: 24, range: s.range, obj: lightSpear('#ffe066', 1.1, .05), width: .5, home: e, trail: (q) => { if (Math.random() < .5) g.fx.spawn(q, 1, { colors: ['#ffe066', '#ffffff'], speed: .2, gravity: 0, life: .25, size: .08 }); } },
-          (en, pos) => { g.hitEnemy(en, s.power, false, p.pos, { magic: true, knock: .4 }); fx.ring(pos, { r0: .2, r1: 1, color: '#fff2b0', life: .2, flat: false }); }));
-      }
-      g.flash?.(.06, '#fff2b0');
     });
   },
   // Athena's Spear: a giant spear of light falls on the foe; a shockwave dazzles all around
@@ -1384,22 +1576,36 @@ export const BOOK_CAST = {
         if (fall >= 1 && !e.hit) {
           e.hit = true; const hit = new Set();
           fx.smash(c, s.wave * .7); fx.ring(c, { r0: .5, r1: s.wave, color: '#fff2c0', life: .6 }); fx.ring(c, { r0: .3, r1: s.wave * .6, color: '#ffffff', life: .45 }); fx.beam(c, .8, '#ffe8a0');
-          for (const en of foes(g, c.x, c.z, s.radius)) { hit.add(en); g.hitEnemy(en, s.power, true, c, { magic: true, knock: 2, snd: 'crush' }); if (alive(en)) en.slowBy(s.slow, s.time); }
+          for (const en of foes(g, c.x, c.z, s.radius)) { hit.add(en); g.hitEnemy(en, s.power, true, c, { magic: true, knock: 2, snd: 'crush', ticks: 2 }); if (alive(en)) en.slowBy(s.slow, s.time); }
           fx.shock(c, s.wave, .45, (en) => { if (hit.has(en)) return; hit.add(en); g.hitEnemy(en, s.wavePower, true, c, { magic: true, knock: 1.5 }); if (alive(en)) en.slowBy(s.slow, s.time); });
           g.shake(.7); g.hitstop(.1); g.flash?.(.22, '#fff6d8'); sfxo('oath_smash', { vol: .8 });
         }
       });
     });
   },
-  // Hera's Blessing: stronger, tougher and healing for a while
+  // Hera's Blessing (round 31, Roy: an ultimate now): the queen of the gods comes down to her. A column of turquoise and gold
+  // light falls on her, the peacock's tail opens behind her, a crown of light settles over her head, and for s.time s her blows
+  // land 80% harder and every blow she takes is halved (Hero.temp.ward, Player.damage)
   hera(g, p, s) {
-    return once(.5, () => {
+    const fx = g.skillFx; let done = false;
+    p.inv = Math.max(p.inv || 0, s.dur + .2);
+    fx.glyphs?.(p, s.dur + .4); fx.ring(p.pos, { r0: .4, r1: 6, color: '#5ad8c8', life: 1, opacity: .6 });
+    g.flash?.(.1, '#2a6a64');
+    return (dt, t) => {
+      if (Math.random() < .6 && !done) g.fx.spawn(V3(p.pos.x + (Math.random() - .5) * 3, p.pos.y + 3 + Math.random() * 2, p.pos.z + (Math.random() - .5) * 3), 1, { colors: ['#5ad8c8', '#ffd24a', '#ffffff'], speed: .3, gravity: 3, life: .6, size: .12 });
+      if (done || t < .5) return; done = true;
       const H = g.hero;
-      bless(g, 'hera', { guard: s.guard, power: powerOf(g, s.boost), hpRegen: s.regen * H.maxHp }, s.time, '#5ad8c8', '+25%');
-      peacock(g.skillFx, p, 2.2); g.skillFx.ring(p.pos, { r0: .4, r1: 3.6, color: '#5ad8c8', life: .5 }); g.skillFx.pillar?.(p, 1.2);
-      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.4, p.pos.z), 26, { colors: ['#5ad8c8', '#ffd24a', '#2a5ad8', '#ffffff'], speed: 4, gravity: -1, life: .9, size: .12, spread: 1 });
-      g.flash?.(.1, '#a8f0e8');
-    });
+      bless(g, 'hera', { power: powerOf(g, s.boost), ward: s.ward }, s.time, '#5ad8c8', '+80%');
+      peacock(fx, p, 3.4, 1.6);
+      fx.beam(p.pos.clone(), 1.1, '#5ad8c8'); fx.pillar?.(p, 1.6);
+      fx.ring(p.pos, { r0: .5, r1: 10, color: '#5ad8c8', life: .8 }); fx.ring(p.pos, { r0: .4, r1: 7, color: '#ffd24a', life: .6 }); fx.ring(p.pos, { r0: 9, r1: 11, color: '#ffffff', life: 1, opacity: .5 });
+      crown(fx, p, s.time);
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.4, p.pos.z), 50, { colors: ['#5ad8c8', '#ffd24a', '#2a5ad8', '#ffffff'], speed: 7, gravity: -1, life: 1.1, size: .14, spread: 1.2 });
+      g.flash?.(.25, '#c8fff4'); g.shake(.5); g.hitstop(.08);
+      const until = fx.now() + s.time;
+      motes(fx, p, ['#5ad8c8', '#ffd24a', '#ffffff'], () => fx.now() < until && !p.dead, .3);
+      void H;
+    };
   },
   // Chimera's Breath: a stream of fire she can walk and aim while it pours
   chimaera(g, p, s) {
@@ -1421,7 +1627,7 @@ export const BOOK_CAST = {
       sweepArc(fx, p, { r: s.radius + .4, arc: s.arc, color: '#9fc8ff', edge: '#ffffff', life: .55, y: 1, inner: .25, flip: true });
       const hit = new Set();
       for (let k = 0; k < 5; k++) fx.after(k * .055, () => {
-        for (const e of foes(g, p.pos.x, p.pos.z, s.radius + .6)) if (!hit.has(e) && inCone(p, e, s.radius + .6, s.arc / 2, f0)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: .6, magic: true }); }
+        for (const e of foes(g, p.pos.x, p.pos.z, s.radius + .6)) if (!hit.has(e) && inCone(p, e, s.radius + .6, s.arc / 2, f0)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: .6, magic: true, ticks: 2 }); }
         if (k === 4 && hit.size) { g.shake(.45); g.hitstop(.08); }
       });
       g.flash?.(.08, '#d8e8ff');
@@ -1452,15 +1658,32 @@ export const BOOK_CAST = {
       }
     };
   },
-  // Eye of the Storm: a tornado runs ahead, dragging foes in and battering them
-  storm(g, p, s, tgt) {
-    return once(.45, () => {
-      const P = aimAt(g, p, tgt, s.aim, s.range), d = Math.hypot(P.x - p.pos.x, P.z - p.pos.z) || 1, dir = V3((P.x - p.pos.x) / d, 0, (P.z - p.pos.z) / d);
-      let acc = 0, snd = 0;
-      twister(g.skillFx, V3(p.pos.x + dir.x * 1.5, p.pos.y, p.pos.z + dir.z * 1.5), dir, s.range, s.time, (pos, dt) => {
-        for (const e of foes(g, pos.x, pos.z, s.pull)) { if (e.T?.boss || e.T?.heavy) continue; const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1; if (dd > .6) e.moveBy(dx / dd * 5 * dt, dz / dd * 5 * dt); }
-        acc += dt; if (acc >= s.tick) { acc -= s.tick; for (const e of foes(g, pos.x, pos.z, s.core)) g.hitEnemy(e, s.power, false, pos, { magic: true, knock: .1, snd: 'magic' }); if (++snd % 2) sfxo('whirl_spin', { vol: .7 }); }
-      });
+  // Eye of the Storm (round 31, Roy): one great vertical swing, and where the blade comes down three tornadoes spin out of it.
+  // For s.time s they wander from side to side at random (each picks a new sideways drift every moment, a slow walk ahead under
+  // it), batter whoever they catch and drag the light ones in a little
+  storm(g, p, s) {
+    return once(.55, () => {
+      const fx = g.skillFx, f0 = p.facing, [x, z] = fwd(p), c = V3(p.pos.x + x * 1.8, 0, p.pos.z + z * 1.8); c.y = ground(g, c.x, c.z);
+      fx.ring(c, { r0: .3, r1: 3.2, color: '#c8f0f0', life: .4 }); fx.ring(c, { r0: .2, r1: 2, color: '#ffffff', life: .3 });
+      g.fx.spawn(V3(c.x, c.y + .3, c.z), 18, { colors: ['#ffffff', '#c8f0f0', '#a89874'], speed: 6, gravity: 5, life: .55, size: .14, spread: .8 });
+      g.shake(.3); g.hitstop(.05); g.flash?.(.06, '#e8ffff');
+      for (let i = 0; i < s.count; i++) {
+        const side = i - (s.count - 1) / 2, hitAt = new Map();
+        let lat = side * 3, want = side * 3 + (Math.random() - .5) * 4, next = .2 + Math.random() * .3, along = 0, snd = 0;
+        funnel(fx, V3(c.x + z * side * .8, c.y, c.z - x * side * .8), s.time, (pos, dt, T) => {
+          if ((next -= dt) <= 0) { next = .35 + Math.random() * .5; want = (Math.random() < .5 ? -1 : 1) * (1.5 + Math.random() * 3.5); } // a new gust: off to one side or the other
+          lat += (want - lat) * Math.min(1, dt * 2.2); along += s.speed * dt * (.5 + .5 * Math.sin(T * 2 + i));
+          const sx = Math.cos(f0), sz = -Math.sin(f0); // her right hand (sideways to her line)
+          const nx = c.x + x * along + sx * lat, nz = c.z + z * along + sz * lat;
+          pos.x += (nx - pos.x) * Math.min(1, dt * 6); pos.z += (nz - pos.z) * Math.min(1, dt * 6);
+          for (const e of foes(g, pos.x, pos.z, s.core * 1.6)) {
+            const dx = pos.x - e.pos.x, dz = pos.z - e.pos.z, dd = Math.hypot(dx, dz) || 1;
+            if (!e.T?.boss && !e.T?.heavy && dd > .5) e.moveBy?.(dx / dd * s.pull * dt, dz / dd * s.pull * dt);
+            if (dd < s.core + (e.radius || .5) && g.time >= (hitAt.get(e) ?? 0)) { hitAt.set(e, g.time + s.tick); g.hitEnemy(e, s.power, false, pos, { magic: true, knock: .15, snd: 'magic' }); if (++snd % 3 === 1) sfxo('whirl_spin', { vol: .55 }); }
+          }
+        });
+      }
+      sfxo('storm_howl');
     });
   },
   // Heads of the Hydra: nine serpent heads of light lunge at the foes around her
@@ -1476,14 +1699,13 @@ export const BOOK_CAST = {
       }
     };
   },
-  // Kronos' Stillness: time stops for every foe around her
+  // Kronos' Stillness: time stops for every foe around her (round 31, Roy: they no longer take extra damage while it stands still)
   kronos(g, p, s) {
     return once(.5, () => {
-      const fx = g.skillFx, until = fx.now() + s.time;
+      const fx = g.skillFx;
       clock(fx, p.pos.clone(), 5, s.time * .6); fx.glyphs?.(p, 1.6);
       fx.ring(p.pos, { r0: 1, r1: s.radius, color: '#e8d8a0', life: .8 });
       for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) {
-        e.marked = Math.max(e.marked || 0, until); // takes more damage while time stands still (Enemy.damage)
         if (e.T?.boss) { e.slowBy(.7, s.time); continue; }
         e.stunT = Math.max(e.stunT || 0, s.time); e.state = 'chase';
         g.fx.spawn(topOf(e), 8, { colors: ['#e8d8a0', '#ffffff'], speed: 0, gravity: 0, life: s.time * .5, size: .1, spread: 1.4 });
@@ -1491,19 +1713,20 @@ export const BOOK_CAST = {
       g.flash?.(.25, '#c8c0a8'); g.shake(.15);
     });
   },
-  // Rise of the Phoenix: wings of fire, a burst of healing, a ring of fire
+  // Rise of the Phoenix (round 31, Roy): a revive she readies in advance. The cast only readies it (wings flare, then a faint
+  // ember glow stays round her); the first blow that would kill her while it is ready is undone at once (cheatDeath, below,
+  // called by Player.damage): she rises with s.heal of her health, s.safe s untouchable, a ring of fire round her, and 30% more
+  // power that melts away over s.fade s. The 30 minute cooldown runs from the cast; readied, it waits as long as it takes
   phoenix(g, p, s) {
-    const fx = g.skillFx; let healed = false;
-    p.inv = Math.max(p.inv || 0, s.safe); wings(fx, p, s.dur + 1.2);
-    return (dt, t) => {
-      if (healed || t < .5) return; healed = true;
-      const H = g.hero, part = Math.round(H.maxHp * s.heal / 3);
-      for (let i = 0; i < 3; i++) fx.after(i * .15, () => { if (p.dead) return; p.hp += part; g.floatAt?.(p.pos, part, 'heal', 2.4); g.syncHud?.(); });
-      fx.pillar?.(p, 1); fx.ring(p.pos, { r0: .5, r1: s.radius, color: '#ff8a2a', life: .55 }); fx.ring(p.pos, { r0: .3, r1: s.radius * .7, color: '#ffd04a', life: .45 });
-      for (let i = 0; i < 24; i++) { const a = i / 24 * PI * 2, r = s.radius * (.4 + Math.random() * .6); g.fx.spawn(V3(p.pos.x + Math.sin(a) * r, p.pos.y + .2, p.pos.z + Math.cos(a) * r), 2, { colors: ['#ffd04a', '#ff6a1a', '#ffffff'], speed: 2, gravity: -5, life: .8, size: .16 }); }
-      for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) { g.hitEnemy(e, s.power, true, p.pos, { magic: true, el: 'fire', knock: 1.4 }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
-      g.shake(.4); g.flash?.(.18, '#ffb050');
-    };
+    const fx = g.skillFx;
+    return once(.5, () => {
+      fx.phoenixArm = { s };
+      wings(fx, p, 1.4); fx.pillar?.(p, .8);
+      fx.ring(p.pos, { r0: .4, r1: 3, color: '#ff8a2a', life: .5 }); fx.ring(p.pos, { r0: 2.6, r1: .3, color: '#ffd04a', life: .45 });
+      g.fx.spawn(V3(p.pos.x, p.pos.y + 1.2, p.pos.z), 24, { colors: ['#ffd04a', '#ff6a1a', '#ffffff'], speed: 3, gravity: -2, life: .7, size: .12, spread: .8 });
+      g.flash?.(.1, '#ffb050'); g.floatAt?.(p.pos, { he: 'הפניקס מוכנה', en: 'Phoenix ready' }, 'exp', 2.9);
+      motes(fx, p, ['#ffd04a', '#ff8a2a', '#ff5a1a'], () => fx.phoenixArm?.s === s && !p.dead, .12);
+    });
   },
   // Fall of the Colossus: a towering leap at the foe and a crushing landing
   colossus(g, p, s, tgt) {
@@ -1619,25 +1842,68 @@ export const BOOK_CAST = {
   },
 };
 
+// Chain Lightning's trigger (round 31): main.js hitEnemy calls this for every blow of her weapon that lands. The first one while
+// the weapon is charged opens the 5 s window; that blow and every one inside the window sends lightning on from the struck foe
+export function chainProc(g, e) {
+  const fx = g.skillFx, A = fx?.chainArm; if (!A) return;
+  const now = fx.now(), s = A.s;
+  if (now > A.until) { fx.chainArm = null; return; }
+  if (!A.live) { A.live = now; A.until = now + s.window; g.floatAt?.(g.player.pos, { he: 'שרשרת ברקים!', en: 'Chain lightning!' }, 'exp', 2.9); }
+  const done = new Set([e]); let cur = e;
+  g.fx.spawn(topOf(e), 6, { colors: ['#ffffff', '#a8d8ff'], speed: 3, life: .25 });
+  for (let i = 0; i < s.jumps; i++) {
+    let best = null, bd = s.jumpR;
+    for (const f of g.enemies || []) { if (!alive(f) || done.has(f) || f.noAim) continue; const d = flatDist(f.pos, cur.pos); if (d < bd) { bd = d; best = f; } }
+    if (!best) break;
+    done.add(best);
+    const a = topOf(cur), tgt = best, src = cur.pos.clone(), pow = s.power * Math.pow(.85, i), n = i + 1;
+    fx.after(i * .07, () => {
+      fx.bolt(a, topOf(tgt), { color: '#a8d8ff', width: .08, jag: .35, segs: 7, life: .26 });
+      if (!alive(tgt)) return;
+      g.hitEnemy(tgt, pow, false, src, { magic: true, stun: s.stun, el: 'lightning', snd: 'magic' }); sfxo('proc_chain', { n });
+      g.fx.spawn(topOf(tgt), 8, { colors: ['#ffffff', '#a8d8ff'], speed: 4, life: .3 });
+    });
+    cur = best;
+  }
+  if (done.size === 1) sfxo('proc_chain', { n: 1, vol: .5 });
+}
+// Rise of the Phoenix (round 31): Player.damage asks this at the blow that would kill her. Readied: the death is undone, true
+export function cheatDeath(g) {
+  const fx = g.skillFx, A = fx?.phoenixArm, p = g.player, H = g.hero; if (!A || !p || !H) return false;
+  fx.phoenixArm = null; const s = A.s;
+  p.dead = false; p.hp = Math.max(1, H.maxHp * s.heal); p.inv = Math.max(p.inv || 0, s.safe);
+  const c = p.pos.clone();
+  wings(fx, p, 2.6); fx.pillar?.(p, 1.4); fx.beam(c, .9, '#ff8a2a'); fireRing(fx, c, s.radius, .7);
+  fx.ring(c, { r0: .5, r1: s.radius, color: '#ff8a2a', life: .6 }); fx.ring(c, { r0: .3, r1: s.radius * .7, color: '#ffd04a', life: .5 });
+  g.fx.spawn(V3(c.x, c.y + 1, c.z), 60, { colors: ['#fff2b0', '#ffd04a', '#ff6a1a', '#ffffff', '#3a2a24'], speed: 8, gravity: -1, life: 1, size: .16, spread: 1 });
+  for (const e of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(e, s.power, true, c, { magic: true, el: 'fire', knock: 1.6 }); if (alive(e)) e.addDot('burn', s.burn * lvlMul(g), s.time); }
+  bless(g, 'phoenix', { power: powerOf(g, s.boost) }, s.fade, '#ff8a2a', null, true);
+  g.floatAt?.(p.pos, { he: 'קמה מהאפר! +30%', en: 'Risen from the ashes! +30%' }, 'exp', 3);
+  g.flash?.(.3, '#ffb050'); g.shake(.6); g.hitstop?.(.12);
+  sfxo('fire_boom'); sfxo('rise_cry', { vol: .8 }); sfxo('heal_bloom');
+  g.syncHud?.(true);
+  return true;
+}
+
 // phase sounds: [t (0..1 of the cast), sfx name, opts] (see PHASE_SND in skills.js)
 const each = (n, at, name) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1 }]);
 export const BOOK_SND = {
   charge: () => [[0, 'dash_start', { vol: .8 }], [.12, 'aegis_rush', { vol: .6 }]],
   bound: () => [[0, 'dash_start', { vol: .6 }], [.08, 'dash_zip', { vol: .8 }], [.74, 'dash_stop', { vol: .7 }]],
   veil: () => [[0, 'fog_gather', { vol: .7 }], [.28, 'ward_drain', { vol: .6 }], [.3, 'fog_burst', { vol: .5 }]],
-  ember: () => [[0, 'fire_conjure', { vol: .7 }], [.38, 'fire_launch'], [.42, 'fire']],
+  bluearc: () => [[0, 'charge_start', { vol: .5 }], [.38, 'heavy_swing'], [.4, 'bluearc_flare']],
   pierce: () => [[0, 'dash_start'], [.3, 'spear_thrust'], [.34, 'wh_spear', { vol: 1.2 }]],
   fangs: () => [[.22, 'dual_swing'], [.52, 'dual_swing'], [.56, 'proc_poison']],
   cleave: () => [[0, 'charge_start', { vol: .6 }], [.4, 'heavy_swing'], [.45, 'wh_twohand', { step: 2 }]],
   stoneskin: () => [[0, 'rumble', { vol: .6 }], [.38, 'petrify', { vol: .8 }]],
   zephyr: () => [[0, 'whirl_start'], [.42, 'dash_zip'], [.45, 'wave_rise', { vol: .5 }]],
-  frost: () => [[0, 'gaze_charge', { vol: .6 }], [.4, 'frost'], [.46, 'proc_chill']],
-  riposte: () => [[0, 'aegis_brace'], [.06, 'block_shield', { vol: .7 }], [.48, 'parry'], [.5, 'swing3']],
+  shuttle: () => [[0, 'dash_start', { vol: .7 }], [.1, 'shuttle_out'], [.5, 'shuttle_back']],
+  riposte: () => [[0, 'aegis_brace'], [.06, 'block_shield', { vol: .5 }]],
   leap: () => [[0, 'oath_crouch', { vol: .7 }], [.08, 'oath_launch', { vol: .7 }], [.46, 'quake_slam']],
   venom: () => [[0, 'fire_conjure', { vol: .5 }], [.43, 'proj_throw']],
   warcry: () => [[0, 'rise_cry'], [.3, 'charge_full'], [.33, 'quake_wave', { vol: .6 }]],
   venomtrail: () => [[0, 'fire_conjure', { vol: .45 }], [.28, 'venom_splash'], [.32, 'proc_poison']],
-  chain: () => [[0, 'thunder_call', { vol: .6 }], [.44, 'lightning'], [.46, 'thunder_bolt', { vol: .7 }]],
+  chain: () => [[0, 'thunder_call', { vol: .6 }], [.4, 'thunder_bolt', { vol: .7 }], [.44, 'proc_chain', { n: 2 }]],
   impale: () => [[0, 'charge_start', { vol: .6 }], [.42, 'proj_throw'], [.44, 'wh_spear']],
   blink: () => [[0, 'fog_gather', { vol: .6 }], [.28, 'fog_burst'], [.31, 'dash_zip'], [.54, 'flurry_stab']],
   earthsplit: () => [[0, 'quake_lift'], [.55, 'quake_slam'], [.57, 'crack'], [.6, 'rumble']],
@@ -1651,16 +1917,15 @@ export const BOOK_SND = {
   iceprison: () => [[0, 'fate_spin'], [.48, 'frost'], [.5, 'petrify']],
   thousand: () => [[0, 'flurry_start']],
   meteor: () => [[0, 'fire_conjure'], [.4, 'thunder_call', { vol: .5 }]],
-  arrows: () => [[0, 'prophecy_call', { vol: .5 }], ...each(4, (i) => .44 + i * .02, 'proj_bow')],
   athena: () => [[0, 'zeus_rise', { vol: .6 }], [.4, 'oath_beam']],
-  hera: () => [[0, 'heal_call'], [.45, 'prophecy_reveal'], [.5, 'heal_bloom']],
+  hera: () => [[0, 'zeus_rise', { vol: .6 }], [.1, 'heal_call'], [.45, 'prophecy_reveal'], [.5, 'oath_beam', { vol: .7 }], [.52, 'heal_bloom'], [.55, 'charge_full']],
   chimaera: () => [[0, 'fire_conjure'], ...each(6, (i) => .12 + i * .13, 'fire')],
   titanedge: () => [[0, 'charge_full'], [.42, 'heavy_swing'], [.45, 'oath_wave', { vol: .7 }]],
   myrmidons: () => [[0, 'aegis_brace'], [.1, 'aegis_rush'], [.3, 'dash_zip'], [.82, 'spear_thrust'], [.84, 'charge_slam']],
-  storm: () => [[0, 'wave_rise'], [.42, 'whirl_start']],
+  storm: () => [[0, 'quake_lift', { vol: .7 }], [.5, 'heavy_swing'], [.55, 'quake_slam', { vol: .6 }], [.57, 'whirl_start']],
   hydra: () => [[0, 'boss_hiss', { vol: .5 }]],
   kronos: () => [[0, 'prophecy_call'], [.48, 'bell'], [.5, 'glyph']],
-  phoenix: () => [[0, 'fire_conjure'], [.2, 'heal_call'], [.5, 'fire_boom'], [.52, 'rise_cry', { vol: .7 }]],
+  phoenix: () => [[0, 'fire_conjure'], [.2, 'heal_call'], [.5, 'fire_launch', { vol: .7 }]],
   colossus: () => [[0, 'oath_crouch'], [.12, 'oath_launch'], [.68, 'oath_fall'], [.78, 'oath_smash'], [.8, 'quake_wave']],
   // round 30: the three new ultimates (their own sounds in audio.js: inferno_*, gaia_*, void_*)
   inferno: () => [[0, 'inferno_rise'], [.08, 'zeus_rise', { vol: .5 }], [.2, 'fire_conjure']],
@@ -1696,10 +1961,11 @@ export const BOOK_DRAW = {
     d.disk(18, 6, 2.4, shade(c, .7)); d.poly([[16, 9], [20, 9], [22, 21], [16, 21]], shade(c, .6)); d.p(7, 6, '#1a1a2a'); d.p(9, 6, '#1a1a2a');
     for (const [x, y] of [[2, 4], [4, 13], [21, 3], [22, 12]]) d.p(x, y, '#ffffff');
   },
-  ember(d, c) { // a palm throwing a fan of embers
-    d.disk(6, 18, 3.2, '#e8b890'); d.rect(3, 19, 4, 4, '#d8a880'); d.p(5, 16, '#f8d8b8');
-    for (const [x, y, r, k] of [[11, 13, 2.4, 1], [15, 9, 2.8, 1.1], [18, 15, 2.2, .9], [19, 5, 1.8, 1.2], [21, 11, 1.6, 1.3], [13, 19, 1.4, .8]]) { d.disk(x, y, r, shade(c, k)); d.disk(x - .4, y - .4, r * .5, '#ffe08a'); }
-    d.p(15, 8, '#ffffff'); d.p(19, 4, '#ffffff');
+  bluearc(d, c) { // a blade sweeping half a circle of blue fire
+    for (let a = PI * .95; a <= PI * 2.05; a += .05) d.disk(12 + Math.cos(a) * 9.5, 16 + Math.sin(a) * 9.5, 1.5, shade(c, .55));
+    d.ring(12, 16, 9.2, c, PI * .95, PI * 2.05, 2); d.ring(12, 16, 7.4, '#ffffff', PI * 1.2, PI * 1.8, 1);
+    for (const [x, y, h] of [[3.5, 13, 5], [7, 8.5, 6], [12, 7, 6.5], [17, 8.5, 6], [20.5, 13, 5]]) flame(d, x, y, h, '#2a6aff', '#bfe8ff');
+    d.line(9, 23, 17, 13, '#d8dce4', 2); d.line(8, 21, 11, 24, '#a87a3a', 2); d.p(18, 12, '#ffffff');
   },
   pierce(d, c) { // a spear thrust to the right with speed lines
     for (const [y, x0, x1] of [[8, 1, 7], [12, 2, 8], [16, 1, 6]]) d.line(x0, y, x1, y, shade(c, .8));
@@ -1725,7 +1991,12 @@ export const BOOK_DRAW = {
     for (const [y, x0, x1] of [[6, 2, 9], [11, 15, 22], [16, 2, 10], [21, 14, 21]]) d.line(x0, y, x1, y, shade(c, 1.3));
     d.poly([[16, 4], [20, 2], [21, 5], [18, 7]], '#6ab04a'); d.line(16, 4, 21, 3, '#a8d060');
   },
-  frost(d, c) { snowflake(d, 12, 12, 9, c); d.ring(12, 12, 10, shade(c, .6), 0, PI * 2, 1); }, // a snowflake
+  shuttle(d, c) { // a golden weaver's shuttle flashing out and back along the line of a cut
+    d.line(1, 18, 23, 6, shade(c, .5), 3); d.line(1, 18, 23, 6, c, 1); d.line(3, 17, 21, 7, '#ffffff');
+    d.poly([[23, 6], [18, 5.5], [20.5, 9.5]], '#ffffff'); d.poly([[1, 18], [6, 18.5], [3.5, 14.5]], '#ffffff');
+    d.poly([[6, 15.5], [11, 11], [18, 8], [13, 13.2]], '#8a5428'); d.poly([[8, 14.2], [11.5, 11.6], [15.5, 9.6], [12.5, 12.6]], '#c8884a'); d.p(12, 12, '#3a1e0c');
+    for (const [x, y] of [[5, 6], [9, 3], [17, 19], [20, 15]]) d.p(x, y, shade(c, 1.3));
+  },
   riposte(d, c) { // a round shield, a blade crossing behind it, a spark
     d.line(4, 4, 20, 20, '#d8dce4', 2); d.p(3, 3, '#ffffff'); d.line(17, 21, 21, 17, '#a87a3a', 2);
     roundShield(d, 11, 12, 7, '#c89a4a');
@@ -1816,10 +2087,6 @@ export const BOOK_DRAW = {
     d.poly([[21, 2], [15, 9], [11, 13], [14, 15], [18, 11], [23, 4]], '#ff4a1a'); d.poly([[20, 4], [15, 10], [13, 12], [17, 10]], '#ffd04a');
     d.disk(9, 15, 5, '#5a2a1a'); d.disk(9, 15, 3.8, '#8a4a2a'); d.p(8, 13, '#c87a4a'); d.ring(9, 15, 5, c, PI * 1.6, PI * 2.4, 1);
     d.rect(1, 21, 22, 2, '#3a2a20');
-  },
-  arrows(d, c) { // golden arrows fanning out of a sun
-    d.disk(6, 18, 4, c); d.disk(5, 17, 2, '#ffffff');
-    for (const [x, y] of [[20, 4], [22, 11], [14, 2], [21, 18]]) { d.line(6, 18, x, y, shade(c, .7)); spearPx(d, 6 + (x - 6) * .55, 18 + (y - 18) * .55, x, y, c, '#ffffff'); }
   },
   athena(d, c) { // a giant spear of light driven into the ground
     d.rect(10, 1, 4, 18, shade(c, .5)); d.rect(11, 1, 2, 18, c); d.poly([[8, 15], [16, 15], [12, 22]], '#ffffff'); d.line(12, 1, 12, 15, '#ffffff');

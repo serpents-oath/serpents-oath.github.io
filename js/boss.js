@@ -476,7 +476,7 @@ export class Boss extends Enemy {
   hurtAll(test, mul, o = {}) {
     const g = this.g;
     for (const v of [g.player, ...g.allies]) {
-      if (!v || v.dead || !test(v)) continue;
+      if (!v || v.dead || !test(v) || (v === g.player && g.playerVeiled)) continue; // (round 31: Hades' Veil, they can't see her)
       const hid = g.playerHidden;
       if (v === g.player && hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .5) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); continue; }
       v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy });
