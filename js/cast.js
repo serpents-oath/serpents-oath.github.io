@@ -2,7 +2,7 @@
 // Every humanoid comes from humanoid() in models.js, so it animates with animateRig and takes finish() outlines.
 // Extra rig fields: r.holds (hands kept on a held prop), r.snakes (Medusa), r.tick (per-rig idle life), r.lean.
 import * as THREE from './three.module.min.js';
-import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap } from './models.js';
+import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap, refineRig, setFace, hangChain } from './models.js';
 import { addOutline } from './render.js';
 import * as PG from './pxgods.js'; // the gods' and heroes' own parts as pixel art (round 16)
 import { PXART, ramp, rivet, kitMat, paFolds, paHem, paStitch, paBand, paLeather, paMetal, paHair, paCurl, paBeard, paWood, paLaces } from './pxart.js';
@@ -193,6 +193,34 @@ const kx = (kind, col, o, d) => PXART ? { ...o, material: kt(kind, col, d) } : o
 const dens = (r) => ((r.root && r.root.scale.x) || 1) > 1.4 ? 2 : 1; // a big rig (a cyclops, a titan): double texel density
 const turn = (m) => { if (PXART) m.rotation.y = PI; return m; }; // a cylinder's texture front (u .5) to the front
 
+// round 33 stage 2: a length j of n of a hanging piece (a cape, a fall of cloth or hair): a unit box whose texture rows are
+// that length's share, so the folds and the hem run on unbroken down the whole piece
+const segBoxes = new Map();
+function segBox(j, n) {
+  const k = j + '/' + n; if (segBoxes.has(k)) return segBoxes.get(k);
+  const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (j + 1) / n + uv.getY(i) / n);
+  segBoxes.set(k, g); return g;
+}
+const segCyls = new Map();
+function segCyl(rt, rb, h, seg, j, n) { // the same for a tapered cylinder (a fall of hair)
+  const k = [rt, rb, h, seg, j, n].join(); if (segCyls.has(k)) return segCyls.get(k);
+  const g = new THREE.CylinderGeometry(rt, rb, h, seg), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (j + 1) / n + uv.getY(i) / n);
+  segCyls.set(k, g); return g;
+}
+// a hanging piece in n hinged lengths from pivot p (each length a box w x len/n x d, hanging down its pivot's -y), moved by
+// the rope physics (models.js hangChain); returns the pivots (the last one carries the hem)
+function hangBoxes(r, p, col, kind, len, w, d, n, o = {}) {
+  const L = len / n, segs = [p]; let par = p;
+  for (let j = 0; j < n; j++) {
+    const m = box(par, w, L + (j < n - 1 ? .006 : 0), d, col, 0, -L / 2, 0, kx(kind, col)); if (n > 1) m.geometry = segBox(j, n);
+    if (o.lining) { const ln = box(par, w * .94, L - (j === n - 1 ? .04 : -.004), .02, o.lining, 0, -L / 2 + (j === n - 1 ? .02 : 0), .035, o.liningOpts || { noShadow: true }); if (n > 1 && PXART) ln.geometry = segBox(j, n); }
+    if (j < n - 1) { par = pivot(par, 0, -L, 0); segs.push(par); }
+  }
+  if (n > 1) hangChain(r, segs, { frame: o.frame || p, end: [0, -L, 0], k: o.k ?? 55, damp: o.damp ?? 5, air: o.air ?? .45, rad: .03, sec: 0, lo: -.12, hi: 1.25, side: .35, first: o.first ?? 'max' });
+  p.userData.segs = segs; p.userData.end = par; p.userData.segLen = L;
+  return segs;
+}
+
 // hair, beards, clothes
 function hairCap(r, col, o = {}) {
   const cap = ball(r.head, .215, col, 0, o.y ?? .29, -.05, 1, kx('hair', col)); cap.scale.set(1.03, o.h ?? .8, 1.05);
@@ -205,6 +233,7 @@ function hairCap(r, col, o = {}) {
       m.quaternion.setFromUnitVectors(_Y, _u.set(tx - bx, ty - by, tz - bz).normalize()); m.scale.z = .55;
     }
   } else if (o.fringe) box(r.head, .3, .06, .06, col, 0, .35, .15, kx('locks', col)).rotation.x = -.35;
+  if (o.locks === 'part' || o.fringe || o.side) for (const sx of [-1, 1]) ball(r.head, .075, col, sx * .17, .15, -.06, 1, kx('hair', col)).scale.set(.9, 1.2, 1); // round 33: soft volume behind the ears, as V's hair has
   return cap;
 }
 const FRINGE = { // [base x, y on the cap, tip x, y, width] for a cap at y .29, .172 tall (the rest scale to it)
@@ -213,13 +242,31 @@ const FRINGE = { // [base x, y on the cap, tip x, y, width] for a cap at y .29, 
   short: [[-.14, .355, -.165, .3, .035], [-.08, .372, -.09, .325, .04], [-.02, .38, -.015, .335, .04], [.04, .378, .055, .33, .04], [.1, .366, .12, .318, .038], [.155, .345, .175, .292, .032]],
 };
 function longHair(r, col, len = .55, w = 1, o = {}) {
-  const b = tcyl(r.head, .18 * w, .2 * w, len, col, 0, .22 - len / 2, -.12, 8, kx('locks', col)); b.scale.z = .6;
+  const b = hairFall(r, col, len, w, .2, .18, -.12);
   if (o.front !== false) for (const sx of [-1, 1]) { const s = tcyl(r.head, .06, .075, len * .62, col, sx * .17, .2 - len * .28, .02, 6, kx('locks', col)); s.rotation.z = sx * .1; }
   return b;
 }
+// round 33 stage 2: a fall of hair down the back, from the crown (y0 on the head) to len below it: the part over the skull
+// stays put, the rest hangs in hinged lengths from the nape that the rope physics swings (models.js hangChain); top / bot:
+// its half width at the crown and at the ends, z its line behind the head. Returns the crown piece (move it, and the
+// fall moves with it: the hanging lengths are its children)
+function hairFall(r, col, len, w, bot, top, z, y0 = .22) {
+  const cut = Math.min(len * .5, y0 + .02), tw = (k) => (top + (bot - top) * k) * w; // the skull's share (to just below the nape)
+  const cr = pivot(r.head, 0, 0, 0), c = tcyl(cr, tw(cut / len), tw(0), cut, col, 0, y0 - cut / 2, z, 8, kx('locks', col)); c.scale.z = .6;
+  const rest = len - cut, n = rest > .3 ? 3 : 2, L = rest / n, segs = []; let par = pivot(cr, 0, y0 - cut, z);
+  for (let j = 0; j < n; j++) {
+    segs.push(par);
+    const k0 = (cut + j * L) / len, k1 = (cut + (j + 1) * L) / len;
+    const m = tcyl(par, tw(k0), tw(k1), L + .008, col, 0, -L / 2, 0, 8, kx('locks', col)); m.scale.z = .6; m.geometry = segCyl(tw(k0), tw(k1), L + .008, 10, j + 1, n + 1);
+    if (j < n - 1) par = pivot(par, 0, -L, 0);
+  }
+  c.geometry = segCyl(tw(cut / len), tw(0), cut, 10, 0, n + 1); // (the texture's tips stay at the bottom of the whole fall)
+  hangChain(r, segs, { end: [0, -L, 0], k: 240, damp: 14, air: .08, rad: .03, sec: .82, lo: -.5, hi: 1.4, side: .5 });
+  cr.userData.segs = segs; return cr;
+}
 function bun(r, col, y = .34, z = -.17) { ball(r.head, .1, col, 0, y, z, 1, kx('bun', col)).scale.set(1, .9, .9); }
 function beard(r, col, len = .25, wide = 1, o = {}) {
-  const h = r.head, d = dens(r);
+  const h = r.head, d = dens(r); r.beardCol = col; // (round 33: the face shades the jaw round it in this colour, models.js hdSettle)
   ball(h, .14 * wide, col, 0, .1, .1, 1, kx('beard', col, undefined, d)).scale.set(1.05, .78, .82);
   const b = tcyl(h, .145 * wide, .03 + .03 * wide, len, col, 0, .085 - len / 2, .12, 7, kx('beard', col, undefined, d)); b.scale.z = .72; b.rotation.x = o.tilt ?? .12;
   const mu = box(h, .15, .035, .045, o.mous || col, 0, .128, .2, kx('mous', o.mous || col, { noShadow: true }, d));
@@ -242,6 +289,10 @@ function robe(r, col, o = {}) {
 }
 function belt(r, col, y = .14, buckle, w = .065, rad = .205) {
   const b = turn(tcyl(r.torso, rad, rad, w, col, 0, y, 0, 8, kx('belt', col))); b.scale.z = .78;
+  if (PXART && w >= .045) { // round 33: studs round a working belt, as on V's (bright metal on a dark belt, dark on a light one)
+    const lt = new THREE.Color(col).getHSL(_hsl).l > .5, sc = buckle || (lt ? '#6a5040' : '#c8ccd4');
+    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2; if (Math.cos(a) > .8) continue; ball(r.torso, .012, sc, Math.sin(a) * (rad + .004), y, Math.cos(a) * (rad + .004) * .78, 0, kx('gem', sc, { noShadow: true })); }
+  }
   if (buckle) box(r.torso, .08, w + .02, .025, buckle, 0, y, rad * .78 + .01, kx('plate', buckle, { noShadow: true }));
   else if (PXART) { // pixel art: a knot at the front and its two ends hanging, off the middle
     const z = rad * .78 + .012, x = .05, k = Math.max(.035, w * .9);
@@ -260,8 +311,8 @@ function bracer(r, col, sides = 'LR', len = .15) {
 }
 function cape(r, col, len = .9, w = .44, o = {}) {
   const p = pivot(r.torso, 0, .62, -.17); p.rotation.x = o.flare ?? .12;
-  box(p, w, len, .045, col, 0, -len / 2, 0, kx('cape', col));
   if (!o.still) capeFlap(r, p, len, w); // round 23 (Roy): it swings back off her legs and arms, never through them (models.js fitFlaps)
+  hangBoxes(r, p, col, 'cape', len, w, .045, o.still ? 1 : len > .7 ? 3 : 2, o); // round 33: in hinged lengths that trail, swing and settle (rope physics)
   for (const sx of [-1, 1]) { const s = ball(r.torso, .12, col, sx * .25, .6, -.02, 0, kx('ball', col)); s.scale.set(1.15, .6, 1.2); }
   return p;
 }
@@ -308,7 +359,7 @@ function eyeSlit(r, col = '#100c06') { for (const e of r.eyes) box(e, .008, .038
 function lashes(r, col = '#1a1010') { r.eyes.forEach((e, i) => { const sx = i ? 1 : -1; box(e, .07, .012, .014, col, 0, .026, .004, { noShadow: true }); box(e, .02, .014, .012, col, sx * .038, .022, .002, { noShadow: true }).rotation.z = sx * .5; }); }
 function pecs(r, col, w = 1) {
   for (const sx of [-1, 1]) { const p = ball(r.torso, .12 * w, col, sx * .1, .48, .1, 1, kx('pec', col)); p.scale.set(1.05, .8, .62); }
-  for (const sx of [-1, 1]) { const d = ball(r.torso, .11 * w, col, sx * .3, .58, 0, 1, kx('pec', col)); d.scale.set(.95, 1, 1); } // deltoids
+  for (const sx of [-1, 1]) { const d = ball(r.torso, .11 * w, col, sx * .28, .585, 0, 1, kx('pec', col)); d.scale.set(.8, .84, .86); } // deltoids (round 33: rounded into the arm, no knob)
   if (PXART) dressChest(r, col, 'skin');
 }
 function toga(r, col, fold, o = {}) { // draped cloth over the left shoulder, long skirt
@@ -363,9 +414,9 @@ function drape(r, col, trim, tilt = -.72, w = .2, y = .34) { // himation band fr
   const sx = -Math.sign(tilt);
   const sh = ball(r.torso, .115, col, sx * .22, .6, 0, 0, kx('ball', col)); sh.scale.set(1.1, .55, 1.15);
   const fp = pivot(r.torso, sx * .12, .59, -.19); fp.rotation.z = sx * .12; // fall of cloth down the back, hung from the shoulder
-  box(fp, .2, .78, .045, col, 0, -.39, 0, kx('fall', col));
-  if (trim) box(fp, .2, .04, .05, trim, 0, -.76, 0, kx('ribbon', trim, { noShadow: true }));
   capeFlap(r, fp, .78, .2); // round 23: a long stride swings it back off her legs instead of through it
+  hangBoxes(r, fp, col, 'fall', .78, .2, .045, 2, { k: 70, air: .35 }); // round 33: in two hinged lengths (rope physics)
+  if (trim) box(fp.userData.end, .2, .04, .05, trim, 0, -.37, 0, kx('ribbon', trim, { noShadow: true }));
   return p;
 }
 function wrapSkirt(r, col, trim, y1 = -.8) { // himation wound round the hips over a chiton
@@ -375,7 +426,7 @@ function wrapSkirt(r, col, trim, y1 = -.8) { // himation wound round the hips ov
 }
 function chlamys(r, col, trim, len = .62) { // short riding cloak pinned on the right shoulder
   const c = cape(r, col, len, .46, { flare: .1 });
-  if (trim) box(c, .46, .035, .05, trim, 0, -len + .02, 0, kx('ribbon', trim, { noShadow: true }));
+  if (trim) box(c.userData.end, .46, .035, .05, trim, 0, -c.userData.segLen + .02, 0, kx('ribbon', trim, { noShadow: true })); // (on the last length)
   ball(r.torso, .04, '#e0b040', .23, .62, .12, 0, kx('gem', '#e0b040', { noShadow: true }));
   return c;
 }
@@ -416,12 +467,15 @@ function locks(r, col, len = .5, n = 3, sideOnly) { // loose wavy locks falling 
   for (const sx of [-1, 1]) for (let i = 0; i < n; i++) {
     const p = tcyl(r.head, .05, .04, len, col, sx * (.17 + i * .012), .2 - len / 2 + i * .02, .02 - i * .07, 5, kx('locks', col)); p.rotation.z = sx * (.08 + i * .03);
   }
-  if (!sideOnly) { const b = tcyl(r.head, .17, .2, len, col, 0, .2 - len / 2, -.13, 8, kx('locks', col)); b.scale.z = .55; }
+  if (!sideOnly) hairFall(r, col, len, .96, .2, .17, -.13, .2); // (round 33: it hangs and swings, see hairFall)
 }
 function ponytail(r, col, band) {
   const pv = pivot(r.head, 0, .3, -.2); pv.rotation.x = .5;
-  for (let i = 0; i < 4; i++) ball(pv, .07 - i * .008, col, 0, -i * .09, -i * .025, PXART ? 1 : 0, kx('braid', col));
+  // round 33: each lobe on its own hinge, swung by the rope physics (models.js hangChain): it bobs as she walks, flies as she runs
+  const segs = []; let par = pv;
+  for (let i = 0; i < 4; i++) { const p = i ? pivot(par, 0, -.09, -.025) : pivot(pv, 0, 0, 0); segs.push(p); ball(p, .07 - i * .008, col, 0, 0, 0, PXART ? 1 : 0, kx('braid', col)); par = p; }
   if (band) tcyl(pv, .05, .05, .03, band, 0, .03, 0, 6, kx('trim', band, { noShadow: true }));
+  hangChain(r, segs, { end: [0, -.08, -.02], k: 160, damp: 10, air: .1, rad: .045, sec: .9, lo: -.3, hi: 1.8, side: .6 });
 }
 function braids(r, col, band, n = 5) {
   for (const sx of [-1, 1]) {
@@ -442,7 +496,9 @@ function pilos(r, col) { const c = cone(r.head, .2, .3, col, 0, .5, -.03, 8, kx(
 function veil(r, col, trim, lift = PXFACE) { // lift (px faces): the whole veil 3 cm up and 1 cm back, its edge clear of the brows
   const ly = lift ? .03 : 0, lz = lift ? -.01 : 0;
   const v = ball(r.head, .24, col, 0, .27 + ly, -.07 + lz, 1, kx('hood', col)); v.scale.set(1.04, .95, 1.08);
-  const b = box(r.head, .38, .5, .045, col, 0, -.04 + ly, -.21 + lz, kx('fall', col)); b.rotation.x = .18;
+  // round 33: its back fall hangs in two lengths on a rope (rope.js), in the head's own frame: it trails and sways
+  const vp = pivot(r.head, 0, .206 + ly, -.165 + lz); vp.rotation.x = .18;
+  hangBoxes(r, vp, col, 'fall', .5, .38, .045, 2, { frame: r.head, first: 'free', k: 90, air: .3 });
   for (const sx of [-1, 1]) { const s = box(r.head, .05, .4, .1, col, sx * .2, .05 + ly, -.05 + lz, kx('fall', col)); s.rotation.z = sx * .08; }
   if (trim) { const t = torus(r.head, .225, .018, trim, 0, .25 + ly, .03 + lz, { noShadow: true, arc: PI }); t.rotation.set(0, 0, 0); t.rotation.x = -.35; }
   return v;
@@ -506,6 +562,7 @@ function sack(r, col = '#c8b48a') {
 }
 // merge same-material static parts under each joint into one mesh: far fewer draw calls for detailed rigs
 function bake(r) {
+  refineRig(r); // round 33: rounder parts before they are merged (models.js)
   const keep = new Set();
   const mark = (v, d = 0) => {
     if (!v || d > 2) return;
@@ -888,7 +945,7 @@ export function makeHades(o = {}) {
   box(r.lap, .5, .08, .6, HIM, 0, .07, .2, px('drape', HIM)); box(r.lap, .48, .5, .05, CH, 0, -.2, .5, px('fall', CH)); box(r.lap, .5, .04, .06, BRZ, 0, -.43, .5, px('ribbon', BRZ, NSH));
   if (!PXART) for (let i = 0; i < 4; i++) box(r.lap, .025, .48, .02, CH2, -.17 + i * .113, -.2, .53, { noShadow: true }); // (pixel art: the fall's texture has the folds)
   drape(r, HIM, BRZ, .72, .26, .36); // and its upper end thrown over the left shoulder, across the chest, down the back
-  const cp = cape(r, BLK2, 1.5, .64, { flare: .1 }); box(cp, .6, 1.42, .02, LINE, 0, -.73, .035, px('cape', LINE, NSH));
+  cape(r, BLK2, 1.5, .64, { flare: .1, lining: LINE, liningOpts: px('cape', LINE, NSH) }); // (round 33: lined length by length, so the lining bends with it)
   belt(r, '#26252b', .12, null, .1);
   const bs = pxSkull(batSkull(r.torso, 1.4, '#d6d8de', '#9da2ac'), '#d6d8de', '#9da2ac'); bs.position.set(0, .13, .185);
   for (const sx of [-1, 1]) pxSkull(skull(r.torso, 1.1, '#cfc8b8'), '#cfc8b8').position.set(sx * .17, .03, .19);
@@ -1214,6 +1271,13 @@ export function makeCharon() {
   const cp = turn(tcyl(r.torso, .28, .42, .5, C2, 0, .4, -.02, 10, px('capelet', C2))); cp.scale.z = .8;
   for (const E of [r.elbowL, r.elbowR]) turn(tcyl(E, .075, .12, .24, C2, 0, -.15, 0, 7, px('wideSleeve', C2)));
   cape(r, C3, 1.3, .52);
+  // round 33: the finishes, at V's level: a hemp rope girdle knotted at the robe's top, the bone clasp of his capelet with
+  // a hanging obol, and the pouch of the dead's coins at his hip (a few bronze obols showing at its mouth)
+  belt(r, '#6a5a44', .07, null, .04, .24);
+  ball(r.torso, .038, '#cfc6b0', 0, .6, .25, 1, px('gem', '#cfc6b0', { noShadow: true })).scale.z = .6;
+  tcyl(r.torso, .028, .028, .008, '#b8863c', 0, .54, .262, 8, px('gold', '#b8863c', { noShadow: true })).rotation.x = PI / 2;
+  const pch = ball(r.torso, .07, '#3e3228', -.25, .0, .13, 1, px('pouch', '#3e3228')); pch.scale.set(.85, 1.1, .7);
+  for (const [x, z] of [[-.27, .15], [-.235, .16]]) { const o = tcyl(r.torso, .018, .018, .006, '#c8963c', x, .075, z, 7, px('gold', '#c8963c', { noShadow: true })); o.rotation.x = 1.1; }
   r.lean = .12;
   // the long oar, held across the body with both hands
   const oar = new THREE.Group(); r.torso.add(oar); oar.position.set(.06, .32, .36);
@@ -1485,7 +1549,7 @@ export function makePoseidon() {
 
 export function makeTiresias() {
   const SK = '#d7ac88', CREAM = '#dccdaa', BROWN = '#7a4e2c', BROWN2 = '#5e3a20', WH = '#ecebe6';
-  const r = humanoid({ skin: SK, top: CREAM, bottom: CREAM, boots: '#5a3e28', sleeve: CREAM, brow: WH, eyes: '#cfc6b8', lips: '#8a5a4a' });
+  const r = humanoid({ skin: SK, top: CREAM, bottom: CREAM, boots: '#5a3e28', sleeve: CREAM, brow: WH, eyes: '#cfc6b8', lips: '#8a5a4a', old: true });
   const h = r.head;
   const hr = ball(h, .208, '#d8d6d0', 0, .2, -.05, 1, px('hair', '#d8d6d0')); hr.scale.set(1.03, .78, 1.05); // white fringe around a bald crown
   ball(h, .175, SK, 0, .26, .02, 1).scale.set(1, .8, 1);
@@ -1797,6 +1861,7 @@ export function makeVillager(seed = 1) {
     scale: child ? .72 + R() * .06 : (female ? .93 : 1) + (R() - .5) * .08,
   });
   r.info = { female, elder, child, seed, kind };
+  if (elder) setFace(r, { old: true }); // round 33: an old face (lids, lines)
   const chest = r.torso.children[1];
   if (female) { lashes(r); chest.scale.x = .93; }
   if (child) r.head.scale.setScalar(1.13);
@@ -2002,7 +2067,7 @@ export function makeShepherd() {
 
 export function makeElder() {
   const SK = '#d9ab86', WH = '#ece6d8', PURP = '#6a2a6a', GOLD = '#d8a838', HAIR = '#eceae4';
-  const r = humanoid({ skin: SK, top: WH, bottom: WH, boots: SK, legs: SK, sleeve: WH, eyes: '#4a3a2a', brow: HAIR, browTilt: .1, lips: '#8a5a4a' });
+  const r = humanoid({ skin: SK, top: WH, bottom: WH, boots: SK, legs: SK, sleeve: WH, eyes: '#4a3a2a', brow: HAIR, browTilt: .1, lips: '#8a5a4a', old: true });
   baldFringe(r, HAIR, SK);
   beard(r, HAIR, .42, 1.1, { tilt: .1 }); ball(r.head, .08, HAIR, 0, -.2, .13, PXART ? 1 : 0, kx('beard', HAIR, { noShadow: true }));
   for (const sx of [-1, 1]) ball(r.head, .07, HAIR, sx * .19, .16, -.04, PXART ? 1 : 0, kx('curl', HAIR));
@@ -2033,6 +2098,7 @@ function serviceBody(R, female, o = {}) {
   const r = humanoid({ skin, top: o.top, bottom: o.top, legs: skin, boots: skin, sleeve: o.sleeve ?? null, eyes: pick(R, ['#3a2a1e', '#4a3a28', '#2a3a4a', '#3a4a2e']),
     brow: shade(hair, .85), browTilt: .08 + R() * .15, lips: female ? pick(R, ['#b05a50', '#a04a48', '#c0605a']) : '#8a5a4a', liner: female ? '#3a2420' : null, scale: (female ? .95 : 1.02) + (R() - .5) * .06 });
   if (female) { lashes(r); r.torso.children[1].scale.x = .93; }
+  if (o.grey) setFace(r, { old: true });
   r.info = { female, kind: o.kind };
   return { r, skin, hair };
 }
@@ -2594,7 +2660,7 @@ export function makeThanatos() {
 }
 export function makeKronos() {
   const SK = '#c8a080', WH = '#eceae4', GOLD = '#d8a838', RED = '#7a2a2a';
-  const r = godBody({ skin: SK, top: '#e2d6b6', bottom: '#e2d6b6', sleeve: '#e2d6b6', eyes: '#4a3a2a', brow: WH, browTilt: .3, scale: 1.2 });
+  const r = godBody({ skin: SK, top: '#e2d6b6', bottom: '#e2d6b6', sleeve: '#e2d6b6', eyes: '#4a3a2a', brow: WH, browTilt: .3, scale: 1.2, old: true });
   baldFringe(r, WH, SK); for (const sx of [-1, 1]) ball(r.head, .08, WH, sx * .19, .16, -.04, 0);
   beard(r, WH, .5, 1.15, { tilt: .08 }); ball(r.head, .08, WH, 0, -.24, .12, 0, { noShadow: true });
   if (PXART) PG.crown(r.head, PG.AU, { rad: .2, flare: .01, y: .34, h: .07, z: -.02, n: 7, spread: .52, ph: .09, mid: .04, motif: 'zig', H: 12, gem: '#a8242e', sz: 1.04 }); // the old king's crown: a zigzag band, a garnet
@@ -2614,7 +2680,7 @@ export function makeKronos() {
 }
 export function makeOuranos() {
   const SK = '#d8a880', NIGHT = '#1e2a5a', STAR = '#f4f0d0', WH = '#eef0f6';
-  const r = godBody({ skin: SK, top: SK, bottom: NIGHT, eyes: '#3a5a9a', brow: WH, browTilt: .3, scale: 1.22 });
+  const r = godBody({ skin: SK, top: SK, bottom: NIGHT, eyes: '#3a5a9a', brow: WH, browTilt: .3, scale: 1.22, old: true });
   pecs(r, SK, 1.15); abs(r, '#c08a62');
   hairCap(r, WH, { h: .92 }); locks(r, WH, .6, 2); beard(r, WH, .46, 1.2, { tilt: .14 });
   const n0 = r.torso.children.length; chiton(r, NIGHT, { y0: .3, top: .25, y1: -.82, trim: '#6a8ae0', folds: '#141c40' });
@@ -2668,7 +2734,7 @@ export function makeGaia() {
 }
 export function makeOracle() { // the Pythia: hooded, grey-bearded seer with a gnarled staff (as on the sheet)
   const SK = '#c8a080', CL = '#d8ccb0', CL2 = '#b8aa8a', WH = '#e8e6e0';
-  const r = godBody({ skin: SK, top: CL, bottom: CL, sleeve: CL, eyes: '#e8e6e0', white: '#e8e6e0', brow: WH, scale: 1.02 });
+  const r = godBody({ skin: SK, top: CL, bottom: CL, sleeve: CL, eyes: '#e8e6e0', white: '#e8e6e0', brow: WH, scale: 1.02, old: true });
   hood(r, CL2, { void: SK }); r.skull.material = mat(SK);
   beard(r, WH, .42, 1.05, { tilt: .08 });
   robe(r, CL, { top: .22, bot: .4, y1: -.84, folds: CL2, n: 8 });

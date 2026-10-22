@@ -1,8 +1,9 @@
 import * as THREE from './three.module.min.js';
-import { toonRamp, faceRamp, addOutline, LOOK, pxRig } from './render.js';
+import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
+import { ROPE, makeRope, stepRope, hitSphere, hitSection, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 // ---------- materials & geometry caches ----------
@@ -18,7 +19,8 @@ export function mat(color, opts = {}) {
   return matCache.get(key);
 }
 const geoCache = new Map();
-const G = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
+const SHARED = new WeakSet(); // every cached (shared, never edited) geometry: refineRig only swaps these
+const G = (key, make) => { if (!geoCache.has(key)) { const g = make(); geoCache.set(key, g); SHARED.add(g); } return geoCache.get(key); };
 const boxGeo = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
 const DET = LOOK.detail || 1; // the HD look rounds every character part: twice the sides, one more subdivision
 const cylGeo = (rt, rb, h, s) => G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, Math.round(s * DET)));
@@ -331,7 +333,7 @@ function hdSettle(r) {
     if (c.material.isMeshBasicMaterial) h.eo.glow = '#' + c.material.color.getHexString();
     else if (c.scale.x < .012 && c.scale.y > .03) h.eo.slit = '#' + c.material.color.getHexString();
   }
-  if (h.eo.glow || h.eo.slit) { for (const m of h.eyeMeshes) m.material = h.reEye ? h.reEye(m) : eyeMat(h.eo); if (h.eo.glow) for (const m of h.catches) m.visible = false; }
+  if (h.eo.glow || h.eo.slit) { if (h.reLids) h.reLids(); else for (const m of h.eyeMeshes) m.material = eyeMat(h.eo); if (h.eo.glow) for (const m of h.catches) m.visible = false; }
   r.root.updateMatrixWorld(true);
   const kids = r.head.children.filter((c) => (c.isMesh || c.isGroup) && !c.userData.hd && c !== r.skull && c !== r.mouth && !r.eyes.includes(c));
   const front = (x, y) => { // the nearest surface over the skull at (x, y), in head space (hair, veil, beard)
@@ -342,6 +344,7 @@ function hdSettle(r) {
   for (const b of h.brows) { if (b.fit) { b.fit(front); continue; } let lift = 0; for (const [x, y, z] of b.pts) lift = Math.max(lift, front(x, y) - z); if (lift > 0) b.m.position.z += Math.min(.02, lift + .002); }
   if (r.mouth.material) { // beard(): a dark mouth set on the beard's surface
     h.lo = { ...h.lo, beard: '#' + r.mouth.material.color.getHexString() };
+    if (r.beardCol && h.skin && h.skin[2] === 'm' && !h.skin[3].stub) setFace(r, { stub: r.beardCol }); // round 33: the beard's shadow on the jaw round it
     if (h.reMouth) h.reMouth(); else { const lm = once('ml' + JSON.stringify(h.lo), () => decal(lipsTex(h.lo))); for (const l of h.lips) l.material = lm; h.inner.material = once('mib', () => decal(innerTex(1))); }
     const z = front(0, r.mouth.position.y); if (z > h.mz) r.mouth.position.z = z + .003;
   } else if (r.mouth.position.z > h.mz + .01) r.mouth.position.z = h.mz; // goatee: the lips stay on the skin under the moustache
@@ -385,12 +388,24 @@ const PXEYE = {
   // V (round 33, 12 x 10): a big open eye, iris 4 x 4 with its catchlight, a lifted lash wing, a rose lower line
   v: ['..........LL', '...MMMMMMLL.', '..LLLLLLLLL.', '..LWWDDDDWL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '..lWIIIIIWl.', '...lWIIIWl..', '....llll....', '............'],
   vx: ['............', '............', '............', '...MMMMMMM.L', '...MMMMMMML.', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
+  // round 33 stage 2 (Roy: "V-style faces for all"): the same big open eye for everyone, 12 x 10, iris 4 x 4 with its
+  // catchlight. w a woman's (a clean lash line lifting into a small wing, a rose lower line), u a man's (a straighter lid,
+  // no wing, a lower line in the skin's shade); o = an old face (a heavy lid fold over the iris); x = shut
+  w: ['............', '...........L', '..LLLLLLLLLL', '..LWWDDDDWL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '..lWIIIIIWl.', '...lWIIIWl..', '....llll....', '............'],
+  wx: ['............', '............', '............', '............', '...........L', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
+  u: ['............', '............', '...LLLLLLL..', '..LWWDDDDWL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '...WIIIIIW..', '....lllll...', '............', '............'],
+  ux: ['............', '............', '............', '............', '............', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
+  wo: ['............', '...MMMMMMM.L', '..MLLLLLLLLL', '..LLLLLLLLL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '..lWIIIIIWl.', '...lWIIIWl..', '....llll....', '............'],
+  wox: ['............', '............', '...MMMMMMM..', '..MMMMMMMMML', '..MLLLLLLLL.', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
+  uo: ['............', '...MMMMMM...', '..MLLLLLLLM.', '..LLLLLLLLL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '...WIIIIIW..', '....lllll...', '............', '............'],
+  uox: ['............', '............', '...MMMMMM...', '..MMMMMMMMM.', '..MMMMMMMMM.', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
 };
 function pxEyeTex(o, shut) {
-  const rows = PXEYE[(o.vv ? 'v' : o.smoky ? 'b' : o.fem ? 'f' : 'm') + (shut ? 'x' : '')];
-  return pxTex('eye' + JSON.stringify(o) + shut, 12, o.vv ? 10 : 8, (set) => {
+  const big = o.vv || o.st, rows = PXEYE[(o.vv ? 'v' : o.st ? o.st + (o.old ? 'o' : '') : o.smoky ? 'b' : o.fem ? 'f' : 'm') + (shut ? 'x' : '')];
+  return pxTex('eye' + JSON.stringify(o) + shut, 12, big ? 10 : 8, (set) => {
     const sk = o.skin, st = o.stone, g = o.glow, sl = o.slit, pc = rows[4].indexOf('C');
-    const P = { L: st ? mixc(sk, '#000000', .3) : o.liner, l: st ? null : o.vv ? mixc('#b05a6a', sk, .35) : mixc(o.liner, sk, .45), M: st ? null : mixc(o.liner, sk, o.vv ? .72 : .5),
+    const lo = o.vv ? mixc('#b05a6a', sk, .35) : o.st === 'w' ? mixc('#b05a6a', sk, .5) : o.st === 'u' ? mixc(o.liner, sk, .62) : mixc(o.liner, sk, .45);
+    const P = { L: st ? mixc(sk, '#000000', .3) : o.liner, l: st ? null : lo, M: st ? (o.old ? mixc(sk, '#000000', .14) : null) : mixc(o.liner, sk, o.vv ? .72 : o.old ? .66 : .5),
       W: st ? sk : g ? mixc(g, '#000000', .55) : sl ? o.iris : o.white, I: st ? mixc(sk, '#000000', .12) : g || o.iris,
       D: st ? mixc(sk, '#000000', .2) : g || sl || mixc(o.iris, '#000000', .5), C: st ? mixc(sk, '#000000', .12) : g ? mixc(g, '#ffffff', .7) : '#fffaf0' };
     rows.forEach((r, j) => [...r].forEach((ch, i) => set(i, j, P[sl && 'IDC'.includes(ch) ? (i === pc ? 'D' : 'I') : ch]))); // a slit pupil runs down the iris
@@ -398,11 +413,11 @@ function pxEyeTex(o, shut) {
 }
 // 12 x 6 brow, col 0 inner, white (tinted by the material): two texels thick, stepping up per browTilt (+ = stern, the
 // inner end low, - = worried); arched = a woman's arch and thin tail, heavy = three texels thick (men's heavier brow)
-function pxBrowTex(arched, tilt, heavy) {
+function pxBrowTex(arched, tilt, heavy, fine) { // fine (round 33): a woman's fine brow, V's: two texels at the inner end, one along the arch
   const R = Math.max(-2, Math.min(2, Math.round(tilt * 6))), L = 9;
-  return pxTex('brow' + arched + R + heavy, 12, 6, (set) => {
+  return pxTex('brow' + arched + R + heavy + (fine ? 'f' : ''), 12, 6, (set) => {
     for (let c = 0; c < L; c++) {
-      const y = (R >= 0 ? c * (R + 1) : (L - 1 - c) * (1 - R)) / L | 0, th = arched && c >= L - 2 ? 1 : heavy && c < L - 3 ? 3 : 2; // even steps
+      const y = (R >= 0 ? c * (R + 1) : (L - 1 - c) * (1 - R)) / L | 0, th = arched && (c >= L - 2 || (fine && c >= 3)) ? 1 : heavy && c < L - 3 ? 3 : 2; // even steps
       for (let k = 0; k < th; k++) set(1 + c, 3 - y - (arched && c > 2 && c < 7 ? 1 : 0) + k, '#ffffff');
     }
   });
@@ -417,12 +432,24 @@ function pxMouthTex(lo, skin, open) {
     PXMOUTH[(b ? 'b' : '') + (open ? 'o' : 'c')].forEach((r, j) => [...r].forEach((ch, i) => set(i, j, P[ch])));
   });
 }
-function pxFaceTex(skin, fem, jaw) { // the skull's front, 50 x 50 texels (texel i, j at column i + 25, row 43 - j): flat skin, the nose's shadow, a blush block for women
-  return pxTex('face' + skin + fem + (jaw || ''), 50, 50, (set, x) => {
+function pxFaceTex(skin, fem, jaw, o = {}) { // the skull's front, 50 x 50 texels (texel i, j at column i + 25, row 43 - j): flat skin, the nose's shadow, a blush block for women
+  return pxTex('face' + skin + fem + (jaw || '') + (o.old ? 'o' : '') + (o.stub || ''), 50, 50, (set, x) => {
     x.fillStyle = skin; x.fillRect(0, 0, 50, 50);
     const S = (i, j, c) => set(i + 25, 43 - j, c), sh = mixc(skin, '#3a1c14', .3);
     S(0, 14, sh); S(0, 13, sh); S(-1, 13, sh); // the nose: its shaded side and underside
-    if (jaw) { // round 33: the Blender Val's jaw and chin: a soft shade along the jawline, a lit chin, a nose-bridge highlight
+    if (jaw === 'm') { // round 33 stage 2: a man's face in V's manner: a squarer jaw shaded two texels deep, the chin's underside, a lit
+      // chin and nose bridge, a longer nose, a faint hollow under the cheekbone, a little warmth on the cheek (no blush)
+      const jw = mixc(skin, '#5a2c3c', .26), jw2 = mixc(skin, '#5a2c3c', .13), lt = mixc(skin, '#fff4ec', .3);
+      for (let j = 2; j <= 10; j++) { const i = 13 - Math.max(0, 4 - j); S(-i, j, jw); S(i - 1, j, jw); S(-i + 1, j, jw2); S(i - 2, j, jw2); }
+      for (let i = -9; i <= 8; i++) S(i, 1, Math.abs(i + .5) < 7 ? jw : jw2); for (let i = -6; i <= 5; i++) S(i, 0, jw);
+      S(0, 15, sh); S(-1, 3, lt); S(0, 3, lt); S(-1, 15, lt); S(-1, 16, lt); S(-1, 17, lt);
+      for (const [i, j] of [[-10, 10], [-9, 9], [9, 10], [8, 9]]) S(i, j, jw2);
+      for (const i of [-12, -11, 10, 11]) S(i, 11, mixc(skin, '#d86050', .09));
+      if (o.stub) for (let j = 1; j <= 10; j++) for (let i = -12; i <= 11; i++) { // a shaved beard's shadow round the jaw and chin, flecked
+        const ai = Math.abs(i + .5); if ((j > 6 && ai < 7) || ai > 12.5 - Math.max(0, 4 - j) || (j > 8 && ai < 10)) continue;
+        if ((i * 3 + j * 5) % 4 < 2) S(i, j, mixc(skin, o.stub, (i + j) % 3 ? .2 : .32));
+      }
+    } else if (jaw) { // round 33: the Blender Val's jaw and chin: a soft shade along the jawline, a lit chin, a nose-bridge highlight
       const jw = mixc(skin, '#7a3c48', .22), lt = mixc(skin, '#fff4ec', .35);
       for (let j = 2; j <= 9; j++) { const i = 13 - Math.max(0, 6 - j); S(-i, j, jw); S(i - 1, j, jw); if (j < 6) { S(-i + 1, j, jw); S(i - 2, j, jw); } }
       for (let i = -4; i <= 3; i++) S(i, 1, jw);
@@ -430,6 +457,16 @@ function pxFaceTex(skin, fem, jaw) { // the skull's front, 50 x 50 texels (texel
       for (const i of [-12, -11, -10, 9, 10, 11]) for (const j of [10, 11]) S(i, j, mixc(skin, '#e8606a', .16)); // a wider, softer blush, lower on the cheek
     }
     if (fem && !jaw) for (const i of [-11, -10, 9, 10]) S(i, 13, mixc(skin, '#e05050', .25)); // cheeks
+    if (o.old) { // age: a fold under each eye, crow's feet at the outer corners, the lines from nose to mouth, two across the brow
+      const wl = mixc(skin, '#5a2c3c', .2);
+      for (const sx of [-1, 1]) {
+        const X = (i) => (sx < 0 ? -i : i - 1);
+        for (let i = 5; i <= 10; i++) S(X(i), 15, wl);
+        for (const [i, j] of [[14, 21], [15, 22], [14, 18], [15, 17]]) S(X(i), j, wl);
+        for (const [i, j] of [[4, 12], [5, 11], [5, 10], [6, 9], [6, 8]]) S(X(i), j, wl);
+      }
+      for (const j of [30, 33]) for (let i = -7; i <= 6; i++) if ((i + j) % 5) S(i, j + (Math.abs(i + .5) > 4 ? 1 : 0), wl);
+    }
   }, false);
 }
 const pxUV = (geo) => once('pxuv' + geo.uuid, () => { // head-space x, y straight onto the texel grid: x -.25...25, y -.06...44
@@ -437,6 +474,17 @@ const pxUV = (geo) => once('pxuv' + geo.uuid, () => { // head-space x, y straigh
   for (let i = 0; i < p.count; i++) { const X = p.getX(i); uv[i * 2] = p.getZ(i) > -.02 ? (X * SKS[0] + .25) * 2 : X < 0 ? .01 : .99; uv[i * 2 + 1] = (p.getY(i) * SKS[1] + SKY + .06) * 2; }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 });
+export const PXOLD = /[?&]face=small\b/.test(location.search); // the faces before round 33's stage 2 (small eyes), for comparison
+const pxSkin = (skin, fem, jaw, o) => once('mpf' + skin + fem + (jaw || '') + (o.old ? 'o' : '') + (o.stub || ''), () => new THREE.MeshToonMaterial({ map: pxFaceTex(skin, fem, jaw, o), gradientMap: faceRamp() }));
+// setFace(r, {old, stub}): age a pixel face after it was made (a fold over the eyes, lines round them), or shade a shaved
+// or bearded man's jaw with his beard's colour (stub: a colour). The same face otherwise.
+export function setFace(r, o = {}) {
+  const h = r?.hd; if (!h?.px || !h.skin) return r;
+  const [skin, fem, jaw, fo] = h.skin, nf = { ...fo, ...o }; h.skin[3] = nf;
+  if (h.fm && r.skull.material === h.fm) r.skull.material = h.fm = pxSkin(skin, fem, jaw, nf);
+  if (o.old !== undefined && h.eo.st) { if (o.old) h.eo.old = 1; else delete h.eo.old; h.reLids(); }
+  return r;
+}
 function pxFace(head, skull, s, eyes) {
   const fem = s.fem ?? !!s.liner, stone = !!s.white && s.white === s.skin, geo = skull.geometry, T = frontTris(geo), Z = (x, y) => surf(T, x, y)[0];
   const fx = (m, ro = -1) => { m.castShadow = false; m.renderOrder = ro; m.userData.fx = m.userData.outline = m.userData.hd = true; return m; };
@@ -444,18 +492,22 @@ function pxFace(head, skull, s, eyes) {
   const grid = (i0, j0, w, h, sx, lift, dz = 0) => { // a w x h texel patch from texel (i0, j0), mirrored for sx = -1; o = its centre on the skull
     const c = [sx * (i0 + w / 2) * PT, (j0 + h / 2) * PT], o = [c[0], c[1], Z(c[0], c[1]) + dz]; return { o, g: patch(geo, o, c, w * PT, h * PT, sx, 0, lift, [0, 1], w, h) };
   };
-  if (!stone) { skull.geometry = pxUV(geo); skull.material = once('mpf' + s.skin + fem + (s.jaw || ''), () => new THREE.MeshToonMaterial({ map: pxFaceTex(s.skin, fem, s.jaw), gradientMap: faceRamp() })); }
-  const eo = { iris: s.eyes || '#2a1c18', white: stone ? s.skin : s.white || '#f2ece2', liner: stone ? s.eyes : s.liner || mixc(s.brow || '#2a1c16', '#140c0a', .55), fem, smoky: s.smoky || 0, stone, skin: s.skin, ...(s.vv && { vv: 1 }) };
+  // round 33 stage 2: every face in V's manner (big eyes, a woman's soft jaw and blush, a man's squarer jaw); ?face=small: the old eyes
+  const jaw = s.jaw ?? (PXOLD ? 0 : fem ? 1 : 'm'), fo = { old: !!s.old, stub: s.stub || null };
+  if (!stone) { skull.geometry = pxUV(geo); skull.material = pxSkin(s.skin, fem, jaw, fo); }
+  const eo = { iris: s.eyes || '#2a1c18', white: stone ? s.skin : s.white || '#f2ece2', liner: stone ? s.eyes : s.liner || mixc(s.brow || '#2a1c16', '#140c0a', .55), fem, smoky: s.smoky || 0, stone, skin: s.skin, ...(s.vv ? { vv: 1 } : !PXOLD && { st: fem && !s.smoky ? 'w' : fem ? 0 : 'u', ...(s.old && { old: 1 }) }) };
+  if (eo.st === 0) { delete eo.st; eo.vv = 1; } // a smoky-eyed woman: V's own eye
   const em = (o, shut) => once('mpe' + JSON.stringify(o) + shut, () => decal(pxEyeTex(o, shut), '#ffffff', !!o.glow));
-  const eyeMeshes = [], lids = [], brows = [], bw = s.browW || (fem ? 1 : 1.35), col = mixc(s.brow || '#2a1c16', '#000000', stone ? 0 : .18), tilt = s.browTilt ?? .14;
+  const fine = !PXOLD && fem && !s.vv; // round 33: women's brows fine and a little softer in colour, never a scowl
+  const eyeMeshes = [], lids = [], brows = [], bw = s.browW || (fem ? 1 : 1.35), col = fine ? mixc(mixc(s.brow || '#2a1c16', '#000000', .1), s.skin, .18) : mixc(s.brow || '#2a1c16', '#000000', stone ? 0 : .18), tilt = fine ? Math.min(.12, s.browTilt ?? .1) : s.browTilt ?? .14;
   for (const sx of [-1, 1]) {
-    const E = s.vv ? grid(2, 16, 12, 10, sx, .003) : grid(2, 17, 12, 8, sx, .003), e = pivot(head, ...E.o); eyes.push(e);
+    const big = eo.vv || eo.st, E = big ? grid(2, 16, 12, 10, sx, .003) : grid(2, 17, 12, 8, sx, .003), e = pivot(head, ...E.o); eyes.push(e);
     const op = add(e, E.g, em(eo, 0), -2), sh = add(e, E.g, em(eo, 1), -2); sh.visible = false;
     eyeMeshes.push(op); lids.push([op, sh, e]);
-    const B = grid(3, s.vv ? 26 : 25, 12, 6, sx, .0026), bm = add(head, B.g, once('mpb' + col + fem + tilt + bw, () => decal(pxBrowTex(fem && bw <= 1.2, tilt, !fem && bw > 1.2), col))); bm.position.set(...B.o);
+    const BJ = big ? 26 : 25, B = grid(3, BJ, 12, 6, sx, .0026), bm = add(head, B.g, once('mpb' + col + fem + tilt + bw + fine, () => decal(pxBrowTex(fem && bw <= 1.2, tilt, !fem && bw > 1.2, fine), col))); bm.position.set(...B.o);
     brows.push({ m: bm, fit: (front) => { // a band or veil over the brows: drawn on the skin just under it (up to 3 texels lower), else left out
-      for (let k = 0; k <= 3; k++) if ([4.5, 8, 11.5].every((i) => [26.5, 28.5].every((j) => { const x = sx * i * PT, y = (j - k) * PT; return front(x, y) < Z(x, y) + .001; }))) {
-        if (k) { const D = grid(3, 25 - k, 12, 6, sx, .0026); bm.geometry = D.g; bm.position.set(...D.o); } return;
+      for (let k = 0; k <= 3; k++) if ([4.5, 8, 11.5].every((i) => [BJ + 1.5, BJ + 3.5].every((j) => { const x = sx * i * PT, y = (j - k) * PT; return front(x, y) < Z(x, y) + .001; }))) {
+        if (k) { const D = grid(3, BJ - k, 12, 6, sx, .0026); bm.geometry = D.g; bm.position.set(...D.o); } return;
       }
       bm.visible = false;
     } });
@@ -465,8 +517,9 @@ function pxFace(head, skull, s, eyes) {
   const M = grid(-4, 7, 8, 4, 1, .003, .002), mz = M.o[2], mouth = pivot(head, ...M.o), lo = { lips: s.lips || '#9a5a50', fem };
   const mm = (lo, open) => once('mpm' + JSON.stringify(lo) + s.skin + open, () => decal(pxMouthTex(lo, s.skin, open)));
   const mc = add(mouth, M.g, mm(lo, 0)), mo = add(mouth, M.g, mm(lo, 1)); mo.visible = false;
-  const h = { eo, lo, eyeMeshes, catches: [], brows, mz, fm: !stone && skull.material, px: { lids, mouth: [mc, mo] } };
+  const h = { eo, lo, eyeMeshes, catches: [], brows, mz, fm: !stone && skull.material, px: { lids, mouth: [mc, mo] }, skin: [s.skin, fem, jaw, fo] };
   h.reEye = () => em(h.eo, 0); h.reMouth = () => { mc.material = mm(h.lo, 0); mo.material = mm(h.lo, 1); };
+  h.reLids = () => { for (const [op, shut] of lids) { op.material = em(h.eo, 0); shut.material = em(h.eo, 1); } };
   return { mouth, hd: h };
 }
 export function sword(hand, blade = '#c3c8d2', len = .72) {
@@ -478,7 +531,52 @@ export function sword(hand, blade = '#c3c8d2', len = .72) {
   return g;
 }
 
-export const finish = (r) => { if (r.hd) hdSettle(r); addOutline(r.root, (m) => !m.castShadow || m.material.isMeshBasicMaterial); return r; };
+export const finish = (r) => { refineRig(r); if (r.hd) hdSettle(r); addOutline(r.root, (m) => !m.castShadow || m.material.isMeshBasicMaterial); return r; };
+
+// ---------- round 33 stage 2 (Roy: "V's upgrade on every humanoid"): rounder parts, finer joints, shaped feet ----------
+// Runs once per humanoid rig before its parts are merged (cast.js bake, pxgods.js seal) or outlined (finish). Only shared
+// cached geometry is swapped (never a part someone shaped by hand), and geometry parameters stay the same (radiusTop === .25
+// and the like still find their parts). Rounder by size: a body-sized cylinder gets 14 sides, a limb 10, a trim 7, a big
+// ball (a head of hair, a hood) one more subdivision; low-end devices (GFX low) keep their sides, so crowds stay cheap.
+// Then the joints: a slimmer shoulder cap (no knob over a bare arm), hands shaped like hands, feet with a rounded toe and
+// heel instead of a block. V has her own (refineV) and is skipped.
+const footGeo = () => G('rfoot', () => { // a unit box (groups and uvs kept, so the boot dressers still find their faces) with a rounded toe, a narrower heel, the toe sloping down
+  const g = new THREE.BoxGeometry(1, 1, 1, 2, 1, 4), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i); const z = p.getZ(i);
+    if (z > .05) x *= 1 - .42 * ((z - .05) / .45) ** 2; else if (z < -.25) x *= 1 - .25 * ((-.25 - z) / .25) ** 2;
+    if (y > 0 && z > .15) y -= .45 * (z - .15) / .35;
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals(); return g;
+});
+export function refineRig(r) {
+  if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL) return r;
+  r._rfd = true;
+  const tier = GFX.tier, low = tier === 'low';
+  r.root.traverse((o) => {
+    if (!o.isMesh || o.userData.fx || o.userData.cloth || !SHARED.has(o.geometry)) return;
+    const g = o.geometry, q = g.parameters || {}, k = Math.max(Math.abs(o.scale.x), Math.abs(o.scale.z));
+    if (g.type === 'CylinderGeometry' && q.radialSegments <= 10 && q.heightSegments === 1 && q.thetaLength > 6.28) {
+      const re = Math.max(q.radiusTop, q.radiusBottom) * k, n = q.radialSegments;
+      const t = low ? (re >= .12 ? 10 : n) : re >= .12 ? 14 : re >= .045 ? 10 : re >= .02 ? 7 : n;
+      if (t > n) o.geometry = G(`rc${q.radiusTop},${q.radiusBottom},${q.height},${t},${q.openEnded}`, () => new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, t, 1, !!q.openEnded));
+    } else if (g.type === 'IcosahedronGeometry') {
+      const re = q.radius * Math.max(k, Math.abs(o.scale.y));
+      if (q.detail === 0 && re >= (low ? .05 : .03)) o.geometry = icoGeo(q.radius, 1);
+      else if (q.detail === 1 && tier === 'high' && re >= .19) o.geometry = icoGeo(q.radius, 2);
+    }
+  });
+  // joints: the shoulder cap in line with the upper arm, a hand a little flatter than a ball, feet shaped
+  const isR = (o, rad) => o.isMesh && o.geometry.parameters?.radius === rad;
+  for (const A of [r.armL, r.armR]) { const c = A.children.find((o) => isR(o, .085)); if (c && c.scale.x === 1) c.scale.set(.86, .84, .86); A.position.x *= .965; }
+  for (const E of [r.elbowL, r.elbowR]) { const h = E?.children.find((o) => isR(o, .055) && o.position.y < -.25); if (h && h.scale.x === 1) h.scale.set(.86, 1.08, .78); }
+  for (const K of [r.kneeL, r.kneeR]) for (const o of K.children) {
+    if (!o.isMesh || o.geometry !== boxGeo() || o.position.y > -.28 || Math.abs(o.position.x) > .03 || o.scale.z < .16 || o.scale.y > .12) continue;
+    o.geometry = footGeo(); o.scale.x *= .92; // (outlines come later and share it)
+  }
+  return r;
+}
 
 // ---------- characters ----------
 export function makeV() {
@@ -575,21 +673,27 @@ export function makeV() {
 // fixed link lengths, a little bending stiffness, and her skull and back as solid bodies they bounce off. So: standing,
 // they hang still on her back; walking, each step's rise and fall gives them a small lift and tap on her back; running,
 // they slap her back and jump more; riding or flying, the rush of air streams them out behind her.
-const BR_N = 11, BR_L = .056;
-// quadratic air drag (1/m). Hair is light and catches the air, and the rush of air on a galloping horse or a dragon is a
-// different thing from her own pace: ~3 deg back at her 5.4 m/s, ~10 at a sprint, 60+ on a mount at 14 m/s and up
-const brDrag = (v) => { const t = Math.min(1, Math.max(0, (v - 11) / 5)); return .02 + .1 * t * t * (3 - 2 * t); };
-const BR_BOUNCE = .1;
-const BR_DAMP = 38;      // 1/s: heavy, thick braids: a swing relative to her body dies within a few tenths of a second
-const BR_K = 700;        // 1/s^2: the braid's own stiffness, back towards its line down her back (a small give, a small bounce)   // how much of the speed into her back comes back out of it
+// (round 33 stage 2: the physics itself is now the shared rope module, js/rope.js, with these braids' numbers as its defaults)
+const BR_N = ROPE.n, BR_L = ROPE.link;
 const _vbV = new THREE.Vector3(), _vbW = new THREE.Vector3(), _vbQ = new THREE.Quaternion(), _vbQ2 = new THREE.Quaternion(), _vbU = new THREE.Vector3(0, 1, 0);
-const _vbN = new THREE.Vector3(), _vbA = new THREE.Vector3();
+const _vbN = new THREE.Vector3();
 function vBraids(r) {
   const hide = (o) => Object.defineProperty(o, 'visible', { get: () => false, set: () => {}, configurable: true });
   for (const b of r.braids || []) hide(b);
   r.braids = []; // (the old chest braids: gear and scenes that nudge r.braids now leave them be)
   const mats = PXART ? [paMat('braidC'), paMat('braidD')] : [mat('#33cbbd'), mat('#1f9a90')];
   const gold = PXART ? [paMat('gband'), mat(PAL.gold[2]), mat(PAL.gold[2])] : mat('#d8a040');
+  const body = { c0: new THREE.Vector3(), hr: .17, floor: 0, rs: 1 }; // this frame's solid bodies (simBraids fills it)
+  // solid bodies: the skull, and her back (with the skirt below it) as an elliptic section in torso space, wider over the
+  // skirt (it flares in smoothly: no step to pop a braid out), rounding off over the shoulders
+  const sec = (y) => { const top = y > .5 ? Math.sqrt(Math.max(0, 1 - ((y - .5) / .16) ** 2)) : 1, sk = Math.min(1, Math.max(0, (.04 - y) / .14)); return top > 0 && [(.26 + .04 * sk) * top, (.19 + .05 * sk) * top]; };
+  const collide = (p, q, rr) => {
+    let hit = null;
+    const h1 = hitSphere(p, body.c0, body.hr + rr); if (h1) hit = _vbN.copy(h1);
+    const h2 = hitSection(p, r.torso, -.34, .66, sec, rr / body.rs); if (h2) hit = _vbN.copy(h2);
+    if (p.y < body.floor) { p.y = body.floor; q.y = Math.max(q.y, body.floor); }
+    return hit;
+  };
   r.vbr = [-1, 1].map((sx) => {
     const lobes = [], bands = [];
     for (let i = 0; i < BR_N - 1; i++) {
@@ -599,102 +703,99 @@ function vBraids(r) {
     }
     const tie = mesh(r.root, cylGeo(1, 1, 1, 12), null, 0, 0, 0, { material: gold, noShadow: true });
     const tuft = mesh(r.root, coneGeo(1, 1, 6), null, 0, 0, 0, { material: PXART ? [paMat('tuft'), mat(PAL.hair[2]), mat(PAL.hair[2])] : mat('#1f9a90') });
-    return { sx, lobes, bands, tie, tuft, p: [], q: [], live: false };
+    const rope = makeRope({ // from the nape, on her body (a turn of the head does not swing them), down her back just clear of it
+      scale: () => body.rs, radius: (i) => lobes[Math.min(i - 1, lobes.length - 1)].userData.r, collide,
+      anchor: (out) => r.torso.localToWorld(out.set(sx * .11, .76, -.17)),
+      rest: (i, out) => r.torso.localToWorld(out.set(sx * (.11 + i * .004), .76 - i * BR_L * .97, i < 3 ? -.17 - i * .03 : -.27)),
+      hang: (out) => out.set(0, -1, -.3).normalize().applyQuaternion(r.torso.getWorldQuaternion(_vbQ)), // (only to lay them out on the first frame)
+    });
+    return { sx, lobes, bands, tie, tuft, rope, get p() { return rope.p; }, get r() { return rope.r; } };
   });
+  r.vbody = body;
 }
 function simBraids(r, dt, st = {}) {
-  const run = dt > 0; dt = Math.min(Math.max(dt || .016, .001), .04);
   r.root.updateMatrixWorld(true);
-  const hd = r.head, T = r.torso, rs = r.root.getWorldScale(_vbW).y;
-  const c0 = hd.localToWorld(new THREE.Vector3(0, .19, 0)), hr = .17 * rs; // the skull (its back, where the braids leave it)
-  T.getWorldQuaternion(_vbQ);
-  const hang = new THREE.Vector3(0, -1, -.3).normalize().applyQuaternion(_vbQ); // only to lay them out on the first frame
-  const floor = r.root.getWorldPosition(_vbW).y + .03;
-  // solid bodies: the skull, and her back (with the skirt below it) as an elliptic section in torso space
-  const collide = (p, q, rr) => {
-    _vbV.subVectors(p, c0); let d = _vbV.length();
-    if (d < hr + rr) { _vbN.copy(_vbV).divideScalar(d || 1); p.copy(c0).addScaledVector(_vbN, hr + rr); bounce(p, q, _vbN); }
-    const pl = T.worldToLocal(_vbW.copy(p));
-    if (pl.y > -.34 && pl.y < .66) { // her body: an elliptic section (wider over the skirt, rounding off over the shoulders)
-      const top = pl.y > .5 ? Math.sqrt(Math.max(0, 1 - ((pl.y - .5) / .16) ** 2)) : 1;
-      const sk = Math.min(1, Math.max(0, (.04 - pl.y) / .14)), ax = (.26 + .04 * sk) * top + rr / rs, az = (.19 + .05 * sk) * top + rr / rs; // the skirt flares in smoothly (no step to pop a braid out)
-      const e = (pl.x / ax) ** 2 + (pl.z / az) ** 2;
-      if (e < 1 && top > 0) { // inside: out along the section's own radius to its surface, and the surface normal for the bounce
-        const k = 1 / Math.sqrt(e || 1e-6); pl.x *= k; pl.z *= k; p.copy(T.localToWorld(pl));
-        _vbN.set(pl.x / (ax * ax), 0, pl.z / (az * az)).normalize().applyQuaternion(_vbQ); bounce(p, q, _vbN);
-      }
-    }
-    if (p.y < floor) { p.y = floor; q.y = Math.max(q.y, floor); }
-  };
-  // a hit: remember the surface normal, the velocity is turned round after the step (see below)
-  let hitN = null;
-  const bounce = (p, q, n) => { hitN = (hitN || new THREE.Vector3()).copy(n); };
+  const body = r.vbody; body.rs = r.root.getWorldScale(_vbW).y;
+  r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .17 * body.rs; // the skull (its back, where the braids leave it)
+  body.floor = r.root.getWorldPosition(_vbW).y + .03;
   for (const B of r.vbr) {
-    const a = T.localToWorld(new THREE.Vector3(B.sx * .11, .76, -.17)), L = BR_L * rs; // the nape, on her body (a turn of the head does not swing them)
-    if (!B.live || B.p[0].distanceTo(a) > 1.5) { // first frame, or a jump (teleport, cut): laid out at rest
-      for (let i = 0; i < BR_N; i++) { B.p[i] = a.clone().addScaledVector(hang, i * L); B.q[i] = B.p[i].clone(); (B.v ||= [])[i] = new THREE.Vector3(); }
-      B.live = true;
-    }
-    const va = _vbA.subVectors(a, B.p[0]).divideScalar(dt).clone(); // how fast the braids' root is moving
-    if (va.lengthSq() > 400) va.set(0, 0, 0);
-    // this frame's resting line (down her back, just clear of it) and last frame's, to sweep between in the substeps
-    const R1 = [], Rv = B.r || []; let R0 = Rv; // (Rv: last frame's line, for how fast her body carries each spot)
-    for (let i = 0; i < BR_N; i++) R1[i] = i ? T.localToWorld(new THREE.Vector3(B.sx * (.11 + i * .004), .76 - i * L * .97, i < 3 ? -.17 - i * .03 : -.27)) : a.clone();
-    const a0 = B.p[0].clone();
-    // a hitch (a long frame, a lunge or a dash moving her far in one frame) or a roll / fall that tumbles her body: the
-    // braids are carried with her body this frame instead of being yanked through a whole frame's travel at once
-    // (a long frame needs nothing special: the substeps below sweep her body's motion through the frame)
-    if ((st.roll !== undefined && st.roll >= 0) || st.dead === true) { // a roll (st.roll 0..1, -1 = none) or a fall tumbles her body: the braids ride with it, then the physics takes them over again
-      const fr = 1 - Math.exp(-40 * dt); for (let i = 1; i < BR_N; i++) { B.p[i].lerp(R1[i], fr); B.q[i].copy(B.p[i]); B.v[i].copy(va); }
-    } else if (run) {
-      // position-based steps, several per frame (stable at any frame rate), every point with its own velocity (m/s)
-      const vs = va.length(), k = BR_K * (1 - .9 * Math.min(1, Math.max(0, (vs - 11) / 5))); // in a rush of wind the line gives way
-      const n = Math.max(1, Math.ceil(dt / .006)), h = dt / n, hits = [];
-      for (let sub = 1; sub <= n; sub++) {
-        const f = sub / n; B.p[0].lerpVectors(a0, a, f);
-        for (let i = 1; i < BR_N; i++) {
-          const p = B.p[i], v = B.v[i], sp = v.length(), r0 = R0[i] || R1[i];
-          const rest = _vbW.lerpVectors(r0, R1[i], f), vr = _vbN.subVectors(R1[i], Rv[i] || R1[i]).divideScalar(dt);
-          if (vr.lengthSq() > 400) vr.set(0, 0, 0);
-          v.sub(vr).multiplyScalar(Math.exp(-BR_DAMP * h)).add(vr); // damped against how her body carries that spot
-          v.addScaledVector(rest.sub(p), k * h);                                  // the braid's own stiffness
-          v.y -= 9.8 * h; v.addScaledVector(v, -Math.min(.9, brDrag(sp) * sp * h)); // gravity, and drag against the air
-          B.q[i].copy(p); p.addScaledVector(v, h);
-        }
-        for (let it = 0; it < 3; it++) for (let i = 1; i < BR_N; i++) { // links keep their length (the root end holds)
-          const p = B.p[i], pr = B.p[i - 1]; _vbV.subVectors(p, pr); const d = _vbV.length() || 1e-6;
-          p.copy(pr).addScaledVector(_vbV, L / d);
-          if (i > 1) { const p2 = B.p[i - 2]; _vbV.subVectors(p, p2); const d2 = _vbV.length() || 1e-6; if (d2 < 1.7 * L) p.copy(p2).addScaledVector(_vbV, 1.7 * L / d2); } // a braid doesn't fold on itself
-          hitN = null; collide(p, B.q[i], B.lobes[Math.min(i - 1, B.lobes.length - 1)].userData.r * rs);
-          if (hitN) hits[i] = hitN.clone(); else hits[i] = null;
-        }
-        for (let i = 1; i < BR_N; i++) {
-          const v = B.v[i]; v.subVectors(B.p[i], B.q[i]).divideScalar(h);
-          const nn = hits[i]; if (nn) { const vn = v.dot(nn); if (vn < 0) v.addScaledVector(nn, -vn * (1 + BR_BOUNCE)); } // off her back
-        }
-      }
-      // a braid can never be thrown further than its own reach from where it hangs (no wild pops after a snag)
-      if (k > BR_K * .5) for (let i = 1; i < BR_N; i++) { const lim = .06 + i * .03; _vbV.subVectors(B.p[i], R1[i]); const d = _vbV.length(); if (d > lim) { B.p[i].copy(R1[i]).addScaledVector(_vbV, lim / d); B.v[i].multiplyScalar(.5); } }
-      // at rest it is at rest: the last millimetres of drift are let go, so a standing V's braids hang dead still
-      let still = true; for (let i = 1; i < BR_N; i++) if (_vbA.subVectors(B.v[i], va).lengthSq() > .05 * .05) { still = false; break; }
-      if (still) for (let i = 1; i < BR_N; i++) B.v[i].copy(va);
-    }
-    B.p[0].copy(a); B.r = R1;
+    stepRope(B.rope, dt, st);
     // dress the chain: a woven lobe on every link, gold bands, the tie and the tuft at the end
     r.root.getWorldQuaternion(_vbQ2).invert();
+    const P = B.rope.p;
     const put = (m, p0, p1, sx, sy, sz) => {
       _vbV.subVectors(p1, p0).normalize(); _vbQ.setFromUnitVectors(_vbU, _vbV);
       m.position.copy(r.root.worldToLocal(_vbW.copy(p0).add(p1).multiplyScalar(.5)));
       m.quaternion.copy(_vbQ2).multiply(_vbQ); m.scale.set(sx, sy, sz);
     };
-    B.lobes.forEach((m, i) => { const k = m.userData.r; put(m, B.p[i], B.p[i + 1], k * 1.12, k * 1.32, k * .86); m.rotateZ(m.userData.side * .42); });
-    for (const [i, m] of B.bands) { const k = B.lobes[i].userData.r + .007; put(m, B.p[i + 1], B.p[i + 1].clone().addScaledVector(_vbN.subVectors(B.p[i + 1], B.p[i]).normalize(), .001), k * 1.05, .026, k * .9); }
-    const e = B.p[BR_N - 1], dir = _vbN.subVectors(e, B.p[BR_N - 2]).normalize().clone();
+    B.lobes.forEach((m, i) => { const k = m.userData.r; put(m, P[i], P[i + 1], k * 1.12, k * 1.32, k * .86); m.rotateZ(m.userData.side * .42); });
+    for (const [i, m] of B.bands) { const k = B.lobes[i].userData.r + .007; put(m, P[i + 1], P[i + 1].clone().addScaledVector(_vbN.subVectors(P[i + 1], P[i]).normalize(), .001), k * 1.05, .026, k * .9); }
+    const e = P[BR_N - 1], dir = _vbN.subVectors(e, P[BR_N - 2]).normalize().clone();
     put(B.tie, e, e.clone().addScaledVector(dir, .03), .04, .034, .04);
     put(B.tuft, e.clone().addScaledVector(dir, .025), e.clone().addScaledVector(dir, .13), .052, .105, .052);
-    T.getWorldQuaternion(_vbQ);
   }
 }
+// ---------- round 33 stage 2: hanging chains on any humanoid (hair, ponytails, capes, cloth falls) ----------
+// hangChain(r, pivots, o): a chain of hinged pivots (pivots[j + 1] a child of pivots[j], at its end; the last one's end
+// at o.end in its own frame) moved by a rope (js/rope.js). The rope hangs from pivots[0]'s hinge; its resting line is the
+// chain as it was built, held in o.frame's space (the torso: hair lies down the back whichever way the head turns; the
+// hinge itself: a cape follows its hinge, which fitFlaps swings clear of the legs). Solid bodies: the skull and the back.
+// o: { frame, end, k, damp, drag, link radius rad, lo, hi, side (bend limits, see bendChain), first ('max' for a hinge
+// something else swings), still }. animateRig steps every chain after the pose; a chain sleeps while its rig stands still.
+const _hcV = new THREE.Vector3(), _hcW = new THREE.Vector3();
+export function hangChain(r, pivots, o = {}) {
+  if (!pivots?.length || !r?.torso) return null;
+  r.root.updateMatrixWorld(true);
+  const F = o.frame || r.torso, inv = new THREE.Matrix4().copy(F.matrixWorld).invert();
+  const pts = pivots.map((p) => p.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv));
+  pts.push(pivots[pivots.length - 1].localToWorld(new THREE.Vector3(...(o.end || [0, -.2, 0]))).applyMatrix4(inv));
+  const rs0 = r.root.getWorldScale(_hcW).y || 1, links = pts.slice(1).map((p, i) => p.distanceTo(pts[i]) / rs0);
+  const link = links.reduce((a, b) => a + b, 0) / links.length;
+  const body = r._rbody ||= { c0: new THREE.Vector3(), hr: .2, floor: 0, rs: 1 };
+  const sec = (y) => { // the back (and a robe's flare below the waist) as an elliptic section, rounding off over the shoulders
+    const top = y > .56 ? Math.sqrt(Math.max(0, 1 - ((y - .56) / .16) ** 2)) : 1; if (top <= 0) return false;
+    const c = y > .09 ? .18 + .07 * Math.min(1, (y - .09) / .5) : .21 + Math.min(.12, (.09 - y) * .2);
+    return [(c + .03) * top, (c * .74 + .045) * top];
+  };
+  const sk = o.sec ?? .9; // (the section a little inside the back: the chain lies on it at rest, and only a swing in pushes off it)
+  const R = makeRope({
+    n: pts.length, link, k: o.k ?? 260, damp: o.damp ?? 16, bounce: o.bounce ?? .05, fold: o.fold ?? 1.5, still: o.still ?? .05,
+    drag: o.drag || ((v) => (o.air ?? .06) + .12 * Math.min(1, Math.max(0, (v - 11) / 5))), reach: o.reach || ((i) => .08 + i * .12),
+    scale: () => body.rs, radius: () => o.rad ?? .04, initRest: true,
+    anchor: (out) => pivots[0].getWorldPosition(out),
+    rest: (i, out) => F.localToWorld(out.copy(pts[i])),
+    collide: (p, q, rr) => {
+      let hit = null;
+      const h1 = hitSphere(p, body.c0, body.hr + rr); if (h1) hit = _hcV.copy(h1);
+      const h2 = sk && hitSection(p, r.torso, -.5, .72, (y) => { const q = sec(y); return q && [q[0] * sk, q[1] * sk]; }, rr / body.rs); if (h2) hit = _hcV.copy(h2);
+      if (p.y < body.floor) { p.y = body.floor; q.y = Math.max(q.y, body.floor); }
+      return hit;
+    },
+  });
+  const H = { R, pivots, o: { lo: o.lo ?? -.4, hi: o.hi ?? 1.5, side: o.side ?? .5, first: o.first }, la: new THREE.Vector3(1e9, 0, 0), lr: new THREE.Vector3(), sleep: 0, after: o.after, wake: !!o.wake, r };
+  // (o.after(H, dt): puts the chain's meshes on the rope itself instead of bending pivots; o.wake: never sleeps, for a cape that ripples on its own)
+  (r.ropes ||= []).push(H); (r.ropePivots ||= []).push(...pivots); // (ropePivots: bake leaves them, and what hangs on them, unmerged across joints)
+  return H;
+}
+function simRopes(r, dt, st) {
+  let on = false; for (const H of r.ropes) if (H.pivots[0].parent && visibleUp(H.pivots[0], r.root)) { on = true; break; }
+  if (!on) return;
+  r.root.updateMatrixWorld(true);
+  const body = r._rbody; body.rs = r.root.getWorldScale(_hcW).y || 1;
+  r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .2 * body.rs * (r.head.scale.y || 1);
+  body.floor = r.root.getWorldPosition(_hcW).y + .03;
+  const rolling = (st.roll !== undefined && st.roll >= 0) || st.dead === true;
+  for (const H of r.ropes) {
+    if (!H.pivots[0].parent || !visibleUp(H.pivots[0], r.root)) continue;
+    const a = H.R.anchor(_hcV), e = H.R.rest(H.R.n - 1, _hcW);
+    if (!rolling && !H.wake && H.sleep > 20 && a.distanceToSquared(H.la) < 1e-8 && e.distanceToSquared(H.lr) < 1e-8 && dt > 0) continue; // asleep: nothing moved it
+    H.la.copy(a); H.lr.copy(e);
+    stepRope(H.R, dt, st); if (H.after) H.after(H, dt); else bendChain(H.pivots, H.R, H.o);
+    let still = true; for (let i = 1; i < H.R.n; i++) if (H.R.v[i].lengthSq() > 1e-6) { still = false; break; }
+    H.sleep = still ? H.sleep + 1 : 0;
+  }
+}
+const visibleUp = (o, top) => { for (; o && o !== top; o = o.parent) if (!o.visible) return false; return true; };
 // ---------- round 33 (Roy): V a little less square ----------
 // About 10% narrower through the body (shoulders, chest, hips), rounder limbs and joints (more sides on every low
 // cylinder, smooth balls), and a few finishing touches on the war dress: a gold neckline, crossed lacing down the bodice,
@@ -1366,6 +1467,9 @@ export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cr
   if (PXART) { box(r.torso, .028, .07, .028, '#3a2618', .143, .152, .12, spx('grip', '#5a3a22')).rotation.z = .2; box(r.torso, .06, .014, .036, '#9aa0a8', .149, .12, .12, spx('gold', '#9aa0a8', { noShadow: true })).rotation.z = .2; } // its corded handle and guard above the sheath
   C.necklace(r, '#c8b090', '#f0e6d6');
   C.sandals(r, '#4a3020', '#6a4428', true);
+  // round 33 finishes: a worn leather bracer on his net hand and a plain bronze pin where the mantle crosses his shoulder
+  C.bracer(r, '#5a3c26', 'L', .12);
+  if (PXART) { const pn = tcyl(r.torso, .035, .035, .02, '#b8863c', -.19, .6, .12, 10, spx('gold', '#b8863c', { noShadow: true })); pn.rotation.x = PI / 2 - .3; }
   // coil of net rope on the hip: a solid wound coil (an open ring here read as a hole through his body)
   const rope = sdress(C.torus(r.torso, .13, .035, '#b8a074', -.25, .05, -.06), 'rope', '#b8a074'); rope.rotation.y = PI / 2;
   const core = tcyl(r.torso, .11, .11, .07, '#9a845a', -.25, .05, -.06, 10); core.rotation.z = PI / 2;
@@ -1375,13 +1479,14 @@ export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cr
 
 export function makePhilon() { // the old wanderer at the camp: bald, grey beard, brown travelling cloak, hat slung on his back
   const SK = '#c99b78', TUN = '#8a7656', CL = '#5b4636', HAIR = '#c8c4bc';
-  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40' });
+  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40', old: true });
   C.baldFringe(r, HAIR, SK);
   C.beard(r, '#d4d0c6', .3, 1.05, { mouth: '#5a3a30' });
   ball(r.head, .06, '#d4d0c6', 0, -.17, .13, 0, { noShadow: true });
   C.chiton(r, TUN, { y1: -.52, trim: '#5a4a32' });
   C.cape(r, CL, 1.15, .52, { flare: .1 });
   const hd = ball(r.torso, .2, CL, 0, .64, -.14, 1, spx('ball', CL)); hd.scale.set(1.25, .55, 1); // the hood, down
+  if (PXART) for (const sx of [-1, 1]) ball(r.torso, .026, '#7a5a34', sx * .14, .62, .1, 0, spx('gem', '#7a5a34', { noShadow: true })); // round 33: the cloak's two wooden toggles
   C.drape(r, CL, '#3e3024', -.74, .2, .36);
   const hat = pivot(r.torso, 0, .38, -.3); hat.rotation.x = 1.35; // petasos slung on its cord
   const hb = tcyl(hat, .3, .3, .025, '#b8985a', 0, 0, 0, PXART ? 16 : 12); sdress(tcyl(hat, .12, .15, .11, '#b8985a', 0, -.06, 0, PXART ? 12 : 9), 'straw', '#b8985a', true);
@@ -1414,6 +1519,10 @@ export function makePriestess() { // temple priestess: white chiton with gold ke
   C.drape(r, VE, GOLD, .72, .22, .34);
   C.belt(r, GOLD, .3, null, .035, .2);
   C.necklace(r, GOLD, '#b8372f'); C.earrings(r); C.bangles(r);
+  if (PXART) { // round 33 finishes: the chiton pinned at each shoulder by a gold disc fibula, a gold pin through her hair
+    for (const sx of [-1, 1]) { const f = tcyl(r.torso, .03, .03, .016, GOLD, sx * .19, .64, .06, 10, spx('gold', GOLD, { noShadow: true })); f.rotation.x = PI / 2 - .5; ball(r.torso, .012, '#b8372f', sx * .19, .645, .07, 0, spx('gem', '#b8372f', { noShadow: true })); }
+    const hp = tcyl(r.head, .007, .007, .2, GOLD, .13, .33, -.08, 5, spx('gold', GOLD, { noShadow: true })); hp.rotation.z = -1.1; ball(r.head, .016, '#f0d070', .21, .37, -.08, 0, spx('gem', '#f0d070', { noShadow: true }));
+  }
   C.sandals(r, '#8a6a3a', GOLD);
   const bowl = C.hold(r, 'L', r.torso, -.18, .26, .32); // gold phiale held out
   const ph = tcyl(bowl, .11, .05, .04, GOLD, 0, .05, 0, PXART ? 16 : 10); ball(bowl, .025, '#f0d070', 0, .07, 0, 0, spx('gem', '#f0d070', { noShadow: true }));
@@ -1557,6 +1666,9 @@ export function makeRider() {
   cone(r.flame, .05, .34, '#bfe0ff', 0, -.03, 0, 5, { material: glowM('#bfe0ff', .5) });
   r.spear = spear;
   r.tick = riderTick; r.glowTick = riderGlow; r.glareW = 0; r.flare = 0;
+  // round 33: the cape hangs on a rope (rope.js) down its middle: it swings, trails and settles by physics, every
+  // column bent along it (fanned a little, each with its own ripple on top, riderCape)
+  hangChain(r, r.capeCols[NC / 2 - 1], { end: [0, -CL / 3, 0], k: 55, damp: 5, air: .4, rad: .05, sec: 1, wake: true, after: riderCape });
   return finish(C.bake(r));
 }
 // the knight's own motion, after animateRig (story ticks chain it first). Offsets he adds are taken back off next frame
@@ -1595,14 +1707,26 @@ function riderTick(r, dt, st) {
   r._ct = (r._ct || 0) + dt;
   const yaw = r.root.rotation.y, dy = r._yaw === undefined ? 0 : wrap(yaw - r._yaw); r._yaw = yaw;
   r._sw = (r._sw || 0) + (Math.max(-1, Math.min(1, dy / dt * .25)) - (r._sw || 0)) * Math.min(1, dt * 3);
-  const t = r._ct, fl = mk * (.22 + .2 * Math.min(1.5, spd)), w = mv ? 4.5 : 1.3;
-  for (let i = 0; i < r.capeCols.length; i++) for (let j = 0; j < 3; j++) {
-    const p = r.capeCols[i][j], wav = Math.sin(t * w + i * .8 - j * 1.1) * (.025 + .035 * j) * (1 + mk * .8);
-    p.rotation.x = (j ? .015 : 0) + fl * (.06 + j * .12) + sk * mk * .05 * j + wav;
-    p.rotation.y = 0; p.rotation.z = (j ? 0 : (i - (r.capeCols.length - 1) / 2) * .015) + r._sw * .07 * (j + 1) + Math.sin(t * w * .7 + i * .55 - j * .9) * .015 * (j + 1);
-  }
+  const t = r._ct; r._cw = { t, fl: mk * (.1 + .1 * Math.min(1.5, spd)), w: mv ? 4.5 : 1.3, mk, sk }; // (riderCape lays the cape after the physics)
+  if (!r.ropes) riderCape(null, dt, r); // (no rope: a rig built before it, laid out as before)
   for (let i = 0; i < r.trophies.length; i++) { const p = r.trophies[i]; p.rotation.x = Math.sin(r.phase + i * 1.3) * .25 * mk + Math.sin(t * 1.4 + i) * .04 - sk * .15; p.rotation.z = Math.cos(r.phase * .5 + i) * .12 * mk; }
   riderGlow(r, dt);
+}
+// the cape after its rope has moved: every column bent along the rope (its hinge never closer in than capeFlap put the
+// whole cape), then each length's own ripple, the fan and the swing of a turn on top
+function riderCape(H, dt, r0) {
+  const r = H ? H.r : r0, C = r._cw; if (!C) return;
+  const { t, fl, w, mk, sk } = C, n = r.capeCols.length;
+  for (let i = 0; i < n; i++) {
+    const col = r.capeCols[i];
+    if (H) { col[0].rotation.x = 0; bendChain(col, H.R, { lo: -.12, hi: 1.25, side: .35, first: 'max' }); }
+    else for (const p of col) p.rotation.set(0, 0, 0);
+    for (let j = 0; j < 3; j++) {
+      const p = col[j], wav = Math.sin(t * w + i * .8 - j * 1.1) * (.025 + .035 * j) * (1 + mk * .8);
+      p.rotation.x += (j ? .015 : 0) + fl * (.06 + j * .12) + sk * mk * .05 * j + wav;
+      p.rotation.y = 0; p.rotation.z = (H ? p.rotation.z * .6 : 0) + (j ? 0 : (i - (n - 1) / 2) * .015) + r._sw * .07 * (j + 1) + Math.sin(t * w * .7 + i * .55 - j * .9) * .015 * (j + 1);
+    }
+  }
 }
 // the eye slits' slow cold pulse; r.flare (set to 1) flares them and dies away
 function riderGlow(r, dt) {
@@ -1857,6 +1981,7 @@ export function makeStoneGuardA() {
   }
   stoneSkin(r, Object.fromEntries([S, S2, S3, BZ, BZ2, BZ3, CREST, CREST2].map((h) => [h, bkGrit(h, { fleck: 6, pit: .7, crack: .06 })])));
   r.stone = 'A';
+  r._rfd = true; // round 33 (Roy): the Stone Knights stay exactly as they were: refineRig (the rounder joints) leaves them be
   return finish(r);
 }
 
@@ -2073,7 +2198,7 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { const out = animateRig0(r, dt, st0); if (r.vbr) simBraids(r, dt, st0); return out; }
+export function animateRig(r, dt, st0) { const out = animateRig0(r, dt, st0); if (r.vbr) simBraids(r, dt, st0); if (r.ropes) simRopes(r, dt, st0 || {}); return out; }
 function animateRig0(r, dt, st0) {
   pxRig(r.root);
   // round 29 (Roy): in the air on her wings she does not walk or run: arms, hands and weapon stay still and ride with
