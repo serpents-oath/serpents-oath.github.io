@@ -252,7 +252,9 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   for (const s of W.specials || []) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { amount *= s.mult; audio.sfxPlay('proc_execute'); }
   // code 1: her blows kill outright (a ward of the dead still holds: those fights are scripted around it)
   if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
-  const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
+  // round 33: what this blow should be (her level and gear, the move's weight; no roll, no crit, no short blessing): the number's shade
+  const expect = (extra.skill ? skillBase(W) : W.dmg) * Math.max(.01, H.stats.power - (H.temp?.power || 0)) * mul;
+  const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, expect, ...extra });
   g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;

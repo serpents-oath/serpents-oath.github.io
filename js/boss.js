@@ -479,7 +479,7 @@ export class Boss extends Enemy {
       if (!v || v.dead || !test(v) || (v === g.player && g.playerVeiled)) continue; // (round 31: Hades' Veil, they can't see her)
       const hid = g.playerHidden;
       if (v === g.player && hid && hid.until > g.time && Math.hypot(v.pos.x - hid.x, v.pos.z - hid.z) < hid.r && Math.random() < .5) { g.floatAt?.(v.pos, 'miss', 'miss', 2.2); continue; }
-      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy });
+      v.damage(this.dmg * mul, o.from || this.pos, { heavy: o.heavy, tick: o.tick });
     }
   }
   begin(kind) {
@@ -672,7 +672,7 @@ export class Boss extends Enemy {
     for (let i = this.puddles.length - 1; i >= 0; i--) {
       const P = this.puddles[i]; P.t -= dt; P.tick -= dt;
       P.mesh.material.opacity = Math.min(.55, P.t * .4) * (.85 + Math.sin(g.time * 6 + i) * .15);
-      if (P.tick <= 0 && P.t > .3) { P.tick = .7; this.hurtAll((v) => this.near(v, P.x, P.z, 1.5) && v.inv <= 0, .12); }
+      if (P.tick <= 0 && P.t > .3) { P.tick = .7; this.hurtAll((v) => this.near(v, P.x, P.z, 1.5) && v.inv <= 0, .12, { tick: true }); }
       if (P.t <= 0) { P.mesh.removeFromParent(); P.mesh.geometry.dispose(); P.mesh.material.dispose(); this.puddles.splice(i, 1); }
     }
   }

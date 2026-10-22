@@ -2393,7 +2393,7 @@ export class Story {
         g.skillFx.after(1.1, () => {
           tl.kill(); S.fx(V3(h.x, y + .3, h.z), 40, { colors: ['#b07aff', '#2a2436', '#ffffff'], speed: 6, life: .9, gravity: 6, size: .2 });
           g.skillFx.smash(V3(h.x, y, h.z), 1.2); g.skillFx.ring(V3(h.x, y + .08, h.z), { r0: .3, r1: 2.2, color: '#b07aff', life: .5 });
-          if (!p.dead && (h.sure || Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < 1.6)) { if (h.sure) p.inv = 0; p.block = false; H.hp = Math.min(H.hp, 1); pd.call(p, H.maxHp * 9, boss.pos, { heavy: true }); } // no dodge outruns the sure one
+          if (!p.dead && (h.sure || Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < 1.6)) { if (h.sure) p.inv = 0; p.block = false; H.hp = Math.min(H.hp, 1); pd.call(p, H.maxHp * 9, boss.pos, { heavy: true, pierce: true }); } // no dodge outruns the sure one
         });
       }
     };
@@ -2402,7 +2402,7 @@ export class Story {
       g.shake(1.2); g.hitstop?.(.1); S.flash(.1, '#b07aff'); S.sfx('quake_slam'); S.sfx('crack', { delay: .06 });
       S.fx(V3(c.x, y + .3, c.z), 46, { colors: ['#3a3640', '#26222c', '#5a5460', '#b07aff'], speed: 7, life: 1.1, gravity: 14, size: .18 });
       crackFloor(g, c.x, c.z, aimA);
-      if (!p.dead && p.inv <= 0 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < SLAM_R + .3) { misses = 0; p.block = false; pd.call(p, Math.max(0, H.hp - 1), boss.pos, { heavy: true }); H.hp = 1; fire(); } // (thrown back away from him)
+      if (!p.dead && p.inv <= 0 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < SLAM_R + .3) { misses = 0; p.block = false; pd.call(p, Math.max(0, H.hp - 1), boss.pos, { heavy: true, pierce: true }); H.hp = 1; fire(); } // (thrown back away from him)
       else if (!p.dead && ++misses >= 2) { misses = 0; fire(); }
     };
     g.updaters.push({ fn: () => {
@@ -2427,7 +2427,7 @@ export class Story {
       await S.say('hades', L('מספיק.', 'Enough.'));
       raining = false; fire();
       await Promise.race([S.until(() => p.dead), S.wait(4)]);
-      if (!p.dead) { p.inv = 0; H.hp = 1; p.block = false; pd.call(p, H.maxHp * 9, boss.pos, { heavy: true }); } // (never left standing)
+      if (!p.dead) { p.inv = 0; H.hp = 1; p.block = false; pd.call(p, H.maxHp * 9, boss.pos, { heavy: true, pierce: true }); } // (never left standing)
     }
     await S.until(() => fell);
     p.damage = pd; g.storyFight = false;

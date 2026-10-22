@@ -501,7 +501,7 @@ function burnPatch(g, x, z, r, dmg, life = 2.6) {
       m.material.opacity = Math.min(1, (life - t) * 1.2) * (.65 + Math.sin(t * 13) * .12);
       if (Math.random() < .5) g.fx.spawn(tmp.set(x + (Math.random() - .5) * r * 1.6, y + .2, z + (Math.random() - .5) * r * 1.6), 1, { colors: ['#ffb04a', '#ff6a1a', '#ffe08a'], speed: 1.2, gravity: -2.5, life: .6, size: .12 });
       const v = g.player;
-      if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, {}); }
+      if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, { tick: true }); }
       else if (tick <= 0) tick = .1;
       return true;
     }

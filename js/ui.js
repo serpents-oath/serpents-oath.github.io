@@ -1443,7 +1443,8 @@ export function createUI(root) {
     if ((s == null || s === '') && kind === 'miss') s = t(UI.miss);
     const el = document.createElement('span');
     el.className = 'ft ' + kind; el.textContent = s;
-    if (kind === 'crit' && typeof text === 'number') { const w = document.createElement('small'); w.textContent = t(UI.critHit); el.prepend(w); } // a critical blow says so over its number
+    // round 33 (Roy): a critical blow no longer says so over its number: its colour is enough
+    if (kind === 'dmg' && o?.tone) el.classList.add('t' + o.tone); // round 33 (Roy): a darker yellow for a blow above what it should be (entities.js dmgTone)
     el.style.left = x + 'px'; el.style.top = y + 'px';
     if (o?.up) { el.classList.add('up'); el.style.setProperty('--dx', '0px'); if (o.lift) el.style.top = (y - o.lift) + 'px'; }
     else el.style.setProperty('--dx', ((Math.random() - 0.5) * 34).toFixed(1) + 'px');
