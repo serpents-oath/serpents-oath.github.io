@@ -46,6 +46,8 @@ import { storyFight, Calm } from './flow.js';
 import { registerFences } from './fences.js';
 import { WorldMap } from './maps.js';
 import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
+import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
+import { EQUIP_TEXT } from './catalog.js';
 
 const canvas = document.getElementById('view');
 const R = createRenderer(canvas);
@@ -200,7 +202,7 @@ g.playerHit = (p, combo, h) => {
     if ((d < range + e.radius && (da < arc || d < 1)) || (slam && Math.hypot(e.pos.x - slam.x, e.pos.z - slam.z) < x.slam + e.radius)) struck.push([d + da * 1.5, e]);
   }
   struck.sort((a, b) => a[0] - b[0]);
-  const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd };
+  const extra = { knock: x.knock, stagger: x.stagger, snd: x.snd, fin };
   for (const [, e] of struck.slice(0, W.cleave ?? cleaveFor(W))) { hitEnemy(e, mul * cm, heavy, p.pos, extra); any = true; }
   // the wild herds can be hunted too (never the town dogs and hens)
   for (const c of g.critters || []) {
@@ -244,8 +246,11 @@ function hurtAnimal(c, n) {
 function hitEnemy(e, mul, heavy, from, extra = {}) {
   const H = g.hero, W = H.W;
   // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
-  const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0), extra.skill ? skillBase(W) : undefined);
+  const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
   let amount = dmg;
+  // round 33: the worn sets' and the weapon family's effect on this blow (passives.js)
+  const info = { heavy, crit, fin: !!extra.fin, skill: !!extra.skill };
+  if (g.items && !extra.tick2) { const P = g.items.pre(e, info); amount = amount * P.mul + P.add; }
   // an old weapon dulls against monsters far above it (see weaponEdge); say so now and then
   const edge = weaponEdge(W, e.level || 1); amount *= edge;
   if (edge < .8 && !e.story && performance.now() > (g.weakHintAt || 0)) { g.weakHintAt = performance.now() + 60000; ui.toast(t(TX.weakWeapon), 5000); }
@@ -255,6 +260,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   const r = e.damage(amount, from, { heavy, crit, style: W.style, el: W.element, ...extra });
   g.fightAt = g.time; g.hasAttacked = true; // she's fighting (see combatTick), and has struck
   if (r !== true) return r;
+  if (!extra.tick2) g.items?.post(e, amount, info); // (a skill's second tick never procs)
   const ls = H.stats.lifesteal; if (ls) g.player.hp += amount * ls;
   if (extra.tick2) return r; // (a skill's second tick: the mana and the weapon's specials came with the first)
   H.mp = Math.min(H.maxMp, H.mp + 2);
@@ -288,6 +294,7 @@ g.hitRaw = (e, amount, from, extra = {}) => {
 
 g.onEnemyKilled = (e) => {
   const H = g.hero;
+  g.items?.onKill(e);
   if (e.exp && !e.noExp) giveExp(e.exp, e.pos);
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
@@ -1510,7 +1517,7 @@ function openInv(tab) {
     onEquipGear: (id, slot) => {
       if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
       if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
-      if (!H.wear(id, typeof slot === 'string' ? slot : null)) return false;
+      if (!H.wear(id, typeof slot === 'string' ? slot : null)) { if (H.lastRefusal && EQUIP_TEXT[H.lastRefusal]?.he) ui.toast(t(EQUIP_TEXT[H.lastRefusal]), 3200); return false; } // round 33: the hands rule says why
       g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
     },
@@ -1762,6 +1769,9 @@ async function startGame(sv) {
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   g.hero = new Hero(sv.hero || {});
+  initItems(g); // round 33 (passives.js)
+  g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
+  if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
   // seen on the map, the treasure map's cave) would now land on some other cave, so it starts over and an

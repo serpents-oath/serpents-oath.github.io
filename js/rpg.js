@@ -1,7 +1,11 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
-import { killDrops } from './drops.js';
+import { killDrops, drachmaPrice } from './drops.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
+// round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
+// packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
+import { heroEquip, effectiveWeapon, shieldAllowed, catOf, CAPS, CATS } from './catalog.js';
+import './gearkit.js'; import './gear_armor.js'; import './gear_solo.js';
 import { PLACES } from './terrain.js';
 import { keys, MAX_SKILL_SLOTS } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the first regular skill places: Q E R, then X Z (3 is the ultimate on F)
@@ -20,6 +24,9 @@ export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 le
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
 export class Hero {
   constructor(d = {}) {
+    // round 33: there is no amulet slot any more (exactly four armour slots); an older save's amulets are bought back at half price
+    { let refund = 0; for (const x of d.gearOwned || []) { const it = typeof x === 'string' && itemOf(x); if (it && it.slot === 'neck') refund += Math.round(drachmaPrice(itemLevel(it), { gear: true, grade: it.grade | 0 }) / 2) * (1 + ((d.spare || {})[x] | 0)); }
+      if (refund) d = { ...d, items: { ...(d.items || {}), drachma: ((d.items || {}).drachma | 0) + refund }, amuletRefund: refund }; }
     d = migrateHeroic(d); // round 30: the winged sets' pieces are Heroic only (an older save's dragon set becomes Heroic)
     // round 31 (Roy): two skills were replaced; a save that knew the old one knows its successor, on the same key
     // (Ember Burst -> Prometheus' Arc, Winter Breath -> Arachne's Shuttle). Shield Charge and Apollo's Arrows are simply gone
@@ -45,7 +52,7 @@ export class Hero {
     this.newWeapons = new Set(d.newWeapons || []);
     // helmets, amulets, body armour and footwear: owned pieces and what is worn in each slot
     this.gearOwned = (d.gearOwned || []).filter((x) => itemOf(x) && GEAR[x]); // (itemOf registers a graded variant before GEAR[x] is asked)
-    this.gear = { head: null, neck: null, body: null, feet: null, back: null, shield: null }; // round 22 (Roy): the black dragon wings are worn on the back; round 23: the shield is bought and worn on its own
+    this.gear = { head: null, body: null, feet: null, back: null, shield: null }; // (round 33: no amulet slot) // round 22 (Roy): the black dragon wings are worn on the back; round 23: the shield is bought and worn on its own
     // round 23: a save from before the shield was gear carried each weapon's own shield: she keeps those (her sun-and-moon
     // shield, Poseidon's scallop, the round aspis), owned, and wears the one her weapon in hand had
     if (d.gear && !('shield' in d.gear)) { const own = [...new Set([...(d.weapons || []), d.weapon].map(shieldItemOf).filter(Boolean))]; for (const id of own) if (!this.gearOwned.includes(id)) this.gearOwned.push(id); d = { ...d, gear: { ...d.gear, shield: shieldItemOf(d.weapon) || null } }; }
@@ -54,30 +61,61 @@ export class Hero {
     // round 28: extra copies of the same item beyond the first (which lives in weapons / gearOwned), for the fusion NPC (fusion.js)
     this.spare = {};
     for (const [k, v] of Object.entries(d.spare || {})) if ((v | 0) > 0 && (this.weapons.includes(k) || this.gearOwned.includes(k))) this.spare[k] = v | 0;
+    this.stowedShield = d.stowedShield && this.gearOwned.includes(d.stowedShield) ? d.stowedShield : null;
+    this.amuletRefund = d.amuletRefund || 0; // (main.js tells her once)
+    this.fitHands();
     const st = this.stats;
     this.hp = d.hp != null ? Math.min(d.hp, st.maxHp) : st.maxHp; this.mp = d.mp != null ? Math.min(d.mp, st.maxMp) : st.maxMp;
     this.cds = {};
   }
-  // what the worn gear adds (see GEAR in weapons.js for the units)
+  // round 33: the hands rule (spec 4.1, 4.2). A shield cannot be held beside a two-hander under level 100, nor beside a pair:
+  // it is put away (stowedShield) and comes back by itself when a one-hander (or mastery) frees the left hand. Returns the
+  // notes for the player (catalog.js EQUIP_TEXT keys)
+  fitHands() {
+    const ok = shieldAllowed(this.weapon, this.level), notes = [];
+    if (!ok && this.gear.shield) { this.stowedShield = this.gear.shield; this.gear.shield = null; notes.push('shieldStowed'); }
+    else if (ok && !this.gear.shield && this.stowedShield) {
+      if (this.gearOwned.includes(this.stowedShield) && this.canWear(this.stowedShield)) { this.gear.shield = this.stowedShield; notes.push(CATS[catOf(this.weapon)]?.hands === 2 ? 'mastery' : 'shieldBack'); }
+      this.stowedShield = null;
+    }
+    return notes;
+  }
+  // take a weapon in hand (Player.equip): the hands rule follows. Returns the notes
+  setWeapon(id) { this.weapon = id; this.newWeapons?.delete(id); const n = this.fitHands(); this.clamp?.(); return n; }
+  // everything the worn equipment gives (catalog.js heroEquip), cached on what is worn: re-read the moment a piece changes (spec 9.4)
+  get equip() {
+    const G = this.gear, k = `${this.weapon}|${G.head}|${G.body}|${G.feet}|${G.back}|${G.shield}|${this.level}`;
+    if (this._eqK !== k) { this._eqK = k; this._eq = heroEquip(this); this._wK = null; }
+    return this._eq;
+  }
+  // what the worn gear adds (see GEAR in weapons.js for the units) and the short blessings of skills (skillbook.js)
   get bonus() {
-    const b = { guard: 0, hp: 0, mp: 0, power: 0, crit: 0, mpRegen: 0, hpRegen: 0, exp: 0, lifesteal: 0, speed: 0, block: 0 }; // block: a shield's share of a blow it stops, on top of the style's (entities.js)
-    for (const id of Object.values(this.gear)) if (id && GEAR[id]) for (const [k, v] of Object.entries(GEAR[id].bonus)) b[k] = (b[k] || 0) + v;
-    for (const [k, v] of Object.entries(this.temp || {})) b[k] = (b[k] || 0) + v; // short blessings of skills (skillbook.js)
+    const b = { ...this.equip.bonus }; // (a shield the hands cannot hold adds nothing: heroEquip)
+    for (const [k, v] of Object.entries(this.temp || {})) b[k] = (b[k] || 0) + v;
     return b;
   }
+  // round 33: the pipeline's steps 5-8 (catalog.js): the worn pieces summed, the set packages (power and defense as a share of
+  // the whole, attack speed and crit added), the weapon family's own static, the skills' blessings, then the caps
   get stats() {
-    const s = statsFor(this.level), b = this.bonus;
+    const s = statsFor(this.level), b = this.bonus, eq = this.equip, P = eq.pkg;
     return {
-      maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: s.power + b.power, guard: Math.min(.6, s.guard + b.guard),
+      maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: (s.power + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense)),
       // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped
-      // (never reached by a level-100 set; the level-150 legendary sets and the MAX code's whole wardrobe can touch them)
-      crit: Math.min(STAT_CAP.crit, b.crit), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal), speed: b.speed, block: b.block,
+      crit: Math.min(STAT_CAP.crit, b.crit + P.crit + (eq.famStatic.crit || 0)), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal),
+      speed: Math.min(CAPS.move, b.speed), block: Math.min(CAPS.block, b.block), atkSpeed: Math.min(CAPS.atkSpeed, (b.atkSpeed || 0) + P.atkSpeed), stance: eq.stance,
     };
   }
   get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
   get expNext() { return this.level >= MAX_LEVEL ? 0 : expFor(this.level); }
-  get W() { return WEAPONS[this.weapon]; }
-  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare }; }
+  // the weapon as it is held (catalog.js effectiveWeapon): its style by the stance (mastery holds a two-hander like a sword or
+  // spear), its damage by the grip (85% under mastery), its pace with every attack-speed contribution; cached
+  get W() {
+    const w = WEAPONS[this.weapon] || forgedWeapon(this.weapon) || WEAPONS.village_spear, eq = this.equip, as = (eq.bonus.atkSpeed || 0) + eq.pkg.atkSpeed + ((this.temp || {}).atkSpeed || 0);
+    const k = this._eqK + '|' + as;
+    if (this._wK !== k || this._wBase !== w) { this._wK = k; this._wBase = w; this._W = effectiveWeapon(w, eq, { atkSpeed: as }); }
+    return this._W;
+  }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null }; }
   // returns the number of levels gained
   gainExp(n) {
     if (this.level >= MAX_LEVEL) return 0;
@@ -104,10 +142,14 @@ export class Hero {
   canWield(id) { const w = forgedWeapon(id); return !!w && (this.noLocks || itemLevel(w) <= this.level); } // item level = minimum level (weapons.js itemLevel), Normal / Epic / Legendary alike // noLocks: the MAX code (cheats.js)
   addGear(id) { id = heroicOnly(id); if (!itemOf(id) || !GEAR[id]) return false; if (this.gearOwned.includes(id)) return this.addSpare(id); this.gearOwned.push(id); this.newGear.add(id); return true; }
   canWear(id) { return !!GEAR[id] && (this.noLocks || itemLevel(GEAR[id]) <= this.level); }
-  // put a piece on (or take it off with wear(null, slot)); returns the slot changed
+  // put a piece on (or take it off with wear(null, slot)); returns the slot changed, or null with the reason in lastRefusal
+  // (catalog.js EQUIP_TEXT: needLevel, noShieldTwo, noShieldPair)
   wear(id, slot) {
-    if (!id) { if (slot && slot in this.gear) { this.gear[slot] = null; this.clamp(); return slot; } return null; }
-    if (!this.gearOwned.includes(id) || !this.canWear(id)) return null;
+    this.lastRefusal = null;
+    if (!id) { if (slot && slot in this.gear) { this.gear[slot] = null; if (slot === 'shield') this.stowedShield = null; this.clamp(); return slot; } return null; }
+    if (!this.gearOwned.includes(id)) return null;
+    if (!this.canWear(id)) { this.lastRefusal = 'needLevel'; return null; }
+    if (GEAR[id].slot === 'shield' && this.gear.shield !== id && !shieldAllowed(this.weapon, this.level)) { this.lastRefusal = CATS[catOf(this.weapon)]?.hands === 'pair' ? 'noShieldPair' : 'noShieldTwo'; return null; }
     const k = GEAR[id].slot; this.gear[k] = this.gear[k] === id ? null : id; this.newGear.delete(id); this.clamp(); return k;
   }
   clamp() { this.hp = Math.min(this.hp, this.maxHp); this.mp = Math.min(this.mp, this.maxMp); }
@@ -187,7 +229,9 @@ export function swingDamage(hero, comboMul = 1, rnd = Math.random, critBonus = 0
 // and (round 28) a small extra for its grade on top of the damage the grade already gives: an epic's skills hit 6% harder than its
 // blows alone would say, a legendary's 10%
 export const SKILL_RARITY = { common: 1, rare: 1, epic: 1.06, legendary: 1.1 };
-export const skillBase = (w) => (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed || 1)) * (SKILL_RARITY[w?.rarity] || 1);
+// round 33: a catalog weapon carries its sword-equal blow (w.skill, catalog.js register: its blow x its cadence over a
+// sword's, the grip penalty included), so a pair's skills hit like its damage per second says, once, not twice
+export const skillBase = (w) => (w?.skill ?? (w?.dmg || 10) * Math.sqrt(Math.max(1, w?.speed || 1))) * (SKILL_RARITY[w?.rarity] || 1);
 // round 31: a crit roll on its own, for a skill's blow that isn't a swing (Riposte's returned blow): {crit, mult}
 export function critRoll(hero, bonus = 0, rnd = Math.random) { const w = hero.W, crit = rnd() < Math.max(CRIT_BASE, w.crit || 0) + (hero.stats.crit || 0) + bonus; return { crit, mult: crit ? CRIT_FROM(w) : 1 }; }
 function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'crit'); return c ? c.mult : 1.75; }

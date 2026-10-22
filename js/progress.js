@@ -14,8 +14,10 @@ export const ladderGap = (from, to) => Math.log(lvlGrowth(to) / lvlGrowth(from))
 // the three grades every weapon and every piece of gear exists in
 export const GRADES = [
   { id: 'normal', rarity: 'common', mul: 1, stats: 1, specials: 0, he: '', en: '' },
-  { id: 'epic', rarity: 'epic', mul: 1.4, stats: 1.35, specials: 1, he: 'מעולה', en: 'Masterwork' },
-  { id: 'legendary', rarity: 'legendary', mul: 1.95, stats: 1.8, specials: 2, he: 'גיבורי', en: 'Heroic' },
+  // round 33 (Roy's MASTER spec 7): NORMAL / EPIC / LEGENDARY at x1.35 / x1.90 power (catalog.js RARITY_MULT has the full table:
+  // attack speed x1.15 / x1.45, crit x1.10 / x1.35). These rows serve the story's keepsakes and the old ids still in flight.
+  { id: 'epic', rarity: 'epic', mul: 1.35, stats: 1.35, specials: 1, he: 'אפי', en: 'Epic' },
+  { id: 'legendary', rarity: 'legendary', mul: 1.9, stats: 1.9, specials: 2, he: 'אגדי', en: 'Legendary' },
 ];
 export const gradeIndex = (rarity) => (rarity === 'legendary' ? 2 : rarity === 'epic' ? 1 : 0); // 'rare' (round 1-27) folds into normal
 

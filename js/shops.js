@@ -21,6 +21,7 @@ import { QUESTS } from './quests.js';
 import * as T from './terrain.js';
 import { gradeOf } from './skillbook.js';
 import { horseOffer, horsePrice } from './vehicles.js';
+import { BASES, BASE_IDS, makeId, resolve as resolveItem, isWeaponType } from './catalog.js'; // round 33: the shops sell the new catalog
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 // what the weaponsmith and the armourer pay for the hunt
@@ -30,6 +31,16 @@ const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('r
 
 // the two smiths both buy the hunt
 export const BUYS_HUNT = new Set(['weaponsmith', 'armourer']);
+// round 33: the catalog's pieces (17 sets and the standalone identities) whose level window reaches the town's level (a little
+// above it too), each made at the town's level inside its own window: NORMAL here; the trader grades them
+function catalogNear(lv, catOk, below = 12) {
+  const out = [];
+  for (const b of BASE_IDS) {
+    const d = BASES[b]; if (d.signature || !catOk(d.cat) || d.lvl > lv + 4 || d.max < lv - below) continue;
+    const id = makeId(d.id, Math.max(d.lvl, Math.min(d.max, lv))); resolveItem(id); out.push(id);
+  }
+  return out;
+}
 const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
 // round 28: price by the item's level and grade (drops.js); the smiths sell Normal grade only
 const gearPrice = (x) => drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) });
@@ -92,7 +103,7 @@ export const TUT_ITEMS = {
 export const TUT_PRICE = Object.fromEntries(Object.entries(TUT_ITEMS).map(([k, v]) => [k, v.price]));
 // the sword: a plain bronze kopis forged at level 1 (about Philon's xiphos, which he still hands her in chapter 2); it
 // carries a round bronze aspis, shown on her arm only once the shield is bought (see tutApply)
-export const TUT_SWORD = 'f~bronze_kopis~1~1~tut';
+export const TUT_SWORD = 'set_hunt_sword1'; // round 33: the Hide of the Hunt's sword (the catalog's first one-handed sword)
 const TUT_SAY = {
   weaponsmith: L('בשביל הדרך שלך: חרב ומגן. החרב ביד ימין, המגן בשמאל. קני את שניהם.', 'For your road: a sword and a shield. Sword in the right hand, shield on the left. Buy both.'),
   armourer: L('שמלת הקרב השחורה. עור ומגיני ארד, נוחה לדרך ארוכה. היא שלך.', 'The black battle dress. Leather and bronze guards, easy on a long road. It\'s yours.'),
@@ -132,7 +143,7 @@ function dressIcon() {
   return DRESS_ICON;
 }
 // a shield of its own (the arms owner may add shields as gear, slot 'shield'): the cheapest one, if there is any
-const gearShield = () => GEAR.shield_buckler || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the level-1 round buckler: she buys it at level 1)
+const gearShield = () => GEAR.set_hunt_shield || GEAR.shield_buckler || Object.values(GEAR).filter((x) => x.slot === 'shield' && !x.gift).sort((a, b) => (a.minLevel || 1) - (b.minLevel || 1))[0] || null; // (the level-1 round buckler: she buys it at level 1)
 function tutOffer(g, T, k) {
   const got = !!T.got[k], price = [coin(TUT_PRICE[k])], base = { key: 't:' + k, tut: k, price, owned: got, note: got ? null : TUT_MARK };
   if (k === 'sword') { const w = forgedWeapon(TUT_SWORD);
@@ -223,14 +234,13 @@ export class Shops {
       }
       // round 23 (Roy: "in the weapon shop she buys the shield too"): the shields of the town's level and a little above
       // (weapons.js SHIELD_GEAR, buckler to tower); the legendary ones only from the wandering traders, her own never
-      for (const id of SHIELD_GEAR) {
-        const x = GEAR[id]; if (x.gift || x.rarity !== 'common' || (x.minLevel || 1) > lv + 4 || (x.minLevel || 1) < lv - 12) continue;
+      for (const id of catalogNear(lv, (c) => c === 'shield')) {
+        const x = GEAR[id];
         out.push({ key: 'g:' + id, id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(id), rarity: x.rarity, slot: 'shield', price: [coin(gearPrice(x))], owned: H.gearOwned.includes(id), min: x.minLevel || 1, note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
       }
     } else if (role === 'armourer') {
       // the gear of the town's level and a little above, helm to boots
-      for (const x of Object.values(GEAR)) {
-        if (x.slot === 'shield' || x.gift || x.rarity !== 'common' || x.set === 'dragon' || (x.minLevel || 1) > lv + 4 || (x.minLevel || 1) < lv - 12) continue; // (shields hang in the weaponsmith's)
+      for (const x of catalogNear(lv, (c) => c !== 'shield' && !isWeaponType(c)).map((id) => GEAR[id])) { // (shields hang in the weaponsmith's)
         out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot,
           price: [coin(gearPrice(x))], owned: H.gearOwned.includes(x.id), min: x.minLevel || 1,
           note: (x.minLevel || 1) > H.level ? lvLine(x.minLevel) : null });
@@ -242,8 +252,8 @@ export class Shops {
       // five levels she gains); named weapons and gear from the ladder, plus a forged Epic at her own level
       const rS = PR.rng((seed + Math.floor(H.level / 5) * 104729) % 2147483647 || 1);
       const near = (x) => (x.minLevel || 1) <= H.level + 4 && (x.minLevel || 1) >= H.level - 8;
-      const named = Object.values(WEAPONS).filter((w) => !w.forged && !w.gift && !w.set && !/^village_/.test(w.id) && near(w));
-      const gear = Object.values(GEAR).filter((x) => !x.set && !x.gift && x.slot !== 'shield' && near(x));
+      const named = catalogNear(H.level, isWeaponType, 8).map((id) => WEAPONS[id]).filter(near);
+      const gear = catalogNear(H.level, (c) => !isWeaponType(c), 8).map((id) => GEAR[id]).filter(near);
       const skills = Object.values(SKILLS).filter((s) => teachable(s) && !s.templeOnly && (s.unlock || 1) > lv + 3); // round 23: Pegasus' Bound is a temple's to teach
       const pickG = (arr, n) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rS() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); };
       for (const x0 of pickG(named, 2)) { const gr = rS() < .3 ? 2 : 1, id = withGrade(x0.id, gr), w = WEAPONS[id];

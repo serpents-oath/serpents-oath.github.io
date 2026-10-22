@@ -4,7 +4,7 @@ import * as THREE from './three.module.min.js';
 import { SHOTS, shotReach } from './projectiles.js';
 import { animateRig, makeV, makeShade, makeHound, makeHeart, equipWeapon, equipGear, setDress, makeStoneGuardA, animateStoneGuard } from './models.js';
 import { audio } from './audio.js';
-import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield } from './weapons.js';
+import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { pxRig } from './render.js';
@@ -169,11 +169,18 @@ export class Player extends Actor {
   set hp(v) { if (this.hero) this.hero.hp = Math.max(this.undead ? 1 : 0, Math.min(this.hero.maxHp, v)); } // undead: the UNDEAD code (cheats.js)
   get W() { return this.hero.W; }
   get style() { return STYLE[this.W.style] || STYLE.blade; }
+  // round 33: through Hero.setWeapon, so the hands rule holds (a two-hander under level 100 or a pair puts the shield away, a
+  // one-hander brings it back); the style is the held weapon's (rpg.js Hero.W: mastery holds a two-hander like a sword)
   equip(id) {
-    if (!WEAPONS[id]) return;
-    this.hero.weapon = id;
-    try { const w = makeWeapon(id); equipWeapon(this.rig, w, WEAPONS[id].style); } catch (e) { console.warn('equip', e); }
-    this.anim.style = WEAPONS[id].style; this.combo = 0; this.cancelAttack();
+    if (!WEAPONS[id] && !forgedWeapon(id)) return;
+    this._equipping = true;
+    const notes = this.hero.setWeapon ? this.hero.setWeapon(id) : ((this.hero.weapon = id), []);
+    this.wearGear();
+    const st = this.W.style;
+    try { const w = makeWeapon(id); equipWeapon(this.rig, w, st); } catch (e) { console.warn('equip', e); }
+    this._wstyle = st; this.anim.style = st; this.combo = 0; this.cancelAttack();
+    this._equipping = false;
+    if (notes?.length) this.g?.onEquipNotes?.(notes);
   }
   // drop a wind-up without striking (a scene, a menu, the window losing focus, mounting up, a new weapon)
   cancelCharge() {
@@ -209,7 +216,7 @@ export class Player extends Actor {
     g.fx.spawn(tmp, wet ? 6 : 5, { colors: cols, vel: KICKV.set(-fx * 1.3, s === 'snow' || wet ? 1.7 : 1.3, -fz * 1.3), speed: .9, up: .6, life: s === 'snow' ? .6 : .5, gravity: 6, size: .12, spread: .14 });
   }
   wearGear() {
-    for (const slot of ['head', 'neck', 'body', 'feet', 'back', 'shield']) { // round 23: the dragon wings ('back') were never put on, so she never flew; the shield is gear now
+    for (const slot of ['head', 'body', 'feet', 'back', 'shield']) { // (round 33: no amulet slot) // round 23: the dragon wings ('back') were never put on, so she never flew; the shield is gear now
       const id = this.hero.gear?.[slot];
       if (this._gear?.[slot] === id) continue;
       const look = slot === 'body' && GEAR[id]?.outfit; // (round 30: one of her two dresses, no armour model: models.js setDress)
@@ -217,6 +224,9 @@ export class Player extends Actor {
       equipGear(this.rig, slot, m); (this._gear ||= {})[slot] = id;
       if (slot === 'body') setDress(this.rig, look || 'war');
     }
+    if (this._gear?.neck) { equipGear(this.rig, 'neck', null); this._gear.neck = null; }
+    // round 33: a shield put on or taken off can change how a two-hander is held (mastery, level 100): hold it anew
+    if (!this._equipping && this._wstyle && this._wstyle !== this.W.style) this.equip(this.hero.weapon);
   }
   busy() { return this.atk >= 0 || this.roll >= 0 || this.skillT >= 0 || this.drinkT >= 0 || this.charge >= 0; }
   // slowed by k (0..1) for dur s; the stronger one wins, a roll still carries her its full length
@@ -435,6 +445,7 @@ export class Player extends Actor {
     const g = this.g; this.calmT = 0;
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
+    if (g.items) amount = g.items.hurt(amount, from); // round 33: the worn sets' and the weapon family's protections (passives.js)
     const w = this.hitWeight(amount, from, o), heavy = w >= .62;
     if (this.block && from) {
       const a = angTo(this.pos, from);
@@ -461,7 +472,7 @@ export class Player extends Actor {
       const a = angTo(from, this.pos), kb = 5 + w * 9; this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
     }
     // a heavy blow breaks her swing or wind-up; a skill plays on (dodges and blocks never get here)
-    if (heavy && this.skillT < 0) this.cancelAttack();
+    if (heavy && this.skillT < 0 && !g.items?.poise()) this.cancelAttack(); // (round 33: Cyclopean Stone may hold her swing)
     tmp.set(this.pos.x, this.pos.y + 1.1, this.pos.z);
     g.fx.spawn(tmp, 10 + Math.round(w * 14), { colors: ['#c8323c', '#ff6a6a', '#7a0c14'], speed: 4 + w * 4, life: .45, gravity: 9, size: .12 + w * .05 });
     g.cfx?.impact(tmp, ['#ffffff', '#ff4a4a'], heavy);

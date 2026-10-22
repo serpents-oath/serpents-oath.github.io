@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Items gallery</title>
+<style>
+  html,body{margin:0;background:#e7ddc4;color:#3a2a1a;font:11px/1.2 monospace}
+  #stage{display:block;image-rendering:pixelated}
+  .lbl{position:absolute;transform:translateX(-50%);font-weight:bold;background:#fff9;padding:1px 3px;white-space:nowrap;font-size:10px}
+  #icons{display:flex;flex-wrap:wrap;gap:4px;padding:6px}
+  #icons figure{margin:0;text-align:center;width:92px}
+  #icons img{width:64px;height:64px;image-rendering:pixelated;background:#d8cba8}
+</style></head>
+<body><div id="wrap" style="position:relative"><canvas id="stage"></canvas></div><div id="icons"></div>
+<script type="module">
+// Round 33 (ITEMS): the catalog's gallery for the screenshots.
+//   ?mode=sets&sets=hunt,cyclops,...&weap=sword1|sword2|axe2|spear2|dualSword|dualAxe|axe1  V wearing each set (and that weapon; a shield with one-handers)
+//   ?mode=wings&ids=set_helios_wings,...  V from behind wearing each pair     ?mode=solo&cats=sword1,axe1  standalone models laid out
+//   ?mode=armor&ids=sa_boar_cap,...  V wearing standalone armour pieces        ?mode=impacts&ids=set_zeus_sword1,...  legendary impacts
+//   &grade=0|1|2 &newv=1 &w &h &cols &yaw &pitch &zoom &pose=idle|walk|attack &icons=1
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as M from '../js/models.js';
+import { GEAR, WEAPONS, makeGearModel, makeWeapon, iconFor, itemOf } from '../js/weapons.js';
+import * as C from '../js/catalog.js';
+import '../js/gearkit.js'; import '../js/gear_armor.js'; import '../js/gear_solo.js';
+import { playImpact } from '../js/passives.js';
+const P = new URLSearchParams(location.search);
+const mode = P.get('mode') || 'sets', grade = +(P.get('grade') || 0), suf = ['', '^e', '^l'][grade];
+const W = +(P.get('w') || 1600), H = +(P.get('h') || 700), px = +(P.get('px') || 2);
+const cv = document.getElementById('stage'); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+const R = createRenderer(cv, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: false, fov: 20 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(P.get('bg') || '#d8cba8');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
+const cols = +(P.get('cols') || 9), gap = +(P.get('gap') || 1.6), rowGap = +(P.get('rowgap') || 2.6);
+const labels = [];
+const at = (i, n) => { const c = Math.min(cols, n), r = Math.floor(i / cols), k = i % cols; return [(k - (c - 1) / 2) * gap, -r * rowGap]; };
+const id = (b) => { const x = b + suf; itemOf(x); return x; };
+const pose = P.get('pose') || 'idle', T = +(P.get('t') || .6);
+function vWith(pieces, x, y, back) {
+  const r = M.makeV(); scene.add(r.root); r.root.position.set(x, y, 0); r.root.rotation.y = back ? Math.PI : +(P.get('turn') || 0);
+  let style = 'blade';
+  for (const p of pieces) {
+    if (!p) continue;
+    const it = itemOf(p);
+    if (GEAR[p]) M.equipGear(r, GEAR[p].slot, makeGearModel(p));
+    else if (WEAPONS[p]) { style = WEAPONS[p].style; M.equipWeapon(r, makeWeapon(p), style); }
+    void it;
+  }
+  for (let k = 0; k < Math.round(T * 60); k++) { const st = { moving: pose === 'walk', speed: 1, style }; if (pose === 'attack') { st.attackT = (k / 60 * .9) % 1; st.combo = 0; } M.animateRig(r, 1 / 60, st); }
+  return r;
+}
+const label = (text, pos) => labels.push([text, pos]);
+let n = 0, ly = 1.2;
+if (mode === 'sets') {
+  const sets = (P.get('sets') || C.SETS.map((s) => s.id).join(',')).split(','), weap = P.get('weap') || 'sword1';
+  sets.forEach((sid, i) => {
+    const S = C.SET_BY[sid]; if (!S) return;
+    const cats = C.setCats(S), wc = cats.includes(weap) ? weap : 'sword1';
+    const pieces = ['helmet', 'body', 'boots', 'wings'].filter((c) => cats.includes(c)).map((c) => id(`set_${sid}_${c}`));
+    if (C.CATS[wc].hands === 1) pieces.push(id(`set_${sid}_shield`));
+    pieces.push(id(sid === 'chaos' && P.get('sig') ? `set_chaos_${P.get('sig')}` : `set_${sid}_${wc}`));
+    const [x, y] = at(i, sets.length); vWith(pieces, x, y, !!P.get('back')); label(`${S.name.en} L${S.lvl}`, new THREE.Vector3(x, y, 0)); n = sets.length;
+  });
+} else if (mode === 'wings' || mode === 'armor') {
+  const ids = (P.get('ids') || '').split(',').filter(Boolean);
+  ids.forEach((b, i) => { const [x, y] = at(i, ids.length); vWith([id(b)], x, y, mode === 'wings' || !!P.get('back')); label(C.BASES[b]?.name.en || b, new THREE.Vector3(x, y, 0)); });
+  n = ids.length;
+} else if (mode === 'solo' || mode === 'impacts') {
+  const ids = P.get('ids') ? P.get('ids').split(',') : C.BASE_IDS.filter((b) => C.BASES[b].kind === 'standalone' && (P.get('cats') || 'shield,sword1,axe1,sword2,axe2,spear2,dualSword,dualAxe').split(',').includes(C.BASES[b].cat));
+  ids.forEach((b, i) => {
+    const x0 = id(b), d = C.BASES[b], [x, y] = at(i, ids.length);
+    const grp = new THREE.Group(); grp.position.set(x, y, 0); scene.add(grp);
+    if (d.cat === 'shield') { const m = makeGearModel(x0); m.rotation.set(0, Math.PI / 2, 0); m.position.set(0, .9, 0); m.scale.setScalar(1.6); grp.add(m); }
+    else {
+      const w = makeWeapon(x0), sz = d.cat === 'spear2' ? .85 : d.cat.endsWith('2') ? 1.0 : 1.25;
+      const put = (g, dx, rz) => { if (!g) return; const p = new THREE.Group(); p.add(g); g.rotation.x = -Math.PI / 2; p.rotation.z = rz; p.position.set(dx, .25, 0); p.scale.setScalar(sz); grp.add(p); };
+      put(w.right, d.cat.startsWith('dual') ? -.22 : 0, d.cat.startsWith('dual') ? .25 : 0); if (d.cat.startsWith('dual')) put(w.left, .22, -.25);
+    }
+    if (mode === 'impacts') {
+      const I = C.IMPACTS[b], fake = { skillFx: { add(obj, life, upd) { scene.add(obj); upd({}, +(P.get('k') || .28), 0); }, bolt(a, bb, o) { const g = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, a.distanceTo(bb)), new THREE.MeshBasicMaterial({ color: o.color })); g.position.copy(a).add(bb).multiplyScalar(.5); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), bb.clone().sub(a).normalize()); scene.add(g); } }, player: { pos: { y: y } } };
+      if (I) playImpact(fake, I, new THREE.Vector3(x + .7, y + .9, .4), { fin: true }, Math.PI / 2 * .6);
+    }
+    label((d.name.en || b) + (grade ? '' : ''), new THREE.Vector3(x, y, 0));
+  });
+  n = ids.length; ly = .9;
+}
+const rows = Math.ceil(n / cols), yaw = +(P.get('yaw') || .35), pitch = +(P.get('pitch') || .12), zoom = +(P.get('zoom') || 1);
+const span = Math.min(cols, n) * gap + .8, spanY = rows * rowGap + .6;
+const dist = Math.max(span * .5 / Math.tan(THREE.MathUtils.degToRad(10)) / (W / H), spanY * .5 / Math.tan(THREE.MathUtils.degToRad(10))) / zoom;
+const look = new THREE.Vector3(0, ly - (rows - 1) * rowGap / 2, 0);
+R.camera.position.copy(look).add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist));
+R.camera.lookAt(look); R.camera.updateMatrixWorld();
+R.render(scene);
+const v = new THREE.Vector3(), wrap = document.getElementById('wrap');
+for (const [t, p] of labels) { v.copy(p).project(R.camera); const l = document.createElement('div'); l.className = 'lbl'; l.textContent = t; l.style.left = ((v.x + 1) / 2 * W) + 'px'; l.style.top = ((1 - v.y) / 2 * H + 4) + 'px'; wrap.append(l); }
+if (P.get('icons')) {
+  const box = document.getElementById('icons');
+  const ids = (P.get('iconids') || C.BASE_IDS.filter((b) => C.BASES[b].kind === 'standalone').join(',')).split(',');
+  for (const b of ids) { const x = id(b), f = document.createElement('figure'), img = document.createElement('img'); f.append(img, Object.assign(document.createElement('figcaption'), { textContent: C.BASES[b]?.name.en || b })); box.append(f); Promise.resolve(iconFor(x)).then((u) => { img.src = u; }); }
+}
+window.__ready = true;
+</script></body></html>
