@@ -17,6 +17,11 @@ import * as CASTNS from './cast.js';
 import { animateRig, mat, armIK, aimHand } from './models.js';
 import * as MODELS from './models.js';
 import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld, chainProc, cheatDeath } from './skillbook.js';
+import { adaptAllSkills, adaptFor } from './skilltree.js';
+import { itemInfo } from './catalog.js';
+// round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
+// once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
+adaptAllSkills();
 
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const audio = AUD.audio;
@@ -99,7 +104,8 @@ export function castSkill(g, id) {
   const rc = g.skillFx?.recasts?.[id];
   if (rc) { if (rc.ready && rc.fire?.() !== false) return true; sfx('ui'); return false; }
   if ((H.cds[id] || 0) > 0) { sfx('ui'); return false; }
-  if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // round 23: H, so a skill that needs a shield asks for a worn one (weapons.js hasShield)
+  if (!meetsNeeds(s, H.W.style, H)) { g.ui?.toast?.(t(NEEDS_TEXT[s.needs]), 2500); sfx('ui'); return false; } // (round 33: no skill names a weapon any more, adaptAllSkills; kept for a skill another module adds with one)
+  const adapt = adaptFor(H, itemInfo); // round 33: the weapon in hand (skilltree.js WEAPON_ADAPT)
   if (H.mp < s.mana) { g.floatAt?.(p.pos, 'MP', 'miss', 2.4); sfx('ui'); return false; }
   // round 30: a skill that does its own thing (the mount's call the MOUNTS work adds: s.onCast(g, p, s), false = refused).
   // No pose, no wind-up; it works from the saddle, the water or the boat when the skill is marked anyState (main.js castFromSlot)
@@ -126,7 +132,8 @@ export function castSkill(g, id) {
   if (p.dead || p.mounted || p.boat || p.roll >= 0 || p.skillT >= 0 || p.drinkT >= 0) return false;
   if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
   H.mp -= s.mana; H.cds[id] = s.cd;
-  const tgt = g.nearestEnemy?.(p.pos, s.aim || 8);
+  const tgt = g.nearestEnemy?.(p.pos, (s.aim || 8) * adapt.reach); // a spear finds a foe a little further off, a pair of daggers a little closer
+  p.skillAdapt = adapt; p.skillDual = adapt.dual ? s.dualPattern || null : null; // (addendum §6: how a pair shows this skill's hits; never extra hits)
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
