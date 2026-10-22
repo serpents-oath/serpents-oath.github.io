@@ -494,7 +494,7 @@ float bk(float x, float s) { return .55 * sin(x * .41 + s * 2.1) + .3 * sin(x * 
         if (realm.burnT <= 0) {
           realm.burnT = .5;
           const H = g.hero, inv = pl.inv; pl.inv = 0;
-          pl.damage(H.maxHp * .07, null, {});
+          pl.damage(H.maxHp * .07, null, { tick: true }); // (tick: a sting, not a blow: no grace, entities.js)
           if (pl.inv < inv) pl.inv = inv;
           g.ui?.toast?.(t(L('לבה! צאי מהאש!', 'Lava! Get out of the fire!')), 1200);
         }

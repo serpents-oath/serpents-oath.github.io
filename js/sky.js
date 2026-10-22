@@ -4,7 +4,7 @@
 // holds still behind the talk. Light, fog and water colours follow keyframes;
 // the moon takes over the shadow light at night and a small pool of point lights wakes the nearest lamps.
 import * as THREE from './three.module.min.js';
-import { LOOK } from './render.js';
+import { LOOK, GFX, onGfx } from './render.js';
 
 export const HOUR_SECONDS = 9 / .85;
 const K = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, fog/background
@@ -21,13 +21,15 @@ const K = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, fog
   [24, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
 ].map(([h, sc, si, sk, gr, hi, fg]) => ({ h, sc: new THREE.Color(sc), si, sk: new THREE.Color(sk), gr: new THREE.Color(gr), hi, fg: new THREE.Color(fg) }));
 
-const LAMPS = 6, _c = new THREE.Color(), _hsl = {}, _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _f = new THREE.Vector3();
+const LAMPS = 6, _c = new THREE.Color(), _hsl = {}, _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _f = new THREE.Vector3();
 export class Sky {
   constructor(scene, opts = {}) {
     this.scene = scene; this.hour = opts.hour ?? 9; this.speed = 1 / HOUR_SECONDS; this.frozen = false;
     this.hemi = new THREE.HemisphereLight('#cfe4ff', '#5a4a3a', 1.2); scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff0d0', 1.7); this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(LOOK.shadow || 2048, LOOK.shadow || 2048);
+    const sm = () => LOOK.shadow || GFX.shadow || 2048; // the quality tier's map (render.js GFX)
+    this.sun.shadow.mapSize.set(sm(), sm());
+    onGfx(() => { if (this.sun.shadow.mapSize.x === sm()) return; this.sun.shadow.mapSize.set(sm(), sm()); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; });
     const sc = this.sun.shadow.camera; sc.left = -36; sc.right = 36; sc.top = 36; sc.bottom = -36; sc.near = 1; sc.far = 160;
     this.sun.shadow.bias = -.0015; this.sun.shadow.normalBias = .02;
     this.sun.layers.enable(1);
@@ -95,19 +97,43 @@ export class Sky {
     this.waterLight.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * .5); _c.copy(this.sun.color).multiplyScalar(this.sun.intensity * .32); this.waterLight.add(_c);
     const m = Math.max(this.waterLight.r, this.waterLight.g, this.waterLight.b); if (m > 1) this.waterLight.multiplyScalar(1 / m);
   }
+  // the ground the camera sees (its four corner rays down to the focus height, and 6 m under it for slopes and dips),
+  // in the light's frame (R, U): half extents and centre into this._fit; false when a ray runs over the horizon
+  fitView(camera, focus, R, U) {
+    camera.updateMatrixWorld();
+    const o = camera.position, d = _v3; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      d.set(x, y, .5).unproject(camera).sub(o).normalize();
+      if (d.y > -.12) return false;
+      for (const py of [focus.y + 1.5, focus.y - 6]) {
+        const t = Math.min(140, (py - o.y) / d.y), px = o.x + d.x * t, pz = o.z + d.z * t;
+        const a = px * R.x + py * R.y + pz * R.z, b = px * U.x + py * U.y + pz * U.z;
+        a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b);
+      }
+    }
+    const ha = (a1 - a0) / 2 + 2, hb = (b1 - b0) / 2 + 2;
+    if (ha > 72 || hb > 72) return false;
+    this._fit = [Math.max(12, ha), Math.max(12, hb), (a0 + a1) / 2, (b0 + b1) / 2];
+    return true;
+  }
   update(dt, focus, camera) {
     if (!this.frozen && !this.override) this.hour = (this.hour + dt * this.speed * (this.pace ?? 1)) % 24;
     this.apply();
     this._t += dt;
-    // the shadow box: wide enough for what a far camera sees (a wide cutscene shot, the camera stepping back from a
-    // giant), so shadows don't pop in and out at the edge of the frame; it grows and shrinks in whole steps, and only
-    // past a margin, so it doesn't breathe with every small zoom
-    const sc = this.sun.shadow.camera, cd = camera ? camera.position.distanceTo(focus) : 0, want = Math.min(72, Math.max(36, Math.ceil(cd * 1.15 / 6) * 6));
-    if (want > sc.right || want < sc.right - 9) { sc.left = sc.bottom = -want; sc.right = sc.top = want; sc.updateProjectionMatrix(); }
-    // and it moves in whole shadow-map texels, so the edges of still things hold still while she walks instead of crawling
-    const tx = sc.right * 2 / this.sun.shadow.mapSize.x, R = _v1.set(0, 1, 0).cross(this.dir).normalize(), U = _v2.copy(this.dir).cross(R);
-    const a = focus.x * R.x + focus.y * R.y + focus.z * R.z, b = focus.x * U.x + focus.y * U.y + focus.z * U.z;
-    _f.copy(focus).addScaledVector(R, Math.round(a / tx) * tx - a).addScaledVector(U, Math.round(b / tx) * tx - b);
+    // the shadow box. Round 33 (Roy: "crisp, dense shadows round her"): fitted to what the camera actually sees of the
+    // ground, in the light's own frame, instead of a fixed 72 m square: at the game's default view that is about a third
+    // of the old box, so each shadow texel is about one game pixel and her shadow keeps its braids, fingers and blade.
+    // Its size moves in whole 2 m steps, and only past a margin, so it doesn't breathe with every small camera move; its
+    // centre moves in whole shadow-map texels, so the edges of still things hold still while she walks.
+    const sc = this.sun.shadow.camera, R = _v1.set(0, 1, 0).cross(this.dir).normalize(), U = _v2.copy(this.dir).cross(R);
+    let ha = 36, hb = 36, ca = focus.x * R.x + focus.y * R.y + focus.z * R.z, cb = focus.x * U.x + focus.y * U.y + focus.z * U.z;
+    if (camera && this.fitView(camera, focus, R, U)) { [ha, hb, ca, cb] = this._fit; }
+    else if (camera) { ha = hb = Math.min(72, Math.max(36, Math.ceil(camera.position.distanceTo(focus) * 1.15 / 6) * 6)); }
+    const q = (v, cur) => (v > cur || v < cur - 5 ? Math.ceil(v / 2) * 2 : cur);
+    const na = q(ha, sc.right), nb = q(hb, sc.top);
+    if (na !== sc.right || nb !== sc.top) { sc.left = -na; sc.right = na; sc.bottom = -nb; sc.top = nb; sc.updateProjectionMatrix(); }
+    const tx = sc.right * 2 / this.sun.shadow.mapSize.x, ty = sc.top * 2 / this.sun.shadow.mapSize.y;
+    _f.copy(focus).addScaledVector(R, Math.round(ca / tx) * tx - (focus.x * R.x + focus.y * R.y + focus.z * R.z)).addScaledVector(U, Math.round(cb / ty) * ty - (focus.x * U.x + focus.y * U.y + focus.z * U.z));
     this.sun.position.copy(_f).addScaledVector(this.dir, 60); this.sun.target.position.copy(_f);
     // slow drifting cloud shadows
     this.cloud.x += dt * .9; this.cloud.y += dt * .35; this.cloud.z = (this.override ? 0 : .16 + this.rain * .14) * (1 - this.night * .7);

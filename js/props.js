@@ -2560,10 +2560,17 @@ function cityTex(kind) {
     for (let k = 0; k < 10; k++) { const x = Math.floor(R() * N), y0 = Math.floor(R() * N), l = 6 + R() * 20, d = 6 + R() * 8; for (let y = 0; y < l; y++) V[I(x, y0 + y)] -= d * (1 - y / l); }
     for (let k = 0; k < 4; k++) { let x = R() * N, y = R() * N; for (let i = 0; i < 8; i++) { V[I(Math.floor(x), Math.floor(y))] -= 30; x += (R() - .5) * 1.6; y += 1; } }
   }
+  // round 33 (Roy: painted pixel textures for stone, roof tiles and wood, in the new V's language): the grey tile is
+  // posterized into five painted tones round its mean, the dark steps (mortar, joints, grooves) cool violet, the light
+  // steps (bevels, lit edges) warm, so a wall or a roof reads as hand-shaded pixel art under the vertex tint
+  const TONE = [.6, .8, .94, 1.03, 1.12], TH = [.7, .87, .985, 1.075], TS = [[.92, .88, 1.04], [.96, .94, 1.02], [1, 1, 1], [1.02, 1.01, .97], [1.04, 1.02, .94]];
+  let mu = 0; for (let i = 0; i < N * N; i++) mu += V[i]; mu /= N * N;
+  const ST = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) { const q = V[i] / mu; let k = 0; while (k < 4 && q > TH[k]) k++; V[i] = Math.min(255, mu * TONE[k]); ST[i] = k; }
   let lin = 0; for (let i = 0; i < N * N; i++) { const s = Math.min(1, Math.max(0, V[i] / 255)); lin += s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }
   const cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d'), im = g.createImageData(N, N);
-  for (let i = 0; i < N * N; i++) { const v = V[i], h = Hu[i]; im.data[i * 4] = v * (1 + h); im.data[i * 4 + 1] = v; im.data[i * 4 + 2] = v * (1 - h); im.data[i * 4 + 3] = 255; }
+  for (let i = 0; i < N * N; i++) { const v = V[i], h = Hu[i], ts = TS[ST[i]]; im.data[i * 4] = v * (1 + h) * ts[0]; im.data[i * 4 + 1] = v * ts[1]; im.data[i * 4 + 2] = v * (1 - h) * ts[2]; im.data[i * 4 + 3] = 255; }
   g.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;

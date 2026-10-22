@@ -354,8 +354,10 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
 }
 /* round 31 (Roy): her damage numbers (weapon and skills alike) are yellowish; a critical one red-pink */
 .ft.dmg { color: #ffe36a; }
+/* round 33 (Roy): two darker yellows for a blow above what it should be (entities.js dmgTone): a touch above, well above */
+.ft.dmg.t1 { color: #ffd03c; }
+.ft.dmg.t2 { color: #f5b51e; }
 .ft.crit { font-size: 30px; color: #ff4f86; animation: ftcrit 1.3s steps(18) forwards; }
-.ft.crit small { display: block; font-size: 14px; line-height: 1.1; color: #ffb3cc; text-align: center; }
 /* a skill's ticks rise straight up */
 .ft.up { animation-name: ftrise; }
 .ft.crit.up { animation-name: ftcritrise; }

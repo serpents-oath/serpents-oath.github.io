@@ -1557,11 +1557,12 @@ export function createUI(root) {
     // round 30 (levels to 300): a big number reads short (312k, 3.3M)
     const big = typeof s === 'number' && kind !== 'lvl' && Math.abs(s) >= 1e5;
     if (big) s = Math.abs(s) >= 1e6 ? (s / 1e6).toFixed(Math.abs(s) < 1e7 ? 2 : 1).replace(/\.?0+$/, '') + 'M' : Math.round(s / 1e3) + 'k';
-    if (typeof s === 'number' || big) s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'crit' ? `${s}!` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
+    if (typeof s === 'number' || big) s = kind === 'exp' ? `+${s} EXP` : kind === 'heal' ? `+${s}` : kind === 'lvl' ? `${t(UI.lv)} ${s}` : `${s}`;
     if ((s == null || s === '') && kind === 'miss') s = t(UI.miss);
     const el = document.createElement('span');
     el.className = 'ft ' + kind; el.textContent = s;
-    if (kind === 'crit' && typeof text === 'number') { const w = document.createElement('small'); w.textContent = t(UI.critHit); el.prepend(w); } // a critical blow says so over its number
+    // round 33 (Roy): a critical blow no longer says so over its number: its colour is enough
+    if (kind === 'dmg' && o?.tone) el.classList.add('t' + o.tone); // round 33 (Roy): a darker yellow for a blow above what it should be (entities.js dmgTone)
     el.style.left = x + 'px'; el.style.top = y + 'px';
     if (o?.up) { el.classList.add('up'); el.style.setProperty('--dx', '0px'); if (o.lift) el.style.top = (y - o.lift) + 'px'; }
     else el.style.setProperty('--dx', ((Math.random() - 0.5) * 34).toFixed(1) + 'px');

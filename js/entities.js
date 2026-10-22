@@ -16,8 +16,22 @@ const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 const TELE_STATES = new Set(['leapWind', 'leap', 'rushWind', 'rush', 'windup', 'attack', 'sgChargeWind', 'sgCharge', 'sgAir', 'sgFall']);
 // the stone hoplite's moves it will not break off to copy her roll (mid-charge, crouched to spring, in the air)
 const SG_BUSY = new Set(['sgCharge', 'sgCrouch', 'sgAir', 'sgFall']);
-const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-const HURT_RED = new THREE.MeshBasicMaterial({ color: '#ff3a3a' }); // V's body blinks white, then this, when she is hit
+const WHITE = new THREE.MeshBasicMaterial({ color: '#ffffff' }); // a monster's hit flash
+// round 33 (Roy): after a blow lands V can't be hurt again for this long, so a crowd can't melt her in one moment (Player.damage)
+export const HURT_GRACE = 1;
+// round 33 (Roy): three yellows for a plain damage number, by how its blow compares with what it should be (1 = her hit as
+// expected): 0 the light one, 1 a touch above (the top of the roll), 2 well above (a bonus: marked, an execute, an open back...)
+export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
+// round 33 (Roy): her body only glows a breath of white when she is hit (it used to blink full white, then red): each of her
+// materials gets a private copy with a faint white emissive, swapped in for a moment (Player.flashBody)
+const FLASH_PEAK = .12, FLASH_DUR = .2;
+const flashMats = new WeakMap();
+const flashMat = (m) => {
+  let f = flashMats.get(m);
+  if (f === undefined) { f = m.emissive ? m.clone() : null; flashMats.set(m, f); }
+  if (f) { f.copy(m); f.emissive.set('#ffffff'); f.emissiveIntensity = 0; f.emissiveMap = null; f.onBeforeCompile = m.onBeforeCompile; f.customProgramCacheKey = m.customProgramCacheKey; } // (copied fresh each time: a dye or a swap may have changed it; copy() leaves a shader hook behind)
+  return f;
+};
 const STONE = new THREE.MeshToonMaterial({ color: '#9a968c' });
 // the painted face turned to stone with the rest of it: the same decal, greyed to the stone's colour (one per face material)
 const stoneDecals = new Map();
@@ -414,25 +428,32 @@ export class Player extends Actor {
     const g = this.g, boss = o.boss || (from && g.enemies.some((e) => e.boss && !e.dead && Math.hypot(e.pos.x - from.x, e.pos.z - from.z) < e.radius + 8));
     return Math.min(1, amount / Math.max(1, this.hero.maxHp) * 3 + (o.heavy ? .4 : 0) + (boss ? .3 : 0));
   }
-  // her body blinks white, then red (materials swapped for a moment; the outlines stay); ticked from g.updaters,
-  // which run even while she rides or a scene plays, so it always puts the real materials back
+  // her body glows the faintest white for a moment (round 33, Roy: "almost invisible"; it used to blink white, then red). Each
+  // material with an emissive gets a private copy (flashMat) swapped in while it lasts; ticked from g.updaters, which run even
+  // while she rides or a scene plays, so it always puts the real materials back
   flashBody(heavy) {
     if (!this._flash) {
-      const list = this._flash = [];
-      this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx && !o.material?.transparent) list.push([o, o.material]); });
+      const list = this._flash = [], used = new Set();
+      this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx && !o.material?.transparent && !Array.isArray(o.material)) { const f = flashMat(o.material); if (f) { list.push([o, o.material, f]); used.add(f); } } });
+      for (const [o, , f] of list) o.material = f;
       this.g.updaters.push({ fn: (dt) => {
-        const t = this._flashT += dt, done = t >= this._flashDur, ph = Math.floor(t / .055);
-        for (const [o, m] of list) o.material = !done && ph % 2 === 0 ? (ph ? HURT_RED : WHITE) : m;
-        if (done) { this._flash = null; return false; }
+        const t = this._flashT += dt, done = t >= this._flashDur, k = done ? 0 : 1 - t / this._flashDur;
+        for (const f of used) f.emissiveIntensity = this._flashPeak * k * k;
+        if (done) { for (const [o, m, f] of list) if (o.material === f) o.material = m; this._flash = null; return false; }
       } });
     }
-    this._flashT = 0; this._flashDur = heavy ? .33 : .22;
+    this._flashT = 0; this._flashDur = FLASH_DUR * (heavy ? 1.3 : 1); this._flashPeak = FLASH_PEAK * (heavy ? 1.25 : 1);
   }
   damage(amount, from, o = {}) {
     // round 31 (Roy): Riposte's guard swallows the first blow whole and sends it back (skillbook.js riposte)
     if (this.riposte && !this.dead && from && this.skillId === 'riposte' && this.riposte(amount, from, o)) return 'blocked';
     if (this.inv > 0 || this.dead || this.g.godmode) return false;
-    const g = this.g; this.calmT = 0;
+    const g = this.g;
+    // round 33 (Roy): the grace after a blow (HURT_GRACE). o.pierce goes through it (a scripted or a meant-to-kill blow: story, sea,
+    // the knights' lethal red); o.tick (the sting of standing in fire, poison or lava) neither waits for it nor starts it, so a
+    // burning patch can't buy her a second of safety from a boss
+    { const left = (this.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= HURT_GRACE) return false; } // (a clock that was reset can't strand her in it)
+    this.calmT = 0;
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
     const w = this.hitWeight(amount, from, o), heavy = w >= .62;
@@ -451,14 +472,16 @@ export class Player extends Actor {
         this.hp -= amount; g.floatAt?.(this.pos, Math.round(amount), 'miss', 2.3); g.onPlayerHurt?.(amount, true); return 'blocked';
       }
     }
-    this.hp -= amount; this.inv = .5; this.hitT = this.hitDur = .24 + w * .26; this.hitW = w;
+    this.hp -= amount; if (!o.tick) this.hurtUntil = g.time + HURT_GRACE; this.hitT = this.hitDur = .24 + w * .26; this.hitW = w;
     this.hitBack = from && Math.cos(angTo(this.pos, from) - this.facing) < -.2 ? -1 : 1; // struck from behind: she pitches forward
     sfx('v_hurt', 'hurt', { heavy: o.heavy || heavy }); sfx('hit_crush', null, { vol: .3 + w * .8 }); // her gasp over a meaty body blow
     g.shake(.18 + w * .5); g.hurtPulse?.(.4 + w * .42);
     if (heavy) g.flash(.06 + w * .1, '#c8323c');
-    if (from) { // the world catches for a beat and the blow shoves her back (lava and the like only sting)
-      g.hitstop?.(.04 + w * .1);
-      const a = angTo(from, this.pos), kb = 5 + w * 9; this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
+    if (from) g.hitstop?.(.04 + w * .1); // the world catches for a beat (lava and the like only sting)
+    if (!o.tick) { // round 33 (Roy): every blow shoves her back a little, away from where it came from (or back from where she faces)
+      const a = from ? angTo(from, this.pos) : this.facing + Math.PI, kb = 3 + w * 5;
+      if (from && Math.hypot(from.x - this.pos.x, from.z - this.pos.z) < .01) { /* struck from her own spot: no way to push */ }
+      else this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb);
     }
     // a heavy blow breaks her swing or wind-up; a skill plays on (dodges and blocks never get here)
     if (heavy && this.skillT < 0) this.cancelAttack();
@@ -488,7 +511,7 @@ export function burnPatch(g, x, z, r, dmg, color = '#ff6a1a', life = 2.6) {
     m.material.opacity = Math.min(1, (life - t) * 1.2) * (.45 + Math.sin(t * 13) * .1);
     if (Math.random() < .4) g.fx.spawn(tmp.set(x + (Math.random() - .5) * r * 1.6, y + .2, z + (Math.random() - .5) * r * 1.6), 1, { colors: [color, '#ffffff'], speed: 1, gravity: -2.5, life: .5, size: .11 });
     const v = g.player;
-    if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, {}); } else if (tick <= 0) tick = .1;
+    if (tick <= 0 && v && !v.dead && Math.hypot(v.pos.x - x, v.pos.z - z) < r + v.radius * .5) { tick = .5; v.damage(dmg, { x, y, z }, { tick: true }); } else if (tick <= 0) tick = .1;
     return true;
   } });
 }
@@ -1327,8 +1350,11 @@ export class Enemy extends Actor {
     amount = Math.max(1, Math.round(amount));
     this.hp -= amount; this.hitT = .2; this.hitSound(o, heavy); g.shake(heavy ? .16 : .09);
     // round 31 (Roy): a skill's numbers rise straight up, the next one a step above the last while they come quick (ticks)
-    if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18 }); }
-    else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height);
+    // round 33 (Roy): a plain number's yellow darkens a step when the blow lands above what it should (o.expect: her hit before its
+    // roll and crit, main.js hitEnemy), and another when well above it (a finisher on a marked foe, an execute, an open back...)
+    const tone = !o.crit && o.expect > 0 ? dmgTone(amount / o.expect) : 0;
+    if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
+    else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; }
     const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push)
     if (!this.T.heavy) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }

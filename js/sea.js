@@ -520,7 +520,7 @@ export class Sea {
     else { this.tilt = .6; g.shake?.(.8); }
     voice('sting', 1);
     p.inv = 0; p.block = false;
-    p.damage(p.hero.maxHp * 10 + 999, by.pos.clone(), { heavy: true });
+    p.damage(p.hero.maxHp * 10 + 999, by.pos.clone(), { heavy: true, pierce: true }); // (pierce: through her grace after a blow, entities.js HURT_GRACE)
     if (!p.dead) { g.deathNote = null; this.lostBoat = null; this.swimT = -30; } // (an undying cheat): she lives, the shark has had its go
   }
 }

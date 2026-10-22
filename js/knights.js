@@ -440,7 +440,7 @@ export class Knight extends Enemy {
     if (v === g.player && H) amt = Math.max(amt, (H.maxHp + 40) / Math.max(.05, 1 - (H.stats.guard || 0)));
     if (!v.damage) return;
     const bl = v.block; v.block = false;
-    try { v.damage(amt, this.pos.clone(), { heavy: true, boss: true }); } finally { v.block = bl; }
+    try { v.damage(amt, this.pos.clone(), { heavy: true, boss: true, pierce: true }); } finally { v.block = bl; } // (pierce: her grace after a blow doesn't hold the red, only a roll does)
   }
 }
 const angDiffSigned = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };

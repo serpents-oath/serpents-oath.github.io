@@ -4,8 +4,7 @@
 // Everything added for looks is purely visual: no colliders, no changes to heights the game reads.
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
-import { toonRamp, LOOK } from './render.js';
-const PAINT = !!LOOK.paint; // look g (round 33 style test): lusher painted land, see the PAINT branches below
+import { toonRamp, GFX, onGfx } from './render.js';
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
 const V = RES + 1, G = RES + 3; // vertices per side; sampled grid with a one-vertex ring for normals
@@ -18,10 +17,6 @@ const PAL = {
   [T.B.SNOW]: ['#eef2f6', '#e2e9f0', '#f7f9fb'], [T.B.MARSH]: ['#5d724c', '#6b8256', '#536945'], [T.B.DARK]: ['#5c5c66', '#51515b', '#67676e'],
   [T.B.GARDEN]: ['#78a757', '#86b662', '#6b9a50'], [T.B.VOLCANIC]: ['#4d3c3a', '#433533', '#5c4743'], [T.B.HEROES]: ['#8a7656', '#816e50', '#958262'],
 };
-if (PAINT) Object.assign(PAL, {
-  [T.B.MEADOW]: ['#4f8a3a', '#62a145', '#79b44f'], [T.B.OLIVE]: ['#6c8c44', '#7d9c4c', '#638340'], [T.B.FARM]: ['#8f9a4e', '#86964a', '#9fa65a'],
-  [T.B.FOREST]: ['#3a6a34', '#468040', '#335d2e'], [T.B.SCRUB]: ['#98985a', '#8c9256', '#a6a462'], [T.B.GARDEN]: ['#5fa84a', '#70b856', '#559a44'],
-  [T.B.MARSH]: ['#4f7c48', '#5e8c52', '#46703f'], [T.B.HEROES]: ['#8a7a58', '#7f7052', '#968664'] });
 const PALC = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, v.map(col)]));
 const ROAD = col('#b9a072'), ROAD2 = col('#a99064'), STONE = col('#b0a796'), PAVEC = col('#c4bcaa'), CLIFF = col('#8c8274'), CLIFF2 = col('#746b60');
 const WET = col('#c4ae80'), SHALLOW = col('#86c2ae'), DEEP = col('#3c6f86'), LAKEBED = col('#5f7f62');
@@ -581,6 +576,9 @@ const LEAF_TINTS = ['#ffffff', '#f0ffe0', '#fff4d6', '#e2f4e6', '#ffffff', '#f6f
 const TREES = new Set(['oak', 'pine', 'cypress', 'cypresses', 'olive', 'stonepine', 'fruit', 'bush', 'palm', 'plane', 'fir', 'willow', 'thin', 'acacia', 'dragon', 'oleander']);
 const SWAY = new Set(['oak', 'pine', 'cypress', 'olive', 'stonepine', 'fruit', 'dead', 'palm', 'plane', 'fir', 'cypresses', 'willow', 'thin', 'acacia', 'dragon', 'snowfir', 'snowbirch']);
 const NO_SHADOW = new Set(['tuft', 'flower', 'reeds', 'flowerbed', 'succulent', 'frostshrub']);
+// small things that cast shadows only when the quality tier affords it (render.js GFX.castSmall; the low tier drops them)
+const SMALL = new Set(['bush', 'shrub', 'rock', 'stump', 'driftwood', 'agave', 'agave2', 'pricklypear', 'oleander', 'drybrush', 'snowbush', 'searock', 'ledge']);
+const casts = (kind) => { const base = kind.replace(/2$/, ''); return !NO_SHADOW.has(base) && (GFX.castSmall || !SMALL.has(base)); };
 // trees sway in the wind: the crown (above ~1.2 units) leans with slow gusts and its leaves flutter; the shadow follows
 const vegU = { uTime: { value: 0 } };
 const SWAY_VS = `#include <begin_vertex>
@@ -594,22 +592,23 @@ const SWAY_VS = `#include <begin_vertex>
 // bark: vertical grooves and knots; snow: soft blue shade and sparkles; stone: grain, cracks and pale lichen
 const VEG_VS = `vK = aK; vLp = position; vLn = normal;`;
 const VEG_FS_HEAD = `varying float vK; varying vec3 vLp; varying vec3 vLn;
-float vh3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }`;
+float vh3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+vec3 pxTone(vec3 base, float f){ // five painted tones (as the ground's): cool violet darks, warm lights
+  float s = floor(clamp(f, 0., .999) * 5.);
+  return base * (s < .5 ? vec3(.64, .6, .68) : s < 1.5 ? vec3(.83, .8, .87) : s < 2.5 ? vec3(1.) : s < 3.5 ? vec3(1.08, 1.06, .98) : vec3(1.17, 1.13, 1.02));
+}`;
 // (cheap on purpose: one or two arithmetic hashes per pixel whatever the surface, no sines, no smooth noise)
 const VEG_FS = `
 if (vK > .5) { float k = 0.;
   if (vK < 1.5) {
     vec3 q = vLp * vec3(5.5, 7., 5.5); q.xz += floor(q.y) * vec2(.5, .37);
     vec3 c = floor(q); float h = vh3(c), h2 = fract(h * 13.7 + .31);
-#ifdef PAINT_LOOK
-    k = (h - .5) * .16 + (fract(q.y) > .7 ? -.17 : .05) + (fract(q.x) < .08 || fract(q.z) < .08 ? -.12 : 0.);
-#else
     k = (h - .5) * .2 + (fract(q.y) > .72 ? -.09 : .025);
-#endif
     k += h2 > .8 ? .1 + .16 * max(vLn.y, 0.) : (h2 < .14 ? -.26 : 0.);
   } else if (vK < 2.5) {
     float h = vh3(floor(vec3((vLp.x * .8 + vLp.z) * 12., vLp.y * 2.2, vLp.z * 3.)));
     k = h > .68 ? -.26 : (h < .06 ? .12 : (h - .4) * .1);
+    diffuseColor.rgb = pxTone(diffuseColor.rgb, .5 + k * 1.6); k = 0.; // bark in painted tones (round 33)
   } else if (vK < 3.5) {
     float h = vh3(floor(vLp * 9.));
     k = (h - .5) * .06 + (h > .96 ? .1 : 0.);
@@ -617,13 +616,14 @@ if (vK > .5) { float k = 0.;
   } else {
     float h = vh3(floor(vLp * vec3(6., 9., 6.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
     k = (h - .5) * .16 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08;
+    diffuseColor.rgb = pxTone(diffuseColor.rgb, .5 + k * 2.2); k = 0.; // stone in painted tones (round 33)
   }
   diffuseColor.rgb *= 1. + k; }`;
 const vegShader = (sway) => (sh) => {
   if (sway) sh.uniforms.uTime = vegU.uTime;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn;`)
     .replace('#include <begin_vertex>', (sway ? SWAY_VS : '#include <begin_vertex>') + '\n' + VEG_VS);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (PAINT ? '#define PAINT_LOOK\n' : '') + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
 };
 let treeMat = null, natMat = null;
 function treeMaterial() {
@@ -648,7 +648,13 @@ export const groundU = { uCloud: { value: new THREE.Vector3(0, 0, 0) } };
 const GROUND_FS_HEAD = `
 varying vec3 vWp; varying vec3 vWn; varying vec4 vMat; varying vec3 vEdge; varying float vPave; uniform vec3 uCloud;
 float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`;
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }
+// round 33, the new V's language for paths and paving: five painted tones round a base colour, f = 0 darkest .. 1
+// lightest (.5 = the base); the dark steps lean cool violet, the light ones warm, like a hand-shaded sprite's ramp
+vec3 pxTone(vec3 base, float f){
+  float s = floor(clamp(f, 0., .999) * 5.);
+  return base * (s < .5 ? vec3(.64, .6, .68) : s < 1.5 ? vec3(.83, .8, .87) : s < 2.5 ? vec3(1.) : s < 3.5 ? vec3(1.08, 1.06, .98) : vec3(1.17, 1.13, 1.02));
+}`;
 const GROUND_FS_BODY = `
 { vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // axes of the screen's pixel grid
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
@@ -661,23 +667,12 @@ const GROUND_FS_BODY = `
   if (grass > .01) {
     float kg = (n1 - .5) * .18 + (n3 - .5) * .16 - step(.62, n1) * .08 + step(.7, n2) * .07;
     float tone = -.1;
-#ifdef PAINT_LOOK
-    kg = (step(.56, n1) * .07 - step(.4, 1. - n1) * .06) + (step(.6, n3) * .06 - step(.62, 1. - n3) * .05) + step(.74, n2) * .05;
-    for (int L = 0; L < 1; L++) {
-      vec2 bq = r * vec2(3.4, 1.5); bq.x += floor(bq.y) * .37;
-      vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 41.), bh2 = gh(bc * 1.3 + 7.);
-      float lean = (bh - .5) * .5 * (1. - bf.y), w = .05 + .22 * bf.y;
-      if (bh > .8 && abs(bf.x - .5 - lean) < w && bf.y > .25) { blade = 1.; tone = (1. - bf.y) * .2 - .1 + (bh2 > .7 ? .06 : -.03); }
-      { vec2 fq = r * 5.; vec2 fc = mod(floor(fq), 517.); if (gh(fc + 77.) < .006 && length(fract(fq) - .5) < .4) blade = 2.; }
-    }
-#else
     for (int L = 0; L < 2; L++) {
       vec2 bq = r * vec2(5.2, 2.1) + vec2(float(L) * .5, float(L) * .43); bq.x += floor(bq.y) * .37;
       vec2 bc = floor(bq), bf = fract(bq); float bh = gh(bc + 41. + float(L) * 9.), bh2 = gh(bc * 1.3 + 7.);
       float lean = (bh - .5) * .6 * (1. - bf.y), w = .07 + .36 * bf.y;   // tip at the top of the cell (screen up)
       if (abs(bf.x - .5 - lean) < w) { blade = 1.; tone = (bh2 - .5) * .16 + (1. - bf.y) * .13 - bf.y * .05 + (bh2 > .86 ? .07 : 0.); }
     }
-#endif
     kg += tone + (g > .94 ? .08 : 0.);
     k += kg * grass;
   }
@@ -696,9 +691,6 @@ const GROUND_FS_BODY = `
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
   if (snow > .01) k += snow * ((n1 - .5) * .08 + (g > .97 ? .07 : 0.) - step(.72, n3) * .05);
   diffuseColor.rgb *= 1. + k;
-#ifdef PAINT_LOOK
-  if (grass > .5 && blade > 1.5) { float fc = gh(mod(floor(r * 5.), 517.) + 5.); diffuseColor.rgb = fc < .33 ? vec3(.86, .22, .22) : (fc < .66 ? vec3(.96, .93, .82) : vec3(.95, .76, .25)); }
-#endif
   if (grass > .01 && blade > 0. && gh(floor(r * vec2(5.2, 2.1)) + 3.) > .72) diffuseColor.rgb *= mix(vec3(1.), vec3(.9, 1., 1.1), grass); // cooler blades
   if (snow > .01) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.84, .9, 1.), snow * clamp(step(.66, n2) * .35 + steep * .7, 0., 1.));
   // roads: crisp packed earth (stone up in the mountains) with wheel ruts, pebbles and a worn rim
@@ -709,31 +701,35 @@ const GROUND_FS_BODY = `
     diffuseColor.rgb = blade > 0. && rd > 3.42 ? diffuseColor.rgb * 1.12 : mix(diffuseColor.rgb, soil, .85 * grass);
   }
   if (rd < 3.3 && vEdge.x > .3 && vEdge.y > 1.) {
-#ifdef PAINT_LOOK
-    vec3 rc = mix(vec3(.84, .72, .52), vec3(.74, .70, .62), clamp(rock + snow, 0., 1.));
-    rc *= gh(floor(vWp.xz * 3.)) > .93 ? .8 : 1.; // pebbles
-#else
-    vec3 rc = mix(vec3(.73, .62, .44), vec3(.70, .66, .58), clamp(rock + snow, 0., 1.));
-#endif
-    rc *= abs(vEdge.z - 1.45) < .36 ? .91 : 1.;
-    rc *= 1. + (g - .5) * .1 + (n1 - .5) * .14;
-    rc *= g2 > .9 ? 1.13 : (g2 < .07 ? .84 : 1.);
-    rc *= rd > 2.85 ? .84 : 1.;
-    diffuseColor.rgb = rc;
+    // round 33: the packed earth in painted tones: broad soft patches, ruts and a worn rim one step darker, and pebbles
+    // on a fine screen-aligned grid, each lit on top, shaded below, with a pixel of shadow under it
+    vec3 base = mix(vec3(.73, .62, .44), vec3(.70, .66, .58), clamp(rock + snow, 0., 1.));
+    float f = .5 + (n1 - .5) * .42 + (g - .5) * .14 + (g2 > .9 ? .16 : (g2 < .07 ? -.16 : 0.));
+    f -= abs(vEdge.z - 1.45) < .36 ? .17 : 0.;
+    f -= rd > 2.85 ? .22 : 0.;
+    vec2 pq = r * vec2(6.5, 8.), pf = fract(pq); float ph = gh(floor(pq) + 13.);
+    if (ph > .84) { vec2 e = (pf - vec2(.5, .42)) * vec2(2.1, 2.5); float o = dot(e, e); float tone = gh(floor(pq) + 5.);
+      if (o < 1.) f = pf.y < .32 ? .8 + tone * .19 : (pf.y > .58 ? .25 : .5 + tone * .25);
+      else if (o < 1.8 && pf.y > .5) f -= .22; }
+    diffuseColor.rgb = pxTone(base, f);
   }
-  // town paving: squares and streets of limestone setts in staggered rows, dark joints, a kerb of long slabs
+  // town paving: squares and streets of limestone setts in staggered rows. Round 33: painted like pixel-art stones,
+  // a dark joint along each stone's far sides, a lit bevel inside it, a shaded lip along the near sides, grain and wear
   float pv = vPave + (n2 - .5) * .7 + (g - .5) * .25;
   if (pv > 0. && vEdge.x > .2) {
     vec2 q = vWp.xz * vec2(1.7, 2.3); q.x += floor(q.y) * .5;
-    vec2 cell = floor(q), f = fract(q);
+    vec2 cell = floor(q), f2 = fract(q);
     float h1 = gh(cell + 31.), h2 = gh(cell * 1.7 + 5.);
-    vec3 sc = mix(vec3(.74, .70, .62), vec3(.64, .61, .56), h1);
-    sc = h2 > .86 ? vec3(.80, .74, .62) : (h2 < .08 ? vec3(.58, .56, .53) : sc);
-    float joint = step(f.x, .09) + step(f.y, .11);
-    sc *= 1. - min(joint, 1.) * .3;
-    sc *= f.y > .78 ? .93 : 1.;
-    sc *= 1. + (n1 - .5) * .12 - step(.8, n3) * .06;
-    if (pv < .45) { vec2 kq = vWp.xz * .8; sc = mix(vec3(.62, .58, .52), vec3(.70, .66, .58), gh(floor(kq + vec2(floor(kq.y) * .5, 0.)))) * (fract(dot(vWp.xz, vec2(.8))) < .08 ? .75 : 1.); }
+    vec3 base = mix(vec3(.74, .70, .62), vec3(.66, .63, .58), h1);
+    base = h2 > .86 ? vec3(.80, .74, .62) : (h2 < .08 ? vec3(.62, .60, .58) : base);
+    float f = .5 + (n1 - .5) * .16 - step(.8, n3) * .1 + (gh(floor(vWp.xz * 16.)) > .965 ? -.14 : 0.);
+    if (f2.x < .06 || f2.y < .08) f = .04;
+    else if (f2.x < .12 || f2.y < .16) f = .84;
+    else if (f2.x > .93 || f2.y > .89) f = .3;
+    else if (gh(cell + 77.) > .8 && abs(f2.x - f2.y * .7 - .2) < .03) f = .25; // a hairline crack
+    vec3 sc = pxTone(base, f);
+    if (pv < .45) { vec2 kq = vWp.xz * .8; vec2 kf = fract(kq + vec2(floor(kq.y) * .5, 0.)); vec3 kb = mix(vec3(.62, .58, .52), vec3(.70, .66, .58), gh(floor(kq + vec2(floor(kq.y) * .5, 0.))));
+      sc = pxTone(kb, kf.x < .05 || kf.y < .06 ? .05 : (kf.x < .1 || kf.y < .12 ? .82 : (kf.y > .9 ? .3 : .5 + (n1 - .5) * .2))); }
     diffuseColor.rgb = mix(diffuseColor.rgb, sc, smoothstep(0., .12, pv));
   }
   // painted cliffs: where a river or lake runs below rock, its bank becomes a layered rock face with a grassy lip
@@ -761,7 +757,7 @@ function materials() {
     sh.uniforms.uCloud = groundU.uCloud;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; attribute vec3 aEdge; attribute float aPave; varying vec3 vWp; varying vec3 vWn; varying vec4 vMat; varying vec3 vEdge; varying float vPave;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.)).xyz; vWn = objectNormal; vMat = aMat; vEdge = aEdge; vPave = aPave;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (PAINT ? '#define PAINT_LOOK\n' : '') + GROUND_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + GROUND_FS_BODY);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GROUND_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + GROUND_FS_BODY);
   };
   vegMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() });
   const idx = [];
@@ -917,6 +913,7 @@ class Chunk {
     this.E = new Float32Array(V * V); this.CF = new Float32Array(V * V); this.SDv = new Float32Array(V * V);
     const pos = new Float32Array(V * V * 3), nor = new Float32Array(V * V * 3), cl = new Float32Array(V * V * 3), mapc = new Float32Array(V * V * 3);
     const mat = new Uint8Array(V * V * 4), edge = new Float32Array(V * V * 3), pave = new Float32Array(V * V), m4 = [0, 0, 0, 0];
+    const GW = this.GW = new Float32Array(V * V); this.GC = cl;
     for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
       const gi = (j + 1) * G + (i + 1), h = H[gi], sd = SD[gi];
       const x = x0 + i * STEP, z = z0 + j * STEP;
@@ -940,11 +937,14 @@ class Chunk {
       this.E[k] = e; this.CF[k] = cf; this.SDv[k] = sd;
       const rd = T.roadAt(x, z), pv = T.paveAt(x, z);
       pave[k] = Math.max(-3, Math.min(4, pv));
-      let tg = 0;
-      if (wl === null && b !== T.B.BEACH && b !== T.B.ROCK) { const fd = T.fieldAt(x, z); if (fd) fieldColor(c, fd, T.fieldAt.lx, T.fieldAt.lz, x, z); else if ((tg = T.townGroundAt(x, z)) > 0) townColor(c, tg, x, z); }
+      let tg = 0, fd = null;
+      if (wl === null && b !== T.B.BEACH && b !== T.B.ROCK) { fd = T.fieldAt(x, z); if (fd) fieldColor(c, fd, T.fieldAt.lx, T.fieldAt.lz, x, z); else if ((tg = T.townGroundAt(x, z)) > 0) townColor(c, tg, x, z); }
       groundColor(c, m4, x, z, h, sd, b, slope, nor[k * 3 + 1], wl, lap, e, cf);
       if (tg > 0) { m4[0] = Math.max(m4[0], tg * .55); const s0 = m4[0] + m4[1] + m4[2]; if (s0 > 1) { m4[0] /= s0; m4[1] /= s0; m4[2] /= s0; } } // flags and trodden earth, not grass
       cl[k * 3] = c.r; cl[k * 3 + 1] = c.g; cl[k * 3 + 2] = c.b;
+      // where the meadow round her may grow (round 33): the ground shader's grass, off roads, paving, town ground, crop
+      // fields, banks and water
+      GW[k] = wl !== null || !M_MIX[b] ? 0 : Math.max(0, 1 - m4[0] - m4[1] - m4[2]) * (1 - m4[3]) * smooth(3.5, 4.9, rd) * smooth(-.3, -1.4, pv) * (fd ? (fd.grass ? .7 : 0) : 1) * Math.max(0, 1 - tg * 3);
       mat[k * 4] = m4[0] * 255; mat[k * 4 + 1] = m4[1] * 255; mat[k * 4 + 2] = m4[2] * 255; mat[k * 4 + 3] = m4[3] * 255;
       edge[k * 3] = Math.max(-8, Math.min(30, e)); edge[k * 3 + 1] = Math.max(-30, Math.min(60, sd)); edge[k * 3 + 2] = Math.min(30, rd);
       // the minimap keeps painted roads
@@ -1038,7 +1038,7 @@ class Chunk {
         if (kind !== 'flower') tmpC.multiplyScalar(.86 + R() * .24);
         im.setColorAt(i, tmpC);
       });
-      im.castShadow = !NO_SHADOW.has(base);
+      im.castShadow = casts(kind);
       im.receiveShadow = true;
       im.computeBoundingSphere();
       this.group.add(im);
@@ -1126,13 +1126,26 @@ class Chunk {
     if ((i + j) % 2) { return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); }
     return u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u;
   }
+  // the meadow's questions (round 33): how well grass grows here (GW, bilinear) and the biome; the ground's colour (bilinear)
+  sample(x, z) {
+    const fx = (x - this.x0) / STEP, fz = (z - this.z0) / STEP, i = Math.max(0, Math.min(RES - 1, Math.floor(fx))), j = Math.max(0, Math.min(RES - 1, Math.floor(fz)));
+    const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), G = this.GW, k = j * V + i;
+    const gw = (G[k] * (1 - u) + G[k + 1] * u) * (1 - v) + (G[k + V] * (1 - u) + G[k + V + 1] * u) * v;
+    return gw > .02 ? [gw, this.Bm[Math.round(fz) * V + Math.round(fx)]] : null;
+  }
+  groundCol(x, z, c) {
+    const fx = (x - this.x0) / STEP, fz = (z - this.z0) / STEP, i = Math.max(0, Math.min(RES - 1, Math.floor(fx))), j = Math.max(0, Math.min(RES - 1, Math.floor(fz)));
+    const u = Math.max(0, Math.min(1, fx - i)), v = Math.max(0, Math.min(1, fz - j)), C = this.GC, a = (j * V + i) * 3, b = a + V * 3;
+    const f = (o) => (C[a + o] * (1 - u) + C[a + 3 + o] * u) * (1 - v) + (C[b + o] * (1 - u) + C[b + 3 + o] * u) * v;
+    return c.setRGB(f(0), f(1), f(2));
+  }
   info(x, z) {
     const i = Math.max(0, Math.min(RES, Math.round((x - this.x0) / STEP))), j = Math.max(0, Math.min(RES, Math.round((z - this.z0) / STEP))), k = j * V + i;
     return { biome: this.Bm[k], water: this.W[k] > -999 ? this.W[k] : null };
   }
   dispose() {
     this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && o.userData.terrain) o.geometry.dispose(); });
-    this.group.removeFromParent();
+    this.group.removeFromParent(); this.GW = this.GC = null;
   }
 }
 
@@ -1146,7 +1159,7 @@ function paletteColor(c, x, z, b, h) {
     const drift = T.perlin(x / 310 + 7, z / 310 - 3);
     if (drift > 0) c.lerp(WARM, Math.min(.22, drift * .45)); else c.lerp(COOL, Math.min(.2, -drift * .4));
     c.lerp(COOL, smooth(18, 60, h) * .22);
-    if (b === T.B.MEADOW || b === T.B.OLIVE) { const d = dryness(x, z); if (d > .18) c.lerp(DRY, Math.min(PAINT ? .22 : .42, (d - .18) * 1.1)); else if (d < -.3) c.lerp(LUSH, Math.min(.28, (-.3 - d) * .9)); }
+    if (b === T.B.MEADOW || b === T.B.OLIVE) { const d = dryness(x, z); if (d > .18) c.lerp(DRY, Math.min(.42, (d - .18) * 1.1)); else if (d < -.3) c.lerp(LUSH, Math.min(.28, (-.3 - d) * .9)); }
     // dirt patches worn through the grass
     const dp = T.perlin(x / 41 - 13, z / 41 + 8);
     if (dp > .3 && b !== T.B.FOREST && b !== T.B.PINE) c.lerp(ROAD2, Math.min(.5, (dp - .3) * 2.2));
@@ -1211,19 +1224,182 @@ function groundColor(c, m4, x, z, h, sd, b, slope, ny, wl, lap, e, cf) {
   if (m4[0] + m4[1] + m4[2] > 1) { const s = 1 / (m4[0] + m4[1] + m4[2]); m4[0] *= s; m4[1] *= s; m4[2] *= s; }
 }
 
+// ------------------------------------------------------------------ the meadow round her (round 33)
+// Roy: "much more vegetation near the player: grass, plants, flowers (instanced)". A dense layer of small growth that
+// lives only round the camera's focus: clumps of blades, tall seeding grass, low leafy weeds and ferns, and flowers,
+// rebuilt from 4 m cells as she moves. Every candidate is fixed by a hash of its cell (so the same spot always grows the
+// same tuft) and carries a rank: it shows when its rank is under the density wanted at its distance, so the growth is
+// thick at her feet and thins out towards the edge, where each tuft also shrinks into the ground (no popping). How far
+// it reaches and how thick it grows follow the quality tier (render.js GFX). It grows only where the ground shader paints
+// grass (the chunk's GW), never on roads, paving, town ground, crop fields, water or the sites' reserved yards, and takes
+// the colour of the ground under it, a step lighter at the tips. It bends in the wind and away from her as she walks
+// through; it receives shadows and casts none. Purely visual: no colliders.
+const MCELL = 4, MAXD = 7; // cell size (m); candidates per m² at full density
+const mUni = { uTime: vegU.uTime, uFocus: { value: new THREE.Vector4(0, 0, 0, 30) }, uPush: { value: new THREE.Vector3(0, -999, 0) } };
+const MEADOW_VS = `
+vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+mvPosition = instanceMatrix * mvPosition;
+vec3 root = instanceMatrix[3].xyz;
+#else
+vec3 root = vec3(0.);
+#endif
+{ float hh = max(transformed.y, 0.);
+  float ph = root.x * .37 + root.z * .29;
+  float w = sin(uTime * 1.7 + ph) * .6 + sin(uTime * 3.1 + ph * 1.9) * .4;
+  mvPosition.xz += vec2(w, w * .55) * hh * hh * .55;
+  vec2 dp = root.xz - uPush.xz; float dl = length(dp);
+  if (dl < 1.3 && dl > .001) mvPosition.xz += dp / dl * (1.3 - dl) * hh * 1.1;
+  float d = length(root.xz - uFocus.xz), k = smoothstep(uFocus.w, uFocus.w * .78, d);
+  mvPosition.xyz = mix(root - vec3(0., .04, 0.), mvPosition.xyz, k); }
+mvPosition = modelViewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;`;
+let meadowMat = null;
+function meadowMaterial() {
+  if (meadowMat) return meadowMat;
+  meadowMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide });
+  meadowMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, mUni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uFocus; uniform vec3 uPush;')
+      .replace('#include <project_vertex>', MEADOW_VS)
+      // stems, seed heads and flower hearts keep their own colours (anything clearly not grey); the rest takes the instance's
+      .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (abs(color.g - color.r) > .15 || color.r - color.b > .15) vColor.xyz = color.xyz;\n#endif');
+  };
+  meadowMat.customProgramCacheKey = () => 'meadow';
+  return meadowMat;
+}
+// one blade: a thin bent ribbon (two quads tapering to a tip), normals straight up so it is lit like the ground under
+// it; vertex colour runs dark at the root to a light tip (the instance colour, the ground's, multiplies it)
+function bladeInto(P, N, C, x, z, h, lean, ry, w, cols) {
+  const s = Math.sin(ry), c = Math.cos(ry), seg = [[0, w, cols[0]], [.55, w * .7, cols[1]], [1, 0, cols[2]]];
+  const pt = (t, side, wd) => { const bend = lean * t * t, lx = side * wd; return [x + lx * c + bend * s, h * t, z - lx * s + bend * c]; };
+  for (let i = 0; i < 2; i++) {
+    const [t0, w0, c0] = seg[i], [t1, w1, c1] = seg[i + 1];
+    const a = pt(t0, -1, w0), b = pt(t0, 1, w0), d = pt(t1, -1, w1), e = pt(t1, 1, w1);
+    for (const [v, cc] of [[a, c0], [b, c0], [e, c1], [a, c0], [e, c1], [d, c1]]) { P.push(...v); N.push(0, 1, 0); C.push(cc, cc, cc); }
+  }
+}
+function meadowGeo(kind) {
+  const P = [], N = [], C = [], R = T.mulberry(kind.length * 97 + kind.charCodeAt(0));
+  const put = (geo, col, o = {}) => { const g = part(geo, col, o); const p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array; for (let i = 0; i < p.length; i++) { P.push(p[i]); N.push(o.up ? (i % 3 === 1 ? 1 : 0) : n[i]); C.push(c[i]); } };
+  if (kind === 'blades') { // a clump of short blades
+    for (let i = 0; i < 9; i++) { const a = R() * 6.28, r = R() * .09; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .16 + R() * .2, (R() - .5) * .2 + Math.cos(a) * .06, R() * 3.14, .022 + R() * .012, [.62, .9, 1.16 + R() * .1]); }
+  } else if (kind === 'tall') { // tall seeding grass: long blades and a few seed heads
+    for (let i = 0; i < 7; i++) { const a = R() * 6.28, r = R() * .07; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .34 + R() * .3, (R() - .5) * .3, R() * 3.14, .02 + R() * .01, [.6, .92, 1.2]); }
+    for (let i = 0; i < 3; i++) { const a = R() * 6.28, h = .5 + R() * .25; put(new THREE.OctahedronGeometry(.035, 0), '#f4ecc8', { x: Math.cos(a) * .06, y: h, z: Math.sin(a) * .06, sy: 2.2, up: true }); put(coneG(.008, h, 3), '#d8d0a0', { x: Math.cos(a) * .06, y: h / 2, z: Math.sin(a) * .06, up: true }); }
+  } else if (kind === 'leafy') { // a low broad-leaved weed (plantain, clover): a rosette of flat leaves
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R() * .4; put(new THREE.IcosahedronGeometry(.07, 0), i % 2 ? '#d8d8d8' : '#f6f6f6', { x: Math.cos(a) * .09, y: .035 + R() * .03, z: Math.sin(a) * .09, sx: 1.4, sy: .3, sz: .75, ry: -a, up: true }); }
+    put(new THREE.IcosahedronGeometry(.045, 0), '#b8b8b8', { y: .03, sy: .5, up: true });
+  } else if (kind === 'fern') { // a fern: arching fronds of little leaflets
+    for (let f = 0; f < 5; f++) { const a = f / 5 * 6.28 + R() * .5; for (let i = 0; i < 6; i++) { const t = (i + 1) / 6, r = t * .34; put(new THREE.IcosahedronGeometry(.045 * (1.2 - t * .6), 0), i % 2 ? '#e0e0e0' : '#ffffff', { x: Math.cos(a) * r, y: .05 + Math.sin(t * 2.6) * .16, z: Math.sin(a) * r, sx: 1.5, sy: .35, sz: .8, ry: -a, up: true }); } }
+  } else if (kind === 'flower') { // a stem, two leaves and a five-petal head (the instance colour paints the petals)
+    put(coneG(.01, .3, 3), '#6fbf4a', { y: .15, up: true }); // stem and leaves keep their own green (see meadowMaterial)
+    for (const s of [-1, 1]) put(new THREE.IcosahedronGeometry(.035, 0), '#6aa84a', { x: s * .04, y: .08, sx: 1.6, sy: .35, sz: .7, rz: s * .5, up: true });
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28; put(new THREE.IcosahedronGeometry(.032, 0), '#ffffff', { x: Math.cos(a) * .04, y: .3, z: Math.sin(a) * .04, sx: 1.3, sy: .4, ry: -a, up: true }); }
+    put(new THREE.IcosahedronGeometry(.026, 0), '#ffe060', { y: .315, sy: .6, up: true });
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeBoundingSphere(); return g;
+}
+const M_KINDS = ['blades', 'tall', 'leafy', 'fern', 'flower'];
+// what grows where: [blades, tall, leafy, fern, flower] shares, and the biome's density (0..1)
+const M_MIX = {
+  [T.B.MEADOW]: [[.66, .1, .1, 0, .14], 1], [T.B.GARDEN]: [[.56, .06, .12, 0, .26], 1], [T.B.OLIVE]: [[.66, .14, .1, 0, .1], .8],
+  [T.B.FARM]: [[.7, .14, .08, 0, .08], .65], [T.B.FOREST]: [[.42, .06, .18, .3, .04], .8], [T.B.PINE]: [[.46, .1, .1, .3, .04], .6],
+  [T.B.MARSH]: [[.3, .6, .1, 0, .0], .85], [T.B.SCRUB]: [[.3, .56, .1, 0, .04], .42], [T.B.HEROES]: [[.3, .6, .1, 0, 0], .35],
+  [T.B.ROCK]: [[.5, .4, .1, 0, 0], .12], [T.B.BEACH]: [[.2, .8, 0, 0, 0], .08], [T.B.DARK]: [[.4, .6, 0, 0, 0], .18],
+};
+const M_FLOWERS = ['#e8443e', '#f6f0dc', '#f2c43a', '#9a6ad8', '#ffffff', '#ef78ae', '#5a8ee8'];
+const _mq = new THREE.Quaternion(), _mm = new THREE.Matrix4(), _ms = new THREE.Vector3(), _mp = new THREE.Vector3(), _me = new THREE.Euler(), _mc = new THREE.Color();
+class Meadow {
+  constructor(scene, mgr) {
+    this.mgr = mgr; this.cells = new Map(); this.at = null; this.R = 0; this.dirty = true;
+    this.group = new THREE.Group(); this.group.name = 'meadow'; scene.add(this.group);
+    this.meshes = {}; this.cap = 0; this.resVer = -1;
+  }
+  ensure(cap) { // (re)allocate the instanced meshes for cap instances per kind
+    if (cap <= this.cap) return;
+    this.cap = cap;
+    for (const k of M_KINDS) {
+      this.meshes[k]?.removeFromParent(); this.meshes[k]?.dispose();
+      const share = k === 'blades' ? 1 : k === 'tall' ? .7 : k === 'flower' ? .35 : .35;
+      const im = new THREE.InstancedMesh(VEG_M[k] ||= meadowGeo(k), meadowMaterial(), Math.ceil(cap * share));
+      im.setColorAt(0, _mc.set(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'meadow-' + k;
+      this.meshes[k] = im; this.group.add(im);
+    }
+  }
+  // candidates of one cell: [x, y, z, rank, kindIndex, scale, rot, r, g, b] * n, or null while its chunk isn't built
+  cell(ci, cj) {
+    const key = ci * 100000 + cj; let c = this.cells.get(key);
+    if (c !== undefined) return c;
+    const x0 = ci * MCELL, z0 = cj * MCELL, ch = this.mgr.chunkAt(x0 + MCELL / 2, z0 + MCELL / 2);
+    if (!ch || !ch.GW) return null;
+    const R = T.mulberry((ci * 73856093) ^ (cj * 19349663)), n = MCELL * MCELL * MAXD, out = [];
+    const near = this.mgr.reservations.some((q) => Math.abs(x0 + 2 - q.x) < q.r + 4 && Math.abs(z0 + 2 - q.z) < q.r + 4);
+    for (let i = 0; i < n; i++) {
+      const x = x0 + R() * MCELL, z = z0 + R() * MCELL, rank = R(), r1 = R(), r2 = R(), r3 = R();
+      const s = ch.sample(x, z); if (!s) continue;
+      const [gw, b] = s; const mx = M_MIX[b]; if (!mx || rank > gw * mx[1]) continue;
+      if (near && this.mgr.reserved(x, z)) continue;
+      let ki = 0, acc = r1; for (; ki < 4; ki++) { acc -= mx[0][ki]; if (acc < 0) break; }
+      const y = ch.ground(x, z), gc = ch.groundCol(x, z, _mc);
+      let r = gc.r, g = gc.g, bb = gc.b;
+      if (ki === 4) { _mc.set(M_FLOWERS[Math.floor(r2 * M_FLOWERS.length)]); r = _mc.r; g = _mc.g; bb = _mc.b; }
+      else { const k = .92 + r2 * .3, cool = r3 > .78; r *= k * (cool ? .9 : 1.02); g *= k; bb *= k * (cool ? 1.12 : .96); }
+      out.push(x, y, z, rank / (gw * mx[1]), ki, ki === 4 ? .8 + r3 * .5 : ki === 3 ? .8 + r3 * .6 : .75 + r3 * .7, r1 * 40, r, g, bb);
+    }
+    c = new Float32Array(out); this.cells.set(key, c); return c;
+  }
+  clear() { this.cells.clear(); this.at = null; for (const im of Object.values(this.meshes)) im.count = 0; }
+  update(px, pz, push) {
+    if (push) mUni.uPush.value.copy(push);
+    const R = GFX.grassR * (.7 + .3 * GFX.load), D = GFX.grassD * (.6 + .4 * GFX.load);
+    if (this.mgr.resVer !== this.resVer) { this.resVer = this.mgr.resVer; this.cells.clear(); this.dirty = true; }
+    if (!this.dirty && this.at && Math.hypot(px - this.at[0], pz - this.at[1]) < 1.5 && Math.abs(R - this.R) < .5) return;
+    this.at = [px, pz]; this.R = R; this.dirty = false;
+    mUni.uFocus.value.set(px, 0, pz, R);
+    this.ensure(Math.ceil(Math.PI * R * R * MAXD * .3 * Math.max(.5, D)));
+    const cnt = [0, 0, 0, 0, 0], ims = M_KINDS.map((k) => this.meshes[k]), r0 = R * .38;
+    const c0 = Math.floor((px - R) / MCELL), c1 = Math.floor((px + R) / MCELL), d0 = Math.floor((pz - R) / MCELL), d1 = Math.floor((pz + R) / MCELL);
+    let missing = false;
+    for (let cj = d0; cj <= d1; cj++) for (let ci = c0; ci <= c1; ci++) {
+      const cx = (ci + .5) * MCELL - px, cz = (cj + .5) * MCELL - pz; if (cx * cx + cz * cz > (R + 3) * (R + 3)) continue;
+      const c = this.cell(ci, cj); if (!c) { missing = true; continue; }
+      for (let i = 0; i < c.length; i += 10) {
+        const dx = c[i] - px, dz = c[i + 2] - pz, d = Math.sqrt(dx * dx + dz * dz); if (d > R) continue;
+        const want = D * (d < r0 ? 1 : Math.max(.16, 1 - (d - r0) / (R - r0) * .9)); // full at her feet, a sixth at the edge
+        if (c[i + 3] > want) continue;
+        const ki = c[i + 4], im = ims[ki]; if (cnt[ki] >= im.instanceMatrix.count) continue;
+        const s = c[i + 5];
+        _mq.setFromEuler(_me.set(0, c[i + 6], 0)); _mm.compose(_mp.set(c[i], c[i + 1] - .02, c[i + 2]), _mq, _ms.set(s, s * (ki < 2 ? .85 + (c[i + 3] % .1) * 4 : 1), s));
+        im.setMatrixAt(cnt[ki], _mm); im.setColorAt(cnt[ki], _mc.setRGB(c[i + 7], c[i + 8], c[i + 9])); cnt[ki]++;
+      }
+    }
+    ims.forEach((im, k) => { im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
+    if (missing) this.dirty = true; // chunks still streaming in: try again next frame
+    // forget cells far behind her
+    if (this.cells.size > 4000) for (const [k, c] of this.cells) { const ci = Math.floor(k / 100000 + .5), cj = k - ci * 100000; if (Math.abs((ci + .5) * MCELL - px) > R * 2 + 40 || Math.abs((cj + .5) * MCELL - pz) > R * 2 + 40) this.cells.delete(k); }
+  }
+}
+const VEG_M = {};
+
 // ------------------------------------------------------------------ manager
 // The chunks standing right now, for the far land (farland.js), which must never draw over them: live.ver changes
 // whenever a chunk is built or dropped, so it re-reads the set only then (round 23, Roy: "the map on the path is green")
 export const live = { mgr: null, ver: 0 };
+const _push = new THREE.Vector3();
 export class ChunkManager {
   constructor(scene, collide) {
     this.scene = scene; this.collide = collide; this.chunks = new Map(); this.reservations = []; this.onBuilt = null; this.onDispose = null;
     live.mgr = this;
-    this.loadR = 112; this.keepR = 170;
+    this.loadR = 112; this.keepR = 170; this.resVer = 0;
+    this.meadow = new Meadow(scene, this); // the dense grass and flowers round her (round 33)
+    onGfx(() => { this.meadow.dirty = true; for (const ch of this.chunks.values()) ch.group.traverse((o) => { if (o.isInstancedMesh && o.userData.kind) o.castShadow = casts(o.userData.kind); }); });
   }
   key(i, j) { return i * 100000 + j; }
   // areas where sites/towns place their own things (no random trees)
-  reserve(x, z, r) { this.reservations.push({ x, z, r }); }
+  reserve(x, z, r) { this.reservations.push({ x, z, r }); this.resVer++; }
   reserved(x, z) { for (const q of this.reservations) if (Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r && Math.hypot(x - q.x, z - q.z) < q.r) return true; return false; }
   chunkAt(x, z) { return this.chunks.get(this.key(Math.floor(x / CS), Math.floor(z / CS))); }
   ground(x, z) { const c = this.chunkAt(x, z); return c && c.H ? c.ground(x, z) : T.heightAt(x, z); }
@@ -1232,6 +1408,8 @@ export class ChunkManager {
   update(px, pz, budgetMs = 6, force = false) {
     const t0 = performance.now();
     vegU.uTime.value = t0 / 1000;
+    // draw distance by the quality tier, pulled in a little by the load governor in auto (render.js GFX)
+    this.loadR = Math.round(112 * GFX.drawR * (.88 + .12 * GFX.load)); this.keepR = this.loadR + 58;
     const ci = Math.floor(px / CS), cj = Math.floor(pz / CS), rr = Math.ceil(this.loadR / CS) + 1;
     const want = [];
     for (let j = cj - rr; j <= cj + rr; j++) for (let i = ci - rr; i <= ci + rr; i++) {
@@ -1252,9 +1430,10 @@ export class ChunkManager {
       const cx = ch.x0 + CS / 2, cz = ch.z0 + CS / 2;
       if (Math.hypot(cx - px, cz - pz) - CS * .71 > this.keepR) { this.collide.removeAll(ch.colliders); ch.dispose(); this.chunks.delete(k); this.onDispose?.(ch); live.ver++; }
     }
+    _push.set(px, 0, pz); this.meadow.update(px, pz, _push);
     return want.length - built;
   }
-  clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); live.ver++; }
+  clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); this.meadow.clear(); live.ver++; }
 }
 // the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js)
 export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), natMat: natMaterial(), solid: SOLID }; }
