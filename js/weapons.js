@@ -1246,21 +1246,45 @@ export const SHIELD_GEAR = Object.values(GEAR).filter((x) => x.slot === 'shield'
 // cuirass. No model and no bonus: they only choose what she wears under everything (models.js setDress). An empty body
 // slot is the black battle dress, as before
 const OUTFIT_ICON = {};
+// round 33 (GEAR, stage 8): her two dresses drawn as V wears them now (js/models.js refineV): 6-tone ramps, cool violet
+// shade and warm light, the finishes (gold neck band, crossed lacing, studded belt, strap ends with rivets, the accent hem)
 const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
   try {
-    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'), R = (col, a, b, w, h) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
-    if (k === 'war') { // the black battle dress (as the armourer's tile, shops.js)
-      R('#141218', 17, 6, 14, 3); R('#1c1a22', 14, 9, 20, 15); R('#c08a3a', 12, 9, 6, 4); R('#c08a3a', 30, 9, 6, 4); R('#e2b060', 13, 10, 3, 1); R('#e2b060', 32, 10, 3, 1);
-      R('#2a2632', 18, 12, 12, 9); R('#3a3442', 19, 13, 2, 7); R('#8a5a2a', 14, 23, 20, 3); R('#e2b060', 22, 23, 4, 3);
-      x.fillStyle = '#1c1a22'; x.beginPath(); x.moveTo(14, 26); x.lineTo(34, 26); x.lineTo(39, 43); x.lineTo(9, 43); x.closePath(); x.fill();
-      for (const sx of [16, 23, 30]) R('#2e2a36', sx, 27, 2, 15); for (const sx of [12, 20, 28, 35]) R('#c08a3a', sx, 41, 3, 2); R('#0a090c', 9, 43, 30, 1);
-    } else { // her own: a long cream chiton with a sea-blue key at the hem, a rope belt, the saffron himation over a shoulder
-      R('#d8cbb0', 16, 5, 16, 3); R('#efe4cc', 13, 8, 22, 16); R('#f8f0de', 16, 9, 4, 13); R('#d8cbb0', 31, 9, 3, 15);
-      x.fillStyle = '#d89a3a'; x.beginPath(); x.moveTo(13, 8); x.lineTo(19, 8); x.lineTo(34, 22); x.lineTo(30, 24); x.closePath(); x.fill();
-      R('#b8945a', 13, 23, 22, 2); R('#e0b04a', 22, 23, 3, 2);
-      x.fillStyle = '#efe4cc'; x.beginPath(); x.moveTo(13, 25); x.lineTo(35, 25); x.lineTo(40, 44); x.lineTo(8, 44); x.closePath(); x.fill();
-      R('#d8cbb0', 18, 26, 1, 14); R('#d8cbb0', 27, 26, 1, 14); R('#2f7f9a', 8, 39, 32, 5);
-      for (let i = 9; i < 39; i += 4) { R('#efe4cc', i, 40, 2, 1); R('#efe4cc', i + 1, 41, 1, 2); } R('#1d5a6e', 8, 44, 32, 1);
+    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d');
+    const R = (col, a, b, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+    const shape = (rows, fill) => { for (const [y, x0, x1] of rows) for (let xx = x0; xx <= x1; xx++) R(fill(xx, y, x0, x1), xx, y); };
+    if (k === 'war') { // the black battle dress
+      const D = ['#0c0a12', '#16131e', '#211c2c', '#2e273c', '#40374f', '#5a4d66'], G = ramp('#e8b84a', 6), CR = ramp('#a8203a', 6), BR = ramp('#a86a2a', 6);
+      // bronze shoulder guards
+      for (const sx of [0, 1]) { const ox = sx ? 31 : 10; shape([[7, ox + 2, ox + 5], [8, ox + 1, ox + 6], [9, ox, ox + 7], [10, ox, ox + 7], [11, ox, ox + 7], [12, ox, ox + 7], [13, ox + 1, ox + 6]], (xx, y, x0, x1) => (y === 7 ? BR[4] : y === 13 ? BR[1] : xx === x0 ? (sx ? BR[2] : BR[4]) : xx === x1 ? BR[1] : y < 10 ? BR[4] : y === 12 ? BR[2] : BR[3])); R(BR[5], ox + 2, 8); R(BR[5], ox + 3, 8); for (const rx of [ox + 2, ox + 5]) { R(G[4], rx, 11); R(G[1], rx + 1, 12); } }
+      // the bodice: narrow at the waist, lit on its left
+      const bod = []; for (let y = 7; y <= 23; y++) { const w = y < 12 ? 9 : y < 19 ? 8 - ((y - 12) >> 2) : 7; bod.push([y, 24 - w, 23 + w]); }
+      shape(bod, (xx, y, x0, x1) => (xx === x0 ? D[1] : xx === x1 ? D[0] : xx < x0 + 3 ? D[4] : xx > x1 - 3 ? D[2] : (xx + y) % 5 ? D[3] : D[2]));
+      for (let xx = 17; xx <= 30; xx++) R(xx < 20 || xx > 27 ? G[3] : G[4], xx, 7); for (let xx = 18; xx <= 29; xx++) R(G[1], xx, 8); R(G[5], 18, 7); // gold neck band
+      for (let y = 10; y <= 20; y += 2) { R(BR[4], 22, y); R(BR[4], 25, y); R(BR[3], 23, y + 1); R(BR[3], 24, y + 1); R(D[0], 23, y); R(D[0], 24, y); } // the crossed lacing
+      // the belt with studs and a buckle
+      for (let xx = 16; xx <= 31; xx++) { R('#5a5260', xx, 23); R('#3a3442', xx, 24); R('#24202c', xx, 25); } for (let xx = 18; xx <= 30; xx += 3) { R('#c8c4cc', xx, 24); R('#8a8492', xx + 1, 24); }
+      R(G[3], 22, 23, 4, 3); R(G[5], 22, 23); R(G[1], 25, 25); R('#24202c', 23, 24, 2, 1);
+      for (let y = 26; y <= 40; y++) { const w = 8 + Math.round((y - 26) * .62); for (let xx = 24 - w; xx < 24 + w; xx++) R(xx < 24 - w + 2 ? D[1] : D[0], xx, y); } // the underskirt
+      // the skirt: strap panels fanning out, lit and shaded, rivets at their ends, the crimson hem below
+      for (let i = 0; i < 7; i++) { const x0 = 14 + i * 3 - (i < 3 ? 3 - i : 0) + (i > 3 ? i - 3 : 0); for (let y = 26; y <= 40; y++) { const dx = Math.round((i - 3) * (y - 26) / 12); const col = y === 26 ? D[1] : i % 2 ? D[2] : D[3]; R(col, x0 + dx, y, 3, 1); R(D[0], x0 + dx + 2, y); if (y < 30 && i % 2 === 0) R(D[4], x0 + dx, y); } const ex = x0 + Math.round((i - 3) * 14 / 12); R(BR[4], ex + 1, 39); R(BR[2], ex + 1, 40); }
+      for (let xx = 8; xx <= 39; xx++) { R(CR[3], xx, 41); R(CR[2], xx, 42); R(CR[1], xx, 43); if (xx % 4 === 0) R(CR[4], xx, 41); }
+      for (let xx = 8; xx <= 39; xx++) R('#0a0810', xx, 44);
+    } else { // her own: a long cream chiton, the sea-blue key at the hem, a rope belt, the saffron himation over a shoulder
+      const W = ramp('#efe4cc', 6), S = ramp('#d89a3a', 6), B = ramp('#2f7f9a', 6), RP = ramp('#c8a060', 6);
+      const ch = []; for (let y = 6; y <= 44; y++) { const w = y < 9 ? 7 : y < 24 ? 10 - (y > 18 ? 1 : 0) : 9 + Math.round((y - 24) * .55); ch.push([y, 24 - w, 23 + w]); }
+      shape(ch, (xx, y, x0, x1) => { if (xx === x0) return W[1]; if (xx === x1) return W[0]; const f = (xx - x0) % 5; return y > 24 ? (f === 0 ? W[2] : f === 1 ? W[4] : xx > x1 - 3 ? W[2] : W[3]) : xx < x0 + 3 ? W[4] : xx > x1 - 3 ? W[2] : W[3]; }); // folds
+      for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const y = 7 + i, x0 = sx < 0 ? 13 - (i >> 1) : 31, w = 4 + (i >> 1); for (let j = 0; j < w; j++) R(i === 5 ? W[1] : j === 0 && sx < 0 ? W[2] : (j + i) % 3 ? W[3] : W[4], x0 + j, y); } // short draped sleeves
+      for (let xx = 17; xx <= 30; xx++) R(W[5], xx, 6); for (let xx = 20; xx <= 27; xx++) R(W[1], xx, 7); R(W[1], 19, 6); R(W[1], 28, 6); // the neckline
+      // the himation: a saffron band from her left shoulder to the right hip, folded, with a dark hem
+      for (let i = 0; i < 18; i++) { const y = 7 + i, x0 = 15 + Math.round(i * .9); for (let j = 0; j < 5; j++) R(j === 0 ? S[4] : j === 4 ? S[1] : (i + j) % 4 ? S[3] : S[2], x0 + j, y); R(S[0], x0 + 5, y); }
+      R('#e8b84a', 16, 8, 2, 2); R('#fff0a0', 16, 8); // a brooch
+      for (let xx = 14; xx <= 33; xx++) { R(RP[3], xx, 24); R(RP[1], xx, 25); if (xx % 3 === 0) R(RP[5], xx, 24); } R(RP[3], 26, 26, 1, 4); R(RP[2], 27, 27, 1, 4); R(RP[4], 26, 30); // the rope belt and its tie
+      // the sea-blue key at the hem
+      const y0 = 38; for (let xx = 4; xx <= 43; xx++) { if (!ch.find(([y, a, b]) => y === y0 && xx >= a - 2 && xx <= b + 2)) continue; for (let y = y0; y <= 43; y++) R(B[3], xx, y); R(B[5], xx, y0); R(B[1], xx, 43); }
+      const KEY = ['#####.', '....#.', '###.#.', '#...#.', '#.####'];
+      for (let xx = 6; xx <= 41; xx++) for (let j = 0; j < 5; j++) if (KEY[j][xx % 6] === '#') R(W[4], xx, y0 + 1 + j);
+      for (let xx = 4; xx <= 43; xx++) R('#1a3a4a', xx, 44);
     }
     return c.toDataURL();
   } catch (e) { return null; }
@@ -1288,6 +1312,7 @@ function flatGeo(pts, depth) {
     for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
     const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 1 });
     g.translate(0, 0, -depth / 2); g.rotateX(HP); // shape y -> +z, extrusion -> y
+    g.userData.pts = pts; g.userData.key = key; // (round 33: the outline, for the shape-aware painting in pxArms)
     return g;
   });
 }
@@ -1912,8 +1937,14 @@ function plume(p, pts, t, color, edge, y, across) {
   plate(pv, pts, t, color, edge, .02); pv.traverse((o) => { if (o.isMesh) o.userData.px = 'plume'; }); return pv;
 }
 const CREST = [[0, .2], [.09, .22], [.17, .15], [.22, .03], [.22, -.1], [.18, -.24], [.1, -.36], [-.02, -.4], [-.04, -.3], [0, -.18], [.01, -.04], [0, .08]];
+// round 33 (GEAR): cheek guards cut to a cheek's outline (a rounded top, the front curving down to the chin) instead of
+// boxes, each painted to its outline (pxShape: bevel, trim, rivets), its rim rolled out
+const CHEEK = [[.1, -.03], [.1, .055], [.075, .095], [.02, .112], [-.05, .105], [-.1, .08], [-.11, .045], [-.085, .005], [-.03, -.03], [.05, -.045]];
 function cheekGuards(p, color, y = .12) {
-  for (const sx of [-1, 1]) { const c = box(p, .045, .2, .17, color, sx * .205, y, .08); c.rotation.y = sx * .35; c.rotation.z = -sx * .08; }
+  for (const sx of [-1, 1]) {
+    const q = pivot(p, sx * .205, y, .08); q.rotation.y = sx * .35; q.rotation.z = -sx * .08;
+    const c = px(flat(q, CHEEK, .036, color), 'plate'); c.rotation.z = HP; c.castShadow = true;
+  }
 }
 function amuletChain(p, color = '#d8b04a') {
   const n = p.children.length;
@@ -1961,13 +1992,17 @@ function pteruges(t, n, colA, colB, tip, o = {}) {
 }
 // footwear: one boot per knee (knee space: shin y .01..-.29, foot box at y -.34, ground at -.44)
 function bootPair(b, fn) { for (const [sx, nm] of [[-1, 'kneeL'], [1, 'kneeR']]) fn(b(nm), sx); }
+// round 33 (GEAR): rounder, like V's own boots: the instep a squashed barrel along the foot (stitched welts down its sides),
+// a rounded toe, a heel cup, and a sole cut to a foot's outline (narrow waist, round toe and heel) instead of boxes
+const SOLE_PTS = (() => { const o = []; for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2, c = Math.cos(a), s = Math.sin(a), toe = s > 0; o.push([c * (toe ? .079 : .07) * (1 - .12 * Math.exp(-((s + .1) ** 2) * 12)), s * (toe ? .148 : .128)]); } return o; })();
 function bootFoot(k, upper, sole) {
-  px(box(k, .15, .101, .25, upper, 0, -.342, .045), 'boot'); // its top clears V's own foot (top at -.295), which used to show through
-  ball(k, .076, upper, 0, -.352, .15, 0).scale.set(1, .62, .7);
-  px(box(k, .158, .032, .275, sole, 0, -.392, .045), 'sole');
+  const f = px(tcyl(k, .064, .07, .21, upper, 0, -.343, .035, 10), 'boot'); f.rotation.x = HP; f.scale.set(1.13, 1, .8); // its top clears V's own foot (top at -.295)
+  ball(k, .072, upper, 0, -.35, .14, 0).scale.set(1.04, .66, .78); // the toe
+  ball(k, .066, upper, 0, -.345, -.065, 0).scale.set(1.08, .74, .6); // the heel
+  const so = px(flat(k, SOLE_PTS, .032, sole), 'sole'); so.position.set(0, -.392, .045);
 }
 const shinR = (y) => .082 + .008 * (y + .29) / .27;
-const shin = (k, color) => tcyl(k, .09, .082, .27, color, 0, -.155, 0, 8);
+const shin = (k, color) => px(tcyl(k, .09, .082, .27, color, 0, -.155, 0, 12), 'greave'); // (round 33: rounder; a greave's rims, ridge and calf unless the builder names its material)
 const shinBand = (k, y, h, color) => px(tcyl(k, shinR(y) + .007, shinR(y) + .007, h, color, 0, y, 0, 8, { noShadow: true }), 'band');
 const GEAR_BUILD = {
   leather_cap(h) {
@@ -2934,10 +2969,15 @@ function pxPaint(c, k) {
   if (role === 'grip') { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) P(x, y, [T[1], T[4], T[3], T[2]][(y + Math.floor(x * 4 / W)) % 4]); return; } // a strip wound round
   if (role === 'chain') { for (let y = 0; y < H; y++) row(y, [T[5], T[3], T[1], T[2]][y % 4]); for (let y = 0; y < H; y += 8) R(0, y + 1, W >> 1, 2, T[1]); return; }
   if (role === 'fuller') { R(0, 0, W, H, T[1]); colm(0, T[0]); if (W > 2) colm(W - 1, T[3]); return; }
+  if (role === 'liquid') return pxLiquid(c, k);
+  if (role === 'pot' && k.kind !== 'disc') return pxPot(c, k);
+  if (role === 'parch' && k.kind !== 'disc') return pxParch(c, k);
+  if (role === 'coin' && k.kind === 'disc') return pxCoin(c, k);
   pxFill(c, fam, T, (k.kind === 'box' && W > H) || (k.kind === 'flat' && role === 'plume'));
   switch (k.kind) {
     case 'cyl': case 'cone': {
       if (role === 'cuirass') return pxCuirass(c, k);
+      if (role === 'boot') { for (const x of [W >> 2, (W * 3) >> 2]) { colm(x, T[1]); for (let y = 1; y < H; y += 3) P(x + 1, y, T[5]); } row(0, T[2]); row(H - 1, T[4]); return; } // stitched welts down the sides
       if (role === 'greave') return pxGreave(c, k);
       if (k.kind === 'cone' && role !== 'helm') { if (met) { colm(W >> 2, T[4]); R(W >> 2, 0, 1, 2, T[5]); colm(W * 3 >> 2, T[2]); } row(H - 1, T[1]); return; }
       if (role === 'helm') { row(H - 1, T[1]); row(H - 2, hi); row(H - 3, T[2]); for (let x = 1; x < W; x += 6) { P(x, H - 5, T[5]); P(x + 1, H - 4, T[1]); } for (let i = 0; i < 4; i++) { colm(i * W >> 2, T[4]); colm((i * W >> 2) + 1, T[2]); } return; }
@@ -3016,6 +3056,99 @@ function pxPaint(c, k) {
     }
   }
 }
+// round 33 (GEAR, stage 8): the painters of the item models' own materials (itemkit.js names them with px())
+function pxLiquid(c, k) { // a filled flask seen round: glass above the meniscus, the liquid darkening downwards, a glint and bubbles
+  const { W, H, R, P, rnd } = c, T = k.T, m = Math.round(H * .3);
+  R(0, 0, W, m, T[4]); for (let x = 0; x < W; x += 2) P(x, (x * 7) % m, T[5]);
+  R(0, m, W, 1, T[5]); R(0, m + 1, W, H - m - 1, T[3]); R(0, Math.round(H * .66), W, H, T[2]); R(0, H - 2, W, 2, T[1]);
+  for (const u of [.18, .68]) { const x = u * W | 0; R(x, m + 2, 2, Math.round(H * .3), T[4]); R(x, m + 3, 1, Math.round(H * .18), T[5]); P(x + 1, 2, '#ffffff'); P(x, 3, '#ffffff'); }
+  for (let i = W * H / 40 | 0; i--;) { const x = rnd() * W | 0, y = m + 3 + rnd() * (H - m - 6) | 0; P(x, y, T[4]); }
+}
+function pxPot(c, k) { // terracotta: a black-figure band with a running key, lit lip rows, the clay's own speckle
+  const { W, H, R, P, rnd } = c, T = k.T, K = '#1e1418', y0 = Math.round(H * .38), y1 = Math.round(H * .64);
+  R(0, 0, W, H, T[3]); for (let i = W * H / 14 | 0; i--;) P(rnd() * W | 0, rnd() * H | 0, rnd() < .5 ? T[4] : T[2]);
+  R(0, 0, W, 1, T[4]); R(0, H - 1, W, 1, T[1]); R(0, H - 2, W, 1, T[2]);
+  if (y1 - y0 >= 6) {
+    R(0, y0, W, y1 - y0, K); R(0, y0 - 1, W, 1, T[4]); R(0, y1, W, 1, T[2]);
+    for (let x = 0; x < W; x += 12) { const fy = y0 + 2, fh = y1 - y0 - 3; R(x + 3, fy + 1, 3, fh - 2, T[3]); R(x + 2, fy + fh - 2, 2, 2, T[3]); R(x + 6, fy + fh - 2, 2, 2, T[3]); P(x + 4, fy, T[3]); P(x + 5, fy, T[3]); P(x + 7, fy + 2, T[3]); P(x + 1, fy + 3, T[3]); } // dancing figures
+  }
+  const kb = Math.round(H * .18); if (H >= 24) pxKey(c, { ...k, A: null, T: [K, K, K, K, K, T[4]] }, kb);
+}
+function pxParch(c, k) { // parchment: fibres, rows of faded ink, darker browned edges
+  const { W, H, R, P, rnd } = c, T = k.T;
+  R(0, 0, W, H, T[4]); for (let i = W * H / 8 | 0; i--;) P(rnd() * W | 0, rnd() * H | 0, rnd() < .6 ? T[3] : T[5]);
+  for (let y = 3; y < H - 3; y += 3) for (let x = 2; x < W - 2; x++) if (rnd() < .55 && (x + y) % 7) P(x, y, T[1]);
+  R(0, 0, W, 1, T[2]); R(0, H - 1, W, 1, T[2]); R(0, 0, 1, H, T[2]); R(W - 1, 0, 1, H, T[2]);
+}
+function pxCoin(c, k) { // a coin's face: milled rim, a dotted ring, Athena's owl (two big eyes, a beak, the ears)
+  const { W, H, R, P } = c, T = k.T, r0 = W / 2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dx = x + .5 - r0, dy = y + .5 - r0, r = Math.hypot(dx, dy), e = r0 - r, l = (dx + dy) / r0; P(x, y, e < 1 ? T[1] : e < 2.2 ? (l < -.3 ? T[5] : l > .3 ? T[2] : T[4]) : T[3]); }
+  for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; P(r0 + Math.cos(a) * (r0 - 3.5) - .5, r0 + Math.sin(a) * (r0 - 3.5) - .5, T[2]); }
+  const s = Math.max(1, Math.round(W / 26)), cx = Math.round(r0), cy = Math.round(r0);
+  R(cx - 5 * s, cy - 4 * s, 10 * s, 9 * s, T[4]); R(cx - 4 * s, cy + 5 * s, 8 * s, 2 * s, T[2]); // the owl's head and breast
+  for (const sx of [-1, 1]) { R(cx + (sx < 0 ? -4 : 1) * s, cy - 2 * s, 3 * s, 3 * s, T[1]); P(cx + (sx < 0 ? -3 : 2) * s, cy - 2 * s, T[5]); R(cx + (sx < 0 ? -5 : 4) * s, cy - 6 * s, s, 2 * s, T[4]); }
+  R(cx - s / 2 | 0, cy + s, Math.max(1, s), 2 * s, T[1]);
+}
+// round 33 (GEAR, stage 7): a flat plate painted to its own outline (axe heads, sickles, guards, crests, tower shields): the
+// texture spans the shape's box, so the paint knows where the metal ends. A cut line where the core meets its bright edge,
+// a bevel lit from the upper left and shaded at the lower right, the plate's swell (lighter towards the light, cooler and
+// darker away from it), hammer marks, an engraved trim a few texels in (inlaid with the item's accent from EPIC up) and
+// domed rivets along the side that meets the haft. Edge plates get a honed rim: a bright lit side, a darker shade side.
+// S = { pts: the outline in texels (y down), ax: the haft's column (shape x = 0) }
+const SH_L = [-.6, -.8]; // towards the light, in texel space (y down)
+const SH_B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function pxShape(c, k, S) {
+  const { W, H, R, P, rnd } = c, { T, fam, role } = k, met = METAL[k.fam], hi = met ? T[5] : T[4], pts = S.pts, n = pts.length;
+  // inside: even-odd spans per texel row; D: a chamfer distance transform (two passes) to the nearest texel outside, less
+  // half a texel; NL: the outward normal (the distance field's downhill) against the light. O(W*H), no per-edge search.
+  const D = new Float32Array(W * H), NL = new Float32Array(W * H), xs = []; let dMax = 0;
+  for (let y = 0; y < H; y++) {
+    const yc = y + .5; xs.length = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > yc) !== (yj > yc)) xs.push(xi + (yc - yi) * (xj - xi) / (yj - yi)); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k] - .5)); x < W && x + .5 <= xs[k + 1]; x++) D[y * W + x] = 1e6;
+  }
+  const r2 = Math.SQRT2, get = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : D[y * W + x]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (D[i]) D[i] = Math.min(D[i], get(x - 1, y) + 1, get(x, y - 1) + 1, get(x - 1, y - 1) + r2, get(x + 1, y - 1) + r2); }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (D[i]) D[i] = Math.min(D[i], get(x + 1, y) + 1, get(x, y + 1) + 1, get(x + 1, y + 1) + r2, get(x - 1, y + 1) + r2); }
+  const E = D.slice(), ge = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : E[y * W + x]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (!D[i]) { D[i] = -1; continue; }
+    const gx = ge(x - 1, y) - ge(x + 1, y), gy = ge(x, y - 1) - ge(x, y + 1), l = Math.hypot(gx, gy) || 1; // (towards the edge)
+    NL[i] = (gx * SH_L[0] + gy * SH_L[1]) / l; D[i] -= .5; if (D[i] > dMax) dMax = D[i];
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : D[y * W + x]);
+  if (role === 'edge' || role === 'pedge') { // a honed edge: lit along the side that faces the light, a cool shade on the other
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = at(x, y); if (d < 0) continue; const l = NL[y * W + x]; P(x, y, d < 1.2 ? (l > .2 ? T[5] : l < -.35 ? T[2] : T[4]) : d < 2.4 ? (l > .2 ? T[4] : T[3]) : T[3]); }
+    for (let i = W * H / 40 | 0; i--;) { const x = rnd() * W | 0, y = rnd() * H | 0; if (at(x, y) > 1.2) P(x, y, T[5]); }
+    return;
+  }
+  // the swell: a projection along the light over the shape's half size
+  let cx = 0, cy = 0, cn = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (D[y * W + x] >= 0) { cx += x; cy += y; cn++; }
+  cx /= cn || 1; cy /= cn || 1; const half = Math.max(2, Math.hypot(W, H) * (dMax > 18 ? .42 : .32)); // (a broad face: a gentler swell)
+  const trim = met && dMax >= 7.5, tIn = dMax >= 12 ? 4 : 3, ink = k.A && k.rank >= 2 ? k.A[3] : T[1];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = at(x, y); if (d < 0) continue;
+    const l = NL[y * W + x], q = ((x - cx) * SH_L[0] + (y - cy) * SH_L[1]) / half + (SH_B[(y & 3) * 4 + (x & 3)] / 16 - .47) * .5; // (ordered dither: a soft swell, no hard split)
+    let col = null;
+    if (d < 1) col = role === 'core' ? T[1] : l > .3 ? T[4] : T[1]; // the cut line where the core meets its edge (a plate: its own lit lip)
+    else if (d < 2.4) col = l > .3 ? hi : l < -.3 ? T[2] : T[3]; // the bevel
+    else if (trim && d >= tIn && d < tIn + 1) col = ink; // the engraved trim
+    else if (trim && d >= tIn + 1 && d < tIn + 2) col = l > -.2 ? T[4] : null; // its lit lip
+    else if (met) col = q > .6 ? T[4] : q < -.62 ? T[2] : T[3]; // the swell of the metal
+    else if (q < -.75) col = T[2]; // other materials keep their own grain, shaded away from the light
+    if (col) P(x, y, col);
+  }
+  if (role === 'leaf') for (let y = 0; y < H; y++) { const d = at(S.ax, y); if (d >= 1.2) { P(S.ax, y, T[4]); if (y % 4 === 1) { for (const s of [-1, 1]) if (at(S.ax + s, y + 1) >= 1.5) P(S.ax + s, y + 1, T[4]); } } } // the midrib and its veins
+  if (met) { // hammer marks: short lit and shaded dabs, thickest where the metal is broad
+    for (let i = W * H / 26 | 0; i--;) { const x = rnd() * W | 0, y = rnd() * H | 0, d = at(x, y), d2 = at(x + 1, y); if (d >= 2.4 + (trim ? tIn - 1 : 0) && d2 >= 2.4) { const lit = rnd() < .5; P(x, y, lit ? T[4] : T[2]); P(x + 1, y, lit ? T[5] : T[3]); } }
+    if ((role === 'core' || role === 'plate') && dMax >= 4.5) { // rivets: down the column nearest the haft, inside the trim
+      let best = null;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = at(x, y); if (d >= Math.min(dMax - .5, trim ? tIn + 2.5 : 3.2)) { const s = Math.abs(x - S.ax); if (!best || s < best.s - .5) best = { s, x, y0: y, y1: y }; else if (Math.abs(s - best.s) <= .5 && x === best.x) { best.y0 = Math.min(best.y0, y); best.y1 = Math.max(best.y1, y); } } }
+      if (best) { const { x, y0, y1 } = best; if (y1 - y0 >= 8) { stud(c, x, y0 + 1, T, T[1]); stud(c, x, y1 - 1, T, T[1]); if (y1 - y0 >= 22) stud(c, x, (y0 + y1) >> 1, T, T[1]); } else stud(c, x, (y0 + y1) >> 1, T, T[1]); }
+    }
+  }
+}
 function pxCuirass(c, k) { // front at u 0
   const { W, H, R, P } = c, { T, fam } = k, S = (i, y, col) => { P(i, y, col); P(-1 - i, y, col); };
   if (fam === 'fur') return;
@@ -3071,6 +3204,50 @@ function glowTree(root, grade) {
     m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
   });
 }
+// round 33 (GEAR): a flat part's texture fitted to its outline (pxShape), cached per outline, colour, role and rarity
+const SHAPE_SKIP = new Set(['feather', 'cloth', 'fur', 'scale', 'linen', 'gem', 'crystal']);
+const strHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+// a painted texture without canvases (the shape textures are many and each its own): the same paint kit as pxart.js paTex
+// (c.R a block clipped to the canvas, c.P one texel with x wrapping round, c.rnd seeded by the key) writing straight into a
+// pixel buffer, and the same flat mips (each 2x2 block keeps its most common colour, the darker on a tie), as a DataTexture
+const _cols = new Map();
+const col32 = (c) => { let v = _cols.get(c); if (v === undefined) { _cc.set(c); v = ((255 << 24) | (Math.round(_cc.b * 255) << 16) | (Math.round(_cc.g * 255) << 8) | Math.round(_cc.r * 255)) >>> 0; _cols.set(c, v); } return v; };
+function bufTex(key, W, H, paint) {
+  const buf = new Uint32Array(W * H);
+  let seed = 1; for (const ch of key) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647 || 1;
+  const R = (i, j, w, h, c) => { const v = col32(c), x0 = Math.max(0, Math.round(i)), y0 = Math.max(0, Math.round(j)), x1 = Math.min(W, Math.round(i) + w), y1 = Math.min(H, Math.round(j) + h); for (let y = y0; y < y1; y++) buf.fill(v, y * W + x0, y * W + Math.max(x0, x1)); };
+  const P = (i, j, c) => { j = Math.round(j); if (j < 0 || j >= H) return; buf[j * W + ((Math.round(i) % W) + W) % W] = col32(c); };
+  paint({ W, H, F: W >> 1, R, P, S: (i, j, c) => { P((W >> 1) + i, j, c); P((W >> 1) - 1 - i, j, c); }, rnd: () => (seed = seed * 16807 % 2147483647) / 2147483647 });
+  const flip = (b, w, h) => { const o = new Uint32Array(w * h); for (let y = 0; y < h; y++) o.set(b.subarray(y * w, y * w + w), (h - 1 - y) * w); return new Uint8Array(o.buffer); }; // (a DataTexture's first row is the bottom)
+  const lum = (v) => (v & 255) * .3 + (v >> 8 & 255) * .59 + (v >> 16 & 255) * .11, mips = [];
+  let b = buf, w = W, h = H;
+  for (;;) {
+    mips.push({ data: flip(b, w, h), width: w, height: h });
+    if (w === 1 && h === 1) break;
+    const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1), o = new Uint32Array(w2 * h2), q = [0, 0, 0, 0];
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) {
+      for (let k = 0; k < 4; k++) q[k] = b[Math.min(h - 1, y * 2 + (k >> 1)) * w + Math.min(w - 1, x * 2 + (k & 1))];
+      let best = q[0], bn = 0, bl = 1e9; for (const a of q) { let n = 0; for (const c of q) if (c === a) n++; const l = lum(a); if (n > bn || (n === bn && l < bl)) { best = a; bn = n; bl = l; } }
+      o[y * w2 + x] = best;
+    }
+    b = o; w = w2; h = h2;
+  }
+  const t = new THREE.DataTexture(mips[0].data, W, H, THREE.RGBAFormat);
+  t.mipmaps = mips; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapNearestFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+  return t;
+}
+function shapeLook(g, base, k, em) {
+  const key = 'sh' + strHash(g.userData.key) + base;
+  return paOnce('wm' + key + em, () => {
+    const pts = g.userData.pts; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const w = Math.max(.005, x1 - x0), h = Math.max(.005, y1 - y0), W = Math.max(4, Math.min(128, Math.round(w * PXD))), H = Math.max(4, Math.min(128, Math.round(h * PXD)));
+    const S = { pts: pts.map(([x, y]) => [(x - x0) / w * W, (y1 - y) / h * H]), ax: Math.max(0, Math.min(W - 1, Math.round(-x0 / w * W))) };
+    const t = bufTex('w' + key, W, H, (c) => { pxFill(c, k.fam, k.T, false); pxShape(c, { ...k, kind: 'flat' }, S); });
+    t.repeat.set(1 / w, 1 / h); t.offset.set(-x0 / w, -y0 / h);
+    return new THREE.MeshToonMaterial({ map: t, gradientMap: toonRamp(), emissive: em || 0x000000 });
+  });
+}
 const ROLE_FAM = new Set(['fur', 'scale', 'feather', 'stone', 'linen', 'bone', 'shell', 'wood', 'gem', 'crystal', 'leather', 'paint', 'cloth']);
 // dress a freshly built model (before addOutline): id picks PXFAM / PXACC, rarity the engraving
 export function pxArms(root, id, rarity) {
@@ -3110,7 +3287,11 @@ export function pxArms(root, id, rarity) {
       if (W * H >= 24) m.material = look('ball', W, H);
     } else if (t === 'SphereGeometry') { const s = (sx + sz) / 2; m.material = look('dome', tx(2 * PI * gp.radius * s, 8, 192, 8), tx(gp.radius * gp.thetaLength * sy, 4, 64)); }
     else if (t === 'TorusGeometry') { const s = (sx + sy) / 2, W = tx(gp.arc * gp.radius * s, 4, 128, 4), H = tx(2 * PI * gp.tube * s, 2, 16); if (W * H >= 24) m.material = look('torus', W, H); }
-    else if (t === 'ExtrudeGeometry') m.material = look('flat', 32, 32, PXD / 32);
+    else if (t === 'ExtrudeGeometry') {
+      const side = look('flat', 32, 32, PXD / 32), pts = g.userData.pts;
+      if (pts && (!SHAPE_SKIP.has(fam) || role === 'leaf') && role !== 'plume' && role !== 'fuller' && !(role === 'core' && k.ridge) && pts.length >= 3) m.material = [shapeLook(g, base, k, em), side];
+      else m.material = side;
+    }
   });
   return root;
 }
@@ -3390,9 +3571,12 @@ export const ITEM_BUILD = { // exported so a chapter's own key items can bring t
     cyl0(g, .078, .06, P.bronze, -.13, .065, 0, 'x');
   },
 };
+export const ITEM_MODELS = {}; // round 33 (GEAR): the items' models in the new V look (itemkit.js), ahead of the older ITEM_BUILD ones
 export function makeItemModel(id) {
   const root = new THREE.Group(); root.name = 'item:' + id;
-  (ITEM_BUILD[id] || ITEM_BUILD.potion_hp)(root);
+  const nu = ITEM_MODELS[id];
+  (nu || ITEM_BUILD[id] || ITEM_MODELS.potion_hp || ITEM_BUILD.potion_hp)(root);
+  if (PXART) pxArms(root, 'item:' + id, ITEMS[id]?.rarity || 'common'); // (round 33: the older builders' plain colours get the painted look too)
   addOutline(root, SKIP);
   root.userData = { item: id, outlined: true };
   return root;
@@ -3442,7 +3626,11 @@ export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
   const ov = outlineMat.visible; outlineMat.visible = false;
   try { I.R.render(I.scene); } finally { outlineMat.visible = ov; I.holder.remove(content); }
   const ctx = I.ctx; ctx.clearRect(0, 0, ICON, ICON); ctx.drawImage(I.canvas, 0, 0);
-  inkOutline(ctx, ICON, [26, 16, 12]);
+  { // round 33 (GEAR): hard alpha, then the same ink as the skill tiles: a 1 px outline in a dark of the part's own colour, a cool
+    // drop shadow, a warm lit lip along the tops (so a 48 px icon keeps its pixels crisp on any tile)
+    const img = ctx.getImageData(0, 0, ICON, ICON); for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 128 ? 255 : 0;
+    ctx.putImageData(inkFigure(img, .45, .35), 0, 0);
+  }
   return I.out.toDataURL('image/png');
 }
 // 1px dark outline around every opaque pixel
@@ -3621,22 +3809,69 @@ const SKILL_DRAW = {
 Object.assign(SKILL_DRAW, BOOK_DRAW); // icons of the skill book (skillbook.js)
 export const addSkillDraw = (id, fn) => { SKILL_DRAW[id] = fn; }; // round 30: a skill painted by another module (mounts.js)
 export const EXTRA_ICONS = {}; // round 30: id -> () => data URL, for things that are not weapons, gear or items (mounts.js)
+// round 33 (GEAR, stage 8): the skill tile drawn at the icon's own 48 px instead of 24 px doubled: the carved bronze
+// frame with four gold rivets and the deep field lit from its centre (ordered dither) at full resolution; the 24 px
+// figure smoothed to 48 by EPX (its stair-steps become round curves), inked with a 1 px outline in a dark of its own
+// colour, a cool shadow under it, lit along its top edges (warm) and shaded along its bottom ones (violet).
+// skillTile(bg0, layers, fig): layers are 24 px canvases drawn as they are (smoothed), fig the figure (inked and lit).
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function epx2(src) {
+  const n = src.width, d = src.getContext('2d').getImageData(0, 0, n, n).data, N = n * 2, out = new ImageData(N, N), o = out.data;
+  const k = (x, y) => { if (x < 0 || y < 0 || x >= n || y >= n) return 0; const i = (y * n + x) * 4; return d[i + 3] < 128 ? 0 : ((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]) + 1; };
+  const put = (X, Y, x, y) => { const i = (y * n + x) * 4, j = (Y * N + X) * 4; if (d[i + 3] < 128) return; o[j] = d[i]; o[j + 1] = d[i + 1]; o[j + 2] = d[i + 2]; o[j + 3] = 255; };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const A = k(x, y - 1), B = k(x + 1, y), Cc = k(x - 1, y), D = k(x, y + 1);
+    put(2 * x, 2 * y, ...(Cc === A && Cc !== D && A !== B ? [x - 1, y] : [x, y]));
+    put(2 * x + 1, 2 * y, ...(A === B && A !== Cc && B !== D ? [x + 1, y] : [x, y]));
+    put(2 * x, 2 * y + 1, ...(D === Cc && D !== B && Cc !== A ? [x - 1, y] : [x, y]));
+    put(2 * x + 1, 2 * y + 1, ...(B === D && B !== A && D !== Cc ? [x + 1, y] : [x, y]));
+  }
+  return out;
+}
+function inkFigure(img, kl = 1, ks = 1) { // 1 px ink in a dark of the neighbour's own colour, a cool drop shadow, lit tops and shaded bottoms
+  const N = img.width, d = img.data, op = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 128;
+  const src = new Uint8ClampedArray(d), ink = [], sh = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (op(x, y)) continue;
+    let nb = -1; for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (op(x + dx, y + dy)) { nb = ((y + dy) * N + x + dx) * 4; break; }
+    if (nb >= 0) ink.push([(y * N + x) * 4, nb]); else if (op(x - 1, y - 1) || op(x - 2, y - 1) || op(x - 1, y - 2)) sh.push((y * N + x) * 4);
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4; if (src[i + 3] < 128) continue;
+    const up = !op(x, y - 1), dn = !op(x, y + 1), lum = src[i] * .3 + src[i + 1] * .59 + src[i + 2] * .11;
+    if (lum < 40) continue; // (the figure's own dark lines stay as drawn)
+    if (up) { d[i] = d[i] + (255 - d[i]) * .32 * kl; d[i + 1] = d[i + 1] + (244 - d[i + 1]) * .3 * kl; d[i + 2] = d[i + 2] + (208 - d[i + 2]) * .22 * kl; }
+    else if (dn) { const a = .3 * ks; d[i] = d[i] * (1 - a) + 42 * a; d[i + 1] = d[i + 1] * (1 - a) + 24 * a; d[i + 2] = d[i + 2] * (1 - a) + 64 * a; }
+  }
+  for (const [i, nb] of ink) { d[i] = src[nb] * .18 + 14; d[i + 1] = src[nb + 1] * .14 + 8; d[i + 2] = src[nb + 2] * .2 + 20; d[i + 3] = 255; }
+  for (const i of sh) { d[i] = 10; d[i + 1] = 6; d[i + 2] = 20; d[i + 3] = 110; }
+  return img;
+}
+export function skillTile(bg0, layers = [], fig = null) {
+  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d');
+  const R = (x, y, w, h, col) => { o.fillStyle = col; o.fillRect(x, y, w, h); }, N = ICON;
+  R(0, 0, N, N, '#0e0a08'); R(1, 1, N - 2, N - 2, '#4a3626');
+  R(1, 1, N - 2, 1, '#9a7650'); R(1, 1, 1, N - 2, '#8a6a48'); R(2, 2, N - 4, 1, '#6e5038'); R(2, 2, 1, N - 4, '#634830'); // the lit bevel, top and left
+  R(1, N - 2, N - 2, 1, '#2a1c12'); R(N - 2, 1, 1, N - 2, '#2a1c12'); R(2, N - 3, N - 4, 1, '#3a281a'); R(N - 3, 2, 1, N - 4, '#3a281a'); // the shade, bottom and right
+  for (let x = 6; x < N - 6; x += 4) { R(x, 3, 1, 1, '#5e4430'); R(x, N - 4, 1, 1, '#33231a'); } // the carving
+  R(4, 4, N - 8, N - 8, '#120c0a'); R(5, 5, N - 10, N - 10, bg0);
+  const L = [shade(bg0, .62), shade(bg0, .82), null, shade(bg0, 1.12), shade(bg0, 1.28)];
+  for (let y = 5; y < N - 5; y++) for (let x = 5; x < N - 5; x++) {
+    const r = Math.hypot(x - 23.5, y - 22.5) / 19, v = (1 - r) * 2.3 + BAYER[(y & 3) * 4 + (x & 3)] / 16 * .9 - .2;
+    const q = v > 1.75 ? 4 : v > 1.05 ? 3 : r > 1.08 ? 0 : r > .92 && v < .1 ? 1 : 2; if (L[q]) R(x, y, 1, 1, L[q]);
+  }
+  R(5, 5, N - 10, 1, shade(bg0, .55)); R(5, 5, 1, N - 10, shade(bg0, .6)); // the field sits under the frame's lip
+  for (const [x, y] of [[2, 2], [N - 4, 2], [2, N - 4], [N - 4, N - 4]]) { R(x, y, 2, 2, '#c88a30'); R(x, y, 1, 1, '#fff0a0'); R(x + 1, y + 1, 1, 1, '#6a4218'); } // gold rivets
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; const t = tmp.getContext('2d');
+  for (const c of layers) { t.clearRect(0, 0, N, N); t.putImageData(epx2(c), 0, 0); o.drawImage(tmp, 0, 0); }
+  if (fig) { t.clearRect(0, 0, N, N); t.putImageData(inkFigure(epx2(fig)), 0, 0); o.drawImage(tmp, 0, 0); }
+  return out;
+}
 function skillIcon(id) {
   const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);
-  const bg = new Px(), fg = new Px();
-  // the sheet's square tile: black edge, carved brown frame, deep coloured field lit from the centre
-  bg.rect(0, 0, 24, 24, '#0e0a08'); bg.rect(1, 1, 22, 22, '#4a3626');
-  bg.rect(1, 1, 22, 1, '#7a5a3e'); bg.rect(1, 1, 1, 22, '#6a4c34'); bg.rect(1, 22, 22, 1, '#2a1c12'); bg.rect(22, 1, 1, 22, '#2a1c12');
-  bg.rect(2, 2, 20, 20, '#120c0a'); bg.rect(3, 3, 18, 18, bg0);
-  for (let y = 3; y < 21; y++) for (let x = 3; x < 21; x++) {
-    const r = Math.hypot(x - 11.5, y - 11.5) / 9, v = (1 - r) * 1.5 + ((x + y * 2) % 4) * .1;
-    if (v > 1.05) bg.p(x, y, shade(bg0, 1.25)); else if (v > .6) bg.p(x, y, shade(bg0, 1.1)); else if (r > 1.05) bg.p(x, y, shade(bg0, .7));
-  }
-  SKILL_DRAW[id](fg, c); fg.outline();
-  bg.x.drawImage(fg.c, 0, 0);
-  const out = document.createElement('canvas'); out.width = out.height = ICON;
-  const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(bg.c, 0, 0, ICON, ICON);
-  return out.toDataURL('image/png');
+  const fg = new Px();
+  SKILL_DRAW[id](fg, c); fg.hard();
+  return skillTile(bg0, [], fg.c).toDataURL('image/png');
 }
 function gearIcon(id) {
   const o = makeGearModel(id), grp = new THREE.Group(); grp.add(o);
@@ -3710,5 +3945,5 @@ export const KIT = {
   THREE, box, tcyl, ball, cone, pivot, mat, M, flat, rod, band, seg, chain, sym, mirrorX, inset, noOL, px, blade, plate, arc, P, grip, cyl0, crystal, glass, glowPlate,
   petalPts, featherPts, featherWing, wingRig, torusGeo, cap, capGeo, plume, CREST, cheekGuards, CUI, cuiR, cuirass, cuiBand, onCui, belt, epomides, pauldrons, pteruges,
   bootPair, bootFoot, shinR, shin, shinBand, ellPts, crescentPts, fig8Pts, mixHex, tintTree, glowTree, flower, cached, flatGeo,
-  BUILD, GEAR_BUILD, SHIELD_BUILD, PXFAM, PXACC, HP, PI,
+  BUILD, GEAR_BUILD, SHIELD_BUILD, PXFAM, PXACC, HP, PI, ITEM_MODELS, ITEM_BUILD, leafAt,
 };

@@ -1,0 +1,84 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>gear sheet</title>
+<style>body{margin:0;background:#e8dcbc;font:11px monospace}canvas{image-rendering:pixelated}</style></head>
+<body><canvas id="out"></canvas>
+<script type="module">
+// Round 33 GEAR: a contact sheet of the procedural models and icons (tests/gear_sheet.mjs drives it).
+//   ?mode=weapons|shields|armor|wings|items|icons|skills&grade=0|1|2&from=0&n=999&tile=WxH&up=2
+import * as THREE from '../js/three.module.min.js';
+import * as W from '../js/weapons.js';
+import '../js/rpg.js';
+import * as C from '../js/catalog.js';
+import { createRenderer, outlineMat } from '../js/render.js';
+const Q = new URLSearchParams(location.search), mode = Q.get('mode') || 'weapons', grade = +(Q.get('grade') || 0);
+const [TW, TH] = (Q.get('tile') || (mode === 'weapons' ? '72x150' : '110x110')).split('x').map(Number), UP = +(Q.get('up') || 2);
+const from = +(Q.get('from') || 0), N = +(Q.get('n') || 999);
+const cats = (Q.get('cats') || '').split(',').filter(Boolean);
+const gid = (id) => grade ? (C.makeId ? C.makeId(C.parseId(id).def.id, C.parseId(id).lvl, grade) : id) : id;
+// the ids of a mode
+function idsOf() {
+  const all = Object.keys(W.WEAPONS).concat(Object.keys(W.GEAR));
+  const catOf = (id) => C.catOf(id);
+  if (mode === 'weapons') return Object.keys(W.WEAPONS).filter((id) => !cats.length || cats.includes(catOf(id)));
+  if (mode === 'shields') return Object.keys(W.GEAR).filter((id) => W.GEAR[id].slot === 'shield');
+  if (mode === 'armor') return Object.keys(W.GEAR).filter((id) => ['head', 'body', 'feet'].includes(W.GEAR[id].slot) && !W.GEAR[id].outfit && (!cats.length || cats.includes(W.GEAR[id].slot)));
+  if (mode === 'wings') return Object.keys(W.GEAR).filter((id) => W.GEAR[id].slot === 'back');
+  if (mode === 'items') return Object.keys(W.ITEMS);
+  if (mode === 'icons') return (Q.get('ids') || '').split(',').filter(Boolean).length ? Q.get('ids').split(',') : all.concat(Object.keys(W.ITEMS));
+  if (mode === 'skills') return Object.keys(W.SKILLS);
+  return [];
+}
+const ids = idsOf().slice(from, from + N);
+const out = document.getElementById('out'), cols = mode === 'weapons' ? 16 : mode === 'icons' || mode === 'skills' ? 14 : 10;
+const iconMode = mode === 'icons' || mode === 'skills';
+const tw = iconMode ? 48 : TW, th = iconMode ? 48 : TH, up = iconMode ? 2 : UP, lab = 22;
+const cw = tw * up + 8, ch = th * up + lab;
+out.width = cols * cw; out.height = Math.ceil(ids.length / cols) * ch;
+const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.fillStyle = '#e8dcbc'; o.fillRect(0, 0, out.width, out.height);
+const label = (i, s) => { const x = (i % cols) * cw, y = Math.floor(i / cols) * ch + th * up + 2; o.fillStyle = '#2a1a10'; o.font = '10px monospace'; o.textAlign = 'center'; const t = String(s); o.fillText(t.slice(0, 18), x + cw / 2, y + 9); if (t.length > 18) o.fillText(t.slice(18, 36), x + cw / 2, y + 19); };
+const nameOf = (id) => { const x = W.WEAPONS[id] || W.GEAR[id] || W.ITEMS[id] || W.SKILLS[id]; return x?.name?.en || id; };
+let tri = 0;
+if (iconMode) {
+  for (let i = 0; i < ids.length; i++) {
+    const u = await W.iconFor(ids[i]); const im = new Image(); await new Promise((r) => { im.onload = r; im.onerror = r; im.src = u; });
+    const x = (i % cols) * cw + 4, y = Math.floor(i / cols) * ch;
+    o.fillStyle = '#5a3a24'; o.fillRect(x - 2, y, 48 * up + 4, 48 * up); o.drawImage(im, x, y, 48 * up, 48 * up);
+    label(i, nameOf(ids[i]));
+  }
+} else {
+  const cv = document.createElement('canvas');
+  const R = createRenderer(cv, { fixed: [tw, th], alpha: true, fov: 8, outlinePx: 1 });
+  R.post.uniforms.vig.value = 0;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#fff4e0', '#5a4a6a', 1.35));
+  const key = new THREE.DirectionalLight('#fff0d8', 2.0); key.position.set(-3, 8, 6); scene.add(key);
+  const rim = new THREE.DirectionalLight('#b8ccff', .8); rim.position.set(4, -1, -4); scene.add(rim);
+  const hold = new THREE.Group(); scene.add(hold);
+  for (let i = 0; i < ids.length; i++) {
+    let id = ids[i]; try { if (grade) { const P = C.parseId(id); if (P) id = C.makeId(P.def.id, P.lvl, grade); C.resolve(id); } } catch (e) {}
+    const g = new THREE.Group();
+    try {
+      if (mode === 'weapons') {
+        const w = W.makeWeapon(id); g.add(w.right); w.right.rotation.x = -Math.PI / 2; // blade up
+        if (w.left) { g.add(w.left); w.left.position.x = .25; if (w.left.userData.weapon) { w.left.rotation.x = -Math.PI / 2; w.right.position.x = -.25; } else { w.left.rotation.set(0, Math.PI / 2, 0); w.left.position.set(.5, .3, 0); } }
+        g.rotation.y = .35;
+      } else if (mode === 'shields') { const s = W.makeGearModel(id); s.rotation.set(.15, Math.PI / 2 - .3, 0, 'YXZ'); g.add(s); }
+      else if (mode === 'items') { const s = W.makeItemModel(id); s.rotation.set(.45, -.5, 0); g.add(s); }
+      else { const s = W.makeGearModel(id); g.add(s); const slot = W.GEAR[id].slot; if (slot === 'back') { s.rotation.set(.2, Math.PI - .35, 0); s.traverse((w) => { if (w.userData.wing) w.rotation.y = w.userData.wing * .25; }); } else s.rotation.set(.25, -.55, 0); }
+    } catch (e) { console.warn(id, e); label(i, 'ERR ' + id); continue; }
+    g.traverse((m) => { if (m.isMesh && !m.userData.outline) { const ix = m.geometry.index; tri += (ix ? ix.count : m.geometry.attributes.position.count) / 3; } });
+    hold.add(g); scene.updateMatrixWorld(true);
+    { const b0 = new THREE.Box3().setFromObject(g), s0 = b0.getSize(new THREE.Vector3()); g.scale.multiplyScalar(1.4 / Math.max(.05, s0.x, s0.y, s0.z)); scene.updateMatrixWorld(true); }
+    const bb = new THREE.Box3().setFromObject(g), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const cam = R.camera, fit = Math.max(sz.y, sz.x * th / tw) * .55 + .02;
+    cam.position.set(c.x + .0, c.y + fit * .18, c.z + fit / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))); cam.lookAt(c);
+    R.render(scene);
+    hold.remove(g);
+    const x = (i % cols) * cw + 4, y = Math.floor(i / cols) * ch;
+    o.drawImage(cv, 0, 0, tw, th, x, y, tw * up, th * up);
+    label(i, nameOf(id));
+  }
+}
+window.__tri = tri; window.__n = ids.length;
+window.__done = true;
+</script></body></html>

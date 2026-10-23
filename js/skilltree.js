@@ -14,7 +14,7 @@
 //    category); its own painted icon stays for its native weapon. A skill with no weapon in its icon keeps its icon.
 //  * damageProfile(s): hitCount, damagePerHit, tickInterval, duration, totalDamage (in units of the weapon's skill base,
 //    rpg.js skillBase), so a multi-hit skill's budget is explicit and testable.
-import { SKILLS } from './weapons.js';
+import { SKILLS, skillTile } from './weapons.js';
 
 const L = (he, en) => ({ he, en });
 
@@ -301,14 +301,10 @@ export function skillIconFor(id, cat) {
   let url = null;
   try {
     const s = SKILLS[id], c = s.color || '#d29a3a', bg0 = s.bg || shade(c, .3), [, motif, pose] = WEAPON_ICONS[id];
-    const bg = new Px(), fx = new Px(), fg = new Px();
-    frame(bg, c, bg0);
+    const fx = new Px(), fg = new Px();
     MOTIF[motif]?.(fx, c);
-    weaponGlyph(fg, glyph, pose, c); fg.outline();
-    bg.x.drawImage(fx.c, 0, 0); bg.x.drawImage(fg.c, 0, 0);
-    const out = document.createElement('canvas'); out.width = out.height = ICON_PX;
-    const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(bg.c, 0, 0, ICON_PX, ICON_PX);
-    url = out.toDataURL('image/png');
+    weaponGlyph(fg, glyph, pose, c); fg.hard();
+    url = skillTile(bg0, [fx.c], fg.c).toDataURL('image/png'); // (round 33 GEAR: the same 48 px tile as every skill icon, weapons.js skillTile)
   } catch (e) { console.warn('skillIconFor', id, cat, e); }
   ICON_CACHE.set(key, url);
   return url;
