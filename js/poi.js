@@ -6,7 +6,8 @@ import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import * as PR from './props.js';
 import * as CK from './citykit.js';
-import { makeVillager, makeBlacksmith, makeFisherman, makeShepherd, makeElder, makeTemplePriest, makeWeaponsmith, makeArmourer, makeTrader, makeAlchemist, sash, neckTrim } from './cast.js';
+import { sash, neckTrim } from './cast.js';
+import { ARCHETYPES, archetype, regionOf, extraRoles, attend, pose as npcPose, validateArchetypes } from './npcs.js'; // round 33 (NPC): the roles as data, their lands, how they notice V, their work loops
 import { tradeBadge } from './ui.js';
 import { animateRig, box } from './models.js';
 import { NAMES, t } from './i18n.js';
@@ -476,6 +477,7 @@ function planCity(ctx, S) {
       gates.push({ x, z, ux, uz, ang: Math.atan2(z - cz, x - cx), ends: [[x - uz * 8, z + ux * 8], [x + uz * 8, z - ux * 8]] });
     }
   }
+  S.gates = gates; // round 33 (NPC): the watch keeps them (npcs.js guard)
   // --- a sea gate towards the harbour, where no road gate already looks to the sea
   if (S.plan.harbour >= 2 && p.seaDir != null && !S.home) {
     const sx = Math.sin(p.seaDir), sz = Math.cos(p.seaDir), a = Math.atan2(sz, sx), r = rwA(a), x = cx + sx * r, z = cz + sz * r;
@@ -1801,16 +1803,9 @@ const MALE = [['ניקיאס', 'Nikias'], ['תרון', 'Theron'], ['ליקוס',
 const FEMALE = [['קליאו', 'Kleio'], ['מליטה', 'Melitta'], ['פדרה', 'Phaedra'], ['יאנתה', 'Ianthe'], ['תאליה', 'Thaleia'], ['קלואי', 'Chloe'],
   ['דפנה', 'Daphne'], ['אירנה', 'Eirene'], ['ליסנדרה', 'Lysandra'], ['מירטו', 'Myrto'], ['קורינה', 'Korinna'], ['ניסה', 'Nysa'], ['תאה', 'Thea'],
   ['רודה', 'Rhode'], ['קסנתה', 'Xanthe'], ['אגתה', 'Agathe'], ['דוריס', 'Doris'], ['איונה', 'Ione'], ['פילה', 'Phile'], ['ארטה', 'Arete']];
-const TITLE = {
-  elder: [' הזקן', ' the Elder', ' הזקנה', ' the Elder'], smith: [' הנפח', ' the Smith', ' הנפחית', ' the Smith'],
-  fisher: [' הדייג', ' the Fisherman', ' הדייגת', ' the Fisherwoman'], shepherd: [' הרועה', ' the Shepherd', ' הרועה', ' the Shepherdess'],
-  merchant: [' הסוחר', ' the Merchant', ' הסוחרת', ' the Merchant'], priest: [' הכוהן', ' the Priest', ' הכוהנת', ' the Priestess'],
-  alchemist: [' האלכימאי', ' the Alchemist', ' האלכימאית', ' the Alchemist'],
-  weaponsmith: [' מוכר הנשק', ' the Weaponsmith', ' מוכרת הנשק', ' the Weaponsmith'],
-  armourer: [' השריונאי', ' the Armourer', ' השריונאית', ' the Armourer'], trader: [' הסוחר הנודד', ' the Trader', ' הסוחרת הנודדת', ' the Trader'],
-  acolyte: [' שומר המקדש', ' the Temple Keeper', ' שומרת המקדש', ' the Temple Keeper'],
-};
-const ROLE_COLOR = { elder: '#d8a84e', smith: '#e07a3a', fisher: '#5aa0dc', shepherd: '#a2c050', merchant: '#e0b048', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff', alchemist: '#4adcb4', villager: '#cdbb98', acolyte: '#f0d890' };
+// round 33 (NPC): each role's title and map colour live with its archetype (npcs.js)
+const TITLE = Object.fromEntries(Object.entries(ARCHETYPES).filter(([, A]) => A.title).map(([k, A]) => [k, A.title]));
+const ROLE_COLOR = Object.fromEntries(Object.entries(ARCHETYPES).map(([k, A]) => [k, A.color]));
 // the four trades (see shops.js); their marks over the head share these colours. Towns keep all four, villages only
 // the priest and the weaponsmith. The first three keep their old order so their faces (the seeds) stay as they were
 export const SHOP_ROLES = new Set(['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist']);
@@ -1959,6 +1954,27 @@ const LINES = {
     ['זה? ישר מטרויה. כמעט.', 'This? Straight from Troy. Almost.'],
     ['המבצע של היום: שני כדים במחיר של שניים!', "Today's deal: two jars for the price of two!"],
   ],
+  // round 33 (NPC): the watch, the stoa, the fields
+  guard: [
+    ['השער נסגר בשקיעה. אחרי זה, רק עם סיבה טובה.', 'The gate shuts at sunset. After that, only with a good reason.'],
+    ['ראינו זאבים על הדרך הבוקר. תחזיקי את החרב קרוב.', 'We saw wolves on the road this morning. Keep your blade close.'],
+    ['אני רואה הכול מכאן. גם את הגנב בשוק. במיוחד אותו.', 'I see everything from here. The thief in the market too. Him especially.'],
+    ['משמרת ארוכה. השמש לא זזה היום.', "Long watch. The sun hasn't moved all day."],
+    ['אל תביאי צרות לעיר, ולא נצטרך להכיר.', "Don't bring trouble to town, and we'll never have to meet properly."],
+  ],
+  scholar: [
+    ['שאלה טובה שווה יותר מתשובה מהירה.', 'A good question is worth more than a quick answer.'],
+    ['כתבתי על הכוכבים כל הלילה. הם לא שיתפו פעולה.', 'I wrote about the stars all night. They did not cooperate.'],
+    ['אומרים שהאלים שומעים הכול. אז למה הם לא עונים?', 'They say the gods hear everything. Then why do they never answer?'],
+    ['הייתי במצרים. שם הספרים ישנים יותר מההרים.', 'I was in Egypt once. There the books are older than the mountains.'],
+    ['כל מה שאני יודע, אני יודע שאני לא יודע. אבל על אוכל אני יודע הרבה.', 'All I know is that I know nothing. Except about lunch. I know a lot about lunch.'],
+  ],
+  farmer: [
+    ['השעורה מבשילה. עוד שבוע, אם הגשם יחכה.', 'The barley is ripening. Another week, if the rain waits.'],
+    ['חזירי בר חפרו לי חצי שדה. תהרגי אחד, אבשל לך.', 'Wild boar dug up half my field. Kill one and I will cook it for you.'],
+    ['דמטר נותנת, אבל הגב שלי משלם.', 'Demeter gives, but my back pays.'],
+    ['ידיים ביבול, עיניים בשמיים.', 'Hands in the crop, eyes on the sky.'],
+  ],
   acolyte: [
     ['כל בוקר מטאטאים כאן את המדרגות. האלים אוהבים כניסה נקייה.', 'The steps are swept every morning. The gods like a clean doorway.'],
     ['הכוהן בפנים, אם את צריכה כישורים. כאן בחוץ שומרים על האש.', 'The priest is inside, if you need skills. Out here we keep the fire.'],
@@ -2041,10 +2057,11 @@ function planFolk(S) {
   // villager keeps the seed, face and id it always had.
   if (S.templeKeeper && !S.home) roles.push('acolyte');
   roles.push('alchemist'); // round 28: the fusion NPC, last so every other face and id stays as it was
+  roles.push(...extraRoles(S)); // round 33 (NPC): the watch, a scholar, a farmer (npcs.js), after everyone older
   const count = {}, base = hashStr(S.id);
   S.folk = roles.map((role, k) => {
     const i = count[role] = (count[role] ?? -1) + 1;
-    return { id: S.id + '_' + role + i, role, i, k, seed: base * 7 + k * 131 + 11, nightOut: SHOP_ROLES.has(role) || role === 'acolyte' || role === 'fisher' || (role === 'villager' && i < 2) };
+    return { id: S.id + '_' + role + i, role, i, k, seed: base * 7 + k * 131 + 11, nightOut: SHOP_ROLES.has(role) || role === 'acolyte' || role === 'fisher' || (role === 'villager' && i < 2) || role === 'guard' };
   });
 }
 
@@ -2054,18 +2071,9 @@ class Townsfolk {
   }
   spawn(S, f) {
     const g = this.g;
-    let rig;
-    if (f.role === 'elder') rig = makeElder(); else if (f.role === 'smith') rig = makeBlacksmith();
-    else if (f.role === 'fisher') rig = makeFisherman(); else if (f.role === 'shepherd') rig = makeShepherd();
-    else if (f.role === 'priest' || f.role === 'acolyte') rig = makeTemplePriest(f.seed, tintOf(S));
-    else if (f.role === 'weaponsmith') rig = makeWeaponsmith(f.seed, tintOf(S));
-    else if (f.role === 'armourer') rig = makeArmourer(f.seed, tintOf(S));
-    else if (f.role === 'trader') rig = makeTrader(f.seed, tintOf(S));
-    else if (f.role === 'alchemist') rig = makeAlchemist(f.seed, tintOf(S));
-    else {
-      rig = makeVillager(f.seed);
-      if (f.role === 'villager' && !rig.info?.child) { if (f.seed % 3) sash(rig, tintOf(S), .08, (f.seed % 2 ? 1 : -1) * .72); else neckTrim(rig, tintOf(S)); }
-    }
+    // round 33 (NPC): the role's model from its archetype (npcs.js), in the town's colour and its land's dress
+    const A = archetype(f.role), rig = A.model(f, S, tintOf(S), S.region ||= regionOf(S.id));
+    if (f.role === 'villager' && !rig.info?.child) { if (f.seed % 3) sash(rig, tintOf(S), .08, (f.seed % 2 ? 1 : -1) * .72); else neckTrim(rig, tintOf(S)); }
     const female = !!rig.info?.female, list = female ? FEMALE : MALE, nm = list[hashStr(f.id) % list.length], tt = TITLE[f.role];
     const name = tt ? { he: nm[0] + tt[female ? 2 : 0], en: nm[1] + tt[female ? 3 : 1] } : { he: nm[0], en: nm[1] };
     const key = 'tf_' + f.id;
@@ -2079,7 +2087,7 @@ class Townsfolk {
     rig.root.position.set(start.x, g.world.ground(start.x, start.z), start.z);
     rig.root.rotation.y = npc.facing = start.ry || 0;
     g.scene.add(rig.root);
-    npc.interact = g.addInteract({ pos: npc.pos, label: TX.talk(name), r: 2.3, h: 2.5, kind: 'quiet', cond: () => !npc.hidden && !npc.asleep, onUse: () => this.talk(npc) });
+    npc.interact = g.addInteract({ pos: npc.pos, label: TX.talk(name), r: A.interact.r, h: A.interact.h, kind: 'quiet', cond: () => !npc.hidden && !npc.asleep, onUse: () => this.talk(npc) });
     if (this.night() && !f.nightOut) this.hide(npc, true);
     if (SHOP_ROLES.has(f.role)) this.dress(npc, start);
     S.npcs.push(npc); this.all.push(npc);
@@ -2119,8 +2127,17 @@ class Townsfolk {
       case 'acolyte': return npc.S.templeKeeper || sp.plaza[0];
       case 'fisher': return sp.shore || sp.plaza[1];
       case 'shepherd': return sp.out[npc.f.i % Math.max(1, sp.out.length)];
+      case 'guard': return this.post(npc, 0) || sp.plaza[(npc.f.i * 3 + 1) % Math.max(1, sp.plaza.length)];
+      case 'scholar': return sp.board || sp.seats[0] || sp.plaza[2 % Math.max(1, sp.plaza.length)];
+      case 'farmer': return sp.out[(npc.f.i + 2) % Math.max(1, sp.out.length)] || sp.plaza[0];
       default: return sp.doors.length ? sp.doors[npc.f.k % sp.doors.length] : sp.plaza[npc.f.k % Math.max(1, sp.plaza.length)];
     }
+  }
+  // round 33 (NPC): a watchman's post just inside a gate, by the road (side by i), facing out; k 1: further in, his beat
+  post(npc, k) {
+    const G = npc.S.gates?.filter((q) => !q.sea); if (!G?.length) return null;
+    const q = G[Math.floor(npc.f.i / 2) % G.length], side = npc.f.i % 2 ? 1 : -1, d = 4 + k * 7;
+    return { x: q.x + q.ux * d - q.uz * 2.6 * side, z: q.z + q.uz * d + q.ux * 2.6 * side, ry: Math.atan2(-q.ux, -q.uz) + (k ? Math.PI : 0) };
   }
   hide(npc, on) {
     npc.hidden = on; npc.rig.root.visible = !on;
@@ -2150,19 +2167,23 @@ class Townsfolk {
     const pickArr = (a) => a[Math.floor(R() * a.length)];
     const role = npc.role, r = R();
     const stay = (spot, mode, d0, d1) => this.goTo(npc, spot, mode, d0 + R() * (d1 - d0));
+    const Bh = archetype(role).behavior, busy = R() < (Bh.share ?? 0) ? 'work' : 'idle'; // round 33 (NPC): the role's work loop at its spot, part of the time (npcs.js)
     if (role === 'smith' && sp.forge && r < .72 && stay(sp.forge, 'work', 10, 22)) return;
-    if (role === 'merchant' && sp.stalls[npc.f.i] && r < .8 && stay(sp.stalls[npc.f.i].back, 'idle', 10, 24)) return;
+    if (role === 'merchant' && sp.stalls[npc.f.i] && r < .8 && stay(sp.stalls[npc.f.i].back, busy, 10, 24)) return;
     // the trades never leave their spot, day or night, so V always finds them in the same place
-    if (SHOP_ROLES.has(role) || role === 'acolyte') { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, 'idle', 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
-    if (role === 'fisher' && sp.shore && r < .6 && stay(sp.shore, 'idle', 12, 26)) return;
-    if (role === 'shepherd' && sp.out.length && r < .7 && stay(pickArr(sp.out), 'idle', 10, 20)) return;
+    if (SHOP_ROLES.has(role) || role === 'acolyte') { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, busy, 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
+    if (role === 'guard') { const h = r < .7 ? this.homeSpot(npc) : this.post(npc, 1); if (h && this.goTo(npc, { ...h }, r < .7 ? 'work' : 'idle', r < .7 ? 18 + R() * 20 : 6 + R() * 6)) return; }
+    if (role === 'scholar' && r < .6) { const h = this.homeSpot(npc); if (h && stay(h, h.sit ? 'sit' : 'work', 12, 26)) return; }
+    if (role === 'farmer' && sp.out.length && r < .75 && stay(this.homeSpot(npc) || pickArr(sp.out), 'work', 12, 26)) return;
+    if (role === 'fisher' && sp.shore && r < .6 && stay(sp.shore, busy, 12, 26)) return;
+    if (role === 'shepherd' && sp.out.length && r < .7 && stay(pickArr(sp.out), busy, 10, 20)) return;
     if (role === 'elder' && r < .5) { const s = sp.seats.find((q) => !q.occ); if (s && stay(s, 'sit', 18, 40)) return; }
     if (role === 'elder' && r < .75 && sp.board && stay(sp.board, 'idle', 8, 16)) return;
     // ordinary errands
     const k = R();
     if (!night && k < .22) { // a chat with a neighbour
       const other = S.npcs.find((o) => o !== npc && !o.hidden && !o.talking && !o.partner && o.mode !== 'walk' && o.mode !== 'work' && o.mode !== 'sit' &&
-        (o.role === 'villager' || o.role === 'elder' || o.role === 'shepherd') && Math.hypot(o.pos.x - npc.pos.x, o.pos.z - npc.pos.z) < 22);
+        (o.role === 'villager' || o.role === 'elder' || o.role === 'shepherd' || o.role === 'scholar') && Math.hypot(o.pos.x - npc.pos.x, o.pos.z - npc.pos.z) < 22);
       if (other) {
         const mx = (npc.pos.x + other.pos.x) / 2, mz = (npc.pos.z + other.pos.z) / 2, a = Math.atan2(other.pos.x - npc.pos.x, other.pos.z - npc.pos.z);
         const d = 10 + R() * 6;
@@ -2188,7 +2209,7 @@ class Townsfolk {
       a.look = P || null;
       return;
     }
-    a.look = npc.partner ? npc.partner.pos : dP < 7 ? P : null;
+    a.look = npc.partner ? npc.partner.pos : attend(npc, dt, P, dP, this.still); // round 33 (NPC): a glance as she comes near, not a stare (npcs.js)
     if (npc.mode === 'walk') {
       const tg = npc.target, dx = tg.x - npc.pos.x, dz = tg.z - npc.pos.z, d = Math.hypot(dx, dz);
       if (d < .2) { // arrived
@@ -2212,16 +2233,17 @@ class Townsfolk {
       return;
     }
     a.moving = false;
-    if (npc.spot && npc.mode !== 'idle' || (npc.spot && npc.spot.ry != null && npc.mode === 'idle' && !a.look)) this.face(npc, npc.spot.ry ?? npc.facing, dt * .6);
+    if (npc.turnTo && npc.mode === 'idle') this.face(npc, Math.atan2(npc.turnTo.x - npc.pos.x, npc.turnTo.z - npc.pos.z), dt * .5); // she has stayed close: they turn to her
+    else if (npc.spot && npc.mode !== 'idle' || (npc.spot && npc.spot.ry != null && npc.mode === 'idle' && !a.look)) this.face(npc, npc.spot.ry ?? npc.facing, dt * .6);
     if (npc.mode === 'chat') {
       const o = npc.partner;
       if (o) { this.face(npc, Math.atan2(o.pos.x - npc.pos.x, o.pos.z - npc.pos.z), dt); npc.chatT = (npc.chatT || 0) + dt; a.talk = (Math.floor(npc.chatT / 2.2) % 2) === (npc.id < o.id ? 0 : 1) && o.mode === 'chat'; }
       else a.talk = false;
     } else a.talk = false;
-    if (npc.mode === 'work') {
+    if (npc.mode === 'work' && archetype(npc.role).behavior.work === 'hammer') { // the smith at the anvil (the others' loops: npcs.js pose)
       npc.workT += dt; const c = npc.workT % 1.6;
       a.attackT = c < .55 ? c : undefined; a.combo = 2;
-    }
+    } else a.attackT = undefined;
     if ((npc.t -= dt) <= 0) { if (npc.partner) { npc.partner.partner = null; } this.choose(npc); }
   }
   face(npc, ang, k) {
@@ -2284,10 +2306,12 @@ class Townsfolk {
     }
     // one new villager per frame
     if (this.queue.length) { const [S, f] = this.queue.shift(); if (S.live) this.spawn(S, f); }
+    const pp = this.pp ||= P.clone(); this.still = Math.hypot(P.x - pp.x, P.z - pp.z) < .03 * Math.max(1, dt * 60); pp.copy(P); // is V standing still (npcs.js attend)
     for (const n of this.awake) {
       if (n.hidden) continue;
       this.step(n, dt);
       animateRig(n.rig, dt, n.anim);
+      npcPose(n, dt); // round 33 (NPC): work loops, stances and talk gestures over the shared animation
     }
     // the trades' badges: within a short walk, out of cutscenes, and giving way to the gold mark of a quest
     const tt = g.time || 0;
@@ -2326,6 +2350,7 @@ function nearRiver(idx, x, z, m = 25) {
 
 // ================================================================== entry point
 export function registerPOIs(g) {
+  validateArchetypes(LINES); // round 33 (NPC): every role's model, title, lines and work loop present (warns in the console)
   const t0 = performance.now();
   g.waystones = g.waystones || []; g.docks = g.docks || []; g.villagers = g.villagers || new Map();
   g.hiddenMarks = g.hiddenMarks || []; g.landmarks = g.landmarks || {}; g.claims = g.claims || [];

@@ -2,7 +2,7 @@
 // Every humanoid comes from humanoid() in models.js, so it animates with animateRig and takes finish() outlines.
 // Extra rig fields: r.holds (hands kept on a held prop), r.snakes (Medusa), r.tick (per-rig idle life), r.lean.
 import * as THREE from './three.module.min.js';
-import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap, refineRig, setFace, hangChain } from './models.js';
+import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap, refineRig, setFace, hangChain, LOD } from './models.js';
 import { addOutline } from './render.js';
 import * as PG from './pxgods.js'; // the gods' and heroes' own parts as pixel art (round 16)
 import { PXART, ramp, rivet, kitMat, paFolds, paHem, paStitch, paBand, paLeather, paMetal, paHair, paCurl, paBeard, paWood, paLaces } from './pxart.js';
@@ -560,9 +560,117 @@ function sack(r, col = '#c8b48a') {
   strap(r.torso, [.22, .6, .1], [-.18, .1, .17], .04, .025, '#7a5a3a', { noShadow: true });
   return s;
 }
+// ---------- round 33 (NPC, Roy's NPC addendum: "no unfinished assemblies of cubes, spheres, cylinders") ----------
+// The people V meets (r.npc: townsfolk, the trades, the crowd, the friendly story cast) are shaped before their parts
+// merge: limbs with a deltoid, a biceps, a forearm that swells below the elbow and a slim wrist, a thigh that tapers to
+// the knee, a calf and a narrow ankle (inward everywhere a sleeve, bracer, lace or boot sits over them, so nothing pokes
+// through); the shoulders slope from the neck down to the arm (every piece worn on the chest bends with them, so the
+// layers stay in order); long robes fall in pleats and flare a little to an uneven hem. Enemies and V are untouched.
+const SCULPT = new Map();
+const bump = (t, c, w) => { const d = (t - c) / w; return d * d < 1 ? (1 - d * d) ** 2 : 0; };
+const sstep = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+const LIMBS = [ // [pivot key, radiusTop, radiusBottom, height, profile(t 0 top..1 bottom, f = front-ness -1..1) -> radial scale]
+  ['arm', .068, .058, .3, (t, f) => 1 + .2 * bump(t, .12, .24) + .13 * bump(t, .5, .26) * Math.max(0, f) - .16 * sstep(.75, 1, t)],
+  ['elbow', .058, .048, .28, (t, f) => 1 + .16 * bump(t, .2, .24) * (.55 + .45 * Math.abs(f)) - .26 * sstep(.45, 1, t)],
+  ['leg', .095, .075, .44, (t, f) => 1 + .07 * bump(t, .3, .3) * (f > 0 ? 1 : .4) - .12 * sstep(.68, 1, t)],
+  ['knee', .08, .07, .3, (t, f) => 1 + .045 * bump(t, .28, .2) * Math.max(0, -f) - .2 * sstep(.6, 1, t)],
+];
+function limbGeo(q, prof, flip) {
+  const key = [q.radiusTop, q.radiusBottom, q.height, q.radialSegments, flip].join();
+  if (SCULPT.has(key)) return SCULPT.get(key);
+  const g = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, q.radialSegments, 5, q.openEnded), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z); if (rr < 1e-5) continue;
+    const t = (q.height / 2 - y) / q.height, k = prof(t, (flip ? -z : z) / rr);
+    p.setX(i, x * k); p.setZ(i, z * k);
+  }
+  g.computeVertexNormals(); SCULPT.set(key, g); return g;
+}
+const _sm = new THREE.Matrix4(), _si = new THREE.Matrix4(), _sv = new THREE.Vector3();
+function relMatrix(o, top, out) { out.identity(); for (let p = o; p && p !== top; p = p.parent) { p.updateMatrix(); out.premultiply(p.matrix); } return out; }
+const yokeDY = (x, y, z) => { // the shoulders' slope (torso space: y up from the hips, the neck at x 0)
+  const w = sstep(.44, .6, y); if (!w) return 0;
+  const ax = Math.min(1, Math.max(0, Math.abs(x) - .06) / .2), bz = Math.min(1, Math.max(0, Math.abs(z) - .09) / .1);
+  return -w * (.068 * ax ** 1.3 + .022 * bz * bz);
+};
+function sculptNpc(r) {
+  if (!r.npc || r._sculpt || !r.torso || !r.armL) return r;
+  r._sculpt = true;
+  // limbs
+  if (!LOD.cap) for (const [key, rt, rb, h, prof] of LIMBS) for (const side of ['L', 'R']) {
+    const J = r[key + side]; if (!J) continue;
+    for (const o of J.children) {
+      const q = o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters; if (!q || q.radiusTop !== rt || q.radiusBottom !== rb || q.height !== h) continue;
+      const flip = Math.abs(Math.abs(o.rotation.y) - PI) < .3;
+      const g = limbGeo(q, prof, flip); for (const c of o.children) if (c.userData.outline && c.geometry === o.geometry) c.geometry = g; o.geometry = g;
+    }
+  }
+  // the yoke: every piece on the chest, bent with the shoulders (not the arms, the head or the robes below)
+  const skip = new Set([r.armL, r.armR, r.head].filter(Boolean));
+  const list = [];
+  (function walk(o) { for (const c of o.children) { if (skip.has(c)) continue; if (c.isMesh && !c.userData.cloth && !c.userData.outline) list.push(c); walk(c); } })(r.torso);
+  r.torso.updateMatrixWorld(true);
+  for (const m of list) {
+    const pos = m.geometry.attributes.position; if (!pos) continue;
+    relMatrix(m, r.torso, _sm); _si.copy(_sm).invert();
+    let hit = false;
+    for (let i = 0; i < pos.count && !hit; i++) { _sv.fromBufferAttribute(pos, i).applyMatrix4(_sm); if (_sv.y > .44) hit = true; }
+    if (!hit) continue;
+    const g = m.geometry.clone(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { _sv.fromBufferAttribute(p, i).applyMatrix4(_sm); _sv.y += yokeDY(_sv.x, _sv.y, _sv.z); _sv.applyMatrix4(_si); p.setXYZ(i, _sv.x, _sv.y, _sv.z); }
+    g.computeVertexNormals(); g.computeBoundingSphere(); m.geometry = g;
+  }
+  for (const A of [r.armL, r.armR]) A.position.y -= .016; // the arm hangs from the lower shoulder
+  // ...and the sleeve's (and upper arm's) top bends down with it, so its flat cap stays tucked under the shoulder, not
+  // showing as a lit disc from above
+  for (const A of [r.armL, r.armR]) for (const m of A.children) {
+    if (!m.isMesh || m.userData.outline || !m.geometry.attributes.position) continue;
+    relMatrix(m, r.torso, _sm); _si.copy(_sm).invert();
+    const g = m.geometry.clone(), p = g.attributes.position; let moved = false;
+    for (let i = 0; i < p.count; i++) {
+      _sv.fromBufferAttribute(p, i).applyMatrix4(m.matrix); const k = sstep(-.12, -.02, _sv.y); if (!k) continue; // (arm space: 0 at the pivot)
+      _sv.fromBufferAttribute(p, i).applyMatrix4(_sm); _sv.y += k * Math.min(0, yokeDY(_sv.x, _sv.y + .016, _sv.z) + .016); _sv.applyMatrix4(_si); p.setXYZ(i, _sv.x, _sv.y, _sv.z); moved = true;
+    }
+    if (!moved) { g.dispose(); continue; }
+    g.computeVertexNormals(); g.computeBoundingSphere(); for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = g; m.geometry = g;
+  }
+  for (const E of [r.elbowL, r.elbowR]) { const h = E?.children.find((o) => o.isMesh && o.geometry.parameters?.radius === .055 && o.position.y < -.25); if (h) { h.scale.y *= 1.22; h.scale.z *= .9; h.position.y -= .012; } } // a hand, longer than it is thick
+  // robes: pleats and a flared, uneven hem on the outermost garment of each height (an inner one stays put under it)
+  const robes = (r.robes || []).filter((C) => C.m.parent);
+  const span = (C) => { relMatrix(C.m, r.torso, _sm); const y = _sm.elements[13]; return [y - C.h / 2, y + C.h / 2, (C.rt + C.rb) / 2 * Math.max(C.m.scale.x, C.m.scale.z)]; };
+  const sp = robes.map(span);
+  robes.forEach((C, j) => {
+    const [a0, a1, rad] = sp[j];
+    const covered = sp.some(([b0, b1, rb], k) => k !== j && rb > rad + .005 && Math.min(a1, b1) - Math.max(a0, b0) > (a1 - a0) * .5);
+    const A = covered ? 0 : .07, F = covered ? .012 : .04, ph = (r.info?.seed || 1) * 1.7, NR = Math.max(...C.row);
+    const fac = (c, t) => 1 + t ** 1.4 * (A * (c % 2 ? -1 : 1) + F);
+    const P = C.m.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const c = C.col[i]; if (c < 0) continue;
+      const t = C.row[i] / NR, f = fac(c, t);
+      C.rest[i * 3] *= f; C.rest[i * 3 + 2] *= f;
+      if (C.row[i] === NR) C.rest[i * 3 + 1] += .014 * Math.sin(c / C.n * PI * 6 + ph) * (covered ? .3 : 1);
+      P.setXYZ(i, C.rest[i * 3], C.rest[i * 3 + 1], C.rest[i * 3 + 2]);
+    }
+    P.needsUpdate = true; C.m.geometry.computeVertexNormals();
+    for (const F2 of C.fol || []) { // its hem band and key: out with the pleats at its angle
+      const dy = (F2.m.rotation.y || 0) - (C.m.rotation.y || 0), FP = F2.m.geometry.attributes.position;
+      for (let i = 0; i < FP.count; i++) {
+        if (F2.col[i] < 0) continue;
+        const a = Math.atan2(F2.rest[i * 3], F2.rest[i * 3 + 2]) + dy, c = (((Math.round(a / (PI * 2) * C.n)) % C.n) + C.n) % C.n, f = fac(c, 1);
+        F2.rest[i * 3] *= f; F2.rest[i * 3 + 2] *= f; F2.rest[i * 3 + 1] += .014 * Math.sin(c / C.n * PI * 6 + ph) * (covered ? .3 : 1);
+        FP.setXYZ(i, F2.rest[i * 3], F2.rest[i * 3 + 1], F2.rest[i * 3 + 2]);
+      }
+      FP.needsUpdate = true; F2.m.geometry.computeVertexNormals();
+    }
+  });
+  return r;
+}
+
 // merge same-material static parts under each joint into one mesh: far fewer draw calls for detailed rigs
 function bake(r) {
   refineRig(r); // round 33: rounder parts before they are merged (models.js)
+  sculptNpc(r); // round 33 (NPC): shaped limbs, sloped shoulders, pleated robes for the people V meets
   const keep = new Set();
   const mark = (v, d = 0) => {
     if (!v || d > 2) return;
@@ -1549,7 +1657,7 @@ export function makePoseidon() {
 
 export function makeTiresias() {
   const SK = '#d7ac88', CREAM = '#dccdaa', BROWN = '#7a4e2c', BROWN2 = '#5e3a20', WH = '#ecebe6';
-  const r = humanoid({ skin: SK, top: CREAM, bottom: CREAM, boots: '#5a3e28', sleeve: CREAM, brow: WH, eyes: '#cfc6b8', lips: '#8a5a4a', old: true });
+  const r = humanoid({ skin: SK, top: CREAM, bottom: CREAM, boots: '#5a3e28', sleeve: CREAM, brow: WH, eyes: '#cfc6b8', lips: '#8a5a4a', old: true }); r.npc = true;
   const h = r.head;
   const hr = ball(h, .208, '#d8d6d0', 0, .2, -.05, 1, px('hair', '#d8d6d0')); hr.scale.set(1.03, .78, 1.05); // white fringe around a bald crown
   ball(h, .175, SK, 0, .26, .02, 1).scale.set(1, .8, 1);
@@ -1621,7 +1729,7 @@ const HESP = [
 ];
 export function makeHesperid(i = 0) {
   const H = HESP[((i % 3) + 3) % 3], DR = '#efe8d6', DR2 = '#d6ccb4', GOLD = '#d8a838';
-  const r = humanoid({ skin: H.skin, top: DR, bottom: DR, legs: H.skin, boots: '#c09868', sleeve: null, eyes: H.eyes, liner: '#4a2a20', lips: '#b45a52', brow: H.hair === '#e2c374' ? '#a8843a' : H.hair, browTilt: .1, scale: .96 });
+  const r = humanoid({ skin: H.skin, top: DR, bottom: DR, legs: H.skin, boots: '#c09868', sleeve: null, eyes: H.eyes, liner: '#4a2a20', lips: '#b45a52', brow: H.hair === '#e2c374' ? '#a8843a' : H.hair, browTilt: .1, scale: .96 }); r.npc = true;
   lashes(r);
   hairCap(r, H.hair, { h: .84 });
   if (H.style === 'bun') { bun(r, H.hair, .38, -.13); for (const sx of [-1, 1]) tcyl(r.head, .03, .04, .3, H.hair, sx * .19, .08, .04, 5, px('braid', H.hair)); }
@@ -1846,7 +1954,8 @@ function amphora(parent, x, y, z, col = '#b5653a') {
 // one recipe per seed: sex, age and trade pick the clothes; colours, hair and props vary within them
 // round 33: the first draws of a villager's look (who, skin, hair, the two cloth colours, the trim), shared by makeVillager
 // and the town crowd (folk.js), whose distant figures wear the same colours as the full figure seen up close
-export function villagerLook(seed = 1) {
+export function villagerLook(seed = 1, region) {
+  if (region && RLOOK[region]) return regionLook(seed, region); // round 33 (NPC): the folk of other lands (below)
   const R = rng(seed + 17);
   const female = R() < .46, roll = R(), elder = roll > .78, child = !elder && roll < .1;
   const kind = child ? 'child' : elder ? 'elder' : female ? pick(R, ['peplos', 'peplos', 'chiton', 'veiled', 'chiton'])
@@ -1856,7 +1965,8 @@ export function villagerLook(seed = 1) {
   const c1 = pick(R, fine ? FINE : CLOTH), c2 = other(R, fine ? FINE : CLOTH, c1), trim = other(R, TRIMS, c1);
   return { R, female, elder, child, kind, skin, hair, fine, c1, c2, trim };
 }
-export function makeVillager(seed = 1) {
+export function makeVillager(seed = 1, region) {
+  if (region && RLOOK[region]) return regionVillager(seed, region);
   const { R, female, elder, child, kind, skin, hair, fine, c1, c2, trim } = villagerLook(seed);
   const bare = kind === 'worker' && R() < .6, sandal = kind !== 'soldier' && R() < .8;
   const r = humanoid({
@@ -1866,7 +1976,7 @@ export function makeVillager(seed = 1) {
     lips: female ? pick(R, ['#b05a50', '#a04a48', '#c0605a', '#9a4a4a']) : '#8a5a4a', liner: female ? '#3a2420' : null,
     scale: child ? .72 + R() * .06 : (female ? .93 : 1) + (R() - .5) * .08,
   });
-  r.info = { female, elder, child, seed, kind };
+  r.info = { female, elder, child, seed, kind }; r.npc = true;
   if (elder) setFace(r, { old: true }); // round 33: an old face (lids, lines)
   const chest = r.torso.children[1];
   if (female) { lashes(r); chest.scale.x = .93; }
@@ -1992,9 +2102,198 @@ export function makeVillager(seed = 1) {
   return done(r);
 }
 
+// ======================================================================================
+// round 33 (NPC, Roy's NPC addendum: "a sailor in a coastal settlement should not be dressed like a desert priest"):
+// the folk of the other lands. Attica (and the mainland round it) keeps the kit above exactly as it was; these regions
+// draw from their own trades, cloth, cuts and headwear (npcs.js REGIONS says which town is which):
+//   isles   the Aegean and Ionian islands: sun-bleached linen and sea blues, sailors in short exomis tunics and felt pilos
+//           caps with a coil of rope or an oar, island women veiled against the wind, many barefoot
+//   crete   Minoan: men bare-chested in short patterned kilts with a thick rolled belt and long black locks, women in
+//           tiered flounced skirts and short-sleeved bodices, bright reds, saffrons and blues, gold at the arms
+//   north   Thessaly, Macedonia, Epirus and Olympus: wool in browns, greens and greys, long sleeves, boots, cloaks pinned
+//           at the shoulder, the flat Macedonian kausia or a petasos, herders with a fleece over the shoulder
+//   sparta  Laconia: short tunics, the crimson cloak, long-haired bearded men (no moustache), soldiers with the red
+//           crest and a bronze shield slung on the back, women in the short Spartan peplos
+// The first draw is still the sex, so a townsman's name (poi.js, by sex) never changes with the land he lives in.
+// ======================================================================================
+const RLOOK = {
+  isles: { cloth: ['#e8e4da', '#d6d0c0', '#3f6f9a', '#2e4f7a', '#c9b58a', '#8a6a48', '#5a7a8a', '#e0d4b4', '#4e6e8e', '#b8a27a'],
+    fine: ['#f2efe8', '#3f6fb0', '#2e4f8a', '#e8e2d2', '#c9a24a', '#2f8a86', '#7b4a9a'], trims: ['#2e4f8a', '#e0b040', '#b8372f', '#e8e0cc', '#2f8a86', '#1e2a4a'],
+    kindsM: ['sailor', 'sailor', 'sailor', 'worker', 'citizen', 'merchant'], kindsF: ['peplos', 'veiled', 'veiled', 'chiton', 'veiled'], bare: .45 },
+  crete: { cloth: ['#c84a2a', '#e0a030', '#2e5fa0', '#e8dcc0', '#8a3a2e', '#d07a2a', '#3a7a6a', '#f0e6cc'],
+    fine: ['#e04a2a', '#f0b030', '#2e6fc0', '#f2eee4', '#7a3a8a', '#2a9a8a'], trims: ['#1e2a5a', '#e0b040', '#b8372f', '#f2eee4', '#2a2622', '#2a9a8a'],
+    kindsM: ['kilt', 'kilt', 'kilt', 'citizen', 'merchant'], kindsF: ['flounce', 'flounce', 'flounce', 'chiton'], bare: .55,
+    skinsM: ['#b8764a', '#a9683e', '#c4865a', '#9a5e38', '#b07048'], skinsF: ['#f0caa8', '#eabf9c', '#e3b48e', '#deac86'], hairM: ['#1a1412', '#1e1612', '#2a1c14', '#14100e'] },
+  north: { cloth: ['#6a5a42', '#7a4a3a', '#5a6a4a', '#4e5a6a', '#8a6a48', '#6b4a2e', '#5a3a2a', '#7a7a6a', '#8a7a5a'],
+    fine: ['#8a3a2e', '#4a6a3a', '#3a4a6a', '#a0522d', '#c9b58a', '#6a4a6a'], trims: ['#c9963c', '#2a2622', '#8a2a2a', '#e8e0cc', '#3f5a3a'],
+    kindsM: ['traveller', 'herder', 'worker', 'worker', 'citizen', 'herder'], kindsF: ['peplos', 'veiled', 'chiton', 'peplos', 'veiled'], bare: .1,
+    skinsM: ['#eabf9c', '#deac86', '#f0caa8', '#cf9a74', '#e3b48e'], skinsF: ['#f0caa8', '#eabf9c', '#e3b48e', '#f4d2b4'] },
+  sparta: { cloth: ['#9a2a24', '#b8372f', '#8a6a48', '#c9b58a', '#7a4a3a', '#6a5a42', '#e0d4b4'],
+    fine: ['#b42a2a', '#d8c8a0', '#8a2a2a', '#e8e0cc', '#c9963c'], trims: ['#c9963c', '#2a2622', '#e8e0cc', '#7a1e1a'],
+    kindsM: ['soldier', 'soldier', 'citizen', 'worker', 'traveller'], kindsF: ['spartan', 'spartan', 'peplos', 'spartan'], bare: .3 },
+};
+function regionLook(seed, region) {
+  const P = RLOOK[region], R = rng(seed + 17);
+  const female = R() < .46, roll = R(), elder = roll > .8, child = !elder && roll < .09;
+  const kind = child ? 'child' : elder ? 'elder' : pick(R, female ? P.kindsF : P.kindsM);
+  const skin = pick(R, (female ? P.skinsF : P.skinsM) || SKINS), hair = elder ? pick(R, GREYS) : pick(R, !female && P.hairM || (female ? HAIRS_F : HAIRS));
+  const fine = kind === 'citizen' || kind === 'chiton' || kind === 'merchant' || kind === 'flounce' || R() < .25;
+  const c1 = pick(R, fine ? P.fine : P.cloth), c2 = other(R, fine ? P.fine : P.cloth, c1), trim = other(R, P.trims, c1);
+  return { R, female, elder, child, kind, skin, hair, fine, c1, c2, trim, region };
+}
+function kausia(r, col) { // the Macedonian felt beret: a wide flat crown over a rolled band
+  const c = ball(r.head, .25, col, 0, .37, -.04, 1, kx('felt', col)); c.scale.set(1.08, .36, 1.08);
+  const b = turn(tcyl(r.head, .226, .232, .06, shade(col, .82), 0, .32, -.03, 12, kx('felt', shade(col, .82)))); b.scale.z = 1.03;
+  return c;
+}
+function fleece(r, col = '#ece4cc') { // a sheepskin over the left shoulder
+  const f = tcyl(r.torso, .27, .34, .3, col, 0, .48, -.02, 10, kx('fleece', col)); f.scale.z = .8; f.rotation.z = -.22;
+  for (let i = 0; i < 7; i++) { const a = -1.2 + i * .4; ball(r.torso, .06, i % 2 ? col : shade(col, .92), Math.sin(a) * .3 - .03, .36 + (i % 3) * .05, Math.cos(a) * .25, PXART ? 1 : 0, kx('fleece', col, { noShadow: true })); }
+}
+function ropeCoil(r, col = '#b8a074') { const t = torus(r.torso, .16, .035, col, -.04, .42, .02); t.rotation.set(0, 0, .95); return t; } // over the shoulder, across the chest
+function oar(r) {
+  const t = new THREE.Group(); r.torso.add(t); t.position.set(.2, .66, -.1); t.rotation.set(-.3, 0, -.38);
+  tcyl(t, .025, .028, 1.9, '#8a6a42', 0, -.1, 0, 5, kx('wood', '#8a6a42')); box(t, .16, .5, .03, '#9a7a4a', 0, .95, 0, kx('wood', '#9a7a4a'));
+  hold(r, 'R', t, 0, -.22, .02); r.prop = t; return t;
+}
+function regionVillager(seed, region) {
+  const L = villagerLook(seed, region), { R, female, elder, child, kind, skin, hair, c1, c2, trim } = L, P = RLOOK[region];
+  const bareFoot = R() < (child ? .6 : P.bare * .7), north = region === 'north', crete = region === 'crete', isles = region === 'isles', sparta = region === 'sparta';
+  const bareChest = kind === 'kilt' || kind === 'sailor' && R() < .55 || kind === 'worker' && R() < (crete ? .7 : .4);
+  const boot = north && !child && !bareFoot ? pick(R, BOOTS) : null;
+  const r = humanoid({
+    skin, top: bareChest ? skin : kind === 'soldier' ? '#e6dcc0' : kind === 'flounce' ? c2 : c1, bottom: c1, legs: skin, boots: boot || skin,
+    sleeve: north && !bareChest && !child ? c1 : kind === 'flounce' ? c2 : null,
+    eyes: pick(R, ['#3a2a1e', '#4a3a28', '#2a3a4a', '#3a4a2e', '#5a3a1e']), brow: shade(hair, elder ? .75 : .85), browTilt: .06 + R() * .2,
+    lips: female ? pick(R, ['#b05a50', '#a04a48', '#c0605a', '#9a4a4a']) : '#8a5a4a', liner: female ? '#3a2420' : null,
+    scale: child ? .72 + R() * .06 : (female ? .93 : 1) + (R() - .5) * .08,
+  });
+  r.info = { female, elder, child, seed, kind, region }; r.npc = true;
+  if (elder) setFace(r, { old: true });
+  const chest = r.torso.children[1];
+  if (female) { lashes(r); chest.scale.x = .93; }
+  if (child) r.head.scale.setScalar(1.13);
+  { const R2 = rng(seed * 7 + 3), w = .9 + R2() * .2, hgt = .96 + R2() * .08; if (!child) { chest.scale.x *= w * (crete && !female ? .94 : 1); r.root.scale.multiplyScalar(hgt); } }
+  if (kind === 'kilt') pecs(r, skin, 1); // (the bare chest's own shape)
+  if (!bareFoot && !boot) sandals(r, pick(R, ['#5a3a22', '#4a2e1a', '#6a4428']), pick(R, ['#7a4e2a', '#8a5a30', '#5a3a22']), female && R() < .5);
+  else if (boot) boots(r, boot, north ? shade(c1, .9) : null);
+  const belted = (y, w, col = pick(R, ['#5a3a24', '#7a5a3a', '#c8b48a', '#3a2a1e', trim])) => belt(r, col, y, null, w);
+  // ---- clothes ----
+  if (kind === 'kilt') { // Minoan: a short wrapped kilt with a patterned hem, a thick rolled belt cinching the waist
+    chiton(r, c1, { y0: .14, y1: -.3, top: .2, bot: .27, trim, key: R() < .6 ? c2 : null });
+    const rb = turn(tcyl(r.torso, .2, .2, .08, c2, 0, .14, 0, 12, kx('belt', c2))); rb.scale.z = .82; hem(r, trim, .17, .205, .82, .02); hem(r, trim, .11, .205, .82, .02);
+    const fl = box(r.torso, .12, .22, .03, c1, 0, -.08, .23, kx('robeS', c1)); fl.rotation.x = -.12; // the kilt's front flap
+    armband(r, '#e0b040'); bangles(r, '#e0b040'); if (R() < .5) necklace(r, '#e0b040', pick(R, ['#2e6fc0', '#b8372f']));
+  } else if (kind === 'flounce') { // tiered flounces, each edged, under a short-sleeved bodice laced at the front
+    const tiers = [[.06, -.24, .21, .28, c1], [-.2, -.52, .26, .33, c2], [-.48, -.82, .3, .38, c1]];
+    for (const [y0, y1, top, bot, col] of tiers) chiton(r, col, { y0, y1, top, bot, trim });
+    bust(r, c2); neckTrim(r, trim); sleeveTrim(r, trim);
+    const rb = turn(tcyl(r.torso, .2, .2, .07, trim, 0, .12, 0, 12, kx('belt', trim))); rb.scale.z = .8;
+    for (let i = 0; i < 3; i++) box(r.torso, .12, .012, .02, '#e0b040', 0, .42 - i * .07, .185, kx('gold', '#e0b040', { noShadow: true })); // the bodice's laces
+    necklace(r, '#e0b040', '#2e6fc0'); bangles(r, '#e0b040');
+  } else if (kind === 'spartan') { // the short Spartan peplos, open at the side, pinned at the shoulders
+    chiton(r, c1, { y1: -.5, trim: R() < .5 ? trim : null }); overfold(r, shade(c1, 1.06), trim); bust(r, shade(c1, 1.06));
+    belted(.3, .035); neckTrim(r, trim);
+    for (const sx of [-1, 1]) ball(r.torso, .03, '#c9963c', sx * .17, .6, .1, 0, kx('gem', '#c9963c', { noShadow: true }));
+  } else if (kind === 'sailor') { // a short exomis knotted on one shoulder, a sash, often a rope coil
+    if (bareChest) { chiton(r, c1, { y0: .3, y1: -.38, top: .25, trim: R() < .5 ? trim : null }); drape(r, c1, null, -.78, .2, .42); pecs(r, skin, .95); }
+    else { chiton(r, c1, { y1: -.4, trim: R() < .5 ? trim : null }); neckTrim(r, shade(c1, .8)); }
+    belted(.12, .06, pick(R, [c2, trim, '#3a2a1e']));
+    if (R() < .4) bracer(r, '#6a4a2c', 'LR', .12);
+  } else if (kind === 'herder') { // a short wool tunic, a fleece over the shoulder
+    chiton(r, c1, { y1: -.46, trim: R() < .4 ? trim : null }); fleece(r, pick(R, ['#ece4cc', '#d8ccb0', '#5a4a3a'])); belted(.12, .05);
+  } else if (kind === 'peplos') {
+    chiton(r, c1, { trim, key: R() < .4 ? c2 : null }); overfold(r, shade(c1, 1.06), trim); bust(r, shade(c1, 1.06)); belted(.3, .035); neckTrim(r, trim);
+    if (R() < .45 || north) drape(r, c2, trim, (R() < .5 ? -1 : 1) * .72, .17, .36);
+  } else if (kind === 'chiton') {
+    chiton(r, c1, { trim: R() < .7 ? trim : null }); bust(r, c1); belted(.3, .03, trim); neckTrim(r, trim); sleeveTrim(r, trim);
+    drape(r, c2, R() < .6 ? trim : null, -.72, .2, .3); wrapSkirt(r, c2, null, -.82);
+  } else if (kind === 'veiled') {
+    chiton(r, c1, { trim }); bust(r, c1); belted(.3, .03); neckTrim(r, trim); drape(r, c2, trim, .72, .2, .34);
+  } else if (kind === 'worker') {
+    if (bareChest) { chiton(r, c1, { y0: .3, y1: -.42, top: .25, trim: R() < .4 ? trim : null }); drape(r, c1, null, -.78, .2, .42); pecs(r, skin, .95); }
+    else { chiton(r, c1, { y1: -.42, trim: R() < .5 ? trim : null }); neckTrim(r, shade(c1, .8)); }
+    belted(.12, .055); if (R() < .5) pouch(r, pick(R, BOOTS), R() < .5 ? 1 : -1);
+  } else if (kind === 'citizen' || kind === 'merchant' || kind === 'traveller') {
+    const long = kind === 'merchant' || (kind === 'citizen' && R() < .6 && !sparta);
+    chiton(r, c1, { y1: long ? -.78 : -.44, trim, key: kind === 'merchant' ? c2 : null }); neckTrim(r, trim);
+    if (kind === 'citizen') drape(r, c2, trim, -.74, .22, .34);
+    belted(.12, kind === 'merchant' ? .08 : .045, trim); if (kind === 'merchant') { pouch(r, '#7a4a28', 1); pouch(r, '#5a3a24', -1); }
+    if (kind === 'traveller') bracer(r, '#6a4a2c', 'LR', .12);
+  } else if (kind === 'soldier') {
+    const cloak = sparta ? pick(R, ['#a8261e', '#b42a2a', '#8a1e1a']) : pick(R, ['#b42a2a', '#2e4f8a']);
+    chiton(r, cloak, { y1: -.4, trim: null });
+    const lc = turn(tcyl(r.torso, .27, .23, .44, sparta ? '#c9963c' : '#e6dcc0', 0, .36, 0, 8, kx(sparta ? 'cuirass' : 'linen', sparta ? '#c9963c' : '#e6dcc0'))); lc.scale.z = .78;
+    hem(r, trim, .52, .265, .78, .04); hem(r, trim, .17, .238, .78, .03);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, sc = i % 2 ? '#7a4a28' : '#8a5a30', st = box(r.torso, .075, .2, .03, sc, Math.sin(a) * .25, -.06, Math.cos(a) * .22, kx('strip', sc)); st.rotation.y = a; }
+    belted(.14, .05, '#6a4428'); greaves(r);
+    if (sparta) { const sh = roundShield(r.torso, .36, '#c9963c', '#7a4a1e', { boss: '#a8261e', rivets: '#e8c870' }); sh.position.set(0, .3, -.3); sh.rotation.y = PI / 2; }
+  } else if (kind === 'elder') {
+    chiton(r, c1, { trim: female ? trim : null }); if (female) bust(r, c1);
+    drape(r, c2, trim, female ? .72 : -.74, .22, .34); if (!female) wrapSkirt(r, c2, trim, -.82);
+    belted(.14, .04); r.lean = .08 + R() * .12;
+  } else { const col = pick(R, P.fine); chiton(r, col, { y1: female ? -.6 : crete && !female ? -.3 : -.38, trim: R() < .6 ? trim : null }); belted(female ? .28 : .12, .04); }
+  // a cloak against the weather (the north) or the crimson (Sparta)
+  if (!child && (north && R() < .6 || sparta && !female && kind !== 'soldier' && R() < .7) && kind !== 'herder' && kind !== 'kilt' && kind !== 'flounce')
+    chlamys(r, sparta ? pick(R, ['#a8261e', '#b42a2a', '#8a1e1a']) : pick(R, [c2, '#5a3a2a', '#4e5a6a', '#6a5a42']), north ? trim : null, north ? .82 : .7);
+  if (kind === 'soldier') chlamys(r, sparta ? '#a8261e' : '#b42a2a', null, .75);
+  // ---- hair, beard, headwear ----
+  let hat = false;
+  if (female) {
+    const hs = crete ? pick(R, ['locks', 'locks', 'curls']) : elder ? pick(R, ['bun', 'veil']) : child ? pick(R, ['braids', 'pony', 'long']) : pick(R, ['bun', 'long', 'pony', 'braids', 'bun']);
+    if (kind === 'veiled' || hs === 'veil' || isles && !child && R() < .3) { hairCap(r, hair, { h: .84, locks: 'part' }); veil(r, kind === 'veiled' ? c2 : pick(R, [c2, '#2e4f7a', '#e8e4da']), trim); hat = true; }
+    else if (hs === 'locks') { curls(r, hair, { n: 9, s: .055, top: false, back: 5 }); locks(r, hair, .6 + R() * .15, 3); fillet(r, pick(R, [trim, '#e0b040']), .33); }
+    else if (hs === 'bun') { curls(r, hair, { n: 7, s: .05, top: false, back: 4 }); bun(r, hair, .38, -.16); if (R() < .7) fillet(r, pick(R, [trim, '#e0b040', c2]), .33); }
+    else if (hs === 'long') { hairCap(r, hair, { h: .86, fringe: R() < .3, locks: 'part' }); locks(r, hair, .55 + R() * .2, 2); }
+    else if (hs === 'pony') { hairCap(r, hair, { h: .84, locks: 'part' }); ponytail(r, hair, trim); }
+    else if (hs === 'braids') { hairCap(r, hair, { h: .84, locks: 'part' }); braids(r, hair, trim, child ? 4 : 6); }
+    else { curls(r, hair, { n: 9, s: .062 }); locks(r, hair, .35, 2, true); }
+    if (!hat && R() < (crete ? .6 : .3)) flowerHair(r, pick(R, FLOWERS), R() < .5 ? -.17 : .17);
+    if (!child && R() < (crete ? .8 : .45)) earrings(r);
+  } else {
+    const bald = elder && R() < .5;
+    const hs = bald ? 'bald' : crete || sparta ? 'long' : child ? 'curls' : pick(R, ['short', 'curls', 'curls', 'short']);
+    if (hs === 'bald') baldFringe(r, hair, skin);
+    else if (hs === 'curls') curls(r, hair, { n: 8 + Math.floor(R() * 3), s: .055 + R() * .015, h: .78 });
+    else if (hs === 'long') { curls(r, hair, { n: 8, s: .055, h: .8, top: !sparta }); locks(r, hair, crete ? .55 : .42, crete ? 3 : 2, false); }
+    else hairCap(r, hair, { h: .7 + R() * .12, fringe: R() < .35 });
+    if (!child) {
+      const bk = elder ? 'long' : crete ? (R() < .8 ? 'none' : 'short') : sparta ? 'spartan' : north ? pick(R, ['full', 'full', 'short', 'long']) : pick(R, ['none', 'short', 'full', 'goatee']);
+      const bc = elder ? pick(R, GREYS) : shade(hair, 1.05);
+      if (bk === 'long') beard(r, bc, .3 + R() * .15, 1.05);
+      else if (bk === 'full') { beard(r, bc, .2 + R() * .08, 1.08); for (const sx of [-1, 0, 1]) ball(r.head, .055, bc, sx * .07, .01 + Math.abs(sx) * .03, .15, 0, { noShadow: true }); }
+      else if (bk === 'spartan') { const { mu } = beard(r, bc, .28, 1.05); mu.visible = false; } // the Spartan beard: no moustache
+      else if (bk === 'short') beard(r, bc, .08, .95);
+      else if (bk === 'goatee') { const g = box(r.head, .07, .1, .06, bc, 0, .02, .17); g.rotation.x = .25; }
+    }
+    if (kind === 'soldier') { corinth(r, '#c9963c', sparta ? '#a8261e' : pick(R, ['#b42a2a', '#1e1a18'])); hat = true; }
+    else if (!child && (kind === 'sailor' || isles && R() < .35)) { pilos(r, pick(R, ['#2e4f7a', '#8a5a34', '#5a6a7a', '#a0522d', '#e8e4da'])); hat = true; }
+    else if (!child && north && R() < .6) { if (R() < .6) kausia(r, pick(R, ['#5a4a3a', '#7a5a3a', '#4a4a3a', '#8a2a2a'])); else petasos(r, pick(R, ['#c8a868', '#b8985a', '#7a5a3a']), '#5a3a24', (R() - .5) * .2); hat = true; }
+    if (!hat && crete && R() < .6) fillet(r, pick(R, [trim, '#e0b040']), .32);
+    else if (!hat && (kind === 'citizen' || elder) && R() < .4) wreath(r, pick(R, ['#5a8a3a', '#4a7a32']), .33, null, '#3e6a2a');
+  }
+  // ---- something to carry ----
+  const c = R();
+  if (elder) { if (R() < .75) { const st = staff(r.handR, pick(R, ['#6a4a2a', '#7a5a34', '#5a3a22']), 1.75, .25); r.staff = st; } else scroll(r.handR); }
+  else if (child) { if (c < .35) { const b = ball(r.handR, .07, pick(R, ['#c84a3a', '#3f6fb0', '#e0b040']), 0, -.08, .05, 1); r.prop = b; } }
+  else if (kind === 'soldier') { const sp = staff(r.handR, '#6a4a2a', 2.4, .4); cone(sp, .055, .26, '#c9963c', 0, 1.72, .03, 4, kx('gold', '#c9963c')); r.spear = sp; }
+  else if (kind === 'sailor') { if (c < .35) oar(r); else if (c < .7) r.prop = ropeCoil(r); else { const b = basket(r.torso, -.34, -.02, .14); hold(r, 'L', b, .02, .02, .02); r.prop = b; } }
+  else if (kind === 'herder') { const ck = staff(r.handR, '#7a5a34', 1.9, .35); let p = pivot(ck, 0, 1.3, .03); for (let i = 0; i < 4; i++) { tcyl(p, .03, .032, .1, '#7a5a34', 0, .05, 0, 5, kx('wood', '#7a5a34')); p = pivot(p, 0, .09, 0); p.rotation.z = .62; } r.staff = ck; }
+  else if (female) {
+    if (c < .25) hydria(r, true); else if (c < .4) hydria(r, false);
+    else if (c < .58) { const b = basket(r.torso, -.34, -.02, .14); hold(r, 'L', b, .02, .02, .02); r.prop = b; }
+    else if (c < .68) r.prop = distaff(r.handL); else if (c < .78) breadTray(r);
+  } else if (kind === 'worker' || kind === 'kilt') {
+    if (c < .4) toolOnShoulder(r, pick(R, ['hoe', 'rake', 'fork', 'pick'])); else if (c < .55) hydria(r, false);
+    else if (c < .7) r.prop = woodBundle(r); else if (c < .82) r.prop = sack(r);
+  } else if (kind === 'citizen') { if (c < .35) r.prop = scroll(r.handR); else if (c < .6) r.staff = staff(r.handR, '#6a4a2a', 1.75, .25); }
+  else if (kind === 'merchant') { if (c < .5) hydria(r, false); else r.prop = sack(r, '#a8885a'); }
+  else if (kind === 'traveller') { r.staff = staff(r.handR, '#6a4a2a', 1.8, .3); if (c < .5) r.prop = sack(r, '#9a8462'); }
+  return done(r);
+}
 export function makeBlacksmith() {
   const SK = '#c08a62', LEATHER = '#6a4428', IRON = '#4a4c54', SOOT = '#3a3634';
-  const r = humanoid({ skin: SK, top: SK, bottom: '#4a4038', legs: SK, boots: '#3a2a1e', sleeve: null, eyes: '#3a2a1e', brow: '#1e1612', browTilt: .3, lips: '#7a4a3a', scale: 1.08 });
+  const r = humanoid({ skin: SK, top: SK, bottom: '#4a4038', legs: SK, boots: '#3a2a1e', sleeve: null, eyes: '#3a2a1e', brow: '#1e1612', browTilt: .3, lips: '#7a4a3a', scale: 1.08 }); r.npc = true;
   pecs(r, SK, 1.15); r.torso.children[1].scale.x = 1.08;
   for (let i = 0; i < 3; i++) for (const sx of [-1, 1]) box(r.torso, .07, .05, .03, '#a87452', sx * .045, .3 - i * .07, .165, { noShadow: true });
   // curly black hair and beard, felt pilos cap (Hephaestus' own)
@@ -2027,7 +2326,7 @@ export function makeBlacksmith() {
 
 export function makeFisherman() {
   const SK = '#b47e54', TUN = '#4e7aa0', HAIR = '#6a5a48';
-  const r = humanoid({ skin: SK, top: SK, bottom: TUN, legs: SK, boots: SK, sleeve: null, eyes: '#2a3a4a', brow: '#5a4a3a', lips: '#8a5040' });
+  const r = humanoid({ skin: SK, top: SK, bottom: TUN, legs: SK, boots: SK, sleeve: null, eyes: '#2a3a4a', brow: '#5a4a3a', lips: '#8a5040' }); r.npc = true;
   pecs(r, SK, .95);
   hairCap(r, HAIR, { h: .72 });
   beard(r, '#7a6a58', .18, 1.04); for (const sx of [-1, 1]) ball(r.head, .05, '#7a6a58', sx * .06, .0, .15, PXART ? 1 : 0, kx('curl', '#7a6a58', { noShadow: true }));
@@ -2053,7 +2352,7 @@ export function makeFisherman() {
 
 export function makeShepherd() {
   const SK = '#c9946c', TUN = '#8a7a4a', WOOL = '#ece4cc';
-  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: SK, sleeve: TUN, eyes: '#3a2a1e', brow: '#4a3020', lips: '#9a5a4a', scale: .98 });
+  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: SK, sleeve: TUN, eyes: '#3a2a1e', brow: '#4a3020', lips: '#9a5a4a', scale: .98 }); r.npc = true;
   curls(r, '#4a3020', { n: 8, s: .055 });
   beard(r, '#4a3020', .08, .9);
   petasos(r, '#c8a868', '#6a4a2a', -.12);
@@ -2077,7 +2376,7 @@ export function makeShepherd() {
 
 export function makeElder() {
   const SK = '#d9ab86', WH = '#ece6d8', PURP = '#6a2a6a', GOLD = '#d8a838', HAIR = '#eceae4';
-  const r = humanoid({ skin: SK, top: WH, bottom: WH, boots: SK, legs: SK, sleeve: WH, eyes: '#4a3a2a', brow: HAIR, browTilt: .1, lips: '#8a5a4a', old: true });
+  const r = humanoid({ skin: SK, top: WH, bottom: WH, boots: SK, legs: SK, sleeve: WH, eyes: '#4a3a2a', brow: HAIR, browTilt: .1, lips: '#8a5a4a', old: true }); r.npc = true;
   baldFringe(r, HAIR, SK);
   beard(r, HAIR, .42, 1.1, { tilt: .1 }); ball(r.head, .08, HAIR, 0, -.2, .13, PXART ? 1 : 0, kx('beard', HAIR, { noShadow: true }));
   for (const sx of [-1, 1]) ball(r.head, .07, HAIR, sx * .19, .16, -.04, PXART ? 1 : 0, kx('curl', HAIR));
@@ -2105,14 +2404,14 @@ export function makeElder() {
 // ======================================================================================
 function serviceBody(R, female, o = {}) {
   const skin = pick(R, SKINS), hair = o.grey ? pick(R, GREYS) : pick(R, female ? HAIRS_F : HAIRS);
-  const r = humanoid({ skin, top: o.top, bottom: o.top, legs: skin, boots: skin, sleeve: o.sleeve ?? null, eyes: pick(R, ['#3a2a1e', '#4a3a28', '#2a3a4a', '#3a4a2e']),
+  const r = humanoid({ skin, top: o.bare ? skin : o.top, bottom: o.top, legs: skin, boots: skin, sleeve: o.sleeve ?? null, eyes: pick(R, ['#3a2a1e', '#4a3a28', '#2a3a4a', '#3a4a2e']),
     brow: shade(hair, .85), browTilt: .08 + R() * .15, lips: female ? pick(R, ['#b05a50', '#a04a48', '#c0605a']) : '#8a5a4a', liner: female ? '#3a2420' : null, scale: (female ? .95 : 1.02) + (R() - .5) * .06 });
   if (female) { lashes(r); r.torso.children[1].scale.x = .93; }
   if (o.grey) setFace(r, { old: true });
-  r.info = { female, kind: o.kind };
+  r.info = { female, kind: o.kind }; r.npc = true;
   return { r, skin, hair };
 }
-export function makeTemplePriest(seed = 1, tint = '#d8a838') {
+export function makeTemplePriest(seed = 1, tint = '#d8a838', o = {}) {
   const R = rng(seed + 401), female = R() < .5, WH = '#f2ede2', BLUE = '#3a6ab0', GOLD = '#e0b040';
   const { r, hair } = serviceBody(R, female, { top: WH, sleeve: WH, kind: 'priest', grey: R() < .35 });
   if (female) { longHair(r, hair, .6); bun(r, hair); } else { hairCap(r, hair); if (R() < .7) beard(r, hair, .3, 1); }
@@ -2125,6 +2424,79 @@ export function makeTemplePriest(seed = 1, tint = '#d8a838') {
   ball(lp, .07, '#c08436', 0, 0, 0, 1, kx('gem', '#c08436')).scale.set(1.3, .55, .9); box(lp, .05, .03, .1, '#c08436', 0, .01, .1, kx('plate', '#c08436'));
   const fl = cone(lp, .035, .12, '#ffb03a', 0, .07, .14, 5, { basic: true, noShadow: true }); (r.flames ||= []).push(fl);
   r.tick = flamesTick;
+  if (o.broom) r.broom = broom(r.handR); // round 33 (NPC): the temple keeper sweeps the steps (npcs.js 'sweep')
+  return done(r);
+}
+function broom(hand) { // a besom: a long handle, a bound bundle of twigs (held at its middle, the bundle down and ahead)
+  const g = new THREE.Group(); hand.add(g); g.position.set(0, -.04, .03); g.rotation.x = -.35;
+  tcyl(g, .02, .024, 1.35, '#8a6a42', 0, -.2, 0, 5, kx('wood', '#8a6a42'));
+  const b = cone(g, .2, .46, '#d8bc70', 0, -1.0, 0, 8, kx('straw', '#d8bc70')); b.rotation.x = PI; b.scale.z = .4; // a fan of twigs
+  for (const y of [-.8, -.88]) tcyl(g, .06 + (y + .8) * -.6, .07 + (y + .8) * -.6, .035, '#6a4a2a', 0, y, 0, 8, kx('belt', '#6a4a2a', { noShadow: true })).scale.z = .5;
+  return g;
+}
+// ======================================================================================
+// round 33 (NPC): three more of the people a Greek town has, each telling its trade at a glance from the game's camera
+//   guard   the town watch at the gate and on the square: a crested helm worn up off the face, a cuirass, greaves, a
+//           cloak, a round shield with the town's colour on its boss, a spear grounded at the foot. Laconia's in bronze
+//           and crimson, the north's in dark wool, the isles' and Crete's in linen
+//   scholar a philosopher or physician of the stoa: a long himation wound over a chiton, a scroll open in the hands, a
+//           wax tablet and stylus at the belt, a leather case of scrolls on the back
+//   farmer  the village field hand: a short tunic knotted on one shoulder, a broad straw hat, a sickle in the hand, a
+//           basket of the harvest on the hip
+// ======================================================================================
+const GUARD_KIT = { // [cloak, cuirass, cuirass texture, crest]
+  attica: ['#2e4f8a', '#e6dcc0', 'linen', '#b42a2a'], sparta: ['#a8261e', '#c9963c', 'cuirass', '#a8261e'], north: ['#4a3a2a', '#8a6a48', 'linen', '#2a2622'],
+  isles: ['#2e5f8a', '#e8e4da', 'linen', '#e8e0cc'], crete: ['#c84a2a', '#e8dcc0', 'linen', '#1e2a5a'],
+};
+export function makeGuard(seed = 1, tint = '#b42a2a', region = 'attica') {
+  const R = rng(seed + 907), female = R() < .2, K = GUARD_KIT[region] || GUARD_KIT.attica, BR = '#c9963c';
+  const { r, hair } = serviceBody(R, female, { top: K[0], kind: 'guard' });
+  if (female) { hairCap(r, hair, { locks: 'part' }); ponytail(r, hair, tint); } else { curls(r, hair, { n: 8, s: .055, h: .74 }); if (R() < .7) beard(r, hair, .16 + R() * .1, 1.05); }
+  corinth(r, BR, K[3], true);
+  chiton(r, K[0], { y1: -.4, trim: tint });
+  const cu = turn(tcyl(r.torso, .27, .23, .44, K[1], 0, .36, 0, 8, kx(K[2], K[1]))); cu.scale.z = .78;
+  hem(r, tint, .52, .265, .78, .04); hem(r, BR, .17, .238, .78, .03);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, sc = i % 2 ? '#7a4a28' : '#8a5a30', st = box(r.torso, .075, .2, .03, sc, Math.sin(a) * .25, -.06, Math.cos(a) * .22, kx('strip', sc)); st.rotation.y = a; }
+  for (const sx of [-1, 1]) box(r.torso, .12, .05, .3, K[1], sx * .17, .6, 0, kx('strap', K[1]));
+  belt(r, '#5a3a22', .14, BR, .06); greaves(r, BR); boots(r, '#5a3a22');
+  chlamys(r, K[0], tint, .8);
+  const sh = roundShield(r.elbowL, .36, BR, '#7a4a1e', { boss: tint, rivets: '#e8c870' }); sh.position.set(-.12, -.12, .04); r.shield = sh;
+  const sp = staff(r.handR, '#5a3a22', 2.5, .45); cone(sp, .05, .28, '#d0d6e0', 0, 1.85, .03, 4, kx('gold', '#d0d6e0')); tcyl(sp, .035, .03, .1, BR, 0, -.78, .03, 5, kx('gold', BR, { noShadow: true })); r.spear = sp;
+  return done(r);
+}
+export function makeScholar(seed = 1, region = 'attica') {
+  const R = rng(seed + 1013), female = R() < .3, WOOL = pick(R, ['#e8e2d2', '#d8d0bc', '#c8c4b4', '#e0d4b4']), BORD = pick(R, ['#3a4a6a', '#6a2a3a', '#2a5a5a', '#5a4a2a']);
+  const { r, hair, skin } = serviceBody(R, female, { top: WOOL, sleeve: WOOL, kind: 'scholar', grey: R() < .6 });
+  if (female) { curls(r, hair, { n: 7, s: .05, top: false, back: 4 }); bun(r, hair, .38, -.16); fillet(r, BORD, .33); }
+  else { if (R() < .55) baldFringe(r, hair, skin); else hairCap(r, hair, { h: .74 }); beard(r, hair, .26 + R() * .16, 1.05, { tilt: .08 }); }
+  chiton(r, WOOL, { trim: null }); if (female) bust(r, WOOL);
+  drape(r, shade(WOOL, .92), BORD, -.74, .26, .34); wrapSkirt(r, shade(WOOL, .92), BORD, -.82); neckTrim(r, BORD);
+  belt(r, '#5a3a22', .14, null, .04); sandals(r, '#5a3a22', '#7a4e2a', female);
+  const tb = box(r.torso, .14, .18, .025, '#8a6a42', .18, .02, .17, kx('wood', '#8a6a42')); tb.rotation.set(.08, .45, .1); // a wax tablet at the belt
+  box(r.torso, .1, .13, .01, '#3a3226', .18 + .012, .02, .186, { noShadow: true }).rotation.set(.08, .45, .1);
+  const case_ = tcyl(r.torso, .08, .08, .42, '#6a4428', -.1, .46, -.28, 8, kx('belt', '#6a4428')); case_.rotation.z = .5; // a case of scrolls on the back
+  for (let i = 0; i < 3; i++) { const e = tcyl(r.torso, .025, .025, .05, '#e8d8a8', -.1 - .2 * Math.sin(.5) + (i - 1) * .04, .46 + .2 * Math.cos(.5) + .02, -.28 + (i - 1) * .02, 5, kx('paper', '#e8d8a8', { noShadow: true })); e.rotation.z = .5; }
+  strap(r.torso, [.2, .62, .1], [-.2, .12, .17], .035, .02, '#5a3a22', { noShadow: true });
+  // an open scroll, read with both hands at the chest: two rolls and the sheet between
+  const sc = new THREE.Group(); r.torso.add(sc); sc.position.set(0, .22, .34); sc.rotation.x = -.75;
+  box(sc, .26, .2, .006, '#efe2b8', 0, 0, 0, kx('paper', '#efe2b8', { noShadow: true }));
+  for (const sx of [-1, 1]) { const k = tcyl(sc, .028, .028, .24, '#e8d8a8', sx * .14, 0, 0, 6, kx('paper', '#e8d8a8')); for (const e of [-1, 1]) tcyl(k, .018, .018, .03, '#8a5a2a', 0, e * .13, 0, 5, { noShadow: true }); }
+  hold(r, 'L', sc, -.14, -.02, .02); hold(r, 'R', sc, .14, -.02, .02); r.prop = sc; r.reading = sc;
+  return done(r);
+}
+export function makeFarmer(seed = 1, region = 'attica') {
+  const R = rng(seed + 1117), female = R() < .4, c1 = pick(R, ['#a08a5a', '#8a6a48', '#6b7a4a', '#b8a27a', '#7a4a3a']), HAT = pick(R, ['#d8c088', '#c8a868', '#e0cc94']);
+  const { r, hair, skin } = serviceBody(R, female, { top: c1, bare: !female, kind: 'farmer' });
+  if (female) { hairCap(r, hair, { h: .84, locks: 'part' }); bun(r, hair, .36, -.17); }
+  else { hairCap(r, hair, { h: .74 }); if (R() < .6) beard(r, shade(hair, 1.05), .1 + R() * .1, 1); }
+  petasos(r, HAT, '#7a5a3a', (R() - .5) * .2);
+  if (female) { chiton(r, c1, { y1: -.7, trim: null }); bust(r, c1); belt(r, '#6a4a2a', .3, null, .035); const ap = box(r.torso, .34, .5, .03, '#d8ccb0', 0, -.2, .27, kx('robeS', '#d8ccb0')); ap.rotation.x = -.08; } // and a work apron
+  else { chiton(r, c1, { y0: .3, y1: -.42, top: .25, trim: null }); drape(r, c1, null, -.78, .2, .42); pecs(r, skin, .95); belt(r, '#6a4a2a', .12, null, .05); }
+  if (R() < .5) sandals(r, '#4a3020', '#6a4428'); else boots(r, '#5a3e28');
+  const sk = new THREE.Group(); r.handR.add(sk); sk.position.set(0, -.04, .04); sk.rotation.x = -1.2; // a sickle
+  tcyl(sk, .02, .022, .18, '#7a5a3a', 0, .06, 0, 5, kx('wood', '#7a5a3a'));
+  const bl = torus(sk, .15, .024, '#c8ccd4', 0, .28, .12, { arc: PI * 1.15 }); bl.rotation.set(0, PI / 2, -.5); bl.scale.x = .5;
+  const b = basket(r.torso, -.34, -.02, .14); hold(r, 'L', b, .02, .02, .02); r.prop = b; r.sickle = sk;
   return done(r);
 }
 export function makeArmourer(seed = 1, tint = '#b42a2a') {
@@ -2838,6 +3210,7 @@ export const CAST = {
   guardFire: () => makeSealGuardian('fire'), guardWater: () => makeSealGuardian('water'), blacksmith: makeBlacksmith, fisherman: makeFisherman,
   shepherd: makeShepherd, elder: makeElder,
   priest: () => makeTemplePriest(3), weaponsmith: () => makeWeaponsmith(3), armourer: () => makeArmourer(3), trader: () => makeTrader(3), alchemist: () => makeAlchemist(3),
+  guard: () => makeGuard(3), guardSparta: () => makeGuard(4, '#a8261e', 'sparta'), scholar: () => makeScholar(3), farmer: () => makeFarmer(3), acolyte: () => makeTemplePriest(5, '#d8a838', { broom: true }),
   apollo: makeApollo, ares: makeAres, artemis: makeArtemis, hermes: makeHermes, hephaestus: makeHephaestus, aphrodite: makeAphrodite, hestia: makeHestia,
   demeter: makeDemeter, hera: makeHera, dionysus: makeDionysus, heracles: makeHeracles, achilles: makeAchilles, odysseus: makeOdysseus, perseus: makePerseus,
   hecate: makeHecate, atlas: makeAtlas, prometheus: makePrometheus, circe: makeCirce, pan: makePan, eros: makeEros, persephone: makePersephone, hebe: makeHebe,

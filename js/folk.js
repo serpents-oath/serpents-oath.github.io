@@ -14,37 +14,60 @@
 // colours as the full figure (villagerLook), so the change at the ring reads as detail coming in, not a different person.
 // Every citizen keeps one look: the look is picked from the town's id and the citizen's place in its crowd, so the same
 // person walks the same street in the same clothes every time (nothing of it is saved).
+//
+// Round 33 (NPC, Roy's NPC addendum): each land has its own pool of looks (npcs.js REGIONS: Attica keeps the 32 above;
+// the isles, Crete, the north and Laconia 24 each, from the regional kit in cast.js), each pool with its own atlas, made
+// when a town of that land first fills its streets and let go when no town of it has been near for a while (two kept).
+// A town deals its looks out in a shuffled order, so the first 24-32 people in a crowd never share a face. Three levels
+// of detail: the nearest few in full, the next few dozen as a middle figure (the same look built with few sides, its
+// tiny trims dropped: ~1/4 of the triangles, same atlas, same walk), and only the far ones as the light figures.
 import * as THREE from './three.module.min.js';
 import { makeVillager, villagerLook } from './cast.js';
-import { animateRig } from './models.js';
+import { animateRig, LOD } from './models.js';
 import { toonRamp, pxTwin, outlineMat, GFX } from './render.js';
 
-export const FOLK_N = 32; // how many different looks the crowd draws from
-export const folkSeed = (k) => 7001 + k * 13; // the villager seed behind look k
-export const folkLook = (k) => (LOOKS[k] ||= villagerLook(folkSeed(k)));
-const LOOKS = [];
-export function folkIndex(id, i) { let h = 2166136261; const s = id + ':' + i; for (let j = 0; j < s.length; j++) { h ^= s.charCodeAt(j); h = Math.imul(h, 16777619); } return (h >>> 0) % FOLK_N; }
-// how near and how many are drawn in full, by graphics tier (scaled by the frame-time governor)
+export const FOLK_N = 32; // how many different looks the crowd draws from (Attica's pool; the other lands' pools: POOL_N)
+const POOL_N = { attica: 32, isles: 24, crete: 24, north: 24, sparta: 24 };
+const POOL_SEED = { isles: 11, crete: 23, north: 37, sparta: 53 };
+export const poolSize = (pool = 'attica') => POOL_N[pool] || FOLK_N;
+export const folkSeed = (k, pool) => (!pool || pool === 'attica' ? 7001 + k * 13 : 9001 + k * 17 + POOL_SEED[pool] * 1000); // the villager seed behind look k
+const regionOf = (pool) => (!pool || pool === 'attica' ? undefined : pool);
+const LOOKS = {};
+export const folkLook = (k, pool = 'attica') => ((LOOKS[pool] ||= [])[k] ||= villagerLook(folkSeed(k, pool), regionOf(pool)));
+const hash = (s) => { let h = 2166136261; for (let j = 0; j < s.length; j++) { h ^= s.charCodeAt(j); h = Math.imul(h, 16777619); } return h >>> 0; };
+// look of the i-th citizen of town id: the pool dealt out in a shuffled order per town (no face twice in the first N),
+// the next round of the deck in another order
+const DECKS = new Map();
+export function folkIndex(id, i, pool = 'attica') {
+  const N = poolSize(pool), round = Math.floor(i / N), key = id + '#' + round;
+  let d = DECKS.get(key);
+  if (!d) { d = Array.from({ length: N }, (_, j) => j); let h = hash(key) || 1; for (let j = N - 1; j > 0; j--) { h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0; const k = h % (j + 1); [d[j], d[k]] = [d[k], d[j]]; } DECKS.set(key, d); }
+  return d[i % N];
+}
+// how near and how many are drawn in full and as middle figures, by graphics tier (scaled by the frame-time governor)
+// (a full figure is ~4.6k triangles, a middle one ~1.2k, each twice that with its outline)
 export function folkBudget() {
-  const t = GFX.tier, L = GFX.load ?? 1;
-  const [r, n] = t === 'low' ? [12, 8] : t === 'medium' ? [17, 14] : [26, 40]; // (a full figure is ~4-5k triangles, twice that with its outline)
-  return { r: r * (.75 + .25 * L), n: Math.max(4, Math.round(n * L)), hull: t === 'high', shadow: t === 'high' };
+  const t = GFX.tier, L = GFX.load ?? 1, k = .75 + .25 * L;
+  const [r, n, rm, nm] = t === 'low' ? [9, 3, 22, 12] : t === 'medium' ? [14, 8, 32, 26] : [20, 14, 46, 46];
+  return { r: r * k, n: Math.max(2, Math.round(n * L)), rm: rm * k, nm: Math.max(6, Math.round(nm * L)), hull: t === 'high', shadow: t === 'high' };
 }
 
-// ---------------------------------------------------------------- the atlas: every look's textures on one canvas
+// ---------------------------------------------------------------- the atlas: every look's textures on one canvas (one per pool)
 const AW = 2048, AH = 2048; // (32 looks fill about two thirds of it)
-const AT = { canvas: null, ctx: null, tex: null, rects: new Map(), x: 0, y: 0, row: 0, full: false };
-function atlas() {
-  if (AT.tex) return AT;
-  AT.canvas = document.createElement('canvas'); AT.canvas.width = AW; AT.canvas.height = AH;
-  AT.ctx = AT.canvas.getContext('2d', { willReadFrequently: false }); AT.ctx.imageSmoothingEnabled = false;
-  AT.tex = new THREE.CanvasTexture(AT.canvas); AT.tex.magFilter = AT.tex.minFilter = THREE.NearestFilter; AT.tex.generateMipmaps = false;
-  return AT;
+const ATS = {};
+let AT = null; // the pool being baked
+function atlas(pool = AT?.pool || 'attica') {
+  const A = ATS[pool] ||= { pool, canvas: null, ctx: null, tex: null, rects: new Map(), x: 0, y: 0, row: 0, full: false, users: 0, used: 0 };
+  if (A.tex) return A;
+  A.canvas = document.createElement('canvas'); A.canvas.width = AW; A.canvas.height = AH;
+  A.ctx = A.canvas.getContext('2d', { willReadFrequently: false }); A.ctx.imageSmoothingEnabled = false;
+  A.tex = new THREE.CanvasTexture(A.canvas); A.tex.magFilter = A.tex.minFilter = THREE.NearestFilter; A.tex.generateMipmaps = false;
+  return A;
 }
 // a material's place in the atlas: its texture (or a swatch of its colour) times its colour, with a margin of wrapped
 // copies all round so the few uvs just past an edge (a sphere's seam) still read their own texture
 function atlasRect(m) {
-  const A = atlas(), img = m.map?.image, col = m.color ? '#' + m.color.getHexString() : '#ffffff';
+  const A = AT, img = m.map?.image, col = m.color ? '#' + m.color.getHexString() : '#ffffff';
   const key = (img ? m.map.uuid : 'c') + col;
   let r = A.rects.get(key); if (r) return r;
   if (img && !A.cs) { A.cs = true; A.tex.colorSpace = m.map.colorSpace; }
@@ -80,15 +103,19 @@ function limbOf(o, r) {
 }
 const visibleTo = (o, top) => { for (let p = o; p; p = p.parent) { if (!p.visible) return false; if (p === top) return true; } return true; };
 const _n3 = new THREE.Matrix3(), _v = new THREE.Vector3(), _w = new THREE.Vector3();
-function bakeLook(k) {
-  const r = makeVillager(folkSeed(k));
+function bakeLook(k, pool, lvl) {
+  let r;
+  LOD.cap = lvl === 1 ? 6 : 0; // the middle figure: few sides (models.js LOD)
+  try { r = makeVillager(folkSeed(k, pool), regionOf(pool)); } finally { LOD.cap = 0; }
   for (let i = 0; i < 24; i++) animateRig(r, 1 / 60, {}); // settled into its standing pose (hair and cloth hung)
+  for (const E of [r.elbowL, r.elbowR]) if (Math.abs(E.rotation.x) < .1) E.rotation.x = -.16; // round 33 (NPC): a free arm hangs with the elbow eased, not locked straight
   r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.updateMatrixWorld(true);
   const P = [], N = [], U = [], Lb = [], I = [];
   let nv = 0;
   r.root.traverse((o) => {
     const dec = !!o.userData.hd; // the face's decals (eyes, brows, mouth): kept, as cut-outs a hair further off the skin
     if (!o.isMesh || (o.userData.outline || o.userData.fx) && !dec || !visibleTo(o, r.root)) return;
+    if (lvl === 1 && !dec) { const g0 = o.geometry; g0.boundingSphere || g0.computeBoundingSphere(); if (g0.boundingSphere.radius * Math.abs(o.getWorldScale(_w).x) < .022) return; } // the middle figure: no studs, beads or rivets
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     if (mats.some((m) => !m || !dec && (m.transparent || m.opacity < 1) || m.blending !== THREE.NormalBlending && !dec)) return;
     const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv; if (!pos || !uv) return;
@@ -124,10 +151,10 @@ function bakeLook(k) {
   const free = (a) => (Math.abs(a.rotation.x) + Math.abs(a.rotation.z) < .35 ? 1 : .15);
   const arm = new THREE.Vector2(free(r.armL), free(r.armR));
   // its colours for the light figures further out (old crowd geometry: cloth tinted, skin tinted)
-  const look = folkLook(k);
+  const look = folkLook(k, pool);
   // dispose of the source figure's own geometry (its materials and textures are the kit's, shared, and stay)
   r.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.hd && o.geometry && !o.geometry.parameters) o.geometry.dispose(); }); // (the face's patches are shared)
-  return { k, geo, piv, arm, look, tris: I.length / 3 };
+  return { k, pool, lvl, geo, piv, arm, look, tris: I.length / 3 };
 }
 
 // ---------------------------------------------------------------- the walking shader
@@ -148,7 +175,7 @@ void fkSwing(inout vec3 p, inout vec3 n){
   }
 }`;
 function lookMat(B) {
-  const m = new THREE.MeshToonMaterial({ map: atlas().tex, gradientMap: toonRamp(), alphaTest: .5 });
+  const m = new THREE.MeshToonMaterial({ map: atlas(B.pool).tex, gradientMap: toonRamp(), alphaTest: .5 });
   const piv = { value: B.piv }, arm = { value: B.arm };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U_TIME; sh.uniforms.uPiv = piv; sh.uniforms.uArm = arm;
@@ -171,69 +198,92 @@ ${SWING}
 }
 
 // ---------------------------------------------------------------- the looks, baked on demand, one at a time
-const BAKED = [], QUEUE = new Set();
-let lastBake = -1e9;
-export function folkReady(k) { return BAKED[k] || (QUEUE.add(k), null); }
-// call once a frame: bakes at most one waiting look, never two within a quarter second (no run of hitches)
+const BAKED = new Map(), QUEUE = new Set(); // key pool:lvl:k
+const bkey = (pool, lvl, k) => pool + ':' + lvl + ':' + k;
+let lastBake = -1e9, bakeGap = 200;
+export function folkReady(k, pool = 'attica', lvl = 2) { const key = bkey(pool, lvl, k), B = BAKED.get(key); if (B) return B; if (B === undefined) QUEUE.add(key); return null; }
+// call once a frame: bakes at most one waiting look, never two within a fifth of a second (a tenth after a cheap middle one: no run of hitches)
 export function folkTick(now = performance.now()) {
-  if (!QUEUE.size || now - lastBake < 250) return;
-  const k = QUEUE.values().next().value; QUEUE.delete(k); if (BAKED[k]) return;
-  lastBake = now;
-  try { const B = bakeLook(k); B.mat = lookMat(B); B.hull = lookHull(B); BAKED[k] = B; } catch (e) { console.error('folk look', k, e); BAKED[k] = null; }
+  if (!QUEUE.size || now - lastBake < bakeGap) return;
+  // the near figures first: a full look is only asked for by someone within a few steps of V (a middle one stands in
+  // for it meanwhile when it is baked); the cheap middle looks after, a little faster
+  let key = null; for (const q of QUEUE) if (q.split(':')[1] === '2') { key = q; break; }
+  key ||= QUEUE.values().next().value; QUEUE.delete(key); if (BAKED.get(key)) return;
+  const [pool, lv, ks] = key.split(':'), k = +ks, lvl = +lv;
+  if (!ATS[pool]?.users) return; // (asked for by a town since gone)
+  lastBake = now; bakeGap = lvl === 1 ? 110 : 200; AT = atlas(pool);
+  try { const B = bakeLook(k, pool, lvl); B.mat = lookMat(B); B.hull = lookHull(B); BAKED.set(key, B); } catch (e) { console.error('folk look', key, e); BAKED.set(key, null); }
   if (AT.dirty) { AT.tex.needsUpdate = true; AT.dirty = false; }
 }
-export function folkStats() { return { baked: BAKED.filter(Boolean).length, atlasFull: AT.full, atlasY: AT.y + AT.row, tris: BAKED.filter(Boolean).map((B) => B.tris) }; }
-
-// ---------------------------------------------------------------- one town's crowd, in full where near
-// FolkSet(g, folk, centre, r): folk are the crowd's citizens (each with .look, its look index); per frame: begin(), then
-// near(f) -> true while there is room, put(f, matrix, walking) for each one drawn in full, end(time, visible)
-export class FolkSet {
-  constructor(g, folk, cx, cy, cz, rad) {
-    this.g = g; this.cap = new Array(FOLK_N).fill(0); for (const f of folk) this.cap[f.look]++;
-    this.meshes = new Array(FOLK_N).fill(null); this.n = new Array(FOLK_N).fill(0); this.sphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad + 30);
-    this.used = 0; this.budget = folkBudget(); this.all = [];
+export function folkStats() { const all = [...BAKED.values()].filter(Boolean); return { baked: all.length, pools: Object.keys(ATS).filter((p) => ATS[p].tex), atlasFull: Object.values(ATS).some((A) => A.full), tris: all.map((B) => B.tris), mid: all.filter((B) => B.lvl === 1).map((B) => B.tris) }; }
+// a pool's atlas and looks, let go: only when no town of it is near, and only beyond the two most recently used
+function trimPools() {
+  const live = Object.values(ATS).filter((A) => A.tex).sort((a, b) => b.used - a.used);
+  for (const A of live.slice(2)) {
+    if (A.users > 0) continue;
+    for (const [key, B] of BAKED) if (key.startsWith(A.pool + ':')) { if (B) { B.geo.dispose(); B.mat.dispose(); B.hull.dispose(); } BAKED.delete(key); }
+    for (const q of [...QUEUE]) if (q.startsWith(A.pool + ':')) QUEUE.delete(q);
+    A.tex.dispose(); A.canvas.width = A.canvas.height = 1; A.tex = A.canvas = A.ctx = null; A.rects.clear(); A.x = A.y = A.row = 0; A.full = false;
   }
-  mesh(k) {
-    let e = this.meshes[k]; if (e) return e;
-    const B = BAKED[k]; if (!B) return null;
+}
+
+// ---------------------------------------------------------------- one town's crowd, in full or as middle figures where near
+// FolkSet(g, folk, centre, r, pool): folk are the crowd's citizens (each with .look, its look index in the pool); per frame:
+// begin(), then near(f, d) -> 2 (full), 1 (middle) or 0 (light figure), put(f, matrix, walking, pace, level) for each one
+// drawn as a figure, end(time, visible)
+export class FolkSet {
+  constructor(g, folk, cx, cy, cz, rad, pool = 'attica') {
+    this.g = g; this.pool = pool; this.N = poolSize(pool);
+    this.cap = new Array(this.N).fill(0); for (const f of folk) this.cap[f.look]++;
+    this.meshes = new Map(); this.n = new Map(); this.sphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad + 30);
+    this.used = 0; this.usedM = 0; this.budget = folkBudget(); this.all = [];
+    const A = atlas(pool); A.users++; A.used = performance.now(); trimPools();
+  }
+  mesh(k, lvl) {
+    const key = lvl * 1000 + k; let e = this.meshes.get(key); if (e) return e;
+    const B = BAKED.get(bkey(this.pool, lvl, k)); if (!B) return null;
     const cap = this.cap[k], geo = new THREE.BufferGeometry();
     for (const a in B.geo.attributes) geo.setAttribute(a, B.geo.attributes[a]);
     geo.setIndex(B.geo.index); geo.boundingSphere = this.sphere;
     const walk = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); walk.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iWalk', walk);
-    const im = new THREE.InstancedMesh(geo, B.mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = 'folk_' + k;
-    im.castShadow = this.budget.shadow; im.receiveShadow = true; im.boundingSphere = this.sphere; im.count = 0;
+    const im = new THREE.InstancedMesh(geo, B.mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.name = (lvl === 1 ? 'folkm_' : 'folk_') + k;
+    im.castShadow = this.budget.shadow && lvl === 2; im.receiveShadow = true; im.boundingSphere = this.sphere; im.count = 0;
     let hull = null;
-    if (this.budget.hull) { hull = new THREE.InstancedMesh(geo, B.hull, cap); hull.instanceMatrix = im.instanceMatrix; hull.boundingSphere = this.sphere; hull.name = 'folk_hull_' + k; hull.count = 0; hull.raycast = () => {}; this.g.scene.add(hull); }
+    if (this.budget.hull && lvl === 2) { // round 33 (NPC): the middle figure goes without the outline hull (a pixel at that range; halves its cost)
+      hull = new THREE.InstancedMesh(geo, B.hull, cap); hull.instanceMatrix = im.instanceMatrix; hull.boundingSphere = this.sphere; hull.name = (lvl === 1 ? 'folkm_hull_' : 'folk_hull_') + k; hull.count = 0; hull.raycast = () => {}; this.g.scene.add(hull); }
     this.g.scene.add(im);
-    e = this.meshes[k] = { im, hull, geo, walk }; this.all.push(e);
+    e = { im, hull, geo, walk, lvl, k }; this.meshes.set(key, e); this.all.push(e);
     return e;
   }
-  begin() { this.used = 0; this.n.fill(0); this.budget = folkBudget(); this.ds = (this.ds || []); this.ds.length = 0; }
-  // is f (at distance d from the point of interest) drawn in full this frame? The nearest ones are: the cut-off is last
-  // frame's distance of the budget's last head, within the ring (and a little give at the edge, so nobody flickers)
+  begin() { this.used = this.usedM = 0; this.n.clear(); this.budget = folkBudget(); this.ds = (this.ds || []); this.ds.length = 0; ATS[this.pool].used = performance.now(); }
+  // how f (at distance d from the point of interest) is drawn this frame: the nearest ones in full, the next as middle
+  // figures; the cut-offs are last frame's distances of the budgets' last heads, within the rings (with a little give at
+  // the edge, so nobody flickers between levels)
   near(f, d) {
-    const B = this.budget, cut = Math.min(B.r, this.cut ?? B.r), r = f.full ? cut + 1.5 : cut;
+    const B = this.budget, cut = Math.min(B.r, this.cut ?? B.r), cutM = Math.min(B.rm, this.cutM ?? B.rm);
     this.ds.push(d);
-    if (d > r || this.used >= B.n) return (f.full = false);
-    if (!folkReady(f.look)) return (f.full = false);
-    this.used++; return (f.full = true);
+    const was = f.lvl || 0;
+    if (d <= (was === 2 ? cut + 1.5 : cut) && this.used < B.n && folkReady(f.look, this.pool, 2)) { this.used++; f.full = true; return (f.lvl = 2); }
+    if (d <= (was >= 1 ? cutM + 2 : cutM) && this.usedM < B.nm && folkReady(f.look, this.pool, 1)) { this.usedM++; f.full = true; return (f.lvl = 1); }
+    f.full = false; return (f.lvl = 0);
   }
-  put(f, M, walk, sp) {
-    const e = this.mesh(f.look); if (!e) return;
-    const j = this.n[f.look]++;
+  put(f, M, walk, sp, lvl = 2) {
+    const e = this.mesh(f.look, lvl); if (!e) return;
+    const key = lvl * 1000 + f.look, j = this.n.get(key) || 0; this.n.set(key, j + 1);
     e.im.setMatrixAt(j, M); e.walk.setXYZ(j, f.ph, 6.5 * sp, walk ? 1 : 0);
   }
   end(t, vis = true) {
     U_TIME.value = t;
-    const ds = this.ds, n = this.budget.n; // the next frame's cut-off: the n-th nearest
-    if (ds.length > n) { ds.sort((a, b) => a - b); this.cut = ds[n - 1] + .01; } else this.cut = this.budget.r;
-    for (let k = 0; k < FOLK_N; k++) {
-      const e = this.meshes[k]; if (!e) continue;
-      const n = this.n[k]; e.im.count = n; e.im.visible = vis && n > 0; e.im.instanceMatrix.needsUpdate = true; e.walk.needsUpdate = true;
+    const ds = this.ds, B = this.budget; // the next frame's cut-offs: the n-th and (n + nm)-th nearest
+    if (ds.length > B.n || ds.length > B.n + B.nm) ds.sort((a, b) => a - b);
+    this.cut = ds.length > B.n ? ds[B.n - 1] + .01 : B.r;
+    this.cutM = ds.length > B.n + B.nm ? ds[B.n + B.nm - 1] + .01 : B.rm;
+    for (const e of this.all) {
+      const n = this.n.get(e.lvl * 1000 + e.k) || 0; e.im.count = n; e.im.visible = vis && n > 0; e.im.instanceMatrix.needsUpdate = true; e.walk.needsUpdate = true;
       if (e.hull) { e.hull.count = n; e.hull.visible = vis && n > 0; }
     }
   }
   visible(v) { for (const e of this.all) { e.im.visible = v && e.im.count > 0; if (e.hull) e.hull.visible = v && e.hull.count > 0; } }
   // (the per-town geometry shares the look's buffers with every other town: only the instances are let go)
-  dispose() { for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); } this.all = []; this.meshes.fill(null); }
+  dispose() { for (const e of this.all) { e.im.removeFromParent(); e.hull?.removeFromParent(); e.im.dispose(); } this.all = []; this.meshes.clear(); const A = ATS[this.pool]; if (A) A.users = Math.max(0, A.users - 1); }
 }
