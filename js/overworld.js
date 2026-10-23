@@ -8,6 +8,7 @@ import { Water } from './water.js';
 import { Sky } from './sky.js';
 import { Ice } from './ice.js';
 import { FarLand } from './farland.js';
+import { Skyline } from './skyline.js';
 
 const SURF = {
   [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'leaves', [T.B.PINE]: 'leaves',
@@ -24,6 +25,7 @@ export class World {
     this.sky = new Sky(scene, { hour: opts.hour ?? 9 });
     this.ice = new Ice(scene, this); // glazed sheets on the high snowfields (ice.js)
     this.farland = new FarLand(scene); // the hills' shape where chunks haven't streamed in yet (round 22)
+    this.skyline = new Skyline(scene); // the real islands and mountains on the horizon, in haze (round 33, skyline.js)
     groundU.uCloud.value = this.sky.cloud;
     this.chunks.onBuilt = (ch) => this.water.build(ch);
     this.chunks.onDispose = (ch) => this.water.dispose(ch);
@@ -108,6 +110,7 @@ export class World {
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);
     this.water.far.visible = !this.realm;
     if (!this.realm && T.terrainReady()) this.farland.update(5); this.farland.visible = !this.realm;
+    this.skyline.update(focus, camera, this.scene.fog, !this.realm);
   }
   // stream everything around a point right now (loading screens, teleports)
   preload(x, z) { if (!this.realm) this.chunks.update(x, z, 0, true); this.updateFeatures(x, z, true); }
