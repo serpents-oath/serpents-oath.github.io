@@ -53,7 +53,10 @@ export function initInput(canvas) {
   });
   window.addEventListener('blur', () => { input.keys.clear(); input.blockHeld = false; if (input.attackHeld) press('attackCancel'); input.attackHeld = false; }); // a lost focus drops a wind-up, it doesn't fire it
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  window.addEventListener('wheel', (e) => { input.wheel += Math.sign(e.deltaY); }, { passive: true });
+  // round 33 WIN (Roy): the wheel zooms the game only when it turns over the game itself (the canvas) and no full-screen menu
+  // (pause, map, satchel, shop, key window, scrolls: the #ui overlays) is open. Over any window, panel, HUD box or tooltip it
+  // only scrolls that element (the browser does it), so windows added later are covered too
+  window.addEventListener('wheel', (e) => { if (e.target === canvas && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)')) input.wheel += Math.sign(e.deltaY); }, { passive: true });
   window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 0) { press('attack'); press('advance'); input.attackHeld = true; }

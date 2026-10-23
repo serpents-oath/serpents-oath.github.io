@@ -2800,12 +2800,13 @@ export function createUI(root) {
     let bw = nat; inv.dock = 'side';
     if (nat + PV_GAP + pw > vw - 8) { const sh = vw - 8 - PV_GAP - pw; if (sh >= BOOK_MIN) bw = sh; else inv.dock = 'over'; }
     book.style.width = Math.round(bw) + 'px';
-    const r = book.getBoundingClientRect();
-    let x = r.left;
-    if (inv.dock === 'side') { // the two side by side, all on screen
-      if (!rtl) x = clamp(x, 4, vw - 4 - bw - PV_GAP - pw); else x = clamp(x, 4 + pw + PV_GAP, vw - 4 - bw);
+    const r = book.getBoundingClientRect(), moved = inv.win.remembered(); // (round 33 WIN: a pair the player moved stays there; else centred)
+    let x = moved ? r.left : (vw - r.width) / 2, y = moved ? r.top : (innerHeight - r.height) / 2;
+    if (inv.dock === 'side') { // the two side by side, all on screen: the pair centred as one
+      if (!moved) x = (vw - (bw + PV_GAP + pw)) / 2 + (rtl ? pw + PV_GAP : 0);
+      if (!rtl) x = clamp(x, 0, vw - bw - PV_GAP - pw); else x = clamp(x, pw + PV_GAP, vw - bw); // (the same edges the window manager keeps)
     }
-    inv.win.place(x, r.top); // (onMove: pvFollow)
+    inv.win.place(x, y); // (onMove: pvFollow)
   }
   function pvFollow() {
     if (!inv || !pv.open || !pvEl || pvFollow.busy) return;
@@ -2814,19 +2815,20 @@ export function createUI(root) {
     let x, y;
     if (inv.dock === 'side') {
       x = rtl ? r.left - PV_GAP - pw : r.right + PV_GAP; y = r.top;
-      const over = rtl ? 4 - x : x + pw - (vw - 4); // the satchel dragged to the edge: the pair stays on screen together
+      const over = rtl ? -x : x + pw - vw; // the satchel dragged to the edge: the pair stays on screen together
       if (over > 0) { // (once: the window manager may clamp the satchel itself; whatever is left, the preview is clamped below)
         pvFollow.busy = true; try { inv.win.place(r.left + (rtl ? over : -over), r.top); } finally { pvFollow.busy = false; }
         const r2 = book.getBoundingClientRect(); x = rtl ? r2.left - PV_GAP - pw : r2.right + PV_GAP; y = r2.top;
       }
     } else { x = rtl ? r.left + 14 : r.right - pw - 14; y = r.top + 96; }
     y = clamp(Math.min(y, r.bottom - ph - (inv.dock === 'side' ? 0 : 12)), 4, Math.max(4, vh - ph - 4));
-    x = clamp(x, 4, Math.max(4, vw - pw - 4));
+    x = clamp(x, 0, Math.max(0, vw - pw));
     Object.assign(pvEl.style, { position: 'fixed', left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto', bottom: 'auto', margin: '0', transform: 'none' });
   }
   function pvUndock() { // the satchel back to its own width
     if (!inv || inv.natW == null) return;
-    $('.invbook', inv.el).style.width = Math.round(Math.min(inv.natW, innerWidth - 8)) + 'px'; inv.dock = null; inv.win.clamp();
+    $('.invbook', inv.el).style.width = Math.round(Math.min(inv.natW, innerWidth - 8)) + 'px'; inv.dock = null;
+    if (inv.win.remembered()) inv.win.clamp(); else inv.win.center(); // (round 33 WIN: not moved by the player: centred)
   }
   addEventListener('resize', () => { if (inv && pv.open) pvDock(); });
   // drawn from ui.update (the game's one loop) only while it shows: hidden, it costs nothing
