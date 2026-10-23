@@ -20,6 +20,7 @@ import { bake as bakeRig, hairCap, beard, chiton, chlamys, belt, sandals, pilos,
 import { bake as bakeProp } from './props.js';
 import { paTex } from './pxart.js';
 import { makeFarIsland, shallowRing } from './farisles.js';
+import { SKY_PARS, withSky } from './skydome.js';
 import { toonRamp, pxRig, LOOK, addOutline, GFX } from './render.js';
 import { Enemy, ETYPES } from './entities.js';
 import { bossBar } from './boss.js';
@@ -659,15 +660,15 @@ export function seaMaterial() {
     cDeep: { value: new THREE.Color('#0e3a5a') }, cMid: { value: new THREE.Color('#17587e') }, cLight: { value: new THREE.Color('#2f86a8') }, cFoam: { value: new THREE.Color('#d8f0f4') },
   }]);
   return new THREE.ShaderMaterial({
-    uniforms: u, fog: true,
-    vertexShader: `uniform float uT; uniform float uSpeed; uniform float uStorm; varying float vH; varying vec2 vW;
+    uniforms: withSky(u), fog: true,
+    vertexShader: `uniform float uT; uniform float uSpeed; uniform float uStorm; varying float vH; varying vec2 vW; varying vec3 vWp;
       #include <fog_pars_vertex>
       void main(){
         vec3 p = position; float z = p.z + uT * uSpeed;
         float h = sin(p.x * .17 + z * .11 + uT * .9) * .32 + sin(p.x * -.07 + z * .21 + uT * 1.3) * .24 + sin((p.x + z) * .43 + uT * 2.1) * .1;
         h *= 1. + uStorm * 1.3;
         float hull = smoothstep(4.5, 9., length(vec2(p.x * .95, p.z * .275))); h *= .35 + .65 * hull;
-        p.y += h; vH = h; vW = vec2(p.x, z);
+        p.y += h; vH = h; vW = vec2(p.x, z); vWp = (modelMatrix * vec4(p, 1.)).xyz;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -675,7 +676,8 @@ export function seaMaterial() {
     // tones stepping on a world pixel grid with an ordered dither), broad slow slicks that shift them, wavelet crest lines
     // across the swell with a dark trough under each (in runs, like the overworld's water.js), small whitecaps only on
     // the highest crests (no more white sheets) and a few warm glints
-    fragmentShader: `uniform vec3 cDeep; uniform vec3 cMid; uniform vec3 cLight; uniform vec3 cFoam; uniform vec3 uLight; uniform float uStorm; uniform float uT; varying float vH; varying vec2 vW;
+    fragmentShader: `${SKY_PARS}
+      uniform vec3 cDeep; uniform vec3 cMid; uniform vec3 cLight; uniform vec3 cFoam; uniform vec3 uLight; uniform float uStorm; uniform float uT; varying float vH; varying vec2 vW; varying vec3 vWp;
       #include <fog_pars_fragment>
       float h1(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
@@ -693,9 +695,16 @@ export function seaMaterial() {
         c *= 1. - step(.8, wf) * step(wf, .9) * run * .16;
         float cap = step(.4, vH / (1. + uStorm * .5) + (n2 - .5) * .3) * step(.5, g) * step(.5, n3);
         c = mix(c, cFoam, cap * .9);
-        float gl = step(.66, k) * step(.95, h1(floor(vW * vec2(1.2, 4.)) + floor(uT * 2.5))) * (1. - cap);
-        c = mix(c, vec3(1., .96, .82), gl * .55);
-        c *= uLight; gl_FragColor = vec4(c, 1.);
+        c *= uLight;
+        // round 33 (SKY): the sky in the swell (its hue by the hour, the tones' values kept; more of it toward the horizon)
+        // and the glitter path toward the sun or the moon (skydome.js), crests catching it in the light's own colour
+        c = skyRefl(c, vWp, step(.42, k) * .5 + step(.62, k) * .5, vec2(n2 - .5, vn(px * .07 + 5.) - .5) * .5, 1. - cap);
+        float ps = skyPath(vWp.xz, uSunV, uPathS), pm = skyPath(vWp.xz, uMoonV, uPathM), pth = min(1., ps + pm) * (1. - cap);
+        vec3 pc = mix(uMoonC, uPathC, ps / max(ps + pm, 1e-3));
+        c = mix(c, mix(c, pc, .45), step(.6 - pth * .15, k) * step(.25, pth) * pth);
+        float gl = step(.66 - pth * .3, k) * step(.95 - pth * .3, h1(floor(vW * vec2(1.2, 4.)) + floor(uT * 2.5))) * (1. - cap);
+        c = mix(c, mix(vec3(1., .96, .82), pc * 1.15, pth), gl * (.55 + pth * .4));
+        gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
@@ -796,7 +805,7 @@ function buildFerryRealm(g) {
   // the sky she left, a cabin's lamplight, and the Kraken's storm (realm.sky is what the sky reads: sky.js override)
   const col = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new THREE.Color(v)]));
   const CABIN = col({ sun: '#c8a070', sky: '#7a5a40', ground: '#2a1a10', fog: '#160e08' }), STORM = col({ sun: '#a098c0', sky: '#6c6890', ground: '#2a2836', fog: '#34324a' });
-  const sky = { sun: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), fog: new THREE.Color(), sunI: 1, hemiI: 2, night: 0, lamps: false };
+  const sky = { sun: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), fog: new THREE.Color(), sunI: 1, hemiI: 2, night: 0, lamps: false, dome: 1, storm: 0 }; // (dome, storm: the open sky over the deck, skydome.js)
   const realm = {
     id: 'ferry', kind: 'ferry', root, colliders, lamps, sky, music: 'sea', sea: 1, drone: 0, fogNear: 40, fogFar: 190, surface: 'wood',
     ship, cab, crew, cap, base: null, storm: 0, inCabin: 0, speed: 7, coastsK: 1, land, landK: 0,
@@ -836,6 +845,7 @@ function buildFerryRealm(g) {
         for (const key of ['sun', 'sky', 'ground', 'fog']) sky[key].copy(base[key]).lerp(STORM[key], st * .8).lerp(CABIN[key], k);
         sky.sunI = lerp(lerp(base.sunI, base.sunI * .55, st), .5, k); sky.hemiI = lerp(lerp(base.hemiI, base.hemiI * .75, st), 1.1, k);
         sky.night = lerp(base.night, 1, k); sky.lamps = base.lamps || k > .5 || st > .5;
+        sky.dome = 1 - k; sky.storm = st; // (the cabin has no sky; the Kraken's storm hides the sun, the moon and the stars)
       }
       const deckVis = realm.inCabin < .5; sea.visible = ship.root.visible = wake.visible = deckVis; for (const c of coasts) c.visible = deckVis; land.visible = deckVis && realm.landK > 0; cab.visible = !deckVis;
       seaM.uniforms.uT.value = tt; seaM.uniforms.uSpeed.value = realm.speed; seaM.uniforms.uStorm.value = realm.storm; seaM.uniforms.uLight.value.copy(g.world.sky.waterLight).multiplyScalar(1.3); // (round 33: 1.6 burnt the sea to neon cyan)

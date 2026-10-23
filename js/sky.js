@@ -5,6 +5,7 @@
 // the moon takes over the shadow light at night and a small pool of point lights wakes the nearest lamps.
 import * as THREE from './three.module.min.js';
 import { LOOK, GFX, onGfx } from './render.js';
+import { makeSkyDome, SKY_U } from './skydome.js';
 
 export const HOUR_SECONDS = 9 / .85;
 // (round 33: the day's bounce light from the ground leans a little violet, the world palette's shade, worldpal.js)
@@ -22,6 +23,21 @@ const K = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, fog
   [24, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
 ].map(([h, sc, si, sk, gr, hi, fg]) => ({ h, sc: new THREE.Color(sc), si, sk: new THREE.Color(sk), gr: new THREE.Color(gr), hi, fg: new THREE.Color(fg) }));
 
+// round 33 (SKY): the dome's zenith, and the glow banked on the sun's side at dawn and dusk (colour, strength); the
+// horizon is the haze above (the fog's colour), so the land and sea fading into it meet the sky without a seam
+const KD = [
+  [0, '#0b1232', '#34407a', .12], [4.6, '#111842', '#5a5ca6', .22], [5.8, '#36387a', '#ff9c8c', .78], [6.8, '#5a84c8', '#ffc884', .72],
+  [8.5, '#5296d6', '#fff0cc', .26], [12.5, '#4a8fd8', '#fffaf0', .14], [16.5, '#5592d2', '#ffe6b4', .28], [18.6, '#5662b0', '#ff8a4a', .92],
+  [19.7, '#2a2864', '#d65a8c', .66], [21, '#0b1232', '#34407a', .12], [24, '#0b1232', '#34407a', .12],
+].map(([h, z, gl, gk]) => ({ h, z: new THREE.Color(z), gl: new THREE.Color(gl), gk }));
+const SUN_HI = new THREE.Color('#fff4d8'), SUN_LO = new THREE.Color('#ffc060'), SUN_SET = new THREE.Color('#ff6a34'), MOON_C = new THREE.Color('#c4d2ff');
+const WHITE = new THREE.Color(1, 1, 1), GREY = new THREE.Color();
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// where the sun (p 0..1 from rising to setting) or the moon stands in the sky the player sees: the light's own azimuth
+// (east, through the south, to the west: the arc in apply), but low at the ends of its day, so it rises out of the sea
+const visArc = (p, top, v) => { const az = -1.25 + p * 2.5, el = Math.sin(Math.min(1, Math.max(0, p)) * Math.PI) * top - .05;
+  let hx = -Math.sin(az), hz = Math.cos(az) * .7 + .35; const l = Math.hypot(hx, hz); hx /= l; hz /= l;
+  return v.set(hx * Math.cos(el), Math.sin(el), hz * Math.cos(el)); };
 const LAMPS = 6, _c = new THREE.Color(), _hsl = {}, _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _f = new THREE.Vector3();
 export class Sky {
   constructor(scene, opts = {}) {
@@ -41,8 +57,10 @@ export class Sky {
     this.lamps = []; this.pool = [];
     for (let i = 0; i < LAMPS; i++) { const l = new THREE.PointLight('#ffb35a', 0, 16, 1.6); l.position.set(0, -999, 0); scene.add(l); this.pool.push(l); }
     this.night = 0; this.dir = new THREE.Vector3(); this.cloud = new THREE.Vector3(0, 0, .16);
-    this._t = 0; this.override = null; // {sun, sky, ground, fog, ...} for other realms
+    this._t = 0; this.override = null; // {sun, sky, ground, fog, ..., dome (0..1: the open sky shows), storm (0..1)} for other realms
     this.rain = 0; // 0..1, set by the weather: grey, dim light and a low, heavy sky
+    this.dome = makeSkyDome(); scene.add(this.dome); this.day = 3; // (the moon's phase steps once a night: day 3 is a waxing gibbous)
+    this.zenith = new THREE.Color(); this.glow = new THREE.Color(); this.sunV = new THREE.Vector3(); this.moonV = new THREE.Vector3();
     this.apply();
   }
   // lamps: {x, y, z, color, r, flicker}
@@ -97,6 +115,52 @@ export class Sky {
     // the light water and unlit sprites take
     this.waterLight.copy(this.hemi.color).multiplyScalar(this.hemi.intensity * .5); _c.copy(this.sun.color).multiplyScalar(this.sun.intensity * .32); this.waterLight.add(_c);
     const m = Math.max(this.waterLight.r, this.waterLight.g, this.waterLight.b); if (m > 1) this.waterLight.multiplyScalar(1 / m);
+    this.applyDome(h, o);
+  }
+  // round 33 (SKY): the dome and the water's sky (skydome.js SKY_U): zenith and glow by the hour, the sun's and the moon's
+  // discs where they stand, stars, clouds; rain (or a realm's storm) greys it all and hides the lights; realms that bring
+  // no open sky (caves, the Underworld, temples: override without dome) hide it
+  applyDome(h, o) {
+    const U = SKY_U, vis = o ? (o.dome ?? 0) : 1;
+    this.dome.visible = vis > .01;
+    let a = KD[0], b = KD[1];
+    for (let i = 0; i < KD.length - 1; i++) if (h >= KD[i].h && h < KD[i + 1].h) { a = KD[i]; b = KD[i + 1]; break; }
+    const t = (h - a.h) / (b.h - a.h || 1), s = t * t * (3 - 2 * t);
+    const r = Math.min(1, o ? (o.storm ?? 0) : this.rain), night = this.night;
+    this.zenith.copy(a.z).lerp(b.z, s); this.glow.copy(a.gl).lerp(b.gl, s); let gk = a.gk + (b.gk - a.gk) * s;
+    if (LOOK.skySat && LOOK.skySat !== 1) { this.zenith.getHSL(_hsl); this.zenith.setHSL(_hsl.h, Math.min(1, _hsl.s * (1 + (LOOK.skySat - 1) * (1 - night * .7))), _hsl.l); }
+    U.uSkyHor.value.copy(this.fogColor);
+    // a realm's storm (the Kraken's, ferry.js) pulls the zenith down into its haze; rain greys it and lowers it
+    if (o?.storm) this.zenith.lerp(this.fogColor, o.storm * .7);
+    if (r > 0) { const l = this.fogColor.r * .3 + this.fogColor.g * .55 + this.fogColor.b * .15; GREY.setRGB(l * .8, l * .84, l * .92); this.zenith.lerp(GREY, r * .75); gk *= 1 - r * .85; }
+    U.uSkyZen.value.copy(this.zenith); U.uSkyGlow.value.copy(this.glow); U.uGlowK.value = gk * vis;
+    // the sun: rises at 05:40, sets at 19:40; the moon: up from 19:20 to 06:20 (both through the south, like the light)
+    const sp = (h - 5.65) / 14.05, mp = ((h + 24 - 19.3) % 24) / 11;
+    visArc(sp, 1.02, this.sunV); visArc(mp <= 1 ? mp : -1, .66, this.moonV);
+    U.uSunV.value.copy(this.sunV); U.uMoonV.value.copy(this.moonV);
+    const se = this.sunV.y, me = this.moonV.y;
+    U.uSunC.value.copy(SUN_SET).lerp(SUN_LO, sstep(.0, .14, se)).lerp(SUN_HI, sstep(.14, .5, se));
+    U.uSunK.value = sstep(-.06, .03, se) * (1 - r * .93) * vis;
+    U.uMoonK.value = sstep(-.06, .03, me) * (.4 + .6 * night) * (1 - r * .88) * vis;
+    U.uMoonC.value.copy(MOON_C); U.uPhase.value = .14 + (((this.day - (h < 12 ? 1 : 0)) % 8 + 8) % 8 / 7) * .72; // (one step each night, from midnight on the same; never the new moon: there's always a moon to see)
+    U.uStarK.value = night * night * (1 - r) * vis;
+    // clouds: a fair-weather sky, heavier in rain and the storm; their light from the sun by day, the moon at night
+    U.uCloudK.value = Math.min(.9, .34 + Math.sin(this._t * .004 + 1) * .08 + r * .5);
+    U.uCloudV.value.copy(night > .5 ? this.moonV : this.sunV);
+    const body = U.uCloudB.value, lit = U.uCloudL.value, sh = U.uCloudS.value;
+    body.copy(this.fogColor).lerp(WHITE, .5 * (1 - night * .85));
+    lit.copy(body).lerp(night > .5 ? MOON_C : U.uSunC.value, .55 * (night > .5 ? .5 : 1)).lerp(this.glow, gk * .55); lit.lerp(WHITE, .25 * (1 - night) * (1 - gk));
+    sh.copy(this.zenith).lerp(this.fogColor, .5).multiplyScalar(.9).lerp(this.glow, gk * .2);
+    if (r > 0) { // rain clouds: the haze's own grey, heavy and dark underneath
+      const l = this.fogColor.r * .3 + this.fogColor.g * .55 + this.fogColor.b * .15;
+      GREY.setRGB(l * .78, l * .8, l * .9); body.lerp(GREY, r * .85); GREY.multiplyScalar(1.22); lit.lerp(GREY, r * .8); GREY.multiplyScalar(.5); sh.lerp(GREY, r * .85);
+    }
+    U.uSkyQ.value = GFX.tier === 'low' ? 0 : 1;
+    // the water: the sun's glitter path by day, the moon's at night, both thinning in rain; the sky's tint in the waves
+    U.uPathS.value = sstep(-.02, .06, se) * (1 - night * .9) * (1 - r * .85);
+    U.uPathM.value = sstep(-.02, .06, me) * night * (1 - r * .85) * .85;
+    U.uPathC.value.copy(U.uSunC.value).lerp(WHITE, .3);
+    U.uReflK.value = (.3 - r * .12) * (o && !o.dome ? 0 : 1);
   }
   // the ground the camera sees (its four corner rays down to the focus height, and 6 m under it for slopes and dips),
   // in the light's frame (R, U): half extents and centre into this._fit; false when a ray runs over the horizon
@@ -118,9 +182,18 @@ export class Sky {
     return true;
   }
   update(dt, focus, camera) {
-    if (!this.frozen && !this.override) this.hour = (this.hour + dt * this.speed * (this.pace ?? 1)) % 24;
-    this.apply();
+    if (!this.frozen && !this.override) { const h0 = this.hour; this.hour = (this.hour + dt * this.speed * (this.pace ?? 1)) % 24; if (this.hour < h0) this.day++; }
     this._t += dt;
+    this.apply();
+    // the dome's clock and wind, and the anchor of the light's path on the water: VAL for the high game camera, the
+    // camera's own foot as it comes down toward the horizon (a talk shot, the bow's look out), where a real one starts
+    SKY_U.uSkyT.value = this._t % 628.32; SKY_U.uWind.value.set((this._t * .012) % 256, (this._t * .005) % 256); // (kept small: the GPU's hash noise loses precision on big numbers)
+    if (camera) {
+      camera.getWorldDirection(_v3); const k = Math.min(1, Math.max(0, (-_v3.y - .25) / .35));
+      // the high game camera never sees above the horizon: no dome at all then (not even a depth-tested one)
+      if (Math.asin(Math.max(-1, Math.min(1, _v3.y))) + THREE.MathUtils.degToRad(camera.fov / 2) * 1.2 < -.15) this.dome.visible = false;
+      SKY_U.uPathA.value.set(camera.position.x + (focus.x - camera.position.x) * k, camera.position.z + (focus.z - camera.position.z) * k); SKY_U.uPathF.value = k;
+    } else { SKY_U.uPathA.value.set(focus.x, focus.z); SKY_U.uPathF.value = 1; }
     // the shadow box. Round 33 (Roy: "crisp, dense shadows round her"): fitted to what the camera actually sees of the
     // ground, in the light's own frame, instead of a fixed 72 m square: at the game's default view that is about a third
     // of the old box, so each shadow texel is about one game pixel and her shadow keeps its braids, fingers and blade.

@@ -3,6 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { CS, RES, STEP } from './chunks.js';
 import { RIVERS_LIST } from './terrain.js';
+import { SKY_PARS, withSky } from './skydome.js';
 
 const V = RES + 1;
 // metres along each river course to the start of each of its segments
@@ -25,7 +26,7 @@ void main(){
   vec4 mv = viewMatrix * wp; vFogD = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
-const FS = `
+const FS = `${SKY_PARS}
 uniform float uTime; uniform vec3 uLight; uniform vec3 uFog; uniform float uFogN; uniform float uFogF; uniform vec3 uGlint; uniform float uFar; uniform float uNight;
 varying float vDepth; varying vec3 vWp; varying vec2 vFlow; varying vec2 vRq; varying float vFogD;
 float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -101,10 +102,13 @@ void main(){
   float dslope = length(vec2(dFdx(vDepth), dFdy(vDepth))) / (length(vec2(length(dFdx(vWp.xz)), length(dFdy(vWp.xz)))) + 1e-4);
   float d0 = d; d *= clamp(.05 / max(dslope, 1e-3), 1., 5.);
   float edge = (1. - smoothstep(.02, (.2 + river * .26) + n * .22, d)) * bankGap;
-  float edge2 = step(abs(d - (.42 + river * .3) - n * .25), .07 + river * .04) * step(.42, wpx);
-  float band2 = fract(d * 2.2 - uTime * .3 + n * 1.3);
-  float roll = step(.84, band2) * (1. - smoothstep(.12, .85, d)) * step(.3, gh(cell)) * (1. - river);
-  float bub = step(.94, wpx) * (1. - smoothstep(.25, 1.1, d)) * smoothstep(.1, .3, d);
+  // round 33 (SKY): on the sea the offshore line and the rolling surf are drawn one or two pixels thin (their width taken
+  // from how fast depth changes on screen), so over a flat shelf they stay lines instead of spreading into white blotches
+  float x2 = d - (.42 + river * .3) - n * .25;
+  float edge2 = step(abs(x2), river > .5 ? .07 + river * .04 : clamp(fwidth(x2) * 1.3, .012, .07)) * step(.42, wpx);
+  float xs = d * 2.2 - uTime * .3 + n * .45, band2 = fract(xs);
+  float roll = step(1. - clamp(fwidth(xs) * 1.7, .04, .16), band2) * (1. - smoothstep(.12, .85, d)) * step(.4, vn(pw * .5 + vec2(floor(xs) * 3.7, 0.))) * (1. - river);
+  float bub = step(.965, wpx) * (1. - smoothstep(.25, 1.1, d)) * smoothstep(.1, .3, d);
   float foam = clamp(edge + edge2 * .85 + roll + streak + bub * .8, 0., 1.);
   float halo = step(d + (by - .5) * .16, .32 + river * .24 + n * .16) * (1. - foam); d = d0;
   // night: the colours drain toward a cool moonlit navy, matching the sky; the foam stays pale under the moon
@@ -113,10 +117,17 @@ void main(){
   c = mix(c, mix(vec3(.64, .91, .86), vec3(.42, .55, .7), uNight), halo * .35 * near);
   c = mix(c, mix(vec3(.95, .98, .97), vec3(.8, .88, 1.), uNight), foam * near);
   c *= uLight;
+  // round 33 (SKY): the sky in the waves: its hue by the hour (dawn gold, the noon blue, dusk rose, the night's navy)
+  // with the painted tones' own values kept, more of it at a glancing look (a low camera, toward the horizon)
+  c = skyRefl(c, vWp, step(.45, wave) * .5 + step(.64, wave) * .5, vec2(w1 - .5, w2 - .5) * .5, (1. - foam) * (.35 + .65 * smoothstep(.05, .6, d)));
+  // the glitter path toward the sun (or the moon): sheen on the crests and a thick scatter of glints
+  float ps = skyPath(vWp.xz, uSunV, uPathS), pm = skyPath(vWp.xz, uMoonV, uPathM), pth = min(1., ps + pm) * (1. - foam) * smoothstep(.02, .2, d);
+  vec3 pc = mix(uMoonC, uPathC, ps / max(ps + pm, 1e-3));
+  c = mix(c, mix(c, pc, .45), step(.62 - pth * .12, wave) * step(.25, pth) * pth);
   // glints: short dashes that flicker on the crests, warm under the sun, silver (and fewer) under the moon
   vec2 gc = floor(r * vec2(1.6, 7.)); float g = gh(gc + floor(uTime * 2. + gh(gc) * 9.));
-  float glint = step(.68, wave) * step(.86 + uNight * .05, g) * (1. - foam) * smoothstep(.2, .8, d);
-  c = mix(c, uGlint, glint * (.55 - uNight * .1));
+  float glint = step(.68 - pth * .3, wave) * step(.86 + uNight * .05 - pth * .32, g) * (1. - foam) * max(smoothstep(.2, .8, d), step(.02, d) * pth);
+  c = mix(c, mix(uGlint, pc * 1.15, pth), glint * (.55 - uNight * .1 + pth * .4));
   float a = mix(.62, .95, smoothstep(0., 2.6, d));
   a = max(a, foam * .95);
   a *= 1. - .4 * (1. - smoothstep(.15, .45, d)) * (1. - smoothstep(.03, .07, dslope)) * (1. - foam); // flat shallows: clear
@@ -128,7 +139,7 @@ void main(){
 export class Water {
   constructor(scene) {
     this.scene = scene;
-    this.uniforms = { uTime: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) }, uFog: { value: new THREE.Color('#9cc8e0') }, uFogN: { value: 60 }, uFogF: { value: 160 }, uGlint: { value: new THREE.Color('#fff8e0') }, uFar: { value: 0 }, uNight: { value: 0 } };
+    this.uniforms = withSky({ uTime: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) }, uFog: { value: new THREE.Color('#9cc8e0') }, uFogN: { value: 60 }, uFogF: { value: 160 }, uGlint: { value: new THREE.Color('#fff8e0') }, uFar: { value: 0 }, uNight: { value: 0 } });
     this.mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.uniforms, transparent: true, depthWrite: false });
     const farU = Object.assign({}, this.uniforms, { uFar: { value: 1 } });
     this.farMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: farU });
