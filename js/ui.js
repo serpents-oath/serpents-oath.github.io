@@ -1156,6 +1156,7 @@ export function createUI(root) {
     $('.slot.php', hud).setAttribute('aria-label', t(UI.potionHp));
     $('.slot.pmp', hud).setAttribute('aria-label', t(UI.potionMp));
     if (trackerList) renderTracker(trackerList, true);
+    if (objTxt) ui.objective(objTxt, true);
   };
   new MutationObserver(() => ui.relabel()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 
@@ -1217,10 +1218,11 @@ export function createUI(root) {
     b.classList.remove('hidden'); setFill('ally', f);
     if (who !== undefined) $('.who', b).textContent = label(NAMES[who]?.n ?? who);
   };
-  ui.objective = (txt) => {
-    const o = $('#objective', hud);
+  let objTxt = null; // round 33: kept, so a language switch mid-game (main.js switchLang) redraws it
+  ui.objective = (txt, quiet) => {
+    const o = $('#objective', hud); objTxt = txt;
     o.innerHTML = txt ? `<b>${tx(UI.objective)}</b>${tx(txt)}` : '';
-    o.classList.remove('new'); if (txt) { void o.offsetWidth; o.classList.add('new'); }
+    o.classList.remove('new'); if (txt && !quiet) { void o.offsetWidth; o.classList.add('new'); }
   };
 
   // ---------------- quest tracker ----------------

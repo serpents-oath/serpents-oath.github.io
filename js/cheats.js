@@ -1,6 +1,6 @@
 // Cheat codes, typed in the pause menu (Codes): 10 = V moves ten times faster, 1 = every blow of hers kills,
 // 20 = a click on the world map teleports her there, MAX = every weapon, every piece of gear and every skill, usable at
-// any level, and V at level 300 (round 22, Roy; round 30: 300, and every weapon and piece of gear Heroic), UNDEAD = nothing brings her below 1 HP (round 20), MAP = the whole world
+// any level, and V at level 300 (round 22, Roy; round 30: 300, and every weapon and piece of gear Heroic), UNDEAD = nothing brings her below 1 HP (round 20), CD = no skill or ultimate cooldowns (round 33), MAP = the whole world
 // map uncovered (round 23, Roy; once, not a switch). Letters count in either case. Re-entering a code turns it
 // off (MAX's things stay in the satchel; only the level locks come back). The active set lives in g.flags.cheats, so it
 // rides along in the save like every other flag.
@@ -16,6 +16,9 @@ export const CODES = {
   20: { id: 'tp', name: L('שיגור במפה, וכל המפה גלויה', 'Map teleport, and the whole map revealed'), on: (g) => g.map?.revealAll?.() }, // round 30 (Roy): code 20 also uncovers the whole map
   MAX: { id: 'max', name: L('רמה 300, כל הנשקים והציוד בדרגה אגדית, וכל הסקילים', 'Level 300, every weapon and piece of gear Legendary, and every skill'), on: (g) => giveAll(g) },
   UNDEAD: { id: 'undead', name: L('בלתי ניתנת להריגה', 'Unkillable') },
+  // round 33 (Roy): CD = no cooldowns. Every skill and every ultimate is ready again the moment it is cast; mana is still
+  // paid (each code does one thing: code 1 doesn't heal her, UNDEAD doesn't fill her mana), so an empty mana bar still stops her
+  CD: { id: 'nocd', name: L('בלי זמני המתנה לכישורים ולכוח העליון', 'No cooldowns on skills and ultimates') },
   // round 23 (Roy): "a code that shows me the whole map". Done at once and for good (the fog is saved), so it is not a
   // switch: it never shows as an active code and typing it again just says so again
   MAP: { id: 'map', once: true, name: L('כל המפה גלויה', 'The whole map revealed'), on: (g) => revealMap(g) },
@@ -77,6 +80,7 @@ export function cheatTick(g) {
   const p = g.player; if (!p) return;
   p.undead = cheatOn(g, 'undead');
   if (g.hero) g.hero.noLocks = cheatOn(g, 'max');
+  if (g.hero?.cds && cheatOn(g, 'nocd')) { const C = g.hero.cds; for (const k in C) if (C[k] > 0) C[k] = 0; } // code CD
   p.baseSpeed ??= p.speed;
   const k = g.cheatSpeed = cheatOn(g, 'speed') ? SPEED_K : 1;
   p.speed = p.baseSpeed * k;

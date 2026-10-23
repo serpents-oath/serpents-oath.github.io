@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Folk looks</title>
+<style>html,body{margin:0;background:#202020;overflow:hidden} canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Round 33 CHARS: every crowd look (folk.js) baked and standing in a grid, as the crowd draws them up close.
+// ?w=1600&h=900&px=2&walk=1 (mid-stride) &yaw=.5 &from=0&n=32
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as F from '../js/folk.js';
+const P = new URLSearchParams(location.search), W = +(P.get('w') || 1600), H = +(P.get('h') || 900), px = +(P.get('px') || 2);
+const c = document.getElementById('c'); c.style.width = W + 'px'; c.style.height = H + 'px';
+const R = createRenderer(c, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: false, fov: 22 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#d8cba8');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
+const from = +(P.get('from') || 0), N = Math.min(F.FOLK_N - from, +(P.get('n') || 32)), cols = Math.ceil(N / 2);
+let t = 0; for (let k = from; k < from + N; k++) F.folkReady(k);
+(function bake() {
+  t += 300; F.folkTick(t);
+  if (F.folkStats().baked < from + N && t < 300 * 80) return setTimeout(bake, 0);
+  const folk = Array.from({ length: N }, (_, i) => ({ look: from + i, ph: +(P.get('ph') || 1.2) }));
+  const g = { scene }, S = new F.FolkSet(g, folk, 0, 0, 0, 50);
+  S.begin(); const M = new THREE.Matrix4(), yaw = +(P.get('yaw') || .5);
+  folk.forEach((f, i) => { const x = (i % cols - (cols - 1) / 2) * 1.1, z = Math.floor(i / cols) * 2.6; M.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(1, 1, 1)); S.near(f, 0); S.put(f, M, !!P.get('walk'), 1); });
+  S.end(0);
+  const ctr = new THREE.Vector3(0, 1, 1.3), dist = (cols * .55 + .5) / Math.tan(Math.atan(Math.tan(THREE.MathUtils.degToRad(11)) * W / H));
+  R.camera.position.set(0, ctr.y + dist * .28, ctr.z + dist); R.camera.lookAt(ctr); R.camera.near = dist * .3; R.camera.far = dist * 3; R.camera.updateProjectionMatrix();
+  R.post.uniforms.cNear.value = R.camera.near; R.post.uniforms.cFar.value = R.camera.far;
+  R.render(scene); window.done = true;
+})();
+</script></body></html>
