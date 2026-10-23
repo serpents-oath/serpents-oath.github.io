@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Rope check</title>
+<pre id="out">...</pre>
+<script type="module">
+// Round 33 CHARS: measures V's braids (and any rig's ropes): how far each braid's tip strays from its resting line (cm),
+// standing, walking, running and at a mount's speed, the rig carried along +z at that speed. ?who=V|v12|...
+import * as THREE from '../js/three.module.min.js';
+import * as M from '../js/models.js';
+import * as C from '../js/cast.js';
+const P = new URLSearchParams(location.search), who = P.get('who') || 'V';
+const scene = new THREE.Scene();
+const rows = [];
+for (const [name, v, st] of [['stand', 0, {}], ['walk', 2.2, { moving: true, speed: 1 }], ['run', 5.4, { moving: true, run: true, speed: 1.55 }], ['ride', 14, { ride: true, rideBob: 0 }]]) {
+  const r = who === 'V' ? M.makeV() : /^v\d+$/.test(who) ? C.makeVillager(+who.slice(1)) : (C.CAST[who] || M["make" + who[0].toUpperCase() + who.slice(1)])();
+  scene.add(r.root); let z = 0, mx = 0, sum = 0, n = 0;
+  for (let f = 0; f < 360; f++) {
+    const dt = 1 / 60; z += v * dt; r.root.position.z = z; if (st.ride) st.rideBob = (f / 60 * 2.2) % 1;
+    M.animateRig(r, dt, st);
+    if (f < 180) continue;
+    const ropes = r.vbr ? r.vbr.map((B) => [B.p, B.r]) : (r.ropes || []).map((H) => [H.R.p, H.R.r]);
+    for (const [p, rest] of ropes) { if (!rest) continue; const d = p[p.length - 1].distanceTo(rest[rest.length - 1]); mx = Math.max(mx, d); sum += d; n++; }
+  }
+  scene.remove(r.root);
+  rows.push(`${name.padEnd(6)} mean ${(sum / Math.max(1, n) * 100).toFixed(2)} cm  max ${(mx * 100).toFixed(2)} cm`);
+}
+document.getElementById('out').textContent = who + '\n' + rows.join('\n'); window.done = true;
+</script>
