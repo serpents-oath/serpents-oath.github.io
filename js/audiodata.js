@@ -290,6 +290,8 @@ export const MONSTER_FAMILIES = {
   marine: { voice: 'gurgle', step: 'splash', f0: 160, idle: .2, note: 'sea beasts, tritons, the Kraken\'s brood' },
   plant: { voice: 'creak', step: 'rustle', f0: 200, idle: .15, note: 'dryads, thorn things, walking trees' },
   fire: { voice: 'roarFire', step: 'pad', f0: 130, idle: .2, note: 'chimaerae, fire hounds, salamanders' },
+  slime: { voice: 'gurgle', step: 'splash', f0: 230, idle: .15, note: 'oozes, tar and mud things, blobs, frogs' },
+  rodent: { voice: 'chitter', step: 'pad', f0: 520, idle: .25, note: 'rats, moles, marmots, hares, polecats' },
 };
 // sizeClass (monsterdb.js) -> pitch (k: multiplies f0), weight (w: the low end and loudness of voice and steps), reach (m)
 export const MONSTER_SIZES = {
@@ -299,17 +301,19 @@ export const MONSTER_SIZES = {
 // name patterns (the type id and its English name) -> family; first match wins
 const FAMILY_BY_NAME = [
   ['stone', /mimic|stone|statue|golem|automat|talos|marble|bronze_?guard|colossus|petrif|gargoyl/],
-  ['spirit', /shade|soul|wisp|ghost|spirit|ker(es)?\b|phantom|wraith|echo|eidolon|lamia|empusa|mormo/],
+  ['rodent', /rodent|\brat\b|mouse|mole\b|marmot|hare\b|rabbit|polecat|weasel/],
+  ['spirit', /shade|soul|wisp|ghost|spirit|\bker(es)?\b|phantom|wraith|echo|eidolon|lamia|empusa|mormo/],
   ['undead', /skelet|bone|zombie|lich|revenant|dead|mummy|spartoi/],
   ['giant', /cyclop|titan|giant|gigas|laestry|hecaton|antaeus|argus/],
   ['avian', /harpy|bird|stymph|griffin|gryph|siren|eagle|crow|raven|owl|vulture|bat\b|bats|pegas/],
   ['serpent', /serpent|snake|hydra|drakon|dragon|python|ladon|basilisk|viper|lizard|wyrm|echidna/],
   ['insect', /scorpion|spider|arachn|beetle|myrmek|ant\b|wasp|locust|centiped|insect/],
   ['shell', /crab|karkinos|tortoise|turtle|shell/],
+  ['slime', /slime|ooze|\btar\b|blob|jelly\b|\bmud\b|miasma|mire/],
   ['marine', /kraken|triton|sea|fish|shark|squid|octop|charyb|scylla|ketos|cetus|eel/],
   ['canine', /hound|wolf|dog|jackal|cerber|orthrus|fox|hyena|lycaon/],
   ['feline', /lion|panther|leopard|lynx|sphinx|tiger|manticore|cat\b/],
-  ['bear', /bear/],
+  ['bear', /bear|badger|wolverine/],
   ['beast', /boar|bull|minotaur|ox\b|stag|deer|goat|ram\b|horse|mare|heifer|cow|buffalo|hind/],
   ['fire', /chimaer|fire|flame|salamand|phoenix|ember|lava|magma|hellhound/],
   ['plant', /dryad|tree|thorn|vine|root|plant|treant|ent\b|meliai/],
@@ -321,14 +325,41 @@ export const sizeOf = (T) => {
   const h = T && (T.height || 1.8), r = T && (T.radius || .5), m = Math.max(h, r * 2.4);
   return m < .8 ? 'tiny' : m < 1.5 ? 'small' : m < 2.6 ? 'medium' : m < 4.2 ? 'large' : m < 7.5 ? 'huge' : 'colossal';
 };
-// the family of a species: its own tag (monsterdb.js family / audioFamily), else its name, else its body and flags
+// monsterdb.js T.kind (the species' body plan, species/kit.js) -> the audio families it may take; the first is the default,
+// the name (and the species' tags) picks among the rest: a 'beast' wolf is canine, a 'folk' with the undead tag rattles
+const PLAN_FAMILY = {
+  beast: ['beast', 'canine', 'feline', 'bear', 'rodent', 'fire'], saurian: ['serpent', 'fire'], bird: ['avian', 'fire'], bug: ['insect', 'fire'],
+  crust: ['shell', 'insect'], fish: ['marine'], worm: ['serpent', 'insect'], folk: ['humanoid', 'undead', 'spirit', 'giant'],
+  golem: ['stone'], wraith: ['spirit', 'undead', 'fire'], blob: ['slime', 'spirit', 'fire'], plant: ['plant'],
+};
+// the species from before round 33 whose ids and names say little (the newer ones carry T.kind, their body plan)
+const OLD_FAMILY = {
+  thirster: 'undead', erinys: 'avian', lampad: 'spirit', sminthRat: 'rodent', corax: 'avian', gadfly: 'insect', myrmex: 'insect', lycan: 'canine',
+  strix: 'avian', kallikantzaros: 'humanoid', aethon: 'avian', gegenes: 'giant', blemmyes: 'humanoid', boread: 'humanoid', khione: 'spirit',
+  letoFrog: 'slime', polypus: 'marine', telchine: 'marine', hippocamp: 'marine', laistrygon: 'giant', khalkotauros: 'stone', kourai: 'stone',
+  tripod: 'stone', enceladusBrood: 'fire', chimeraWhelp: 'fire', vrykolakas: 'undead', gorgonite: 'serpent', nykteris: 'avian', lotusBloom: 'plant',
+  typhonling: 'serpent', amphisbaena: 'serpent', scolopendra: 'insect', nemean: 'feline', isleDrowned: 'undead', isleSquall: 'spirit',
+  seaNettle: 'marine', isleEcholing: 'spirit', centaur: 'humanoid', centaurBrute: 'humanoid', siren: 'avian', lamia: 'spirit', empusa: 'spirit',
+};
+// the family of a species: its own audio tag, else its body plan refined by name, else its name, else its body and flags.
+// (monsterdb.js T.family is the species' environment, farm / forest / sea..., not a sound: it is only used if it names one)
 export function familyOf(type, T = {}) {
   const tag = T.audioFamily || T.family;
   if (tag && MONSTER_FAMILIES[tag]) return tag;
-  if (tag) { const a = FAMILY_ALIAS[tag]; if (a) return a; }
+  if (T.audioFamily && FAMILY_ALIAS[T.audioFamily]) return FAMILY_ALIAS[T.audioFamily];
   if (T.mimic || T.stone) return 'stone';
-  const nm = (String(type || '') + ' ' + String(T.name && (T.name.en || T.name) || '')).toLowerCase();
-  for (const [f, re] of FAMILY_BY_NAME) if (re.test(nm)) return f;
+  if (OLD_FAMILY[type]) return OLD_FAMILY[type];
+  const nm = (String(type || '') + ' ' + String(T.name && (T.name.en || T.name) || '') + ' ' + (Array.isArray(T.tags) ? T.tags.join(' ') : '')).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const byName = (FAMILY_BY_NAME.find(([, re]) => re.test(nm)) || [])[0];
+  const plan = PLAN_FAMILY[T.kind];
+  if (plan) {
+    if (byName && plan.includes(byName)) return byName;
+    if (plan.includes('giant') && (T.sizeClass === 'huge' || T.sizeClass === 'colossal')) return 'giant';
+    if (plan.includes('fire') && /lava|magma|ember|cinder|fire|flame|ash\b/.test(nm)) return 'fire';
+    return plan[0];
+  }
+  if (byName) return byName;
+  if (tag && FAMILY_ALIAS[tag]) return FAMILY_ALIAS[tag];
   if (T.flying) return T.ranged && /wisp|soul/.test(T.ranged.kind) ? 'spirit' : 'avian';
   if (T.swims) return 'marine';
   if (T.ranged && /wisp|soul|curse|spirit/.test(T.ranged.kind)) return 'spirit';
@@ -344,7 +375,7 @@ const FAMILY_ALIAS = {
   beast: 'beast', animal: 'beast', hoofed: 'beast', canid: 'canine', dog: 'canine', wolf: 'canine', cat: 'feline', big_cat: 'feline', bird: 'avian', flyer: 'avian', winged: 'avian',
   dead: 'undead', skeleton: 'undead', ghost: 'spirit', shade: 'spirit', spectral: 'spirit', soul: 'spirit', human: 'humanoid', humanoid: 'humanoid', man: 'humanoid', hybrid: 'humanoid',
   titan: 'giant', giant: 'giant', reptile: 'serpent', snake: 'serpent', dragon: 'serpent', drake: 'serpent', bug: 'insect', arachnid: 'insect', vermin: 'insect', crustacean: 'shell',
-  construct: 'stone', golem: 'stone', statue: 'stone', automaton: 'stone', sea: 'marine', aquatic: 'marine', fish: 'marine', plant: 'plant', fey: 'plant', elemental: 'fire', fire: 'fire', demon: 'fire',
+  construct: 'stone', golem: 'stone', statue: 'stone', automaton: 'stone', aquatic: 'marine', ooze: 'slime', blob: 'slime', slime: 'slime', fish: 'marine', plant: 'plant', fey: 'plant', elemental: 'fire', fire: 'fire', demon: 'fire',
 };
 // the whole profile of a species (cached by sound.js): family, size, and the numbers audio.js plays it with
 export function monsterAudio(type, T = {}) {
