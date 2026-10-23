@@ -1922,7 +1922,7 @@ export function createUI(root) {
       M.world.style.transform = `translate(${M.ox}px,${M.oy}px) scale(${M.s})`;
       M.world.style.width = M.iw + 'px'; M.world.style.height = M.ih + 'px';
       const sw = M.iw * M.s, sh = M.ih * M.s;
-      for (const e of M.els) e.style.transform = `translate(${(M.ox + e._uv[0] * sw).toFixed(1)}px,${(M.oy + e._uv[1] * sh).toFixed(1)}px)`;
+      for (const e of M.els) { e._x = M.ox + e._uv[0] * sw; e._y = M.oy + e._uv[1] * sh; e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
       view.classList.toggle('far', M.s < M.minS * 1.6);
       view.classList.toggle('near', M.s > M.minS * 4);
       if (M.nextEl) {
@@ -1937,6 +1937,7 @@ export function createUI(root) {
         }
       } else M.ptr.classList.add('hidden');
       if (M.popFor) placePop();
+      mapDeclutter(M);
     };
     const schedule = () => { if (!M.raf) M.raf = requestAnimationFrame(apply); };
     M.apply = apply; M.schedule = schedule; M.layout = layout; M.clampView = clampView;
@@ -2112,6 +2113,26 @@ export function createUI(root) {
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     $('.legend ul', M.el).innerHTML = rows.join('');
+  }
+  // round 33 (Roy: map labels hard to read): where names fall on one another, the more important one keeps its name (the
+  // next goal or a tracked quest, then cities, towns, villages, then the rest) and the other's name waits for a hover or a
+  // closer zoom. Boxes from the markers' own positions (apply) and each label's size; nothing moves.
+  const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
+  function mapDeclutter(M) {
+    const items = [];
+    for (const e of M.els) {
+      const lb = e._lb ?? (e._lb = e.querySelector(':scope > .lb') || false); if (!lb || e._x == null) continue;
+      const w = lb.offsetWidth, hh = lb.offsetHeight; if (!w) { lb.classList.remove('lbx'); continue; }
+      if (e._x < -w || e._y < -60 || e._x > M.vw + w || e._y > M.vh + 60) continue;
+      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop;
+      items.push({ lb, r: MAP_RANK(e), b: [x0, y0, x0 + w, y0 + hh] });
+    }
+    items.sort((a, b) => a.r - b.r);
+    const kept = [];
+    for (const it of items) {
+      const [a0, b0, a1, b1] = it.b, hit = kept.some((k) => a0 < k[2] + 3 && a1 + 3 > k[0] && b0 < k[3] + 1 && b1 + 1 > k[1]);
+      it.lb.classList.toggle('lbx', hit); if (!hit) kept.push(it.b);
+    }
   }
   function placePop() {
     const M = map, e = M.els.find((x) => x._m === M.popFor); if (!e) return hidePop();
@@ -2675,6 +2696,7 @@ export function createUI(root) {
     if (!e || !el.isConnected) return;
     tipFor = el; itip.innerHTML = itemTipHtml(e, all); itip.dir = document.documentElement.dir || 'ltr';
     itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
+    itip.classList.remove('wide'); if (itip.scrollHeight > innerHeight - 12 && innerWidth >= 680) itip.classList.add('wide'); // taller than the screen: two columns, nothing cut off
     placeTip(itip, el.getBoundingClientRect());
   }
   function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); }

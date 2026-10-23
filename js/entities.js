@@ -610,6 +610,7 @@ function plate(lvl, elite) {
     x.fillStyle = '#bd2b2b'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 5);
     x.fillStyle = '#e65a4a'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 1);
     x.fillStyle = '#e7ddc4'; x.fillRect(1, 3, 10, 7);
+    x.fillStyle = '#2a1d14'; x.font = 'bold 7px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(lvl), 6, 7); // (under the sharp page-text level, levelPass; shows only when that is off)
     tex.needsUpdate = true;
   };
   draw(1);

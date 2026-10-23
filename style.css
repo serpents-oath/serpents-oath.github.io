@@ -1965,3 +1965,10 @@ html[dir="rtl"] #ui:has(#touch) .hud-bottom { transform-origin: top right; }
 html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
 /* nothing under 10 px: the 9 px captions a step up */
 .eqslot .esl, .strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: 10px; }
+/* the map: a name that would fall on a more important one waits (js/ui.js mapDeclutter); a hover or focus shows it */
+.mk .lb.lbx { visibility: hidden; }
+.mk:hover .lb.lbx, .mk:focus-visible .lb.lbx { visibility: visible; }
+/* an item tooltip taller than the screen (a pair with its whole loadout, family and set): two columns instead of a cut-off tail */
+#itemtip.wide { display: block; width: min(640px, calc(100vw - 16px)); column-count: 2; column-gap: 14px; }
+#itemtip.wide > * { break-inside: avoid; margin-bottom: 6px; }
+#itemtip.wide > :first-child { column-span: all; }
