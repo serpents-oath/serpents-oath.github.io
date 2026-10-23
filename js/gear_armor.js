@@ -20,8 +20,12 @@ const front = (y, d = 0) => cuiR(y) * .74 + d; // the cuirass's front surface at
 // ---- shared shapes
 function helmShell(h, color, th = PI * .56, sz = 1.08) { const c = cap(h, .262, th, color, .27, -.02); c.scale.set(1, 1.02, sz); return c; }
 function brim(h, y, color, r = .264, sz = 1.08, w = .032) { const b = px(tcyl(h, r, r, w, color, 0, y, -.02, 16), 'band'); b.scale.z = sz; return b; }
-function noseGuard(h, color, y = .2) { px(box(h, .036, .13, .03, color, 0, y, .262), 'helm'); }
-function neckGuard(h, color, y = .14) { const n = px(box(h, .36, .18, .05, color, 0, y, -.22), 'helm'); n.rotation.x = .25; return n; }
+// round 33 (GEAR): the nasal a tapered bar with a rounded tip, the neck guard a flared plate with a scalloped edge (both
+// painted to their outlines by pxShape: bevel, trim, rivets), where they were boxes
+const NASAL = [[-.02, .066], [.02, .066], [.017, -.035], [.008, -.062], [-.008, -.062], [-.017, -.035]];
+const NAPE = [[-.17, .09], [.17, .09], [.2, -.04], [.16, -.085], [.08, -.1], [0, -.108], [-.08, -.1], [-.16, -.085], [-.2, -.04]];
+function noseGuard(h, color, y = .2) { const q = pivot(h, 0, y, .262); const m = px(flat(q, NASAL, .03, color), 'plate'); m.rotation.x = -HP; m.castShadow = true; }
+function neckGuard(h, color, y = .14) { const n = pivot(h, 0, y, -.22); n.rotation.x = .25; const m = px(flat(n, NAPE, .045, color), 'plate'); m.rotation.x = -HP; m.castShadow = true; return n; }
 // arm guards: a pauldron on each shoulder built by fn(pv, sx)
 function shoulders(b, fn) { for (const [sx, nm] of [[-1, 'armL'], [1, 'armR']]) { const pv = pivot(b(nm), sx * .015, .01, 0); pv.rotation.z = -sx * .3; fn(pv, sx); } }
 // a cloak hanging from the shoulders down the back (flaps clear of her heels: models.js fitFlaps)
