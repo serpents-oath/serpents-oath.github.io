@@ -488,7 +488,7 @@ function cameraInput(dt) {
 // its glowing plate; a story person or quest to talk to wears a small bobbing '!' (or '?') over the head; anyone else she
 // can talk to keeps the small diamond, now in the same gold, holding still
 let markers = null;
-function buildMarkers() { g.markers = markers = { goal: new GoalMark(), heads: new HeadMarks(8), dots: new TalkDots(14) }; }
+function buildMarkers() { g.markers = markers = { goal: new GoalMark(), heads: new HeadMarks(8), dots: new TalkDots(14), trades: new TalkDots(8, { onTop: true }) }; }
 // a side quest V chose to follow takes the arrow; otherwise the story keeps it
 function objectiveTarget() { return g.markTarget || null; } // round 22: quests have their own yellow arrow (quests.js)
 const whoV = new THREE.Vector3();
@@ -504,7 +504,7 @@ function updateMarkers(dt) {
   const who = show && tgt && g.markWho ? g.markWho() : null;
   const goalOn = !!tgt && !near && dist < 90 && !who;
   markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw);
-  markers.heads.begin(); markers.dots.begin();
+  markers.heads.begin(); markers.dots.begin(); markers.trades.begin();
   if (who) { who.getWorldPosition(whoV); if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, whoV.y + 2.35, whoV.z, T0, yaw); }
   const story = (it) => it.kind === 'story' || it.kind === 'quest';
   const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
@@ -514,20 +514,27 @@ function updateMarkers(dt) {
     if (story(it)) markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x);
     else markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
   }
-  // everyone else she can talk to wears the still gold diamond (the town trades wear their own badge, poi.js)
+  // everyone else she can talk to wears the still gold diamond; the town trades too (round 33, Roy), in the place of their
+  // old floating badge (poi.js sets badgeOn; the stall sign keeps the trade's icon), drawn over awnings and roofs as the
+  // badge was. The priest who keeps shop inside her temple: over the temple door.
   if (show) {
     const folk = [];
     for (const v of g.villagers.values()) {
+      if (v.tutSign || v.questSign && v.questSign !== 'wait' && !(v.badge && v.questSign === 'lock')) continue; // quests.js draws the "?" / "!" sign over this one (a trade's dim '?' floats above her diamond)
+      if (v.badge) {
+        if (!v.badgeOn) continue;
+        if (v.inside) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z);
+        else if (!v.hidden && v.rig.root.visible) markers.trades.put(g.scene, v.pos.x, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1), v.pos.z);
+        continue;
+      }
       if (v.hidden || !v.rig.root.visible) continue;
-      if (v.questSign && v.questSign !== 'wait') continue; // round 22: quests.js draws the "?" / "!" sign over this one
-      if (v.badge) continue;
       const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z);
       if (d < (SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([SHOP_ROLES.has(v.role) ? 0 : 1, d, v]);
     }
     folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const [, , v] of folk) markers.dots.put(g.scene, v.pos.x, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1), v.pos.z, .8);
   }
-  markers.heads.end(); markers.dots.end();
+  markers.heads.end(); markers.dots.end(); markers.trades.end();
   // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
   // by V one last time and flies into the minimap (guide 2), whose gold star leads from then on
   if (near && tgt && !g.flags.guide) g.flags.guide = 1;

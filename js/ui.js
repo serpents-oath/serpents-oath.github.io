@@ -259,7 +259,7 @@ const SPR = {
     '..kggk..',
     '..kkkk..',
   ],
-  // round 22 (Roy): a quest V can take (the "!" above is now one under way)
+  // a quest V can take (round 33: the "!" above is one to hand in, or a story errand)
   qmark: [
     '..kkkkkk..',
     '.kYGGGGgk.',
@@ -876,27 +876,9 @@ function parchTex(S = 64) {
 }
 
 const ART = { size: {}, url: {}, cnv: {}, tex: null };
-const QYEL = { Y: '#fffbd0', G: '#ffe14a', g: '#e0a81c' }, QDIM = { Y: '#e4ded0', G: '#aaa395', g: '#77715f', k: '#2a221a' };
-// 3x5 pixel digits for the level on a grey quest mark
-const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
-// the mark over a quest-giver's head in the world (quests.js draws it on a sprite): '?', '!' or 'lock' (a grey '?' over
-// a small dark plate with the quest's level). One pixel per texel, a 1px ink rim all round.
-const signCache = new Map();
-export function questSignArt(kind, lvl = 0) {
-  const key = kind + ':' + lvl; if (signCache.has(key)) return signCache.get(key);
-  const rows = kind === '!' ? SPR.quest : SPR.qmark, pal = { ...PAL, ...(kind === 'lock' ? QDIM : QYEL) };
-  const num = kind === 'lock' && lvl ? String(lvl) : '', nw = num.length * 4 - 1;
-  const W = Math.max(rows[0].length, num ? nw + 4 : 0) + 2, H = rows.length + (num ? 9 : 0) + 2;
-  const c = cnv(W, H), x = c.getContext('2d'), ox = Math.round((W - rows[0].length) / 2);
-  rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const col = pal[r[i]]; if (col) { x.fillStyle = col; x.fillRect(ox + i, 1 + j, 1, 1); } } });
-  if (num) {
-    const py = rows.length + 2, px = Math.round((W - nw - 4) / 2);
-    x.fillStyle = '#1c1018'; x.fillRect(px, py, nw + 4, 9); x.fillStyle = '#3d2428'; x.fillRect(px + 1, py + 1, nw + 2, 7);
-    x.fillStyle = '#efe6cf';
-    [...num].forEach((d, k) => { const m = DIG[+d]; for (let b = 0; b < 15; b++) if (m[b] === '1') x.fillRect(px + 2 + k * 4 + (b % 3), py + 2 + ((b / 3) | 0), 1, 1); });
-  }
-  signCache.set(key, c); return c;
-}
+// the quest marks share the gold of the marks in the world (round 33, marks.js): '?' a quest to take, '!' one to hand in
+// or a story errand, a dim '?' while the quest is above V's level
+const QYEL = { Y: '#fff1a0', G: '#ffd23e', g: '#d9711a' }, QDIM = { Y: '#f3eff6', G: '#a69db4', g: '#7d7390', k: '#2c2640' };
 function installArt() {
   if (ART.ready) return ART;
   // Silkscreen: crisp pixel digits/labels. Added here when the page did not load it already.
@@ -930,7 +912,7 @@ function installArt() {
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
   set('pi-home', sprite(SPR.village, { r: '#2fc0ac', R: '#0f5249', b: '#c8322f' }));
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
-  // the quest marks are yellow (round 22, Roy): '?' to take, '!' under way, a grey '?' while the quest is above V's level
+  // the quest marks (round 33): '?' to take, '!' to hand in / a story errand / the followed goal, a dim '?' above V's level
   set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
   set('pi-shield', ringSprite(12, { band: 2, fill: (dx, dy, d) => ((dx + 1.2) * (dx + 1.2) + dy * dy < 7 && !((dx - 0.3) * (dx - 0.3) + dy * dy < 4) ? '#d6dae2' : '#33404d') }));
   set('pi-emblem', sprite(SPR.emblem));
@@ -989,7 +971,7 @@ const MK_ICON = {
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', // the town trades (shops.js)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
-  tutshop: 'qmark', // round 23: a tutorial seller V still has to buy from (npc.tutSign, story.js): the yellow '?'
+  tutshop: 'quest', // a tutorial seller V still has to buy from (npc.tutSign, story.js): a story errand, so the gold '!' (round 33)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour

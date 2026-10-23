@@ -1422,10 +1422,10 @@ export class Quests {
     const t0 = g.time || 0, yaw = g.cam?.yawCur ?? Math.PI / 4, H = (this.heads ||= new HeadMarks(10));
     H.begin();
     for (const [, v, kind, at] of near) {
-      // above the head, and above a trade's round badge when she wears one (the dim mark doesn't hide the badge); a
-      // priest inside her temple: over the badge that floats at the door
+      // above the head, and a trade's dim '?' above her gold talk diamond (main.js); a priest inside her temple: over the
+      // spot at the door where her diamond floats
       const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
-      H.put(g.scene, kind, at.x, head + (v.badge?.visible ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7);
+      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'lock' ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7);
     }
     H.end();
     const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;
@@ -1578,7 +1578,9 @@ export class Quests {
     const g = this.g, out = [], seen = new Set();
     for (const id of Object.keys(this.act)) {
       const q = BY[id], tg = this.targetOf(q); if (!tg) continue;
-      const on = id === this.tracked && this.follow;
+      const on = id === this.tracked && this.follow, s = this.step(q);
+      // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('!')
+      if (!on && s?.k !== 'return' && s?.k !== 'talk') continue;
       out.push({ id: 'q_' + id, kind: 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && (this.guide !== 'giver') });
     }
     if (this.follow && this.guide === 'giver' && this.act[this.tracked]) {

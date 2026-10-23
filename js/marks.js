@@ -468,13 +468,26 @@ function talkDotGeo() {
   dotGeo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   return dotGeo;
 }
+// onTop: drawn over awnings and roofs (the trades at their stalls, as their badges were)
+let topMats = null;
+function onTopMats() {
+  if (!topMats) {
+    const fill = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, depthWrite: false, transparent: true });
+    const rim = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: outlineMat.vertexShader, fragmentShader: outlineMat.fragmentShader, depthTest: false, depthWrite: false, transparent: true });
+    topMats = { fill, rim };
+  }
+  return topMats;
+}
 export class TalkDots {
-  constructor(max = 14) { this.max = max; this.list = []; this.i = 0; }
+  constructor(max = 14, { onTop = false } = {}) { this.max = max; this.list = []; this.i = 0; this.onTop = onTop; }
   begin() { this.i = 0; }
   put(scene, x, y, z, s = 1) {
     if (this.i >= this.max) return;
     let m = this.list[this.i];
-    if (!m) { m = inked(talkDotGeo()); m.rotation.y = Math.PI / 4; this.list.push(m); }
+    if (!m) {
+      m = inked(talkDotGeo()); m.rotation.y = Math.PI / 4; this.list.push(m);
+      if (this.onTop) { const T = onTopMats(), o = m.children[0]; m.material = T.fill; o.material = T.rim; o.renderOrder = 20; m.renderOrder = 21; }
+    }
     this.i++;
     if (m.parent !== scene) scene.add(m);
     m.visible = true; m.position.set(x, y, z); m.scale.setScalar(s);

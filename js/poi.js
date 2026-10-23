@@ -2313,15 +2313,17 @@ class Townsfolk {
       animateRig(n.rig, dt, n.anim);
       npcPose(n, dt); // round 33 (NPC): work loops, stances and talk gestures over the shared animation
     }
-    // the trades' badges: within a short walk, out of cutscenes, and giving way to the gold mark of a quest
-    const tt = g.time || 0;
+    // the trades' marks: within a short walk, out of cutscenes, and giving way to the gold mark of a quest. Round 33 (Roy):
+    // the floating badge gives its place to the gold talk diamond everyone V can talk to wears (main.js, marks.js: it reads
+    // n.badgeOn, and for the priest inside the temple floats over the door where the badge was); the stall sign beside
+    // her keeps the trade's icon. The badge object stays as the anchor (position, badgeY) for the marks.
     for (const n of this.all) {
       const b = n.badge; if (!b) continue;
       const bp = n.inside ? b.position : n.pos;
-      b.visible = !g.cutscene && (n.inside || !n.questMark) && Math.abs(bp.x - P.x) + Math.abs(bp.z - P.z) < 44;
-      if (b.visible) b.position.y = n.badgeY + Math.sin(tt * 2.2 + n.f.k) * .08;
+      n.badgeOn = !g.cutscene && (n.inside || !n.questMark) && Math.abs(bp.x - P.x) + Math.abs(bp.z - P.z) < 44;
+      b.visible = false;
       const hb = n.sign?.userData.board, cp = g.cam?.pos;
-      if (hb && cp && b.visible) { hb.getWorldPosition(_sv); hb.rotation.y += wrapA(Math.atan2(cp.x - _sv.x, cp.z - _sv.z) - n.sign.rotation.y - hb.rotation.y) * Math.min(1, dt * 3); }
+      if (hb && cp && n.badgeOn) { hb.getWorldPosition(_sv); hb.rotation.y += wrapA(Math.atan2(cp.x - _sv.x, cp.z - _sv.z) - n.sign.rotation.y - hb.rotation.y) * Math.min(1, dt * 3); }
     }
   }
 }
