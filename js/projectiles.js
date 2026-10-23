@@ -5,41 +5,59 @@
 import * as THREE from './three.module.min.js';
 import { box, ball, cone } from './models.js';
 import { audio } from './audio.js';
+import { addOutline } from './render.js';
+import { pxify } from './pxfx.js';
 
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const tmp = new THREE.Vector3();
 const OPT = { noShadow: true }, GLOW = { basic: true, noShadow: true };
 
 // what each kind of shot looks like and how it travels
+// round 33 (graphics stage 9): every shot in the new palette (pxart.js PAL tones: wood and leather, steel, bone, gold),
+// built a little rounder, and finished like V's kit: fletching and a nock on the arrow, a bound socket on the spear, a
+// knuckle on the bone. A glowing shot's light steps in tones (pxfx.js) and every shot wears the ink outline the
+// characters wear (render.js addOutline), so it reads against any ground from the high camera
 export const SHOTS = {
-  arrow: { speed: 27, r: .45, life: 1.2, snd: 'proj_bow', mesh: (p) => { box(p, .05, .05, .9, '#6a4a2a', 0, 0, 0, OPT); cone(p, .07, .2, '#c8ccd4', 0, 0, .5, 4, OPT).rotation.x = Math.PI / 2; box(p, .14, .02, .16, '#e8e0c8', 0, 0, -.42, OPT); } },
-  spear: { speed: 23, r: .55, life: 1.3, snd: 'proj_throw', mesh: (p) => { box(p, .07, .07, 1.5, '#7a5a3a', 0, 0, 0, OPT); cone(p, .1, .32, '#d8dce4', 0, 0, .86, 4, OPT).rotation.x = Math.PI / 2; } },
-  bone: { speed: 21, r: .5, life: 1.3, snd: 'proj_throw', spin: 14, mesh: (p) => { box(p, .1, .1, .7, '#e8e0c8', 0, 0, 0, OPT); ball(p, .1, '#f2ead6', 0, 0, .36, 0, OPT); ball(p, .1, '#f2ead6', 0, 0, -.36, 0, OPT); } },
-  feather: { speed: 20, r: .4, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .14, .03, .55, '#b48cff', 0, 0, 0, OPT); box(p, .05, .04, .6, '#e8c860', 0, .02, 0, OPT); } },
+  arrow: { speed: 27, r: .45, life: 1.2, snd: 'proj_bow', mesh: (p) => { box(p, .05, .05, .9, '#6e4a30', 0, 0, 0, OPT); cone(p, .07, .2, '#a6a9b0', 0, 0, .5, 4, OPT).rotation.x = Math.PI / 2; box(p, .03, .03, .06, '#dcdcd8', 0, 0, .38, OPT); box(p, .16, .02, .2, '#e6e0c4', 0, 0, -.38, OPT); box(p, .02, .16, .2, '#c8323c', 0, 0, -.38, OPT); box(p, .06, .06, .05, '#33201f', 0, 0, -.46, OPT); } },
+  spear: { speed: 23, r: .55, life: 1.3, snd: 'proj_throw', mesh: (p) => { box(p, .07, .07, 1.5, '#93693e', 0, 0, 0, OPT); cone(p, .1, .32, '#dcdcd8', 0, 0, .86, 4, OPT).rotation.x = Math.PI / 2; box(p, .1, .1, .12, '#c88a30', 0, 0, .66, OPT); box(p, .09, .09, .05, '#4f3326', 0, 0, .2, OPT); box(p, .09, .09, .1, '#40444f', 0, 0, -.72, OPT); } },
+  bone: { speed: 21, r: .5, life: 1.3, snd: 'proj_throw', spin: 14, mesh: (p) => { box(p, .1, .1, .7, '#e6e0c4', 0, 0, 0, OPT); for (const z of [.36, -.36]) { ball(p, .1, '#fff9de', .05, 0, z, 0, OPT); ball(p, .1, '#c7c7c7', -.05, 0, z, 0, OPT); } } },
+  feather: { speed: 20, r: .4, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .14, .03, .55, '#94509a', 0, 0, 0, OPT); box(p, .08, .035, .4, '#b48cff', .03, .005, .05, OPT); box(p, .05, .04, .6, '#e8b84a', 0, .02, 0, OPT); } },
   sting: { speed: 19, r: .45, life: 1.2, snd: 'boss_spit', glow: '#a0e040', mesh: (p) => { ball(p, .16, '#a0e040', 0, 0, 0, 1, GLOW); ball(p, .09, '#e8ffb0', 0, 0, .1, 0, GLOW); } },
   // round 23 (Roy: the white ball "should follow you one second and then disappear; it reaches too far"): a homing shot
   // lives only for its homing second (homeFor), then melts away where it is; its shooter only looses it within that reach
   wisp: { speed: 6.5, r: .55, life: 4.5, snd: 'proj_cast', homing: 1.5, homeFor: 1, glow: '#9fe8ff', mesh: (p) => { ball(p, .22, '#9fe8ff', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffffff', 0, 0, 0, 0, GLOW); } },
-  rock: { lob: true, flight: .95, aoe: 1.5, arc: 4, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .28, '#8a7b62', 0, 0, 0, 0, OPT); } },
-  boulder: { lob: true, flight: 1.25, aoe: 2.6, arc: 7, heavy: true, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .6, '#9a8a70', 0, 0, 0, 0, OPT); ball(p, .35, '#7a6a52', .3, .25, .1, 0, OPT); } },
-  venom: { lob: true, flight: .8, aoe: 1.4, arc: 3, snd: 'boss_spit', land: 'venom_splash', glow: '#8fe05a', mesh: (p) => { ball(p, .25, '#8fe05a', 0, 0, 0, 1, GLOW); } },
+  rock: { lob: true, flight: .95, aoe: 1.5, arc: 4, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .28, '#8a7b62', 0, 0, 0, 0, OPT); ball(p, .12, '#6a5a48', .16, .12, .06, 0, OPT); } },
+  boulder: { lob: true, flight: 1.25, aoe: 2.6, arc: 7, heavy: true, snd: 'proj_throw', land: 'rock_land', mesh: (p) => { ball(p, .6, '#9a8a70', 0, 0, 0, 1, OPT); ball(p, .35, '#7a6a52', .3, .25, .1, 0, OPT); ball(p, .22, '#5d567a', -.32, -.28, .12, 0, OPT); } },
+  venom: { lob: true, flight: .8, aoe: 1.4, arc: 3, snd: 'boss_spit', land: 'venom_splash', glow: '#8fe05a', mesh: (p) => { ball(p, .25, '#8fe05a', 0, 0, 0, 1, GLOW); ball(p, .1, '#e8ffb0', .1, .12, .06, 0, GLOW); } },
   // round 22: the new kinds' shots. snare: [how much it slows her, for how long, the colour of the motes at her feet]
   web: { speed: 15, r: .6, life: 1.2, snd: 'boss_spit', snare: [.5, 2.2, '#f0f0e8'], mesh: (p) => { ball(p, .2, '#f4f2ea', 0, 0, 0, 0, OPT); for (let i = 0; i < 4; i++) box(p, .5, .02, .02, '#e8e6dc', 0, 0, 0, OPT).rotation.y = i * .8; } },
-  icicle: { speed: 22, r: .42, life: 1.2, snd: 'proj_throw', glow: '#cfefff', mesh: (p) => { cone(p, .09, .7, '#dff6ff', 0, 0, .1, 4, GLOW).rotation.x = Math.PI / 2; } },
+  icicle: { speed: 22, r: .42, life: 1.2, snd: 'proj_throw', glow: '#cfefff', mesh: (p) => { cone(p, .09, .7, '#dff6ff', 0, 0, .1, 4, GLOW).rotation.x = Math.PI / 2; cone(p, .05, .3, '#ffffff', .02, .02, .2, 4, GLOW).rotation.x = Math.PI / 2; } },
   // the Boread's snowball (frost): the same one second on her, then gone
   frost: { speed: 13, r: .55, life: 1.6, snd: 'proj_cast', homing: 1.2, homeFor: 1, glow: '#9fdcff', snare: [.45, 2, '#cfefff'], mesh: (p) => { ball(p, .22, '#bfe8ff', 0, 0, 0, 1, GLOW); for (const a of [0, 1.05, 2.1]) box(p, .5, .04, .04, '#ffffff', 0, 0, 0, GLOW).rotation.y = a; } },
   song: { speed: 11, r: 1, life: 1.6, snd: 'proj_cast', glow: '#ffb0e8', snare: [.55, 2.4, '#ffc8f0'], mesh: (p) => { for (let i = 0; i < 3; i++) { const m = cone(p, .5 - i * .1, .06, '#ffb0e8', 0, 0, -i * .25, 10, GLOW); m.rotation.x = Math.PI / 2; } } },
   spark: { speed: 25, r: .4, life: 1, snd: 'proj_cast', glow: '#ffb84a', mesh: (p) => { ball(p, .14, '#ffd27a', 0, 0, 0, 0, GLOW); box(p, .05, .05, .45, '#ff8a2a', 0, 0, -.2, GLOW); } },
   hex: { speed: 12, r: .55, life: 2.2, snd: 'proj_cast', glow: '#c9a0ff', homing: 1.2, homeFor: 1, mesh: (p) => { ball(p, .2, '#b48cff', 0, 0, 0, 1, GLOW); box(p, .3, .3, .02, '#f0e0ff', 0, 0, 0, GLOW).rotation.z = .78; } },
   riddle: { speed: 15, r: .5, life: 1.6, snd: 'proj_cast', glow: '#ffe08a', mesh: (p) => { box(p, .34, .34, .04, '#ffe08a', 0, 0, 0, GLOW).rotation.z = .78; box(p, .2, .2, .05, '#7a4a10', 0, 0, 0, GLOW).rotation.z = .78; } },
-  bronze: { speed: 24, r: .38, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .16, .03, .6, '#c99a3c', 0, 0, 0, OPT); box(p, .04, .05, .62, '#f0d080', 0, .02, 0, OPT); } },
+  bronze: { speed: 24, r: .38, life: 1.1, snd: 'proj_throw', mesh: (p) => { box(p, .16, .03, .6, '#c88a30', 0, 0, 0, OPT); box(p, .04, .05, .62, '#fff0a0', 0, .02, 0, OPT); } },
   spore: { lob: true, flight: 1, aoe: 1.6, arc: 3.5, snd: 'boss_spit', land: 'venom_splash', glow: '#f0c0ff', snare: [.5, 2.2, '#f0c0ff'], mesh: (p) => { ball(p, .26, '#e8b0f0', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffffff', .1, .1, 0, 0, GLOW); } },
-  ink: { lob: true, flight: .85, aoe: 1.7, arc: 2.8, snd: 'boss_spit', land: 'splash', snare: [.45, 2, '#3a3050'], mesh: (p) => { ball(p, .28, '#1a1424', 0, 0, 0, 1, OPT); } },
+  ink: { lob: true, flight: .85, aoe: 1.7, arc: 2.8, snd: 'boss_spit', land: 'splash', snare: [.45, 2, '#3a3050'], mesh: (p) => { ball(p, .28, '#1a1424', 0, 0, 0, 1, OPT); ball(p, .08, '#5d567a', .12, .14, .08, 0, OPT); } },
   brine: { lob: true, flight: .9, aoe: 1.5, arc: 3.4, snd: 'proj_cast', land: 'splash', glow: '#7fd8f0', mesh: (p) => { ball(p, .26, '#5ac0e8', 0, 0, 0, 1, GLOW); ball(p, .13, '#e8fbff', 0, .05, 0, 0, GLOW); } },
   ember: { lob: true, flight: .85, aoe: 1.5, arc: 3, snd: 'skill_fireball', land: 'fire_boom', glow: '#ff7a2a', mesh: (p) => { ball(p, .24, '#ff6a1a', 0, 0, 0, 1, GLOW); ball(p, .12, '#ffe08a', 0, 0, 0, 0, GLOW); } },
   tongue: { speed: 20, r: .5, life: .45, snd: 'boss_spit', snare: [.5, 1.6, '#ff9ab0'], mesh: (p) => { ball(p, .16, '#e86a8a', 0, 0, 0, 0, OPT); box(p, .08, .05, .9, '#d85a7a', 0, 0, -.45, OPT); } },
-  roots: { speed: 14, r: .6, life: 1.1, snd: 'rock_land', snare: [.55, 2.2, '#8fe05a'], mesh: (p) => { for (let i = 0; i < 3; i++) cone(p, .1, .5, '#5a3a22', (i - 1) * .15, .1, 0, 4, OPT).rotation.x = -.4; } },
+  roots: { speed: 14, r: .6, life: 1.1, snd: 'rock_land', snare: [.55, 2.2, '#8fe05a'], mesh: (p) => { for (let i = 0; i < 3; i++) cone(p, .1, .5, '#4f3326', (i - 1) * .15, .1, 0, 4, OPT).rotation.x = -.4; } },
 };
+// (round 33) a shot's look, once it is built: a glowing part's flat colour becomes the stepped light (one patched twin per
+// colour, kept), and the whole shot takes the ink outline
+const PXGLOW = new Map();
+function finishShot(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material?.isMeshBasicMaterial) return;
+    let m = PXGLOW.get(o.material);
+    if (!m) { m = pxify(o.material.clone()); PXGLOW.set(o.material, m); }
+    o.material = m;
+  });
+  return addOutline(root);
+}
 
 // how far a straight shot can carry: a homing one only as far as it flies in its homing second (it is gone after it)
 export const shotReach = (kind) => { const S = SHOTS[kind]; if (!S || S.lob) return Infinity; return S.speed * (S.homing ? (S.homeFor ?? 1) : S.life) + (S.r || 0); };
@@ -166,7 +184,7 @@ export class Projectiles {
   // fire a shot of `kind` from (x, y, z) toward point `to` ({x, z}); dmg already scaled for the shooter
   fire(kind, from, to, dmg, o = {}) {
     const g = this.g, S = SHOTS[kind]; if (!S) return;
-    const root = new THREE.Group(); S.mesh(root); root.position.copy(from); g.scene.add(root);
+    const root = new THREE.Group(); S.mesh(root); finishShot(root); root.position.copy(from); g.scene.add(root);
     const a = Math.atan2(to.x - from.x, to.z - from.z);
     const P = { kind, S, root, dmg, from: from.clone(), t: 0, realm: g.world.realm, heavy: !!(S.heavy || o.heavy), src: o.src || from.clone() };
     if (S.lob) {

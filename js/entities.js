@@ -8,6 +8,7 @@ import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } fro
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { pxRig } from './render.js';
+import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 
@@ -60,30 +61,39 @@ const ZERO3 = new THREE.Vector3(), KICKV = new THREE.Vector3();
 const KICK = { grass: ['#5a4430', '#9cc45a', '#7a5a3a'], leaves: ['#7a8a3a', '#a07a3a', '#4e3a26'], sand: ['#f0dca6', '#b89a62', '#fff0c8'],
   snow: ['#ffffff', '#eef6fb', '#dfeaf2'], ice: ['#e6f6ff', '#c8e8fa'], dirt: ['#6e5236', '#a8865a', '#4e3a26'], mud: ['#5a4630', '#6e5a3a'],
   gravel: ['#7e6e52', '#5e523e', '#c8b892'], stone: ['#a49e94', '#88827a'], cave: ['#6a6058', '#4e4640'], water: ['#e6f6ff', '#bfe6ff'], wade: ['#e6f6ff', '#bfe6ff'] };
+// round 33 (graphics stage 9): every spark, chip, ember and drop is a small cube in the effects' stepped pixel look
+// (pxfx.js): its faces in stepped tones (the side away from the eye in violet shade), its colour cooling as it ages
+// (warm light, its own colour, then the violet shade) and its fade a dithered dissolve; the low tier throws half as many
 export class Particles {
   constructor(scene) {
     this.scene = scene; this.pool = []; this.live = [];
     this.geo = new THREE.BoxGeometry(1, 1, 1);
   }
+  // returns how many it threw (fewer on the low tier), newest last in this.live
   spawn(pos, n, opts = {}) {
+    n = fxCount(n);
     for (let i = 0; i < n; i++) {
       let p = this.pool.pop();
-      if (!p) { p = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ color: '#fff', transparent: true })); this.scene.add(p); }
+      if (!p) { p = new THREE.Mesh(this.geo, pxify(new THREE.MeshBasicMaterial({ color: '#fff', transparent: true }))); this.scene.add(p); }
       if (p.parent !== this.scene) this.scene.add(p);
-      p.visible = true; p.material.color.set(opts.colors ? opts.colors[i % opts.colors.length] : opts.color || '#fff'); p.material.opacity = 1;
+      const hex = opts.colors ? opts.colors[i % opts.colors.length] : opts.color || '#fff';
+      p.visible = true; p.material.color.copy(fxRamp(hex)[3]); p.material.opacity = 1;
       const s = (opts.size || .14) * (.6 + Math.random() * .8); p.scale.setScalar(s);
       p.position.set(pos.x + (Math.random() - .5) * (opts.spread ?? .4), pos.y + (Math.random() - .5) * (opts.spread ?? .4), pos.z + (Math.random() - .5) * (opts.spread ?? .4));
       const sp = opts.speed ?? 3;
-      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp).add(opts.vel || ZERO3), life: opts.life ?? .6, max: opts.life ?? .6, g: opts.gravity ?? 6 };
+      p.userData = { v: new THREE.Vector3((Math.random() - .5) * sp, Math.random() * sp * (opts.up ?? 1), (Math.random() - .5) * sp).add(opts.vel || ZERO3), life: opts.life ?? .6, max: opts.life ?? .6, g: opts.gravity ?? 6, hex, tone: 3 };
       this.live.push(p);
     }
+    return n;
   }
   update(dt) {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const p = this.live[i], u = p.userData;
       u.life -= dt; if (u.life <= 0) { p.visible = false; this.live.splice(i, 1); this.pool.push(p); continue; }
       u.v.y -= u.g * dt; p.position.addScaledVector(u.v, dt);
-      p.material.opacity = Math.min(1, u.life / u.max * 2);
+      const k = u.life / u.max, tone = k > .7 ? 3 : k > .3 ? 2 : 1; // warm light, its colour, the violet shade
+      if (tone !== u.tone) { u.tone = tone; p.material.color.copy(fxRamp(u.hex)[tone]); }
+      p.material.opacity = Math.min(1, k * 2);
     }
   }
   clear() { for (const p of this.live) { p.visible = false; this.pool.push(p); } this.live = []; }

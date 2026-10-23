@@ -131,9 +131,12 @@ g.slashFx = (p, i = 0) => {
   if (x.snd === 'bash') return;
   const span = (p.W?.reach || 2.3) + (x.reach || 0) + (p.charged ? 1.4 : 0) + .3; // the arc runs out to the blade's tip, not a fixed 1.5 m
   const look = swingLook(p.W); // round 30: the weapon's own swing (a legendary's glows and throws motes)
-  if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span, look); return; }
-  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span, look); // fx: the sweep's side when a move sets it (models.js KEYS)
-  if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span, look);
+  // round 33 (stage 9): a pair's blow names the blade that strikes (models.js 'cross' and 'flurry' alternate right, left;
+  // the finisher and the charged strike bring both down), so the trail rides that blade (fx.js trail)
+  const hand = !p.rig?.weaponL || !M ? null : p.charged ? 'B' : M.move === 'cross' || M.move === 'flurry' ? (i % 2 ? 'L' : 'R') : 'B';
+  if ((x.arc || 0) >= Math.PI) { for (let k = 0; k < 3; k++) g.cfx?.slash(at, p.facing + k * 2.09, 1, span, look, hand); return; }
+  g.cfx?.slash(at, p.facing, p.charged || (M && p.combo === st.combos - 1) ? 2 : M?.fx ?? (M && M.h.length > 1 ? i : M ? p.combo : i) % 2, span, look, hand); // fx: the sweep's side when a move sets it (models.js KEYS)
+  if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span, look, hand);
 };
 g.impactFx = (pos, colors, heavy) => {
   g.cfx?.impact(pos, colors || ['#ffffff'], heavy);

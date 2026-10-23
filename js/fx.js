@@ -1,20 +1,12 @@
 import * as THREE from './three.module.min.js';
 import { liveV, edgeAt } from './models.js';
 import { toonRamp } from './render.js';
+import { pxify, pxTag, PX, sparkTexture, moteTexture, fxCount, fxLow } from './pxfx.js';
 
 // Sword trails and hit splashes. Short-lived meshes, pooled by kind.
-function starTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 32;
-  const x = c.getContext('2d');
-  const star = (r1, r2, col) => {
-    x.fillStyle = col; x.beginPath();
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, r = i % 2 ? r2 : r1; x.lineTo(16 + Math.cos(a) * r, 16 + Math.sin(a) * r); }
-    x.closePath(); x.fill();
-  };
-  star(15, 4, '#ffffff'); star(9, 3, '#fff3b0');
-  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
-  return t;
-}
+// round 33 (stage 9): the hit spark is a painted pixel burst (pxfx.js sparkTexture: white-hot core, gold, ember, a violet
+// ink rim) instead of a smooth white star; every band, ring and pillar here steps its tones and its fade (pxfx.js pxify)
+const starTexture = sparkTexture;
 
 // the trail's band: (round 23) as deep as the old ring's, along the line of the blade from its edge back toward the hand
 const TRAIL_MAX = 64, TRAIL_SUB = 3, _tc = new THREE.Vector3(), _tu = new THREE.Vector3(), _tb = new THREE.Vector3(), _tp = new THREE.Vector3();
@@ -22,7 +14,7 @@ const cr = (p0, p1, p2, p3, t, out) => { const t2 = t * t, t3 = t2 * t; return o
 const _lc = new THREE.Color(), lighter = (hex) => '#' + _lc.set(hex).lerp(new THREE.Color('#ffffff'), .3).getHexString(); // (round 30) a finisher's arc, brighter
 function trailDraw(e, k) {
   if (k < .45 && e.rig._edgeH?.length) { // still following the blade (the old ring's sweep)
-    for (const h of e.rig._edgeH) if (h.t > e.last) { e.last = h.t; const B = e.side === 'R' ? h.B : h.BL, A = e.side === 'R' ? h.A : h.AL; if (B) e.pts.push({ B: B.clone(), A: A.clone() }); }
+    for (const h of e.rig._edgeH) if (h.t > e.last) { e.last = h.t; const B = e.side === 'L' ? h.BL : h.B, A = e.side === 'L' ? h.AL : h.A; if (B) e.pts.push({ B: B.clone(), A: A.clone() }); }
   }
   const P = e.pts, n = P.length; if (n < 2) return;
   const fade = k < .45 ? 1 : 1 - (k - .45) / .55, s = e.scale * (.92 + k * .15);
@@ -43,9 +35,12 @@ function trailDraw(e, k) {
   }
   put(P[n - 1].B, P[n - 1].A);
   W.needsUpdate = E.needsUpdate = true; if (U) U.needsUpdate = true;
+  // (round 33) how far along the sweep each row is, 0 its tail to 1 the blade: the bands step from violet at the tail to
+  // the weapon's colour to warm light at the edge, and the tail dissolves in dithered steps (pxfx.js PX.band)
+  if (v > 1) for (const m of e.parts) { const T = m.geometry.attributes.uv; for (let i = 0; i < v; i++) { const u = i / (v - 1); T.setX(i * 2, u); T.setX(i * 2 + 1, u); } T.needsUpdate = true; }
   const L = e.look, fl = L?.flick ? .7 + Math.random() * .3 : 1, op = (e.op ?? 1) * fade;
   if (L?.flick) edge.material.color.set(L.flick[Math.floor(Math.random() * L.flick.length)]); // chaos: the edge never keeps one colour
-  for (const m of e.parts) { m.geometry.setDrawRange(0, m === aura && !U ? 0 : Math.max(0, v - 1) * 6); m.material.opacity = (m === edge ? .95 : m === aura ? .26 : L?.add ? .55 : .45) * op * (m === edge ? 1 : fl); }
+  for (const m of e.parts) { m.geometry.setDrawRange(0, m === aura && !U ? 0 : Math.max(0, v - 1) * 6); m.material.opacity = (m === edge ? .95 : m === aura ? .26 : L?.add ? .65 : .62) * op * (m === edge ? 1 : fl); }
 }
 
 export class CombatFx {
@@ -54,18 +49,19 @@ export class CombatFx {
     const arc = 2.6, start = -Math.PI / 2 - arc / 2;
     this.wide = new THREE.RingGeometry(.5, 1.5, 16, 1, start, arc);
     this.edge = new THREE.RingGeometry(1.36, 1.6, 16, 1, start, arc);
-    this.star = starTexture(); this.ringGeo = new THREE.RingGeometry(.3, .42, 16); this.sparkMat = null;
+    this.star = starTexture(); this.moteTex = moteTexture(); this.ringGeo = new THREE.RingGeometry(.3, .42, 16); this.sparkMat = null;
   }
-  slash(pos, facing, combo, span = 1.5, look = null) { // span: how far the arc must reach (the blade's tip), the ring is 1.5 m as drawn; look: weapons.js swingLook (round 30)
-    if (this.trail(pos, combo, look)) return; // round 23: on the weapon itself
+  // hand (round 33): which blade the blow is, for a pair: 'R', 'L' or 'B' (both blades at once); left out, the one moving
+  slash(pos, facing, combo, span = 1.5, look = null, hand = null) { // span: how far the arc must reach (the blade's tip), the ring is 1.5 m as drawn; look: weapons.js swingLook (round 30)
+    if (this.trail(pos, combo, look, hand)) return; // round 23: on the weapon itself
     const grp = new THREE.Group(); grp.rotation.order = 'YXZ';
     grp.position.set(pos.x, pos.y + (combo === 2 ? 1.05 : .95), pos.z); grp.rotation.y = facing; // at her own height: it used to sit at sea level, metres off the blade on any hill
     const tilt = new THREE.Group(); grp.add(tilt);
     tilt.rotation.z = combo === 2 ? Math.PI / 2 : combo === 0 ? .22 : -.22;
     tilt.scale.x = combo === 1 ? 1 : -1; // sweep follows the blade
     const mk = (geo, color, op) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      m.rotation.x = -Math.PI / 2; m.geometry.setDrawRange(0, 0); tilt.add(m); return m;
+      const m = new THREE.Mesh(geo, pxify(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false })));
+      m.rotation.x = -Math.PI / 2; m.geometry.setDrawRange(0, 0); pxTag(m); tilt.add(m); return m;
     };
     // own geometry copies so draw ranges don't interfere between swings
     const wide = mk(this.wide.clone(), look ? look.wide : combo === 2 ? '#bff8ff' : '#7ff0e2', .45);
@@ -82,31 +78,37 @@ export class CombatFx {
   // a second ring for the same swing (a spin's three, a charged strike's echo) adds nothing; no weapon, the old ring.
   // Round 30: look (weapons.js swingLook) colours it by the weapon; a legendary's glows (additive), wears an aura, throws motes
   // off the blade and, from level 100, leaves a wider echo arc a moment behind
-  trail(pos, combo, look = null) {
+  // Round 33: a pair's blow names its hand (main.js slashFx: the cross and the flurry alternate right, left; the finisher and
+  // the charged strike bring both blades down), so the band rides the blade that strikes, and both when both do. Unnamed
+  // (horseback, a skill), the blade moving fastest over the last frames, as before.
+  trail(pos, combo, look = null, hand = null) {
     let rig = null, bd = 2.5;
     for (const r of liveV()) { const q = r.root.position, d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < bd && r._edgeH?.length > 1) { bd = d; rig = r; } }
     if (!rig) return false;
     if (this.live.some((e) => e.kind === 'trail' && e.rig === rig && e.t < .06)) return true;
-    const H = rig._edgeH, now = H[H.length - 1].t;
-    let side = 'R';
-    if (rig.weaponL && H.length > 2) { const sp = (k) => { const a = H[H.length - 1][k], b = H[Math.max(0, H.length - 4)][k]; return a && b ? a.distanceToSquared(b) : 0; }; if (sp('BL') > sp('B')) side = 'L'; } // the blade that is moving (round 30: a frame from before a second blade was drawn has none)
-    const pts = H.filter((h, i) => (now - h.t <= .1 || i >= H.length - 2) && (side === 'R' || h.BL)).map((h) => side === 'R' ? { B: h.B.clone(), A: h.A.clone() } : { B: h.BL.clone(), A: h.AL.clone() });
+    const H = rig._edgeH, now = H[H.length - 1].t, two = !!rig.weaponL && H.some((h) => h.BL);
+    let sides = ['R'];
+    if (two && (hand === 'L' || hand === 'B')) sides = hand === 'B' ? ['R', 'L'] : ['L'];
+    else if (two && hand !== 'R' && H.length > 2) { const sp = (k) => { const a = H[H.length - 1][k], b = H[Math.max(0, H.length - 4)][k]; return a && b ? a.distanceToSquared(b) : 0; }; if (sp('BL') > sp('B')) sides = ['L']; } // the blade that is moving (round 30: a frame from before a second blade was drawn has none)
     const sc = (combo === 2 ? 1.15 : 1) * (look?.scale || 1), life = .2 * (look?.life || 1);
-    const one = (wc, ec, o) => {
-      const add = !!look?.add, tp = (add ? this.trailPoolAdd : this.trailPool).pop() || this.makeTrail(add), [wide, edge, aura] = tp.parts;
-      wide.material.color.set(wc); edge.material.color.set(ec); if (look?.aura) aura.material.color.set(look.aura);
-      for (const m of tp.parts) m.geometry.setDrawRange(0, 0);
-      this.scene.add(tp.grp);
-      const e = { kind: 'trail', rig, side, grp: tp.grp, parts: tp.parts, tp, pts: pts.map((p) => ({ B: p.B.clone(), A: p.A.clone() })), last: now, t: 0, life, scale: sc, look, ...o };
-      this.live.push(e); return e;
-    };
-    one(look ? (combo === 2 ? lighter(look.wide) : look.wide) : combo === 2 ? '#bff8ff' : '#7ff0e2', look?.edge || '#ffffff', { spawned: 0 });
-    if (look?.echo) one(look.echo, look.echo, { t: -.05, scale: sc * 1.22, op: .45, echo: true }); // a moment behind, wider and fainter
+    for (const side of sides) {
+      const pts = H.filter((h, i) => (now - h.t <= .1 || i >= H.length - 2) && (side === 'R' || h.BL)).map((h) => side === 'R' ? { B: h.B.clone(), A: h.A.clone() } : { B: h.BL.clone(), A: h.AL.clone() });
+      const one = (wc, ec, o) => {
+        const add = !!look?.add, tp = (add ? this.trailPoolAdd : this.trailPool).pop() || this.makeTrail(add), [wide, edge, aura] = tp.parts;
+        wide.material.color.set(wc); edge.material.color.set(ec); if (look?.aura) aura.material.color.set(look.aura);
+        for (const m of tp.parts) m.geometry.setDrawRange(0, 0);
+        this.scene.add(tp.grp);
+        const e = { kind: 'trail', rig, side, grp: tp.grp, parts: tp.parts, tp, pts: pts.map((p) => ({ B: p.B.clone(), A: p.A.clone() })), last: now, t: 0, life, scale: sc, look, ...o };
+        this.live.push(e); return e;
+      };
+      one(look ? (combo === 2 ? lighter(look.wide) : look.wide) : combo === 2 ? '#bff8ff' : '#7ff0e2', look?.edge || '#ffffff', { spawned: 0 });
+      if (look?.echo && !fxLow()) one(look.echo, look.echo, { t: -.05, scale: sc * 1.22, op: .45, echo: true }); // a moment behind, wider and fainter (not on a phone's low tier)
+    }
     return true;
   }
   // round 30: a mote thrown off a legendary blade (pooled, additive): drifts, rises (embers) or falls (feathers of light), fades
   mote(at, M) {
-    const s = this.motePool.pop() || (() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.star, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, color: '#ffffff' })); sp.renderOrder = 8; return sp; })();
+    const s = this.motePool.pop() || (() => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.moteTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, color: '#ffffff' })); sp.renderOrder = 8; return sp; })();
     s.material.color.set(M.colors[Math.floor(Math.random() * M.colors.length)]); s.material.rotation = Math.random() * Math.PI; s.position.copy(at); this.scene.add(s);
     const v = new THREE.Vector3(Math.random() - .5, Math.random() - .3, Math.random() - .5).multiplyScalar(M.spread || 1);
     this.live.push({ kind: 'mote', s, v, t: 0, life: .45 + Math.random() * .4, size: (M.size || .2) * (1.1 + Math.random() * .9), rise: M.rise || 0, jitter: M.jitter || 0 });
@@ -114,13 +116,15 @@ export class CombatFx {
   // round 24 (Roy: "stutters right after the hit"): a swing's trail used to build two fresh geometries and materials every
   // blow (GPU buffer uploads and a material set-up in the frame of the hit); they are pooled now, made once and reused
   makeTrail(add = false) { // add: additive blending (a legendary's glow)
-    const grp = new THREE.Group(), mk = (color, op, glow) => { const blending = add && glow ? THREE.AdditiveBlending : THREE.NormalBlending;
+    const grp = new THREE.Group(), mk = (color, op, glow, lift = 0) => { const blending = add && glow ? THREE.AdditiveBlending : THREE.NormalBlending;
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 6), 3).setUsage(THREE.DynamicDrawUsage));
       const idx = []; for (let i = 0; i < TRAIL_MAX - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setDrawRange(0, 0);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false, blending })); m.frustumCulled = false; grp.add(m); return m;
+      const uv = new Float32Array(TRAIL_MAX * 4); for (let i = 0; i < TRAIL_MAX; i++) uv[i * 4 + 3] = 1; // (round 33) across the band: 0 toward the hand, 1 the blade's edge
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+      const m = new THREE.Mesh(g, pxify(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide, fog: false, blending }), PX.band, 0, lift)); m.frustumCulled = false; grp.add(m); return m;
     };
-    const aura = mk('#ffffff', .2, true); aura.renderOrder = -1; // (round 30) drawn under the band
-    return { grp, add, parts: [mk('#7ff0e2', .45), mk('#ffffff', .95, true), aura] }; // a legendary's (add): the band keeps its colour on bright ground, the edge and the aura glow
+    const aura = mk('#ffffff', .2, true, -.15); aura.renderOrder = -1; // (round 30) drawn under the band
+    return { grp, add, parts: [mk('#7ff0e2', .45, false, 0), mk('#ffffff', .95, true, .3), aura] }; // a legendary's (add): the band keeps its colour on bright ground, the edge and the aura glow
   }
   // the materials of every combat effect, once, on probes the renderer compiles ahead of the first swing (main.js prewarm)
   // so the first blow of a fight never waits on a shader build
@@ -131,6 +135,10 @@ export class CombatFx {
       new M({ color: '#fff', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }), new M({ color: '#fff', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending }),
       new M({ color: '#fff', transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
       new M({ color: '#fff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), new M({ color: '#fff', map: this.star, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })]) add(new THREE.Mesh(box, m));
+    // (round 33) the stepped pixel effects (pxfx.js): the same kinds, patched
+    for (const o of [{}, { side: THREE.DoubleSide, fog: false }, { side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending }, { fog: false }, { fog: false, blending: THREE.AdditiveBlending },
+      { vertexColors: true, side: THREE.DoubleSide, fog: false }, { vertexColors: true, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending }]) add(new THREE.Mesh(box, pxify(new M({ color: '#fff', transparent: true, depthWrite: false, ...o }))));
+    add(new THREE.Mesh(box, pxify(new M({ color: '#fff' }))));
     // lit toon things that appear mid-fight (a kill's loot, weapons stuck in the ground): plain, textured and vertex-coloured
     for (const o of [{}, { map: this.star }, { vertexColors: true }]) add(new THREE.Mesh(box, new THREE.MeshToonMaterial({ color: '#fff', gradientMap: toonRamp(), ...o })));
     // the red attack warnings (projectiles.js TELE): a ground strip with a four-part vertex colour
@@ -161,9 +169,9 @@ export class CombatFx {
   // pooled (round 24): a blow used to make a sprite material and a ring geometry and material, and free them a moment later
   impact(pos, colors, heavy) {
     const sp = this.sparkPool.pop() || (() => { const m = new THREE.SpriteMaterial({ map: this.star, transparent: true, depthTest: false, fog: false, color: '#ffffff' }), s = new THREE.Sprite(m); s.renderOrder = 10; return s; })();
-    sp.material.rotation = Math.random() * Math.PI; sp.position.copy(pos); this.scene.add(sp);
-    this.live.push({ kind: 'spark', s: sp, t: 0, life: heavy ? .16 : .12, size: heavy ? 1.9 : 1.3 });
-    const ring = this.ringPool.pop() || (() => { const r = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, fog: false })); r.renderOrder = 9; return r; })();
+    sp.material.rotation = Math.floor(Math.random() * 4) * Math.PI / 2; sp.position.copy(pos); this.scene.add(sp); // (quarter turns: its pixels stay square)
+    this.live.push({ kind: 'spark', s: sp, t: 0, life: heavy ? .16 : .12, size: heavy ? 1.4 : .95 }); // (round 33: the painted burst fills its square, the old star's thin rays didn't: drawn smaller)
+    const ring = this.ringPool.pop() || (() => { const r = new THREE.Mesh(this.ringGeo, pxify(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false, fog: false }))); pxTag(r); r.renderOrder = 9; return r; })();
     ring.material.color.set(colors[1] || '#ffffff'); ring.position.copy(pos); this.scene.add(ring);
     this.live.push({ kind: 'ring', s: ring, t: 0, life: .2, size: heavy ? 3 : 2.2 });
   }
@@ -171,13 +179,13 @@ export class CombatFx {
   // and sparks rise. Built once per level (rare), freed when it ends.
   levelBurst(pos) {
     const grp = new THREE.Group(); grp.position.copy(pos);
-    const add = (m) => new THREE.MeshBasicMaterial({ color: m.c, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const mk = (geo, c) => { const m = new THREE.Mesh(geo, add({ c })); m.renderOrder = 11; grp.add(m); return m; };
+    const add = (m) => pxify(new THREE.MeshBasicMaterial({ color: m.c, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const mk = (geo, c) => { const m = new THREE.Mesh(geo, add({ c })); pxTag(m); m.renderOrder = 11; grp.add(m); return m; };
     const core = mk(new THREE.CylinderGeometry(.55, .75, 16, 18, 1, true), '#fff1b8'); core.position.y = 8;
     const halo = mk(new THREE.CylinderGeometry(1.15, 1.5, 16, 18, 1, true), '#ffc24a'); halo.position.y = 8;
     const rings = [0, 1].map((i) => { const r = mk(new THREE.RingGeometry(.85, 1, 40), i ? '#34d1bf' : '#ffe08a'); r.rotation.x = -Math.PI / 2; r.position.y = .08; return r; });
     const sparks = [];
-    for (let i = 0; i < 26; i++) { const m = new THREE.SpriteMaterial({ map: this.star, transparent: true, depthTest: false, fog: false, color: i % 3 ? '#ffe08a' : '#8ff0e0', blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.renderOrder = 12; sp.userData = { a: Math.random() * 6.28, r: .4 + Math.random() * 1.2, d: Math.random() * .5, v: 3 + Math.random() * 4 }; grp.add(sp); sparks.push(sp); }
+    for (let i = 0, N = fxCount(26); i < N; i++) { const m = new THREE.SpriteMaterial({ map: this.moteTex, transparent: true, depthTest: false, fog: false, color: i % 3 ? '#ffe08a' : '#8ff0e0', blending: THREE.AdditiveBlending, opacity: 0 }); const sp = new THREE.Sprite(m); sp.renderOrder = 12; sp.userData = { a: Math.random() * 6.28, r: .4 + Math.random() * 1.2, d: Math.random() * .5, v: 3 + Math.random() * 4 }; grp.add(sp); sparks.push(sp); }
     this.scene.add(grp);
     this.live.push({ kind: 'burst', grp, core, halo, rings, sparks, t: 0, life: 2.4 });
   }

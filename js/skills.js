@@ -17,8 +17,9 @@ import * as CASTNS from './cast.js';
 import { animateRig, mat, armIK, aimHand } from './models.js';
 import * as MODELS from './models.js';
 import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorld, chainProc, cheatDeath } from './skillbook.js';
-import { adaptAllSkills, adaptFor } from './skilltree.js';
+import { adaptAllSkills, adaptFor, dualHand } from './skilltree.js';
 import { itemInfo } from './catalog.js';
+import { pxGlow, pxTag, pxify, PX, fxCount, fxLow, sparkTexture } from './pxfx.js';
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -370,7 +371,7 @@ const CAST = {
         n++; const last = n === s.hits;
         for (const e of foes(g, p.pos.x + fx * .6, p.pos.z + fz * .6, s.reach)) if (inCone(p, e, s.reach + .6, .75)) g.hitEnemy(e, s.power * (last ? 1.5 : 1), last, p.pos, { knock: last ? 1 : .25 });
         g.skillFx.ghost(p.rig, n % 2 ? '#9fe8ff' : '#e8f0ff', .32);
-        g.skillFx.thrust(p, n % 2 ? 1 : -1);
+        g.skillFx.thrust(p, p.skillDual ? (dualHand(s, n - 1) === 'L' ? 1 : -1) : n % 2 ? 1 : -1); // (round 33: a pair's thrust leaves the hand that strikes it, right first; thrust's +1 is her left)
       }
     };
   },
@@ -438,11 +439,10 @@ function waveGeos() {
     return { sheet, face, foam };
   });
 }
-function glow(color, opacity = 1, additive = true) {
-  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
-  m.userData.own = true; m.userData.base = opacity; return m;
-}
-function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (parent) parent.add(o); return o; }
+// (round 33, stage 9: pxfx.js pxGlow, the stepped pixel look every effect shares: five tones with a violet shade and a warm
+// light, transparency in dithered steps)
+const glow = pxGlow;
+function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; pxTag(o); if (parent) parent.add(o); return o; }
 function pixTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
   const tx = new THREE.CanvasTexture(c); tx.magFilter = tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; return tx;
@@ -531,10 +531,10 @@ class Shade extends Ally {
       const src = Array.isArray(o.material) ? o.material[0] : o.material;
       let m;
       if (own && src) { m = src.clone(); m.transparent = true; m.depthWrite = false; } // its own colours, only able to fade
-      else { const c = src?.color ? src.color : tmp.set('#888888'), l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11); m = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .8), transparent: true, opacity: .8, depthWrite: false }); }
+      else { const c = src?.color ? src.color : tmp.set('#888888'), l = .35 + .65 * (c.r * .3 + c.g * .59 + c.b * .11); m = pxify(new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(.55 + l * .8), transparent: true, opacity: .8, depthWrite: false })); }
       m.userData = { ...m.userData, own: true, op: own ? (src.opacity ?? 1) * .9 : .8 }; o.material = m; mats.push(m);
     });
-    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), new THREE.MeshBasicMaterial({ color: '#2a48b0', transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const wisp = new THREE.Mesh(new THREE.IcosahedronGeometry(.5, 1), pxify(new THREE.MeshBasicMaterial({ color: '#2a48b0', transparent: true, opacity: .12, depthWrite: false, blending: THREE.AdditiveBlending })));
     wisp.material.userData = { op: .12 }; wisp.scale.set(1.1, .35, 1.1); wisp.position.y = .1; rig.root.add(wisp); mats.push(wisp.material);
     super(g, rig, x, z);
     this.shade = true; this.ghostly = true; this.hue = '#6a8cf0'; this.mats = mats; this.fadeFn = fadeFn; this.ownMats = fadeFn ? rig.mats || [] : []; this.life = s.time; this.age = 0;
@@ -871,7 +871,7 @@ export class SkillFx {
   // Axe Smash: cracks, rubble and dust at the impact point
   smash(c, radius) {
     const grp = new THREE.Group(); grp.position.copy(c);
-    const m = new THREE.MeshBasicMaterial({ color: '#2a1a10', transparent: true, depthWrite: false }); m.userData.own = true;
+    const m = pxify(new THREE.MeshBasicMaterial({ color: '#2a1a10', transparent: true, depthWrite: false }), PX.solid, 0, -.45); m.userData.own = true; // (the cracks stay dark: their tones in the shade half)
     for (let i = 0; i < 9; i++) { const a = i / 9 * PI * 2 + Math.random() * .4, l = 1 + Math.random() * radius * .5; const o = mesh(boxG(), m, grp); o.scale.set(.09, .03, l); o.position.set(Math.sin(a) * l / 2, .04, Math.cos(a) * l / 2); o.rotation.y = a; }
     this.ring(c, { r0: .4, r1: radius * .8, color: '#e8c890', life: .5, opacity: .7 });
     this.g.fx?.spawn(V3(c.x, c.y + .3, c.z), 22, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 7, life: .7, gravity: 14, size: .2, spread: .8 });
@@ -889,8 +889,8 @@ export class SkillFx {
   fireball(start, dir, s, onExplode) {
     const g = this.g, grp = new THREE.Group(); grp.position.copy(start);
     const core = mesh(ballG(), glow('#fff4c0', 1, false), grp); core.scale.setScalar(.2);
-    const mid = mesh(ballG(), glow('#ffb030', .9), grp); mid.scale.setScalar(.34);
-    const out = mesh(ballG(), glow('#ff4a1a', .5), grp); out.scale.setScalar(.52);
+    const mid = mesh(ballG(), glow('#ffb030', .9, false), grp); mid.scale.setScalar(.34); // (round 33: laid over the ground, not added: its own colours, stepped, with an ember rim)
+    const out = mesh(ballG(), glow('#ff4a1a', .5, false), grp); out.scale.setScalar(.52); mid.renderOrder = 1; core.renderOrder = 2;
     let dist = 0;
     const boom = (direct) => { this.explosion(grp.position.clone(), s.radius); onExplode(grp.position.clone(), direct); };
     return this.add(grp, s.range / s.speed + .5, (e, k, dt) => {
@@ -909,7 +909,7 @@ export class SkillFx {
   }
   explosion(pos, r) {
     const grp = new THREE.Group(); grp.position.copy(pos);
-    const a = mesh(ballG(), glow('#ffd04a', .9), grp), b = mesh(ballG(), glow('#ff5a1a', .7), grp);
+    const a = mesh(ballG(), glow('#ffd04a', .9, false), grp), b = mesh(ballG(), glow('#ff5a1a', .7, false), grp); a.renderOrder = 1; // (round 33: its own fire colours, not washed toward white; the heart over the rim)
     const gy = this.g.world?.ground ? this.g.world.ground(pos.x, pos.z) : pos.y - 1;
     this.ring(V3(pos.x, gy, pos.z), { r0: .4, r1: r * 1.1, color: '#ff8a2a', life: .45 });
     this.g.fx?.spawn(pos, 26, { colors: ['#ffd04a', '#ff7a1a', '#c8261a', '#3a2a24'], speed: 8, life: .6, gravity: 3, size: .2, spread: .6 });
@@ -923,7 +923,7 @@ export class SkillFx {
     const fx = Math.sin(facing), fz = Math.cos(facing), rx = fz, rz = -fx, gy = origin.y;
     grp.position.copy(origin); grp.rotation.y = facing;
     const curl = waveGeos(), body = new THREE.Group(); grp.add(body);
-    const mk = (G, op, add) => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }); m.userData.own = true; return mesh(G, m, body); };
+    const mk = (G, op, add) => { const m = pxify(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }), PX.flat, 0, -.2); m.userData.own = true; return mesh(G, m, body); }; // (round 33: its own painted deep-to-foam colours, the fade dithered)
     const sheet = mk(curl.sheet, .9), face = mk(curl.face, .78), foam = mk(curl.foam, .97); foam.renderOrder = 3;
     const washM = glow('#7cc8f8', .4, false), wash = mesh(geo('waveWash', () => new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2).translate(0, 0, .5)), washM, grp); wash.position.y = .05;
     const T0 = .28, T1 = 1.05, T2 = 1.45, H = 2.7, d0 = 1.6, end = s.range, half = s.cone / 2, tn = Math.tan(Math.min(1.2, half));
@@ -969,10 +969,10 @@ export class SkillFx {
     this.fogState = { x: c.x, z: c.z, r: s.radius, until, slow: s.slow, crit: s.crit };
     g.playerHidden = { x: c.x, z: c.z, r: s.radius, until };
     const grp = new THREE.Group(); grp.position.copy(c);
-    const mats = ['#4a4458', '#6a6478', '#2e2a3a', '#857e94'].map((col) => glow(col, .42, false));
+    const mats = ['#4a4458', '#6a6478', '#2e2a3a', '#857e94'].map((col) => { const m = glow(col, .42, false); m.userData.pxU.lift.value = -.3; return m; }); // (round 33: smoke keeps to its shade half, no bright hearts)
     const floor = mesh(new THREE.CircleGeometry(s.radius, 28), glow('#14101e', .45, false), grp); floor.geometry.userData.own = true; floor.rotation.x = -PI / 2; floor.position.y = .05;
     const puffs = [];
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0, N = fxCount(26); i < N; i++) {
       const a = Math.random() * PI * 2, d = Math.sqrt(Math.random()) * s.radius * .9;
       const o = mesh(ballG(), mats[i % mats.length], grp);
       puffs.push({ o, a, d, y: .3 + Math.random() * 1.5, sc: .7 + Math.random() * .9, ph: Math.random() * 6, sp: (Math.random() - .5) * .25 });
