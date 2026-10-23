@@ -197,6 +197,7 @@ export class WorldMap {
     this.onPick = onPick;
     // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
     this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
+    this.g.waypoint?.attachMap(); // round 33: V's own mark (waypoint.js): right-click / long-press on the map
   }
   refresh() { if (this.g.ui.mapOpen) this.g.ui.refreshMap?.(this.options()); }
   // ------------------------------------------------------------------ minimap
@@ -243,5 +244,6 @@ export class WorldMap {
     let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
     if (gm) near = near.filter((m) => !m.next).concat(gm);
     ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: g.cam.yawCur });
+    g.waypoint?.drawMini(ui.minimapCanvas, pos, g.cam.yawCur, 80); // round 33: V's own mark, on its spot or on the rim
   }
 }

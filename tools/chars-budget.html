@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Character budgets</title>
+<pre id="out">...</pre>
+<script type="module">
+// Character budgets (round 33 CHARS): triangles, meshes (draw calls) and distinct materials per rig. ?set=a,b (as lineup.html)
+import * as THREE from '../js/three.module.min.js';
+import * as M from '../js/models.js';
+import * as C from '../js/cast.js';
+const P = new URLSearchParams(location.search);
+const OLD = { V: M.makeV, rain: M.makeRain, philon: M.makePhilon, priestess: M.makePriestess, rider: M.makeRider, shade: M.makeShade, statue: () => M.makeStatue(), risen: () => M.makeRisen(1) };
+const make = (n) => OLD[n] ? OLD[n]() : C.CAST[n] ? C.CAST[n]() : /^v\d+$/.test(n) ? C.makeVillager(+n.slice(1)) : C['make' + n[0].toUpperCase() + n.slice(1)]();
+const names = (P.get('set') || 'V,rain,philon,priestess,rider,v1,v2,v3,v4,v5,v6,v7,v8,blacksmith,elder,charon,zeus,hades,athena').split(',');
+const rows = [];
+for (const n of names) {
+  let r; try { r = make(n); } catch (e) { rows.push(n + ' ERR ' + e.message); continue; }
+  for (let i = 0; i < 3; i++) if (r.armL) M.animateRig(r, 1 / 60, { moving: true });
+  let tris = 0, meshes = 0, oltris = 0; const mats = new Set();
+  r.root.traverse((o) => { if (!o.isMesh || !o.visible) return; const g = o.geometry, t = (g.index ? g.index.count : g.attributes.position.count) / 3;
+    if (o.userData.outline && o.material.type === 'ShaderMaterial') { oltris += t; return; } meshes++; tris += t; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m.uuid)); });
+  rows.push(`${n.padEnd(12)} tris ${String(Math.round(tris)).padStart(6)}  outline ${String(Math.round(oltris)).padStart(6)}  meshes ${String(meshes).padStart(4)}  mats ${mats.size}`);
+}
+document.getElementById('out').textContent = rows.join('\n'); window.done = true;
+</script>

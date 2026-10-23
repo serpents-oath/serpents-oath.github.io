@@ -1,11 +1,12 @@
 // The key-binding window (round 23, Roy): a keyboard drawn in the game's parchment-and-bronze language. Click a key to
 // lift its action, then click (or press) the key to put it on. Whatever that key held and is left without a key drops
-// into the tray under the keyboard, to be bound again from there. BIND in the satchel's skills tab opens it holding
+// into the tray under the keyboard, to be bound again from there. BIND in the skills window (K) opens it holding
 // that skill. "Reset to default" brings back today's keys. The table itself lives in keys.js; this file only draws.
 import { t } from './i18n.js';
 import { keys, keyLabel, ACTION, LOCKED, BROWSER } from './keys.js';
 import { audio } from './audio.js';
 import { input } from './input.js';
+import { makeDraggable } from './winmgr.js';
 
 const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* audio not started */ } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,6 +88,7 @@ export function openKeyboard(root, opts = {}) {
     </div>`;
   root.appendChild(el);
   const $ = (s) => el.querySelector(s);
+  const kbWin = makeDraggable($('.kbbook'), { id: 'keys', handle: $('.invhead'), layer: el }); kbWin.restore(); // round 33: a window like the others (winmgr.js)
   const board = $('.kbd'), hint = $('.kbhint'), chips = $('.chips'), tray = $('.kbtray');
   // what is being moved: {action, from} (a key's action, or a tray chip's with from null) or {skill} from BIND
   let pick = opts.pickSkill ? { skill: opts.pickSkill.id } : null;
@@ -199,7 +201,7 @@ export function openKeyboard(root, opts = {}) {
   function close(silent) {
     if (!el.isConnected) return;
     window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKeyUp, true);
-    el.remove(); open = null; if (!silent) sfx('ui');
+    kbWin.destroy(); el.remove(); open = null; if (!silent) sfx('ui');
     if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true });
     opts.onClose?.();
   }

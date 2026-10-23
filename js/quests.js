@@ -1270,7 +1270,7 @@ export class Quests {
     if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
     if (!gotGear) g.give(questItem(q), 1);
     if (R.skill) g.learnSkill(R.skill);
-    if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('inventory') === '—' ? 'I' : actionKey('inventory'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בתיק (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in your satchel (${ik})`), 6500); }
+    if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('skills') === '—' ? 'K' : actionKey('skills'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בחלון הכישורים (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in the skills window (${ik})`), 6500); }
     if (R.exp) g.giveExp(R.exp, g.player?.pos);
     // now and then a quest-giver adds something old they had lying about: a scroll with a hint of what is coming, or a map
     const roll = Math.random();

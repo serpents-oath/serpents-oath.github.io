@@ -10,6 +10,7 @@ import { box, cyl, tcyl, ball, cone, pivot, makeStatue, mat } from './models.js'
 import { toonRamp, outlineMat, pxTwin } from './render.js';
 import { PXART, NEU, ramp, paTex, paFolds, paHem, paHair } from './pxart.js';
 import { vegKit } from './chunks.js';
+import { FolkSet, folkIndex, folkLook, folkTick } from './folk.js'; // round 33 (CHARS): the crowd from the townsfolk's kit
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const P = PR.PAL;
@@ -676,6 +677,7 @@ function hullMat() {
 }
 const CLOTH = ['#efe6d2', '#e8dcc0', '#f3efe6', '#c8b48a', '#b8382c', '#2f6fb3', '#7a9a4a', '#d9a536', '#8a5a9a', '#c8602a', '#e0d0a8', '#6a8aa8', '#a84a3a', '#efe6d2'];
 const SKIN = [[1, .95, .92], [.93, .85, .8], [.82, .7, .62], [1.05, 1, .95], [.72, .58, .5]];
+const SKIN0 = new THREE.Color('#e8b48c'); // the crowd atlas's own skin tone (a look's skin tints it)
 export class Crowds {
   constructor(g) { this.g = g; this.towns = []; this.live = new Set(); this.acc = 0; }
   // paths: [{pts: [[x, z]...], loop, w}] polylines to walk; n: how many citizens
@@ -695,16 +697,22 @@ export class Crowds {
       M[0].setColorAt(i, f.cc); M[1].setColorAt(i, f.sk); M[2].setColorAt(i, C.setRGB(1, 1, 1));
       folk.push(f);
     }
-    T.set = { M, folk };
+    // round 33 (CHARS, folk.js): each citizen keeps one of the kit's looks (by town and place in the crowd): near the
+    // point of interest drawn in full, further out these light figures in that look's own colours
+    if (PXART) folk.forEach((f, i) => {
+      const L = folkLook(f.look = folkIndex(T.id, i)), s = new THREE.Color(L.skin), b0 = SKIN0;
+      f.cc.set(L.c1).multiplyScalar(CLOTH_NB); f.sk.setRGB(s.r / b0.r, s.g / b0.g, s.b / b0.b);
+    });
+    T.set = { M, folk, fk: PXART ? new FolkSet(g, folk, T.cx, g.world.ground(T.cx, T.cz), T.cz, T.r) : null };
     this.place(T, 0, 0);
   }
-  drop(T) { for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set = null; }
+  drop(T) { for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set.fk?.dispose(); T.set = null; }
   // everyone walks, but only those near the camera's point of interest are drawn: packed to the front of the instance
   // buffers (the carriers on their own) so a big city's crowd costs the few dozen in view, not all of it
   place(T, dt, t) {
     const g = this.g, { M, folk } = T.set, night = g.world.sky?.night > .55, Mx = this._M ||= new THREE.Matrix4(), Q = this._Q ||= new THREE.Quaternion(), V = this._V ||= new THREE.Vector3(), S = this._S ||= new THREE.Vector3(), E = this._E ||= new THREE.Euler();
     const cam = g.cam, fp = cam?.look || g.player.pos, ch = cam?.pos ? Math.max(0, cam.pos.y - fp.y) : 20, rr = 46 + ch * .9;
-    let j = 0, jc = 0;
+    let j = 0, jc = 0; const fk = T.set.fk; fk?.begin();
     folk.forEach((f) => {
       if (night && !f.night) return;
       let bob = 0;
@@ -724,11 +732,13 @@ export class Crowds {
       if (Math.abs(f.x - fp.x) > rr || Math.abs(f.z - fp.z) > rr) return;
       const y = g.world.ground(f.x, f.z) + bob;
       Mx.compose(V.set(f.x, y, f.z), Q.setFromEuler(E.set(0, f.ry, f.wait > 0 || f.idle ? 0 : Math.sin(t * 6.5 * f.sp + f.ph) * .05)), S.setScalar(f.sc));
+      if (fk && fk.near(f, Math.hypot(f.x - fp.x, f.z - fp.z))) { fk.put(f, Mx, !f.idle && f.wait <= 0, f.sp); return; } // drawn in full (folk.js)
       M[0].setMatrixAt(j, Mx); M[1].setMatrixAt(j, Mx); M[3].setMatrixAt(j, Mx); M[0].setColorAt(j, f.cc); M[1].setColorAt(j, f.sk);
       if (f.carry) M[2].setMatrixAt(jc++, Mx);
       j++;
     });
     M[0].count = M[1].count = M[3].count = j; M[2].count = jc;
+    fk?.end(t, M[0].visible);
     for (const im of M) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
   }
   update(dt) {
@@ -741,9 +751,11 @@ export class Crowds {
         if (want && !T.set) { this.build(T); this.live.add(T); } else if (!want && T.set && d > T.r + 130 || g.world.realm && T.set) { this.drop(T); this.live.delete(T); }
       }
     }
+    folkTick();
     for (const T of this.live) {
       const d = Math.hypot(p.x - T.cx, p.z - T.cz);
       for (const im of T.set.M) im.visible = d < T.r + 110;
+      T.set.fk?.visible(d < T.r + 110);
       if (d < T.r + 70) this.place(T, dt, this.t);
     }
   }
