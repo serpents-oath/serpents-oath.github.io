@@ -25,6 +25,9 @@ const say = (...a) => { if (process.env.VERBOSE) console.log('  ..', ...a); };
 // smooth enough (60 fps): an eased move of 10 m over a second peaks near .01 m/frame^2; an exponential start or a snap is
 // tenths of a metre or more in one frame
 const LIMIT = { step: .6, turn: 2.5, jerkP: .06, jerkA: .4, fov: .2, off: .38 };
+// (the prologue opens with a fly-in from the sky down to the yard, an eased glide at up to ~46 m/s with no talk on screen:
+// its smoothness is held by the jerk limits, its speed by this one)
+const LIMIT_CASE = { opening: { step: 1 } };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 // the virtual clock: one step of 1/60 s per drawn frame (performance.now is the game's clock); __fastT: bigger steps while
@@ -353,7 +356,7 @@ for (const c of CASES) {
   if (!a) { ok(`${c}: ran`, false); continue; }
   ok(`${c}: no page errors`, a.errors === 0);
   ok(`${c}: lines read`, a.n > 0, `${a.n}`);
-  for (const k of ['step', 'turn', 'jerkP', 'jerkA', 'fov']) ok(`${c}: ${k} <= ${LIMIT[k]}`, a[k] <= LIMIT[k], a[k].toFixed(3));
+  for (const k of ['step', 'turn', 'jerkP', 'jerkA', 'fov']) { const L = LIMIT_CASE[c]?.[k] ?? LIMIT[k]; ok(`${c}: ${k} <= ${L}`, a[k] <= L, a[k].toFixed(3)); }
   if (c !== 'opening') ok(`${c}: no cut`, a.cuts === 0, `${a.cuts}`); // (the opening's are the test's own teleports to the washing line)
   if (a.visN) ok(`${c}: the one talking never hidden behind a wall or roof once the shot is there`, a.hidden === 0, `${a.hidden}/${a.visN}`);
   ok(`${c}: the camera never goes through a roof or wall`, a.clipN > 0 && a.clip === 0, `${a.clip}/${a.clipN}`);
