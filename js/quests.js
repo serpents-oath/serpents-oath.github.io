@@ -1425,7 +1425,7 @@ export class Quests {
       // above the head, and a trade's dim '?' above her gold talk diamond (main.js); a priest inside her temple: over the
       // spot at the door where her diamond floats
       const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
-      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'lock' ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7);
+      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'lock' ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null); // turned the way she looks (Roy)
     }
     H.end();
     const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;

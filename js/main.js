@@ -29,7 +29,7 @@ import { Projectiles } from './projectiles.js';
 import { Weather } from './weather.js';
 import { Shops } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
-import { GoalMark, HeadMarks, TalkDots, setMarkStyle, markStyle, MARKCAM } from './marks.js';
+import { GoalMark, HeadMarks, TalkDots, MARKCAM } from './marks.js';
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
@@ -80,7 +80,6 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 window.__g = g; g.R = R; // (tests read the rendered camera)
-g.setMarkStyle = setMarkStyle; g.markStyle = markStyle; // round 33: ?marks=1|2|3 (marks.js), switchable live for the comparison shots
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -499,19 +498,23 @@ function updateMarkers(dt) {
   const tgt = show ? objectiveTarget() : null;
   const dist = tgt ? Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z) : 0;
   const near = tgt && dist < 2.2;
-  const yaw = g.cam.yawCur, T0 = g.time; MARKCAM.tilt = -g.cam.pitch * .45;
+  const yaw = g.cam.yawCur, T0 = g.time; MARKCAM.tilt = -g.cam.pitch * .45; MARKCAM.tiltGoal = -g.cam.pitch * .82;
   // g.markWho (story.js): the goal is a person to go and talk to, so the '!' rides over the head instead of the ground mark
   const who = show && tgt && g.markWho ? g.markWho() : null;
   const goalOn = !!tgt && !near && dist < 90 && !who;
   markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw);
   markers.heads.begin(); markers.dots.begin(); markers.trades.begin();
-  if (who) { who.getWorldPosition(whoV); if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, whoV.y + 2.35, whoV.z, T0, yaw); }
+  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, whoV.y + 2.35, whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10])); }
   const story = (it) => it.kind === 'story' || it.kind === 'quest';
   const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
   for (const it of close) {
     if (tgt === it.pos && goalOn) continue;
     const y = (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5);
-    if (story(it)) markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x);
+    if (story(it)) {
+      // the '!' turns the way its person looks, when the spot is a story person's own (S.interact(npc.pos, ...))
+      let face = null; for (const n of Object.values(g.npcs)) if (n.pos === it.pos && n.rig) { face = n.rig.root.rotation.y; break; }
+      markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face);
+    }
     else markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
   }
   // everyone else she can talk to wears the still gold diamond; the town trades too (round 33, Roy), in the place of their
