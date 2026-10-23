@@ -126,7 +126,7 @@ function bakeLook(k) {
   // its colours for the light figures further out (old crowd geometry: cloth tinted, skin tinted)
   const look = folkLook(k);
   // dispose of the source figure's own geometry (its materials and textures are the kit's, shared, and stay)
-  r.root.traverse((o) => { if (o.isMesh && !o.userData.outline && o.geometry && !o.geometry.parameters) o.geometry.dispose(); });
+  r.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.hd && o.geometry && !o.geometry.parameters) o.geometry.dispose(); }); // (the face's patches are shared)
   return { k, geo, piv, arm, look, tris: I.length / 3 };
 }
 
