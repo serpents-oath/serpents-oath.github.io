@@ -108,6 +108,7 @@ const OLD = {
   telchine: 'sea medium .7 3 aggressive band caster | m_bronze:.3 m_scale:.25',
   hippocamp: 'sea large 0 1 defensive herd charger | m_scale:.4 m_hide:.3',
   seaNettle: 'beach tiny 0 0 passive swarm swarm | m_slime:.3 m_venom:.15',
+  hamadryad: 'forest huge .4 2 territorial solo brute | m_resin:.65 m_fiber:.6 m_spore:.2 m_crystal:.04', // v31 (hamadryad.js)
   siren: 'beach medium .9 3 ambush pair caster | m_feather:.4 m_pearl:.03',
   cetusWhelp: 'sea huge 0 1 aggressive solo brute | m_hide:.5 m_fang:.4 raw_meat:.6',
   laistrygon: 'mountain huge .9 2 aggressive band brute | m_hide:.4 m_bone:.35',
@@ -251,6 +252,7 @@ export function decorateOld(ETYPES, BESTIARY) {
     META[id].leader.title = TITLE[cls] || TITLE.beast;
     // (the Lost Soul had stats but never a body: it gets one from the wraith plan, a pale drifting soul)
     if (!T.make && id === 'lostsoul') { const o = { s: .85, c: '#9fe8ff', d: '#5a8ab8', face: 'woman', skinC: '#e8f8ff', hair: '#cfefff', hands: 'claws', glow: '#cfefff', tatters: 9, hover: .9, lead: { crest: '#ffffff' } }; T.make = (mo) => PLANS.wraith[0](Object.assign({}, o, { leader: !!mo?.leader })); T.animate = PLANS.wraith[1]; META[id].kitModel = true; }
+    if (id === 'hamadryad') { const M = META[id]; M.levelProfile = { offset: 0, spread: [0, 0], fixed: T.level || 32 }; M.levelRange = [T.level || 32, T.level || 32]; M.sig = ['branch', '#6a8a3a']; M.spawn = false; M.biomes = ['forest', 'pine']; } // (v31: one level, her own place, never from the spawner)
     tag(T, META[id]);
   }
   for (const sp of SPECIES) if (ETYPES[sp.id]) tag(ETYPES[sp.id], META[sp.id]);

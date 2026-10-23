@@ -128,7 +128,7 @@ function roots(P, n, r, len, color, R, seg = 3) {
 // round 33 (Roy: "rounder shapes"): the big masses are finer spheres and every facet's own tone is half as strong, so a
 // crown reads as round painted masses (the toon light bands curve over them) with the leaf clusters painted on by the
 // shader (VEG_FS), instead of a mosaic of flat facets
-const blob = (r, d) => (d > 0 ? new THREE.SphereGeometry(r, r > .9 ? 12 : 10, 6) : ico(r, r > .5 ? 1 : 0));
+const blob = (r, d) => (d > 0 ? new THREE.SphereGeometry(r, r > .9 ? 12 : 10, 6) : ico(r, r > .5 && d === 0 ? 1 : 0)); // (d -1: always the plain 20-face shape; v31's flat needle pads)
 const leaf = (r, d, color, o) => part(blob(r, d), color, { shade: .38, round: true, lump: d > 0 ? .22 : .32, k: K_LEAF, ...o });
 const deg = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
 // one layered mass of foliage, as in Roy's chart: shadowed lobes peeking out under it, the body, a sunlit cap up top
@@ -257,6 +257,197 @@ function deadG(v) {
     if (i !== 2 && i % 2 === 0) { const [x2, z2] = deg(a + .7, .35); P.push(limb(e, [e[0] + x2, e[1] + .35, e[2] + z2], .025, .01, bark, 3)); }
   }
   return merge(P);
+}
+// ------------------------------------------------------------------ v31: the tall trees
+// Roy: "add more kinds of trees, tall and very tall, with lots of branches and leaves, so it is impressive". Four new
+// species, two shapes each, on their own placement pass (Chunk.tall, below) so every tree that stood before still stands:
+//   grandoak  TALL   (~13 m): an old oak, a thick knuckled trunk on buttress roots, a low tier of five long limbs that carry
+//                   the wide skirt of the crown, a second tier and a high dome; some of them are the Hamadryad Oak (hamadryad.js)
+//   blackpine TALL   (~15 m): a black pine, a straight bare bole with snapped stubs and whorls of flat needle pads
+//   titan     VERY TALL (~24 m): a landmark giant, the sacred oak (v0) or the old plane (v1): three leaders out of a
+//                   massive trunk, tiers of limbs, dozens of layered leaf masses and roots that crawl over the ground
+//   titanfir  VERY TALL (~27 m): a giant fir of the mountain woods, fourteen drooping tiers over a stout trunk
+// Every part keeps its height on the standing tree (attribute aY) so the swaying (tallMaterial) bends the tree as a whole,
+// and the parts of the oak's lower limbs carry a tag ({arm, seg}) so the Hamadryad's rig can take them apart (tallRig).
+const ONE3 = new THREE.Vector3(1, 1, 1);
+// the frames of one limb: segment j runs along its own +z from the origin of M[j]; yaw turns it round the trunk, el lifts it
+function armMats(base, yaw, el, lens, bends) {
+  const M = [new THREE.Matrix4().compose(new THREE.Vector3(base[0], base[1], base[2]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-el, yaw, 0, 'YXZ')), ONE3)];
+  for (let j = 1; j < lens.length; j++) M.push(M[j - 1].clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(0, 0, lens[j - 1]), new THREE.Quaternion().setFromEuler(new THREE.Euler(-bends[j - 1], 0, 0)), ONE3)));
+  return M;
+}
+const atM = (M, x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M).toArray();
+// the parts pushed by f() into P are tagged (the rig takes the tagged ones apart)
+function tagged(P, tag, f) { const n = P.length; f(); for (let i = n; i < P.length; i++) P[i].userData.tag = tag; }
+// merge with each vertex's height on the standing tree (aY): the sway bends by it
+function mergeY(parts) {
+  const g = merge(parts), p = g.attributes.position.array, y = new Float32Array(p.length / 3);
+  let o = 0; for (const q of parts) { const a = q.attributes.aY ? q.attributes.aY.array : null, pp = q.attributes.position.array; for (let i = 0; i < pp.length / 3; i++) y[o + i] = a ? a[i] : pp[i * 3 + 1]; o += pp.length / 3; }
+  g.setAttribute('aY', new THREE.BufferAttribute(y, 1)); return g;
+}
+const GRANDC = [['#1c361d', '#2e5328', '#456f33', '#679341'], ['#1f3b1e', '#355d2c', '#4c7a37', '#6f9c45'], ['#1b3420', '#2c5030', '#426c3a', '#649046'], ['#22401f', '#3a6230', '#517f39', '#76a148']];
+// one long limb of a big broadleaf: three segments that curl up into the crown, side twigs with small tufts, a big layered
+// mass at the end of the last two segments (the skirt of the crown)
+function bigLimb(P, A, i, bark, band, R, leafK = 1) {
+  const M = armMats(A.base, A.yaw, A.el, A.lens, A.bends), rr = A.r;
+  for (let j = 0; j < 3; j++) tagged(P, { arm: i, seg: j }, () => {
+    const L = A.lens[j], r0 = rr[j], r1 = rr[j + 1];
+    P.push(limb(atM(M[j], 0, 0, 0), atM(M[j], 0, 0, L + (j < 2 ? r1 * .6 : 0)), r0, r1, bark, j ? 5 : 6));
+    if (j < 2) P.push(part(ico(r1 * 1.25, 0), bark, { ...vxyz(atM(M[j], 0, 0, L)), lump: .45, shade: .6, k: K_BARK })); // the knuckle at the bend
+    // a side twig either way, each with a tuft
+    for (const sd of j === 0 ? [1] : [-1, 1]) {
+      const a = atM(M[j], 0, 0, L * .55), b = atM(M[j], sd * (.9 + R() * .4), .55 + R() * .4, L * .55 + .5);
+      P.push(limb(a, b, r1 * .55, r1 * .25, bark, 3));
+      if (leafK && j) P.push(leaf((.55 + R() * .2) * leafK, -1, A.C[j % 3 === 1 ? 1 : 2], { ...vxyz(b), sy: .7, band }));
+    }
+    if (leafK && j >= 1) { // the masses: one at the end of the middle segment, a big one (with a lobe) at the tip
+      const tip = atM(M[j], (R() - .5) * .3, .35, L + (j === 2 ? .3 : 0));
+      clump(P, tip[0], tip[1], tip[2], (j === 2 ? 1.55 : 1.15) * leafK + R() * .15, A.C, band, R, { fleck: j === 2, d: j === 2 ? 1 : 0 });
+      if (j === 2) { const lb = atM(M[j], (R() - .5) * 1.6, -.25, L - .9); P.push(leaf(.95 * leafK, 0, A.C[1], { ...vxyz(lb), sy: .75, band })); }
+    }
+  });
+  return M;
+}
+const vxyz = (a) => ({ x: a[0], y: a[1], z: a[2] });
+// the grand oak: returns its parts and the frames of its five lower limbs (A: the limb plans)
+function grandoakParts(v, leafK = 1) {
+  const R = T.mulberry(611 + v * 37), P = [], bark = v ? '#56412e' : '#4c3a2a', bark2 = v ? '#3f3022' : '#3a2c20', H = v ? 13.4 : 12.6, band = [5.0, H, .45];
+  const tp = v ? [[0, 0, 0], [-.16, 2.3, .1], [.12, 4.5, -.08], [-.08, 6.9, .12], [.06, 9.2, -.04]] : [[0, 0, 0], [.18, 2.4, .06], [-.12, 4.6, .14], [.1, 7.0, -.05], [-.05, 9.4, .08]];
+  trunk(P, tp, [.95, .74, .6, .44, .27], bark, 10, 1.1);
+  // buttress roots: thick flares that run out over the ground, a second smaller ring between them
+  for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28 + R() * .5, L = 1.7 + R() * 1.2; P.push(limb([Math.cos(a) * .35, 1.4, Math.sin(a) * .35], [Math.cos(a) * L, -.08, Math.sin(a) * L], .52, .13, i % 2 ? bark2 : bark, 4)); }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28 + .6 + R() * .4, L = 1.1 + R() * .6; P.push(limb([Math.cos(a) * .5, .55, Math.sin(a) * .5], [Math.cos(a) * L, -.05, Math.sin(a) * L], .26, .08, bark2, 3)); }
+  // burls and an old wound on the bole
+  for (let i = 0; i < 4; i++) { const a = i * 1.9 + R(), y = 1.6 + i * 1.5 + R() * .5, rr = .62 - i * .06; P.push(part(ico(.24 + R() * .12, 0), i % 2 ? bark2 : bark, { x: Math.cos(a) * rr, y, z: Math.sin(a) * rr, lump: .55, shade: .6, k: K_BARK, sy: 1.3 })); }
+  P.push(part(new THREE.SphereGeometry(.3, 7, 5), '#20160f', { x: -.5, y: 1.25, z: -.52, sx: .5, sy: 1.1, sz: .6, k: K_BARK })); // a dark hollow low on the shaded side
+  // the lower tier: five long limbs carrying the skirt of the crown (the Hamadryad's lashes)
+  const arms = [];
+  for (let i = 0; i < 5; i++) {
+    const yaw = i / 5 * 6.283 + v * .45 + (R() - .5) * .45, y = 4.1 + (i % 3) * .5 + R() * .3, el = .4 + R() * .12;
+    const A = { base: [Math.sin(yaw) * .42, y, Math.cos(yaw) * .42], yaw, el, lens: [2.6 + R() * .3, 2.4 + R() * .3, 2.1 + R() * .3], bends: [.24 + R() * .08, .3 + R() * .08], r: [.36, .26, .17, .08], C: GRANDC[i % 4] };
+    bigLimb(P, A, i, bark, band, R, leafK); arms.push(A);
+  }
+  // the upper tier: four limbs forking out of the trunk's top into the high masses
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.57 + .8 + v * .3 + R() * .3, [x, z] = deg(a, 2.6 + R() * .5), b = [x, 10.2 + R() * .6, z], f0 = [x * .45, 8.2, z * .45];
+    P.push(limb([tp[3][0], 7.0, tp[3][2]], f0, .32, .2, bark, 6)); P.push(limb(f0, b, .2, .09, bark, 5));
+    P.push(limb(f0, [x * .7 + z * .25, 9.6, z * .7 - x * .25], .12, .05, bark, 3));
+    if (leafK) { clump(P, b[0], b[1] + .4, b[2], (1.5 + R() * .2) * leafK, GRANDC[(i + 1) % 4], band, R, { fleck: i % 2 === 0 }); P.push(leaf(1.0 * leafK, 0, GRANDC[i % 4][1], { x: x * .62 + z * .3, y: 9.4, z: z * .62 - x * .3, sy: .75, band })); }
+  }
+  // the dome: three high masses round the leader's tip and a crown on top
+  if (leafK) {
+    for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + v, 1.4); clump(P, x, 11.4 + R() * .4, z, 1.45 + R() * .15, GRANDC[i % 4], band, R, { fleck: i !== 1 }); }
+    clump(P, .1, H - 1.1, -.05, 1.35, GRANDC[3], band, R);
+    // shade masses deep in the crown, so it never shows the sky through its middle
+    for (let i = 0; i < 4; i++) { const [x, z] = deg(i * 1.57 + .3, 1.7); P.push(leaf(1.25, 1, GRANDC[i % 4][0], { x, y: 7.9 + R() * .5, z, sy: .7, band })); }
+  }
+  return { P, arms, H, face: { y: 2.9, r: .7 } };
+}
+function grandoakG(v) { return mergeY(grandoakParts(v).P); }
+// the Hamadryad's body: the same tree in pieces (hamadryad.js): the body (all that is not a lower limb), each limb's three
+// segments in their own frames, and the leafless, greyed tree it leaves when it dies
+const RIGS = {};
+export function tallRig(v = 0) {
+  if (RIGS[v]) return RIGS[v];
+  const { P, arms, H, face } = grandoakParts(v), body = [], seg = arms.map(() => [[], [], []]);
+  for (const q of P) { const t = q.userData.tag; if (t) seg[t.arm][t.seg].push(q); else body.push(q); }
+  const out = { v, H, face, body: mergeY(body), arms: arms.map((A, i) => {
+    const M = armMats(A.base, A.yaw, A.el, A.lens, A.bends);
+    // each segment in its own frame, bark and leaves apart (awake, the Hamadryad's lower limbs shed their leaves: bare whips)
+    const own = (ps, j) => (ps.length ? mergeY(ps).applyMatrix4(M[j].clone().invert()) : null), isLeaf = (q) => q.attributes.aK?.array[0] === K_LEAF;
+    return { base: A.base, yaw: A.yaw, el: A.el, lens: A.lens, bends: A.bends, segs: seg[i].map((ps, j) => own(ps.filter((q) => !isLeaf(q)), j)), leaves: seg[i].map((ps, j) => own(ps.filter(isLeaf), j)) };
+  }) };
+  // the dead tree: no leaves but a few brown tatters, the bark gone grey
+  const D = grandoakParts(v, 0).P, grey = new THREE.Color('#6a625a');
+  for (const q of D) { const c = q.attributes.color.array; for (let i = 0; i < c.length; i += 3) { const l = (c[i] * .3 + c[i + 1] * .59 + c[i + 2] * .11); c[i] = l * .55 + grey.r * .5; c[i + 1] = l * .55 + grey.g * .5; c[i + 2] = l * .55 + grey.b * .5; } }
+  const R = T.mulberry(77 + v);
+  for (const A of arms) { const M = armMats(A.base, A.yaw, A.el, A.lens, A.bends), b = atM(M[2], 0, .1, A.lens[2]); D.push(leaf(.45 + R() * .2, 0, R() < .5 ? '#6e5530' : '#7d6438', { ...vxyz(b), sy: .6 })); }
+  out.dead = mergeY(D);
+  return (RIGS[v] = out);
+}
+
+// the black pine: a straight bare bole with snapped stubs, then whorls of near-flat limbs carrying dark needle pads
+const BPC = [['#14281e', '#1d3a2a', '#274a34', '#3a6248'], ['#162c20', '#21402e', '#2c5038', '#41694c']];
+function blackpineG(v) {
+  const R = T.mulberry(733 + v * 19), P = [], bark = '#5a4636', bark2 = '#3e3026', H = v ? 15.6 : 14.4, band = [6.5, H, .3];
+  trunk(P, [[0, 0, 0], [.06, H * .35, -.04], [-.05, H * .7, .05], [.02, H - .6, 0]], [.55, .42, .28, .12], bark, 8);
+  roots(P, 5, .26, 1.3, bark2, R, 4);
+  for (let i = 0; i < 6; i++) { const a = i * 2.4 + R(), y = 2.2 + i * .7, [x, z] = deg(a, .7); P.push(limb([x * .3, y, z * .3], [x, y + .25, z], .07, .03, bark2, 3)); } // snapped stubs low on the bole
+  const n = v ? 7 : 6;
+  for (let w = 0; w < n; w++) {
+    const t = w / (n - 1), y = 6.4 + t * (H - 7.6), rr = 3.3 - t * 2.1 + (w === 0 ? .4 : 0), k = 3 + (w < n - 2 ? 1 : 0), C = BPC[w % 2];
+    for (let i = 0; i < k; i++) {
+      const a = i / k * 6.283 + w * 1.1 + R() * .5, L = rr * (.75 + R() * .3), [x, z] = deg(a, L), end = [x, y + .35 + t * .3, z];
+      P.push(limb([0, y - .2, 0], end, .14 - t * .07, .04, bark, 4));
+      // a flat pad of needles at the end, a second one half way, a pale sunlit top
+      P.push(leaf(1.05 - t * .35, 0, C[1], { x: end[0], y: end[1] + .1, z: end[2], sx: 1.35, sy: .42, sz: 1.35, ry: a, band }));
+      P.push(leaf(.6 - t * .15, -1, C[2], { x: end[0] * .97, y: end[1] + .38, z: end[2] * .97, sx: 1.2, sy: .4, sz: 1.2, band }));
+      if (L > 1.6) P.push(leaf(.7 - t * .2, -1, C[0], { x: x * .55, y: y + .05, z: z * .55, sx: 1.3, sy: .45, sz: 1.3, band }));
+    }
+  }
+  P.push(leaf(.9, 0, BPC[0][1], { y: H - .3, sx: 1.4, sy: .5, sz: 1.4, band })); P.push(leaf(.5, 0, BPC[1][3], { y: H + .05, sx: 1.2, sy: .45, sz: 1.2, band }));
+  return mergeY(P);
+}
+
+// the titans: very tall landmark trees. v0 the sacred oak (gnarled, spreading, deep greens), v1 the old plane (pale mottled
+// bark, a taller, rounder crown)
+const PLANEC = [['#22451f', '#36662c', '#4f8338', '#86b555'], ['#20421e', '#33602a', '#4a7d35', '#7cab4e'], ['#244820', '#3a6a2f', '#548a3c', '#8ebc5a']];
+function titanG(v) {
+  const R = T.mulberry(811 + v * 53), P = [], bark = v ? '#857a66' : '#4a3828', bark2 = v ? '#a89e86' : '#36291d', CC = v ? PLANEC : GRANDC, H = v ? 25.5 : 23.5, band = [9, H, .45];
+  // the bole: wide and short-forked; the plane's goes higher before it splits
+  const fy = v ? 10.5 : 8.5;
+  trunk(P, [[0, 0, 0], [.25, fy * .35, -.1], [-.2, fy * .7, .15], [.05, fy, 0]], [1.75, 1.35, 1.1, .92], bark, 12, 1.08);
+  // roots that crawl out over the ground, some of them looping back down
+  for (let i = 0; i < 10; i++) {
+    const a = i / 10 * 6.28 + R() * .4, L = 3.2 + R() * 2.4, m = [Math.cos(a) * L * .55, .55 + R() * .3, Math.sin(a) * L * .55];
+    P.push(limb([Math.cos(a) * .7, 2.4, Math.sin(a) * .7], m, .85, .42, i % 2 ? bark2 : bark, 5));
+    P.push(limb(m, [Math.cos(a + .15) * L, -.12, Math.sin(a + .15) * L], .42, .14, bark, 4));
+  }
+  if (v) for (let i = 0; i < 9; i++) P.push(part(ico(.35 + R() * .25, 0), bark2, { x: Math.cos(i * 2.3) * 1.25, y: 1 + i * 1.0, z: Math.sin(i * 2.3) * 1.25, sx: .55, sz: .55, sy: 1.5, k: K_BARK })); // the plane's pale patches
+  else for (let i = 0; i < 6; i++) { const a = i * 2.2 + R(); P.push(part(ico(.5 + R() * .25, 0), bark2, { x: Math.cos(a) * 1.25, y: 1.5 + i * 1.2, z: Math.sin(a) * 1.25, lump: .55, shade: .6, k: K_BARK, sy: 1.3 })); } // the oak's burls
+  P.push(part(new THREE.SphereGeometry(.7, 8, 6), '#1c130d', { x: .95, y: 2.2, z: -1.05, sx: .55, sy: 1.25, sz: .6, k: K_BARK })); // a hollow you could stand in
+  // three leaders out of the fork, each with three tiers of limbs, every limb ending in a big layered mass with a lobe or two
+  const lead = [];
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094 + R() * .4 + v, [x, z] = deg(a, v ? 2.4 : 3.4), top = [x, H - 4.5 - R() * 2, z], mid = [x * .45, fy + (top[1] - fy) * .45, z * .45];
+    trunk(P, [[0, fy - .3, 0], mid, top], [.85, .62, .3], bark, 9, 1.08); lead.push(top);
+    for (let k = 0; k < 3; k++) { // tiers up the leader
+      const t = k / 2, o = [mid[0] + (top[0] - mid[0]) * t * .8, mid[1] + (top[1] - mid[1]) * t * .8 - 1.2, mid[2] + (top[2] - mid[2]) * t * .8];
+      for (let s = 0; s < 3 - (k === 2 ? 1 : 0); s++) {
+        const b = a + (s - 1) * (1.0 - t * .3) + (R() - .5) * .4, L = (v ? 4.6 : 6.4) - t * 2.0 + R() * .8, e = [o[0] + Math.cos(b) * L, o[1] + 1.6 + R() * 1.2 - (v ? 0 : (1 - t) * .8), o[2] + Math.sin(b) * L];
+        const kn = [o[0] + Math.cos(b) * L * .5, o[1] + .9, o[2] + Math.sin(b) * L * .5];
+        P.push(limb(o, kn, .38 - t * .12, .24 - t * .08, bark, 6)); P.push(limb(kn, e, .24 - t * .08, .1, bark, 5));
+        P.push(limb(kn, [kn[0] - Math.sin(b) * 1.2, kn[1] + 1, kn[2] + Math.cos(b) * 1.2], .12, .05, bark, 3)); // a side branch
+        const C = CC[(i + k + s) % CC.length];
+        clump(P, e[0], e[1] + .5, e[2], 2.0 - t * .3 + R() * .3, C, band, R, { fleck: s !== 1 });
+        P.push(leaf(1.35 - t * .2, -1, C[1], { x: kn[0] - Math.sin(b) * 1.3, y: kn[1] + 1.3, z: kn[2] + Math.cos(b) * 1.3, sy: .72, band }));
+        if (k < 2) P.push(leaf(1.2, -1, C[0], { x: (o[0] + e[0]) / 2, y: (o[1] + e[1]) / 2 - .5, z: (o[2] + e[2]) / 2, sy: .6, band })); // a hanging shadowed lobe
+      }
+    }
+    clump(P, top[0], top[1] + 1.4, top[2], 2.2, CC[i % CC.length], band, R);
+  }
+  // the crown's heart and its top: big shadowed masses inside, a sunlit dome over the leaders
+  for (let i = 0; i < 5; i++) { const [x, z] = deg(i * 1.257 + .4, 3.6); P.push(leaf(2.2, 1, CC[i % CC.length][0], { x, y: fy + 4.5 + R() * 2, z, sy: .72, band })); }
+  clump(P, 0, H - 2.2, 0, 2.5, CC[0], band, R);
+  for (let i = 0; i < 3; i++) { const [x, z] = deg(i * 2.1 + .9, 2.6); clump(P, x, H - 3.8 + R(), z, 2.0, CC[(i + 1) % CC.length], band, R, { fleck: false }); }
+  return mergeY(P);
+}
+// the giant fir of the mountain woods
+const TFIRC = ['#152f24', '#183428', '#1c3a2e', '#1f402f', '#214234', '#244638', '#264a3a', '#294e3d', '#2c5240', '#2f5643', '#325a46', '#355e49', '#38624c', '#3c664f', '#406a52'];
+function titanfirG(v) {
+  const R = T.mulberry(911 + v * 29), P = [], H = v ? 28 : 26;
+  trunk(P, [[0, 0, 0], [.08, 6, -.05], [-.04, 12, .04], [0, H - 2, 0]], [1.1, .8, .55, .15], '#4a3a2c', 9);
+  roots(P, 7, .5, 2.4, '#3e3024', R, 4);
+  const n = v ? 15 : 14, band = [3, H];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), y = 3.2 + t * (H - 4.6), r = (5.2 - t * 4.4) * (v ? .92 : 1) * (1 + Math.sin(i * 2.7) * .06), h = 2.4 - t * 1.1;
+    const g = new THREE.ConeGeometry(r, h, 10, 2, true), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) if (Math.abs(p.getY(k) + h / 2) < 1e-4) { const a = Math.atan2(p.getZ(k), p.getX(k)), j = 1 + Math.sin(a * 5 + i) * .14; p.setX(k, p.getX(k) * j); p.setZ(k, p.getZ(k) * j); p.setY(k, p.getY(k) - .35); }
+    P.push(part(g, TFIRC[i], { y: y + h / 2, ry: i * .7 + R(), lump: .18, seed: i * 5 + v, shade: S, band, k: K_LEAF }));
+    if (i < n - 3 && i % 2 === 0) for (let s = 0; s < 3; s++) { const a = s * 2.1 + i, [x, z] = deg(a, r * .8); P.push(leaf(.55 + (1 - t) * .4, 0, TFIRC[Math.min(14, i + 2)], { x, y: y + .1, z, sx: 1.4, sy: .5, sz: 1.4, band })); } // drooping tips
+  }
+  P.push(part(coneG(.2, 1.4, 6), '#4c7a5c', { y: H - .2, k: K_LEAF }));
+  return mergeY(P);
 }
 // a feathered frond: a flat strip along the points `pts` (each [x, y, z, halfWidth]) across the horizontal `side`
 // direction, its two edges zig-zagging (leaflets) and drooping a little either side of the midrib; faces turned up
@@ -508,6 +699,7 @@ function vegGeometry() {
     dragon: dragonG(0), agave: agaveG(0), agave2: agaveG(1), pricklypear: pricklypearG(0), pricklypear2: pricklypearG(1), oleander: oleanderG(0), oleander2: oleanderG(1),
     flowerbed: flowerbedG(0), flowerbed2: flowerbedG(1), drybrush: brushG(false), frostshrub: brushG(true), succulent: succulentG(), snowbirch: birchG(0), snowbirch2: birchG(1), snowbush: snowbushG(),
     crag: cragG(), outcrop: outcropG(),
+    grandoak: grandoakG(0), grandoak2: grandoakG(1), blackpine: blackpineG(0), blackpine2: blackpineG(1), titan: titanG(0), titan2: titanG(1), titanfir: titanfirG(0), titanfir2: titanfirG(1), // v31
     bush: (() => { const R = T.mulberry(17), P = [], C = ['#203c20', '#335a2c', '#4a7636', '#7aa64e'], band = [0, 1.0]; clump(P, 0, .45, 0, .52, C, band, R, { d: 0 }); P.push(leaf(.4, 0, C[1], { x: .45, y: .3, z: .12, sy: .75, band })); P.push(leaf(.32, 0, C[0], { x: -.35, y: .24, z: -.2, sy: .75, ry: 1.3, band })); return merge(P); })(),
     // maquis of the scrub: grey-olive mounds, a dusty sunlit top
     shrub: (() => { const R = T.mulberry(19), P = [], C = ['#3e4628', '#5a6338', '#737c48', '#959c62'], band = [0, .8]; clump(P, 0, .32, 0, .42, C, band, R, { d: 0, sy: .7 }); P.push(leaf(.32, 0, C[1], { x: .35, y: .22, z: .15, sy: .7, band })); P.push(leaf(.3, 0, C[0], { x: -.3, y: .2, z: -.1, sy: .7, band })); return merge(P); })(),
@@ -532,7 +724,8 @@ function vegGeometry() {
 }
 // collider radius for each kind (0 = walk through)
 const SOLID = { cypress: .4, cypresses: .75, olive: .45, stonepine: .4, oak: .6, pine: .45, dead: .3, fruit: .45, boulder: 1.3, stump: .3, palm: .3, plane: .6, fir: .45, snowfir: .45,
-  willow: .5, thin: .18, acacia: .3, dragon: .5, agave: .4, pricklypear: .45, snowbirch: .25, rock: .42, crag: 1.45, outcrop: 2.0, ledge: .75, searock: .85 };
+  willow: .5, thin: .18, acacia: .3, dragon: .5, agave: .4, pricklypear: .45, snowbirch: .25, rock: .42, crag: 1.45, outcrop: 2.0, ledge: .75, searock: .85,
+  grandoak: .85, blackpine: .5, titan: 1.75, titanfir: 1.05 }; // v31: the tall trees' trunks
 // what grows where: [kind, chance per 4x4 cell]. (These tables drive the original placement stream: leave them be, add
 // new growth to EXTRA below, which runs on its own stream in the cells these leave empty.)
 const FLORA = {
@@ -568,6 +761,12 @@ const EXTRA = {
   [T.B.OLIVE]: [['fruit', .004], ['flowerbed', .003]],
   [T.B.HEROES]: [['drybrush', .02]], [T.B.DARK]: [['drybrush', .025]], [T.B.VOLCANIC]: [['drybrush', .01]],
 };
+// v31: the tall trees (Chunk.tall): chance per 16 m cell (times the grove noise, but for the lone meadow oaks), the room each
+// needs round it, how far the small growth gives way to its trunk, its size range
+const TALL_KIND = { grandoak: { room: 4, clear: 2.6, s: [.85, 1.18] }, blackpine: { room: 3, clear: 1.8, s: [.85, 1.15] }, titan: { room: 7, clear: 4.6, s: [.88, 1.12] }, titanfir: { room: 5.5, clear: 3.2, s: [.88, 1.12] } };
+const TALL_P = { [T.B.FOREST]: [['titan', .04], ['grandoak', .17]], [T.B.PINE]: [['titanfir', .035], ['blackpine', .2], ['grandoak', .02]], [T.B.MEADOW]: [['titan', .004], ['grandoak', .018]],
+  [T.B.GARDEN]: [['titan', .02], ['grandoak', .06]], [T.B.ROCK]: [['blackpine', .03]], [T.B.MARSH]: [['grandoak', .012]], [T.B.OLIVE]: [['grandoak', .006]] };
+const SETTLE_KINDS = new Set(['city', 'town', 'village', 'home']);
 // a species swapped for its local cousin by a hash of the spot (the placement stream is untouched)
 function swapKind(kind, b, x, z, h, e) {
   const q = T.hash2(x * .23 + 7, z * .29 - 3);
@@ -671,6 +870,64 @@ function natMaterial() {
   if (natMat) return natMat;
   natMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); natMat.onBeforeCompile = vegShader(false); natMat.customProgramCacheKey = () => 'veg-still' + (GFX.tier === 'low' ? 'L' : ''); vegLow(natMat);
   return natMat;
+}
+
+// v31: the tall trees' material. The same surfaces as the other trees (VEG_FS), and the same wind, but the bend is gentler
+// up high (a 25 m tree must not whip about like a sapling: the old curve, hh² x .006, would throw its top 3 m), and it
+// bends by each vertex's height on the standing tree (aY), so the Hamadryad's limbs (in their own frames: TALL_RIG, with
+// uTree the tree's frame) sway exactly as the same tree standing in the wood does.
+// A 15-25 m crown between the camera and V would hide her: where the line from the camera to her passes through a tall
+// tree, its parts are cut away in a round window on screen (uSee: her chest; w = 1 while the follow camera is on her).
+export const tallU = { uSee: { value: new THREE.Vector4(0, -999, 0, 0) } };
+const TALL_VS = `#include <begin_vertex>
+#if defined(USE_INSTANCING) || defined(TALL_RIG)
+{
+#ifdef TALL_RIG
+  mat4 TM = uTree;
+#else
+  mat4 TM = modelMatrix * instanceMatrix;
+#endif
+  float hh = max(0., aY - 1.2); float ph = TM[3][0] * .31 + TM[3][2] * .23;
+  float w = sin(uTime * 1.1 + ph) * .7 + sin(uTime * 2.3 + ph * 1.7) * .3, wk = clamp(uWind.z / .3, .45, 2.4);
+  vec3 wl = vec3(uWind.x, 0., uWind.y) * mat3(TM) / max(.01, dot(TM[0].xyz, TM[0].xyz));
+  vec3 dd = vec3(0.);
+  dd.xz = (vec2(w, w * .6) * wk + wl.xz * uWind.w * 1.2) * hh * min(hh, 5.) * .0045 + sin(uTime * 3.1 + dot(vec3(position.x, aY, position.z), vec3(2.1, 1.3, 1.7))) * .025 * min(hh, 1.) * (.6 + .4 * wk);
+#ifdef TALL_RIG
+  transformed += inverse(mat3(modelMatrix)) * (mat3(TM) * dd);
+#else
+  transformed += dd;
+#endif
+}
+#endif`;
+const TALL_SEE = `
+#ifndef TALL_DEPTH
+if (uSee.w > .5) {
+  vec3 Cc = cameraPosition, Dd = uSee.xyz - Cc, Ff = vWq - Cc; float Ld = length(Dd), Lf = length(Ff);
+  // a round window on screen (a cone round the line to her chest) through whatever is nearer than she is, and nothing at all
+  // of a giant's crown within 11 m of the lens (the camera can be up inside a titan's crown)
+  if (vWq.y > uSee.y - 1. && (Lf < 11. || (Lf < Ld - .8 && dot(Ff, Dd) > .9937 * Lf * Ld))) discard;
+}
+#endif`;
+const tallShader = (rig, depth) => (sh) => {
+  sh.uniforms.uTime = vegU.uTime; sh.uniforms.uWind = vegU.uWind; sh.uniforms.uSee = tallU.uSee;
+  if (rig) sh.uniforms.uTree = rig;
+  const head = `uniform float uTime; uniform vec4 uWind;${rig ? ' uniform mat4 uTree;' : ''}\nattribute float aY;`;
+  if (depth) { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <begin_vertex>', TALL_VS); return; }
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${head}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn; varying vec3 vWq;`)
+    .replace('#include <begin_vertex>', TALL_VS + '\n' + VEG_VS.replace('#ifdef USE_INSTANCING', '#if defined(USE_INSTANCING) && !defined(TALL_RIG)'));
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSee;\n' + VEG_FS_HEAD).replace('#include <color_fragment>', TALL_SEE + '\n#include <color_fragment>\n' + VEG_FS);
+};
+let tallMat = null;
+export function tallMaterial(rig = null) {
+  if (!rig && tallMat) return tallMat;
+  const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), shadowSide: THREE.DoubleSide });
+  m.defines = { TALL: 1, ...(rig ? { TALL_RIG: 1 } : {}) }; m.onBeforeCompile = tallShader(rig, false);
+  m.customProgramCacheKey = () => 'veg-tall' + (rig ? 'R' : '') + (GFX.tier === 'low' ? 'L' : ''); vegLow(m);
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.defines = { TALL_DEPTH: 1, ...(rig ? { TALL_RIG: 1 } : {}) }; d.onBeforeCompile = tallShader(rig, true);
+  d.customProgramCacheKey = () => 'veg-tall-d' + (rig ? 'R' : '');
+  m.userData.depth = d; m.pxv = true; // (pxv: a rig's pixel-shading pass, render.js pxRig, leaves it as the wood's trees are)
+  if (!rig) { tallMat = m; onGfx(() => vegLow(tallMat)); } else { const off = onGfx(() => vegLow(m)); m.userData.off = off; }
+  return m;
 }
 
 let terrainMat = null, vegMat = null, idxBuf = null;
@@ -1060,30 +1317,72 @@ class Chunk {
         }
       }
     }
+    this.tall(mgr, lists); // v31
     this.decorate(mgr, (kind, x, z, ...r) => { if (T.fieldAt(x, z) || T.townGroundAt(x, z) >= .3) return false; add0(kind, x, z, ...r); return true; });
     const R2 = T.mulberry(this.ci * 3571 + this.cj * 6131 + 5);
     // each species grows in two shapes, picked by position (the placement streams stay as they were)
     for (const k of Object.keys(lists)) if (veg[k + '2']) { const b = []; lists[k] = lists[k].filter((e) => T.hash2(e[0] * .37, e[2] * .53) < .5 || !b.push(e)); if (b.length) lists[k + '2'] = b; if (!lists[k].length) delete lists[k]; }
+    const R5 = T.mulberry(this.ci * 9001 + this.cj * 4271 + 3); // (v31: the tall trees' own jitter, so the others' stays as it was)
+    this.oaks = [];
     for (const [kind, arr] of Object.entries(lists)) {
-      const base = kind.replace(/2$/, ''), tree = TREES.has(base), sway = SWAY.has(base);
-      const im = new THREE.InstancedMesh(veg[kind], sway ? treeMaterial() : natMaterial(), arr.length);
+      const base = kind.replace(/2$/, ''), tall = !!TALL_KIND[base], tree = TREES.has(base) || tall, sway = SWAY.has(base) || tall, Rk = tall ? R5 : R;
+      const mat = tall ? tallMaterial() : sway ? treeMaterial() : natMaterial();
+      const im = new THREE.InstancedMesh(veg[kind], mat, arr.length);
       im.userData.kind = kind;
-      if (sway) im.customDepthMaterial = treeMaterial().userData.depth;
+      if (sway) im.customDepthMaterial = mat.userData.depth;
       arr.forEach(([x, y, z, s, rot, color], i) => {
-        tmpQ.setFromEuler(tmpE.set(kind === 'boulder' || kind === 'rock' || kind === 'ledge' ? (R() - .5) * .3 : 0, rot, 0));
+        tmpQ.setFromEuler(tmpE.set(kind === 'boulder' || kind === 'rock' || kind === 'ledge' ? (Rk() - .5) * .3 : 0, rot, 0));
         // trees: a little wider or taller each, so no two in a grove match
-        const w = sway ? .88 + R() * .24 : 1, hh = base === 'cypress' || base === 'cypresses' ? .85 + R() * .4 : sway ? .9 + R() * .22 : 1;
+        const w = sway ? .88 + Rk() * .24 : 1, hh = base === 'cypress' || base === 'cypresses' ? .85 + Rk() * .4 : sway ? .9 + Rk() * .22 : 1;
         tmpM.compose(tmpP.set(x, y - (kind === 'boulder' ? .25 * s : kind === 'ledge' ? .1 * s : .02), z), tmpQ, tmpS.set(s * w, s * hh, s * w));
         im.setMatrixAt(i, tmpM);
-        if (color) tmpC.set(color); else if (tree) tmpC.set(LEAF_TINTS[Math.floor(R2() * LEAF_TINTS.length)]); else tmpC.setRGB(1, 1, 1);
-        if (kind !== 'flower') tmpC.multiplyScalar(.86 + R() * .24);
+        if (color) tmpC.set(color); else if (tree) tmpC.set(LEAF_TINTS[Math.floor((tall ? R5 : R2)() * LEAF_TINTS.length)]); else tmpC.setRGB(1, 1, 1);
+        if (kind !== 'flower') tmpC.multiplyScalar(.86 + Rk() * .24);
         if (kind === 'tuft') desat(tmpC, GRASS_DESAT);
         im.setColorAt(i, tmpC);
+        // the grand oaks, for the Hamadryad (hamadryad.js): where each stands, in which mesh, its frame and tint
+        if (base === 'grandoak') this.oaks.push({ im, i, x, z, y: tmpP.y, s, rot, w, hh, v: kind === base ? 0 : 1, color: tmpC.clone(), ch: this });
       });
       im.castShadow = casts(kind);
       im.receiveShadow = true;
       im.computeBoundingSphere();
       this.group.add(im);
+    }
+  }
+  // v31: the tall trees, on a placement pass of their own (one cell of 16 m holds at most one, three draws per cell always,
+  // so the rest of the wild is untouched). Old-growth groves come and go with a slow noise; a giant needs firm, dry, open
+  // ground round it (no road, paving, town ground, field, reserved site or water within its reach, no cliff under it), and
+  // the small trees and stones its trunk would stand in give way to it (and their colliders with them)
+  tall(mgr, lists) {
+    const R = T.mulberry(this.ci * 6007 + this.cj * 7121 + 77), CELL = 16, n = CS / CELL, put = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = this.x0 + (i + .2 + R() * .6) * CELL, z = this.z0 + (j + .2 + R() * .6) * CELL, roll = R(), sz = R();
+      const vi = Math.min(RES, Math.round((x - this.x0) / STEP)), vj = Math.min(RES, Math.round((z - this.z0) / STEP)), k = vj * V + vi, b = this.Bm[k], h = this.ground(x, z);
+      const P = TALL_P[b]; if (!P || this.W[k] > -999) continue;
+      const grove = .45 + 1.1 * smooth(-.05, .3, T.perlin(x / 420 + 13, z / 420 - 7));
+      let kind = null, acc = 0;
+      for (const [kd, p] of P) { acc += p * (kd === 'grandoak' && b === T.B.MEADOW ? 1 : grove); if (roll < acc) { kind = kd; break; } }
+      if (!kind || (kind === 'blackpine' && h > 100)) continue;
+      const S = TALL_KIND[kind], rad = S.room;
+      if (T.roadAt(x, z) < rad + 6 || T.paveAt(x, z) > -4 || put.some((q) => Math.hypot(q[0] - x, q[1] - z) < (q[2] + rad) * .8)) continue;
+      let ok = !mgr.reserved(x, z) && !T.fieldAt(x, z) && T.townGroundAt(x, z) <= 0, lo = h, hi = h;
+      for (let a = 0; a < 8 && ok; a++) {
+        const px = x + Math.sin(a * .785) * rad, pz = z + Math.cos(a * .785) * rad, ph = T.heightAt(px, pz), wl = T.waterAt(px, pz, ph, T.lastCoast);
+        if (wl !== null && ph < wl + .3) ok = false;
+        else if (mgr.reserved(px, pz) || T.townGroundAt(px, pz) > 0 || T.fieldAt(px, pz) || T.paveAt(px, pz) > -2) ok = false;
+        lo = Math.min(lo, ph); hi = Math.max(hi, ph);
+      }
+      if (!ok || hi - lo > rad * .55) continue;
+      for (const p of Object.values(T.PLACES)) if (p.x != null && SETTLE_KINDS.has(p.kind) && Math.hypot(x - p.x, z - p.z) < (p.r || 60) + 30 + rad) { ok = false; break; }
+      if (!ok) continue;
+      const s = S.s[0] + sz * (S.s[1] - S.s[0]);
+      put.push([x, z, rad]);
+      (lists[kind] ||= []).push([x, Math.min(h, lo + .4) - .1, z, s, roll * 977 % 6.283, null]);
+      this.colliders.push({ type: 'circle', x, z, r: SOLID[kind] * s, kind });
+      // what it stands in gives way: small trees, bushes and stones within its trunk's reach
+      const clear = S.clear * s;
+      for (const [kd, arr] of Object.entries(lists)) { if (TALL_KIND[kd]) continue; lists[kd] = arr.filter((e) => Math.hypot(e[0] - x, e[2] - z) > clear + (SOLID[kd] || .3)); }
+      this.colliders = this.colliders.filter((c) => c.kind === kind && c.x === x && c.z === z || TALL_KIND[c.kind] || Math.hypot(c.x - x, c.z - z) > clear + (c.r || 0));
     }
   }
   // purely decorative extras on their own random stream (the original placement stream above stays untouched, so

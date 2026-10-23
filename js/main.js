@@ -36,6 +36,7 @@ import { registerPOIs } from './poi.js';
 import { Ferry } from './ferry.js';
 import { Roamers } from './roamers.js';
 import { Knights } from './knights.js';
+import { Hamadryads, registerHamadryad } from './hamadryad.js';
 import { Vistas } from './vistas.js';
 import { Encounters } from './encounters.js';
 import { Interiors } from './interiors.js';
@@ -1020,6 +1021,7 @@ function loop() {
   if (!g.cutscene) g.spawner.update(dt);
   g.roamers?.update(dt);
   g.knights?.update(dt);
+  g.hamadryads?.update(dt); // v31: the oaks that wake (hamadryad.js)
   g.vistas_?.update(dt);
   g.encounters?.update(dt);
   g.interiors?.update(dt);
@@ -2011,6 +2013,7 @@ async function startGame(sv) {
     const MD = await import('./monsterdb.js'), B = await import('./bestiary.js'), W = await import('./weapons.js'), SH = await import('./shops.js'), K = await import('./species/kit.js'), RP = await import('./rpg.js');
     const MON = MD.buildSpecies(); registerMonsters(MON);
     for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
+    registerHamadryad(ETYPES, B.BESTIARY); // v31: the Hamadryad Oak (hamadryad.js), before its META is made
     MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
@@ -2058,6 +2061,7 @@ async function startGame(sv) {
   g.spawner = new Spawner(g);
   g.roamers = new Roamers(g);
   g.knights = new Knights(g); // round 15: the Knight Who Found Peace (knights.js)
+  g.hamadryads = new Hamadryads(g); // v31: the Hamadryad Oaks, some of the grand oaks of the old forests (hamadryad.js)
   g.vistas_ = new Vistas(g);
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
