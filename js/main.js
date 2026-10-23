@@ -45,6 +45,7 @@ import { Spawner } from './spawner.js';
 import { storyFight, Calm } from './flow.js';
 import { registerFences } from './fences.js';
 import { WorldMap } from './maps.js';
+import { Waypoint } from './waypoint.js'; // round 33: V's own map mark
 import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
 import { EQUIP_TEXT } from './catalog.js';
@@ -1047,6 +1048,7 @@ function loop() {
   cheatTick(g);
   R.post.uniforms.sat.value = LOOK.sat - g.world.sky.night * .22;
   updateMarkers(dt);
+  g.waypoint?.update(dt);
   ambience(dt);
 
   // periodic: discovery, HUD, minimap, autosave
@@ -1861,6 +1863,7 @@ async function startGame(sv) {
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
   markTreasure();
   g.map = new WorldMap(g, sv.fog);
+  g.waypoint = new Waypoint(g); // round 33: right-click on the map plants V's own mark (saved in g.flags.waypoint)
   ld.set(.25, TX.ldWorld); await frame();
   // the heroine
   const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : g.story.startPos();
