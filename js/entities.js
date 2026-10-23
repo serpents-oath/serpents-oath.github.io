@@ -115,13 +115,10 @@ export class Actor {
     const n = Math.ceil(Math.hypot(dx, dz) / .6);
     if (n > 1) { let ok = false; for (let i = 0; i < n; i++) ok = this.moveBy(dx / n, dz / n) || ok; return ok; }
     const w = this.g.world, ox = this.pos.x, oz = this.pos.z;
-    let nx = ox + dx, nz = oz + dz;
-    if (!w.walkable(this, ox, oz, nx, nz)) {
-      if (Math.abs(dx) > 1e-5 && w.walkable(this, ox, oz, nx, oz)) nz = oz;
-      else if (Math.abs(dz) > 1e-5 && w.walkable(this, ox, oz, ox, nz)) nx = ox;
-      else return false;
-    }
-    this.pos.x = nx; this.pos.z = nz;
+    // (round 33 physics: World.step slides a step into a too-steep slope along it, the old axis slide behind that)
+    const q = w.step ? w.step(this, ox, oz, dx, dz) : w.walkable(this, ox, oz, ox + dx, oz + dz) ? { x: ox + dx, z: oz + dz } : null;
+    if (!q) return false;
+    this.pos.x = q.x; this.pos.z = q.z;
     w.resolve(this.pos, this.radius);
     if (!this.flying) this.pos.y = w.ground(this.pos.x, this.pos.z);
     return true;
@@ -310,7 +307,7 @@ export class Player extends Actor {
     const depth = g.world.depthAt(this.pos.x, this.pos.z);
     this.inWater = depth;
     const wadeK = depth > .15 ? Math.max(.55, 1 - depth * .5) : 1;
-    const swim = this.swimming = depth > 1.05 && !this.walkTarget;
+    const swim = this.swimming = depth > (this.swimming ? .95 : 1.05) && !this.walkTarget; // (a little apart in and out: no flicker at the edge)
     if (this.stT > 0) this.stT -= dt; else this.st = Math.min(this.stMax, this.st + dt * (this.tired ? 22 : 34));
     if (this.tired && this.st > 30) this.tired = false;
     this.sprinting = false;
@@ -433,14 +430,43 @@ export class Player extends Actor {
     // flinch: snap away from the blow, then find her feet again (deeper for heavy hits)
     { const u = this.hitT > 0 ? 1 - this.hitT / (this.hitDur || .25) : 1; this.anim.flinch = u < 1 && !swim && this.roll < 0 ? (u < .18 ? u / .18 : (1 - u) / .82) * (.09 + (this.hitW || 0) * .16) * (this.hitBack || 1) : 0; }
     // sink into deep-ish water a little
-    if (swim) { const wl = g.world.waterLevel(this.pos.x, this.pos.z) ?? this.pos.y; this.hop += ((wl - .55 + Math.sin(this.swimT * 6) * .04 - this.pos.y) - this.hop) * Math.min(1, dt * 8); }
-    else { if (this.skillT < 0 && this.lift) { this.lift = 0; if (this.g.cam) this.g.cam.kick = 1; } this.hop = -Math.min(.6, Math.max(0, depth - .1) * .6) + (this.lift || 0); }
+    if (!swim && this.skillT < 0 && this.lift) { this.lift = 0; if (this.g.cam) this.g.cam.kick = 1; }
+    this.hop = this.vertical(dt, swim, depth) + (swim ? 0 : this.lift || 0);
     animateRig(this.rig, dt, this.anim);
     // lying in the water: the body tips forward around the hips
     this._tilt = (this._tilt || 0) + ((swim ? 1.3 : 0) - (this._tilt || 0)) * Math.min(1, dt * 7);
     if (this._tilt > .01) { const b = this.rig.body; b.rotation.x = this._tilt; b.position.z = -Math.sin(this._tilt) * .9; b.position.y = .9 - Math.cos(this._tilt) * .9 - .25 * this._tilt; }
     else if (this._tilt > 0) { this._tilt = 0; this.rig.body.position.set(0, 0, 0); this.rig.body.rotation.x = 0; }
     this.sync();
+  }
+  // round 33 (physics): how high her body rides over pos.y, the ground under her (pos.y itself is always the ground: the
+  // game's rules, reach and hits read it). The water sets where she wants to be: wading sinks her a little, swimming
+  // floats her at the surface. She never snaps there: in and out of the water she eases over a few tenths of a second
+  // (it was a 65 cm drop as she came out of a swim). A change of ground steeper than any slope she could walk (a step,
+  // a stair's tread, a dock's or a bridge's edge, a ledge) is a step or a fall, not a slope: she eases up a step, and off
+  // a drop she falls under gravity (from rest; her stride goes on) and lands with a thud. A teleport, a mount, a cut
+  // starts her afresh where she stands.
+  vertical(dt, swim, depth) {
+    const g = this.g, P = this.pos, V = this._vert ||= { x: P.x, y: P.y, z: P.z, h: 0, vy: 0, air: false, t: -1 };
+    const wl = swim ? g.world.waterLevel(P.x, P.z) ?? P.y : 0;
+    const want = swim ? wl - .55 + Math.sin(this.swimT * 6) * .04 - P.y : -Math.min(.6, Math.max(0, depth - .1) * .6);
+    const dh = P.y - V.y, dxz = Math.hypot(P.x - V.x, P.z - V.z), fresh = V.t < 0 || (g.time - V.t) > .25 || dxz > 2.5 || Math.abs(dh) > 15;
+    V.x = P.x; V.y = P.y; V.z = P.z; V.t = g.time;
+    if (fresh || !(dt > 0)) { V.h = want; V.vy = 0; V.air = false; return V.h; }
+    if (Math.abs(dh) > .05 && Math.abs(dh) > dxz * 1.6 + .02) { V.h -= dh; if (dh < -.12) V.air = true; } // a step or a drop: her body stays where it was this instant
+    let h = V.h;
+    if (V.air && h > want + .005) { // falling: gravity (m/s^2, the same 9.8 the ropes use, doubled for the game's snappier feel)
+      V.vy = Math.max(V.vy - 19.6 * dt, -30); h += V.vy * dt;
+      if (h <= want) { const v = -V.vy; h = want; V.vy = 0; V.air = false; this.landed(v, depth); }
+    } else { V.air = false; V.vy = 0; h += (want - h) * (1 - Math.exp(-(h < want ? 14 : 9) * dt)); }
+    return (V.h = Math.max(want - 1.4, Math.min(want + 20, h))); // (1.4: the most she ever climbs at once, hauling out onto a dock)
+  }
+  // set down after a fall at speed v (m/s): a thud, a puff of dust or a splash, a shake for a big drop
+  landed(v, depth) {
+    const g = this.g; if (v < 2.2) return;
+    g.footstep?.(this.pos, depth, { run: true, heavy: v > 5 });
+    g.fx?.spawn(tmp.set(this.pos.x, this.pos.y + Math.max(0, depth) + .05, this.pos.z), Math.min(14, Math.round(v * 1.6)), { colors: depth > .1 ? ['#ffffff', '#cfe8f5'] : ['#c9b48a', '#a8946a', '#8a7058'], speed: 1.2 + v * .25, life: .45, gravity: 5, size: .12, up: .4, spread: .4 });
+    if (v > 6) g.shake?.(Math.min(.3, v * .025));
   }
   // how hard a blow lands on her, 0..1: its share of her health, more for heavy blows and anything a boss throws.
   // Every hit reaction (stop, shake, red rim, flinch, knockback, sound, number) scales with it.
