@@ -471,7 +471,7 @@ function paintBoatHull(c) {
       const d = (x + y) & 1;
       if (dv < .09) c.P(x, y, dv < .03 ? T[4 - d] : T[2 + d * (x % 3 === 0 ? 1 : 0)]);
       else if (dv < .13) c.P(x, y, x % 4 === 1 ? '#f6d27a' : dv < .11 ? '#e2ab38' : '#a8742a');
-      else { const k = Math.floor((dv - .13) / .074), seam = (dv - .13) % .074 < .02, butt = (x + k * 7) % 16 === 0; c.P(x, y, seam || butt ? BW[0] : BW[Math.max(1, 4 - Math.floor(dv * 6) - (k % 2) + d)]); if (!seam && (x + k * 3) % 8 === 4 && (dv - .13) % .074 < .04) c.P(x, y, '#d8a858'); }
+      else { const k = Math.floor((dv - .13) / .074), seam = (dv - .13) % .074 < .02, butt = (x + k * 7) % 16 === 0; c.P(x, y, seam || butt ? BW[0] : BW[Math.max(1, Math.min(4, 3 - Math.floor(dv * 5) - (k % 2) + d))]); if (!seam && (x + k * 3) % 8 === 4 && (dv - .13) % .074 < .04) c.P(x, y, '#d8a858'); }
     }
   }
   // the gold wave along the teal band

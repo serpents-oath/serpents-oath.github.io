@@ -142,10 +142,10 @@ export function openKnucklebones(o) {
     else if (/^Digit[1-4]$|^Numpad[1-4]$/.test(c)) toggle(+c.slice(-1) - 1);
     else if (c === 'KeyR') again();
     else if (k === ' ' || k === 'Enter') {
-      const f = document.activeElement; if (k === 'Enter' && f && el.contains(f) && f.tagName === 'BUTTON') return; // (the focused button's own click)
+      const f = document.activeElement; if (k === 'Enter' && f && el.contains(f) && f.tagName === 'BUTTON') { e.stopImmediatePropagation(); return; } // (the focused button's own click; the game never sees it)
       if (f && el.contains(f) && f.classList.contains('bone') && k === ' ') { f.click(); }
       else if (S.phase === 'throw') throwMe(); else if (S.phase === 'pick') (S.marked.size ? again : keep)(); else if (S.phase === 'next') nextRound(); else if (S.phase === 'over') rematch();
-    } else if (k === 'Tab') return; // focus moves between the buttons
+    } else if (k === 'Tab') { e.stopImmediatePropagation(); return; } // focus moves between the buttons (and the game never sees it)
     e.preventDefault(); e.stopImmediatePropagation();
   }
   function close() {
