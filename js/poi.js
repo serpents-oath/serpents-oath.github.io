@@ -1296,12 +1296,13 @@ function planDock(ctx, S) {
   const rx = x - sx * 1.5, rz = z - sz * 1.5;
   let len = 6; while (len < 22 && T.heightAt(rx + sx * len, rz + sz * len) > -2.6) len += 1;
   len = Math.max(10, Math.min(22, len + 3));
-  const lot = addLot(ctx, S, { type: 'dock', args: [len], x: rx, z: rz, ry: ang, y: 0, rad: 2, noPad: true, noReserve: true, lampR: 14 });
-  const [mx, mz] = turn(2.45, len - 3, ang), [tx, tz] = turn(0, len - 1, ang), [cx, cz] = turn(0, len / 2, ang);
+  const DW = 4.8; // round 33 (SHIP agent, Roy): the pier twice as wide (ferry.js SHIP.pierW is its half)
+  const lot = addLot(ctx, S, { type: 'dock', args: [len, DW], x: rx, z: rz, ry: ang, y: 0, rad: 2, noPad: true, noReserve: true, lampR: 14 });
+  const [mx, mz] = turn(DW / 2 + 1.25, len - 3, ang), [tx, tz] = turn(0, len - 1, ang), [cx, cz] = turn(0, len / 2, ang);
   g.docks.push({ place: p.id, x: rx + tx, z: rz + tz, ang, moor: { x: rx + mx, z: rz + mz }, name: p.name, len,
-    deck: { x: rx + cx, z: rz + cz, hw: 1.2, hd: len / 2, rot: -ang, y: .5 } });
+    deck: { x: rx + cx, z: rz + cz, hw: DW / 2, hd: len / 2, rot: -ang, y: .5 } });
   { const dk = g.docks[g.docks.length - 1]; dk.ferry = ferryBerth(g, dk, (l) => ctx.addLot(l)); } // ferry.js: her ship's berth
-  for (let s = 1; s < len; s += 2.4) { const [ax, az] = turn(0, s, ang); g.world.addSurface(rx + ax, rz + az, 1.35, 'wood'); }
+  for (let s = 1; s < len; s += 2.4) for (const k of [-1.2, 1.2]) { const [ax, az] = turn(k, s, ang); g.world.addSurface(rx + ax, rz + az, 1.5, 'wood'); }
   g.world.chunks.reserve(rx + cx, rz + cz, len / 2 + 2);
   S.spots.shore = { x: rx - sx * 2.2, z: rz - sz * 2.2, ry: ang };
   S.dockLot = lot;

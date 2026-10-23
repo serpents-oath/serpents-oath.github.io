@@ -3617,9 +3617,10 @@ export function makeSteed(coat = 'bay') {
   const root = new THREE.Group();
   const body = pivot(root, 0, 1.1, 0);
   // ---- barrel, chest, quarters ----
-  ball(body, .4, bc, 0, 0, 0, 1).scale.set(.68, .8, 1.3);
-  ball(body, .36, bc, 0, .02, .44, 1).scale.set(.8, .95, .95);
-  const qR = ball(body, .37, bc, 0, .05, -.5, 1); qR.scale.set(.86, .9, .9);
+  // (round 33 stage 10: rounder, the body's masses one subdivision finer and the limbs and neck with more sides)
+  ball(body, .4, bc, 0, 0, 0, 2).scale.set(.68, .8, 1.3);
+  ball(body, .36, bc, 0, .02, .44, 2).scale.set(.8, .95, .95);
+  const qR = ball(body, .37, bc, 0, .05, -.5, 2); qR.scale.set(.86, .9, .9);
   const qS = [], spotsB = [];
   for (const sx of [-1, 1]) {
     const q = ball(body, .22, bc, sx * .15, -.1, -.55, 1); q.scale.set(.75, 1.15, 1); qS.push(q);
@@ -3637,17 +3638,26 @@ export function makeSteed(coat = 'bay') {
   }
   // ---- neck & head ----
   const neck = pivot(body, 0, .2, .6); neck.rotation.order = 'YXZ'; neck.rotation.x = .6;
-  tcyl(neck, .13, .21, .8, bc, 0, .34, -.02, 8).scale.x = .7;
-  const mane = [];
-  for (let i = 0; i < 7; i++) {
-    const y = .06 + i * .105, rr = .21 - (.08 * (y + .06)) / .8;
-    const mp = pivot(neck, 0, y, -.02 - rr * .92); mp.rotation.z = -.55; mane.push(mp);
-    box(mp, .05, .17 - i * .006, .13, C.mane, .03, .06, 0);
+  tcyl(neck, .13, .21, .8, bc, 0, .34, -.02, 12).scale.x = .7;
+  // round 33 stage 10 (SHIP): the mane as eight locks of hair from the crest, lying over to the off side of the neck in round
+  // lobes like V's braids; each lock is a short rope (rope.js, steedRopes) that swings with the head and streams back at a
+  // gallop. h.mane keeps each lock's root (what the dressed horses hide)
+  const mane = [], locks = [];
+  for (let i = 0; i < 8; i++) {
+    const y = .03 + i * .094, rr = .21 - (.08 * (y + .06)) / .8 + .03;
+    const pts = [0, .62, 1.18].map((ph, k) => new THREE.Vector3(Math.sin(ph) * rr * .72, y - k * .03, -Math.cos(ph) * rr));
+    let par = neck; const piv = [];
+    for (let k = 0; k < 2; k++) {
+      const len = pts[k + 1].distanceTo(pts[k]), pv = k ? pivot(par, 0, -pts[1].distanceTo(pts[0]), 0) : pivot(par, pts[0].x, pts[0].y, pts[0].z);
+      ball(pv, .05 - k * .012, C.mane, 0, -len * .5, 0, 1, { noShadow: k > 0 }).scale.set(.75, len / (.1 - k * .024) * 1.15, .95);
+      piv.push(pv); par = pv;
+    }
+    mane.push(piv[0]); locks.push({ piv, pts });
   }
   const head = pivot(neck, 0, .72, .02); head.rotation.order = 'YXZ'; head.rotation.x = .3;
   ball(head, .15, bc, 0, .02, .04, 1).scale.set(.8, .9, 1.1);
   ball(head, .13, bc, 0, -.07, .1, 1).scale.set(.75, .85, 1);
-  const face = tcyl(head, .085, .115, .38, bc, 0, -.01, .3, 8); face.rotation.x = Math.PI / 2; face.scale.x = .78;
+  const face = tcyl(head, .085, .115, .38, bc, 0, -.01, .3, 12); face.rotation.x = Math.PI / 2; face.scale.x = .78;
   ball(head, .09, C.muzzle, 0, -.04, .5, 1).scale.set(.85, .8, .9);
   for (const sx of [-1, 1]) {
     box(head, .03, .035, .02, '#140e0c', sx * .045, -.015, .577, { noShadow: true });
@@ -3677,7 +3687,8 @@ export function makeSteed(coat = 'bay') {
   const tail = [];
   for (let i = 0; i < 5; i++) {
     const seg = i === 0 ? pivot(body, 0, .3, -.86) : pivot(tail[i - 1], 0, -.15, 0);
-    const m = tcyl(seg, i === 0 ? .055 : .045 + i * .012, .055 + i * .016, .17, i === 0 ? bc : C.mane, 0, -.075, 0, 6); m.scale.x = .8;
+    const m = tcyl(seg, i === 0 ? .055 : .045 + i * .012, .055 + i * .016, .17, i === 0 ? bc : C.mane, 0, -.075, 0, 8); m.scale.x = .8;
+    if (i) ball(seg, .05 + i * .014, C.mane, 0, -.1, -.012, 1, { noShadow: true }).scale.set(.95, 1.55, .85); // (round 33: a fuller, rounder fall of hair)
     seg.rotation.x = i === 0 ? .42 : .1; tail.push(seg);
   }
   // ---- legs: [FL, FR, HL, HR] (L = -x side) ----
@@ -3686,19 +3697,19 @@ export function makeSteed(coat = 'bay') {
     const low = C.socks[i] ? SOCK : C.leg;
     const L = pivot(body, x, y, z); let kn;
     if (!hind) {
-      tcyl(L, .1, .065, .48, bc, 0, -.2, 0, 6);
+      tcyl(L, .1, .065, .48, bc, 0, -.2, 0, 10);
       kn = pivot(L, 0, -.44, 0);
     } else {
-      const g = tcyl(L, .11, .065, .46, bc, 0, -.22, -.07, 6); g.rotation.x = .31;
+      const g = tcyl(L, .11, .065, .46, bc, 0, -.22, -.07, 10); g.rotation.x = .31;
       kn = pivot(L, 0, -.44, -.14);
     }
     ball(kn, .062, C.leg === bc ? bc : low, 0, 0, 0, 0);
-    tcyl(kn, .05, .046, hind ? .33 : .31, low, 0, hind ? -.16 : -.15, 0, 6);
+    tcyl(kn, .05, .046, hind ? .33 : .31, low, 0, hind ? -.16 : -.15, 0, 9);
     const ft = pivot(kn, 0, hind ? -.32 : -.3, 0);
     ball(ft, .053, low, 0, 0, 0, 0);
-    tcyl(ft, .042, .05, .11, low, 0, -.06, .015, 6).rotation.x = -.25;
+    tcyl(ft, .042, .05, .11, low, 0, -.06, .015, 9).rotation.x = -.25;
     const hf = pivot(ft, 0, -.115, .03); // round 26: the coffin joint, so the hoof can lie flat while the pastern sinks, and flip up in the swing
-    tcyl(hf, .06, .075, .085, hoofC, 0, -.025, .005, 7);
+    tcyl(hf, .06, .075, .085, hoofC, 0, -.025, .005, 10);
     legs.push(L); joints.push({ up: L, knee: kn, fet: ft, hoof: hf, hind: !!hind });
   });
   // ---- saddle with bronze fittings ----
@@ -3714,6 +3725,7 @@ export function makeSteed(coat = 'bay') {
     strap(body, [sx * .43, -.07, .12], [sx * .385, .0, .115], .016, .016, BRONZE, { noShadow: true });
     strap(body, [sx * .22, .22, .22], [sx * .02, .03, .79], .03, .04, LEATHER);
   }
+  for (const sx of [-1, 1]) for (let z = -.27; z <= .28; z += .09) ball(body, .014, BRONZE, sx * .306, .043, z, 0, { noShadow: true }); // (round 33: brass rivets along the cloth's gilt hem)
   box(body, .32, .06, .44, LEATHER, 0, .37, 0);
   box(body, .24, .13, .07, LEATHER, 0, .42, .2).rotation.x = -.35;
   box(body, .3, .12, .06, LEATHER, 0, .42, -.2).rotation.x = .4;
@@ -3734,7 +3746,7 @@ export function makeSteed(coat = 'bay') {
   const reins = [];
   for (let i = 0; i < 2; i++) { const m = new THREE.Mesh(boxGeo(), mat(LEATHER)); m.castShadow = true; body.add(m); reins.push(m); }
   const h = {
-    root, body, croup, neck, head, legs, tail, seat, saddle, mane, ears, bits, reins, joints, coat, steed: true,
+    root, body, croup, neck, head, legs, tail, seat, saddle, mane, locks, ears, bits, reins, joints, coat, steed: true,
     cycle: 0, spd: 0, t: Math.random() * 10, gait: 'idle', strike: 0, rear: 0, graze: 0, grazeT: 4 + Math.random() * 6,
     swishT: 2 + Math.random() * 3, swish: 0, earT: [1 + Math.random() * 3, 2 + Math.random() * 3], lastP: [0, 0, 0, 0], rest: 0,
   };
@@ -3891,6 +3903,7 @@ const _rp = new THREE.Vector3(), _ra = new THREE.Vector3(), _rb = new THREE.Vect
 //      mounted bool (reins to the rider's hands), mps (optional real ground speed m/s: the stride is fitted to it so the
 //      hooves never skate)}
 export function animateSteed(h, dt, st = {}) {
+  steedRopesUndo(h);
   h.t += dt;
   const kS = 1 - Math.pow(.03, dt), k = 1 - Math.pow(.002, dt), I = steedIK(h);
   h.spd += (clamp(st.speed || 0, 0, 1) - h.spd) * kS;
@@ -4017,7 +4030,7 @@ export function animateSteed(h, dt, st = {}) {
   // ---- mane: streams back with speed and flips against the neck's pumping; ear flicks ----
   const mv = clamp(-(h._nv || 0) * .12, -.35, .35);
   h._mv += (mv - h._mv) * (1 - Math.pow(.001, dt));
-  h.mane.forEach((mp, i) => {
+  if (!h.locks) h.mane.forEach((mp, i) => { // (a horse built before round 33's locks: its cards swing as before)
     mp.rotation.z = -.55 + Math.sin(h.t * (6 + 8 * s) + i * .9) * (.04 + .12 * s) + h._mv * .5 * (i / 6);
     mp.rotation.x = -.35 * s * amp + h._mv * (.4 + i * .1) + Math.sin(P2 * cyc - i * .6) * .12 * fast;
   });
@@ -4035,6 +4048,54 @@ export function animateSteed(h, dt, st = {}) {
     const d = _rb.subVectors(b, a); const len = d.length();
     m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(_sz, d.normalize()); m.scale.set(.022, .018, len);
   });
+  steedRopes(h, dt, st);
+}
+// round 33 stage 10 (SHIP): the tail and the mane's locks on rope physics (rope.js), a layer over the pose. The tail's rope
+// rests on the posed tail (its swish, its lift at speed) and adds the weight, the lag and the wind: it swings after each
+// stride and turn and streams out behind a gallop; it bounces off the quarters and never goes under the ground. Each lock
+// of the mane rests on the side of the neck and bounces off it. A rope that has come to rest sleeps; a hidden horse skips
+const _srV = new THREE.Vector3(), _srW = new THREE.Vector3(), _srC = new THREE.Vector3();
+const neckSec = (y) => { const r = .21 - (.08 * (y + .06)) / .8; return [r * .7, r]; };
+function steedRopesUndo(h) {
+  const S = h._sr; if (!S?.applied) return;
+  h.tail.forEach((J, i) => { const a = S.applied[i], p = S.posed[i]; if (J.rotation.x === a[0]) J.rotation.x = p[0]; if (J.rotation.z === a[1]) J.rotation.z = p[1]; });
+  S.applied = null;
+}
+function steedRopes(h, dt, st) {
+  if (!h.root.visible || (dt > 0 && !h.root.parent)) return;
+  h.root.updateMatrixWorld(true);
+  const S = h._sr ||= (() => {
+    const o = { rs: 1, restT: h.tail.map(() => new THREE.Vector3()).concat([new THREE.Vector3()]), floor: -1e9, sleepT: 0, la: new THREE.Vector3(1e9, 0, 0) };
+    o.T = makeRope({ n: h.tail.length + 1, link: .15, k: 150, damp: 7, bounce: .05, fold: 1.4, still: .04, sub: .011,
+      drag: (v) => .05 + .12 * Math.min(1, Math.max(0, (v - 9) / 6)), reach: (i) => .1 + i * .11, scale: () => o.rs, radius: () => .05,
+      anchor: (out) => h.tail[0].getWorldPosition(out), rest: (i, out) => out.copy(o.restT[i]),
+      collide: (p, q, rr) => { const hit = hitSphere(p, h.croup.localToWorld(_srC.set(0, -.05, -.18)), .34 * o.rs + rr); if (p.y < o.floor) { p.y = o.floor; q.y = Math.max(q.y, o.floor); } return hit; } });
+    o.M = (h.locks || []).map((Lk) => ({ Lk, sleepT: 0, la: new THREE.Vector3(1e9, 0, 0), R: makeRope({ n: 3, link: Lk.pts[1].distanceTo(Lk.pts[0]), k: 240, damp: 11, bounce: .08, fold: 1.3, still: .03, sub: .011,
+      reach: (i) => .05 + i * .07, scale: () => o.rs, radius: () => .03, initRest: true,
+      anchor: (out) => Lk.piv[0].getWorldPosition(out), rest: (i, out) => h.neck.localToWorld(out.copy(Lk.pts[i])),
+      collide: (p, q, rr) => hitSection(p, h.neck, -.06, .8, neckSec, rr / o.rs) }) }));
+    return o;
+  })();
+  S.rs = h.root.getWorldScale(_srV).y || 1; S.floor = h.root.getWorldPosition(_srW).y + .04;
+  const rolling = st.dead === true;
+  // the tail: its rest line is the posed tail
+  S.posed = h.tail.map((J) => [J.rotation.x, J.rotation.z]);
+  h.tail.forEach((J, i) => J.getWorldPosition(S.restT[i])); h.tail[h.tail.length - 1].localToWorld(S.restT[h.tail.length].set(0, -.17, 0));
+  const a = h.tail[0].getWorldPosition(_srV), moved = a.distanceToSquared(S.la) > 1e-4 || S.restT[h.tail.length].distanceToSquared(S.lr || S.la) > 1e-4;
+  if (moved || S.sleepT < 20 || dt <= 0 || rolling) {
+    S.la.copy(a); (S.lr ||= new THREE.Vector3()).copy(S.restT[h.tail.length]);
+    stepRope(S.T, dt, st); bendChain(h.tail, S.T, { lo: -1.4, hi: 1.6, side: 1 });
+    S.sleepT = S.T.still ? S.sleepT + 1 : 0;
+  }
+  S.applied = h.tail.map((J) => [J.rotation.x, J.rotation.z]);
+  // the mane's locks
+  for (const M of S.M) {
+    if (!M.Lk.piv[0].visible) continue; // (a dressed horse's own mane in its place)
+    const a2 = M.R.anchor(_srV);
+    if (dt > 0 && M.sleepT > 20 && a2.distanceToSquared(M.la) < 1e-5) continue;
+    M.la.copy(a2); stepRope(M.R, dt, st); bendChain(M.Lk.piv, M.R, { lo: -2.4, hi: 2.4, side: 1.6 });
+    M.sleepT = M.R.still ? M.sleepT + 1 : 0;
+  }
 }
 
 // ======================================================================================

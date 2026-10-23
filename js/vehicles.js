@@ -306,9 +306,10 @@ class Horse {
     const w = g.world, x = this.pos.x, z = this.pos.z, wl = w.waterLevel(x, z), gy = w.ground(x, z), wet = wl != null && wl > gy + .12;
     const wingY = h.root.position.y + h.model.position.y + 1.05 * (h.scale || DRAGON_HOVER * 4), hgt = wingY - (wet ? wl : gy);
     const s = clamp(1 - (hgt - 1.6) / 7, 0, 1); // the downwash weakens with height: it spreads out on its way down
-    if (wet) this.v.wash?.hover(this, wl, s * (1 - h.fold), h.flap, dt);
+    const wk = clamp((h.scale || 1.14) / 1.75, .45, 1.2); // (round 33: the rings and spray as big as the dragon; 1 at the Storm's old size)
+    if (wet) this.v.wash?.hover(this, wl, s * (1 - h.fold), h.flap, dt, wk);
     if (!(h.strike || bigHit) || s <= 0) return;
-    if (wet) this.v.wash?.burst(x, wl, z, s * (bigHit ? 1.5 : 1), hgt / 9, bigHit, this.heading, this.spd);
+    if (wet) this.v.wash?.burst(x, wl, z, s * (bigHit ? 1.5 : 1), hgt / 9, bigHit, this.heading, this.spd, wk);
     else if (this.dist < 45) {
       _v.set(x, gy + .1, z);
       g.fx.spawn(_v, bigHit ? 14 : 6, { colors: ['#c9b48a', '#a8946a', '#9aa86a'], speed: bigHit ? 6 : 4, life: .5, gravity: 2, size: .1, up: .3, spread: bigHit ? 3.5 : 2.5 });
@@ -409,25 +410,25 @@ class Downwash {
     this.live.push(r);
   }
   // a downstroke's gust reaches the water at (x, y, z) after `delay`; s its strength (0..1.5), big a great beat
-  burst(x, y, z, s, delay, big, heading = 0, spd = 0) {
-    this.pend.push({ t: delay, x, y, z, s, big, heading, spd });
+  burst(x, y, z, s, delay, big, heading = 0, spd = 0, k = 1) {
+    this.pend.push({ t: delay, x, y, z, s, big, heading, spd, k });
   }
   land(e) {
-    const g = this.g, { x, z, s, big } = e, y = e.y + .06, R = big ? 1.4 : 1;
-    this.ring(x, y, z, { thin: true, r0: .8, r1: (3.4 + 2.2 * s) * R, life: 1 + .2 * s, op: .65 * Math.min(1, s), color: '#ffffff' });
-    this.ring(x, y - .01, z, { thin: false, r0: 1.2, r1: (5 + 3 * s) * R, life: 1.6 + .3 * s, op: .32 * Math.min(1, s), delay: .12 });
-    if (big) this.ring(x, y - .02, z, { thin: true, r0: 2, r1: 9 * R, life: 2.2, op: .3, delay: .3 });
+    const g = this.g, { x, z, s, big } = e, y = e.y + .06, K = e.k || 1, R = (big ? 1.4 : 1) * K;
+    this.ring(x, y, z, { thin: true, r0: .8 * K, r1: (3.4 + 2.2 * s) * R, life: 1 + .2 * s, op: .65 * Math.min(1, s), color: '#ffffff' });
+    this.ring(x, y - .01, z, { thin: false, r0: 1.2 * K, r1: (5 + 3 * s) * R, life: 1.6 + .3 * s, op: .32 * Math.min(1, s), delay: .12 });
+    if (big) this.ring(x, y - .02, z, { thin: true, r0: 2 * K, r1: 9 * R, life: 2.2, op: .3, delay: .3 });
     if (!g.fx) return;
     // spray: torn off in a ring where the gust meets the water, flung out and low, falling back
     const n = Math.round((big ? 26 : 14) * Math.min(1.3, s)), a0 = Math.random() * PI2;
     for (let i = 0; i < n; i++) {
-      const a = a0 + i / n * PI2 + Math.random() * .3, rr = 1 + Math.random() * 1.2, out = (3 + Math.random() * 3) * (big ? 1.4 : 1) * Math.min(1.2, .4 + s);
+      const a = a0 + i / n * PI2 + Math.random() * .3, rr = (1 + Math.random() * 1.2) * K, out = (3 + Math.random() * 3) * (big ? 1.4 : 1) * Math.min(1.2, .4 + s) * K;
       _wv.set(x + Math.sin(a) * rr, y + .05, z + Math.cos(a) * rr);
       g.fx.spawn(_wv, 1, { colors: [i % 3 ? '#ffffff' : '#cfe8f5'], vel: _o.set(Math.sin(a) * out, .8 + Math.random() * 1.6 * s, Math.cos(a) * out), speed: .6, up: .5, life: .45 + Math.random() * .3, gravity: 6, size: .05 + Math.random() * .045, spread: .2 });
     }
   }
   // the stirred patch under a hovering dragon: k its strength (0 folded or high), flap the wing's sin phase (down < 0)
-  hover(hs, wl, k, flap, dt) {
+  hover(hs, wl, k, flap, dt, sz = 1) {
     if (!this.disc) {
       this.disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: '#e4f4fc', transparent: true, opacity: 0, depthWrite: false }));
       this.disc.renderOrder = 1; this.disc.frustumCulled = false;
@@ -435,11 +436,11 @@ class Downwash {
     if (this.disc.parent !== this.g.scene) this.g.scene.add(this.disc);
     this.discT = .15; this.discK = (this.discK || 0) + (k - (this.discK || 0)) * Math.min(1, dt * 4);
     const pulse = Math.max(0, -flap), d = this.disc;
-    d.position.set(hs.pos.x, wl + .04, hs.pos.z); d.scale.setScalar(2.2 + pulse * 1.1);
+    d.position.set(hs.pos.x, wl + .04, hs.pos.z); d.scale.setScalar((2.2 + pulse * 1.1) * sz);
     d.material.opacity = this.discK * (.1 + .16 * pulse); d.visible = d.material.opacity > .01;
     // flecks of spray off the flattened water on the downstroke
     if (pulse > .4 && this.g.fx && Math.random() < this.discK * .9) {
-      const a = Math.random() * PI2, rr = 1.6 + Math.random() * 1.4;
+      const a = Math.random() * PI2, rr = (1.6 + Math.random() * 1.4) * sz;
       _wv.set(hs.pos.x + Math.sin(a) * rr, wl + .05, hs.pos.z + Math.cos(a) * rr);
       this.g.fx.spawn(_wv, 1, { colors: ['#ffffff'], vel: _o.set(Math.sin(a) * 3, .6, Math.cos(a) * 3), speed: .4, up: .4, life: .35, gravity: 5, size: .07, spread: .1 });
     }
@@ -804,14 +805,15 @@ export class Vehicles {
     }
     if (bt > .3 && bt - dt <= .3) { sfx('dash_start', 1); g.fx?.spawn(_v.set(hs.pos.x, hs.pos.y + 2, hs.pos.z), 18, { colors: ['#ffffff', '#e8f0ff'], speed: 9, life: .4, gravity: 0, size: .1, spread: 3 }); }
     // a wake of wind behind the dive
-    if (bt > .4 && Math.random() < .6) g.fx?.spawn(_v.set(hs.pos.x - Math.sin(hs.heading) * 6 + (Math.random() - .5) * 3, hs.pos.y + 1.5 + Math.random() * 1.5, hs.pos.z - Math.cos(hs.heading) * 6 + (Math.random() - .5) * 3), 1, { colors: ['#ffffff', '#dfe8f0'], speed: 1, life: .3, gravity: 0, size: .08 });
+    const wsc = (hs.h?.scale || 1.14) / 1.75;
+    if (bt > .4 && Math.random() < .6) g.fx?.spawn(_v.set(hs.pos.x - Math.sin(hs.heading) * 6 * wsc + (Math.random() - .5) * 3 * wsc, hs.pos.y + (1.5 + Math.random() * 1.5) * wsc, hs.pos.z - Math.cos(hs.heading) * 6 * wsc + (Math.random() - .5) * 3 * wsc), 1, { colors: ['#ffffff', '#dfe8f0'], speed: 1, life: .3, gravity: 0, size: .08 });
     // the ram: anything alive just ahead of the head, or under the body, once the wings are back
     if (bt > .35 && hs.spd > 12) {
-      const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hit = [];
+      const fx = Math.sin(hs.heading), fz = Math.cos(hs.heading), hit = [], rk = clamp((hs.h?.scale || 1.14) / 1.6, .62, 1); // (round 33: the ram's reach follows the smaller dragons)
       for (const e of g.enemies || []) {
         if (e.dead || e.hidden || e.state === 'spawn' || e.noAim) continue;
         const dx = e.pos.x - hs.pos.x, dz = e.pos.z - hs.pos.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-        if (along > -2.5 && along < 6.5 && side < 2.6 + (e.radius || .5) && Math.abs((e.pos.y || 0) - hs.pos.y) < 6) hit.push(e);
+        if (along > -2.5 * rk && along < 6.5 * rk && side < 2.6 * rk + (e.radius || .5) && Math.abs((e.pos.y || 0) - hs.pos.y) < 6) hit.push(e);
       }
       if (hit.length) { this.ram(hs, hit); return true; }
     }
@@ -1002,10 +1004,13 @@ export class Vehicles {
     const H = this.hopOff, p = this.g.player; if (!H) return;
     if (p.mounted || p.boat || p.dead) { this.hopOff = null; return; }
     H.t = Math.min(1, H.t + dt / .42); const e = smooth(H.t), r = p.rig.root;
-    _o.copy(r.position); _q.copy(r.quaternion);
+    // round 33 fix (Roy: "after getting off she no longer attacks toward the mouse"): the target is her pure yaw, built from
+    // p.facing. Copying r.quaternion back kept the seat's tilt, and a yaw past 90 degrees decomposes (Euler XYZ) as x = z = PI;
+    // Player.sync only ever sets rotation.y, so those stayed and she was drawn facing PI - facing for the rest of the game.
+    _o.copy(r.position); _q.setFromAxisAngle(_Y, p.facing);
     r.position.lerpVectors(H.from, _o, e); r.position.y += Math.sin(PI * e) * .55;
     r.quaternion.slerpQuaternions(H.q, _q, e);
-    if (H.t >= 1) { this.hopOff = null; r.position.copy(_o); r.quaternion.copy(_q); sfx('dismount', .8); }
+    if (H.t >= 1) { this.hopOff = null; r.position.copy(_o); r.rotation.set(0, p.facing, 0); sfx('dismount', .8); }
   }
   // round 33: a mount above her level stays in the satchel, locked, until she reaches it (not one she had before round 33)
   isLocked(id) { const M = MOUNTS[id]; return !!M && !this.legacy.has(id) && (this.g.hero?.level || 1) < M.requiredLevel; }

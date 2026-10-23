@@ -6,6 +6,7 @@
 import * as THREE from './three.module.min.js';
 import { box, cyl, tcyl, ball, cone, pivot, mat, makeStatue, sword } from './models.js';
 import { toonRamp } from './render.js';
+import { paTex } from './pxart.js';
 import { paintWorld, partFrame } from './worldpal.js';
 import { fountainFx } from './fountainfx.js';
 
@@ -451,6 +452,7 @@ function hullGeo(S, nU, nV, inner, colorOf) {
     if (inner) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const uv = []; for (let i = 0; i <= nU; i++) for (let j = 0; j <= nV; j++) uv.push(i / nU, j / nV); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); // (round 33: for the painted planking)
   const ng = g.toNonIndexed(), cols = new Float32Array(ng.attributes.position.count * 3), c = new THREE.Color();
   let q = 0;
   for (let i = 0; i < nU; i++) for (let j = 0; j < nV; j++, q++) { c.set(colorOf(i, j)); for (let k = 0; k < 6; k++) cols.set([c.r, c.g, c.b], (q * 6 + k) * 3); }
@@ -458,6 +460,27 @@ function hullGeo(S, nU, nV, inner, colorOf) {
   return ng;
 }
 
+const BW = ['#2a1a2e', '#4a2c2e', '#6b4426', '#8a5a34', '#a8744a', '#c8945e']; // V's wood: violet shadow .. honey light
+const boatMat = (key, paint) => { const m = new THREE.MeshToonMaterial({ map: paTex(key, 48, 36, paint), gradientMap: toonRamp() }); m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping; return m; };
+// the outside (x along her length, y round the hull: the sheer at both edges, the keel in the middle)
+function paintBoatHull(c) {
+  const W = c.W, H = c.H, T = ['#0e3c3a', '#14605a', '#1d827a', '#2aa59a', '#5cc8b8'];
+  for (let y = 0; y < H; y++) {
+    const dv = Math.min(y + .5, H - y - .5) / H; // 0 at the sheer .. .5 at the keel
+    for (let x = 0; x < W; x++) {
+      const d = (x + y) & 1;
+      if (dv < .09) c.P(x, y, dv < .03 ? T[4 - d] : T[2 + d * (x % 3 === 0 ? 1 : 0)]);
+      else if (dv < .13) c.P(x, y, x % 4 === 1 ? '#f6d27a' : dv < .11 ? '#e2ab38' : '#a8742a');
+      else { const k = Math.floor((dv - .13) / .074), seam = (dv - .13) % .074 < .02, butt = (x + k * 7) % 16 === 0; c.P(x, y, seam || butt ? BW[0] : BW[Math.max(1, Math.min(4, 3 - Math.floor(dv * 5) - (k % 2) + d))]); if (!seam && (x + k * 3) % 8 === 4 && (dv - .13) % .074 < .04) c.P(x, y, '#d8a858'); }
+    }
+  }
+  // the gold wave along the teal band
+  for (let x = 0; x < W; x++) { const yy = Math.round(1.6 + Math.sin(x * .8) * .9); c.P(x, yy, '#f6d27a'); c.P(x, H - 1 - yy, '#f6d27a'); }
+}
+// the inside: lighter planking, ribs across it
+function paintBoatInner(c) {
+  for (let y = 0; y < c.H; y++) for (let x = 0; x < c.W; x++) { const k = Math.floor(y / 3), seam = y % 3 === 0; c.P(x, y, x % 6 === 0 ? BW[1] : seam ? BW[2] : BW[3 + ((k + (x >> 3)) & 1)]); }
+}
 export function makeBoat() {
   const p = newProp('boat'), root = p.root;
   const body = dyn(pivot(root, 0, 0, 0)); p.body = body;
@@ -469,10 +492,11 @@ export function makeBoat() {
     z: (u) => -L / 2 + u * L,
   };
   p.shape = S;
-  const nU = 12, nV = 8;
-  const hullMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() });
-  const outer = new THREE.Mesh(hullGeo(S, nU, nV, false, (i, j) => { const jj = Math.min(j, nV - 1 - j); return jj === 0 ? '#239e94' : jj === 1 ? '#6b4426' : '#2a211c'; }), hullMat);
-  const inner = new THREE.Mesh(hullGeo(S, nU, nV, true, (i, j) => ((i + (j > 3 ? 1 : 0)) % 2 ? '#7a5232' : '#6e482b')), hullMat);
+  // round 33 stage 10 (SHIP): rounder (more sections), and painted in V's style: planked strakes in a six-tone wood ramp
+  // (violet in the seams, honey in the light) with brass nails, a gilt rubbing strake, a teal sheer band with a gold wave
+  const nU = 22, nV = 12;
+  const outer = new THREE.Mesh(hullGeo(S, nU, nV, false, () => '#ffffff'), boatMat('boatHull3', paintBoatHull));
+  const inner = new THREE.Mesh(hullGeo(S, nU, nV, true, () => '#ffffff'), boatMat('boatIn3', paintBoatInner));
   outer.castShadow = true; body.add(outer, inner);
   // gunwale rails (bronze)
   for (const sx of [-1, 1]) for (let i = 0; i < nU; i++) {
@@ -600,8 +624,10 @@ export function animateBoat(b, dt, o = {}) {
 
 // ================================================================== DOCK
 // Pier along +z from the shore (z=0) out over the water; y=0 is the water surface, deck top at y=.5.
-export function makeDock(len = 12) {
-  const p = newProp('dock'), r = p.root, W = 2.4, Y = .5, R = rng(len * 3 + 1);
+// round 33 (SHIP agent, Roy: "make the pier twice as wide"): W is its width (2.4 the old one; poi.js planDock lays the town
+// docks out at 4.8 now, ferry.js puts the rope railings along their edges)
+export function makeDock(len = 12, W = 2.4) {
+  const p = newProp('dock'), r = p.root, Y = .5, R = rng(len * 3 + 1), e = W / 2 - 1.2; // e: how much further out the edges are
   for (let z = .5; z <= len - .2; z += 2.3) for (const sx of [-1, 1]) tcyl(r, .15, .18, 2.8, PAL.woodD, sx * (W / 2 + .02), Y - 1.35, Math.min(z, len - .25), 6);
   for (const sx of [-1, 1]) box(r, .16, .24, len, PAL.wood2, sx * (W / 2 - .12), Y - .22, len / 2);
   const n = Math.round(len / .42);
@@ -616,12 +642,12 @@ export function makeDock(len = 12) {
     mk(r, torusGeo(.17, .05, 4, 8), PAL.rope, sx * (W / 2 - .2), Y + .32, len - .35).rotation.x = HP;
   }
   tcyl(r, .14, .17, .5, PAL.wood2, W / 2 - .2, Y + .25, len - 3.4, 6);
-  ropeCoil(r, -.6, Y, len - 1.4, 1);
-  ropeCoil(r, .65, Y, 2.0, .8);
-  crate(r, -.6, Y, 1.0, .75, .2); crate(r, -.62, Y + .75, 1.05, .55, -.3); crate(r, .55, Y, .7, .6, .5);
-  barrel(r, -.7, Y, 2.4, .9);
-  const net = ball(r, .45, '#4a5a3a', -.5, Y + .05, len - 2.6, 0); net.scale.set(1.2, .25, .9);
-  amphora(r, .7, Y, len - 1.1, .7, PAL.terra, 1);
+  ropeCoil(r, -.6 - e, Y, len - 1.4, 1);
+  ropeCoil(r, .65 + e, Y, 2.0, .8);
+  crate(r, -.6 - e, Y, 1.0, .75, .2); crate(r, -.62 - e, Y + .75, 1.05, .55, -.3); crate(r, .55 + e, Y, .7, .6, .5);
+  barrel(r, -.7 - e, Y, 2.4, .9);
+  const net = ball(r, .45, '#4a5a3a', -.5 - e, Y + .05, len - 2.6, 0); net.scale.set(1.2, .25, .9);
+  amphora(r, .7 + e, Y, len - 1.1, .7, PAL.terra, 1);
   // ladder down to the water by the mooring spot
   for (const dz of [-.25, .25]) box(r, .06, 1.2, .06, PAL.wood2, W / 2 + .05, Y - .45, len - 3 + dz);
   for (let i = 0; i < 4; i++) box(r, .06, .05, .55, PAL.wood2, W / 2 + .05, Y - .1 - i * .28, len - 3);
@@ -636,7 +662,7 @@ export function makeDock(len = 12) {
   p.lamp = glow; p.light = anchor(r, lx + .42, Y + 1.8, lz); p.lightColor = '#ffb860';
   p.moor = anchor(r, W / 2 + 1.25, 0, len - 3);
   p.deck = { x: 0, z: len / 2, hw: W / 2, hd: len / 2, y: Y };
-  circ(p, -.6, 1.0, .5); circ(p, .55, .7, .42); circ(p, -.7, 2.4, .32); circ(p, lx + .1, lz, .2);
+  circ(p, -.6 - e, 1.0, .5); circ(p, .55 + e, .7, .42); circ(p, -.7 - e, 2.4, .32); circ(p, lx + .1, lz, .2);
   for (const sx of [-1, 1]) circ(p, sx * (W / 2 - .2), len - .35, .2);
   p.update = (dt, t) => { const k = .85 + Math.sin(t * 7.3) * .08 + Math.sin(t * 13.1) * .05; glow.scale.set(.16 * k, .26 * k, .16 * k); p.flicker = k; };
   return done(p);
