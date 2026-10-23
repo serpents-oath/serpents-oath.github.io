@@ -555,6 +555,31 @@ function twoShot(S, g, a, b, k = 2, side) {
   c.y -= .32 * dist * Math.tan(15 * Math.PI / 180) / Math.cos(Math.asin((pos.y - c.y) / dist));
   S.camTo(pos, c, k);
 }
+// round 33 (CAMERA, Roy: "the Val and Roye talk at the start has that annoying camera rotation"): the prologue's yard is
+// filmed from the side the game's own camera looks from (g.cam.yaw), only higher or lower as it needs to see the two of them
+// over the walls and roofs (a small turn only if nothing else will do). So the glide down from the city, the talks and the
+// play in between come in and pull back, and never swing round the yard. aim: the one talking, put near the middle
+// (Roy: "whoever is speaking, in the middle of the screen"); the pair stays in the clear part above the dialogue box
+function playSideShot(g, a, b, rigs, aim) {
+  const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, gy = Math.max(g.world.ground(a.x, a.z), g.world.ground(b.x, b.z)), yaw = g.cam.yaw ?? Math.PI / 4;
+  const D = 10.5 + Math.hypot(b.x - a.x, b.z - a.z) * .6, cy = gy + .95;
+  let pos = null, pitch = .74;
+  for (const [da, pt] of [[0, .74], [0, .86], [0, .98], [.22, .74], [-.22, .74], [.22, .9], [-.22, .9], [.45, .8], [-.45, .8], [0, 1.12]]) {
+    const q = V3(mx + Math.sin(yaw + da) * Math.cos(pt) * D, cy + Math.sin(pt) * D, mz + Math.cos(yaw + da) * Math.cos(pt) * D);
+    if (!pos) { pos = q; pitch = pt; }
+    if (!g.shotClear || g.shotClear(rigs, q) === Infinity) { pos = q; pitch = pt; break; }
+  }
+  const w = aim ? .65 : 0, lx = mx + (aim ? (aim.x - mx) * w : 0), lz = mz + (aim ? (aim.z - mz) * w : 0);
+  return { pos, look: V3(lx, cy - .32 * D * Math.tan(15 * Math.PI / 180) / Math.cos(pitch), lz) };
+}
+// a talk in that shot: each line aims at whoever says it (the camera eases across between them)
+async function playSideTalk(S, g, a, b, rigs, lines, who) {
+  for (const [w, line] of lines) {
+    const sh = playSideShot(g, a, b, rigs, who[w]?.pos || who[w]);
+    S.camTo(sh.pos, sh.look, 1.6);
+    await S.say(w, line);
+  }
+}
 // lines said on the move (Roy: while she can already walk on): the box types as usual but she keeps control, nothing skips
 // a line (no click catcher; Space rolls instead of advancing) and each one moves on by itself after time enough to read it
 async function walkTalk(S, g, lines) {
@@ -1049,19 +1074,20 @@ export class Story {
     // the story opens high over Elaia, and comes down to their yard
     const city = g.poiTowns?.find((q) => q.id === 'elaia'), dv = off(R.door, F, 2), atWork = { x: (atR.x + atV.x) / 2, z: (atR.z + atV.z) / 2 };
     if (city) {
-      g.cam.mode = 'manual'; g.cam.pos.set(city.cx + 30, gy + 85, city.cz + 95); g.cam.look.set(city.cx, gy, city.cz);
+      const yw = g.cam.yaw ?? Math.PI / 4; // (round 33: from the play camera's side, as every shot of the yard after it)
+      g.cam.mode = 'manual'; g.cam.pos.set(city.cx + Math.sin(yw) * 100, gy + 85, city.cz + Math.cos(yw) * 100); g.cam.look.set(city.cx, gy, city.cz);
       S.camTo(g.cam.pos.clone(), g.cam.look.clone(), 1);
     }
     g.fade(0, 1.2);
-    // down over the roofs to a raised shot of the yard from the gate side, their door in the middle of it (high enough to
-    // clear the ridge: from under the roof the tiles hide the door). Round 20 (Roy): one glide instead of two hops, eased
+    // down over the roofs to a raised shot of the yard (round 33: from the play camera's side, see playSideShot; it used to come
+    // round to the gate side and the view spun half a turn over the yard on the way down). Round 20 (Roy): one glide instead of two hops, eased
     // at both ends, the place on a curve over the roofs and the look panning across to their door on the same clock,
     // 15% longer than the hops took (2.4 s + 2.4 s), and it sets off under the last caption instead of after it
-    const yc = off(off(dv, F, 9), F + Math.PI / 2, 3.5), YARD = S.V3(yc.x, gy + 8.5, yc.z), DOOR = S.V3(atWork.x, gy + .9, atWork.z); // (round 23: the glide ends on the two of them at work)
+    const rigs = [g.player.rig, rain.rig], sh0 = playSideShot(g, atV, atR, rigs), YARD = sh0.pos, DOOR = sh0.look; // (round 23: the glide ends on the two of them at work; round 33: from the play camera's side)
     let glide = null;
     const goDown = () => {
       if (glide || !city) return;
-      const P0 = g.cam.pos.clone(), L0 = g.cam.look.clone(), C = S.V3((city.cx + dv.x) / 2 + 10, gy + 45, (city.cz + dv.z) / 2 + 40), D = 4.8 * 1.15;
+      const yw = g.cam.yaw ?? Math.PI / 4, P0 = g.cam.pos.clone(), L0 = g.cam.look.clone(), C = S.V3((city.cx + dv.x) / 2 + Math.sin(yw) * 42, gy + 45, (city.cz + dv.z) / 2 + Math.cos(yw) * 42), D = 4.8 * 1.15;
       let k = 0;
       glide = new Promise((res) => S.every((dt) => {
         k = Math.min(1, k + dt / D);
@@ -1088,18 +1114,19 @@ export class Story {
     chores.stop();
     await S.wait(.5);
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
-    // the yard shot settles on the two of them, framed high so the dialogue box leaves them in the clear
-    const mid = { x: (atV.x + atR.x) / 2, z: (atV.z + atR.z) / 2 };
-    S.camTo(S.V3(yc.x, gy + 8, yc.z), S.V3(mid.x, gy - .1, mid.z), 2);
+    // the yard shot settles on the two of them, framed high so the dialogue box leaves them in the clear; each line eases
+    // the aim over to whoever says it (round 33: from the play camera's side, no swing round the yard)
+    const who1 = { V: g.player, rain };
+    { const sh = playSideShot(g, g.player.pos, rain.pos, rigs); S.camTo(sh.pos, sh.look, 2); }
     await S.wait(.5);
-    await S.talk([ // held on the yard shot: the two of them by the wall, the house beside them
+    await playSideTalk(S, g, g.player.pos, rain.pos, rigs, [ // the two of them by the wall, the house beside them
       ['rain', L('שומעת את הים? כמו אל זקן שנוחר.', 'Hear the sea? Like an old god snoring.')],
       ['V', L('אתה אומר את זה כל ערב.', 'You say that every evening.')],
       ['rain', L('וכל ערב זה נכון. אני אחזיק לך את הסל.', "And every evening it's true. I'll hold the basket.")],
       ['V', L('ותעביר הערות.', 'And make comments.')],
       ['rain', L('ביקורת בונה. בחינם.', 'Constructive criticism. Free of charge.')],
       ['rain', L('כמו שאני תמיד אומר: קצת בשר משומר, ליתר ביטחון.', 'Like I always say: a little canned meat, just in case.')],
-    ]);
+    ], who1);
     // the washing: three pieces from the basket onto the line, Rain at the basket supervising
     S.camFollow(2);
     S.walk(rain, off(ST.basket, F + Math.PI / 2, -.75), 1.6).then(() => S.face(rain, ST.pegs[1]));
@@ -1149,14 +1176,14 @@ export class Story {
     await S.walk(g.player, off(rain.pos, angOf(rain.pos, g.player.pos), 1.15), 2.2);
     S.face(rain, g.player.pos); S.face(g.player, rain.pos);
     { // round 24 (Roy, camera glitch): glide to the yard two-shot first, rather than letting the talk shot swoop 20 m down from the follow camera
-      const m2 = { x: (rain.pos.x + g.player.pos.x) / 2, z: (rain.pos.z + g.player.pos.z) / 2 };
-      S.camTo(S.V3(yc.x, gy + 8, yc.z), S.V3(m2.x, gy - .1, m2.z), 2.2); await S.wait(1.2);
+      // (round 33: the same play-side shot as the first talk: in from the follow camera, no swing)
+      const sh = playSideShot(g, g.player.pos, rain.pos, rigs); S.camTo(sh.pos, sh.look, 2.2); await S.wait(1.2);
     }
-    await S.talk([
+    await playSideTalk(S, g, g.player.pos.clone(), rain.pos.clone(), rigs, [
       ['rain', L('אני קופץ לשוק לפני שסוגרים. צריכה משהו?', "I'm popping to the market before it closes. Need anything?")],
       ['V', L('לחם. ובלי דגים הפעם.', 'Bread. And no fish this time.')],
       ['rain', L('דג אחד קטן. אם הוא יסתכל עליי בעיניים עצובות...', 'One small fish. If he gives me the sad eyes...')],
-    ]);
+    ], who1);
     // off he goes to the gate; he gets as far as the lane
     const gate = yd(0, 5.6);
     S.walk(rain, gate, 2.2);
@@ -1166,8 +1193,10 @@ export class Story {
     S.setCutscene(true); S.music(null);
     await S.wait(.6);
     // looking up from just behind her, over the neighbours' roofs to the sky above the sea
-    const pp = g.player.pos.clone(), back = off(pp, ST.sea + Math.PI, 1.2), sky0 = off(pp, ST.sea, 40);
-    S.camTo(V3(back.x, gy + 1.9, back.z), V3(sky0.x, gy + 22, sky0.z), 1.2);
+    // (round 33: toward the sea, but turned toward the way the play camera looks, so the move up to the sky is a tilt more than a turn)
+    const vw = (g.cam.yaw ?? Math.PI / 4) + Math.PI, up = ST.sea + Math.max(-.45, Math.min(.45, Math.atan2(Math.sin(vw - ST.sea), Math.cos(vw - ST.sea))));
+    const pp = g.player.pos.clone(), back = off(pp, up + Math.PI, 1.2), sky0 = off(pp, up, 40);
+    S.camTo(V3(back.x, gy + 1.9, back.z), V3(sky0.x, gy + 22, sky0.z), .8); // (round 33: a slower tilt up)
     { // the golden light drains out of the sky in moments, far too fast, and the stars come out over the sea
       const h0 = sky.hour; let t = 0; stars.pts.visible = true; stars.pts.geometry.setDrawRange(0, 0);
       S.every((dt) => { t = Math.min(1, t + dt / 2.8); sky.hour = h0 + (20.6 - h0) * t * t * (3 - 2 * t); stars.pts.geometry.setDrawRange(0, Math.floor(stars.n * Math.min(1, sky.night * 1.25))); return t < 1; });

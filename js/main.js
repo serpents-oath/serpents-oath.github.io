@@ -67,12 +67,15 @@ ui.onTrackPick = (id, mode) => { const ok = g.quests?.track(id, mode); if (ok) {
 const RP = createRenderer(ui.portraitCanvas, LOOK.native ? { fixed: [112, 112], alpha: true, shadows: false, fov: 7.5, outlinePx: 1.6 } : { fixed: [56, 56], alpha: true, shadows: false, fov: 7.5, outlinePx: 1 }); // HD: one portrait px per css px
 RP.camera.layers.set(1);
 
+// round 33 (Roy: "the game starts a bit zoomed in; only when you zoom out do you reach our default maximum zoom out"): the
+// default view is the farthest the wheel goes. Only the wheel changes it (no scene or talk does), and it is kept for the session
+const ZOOM_OUT = .87;
 const g = {
   R, ui, scene: null, world: null, player: null, hero: null, enemies: [], allies: [], critters: [], pickups: [], npcs: {}, props: [],
   waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
   cam: {
     mode: 'follow', pos: new THREE.Vector3(), look: new THREE.Vector3(), tPos: new THREE.Vector3(), tLook: new THREE.Vector3(),
-    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: .6, autoZoom: 1,
+    k: 4, shake: 0, locked: false, yaw: Math.PI / 4, yawCur: Math.PI / 4, pitch: .98, zoom: ZOOM_OUT, autoZoom: 1, // round 33 (Roy): a game starts as far out as the wheel goes
   },
   flashV: 0, fadeV: 0, fadeTarget: 0, fadeSpeed: 2, fx: null, markTarget: null, cloud: false, speakers: {}, extraRigs: [],
   stage: 0, discovered: new Set(), flags: {},
@@ -476,7 +479,7 @@ function followTarget() {
 function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 function cameraInput(dt) {
-  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, .87); input.wheel = 0; } // round 33: the default view (.6) is the closest; the wheel pulls back to the old .87
+  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, ZOOM_OUT); input.wheel = 0; } // the wheel comes in to .6 and back out to the default, as far as it goes
   const want = (g.player?.boat ? 1.35 : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
@@ -1025,12 +1028,12 @@ function loop() {
 
   // camera
   const kd = g.time - (g.cam.kT ?? -9), kr = kd < 0 ? 1 : Math.min(1, kd / .7), k = 1 - Math.exp(-g.cam.k * kr * kr * (3 - 2 * kr) * dt); // (the pull builds up: S.camTo)
-  const dc = g.cam.mode === 'follow' && p ? dialogCam(p) : null;
-  if (dc) {
-    const kk = 1 - Math.exp(-6 * dt); g.cam.locked = false;
-    g.cam.pos.lerp(dc, kk); g.cam.look.lerp(dcL, kk);
+  const dc = g.cam.mode === 'follow' && p ? dialogCam(p) : g.cam.mode === 'follow' ? null : endDialogCam();
+  if (dc) { // (round 33: put at the shot; camEase glides the drawn camera there)
+    g.cam.locked = false; g.cam.pos.copy(dc); g.cam.look.copy(dcL);
   } else if (g.cam.mode === 'follow' && p) {
     followTarget();
+    if (g.time - DC.endT < .05 && !g.cam.locked) { g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; } // back from a talk shot: the follow camera's own place (camEase glides there)
     if (g.cam.locked) {
       g.cam.look.lerp(g.cam.tLook, 1 - Math.exp(-9 * (g.cheatSpeed || 1) * dt)); // keeps up with the speed cheat
       g.cam.pos.copy(g.cam.look).add(camOffset(g.cam.yawCur));
@@ -1039,7 +1042,7 @@ function loop() {
       if (g.cam.pos.distanceTo(g.cam.tPos) < .4 && g.cam.look.distanceTo(g.cam.tLook) < .2) g.cam.locked = true;
     }
   } else { g.cam.pos.lerp(g.cam.tPos, k); g.cam.look.lerp(g.cam.tLook, k); }
-  talkFrame(dt, !!dc);
+  talkFrame(dt, false); // (round 33: the dialogue camera frames its own shot; the talk-shot adjustments stay off for it)
   R.camera.position.copy(g.cam.pos);
   if (TF.w > .002 && Math.abs(TF.back) > .01) { // backing off for a talk shot rises a little as it goes, and never under the ground
     tfE.subVectors(g.cam.pos, TF.c).normalize(); if (TF.back > 0 && tfE.y < .2) { tfE.y = .2; tfE.normalize(); }
@@ -1150,10 +1153,25 @@ function seaNear(p) {
   return Math.min(1, s / 4);
 }
 
-// ---------------- dialogue camera: one steady, raised two-shot from the side, both faces in frame ----------------
-// (like the chariot scene in the prologue). The framing is chosen once per conversation, on whichever side of the
-// pair the camera already is, and it holds while the two talk instead of swinging from shoulder to shoulder.
-const dcA = new THREE.Vector3(), dcB = new THREE.Vector3(), dcP = new THREE.Vector3(), dcL = new THREE.Vector3();
+// ---------------- dialogue camera (round 33 CAMERA, Roy: "parts of talks with all kinds of NPCs where the camera jumps") ----------------
+// One raised two-shot, framed once per conversation, from the side of the pair nearest where the camera already is (so it
+// turns as little as it can: never more than ~35 degrees past square-on to them), clear of walls, roofs and awnings (it goes
+// round them, or in closer). While they talk it aims at whoever is speaking (the listener stays in the frame beside them),
+// and when the speaker changes it pans across. This only says where the camera should be: it is put there at once and
+// camEase carries the drawn camera after it on one soft spring (no snap, no cut; the same spring at any frame rate), in,
+// across and back out to the follow camera at the end. A shopkeeper's talk (Roy: "merchants of all kinds don't need the
+// dialogue view") stays in the follow camera.
+const dcA = new THREE.Vector3(), dcB = new THREE.Vector3(), dcP = new THREE.Vector3(), dcL = new THREE.Vector3(), dcS = new THREE.Vector3(), dcM = new THREE.Vector3();
+const DC = { on: false, other: null, mid: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 8, hgt: 4.6, lastLine: -9, endT: -9, spk: null, grp: [] };
+g.dlgCam = DC; // (for tests)
+const TRADE_ROLES = new Set(['merchant', 'trader', 'weaponsmith', 'armourer', 'alchemist', 'priest', 'smith']);
+function tradeKey(key) { // a speaker key that belongs to a shopkeeper (a town's, a temple's priest, the wandering trader)
+  if (!key || key === 'V') return false;
+  if (key === 'enc_trader' || /_priest\d*$/.test(key)) return true;
+  const n = key.startsWith('tf_') ? g.villagers?.get(key.slice(3)) : null;
+  return !!n && TRADE_ROLES.has(n.role);
+}
+function keyOfRig(r) { for (const k in g.speakers) if (g.speakers[k] === r) return k; return null; }
 function dialogPartner(p) {
   let best = null, bd = 6;
   for (const r of Object.values(g.speakers || {})) {
@@ -1163,36 +1181,80 @@ function dialogPartner(p) {
   }
   return best;
 }
+function endDialogCam() { if (DC.on) { DC.on = false; DC.endT = g.time; DC.spk = null; } return null; }
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function frameTalk(p, other) { // where the camera stands for this conversation (decided once)
+  other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
+  const d = Math.max(.6, Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z)), ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d;
+  const mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
+  DC.mid.set(mx, my, mz);
+  // square-on to the pair, on the camera's side; then turned back toward where the camera is by up to 35 degrees past that
+  const cp = R.camera.position, a0 = Math.atan2(cp.x - mx, cp.z - mz);
+  let aP = Math.atan2(-uz, ux); if (Math.cos(wrapA(a0 - aP)) < 0) aP += Math.PI;
+  const lim = .61, aT = aP + Math.max(-lim, Math.min(lim, wrapA(a0 - aP)));
+  const back = 7 + d * .55, hgt = 4.6 + d * .2, dist = Math.hypot(back, hgt - .95), e0 = Math.atan2(hgt - .95, back);
+  // clear of anything solid between them and the camera (a roof, an awning, a wall): the nearest turn that sees both, then
+  // the same from higher up (looking down over it), then in closer; a talk with nowhere to film it from stays in the play view
+  DC.grp.length = 0; DC.grp.push(p.rig, other);
+  const ms = solidsNear(dcM.set(mx, my + 1, mz), dist + 3);
+  const at = (a, e, k = 1) => dcP.set(mx + Math.sin(a) * Math.cos(e) * dist * k, my + .95 + Math.sin(e) * dist * k, mz + Math.cos(a) * Math.cos(e) * dist * k);
+  let best = null, bt = -1;
+  const tries = [[e0, [0, .3, -.3, .6, -.6, .9, -.9]], [.72, [0, .3, -.3, .6, -.6]], [.98, [0, .4, -.4, .8, -.8]], [1.2, [0, .6, -.6]]];
+  search: for (const [e, das] of tries) for (const da of das) {
+    const t = seeFrom(DC.grp, at(aT + da, e), ms);
+    if (t === Infinity) { best = [aT + da, e, 1]; bt = Infinity; break search; }
+    if (t > bt + .3) { bt = t; best = [aT + da, e, 1]; }
+  }
+  if (bt !== Infinity && best) { // in closer along the best line, as long as something is still in the way, down to ~4 m
+    best[2] = 0;
+    for (let k = Math.min(.9, (bt - .3) / dist); k >= .45; k -= .08) if (seeFrom(DC.grp, at(best[0], best[1], k), ms) === Infinity) { best[2] = k; break; }
+  }
+  DC.mid.set(mx, my, mz); DC.d = d;
+  if (!best || !best[2]) { DC.none = true; return false; }
+  DC.none = false; const [a, e, k] = best;
+  DC.dir.set(Math.sin(a), 0, Math.cos(a)); DC.dist = Math.cos(e) * dist * k; DC.hgt = .95 + Math.sin(e) * dist * k;
+  return true;
+}
 function dialogCam(p) {
-  const who = ui.speaker;
-  if (!who || who === 'none' || g.state !== 'play' || p.mounted || p.boat || g.walkTalk) return null; // walkTalk: lines said on the move (story.js)
+  const who = ui.speaker, live = !!who && who !== 'none';
+  if (g.state !== 'play' || p.mounted || p.boat || g.walkTalk) return endDialogCam(); // walkTalk: lines said on the move (story.js)
+  if (!live) { // between two lines (and a moment after the last): hold the shot
+    if (DC.on && g.time - DC.lastLine < .45 && DC.other?.root?.parent) return shotOut();
+    return endDialogCam();
+  }
   let other = null;
-  if (who === 'V') other = g.dlgPartner && g.time - g.dlgT < 25 ? g.dlgPartner : dialogPartner(p);
+  if (who === 'V') other = g.dlgPartner && g.time - g.dlgT < 25 && g.dlgPartner.root?.parent ? g.dlgPartner : dialogPartner(p);
   else other = speakerRig(who);
-  if (!other || other === p.rig || !other.root.parent) return null;
+  if (!other || other === p.rig || !other.root.parent) return endDialogCam();
   if (who !== 'V' || !g.dlgPartner) g.dlgPartner = other;
   g.dlgT = g.time;
-  other.root.getWorldPosition(dcB); dcA.set(p.pos.x, p.pos.y, p.pos.z);
-  const d = Math.hypot(dcB.x - dcA.x, dcB.z - dcA.z); if (d > 9 || d < .3) return null;
-  const L0 = g.dlgShot?.look, fresh = !L0 || g.dlgShot.other !== other || g.time - g.dlgT0 > 2 || Math.hypot(L0.x - (dcA.x + dcB.x) / 2, L0.z - (dcA.z + dcB.z) / 2) > 4; // (and not a shot left where they talked before)
-  g.dlgT0 = g.time;
-  p.facing = Math.atan2(dcB.x - dcA.x, dcB.z - dcA.z);
-  if (fresh) {
-    const ux = (dcB.x - dcA.x) / d, uz = (dcB.z - dcA.z) / d, mx = (dcA.x + dcB.x) / 2, mz = (dcA.z + dcB.z) / 2, my = Math.max(dcA.y, dcB.y);
-    let nx = -uz, nz = ux;
-    if ((g.cam.pos.x - mx) * nx + (g.cam.pos.z - mz) * nz < 0) { nx = -nx; nz = -nz; }
-    // lean the shot a touch toward V's back, so she reads as the hero of the frame
-    const back = 7 + d * .55, lean = 1.2, pos = new THREE.Vector3(mx + nx * back - ux * lean, my + 4.6 + d * .2, mz + nz * back - uz * lean);
-    // the two of them (feet to heads, middle ~.95 up) in the middle of the frame left clear above the dialogue box:
-    // aim below their middle by as much as puts it at the centre of that clear part (Roy, round 15; talkFrame takes over
-    // for two people talking, round 20)
-    const dbox = document.getElementById('dialog')?.getBoundingClientRect(), clear = dbox && dbox.height > 0 ? Math.min(.92, Math.max(.4, dbox.top / innerHeight)) : .68;
-    const c = new THREE.Vector3(mx, my + .95, mz), dist = pos.distanceTo(c), pitch = Math.asin((pos.y - c.y) / dist);
-    c.y -= (1 - clear) * dist * Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2)) / Math.cos(pitch);
-    g.dlgShot = { other, pos, look: c };
+  other.root.getWorldPosition(dcB);
+  const d = Math.hypot(dcB.x - p.pos.x, dcB.z - p.pos.z); if (d > 9 || d < .3) return endDialogCam();
+  p.facing = Math.atan2(dcB.x - p.pos.x, dcB.z - p.pos.z);
+  if (tradeKey(who) || tradeKey(keyOfRig(other))) return endDialogCam(); // a shop's talk: the follow camera
+  // a new conversation, someone new to it standing away from the pair in the shot, or the pair walked off out of it
+  const mx = (dcB.x + p.pos.x) / 2, mz = (dcB.z + p.pos.z) / 2;
+  if (!(DC.on || DC.none && DC.other === other && g.time - DC.lastLine < 1) || Math.hypot(mx - DC.mid.x, mz - DC.mid.z) > (DC.other !== other ? 2.5 : 3)) frameTalk(p, other);
+  DC.other = other; DC.lastLine = g.time;
+  if (DC.none) return endDialogCam(); // (nowhere clear to film it from: the play view, which always sees her)
+  DC.on = true;
+  DC.spk = who === 'V' ? p.rig : other;
+  return shotOut();
+}
+function shotOut() { // the shot's place, and its aim: most of the way from the middle of the pair to the one talking
+  const M = DC.mid, s = DC.spk || DC.other;
+  if (s?.root?.parent) s.root.getWorldPosition(dcS); else dcS.copy(M);
+  const w = .72;
+  dcL.set(M.x + (dcS.x - M.x) * w, M.y + .95, M.z + (dcS.z - M.z) * w);
+  dcP.set(M.x + DC.dir.x * DC.dist, M.y + DC.hgt, M.z + DC.dir.z * DC.dist);
+  // the frame left clear above the dialogue box: aim below their middle by as much as puts it at the centre of that part
+  if ((DC.boxT ?? -9) < g.time - .5 || DC.boxT > g.time) {
+    DC.boxT = g.time; const db = document.getElementById('dialog')?.getBoundingClientRect();
+    DC.clear = db && db.height > 0 ? Math.min(.92, Math.max(.4, db.top / innerHeight)) : .68;
   }
-  dcL.copy(g.dlgShot.look);
-  return dcP.copy(g.dlgShot.pos);
+  const dist = dcP.distanceTo(dcL), pitch = Math.asin(Math.min(1, (dcP.y - dcL.y) / dist));
+  dcL.y -= (1 - DC.clear) * dist * Math.tan(THREE.MathUtils.degToRad(R.camera.fov / 2)) / Math.cos(pitch);
+  return dcP;
 }
 
 // ---------------- round 30 (Roy): every move into and out of a talk or a scene eases in and out, never a snap ----------------
@@ -1218,13 +1280,21 @@ function camEase(dt, pos, look, dcOn) {
   const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking;
   const scene = g.cutscene || talk || dcOn || TF.w > .01 || g.cam.mode !== 'follow' || !g.cam.locked;
   CE.calmT = scene ? 0 : CE.calmT + dt;
-  const glide = dcOn || (g.cam.mode === 'follow' && !g.cam.locked); // (into a talk shot, or back down behind her after one: the long swoops)
-  const wT = CE.calmT < .5 ? (glide ? 2.8 : 4.2) : 26;
-  CE.w += (wT - CE.w) * (1 - Math.exp(-dt * (wT > CE.w ? 1.4 : 8)));
+  // round 33 (CAMERA): the dialogue camera and the way back from it are one soft spring (w 2.6): it sets off from rest the
+  // moment a talk starts (the stiffness drops at once, never easing down from the play value while it already moves), its
+  // shot changes are never taken for cuts, and afterwards it stiffens back to the play value step by step, not in one go
+  const talkSoft = dcOn || g.time - DC.endT < 3.5;
+  const glide = dcOn || (g.cam.mode === 'follow' && !g.cam.locked) || talkSoft; // (into a talk shot, or back down behind her after one: the long swoops)
+  const wT = CE.calmT < .5 ? (talkSoft ? 2.6 : glide ? 2.8 : 4.2) : 26;
+  if (wT < CE.w) CE.w = dcOn ? wT : CE.w + (wT - CE.w) * (1 - Math.exp(-dt * 8));
+  else CE.w = Math.min(wT, CE.w + dt * (talkSoft ? 9 : 16) * (.4 + CE.w / 26));
   ceA.subVectors(look, pos).normalize(); ceB.subVectors(CE.rl, CE.rp).normalize();
-  const cut = !CE.has || g.camCut || g.fadeV > .98 || pos.distanceTo(CE.rp) > 6 || ceA.dot(ceB) < .77;
+  const cut = !CE.has || g.camCut || g.fadeV > .98 || (!talkSoft && (pos.distanceTo(CE.rp) > 6 || ceA.dot(ceB) < .77));
   g.camCut = false;
   if (cut) { CE.has = true; CE.p.copy(pos); CE.l.copy(look); CE.pv.set(0, 0, 0); CE.lv.set(0, 0, 0); CE.rp.copy(pos); CE.rl.copy(look); return; }
+  // (a talk shot's change of place or aim is a step, not a speed to match: fed as one, a jump of 20 m in a frame would fling the
+  // camera off at hundreds of metres a second, which is the jump Roy saw as a talk started; anything moving under 20 m/s is still followed)
+  if (talkSoft) { if (pos.distanceTo(CE.rp) > 20 * dt) CE.rp.copy(pos); if (look.distanceTo(CE.rl) > 20 * dt) CE.rl.copy(look); }
   ceStep(CE.p, CE.pv, CE.rp, pos, dt, CE.w); ceStep(CE.l, CE.lv, CE.rl, look, dt, CE.w);
   CE.rp.copy(pos); CE.rl.copy(look);
   pos.copy(CE.p); look.copy(CE.l);
@@ -1320,6 +1390,44 @@ function clearTo(grp, cam, ms) {
   }
   return best;
 }
+// round 33 (CAMERA): how far from these rigs toward pos a camera sees them with nothing solid in between (story.js frames
+// the prologue's yard with it); Infinity: nothing in the way at all
+const sfP = new THREE.Vector3(), sfD = new THREE.Vector3();
+function rayBlock(from, to, grp, ms) { // how far from `from` (a person) toward `to` (the camera) the first solid thing is (Infinity: nothing)
+  // cast from the camera's end, as the eye looks: a wall's faces are drawn on the side the camera sees (one-sided), so a
+  // line out from someone standing against or in a wall would pass out through it unseen
+  sfD.subVectors(from, to); const l = sfD.length(); if (l < .5) return Infinity; sfD.divideScalar(l);
+  for (let i = 1; i <= 16; i++) { const k = l * i / 16; if (g.world.ground(to.x + sfD.x * k, to.z + sfD.z * k) > to.y + sfD.y * k - .15) return l - k; }
+  tfRC.set(to, sfD); tfRC.near = 0; tfRC.far = l - .3;
+  let far = -1;
+  for (const h of tfRC.intersectObjects(ms, false)) {
+    const o = h.object; let own = false;
+    for (let q = o; q && !own; q = q.parent) for (const x of grp) if (x?.root === q) { own = true; break; }
+    if (own) continue;
+    if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
+    far = Math.max(far, h.distance);
+  }
+  return far < 0 ? Infinity : l - far; // (the one nearest them)
+}
+// can a camera at pos see these people: each looked at from its head, chest and hips, and seen when at least two of the three
+// are in clear view (a wall at their back or a column at their side hides one line, not the person). Infinity: all seen;
+// else the distance to what is in the way
+function seeFrom(rigs, pos, ms) {
+  let best = Infinity;
+  for (const r of rigs) {
+    if (!r?.root) continue; r.root.getWorldPosition(tfV); const sc = r.root.scale.y || 1;
+    let hid = 0, t = Infinity;
+    for (const hy of [1.55, 1.15, .75]) { const k = rayBlock(sfP.set(tfV.x, tfV.y + hy * sc, tfV.z), pos, [r], ms); /* (the other one standing in front counts) */ if (k < Infinity) { hid++; t = Math.min(t, k); } }
+    if (hid >= 2) best = Math.min(best, t);
+  }
+  return best;
+}
+g.shotClear = (rigs, pos) => {
+  const c = new THREE.Vector3(); let n = 0; for (const r of rigs) if (r?.root) { r.root.getWorldPosition(tfV); c.add(tfV); n++; }
+  return n ? seeFrom(rigs, pos, solidsNear(c.divideScalar(n), c.distanceTo(pos) + 3)) : Infinity;
+};
 function talkGroup(out) {
   out.length = 0;
   const who = ui.speaker, p = g.player;
