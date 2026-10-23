@@ -2341,6 +2341,7 @@ function animateRig0(r, dt, st0) {
   if (r.quad) return animateQuad(r, dt, st);
   r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
+  if (r._undo) { for (const [o, q, p] of r._undo) { o.quaternion.copy(q); o.position.copy(p); } r._undo = null; } // last frame's carry, strain and edge roll (carryV, strainV, axeRoll) off first: they lie over the poses, which ease from their own values
   if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; } // last frame's hover (hoverRig) off first
   const moving = st.moving;
   const spd = st.speed || 1;
@@ -2441,7 +2442,7 @@ function animateRig0(r, dt, st0) {
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
-  if (r.isV) carryLow(r, dt, st, style, bare); // round 33: a two-hander in one hand, out of a fight, points down
+  if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
@@ -2594,39 +2595,145 @@ function poiseV(r, dt, st, k, on, bare) {
     armIK(r, side, rest, w);
   }
 }
-// ---------- round 33 (Roy: "a two-handed weapon held in one hand, out of combat, points down at about 45 degrees; a spear
-// a little less; down, but never into the floor") ----------
-// A two-hander held in one hand: a great sword or axe with mastery (sword style, the shield on the other arm), a two-handed
-// spear with mastery (spear style), or a two-handed spear trailed in one hand at a sprint. Out of a fight (st.calm, from
-// entities.js) her right hand comes to her side a little forward of the hip and the weapon points forward and down,
-// 45 degrees for a blade, 36 for a spear; the angle flattens where the weapon is too long to reach that far down from her
-// hand or the ground under it rises (st.ground, entities.js), so the point always clears the ground by ~12 cm. It eases in
-// and out over ~0.3 s (into a fight, a swing, a block, a skill, a ride: back to the fighting poses).
-const CARRY_DOWN = { blade: .785, spear: .63, polearm: .63 }, _cq = new THREE.Vector3(), _cd = new THREE.Vector3(), _cw3 = new THREE.Vector3(), _cm = new THREE.Matrix4();
-function carryLow(r, dt, st, style, bare) {
-  const W = r.weaponR, big = !!W && (W.userData.style === 'twohand' || W.userData.style === 'polearm');
-  const oneHand = style === 'blade' || style === 'spear' || (style === 'polearm' && st.moving && st.run);
-  const want = !!(st.calm && big && oneHand && !bare && W.visible !== false && !on(st.attackT) && !st.skill && !st.block && !st.ride && !st.sit && !st.kneel
-    && !st.reach && !st.drag && !r.holds && !on(st.drink) && !on(st.cheer) && !on(st.roll) && !on(st.windup) && !st.dead);
-  r._cw = clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1);
-  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
-  const mv = st.moving ? 1 : 0, ph = r.phase || 0;
-  // the hand: at her right side, a little forward and up from hanging (torso space), swinging a little as she walks
-  const h = _hR.set(.29, .07 + mv * Math.abs(Math.cos(ph)) * .015, .15 + mv * Math.sin(ph) * .05);
-  r.torso.updateWorldMatrix(true, false);
-  const sc = r.root.scale.y || 1, T = r.torso.matrixWorld, hw = _cq.copy(h).applyMatrix4(T), L = Math.max(.3, W.userData.tip || 1) * sc;
-  _cm.copy(T).invert();
-  // forward and down in her own (root) frame, into torso space, then a touch out from her leg; flattened (st.ground: the
-  // world's ground height) until the point and the middle of the weapon clear the ground under them by 12 cm
-  const G = st.ground, d = _cd;
-  for (let a = CARRY_DOWN[style] || .785; ; a -= .04) {
-    d.set(0, -Math.sin(a), Math.cos(a)).transformDirection(r.root.matrixWorld).transformDirection(_cm); d.x += .14; d.normalize();
-    if (!G || a < -.15) break;
-    const wd = _cw3.copy(d).transformDirection(T);
-    const clear = (f) => { const x = hw.x + wd.x * L * f, z = hw.z + wd.z * L * f; return hw.y + wd.y * L * f - G(x, z) >= .12 * sc; };
+// ---------- round 33 (Roy): how V carries her weapons, out of a fight and in one ----------
+// Out of a fight (st.calm, from entities.js; in town she slings them on her back instead):
+//  - on foot, a weapon in one hand (a sword, axe or spear with a shield, a two-hander held in one hand by mastery, each of a
+//    pair) hangs point-down by her side (CARRY_HANG, a touch forward and out from her leg);
+//  - on foot, a weapon held in both hands (a two-hander below mastery) is carried upright in front of her;
+//  - hovering on her wings, every weapon points forward and down at 45 degrees (36 for spears).
+// Whatever the target, the angle flattens until the point and the middle of the weapon clear the ground under them by
+// 12 cm (st.ground: the world's ground height), so long weapons and slopes never go into the floor. Every change eases over
+// ~0.3 s, and a fight, a swing, a block, a skill, a ride or a roll hands her back to the fighting poses.
+// In a fight (strainV): the fighting poses (weapon up), with the weapon tilted a little to the side and swaying slowly, as
+// if it weighed on her. Axes and swords (axeRoll) turn about their haft so the edge faces down when carried low, forward
+// when raised, and into the swing while she strikes.
+const CARRY_HANG = 1.45, CARRY_UP = -1.32, CARRY_FLY = { spear: .63, polearm: .63 };
+const _kcq = new THREE.Vector3(), _kcd = new THREE.Vector3(), _kcw3 = new THREE.Vector3(), _kcm = new THREE.Matrix4(), _kcg = new THREE.Vector3();
+const busyV = (r, st) => on(st.attackT) || !!st.skill || !!st.block || !!st.ride || !!st.sit || !!st.kneel || !!st.reach || !!st.drag || !!r.holds
+  || on(st.drink) || on(st.cheer) || on(st.roll) || on(st.windup) || !!st.dead;
+// the steepest angle (from `a`, flattening) at which a weapon of length L held at torso-space h along root-frame pitch a clears
+// the ground; returns the torso-space direction in d
+function clearDir(r, st, h, a, L, out, d) {
+  const T = r.torso.matrixWorld, hw = _kcq.copy(h).applyMatrix4(T), G = st.ground, sc = r.root.scale.y || 1;
+  for (; ; a -= .04) {
+    d.set(0, -Math.sin(a), Math.cos(a)).transformDirection(r.root.matrixWorld).transformDirection(_kcm); d.x += out; d.normalize();
+    if (!G || a < -1.4) break;
+    const wd = _kcw3.copy(d).transformDirection(T);
+    const clear = (f) => { const x = hw.x + wd.x * L * sc * f, z = hw.z + wd.z * L * sc * f; return hw.y + wd.y * L * sc * f - G(x, z) >= .12 * sc; };
     if (clear(1) && clear(.6)) break;
   }
-  armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
+  return d;
+}
+// carryV, strainV and axeRoll lie over the poses: what they change is put back at the start of the next frame (animateRig0),
+// so the poses always ease from their own values and nothing of the overlay builds up once it eases out
+function keepPose(r) {
+  const U = r._undo ||= [];
+  for (const o of [r.armR, r.elbowR, r.handR, r.armL, r.elbowL, r.handL]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+}
+function carryV(r, dt, st, style, bare) {
+  const W = r.weaponR, armed = !!W && !bare && W.visible !== false;
+  const want = !!(st.calm && armed && !busyV(r, st));
+  r._cw = clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1);
+  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
+  keepPose(r);
+  const fly = r.wings?.length ? clamp(((r._hw || 0) - .2) / .6, 0, 1) : 0, dual = style === 'dual' && r.weaponL;
+  const two = !dual && (style === 'twohand' || (style === 'polearm' && !(st.moving && st.run))); // both hands on it (the polearm sprint trails it in one)
+  const mv = st.moving ? 1 : 0, ph = r.phase || 0, spearish = style === 'spear' || style === 'polearm';
+  const flyA = CARRY_FLY[style] ?? .785, a0 = (two ? CARRY_UP : CARRY_HANG) + ((flyA - (two ? CARRY_UP : CARRY_HANG)) * fly);
+  r.torso.updateWorldMatrix(true, false); _kcm.copy(r.torso.matrixWorld).invert();
+  if (two) { // upright in front of her, the right hand at her chest and the left on the grip; low and forward in flight
+    const h = _hR.set(.1 + .1 * fly, .2 - .1 * fly + mv * Math.abs(Math.cos(ph)) * .012, .24 - .04 * fly);
+    const d = clearDir(r, st, h, a0, Math.max(.3, W.userData.tip || 1), .05 + .06 * fly, _kcd);
+    armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
+    const g = style === 'twohand' ? (r.grip2 ?? -.2) : (spearish && fly < .5 ? .42 : .38);
+    handToTorso(r, 'R', _gp.set(0, 0, g), _hL); armIK(r, 'L', _hL, w); aimHand(r, 'L', d, w);
+    return;
+  }
+  // in one hand (or one in each): at her side, a little forward of the hip, swinging a little as she walks
+  for (const [side, sx, Wp] of dual ? [['R', 1, W], ['L', -1, r.weaponL]] : [['R', 1, W]]) {
+    const sw = mv * Math.sin(ph + (sx < 0 ? Math.PI : 0)) * .05;
+    const h = (sx > 0 ? _hR : _hL).set(sx * .29, .07 + mv * Math.abs(Math.cos(ph)) * .015, .15 + sw);
+    const d = clearDir(r, st, h, a0, Math.max(.3, Wp.userData.tip || 1), sx * .14, sx > 0 ? _kcd : _kcg);
+    armIK(r, side, h, w); aimHand(r, side, d, w);
+  }
+}
+// in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
+const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
+function strainV(r, dt, st, style, bare) {
+  const W = r.weaponR, want = !!(!st.calm && W && !bare && W.visible !== false && !busyV(r, st));
+  r._sw = clamp((r._sw || 0) + (want ? dt * 3 : -dt * 6), 0, 1);
+  const w = r._sw * r._sw * (3 - 2 * r._sw); if (w < .005) return;
+  const t = (r._st = (r._st || 0) + dt), tilt = (.13 + Math.sin(t * 1.6) * .035 + Math.sin(t * 5.3 + 1) * .01) * w;
+  const two = style === 'twohand' || style === 'polearm', dual = style === 'dual' && r.weaponL;
+  keepPose(r);
+  const tiltHand = (side, ang) => {
+    const A = side === 'L' ? r.armL : r.armR, E = side === 'L' ? r.elbowL : r.elbowR, H = side === 'L' ? r.handL : r.handR;
+    _ksq2.copy(A.quaternion).multiply(E.quaternion); // the hand's parent, in torso space
+    _ksq.setFromAxisAngle(_ksz, ang);
+    H.quaternion.premultiply(_ksq2).premultiply(_ksq).premultiply(_ksq2.invert());
+  };
+  if (two) { // turn the weapon in her right hand, then slide the left hand along the haft to its new line
+    const pL = handToTorso(r, 'L', _ksl.set(0, 0, 0), _ksl.clone());
+    tiltHand('R', -tilt);
+    const pR = handToTorso(r, 'R', _ksp.set(0, 0, 0), new THREE.Vector3()), dir = handToTorso(r, 'R', _ksp.set(0, 0, 1), _ksp).sub(pR);
+    const tt = pL.clone().sub(pR).dot(dir);
+    armIK(r, 'L', pR.addScaledVector(dir, tt), 1); aimHand(r, 'L', dir, 1);
+  } else {
+    tiltHand('R', -tilt);
+    if (dual) tiltHand('L', tilt);
+  }
+}
+// axes and swords (Roy: "the sharp part toward the floor, not to the sides"): the edge turned about the haft, to face down
+// (carried low), forward (raised) or, while she strikes fast enough, along the swing. An axe's edge is the sharp point off
+// the haft (weapons.js sharpPart); a sword's two edges lie across the blade's width (found once from its geometry), so
+// it turns to whichever edge is nearer. Spears are left as they are.
+const _kax = { v: new THREE.Vector3(), t: new THREE.Vector3(), m: new THREE.Matrix4(), z: new THREE.Vector3(), p: new THREE.Vector3() };
+export function edgeAxis(W) {
+  const U = W.userData; if (U._eAx) return U._eAx;
+  const e = U.edge, st = U.style;
+  if (!e || !(st === 'blade' || st === 'twohand' || st === 'dual')) return (U._eAx = { none: true });
+  if (Math.hypot(e.b[0], e.b[1]) >= .12) return (U._eAx = { ang: Math.atan2(e.b[1], e.b[0]), sym: false }); // an axe: one edge
+  // a sword: the blade's spread across x and y, over the outer half of its length
+  W.updateWorldMatrix(true, true); _kax.m.copy(W.matrixWorld).invert();
+  let sx = 0, sy = 0; const z0 = (U.tip || 1) * .45;
+  W.traverse((o) => {
+    if (!o.isMesh || o.userData.outline) return; const P = o.geometry.attributes.position; if (!P) return;
+    const step = Math.max(1, Math.floor(P.count / 300));
+    for (let i = 0; i < P.count; i += step) { const v = _kax.p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).applyMatrix4(_kax.m); if (v.z > z0) { sx = Math.max(sx, Math.abs(v.x)); sy = Math.max(sy, Math.abs(v.y)); } }
+  });
+  return (U._eAx = sx === 0 && sy === 0 ? { none: true } : { ang: sx >= sy ? 0 : Math.PI / 2, sym: true });
+}
+function axeRoll(r, dt, st, bare) {
+  if (bare || r._stowed) return; // (slung on her back: stowWeapons seats it)
+  const atk = on(st.attackT) || !!st.skill;
+  for (const [W, H] of [[r.weaponR, r.handR], [r.weaponL, r.handL]]) {
+    if (!W || !H || W.visible === false || W.parent !== H) continue;
+    const X = edgeAxis(W); if (X.none) continue;
+    const U = W.userData, roll = U._roll || 0;
+    W.updateWorldMatrix(true, false); // the weapon as the pose holds it (no roll: last frame's is off, animateRig0)
+    const M = W.matrixWorld, z = _kax.z.set(0, 0, 1).transformDirection(M), tip = _kax.t.set(0, 0, U.tip || 1).applyMatrix4(M);
+    const prev = U._tipW ||= tip.clone();
+    let v = null;
+    if (atk && dt > 0) { v = _kax.v.copy(tip).sub(prev).divideScalar(dt); v.addScaledVector(z, -v.dot(z)); if (v.length() < 4) v = null; }
+    prev.copy(tip);
+    if (v || !atk) { // (between the fast parts of a blow it keeps the roll it has)
+      if (!v) { // at rest: down, a little forward (her root frame), with the haft's own part taken out
+        const f = _kax.v.set(0, 0, 1).transformDirection(r.root.matrixWorld);
+        v = _kax.v.set(f.x * .3, -1, f.z * .3); v.addScaledVector(z, -v.dot(z));
+      }
+      // into the weapon's frame: the angle the edge should sit at about the haft (a sword: the nearer of its two edges)
+      _kax.m.copy(M).invert(); v.transformDirection(_kax.m);
+      let want = wrap(Math.atan2(v.y, v.x) - X.ang - roll);
+      if (X.sym && Math.abs(want) > Math.PI / 2) want = wrap(want + Math.PI);
+      U._roll = wrap(roll + want * (1 - Math.exp(-dt * (atk ? 22 : 8))));
+    }
+    if (Math.abs(U._roll || 0) < 1e-4) continue;
+    // her wrist turns the weapon about its own haft: the hand rolls about that line, so the grip on it never changes
+    keepPose(r);
+    const ax = _kax.p.set(0, 0, 1).applyQuaternion(W.quaternion), q = _ksq.setFromAxisAngle(ax, U._roll), wp = W.position;
+    const d = _kax.v.copy(wp).applyQuaternion(q).sub(wp).negate().multiply(H.scale).applyQuaternion(H.quaternion);
+    H.quaternion.multiply(q); H.position.add(d);
+  }
 }
 // sprinting: a real run laid over the walk, not the walk played faster. Long strides with the trailing shin kicked
 // up, the leading knee lifting, elbows bent and pumping against the legs, the chest pitched into the wind.
