@@ -25,6 +25,7 @@ const PAL = {
   [T.B.PINE]: '#8a9385', [T.B.SCRUB]: '#9e9362', [T.B.ROCK]: '#b9b6ae', [T.B.SNOW]: '#eceff1', [T.B.MARSH]: '#6a8a4a',
   [T.B.DARK]: '#4a4650', [T.B.GARDEN]: '#759554', [T.B.VOLCANIC]: '#4a3a34', [T.B.HEROES]: '#9c8a66', [T.B.FARM]: '#979058', [T.B.ROAD]: '#b89e76',
 };
+const GREEN = new Set([T.B.MEADOW, T.B.OLIVE, T.B.FOREST, T.B.PINE, T.B.MARSH, T.B.GARDEN, T.B.FARM, T.B.SCRUB, T.B.HEROES]);
 const SUNK = 3, SEA_Y = -12; // under every real surface; under the far sea (-9) where the sea is
 const MW = 32; // the chunk occupancy window, in chunks a side (2 km: the streamed ring is about 9 chunks across)
 
@@ -65,6 +66,7 @@ export class FarLand {
         this.pos[k * 3] = x; this.pos[k * 3 + 1] = y; this.pos[k * 3 + 2] = z;
         const h = T.heightAt(x, z), b = h < .3 ? T.B.SEA : T.biomeAt(x, z, h);
         c.set(PAL[b] || PAL[T.B.MEADOW]);
+        if (GREEN.has(b)) { const l = c.r * .3 + c.g * .59 + c.b * .11; c.r += (l - c.r) * .11; c.g += (l - c.g) * .11; c.b += (l - c.b) * .11; } // round 33: as the chunks' grass (chunks.js GRASS_DESAT)
         this.col[k * 3] = c.r; this.col[k * 3 + 1] = c.g; this.col[k * 3 + 2] = c.b;
       }
       this.row++;

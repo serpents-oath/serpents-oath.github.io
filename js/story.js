@@ -338,7 +338,8 @@ function garment(par, kind) {
 function buildHome(g, S) {
   const W = g.world, root = new THREE.Group(), cols = [], lamps = [], F = S.sea, yd = S.yd;
   const add = (p, at, ry) => { const y = W.ground(at.x, at.z); place(p.root, at, y, ry); root.add(p.root); cols.push(...P.collidersToWorld(p)); return p; };
-  const grp = (at, ry = F) => { const o = new THREE.Group(); place(o, at, W.ground(at.x, at.z), ry); root.add(o); return o; };
+  const grp = (at, ry = F, to = root) => { const o = new THREE.Group(); place(o, at, W.ground(at.x, at.z), ry); to.add(o); return o; };
+  const stat = new THREE.Group(); root.add(stat); // round 33: the yard's walls, baked into one painted mesh below
   // their town house (a seed whose door sits left of centre, so the washing line has the right half of the yard)
   let house = null;
   for (const seed of [3, 1, 2, 4, 5, 6, 7, 8]) { house = P.makeTownhouse(0, seed, undefined, { roofed: true }); if (house.door.position.x < 0) break; }
@@ -350,12 +351,13 @@ function buildHome(g, S) {
   // the courtyard's low stone walls, the gate in the front wall toward the lane
   const ST0 = '#cfc2a2', CAP = '#e2dac4';
   const wall = (u0, f0, u1, f1, h = 1.1) => {
-    const a = yd(u0, f0), b = yd(u1, f1), m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, len = Math.hypot(b.x - a.x, b.z - a.z), ry = angOf(a, b), o = grp(m, ry);
+    const a = yd(u0, f0), b = yd(u1, f1), m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, len = Math.hypot(b.x - a.x, b.z - a.z), ry = angOf(a, b), o = grp(m, ry, stat);
     box(o, .36, h, len + .36, ST0, 0, h / 2 - .15, 0); box(o, .46, .1, len + .46, CAP, 0, h - .1, 0);
     cols.push({ type: 'box', x: m.x, z: m.z, hw: .25, hd: len / 2 + .2, rot: -ry }); // (a collider turns the other way to a mesh: collide.js)
   };
   wall(-5, -2.9, -5, 4.6); wall(5, -2.9, 5, 4.6); wall(-5, 4.6, -1.15, 4.6); wall(1.15, 4.6, 5, 4.6);
-  for (const u of [-1.15, 1.15]) { const o = grp(yd(u, 4.6)); box(o, .5, 1.6, .5, ST0, 0, .65, 0); box(o, .6, .1, .6, CAP, 0, 1.45, 0); }
+  for (const u of [-1.15, 1.15]) { const o = grp(yd(u, 4.6), F, stat); box(o, .5, 1.6, .5, ST0, 0, .65, 0); box(o, .6, .1, .6, CAP, 0, 1.45, 0); }
+  P.bake(stat);
   { const o = grp(yd(1.05, 4.45), F - 1.9); box(o, .9, .95, .07, '#7a5a3a', -.45, .6, 0); for (const y of [.3, .9]) box(o, .9, .08, .1, '#5a3e26', -.45, y, 0); } // the gate, standing open
   // a potted olive in the corner, pots by the door
   { const o = grp(yd(-4.1, 3.7)); tcyl(o, .32, .24, .45, '#b0643a', 0, .22, 0, 8); tcyl(o, .06, .09, 1.3, '#6a5440', 0, 1, 0, 5); for (let k = 0; k < 4; k++) ball(o, .5 - k * .06, k % 2 ? '#7d9a5c' : '#66844a', (k % 2 - .5) * .4, 1.65 + k * .18, ((k >> 1) - .5) * .3, 0).scale.y = .75; cols.push({ type: 'circle', x: o.position.x, z: o.position.z, r: .4 }); }
@@ -429,6 +431,7 @@ function buildTemple(g, S) {
     root.add(st.root);
   }
   buildGarden(g, S, root, y0, local);
+  P.bake(root); // round 33: one painted mesh (worldpal.js marble, fluted columns, dentils on the entablature)
   return { root, colliders: P.collidersToWorld({ colliders: local }, root) };
 }
 // The priestess's garden in front of Athena's temple (temple-local: x across, z out from the front; the steps end at

@@ -3,12 +3,13 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
-import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
+import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
 import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
 import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
+import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
@@ -84,6 +85,10 @@ const projV = new THREE.Vector3();
 function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z > 1) return null; return [(projV.x * .5 + .5) * innerWidth, (-projV.y * .5 + .5) * innerHeight]; }
 g.floatAt = (pos, text, kind, h = 2, o) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
+// round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
+// damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it
+const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+g.impact = (s, dx = 0, dz = 0) => { const k = reduceMotion ? .3 : 1; if (!g.cam.imp || g.cam.imp.s * Math.exp(-6 * g.cam.imp.t) < s * k) g.cam.imp = { t: 0, s: s * k, dx, dz }; return true; };
 g.flash = (v, color = '#ffffff') => { g.flashV = v; R.post.uniforms.flashColor.value.set(color); };
 g.hurtV = 0; g.hurtPulse = (v) => (g.hurtV = Math.max(g.hurtV, v)); // red rim of the screen when V is hit (render.js)
 // round 24 (Roy: "the whole game stutters, after the hit and on the third blow"): a shader is built the first time a material
@@ -140,7 +145,7 @@ g.impactFx = (pos, colors, heavy) => {
 g.spawnEnemy = (type, x, z, o = {}) => {
   const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
   const C = g.enemyClass?.[type] || Enemy;
-  const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight });
+  const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight, noNight: o.night === false }); // (round 33: night is a layer, monsterdb.js; night: false holds a spawn to the day)
   g.enemies.push(e);
   if (!warmedTypes.has(type)) { warmedTypes.add(type); g.scene.userData.warm?.(e.rig.root); } // a new kind of foe: its shaders link in the background
   return e;
@@ -301,10 +306,15 @@ g.hitRaw = (e, amount, from, extra = {}) => {
 };
 
 g.onEnemyKilled = (e) => {
-  const H = g.hero;
+  // round 33 (spec 9.4, 12.1): one reward per death, however often a death is reported (monsterdb.js reward): EXP with the night's x1.3
+  // once, the species' own drops (and a leader's), then the coin, potions and gear of lootFor
+  if (e._rewarded) return;
+  const H = g.hero, R = g.mdb ? g.mdb.reward(e) : null; e._rewarded = true;
   g.items?.onKill(e);
-  if (e.exp && !e.noExp) giveExp(e.exp, e.pos);
+  const exp = R ? R.exp : e.exp;
+  if (exp && !e.noExp) giveExp(exp, e.pos);
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
+  if (R) for (const [id, n] of R.drops) if (ITEMS[id]) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
     H.kills = (H.kills || 0) + 1;
     if (H.kills % 50 === 0 && H.kills <= 500) ui.toast(t(TX.wildGrows(Math.round((killGrowth(H.kills).hp - 1) * 100))), 5000);
@@ -977,6 +987,7 @@ function loop() {
   }
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
+  g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
   // weapons go on her back while she swims, and while she talks (or a scene plays) with no monster about
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
@@ -1045,6 +1056,8 @@ function loop() {
   const camLook = TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : ceLook.copy(g.cam.look);
   camEase(dt, R.camera.position, camLook, !!dc);
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
+  if (g.cam.imp) { const I = g.cam.imp; I.t += dt; const e = I.s * Math.exp(-6 * I.t), w = Math.sin(I.t * 26) * e; // (camera and its aim together: a jolt, not a tilt)
+    if (e < .004) g.cam.imp = null; else { R.camera.position.y -= w * .55; camLook.y -= w * .55; R.camera.position.x += w * I.dx * .25; camLook.x += w * I.dx * .25; R.camera.position.z += w * I.dz * .25; camLook.z += w * I.dz * .25; } }
   R.camera.lookAt(camLook);
   nearFit(p);
   const cd = R.camera.position.distanceTo(g.cam.look);
@@ -1081,6 +1094,7 @@ function loop() {
 // ---------------- music and ambient sound follow the place and the hour ----------------
 let ambT = 0;
 function ambience(dt) {
+  if (g.sound && g.sound.update(dt) !== false) return; // round 33: sound.js runs the music, the air and the voices (this below is its fallback)
   ambT -= dt; if (ambT > 0) return; ambT = .5;
   const p = g.player; if (!p) return;
   audio.setWeapon?.(g.hero?.W); // her swings and blows sound of the weapon in hand (round 22, audio.js weaponVoice)
@@ -1839,6 +1853,15 @@ async function startGame(sv) {
   registerBosses(g);
   registerUnderfoes(g); // the Underworld's own monsters
   try { const B = await import('./bestiary.js'); registerMonsters(B.MONSTERS || {}); g.CRITTERS = B.CRITTERS || {}; g.animateCritter = B.animateCritter; } catch (e) { console.warn('bestiary', e); g.CRITTERS = {}; }
+  // round 33 (Roy's monster-ecology spec): the new species, the region graph, the species drops as real items (monsterdb.js)
+  try {
+    const MD = await import('./monsterdb.js'), B = await import('./bestiary.js'), W = await import('./weapons.js'), SH = await import('./shops.js'), K = await import('./species/kit.js'), RP = await import('./rpg.js');
+    const MON = MD.buildSpecies(); registerMonsters(MON);
+    for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
+    MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
+    MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
+    g.mdb = MD;
+  } catch (e) { console.warn('monsterdb', e); }
   // scene
   g.scene = new THREE.Scene();
   // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
@@ -1886,6 +1909,7 @@ async function startGame(sv) {
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
+  try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
