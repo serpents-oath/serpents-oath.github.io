@@ -16,6 +16,9 @@ await page.evaluate(async () => {
   const W = await import('/js/weapons.js'), H = __g.hero;
   for (const id of Object.keys(W.ITEMS)) H.items[id] = (H.items[id] || 0) + 2;
   for (const id of W.OUTFITS) if (!H.gearOwned.includes(id)) H.gearOwned.push(id);
+  // fill the equipped strips (head, feet, wings) so their icon slots show
+  for (const slot of ['head', 'feet', 'back']) { const id = H.gearOwned.find((x) => W.GEAR[x]?.slot === slot); if (id) try { H.wear(id); } catch (e) {} }
+  try { __g.player.wearGear?.(); } catch (e) {}
 });
 // the software renderer draws an icon in ~50 ms and yields a frame between batches, so a full satchel takes minutes: wait for
 // every icon the satchel will ask for (weapons, gear, items) before opening it, so the shots show the rendered icons

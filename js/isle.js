@@ -17,7 +17,7 @@ import { torus } from './cast.js';
 import * as P from './props.js';
 import { paintWorld } from './worldpal.js';
 import { toonRamp } from './render.js';
-import { ITEMS, ITEM_BUILD, forgedWeapon, makeWeapon } from './weapons.js';
+import { ITEMS, ITEM_BUILD, forgedWeapon, makeWeapon, makeItemModel } from './weapons.js';
 import { registerIsleFoes, makeHelmsman } from './isle_foes.js';
 
 const TAU = Math.PI * 2, FAR = { x: 1e6, z: 1e6 };
@@ -357,7 +357,7 @@ function buildIsle(g) {
   box(stat, 2.4, 1.1, 1.4, '#8a8a80', al.x, aly + .55, al.z); box(stat, 2.7, .2, 1.7, '#9a9a90', al.x, aly + 1.2, al.z);
   { const sh = ball(stat, .55, '#b08a4a', al.x, aly + 1.42, al.z, 1); sh.scale.set(1, .38, .85); }
   circ(al.x, al.z, 1.35);
-  const altarKey = pivot(root, al.x, aly + 1.6, al.z + .05); ITEM_BUILD.key_tide(altarKey); altarKey.scale.setScalar(1.6);
+  const altarKey = makeItemModel('key_tide'); altarKey.position.set(al.x, aly + 1.6, al.z + .05); altarKey.scale.setScalar(1.6); root.add(altarKey); // round 33: the satchel's own painted model (itemkit.js)
   // and in front of it the small temple trident V takes with the key (her own weapon model, laid flat along the edge)
   const altarTri = makeWeapon('tide_trident').right; altarTri.rotation.y = Math.PI / 2; altarTri.scale.setScalar(.8); altarTri.position.set(al.x - .35, aly + 1.34, al.z + .6); root.add(altarTri);
   { const hm = pivot(stat, -12.2, ty, -62.2); hm.rotation.set(-.25, .2, .1); tcyl(hm, .12, .14, 3.4, '#5a4a3a', 0, 1.7, 0, 6); box(hm, 1.5, .8, .8, '#4f8a76', 0, 3.5, 0); circ(-12.2, -62, .9); }
