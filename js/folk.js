@@ -27,8 +27,8 @@ export function folkIndex(id, i) { let h = 2166136261; const s = id + ':' + i; f
 // how near and how many are drawn in full, by graphics tier (scaled by the frame-time governor)
 export function folkBudget() {
   const t = GFX.tier, L = GFX.load ?? 1;
-  const [r, n] = t === 'low' ? [13, 10] : t === 'medium' ? [19, 22] : [26, 40];
-  return { r: r * (.75 + .25 * L), n: Math.max(4, Math.round(n * L)), hull: t !== 'low', shadow: t === 'high' };
+  const [r, n] = t === 'low' ? [12, 8] : t === 'medium' ? [17, 14] : [26, 40]; // (a full figure is ~4-5k triangles, twice that with its outline)
+  return { r: r * (.75 + .25 * L), n: Math.max(4, Math.round(n * L)), hull: t === 'high', shadow: t === 'high' };
 }
 
 // ---------------------------------------------------------------- the atlas: every look's textures on one canvas
