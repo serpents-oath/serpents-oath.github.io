@@ -2059,8 +2059,9 @@ html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
 .slab:active:not(:disabled) { box-shadow: inset -2px -2px 0 0 #fffaea, inset 2px 2px 0 0 #9c6a3a, inset 0 0 0 2px var(--bronze-hi), 0 1px 0 0 var(--night); }
 
 /* ---------------------------------------------------------------- v31: the Path of Ascent (skillui.js, skillcat.js) */
-.psegs { position: absolute; top: 4px; left: 8px; right: 8px; display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
-.pseg { position: relative; min-width: 38px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 4px; background: var(--parch-2); border: 2px solid var(--night); color: var(--ink-2); font: 700 13px/1 var(--font-num); cursor: pointer; }
+.psegs { position: absolute; top: 4px; left: 6px; right: 6px; display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; }
+.pseg { position: relative; min-width: 33px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 2px; background: var(--parch-2); border: 2px solid var(--night); color: var(--ink-2); font: 700 13px/1 var(--font-num); cursor: pointer; }
+.tgrid .psegs + .tblurb { top: 52px; font-size: 13px; } /* (the path's blurb sits under its segment chips) */
 .pseg small { margin-top: 3px; font: 400 9px/1 var(--font-num); color: var(--ink-3); }
 .pseg i { position: absolute; top: -7px; inset-inline-end: -7px; padding: 1px 3px; font: 700 9px/1 var(--font-num); font-style: normal; color: var(--night); background: var(--bronze-hi); border: 2px solid var(--night); }
 .pseg.ut-2 { box-shadow: inset 0 0 0 2px #c9a24a; }

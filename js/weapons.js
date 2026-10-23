@@ -3931,7 +3931,7 @@ function pumpIcons() {
 export function iconFor(id) {
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
-  const pr = new Promise((res) => { iconQ[SKILLS[id] ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue
+  const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
   iconCache.set(id, pr);
   return pr;
 }
