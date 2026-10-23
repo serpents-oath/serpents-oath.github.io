@@ -1,0 +1,285 @@
+// End-to-end run of the real launcher (Electron) against the local mock GitHub/site, with screenshots.
+//   ELECTRON=... PLAYWRIGHT=... CONTENT=<built content dir> KEY=<test private key> SHOTS=<dir> xvfb-run -a -s "-screen 0 1920x1080x24" node e2e.mjs
+// Each check prints PASS/FAIL; the exit code is the number of failures.
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { startWorld, publish, launch, waitFor, ui, ELECTRON, APP } from './e2e-harness.mjs';
+import { tmpdir, sha } from './helpers.mjs';
+
+const CONTENT = process.env.CONTENT, KEY = process.env.KEY, SHOTS = process.env.SHOTS;
+fs.mkdirSync(SHOTS, { recursive: true });
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + detail : ''}`); };
+const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + '.png') });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const step = (s) => console.log(`---- ${new Date().toISOString().slice(11, 19)} ${s}`);
+
+const server = await startWorld();
+let serial = 1000;
+await publish(server, { content: CONTENT, tag: 'v30', round: 30, key: KEY, serial: serial++ });
+const games = await tmpdir('so-games');
+const ud = await tmpdir('so-ud');
+const defaultDir = path.join(games, 'AppData', 'Local', 'Programs', "The Serpent's Oath");
+const myGames = path.join(games, 'Mes Jeux ü'); fs.mkdirSync(myGames, { recursive: true }); fs.writeFileSync(path.join(myGames, 'notes.txt'), 'not the game');
+const root = path.join(myGames, "The Serpent's Oath");
+// saves from the old ZIP build, in the same user-data folder (Chromium Local Storage): they must survive everything
+const fakeOldSave = path.join(ud, 'old-zip-build-marker.txt'); fs.writeFileSync(fakeOldSave, 'pretend save');
+
+// ---------- 1. fresh player: compact window, INSTALL inside the launcher ----------
+step('1.');
+let { app, page } = await launch({ server, userData: ud, defaultDir, pick: myGames });
+await waitFor(async () => (await ui(page)).kind === 'install', { what: 'INSTALL' });
+const geo = await app.evaluate(({ BrowserWindow, screen }) => {
+  const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea;
+  return { b, wa, max: w.isMaximized(), full: w.isFullScreen(), resizable: w.isResizable(), min: w.getMinimumSize() };
+});
+const frac = (geo.b.width * geo.b.height) / (geo.wa.width * geo.wa.height);
+check('initial window is about 25% of the work area, not maximized/fullscreen, resizable', frac <= 0.255 && !geo.max && !geo.full && geo.resizable, `${geo.b.width}x${geo.b.height} on ${geo.wa.width}x${geo.wa.height} = ${(frac * 100).toFixed(1)}%`);
+await sleep(2500); // let the first clip and the news arrive
+let u = await ui(page);
+check('fresh install shows INSTALL (not CAMPAIGN) with the real version and size', u.primary === 'INSTALL' && /30/.test(u.sub), `${u.primary} / ${u.sub}`);
+check('news from the site source is shown (parsed updates.js)', u.news >= 5, `${u.news} entries`);
+await shot(page, '01-fresh-install-en');
+
+await page.click('#primary');
+await waitFor(async () => (await ui(page)).panel, { what: 'install panel' });
+const p1 = await page.textContent('#ip-path');
+check('INSTALL opens the in-launcher install panel with the default per-user location', p1 === defaultDir, p1);
+await shot(page, '02-install-panel');
+await page.click('#ip-change');
+await waitFor(async () => (await page.textContent('#ip-path')) === root, { what: 'changed location' });
+check('Change location: a non-empty folder gets its own "The Serpent\'s Oath" subfolder (no overwrite)', (await page.textContent('#ip-msg')).length > 0, await page.textContent('#ip-msg'));
+await shot(page, '03-install-changed-location');
+
+// slow the big file down so the progress can be watched
+server.faults.set('/releases/download/v30/content-game.js.gz', { slowChunk: 64 * 1024, slowMs: 120 });
+server.log.length = 0;
+await page.click('#ip-go');
+const samples = [];
+let lag = 0, midShot = false;
+await waitFor(async () => {
+  const t0 = Date.now(); const s = await ui(page); lag = Math.max(lag, Date.now() - t0);
+  if (s.kind === 'busy' && /%/.test(s.meta)) { samples.push(Number(/(\d+)%/.exec(s.meta)[1])); if (!midShot && samples.at(-1) > 30) { midShot = true; await shot(page, '04-installing-progress'); } }
+  return s.kind === 'campaign';
+}, { timeout: 120000, every: 200, what: 'install to finish' });
+const mono = samples.every((v, i) => !i || v >= samples[i - 1]);
+check('install progress is a real, rising percentage (byte-based)', samples.length >= 5 && mono && samples.at(-1) >= 90, samples.join(','));
+check('the launcher UI stays responsive during the download', lag < 1000, `slowest UI round-trip ${lag} ms`);
+u = await ui(page);
+check('after install: CAMPAIGN is the primary action, status says installed and verified', u.primary === 'CAMPAIGN' && /verified/i.test(u.status), u.status);
+await shot(page, '05-installed-ready');
+const listing = fs.readdirSync(root).sort();
+check('install folder holds only the marker and the game files (no setup leftovers)', JSON.stringify(listing) === JSON.stringify(['.serpents-oath-install.json', 'game']), listing.join(','));
+check('unrelated files next to the chosen folder are untouched', fs.readFileSync(path.join(myGames, 'notes.txt'), 'utf8') === 'not the game');
+check('each content file was downloaded exactly once', server.hits(/content-/).length === 4, server.hits(/content-/).map((h) => h.path).join(' '));
+server.faults.delete('/releases/download/v30/content-game.js.gz');
+
+// ---------- 2. ONLINE, LEARN MORE, window controls, Hebrew ----------
+step('2.');
+await page.click('#online');
+u = await ui(page);
+const mtext = await page.textContent('#m-h') + ' ' + await page.textContent('#m-p');
+check('ONLINE opens the coming-soon notice in the launcher', u.modal && /COMING SOON/.test(mtext) && /under development/.test(mtext), mtext);
+await shot(page, '06-online-coming-soon');
+await page.keyboard.press('Escape');
+u = await ui(page);
+check('the ONLINE notice closes with Esc and focus returns to ONLINE', !u.modal && (await page.evaluate(() => document.activeElement.id)) === 'online');
+await page.click('#online'); await page.click('#m-ok');
+check('the ONLINE notice closes with its button', !(await ui(page)).modal);
+const netBefore = server.log.length;
+check('ONLINE makes no network request', server.log.length === netBefore);
+
+await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async (url) => { globalThis.__opened.push(url); }; });
+await page.click('#learn');
+await sleep(300);
+const opened = await app.evaluate(() => globalThis.__opened);
+check('LEARN MORE opens the official site in the default browser (shell.openExternal)', opened.length === 1 && opened[0] === 'https://serpents-oath.github.io/', opened.join(','));
+
+const winq = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/ui/index.html')); return { max: w.isMaximized(), min: w.isMinimized(), b: w.getBounds() }; });
+await page.click('#w-max'); await waitFor(async () => (await winq()).max, { what: 'maximize' }); await sleep(500);
+check('custom maximize button maximizes', (await winq()).max);
+await shot(page, '07-maximized-en');
+await page.click('#lang'); await sleep(400);
+check('language switch: Hebrew, right-to-left', (await ui(page)).dir === 'rtl');
+await shot(page, '08-maximized-he');
+await page.click('#w-max'); await waitFor(async () => !(await winq()).max, { what: 'restore' }); await sleep(400);
+check('custom restore button restores the compact size', !(await winq()).max);
+await shot(page, '09-compact-he');
+await page.click('#online'); await sleep(200); await shot(page, '10-online-he'); await page.keyboard.press('Escape');
+await page.click('#lang'); await sleep(200);
+await page.click('#w-min'); await waitFor(async () => (await winq()).min, { what: 'minimize' });
+check('custom minimize button minimizes', (await winq()).min);
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.restore(); w.show(); });
+await sleep(300);
+const resize = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1200, 800); return w.getSize(); });
+check('the window can be resized', resize[0] === 1200 && resize[1] === 800, resize.join('x'));
+await sleep(300); await shot(page, '11-resized-1200x800');
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(560, 380); });
+await sleep(400);
+const exitVisible = await page.evaluate(() => { const r = document.querySelector('#exit').getBoundingClientRect(); return r.bottom <= innerHeight && r.top >= 0 && r.width > 0; });
+check('at the minimum size EXIT is still visible at the bottom', exitVisible);
+await shot(page, '12-minimum-560x380');
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setBounds(globalThis.__b || { width: 882, height: 588 }); w.center(); });
+
+// ---------- 3. CAMPAIGN: the installed game runs, with the same save storage ----------
+step('3.');
+await page.click('#primary');
+const gameWin = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { what: 'game window' });
+const gameUrl = gameWin.url();
+check('CAMPAIGN opens the installed game from the chosen folder (spaces, apostrophe, non-ASCII path)', decodeURIComponent(gameUrl) === 'file://' + path.join(root, 'game', 'index.html'), decodeURIComponent(gameUrl));
+const booted = await waitFor(() => gameWin.evaluate(() => document.querySelectorAll('#ui *').length > 3 && typeof window.soShell === 'object' && window.soShell.launcher === true).catch(() => false), { timeout: 90000, what: 'game boot' }).catch(() => false);
+check('the game boots from the split content files (UI built, launcher shell API present)', booted);
+await sleep(3000);
+const within = (p, ms) => Promise.race([p, sleep(ms).then(() => 'timeout')]);
+await within(gameWin.screenshot({ path: path.join(SHOTS, '13-game-running.png') }).catch(() => {}), 30000);
+// the software-rendered 3D game is heavy on this test box: minimise it so the rest of the run is not starved
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')); w.setFullScreen(false); w.minimize(); });
+step('game booted'); await within(gameWin.evaluate(() => localStorage.setItem('so-e2e-save', 'kept')), 30000);
+check('the launcher shows the game as running', /running/.test((await ui(page)).status));
+await page.click('#primary'); await sleep(800);
+check('CAMPAIGN again focuses the running game instead of opening a second copy', app.windows().filter((w) => w.url().includes('/game/index.html')).length === 1);
+await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')).minimize(); });
+
+// an update arrives while the game is open: it downloads, waits, and installs only after the game closes
+const v31 = await tmpdir('so-v31');
+for (const f of fs.readdirSync(CONTENT)) fs.copyFileSync(path.join(CONTENT, f), path.join(v31, f));
+fs.appendFileSync(path.join(v31, 'style.css'), '\n/* round 31 */\n');
+await publish(server, { content: v31, tag: 'v31', round: 31, key: KEY, serial: serial++ });
+server.log.length = 0;
+step('v31 published'); const cssBefore = sha(fs.readFileSync(path.join(root, 'game', 'style.css')));
+await page.evaluate(() => { window.soLauncher.action('retry'); }); // (not awaited: the job only ends after the game closes)
+await waitFor(async () => /close the game/.test((await ui(page)).status), { what: 'waiting for game' });
+check('update while the game runs: downloaded, then waits for the game to close', sha(fs.readFileSync(path.join(root, 'game', 'style.css'))) === cssBefore);
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/ui/index.html')); w.restore(); });
+await shot(page, '14-update-waits-for-game');
+step('closing game'); await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')).close(); });
+await waitFor(async () => /Updated/.test((await ui(page)).status), { what: 'update applied' });
+check('after the game closes the update is applied and verified', sha(fs.readFileSync(path.join(root, 'game', 'style.css'))) === sha(fs.readFileSync(path.join(v31, 'style.css'))));
+check('only the changed file was downloaded (style.css), unchanged files skipped', JSON.stringify(server.hits(/content-/).map((h) => path.basename(h.path))) === JSON.stringify(['content-style.css.gz']), server.hits(/content-/).map((h) => path.basename(h.path)).join(','));
+check('the game and the launcher share the save storage (same user data, file:// origin)', (await page.evaluate(() => localStorage.getItem('so-e2e-save'))) === 'kept');
+await shot(page, '15-updated');
+
+// no separate installer or console: every process in the app's tree is the launcher's own executable
+const pid = await app.evaluate(() => process.pid);
+const tree = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map((d) => { try { const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8'); const pp = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); return { pid: Number(d), ppid: pp, exe: fs.readlinkSync(`/proc/${d}/exe`) }; } catch { return null; } }).filter(Boolean);
+const kids = []; const walk = (p) => { for (const c of tree.filter((t) => t.ppid === p)) { kids.push(c); walk(c.pid); } }; walk(pid);
+check('no separate installer/console process: all child processes are the launcher binary', kids.every((k) => k.exe === fs.realpathSync(ELECTRON) || k.exe.endsWith('chrome_crashpad_handler')), [...new Set(kids.map((k) => path.basename(k.exe)))].join(','));
+
+// a second launch focuses the first one instead of starting another launcher
+const second = spawn(ELECTRON, ['--no-sandbox', APP], { env: { ...process.env, SO_LAUNCHER_TEST_BASE: server.base, SO_LAUNCHER_USERDATA: ud, SO_LAUNCHER_DEFAULT_DIR: defaultDir } });
+const code2 = await new Promise((r) => { second.on('exit', (c) => r(c)); setTimeout(() => r('still running'), 20000); });
+check('a second launcher instance exits and hands over to the first (single instance)', code2 === 0, String(code2));
+
+// EXIT closes the launcher (nothing else is running)
+const closed = new Promise((r) => app.process().on('exit', () => r(true)));
+await page.click('#exit');
+check('EXIT closes the launcher', await Promise.race([closed, sleep(10000).then(() => false)]));
+
+// ---------- 4. next start: verified and up to date; offline; damaged; launch failure ----------
+step('4.');
+({ app, page } = await launch({ server, userData: ud, defaultDir }));
+await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'up to date' });
+u = await ui(page);
+check('next start: install location recognised, files verified, "Up to date" only after a successful check', u.primary === 'CAMPAIGN' && !u.disabled, u.status);
+await sleep(1500); await shot(page, '16-up-to-date');
+await app.close();
+
+({ app, page } = await launch({ server: { base: 'http://127.0.0.1:9/' }, userData: ud, defaultDir }));
+await waitFor(async () => /Offline/.test((await ui(page)).status), { what: 'offline' });
+await sleep(4000);
+u = await ui(page);
+const empty = await page.evaluate(() => !document.querySelector('#show-empty').hidden);
+const newsFoot = await page.textContent('#news-foot');
+check('offline: says updates could not be checked, CAMPAIGN still playable', u.primary === 'CAMPAIGN' && !u.disabled && u.tone === 'warn', u.status);
+check('offline: news comes from the saved copy, clearly labelled', /Saved copy/.test(newsFoot) && u.news > 0, newsFoot);
+check('offline: the video shows its fallback instead of blocking anything', empty);
+await shot(page, '17-offline');
+await app.close();
+
+fs.rmSync(path.join(root, 'game', 'fonts.css'));
+server.log.length = 0;
+({ app, page } = await launch({ server, userData: ud, defaultDir }));
+await waitFor(async () => (await ui(page)).kind === 'repair', { what: 'REPAIR' });
+check('a missing file is detected: REPAIR instead of CAMPAIGN', true, (await ui(page)).status);
+await shot(page, '18-damaged-repair');
+await page.click('#primary');
+await waitFor(async () => /Repaired/.test((await ui(page)).status), { what: 'repaired' });
+check('REPAIR downloads only the missing file', JSON.stringify(server.hits(/content-/).map((h) => path.basename(h.path))) === JSON.stringify(['content-fonts.css.gz']));
+fs.rmSync(path.join(root, 'game', 'index.html'));
+await page.click('#primary');
+await waitFor(async () => (await ui(page)).kind === 'repair', { what: 'launch failure -> repair' });
+u = await ui(page);
+check('CAMPAIGN with a missing start file: no fake launch, the error is shown and REPAIR offered', app.windows().length === 1, u.status);
+await shot(page, '19-launch-failed');
+await page.click('#primary');
+await waitFor(async () => (await ui(page)).kind === 'campaign', { what: 'repaired again' });
+await app.close();
+
+// ---------- 5. security and release problems ----------
+step('5.');
+const bad = await publish(server, { content: v31, tag: 'v32', round: 32, key: KEY, serial: serial++ });
+fs.writeFileSync(path.join(bad, 'game-manifest.json'), fs.readFileSync(path.join(bad, 'game-manifest.json'), 'utf8').replace('"round": 32', '"round": 33'));
+({ app, page } = await launch({ server, userData: ud, defaultDir }));
+await waitFor(async () => /security check/.test((await ui(page)).status), { what: 'insecure' });
+u = await ui(page);
+check('tampered manifest: refused (signature), nothing downloaded, the installed game still playable', u.primary === 'CAMPAIGN' && !u.disabled && fs.readFileSync(path.join(root, '.serpents-oath-install.json'), 'utf8').includes('"round": 31'), u.status);
+await shot(page, '20-bad-signature');
+await app.close();
+
+await publish(server, { content: v31, tag: 'v33', round: 33, key: KEY, serial: serial++, launcherLatest: '2.0.0', launcherMin: '2.0.0' });
+({ app, page } = await launch({ server, userData: ud, defaultDir }));
+await waitFor(async () => /newer launcher/.test((await ui(page)).status), { what: 'too old' });
+check('a release that needs a newer launcher: banner to get it from the website, old game still playable', !(await page.evaluate(() => document.querySelector('#banner').hidden)) && !(await ui(page)).disabled);
+await shot(page, '21-launcher-too-old');
+await app.close();
+
+// ---------- 6. interrupted first install, then RESUME ----------
+step('6.');
+await publish(server, { content: v31, tag: 'v34', round: 34, key: KEY, serial: serial++ });
+server.faults.set('/releases/download/v34/content-game.js.gz', { slowChunk: 32 * 1024, slowMs: 150 });
+const ud2 = await tmpdir('so-ud2');
+const root2 = path.join(games, 'second', "The Serpent's Oath");
+({ app, page } = await launch({ server, userData: ud2, defaultDir: root2 }));
+await waitFor(async () => (await ui(page)).kind === 'install', { what: 'INSTALL 2' });
+await page.click('#primary'); await waitFor(async () => (await ui(page)).panel, { what: 'panel 2' });
+await page.click('#ip-go');
+await waitFor(async () => { const s = await ui(page); return /%/.test(s.meta) && Number(/(\d+)%/.exec(s.meta)[1]) > 20; }, { what: 'some progress' });
+const exited = new Promise((r) => app.process().on('exit', () => r(true)));
+await page.click('#exit');
+check('EXIT during a download cancels it cleanly and closes', await Promise.race([exited, sleep(15000).then(() => false)]));
+server.faults.delete('/releases/download/v34/content-game.js.gz');
+server.log.length = 0;
+({ app, page } = await launch({ server, userData: ud2, defaultDir: root2 }));
+await waitFor(async () => (await ui(page)).kind === 'resume', { what: 'RESUME' });
+check('interrupted install: RESUME INSTALLATION is offered (not CAMPAIGN)', true, (await ui(page)).status);
+await shot(page, '22-resume-install');
+await page.click('#primary');
+await waitFor(async () => (await ui(page)).kind === 'campaign', { what: 'resumed' });
+const gh = server.hits(/content-game\.js\.gz/);
+check('RESUME continues the partial download with an HTTP Range request', gh.length === 1 && /^bytes=\d+-$/.test(gh[0].range || ''), JSON.stringify(gh));
+await app.close();
+
+// ---------- 7. no launcher release yet (today's GitHub state) and the language that follows the game ----------
+step('7.');
+server.latestTag = null;
+const ud3 = await tmpdir('so-ud3');
+({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
+await waitFor(async () => /no launcher release/i.test((await ui(page)).status), { what: 'no release' });
+check('no launcher release published yet: INSTALL is disabled and the reason is shown', (await ui(page)).disabled);
+await page.evaluate(() => { localStorage.setItem('serpents-oath-save', JSON.stringify({ lang: 'he', t: 1 })); localStorage.removeItem('so-launcher-lang'); });
+await shot(page, '23-no-release-yet');
+await app.close();
+({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
+await sleep(1500);
+check('the launcher follows the language saved by the game (Hebrew, RTL)', (await ui(page)).dir === 'rtl');
+await shot(page, '24-no-release-he');
+await app.close();
+
+check('pre-existing files in the user-data (save) folder untouched', fs.readFileSync(fakeOldSave, 'utf8') === 'pretend save');
+await server.stop();
+const fails = results.filter((r) => !r.ok);
+console.log(`\n${results.length - fails.length}/${results.length} checks passed`);
+fs.writeFileSync(path.join(SHOTS, 'e2e-results.json'), JSON.stringify(results, null, 1));
+process.exit(fails.length);

@@ -9,6 +9,8 @@ const VERSION_URL = 'https://serpents-oath.github.io/version.json';
 const SITE_URL = 'https://serpents-oath.github.io/#run';
 
 export async function checkForUpdate(fetchImpl = fetch) {
+  // started from the launcher: it already checked, downloaded and verified the newest release before CAMPAIGN
+  if (typeof window !== 'undefined' && window.soShell && window.soShell.launcher) return null;
   let info;
   try {
     const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 4000);

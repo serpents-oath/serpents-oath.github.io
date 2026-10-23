@@ -1,0 +1,7 @@
+# Development trust key (the test public key written for local runs); release builds write their own trust.json
+app/trust.json
+# Never commit a private key. Only the PUBLIC key belongs here: keys/release-public.pem
+*private*.pem
+*.key
+node_modules/
+out/
