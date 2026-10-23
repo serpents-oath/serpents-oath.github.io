@@ -2222,11 +2222,13 @@ export function createUI(root) {
     if (!TABS.some((x) => x.id === inv.tab)) inv.tab = 'weapons';
     ui.invOpen = true;
     // one draggable-window mechanism for all (winmgr.js): the satchel drags by its head, its backdrop stacks it
-    inv.win = makeDraggable($('.invbook', el), { id: 'inventory', handle: $('.invhead', el), layer: el, onFront: () => { if (pv.open && pvWin) pvWin.front(); } }); // the preview stays over the satchel
+    // round 33 INV2 (Roy): the preview is a docked part of the satchel: it moves with it (its head drags the satchel too), stays
+    // over it, and closes with it; reopening the satchel brings it back if it was open
+    inv.win = makeDraggable($('.invbook', el), { id: 'inventory', handle: $('.invhead', el), layer: el, onFront: () => { if (pv.open && pvEl) raise(pvEl); }, onMove: () => pvFollow() });
     inv.win.restore();
     $('.x', el).onclick = () => ui.closeInventory();
     $('.pvbtn', el).onclick = () => ui.togglePreview();
-    pvSync();
+    if (pv.want) ui.togglePreview(true, true); else pvSync();
     el.addEventListener('pointerdown', (e) => { if (e.target === el) ui.closeInventory(); });
     const tabs = $$('.tab', el);
     tabs.forEach((b) => b.addEventListener('click', () => { if (inv.tab !== b.dataset.tab) { inv.tab = b.dataset.tab; sfx('ui'); renderInv(); } }));
@@ -2255,6 +2257,7 @@ export function createUI(root) {
     play('inv_close');
     const pf = inv.prevFocus;
     itemTipHide();
+    if (pv.open) pvShow(false); // (the docked preview closes with it; pv.want remembers it for the next opening)
     inv.win?.destroy(); inv.el.remove(); inv = null; ui.invOpen = false;
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
@@ -2711,8 +2714,9 @@ export function createUI(root) {
   // =====================================================================================
   // character preview window (§16): its own window, hidden by default, opened by the satchel's small arrow (top-right)
   // =====================================================================================
-  let pvEl = null, pvR = null, pvWin = null, pvT = 0;
-  const pv = { open: false };
+  let pvEl = null, pvR = null, pvT = 0;
+  const PV_KEY = 'so_pv_open';
+  const pv = { open: false, want: (() => { try { return localStorage.getItem(PV_KEY) === '1'; } catch { return false; } })() }; // open: showing now; want: the player's choice
   function pvBuild() {
     if (pvEl) return;
     pvEl = h(`<div id="previewwin" class="win pvwin parch hidden" role="dialog" aria-labelledby="pvttl">
@@ -2736,8 +2740,8 @@ export function createUI(root) {
       if (a === 'l') S.yaw -= Math.PI / 4; else if (a === 'r') S.yaw += Math.PI / 4; else if (a === '0') { S.yaw = 0; S.zoom = 1; } else { S.auto = !S.auto; b.setAttribute('aria-pressed', String(S.auto)); }
       sfx('ui');
     }));
-    pvWin = makeDraggable(pvEl, { id: 'preview', handle: $('.whead', pvEl) });
     try { pvR = createPreview(cv); } catch (e) { console.warn('preview', e); }
+    pvEl.addEventListener('pointerdown', () => { if (inv) inv.win.front(); }, true); // (one unit: a click on it fronts the satchel, the preview above)
     // the worn slots (round 33 INV): a click shows the piece in the satchel, a double-click (or Delete) takes it off, a drag
     // carries it back to the satchel; a satchel card dropped on its slot (or on her) is worn
     const body = $('.pvbody', pvEl);
@@ -2766,24 +2770,65 @@ export function createUI(root) {
   }
   ui.previewOpen = () => pv.open;
   ui.previewFrame = () => pvR?.frameNdc() || null; // (tests: where her bounds fall in the preview canvas, NDC)
-  ui.togglePreview = (on = !pv.open) => {
-    pv.open = !!on; sfx('ui');
+  // the arrow (or Escape's front-window chain): show or hide it beside the satchel, and remember the choice. It only shows with
+  // the satchel open (it is the satchel's part); `quiet`: no click sound (the satchel opening brings it back)
+  ui.togglePreview = (on = !pv.open, quiet = false) => {
+    if (!quiet) sfx('ui');
+    pv.want = !!on; try { localStorage.setItem(PV_KEY, pv.want ? '1' : '0'); } catch { /* storage blocked */ }
+    pvShow(pv.want && !!inv);
+  };
+  function pvShow(on) {
+    pv.open = !!on;
     if (pv.open) {
       pvBuild();
       pvEl.classList.remove('hidden');
-      if (!pvWin.restore()) { // first time: beside the satchel, on the side with more room
-        const r = inv ? $('.invbook', inv.el).getBoundingClientRect() : null, w = pvEl.offsetWidth, hh = pvEl.offsetHeight;
-        // beside it when the screen has room; else over its detail pane (right in English, left in Hebrew). Round 33 INV: the
-        // window now holds the worn slots, so the cards they are dragged from stay in sight (its slots' tooltips carry the detail)
-        const rtl = document.documentElement.dir === 'rtl';
-        const x = !r ? innerWidth - w - 24 : innerWidth - r.right >= w + 16 ? r.right + 8 : r.left >= w + 16 ? r.left - w - 8 : rtl ? 8 : innerWidth - w - 8;
-        pvWin.place(x, r ? r.top + 70 : 90);
-      }
-      pvWin.front(); pvT = 0;
-      if (!inv) pdPull(); pdRender(); pvR?.refit();
-    } else if (pvEl) { pvEl.classList.add('hidden'); itemTipHide(); }
+      raise(pvEl); pvT = 0;
+      inv?.win.addHandle($('.whead', pvEl)); // its title bar drags the satchel (and so itself)
+      pdRender(); pvR?.refit();
+      pvDock();
+    } else if (pvEl) { pvEl.classList.add('hidden'); itemTipHide(); pvUndock(); }
     pvSync();
-  };
+  }
+  // ---- docking: the preview sits beside the satchel when the screen has room (the satchel narrows a little if that is enough),
+  // else over the satchel's detail side, inside its edge (right in English, left in Hebrew), so the cards stay in sight ----
+  const PV_GAP = 6, BOOK_MIN = 900;
+  function pvDock() {
+    if (!inv || !pv.open || !pvEl) return;
+    const book = $('.invbook', inv.el), rtl = document.documentElement.dir === 'rtl', vw = innerWidth, pw = pvEl.offsetWidth;
+    if (inv.natW == null) inv.natW = book.getBoundingClientRect().width; // its own width, before any docking
+    const nat = Math.min(inv.natW, vw - 8);
+    let bw = nat; inv.dock = 'side';
+    if (nat + PV_GAP + pw > vw - 8) { const sh = vw - 8 - PV_GAP - pw; if (sh >= BOOK_MIN) bw = sh; else inv.dock = 'over'; }
+    book.style.width = Math.round(bw) + 'px';
+    const r = book.getBoundingClientRect();
+    let x = r.left;
+    if (inv.dock === 'side') { // the two side by side, all on screen
+      if (!rtl) x = clamp(x, 4, vw - 4 - bw - PV_GAP - pw); else x = clamp(x, 4 + pw + PV_GAP, vw - 4 - bw);
+    }
+    inv.win.place(x, r.top); // (onMove: pvFollow)
+  }
+  function pvFollow() {
+    if (!inv || !pv.open || !pvEl || pvFollow.busy) return;
+    const book = $('.invbook', inv.el), r = book.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    const pw = pvEl.offsetWidth, ph = pvEl.offsetHeight, vw = innerWidth, vh = innerHeight;
+    let x, y;
+    if (inv.dock === 'side') {
+      x = rtl ? r.left - PV_GAP - pw : r.right + PV_GAP; y = r.top;
+      const over = rtl ? 4 - x : x + pw - (vw - 4); // the satchel dragged to the edge: the pair stays on screen together
+      if (over > 0) { // (once: the window manager may clamp the satchel itself; whatever is left, the preview is clamped below)
+        pvFollow.busy = true; try { inv.win.place(r.left + (rtl ? over : -over), r.top); } finally { pvFollow.busy = false; }
+        const r2 = book.getBoundingClientRect(); x = rtl ? r2.left - PV_GAP - pw : r2.right + PV_GAP; y = r2.top;
+      }
+    } else { x = rtl ? r.left + 14 : r.right - pw - 14; y = r.top + 96; }
+    y = clamp(Math.min(y, r.bottom - ph - (inv.dock === 'side' ? 0 : 12)), 4, Math.max(4, vh - ph - 4));
+    x = clamp(x, 4, Math.max(4, vw - pw - 4));
+    Object.assign(pvEl.style, { position: 'fixed', left: Math.round(x) + 'px', top: Math.round(y) + 'px', right: 'auto', bottom: 'auto', margin: '0', transform: 'none' });
+  }
+  function pvUndock() { // the satchel back to its own width
+    if (!inv || inv.natW == null) return;
+    $('.invbook', inv.el).style.width = Math.round(Math.min(inv.natW, innerWidth - 8)) + 'px'; inv.dock = null; inv.win.clamp();
+  }
+  addEventListener('resize', () => { if (inv && pv.open) pvDock(); });
   // drawn from ui.update (the game's one loop) only while it shows: hidden, it costs nothing
   function pvFrame() {
     if (!pv.open || !pvEl || !pvR) return;
@@ -3299,7 +3344,6 @@ export function createUI(root) {
   ui.closeFrontWin = () => {
     const f = frontmost(); if (!f) return false;
     if (f.id === 'skills' && sk) { ui.closeSkills(); return true; }
-    if (f.id === 'preview' && pv.open) { ui.togglePreview(false); return true; }
     return false;
   };
   // round 33: every window that opens over the game (pause, map, satchel, shops, scrolls, the key window, the death screen) comes up

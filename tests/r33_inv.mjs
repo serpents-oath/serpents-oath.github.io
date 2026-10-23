@@ -15,7 +15,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.addInitScript(() => { try { localStorage.removeItem('so_winpos_v1'); } catch { /* */ } });
+await page.addInitScript(() => { try { localStorage.removeItem('so_winpos_v1'); localStorage.removeItem('so_pv_open'); } catch { /* */ } });
 await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=300&story=ch2&god=1&newv=1`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
 await sleep(1500);
@@ -145,17 +145,42 @@ await page.locator('#inventory .detail .act .go').focus(); await page.keyboard.p
 ok("keyboard: the detail pane's Equip button still wears it", (await worn()).body === ids.body);
 // hover tooltip on a worn slot
 await page.mouse.move(0, 0); await sleep(100);
-await slot('body').hover(); await sleep(600);
-const tip = await H(() => { const t = document.getElementById('itemtip'); return t.classList.contains('on') ? t.textContent.replace(/\s+/g, ' ').slice(0, 80) : null; });
+await slot('body').hover(); await sleep(300); await slot('body').hover({ position: { x: 30, y: 30 } });
+let tip = null; for (let i = 0; i < 20 && !tip; i++) { await sleep(150); tip = await H(() => { const t = document.getElementById('itemtip'); return t.classList.contains('on') ? t.textContent.replace(/\s+/g, ' ').slice(0, 80) : null; }); }
 ok('hovering a worn slot shows the item tooltip', !!tip, tip || '');
-// the satchel closed: the preview's slots still work (double-click takes off)
-await page.evaluate(() => __g.ui.closeInventory()); await sleep(400);
-const shown = await H(() => !document.getElementById('previewwin').classList.contains('hidden') && document.querySelector('#previewwin .pdslot[data-slot="body"]').dataset.k);
-await slot('body').dblclick(); await sleep(500);
-ok('satchel closed: the slots show her gear and a double-click takes it off', !!shown && (await worn()).body === null);
-// gear changed elsewhere (as a shop or the story would): the slots follow
-await page.evaluate((id) => { __g.hero.wear(id); __g.player.wearGear(); }, ids.helm); await sleep(700);
-ok('satchel closed: the slots follow a change made elsewhere', await H(() => !!document.querySelector('#previewwin .pdslot[data-slot="head"]').dataset.k));
+// ============================================================================ 3b. docked to the satchel, closes with it (Roy, INV2)
+const pvVis = () => H(() => { const w = document.getElementById('previewwin'); return !!w && !w.classList.contains('hidden') && w.getClientRects().length > 0; });
+const rects = () => H(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) }; }; return { book: r('#inventory .invbook'), pv: r('#previewwin') }; });
+let R0 = await rects();
+ok('docked at 1280x720: the preview sits on the satchel\'s detail side, inside its edge', R0.pv.r <= R0.book.r && R0.pv.l >= R0.book.l && R0.pv.l > (R0.book.l + R0.book.r) / 2, JSON.stringify(R0));
+// drag the satchel by its head: the preview moves with it, by the same amount
+await (async () => { const b = await page.locator('#inventory .invhead .who').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x - 10, b.y + 40, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
+let R1 = await rects();
+ok('dragging the satchel carries the preview along (one unit)', R1.pv.l - R0.pv.l === R1.book.l - R0.book.l && R1.pv.t - R0.pv.t === R1.book.t - R0.book.t && R1.book.t !== R0.book.t, `${R1.book.l - R0.book.l},${R1.book.t - R0.book.t} / ${R1.pv.l - R0.pv.l},${R1.pv.t - R0.pv.t}`);
+// and the preview's own title bar drags the pair
+await (async () => { const b = await page.locator('#previewwin .whead h3').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x + 5, b.y - 20, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
+let R2 = await rects();
+ok("the preview's title bar drags the satchel with it", R2.pv.l - R1.pv.l === R2.book.l - R1.book.l && R2.pv.t - R1.pv.t === R2.book.t - R1.book.t && R2.book.t !== R1.book.t, `${R2.book.l - R1.book.l},${R2.book.t - R1.book.t} / ${R2.pv.l - R1.pv.l},${R2.pv.t - R1.pv.t}`);
+// a wide screen: side by side, touching
+await page.setViewportSize({ width: 1700, height: 900 }); await sleep(500);
+let R3 = await rects();
+ok('a wide screen: docked beside the satchel, all on screen', Math.abs(R3.pv.l - R3.book.r - 6) <= 1 && R3.pv.r <= 1700 && R3.book.l >= 0, JSON.stringify(R3));
+await page.setViewportSize({ width: 1280, height: 720 }); await sleep(500);
+// closing the satchel closes it (X, Escape, the satchel key), reopening brings it back
+await page.locator('#inventory .invhead .x').click(); await sleep(400);
+ok('closing the satchel (X) closes the preview', !(await pvVis()) && !(await H(() => __g.ui.previewOpen())));
+await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
+ok('reopening the satchel brings the preview back (it was open)', await pvVis());
+await page.keyboard.press('Escape'); await sleep(500);
+ok('Escape closes the satchel and the preview together', !(await H(() => __g.ui.invOpen)) && !(await pvVis()));
+await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
+await page.locator('#inventory .pvbtn').click(); await sleep(300);
+const natW = (await rects()).book.w;
+ok('hiding the preview: the satchel keeps its own size', natW === R0.book.w, `${natW} vs ${R0.book.w}`);
+await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
+ok('reopening the satchel keeps the preview closed when it was closed', !(await pvVis()));
+await openSatchel('gear');
+ok('no preview while the satchel is closed', await (async () => { await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); const v = await pvVis(); await openSatchel('gear'); return !v; })());
 
 // ============================================================================ 4. framing: head to feet inside the canvas
 async function frame(label) {
@@ -164,13 +189,15 @@ async function frame(label) {
     const F = __g.ui.previewFrame(), w = document.getElementById('previewwin'), cv = w.querySelector('canvas').getBoundingClientRect(), wr = w.getBoundingClientRect();
     return { F, inWin: cv.left >= wr.left - 1 && cv.right <= wr.right + 1 && cv.top >= wr.top - 1 && cv.bottom <= wr.bottom + 1, inScreen: cv.left >= -1 && cv.top >= -1 && cv.right <= innerWidth + 1 && cv.bottom <= innerHeight + 1, cvw: Math.round(cv.width), cvh: Math.round(cv.height) };
   });
-  const F = f.F, inside = F && F.y1 < 1 && F.y0 > -1 && F.x0 > -1 && F.x1 < 1, big = F && (F.y1 - F.y0 > 1.3 || F.x1 - F.x0 > 1.6); // (fitted: the taller or the wider of her fills its side)
-  ok(`framing ${label}: head to feet (and gear) inside the canvas`, inside, F ? `y ${F.y0.toFixed(2)}..${F.y1.toFixed(2)} x ${F.x0.toFixed(2)}..${F.x1.toFixed(2)}` : 'no frame');
-  ok(`framing ${label}: she fills the frame (not a dot)`, big, F ? `h ${(F.y1 - F.y0).toFixed(2)} w ${(F.x1 - F.x0).toFixed(2)}` : '');
+  const F = f.F, B = F?.body, inside = B && B.y1 < 1 && B.y0 > -1 && B.x0 > -1 && B.x1 < 1, big = B && B.y1 - B.y0 > 1.25;
+  ok(`framing ${label}: her body, head (helmet) to feet, inside the canvas`, inside, B ? `y ${B.y0.toFixed(2)}..${B.y1.toFixed(2)} x ${B.x0.toFixed(2)}..${B.x1.toFixed(2)} (all ${F.x0.toFixed(2)}..${F.x1.toFixed(2)})` : 'no frame');
+  ok(`framing ${label}: centred on her: hips on the centre line`, F && Math.abs(F.hipX) < .06, F ? `hip x ${F.hipX.toFixed(3)}` : '');
+  ok(`framing ${label}: centred on her: head-to-feet column in the middle`, B && Math.abs((B.y0 + B.y1) / 2) < .1, B ? `mid ${((B.y0 + B.y1) / 2).toFixed(3)}` : '');
+  ok(`framing ${label}: she fills the frame (not a dot)`, big, B ? `h ${(B.y1 - B.y0).toFixed(2)}` : '');
   ok(`framing ${label}: the canvas is whole, in the window and on screen`, f.inWin && f.inScreen, `${f.cvw}x${f.cvh}`);
 }
 // the tallest look: crested helmet, wings, a long spear
-await page.evaluate((ids) => { const g = __g, H = g.hero; g.player.equip(ids.spear); for (const id of [ids.wings]) H.wear(id); g.player.wearGear(); }, ids);
+await page.evaluate((ids) => { const g = __g, H = g.hero; g.player.equip(ids.spear); for (const id of [ids.wings, ids.helm]) if (!Object.values(H.gear).includes(id)) H.wear(id); g.player.wearGear(); }, ids);
 await frame('helmet + wings + spear, 1280x720');
 await page.evaluate(() => { __g.ui.previewOpen() && document.querySelector('#previewwin .pvb[data-a="r"]').click(); });
 await frame('turned 45°');
@@ -191,6 +218,7 @@ const old = await page.evaluate(async () => {
     // a round-22 style hero: the amulet slot, no shield key (each weapon carried its own shield), retired weapon ids among the real ones
     const h = new Hero({ level: 45, exp: 10, weapon: 'village_blade', weapons: ['village_blade', 'poseidon_trident', 'old_gone_sword'], gear: { head: 'boar_cap', neck: 'owl_amulet', body: null, feet: null, back: null },
       gearOwned: ['boar_cap', 'owl_amulet', 'gone_piece'], items: { potion_hp: 2 }, skills: ['whirl'], slots: ['whirl'] });
+    if (__g.ui.invOpen) { __g.ui.closeInventory(); await sleep(200); }
     g.hero = h; g.player.equip(h.weapon); g.player.wearGear();
     __g.ui.invBtn.click(); await sleep(400);
     document.querySelector('#inventory .tab[data-tab="weapons"]').click(); await sleep(200);

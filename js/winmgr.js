@@ -4,8 +4,9 @@
 // it to the front; dragging keeps at least a grip of it inside the screen; a resized screen pulls windows back in.
 // Positions are remembered by window id for the session (and, per viewer, in localStorage when the browser allows it).
 //
-//   const w = makeDraggable(el, { id: 'skills', handle: el.querySelector('.whead'), layer: overlayEl })
-//   w.front()  w.place(x, y)  w.center()  w.destroy()
+//   const w = makeDraggable(el, { id: 'skills', handle: el.querySelector('.whead'), layer: overlayEl, onMove })
+//   w.front()  w.place(x, y)  w.center()  w.destroy()  w.addHandle(h) (another element that drags it: a docked panel's head)
+//   onMove   called after every placement (a panel docked to this window follows it)
 //   el      the element that moves (switched to position: fixed the first time it is placed or dragged)
 //   layer   the element whose z-index sets the stacking order (default el; an overlay's backdrop when the window sits in one)
 const WINS = new Set();
@@ -22,8 +23,9 @@ export const topZ = () => Z;
 export function raise(el) { if (el) el.style.zIndex = String(++Z); }
 export function frontmost() { let best = null; for (const w of WINS) if (w.visible() && (!best || w.z() > best.z())) best = w; return best; }
 
-export function makeDraggable(el, { id = null, handle = el, layer = el, onFront = null } = {}) {
+export function makeDraggable(el, { id = null, handle = el, layer = el, onFront = null, onMove = null } = {}) {
   let drag = null, placed = false;
+  const handles = [];
   const W = {
     id, el, layer,
     visible: () => el.isConnected && el.getClientRects().length > 0 && !el.classList.contains('away') && getComputedStyle(layer).display !== 'none', // (a fixed element has no offsetParent)
@@ -42,18 +44,20 @@ export function makeDraggable(el, { id = null, handle = el, layer = el, onFront 
       el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.transform = 'none';
       placed = true;
       if (id) { POS[id] = { x: Math.round(x), y: Math.round(y) }; }
+      onMove?.(W);
     },
     center() { const r = el.getBoundingClientRect(); W.place((innerWidth - r.width) / 2, (innerHeight - r.height) / 2); },
     clamp() { if (placed && W.visible()) W.place(); },
     restore() { const p = id && POS[id]; if (p) W.place(p.x, p.y); return !!p; },
-    destroy() { WINS.delete(W); handle.removeEventListener('pointerdown', down); el.removeEventListener('pointerdown', toFront, true); },
+    destroy() { WINS.delete(W); for (const h of handles) unhook(h); el.removeEventListener('pointerdown', toFront, true); },
+    addHandle(h) { if (h && !handles.includes(h)) hook(h); },
   };
   const toFront = () => W.front();
   function down(e) {
     if (e.button !== 0 || e.target.closest(NODRAG) && !e.target.closest('[data-drag]')) return;
     const r = el.getBoundingClientRect();
-    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, pid: e.pointerId, moved: false };
-    handle.setPointerCapture?.(e.pointerId);
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, pid: e.pointerId, moved: false, h: e.currentTarget };
+    drag.h.setPointerCapture?.(e.pointerId);
     e.preventDefault();
   }
   function move(e) {
@@ -63,15 +67,17 @@ export function makeDraggable(el, { id = null, handle = el, layer = el, onFront 
   }
   function up(e) {
     if (!drag || e.pointerId !== drag.pid) return;
-    handle.releasePointerCapture?.(e.pointerId);
+    drag.h.releasePointerCapture?.(e.pointerId);
     if (drag.moved) { el.classList.remove('dragging'); persist(); }
     drag = null;
   }
-  handle.addEventListener('pointerdown', down);
-  handle.addEventListener('pointermove', move);
-  handle.addEventListener('pointerup', up);
-  handle.addEventListener('pointercancel', up);
-  handle.classList.add('draghandle');
+  function hook(h) {
+    handles.push(h);
+    h.addEventListener('pointerdown', down); h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    h.classList.add('draghandle');
+  }
+  function unhook(h) { for (const [t, f] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]) h.removeEventListener(t, f); }
+  hook(handle);
   el.addEventListener('pointerdown', toFront, true);
   WINS.add(W);
   W.front();
