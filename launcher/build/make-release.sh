@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # One command for a release's files: the game content (+ unsigned manifest) and the launcher packages.
 #
-#   [TAG=v36] launcher/build/make-release.sh OUT_DIR
+#   launcher/build/make-release.sh OUT_DIR
 #
-# TAG is the GitHub release tag the files are for (default v<game round>). Release tags and game rounds are numbered
-# separately (the site's v35 release holds round 29), so pass the next unused tag. The workflow re-stamps the manifest
-# with the draft's real tag anyway, so a different tag on the draft is harmless.
+# TAG is the GitHub release tag the files are for: v<game round> by default (round 30 -> v30), the number the site
+# shows. Set TAG=... only to override it. GitHub marks the newest published release "latest", whatever its number.
 # Writes OUT_DIR/release-<tag>/ with exactly the files to attach to the DRAFT GitHub release <tag>:
 #   SerpentsOath-Launcher.zip            Windows x64 launcher (always)
 #   SerpentsOath-Launcher-Mac.zip        macOS Apple silicon launcher (if RCODESIGN is available)

@@ -9,7 +9,9 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
   (`~/dev/build_single.py`: an esbuild IIFE bundle with the fonts inlined), wrapped in an Electron 43.7.11 shell
   (`/mnt/project-files/medusa-game/exe-build`). That shell was delivered as `SerpentsOath.zip` (Windows) and
   `SerpentsOath-Mac.zip` on the GitHub release of `serpents-oath/serpents-oath.github.io`. The newest is tag `v35`,
-  which holds game round 29, so release tags and game rounds are numbered separately. The Windows ZIP is a portable
+  which holds game round 29. From the launcher on, the release tag is the game round (`v30` for round 30). GitHub
+  serves the newest published release as "latest", whatever its number. Round 35 will need another tag or the old
+  `v35` removed. The Windows ZIP is a portable
   folder with no installer and no admin rights. The NSIS installer script in `exe-build/src/installer.nsi` is not
   shipped.
 - **Saves** are `localStorage` of the `file://` origin in Electron's userData, `%APPDATA%\SerpentsOath` (on a Mac,
@@ -129,7 +131,7 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
      variables > Actions).
    - Commit `public.pem` as `launcher/keys/release-public.pem`.
    - Keep `private.pem` in an offline backup.
-2. Each release: `TAG=v36 launcher/build/make-release.sh OUT`. It writes `OUT/release-v36/` with the launcher ZIPs,
+2. Each release: `launcher/build/make-release.sh OUT` (the tag is `v<round>`, e.g. `v30`). It writes `OUT/release-v30/` with the launcher ZIPs,
    `content-*.gz` and an unsigned `game-manifest.json`.
 3. Create the DRAFT release with that tag, attach every file in that folder, and save it as a draft.
 4. Actions > "Publish game release" > Run workflow with the tag. When it is green, the release is live and verified.
