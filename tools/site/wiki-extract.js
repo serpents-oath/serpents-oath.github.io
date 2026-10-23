@@ -1,0 +1,427 @@
+// Page-side extractor for tools/site/wiki-gen.mjs: runs inside the live game (index.html?play=1...) and reads the game's own
+// data modules and running world into one JSON for the website's wiki, plus pictures (data URLs) drawn with the game's own
+// renderer. Every section is optional: a module that does not exist yet (js/monsterdb.js, js/skilltree.js...) or a field
+// that moved is skipped and noted in `warnings`, so the generator can be re-run as the game changes.
+//   const X = await import('/tools/site/wiki-extract.js'); const { data, images } = await X.extract({ portraits: true });
+import * as THREE from '../../js/three.module.min.js';
+
+const L = (he, en) => ({ he: he ?? en ?? '', en: en ?? he ?? '' });
+const opt = async (p) => { try { return await import(p); } catch (e) { return null; } };
+const nm = (x) => (x == null ? null : typeof x === 'string' ? L(x, x) : x.he != null || x.en != null ? L(x.he, x.en) : null);
+const r1 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10) / 10);
+const r3 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 1000) / 1000);
+const W = []; // warnings
+const warn = (where, e) => { W.push(`${where}: ${e?.message || e}`); console.warn('[wiki]', where, e); };
+async function part(name, fn) { try { return await fn(); } catch (e) { warn(name, e); return null; } }
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- pictures: the game's pixel renderer, bigger than its 48px icons
+let PR = null;
+async function portraitRig(size) {
+  if (PR && PR.size === size) return PR;
+  const R0 = await import('../../js/render.js');
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
+  const R = R0.createRenderer(canvas, { fixed: [size, size], alpha: true, shadows: false, fov: 12, outlinePx: 1 });
+  try { R.post.uniforms.vig.value = 0; R.post.uniforms.dither.value = .3; R.post.uniforms.sat.value = 1.12; } catch (e) { /* older post */ }
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight('#fff6e8', '#4a3a58', 1.45));
+  const key = new THREE.DirectionalLight('#fff1dc', 1.9); key.position.set(-4, 6, 7); scene.add(key);
+  const rim = new THREE.DirectionalLight('#bcd4ff', 1.0); rim.position.set(5, 2, -4); scene.add(rim);
+  const holder = new THREE.Group(); scene.add(holder);
+  const out = document.createElement('canvas'); out.width = out.height = size;
+  PR = { size, R, scene, holder, canvas, out, ctx: out.getContext('2d', { willReadFrequently: true }), outlineMat: R0.outlineMat };
+  return PR;
+}
+// obj is posed already; it is turned to a three-quarter view, fitted and drawn; returns a PNG data URL
+async function portrait(obj, { size = 96, yaw = -.55, pitch = .32, margin = 1.08 } = {}) {
+  const I = await portraitRig(size);
+  const turn = new THREE.Group(); turn.add(obj); turn.rotation.y = yaw;
+  const tilt = new THREE.Group(); tilt.add(turn); tilt.rotation.x = pitch;
+  const content = new THREE.Group(); content.add(tilt); I.holder.add(content);
+  I.scene.updateMatrixWorld(true);
+  const bb = new THREE.Box3(), v = new THREE.Vector3();
+  obj.traverse((m) => {
+    if (!m.isMesh || m.userData?.outline || !m.visible) return;
+    let vis = true; for (let q = m; q; q = q.parent) if (q.visible === false) { vis = false; break; } if (!vis) return;
+    const pos = m.geometry?.attributes?.position; if (!pos) return;
+    const step = Math.max(1, Math.floor(pos.count / 400));
+    for (let i = 0; i < pos.count; i += step) bb.expandByPoint(v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+  });
+  if (bb.isEmpty()) { I.holder.remove(content); return null; }
+  const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()), s = 2 / Math.max(sz.x, sz.y, .01);
+  content.scale.setScalar(s); content.position.copy(c).multiplyScalar(-s);
+  const cam = I.R.camera; cam.position.set(0, 0, margin / Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) + 2); cam.lookAt(0, 0, 0);
+  const om = I.outlineMat, ov = om?.visible; if (om) om.visible = false;
+  try { I.R.render(I.scene); } finally { if (om) om.visible = ov; I.holder.remove(content); }
+  const ctx = I.ctx; ctx.clearRect(0, 0, size, size); ctx.drawImage(I.canvas, 0, 0);
+  ink(ctx, size);
+  return I.out.toDataURL('image/png');
+}
+function ink(ctx, N) { // 1px dark outline round the opaque pixels (as the game's icons)
+  const img = ctx.getImageData(0, 0, N, N), d = img.data, op = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 128, add = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!op(x, y) && (op(x - 1, y) || op(x + 1, y) || op(x, y - 1) || op(x, y + 1))) add.push((y * N + x) * 4);
+  for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 128 ? 255 : 0;
+  for (const i of add) { d[i] = 26; d[i + 1] = 16; d[i + 2] = 12; d[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+// a monster / NPC rig in its idle pose
+function idle(rig, animate, st = {}) {
+  const S = { moving: false, speed: 0, windup: -1, attackT: -1, flinch: 0, stagger: 0, ...st };
+  for (let i = 0; i < 4; i++) { try { animate?.(rig, 1 / 30, S); } catch (e) { break; } }
+  return rig;
+}
+
+// ---------------------------------------------------------------- the extraction
+export async function extract(o = {}) {
+  const g = window.__g, images = {}, img = (k, url) => { if (url) { images[k] = url; return k; } return null; };
+  const T = await import('../../js/terrain.js');
+  const ENT = await import('../../js/entities.js');
+  const WPN = await import('../../js/weapons.js');
+  const RPG = await opt('../../js/rpg.js');
+  const CAT = await opt('../../js/catalog.js');
+  const PROG = await opt('../../js/progress.js');
+  const UPD = await opt('../../js/update.js');
+  const I18N = await opt('../../js/i18n.js');
+  const BEST = await opt('../../js/bestiary.js');
+  const DB = await opt('../../js/monsterdb.js'); // round 33 (MONSTERS spec): ~170 species; shape not fixed yet, read generically
+  const D = { generated: new Date().toISOString(), build: UPD?.BUILD_ROUND ?? null, maxLevel: PROG?.MAX_LEVEL ?? 300 };
+  const placeName = (id) => nm(T.PLACES[id]?.name) || L(id, id);
+
+  // ------------------------------------------------ places, regions and the map
+  D.places = await part('places', () => Object.entries(T.PLACES).filter(([, p]) => p.x != null).map(([id, p]) => ({
+    id, kind: p.kind, name: nm(p.name), sub: nm(p.sub), x: Math.round(p.x), z: Math.round(p.z), r: p.r,
+    level: RPG?.regionLevel ? Math.round(RPG.regionLevel(p.x, p.z)) : null,
+  })));
+  D.half = T.HALF;
+  D.map = await part('map', async () => {
+    const M = g.map; if (!M) return null;
+    if (!M.done) { M.startBuilding?.(); for (let i = 0; i < 1200 && !M.done; i++) await new Promise((r) => setTimeout(r, 100)); }
+    const c = M.image || M.canvas; if (!c) return null;
+    let url = null; try { url = c.toDataURL('image/png'); } catch (e) { warn('map image', e); }
+    return { img: img('map', url), bounds: M.bounds, size: c.width };
+  });
+  D.markers = await part('markers', () => (g.map?.markers?.() || []).filter((m) => m.kind && m.x != null && !/^(quest|qoffer|qlock|story|tutshop|horse)$/.test(m.kind) && !String(m.id).startsWith('pin_'))
+    .map((m) => ({ id: m.id, kind: m.kind, x: Math.round(m.x), z: Math.round(m.z) })));
+
+  // ------------------------------------------------ monsters
+  const BIOME = { SEA: L('ים', 'Open sea'), BEACH: L('חופים', 'Beaches'), MEADOW: L('אחו', 'Meadows'), OLIVE: L('מטעי זיתים', 'Olive groves'), FOREST: L('יערות', 'Forests'),
+    PINE: L('יערות אורן', 'Pine woods'), SCRUB: L('חורש יבש', 'Dry scrub'), ROCK: L('גבעות סלע', 'Rocky hills'), SNOW: L('פסגות מושלגות', 'Snowy peaks'), MARSH: L('ביצות', 'Marshes'),
+    DARK: L('אדמות אפלות', 'Dark lands'), GARDEN: L('גנים קסומים', 'Enchanted gardens'), VOLCANIC: L('אדמה געשית', 'Volcanic land'), HEROES: L('דרך הגיבורים המתים', 'Road of Dead Heroes'),
+    FARM: L('שדות וחוות', 'Farmland'), ROAD: L('צידי הדרכים', 'Roadsides') };
+  D.biomes = Object.entries(T.B || {}).map(([k, v]) => ({ id: k.toLowerCase(), n: v, name: BIOME[k] || L(k, k) }));
+  const biomeById = Object.fromEntries((D.biomes || []).map((b) => [b.n, b]));
+  // where each kind lives: the spawner's own tables, read through its methods (biome lists by sampling, regions from regionAt)
+  const where = {}; // id -> { biomes: {b: {day, night}}, regions: Set, elite: Set(biome/region) }
+  const W0 = (id) => (where[id] ||= { biomes: {}, regions: {}, eliteIn: [] });
+  D.regions = await part('spawn regions', () => {
+    const sp = g.spawner; if (!sp?.regionAt) return [];
+    const seen = new Map();
+    for (const [pid, p] of Object.entries(T.PLACES)) {
+      if (p.x == null) continue;
+      const r = sp.regionAt(p.x, p.z); if (!r?.R || r.k < 1 || !r.R.at?.includes(pid)) continue;
+      if (!seen.has(r.R)) seen.set(r.R, r.R);
+    }
+    return [...seen.values()].map((R) => {
+      const tot = (R.list || []).reduce((s, e) => s + e[1], 0) || 1;
+      for (const [id, w, a, b] of R.list || []) W0(id).regions[R.id] = { share: r3((w / tot) * (R.mix || 1)), pack: [a, b] };
+      if (R.elite) W0(R.elite).eliteIn.push({ region: R.id });
+      const lv = R.at.map((pid) => T.PLACES[pid]).filter((p) => p?.x != null).map((p) => RPG?.regionLevel?.(p.x, p.z) || 1);
+      return { id: R.id, places: R.at, name: L(R.at.map((p) => placeName(p).he).join(', '), R.at.map((p) => placeName(p).en).join(', ')), density: R.dens, mix: R.mix, elite: R.elite || null,
+        level: lv.length ? [Math.round(Math.min(...lv)), Math.round(Math.max(...lv))] : null, kinds: (R.list || []).map((e) => e[0]) };
+    });
+  });
+  await part('spawn biomes', () => {
+    const sp = g.spawner; if (!sp?.pick) return;
+    const rnd0 = Math.random;
+    for (const b of D.biomes) {
+      for (const night of [false, true]) {
+        const cnt = {}; let n = 0;
+        for (let i = 0; i < 1500; i++) { const e = sp.pick(b.n, night); if (!e) break; cnt[e[0]] = (cnt[e[0]] || 0) + 1; n++; }
+        for (const [id, c] of Object.entries(cnt)) { const B = (W0(id).biomes[b.id] ||= {}); B[night ? 'night' : 'day'] = r3(c / n); }
+      }
+      // the biome's elite: force the elite roll once (no region, cooldown off, the dice at 0)
+      try {
+        let got = null; const mk = sp.make, ra = sp.regionAt, cd = sp.eliteCd;
+        sp.make = (type, x, z, q) => { if (q?.elite) got = type; return null; }; sp.regionAt = () => null; sp.eliteCd = 0; Math.random = () => 0;
+        try { sp.spawnPack(0, 0, b.n, false); } finally { Math.random = rnd0; sp.make = mk; sp.regionAt = ra; sp.eliteCd = cd; }
+        if (got) W0(got).eliteIn.push({ biome: b.id });
+      } catch (e) { warn('elite of ' + b.id, e); }
+    }
+  });
+  const CLS = { beast: L('חיות', 'Beasts'), folk: L('בני אדם ועמים', 'Folk'), undead: L('מתים־חיים', 'Undead'), spirit: L('רוחות', 'Spirits'), construct: L('מבנים חיים', 'Constructs'),
+    crawler: L('זוחלים וחרקים', 'Crawlers'), sea: L('יצורי ים', 'Sea creatures'), sky: L('יצורי שמיים', 'Sky creatures'), myth: L('יצורים מיתולוגיים', 'Mythic beasts'),
+    giant: L('ענקים', 'Giants'), boss: L('בוסים', 'Bosses'), underworld: L('השאול', 'The Underworld'), other: L('אחרים', 'Others') };
+  D.monsterClasses = Object.entries(CLS).map(([id, name]) => ({ id, name }));
+  const SHOT = { wisp: L('אור נוהה', 'pale wisps'), feather: L('נוצות', 'feathers'), bone: L('עצמות', 'bones'), rock: L('אבנים', 'stones'), boulder: L('סלעים', 'boulders'),
+    venom: L('ארס', 'venom'), sting: L('עוקץ', 'stings'), spear: L('חניתות', 'spears'), arrow: L('חיצים', 'arrows') };
+  const UF = await opt('../../js/underfoes.js'), ISLE = await opt('../../js/isle_foes.js'), BOSS = await opt('../../js/boss.js');
+  const dbList = await part('monsterdb', () => {
+    if (!DB) return null;
+    const cands = Object.values(DB).filter((v) => v && typeof v === 'object');
+    let best = null;
+    for (const v of cands) { const arr = Array.isArray(v) ? v : Object.entries(v).map(([id, x]) => (x && typeof x === 'object' ? { id, ...x } : null)).filter(Boolean); if (arr.length && arr.filter((x) => x.id).length > (best?.length || 0)) best = arr; }
+    return best;
+  });
+  const dbBy = Object.fromEntries((dbList || []).map((x) => [x.id, x]));
+  const levels = [1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300].filter((l) => l <= D.maxLevel);
+  D.monsterLevels = levels;
+  D.monsters = [];
+  await part('monsters', async () => {
+    const ids = [...new Set([...Object.keys(ENT.ETYPES), ...Object.keys(dbBy)])];
+    for (const id of ids) {
+      const E = ENT.ETYPES[id] || {}, B = BEST?.BESTIARY?.[id], X = dbBy[id] || {};
+      const name = nm(X.name) || nm(B?.name) || nm(E.name); if (!name) continue;
+      const boss = !!(E.boss || BOSS?.BOSSES?.[id]), under = !!UF?.UNDERFOES?.[id], isle = !!ISLE?.FOES?.[id];
+      const cls = X.family || X.cls || X.class || (boss ? 'boss' : B?.cls || (under ? 'underworld' : isle ? 'sea' : 'other'));
+      const m = { id, name, info: nm(X.desc || X.description || X.info) || nm(B?.info) || null, title: nm(E.title), cls: CLS[cls] ? cls : 'other', boss, elite: !!(E.elite || X.elite), story: id === 'mimic' || boss || isle,
+        flying: !!E.flying, swims: !!E.swims, ranged: E.ranged ? (nm(SHOT[E.ranged.kind]) || L(E.ranged.kind, E.ranged.kind)) : null };
+      m.traits = [];
+      const tr = (c, he, en) => { if (c) m.traits.push(L(he, en)); };
+      tr(E.flying, 'עף', 'Flies'); tr(E.swims, 'נכנס למים', 'Wades into water'); tr(E.ranged, 'תוקף מרחוק', 'Attacks from range'); tr(E.ranged?.kite, 'שומר מרחק', 'Keeps its distance');
+      tr(E.leap, 'קופץ אל עיגול מסומן', 'Pounces into a marked ring'); tr(E.charge, 'מסתער בקו ישר', 'Charges in a straight line'); tr(E.noStagger, 'לא נרתע ממכות קלות', 'Light blows do not stagger it');
+      tr(E.heavy, 'מכות כבדות', 'Heavy blows'); tr(E.combo, 'מכה כמה פעמים ברצף', 'Strikes in combos'); tr(E.guard, 'מתגונן מלפנים', 'Guards its front'); tr(E.mimic, 'מחקה את התנועות שלך', 'Copies your moves');
+      m.base = { hp: E.hp ?? null, dmg: E.dmg ?? null, speed: r1(E.speed), range: r1(E.range), aggro: E.aggro ?? null, expMul: E.expMul ?? 1 };
+      if (RPG?.scaleMonster && E.hp) m.levels = levels.map((lv) => { const s = RPG.scaleMonster(E, lv, false, false, 0, boss); return [lv, Math.round(s.hp), Math.round(s.dmg), Math.round(s.exp)]; });
+      // where
+      const w = where[id];
+      if (w) {
+        m.biomes = Object.entries(w.biomes).map(([b, v]) => ({ b, day: v.day || 0, night: v.night || 0 })).sort((a, b) => (b.day + b.night) - (a.day + a.night));
+        m.regions = Object.entries(w.regions).map(([r, v]) => ({ r, ...v }));
+        m.eliteIn = w.eliteIn;
+      }
+      if (under) m.realm = L('השאול וטרטרוס (פרק 3)', 'The Underworld and Tartarus (chapter 3)');
+      if (isle) m.realm = L('האי (פרק 4)', 'The island (chapter 4)');
+      // level range: the spec's catalog, else the regions it lives in
+      const lr = X.levelRange || X.levels || X.level || X.lvl;
+      if (Array.isArray(lr)) m.levelRange = [lr[0], lr[lr.length - 1]];
+      else if (lr && typeof lr === 'object' && (lr.min != null)) m.levelRange = [lr.min, lr.max ?? lr.min];
+      else if (m.regions?.length && D.regions) { const ls = m.regions.map((r) => D.regions.find((q) => q.id === r.r)?.level).filter(Boolean).flat(); if (ls.length) m.levelRange = [Math.min(...ls), Math.max(...ls)]; }
+      // drops: the spec's table when there is one, else the game's own roll (rpg.js lootFor), tallied over many kills
+      m.drops = await part('drops ' + id, () => dropsOf(id, X, m, RPG, WPN, CAT));
+      // anything else the monster catalog says about it (shown as-is, labelled by key)
+      const skip = new Set(['id', 'name', 'desc', 'description', 'info', 'family', 'cls', 'class', 'levelRange', 'levels', 'level', 'lvl', 'drops', 'loot', 'dropTable', 'make', 'animate', 'stats', 'model', 'rig', 'materials', 'anim', 'animations']);
+      const extra = {};
+      for (const [k, v] of Object.entries(X)) {
+        if (skip.has(k) || typeof v === 'function') continue;
+        if (v == null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') extra[k] = v;
+        else if (Array.isArray(v) && v.every((q) => typeof q === 'string' || typeof q === 'number')) extra[k] = v.join(', ');
+        else if (v.he != null || v.en != null) extra[k] = nm(v);
+      }
+      if (Object.keys(extra).length) m.db = extra;
+      D.monsters.push(m);
+    }
+    D.monsters.sort((a, b) => (a.boss - b.boss) || ((a.levelRange?.[0] ?? 999) - (b.levelRange?.[0] ?? 999)) || a.name.en.localeCompare(b.name.en));
+  });
+  if (o.portraits !== false) await part('monster portraits', async () => {
+    let n = 0;
+    for (const m of D.monsters) {
+      const E = ENT.ETYPES[m.id]; if (!E?.make) continue;
+      try {
+        const rig = E.make(); const root = rig.root || rig;
+        idle(rig, E.animate, { fly: !!E.flying });
+        root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
+        m.img = img('mon-' + m.id, await portrait(root, { size: 96, yaw: -.6, pitch: .3 }));
+      } catch (e) { warn('portrait ' + m.id, e); }
+      if (++n % 8 === 0) await tick();
+    }
+  });
+
+  // ------------------------------------------------ equipment: the catalog (round 33), else the old tables
+  const iconOf = async (k, id) => { try { return img(k, await WPN.iconFor(id)); } catch (e) { warn('icon ' + id, e); return null; } };
+  if (CAT?.SETS) {
+    D.rarities = (CAT.RARITIES || []).map((r) => ({ id: r, name: nm(CAT.RARITY_NAME?.[r]), mult: CAT.RARITY_MULT?.[r] || null }));
+    D.weaponTypes = await part('weapon types', () => Object.entries(CAT.CATS).map(([id, C]) => ({ id, name: nm(C.name), armor: !!C.armor, hands: C.hands ?? null, unlock: CAT.UNLOCK?.[id] ?? null,
+      tempo: C.tempo ?? null, reach: C.reach ?? null, cleave: C.cleave ?? null, handling: nm(CAT.HANDLING?.[id]) })));
+    D.families = await part('families', () => Object.entries(CAT.FAMILIES).map(([id, F]) => ({ id, name: nm(F.name), colors: F.colors, passive: F.passive ? { name: nm(F.passive.name), desc: nm(F.passive.desc) } : null })));
+    const statsAt = (base, lvl, gi) => { const id = CAT.makeId(base, lvl, gi), I = id && CAT.itemInfo(id); if (!I) return null;
+      const s = I.stats || {}; return { id, lvl: I.reqLevel, power: I.powerKind === 'percent' ? r3(s.power) : r1(s.power), atkSpeed: r3(s.atkSpeed), crit: r3(s.crit), defense: r3(s.defense), hp: r1(s.hp), move: r3(s.move), block: r3(I.block), dps: r1(I.loadout?.dps) }; };
+    const piece = async (base) => {
+      const B = CAT.BASES[base]; if (!B) return null;
+      const I = CAT.itemInfo(CAT.makeId(base, B.lvl, 0)) || {};
+      const p = { id: base, cat: B.cat, setId: B.setId || null, family: B.family || null, name: nm(B.name), desc: nm(B.desc), lvl: B.lvl, max: B.max, signature: B.signature || null,
+        slot: I.slot || null, stats: {} };
+      for (const [gi, r] of (CAT.RARITIES || ['normal']).entries()) p.stats[r] = [statsAt(base, B.lvl, gi), B.max !== B.lvl ? statsAt(base, B.max, gi) : null].filter(Boolean);
+      if (B.perk) p.perk = Object.fromEntries(Object.entries(B.perk).map(([k, v]) => [k, v]));
+      if (o.icons !== false) p.img = await iconOf('item-' + base, base);
+      return p;
+    };
+    D.sets = await part('sets', async () => {
+      const out = [];
+      for (const s of CAT.SETS) {
+        const pieces = [];
+        for (const base of Object.keys(CAT.BASES).filter((b) => CAT.BASES[b].setId === s.id)) { const p = await piece(base); if (p) pieces.push(p); await tick(); }
+        const max = CAT.setMax?.(s) || pieces.length, P = CAT.SET_PASSIVES?.[s.id];
+        const stages = [];
+        for (let k = 2; k <= max; k++) stages.push({ pieces: k, pct: CAT.setPct?.(s, k) ?? null, text: P?.text ? nm(P.text(CAT.setStage(s, k) - 1, P.v)) : null });
+        out.push({ id: s.id, lvl: s.lvl, wings: !!s.wings, name: nm(s.name), theme: nm(s.theme), material: nm(s.mat), family: s.family, colors: s.pal ? [s.pal.m, s.pal.mL, s.pal.a, s.pal.g] : null,
+          pkg: CAT.setPackage?.(s) || null, passive: P ? { name: nm(P.name), stages } : null, max, pieces });
+      }
+      return out;
+    });
+    D.standalone = await part('standalone', async () => {
+      const out = [];
+      for (const x of CAT.STANDALONE || []) { const p = await piece(x.id); if (p) out.push(p); await tick(); }
+      return out;
+    });
+    D.heirlooms = await part('heirlooms', async () => {
+      const out = [];
+      for (const id of WPN.HEIRLOOM_IDS || Object.keys(CAT.HEIRLOOMS || {})) {
+        const I = CAT.itemInfo(id); if (!I) continue;
+        out.push({ id, name: nm(I.name), desc: nm(I.desc), cat: I.weaponType || I.slot, family: I.family, lvl: I.reqLevel, stats: { power: r1(I.stats?.power), defense: r3(I.stats?.defense), crit: r3(I.stats?.crit), atkSpeed: r3(I.stats?.atkSpeed) },
+          img: o.icons !== false ? await iconOf('item-' + id, id) : null });
+      }
+      return out;
+    });
+  } else warn('catalog', 'js/catalog.js not found: no sets or items');
+
+  // ------------------------------------------------ skills
+  const ST = await opt('../../js/skilltree.js'), SB = await opt('../../js/skillbook.js');
+  D.branches = ST?.BRANCHES ? ST.BRANCHES.map((b) => ({ id: b.id, name: nm(b.name), color: b.color, blurb: nm(b.blurb) })) : null;
+  D.skills = await part('skills', async () => {
+    const nodes = ST?.treeNodes ? ST.treeNodes() : {}, out = [];
+    for (const s of Object.values(WPN.SKILLS)) {
+      const n = nodes[s.id];
+      const k = { id: s.id, name: nm(s.name), desc: nm(s.desc), mana: s.mana ?? null, cd: s.cd ?? null, unlock: ST?.skillLevel ? ST.skillLevel(s.id) : s.unlock ?? 1, ult: !!s.ult,
+        source: nm(s.source), color: s.color || null, branch: n?.branch || null, req: n?.req || [], story: !!SB?.STORY_GIFTS?.includes(s.id), mount: s.id === 'call_mount',
+        power: s.power ?? null, range: s.range ?? null, affinity: s.affinity || s.needs || null };
+      if (o.icons !== false) k.img = await iconOf('skill-' + s.id, s.id);
+      out.push(k);
+    }
+    return out.sort((a, b) => (a.ult - b.ult) || (a.unlock - b.unlock));
+  });
+
+  // ------------------------------------------------ mounts
+  const MT = await opt('../../js/mounts.js');
+  D.mountSpecies = MT?.SPECIES ? Object.entries(MT.SPECIES).map(([id, s]) => ({ id, name: nm(s.name), plural: nm(s.plural) })) : null;
+  D.mounts = await part('mounts', async () => {
+    const out = [];
+    for (const M of MT?.MOUNT_DEFS || []) {
+      const mv = M.movementConfig || {};
+      const m = { id: M.id, name: nm(M.name), desc: nm(M.description), species: M.species, lvl: M.requiredLevel ?? 1, source: nm(M.source),
+        speed: { walk: mv.walk, trot: mv.trot, canter: mv.canter, gallop: mv.gallop, sprint: mv.sprint }, flying: !!mv.flying, waterWalk: mv.waterWalk || 0, wade: mv.wade || 0, stomp: !!mv.stomp };
+      if (o.portraits !== false) {
+        try { const h = MT.makeMount(M.id); for (const q of h.noIcon || []) q.visible = false; if (M.species === 'dragon') MT.animateDragon?.(h, 0, { pose: 'icon' }); m.img = img('mount-' + M.id, await portrait(h.root, { size: 96, yaw: -1.05, pitch: .22 })); }
+        catch (e) { warn('mount portrait ' + M.id, e); }
+      }
+      out.push(m);
+    }
+    return out.sort((a, b) => a.lvl - b.lvl);
+  });
+
+  // ------------------------------------------------ towns, their people and the quests they give
+  const QS = await opt('../../js/quests.js');
+  const ROLE = { elder: L('זקן העיר', 'Elder'), smith: L('נפח', 'Smith'), fisher: L('דייג', 'Fisher'), shepherd: L('רועה', 'Shepherd'), merchant: L('סוחר', 'Merchant'),
+    priest: L('כוהן', 'Priest'), acolyte: L('שומר המקדש', 'Temple keeper'), alchemist: L('אלכימאי', 'Alchemist'), weaponsmith: L('מוכר נשק', 'Weaponsmith'),
+    armourer: L('שריונאי', 'Armourer'), trader: L('סוחר נודד', 'Trader'), villager: L('תושב', 'Villager') };
+  D.roles = Object.entries(ROLE).map(([id, name]) => ({ id, name }));
+  const folk = g.poi?.folk;
+  D.towns = await part('towns', async () => {
+    const out = [];
+    for (const S of g.poiTowns || []) {
+      const P = T.PLACES[S.id] || S.p || {};
+      const trades = (g.tradeSpots?.(S) || []).map((m) => ({ role: m.role, x: Math.round(m.x), z: Math.round(m.z), text: nm(m.text) }));
+      const people = [];
+      for (const f of S.folk || []) {
+        if (f.role === 'villager') continue;
+        let npc = [...(g.villagers?.values?.() || [])].find((n) => n.id === f.id);
+        if (!npc && folk?.spawn) { try { npc = folk.spawn(S, f); if (npc?.rig?.root) npc.rig.root.visible = false; } catch (e) { warn('spawn ' + f.id, e); } }
+        const tr = trades.find((q) => q.role === f.role);
+        const at = tr || (npc?.pos ? { x: Math.round(npc.pos.x), z: Math.round(npc.pos.z) } : { x: Math.round(S.cx ?? P.x), z: Math.round(S.cz ?? P.z) });
+        people.push({ id: f.id, role: f.role, name: nm(npc?.name) || ROLE[f.role] || L(f.role, f.role), x: at.x, z: at.z, inside: !!npc?.inside });
+        if (people.length % 6 === 0) await tick();
+      }
+      out.push({ id: S.id, kind: P.kind || (S.landmark ? 'landmark' : 'village'), name: nm(P.name) || L(S.id, S.id), sub: nm(P.sub), x: Math.round(P.x ?? S.cx), z: Math.round(P.z ?? S.cz),
+        level: RPG?.regionLevel ? Math.round(RPG.regionLevel(P.x ?? S.cx, P.z ?? S.cz)) : null, temple: !!S.templeDoor, trades, people });
+    }
+    return out;
+  });
+  D.quests = await part('quests', () => (QS?.QUESTS || []).map((q) => ({ id: q.id, title: nm(q.title), lvl: q.lvl ?? null, giver: q.giver || null, after: q.after || [],
+    offer: nm(q.offer), steps: (q.steps || []).map((s) => nm(s.text)).filter(Boolean),
+    reward: { items: (q.reward?.items || []).map(([id, n]) => ({ id, n, name: nm(WPN.ITEMS?.[id]?.name) || nm(CAT?.itemInfo?.(id)?.name) || nm(WPN.WEAPONS?.[id]?.name) || nm(WPN.GEAR?.[id]?.name) || L(id, id) })),
+      exp: q.reward?.exp ?? null, drachma: q.reward?.drachma ?? q.reward?.money ?? null } })));
+  // role portraits: one face per trade, as the towns dress them
+  D.rolePics = {};
+  if (o.portraits !== false) await part('role portraits', async () => {
+    const CA = await import('../../js/cast.js'), MD = await import('../../js/models.js');
+    const mk = { elder: CA.makeElder, smith: CA.makeBlacksmith, fisher: CA.makeFisherman, shepherd: CA.makeShepherd, priest: () => CA.makeTemplePriest(3), acolyte: () => CA.makeTemplePriest(8),
+      alchemist: () => CA.makeAlchemist(3), weaponsmith: () => CA.makeWeaponsmith(3), armourer: () => CA.makeArmourer(3), trader: () => CA.makeTrader(3), merchant: () => CA.makeVillager(17), villager: () => CA.makeVillager(5) };
+    for (const [role, f] of Object.entries(mk)) {
+      try { const r = f?.(); if (!r) continue; idle(r, MD.animateRig); D.rolePics[role] = img('role-' + role, await portrait(r.root, { size: 96, yaw: -.45, pitch: .12 })); } catch (e) { warn('role portrait ' + role, e); }
+    }
+  });
+  // the story's characters (the speakers' registry), with a line each says in the story
+  D.characters = await part('characters', async () => {
+    const NAMES = I18N?.NAMES || {}, out = [];
+    const src = (await Promise.all(['story.js', 'opening.js', 'isle.js', 'portals.js', 'quests.js', 'giants.js', 'knights.js', 'ferry.js'].map((f) => fetch('/js/' + f).then((r) => (r.ok ? r.text() : '')).catch(() => '')))).join('\n');
+    const CA = await opt('../../js/cast.js'), MD = await opt('../../js/models.js'), BO = await opt('../../js/boss.js');
+    const makers = { ...(CA?.CAST || {}), kampe: BO?.makeKampe, V: MD?.makeV, rain: MD?.makeRain, philon: MD?.makePhilon, priestess: MD?.makePriestess, rider: MD?.makeRider, raven: MD?.makeRaven, soul: CA?.makeLostSoul, atropos: null };
+    for (const [key, v] of Object.entries(NAMES)) {
+      if (key.startsWith('tf_') || key === 'none' || key === 'voice') continue;
+      const name = nm(v.n); if (!name || !(name.en || name.he)) continue; // (a speaker with no name, such as the veiled one, isn't a character to list)
+      const q = quoteOf(src, key);
+      const c = { key, name, color: v.c || null, quote: q };
+      if (o.portraits !== false && makers[key]) {
+        try { const r = makers[key](); idle(r, MD.animateRig); c.img = img('char-' + key, await portrait(r.root || r, { size: 96, yaw: -.4, pitch: .1 })); } catch (e) { warn('character portrait ' + key, e); }
+      }
+      out.push(c);
+    }
+    return out;
+  });
+
+  // ------------------------------------------------ dungeons: caves (each its own map) and the story's realms
+  D.dungeons = await part('dungeons', () => {
+    const out = (g.caves || []).map((c) => ({ id: c.id, kind: c.den ? 'den' : 'cave', name: nm(c.name) || L('מערה', 'Cave'), x: Math.round(c.x), z: Math.round(c.z),
+      level: RPG?.monsterLevel ? RPG.monsterLevel(c.x, c.z, 0) : null, near: nearest(T, c.x, c.z) }));
+    const R = [[L('השאול', 'The Underworld'), L('מעבר לנהר אכרון, בסירה של כארון. פרק 3.', "Across the Acheron in Charon's boat. Chapter 3."), 'acheron'],
+      [L('טרטרוס', 'Tartarus'), L('התהום שמתחת לשאול: נהר האש, כלא הטיטאנים והזירה של קאמפה.', "The pit beneath the Underworld: the river of fire, the Titans' prison and Kampe's arena."), 'acheron'],
+      [L('המבוך', 'The Labyrinth'), L('בכרתים, ליד קנוסוס.', 'On Crete, near Knossos.'), 'labyrinth']];
+    for (const [name, sub, at] of R) { const p = T.PLACES[at]; if (p?.x != null) out.push({ id: 'realm_' + name.en.toLowerCase().replace(/\W+/g, '_'), kind: 'realm', name, sub, x: Math.round(p.x), z: Math.round(p.z), level: RPG?.regionLevel ? Math.round(RPG.regionLevel(p.x, p.z)) : null }); }
+    return out;
+  });
+
+  D.warnings = W;
+  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0,
+    skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
+    characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
+  return { data: D, images };
+}
+
+function nearest(T, x, z) {
+  let best = null, bd = Infinity;
+  for (const [id, p] of Object.entries(T.PLACES)) { if (p.x == null || p.kind === 'sea') continue; const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = id; } }
+  return best ? { id: best, d: Math.round(bd) } : null;
+}
+// the first line a speaker says in the story sources: ['key', L('he', 'en')] or S.say('key', L('he', 'en'))
+function quoteOf(src, key) {
+  const k = key.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&'), s = `'((?:[^'\\\\]|\\\\.)*)'|"((?:[^"\\\\]|\\\\.)*)"`;
+  const re = new RegExp(`(?:\\[\\s*'${k}'\\s*,|say\\(\\s*'${k}'\\s*,)\\s*L\\(\\s*(?:${s})\\s*,\\s*(?:${s})\\s*\\)`);
+  const m = re.exec(src); if (!m) return null;
+  const un = (x) => (x || '').replace(/\\(.)/g, '$1');
+  const he = un(m[1] ?? m[2]), en = un(m[3] ?? m[4]);
+  return he || en ? { he, en } : null;
+}
+// what a kill leaves: the spec's own table when the monster catalog has one; else the game's roll, tallied over many kills
+function dropsOf(id, X, m, RPG, WPN, CAT) {
+  const tbl = X.drops || X.loot || X.dropTable;
+  const nameOf = (iid) => nm(WPN.ITEMS?.[iid]?.name) || nm(CAT?.itemInfo?.(iid)?.name) || nm(WPN.WEAPONS?.[iid]?.name) || nm(WPN.GEAR?.[iid]?.name) || L(iid, iid);
+  if (Array.isArray(tbl) && tbl.length) {
+    return tbl.map((d) => {
+      const iid = d.id || d.item || d[0], ch = d.chance ?? d.p ?? d.rate ?? d[1];
+      return { id: iid, name: nm(d.name) || nameOf(iid), chance: ch != null ? r3(ch) : null, qty: d.qty || d.n || d.count || null };
+    });
+  }
+  if (!RPG?.lootFor) return null;
+  const lvl = Math.max(1, Math.round(m.levelRange ? (m.levelRange[0] + m.levelRange[1]) / 2 : 10)), N = 3000, got = {};
+  for (let i = 0; i < N; i++) {
+    const seen = new Set();
+    for (const [iid, n] of RPG.lootFor(id, lvl, Math.random, !!m.elite, lvl)) {
+      let k = iid, label = null;
+      const I = CAT?.itemInfo?.(iid);
+      if (I && iid !== 'drachma' && !WPN.ITEMS?.[iid]) { k = 'gear:' + (I.slot === 'weapon' ? (I.weaponType === 'shield' ? 'shield' : 'weapon') : 'armor') + ':' + I.rarity; label = k; }
+      const e = (got[k] ||= { id: k, kind: label ? 'equip' : 'item', n: 0, q: 0 });
+      if (!seen.has(k)) { e.n++; seen.add(k); } e.q += n || 1;
+    }
+  }
+  return Object.values(got).map((e) => ({ id: e.id, kind: e.kind, name: e.kind === 'item' ? nameOf(e.id) : null, chance: r3(e.n / N), qty: e.id === 'drachma' ? Math.round(e.q / Math.max(1, e.n)) : null, atLevel: lvl }))
+    .sort((a, b) => b.chance - a.chance);
+}
