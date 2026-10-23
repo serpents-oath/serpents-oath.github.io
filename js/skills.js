@@ -20,6 +20,8 @@ import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorl
 import { adaptAllSkills, adaptFor, dualHand } from './skilltree.js';
 import { itemInfo } from './catalog.js';
 import { pxGlow, pxTag, pxify, PX, fxCount, fxLow, sparkTexture } from './pxfx.js';
+import { SkillCore } from './skillcore.js'; // v31: the Path of Ascent's combat core and its packs
+import { castCatalog } from './skillpacks/index.js';
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -138,7 +140,7 @@ export function castSkill(g, id) {
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
-  p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id); // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
+  p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id) || !!s.carry; // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
   p.skillTick = (CAST[id] || (() => null))(g, p, s, tgt) || null;
   if (PHASE_SND[id]) p.skillTick = phased(PHASE_SND[id](s), p.skillTick);
   else if (!s.lateSound) sfx(...(SND[id] || []));
@@ -404,6 +406,9 @@ const CAST = {
   },
 };
 Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
+// v31: every Path of Ascent skill casts through its pack (skillpacks/index.js) on the combat core (skillcore.js); the pose is
+// the Player's as for any skill, the timing, hits and effects the core's (castSerial ties the pose to the cast it shows)
+for (const s of Object.values(SKILLS)) if (s.catalog) CAST[s.id] = (g, p, sk, tgt) => { const c = castCatalog(g, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; };
 for (const id of ['fate', 'heal', 'warcry', 'keres', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // (round 31: Hera's Blessing is an ultimate now, with its own pose)
  // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 
@@ -623,7 +628,7 @@ function riseSpot(g, x, z) {
 }
 
 export class SkillFx {
-  constructor(g) { this.g = g; this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; this.recasts = {}; this.chainArm = null; this.phoenixArm = null; }
+  constructor(g) { this.g = g; this.core = g.skillCore = new SkillCore(g); this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; this.recasts = {}; this.chainArm = null; this.phoenixArm = null; }
   // round 31: Chain Lightning's trigger on her weapon's blows (main.js hitEnemy), and the Phoenix's revive (Player.damage)
   chainProc(e) { chainProc(this.g, e); }
   cheatDeath() { return cheatDeath(this.g); }
@@ -635,6 +640,7 @@ export class SkillFx {
   update(dt, camera) {
     const g = this.g; this.clock += dt; this.camera = camera;
     for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.t <= 0) { this.timers.splice(i, 1); try { tm.fn(); } catch (e) { console.warn('skillFx', e); } } }
+    this.core.update(dt); // v31: the Path of Ascent's casts, statuses and effects (skillcore.js), on the same clock
     for (let i = this.live.length - 1; i >= 0; i--) {
       const e = this.live[i]; e.t += dt; const k = Math.min(1, e.t / e.life);
       let keep = k < 1;
@@ -670,7 +676,7 @@ export class SkillFx {
     o.removeFromParent();
     o.traverse((c) => { if (c.material?.userData?.own) c.material.dispose(); if (c.geometry?.userData?.own) c.geometry.dispose(); });
   }
-  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; this.recasts = {}; this.chainArm = null; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
+  clear() { this.core?.reset('clear'); for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; this.recasts = {}; this.chainArm = null; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
 
   // ---------- primitives ----------
   // expanding ring; flat on the ground unless flat === false (then it faces the camera)

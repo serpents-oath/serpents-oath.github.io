@@ -15,6 +15,7 @@
 //  * damageProfile(s): hitCount, damagePerHit, tickInterval, duration, totalDamage (in units of the weapon's skill base,
 //    rpg.js skillBase), so a multi-hit skill's budget is explicit and testable.
 import { SKILLS, skillTile } from './weapons.js';
+import { CATALOG, CAT, PATH_BRANCH, validateCatalog, catDual } from './skillcat.js';
 
 const L = (he, en) => ({ he, en });
 
@@ -24,6 +25,7 @@ export const BRANCHES = [
   { id: 'mobility', name: L('תנועה', 'Mobility'), color: '#7fd8ff', icon: 'chevrons', blurb: L('זינוקים, התחמקויות, הסתערויות וקפיצות: להיות במקום הנכון.', 'Dashes, evasions, charges and leaps: be where you need to be.') },
   { id: 'area', name: L('נזק אזורי', 'Area Damage'), color: '#ff7a4a', icon: 'bolt', blurb: L('מכות שפוגעות בהרבה אויבים או שולטות בשטח.', 'Attacks that hit many foes or control the ground.') },
   { id: 'support', name: L('מתנות האלים', 'Divine Gifts'), color: '#8ee08a', icon: 'star', blurb: L('ברכות, ריפוי והגנות: כל מה שאינו מכה, צעד או אזור.', 'Blessings, healing and wards: everything that is not a blow, a move or an area.') },
+  PATH_BRANCH, // v31: the Path of Ascent, 96 skills in twelve segments, each closed by an ultimate (skillcat.js)
 ];
 // [id, branch, col, row, req[]]: col/row place the node on its branch's grid (row 0 at the top); ultimates go on the branch's last row
 const N = (id, branch, col, row, req = [], o = {}) => ({ id, branch, col, row, req, ...o });
@@ -72,6 +74,7 @@ export function treeNodes() {
   if (NODE_BY_ID && n0 === NODE_N) return NODE_BY_ID;
   NODE_BY_ID = {}; NODE_N = n0;
   for (const n of NODES) if (SKILLS[n.id]) NODE_BY_ID[n.id] = { ...n, ult: !!SKILLS[n.id].ult };
+  for (const e of CATALOG) NODE_BY_ID[e.id] = { ...e.node, soon: !SKILLS[e.id] }; // v31: every catalog node, ready or locked ("soon")
   const extraRow = {};
   for (const s of Object.values(SKILLS)) {
     if (NODE_BY_ID[s.id]) continue;
@@ -84,18 +87,19 @@ export function treeNodes() {
 export const nodeOf = (id) => treeNodes()[id] || null;
 export const branchNodes = (b) => Object.values(treeNodes()).filter((n) => n.branch === b);
 // the player level a skill can first be learnt at
-export const skillLevel = (id) => { const s = SKILLS[id]; return !s ? 1 : s.ult ? ULT_LEVEL[id] ?? (s.unlock || 1) : s.unlock || 1; };
+export const skillLevel = (id) => { if (CAT[id]) return CAT[id].lvl; const s = SKILLS[id]; return !s ? 1 : s.ult ? ULT_LEVEL[id] ?? (s.unlock || 1) : s.unlock || 1; };
 // every skill on exactly one node; every prerequisite a real node of the same branch, learnt no later than the skill itself
 export function validateTree() {
   const bad = [], seen = new Map();
   for (const n of NODES) { if (seen.has(n.id)) bad.push('twice: ' + n.id); seen.set(n.id, n); if (!SKILLS[n.id]) bad.push('no such skill: ' + n.id); }
-  for (const id of Object.keys(SKILLS)) if (!seen.has(id)) bad.push('orphan: ' + id);
+  for (const id of Object.keys(SKILLS)) if (!seen.has(id) && !CAT[id]) bad.push('orphan: ' + id);
+  bad.push(...validateCatalog(Object.keys(SKILLS))); // v31: the Path of Ascent checks itself (ids, levels, prerequisites, no cycle, a path to each ultimate)
   for (const n of NODES) for (const r of n.req) {
     const m = seen.get(r); if (!m) { bad.push(`${n.id} needs unknown ${r}`); continue; }
     if (m.branch !== n.branch) bad.push(`${n.id} needs ${r} from another branch`);
     if (skillLevel(r) > skillLevel(n.id)) bad.push(`${n.id} (lv ${skillLevel(n.id)}) after ${r} (lv ${skillLevel(r)})`);
   }
-  for (const b of BRANCHES) { const ns = NODES.filter((n) => n.branch === b.id); if (!ns.some((n) => SKILLS[n.id]?.ult)) bad.push('no ultimate in ' + b.id); }
+  for (const b of BRANCHES) { if (b.id === PATH_BRANCH.id) continue; const ns = NODES.filter((n) => n.branch === b.id); if (!ns.some((n) => SKILLS[n.id]?.ult)) bad.push('no ultimate in ' + b.id); }
   return bad;
 }
 // what a node needs before it can be learnt / used, as the window reports it: 'learned' | 'ready' (level and path reached:
@@ -103,6 +107,7 @@ export function validateTree() {
 export function nodeState(id, hero) {
   const H = hero || {}, known = (H.skills || []).includes(id);
   if (known) return 'learned';
+  if (CAT[id] && !SKILLS[id]) return 'soon'; // v31: a catalog skill whose behaviour is still a placeholder: shown, never taught
   if ((H.level || 1) < skillLevel(id)) return 'level';
   const n = nodeOf(id);
   if (n && n.req.some((r) => !(H.skills || []).includes(r))) return 'path';
@@ -172,6 +177,7 @@ const DUAL_OVERRIDE = { fangs: 'alt', flurry: 'alt', thousand: 'alt', whirl: 'al
 export function dualPattern(s) {
   if (!s) return 'none';
   if (DUAL_OVERRIDE[s.id]) return DUAL_OVERRIDE[s.id];
+  if (s.catalog) return catDual(s.cat);
   const P = damageProfile(s), n = nodeOf(s.id), weaponBound = !!WEAPON_ICONS[s.id] || n?.branch === 'physical' || n?.branch === 'mobility';
   if (!P || P.kind === 'utility' || !weaponBound) return 'none';
   if (P.kind === 'multi') return 'alt';
@@ -187,6 +193,7 @@ export function dualHand(s, i = 0) { const p = s?.dualPattern || dualPattern(s);
 const LAST_HIT = { whirl: 1.3, flurry: 1.5 }; // the closing blow of a combo (skills.js: whirl x1.3, flurry x1.5)
 export function damageProfile(s) {
   if (!s) return null;
+  if (s.prof) return s.prof; // v31: a catalog skill declares its own (skillcat.js catProfile: kind 'phased' or 'utility')
   const P = +s.power || 0;
   if (s.hits) { const last = LAST_HIT[s.id] || 1; return { kind: 'multi', hitCount: s.hits, damagePerHit: P, maxHit: +(P * last).toFixed(3), tickInterval: +(s.dur / (s.hits + 1)).toFixed(3), duration: s.dur, totalDamage: +(P * (s.hits - 1 + last)).toFixed(3) }; }
   if (s.tick && s.time && P) { const n = Math.round(s.time / s.tick); return { kind: 'ticks', hitCount: n, damagePerHit: P, maxHit: P, tickInterval: s.tick, duration: s.time, totalDamage: +(P * n).toFixed(3) }; }

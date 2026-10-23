@@ -1,0 +1,320 @@
+// Skill rework (v31): the modular pixel-art VFX kit every Path of Ascent skill builds its look from (docs/skills-rework.md
+// "VFX kit"). Each piece is a small, owned, timed object; a cast's view of the kit (cast.kit, Kit.bind) hands each piece to
+// that cast, so a cancelled or finished cast leaves nothing behind. Pieces:
+//
+//   voxel(rows, pal, o)     a solid voxel model from an ASCII pixel mask (one char = one cube; '.' empty), vertex-coloured,
+//                           lit top / shaded bottom like the game's pixel models, an optional ink outline (inverted hull)
+//   core(pos, o)            a glowing voxel core / orb (stepped colours) that can be moved (returns the entry; entry.obj)
+//   trail(getPos, o)        a pixel trail: cubes dropped along a moving thing, shrinking and stepping darker
+//   impact(pos, o)          a hit: a pixel starburst sprite, a ring, a few chips
+//   flash(pos, o)           a pixel starburst sprite (billboard)
+//   shock(pos, o)           a flat expanding pixel ring (a shockwave), optional height (a wall of light)
+//   groundMark(pos, o)      a decal laid on the ground: 'crack' | 'sigil' | 'scorch' | 'shield' | 'venom', fading out
+//   telegraph(pos, o)       a readable warning: the boundary ring plus a fill that grows to it by the moment of impact
+//   debris(pos, o)          tumbling voxel chips / slabs with gravity, bouncing once on the ground, then sinking
+//   runes(pos, o)           Greek-letter pixel sprites in a circle, rising and flickering
+//   afterimage(rig, o)      a flat-coloured copy of a rig (a dash's echo)
+//   follow(obj, getPos)     keep an object on a moving point
+//   dotPuff(e, st)          the small puff a damage-over-time tick shows on its foe (core)
+//   frost(e, dur)           an ice shell on a frozen foe
+// Budgets: at most MAX_LIVE kit objects (the oldest unowned piece goes first); chip counts pass through pxfx.js fxCount
+// (graphics tier). Every texture is a NearestFilter canvas cached by key; geometries of voxel models are cached per mask.
+import * as THREE from './three.module.min.js';
+import { pxGlow, pxTag, fxCount } from './pxfx.js';
+
+export const MAX_LIVE = 260;
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const GEO = new Map(), TEX = new Map();
+const box = () => GEO.get('box') || (GEO.set('box', new THREE.BoxGeometry(1, 1, 1)), GEO.get('box'));
+const plane = () => GEO.get('plane') || (GEO.set('plane', new THREE.PlaneGeometry(1, 1)), GEO.get('plane'));
+const ringG = () => GEO.get('ring') || (GEO.set('ring', new THREE.RingGeometry(.86, 1, 48)), GEO.get('ring'));
+const col = (c) => new THREE.Color(c);
+export const shadeHex = (hex, k) => { const c = col(hex); if (k > 1) c.lerp(col('#fff4d8'), Math.min(1, k - 1)); else c.multiplyScalar(k); return '#' + c.getHexString(); };
+
+// ------------------------------------------------------------------------------------------------ pixel textures
+export function pixTex(key, w, h, draw) {
+  if (TEX.has(key)) return TEX.get(key);
+  const cv = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (!cv) return null;
+  cv.width = w; cv.height = h; const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
+  draw(x, w, h);
+  const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+  TEX.set(key, t); return t;
+}
+const P = (x, X, Y, c) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.round(Y), 1, 1); };
+// a pixel starburst (impact / flash): 32 px, four long rays, four short, a hot core
+function burstTex(c) {
+  return pixTex('burst' + c, 32, 32, (x) => {
+    const hot = '#ffffff', mid = shadeHex(c, 1.25), dk = shadeHex(c, .7);
+    for (let i = 0; i < 16; i++) { P(x, 16 + i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16 - i, 16, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 + i, i < 6 ? hot : i < 11 ? mid : dk); P(x, 16, 16 - i, i < 6 ? hot : i < 11 ? mid : dk); }
+    for (let i = 0; i < 9; i++) { const k = i < 4 ? mid : dk; P(x, 16 + i, 16 + i, k); P(x, 16 - i, 16 + i, k); P(x, 16 + i, 16 - i, k); P(x, 16 - i, 16 - i, k); }
+    for (let y = -3; y <= 3; y++) for (let X = -3; X <= 3; X++) if (X * X + y * y <= 10) P(x, 16 + X, 16 + y, X * X + y * y <= 3 ? hot : mid);
+  });
+}
+// a pixel ring band (for shockwaves and the telegraph's boundary): stepped bright edge, dark inner rim
+function ringTex(c) {
+  return pixTex('ring' + c, 64, 64, (x) => {
+    for (let y = 0; y < 64; y++) for (let X = 0; X < 64; X++) {
+      const r = Math.hypot(X - 31.5, y - 31.5) / 32;
+      if (r > .97 || r < .78) continue;
+      P(x, X, y, r > .93 ? shadeHex(c, .55) : r > .88 ? '#ffffff' : r > .83 ? shadeHex(c, 1.2) : shadeHex(c, .8));
+    }
+  });
+}
+// the telegraph's fill: a sparse pixel lattice inside (the ground stays readable through it) and a solid band at its rim,
+// which is the warning's closing front as the fill grows toward the boundary
+function fillTex(c) {
+  return pixTex('fill2' + c, 64, 64, (x) => {
+    for (let y = 0; y < 64; y++) for (let X = 0; X < 64; X++) {
+      const r = Math.hypot(X - 31.5, y - 31.5) / 32; if (r > .99) continue;
+      if (r > .9) P(x, X, y, r > .955 ? shadeHex(c, 1.15) : shadeHex(c, .7));
+      else if ((X & 3) === 0 && (y & 3) === ((X >> 2) & 1) * 2) P(x, X, y, shadeHex(c, r > .6 ? .95 : .8));
+    }
+  });
+}
+// ground decals: radial cracks, a sigil, a scorch, a shield crest, a venom splash; 96 px, seeded so each kind has its own face
+function decalTex(kind, c) {
+  return pixTex('decal' + kind + c, 96, 96, (x) => {
+    let s = kind.length * 977 + 13; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const C = 47.5, dk = '#1a120c', mid = shadeHex(c, .55), hi = shadeHex(c, 1.15);
+    if (kind === 'crack' || kind === 'scorch') {
+      if (kind === 'scorch') for (let y = 0; y < 96; y++) for (let X = 0; X < 96; X++) { const r = Math.hypot(X - C, y - C) / 48; if (r < .9 && rnd() < (1 - r) * 1.1) P(x, X, y, r < .35 ? '#120a08' : '#2a1a12'); }
+      const n = kind === 'crack' ? 9 : 6;
+      for (let i = 0; i < n; i++) {
+        let a = i / n * Math.PI * 2 + rnd() * .5, X = C, Y = C; const len = 22 + rnd() * 24;
+        for (let k = 0; k < len; k++) {
+          a += (rnd() - .5) * .5; X += Math.cos(a); Y += Math.sin(a);
+          P(x, X, Y, dk); P(x, X + 1, Y, k < len * .5 ? hi : mid); if (k < len * .3) P(x, X, Y + 1, dk);
+          if (rnd() < .07) { let b = a + (rnd() < .5 ? .9 : -.9), bx = X, by = Y; for (let j = 0; j < 7; j++) { bx += Math.cos(b); by += Math.sin(b); P(x, bx, by, dk); } }
+        }
+      }
+      for (let y = -4; y <= 4; y++) for (let X = -4; X <= 4; X++) if (X * X + y * y < 17) P(x, C + X, C + y, X * X + y * y < 6 ? hi : dk);
+    } else if (kind === 'sigil' || kind === 'shield') {
+      const ring = (r, k) => { for (let a = 0; a < 720; a++) { const t = a / 720 * Math.PI * 2; P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, k); } };
+      ring(46, mid); ring(45, hi); ring(41, mid); ring(30, hi); ring(29, mid);
+      // a Greek key band between the rings
+      for (let i = 0; i < 24; i++) { const t = i / 24 * Math.PI * 2, r0 = 33, r1 = 39; for (let r = r0; r <= r1; r++) P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, hi); const t2 = t + .13; P(x, C + Math.cos(t2) * r1, C + Math.sin(t2) * r1, hi); P(x, C + Math.cos(t2) * r0, C + Math.sin(t2) * r0, hi); }
+      if (kind === 'shield') { // a hoplon crest: a sun in the centre
+        for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2; for (let r = 9; r < (i % 2 ? 18 : 24); r++) P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, i % 2 ? mid : hi); }
+        for (let y = -8; y <= 8; y++) for (let X = -8; X <= 8; X++) if (X * X + y * y < 64) P(x, C + X, C + y, X * X + y * y < 30 ? hi : mid);
+      } else for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; for (let r = 0; r < 28; r++) P(x, C + Math.cos(t) * r, C + Math.sin(t) * r, hi); }
+    } else if (kind === 'venom') {
+      for (let i = 0; i < 26; i++) { const a = rnd() * Math.PI * 2, r = rnd() * 36, R = 2 + rnd() * 5; for (let y = -R; y <= R; y++) for (let X = -R; X <= R; X++) if (X * X + y * y <= R * R) P(x, C + Math.cos(a) * r + X, C + Math.sin(a) * r + y, X * X + y * y < R * R * .4 ? hi : mid); }
+    }
+  });
+}
+// Greek letters on a 7x7 grid (rune sprites)
+const RUNES = {
+  A: ['...#...', '..#.#..', '.#...#.', '.#####.', '#.....#', '#.....#', '#.....#'],
+  D: ['...#...', '..#.#..', '..#.#..', '.#...#.', '.#...#.', '#.....#', '#######'],
+  TH: ['.#####.', '#.....#', '#.....#', '#.###.#', '#.....#', '#.....#', '.#####.'],
+  LA: ['...#...', '..#.#..', '..#.#..', '.#...#.', '.#...#.', '#.....#', '#.....#'],
+  XI: ['#######', '.......', '.......', '.#####.', '.......', '.......', '#######'],
+  PI: ['#######', '.#...#.', '.#...#.', '.#...#.', '.#...#.', '.#...#.', '.#...#.'],
+  SI: ['#######', '.#.....', '..#....', '...#...', '..#....', '.#.....', '#######'],
+  PH: ['...#...', '.#####.', '#..#..#', '#..#..#', '.#####.', '...#...', '...#...'],
+  PS: ['#..#..#', '#..#..#', '#..#..#', '.#####.', '...#...', '...#...', '...#...'],
+  OM: ['.#####.', '#.....#', '#.....#', '#.....#', '.#...#.', '..#.#..', '###.###'],
+};
+export const RUNE_KEYS = Object.keys(RUNES);
+function runeTex(k, c) {
+  return pixTex('rune' + k + c, 9, 9, (x) => {
+    const g = RUNES[k] || RUNES.OM;
+    for (let y = 0; y < 7; y++) for (let X = 0; X < 7; X++) if (g[y][X] === '#') { P(x, X + 1, y + 2, '#1a0e06'); P(x, X + 2, y + 1, '#1a0e06'); }
+    for (let y = 0; y < 7; y++) for (let X = 0; X < 7; X++) if (g[y][X] === '#') P(x, X + 1, y + 1, y < 2 ? '#ffffff' : c);
+  });
+}
+
+// a rune as a sprite of its own (a pack moves it itself)
+export function runeSprite(k, c, size = .55) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: runeTex(k, c), transparent: true, depthWrite: false, fog: false }));
+  s.material.userData.own = true; s.renderOrder = 21; s.scale.setScalar(size); return s;
+}
+export { burstTex, ringTex, decalTex };
+
+// ------------------------------------------------------------------------------------------------ voxel models
+// rows: strings, top row first; pal: { char: '#hex' }; o: { px (cube size, m), depth (cubes deep), outline (ink colour | false) }
+export function voxelGeometry(rows, pal, px = .12, depth = 1) {
+  const key = rows.join('|') + JSON.stringify(pal) + px + ':' + depth;
+  if (GEO.has(key)) return GEO.get(key);
+  const H = rows.length, W = Math.max(...rows.map((r) => r.length)), at = (x, y) => (y >= 0 && y < H && x >= 0 && x < W ? rows[y][x] : '.');
+  const filled = (x, y) => { const ch = at(x, y); return ch !== '.' && ch !== ' ' && pal[ch] != null; };
+  const pos = [], colr = [], c = new THREE.Color();
+  const face = (v, shade, hex) => { c.set(hex); const k = shade; for (const p of v) { pos.push(...p); colr.push(Math.min(1, c.r * k), Math.min(1, c.g * k), Math.min(1, c.b * k)); } };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!filled(x, y)) continue;
+    const hex = pal[rows[y][x]], X0 = (x - W / 2) * px, X1 = X0 + px, Y1 = (H - y - H / 2) * px, Y0 = Y1 - px, Z1 = depth * px / 2, Z0 = -Z1;
+    const q = (a, b, cc, d) => [a, b, cc, a, cc, d];
+    face(q([X0, Y0, Z1], [X1, Y0, Z1], [X1, Y1, Z1], [X0, Y1, Z1]), 1, hex); // front
+    face(q([X1, Y0, Z0], [X0, Y0, Z0], [X0, Y1, Z0], [X1, Y1, Z0]), .7, hex); // back
+    if (!filled(x, y - 1)) face(q([X0, Y1, Z1], [X1, Y1, Z1], [X1, Y1, Z0], [X0, Y1, Z0]), 1.28, hex); // top: lit
+    if (!filled(x, y + 1)) face(q([X0, Y0, Z0], [X1, Y0, Z0], [X1, Y0, Z1], [X0, Y0, Z1]), .55, hex); // bottom: shade
+    if (!filled(x - 1, y)) face(q([X0, Y0, Z0], [X0, Y0, Z1], [X0, Y1, Z1], [X0, Y1, Z0]), .8, hex);
+    if (!filled(x + 1, y)) face(q([X1, Y0, Z1], [X1, Y0, Z0], [X1, Y1, Z0], [X1, Y1, Z1]), .9, hex);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  g.computeBoundingSphere(); g.userData.cached = true; GEO.set(key, g); return g;
+}
+export function voxel(rows, pal, o = {}) {
+  const px = o.px ?? .12, depth = o.depth ?? 1, g = voxelGeometry(rows, pal, px, depth), grp = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: o.opacity ?? 1, depthWrite: o.depthWrite ?? (o.opacity ?? 1) >= 1, fog: false, side: THREE.DoubleSide });
+  m.userData.own = true; const body = new THREE.Mesh(g, m); body.renderOrder = o.order ?? 3; grp.add(body); grp.userData.body = body;
+  if (o.outline !== false) { // the ink: the same model a little larger, its back faces only, dark
+    const om = new THREE.MeshBasicMaterial({ color: o.outline || '#160f24', side: THREE.BackSide, transparent: true, opacity: o.opacity ?? 1, depthWrite: false, fog: false }); om.userData.own = true;
+    const ink = new THREE.Mesh(g, om); ink.scale.set(1 + px * 1.2 / Math.max(.3, rows[0].length * px), 1 + px * 1.2 / Math.max(.3, rows.length * px), 1.35); ink.renderOrder = (o.order ?? 3) - 1; grp.add(ink); grp.userData.ink = ink;
+  }
+  grp.userData.mats = grp.children.map((c) => c.material);
+  return grp;
+}
+export const setOpacity = (grp, k) => { for (const m of grp.userData.mats || []) { m.opacity = k; m.transparent = true; } };
+
+// ------------------------------------------------------------------------------------------------ the kit
+export class Kit {
+  constructor(g, core) { this.g = g; this.sc = core; this.live = []; this.owner = null; this.stats = { made: 0, peak: 0 }; }
+  get scene() { return this.g.scene; }
+  // a cast's view: every piece it makes is owned by that cast (ended with it)
+  bind(cast) {
+    const k = this, view = {};
+    for (const n of KIT_API) view[n] = (...a) => { const was = k.owner; k.owner = cast; try { return k[n](...a); } finally { k.owner = was; } };
+    view.raw = k; return view;
+  }
+  // add an object for `life` seconds; upd(entry, k 0..1, dt) returns false to end early
+  add(obj, life, upd) {
+    if (this.live.length >= MAX_LIVE) { const i = this.live.findIndex((e) => !e.owner); this.kill(this.live[i >= 0 ? i : 0]); }
+    if (obj) { obj.userData.skillKit = true; this.scene?.add(obj); } // (tagged: a test can find any piece left in the scene)
+    const e = { obj, life, upd, t: 0, owner: this.owner, kill: () => this.kill(e) };
+    this.live.push(e); this.owner?.own?.(e); this.stats.made++; this.stats.peak = Math.max(this.stats.peak, this.live.length);
+    return e;
+  }
+  kill(e) { if (!e || e.dead) return; e.dead = true; this.drop(e.obj); const i = this.live.indexOf(e); if (i >= 0) this.live.splice(i, 1); }
+  drop(o) {
+    if (!o) return; o.removeFromParent?.();
+    o.traverse?.((c) => { const m = c.material; if (m?.userData?.own) m.dispose(); if (c.geometry && !c.geometry.userData?.cached && c.geometry !== box() && c.geometry !== plane() && c.geometry !== ringG() && c.geometry.userData?.own) c.geometry.dispose(); });
+  }
+  clear() { for (const e of [...this.live]) this.kill(e); this.live = []; }
+  update(dt) {
+    const cam = this.g.skillFx?.camera;
+    for (const e of this.live.slice()) {
+      if (!e || e.dead) continue;
+      e.t += dt; const k = Math.min(1, e.t / e.life); let keep = k < 1;
+      if (keep && e.upd) { try { keep = e.upd(e, k, dt, cam) !== false; } catch (err) { console.warn('skillkit', err); keep = false; } }
+      if (!keep) this.kill(e);
+    }
+  }
+  ground(x, z, y0) { const gy = this.g.world?.ground?.(x, z); return Number.isFinite(gy) ? gy : (y0 ?? 0); }
+
+  // -------------------------------------------------------------- pieces
+  voxelAt(rows, pal, pos, o = {}, life = 1, upd) { const m = voxel(rows, pal, o); m.position.set(pos.x, pos.y, pos.z); return this.add(m, life, upd); }
+  core(pos, o = {}) {
+    const c = o.color || '#ffd24a', grp = new THREE.Group(), r = o.r ?? .25;
+    const shell = new THREE.Mesh(box(), pxGlow(shadeHex(c, .85), .85)), hot = new THREE.Mesh(box(), pxGlow('#ffffff', 1));
+    shell.scale.setScalar(r * 2); hot.scale.setScalar(r * 1.1); shell.rotation.set(.6, .8, 0); grp.add(shell, hot); grp.position.set(pos.x, pos.y, pos.z);
+    return this.add(grp, o.life ?? 1, (e, k, dt) => { shell.rotation.y += dt * 6; shell.rotation.x += dt * 4; hot.rotation.z += dt * 9; o.upd?.(e, k, dt); });
+  }
+  flash(pos, o = {}) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: burstTex(o.color || '#ffd24a'), transparent: true, depthWrite: false, depthTest: o.depthTest ?? true, fog: false }));
+    s.material.userData.own = true; s.position.set(pos.x, pos.y, pos.z); s.renderOrder = 20; const r = o.r ?? 1.2; s.scale.setScalar(r * .4);
+    s.material.rotation = o.rot ?? Math.random() * .8;
+    return this.add(s, o.life ?? .22, (e, k) => { const q = k < .3 ? k / .3 : 1; s.scale.setScalar(r * (.4 + .6 * q) * (1 + k * .2)); s.material.opacity = k < .5 ? 1 : (1 - k) * 2; });
+  }
+  shock(pos, o = {}) {
+    const c = o.color || '#ffd8a0', m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+    m.material.userData.own = true; m.rotation.x = -Math.PI / 2; m.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .07, pos.z); m.renderOrder = 6;
+    const r0 = o.r0 ?? .4, r1 = o.r1 ?? 3;
+    return this.add(m, o.life ?? .45, (e, k) => { const q = 1 - (1 - k) ** 2, r = r0 + (r1 - r0) * q; m.scale.set(r * 2, r * 2, 1); m.material.opacity = (o.opacity ?? 1) * (k < .7 ? 1 : (1 - k) / .3); o.upd?.(e, k, r); });
+  }
+  // a wall of light on a ring (a shockwave front): stacked thin rings rising, for height
+  wall(pos, o = {}) {
+    const c = o.color || '#ffd8a0', grp = new THREE.Group(), n = o.layers ?? 3, mats = [];
+    for (let i = 0; i < n; i++) { const m = new THREE.Mesh(ringG(), pxGlow(i ? shadeHex(c, 1 - i * .12) : '#ffffff', .8)); pxTag(m); m.rotation.x = -Math.PI / 2; m.position.y = i * (o.h ?? .5) / n; grp.add(m); mats.push(m.material); }
+    grp.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .05, pos.z);
+    const r0 = o.r0 ?? .5, r1 = o.r1 ?? 4;
+    return this.add(grp, o.life ?? .5, (e, k) => { const r = r0 + (r1 - r0) * (1 - (1 - k) ** 2); grp.scale.set(r, 1, r); mats.forEach((m, i) => { m.opacity = .85 * (1 - k) * (1 - i * .2); }); });
+  }
+  groundMark(pos, o = {}) {
+    const m = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: decalTex(o.kind || 'crack', o.color || '#e0b070'), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.material.userData.own = true; m.rotation.x = -Math.PI / 2; m.rotation.z = o.rot ?? Math.random() * Math.PI * 2;
+    m.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + (o.lift ?? .045), pos.z); m.renderOrder = 4;
+    const r = o.r ?? 2, grow = o.grow ?? .12, fade = o.fade ?? .35, op = o.opacity ?? 1;
+    m.scale.set(r * 2, r * 2, 1);
+    return this.add(m, o.life ?? 2.5, (e, k) => { const g0 = Math.min(1, k / grow); m.scale.set(r * 2 * (.6 + .4 * g0), r * 2 * (.6 + .4 * g0), 1); m.material.opacity = op * (k > 1 - fade ? (1 - k) / fade : 1); o.upd?.(e, k); });
+  }
+  telegraph(pos, o = {}) {
+    const c = o.color || '#ff6a3a', grp = new THREE.Group(), r = o.r ?? 3;
+    const ring = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: ringTex(c), transparent: true, depthWrite: false, fog: false }));
+    const fill = new THREE.Mesh(plane(), new THREE.MeshBasicMaterial({ map: fillTex(c), transparent: true, depthWrite: false, fog: false, opacity: .6 }));
+    for (const m of [ring, fill]) { m.material.userData.own = true; m.rotation.x = -Math.PI / 2; grp.add(m); }
+    ring.scale.set(r * 2, r * 2, 1); ring.renderOrder = 5; fill.renderOrder = 4; fill.position.y = -.005;
+    grp.position.set(pos.x, (o.y ?? this.ground(pos.x, pos.z, pos.y)) + .06, pos.z);
+    return this.add(grp, o.life ?? 1, (e, k) => { const q = Math.max(.02, k); fill.scale.set(r * 2 * q, r * 2 * q, 1); ring.material.opacity = .75 + .25 * Math.sin(e.t * 18); fill.material.opacity = .55 + .35 * k; });
+  }
+  debris(pos, o = {}) {
+    const n = fxCount(o.n ?? 6), out = [], colors = o.colors || ['#8a7058', '#c8a878', '#5a4a3a'];
+    for (let i = 0; i < n; i++) {
+      const s = (o.size ?? .16) * (.6 + Math.random() * .8), cc = colors[i % colors.length];
+      const m = new THREE.Mesh(box(), new THREE.MeshBasicMaterial({ color: cc, transparent: true, fog: false })); m.material.userData.own = true;
+      const slab = o.slab ? [1.6, .5, 1.1] : [1, 1, 1]; m.scale.set(s * slab[0], s * slab[1], s * slab[2]);
+      const a = (o.a0 ?? 0) + (o.spread ?? Math.PI * 2) * (i + Math.random() * .7) / n, sp = (o.speed ?? 4) * (.6 + Math.random() * .7);
+      const v = V3(Math.sin(a) * sp, (o.up ?? 5) * (.7 + Math.random() * .6), Math.cos(a) * sp), spin = V3(Math.random() * 9, Math.random() * 9, Math.random() * 9);
+      const r0 = o.r0 ?? 0; m.position.set(pos.x + Math.sin(a) * r0, pos.y + (o.y0 ?? .2), pos.z + Math.cos(a) * r0); m.renderOrder = 3;
+      let bounced = false;
+      out.push(this.add(m, (o.life ?? 1.1) * (.8 + Math.random() * .4), (e, k, dt) => {
+        v.y -= (o.gravity ?? 16) * dt; m.position.addScaledVector(v, dt); m.rotation.x += spin.x * dt; m.rotation.y += spin.y * dt; m.rotation.z += spin.z * dt;
+        const gy = this.ground(m.position.x, m.position.z, pos.y);
+        if (m.position.y < gy + s * .3) { m.position.y = gy + s * .3; if (!bounced) { bounced = true; v.y = Math.abs(v.y) * .3; v.x *= .4; v.z *= .4; spin.multiplyScalar(.3); } else { v.set(0, 0, 0); spin.set(0, 0, 0); } }
+        if (k > .75) { const q = 1 - (k - .75) / .25; m.scale.set(s * slab[0] * q, s * slab[1] * q, s * slab[2] * q); }
+      }));
+    }
+    return out;
+  }
+  runes(pos, o = {}) {
+    const n = o.n ?? 6, c = o.color || '#ffd24a', out = [];
+    for (let i = 0; i < n; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: runeTex(RUNE_KEYS[(i * 3 + (o.seed || 0)) % RUNE_KEYS.length], c), transparent: true, depthWrite: false, fog: false }));
+      s.material.userData.own = true; s.renderOrder = 21; const sz = o.size ?? .55; s.scale.setScalar(sz);
+      const a = i / n * Math.PI * 2 + (o.a0 || 0), r = o.r ?? 1.6, y0 = pos.y + (o.y ?? .4), d = (o.delay ?? 0) * i;
+      s.position.set(pos.x + Math.sin(a) * r, y0, pos.z + Math.cos(a) * r); s.visible = d <= 0;
+      out.push(this.add(s, (o.life ?? 1) + d, (e, k) => {
+        const t = e.t - d; s.visible = t >= 0; if (t < 0) return;
+        const q = Math.min(1, t / (o.life ?? 1)), aa = a + q * (o.spin ?? .6);
+        s.position.set(pos.x + Math.sin(aa) * r * (o.out ? 1 + q * o.out : 1), y0 + q * (o.rise ?? .8), pos.z + Math.cos(aa) * r * (o.out ? 1 + q * o.out : 1));
+        s.material.opacity = (q < .15 ? q / .15 : q > .7 ? (1 - q) / .3 : 1) * (Math.random() < .08 ? .4 : 1);
+      }));
+    }
+    return out;
+  }
+  trail(getPos, o = {}) {
+    const c = o.color || '#ffb050', every = o.every ?? .025, size = o.size ?? .16, life = o.life ?? .35, mats = [shadeHex(c, 1.3), c, shadeHex(c, .7)].map((h) => { const m = new THREE.MeshBasicMaterial({ color: h, transparent: true, depthWrite: false, fog: false }); m.userData.own = true; return m; });
+    let acc = 0; const grp = new THREE.Group(), bits = [];
+    return this.add(grp, o.dur ?? 1, (e, k, dt) => {
+      const p = getPos(); acc = p ? acc + dt : 0;
+      while (p && acc >= every && bits.length < 40 && k < (o.stopAt ?? 1)) { acc -= every; const m = new THREE.Mesh(box(), mats[0]); m.position.set(p.x + (Math.random() - .5) * (o.jitter ?? .06), p.y + (Math.random() - .5) * (o.jitter ?? .06), p.z + (Math.random() - .5) * (o.jitter ?? .06)); m.scale.setScalar(size); m.rotation.set(Math.random(), Math.random(), 0); grp.add(m); bits.push({ m, t: 0 }); }
+      for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.t += dt; const q = b.t / life; if (q >= 1) { grp.remove(b.m); bits.splice(i, 1); continue; } b.m.material = mats[q < .33 ? 0 : q < .66 ? 1 : 2]; b.m.scale.setScalar(size * (1 - q * .8)); b.m.position.y += (o.rise ?? 0) * dt; }
+      if (k >= 1 - 1e-6) return false;
+    });
+  }
+  impact(pos, o = {}) {
+    const c = o.color || '#ffd24a';
+    this.flash({ x: pos.x, y: pos.y + (o.h ?? 1), z: pos.z }, { color: c, r: o.r ?? 1.4, life: o.life ?? .2 });
+    if (o.ring !== false) this.shock(pos, { color: c, r0: .2, r1: o.ringR ?? 1.4, life: .3 });
+    if (o.chips) this.debris({ x: pos.x, y: pos.y + (o.h ?? 1) * .6, z: pos.z }, { n: o.chips, colors: o.chipColors || [c, shadeHex(c, .6)], size: .1, speed: 3, up: 3, life: .6 });
+  }
+  afterimage(rig, o = {}) {
+    if (!rig?.root) return null;
+    const m = new THREE.MeshBasicMaterial({ color: o.color || '#9fe8ff', transparent: true, opacity: o.op ?? .55, depthWrite: false, fog: false }); m.userData.own = true;
+    const c = rig.root.clone(true); c.traverse((x) => { if (!x.isMesh) return; if (x.userData?.outline) x.visible = false; else x.material = m; x.castShadow = false; });
+    c.position.copy(rig.root.getWorldPosition(V3())); c.quaternion.copy(rig.root.getWorldQuaternion(new THREE.Quaternion())); c.scale.copy(rig.root.getWorldScale(V3()));
+    return this.add(c, o.life ?? .35, (e, k) => { m.opacity = (o.op ?? .55) * (1 - k); if (o.drift) c.position.addScaledVector(o.drift, .016); });
+  }
+  follow(obj, getPos, life = 1, upd) { return this.add(obj, life, (e, k, dt) => { const p = getPos(); if (p) obj.position.set(p.x, p.y, p.z); return upd ? upd(e, k, dt) : undefined; }); }
+  dotPuff(e, st) {
+    const c = st.kind === 'poison' ? '#8fe05a' : st.kind === 'burn' ? '#ff8a3a' : st.color || '#d8c8ff', h = (e.T?.height || 1.8) * .7;
+    this.g.fx?.spawn?.(V3(e.pos.x, e.pos.y + h, e.pos.z), 3, { colors: [c, shadeHex(c, .6), '#ffffff'], speed: 1.2, gravity: -2, life: .45, size: .1 });
+  }
+  frost(e, dur) {
+    const m = new THREE.Mesh(box(), pxGlow('#bff0ff', .45)); const h = e.T?.height || 1.8, r = (e.radius || .5) * 2.2; m.scale.set(r, h, r);
+    return this.add(m, dur, () => { if (e.dead) return false; m.position.set(e.pos.x, e.pos.y + h / 2, e.pos.z); });
+  }
+}
+const KIT_API = ['add', 'voxelAt', 'core', 'flash', 'shock', 'wall', 'groundMark', 'telegraph', 'debris', 'runes', 'trail', 'impact', 'afterimage', 'follow', 'dotPuff', 'frost'];
