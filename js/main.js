@@ -1,4 +1,5 @@
 // The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
+import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import * as T from './terrain.js';
@@ -913,6 +914,7 @@ function loop() {
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
   g.time += dt;
+  updateWind(g, dt); // round 33 (physics): the one wind for hair, cloth, trees, grass and rain (wind.js)
 
   for (let i = g.waiters.length - 1; i >= 0; i--) {
     const w = g.waiters[i];
@@ -976,13 +978,18 @@ function loop() {
     stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger));
   }
   // actors push each other apart
-  const actors = [p, ...g.allies, ...g.enemies];
+  const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;
   for (let i = 0; i < actors.length; i++) for (let j = i + 1; j < actors.length; j++) {
     const a = actors[i], b = actors[j]; if (!a || !b || a.mounted || a.boat || a.ghostly || b.ghostly) continue; // round 22: RISE's risen push nobody
     const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
     if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
     const d = Math.hypot(dx, dz), m = a.radius + b.radius;
     if (d > 0 && d < m) { const push = (m - d) / 2; if (a !== p || a.roll < 0) { a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; if (a !== p) g.world.resolve?.(a.pos, a.radius); } b.pos.x += dx / d * push; b.pos.z += dz / d * push; g.world.resolve?.(b.pos, b.radius); } // a shove never ends inside a wall
+  }
+  // round 33 (physics): a shove moves her under the same rules as a step (never into a wall, up a cliff or off the ground)
+  if (p && !p.mounted && !p.boat && (p.pos.x !== px0 || p.pos.z !== pz0)) {
+    const dx = p.pos.x - px0, dz = p.pos.z - pz0; p.pos.x = px0; p.pos.z = pz0;
+    if (!p.moveBy(dx, dz)) { g.world.resolve(p.pos, p.radius); p.snapGround(); }
   }
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);

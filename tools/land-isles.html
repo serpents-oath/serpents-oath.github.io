@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>LANDSCAPE: far islands</title>
+<style>html,body{margin:0;background:#000}canvas{width:1280px;height:720px;image-rendering:pixelated;display:block}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Round 33 LANDSCAPE viewer: the ferry's far islands (farisles.js) on the ferry's sea, from the game's camera angles.
+// ?view=look|high|side|land|row  &seed=N (first island's seed)  &t=seconds of sea time
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import { makeFarIsland, shallowRing } from '../js/farisles.js';
+import { seaMaterial } from '../js/ferry.js';
+const q = new URLSearchParams(location.search), view = q.get('view') || 'look', seed0 = +(q.get('seed') || 301);
+const R = createRenderer(document.getElementById('c'), { fixed: [640, 360] });
+R.camera.far = 400; R.camera.near = 1; R.camera.updateProjectionMatrix(); R.post.uniforms.cFar.value = 400; R.post.uniforms.cNear.value = 1;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#a8e4ea'); scene.fog = new THREE.Fog('#a8e4ea', 100, 290);
+scene.add(new THREE.HemisphereLight('#cfe4ff', '#5a4a3a', 1.2)); const sun = new THREE.DirectionalLight('#fff0d0', 1.7); sun.position.set(-40, 60, 30); scene.add(sun);
+const seaM = seaMaterial(), seaG = new THREE.PlaneGeometry(330, 330, 72, 72); seaG.rotateX(-Math.PI / 2);
+const sea = new THREE.Mesh(seaG, seaM); sea.frustumCulled = false; scene.add(sea);
+seaM.uniforms.uT.value = +(q.get('t') || 3); seaM.uniforms.uLight.value.setRGB(1.3, 1.45, 1.6);
+const KINDS = ['green', 'dry', 'rocky', 'green', 'dry', 'volcanic', 'rocky', 'green'];
+let s = 77; const R0 = () => (s = s * 16807 % 2147483647) / 2147483647;
+const isles = [];
+if (view === 'land') {
+  const land = makeFarIsland(977, { kind: 'green', R: 36, e: 2.1, H: 1.25, town: true, bayTo: -Math.PI / 2 - .15 }); shallowRing(land, seaM.uniforms); land.rotation.y = .15; land.position.set(-10, 0, +(q.get('lz') || 112)); scene.add(land);
+} else if (view === 'row') { // six side by side, for comparing
+  for (let i = 0; i < 6; i++) { const k = q.get('kind') || KINDS[i]; const isl = makeFarIsland(seed0 + i * 37, { kind: k, R: 17 + R0() * 14, e: 1 + R0() * .45 }); shallowRing(isl, seaM.uniforms); isl.position.set((i % 3 - 1) * 75, 0, 60 + Math.floor(i / 3) * 75); scene.add(isl); isles.push(isl); }
+} else {
+  for (let i = 0; i < 6; i++) { const isl = makeFarIsland(seed0 + i * 37, { kind: KINDS[i], R: 17 + R0() * 14, e: 1 + R0() * .45 }), sx = i % 2 ? 1 : -1, r = isl.userData.isle.P.size * isl.userData.isle.P.e; shallowRing(isl, seaM.uniforms); isl.position.set(sx * (62 + r * .6 + R0() * 26), 0, -225 + i * 75); scene.add(isl); }
+}
+const CAM = { look: [[3.2, 8.4, 12], [-2, 2.2, 70]], high: [[-22, 30, -22], [0, 3, 0]], side: [[-6, 10, -10], [-90, 2, 40]], side2: [[6, 10, -10], [90, 2, 40]], land: [[3.2, 8.4, 12], [-2, 2.6, 80]], row: [[0, 60, -60], [0, 0, 90]], close: [[0, 25, 0], [0, 0, 60]] }[q.get('cam') || view];
+R.camera.position.set(...CAM[0]); R.camera.lookAt(new THREE.Vector3(...CAM[1]));
+R.render(scene); window.__done = true;
+</script></body></html>

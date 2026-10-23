@@ -19,6 +19,7 @@ import { mat, box, tcyl, ball, cone, pivot, humanoid, animateRig, finish } from 
 import { bake as bakeRig, hairCap, beard, chiton, chlamys, belt, sandals, pilos, makeVillager } from './cast.js';
 import { bake as bakeProp } from './props.js';
 import { paTex } from './pxart.js';
+import { makeFarIsland, shallowRing } from './farisles.js';
 import { toonRamp, pxRig, LOOK, addOutline, GFX } from './render.js';
 import { Enemy, ETYPES } from './entities.js';
 import { bossBar } from './boss.js';
@@ -652,10 +653,10 @@ function berthColliders(B) {
 // The ship lies at the origin with her bow to +z and never moves: the sea, the coasts and the gulls go by. Her cabin
 // is a room of its own further off (x CAB.x), reached by the door under the quarterdeck.
 const CAB = { x: 220, z: 0, hw: 4.4, hd: 3.3 };
-function seaMaterial() {
+export function seaMaterial() {
   const u = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
     uT: { value: 0 }, uSpeed: { value: 7 }, uStorm: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) },
-    cDeep: { value: new THREE.Color('#0e3a5a') }, cMid: { value: new THREE.Color('#1d6a8a') }, cLight: { value: new THREE.Color('#3f9ab4') }, cFoam: { value: new THREE.Color('#d8f0f4') },
+    cDeep: { value: new THREE.Color('#0e3a5a') }, cMid: { value: new THREE.Color('#17587e') }, cLight: { value: new THREE.Color('#2f86a8') }, cFoam: { value: new THREE.Color('#d8f0f4') },
   }]);
   return new THREE.ShaderMaterial({
     uniforms: u, fog: true,
@@ -670,12 +671,30 @@ function seaMaterial() {
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform vec3 cDeep; uniform vec3 cMid; uniform vec3 cLight; uniform vec3 cFoam; uniform vec3 uLight; uniform float uStorm; varying float vH; varying vec2 vW;
+    // round 33 (LANDSCAPE; Roy: "the sea looks awful"): the swell in five painted tones (navy troughs to lit crests, the
+    // tones stepping on a world pixel grid with an ordered dither), broad slow slicks that shift them, wavelet crest lines
+    // across the swell with a dark trough under each (in runs, like the overworld's water.js), small whitecaps only on
+    // the highest crests (no more white sheets) and a few warm glints
+    fragmentShader: `uniform vec3 cDeep; uniform vec3 cMid; uniform vec3 cLight; uniform vec3 cFoam; uniform vec3 uLight; uniform float uStorm; uniform float uT; varying float vH; varying vec2 vW;
       #include <fog_pars_fragment>
+      float h1(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+      float bay(vec2 a){ a = floor(a); return fract(dot(a, vec2(.5, a.y * .75))); }
       void main(){
-        vec2 q = floor(vW * 1.6) / 1.6; float n = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
-        float k = vH * (1.2 / (1. + uStorm)) + .5 + (n - .5) * .16;
-        vec3 c = mix(cDeep, cMid, step(.36, k)); c = mix(c, cLight, step(.66, k)); c = mix(c, cFoam, step(.99, k + n * .14));
+        // the pixel grid: 1/3 m cells near the ship, coarser in whole powers of two with distance (never finer than a pixel or two)
+        vec2 fw = fwidth(vW); float cs = clamp(exp2(ceil(log2(max(fw.x, fw.y) * 1.4))), .33, 4.);
+        vec2 px = floor(vW / cs) * cs; float g = h1(px), b = bay(px / cs) * .25 + bay(px / cs * .5);
+        float n = vn(px * .03 + vec2(uT * .015, 0.)), n2 = vn(px * .11 + vec2(0., uT * .04)), n3 = vn(px * .45 - uT * .2);
+        float k = vH * (1.05 / (1. + uStorm * .6)) + .5 + (n - .5) * .55 + (b - .5) * .16;
+        vec3 c = k < .2 ? cDeep * .8 : (k < .42 ? cDeep : (k < .62 ? cMid : (k < .8 ? mix(cMid, cLight, .55) : cLight)));
+        float wv = px.y * .5 + vn(px * .07) * 2.6 + sin(px.x * .11 + uT * .5) * .5, wf = fract(wv), wr = floor(wv);
+        float run = step(.48, vn(vec2(px.x * .16 + wr * 3.1, wr * 1.7)));
+        c = mix(c, c * 1.25 + vec3(.03, .05, .05), step(.9, wf) * run);
+        c *= 1. - step(.8, wf) * step(wf, .9) * run * .16;
+        float cap = step(.4, vH / (1. + uStorm * .5) + (n2 - .5) * .3) * step(.5, g) * step(.5, n3);
+        c = mix(c, cFoam, cap * .9);
+        float gl = step(.66, k) * step(.95, h1(floor(vW * vec2(1.2, 4.)) + floor(uT * 2.5))) * (1. - cap);
+        c = mix(c, vec3(1., .96, .82), gl * .55);
         c *= uLight; gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -684,20 +703,15 @@ function seaMaterial() {
   });
 }
 function cutMat(key, paint, W, H, o = {}) { const m = new THREE.MeshBasicMaterial({ map: paTex(key, W, H, paint), transparent: true, alphaTest: .5, depthWrite: false, side: THREE.DoubleSide, fog: true, ...o }); m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; return m; }
-// a far island: a cluster of hills, a beach at its foot, white houses on a slope
-function makeIsland(R) {
-  const g = new THREE.Group(), n = 2 + Math.floor(R() * 3), green = ['#5e7a3a', '#6a8442', '#7a8a4a', '#8a7a5a'][Math.floor(R() * 4)];
-  for (let i = 0; i < n; i++) { const h = 8 + R() * 18, r = 10 + R() * 18, c = cone(g, r, h, i ? green : '#8a7a62', (R() - .5) * 30, h / 2 - 1, (R() - .5) * 20, 7, { noShadow: true }); c.rotation.y = R() * 3; c.scale.z = .7 + R() * .5; }
-  const b = tcyl(g, 34, 38, 1.2, '#d8c89a', 0, -.3, 0, 9, { noShadow: true }); b.scale.z = .7;
-  if (R() < .7) for (let i = 0; i < 6; i++) box(g, 1.6, 1.4, 1.6, i % 3 ? '#f0ece0' : '#e8e0d0', -8 + R() * 16, 1.5 + R() * 5, 6 + R() * 5, { noShadow: true });
-  return g;
-}
+// a far island (round 33, LANDSCAPE: farisles.js; the old one was a cluster of cones on a disc of sand). The pool holds
+// more islands than are in sight at once, of every kind, so the coasts that slide past rarely repeat.
+const FAR_KINDS = ['green', 'dry', 'rocky', 'green', 'dry', 'volcanic', 'rocky', 'green'];
 function buildFerryRealm(g) {
   const root = new THREE.Group(); root.name = 'ferryRealm'; root.visible = false;
   const S = SHIP, D = S.D, Q = S.Q;
   const ship = makeShip({}); root.add(ship.root);
   // the sea
-  const seaG = new THREE.PlaneGeometry(330, 330, 72, 72); seaG.rotateX(-HP);
+  const seaG = new THREE.PlaneGeometry(520, 520, 104, 104); seaG.rotateX(-HP); // (round 33: wider, under the far islands on the horizon)
   const seaM = seaMaterial(), sea = new THREE.Mesh(seaG, seaM); sea.frustumCulled = false; sea.receiveShadow = false; root.add(sea);
   // foam: the wake behind her, the bow wave, the froth along her sides (cut-out pixel foam, scrolling)
   const foamM = cutMat('ferryFoam', paintFoam, 16, 64), wakeM = foamM.clone(); wakeM.map = foamM.map.clone(); wakeM.map.needsUpdate = true; wakeM.map.repeat.set(1, 3);
@@ -710,9 +724,21 @@ function buildFerryRealm(g) {
   const bow = []; for (const sx of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 13), wakeM); m.rotation.set(-HP, 0, sx * .5); m.position.set(sx * 4.4, .16, S.L / 2 - 1.2); root.add(m); bow.push(m); }
   // far coasts sliding past, and the coast ahead at the end of the crossing
   const R0 = (() => { let s = 77; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
-  const coasts = [];
-  for (let i = 0; i < 6; i++) { const isl = makeIsland(R0), sx = i % 2 ? 1 : -1; isl.position.set(sx * (80 + R0() * 26), -.5, -150 + i * 55); isl.userData.sx = sx; root.add(isl); coasts.push(isl); }
-  const land = makeIsland(R0); land.scale.set(2.2, 1.4, 1.2); land.position.set(-10, -.5, 400); land.visible = false; root.add(land);
+  const coasts = [], seaU = seaM.uniforms;
+  for (let i = 0; i < 6; i++) {
+    const isl = makeFarIsland(301 + i * 37, { kind: FAR_KINDS[i], R: 17 + R0() * 14, e: 1 + R0() * .45 }), sx = i % 2 ? 1 : -1, r = isl.userData.isle.P.size * isl.userData.isle.P.e;
+    shallowRing(isl, seaU); isl.userData.r = r;
+    isl.position.set(sx * (62 + r * .6 + R0() * 26), 0, -225 + i * 75); isl.userData.sx = sx; root.add(isl); coasts.push(isl);
+  }
+  // and far out, big islands low on the horizon, half lost in the haze: the layered distance the bow looks out on
+  for (let i = 0; i < 4; i++) {
+    const isl = makeFarIsland(611 + i * 53, { kind: FAR_KINDS[i + 2], R: 40 + R0() * 22, e: 1.3 + R0() * .6, seg: 44 }), sx = i % 2 ? -1 : 1, r = isl.userData.isle.P.size * isl.userData.isle.P.e;
+    isl.userData.r = r; isl.userData.far = 1; isl.position.set(sx * (150 + r * .5 + R0() * 40), 0, -120 + i * 112); isl.userData.sx = sx; root.add(isl); coasts.push(isl);
+  }
+  // the coast ahead at the end of the crossing: a big island with a harbour town above its bay
+  // (rebuilt for each crossing in the destination's own kind: setLand below)
+  const makeLand = (seed, kind) => { const l = makeFarIsland(seed, { kind, R: 36, e: 2.1, H: 1.25, town: true, bayTo: -Math.PI / 2 - .15 }); shallowRing(l, seaU); l.rotation.y = .15; l.position.set(-10, 0, 400); l.visible = false; root.add(l); return l; };
+  let land = makeLand(977, 'green'), landKey = '977green';
   // gulls wheeling round the mainmast
   const gulls = [];
   for (let i = 0; i < 3; i++) {
@@ -776,6 +802,15 @@ function buildFerryRealm(g) {
     ship, cab, crew, cap, base: null, storm: 0, inCabin: 0, speed: 7, coastsK: 1, land, landK: 0,
     points: { board: { x: 2.4, z: 5 }, cabin: { x: CAB.x + 2.9, z: -CAB.hd + 1.2 }, cabinDoor: { x: 0, z: S.zQ + .9 }, shore: { x: CAB.x + 1.5, z: .5 }, exit: { x: 9999, z: 9999 }, bow: { x: 0, z: S.zB - 1.6 } },
     inCab: (x, z) => Math.abs(x - CAB.x) < 30,
+    // the coast ahead looks like the port she sails to: volcanic Thera and Lemnos, the green west, the dry Cyclades
+    setLand(x, z, id = '') {
+      const zn = T.zoneAt(x, z), m = T.moistureAt(x, z);
+      const kind = zn?.biome === 'volcanic' ? 'volcanic' : zn?.biome === 'dark' ? 'rocky' : m > .56 ? 'green' : m < .44 ? 'dry' : 'rocky';
+      let seed = 977; for (const ch of String(id)) seed = (seed * 31 + ch.charCodeAt(0)) % 100003;
+      if (landKey === seed + kind) return; landKey = seed + kind;
+      land.removeFromParent(); land.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== land.children[0].material) o.material.dispose(); } });
+      land = makeLand(seed, kind); realm.land = land;
+    },
     ground(x, z) {
       if (Math.abs(x - CAB.x) < 30) return 0;
       if (z < S.zQ) return Q;
@@ -803,7 +838,7 @@ function buildFerryRealm(g) {
         sky.night = lerp(base.night, 1, k); sky.lamps = base.lamps || k > .5 || st > .5;
       }
       const deckVis = realm.inCabin < .5; sea.visible = ship.root.visible = wake.visible = deckVis; for (const c of coasts) c.visible = deckVis; land.visible = deckVis && realm.landK > 0; cab.visible = !deckVis;
-      seaM.uniforms.uT.value = tt; seaM.uniforms.uSpeed.value = realm.speed; seaM.uniforms.uStorm.value = realm.storm; seaM.uniforms.uLight.value.copy(g.world.sky.waterLight).multiplyScalar(1.6);
+      seaM.uniforms.uT.value = tt; seaM.uniforms.uSpeed.value = realm.speed; seaM.uniforms.uStorm.value = realm.storm; seaM.uniforms.uLight.value.copy(g.world.sky.waterLight).multiplyScalar(1.3); // (round 33: 1.6 burnt the sea to neon cyan)
       ship.update(dt, 1);
       // the mainsail goes see-through while it stands between the camera and VAL (she fights on the deck under it)
       { const cam = g.R?.camera, sm = ship.sailMesh.material; let hide = false;
@@ -814,8 +849,8 @@ function buildFerryRealm(g) {
       wakeM.map.offset.y = (wakeM.map.offset.y + dt * sp / 20) % 1;
       for (const m of side) m.material.map.offset.y = (m.material.map.offset.y + dt * sp / 16) % 1;
       for (const m of bow) m.scale.y = 1 + Math.sin(tt * 3 + m.position.x) * .08;
-      for (const c of coasts) { c.position.z -= dt * sp * realm.coastsK; if (c.position.z < -170) { c.position.z += 330; c.position.x = c.userData.sx * (60 + Math.random() * 30); } }
-      if (realm.landK > 0) land.position.z = lerp(260, 70, realm.landK);
+      for (const c of coasts) { c.position.z -= dt * sp * realm.coastsK; if (c.position.z < -240) { c.position.z += 450; c.position.x = c.userData.sx * (c.userData.far ? 150 + c.userData.r * .5 + Math.random() * 40 : 62 + c.userData.r * .6 + Math.random() * 30); c.rotation.y = Math.random() * Math.PI * 2; } }
+      if (realm.landK > 0) land.position.z = lerp(270, 112, realm.landK);
       for (const gl of gulls) { const u = gl.userData, a = tt * u.sp + u.ph; gl.position.set(Math.cos(a) * u.r, u.h + Math.sin(a * 2) * .6, S.mast + Math.sin(a) * u.r); gl.rotation.y = -a; gl.rotation.z = .35; const f = Math.sin(tt * 9 + u.ph) * .5; u.wl.rotation.z = f; u.wr.rotation.z = -f; }
       for (const c of crew) { c._a ||= { moving: false }; animateRig(c, dt, c._a); }
       cap.armR && (cap.armR.rotation.x = -.7 + Math.sin(tt * .5) * .08, cap.armL.rotation.x = -.35 + Math.sin(tt * .4) * .05); // a hand on the tiller
@@ -1505,7 +1540,7 @@ export class Ferry {
       const R = this.realm(), sky = g.world.sky;
       const lk = LOOK.sun || 1, lh = LOOK.hemi || 1;
       R.base = { sun: sky.sun.color.clone(), sky: sky.hemi.color.clone(), ground: sky.hemi.groundColor.clone(), fog: sky.fogColor.clone(), sunI: sky.sun.intensity / lk, hemiI: sky.hemi.intensity / lh, night: sky.night, lamps: sky.night > .3 };
-      R.update(0, g.time); R.storm = 0; R.landK = 0; R.music = 'sea'; R.speed = 7;
+      R.update(0, g.time); R.storm = 0; R.landK = 0; R.music = 'sea'; R.speed = 7; R.setLand?.(to.arrive.x, to.arrive.z, to.place); // (round 33: the coast ahead in the port's own kind)
       for (const e of g.enemies) e.dispose(); g.enemies = [];
       g.realmReturn = [to.arrive.x, to.arrive.z]; g.realmCheckpoint = R.points.cabin;
       g.world.enterRealm(R);

@@ -111,14 +111,9 @@ class Horse {
   // Actor.moveBy rules: terrain walkability with axis sliding, colliders, ground. Returns the fraction moved.
   move(dx, dz) {
     const w = this.g.world, ox = this.pos.x, oz = this.pos.z, want = Math.hypot(dx, dz) || 1e-6;
-    let nx = ox + dx, nz = oz + dz;
-    if (!w.inBounds(nx, nz)) return 0;
-    if (!w.walkable(this, ox, oz, nx, nz)) {
-      if (Math.abs(dx) > 1e-5 && w.walkable(this, ox, oz, nx, oz)) nz = oz;
-      else if (Math.abs(dz) > 1e-5 && w.walkable(this, ox, oz, ox, nz)) nx = ox;
-      else return 0;
-    }
-    this.pos.x = nx; this.pos.z = nz;
+    if (!w.inBounds(ox + dx, oz + dz)) return 0;
+    const q = w.step(this, ox, oz, dx, dz); if (!q) return 0; // (round 33 physics: slides along a too-steep slope, then on an axis)
+    this.pos.x = q.x; this.pos.z = q.z;
     w.resolve(this.pos, this.radius);
     this.pos.y = this.flying ? this.flyY() : this.footY();
     return Math.min(1, Math.hypot(this.pos.x - ox, this.pos.z - oz) / want);

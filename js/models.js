@@ -3,7 +3,7 @@ import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
-import { ROPE, makeRope, stepRope, hitSphere, hitSection, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
+import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 // ---------- materials & geometry caches ----------
@@ -23,9 +23,15 @@ const SHARED = new WeakSet(); // every cached (shared, never edited) geometry: r
 const G = (key, make) => { if (!geoCache.has(key)) { const g = make(); geoCache.set(key, g); SHARED.add(g); } return geoCache.get(key); };
 const boxGeo = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
 const DET = LOOK.detail || 1; // the HD look rounds every character part: twice the sides, one more subdivision
-const cylGeo = (rt, rb, h, s) => G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, Math.round(s * DET)));
-const icoGeo = (r, d) => G(`i${r},${d}`, () => new THREE.IcosahedronGeometry(r, d + (DET > 1 ? 1 : 0)));
-const coneGeo = (r, h, s) => G(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, Math.round(s * DET)));
+// round 33 (NPC): a build-detail cap for the crowd's middle level of detail (folk.js): while LOD.cap is set, every part
+// built gets at most that many sides and big balls one subdivision (small ones none), refineRig adds nothing and robes
+// keep few columns. Off (0) everywhere else, so nothing but the crowd's mid figures is built differently.
+export const LOD = { cap: 0 };
+const capS = (s) => (LOD.cap ? Math.min(Math.round(s * DET), LOD.cap) : Math.round(s * DET));
+const capD = (r, d) => (LOD.cap ? Math.min(d, r >= .14 ? 1 : 0) : d + (DET > 1 ? 1 : 0));
+const cylGeo = (rt, rb, h, s) => { const n = capS(s); return G(`c${rt},${rb},${h},${s}${LOD.cap ? '~' + n : ''}`, () => new THREE.CylinderGeometry(rt, rb, h, n)); };
+const icoGeo = (r, d) => { const n = capD(r, d); return G(`i${r},${d}${LOD.cap ? '~' + n : ''}`, () => new THREE.IcosahedronGeometry(r, n)); };
+const coneGeo = (r, h, s) => { const n = capS(s); return G(`k${r},${h},${s}${LOD.cap ? '~' + n : ''}`, () => new THREE.ConeGeometry(r, h, n)); };
 export const HDFACE = /[?&]face=hd\b/.test(location.search); // prototype painted faces (hdFace); off = the box faces
 export const PXFACE = !HDFACE && !/[?&]face=box\b/.test(location.search); // pixel-art faces (pxFace, on the hd patches); ?face=box = the old box faces
 
@@ -551,7 +557,7 @@ const footGeo = () => G('rfoot', () => { // a unit box (groups and uvs kept, so 
   g.computeVertexNormals(); return g;
 });
 export function refineRig(r) {
-  if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL) return r;
+  if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL || LOD.cap) return r;
   r._rfd = true;
   const tier = GFX.tier, low = tier === 'low';
   r.root.traverse((o) => {
@@ -676,7 +682,7 @@ export function makeV() {
 // (round 33 stage 2: the physics itself is now the shared rope module, js/rope.js, with these braids' numbers as its defaults)
 const BR_N = ROPE.n, BR_L = ROPE.link;
 const _vbV = new THREE.Vector3(), _vbW = new THREE.Vector3(), _vbQ = new THREE.Quaternion(), _vbQ2 = new THREE.Quaternion(), _vbU = new THREE.Vector3(0, 1, 0);
-const _vbN = new THREE.Vector3();
+const _vbN = new THREE.Vector3(), _vbR = new THREE.Vector3(), _vbM = new THREE.Matrix4();
 function vBraids(r) {
   const hide = (o) => Object.defineProperty(o, 'visible', { get: () => false, set: () => {}, configurable: true });
   for (const b of r.braids || []) hide(b);
@@ -691,11 +697,14 @@ function vBraids(r) {
     let hit = null;
     const h1 = hitSphere(p, body.c0, body.hr + rr); if (h1) hit = _vbN.copy(h1);
     const h2 = hitSection(p, r.torso, -.34, .66, sec, rr / body.rs); if (h2) hit = _vbN.copy(h2);
+    if (body.wings) { // worn wings: part of her back (round 33). They set the braid where it lies without throwing it: q moves along
+      _vbW.copy(p); const h3 = wingPush(body.wings, p, rr); if (h3) { hit = _vbN.copy(h3); q.add(_vbW.subVectors(p, _vbW)); }
+    }
     if (p.y < body.floor) { p.y = body.floor; q.y = Math.max(q.y, body.floor); }
     return hit;
   };
   r.vbr = [-1, 1].map((sx) => {
-    const lobes = [], bands = [];
+    const lobes = [], bands = [], off = [];
     for (let i = 0; i < BR_N - 1; i++) {
       const rad = .062 - i * .0018, m = mesh(r.root, icoGeo(1, 1), null, 0, 0, 0, { material: mats[i % 2] });
       m.userData.r = rad; m.userData.side = i % 2 ? 1 : -1; lobes.push(m);
@@ -706,7 +715,18 @@ function vBraids(r) {
     const rope = makeRope({ // from the nape, on her body (a turn of the head does not swing them), down her back just clear of it
       scale: () => body.rs, radius: (i) => lobes[Math.min(i - 1, lobes.length - 1)].userData.r, collide,
       anchor: (out) => r.torso.localToWorld(out.set(sx * .11, .76, -.17)),
-      rest: (i, out) => r.torso.localToWorld(out.set(sx * (.11 + i * .004), .76 - i * BR_L * .97, i < 3 ? -.17 - i * .03 : -.27)),
+      rest: (i, out) => { // (with wings on, the resting line is laid on them too: at rest, and carried through a roll, they lie on the
+        // wings; as they fold or open it eases across to its new place over a few frames instead of snapping there)
+        out.set(sx * (.11 + i * .004), .76 - i * BR_L * .97, i < 3 ? -.17 - i * .03 : -.27);
+        if (body.wings || off[i]) {
+          const o = off[i] ||= new THREE.Vector3(), inv = _vbM.copy(r.torso.matrixWorld).invert();
+          _vbR.copy(out); r.torso.localToWorld(_vbR);
+          if (body.wings) wingRest(body.wings, _vbR, lobes[Math.min(i - 1, lobes.length - 1)].userData.r * body.rs);
+          _vbR.applyMatrix4(inv).sub(out); o.lerp(_vbR, 1 - Math.exp(-(body.dt || .016) * 14)); out.add(o);
+          if (!body.wings && o.lengthSq() < 1e-8) off[i] = null; // (wings off: back to her own line)
+        }
+        return r.torso.localToWorld(out);
+      },
       hang: (out) => out.set(0, -1, -.3).normalize().applyQuaternion(r.torso.getWorldQuaternion(_vbQ)), // (only to lay them out on the first frame)
     });
     return { sx, lobes, bands, tie, tuft, rope, get p() { return rope.p; }, get r() { return rope.r; } };
@@ -718,7 +738,9 @@ function simBraids(r, dt, st = {}) {
   const body = r.vbody; body.rs = r.root.getWorldScale(_vbW).y;
   r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .17 * body.rs; // the skull (its back, where the braids leave it)
   body.floor = r.root.getWorldPosition(_vbW).y + .03;
+  body.wings = wingBodies(r); body.dt = dt; // (null without wings, or with them off: nothing changes)
   for (const B of r.vbr) {
+    B.rope.relHit = !!body.wings; // (wings beat and fly: a braid comes off them, and her back, as they move)
     stepRope(B.rope, dt, st);
     // dress the chain: a woven lobe on every link, gold bands, the tie and the tuft at the end
     r.root.getWorldQuaternion(_vbQ2).invert();
@@ -734,6 +756,117 @@ function simBraids(r, dt, st = {}) {
     put(B.tie, e, e.clone().addScaledVector(dir, .03), .04, .034, .04);
     put(B.tuft, e.clone().addScaledVector(dir, .025), e.clone().addScaledVector(dir, .13), .052, .105, .052);
   }
+}
+// ---------- round 33 (Roy): "the wings, once worn, are part of her body, part of her back: her braids lie on them" ----------
+// The wings' harness and each wing (out to WB_X along it, in its own shape space) are solid bodies for her braids, like her
+// back. Each wing is measured once from its own meshes, in strips along it: how low and how high it reaches there and where
+// its two faces lie (shape space, see wingRig: x out along the wing, z up, +y its back face). A braid is held off the back
+// face, always: spread in flight, swept back in a run's glide, and folded back along her (riding, sitting, rolling), when
+// the two back faces turn in towards each other and the braids lie between the folded wings, on top of them as one sees
+// her from behind. The edges are rounded, so a braid drapes over a wing's edge instead of catching on it, and the wing is
+// deepened on her body's side so a braid caught under it near her back comes out on its face. The harness holds them off
+// behind it. Near her nape (where the braids leave her head, in front of any wing) it all fades out. A wing sets a braid
+// where it lies without throwing it (and slides one caught deep out over a few frames). wingBodies() gives this frame's
+// bodies, or null without wings (or with them off, in her home clothes): then nothing at all changes.
+const WB_X = 1.2, WB_ROOT = -.12, WB_NB = 24, WB_D = .14, WB_STEP = .006; // the length of wing they lie on (and in past its root to her spine), strips, depth held, the furthest a wing moves a point at a time (m)
+const WB_Y0 = .62, WB_Y1 = .72; // (torso heights: the braids leave her nape at .76; they take to the wings below ~.67)
+const _wbP = new THREE.Vector3(), _wbM = new THREE.Matrix4();
+function wingShape(r, model) { // measured once per piece worn
+  r.root.updateMatrixWorld(true);
+  const wings = r.wings.map((w) => {
+    const f = w.children[0]?.children[0] || w, inv = _wbM.copy(f.matrixWorld).invert(), bw = WB_X / WB_NB;
+    const lo = new Array(WB_NB).fill(Infinity), hi = new Array(WB_NB).fill(-Infinity), ylo = lo.slice(), yhi = hi.slice(), m = new THREE.Matrix4();
+    const add = (v) => { const k = Math.floor(v.x / bw); if (k < 0 || k >= WB_NB) return; lo[k] = Math.min(lo[k], v.z); hi[k] = Math.max(hi[k], v.z); ylo[k] = Math.min(ylo[k], v.y); yhi[k] = Math.max(yhi[k], v.y); };
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    f.traverse((o) => { // every triangle, sampled finely enough for the strips (a membrane is a few big ones)
+      const g = o.isMesh && !o.userData.outline && o.geometry, a = g?.attributes?.position; if (!a) return;
+      m.multiplyMatrices(inv, o.matrixWorld);
+      const ix = g.index, nt = (ix ? ix.count : a.count) / 3, at = (t) => (ix ? ix.getX(t) : t);
+      for (let t = 0; t < nt; t++) {
+        A.fromBufferAttribute(a, at(3 * t)).applyMatrix4(m); B.fromBufferAttribute(a, at(3 * t + 1)).applyMatrix4(m); C.fromBufferAttribute(a, at(3 * t + 2)).applyMatrix4(m);
+        if (Math.max(A.x, B.x, C.x) < 0 || Math.min(A.x, B.x, C.x) >= WB_X) continue;
+        const n = Math.max(1, Math.min(40, Math.ceil(Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) / (bw * .5))));
+        for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) add(_wbP.copy(A).multiplyScalar(1 - (i + j) / n).addScaledVector(B, i / n).addScaledVector(C, j / n));
+      }
+    });
+    return { f, lo, hi, ylo, yhi, inv: new THREE.Matrix4(), sc: 1 };
+  });
+  let mount = null; const M0 = r.wingMount;
+  if (M0) { // the harness: its own meshes (not the wings'), as a box in its space
+    const inv = _wbM.copy(M0.matrixWorld).invert(), b = new THREE.Box3(), m = new THREE.Matrix4();
+    const walk = (o) => { if (o.userData.wing) return; const a = o.isMesh && !o.userData.outline && o.geometry?.attributes?.position;
+      if (a) { m.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < a.count; i++) b.expandByPoint(_wbP.fromBufferAttribute(a, i).applyMatrix4(m)); }
+      for (const c of o.children) walk(c); };
+    walk(M0);
+    if (!b.isEmpty()) mount = { o: M0, b, inv: new THREE.Matrix4(), sc: 1 };
+  }
+  return { model, wings, mount, tinv: new THREE.Matrix4(), s: {} };
+}
+function wingBodies(r) {
+  const model = r.gear?.back;
+  if (!r.wings?.length || !model || r.backSock?.visible === false || r.unarmed) return null;
+  const W = r._wbod?.model === model ? r._wbod : (r._wbod = wingShape(r, model));
+  for (const E of W.wings) { E.inv.copy(E.f.matrixWorld).invert(); E.sc = E.f.matrixWorld.getMaxScaleOnAxis() || 1; }
+  const Mn = W.mount; if (Mn) { Mn.inv.copy(Mn.o.matrixWorld).invert(); Mn.sc = Mn.o.matrixWorld.getMaxScaleOnAxis() || 1; }
+  W.tinv.copy(r.torso.matrixWorld).invert();
+  return W;
+}
+const _wbLo = new THREE.Vector3(), _wbHi = new THREE.Vector3(), _wbQ0 = new THREE.Vector3(), _wbN2 = new THREE.Vector3(), _wbT = new THREE.Vector3();
+const wbSS = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+const wbNape = (W, p) => wbSS((WB_Y1 - _wbT.copy(p).applyMatrix4(W.tinv).y) / (WB_Y1 - WB_Y0)); // 0 at her nape, 1 below it
+function wbStrip(W, E, x) { // the wing where it is x along: its low and high edge and its front and back faces (W.s), or null
+  const u = clamp(x / (WB_X / WB_NB) - .5, 0, WB_NB - 1), k0 = Math.floor(u), k1 = Math.min(WB_NB - 1, k0 + 1), a = u - k0;
+  const at = (A) => { const v0 = isFinite(A[k0]) ? A[k0] : A[k1], v1 = isFinite(A[k1]) ? A[k1] : A[k0]; return v0 + (v1 - v0) * a; };
+  const S = W.s; S.zl = at(E.lo); S.zh = at(E.hi); S.yl = at(E.ylo); S.yh = at(E.yhi);
+  return isFinite(S.zl) && isFinite(S.zh) ? S : null;
+}
+// the same bodies for a braid's resting line, eased: a resting spot is lifted onto the back face as smoothly as the wing
+// moves (fading in over a radius at every edge), so the line a braid is held to never jumps as the wings beat and fold
+function wingRest(W, p, rr) {
+  const nape = wbNape(W, p); if (nape <= 0) return;
+  const Mn = W.mount, ss = wbSS;
+  if (Mn) {
+    const b = Mn.b, q = _wbP.copy(p).applyMatrix4(Mn.inv), rm = rr / Mn.sc, to = b.min.z - rm;
+    const k = nape * ss((q.x - b.min.x + rm) / (2 * rm)) * ss((b.max.x + rm - q.x) / (2 * rm)) * ss((q.y - b.min.y + rm) / (2 * rm)) * ss((b.max.y + rm - q.y) / (2 * rm)) * ss((b.max.z + WB_D - q.z) / (2 * rm));
+    if (k > 0 && q.z > to) { q.z += (to - q.z) * k; p.copy(q.applyMatrix4(Mn.o.matrixWorld)); }
+  }
+  for (const E of W.wings) {
+    const q = _wbP.copy(p).applyMatrix4(E.inv), rf = rr / E.sc;
+    if (q.x > WB_X) continue;
+    const S = wbStrip(W, E, q.x); if (!S) continue;
+    const to = S.yh + rf; if (q.y >= to) continue;
+    const k = nape * ss((q.x - WB_ROOT + rf) / (2 * rf)) * ss((WB_X - q.x) / (2 * rf)) * ss((q.z - S.zl + rf) / (2 * rf)) * ss((S.zh + rf - q.z) / (2 * rf)) * ss((q.y - S.yl + WB_D + rf) / (2 * rf));
+    if (k <= 0) continue;
+    q.y += (to - q.y) * k; p.copy(q.applyMatrix4(E.f.matrixWorld));
+  }
+}
+// hold a braid's point p (radius rr, world) off the wings and their harness; the normal it was pushed along, or null.
+// Each wing, where p is along it, is a box in its shape space: across, from her spine (past the wing's root, where the
+// harness is) outwards; its height there; its thickness, deepened by WB_D on her body's side. A point inside goes out its
+// back face, its front (only from deep under it) or its low edge; never up through its top (a point on the top edge is
+// held up by the rounded edge). The harness is a box deepened into her back the same way, left only behind it.
+function wingPush(W, p, rr) {
+  const nape = wbNape(W, p); if (nape <= 0) return null;
+  let hit = null; const Mn = W.mount;
+  const out = (q, h, mw, sc) => { // (moved at most WB_STEP at a time, and only as far as the nape lets it)
+    const mv = q.distanceTo(_wbQ0), cap = WB_STEP / sc; let k = nape; if (mv * k > cap) k = cap / mv;
+    if (k < 1) q.lerpVectors(_wbQ0, q, k);
+    p.copy(q.applyMatrix4(mw)); hit = _wbN2.copy(h).transformDirection(mw);
+  };
+  if (Mn) {
+    const b = Mn.b, q = _wbP.copy(p).applyMatrix4(Mn.inv); _wbQ0.copy(q);
+    const h = hitBox(q, _wbLo.copy(b.min), _wbHi.copy(b.max).setZ(b.max.z + WB_D), rr / Mn.sc, 16);
+    if (h) out(q, h, Mn.o.matrixWorld, Mn.sc);
+  }
+  for (const E of W.wings) {
+    const q = _wbP.copy(p).applyMatrix4(E.inv), rf = rr / E.sc;
+    if (q.x > WB_X) continue;
+    const S = wbStrip(W, E, q.x); if (!S) continue;
+    _wbQ0.copy(q);
+    const h = hitBox(q, _wbLo.set(WB_ROOT, S.yl - WB_D, S.zl), _wbHi.set(WB_X + 1, S.yh, S.zh), rf, 4 | 8 | 16);
+    if (h) out(q, h, E.f.matrixWorld, E.sc);
+  }
+  return hit;
 }
 // ---------- round 33 stage 2: hanging chains on any humanoid (hair, ponytails, capes, cloth falls) ----------
 // hangChain(r, pivots, o): a chain of hinged pivots (pivots[j + 1] a child of pivots[j], at its end; the last one's end
@@ -1256,11 +1389,11 @@ export function edgeAt(r, side, B, A) {
 const ROBE_ROWS = 6;
 export function clothFit(r, m, follow) {
   if (!r || !m?.geometry?.parameters) return m;
-  const q = m.geometry.parameters, geo = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, Math.max(16, q.radialSegments), follow ? 1 : ROBE_ROWS, !!q.openEnded);
+  const q = m.geometry.parameters, geo = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, LOD.cap ? Math.max(8, q.radialSegments) : Math.max(16, q.radialSegments), follow ? 1 : ROBE_ROWS, !!q.openEnded);
   geo.computeBoundingSphere(); geo.boundingSphere.radius += .6; // (pushed out, it still must not be culled)
   for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; // (an outline shares its mesh's geometry)
   m.geometry = geo;
-  const p = geo.attributes.position, n = Math.max(16, q.radialSegments), rest = Float32Array.from(p.array), col = new Int16Array(p.count), row = new Int16Array(p.count), rr = new Float32Array(p.count);
+  const p = geo.attributes.position, n = geo.parameters.radialSegments, rest = Float32Array.from(p.array), col = new Int16Array(p.count), row = new Int16Array(p.count), rr = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), rad = Math.hypot(x, z); rr[i] = rad;
     col[i] = rad < 1e-4 ? -1 : ((Math.round(Math.atan2(x, z) / (Math.PI * 2) * n) % n) + n) % n;
@@ -1439,7 +1572,7 @@ function rainHair(r, col) {
 }
 export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cream chiton with a sea-blue border and mantle
   const SK = '#d9a47e', HAIR = '#2c1d14', CH = '#e8dfc8', SEA = '#2f6f9a';
-  const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 });
+  const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 }); r.npc = true; // round 33 (NPC): shaped body (cast.js sculptNpc)
   C.curls(r, HAIR, { n: 9, s: .062, h: .8 });
   rainHair(r, HAIR);
   C.beard(r, '#3b281b', .07, .95);
@@ -1479,7 +1612,7 @@ export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cr
 
 export function makePhilon() { // the old wanderer at the camp: bald, grey beard, brown travelling cloak, hat slung on his back
   const SK = '#c99b78', TUN = '#8a7656', CL = '#5b4636', HAIR = '#c8c4bc';
-  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40', old: true });
+  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40', old: true }); r.npc = true;
   C.baldFringe(r, HAIR, SK);
   C.beard(r, '#d4d0c6', .3, 1.05, { mouth: '#5a3a30' });
   ball(r.head, .06, '#d4d0c6', 0, -.17, .13, 0, { noShadow: true });
@@ -1508,7 +1641,7 @@ export function makePhilon() { // the old wanderer at the camp: bald, grey beard
 
 export function makePriestess() { // temple priestess: white chiton with gold key border, purple veil, laurel, gold libation bowl
   const SK = '#cfa180', WH = '#f2ede2', VE = '#5a2a6e', GOLD = '#d8a838';
-  const r = humanoid({ skin: SK, top: WH, bottom: WH, legs: SK, boots: SK, sleeve: WH, brow: PXFACE ? '#a9a6a0' : '#6a645c', eyes: '#5a4a3a', liner: '#4a3428', lips: '#a0605a' }); // px face: slim brows in her silver hair's colour
+  const r = humanoid({ skin: SK, top: WH, bottom: WH, legs: SK, boots: SK, sleeve: WH, brow: PXFACE ? '#a9a6a0' : '#6a645c', eyes: '#5a4a3a', liner: '#4a3428', lips: '#a0605a' }); r.npc = true; // px face: slim brows in her silver hair's colour
   C.lashes(r);
   C.hairCap(r, '#a9a6a0', { h: .86 });
   C.locks(r, '#b4b0aa', .5, 1, true);
