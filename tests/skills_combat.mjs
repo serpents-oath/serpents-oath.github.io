@@ -198,6 +198,88 @@ for (const [id, spots, wait] of [
   ok('teleport: the running ultimate is cancelled and the poison cleared', r.had === 1 && r.live >= 1 && r.after.casts === 0 && r.after.st === 0 && r.after.cancel.includes('teleport'), JSON.stringify(r));
 }
 
+// ---------------------------------------------------------------- 8b. the cast budget: 30 casts at once never exceed MAX_CASTS (and never hang)
+{
+  const r = await ev(async () => {
+    const T = __sk, g = __g, core = g.skillCore, C = await import('/js/skillcore.js'); T.log.length = 0; let peak = 0;
+    for (let i = 0; i < 30; i++) { g.hero.cds.skill_006 = 0; g.hero.mp = g.hero.maxMp; g.castSkillId('skill_006'); peak = Math.max(peak, core.live().length); }
+    const budget = T.log.filter((x) => x.type === 'cancel' && x.reason === 'budget').length;
+    await T.wait(9.5);
+    return { peak, max: C.MAX_CASTS, budget, left: core.casts.length };
+  });
+  ok('budget: 30 casts at once stay within MAX_CASTS, the oldest cancelled', r.peak <= r.max && r.budget >= 30 - r.max && r.left === 0, JSON.stringify(r));
+}
+
+// ---------------------------------------------------------------- 10. a skill cuts into a skill (Roy: Q while R works stops R, Q goes)
+{
+  await ev(() => {
+    const T = __sk, g = __g, H = g.hero; if (!H.skills.includes('whirl')) H.learn('whirl');
+    // cast in the middle of whatever she is doing (T.cast clears her pose first; this does not)
+    T.cut = (id) => { H.cds[id] = 0; H.mp = H.maxMp; return g.castSkillId(id); };
+    T.until = async (fn, max = 6) => { const t0 = g.time; while (!fn() && g.time - t0 < max) await new Promise((r) => setTimeout(r, 16)); return fn(); };
+    T.dmgN = () => T.foes.reduce((a, e) => a + e._dmg.length, 0);
+  });
+  // an old skill (Cyclone of Ares: five blows over 1.5 s) cut by skill_001 after its first blow
+  await ev((s) => __sk.spawn(s), [[0, 2], [2.1, 2], [-2.1, 2]]);
+  const a = await ev(async () => {
+    const T = __sk, g = __g, H = g.hero, p = g.player;
+    const ok0 = T.cast('whirl'); await T.until(() => T.dmgN() > 0, 3);
+    const cdW = H.cds.whirl, n1 = T.dmgN(), mp0 = (H.mp = H.maxMp), cost = __g.hero && (await import('/js/weapons.js')).SKILLS.skill_001.mana;
+    H.cds.skill_001 = 0; const ok1 = g.castSkillId('skill_001'); const mpSpent = mp0 - H.mp, now = p.skillId, cd1 = H.cds.skill_001;
+    T.log.length = 0; for (const e of T.foes) e._dmg.length = 0;
+    await T.wait(2.4);
+    return { ok0, ok1, n1, now, cdW, cdW2: H.cds.whirl, cd1, mpSpent, cost, after: T.dmgN(), strikes: T.log.filter((x) => x.type === 'strike').length, ring: g.skillFx.live.length };
+  });
+  ok('cut: an old skill (whirl) is cut by skill_001 mid-cast', a.ok0 && a.n1 > 0 && a.ok1 && a.now === 'skill_001', JSON.stringify({ n1: a.n1, now: a.now }));
+  ok('cut: the cut skill\'s remaining blows never land (only skill_001\'s blow does)', a.after === a.strikes && a.strikes >= 1, `damage() after the cut ${a.after}, skill_001 blows ${a.strikes}`);
+  ok('cut: the new skill pays its own mana and cooldown; the cut one keeps its cooldown', a.mpSpent === a.cost && a.cd1 > 0 && a.cdW > 0 && a.cdW2 > 0, JSON.stringify({ mp: a.mpSpent, cost: a.cost, cd1: a.cd1, cdW: a.cdW }));
+  // a catalog ultimate before its impact: cut cleanly, nothing of it lands, its pieces go
+  await ev((s) => __sk.spawn(s), [[0, 2.2], [1.5, 3.5], [-1.5, 4]]);
+  const b = await ev(async () => {
+    const T = __sk, g = __g, core = g.skillCore;
+    T.cast('skill_085'); await T.wait(.6);
+    const c = core.posed(), owned0 = c ? c.owned.filter((x) => !x.dead).length : -1;
+    const ok1 = T.cut('skill_001'); await T.wait(.05);
+    const left = core.live('skill_085').length, ownedAfter = c ? c.owned.filter((x) => !x.dead).length : -1;
+    await T.wait(3);
+    return { ok1, owned0, left, ownedAfter, ult: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_085').length, q: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_001').length, intr: T.log.filter((x) => x.type === 'interrupt').map((x) => x.id), live: core.kit.live.length };
+  });
+  ok('cut: an ultimate before its impact is cut by skill_001', b.ok1 && b.intr.includes('skill_085') && b.left === 0, JSON.stringify(b));
+  ok('cut: none of its blows land, its effects are gone, skill_001 lands', b.ult === 0 && b.q >= 1 && b.owned0 > 0 && b.ownedAfter === 0 && b.live === 0, `ult blows ${b.ult}, pieces ${b.owned0} -> ${b.ownedAfter}, kit live ${b.live}`);
+  // ...and once its impact began it plays out: the other skill is refused
+  await ev((s) => __sk.spawn(s), [[0, 2.2], [1.5, 3.5], [-1.5, 4]]);
+  const c = await ev(async () => {
+    const T = __sk, g = __g;
+    T.cast('skill_085'); await T.until(() => T.log.some((x) => x.type === 'strike' && x.id === 'skill_085'), 5);
+    const ok1 = T.cut('skill_001'); await T.wait(3);
+    const st = T.log.filter((x) => x.type === 'strike');
+    return { ok1, ult: st.filter((x) => x.id === 'skill_085').length, q: st.filter((x) => x.id === 'skill_001').length, n: T.foes.length };
+  });
+  ok('cut: an ultimate past its impact is not cut (the new skill is refused)', !c.ok1 && c.q === 0 && c.ult === 4 * c.n, JSON.stringify(c));
+  // a projectile already in flight keeps flying and lands; one not launched yet never leaves
+  await ev((s) => __sk.spawn(s), [[0, 11]]);
+  const d = await ev(async () => {
+    const T = __sk, g = __g, e = T.foes[0]; T.face(e.pos.x, e.pos.z);
+    T.cast('skill_002'); await T.until(() => T.log.some((x) => x.type === 'launch'), 3);
+    const ok1 = T.cut('skill_003'); await T.wait(2);
+    const flew = T.log.filter((x) => x.type === 'strike' && x.id === 'skill_002').length;
+    T.cast('skill_002'); await T.wait(.05); const early = T.log.some((x) => x.type === 'launch');
+    const ok2 = T.cut('skill_003'); await T.wait(2);
+    return { ok1, flew, early, ok2, never: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_002').length, launches: T.log.filter((x) => x.type === 'launch' && x.id === 'skill_002').length, live: g.skillCore.casts.length };
+  });
+  ok('cut: a launched projectile keeps flying and lands', d.ok1 && d.flew === 1, JSON.stringify(d));
+  ok('cut: a projectile cut before its launch never leaves, deals nothing', !d.early && d.ok2 && d.never === 0 && d.launches === 0, JSON.stringify(d));
+  // a refused cast (its cooldown is running) leaves the running skill alone
+  await ev((s) => __sk.spawn(s), [[0, 2.4]]);
+  const f = await ev(async () => {
+    const T = __sk, g = __g, H = g.hero;
+    T.cast('skill_003'); await T.wait(.1); H.cds.skill_001 = 5; H.mp = H.maxMp;
+    const ok1 = g.castSkillId('skill_001'); const still = g.player.skillId; await T.wait(1.2);
+    return { ok1, still, strikes: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_003').length, intr: T.log.filter((x) => x.type === 'interrupt').length };
+  });
+  ok('cut: a refused cast (on cooldown) does not stop the running skill', !f.ok1 && f.still === 'skill_003' && f.strikes === 1 && f.intr === 0, JSON.stringify(f));
+}
+
 // ---------------------------------------------------------------- 9. persistence: learned path skills and their bar slots survive a save
 {
   const r = await ev(async () => {

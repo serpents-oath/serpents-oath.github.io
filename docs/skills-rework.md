@@ -105,12 +105,25 @@ tooltip) and in no shop. `?skilldev=1` merges every entry (unready ones play the
   `dotTick {id, e, beu, mul, kind, amount}`, `status`, `cc`, `buff`.
 * **Cancellation**: death; realm change; a teleport (> 40 m in one frame); a carry skill whose pose a roll or another cast cut.
   `core.reset()` also clears every status and every kit object. `MAX_CASTS = 24` (oldest cancelled).
+* **A skill cuts into a skill** (Roy, v31: "Q while R works stops R, Q goes"), for every skill, old and new
+  (`skills.js castSkill` -> `skillLocked` / `interruptSkill`). Only once Q's own cooldown and mana allow it (a refused Q
+  leaves R alone); Q pays its own cost, R keeps its spent cooldown and mana. What R had not done yet never happens; what had
+  already left her keeps living:
+  * catalog skills: `Cast.interrupt()` drops the pending events (blows, pulses, launches), kills the pose's kit pieces, and
+    keeps the entries flagged `launched` (a projectile in flight, `skillstd.js launch`) and, for a `point` skill whose first
+    blow already fell, the whole placed field with its remaining pulses. The cast then ends when what it kept is gone.
+  * old skills: the per-frame tick stops; `SkillFx.after` timers made while the skill ran carry its token and are dropped;
+    the effects its setup made around her (rings, auras) are removed; what the tick launched (fireballs, waves, fields) keeps
+    living, and a status already on a foe (burn, poison) keeps ticking.
+  * an ultimate whose impact has begun is never cut (the new skill is refused): a catalog ultimate from its first blow
+    (`Cast.locked`), an old one from a share of its pose (`ULT_LOCK`: oath .12, zeus .3, rise .3, others .25).
+  * blessings cast on the move (`onMove`) never had a pose: they still run beside whatever she is doing and cut nothing.
 * **Targeting** `core.targets({kind: circle|cone|line, x, z, r, f, arc, len, w, cap, los, not, filter})`: nearest first, cap,
   line-of-sight (`losClear`, `blockedAt`).
 * **Damage** `core.strike(c, e, beu, {set, phase, from, heavy, knock, snd, el})`: one blow through `g.hitEnemy`; `set` makes
   it once per foe per set.
 * **DoT** `core.dot(c, e, {kind, n, every, beu, rule, max})`: statuses in `e._sk`; `refresh` restarts the remaining ticks
-  (never stacks), `stack` up to `max`. Ticks are discrete: `e.damage(amt, pos, {skill, tick2, knock: 0, dot: kind})`
+  (never stacks), `stack` up to `max`. Ticks are discrete: `e.damage(amt, pos, {skill, knock: 0, dot: kind})`, straight to the foe (no crit, no item procs)
   (`entities.js` gives a dot tick its own sound and float, no shake, flinch or stagger).
 * **CC** `core.cc(c, e, spec, from)`: tier shares (`elite`, `boss`), boss hard-CC -> soft slow, diminishing returns
   (`DR_WINDOW = 6` s, each repeat halves).
@@ -163,6 +176,15 @@ skill_001 Titan Knuckle, 002 Ember Needle, 003 Aegis Pulse, 004 Viper's Brand, 0
 
 ---
 
+### Tests
+
+* `node tests/skills_catalog.mjs` — node only, a second: ids, legacy-id clashes, 12 ultimates at exact levels and tier
+  cooldowns, prerequisites, cycles, reachability, segment shape, budgets, units, ready set, SKILLS record.
+* `PORT=<port> node tests/skills_combat.mjs` — the real game in headless Chromium (480x300 so swiftshader keeps game time
+  near real time; about 10 minutes): damage once at the hit event, per-foe BEU totals = budget, caps, AoE radius, DoT
+  refresh, buff up/expiry, cleanup after repeated casts, teleport cancellation, save round trip.
+* `tests/skills_shots.mjs` — screenshots (above).
+
 ## 7. Batch recipe (remaining 89 skills)
 
 Four agents, each owns whole segments, so no two agents touch the same file:
@@ -182,8 +204,9 @@ Per skill:
    Use only `c.kit.*`, `runStd`, `c.at/pulses` and `c.core.*`; never touch shared files (skillcore/kit/std/ui/weapons/skills).
    If a primitive is truly missing, write it locally in the pack and note it for the merge.
 3. Flip `ready: true`.
-4. Screenshot it mid-effect (`tests` shot script: a pinned-wolf field, `g.paused` at chosen cast times), look, iterate
-   until it is distinct, authored pixel-art in its element's colours.
+4. Screenshot it mid-effect: `PORT=<port> OUT=/mnt/project-files/serpents-oath/v31/skills node tests/skills_shots.mjs skill_NNN:.2,.45,.8`
+   (a pinned-wolf field; the game pauses at each cast time and keeps rendering). Look at every frame and iterate until it
+   is distinct, authored pixel-art in its element's colours.
 5. Run `node tests/skills_catalog.mjs` and `PORT=<own port> node tests/skills_combat.mjs` (extend the BUDGET table in it with
    the agent's own ids in a separate block at the end, one block per agent to keep merges trivial).
 

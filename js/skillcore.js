@@ -70,6 +70,24 @@ export class Cast {
     this.end = Math.max(this.e.dur || this.s?.dur || .5, .3);
     this.poseDur = this.s?.dur || this.e.dur || .5;
     this.hitsOn = new Map(); // foe -> number of this cast's blows it took (the stack rule's "every third hit")
+    const hs = this.e.hits || []; this.firstAt = hs.length ? Math.min(...hs.map((h) => h.at)) : (this.e.dot?.at ?? 0);
+  }
+  // an ultimate whose impact has begun is never cut short by another skill (Roy: it plays out like a short cutscene)
+  get locked() { return !!(this.s?.ult || this.e.slot === 'ult') && this.t >= this.firstAt - 1e-6; }
+  // another skill cuts into this one (castSkill): what has not happened yet never happens (pending blows, ticks, projectiles
+  // not launched yet) and her pose's effects go; what already left her keeps living: a projectile in flight (kit entries
+  // flagged `launched`) and a field placed on the ground ('point' skills once their first blow fell: their pulses go on)
+  interrupt(reason = 'interrupt') {
+    if (this.done) return false;
+    const placed = this.e.tgt === 'point' && this.t >= this.firstAt;
+    if (!placed) this.events.length = 0;
+    const keep = [];
+    for (const x of this.owned) { if (placed || x.launched) keep.push(x); else { try { if (x.kill) x.kill(); else if (x.isObject3D) this.core.kit.drop(x); } catch { /* gone */ } } }
+    this.owned = keep; this.pose = false; this.interrupted = reason;
+    if (this.g.player?.lift && this.liftOwner) this.g.player.lift = 0;
+    this.core.emit('interrupt', { cast: this, reason, kept: keep.length, placed });
+    if (!this.events.length && !keep.some((x) => !x.dead)) this.cleanup();
+    return true;
   }
   // the facing she cast with, as a ground direction
   get dir() { return { x: Math.sin(this.origin.f), z: Math.cos(this.origin.f) }; }
@@ -95,7 +113,7 @@ export class Cast {
       try { ev.fn?.(); } catch (err) { console.warn('skill', this.id, err); }
       if (ev.phase) this.core.emit(ev.phase, { cast: this });
     }
-    if (!this.events.length && this.t >= this.end && !this.done) { this.core.emit('recovery', { cast: this }); this.cleanup(); }
+    if (!this.events.length && !this.done && (this.interrupted ? !this.owned.some((x) => !x.dead) : this.t >= this.end)) { this.core.emit('recovery', { cast: this }); this.cleanup(); }
   }
   cancel(reason = 'cancel') { if (this.done) return; this.cancelled = reason; this.events.length = 0; this.core.emit('cancel', { cast: this, reason }); this.cleanup(); }
   cleanup() {
@@ -117,12 +135,15 @@ export class SkillCore {
   emit(type, data) { for (const f of this.listeners) { try { f({ type, ...data }); } catch { /* a listener's own fault */ } } }
   // a new cast of skill `id` (castSkill hands over the target it faced); the skill's pack fills its timeline
   start(id, o = {}) {
-    while (this.casts.length >= MAX_CASTS) this.casts[0].cancel('budget');
+    this.casts = this.casts.filter((c) => !c.done);
+    while (this.casts.length >= MAX_CASTS) this.casts.shift().cancel('budget'); // (the oldest goes; shift: a cancelled cast must leave the list)
     const c = new Cast(this, id, o); this.casts.push(c); this.stats.casts++;
     this.emit('windup', { cast: c });
     return c;
   }
   live(id) { return this.casts.filter((c) => !c.done && (!id || c.id === id)); }
+  // the cast that holds her pose now (castSkill stamps p.castSerial), if any
+  posed() { const sr = this.g.player?.castSerial; return this.casts.find((c) => !c.done && c.pose && c.serial === sr) || null; }
   cancelAll(reason = 'cancel') { for (const c of [...this.casts]) c.cancel(reason); this.casts = []; }
   // everything off: casts, statuses on every foe, the kit's objects (a realm change, a reload, a death)
   reset(reason = 'reset') {
@@ -215,7 +236,7 @@ export class SkillCore {
         while (st.next <= 0 && st.left > 0 && !e.dead) {
           st.next += st.every; st.left--;
           const amt = this.dotAmount(st, e);
-          e.damage(amt, e.pos, { skill: true, tick2: true, knock: 0, dot: st.kind, el: st.kind });
+          e.damage(amt, e.pos, { skill: true, knock: 0, dot: st.kind, el: st.kind }); // (straight to the foe: no crit, no item procs; entities.js keeps it quiet)
           this.stats.ticks++; this.emit('dotTick', { id: st.id, e, beu: st.beu, mul: st.beu * st.k, kind: st.kind, amount: amt });
           this.kit.dotPuff(e, st);
         }

@@ -134,6 +134,7 @@ function launch(c, H, h, i, others, lastOne) {
   let dir;
   const t = alive(c.markTgt) ? c.markTgt : null;
   if (t) { const a = Math.atan2(t.pos.x - from.x, t.pos.z - from.z) + spread; dir = { x: Math.sin(a), z: Math.cos(a) }; } else dir = { x: Math.sin(f + spread), z: Math.cos(f + spread) };
+  const n0 = c.owned.length; // (everything made from here on has left her: a skill cutting into this one leaves it flying)
   const ent = H.launch ? H.launch(c, from, dir, i) : c.kit.core(from, { color: c.color, r: .14, life: 3 });
   const pos = { ...from }, R = e.range || 12, sp = e.speed || 20; let went = 0, done = false;
   const stepper = c.kit.add(null, R / sp + .2, (en, k, dt) => {
@@ -156,6 +157,7 @@ function launch(c, H, h, i, others, lastOne) {
       return false;
     }
   });
+  for (let k = n0; k < c.owned.length; k++) c.owned[k].launched = true;
   return stepper;
 }
 
