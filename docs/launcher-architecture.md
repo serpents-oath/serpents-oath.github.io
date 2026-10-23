@@ -1,0 +1,142 @@
+# ADR: The Serpent's Oath launcher (round 33)
+
+Status: accepted, implemented in `launcher/`. Not yet live: the first signed release still has to be published (see
+"Release steps").
+
+## What the evidence showed
+
+- **The game** is plain ES modules (`js/*.js`, `style.css`). Releases were one self-contained HTML file
+  (`~/dev/build_single.py`: an esbuild IIFE bundle with the fonts inlined), wrapped in an Electron 43.7.11 shell
+  (`/mnt/project-files/medusa-game/exe-build`). That shell was delivered as `SerpentsOath.zip` (Windows) and
+  `SerpentsOath-Mac.zip` on the GitHub release of `serpents-oath/serpents-oath.github.io`. The newest is tag `v35`,
+  which holds game round 29, so release tags and game rounds are numbered separately. The Windows ZIP is a portable
+  folder with no installer and no admin rights. The NSIS installer script in `exe-build/src/installer.nsi` is not
+  shipped.
+- **Saves** are `localStorage` of the `file://` origin in Electron's userData, `%APPDATA%\SerpentsOath` (on a Mac,
+  `~/Library/Application Support/SerpentsOath`). I checked that Chromium shares `file://` localStorage across folders
+  in the same userData. So a game opened from any install folder, and the launcher's own UI, see the same saves and
+  language.
+- **Website and news**: the official site is `https://serpents-oath.github.io` (the `gh-pages` branch).
+  - Its update log is `updates.js`, a `const UPDATES = [...]` literal with he/en entries, which the site renders.
+  - Its `assets/` folder has real gameplay clips (`clip-ride`, `clip-fight`, `clip-story`, `clip-inventory`, as
+    `.webm` with `.jpg` posters).
+- **Signing**: there is no Apple Developer ID and no Windows code-signing certificate. Official Electron macOS
+  binaries carry only a linker ad-hoc signature, which an unmodified rename invalidates.
+- **Hosting**: the free tier is GitHub Releases and GitHub Pages. `releases/latest/download/<name>` is a stable
+  redirect to the release marked "latest".
+
+## Decision
+
+1. **The launcher is its own Electron app** (`launcher/app`), the same Electron 43.7.11 runtime the game already used.
+   - It ships as a portable ZIP: `SerpentsOath-Launcher.zip` for Windows x64, plus `-Mac.zip` (Apple silicon) and
+     `-Mac-Intel.zip`.
+   - The website offers only the launcher. The launcher installs the game inside its own window: you pick a folder,
+     watch real progress, and the files are verified. There is no separate setup program.
+2. **The game content is split into four separately addressable files**, built by
+   `launcher/build/build-content.mjs`:
+   - `index.html`, a tiny page shell;
+   - `game.js`, the bundled code (changes most rounds);
+   - `style.css`;
+   - `fonts.css`, the fonts inlined, because Chromium refuses `@font-face` files over `file://` (rarely changes).
+
+   Each file is uploaded to the release gzipped, as `content-<path>.gz`. The launcher opens the installed
+   `game/index.html` in a game window. That window gets the same display API (`window.soShell`) the old shell gave it,
+   so F11, Alt+Enter and saved fullscreen work as before.
+3. **Updates use a manifest**, `game-manifest.json`, published on the release.
+   - Per file it lists size, SHA-256, gzip size, gzip SHA-256 and URL.
+   - It also carries a monotonic `serial`, the game round/version/tag, the platforms, and the launcher's
+     `latest`/`minimum` version.
+   - The detached **Ed25519** signature is `game-manifest.json.sig`, made with `node:crypto`. The public key is built
+     into the launcher (`trust.json`).
+   - The launcher refuses:
+     - unsigned or tampered manifests, and older serials (no downgrade);
+     - wrong product, channel or platform, and unknown schemas;
+     - unsafe paths (`..`, absolute, drive letters, backslashes, reserved names, links);
+     - URLs outside the GitHub/site allowlist.
+4. **Changed files are detected by SHA-256 against the manifest.**
+   - Only files whose hash differs (or that are missing) are downloaded.
+   - Downloads resume with HTTP Range, and each one is checked twice: the gzip bytes, then the unpacked bytes.
+   - Downloaded files are staged in `.so-staging`, keyed by content.
+   - Applying an update is journalled (`.so-journal.json`): old files move to `.so-backup`, new files move in,
+     everything is re-verified, then the marker is written and the backup deleted.
+   - A crash at any point rolls back, or finishes the commit on the next start.
+   - The update is applied only while the game window is closed. If the game is running, it downloads and then waits.
+5. **The launcher's self-update is separate and notify-only.** The manifest's `launcher.latest` and `launcher.minimum`
+   drive a banner that links to the website's launcher download. If `minimum` is above the running launcher, the new
+   game is not installed and the installed version stays playable. The launcher never replaces its own executable.
+6. **Install detection**: a marker file, `.serpents-oath-install.json`, in the install root, plus the location saved in
+   userData (`launcher/state.json`).
+   - The launcher adopts a folder only if it holds the marker. It never claims an arbitrary folder.
+   - "I already have it installed" lets the player point at a moved install.
+   - The old portable ZIP needs no migration: saves already live in the shared userData.
+7. **Publishing goes through a workflow on the site repository.** In `.github/workflows/publish-game-release.yml`,
+   Roy uploads files to a DRAFT release and runs "Publish game release". The workflow:
+   - checks that the launcher ZIPs trust the secret's key;
+   - recomputes the manifest from the uploaded files, signs it with the `GAME_MANIFEST_SIGNING_KEY` secret and uploads
+     it;
+   - publishes the release as latest;
+   - downloads everything again from the public URLs and verifies it, setting the release back to draft if anything
+     fails.
+
+   `launcher/tools/release.mjs` is the single tool for pack, sign and verify. The site repo keeps an identical copy;
+   a test checks that the two match when `SITE_REPO` is set.
+
+## Alternatives considered
+
+- **electron-updater / Squirrel (Electron autoUpdater)** for the launcher.
+  - On Windows it needs an installer-based package (NSIS or Squirrel), not a portable ZIP.
+  - On macOS it needs a Developer ID-signed app; Squirrel.Mac validates the code signature.
+  - Neither prerequisite exists, and adding an installer contradicts "no separate setup program". So the launcher
+    self-update is notify-only. If a signing identity is obtained later, electron-updater is the right upgrade path.
+- **Keep shipping the whole game as one HTML/ZIP and have the launcher swap it.** Simpler, but every update would be the
+  full package (4.8 MB of game plus the whole Electron runtime). Splitting the content costs nothing at runtime and
+  makes updates file-level.
+- **Finer granularity: per module, per asset.** The game imports about 93 ES modules. Shipping them unbundled over
+  `file://` needs module loading that Chromium blocks from `file://`, or a custom protocol and a rewrite of the
+  loading. Four files is the honest granularity today. In practice `game.js` changes every round, so an update
+  is about 1.5 MB gzip instead of the whole game.
+- **Binary deltas (bsdiff, zstd patch).** Smaller downloads, but more moving parts and more failure modes for a free
+  hobby release. Gzip of whole files is enough at this size.
+- **Signing with the GitHub token or relying on HTTPS alone.** HTTPS protects the transport, not a compromised
+  release. A detached Ed25519 signature, whose private key exists only as an Actions secret, means a tampered asset
+  or manifest is refused.
+
+## Risks and limitations
+
+- **Unsigned binaries.**
+  - Windows SmartScreen may warn on first run ("More info > Run anyway").
+  - macOS is ad-hoc signed and not notarized. The first open needs System Settings > Privacy & Security > Open
+    Anyway. The README in each ZIP says so in English and Hebrew.
+- **Key handling.** If the private key leaks, anyone who can upload to the release can ship a manifest the launcher
+  accepts. If it is lost, the next launchers need a new key, and players must download the new launcher once (the
+  `launcher.minimum` banner handles the message). The private key lives only in the GitHub secret, plus Roy's offline
+  backup.
+- **The first release is a one-time round trip.** The public key must be committed
+  (`launcher/keys/release-public.pem`) and the launchers rebuilt with it, before the first signed release. Until then
+  only `*-TESTKEY.zip` builds exist, which must never be uploaded.
+- **GitHub availability.** If GitHub is unreachable, the launcher says so, keeps the installed version playable, and
+  shows the cached news.
+- **Not run on real Windows or macOS here.**
+  - The updater, the UI and the game launch were tested end-to-end on Linux, with the real Electron binary and a mock
+    GitHub server.
+  - The Windows and Mac packages are built and their contents checked, but not run on those operating systems.
+- **Linux** has no launcher package. Linux is only the development and test platform.
+
+## Release steps (summary; the full beginner steps are in the round report)
+
+1. Once: `node launcher/tools/release.mjs keygen --out <private folder outside the repo>`.
+   - Paste `private.pem` into the repository secret `GAME_MANIFEST_SIGNING_KEY` (site repo, Settings > Secrets and
+     variables > Actions).
+   - Commit `public.pem` as `launcher/keys/release-public.pem`.
+   - Keep `private.pem` in an offline backup.
+2. Each release: `TAG=v36 launcher/build/make-release.sh OUT`. It writes `OUT/release-v36/` with the launcher ZIPs,
+   `content-*.gz` and an unsigned `game-manifest.json`.
+3. Create the DRAFT release with that tag, attach every file in that folder, and save it as a draft.
+4. Actions > "Publish game release" > Run workflow with the tag. When it is green, the release is live and verified.
+
+## Players
+
+- **First time**: website > DOWNLOAD LAUNCHER > extract > open > INSTALL > choose a folder (or keep the default) >
+  CAMPAIGN.
+- **Afterwards**: the launcher checks on start, downloads only the changed files, verifies them and applies them, then
+  shows CAMPAIGN. Saves are never touched; they live in userData, outside the install folder.

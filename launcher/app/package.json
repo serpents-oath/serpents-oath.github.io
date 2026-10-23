@@ -1,0 +1,8 @@
+{
+  "name": "serpents-oath-launcher",
+  "productName": "The Serpent's Oath",
+  "version": "1.0.0",
+  "description": "The Serpent's Oath launcher: installs, updates and starts the game",
+  "main": "main.js",
+  "private": true
+}

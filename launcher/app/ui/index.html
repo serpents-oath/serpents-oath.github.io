@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://serpents-oath.github.io http://127.0.0.1:*; media-src https://serpents-oath.github.io http://127.0.0.1:*; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Serpent's Oath</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+
+<header class="tbar" id="tbar">
+  <img class="t-ico" src="assets/icon-64.png" alt="" width="22" height="22">
+  <span class="t-name" lang="en" dir="ltr">The Serpent's Oath</span>
+  <span class="t-sub" data-t="launcher"></span>
+  <span class="t-fill"></span>
+  <button class="chip t-lang nodrag" id="lang" type="button"></button>
+  <div class="wctl nodrag" role="group" id="wctl">
+    <button type="button" id="w-min" class="wbtn" data-tip="w_min"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="8" width="8" height="2"/></svg></button>
+    <button type="button" id="w-max" class="wbtn" data-tip="w_max"><svg viewBox="0 0 12 12" aria-hidden="true" class="i-max"><path d="M2 2h8v8H2zM4 5v3h4V5z" fill-rule="evenodd"/></svg><svg viewBox="0 0 12 12" aria-hidden="true" class="i-res"><path d="M4 1h7v7H9V3H4zM1 4h7v7H1zM3 7v2h3V7z" fill-rule="evenodd"/></svg></button>
+    <button type="button" id="w-close" class="wbtn close" data-tip="w_close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2h2v2H2zM4 4h2v2H4zM6 6h2v2H6zM8 8h2v2H8zM8 2h2v2H8zM6 4h2v2H6zM4 6h2v2H4zM2 8h2v2H2z"/></svg></button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <section class="act" aria-labelledby="logo-h">
+    <div class="logo">
+      <h1 id="logo-h" lang="en" dir="ltr">The Serpent's Oath</h1>
+      <div class="band" aria-hidden="true"></div>
+      <p class="ver" id="ver"></p>
+    </div>
+
+    <div class="modes" id="modes">
+      <button class="slab big" id="primary" type="button" aria-describedby="status-text">
+        <i class="pic" aria-hidden="true"></i>
+        <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
+      </button>
+      <button class="slab online" id="online" type="button" aria-haspopup="dialog">
+        <span class="lbl"><span data-t="online"></span></span><span class="soon" data-t="soon"></span>
+      </button>
+    </div>
+
+    <form class="ipanel parch" id="ipanel" hidden>
+      <h2 class="ip-h" data-t="ip_h"></h2>
+      <dl class="ip-facts" id="ip-facts"></dl>
+      <label class="ip-l" for="ip-path" data-t="ip_where"></label>
+      <output class="ip-path" id="ip-path" dir="ltr"></output>
+      <p class="ip-msg" id="ip-msg" role="alert"></p>
+      <div class="ip-row">
+        <button type="button" class="chip" id="ip-change" data-t="ip_change"></button>
+        <button type="button" class="chip" id="ip-locate" data-t="ip_locate"></button>
+      </div>
+      <div class="ip-row end">
+        <button type="button" class="chip ghost" id="ip-cancel" data-t="cancel"></button>
+        <button type="submit" class="slab" id="ip-go"></button>
+      </div>
+    </form>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+      <div class="st-line"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
+      <div class="pbar" id="pbar" role="progressbar" aria-labelledby="status-text" aria-valuemin="0" aria-valuemax="100"><i id="pbar-fill"></i></div>
+      <div class="st-meta" id="st-meta"></div>
+      <div class="st-acts" id="st-acts"></div>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+  </section>
+
+  <section class="side">
+    <figure class="show" id="show">
+      <div class="show-fr">
+        <video id="va" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+        <video id="vb" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+        <div class="show-empty" id="show-empty" hidden><span data-t="no_video"></span></div>
+        <button type="button" class="pp" id="pp" aria-pressed="true"><i></i></button>
+      </div>
+      <figcaption id="show-cap"></figcaption>
+    </figure>
+    <section class="news parch" aria-labelledby="news-h">
+      <h2 class="sech" id="news-h"><span data-t="news"></span></h2>
+      <div class="news-list" id="news-list" tabindex="0"></div>
+      <p class="news-foot" id="news-foot"></p>
+    </section>
+  </section>
+</main>
+
+<footer class="bbar">
+  <button type="button" class="chip learn" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
+  <span class="b-ver" id="b-ver" dir="ltr"></span>
+  <button type="button" class="chip exit" id="exit"><span data-t="exit"></span></button>
+</footer>
+
+<div class="modal" id="modal" hidden>
+  <div class="m-card parch" role="dialog" aria-modal="true" aria-labelledby="m-h" aria-describedby="m-p">
+    <div class="m-crest" aria-hidden="true"></div>
+    <h2 id="m-h" data-t="online_h"></h2>
+    <p id="m-p" data-t="online_p"></p>
+    <button type="button" class="slab" id="m-ok" data-t="online_ok"></button>
+  </div>
+</div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="i18n.js"></script>
+<script src="launcher.js"></script>
+</body>
+</html>
