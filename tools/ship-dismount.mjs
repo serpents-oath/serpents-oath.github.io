@@ -21,13 +21,13 @@ const probe = () => page.evaluate(() => {
 const diff = (a, b) => { let d = Math.abs((a - b) % (2 * Math.PI)); return d > Math.PI ? 2 * Math.PI - d : d; };
 async function aimTest(tag) {
   const out = [];
-  for (const [mx, my] of [[900, 300], [380, 300], [640, 170], [640, 520], [920, 470]]) {
+  for (const [mx, my] of [[900, 300], [380, 300], [640, 170], [520, 500], [920, 470]]) {
     await until(() => __g.player.atk < 0 && !__g.player.busy?.() && !__g.vehicles.hopOff);
     await sleep(900); // (the combo window closes)
     await page.mouse.move(mx - 3, my); await page.mouse.move(mx, my); await sleep(200);
     const exp = await page.evaluate(([mx, my]) => { const g = __g, p = g.player, cam = g.R.camera; const o = cam.position.clone(), d = o.clone().set(mx / innerWidth * 2 - 1, -(my / innerHeight) * 2 + 1, .5).unproject(cam).sub(o).normalize(); const t = (p.pos.y - o.y) / d.y; return Math.atan2(o.x + d.x * t - p.pos.x, o.z + d.z * t - p.pos.z); }, [mx, my]);
     await page.mouse.down(); await sleep(40); await page.mouse.up();
-    const started = await until(() => __g.player.atk >= 0, null, 20000); if (!started) console.log('no attack started at', mx, my, JSON.stringify(await page.evaluate(() => ({ cut: __g.cutscene, peace: __g.townPeace, busy: __g.player.busy?.(), m: !!__g.player.mounted, el: null }))));
+    const started = await until(() => __g.player.atk >= 0, null, 20000); if (!started) console.log('no attack started at', mx, my, JSON.stringify(await page.evaluate(([mx, my]) => ({ cut: __g.cutscene, peace: __g.townPeace, busy: __g.player.busy?.(), m: !!__g.player.mounted, el: (() => { const e = document.elementFromPoint(mx, my); return e ? e.tagName + '#' + e.id + '.' + e.className : null; })() }), [mx, my])));
     const r = await probe();
     out.push({ mx, my, exp: +exp.toFixed(2), facing: +r.facing.toFixed(2), vis: +r.vis.toFixed(2), rx: +r.rx.toFixed(2), rz: +r.rz.toFixed(2), errFacing: +diff(r.facing, exp).toFixed(2), errVis: +diff(r.vis, exp).toFixed(2) });
   }
