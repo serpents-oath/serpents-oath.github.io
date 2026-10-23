@@ -11,6 +11,9 @@
 // This file imports only three and audio, so weapons.js and skills.js can both import it without a cycle.
 import * as THREE from './three.module.min.js';
 import * as AUD from './audio.js';
+import { pxGlow, pxTag, pxify, PX, fxCount, fxLow } from './pxfx.js';
+import { kitMat, paGrit } from './pxart.js';
+import { addOutline } from './render.js';
 
 const PI = Math.PI, V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const GRADES = [1, 6, 12, 18, 24];
@@ -254,7 +257,7 @@ function aimAt(g, p, tgt, range, ahead) {
 }
 // a few particles thrown along a direction (Particles.spawn throws them at random; this steers the ones it just made)
 function jet(g, pos, n, dx, dz, speed, o) {
-  const L = g.fx?.live; if (!L) return; g.fx.spawn(pos, n, o);
+  const L = g.fx?.live; if (!L) return; n = g.fx.spawn(pos, n, o) ?? n; // (fewer on the low tier: steer only the ones it made)
   for (let i = Math.max(0, L.length - n); i < L.length; i++) { const v = L[i].userData.v, s = speed * (.6 + Math.random() * .6); v.set(dx * s + (Math.random() - .5) * 1.5, v.y * .4 + .4, dz * s + (Math.random() - .5) * 1.5); }
 }
 // frozen solid: a stun in a block of ice (bosses only slow down)
@@ -307,11 +310,10 @@ const coneG = () => geo('cone', () => new THREE.ConeGeometry(1, 1, 5));
 const tipG = () => geo('tip', () => new THREE.ConeGeometry(1, 1, 4).rotateX(PI / 2)); // points +z
 const domeG = () => geo('dome', () => new THREE.SphereGeometry(1, 18, 9, 0, PI * 2, 0, PI / 2));
 const iceG = () => geo('ice', () => new THREE.CylinderGeometry(1, 1.12, 1, 6));
-function glow(color, opacity = 1, additive = true) {
-  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
-  m.userData.own = true; m.userData.base = opacity; return m;
-}
-function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; if (parent) parent.add(o); return o; }
+// (round 33, stage 9: pxfx.js pxGlow, the stepped pixel look every effect shares: five tones with a violet shade and a warm
+// light, transparency in dithered steps)
+const glow = pxGlow;
+function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; pxTag(o); if (parent) parent.add(o); return o; }
 const fadeIO = (k, a = .12, b = .25) => Math.min(1, k / a) * Math.min(1, (1 - k) / b);
 
 // a crescent of light swept round her: o = { r, inner (share of r), arc (rad), color, edge, tilt, y, life, flip, follow }
@@ -392,15 +394,17 @@ function lightSpear(color, len = 2.2, w = .07) {
   const shaft = mesh(boxG(), glow(color, .9), grp); shaft.scale.set(w, w, len); shaft.position.z = -len * .1;
   const core = mesh(boxG(), glow('#ffffff', 1), grp); core.scale.set(w * .45, w * .45, len * .9); core.position.z = -len * .1;
   const tip = mesh(tipG(), glow('#ffffff', 1), grp); tip.scale.set(w * 2.4, w * 2.4, len * .22); tip.position.z = len * .5;
-  const halo = mesh(boxG(), glow(color, .3), grp); halo.scale.set(w * 4, w * 4, len * 1.1);
+  const halo = mesh(boxG(), glow(color, .3), grp); halo.scale.set(w * 4, w * 4, len * 1.1); shaft.renderOrder = core.renderOrder = tip.renderOrder = 1; // (the shaft over its halo)
   return grp;
 }
 // a ring of stone spikes bursting up at c (they sink again after a moment)
-function spike(fx, c, h) {
+// ice (round 33): a colour for ice spikes (Ring of Ice), each spike its own stepped, see-through crystal; stone wears the
+// world's painted stone (shared: never recoloured)
+function spike(fx, c, h, ice = null) {
   const grp = new THREE.Group(); grp.position.copy(c);
   const cols = ['#8a7a64', '#a8967a', '#6a5a48'], spikes = [];
   for (let i = 0; i < 3; i++) {
-    const m = new THREE.MeshBasicMaterial({ color: cols[i] }); m.userData.own = true;
+    const m = ice ? glow(i === 1 ? '#ffffff' : ice, .85, false) : stoneMat(cols[i]);
     const o = mesh(coneG(), m, grp), a = Math.random() * PI * 2, r = i ? .35 : 0, hh = h * (i ? .65 : 1);
     o.scale.set(.32 * (i ? .7 : 1), hh, .32 * (i ? .7 : 1)); o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); o.rotation.set((Math.random() - .5) * .5, a, (Math.random() - .5) * .5);
     spikes.push([o, hh]);
@@ -759,13 +763,15 @@ const LEAD_SND = { polearm: 'spear', spear: 'spear', twohand: 'twohand', dual: '
 // ---------------------------------------------------------------------------------------------
 const STONE = {};
 // a flat-shaded stone material per colour (shared, never disposed); spikes and slabs sink away instead of fading
-const stoneMat = (c) => STONE[c] || (STONE[c] = new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+// round 33 (stage 9): the world's own stone, a toon material wearing a painted grit tile (pxart.js), tinted to the colour,
+// so a spike out of the ground reads as the same rock as the hills round it (it was flat-shaded Lambert)
+const stoneMat = (c) => STONE[c] || (STONE[c] = kitMat('fxstone', [16, 16, (k, Q) => paGrit(k, Q, { fleck: 16, pit: 5, bump: 3, crack: 1 })], c));
 const spikeG = () => geo('spike', () => new THREE.ConeGeometry(.5, 1, 5).translate(0, .5, 0)); // base on the ground, tip at y = 1
 const flameG = () => geo('flame', () => new THREE.ConeGeometry(.5, 1, 6, 1, true).translate(0, .5, 0));
 // Inferno: the column of flame turning round her (tongues on a rising helix, a ring of fire at her feet)
 function firestorm(fx, p, life, radius) {
   const grp = new THREE.Group(), cols = ['#ff4a1a', '#ff8a2a', '#ffd04a', '#ff6a1a'], tongues = [];
-  for (let i = 0; i < 26; i++) { const o = mesh(flameG(), glow(cols[i % 4], .75), grp); tongues.push({ o, a: i * 2.4, r: .9 + (i % 5) * radius * .16, h: .2 + (i % 7) * .55, ph: Math.random() * 6 }); }
+  for (let i = 0, N = fxCount(26); i < N; i++) { const o = mesh(flameG(), glow(cols[i % 4], .75), grp); tongues.push({ o, a: i * 2.4, r: .9 + (i % 5) * radius * .16, h: .2 + (i % 7) * .55, ph: Math.random() * 6 }); }
   const base = mesh(ringG(), glow('#ff6a1a', .6), grp), inner = mesh(discG(), glow('#ff3a0a', .22), grp);
   base.rotation.x = inner.rotation.x = -PI / 2; base.position.y = .08; inner.position.y = .06;
   return fx.add(grp, life, (e, k) => {
@@ -800,7 +806,7 @@ function skyRock(g, s, x, z, i) {
 }
 // a wall of flame running out from c to radius R
 function fireRing(fx, c, R, life) {
-  const grp = new THREE.Group(), n = 40, tongues = []; grp.position.copy(c);
+  const grp = new THREE.Group(), n = fxCount(40), tongues = []; grp.position.copy(c);
   for (let i = 0; i < n; i++) tongues.push(mesh(flameG(), glow(i % 3 ? '#ff7a1a' : '#ffd04a', .8), grp));
   return fx.add(grp, life, (e, k) => {
     const r = 1 + (R - 1) * (1 - (1 - k) ** 2), f = 1 - k;
@@ -816,7 +822,7 @@ function quakeRing(g, c, r, w) {
 // a stone spike bursting out of the ground at (x, z), h metres tall: up in .12 s, holds, sinks back
 function earthSpike(g, x, z, h, color) {
   const fx = g.skillFx, gy = ground(g, x, z), grp = new THREE.Group(), o = mesh(spikeG(), stoneMat(color), grp), tip = mesh(spikeG(), stoneMat('#c8b8a0'), grp);
-  o.castShadow = true; tip.position.y = .62; grp.position.set(x, gy - .1, z); grp.rotation.set((Math.random() - .5) * .35, Math.random() * PI, (Math.random() - .5) * .35);
+  o.castShadow = true; tip.position.y = .62; if (!fxLow()) addOutline(grp); grp.position.set(x, gy - .1, z); grp.rotation.set((Math.random() - .5) * .35, Math.random() * PI, (Math.random() - .5) * .35);
   const w = .5 + h * .22;
   g.fx.spawn(V3(x, gy + .2, z), 5, { colors: ['#8a7058', '#c8a878', '#5a4a3a'], speed: 3.5, gravity: 12, life: .5, size: .16, spread: .4 });
   return fx.add(grp, 1.25, (e, k) => {
@@ -828,7 +834,7 @@ function earthSpike(g, x, z, h, color) {
 // a slab of rock slamming down on a foe
 function stoneFist(g, q, size) {
   const fx = g.skillFx, gy = ground(g, q.x, q.z), o = mesh(rockG(), stoneMat('#7a6a58'));
-  o.castShadow = true; o.rotation.set(Math.random(), Math.random() * PI, Math.random());
+  o.castShadow = true; if (!fxLow()) addOutline(o); o.rotation.set(Math.random(), Math.random() * PI, Math.random());
   fx.ring(V3(q.x, gy, q.z), { r0: size * .9, r1: size, color: '#c8964a', life: .35, opacity: .6 });
   let landed = false;
   return fx.add(o, 1.2, (e) => {
@@ -860,7 +866,7 @@ function blackHole(g, s, c, gy) {
   const spin = new THREE.Group(); tilt.add(spin);
   const diskG = (a, b) => geo('acc' + a + '_' + b, () => new THREE.RingGeometry(a, b, 56, 1));
   const disks = [[1.05, 1.3, '#fff2d8', .9], [1.3, 1.9, '#ffb04a', .65], [1.9, 2.7, '#c0502a', .45], [2.7, 3.6, '#7a2ab0', .3]].map(([a, b, col, op]) => { const m = mesh(diskG(a, b), glow(col, op), spin); m.rotation.x = -PI / 2; return [m, op]; });
-  const motes = []; for (let i = 0; i < 22; i++) { const m = mesh(ballG(), glow(i % 3 ? '#ffd8a0' : '#c08aff', .9), spin); const r = 1.3 + Math.random() * 2.3; m.scale.setScalar(.06 + Math.random() * .08); motes.push({ m, r, a: Math.random() * PI * 2, y: (Math.random() - .5) * .12 }); }
+  const motes = []; for (let i = 0, N = fxCount(22); i < N; i++) { const m = mesh(ballG(), glow(i % 3 ? '#ffd8a0' : '#c08aff', .9), spin); const r = 1.3 + Math.random() * 2.3; m.scale.setScalar(.06 + Math.random() * .08); motes.push({ m, r, a: Math.random() * PI * 2, y: (Math.random() - .5) * .12 }); }
   const jets = [1, -1].map((sg) => { const j = mesh(boxG(), glow('#c8a0ff', .5), tilt); j.userData.sg = sg; return j; });
   const shadow = mesh(discG(), glow('#000000', .5, false)); shadow.rotation.x = -PI / 2; shadow.position.set(c.x, gy + .07, c.z); fx.add(shadow, s.life + .3, (e, k) => { shadow.scale.setScalar(4.5 * Math.min(1, e.t * 2) * (k > .9 ? (1 - k) / .1 : 1)); });
   fx.ring(V3(c.x, gy, c.z), { r0: R * .97, r1: R, color: '#a05aff', life: s.life, opacity: .45 });
@@ -913,7 +919,7 @@ function venomStrip(fx, half) {
   const mk = (color, op, w, y) => {
     const gm = new THREE.BufferGeometry(), pos = new Float32Array(N * 2 * 3), idx = new Uint16Array((N - 1) * 6);
     gm.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gm.setIndex(new THREE.BufferAttribute(idx, 1)); gm.userData.own = true; gm.setDrawRange(0, 0);
-    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }); m.userData.own = true;
+    const m = pxify(new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })); m.userData.own = true;
     const o = mesh(gm, m); o.renderOrder = 3; return { o, gm, pos, idx, w, y };
   };
   const bands = [mk('#2e6a26', .46, 1, .06), mk('#5aa83e', .3, .55, .075), mk('#b8f08a', .22, .16, .085)];
@@ -1432,7 +1438,7 @@ export const BOOK_CAST = {
       const fx = g.skillFx, R = s.radius, grp = new THREE.Group(), flakes = [], gusts = [];
       const floor = mesh(geo('blizFloor', () => new THREE.RingGeometry(.45, 1, 48, 1).rotateX(-PI / 2)), glow('#d8f0ff', .16, false), grp); floor.position.y = .05;
       const fm = [glow('#ffffff', .95), glow('#e0f4ff', .8), glow('#bfe8ff', .7)];
-      for (let i = 0; i < 110; i++) { const o = mesh(boxG(), fm[i % 3], grp); const sz = .05 + Math.random() * .06; o.scale.set(sz, sz, sz * (2.5 + Math.random() * 3)); flakes.push({ o, a: Math.random() * PI * 2, r: R * (.5 + Math.random() * .55), y: .2 + Math.random() * 2.8, w: 2.2 + Math.random() * 1.6, ph: Math.random() * 6 }); }
+      for (let i = 0, N = fxCount(110); i < N; i++) { const o = mesh(boxG(), fm[i % 3], grp); const sz = .05 + Math.random() * .06; o.scale.set(sz, sz, sz * (2.5 + Math.random() * 3)); flakes.push({ o, a: Math.random() * PI * 2, r: R * (.5 + Math.random() * .55), y: .2 + Math.random() * 2.8, w: 2.2 + Math.random() * 1.6, ph: Math.random() * 6 }); }
       for (let i = 0; i < 3; i++) { const m = mesh(geo('blizGust', () => new THREE.RingGeometry(.93, 1, 48, 1, 0, PI * .9)), glow(i % 2 ? '#ffffff' : '#bfe8ff', .4), grp); m.rotation.x = -PI / 2 + (i - 1) * .12; m.position.y = .5 + i * .8; gusts.push({ m, r: R * (.7 + i * .12), w: 1.8 + i * .5 }); }
       let acc = 0;
       fx.add(grp, s.time, (e, k, dt) => {
@@ -1523,7 +1529,7 @@ export const BOOK_CAST = {
       const fx = g.skillFx, c = p.pos.clone();
       iceSheet(fx, c, s.radius, s.time);
       fx.ring(c, { r0: .5, r1: s.radius, color: '#b8ecff', life: .5 }); fx.ring(c, { r0: .4, r1: s.radius * .8, color: '#ffffff', life: .4 });
-      for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, q = V3(c.x + Math.sin(a) * s.radius * .95, 0, c.z + Math.cos(a) * s.radius * .95); q.y = ground(g, q.x, q.z); const sp = spike(fx, q, .7); sp.obj.traverse((o) => { if (o.material) o.material.color.set(i % 2 ? '#bfe8ff' : '#e8f8ff'); }); }
+      for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, q = V3(c.x + Math.sin(a) * s.radius * .95, 0, c.z + Math.cos(a) * s.radius * .95); q.y = ground(g, q.x, q.z); spike(fx, q, .7, i % 2 ? '#bfe8ff' : '#e8f8ff'); }
       for (const e of foes(g, c.x, c.z, s.radius)) { g.hitEnemy(e, s.power, true, c, { magic: true, knock: 0, snd: 'magic', el: 'frost' }); freeze(g, e, s.freeze); } // (no knock: they stay on the ice)
       g.flash?.(.1, '#e0f4ff'); g.shake(.2);
     });
