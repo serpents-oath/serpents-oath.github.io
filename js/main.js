@@ -1585,9 +1585,13 @@ function openSkillsWin() {
   });
 }
 ui.onOpenSkills = openSkillsWin;
-function openInv(tab) {
+function openInv(tab) { ui.openInventory(invOpts(tab)); }
+// round 33 INV: the preview window's worn slots read and change her gear through the satchel's own data and callbacks, with the
+// satchel closed too
+ui.invSource = () => (g.hero ? invOpts() : null);
+function invOpts(tab) {
   const H = g.hero;
-  ui.openInventory({
+  return {
     tab: tab || 'weapons', data: invData(),
     onEquip: (id) => {
       if (!H.canWield(id)) { ui.toast(t(TX.needLevel(WEAPONS[id].minLevel)), 2500); return; }
@@ -1614,7 +1618,7 @@ function openInv(tab) {
     onBindSkill: (id) => openKeys(id),
     onKeys: () => openKeys(),
     onTrack: (id) => { const ok = g.quests.track(id); if (ok) { ui.setTracker(g.quests.trackerRows()); autosave(); } return ok; },
-  });
+  };
 }
 function closeInv() { ui.closeInventory(); clock.getDelta(); clearEdges(); }
 ui.mapBtn.onclick = () => { if (g.state === 'play' && !g.cutscene) ui.mapOpen ? closeMap() : openMap(); };
