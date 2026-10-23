@@ -41,10 +41,9 @@ function arms(r, SK, SC, SC2, BR, BR2) {
     for (const y of [-.14, -.27]) tcyl(E, .079, .079, .02, BR, 0, y, 0, 8, { noShadow: true });
     Hd.scale.setScalar(1.3);
     if (sx > 0) {
-      // the whip hand: a fist round the handle
-      box(Hd, .085, .1, .1, SK, 0, -.035, .01);
-      for (let i = 0; i < 4; i++) box(Hd, .03, .022, .095, KN, -.04, -.004 - i * .024, .012, { noShadow: true });
-      box(Hd, .035, .03, .06, SK, -.03, .02, .05).rotation.x = -.4; // thumb over the grip
+      // the whip hand (v31, Roy: "the left hand looks great, the right is an unclear blob; the same hand mirrored, holding
+      // the whip nicely"): the left hand's fingers and claws, closed round the handle; built below on the handle itself
+      // (whipFist), so the grip stays round it whichever way animateKampe turns the whip
     } else {
       // the open hand: palm, four long clawed fingers curled a little, and a thumb
       box(Hd, .04, .1, .1, SK, 0, -.035, .005);
@@ -65,6 +64,7 @@ function arms(r, SK, SC, SC2, BR, BR2) {
   ball(wh, .05, BR, 0, 0, -.17, 0);
   tcyl(wh, .045, .036, .07, BR, 0, 0, .3, 6).rotation.x = Math.PI / 2;
   r.whipTip = pivot(wh, 0, 0, .33);
+  whipFist(wh, SK, NAIL, KN);
   const lash = [], SEG = .25;
   for (let i = 0; i < 18; i++) {
     const s = pivot(r.body, 0, 0, 0), rad = .044 - i * .0016;
@@ -74,6 +74,26 @@ function arms(r, SK, SC, SC2, BR, BR2) {
   }
   for (const a of [-.4, 0, .4]) cone(lash[17], .022, .16, '#c8b48a', 0, SEG + .05, 0, 3).rotation.z = a; // the frayed cracker
   r.lash = lash; r.lashSeg = SEG;
+}
+
+// the right fist, in the whip handle's frame (the handle runs along +z, the lash end forward): the left hand mirrored and
+// closed. The back of the hand on the outer side (+x) with a ridge of knuckles; four fingers of three joints each (the
+// left hand's sizes) curl from the knuckles down under the handle and up its inner side, each ending in the same dark
+// claw; the thumb comes over the top from the other way and presses down by the index finger
+function whipFist(wh, SK, NAIL, KN) {
+  const R = .054, deg = Math.PI / 180, NS = { noShadow: true };
+  const seg = (ang, len, z, w, col = SK, o) => { const b = box(wh, .028, len, w, col, Math.cos(ang * deg) * R, Math.sin(ang * deg) * R, z, o); b.rotation.z = ang * deg; return b; };
+  // the back of the hand and its knuckle ridge
+  const back = box(wh, .034, .085, .118, SK, Math.cos(18 * deg) * (R + .006), Math.sin(18 * deg) * (R + .006), -.004); back.rotation.z = 18 * deg;
+  for (let i = 0; i < 4; i++) {
+    const z = .04 - i * .027, w = i === 3 ? .021 : .024;
+    box(wh, .026, .028, w + .003, KN, R + .02, -.008, z, NS); // the knuckle
+    seg(-28, .054, z, w); seg(-88, .05, z, w); seg(-146, .044, z, w * .95); // the three joints, round under the handle
+    const c = cone(wh, .013, .055, NAIL, Math.cos(-184 * deg) * R, Math.sin(-184 * deg) * R, z, 3); c.rotation.z = (-184 + 180) * deg; // the claw, along the curl
+  }
+  // the thumb, over the top the other way, its claw down against the index finger
+  seg(58, .05, .068, .027); seg(110, .045, .068, .025);
+  const t = cone(wh, .012, .048, NAIL, Math.cos(144 * deg) * R, Math.sin(144 * deg) * R, .068, 3); t.rotation.z = 144 * deg;
 }
 
 // her face (the owner: more evil, less human): no woman's features left. A heavy scaled brow pressed down over two

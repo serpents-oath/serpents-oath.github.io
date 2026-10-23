@@ -129,16 +129,24 @@ const islandTex = () => canvasTex(512, 160, (x) => {
   for (let i = 0; i < 5; i++) x.fillRect(150 + i * 9, 50 - (i % 2) * 6, 4, 22 + (i % 2) * 6); // broken columns on the ridge
   x.fillStyle = 'rgba(120,150,200,.25)'; x.fillRect(0, 150, 512, 10);
 });
-// the mural: black-figure painting on terracotta. Medusa in the middle, arms spread, her sisters crouched behind her
-// against a gate she holds shut with one hand; warriors with spears and round shields close in from both sides.
-function muralTex() {
-  return canvasTex(1024, 512, (x, W, H) => {
-    x.fillStyle = '#b8603a'; x.fillRect(0, 0, W, H);
-    const v = x.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 620); v.addColorStop(0, 'rgba(255,200,150,.12)'); v.addColorStop(1, 'rgba(40,10,0,.45)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-    // meander borders
-    x.fillStyle = '#17110d';
-    for (const y0 of [14, 428]) { x.fillRect(0, y0, W, 6); x.fillRect(0, y0 + 30, W, 6); for (let i = 0; i < W; i += 32) { x.fillRect(i, y0 + 6, 6, 18); x.fillRect(i, y0 + 18, 20, 6); x.fillRect(i + 14, y0 + 6, 6, 12); } }
-    const K = '#17110d', INC = '#c8744a';
+// the mural: Medusa in the middle, arms spread, her sisters crouched behind her against a gate she holds shut with one
+// hand; warriors with spears and round shields close in from both sides. v31 (Roy: "instead of the banner, carve exactly
+// what is on it into the wall, beautifully, and it must be clear"): no longer black figures painted on a terracotta sheet
+// but the same picture cut into the shrine's back wall as a relief. muralPaint draws it as a height map (white: the raised
+// figures, black: the lines cut into them and the inscription cut into the wall, clear: the wall), and muralTex lights it
+// from the upper left as the stone would be: a bright lip along each raised edge facing the light, a hard shadow cast down
+// and right, dark grooves, all in the wall's own grey stone, in hard pixel steps
+function muralPaint(x, W, H, back) { // back: the borders and the gate, which the figures stand in front of
+    const K = '#ffffff', INC = '#000000';
+    if (back) {
+      // meander borders
+      x.fillStyle = K;
+      for (const y0 of [14, 428]) { x.fillRect(0, y0, W, 6); x.fillRect(0, y0 + 30, W, 6); for (let i = 0; i < W; i += 32) { x.fillRect(i, y0 + 6, 6, 18); x.fillRect(i, y0 + 18, 20, 6); x.fillRect(i + 14, y0 + 6, 6, 12); } }
+      // the gate behind them: two posts and a lintel, her left hand on it
+      x.fillStyle = K; x.fillRect(420, 120, 20, 290); x.fillRect(584, 120, 20, 290); x.fillRect(404, 104, 216, 22);
+      x.strokeStyle = K; x.lineWidth = 4; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(446 + i * 24, 130); x.lineTo(446 + i * 24, 404); x.stroke(); }
+      return;
+    }
     const fig = (cx, base, s, dir, spear) => { // a hoplite: crested helm, round shield, a spear levelled at the middle
       x.save(); x.translate(cx, base); x.scale(dir * s, s); x.fillStyle = K; x.strokeStyle = K;
       x.beginPath(); x.moveTo(-14, 0); x.lineTo(-4, -70); x.lineTo(6, -70); x.lineTo(20, 0); x.lineTo(12, 0); x.lineTo(2, -50); x.lineTo(-6, 0); x.fill(); // striding legs
@@ -160,9 +168,6 @@ function muralTex() {
       x.strokeStyle = INC; x.lineWidth = 2; x.beginPath(); x.moveTo(-16, -20); x.quadraticCurveTo(0, -50, 14, -70); x.stroke();
       x.restore();
     };
-    // the gate behind them: two posts and a lintel, her left hand on it
-    x.fillStyle = '#2a1c14'; x.fillRect(420, 120, 20, 290); x.fillRect(584, 120, 20, 290); x.fillRect(404, 104, 216, 22);
-    x.strokeStyle = '#2a1c14'; x.lineWidth = 3; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(446 + i * 24, 130); x.lineTo(446 + i * 24, 404); x.stroke(); }
     sister(392, 408, 1); sister(632, 408, -1);
     // Medusa, frontal, tall, arms spread wide, wings open
     x.fillStyle = K;
@@ -184,11 +189,39 @@ function muralTex() {
     for (const [cx, s, sp] of [[70, 1.05, true], [170, 1, true], [258, .95, true]]) fig(cx, 408, s, 1, sp);
     for (const [cx, s, sp] of [[954, 1.05, true], [854, 1, true], [766, .95, true]]) fig(cx, 408, s, -1, sp);
     // the inscription band, in letters older than the island's name
-    x.fillStyle = '#17110d'; x.font = 'bold 26px serif'; x.textAlign = 'center';
-    x.fillText('ΜΝΗΜΗ ΤΟΥ ΒΛΕΜΜΑΤΟΣ · ΛΗΘΗ ΤΗΣ ΧΕΙΡΟΣ ΤΗΣ ΠΥΛΗΣ', W / 2, 490);
-    // age: chips, cracks and a damp stain
-    x.fillStyle = 'rgba(70,40,25,.35)'; for (let i = 0; i < 70; i++) { x.beginPath(); x.arc(Math.random() * W, Math.random() * H, 2 + Math.random() * 6, 0, TAU); x.fill(); }
-    x.strokeStyle = 'rgba(30,18,12,.6)'; x.lineWidth = 2; for (let i = 0; i < 6; i++) { let px = Math.random() * W, py = Math.random() * H; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - .5) * 60; py += Math.random() * 30; x.lineTo(px, py); } x.stroke(); }
+    x.fillStyle = INC; x.font = 'bold 30px serif'; x.textAlign = 'center';
+    x.fillText('ΜΝΗΜΗ ΤΟΥ ΒΛΕΜΜΑΤΟΣ · ΛΗΘΗ ΤΗΣ ΧΕΙΡΟΣ ΤΗΣ ΠΥΛΗΣ', W / 2, 492);
+}
+function muralTex() {
+  return canvasTex(1024, 512, (x, W, H) => {
+    // the height map: 1 raised, 0 the wall, -1 cut (the cut lines inside a figure, the letters in the wall)
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const m = c.getContext('2d', { willReadFrequently: true });
+    muralPaint(m, W, H, true);
+    // the figures in front, each with a 3 px cut round it where it stands over the gate, so the two never melt together
+    const f = document.createElement('canvas'); f.width = W; f.height = H; const fx = f.getContext('2d'); muralPaint(fx, W, H, false);
+    m.globalCompositeOperation = 'destination-out';
+    for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3], [-2, -2], [2, -2], [-2, 2], [2, 2]]) m.drawImage(f, dx, dy);
+    m.globalCompositeOperation = 'source-over'; m.drawImage(f, 0, 0);
+    const d = m.getImageData(0, 0, W, H).data, hgt = new Int8Array(W * H);
+    for (let i = 0; i < W * H; i++) hgt[i] = d[i * 4 + 3] < 110 ? 0 : d[i * 4] > 127 ? 1 : -1;
+    const at = (i, j) => (i < 0 || j < 0 || i >= W || j >= H ? 0 : hgt[j * W + i]);
+    let sd = 11; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    // the wall's stone (its box is #7e776c) in hard steps: five greys from the cut's dark to the lit lip
+    const ST = ['#2c2924', '#4a453d', '#6e675c', '#857d70', '#9a9183', '#b3a998', '#d2c8b4'];
+    const out = x.createImageData(W, H), o = out.data, rgb = ST.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
+    const grain = new Float32Array((W >> 2) * (H >> 2)); for (let i = 0; i < grain.length; i++) grain[i] = R(); // the stone's grain, in 4 px cells
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const h = at(i, j), up = at(i - 2, j - 2), up2 = at(i - 5, j - 5), dn = at(i + 2, j + 2), gr = grain[(j >> 2) * (W >> 2) + (i >> 2)];
+      let k;
+      if (h === 1) k = up < 1 ? 6 : dn < 1 ? 3 : 4 + (gr > .93 ? 1 : 0); // a raised face: its lip toward the light, its far edge in shade
+      else if (h === -1) k = up > -1 ? 0 : 1; // a cut: deepest along the edge the light can't reach
+      else k = up === 1 ? 1 : up2 === 1 ? 2 : (gr < .06 ? 2 : 3); // the wall: the shadow cast by a raised figure, else plain stone
+      const q = rgb[k], p = (j * W + i) * 4; o[p] = q[0]; o[p + 1] = q[1]; o[p + 2] = q[2]; o[p + 3] = 255;
+    }
+    x.putImageData(out, 0, 0);
+    // age: a few chips and two hairline cracks, kept faint so the picture stays clear
+    x.fillStyle = 'rgba(40,36,30,.35)'; for (let i = 0; i < 40; i++) x.fillRect(R() * W | 0, R() * H | 0, 2 + (R() * 4 | 0), 2 + (R() * 3 | 0));
+    x.strokeStyle = 'rgba(40,36,30,.5)'; x.lineWidth = 1; for (let i = 0; i < 2; i++) { let px = R() * W, py = R() * H * .3; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 7; k++) { px += (R() - .5) * 50; py += R() * 30; x.lineTo(px, py); } x.stroke(); }
   });
 }
 
@@ -405,7 +438,8 @@ function buildIsle(g) {
   }
   box(stat, 6.2, .6, 1.1, '#a29a8c', 0, 2.3 + 3.9, S0 + .2); cone(stat, 3.6, 1.2, '#a29a8c', 0, 2.3 + 4.75, S0 + .2, 4).scale.z = .25;
   box(stat, 14.4, 4.6, .6, '#7e776c', 0, sy + 2.3, -178.9); cols.push({ type: 'box', x: 0, z: -178.9, hw: 7.2, hd: .3, rot: 0 });
-  const mural = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: muralTex(), color: '#d8cfc2', fog: false }));
+  const mt = muralTex(); mt.magFilter = THREE.NearestFilter; // (the relief's hard pixel steps)
+  const mural = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: mt, fog: false }));
   mural.position.set(0, sy + 2.65, -178.55); root.add(mural);
   for (const sx of [-1, 1]) { tcyl(stat, .1, .14, 1.6, '#3a3a36', sx * 5.4, sy + .8, -176.5, 6); const f = cone(root, .2, .5, '#ffb060', sx * 5.4, sy + 1.85, -176.5, 6, { basic: true, noShadow: true }); flames.push(f); circ(sx * 5.4, -176.5, .35); lamps.push({ x: sx * 5.4, y: sy + 2.4, z: -176.5, color: '#ffb060', r: 12, i: 2.2 }); }
   const leaves = [], holes = [];
@@ -852,13 +886,15 @@ export async function islandChapter(story, S0, g) {
     await S.walk(p, { x: -2.2, z: -171 }, 3.2); // off to one side, so the inscription along the bottom stays in view
     S.face(p, PT.mural);
     const my = W.ground(0, -172);
-    S.camTo(V3(.8, my + 3.2, -161.6), V3(0, my + .95, -178.5), 1.1); // from the doorway: the whole wall above the dialog
+    // v31 (Roy: the camera went in through the doorway, which felt like a bug): it rises over the facade instead and looks
+    // down past its pediment onto her and the whole carved wall, staying on the near side of the doorway all the way
+    S.camTo(V3(.6, my + 8.6, -153.6), V3(0, my - .6, -177.6), 1.1);
     await S.wait(.8);
     await S.talk([
-      ['none', L('על הקיר, ציור ישן: שלוש אחיות עם שיער של נחשים. הגורגונות.', 'On the wall, an old painting: three sisters with snakes for hair. The Gorgons.')],
+      ['none', L('בקיר חרוט תבליט עתיק: שלוש אחיות עם שיער של נחשים. הגורגונות.', 'Carved into the wall, an old relief: three sisters with snakes for hair. The Gorgons.')],
       ['none', L('לא כמו בסיפורי השוק. מדוזה עומדת מלפנים, ידיה פרושות, ומגוננת על אחיותיה מפני חניתות.', 'Not as the markets tell it. Medusa stands in front, arms spread, shielding her sisters from spears.')],
       ['V', L('היא לא תוקפת אותם. היא... מגינה עליהן.', "She's not attacking them. She's... protecting them.")],
-      ['none', L('מתחת לציור חרוטה כתובת:', 'Beneath the painting, an inscription is carved:')],
+      ['none', L('מתחת לתבליט חרוטה כתובת:', 'Beneath the relief, an inscription is cut:')],
       ['none', L('״העולם זוכר את המבט שהפך אותו לאבן, אך שכח את היד שהחזיקה את השער.״', '"The world remembers the gaze that turned it to stone, but forgot the hand that held the gate."')],
       ['V', L('איזה שער?', 'What gate?')],
       ['V', L('כל החיים שמעתי שהיא מפלצת. אף סיפור לא סיפר מה היא עשתה קודם.', 'All my life I heard she was a monster. No story said what she did before.')],

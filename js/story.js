@@ -13,7 +13,7 @@ import { chapterFoe } from './pacing.js';
 import * as P from './props.js';
 import { islandChapter } from './isle.js';
 import { olympusOpening } from './opening.js';
-import { SKILLS } from './weapons.js';
+import { SKILLS, makeItemModel } from './weapons.js';
 import { tutStart, tutLeft, tutDone, tutApply, tutHold, tutRoleLeft } from './shops.js';
 
 const TAU = Math.PI * 2;
@@ -1157,7 +1157,7 @@ export class Story {
     };
     let busy = Promise.resolve();
     await Promise.all(ST.pegs.map(async (q, i) => {
-      await S.interact({ x: q.x, y: W.ground(q.x, q.z) + 1.2, z: q.z }, HANG[i], 2.2, .9);
+      await S.interact({ x: q.x, y: W.ground(q.x, q.z) + 1.2, z: q.z }, HANG[i], 2.2, .9, 'story', { sign: 'dot' }); // (v31, Roy: the gold diamonds on the line, not '!')
       busy = busy.then(async () => {
         await hang(i);
         // round 24 (Roy, camera glitch): these two quips are said in the follow shot, which used to swoop 18 m down to a talk
@@ -1589,8 +1589,11 @@ export class Story {
     // into the dark; something small falls from the car as it comes about. V runs after it: she gains
     // on it while it turns, then it pulls away and lifts off, and she stumbles to a stop, her arm still out after him
     S.sfx('rumble'); S.shake(.7); gallop = 1;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(.16, .05, 4, 10), mat('#e8c35a', { basic: true }));
-    ring.rotation.x = Math.PI / 2; ring.visible = false; g.scene.add(ring);
+    // v31 (Roy: "an unclear yellow circle; only the ring should be seen"): his ring as the item itself (weapons.js: the gold
+    // band, its bezel and the teal stone), standing on its edge with its hole to the camera, instead of a flat unlit torus
+    const ring = makeItemModel('rain_ring'); ring.scale.setScalar(1.35); // (about the old ring's size, so it reads from the play camera)
+    ring.traverse((o) => { if (o.isMesh && o.material?.emissive && !o.userData.outline) { o.material = o.material.clone(); o.material.emissive.set('#6a4c10'); } }); // a warm glint in the night street
+    ring.visible = false; g.scene.add(ring);
     const ringAt = { x: land.x, z: land.z };
     {
       let t = 0, h = ch.root.rotation.y, spd = 0, climb = 0, dropped = false, vy = 0;
@@ -1611,7 +1614,10 @@ export class Story {
         }
         g.cam.k = 3; g.cam.locked = false;
         if (!dropped && t > .8) { dropped = true; ring.visible = true; const q = off(P0, h + Math.PI, .6); ringAt.x = q.x; ringAt.z = q.z; ring.position.set(q.x, P0.y + .9, q.z); }
-        if (dropped) { const gy0 = W.ground(ringAt.x, ringAt.z) + .08; vy += 9 * dt; ring.position.y = Math.max(gy0, ring.position.y - vy * dt); }
+        if (dropped) {
+          const gy0 = W.ground(ringAt.x, ringAt.z); vy += 9 * dt; ring.position.y = Math.max(gy0, ring.position.y - vy * dt);
+          ring.rotation.y = ring.position.y > gy0 ? ring.rotation.y + dt * 9 : Math.PI / 4 - .5; // tumbling down, then still, its hole to the camera
+        }
         return t < 6 && live;
       });
       // V: after it (never past where it stood), her arm out to him, until it is out of reach
@@ -2077,13 +2083,10 @@ export class Story {
       const h0 = T.heightAt(at.x, at.z), u = angOf(at, gi.c);
       if (!p.mounted) S.face(p, gi.c); if (philon) S.face(philon, gi.c);
       S.sfx('rumble'); S.shake(.12);
-      // first low over her shoulder toward the sound (nothing to see from down here)...
-      const sh = off(off(at, u + Math.PI, 6), u + Math.PI / 2, 1.4), ah = off(at, u, 30), sy = Math.max(h0, T.heightAt(sh.x, sh.z)) + 2.4;
-      S.camTo(V3(sh.x, sy, sh.z), V3(ah.x, sy + Math.tan(Math.atan2(h0 + 1.7 - sy, 6) + .08) * 36, ah.z), 2.2); // her head a little below the middle
-      await S.wait(1.6);
       gi.show();
-      // ...then the long pull back and up: her, small on the road at the bottom of the frame, them on the plain at the top.
-      // It looks right at them: main.js puts the haze beyond whatever the camera looks at.
+      // straight to them (v31, Roy: the old first shot, low over her shoulder toward the sound, looked into the hillside
+      // beside her before it found the giants): the long pull back and up, her small on the road at the bottom of the
+      // frame, them on the plain at the top. It looks right at them: main.js puts the haze beyond whatever the camera looks at.
       const bk = off(off(at, u + Math.PI, 62), u + Math.PI / 2, 14), cy = Math.max(h0, T.heightAt(bk.x, bk.z)) + 24;
       const dV = Math.hypot(at.x - bk.x, at.z - bk.z), dG = Math.hypot(gi.c.x - bk.x, gi.c.z - bk.z);
       const pitch = (Math.atan2(h0 - cy, dV) + Math.atan2(gi.h + gi.top - cy, dG)) / 2;

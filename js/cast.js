@@ -990,7 +990,7 @@ export function makeNamelessKing() {
 // hand, sit() seats him again), and the one who fights in the trial (no pose): bident at his side, heaved overhead in
 // the wind-up, slammed down into the floor (see hadesTick; story.js passes the Enemy state in anim.mode).
 // HADES_SEAT is what the throne in portals.js is built to: rig units from his root, before its scale.
-export const HADES_SEAT = { scale: 2.1, hip: .6, seat: .4, armX: .5, armY: .68, armZ: [-.62, .36], plant: [-.7, 1.05, .5], step: 1 }; // round 18: hip up and the seat shallower, so the thighs rest on it and the shins clear its front edge // step: he stands up this far in front of the seat
+export const HADES_SEAT = { scale: 2.1, hip: .6, hz: -.04, seat: .4, armX: .5, armY: .68, armZ: [-.62, .26], plant: [-.7, 1.05, .5], step: 1 }; // v31 (Roy: his legs were inside the seat): the seat .1 shallower and him .08 further forward on it (hz), so his knees come out past its front edge and his shins drop straight down in front of it // hz: his hip's z, seated // round 18: hip up and the seat shallower, so the thighs rest on it and the shins clear its front edge // step: he stands up this far in front of the seat
 export function makeHades(o = {}) {
   const SK = '#676b77', BLK = '#1e1d24', BLK2 = '#2e2d35', IRON = '#2c2b33', IRON2 = '#56556a', LINE = '#3a2450', SOUL = '#b07aff';
   const CH = '#1b1a21', CH2 = '#2a2832', HIM = '#4a2258', HIM2 = '#6a3680', BRZ = '#b08a4a'; // round 23: a black chiton, a deep grave-purple himation, dull bronze borders
@@ -1049,9 +1049,27 @@ export function makeHades(o = {}) {
   chiton(rg, CH, { y1: -.88, bot: .42, top: .22, folds: CH2, n: 9, trim: BRZ, key: HIM2, rig: r }); // the long chiton, to his ankles
   const hw = tcyl(r.robeG, .29, .47, .58, HIM, 0, -.5, 0, 12, kx('wrap', HIM)); hw.scale.z = .9; hw.rotation.z = .12; clothFit(r, hw); // the himation wound round his hips and thighs, over the chiton
   const ht = tcyl(r.robeG, .465, .472, .05, BRZ, 0, -.77, 0, 12, kx('hem', BRZ, NSH)); ht.scale.z = .9; ht.rotation.z = .12; clothFit(r, ht, hw);
+  // seated, the robes are one drape over his lap (v31, Roy: "a robe that sits well over the chair, his style 1 to 1, detailed
+  // like V's, no clipping"). In the hip's frame (the seat's top is .2 under the hip, its front edge .3 ahead of it, his
+  // knees .42 ahead and .14 down): the himation laid over both thighs and rolled over the knees, a fold of it slanting
+  // across his lap, and its fall in front of his shins, all of it in front of the seat's edge
   r.lap = pivot(r.hip, 0, 0, 0); r.lap.visible = false;
-  box(r.lap, .5, .08, .6, HIM, 0, .07, .2, px('drape', HIM)); box(r.lap, .48, .5, .05, CH, 0, -.2, .5, px('fall', CH)); box(r.lap, .5, .04, .06, BRZ, 0, -.43, .5, px('ribbon', BRZ, NSH));
-  if (!PXART) for (let i = 0; i < 4; i++) box(r.lap, .025, .48, .02, CH2, -.17 + i * .113, -.2, .53, { noShadow: true }); // (pixel art: the fall's texture has the folds)
+  { const L = r.lap, lw = .56;
+    const top = box(L, lw, .07, .5, HIM, 0, .055, .19, px('drape', HIM)); top.rotation.x = .16; // over the thighs, sloping down to the knees
+    for (const sx of [-1, 1]) { const e = tcyl(L, .045, .05, .5, HIM2, sx * lw / 2, .02, .19, 6, kx('wrap', HIM2)); e.rotation.x = PI / 2 + .16; } // its rolled outer edges
+    const knee = tcyl(L, .075, .075, lw + .04, HIM, 0, -.11, .43, 8, kx('wrap', HIM)); knee.rotation.z = PI / 2; // rolled over the knees
+    const fold = box(L, .2, .05, .56, HIM2, -.05, .1, .17, px('drape', HIM2)); fold.rotation.set(.16, .55, 0); // a fold slanting across the lap
+    box(L, .04, .045, .5, BRZ, .045, .125, .16, px('ribbon', BRZ, NSH)).rotation.set(.16, .55, 0); // its bronze border
+    // below the knees the himation falls on in deep pleats to mid-shin, edged in bronze, and under it the black chiton to a
+    // bronze hem just over his boots: cloth hanging clear of the seat's front, never the seat's own black
+    const fall = box(L, .58, .25, .05, HIM, 0, -.255, .545, px('fall', HIM)); fall.rotation.x = -.05;
+    for (let i = 0; i < 6; i++) { const x = -.235 + i * .094, pl = box(L, .034, .24 - (i % 2) * .03, .03, HIM2, x, -.25 - (i % 2) * .015, .575, px('fall', HIM2)); pl.rotation.set(-.05, 0, x * .25); } // the pleats, fanning out a touch
+    box(L, .6, .035, .07, BRZ, 0, -.38, .55, px('ribbon', BRZ, NSH)); // its bronze border
+    box(L, .56, .13, .045, CH, 0, -.45, .535, px('fall', CH));
+    for (let i = 0; i < 5; i++) box(L, .028, .12, .02, CH2, -.2 + i * .1, -.45, .56, px('fall', CH2)); // the chiton's folds
+    box(L, .6, .04, .075, BRZ, 0, -.515, .535, px('ribbon', BRZ, NSH)); // its hem
+    for (const sx of [-1, 1]) { const sd = box(L, .05, .26, .24, HIM, sx * .3, -.25, .43, px('fall', HIM)); sd.rotation.z = -sx * .08; } // the drape's sides, wrapping back to the seat's edge
+  }
   drape(r, HIM, BRZ, .72, .26, .36); // and its upper end thrown over the left shoulder, across the chest, down the back
   cape(r, BLK2, 1.5, .64, { flare: .1, lining: LINE, liningOpts: px('cape', LINE, NSH) }); // (round 33: lined length by length, so the lining bends with it)
   belt(r, '#26252b', .12, null, .1);
@@ -1101,10 +1119,10 @@ const sm1 = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t)
 function rootToTorso(r, v) { v.x = -v.x; v.sub(r.body.position).sub(r.hip.position); return v.applyQuaternion(_hq.copy(r.torso.quaternion).invert()); }
 // seated (u 1) to standing (u 0); chin 1: slouched toward the left armrest, his jaw on his left fist. lx, ly: extra lean
 function hadesBody(r, u, chin, lx = 0, ly = 0) {
-  const H = HADES_SEAT, hy = .9 + (H.hip - .9) * u, hz = -.12 * u, c = chin * u;
+  const H = HADES_SEAT, hy = .9 + (H.hip - .9) * u, hz = H.hz * u, c = chin * u;
   r.body.position.set(0, 0, H.step * (1 - u)); r.hip.position.set(0, hy, hz); r.hip.rotation.set(0, 0, 0);
   const fy = .1 - (hy - .02);
-  legIK(r, 'L', fy, .5 * u - hz, -.06 - .17 * u, 1); legIK(r, 'R', fy, .38 * u - hz, .06 + .17 * u, 1);
+  legIK(r, 'L', fy, .5 * u - hz, -.06 - .1 * u, 1); legIK(r, 'R', fy, .42 * u - hz, .06 + .1 * u, 1); // (seated: shins straight down in front of the seat, under his robe)
   r.torso.rotation.set(.04 + .24 * c + lx, .12 * c + ly, .26 * c);
   r.head.rotation.z = .14 * c; r.head.rotation.x = .04 + .1 * c;
   return c;
