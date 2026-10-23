@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><title>Braids on wings</title>
+<pre id="out">...</pre>
+<script type="module">
+// Round 33 CHARS (Roy: "the wings, once worn, are part of her back: her braids lie on top of them"): V wears each pair of
+// wings through standing (hovering), walking, running, striking, riding, sitting, rolling and rising from the saddle into
+// the air, and for every frame each braid point is checked against the wings' own meshes: a ray from the point straight
+// out of her back that meets a wing means the wing lies over the braid there, seen from behind. Prints, per wing and
+// state, the share of braid points under a wing (the nape's first link left out: it leaves her head in front of any wing)
+// and the largest one-frame jump of a point (cm).
+// ?wings=a,b (default: every pair) &frames=240 &none=1 (no wings: prints a hash of the braids' path, to compare builds)
+import * as THREE from '../js/three.module.min.js';
+import * as M from '../js/models.js';
+import { GEAR, makeGearModel } from '../js/weapons.js';
+import '../js/gear_armor.js'; import '../js/gear_solo.js';
+let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // (the same path every run)
+const P = new URLSearchParams(location.search), FR = +(P.get('frames') || 240);
+const ids = P.get('none') ? ['none'] : (P.get('wings') || ['feather_wings', 'membrane_wings', ...Object.keys(GEAR).filter((k) => GEAR[k].slot === 'back')].join(',')).split(',');
+const STATES = [['stand', 0, () => ({})], ['walk', 2.2, () => ({ moving: true, speed: 1 })], ['run', 5.4, () => ({ moving: true, run: true, speed: 1.55 })],
+  ['strike', 0, (f) => ({ attackT: (f % 40) / 40, style: 'blade' })], ['ride', 14, (f) => ({ ride: true, rideBob: (f / 60 * 2.2) % 1 })],
+  ['sit', 0, () => ({ sit: true })], ['roll', 4, (f) => ({ roll: (f % 50) / 50 })], ['landed', 0, (f) => (f < FR / 2 ? { ride: true, rideBob: 0 } : {})]];
+const scene = new THREE.Scene(), ray = new THREE.Raycaster(), V = new THREE.Vector3(), D = new THREE.Vector3();
+const rows = []; let hash = 0;
+for (const id of ids) {
+  const row = [id.padEnd(24)];
+  for (const [name, v, stf] of STATES) {
+    const r = M.makeV(); scene.add(r.root);
+    if (id !== 'none') M.equipGear(r, 'back', makeGearModel(id));
+    const ms = []; r.gear?.back?.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.wingMount && o.parent && !o.parent.userData.wingMount) ms.push(o); });
+    let n = 0, under = 0, jump = 0; const last = new Map();
+    for (let f = 0; f < FR; f++) {
+      r.root.position.z += v / 60; M.animateRig(r, 1 / 60, stf(f));
+      if (f < 60) continue;
+      r.root.updateMatrixWorld(true);
+      for (const B of r.vbr) for (let i = 1; i < B.p.length; i++) {
+        const p = B.p[i], k = B.sx + ':' + i, l = last.get(k); if (l) jump = Math.max(jump, l.distanceTo(p) - v / 60); last.set(k, p.clone());
+        hash = (hash * 31 + Math.round(p.x * 1e4) + Math.round(p.y * 1e4) * 7 + Math.round(p.z * 1e4) * 13) | 0;
+        if (!ms.length || i < 2) continue;
+        D.set(0, 0, -1).transformDirection(r.torso.matrixWorld); // straight out of her back (her frame is mirrored: no quaternion)
+        ray.set(V.copy(p), D); ray.far = 2; n++;
+        if (ray.intersectObjects(ms, false).length) under++;
+      }
+    }
+    scene.remove(r.root);
+    row.push(`${name} ${n ? (under / n * 100).toFixed(0).padStart(3) + '%' : '  - '} j${(jump * 100).toFixed(1)}`);
+  }
+  rows.push(row.join('  '));
+}
+document.getElementById('out').textContent = rows.join('\n') + '\nhash ' + hash; window.done = true;
+</script>

@@ -23,6 +23,7 @@
 //   radius(i)   point i's radius at scale 1 (for collide); floor: a world y it never goes under (or null)
 //   still       the speed (m/s, relative to the anchor) under which the whole rope is let go to rest
 //   sub         the longest substep (s, default .006); soft, slow ropes (cloth, hair) stay stable at ~.011 for half the cost
+//   relHit      bounce off the solid bodies as they move (relative to the anchor), not as if they stood still
 import * as THREE from './three.module.min.js';
 
 export const ROPE = { // V's braids: heavy, thick, a little give and a small bounce
@@ -80,7 +81,7 @@ export function stepRope(R, dt, st = {}) {
       }
       for (let i = 1; i < N; i++) {
         const v = R.v[i]; v.subVectors(R.p[i], R.q[i]).divideScalar(h);
-        const nn = hits[i]; if (nn) { const vn = v.dot(nn); if (vn < 0) v.addScaledVector(nn, -vn * (1 + R.bounce)); } // off the body
+        const nn = hits[i]; if (nn) { const vn = v.dot(nn) - (R.relHit ? va.dot(nn) : 0); if (vn < 0) v.addScaledVector(nn, -vn * (1 + R.bounce)); } // off the body (R.relHit: as it moves)
       }
     }
     // never thrown further than its own reach from where it hangs (no wild pops after a snag)
@@ -112,6 +113,25 @@ export function hitSection(p, body, y0, y1, sec, rrb) {
   if (e >= 1) return null;
   const k = 1 / Math.sqrt(e || 1e-6); pl.x *= k; pl.z *= k; p.copy(body.localToWorld(pl));
   return _hitN.set(pl.x / (ax * ax), 0, pl.z / (az * az)).normalize().applyQuaternion(body.getWorldQuaternion(_q));
+}
+
+// a box in some body's own space (lo, hi its corners; the point q and its radius r in the same units), rounded by r: a
+// point within r of it is pushed straight off it (so sliding round an edge or a corner is smooth), and one that got inside
+// goes out through the nearest face that exits allows (one bit per face: 1 -x, 2 +x, 4 -y, 8 +y, 16 -z, 32 +z; a body
+// that must only ever be left one way, a wing's back face, say, allows only that way). Moves q; the outward normal (in
+// that space), or null.
+export function hitBox(q, lo, hi, r, exits = 63) {
+  const ox = q.x < lo.x ? q.x - lo.x : q.x > hi.x ? q.x - hi.x : 0, oy = q.y < lo.y ? q.y - lo.y : q.y > hi.y ? q.y - hi.y : 0, oz = q.z < lo.z ? q.z - lo.z : q.z > hi.z ? q.z - hi.z : 0;
+  const d2 = ox * ox + oy * oy + oz * oz;
+  if (d2 >= r * r) return null;
+  if (d2 > 1e-12) { const d = Math.sqrt(d2), k = r / d - 1; q.x += ox * k; q.y += oy * k; q.z += oz * k; return _hitN.set(ox / d, oy / d, oz / d); }
+  let best = Infinity, face = -1;
+  const f = (i, v) => { if (exits & (1 << i) && v < best) { best = v; face = i; } };
+  f(0, q.x - lo.x); f(1, hi.x - q.x); f(2, q.y - lo.y); f(3, hi.y - q.y); f(4, q.z - lo.z); f(5, hi.z - q.z);
+  if (face < 0) return null;
+  const ax = 'xyz'[face >> 1], up = face & 1;
+  q[ax] = up ? hi[ax] + r : lo[ax] - r;
+  return _hitN.set(0, 0, 0).setComponent(face >> 1, up ? 1 : -1);
 }
 
 // lay meshes along a rope: list[i] = { m, i, w, d, t } puts mesh m on link i (between p[i] and p[i+1]), its +y along the

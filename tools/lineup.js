@@ -4,7 +4,8 @@ import * as THREE from '../js/three.module.min.js';
 import { createRenderer } from '../js/render.js';
 import * as M from '../js/models.js';
 import * as C from '../js/cast.js';
-import { makeWeapon, WEAPONS } from '../js/weapons.js';
+import { makeWeapon, WEAPONS, makeGearModel } from '../js/weapons.js';
+import '../js/gear_armor.js'; import '../js/gear_solo.js';
 
 const P = new URLSearchParams(location.search);
 const OLD = { V: M.makeV, rain: M.makeRain, philon: M.makePhilon, priestess: M.makePriestess, rider: M.makeRider, shade: M.makeShade, mimic: M.makeMimic, statue: () => M.makeStatue(), statueF: () => M.makeStatue('#d7d2c6', false), raven: M.makeRaven, hound: M.makeHound, horse: () => M.makeHorse() };
@@ -24,7 +25,7 @@ const SETS = {
 };
 const list = (P.get('set') || 'town').split(',').flatMap((s) => SETS[s] || [s]);
 const cw = +(P.get('cw') || 118), ch = +(P.get('ch') || 200), px = +(P.get('px') || 2);
-const pitch = +(P.get('pitch') || .28), yaw = +(P.get('yaw') || .45), head = !!P.get('head');
+const pitch = +(P.get('pitch') || .28), yaws = (P.get('yaw') || '.45').split(':').map(Number), head = !!P.get('head'); // &yaw=a:b one view per figure
 
 const scene = new THREE.Scene();
 scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
@@ -41,8 +42,18 @@ for (const name of list) {
   if (P.get('drink')) { const d = P.get('drink').split(':').map(Number); st.drink = d[Math.min(idx, d.length - 1)]; st.drinkColor = '#d42a36'; } // &drink=.1:.4:.6:.9 one pose per figure
   if (P.get('wpn')) { const ids = P.get('wpn').split(':'), id = ids[Math.min(idx, ids.length - 1)]; M.equipWeapon(rig, makeWeapon(id), WEAPONS[id].style); if (P.get('stow')) M.stowWeapons(rig, true); } // &wpn=a:b&stow=1
   if (P.get('skill')) { const d = (P.get('st') || '.5').split(':').map(Number); st.skill = { id: P.get('skill'), t: d[Math.min(idx, d.length - 1)] }; st.style = P.get('style') || 'blade'; } // &skill=whirl&st=.05:.3:.6
-  const frames = 40 + idx++ * (+P.get('fstep') || 0); // &fstep=N: each figure a few frames further into the cycle
-  for (let i = 0; i < frames; i++) if (rig.armL || rig.quad) M.animateRig(rig, 1 / 60, st);
+  if (P.get('back')) { const ids = P.get('back').split(':'), id = ids[Math.min(idx, ids.length - 1)]; if (id !== 'none') M.equipGear(rig, 'back', makeGearModel(id)); } // &back=set_zeus_wings:none (wings)
+  if (P.get('ride')) { st.ride = true; st.rideBob = 0; } // &ride=1 (in the saddle: the wings fold)
+  const roll = P.get('roll') ? +P.get('roll') : null; // &roll=.4 (that far into a roll)
+  const yaw = yaws[Math.min(idx, yaws.length - 1)];
+  const frames = +(P.get('frames') || 40) + idx++ * (+P.get('fstep') || 0); // &fstep=N: each figure a few frames further into the cycle
+  const vz = +(P.get('vz') || 0); // &vz=m/s: the root carried along +z (her flight, her ride)
+  for (let i = 0; i < frames; i++) if (rig.armL || rig.quad) {
+    if (P.get('land')) { st.ride = i < +P.get('land'); st.rideBob = 0; } // &land=N: in the saddle for N frames, then up into the air (the wings open)
+    if (vz) rig.root.position.z += vz / 60; if (st.ride) st.rideBob = (i / 60 * 2.2) % 1;
+    if (roll !== null) st.roll = roll * Math.min(1, (i + 1) / frames);
+    M.animateRig(rig, 1 / 60, st);
+  }
   rig.root.updateMatrixWorld(true);
   box3.setFromObject(rig.root); box3.getCenter(ctr); box3.getSize(sz);
   let h = Math.max(sz.y, sz.x * ch / cw * .9) * 1.06;
