@@ -23,9 +23,15 @@ const SHARED = new WeakSet(); // every cached (shared, never edited) geometry: r
 const G = (key, make) => { if (!geoCache.has(key)) { const g = make(); geoCache.set(key, g); SHARED.add(g); } return geoCache.get(key); };
 const boxGeo = () => G('box', () => new THREE.BoxGeometry(1, 1, 1));
 const DET = LOOK.detail || 1; // the HD look rounds every character part: twice the sides, one more subdivision
-const cylGeo = (rt, rb, h, s) => G(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, Math.round(s * DET)));
-const icoGeo = (r, d) => G(`i${r},${d}`, () => new THREE.IcosahedronGeometry(r, d + (DET > 1 ? 1 : 0)));
-const coneGeo = (r, h, s) => G(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, Math.round(s * DET)));
+// round 33 (NPC): a build-detail cap for the crowd's middle level of detail (folk.js): while LOD.cap is set, every part
+// built gets at most that many sides and big balls one subdivision (small ones none), refineRig adds nothing and robes
+// keep few columns. Off (0) everywhere else, so nothing but the crowd's mid figures is built differently.
+export const LOD = { cap: 0 };
+const capS = (s) => (LOD.cap ? Math.min(Math.round(s * DET), LOD.cap) : Math.round(s * DET));
+const capD = (r, d) => (LOD.cap ? Math.min(d, r >= .14 ? 1 : 0) : d + (DET > 1 ? 1 : 0));
+const cylGeo = (rt, rb, h, s) => { const n = capS(s); return G(`c${rt},${rb},${h},${s}${LOD.cap ? '~' + n : ''}`, () => new THREE.CylinderGeometry(rt, rb, h, n)); };
+const icoGeo = (r, d) => { const n = capD(r, d); return G(`i${r},${d}${LOD.cap ? '~' + n : ''}`, () => new THREE.IcosahedronGeometry(r, n)); };
+const coneGeo = (r, h, s) => { const n = capS(s); return G(`k${r},${h},${s}${LOD.cap ? '~' + n : ''}`, () => new THREE.ConeGeometry(r, h, n)); };
 export const HDFACE = /[?&]face=hd\b/.test(location.search); // prototype painted faces (hdFace); off = the box faces
 export const PXFACE = !HDFACE && !/[?&]face=box\b/.test(location.search); // pixel-art faces (pxFace, on the hd patches); ?face=box = the old box faces
 
@@ -551,7 +557,7 @@ const footGeo = () => G('rfoot', () => { // a unit box (groups and uvs kept, so 
   g.computeVertexNormals(); return g;
 });
 export function refineRig(r) {
-  if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL) return r;
+  if (!r?.root || r._rfd || r.isV || !r.armL || !r.kneeL || LOD.cap) return r;
   r._rfd = true;
   const tier = GFX.tier, low = tier === 'low';
   r.root.traverse((o) => {
@@ -1256,11 +1262,11 @@ export function edgeAt(r, side, B, A) {
 const ROBE_ROWS = 6;
 export function clothFit(r, m, follow) {
   if (!r || !m?.geometry?.parameters) return m;
-  const q = m.geometry.parameters, geo = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, Math.max(16, q.radialSegments), follow ? 1 : ROBE_ROWS, !!q.openEnded);
+  const q = m.geometry.parameters, geo = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, LOD.cap ? Math.max(8, q.radialSegments) : Math.max(16, q.radialSegments), follow ? 1 : ROBE_ROWS, !!q.openEnded);
   geo.computeBoundingSphere(); geo.boundingSphere.radius += .6; // (pushed out, it still must not be culled)
   for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; // (an outline shares its mesh's geometry)
   m.geometry = geo;
-  const p = geo.attributes.position, n = Math.max(16, q.radialSegments), rest = Float32Array.from(p.array), col = new Int16Array(p.count), row = new Int16Array(p.count), rr = new Float32Array(p.count);
+  const p = geo.attributes.position, n = geo.parameters.radialSegments, rest = Float32Array.from(p.array), col = new Int16Array(p.count), row = new Int16Array(p.count), rr = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), rad = Math.hypot(x, z); rr[i] = rad;
     col[i] = rad < 1e-4 ? -1 : ((Math.round(Math.atan2(x, z) / (Math.PI * 2) * n) % n) + n) % n;
@@ -1439,7 +1445,7 @@ function rainHair(r, col) {
 }
 export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cream chiton with a sea-blue border and mantle
   const SK = '#d9a47e', HAIR = '#2c1d14', CH = '#e8dfc8', SEA = '#2f6f9a';
-  const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 });
+  const r = humanoid({ skin: SK, top: o.god ? '#f4f1ea' : CH, bottom: o.god ? '#f4f1ea' : CH, legs: SK, boots: SK, sleeve: null, eyes: '#3a5a7a', lips: '#9a5a4a', brow: '#2a1a10', browTilt: .12 }); r.npc = true; // round 33 (NPC): shaped body (cast.js sculptNpc)
   C.curls(r, HAIR, { n: 9, s: .062, h: .8 });
   rainHair(r, HAIR);
   C.beard(r, '#3b281b', .07, .95);
@@ -1479,7 +1485,7 @@ export function makeRain(o = {}) { // V's fisherman: dark curls, short beard, cr
 
 export function makePhilon() { // the old wanderer at the camp: bald, grey beard, brown travelling cloak, hat slung on his back
   const SK = '#c99b78', TUN = '#8a7656', CL = '#5b4636', HAIR = '#c8c4bc';
-  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40', old: true });
+  const r = humanoid({ skin: SK, top: TUN, bottom: TUN, legs: SK, boots: '#4a3020', sleeve: TUN, brow: '#d8d4ca', eyes: '#3a4a5a', lips: '#7a4a40', old: true }); r.npc = true;
   C.baldFringe(r, HAIR, SK);
   C.beard(r, '#d4d0c6', .3, 1.05, { mouth: '#5a3a30' });
   ball(r.head, .06, '#d4d0c6', 0, -.17, .13, 0, { noShadow: true });
@@ -1508,7 +1514,7 @@ export function makePhilon() { // the old wanderer at the camp: bald, grey beard
 
 export function makePriestess() { // temple priestess: white chiton with gold key border, purple veil, laurel, gold libation bowl
   const SK = '#cfa180', WH = '#f2ede2', VE = '#5a2a6e', GOLD = '#d8a838';
-  const r = humanoid({ skin: SK, top: WH, bottom: WH, legs: SK, boots: SK, sleeve: WH, brow: PXFACE ? '#a9a6a0' : '#6a645c', eyes: '#5a4a3a', liner: '#4a3428', lips: '#a0605a' }); // px face: slim brows in her silver hair's colour
+  const r = humanoid({ skin: SK, top: WH, bottom: WH, legs: SK, boots: SK, sleeve: WH, brow: PXFACE ? '#a9a6a0' : '#6a645c', eyes: '#5a4a3a', liner: '#4a3428', lips: '#a0605a' }); r.npc = true; // px face: slim brows in her silver hair's colour
   C.lashes(r);
   C.hairCap(r, '#a9a6a0', { h: .86 });
   C.locks(r, '#b4b0aa', .5, 1, true);

@@ -12,6 +12,7 @@ function make(name) {
   if (OLD[name]) return OLD[name]();
   if (C.CAST[name]) return C.CAST[name]();
   if (/^v\d+$/.test(name)) return C.makeVillager(+name.slice(1));
+  if (/^v\d+@\w+$/.test(name)) { const [a, b] = name.slice(1).split('@'); return C.makeVillager(+a, b); } // round 33 (NPC): v<seed>@<region>
   const f = C['make' + name[0].toUpperCase() + name.slice(1)];
   if (f) return f();
   throw new Error('unknown ' + name);
@@ -20,6 +21,8 @@ const SETS = {
   town: Array.from({ length: 16 }, (_, i) => 'v' + (i + 1)).concat(['blacksmith', 'fisherman', 'shepherd', 'elder']),
   story: ['medusa', 'namelessKing', 'hades', 'cerberus', 'charon', 'poseidon', 'tiresias', 'minotaur', 'hesperid0', 'hesperid1', 'hesperid2', 'zeus', 'athena', 'lostSoul'],
   gods: ['zeus', 'poseidon', 'hades', 'ares', 'apollo', 'athena', 'artemis', 'hephaestus', 'hermes', 'aphrodite', 'hestia', 'demeter', 'hera', 'dionysus', 'medusa', 'heracles', 'achilles', 'odysseus', 'perseus', 'hecate', 'atlas', 'prometheus', 'circe', 'pan', 'eros', 'persephone', 'hebe', 'morpheus', 'thanatos', 'oracle', 'typhon', 'scylla', 'charybdis', 'helios', 'selene', 'gaia', 'kronos', 'ouranos'],
+  isles: Array.from({ length: 12 }, (_, i) => 'v' + (i + 1) + '@isles'), crete: Array.from({ length: 12 }, (_, i) => 'v' + (i + 1) + '@crete'),
+  north: Array.from({ length: 12 }, (_, i) => 'v' + (i + 1) + '@north'), sparta: Array.from({ length: 12 }, (_, i) => 'v' + (i + 1) + '@sparta'),
   old: ['V', 'rain', 'philon', 'priestess', 'rider', 'shade', 'statue', 'statueF', 'raven'],
 };
 const list = (P.get('set') || 'town').split(',').flatMap((s) => SETS[s] || [s]);

@@ -11,6 +11,7 @@ import { toonRamp, outlineMat, pxTwin } from './render.js';
 import { PXART, NEU, ramp, paTex, paFolds, paHem, paHair } from './pxart.js';
 import { vegKit } from './chunks.js';
 import { FolkSet, folkIndex, folkLook, folkTick } from './folk.js'; // round 33 (CHARS): the crowd from the townsfolk's kit
+import { regionOf, REGIONS } from './npcs.js'; // round 33 (NPC): each land's own crowd
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const P = PR.PAL;
@@ -699,11 +700,15 @@ export class Crowds {
     }
     // round 33 (CHARS, folk.js): each citizen keeps one of the kit's looks (by town and place in the crowd): near the
     // point of interest drawn in full, further out these light figures in that look's own colours
+    // round 33 (NPC): from its own land's pool of looks (npcs.js REGIONS), dealt out so no face comes twice in the first
+    // pool's worth; each a touch broader or slighter than the next (f.sx)
+    const pool = REGIONS[regionOf(T.id)].pool;
     if (PXART) folk.forEach((f, i) => {
-      const L = folkLook(f.look = folkIndex(T.id, i)), s = new THREE.Color(L.skin), b0 = SKIN0;
+      const L = folkLook(f.look = folkIndex(T.id, i, pool), pool), s = new THREE.Color(L.skin), b0 = SKIN0;
       f.cc.set(L.c1).multiplyScalar(CLOTH_NB); f.sk.setRGB(s.r / b0.r, s.g / b0.g, s.b / b0.b);
     });
-    T.set = { M, folk, fk: PXART ? new FolkSet(g, folk, T.cx, g.world.ground(T.cx, T.cz), T.cz, T.r) : null };
+    for (const f of folk) f.sx = .94 + R() * .12;
+    T.set = { M, folk, fk: PXART ? new FolkSet(g, folk, T.cx, g.world.ground(T.cx, T.cz), T.cz, T.r, pool) : null };
     this.place(T, 0, 0);
   }
   drop(T) { for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set.fk?.dispose(); T.set = null; }
@@ -716,7 +721,14 @@ export class Crowds {
     folk.forEach((f) => {
       if (night && !f.night) return;
       let bob = 0;
-      if (f.idle) { f.x = f.idle.x; f.z = f.idle.z; f.ry = f.idle.ry + Math.sin(t * .4 + f.ph) * .4; bob = Math.sin(t * 1.3 + f.ph) * .01; }
+      if (f.idle) {
+        f.x = f.idle.x; f.z = f.idle.z; bob = Math.sin(t * 1.3 + f.ph) * .01;
+        // round 33 (NPC): one standing about turns to look as V passes close, then back to the street
+        const pp = g.player.pos, dv = Math.hypot(pp.x - f.x, pp.z - f.z), want = dv < 4.5 ? 1 : 0;
+        f.gw = (f.gw || 0) + (want - (f.gw || 0)) * Math.min(1, dt * 2.5);
+        const a0 = f.idle.ry + Math.sin(t * .4 + f.ph) * .4, a1 = Math.atan2(pp.x - f.x, pp.z - f.z), d = ((a1 - a0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        f.ry = a0 + d * f.gw;
+      }
       else {
         const q = f.path;
         if (f.wait > 0) f.wait -= dt; else f.s += f.dir * f.sp * dt;
@@ -731,8 +743,9 @@ export class Crowds {
       }
       if (Math.abs(f.x - fp.x) > rr || Math.abs(f.z - fp.z) > rr) return;
       const y = g.world.ground(f.x, f.z) + bob;
-      Mx.compose(V.set(f.x, y, f.z), Q.setFromEuler(E.set(0, f.ry, f.wait > 0 || f.idle ? 0 : Math.sin(t * 6.5 * f.sp + f.ph) * .05)), S.setScalar(f.sc));
-      if (fk && fk.near(f, Math.hypot(f.x - fp.x, f.z - fp.z))) { fk.put(f, Mx, !f.idle && f.wait <= 0, f.sp); return; } // drawn in full (folk.js)
+      Mx.compose(V.set(f.x, y, f.z), Q.setFromEuler(E.set(0, f.ry, f.wait > 0 || f.idle ? 0 : Math.sin(t * 6.5 * f.sp + f.ph) * .05)), S.set(f.sc * (f.sx || 1), f.sc, f.sc * (f.sx || 1)));
+      const lv = fk ? fk.near(f, Math.hypot(f.x - fp.x, f.z - fp.z)) : 0;
+      if (lv) { fk.put(f, Mx, !f.idle && f.wait <= 0, f.sp, lv); return; } // drawn as a figure, in full or the middle one (folk.js)
       M[0].setMatrixAt(j, Mx); M[1].setMatrixAt(j, Mx); M[3].setMatrixAt(j, Mx); M[0].setColorAt(j, f.cc); M[1].setColorAt(j, f.sk);
       if (f.carry) M[2].setMatrixAt(jc++, Mx);
       j++;
