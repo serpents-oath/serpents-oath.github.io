@@ -23,7 +23,7 @@ function idsOf() {
   if (mode === 'shields') return Object.keys(W.GEAR).filter((id) => W.GEAR[id].slot === 'shield');
   if (mode === 'armor') return Object.keys(W.GEAR).filter((id) => ['head', 'body', 'feet'].includes(W.GEAR[id].slot) && !W.GEAR[id].outfit && (!cats.length || cats.includes(W.GEAR[id].slot)));
   if (mode === 'wings') return Object.keys(W.GEAR).filter((id) => W.GEAR[id].slot === 'back');
-  if (mode === 'items') return Object.keys(W.ITEMS);
+  if (mode === 'items') return (Q.get('ids') || '').split(',').filter(Boolean).length ? Q.get('ids').split(',') : Object.keys(W.ITEMS);
   if (mode === 'icons') return (Q.get('ids') || '').split(',').filter(Boolean).length ? Q.get('ids').split(',') : all.concat(Object.keys(W.ITEMS));
   if (mode === 'skills') return Object.keys(W.SKILLS);
   return [];
