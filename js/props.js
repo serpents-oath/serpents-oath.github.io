@@ -577,8 +577,10 @@ export function animateBoat(b, dt, o = {}) {
 
 // ================================================================== DOCK
 // Pier along +z from the shore (z=0) out over the water; y=0 is the water surface, deck top at y=.5.
-export function makeDock(len = 12) {
-  const p = newProp('dock'), r = p.root, W = 2.4, Y = .5, R = rng(len * 3 + 1);
+// round 33 (SHIP agent, Roy: "make the pier twice as wide"): W is its width (2.4 the old one; poi.js planDock lays the town
+// docks out at 4.8 now, ferry.js puts the rope railings along their edges)
+export function makeDock(len = 12, W = 2.4) {
+  const p = newProp('dock'), r = p.root, Y = .5, R = rng(len * 3 + 1), e = W / 2 - 1.2; // e: how much further out the edges are
   for (let z = .5; z <= len - .2; z += 2.3) for (const sx of [-1, 1]) tcyl(r, .15, .18, 2.8, PAL.woodD, sx * (W / 2 + .02), Y - 1.35, Math.min(z, len - .25), 6);
   for (const sx of [-1, 1]) box(r, .16, .24, len, PAL.wood2, sx * (W / 2 - .12), Y - .22, len / 2);
   const n = Math.round(len / .42);
@@ -593,12 +595,12 @@ export function makeDock(len = 12) {
     mk(r, torusGeo(.17, .05, 4, 8), PAL.rope, sx * (W / 2 - .2), Y + .32, len - .35).rotation.x = HP;
   }
   tcyl(r, .14, .17, .5, PAL.wood2, W / 2 - .2, Y + .25, len - 3.4, 6);
-  ropeCoil(r, -.6, Y, len - 1.4, 1);
-  ropeCoil(r, .65, Y, 2.0, .8);
-  crate(r, -.6, Y, 1.0, .75, .2); crate(r, -.62, Y + .75, 1.05, .55, -.3); crate(r, .55, Y, .7, .6, .5);
-  barrel(r, -.7, Y, 2.4, .9);
-  const net = ball(r, .45, '#4a5a3a', -.5, Y + .05, len - 2.6, 0); net.scale.set(1.2, .25, .9);
-  amphora(r, .7, Y, len - 1.1, .7, PAL.terra, 1);
+  ropeCoil(r, -.6 - e, Y, len - 1.4, 1);
+  ropeCoil(r, .65 + e, Y, 2.0, .8);
+  crate(r, -.6 - e, Y, 1.0, .75, .2); crate(r, -.62 - e, Y + .75, 1.05, .55, -.3); crate(r, .55 + e, Y, .7, .6, .5);
+  barrel(r, -.7 - e, Y, 2.4, .9);
+  const net = ball(r, .45, '#4a5a3a', -.5 - e, Y + .05, len - 2.6, 0); net.scale.set(1.2, .25, .9);
+  amphora(r, .7 + e, Y, len - 1.1, .7, PAL.terra, 1);
   // ladder down to the water by the mooring spot
   for (const dz of [-.25, .25]) box(r, .06, 1.2, .06, PAL.wood2, W / 2 + .05, Y - .45, len - 3 + dz);
   for (let i = 0; i < 4; i++) box(r, .06, .05, .55, PAL.wood2, W / 2 + .05, Y - .1 - i * .28, len - 3);
@@ -613,7 +615,7 @@ export function makeDock(len = 12) {
   p.lamp = glow; p.light = anchor(r, lx + .42, Y + 1.8, lz); p.lightColor = '#ffb860';
   p.moor = anchor(r, W / 2 + 1.25, 0, len - 3);
   p.deck = { x: 0, z: len / 2, hw: W / 2, hd: len / 2, y: Y };
-  circ(p, -.6, 1.0, .5); circ(p, .55, .7, .42); circ(p, -.7, 2.4, .32); circ(p, lx + .1, lz, .2);
+  circ(p, -.6 - e, 1.0, .5); circ(p, .55 + e, .7, .42); circ(p, -.7 - e, 2.4, .32); circ(p, lx + .1, lz, .2);
   for (const sx of [-1, 1]) circ(p, sx * (W / 2 - .2), len - .35, .2);
   p.update = (dt, t) => { const k = .85 + Math.sin(t * 7.3) * .08 + Math.sin(t * 13.1) * .05; glow.scale.set(.16 * k, .26 * k, .16 * k); p.flicker = k; };
   return done(p);

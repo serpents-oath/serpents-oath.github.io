@@ -93,7 +93,7 @@ const DEFS = [
     description: L('דרקון צעיר וזריז משני ראשים, ירוק כמו מפרצי הים האגאי, בסנפירים כחולים, בטבעות ארד על הצוואר ובאוכף עם עיטור מאנדר. קטן מאחיו ומהיר בפניות. מרחף נמוך מעל היבשה והים; Shift: צלילה, ונגיחה שפוגעת באויבים.',
       'A young, nimble two-headed dragon, green as the Aegean bays, with sea-blue fins, bronze rings on its necks and a saddle trimmed with a meander. Smaller than its kin and quick in the turns. Hovers low over land and sea; Shift: a dive, and a ram that hurts foes.'),
     source: L('שלל נדיר מאוד מבוסים', 'Very rare spoils of a boss'),
-    movementConfig: { walk: 3.5, trot: 8, canter: 13, gallop: 17, sprint: 30, accel: 5, turn: 1.35, camK: 1.35, radius: 1, halfLen: 1.4, flying: true, hover: .36 },
+    movementConfig: { walk: 3.5, trot: 8, canter: 13, gallop: 17, sprint: 30, accel: 5, turn: 1.35, camK: 1.23, radius: .65, halfLen: .91, flying: true, hover: .24 },
     modelConfig: { builder: 'dragon', variant: 'aegean' },
     animationConfig: { idle: 'hover-two-heads', gait: 'wingbeat', turn: 'bank', mount: 'swoop-in', dismount: 'take-off', voice: 'growl' },
     visualEffects: { downwash: true, dive: 'wind', summon: ['#ffffff', '#c8f0e0', '#38b4d0'] },
@@ -103,7 +103,7 @@ const DEFS = [
     description: L('דרקון הסערה של זאוס: כנפיים רחבות כמו ענני רעם, כתר קרניים, ברקים כחולים שמתפצחים בין הקרניים ולאורך הכנפיים. Shift: מכת כנף עם רעם וצלילה מהירה, ונגיחה חשמלית.',
       "Zeus' storm dragon: wings as broad as thunderheads, a crown of horns, blue lightning crackling between the horns and along the wings. Shift: a thundering wingbeat and a fast dive, and a ram charged with lightning."),
     source: L('שלל נדיר מאוד מבוסים', 'Very rare spoils of a boss'),
-    movementConfig: { walk: 3.5, trot: 8.5, canter: 14, gallop: 19, sprint: 36, accel: 5, turn: 1, camK: 1.5, radius: 1.15, halfLen: 1.7, flying: true, hover: .44 },
+    movementConfig: { walk: 3.5, trot: 8.5, canter: 14, gallop: 19, sprint: 36, accel: 5, turn: 1, camK: 1.33, radius: .75, halfLen: 1.1, flying: true, hover: .29 },
     modelConfig: { builder: 'dragon', variant: 'storm' },
     animationConfig: { idle: 'hover-crackle', gait: 'wingbeat', turn: 'bank', mount: 'thunder-landing', dismount: 'take-off', voice: 'roar' },
     visualEffects: { downwash: true, dive: 'lightning', arcs: '#7ae8ff', summon: ['#ffffff', '#bff4ff', '#4ad8ff'] },
@@ -113,7 +113,7 @@ const DEFS = [
     description: L('יצור מהתהום שלפני העולם: גוף של לילה עם סדקים של אור סגול, ארבע עיניים, קרניים שבורות, זנב מפוצל לשני להבים ורסיסי אבן שחורה שמרחפים סביבו. Shift: צלילה מהירה מכולם, שמשאירה אחריה שובל של אין.',
       'A thing of the abyss before the world: a body of night cracked with violet light, four eyes, broken horns, a tail split into two blades and shards of black stone floating round it. Shift: the fastest dive of all, leaving a wake of nothing behind it.'),
     source: L('שלל נדיר מאוד מבוסים', 'Very rare spoils of a boss'),
-    movementConfig: { walk: 3.8, trot: 9, canter: 15, gallop: 21, sprint: 40, accel: 5.5, turn: 1.05, camK: 1.6, radius: 1.25, halfLen: 1.9, flying: true, hover: .5 },
+    movementConfig: { walk: 3.8, trot: 9, canter: 15, gallop: 21, sprint: 40, accel: 5.5, turn: 1.05, camK: 1.39, radius: .81, halfLen: 1.24, flying: true, hover: .33 },
     modelConfig: { builder: 'dragon', variant: 'chaos' },
     animationConfig: { idle: 'hover-shards', gait: 'wingbeat', turn: 'bank', mount: 'rift-open', dismount: 'rift-close', voice: 'void-roar' },
     visualEffects: { downwash: true, dive: 'void', shards: true, summon: ['#0b0510', '#c040ff', '#ff4ae8'] },
@@ -798,7 +798,11 @@ export const DRAGON_FORMS = {
   chaos: { scale: 1.95, girth: 1, heads: 1, neckK: 1, horns: 'chaos', tail: 'fork', wingK: 1.22, chaos: true,
     C: { body: '#2a2038', dark: '#120c1c', belly: '#4a3a62', wing: '#2a1c40', wing2: '#0a0612', horn: '#3a2e4e', eye: '#ff4ae8', fin: '#c040ff', claw: '#e8d8ff', glow: '#ff4ae8', glow2: '#5ae8ff', trim: '#8a4ac8', cloth: '#1a1024' } },
 };
-export const DRAGON_SCALE = 1.75; // (the Storm's: kept for old callers; each dragon's own is h.scale)
+// round 33 (Roy: "make the dragons 35% smaller"): every dragon is drawn DRAGON_SIZE times its form's scale (h.scale is the
+// product); their movementConfig (radius, halfLen, hover; camK toward 1) was shrunk with it, and vehicles.js scales the
+// downwash and the ram's reach by h.scale. The seat (-.9 / SC) and the wingbeat's height already follow h.scale
+export const DRAGON_SIZE = .65;
+export const DRAGON_SCALE = 1.75 * DRAGON_SIZE; // (the Storm's: kept for old callers; each dragon's own is h.scale)
 const _a = new THREE.Vector3(), _bm = new THREE.Matrix4();
 const _m4 = new THREE.Matrix4(), _p4 = new THREE.Vector3(), _s4 = new THREE.Vector3(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _e4 = new THREE.Euler();
 // many small parts as one mesh (one draw call): {k: 'box' | 'scute' (a low four-sided pyramid, a raised scale), p, s,
@@ -917,7 +921,7 @@ function makeHead(parent, C, Fm, side) {
 
 // ---------------------------------------------------------------- the dragon
 export function makeDragon(variant = 'aegean') {
-  const Fm = DRAGON_FORMS[variant] || DRAGON_FORMS.aegean, C = Fm.C, gth = Fm.girth, SC = Fm.scale, root = new THREE.Group();
+  const Fm = DRAGON_FORMS[variant] || DRAGON_FORMS.aegean, C = Fm.C, gth = Fm.girth, SC = Fm.scale * DRAGON_SIZE, root = new THREE.Group();
   const model = pivot(root, 0, 0, 0); model.scale.setScalar(SC);
   const body = pivot(model, 0, .8, 0), plateC = C.dark, scuteC = hexMix(C.belly, C.dark, .3);
   const RX = .3 * gth, RY = .3 * (1 + (gth - 1) * .6), RZ = .65; // the trunk's ellipsoid

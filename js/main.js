@@ -81,6 +81,10 @@ const projV = new THREE.Vector3();
 function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z > 1) return null; return [(projV.x * .5 + .5) * innerWidth, (-projV.y * .5 + .5) * innerHeight]; }
 g.floatAt = (pos, text, kind, h = 2, o) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
+// round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
+// damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it
+const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+g.impact = (s, dx = 0, dz = 0) => { const k = reduceMotion ? .3 : 1; if (!g.cam.imp || g.cam.imp.s * Math.exp(-6 * g.cam.imp.t) < s * k) g.cam.imp = { t: 0, s: s * k, dx, dz }; return true; };
 g.flash = (v, color = '#ffffff') => { g.flashV = v; R.post.uniforms.flashColor.value.set(color); };
 g.hurtV = 0; g.hurtPulse = (v) => (g.hurtV = Math.max(g.hurtV, v)); // red rim of the screen when V is hit (render.js)
 // round 24 (Roy: "the whole game stutters, after the hit and on the third blow"): a shader is built the first time a material
@@ -993,6 +997,8 @@ function loop() {
   const camLook = TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : ceLook.copy(g.cam.look);
   camEase(dt, R.camera.position, camLook, !!dc);
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
+  if (g.cam.imp) { const I = g.cam.imp; I.t += dt; const e = I.s * Math.exp(-6 * I.t), w = Math.sin(I.t * 26) * e; // (camera and its aim together: a jolt, not a tilt)
+    if (e < .004) g.cam.imp = null; else { R.camera.position.y -= w * .55; camLook.y -= w * .55; R.camera.position.x += w * I.dx * .25; camLook.x += w * I.dx * .25; R.camera.position.z += w * I.dz * .25; camLook.z += w * I.dz * .25; } }
   R.camera.lookAt(camLook);
   nearFit(p);
   const cd = R.camera.position.distanceTo(g.cam.look);
