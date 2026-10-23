@@ -15,6 +15,8 @@ import { chapterFoe } from './pacing.js';
 import { box, tcyl, ball, cone, pivot, mat } from './models.js';
 import { torus } from './cast.js';
 import * as P from './props.js';
+import { paintWorld } from './worldpal.js';
+import { toonRamp } from './render.js';
 import { ITEMS, ITEM_BUILD, forgedWeapon, makeWeapon } from './weapons.js';
 import { registerIsleFoes, makeHelmsman } from './isle_foes.js';
 
@@ -280,7 +282,7 @@ function buildIsle(g) {
       colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true })); m.receiveShadow = true; root.add(m);
+    const m = new THREE.Mesh(geo, paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }), { kind: 'rock' })); m.receiveShadow = true; root.add(m); // round 33: painted ground (worldpal.js)
   }
   // the sea: dark and heaving, a pale wash on the sand, crests rolling in, stacks of rock standing off the shore
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(140, 70), new THREE.MeshBasicMaterial({ color: '#1e2e38', transparent: true, opacity: .88 }));

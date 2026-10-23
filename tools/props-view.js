@@ -33,6 +33,7 @@ if (water) {
 
 const YAW = +(qs.get('yaw') || Math.PI / 4);
 const list = (qs.get('show') || 'well,windmill,campfire').split(',').filter(Boolean);
+if (qs.get('style')) PR.setCityStyle(+qs.get('style')); // the town style the kit's g* props build in (0 ath .. 4 rus)
 const props = [], gap = +(qs.get('gap') || 2);
 let x = 0;
 for (const item of list) {

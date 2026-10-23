@@ -22,6 +22,7 @@ import { makeTemplePriest } from './cast.js';
 import * as P from './props.js';
 import { chestWeapon } from './drops.js';
 import { toonRamp } from './render.js';
+import { paintWorld } from './worldpal.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -223,7 +224,7 @@ function buildArena(root, stat, own, o) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.translate(A.x, 0, A.z); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide }); own.push(m);
+    const m = paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide }), { kind: 'masonry' }); own.push(m); // round 33: painted stone (worldpal.js)
     const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = mesh.castShadow = true; root.add(mesh);
   }
   const arcOf = (a) => arcN[Math.floor(((a % TAU) + TAU) % TAU / TAU * ARCS) % ARCS];
@@ -416,7 +417,7 @@ function buildCave(g, I, def) {
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals(); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); own.push(m);
+    const m = paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }), { kind: 'rock' }); own.push(m); // round 33: the cave's rock in painted tones (worldpal.js)
     const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = true; root.add(mesh);
   }
   // ---------------- boulders heaped along every edge, so the walls read as broken rock, not a grid
