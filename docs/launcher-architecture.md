@@ -109,13 +109,17 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
   - Windows SmartScreen may warn on first run ("More info > Run anyway").
   - macOS is ad-hoc signed and not notarized. The first open needs System Settings > Privacy & Security > Open
     Anyway. The README in each ZIP says so in English and Hebrew.
-- **Key handling.** If the private key leaks, anyone who can upload to the release can ship a manifest the launcher
-  accepts. If it is lost, the next launchers need a new key, and players must download the new launcher once (the
-  `launcher.minimum` banner handles the message). The private key lives only in the GitHub secret, plus Roy's offline
-  backup.
-- **The first release is a one-time round trip.** The public key must be committed
-  (`launcher/keys/release-public.pem`) and the launchers rebuilt with it, before the first signed release. Until then
-  only `*-TESTKEY.zip` builds exist, which must never be uploaded.
+- **Key handling (decided with Roy, round 33).** The release key was generated in this project with Roy's explicit
+  approval and is stored in the owner's private project storage, `/mnt/project-files/.keys/serpents-oath/private.pem`
+  (never in a repository, the release folder or a log). `make-release.sh` signs the manifest locally with it, so a
+  release needs no GitHub secret or workflow run: Roy attaches the folder's files to the release and publishes it.
+  - Trade-off: anyone with access to that private project could sign a release; an Actions secret would confine the
+    key to GitHub. Moving later: paste the same `private.pem` into the site repo's secret `GAME_MANIFEST_SIGNING_KEY`,
+    put the `release-workflow` branch on `main`, and build with `SIGN_KEY=/nonexistent` so the workflow signs.
+  - If the key leaks, anyone who can upload to the release can ship a manifest the launcher accepts. If it is lost,
+    the next launchers need a new key, and players must download the new launcher once (the `launcher.minimum`
+    banner handles the message). Keep an offline copy.
+  - The project mount ignores `chmod`, so the file is not mode 600 there; access is the project's own access.
 - **GitHub availability.** If GitHub is unreachable, the launcher says so, keeps the installed version playable, and
   shows the cached news.
 - **Not run on real Windows or macOS here.**
@@ -126,15 +130,14 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
 
 ## Release steps (summary; the full beginner steps are in the round report)
 
-1. Once: `node launcher/tools/release.mjs keygen --out <private folder outside the repo>`.
-   - Paste `private.pem` into the repository secret `GAME_MANIFEST_SIGNING_KEY` (site repo, Settings > Secrets and
-     variables > Actions).
-   - Commit `public.pem` as `launcher/keys/release-public.pem`.
-   - Keep `private.pem` in an offline backup.
-2. Each release: `launcher/build/make-release.sh OUT` (the tag is `v<round>`, e.g. `v30`). It writes `OUT/release-v30/` with the launcher ZIPs,
-   `content-*.gz` and an unsigned `game-manifest.json`.
-3. Create the DRAFT release with that tag, attach every file in that folder, and save it as a draft.
-4. Actions > "Publish game release" > Run workflow with the tag. When it is green, the release is live and verified.
+1. Done once (round 33): the key pair exists; `launcher/keys/release-public.pem` is committed and the private key is
+   in the owner's project storage.
+2. Each release: `launcher/build/make-release.sh OUT` (the tag is `v<round>`, e.g. `v30`). It writes
+   `OUT/release-v30/` with the launcher ZIPs, `content-*.gz`, and `game-manifest.json` + `.sig`, signed and verified.
+3. GitHub > Releases > Draft a new release > tag `v30` > attach every file in that folder > keep "Set as the latest
+   release" > Publish.
+4. Optional check: `node launcher/tools/release.mjs verify-remote --tag v30 --pub launcher/keys/release-public.pem
+   --url https://github.com/serpents-oath/serpents-oath.github.io/releases/latest/download/game-manifest.json`.
 
 ## Players
 

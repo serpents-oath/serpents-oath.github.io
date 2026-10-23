@@ -10,8 +10,9 @@
 #   SerpentsOath-Launcher-Mac.zip        macOS Apple silicon launcher (if RCODESIGN is available)
 #   SerpentsOath-Launcher-Mac-Intel.zip  macOS Intel launcher (if RCODESIGN is available)
 #   content-*.gz                         the game files, gzipped (what the launcher downloads)
-#   game-manifest.json                   UNSIGNED; the "Publish game release" workflow recomputes it from the uploaded
-#                                        files and signs it with the GitHub secret, then publishes the release
+#   game-manifest.json (+ .sig)          signed here with SIGN_KEY (default: the owner's private project storage,
+#                                        /mnt/project-files/.keys/serpents-oath/private.pem); without that key it is
+#                                        left UNSIGNED for the optional "Publish game release" workflow (GitHub secret)
 # The launchers trust launcher/keys/release-public.pem. Without that file (no release key yet) the launchers are
 # built with the development test key instead, named *-TESTKEY.zip and put in OUT_DIR/test-builds/ (never upload those).
 # Env: GAME (game repo, default this checkout), ESBUILD, FONTS (as build-content.mjs), RCODESIGN, EXE_BUILD, DL.
@@ -48,10 +49,22 @@ else
   echo "== macOS launchers skipped (no rcodesign)"
 fi
 
-# sanity check: sign a COPY with a throwaway key and verify every asset, exactly as the workflow will
-mkdir -p "$TMP/check"; cp "$REL"/content-*.gz "$REL/game-manifest.json" "$TMP/check/"
-node "$LAUNCHER/tools/release.mjs" keygen --out "$TMP/k" >/dev/null
-node "$LAUNCHER/tools/release.mjs" finalize --dir "$TMP/check" --key "$TMP/k/private.pem" >/dev/null
-node "$LAUNCHER/tools/release.mjs" verify --dir "$TMP/check" --pub "$TMP/k/public.pem"
+SIGN_KEY="${SIGN_KEY:-/mnt/project-files/.keys/serpents-oath/private.pem}"
+PUB="${TRUST_PUBKEY:-$LAUNCHER/keys/release-public.pem}"
+if [ -z "$SUFFIX" ] && [ -f "$SIGN_KEY" ]; then
+  # sign here with the release key (kept in the owner's private project storage, never in the repo or OUT_DIR):
+  # the release folder is then complete, and the owner only attaches its files to release $TAG and publishes it
+  echo "== signing game-manifest.json with $SIGN_KEY"
+  node "$LAUNCHER/tools/release.mjs" finalize --dir "$REL" --key "$SIGN_KEY" --tag "$TAG" >/dev/null
+  node "$LAUNCHER/tools/release.mjs" verify --dir "$REL" --pub "$PUB"
+  for z in "$REL"/SerpentsOath-Launcher*.zip; do node "$LAUNCHER/tools/release.mjs" launcher-key --zip "$z" --pub "$PUB"; done
+else
+  # no release key here: sign a COPY with a throwaway key and verify every asset, exactly as the workflow will
+  mkdir -p "$TMP/check"; cp "$REL"/content-*.gz "$REL/game-manifest.json" "$TMP/check/"
+  node "$LAUNCHER/tools/release.mjs" keygen --out "$TMP/k" >/dev/null
+  node "$LAUNCHER/tools/release.mjs" finalize --dir "$TMP/check" --key "$TMP/k/private.pem" >/dev/null
+  node "$LAUNCHER/tools/release.mjs" verify --dir "$TMP/check" --pub "$TMP/k/public.pem"
+  echo "!! game-manifest.json is UNSIGNED: sign it (workflow, or SIGN_KEY=...) before publishing"
+fi
 echo
 echo "Release files for $TAG in $REL:"; ls -l "$REL"
