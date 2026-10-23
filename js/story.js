@@ -1072,7 +1072,7 @@ export class Story {
     const chores = yardChores(S, g, rain, { net, olive, gy, F });
     this.setGoal(ST.home, L('הבית', 'Home'), L('פרולוג', 'Prologue'));
     // the story opens high over Elaia, and comes down to their yard
-    const city = g.poiTowns?.find((q) => q.id === 'elaia'), dv = off(R.door, F, 2), atWork = { x: (atR.x + atV.x) / 2, z: (atR.z + atV.z) / 2 };
+    const city = g.poiTowns?.find((q) => q.id === 'elaia'), dv = off(R.door, F, 2);
     if (city) {
       const yw = g.cam.yaw ?? Math.PI / 4; // (round 33: from the play camera's side, as every shot of the yard after it)
       g.cam.mode = 'manual'; g.cam.pos.set(city.cx + Math.sin(yw) * 100, gy + 85, city.cz + Math.cos(yw) * 100); g.cam.look.set(city.cx, gy, city.cz);

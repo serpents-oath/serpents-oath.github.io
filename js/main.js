@@ -1161,7 +1161,7 @@ function seaNear(p) {
 // camEase carries the drawn camera after it on one soft spring (no snap, no cut; the same spring at any frame rate), in,
 // across and back out to the follow camera at the end. A shopkeeper's talk (Roy: "merchants of all kinds don't need the
 // dialogue view") stays in the follow camera.
-const dcA = new THREE.Vector3(), dcB = new THREE.Vector3(), dcP = new THREE.Vector3(), dcL = new THREE.Vector3(), dcS = new THREE.Vector3(), dcM = new THREE.Vector3();
+const dcA = new THREE.Vector3(), dcB = new THREE.Vector3(), dcP = new THREE.Vector3(), dcL = new THREE.Vector3(), dcS = new THREE.Vector3(), dcM = new THREE.Vector3(), dcU = new THREE.Vector3(), dcV = new THREE.Vector3();
 const DC = { on: false, other: null, mid: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 8, hgt: 4.6, lastLine: -9, endT: -9, spk: null, grp: [] };
 g.dlgCam = DC; // (for tests)
 const TRADE_ROLES = new Set(['merchant', 'trader', 'weaponsmith', 'armourer', 'alchemist', 'priest', 'smith']);
@@ -1194,20 +1194,24 @@ function frameTalk(p, other) { // where the camera stands for this conversation 
   const lim = .61, aT = aP + Math.max(-lim, Math.min(lim, wrapA(a0 - aP)));
   const back = 7 + d * .55, hgt = 4.6 + d * .2, dist = Math.hypot(back, hgt - .95), e0 = Math.atan2(hgt - .95, back);
   // clear of anything solid between them and the camera (a roof, an awning, a wall): the nearest turn that sees both, then
-  // the same from higher up (looking down over it), then in closer; a talk with nowhere to film it from stays in the play view
+  // the same from higher up (looking down over it), then further round, then in closer; never from under a roof (Corinth's
+  // temple keeper stands under the colonnade: the only clear line in front was from inside its eaves, so the camera sat in
+  // the roof tiles, while her open side was clear all the way); a talk with nowhere to film it from stays in the play view
   DC.grp.length = 0; DC.grp.push(p.rig, other);
   const ms = solidsNear(dcM.set(mx, my + 1, mz), dist + 3);
   const at = (a, e, k = 1) => dcP.set(mx + Math.sin(a) * Math.cos(e) * dist * k, my + .95 + Math.sin(e) * dist * k, mz + Math.cos(a) * Math.cos(e) * dist * k);
   let best = null, bt = -1;
-  const tries = [[e0, [0, .3, -.3, .6, -.6, .9, -.9]], [.72, [0, .3, -.3, .6, -.6]], [.98, [0, .4, -.4, .8, -.8]], [1.2, [0, .6, -.6]]];
+  const tries = [[e0, [0, .3, -.3, .6, -.6, .9, -.9]], [.72, [0, .3, -.3, .6, -.6]], [e0, [1.2, -1.2, 1.5, -1.5]], [.72, [.9, -.9, 1.2, -1.2]], [.98, [0, .4, -.4, .8, -.8]], [1.2, [0, .6, -.6]]];
+  const roofed = (q) => { dcU.copy(q); dcU.y += 5; if (segHit(q, dcU, ms)) return true; dcV.set(mx - q.x, 0, mz - q.z).setLength(.8).add(q); dcU.copy(dcV); dcU.y += 5; return segHit(dcV, dcU, ms); };
   search: for (const [e, das] of tries) for (const da of das) {
-    const t = seeFrom(DC.grp, at(aT + da, e), ms);
+    if (roofed(at(aT + da, e))) continue;
+    const t = seeFrom(DC.grp, dcP, ms);
     if (t === Infinity) { best = [aT + da, e, 1]; bt = Infinity; break search; }
     if (t > bt + .3) { bt = t; best = [aT + da, e, 1]; }
   }
   if (bt !== Infinity && best) { // in closer along the best line, as long as something is still in the way, down to ~4 m
     best[2] = 0;
-    for (let k = Math.min(.9, (bt - .3) / dist); k >= .45; k -= .08) if (seeFrom(DC.grp, at(best[0], best[1], k), ms) === Infinity) { best[2] = k; break; }
+    for (let k = Math.min(.9, (bt - .3) / dist); k >= .45; k -= .08) if (!roofed(at(best[0], best[1], k)) && seeFrom(DC.grp, dcP, ms) === Infinity) { best[2] = k; break; }
   }
   DC.mid.set(mx, my, mz); DC.d = d;
   if (!best || !best[2]) { DC.none = true; return false; }
@@ -1294,12 +1298,51 @@ function camEase(dt, pos, look, dcOn) {
   if (cut) { CE.has = true; CE.p.copy(pos); CE.l.copy(look); CE.pv.set(0, 0, 0); CE.lv.set(0, 0, 0); CE.rp.copy(pos); CE.rl.copy(look); return; }
   // (a talk shot's change of place or aim is a step, not a speed to match: fed as one, a jump of 20 m in a frame would fling the
   // camera off at hundreds of metres a second, which is the jump Roy saw as a talk started; anything moving under 20 m/s is still followed)
-  if (talkSoft) { if (pos.distanceTo(CE.rp) > 20 * dt) CE.rp.copy(pos); if (look.distanceTo(CE.rl) > 20 * dt) CE.rl.copy(look); }
-  ceStep(CE.p, CE.pv, CE.rp, pos, dt, CE.w); ceStep(CE.l, CE.lv, CE.rl, look, dt, CE.w);
-  CE.rp.copy(pos); CE.rl.copy(look);
+  const aim = talkSoft ? camRoute(pos) : pos; // (around a roof or wall between where the camera is and where it is going)
+  if (talkSoft) { if (aim.distanceTo(CE.rp) > 20 * dt) CE.rp.copy(aim); if (look.distanceTo(CE.rl) > 20 * dt) CE.rl.copy(look); }
+  ceStep(CE.p, CE.pv, CE.rp, aim, dt, CE.w); ceStep(CE.l, CE.lv, CE.rl, look, dt, CE.w);
+  CE.rp.copy(aim); CE.rl.copy(look);
   pos.copy(CE.p); look.copy(CE.l);
 }
 g.camEase = CE; // (for tests)
+// round 33 (CAMERA): a talk shot and the play camera can stand on either side of a roof (Corinth's temple keeper waits under
+// the colonnade; the play camera looks down on her over it): the straight glide between them went through the tiles. When
+// the straight line is blocked the glide goes by a corner instead, along then down, or up then along, whichever has both
+// legs clear, and heads straight for the shot as soon as the way is open (one spring throughout, so the turn is soft)
+const RT = { wp: new THREE.Vector3(), on: false, t: -9, to: new THREE.Vector3(), ms: null, msT: -9, msC: new THREE.Vector3() };
+const rtD = new THREE.Vector3(), rtA = new THREE.Vector3(), rtB = new THREE.Vector3(), rtM = new THREE.Vector3();
+function segHit(a, b, ms) { // something solid on the straight line from a to b (looked for from both ends: faces are one-sided)
+  rtD.subVectors(b, a); const l = rtD.length(); if (l < .3) return false; rtD.divideScalar(l);
+  for (let i = 1; i < 16; i++) { const k = l * i / 16; if (g.world.ground(a.x + rtD.x * k, a.z + rtD.z * k) > a.y + rtD.y * k - .3) return true; }
+  for (let s = 0; s < 2; s++) {
+    if (s) rtD.negate(); tfRC.set(s ? b : a, rtD); tfRC.near = 0; tfRC.far = l;
+    for (const h of tfRC.intersectObjects(ms, false)) {
+      const o = h.object;
+      if (o.isInstancedMesh) o.getMatrixAt(h.instanceId, tfIM); else tfIM.identity();
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      if (tfIM.premultiply(o.matrixWorld).getMaxScaleOnAxis() * o.geometry.boundingSphere.radius < .5) continue;
+      return true;
+    }
+  }
+  return false;
+}
+function camRoute(to) {
+  const p = CE.p;
+  if (!CE.has) return to;
+  if (g.time - RT.t < .1 && RT.to.distanceTo(to) < 1.5) return RT.on ? RT.wp : to; // (looked at ten times a second)
+  RT.t = g.time; RT.to.copy(to);
+  rtM.addVectors(p, to).multiplyScalar(.5); const r = p.distanceTo(to) / 2 + 4;
+  if (!RT.ms || g.time - RT.msT > 1 || RT.msC.distanceTo(rtM) > 3) { RT.ms = solidsNear(rtM, r + 3); RT.msT = g.time; RT.msC.copy(rtM); }
+  const ms = RT.ms;
+  if (!segHit(p, to, ms)) { RT.on = false; return to; }
+  if (RT.on && !segHit(p, RT.wp, ms) && !segHit(RT.wp, to, ms)) return RT.wp; // (still on its way to the corner)
+  const hi = Math.max(p.y, to.y);
+  rtA.set(to.x, hi, to.z); rtB.set(p.x, hi, p.z); // along at the higher height, then down; or up first, then along
+  for (const w of [rtA, rtB]) if (!segHit(p, w, ms) && !segHit(w, to, ms)) { RT.wp.copy(w); RT.on = true; return RT.wp; }
+  RT.on = false; return to; // (no corner clear either: straight, as before)
+}
+// (for tests: the camera went through something solid between two places)
+g.camPathHit = (a, b) => { rtM.addVectors(a, b).multiplyScalar(.5); return segHit(a, b, solidsNear(rtM, a.distanceTo(b) / 2 + 3)); };
 
 // ---------------- the near plane: round 22 (Roy), the camera saw inside their faces ----------------
 // The 4 m near plane (kept far for the depth the outlines read) sliced the head of anyone the camera came closer to than
