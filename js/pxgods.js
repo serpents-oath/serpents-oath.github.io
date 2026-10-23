@@ -6,7 +6,7 @@
 // (the dark edge is painted in) and fx (never flashed white). seal(r) merges the parts per joint and material with their
 // UVs and lists them in r.pxParts, so bake() leaves them alone.
 import * as THREE from './three.module.min.js';
-import { mat, box, tcyl, ball, cone, pivot } from './models.js';
+import { mat, box, tcyl, ball, cone, pivot, refineRig } from './models.js';
 import { toonRamp } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud, rivet, paScallops, paFur, paGrit, paLeather, pxEye, paTile, skin as tileSkin } from './pxart.js';
 export { PXART };
@@ -81,6 +81,7 @@ let qGeo = null;
 export const quad = (p, w, h, mt, x = 0, y = 0, z = 0) => { const q = new THREE.Mesh(qGeo ||= new THREE.PlaneGeometry(1, 1), mt); q.scale.set(w, h, 1); q.position.set(x, y, z); q.castShadow = false; q.userData.fx = true; p.add(q); return own(q); };
 const NS = { noShadow: true };
 export function seal(r) { // merge my static parts per joint + material (with UVs); r.pxParts lists everything (bake keeps its hands off)
+  refineRig(r); // round 33: rounder parts before they are merged (models.js)
   const groups = new Map(), live = new Set(LIVE), under = (m) => { for (let o = m; o; o = o.parent) if (o === r.root) return true; return false; }, keep = LIVE.filter(under);
   for (const m of OWN) {
     if (live.has(m) || !under(m)) continue; // (parts of a rig that never sealed, e.g. another maker's wings: bake() takes those)

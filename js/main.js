@@ -45,6 +45,7 @@ import { Spawner } from './spawner.js';
 import { storyFight, Calm } from './flow.js';
 import { registerFences } from './fences.js';
 import { WorldMap } from './maps.js';
+import { Waypoint } from './waypoint.js'; // round 33: V's own map mark
 import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
 import { EQUIP_TEXT } from './catalog.js';
@@ -591,6 +592,25 @@ function showHowTo() {
   });
 }
 
+const HOW_HINT = {
+  desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
+  touch: L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
+};
+
+// ---------------- language, switched mid-game (round 33, Roy) ----------------
+// i18n.js LANG is a live binding and every t() reads it when it draws, so a switch is just setLang plus redrawing what is on
+// screen now: setLang turns the page's lang/dir (RTL/LTR follows in style.css), ui.js relabels its HUD on that change, and here
+// the touch buttons, the HUD's skills and stats and the open pause menu are drawn again. A line already on screen (a toast, a
+// dialogue line being read) stays as it was; the next one comes in the new language.
+const LANG_LABEL = L('שפה: עברית · English', 'Language: English · עברית');
+function switchLang(l) {
+  if (l === LANG) return;
+  setLang(l); save({ lang: l });
+  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
+  touchUI?.setLabels?.(TX.touchLabels());
+  ui.relabel?.(); syncHud(true);
+}
+
 // ---------------- script API (the story and quests use this) ----------------
 const S = {
   wait: (sec) => new Promise((res) => g.waiters.push({ t: sec, res })),
@@ -602,7 +622,9 @@ const S = {
   card: (a, b) => ui.card(a, b),
   objective: (txt) => ui.objective(txt),
   toast: (html, ms) => ui.toast(t(html), ms),
-  howTo: async () => { if (g.howShown) return; g.howShown = true; await showHowTo(); },
+  // round 33 (Roy): How to play no longer opens by itself after the first talk; it waits in the pause menu, and a first-time
+  // explanation (ui.tip, once ever) says where
+  howTo: async () => { if (g.howShown) return; g.howShown = true; save({ howSeen: true }); ui.tip('howto', input.touch ? HOW_HINT.touch : HOW_HINT.desk()); },
   near: (pos, r = 2.5) => g.player && Math.hypot(g.player.pos.x - pos.x, g.player.pos.z - pos.z) < r,
   reach: async (pos, r = 2.5) => { g.markTarget = pos; await S.until(() => S.near(pos, r) && !g.player.dead); g.markTarget = null; g.flags.guide ||= 1; },
   goTo: async (pos, cond) => { g.markTarget = pos; await S.until(cond); g.markTarget = null; g.flags.guide ||= 1; },
@@ -839,6 +861,27 @@ function worldMove() {
 }
 g.worldMove = worldMove;
 
+// round 33 (Roy: "I got stuck... if she presses every key and can't move, put her a bit aside where she can"):
+// while she pushes three or more different ways for 1.5 s and stays within 40 cm, she is set down on the nearest open spot.
+// One way only (walking into a wall) never counts, so a wall is never a door.
+const stuck = { x: 0, z: 0, t: 0, dirs: 0, idle: 0 };
+function unstick(dt, ctl) {
+  const p = g.player, mv = ctl?.move;
+  const pushing = mv && Math.hypot(mv.x, mv.y) > .5 && !p.busy() && !p.drag;
+  stuck.idle = pushing ? 0 : stuck.idle + dt; // a short let-go between keys keeps counting
+  if (stuck.idle > 1 || Math.hypot(p.pos.x - stuck.x, p.pos.z - stuck.z) > .4) { stuck.x = p.pos.x; stuck.z = p.pos.z; stuck.t = 0; stuck.dirs = 0; return; }
+  if (!pushing) return;
+  stuck.t += dt; stuck.dirs |= 1 << (Math.round(Math.atan2(mv.x, mv.y) / (Math.PI / 4)) & 7);
+  let n = 0; for (let b = stuck.dirs; b; b &= b - 1) n++;
+  if (stuck.t < 1.5 || n < 3) return;
+  const W = g.world, q = g.dropSpot?.(p.pos.x + mv.x * .8, p.pos.z + mv.y * .8, .9);
+  if (q && Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > .2) {
+    p.pos.x = q.x; p.pos.z = q.z; p.snapGround?.();
+    g.fx.spawn(new THREE.Vector3(q.x, W.ground(q.x, q.z) + .4, q.z), 12, { colors: ['#e8dcc0', '#ffffff'], speed: 2.5, life: .45, gravity: 2, size: .14, spread: .5 });
+  }
+  stuck.x = p.pos.x; stuck.z = p.pos.z; stuck.t = 0; stuck.dirs = 0;
+}
+
 function usePotion(kind) {
   const H = g.hero, p = g.player, id = kind === 'hp' ? 'potion_hp' : 'potion_mp';
   if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
@@ -918,7 +961,7 @@ function loop() {
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
-    else p.update(dt, ctl);
+    else { p.update(dt, ctl); unstick(dt, ctl); }
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
   for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
@@ -1011,6 +1054,7 @@ function loop() {
   cheatTick(g);
   R.post.uniforms.sat.value = LOOK.sat - g.world.sky.night * .22;
   updateMarkers(dt);
+  g.waypoint?.update(dt);
   ambience(dt);
 
   // periodic: discovery, HUD, minimap, autosave
@@ -1612,6 +1656,7 @@ function togglePause() {
   const o = ui.overlay('pause', `<h2>${t(UI.paused)}</h2>
     <button class="slab" data-a="resume">${t(UI.resume)}</button>
     <button class="slab ghost" data-a="how">${t(UI.howTitle)}</button>
+    <button class="slab ghost" data-a="lang">${t(LANG_LABEL)}</button>
     ${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}
     <button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
     <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button>
@@ -1620,7 +1665,7 @@ function togglePause() {
     <button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>
     <p class="help">${help}</p><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`);
   o.querySelector('[data-a=resume]').onclick = closePause;
-  o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); g.paused = false; };
+  o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(); o2focus('how'); }; // back to the menu it came from
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
@@ -1630,6 +1675,8 @@ function togglePause() {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
+  // round 33 (Roy): the language, switched at once; the menu is drawn again in it, the language button keeping the focus
+  o.querySelector('[data-a=lang]').onclick = () => { audio.sfxPlay('ui'); switchLang(LANG === 'he' ? 'en' : 'he'); ui.closeOverlay('pause'); togglePause(); o2focus('lang'); };
   o.querySelector('[data-a=quit]').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
   o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
   o.querySelector('button').focus();
@@ -1639,6 +1686,7 @@ function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
 }
+const o2focus = (a) => document.querySelector(`#pause [data-a=${a}]`)?.focus();
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); }
 ui.pauseBtn.onclick = () => togglePause();
 
@@ -1830,6 +1878,7 @@ async function startGame(sv) {
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
   markTreasure();
   g.map = new WorldMap(g, sv.fog);
+  g.waypoint = new Waypoint(g); // round 33: right-click on the map plants V's own mark (saved in g.flags.waypoint)
   ld.set(.25, TX.ldWorld); await frame();
   // the heroine
   const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : g.story.startPos();
