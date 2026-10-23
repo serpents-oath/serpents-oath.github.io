@@ -28,6 +28,7 @@ import { Projectiles } from './projectiles.js';
 import { Weather } from './weather.js';
 import { Shops } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
+import { GoalMark, HeadMarks, TalkDots, setMarkStyle, markStyle, MARKCAM } from './marks.js';
 import { Fusion } from './fusion.js';
 import { registerSites, Story } from './story.js';
 import { registerPOIs } from './poi.js';
@@ -78,6 +79,7 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 window.__g = g; g.R = R; // (tests read the rendered camera)
+g.setMarkStyle = setMarkStyle; g.markStyle = markStyle; // round 33: ?marks=1|2|3 (marks.js), switchable live for the comparison shots
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -481,37 +483,14 @@ function cameraInput(dt) {
 }
 
 // ---------------- objective markers ----------------
+// round 33 (Roy): marks.js draws them, in the look ?marks=1|2|3 picks. The goal ("go here") is the big gold '!' standing on
+// its glowing plate; a story person or quest to talk to wears a small bobbing '!' (or '?') over the head; anyone else she
+// can talk to keeps the small diamond, now in the same gold, holding still
 let markers = null;
-const MARK_COL = { quest: '#ffd24a', priest: '#8ad0ff', weaponsmith: '#ff6a3a', armourer: '#9ae06a', trader: '#d08aff', alchemist: '#4adcb4' };
-const ROLE_MARK = { villager: 1, elder: 1, smith: 1, fisher: 1, shepherd: 1, merchant: 1 };
-function buildMarkers() {
-  // the goal: a soft glow on the ground with a slow ripple, and a small arrow at head height bobbing over it
-  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-  const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,226,140,.95)'); gr.addColorStop(.45, 'rgba(255,200,80,.45)'); gr.addColorStop(1, 'rgba(255,190,60,0)');
-  cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
-  const glowTex = new THREE.CanvasTexture(cv);
-  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), glowMat); glow.rotation.x = -Math.PI / 2; glow.position.y = .07;
-  const ringMat = new THREE.MeshBasicMaterial({ color: '#ffd77a', transparent: true, opacity: .55, depthWrite: false, fog: false });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(.9, 1.02, 40), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = .08;
-  // a chunky down-pointing arrow: a flat triangle head on a short shaft, lit from inside so it reads at night
-  const arrowMat = mat('#ffc23a', { emissive: '#8a5a00' });
-  const gold = new THREE.Group(), head = new THREE.Mesh(new THREE.ConeGeometry(.3, .42, 4), arrowMat);
-  head.rotation.x = Math.PI; head.position.y = -.2; const shaft = new THREE.Mesh(new THREE.BoxGeometry(.14, .34, .14), arrowMat); shaft.position.y = .17;
-  gold.add(head, shaft); gold.position.y = 2.6;
-  const grp = new THREE.Group(); grp.add(gold, glow, ring); grp.visible = false; g.scene.add(grp);
-  // the little marks over people and things she can talk to or use
-  const small = [];
-  for (let i = 0; i < 14; i++) {
-    const s = new THREE.Group(), m = mat('#7ff0e2', { basic: true, fog: false });
-    const h = new THREE.Mesh(new THREE.ConeGeometry(.13, .2, 4), m); h.rotation.x = Math.PI; const b = new THREE.Mesh(new THREE.BoxGeometry(.07, .14, .07), m); b.position.y = .15;
-    s.add(h, b); s.material = m; s.visible = false; g.scene.add(s); small.push(s);
-  }
-  markers = { grp, gold, glow, glowMat, ring, ringMat, small };
-}
+function buildMarkers() { g.markers = markers = { goal: new GoalMark(), heads: new HeadMarks(8), dots: new TalkDots(14) }; }
 // a side quest V chose to follow takes the arrow; otherwise the story keeps it
 function objectiveTarget() { return g.markTarget || null; } // round 22: quests have their own yellow arrow (quests.js)
+const whoV = new THREE.Vector3();
 function updateMarkers(dt) {
   if (!markers) return;
   const p = g.player;
@@ -519,33 +498,35 @@ function updateMarkers(dt) {
   const tgt = show ? objectiveTarget() : null;
   const dist = tgt ? Math.hypot(tgt.x - p.pos.x, tgt.z - p.pos.z) : 0;
   const near = tgt && dist < 2.2;
-  markers.grp.visible = !!tgt && !near && dist < 90;
-  if (tgt) {
-    markers.grp.position.set(tgt.x, g.world.ground(tgt.x, tgt.z), tgt.z);
-    markers.gold.position.y = 2.7 + Math.abs(Math.sin(g.time * 2.6)) * .35;
-    markers.gold.rotation.y += dt * 1.4;
-    markers.glowMat.opacity = .55 + Math.sin(g.time * 2.2) * .15;
-    const k = (g.time * .6) % 1; markers.ring.scale.setScalar(.35 + k * .9); markers.ringMat.opacity = .5 * (1 - k);
+  const yaw = g.cam.yawCur, T0 = g.time; MARKCAM.tilt = -g.cam.pitch * .45;
+  // g.markWho (story.js): the goal is a person to go and talk to, so the '!' rides over the head instead of the ground mark
+  const who = show && tgt && g.markWho ? g.markWho() : null;
+  const goalOn = !!tgt && !near && dist < 90 && !who;
+  markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw);
+  markers.heads.begin(); markers.dots.begin();
+  if (who) { who.getWorldPosition(whoV); if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, whoV.y + 2.35, whoV.z, T0, yaw); }
+  const story = (it) => it.kind === 'story' || it.kind === 'quest';
+  const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
+  for (const it of close) {
+    if (tgt === it.pos && goalOn) continue;
+    const y = (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5);
+    if (story(it)) markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x);
+    else markers.dots.put(g.scene, it.pos.x, y, it.pos.z);
   }
-  const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < 26 && it.kind !== 'quiet') : [];
-  // everyone she can talk to wears a mark: gold with a quest, the town trades in their own colours, the rest pale
+  // everyone else she can talk to wears the still gold diamond (the town trades wear their own badge, poi.js)
   if (show) {
     const folk = [];
     for (const v of g.villagers.values()) {
       if (v.hidden || !v.rig.root.visible) continue;
-      if (v.questSign) continue; // round 22: quests.js draws the "?" / "!" sign over this one
+      if (v.questSign && v.questSign !== 'wait') continue; // round 22: quests.js draws the "?" / "!" sign over this one
+      if (v.badge) continue;
       const d = Math.hypot(v.pos.x - p.pos.x, v.pos.z - p.pos.z);
-      if (v.badge && !v.questMark) continue; // the town trades wear their own badge (poi.js)
-      if (d < (v.questMark || SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([v.questMark ? 0 : SHOP_ROLES.has(v.role) ? 1 : 2, d, v]);
+      if (d < (SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([SHOP_ROLES.has(v.role) ? 0 : 1, d, v]);
     }
     folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [, , v] of folk) { if (close.length >= markers.small.length) break; close.push({ pos: v.pos, h: 2.55 * (v.rig.s?.scale || 1), kind: v.questMark ? 'quest' : v.role }); }
+    for (const [, , v] of folk) markers.dots.put(g.scene, v.pos.x, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1), v.pos.z, .8);
   }
-  markers.small.forEach((s, i) => {
-    const it = close[i];
-    s.visible = !!it && !(tgt === it?.pos && !near);
-    if (it) { s.position.set(it.pos.x, (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5) + Math.sin(g.time * 4 + i) * .1, it.pos.z); s.rotation.y += dt * 2.5; s.material.color.set(MARK_COL[it.kind] || (it.kind in ROLE_MARK ? '#f2ede2' : '#7ff0e2')); s.scale.setScalar(it.kind in ROLE_MARK ? .8 : 1); }
-  });
+  markers.heads.end(); markers.dots.end();
   // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
   // by V one last time and flies into the minimap (guide 2), whose gold star leads from then on
   if (near && tgt && !g.flags.guide) g.flags.guide = 1;

@@ -2071,7 +2071,9 @@ export class Story {
     await this.beat('c2_charon', async () => {
       this.setGoal(ST.bank, AP.name, 2, L('כארון, המשיט של המתים', 'Charon, ferryman of the dead'));
       S.objective(L('רדי אל גדת נהר האכרון', 'Head down to the bank of the Acheron'));
+      g.markWho = () => ST.refs.charon?.root || null; // round 33 (Roy): a person to talk to: the '!' over Charon, not the ground mark
       await S.reach(ST.bank, 5);
+      g.markWho = null;
       await S.until(() => ST.refs.charon);
       this.wake('acheron');
       S.objective(null);

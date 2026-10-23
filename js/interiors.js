@@ -986,7 +986,8 @@ function buildTemple(g, I, def) {
       const nm = NAMES[npc.key]?.n;
       its.push(g.addInteract({
         pos: { x: PP.x, z: PP.z }, r: 2.8, h: 2.4, label: nm ? TX.talk(nm) : fem ? L('לדבר עם הכוהנת', 'Talk to the priestess') : L('לדבר עם הכוהן', 'Talk to the priest'),
-        get kind() { return npc.questMark ? 'quest' : 'priest'; }, // the mark over the head: the priest's blue, or gold with a quest
+        get kind() { return npc.questMark ? 'quest' : 'priest'; }, // the mark over the head: the gold talk diamond, or her quest's '?' / '!'
+        get sign() { return npc.questSign === '?' ? '?' : '!'; }, // round 33 (marks.js)
         cond: () => g.world.realm === realm && !npc.talking,
         // a quest of hers first (quests.js hooks the town's priest), else the shop
         onUse: () => { audio.sfxPlay('ui'); if (npc.onTalk) npc.onTalk(npc); else g.shops?.open(npc); },

@@ -9,8 +9,7 @@ import { actionKey } from './keys.js';
 import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem } from './drops.js';
-import { questSignArt } from './ui.js';
-import { mat } from './models.js';
+import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 
 const TAU = Math.PI * 2;
@@ -1115,7 +1114,7 @@ export class Quests {
     this.hunters = []; this.huntT = 3; this.acc = 0; this.markAcc = 0; this.busy = false;
     this.ext = {}; // quest id -> (step) => where an `ext` step is done (registered by the module that runs it)
     this.lockShown = new Set(); // shopkeepers show a quest above V's level once a visit, then open the shop
-    this.signs = []; this.arrow = null; // the ? and ! over the folk, and the followed quest's yellow mark (built lazily)
+    this.heads = null; this.goal = null; // the ? and ! over the folk, and the followed quest's "go here" mark (marks.js, built lazily)
     g.onVillager = (npc, on) => { if (on) this.hookNpc(npc); };
     for (const npc of g.villagers?.values?.() || []) this.hookNpc(npc);
     for (const id of Object.keys(this.act)) this.enterStep(BY[id], true);
@@ -1162,19 +1161,21 @@ export class Quests {
     npc.onTalk = () => this.talk(npc);
     this.markNpc(npc);
   }
-  // round 22 (Roy): what floats over a quest-giver's head (and marks her on the map): '!' while a quest of hers is under
-  // way (or she waits for a delivery), '?' when she has one V can take, a grey '?' with the level when the next one is
-  // still above V. questMark stays "something to do here now" (it hides the trade badge, poi.js).
+  // round 33 (Roy): what floats over a quest-giver's head (and marks her on the map): '?' when she has a quest V can take,
+  // '!' when V has something to hand in or a delivery to make here, nothing while a quest of hers is under way and not
+  // ready (questSign 'wait': the tracker carries it), a dim '?' with the level when the next one is still above V.
+  // questMark stays "something to do here now" (it hides the trade badge, poi.js).
   markNpc(npc) {
     let m = false, sign = null, lock = 0;
     for (const q of Q) {
       const s = this.step(q), mine = this.isWho(npc, q.giver);
       if (s && s.k === 'return' && mine) { m = true; sign = '!'; }
       else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; sign = '!'; }
-      else if (s && mine) sign = '!';
+      else if (s && mine) { if (!sign) sign = 'wait'; }
       else if (this.available(q) && mine) { m = true; if (sign !== '!') sign = '?'; }
       else if (mine && this.soon(q) && (!lock || q.lvl < lock)) lock = q.lvl;
     }
+    if (sign === 'wait' && lock) sign = null;
     npc.questMark = m; npc.questSign = sign || (lock ? 'lock' : null); npc.questLvl = lock || 0;
   }
   refreshMarks() { for (const npc of this.g.villagers?.values?.() || []) if (npc.questHooked) this.markNpc(npc); this.g.ui?.setTracker?.(this.trackerRows()); }
@@ -1396,65 +1397,39 @@ export class Quests {
     const s = this.step(q);
     if (s?.k === 'collect' && this.g.hero.count(s.item) >= s.n) this.advance(q);
   }
-  // ------------------------------------------------------------ the marks in the world (round 22, Roy)
-  // a yellow '?' / '!' / grey '?'+level over each quest-giver near V (sprites from ui.js questSignArt), and a yellow '!'
-  // standing on the followed quest's next spot: the quest's own arrow, beside the story's gold one, never instead of it
-  signTex(kind, lvl) {
-    const k = kind + ':' + lvl, T0 = (this.texs ||= new Map());
-    if (!T0.has(k)) { const tx = new THREE.CanvasTexture(questSignArt(kind, lvl)); tx.magFilter = tx.minFilter = THREE.NearestFilter; tx.generateMipmaps = false; tx.colorSpace = THREE.SRGBColorSpace; T0.set(k, tx); }
-    return T0.get(k);
-  }
+  // ------------------------------------------------------------ the marks in the world (round 33, Roy; marks.js)
+  // a gold '?' / '!' or a dim '?'+level bobbing over each quest-giver near V, and the followed quest's next spot under the
+  // big gold "go here" mark: the quest's own, beside the story's, never instead of it. A followed quest that leads to a
+  // person (a delivery, the way back) shows no ground mark: her '!' marks her, from further off.
   drawSigns(dt) {
     const g = this.g, p = g.player; if (!g.scene || !p) return;
     const show = !g.cutscene && g.state === 'play' && !p.dead && !g.world?.realm;
+    const tg = show ? this.markTarget() : null, dd = tg ? Math.hypot(tg.x - p.pos.x, tg.z - p.pos.z) : 0;
+    let tgWho = null;
     const near = [];
     if (show) for (const v of g.villagers?.values?.() || []) {
-      if (v.tutSign || !v.questSign || v.hidden || !v.rig?.root?.visible) continue;
-      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < 56) near.push([d, v, v.questSign, v.pos]);
+      if (v.pos === tg) tgWho = v;
+      if (v.tutSign || !v.questSign || v.questSign === 'wait' || v.hidden || !v.rig?.root?.visible) continue;
+      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (v.pos === tg ? 120 : 56)) near.push([d, v, v.questSign, v.pos]);
     }
-    // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a yellow '?' from further
-    // off, over the temple door when the priest keeps shop inside; only those, never every seller on the map
+    // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a '!' from further off
+    // (a story errand: round 33), over the temple door when the priest keeps shop inside; only those, never every seller
     if (show) for (const v of tutSellers(g)) {
       const at = tutSpot(v); if (!v.inside && (v.hidden || v.rig?.root?.visible === false)) continue;
-      const d = Math.abs(at.x - p.pos.x) + Math.abs(at.z - p.pos.z); if (d < 90) near.push([d - 1000, v, '?', at]); // first in line for a sprite
+      const d = Math.abs(at.x - p.pos.x) + Math.abs(at.z - p.pos.z); if (d < 90) near.push([d - 1000, v, '!', at]); // first in line
     }
     near.sort((a, b) => a[0] - b[0]);
-    const t0 = g.time || 0;
-    for (let i = 0; i < Math.max(near.length, this.signs.length); i++) {
-      let sp = this.signs[i];
-      if (!sp && i < 10) { sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); sp.renderOrder = 5; g.scene.add(sp); this.signs.push(sp); }
-      if (!sp) continue;
-      const v = near[i]?.[1];
-      if (!v || sp.parent !== g.scene) { sp.visible = false; if (v && sp.parent !== g.scene) g.scene.add(sp); continue; }
-      const kind = near[i][2], at = near[i][3], lvl = kind === 'lock' ? v.questLvl : 0, tex = this.signTex(kind, lvl);
-      if (sp.material.map !== tex) { sp.material.map = tex; sp.material.needsUpdate = true; }
-      const im = tex.image, k = .058; // metres a pixel: the '?' stands ~0.8 m tall over her head
-      sp.scale.set(im.width * k, im.height * k, 1);
-      // above the head, and above a trade's round badge when she wears one (the grey mark doesn't hide the badge); a
+    const t0 = g.time || 0, yaw = g.cam?.yawCur ?? Math.PI / 4, H = (this.heads ||= new HeadMarks(10));
+    H.begin();
+    for (const [, v, kind, at] of near) {
+      // above the head, and above a trade's round badge when she wears one (the dim mark doesn't hide the badge); a
       // priest inside her temple: over the badge that floats at the door
-      const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) + .55;
-      const y = head + (v.badge?.visible ? .4 : 0);
-      sp.position.set(at.x, y + im.height * k / 2 + (kind === 'lock' ? 0 : Math.abs(Math.sin(t0 * 2.4 + i)) * .14), at.z);
-      sp.material.opacity = kind === 'lock' ? .85 : 1; sp.visible = true;
+      const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
+      H.put(g.scene, kind, at.x, head + (v.badge?.visible ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7);
     }
-    // the followed quest's mark
-    const tg = show ? this.markTarget() : null, dd = tg ? Math.hypot(tg.x - p.pos.x, tg.z - p.pos.z) : 0;
-    if (!this.arrow && tg) {
-      const m = mat('#ffe14a', { basic: true, fog: false }), A = new THREE.Group(), bang = new THREE.Group();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(.26, .62, .26), m); bar.position.y = .5;
-      const dot = new THREE.Mesh(new THREE.BoxGeometry(.26, .24, .26), m); dot.position.y = 0;
-      bang.add(bar, dot); bang.position.y = 2.6;
-      const rm = new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: .5, depthWrite: false, fog: false });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(.85, 1, 36), rm); ring.rotation.x = -Math.PI / 2; ring.position.y = .09;
-      A.add(bang, ring); g.scene.add(A); this.arrow = { A, bang, ring, rm };
-    }
-    const a = this.arrow; if (!a) return;
-    if (a.A.parent !== g.scene) g.scene.add(a.A);
-    a.A.visible = !!tg && dd > 2.4 && dd < 90;
-    if (!a.A.visible) return;
-    a.A.position.set(tg.x, g.world.ground(tg.x, tg.z), tg.z);
-    a.bang.position.y = 2.5 + Math.abs(Math.sin(t0 * 2.6)) * .3; a.bang.rotation.y += dt * 1.6;
-    const ph = (t0 * .6) % 1; a.ring.scale.setScalar(.35 + ph * .9); a.rm.opacity = .5 * (1 - ph);
+    H.end();
+    const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;
+    goal.update(g.scene, on ? tg : null, on ? g.world.ground(tg.x, tg.z) : 0, t0, dt, yaw);
   }
   update(dt) {
     const g = this.g, p = g.player?.pos;
@@ -1620,7 +1595,7 @@ export class Quests {
       const n = this.npcFor(q.giver), far = !me || Math.hypot(me.x - pl.x, me.z - pl.z) > 300;
       const at = n && !n.hidden && n.pos ? n.pos : far ? pl : null, key = n && !n.hidden ? n.key || q.giver.place + ':' + q.id : q.giver.place;
       if (!at || seen.has(key) || (!n && seen.has(q.giver.place))) continue;
-      if (n && n.questSign === '!') continue; // her own open quest marks her already
+      if (n && (n.questSign === '!' || n.questSign === 'wait')) continue; // her own open quest marks her already
       seen.add(key); seen.add(q.giver.place);
       out.push({ id: 'qa_' + key, kind: lock ? 'qlock' : 'qoffer', lvl: lock ? q.lvl : 0, x: at.x, z: at.z, name: t(TXQ.where(q)), sub: lock ? `${t(TXQ.recLvl(q.lvl))} · ${t(pl.name)}` : t(pl.name), known: true });
     }
