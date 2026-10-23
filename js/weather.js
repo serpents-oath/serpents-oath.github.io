@@ -4,6 +4,7 @@
 // ?rain=1 forces a shower, ?rain=0 keeps it dry.
 import * as THREE from './three.module.min.js';
 import { audio } from './audio.js';
+import { WIND } from './wind.js';
 
 const N = 2600, BOX = 34, TOP = 22;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -40,14 +41,14 @@ export class Weather {
     this.mat.opacity = Math.min(.55, this.k * .6) * (1 - sky.night * .35);
     // the box follows the point the camera looks at; drops that leave it wrap around, so nothing pops
     const c = this.center.copy(g.cam.look), d = this.drops, pos = this.lines.geometry.attributes.position.array;
-    const live = Math.floor(N * Math.min(1, .25 + this.k * .75)), wx = 3.2 * this.k, wz = 1.4 * this.k;
+    const live = Math.floor(N * Math.min(1, .25 + this.k * .75)), wv = (1.2 + 2.6 * WIND.s) * this.k, wx = WIND.x * wv, wz = WIND.z * wv; // slanted by the world's wind (wind.js)
     const gy = g.world.ground(c.x, c.z);
     for (let i = 0; i < N; i++) {
       const j = i * 4, o = i * 6;
       if (i >= live) { pos[o + 1] = pos[o + 4] = -9999; continue; }
       d[j + 1] -= d[j + 3] * dt; d[j] += wx * dt; d[j + 2] += wz * dt;
       if (d[j + 1] < -2) { d[j + 1] += TOP + 2; d[j] = rnd(-BOX, BOX); d[j + 2] = rnd(-BOX, BOX); }
-      if (d[j] > BOX) d[j] -= 2 * BOX; if (d[j + 2] > BOX) d[j + 2] -= 2 * BOX;
+      if (d[j] > BOX) d[j] -= 2 * BOX; else if (d[j] < -BOX) d[j] += 2 * BOX; if (d[j + 2] > BOX) d[j + 2] -= 2 * BOX; else if (d[j + 2] < -BOX) d[j + 2] += 2 * BOX;
       const x = c.x + d[j], z = c.z + d[j + 2], y = gy + d[j + 1], len = .55 + d[j + 3] * .02;
       pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
       pos[o + 3] = x - wx * .05; pos[o + 4] = y + len; pos[o + 5] = z - wz * .05;

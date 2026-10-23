@@ -15,6 +15,9 @@ const SURF = {
   [T.B.VOLCANIC]: 'gravel', [T.B.HEROES]: 'gravel', [T.B.FARM]: 'dirt',
 };
 
+const STEP = { x: 0, z: 0, set(x, z) { this.x = x; this.z = z; return this; } }; // (World.step's answer, reused)
+const FAN = [.26, .52, .79, 1.05, 1.31]; // (World.step: the ways tried round a barred stride, 15 to 75 degrees off it)
+
 export class World {
   constructor(scene, opts = {}) {
     this.scene = scene;
@@ -49,11 +52,46 @@ export class World {
     if (d > (a.wade ?? .95) && d > this.depthAt(ox, oz) - .01) return false;
     const h0 = this.ground(ox, oz), h1 = this.ground(nx, nz), dist = Math.hypot(nx - ox, nz - oz) || 1e-4;
     // (a road stair's tread, chunks.js roadFlights, is stepped up onto, from below or from the side: Roy, round 19)
-    if (h1 - h0 > .02 && (h1 - h0) / dist > (a.climb ?? 1.35) && !(h1 - h0 < .45 && !this.realm && T.deckAt(nx, nz) != null && T.deckAt.step)) return false;
+    // (round 33 physics: the far half of the step too, so a step that only half reaches a rock face can't creep up it)
+    const cl = a.climb ?? 1.35, steep = h1 - h0 > .02 && ((h1 - h0) / dist > cl || (h1 - this.ground((ox + nx) / 2, (oz + nz) / 2)) / (dist / 2) > cl * 1.15);
+    if (steep && !(h1 - h0 < .45 && !this.realm && T.deckAt(nx, nz) != null && T.deckAt.step) && !this.hauls(ox, oz, h1)) return false;
     if (this.realm && this.realm.blocked && this.realm.blocked(nx, nz)) return false;
     return true;
   }
+  // round 33 (physics): out of the water up a steep bank. From water over half a metre deep (swimming, or wading deep) a
+  // body hauls itself up onto ground up to .75 m over the water's face, however steep the bank (a cut
+  // river bank, a harbour's edge): it used to stop her a few metres out, swimming on the spot against the bank
+  hauls(ox, oz, h1) { const wl = this.waterLevel(ox, oz); return wl != null && wl - this.ground(ox, oz) > .5 && h1 <= wl + .75; }
   resolve(p, r) { this.collide.resolve(p, r); }
+  // round 33 (physics): one step of walking by (dx, dz) from (ox, oz) for body a, under the walkable rules. Returns the
+  // spot she reaches, or null when every way is barred. A step into a slope too steep to climb (or the sea's edge for a
+  // body that may not wade) slides along it instead of stopping dead: first along the ground's contour line there (the
+  // tangent of the slope, so walking at an angle into a hillside keeps the part of the stride that runs along it,
+  // whichever way the hill faces), then, where the ground breaks too sharply for a tangent (a cliff's foot, a quay's
+  // edge), the nearest way within 75 degrees of the stride that is open, shortened to the stride's share along it (the
+  // lower of the two sides when both are), then along each axis (the old rule)
+  step(a, ox, oz, dx, dz) {
+    const nx = ox + dx, nz = oz + dz;
+    if (this.walkable(a, ox, oz, nx, nz)) return STEP.set(nx, nz);
+    const L = Math.hypot(dx, dz); if (L < 1e-6) return null;
+    const mx = ox + dx * .5, mz = oz + dz * .5, e = .12, gx = this.ground(mx + e, mz) - this.ground(mx - e, mz), gz = this.ground(mx, mz + e) - this.ground(mx, mz - e), gl = Math.hypot(gx, gz);
+    if (gl > 1e-4) {
+      const tx = -gz / gl, tz = gx / gl, d = dx * tx + dz * tz; // the stride's share along the contour
+      if (Math.abs(d) > L * .05 && this.walkable(a, ox, oz, ox + tx * d, oz + tz * d)) return STEP.set(ox + tx * d, oz + tz * d);
+    }
+    const ux = dx / L, uz = dz / L;
+    for (const an of FAN) {
+      const c = Math.cos(an), sn = Math.sin(an), l = L * c; let bx = 0, bz = 0, bh = Infinity;
+      for (const sg of [1, -1]) {
+        const vx = ux * c - uz * sn * sg, vz = uz * c + ux * sn * sg, x = ox + vx * l, z = oz + vz * l;
+        if (this.walkable(a, ox, oz, x, z)) { const h = this.ground(x, z); if (h < bh) { bh = h; bx = x; bz = z; } }
+      }
+      if (bh < Infinity) return STEP.set(bx, bz);
+    }
+    if (Math.abs(dx) > 1e-5 && this.walkable(a, ox, oz, nx, oz)) return STEP.set(nx, oz);
+    if (Math.abs(dz) > 1e-5 && this.walkable(a, ox, oz, ox, nz)) return STEP.set(ox, nz);
+    return null;
+  }
   // footstep surface under a point: site floors (marble, wood...) win over the biome
   surfaceAt(x, z) {
     for (const s of this.surfaces) if (Math.abs(x - s.x) < s.r && Math.abs(z - s.z) < s.r && Math.hypot(x - s.x, z - s.z) < s.r) return s.kind;

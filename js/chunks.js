@@ -3,6 +3,7 @@
 // snow caps) and a per-pixel ground shader (grass, sand, rock strata, crisp roads, painted cliffs over river banks).
 // Everything added for looks is purely visual: no colliders, no changes to heights the game reads.
 import * as THREE from './three.module.min.js';
+import { WIND } from './wind.js'; // round 33 (physics): the trees and the grass lean and sway with the world's wind
 import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
@@ -588,12 +589,14 @@ const NO_SHADOW = new Set(['tuft', 'flower', 'reeds', 'flowerbed', 'succulent', 
 const SMALL = new Set(['bush', 'shrub', 'rock', 'stump', 'driftwood', 'agave', 'agave2', 'pricklypear', 'oleander', 'drybrush', 'snowbush', 'searock', 'ledge']);
 const casts = (kind) => { const base = kind.replace(/2$/, ''); return !NO_SHADOW.has(base) && (GFX.castSmall || !SMALL.has(base)); };
 // trees sway in the wind: the crown (above ~1.2 units) leans with slow gusts and its leaves flutter; the shadow follows
-const vegU = { uTime: { value: 0 } };
+const vegU = { uTime: { value: 0 }, uWind: WIND.shader }; // (uWind: the world's wind, wind.js: dir x, dir z, strength, base strength)
+WIND.shader.value ||= new THREE.Vector4(.26, .97, .3, .3);
 const SWAY_VS = `#include <begin_vertex>
 #ifdef USE_INSTANCING
 { float hh = max(0., position.y - 1.2); float ph = instanceMatrix[3][0] * .31 + instanceMatrix[3][2] * .23;
-  float w = sin(uTime * 1.1 + ph) * .7 + sin(uTime * 2.3 + ph * 1.7) * .3;
-  transformed.xz += vec2(w, w * .6) * hh * hh * .006 + sin(uTime * 3.1 + dot(position, vec3(2.1, 1.3, 1.7))) * .02 * min(hh, 1.); }
+  float w = sin(uTime * 1.1 + ph) * .7 + sin(uTime * 2.3 + ph * 1.7) * .3, wk = clamp(uWind.z / .3, .45, 2.4);
+  vec3 wl = vec3(uWind.x, 0., uWind.y) * mat3(instanceMatrix) / max(.01, dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz)); // (the wind's way in the tree's own frame)
+  transformed.xz += (vec2(w, w * .6) * wk + wl.xz * uWind.w * 1.2) * hh * hh * .006 + sin(uTime * 3.1 + dot(position, vec3(2.1, 1.3, 1.7))) * .02 * min(hh, 1.) * (.6 + .4 * wk); }
 #endif`;
 // the surfaces (attribute aK, in the model's own space so the pattern rides along with the sway):
 // leaves: leaf-sized cells, some lit bright where they face the sky, some dark gaps, each leaf's lower lip shaded;
@@ -641,8 +644,8 @@ if (vK > .5) { float k = 0.;
   }
   diffuseColor.rgb *= 1. + k; }`;
 const vegShader = (sway) => (sh) => {
-  if (sway) sh.uniforms.uTime = vegU.uTime;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn; varying vec3 vWq;`)
+  if (sway) { sh.uniforms.uTime = vegU.uTime; sh.uniforms.uWind = vegU.uWind; }
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime; uniform vec4 uWind;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn; varying vec3 vWq;`)
     .replace('#include <begin_vertex>', (sway ? SWAY_VS : '#include <begin_vertex>') + '\n' + VEG_VS);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
 };
@@ -652,7 +655,7 @@ const vegLow = (m) => { const low = GFX.tier === 'low'; if (low === !!m.defines?
 onGfx(() => { if (treeMat) vegLow(treeMat); if (natMat) vegLow(natMat); });
 function treeMaterial() {
   if (treeMat) return treeMat;
-  const sway = (sh) => { sh.uniforms.uTime = vegU.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS); };
+  const sway = (sh) => { sh.uniforms.uTime = vegU.uTime; sh.uniforms.uWind = vegU.uWind; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind;').replace('#include <begin_vertex>', SWAY_VS); };
   treeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), shadowSide: THREE.DoubleSide }); treeMat.onBeforeCompile = vegShader(true); // open tubes and tiers cast whole shadows
   treeMat.customProgramCacheKey = () => 'veg-sway' + (GFX.tier === 'low' ? 'L' : ''); vegLow(treeMat);
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = sway; treeMat.userData.depth = d;
@@ -1269,7 +1272,7 @@ function groundColor(c, m4, x, z, h, sd, b, slope, ny, wl, lap, e, cf) {
 // the colour of the ground under it, a step lighter at the tips. It bends in the wind and away from her as she walks
 // through; it receives shadows and casts none. Purely visual: no colliders.
 const MCELL = 4, MAXD = 7; // cell size (m); candidates per m² at full density
-const mUni = { uTime: vegU.uTime, uFocus: { value: new THREE.Vector4(0, 0, 0, 30) }, uPush: { value: new THREE.Vector3(0, -999, 0) } };
+const mUni = { uTime: vegU.uTime, uWind: vegU.uWind, uFocus: { value: new THREE.Vector4(0, 0, 0, 30) }, uPush: { value: new THREE.Vector3(0, -999, 0) } };
 const MEADOW_VS = `
 vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
@@ -1281,7 +1284,7 @@ vec3 root = vec3(0.);
 { float hh = max(transformed.y, 0.);
   float ph = root.x * .37 + root.z * .29;
   float w = sin(uTime * 1.7 + ph) * .6 + sin(uTime * 3.1 + ph * 1.9) * .4;
-  mvPosition.xz += vec2(w, w * .55) * hh * hh * .55;
+  mvPosition.xz += (vec2(w, w * .55) * clamp(uWind.z / .3, .45, 2.4) + uWind.xy * uWind.w * .9) * hh * hh * .55; // (the world's wind, wind.js)
   vec2 dp = root.xz - uPush.xz; float dl = length(dp);
   if (dl < 1.3 && dl > .001) mvPosition.xz += dp / dl * (1.3 - dl) * hh * 1.1;
   float d = length(root.xz - uFocus.xz), k = smoothstep(uFocus.w, uFocus.w * .78, d);
@@ -1294,7 +1297,7 @@ function meadowMaterial() {
   meadowMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide });
   meadowMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mUni);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uFocus; uniform vec3 uPush;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec4 uWind; uniform vec4 uFocus; uniform vec3 uPush;')
       .replace('#include <project_vertex>', MEADOW_VS)
       // stems, seed heads and flower hearts keep their own colours (anything clearly not grey); the rest takes the instance's
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (abs(color.g - color.r) > .15 || color.r - color.b > .15) vColor.xyz = color.xyz;\n#endif');

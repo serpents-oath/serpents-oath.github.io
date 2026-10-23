@@ -24,6 +24,7 @@
 //   still       the speed (m/s, relative to the anchor) under which the whole rope is let go to rest
 //   sub         the longest substep (s, default .006); soft, slow ropes (cloth, hair) stay stable at ~.011 for half the cost
 import * as THREE from './three.module.min.js';
+import { WIND } from './wind.js'; // round 33 (physics): the world's one wind (wind.js); R.wind scales its push on this rope (default 1, 0 for none)
 
 export const ROPE = { // V's braids: heavy, thick, a little give and a small bounce
   n: 11, link: .056, k: 700, damp: 38, bounce: .1, fold: 1.7, still: .05,
@@ -41,14 +42,14 @@ export function makeRope(o) {
 
 // one frame. st: the rig's animation state (st.roll >= 0 rolling, st.dead === true falling: the rope rides with the body)
 export function stepRope(R, dt, st = {}) {
-  const run = dt > 0; dt = Math.min(Math.max(dt || .016, .001), .04);
+  const run = dt > 0, dtv = Math.min(Math.max(dt || .016, .001), .1); dt = Math.min(dtv, .04); // (dtv: the frame's real length, for speeds)
   const N = R.n, rs = R.scale(), L = R.link * rs, a = R.anchor(R._a ||= new THREE.Vector3());
   if (!R.live || R.p[0].distanceTo(a) > 1.5) { // first frame, or a jump (teleport, cut): laid out at rest (along hang, or on its rest line)
     const hang = R.hang ? R.hang(_D) : _D.copy(_DOWN);
     for (let i = 0; i < N; i++) { R.p[i] = R.initRest && i ? R.rest(i, new THREE.Vector3()) : a.clone().addScaledVector(hang, i * L); R.q[i] = R.p[i].clone(); R.v[i] = new THREE.Vector3(); }
     R.live = true;
   }
-  const va = _A.subVectors(a, R.p[0]).divideScalar(dt).clone(); // how fast the rope's root is moving
+  const va = _A.subVectors(a, R.p[0]).divideScalar(dtv).clone(); // how fast the rope's root is moving (over the whole frame: at 20 fps a run read as a gallop)
   if (va.lengthSq() > 400) va.set(0, 0, 0);
   // this frame's resting line and last frame's (to sweep between in the substeps, and for how fast the body carries each spot)
   const Rv = R.r || [], R0 = Rv, R1 = Rv === R._ba ? (R._bb ||= []) : (R._ba ||= []); // (two buffers, this frame's and last frame's)
@@ -60,15 +61,17 @@ export function stepRope(R, dt, st = {}) {
     // position-based steps, several per frame (stable at any frame rate), every point with its own velocity (m/s)
     const vs = va.length(), k = R.k * (1 - .9 * Math.min(1, Math.max(0, (vs - 11) / 5))); // in a rush of wind the line gives way
     const n = Math.max(1, Math.ceil(dt / (R.sub || .006))), h = dt / n; // (R.sub: the longest substep; a soft cloth takes longer ones)
+    const wk = R.wind ?? 1, calm = WIND.s * wk < .55; // (in a strong wind a rope never lies still)
     for (let sub = 1; sub <= n; sub++) {
       const f = sub / n; R.p[0].lerpVectors(a0, a, f);
       for (let i = 1; i < N; i++) {
         const p = R.p[i], v = R.v[i], sp = v.length(), r0 = R0[i] || R1[i];
-        const rest = _W.lerpVectors(r0, R1[i], f), vr = _N.subVectors(R1[i], Rv[i] || R1[i]).divideScalar(dt);
+        const rest = _W.lerpVectors(r0, R1[i], f), vr = _N.subVectors(R1[i], Rv[i] || R1[i]).divideScalar(dtv);
         if (vr.lengthSq() > 400) vr.set(0, 0, 0);
         v.sub(vr).multiplyScalar(Math.exp(-R.damp * h)).add(vr); // damped against how the body carries that spot
         v.addScaledVector(rest.sub(p), k * h);                    // the rope's own stiffness
         v.y -= 9.8 * h; v.addScaledVector(v, -Math.min(.9, R.drag(sp) * sp * h)); // gravity, and drag against the air
+        if (wk) { v.x += WIND.ax * wk * h; v.z += WIND.az * wk * h; } // the wind's push (wind.js)
         R.q[i].copy(p); p.addScaledVector(v, h);
       }
       for (let it = 0; it < 3; it++) for (let i = 1; i < N; i++) { // links keep their length (the root end holds)
@@ -87,8 +90,8 @@ export function stepRope(R, dt, st = {}) {
     if (k > R.k * .5) for (let i = 1; i < N; i++) { const lim = R.reach(i); _V.subVectors(R.p[i], R1[i]); const d = _V.length(); if (d > lim) { R.p[i].copy(R1[i]).addScaledVector(_V, lim / d); R.v[i].multiplyScalar(.5); } }
     // at rest it is at rest: the last millimetres of drift are let go
     let still = true; for (let i = 1; i < N; i++) if (_A.subVectors(R.v[i], va).lengthSq() > R.still * R.still) { still = false; break; }
-    if (still) for (let i = 1; i < N; i++) R.v[i].copy(va);
-    R.still = still; // (moving only with the body: a caller may let it sleep)
+    if (still && calm) for (let i = 1; i < N; i++) R.v[i].copy(va);
+    R.still = still && calm; // (moving only with the body: a caller may let it sleep)
   }
   R.p[0].copy(a); R.r = R1;
   return R;
