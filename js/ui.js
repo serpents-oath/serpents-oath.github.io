@@ -115,9 +115,10 @@ const lum = (hex) => {
 // pixel art
 // =====================================================================================
 const PAL = {
-  k: '#1a110b', K: '#3a2416', b: '#5c3b20', n: '#8a5a2b', N: '#b07a44',
-  B: '#9a6a26', g: '#d29a3a', G: '#f2cf72', Y: '#fff1b8',
-  w: '#efe6cf', s: '#bfb293', S: '#857a64',
+  // round 33 stage 11: the new V palette: ink and shades lean cool violet (pxart.js PAL.lea), lights stay warm
+  k: '#1c1018', K: '#3d2428', b: '#5a3828', n: '#8a5a2e', N: '#b47d46',
+  B: '#94602e', g: '#d89e3c', G: '#f6d67a', Y: '#fff3be',
+  w: '#f1e7cf', s: '#bdae94', S: '#7d6c6a',
   r: '#c8322f', R: '#7c1616', o: '#ff8a2a', y: '#ffd04a',
   u: '#3f7fe0', U: '#a9d0ff', d: '#1d3a7a',
   t: '#7af0dc', T: '#2fc0ac', D: '#0f5249',
@@ -819,7 +820,7 @@ function ringSprite(S, { band = 3, fill = null, rivets = 0, inner = null } = {})
     const dx = i - m, dy = j - m, d = Math.hypot(dx, dy);
     let col = null;
     if (d <= R) col = PAL.k;
-    if (d <= R - 1) { const lit = (-dx - dy) / (d || 1); col = lit > 0.55 ? '#f6dc8a' : lit > -0.1 ? '#d29a3a' : lit > -0.65 ? '#a8742c' : '#734a1c'; }
+    if (d <= R - 1) { const lit = (-dx - dy) / (d || 1); col = lit > 0.55 ? '#fbe196' : lit > -0.1 ? '#d89e3c' : lit > -0.65 ? '#a86f34' : '#6b3e2c'; }
     if (d <= R - 1 - band) col = PAL.k;
     if (d <= R - 2 - band) col = typeof fill === 'function' ? fill(dx, dy, d) : fill;
     if (inner && d <= R - 2 - band - inner[0] && d > R - 3 - band - inner[0]) col = inner[1];
@@ -860,15 +861,15 @@ function parchTex(S = 64) {
   const dot = (i, j, col) => { x.fillStyle = col; x.fillRect(((i % S) + S) % S, ((j % S) + S) % S, 1, 1); };
   for (let b = 0; b < 7; b++) {
     const cx = rnd() * S, cy = rnd() * S, r = 3 + rnd() * 7;
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r && rnd() < 0.55) dot(Math.round(cx + i), Math.round(cy + j), 'rgba(150,110,60,.07)');
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r && rnd() < 0.55) dot(Math.round(cx + i), Math.round(cy + j), 'rgba(138,98,98,.07)');
   }
   for (let f = 0; f < 26; f++) {
     const fx = (rnd() * S) | 0, fy = (rnd() * S) | 0, len = (2 + rnd() * 6) | 0, dark = rnd() < 0.6;
-    for (let k = 0; k < len; k++) dot(fx + k, fy + (rnd() < 0.2 ? 1 : 0), dark ? 'rgba(110,80,40,.14)' : 'rgba(255,250,235,.42)');
+    for (let k = 0; k < len; k++) dot(fx + k, fy + (rnd() < 0.2 ? 1 : 0), dark ? 'rgba(104,72,78,.14)' : 'rgba(255,250,232,.44)');
   }
   for (let i = 0; i < S * S; i++) {
     const r = rnd();
-    if (r < 0.045) dot(i % S, (i / S) | 0, 'rgba(105,75,35,.17)');
+    if (r < 0.045) dot(i % S, (i / S) | 0, 'rgba(98,66,72,.16)');
     else if (r < 0.085) dot(i % S, (i / S) | 0, 'rgba(255,252,240,.34)');
   }
   return c;
@@ -890,7 +891,7 @@ export function questSignArt(kind, lvl = 0) {
   rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const col = pal[r[i]]; if (col) { x.fillStyle = col; x.fillRect(ox + i, 1 + j, 1, 1); } } });
   if (num) {
     const py = rows.length + 2, px = Math.round((W - nw - 4) / 2);
-    x.fillStyle = '#1a110b'; x.fillRect(px, py, nw + 4, 9); x.fillStyle = '#3a2416'; x.fillRect(px + 1, py + 1, nw + 2, 7);
+    x.fillStyle = '#1c1018'; x.fillRect(px, py, nw + 4, 9); x.fillStyle = '#3d2428'; x.fillRect(px + 1, py + 1, nw + 2, 7);
     x.fillStyle = '#efe6cf';
     [...num].forEach((d, k) => { const m = DIG[+d]; for (let b = 0; b < 15; b++) if (m[b] === '1') x.fillRect(px + 2 + k * 4 + (b % 3), py + 2 + ((b / 3) | 0), 1, 1); });
   }
@@ -915,11 +916,11 @@ function installArt() {
   set('arrow', sprite(SPR.arrow));
   set('goal', sprite(SPR.goal));
   // the guide's medallion: a small riveted bronze disc holding the gold star the minimap uses for the goal
-  { const d = ringSprite(19, { band: 2, rivets: 4, fill: (dx, dy, dd) => (dd < 4 ? '#3a2416' : '#2a1a10') }), x = d.getContext('2d'); x.drawImage(sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }), 4, 4); set('goal-disc', d); }
+  { const d = ringSprite(19, { band: 2, rivets: 4, fill: (dx, dy, dd) => (dd < 4 ? '#3d2428' : '#2c1a1e') }), x = d.getContext('2d'); x.drawImage(sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }), 4, 4); set('goal-disc', d); }
   set('mm-ring', ringSprite(104, { band: 4, rivets: 8 })); // drawn at 2x: --mm 208px (phones: 69 -> 138px)
   set('mm-ring-s', ringSprite(69, { band: 3, rivets: 8 }));
-  set('medal', ringSprite(24, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 6 ? '#3a2416' : '#2a1a10') }));
-  set('medal-hud', ringSprite(28, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 7 ? '#3a2416' : '#2a1a10') })); // the dock's level medallion, room for the larger digits
+  set('medal', ringSprite(24, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 6 ? '#3d2428' : '#2c1a1e') }));
+  set('medal-hud', ringSprite(28, { band: 2, rivets: 6, fill: (dx, dy, d) => (d < 7 ? '#3d2428' : '#2c1a1e') })); // the dock's level medallion, room for the larger digits
   set('clock-disc', clockDisc());
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
@@ -963,8 +964,8 @@ function installCursors(st) {
     const v = `-webkit-image-set(url("${up(c, 2)}") 1x, url("${up(c, 4)}") 2x) ${hx} ${hy}, ${kw}`;
     ART.url['cur-' + name] = v; st.setProperty('--cur-' + name, v);
   };
-  const gold = { k: '#1a110b', G: '#fff6d0', g: '#f2c35a', B: '#b07a2a', t: '#7af0dc', Y: '#ffffff' };
-  const press = { k: '#1a110b', G: '#d9a441', g: '#a8742c', B: '#5c3b18', t: '#2fc0ac', Y: '#f2cf72' };
+  const gold = { k: '#1c1018', G: '#fff6d0', g: '#f2c35a', B: '#b07a2a', t: '#7af0dc', Y: '#ffffff' };
+  const press = { k: '#1c1018', G: '#d9a441', g: '#a8742c', B: '#5c3b18', t: '#2fc0ac', Y: '#f2cf72' };
   // one gilded pointer everywhere (play, menus, map, shops, title), the same one the dialogue shows; only a press changes it
   const up_ = curSprite(CUR_ARROW, gold), down = curSprite(CUR_ARROW, press, { dx: 1, dy: 1, shadow: false });
   def('arrow', up_, 1, 1, 'default');
@@ -1404,9 +1405,9 @@ export function createUI(root) {
         if (out) {
           // a dark medallion ringed in yellow, its point nudging outward toward the quest (as the story's bronze one does)
           const nud = Math.floor(tm * 2.5) % 2, b0 = 10 + nud, px = -uy, py = ux, tri = (r0, r1, w) => { x.beginPath(); x.moveTo(sx + ux * r1, sy + uy * r1); x.lineTo(sx + ux * r0 + px * w, sy + uy * r0 + py * w); x.lineTo(sx + ux * r0 - px * w, sy + uy * r0 - py * w); x.closePath(); x.fill(); };
-          x.fillStyle = '#1a110b'; tri(b0 - 2, b0 + 11, 7); x.fillStyle = '#ffe14a'; tri(b0, b0 + 8, 4.2);
-          x.fillStyle = '#1a110b'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 11, 0, Math.PI * 2); x.fill();
-          x.fillStyle = '#3a2416'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 8, 0, Math.PI * 2); x.fill();
+          x.fillStyle = '#1c1018'; tri(b0 - 2, b0 + 11, 7); x.fillStyle = '#ffe14a'; tri(b0, b0 + 8, 4.2);
+          x.fillStyle = '#1c1018'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 11, 0, Math.PI * 2); x.fill();
+          x.fillStyle = '#3d2428'; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 8, 0, Math.PI * 2); x.fill();
           x.strokeStyle = '#ffe14a'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), 9.5, 0, Math.PI * 2); x.stroke();
         } else {
           const ph = (tm * 1.2 + .5) % 1, rr = 6 + Math.floor(ph * 4) * 2;
