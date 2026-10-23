@@ -5,6 +5,7 @@
 import * as THREE from './three.module.min.js';
 import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx } from './render.js';
+import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
 const V = RES + 1, G = RES + 3; // vertices per side; sampled grid with a one-vertex ring for normals
@@ -18,7 +19,7 @@ const PAL = {
   [T.B.GARDEN]: ['#78a757', '#86b662', '#6b9a50'], [T.B.VOLCANIC]: ['#4d3c3a', '#433533', '#5c4743'], [T.B.HEROES]: ['#8a7656', '#816e50', '#958262'],
 };
 const PALC = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, v.map(col)]));
-const ROAD = col('#b9a072'), ROAD2 = col('#a99064'), STONE = col('#b0a796'), PAVEC = col('#c4bcaa'), CLIFF = col('#8c8274'), CLIFF2 = col('#746b60');
+const ROAD = col('#b9a072'), ROAD2 = col('#a99064'), STONE = col('#b0a796'), PAVEC = col('#c8bca2'), CLIFF = col('#8c8274'), CLIFF2 = col('#746b60');
 const WET = col('#c4ae80'), SHALLOW = col('#86c2ae'), DEEP = col('#3c6f86'), LAKEBED = col('#5f7f62');
 const LITTER = col('#6e5a34'), SNOWC = col('#eef3f8'), COOL = col('#728779'), WARM = col('#aea862'), SHORE_ROCK = col('#7d776e');
 // round 20 (Roy: the grass a bit more real, 20-30% less toy-like): the greens above are ~28% less saturated than before, and
@@ -27,6 +28,9 @@ const DRY = col('#a49c5c'), LUSH = col('#4d7039');
 const dryness = (x, z) => T.perlin(x / 64 - 21, z / 64 + 5) + T.perlin(x / 17 + 3, z / 17 - 11) * .35;
 const GRASSY = new Set([T.B.MEADOW, T.B.OLIVE, T.B.FARM, T.B.FOREST, T.B.PINE, T.B.SCRUB, T.B.MARSH, T.B.GARDEN, T.B.HEROES]);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// a colour moved towards its own grey by k (0..1)
+const GRASS_DESAT = .11;
+function desat(c, k) { const l = c.r * .3 + c.g * .59 + c.b * .11; c.r += (l - c.r) * k; c.g += (l - c.g) * k; c.b += (l - c.b) * k; return c; }
 
 // ------------------------------------------------------------------ vegetation geometry (merged, vertex coloured)
 // Round 23 (Roy: "the trees and the other geography objects still don't look good enough", with a chart of detailed
@@ -41,6 +45,7 @@ function part(geo, color, o = {}) {
   const m = new THREE.Matrix4().compose(new THREE.Vector3(o.x || 0, o.y || 0, o.z || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(o.rx || 0, o.ry || 0, o.rz || 0)), new THREE.Vector3(o.sx ?? o.s ?? 1, o.sy ?? o.s ?? 1, o.sz ?? o.s ?? 1));
   g.applyMatrix4(m);
   const c = col(color), n = g.attributes.position.count, cs = new Float32Array(n * 3);
+  if (o.k === K_LEAF) desat(c, .13); // round 33: the crowns' greens a step quieter (the neon lime tops were harsh)
   for (let i = 0; i < n; i++) { cs[i * 3] = c.r; cs[i * 3 + 1] = c.g; cs[i * 3 + 2] = c.b; }
   g.setAttribute('color', new THREE.BufferAttribute(cs, 3));
   g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(n).fill(o.k || 0), 1));
@@ -117,8 +122,11 @@ function roots(P, n, r, len, color, R, seg = 3) {
   for (let i = 0; i < n; i++) { const a = i / n * 6.28 + R() * .8, L = len * (.75 + R() * .5); P.push(limb([Math.cos(a) * r * .4, r * 1.3, Math.sin(a) * r * .4], [Math.cos(a) * L, -.04, Math.sin(a) * L], r * .75, r * .2, color, seg)); }
 }
 // a leaf clump: d = 1 for big round masses (smooth light bands), 0 for small faceted tufts
-const blob = (r, d) => (d > 0 ? new THREE.SphereGeometry(r, r > .9 ? 9 : 7, 4) : ico(r, 0)); // big flat masses get a rounder rim
-const leaf = (r, d, color, o) => part(blob(r, d), color, { shade: .75, round: true, lump: d > 0 ? .3 : .45, k: K_LEAF, ...o });
+// round 33 (Roy: "rounder shapes"): the big masses are finer spheres and every facet's own tone is half as strong, so a
+// crown reads as round painted masses (the toon light bands curve over them) with the leaf clusters painted on by the
+// shader (VEG_FS), instead of a mosaic of flat facets
+const blob = (r, d) => (d > 0 ? new THREE.SphereGeometry(r, r > .9 ? 12 : 10, 6) : ico(r, r > .5 ? 1 : 0));
+const leaf = (r, d, color, o) => part(blob(r, d), color, { shade: .38, round: true, lump: d > 0 ? .22 : .32, k: K_LEAF, ...o });
 const deg = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
 // one layered mass of foliage, as in Roy's chart: shadowed lobes peeking out under it, the body, a sunlit cap up top
 // (C = [shadow, body, light, fleck]); about 100 triangles
@@ -480,7 +488,7 @@ function tuftG() {
   return merge(P);
 }
 function rockG() {
-  return merge([part(ico(.55, 0), '#8e877c', { y: .18, sy: .6, shade: .8, k: K_STONE }), part(ico(.35, 0), '#a29a8c', { x: .45, y: .12, z: .2, sy: .6, shade: .8, k: K_STONE }), part(ico(.18, 0), '#7a7368', { x: -.4, y: .06, z: .3, sy: .6, k: K_STONE })]);
+  return merge([part(ico(.55, 1), '#8e877c', { y: .18, sy: .6, shade: .55, lump: .18, seed: 3, k: K_STONE }), part(ico(.35, 0), '#a29a8c', { x: .45, y: .12, z: .2, sy: .6, shade: .8, k: K_STONE }), part(ico(.18, 0), '#7a7368', { x: -.4, y: .06, z: .3, sy: .6, k: K_STONE })]);
 }
 function boulderG() {
   return merge([part(ico(1.3, 1), '#8a8276', { y: .55, sy: .72, shade: .8, k: K_STONE }), part(ico(.8, 0), '#9c9486', { x: .95, y: .35, z: .4, sy: .7, shade: .8, k: K_STONE }), part(ico(.6, 0), '#7c756a', { x: -.8, y: .3, z: -.5, sy: .7, shade: .8, k: K_STONE }),
@@ -590,9 +598,16 @@ const SWAY_VS = `#include <begin_vertex>
 // the surfaces (attribute aK, in the model's own space so the pattern rides along with the sway):
 // leaves: leaf-sized cells, some lit bright where they face the sky, some dark gaps, each leaf's lower lip shaded;
 // bark: vertical grooves and knots; snow: soft blue shade and sparkles; stone: grain, cracks and pale lichen
-const VEG_VS = `vK = aK; vLp = position; vLn = normal;`;
-const VEG_FS_HEAD = `varying float vK; varying vec3 vLp; varying vec3 vLn;
+const VEG_VS = `vK = aK; vLp = position; vLn = normal;
+#ifdef USE_INSTANCING
+vWq = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+#else
+vWq = (modelMatrix * vec4(transformed, 1.)).xyz;
+#endif`;
+const VEG_FS_HEAD = `varying float vK; varying vec3 vLp; varying vec3 vLn; varying vec3 vWq;
+${LEAF_GLSL}
 float vh3(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+${TONE_GLSL}
 vec3 pxTone(vec3 base, float f){ // five painted tones (as the ground's): cool violet darks, warm lights
   float s = floor(clamp(f, 0., .999) * 5.);
   return base * (s < .5 ? vec3(.64, .6, .68) : s < 1.5 ? vec3(.83, .8, .87) : s < 2.5 ? vec3(1.) : s < 3.5 ? vec3(1.08, 1.06, .98) : vec3(1.17, 1.13, 1.02));
@@ -601,18 +616,24 @@ vec3 pxTone(vec3 base, float f){ // five painted tones (as the ground's): cool v
 const VEG_FS = `
 if (vK > .5) { float k = 0.;
   if (vK < 1.5) {
-    vec3 q = vLp * vec3(5.5, 7., 5.5); q.xz += floor(q.y) * vec2(.5, .37);
-    vec3 c = floor(q); float h = vh3(c), h2 = fract(h * 13.7 + .31);
-    k = (h - .5) * .2 + (fract(q.y) > .72 ? -.09 : .025);
-    k += h2 > .8 ? .1 + .16 * max(vLn.y, 0.) : (h2 < .14 ? -.26 : 0.);
+    // round 33: leaf clusters in the five painted tones (cool violet-green shade, warm sunlit tops): each cell a little
+    // cluster with a lit crescent along its upper rim and a shaded lip under it, a few bright sprigs and dark gaps
+    float fw = max(length(dFdx(vWq)), length(dFdy(vWq))) + 1e-5;
+#ifdef WP_LOW
+    float lh = vh3(floor(vWq * 3.)); // (the low tier: lit tops, shaded sides and a cheap speckle instead of the clumps)
+    diffuseColor.rgb = wpTone(diffuseColor.rgb, clamp(.42 + vLn.y * .2 + (lh > .8 ? .14 : (lh < .15 ? -.14 : 0.)), 0., 1.));
+#else
+    diffuseColor.rgb = wpTone(diffuseColor.rgb, mix(.5, wpLeaf(vWq, vLn.y, 1.), clamp(.07 / fw - 1., 0., 1.)));
+#endif
   } else if (vK < 2.5) {
     float h = vh3(floor(vec3((vLp.x * .8 + vLp.z) * 12., vLp.y * 2.2, vLp.z * 3.)));
     k = h > .68 ? -.26 : (h < .06 ? .12 : (h - .4) * .1);
     diffuseColor.rgb = pxTone(diffuseColor.rgb, .5 + k * 1.6); k = 0.; // bark in painted tones (round 33)
   } else if (vK < 3.5) {
+    // snow: lit drifts on top, a cool violet-blue shade down the sides, sparkles (round 33: in painted tones)
     float h = vh3(floor(vLp * 9.));
-    k = (h - .5) * .06 + (h > .96 ? .1 : 0.);
-    diffuseColor.rgb *= mix(vec3(.84, .9, 1.04), vec3(1.), clamp(vLn.y * 1.6, 0., 1.));
+    float f = .62 + (h - .5) * .1 + (h > .96 ? .3 : 0.) - (1. - clamp(vLn.y * 1.6, 0., 1.)) * .32;
+    diffuseColor.rgb = wpTone(diffuseColor.rgb * vec3(.97, .98, 1.02), f);
   } else {
     float h = vh3(floor(vLp * vec3(6., 9., 6.))), cr = vh3(floor(vec3((vLp.x - vLp.z) * 2.5, vLp.y * 8., 1.)));
     k = (h - .5) * .16 - step(.86, cr) * .2 + step(.8, h) * step(.3, vLn.y) * .08;
@@ -621,23 +642,26 @@ if (vK > .5) { float k = 0.;
   diffuseColor.rgb *= 1. + k; }`;
 const vegShader = (sway) => (sh) => {
   if (sway) sh.uniforms.uTime = vegU.uTime;
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn;`)
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${sway ? 'uniform float uTime;' : ''}\nattribute float aK; varying float vK; varying vec3 vLp; varying vec3 vLn; varying vec3 vWq;`)
     .replace('#include <begin_vertex>', (sway ? SWAY_VS : '#include <begin_vertex>') + '\n' + VEG_VS);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VEG_FS_HEAD).replace('#include <color_fragment>', '#include <color_fragment>\n' + VEG_FS);
 };
 let treeMat = null, natMat = null;
+// the low quality tier takes the cheap leaves (render.js GFX); a change of tier recompiles them
+const vegLow = (m) => { const low = GFX.tier === 'low'; if (low === !!m.defines?.WP_LOW) return; m.defines = { ...(m.defines || {}) }; if (low) m.defines.WP_LOW = 1; else delete m.defines.WP_LOW; m.needsUpdate = true; };
+onGfx(() => { if (treeMat) vegLow(treeMat); if (natMat) vegLow(natMat); });
 function treeMaterial() {
   if (treeMat) return treeMat;
   const sway = (sh) => { sh.uniforms.uTime = vegU.uTime; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', SWAY_VS); };
   treeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), shadowSide: THREE.DoubleSide }); treeMat.onBeforeCompile = vegShader(true); // open tubes and tiers cast whole shadows
-  treeMat.customProgramCacheKey = () => 'veg-sway';
+  treeMat.customProgramCacheKey = () => 'veg-sway' + (GFX.tier === 'low' ? 'L' : ''); vegLow(treeMat);
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); d.onBeforeCompile = sway; treeMat.userData.depth = d;
   return treeMat;
 }
 // the still things of the wild (bushes, rocks, tufts, crags): the same surfaces, no sway
 function natMaterial() {
   if (natMat) return natMat;
-  natMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); natMat.onBeforeCompile = vegShader(false); natMat.customProgramCacheKey = () => 'veg-still';
+  natMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); natMat.onBeforeCompile = vegShader(false); natMat.customProgramCacheKey = () => 'veg-still' + (GFX.tier === 'low' ? 'L' : ''); vegLow(natMat);
   return natMat;
 }
 
@@ -654,7 +678,8 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); re
 vec3 pxTone(vec3 base, float f){
   float s = floor(clamp(f, 0., .999) * 5.);
   return base * (s < .5 ? vec3(.64, .6, .68) : s < 1.5 ? vec3(.83, .8, .87) : s < 2.5 ? vec3(1.) : s < 3.5 ? vec3(1.08, 1.06, .98) : vec3(1.17, 1.13, 1.02));
-}`;
+}
+${TONE_GLSL}`;
 const GROUND_FS_BODY = `
 { vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // axes of the screen's pixel grid
   float g = gh(floor(r * vec2(5., 6.4))), g2 = gh(floor(r * vec2(2.2, 2.8)) + 17.);
@@ -684,8 +709,11 @@ const GROUND_FS_BODY = `
     float sb = fract(vWp.y * 1.1 + n1 * 1.4 + n3 * 2.);
     float strata = sb < .15 ? -.3 : (sb < .3 ? .13 : (sb > .82 ? -.07 : 0.));
     float crack = steep > .05 ? step(.88, vn(vec2((vWp.x + vWp.z) * 1.8, vWp.y * .4 + 2.))) : 0.;
-    vec2 sl = floor(vWp.xz * vec2(.9, 1.2) + vec2(floor(vWp.z * 1.2) * .5, 0.));
-    float slab = gh(sl) - .5, seam = step(.86, fract(vWp.x * .9 + floor(vWp.z * 1.2) * .5)) + step(.84, fract(vWp.z * 1.2));
+    // (round 33: the slabs on the screen's grid in staggered, broken courses; world-aligned rows read as a diamond
+    // lattice from the 45-degree camera, worst on the trodden earth round the towns)
+    vec2 sq = r * vec2(.85, 1.15); sq.x += floor(sq.y) * .5 + gh(vec2(floor(sq.y), 3.)) * .4;
+    vec2 sl = floor(sq), sf = fract(sq);
+    float slab = gh(sl) - .5, seam = (sf.y < .08 && gh(sl + 11.) > .4 ? .75 : 0.) + (sf.x < .06 && gh(sl + 23.) > .5 ? .75 : 0.) - (sf.y > .08 && sf.y < .16 ? .4 : 0.);
     k += rock * (mix(slab * .2 - min(seam, 1.) * .14 + (g2 > .85 ? .1 : 0.), strata - crack * .22, steep) + (n2 - .5) * .14 + (g < .08 ? -.1 : 0.));
   }
   // snow: soft drifts, sparkles and cool blue shade in the drifts and on slopes
@@ -711,7 +739,7 @@ const GROUND_FS_BODY = `
     if (ph > .84) { vec2 e = (pf - vec2(.5, .42)) * vec2(2.1, 2.5); float o = dot(e, e); float tone = gh(floor(pq) + 5.);
       if (o < 1.) f = pf.y < .32 ? .8 + tone * .19 : (pf.y > .58 ? .25 : .5 + tone * .25);
       else if (o < 1.8 && pf.y > .5) f -= .22; }
-    diffuseColor.rgb = pxTone(base, f);
+    diffuseColor.rgb = wpToneW(base, f); // (round 33: warm umber darks, not lavender, like the paving)
   }
   // town paving: squares and streets of limestone setts in staggered rows. Round 33: painted like pixel-art stones,
   // a dark joint along each stone's far sides, a lit bevel inside it, a shaded lip along the near sides, grain and wear
@@ -720,16 +748,18 @@ const GROUND_FS_BODY = `
     vec2 q = vWp.xz * vec2(1.7, 2.3); q.x += floor(q.y) * .5;
     vec2 cell = floor(q), f2 = fract(q);
     float h1 = gh(cell + 31.), h2 = gh(cell * 1.7 + 5.);
-    vec3 base = mix(vec3(.74, .70, .62), vec3(.66, .63, .58), h1);
-    base = h2 > .86 ? vec3(.80, .74, .62) : (h2 < .08 ? vec3(.62, .60, .58) : base);
+    // (round 33, stages 5-6: Roy found the stage-1 paving lavender-grey next to the old warm sand; the stones are warm
+    // limestone again and their dark steps umber, wpToneW, instead of violet)
+    vec3 base = mix(vec3(.79, .71, .58), vec3(.71, .64, .54), h1);
+    base = h2 > .86 ? vec3(.85, .76, .6) : (h2 < .08 ? vec3(.65, .6, .53) : base);
     float f = .5 + (n1 - .5) * .16 - step(.8, n3) * .1 + (gh(floor(vWp.xz * 16.)) > .965 ? -.14 : 0.);
     if (f2.x < .06 || f2.y < .08) f = .04;
     else if (f2.x < .12 || f2.y < .16) f = .84;
     else if (f2.x > .93 || f2.y > .89) f = .3;
     else if (gh(cell + 77.) > .8 && abs(f2.x - f2.y * .7 - .2) < .03) f = .25; // a hairline crack
-    vec3 sc = pxTone(base, f);
-    if (pv < .45) { vec2 kq = vWp.xz * .8; vec2 kf = fract(kq + vec2(floor(kq.y) * .5, 0.)); vec3 kb = mix(vec3(.62, .58, .52), vec3(.70, .66, .58), gh(floor(kq + vec2(floor(kq.y) * .5, 0.))));
-      sc = pxTone(kb, kf.x < .05 || kf.y < .06 ? .05 : (kf.x < .1 || kf.y < .12 ? .82 : (kf.y > .9 ? .3 : .5 + (n1 - .5) * .2))); }
+    vec3 sc = wpToneW(base, f);
+    if (pv < .45) { vec2 kq = vWp.xz * .8; vec2 kf = fract(kq + vec2(floor(kq.y) * .5, 0.)); vec3 kb = mix(vec3(.68, .60, .49), vec3(.76, .67, .54), gh(floor(kq + vec2(floor(kq.y) * .5, 0.))));
+      sc = wpToneW(kb, kf.x < .05 || kf.y < .06 ? .05 : (kf.x < .1 || kf.y < .12 ? .82 : (kf.y > .9 ? .3 : .5 + (n1 - .5) * .2))); }
     diffuseColor.rgb = mix(diffuseColor.rgb, sc, smoothstep(0., .12, pv));
   }
   // painted cliffs: where a river or lake runs below rock, its bank becomes a layered rock face with a grassy lip
@@ -941,6 +971,9 @@ class Chunk {
       if (wl === null && b !== T.B.BEACH && b !== T.B.ROCK) { fd = T.fieldAt(x, z); if (fd) fieldColor(c, fd, T.fieldAt.lx, T.fieldAt.lz, x, z); else if ((tg = T.townGroundAt(x, z)) > 0) townColor(c, tg, x, z); }
       groundColor(c, m4, x, z, h, sd, b, slope, nor[k * 3 + 1], wl, lap, e, cf);
       if (tg > 0) { m4[0] = Math.max(m4[0], tg * .55); const s0 = m4[0] + m4[1] + m4[2]; if (s0 > 1) { m4[0] /= s0; m4[1] /= s0; m4[2] /= s0; } } // flags and trodden earth, not grass
+      // round 33 (Roy, on stage 1: "lower the grass saturation very very slightly, it is a bit harsh on the eye"): the
+      // grass a tenth greyer; the meadow round her takes its colour from here, so it follows
+      if (GRASSY.has(b)) desat(c, GRASS_DESAT * Math.max(0, 1 - m4[0] - m4[1] - m4[2]));
       cl[k * 3] = c.r; cl[k * 3 + 1] = c.g; cl[k * 3 + 2] = c.b;
       // where the meadow round her may grow (round 33): the ground shader's grass, off roads, paving, town ground, crop
       // fields, banks and water
@@ -1036,6 +1069,7 @@ class Chunk {
         im.setMatrixAt(i, tmpM);
         if (color) tmpC.set(color); else if (tree) tmpC.set(LEAF_TINTS[Math.floor(R2() * LEAF_TINTS.length)]); else tmpC.setRGB(1, 1, 1);
         if (kind !== 'flower') tmpC.multiplyScalar(.86 + R() * .24);
+        if (kind === 'tuft') desat(tmpC, GRASS_DESAT);
         im.setColorAt(i, tmpC);
       });
       im.castShadow = casts(kind);
@@ -1186,7 +1220,7 @@ function fieldColor(c, f, lx, lz, x, z) {
   if (e < .5) c.lerp(FEDGE, .45);
 }
 // town ground (terrain.js addTownGround): trodden earth, darker where it is worn, with patches of courtyard flags
-const TEARTH = col('#b89e76'), TEARTH2 = col('#9c8260'), TFLAG = col('#bdb5a4'), TOWN_F = { grass: false }, _tc = new THREE.Color();
+const TEARTH = col('#b89e76'), TEARTH2 = col('#9c8260'), TFLAG = col('#c4b498'), TOWN_F = { grass: false }, _tc = new THREE.Color();
 function townColor(c, k, x, z) {
   const n = T.perlin(x / 6.5, z / 6.5), m = T.perlin(x / 21 + 40, z / 21);
   _tc.copy(TEARTH).lerp(TEARTH2, Math.max(0, Math.min(1, m * 1.2 + .35)));
@@ -1293,8 +1327,8 @@ function meadowGeo(kind) {
   } else if (kind === 'fern') { // a fern: arching fronds of little leaflets
     for (let f = 0; f < 5; f++) { const a = f / 5 * 6.28 + R() * .5; for (let i = 0; i < 6; i++) { const t = (i + 1) / 6, r = t * .34; put(new THREE.IcosahedronGeometry(.045 * (1.2 - t * .6), 0), i % 2 ? '#e0e0e0' : '#ffffff', { x: Math.cos(a) * r, y: .05 + Math.sin(t * 2.6) * .16, z: Math.sin(a) * r, sx: 1.5, sy: .35, sz: .8, ry: -a, up: true }); } }
   } else if (kind === 'flower') { // a stem, two leaves and a five-petal head (the instance colour paints the petals)
-    put(coneG(.01, .3, 3), '#6fbf4a', { y: .15, up: true }); // stem and leaves keep their own green (see meadowMaterial)
-    for (const s of [-1, 1]) put(new THREE.IcosahedronGeometry(.035, 0), '#6aa84a', { x: s * .04, y: .08, sx: 1.6, sy: .35, sz: .7, rz: s * .5, up: true });
+    put(coneG(.01, .3, 3), '#72b552', { y: .15, up: true }); // stem and leaves keep their own green (see meadowMaterial; round 33: a touch greyer)
+    for (const s of [-1, 1]) put(new THREE.IcosahedronGeometry(.035, 0), '#6ca150', { x: s * .04, y: .08, sx: 1.6, sy: .35, sz: .7, rz: s * .5, up: true });
     for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28; put(new THREE.IcosahedronGeometry(.032, 0), '#ffffff', { x: Math.cos(a) * .04, y: .3, z: Math.sin(a) * .04, sx: 1.3, sy: .4, ry: -a, up: true }); }
     put(new THREE.IcosahedronGeometry(.026, 0), '#ffe060', { y: .315, sy: .6, up: true });
   }

@@ -6,6 +6,8 @@
 import * as THREE from './three.module.min.js';
 import { box, cyl, tcyl, ball, cone, pivot, mat, makeStatue, sword } from './models.js';
 import { toonRamp } from './render.js';
+import { paintWorld, partFrame } from './worldpal.js';
+import { fountainFx } from './fountainfx.js';
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const RECEIVE_SHADOWS = true;
@@ -62,6 +64,7 @@ function vcMat(kind, side, fog) {
     const m = kind === 'toon' ? new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: toonRamp(), side })
       : new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side, fog });
     m.userData.sharedVC = true; VCM.set(k, m);
+    if (kind === 'toon') paintWorld(m); // round 33: painted pixel surfaces and worn edges (worldpal.js)
   }
   return VCM.get(k);
 }
@@ -97,12 +100,31 @@ export function bake(group, opts = {}) {
     let nv = 0, ni = 0;
     for (const m of b.items) { const g = m.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = b.useColor ? new Float32Array(nv * 3) : null, uv = b.useUv ? new Float32Array(nv * 2) : null;
+    // round 33 (worldpal.js): each part's long axis, box position and half size, for the painted grain and worn edges
+    const paint = b.cls && b.cls[0] === 'toon', gr = paint ? new Float32Array(nv * 3) : null, bxa = paint ? new Float32Array(nv * 3) : null, hsa = paint ? new Float32Array(nv * 3) : null;
     const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let vo = 0, io = 0;
     for (const m of b.items) {
       const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, U = g.attributes.uv;
       M.multiplyMatrices(inv, m.matrixWorld); NM.getNormalMatrix(M);
       const flip = M.determinant() < 0, mc = m.material.color || WHITE, useVC = !!(m.material.vertexColors && C);
+      const pre = paint && g.attributes.aBx ? g.attributes : null; // a part baked before (a prop's clone in a town): keep its frames
+      if (pre) {
+        const sc = Math.cbrt(Math.abs(M.determinant())) || 1;
+        for (let i = 0; i < P.count; i++) {
+          const k = (vo + i) * 3;
+          v.fromBufferAttribute(pre.aGr, i).transformDirection(M); gr[k] = v.x; gr[k + 1] = v.y; gr[k + 2] = v.z;
+          bxa[k] = pre.aBx.getX(i); bxa[k + 1] = pre.aBx.getY(i); bxa[k + 2] = pre.aBx.getZ(i);
+          hsa[k] = pre.aHs.getX(i) * sc; hsa[k + 1] = pre.aHs.getY(i) * sc; hsa[k + 2] = pre.aHs.getZ(i) * sc;
+        }
+      }
+      const pf = paint && !pre ? partFrame(g, M) : null;
+      if (pf) for (let i = 0; i < P.count; i++) {
+        const k = (vo + i) * 3;
+        gr[k] = pf.g.x; gr[k + 1] = pf.g.y; gr[k + 2] = pf.g.z;
+        bxa[k] = (P.getX(i) - pf.cx) / pf.hx; bxa[k + 1] = (P.getY(i) - pf.cy) / pf.hy; bxa[k + 2] = (P.getZ(i) - pf.cz) / pf.hz;
+        hsa[k] = pf.hs[0]; hsa[k + 1] = pf.hs[1]; hsa[k + 2] = pf.hs[2];
+      }
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i).applyMatrix4(M); pos[(vo + i) * 3] = v.x; pos[(vo + i) * 3 + 1] = v.y; pos[(vo + i) * 3 + 2] = v.z;
         if (N) v.fromBufferAttribute(N, i).applyMatrix3(NM).normalize(); else v.set(0, 1, 0);
@@ -125,6 +147,7 @@ export function bake(group, opts = {}) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     if (col) geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     if (uv) geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (gr) { geo.setAttribute('aGr', new THREE.BufferAttribute(gr, 3)); geo.setAttribute('aBx', new THREE.BufferAttribute(bxa, 3)); geo.setAttribute('aHs', new THREE.BufferAttribute(hsa, 3)); }
     geo.setIndex(new THREE.BufferAttribute(idx.subarray(0, io), 1));
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     const mesh = new THREE.Mesh(geo, b.material);
@@ -2525,7 +2548,7 @@ function cityTex(kind) {
     for (let k = 0; k < 4; k++) { const x = Math.floor(R() * 8) * 8, y = Math.floor(R() * N); for (let i = 1; i < 8; i++) V[I(x + i, y)] = 100; }
   } else if (kind === 'plas') {
     for (let i = 0; i < N * N; i++) V[i] = 242 + (R() - .5) * 7;
-    for (let k = 0; k < 26; k++) { const cx = R() * N, cy = R() * N, r = 3 + R() * 8, d = 4 + R() * 9; for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (x * x + y * y < r * r) V[I(Math.floor(cx + x), Math.floor(cy + y))] -= d * (1 - Math.hypot(x, y) / r); }
+    for (let k = 0; k < 26; k++) { const cx = R() * N, cy = R() * N, r = 3 + R() * 8, d = 2 + R() * 4.5; /* (round 33: softer, they read as grey-blue stains under the pixel shading) */ for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (x * x + y * y < r * r) V[I(Math.floor(cx + x), Math.floor(cy + y))] -= d * (1 - Math.hypot(x, y) / r); }
     for (let k = 0; k < 3; k++) { let x = R() * N, y = R() * N; for (let i = 0; i < 9; i++) { V[I(Math.floor(x), Math.floor(y))] -= 42; x += (R() - .5) * 2; y += 1; } }
   } else if (kind === 'thatch') {
     // thatch (round 20): four courses of straw bundles, every strand a streak down the slope in its own tone, a lit top and a
@@ -4769,20 +4792,27 @@ export function gTemple(seed = 1, color = '#b42a2a') {
 // 'cyc' a whitewashed round basin with a blue-tiled pillar, 'myc' a stone basin with a red Minoan column and bull-head
 // spouts, 'hel' an octagonal painted basin with a gilt statue, 'rus' a spring wall with a trough under a plane tree.
 export function gFountain(seed = 1) {
-  const S = gs(), p = newProp('fountain'), r = p.root, R = rng(seed * 9 + 21), WT = '#3f84ad', WL = '#c4e9f5', flow = { basic: true, noShadow: true };
-  const spout = (a, b, c, d, w = .08) => { for (let k = 0; k + 1 < 4; k++) { const t0 = k / 3, t1 = (k + 1) / 3, P = (t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) + Math.sin(t * Math.PI) * c - t * t * d, lerp(a[2], b[2], t)]; beam(r, P(t0), P(t1), w, w, WL, flow); } sann(p, 'flat', b[0], b[2], b[1] + .02, .06, .2, '#dff4fb', { seg: 6 }); };
+  const S = gs(), p = newProp('fountain'), r = p.root, R = rng(seed * 9 + 21), WT = '#3f84ad';
+  // round 33 (Roy): the water runs. Every jet and curtain, the ripples in each basin and bowl and the splash where the jets
+  // land are fountainfx.js meshes (animated in their shaders, kept out of the bake); the still water stays as it was under them
+  const fx = fountainFx();
+  const spout = (a, b, c, d, w = .08) => {
+    const P = (t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) + Math.sin(t * Math.PI) * c - t * t * d, lerp(a[2], b[2], t)];
+    fx.fall([0, 1, 2, 3, 4, 5].map((k) => P(k / 5)), w).splash(b[0], b[1], b[2], w / .08);
+    sann(p, 'flat', b[0], b[2], b[1] + .02, .06, .2, '#dff4fb', { seg: 6 });
+  };
   const basin = (seg, RB, RH, WY, ST, a0 = 0) => { // round / polygonal basin: plinth, rim, water
     const A = { seg, a0, a1: a0 + TAU, flat: seg < 10 }, RI = RB - .36;
     srad(p, S.ck, 0, 0, -.5, .2, RB + .45, RB + .45, S.W2, A); sann(p, S.ck, 0, 0, .2, RB, RB + .45, S.walk, A);
     srad(p, S.ck, 0, 0, .2, RH - .14, RB, RB, ST, { ...A, ao: [.2, RH, .82] }); srad(p, S.ck, 0, 0, RH - .14, RH, RB + .07, RB + .07, S.cap, A);
     sann(p, S.ck, 0, 0, RH, RI, RB + .07, S.cap, A); srad(p, S.ck, 0, 0, WY - .05, RH, RI, RI, ST, { ...A, inner: true, k: .78 });
-    sann(p, 'flat', 0, 0, WY, 0, RI, WT, A); sann(p, 'flat', 0, 0, WY + .01, RI * .55, RI * .55 + .07, WL, { seg: 10 });
+    sann(p, 'flat', 0, 0, WY, 0, RI, WT, A); fx.pool(0, WY, 0, RI, { seg, a0 });
   };
   if (S.id === 'ath') {
     sbox(p, S.ck, 4.6, .3, 4.2, S.walk, 0, .15, 0, { skip: 'ny' });
     sbox(p, S.mk, 4.2, 3.4, .5, S.W, 0, 1.85, -1.55, { skip: 'ny' });
     for (const [w, d, x, z] of [[4.2, .34, 0, 1.33], [.34, 2.6, -1.93, -.2], [.34, 2.6, 1.93, -.2]]) sbox(p, S.ck, w, .55, d, S.cap, x, .575, z, { skip: 'ny' });
-    poly(p, 'flat', [[-1.8, .7, 1.2], [1.8, .7, 1.2], [1.8, .7, -1.3], [-1.8, .7, -1.3]], WT, { n: [0, 1, 0] });
+    poly(p, 'flat', [[-1.8, .7, 1.2], [1.8, .7, 1.2], [1.8, .7, -1.3], [-1.8, .7, -1.3]], WT, { n: [0, 1, 0] }); fx.pool(0, .7, -.05, 0, { w: 3.6, d: 2.5 });
     for (const s of [-1, 1]) gcol(p, S, s * 1.85, 1.65, .3, 3.0, .2);
     const F = { x: 0, z: 1.65, nx: 0, nz: 1 };
     sbox(p, 'flat', 4.4, .3, 3.9, S.cap, 0, 3.45, -.05, { skip: 'ny' });
@@ -4803,7 +4833,7 @@ export function gFountain(seed = 1) {
     srad(p, 'flat', 0, 0, .65, .82, 2.68, 2.68, S.tr[0], { seg: 4, a0: Math.PI / 4, a1: Math.PI / 4 + TAU, flat: true });
     sbox(p, 'ash', 1.0, .8, 1.0, S.cap, 0, .6, 0);
     gcol(p, S, 0, 0, 1.0, 2.0, .3);
-    srad(p, 'flat', 0, 0, 3.0, 3.3, .3, 1.0, CC.bronze, { seg: 10 }); srad(p, 'flat', 0, 0, 3.3, 3.38, 1.0, 1.0, CC.bronze, { seg: 10 }); sann(p, 'flat', 0, 0, 3.36, 0, .94, WT, { seg: 10 });
+    srad(p, 'flat', 0, 0, 3.0, 3.3, .3, 1.0, CC.bronze, { seg: 10 }); srad(p, 'flat', 0, 0, 3.3, 3.38, 1.0, 1.0, CC.bronze, { seg: 10 }); sann(p, 'flat', 0, 0, 3.36, 0, .94, WT, { seg: 10 }); fx.pool(0, 3.36, 0, .94, { seg: 10 });
     for (let i = 0; i < 4; i++) { const a = (i + .5) / 4 * TAU, c = Math.cos(a), s = Math.sin(a); spout([c * 1.0, 3.3, s * 1.0], [c * 1.5, .6, s * 1.5], .1, 1.0, .07); }
     for (let i = 0; i < 4; i++) { const a = i / 4 * TAU, c = Math.cos(a), s = Math.sin(a), ry = Math.atan2(c, s); sbox(p, 'flat', .34, .3, .2, CC.bronze, c * .6, .75, s * .6, { ry }); hornsC(p, c * .62, .9, s * .62, .38, ry + HP, CC.bronze); spout([c * .72, .7, s * .72], [c * 1.9, .6, s * 1.9], .12, .2); }
     hornsC(p, 0, .2, 3.05, .5, 0, S.tr[2]);
@@ -4812,15 +4842,15 @@ export function gFountain(seed = 1) {
     srad(p, 'flat', 0, 0, .3, .55, 2.56, 2.56, S.tr[0], { seg: 8, a0: Math.PI / 8, a1: Math.PI / 8 + TAU, flat: true }); srad(p, 'flat', 0, 0, .55, .6, 2.57, 2.57, S.gold, { seg: 8, a0: Math.PI / 8, a1: Math.PI / 8 + TAU, flat: true });
     const PA = { seg: 8, a0: Math.PI / 8, a1: Math.PI / 8 + TAU, flat: true };
     srad(p, S.ck, 0, 0, .5, 1.6, .8, .8, S.tr[1], PA); sann(p, S.ck, 0, 0, 1.6, 0, .9, S.cap, PA);
-    srad(p, 'flat', 0, 0, 1.6, 2.6, .34, .3, S.cT, { seg: 8 }); srad(p, 'flat', 0, 0, 2.6, 2.8, .3, 1.0, S.cap, { seg: 12 }); sann(p, 'flat', 0, 0, 2.78, 0, .95, WT, { seg: 12 });
+    srad(p, 'flat', 0, 0, 1.6, 2.6, .34, .3, S.cT, { seg: 8 }); srad(p, 'flat', 0, 0, 2.6, 2.8, .3, 1.0, S.cap, { seg: 12 }); sann(p, 'flat', 0, 0, 2.78, 0, .95, WT, { seg: 12 }); fx.pool(0, 2.78, 0, .95, { seg: 12 });
     statuette(r, 0, 2.8, 0, 1.0, S.gold, .6, 1);
-    for (let i = 0; i < 4; i++) { const a = (i + .5) / 4 * TAU, c = Math.cos(a), s = Math.sin(a); beam(r, [c * 1.0, 2.75, s * 1.0], [c * 1.3, .56, s * 1.3], .26, .05, WL, flow); const b = i / 4 * TAU, bc = Math.cos(b), bs = Math.sin(b); sbox(p, 'flat', .3, .3, .12, S.gold, bc * .8, 1.1, bs * .8, { ry: Math.atan2(bc, bs) }); spout([bc * .9, 1.05, bs * .9], [bc * 2.0, .56, bs * 2.0], .15, .3); }
+    for (let i = 0; i < 4; i++) { const a = (i + .5) / 4 * TAU, c = Math.cos(a), s = Math.sin(a); fx.fall([[c * 1.0, 2.75, s * 1.0], [c * 1.22, 1.6, s * 1.22], [c * 1.3, .56, s * 1.3]], .26, .05).splash(c * 1.3, .56, s * 1.3, 1.6); const b = i / 4 * TAU, bc = Math.cos(b), bs = Math.sin(b); sbox(p, 'flat', .3, .3, .12, S.gold, bc * .8, 1.1, bs * .8, { ry: Math.atan2(bc, bs) }); spout([bc * .9, 1.05, bs * .9], [bc * 2.0, .56, bs * 2.0], .15, .3); }
   } else {
     sbox(p, 'rub', 4.0, .2, 3.6, S.walk, 0, .1, 0, { skip: 'ny' });
     sbox(p, S.mk, 3.6, 2.4, .6, S.W, -.3, 1.2, -1.3, { skip: 'ny', top: S.cap });
     sgable(p, 'tile', 3.9, 1.0, .3, S.rf[0], -.3, 2.4, -1.3, { edge: S.rfE });
     const F = { x: -.3, z: -1.0, nx: 0, nz: 1 }; archWin(p, F, 0, 1.6, .6, .8, S.cap, '#4a3a2a'); ff(p, 'flat', F, 0, 1.6, .06, .2, .2, CC.bronze);
-    sbox(p, S.ck, 3.0, .7, 1.1, S.cap, -.3, .35, -.35, { skip: 'ny' }); sbox(p, 'flat', 2.7, .02, .8, WT, -.3, .62, -.35);
+    sbox(p, S.ck, 3.0, .7, 1.1, S.cap, -.3, .35, -.35, { skip: 'ny' }); sbox(p, 'flat', 2.7, .02, .8, WT, -.3, .62, -.35); fx.pool(-.3, .63, -.35, 0, { w: 2.7, d: .8 });
     spout([-.3, 1.55, -.9], [-.3, .64, -.4], .05, .25, .09);
     tcyl(r, .28, .4, 3.0, '#8a7a62', 1.7, 1.5, 1.2, 6);
     for (let k = 0; k < 4; k++) ball(r, 1.25 - k * .15, k % 2 ? '#6f9a4e' : '#5d8a40', 1.6 + (R() - .5) * 1.4, 3.5 + k * .35, 1.0 + (R() - .5) * 1.4, 0).scale.y = .7;
@@ -4828,6 +4858,7 @@ export function gFountain(seed = 1) {
     sbox(p, 'ash', 1.4, .42, .45, S.cap, -1.0, .21, 1.5);
   }
   circ(p, 0, 0, 2.7);
+  fx.build(r);
   return cdone(p);
 }
 

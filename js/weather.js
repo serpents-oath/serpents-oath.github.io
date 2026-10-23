@@ -18,7 +18,7 @@ export class Weather {
     const pos = new Float32Array(N * 6); this.drops = new Float32Array(N * 4); // x, y, z, speed
     for (let i = 0; i < N; i++) { const d = i * 4; this.drops[d] = rnd(-BOX, BOX); this.drops[d + 1] = rnd(0, TOP); this.drops[d + 2] = rnd(-BOX, BOX); this.drops[d + 3] = rnd(17, 24); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.mat = new THREE.LineBasicMaterial({ color: '#c8d4e2', transparent: true, opacity: 0, depthWrite: false, fog: false });
+    this.mat = new THREE.LineBasicMaterial({ color: '#c6cce6', transparent: true, opacity: 0, depthWrite: false, fog: false });
     this.lines = new THREE.LineSegments(geo, this.mat); this.lines.frustumCulled = false; this.lines.renderOrder = 8; this.lines.visible = false;
     g.scene.add(this.lines);
     this.center = new THREE.Vector3(); this.splashT = 0;
@@ -59,7 +59,7 @@ export class Weather {
       this.splashT = .05 / this.k;
       const a = Math.random() * Math.PI * 2, r = rnd(.5, 9), x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
       const wl = g.world.waterLevel?.(x, z), y = wl != null && wl > g.world.ground(x, z) ? wl : g.world.ground(x, z);
-      g.fx.spawn(new THREE.Vector3(x, y + .05, z), 2, { colors: ['#dfe8f2', '#ffffff'], speed: 1.3, life: .25, gravity: 9, size: .06 });
+      g.fx.spawn(new THREE.Vector3(x, y + .05, z), 2, { colors: ['#d8dcf2', '#ffffff'], speed: 1.3, life: .25, gravity: 9, size: .06 });
     }
     // thunder far away in a heavy shower: a pale flicker, then the roll a few seconds later
     if (this.k > .75 && (this.thunderT -= dt) <= 0) {
