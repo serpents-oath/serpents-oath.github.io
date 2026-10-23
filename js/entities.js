@@ -421,6 +421,9 @@ export class Player extends Actor {
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
     if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
     this.anim.drag = !!this.drag && !swim;
+    // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
+    this.anim.calm = g.inCombat?.() === false;
+    this.anim.ground ||= (x, z) => (this.g.world?.ground ? this.g.world.ground(x, z) : -1e9);
     this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
     // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
     const F = this.anim.feet ||= {}; F.x = this.pos.x; F.z = this.pos.z; F.fa = this.facing;

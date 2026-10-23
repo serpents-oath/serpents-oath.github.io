@@ -2441,6 +2441,7 @@ function animateRig0(r, dt, st0) {
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
+  if (r.isV) carryLow(r, dt, st, style, bare); // round 33: a two-hander in one hand, out of a fight, points down
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
@@ -2456,6 +2457,7 @@ function animateRig0(r, dt, st0) {
 // slows), banking into her turns (the turn rate is read from the root's yaw). Pitch and bank turn about her middle, not
 // her feet. Off for riding, sitting, kneeling, swimming and rolling, and in her home clothes (the wings are war gear).
 // r.hovering tells the engine to skip her footsteps (see the round 22 report).
+const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
   const fly = worn && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead;
@@ -2484,8 +2486,9 @@ function hoverRig(r, dt, st) {
   v.t += dt * (1.2 + v.sp * 1.3 + v.str * 2.2) * Math.PI * 2 * (worn ? 1 : 0); v.beat = Math.sin(v.t);
   wingBeat(r, v, w, dt);
   if (w <= 0) return;
-  // round 26 (Roy: "20% higher, it's barely noticeable"): the float is .36 m (was .3), her lowest foot clear by ~.43
-  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1) + v.str * .14) * w, h = .95, lift = (.36 + v.beat * (.042 + v.str * .03) + v.sp * .06 + v.str * .04) * w;
+  // round 26 (Roy: "20% higher, it's barely noticeable"): the float is .36 m (was .3), her lowest foot clear by ~.43;
+  // round 33 (Roy: "15% higher, the feet roughly touch the floor"): .414 m
+  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1) + v.str * .14) * w, h = .95, lift = (HOVER_UP + v.beat * (.042 + v.str * .03) + v.sp * .06 + v.str * .04) * w;
   r.body.rotation.z += v.bank * w; r.body.rotation.x += pitch; // (the body sits in the mirrored flip: +z here tips her head to her own left; round 22 had it the wrong way, she leaned out of her turns)
   // the fighting poses' hips: no crouch into a stance and no push over a planted front foot in the air, only a dip
   const H = r.hip, m = (o, p, val) => { o[p] += (val - o[p]) * w; };
@@ -2590,6 +2593,40 @@ function poiseV(r, dt, st, k, on, bare) {
     if (g && e > 0) rest.set(rest.x + (g[0] - rest.x) * e, rest.y + (g[1] - rest.y) * e + beat, rest.z + (g[2] - rest.z) * e);
     armIK(r, side, rest, w);
   }
+}
+// ---------- round 33 (Roy: "a two-handed weapon held in one hand, out of combat, points down at about 45 degrees; a spear
+// a little less; down, but never into the floor") ----------
+// A two-hander held in one hand: a great sword or axe with mastery (sword style, the shield on the other arm), a two-handed
+// spear with mastery (spear style), or a two-handed spear trailed in one hand at a sprint. Out of a fight (st.calm, from
+// entities.js) her right hand comes to her side a little forward of the hip and the weapon points forward and down,
+// 45 degrees for a blade, 36 for a spear; the angle flattens where the weapon is too long to reach that far down from her
+// hand or the ground under it rises (st.ground, entities.js), so the point always clears the ground by ~12 cm. It eases in
+// and out over ~0.3 s (into a fight, a swing, a block, a skill, a ride: back to the fighting poses).
+const CARRY_DOWN = { blade: .785, spear: .63, polearm: .63 }, _cq = new THREE.Vector3(), _cd = new THREE.Vector3(), _cw3 = new THREE.Vector3(), _cm = new THREE.Matrix4();
+function carryLow(r, dt, st, style, bare) {
+  const W = r.weaponR, big = !!W && (W.userData.style === 'twohand' || W.userData.style === 'polearm');
+  const oneHand = style === 'blade' || style === 'spear' || (style === 'polearm' && st.moving && st.run);
+  const want = !!(st.calm && big && oneHand && !bare && W.visible !== false && !on(st.attackT) && !st.skill && !st.block && !st.ride && !st.sit && !st.kneel
+    && !st.reach && !st.drag && !r.holds && !on(st.drink) && !on(st.cheer) && !on(st.roll) && !on(st.windup) && !st.dead);
+  r._cw = clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1);
+  const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
+  const mv = st.moving ? 1 : 0, ph = r.phase || 0;
+  // the hand: at her right side, a little forward and up from hanging (torso space), swinging a little as she walks
+  const h = _hR.set(.29, .07 + mv * Math.abs(Math.cos(ph)) * .015, .15 + mv * Math.sin(ph) * .05);
+  r.torso.updateWorldMatrix(true, false);
+  const sc = r.root.scale.y || 1, T = r.torso.matrixWorld, hw = _cq.copy(h).applyMatrix4(T), L = Math.max(.3, W.userData.tip || 1) * sc;
+  _cm.copy(T).invert();
+  // forward and down in her own (root) frame, into torso space, then a touch out from her leg; flattened (st.ground: the
+  // world's ground height) until the point and the middle of the weapon clear the ground under them by 12 cm
+  const G = st.ground, d = _cd;
+  for (let a = CARRY_DOWN[style] || .785; ; a -= .04) {
+    d.set(0, -Math.sin(a), Math.cos(a)).transformDirection(r.root.matrixWorld).transformDirection(_cm); d.x += .14; d.normalize();
+    if (!G || a < -.15) break;
+    const wd = _cw3.copy(d).transformDirection(T);
+    const clear = (f) => { const x = hw.x + wd.x * L * f, z = hw.z + wd.z * L * f; return hw.y + wd.y * L * f - G(x, z) >= .12 * sc; };
+    if (clear(1) && clear(.6)) break;
+  }
+  armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
 }
 // sprinting: a real run laid over the walk, not the walk played faster. Long strides with the trailing shin kicked
 // up, the leading knee lifting, elbows bent and pumping against the legs, the chest pitched into the wind.
