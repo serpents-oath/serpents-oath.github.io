@@ -3299,10 +3299,15 @@ export function pxArms(root, id, rarity) {
 const SKIP = (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.userData.noOutline;
 const GRIP_L = { blade: null, dual: null, twohand: -.2, polearm: .45 };
 const _box = new THREE.Box3();
+// round 33 (Roy: the pairs looked too small beside V): a pair's blades are built a fifth larger, about the size of a one-handed
+// sword or axe, scaled about the grip (the origin) so the hand still closes on it; tip, butt and edge below are measured after
+const DUAL_SCALE = 1.2;
 function buildPart(w, fn, mirror) {
   const root = new THREE.Group(); root.name = 'weapon:' + w.id;
-  const g = mirror ? pivot(root, 0, 0, 0) : root;
-  if (mirror) g.scale.x = -1;
+  const k = w.style === 'dual' ? DUAL_SCALE : 1;
+  const g = mirror || k !== 1 ? pivot(root, 0, 0, 0) : root;
+  if (k !== 1) g.scale.setScalar(k);
+  if (mirror) g.scale.x = -k;
   fn(g);
   if (w.tint) tintTree(root, w.tint, .5);
   if (PXART) pxArms(root, w.base || w.id, w.rarity);
