@@ -131,7 +131,8 @@ class SoundDirector {
   regionNow(pos, dt) {
     const M = this.mus, r = this.regionId(pos.x, pos.z);
     if (!M.region) M.region = r;
-    if (r !== M.region) { if (M.regionCand !== r) { M.regionCand = r; M.regionT = 0; } M.regionT += dt; if (M.regionT >= 3) { M.region = r; M.regionCand = null; } } else M.regionCand = null;
+    const hold = M.combat && M.why === 'combat'; // a fight keeps the region it began in; the new one takes over when it ends
+    if (r !== M.region) { if (M.regionCand !== r) { M.regionCand = r; M.regionT = 0; } M.regionT += dt; if (M.regionT >= 3 && !hold) { M.region = r; M.regionCand = null; } } else M.regionCand = null;
     this.lastRegion = M.region; return M.region;
   }
   citySong(city, combat) {
@@ -146,7 +147,8 @@ class SoundDirector {
     if (M.scripted) { M.scripted = false; M.track = audio.current || null; } // back from a scene: whatever it left counts as playing
     const W = this.want(dt); if (!W || !W.id || !SONGS[W.id]) { this.level(dt); return; }
     if (W.id !== M.track) {
-      const placeOnly = (W.why === 'explore' || W.why === 'town' || W.why === 'realm') && (M.why === 'explore' || M.why === 'town' || M.why === 'realm');
+      const place = (w) => w === 'explore' || w === 'town' || w === 'realm';
+      const placeOnly = (place(W.why) && place(M.why)) || (W.why === 'combat' && M.why === 'combat'); // (a fight that moves across a border swaps once, not twice)
       if (!placeOnly || M.since >= AD.MUSIC_RULES.minHold) {
         const fade = M.why === 'combat' || M.why === 'boss' ? AD.MUSIC_RULES.fade.combatOut : W.fade;
         audio.play(W.id, { fade }); M.track = W.id; M.why = W.why; M.since = 0; g.song = W.id; g.mAge = 0;
