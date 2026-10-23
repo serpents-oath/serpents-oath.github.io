@@ -1837,9 +1837,9 @@ const EQUIP_CAT = {
 };
 // ---- skill signatures (audiodata.js SKILL_AUDIO): a short motif in the element's own voice, quiet, under the cast
 const SKV = {
-  fire(A, t, f, d, v, p) { A.tone(t, { w: 'sawtooth', f, a: .012, d, v: v * .55, filt: ['lowpass', Math.min(1600, f * 3), .8], pan: p }); A.crk(t, d * .8, 40, .05 * v, 2200); },
+  fire(A, t, f, d, v, p) { A.tone(t, { w: 'sawtooth', f, a: .012, d, v: v * .95, filt: ['lowpass', Math.min(1600, f * 3), .8], pan: p }); A.crk(t, d * .8, 40, .05 * v, 2200); },
   ice(A, t, f, d, v, p) { A.tone(t, { f, a: .002, d: d * 1.6, v: v * .7, pan: p }); A.tone(t, { f: f * 2.76, a: .002, d: d * .7, v: v * .12, pan: p }); },
-  storm(A, t, f, d, v, p) { A.tone(t, { w: 'square', f, a: .004, d, v: v * .35, filt: ['bandpass', f * 2.2, 1.2], am: [27, .6], pan: p }); },
+  storm(A, t, f, d, v, p) { A.tone(t, { w: 'square', f, a: .004, d, v: v * .85, filt: ['bandpass', f * 2.2, 1.2], am: [27, .6], pan: p }); },
   holy(A, t, f, d, v, p) { A.tone(t, { f, a: .003, d: d * 2, v: v * .7, pan: p }); A.tone(t, { f: f * 2, a: .003, d: d * 1.2, v: v * .18, pan: p }); A.tone(t, { f: f * 3.01, a: .003, d: d * .8, v: v * .06, pan: p }); },
   shadow(A, t, f, d, v, p) { for (const dt of [-9, 9]) { const r = A.tone(t, { w: 'triangle', f: f / 2, a: d * .3, d: d * 1.3, v: v * .45, filt: ['lowpass', 900, .7], pan: p }); r.osc.detune.value = dt; } },
   earth(A, t, f, d, v, p) { A.tone(t, { w: 'triangle', fc: [[0, f / 2 * 1.08], [d, f / 2]], a: .002, d: d * 1.2, v: v * .8, pan: p }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 280, d: d * .6, v: v * .7, pan: p }); },
@@ -1853,7 +1853,9 @@ const SKV = {
 };
 const SK_STEP = { strike: .05, aoe: .07, proj: .055, buff: .085, move: .045, summon: .09, ult: .1, call: .07 };
 const ELEM_HIT = {
-  fire: (A, t, v) => ELEM.fire(A, t, v), ice: (A, t, v) => ELEM.frost(A, t, v), storm: (A, t, v) => ELEM.lightning(A, t, v), holy: (A, t, v) => ELEM.holy(A, t, v), shadow: (A, t, v) => ELEM.shadow(A, t, v),
+  fire(A, t, v) { A.nz(t, { type: 'lowpass', fc: [[0, 500], [.06, 1800], [.25, 400]], a: .01, d: .22, v: .3 * v }); A.crk(t + .02, .2, 30, .14 * v, 1700, 'bandpass', 1); },
+  ice(A, t, v) { for (let i = 0; i < 3; i++) A.tone(t + i * .025, { f: [1760, 2217, 2637][i], a: .001, d: .12, v: .04 * v }); A.nz(t, { type: 'bandpass', f: 2400, q: 3, d: .05, v: .1 * v }); }, // (gentler than the old frost sparkle)
+  storm(A, t, v) { const z = A.tone(t, { w: 'sawtooth', f: 120, a: .002, d: .09, v: .1 * v, filt: ['bandpass', 1600, 1] }); A.lfo(t, .1, 41, 70, z.osc.frequency, 'square'); A.crk(t, .08, 90, .12 * v, 1800, 'bandpass', 1); }, holy: (A, t, v) => ELEM.holy(A, t, v), shadow: (A, t, v) => ELEM.shadow(A, t, v),
   venom: (A, t, v) => ELEM.poison(A, t, v), spirit: (A, t, v) => ELEM.spirit ? ELEM.spirit(A, t, v) : ELEM.holy(A, t, v * .7),
   earth(A, t, v) { A.tone(t, { fc: [[0, 110], [.15, 48]], a: .002, d: .16, v: .4 * v }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 400, d: .14, v: .5 * v }); },
   stone(A, t, v) { MAT.stone(A, t, .6 * v, 1); },
@@ -1876,7 +1878,7 @@ const MVOICE = {
   wail(A, t, f, w, k) { const d = k === 'die' ? 1.4 : k === 'hurt' ? .3 : .9; A.tone(t, { fc: [[0, f * .9], [d * .5, f * 1.12], [d, f * (k === 'die' ? .5 : .95)]], a: d * .3, d, v: .07 * w, vib: [4.5, 30, .2] }); A.tone(t + .05, { fc: [[0, f * 1.5], [d, f * 1.4]], a: d * .4, d: d * .8, v: .025 * w }); },
   shout(A, t, f, w, k) { const d = k === 'die' ? .55 : k === 'hurt' ? .16 : .28, sw = A.tone(t, { w: 'sawtooth', fc: [[0, f * (k === 'hurt' ? 1.3 : 1)], [d, f * (k === 'die' ? .7 : .95)]], a: .015, d, v: .1 * w, filt: ['bandpass', 750, 2.2] });
     A.tone(t, { w: 'sawtooth', fc: [[0, f], [d, f * .95]], a: .015, d, v: .05 * w, filt: ['bandpass', 1250, 3] }); return sw; },
-  hiss(A, t, f, w, k) { const d = k === 'die' ? .9 : k === 'hurt' ? .2 : .55; A.nz(t, { type: 'bandpass', q: 1.3, fc: [[0, 2600], [d, 3400]], a: d * .2, d, v: .16 * w, am: [rnd(9, 13), .3] }); A.nz(t, { type: 'lowpass', f: 6000, a: d * .3, d: d * .7, v: .03 * w }); },
+  hiss(A, t, f, w, k) { const d = k === 'die' ? .9 : k === 'hurt' ? .2 : .55; A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.3, fc: [[0, 1900], [d, 2500]], a: d * .2, d, v: .2 * w, am: [rnd(9, 13), .3] }); A.nz(t, { type: 'lowpass', f: 4000, a: d * .3, d: d * .7, v: .025 * w }); },
   chitter(A, t, f, w, k) { const d = k === 'die' ? .5 : .25; A.crk(t, d, [160, 60], .3 * w, Math.min(2600, f * 2), 'bandpass', 3); A.tone(t, { w: 'square', f: f / 2, a: .002, d: .05, v: .03 * w, am: [40, .9], filt: ['lowpass', 1600, 1] }); },
   click(A, t, f, w) { for (const dt of [0, .07]) A.nz(t + dt, { type: 'bandpass', f: Math.min(2400, f * 2), q: 5, d: .02, v: .3 * w }); },
   grind(A, t, f, w, k) { const d = k === 'die' ? 1.2 : .5; const r = A.nz(t, { buf: 'brown', type: 'bandpass', q: 1.2, f: Math.max(140, f * 2.5), a: .05, d, v: .45 * w }); A.wobble(r.g2, t, d, .05, .02); A.crk(t, d, 50, .12 * w, 1300, 'bandpass', 1.2); },
@@ -1889,7 +1891,7 @@ const MSTEP = {
   hoof(A, t, w, k) { A.tone(t, { fc: [[0, 330 * k], [.04, 170 * k]], a: .001, d: .05, v: .16 * w }); A.nz(t, { type: 'bandpass', f: 900 * k, q: 2, d: .035, v: .2 * w }); },
   bone(A, t, w, k) { A.nz(t, { type: 'bandpass', f: 1800 * k, q: 4, d: .025, v: .16 * w }); A.tone(t, { fc: [[0, 300 * k], [.04, 200 * k]], d: .04, v: .06 * w }); },
   foot(A, t, w, k) { A.nz(t, { buf: 'pink', type: 'lowpass', f: 900 * k, d: .06, v: .14 * w }); A.tone(t, { fc: [[0, 110 * k], [.06, 70 * k]], d: .06, v: .08 * w }); },
-  quake(A, t, w, k) { A.tone(t, { fc: [[0, 70 * k], [.3, 34]], a: .004, d: .3, v: .35 * w }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 260, d: .35, v: .45 * w }); A.crk(t + .02, .2, [80, 10], .08 * w, 1500); },
+  quake(A, t, w, k) { A.tone(t, { fc: [[0, 70 * k], [.3, 34]], a: .004, d: .3, v: .2 * w }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 260, d: .35, v: .26 * w }); A.crk(t + .02, .2, [80, 10], .08 * w, 1500); },
   slither(A, t, w, k) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 1.5, fc: [[0, 700 * k], [.25, 1100 * k]], a: .08, d: .2, v: .07 * w }); },
   chitin(A, t, w, k) { for (const dt of [0, .035]) A.nz(t + dt, { type: 'bandpass', f: 2000 * k, q: 4, d: .015, v: .1 * w }); },
   stone(A, t, w, k) { A.tone(t, { fc: [[0, 95 * k], [.12, 45]], a: .002, d: .13, v: .25 * w }); A.nz(t, { buf: 'brown', type: 'lowpass', f: 450, d: .1, v: .35 * w }); A.crk(t, .06, 120, .06 * w, 1600); },
@@ -1906,7 +1908,7 @@ const NEW_SFX = {
   bash: { rv: .25, gap: .08, loud: true, f(A, t) { MAT.stone(A, t, 1.1, .9); A.metal(t, 240, [1, 1.6, 2.3], [.5, .3, .2], [.35, .25, .15], .1); A.tone(t, { fc: [[0, 90], [.25, 38]], a: .002, d: .28, v: .55 }); A.crk(t + .01, .3, [200, 20], .2, 1500, 'bandpass', .9); } },
   stone_grind: { rv: .15, gap: .3, f(A, t, o) { const d = o.dur || .6, r = A.nz(t, { buf: 'brown', type: 'bandpass', q: 1.1, fc: [[0, 220], [d, 380]], a: d * .3, d: d * .8, v: .5 }); A.wobble(r.g2, t, d, .04, .015); A.crk(t, d, [40, 90], .12, 1400, 'bandpass', 1.1); A.tone(t, { w: 'triangle', fc: [[0, 55], [d, 62]], a: d * .3, d, v: .1 }); } },
   stone_roll: { rv: .15, gap: .3, loud: true, f(A, t, o) {
-    const d = clamp(o.dur || 1, .3, 2.5), sp = clamp(o.speed || 13, 4, 20), r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 180], [d * .3, 420], [d, 220]], a: .08, h: d * .6, d: d * .4, v: .65 });
+    const d = clamp(o.dur || 1, .3, 2.5), sp = clamp(o.speed || 13, 4, 20), r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 180], [d * .3, 420], [d, 220]], a: .08, h: d * .6, d: d * .4, v: .42 });
     A.wobble(r.g2, t, d, .03, .01); A.crk(t, d, [70, 110], .16, 1300, 'bandpass', .9); // grit under it
     for (let x = 0; x < d; x += 2.1 / sp) A.tone(t + x, { fc: [[0, 85], [.08, 48]], a: .002, d: .09, v: .2 }); // the shield's rim catching the ground, turn after turn
   } },
@@ -1919,10 +1921,11 @@ const NEW_SFX = {
   sk_hit: { rv: .2, gap: .05, grp: 'skhit', f(A, t, o) { const el = ELEM_HIT[o.el] ? o.el : 'steel'; ELEM_HIT[el](A, t, .7); if (o.root) A.tone(t + .005, { f: mtof(clamp(o.root + 12, 48, 88)), a: .002, d: .09, v: .035 }); } },
   sk_tick: { gap: .12, grp: 'skhit', f(A, t, o) { const f = mtof(clamp((o.root || 60) + 12, 48, 88)); A.tone(t, { f, a: .004, d: .07, v: .028, filt: ['lowpass', 2000, .7] }); } },
   // monsters (sound.js): mon_voice {voice, f0, w, kind}, mon_step {step, w, k}
-  mon_voice: { rv: .22, gap: .02, grp: 'mon', f(A, t, o) { (MVOICE[o.voice] || MVOICE.growl)(A, t, clamp(o.f0 || 150, 25, 1400), clamp(o.w || 1, .2, 2.4), o.kind || 'idle'); } },
-  mon_step: { rv: .08, gap: .015, grp: 'mstep', f(A, t, o) { (MSTEP[o.step] || MSTEP.foot)(A, t, clamp(o.w || 1, .2, 2.4), clamp(o.k || 1, .4, 1.8)); } },
+  // (the weight grows the low end more than the loudness: a giant is deeper and heavier, not three times as loud)
+  mon_voice: { rv: .22, gap: .02, grp: 'mon', f(A, t, o) { (MVOICE[o.voice] || MVOICE.growl)(A, t, clamp(o.f0 || 150, 25, 1400), Math.pow(clamp(o.w || 1, .2, 2.4), .55), o.kind || 'idle'); } },
+  mon_step: { rv: .08, gap: .015, grp: 'mstep', f(A, t, o) { (MSTEP[o.step] || MSTEP.foot)(A, t, Math.pow(clamp(o.w || 1, .2, 2.4), .6), clamp(o.k || 1, .4, 1.8)); } },
   // the Kraken (sound.js, on ferry.js's voyage state): huge, wet, low
-  kraken_rise_sfx: { rv: .4, gap: 2, loud: true, f(A, t) { const r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 120], [1.6, 420], [3, 160]], a: 1.4, d: 1.8, v: .8 }); A.wobble(r.g2, t, 3, .2, .1); for (let i = 0; i < 9; i++) A.tone(t + 1 + rnd(0, 1.8), { fc: [[0, rnd(140, 260)], [.08, rnd(300, 500)]], a: .003, d: .08, v: .05 }); A.tone(t + .4, { fc: [[0, 40], [2.4, 34]], a: .8, d: 1.8, v: .3 }); } },
+  kraken_rise_sfx: { rv: .4, gap: 2, loud: true, f(A, t) { const r = A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 120], [1.6, 420], [3, 160]], a: 1.4, d: 1.8, v: .5 }); A.wobble(r.g2, t, 3, .2, .1); for (let i = 0; i < 9; i++) A.tone(t + 1 + rnd(0, 1.8), { fc: [[0, rnd(140, 260)], [.08, rnd(300, 500)]], a: .003, d: .08, v: .05 }); A.tone(t + .4, { fc: [[0, 40], [2.4, 34]], a: .8, d: 1.8, v: .3 }); } },
   kraken_roar: { rv: .45, gap: 1.2, loud: true, f(A, t, o) { const d = o.short ? .8 : 1.8, f = o.short ? 62 : 48; A.tone(t, { w: 'sawtooth', fc: [[0, f], [d * .3, f * 1.25], [d, f * .7]], a: d * .15, d, v: .2, filt: ['lowpass', 420, 1.1], vib: [3.5, 30, .3], am: [rnd(11, 15), .35] });
     A.nz(t, { buf: 'pink', type: 'bandpass', q: .8, f: 380, a: d * .2, d, v: .35, am: [rnd(9, 13), .4] }); A.tone(t, { f: f / 2, a: d * .2, d, v: .25 }); for (let i = 0; i < 6; i++) A.tone(t + rnd(.1, d), { fc: [[0, rnd(120, 220)], [.07, rnd(260, 420)]], a: .003, d: .07, v: .05 }); } },
   kraken_arm: { rv: .3, gap: .5, f(A, t) { A.nz(t, { type: 'lowpass', fc: [[0, 300], [.5, 2400], [1.1, 500]], a: .4, d: .7, v: .35 }); A.nz(t + .45, { buf: 'pink', type: 'lowpass', fc: [[0, 3000], [.5, 400]], d: .5, v: .3 }); A.tone(t + .1, { fc: [[0, 60], [.8, 90]], a: .3, d: .6, v: .15 }); } },
