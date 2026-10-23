@@ -36,6 +36,7 @@ export const KRAKEN_LEVEL = 170;
 const VOYAGE_T = 120, KRAKEN_T = 300; // seconds: a calm crossing, a crossing with the Kraken
 const KRAKEN_AT = 22; // it rises this many seconds out of port
 const ARMS = 8; // the Kraken's arms (one boss bar for all)
+const KRAKEN_EDGE = 1.4; // round 33: the strip along the rail shut while the Kraken fights (see the realm's blocked)
 const MAX_DESTS = 6;
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
@@ -125,6 +126,9 @@ const wIn = (z) => railX(z) - .45; // walkable half-width on the main deck (insi
 const wInQ = wIn; // and on the quarterdeck (its sheer is the castle's)
 const wInAt = (z) => (z < SHIP.zQ ? wInQ(z) : wIn(z));
 const STAIR = { x0: 4.4, z0: -5 }; // the stairs up to the quarterdeck: |x| from x0 to the bulwark, z from z0 back to zQ
+// round 33: the half-width left open while the Kraken fights (the strip along the rail shut; narrower on the stairs, which run
+// along it; never under 1.2 m where the bow comes in)
+const fightHW = (x, z) => { const w = wInAt(z), e = z > SHIP.zQ && z < STAIR.z0 && Math.abs(x) > STAIR.x0 - .2 ? .55 : KRAKEN_EDGE; return Math.max(Math.min(w, 1.2), w - e); };
 const HY0 = 3.4, HYR = 13.4; // the hull texture's rows: y from -HY0 up over HYR metres (to the poop's rail)
 
 // ---------------------------------------------------------------- pixel-art textures (the round-33 V look)
@@ -831,7 +835,9 @@ function buildFerryRealm(g) {
     blocked(x, z) {
       if (Math.abs(x - CAB.x) < 30) return Math.abs(x - CAB.x) > CAB.hw - .3 || Math.abs(z - CAB.z) > CAB.hd - .3;
       if (z > S.zB || z < S.zP + .4) return true; // (the poop house's front wall: the great cabin behind it is the captain's)
-      if (Math.abs(x) > wInAt(z)) return true;
+      // round 33 (Roy: "make it so you can't get near the boat's edge"): while the Kraken fights, a strip along the rail is
+      // shut (narrower on the stairs, which run along it), so she is never pinned against the bulwark out of every arm's reach
+      if (Math.abs(x) > (realm.kraken && !realm.kraken.done ? fightHW(x, z) : wInAt(z))) return true;
       if (z > S.zQ - .25 && z < S.zQ + .25 && Math.abs(x) < STAIR.x0) return true; // the castle's front wall (and the rail over it)
       if (z > S.zQ && z < STAIR.z0 - .6 && Math.abs(x) > STAIR.x0 - .15 && Math.abs(x) < STAIR.x0 + .02) return true; // the stairs' inner rail
       if (z < S.zP + 3.3 && Math.abs(x) < .35) return true; // the tiller
@@ -1116,9 +1122,17 @@ export class KrakenArm extends Enemy {
     if ((A.hits || 0) >= 3 || (A.rolls || 0) >= 2) { this.release(true); return; }
     if (this.mt > 2.4) { // it dashes her down on the planks
       sfx('quake_slam', { heavy: true }); this.hurt((v) => v === p, 1.15, { kx: this.base.x, kz: this.base.z }); this.K.hitDeck(A.x, A.z, .8);
-      this.release(false); if (p.knock) { const a = Math.atan2(-this.base.x, 0); p.knock.set(Math.sin(a) * 8, 0, 0); }
+      this.release(false); this.toLie(); if (p.knock) { const a = Math.atan2(-this.base.x, 0); p.knock.set(Math.sin(a) * 8, 0, 0); }
     }
   }
+  // round 33 (Roy: "on the ship you always get stuck: only when the arms hit the deck, and each time 4 to 8 s to hit
+  // them"): an arm can be hurt only while it lies across the planks (or holds her), and it lies there 4-8 s after every blow
+  // that lands on the deck (a slam, a grab, the end of a sweep, dashing her down); the first time, a line says so
+  toLie() {
+    this.mode = 'lie'; this.mt = 0; this.lieT = 4 + Math.random() * 4;
+    const K = this.K; if (!K.hinted) { K.hinted = true; this.g.ui?.toast?.(t(L('הזרוע שוכבת על הסיפון: זה הרגע להכות בה!', 'The arm is down on the deck: strike it now!')), 2600); }
+  }
+  get open() { return this.mode === 'lie' || this.mode === 'hold'; }
   release(free) {
     const K = this.K; if (this.coil) this.coil.visible = false; if (K.held !== this) return; K.held = null;
     if (free) { this.g.ui?.toast?.(t(L('השתחררת!', 'You broke free!')), 1600); sfx('crack', { vol: .7 }); this.slowBy(.6, 1.5); }
@@ -1162,10 +1176,10 @@ export class KrakenArm extends Enemy {
           this.hurt((v) => Math.hypot(v.pos.x - A.x, v.pos.z - A.z) < A.r + (v.radius || .4) && !this.K.realm.inCab(v.pos.x, v.pos.z), 1.45, { kx: A.x, kz: A.z, knock: 12 });
           this.K.hitDeck(A.x, A.z, 1.5); this.wave(A.x, A.z, A.r);
         }
-        if (this.mt > .35) { this.mode = 'lie'; this.mt = 0; }
+        if (this.mt > .35) this.toLie();
         break;
       case 'lie': pose = 'lie'; rate = 6; tiltT = 0;
-        if (this.mt > (A?.again ? 1.1 : this.K.p2 ? 1.3 : 2.2)) {
+        if (this.mt > this.lieT) {
           // past half its strength it strikes twice: up, and straight down again somewhere new
           if (A && A.kind === 'slam' && this.K.p2 && !A.again && !g.cutscene) { this.endAct(); this.start('slam', { again: true }); this.K.attacked(this); break; }
           this.mode = 'lift'; this.mt = 0; this.endAct();
@@ -1184,7 +1198,7 @@ export class KrakenArm extends Enemy {
         if (Math.random() < dt * 30) { const along = 2 + Math.random() * (A.len - 4); g.fx.spawn(tmp.set(this.base.x + Math.sin(A.a) * along + A.px * off, SHIP.D + .3, this.base.z + Math.cos(A.a) * along + A.pz * off), 2, { colors: ['#8a6438', '#c8a060', '#ffffff'], speed: 3, life: .5, gravity: 10, size: .14 }); }
         if (!A.struck && this.mt > .3) { A.struck = true; this.K.hull(-.02); g.impact?.(.22, A.px * A.dir, A.pz * A.dir); g.shake?.(.1); g.sound?.krakenStrike?.(.5); }
         if (this.mt > .75 && A.tele) { A.tele.kill(); A.tele = null; }
-        if (this.mt > 1.2) { this.mode = 'lift'; this.mt = 0; this.endAct(); }
+        if (this.mt > 1.2) { if (A.tele) { A.tele.kill(); A.tele = null; } this.toLie(); }
         break; }
       case 'gwind': { pose = 'wind'; rate = 4; tiltT = -.2; A.tele.set(clamp01(this.mt / A.wind)); this.yaw += (A.a - this.yaw) * Math.min(1, dt * 6);
         if (this.mt >= A.wind) { this.mode = 'grab'; this.mt = 0; A.tele.kill(); A.tele = null; sfx('heavy_swing', { heavy: true }); }
@@ -1198,7 +1212,7 @@ export class KrakenArm extends Enemy {
             break;
           }
         }
-        if (this.mt > .5) { this.mode = 'lie'; this.mt = 0; }
+        if (this.mt > .5) this.toLie();
         break;
       case 'hold': pose = 'lie'; rate = 6; tiltT = 0; this.hold(dt); break;
       case 'iwind': { pose = 'wind'; rate = 3; tiltT = -.5; liftT = 1.5; const k = clamp01(this.mt / A.wind); for (const t2 of A.teles) t2.set(k);
@@ -1268,8 +1282,8 @@ export class KrakenArm extends Enemy {
     R.tipSegs.forEach((s2, j) => { s2.rotation.x = this.curl * (.5 + .3 * j); s2.rotation.z = Math.sin(tt * 2 + j + ph) * .08; });
   }
   damage(amount, from, o = {}) {
-    if (this.dead || this.hidden || this.mode === 'sub') return false;
-    const lying = this.mode === 'lie' || this.mode === 'swind', holding = this.mode === 'hold';
+    if (this.dead || this.hidden || this.mode === 'sub' || !this.open) return false; // (up out of the sea it cannot be hurt)
+    const lying = this.mode === 'lie', holding = this.mode === 'hold';
     if (holding && this.act) this.act.hits = (this.act.hits || 0) + 1; // (three blows on the arm that holds her: it lets go)
     const r = super.damage(amount * (holding ? 1.5 : lying ? 1.3 : 1), from, { ...o, stun: 0, stagger: 0, knock: 0 });
     if (this.flashT > 0) for (const [m] of this.mats) m.material = WHITE_K;
@@ -1403,6 +1417,12 @@ class Kraken {
     this.tickPools(dt);
     if (this.done) return;
     this.t += dt; this.grabCd -= dt; this.inkCd -= dt;
+    // the strip along the rail is shut while it fights (the realm's blocked): whoever is in it is eased back onto the deck
+    for (const v of [this.g.player, ...this.g.allies]) {
+      if (!v || v.dead || Math.abs(v.pos.x) > 30 || this.held?.act && v === this.g.player) continue;
+      const lim = fightHW(v.pos.x, v.pos.z) - .05;
+      if (Math.abs(v.pos.x) > lim) v.pos.x += (Math.sign(v.pos.x) * lim - v.pos.x) * Math.min(1, dt * 10);
+    }
     const up = this.arms.filter((a) => !a.dead && a.mode !== 'sub').length, k = this.hp(), want = k < .25 ? 4 : k < .6 ? 3 : 2;
     this.nextUp -= dt;
     if (up < want && this.nextUp <= 0) {
