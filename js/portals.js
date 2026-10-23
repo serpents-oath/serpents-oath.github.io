@@ -9,6 +9,8 @@ import { audio } from './audio.js';
 import { animateRig, box, tcyl, ball, cone, mat, skull, pivot } from './models.js';
 import { makeHades, makeCerberus, makeLostSoul, makeCharon, makeFerryBoat, HADES_SEAT, torus } from './cast.js';
 import * as P from './props.js';
+import { paintWorld } from './worldpal.js';
+import { toonRamp } from './render.js';
 import { storySites } from './story.js';
 
 const TAU = Math.PI * 2;
@@ -128,7 +130,7 @@ function buildUnderworld(g, portals) {
     colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true })); m.receiveShadow = true; root.add(m);
+    const m = new THREE.Mesh(geo, paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }), { kind: 'rock' })); m.receiveShadow = true; root.add(m); // round 33: painted ground (worldpal.js)
   };
   const geo = new THREE.PlaneGeometry(90, 246 + HALL.d, 45, 123 + HALL.d / 2); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, -82 - HALL.d / 2); sheet(geo);
   const sgeo = new THREE.PlaneGeometry(90, 44, 90, 44); sgeo.rotateX(-Math.PI / 2); sgeo.translate(0, 0, 63); sheet(sgeo, 41);

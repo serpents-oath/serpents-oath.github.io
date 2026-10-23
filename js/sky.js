@@ -7,14 +7,15 @@ import * as THREE from './three.module.min.js';
 import { LOOK, GFX, onGfx } from './render.js';
 
 export const HOUR_SECONDS = 9 / .85;
+// (round 33: the day's bounce light from the ground leans a little violet, the world palette's shade, worldpal.js)
 const K = [ // hour, sun colour, sun intensity, sky, ground, hemi intensity, fog/background
   [0, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],
   [4.6, '#9a90cc', .55, '#5a5ca6', '#28263a', .95, '#262a52'],
   [5.8, '#d79aa8', .8, '#9a8ab8', '#3a2c38', .9, '#7a6a9a'],
   [6.8, '#ffc79a', 1.3, '#e2c4b8', '#4c4038', 1.05, '#e0c0a6'],
-  [8.5, '#fff0d4', 1.6, '#cfe2fb', '#5a4a3a', 1.18, '#acd2e8'],
-  [12.5, '#fff7e4', 1.75, '#d8ecff', '#5f503e', 1.25, '#9ccae2'],
-  [16.5, '#ffe4b8', 1.62, '#d4dcf0', '#5c4c3a', 1.18, '#a6c6dc'],
+  [8.5, '#fff0d4', 1.6, '#cfe2fb', '#584a46', 1.18, '#acd2e8'],
+  [12.5, '#fff7e4', 1.75, '#d8ecff', '#5c4e4a', 1.25, '#9ccae2'],
+  [16.5, '#ffe4b8', 1.62, '#d4dcf0', '#5a4a48', 1.18, '#a6c6dc'],
   [18.6, '#ffa060', 1.3, '#e8b0a0', '#4c3440', 1.02, '#e6a07a'],
   [19.7, '#c47aa8', .85, '#8a6ab0', '#2c2036', .9, '#6a4a86'],
   [21, '#93a6ff', .6, '#5468b0', '#262638', 1.0, '#18213f'],

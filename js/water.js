@@ -34,7 +34,8 @@ float bayer2(vec2 a){ a = floor(a); return fract(dot(a, vec2(.5, a.y * .75))); }
 // the painted palette by depth: foam-green shelf, turquoise, teal, blue, deep blue, navy
 float causF(vec2 cp){ return sin(cp.x * 1.3 + sin(cp.y * 1.6 + uTime * 1.2) * 1.2 + uTime * .5) + sin(cp.y * 1.15 + sin(cp.x * 1.45 - uTime * .9) * 1.2 - uTime * .45); }
 vec2 wavesF(vec2 p, float o){ return vec2(vn((p - vec2(o, 0.)) * .32 + vec2(uTime * .13, uTime * .06)), vn((p - vec2(o * 1.3, 0.)) * .85 - vec2(uTime * .19, -uTime * .1))); }
-vec3 band(float x){ return x < .35 ? vec3(.47, .85, .76) : (x < 1.1 ? vec3(.28, .72, .75) : (x < 2.6 ? vec3(.17, .56, .70) : (x < 7. ? vec3(.11, .41, .61) : (x < 16. ? vec3(.08, .29, .52) : vec3(.05, .20, .42))))); }
+// (round 33: the world palette's ramp, worldpal.js: the deep steps lean violet like every shade in the world)
+vec3 band(float x){ return x < .35 ? vec3(.5, .85, .76) : (x < 1.1 ? vec3(.3, .73, .76) : (x < 2.6 ? vec3(.18, .57, .71) : (x < 7. ? vec3(.12, .41, .62) : (x < 16. ? vec3(.1, .28, .54) : vec3(.09, .19, .44))))); }
 void main(){
   float d = max(vDepth, 0.);
   vec2 r = vec2(vWp.x - vWp.z, vWp.x + vWp.z) * .7071;            // pixel grid aligned with the camera
@@ -94,13 +95,18 @@ void main(){
   // foam: a thick ragged white line at every waterline (wider on rivers), a pale aqua fringe beyond it,
   // a broken second line, surf rolling in from the shelf and stray bubbles
   float wpx = gh(cell + floor(uTime * 1.5));
+  // round 33: the foam measures depth as if the shore shelved at least 1 in 20, so a wide sheet of very shallow water
+  // over a flat bank (a river's pool spilling onto the meadow) reads as clear shallows with a foam line at its rim,
+  // not as one white sheet
+  float dslope = length(vec2(dFdx(vDepth), dFdy(vDepth))) / (length(vec2(length(dFdx(vWp.xz)), length(dFdy(vWp.xz)))) + 1e-4);
+  float d0 = d; d *= clamp(.05 / max(dslope, 1e-3), 1., 5.);
   float edge = (1. - smoothstep(.02, (.2 + river * .26) + n * .22, d)) * bankGap;
   float edge2 = step(abs(d - (.42 + river * .3) - n * .25), .07 + river * .04) * step(.42, wpx);
   float band2 = fract(d * 2.2 - uTime * .3 + n * 1.3);
   float roll = step(.84, band2) * (1. - smoothstep(.12, .85, d)) * step(.3, gh(cell)) * (1. - river);
   float bub = step(.94, wpx) * (1. - smoothstep(.25, 1.1, d)) * smoothstep(.1, .3, d);
   float foam = clamp(edge + edge2 * .85 + roll + streak + bub * .8, 0., 1.);
-  float halo = step(d + (by - .5) * .16, .32 + river * .24 + n * .16) * (1. - foam);
+  float halo = step(d + (by - .5) * .16, .32 + river * .24 + n * .16) * (1. - foam); d = d0;
   // night: the colours drain toward a cool moonlit navy, matching the sky; the foam stays pale under the moon
   float lum = dot(c, vec3(.3, .55, .15));
   c = mix(c, vec3(lum * .5, lum * .78, lum * 1.2), uNight * .5) * (1. - uNight * .2);
@@ -113,6 +119,7 @@ void main(){
   c = mix(c, uGlint, glint * (.55 - uNight * .1));
   float a = mix(.62, .95, smoothstep(0., 2.6, d));
   a = max(a, foam * .95);
+  a *= 1. - .4 * (1. - smoothstep(.15, .45, d)) * (1. - smoothstep(.03, .07, dslope)) * (1. - foam); // flat shallows: clear
   float fogK = smoothstep(uFogN, uFogF, vFogD);
   c = mix(c, uFog, fogK);
   gl_FragColor = vec4(c, uFar > .5 ? 1. : a);

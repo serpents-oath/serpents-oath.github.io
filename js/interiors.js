@@ -22,6 +22,8 @@ import { makeTemplePriest } from './cast.js';
 import * as P from './props.js';
 import { chestWeapon } from './drops.js';
 import { toonRamp } from './render.js';
+import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to kinds that exist)
+import { paintWorld } from './worldpal.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -223,7 +225,7 @@ function buildArena(root, stat, own, o) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.translate(A.x, 0, A.z); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide }); own.push(m);
+    const m = paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide }), { kind: 'masonry' }); own.push(m); // round 33: painted stone (worldpal.js)
     const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = mesh.castShadow = true; root.add(mesh);
   }
   const arcOf = (a) => arcN[Math.floor(((a % TAU) + TAU) % TAU / TAU * ARCS) % ARCS];
@@ -416,7 +418,7 @@ function buildCave(g, I, def) {
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals(); own.push(geo);
-    const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }); own.push(m);
+    const m = paintWorld(new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() }), { kind: 'rock' }); own.push(m); // round 33: the cave's rock in painted tones (worldpal.js)
     const mesh = new THREE.Mesh(geo, m); mesh.receiveShadow = true; root.add(mesh);
   }
   // ---------------- boulders heaped along every edge, so the walls read as broken rock, not a grid
@@ -676,23 +678,26 @@ function buildCave(g, I, def) {
       else if (!looted && chest.opened) P.resetChest(chest);
       if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
       // monsters: a group in each chamber (the deepest one tougher), at most four groups
-      const pool = lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
-      const pick = () => pool[Math.floor(Math.random() * pool.length)];
+      // round 33 (spec 7): a cave's monsters come from its own pool, each at a level drawn (seeded per visit) inside the band its
+      // entrance sign shows (monsterdb.js caveRun); a hall's group rolls its leader once. Without monsterdb: the old pools.
+      const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage);
+      const pool = RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
+      const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
       const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
       const boss = [];
       const put = (nd, type, o = {}) => {
         let s = null;
         for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * .55, x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
         if (!s) return null;
-        try { return g.spawnEnemy(type, s.x, s.z, { level: o.level || lv, night: false, elite: !!o.elite }); } catch (e) { console.warn('interiors: spawn', type, e); return null; }
+        try { return g.spawnEnemy(type, s.x, s.z, { level: o.level || (RUN ? RUN.level() : lv), elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } // (round 33: the night layer follows the clock in here too)
       };
-      for (const nd of halls) { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5); for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 ? pick() : t0); }
+      halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
       // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
       const lair = g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f });
       if (lair) boss.push(...lair);
       else {
         const bt = lv >= 8 ? 'cyclops' : pick();
-        const b = put(deep, bt, { elite: true, level: lv + 1 }); if (b) boss.push(b);
+        const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
         for (let i = 0; i < 1 + (Math.random() < .5); i++) { const e = put(deep, pick()); if (e) boss.push(e); }
       }
       realm.boss = boss; realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
