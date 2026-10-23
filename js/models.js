@@ -2344,7 +2344,7 @@ function animateRig0(r, dt, st0) {
   if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; } // last frame's hover (hoverRig) off first
   const moving = st.moving;
   const spd = st.speed || 1;
-  r.phase += dt * (moving ? 10 * spd : 2);
+  const gw = gaitPhase(r, dt, st, moving, spd); // (round 33 physics: the stride follows her real ground speed)
   const sw = moving ? Math.sin(r.phase) * .7 : 0;
   const k = 1 - Math.pow(.0005, dt);
   const lerp = (o, p, v) => { o[p] += (v - o[p]) * k; };
@@ -2354,6 +2354,7 @@ function animateRig0(r, dt, st0) {
   lerp(r.legL.rotation, 'x', sw * ds); lerp(r.legR.rotation, 'x', -sw * ds);
   r.hip.position.y = .9 + (moving ? Math.abs(Math.cos(r.phase)) * .045 : breath * .006);
   r.hip.rotation.z = idle ? Math.sin(r.phase * .27) * .025 : 0;
+  if (gw > 0) gaitLegs(r, gw, ds); // planted feet: the legs and hips by IK, over the swing above as it blends in
   // arms: swing when walking, hang slightly open and breathe when idle
   let aL = -sw * .6, aR = sw * .6, aRz = idle ? .09 : 0, aLz = idle ? -.09 : 0, tY = 0, tX = moving ? .08 : breath * .015;
   if (idle) { aL += breath * .04; aR -= breath * .04; }
@@ -2596,8 +2597,9 @@ function runPose(r, dt, st, style, moving) {
   const on = moving && st.run && !(st.attackT >= 0) && !st.skill && !st.ride && !st.block && !(st.roll >= 0) && !st.sit;
   const d = 1 - Math.pow(.004, dt);
   r.runK = (r.runK || 0) + ((on ? 1 : 0) - (r.runK || 0)) * d;
+  const gait = (r._gait?.w || 0) > .01; // (round 33: the stride's IK has placed legs, knees and hips: walk and run alike)
   if (!on && r.kneeL) { // settle what only the run bends (the walk leaves knees and hip twist alone)
-    if (!r._ext) { r.kneeL.rotation.x *= 1 - d; r.kneeR.rotation.x *= 1 - d; if (r.elbowL) { r.elbowL.rotation.x *= 1 - d; r.elbowR.rotation.x *= 1 - d; } }
+    if (!r._ext && !gait) { r.kneeL.rotation.x *= 1 - d; r.kneeR.rotation.x *= 1 - d; if (r.elbowL) { r.elbowL.rotation.x *= 1 - d; r.elbowR.rotation.x *= 1 - d; } }
     if (!r._hipSet) r.hip.rotation.y *= 1 - d; // a fighting pose sets the hips' turn itself
   }
   // kneeling on one knee: the front shin straight down, the back shin flat on the ground behind
@@ -2605,10 +2607,12 @@ function runPose(r, dt, st, style, moving) {
   if (r.runK < .01 || !r.kneeL) return;
   const q = r.runK, s = Math.sin(r.phase), c = Math.cos(r.phase), mix = (a, b, w) => a + (b - a) * w;
   const sa = r.dress?.visible ? .62 : 1, ka = r.dress?.visible ? .45 : 1; // the long dress: shorter strides, the heels kept down
-  r.legL.rotation.x = mix(r.legL.rotation.x, s * 1.05 * sa - .12, q); r.legR.rotation.x = mix(r.legR.rotation.x, -s * 1.05 * sa - .12, q);
-  r.kneeL.rotation.x = mix(r.kneeL.rotation.x, .3 + Math.max(0, s) * 1.45 * ka + Math.max(0, -c) * .25, q);
-  r.kneeR.rotation.x = mix(r.kneeR.rotation.x, .3 + Math.max(0, -s) * 1.45 * ka + Math.max(0, c) * .25, q);
-  r.hip.position.y = mix(r.hip.position.y, .86 + Math.abs(c) * .1, q);
+  if (!gait) {
+    r.legL.rotation.x = mix(r.legL.rotation.x, s * 1.05 * sa - .12, q); r.legR.rotation.x = mix(r.legR.rotation.x, -s * 1.05 * sa - .12, q);
+    r.kneeL.rotation.x = mix(r.kneeL.rotation.x, .3 + Math.max(0, s) * 1.45 * ka + Math.max(0, -c) * .25, q);
+    r.kneeR.rotation.x = mix(r.kneeR.rotation.x, .3 + Math.max(0, -s) * 1.45 * ka + Math.max(0, c) * .25, q);
+    r.hip.position.y = mix(r.hip.position.y, .86 + Math.abs(c) * .1, q);
+  }
   r.hip.rotation.y = mix(r.hip.rotation.y, s * .14, q);
   r.torso.rotation.x = mix(r.torso.rotation.x, .32, q); r.torso.rotation.y = mix(r.torso.rotation.y, -s * .16, q);
   if (r.head) r.head.rotation.x = mix(r.head.rotation.x, -.22, q); // keep the eyes on the road while leaning in
@@ -2617,6 +2621,59 @@ function runPose(r, dt, st, style, moving) {
   r.armL.rotation.x = mix(r.armL.rotation.x, -s * .95 - .15, aqL); r.armR.rotation.x = mix(r.armR.rotation.x, s * .95 - .15, aq);
   r.armL.rotation.z = mix(r.armL.rotation.z, -.12, aqL); r.armR.rotation.z = mix(r.armR.rotation.z, .12, aq);
   if (r.elbowL) { r.elbowL.rotation.x = mix(r.elbowL.rotation.x, -1.35 - Math.max(0, -s) * .3, aqL); r.elbowR.rotation.x = mix(r.elbowR.rotation.x, -1.35 - Math.max(0, s) * .3, aq); }
+}
+// ---------- round 33 (physics): a stride that matches the ground speed ----------
+// The walk and the run used to swing the legs at a fixed cadence (10 rad/s x speed) through a low-pass that took ~40% of
+// the swing away, so a planted foot still slid forward at about half her speed. Now the rig reads how fast its root
+// really travels (in its own units, along its facing; backwards walks the cycle backwards) and the cycle follows it:
+// each foot is set down ahead, stays where it was set while the body passes over it (it moves back under the hips at
+// exactly the ground speed), lifts and swings through. Stride, cadence and the share of the cycle a foot is down come
+// from the speed (a stroll: long contact, short steps; a run: a short contact, long strides and a flight between), the
+// hips ride lower at the ends of a stride, and a slope she walks up or down (read from the root's own rise over its
+// travel) puts each foot target on it. The legs are placed by legIK, so every humanoid with knees gets it; one walking
+// in place (a wall, a viewer, a scene) keeps the old cadence from st.speed.
+function gaitPhase(r, dt, st, moving, spd) {
+  const G = r._gait ||= { x: NaN, y: 0, z: 0, v: 0, sl: 0, w: 0, D: .4, X: .3, H: .1, run: 0 };
+  const P = r.root.parent?.isScene || !r.root.parent ? r.root.position : _ga.setFromMatrixPosition(r.root.matrixWorld);
+  const sc = r.root.scale.y || 1, yaw = r.root.rotation.y;
+  let vf = 0, rise = 0, ok = false;
+  if (dt > 0 && G.x === G.x) {
+    const dx = P.x - G.x, dz = P.z - G.z, dh = Math.hypot(dx, dz), v = dh / dt / sc;
+    if (v < 20) { ok = true; vf = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / dt / sc; const vl = Math.sqrt(Math.max(0, v * v - vf * vf)); vf = Math.sign(vf || 1) * Math.hypot(vf, vl * .7); if (dh > 1e-4) rise = (P.y - G.y) / dh; }
+  }
+  G.x = P.x; G.y = P.y; G.z = P.z;
+  const kv = 1 - Math.exp(-dt * 14);
+  if (ok) { G.v += (vf - G.v) * kv; if (Math.abs(rise) < 1.2 && moving) G.sl += (rise - G.sl) * (1 - Math.exp(-dt * 6)); }
+  if (!moving) G.sl *= Math.exp(-dt * 6);
+  const real = moving && Math.abs(G.v) > .35, has = !!(r.kneeL && r.legL && r.hip);
+  G.w = clamp(G.w + (real && has ? dt : -dt) * 9, 0, 1);
+  const v = Math.abs(G.v), run = !!st.run;
+  G.run += ((run ? 1 : 0) - G.run) * (1 - Math.exp(-dt * 8));
+  // the stride for this speed: the share of the cycle a foot is down, how far it reaches ahead (and behind) of the hip
+  G.D = clamp(.55 - .04 * v, .25, .5); G.X = clamp(.2 + .04 * v, .25, .46) / (1 + 1.4 * Math.min(.8, Math.abs(G.sl))); // (shorter, quicker steps up or down a slope) G.H = clamp(.04 + .02 * v + .1 * G.run, .06, .3);
+  if (real) r.phase += dt * Math.sign(G.v) * Math.min(24, v * Math.PI * G.D / G.X); // the foot down moves X/(pi D) per radian: exactly her speed
+  else r.phase += dt * (moving ? 10 * spd : 2);
+  return G.w;
+}
+const _ga = new THREE.Vector3();
+// the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK
+function gaitLegs(r, w, ds = 1) {
+  const G = r._gait, D = G.D, X = G.X * (ds < 1 ? .8 : 1), H = G.H * (ds < 1 ? .6 : 1), PD = Math.PI * D, E = LEG1 + LEG2 - .006;
+  const foot = (u) => { // u: this leg's phase, 0 = under the hip in mid-contact
+    u = Math.atan2(Math.sin(u), Math.cos(u));
+    if (Math.abs(u) <= PD) return [-X * u / PD, 0, true];
+    const s = ((u < 0 ? u + Math.PI * 2 : u) - PD) / (Math.PI * 2 - 2 * PD);
+    return [-X * Math.cos(Math.PI * s), H * Math.sin(Math.PI * s), false];
+  };
+  const L = foot(r.phase), R = foot(r.phase + Math.PI);
+  // the hips: as high as the leg down allows (the ends of a stride bring them lower), half the way (the rest is the heel and
+  // the toe leaving the ground); in a flight between steps they keep the low of the stride's end
+  const sl = clamp(G.sl, -.8, .8), zs = L[2] ? Math.abs(L[0]) : R[2] ? Math.abs(R[0]) : X, need = FOOT_Y + .02 + Math.sqrt(Math.max(0, E * E - zs * zs));
+  const hy = .9 - Math.max(0, .9 - need) * .5 - .04 * G.run - Math.abs(sl) * X * .6; // (on a slope the downhill foot is further down)
+  r.hip.position.y += (hy - r.hip.position.y) * w;
+  const base = FOOT_Y - (r.hip.position.y - .02) - r.body.position.y;
+  legIK(r, 'L', base + L[1] + sl * L[0], L[0] - r.hip.position.z, -.04, w);
+  legIK(r, 'R', base + R[1] + sl * R[0], R[0] - r.hip.position.z, .04, w);
 }
 function animateQuad(r, dt, st) {
   r.phase += dt * (st.moving ? 14 : 2);

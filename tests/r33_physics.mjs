@@ -1,7 +1,7 @@
 // Round 33 physics test (headless, deterministic). The game loop is paused and V (and her mount) are stepped by hand at
 // a fixed frame time, so results do not depend on the machine's speed. Slopes, ledges and walls are built in a flat test
 // zone (the world's ground is wrapped there, colliders are added and removed), so they do not depend on world generation.
-//   PORT=8973 node tests/r33_physics.mjs [section...]   sections: slope ledge wall water mount fps weapons wind leak
+//   PORT=8973 node tests/r33_physics.mjs [section...]   sections: slope ledge wall water mount fps weapons wind feet leak
 import { chromium } from '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 
 const PORT = +(process.env.PORT || 8973), only = process.argv.slice(2);
@@ -325,6 +325,38 @@ if (want('wind')) {
   check('wind: a breeze moves it a little, a storm more (and not wildly)', r.breeze > r.calm + .005 && r.storm > r.breeze * 2 && r.storm < .25, { breeze: +r.breeze.toFixed(3), storm: +r.storm.toFixed(3) });
   check('wind: a shower brings a stronger wind', r.wet > r.dry + .4, { dry: +r.dry.toFixed(2), wet: +r.wet.toFixed(2) });
   check('wind: one shared direction, fed to the trees and the grass', r.dirOk && r.trees, '');
+}
+
+
+// ---------------- feet: while a foot is down it stays put (its ground speed against hers), on the flat and on a slope
+if (want('feet')) {
+  const r = await ev(() => {
+    const g = __g, H = __H, Z = H.zone, p = g.player, rig = p.rig, V3 = p.pos.constructor, out = {};
+    g.townPeace = false;
+    const ank = (K) => K.localToWorld(new V3(0, -.342, 0));
+    const go = (o, secs, slope) => {
+      H.shape(slope ? (u) => u * slope : (u) => 0, 0); H.place(Z.x - 15, Z.z, Math.PI / 2);
+      for (let i = 0; i < 30; i++) H.run(1, 1 / 60, 1, 0, o);
+      const S = []; let prev = null; const dt = 1 / 60;
+      for (let i = 0; i < secs * 60; i++) {
+        const px = p.pos.x, pz = p.pos.z; H.run(1, dt, 1, 0, o); rig.root.updateMatrixWorld(true);
+        const a = ank(rig.kneeL), b = ank(rig.kneeR), gy = (q) => g.world.ground(q.x, q.z);
+        // (a foot is down in the middle of its contact: the gait's own phase if the rig has one, else the lowest frames)
+        const G = rig._gait, ph = rig.phase, dn = (u) => G ? Math.abs(Math.atan2(Math.sin(u), Math.cos(u))) < Math.PI * G.D * .8 : null;
+        if (prev) S.push({ bv: Math.hypot(p.pos.x - px, p.pos.z - pz) / dt, l: [Math.hypot(a.x - prev[0].x, a.z - prev[0].z) / dt, a.y - gy(a), dn(ph)], r: [Math.hypot(b.x - prev[1].x, b.z - prev[1].z) / dt, b.y - gy(b), dn(ph + Math.PI)] });
+        prev = [a, b];
+      }
+      const body = S.reduce((s, q) => s + q.bv, 0) / S.length;
+      let n = 0, sum = 0, hmin = 9, hdown = [];
+      for (const side of ['l', 'r']) { const lo = Math.min(...S.map((q) => q[side][1])); hmin = Math.min(hmin, lo); for (const q of S) if (q[side][2] ?? q[side][1] < lo + .012) { n++; sum += q[side][0]; hdown.push(q[side][1]); } }
+      return { body: +body.toFixed(2), footDown: +(sum / n).toFixed(2), slide: +(sum / n / body).toFixed(3), down: +(n / S.length / 2).toFixed(2), ankleOverGround: +(hdown.reduce((a, b) => a + b, 0) / hdown.length).toFixed(3) };
+    };
+    out.walk = go({}, 2.5); out.run = go({ sprint: true }, 1.6); out.guard = go({ block: true }, 2.5);
+    out.up = go({}, 2, .5); out.flat = go({}, 2);
+    return out;
+  });
+  for (const k of ['walk', 'run', 'guard']) check(`feet: a foot down stays put at a ${k} (slides < 15% of her speed)`, r[k].slide < .15, r[k]);
+  check('feet: on a 27-degree slope her feet stand on it like on the flat', Math.abs(r.up.ankleOverGround - r.flat.ankleOverGround) < .04 && r.up.slide < .2, { up: r.up, flat: r.flat });
 }
 
 // ---------------- leaks: repeated equips and mounts leave the scene, the updaters and the fx as they were
