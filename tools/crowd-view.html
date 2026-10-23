@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crowd view</title>
+<style>html,body{margin:0;background:#202020;overflow:hidden} canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Round 33 CHARS: a town crowd (citykit.js Crowds) on an empty square, seen from the game's camera height, walking.
+// ?w=1280&h=720&px=2&secs=3&cam=13 (camera height) &dist=15 &n=60 (citizens) &t=frames to run before the shot
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import * as CK from '../js/citykit.js';
+const P = new URLSearchParams(location.search), W = +(P.get('w') || 1280), H = +(P.get('h') || 720), px = +(P.get('px') || 2);
+const c = document.getElementById('c'); c.style.width = W + 'px'; c.style.height = H + 'px';
+const R = createRenderer(c, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: true, fov: 30 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#cdbf9c');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.6); sun.position.set(-12, 22, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 80 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshToonMaterial({ color: '#d8c8a0' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+for (let i = -6; i <= 6; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(.06, .02, 120), new THREE.MeshToonMaterial({ color: '#bfae86' })); s.position.set(i * 4, .01, 0); scene.add(s); }
+const look = new THREE.Vector3(0, 0, 0), camH = +(P.get('cam') || 13), dist = +(P.get('dist') || 15);
+const g = { scene, world: { ground: () => 0, sky: { night: 0 }, realm: null }, player: { pos: new THREE.Vector3(0, 0, 0) }, cam: { look, pos: new THREE.Vector3(0, camH, dist) } };
+const paths = [];
+for (let i = -3; i <= 3; i++) paths.push({ pts: [[i * 5, -40], [i * 5, 40]], w: 3 });
+for (let i = -2; i <= 2; i++) paths.push({ pts: [[-40, i * 6], [40, i * 6]], w: 3 });
+const idle = []; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; idle.push({ x: Math.cos(a) * 7, z: Math.sin(a) * 5, ry: a + Math.PI }); }
+const crowds = window.crowds = new CK.Crowds(g); crowds.add(P.get('town') || 'athenai', 0, 0, 40, paths, +(P.get('n') || 60), idle);
+R.camera.position.copy(g.cam.pos); R.camera.lookAt(look); R.camera.near = 2; R.camera.far = 120; R.camera.updateProjectionMatrix();
+const frames = +(P.get('t') || 240);
+let f = 0;
+function step() {
+  for (let k = 0; k < 6 && f < frames; k++, f++) crowds.update(1 / 30);
+  R.render(scene);
+  if (f < frames) requestAnimationFrame(step); else { window.done = true; }
+}
+// let the looks bake first (one each quarter second): run the clock until the crowd has what it needs
+const t0 = performance.now();
+(function warm() { crowds.update(1 / 30); R.render(scene); if (performance.now() - t0 < +(P.get('warm') || 12000)) setTimeout(warm, 30); else step(); })();
+</script></body></html>

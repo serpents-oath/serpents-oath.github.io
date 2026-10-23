@@ -15,8 +15,8 @@ export const TX = {
   wildGrows: (pct) => L(`<b>המפלצות מתחזקות:</b> +${pct}% חיים`, `<b>The wild grows stronger:</b> +${pct}% HP`),
   rareDrop: L('<b>שלל נדיר!</b> משהו נוצץ בין השרידים', '<b>Rare drop!</b> Something gleamed among the remains'),
   skillLearned: (s, key) => L(
-    `כישור חדש: <b>${s.name.he}</b>${key ? ` · מקש <b>${key}</b>` : ` · הקצי אותו למקש בתיק (${actionKey('inventory')}): BIND`}`,
-    `New skill: <b>${s.name.en}</b>${key ? ` · key <b>${key}</b>` : ` · give it a key in your satchel (${actionKey('inventory')}): BIND`}`),
+    `כישור חדש: <b>${s.name.he}</b>${key ? ` · מקש <b>${key}</b>` : ` · הקצי אותו למקש בחלון הכישורים (${actionKey('skills')}): BIND`}`,
+    `New skill: <b>${s.name.en}</b>${key ? ` · key <b>${key}</b>` : ` · give it a key in the skills window (${actionKey('skills')}): BIND`}`),
   howDesk: UI.howDesk,
   howTouch: UI.howTouch,
   howObj: UI.howObj,

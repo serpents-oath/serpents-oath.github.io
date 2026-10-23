@@ -25,6 +25,7 @@ export const ACTIONS = [
   { id: 'whistle', group: 'world', name: { he: 'לקרוא לרכוב / לשלוח אותו', en: 'Call / send off your mount' }, short: { he: 'רכוב', en: 'MOUNT' }, pi: 'horseshoe' }, // round 30: the Call mount skill (vehicles.js callMount)
   { id: 'map', group: 'menu', name: { he: 'מפת העולם', en: 'World map' }, short: { he: 'מפה', en: 'MAP' }, pi: 'compass' },
   { id: 'inventory', group: 'menu', name: { he: 'התיק', en: 'Satchel' }, short: { he: 'תיק', en: 'BAG' }, pi: 'bag' },
+  { id: 'skills', group: 'menu', name: { he: 'חלון הכישורים', en: 'Skills window' }, short: { he: 'כישורים', en: 'SKILLS' }, pi: 'bolt' }, // round 33 (Roy's spec §20): K
   { id: 'pause', group: 'menu', name: { he: 'הפסקה', en: 'Pause' }, short: { he: 'הפסקה', en: 'PAUSE' }, pi: 'pause' },
   { id: 'fast', group: 'menu', name: { he: 'מהירות משחק x1.5 (לא בקרב)', en: 'Game speed x1.5 (not in fights)' }, short: { he: 'x1.5', en: 'x1.5' }, pi: 'chevrons' },
 ];
@@ -43,13 +44,14 @@ export const ACTION = new Proxy(BASE, {
   has(o, k) { return k in o || (skillSlotOf(k) >= 0 && skillSlotOf(k) < MAX_SKILL_SLOTS); },
 });
 // the keys a newly learnt skill takes when the default places are full (round 30): near the left hand first
-const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyL', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'];
+const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'];
 const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..skill5 (F is the ultimate's place)
 
 // today's keys: the defaults a new game and every old save start from, and what "Reset to default" brings back
 export const DEFAULTS = Object.freeze({
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'dodge', KeyJ: 'attack', KeyK: 'block', KeyT: 'interact',
+  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'dodge', KeyJ: 'attack', KeyL: 'block', KeyT: 'interact', // round 33: the shield moved K -> L (beside J), K opens the skills
+  KeyK: 'skills',
   ...Object.fromEntries(SKILL_KEYS.map((k, i) => [k, 'skill' + i])),
   Digit1: 'potion0', Numpad1: 'potion0', Digit2: 'potion1', Numpad2: 'potion1',
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
@@ -101,13 +103,13 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: 1, map: { ...map } }),
+  toJSON: () => (keys.isDefault() ? null : { v: KEYS_V, map: { ...map } }),
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
       const m = {};
       for (const [c, a] of Object.entries(d.map)) if (typeof c === 'string' && ACTION[a] && !keys.isLocked(c)) m[c] = a;
-      map = m;
+      map = (d.v | 0) < 2 ? migrateV1(m) : m;
     }
     changed();
   },
@@ -123,6 +125,23 @@ export const keys = {
   get table() { return { ...map }; },
 };
 
+// Round 33 (Roy's spec §20): K opens the skills window. A table saved before (v 1) had the shield on K: the shield moves to L
+// (its new default, beside J's strike) or, if the player has put something on L, to the first key of SHIELD_KEYS nothing holds;
+// with every one of them taken it waits in the tray (the right mouse button still raises it). K then takes the skills window.
+// A player who had put something else on K keeps it: the skills window then waits in the tray, to be bound wherever they like.
+const KEYS_V = 2;
+const SHIELD_KEYS = ['KeyL', 'KeyU', 'KeyO', 'KeyN', 'KeyB', 'KeyG', 'KeyY'];
+export function migrateV1(m) {
+  m = { ...m };
+  if (Object.values(m).includes('skills')) return m;
+  const shieldOnK = m.KeyK === 'block';
+  if (shieldOnK) {
+    delete m.KeyK;
+    if (!Object.values(m).includes('block')) { const k = SHIELD_KEYS.find((c) => !m[c]); if (k) m[k] = 'block'; }
+  }
+  if (!m.KeyK) m.KeyK = 'skills';
+  return m;
+}
 // how a key is written: `label` on the keyboard window and in help text, `short` on the small HUD caps
 const NAMED = {
   Space: ['Space', 'SPC'], Enter: ['Enter', 'ENT'], Escape: ['Esc', 'ESC'], Tab: ['Tab', 'TAB'], Backspace: ['Bksp', 'BKS'],

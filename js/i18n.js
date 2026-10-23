@@ -100,7 +100,7 @@ export const UI = {
   tracked: { he: 'במעקב', en: 'Tracked' },
   track: { he: 'לעקוב', en: 'Track' },
   noMana: { he: 'אין מספיק מאנה', en: 'Not enough mana' },
-  skTipEmpty: { he: 'אפשר לשבץ כאן כישור בספר הכישורים: פתחי את התיק ({k})', en: 'Assign a skill here in the skill book: open the satchel ({k})' },
+  skTipEmpty: { he: 'אפשר לשבץ כאן כישור בחלון הכישורים ({k})', en: 'Assign a skill here in the skills window ({k})' },
   skTipReady: { he: 'מוכן', en: 'Ready' }, skTipCool: { he: 'בטעינה: עוד {n} שנ׳', en: 'Cooling down: {n}s' },
   skTipUlt: { he: 'כישור על', en: 'Ultimate skill' }, skTipAny: { he: 'בכל נשק', en: 'Any weapon' },
   emptySlot: { he: 'משבצת ריקה', en: 'Empty slot' },
