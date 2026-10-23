@@ -6,6 +6,7 @@
 import * as THREE from './three.module.min.js';
 import { box, cyl, tcyl, ball, cone, pivot, mat, makeStatue, sword } from './models.js';
 import { toonRamp } from './render.js';
+import { paTex } from './pxart.js';
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const RECEIVE_SHADOWS = true;
@@ -428,6 +429,7 @@ function hullGeo(S, nU, nV, inner, colorOf) {
     if (inner) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const uv = []; for (let i = 0; i <= nU; i++) for (let j = 0; j <= nV; j++) uv.push(i / nU, j / nV); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); // (round 33: for the painted planking)
   const ng = g.toNonIndexed(), cols = new Float32Array(ng.attributes.position.count * 3), c = new THREE.Color();
   let q = 0;
   for (let i = 0; i < nU; i++) for (let j = 0; j < nV; j++, q++) { c.set(colorOf(i, j)); for (let k = 0; k < 6; k++) cols.set([c.r, c.g, c.b], (q * 6 + k) * 3); }
@@ -435,6 +437,27 @@ function hullGeo(S, nU, nV, inner, colorOf) {
   return ng;
 }
 
+const BW = ['#2a1a2e', '#4a2c2e', '#6b4426', '#8a5a34', '#a8744a', '#c8945e']; // V's wood: violet shadow .. honey light
+const boatMat = (key, paint) => { const m = new THREE.MeshToonMaterial({ map: paTex(key, 48, 36, paint), gradientMap: toonRamp() }); m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping; return m; };
+// the outside (x along her length, y round the hull: the sheer at both edges, the keel in the middle)
+function paintBoatHull(c) {
+  const W = c.W, H = c.H, T = ['#0e3c3a', '#14605a', '#1d827a', '#2aa59a', '#5cc8b8'];
+  for (let y = 0; y < H; y++) {
+    const dv = Math.min(y + .5, H - y - .5) / H; // 0 at the sheer .. .5 at the keel
+    for (let x = 0; x < W; x++) {
+      const d = (x + y) & 1;
+      if (dv < .09) c.P(x, y, dv < .03 ? T[4 - d] : T[2 + d * (x % 3 === 0 ? 1 : 0)]);
+      else if (dv < .13) c.P(x, y, x % 4 === 1 ? '#f6d27a' : dv < .11 ? '#e2ab38' : '#a8742a');
+      else { const k = Math.floor((dv - .13) / .074), seam = (dv - .13) % .074 < .02, butt = (x + k * 7) % 16 === 0; c.P(x, y, seam || butt ? BW[0] : BW[Math.max(1, 4 - Math.floor(dv * 6) - (k % 2) + d)]); if (!seam && (x + k * 3) % 8 === 4 && (dv - .13) % .074 < .04) c.P(x, y, '#d8a858'); }
+    }
+  }
+  // the gold wave along the teal band
+  for (let x = 0; x < W; x++) { const yy = Math.round(1.6 + Math.sin(x * .8) * .9); c.P(x, yy, '#f6d27a'); c.P(x, H - 1 - yy, '#f6d27a'); }
+}
+// the inside: lighter planking, ribs across it
+function paintBoatInner(c) {
+  for (let y = 0; y < c.H; y++) for (let x = 0; x < c.W; x++) { const k = Math.floor(y / 3), seam = y % 3 === 0; c.P(x, y, x % 6 === 0 ? BW[1] : seam ? BW[2] : BW[3 + ((k + (x >> 3)) & 1)]); }
+}
 export function makeBoat() {
   const p = newProp('boat'), root = p.root;
   const body = dyn(pivot(root, 0, 0, 0)); p.body = body;
@@ -446,10 +469,11 @@ export function makeBoat() {
     z: (u) => -L / 2 + u * L,
   };
   p.shape = S;
-  const nU = 12, nV = 8;
-  const hullMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp() });
-  const outer = new THREE.Mesh(hullGeo(S, nU, nV, false, (i, j) => { const jj = Math.min(j, nV - 1 - j); return jj === 0 ? '#239e94' : jj === 1 ? '#6b4426' : '#2a211c'; }), hullMat);
-  const inner = new THREE.Mesh(hullGeo(S, nU, nV, true, (i, j) => ((i + (j > 3 ? 1 : 0)) % 2 ? '#7a5232' : '#6e482b')), hullMat);
+  // round 33 stage 10 (SHIP): rounder (more sections), and painted in V's style: planked strakes in a six-tone wood ramp
+  // (violet in the seams, honey in the light) with brass nails, a gilt rubbing strake, a teal sheer band with a gold wave
+  const nU = 22, nV = 12;
+  const outer = new THREE.Mesh(hullGeo(S, nU, nV, false, () => '#ffffff'), boatMat('boatHull3', paintBoatHull));
+  const inner = new THREE.Mesh(hullGeo(S, nU, nV, true, () => '#ffffff'), boatMat('boatIn3', paintBoatInner));
   outer.castShadow = true; body.add(outer, inner);
   // gunwale rails (bronze)
   for (const sx of [-1, 1]) for (let i = 0; i < nU; i++) {
