@@ -161,6 +161,7 @@ const ROADS = [
   ['kirrha', [-.35, -.075], 'naupaktos'], ['argos', 'stymphalos', [-.21, .08]], ['argos', [-.11, .185], 'epidauros'], ['sparta', [-.25, .42], 'gytheion'],
   ['knossos', [.25, .70], 'zakros'],
 ];
+export const ROAD_PLAN = ROADS; // round 33 (monsterdb.js: the region graph's land links)
 
 // ------------------------------------------------------------------ coarse coast field
 const sdf = new Float32Array(N * N);

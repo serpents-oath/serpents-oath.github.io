@@ -6,6 +6,7 @@
 //         number of blows to fall at every level (~7.5 bare, ~9 in an on-level Normal set since round 30s +10%); each level the monster has over the
 //         hero adds UNDER to its blows, each level the hero has over it takes nothing off (it is simply out-gunned by then).
 //   EXP : see expFor; a kill is worth (10 + 6 L).
+import { NIGHT_MUL, NIGHT_EXP } from './mlevels.js';
 import { monsterHpMul, MAX_LEVEL, LVL_KNEE } from './progress.js';
 // Round 30 (Roy): to level 300 (progress.js: the ladder grows 1.5% a level past 100), and every monster +10% (R30_MONSTER).
 
@@ -38,7 +39,9 @@ export const WILD_HP = 1.1, WILD_DMG = 1.2; // the owner asked for a harder figh
 export const ELITE_HP = 2.2 * .75, ELITE_DMG = 1.35 * .72;
 export const R30_MONSTER = 1.1;  // owner's call (round 30): every monster, bosses and all, 10% more hit points and 10% harder blows
 export function monsterStats(base, lvl, { night = false, elite = false, boss = false, kills = 0 } = {}) {
-  const N = night ? { hp: 1.25, dmg: 1.25, exp: 1.6 } : { hp: 1, dmg: 1, exp: 1 }, k = killGrowth(kills);
+  // round 33 (Roy's monster-ecology spec, section 8): night is x1.3 on every applicable stat and x1.3 EXP (mlevels.js). In the game it is
+  // a layer the monster wears while it is dark (monsterdb.js nightTick), so the game passes night: false here; the sims pass true
+  const N = night ? { hp: NIGHT_MUL, dmg: NIGHT_MUL, exp: NIGHT_EXP } : { hp: 1, dmg: 1, exp: 1 }, k = killGrowth(kills);
   const hp = base.hp * monsterHpLevel(lvl) * TOUGH * R30_MONSTER * N.hp * k.hp * (boss ? (elite ? 2.2 : 1) : (WILD_HP * (elite ? ELITE_HP : 1)));
   const dmg = base.dmg * monsterDmgLevel(lvl) * TOUGH * R30_MONSTER * N.dmg * k.dmg * (boss ? BOSS_DMG * (elite ? 1.35 : 1) : (WILD_DMG * (elite ? ELITE_DMG : 1)));
   const exp = killExp(lvl, (base.expMul || 1) * N.exp * (elite ? 3 : 1) * k.exp);

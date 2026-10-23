@@ -3,7 +3,7 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
-import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters } from './entities.js';
+import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
 import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } from './input.js';
 import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
@@ -138,7 +138,7 @@ g.impactFx = (pos, colors, heavy) => {
 g.spawnEnemy = (type, x, z, o = {}) => {
   const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
   const C = g.enemyClass?.[type] || Enemy;
-  const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight });
+  const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight, noNight: o.night === false }); // (round 33: night is a layer, monsterdb.js; night: false holds a spawn to the day)
   g.enemies.push(e);
   if (!warmedTypes.has(type)) { warmedTypes.add(type); g.scene.userData.warm?.(e.rig.root); } // a new kind of foe: its shaders link in the background
   return e;
@@ -299,10 +299,15 @@ g.hitRaw = (e, amount, from, extra = {}) => {
 };
 
 g.onEnemyKilled = (e) => {
-  const H = g.hero;
+  // round 33 (spec 9.4, 12.1): one reward per death, however often a death is reported (monsterdb.js reward): EXP with the night's x1.3
+  // once, the species' own drops (and a leader's), then the coin, potions and gear of lootFor
+  if (e._rewarded) return;
+  const H = g.hero, R = g.mdb ? g.mdb.reward(e) : null; e._rewarded = true;
   g.items?.onKill(e);
-  if (e.exp && !e.noExp) giveExp(e.exp, e.pos);
+  const exp = R ? R.exp : e.exp;
+  if (exp && !e.noExp) giveExp(exp, e.pos);
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
+  if (R) for (const [id, n] of R.drops) if (ITEMS[id]) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
     H.kills = (H.kills || 0) + 1;
     if (H.kills % 50 === 0 && H.kills <= 500) ui.toast(t(TX.wildGrows(Math.round((killGrowth(H.kills).hp - 1) * 100))), 5000);
@@ -975,6 +980,7 @@ function loop() {
   }
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
+  g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
   // weapons go on her back while she swims, and while she talks (or a scene plays) with no monster about
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
@@ -1838,6 +1844,15 @@ async function startGame(sv) {
   registerBosses(g);
   registerUnderfoes(g); // the Underworld's own monsters
   try { const B = await import('./bestiary.js'); registerMonsters(B.MONSTERS || {}); g.CRITTERS = B.CRITTERS || {}; g.animateCritter = B.animateCritter; } catch (e) { console.warn('bestiary', e); g.CRITTERS = {}; }
+  // round 33 (Roy's monster-ecology spec): the new species, the region graph, the species drops as real items (monsterdb.js)
+  try {
+    const MD = await import('./monsterdb.js'), B = await import('./bestiary.js'), W = await import('./weapons.js'), SH = await import('./shops.js'), K = await import('./species/kit.js'), RP = await import('./rpg.js');
+    const MON = MD.buildSpecies(); registerMonsters(MON);
+    for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
+    MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
+    MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
+    g.mdb = MD;
+  } catch (e) { console.warn('monsterdb', e); }
   // scene
   g.scene = new THREE.Scene();
   // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
