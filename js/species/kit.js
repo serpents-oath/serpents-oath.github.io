@@ -716,8 +716,8 @@ function folkHead(r, o) {
     if (k === 'mask') { blob(H, .13, .14, .05, '#e8e0c8', 0, .15, .14); for (const s of [-1, 1]) box(H, .04, .02, .02, '#1a1418', s * .05, .18, .19, NS); }
     face(.17, .155, .05);
   } else if (k === 'hood') {
-    blob(H, .13, .14, .13, sk, 0, .15, 0); blob(H, .2, .2, .2, o.cloth || '#3a3040', 0, .19, -.03); cone(H, .14, .2, o.cloth || '#3a3040', 0, .38, -.08, 6).rotation.x = -.5;
-    blob(H, .12, .1, .03, '#140f18', 0, .14, .14); eyes(r, H, [-.04, .04], .15, .16, .03, .022, o.eye || '#ffcf4a', o.glow || '#ffcf4a', 0, 'gem');
+    blob(H, .13, .14, .13, sk, 0, .15, 0); blob(H, .2, .2, .2, o.cloth || '#3a3040', 0, .19, -.06); cone(H, .14, .2, o.cloth || '#3a3040', 0, .38, -.1, 6).rotation.x = -.5;
+    blob(H, .13, .12, .04, '#140f18', 0, .15, .155); band(H, .13, .022, shade(o.cloth || '#3a3040', .18), 0, .16, .15, 0); eyes(r, H, [-.045, .045], .16, .19, .032, .024, o.eye || '#ffcf4a', o.glow || '#ffcf4a', 0, 'gem');
   } else if (k === 'bird') {
     blob(H, .15, .15, .15, sk, 0, .17, 0); seg(H, [0, .16, .12], [0, .08, .34], .05, .01, o.beakC || '#e0a030', 5); for (let i = 0; i < 5; i++) cone(H, .03, .22, o.crest || shade(sk, -.15), 0, .3, -.03 - i * .04, 3).rotation.x = -1 - i * .12; face(.2, .12, .08, 'bead');
   } else if (k === 'insect') {

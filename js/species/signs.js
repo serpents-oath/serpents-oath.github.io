@@ -18,11 +18,12 @@ function paint(cv, D, den) {
   for (let k = 0; k < 40; k++) { x.fillStyle = k % 3 ? '#c2a67e' : '#e6d2ae'; x.fillRect((k * 53) % W, (k * 29) % H, 10 + (k % 4) * 4, 1); }
   x.strokeStyle = '#4a3448'; x.lineWidth = 8; x.strokeRect(4, 4, W - 8, H - 8);
   x.fillStyle = '#3a2a3a'; for (const [a, b] of [[14, 14], [W - 14, 14], [14, H - 14], [W - 14, H - 14]]) { x.beginPath(); x.arc(a, b, 4, 0, PI * 2); x.fill(); }
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#2a1a2a';
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = he ? 'rtl' : 'ltr'; x.fillStyle = '#2a1a2a';
   const font = (px, w = 600) => (he ? `${w} ${px}px Rubik, sans-serif` : `${w} ${px}px "Pixelify Sans", monospace`);
-  x.font = font(26); x.fillText(t(TXT.rec), W / 2, H * .27);
-  x.font = font(54, 700); x.fillStyle = '#7a1a22'; x.fillText(String(D.recommendedLevel), W / 2, H * .55);
-  x.font = font(24); x.fillStyle = '#2a1a2a'; x.fillText(t(TXT.range) + '  ' + D.min + '–' + D.max, W / 2, H * .83);
+  const fit = (s, px, w, y) => { let p = px; x.font = font(p, w); while (p > 10 && x.measureText(s).width > W - 34) { p -= 1; x.font = font(p, w); } x.fillText(s, W / 2, y); }; // (inside the frame, either language)
+  fit(t(TXT.rec), 24, 600, H * .27);
+  x.fillStyle = '#7a1a22'; fit(String(D.recommendedLevel), 54, 700, H * .55);
+  x.fillStyle = '#2a1a2a'; fit(t(TXT.range) + '  \u2066' + D.min + '–' + D.max + '\u2069', 22, 600, H * .83); // (the range reads low to high in Hebrew too)
 }
 function build(c) {
   const g = new THREE.Group(), S = Math.min(1.4, c.S || 1);
@@ -43,8 +44,8 @@ function build(c) {
 }
 export class CaveSigns {
   constructor(g, cfg) { this.g = g; this.cfg = cfg; this.t = 0; this.list = new Map(); }
-  // the spot beside the mouth: to its side, a step out, on the ground, facing out along the path
-  spot(c) { const S = c.S || 1, f = c.face || 0, sx = Math.cos(f), sz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f), side = 2.7 * S + .4; return { x: c.x + sx * side - fx * .3, z: c.z + sz * side - fz * .3 }; }
+  // the spot beside the mouth: clear of the arch to its side, a little out on the doorstep, facing out along the path
+  spot(c) { const S = c.S || 1, f = c.face || 0, sx = Math.cos(f), sz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f), side = 3.4 * S + .8, out = 1.6; return { x: c.x + sx * side + fx * out, z: c.z + sz * side + fz * out }; }
   update(dt) {
     const g = this.g, p = g.player; this.t -= dt; if (this.t > 0 || !p || !g.caves || !g.scene) return; this.t = .5;
     const out = !!g.world.realm;

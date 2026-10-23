@@ -250,7 +250,7 @@ export function decorateOld(ETYPES, BESTIARY) {
     META[id] = meta(id, fam, size, +hum, +int, ag, grp, role, { pk: [1, 3], lv: 0, ab: [], lab: OLD_LAB[cls] || 'howl', drops: parseDrops(dr), sig: [sigShape(cls), T.color || '#8a7a6a'], tags: [cls], plan: cls, cls, spawn: true, isNew: false, name: BESTIARY?.[id]?.name || T.name });
     META[id].leader.title = TITLE[cls] || TITLE.beast;
     // (the Lost Soul had stats but never a body: it gets one from the wraith plan, a pale drifting soul)
-    if (!T.make && id === 'lostsoul') { const o = { s: .85, c: '#9fe8ff', d: '#5a8ab8', face: 'woman', skinC: '#e8f8ff', hair: '#cfefff', hands: 'claws', glow: '#cfefff', tatters: 9, hover: .9, lead: { crest: '#ffffff' } }; T.make = (mo) => PLANS.wraith[0](Object.assign({}, o, { leader: !!mo?.leader })); T.animate = PLANS.wraith[1]; META[id].isNew = true; }
+    if (!T.make && id === 'lostsoul') { const o = { s: .85, c: '#9fe8ff', d: '#5a8ab8', face: 'woman', skinC: '#e8f8ff', hair: '#cfefff', hands: 'claws', glow: '#cfefff', tatters: 9, hover: .9, lead: { crest: '#ffffff' } }; T.make = (mo) => PLANS.wraith[0](Object.assign({}, o, { leader: !!mo?.leader })); T.animate = PLANS.wraith[1]; META[id].kitModel = true; }
     tag(T, META[id]);
   }
   for (const sp of SPECIES) if (ETYPES[sp.id]) tag(ETYPES[sp.id], META[sp.id]);
@@ -434,11 +434,11 @@ export function initEnemy(e, opts = {}) {
     else if (M.leader.ability && FEATS[M.leader.ability] && !T.feat) { e.T = Object.assign({}, T, { feat: { ...FEATS[M.leader.ability] } }); e.featCd = 2; }
     e.maxHp = e.hp = Math.round(e.maxHp * LEADER.hp); e.baseMaxHp = e.maxHp; e._dmg *= LEADER.dmg; e.exp = Math.round(e.exp * LEADER.exp);
     e.aggro0 = e.aggro = e.aggro + 2;
-    if (!M.isNew) { e.baseScale *= 1.12; if (e.state !== 'spawn') e.rig.root.scale.setScalar(e.baseScale); } // (the new kinds' leaders are built bigger, in their own proportions)
+    if (!M.isNew && !M.kitModel) { e.baseScale *= 1.12; if (e.state !== 'spawn') e.rig.root.scale.setScalar(e.baseScale); } // (the new kinds' leaders are built bigger, in their own proportions)
   }
 }
 // the leader's model for a kind whose maker has no leader build of its own (the old kinds)
-export function leaderModel(rig, type, T) { const M = META[type]; if (M?.isNew) return rig; return leaderize(rig, T, M?.cls || 'beast'); }
+export function leaderModel(rig, type, T) { const M = META[type]; if (M?.isNew || M?.kitModel) return rig; return leaderize(rig, T, M?.cls || 'beast'); }
 // the night layer: x1.3 on every applicable number, once; off again at dawn (entities.js finish calls this every frame: cheap)
 export function nightTick(e) {
   if (e.noNight || e.dead) return;
