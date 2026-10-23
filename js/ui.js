@@ -10,6 +10,87 @@ import { audio } from './audio.js';
 import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
 import { save, localLoad } from './save.js';
+import * as CAT from './catalog.js';
+import { SKILLS } from './weapons.js';
+import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
+import { makeDraggable, frontmost, raise } from './winmgr.js';
+import { createPreview } from './preview.js';
+// round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
+const L = (he, en) => ({ he, en });
+const IX = {
+  armor: L('שריון', 'Armor'), mounts: L('רכובים', 'Mounts'),
+  cat: {
+    shield: L('מגן', 'Shield'), sword1: L('חרב ביד אחת', 'One-handed sword'), axe1: L('גרזן ביד אחת', 'One-handed axe'), sword2: L('חרב דו־ידנית', 'Two-handed sword'),
+    axe2: L('גרזן דו־ידני', 'Two-handed axe'), spear2: L('חנית דו־ידנית', 'Two-handed spear'), dualSword: L('זוג חרבות', 'Dual swords'), dualAxe: L('זוג גרזנים', 'Dual axes'),
+    helmet: L('קסדה', 'Helmet'), body: L('שריון גוף מלא', 'Full-body armor'), boots: L('מגפיים', 'Boots'), wings: L('כנפיים', 'Wings'), amulet: L('קמע', 'Amulet'), mount: L('רכוב', 'Mount'),
+    horse: L('סוס', 'Horse'), chicken: L('תרנגול', 'Chicken'), dragon: L('דרקון', 'Dragon'),
+  },
+  catShort: {
+    shield: L('מגן', 'Shield'), sword1: L('חרב', '1H Sword'), axe1: L('גרזן', '1H Axe'), sword2: L('חרב כבדה', '2H Sword'), axe2: L('גרזן כבד', '2H Axe'),
+    spear2: L('חנית', 'Spear'), dualSword: L('חרבות כפולות', 'Dual Swords'), dualAxe: L('גרזנים כפולים', 'Dual Axes'),
+    helmet: L('קסדה', 'Helmet'), body: L('שריון', 'Body'), boots: L('מגפיים', 'Boots'), wings: L('כנפיים', 'Wings'), amulet: L('קמע', 'Amulet'), mount: L('רכוב', 'Mount'),
+  },
+  rar: { normal: L('רגיל', 'Normal'), epic: L('אפי', 'Epic'), legendary: L('אגדי', 'Legendary') },
+  stat: { power: L('עוצמה', 'Power'), atkSpeed: L('מהירות התקפה', 'Attack Speed'), crit: L('מכה קטלנית', 'Critical Chance'), defense: L('הגנה', 'Defense'), hp: L('חיים', 'Max Health'), move: L('תנועה', 'Movement') },
+  standalone: L('פריט עצמאי', 'Standalone'), standaloneNote: L('פריט עצמאי: לא שייך לשום סט, ולא נספר לבונוס של סט.', 'Standalone item: it belongs to no set and never counts toward a set bonus.'),
+  search: L('חיפוש', 'Search'), searchPh: L('חיפוש: שם, סט, סוג…', 'Search: name, set, type…'),
+  rarity: L('נדירות', 'Rarity'), allRar: L('כל הנדירויות', 'Any rarity'),
+  reqLevel: L('רמה נדרשת', 'Required level'), allLvl: L('כל הרמות', 'Any level'), lvlUse: L('עד הרמה שלי', 'Up to my level'),
+  set: L('סט', 'Set'), allSets: L('כל הסטים', 'Any set'),
+  eqState: L('מצב לבוש', 'Equipped state'), allEq: L('לבוש או לא', 'Worn or not'), eqOn: L('לבוש עכשיו', 'Equipped'), eqOff: L('לא לבוש', 'Not equipped'),
+  avState: L('זמינות', 'Availability'), allAv: L('זמין או נעול', 'Available or locked'), avOk: L('זמין', 'Available'), avLocked: L('נעול ברמה', 'Level-locked'),
+  reset: L('ניקוי', 'Clear'), category: L('סוג', 'Category'), allCat: L('הכול', 'All'),
+  countOf: L('{n} מתוך {m}', '{n} of {m}'), noMatch: L('אין פריטים שמתאימים לחיפוש ולמסננים.', 'No items match the search and filters.'),
+  mainHand: L('יד ימין', 'Main hand'), offHand: L('יד שמאל', 'Off-hand'), bothHands: L('שתי הידיים', 'Both hands'),
+  slot: { head: L('ראש', 'Head'), body: L('גוף', 'Body'), feet: L('רגליים', 'Feet'), back: L('גב', 'Wings'), neck: L('צוואר', 'Neck') },
+  worn: L('לבוש', 'Worn'), thisOne: L('זה', 'This'), lv: L('רמה', 'Lv'),
+  setNow: L('בונוס הסט עכשיו: {p}%', 'Current set-stat bonus: {p}%'), stage: L('שלב {s}', 'stage {s}'),
+  setNext: L('הסף הבא: {n}/{m} חלקים, {p}% מבונוס הסט, פסיבי שלב {s}', 'Next threshold: {n}/{m} pieces, {p}% set stats, passive stage {s}'),
+  setFull: L('הסט שלם: כל הבונוס והפסיבי בשלב האחרון.', 'Full set: the whole bonus, the passive at its last stage.'), setStats: L('בונוס סט מלא', 'Full set bonus'),
+  family: L('משפחה', 'Family'), cmpNote: L('ההשוואה מול: {x}', 'Compared with: {x}'),
+  pvTitle: L('תצוגת הדמות', 'Character preview'), pvShow: L('להציג את הדמות', 'Show character preview'), pvHide: L('להסתיר את הדמות', 'Hide character preview'),
+  pvDrag: L('גררי כדי לסובב', 'Drag to turn'), pvLeft: L('סיבוב שמאלה', 'Turn left'), pvRight: L('סיבוב ימינה', 'Turn right'), pvFront: L('מלפנים', 'Front'), pvAuto: L('סיבוב', 'Spin'),
+  skills: L('כישורים', 'Skills'), skKeyTip: L('המקש שפותח וסוגר את החלון', 'The key that opens and closes this window'),
+  inHand: L('ביד', 'In hand'), ultimate: L('כוח עליון', 'Ultimate'),
+  state: { learned: L('נלמד', 'Learnt'), ready: L('אפשר ללמוד: חפשי את המורה', 'Ready to learn: find its teacher'), path: L('קודם הכישור שלפניו', 'Learn the skill before it first'), level: L('נעול ברמה', 'Locked by level') },
+  needLv: L('נעול: נפתח ברמה {n}', 'Locked: opens at level {n}'), needPath: L('קודם צריך ללמוד: {x}', 'First learn: {x}'),
+  path: L('דרך', 'Path'), firstNode: L('ראשון בענף', 'First of its branch'), learnAt: L('איפה לומדים', 'Where to learn it'),
+  dmgMulti: L('{n} מכות × {p} = {tot} (מבסיס הנשק), אחת כל {i} שנ׳', '{n} hits × {p} = {tot} (of the weapon\'s base), one every {i}s'),
+  dmgOne: L('מכה אחת × {p} (מבסיס הנשק)', 'One hit × {p} (of the weapon\'s base)'),
+  adapt: L('עובד עם כל נשק. עכשיו: {w}.', 'Works with every weapon. Now: {w}.'), affAny: L('עובד גם עם הנשק הזה', 'works with this weapon too'),
+  dblCast: L('לחיצה כפולה על הכישור מטילה אותו מיד.', 'Double-click the skill to cast it right away.'),
+  castLocked: L('עוד לא למדת את הכישור הזה.', "You haven't learnt this skill yet."), castBlocked: L('אי אפשר להטיל עכשיו: קודם לסגור את התיק או את המפה.', "Can't cast now: close the satchel or the map first."),
+  // the hands (Roy's dual-wield addendum §7): a matched pair, a mastered two-hander, the loadout as a whole
+  hands: L('ידיים', 'Hands'),
+  owned: L('שלך', 'Owned'), notOwned: L('עוד לא שלך', 'Not owned yet'), ownState: L('בעלות', 'Ownership'), allOwn: L('שלך או לא', 'Owned or not'),
+  mWalk: L('הליכה', 'Walk'), mGallop: L('דהרה', 'Gallop'), mSprint: L('ספרינט (Shift)', 'Sprint (Shift)'), mFly: L('עף', 'Flies'), mWater: L('דוהר על המים', 'Gallops on water'), mSource: L('איך משיגים', 'How to get it'),
+  pairBoth: L('זוג תואם: להב בכל יד. פריט אחד שתופס את שתי הידיים.', 'A matched pair: one blade in each hand. One item that occupies both hands.'),
+  pairNoShield: L('כל עוד הזוג בידייך אי אפשר לשאת מגן.', 'No shield can be carried while this pair is in your hands.'),
+  pairStats: L('העוצמה היא מכת שני הלהבים יחד, וכל מכה מתחלפת של ימין ושמאל לוקחת את חלקה. הנתונים של הפריט נספרים פעם אחת.', 'Power is the blow of both blades together; each alternating right and left strike takes its share. The item\'s stats count once.'),
+  pairSword: L('חרבות: קצב מהיר, מכות קטנות־בינוניות ורצפים זורמים.', 'Swords: a fast cadence, small-to-medium hits and flowing combos.'),
+  pairAxe: L('גרזנים: איטיים מחרבות, מכות כבדות יותר והלם חזק.', 'Axes: slower than swords, heavier hits and a stronger impact.'),
+  twoNormal: L('רגיל: בשתי הידיים, בלי מגן.', 'Normal grip: both hands, no shield.'),
+  twoMastery: L('שליטה בנשק כבד מרמה {n}: ביד אחת לצד מגן, ב־{p}% מנזק הנשק (עוצמה {v}).', 'Heavy-weapon mastery from level {n}: one hand beside a shield, at {p}% weapon damage (power {v}).'),
+  masteryOn: L('יש לך שליטה: עם מגן ביד השנייה הנשק נאחז ביד אחת.', 'You have mastery: with a shield in the other hand it is held one-handed.'),
+  masteryOff: L('השליטה נפתחת ברמה {n} (את ברמה {l}).', 'Mastery opens at level {n} (you are level {l}).'),
+  reachT: L('טווח {r} מ׳ · קצב {t}', 'Reach {r} m · cadence {t}'),
+  shieldWith: L('מתאים לצד נשק ביד אחת, ולצד נשק דו־ידני משליטה (רמה {n}). לא לצד זוג להבים.', 'Fits beside a one-handed weapon, and beside a two-hander from mastery (level {n}). Never beside a matched pair.'),
+  shieldUnusable: L('לא ייכנס ליד עם הנשק שבידך עכשיו.', 'Will not fit beside the weapon in your hand now.'),
+  loadout: L('הידיים עכשיו ← עם הפריט הזה', 'Your hands now → with this item'),
+  ldNow: L('עכשיו', 'Now'), ldNew: L('עם זה', 'With this'),
+  ldPower: L('עוצמת מכה (אחרי האחיזה)', 'Hit power (after the grip)'), ldRate: L('קצב התקפה', 'Attack rate'), ldDps: L('נזק בסיס לשנייה', 'Base damage per second'), ldDpsS: L('נזק מתמשך לשנייה', 'Sustained damage per second'),
+  ldCrit: L('מכה קטלנית', 'Critical chance'), ldDef: L('הגנה מהמגן', 'Defense from the shield'), ldBlock: L('חסימה', 'Block'), ldHp: L('חיים מהמגן', 'Health from the shield'),
+  ldNote: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק בסיס = עוצמה × קצב, לפני כישורים ומכות קטלניות.', 'Compares everything in your hands: weapon, shield and grip. Base damage = power × rate, before skills and critical hits.'),
+  ldNoteS: L('משווה את כל מה שבידיים: נשק, מגן ואחיזה. נזק מתמשך = מה שהצירוף באמת מנחית בשנייה (קצב המכות, ההשהיות והמכות הקטלניות הצפויות), לפני כישורים ושאר הציוד.', 'Compares everything in your hands: weapon, shield and grip. Sustained damage = what the combo really lands each second (hit cadence, recovery and expected critical hits), before skills and the rest of your gear.'),
+  cfgOne: L('{w} + {s}', '{w} + {s}'), cfgNoShield: L('{w}, בלי מגן', '{w}, no shield'), cfgMastery: L('{w} ביד אחת + {s} (שליטה)', '{w} one-handed + {s} (mastery)'), cfgBare: L('ידיים ריקות', 'Empty hands'),
+  dropsShield: L('המגן יוסר: {x}', 'The shield comes off: {x}'),
+  // skills with a pair (addendum §6): each skill says how a pair strikes it
+  pat: { one: L('עם זוג להבים: מכה אחת (להב אחד מוביל).', 'With a pair: one hit (one blade leads).'),
+    alt: L('עם זוג להבים: רצף לסירוגין, ימין ושמאל, {n} מכות; הנזק הכולל לא משתנה.', 'With a pair: an alternating sequence, right then left, {n} hits; the total damage is unchanged.'),
+    multi: L('עם זוג להבים: {n} פגיעות רשומות כמו בכל נשק (לא כפול).', 'With a pair: {n} registered hits, as with any weapon (never doubled).'),
+    none: L('לא תלוי בנשק: אותו דבר עם זוג להבים.', 'Not weapon-bound: the same with a pair.') },
+  tipSkills: L('חלון הכישורים: ארבעה ענפים. לחיצה מציגה כישור, לחיצה כפולה מטילה אותו, BIND שם אותו על מקש.', 'The skills window: four branches. Click shows a skill, double-click casts it, BIND puts it on a key.'),
+};
 
 const LANGV = () => I18N.LANG;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -560,6 +641,34 @@ const SPR = {
     '....kYk....',
     '.....k.....',
   ],
+  search: [ // round 33: the satchel's search field
+    '...kkkk.....',
+    '..kGGGGk....',
+    '.kGUUUUGk...',
+    'kGUUwUUUGk..',
+    'kGUwUUUUGk..',
+    'kGUUUUUUGk..',
+    'kGUUUUUUGk..',
+    '.kGUUUUGk...',
+    '..kGGGGkkk..',
+    '...kkkkkBBk.',
+    '.......kBBBk',
+    '........kkk.',
+  ],
+  figure: [ // round 33: V's bust, on the satchel's character-preview button
+    '....kkkk....',
+    '...kTTTTk...',
+    '..kTwwwwTk..',
+    '..kTwkwkTk..',
+    '..kTwwwwTkk.',
+    '...kwwwwkTk.',
+    '....kwwk.kTk',
+    '..kkKKKKkk.k',
+    '.kKKgKKgKKk.',
+    'kKKKKKKKKKKk',
+    'kKKKKgKKKKKk',
+    'kKKKKKKKKKKk',
+  ],
   chevrons: [
     'kk....kk....',
     'kGk...kGk...',
@@ -815,7 +924,7 @@ function installArt() {
   set('clock-dome', domeSprite());
   const icons = ['compass', 'bag', 'pause', 'close', 'quest', 'waystone', 'village', 'landmark', 'portal', 'dock', 'ferry', 'horse', 'cave',
     'horseshoe', 'player', 'sun', 'potion', 'lock', 'check', 'sword', 'bolt', 'scroll', 'star', 'chevrons', 'fire', 'frost',
-    'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual'];
+    'poison', 'shadow', 'target', 'drop', 'diamond', 'helm', 'amulet', 'armor', 'boots', 'axe', 'dual', 'search', 'figure'];
   for (const n of icons) set('pi-' + n, sprite(SPR[n]));
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
   set('pi-home', sprite(SPR.village, { r: '#2fc0ac', R: '#0f5249', b: '#c8322f' }));
@@ -997,11 +1106,14 @@ export function createUI(root) {
   const hudBtn = (id, icon, key) => h(`<button id="${id}" class="hudbtn hidden">${ico(icon)}<kbd class="k">${key}</kbd></button>`);
   const mapBtn = hudBtn('mapbtn', 'compass', 'M');
   const invBtn = hudBtn('invbtn', 'bag', 'I');
+  const skBtn = hudBtn('skbtn', 'bolt', 'K'); // round 33: the skills window (K)
   const pauseBtn = hudBtn('pausebtn', 'pause', 'Esc');
-  $('.hudbtns', hud).append(mapBtn, invBtn, pauseBtn);
+  $('.hudbtns', hud).append(mapBtn, invBtn, skBtn, pauseBtn);
+  skBtn.onclick = () => ui.toggleSkills?.();
   // round 23: every key cap on the HUD shows the key as the player bound it (keys.js); the skills' come with setSkills
   const keyCaps = () => {
     $('.k', mapBtn).textContent = actionKey('map', true) || '—'; $('.k', invBtn).textContent = actionKey('inventory', true) || '—';
+    $('.k', skBtn).textContent = actionKey('skills', true) || '—';
     $('.k', pauseBtn).textContent = 'Esc';
     $$('.slot.potion .key', hud).forEach((k, i) => { k.textContent = actionKey('potion' + i, true) || '—'; });
   };
@@ -1020,7 +1132,7 @@ export function createUI(root) {
   const objArrow = h(`<div id="objarrow" class="hidden" aria-hidden="true"><i class="disc"></i><i class="tip"></i><span class="d"></span></div>`);
   root.append(hud, floats, objArrow, banner, feed, prompt, toast, catcher, dialog, narr, card, live);
   ui.kit = { root, h, esc, tx, iconAttr, rar, sfx }; // for fusion.js (round 28)
-  Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, dialog, narr, card, prompt, toast, objArrow });
+  Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, dialog, narr, card, prompt, toast, objArrow });
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
   ui.sounds = true; // UI plays its own sfx for map/inventory/level-up/items/discoveries/quests
@@ -1037,7 +1149,7 @@ export function createUI(root) {
   // static labels follow the language (createUI runs before the language is picked)
   ui.relabel = () => {
     $('.lvl .lv', hud).textContent = t(UI.lv);
-    for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
+    for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory], [skBtn, IX.skills]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
     if (!pauseBtn.getAttribute('aria-label')) pauseBtn.setAttribute('aria-label', t(UI.pause));
     pauseBtn.title = t(UI.pause);
     mm.setAttribute('aria-label', t(UI.worldMap)); mm.title = t(UI.worldMap);
@@ -1050,14 +1162,14 @@ export function createUI(root) {
 
   ui.showHud = (on) => {
     hud.classList.toggle('hidden', !on);
-    for (const b of [pauseBtn, mapBtn, invBtn]) b.classList.toggle('hidden', !on);
+    for (const b of [pauseBtn, mapBtn, invBtn, skBtn]) b.classList.toggle('hidden', !on);
     if (on) ui.relabel();
   };
   // the dock (stats over skills, bottom centre) steps aside while a scene plays; main.js calls this every frame
   ui.setCutscene = (on) => { hud.classList.toggle('cut', !!on); };
   // its height, so the use prompt (and, on touch, the objective under the stats plate) clear it
   const dockEl = $('.hud-bottom', hud);
-  new ResizeObserver(() => root.style.setProperty('--dock', dockEl.offsetHeight + 'px')).observe(dockEl);
+  new ResizeObserver(() => root.style.setProperty('--dock', Math.round(dockEl.getBoundingClientRect().height) + 'px')).observe(dockEl); // (on screen: the HUD is scaled by --hudk)
 
   // ---------------- bars ----------------
   const fills = {};
@@ -1378,7 +1490,7 @@ export function createUI(root) {
     if (!el || tipBlocked()) { tipHide(); return; }
     const k = (s ? s.key : actionKey('skill' + tipI, true)) || '—';
     let html;
-    if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('inventory', true) || 'I' }))}</p>`;
+    if (!s) html = `<div class="tt-h"><b>${esc(t(UI.emptySlot))}</b><kbd>${esc(k)}</kbd></div><p>${esc(fmt(t(UI.skTipEmpty), { k: actionKey('skills', true) || 'K' }))}</p>`;
     else {
       const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
       const cdLeft = (s.cd || 0) * (s.cdTotal || 0), state = wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
@@ -1403,7 +1515,16 @@ export function createUI(root) {
   ui.weaponStyle = null;
   ui.setWeaponStyle = (style) => { ui.weaponStyle = style ?? null; ui.setSkills(lastSlots); };
   // slots: by place (null: empty); bar: the places the desktop bar shows, in order (main.js barSlots; none given: the first six)
+  // round 33 (spec §19): a skill's icon follows the weapon in hand (skilltree.js skillIconFor; null: its own icon fits)
+  let barCatKey = null, barCat = 'sword1';
+  const adaptIcons = (slots) => {
+    const H = uiG?.hero; if (!H) return slots;
+    const k = H.weapon + '|' + (H.W?.style || '');
+    if (k !== barCatKey) { barCatKey = k; barCat = weaponCat(H, CAT.itemInfo); }
+    return slots.map((s) => { if (!s?.id) return s; const u = skillIconFor(s.id, barCat); return u ? { ...s, icon: u } : s; });
+  };
   ui.setSkills = (slots = [], bar) => {
+    slots = adaptIcons(slots);
     lastSlots = slots;
     if (bar) layoutBar(bar);
     if (tipI >= 0) tipRender();
@@ -1667,7 +1788,14 @@ export function createUI(root) {
   };
 
   // advance via keyboard / touch buttons
-  ui.update = () => { if (consume('advance') && ui._adv) ui._adv(); };
+  // round 33: the game, for the windows that look at it (the preview draws her rig; the skills window her weapon and state)
+  let uiG = null;
+  ui.attachGame = (g) => { uiG = g; };
+  ui.update = () => {
+    if (consume('advance') && ui._adv) ui._adv();
+    if (consume('skills')) ui.toggleSkills?.();
+    pvFrame?.(); skFrame?.();
+  };
 
   // ---------------- generic menus (pause, how to play, game over) ----------------
   const crest = '<i class="crest" aria-hidden="true"></i>';
@@ -1796,7 +1924,7 @@ export function createUI(root) {
       M.world.style.transform = `translate(${M.ox}px,${M.oy}px) scale(${M.s})`;
       M.world.style.width = M.iw + 'px'; M.world.style.height = M.ih + 'px';
       const sw = M.iw * M.s, sh = M.ih * M.s;
-      for (const e of M.els) e.style.transform = `translate(${(M.ox + e._uv[0] * sw).toFixed(1)}px,${(M.oy + e._uv[1] * sh).toFixed(1)}px)`;
+      for (const e of M.els) { e._x = M.ox + e._uv[0] * sw; e._y = M.oy + e._uv[1] * sh; e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`; }
       view.classList.toggle('far', M.s < M.minS * 1.6);
       view.classList.toggle('near', M.s > M.minS * 4);
       if (M.nextEl) {
@@ -1811,6 +1939,7 @@ export function createUI(root) {
         }
       } else M.ptr.classList.add('hidden');
       if (M.popFor) placePop();
+      mapDeclutter(M);
     };
     const schedule = () => { if (!M.raf) M.raf = requestAnimationFrame(apply); };
     M.apply = apply; M.schedule = schedule; M.layout = layout; M.clampView = clampView;
@@ -1987,6 +2116,26 @@ export function createUI(root) {
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     $('.legend ul', M.el).innerHTML = rows.join('');
   }
+  // round 33 (Roy: map labels hard to read): where names fall on one another, the more important one keeps its name (the
+  // next goal or a tracked quest, then cities, towns, villages, then the rest) and the other's name waits for a hover or a
+  // closer zoom. Boxes from the markers' own positions (apply) and each label's size; nothing moves.
+  const MAP_RANK = (e) => (e.classList.contains('next') || e.classList.contains('tracked') ? 0 : e.classList.contains('t-city') ? 1 : e.classList.contains('t-town') ? 2 : e.classList.contains('place') ? 3 : 4);
+  function mapDeclutter(M) {
+    const items = [];
+    for (const e of M.els) {
+      const lb = e._lb ?? (e._lb = e.querySelector(':scope > .lb') || false); if (!lb || e._x == null) continue;
+      const w = lb.offsetWidth, hh = lb.offsetHeight; if (!w) { lb.classList.remove('lbx'); continue; }
+      if (e._x < -w || e._y < -60 || e._x > M.vw + w || e._y > M.vh + 60) continue;
+      const x0 = e._x - w / 2, y0 = e._y + lb.offsetTop;
+      items.push({ lb, r: MAP_RANK(e), b: [x0, y0, x0 + w, y0 + hh] });
+    }
+    items.sort((a, b) => a.r - b.r);
+    const kept = [];
+    for (const it of items) {
+      const [a0, b0, a1, b1] = it.b, hit = kept.some((k) => a0 < k[2] + 3 && a1 + 3 > k[0] && b0 < k[3] + 1 && b1 + 1 > k[1]);
+      it.lb.classList.toggle('lbx', hit); if (!hit) kept.push(it.b);
+    }
+  }
   function placePop() {
     const M = map, e = M.els.find((x) => x._m === M.popFor); if (!e) return hidePop();
     const sw = M.iw * M.s, sh = M.ih * M.s;
@@ -2032,14 +2181,17 @@ export function createUI(root) {
   // =====================================================================================
   let inv = null;
   ui.invOpen = false;
+  // round 33 (Roy's spec §15): the equipment lives in three sections, Weapons (shields among them: a shield is a hand's
+  // equipment), Armor (helmet, full-body armor, boots, wings) and Mounts; Items and Quests stay as they were. The skills
+  // left the satchel for a window of their own (K, ui.openSkills); the 3D character preview is a window of its own too (§16).
   const TABS = [
     { id: 'weapons', icon: 'sword', label: UI.tabWeapons },
-    { id: 'gear', icon: 'helm', label: UI.tabGear },
+    { id: 'gear', icon: 'helm', label: IX.armor },
+    { id: 'mounts', icon: 'horse', label: IX.mounts },
     { id: 'items', icon: 'potion', label: UI.tabItems },
-    { id: 'skills', icon: 'bolt', label: UI.tabSkills },
     { id: 'quests', icon: 'scroll', label: UI.tabQuests },
   ];
-  const TAB_ALIAS = { equipment: 'weapons', weapon: 'weapons', item: 'items', skill: 'skills', quest: 'quests', armor: 'gear', head: 'gear', neck: 'gear', amulets: 'gear', helmets: 'gear', body: 'gear', feet: 'gear', boots: 'gear' };
+  const TAB_ALIAS = { equipment: 'weapons', weapon: 'weapons', shield: 'weapons', shields: 'weapons', item: 'items', quest: 'quests', armor: 'gear', armour: 'gear', head: 'gear', neck: 'gear', amulets: 'gear', helmets: 'gear', body: 'gear', feet: 'gear', boots: 'gear', back: 'gear', wings: 'gear', mount: 'mounts', horse: 'mounts' };
   const copyData = (D = {}) => ({
     ...D,
     weapons: (D.weapons || []).map((w) => ({ ...w })),
@@ -2048,10 +2200,12 @@ export function createUI(root) {
     quests: (D.quests || []).map((w) => ({ ...w })),
     gear: (D.gear || []).map((w) => ({ ...w })),
     equippedGear: { ...(D.equippedGear || {}) },
+    setStatus: (D.setStatus || []).map((s) => ({ ...s })),
     slots: D.slots ? [...D.slots] : null,
     keys: D.keys ? [...D.keys] : null, bindKeys: !!D.bindKeys,
   });
   ui.openInventory = (opts = {}) => {
+    if (/^skills?$/.test(opts.tab || '')) { ui.onOpenSkills?.(); return; } // the skills have their own window now (K)
     if (inv) { ui.refreshInventory(opts.data, opts.tab); Object.assign(inv.cb, pickCbs(opts)); return; }
     play('inv_open');
     const prevFocus = document.activeElement;
@@ -2060,7 +2214,8 @@ export function createUI(root) {
         <div class="invhead">
           <div class="who"></div>
           <h2 id="invttl" class="ribbon"><span>${tx(UI.inventory)}</span></h2>
-          <button class="mt x" aria-label="${tx(UI.close)}" title="${tx(UI.close)}">${ico('close')}</button>
+          <div class="hbtns"><button type="button" class="mt pvbtn" aria-controls="previewwin"></button>
+          <button type="button" class="mt x" aria-label="${tx(UI.close)}" title="${tx(UI.close)}">${ico('close')}</button></div>
         </div>
         <div class="tabs" role="tablist" aria-label="${tx(UI.inventory)}">
           ${TABS.map((tb) => `<button role="tab" class="tab" id="tab-${tb.id}" data-tab="${tb.id}" aria-controls="invpane" aria-selected="false" tabindex="-1">${ico(tb.icon)}<span>${tx(tb.label)}</span></button>`).join('')}
@@ -2071,7 +2226,12 @@ export function createUI(root) {
     inv = { el, pane: $('.invpane', el), tab: TAB_ALIAS[opts.tab] || opts.tab || 'weapons', data: copyData(opts.data), cb: pickCbs(opts), sel: {}, prevFocus };
     if (!TABS.some((x) => x.id === inv.tab)) inv.tab = 'weapons';
     ui.invOpen = true;
+    // one draggable-window mechanism for all (winmgr.js): the satchel drags by its head, its backdrop stacks it
+    inv.win = makeDraggable($('.invbook', el), { id: 'inventory', handle: $('.invhead', el), layer: el, onFront: () => { if (pv.open && pvWin) pvWin.front(); } }); // the preview stays over the satchel
+    inv.win.restore();
     $('.x', el).onclick = () => ui.closeInventory();
+    $('.pvbtn', el).onclick = () => ui.togglePreview();
+    pvSync();
     el.addEventListener('pointerdown', (e) => { if (e.target === el) ui.closeInventory(); });
     const tabs = $$('.tab', el);
     tabs.forEach((b) => b.addEventListener('click', () => { if (inv.tab !== b.dataset.tab) { inv.tab = b.dataset.tab; sfx('ui'); renderInv(); } }));
@@ -2099,7 +2259,8 @@ export function createUI(root) {
     if (!inv) return;
     play('inv_close');
     const pf = inv.prevFocus;
-    inv.el.remove(); inv = null; ui.invOpen = false;
+    itemTipHide();
+    inv.win?.destroy(); inv.el.remove(); inv = null; ui.invOpen = false;
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
   function renderWho() {
@@ -2112,18 +2273,19 @@ export function createUI(root) {
   }
   function renderInv(keepScroll) {
     if (!inv) return;
+    itemTipHide();
     const scroll = keepScroll ? $$('.scrolly', inv.pane).map((e) => e.scrollTop) : [];
     $$('.tab', inv.el).forEach((b) => { const on = b.dataset.tab === inv.tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     inv.pane.setAttribute('aria-labelledby', 'tab-' + inv.tab);
     inv.el.dataset.tab = inv.tab;
     renderWho();
-    ({ weapons: renderWeapons, gear: renderGear, items: renderItems, skills: renderSkills, quests: renderQuests })[inv.tab]();
-    if (ui.tipSeen?.('satchel')) ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]); // each tab explains itself once
+    ({ weapons: () => renderEquip('weapons'), gear: () => renderEquip('gear'), mounts: () => renderEquip('mounts'), items: renderItems, quests: renderQuests })[inv.tab]();
+    if (ui.tipSeen?.('satchel') && UI.tips['tab_' + inv.tab]) ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]); // each tab explains itself once
     $$('.scrolly', inv.pane).forEach((e, i) => { if (scroll[i]) e.scrollTop = scroll[i]; });
   }
   const empty = () => `<div class="empty-note">${ico('emblem', 2)}<p>${tx(UI.nothing)}</p></div>`;
   // parchment section header between two meander bands (reference sheet)
-  const sech = (label, tag = 'h4') => `<${tag} class="sech"><span>${tx(label)}</span></${tag}>`;
+  const sech = (label, tag = 'h4', extra = '') => `<${tag} class="sech"><span>${tx(label)}${extra}</span></${tag}>`;
   // round 28 (Roy): every item shows its grade (Masterwork / Heroic, in the rarity's colour) and its minimum level (red above the hero's)
   const gradeTxt = (r) => { const G = GRADES[gradeIndex(r)]; return G.en ? { he: G.he, en: G.en } : UI.rarity.common; };
   const minLvTag = (n, lvl) => (n ? `<span class="minlv${lvl != null && n > lvl ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n }))}</span>` : '');
@@ -2149,58 +2311,9 @@ export function createUI(root) {
       if (dbl && (kind === 'weapons' || kind === 'gear')) { const go = $('.detail .act .go', inv.pane); if (go && !go.disabled) go.click(); }
     }));
   }
-  // ---- weapons ----
-  function renderWeapons() {
-    const D = inv.data, list = D.weapons;
-    if (!list.length) { inv.pane.innerHTML = empty(); return; }
-    const eqId = D.equipped ?? list.find((w) => w.equipped)?.id;
-    const lvl = D.level ?? D.stats?.level ?? st.level;
-    if (!list.some((w) => w.id === inv.sel.weapons)) inv.sel.weapons = eqId ?? list[0].id;
-    const tiles = (L) => L.map((w) => tileHtml(w, { eq: w.id === eqId, locked: (w.minLevel || 0) > lvl, sel: w.id === inv.sel.weapons, count: w.copies > 1 ? w.copies : undefined })).join('');
-    const STY = ['blade', 'spear', 'twohand', 'polearm', 'dual'];
-    const body = list.some((w) => STY.includes(w.style))
-      ? [...STY, null].map((g) => { const L = list.filter((w) => (STY.includes(w.style) ? w.style : null) === g); return L.length ? `${sech(g ? UI.styles[g] : UI.tabWeapons)}<div class="grid" aria-label="${tx(g ? UI.styles[g] : UI.tabWeapons)}">${tiles(L)}</div>` : ''; }).join('')
-      : `<div class="grid" aria-label="${tx(UI.tabWeapons)}">${tiles(list)}</div>`;
-    inv.pane.innerHTML = `<div class="split"><div class="gearcol scrolly">${body}</div><div class="detail scrolly"></div></div>`;
-    const draw = () => {
-      const w = list.find((x) => x.id === inv.sel.weapons), eqW = list.find((x) => x.id === eqId);
-      const max = (k) => Math.max(...list.map((x) => +x[k] || 0), 0.0001);
-      const row = (k, lab, v, ev, dec) => {
-        if (v == null) return '';
-        const pct = clamp((v / max(k)) * 100, 3, 100), d = ev != null && w.id !== eqW?.id ? v - ev : 0;
-        const delta = Math.abs(d) > 1e-6 ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(dec)}</em>` : '';
-        return `<div class="srow"><span class="sl">${tx(lab)}</span><span class="sbar"><i style="width:${pct.toFixed(1)}%"></i>${ev != null && w.id !== eqW?.id ? `<u style="left:${clamp((ev / max(k)) * 100, 0, 100).toFixed(1)}%"></u>` : ''}</span><span class="sv">${(+v).toFixed(dec)}${delta}</span></div>`;
-      };
-      const locked = (w.minLevel || 0) > lvl, isEq = w.id === eqId, r = rar(w.rarity);
-      const crit = w.crit == null ? null : w.crit <= 1 ? Math.round(Math.max(CRIT_BASE, w.crit) * 100) : Math.round(Math.max(CRIT_BASE * 100, w.crit));
-      const spec = w.specialText ?? (w.special && (w.special.he || w.special.en) ? w.special : null);
-      $('.detail', inv.pane).innerHTML = `
-        <div class="dhead"><span class="bigic r-${r}"><span class="tic" ${iconAttr(w.icon, w.id, fbIcon(w))}></span></span>
-          <div><h3 class="nm r-${r}">${tx(w.name)}</h3>
-          <div class="tags"><span class="rar r-${r}">${tx(gradeTxt(r))}</span>${w.style ? `<span>${tx(UI.styles[w.style] || w.style)}</span>` : ''}${minLvTag(w.ilvl || w.minLevel, lvl)}${w.copies > 1 ? `<span>×${esc(w.copies)}</span>` : ''}</div></div></div>
-        <div class="stats">${row('dmg', UI.dmg, w.dmg, eqW?.dmg, 0)}${row('speed', UI.speed, w.speed, eqW?.speed, 2)}${row('reach', UI.reach, w.reach, eqW?.reach, 1)}
-          ${crit != null ? `<div class="srow"><span class="sl">${tx(UI.crit)}</span><span class="sv wide">${crit}%</span></div>` : ''}</div>
-        ${w.element ? `<div class="elem e-${esc(w.element)}">${ico(ELEM_ICON[w.element] || 'star', 2)}<span>${tx(UI.elements[w.element] || w.element)}</span></div>` : ''}
-        ${w.desc ? `<p class="desc">${tx(w.desc)}</p>` : ''}
-        ${spec ? `<p class="spec"><b>${tx(UI.special)}:</b> ${tx(spec)}</p>` : ''}
-        <div class="act">${isEq ? `<button class="slab" disabled>${ico('check', 2)}<span>${tx(UI.equipped)}</span></button>`
-          : locked ? `<button class="slab" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.needLevel), { n: w.minLevel }))}</span></button>`
-          : `<button class="slab go">${ico('sword', 2)}<span>${tx(UI.equip)}</span></button>`}
-          ${w.forged && !isEq ? `<button class="slab drop">${ico('close', 2)}<span>${tx({ he: 'להשליך', en: 'Discard' })}</span></button>` : ''}</div>`;
-      const drop = $('.act .drop', inv.pane);
-      if (drop) drop.onclick = () => { if (inv.cb.onDiscard?.(w.id) === false || !inv) return; sfx('ui'); };
-      const go = $('.act .go', inv.pane);
-      if (go) go.onclick = async () => {
-        const res = await inv.cb.onEquip?.(w.id, w);
-        if (res === false || !inv) return;
-        play('equip'); D.equipped = w.id; list.forEach((x) => { x.equipped = x.id === w.id; });
-        renderInv(true); $('.act .slab', inv.pane)?.focus();
-      };
-    };
-    bindTiles('weapons', draw); draw();
-  }
-  // ---- gear: head (helmets), neck (amulets), body (armour) and feet (footwear) ----
-  const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, { id: 'neck', icon: 'amulet', label: UI.neck, group: UI.amulets },
+
+  // ---- gear bonuses (the pieces' own effects: the line list the detail pane shows) ----
+  const GEAR_SLOTS = [{ id: 'head', icon: 'helm', label: UI.head, group: UI.helmets }, // round 33: four armour slots (spec); the amulet is gone (rpg.js refunds it)
     { id: 'body', icon: 'armor', label: UI.body, group: UI.armors }, { id: 'feet', icon: 'boots', label: UI.feet, group: UI.boots },
     { id: 'shield', icon: 'shield', label: UI.shield || { he: 'מגן', en: 'Shield' }, group: UI.shields || { he: 'מגינים', en: 'Shields' } }, // round 23: shields are gear (weapons.js SHIELD_GEAR)
     { id: 'back', icon: 'chevrons', label: UI.back || { he: 'גב', en: 'Back' }, group: UI.wings || { he: 'כנפיים', en: 'Wings' } }, // round 22: the dragon wings
@@ -2209,11 +2322,12 @@ export function createUI(root) {
   const BONUS_PCT = new Set(['guard', 'power', 'crit', 'exp', 'lifesteal', 'speed', 'block']);
   const BONUS_ICON = { power: 'sword', guard: 'shield', hp: 'potion', mp: 'potion-mp', crit: 'target', lifesteal: 'drop', hpRegen: 'potion', mpRegen: 'drop', exp: 'star', speed: 'chevrons', ice: 'boots', block: 'shield' };
   // {power:.08, hp:20, mpRegen:.5} -> [{k, num:'+8%', html:'<b>+8%</b> power'}]; fractions under 1 on % stats read as percents
-  function bonusLines(g) {
+  function bonusLines(g, skip) {
     if (g.bonusText) return (Array.isArray(g.bonusText) ? g.bonusText : [g.bonusText]).map((x) => ({ k: 'text', html: tx(x), up: true }));
     const b = g.bonus || {}, keys = [...BONUS_ORDER, ...Object.keys(b).filter((k) => !BONUS_ORDER.includes(k))];
     const out = [];
     for (const k of keys) {
+      if (skip?.has(k)) continue;
       const v = +b[k]; if (!v || !Number.isFinite(v)) continue;
       const sign = v > 0 ? '+' : '−', a = Math.abs(v);
       const num = BONUS_PCT.has(k) ? `${sign}${+(a < 1 ? a * 100 : a).toFixed(1)}%` : /Regen$/.test(k) ? `${sign}${+a.toFixed(2)}/s` : `${sign}${Math.round(a)}`;
@@ -2222,66 +2336,449 @@ export function createUI(root) {
     }
     return out;
   }
-  const bonusList = (g, cls = '') => { const L = bonusLines(g); return L.length ? `<ul class="bonus ${cls}">${L.map((l) => `<li class="${l.up ? '' : 'neg'}">${ico(BONUS_ICON[l.k] || 'diamond', 1)}<span>${l.html}</span></li>`).join('')}</ul>` : ''; };
-  function renderGear() {
-    const D = inv.data, list = D.gear;
-    if (!list.length) { inv.pane.innerHTML = empty(); return; }
-    const lvl = D.level ?? D.stats?.level ?? st.level;
-    const eqOf = (slot) => { const v = D.equippedGear?.[slot]; return (v && typeof v === 'object' ? v.id : v) ?? list.find((g) => g.slot === slot && g.equipped)?.id ?? null; };
-    const isEq = (g) => eqOf(g.slot) === g.id;
-    const isLocked = (g) => !!g.locked || (g.minLevel || 0) > lvl;
-    if (!list.some((g) => g.id === inv.sel.gear)) inv.sel.gear = eqOf('head') ?? eqOf('neck') ?? eqOf('body') ?? eqOf('feet') ?? list[0].id;
-    const fb = (g) => (GEAR_SLOTS.find((S) => S.id === g.slot) || GEAR_SLOTS[0]).icon;
-    const slotCard = (S) => {
-      const g = list.find((x) => x.id === eqOf(S.id)), r = rar(g?.rarity);
-      const ic = g ? iconAttr(g.icon, g.id, fb(g)) : '';
-      return `<button type="button" class="gslot${g ? ' filled r-' + r : ''}${g && g.id === inv.sel.gear ? ' sel' : ''}" data-slot="${S.id}" ${g ? `data-id="${esc(g.id)}"` : ''}>
-        <span class="gsl">${tx(S.label)}</span>
-        <span class="bigic"><span class="tic" ${ic}></span>${g ? '' : `<span class="ghost">${ico(S.icon, 4)}</span>`}</span>
-        <span class="gnm">${g ? tx(g.name) : tx(UI.emptySlotGear)}</span>${g ? bonusList(g, 'mini') : ''}</button>`;
-    };
-    inv.pane.innerHTML = `<div class="split"><div class="gearcol scrolly">
-      <div class="doll">${GEAR_SLOTS.map(slotCard).join('')}</div>
-      ${GEAR_SLOTS.map((S) => { const L = list.filter((g) => (g.slot || 'head') === S.id); return L.length ? `${sech(S.group)}<div class="grid" aria-label="${tx(S.group)}">${L.map((g) => tileHtml(g, { eq: isEq(g), locked: isLocked(g), sel: g.id === inv.sel.gear, fallback: fb(g), count: g.copies > 1 ? g.copies : undefined })).join('')}</div>` : ''; }).join('')}
-      </div><div class="detail scrolly"></div></div>`;
+  const bonusList = (g, cls = '', skip) => { const L = bonusLines(g, skip); return L.length ? `<ul class="bonus ${cls}">${L.map((l) => `<li class="${l.up ? '' : 'neg'}">${ico(BONUS_ICON[l.k] || 'diamond', 1)}<span>${l.html}</span></li>`).join('')}</ul>` : ''; };
+
+  // ---- equipment entries: one per item a section shows, read through the catalog (catalog.js itemInfo) ----
+  const INVF = { weapons: {}, gear: {}, mounts: {} }; // the filters, per section, for this session (they only change what is shown)
+  const FDEF = { q: '', cat: 'all', rar: 'all', lvl: 'all', set: 'all', eq: 'all', av: 'all', own: 'all' };
+  const heroLvl = () => inv?.data.level ?? inv?.data.hero?.level ?? inv?.data.stats?.level ?? st.level ?? 1;
+  const RAR3 = ['normal', 'epic', 'legendary'];
+  const rarCls = (r3) => (r3 === 'legendary' ? 'legendary' : r3 === 'epic' ? 'epic' : 'common');
+  const catInfo = (id) => { try { return CAT.itemInfo(id) || null; } catch (e) { return null; } };
+  const SLOT_CAT = { head: 'helmet', body: 'body', feet: 'boots', back: 'wings', neck: 'amulet', shield: 'shield', mount: 'mount' };
+  const ARMOR_CATS = ['helmet', 'body', 'boots', 'wings'];
+  const WEAPON_CATS = ['shield', 'sword1', 'axe1', 'sword2', 'axe2', 'spear2', 'dualSword', 'dualAxe'];
+  const CAT_ICON = { helmet: 'helm', body: 'armor', boots: 'boots', wings: 'chevrons', amulet: 'amulet', mount: 'horse', horse: 'horse', chicken: 'horseshoe', dragon: 'fire' };
+  const styleCat = (o) => weaponCat({ W: o, weapon: o.id });
+  function mkEntry(o, src, eq) {
+    const mount = o.slot === 'mount', info = mount ? null : catInfo(o.id);
+    let cat = mount ? 'mount' : info?.weaponType || (src === 'weapon' ? styleCat(o) : null);
+    if (!cat) cat = ARMOR_CATS.includes(info?.slot) ? info.slot : SLOT_CAT[o.slot] || 'helmet';
+    const rarity = mount ? null : info?.rarity || RAR3[gradeIndex(o.rarity)] || 'normal';
+    const req = mount ? (o.legacy ? 0 : o.requiredLevel ?? o.minLevel ?? 1) : info?.reqLevel ?? o.ilvl ?? o.minLevel ?? o.level ?? 1;
+    const name = info?.name || o.name, setName = info?.setId ? info.setName : null;
+    const fam = info?.family ? famName(info.family) : null;
+    const hay = [name, setName, IX.cat[cat], fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
+      .filter(Boolean).map((x) => (typeof x === 'string' ? x : `${x.he || ''} ${x.en || ''}`)).join(' ').toLowerCase();
+    return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
+  }
+  const famName = (f) => { const F = CAT.FAMILIES?.[f]; return F?.name || (typeof f === 'string' ? f.replace(/^\w/, (c) => c.toUpperCase()) : f); };
+  const gearEqId = (slot) => { const v = inv.data.equippedGear?.[slot]; return (v && typeof v === 'object' ? v.id : v) ?? null; };
+  function entriesOf(sec) {
+    const D = inv.data;
+    if (sec === 'weapons') {
+      const eqW = D.equipped ?? D.weapons.find((w) => w.equipped)?.id;
+      return [...D.weapons.map((w) => mkEntry(w, 'weapon', w.id === eqW)), ...D.gear.filter((g) => g.slot === 'shield').map((g) => mkEntry(g, 'gear', gearEqId('shield') === g.id))];
+    }
+    if (sec === 'mounts') { // all nine (mounts.js, vehicles.js mountCollection), owned or not; an older game: the owned ones
+      const L0 = D.mounts?.length ? D.mounts.map((m) => ({ ...m, slot: 'mount' })) : D.gear.filter((g) => g.slot === 'mount');
+      return L0.map((g) => mkEntry(g, 'gear', g.owned !== false && (gearEqId('mount') === g.id || (!gearEqId('mount') && !!g.equipped))));
+    }
+    return D.gear.filter((g) => g.slot !== 'shield' && g.slot !== 'mount' && g.slot !== 'neck').map((g) => mkEntry(g, 'gear', gearEqId(g.slot) === g.id));
+  }
+  // the entry worn in the same place as e (the one a comparison is made against), or null
+  function equippedLike(e, all) {
+    if (e.src === 'weapon') return all.find((x) => x.src === 'weapon' && x.eq) || null;
+    return all.find((x) => x.src === 'gear' && x.eq && x.o.slot === e.o.slot) || null;
+  }
+  const LVR = { use: null, r1: [1, 60], r2: [61, 150], r3: [151, 250], r4: [251, 300] };
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[֑-ׇ]/g, '').trim(); // (Hebrew vowel points ignored)
+  function applyF(list, F) {
+    const q = norm(F.q), lvl = heroLvl(), R = LVR[F.lvl];
+    return list.filter((e) => (F.cat === 'all' || e.cat === F.cat || e.species === F.cat)
+      && (F.rar === 'all' || e.rarity === F.rar)
+      && (F.lvl === 'all' || (F.lvl === 'use' ? e.req <= lvl : R && e.req >= R[0] && e.req <= R[1]))
+      && (F.set === 'all' || (F.set === 'none' ? !e.setId : e.setId === F.set))
+      && (F.eq === 'all' || (F.eq === 'on') === e.eq)
+      && (F.av === 'all' || (F.av === 'locked') === e.locked)
+      && (F.own === 'all' || F.own == null || (F.own === 'no') === !!e.unowned)
+      && (!q || q.split(/\s+/).every((w) => e.hay.includes(w))));
+  }
+  // ---- live numbers: the catalog's final stats (the ones play uses), compared with what is worn in the same place ----
+  const STATS = ['power', 'atkSpeed', 'crit', 'defense', 'hp', 'move'];
+  const pctLike = (k, v) => (k === 'crit' || k === 'defense' || k === 'move' || (k === 'power' && Math.abs(v) < 1));
+  function fmtStat(k, v, sign = false) {
+    if (v == null || !Number.isFinite(+v)) return '—';
+    v = +v; const s = sign && v > 0 ? '+' : v < 0 ? '−' : '', a = Math.abs(v);
+    if (pctLike(k, v)) { const p = a <= 1.5 ? a * 100 : a; return `${s || (k === 'power' || k === 'move' ? '+' : '')}${+p.toFixed(p < 10 ? 1 : 0)}%`; }
+    if (k === 'atkSpeed') return `${s}${a.toFixed(2)}`;
+    if (k === 'hp') return `${s || '+'}${Math.round(a)}`;
+    return `${s}${+a.toFixed(a < 10 ? 1 : 0)}`;
+  }
+  function statRows(e, cur, compact) {
+    const S = e.info?.stats; if (!S) return '';
+    const C = cur && cur !== e ? cur.info?.stats : null;
+    const rows = STATS.filter((k) => !compact || S[k] != null || (C && C[k] != null)).map((k) => { // (a tooltip leaves out what the item does not have)
+      const v = S[k], c = C ? C[k] : undefined, na = v == null;
+      let delta = '';
+      if (C && !(v == null && c == null)) {
+        const d = (+v || 0) - (+c || 0);
+        if (Math.abs(d) > 1e-6) delta = `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${fmtStat(k, Math.abs(d))}</em>`;
+      }
+      return `<div class="strow${na ? ' na' : ''}"><span class="sl">${tx(IX.stat[k])}</span>${C ? `<span class="sc" dir="ltr">${fmtStat(k, c)}</span><span class="sa">→</span>` : ''}<span class="sv" dir="ltr">${fmtStat(k, v)}</span>${delta ? `<span class="sd" dir="ltr">${delta}</span>` : '<span class="sd"></span>'}</div>`;
+    }).join('');
+    return `<div class="stbl${C ? ' cmp' : ''}${compact ? ' compact' : ''}">${C ? `<div class="strow hd"><span></span><span class="sc">${tx(IX.worn)}</span><span></span><span class="sv">${tx(IX.thisOne)}</span><span class="sd">±</span></div>` : ''}${rows}</div>`;
+  }
+  // a set: the pieces worn now, the stage reached and the next threshold (catalog.js setStatus, worked out by main.js from what is worn)
+  const SET_T = { 5: [0, 0, 25, 50, 75, 100], 6: [0, 0, 20, 40, 60, 80, 100] };
+  function setMeta(id) { const S = CAT.SETS; const m = Array.isArray(S) ? S.find((x) => x.id === id) : S?.[id]; return m || null; }
+  function setBlock(e, compact) {
+    if (e.cat === 'mount') return '';
+    if (!e.setId) return compact ? '' : `<div class="setbox solo">${ico('diamond', 1)}<span>${tx(IX.standaloneNote)}</span></div>`;
+    const M = setMeta(e.setId), S = (inv?.data.setStatus || []).find((s) => s.setId === e.setId);
+    const max = S?.max ?? M?.max ?? M?.maxPieces ?? ((M?.wings || M?.hasWings || (M?.reqLevel ?? M?.requiredLevel ?? 0) >= 150) ? 6 : 5);
+    const T = SET_T[max] || SET_T[5], count = S?.count ?? 0, pct = S?.pct ?? T[count] ?? 0, stage = S?.stage ?? Math.max(0, count - 1);
+    const nextAt = S ? S.nextAt : count < 2 ? 2 : count < max ? count + 1 : null, nextPct = S ? S.nextPct : nextAt ? T[nextAt] : null;
+    const P = S?.passive || M?.passive || null;
+    const pips = Array.from({ length: max }, (_, i) => `<i class="${i < count ? 'on' : ''}"></i>`).join('');
+    const stat = M?.statProfile || M?.stats || null;
+    const statTxt = stat && typeof stat === 'object' ? Object.entries(stat).filter(([, v]) => typeof v === 'number' && v).map(([k, v]) => `${tx(IX.stat[k] || { he: k, en: k })} ${fmtStat(k, v, true)}`).join(' · ') : '';
+    return `<div class="setbox">
+      <div class="sbh"><b>${tx(e.setName || M?.name || e.setId)}</b><span class="pips" aria-hidden="true">${pips}</span><span class="cnt" dir="ltr">${count}/${max}</span></div>
+      <p>${esc(fmt(t(IX.setNow), { p: pct }))}${stage ? ` · ${esc(fmt(t(IX.stage), { s: ROMAN[stage] || stage }))}` : ''}</p>
+      ${nextAt ? `<p class="nx">${esc(fmt(t(IX.setNext), { n: nextAt, m: max, p: nextPct ?? '?', s: ROMAN[Math.max(1, nextAt - 1)] }))}</p>` : `<p class="nx full">${tx(IX.setFull)}</p>`}
+      ${statTxt && !compact ? `<p class="sst">${tx(IX.setStats)}: <span dir="ltr">${statTxt}</span></p>` : ''}
+      ${P ? `<p class="pas"><b>${tx(P.name)}</b>${P.stage || stage ? ` <small>(${esc(fmt(t(IX.stage), { s: ROMAN[P.stage ?? stage] || '—' }))})</small>` : ''}: ${tx(P.desc)}</p>` : ''}
+    </div>`;
+  }
+  function famBlock(e) {
+    const f = e.info?.family; if (!f) return '';
+    const P = e.info.familyPassive;
+    return `<div class="fambox"><span class="fh">${tx(IX.family)}: <b>${tx(famName(f))}</b></span>${P ? `<p><b>${tx(P.name)}</b>: ${tx(P.desc)}</p>` : ''}</div>`;
+  }
+  const HANDLING = {
+    shield: L('יד שמאל: מגן לצד נשק ביד אחת (או, מרמה 100, לצד נשק דו־ידני שנלמד לאחיזה ביד אחת).', 'Off-hand: a shield beside a one-handed weapon (or, from level 100, beside a mastered two-handed weapon).'),
+    sword1: L('ביד אחת. אפשר מגן ביד השנייה.', 'One-handed. A shield can go in the other hand.'),
+    axe1: L('ביד אחת. אפשר מגן ביד השנייה.', 'One-handed. A shield can go in the other hand.'),
+    two: L('דו־ידני: תופס את שתי הידיים. מרמה 100 (שליטה) אפשר לאחוז בו ביד אחת עם מגן, ב־85% מנזק הנשק.', 'Two-handed: occupies both hands. From level 100 (mastery) it can be held in one hand beside a shield, at 85% weapon damage.'),
+    dual: L('זוג תואם: להב בכל יד, תופס את שתי הידיים. נספר כפריט אחד בתיק וכשני חלקים בסט.', 'A matched pair: one in each hand, occupying both hands. One item in the satchel, two pieces toward its set.'),
+  };
+  const handlingOf = (e) => e.info?.handling || (e.cat === 'shield' ? HANDLING.shield : /2$/.test(e.cat) ? HANDLING.two : /^dual/.test(e.cat) ? HANDLING.dual : HANDLING[e.cat] || null);
+  // ---- the hands (dual-wield addendum §7): a matched pair, a mastered two-hander, a shield; and the whole loadout compared ----
+  const MLV = () => CAT.MASTERY_LEVEL ?? 100, MDMG = () => CAT.MASTERY_DMG ?? .85;
+  const isTwo = (c) => /2$/.test(c || ''), isPair = (c) => /^dual/.test(c || '');
+  const shieldOk = (main, lvl) => (!main ? true : isPair(main.cat) ? false : isTwo(main.cat) ? lvl >= MLV() : true);
+  const IMPACT_TXT = { axe2: L('מכות כבדות שמטלטלות את האויב.', 'Heavy blows that stagger.'), spear2: L('טווח ארוך: דקירות ששומרות על מרחק.', 'Long reach: thrusts that keep foes at a distance.'), sword2: L('קשתות רחבות שפוגעות בכמה אויבים.', 'Wide arcs that catch several foes.') };
+  // a mount (mounts.js record): how it moves, where it comes from, what it gives
+  function mountBlock(e, compact) {
+    if (e.cat !== 'mount') return '';
+    const o = e.o, M = o.movementConfig || {}, sp = (v) => (v != null ? (+v).toFixed(v < 10 ? 1 : 0) : '—');
+    const rows = [[IX.mWalk, M.walk], [IX.mGallop, M.gallop], [IX.mSprint, M.sprint]].filter(([, v]) => v != null)
+      .map(([l, v]) => `<div class="strow"><span class="sl">${tx(l)}</span><span class="sv" dir="ltr">${sp(v)} m/s</span></div>`).join('');
+    const tags = [o.flying ? IX.mFly : null, M.waterWalk ? IX.mWater : null].filter(Boolean).map((x) => `<li>${tx(x)}</li>`).join('');
+    return `${rows ? `<div class="stbl compact">${rows}</div>` : ''}<div class="hands mbox"><span class="hh">${ico('horse', 1)}${tx(o.speciesName || IX.cat.mount)}</span><ul>
+      ${tags}${o.bonusText ? `<li>${tx(o.bonusText)}</li>` : ''}${o.source && (!compact || e.unowned) ? `<li><b>${tx(IX.mSource)}:</b> ${tx(o.source)}</li>` : ''}
+      ${e.unowned ? `<li class="warn">${tx(IX.notOwned)}</li>` : e.locked ? `<li class="warn">${esc(fmt(t(UI.needLevel), { n: e.req }))}</li>` : ''}</ul></div>`;
+  }
+  function handsBlock(e, all, compact) {
+    const c = e.cat, I = e.info || {}, lvl = heroLvl(), out = [];
+    if (isPair(c)) {
+      out.push(tx(IX.pairBoth), `<b class="warn">${tx(IX.pairNoShield)}</b>`);
+      if (!compact) out.push(tx(IX.pairStats));
+      out.push(tx(c === 'dualAxe' ? IX.pairAxe : IX.pairSword));
+    } else if (isTwo(c)) {
+      const pw = I.stats?.power;
+      out.push(tx(IX.twoNormal), esc(fmt(t(IX.twoMastery), { n: MLV(), p: Math.round(MDMG() * 100), v: pw != null ? fmtStat('power', pw * MDMG()) : '—' })));
+      out.push(lvl >= MLV() ? `<b class="ok">${tx(IX.masteryOn)}</b>` : esc(fmt(t(IX.masteryOff), { n: MLV(), l: lvl })));
+      if (IMPACT_TXT[c]) out.push(tx(IMPACT_TXT[c]));
+    } else if (c === 'shield') {
+      out.push(esc(fmt(t(IX.shieldWith), { n: MLV() })));
+      const m = all?.find((x) => x.src === 'weapon' && x.eq); if (m && !shieldOk(m, lvl)) out.push(`<b class="warn">${tx(IX.shieldUnusable)}</b>`);
+    } else { const h = handlingOf(e); if (h) out.push(tx(h)); }
+    const reach = I.reach ?? e.o?.reach, tempo = I.tempo;
+    if (e.src === 'weapon' && (reach != null || tempo != null)) out.push(`<span dir="ltr">${esc(fmt(t(IX.reachT), { r: reach != null ? (+reach).toFixed(1) : '—', t: tempo != null ? '×' + (+tempo).toFixed(2) : '—' }))}</span>`);
+    if (!out.length) return '';
+    return `<div class="hands"><span class="hh">${ico(c === 'shield' ? 'shield' : 'sword', 1)}${tx(IX.hands)}</span><ul>${out.map((l) => `<li>${l}</li>`).join('')}</ul></div>`;
+  }
+  // what the two hands hold together: power after the grip, attack rate (the weapon's own, as play uses it), crit, the shield's share
+  function loadoutOf(main, shield, lvl) {
+    const ok = !!shield && shieldOk(main, lvl), sh = ok ? shield : null;
+    const grip = main && isTwo(main.cat) && sh ? MDMG() : 1;
+    const ms = main?.info?.stats || {}, ss = sh?.info?.stats || {};
+    const power = ms.power != null ? +ms.power * grip : null;
+    const rate = main ? (main.o?.speed ?? (main.info?.tempo != null ? main.info.tempo * (1 + (+ms.atkSpeed || 0)) : null)) : null;
+    const block = sh ? (sh.info?.block ?? sh.o?.bonus?.block ?? null) : null;
+    const wn = main ? t(main.name) : '', sn = sh ? t(sh.name) : '';
+    const cfg = !main ? t(IX.cfgBare) : !sh ? fmt(t(IX.cfgNoShield), { w: wn }) : isTwo(main.cat) ? fmt(t(IX.cfgMastery), { w: wn, s: sn }) : fmt(t(IX.cfgOne), { w: wn, s: sn });
+    const LD = main?.info?.loadout, dpsC = LD ? (grip !== 1 ? LD.dpsMastery : LD.dps) ?? null : null; // the catalog's cadence-true figure
+    return { power, rate, dpsC, dps: power != null && rate != null ? power * rate : null, crit: (+ms.crit || 0) + (+ss.crit || 0), def: sh ? +ss.defense || 0 : 0, block: block || 0, hp: sh ? +ss.hp || 0 : 0, cfg, dropped: shield && !ok ? shield : null };
+  }
+  function loadoutCmp(e, all, compact) {
+    if (e.eq || !(e.src === 'weapon' || e.cat === 'shield')) return '';
+    const lvl = heroLvl(), m0 = all.find((x) => x.src === 'weapon' && x.eq) || null, s0 = all.find((x) => x.cat === 'shield' && x.eq) || null;
+    const A = loadoutOf(m0, s0, lvl), B = e.src === 'weapon' ? loadoutOf(e, s0, lvl) : loadoutOf(m0, e, lvl);
+    const sus = A.dpsC != null && B.dpsC != null; if (sus) { A.dps = A.dpsC; B.dps = B.dpsC; } // both catalog weapons: compare what combat really deals
+    const F = { power: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)), rate: (v) => (v == null ? '—' : '×' + (+v).toFixed(2)), dps: (v) => (v == null ? '—' : (+v).toFixed(v < 100 ? 1 : 0)),
+      crit: (v) => fmtStat('crit', v), def: (v) => fmtStat('defense', v), block: (v) => fmtStat('crit', v), hp: (v) => (v ? '+' + Math.round(v) : '0') };
+    const LAB = { power: IX.ldPower, rate: IX.ldRate, dps: sus ? IX.ldDpsS : IX.ldDps, crit: IX.ldCrit, def: IX.ldDef, block: IX.ldBlock, hp: IX.ldHp };
+    const rows = Object.keys(F).filter((k) => !(k === 'def' || k === 'block' || k === 'hp') || A[k] || B[k]).map((k) => {
+      const a = A[k], b = B[k], d = a != null && b != null ? b - a : 0, eps = k === 'rate' ? .005 : k === 'crit' || k === 'def' || k === 'block' ? .0005 : .05;
+      const delta = Math.abs(d) > eps ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}</em>` : '';
+      return `<div class="strow"><span class="sl">${tx(LAB[k])}</span><span class="sc" dir="ltr">${F[k](a)}</span><span class="sa">→</span><span class="sv" dir="ltr">${F[k](b)}</span><span class="sd" dir="ltr">${delta}</span></div>`;
+    }).join('');
+    return `<div class="ldcmp"><div class="ldh">${tx(IX.loadout)}</div>
+      <div class="ldcfg"><span><small>${tx(IX.ldNow)}</small>${esc(A.cfg)}</span><span><small>${tx(IX.ldNew)}</small>${esc(B.cfg)}</span></div>
+      <div class="stbl cmp compact">${rows}</div>
+      ${B.dropped ? `<p class="warn">${esc(fmt(t(IX.dropsShield), { x: t(B.dropped.name) }))}</p>` : ''}${compact ? '' : `<p class="ldn">${tx(sus ? IX.ldNoteS : IX.ldNote)}</p>`}</div>`;
+  }
+  const tagsHtml = (e, lvl) => `${e.cat === 'mount' ? `<span>${tx(e.o.speciesName || IX.cat.mount)}</span>` : `<span class="rar r-${rarCls(e.rarity)}">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span>`}<span>${tx(IX.cat[e.cat] || e.cat)}</span>${minLvTag(e.req, lvl)}${e.setId ? `<span class="settag">${tx(e.setName)}</span>` : e.cat !== 'mount' ? `<span class="solotag">${tx(IX.standalone)}</span>` : ''}`;
+
+  // ---- one equipment section: filters, cards (grouped by category), detail ----
+  function renderEquip(sec) {
+    const F = (INVF[sec] = { ...FDEF, ...INVF[sec] });
+    const all = entriesOf(sec);
+    if (!all.length) { inv.pane.innerHTML = empty(); return; }
+    const lvl = heroLvl(), mounts = sec === 'mounts';
+    const cats = sec === 'weapons' ? WEAPON_CATS : sec === 'gear' ? ARMOR_CATS : [...new Set(all.map((e) => e.species).filter(Boolean))];
+    const sets = [...new Map(all.filter((e) => e.setId).sort((a, b) => a.req - b.req).map((e) => [e.setId, e.setName])).entries()];
+    const opt = (v, lab, cur) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${tx(lab)}</option>`;
+    const sel = (k, lab, opts) => `<label class="isel"><span class="sr">${tx(lab)}</span><select data-f="${k}" aria-label="${tx(lab)}" title="${tx(lab)}">${opts.map(([v, l]) => opt(v, l, F[k])).join('')}</select></label>`;
+    inv.pane.innerHTML = `<div class="eqsec">
+      <div class="ifilters" role="search">
+        <label class="isearch">${ico('search', 2)}<input type="search" data-f="q" value="${esc(F.q)}" placeholder="${tx(IX.searchPh)}" aria-label="${tx(IX.search)}" spellcheck="false" autocomplete="off"></label>
+        ${mounts ? '' : sel('rar', IX.rarity, [['all', IX.allRar], ...RAR3.map((r) => [r, IX.rar[r]])])}
+        ${sel('lvl', IX.reqLevel, [['all', IX.allLvl], ['use', IX.lvlUse], ['r1', L('1–60', '1–60')], ['r2', L('61–150', '61–150')], ['r3', L('151–250', '151–250')], ['r4', L('251–300', '251–300')]])}
+        ${mounts ? '' : sel('set', IX.set, [['all', IX.allSets], ['none', IX.standalone], ...sets.map(([id, nm]) => [id, nm || { he: id, en: id }])])}
+        ${sel('eq', IX.eqState, [['all', IX.allEq], ['on', IX.eqOn], ['off', IX.eqOff]])}
+        ${sel('av', IX.avState, [['all', IX.allAv], ['ok', IX.avOk], ['locked', IX.avLocked]])}
+        ${mounts ? sel('own', IX.ownState, [['all', IX.allOwn], ['yes', IX.owned], ['no', IX.notOwned]]) : ''}
+        <button type="button" class="ireset" title="${tx(IX.reset)}">${ico('close', 1)}<span>${tx(IX.reset)}</span></button>
+      </div>
+      ${cats.length ? `<div class="ichips" role="radiogroup" aria-label="${tx(IX.category)}">${['all', ...cats].map((c) => `<button type="button" class="ichip" role="radio" data-c="${esc(c)}" title="${tx(IX.cat[c] || { he: c, en: c })}">${c === 'all' ? '' : catIco(c)}<span>${tx(c === 'all' ? IX.allCat : IX.catShort[c] || IX.cat[c] || { he: c, en: c })}</span><b class="n"></b></button>`).join('')}</div>` : ''}
+      <div class="split"><div class="gearcol scrolly"><div class="eqstrip"></div><p class="icount"></p><div class="ilist"></div></div><div class="detail scrolly"></div></div></div>`;
+    const list = $('.ilist', inv.pane), det = $('.detail', inv.pane);
+    const byK = (k) => all.find((e) => e.k === k);
     const draw = () => {
-      const g = list.find((x) => x.id === inv.sel.gear); if (!g) return;
-      const r = rar(g.rarity), eq = isEq(g), locked = isLocked(g), S = GEAR_SLOTS.find((x) => x.id === g.slot) || GEAR_SLOTS[0];
-      const ic = iconAttr(g.icon, g.id, fb(g));
-      $$('.gslot', inv.pane).forEach((b) => b.classList.toggle('sel', b.dataset.id === g.id));
-      $('.detail', inv.pane).innerHTML = `
-        <div class="dhead"><span class="bigic r-${r}"><span class="tic" ${ic}></span></span>
-          <div><h3 class="nm r-${r}">${tx(g.name)}</h3>
-          <div class="tags"><span class="rar r-${r}">${tx(gradeTxt(r))}</span><span>${tx(S.label)}</span>${minLvTag(g.minLevel, lvl)}${g.copies > 1 ? `<span>×${esc(g.copies)}</span>` : ''}</div></div></div>
-        ${sech(UI.bonuses, 'h5')}
-        ${bonusList(g) || `<p class="desc dim">—</p>`}
-        ${g.desc ? `<p class="desc">${tx(g.desc)}</p>` : ''}
-        <div class="act">${eq ? `<button type="button" class="slab ghost off">${ico(S.icon, 2)}<span>${tx(UI.remove)}</span></button>`
-          : locked ? `<button type="button" class="slab" disabled>${ico('lock', 2)}<span>${esc(g.minLevel ? fmt(t(UI.needLevel), { n: g.minLevel }) : t(UI.locked))}</span></button>`
-          : `<button type="button" class="slab go">${ico(S.icon, 2)}<span>${tx(UI.equip)}</span></button>`}</div>`;
-      const go = $('.act .go', inv.pane), off = $('.act .off', inv.pane);
+      itemTipHide();
+      const shown = applyF(all, F);
+      // the chips count what the other filters leave
+      const rest = applyF(all, { ...F, cat: 'all' });
+      $$('.ichip', inv.pane).forEach((b) => { const c = b.dataset.c, n = c === 'all' ? rest.length : rest.filter((e) => e.cat === c || e.species === c).length; $('.n', b).textContent = n; b.setAttribute('aria-checked', String(F.cat === c)); b.classList.toggle('none', !n && c !== F.cat); });
+      $('.icount', inv.pane).textContent = fmt(t(IX.countOf), { n: shown.length, m: all.length });
+      const groups = mounts ? [null] : cats;
+      list.innerHTML = shown.length ? groups.map((c) => {
+        const L0 = shown.filter((e) => c == null || e.cat === c).sort((a, b) => (b.eq - a.eq) || (a.req - b.req) || (RAR3.indexOf(a.rarity) - RAR3.indexOf(b.rarity)));
+        return L0.length ? `${c ? sech(IX.cat[c], 'h4', ` <small>${L0.length}</small>`) : ''}<div class="cards">${L0.map((e) => cardHtml(e, lvl)).join('')}</div>` : '';
+      }).join('') : `<div class="empty-note nomatch">${ico('search', 3)}<p>${tx(IX.noMatch)}</p><button type="button" class="slab ghost ireset2">${tx(IX.reset)}</button></div>`;
+      if (!shown.some((e) => e.k === inv.sel[sec])) inv.sel[sec] = (shown.find((e) => e.eq) || shown[0])?.k ?? null;
+      $$('.icard', list).forEach((b) => { b.classList.toggle('sel', b.dataset.k === inv.sel[sec]); b.setAttribute('aria-pressed', String(b.dataset.k === inv.sel[sec])); });
+      const r2 = $('.ireset2', list); if (r2) r2.onclick = reset;
+      strip(); detail();
+    };
+    const strip = () => { // what is worn in this section's places, live
+      const S = $('.eqstrip', inv.pane);
+      const slots = sec === 'weapons' ? [['main', IX.mainHand], ['off', IX.offHand]] : sec === 'gear' ? GEAR_ORDER.map((s) => [s, IX.slot[s]]) : [['mount', IX.cat.mount]];
+      const worn = (s) => {
+        if (s === 'main') return all.find((e) => e.src === 'weapon' && e.eq) || null;
+        if (s === 'off') { // a pair, or a two-hander without the shield it may hold from mastery, takes both hands
+          const m = all.find((e) => e.src === 'weapon' && e.eq), sh = all.find((e) => e.cat === 'shield' && e.eq) || null;
+          if (m && (isPair(m.cat) || (isTwo(m.cat) && !(sh && shieldOk(m, lvl))))) return { both: true, ...m };
+          return sh;
+        }
+        return all.find((e) => e.eq && (e.o.slot === s || (s === 'mount' && e.cat === 'mount'))) || null;
+      };
+      S.innerHTML = slots.map(([s, lab]) => {
+        const e = worn(s), r = e ? rarCls(e.rarity) : '';
+        return `<button type="button" class="eqslot${e ? ' filled r-' + r : ''}${e?.both ? ' both' : ''}${e && e.k === inv.sel[sec] ? ' sel' : ''}" ${e ? `data-k="${esc(e.k)}"` : ''}>
+          <span class="esl">${tx(lab)}</span><span class="tic" ${e ? iconAttr(e.o.icon, e.id, fbIcon(e.o)) : ''}>${e ? '' : catIco(s === 'main' ? 'sword1' : s === 'off' ? 'shield' : SLOT_CAT[s] || s, 'ghost')}</span>
+          <span class="enm">${e ? (e.both ? tx(IX.bothHands) : tx(e.name)) : tx(UI.emptySlotGear)}</span></button>`;
+      }).join('');
+      $$('.eqslot[data-k]', S).forEach((b) => b.addEventListener('click', () => { inv.sel[sec] = b.dataset.k; sfx('ui'); markSel(); detail(); }));
+      hookTips($$('.eqslot[data-k]', S), byK, all);
+    };
+    const markSel = () => $$('.icard, .eqslot', inv.pane).forEach((b) => { const on = b.dataset.k === inv.sel[sec]; b.classList.toggle('sel', on); if (b.classList.contains('icard')) b.setAttribute('aria-pressed', String(on)); });
+    const detail = () => {
+      const e = byK(inv.sel[sec]);
+      if (!e) { det.innerHTML = `<div class="empty-note">${ico('emblem', 2)}<p>${tx(IX.noMatch)}</p></div>`; return; }
+      const cur = equippedLike(e, all), o = e.o, r = rarCls(e.rarity);
+      const isW = e.src === 'weapon', slotDef = GEAR_SLOTS.find((x) => x.id === o.slot) || GEAR_SLOTS[0];
+      const spec = isW ? o.specialText ?? (o.special && (o.special.he || o.special.en) ? o.special : null) : null;
+      const hand = handlingOf(e);
+      det.innerHTML = `
+        <div class="dhead"><span class="bigic r-${r}"><span class="tic" ${iconAttr(o.icon, o.id, fbIcon(o))}></span></span>
+          <div><h3 class="nm r-${r}">${tx(e.name)}</h3><div class="tags">${tagsHtml(e, lvl)}${o.copies > 1 ? `<span>×${esc(o.copies)}</span>` : ''}</div></div></div>
+        ${statRows(e, sec === 'weapons' ? null : cur)}
+        ${loadoutCmp(e, all)}
+        ${e.cat === 'mount' || !isW ? bonusList(o, '', e.cat === 'mount' ? null : CORE_BONUS) : ''}
+        ${setBlock(e)}${famBlock(e)}${mountBlock(e)}
+        ${sec === 'weapons' ? handsBlock(e, all) : hand ? `<p class="hand">${ico(e.cat === 'shield' ? 'shield' : 'sword', 1)}<span>${tx(hand)}</span></p>` : ''}
+        ${o.element ? `<div class="elem e-${esc(o.element)}">${ico(ELEM_ICON[o.element] || 'star', 2)}<span>${tx(UI.elements[o.element] || o.element)}</span></div>` : ''}
+        ${spec ? `<p class="spec"><b>${tx(UI.special)}:</b> ${tx(spec)}</p>` : ''}
+        ${o.desc || e.info?.desc ? `<p class="desc">${tx(e.info?.desc || o.desc)}</p>` : ''}
+        <div class="act">${actHtml(e, slotDef)}</div>`;
+      wireAct(e, slotDef);
+    };
+    const actHtml = (e, S) => {
+      const o = e.o;
+      if (e.src === 'weapon') return `${e.eq ? `<button class="slab" disabled>${ico('check', 2)}<span>${tx(UI.equipped)}</span></button>`
+        : e.locked ? `<button class="slab" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.needLevel), { n: e.req }))}</span></button>`
+        : `<button class="slab go">${ico('sword', 2)}<span>${tx(UI.equip)}</span></button>`}${o.forged && !e.eq ? `<button class="slab drop">${ico('close', 2)}<span>${tx({ he: 'להשליך', en: 'Discard' })}</span></button>` : ''}`;
+      if (e.unowned) return `<button type="button" class="slab" disabled>${ico('lock', 2)}<span>${tx(IX.notOwned)}</span></button>`;
+      return e.eq ? `<button type="button" class="slab ghost off">${ico(S.icon, 2)}<span>${tx(UI.remove)}</span></button>`
+        : e.locked ? `<button type="button" class="slab" disabled>${ico('lock', 2)}<span>${esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></button>`
+        : `<button type="button" class="slab go">${ico(S.icon, 2)}<span>${tx(UI.equip)}</span></button>`;
+    };
+    const wireAct = (e, S) => {
+      const D = inv.data, o = e.o, go = $('.act .go', det), off = $('.act .off', det), drop = $('.act .drop', det);
+      if (drop) drop.onclick = () => { if (inv.cb.onDiscard?.(o.id) === false || !inv) return; sfx('ui'); };
       if (go) go.onclick = async () => {
-        const res = await inv.cb.onEquipGear?.(g.id, g);
+        const res = e.src === 'weapon' ? await inv.cb.onEquip?.(o.id, o) : await inv.cb.onEquipGear?.(o.id, o);
         if (res === false || !inv) return;
-        play('equip'); D.equippedGear = { ...(D.equippedGear || {}), [g.slot]: g.id };
-        list.forEach((x) => { if (x.slot === g.slot) x.equipped = x.id === g.id; }); g.isNew = false;
+        play('equip');
+        if (e.src === 'weapon') { D.equipped = o.id; D.weapons.forEach((x) => { x.equipped = x.id === o.id; }); }
+        else { D.equippedGear = { ...(D.equippedGear || {}), [o.slot]: o.id }; D.gear.forEach((x) => { if (x.slot === o.slot) x.equipped = x.id === o.id; }); o.isNew = false; }
         renderInv(true); $('.act .slab', inv.pane)?.focus();
       };
       if (off) off.onclick = async () => {
-        const res = await inv.cb.onEquipGear?.(null, g.slot, g);
+        const res = await inv.cb.onEquipGear?.(null, o.slot, o);
         if (res === false || !inv) return;
-        sfx('ui'); D.equippedGear = { ...(D.equippedGear || {}), [g.slot]: null };
-        list.forEach((x) => { if (x.slot === g.slot) x.equipped = false; });
+        sfx('ui'); D.equippedGear = { ...(D.equippedGear || {}), [o.slot]: null };
+        D.gear.forEach((x) => { if (x.slot === o.slot) x.equipped = false; });
         renderInv(true); $('.act .slab', inv.pane)?.focus();
       };
     };
-    $$('.gslot', inv.pane).forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.id ?? list.find((g) => g.slot === b.dataset.slot)?.id; if (!id) return;
-      inv.sel.gear = id; sfx('ui');
-      $$('.tile', inv.pane).forEach((x) => { const on = x.dataset.id === id; x.classList.toggle('sel', on); x.setAttribute('aria-pressed', String(on)); });
-      draw();
+    const reset = () => { INVF[sec] = { ...FDEF }; Object.assign(F, FDEF); $$('[data-f]', inv.pane).forEach((x) => { x.value = F[x.dataset.f]; }); sfx('ui'); draw(); };
+    // filters: they only change what is shown (never the satchel or what is worn)
+    $$('select[data-f]', inv.pane).forEach((s) => s.addEventListener('change', () => { F[s.dataset.f] = s.value; draw(); }));
+    const q = $('input[data-f="q"]', inv.pane);
+    q.addEventListener('input', () => { F.q = q.value; draw(); });
+    q.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && q.value) { ev.stopPropagation(); q.value = ''; F.q = ''; draw(); } ev.stopPropagation(); }); // typing never reaches the game's keys
+    $('.ireset', inv.pane).onclick = reset;
+    $$('.ichip', inv.pane).forEach((b) => b.addEventListener('click', () => { F.cat = F.cat === b.dataset.c && b.dataset.c !== 'all' ? 'all' : b.dataset.c; sfx('ui'); draw(); }));
+    // a card: click shows it; a second click on it (double-click, or a double tap) equips it, through the detail's own button
+    list.addEventListener('click', (ev) => {
+      const b = ev.target.closest('.icard'); if (!b) return;
+      const now = performance.now(), dbl = lastTap.id === sec + ':' + b.dataset.k && now - lastTap.t < 500;
+      lastTap = { id: dbl ? null : sec + ':' + b.dataset.k, t: now };
+      inv.sel[sec] = b.dataset.k; if (!dbl) sfx('ui');
+      markSel(); detail();
+      if (dbl) { const go = $('.act .go', det); if (go && !go.disabled) go.click(); }
+    });
+    list.addEventListener('mouseover', (ev) => { const b = ev.target.closest('.icard'); if (b && b !== tipFor) itemTipLater(b, byK(b.dataset.k), all); });
+    list.addEventListener('mouseout', (ev) => { const b = ev.target.closest('.icard'); if (b && !b.contains(ev.relatedTarget)) itemTipHide(); });
+    list.addEventListener('focusin', (ev) => { const b = ev.target.closest('.icard'); if (b && b.matches(':focus-visible')) itemTipShow(b, byK(b.dataset.k), all); });
+    list.addEventListener('focusout', () => itemTipHide());
+    $('.gearcol', inv.pane).addEventListener('scroll', itemTipHide, { passive: true });
+    draw();
+  }
+  const GEAR_ORDER = ['head', 'body', 'feet', 'back'];
+  const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
+  function cardHtml(e, lvl) {
+    const o = e.o, r = rarCls(e.rarity);
+    return `<button type="button" class="icard r-${r}${e.eq ? ' eq' : ''}${e.locked ? ' locked' : ''}${e.unowned ? ' unowned' : ''}" data-k="${esc(e.k)}" aria-pressed="false">
+      <span class="tic" ${iconAttr(o.icon, o.id, fbIcon(o))}></span>
+      <span class="ib"><b class="tnm">${tx(e.name)}</b>
+        <small class="im">${e.rarity ? `<span class="ir">${tx(IX.rar[e.rarity])}</span> · ` : ''}${tx(IX.catShort[e.cat] || IX.cat[e.cat] || { he: e.cat, en: e.cat })} · <span class="lv${e.req > lvl ? ' low' : ''}" dir="ltr">${tx(IX.lv)} ${esc(e.req)}</span></small>
+        <small class="is">${e.cat === 'mount' ? tx(o.speciesName || o.kindName || '') : e.setId ? tx(e.setName) : `<i>${tx(IX.standalone)}</i>`}</small></span>
+      ${e.eq ? `<span class="badge eqb" title="${tx(UI.equipped)}">${ico('check', 1)}</span>` : ''}${e.locked ? `<span class="badge lk" title="${esc(fmt(t(UI.needLevel), { n: e.req }))}">${ico('lock', 1)}${esc(e.req)}</span>` : ''}
+      ${e.unowned ? `<span class="badge uo">${tx(IX.notOwned)}</span>` : ''}${o.isNew && !e.eq ? `<span class="badge new">${tx(UI.isNew)}</span>` : ''}${o.copies > 1 ? `<span class="badge cnt">×${esc(o.copies)}</span>` : ''}</button>`;
+  }
+  // a category's little picture: the weapon drawn by the skill icons' own pixel weapons (skilltree.js), or the armor sprite
+  function catIco(c, cls = '') {
+    if (CAT_ICON[c]) return ico(CAT_ICON[c], 1, cls);
+    const u = catGlyph(c); return u ? `<i class="pi cg ${cls}" aria-hidden="true" style="background-image:url('${u}')"></i>` : ico('sword', 1, cls);
+  }
+
+  // ---- item tooltips (§17): the same numbers as the detail pane, on hover; placed clear of the screen's edges and of the preview ----
+  const itip = h('<div id="itemtip" role="tooltip" aria-hidden="true"></div>'); root.appendChild(itip);
+  let tipFor = null, tipTimer = 0;
+  function itemTipHtml(e, all) {
+    const cur = equippedLike(e, all), lvl = heroLvl(), r = rarCls(e.rarity), hand = handlingOf(e), wsec = e.src === 'weapon' || e.cat === 'shield';
+    return `<div class="tt-h"><span class="tic" ${iconAttr(e.o.icon, e.id, fbIcon(e.o))}></span><div><b class="nm r-${r}">${tx(e.name)}</b><div class="tags">${tagsHtml(e, lvl)}</div></div></div>
+      ${e.locked ? `<p class="tt-lock">${ico('lock', 1)} ${esc(fmt(t(UI.needLevel), { n: e.req }))}</p>` : ''}
+      ${statRows(e, wsec ? null : cur, true)}
+      ${loadoutCmp(e, all, true)}
+      ${e.cat === 'mount' ? bonusList(e.o, 'mini2') : bonusList(e.o, 'mini2', CORE_BONUS)}
+      ${setBlock(e, true)}${famBlock(e)}${mountBlock(e, true)}
+      ${wsec ? handsBlock(e, all, true) : hand ? `<p class="hand">${tx(hand)}</p>` : ''}
+      ${e.eq ? `<p class="tt-eq">${ico('check', 1)} ${tx(UI.equipped)}</p>` : cur && !wsec ? `<p class="tt-cmp">${esc(fmt(t(IX.cmpNote), { x: t(cur.name) }))}</p>` : ''}`;
+  }
+  function itemTipLater(el, e, all) { clearTimeout(tipTimer); tipTimer = setTimeout(() => itemTipShow(el, e, all), 160); }
+  function itemTipShow(el, e, all) {
+    if (!e || !el.isConnected) return;
+    tipFor = el; itip.innerHTML = itemTipHtml(e, all); itip.dir = document.documentElement.dir || 'ltr';
+    itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
+    itip.classList.remove('wide'); if (itip.scrollHeight > innerHeight - 12 && innerWidth >= 680) itip.classList.add('wide'); // taller than the screen: two columns, nothing cut off
+    placeTip(itip, el.getBoundingClientRect());
+  }
+  function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); }
+  ui.itemTipHide = itemTipHide;
+  function hookTips(els, byK, all) { for (const b of els) { b.addEventListener('mouseenter', () => itemTipLater(b, byK(b.dataset.k), all)); b.addEventListener('mouseleave', itemTipHide); } }
+  // beside the anchor (after, before, below, above: the first that fits on screen and misses the preview window), else clamped
+  function placeTip(tip, a) {
+    const vw = innerWidth, vh = innerHeight, m = 10, w = tip.offsetWidth, hh = tip.offsetHeight;
+    const pv = pvEl && !pvEl.classList.contains('hidden') ? pvEl.getBoundingClientRect() : null;
+    const rtl = document.documentElement.dir === 'rtl';
+    const cands = [[rtl ? a.left - w - m : a.right + m, a.top], [rtl ? a.right + m : a.left - w - m, a.top], [a.left, a.bottom + m], [a.left, a.top - hh - m]];
+    const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= vw - 4 && y + hh <= vh - 4;
+    const hitsPv = ([x, y]) => pv && x < pv.right && x + w > pv.left && y < pv.bottom && y + hh > pv.top;
+    const fix = ([x, y]) => [clamp(x, 4, Math.max(4, vw - w - 4)), clamp(y, 4, Math.max(4, vh - hh - 4))];
+    let p = cands.find((c) => fits(c) && !hitsPv(c)) || cands.map(fix).find((c) => !hitsPv(c) && !(c[0] < a.right && c[0] + w > a.left && c[1] < a.bottom && c[1] + hh > a.top)) || fix(cands[0]);
+    tip.style.left = Math.round(p[0]) + 'px'; tip.style.top = Math.round(p[1]) + 'px';
+  }
+
+  // =====================================================================================
+  // character preview window (§16): its own window, hidden by default, opened by the satchel's small arrow (top-right)
+  // =====================================================================================
+  let pvEl = null, pvR = null, pvWin = null, pvT = 0;
+  const pv = { open: false };
+  function pvBuild() {
+    if (pvEl) return;
+    pvEl = h(`<div id="previewwin" class="win pvwin parch hidden" role="dialog" aria-labelledby="pvttl">
+      <div class="whead"><h3 id="pvttl">${tx(IX.pvTitle)}</h3><button type="button" class="mt x" aria-label="${tx(IX.pvHide)}" title="${tx(IX.pvHide)}">${ico('close')}</button></div>
+      <div class="pvview" data-nodrag><canvas aria-label="${tx(IX.pvTitle)}"></canvas><span class="pvhint">${tx(IX.pvDrag)}</span></div>
+      <div class="pvbar"><button type="button" class="pvb" data-a="l" title="${tx(IX.pvLeft)}" aria-label="${tx(IX.pvLeft)}">⟲</button><button type="button" class="pvb" data-a="0" title="${tx(IX.pvFront)}">${tx(IX.pvFront)}</button><button type="button" class="pvb" data-a="r" title="${tx(IX.pvRight)}" aria-label="${tx(IX.pvRight)}">⟳</button><button type="button" class="pvb" data-a="auto" aria-pressed="false" title="${tx(IX.pvAuto)}">${tx(IX.pvAuto)}</button></div>
+    </div>`);
+    root.appendChild(pvEl);
+    $('.x', pvEl).onclick = () => ui.togglePreview(false);
+    const view = $('.pvview', pvEl), cv = $('canvas', pvEl);
+    let drag = null;
+    view.addEventListener('pointerdown', (e) => { if (e.button !== 0 || !pvR) return; drag = { x: e.clientX, yaw: pvR.state.yaw, id: e.pointerId }; view.setPointerCapture(e.pointerId); view.classList.add('turning'); e.preventDefault(); });
+    view.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) pvR.state.yaw = drag.yaw + (e.clientX - drag.x) * .012; });
+    const up = (e) => { if (drag && e.pointerId === drag.id) { drag = null; view.classList.remove('turning'); } };
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
+    view.addEventListener('wheel', (e) => { if (!pvR) return; e.preventDefault(); e.stopPropagation(); pvR.state.zoom = clamp(pvR.state.zoom * (e.deltaY > 0 ? .92 : 1.08), .75, 2.2); }, { passive: false });
+    $$('.pvb', pvEl).forEach((b) => b.addEventListener('click', () => {
+      if (!pvR) return; const S = pvR.state, a = b.dataset.a;
+      if (a === 'l') S.yaw -= Math.PI / 4; else if (a === 'r') S.yaw += Math.PI / 4; else if (a === '0') { S.yaw = 0; S.zoom = 1; } else { S.auto = !S.auto; b.setAttribute('aria-pressed', String(S.auto)); }
+      sfx('ui');
     }));
-    bindTiles('gear', draw); draw();
+    pvWin = makeDraggable(pvEl, { id: 'preview', handle: $('.whead', pvEl) });
+    try { pvR = createPreview(cv); } catch (e) { console.warn('preview', e); }
+  }
+  // the satchel's arrow says what a click will do, and points the way the preview opens
+  function pvSync() {
+    const b = inv && $('.pvbtn', inv.el); if (!b) return;
+    const lab = t(pv.open ? IX.pvHide : IX.pvShow);
+    b.innerHTML = `${ico('figure', 2)}<i class="pvarr${pv.open ? ' on' : ''}" aria-hidden="true"></i>`;
+    b.title = lab; b.setAttribute('aria-label', lab); b.setAttribute('aria-pressed', String(pv.open)); b.setAttribute('aria-expanded', String(pv.open));
+  }
+  ui.previewOpen = () => pv.open;
+  ui.togglePreview = (on = !pv.open) => {
+    pv.open = !!on; sfx('ui');
+    if (pv.open) {
+      pvBuild();
+      pvEl.classList.remove('hidden');
+      if (!pvWin.restore()) { // first time: beside the satchel, on the side with more room
+        const r = inv ? $('.invbook', inv.el).getBoundingClientRect() : null, w = pvEl.offsetWidth, hh = pvEl.offsetHeight;
+        // beside it when the screen has room; else over its list of cards (left in English, right in Hebrew), never over the detail pane
+        const rtl = document.documentElement.dir === 'rtl';
+        const x = !r ? innerWidth - w - 24 : innerWidth - r.right >= w + 16 ? r.right + 8 : r.left >= w + 16 ? r.left - w - 8 : rtl ? innerWidth - w - 8 : 8;
+        pvWin.place(x, r ? r.top + 70 : 90);
+      }
+      pvWin.front(); pvT = 0;
+    } else if (pvEl) { pvEl.classList.add('hidden'); itemTipHide(); }
+    pvSync();
+  };
+  // drawn from ui.update (the game's one loop) only while it shows: hidden, it costs nothing
+  function pvFrame() {
+    if (!pv.open || !pvEl || !pvR) return;
+    const g = uiG, cut = !g || g.state !== 'play' || (g.cutscene && !ui.invOpen);
+    pvEl.classList.toggle('away', !!cut); // a cutscene hides it for a while (it comes back after)
+    if (cut) return;
+    const now = performance.now(); if (now - pvT < 30) return; // ~30 frames a second is plenty for a turning figure
+    const dt = Math.min(.1, (now - pvT) / 1000); pvT = now;
+    pvR.render(g.scene, g.player?.rig, dt);
   }
   // ---- items ----
   function renderItems() {
@@ -2307,68 +2804,174 @@ export function createUI(root) {
     };
     bindTiles('items', draw); draw();
   }
-  // ---- skills ----
-  function renderSkills() {
-    const D = inv.data, list = D.skills;
-    if (!list.length) { inv.pane.innerHTML = empty(); return; }
-    const keys = D.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
-    const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], shown = D.bar && !input.touch ? D.bar : [...reg, 3]; // slot 3 is the ultimate (F); the touch arc has four buttons; round 30: the desktop shows every bound place (main.js barSlots)
-    const bindMode = !!D.bindKeys && !input.touch; // round 23 (Roy): one BIND button opens the keyboard window (keyboard.js)
-    if (!D.slots) {
-      D.slots = [null, null, null, null, null, null];
-      for (const s of list) { let i = s.slot; if (typeof i === 'string') i = keys.indexOf(i.toUpperCase()); if (i >= 0 && i < 6) D.slots[i] = s.id; }
-    }
-    const byId = (id) => list.find((s) => s.id === id);
-    // the BIND column: the key the skill sits on now (or '—'), and the button
-    const bindHtml = (s, locked) => {
-      const i = D.slots.indexOf(s.id), k = i >= 0 ? keys[i] || '—' : '—';
-      return `<div class="assign bindas">${s.ult ? `<span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>` : ''}<span class="bindrow"><kbd class="bk${k === '—' ? ' none' : ''}" title="${tx(UI.boundTo)}">${esc(k)}</kbd>${locked ? '' : `<button type="button" class="bindb" data-skill="${esc(s.id)}" aria-label="${tx(UI.bindAria)}: ${tx(s.name)}" title="${tx(UI.bindAria)}">${tx(UI.bind)}</button>`}</span></div>`;
+  // =====================================================================================
+  // skills window (Roy's spec §20-22): its own window (K, or the HUD's skills button), not part of the satchel, and it does not
+  // pause the game. Four trees (skilltree.js): every skill on one node, the path between them, its level, its state.
+  // Binding is the satchel's old way, unchanged: BIND opens the keyboard window holding the skill (desktop), the key
+  // buttons put it on a place (touch). New: a double-click on a learnt skill casts it, through the same cast the skill bar
+  // uses (main.js castSkillId -> skills.js castSkill), with every rule of a cast; it never binds anything.
+  // =====================================================================================
+  let sk = null;
+  ui.skillsOpen = false;
+  const SKB = { branch: BRANCHES[0].id, sel: null }; // the branch and the skill last looked at (this session)
+  const skOk = () => uiG && uiG.state === 'play' && !uiG.cutscene && !document.getElementById('pause');
+  // opts: { data() -> {level, skills, slots, keys, bar, bindKeys, cds}, onAssignSkill, onBindSkill, onKeys, onCast(id) -> bool }
+  ui.openSkills = (opts = {}) => {
+    if (sk) { Object.assign(sk.opts, opts); skRefresh(true); sk.win.front(); return; }
+    sk = { opts, d: null, sig: '', poll: 0, cast: { id: null, t: 0 } };
+    sk.el = h(`<div id="skillwin" class="win skwin parch" role="dialog" aria-labelledby="skttl">
+      <div class="whead"><h2 id="skttl" class="ribbon"><span>${tx(IX.skills)}</span></h2><span class="wpn"></span>
+        <span class="kk" title="${tx(IX.skKeyTip)}"></span><button type="button" class="mt x" aria-label="${tx(UI.close)}" title="${tx(UI.close)}">${ico('close')}</button></div>
+      <div class="skload"></div>
+      <div class="sktabs" role="tablist" aria-label="${tx(IX.skills)}"></div>
+      <div class="skbody"><div class="sktree scrolly"><div class="tgrid"></div></div><div class="skdet detail scrolly"></div></div>
+    </div>`);
+    root.appendChild(sk.el);
+    sk.win = makeDraggable(sk.el, { id: 'skills', handle: $('.whead', sk.el) });
+    if (!sk.win.restore()) sk.win.center();
+    ui.skillsOpen = true; play('inv_open');
+    $('.x', sk.el).onclick = () => ui.closeSkills();
+    const tree = $('.sktree', sk.el);
+    // one click looks at a skill; a double-click casts it (dblclick fires once per pair of clicks: never a double cast)
+    tree.addEventListener('click', (e) => { const b = e.target.closest('.snode'); if (!b) return; if (SKB.sel !== b.dataset.id) { SKB.sel = b.dataset.id; sfx('ui'); skMarkSel(); skDetail(); } });
+    tree.addEventListener('dblclick', (e) => { const b = e.target.closest('.snode'); if (b) { e.preventDefault(); skCast(b.dataset.id, b); } });
+    tree.addEventListener('keydown', (e) => { const b = e.target.closest('.snode'); if (b && e.key === 'Enter' && e.shiftKey) { e.preventDefault(); skCast(b.dataset.id, b); } });
+    skRefresh(true);
+    setTimeout(() => sk && $('.snode.sel, .snode', sk.el)?.focus({ preventScroll: true }), 30);
+    ui.tip('skillwin', IX.tipSkills);
+  };
+  ui.closeSkills = () => {
+    if (!sk) return;
+    play('inv_close');
+    sk.win.destroy(); sk.el.remove(); sk = null; ui.skillsOpen = false;
+    document.activeElement?.blur?.();
+  };
+  ui.toggleSkills = () => { if (sk) ui.closeSkills(); else if (skOk()) ui.onOpenSkills?.(); };
+  ui.refreshSkills = () => skRefresh(true);
+  function skCast(id, el) {
+    const d = sk?.d, s = d?.skills.find((x) => x.id === id); if (!s) return;
+    const now = performance.now();
+    if (sk.cast.id === id && now - sk.cast.t < 450) return; // a third click right after a double-click is not a second cast
+    sk.cast = { id, t: now };
+    if (!s.learned) { ui.toast(esc(t(IX.castLocked)), 2200); sfx('ui'); return; }
+    if (ui.modal || !skOk()) { ui.toast(esc(t(IX.castBlocked)), 2200); sfx('ui'); return; }
+    const ok = sk.opts.onCast?.(id);
+    if (ok !== false && el?.isConnected) { el.classList.remove('cast'); void el.offsetWidth; el.classList.add('cast'); }
+    setTimeout(() => skRefresh(), 60);
+  }
+  const skCat = () => weaponCat(uiG?.hero, CAT.itemInfo);
+  const skIcon = (s, cat) => { const u = skillIconFor(s.id, cat); return u ? `style="background-image:url('${u}')"` : iconAttr(s.icon, s.id, 'bolt'); };
+  const BNAME = Object.fromEntries(BRANCHES.map((b) => [b.id, b]));
+  function skKeyOf(d, id) { const i = d.slots ? d.slots.indexOf(id) : -1; return i >= 0 && d.keys ? d.keys[i] || null : null; }
+  // the whole window from fresh data when anything it shows has changed (learnt skills, places, keys, level, weapon, language)
+  function skRefresh(force) {
+    if (!sk) return;
+    const d = sk.opts.data?.(); if (!d) return;
+    const cat = skCat();
+    const sig = [d.level, d.skills.filter((s) => s.learned).map((s) => s.id).join(), (d.slots || []).join(), (d.keys || []).join(), cat, t({ he: 'he', en: 'en' }), d.bindKeys].join('|');
+    sk.d = d; sk.cat = cat;
+    if (force || sig !== sk.sig) { sk.sig = sig; skRender(); }
+    skCooldowns();
+  }
+  function skCooldowns() {
+    const d = sk?.d; if (!d) return;
+    for (const b of $$('.snode', sk.el)) { const s = d.skills.find((x) => x.id === b.dataset.id); const left = d.cds?.[b.dataset.id] || 0; const f = s?.cd ? clamp(left / s.cd, 0, 1) : 0; b.style.setProperty('--cd', f.toFixed(3)); b.classList.toggle('cooling', f > 0); }
+  }
+  function skRender() {
+    const d = sk.d, cat = sk.cat, A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
+    $('.wpn', sk.el).innerHTML = `${catIco(cat)}<span>${tx(IX.inHand)}: <b>${tx(A.name)}</b></span>`;
+    const kk = actionKey('skills'); $('.kk', sk.el).innerHTML = kk && kk !== '—' ? `<kbd>${esc(kk)}</kbd>` : '';
+    // the loadout: the places on the bar and their keys (as the satchel's skills tab showed it)
+    const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
+    const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], shown = d.bar && !input.touch ? d.bar : [...reg, 3];
+    const bindMode = !!d.bindKeys && !input.touch;
+    const byId = (id) => d.skills.find((s) => s.id === id);
+    $('.skload', sk.el).innerHTML = `<div class="ls-row">${shown.map((i) => { const k = keysArr[i] || '—', s = byId(d.slots?.[i]);
+      return `<div class="ls${s ? '' : ' empty'}${i === 3 ? ' ultp' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}" ${s ? `data-id="${esc(s.id)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? skIcon(s, cat) : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`; }).join('')}</div>
+      ${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}`;
+    const ak = $('.allkeys', sk.el); if (ak) ak.onclick = () => sk.opts.onKeys?.();
+    $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = nodeOf(id); if (n) SKB.branch = n.branch; SKB.sel = id; sfx('ui'); skRender(); }));
+    // the branch tabs, each with how many of its skills she knows
+    $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
+      return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
+    $$('.sktab', sk.el).forEach((b) => b.addEventListener('click', () => { if (SKB.branch !== b.dataset.b) { SKB.branch = b.dataset.b; SKB.sel = null; sfx('ui'); skRender(); } }));
+    // the tree: rows top to bottom (the way she grows), the ultimates on the last row; lines from each skill to what it opens
+    const B = BNAME[SKB.branch], nodes = branchNodes(B.id).filter((n) => byId(n.id));
+    const lastRow = Math.max(0, ...nodes.filter((n) => !n.ult).map((n) => n.row)), rowOf = (n) => (n.ult ? lastRow + 1 : n.row);
+    const cols = Math.max(1, ...nodes.map((n) => n.col + 1)), rows = lastRow + 2, CW = 116, RH = 108, PX = 14, PY = 50;
+    const pos = (n) => [PX + n.col * CW + CW / 2, PY + rowOf(n) * RH + 40];
+    if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => n.start) || nodes[0])?.id || null;
+    const W = PX * 2 + cols * CW, Ht = PY + rows * RH + 6;
+    const lines = nodes.flatMap((n) => n.req.map((r) => { const m = nodes.find((x) => x.id === r); if (!m) return ''; const [x1, y1] = pos(m), [x2, y2] = pos(n), on = byId(r)?.learned && byId(n.id)?.learned, my = (y1 + y2) / 2;
+      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + 56} C${x1} ${my + 12}, ${x2} ${my + 12}, ${x2} ${y2 - 38}"/>`; })).join('');
+    const nodeHtml = (n) => {
+      const s = byId(n.id), state = nodeState(n.id, { level: d.level, skills: d.skills.filter((x) => x.learned).map((x) => x.id) }), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
+      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
+        <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
+        ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${tx(IX.lv)} ${esc(skillLevel(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
-    const wstyle = D.weaponStyle ?? ui.weaponStyle ?? D.weapons.find((w) => w.id === D.equipped || w.equipped)?.style ?? null;
-    const needHtml = (s) => {
-      if (!s.needs) return '';
-      const n = Array.isArray(s.needs) ? s.needs[0] : s.needs, ok = needsOk(s.needs, wstyle);
-      return `<span class="need${ok ? '' : ' bad'}">${ico(NEEDS_ICON[n] || 'sword', 1)}${esc(fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }))}</span>`;
+    $('.tgrid', sk.el).style.cssText = `width:${W}px;height:${Ht}px;--bc:${B.color}`;
+    $('.tgrid', sk.el).innerHTML = `<p class="tblurb">${tx(B.blurb)}</p>
+      <div class="ultband" style="top:${PY + (lastRow + 1) * RH + 2}px"><span>${tx(IX.ultimate)}</span></div>
+      <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
+    skDetail(); skCooldowns();
+  }
+  function skMarkSel() { $$('.snode', sk.el).forEach((b) => b.classList.toggle('sel', b.dataset.id === SKB.sel)); }
+  function skDetail() {
+    const d = sk.d, cat = sk.cat, s = d.skills.find((x) => x.id === SKB.sel), det = $('.skdet', sk.el);
+    if (!s) { det.innerHTML = ''; return; }
+    const n = nodeOf(s.id), B = BNAME[n?.branch] || BRANCHES[0], learned = d.skills.filter((x) => x.learned).map((x) => x.id);
+    const state = nodeState(s.id, { level: d.level, skills: learned }), lv = skillLevel(s.id), A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
+    const P = damageProfile(SKILLS[s.id] || s);
+    const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
+    const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], bindMode = !!d.bindKeys && !input.touch, locked = !s.learned;
+    if (!d.slots) d.slots = [];
+    const reqs = (n?.req || []).map((r) => { const m = d.skills.find((x) => x.id === r); return m ? `<span class="rq${m.learned ? ' ok' : ''}">${ico(m.learned ? 'check' : 'lock', 1)}${tx(m.name)}</span>` : ''; }).join('');
+    const stTxt = state === 'learned' ? t(IX.state.learned) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
+    const ULT = s.ult ? `<span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(Math.min(3, s.rank)) : ''}</span>` : '';
+    const prof = P && P.kind !== 'utility' && P.totalDamage ? (P.kind === 'multi' || P.kind === 'ticks' || P.kind === 'waves'
+      ? fmt(t(IX.dmgMulti), { n: P.hitCount, p: P.damagePerHit.toFixed(2), tot: (+P.totalDamage).toFixed(2), i: P.tickInterval ? P.tickInterval.toFixed(2) : '—' })
+      : fmt(t(IX.dmgOne), { p: (+P.damagePerHit).toFixed(2) })) : '';
+    const aff = s.affinity || SKILLS[s.id]?.affinity;
+    const bindHtml = () => {
+      if (locked) return '';
+      if (bindMode) { const i = d.slots.indexOf(s.id), k = i >= 0 ? keysArr[i] || '—' : '—';
+        return `<div class="assign bindas">${ULT}<span class="bindrow"><kbd class="bk${k === '—' ? ' none' : ''}" title="${tx(UI.boundTo)}">${esc(k)}</kbd><button type="button" class="bindb" data-skill="${esc(s.id)}" aria-label="${tx(UI.bindAria)}: ${tx(s.name)}" title="${tx(UI.bindAria)}">${tx(UI.bind)}</button></span></div>`; }
+      if (s.ult) return `<div class="assign ultas">${ULT}<button class="key${d.slots[3] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="3" aria-pressed="${d.slots[3] === s.id}" aria-label="${tx(UI.assign)} ${esc(keysArr[3])}">${esc(keysArr[3])}</button></div>`;
+      return `<div class="assign" role="group" aria-label="${tx(UI.assign)}">${reg.map((i) => `<button class="key${d.slots[i] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="${i}" aria-pressed="${d.slots[i] === s.id}" aria-label="${tx(UI.assign)} ${esc(keysArr[i])}">${esc(keysArr[i])}</button>`).join('')}</div>`;
     };
-    inv.pane.innerHTML = `<div class="skillpane scrolly">
-      <div class="loadout">${sech(UI.loadout)}${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}<div class="ls-row">${shown.map((i) => {
-        const k = keys[i] || '—', s = byId(D.slots[i]), wrong = s && !needsOk(s.needs, wstyle);
-        return `<div class="ls${s ? '' : ' empty'}${wrong ? ' wrong' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}"${wrong ? ` title="${tx(UI.wrongWeapon)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? iconAttr(s.icon, s.id, 'bolt') : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`;
-      }).join('')}</div></div>
-      ${sech(UI.tabSkills)}
-      <ul class="sklist">${list.map((s) => {
-        const locked = s.unlocked === false, wrong = !locked && !needsOk(s.needs, wstyle);
-        return `<li class="sk${locked ? ' locked' : ''}${wrong ? ' wrong' : ''}" style="--sk:${esc(s.color || '#d29a3a')}">
-          <span class="bigic"><span class="tic" ${iconAttr(s.icon, s.id, 'bolt')}></span>${locked ? `<span class="lk">${ico('lock', 2)}</span>` : ''}</span>
-          <div class="info"><b>${tx(s.name)}</b>${s.desc ? `<p>${tx(s.desc)}</p>` : ''}
-            <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}${s.power && !s.ult ? `<span class="tierp">${tx({ he: 'עוצמה', en: 'Power' })} ×${esc(s.power.toFixed(1))}</span>` : ''}${needHtml(s)}</span>
-            ${s.note || locked ? `<span class="note">${tx(s.note || UI.locked)}</span>` : ''}</div>
-          ${bindMode ? bindHtml(s, locked) : s.ult ? `<div class="assign ultas"><span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(s.rank) : ''}</span>${locked ? '' : `<button class="key${D.slots[3] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="3" aria-pressed="${D.slots[3] === s.id}" aria-label="${tx(UI.assign)} ${esc(keys[3])}">${esc(keys[3])}</button>`}</div>` : `<div class="assign" role="group" aria-label="${tx(UI.assign)}">${reg.map((i) => [keys[i], i]).map(([k, i]) => `<button class="key${D.slots[i] === s.id ? ' on' : ''}" data-skill="${esc(s.id)}" data-slot="${i}" aria-pressed="${D.slots[i] === s.id}" aria-label="${tx(UI.assign)} ${esc(k)}"${locked ? ' disabled' : ''}>${esc(k)}</button>`).join('')}</div>`}
-        </li>`;
-      }).join('')}</ul></div>`;
-    // BIND: the keyboard window, holding this skill (main.js openKeys -> keyboard.js); the scroll button: every key
-    $$('.bindb', inv.pane).forEach((b) => b.addEventListener('click', () => { inv.cb.onBindSkill?.(b.dataset.skill); }));
-    const ak = $('.allkeys', inv.pane); if (ak) ak.onclick = () => inv.cb.onKeys?.();
-    // double-click a learned skill: onto the first free key (the ultimate onto F); with every key taken, onto the first
-    $$('.sklist .sk', inv.pane).forEach((li, k) => li.addEventListener('dblclick', (e) => {
-      const s = list[k]; if (!s || s.unlocked === false || e.target.closest('.assign')) return;
-      if (bindMode) { inv.cb.onBindSkill?.(s.id); return; }
-      const i = s.ult ? 3 : reg.find((j) => !D.slots[j]) ?? reg[0];
-      if (D.slots[i] === s.id || (!s.ult && D.slots.includes(s.id))) return;
-      $(`.assign .key[data-skill="${CSS.escape(s.id)}"][data-slot="${i}"]`, li)?.click();
-    }));
-    $$('.assign .key', inv.pane).forEach((b) => b.addEventListener('click', async () => {
+    det.innerHTML = `
+      <div class="dhead"><span class="bigic" style="--rc:${esc(s.color || '#d29a3a')}"><span class="tic" ${skIcon(s, cat)}></span></span>
+        <div><h3 class="nm">${tx(s.name)}</h3><div class="tags"><span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
+      <p class="sstate st-${state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
+      ${reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
+      ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
+      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
+      ${prof ? `<p class="dmgp">${ico('sword', 1)}<span>${esc(prof)}</span></p>` : ''}
+      ${(() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
+      <p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>
+      ${!s.learned && s.note ? `<p class="note">${tx(IX.learnAt)}: ${tx(s.note)}</p>` : ''}
+      <div class="skbind">${bindHtml()}${s.learned ? `<p class="hint">${tx(IX.dblCast)}</p>` : ''}</div>`;
+    // BIND: the keyboard window, holding this skill (main.js openKeys -> keyboard.js): exactly the satchel's old binding
+    $$('.bindb', det).forEach((b) => b.addEventListener('click', () => sk.opts.onBindSkill?.(b.dataset.skill)));
+    $$('.assign .key', det).forEach((b) => b.addEventListener('click', async () => {
       const id = b.dataset.skill, i = +b.dataset.slot;
-      if (D.slots[i] === id) return;
-      const next = [...D.slots]; const j = next.indexOf(id);
+      if (d.slots[i] === id) return;
+      const next = [...d.slots]; const j = next.indexOf(id);
       if (j >= 0) next[j] = next[i];
       next[i] = id;
-      const res = await inv.cb.onAssignSkill?.(id, i, keys[i], next);
-      if (res === false || !inv) return;
-      D.slots = next; play('equip');
-      renderInv(true);
-      $(`.assign .key[data-skill="${CSS.escape(id)}"][data-slot="${i}"]`, inv.pane)?.focus();
+      const res = await sk.opts.onAssignSkill?.(id, i, keysArr[i], next);
+      if (res === false || !sk) return;
+      play('equip'); skRefresh(true);
     }));
+  }
+  function skPoll() { if (!sk) return; const now = performance.now(); if (now - sk.poll < 350) return; sk.poll = now; skRefresh(); }
+  // every frame (ui.update): a scene, the pause menu or the death screen puts the window away for a while; it comes back after
+  function skFrame() {
+    if (!sk) return;
+    const g = uiG, away = !g || g.state !== 'play' || !!g.cutscene;
+    if (away !== sk.away) { sk.away = away; sk.el.classList.toggle('away', away); }
+    if (!away) skPoll();
   }
   // ---- quests ----
   function renderQuests() {
@@ -2430,9 +3033,9 @@ export function createUI(root) {
     const gname = info ? t(info.n) : giver ? t(giver) : '';
     const gcol = info?.c || '#d29a3a';
     const el = h(`<div id="questoffer" class="overlay qov" role="dialog" aria-modal="true" aria-labelledby="qottl">
-      <div class="qscroll"><div class="rod" aria-hidden="true"></div>
+      <div class="qscroll"><div class="rod" aria-hidden="true" data-drag></div>
         <div class="sheet scrolly">
-          <div class="kicker">${ico(locked ? 'qmark-dim' : 'qmark', 2)}<span>${tx(UI.newQuest)}</span>${ico(locked ? 'qmark-dim' : 'qmark', 2)}</div>
+          <div class="kicker" data-drag>${ico(locked ? 'qmark-dim' : 'qmark', 2)}<span>${tx(UI.newQuest)}</span>${ico(locked ? 'qmark-dim' : 'qmark', 2)}</div>
           ${gname ? `<div class="giver"><span class="name${lum(gcol) < 0.5 ? ' dark' : ''}" style="--spk:${esc(gcol)}"><span class="rb">${esc(gname)}</span></span></div>` : ''}
           <h2 id="qottl">${tx(title)}</h2>
           <div class="mzr" aria-hidden="true"></div>
@@ -2443,13 +3046,14 @@ export function createUI(root) {
           <div class="qbtns">${locked ? `<button class="slab accept" disabled>${ico('lock', 2)}<span>${esc(fmt(t(UI.comeBack), { n: need }))}</span></button><button class="slab ghost decline">${tx(UI.ok)}</button>`
             : `<button class="slab accept">${ico('check', 2)}<span>${tx(UI.accept)}</span></button><button class="slab ghost decline">${tx(UI.decline)}</button>`}</div>
         </div>
-        <div class="rod" aria-hidden="true"></div><div class="seal" aria-hidden="true"></div></div></div>`);
+        <div class="rod" aria-hidden="true" data-drag></div><div class="seal" aria-hidden="true"></div></div></div>`);
     root.appendChild(el);
     ui.questOpen = true; ui._adv = null;
     const prevFocus = document.activeElement;
+    const qWin = makeDraggable($('.qscroll', el), { id: 'questoffer', handle: $('.qscroll', el), layer: el }); qWin.restore(); // round 33: dragged by its rods or its head
     const done = (v) => {
       if (!el.isConnected) return;
-      el.remove(); ui.questOpen = false; ui.closeQuestOffer = null;
+      qWin.destroy(); el.remove(); ui.questOpen = false; ui.closeQuestOffer = null;
       if (v) play('quest_accept'); else sfx('ui');
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       resolve(v);
@@ -2475,10 +3079,15 @@ export function createUI(root) {
     let S = o;
     const info = NAMES[S.who], gname = info ? t(info.n) : '', gcol = info?.c || '#d29a3a';
     const el = h(`<div id="shop" class="overlay qov shopov" role="dialog" aria-modal="true" aria-labelledby="shopttl">
-      <div class="qscroll"><div class="rod" aria-hidden="true"></div><div class="sheet scrolly"></div><div class="rod" aria-hidden="true"></div></div></div>`);
+      <div class="qscroll"><div class="rod" aria-hidden="true"></div>
+        <div class="sheet shopsheet"><div class="shead"></div><ul class="offers scrolly"></ul><div class="sfoot qbtns"></div></div>
+      <div class="rod" aria-hidden="true"></div></div></div>`);
     root.appendChild(el);
     ui.questOpen = true; ui._adv = null;
-    const sheet = $('.sheet', el), prevFocus = document.activeElement;
+    // round 33 (Roy): the head (who, wallet) and the foot (sell all, goodbye) always show; only the list between them scrolls.
+    // The scroll is a window like the others (winmgr.js): dragged by its head.
+    const sheet = $('.sheet', el), shead = $('.shead', el), offersEl = $('.offers', el), sfoot = $('.sfoot', el), prevFocus = document.activeElement;
+    const shopWin = makeDraggable($('.qscroll', el), { id: 'shop', handle: shead, layer: el });
     const price = (p) => p.map((c) => `<span class="coin"><i class="tic" ${iconAttr(c.icon, c.id, 'diamond')}></i><b>${esc(c.n)}</b><span class="sr">${tx(c.name)}</span></span>`).join('');
     const shopTags = (f) => {
       const d = f.kind === 'weapon' || f.kind === 'gear' ? itemOf(f.id) : null, mn = f.min || (d ? itemLevel(d) : 0), r = rar(f.rarity);
@@ -2486,20 +3095,22 @@ export function createUI(root) {
       return `<span class="tags shoptags">${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}</span>`;
     };
     const draw = (focusKey) => {
-      sheet.innerHTML = `
+      const top = offersEl.scrollTop;
+      shead.innerHTML = `
         <div class="kicker">${ico('bag', 2)}<span>${tx(S.title)}</span>${ico('bag', 2)}</div>
         ${gname ? `<div class="giver"><span class="name${lum(gcol) < 0.5 ? ' dark' : ''}" style="--spk:${esc(gcol)}"><span class="rb">${esc(gname)}</span></span></div>` : ''}
         ${S.intro ? `<p class="qtext">${tx(S.intro)}</p>` : ''}
         <div class="wallet">${S.wallet.map((w) => `<span class="coin"><i class="tic" ${iconAttr(w.icon, w.id, 'diamond')}></i><b>${esc(w.n)}</b><span>${tx(w.name)}</span></span>`).join('')}</div>
-        <div class="mzr" aria-hidden="true"></div>
-        <ul class="offers">${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}">
+        <div class="mzr" aria-hidden="true"></div>`;
+      offersEl.innerHTML = `${S.offers.length ? S.offers.map((f) => `<li class="offer r-${rar(f.rarity)}${f.owned ? ' owned' : ''}">
           <span class="bigic r-${rar(f.rarity)}"><span class="tic" ${iconAttr(f.icon, f.id, fbIcon(f))}></span></span>
           <span class="otx"><b class="nm r-${rar(f.rarity)}">${tx(f.name)}</b>${shopTags(f)}${f.desc ? `<small>${tx(f.desc)}</small>` : ''}${f.note ? `<small class="note">${tx(f.note)}</small>` : ''}</span>
           <span class="obuy"><span class="price">${price(f.price)}</span>
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
-          : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}</ul>
-        <div class="qbtns">${S.sell ? `<button type="button" class="slab sell" ${S.sell.n ? '' : 'disabled'}>${ico('star', 2)}<span>${tx(S.sell.text)}</span></button>` : ''}
-          <button type="button" class="slab ghost close">${tx({ he: 'להתראות', en: 'Goodbye' })}</button></div>`;
+          : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}`;
+      offersEl.scrollTop = top;
+      sfoot.innerHTML = `${S.sell ? `<button type="button" class="slab sell" ${S.sell.n ? '' : 'disabled'}>${ico('star', 2)}<span>${tx(S.sell.text)}</span></button>` : ''}
+          <button type="button" class="slab ghost close">${tx({ he: 'להתראות', en: 'Goodbye' })}</button>`;
       $$('.buy', sheet).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const r = onBuy?.(b.dataset.k); if (r) { S = r; play('equip'); draw(b.dataset.k); } else sfx('ui'); }; });
       const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(); if (r) { S = r; play('equip'); draw(); } };
       $('.close', sheet).onclick = (e) => { e.stopPropagation(); done(); };
@@ -2507,7 +3118,7 @@ export function createUI(root) {
     };
     const done = () => {
       if (!el.isConnected) return;
-      el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
+      shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
       resolve();
     };
@@ -2518,7 +3129,20 @@ export function createUI(root) {
     window.addEventListener('keydown', keyClose, true);
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } e.stopPropagation(); });
     draw();
+    shopWin.restore();
   });
+
+  // Escape (main.js pause chain, after the map, the satchel and the scrolls): the frontmost floating window closes first
+  ui.closeFrontWin = () => {
+    const f = frontmost(); if (!f) return false;
+    if (f.id === 'skills' && sk) { ui.closeSkills(); return true; }
+    if (f.id === 'preview' && pv.open) { ui.togglePreview(false); return true; }
+    return false;
+  };
+  // round 33: every window that opens over the game (pause, map, satchel, shops, scrolls, the key window, the death screen) comes up
+  // above the floating windows that are already open (they share one stacking order, winmgr.js)
+  new MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1 && (n.classList.contains('overlay') || n.classList.contains('kbov')) && !n.style.zIndex) raise(n); }) // (a window's own backdrop is stacked by its window)
+    .observe(root, { childList: true });
 
   ui.relabel();
   Object.defineProperty(ui, 'modal', { get: () => ui.mapOpen || ui.invOpen || ui.questOpen });

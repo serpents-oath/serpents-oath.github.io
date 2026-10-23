@@ -21,6 +21,8 @@ import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
 import { castSkill, SkillFx } from './skills.js';
+import { setStatus, itemInfo } from './catalog.js';
+import { skillIconFor, weaponCat } from './skilltree.js';
 import { Projectiles } from './projectiles.js';
 import { Weather } from './weather.js';
 import { Shops } from './shops.js';
@@ -682,6 +684,7 @@ const S = {
   exp: (n) => giveExp(n, g.player.pos),
 };
 g.S = S;
+ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -711,15 +714,18 @@ function barSlots() {
 }
 // the skill on a place, cast (the bar's own button, a key, the touch arc). Round 30: a skill marked anyState (the mount's call, which
 // the MOUNTS work adds) is cast from the saddle, the water or the boat too; castSkill and its own cast decide what it does there.
-function castFromSlot(i) {
-  const H = g.hero, p = g.player, id = H?.slots[i], s = id && SKILLS[id];
-  if (!s || !p) return;
-  if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
-  if (g.townPeace && !s.peaceOk) { peaceHint(); return; }
-  if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return;
-  p.drag?.letGo?.(); castSkill(g, id);
+function castFromSlot(i) { castSkillId(g.hero?.slots[i]); }
+// round 33: one cast for a skill, wherever it is asked from (the bar, a key, the touch arc, a double-click in the skills window)
+function castSkillId(id) {
+  const H = g.hero, p = g.player, s = id && SKILLS[id];
+  if (!s || !p || !H.skills.includes(id)) return false;
+  if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return true; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
+  if (g.townPeace && !s.peaceOk) { peaceHint(); return false; }
+  if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return false;
+  p.drag?.letGo?.(); return castSkill(g, id) !== false;
 }
 g.castFromSlot = castFromSlot;
+g.castSkillId = castSkillId;
 // Ctrl is the speed key now, and the browser keeps Ctrl+W for itself: save, and ask before the tab closes mid-game
 window.addEventListener('beforeunload', (e) => { if (g.state !== 'play' || g.leaving) return; try { g.autosave?.(); } catch {} if (/Electron/.test(navigator.userAgent)) return; e.preventDefault(); e.returnValue = ''; }); // (the desktop app would just refuse to close: it only saves)
 g.onNoStamina = () => { ui.staminaFlash?.(); };
@@ -908,7 +914,7 @@ function loop() {
   ui.update();
   if (g.state === 'title') { titleUpdate(dt); R.render(g.scene); return; }
   if (g.state === 'loading') { R.render(g.scene); return; }
-  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
@@ -1550,8 +1556,26 @@ function invData() {
     bar: input.touch ? undefined : barSlots(), // round 30: the places the bar shows (every bound skill)
     bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
+    mounts: g.vehicles?.mountCollection?.() || null, // round 33: all nine mounts, owned or not (the satchel's Mounts section)
+    setStatus: setStatus(H), // round 33: the sets she wears (catalog.js): pieces, bonus %, next threshold, passive
   };
 }
+// round 33 (spec §20-22): the skills window (K), its own window now. Binding is the satchel's old binding, unchanged.
+function skillData() {
+  const H = g.hero, d = invData();
+  return { level: H.level, skills: d.skills, slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds };
+}
+function openSkillsWin() {
+  const H = g.hero; if (!H || g.state !== 'play' || g.cutscene) return;
+  ui.openSkills({
+    data: skillData,
+    onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } syncHud(true); autosave(); },
+    onBindSkill: (id) => openKeys(id),
+    onKeys: () => openKeys(),
+    onCast: (id) => (g.state === 'play' && !g.cutscene && !g.paused ? g.castSkillId(id) : false),
+  });
+}
+ui.onOpenSkills = openSkillsWin;
 function openInv(tab) {
   const H = g.hero;
   ui.openInventory({
@@ -1590,14 +1614,14 @@ ui.onSkill = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) castFr
 ui.onPotion = (i) => { if (g.state === 'play' && !g.cutscene && !g.paused) usePotion(i === 1 ? 'mp' : 'hp'); };
 
 // ---------------- key bindings (round 23, Roy) ----------------
-// BIND next to a skill opens the keyboard window holding that skill; the pause menu and the skills tab open it to remap
+// BIND next to a skill opens the keyboard window holding that skill; the pause menu and the skills window open it to remap
 // anything. The table is keys.js; which skill sits in which of the six places is the hero's (rpg.js slots).
 function describeAction(a) {
   const A = ACTION[a]; if (!A) return null;
   if (A.group !== 'skill') return A;
   const id = g.hero?.slots[A.slot], s = id && SKILLS[id];
   if (!s) return { name: KX.emptySlot, short: '', pi: null, empty: true };
-  return { name: s.name, short: '', icon: skillIcons[id] || null, pi: 'bolt', color: s.color };
+  return { name: s.name, short: '', icon: skillIconFor(id, weaponCat(g.hero, itemInfo)) || skillIcons[id] || null, pi: 'bolt', color: s.color };
 }
 // actions the tray can hold: every fixed action, and the skill places that hold a skill (round 30: however many there are)
 const bindable = () => [...Object.keys(ACTION).filter((a) => ACTION[a].group !== 'skill'), ...(g.hero?.slots || []).map((id, i) => (id ? 'skill' + i : null)).filter(Boolean)];
@@ -1628,6 +1652,7 @@ function keysChanged(quiet) {
   if (!quiet) autosave(); // round 30: a binding can move a skill between places (the hero's slots), so they are kept with the keys
   syncHud(true);
   if (ui.invOpen) ui.refreshInventory(invData());
+  if (ui.skillsOpen) ui.refreshSkills();
 }
 function openKeys(skillId) {
   const s = skillId && SKILLS[skillId];
@@ -1644,8 +1669,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · גלגלת זום · ${k('pause')} / Esc הפסקה`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · wheel zoom · ${k('pause')} / Esc pause`);
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc הפסקה`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc pause`);
 }
 
 // ---------------- pause ----------------
