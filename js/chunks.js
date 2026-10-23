@@ -88,6 +88,8 @@ function merge(parts) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('aK', new THREE.BufferAttribute(kk, 1));
   g.computeBoundingSphere(); return g;
 }
+// flatten whatever lies under y0 onto it (a rock's body under the water)
+function sink(g, y0) { const p = g.attributes.position.array; for (let i = 1; i < p.length; i += 3) if (p[i] < y0) p[i] = y0; g.computeBoundingSphere(); return g; }
 const cyl = (rt, rb, h, s = 6) => new THREE.CylinderGeometry(rt, rb, h, s);
 const ico = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
 const octa = (r) => new THREE.OctahedronGeometry(r, 0);
@@ -517,8 +519,11 @@ function vegGeometry() {
     flower: merge([part(coneG(.025, .3, 3), '#4f7a3a', { y: .14 }), part(coneG(.06, .16, 3), '#3e6a30', { x: .05, y: .06, rz: -.6 }), part(octa(.08), '#ffffff', { y: .3 })]),
     driftwood: merge([part(cyl(.08, .1, 1.6, 5), '#9a8a74', { y: .08, rz: Math.PI / 2, ry: .4, k: K_BARK })]),
     // decorative only (never solid): wet rocks breaking the water, each with a ring of white foam at the waterline (y = 0)
-    searock: merge([part(ico(1, 1), '#6e6862', { y: -.35, sy: .95, shade: 1, k: K_STONE }), part(ico(.62, 0), '#857e74', { x: .7, y: -.2, z: .3, sy: .9, shade: 1, k: K_STONE }), part(ico(.5, 0), '#5a5550', { x: -.62, y: -.3, z: -.42, shade: 1, k: K_STONE }),
-      part(ico(1.55, 0), '#f4f8f6', { y: .03, sy: .02 }), part(ico(1.15, 0), '#d4ecea', { x: .3, y: .05, z: -.1, sy: .02, ry: .5 })]),
+    // (round 33, SKY: the rocks' bodies are cut off a little under the waterline. The water over them is see-through and
+    // writes no depth, so a whole rock under it showed as a pale bulb with the outline pass drawn round it: from a low
+    // camera a row of glass bubbles along the sea. Now only the wet cap shows, breaking the surface, in its foam)
+    searock: sink(merge([part(ico(1, 1), '#6e6862', { y: -.35, sy: .95, shade: 1, k: K_STONE }), part(ico(.62, 0), '#857e74', { x: .7, y: -.2, z: .3, sy: .9, shade: 1, k: K_STONE }), part(ico(.5, 0), '#5a5550', { x: -.62, y: -.3, z: -.42, shade: 1, k: K_STONE }),
+      part(ico(1.55, 0), '#f4f8f6', { y: .03, sy: .02 }), part(ico(1.15, 0), '#d4ecea', { x: .3, y: .05, z: -.1, sy: .02, ry: .5 })]), -.1),
     // decorative ledge stones for painted cliffs and highland edges
     ledge: merge([part(new THREE.BoxGeometry(1.6, .7, .9), '#7f776c', { y: .2, ry: .1, shade: .9, k: K_STONE }), part(new THREE.BoxGeometry(1.0, .5, .8), '#958c7e', { x: .9, y: .1, z: .25, ry: -.3, shade: .9, k: K_STONE }),
       part(new THREE.BoxGeometry(.8, .45, .7), '#6c655c', { x: -.85, y: .08, z: -.1, ry: .4, shade: .9, k: K_STONE })]),
