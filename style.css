@@ -583,6 +583,34 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 .overlay .slab { font-size: 23px; width: 100%; min-width: 0; }
 .overlay .help { font-size: 16px; line-height: 1.6; color: var(--ink-3); text-align: start; margin: 6px 0 0; }
 #pause .sync { color: var(--bronze-dk); }
+/* v31 T9 (Roy: the settings split into topics): the pause window is a row of topic tabs over one pane that scrolls on its own
+   when it is long (Sound); the window hangs from the top, so the title and the tabs never move when another topic opens */
+#pause { align-items: flex-start; padding-top: calc(max(12px, 4vh) + var(--saT)); }
+#pause > .frame.pauseframe { width: min(620px, 100%); max-height: 100%; overflow: hidden; gap: 0; padding: 16px 20px 18px; }
+#pause .pauseframe > h2 { margin-bottom: 10px; }
+.ptabs { display: flex; gap: 4px; position: relative; z-index: 1; }
+.ptab { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 6px 2px; font: 600 18px/1.1 var(--font-body); color: var(--ink-3); background: var(--parch-2);
+  border: 3px solid var(--night); border-bottom: 0; margin-bottom: -3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: var(--cur-hand, pointer); }
+.ptab:hover { color: var(--ink); }
+.ptab[aria-selected="true"] { color: var(--ink); background: var(--parch-hi); box-shadow: inset 0 3px 0 var(--bronze-hi); z-index: 2; }
+.ptab:focus-visible { outline: 3px solid var(--bronze-hi); outline-offset: -7px; }
+.ppanes { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 12px; background: var(--parch-hi); border: 3px solid var(--night); text-align: center; }
+.ppane { display: flex; flex-direction: column; gap: 10px; min-height: 250px; }
+.ppane[hidden] { display: none; }
+.pduo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pduo .slab { font-size: 20px; }
+.langopt[aria-pressed="true"] { outline: 3px solid var(--gold); outline-offset: -7px; color: var(--ink); }
+.langopt[aria-pressed="true"]::before { content: ''; display: inline-block; width: 24px; height: 24px; margin-inline-end: 8px; vertical-align: -3px; background: var(--pi-check) center / 24px 24px no-repeat; image-rendering: pixelated; }
+.pfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pfoot .slab { font-size: 21px; }
+@media (max-width: 560px) {
+  .ptab { font-size: 15px; padding: 4px 1px; }
+  #pause > .frame.pauseframe { padding: 12px 10px 14px; }
+  .ppanes { padding: 10px 6px; }
+  #pause .volbox { padding: 6px 8px 10px; }
+  #pause .volrow { grid-template-columns: 64px minmax(60px, 1fr) 42px auto !important; gap: 6px; font-size: 16px; } /* (sound.js sets the columns inline for its mute buttons) */
+}
+@media (max-width: 460px) { .ptabs { gap: 2px; } .ptab { font-size: 12px; padding: 4px 0; } .pduo .slab, .pfoot .slab { font-size: 18px; } }
 /* volume sliders: a parchment panel with bronze-trimmed pixel tracks */
 .volbox { margin: 4px 0 2px; padding: 8px 14px 12px; border: 3px solid var(--night); background: var(--parch-2); box-shadow: inset 0 0 0 2px var(--parch-3), 0 4px 0 0 var(--night); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .volbox legend { padding: 2px 10px; font: 700 19px/1.2 var(--font-title); color: var(--parch-hi); background: var(--leather); border: 2px solid var(--night); box-shadow: inset 0 0 0 2px var(--bronze); }
@@ -628,6 +656,20 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 }
 html[lang="he"] #howto li b { font: 700 16px/1.2 "Rubik", sans-serif; direction: rtl; }
 #howto .slab { align-self: center; width: auto; min-width: 220px; }
+/* v31 T4: the skill system's card, the first time a skill is learnt (main.js showSkillHow): the how-to card's look, one column
+   of rows (each a key or a word, then a line), a lead line under the title */
+#skillhow > .frame { width: min(640px, 100%); text-align: start; }
+#skillhow h2 { text-align: center; }
+#skillhow .lead { text-align: center; color: var(--ink); font-weight: 600; }
+#skillhow ul { list-style: none; padding: 0; margin: 4px 0 6px; display: flex; flex-direction: column; gap: 8px; }
+#skillhow li { display: flex; gap: 12px; align-items: center; font-size: 18px; line-height: 1.3; color: var(--ink); }
+#skillhow li b {
+  flex: none; width: 7.4em; padding: 4px 6px 3px; text-align: center; direction: ltr; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 400 13px/1.4 var(--font-num); color: var(--parch-hi); background: var(--ink-2); border: 2px solid var(--night); box-shadow: inset 0 -3px 0 rgba(18, 6, 26, .35);
+}
+html[lang="he"] #skillhow li b { font: 700 16px/1.2 "Rubik", sans-serif; direction: rtl; }
+#skillhow .slab { align-self: center; width: auto; min-width: 220px; }
+@media (max-width: 460px) { #skillhow li { font-size: 16px; } #skillhow li b { width: 6.4em; } }
 
 /* =====================================================================================
    world map
@@ -1668,17 +1710,6 @@ html[dir="rtl"] .isel select { padding: 0 8px 0 26px; background-position: 13px 
 .ichip[aria-checked="true"] .n { color: var(--ink); background: var(--gold); }
 .ichip.none { opacity: .45; }
 .gearcol { display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 8px 2px; }
-.eqstrip { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: rgba(106, 69, 24, .1); border: 2px dashed var(--parch-3); }
-.eqslot { flex: 1 1 130px; min-width: 0; display: grid; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 7px; align-items: center; padding: 5px 7px; text-align: start; color: var(--parch); background: var(--leather); border: 2px solid var(--night); box-shadow: inset 0 0 0 2px var(--rc, #5c3b20); }
-.eqslot .esl { grid-column: 2; font: 400 9px/1.2 var(--font-num); letter-spacing: .04em; color: var(--parch-3); text-transform: uppercase; }
-html[lang="he"] .eqslot .esl { font: 600 12px/1.2 var(--font-body); }
-.eqslot .tic { grid-row: 1 / 3; grid-column: 1; width: 48px; height: 48px; display: grid; place-items: center; background: center / 48px 48px no-repeat; image-rendering: pixelated; }
-.eqslot .enm { grid-column: 2; font: 600 14px/1.15 var(--font-body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--rc, var(--parch-2)); }
-.eqslot:not(.filled) { background: rgba(43, 29, 19, .55); }
-.eqslot:not(.filled) .enm { color: var(--parch-3); font-weight: 400; }
-.eqslot.both .enm { color: var(--gold); }
-.eqslot.sel { box-shadow: inset 0 0 0 2px var(--rc, var(--bronze)), 0 0 0 3px var(--gold); }
-.eqslot[data-k]:hover { background: var(--leather-2); }
 .icount { margin: 2px 2px 0; font: 400 10px/1.2 var(--font-num); color: var(--ink-3); }
 .ilist .sech { margin-top: 8px; }
 .ilist .sech small { font: 400 10px/1 var(--font-num); color: var(--ink-3); margin-inline-start: 6px; }
@@ -1788,7 +1819,6 @@ html[lang="he"] .strow.hd > span { font: 600 12px/1.4 var(--font-body); }
 .pdslot:focus-visible { outline: 3px solid var(--teal); outline-offset: 1px; }
 .pdcap { max-width: 68px; font: 400 10px/1.2 var(--font-num); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html[lang="he"] .pdcap { font: 600 12px/1.2 var(--font-body); text-transform: none; letter-spacing: 0; }
-#inventory.pvon .eqstrip { display: none; } /* the preview shows the same slots: the satchel's strip steps aside */
 /* dragging a piece between the satchel and the slots */
 .dndghost { position: fixed; left: 0; top: 0; width: 56px; height: 56px; transform: translate(-50%, -50%); pointer-events: none; display: grid; place-items: center; background: var(--well);
   box-shadow: inset 0 0 0 2px var(--rc, var(--bronze)), 0 0 0 2px var(--night), 0 8px 16px rgba(16, 10, 30, .45); opacity: .92; }
@@ -1796,7 +1826,7 @@ html[lang="he"] .pdcap { font: 600 12px/1.2 var(--font-body); text-transform: no
 .dndghost .tic { width: 48px; height: 48px; background: center / 48px 48px no-repeat; image-rendering: pixelated; }
 html.dnd-on, html.dnd-on * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .dndsrc { opacity: .55; }
-.pdslot.dropok, .eqslot.dropok, .pvview.dropok { outline: 3px dashed var(--gold); outline-offset: 2px; }
+.pdslot.dropok, .pvview.dropok { outline: 3px dashed var(--gold); outline-offset: 2px; }
 .invbook.dropok { outline: 4px dashed var(--gold); outline-offset: -8px; }
 .dropover { outline: 3px solid var(--gold) !important; outline-offset: 2px; filter: brightness(1.12); }
 .invbook.dropover { outline-offset: -8px; filter: none; }
@@ -1928,7 +1958,6 @@ html[lang="he"] .ultband span { font: 700 12px/1 var(--font-body); }
 @media (max-width: 760px) {
   .cards { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   .isel select { max-width: 130px; font-size: 14px; }
-  .eqslot { flex-basis: 110px; }
 }
 #itemtip .bonus { gap: 2px; }
 #itemtip .bonus li { gap: 5px; font: 600 13px/1.3 var(--font-body); color: var(--parch-2); }
@@ -2006,7 +2035,7 @@ html[dir="rtl"] #ui:has(#touch) .hud-bottom { transform-origin: top right; }
 .ft.exp, .ft.miss { font-size: 16px; font-weight: 700; }
 html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
 /* nothing under 10 px: the 9 px captions a step up */
-.eqslot .esl, .strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: 10px; }
+.strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: 10px; }
 /* the map: a name that would fall on a more important one waits (js/ui.js mapDeclutter); a hover or focus shows it */
 .mk .lb.lbx { visibility: hidden; }
 .mk:hover .lb.lbx, .mk:focus-visible .lb.lbx { visibility: visible; }
@@ -2040,7 +2069,7 @@ html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
 .snode.st-ready .sic { --ring: var(--gold); }
 .snode.ult .sic { --ring: var(--gold); box-shadow: inset 2px 2px 0 0 #fff6cc, inset -2px -2px 0 0 #8a5a1c, inset 0 0 0 2px var(--gold), inset 0 0 0 4px #110a12, 0 0 0 3px #6a3a10, 0 3px 0 3px rgba(20, 8, 30, .5); }
 /* the satchel's and the shop's item icons: a framed well, lit top left (outside the picture, so nothing covers it) */
-.icard .tic, .eqslot .tic {
+.icard .tic {
   background-color: var(--well);
   box-shadow: 0 0 0 1px #110a12, -1px -1px 0 2px var(--bronze-hi), 1px 1px 0 2px var(--bronze-dk), 0 0 0 3px #110a12;
 }

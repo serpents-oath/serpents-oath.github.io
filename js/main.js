@@ -451,6 +451,7 @@ g.learnSkill = (id, quiet) => {
     const slot = g.hero.slots.indexOf(id);
     const k = slot >= 0 ? keys.keyOf('skill' + slot) : null; // the key that skill's place sits on (keys.js); none: bind it in the satchel
     ui.toast(t(TX.skillLearned(SKILLS[id], k ? actionKey('skill' + slot) : null)), 6500);
+    skillHowSoon(); // v31 T4: the first skill learnt brings the skill system's card, once
   }
   syncHud(true); autosave();
 };
@@ -597,6 +598,46 @@ function showHowTo() {
   });
 }
 
+// v31 T4 (Roy 23.10: "when you get the first skill (when you buy it) you should get an explanation of the skill system, how the
+// tree works etc."): once, the first time a skill is learnt (bought from a teacher, a quest's reward or a story gift; never the
+// quiet ones a save restores), a card in the how-to-play style: the tree and its four branches, the path between skills, the
+// level, the teachers, the keys and the ultimate, mana. It waits for the shop / dialogue / scene to finish (g.waiters only run in
+// open play) and is kept in the save (skillHowSeen), so it never comes back; ?nohow=1 (the dev and test starts) skips it like
+// the how-to card.
+const SKILL_HOW = {
+  title: L('הכישורים: איך זה עובד', 'Skills: how they work'),
+  intro: L('למדת את הכישור הראשון שלך, VAL! ככה עובדים הכישורים:', 'You just learnt your first skill, VAL! This is how skills work:'),
+  rows: () => [
+    [input.touch ? L('תיק ← כישורים', 'Bag → Skills') : L(`${actionKeys(['skills'])}`, `${actionKeys(['skills'])}`), L('עץ הכישורים: ארבעה ענפים, לחימה פיזית, תנועה, נזק אזורי ומתנות האלים.', 'The skill tree: four branches, Physical Combat, Mobility, Area Damage and Divine Gifts.')],
+    [L('דרך', 'Path'), L('כל ענף יוצא מכישור ראשון. קו מחבר כל כישור לזה שלפניו: קודם לומדים את מה שלפניו.', 'Each branch grows from a first skill. A line joins every skill to the one before it: learn that one first.')],
+    [L('רמה', 'Level'), L('לכל כישור יש רמה. עד שתגיעי אליה הוא נשאר נעול, גם כשהדרך אליו פתוחה.', 'Every skill has a level. Until you reach it the skill stays locked, even with its path open.')],
+    [L('מורה', 'Teacher'), L('לומדים כישור אצל מורה: כוהן במקדש, משימה או הסיפור. העץ אומר לך איפה.', 'You learn each skill from a teacher: a temple priest, a quest or the story. The tree tells you where.')],
+    [input.touch ? L('קשת הכישורים', 'Skill arc') : L(actionKeys(regSkillActions()), actionKeys(regSkillActions())), L('הכישורים שלמדת יושבים על המקשים. בעץ: בחרי כישור ובחרי לו מקש.', 'Your learnt skills sit on these keys. In the tree: pick a skill and choose its key.')],
+    [input.touch ? L('כוח עליון', 'Ultimate') : L(actionKeys(['skill3']), actionKeys(['skill3'])), L('הכוח העליון: כישור אחד חזק במיוחד בסוף ענף.', 'The ultimate: one especially strong skill at the end of a branch.')],
+    [L('מאנה', 'Mana'), L('כל כישור עולה מאנה (הפס הכחול) ונטען אחרי כל שימוש.', 'Every skill costs mana (the blue bar) and recharges after each use.')],
+  ],
+  help: L('העץ תמיד מראה מה למדת, מה מוכן ללמידה ומה עוד נעול.', "The tree always shows what you've learnt, what is ready to learn and what is still locked."),
+};
+function showSkillHow() {
+  return new Promise((res) => {
+    const items = SKILL_HOW.rows().map(([k, d]) => `<li><b>${t(k)}</b><span>${t(d)}</span></li>`).join('');
+    const was = g.paused; g.paused = true;
+    const o = ui.overlay('skillhow', `<h2>${t(SKILL_HOW.title)}</h2><p class="lead">${t(SKILL_HOW.intro)}</p><ul>${items}</ul><p class="help">${t(SKILL_HOW.help)}</p><button class="slab" data-a="go">${t(UI.tipGot)}</button>`);
+    o.querySelector('.frame').setAttribute('aria-labelledby', 'skillhowttl'); o.querySelector('h2').id = 'skillhowttl';
+    let done = false;
+    const go = () => { if (done) return; done = true; howOpen = null; audio.sfxPlay('ui'); ui.closeOverlay('skillhow'); g.paused = was; clock.getDelta(); clearEdges(); res(); };
+    howOpen = go; // (Enter closes it too, as the how-to card)
+    o.querySelector('[data-a=go]').onclick = go;
+    setTimeout(() => o.querySelector('button').focus(), 30);
+  });
+}
+g.showSkillHow = showSkillHow; // (tests)
+function skillHowSoon() {
+  if (g.skillHowShown) return;
+  g.skillHowShown = true; save({ skillHowSeen: true });
+  S.until(() => g.state === 'play' && !g.cutscene && !document.querySelector('#ui .overlay')).then(() => S.wait(.9)).then(() => (g.state === 'play' && !g.cutscene ? showSkillHow() : null));
+}
+
 const HOW_HINT = {
   desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
   touch: L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
@@ -607,7 +648,6 @@ const HOW_HINT = {
 // screen now: setLang turns the page's lang/dir (RTL/LTR follows in style.css), ui.js relabels its HUD on that change, and here
 // the touch buttons, the HUD's skills and stats and the open pause menu are drawn again. A line already on screen (a toast, a
 // dialogue line being read) stays as it was; the next one comes in the new language.
-const LANG_LABEL = L('שפה: עברית · English', 'Language: English · עברית');
 function switchLang(l) {
   if (l === LANG) return;
   setLang(l); save({ lang: l });
@@ -1825,7 +1865,7 @@ function openKeys(skillId) {
     describe: describeAction, tray: () => keys.unbound(bindable()), bindSkill,
     pickSkill: s ? { id: s.id, name: s.name, icon: skillIcons[s.id], color: s.color } : null,
     onChange: keysChanged,
-    onClose: () => { clock.getDelta(); clearEdges(); const ph = document.querySelector('#pause .help'); if (ph) ph.innerHTML = t(deskHelp()).replace(/\n/g, '<br>'); },
+    onClose: () => { clock.getDelta(); clearEdges(); const ph = document.querySelector('#pause .keyhelp'); if (ph) ph.innerHTML = t(deskHelp()).replace(/\n/g, '<br>'); },
   });
 }
 g.openKeys = openKeys;
@@ -1838,44 +1878,82 @@ function deskHelp() {
 }
 
 // ---------------- pause ----------------
-function togglePause() {
+// v31 T9 (Roy 23.10: "our settings should be split into topics at the top, each topic opening what belongs to it below; it
+// feels very crowded now"): the pause window is a row of topics (tabs) over one pane; Resume and Save & quit stay at its
+// foot whatever the topic. Every control is the one it was (same data-a, same handler, same save), only moved:
+//   Game      how to play, first-time explanations, cheat codes, where the save is kept
+//   Sound     music and effects on/off, the five volume sliders with their mutes, the audio options (sound.js)
+//   Display   full screen (where the browser allows it), graphics quality
+//   Controls  the keys window (desktop) and the key / touch help
+//   Language  Hebrew or English
+const PAUSE_TABS = [['game', L('משחק', 'Game')], ['sound', L('שמע', 'Sound')], ['display', L('תצוגה', 'Display')], ['controls', L('שליטה', 'Controls')], ['lang', L('שפה', 'Language')]];
+const PX = { explain: L('הסברים', 'Explanations') };
+const PAUSE_TAB_KEY = 'so_pause_tab';
+let pauseTab = (() => { try { const v = localStorage.getItem(PAUSE_TAB_KEY); return PAUSE_TABS.some(([id]) => id === v) ? v : 'game'; } catch { return 'game'; } })();
+function togglePause(tab) {
   if (document.getElementById('pause')) { closePause(); return; }
   g.paused = true;
+  if (typeof tab === 'string' && PAUSE_TABS.some(([id]) => id === tab)) pauseTab = tab;
   const help = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
+  const pane = (id, html) => `<div class="ppane" role="tabpanel" id="ppane-${id}" aria-labelledby="ptab-${id}" data-tab="${id}" hidden>${html}</div>`;
   const o = ui.overlay('pause', `<h2>${t(UI.paused)}</h2>
-    <button class="slab" data-a="resume">${t(UI.resume)}</button>
-    <button class="slab ghost" data-a="how">${t(UI.howTitle)}</button>
-    <button class="slab ghost" data-a="lang">${t(LANG_LABEL)}</button>
-    ${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}
-    <button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
-    <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button>
-    ${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
-    <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
-    <button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>
-    <p class="help">${help}</p><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`);
+    <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${PAUSE_TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
+    <div class="ppanes">
+    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
+    ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
+      <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
+    ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
+      <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>`)}
+    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<p class="help keyhelp">${help}</p>`)}
+    ${pane('lang', `<div class="pduo">${['he', 'en'].map((l) => `<button type="button" class="slab ghost langopt" data-a="lang" data-l="${l}" lang="${l}" aria-pressed="${LANG === l}">${l === 'he' ? 'עברית' : 'English'}</button>`).join('')}</div>`)}
+    </div>
+    <div class="pfoot"><button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button></div>`);
+  o.querySelector('.frame').classList.add('pauseframe');
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(); o2focus('how'); }; // back to the menu it came from
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
   o.querySelector('[data-a=sfx]').onclick = (e) => { audio.setSfx(!audio.sfxOn); e.target.textContent = t(audio.sfxOn ? UI.sfxOn : UI.sfxOff); save({ sfx: audio.sfxOn }); };
-  o.querySelector('[data-a=sfx]').after(ui.volumePanel());
+  // the volume panel (ui.js, with sound.js's sliders, mutes and options) goes to Sound; its explanations switch to Game
+  const vp = ui.volumePanel(), tipsBox = vp.querySelector('.setbox');
+  if (tipsBox) { const lg = tipsBox.querySelector('legend'); if (lg) lg.textContent = t(PX.explain); o.querySelector('#ppane-game [data-a=how]').after(tipsBox); }
+  o.querySelector('#ppane-sound').append(vp);
   const disp = o.querySelector('[data-a=disp]');
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
-  // round 33 (Roy): the language, switched at once; the menu is drawn again in it, the language button keeping the focus
-  o.querySelector('[data-a=lang]').onclick = () => { audio.sfxPlay('ui'); switchLang(LANG === 'he' ? 'en' : 'he'); ui.closeOverlay('pause'); togglePause(); o2focus('lang'); };
-  o.querySelector('[data-a=quit]').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
+  // round 33 (Roy): the language, switched at once; the menu is drawn again in it, on the same topic, the chosen language keeping the focus
+  for (const b of o.querySelectorAll('[data-a=lang]')) b.onclick = () => { if (b.dataset.l === LANG) return; audio.sfxPlay('ui'); switchLang(b.dataset.l); ui.closeOverlay('pause'); togglePause('lang'); document.querySelector(`#pause [data-a=lang][data-l="${b.dataset.l}"]`)?.focus(); };
+  o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
   o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
-  o.querySelector('button').focus();
+  // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
+  const tabs = [...o.querySelectorAll('.ptab')];
+  const show = (id, focus) => {
+    pauseTab = id; try { localStorage.setItem(PAUSE_TAB_KEY, id); } catch { /* */ }
+    for (const b of tabs) { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); }
+    for (const p of o.querySelectorAll('.ppane')) p.hidden = p.dataset.tab !== id;
+    o.querySelector('.ppanes').scrollTop = 0;
+  };
+  tabs.forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab !== pauseTab) { audio.sfxPlay('ui'); show(b.dataset.tab); } }));
+  o.querySelector('.ptabs').addEventListener('keydown', (e) => {
+    const i = tabs.indexOf(document.activeElement); if (i < 0) return;
+    const rtl = document.documentElement.dir === 'rtl';
+    let n = null;
+    if (e.key === 'ArrowRight') n = i + (rtl ? -1 : 1); else if (e.key === 'ArrowLeft') n = i + (rtl ? 1 : -1);
+    else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = tabs.length - 1;
+    if (n == null) return;
+    e.preventDefault(); e.stopPropagation(); n = (n + tabs.length) % tabs.length; show(tabs[n].dataset.tab, true);
+  });
+  show(pauseTab);
+  o.querySelector('[data-a=resume]').focus();
 }
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
 }
-const o2focus = (a) => document.querySelector(`#pause [data-a=${a}]`)?.focus();
+const o2focus = (a) => { const b = document.querySelector(`#pause [data-a=${a}]`); const p = b?.closest('.ppane'); if (p?.hidden) document.querySelector(`#pause .ptab[data-tab="${p.dataset.tab}"]`)?.click(); b?.focus(); };
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); }
 ui.pauseBtn.onclick = () => togglePause();
 
@@ -1966,11 +2044,11 @@ async function chooseLang(l, el) {
     el.querySelector('.langs').innerHTML = `<button class="slab" data-a="cont">${t(UI.continue)}</button><button class="slab ghost" data-a="new">${t(UI.newGame)}</button>`;
     el.querySelector('.sync').textContent = t(g.cloud ? UI.sync : UI.syncLocal);
     el.querySelector('[data-a=cont]').onclick = () => { el.remove(); startGame(sv); };
-    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen, keys: sv.keys }); }; // a new game keeps the player's keys
+    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen, skillHowSeen: sv.skillHowSeen, keys: sv.keys }); }; // a new game keeps the player's keys (and the cards already read)
     el.querySelector('[data-a=cont]').focus();
     return;
   }
-  el.remove(); startGame({ howSeen: sv.howSeen, keys: sv.keys });
+  el.remove(); startGame({ howSeen: sv.howSeen, skillHowSeen: sv.skillHowSeen, keys: sv.keys });
 }
 
 // ---------------- loading the world ----------------
@@ -2045,6 +2123,7 @@ async function startGame(sv) {
   }
   g.discovered = new Set(sv.discovered || []);
   g.howShown = !!sv.howSeen;
+  g.skillHowShown = !!sv.skillHowSeen; // v31 T4
   g.checkpoint = sv.checkpoint ? { x: sv.checkpoint[0], z: sv.checkpoint[1] } : null;
   // places, story sites, villages and everything that flattens ground must exist before chunks are built
   g.story = new Story(g, S, sv.story);
@@ -2108,7 +2187,7 @@ if (qs.get('play')) {
   if (qs.get('touch')) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
   if (qs.get('god')) g.godmode = true;
   if (qs.get('droprate')) g.dropRate = +qs.get('droprate');
-  const sv = { howSeen: !!qs.get('nohow'), wh: T.HALF }; // dev positions are in today's world: no shrink migration
+  const sv = { howSeen: !!qs.get('nohow'), skillHowSeen: !!qs.get('nohow'), wh: T.HALF }; // dev positions are in today's world: no shrink migration
   if (qs.get('x')) sv.pos = [+qs.get('x'), +qs.get('z')];
   if (qs.get('place')) { T.initTerrain(); const p = T.PLACES[qs.get('place')]; sv.pos = [p.x + (+qs.get('dx') || 0), p.z + (+qs.get('dz') || 0)]; }
   if (qs.get('hour')) sv.hour = +qs.get('hour');

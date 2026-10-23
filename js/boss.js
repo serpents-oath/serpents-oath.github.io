@@ -407,7 +407,9 @@ export const BOSSES = {
   kampe: {
     name: L('קאמפה', 'Kampe'), title: L('הסוהרת של טרטרוס', 'Warden of Tartarus'),
     // hp was 1190: the owner found her too hard, so 40% less
-    hp: 714, dmg: 22, speed: 3.2, range: 6, windup: .9, lunge: 0, radius: 2.05, recover: 1, color: '#4a6a3c', height: 5.9, hy: 3.1,
+    // v31 T6 (Roy 23.10: "Kampe should take 25% more with every attack"): the blow every move of hers scales from (boss.js
+    // hurtAll: whip, sweep, breath, sting, spit, slam), 22 -> 27.5 (story.js adds its round-22 x1.1 on top, as before)
+    hp: 714, dmg: 22 * 1.25, speed: 3.2, range: 6, windup: .9, lunge: 0, radius: 2.05, recover: 1, color: '#4a6a3c', height: 5.9, hy: 3.1,
     splash: ['#ffffff', '#8fe05a', '#c9b97a'], make: makeKampe, animate: () => {}, expMul: 15, heavy: true, noStagger: true, boss: true, aggro: 60,
   },
 };

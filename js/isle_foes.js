@@ -271,7 +271,11 @@ export function animateEcho(r, dt, st) {
 export const FOES = {
   isleDrowned: { hp: 52, dmg: 12, speed: 3, range: 2.3, windup: .6, lunge: 6, radius: .5, recover: .95, color: '#7d958a', height: 1.95, splash: ['#ffffff', '#9fd8e0', '#5a7a70'], make: makeDrowned, aggro: 16, combo: .25 },
   isleSquall: { hp: 30, dmg: 10, speed: 4.4, range: 1.9, windup: .5, lunge: 6, radius: .55, recover: 1, color: '#8a9ab0', height: 1.7, hy: 1, splash: ['#ffffff', '#cfe8ff', '#7a8aa0'], make: makeSquall, animate: animateSquall, flying: true, aggro: 18, ranged: { kind: 'storm', min: 4, max: 13, cd: 3.4, windup: .75, mul: .8, kite: true } },
-  isleCyclops: { hp: 150, dmg: 24, speed: 2.8, range: 3.4, windup: .95, lunge: 4, radius: 1.2, recover: 1.4, color: '#5aa894', height: 4.2, hy: 2.4, splash: ['#ffffff', '#9fe8d8', '#4f8a78'], make: makeCyclopsShade, expMul: 3.5, heavy: true, noStagger: true, aggro: 18, leap: { min: 5, max: 11, cd: 6.5, h: 2.2, r: 2.8, dur: .75 } },
+  // v31 T7 (Roy 23.10: "the cyclopes before Echo are too strong": these two smith shades of the drowned temple, c4_temple, are the
+  // only cyclopes on the way to Echo): hp 150 -> 90 (-40%), blow 24 -> 21.6 (-10%), every attack 15% longer to land (the club's
+  // wind-up .95 -> 1.0925 and its swing atkK, the leap's crouch .55 -> .6325 and its flight .75 -> .8625), and coneLock: the
+  // red wedge of the club is aimed once, when the wind-up starts, and no longer turns after her (entities.js windup)
+  isleCyclops: { hp: 150 * .6, dmg: 24 * .9, speed: 2.8, range: 3.4, windup: .95 * 1.15, atkK: 1.15, coneLock: true, lunge: 4, radius: 1.2, recover: 1.4, color: '#5aa894', height: 4.2, hy: 2.4, splash: ['#ffffff', '#9fe8d8', '#4f8a78'], make: makeCyclopsShade, expMul: 3.5, heavy: true, noStagger: true, aggro: 18, leap: { min: 5, max: 11, cd: 6.5, h: 2.2, r: 2.8, wind: .55 * 1.15, dur: .75 * 1.15 } },
   isleEcholing: { hp: 22, dmg: 8, speed: 4.6, range: 1.7, windup: .45, lunge: 8, radius: .45, recover: .9, color: '#9fd2ca', height: 1.4, hy: .9, splash: ['#ffffff', '#7ff7e8', '#9fd2ca'], make: makeEcholing, animate: animateEcholing, flying: true, aggro: 30 },
 };
 // a ball of storm lobbed onto a red circle: it lands as a lightning strike
@@ -332,7 +336,8 @@ function teleRing(g, x, z, r0, r1, lift = .08) {
 // ================================================================== Echo
 export const ECHO = {
   name: L('אכו', 'Echo'), title: L('הקול שבמערה', 'The Voice in the Cave'),
-  hp: 700, dmg: 21, speed: 3, range: 5, windup: .9, lunge: 0, radius: 1.3, recover: 1, color: '#9fc8c2', height: 4.6, hy: 2.8,
+  // v31 T8 (Roy 23.10): 20% less health (700 -> 560), every attack 30% harder (the blow all her moves scale from, 21 -> 27.3)
+  hp: 700 * .8, dmg: 21 * 1.3, speed: 3, range: 5, windup: .9, lunge: 0, radius: 1.3, recover: 1, color: '#9fc8c2', height: 4.6, hy: 2.8,
   splash: ['#ffffff', '#7ff7e8', '#c6cdc8'], make: makeEcho, animate: () => {}, expMul: 15, heavy: true, noStagger: true, boss: true, aggro: 60,
 };
 // She holds the middle of her arena (this.center, radius this.arenaR), drifting to about 4.5 from V, or 11 while her

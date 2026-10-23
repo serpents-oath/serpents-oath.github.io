@@ -1964,6 +1964,9 @@ export const SURFACE_ALIAS = { meadow: 'grass', forest: 'leaves', needles: 'leav
   ash: 'gravel', volcanic: 'gravel', scree: 'gravel', cinder: 'gravel', paving: 'stone', jetty: 'wood', dune: 'sand' }; // (round 33: the volcanic ground, town paving, jetties)
 export const stepSurface = (s) => (STEP_LV[s] ? s : STEP_LV[SURFACE_ALIAS[s]] ? SURFACE_ALIAS[s] : 'dirt');
 // footsteps sit up front in the mix: the owner wants to hear the walk (grass, gravel, stone) more than the music
+// v31 T1 (Roy 23.10: "the walking sound should be 50% of what it is now" and later "really really loud, lower it by 30%"):
+// both applied, STEP_GAIN = .5 * .7 = .35 of the round-33 level, on her steps themselves (not the sliders)
+export const STEP_GAIN = .35;
 const STEP_LV = { grass: .85, leaves: .8, dirt: .9, gravel: .85, mud: .85, sand: .7, stone: .9, cave: .85, marble: .85, wood: 1, floor: .85, rug: .6, snow: .8, ice: .8, water: .9, wade: .85 };
 const STEP_VERB = { cave: .5, marble: .35, floor: .12, wood: .15, stone: .06 };
 const HOOF_OF = { leaves: 'grass', gravel: 'dirt', mud: 'dirt', cave: 'stone', floor: 'wood', rug: 'dirt', ice: 'marble', wade: 'water' }; // (hooves keep the old eight)
@@ -1997,7 +2000,8 @@ const LOOPS = {
   // round 22 (Roy: far too much wind noise): the level follows the gain main.js asks for to the power 1.7, so the
   // everywhere-breeze (.16) sits ~18 dB under what it was and the heights (.7) ~11 dB; and a softer voice: pink noise
   // through wide low bands (Q 1-1.4, was 7-9: those narrow bands whistled), slower gusts, the low rush underneath
-  wind: { rv: .05, lvl: (g) => .065 * Math.pow(g, 1.9), // round 25 (Roy: still unbearable): about 10 dB quieter again; round 30 ("unbearable" still): halved again (-6 dB)
+  // v31 T2 (Roy 23.10: wind and rain at 20% of what they are now): .065 -> .013 here, and rain below gets lvl .2 * g
+  wind: { rv: .05, lvl: (g) => .013 * Math.pow(g, 1.9), // round 25 (Roy: still unbearable): about 10 dB quieter again; round 30 ("unbearable" still): halved again (-6 dB)
     build(A, L) {
     const gust = A.G(.6); gust.connect(L.in); A._wander(L, gust.gain, .35, 1, 2.5, 6, 1.6);
     const w1 = A._lsrc(L, A.pink, 1, 0), b1 = A.F('bandpass', 520, 1.1), g1 = A.G(.9), p1 = A.P(-.3);
@@ -2062,7 +2066,7 @@ const LOOPS = {
     A._event(L, 6, 14, (t) => A._moan(L.in, t), rnd(1.5, 4));
   } },
   // rain: a hiss of many drops, a low roar under it, and single drops ticking close by
-  rain: { rv: .15, build(A, L) {
+  rain: { rv: .15, lvl: (g) => .2 * g, build(A, L) {
     const w = A._lsrc(L, A.pink, 1, 0), hp = A.F('highpass', 900, .5), lp = A.F('lowpass', 7000, .5), g = A.G(.8);
     A.chain(w, hp, lp, g, L.in); A._wander(L, g.gain, .6, .95, 1, 3, 1);
     const w2 = A._lsrc(L, A.white, 1, .7), bp = A.F('bandpass', 3800, 1.2), g2 = A.G(.22); A.chain(w2, bp, g2, A.P(.3), L.in);
@@ -2430,7 +2434,7 @@ class Audio {
     const run = !!o.run, bufs = this._stepBufs(s, run), vk = (run ? 'r' : 'w') + s;
     let i = Math.random() * 4 | 0; if (i === this.stepVar[vk]) i = (i + 1) % 4; this.stepVar[vk] = i;
     this.stepSide = -(this.stepSide || .07);
-    const hv = o.heavy ? 1 : 0, v = clamp(o.vol ?? 1, 0, 2) * STEP_LV[s] * .5 * rnd(.82, 1) * (run ? 1.2 : 1) * (hv ? 1.15 : 1);
+    const hv = o.heavy ? 1 : 0, v = clamp(o.vol ?? 1, 0, 2) * STEP_LV[s] * .5 * STEP_GAIN * rnd(.82, 1) * (run ? 1.2 : 1) * (hv ? 1.15 : 1);
     const rate = rnd(.93, 1.07) * (hv ? .86 : 1), verb = STEP_VERB[s] || 0;
     this._oneShot(bufs[i], v, rate, this.stepSide, verb);
     if (s === 'cave') this._oneShot(bufs[i], v * .22, rate * .97, -this.stepSide * 2, verb, .085, 1400); // the near wall answers

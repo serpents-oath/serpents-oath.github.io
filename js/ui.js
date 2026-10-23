@@ -2544,7 +2544,7 @@ export function createUI(root) {
         <button type="button" class="ireset" title="${tx(IX.reset)}">${ico('close', 1)}<span>${tx(IX.reset)}</span></button>
       </div>
       ${cats.length ? `<div class="ichips" role="radiogroup" aria-label="${tx(IX.category)}">${['all', ...cats].map((c) => `<button type="button" class="ichip" role="radio" data-c="${esc(c)}" title="${tx(IX.cat[c] || { he: c, en: c })}">${c === 'all' ? '' : catIco(c)}<span>${tx(c === 'all' ? IX.allCat : IX.catShort[c] || IX.cat[c] || { he: c, en: c })}</span><b class="n"></b></button>`).join('')}</div>` : ''}
-      <div class="split"><div class="gearcol scrolly"><div class="eqstrip"></div><p class="icount"></p><div class="ilist"></div></div><div class="detail scrolly"></div></div></div>`;
+      <div class="split"><div class="gearcol scrolly"><p class="icount"></p><div class="ilist"></div></div><div class="detail scrolly"></div></div></div>`;
     const list = $('.ilist', inv.pane), det = $('.detail', inv.pane);
     const byK = (k) => all.find((e) => e.k === k);
     const draw = () => {
@@ -2562,36 +2562,11 @@ export function createUI(root) {
       if (!shown.some((e) => e.k === inv.sel[sec])) inv.sel[sec] = (shown.find((e) => e.eq) || shown[0])?.k ?? null;
       $$('.icard', list).forEach((b) => { b.classList.toggle('sel', b.dataset.k === inv.sel[sec]); b.setAttribute('aria-pressed', String(b.dataset.k === inv.sel[sec])); });
       const r2 = $('.ireset2', list); if (r2) r2.onclick = reset;
-      strip(); detail();
+      detail();
     };
-    const strip = () => { // what is worn in this section's places, live
-      const S = $('.eqstrip', inv.pane);
-      const slots = sec === 'weapons' ? [['main', IX.mainHand], ['off', IX.offHand]] : sec === 'gear' ? GEAR_ORDER.map((s) => [s, IX.slot[s]]) : [['mount', IX.cat.mount]];
-      const worn = (s) => {
-        if (s === 'main') return all.find((e) => e.src === 'weapon' && e.eq) || null;
-        if (s === 'off') { // a pair, or a two-hander without the shield it may hold from mastery, takes both hands
-          const m = all.find((e) => e.src === 'weapon' && e.eq), sh = all.find((e) => e.cat === 'shield' && e.eq) || null;
-          if (m && (isPair(m.cat) || (isTwo(m.cat) && !(sh && shieldOk(m, lvl))))) return { both: true, ...m };
-          return sh;
-        }
-        return all.find((e) => e.eq && (e.o.slot === s || (s === 'mount' && e.cat === 'mount'))) || null;
-      };
-      S.innerHTML = slots.map(([s, lab]) => {
-        const e = worn(s), r = e ? rarCls(e.rarity) : '';
-        return `<button type="button" class="eqslot${e ? ' filled r-' + r : ''}${e?.both ? ' both' : ''}${e && e.k === inv.sel[sec] ? ' sel' : ''}" data-slot="${s === 'off' ? 'shield' : s}" ${e ? `data-k="${esc(e.k)}"` : ''}>
-          <span class="esl">${tx(lab)}</span><span class="tic" ${e ? iconAttr(e.o.icon, e.id, fbIcon(e.o)) : ''}>${e ? '' : catIco(s === 'main' ? 'sword1' : s === 'off' ? 'shield' : SLOT_CAT[s] || s, 'ghost')}</span>
-          <span class="enm">${e ? (e.both ? tx(IX.bothHands) : tx(e.name)) : tx(UI.emptySlotGear)}</span></button>`;
-      }).join('');
-      $$('.eqslot[data-k]', S).forEach((b) => b.addEventListener('click', () => {
-        const now = performance.now(), dbl = lastTap.id === 'eq:' + b.dataset.slot && now - lastTap.t < 500; // round 33 INV: double-click takes it off
-        lastTap = { id: dbl ? null : 'eq:' + b.dataset.slot, t: now };
-        if (dbl) { const e = byK(b.dataset.k); unequipSlot(b.dataset.slot, b.classList.contains('both') ? { ...e, both: true } : e); return; }
-        inv.sel[sec] = b.dataset.k; sfx('ui'); markSel(); detail();
-      }));
-      $$('.eqslot[data-k]', S).forEach((b) => b.addEventListener('pointerdown', (ev) => dndDown(ev, b, { from: 'slot', slot: b.dataset.slot, e: b.classList.contains('both') ? { ...byK(b.dataset.k), both: true } : byK(b.dataset.k) })));
-      hookTips($$('.eqslot[data-k]', S), byK, all);
-    };
-    const markSel = () => $$('.icard, .eqslot', inv.pane).forEach((b) => { const on = b.dataset.k === inv.sel[sec]; b.classList.toggle('sel', on); if (b.classList.contains('icard')) b.setAttribute('aria-pressed', String(on)); });
+    // v31 T3 (Roy 23.10: "the preview already shows what she wears, no need to show it at the top of the inventory too"):
+    // the satchel's own worn strip is gone; the preview window's worn slots (drag to wear / take off, double-click) do that job
+    const markSel = () => $$('.icard', inv.pane).forEach((b) => { const on = b.dataset.k === inv.sel[sec]; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
     const detail = () => {
       const e = byK(inv.sel[sec]);
       if (!e) { det.innerHTML = `<div class="empty-note">${ico('emblem', 2)}<p>${tx(IX.noMatch)}</p></div>`; return; }
@@ -2697,7 +2672,6 @@ export function createUI(root) {
   }
   function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); }
   ui.itemTipHide = itemTipHide;
-  function hookTips(els, byK, all) { for (const b of els) { b.addEventListener('mouseenter', () => itemTipLater(b, byK(b.dataset.k), all)); b.addEventListener('mouseleave', itemTipHide); } }
   // beside the anchor (after, before, below, above: the first that fits on screen and misses the preview window), else clamped
   function placeTip(tip, a) {
     const vw = innerWidth, vh = innerHeight, m = 10, w = tip.offsetWidth, hh = tip.offsetHeight;
@@ -2766,7 +2740,7 @@ export function createUI(root) {
     const lab = t(pv.open ? IX.pvHide : IX.pvShow);
     b.innerHTML = `${ico('figure', 2)}<i class="pvarr${pv.open ? ' on' : ''}" aria-hidden="true"></i>`;
     b.title = lab; b.setAttribute('aria-label', lab); b.setAttribute('aria-pressed', String(pv.open)); b.setAttribute('aria-expanded', String(pv.open));
-    inv.el.classList.toggle('pvon', pv.open); // (the satchel's own worn strip steps aside while the preview shows the same slots)
+    inv.el.classList.toggle('pvon', pv.open);
   }
   ui.previewOpen = () => pv.open;
   ui.previewFrame = () => pvR?.frameNdc() || null; // (tests: where her bounds fall in the preview canvas, NDC)
@@ -2940,14 +2914,14 @@ export function createUI(root) {
     dnd = { ...info, el, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, ghost: null, over: null };
     addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true);
   }
-  const dndTargets = () => (dnd.from === 'bag' ? $$(`.pdslot[data-slot="${slotOfEntry(dnd.e)}"], .eqslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invbook'));
+  const dndTargets = () => (dnd.from === 'bag' ? $$(`.pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invbook'));
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
     if (dnd.from === 'bag') {
-      const s = el.closest('.pdslot, .eqslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
+      const s = el.closest('.pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
       const v = el.closest('#previewwin .pvview, #previewwin .pdcol'); return v ? { el: v.closest('.pvview') || v, ok: true } : null;
     }
-    const b = el.closest('#inventory .invbook'); return b && !el.closest('.eqslot') ? { el: b, ok: true } : null;
+    const b = el.closest('#inventory .invbook'); return b ? { el: b, ok: true } : null;
   }
   function dndMove(ev) {
     if (!dnd || ev.pointerId !== dnd.pid) return;
