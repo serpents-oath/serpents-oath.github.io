@@ -14,8 +14,77 @@ export function createPreview(canvas) {
   const R = createRenderer(canvas, { fixed: size, alpha: true, shadows: false, fov: 20, outlinePx: LOOK.native ? 1.6 : 1 });
   R.camera.layers.set(LAYER); R.camera.near = 1; R.camera.far = 60; R.camera.updateProjectionMatrix(); R.post.uniforms.cNear.value = 1; R.post.uniforms.cFar.value = 60;
   let key = null, fill = null, hemi = null, scene = null, rig = null;
-  const P = { yaw: 0, auto: false, zoom: 1 };
+  const P = { yaw: 0, auto: false, zoom: 1, foot: -.84 };
   const tgt = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), off = new THREE.Vector3(), sc = new THREE.Vector3();
+  // round 33 INV (Roy: "she's too tall, her head is cut off"): the camera is fitted to her actual bounds, helmet crests, wings
+  // and long weapons included. Her bounds are read in her own frame (so they turn with her) every few tenths of a second and
+  // kept for a couple of seconds (wings beat, braids swing: the frame doesn't pump), and at once when her gear changes (refit).
+  const FIT = { box: null, pts: [], samples: [], t: 0, d: 0, sx: 0, sy: 0, snap: true };
+  const M = { top: .92, bot: .86, side: .92 }; // the share of the canvas she may fill (the bottom keeps room for the hint line)
+  const tmpB = new THREE.Box3(), tmpM = new THREE.Matrix4(), invM = new THREE.Matrix4(), V3 = new THREE.Vector3();
+  // her shape in her root's frame, as drawn now: the corners of every visible mesh's own box (tight even when she is seen
+  // turned, unlike one box round all of her), clipped to sane limits (a stray effect never shrinks her to a dot)
+  function measure(r) {
+    r.root.updateMatrixWorld(true);
+    invM.copy(r.root.matrixWorld).invert();
+    const out = [], b = new THREE.Box3();
+    r.root.traverseVisible((o) => {
+      if (!(o.isMesh || o.isSkinnedMesh) || !o.geometry) return;
+      const gm = o.geometry; if (!gm.boundingBox) gm.computeBoundingBox(); if (!gm.boundingBox || gm.boundingBox.isEmpty()) return;
+      tmpM.multiplyMatrices(invM, o.matrixWorld);
+      const { min, max } = gm.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        V3.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(tmpM);
+        if (!Number.isFinite(V3.x + V3.y + V3.z)) return;
+        V3.x = Math.max(-3, Math.min(3, V3.x)); V3.y = Math.max(-.3, Math.min(4.5, V3.y)); V3.z = Math.max(-3, Math.min(3, V3.z));
+        out.push(V3.x, V3.y, V3.z); b.expandByPoint(V3);
+      }
+    });
+    return out.length ? { pts: new Float32Array(out), box: b } : null;
+  }
+  function bounds(r, dt) {
+    FIT.t -= dt;
+    if (FIT.t > 0 && FIT.box) return FIT.box;
+    FIT.t = .35;
+    const m = measure(r); if (!m) return FIT.box;
+    FIT.samples.push(m); if (FIT.samples.length > 6) FIT.samples.shift(); // ~2 s of her poses (wings beat, braids swing)
+    FIT.box = FIT.samples.reduce((u, x) => u.union(x.box), new THREE.Box3()); FIT.pts = FIT.samples.map((x) => x.pts);
+    return FIT.box;
+  }
+  // camera distance and centring that put every point of her shape inside the canvas (margins M), for the camera's direction now.
+  // The sums run in her own frame: the camera's axes are turned into it once (her root may be turned and scaled in the world)
+  const qi = new THREE.Quaternion(), wsc = new THREE.Vector3();
+  function fit(r, a, dt) {
+    const box = bounds(r, dt), cam = R.camera;
+    if (!box) return null;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tanH = tanV * cam.aspect;
+    const dir = new THREE.Vector3(Math.sin(a), .2, Math.cos(a)).normalize(); // from the target towards the camera
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right).normalize();
+    const cl = box.getCenter(new THREE.Vector3()), c = cl.clone().applyMatrix4(r.root.matrixWorld);
+    r.root.getWorldQuaternion(qi).invert(); r.root.getWorldScale(wsc); const s = wsc.y || 1;
+    const R0 = right.clone().applyQuaternion(qi).multiplyScalar(s), U0 = up.clone().applyQuaternion(qi).multiplyScalar(s), D0 = dir.clone().applyQuaternion(qi).multiplyScalar(s);
+    const each = (fn) => { for (const P of FIT.pts) for (let i = 0; i < P.length; i += 3) { const x = P[i] - cl.x, y = P[i + 1] - cl.y, z = P[i + 2] - cl.z; fn(x * R0.x + y * R0.y + z * R0.z, x * U0.x + y * U0.y + z * U0.z, x * D0.x + y * D0.y + z * D0.z); } };
+    const solve = (cx, cy) => { // the nearest distance at which every point fits, the target shifted (cx, cy) along right / up
+      let d = 0;
+      each((px, py, pz) => { const x = px - cx, y = py - cy; d = Math.max(d, pz + Math.abs(x) / (M.side * tanH), pz + (y > 0 ? y / (M.top * tanV) : -y / (M.bot * tanV))); });
+      return d;
+    };
+    let cx = 0, cy = 0, d = solve(0, 0);
+    // centre what she spans on screen (a spear on one side, wings on the other), then fit again
+    for (let k = 0; k < 2; k++) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      each((px, py, pz) => {
+        const z = d - pz, nx = (px - cx) / (z * tanH * M.side), ny = (py - cy) / (z * tanV), ty = ny < 0 ? ny / M.bot : ny / M.top;
+        if (nx < x0) x0 = nx; if (nx > x1) x1 = nx; if (ty < y0) y0 = ty; if (ty > y1) y1 = ty;
+      });
+      cx += (x0 + x1) / 2 * d * tanH * M.side * .9; cy += (y0 + y1) / 2 * d * tanV * .9 * (M.top + M.bot) / 2;
+      d = solve(cx, cy);
+    }
+    // smoothed (a turn or a new piece eases the frame rather than jumping it); the first frame and a refit snap
+    const k = FIT.snap ? 1 : Math.min(1, dt * 6);
+    FIT.d += (d - FIT.d) * k; FIT.sx += (cx - FIT.sx) * k; FIT.sy += (cy - FIT.sy) * k; FIT.snap = false;
+    return { c, dir, right, up };
+  }
   function lights(s) {
     if (scene === s) return;
     for (const l of [key, fill, hemi]) l?.parent?.remove(l);
@@ -29,24 +98,44 @@ export function createPreview(canvas) {
   }
   return {
     canvas, state: P,
-    // draw one frame of the rig `r` in scene `s`; dt only turns the camera when auto-rotate is on
+    // draw one frame of the rig `r` in scene `s`; dt turns the camera when auto-rotate is on and eases the fit
     render(s, r, dt = 0) {
       if (!s || !r?.root) return false;
       lights(s);
-      if (rig !== r) { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = r; }
+      if (rig !== r) { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = r; this.refit(); }
       tag(r);
       if (P.auto) P.yaw += dt * .6;
       r.root.getWorldPosition(tgt); r.root.getWorldQuaternion(q); r.root.getWorldScale(sc);
       e.setFromQuaternion(q, 'YXZ');
-      const h = 1.85 * (sc.y || 1), a = e.y + P.yaw, d = 8.4 * h / 1.85 / P.zoom;
-      tgt.y += h * .5;
-      off.set(Math.sin(a) * d, d * .2, Math.cos(a) * d);
-      R.camera.position.copy(tgt).add(off); R.camera.lookAt(tgt.x, tgt.y - h * .02, tgt.z);
+      const a = e.y + P.yaw, F = fit(r, a, dt);
+      if (F) {
+        const d = FIT.d / P.zoom;
+        tgt.copy(F.c).addScaledVector(F.right, FIT.sx).addScaledVector(F.up, FIT.sy);
+        R.camera.position.copy(tgt).addScaledVector(F.dir, d); R.camera.lookAt(tgt);
+      } else { // (nothing measurable: the old fixed framing)
+        const h = 1.85 * (sc.y || 1), d = 8.4 * h / 1.85 / P.zoom;
+        tgt.y += h * .5; off.set(Math.sin(a) * d, d * .2, Math.cos(a) * d);
+        R.camera.position.copy(tgt).add(off); R.camera.lookAt(tgt.x, tgt.y - h * .02, tgt.z);
+      }
       key.position.copy(R.camera.position).add(off.set(-2.5, 4, 1.5)); key.target.position.copy(tgt);
       fill.position.copy(tgt).add(off.set(Math.sin(a + 2.4) * 4, 1, Math.cos(a + 2.4) * 4)); fill.target.position.copy(tgt);
+      R.camera.updateMatrixWorld(); P.foot = V3.set(0, 0, 0).applyMatrix4(r.root.matrixWorld).project(R.camera).y; // (where her feet stand: the window's ground shadow goes there)
       const bg = s.background, fog = s.fog; s.background = null; s.fog = null;
       try { R.render(s); } finally { s.background = bg; s.fog = fog; }
       return true;
+    },
+    // her gear changed: measure her again now and snap the frame to it
+    refit() { FIT.samples.length = 0; FIT.box = null; FIT.pts = []; FIT.t = 0; FIT.snap = true; },
+    // where her bounds fall in the canvas now, in NDC (-1..1), for the tests: {x0, x1, y0, y1} or null
+    frameNdc() {
+      if (!rig || !FIT.box) return null;
+      const cam = R.camera; cam.updateMatrixWorld(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const m = measure(rig); if (!m) return null;
+      for (let i = 0; i < m.pts.length; i += 3) {
+        const p = V3.set(m.pts[i], m.pts[i + 1], m.pts[i + 2]).applyMatrix4(rig.root.matrixWorld).project(cam);
+        x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+      }
+      return { x0, x1, y0, y1 };
     },
     // let go of the rig (its objects leave layer 2)
     release() { if (rig) rig.root.traverse((o) => o.layers.disable(LAYER)); rig = null; },
