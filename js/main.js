@@ -9,6 +9,7 @@ import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } fro
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
+import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
@@ -1078,6 +1079,7 @@ function loop() {
 // ---------------- music and ambient sound follow the place and the hour ----------------
 let ambT = 0;
 function ambience(dt) {
+  if (g.sound && g.sound.update(dt) !== false) return; // round 33: sound.js runs the music, the air and the voices (this below is its fallback)
   ambT -= dt; if (ambT > 0) return; ambT = .5;
   const p = g.player; if (!p) return;
   audio.setWeapon?.(g.hero?.W); // her swings and blows sound of the weapon in hand (round 22, audio.js weaponVoice)
@@ -1883,6 +1885,7 @@ async function startGame(sv) {
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
+  try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
   registerFences(g); // after every place, cave and story site is laid out, so the fences keep clear of them
