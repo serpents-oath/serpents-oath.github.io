@@ -1534,7 +1534,7 @@ export class Enemy extends Actor {
       if (g.world.collide.blocked(x, z, .3) || g.world.realm?.blocked?.(x, z)) continue;
       try { const e = g.spawnEnemy(Sp.type, x, z, { level: this.level, story: this.story, spawnFx: false }); e.wild = this.wild; e.pack = this.pack; e.state = 'chase'; } catch (err) { console.warn('split', err); }
     }
-    g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1 });
+    g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .9, this.pos.z), 22, { colors: [this.T.color, '#2a2440', '#9fe8ff'], speed: 5, life: .9, gravity: -2, spread: 1, size: .07 }); // (v31b, Roy: the death squares half their old size)
     this.remove(); this.bar.removeFromParent(); this.clearTele();
     g.onEnemyKilled?.(this);
   }
@@ -1623,7 +1623,7 @@ export class Loot {
   constructor(g, id, n, x, z, model, color, ring = true) {
     this.g = g; this.id = id; this.n = n; this.t = 0;
     this.root = new THREE.Group(); const y = g.world.ground(x, z); this.base = y;
-    if (model) { model.scale.multiplyScalar(.8); this.root.add(model); this.model = model; }
+    if (model) { model.scale.multiplyScalar(.8 * 1.3); this.root.add(model); this.model = model; } // (v31b, Roy: dropped items 30% bigger)
     this.glow = null;
     if (ring || !model) {
       const glow = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 14), new THREE.MeshBasicMaterial({ color: color || '#ffe08a', transparent: true, opacity: .6, depthWrite: false, fog: false }));
