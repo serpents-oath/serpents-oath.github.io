@@ -49,7 +49,7 @@ await page.evaluate(() => {
     const f = p.facing || 0, out = [];
     spots.forEach(([a, d], i) => {
       const x = p.pos.x + Math.sin(f + a) * d, z = p.pos.z + Math.cos(f + a) * d, e = g.spawnEnemy('wolf', x, z, { level: 1 });
-      e.maxHp = e.hp = 1e9; e._tid = i; e._dmg = [];
+      e.maxHp = e.hp = e.baseMaxHp = 1e9; e._tid = i; e._dmg = []; // (baseMaxHp too: the night layer, monsterdb.js nightTick, rescales hp from it)
       const d0 = e.damage.bind(e); e.damage = (amt, from, o = {}) => { e._dmg.push({ t: g.time, amt, dot: o.dot || null }); return d0(amt, from, o); };
       g.updaters.push({ pin: true, fn: () => { if (e.dead) return false; e.pos.x = x; e.pos.z = z; e.knock?.set?.(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); return true; } });
       out.push(e);
@@ -80,14 +80,27 @@ const ev = (fn, arg) => page.evaluate(fn, arg);
 }
 
 // ---------------------------------------------------------------- 2. per-foe totals equal the budget (blows + ticks)
-const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.27, skill_005: .85, skill_085: 3.05 };
+const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.27, skill_005: .85, skill_085: 3.05,
+  // ---- SK1 (seg01-03)
+  skill_073: 1.26, skill_007: 1.45, skill_008: 1.6, skill_009: .8, skill_010: 0, skill_011: .45, skill_012: .7, skill_086: 3.6,
+  skill_013: 1.25, skill_014: 1, skill_016: 1.01, skill_017: 0, skill_018: 1.44, skill_075: 1.05, skill_087: 4.25,
+  // ---- end SK1
+};
 for (const [id, spots, wait] of [
   ['skill_001', [[0, 2.2]], 1.3], ['skill_002', [[0, 6]], 5], ['skill_003', [[0, 2.4]], 1.3], ['skill_004', [[0, 6]], 6.2],
   ['skill_005', [[0, 5.4]], 1.4], ['skill_085', [[0, 3], [2, 4], [-2.4, 5]], 4.2],
+  // ---- SK1 (seg01-03)
+  ['skill_073', [[0, 4.8]], 1.2], ['skill_007', [[0, 2.2]], 1.2], ['skill_008', [[0, 6]], 1.6], ['skill_009', [[0, 3], [2.5, 3.5]], 1.2],
+  ['skill_010', [[0, 9]], .8], ['skill_011', [[0, 7]], 1.4], ['skill_012', [[0, 4], [2, 5]], 1.2], ['skill_086', [[0, 3], [2, 5]], 4.8],
+  ['skill_013', [[0, 6]], 1], ['skill_014', [[0, 6.2]], 1.2], ['skill_016', [[0, 5]], 3.2], ['skill_017', [[0, 9]], .8],
+  ['skill_018', [[0, 6]], 2.8], ['skill_075', [[0, 2.5]], 1.2], ['skill_087', [[0, 3], [2, 6]], 4.6],
+  // ---- end SK1
 ]) {
   await ev((s) => __sk.spawn(s), spots);
   const r = await ev(async ([id, wait]) => {
-    const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z); const ok = T.cast(id); await T.wait(wait);
+    const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z);
+    const tmp = !g.hero.skills.includes(id); if (tmp) g.hero.skills.push(id); // (a skill outside the learned slice is learned for its cast only)
+    const ok = T.cast(id); await T.wait(wait); if (tmp) g.hero.skills.splice(g.hero.skills.indexOf(id), 1);
     const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
     const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
     return { ok, per, calls, evs, live: g.skillCore.live(id).length };
@@ -334,12 +347,36 @@ for (const [id, spots, wait] of [
     const RPG = await import('/js/rpg.js'), H = __g.hero;
     H.slots[0] = 'skill_002'; H.slots[1] = 'skill_005';
     const d = JSON.parse(JSON.stringify(H.toJSON())), H2 = new RPG.Hero(d);
-    const unready = new RPG.Hero({ ...d, skills: [...d.skills, 'skill_007'], slots: ['skill_007', ...d.slots.slice(1)] });
-    return { skills: H2.skills.filter((s) => s.startsWith('skill_')).sort(), slots: H2.slots.slice(0, 2), ult: H2.skills.includes('skill_085'), dropped: !unready.skills.includes('skill_007') && unready.slots[0] !== 'skill_007' };
+    const CAT = await import('/js/skillcat.js'), NR = CAT.SEGMENTS.flat().find((e) => !e.ready)?.id || 'skill_999'; // (any id not ready yet)
+    const unready = new RPG.Hero({ ...d, skills: [...d.skills, NR], slots: [NR, ...d.slots.slice(1)] });
+    return { nr: NR, had: H.skills.filter((s) => s.startsWith('skill_')).sort().join(), skills: H2.skills.filter((s) => s.startsWith('skill_')).sort(), slots: H2.slots.slice(0, 2), ult: H2.skills.includes('skill_085'), dropped: !unready.skills.includes(NR) && unready.slots[0] !== NR };
   });
-  ok('save: the learned path skills come back', r.skills.join() === 'skill_001,skill_002,skill_003,skill_004,skill_005,skill_006,skill_085', r.skills.join());
+  ok('save: the learned path skills come back', r.skills.join() === r.had && ['skill_001', 'skill_002', 'skill_003', 'skill_004', 'skill_005', 'skill_006', 'skill_085'].every((x) => r.skills.includes(x)), r.skills.join()); // (?lvl= learns every ready skill)
   ok('save: their bar slots come back', r.slots.join() === 'skill_002,skill_005', r.slots.join());
-  ok('save: an id that is not ready (skill_007) is dropped, like any unknown id', r.dropped);
+  ok(`save: an id that is not ready (${r.nr}) is dropped, like any unknown id`, r.dropped);
+}
+
+// ---------------------------------------------------------------- SK1: conditional blows (015 counter / alt, 074 mirror)
+{
+  const one = async (id, spots, wait, hitAt, o) => {
+    await ev((s) => __sk.spawn(s), spots);
+    return ev(async ([id, wait, hitAt, o]) => {
+      const T = __sk, g = __g, p = g.player; T.face(T.foes[0].pos.x, T.foes[0].pos.z);
+      const tmp = !g.hero.skills.includes(id); if (tmp) g.hero.skills.push(id);
+      const ok = T.cast(id); let res = null;
+      if (hitAt != null) { await T.wait(hitAt); const inv = p.inv; p.inv = 0; res = p.damage(100, T.foes[0], o || {}); p.inv = inv; }
+      await T.wait(wait); if (tmp) g.hero.skills.splice(g.hero.skills.indexOf(id), 1);
+      return { ok, res: typeof res === 'number' ? Math.round(res) : res, per: T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0)) };
+    }, [id, wait, hitAt, o]);
+  };
+  const a = await one('skill_015', [[0, 2.2]], 1, .25);
+  ok('015: a blow during the stance is turned aside and the counter lands (1.35)', a.ok && a.per.every((v) => near(v, 1.35)), JSON.stringify(a));
+  const b = await one('skill_015', [[0, 2.2]], 1.2, null);
+  ok('015: no blow, the plain cut lands (0.35)', b.ok && b.per.every((v) => near(v, .35)), JSON.stringify(b));
+  const m = await one('skill_074', [[0, 2.5]], 1, .2, { ranged: true });
+  ok('074: a ranged blow on the mirror sends the frost pulse (0.4)', m.ok && m.per.every((v) => near(v, .4)), JSON.stringify(m));
+  const n = await one('skill_074', [[0, 2.5]], 1, null);
+  ok('074: no ranged blow, no pulse', n.ok && n.per.every((v) => near(v, 0)), JSON.stringify(n));
 }
 
 ok('no page errors or skill warnings', errors.length === 0, errors.slice(0, 3).join(' | '));
