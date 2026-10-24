@@ -86,7 +86,7 @@ const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.
   skill_061: 2.1, skill_062: 1.5, skill_063: 2.75, skill_064: 2.52, skill_066: 2.1, skill_083: 1.75, skill_095: 10.7,
   skill_067: 2.35, skill_068: 1.95, skill_070: 2.6, skill_072: 2.8, skill_084: 2, skill_096: 13.5,
 };
-await ev((ids) => { for (const id of ids) if (!__g.hero.skills.includes(id)) __g.hero.learn(id); }, Object.keys(BUDGET)); // (SK4: the batches' skills are learnt here)
+await ev((ids) => { const H = __g.hero; window.__sk4 = { skills: H.skills.slice(), slots: H.slots.slice(), ult: H.ult }; Object.defineProperty(H, 'maxMp', { get: () => 1e7, configurable: true }); for (const id of ids) if (!H.skills.includes(id)) H.learn(id); }, Object.keys(BUDGET)); // (SK4: the batches' skills are learnt for the table below, and forgotten after it; a level-40 test hero can't pay a level-250 skill's mana)
 for (const [id, spots, wait] of [
   ['skill_001', [[0, 2.2]], 1.3], ['skill_002', [[0, 6]], 5], ['skill_003', [[0, 2.4]], 1.3], ['skill_004', [[0, 6]], 6.2],
   ['skill_005', [[0, 5.4]], 1.4], ['skill_085', [[0, 3], [2, 4], [-2.4, 5]], 4.2],
@@ -96,7 +96,7 @@ for (const [id, spots, wait] of [
   ['skill_061', [[0, 3], [2, 3.5]], 1.6], ['skill_062', [[0, 5]], 1.5], ['skill_063', [[0, 5]], 4], ['skill_064', [[0, 5]], 5],
   ['skill_066', [[0, 2]], 1.8], ['skill_083', [[0, 6]], 4.6], ['skill_095', [[0, 5], [1.5, 7]], 5.2],
   ['skill_067', [[0, 2.5]], 1.2], ['skill_068', [[0, 6]], 1.6], ['skill_070', [[0, 5]], 4.2], ['skill_072', [[0, 7]], 1.6],
-  ['skill_084', [[0, 7]], 1.6], ['skill_096', [[0, 5], [2, 8]], 6.4],
+  ['skill_084', [[0, 7]], 1.6], ['skill_096', [[0, 5], [.5, 7]], 6.4],
 ]) {
   await ev((s) => __sk.spawn(s), spots);
   const r = await ev(async ([id, wait]) => {
@@ -108,6 +108,7 @@ for (const [id, spots, wait] of [
   ok(`${id}: per-foe BEU total equals the budget ${BUDGET[id]}`, r.ok && r.per.every((v) => near(v, BUDGET[id])), r.per.map((v) => v.toFixed(3)).join(' '));
   ok(`${id}: one damage() call per blow or tick`, r.calls.join() === r.evs.join(), `calls ${r.calls} events ${r.evs}`);
 }
+await ev(async () => { const H = __g.hero, S = window.__sk4; if (!S) return; delete H.maxMp; H.skills.length = 0; H.skills.push(...S.skills); H.slots.length = 0; H.slots.push(...S.slots); H.ult = S.ult; H.mp = H.maxMp; const t0 = __g.time; while (__g.skillCore.casts.length && __g.time - t0 < 8) await new Promise((r) => setTimeout(r, 50)); }); // (SK4: back to the reference hero, the table's last casts over)
 
 // ---------------------------------------------------------------- 3. caps hold (skill_003: cap 6 inside its 3.6 m ring)
 {
