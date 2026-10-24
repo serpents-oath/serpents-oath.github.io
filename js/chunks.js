@@ -88,6 +88,32 @@ function merge(parts) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('aK', new THREE.BufferAttribute(kk, 1));
   g.computeBoundingSphere(); return g;
 }
+// v31 (Roy: "round some of the rocks in the sea there is an unclear white"): the surf round a sea rock was two big flat
+// angular discs (squashed icosahedra) spreading well past the rock, a pale slab on the water. Now it is a thin broken
+// line of foam hugging the rock's own waterline (the union of its three stones where they cut y = 0), white pieces close
+// in (k 0) and a few pale aqua dashes a little further out (k 1), with gaps, laid just over the swell
+const SEAROCK_WL = [[0, 0, .88], [.7, .3, .59], [-.62, -.42, .4]]; // x, z, radius of each stone at the waterline
+function foamRing(k) {
+  const pos = [], N = 30, rnd = (i) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const edge = (a) => { // how far out the rock reaches along angle a
+    const dx = Math.cos(a), dz = Math.sin(a); let R = .3;
+    for (const [cx, cz, r] of SEAROCK_WL) { const b = cx * dx + cz * dz, c = cx * cx + cz * cz - r * r, D = b * b - c; if (D >= 0) R = Math.max(R, b + Math.sqrt(D)); }
+    return R;
+  };
+  const y = .05 + k * .005;
+  for (let i = 0; i < N; i++) {
+    if (rnd(i) < (k ? .55 : .2)) continue; // the gaps
+    const a0 = i / N * Math.PI * 2, a1 = (i + .55 + rnd(i + 50) * .4) / N * Math.PI * 2;
+    const in0 = edge(a0) + (k ? .2 + rnd(i + 9) * .12 : -.04), in1 = edge(a1) + (k ? .2 + rnd(i + 9) * .12 : -.04);
+    const w = k ? .09 : .13 + rnd(i + 20) * .12;
+    const P = (a, r) => [Math.cos(a) * r, y, Math.sin(a) * r];
+    const A = P(a0, in0), B = P(a1, in1), C = P(a0, in0 + w), D = P(a1, in1 + w);
+    pos.push(...A, ...B, ...C, ...C, ...B, ...D);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(0).flatMap(() => [0, 1, 0]), 3));
+  return g;
+}
 // flatten whatever lies under y0 onto it (a rock's body under the water)
 function sink(g, y0) { const p = g.attributes.position.array; for (let i = 1; i < p.length; i += 3) if (p[i] < y0) p[i] = y0; g.computeBoundingSphere(); return g; }
 const cyl = (rt, rb, h, s = 6) => new THREE.CylinderGeometry(rt, rb, h, s);
@@ -715,7 +741,7 @@ function vegGeometry() {
     // writes no depth, so a whole rock under it showed as a pale bulb with the outline pass drawn round it: from a low
     // camera a row of glass bubbles along the sea. Now only the wet cap shows, breaking the surface, in its foam)
     searock: sink(merge([part(ico(1, 1), '#6e6862', { y: -.35, sy: .95, shade: 1, k: K_STONE }), part(ico(.62, 0), '#857e74', { x: .7, y: -.2, z: .3, sy: .9, shade: 1, k: K_STONE }), part(ico(.5, 0), '#5a5550', { x: -.62, y: -.3, z: -.42, shade: 1, k: K_STONE }),
-      part(ico(1.55, 0), '#f4f8f6', { y: .03, sy: .02 }), part(ico(1.15, 0), '#d4ecea', { x: .3, y: .05, z: -.1, sy: .02, ry: .5 })]), -.1),
+      part(foamRing(0), '#f4f8f6'), part(foamRing(1), '#cfe9ea')]), -.1),
     // decorative ledge stones for painted cliffs and highland edges
     ledge: merge([part(new THREE.BoxGeometry(1.6, .7, .9), '#7f776c', { y: .2, ry: .1, shade: .9, k: K_STONE }), part(new THREE.BoxGeometry(1.0, .5, .8), '#958c7e', { x: .9, y: .1, z: .25, ry: -.3, shade: .9, k: K_STONE }),
       part(new THREE.BoxGeometry(.8, .45, .7), '#6c655c', { x: -.85, y: .08, z: -.1, ry: .4, shade: .9, k: K_STONE })]),

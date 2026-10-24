@@ -73,6 +73,9 @@ RP.camera.layers.set(1);
 // round 33 (Roy: "the game starts a bit zoomed in; only when you zoom out do you reach our default maximum zoom out"): the
 // default view is the farthest the wheel goes. Only the wheel changes it (no scene or talk does), and it is kept for the session
 const ZOOM_OUT = .87;
+// v31 (Roy): rowing a boat of her own the camera steps back 30% less than it does for the giants (giants.js camWide: up to
+// +80% close to them, so +56% here; it was +35%)
+const BOAT_ZOOM = 1 + .8 * .7;
 const g = {
   R, ui, scene: null, world: null, player: null, hero: null, enemies: [], allies: [], critters: [], pickups: [], npcs: {}, props: [],
   waiters: [], updaters: [], interactables: [], cutscene: false, freeze: false, paused: true, time: 0, state: 'title',
@@ -484,7 +487,7 @@ function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.
 g.snapCam = snapCam;
 function cameraInput(dt) {
   if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, ZOOM_OUT); input.wheel = 0; } // the wheel comes in to .6 and back out to the default, as far as it goes
-  const want = (g.player?.boat ? 1.35 : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
+  const want = (g.player?.boat ? BOAT_ZOOM : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
 }

@@ -48,6 +48,7 @@ const stoneDecal = (m) => {
 };
 export const angTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 export function lerpAng(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; }
+const SEA_BREAK = new Set(['chase', 'windup', 'attack', 'aim', 'feat', 'mab', 'leapWind', 'rushWind', 'rush']); // (v31: what breaks off when she boats away)
 const angDiff = (a, b) => { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
 const LOUD = 1.3; // her swings and the blows they land ring 30% louder (Roy, round 15; skills.js does the same for skills)
@@ -1031,7 +1032,16 @@ export class Enemy extends Actor {
     g.fx.spawn(tmp.set(best.pos.x, best.pos.y + 1, best.pos.z), 10, { colors: [H.color || '#8fe05a', '#ffffff'], speed: 1.5, life: .6, gravity: -3 });
   }
   // she is in a town and it is not: it will not come after her (g.townAt, poi.js; story fights are exempt)
-  townShut(tp) { const g = this.g; return this.noTown && !g.storyFight && !!g.townAt?.(tp.x, tp.z, 3) && !g.townAt(this.pos.x, this.pos.z, 3); }
+  townShut(tp) { const g = this.g; return this.seaShut() || (this.noTown && !g.storyFight && !!g.townAt?.(tp.x, tp.z, 3) && !g.townAt(this.pos.x, this.pos.z, 3)); }
+  // v31 (Roy: "flying monsters attacked me while I was on the boat; that can't happen"): out on the water in a boat (or in the
+  // sea beside it, thrown out by a shark) she is no land beast's or flyer's prey: only the sea's own (sea.js sharks and
+  // whales) may come for her there. A swimming foe (a crab, a serpent) only if she rows right up to it. Story fights keep theirs
+  seaShut() {
+    const g = this.g, p = g.player;
+    if (!p || this.story || this.boss && !this.giant || g.storyFight || !(p.boat || g.sea?.overboard)) return false;
+    if (this.T.seaFoe) return false;
+    return !(this.T.swims && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < 5);
+  }
   update(dt) {
     const g = this.g, T = this.T;
     if (this.dead) return;
@@ -1063,6 +1073,8 @@ export class Enemy extends Actor {
     if (T.stone && this.exposed > 0 && Math.random() < dt * 14) { const b = this.facing + Math.PI; g.fx.spawn(tmp.set(this.pos.x + Math.sin(b) * .4, this.pos.y + 1.3, this.pos.z + Math.cos(b) * .4), 1, { colors: ['#fff2b0', '#ffcf5a'], speed: .8, gravity: -2.5, life: .6, size: .1 }); } // gold motes off its open back
     if (this.stunT > 0) { if (this.feat) this.endFeat(); this.stunT -= dt; anim.stagger = this.stunT; if (Math.random() < .1) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height + .2, this.pos.z), 1, { color: '#ffe866', speed: .6, gravity: 0, life: .5, size: .12 }); this.finish(dt); return; }
     const homeD = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
+    // v31: she took to a boat: whatever was coming for her (a swoop, a wind-up, a shot being aimed) breaks off and it goes home
+    if (SEA_BREAK.has(this.state) && this.seaShut()) { if (this.feat) this.endFeat(); if (this.mabS) g.mdb?.abilityEnd(this, true); this.clearTele(); this.state = 'return'; this.comboed = false; }
     if (this.lockA != null && this.state !== 'windup') this.lockA = null; // (v31 T7: a wind-up broken off forgets its aim)
     switch (this.state) {
       case 'spawn': {

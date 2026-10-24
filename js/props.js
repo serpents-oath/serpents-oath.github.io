@@ -460,6 +460,8 @@ function hullGeo(S, nU, nV, inner, colorOf) {
   return ng;
 }
 
+// v31: the rowing: thwart and tholes (as fractions of her length), the loom inboard of the pin and the oar outboard of it (m)
+export const ROW = { seatU: .52, lockU: .45, inb: .62, out: 2.05 };
 const BW = ['#2a1a2e', '#4a2c2e', '#6b4426', '#8a5a34', '#a8744a', '#c8945e']; // V's wood: violet shadow .. honey light
 const boatMat = (key, paint) => { const m = new THREE.MeshToonMaterial({ map: paTex(key, 48, 36, paint), gradientMap: toonRamp() }); m.map.wrapS = m.map.wrapT = THREE.ClampToEdgeWrapping; return m; };
 // the outside (x along her length, y round the hull: the sheer at both edges, the keel in the middle)
@@ -518,17 +520,21 @@ export function makeBoat() {
   }
   p.lift = .14;
   const bench = (u, wd) => { const z = S.z(u), y = S.top(u) - .2; box(body, S.w(u) * 1.8 * wd, .08, .34, '#9a6c40', 0, y, z); return [z, y]; };
-  const [seatZ, seatY] = bench(.32, .95); bench(.68, .9);
+  // v31 (Roy: "VAL in the middle, rowing"): the rowing thwart amidships, where she sits facing the stern as a rower does;
+  // a bench aft of her feet and the mast thwart forward of her back
+  bench(.27, .92); bench(.69, .9);
+  const [seatZ, seatY] = bench(ROW.seatU, .97);
   p.seat = anchor(body, 0, seatY + .05, seatZ);
   p.stern = anchor(body, 0, seatY - .05, -1.85);
-  // mast, yard
-  cyl(body, .08, 4.7, '#6b4a2c', 0, 2.2, .3, 6);
-  box(body, .3, .12, .3, '#5a3a22', 0, .14, .3);
-  rod(body, [-1.55, 4.25, .38], [1.55, 4.25, .38], .055, '#6b4a2c', 5);
-  cone(body, .1, .3, '#e2ab38', 0, 4.68, .3, 5, { noShadow: true });
-  for (const sx of [-1, 1]) { rod(body, [0, 4.45, .3], [sx * S.w(.5) * .95, S.top(.5), 0], .015, PAL.rope, 3, { noShadow: true }); }
-  rod(body, [0, 4.45, .3], [0, S.top(1) + .3, L / 2 - .05], .015, PAL.rope, 3, { noShadow: true });
-  rod(body, [0, 4.45, .3], [0, S.top(0) + .2, -L / 2 + .3], .015, PAL.rope, 3, { noShadow: true });
+  // mast, yard (v31: stepped further forward, through the forward thwart, to leave the rower room to swing back)
+  const MZ = S.z(.69);
+  cyl(body, .08, 4.7, '#6b4a2c', 0, 2.2, MZ, 6);
+  box(body, .3, .12, .3, '#5a3a22', 0, .14, MZ);
+  rod(body, [-1.55, 4.25, MZ + .08], [1.55, 4.25, MZ + .08], .055, '#6b4a2c', 5);
+  cone(body, .1, .3, '#e2ab38', 0, 4.68, MZ, 5, { noShadow: true });
+  for (const sx of [-1, 1]) { rod(body, [0, 4.45, MZ], [sx * S.w(.66) * .95, S.top(.66), MZ - .25], .015, PAL.rope, 3, { noShadow: true }); }
+  rod(body, [0, 4.45, MZ], [0, S.top(1) + .3, L / 2 - .05], .015, PAL.rope, 3, { noShadow: true });
+  rod(body, [0, 4.45, MZ], [0, S.top(0) + .2, -L / 2 + .3], .015, PAL.rope, 3, { noShadow: true });
   // bow: stem post, bronze ram, painted eyes
   beam(body, [0, S.top(1) - .1, L / 2 - .05], [0, S.top(1) + .45, L / 2 + .18], .14, .14, '#3a2a1e');
   ball(body, .09, '#e2ab38', 0, S.top(1) + .5, L / 2 + .2, 0, { noShadow: true });
@@ -559,67 +565,102 @@ export function makeBoat() {
     const s1 = cyl(body, .2, .04, u > .8 ? '#239e94' : '#c08a3a', x, y, z, 10, { noShadow: true }); s1.rotation.z = HP;
     const s2 = cyl(body, .08, .05, '#e8e0cc', x + sx * .01, y, z, 6, { noShadow: true }); s2.rotation.z = HP;
   }
-  amphora(body, .35, .08, 1.5, .8, PAL.terra, .3); // (on the deck)
-  ropeCoil(body, -.3, .08, 1.55, .9);
+  amphora(body, .35, .08, 1.62, .8, PAL.terra, .3); // (on the deck)
+  ropeCoil(body, -.3, .08, 1.7, .9);
   box(body, .5, .3, .4, '#8a6a46', -.25, .23, -1.55);
-  // oars (2 per side) pivot on the rail
+  // v31: one pair of oars, worked by the rower: each turns on a bronze thole pin on the rail just aft of her thwart; the
+  // loom runs ROW.inb inboard to the grip in her hand, the blade ROW.out outboard (animateBoat: the stroke)
   p.oars = [];
-  for (const sx of [-1, 1]) for (const u of [.42, .58]) {
-    const o = dyn(pivot(body, sx * S.w(u) * .98, S.top(u) + .06, S.z(u)));
+  for (const sx of [-1, 1]) {
+    const u = ROW.lockU, x = sx * S.w(u) * .98, y = S.top(u) + .06, z = S.z(u);
+    cyl(body, .025, .2, '#c08a3a', x, y + .02, z - .07, 5, { noShadow: true }); cyl(body, .025, .2, '#c08a3a', x, y + .02, z + .07, 5, { noShadow: true }); // the pins
+    const o = dyn(pivot(body, x, y, z));
     o.rotation.order = 'YZX';
-    box(o, 2.5, .06, .06, '#9a6c40', sx * .65, 0, 0);
-    box(o, .55, .03, .2, '#8a5e38', sx * 1.75, 0, 0);
-    o.userData.side = sx; o.userData.ph = u * 3; p.oars.push(o);
+    const lo = -ROW.inb, hi = ROW.out - .45;
+    box(o, hi - lo, .055, .055, '#9a6c40', sx * (lo + hi) / 2, 0, 0);
+    box(o, .2, .07, .07, '#4a2c2e', sx * (lo + .1), 0, 0); // the grip, worn dark
+    box(o, .06, .075, .075, '#c08a3a', sx * .06, 0, 0); // a leather-and-bronze collar at the pin
+    const bl = pivot(o, sx * (ROW.out - .25), 0, 0); box(bl, .52, .2, .03, '#8a5e38', 0, 0, 0); box(bl, .52, .04, .035, '#f6d27a', 0, -.08, 0, { noShadow: true }); // the blade (square to the water: its face on y), a gilt tip
+    o.userData.side = sx; o.userData.grip = new THREE.Vector3(sx * (lo + .08), 0, 0); o.userData.blade = new THREE.Vector3(sx * (ROW.out - .2), 0, 0); p.oars.push(o);
   }
   // sail (billowing plane) on the yard
-  const sail = dyn(pivot(body, 0, 4.2, .42), true); p.sail = sail;
+  const sail = dyn(pivot(body, 0, 4.2, MZ + .12), true); p.sail = sail;
   const sg = new THREE.PlaneGeometry(2.9, 1.75, 6, 4); sg.translate(0, -.875, 0);
   const sm = new THREE.MeshToonMaterial({ map: sailTexture(), side: THREE.DoubleSide, gradientMap: toonRamp() });
   const sailMesh = new THREE.Mesh(sg, sm); sailMesh.castShadow = true; sail.add(sailMesh);
   p.sailMesh = sailMesh; p.sailBase = Float32Array.from(sg.attributes.position.array);
-  // foam at the bow, shown with speed
-  const foam = dyn(pivot(root, 0, .03, 0)); p.foam = foam;
-  const fo = { noShadow: true, basic: true };
-  for (const sx of [-1, 1]) {
-    for (let k = 0; k < 6; k++) box(foam, .2 - k * .015, .03, .2, k % 2 ? '#d8eef8' : '#f4fbff', sx * (.15 + k * .2), 0, L / 2 + .35 - k * .42, fo);
-    for (let k = 0; k < 5; k++) box(foam, .16, .03, .16, k % 2 ? '#d8eef8' : '#f4fbff', sx * (.3 + k * .12), 0, -L / 2 - .2 - k * .5, fo);
-  }
-  foam.visible = false;
-  p.t = Math.random() * 10; p.spd = 0; p.turn = 0;
+  // v31: she rows, so the sail is furled: brailed up in a roll along the yard, lashed at three points (animateBoat hides
+  // the spread sail; a wreck or a story scene may still show it)
+  const furl = p.furl = pivot(body, 0, 4.12, MZ + .14);
+  { const f = cyl(furl, .13, 2.7, '#e8dcc0', 0, 0, 0, 7); f.rotation.z = HP; const f2 = cyl(furl, .09, 2.9, '#d8c8a4', 0, -.07, .05, 6, { noShadow: true }); f2.rotation.z = HP;
+    for (const x of [-1, 0, 1]) { const l = cyl(furl, .145, .07, PAL.rope, x * 1.05, 0, 0, 7, { noShadow: true }); l.rotation.z = HP; }
+    const st = cyl(furl, .135, .5, '#2aa59a', .45, 0, 0, 7, { noShadow: true }); st.rotation.z = HP; } // (a strip of the sail's teal border showing)
+  // (v31, Roy: "not just white squares round it": the box foam is gone; the boat's wake, bow wave and the oars' splashes are
+  // painted on the water by boatwake.js)
+  p.bow = anchor(root, 0, 0, L / 2 + .3); p.sternW = anchor(root, 0, 0, -L / 2 - .1);
+  p.t = Math.random() * 10; p.spd = 0; p.turn = 0; p.oarPh = ROW_REST; // (the oars at rest)
   rect(p, 0, 0, .95, 2.65);
   done(p);
   animateBoat(p, 0, { speed: 0 });
   return p;
 }
 
-// speed 0 (moored) .. 1 (full sail), turn -1..1 (left..right)
+// v31 (Roy): the stroke of a pair of oars, by its phase u (0..1): the drive (u < ROW_DRIVE), blades buried and swept from
+// bow to stern so the boat goes forward; then the recovery, blades lifted clear and feathered flat, carried back to the bow.
+// sweep: the blade's angle toward the bow (rad); dip: how far the loom tips down at the pin (rad: the blade in the water at
+// DIP_WET); wet 0..1 how buried the blade is; feather 0 square .. 1 flat; lean: the rower's body (+ toward the stern at
+// the catch, - laid back at the finish); surge: the hull's push, + through the drive, - as she glides (averages 0)
+export const ROW_DRIVE = .42, ROW_REST = .7; // (the rest: mid-recovery, blades clear and level)
+const SW_C = .5, SW_F = .45, DIP_WET = .43, DIP_DRY = .2, DIP_REST = .3;
+const ez = (x) => .5 - .5 * Math.cos(Math.PI * clamp01(x));
+export function strokeAt(u, o = {}) {
+  u = ((u % 1) + 1) % 1;
+  const D = ROW_DRIVE, drive = u < D, k = drive ? u / D : (u - D) / (1 - D);
+  o.sweep = drive ? lerp(SW_C, -SW_F, ez(k)) : lerp(-SW_F, SW_C, ez(k));
+  o.wet = u < D - .03 ? 1 : u < D + .06 ? 1 - smooth(D - .03, D + .06, u) : smooth(.93, 1, u);
+  o.dip = lerp(DIP_DRY, DIP_WET, o.wet);
+  o.feather = drive ? 1 - smooth(D - .02, D + .1, u) : smooth(.86, .97, u); // flat through the recovery, squared just before the catch
+  o.feather = 1 - o.feather;
+  o.lean = drive ? lerp(.36, -.24, ez(k * 1.1)) : lerp(-.24, .36, ez((k - .12) / .8)); // the body swings back last on the drive, forward first on the recovery
+  o.surge = drive ? Math.sin(Math.PI * k) : -Math.sin(Math.PI * k) * D / (1 - D);
+  return o;
+}
+const _st = {};
+// speed 0 (moored) .. 1 (full speed), turn -1..1 (left..right) (the heel in a turn); rowing (v31): o.rate strokes a second
+// (0: the oars come to rest, level, once the stroke under way has carried them out of the water), o.steer -1..1 (the
+// inside oar pulls shorter in a turn); o.heave / o.pitch / o.roll: the sea's own swell under her (vehicles.js)
 export function animateBoat(b, dt, o = {}) {
   const speed = clamp01(o.speed ?? 0), turn = Math.max(-1, Math.min(1, o.turn ?? 0));
   b.t += dt; b.spd += (speed - b.spd) * Math.min(1, dt * 3); b.turn += (turn - b.turn) * Math.min(1, dt * 3);
   const t = b.t, s = b.spd;
-  b.body.position.y = (b.lift || 0) + Math.sin(t * 1.7) * .05 + Math.sin(t * 2.9 + 1) * .025;
-  b.body.rotation.z = Math.sin(t * 1.15) * .035 + b.turn * s * .14;
-  b.body.rotation.x = Math.sin(t * 1.45 + .5) * .022 - s * .04;
-  // sail: reefed when idle, full and billowing at speed
-  const full = smooth(0, .45, s);
-  b.sail.scale.y = lerp(.45, 1, full);
-  const P = b.sailMesh.geometry.attributes.position, base = b.sailBase, bil = .1 + s * .7;
-  for (let i = 0; i < P.count; i++) {
-    const x = base[i * 3], y = base[i * 3 + 1], u = x / 2.9 + .5, v = -y / 1.75;
-    const flap = Math.sin(t * 6 + u * 5 + v * 3) * .05 * (1 - full * .7);
-    P.setZ(i, (bil * Math.sin(Math.PI * u) * v * (1.4 - v * .6) + flap * v) * (1 + Math.sin(t * 2.2) * .06));
+  // the stroke: the phase only ever runs forward (Roy: "not the oars going backwards"), faster with the rate (Shift)
+  const rate = Math.max(0, o.rate || 0);
+  b.rate = (b.rate || 0) + (rate - (b.rate || 0)) * Math.min(1, dt * 3);
+  b.oarPh = b.oarPh || 0;
+  const resting = rate < .05, toRest = (((ROW_REST - b.oarPh) % 1) + 1) % 1;
+  if (b.holdPh != null) b.oarPh = b.holdPh; // (tests and shots: the stroke held at one phase)
+  else if (!resting) b.oarPh += dt * Math.max(.35, b.rate);
+  else if (toRest > .002) b.oarPh += Math.min(toRest, dt * Math.max(.6, b.rate)); // carry the stroke on to the rest, never back
+  const rowing = b.holdPh != null || !resting || toRest > .002;
+  b.rowK = (b.rowK || 0) + ((rowing ? 1 : 0) - (b.rowK || 0)) * Math.min(1, dt * (rowing ? 4 : 1.5));
+  const S = strokeAt(b.oarPh, _st), K = b.rowK;
+  b.stroke = S; b.drive = S.surge * K;
+  // afloat: the swell lifts and rolls her (stronger than before, and with the sea's own waves); each drive lifts the bow
+  b.body.position.y = (b.lift || 0) + Math.sin(t * 1.7) * .06 + Math.sin(t * 2.9 + 1) * .03 + (o.heave || 0);
+  b.body.rotation.z = Math.sin(t * 1.15) * .05 + Math.sin(t * 2.3 + 2) * .015 + b.turn * s * .14 + (o.roll || 0);
+  b.body.rotation.x = Math.sin(t * 1.45 + .5) * .03 - s * .03 - Math.max(0, S.surge) * .03 * K + (o.pitch || 0);
+  // she rows: the sail stays furled on its yard (makeBoat), the spread one hidden
+  b.sail.visible = false; if (b.furl) b.furl.visible = true;
+  // the oars: at rest level and square to the hull, blades just clear of the water; rowing, the stroke (the inside oar
+  // shorter in a turn)
+  const steer = Math.max(-1, Math.min(1, o.steer || 0));
+  for (const oar of b.oars) {
+    const sx = oar.userData.side, amp = 1 - .55 * Math.max(0, sx * steer);
+    const sw = S.sweep * amp * K, dip = lerp(DIP_REST, S.dip, K), fe = S.feather * K;
+    oar.rotation.y = -sx * sw;
+    oar.rotation.z = -sx * dip;
+    oar.rotation.x = sx * fe * 1.45; // feathered: the blade turned flat through the recovery
   }
-  P.needsUpdate = true; b.sailMesh.geometry.computeVertexNormals();
-  // oars: stroke while rowing slowly, shipped along the hull under sail
-  const ship = smooth(.45, .75, s), row = smooth(0, .1, s) * (1 - ship);
-  b.oarPh = (b.oarPh || 0) + dt * (2.4 + s * 2.5) * (row > 0 ? 1 : 0);
-  for (const o of b.oars) {
-    const sx = o.userData.side, ph = b.oarPh;
-    const sweep = row * .5 * Math.cos(ph), dip = row * (Math.sin(ph) > 0 ? .14 * Math.sin(ph) : .22 * Math.sin(ph));
-    o.rotation.y = sx * lerp(sweep, 1.3, ship);
-    o.rotation.z = sx * -lerp(.32 + dip, .02, ship);
-  }
-  b.foam.visible = s > .08; b.foam.scale.set(1, 1, .4 + s * .8);
 }
 
 // ================================================================== DOCK
@@ -2141,7 +2182,7 @@ export function makePetrified(seed = 1, pose = null, broken = null) {
 export function makeWreck(seed = 1) {
   const p = newProp('wreck'), r = p.root, R = rng(seed + 600);
   const b = makeBoat();
-  b.sail.visible = false; b.foam.visible = false;
+  b.sail.visible = false;
   for (const o of b.oars) o.visible = false;
   b.root.rotation.set(.08, 0, .55); b.root.position.set(0, -.55, 0);
   r.add(b.root);

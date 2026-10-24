@@ -2158,6 +2158,7 @@ class Townsfolk {
     if (npc.spot && npc.spot !== spot) npc.spot.occ = null;
     npc.spot = spot; spot.occ = npc;
     npc.mode = 'walk'; npc.target = spot; npc.then = then; npc.dur = dur; npc.best = Infinity; npc.stuck = 0;
+    npc.route = CK.routeAround(this.g.world.collide, npc.pos.x, npc.pos.z, spot.x, spot.z); npc.replan = false; // v31 (Roy): round houses and fountains, not into them
     return true;
   }
   choose(npc) {
@@ -2211,8 +2212,10 @@ class Townsfolk {
     }
     a.look = npc.partner ? npc.partner.pos : attend(npc, dt, P, dP, this.still); // round 33 (NPC): a glance as she comes near, not a stare (npcs.js)
     if (npc.mode === 'walk') {
-      const tg = npc.target, dx = tg.x - npc.pos.x, dz = tg.z - npc.pos.z, d = Math.hypot(dx, dz);
-      if (d < .2) { // arrived
+      // v31: the way round what stands in between, corner by corner (Townsfolk.goTo)
+      while (npc.route?.length > 1 && Math.hypot(npc.route[0].x - npc.pos.x, npc.route[0].z - npc.pos.z) < .45) { npc.route.shift(); npc.best = Infinity; }
+      const tg = npc.route?.length > 1 ? npc.route[0] : npc.target, dx = tg.x - npc.pos.x, dz = tg.z - npc.pos.z, d = Math.hypot(dx, dz);
+      if (d < .2 && tg === npc.target) { // arrived
         npc.pos.x = tg.x; npc.pos.z = tg.z;
         a.moving = false;
         if (npc.then === 'home') { this.hide(npc, true); return; }
@@ -2224,12 +2227,16 @@ class Townsfolk {
       if (dP < 1.1 && ((P.x - npc.pos.x) * dx + (P.z - npc.pos.z) * dz) > 0) { a.moving = false; return; }
       const s = Math.min(d, npc.speed * dt), nx = npc.pos.x + dx / d * s, nz = npc.pos.z + dz / d * s;
       if (g.world.depthAt(nx, nz) > .3) { npc.mode = 'idle'; npc.t = 1; a.moving = false; return; }
+      const ox = npc.pos.x, oz = npc.pos.z;
       npc.pos.x = nx; npc.pos.z = nz;
       g.world.resolve(npc.pos, .32);
+      if (g.world.collide.blocked(npc.pos.x, npc.pos.z, .2)) { npc.pos.x = ox; npc.pos.z = oz; } // (v31: wedged between two things: no step at all, never into either)
       npc.pos.y = g.world.ground(npc.pos.x, npc.pos.z);
       this.face(npc, Math.atan2(dx, dz), dt * 1.4);
       a.moving = true; a.speed = .42 + npc.speed * .1;
-      if (d < npc.best - .3) { npc.best = d; npc.stuck = 0; } else if ((npc.stuck += dt) > 2.5) { npc.mode = 'idle'; npc.t = .5 + Math.random(); a.moving = false; }
+      if (d < npc.best - .3) { npc.best = d; npc.stuck = 0; }
+      else if ((npc.stuck += dt) > 1 && !npc.replan) { npc.replan = true; npc.stuck = 0; npc.best = Infinity; npc.route = CK.routeAround(g.world.collide, npc.pos.x, npc.pos.z, npc.target.x, npc.target.z); } // (v31: held up: look for a way round once)
+      else if (npc.stuck > 2.5) { npc.mode = 'idle'; npc.t = .5 + Math.random(); a.moving = false; }
       return;
     }
     a.moving = false;
