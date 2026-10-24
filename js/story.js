@@ -1591,7 +1591,7 @@ export class Story {
     S.sfx('rumble'); S.shake(.7); gallop = 1;
     // v31 (Roy: "an unclear yellow circle; only the ring should be seen"): his ring as the item itself (weapons.js: the gold
     // band, its bezel and the teal stone), standing on its edge with its hole to the camera, instead of a flat unlit torus
-    const ring = makeItemModel('rain_ring'); ring.scale.setScalar(1.35); // (about the old ring's size, so it reads from the play camera)
+    const ring = makeItemModel('rain_ring'); ring.scale.setScalar(.4); // (v31b, Roy: 70% smaller than before, a real ring's size beside her)
     ring.traverse((o) => { if (o.isMesh && o.material?.emissive && !o.userData.outline) { o.material = o.material.clone(); o.material.emissive.set('#6a4c10'); } }); // a warm glint in the night street
     ring.visible = false; g.scene.add(ring);
     const ringAt = { x: land.x, z: land.z };
@@ -1615,8 +1615,8 @@ export class Story {
         g.cam.k = 3; g.cam.locked = false;
         if (!dropped && t > .8) { dropped = true; ring.visible = true; const q = off(P0, h + Math.PI, .6); ringAt.x = q.x; ringAt.z = q.z; ring.position.set(q.x, P0.y + .9, q.z); }
         if (dropped) {
-          const gy0 = W.ground(ringAt.x, ringAt.z); vy += 9 * dt; ring.position.y = Math.max(gy0, ring.position.y - vy * dt);
-          ring.rotation.y = ring.position.y > gy0 ? ring.rotation.y + dt * 9 : Math.PI / 4 - .5; // tumbling down, then still, its hole to the camera
+          const gy0 = W.ground(ringAt.x, ringAt.z) + .045; vy += 9 * dt; ring.position.y = Math.max(gy0, ring.position.y - vy * dt);
+          if (ring.position.y > gy0) { ring.rotation.y += dt * 9; ring.rotation.x += dt * 6; } else ring.rotation.set(Math.PI / 2, 0, .6); // tumbling down, then lying flat on the street like a dropped ring (v31b, Roy)
         }
         return t < 6 && live;
       });
