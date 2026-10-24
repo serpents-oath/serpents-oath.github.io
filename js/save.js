@@ -1,6 +1,26 @@
 // Progress: kept in this browser, and in the player's Claude account when the page runs on claude.ai,
 // so a game started on one device continues on another.
-const KEY = 'serpents-oath-save';
+// v31b (Roy 24.10, item 6): three save slots. Each slot is one record (local 'serpents-oath-save-<n>', cloud
+// data/users/<uid>/save-<n>) with a small summary (sum: chapter, area, level) and its play time (pt, seconds) and last
+// saved time (t). What belongs to the player rather than to one journey (key bindings, the cards already read, music
+// and sound, the tracker's fold) is kept once for all slots ('serpents-oath-player', cloud data/users/<uid>/player).
+// Which slot is being played is the active-slot pointer ('serpents-oath-active'). The slot picture (a ~192x108 JPEG of
+// the game view) is local only ('serpents-oath-thumb-<n>'), never in the cloud record.
+// The language: its own key ('serpents-oath-lang'), and also still written into the old single save's lang field
+// ('serpents-oath-save'), which the launcher reads (launcher/app/ui/launcher.js pickLang). That old key is otherwise
+// left as it was: on first run its progress is copied into slot 1 (the newer of local and cloud) and it stays as a
+// backup for a release.
+const LEGACY = 'serpents-oath-save';
+export const SLOT_COUNT = 3;
+const SLOT_KEY = (n) => LEGACY + '-' + n;
+const THUMB_KEY = (n) => 'serpents-oath-thumb-' + n;
+const PLAYER_KEY = 'serpents-oath-player';
+const ACTIVE_KEY = 'serpents-oath-active';
+const LANG_KEY = 'serpents-oath-lang';
+const MIGRATED_KEY = 'serpents-oath-slots'; // '1' once the old single save has been looked at
+// what the player keeps across every slot
+export const PLAYER_FIELDS = ['keys', 'howSeen', 'skillHowSeen', 'music', 'sfx', 'tips', 'tkOpen'];
+
 let db = null, uid = null;
 const ready = (async () => {
   try {
@@ -13,28 +33,113 @@ const ready = (async () => {
   } catch { /* no cloud this visit */ }
 })();
 const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-const ref = () => db.doc('data/users/' + uid + '/save');
+// (a doc path has an even number of segments: data/users/<uid>/save-1, not .../saves/1)
+const ref = (name) => db.doc('data/users/' + uid + '/' + name);
+const cloudName = (n) => 'save-' + n;
 
-export function localLoad() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
-export async function cloudReady() { await withTimeout(ready, 6000); return !!db; }
-export async function loadBest() {
-  const local = localLoad();
-  let cloud = null;
-  if (await cloudReady()) {
-    try { const s = await withTimeout(ref().get(), 5000); cloud = s && s.exists ? s.data() : null; } catch { cloud = null; }
-  }
-  if (cloud && (!local.t || (cloud.t || 0) > local.t)) return { ...cloud, from: 'cloud' };
-  return { ...local, from: 'local' };
+const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const okSlot = (n) => Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
+export const hasGame = (d) => !!(d && d.v === 2 && d.hero && !d.del);
+
+// ---- player-wide settings ----
+export function player() { return read(PLAYER_KEY) || {}; }
+let pTimer = null;
+export function savePlayer(patch) {
+  const next = Object.assign(player(), patch, { t: Date.now() });
+  write(PLAYER_KEY, next);
+  clearTimeout(pTimer);
+  pTimer = setTimeout(async () => { if (!db) return; try { await ref('player').set(player()); } catch { /* read-only or offline */ } }, 800);
 }
-let pending = null, timer = null;
+
+// ---- the active slot ----
+export function activeSlot() { try { const n = +localStorage.getItem(ACTIVE_KEY); return okSlot(n) ? n : 0; } catch { return 0; } }
+export function setActiveSlot(n) { try { if (okSlot(n)) localStorage.setItem(ACTIVE_KEY, String(n)); else localStorage.removeItem(ACTIVE_KEY); } catch { /* */ } }
+export function slotLocal(n) { return okSlot(n) ? read(SLOT_KEY(n)) : null; }
+
+// what older code reads: the active journey with the player's settings over it (ui.js tips, the dev start's keys)
+export function localLoad() { return { ...(slotLocal(activeSlot()) || {}), ...player() }; }
+export async function cloudReady() { await withTimeout(ready, 6000); return !!db; }
+
+// ---- the language (chosen in the launcher; v31b-lang) ----
+export function storedLang() { try { const v = localStorage.getItem(LANG_KEY); if (v === 'he' || v === 'en') return v; } catch { /* */ } const o = read(LEGACY); return o && (o.lang === 'he' || o.lang === 'en') ? o.lang : null; }
+export function storeLang(l) {
+  if (l !== 'he' && l !== 'en') return;
+  try { localStorage.setItem(LANG_KEY, l); } catch { /* */ }
+  const old = read(LEGACY) || {}; // the launcher still reads it here (its other fields stay as they were: the backup)
+  if (old.lang !== l) { old.lang = l; write(LEGACY, old); }
+}
+
+// ---- saving: the player's fields to the player record, the rest to the active slot ----
+const pending = {}; let timer = null;
 export function save(patch) {
-  const next = Object.assign(localLoad(), patch, { t: Date.now() });
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage blocked */ }
-  pending = next;
+  const mine = {}, rest = {};
+  for (const [k, v] of Object.entries(patch || {})) (PLAYER_FIELDS.includes(k) ? mine : rest)[k] = v;
+  if (Object.keys(mine).length) savePlayer(mine);
+  if ('lang' in rest) storeLang(rest.lang);
+  const n = activeSlot();
+  if (!n || !Object.keys(rest).length) return;
+  const next = Object.assign(slotLocal(n) || {}, rest, { t: Date.now() });
+  delete next.del;
+  write(SLOT_KEY(n), next);
+  pending[n] = next;
   clearTimeout(timer);
-  timer = setTimeout(async () => {
-    if (!pending || !db) return;
-    const data = pending; pending = null;
-    try { await ref().set(data); } catch { /* read-only viewer or offline */ }
-  }, 800);
+  timer = setTimeout(flush, 800);
+}
+async function flush() {
+  if (!db) return;
+  for (const n of Object.keys(pending)) { const data = pending[n]; delete pending[n]; try { await ref(cloudName(n)).set(data); } catch { /* read-only viewer or offline */ } }
+}
+
+// ---- the slot picture (local only) ----
+export function slotThumb(n) { try { return localStorage.getItem(THUMB_KEY(n)) || null; } catch { return null; } }
+export function saveThumb(n, url) { if (!okSlot(n) || !url) return; try { localStorage.setItem(THUMB_KEY(n), url); } catch { /* full: no picture */ } }
+
+// ---- deleting a slot: a dated tombstone, so an older copy in the cloud cannot bring it back ----
+export async function deleteSlot(n) {
+  if (!okSlot(n)) return;
+  const stone = { del: 1, t: Date.now() };
+  write(SLOT_KEY(n), stone); delete pending[n];
+  try { localStorage.removeItem(THUMB_KEY(n)); } catch { /* */ }
+  if (activeSlot() === n) setActiveSlot(0);
+  if (await cloudReady()) { try { await withTimeout(ref(cloudName(n)).set(stone), 5000); } catch { /* offline */ } }
+}
+
+// ---- reading every slot (newer of local and cloud), migrating the old single save on first run ----
+const getCloud = async (name) => { try { const s = await withTimeout(ref(name).get(), 5000); return s && s.exists ? s.data() : null; } catch { return null; } };
+const newer = (a, b) => ((b?.t || 0) > (a?.t || 0) ? b : a);
+export async function loadSlots() {
+  const cloud = await cloudReady();
+  const remote = cloud ? await Promise.all([...Array(SLOT_COUNT)].map((_, i) => getCloud(cloudName(i + 1)))) : [];
+  const out = [];
+  for (let n = 1; n <= SLOT_COUNT; n++) {
+    const loc = slotLocal(n), rem = remote[n - 1] || null, best = newer(loc, rem);
+    if (best && best === rem && rem !== loc) write(SLOT_KEY(n), rem); // the cloud's is newer: keep it here too
+    else if (best && best === loc && cloud && (rem?.t || 0) < (loc.t || 0)) { try { ref(cloudName(n)).set(loc); } catch { /* */ } } // made offline: send it up
+    out.push(best || null);
+  }
+  // player settings: the newer of the two
+  if (cloud) { const pr = await getCloud('player'), pl = read(PLAYER_KEY); if (pr && (pr.t || 0) > (pl?.t || 0)) write(PLAYER_KEY, pr); }
+  // first run with slots: the old single save (newer of local and cloud) goes into slot 1; the old key stays as a backup
+  let migrated = false;
+  try { migrated = localStorage.getItem(MIGRATED_KEY) === '1'; } catch { /* */ }
+  if (!migrated) {
+    const used = out.some((d) => d && (hasGame(d) || d.del)); // slots already in use (here or from another device): never overwrite them
+    const oldLoc = read(LEGACY), oldRem = cloud ? await getCloud('save') : null;
+    const newest = [oldLoc, oldRem].filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+    const split = (o) => { const mine = {}, rest = {}; for (const [k, v] of Object.entries(o)) (PLAYER_FIELDS.includes(k) ? mine : rest)[k] = v; return { mine, rest }; };
+    if (newest && !read(PLAYER_KEY)) { const { mine } = split(newest); if (Object.keys(mine).length) write(PLAYER_KEY, { ...mine, t: newest.t || Date.now() }); } // the keys and cards read move to the player
+    if (!used) {
+      const old = [oldLoc, oldRem].filter(hasGame).sort((a, b) => (b.t || 0) - (a.t || 0))[0];
+      if (old) {
+        const { rest } = split(old);
+        const rec = { ...rest, t: old.t || Date.now(), migrated: 1 };
+        write(SLOT_KEY(1), rec); out[0] = rec;
+        if (cloud) { try { await withTimeout(ref(cloudName(1)).set(rec), 5000); } catch { /* */ } }
+        if (!activeSlot()) setActiveSlot(1);
+      }
+    }
+    try { localStorage.setItem(MIGRATED_KEY, '1'); } catch { /* */ }
+  }
+  return out.map((d, i) => ({ n: i + 1, data: hasGame(d) ? d : null }));
 }

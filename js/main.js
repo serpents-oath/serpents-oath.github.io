@@ -14,7 +14,8 @@ import { installSound } from './sound.js'; // round 33: the sound director (musi
 import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
-import { save, loadBest, cloudReady, localLoad } from './save.js';
+import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storedLang, storeLang } from './save.js'; // v31b: three save slots
+import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick, option 1)
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
@@ -909,9 +910,28 @@ function autosave() {
     v: 2, wh: T.HALF, lang: LANG, pos: g.world.realm ? g.realmReturn : [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
     hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
     quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
-    fog: g.map?.fogState(), checkpoint: g.checkpoint ? [g.checkpoint.x, g.checkpoint.z] : null, music: audio.musicOn, sfx: audio.sfxOn,
-    keys: keys.toJSON(), // round 23: the player's key bindings (keys.js); null = today's defaults, as every older save reads
+    fog: g.map?.fogState(), checkpoint: g.checkpoint ? [g.checkpoint.x, g.checkpoint.z] : null,
+    // v31b: the key bindings, music and sound are the player's, for every slot (save.js PLAYER_FIELDS, saved when they change);
+    // the slot keeps its play time and a summary for its card on the home screen (home.js)
+    pt: Math.round(g.playTime || 0), sum: slotSummary(),
   });
+  // and a small picture of the game view for that card (local only), taken after the next frame is drawn
+  if (!g.thumbT || performance.now() - g.thumbT > 30000) g.wantThumb = true;
+}
+function slotSummary() {
+  const realm = g.world.realm, pos = realm ? g.realmReturn : [g.player.pos.x, g.player.pos.z];
+  return { ch: g.story?.ch || 'prologue', lv: g.hero.level, area: areaOf(pos, realm?.id) };
+}
+// the picture: the view canvas, right after it was drawn (the drawing buffer is not kept), down to 192x108 JPEG
+function takeThumb() {
+  g.wantThumb = false; g.thumbT = performance.now();
+  const n = activeSlot(); if (!n || g.noSave) return;
+  try {
+    const c = document.createElement('canvas'); c.width = 192; c.height = 108;
+    const src = R.renderer.domElement, sw = src.width, sh = src.height, k = Math.min(sw / 192, sh / 108);
+    c.getContext('2d').drawImage(src, (sw - 192 * k) / 2, (sh - 108 * k) / 2, 192 * k, 108 * k, 0, 0, 192, 108);
+    saveThumb(n, c.toDataURL('image/jpeg', .72));
+  } catch (e) { /* no picture this time */ }
 }
 g.autosave = autosave;
 
@@ -994,14 +1014,15 @@ function loop() {
   let dt = Math.min(clock.getDelta(), 1 / 20);
   if (howOpen && consume('advance')) howOpen();
   ui.update();
-  if (g.state === 'title') { titleUpdate(dt); R.render(g.scene); return; }
+  if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
   if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
-  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
+  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
+  { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused or in a menu)
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
@@ -1169,6 +1190,7 @@ function loop() {
   if (g.fadeV < g.fadeTarget) g.fadeV = Math.min(g.fadeTarget, g.fadeV + dt * g.fadeSpeed); else g.fadeV = Math.max(g.fadeTarget, g.fadeV - dt * g.fadeSpeed);
   R.post.uniforms.flash.value = g.flashV; R.post.uniforms.fade.value = g.fadeV;
   R.render(g.scene);
+  if (g.wantThumb) takeThumb(); // v31b: the save slot's picture
   renderPortrait();
 }
 
@@ -1932,14 +1954,22 @@ const PAUSE_TABS = [['game', L('משחק', 'Game')], ['sound', L('שמע', 'Soun
 const PX = { explain: L('הסברים', 'Explanations') };
 const PAUSE_TAB_KEY = 'so_pause_tab';
 let pauseTab = (() => { try { const v = localStorage.getItem(PAUSE_TAB_KEY); return PAUSE_TABS.some(([id]) => id === v) ? v : 'game'; } catch { return 'game'; } })();
-function togglePause(tab) {
+// v31b (Roy 24.10: "the home screen's Settings must hold every setting the game has"): the home screen opens this same window
+// (mode 'home'): the same topics and controls minus Language (the launcher's) and minus the cheat codes (they belong to a
+// journey: g.flags), titled Settings, with one Back button at its foot in place of Resume / Save & quit.
+let pauseHome = null; // home mode: the function that gives the focus back to the home screen when the window closes
+function togglePause(tab, mode) {
   if (document.getElementById('pause')) { closePause(); return; }
+  const home = mode === 'home' || (mode === undefined && g.state === 'title');
+  if (!home) pauseHome = null;
   g.paused = true;
-  if (typeof tab === 'string' && PAUSE_TABS.some(([id]) => id === tab)) pauseTab = tab;
+  const TABS = home ? PAUSE_TABS.filter(([id]) => id !== 'lang') : PAUSE_TABS;
+  if (typeof tab === 'string' && TABS.some(([id]) => id === tab)) pauseTab = tab;
+  if (!TABS.some(([id]) => id === pauseTab)) pauseTab = 'game';
   const help = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
   const pane = (id, html) => `<div class="ppane" role="tabpanel" id="ppane-${id}" aria-labelledby="ptab-${id}" data-tab="${id}" hidden>${html}</div>`;
-  const o = ui.overlay('pause', `<h2>${t(UI.paused)}</h2>
-    <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${PAUSE_TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
+  const o = ui.overlay('pause', `<h2>${t(home ? UI.settings : UI.paused)}</h2>
+    <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
     <div class="ppanes">
     ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
     ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
@@ -1947,12 +1977,13 @@ function togglePause(tab) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>`)}
     ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<p class="help keyhelp">${help}</p>`)}
-    ${pane('lang', `<div class="pduo">${['he', 'en'].map((l) => `<button type="button" class="slab ghost langopt" data-a="lang" data-l="${l}" lang="${l}" aria-pressed="${LANG === l}">${l === 'he' ? 'עברית' : 'English'}</button>`).join('')}</div>`)}
+    ${home ? '' : pane('lang', `<div class="pduo">${['he', 'en'].map((l) => `<button type="button" class="slab ghost langopt" data-a="lang" data-l="${l}" lang="${l}" aria-pressed="${LANG === l}">${l === 'he' ? 'עברית' : 'English'}</button>`).join('')}</div>`)}
     </div>
-    <div class="pfoot"><button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button></div>`);
+    <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
+  if (home) o.classList.add('homeset');
   o.querySelector('[data-a=resume]').onclick = closePause;
-  o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(); o2focus('how'); }; // back to the menu it came from
+  o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(undefined, home ? 'home' : null); o2focus('how'); }; // back to the menu it came from
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
@@ -1967,8 +1998,8 @@ function togglePause(tab) {
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
   // round 33 (Roy): the language, switched at once; the menu is drawn again in it, on the same topic, the chosen language keeping the focus
   for (const b of o.querySelectorAll('[data-a=lang]')) b.onclick = () => { if (b.dataset.l === LANG) return; audio.sfxPlay('ui'); switchLang(b.dataset.l); ui.closeOverlay('pause'); togglePause('lang'); document.querySelector(`#pause [data-a=lang][data-l="${b.dataset.l}"]`)?.focus(); };
-  o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
-  o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
+  if (!home) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
+  if (!home) o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
   const tabs = [...o.querySelectorAll('.ptab')];
   const show = (id, focus) => {
@@ -1996,7 +2027,7 @@ function gfxLabel() {
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
 }
 const o2focus = (a) => { const b = document.querySelector(`#pause [data-a=${a}]`); const p = b?.closest('.ppane'); if (p?.hidden) document.querySelector(`#pause .ptab[data-tab="${p.dataset.tab}"]`)?.click(); b?.focus(); };
-function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); }
+function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); const back = pauseHome; if (back && g.state === 'title') back(); }
 ui.pauseBtn.onclick = () => togglePause();
 
 // ---------------- title ----------------
@@ -2041,56 +2072,49 @@ function titleUpdate(dt) {
   if (Math.random() < .2) g.fx.spawn(new THREE.Vector3((Math.random() - .5) * 14, .2, (Math.random() - .5) * 12), 1, { color: '#34d1bf', speed: .4, life: 2.4, gravity: -.4, size: .07 });
   g.fx.update(dt);
 }
+// v31b (Roy 24.10, item 6): the campaign opens on the home screen (home.js): Continue -> the save picker, New Game -> a free
+// slot, or (three saves) which one to delete and a second "cannot be undone"; Settings is the game's own settings window.
+// The language is not chosen here (the launcher's, v31b-lang); no "press any button" step (audio.js wakes on the first gesture).
 function showTitle() {
   g.state = 'title'; buildTitle();
-  // round 15 (Roy: sound already on the title): the theme is queued at once. It plays now if the page may play sound, else
-  // from the first key, click or tap anywhere (audio.js wakes the context on any gesture)
   audio.init(); audio.play('theme', { fade: 2.5 });
-  const el = document.createElement('div'); el.id = 'title';
-  el.innerHTML = `<div class="tablet"><div class="tt"><h1>The Serpent's Oath</h1><p class="press">PRESS ANY BUTTON TO CONTINUE</p></div></div>
-    <div class="menu hidden" role="dialog" aria-label="Choose a language">
-      <p class="choose">בחירת שפה · Choose a language</p>
-      <div class="langs"><button class="slab he" data-l="he">עברית</button><button class="slab en" data-l="en">English</button></div>
-      <p class="sync"></p>
-    </div>`;
-  el.querySelector('.tablet').prepend(drawTitleArt());
-  document.getElementById('ui').appendChild(el);
-  el.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', () => chooseLang(b.dataset.l, el)));
-  // press any button: only then the language choice appears
-  const go = (e) => {
-    if (e.type === 'keydown' && (e.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return;
-    window.removeEventListener('keydown', go, true); window.removeEventListener('pointerdown', go, true);
-    e.preventDefault?.(); audio.init(); audio.sfxPlay('ui'); audio.play('theme', { fade: 2.5 });
-    el.classList.add('pressed'); el.querySelector('.menu').classList.remove('hidden');
-    setTimeout(() => el.querySelector('[data-l]').focus(), 60);
-  };
-  window.addEventListener('keydown', go, true); window.addEventListener('pointerdown', go, true);
+  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
+  const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
+  createHome(document.getElementById('ui'), {
+    loadSlots: async () => {
+      const sl = await loadSlots();
+      const p2 = player(); if (p2.music === false) audio.setMusic(false); if (p2.sfx === false) audio.setSfx(false);
+      return sl;
+    },
+    cloud: async () => (g.cloud = await cloudReady()),
+    thumb: slotThumb,
+    deleteSlot,
+    sfx: (n, v) => audio.sfxPlay(n, v),
+    busy: () => !!document.querySelector('#ui > .overlay, #ui > .kbov:not(.hidden)') || keyboardOpen(),
+    onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
+    canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
+    onQuit: () => { try { window.close(); } catch { /* */ } },
+    onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
+    onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
+  });
+  if (pl.music === false) audio.setMusic(false);
+  if (pl.sfx === false) audio.setSfx(false);
+  // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
+  window.addEventListener('keydown', (e) => {
+    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
+    if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
+  }, true);
+}
+// a slot's journey (or a new one), with the player's own keys and the cards already read
+async function startSlot(data) {
+  const pl = player(), mine = { keys: pl.keys, howSeen: pl.howSeen, skillHowSeen: pl.skillHowSeen };
+  g.playTime = data?.pt || 0;
+  await startGame(data ? { ...data, ...mine } : mine);
+  if (!data) autosave(); // the new journey takes its slot at once
 }
 function ensureTouch() {
   const touchy = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   if (touchy && !touchUI) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
-}
-async function chooseLang(l, el) {
-  if (el.dataset.busy) return; el.dataset.busy = '1';
-  setLang(l); audio.init(); audio.sfxPlay('ui');
-  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
-  ensureTouch();
-  el.querySelector('.choose').textContent = '';
-  el.querySelector('.langs').innerHTML = `<p class="choose">${t(TX.loadingProgress)}</p>`;
-  const sv = await loadBest();
-  g.cloud = await cloudReady();
-  if (sv.from === 'cloud') save(Object.fromEntries(Object.entries(sv).filter(([k]) => k !== 'from' && k !== 't')));
-  if (sv.music === false) audio.setMusic(false);
-  if (sv.sfx === false) audio.setSfx(false);
-  if (sv.v === 2 && sv.hero) {
-    el.querySelector('.langs').innerHTML = `<button class="slab" data-a="cont">${t(UI.continue)}</button><button class="slab ghost" data-a="new">${t(UI.newGame)}</button>`;
-    el.querySelector('.sync').textContent = t(g.cloud ? UI.sync : UI.syncLocal);
-    el.querySelector('[data-a=cont]').onclick = () => { el.remove(); startGame(sv); };
-    el.querySelector('[data-a=new]').onclick = () => { el.remove(); startGame({ howSeen: sv.howSeen, skillHowSeen: sv.skillHowSeen, keys: sv.keys }); }; // a new game keeps the player's keys (and the cards already read)
-    el.querySelector('[data-a=cont]').focus();
-    return;
-  }
-  el.remove(); startGame({ howSeen: sv.howSeen, skillHowSeen: sv.skillHowSeen, keys: sv.keys });
 }
 
 // ---------------- loading the world ----------------
@@ -2225,9 +2249,13 @@ async function startGame(sv) {
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..
 const qs = new URLSearchParams(location.search);
-showTitle();
+// v31b: the language is the launcher's (v31b-lang): ?lang=, else the one kept ('serpents-oath-lang', or an older save's), else the
+// browser's. It is kept in its own key and in the old save's lang field, where the launcher reads it.
+setLang(qs.get('lang') || (qs.get('play') ? 'en' : storedLang() || (/^(he|iw)/i.test(navigator.language || '') ? 'he' : 'en')));
+storeLang(LANG);
+if (!qs.get('play')) showTitle();
 if (qs.get('play')) {
-  const el = document.getElementById('title'); el.remove(); setLang(qs.get('lang') || 'en'); audio.init();
+  g.state = 'title'; buildTitle(); audio.init();
   if (qs.get('touch')) touchUI = buildTouch(document.getElementById('ui'), TX.touchLabels());
   if (qs.get('god')) g.godmode = true;
   if (qs.get('droprate')) g.dropRate = +qs.get('droprate');
@@ -2241,7 +2269,8 @@ if (qs.get('play')) {
   // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
   if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }
   g.noSave = !!qs.get('nosave');
-  if (!g.noSave) sv.keys = localLoad().keys; // the dev start still keeps the player's own keys
+  if (!g.noSave) sv.keys = player().keys; // the dev start still keeps the player's own keys
+  if (!g.noSave && !activeSlot()) g.noSave = true; // (and saves only into a slot already chosen on the home screen)
   startGame(sv);
 }
 checkForUpdate(); // (a newer round on the site: a notice, never a block)
