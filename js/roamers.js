@@ -145,7 +145,7 @@ export class Giant extends Enemy {
     // the ground shakes under its feet
     if (this.anim.moving && d < 45) { this.stepT -= dt * (this.engaged ? 1.6 : 1); if (this.stepT <= 0) { this.stepT = .75; g.shake(.12 * (1 - d / 45)); if (d < 30) sfx('rumble', null, { vol: .35 * (1 - d / 30) }); } }
     if (!this.engaged) {
-      if (this.G.chaser && p && !p.dead && !g.cutscene && !g.storyFight && d < this.aggro && !g.townAt?.(p.pos.x, p.pos.z, 3)) { this.engage(); return; }
+      if (this.G.chaser && p && !p.dead && !g.cutscene && !g.storyFight && d < this.aggro && !g.townAt?.(p.pos.x, p.pos.z, 3) && !this.seaShut()) { this.engage(); return; } // (v31: never at her in a boat)
       this.patrol(dt); return;
     }
     // she got away (or fell): back to its walk, healed

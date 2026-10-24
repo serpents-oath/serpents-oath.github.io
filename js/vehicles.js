@@ -13,6 +13,7 @@
 import * as THREE from './three.module.min.js';
 import { makeSteed, animateSteed, animateRig, armIK, mat } from './models.js';
 import { makeBoat, animateBoat } from './props.js';
+import { BoatWake } from './boatwake.js';
 import * as T from './terrain.js';
 import { TX } from './text.js';
 import { t } from './i18n.js';
@@ -482,6 +483,7 @@ export class Vehicles {
     try { this.initBoats(); } catch (e) { console.warn('vehicles: boats', e); }
     try { this.sea = g.sea = new Sea(g, this); } catch (e) { console.warn('vehicles: sea', e); }
     this.wash = new Downwash(g);
+    this.wake = new BoatWake(g); // v31: the water a rowing boat stirs
   }
 
   // ------------------------------------------------------------ setup
@@ -666,7 +668,7 @@ export class Vehicles {
         if (b.model) this.placeBoat(b);
       }
     }
-    if (!p.boat) this.setLoops(0);
+    if (!p.boat) { this.setLoops(0); if (this.wake.ps.length) this.wake.update(dt, null, null); }
   }
   // saved while riding or sailing: put her back on
   restore() {
@@ -1169,6 +1171,7 @@ export class Vehicles {
     if (spot) { p.pos.set(spot.x, w.ground(spot.x, spot.z), spot.z); p.facing = angTo(b.pos.x, b.pos.z, spot.x, spot.z); }
     b.beached = b.grounded || w.depthAt(b.pos.x, b.pos.z) < 1.2;
     const A = p.anim; A.sit = false; A.moving = false; A.attackT = -1;
+    this.unrowPose(); this.wake.wet.clear();
     p.rig.root.quaternion.identity(); p.hop = 0; p.sync();
     this.setLoops(0); this.shore = null; this.boardT = 1;
     if (!force) sfx('board', .8);
@@ -1192,10 +1195,13 @@ export class Vehicles {
     const target = throttle * vmax;
     b.spd += clamp(target - b.spd, -dt * (throttle > 0 ? 3 : 1.4), dt * 2.6 * fast * (boost > 1 ? 2 : 1));
     if (b.spd < .01) b.spd = 0;
+    // v31 (Roy): she rows, and Shift rows faster: strokes a second with the throttle, half again as quick on Shift. The phase
+    // of the stroke only runs forward (props.js animateBoat); the hull surges on each drive and glides through the recovery
+    const rate = throttle > 0 ? (.48 + .32 * throttle) * (boost > 1 ? 1.6 : 1) : 0;
     b.yawRate = b.rudder * (.45 + Math.min(1, b.spd / 5) * .45);
     b.heading = wrap(b.heading + b.yawRate * dt);
     if (b.spd > 0) {
-      const fx = Math.sin(b.heading), fz = Math.cos(b.heading), step = b.spd * dt;
+      const fx = Math.sin(b.heading), fz = Math.cos(b.heading), step = b.spd * dt * (1 + .2 * (b.model?.drive || 0));
       const nx = b.pos.x + fx * step, nz = b.pos.z + fz * step;
       // shallow water ahead that is not getting deeper grounds her. Measured a metre ahead of the bow, not one frame's step: from
       // a standstill that step is a few millimetres, too little for a gentle beach to show any slope, and a boat drawn up on the
@@ -1218,11 +1224,12 @@ export class Vehicles {
     b.pos.y = this.boatY(b);
     const m = b.model;
     m.root.position.copy(b.pos); m.root.rotation.y = b.heading;
-    animateBoat(m, dt, { speed: b.spd / BOAT_MAX, turn: -b.rudder });
-    // V on the bench
+    animateBoat(m, dt, { speed: b.spd / BOAT_MAX, turn: -b.rudder, rate: this.boardT >= 1 ? rate : 0, steer: b.rudder, ...this.swell(b) });
+    // V on the rowing thwart, facing the stern as a rower does (v31)
     m.root.updateMatrixWorld(true);
     m.seat.getWorldPosition(_v); m.seat.getWorldQuaternion(_q);
     _v.add(_o.set(0, -SEAT_DROP, SEAT_FWD).applyQuaternion(_q));
+    _q.multiply(_q2.setFromAxisAngle(_Y, PI));
     const r = p.rig;
     if (this.boardT < 1) {
       this.boardT = Math.min(1, this.boardT + dt / .5); const e = smooth(this.boardT);
@@ -1233,23 +1240,40 @@ export class Vehicles {
     const A = p.anim; A.sit = true; A.ride = false; A.moving = false; A.roll = -1; A.block = false; A.attackT = -1;
     A.stagger = p.hitT > 0 ? p.hitT : 0;
     animateRig(r, dt, A);
-    // wake and spray
-    this.wakeT -= dt;
-    if (b.spd > 2 && this.wakeT < 0) {
-      this.wakeT = .07;
-      m.stern.getWorldPosition(_v); _v.y = b.pos.y + .05;
-      g.fx?.spawn(_v, 2, { colors: ['#ffffff', '#e2f2fb'], speed: .6 + b.spd * .05, life: .9, gravity: 0, size: .2, up: .15 });
-      if (b.spd > 8) {
-        const fx = Math.sin(b.heading), fz = Math.cos(b.heading);
-        _v.set(b.pos.x + fx * 2.5, b.pos.y + .2, b.pos.z + fz * 2.5);
-        g.fx?.spawn(_v, 2, { colors: ['#ffffff', '#cfe8f5'], speed: 2.2, life: .5, gravity: 7, size: .14, up: 1 });
-      }
-    }
+    this.rowPose(r, m);
+    // the wake, the bow wave and the oars' splashes (boatwake.js)
+    try { this.wake.update(dt, b, m); } catch (e) { console.warn('boat wake', e); }
     this.setLoops(Math.min(1, Math.round(b.spd / BOAT_MAX * 50) / 50));
     // where she could step ashore
     this.shoreT -= dt;
     if (this.shoreT < 0) { this.shoreT = .25; this.shore = b.spd < 5 || b.grounded ? this.findShore(b) : null; }
   }
+
+  // v31: the sea's swell under the boat (the water's own wave, water.js VS, felt along her length and across her beam)
+  swell(b) {
+    const w = this.g.world, T = w.water?.uniforms?.uTime?.value || 0, open = clamp((w.depthAt(b.pos.x, b.pos.z) - 1) / 4, 0, 1);
+    if (!open) return { heave: 0, pitch: 0, roll: 0 };
+    const H = (x, z) => (Math.sin(x * .21 + T * 1.3) + Math.sin(z * .17 - T * 1.1)) * .045 * open;
+    const fx = Math.sin(b.heading), fz = Math.cos(b.heading), x = b.pos.x, z = b.pos.z;
+    const bow = H(x + fx * 2.3, z + fz * 2.3), st = H(x - fx * 2.3, z - fz * 2.3), sr = H(x + fz, z - fx), sl = H(x - fz, z + fx);
+    return { heave: H(x, z), pitch: -(bow - st) / 4.6 * 3, roll: (sr - sl) / 2 * 3 };
+  }
+  // v31 (Roy: "VAL in the middle rowing, a real rowing animation"): her body swings with the stroke (forward to the catch,
+  // laid back at the finish), her head steady, her hands on the two grips wherever the oars are; her weapon is put away
+  rowPose(r, m) {
+    const S = m.stroke, K = this.boardT < 1 ? 0 : (m.rowK || 0), T = r.torso; if (!S || !T) return;
+    T.rotation.x = lerp(T.rotation.x, S.lean, K * .9 + .1);
+    if (r.head) r.head.rotation.x += (-S.lean * .55 - r.head.rotation.x) * .9;
+    for (const w of [r.weaponR, r.sword, r.weaponL, r.shield]) if (w && w.visible) { w.visible = false; (this.rowHid ||= new Set()).add(w); }
+    r.root.updateMatrixWorld(true);
+    for (const oar of m.oars) {
+      const side = oar.userData.side > 0 ? 'R' : 'L', A = side === 'L' ? r.armL : r.armR; if (!A?.parent) continue; // (each hand the oar on its own side)
+      oar.updateMatrixWorld(true); oar.localToWorld(_v.copy(oar.userData.grip));
+      A.parent.worldToLocal(_v);
+      armIK(r, side, _v, this.boardT < 1 ? smooth(this.boardT) : 1, _o.set(side === 'L' ? -.8 : .8, -.3, -.6));
+    }
+  }
+  unrowPose() { for (const w of this.rowHid || []) w.visible = true; this.rowHid?.clear(); }
 
   // ------------------------------------------------------------ T prompt
   prompt() {

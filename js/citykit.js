@@ -679,6 +679,74 @@ function hullMat() {
 const CLOTH = ['#efe6d2', '#e8dcc0', '#f3efe6', '#c8b48a', '#b8382c', '#2f6fb3', '#7a9a4a', '#d9a536', '#8a5a9a', '#c8602a', '#e0d0a8', '#6a8aa8', '#a84a3a', '#efe6d2'];
 const SKIN = [[1, .95, .92], [.93, .85, .8], [.82, .7, .62], [1.05, 1, .95], [.72, .58, .5]];
 const SKIN0 = new THREE.Color('#e8b48c'); // the crowd atlas's own skin tone (a look's skin tints it)
+// ---- v31: the crowd keeps out of what is solid (world.collide). A walker's point on its path, s metres along it
+const FOLK_R = .3, LOOK = [1.1, 2.2, 3.4]; // a body's radius; how far ahead a walker looks (m)
+const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+const _pa = { x: 0, z: 0, dx: 0, dz: 1 };
+function pathAt(q, s, out = _pa) {
+  let k = 1; while (k < q.cum.length - 1 && q.cum[k] < s) k++;
+  const a = q.pts[k - 1], b = q.pts[k], L = q.cum[k] - q.cum[k - 1] || 1, u = Math.max(0, Math.min(1, (s - q.cum[k - 1]) / L));
+  out.x = a[0] + (b[0] - a[0]) * u; out.z = a[1] + (b[1] - a[1]) * u; out.dx = (b[0] - a[0]) / L; out.dz = (b[1] - a[1]) / L;
+  return out;
+}
+const _pb = { x: 0, z: 0, dx: 0, dz: 1 };
+// is lateral offset lat clear from here to a few steps ahead (in the way it walks)?
+function clearAhead(C, f, q, lat, r) {
+  for (const d of LOOK) {
+    let s = f.s + f.dir * d; if (q.loop) s = (s % q.len + q.len) % q.len; else if (s < 0 || s > q.len) continue; // (past the end it turns anyway)
+    const P = pathAt(q, s, _pb); if (C.blocked(P.x - P.dz * lat, P.z + P.dx * lat, r)) return false;
+  }
+  return true;
+}
+// pick the walker's way past what is ahead: its own side of the street if that is clear, else the nearest clear line
+// (either side, as far as a few metres out), else it turns back
+function steer(C, f, q) {
+  const own = f.off * f.dir, r = FOLK_R + .12;
+  if (clearAhead(C, f, q, own, r)) { f.dodge = null; return; }
+  if (f.dodge != null && clearAhead(C, f, q, f.dodge, r)) return;
+  const W = Math.max(1.6, (q.w || 3) * .5 + 1.2), now = f.lat ?? own;
+  let best = null, bc = Infinity;
+  for (let L = -W; L <= W + 1e-6; L += .3) {
+    const c = Math.abs(L - own) + Math.abs(L - now) * .6; if (c >= bc) continue;
+    if (clearAhead(C, f, q, L, r)) { best = L; bc = c; }
+  }
+  if (best != null) { f.dodge = best; return; }
+  f.dir = -f.dir; f.wait = .6 + Math.random() * 1.6; f.dodge = null; // the way is shut: turn back
+}
+// v31: a townsperson's way to a spot round whatever stands between (houses, stalls, fountains): null when the straight line
+// is clear, else the corners of a short way round (A* on a 0.75 m grid near the two ends, pulled taut), or null when there
+// is none within reach (the walk then goes straight as before and gives up if it sticks)
+export function routeAround(C, x0, z0, x1, z1, r = .4) {
+  const free = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / .4)); for (let i = 1; i < n; i++) { const u = i / n; if (C.blocked(ax + (bx - ax) * u, az + (bz - az) * u, r)) return false; } return true; };
+  if (free(x0, z0, x1, z1)) return null;
+  const G = .75, pad = 9, ox = Math.min(x0, x1) - pad, oz = Math.min(z0, z1) - pad, W = Math.ceil((Math.abs(x1 - x0) + 2 * pad) / G) + 1, H = Math.ceil((Math.abs(z1 - z0) + 2 * pad) / G) + 1;
+  if (W * H > 9000) return null;
+  const cell = (x, z) => Math.round((z - oz) / G) * W + Math.round((x - ox) / G), cx = (i) => ox + (i % W) * G, cz = (i) => oz + Math.floor(i / W) * G;
+  const s0 = cell(x0, z0), s1 = cell(x1, z1), blk = new Int8Array(W * H).fill(-1), gS = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1);
+  const isBlk = (i) => { if (blk[i] < 0) blk[i] = i !== s0 && i !== s1 && C.blocked(cx(i), cz(i), r) ? 1 : 0; return blk[i] === 1; };
+  const h = (i) => Math.hypot(cx(i) - x1, cz(i) - z1), open = [s0]; gS[s0] = 0;
+  const fS = new Float32Array(W * H).fill(Infinity); fS[s0] = h(s0);
+  let found = false, it = 0;
+  while (open.length && it++ < 6000) {
+    let bi = 0; for (let k = 1; k < open.length; k++) if (fS[open[k]] < fS[open[bi]]) bi = k;
+    const c = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+    if (c === s1) { found = true; break; }
+    const ci = c % W, cj = Math.floor(c / W);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+      const n = nj * W + ni; if (isBlk(n)) continue;
+      if (di && dj && (isBlk(cj * W + ni) || isBlk(nj * W + ci))) continue; // (no cutting a corner)
+      const gg = gS[c] + (di && dj ? 1.414 : 1) * G; if (gg >= gS[n]) continue;
+      gS[n] = gg; fS[n] = gg + h(n); from[n] = c; if (!open.includes(n)) open.push(n);
+    }
+  }
+  if (!found) return null;
+  const pts = []; for (let c = s1; c !== -1 && c !== s0; c = from[c]) pts.push([cx(c), cz(c)]); pts.reverse(); pts[pts.length - 1] = [x1, z1];
+  // pulled taut: from each corner straight on to the furthest one in clear sight
+  const out = []; let ax = x0, az = z0, i = 0;
+  while (i < pts.length) { let j = pts.length - 1; while (j > i && !free(ax, az, pts[j][0], pts[j][1])) j--; out.push({ x: pts[j][0], z: pts[j][1] }); ax = pts[j][0]; az = pts[j][1]; i = j + 1; }
+  return out;
+}
 export class Crowds {
   constructor(g) { this.g = g; this.towns = []; this.live = new Set(); this.acc = 0; }
   // paths: [{pts: [[x, z]...], loop, w}] polylines to walk; n: how many citizens
@@ -722,6 +790,7 @@ export class Crowds {
       if (night && !f.night) return;
       let bob = 0;
       if (f.idle) {
+        if ((f.chk = (f.chk || 0) - dt) <= 0) { f.chk = 2; const pt = (this._pt ||= { x: 0, z: 0 }); pt.x = f.idle.x; pt.z = f.idle.z; if (this.g.world.collide.resolve(pt, FOLK_R, false)) { f.idle.x = pt.x; f.idle.z = pt.z; } } // (v31: an idler is never left standing inside a stall or a fountain)
         f.x = f.idle.x; f.z = f.idle.z; bob = Math.sin(t * 1.3 + f.ph) * .01;
         // round 33 (NPC): one standing about turns to look as V passes close, then back to the street
         const pp = g.player.pos, dv = Math.hypot(pp.x - f.x, pp.z - f.z), want = dv < 4.5 ? 1 : 0;
@@ -733,12 +802,21 @@ export class Crowds {
         const q = f.path;
         if (f.wait > 0) f.wait -= dt; else f.s += f.dir * f.sp * dt;
         if (q.loop) f.s = (f.s % q.len + q.len) % q.len;
-        else if (f.s > q.len || f.s < 0) { f.dir = -f.dir; f.s = Math.max(0, Math.min(q.len, f.s)); f.wait = 1 + Math.random() * 3; }
-        let k = 1; while (k < q.cum.length - 1 && q.cum[k] < f.s) k++;
-        const a = q.pts[k - 1], b = q.pts[k], L = q.cum[k] - q.cum[k - 1] || 1, u = (f.s - q.cum[k - 1]) / L, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-        // keep to the right of the street
-        f.x = a[0] + (b[0] - a[0]) * u - dz * f.off * f.dir; f.z = a[1] + (b[1] - a[1]) * u + dx * f.off * f.dir;
-        f.ry = Math.atan2(dx * f.dir, dz * f.dir);
+        else if (f.s > q.len || f.s < 0) { f.dir = -f.dir; f.s = Math.max(0, Math.min(q.len, f.s)); f.wait = 1 + Math.random() * 3; f.dodge = null; }
+        const P0 = pathAt(q, f.s);
+        // v31 (Roy: "in the towns the NPCs walk through things: houses, fountains"): they keep to the right of the street,
+        // but look a few steps ahead, and step aside round a fountain, a stall, a statue or a house's corner (or turn back
+        // where the way is shut), easing across as people do; and wherever they are, never inside anything solid
+        if (f.wait <= 0 && (f.aheadT = (f.aheadT ?? Math.random() * .3) - dt) <= 0) { f.aheadT = .22 + Math.random() * .12; steer(this.g.world.collide, f, q); }
+        const want = f.dodge ?? f.off * f.dir, lmax = (.55 + .45 * f.sp) * dt;
+        f.lat = f.lat == null || !dt ? want : f.lat + Math.max(-lmax, Math.min(lmax, want - f.lat));
+        let x = P0.x - P0.dz * f.lat, z = P0.z + P0.dx * f.lat;
+        const pt = (this._pt ||= { x: 0, z: 0 }); pt.x = x; pt.z = z;
+        if (this.g.world.collide.resolve(pt, FOLK_R, false)) { x = pt.x; z = pt.z; if ((f.pushT = (f.pushT || 0) + dt) > 1.2) { f.dir = -f.dir; f.wait = .5 + Math.random(); f.dodge = null; f.pushT = 0; } } else f.pushT = 0;
+        // facing: where they are actually going (a step aside turns them a little), eased
+        const mx = x - f.x, mz = z - f.z, a1 = dt && mx * mx + mz * mz > 1e-6 && f.wait <= 0 ? Math.atan2(mx, mz) : Math.atan2(P0.dx * f.dir, P0.dz * f.dir);
+        f.ry = f.ry == null || !dt ? a1 : f.ry + wrapA(a1 - f.ry) * Math.min(1, dt * 8);
+        f.x = x; f.z = z;
         if (f.wait <= 0) bob = Math.abs(Math.sin(t * 6.5 * f.sp + f.ph)) * .06;
       }
       if (Math.abs(f.x - fp.x) > rr || Math.abs(f.z - fp.z) > rr) return;
