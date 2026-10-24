@@ -584,7 +584,7 @@ export default {
       // the titan's fist: rises behind her to its height, hangs, then falls on the centre
       // (solid, facing the camera's yaw so its depth shows from her high camera; a gold aura ring pulses round it: spectral)
       const back = fwd(f0, -2.6), fistXZ = (t) => { const q = t < IMP - .2 ? 0 : Math.min(1, (t - (IMP - .2)) / .2); return { x: C0.x + back.x * (1 - q), z: C0.z + back.z * (1 - q) }; };
-      const fist = voxel(TITAN, TITAN_PAL, { px: .25, depth: 2, outline: '#1a1008' }), aura = voxel(TITAN, { S: '#ffcf5a', M: '#ffcf5a', L: '#ffe9a0', D: '#ffcf5a', G: '#fff6c0', R: '#ffffff', T: '#ffcf5a', K: '#ffffff' }, { px: .25, depth: 2, opacity: .28, outline: false });
+      const fist = voxel(TITAN, TITAN_PAL, { px: .25, depth: 2, outline: '#1a1008', order: 9 }), aura = voxel(TITAN, { S: '#ffcf5a', M: '#ffcf5a', L: '#ffe9a0', D: '#ffcf5a', G: '#fff6c0', R: '#ffffff', T: '#ffcf5a', K: '#ffffff' }, { px: .25, depth: 2, opacity: .28, outline: false, order: 10 });
       aura.scale.setScalar(1.12); fist.add(aura);
       c.kit.add(fist, IMP + .75, (e, k, dt, cam) => {
         const t = e.t, P = fistXZ(t);
@@ -596,7 +596,7 @@ export default {
         fist.position.set(t < IMP ? P.x : C0.x, C0.y + y, t < IMP ? P.z : C0.z);
         if (cam) fist.quaternion.copy(cam.quaternion); // (faces her camera: from above a standing fist would show only its top)
         const op = t < .25 ? t / .25 * .72 : t > IMP ? Math.max(0, .72 * (1 - (t - IMP) / .18)) : .72;
-        setOpacity(fist, op); setOpacity(aura, (.3 + .15 * Math.sin(t * 14)) * (t > IMP ? Math.max(0, 1 - (t - IMP) / .18) : 1)); fist.scale.setScalar(t < .25 ? .6 + t / .25 * .4 : 1);
+        fist.visible = op > .02; setOpacity(fist, op); setOpacity(aura, (.3 + .15 * Math.sin(t * 14)) * (t > IMP ? Math.max(0, 1 - (t - IMP) / .18) : 1)); fist.scale.setScalar(t < .25 ? .6 + t / .25 * .4 : 1);
       });
       // its shadow on the ground: a fist's outline, growing and darkening until the slam (it slides in with the fall)
       SK.decal(c, FISTSHADOW(), C0, { r: 1, rot, life: IMP + .04, fade: .01, order: 5, po: 1, upd: (e, k, m) => {
