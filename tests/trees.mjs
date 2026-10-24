@@ -145,8 +145,9 @@ if (want('lash')) {
     __H.put(6.4, .5); if (__H.hd().asleep) __H.step(2.2);
     const out = { lashes: [], dodged: null };
     // three blows taken standing in the lane
+    // (the sweep is picked 40% of the time at this range, so a lash can take a few rounds to come: wait up to 30 s for one)
     for (let n = 0; n < 12 && out.lashes.length < 3; n++) {
-      const ok = __H.step(8, 1 / 60, (e) => e?.act?.kind === 'lash' && e.act.ph === 'wind');
+      const ok = __H.step(30, 1 / 60, (e) => e?.act?.kind === 'lash' && e.act.ph === 'wind');
       if (!ok) break;
       const h0 = __hits.length, tele = !!__H.hd().act.tele;
       __H.step(3, 1 / 60, (e) => !e.act);
@@ -156,7 +157,7 @@ if (want('lash')) {
     }
     // one dodged: she steps out of the lane during the wind-up
     for (let n = 0; n < 12; n++) {
-      if (!__H.step(8, 1 / 60, (e) => e?.act?.kind === 'lash' && e.act.ph === 'wind' && e.act.k > .6)) break;
+      if (!__H.step(30, 1 / 60, (e) => e?.act?.kind === 'lash' && e.act.ph === 'wind' && e.act.k > .6)) break;
       const e = __H.hd(), a = e.act.a + Math.PI / 2, h0 = __hits.length;
       g.player.pos.x = e.pos.x + Math.sin(e.act.a) * 4 + Math.sin(a) * 4; g.player.pos.z = e.pos.z + Math.cos(e.act.a) * 4 + Math.cos(a) * 4; g.player.snapGround();
       __H.step(3, 1 / 60, (e) => !e.act);
