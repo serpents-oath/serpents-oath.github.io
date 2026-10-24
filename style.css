@@ -2129,3 +2129,85 @@ html[lang="he"] .ft.miss { font: 700 18px/1 "Rubik", sans-serif; }
 #bufftray .bt { position: relative; width: 36px; height: 36px; background: var(--leather) center / 36px 36px no-repeat; image-rendering: pixelated; border: 2px solid var(--night); box-shadow: inset 0 0 0 2px var(--gold); }
 #bufftray .bt::after { content: ""; position: absolute; inset: 0; background: conic-gradient(rgba(14, 7, 20, .6) calc((1 - var(--f, 1)) * 360deg), transparent 0); }
 #bufftray .bt b { position: absolute; right: -4px; bottom: -6px; z-index: 1; padding: 0 2px; font: 700 10px/1.2 var(--font-num); color: var(--night); background: var(--gold); border: 2px solid var(--night); }
+
+/* =====================================================================================
+   v31b (Roy 24.10, item 5: "the whole UI feels too square: every window, every dialog, everything a little rounder at
+   the corners, the skill icons' contour too"). One set of radii for the whole UI, by size of the thing, small enough to
+   keep the pixel frames (every bevel is an inset box-shadow, and those follow the radius). Circles (the minimap, touch
+   buttons, seals, map pins) stay circles. The skill icon tiles drawn on canvas get a pixel-stepped corner of their own
+   (weapons.js roundTile). Inner parts that would show past a rounded corner (heads, panes, slot overlays) take the
+   inner radius (outer radius minus the border).
+   ===================================================================================== */
+:root {
+  --rad-win: 10px;   /* windows, menus, dialogue, scrolls, loading box */
+  --rad-panel: 8px;  /* HUD panels, toasts, notes, tooltips, cards, boxes inside windows */
+  --rad-btn: 6px;    /* buttons, tabs, fields, icon frames, slots */
+  --rad-chip: 4px;   /* chips, key caps, badges, tags, small plates */
+  --rad-pip: 2px;    /* tiny marks: bars, pips, scroll thumbs */
+  --rad-in-win: calc(var(--rad-win) - 3px); /* inside a 3 px border */
+}
+/* ---- windows and menus ---- */
+.frame, .win, .invov .invbook, .mapframe, .kbov .kbbook, #loading .ld-box, #startq .frame, .lu-sub { border-radius: var(--rad-win); }
+.overlay > .frame { border-radius: var(--rad-win); }
+#dialog { border-radius: var(--rad-win); }
+#dialog::before, #dialog::after { border-radius: var(--rad-btn); } /* the scroll's two rods */
+.qscroll .rod { border-radius: var(--rad-btn); }
+.qscroll .rod::before, .qscroll .rod::after { border-radius: var(--rad-chip); }
+/* a window's head and its foot sit in the rounded corners */
+.whead, .invhead, .maphead { border-radius: var(--rad-in-win) var(--rad-in-win) 0 0; }
+.invpane { border-radius: var(--rad-panel); }
+.ppanes { border-radius: 0 0 var(--rad-panel) var(--rad-panel); } /* (its top edge is all tabs, flush at both ends) */
+.sktree { border-radius: 0 var(--rad-panel) var(--rad-panel) var(--rad-panel); } /* (the first branch tab stands on its top-start corner) */
+html[dir="rtl"] .sktree { border-radius: var(--rad-panel) 0 var(--rad-panel) var(--rad-panel); }
+.pvview { border-radius: var(--rad-panel); }
+.mapview { border-radius: var(--rad-panel); }
+/* ---- HUD ---- */
+.dock, #objective, #tracker, #prompt, .mappop, .bar.ally, #toast, .note, #tip, .itemget, .legend, .maphint, .nextban, .bossbar .bb-frame { border-radius: var(--rad-panel); }
+#notes #tip { border-radius: var(--rad-panel); }
+.hudbtn, .mt { border-radius: var(--rad-btn); }
+#minimap .fastk, #minimap .time { border-radius: var(--rad-chip); }
+.bar .lab { border-radius: var(--rad-chip) 0 0 var(--rad-chip); clip-path: none; }
+.bar .track { border-radius: 0 var(--rad-chip) var(--rad-chip) 0; clip-path: none; }
+.bar.ally .track, .minibar, .sbar, #loading .ld-bar, .bossbar .bb-fill, .bossbar .bb-ghost { border-radius: var(--rad-pip); }
+#loading .ld-bar { border-radius: var(--rad-chip); }
+.lvl { border-radius: var(--rad-btn); }
+#bufftray .bt { border-radius: var(--rad-chip); }
+#bufftray .bt::after { border-radius: 2px; }
+#bufftray .bt b { border-radius: var(--rad-pip); }
+/* ---- skill slots, icon frames and their overlays (the tile inside is rounded in its canvas) ---- */
+.slot, .snode .sic, .bigic, .pdslot, .dndghost, .itemget .slotic, .ls, #tip .tq { border-radius: var(--rad-btn); }
+.icard .tic { border-radius: var(--rad-chip); }
+.snode.ult .sic { border-radius: var(--rad-btn); }
+.slot .ic { border-radius: 3px; }
+.slot .cd, .slot.nomana::after, .slot.wrong::after, .snode .scd { border-radius: 2px; }
+.slot.recast { border-radius: var(--rad-btn); }
+.slot .key, .slot .cnt, .snode kbd, .snode .lk, .ls kbd, .slot.skill.ult::before, .ulttag { border-radius: var(--rad-chip); }
+.sk .bigic, .gslot .bigic, .offer .bigic, .skdet .bigic { border-radius: var(--rad-btn); }
+/* ---- buttons, tabs, fields ---- */
+.slab, .ptab, .tab, .sktab, .pseg, .pvb, .bindb, .bindrow .bk, .allkeys, .assign .key, .ireset, .isearch, .isel select, .coderow input,
+#dialog .choices button, #tip .tb button, .kchip, .pvbtn, .x { border-radius: var(--rad-btn); }
+.ptab, .tab, .sktab { border-radius: var(--rad-btn) var(--rad-btn) 0 0; } /* tabs hang onto the pane under them */
+.ichip, .chip, .chips .chip, .elem, .meta .need, .tags span, .sreq .rq, .skdet .sstate, .skwin .wpn, .catdet .cgeo span, .badge, .badge.trkb, .icard .badge, .mk .lvtag { border-radius: var(--rad-chip); }
+.ichip .n { border-radius: var(--rad-pip); }
+kbd, #prompt kbd, #toast kbd, .note kbd, .chip kbd, .skwin .kk kbd, #sktip .tt-h kbd, .kbhint kbd { border-radius: var(--rad-chip); }
+.sech > span, .volbox legend { border-radius: var(--rad-chip); }
+/* ---- boxes inside windows ---- */
+.detail, .tile, .icard, .gslot, .sk, .offer, .volbox, .reward, .setbox, .fambox, .spec, .kbtray, .hands, .stbl, .rose, .qov .reclv, .qov .qlocked, .fz-prev, .fz-big { border-radius: var(--rad-panel); }
+.spec { border-radius: 0 var(--rad-chip) var(--rad-chip) 0; }
+html[dir="rtl"] .spec { border-radius: var(--rad-chip) 0 0 var(--rad-chip); }
+.detail .act { border-radius: 0 0 var(--rad-panel) var(--rad-panel); }
+.volrow input[type=range]::-webkit-slider-runnable-track, .volrow input[type=range]::-moz-range-track, .volrow input[type=range]::-moz-range-progress { border-radius: var(--rad-pip); }
+.volrow input[type=range]::-webkit-slider-thumb, .volrow input[type=range]::-moz-range-thumb { border-radius: var(--rad-pip); }
+.ultband { border-radius: var(--rad-panel); }
+/* ---- tooltips ---- */
+#sktip, #itemtip { border-radius: var(--rad-panel); }
+/* ---- scrollbars ---- */
+::-webkit-scrollbar-thumb { border-radius: var(--rad-chip); }
+::-webkit-scrollbar-track { border-radius: var(--rad-chip); }
+#dialog .portrait { border-radius: var(--rad-btn); }
+#dialog .portrait canvas { border-radius: 3px; }
+/* ---- the map's name plates, the quest list's small buttons ---- */
+.mk.t-city .lb, .mk.next .lb, .tk-giver, .ldcfg span, .tk.on { border-radius: var(--rad-chip); }
+#tracker .tk-steps li > i { border-radius: var(--rad-pip); }
+.kbhint, .kbwrap { border-radius: var(--rad-panel); }
+.kc { border-radius: var(--rad-chip); }
