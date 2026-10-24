@@ -96,6 +96,54 @@ for (const [id, spots, wait] of [
   ok(`${id}: one damage() call per blow or tick`, r.calls.join() === r.evs.join(), `calls ${r.calls} events ${r.evs}`);
 }
 
+// ---------------------------------------------------------------- 2-SK2. budget table, batch agent SK2 (seg04-06: skill_019-036, 076-078, 088-090)
+{
+  const SK2 = [ // [id, wolves, wait, per-foe budget (one value, or one per wolf)]
+    ['skill_019', [[0, 6]], 2, 1], ['skill_020', [[0, 6]], 1.5, .95], ['skill_021', [[0, 2.4]], 1.2, .75], ['skill_023', [[0, 4]], 1.8, .55],
+    ['skill_024', [[0, 6]], 6.8, 2.64], ['skill_076', [[0, 5]], 1.4, .9], ['skill_088', [[0, 3], [2, 5]], 4.2, 4.4],
+    ['skill_025', [[0, 6]], 1.6, .85], ['skill_026', [[0, 6], [.25, 6.6]], 1.8, [1.9, .35]], ['skill_027', [[0, 4]], 4.6, 1.21],
+    ['skill_029', [[0, 5]], 1.5, .65], ['skill_030', [[0, 2]], 1.6, 1.68], ['skill_089', [[0, 7]], 4.2, 5.25],
+    ['skill_031', [[0, 5]], 3.9, 1.5], ['skill_032', [[0, 4]], 1.4, 1.45], ['skill_033', [[0, 5]], 1.7, 1], ['skill_034', [[0, 5]], 3.6, .8],
+    ['skill_035', [[0, 6]], 1.3, 1.55], ['skill_078', [[0, 5]], 1.1, .75], ['skill_090', [[0, 3], [2, 6]], 4.2, 5.9],
+  ];
+  const keep = await ev((ids) => { const H = __g.hero, k = { skills: [...H.skills], slots: [...H.slots], ult: H.ult }; for (const id of ids) H.learn(id); return k; }, [...SK2.map((x) => x[0]), 'skill_022', 'skill_028', 'skill_036', 'skill_077']);
+  for (const [id, spots, wait, bud] of SK2) {
+    await ev((s) => __sk.spawn(s), spots);
+    const r = await ev(async ([id, wait]) => {
+      const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z); const ok = T.cast(id); await T.wait(wait);
+      const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
+      const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
+      return { ok, per, calls, evs };
+    }, [id, wait]);
+    const want = r.per.map((_, i) => (Array.isArray(bud) ? bud[i] : bud));
+    ok(`SK2 ${id}: per-foe BEU total equals the budget ${want.join('/')}`, r.ok && r.per.every((v, i) => near(v, want[i])), r.per.map((v) => v.toFixed(3)).join(' '));
+    ok(`SK2 ${id}: one damage() call per blow or tick`, r.calls.join() === r.evs.join(), `calls ${r.calls} events ${r.evs}`);
+  }
+  // 034: her next blow on the marked foe sets the rune off at once, and it detonates only once
+  await ev((s) => __sk.spawn(s), [[0, 5]]);
+  const m = await ev(async () => {
+    const T = __sk, g = __g, f = T.foes[0]; T.face(f.pos.x, f.pos.z); const ok = T.cast('skill_034'); await T.wait(1);
+    f.damage(1, g.player, {}); const t1 = g.time - T.t0; await T.wait(2.8);
+    const det = T.log.filter((x) => x.type === 'strike' && x.phase === 'detonate');
+    return { ok, t1, n: det.length, ct: det[0]?.ct, beu: det.reduce((a, x) => a + x.beu, 0) };
+  });
+  ok('SK2 skill_034: a blow on the marked foe detonates it at once, once', m.ok && m.n === 1 && m.ct < 1.3 && near(m.beu, .8), JSON.stringify(m));
+  // 036: the shield takes blows first (10% of her max HP), then breaks
+  const s = await ev(async () => {
+    const T = __sk, g = __g, H = g.hero, p = g.player, f = T.foes[0], god = g.godmode; const ok = T.cast('skill_036'); await T.wait(.6); g.godmode = false;
+    p.hurtUntil = 0; p.inv = 0; p.block = false; const h0 = H.hp; p.damage(H.maxHp * .05, f, {}); const h1 = H.hp;
+    await T.wait(.6); p.hurtUntil = 0; p.inv = 0; p.block = false; p.damage(H.maxHp * .2, f, {}); const h2 = H.hp; H.hp = H.maxHp; g.godmode = god;
+    return { ok, a: h0 - h1, b: h1 - h2, max: H.maxHp };
+  });
+  ok('SK2 skill_036: the shield absorbs a small blow whole and part of a big one', s.ok && s.a < 1 && s.b > 0 && s.b < s.max * .2 - 1, JSON.stringify(s));
+  // 022: the mirror copy joins g.allies while it stands, and is gone after
+  const d = await ev(async () => {
+    const T = __sk, g = __g; const ok = T.cast('skill_022'); await T.wait(.8); const during = (g.allies || []).length; await T.wait(4); return { ok, during, after: (g.allies || []).length };
+  });
+  ok('SK2 skill_022: the decoy stands in g.allies, then leaves', d.ok && d.during >= 1 && d.after === 0, JSON.stringify(d));
+  await ev((k) => { const H = __g.hero; H.skills = k.skills; H.slots = k.slots; H.ult = k.ult; }, keep);
+}
+
 // ---------------------------------------------------------------- 3. caps hold (skill_003: cap 6 inside its 3.6 m ring)
 {
   const spots = Array.from({ length: 9 }, (_, i) => [i / 9 * 6.28, 2 + (i % 3) * .4]);

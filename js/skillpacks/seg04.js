@@ -597,7 +597,10 @@ const PACK = {
       flat(c, T_FAN(), at(p, p.facing, 2, 0), { r: 2.1, rot: p.facing - PI / 2, lift: .06 }, .9, (en, k) => { en.obj.material.opacity = .95 * (k < .5 ? 1 : (1 - k) * 2); });
       runStd(c, {
         launch(c, from, dir, i) {
-          // the fan: each needle leaves wider than its line and curves in on the foe (fly steers it)
+          // the fan: each needle leaves wider than its line and curves in on the foe (fly steers it): the foe on her aim line
+          if (i === 0 && !c.markTgt) { let best = null, bs = 1e9; const a0 = Math.atan2(dir.x, dir.z);
+            for (const f of c.g.enemies || []) { if (!alive(f)) continue; const dx = f.pos.x - from.x, dz = f.pos.z - from.z, d = Math.hypot(dx, dz), da = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - a0), Math.cos(Math.atan2(dx, dz) - a0))); if (d > (c.e.range || 12) + 1 || da > .6) continue; const sc = d * (1 + da * 3); if (sc < bs) { bs = sc; best = f; } }
+            c._sk2Tgt = best; }
           const a = Math.atan2(dir.x, dir.z) + (i - 2.5) * .19; dir.x = Math.sin(a); dir.z = Math.cos(a);
           const ent = lay(c, NEEDLE, NEEDLE_PAL, from, { px: .11, depth: 1, outline: '#020402', yaw: a }, 1.2, (en) => { en.obj.rotation.y = Math.atan2(dir.x, dir.z) - PI / 2; });
           needles[i] = ent;
@@ -606,8 +609,8 @@ const PACK = {
           return { obj: null, kill: () => ent.kill() }; // (the runner moves entry.obj: ours is moved in fly)
         },
         fly(c, pos, dir, i) {
-          const t = c.markTgt;
-          if (t && alive(t)) { const dx = t.pos.x - pos.x, dz = t.pos.z - pos.z, L = Math.hypot(dx, dz) || 1, k = .22, x = dir.x + (dx / L - dir.x) * k, z = dir.z + (dz / L - dir.z) * k, n = Math.hypot(x, z) || 1; dir.x = x / n; dir.z = z / n; }
+          const t = c.markTgt || c._sk2Tgt;
+          if (t && alive(t)) { const dx = t.pos.x - pos.x, dz = t.pos.z - pos.z, L = Math.hypot(dx, dz) || 1, k = .35, x = dir.x + (dx / L - dir.x) * k, z = dir.z + (dz / L - dir.z) * k, n = Math.hypot(x, z) || 1; dir.x = x / n; dir.z = z / n; }
           const en = needles[i]; if (en && !en.dead) en.obj.position.set(pos.x, pos.y, pos.z);
         },
         contact(c, P) {

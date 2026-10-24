@@ -327,7 +327,7 @@ export default {
       const own = Object.prototype.hasOwnProperty.call(t, 'damage') ? t.damage : undefined, base = t.damage;
       const wrap = function (amount, from, o = {}) {
         const r = base.call(this, amount, from, o);
-        if (!done && !o.dot && !o.shade && c.t > .3 && !c.done) { done = true; c.at(c.t, 'detonate', () => { c.flags.full = true; resolveHit(c, DET, 0, null, true); c.flags.full = false; }); }
+        if (!done && c.flags.full !== true && !o.dot && !o.shade && c.t > .3 && c.t < DET.at - .02 && !c.done) { done = true; c.at(c.t, 'detonate', () => { c.flags.full = true; resolveHit(c, DET, 0, null, true); c.flags.full = false; }); }
         return r;
       };
       t.damage = wrap;
