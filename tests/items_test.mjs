@@ -309,7 +309,11 @@ if (MODE === 'sim' || MODE === 'all') {
     const a = res[`def_${d}_true`].f, b = res[`def_${m}_true`].f, a0 = res[`def_${d}_false`].f, b0 = res[`def_${m}_false`].f;
     console.log(`   ${d}: takes ${(a.taken / b.taken).toFixed(2)}x the damage of ${m} when both guard, ${(a0.taken / b0.taken).toFixed(2)}x when both trade blows; deals ${(a.total / b.total).toFixed(2)}x / ${(a0.total / b0.total).toFixed(2)}x`);
     ok(a.taken > b.taken * 1.8, `${d} guarding takes far more than ${m} + shield guarding`, [a.taken, b.taken]);
-    ok(a0.taken > b0.taken, `${d} trading blows takes more than ${m} + shield (shield armour)`, [a0.taken, b0.taken]);
+    // (v31: with the blows 30% slower (Roy) the pair's quicker hits fill the Olympian weapons' Aegis Blessing (5 hits: the next blow
+    // taken is 25% weaker) more often than the two-hander's, which can outweigh the shield's armour over a fight; so the shield's
+    // edge is measured per blow, each blessed blow counted at full weight: taken / (blows - .25 x blessings))
+    const pb = (f) => f.taken / (f.blows - .25 * (f.procs['fam:blessing'] || 0));
+    ok(pb(a0) > pb(b0), `${d} trading blows takes more per blow than ${m} + shield (shield armour)`, [a0.taken, b0.taken, +pb(a0).toFixed(1), +pb(b0).toFixed(1), a0.procs['fam:blessing'] || 0, b0.procs['fam:blessing'] || 0]);
     ok(a0.total > b0.total, `${d} still deals more while trading blows`, [a0.total, b0.total]);
   }
 

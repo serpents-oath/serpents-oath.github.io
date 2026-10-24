@@ -36,20 +36,22 @@ const spot = await page.evaluate(async () => {
 });
 ok('found an open test field', !!spot, JSON.stringify(spot));
 await sleep(2500);
-await page.evaluate(() => {
+await page.evaluate(async (home) => {
+  const SK = (await import('/js/weapons.js')).SKILLS;
   const g = __g, H = g.hero, p = g.player, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   g.storyFight = true;
   for (const id of ['skill_001', 'skill_002', 'skill_003', 'skill_004', 'skill_005', 'skill_006', 'skill_085']) H.learn(id);
-  const T = window.__sk = { log: [] };
+  const T = window.__sk = { log: [], home: home && { x: home.x, z: home.z } };
   g.skillCore.on((ev) => T.log.push({ type: ev.type, id: ev.id || ev.cast?.id, t: g.time, ct: ev.cast?.t, e: ev.e?._tid, beu: ev.beu, phase: ev.phase, kind: ev.kind, k: ev.k, reason: ev.reason }));
   // wolves at [angle off her facing, distance] (or absolute {x, z}), pinned in place, unkillable; each logs its damage() calls
   T.spawn = async (spots) => {
+    if (T.home && Math.hypot(p.pos.x - T.home.x, p.pos.z - T.home.z) > .5) { p.pos.x = T.home.x; p.pos.z = T.home.z; p.pos.y = g.world.ground(T.home.x, T.home.z); } // (dashes and leaps carry her off the open field, into trees that stop a bolt)
     for (const e of g.enemies) { e.hp = 0; e.dead = true; } g.enemies = g.enemies.filter((e) => !e.dead);
     g.updaters = g.updaters.filter((u) => !u.pin);
     const f = p.facing || 0, out = [];
     spots.forEach(([a, d], i) => {
       const x = p.pos.x + Math.sin(f + a) * d, z = p.pos.z + Math.cos(f + a) * d, e = g.spawnEnemy('wolf', x, z, { level: 1 });
-      e.maxHp = e.hp = e.baseMaxHp = 1e9; e._tid = i; e._dmg = []; // (baseMaxHp too: the night layer, monsterdb.js nightTick, rescales hp from it)
+      e.maxHp = e.hp = e.baseMaxHp = 1e9; e.noNight = true; e.featCd = e.lcd = 1e9; e._tid = i; e._dmg = []; // (baseMaxHp too: the night layer, monsterdb.js nightTick, rescales hp from it)
       const d0 = e.damage.bind(e); e.damage = (amt, from, o = {}) => { e._dmg.push({ t: g.time, amt, dot: o.dot || null }); return d0(amt, from, o); };
       g.updaters.push({ pin: true, fn: () => { if (e.dead) return false; e.pos.x = x; e.pos.z = z; e.knock?.set?.(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); return true; } });
       out.push(e);
@@ -58,10 +60,10 @@ await page.evaluate(() => {
     for (const e of out) { e.state = 'idle'; e.stunT = 0; e._skDR = null; }
     T.foes = out; return out.length;
   };
-  T.cast = (id) => { H.cds[id] = 0; H.mp = H.maxMp; H.hp = H.maxHp; p.skillT = -1; p.roll = -1; p.drinkT = -1; T.log.length = 0; for (const e of T.foes || []) e._dmg.length = 0; T.t0 = g.time; return g.castSkillId(id); };
+  T.cast = (id) => { if (SK[id]) SK[id].mana = Math.min(SK[id].mana || 0, Math.floor(H.maxMp * .9)); H.cds[id] = 0; H.mp = H.maxMp; H.hp = H.maxHp; p.skillT = -1; p.roll = -1; p.drinkT = -1; T.log.length = 0; for (const e of T.foes || []) e._dmg.length = 0; T.t0 = g.time; return g.castSkillId(id); };
   T.wait = async (s) => { const t0 = g.time; while (g.time - t0 < s) await sleep(50); };
   T.face = (x, z) => { p.facing = Math.atan2(x - p.pos.x, z - p.pos.z); };
-});
+}, spot);
 const ev = (fn, arg) => page.evaluate(fn, arg);
 
 // ---------------------------------------------------------------- 1. damage once, at the hit event (skill_001, melee)
