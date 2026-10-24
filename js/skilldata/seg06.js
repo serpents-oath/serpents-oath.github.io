@@ -9,7 +9,7 @@ export default [
     tags: ['aoe', 'lightning', 'dot', 'field'], el: 'lightning', cd: 16, cost: 30,
     tgt: 'point', range: 11, radius: 3.6, cap: 8, los: true, anim: 'cast', dur: .7,
     hits: [{ at: .6, beu: .3, n: 5, every: .6, once: 'pulse' }],
-    budget: 1.5, vfx: 'vfx_031', sfx: 'sfx_031', icon: 'icon_031', ready: false,
+    budget: 1.5, vfx: 'vfx_031', sfx: 'sfx_031', icon: 'icon_031', ready: true,
   },
   {
     id: 'skill_032', slot: 'm2', lvl: 134, name: L('הסתערות המינוטאור', 'Minotaur Charge'),
@@ -17,7 +17,7 @@ export default [
     tags: ['mobility', 'physical', 'impact'], el: 'physical', cd: 12, cost: 24,
     tgt: 'dash', move: 9, width: 1.6, cap: 5, los: true, anim: 'charge', dur: .8, carry: true, stopAtFirst: true,
     hits: [{ at: .1, beu: 1.45, phase: 'first' }, { at: .1, beu: .6, phase: 'behind', cond: 'others' }],
-    budget: 1.45, vfx: 'vfx_032', sfx: 'sfx_032', icon: 'icon_032', ready: false,
+    budget: 1.45, vfx: 'vfx_032', sfx: 'sfx_032', icon: 'icon_032', ready: true,
   },
   {
     id: 'skill_033', slot: 'm3', lvl: 137, name: L('יניקת הנשמה', 'Soul Siphon'),
@@ -26,7 +26,7 @@ export default [
     tgt: 'tether', range: 9, cap: 1, los: true, anim: 'gaze', dur: 1.1,
     hits: [{ at: .25, beu: .25, n: 4, every: .25 }],
     heal: { leech: .18, cap: .1 },
-    budget: 1.0, vfx: 'vfx_033', sfx: 'sfx_033', icon: 'icon_033', ready: false,
+    budget: 1.0, vfx: 'vfx_033', sfx: 'sfx_033', icon: 'icon_033', ready: true,
   },
   {
     id: 'skill_034', slot: 'm4', lvl: 140, name: L('צו הכאוס', 'Chaos Edict'),
@@ -35,7 +35,7 @@ export default [
     tgt: 'mark', range: 11, cap: 1, los: true, anim: 'gaze', dur: .5,
     hits: [{ at: 3, beu: .8, phase: 'detonate', cond: 'full' }],
     cc: [{ k: 'mark', dur: 3, elite: 1, boss: 1 }],
-    budget: .8, vfx: 'vfx_034', sfx: 'sfx_034', icon: 'icon_034', ready: false,
+    budget: .8, vfx: 'vfx_034', sfx: 'sfx_034', icon: 'icon_034', ready: true,
   },
   {
     id: 'skill_035', slot: 'm5', lvl: 143, name: L('פסק דין אות השמש', 'Sunbrand Verdict'),
@@ -43,7 +43,7 @@ export default [
     tags: ['magic', 'light', 'single'], el: 'light', cd: 12, cost: 28,
     tgt: 'mark', range: 12, cap: 1, los: true, anim: 'cast', dur: .7,
     hits: [{ at: .5, beu: 1.55, bonusDebuffed: .08 }],
-    budget: 1.55, vfx: 'vfx_035', sfx: 'sfx_035', icon: 'icon_035', ready: false,
+    budget: 1.55, vfx: 'vfx_035', sfx: 'sfx_035', icon: 'icon_035', ready: true,
   },
   {
     id: 'skill_036', slot: 'm6', lvl: 146, name: L('משמר הטיטאן', 'Titan Guard'),
@@ -51,7 +51,7 @@ export default [
     tags: ['selfcast', 'shield'], el: 'earth', cd: 32, cost: 28,
     tgt: 'self', anim: 'cast', dur: .5, onMove: true,
     buff: { shield: .1, cc: .12, dur: 7, group: 'shield', rank: 1 },
-    budget: 0, vfx: 'vfx_036', sfx: 'sfx_036', icon: 'icon_036', ready: false,
+    budget: 0, vfx: 'vfx_036', sfx: 'sfx_036', icon: 'icon_036', ready: true,
   },
   {
     id: 'skill_078', slot: 'side', lvl: 145, name: L('מבט הבזיליסק', 'Basilisk Gaze'),
@@ -60,7 +60,7 @@ export default [
     tgt: 'line', range: 11, width: 1.4, cap: 5, los: true, anim: 'gaze', dur: .6,
     hits: [{ at: .4, beu: .75 }],
     cc: [{ k: 'slow', amt: .2, dur: 1.2, elite: .6, boss: .3 }],
-    budget: .75, vfx: 'vfx_078', sfx: 'sfx_078', icon: 'icon_078', ready: false,
+    budget: .75, vfx: 'vfx_078', sfx: 'sfx_078', icon: 'icon_078', ready: true,
   },
   {
     id: 'skill_090', slot: 'ult', ult: 3, lvl: 150, name: L('שבר קרונוס', 'Kronos Sundering'),
@@ -69,6 +69,6 @@ export default [
     tgt: 'around', radius: 10, cap: 12, los: true, anim: 'ult', dur: 3.6,
     hits: [{ at: 1.0, beu: 1.4, phase: 'fracture' }, { at: 1.6, beu: .9, n: 3, every: .45, phase: 'echo', once: 'pulse' }, { at: 3.2, beu: 1.8, phase: 'shatter' }],
     cc: [{ k: 'slow', amt: .3, dur: 2, elite: .6, boss: .25 }, { k: 'stagger', dur: .4, elite: .5, boss: 0 }],
-    budget: 5.9, vfx: 'vfx_090', sfx: 'sfx_090', icon: 'icon_090', ready: false,
+    budget: 5.9, vfx: 'vfx_090', sfx: 'sfx_090', icon: 'icon_090', ready: true,
   },
 ];

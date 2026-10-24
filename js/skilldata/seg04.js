@@ -9,7 +9,7 @@ export default [
     tags: ['aoe', 'fire', 'earth', 'delayed'], el: 'fire', cd: 10, cost: 24,
     tgt: 'point', range: 12, radius: 3.5, cap: 8, los: true, anim: 'cast', dur: .7, tele: .65,
     hits: [{ at: 1.0, beu: 1.0 }],
-    budget: 1.0, vfx: 'vfx_019', sfx: 'sfx_019', icon: 'icon_019', ready: false,
+    budget: 1.0, vfx: 'vfx_019', sfx: 'sfx_019', icon: 'icon_019', ready: true,
   },
   {
     id: 'skill_020', slot: 'm2', lvl: 85, name: L('כידון שעון החול', 'Sandglass Javelin'),
@@ -18,7 +18,7 @@ export default [
     tgt: 'line', range: 12, width: 1.2, cap: 4, los: true, anim: 'throw', dur: .6,
     hits: [{ at: .32, beu: .95 }],
     cc: [{ k: 'slow', amt: .2, dur: 3, elite: .7, boss: .4 }],
-    budget: .95, vfx: 'vfx_020', sfx: 'sfx_020', icon: 'icon_020', ready: false,
+    budget: .95, vfx: 'vfx_020', sfx: 'sfx_020', icon: 'icon_020', ready: true,
   },
   {
     id: 'skill_021', slot: 'm3', lvl: 89, name: L('סחרור זנב הדרקון', 'Dragon Tail Sweep'),
@@ -27,7 +27,7 @@ export default [
     tgt: 'cone', range: 3.6, arc: 2.6, cap: 6, los: true, anim: 'sweep', dur: .6,
     hits: [{ at: .3, beu: .75 }],
     cc: [{ k: 'push', amt: 1.4, elite: .4, boss: 0, side: true }],
-    budget: .75, vfx: 'vfx_021', sfx: 'sfx_021', icon: 'icon_021', ready: false,
+    budget: .75, vfx: 'vfx_021', sfx: 'sfx_021', icon: 'icon_021', ready: true,
   },
   {
     id: 'skill_022', slot: 'm4', lvl: 92, name: L('הכפילה שבמראה', 'Mirror Double'),
@@ -35,7 +35,7 @@ export default [
     tags: ['selfcast', 'decoy'], el: 'light', cd: 32, cost: 22,
     tgt: 'self', anim: 'fate', dur: .6,
     buff: { decoy: 3.5, dur: 3.5, group: 'decoy', rank: 1 },
-    budget: 0, vfx: 'vfx_022', sfx: 'sfx_022', icon: 'icon_022', ready: false,
+    budget: 0, vfx: 'vfx_022', sfx: 'sfx_022', icon: 'icon_022', ready: true,
   },
   {
     id: 'skill_023', slot: 'm5', lvl: 96, name: L('זינוק פוסעת הרוח', 'Windstrider Leap'),
@@ -44,7 +44,7 @@ export default [
     tgt: 'leap', move: 9, radius: 2.6, cap: 6, los: true, anim: 'slam', dur: 1, carry: true,
     hits: [{ at: .8, beu: .55, phase: 'land' }],
     buff: { speed: .1, dur: 2, group: 'haste', rank: 1 },
-    budget: .55, vfx: 'vfx_023', sfx: 'sfx_023', icon: 'icon_023', ready: false,
+    budget: .55, vfx: 'vfx_023', sfx: 'sfx_023', icon: 'icon_023', ready: true,
   },
   {
     id: 'skill_024', slot: 'm6', lvl: 100, name: L('מחטי האיכור השחור', 'Black-Ichor Needles'),
@@ -53,7 +53,7 @@ export default [
     tgt: 'proj', range: 12, speed: 26, cap: 1, los: true, anim: 'throw', dur: .8,
     hits: [{ at: .3, beu: .28, n: 6, every: .07, travel: true }],
     dot: { kind: 'poison', n: 4, every: 1, beu: .12, rule: 'stack', max: 3, apply: 2 },
-    budget: 2.64, vfx: 'vfx_024', sfx: 'sfx_024', icon: 'icon_024', ready: false,
+    budget: 2.64, vfx: 'vfx_024', sfx: 'sfx_024', icon: 'icon_024', ready: true,
   },
   {
     id: 'skill_076', slot: 'side', lvl: 98, name: L('לוע האובסידיאן', 'Obsidian Maw'),
@@ -62,7 +62,7 @@ export default [
     tgt: 'point', range: 10, radius: 2.8, cap: 6, los: true, anim: 'summon', dur: .7,
     hits: [{ at: .45, beu: .9 }],
     cc: [{ k: 'root', dur: .8, elite: .5, boss: 0 }],
-    budget: .9, vfx: 'vfx_076', sfx: 'sfx_076', icon: 'icon_076', ready: false,
+    budget: .9, vfx: 'vfx_076', sfx: 'sfx_076', icon: 'icon_076', ready: true,
   },
   {
     id: 'skill_088', slot: 'ult', ult: 2, lvl: 105, name: L('שער הטרטרוס', 'Gate of Tartarus'),
@@ -70,7 +70,7 @@ export default [
     tags: ['ultimate', 'physical', 'underworld', 'chain', 'aoe', 'dot'], el: 'underworld', cd: 100,
     tgt: 'around', radius: 9, cap: 10, los: true, anim: 'ult', dur: 3.2,
     hits: [{ at: 1.0, beu: 1.2, phase: 'open' }, { at: 1.5, beu: .5, n: 4, every: .35, phase: 'chains', once: 'pulse' }, { at: 3.0, beu: 1.2, phase: 'slam' }],
-    cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }],
-    budget: 4.4, vfx: 'vfx_088', sfx: 'sfx_088', icon: 'icon_088', ready: false,
+    cc: [{ k: 'root', dur: 1, elite: .5, boss: 0 }, { k: 'pull', amt: .6, every: 1, center: true, elite: .4, boss: 0 }],
+    budget: 4.4, vfx: 'vfx_088', sfx: 'sfx_088', icon: 'icon_088', ready: true,
   },
 ];

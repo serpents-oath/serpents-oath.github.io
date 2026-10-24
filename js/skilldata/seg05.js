@@ -10,7 +10,7 @@ export default [
     tgt: 'proj', range: 13, speed: 26, cap: 1, los: true, anim: 'throw', dur: .7,
     hits: [{ at: .3, beu: .85, travel: true }],
     cc: [{ k: 'pull', amt: 4, elite: .4, boss: 0 }],
-    budget: .85, vfx: 'vfx_025', sfx: 'sfx_025', icon: 'icon_025', ready: false,
+    budget: .85, vfx: 'vfx_025', sfx: 'sfx_025', icon: 'icon_025', ready: true,
   },
   {
     id: 'skill_026', slot: 'm2', lvl: 110, name: L('שביט הסוד', 'Arcane Comet'),
@@ -18,7 +18,7 @@ export default [
     tags: ['magic', 'single', 'burst', 'projectile'], el: 'void', cd: 11, cost: 26,
     tgt: 'proj', range: 15, speed: 11, radius: 2.4, cap: 6, los: true, anim: 'fireball', dur: .8,
     hits: [{ at: .4, beu: 1.9, travel: true }, { at: .4, beu: .35, travel: true, cond: 'others' }],
-    budget: 1.9, vfx: 'vfx_026', sfx: 'sfx_026', icon: 'icon_026', ready: false,
+    budget: 1.9, vfx: 'vfx_026', sfx: 'sfx_026', icon: 'icon_026', ready: true,
   },
   {
     id: 'skill_027', slot: 'm3', lvl: 114, name: L('שביל הרמץ', 'Cinder Path'),
@@ -27,7 +27,7 @@ export default [
     tgt: 'dash', move: 7, width: 1.4, cap: 8, los: true, anim: 'dash', dur: .5, carry: true,
     hits: [{ at: .08, beu: .55, phase: 'path', once: 'cast' }],
     dot: { kind: 'burn', n: 3, every: 1, beu: .22, rule: 'refresh', max: 1, field: true },
-    budget: 1.21, vfx: 'vfx_027', sfx: 'sfx_027', icon: 'icon_027', ready: false,
+    budget: 1.21, vfx: 'vfx_027', sfx: 'sfx_027', icon: 'icon_027', ready: true,
   },
   {
     id: 'skill_028', slot: 'm4', lvl: 118, name: L('דמות קולוסוס הברזל', 'Iron Colossus Form'),
@@ -35,7 +35,7 @@ export default [
     tags: ['selfcast', 'defense'], el: 'earth', cd: 36, cost: 26,
     tgt: 'self', anim: 'cast', dur: .5, onMove: true,
     buff: { guard: .22, poise: .15, speed: -.08, dur: 6, group: 'defense', rank: 2 },
-    budget: 0, vfx: 'vfx_028', sfx: 'sfx_028', icon: 'icon_028', ready: false,
+    budget: 0, vfx: 'vfx_028', sfx: 'sfx_028', icon: 'icon_028', ready: true,
   },
   {
     id: 'skill_029', slot: 'm5', lvl: 122, name: L('קבר הקרח', 'Ice Tomb'),
@@ -44,7 +44,7 @@ export default [
     tgt: 'point', range: 10, radius: 3.2, cap: 6, los: true, anim: 'cast', dur: .8, tele: .4,
     hits: [{ at: .6, beu: .65 }],
     cc: [{ k: 'freeze', dur: 1, elite: .5, boss: 0, bossSlow: [.12, 2] }],
-    budget: .65, vfx: 'vfx_029', sfx: 'sfx_029', icon: 'icon_029', ready: false,
+    budget: .65, vfx: 'vfx_029', sfx: 'sfx_029', icon: 'icon_029', ready: true,
   },
   {
     id: 'skill_030', slot: 'm6', lvl: 126, name: L('הספירלה הקדושה', 'Sacred Spiral'),
@@ -52,7 +52,7 @@ export default [
     tags: ['physical', 'multihit', 'aoe'], el: 'physical', cd: 12, cost: 24,
     tgt: 'around', radius: 3, cap: 6, los: true, anim: 'whirl', dur: 1.2, move: .5,
     hits: [{ at: .25, beu: .42, n: 4, every: .22, once: 'pulse' }],
-    budget: 1.68, vfx: 'vfx_030', sfx: 'sfx_030', icon: 'icon_030', ready: false,
+    budget: 1.68, vfx: 'vfx_030', sfx: 'sfx_030', icon: 'icon_030', ready: true,
   },
   {
     id: 'skill_077', slot: 'side', lvl: 125, name: L('גלימת האליסיון', 'Elysian Mantle'),
@@ -60,7 +60,7 @@ export default [
     tags: ['selfcast', 'defense'], el: 'light', cd: 36, cost: 30,
     tgt: 'self', anim: 'cast', dur: .5, onMove: true,
     buff: { guard: .15, slowImmune: .4, dur: 5, group: 'defense', rank: 1 },
-    budget: 0, vfx: 'vfx_077', sfx: 'sfx_077', icon: 'icon_077', ready: false,
+    budget: 0, vfx: 'vfx_077', sfx: 'sfx_077', icon: 'icon_077', ready: true,
   },
   {
     id: 'skill_089', slot: 'ult', ult: 2, lvl: 130, name: L('מטר החניתות השמימי', 'Celestial Spearfall'),
@@ -69,6 +69,6 @@ export default [
     tgt: 'point', range: 14, radius: 10, cap: 11, los: true, anim: 'ult', dur: 3.4,
     hits: [{ at: 1.1, beu: .55, n: 7, every: .2, phase: 'spear', r: 3.2, once: 'pulse' }, { at: 2.7, beu: 1.4, phase: 'final' }],
     budget: 4.8, budgetNote: 'Seven spears land in a star pattern; a foe under several takes ~6 of the 7 (4.8 BEU), all 7 at the centre (5.25 BEU).', budgetMax: 5.25,
-    vfx: 'vfx_089', sfx: 'sfx_089', icon: 'icon_089', ready: false,
+    vfx: 'vfx_089', sfx: 'sfx_089', icon: 'icon_089', ready: true,
   },
 ];
