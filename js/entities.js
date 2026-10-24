@@ -363,6 +363,13 @@ export class Player extends Actor {
       if (Math.random() < .5) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 1, { color: depth > .1 ? '#cfefff' : '#8a7b62', speed: 1.5, life: .4, gravity: 1 });
       if (this.roll >= 1) { this.roll = -1; }
     } else if (ctl) {
+      // v31 T5: with the normal blows 30% longer, raising the guard once the blow has landed ends its follow-through (never
+      // before the hit, never a charged strike); the next swing still waits out what was left of it (atkCd), so a guard
+      // between blows is no faster way to attack, only a quicker way to defend
+      if (ctl.block && !ctl.attack && this.atk >= 0 && this.move && !this.charged && this.hitIx >= this.move.h.length && this.charge < 0) {
+        const fin = this.combo === st.combos - 1, rest = Math.max(0, 1 - this.atk) * this.atkDur + (fin ? .25 * ATK_SLOW : 0);
+        this.cancelAttack(); this.atkCd = Math.max(this.atkCd, rest);
+      }
       this.block = ctl.block && this.atk < 0 && this.charge < 0 && !this.drag;
       if (ctl.dodge && this.rollCd <= 0 && this.charge < 0 && this.spend(22)) {
         this.roll = 0; this.rollCd = .55; this.inv = .36; if (this.atk >= 0) this.cancelAttack(); // a roll breaks off the swing and its combo
