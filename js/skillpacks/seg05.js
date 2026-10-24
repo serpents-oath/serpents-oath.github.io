@@ -45,8 +45,16 @@ const PLATE = [
   'DSSLLSSD',
   '.DSSSSD.',
 ];
-const PLATE_PAL = { D: '#3a3028', S: '#7a6a58', L: '#a89478', R: '#4a3a2a' };
-const PLATE_LIT = { D: '#3a3028', S: '#7a6a58', L: '#a89478', R: '#ffcf5a' };
+const PLATE_PAL = { D: '#23272e', S: '#5e6672', L: '#a8b2bf', R: '#3a3028' };
+const PLATE_LIT = { D: '#23272e', S: '#5e6672', L: '#a8b2bf', R: '#ffcf5a' };
+// Iron Colossus ground bulwark: an iron octagon frame, rivets, four rune slots
+const T_BULWARK = () => tex('ironbulwark', 64, (q) => {
+  const O = (r, a) => [32 + Math.cos(a) * r, 32 + Math.sin(a) * r];
+  for (let w = 0; w < 4; w++) for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2, b = (i + 1.5) / 8 * PI * 2, [x0, y0] = O(29 - w, a), [x1, y1] = O(29 - w, b); q.line(x0, y0, x1, y1, w === 0 ? '#1a1d22' : w === 3 ? '#2a2e36' : '#7a8490'); }
+  for (let i = 0; i < 8; i++) { const [x, y] = O(26.5, (i + .5) / 8 * PI * 2); q.disk(x, y, 1.3, '#d8dee6'); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2, [x0, y0] = O(9, a), [x1, y1] = O(22, a); q.line(x0, y0, x1, y1, '#3a3f48', 3); q.line(x0, y0, x1, y1, '#ffcf5a'); }
+  q.ring(32, 32, 8, '#7a8490', 2);
+});
 // an ice prism (front view, tall)
 const PRISM = [
   '..W..',
@@ -122,6 +130,20 @@ const WING = [
   'GG..........',
 ];
 const WING_PAL = { G: '#ffcf5a', W: '#fff8e0' };
+// Elysian Mantle: a laurel wreath under her, and the wide wing-print stamped on the ground when it opens
+const T_LAUREL = () => tex('laurel', 64, (q) => {
+  q.ring(32, 32, 22, '#c89a3a');
+  for (let i = 0; i < 22; i++) { const a = i / 22 * PI * 2, x = 32 + Math.cos(a) * 22, y = 32 + Math.sin(a) * 22, o = i % 2 ? 1 : -1;
+    for (let k = 1; k <= 5; k++) { const b = a + PI / 2 * .9, lx = x + Math.cos(b) * k * .9 + Math.cos(a) * o * k * .8, ly = y + Math.sin(b) * k * .9 + Math.sin(a) * o * k * .8; q.p(lx, ly, k < 3 ? '#fff2c0' : '#b8d878'); q.p(lx + .6, ly, '#7a9a3a'); } }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + PI / 4; q.disk(32 + Math.cos(a) * 22, 32 + Math.sin(a) * 22, 1.8, '#ffffff'); }
+});
+const T_WINGPRINT = () => tex('wingprint', 96, (q) => {
+  for (const s of [-1, 1]) for (let f = 0; f < 9; f++) {
+    const a = PI / 2 + s * (.25 + f * .17), L = 20 + f * 2.6 - (f > 6 ? (f - 6) * 6 : 0);
+    for (let k = 0; k < L; k++) { const x = 48 + s * 4 + Math.cos(a - PI) * -k * s * 0 + s * Math.sin(a) * 0, X = 48 + s * 5 + s * Math.abs(Math.cos(a)) * k * 1.6, Y = 58 - Math.sin(a) * k * 1.1 + f * 1.2; q.p(X, Y, k > L - 4 ? '#ffffff' : f % 2 ? '#fff2c0' : '#ffcf5a'); if (k % 3 === 0) q.p(X, Y + 1, '#c89a3a'); }
+  }
+  q.disk(48, 58, 3, '#ffffff');
+});
 // the astrolabe: two rings (outer with zodiac ticks; inner with a star)
 const T_ASTRO_A = () => tex('astroA', 128, (q) => {
   q.ring(64, 64, 63, '#ffe9a0', 2); q.ring(64, 64, 57, '#c8902a', 1); q.ring(64, 64, 54, '#ffe9a0', 1);
@@ -327,8 +349,15 @@ export default {
       const p = c.p, e = c.e, DUR = e.buff.dur, r = p.rig;
       wardHero(c.g);
       play('sfx_028_form', 1);
-      c.kit.groundMark(p.pos, { kind: 'shield', r: 1.3, color: '#a89478', life: .9, grow: .25 });
-      const spots = [[r?.armL, { x: 0, y: .02, z: 0 }, .07], [r?.armR, { x: 0, y: .02, z: 0 }, .07], [r?.handL, { x: 0, y: .12, z: 0 }, .055], [r?.handR, { x: 0, y: .12, z: 0 }, .055]];
+      c.kit.groundMark(p.pos, { kind: 'crack', r: 1.6, color: '#5e6672', life: 1.2, grow: .25 });
+      const spots = [[r?.armL, { x: 0, y: .02, z: 0 }, .09], [r?.armR, { x: 0, y: .02, z: 0 }, .09], [r?.handL, { x: 0, y: .12, z: 0 }, .065], [r?.handR, { x: 0, y: .12, z: 0 }, .065]];
+      // the iron bulwark frame on the ground under her, slowly turning, for as long as she holds the form
+      flat(c, T_BULWARK(), p.pos, { r: 1.25, opacity: 0, lift: .04 }, DUR + .2, (en) => {
+        const t = en.t, m = en.obj; m.position.x = p.pos.x; m.position.z = p.pos.z; m.position.y = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .04;
+        m.rotation.z = t * .25; const s = t < .3 ? .6 + t / .3 * .4 : 1; m.scale.set(2.5 * s, 2.5 * s, 1);
+        m.material.opacity = Math.min(1, t / .3) * .8 * (DUR - t < .4 ? Math.max(0, (DUR - t) / .4) : 1);
+        if (t > .25 && !holdsNow()) return false;
+      });
       const plates = [], _tmp = new THREE.Object3D();
       let ok = true; const holdsNow = () => ok && c.core.activeBuffs().some((b) => b.id === c.id);
       spots.forEach(([bone, off, px], i) => {
@@ -339,7 +368,7 @@ export default {
           const t = en.t;
           if (t < T) { const q = t / T; grp.position.set(from.x, from.y, from.z); onBone(_tmp, bone, off); grp.position.lerp(_tmp.position, q * q); grp.quaternion.copy(cam ? cam.quaternion : grp.quaternion); grp.rotateZ((1 - q) * 6); }
           else { onBone(grp, bone, off); if (cam) grp.quaternion.copy(cam.quaternion); }
-          if (!en.locked && t >= T) { en.locked = true; play('sfx_028_lock', .9); spark(c, grp.position, 3, { colors: ['#a89478', '#5a4a3a'], speed: 1.5, gravity: 6, life: .4, size: .07 }); }
+          if (!en.locked && t >= T) { en.locked = true; play('sfx_028_lock', .9); spark(c, grp.position, 3, { colors: ['#d8dee6', '#5e6672'], speed: 1.5, gravity: 6, life: .4, size: .07 }); }
           if (!en.lit && t >= .6 + i * .18) { en.lit = true; lit.visible = true; dim.visible = false; c.kit.flash(grp.position, { color: '#ffcf5a', r: .6, life: .14 }); }
           if (en.lit) setOpacity(lit, .85 + .15 * Math.sin(t * 5 + i));
           if (t > .25 && !holdsNow()) return false;
@@ -357,7 +386,7 @@ export default {
           WARD.poise.push({ k: e.buff.poise, until: c.g.time + DUR });
           WARD.poise = WARD.poise.filter((x) => x.until > c.g.time);
           // at the end: the plates break into dust
-          c.at(c.t + DUR - .02, null, () => { for (const en of plates) if (!en.dead) { c.kit.debris(en.obj.position, { n: 4, colors: ['#7a6a58', '#a89478', '#5a4a3a'], size: .1, speed: 2, up: 2, life: .6 }); spark(c, en.obj.position, 3, { colors: ['#c8b898'], speed: .6, gravity: -.5, life: .6, size: .1 }); } play('sfx_028_break', .9); });
+          c.at(c.t + DUR - .02, null, () => { for (const en of plates) if (!en.dead) { c.kit.debris(en.obj.position, { n: 4, colors: ['#5e6672', '#a8b2bf', '#23272e'], size: .1, speed: 2, up: 2, life: .6 }); spark(c, en.obj.position, 3, { colors: ['#c8b898'], speed: .6, gravity: -.5, life: .6, size: .1 }); } play('sfx_028_break', .9); });
         },
       });
     },
@@ -461,6 +490,17 @@ export default {
       play('sfx_077_open', 1);
       c.kit.shock(p.pos, { color: '#fff2c0', r0: .3, r1: 1.8, life: .4 });
       let ok = true; const live = () => ok && c.core.activeBuffs().some((b) => b.id === c.id);
+      // the wing-print: a wide pair of golden wings stamped on the ground behind her, spreading then fading
+      flat(c, T_WINGPRINT(), p.pos, { r: 2.4, rot: c.origin.f, opacity: 0, add: true }, 1.3, (en) => {
+        const t = en.t, q = Math.min(1, t / .25), m = en.obj; m.scale.set(4.8 * (.5 + .5 * q), 4.8, 1);
+        m.material.opacity = (t < .25 ? q : Math.max(0, 1 - (t - .25) / 1.05)) * .9;
+      });
+      // the laurel wreath that walks with her for as long as it lasts
+      flat(c, T_LAUREL(), p.pos, { r: 1, opacity: 0, lift: .05 }, DUR + .6, (en) => {
+        const t = en.t, m = en.obj; m.position.x = p.pos.x; m.position.z = p.pos.z; m.position.y = c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .05; m.rotation.z = -t * .4;
+        if ((t > .25 && !live()) || t > DUR) en.endT = en.endT ?? t; const end = en.endT != null ? Math.min(1, (t - en.endT) / .5) : 0;
+        m.material.opacity = Math.min(1, t / .35) * .85 * (1 - end); if (end >= 1) return false;
+      });
       // shoulder feathers fanning open
       for (const side of [-1, 1]) for (let i = 0; i < 5; i++) {
         const fe = voxel(FEATHER, FEATHER_PAL, { px: .05, depth: 1, outline: '#6a4a18' }), hold = new THREE.Group(); hold.add(fe); fe.position.x = .27;
@@ -472,12 +512,12 @@ export default {
       }
       // the wings: rise from the plates, stay faint while it lasts
       for (const side of [-1, 1]) {
-        const w = voxel(WING, WING_PAL, { px: .09, depth: 1, outline: false, opacity: .4 }), hold = new THREE.Group(); hold.add(w); w.position.set(side * .5, .35, 0); w.scale.x = side;
+        const w = voxel(WING, WING_PAL, { px: .1, depth: 1, outline: false, opacity: .55 }), hold = new THREE.Group(); hold.add(w); w.position.set(side * .5, .35, 0); w.scale.x = side;
         c.kit.add(hold, DUR + .6, (en, k, dt, cam) => {
           const t = en.t; onBone(hold, r?.torso, { x: 0, y: .45, z: -.15 }); if (cam) hold.quaternion.copy(cam.quaternion);
           const rise = Math.min(1, Math.max(0, (t - .25) / .35)), end = (t > .25 && !live()) || t > DUR ? Math.min(1, (en.endT = en.endT ?? t, (t - en.endT) / .5)) : 0;
           hold.scale.setScalar(.5 + .5 * rise); w.position.y = .35 + rise * .3 - end * .6;
-          setOpacity(w, (.15 + .3 * rise) * (1 - end) * (.85 + .15 * Math.sin(t * 3))); if (end >= 1) return false;
+          setOpacity(w, (.25 + .35 * rise) * (1 - end) * (.85 + .15 * Math.sin(t * 3))); if (end >= 1) return false;
           if (Math.random() < .05 && end === 0) c.kit.debris(hold.localToWorld(new THREE.Vector3(side * .9, .6, 0)), { n: 1, colors: ['#fff8e8', '#ffcf5a'], size: .07, speed: .4, up: .4, life: 1.2, gravity: .8 });
         });
       }
@@ -512,16 +552,16 @@ export default {
       const p = c.p, e = c.e, R = e.radius, SP = e.hits[0], FIN = e.hits[1].at;
       p.inv = Math.max(p.inv || 0, SP.at + .1);
       play('sfx_089_open', 1.1);
-      const C = c.point || c.aimPoint(e.range), gy = c.kit.raw.ground(C.x, C.z, C.y), C0 = { x: C.x, y: gy, z: C.z }, life = FIN + 1.6, HY = 7.5;
+      const C = c.point || c.aimPoint(e.range), gy = c.kit.raw.ground(C.x, C.z, C.y), C0 = { x: C.x, y: gy, z: C.z }, life = FIN + 1.6, HY = 3.4, SH = 6;
       c.kit.telegraph(C0, { r: R, life: SP.at, color: '#ffcf4a' });
       flat(c, T_STARMAP(), C0, { r: R, y: gy, lift: .06, opacity: 0 }, life, (en) => { const t = en.t; en.obj.material.opacity = Math.min(.85, t / .6) * (t > FIN + .6 ? Math.max(0, 1 - (t - FIN - .6) / .8) : 1); en.obj.rotation.z = t * .15; });
       // the astrolabe overhead: two counter-turning rings, opening (growing) as it builds
       const ring = (T, sz, sp, tilt) => flat(c, T(), C0, { r: sz, y: gy + HY, lift: 0, order: 7, opacity: 0, add: true }, life, (en) => {
         const t = en.t, open = Math.min(1, t / .8), close = t > FIN + .3 ? Math.min(1, (t - FIN - .3) / .9) : 0;
         en.obj.scale.setScalar(sz * 2 * (.2 + .8 * (1 - (1 - open) ** 3)) * (1 - close * .6)); en.obj.rotation.z = t * sp; en.obj.rotation.x = -PI / 2 + tilt * Math.sin(t * 1.3);
-        en.obj.position.y = gy + HY + close * 3; en.obj.material.opacity = .9 * open * (1 - close);
+        en.obj.position.y = gy + HY + close * 1.5; en.obj.material.opacity = .75 * open * (1 - close);
       });
-      ring(T_ASTRO_A, R * .55, .7, .12); ring(T_ASTRO_B, R * .4, -1.2, -.1);
+      ring(T_ASTRO_A, R * .42, .7, .12); ring(T_ASTRO_B, R * .3, -1.2, -.1);
       c.kit.runes({ x: C0.x, y: gy + HY - .5, z: C0.z }, { n: 7, r: R * .45, color: '#ffe9a0', life: SP.at + .2, rise: -.5, size: .7, spin: .8 });
       // the seven landing points: a heptagram drawn in star order, inside the spears' 3.2 m strike circle
       const order = [0, 3, 6, 2, 5, 1, 4], RAD = 2.2, pts = order.map((j) => ptAt(C0, j * PI * 2 / 7 + c.origin.f, RAD));
@@ -532,7 +572,7 @@ export default {
       });
       c.at(FIN - .25, null, () => spearFall(C0, .25, 1.8, life - FIN - .1));
       function spearFall(Q, T, sz, stay) {
-        const from = { x: Q.x + (C0.x - Q.x) * .3, y: gy + HY, z: Q.z + (C0.z - Q.z) * .3 }, yaw = Math.atan2(Q.x - from.x, Q.z - from.z), tip = 25 * .09 * sz;
+        const from = { x: Q.x + (C0.x - Q.x) * .3, y: gy + SH, z: Q.z + (C0.z - Q.z) * .3 }, yaw = Math.atan2(Q.x - from.x, Q.z - from.z), tip = 25 * .09 * sz;
         const sp = voxel(SPEAR, SPEAR_PAL, { px: .09 * sz, depth: 2, outline: '#3a2808' }), hold = new THREE.Group(); hold.add(sp); sp.position.x = -tip / 2; // (the head at the hold's origin)
         const en = c.kit.add(hold, T + stay, (en, k, dt, cam) => {
           const q = Math.min(1, en.t / T), qq = q * q, x = from.x + (Q.x - from.x) * qq, y = from.y + (gy + .2 - from.y) * qq, z = from.z + (Q.z - from.z) * qq;

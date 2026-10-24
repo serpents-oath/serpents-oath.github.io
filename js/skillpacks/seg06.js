@@ -80,6 +80,17 @@ const T_CAGE = () => tex('stormcage', 96, (q) => {
   sq(41, PI / 4, '#bfe4ff'); sq(29, 0, '#6a9ae8'); sq(20, PI / 4, '#bfe4ff');
   for (let x = 8; x < 88; x += 8) for (let y = 8; y < 88; y += 8) if (Math.hypot(x - 48, y - 48) < 40) q.p(x, y, '#9fd8ff');
 });
+// Minotaur Charge: the furrow her charge ploughs (a square texture stretched along the path: two ruts, hoof dents, turf)
+const T_FURROW = () => tex('furrow', 32, (q) => {
+  for (const y of [9, 22]) { q.rect(0, y - 2, 32, 5, '#5a4630'); q.rect(0, y - 1, 32, 3, '#3a2c1c'); for (let x = 0; x < 32; x += 3) { q.p(x, y - 3, '#a89070'); q.p(x + 1, y + 3, '#8a7058'); } }
+  for (let x = 2; x < 32; x += 8) { q.disk(x, 15.5, 1.6, '#4a3824'); q.p(x - 1, 15, '#2a1e12'); q.p(x + 1, 15, '#2a1e12'); }
+});
+// Titan Guard: a round bronze aegis face on the ground under her; its rim wears away as the shield is spent
+const T_AEGIS = () => tex('aegis', 64, (q) => {
+  q.ring(32, 32, 29, '#3a2a18', 2); q.ring(32, 32, 27, '#c8a050', 3); q.ring(32, 32, 20, '#8a6a30', 1); q.ring(32, 32, 12, '#c8a050', 2);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; q.disk(32 + Math.cos(a) * 25.5, 32 + Math.sin(a) * 25.5, 1.2, '#fff2c0'); q.line(32 + Math.cos(a) * 13, 32 + Math.sin(a) * 13, 32 + Math.cos(a) * 19, 32 + Math.sin(a) * 19, '#a88040'); }
+  q.disk(32, 32, 5, '#ffcf5a'); q.disk(32, 32, 2.5, '#fff2c0');
+});
 const T_HORNS = () => tex('hornring', 64, (q) => {
   // two horns curving forward (+y up in the canvas is "ahead")
   for (const s of [-1, 1]) for (let i = 0; i < 60; i++) { const t = i / 60, a = PI / 2 + s * (PI * .15 + t * PI * .55), r = 12 + t * 18, X = 32 + Math.cos(a) * r * s * -1 * -1, Y = 40 - Math.sin(a) * r; for (let w = 0; w < 4 - t * 3; w++) q.p(32 + s * (6 + t * 22) + (w - 1) * s * .5, 40 - t * t * 30 + w, t > .8 ? '#ffffff' : t > .4 ? '#ffe9a0' : '#c8902a'); }
@@ -184,11 +195,12 @@ export default {
       // (runner: a dash's 'first'/'behind' blows are struck by the dash itself; it would also schedule them as plain
       //  pulses round her: drop those, the dash alone carries them; see "for the merge")
       const pulses0 = c.pulses; c.pulses = function () { return this; };
-      let head = null, lastDust = -1, ended = false;
+      let head = null, lastDust = -1, ended = false, start = null;
       runStd(c, {
         dashStart(c) {
-          play('sfx_032_bellow', 1);
-          head = bill(c, BULL, BULL_PAL, at(p, p.facing, 1.2, 1.3), { px: .13, depth: 2, outline: '#2a0606', opacity: .8 }, .9, (en, k) => {
+          play('sfx_032_bellow', 1); start = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+          c.kit.groundMark(p.pos, { kind: 'crack', r: .9, color: '#8a7058', life: 1.2 });
+          head = bill(c, BULL, BULL_PAL, at(p, p.facing, 1.2, 1.3), { px: .16, depth: 2, outline: '#2a0606', opacity: .8 }, .9, (en, k) => {
             const P = at(p, p.facing, 1.1, 1.25 - Math.min(1, en.t / .2) * .45); en.obj.position.set(P.x, P.y, P.z);
             en.obj.rotateX(Math.min(1, en.t / .2) * .5); setOpacity(en.obj, ended ? Math.max(0, .8 - (en.t - (en.endT ??= en.t)) * 4) : .8);
           });
@@ -203,6 +215,8 @@ export default {
         },
         dashEnd(c, pos, wall) {
           ended = true;
+          if (start) { const dx = pos.x - start.x, dz = pos.z - start.z, L = Math.hypot(dx, dz);
+            if (L > .4) flat(c, T_FURROW(), { x: (start.x + pos.x) / 2, y: (start.y + pos.y) / 2, z: (start.z + pos.z) / 2 }, { w: L + .6, h: 1.5, rot: Math.atan2(dx, dz) - PI / 2, lift: .045, order: 3 }, 2.6, (en, k) => { en.obj.material.opacity = k < .7 ? .95 : (1 - k) / .3 * .95; }); }
           flat(c, T_HORNS(), pos, { r: 1.9, rot: p.facing + PI, lift: .07 }, .8, (en, k) => { en.obj.scale.setScalar(3.8 * (.7 + .3 * Math.min(1, en.t / .12))); en.obj.material.opacity = k < .5 ? 1 : (1 - k) * 2; });
           c.kit.shock(at(p, p.facing, .8, 0), { color: '#ffcf4a', r0: .3, r1: 2.4, life: .35 });
           c.kit.debris(at(p, p.facing, .9, .3), { n: 7, colors: ['#8a7058', '#c8a878', '#5a4a3a'], size: .16, speed: 4, up: 4.5, life: .9, a0: p.facing - .9, spread: 1.8 });
@@ -403,14 +417,20 @@ export default {
       });
       // three rune plates round her waist, cracking as the shield is spent
       for (let i = 0; i < 3; i++) {
-        const whole = voxel(RPLATE, RPLATE_PAL, { px: .07, depth: 1, outline: '#120c08' }), cracked = voxel(RPLATE_C, RPLATE_PAL, { px: .07, depth: 1, outline: '#120c08' }), grp = new THREE.Group(); grp.add(whole, cracked); cracked.visible = false;
+        const whole = voxel(RPLATE, RPLATE_PAL, { px: .09, depth: 1, outline: '#120c08' }), cracked = voxel(RPLATE_C, RPLATE_PAL, { px: .09, depth: 1, outline: '#120c08' }), grp = new THREE.Group(); grp.add(whole, cracked); cracked.visible = false;
         c.kit.add(grp, DUR + .3, (en, k, dt, cam) => {
-          const a = c.t * 2.2 + i * PI * 2 / 3; grp.position.set(p.pos.x + Math.sin(a) * .85, p.pos.y + .75 + Math.sin(c.t * 3 + i) * .06, p.pos.z + Math.cos(a) * .85); if (cam) grp.quaternion.copy(cam.quaternion);
+          const a = c.t * 2.2 + i * PI * 2 / 3; grp.position.set(p.pos.x + Math.sin(a) * 1.05, p.pos.y + .75 + Math.sin(c.t * 3 + i) * .06, p.pos.z + Math.cos(a) * 1.05); if (cam) grp.quaternion.copy(cam.quaternion);
           const share = S ? S.hp / S.max : 1, gone = share < (2 - i) / 3 + 1e-6 && share < 1 - 1e-6 ? (share <= (2 - i) / 3 - 1 / 6 ? 2 : 1) : 0;
           if (gone === 1 && !cracked.visible) { cracked.visible = true; whole.visible = false; }
           if (gone === 2 || !live()) { c.kit.debris(grp.position, { n: 3, colors: ['#8a7a68', '#ffcf5a'], size: .08, speed: 1.6, up: 1.5, life: .5 }); return false; }
         });
       }
+      // the aegis on the ground, following her; dims with the shield's share
+      flat(c, T_AEGIS(), p.pos, { r: 1.15, opacity: 0, lift: .045 }, DUR + .3, (en) => {
+        const t = en.t, m = en.obj; m.position.set(p.pos.x, c.kit.raw.ground(p.pos.x, p.pos.z, p.pos.y) + .045, p.pos.z); m.rotation.z = -t * .3;
+        const share = S ? S.hp / S.max : 1, s = Math.min(1, t / .25); m.scale.set(2.3 * (.6 + .4 * s), 2.3 * (.6 + .4 * s), 1);
+        m.material.opacity = s * (.35 + .5 * share); if (!live()) return false;
+      });
       // the bar over her head
       spr(c, barTex(1), p.pos, .9, DUR + .3, (en) => { en.obj.position.set(p.pos.x, p.pos.y + 2.55 + (p.lift || 0), p.pos.z); en.obj.scale.set(1.1, .28, 1); const tt = barTex(S ? S.hp / S.max : 1); if (tt) en.obj.material.map = tt; if (!live()) return false; }, { depthTest: false });
       runStd(c, {
@@ -487,13 +507,13 @@ export default {
   skill_090: {
     run(c) {
       const p = c.p, e = c.e, R = e.radius, C0 = { x: p.pos.x, y: p.pos.y, z: p.pos.z }, f0 = c.origin.f;
-      const FR = e.hits[0].at, EC = e.hits[1], SH = e.hits[2].at, gy = c.kit.raw.ground(C0.x, C0.z, C0.y), life = SH + 1.2, HY = 6.5;
+      const FR = e.hits[0].at, EC = e.hits[1], SH = e.hits[2].at, gy = c.kit.raw.ground(C0.x, C0.z, C0.y), life = SH + 1.2, HY = .35;
       p.inv = Math.max(p.inv || 0, FR + .1);
       play('sfx_090_tick', 1.1);
       c.kit.telegraph(C0, { r: R, life: FR, color: '#d89a48' });
       let shattered = false, stopA = null;
       const face = flat(c, T_CLOCK(), C0, { r: R, y: gy, lift: .06, opacity: 0 }, life, (en) => { const t = en.t; en.obj.material.opacity = shattered ? 0 : Math.min(.92, t / .5); en.obj.rotation.z = t < FR ? -t * .3 : -FR * .3; });
-      // the hands in the sky: the great hand sweeps fast and slows, then stops dead mid-turn
+      // the hands on the face: they drop onto it, the great hand sweeps fast and slows, then stops dead mid-turn
       const hand = (rows, px, sp, len) => lay(c, rows, HAND_PAL, { x: C0.x, y: gy + HY, z: C0.z }, { px, depth: 2, outline: '#2a1808', opacity: .92 }, SH + .05, (en, k) => {
         const t = en.t; let a;
         if (t < FR - .15) a = f0 + sp * (t - t * t / (2 * (FR - .15)) * .6); else a = (stopA ??= f0 + sp * ((FR - .15) - (FR - .15) / 2 * .6));

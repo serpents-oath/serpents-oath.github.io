@@ -298,7 +298,7 @@ const T_SPIRAL = () => tex('windspiral', 96, (q) => {
 // a wind crescent (the leap's feet)
 const T_CRESC = () => tex('windcresc', 32, (q) => { q.ring(16, 18, 13, '#ffffff', 2, PI * 1.1, PI * 1.9); q.ring(16, 18, 10, '#bfe8ff', 1, PI * 1.2, PI * 1.8); });
 // the needles' fan, scratched on the ground at her feet (six black lines spreading along +x)
-const T_FAN = () => tex('ichorfan', 48, (q) => { for (let i = 0; i < 6; i++) { const a = (i - 2.5) * .19; q.line(4, 24, 4 + Math.cos(a) * 42, 24 + Math.sin(a) * 42, i % 2 ? '#141a12' : '#2a4a20', 2); q.p(4 + Math.cos(a) * 43, 24 + Math.sin(a) * 43, '#8fe05a'); } q.disk(4, 24, 3, '#3f8a2a'); });
+const T_FAN = () => tex('ichorfan2', 48, (q) => { for (let i = 0; i < 6; i++) { const a = (i - 2.5) * .19; q.line(4, 24, 4 + Math.cos(a) * 42, 24 + Math.sin(a) * 42, '#142a10', 3); q.line(4, 24, 4 + Math.cos(a) * 42, 24 + Math.sin(a) * 42, i % 2 ? '#8fe05a' : '#c8ff8a'); q.disk(4 + Math.cos(a) * 42, 24 + Math.sin(a) * 42, 1.5, '#e8ffd0'); } q.ring(4, 24, 30, '#3f8a2a', 1, -.55, .55); q.disk(4, 24, 3.5, '#3f8a2a'); q.disk(4, 24, 1.5, '#c8ff8a'); });
 // toxic veins under a poisoned foe
 const T_VEINS = () => tex('veins', 64, (q) => {
   let s = 77; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -498,7 +498,7 @@ const PACK = {
       const p = c.p, e = c.e, LIFE = e.buff.decoy, f = c.origin.f, P = at(p, f, 1.8, 0), FORM = .36;
       P.y = c.kit.raw.ground(P.x, P.z, p.pos.y);
       play('sfx_022_gather', 1);
-      flat(c, T_MIRROR(), P, { r: 1.45, lift: .06 }, LIFE + FORM + .3, (en, k) => { en.obj.material.opacity = (en.t < .3 ? en.t / .3 : 1) * (k > .9 ? (1 - k) * 10 : 1); en.obj.rotation.z += .006; }).launched = true;
+      flat(c, T_MIRROR(), P, { r: 1.8, lift: .06 }, LIFE + FORM + .3, (en, k) => { en.obj.material.opacity = (en.t < .3 ? en.t / .3 : 1) * (k > .9 ? (1 - k) * 10 : 1); en.obj.rotation.z += .006; }).launched = true;
       // shards fly in from round the spot and lock
       for (let i = 0; i < 12; i++) {
         const a = i / 12 * PI * 2, r = 2.4 + (i % 3) * .6, h0 = .3 + (i % 4) * .5, S = { x: P.x + Math.sin(a) * r, y: P.y + h0, z: P.z + Math.cos(a) * r }, E = { x: P.x + Math.sin(a) * .25, y: P.y + .4 + (i % 6) * .25, z: P.z + Math.cos(a) * .25 };
@@ -512,7 +512,7 @@ const PACK = {
         if (im) {
           im.launched = true; im.obj.position.set(P.x, P.y, P.z); im.obj.rotation.y = p.facing;
           const mats = []; im.obj.traverse((o) => { if (o.material && !mats.includes(o.material)) mats.push(o.material); });
-          im.upd = (en) => { const op = (en.t < .2 ? en.t / .2 : 1) * (.48 + .12 * Math.sin(en.t * 6)) * (dec?.blows ? .65 : 1); for (const m of mats) m.opacity = op; if (Math.random() < .08) spark(c, { x: P.x + (Math.random() - .5) * .6, y: P.y + .4 + Math.random() * 1.4, z: P.z + (Math.random() - .5) * .6 }, 1, { colors: ['#ffffff', '#cfe4ff'], speed: .1, gravity: 0, life: .3, size: .06 }); };
+          im.upd = (en) => { const op = (en.t < .2 ? en.t / .2 : 1) * (.62 + .12 * Math.sin(en.t * 6)) * (dec?.blows ? .7 : 1); for (const m of mats) m.opacity = op; if (Math.random() < .08) spark(c, { x: P.x + (Math.random() - .5) * .6, y: P.y + .4 + Math.random() * 1.4, z: P.z + (Math.random() - .5) * .6 }, 1, { colors: ['#ffffff', '#cfe4ff'], speed: .1, gravity: 0, life: .3, size: .06 }); };
         }
         c.kit.flash({ x: P.x, y: P.y + 1, z: P.z }, { color: '#e8f4ff', r: 1.6, life: .2 });
         play('sfx_022_lock', 1);
@@ -594,12 +594,12 @@ const PACK = {
     run(c) {
       const p = c.p, needles = [];
       play('sfx_024_draw', .9);
-      flat(c, T_FAN(), at(p, p.facing, 1.4, 0), { r: 1.5, rot: p.facing - PI / 2, lift: .06 }, .7, (en, k) => { en.obj.material.opacity = .9 * (1 - k); });
+      flat(c, T_FAN(), at(p, p.facing, 2, 0), { r: 2.1, rot: p.facing - PI / 2, lift: .06 }, .9, (en, k) => { en.obj.material.opacity = .95 * (k < .5 ? 1 : (1 - k) * 2); });
       runStd(c, {
         launch(c, from, dir, i) {
           // the fan: each needle leaves wider than its line and curves in on the foe (fly steers it)
           const a = Math.atan2(dir.x, dir.z) + (i - 2.5) * .19; dir.x = Math.sin(a); dir.z = Math.cos(a);
-          const ent = lay(c, NEEDLE, NEEDLE_PAL, from, { px: .085, depth: 1, outline: '#020402', yaw: a }, 1.2, (en) => { en.obj.rotation.y = Math.atan2(dir.x, dir.z) - PI / 2; });
+          const ent = lay(c, NEEDLE, NEEDLE_PAL, from, { px: .11, depth: 1, outline: '#020402', yaw: a }, 1.2, (en) => { en.obj.rotation.y = Math.atan2(dir.x, dir.z) - PI / 2; });
           needles[i] = ent;
           c.kit.trail(() => (ent.dead ? null : ent.obj.position), { color: '#3f8a2a', size: .07, life: .18, dur: 1, every: .012, jitter: .02 });
           play('sfx_024_thip', .8);
