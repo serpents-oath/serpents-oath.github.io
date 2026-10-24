@@ -11,8 +11,8 @@ const { behind, play, V3, at, off, flatD, ease, clamp01, sym, tex, spark, flat, 
 
 // ------------------------------------------------------------------------------------------------ textures and masks
 // Cyclone of Spears: a spectral spear laid flat (point +x), a curved wind streak
-const SPEAR = ['..........W.', 'BBBBBBBBBWLW', 'DDDDDDDDDLLL', 'BBBBBBBBBWLW', '..........W.'];
-const SPEAR_PAL = { B: '#e8c890', D: '#a07838', W: '#ffffff', L: '#d8e8ff' };
+const SPEAR = ['.........WW....', 'GBBBBBBGWLLWW..', 'GDDDDDDGLLLLLLW', 'GBBBBBBGWLLWW..', '.........WW....'];
+const SPEAR_PAL = { B: '#b07838', D: '#5a3410', G: '#ffcf5a', W: '#ffffff', L: '#a8c8f0' };
 const tStreak = () => tex('sk3_cs_streak', 64, (d) => { d.ring(32, 32, 28, '#e8c890', -PI * .1, PI * .55, 3); d.ring(32, 32, 24, '#fff2d8', 0, PI * .45, 1); d.ring(32, 32, 20, '#c8a060', PI * .1, PI * .4, 1); });
 const tSpiral = () => tex('sk3_cs_spiral', 96, (d) => { for (let k = 0; k < 3; k++) for (let i = 0; i < 120; i++) { const q = i / 120, a = q * PI * 1.6 + k * TAU / 3, r = 10 + q * 36; d.p(48 + Math.cos(a) * r, 48 + Math.sin(a) * r, q > .7 ? '#fff2d8' : '#c8a060'); if (q > .4) d.p(48 + Math.cos(a) * (r + 1), 48 + Math.sin(a) * (r + 1), '#e8c890'); } });
 // Dragon Spear Dive: a dragon head seen from the front (diving), a coil segment, the scale crater, a flame wisp, the spear upright
@@ -236,10 +236,11 @@ export default {
         telegraph(c, pt, life) { c.kit.telegraph(P, { r: R, life, color: '#c8201a' }); },
         impact(c, h, ctr, foes, i) {
           const j = i % 3, B = off(P, f + PI / 2, (j - 1) * R * .55), gy = c.kit.raw.ground(B.x, B.z, P.y);
-          column(c, B, { color: '#8a1408', w: 1.3, h: 4.5, life: .6, rise: .15, op: .7 });
-          column(c, B, { color: '#ff4a1a', w: .8, h: 5, life: .55, rise: .15, op: .85 });
-          column(c, B, { color: '#ffcf5a', w: .35, h: 5.4, life: .5, rise: .15, op: .95 });
-          flat(c, tFireRing(), B, { r: 1.1, life: .55, grow: .3, g0: .4, fade: .4, spin: 3 });
+          column(c, B, { color: '#8a1408', w: 1.2, h: 2.4, life: .55, rise: .12, op: .7 });
+          column(c, B, { color: '#ff4a1a', w: .75, h: 2.9, life: .5, rise: .12, op: .85 });
+          column(c, B, { color: '#ffcf5a', w: .32, h: 3.2, life: .45, rise: .12, op: .95 });
+          flat(c, tFireRing(), B, { r: 1.5, life: .6, grow: .3, g0: .4, fade: .4, spin: 3 });
+          c.kit.shock(B, { color: '#ffcf5a', r0: .3, r1: 1.6, life: .25 });
           spark(c, { x: B.x, y: gy + 1.5, z: B.z }, 6, { colors: ['#ff4a1a', '#ffcf5a', '#ff8a1a'], speed: 2.5, gravity: 9, life: .6, size: .1 });
           spark(c, { x: B.x, y: gy + 3, z: B.z }, 4, { colors: ['#1a0a0a', '#3a2020', '#0a0404'], speed: .8, gravity: -2.5, life: .9, size: .18 });
           c.kit.shock(P, { color: '#ff4a1a', r0: R * .5, r1: R, life: .3, opacity: .7 });
@@ -362,6 +363,8 @@ export default {
         m.scale.set(r * 2, r * 2, 1); m.rotation.z += dt * (caught ? 6 : 2); if (t >= W && caught) return false;
         m.material.opacity = (t < W ? .95 : Math.max(0, .7 - (t - W) * 1.8)) * (caught && t < W ? 1 : 1);
       } });
+      // the loom under her for the whole window: a faint hexagram that brightens as the threads close
+      flat(c, tHexStar(), p.pos, { r: 1.7, life: W + .1, op: .5, grow: .5, g0: .6, fade: .2, follow: () => p.pos, spin: -1.2, upd: (en, k, dt, m) => { if (caught) return false; m.material.opacity = .3 + .45 * k; } });
       for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; sprite(c, tex('sk3_fr_thread', 8, (d) => { d.line(4, 0, 3, 3, '#ffcf5a'); d.line(3, 3, 5, 5, '#fff2c0'); d.line(5, 5, 4, 8, '#ffcf5a'); }), p.pos, { size: 1.1, life: W, fade: .2, upd: (en, k, dt, s) => { const r = 1.9 - 1.1 * ease(k), aa = a + en.t * 2; s.position.set(p.pos.x + Math.sin(aa) * r, p.pos.y + 1, p.pos.z + Math.cos(aa) * r); } }); }
       // the parry: a blow (not a tick) that would reach her inside the window is swallowed
       const until = g.time + W;
@@ -386,6 +389,8 @@ export default {
         buff(c) {
           if (caught) return;
           c.core.buff(c, { guard: e.buff.guard, dur: e.buff.dur, group: e.buff.group, rank: e.buff.rank });
+          // the threads settle round her as a thin golden guard for as long as it lasts
+          flat(c, tThreads(), p.pos, { r: .95, life: e.buff.dur, op: .55, fade: .25, follow: () => p.pos, spin: .8, upd: () => { if (!buffOn(c)) return false; } });
           c.kit.shock(p.pos, { color: '#ffcf5a', r0: .3, r1: 1.1, life: .3, opacity: .6 });
           play('sfx_081_fade', .8);
         },

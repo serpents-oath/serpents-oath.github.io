@@ -306,8 +306,12 @@ for (const [id, spots, wait] of [
 // guard and first-blow bonus, Dragonheart Overdrive's rank over Olympian Focus, and the cleanup after all of them
 {
   const SK3 = ['skill_037', 'skill_038', 'skill_039', 'skill_040', 'skill_041', 'skill_042', 'skill_079', 'skill_091', 'skill_043', 'skill_044', 'skill_045', 'skill_046', 'skill_047', 'skill_048', 'skill_080', 'skill_092', 'skill_049', 'skill_050', 'skill_051', 'skill_052', 'skill_053', 'skill_054', 'skill_081', 'skill_093'];
-  const learned = await ev((ids) => { const H = __g.hero; for (const id of ids) H.learn(id); return ids.filter((id) => H.skills.includes(id)).length; }, SK3);
+  // (these are level 160-240 skills: at the test's level 40 some cost more mana than she has, so their cost is capped here)
+  const learned = await ev(async (ids) => { const H = __g.hero, W = await import('/js/weapons.js'); for (const id of ids) { H.learn(id); W.SKILLS[id].mana = Math.min(W.SKILLS[id].mana || 0, Math.floor(H.maxMp * .9)); } return ids.filter((id) => H.skills.includes(id)).length; }, SK3);
   ok('SK3: all 24 skills are ready and learnable', learned === SK3.length, `${learned}/${SK3.length}`);
+  // (the night layer, monsterdb.js nightTick, rescales a foe's hit points from its base when night falls mid-test: the SK3
+  // wolves are held to the day so their billion hit points stay)
+  await ev(() => { const T = __sk, s0 = T.spawn; T.spawn = async (s) => { const n = await s0(s); for (const e of T.foes) { e.noNight = true; e.baseMaxHp = e.maxHp = e.hp = 1e9; } return n; }; });
   const ULT3 = [[0, 3], [2, 4], [-2.4, 5]];
   for (const [id, spots, wait] of [
     ['skill_038', [[0, 2.2]], 1.3], ['skill_039', [[0, 3]], 1], ['skill_040', [[0, 3], [.6, 3.6]], 4.6], ['skill_041', [[0, 6]], 6.6], ['skill_042', [[0, 2]], 1.6],
@@ -317,12 +321,16 @@ for (const [id, spots, wait] of [
   ]) {
     await ev((s) => __sk.spawn(s), spots);
     const r = await ev(async ([id, wait]) => {
-      const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z); const ok = T.cast(id); await T.wait(wait);
+      const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z);
+      for (const e of T.foes) { const d0 = e.die.bind(e); e.die = (...a) => { e._why = [g.time.toFixed(2), Math.round(e.hp), String(new Error().stack).split('\n').slice(2, 6).map((l) => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' < ')].join(' '); return d0(...a); }; }
+      const ok = T.cast(id); await T.wait(wait);
       const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
       const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
-      return { ok, per, calls, evs };
+      const cut = T.log.filter((x) => x.type !== 'strike' && x.type !== 'dotTick' && x.type !== 'tick').map((x) => `${x.type}:${x.id}:${x.reason || x.phase || ''}@${(x.ct ?? -1).toFixed(2)}`);
+      const fs = T.foes.map((e) => [g.enemies.includes(e) ? 'in' : 'OUT', e.dead ? 'dead' : '', e.state, e.hidden ? 'hidden' : '', e.peaceful ? 'peaceful' : '', Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z).toFixed(1), 'dmg ' + e._dmg.map((d) => Math.round(d.amt)).join(','), 'died ' + (e._why || '-')].join('/'));
+      return { ok, per, calls, evs, cut, at: g.time - T.t0, pid: g.player.skillId, fs };
     }, [id, wait]);
-    ok(`${id}: per-foe BEU total equals the budget ${BUDGET[id]}`, r.ok && r.per.every((v) => near(v, BUDGET[id])), r.per.map((v) => v.toFixed(3)).join(' '));
+    ok(`${id}: per-foe BEU total equals the budget ${BUDGET[id]}`, r.ok && r.per.every((v) => near(v, BUDGET[id])), r.per.map((v) => v.toFixed(3)).join(' ') + (r.per.every((v) => near(v, BUDGET[id])) ? '' : `  [waited ${r.at.toFixed(2)}, now ${r.pid}, foes ${r.fs.join(' ')}] ` + r.cut.join(' ')));
     ok(`${id}: one damage() call per blow or tick`, r.calls.join() === r.evs.join(), `calls ${r.calls} events ${r.evs}`);
   }
   // Rift Shot: the ripple only when the struck foe was already slowed
@@ -373,11 +381,12 @@ for (const [id, spots, wait] of [
   // Atlas Brace: 25% guard; the first blow taken grants 10% power once
   const ab = await ev(async () => {
     const T = __sk, g = __g, p = g.player, H = g.hero; await T.wait(6.5); g.godmode = false; p.inv = 0; p.hurtUntil = -1;
-    const g0 = H.stats.guard; T.cast('skill_053'); await T.wait(.3); const g1 = H.stats.guard, pw0 = H.temp?.power || 0;
+    const g0 = H.stats.guard; T.cast('skill_053'); await T.wait(.3); const g1 = H.stats.guard, tg = H.temp?.guard || 0, pw0 = H.temp?.power || 0;
     p.damage(20, T.foes[0].pos, {}); p.hurtUntil = -1; const pw1 = H.temp?.power || 0; p.damage(20, T.foes[0].pos, {}); p.hurtUntil = -1; const pw2 = H.temp?.power || 0;
-    g.godmode = true; p.hp = H.maxHp; return { g0, g1, pw0, pw1, pw2, groups: (g.skillFx.buffs || []).filter((b) => b.id === 'grp:atlas').length };
+    g.godmode = true; p.hp = H.maxHp; return { g0, g1, tg, pw0, pw1, pw2, groups: (g.skillFx.buffs || []).filter((b) => b.id === 'grp:atlas').length };
   });
-  ok('053: guard rises by 25 points; the first blow absorbed grants power once', near(ab.g1 - ab.g0, .25, .011) && ab.pw0 === 0 && ab.pw1 > 0 && ab.pw2 === ab.pw1 && ab.groups === 1, JSON.stringify(ab));
+  // (her guard is capped at .6: the blessing adds .25, the total shows it up to the cap)
+  ok('053: guard rises by 25 points; the first blow absorbed grants power once', near(ab.tg, .25, 1e-6) && near(ab.g1, Math.min(.6, ab.g0 + .25), .011) && ab.pw0 === 0 && ab.pw1 > 0 && ab.pw2 === ab.pw1 && ab.groups === 1, JSON.stringify(ab));
   // Dragonheart Overdrive (offense rank 2) replaces Olympian Focus (rank 1); Focus cannot then overwrite it
   const dh = await ev(async () => {
     const T = __sk, g = __g, H = g.hero; await T.wait(6.5); const base = H.stats.power - (H.temp?.power || 0);

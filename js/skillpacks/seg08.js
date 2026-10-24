@@ -213,6 +213,9 @@ export default {
             return rec;
           });
           c.seamFrom = { ...from }; c.seamDir = dir; c.seamF = f;
+          // the wound it cuts in the air shows on the ground as one violet seam running behind the bolt
+          let len = .1;
+          flat(c, tSeam(), from, { w: .7, l: .1, life: 1.1, rot: f + PI, fade: .45, upd: (e, k, dt, m) => { if (!ent.dead) len = Math.max(.1, flatD(grp.position, from)); m.scale.set(.7 * (1 - k * .6), len, 1); m.position.x = from.x + dir.x * len / 2; m.position.z = from.z + dir.z * len / 2; } });
           return ent;
         },
         fly(c, pos) {
