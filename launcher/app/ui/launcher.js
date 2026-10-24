@@ -22,9 +22,13 @@
   const fmtDate = (d) => { const [y, m, dd] = d.split('-').map(Number); return L === 'he' ? `${dd}.${m}.${y}` : `${dd} ${MON[m - 1]} ${y}`; };
   const fmtWhen = (iso) => { try { return new Intl.DateTimeFormat(L === 'he' ? 'he-IL' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return ''; } };
 
-  // ---------- language: the launcher's own choice, else the game's saved language, else the system's ----------
+  // ---------- language (v31b, Roy: chosen here only; the game reads the same choice when it starts) ----------
+  // Stored as 'so-launcher-lang' in the file:// localStorage the game shares (and handed to the game window by main.js).
+  // None stored yet: the first launch asks once, offering the game's old saved language, else the system's.
+  const LKEY = 'so-launcher-lang';
+  function storedLang() { try { const v = localStorage.getItem(LKEY); return v === 'he' || v === 'en' ? v : null; } catch { return null; } }
   function pickLang() {
-    try { const v = localStorage.getItem('so-launcher-lang'); if (v === 'he' || v === 'en') return v; } catch {}
+    const v = storedLang(); if (v) return v;
     try { const s = JSON.parse(localStorage.getItem('serpents-oath-save') || 'null'); if (s && (s.lang === 'he' || s.lang === 'en')) return s.lang; } catch {}
     const sys = [info?.locale, ...(info?.systemLangs || []), navigator.language].filter(Boolean).map((x) => String(x).toLowerCase());
     return sys.some((x) => x.startsWith('he') || x.startsWith('iw')) ? 'he' : 'en';
@@ -34,7 +38,9 @@
     const h = document.documentElement; h.lang = l; h.dir = l === 'he' ? 'rtl' : 'ltr';
     api.setLang(l);
     document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = T[e.dataset.t]; });
-    const lb = $('#lang'); lb.textContent = T.lang; lb.lang = l === 'he' ? 'en' : 'he'; lb.setAttribute('aria-label', T.lang_aria); lb.title = T.lang_aria;
+    const lb = $('#lang'); $('#lang-cur').textContent = T.lang; lb.setAttribute('aria-label', T.lang_aria); lb.title = T.lang_aria;
+    for (const b of document.querySelectorAll('#lang-menu .lopt')) b.setAttribute('aria-checked', String(b.dataset.l === l));
+    $('#lm-p').textContent = T.lang_first;
     for (const [id, k] of [['#w-min', 'w_min'], ['#w-close', 'w_close']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
     winState(document.body.classList.contains('maxed'));
     caption();
@@ -288,7 +294,35 @@
   $('#ip-locate').onclick = () => api.action('locate');
   $('#ip-cancel').onclick = () => api.action('install-cancel');
   $('#ipanel').addEventListener('submit', (e) => { e.preventDefault(); if (!$('#ip-go').disabled) api.action('install-confirm'); });
-  $('#lang').onclick = () => { const l = L === 'he' ? 'en' : 'he'; try { localStorage.setItem('so-launcher-lang', l); } catch {} setLang(l); };
+  // the globe in the title bar: a small menu, Hebrew / English
+  const chooseLang = (l) => { try { localStorage.setItem(LKEY, l); } catch {} if (l !== L) setLang(l); };
+  const lmenu = $('#lang-menu'), lbtn = $('#lang');
+  const menuOpen = (on, focus) => {
+    lmenu.hidden = !on; lbtn.setAttribute('aria-expanded', String(on));
+    if (on) (lmenu.querySelector('[aria-checked="true"]') || lmenu.querySelector('.lopt')).focus();
+    else if (focus) lbtn.focus();
+  };
+  lbtn.onclick = () => menuOpen(lmenu.hidden);
+  for (const b of lmenu.querySelectorAll('.lopt')) b.onclick = () => { chooseLang(b.dataset.l); menuOpen(false, true); };
+  lmenu.addEventListener('keydown', (e) => {
+    const it = [...lmenu.querySelectorAll('.lopt')], i = it.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); menuOpen(false, true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length].focus(); }
+    else if (e.key === 'Tab') menuOpen(false);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!lmenu.hidden && !e.target.closest('.t-langw')) menuOpen(false); });
+  window.addEventListener('blur', () => { if (!lmenu.hidden) menuOpen(false); });
+  // the first launch: asked once (the system's / old save's language is the one focused)
+  function askLang() {
+    const m = $('#lmodal'), bs = [...m.querySelectorAll('[data-l]')];
+    m.hidden = false;
+    (bs.find((b) => b.dataset.l === L) || bs[0]).focus();
+    for (const b of bs) b.onclick = () => { chooseLang(b.dataset.l); m.hidden = true; $('#primary').focus(); };
+    m.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault(); const i = bs.indexOf(document.activeElement); bs[(i + 1) % bs.length].focus();
+    });
+  }
   api.onWin((s) => winState(s.maximized));
   api.onModel((m) => {
     const wasPanel = !!(model && model.installPanel);
@@ -300,6 +334,7 @@
   (async () => {
     info = await api.hello();
     setLang(pickLang());
+    if (!storedLang()) askLang();
     if (info.model) render(info.model);
     renderNews();
     // the updater starts first; news and video follow and can never hold it up

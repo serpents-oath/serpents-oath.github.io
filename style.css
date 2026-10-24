@@ -143,7 +143,7 @@ kbd { font-family: var(--font-num); }
               var(--mz-gold) 0 50% / 20px 26px repeat-x;
 }
 #title .choose { font-size: 17px; color: var(--parch); margin: 0 0 14px; text-align: center; pointer-events: none; text-shadow: 2px 2px 0 #000; }
-#title .langs { display: flex; gap: 16px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
+#title .opts { display: flex; gap: 16px; pointer-events: auto; flex-wrap: wrap; justify-content: center; }
 #title .slab.ghost { background: rgba(24, 13, 24, .78); color: var(--parch-hi); box-shadow: inset 0 0 0 2px var(--bronze), 0 4px 0 0 var(--night); }
 #title .press { margin-top: 18px; font-size: 13px; color: var(--parch-2); text-align: center; pointer-events: none; }
 #title .sync { margin-top: 14px; font-size: 13px; color: var(--gold); text-align: center; pointer-events: none; min-height: 1em; text-shadow: 2px 2px 0 #000; max-width: 34em; }
@@ -599,8 +599,6 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 .ppane[hidden] { display: none; }
 .pduo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pduo .slab { font-size: 20px; }
-.langopt[aria-pressed="true"] { outline: 3px solid var(--gold); outline-offset: -7px; color: var(--ink); }
-.langopt[aria-pressed="true"]::before { content: ''; display: inline-block; width: 24px; height: 24px; margin-inline-end: 8px; vertical-align: -3px; background: var(--pi-check) center / 24px 24px no-repeat; image-rendering: pixelated; }
 .pfoot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .pfoot .slab { font-size: 21px; }
 @media (max-width: 560px) {
@@ -1308,7 +1306,7 @@ html[dir="rtl"] .ls.wrong::after { left: auto; right: 6px; }
   #dialog.has-portrait { padding-inline-start: 20px; }
   #dialog.has-portrait .name { inset-inline-start: 162px; }
 }
-/* title: the story carved in a stone tablet, the name in the blank band, then the language choice */
+/* title: the story carved in a stone tablet, the name in the blank band, then Continue / New game (v31b: no language choice; the launcher's) */
 #title { justify-content: center; padding: 0; pointer-events: auto; cursor: var(--cur-hand, pointer);
   background: radial-gradient(ellipse at 50% 50%, #3a2c1e 0%, #1a120b 70%, #0e0a06 100%); }
 #title.pressed { cursor: var(--cur-arrow, default); }

@@ -1,7 +1,7 @@
 // Launcher texts, Hebrew and English. {x} placeholders are filled by launcher.js with textContent (never markup).
 window.SO_TEXT = {
   en: {
-    launcher: 'Launcher', lang: 'עברית', lang_aria: 'מעבר לעברית',
+    launcher: 'Launcher', lang: 'English', lang_aria: 'Language: English. Change the language of the launcher and the game', lang_first: 'You can change it later from the globe at the top. The game uses the same language.',
     w_min: 'Minimize', w_max: 'Maximize', w_restore: 'Restore', w_close: 'Close launcher',
     campaign: 'CAMPAIGN', install: 'INSTALL', resume: 'RESUME INSTALLATION', repair: 'REPAIR', updating: 'UPDATING', installing: 'INSTALLING', checking: 'CHECKING',
     online: 'ONLINE', soon: 'SOON',
@@ -69,7 +69,7 @@ window.SO_TEXT = {
     units: ['B', 'KB', 'MB', 'GB'],
   },
   he: {
-    launcher: 'משגר', lang: 'English', lang_aria: 'Switch to English',
+    launcher: 'משגר', lang: 'עברית', lang_aria: 'שפה: עברית. החלפת השפה של המשגר ושל המשחק', lang_first: 'אפשר להחליף אותה אחר כך מהגלובוס למעלה. המשחק משתמש באותה שפה.',
     w_min: 'מזעור', w_max: 'הגדלה', w_restore: 'שחזור גודל', w_close: 'סגירת המשגר',
     campaign: 'קמפיין', install: 'התקנה', resume: 'המשך התקנה', repair: 'תיקון', updating: 'מעדכנים', installing: 'מתקינים', checking: 'בודקים',
     online: 'אונליין', soon: 'בקרוב',
