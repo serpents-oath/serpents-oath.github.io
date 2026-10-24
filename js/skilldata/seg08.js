@@ -9,7 +9,7 @@ export default [
     tags: ['physical', 'aoe', 'broad'], el: 'earth', cd: 12, cost: 32,
     tgt: 'cone', range: 7, arc: 1.4, cap: 8, los: true, anim: 'smash', dur: .9,
     hits: [{ at: .45, beu: .45, r: 2.2, phase: 'shock' }, { at: .7, beu: .8, phase: 'fracture' }],
-    budget: 1.25, vfx: 'vfx_043', sfx: 'sfx_043', icon: 'icon_043', ready: false,
+    budget: 1.25, vfx: 'vfx_043', sfx: 'sfx_043', icon: 'icon_043', ready: true,
   },
   {
     id: 'skill_044', slot: 'm2', lvl: 185, name: L('ירית הבקע', 'Rift Shot'),
@@ -17,7 +17,7 @@ export default [
     tags: ['magic', 'void', 'projectile', 'combo'], el: 'void', cd: 8, cost: 32,
     tgt: 'proj', range: 15, speed: 30, radius: 2.4, cap: 6, los: true, anim: 'throw', dur: .6,
     hits: [{ at: .3, beu: 1.65, travel: true }, { at: .3, beu: .3, travel: true, cond: 'others' }],
-    budget: 1.65, vfx: 'vfx_044', sfx: 'sfx_044', icon: 'icon_044', ready: false,
+    budget: 1.65, vfx: 'vfx_044', sfx: 'sfx_044', icon: 'icon_044', ready: true,
   },
   {
     id: 'skill_045', slot: 'm3', lvl: 189, name: L('התארכות הזמן', 'Time Dilation'),
@@ -25,7 +25,7 @@ export default [
     tags: ['selfcast', 'haste'], el: 'time', cd: 40, cost: 30,
     tgt: 'self', anim: 'cast', dur: .5, onMove: true,
     buff: { speed: .18, cdr: .12, dur: 5, group: 'haste', rank: 2 },
-    budget: 0, vfx: 'vfx_045', sfx: 'sfx_045', icon: 'icon_045', ready: false,
+    budget: 0, vfx: 'vfx_045', sfx: 'sfx_045', icon: 'icon_045', ready: true,
   },
   {
     id: 'skill_046', slot: 'm4', lvl: 193, name: L('זינוק הרפאים', 'Wraith Dash'),
@@ -33,7 +33,7 @@ export default [
     tags: ['mobility', 'shadow', 'dash'], el: 'shadow', cd: 14, cost: 30,
     tgt: 'dash', move: 7, width: 1.5, cap: 3, los: true, anim: 'dash', dur: .5, carry: true,
     hits: [{ at: .08, beu: 1.2, phase: 'path', once: 'cast' }],
-    budget: 1.2, vfx: 'vfx_046', sfx: 'sfx_046', icon: 'icon_046', ready: false,
+    budget: 1.2, vfx: 'vfx_046', sfx: 'sfx_046', icon: 'icon_046', ready: true,
   },
   {
     id: 'skill_047', slot: 'm5', lvl: 197, name: L('ארס הכימרה', "Chimera's Venom"),
@@ -43,7 +43,7 @@ export default [
     hits: [{ at: .3, beu: .45 }],
     dot: { kind: 'poison', n: 6, every: .8, beu: .22, rule: 'refresh', max: 1 },
     cc: [{ k: 'slow', amt: .1, dur: 2, ifPoisoned: true, elite: .7, boss: .4 }],
-    budget: 1.77, vfx: 'vfx_047', sfx: 'sfx_047', icon: 'icon_047', ready: false,
+    budget: 1.77, vfx: 'vfx_047', sfx: 'sfx_047', icon: 'icon_047', ready: true,
   },
   {
     id: 'skill_048', slot: 'm6', lvl: 201, name: L('חומת השמש', 'Solar Bulwark'),
@@ -51,7 +51,7 @@ export default [
     tags: ['selfcast', 'barrier', 'cleanse'], el: 'light', cd: 42, cost: 34,
     tgt: 'self', anim: 'cast', dur: .5, onMove: true,
     buff: { shield: .12, cleanse: 1, dur: 6, group: 'shield', rank: 2 },
-    budget: 0, vfx: 'vfx_048', sfx: 'sfx_048', icon: 'icon_048', ready: false,
+    budget: 0, vfx: 'vfx_048', sfx: 'sfx_048', icon: 'icon_048', ready: true,
   },
   {
     id: 'skill_080', slot: 'side', lvl: 190, name: L('מוקש נפילת הירח', 'Moonfall Mine'),
@@ -59,7 +59,7 @@ export default [
     tags: ['aoe', 'delayed', 'trap'], el: 'light', cd: 24, cost: 36,
     tgt: 'point', range: 8, radius: 3, cap: 8, los: true, anim: 'cast', dur: .6, arm: .8, fuse: 5,
     hits: [{ at: 1.4, beu: 1.8, phase: 'burst' }],
-    budget: 1.8, vfx: 'vfx_080', sfx: 'sfx_080', icon: 'icon_080', ready: false,
+    budget: 1.8, vfx: 'vfx_080', sfx: 'sfx_080', icon: 'icon_080', ready: true,
   },
   {
     id: 'skill_092', slot: 'ult', ult: 3, lvl: 205, name: L('השמש השחורה של ההידרה', "Hydra's Black Sun"),
@@ -68,6 +68,6 @@ export default [
     tgt: 'point', range: 12, radius: 11, cap: 12, los: true, anim: 'ult', dur: 3.8,
     hits: [{ at: 1.0, beu: 1.5, n: 3, every: .45, phase: 'heads', once: 'pulse' }, { at: 2.6, beu: 2.6, phase: 'core' }],
     dot: { kind: 'chaos', n: 3, every: .5, beu: .4, rule: 'refresh', max: 1 },
-    budget: 8.3, vfx: 'vfx_092', sfx: 'sfx_092', icon: 'icon_092', ready: false,
+    budget: 8.3, vfx: 'vfx_092', sfx: 'sfx_092', icon: 'icon_092', ready: true,
   },
 ];

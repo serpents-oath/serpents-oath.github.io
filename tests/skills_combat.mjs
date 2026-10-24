@@ -89,6 +89,11 @@ const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.
   skill_055: 2, skill_056: 1.25, skill_057: 1.44, skill_058: 1.2, skill_060: 1, skill_082: 2.28, skill_094: 10,
   skill_061: 2.1, skill_062: 1.5, skill_063: 2.75, skill_064: 2.52, skill_066: 2.1, skill_083: 1.75, skill_095: 10.7,
   skill_067: 2.35, skill_068: 1.95, skill_070: 2.6, skill_072: 2.8, skill_084: 2, skill_096: 13.5,
+  // ---- SK3 (segments 7-9: skill_037-054, 079-081, 091-093); checked in the SK3 section below
+  skill_038: 1.7, skill_039: 1.0, skill_040: 1.3, skill_041: 1.7, skill_042: 2.15, skill_079: 1.3, skill_091: 6.95,
+  skill_043: 1.25, skill_044: 1.65, skill_046: 1.2, skill_047: 1.77, skill_080: 1.8, skill_092: 8.3,
+  skill_049: 1.7, skill_050: 1.55, skill_051: .7, skill_052: 2.1, skill_054: 2.94, skill_093: 8.9,
+  // ---- end SK3
 };
 await ev((ids) => { const H = __g.hero; window.__sk4 = { skills: H.skills.slice(), slots: H.slots.slice(), ult: H.ult }; Object.defineProperty(H, 'maxMp', { get: () => 1e7, configurable: true }); for (const id of ids) if (!H.skills.includes(id)) H.learn(id); }, Object.keys(BUDGET)); // (SK4: the batches' skills are learnt for the table below, and forgotten after it; a level-40 test hero can't pay a level-250 skill's mana)
 for (const [id, spots, wait] of [
@@ -390,6 +395,114 @@ await ev(async () => { const H = __g.hero, S = window.__sk4; if (!S) return; del
   ok('074: a ranged blow on the mirror sends the frost pulse (0.4)', m.ok && m.per.every((v) => near(v, .4)), JSON.stringify(m));
   const n = await one('skill_074', [[0, 2.5]], 1, null);
   ok('074: no ranged blow, no pulse', n.ok && n.per.every((v) => near(v, 0)), JSON.stringify(n));
+}
+
+// ---------------------------------------------------------------- SK3: segments 7-9 (skill_037-054, 079-081, 091-093)
+// per-foe budgets (blows + ticks), then each special mechanic: Celestial Rake's star, Rift Shot's ripple, Moonfall Mine's
+// trigger and fuse, Fated Reprisal's parry, Time Dilation's cooldown recovery, Solar Bulwark's barrier, Atlas Brace's
+// guard and first-blow bonus, Dragonheart Overdrive's rank over Olympian Focus, and the cleanup after all of them
+{
+  const SK3 = ['skill_037', 'skill_038', 'skill_039', 'skill_040', 'skill_041', 'skill_042', 'skill_079', 'skill_091', 'skill_043', 'skill_044', 'skill_045', 'skill_046', 'skill_047', 'skill_048', 'skill_080', 'skill_092', 'skill_049', 'skill_050', 'skill_051', 'skill_052', 'skill_053', 'skill_054', 'skill_081', 'skill_093'];
+  // (these are level 160-240 skills: at the test's level 40 some cost more mana than she has, so their cost is capped here)
+  const learned = await ev(async (ids) => { const H = __g.hero, W = await import('/js/weapons.js'); for (const id of ids) { H.learn(id); W.SKILLS[id].mana = Math.min(W.SKILLS[id].mana || 0, Math.floor(H.maxMp * .9)); } return ids.filter((id) => H.skills.includes(id)).length; }, SK3);
+  ok('SK3: all 24 skills are ready and learnable', learned === SK3.length, `${learned}/${SK3.length}`);
+  // (the night layer, monsterdb.js nightTick, rescales a foe's hit points from its base when night falls mid-test: the SK3
+  // wolves are held to the day so their billion hit points stay; and they never leap (out of reach in the air) during a 5 s field.
+  // Before each spawn she goes back to the open field the test found (dashes and leaps move her), facing north)
+  await ev((home) => { const T = __sk, g = __g, s0 = T.spawn; T.spawn = async (s) => { const p = g.player; if (home && Math.hypot(p.pos.x - home.x, p.pos.z - home.z) < 30) { p.pos.x = home.x; p.pos.z = home.z; p.pos.y = g.world.ground(home.x, home.z); p.facing = 0; } const n = await s0(s); for (const e of T.foes) { e.noNight = true; e.baseMaxHp = e.maxHp = e.hp = 1e9; e.featCd = 1e9; e.lcd = 1e9; } return n; }; }, spot);
+  const ULT3 = [[0, 3], [2, 4], [-2.4, 5]];
+  for (const [id, spots, wait] of [
+    ['skill_038', [[0, 2.2]], 1.3], ['skill_039', [[0, 3]], 1], ['skill_040', [[0, 3], [.6, 3.6]], 4.6], ['skill_041', [[0, 6]], 6.6], ['skill_042', [[0, 2]], 1.6],
+    ['skill_079', [[0, 2.5]], 1.6], ['skill_091', ULT3, 4.4], ['skill_043', [[0, 2]], 1.4], ['skill_044', [[0, 8]], 1.4], ['skill_046', [[0, 3]], 1.2],
+    ['skill_047', [[0, 2]], 6], ['skill_080', [[0, 4]], 2.6], ['skill_092', ULT3, 5.4], ['skill_049', [[0, 2.5]], 1.8], ['skill_050', [[0, 5]], 1.6],
+    ['skill_051', [[0, 5]], 1.2], ['skill_052', [[0, 5]], 5], ['skill_054', [[0, 3]], 1.6], ['skill_093', ULT3, 6.4],
+  ]) {
+    await ev((s) => __sk.spawn(s), spots);
+    const r = await ev(async ([id, wait]) => {
+      const T = __sk, g = __g; T.face(T.foes[0].pos.x, T.foes[0].pos.z);
+      for (const e of T.foes) { const d0 = e.die.bind(e); e.die = (...a) => { e._why = [g.time.toFixed(2), Math.round(e.hp), String(new Error().stack).split('\n').slice(2, 6).map((l) => l.trim().replace(/https?:\/\/[^/]+/, '')).join(' < ')].join(' '); return d0(...a); }; }
+      const ok = T.cast(id); await T.wait(wait);
+      const per = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).reduce((a, x) => a + x.beu, 0));
+      const calls = T.foes.map((e) => e._dmg.length), evs = T.foes.map((e) => T.log.filter((x) => (x.type === 'strike' || x.type === 'dotTick') && x.e === e._tid).length);
+      const cut = T.log.filter((x) => x.type !== 'strike' && x.type !== 'dotTick' && x.type !== 'tick').map((x) => `${x.type}:${x.id}:${x.reason || x.phase || ''}@${(x.ct ?? -1).toFixed(2)}`);
+      const fs = T.foes.map((e) => [g.enemies.includes(e) ? 'in' : 'OUT', e.dead ? 'dead' : '', e.state, e.hidden ? 'hidden' : '', e.peaceful ? 'peaceful' : '', Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z).toFixed(1), 'dmg ' + e._dmg.map((d) => Math.round(d.amt)).join(','), 'died ' + (e._why || '-')].join('/'));
+      return { ok, per, calls, evs, cut, at: g.time - T.t0, pid: g.player.skillId, fs };
+    }, [id, wait]);
+    ok(`${id}: per-foe BEU total equals the budget ${BUDGET[id]}`, r.ok && r.per.every((v) => near(v, BUDGET[id])), r.per.map((v) => v.toFixed(3)).join(' ') + (r.per.every((v) => near(v, BUDGET[id])) ? '' : `  [waited ${r.at.toFixed(2)}, now ${r.pid}, foes ${r.fs.join(' ')}] ` + r.cut.join(' ')));
+    ok(`${id}: one damage() call per blow or tick`, r.calls.join() === r.evs.join(), `calls ${r.calls} events ${r.evs}`);
+  }
+  // Rift Shot: the ripple only when the struck foe was already slowed
+  await ev((s) => __sk.spawn(s), [[0, 7], [.16, 8.4], [-.16, 8.4]]);
+  const rs = await ev(async () => {
+    const T = __sk, f0 = T.foes[0], others = (ph) => T.log.filter((x) => x.type === 'strike' && x.e !== f0._tid).length;
+    T.face(f0.pos.x, f0.pos.z); T.cast('skill_044'); await T.wait(1.2); const a = { main: T.log.filter((x) => x.type === 'strike' && x.e === f0._tid).length, others: others() };
+    f0.slowBy(.3, 4); T.face(f0.pos.x, f0.pos.z); T.cast('skill_044'); await T.wait(1.2); const b = { main: T.log.filter((x) => x.type === 'strike' && x.e === f0._tid).length, others: others(), beu: T.log.filter((x) => x.type === 'strike' && x.e !== f0._tid).map((x) => x.beu) };
+    return { a, b };
+  });
+  ok('044: no ripple off an unslowed foe; a slowed foe ripples .3 BEU onto its neighbours', rs.a.main === 1 && rs.a.others === 0 && rs.b.main === 1 && rs.b.others === 2 && rs.b.beu.every((v) => near(v, .3)), JSON.stringify(rs));
+  // Moonfall Mine: a foe on the glyph sets it off once armed; nobody near: the fuse at 5 s after placing
+  await ev((s) => __sk.spawn(s), [[0, 4]]);
+  const mm = await ev(async () => { const T = __sk; T.face(T.foes[0].pos.x, T.foes[0].pos.z); T.cast('skill_080'); await T.wait(2.4); return T.log.filter((x) => x.type === 'strike').map((x) => +x.ct.toFixed(2)); });
+  ok('080: a foe standing on it: one burst right after it arms (1.4 s)', mm.length === 1 && mm[0] >= 1.39 && mm[0] < 1.8, JSON.stringify(mm));
+  await ev((s) => __sk.spawn(s), [[0, 9.2]]);
+  const mf = await ev(async () => { const T = __sk; T.face(T.foes[0].pos.x, T.foes[0].pos.z); T.cast('skill_080'); await T.wait(6.6); return { st: T.log.filter((x) => x.type === 'strike').map((x) => +x.ct.toFixed(2)), live: __g.skillCore.live('skill_080').length }; });
+  ok('080: nobody steps on it: it bursts on its fuse (about 5.6 s) and catches the foe at its edge', mf.st.length === 1 && mf.st[0] > 5.5 && mf.st[0] < 6.1 && mf.live === 0, JSON.stringify(mf));
+  // Fated Reprisal: a blow inside the window is swallowed and answered; none: no blow, a short guard
+  await ev((s) => __sk.spawn(s), [[0, 2], [2, 2.4], [-2, 2.6]]);
+  const fr = await ev(async () => {
+    const T = __sk, g = __g, p = g.player, H = g.hero; g.godmode = false; p.inv = 0; p.hurtUntil = -1;
+    T.cast('skill_081'); await T.wait(.2); const hp0 = p.hp; const res = p.damage(40, T.foes[0].pos, {}); const hp1 = p.hp; await T.wait(.8);
+    const a = { res, lost: hp0 - hp1, strikes: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_081').map((x) => x.beu) };
+    p.hurtUntil = -1; T.cast('skill_081'); await T.wait(.9);
+    const b = { strikes: T.log.filter((x) => x.type === 'strike' && x.id === 'skill_081').length, guard: H.temp?.guard || 0 };
+    g.godmode = true; return { a, b };
+  });
+  ok('081: a blow inside the parry is swallowed (no damage) and every foe around takes 1.4 BEU', fr.a.res === 'blocked' && fr.a.lost === 0 && fr.a.strikes.length === 3 && fr.a.strikes.every((v) => near(v, 1.4)), JSON.stringify(fr.a));
+  ok('081: nothing caught: no blow, only the short 8% guard', fr.b.strikes === 0 && near(fr.b.guard, .08, 1e-6), JSON.stringify(fr.b));
+  // Time Dilation: other cooldowns recover 12% faster (never an ultimate's), its speed blessing
+  const td = await ev(async () => {
+    const T = __sk, g = __g, H = g.hero; T.cast('skill_045'); await T.wait(.3); H.cds.skill_001 = 10; H.cds.skill_091 = 50; const t0 = g.time; await T.wait(2); const dt = g.time - t0;
+    return { a: 10 - H.cds.skill_001, u: 50 - H.cds.skill_091, dt, speed: H.temp?.speed || 0 };
+  });
+  ok('045: a running cooldown recovers 1.12x as fast, an ultimate\'s at 1x', near(td.a / td.dt, 1.12, .03) && near(td.u / td.dt, 1, .03) && near(td.speed, .18, 1e-6), JSON.stringify(td));
+  await ev(async () => { await __sk.wait(3.5); });
+  // Solar Bulwark: a barrier of 12% of her health swallows blows until spent
+  const sb = await ev(async () => {
+    const T = __sk, g = __g, p = g.player, H = g.hero; g.godmode = false; p.inv = 0; p.hurtUntil = -1; p.snare = .3; p.snareT = 3;
+    T.cast('skill_048'); await T.wait(.5); const cap = H.maxHp * .12, hp0 = p.hp; const small = cap * .4 / (1 - H.stats.guard);
+    const r1 = p.damage(small, T.foes[0].pos, {}); const hp1 = p.hp; p.hurtUntil = -1;
+    const r2 = p.damage(cap * 2 / (1 - H.stats.guard), T.foes[0].pos, {}); const hp2 = p.hp; p.hurtUntil = -1; p.hp = H.maxHp;
+    g.godmode = true; return { r1, lost1: hp0 - hp1, r2, lost2: hp1 - hp2, cap, snare: p.snareT };
+  });
+  ok('048: a blow under the barrier is absorbed whole; a bigger one breaks it and the rest goes through', sb.r1 === 'blocked' && sb.lost1 === 0 && sb.r2 === true && near(sb.lost2, sb.cap * 1.4, sb.cap * .05), JSON.stringify(sb));
+  ok('048: it cleansed her minor slow', sb.snare === 0, String(sb.snare));
+  // Atlas Brace: 25% guard; the first blow taken grants 10% power once
+  const ab = await ev(async () => {
+    const T = __sk, g = __g, p = g.player, H = g.hero; await T.wait(6.5); g.godmode = false; p.inv = 0; p.hurtUntil = -1;
+    const g0 = H.stats.guard; T.cast('skill_053'); await T.wait(.3); const g1 = H.stats.guard, tg = H.temp?.guard || 0, pw0 = H.temp?.power || 0;
+    p.damage(20, T.foes[0].pos, {}); p.hurtUntil = -1; const pw1 = H.temp?.power || 0; p.damage(20, T.foes[0].pos, {}); p.hurtUntil = -1; const pw2 = H.temp?.power || 0;
+    g.godmode = true; p.hp = H.maxHp; return { g0, g1, tg, pw0, pw1, pw2, groups: (g.skillFx.buffs || []).filter((b) => b.id === 'grp:atlas').length };
+  });
+  // (her guard is capped at .6: the blessing adds .25, the total shows it up to the cap)
+  ok('053: guard rises by 25 points; the first blow absorbed grants power once', near(ab.tg, .25, 1e-6) && near(ab.g1, Math.min(.6, ab.g0 + .25), .011) && ab.pw0 === 0 && ab.pw1 > 0 && ab.pw2 === ab.pw1 && ab.groups === 1, JSON.stringify(ab));
+  // Dragonheart Overdrive (offense rank 2) replaces Olympian Focus (rank 1); Focus cannot then overwrite it
+  const dh = await ev(async () => {
+    const T = __sk, g = __g, H = g.hero; await T.wait(6.5); const base = H.stats.power - (H.temp?.power || 0);
+    T.cast('skill_006'); await T.wait(.3); const a = H.temp?.power || 0; T.cast('skill_037'); await T.wait(.3); const b = { power: H.temp?.power || 0, as: H.temp?.atkSpeed || 0 };
+    T.cast('skill_006'); await T.wait(.3); const c = H.temp?.power || 0; const n = (g.skillFx.buffs || []).filter((x) => x.id === 'grp:offense' && x.until > g.skillFx.now()).length;
+    return { base, a, b, c, n };
+  });
+  ok('037: 18% power and 10% attack speed replace Focus\'s 12%; Focus then cannot overwrite it', near(dh.a, .12 * dh.base, .01 * dh.base) && near(dh.b.power, .18 * dh.base, .01 * dh.base) && near(dh.b.as, .1, 1e-6) && near(dh.c, dh.b.power, 1e-6) && dh.n === 1, JSON.stringify(dh));
+  // cleanup after every SK3 skill, three rounds
+  await ev((s) => __sk.spawn(s), [[0, 3], [1.5, 4], [-1.5, 5]]);
+  const cl = await ev(async (ids) => {
+    const T = __sk, g = __g, core = g.skillCore, sc = g.scene, kitLeft = () => { let n = 0; sc.traverse((o) => { if (o.userData?.skillKit) n++; }); return n; };
+    let peak = 0;
+    for (let round = 0; round < 2; round++) for (const id of ids) { T.face(T.foes[0].pos.x, T.foes[0].pos.z); T.cast(id); await T.wait(.3); peak = Math.max(peak, core.kit.live.length); }
+    await T.wait(14);
+    return { kit: kitLeft(), casts: core.casts.length, live: core.kit.live.length, st: T.foes.reduce((a, e) => a + (e._sk?.length || 0), 0), peak, guards: (g.player._sk3Guards || []).filter((x) => x.until > g.time).length };
+  }, SK3);
+  ok('SK3 cleanup: no casts, kit objects, statuses or guards left; the kit stays under its cap', cl.casts === 0 && cl.live === 0 && cl.kit === 0 && cl.st === 0 && cl.guards === 0 && cl.peak < 260, JSON.stringify(cl));
 }
 
 ok('no page errors or skill warnings', errors.length === 0, errors.slice(0, 3).join(' | '));
