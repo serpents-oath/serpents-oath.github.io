@@ -83,12 +83,12 @@ const lay = await H(() => {
   const w = document.getElementById('previewwin'), view = w.querySelector('.pvview').getBoundingClientRect();
   const S = [...w.querySelectorAll('.pdslot')].map((b) => ({ s: b.dataset.slot, r: b.getBoundingClientRect() }));
   return { slots: S.map((x) => x.s), sizes: S.map((x) => [Math.round(x.r.width), Math.round(x.r.height)]), left: S.filter((x) => x.r.right <= view.left + 1).map((x) => x.s), right: S.filter((x) => x.r.left >= view.right - 1).map((x) => x.s),
-    stripHidden: getComputedStyle(document.querySelector('#inventory .eqstrip')).display === 'none' };
+    stripGone: !document.querySelector('#inventory .eqstrip, #inventory .eqslot') }; // (v31 T3: the satchel has no worn strip of its own any more)
 });
 ok('the preview window holds every worn slot', ['head', 'back', 'body', 'feet', 'main', 'shield', 'mount'].every((s) => lay.slots.includes(s)), lay.slots.join(','));
 ok('slots sit around her (armour one side, hands and mount the other)', lay.left.length === 4 && lay.right.length === 3, `${lay.left} | ${lay.right}`);
 ok('slot icons are 48 px wells (56 px framed)', lay.sizes.every(([w, h]) => w === 56 && h === 56), JSON.stringify(lay.sizes[0]));
-ok("the satchel's own worn strip steps aside while the preview shows the slots", lay.stripHidden);
+ok("the satchel has no worn strip of its own: the preview's slots are the one place for worn gear (v31 T3)", lay.stripGone);
 
 // ============================================================================ 3. drag and double-click
 // drag a helmet card onto the head slot: worn

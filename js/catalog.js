@@ -94,6 +94,10 @@ export const LEVEL_SCALE = {
 // step: [length, fraction of its last hit, the weights of its hits, each hit's hit-stop seconds], so the catalog sizes
 // each category's blow from the cadence it really has. Keep it in step with entities.js STYLE and main.js hitstop;
 // tests/items_test.mjs drives the real engine and catches a drift.
+// v31 T5 (Roy 23.10: "slow all the weapons by 30%, every NORMAL ATTACK with every weapon feels too fast"): ATK_SLOW
+// stretches every normal combo move (entities.js startMove: its length, so the pose and the hit frames stay together)
+// and the finisher's pause by 1.3; the model below counts the same stretch (the hit-stops are per blow and stay)
+export const ATK_SLOW = 1.3;
 export const STYLE_T = {
   blade: [[.25, .3, 1, [.05]], [.25, .3, 1.05, [.05]], [.5, .6, .55 + 1.35, [.085, .085]]],
   twohand: [[.42, .42, 1.25, [.075]], [.42, .42, 1.25, [.075]], [.62, .52, 2.1, [.085]]],
@@ -103,10 +107,10 @@ export const STYLE_T = {
 };
 // FRAME: the reference frame (60 a second). A hit-stop runs whole frames (main.js counts it down by each frame's dt: a
 // .05 s stop is 4 frames at 60 Hz), and the finisher's pause ends on a frame too, so the timing is counted in frames
-export const FINISH_PAUSE = .25, CHAIN_PAD = .12, STOP_KEEP = .16, FRAME = 1 / 60;
+export const FINISH_PAUSE = .25 * ATK_SLOW, CHAIN_PAD = .12, STOP_KEEP = .16, FRAME = 1 / 60;
 const stopWall = (s) => (Math.floor(s / FRAME + 1e-6) + 1) * FRAME * (1 - STOP_KEEP);
 // wall-clock seconds one whole combo takes when she keeps attacking, at weapon speed sp
-export const comboTime = (style, sp) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + FINISH_PAUSE + FRAME; };
+export const comboTime = (style, sp) => { const T = STYLE_T[style] || STYLE_T.blade; return T.reduce((t, [d, last, , stops], i) => t + (i < T.length - 1 ? d * (last + CHAIN_PAD) : d) * ATK_SLOW / sp + stops.reduce((u, x) => u + stopWall(x), 0), 0) + FINISH_PAUSE + FRAME; };
 // move weight landed per second (x Power = damage per second before crits and her power)
 export const styleRate = (style, sp) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[2], 0) / comboTime(style, sp);
 export const hitsPerSec = (style, sp) => (STYLE_T[style] || STYLE_T.blade).reduce((m, x) => m + x[3].length, 0) / comboTime(style, sp);

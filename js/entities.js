@@ -7,6 +7,7 @@ import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
+import { ATK_SLOW } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
@@ -214,7 +215,7 @@ export class Player extends Actor {
   startMove(st, i, ctl, mv, moving, cm = 1) {
     const M = this.move = cm > 1 ? st.heavy : st.steps[i];
     this.combo = i; this.charged = cm > 1; this.chargeMul = cm; this.block = false;
-    this.atk = 0; this.hitIx = 0; this.atkDur = M.dur / (this.W.speed || 1); this.chainAt = M.h[M.h.length - 1][0] + .12;
+    this.atk = 0; this.hitIx = 0; this.atkSp = (this.W.speed || 1) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
     this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + .35 : 0; // a second queued press waits out this move
     if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
     if (ctl.aim) this.faceTo(ctl.aim);
@@ -224,7 +225,7 @@ export class Player extends Actor {
     const foe = this.g.nearestEnemy?.(this.pos, D + 2.5);
     if (foe) { const dx = foe.pos.x - this.pos.x, dz = foe.pos.z - this.pos.z, d = Math.hypot(dx, dz); if ((dx * Math.sin(this.facing) + dz * Math.cos(this.facing)) > d * .5) D = Math.max(0, Math.min(D, d - (foe.radius || .5) - .75)); }
     this.stepD = D; this.stepDone = 0; this.stepEnd = M.h[M.h.length - 1][0] + .15;
-    if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.W.speed || 1, vol: LOUD });
+    if (cm <= 1) sfx('wh_' + this.W.style, M.sfx, { step: M.ss ?? i, sp: this.atkSp, vol: LOUD }); // (the whoosh as long as the swing)
   }
   // helmet, amulet, armour and footwear models follow hero.gear
   // a heel's worth of the ground thrown up and back as she runs (each footfall, the foot that just pushed off)
@@ -362,6 +363,13 @@ export class Player extends Actor {
       if (Math.random() < .5) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .1, this.pos.z), 1, { color: depth > .1 ? '#cfefff' : '#8a7b62', speed: 1.5, life: .4, gravity: 1 });
       if (this.roll >= 1) { this.roll = -1; }
     } else if (ctl) {
+      // v31 T5: with the normal blows 30% longer, raising the guard once the blow has landed ends its follow-through (never
+      // before the hit, never a charged strike); the next swing still waits out what was left of it (atkCd), so a guard
+      // between blows is no faster way to attack, only a quicker way to defend
+      if (ctl.block && !ctl.attack && this.atk >= 0 && this.move && !this.charged && this.hitIx >= this.move.h.length && this.charge < 0) {
+        const fin = this.combo === st.combos - 1, rest = Math.max(0, 1 - this.atk) * this.atkDur + (fin ? .25 * ATK_SLOW : 0);
+        this.cancelAttack(); this.atkCd = Math.max(this.atkCd, rest);
+      }
       this.block = ctl.block && this.atk < 0 && this.charge < 0 && !this.drag;
       if (ctl.dodge && this.rollCd <= 0 && this.charge < 0 && this.spend(22)) {
         this.roll = 0; this.rollCd = .55; this.inv = .36; if (this.atk >= 0) this.cancelAttack(); // a roll breaks off the swing and its combo
@@ -398,11 +406,11 @@ export class Player extends Actor {
         this.stepDone = want;
         while (this.hitIx < M.h.length && this.atk >= M.h[this.hitIx][0]) {
           const i = this.hitIx++; g.slashFx?.(this, i); g.playerHit(this, this.combo, M.h[i]);
-          if (this.hitIx < M.h.length) sfx('wh_' + this.W.style, M.sfx, { step: (M.ss ?? this.combo) + this.hitIx, sp: this.W.speed || 1, vol: LOUD }); // the next blade's whoosh
+          if (this.hitIx < M.h.length) sfx('wh_' + this.W.style, M.sfx, { step: (M.ss ?? this.combo) + this.hitIx, sp: this.atkSp || 1, vol: LOUD }); // the next blade's whoosh
         }
         if (this.atk >= 1) {
           const fin = this.charged || this.combo === st.combos - 1;
-          this.atk = -1; this.comboWin = fin ? 0 : .55; this.atkCd = fin ? .25 : 0; this.charged = false; this.chargeMul = 1; this.move = null; // a pause, or the finisher, starts a fresh combo
+          this.atk = -1; this.comboWin = fin ? 0 : .55; this.atkCd = fin ? (this.charged ? .25 : .25 * ATK_SLOW) : 0; this.charged = false; this.chargeMul = 1; this.move = null; // a pause, or the finisher, starts a fresh combo
         }
       } else if (moving && ctl.attackHeld) {
         if (this.charge < 0) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.01, dt)); // a held button roots her: turn, don't walk
@@ -1055,6 +1063,7 @@ export class Enemy extends Actor {
     if (T.stone && this.exposed > 0 && Math.random() < dt * 14) { const b = this.facing + Math.PI; g.fx.spawn(tmp.set(this.pos.x + Math.sin(b) * .4, this.pos.y + 1.3, this.pos.z + Math.cos(b) * .4), 1, { colors: ['#fff2b0', '#ffcf5a'], speed: .8, gravity: -2.5, life: .6, size: .1 }); } // gold motes off its open back
     if (this.stunT > 0) { if (this.feat) this.endFeat(); this.stunT -= dt; anim.stagger = this.stunT; if (Math.random() < .1) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + T.height + .2, this.pos.z), 1, { color: '#ffe866', speed: .6, gravity: 0, life: .5, size: .12 }); this.finish(dt); return; }
     const homeD = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
+    if (this.lockA != null && this.state !== 'windup') this.lockA = null; // (v31 T7: a wind-up broken off forgets its aim)
     switch (this.state) {
       case 'spawn': {
         this.t -= dt; const s = Math.min(1, 1 - this.t / 1); this.rig.root.scale.setScalar(Math.max(.01, s) * this.baseScale);
@@ -1141,20 +1150,23 @@ export class Enemy extends Actor {
         break;
       }
       case 'windup': {
-        this.t -= dt; anim.windup = this.t; this.faceTo(tp, 1 - Math.pow(.01, dt));
+        // v31 T7: a coneLock kind (the drowned temple's cyclops shades) aims its blow once, as the wind-up starts, then holds it
+        if (T.coneLock) { if (this.lockA == null) this.lockA = angTo(this.pos, tp); this.facing = lerpAng(this.facing, this.lockA, 1 - Math.pow(.0001, dt)); }
+        this.t -= dt; anim.windup = this.t; if (!T.coneLock) this.faceTo(tp, 1 - Math.pow(.01, dt));
         // round 23 (Roy: "the cyclopes sometimes don't show their hit area"): their thrown boulder painted its circle, but the
         // club itself painted nothing, so the blow that hurts most came from nowhere. A heavy kind (cyclopes, giants, the
         // smith's shade) now lays the red wedge of its blow while it winds up: exactly the reach and arc the hit uses below
         // (T.range + .9, plus the lunge's step, 1.1 rad either side), turning with it as it turns
         if (T.heavy && !this.mormo && g.proj && !g.cutscene) {
-          if (!this.tele) { this.teleT = Math.max(.1, this.t); this.tele = g.proj.cone(this.pos.x, this.pos.z, this.facing, T.range + .9 + (T.lunge || 0) * .14, 1.1); }
-          this.tele.move(this.pos.x, this.pos.z, this.facing); this.tele.set(1 - Math.max(0, this.t) / this.teleT);
+          const ca = T.coneLock ? this.lockA : this.facing;
+          if (!this.tele) { this.teleT = Math.max(.1, this.t); this.tele = g.proj.cone(this.pos.x, this.pos.z, ca, T.range + .9 + (T.lunge || 0) * .14, 1.1); }
+          this.tele.move(this.pos.x, this.pos.z, ca); this.tele.set(1 - Math.max(0, this.t) / this.teleT);
         }
-        if (this.t <= 0) { this.state = 'attack'; this.t = 0; this.hitDone = false; sfx('en_swing', T.heavy ? 'swing3' : 'swing', { heavy: T.heavy, vol: Math.max(.25, 1 - (g.player ? this.pos.distanceTo(g.player.pos) : 0) / 30) }); }
+        if (this.t <= 0) { if (T.coneLock) { this.facing = this.lockA; this.lockA = null; } this.state = 'attack'; this.t = 0; this.hitDone = false; sfx('en_swing', T.heavy ? 'swing3' : 'swing', { heavy: T.heavy, vol: Math.max(.25, 1 - (g.player ? this.pos.distanceTo(g.player.pos) : 0) / 30) }); }
         break;
       }
       case 'attack': {
-        this.t += dt / (.28 / Math.max(.4, sp)); anim.attackT = this.t;
+        this.t += dt / (.28 * (T.atkK || 1) / Math.max(.4, sp)); anim.attackT = this.t; // (atkK: a kind whose swing is slower, v31 T7)
         if (this.t < .5) this.moveBy(Math.sin(this.facing) * T.lunge * sp * dt, Math.cos(this.facing) * T.lunge * sp * dt);
         if (!this.hitDone && this.t > .4) {
           this.hitDone = true; if (this.tele) { this.tele.kill(); this.tele = null; } // (the wedge goes as the blow lands)
