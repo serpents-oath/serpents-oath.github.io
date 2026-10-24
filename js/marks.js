@@ -182,7 +182,7 @@ function taperBox(wTop, wBot, h, d, pal, f = 2) {
 // ================================================================ the "go here" mark
 // Roy: the first look, more modest: a smaller footprint, a softer beam and glow, fewer sparks, the '!' turned to the eye
 function buildGoal() {
-  const root = new THREE.Group();
+  const root = new THREE.Group(); root.userData.mark = true;
   // the reference's chunky wedge: a tapered bar with a raised bright panel on its face and a bevelled lid, a cube dot
   const bar = new THREE.Group(), body = inked(taperBox(.46, .3, .7, .24, GOLD, 3)), panel = new THREE.Mesh(taperBox(.32, .17, .58, .29, GOLD, 1), VCOL), glint = new THREE.Mesh(taperBox(.05, .035, .4, .3, GOLD, 0), VCOL);
   const lid = inked(taperBox(.54, .54, .07, .3, GOLD, 1)); body.position.y = .35; panel.position.y = .36; glint.position.set(-.1, .42, .004); lid.position.y = .735; bar.add(body, panel, glint, lid); bar.position.y = .4;
@@ -238,7 +238,7 @@ export class HeadMarks {
   // rotation.y), or null to face the camera; phase: keeps neighbours from bobbing in step
   put(scene, kind, x, y, z, t, yaw, lvl = 0, phase = 0, face = null) {
     if (this.i >= this.max) return;
-    let S = this.slots[this.i]; if (!S) { S = { root: new THREE.Group(), v: new Map(), cur: null }; this.slots.push(S); }
+    let S = this.slots[this.i]; if (!S) { S = { root: new THREE.Group(), v: new Map(), cur: null }; S.root.userData.mark = true; this.slots.push(S); }
     this.i++;
     if (S.root.parent !== scene) scene.add(S.root);
     let U = S.v.get(kind);
@@ -304,7 +304,7 @@ export class TalkDots {
     if (this.i >= this.max) return;
     let m = this.list[this.i];
     if (!m) {
-      m = inked(talkDotGeo()); m.rotation.y = Math.PI / 4; this.list.push(m);
+      m = inked(talkDotGeo()); m.rotation.y = Math.PI / 4; m.userData.mark = true; this.list.push(m);
       if (this.onTop) { const T = onTopMats(), o = m.children[0]; m.material = T.fill; o.material = T.rim; o.renderOrder = 20; m.renderOrder = 21; }
     }
     this.i++;

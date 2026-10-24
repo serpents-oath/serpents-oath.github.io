@@ -188,47 +188,104 @@ export function makeHelmsman() {
   return finish(bake(r));
 }
 
-// Echo: a nymph of pale weathered stone, cracked across the face, eyes burning teal, a mouth open on nothing; her hair
-// drifts up as if under water, her rags fray into mist, the Nameless King's mark (an empty crown) burns on her breast
-// and rings of sound swell out from her
+// Echo: the nymph Hera cursed, now a spirit (v31, Roy: "much better, more detail, invest in her hair and antennae, make her
+// really look like a spirit"). Pale and lit from inside, see-through at her edges: a face of pale stone still cracked
+// across, eyes burning teal with light running down her cheeks like tears, a mouth open on nothing. Her hair is a mass of
+// long tapering locks that drift up and round her as if under water, thinning into light at the ends; two longer ones rise
+// from her crown like a moth's antennae, each tipped with a glowing bead. Her robe is layered veils over a sheer underdress,
+// wide sleeves trailing ribbons of mist, a hem that frays into a long ghost-tail; the Nameless King's mark (an empty crown)
+// burns on her breast, motes of light circle her, and rings of sound swell out from her
 export function makeEcho() {
-  const S = '#c6cdc8', S2 = '#a6b2ae', S3 = '#8f9c98';
+  const S = '#d4e2de', S2 = '#a8d2ca', S3 = '#86b9b1', V1 = '#bfe9e2', V2 = '#93d6cc', HA = '#e4f3ef', HB = '#c3e7e0', HC = '#9fdcd3', GL = '#7ff7e8', GL2 = '#d8fffa';
   const r = humanoid({ skin: S, top: S2, bottom: S2, boots: S2, sleeve: S, faceless: true, scale: 1.45 });
   r.legL.visible = r.legR.visible = false;
-  for (const sx of [-1, 1]) { box(r.head, .07, .034, .02, '#5ff0d8', sx * .072, .21, .192, { basic: true, noShadow: true }); box(r.head, .08, .02, .02, '#3a4644', sx * .074, .245, .19, { noShadow: true }).rotation.z = -sx * .25; }
-  const mouth = ball(r.head, .05, '#061012', 0, .085, .176, 0, { noShadow: true }); mouth.scale.set(.9, 1.3, .5);
-  strap(r.head, [.035, .37, .168], [-.05, .04, .186], .014, .01, '#3e4a48', { noShadow: true }); // the crack
-  robe(r, S2, { top: .22, bot: .42, y0: .06, y1: -.92, folds: S3, n: 9 });
-  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, c = cone(r.torso, .07, .3, i % 2 ? S3 : S2, Math.sin(a) * .38, -1.02, Math.cos(a) * .32, 4); c.rotation.x = Math.PI; } // ragged hem
-  for (const E of [r.elbowL, r.elbowR]) { tcyl(E, .07, .12, .22, S2, 0, -.14, 0, 7); for (let k = 0; k < 3; k++) cone(E, .02, .2, S, (k - 1) * .035, -.44, .02, 4).rotation.x = Math.PI + .2; } // wide sleeves, long fingers
-  const tail = []; let p = pivot(r.torso, 0, -.95, 0);
-  for (let i = 0; i < 4; i++) { const m = tcyl(p, .4 - i * .08, .3 - i * .07, .3, i % 2 ? '#9fd8d0' : '#b8e4de', 0, -.14, 0, 9, { opacity: .5 - i * .08, emissive: '#1a4a46' }); m.castShadow = false; tail.push(p); p = pivot(p, 0, -.26, 0); }
-  const hair = [];
-  for (let i = 0; i < 11; i++) {
-    const a = Math.PI + (i / 10 - .5) * 2.9, hp = pivot(r.head, Math.sin(a) * .17, .3, Math.cos(a) * .15 - .03);
-    tcyl(hp, .04, .028, .52, i % 2 ? '#dfe4de' : '#cdd6d0', 0, .26, 0, 5);
-    const p2 = pivot(hp, 0, .52, 0); tcyl(p2, .028, .01, .5, '#e8ece6', 0, .25, 0, 4);
-    hair.push([hp, p2, a]);
+  const NS = { noShadow: true }, LIT = { basic: true, noShadow: true };
+  const sp = (op, em = '#14423d') => ({ opacity: op, emissive: em, noShadow: true }); // spirit stuff: lit from inside, see-through
+  // her own body, a little see-through and glowing from within (the face stays nearly whole, so it reads)
+  r.root.traverse((m) => { if (m.isMesh && m.material?.color && !m.material.transparent) { const h = '#' + m.material.color.getHexString(); m.material = mat(h, { opacity: m.parent === r.head ? .96 : .84, emissive: '#123d38' }); m.castShadow = false; } });
+  // the face: burning eyes under heavy lids, light running down from them, the open mouth, the crack
+  for (const sx of [-1, 1]) {
+    box(r.head, .072, .032, .02, '#5ff0d8', sx * .072, .21, .192, LIT);
+    box(r.head, .03, .012, .02, GL2, sx * .082, .218, .2, LIT); // a hot glint
+    box(r.head, .085, .02, .022, '#3d4b49', sx * .074, .243, .19, NS).rotation.z = -sx * .25; // the brow, drawn down in grief
+    for (let k = 0; k < 3; k++) box(r.head, .014, .045, .012, k ? '#5ff0d8' : GL, sx * (.07 + k * .004), .17 - k * .045, .19 - k * .004, { basic: true, noShadow: true, opacity: .85 - k * .22 }); // tears of light
   }
-  // the empty crown, burned into the stone of her breast
+  const mouth = ball(r.head, .05, '#061012', 0, .085, .176, 0, NS); mouth.scale.set(.9, 1.3, .5);
+  strap(r.head, [.035, .37, .168], [-.05, .04, .186], .014, .01, '#3e4a48', NS); // the crack
+  strap(r.head, [-.05, .04, .186], [-.09, -.02, .16], .01, .008, '#3e4a48', NS);
+  // a circlet of drowned silver on her brow, a teal stone over the crack
+  const ci = torus(r.head, .2, .014, '#c9e8e2', 0, .3, -.01, NS); ci.rotation.x = Math.PI / 2 + .18;
+  ball(r.head, .03, GL, 0, .315, .19, 0, LIT);
+  // the dress: a sheer underdress to the floor, layered veils over it, a high gathered neck, a girdle of light
+  robe(r, S2, { top: .22, bot: .42, y0: .06, y1: -.92, folds: S3, n: 11 });
+  const veil = (y, rt, rb, h, c, op, n = 12) => { const m = tcyl(r.torso, rt, rb, h, c, 0, y, 0, n, sp(op)); m.scale.z = .86; return m; };
+  veil(-.32, .26, .5, .72, V1, .42); // a veil over the skirt
+  for (let i = 0; i < 14; i++) { const a = (i + .5) / 14 * TAU, q = pivot(r.torso, Math.sin(a) * .47, -.66, Math.cos(a) * .4); q.rotation.set(0, a, 0); const st = box(q, .1, .36 + (i % 3) * .12, .014, i % 2 ? V2 : V1, 0, -.18 - (i % 3) * .06, 0, sp(.5)); st.rotation.x = .12; } // its hem torn into long tatters
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, c = cone(r.torso, .07, .3, i % 2 ? S3 : S2, Math.sin(a) * .38, -1.02, Math.cos(a) * .32, 4, sp(.8)); c.rotation.x = Math.PI; } // the underdress's frayed hem
+  tcyl(r.torso, .2, .17, .1, V1, 0, .6, -.01, 10, sp(.75)).scale.z = .85; // the gathered neck
+  const gird = torus(r.torso, .23, .02, GL, 0, .02, 0, LIT); gird.rotation.x = Math.PI / 2; gird.scale.y = .86; // a girdle of light
+  // wide sleeves that trail ribbons of mist, long fingers
+  const ribbons = [];
+  for (const [E, sx] of [[r.elbowL, -1], [r.elbowR, 1]]) {
+    tcyl(E, .07, .14, .24, S2, 0, -.15, 0, 8, sp(.78));
+    for (let k = 0; k < 3; k++) cone(E, .02, .2, S, (k - 1) * .035, -.44, .02, 4, sp(.9)).rotation.x = Math.PI + .2;
+    let p = pivot(E, sx * .05, -.25, -.06); const seg = [];
+    for (let i = 0; i < 4; i++) { if (i) p = pivot(p, 0, -.2, 0); tcyl(p, .07 - i * .012, .055 - i * .011, .21, i % 2 ? V2 : V1, 0, -.1, 0, 5, sp(.6 - i * .1)).scale.z = .35; seg.push(p); }
+    ribbons.push(seg);
+  }
+  // the ghost-tail she trails in place of feet, fading as it goes
+  const tail = []; let p = pivot(r.torso, 0, -.95, 0);
+  for (let i = 0; i < 6; i++) { const m = tcyl(p, .42 - i * .065, .34 - i * .06, .28, i % 2 ? '#9fd8d0' : '#b8e4de', 0, -.13, 0, 10, { opacity: .55 - i * .07, emissive: '#1a4a46' }); m.castShadow = false; tail.push(p); p = pivot(p, 0, -.24, 0); }
+  // the hair: locks rooted round the back and crown of her head, each a chain of tapering links that thins into light
+  const hair = [], LOCK = 4;
+  const lock = (par, x, y, z, rad, len, cols, op0, tip) => {
+    const hp = pivot(par, x, y, z), segs = [hp]; let q = hp;
+    for (let j = 0; j < LOCK; j++) {
+      if (j) { q = pivot(q, 0, len, 0); segs.push(q); }
+      const k = j / LOCK, m = tcyl(q, rad * (1 - (k + .25) * .8), rad * (1 - k * .8), len * 1.04, cols[j % cols.length], 0, len / 2, 0, 5, sp(op0 - k * .4));
+      m.scale.z = .5; // a flat ribbon of a lock, not a rod
+    }
+    if (tip) ball(q, rad * .9, GL, 0, len, 0, 0, LIT);
+    return segs;
+  };
+  const cap = ball(r.head, .215, HB, 0, .27, -.035, 1, sp(.97)); cap.scale.set(1.06, .82, 1.08); // the hair close over her skull
+  for (let i = 0; i < 19; i++) {
+    const a = Math.PI + (i / 18 - .5) * 3.6, ring = i % 2 ? .17 : .19;
+    hair.push({ segs: lock(r.head, Math.sin(a) * ring, .27 + (i % 3) * .035, Math.cos(a) * ring * .9 - .035, .085 - (i % 3) * .01, .21 + (i % 4) * .03, i % 3 === 0 ? [HA, HB, HC] : [HB, HA, HC], .95, i % 5 === 2), a });
+  }
+  // two locks fall forward past her cheeks, framing the face
+  for (const sx of [-1, 1]) hair.push({ segs: lock(r.head, sx * .175, .25, .07, .06, .17, [HA, HB, HC], .95, false), a: 0, side: sx });
+  // the antennae: two long locks up from her crown, curving out and back, a glowing bead at each tip
+  const ant = [];
+  for (const sx of [-1, 1]) {
+    const segs = lock(r.head, sx * .06, .37, .02, .04, .2, [HA, HA, HB, HC], 1, false);
+    const bead = ball(segs[LOCK - 1], .055, GL2, 0, .22, 0, 0, LIT); eyeGlow(bead, GL, .4, 0, 0, 0, .7);
+    ant.push({ segs, sx, bead });
+  }
+  // the empty crown, burned into her breast
   const mk = pivot(r.torso, 0, .4, .19);
-  box(mk, .2, .03, .02, '#c49aff', 0, -.05, 0, { basic: true, noShadow: true });
-  for (const x of [-.09, 0, .09]) box(mk, .03, x ? .09 : .12, .02, '#c49aff', x, x ? .0 : .015, 0, { basic: true, noShadow: true });
+  box(mk, .2, .03, .02, '#c49aff', 0, -.05, 0, LIT);
+  for (const x of [-.09, 0, .09]) box(mk, .03, x ? .09 : .12, .02, '#c49aff', x, x ? .0 : .015, 0, LIT);
+  // rings of sound, a soft aura round her, motes of light circling
   const rings = [];
   for (let k = 0; k < 3; k++) {
     const g = new THREE.Mesh(new THREE.TorusGeometry(1, .03, 4, 36), new THREE.MeshBasicMaterial({ color: '#7ff7e8', transparent: true, opacity: .35, depthWrite: false }));
     g.rotation.x = Math.PI / 2; g.position.y = 1.15; fxm(g); r.body.add(g); rings.push(g);
   }
-  Object.assign(r, { mouth2: mouth, tail, hair, rings, mark: mk, t: 0 });
-  if (VFOES) { // round 33: her stone locks and her trailing ghost-tail carry their own weight: they lag and swing after her moves
-    for (const [hp, p2] of hair) tailRope(r, [hp, p2], { axis: [0, 1, 0], len: .5, k: 55, damp: 4, g: -.04, max: .7 });
-    tailRope(r, tail, { axis: [0, -1, 0], len: .26, k: 70, damp: 5, g: .15, max: .6 });
+  const motes = [];
+  for (let k = 0; k < 7; k++) { const m = fxm(new THREE.Mesh(new THREE.BoxGeometry(.05, .05, .05), new THREE.MeshBasicMaterial({ color: k % 2 ? GL : GL2, transparent: true, opacity: .85, depthWrite: false }))); r.body.add(m); motes.push({ m, a: k / 7 * TAU, h: .4 + (k % 4) * .45, rr: .7 + (k % 3) * .18, sp: .5 + (k % 3) * .2 }); }
+  Object.assign(r, { mouth2: mouth, tail, hair, ant, ribbons, rings, motes, mark: mk, t: 0 });
+  if (VFOES) { // her locks, antennae, sleeve ribbons and ghost-tail carry their own weight: they lag and swing after her moves
+    for (const h of hair) tailRope(r, h.segs, { axis: [0, 1, 0], len: .22, k: 45, damp: 3.5, g: -.05, max: .8 });
+    for (const A of ant) tailRope(r, A.segs, { axis: [0, 1, 0], len: .2, k: 70, damp: 4, g: -.02, max: .5 });
+    for (const R0 of ribbons) tailRope(r, R0, { axis: [0, -1, 0], len: .2, k: 40, damp: 3, g: .05, max: .9 });
+    tailRope(r, tail, { axis: [0, -1, 0], len: .24, k: 70, damp: 5, g: .15, max: .6 });
   }
-  if (PXART) { // pixel art: weathered stone split by cracks that glow with the curse, carved drapery, stone locks, burning eyes
-    for (const sx of [-1, 1]) eyeGlow(r.head, '#5ff0d8', .2, sx * .072, .21, .21, .6);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + .4; box(r.torso, .09 + (i % 2) * .04, .15 + (i % 3) * .04, .05, S, Math.sin(a) * .6, -.4 + (i % 3) * .14, Math.cos(a) * .5).rotation.set(i * .7, i * 1.3, .4 + i * .5); } // slabs of her broken statue, hovering round her
-    pxDress(r, { [S]: ['stone', { glow: '#5ff0d8' }], [S2]: ['drape', { glow: '#5ff0d8' }], [S3]: ['drape', { glow: '#5ff0d8' }], '#3a4644': 'stone', '#dfe4de': 'hair', '#cdd6d0': 'hair', '#e8ece6': 'hair',
-      '#9fd8d0': 'ghost', '#b8e4de': 'ghost', '#5ff0d8': 'eye' }, { max: 192 });
+  if (PXART) { // pixel art: pale stone face, sheer drapery, hair in fine strands, veils of ghost-stuff, burning eyes
+    for (const sx of [-1, 1]) eyeGlow(r.head, '#5ff0d8', .22, sx * .072, .21, .21, .65);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + .4; box(r.torso, .09 + (i % 2) * .04, .15 + (i % 3) * .04, .05, S, Math.sin(a) * .62, -.4 + (i % 3) * .14, Math.cos(a) * .52, sp(.8)).rotation.set(i * .7, i * 1.3, .4 + i * .5); } // slabs of her broken statue, hovering round her
+    pxDress(r, { [S]: ['stone', { glow: '#5ff0d8' }], [S2]: ['drape', { glow: '#5ff0d8' }], [S3]: ['drape', { glow: '#5ff0d8' }], '#3e4a48': 'stone', '#3d4b49': 'stone', [HA]: 'hair', [HB]: 'hair', [HC]: 'hair',
+      [V1]: 'ghost', [V2]: 'ghost', '#9fd8d0': 'ghost', '#b8e4de': 'ghost', '#c9e8e2': 'metal', '#5ff0d8': 'eye' }, { max: 192 });
   }
   return finish(bake(r));
 }
@@ -254,12 +311,27 @@ export function animateEcho(r, dt, st) {
   lr(r.elbowL.rotation, 'x', eL); lr(r.elbowR.rotation, 'x', eR);
   lr(r.head.rotation, 'x', hx);
   r.mouth2.scale.y += (1.3 * mo - r.mouth2.scale.y) * k;
-  // hair drifts up and around her as if under water
-  r.hair.forEach(([hp, p2, a], i) => {
-    hp.rotation.x = -Math.cos(a) * .95 + Math.sin(r.t * 1.3 + i) * .22 + (wind ? -.25 : 0);
-    hp.rotation.z = Math.sin(a) * .9 + Math.sin(r.t * 1.1 + i * 1.7) * .18;
-    p2.rotation.x = Math.sin(r.t * 1.7 + i * .9) * .5; p2.rotation.z = Math.sin(r.t * 1.4 + i) * .35;
+  // hair drifts up and around her as if under water: each lock leans out from where it grows, and a slow wave runs up it
+  r.hair.forEach(({ segs, a, side }, i) => {
+    const [hp] = segs;
+    if (side) { // the face-framing locks hang down past her cheeks, stirring
+      hp.rotation.set(Math.PI - .25 + Math.sin(r.t * 1.4 + i) * .08, 0, -side * (.12 + Math.sin(r.t * 1.1 + i) * .05));
+      for (let j = 1; j < segs.length; j++) { segs[j].rotation.x = -.06 + Math.sin(r.t * 1.8 - j * .8 + i) * .1; segs[j].rotation.z = side * Math.sin(r.t * 1.3 - j + i) * .08; }
+      return;
+    }
+    hp.rotation.x = -Math.cos(a) * .95 + Math.sin(r.t * 1.3 + i) * .18 + (wind ? -.3 : 0);
+    hp.rotation.z = Math.sin(a) * .9 + Math.sin(r.t * 1.1 + i * 1.7) * .15;
+    // each link curls back up a little, so a lock flows out and rises like hair under water, not a spike
+    for (let j = 1; j < segs.length; j++) { segs[j].rotation.x = Math.sin(r.t * 1.6 - j * .9 + i * .7) * .3 + Math.cos(a) * .2; segs[j].rotation.z = Math.sin(r.t * 1.25 - j * .8 + i) * .24 - Math.sin(a) * .2; }
   });
+  // the antennae rise and curve back over her head, feeling the air; they lift and spread at a wind-up
+  r.ant.forEach(({ segs, sx, bead }, i) => {
+    segs[0].rotation.set(-.25 + Math.sin(r.t * 1.5 + i) * .08 - (wind ? .2 : 0), 0, -sx * (.32 + (wind ? .25 : 0)));
+    for (let j = 1; j < segs.length; j++) { segs[j].rotation.x = .2 + Math.sin(r.t * 2.1 - j * .7 + i * 2) * .1; segs[j].rotation.z = -sx * (.12 + Math.sin(r.t * 1.7 - j + i) * .06); }
+    bead.scale.setScalar(1 + Math.sin(r.t * 4 + i * 2) * .2);
+  });
+  r.ribbons.forEach((seg, i) => seg.forEach((q, j) => { q.rotation.x = .25 + Math.sin(r.t * 2.2 - j * .9 + i) * .25 + (st.moving ? .4 : 0); q.rotation.z = Math.sin(r.t * 1.6 - j + i * 2) * .2; }));
+  r.motes.forEach((o) => { const a = o.a + r.t * o.sp; o.m.position.set(Math.sin(a) * o.rr, o.h + Math.sin(r.t * 1.3 + o.a * 3) * .15, Math.cos(a) * o.rr * .8); o.m.rotation.y = a; o.m.material.opacity = (.55 + Math.sin(r.t * 3 + o.a * 5) * .3) * (dy >= 0 ? Math.max(0, 1 - dy) : 1); });
   r.tail.forEach((s, i) => { s.rotation.x = .12 + Math.sin(r.t * 2 - i * .8) * .14 + (st.moving ? .3 : 0); s.rotation.z = Math.sin(r.t * 1.5 - i) * .12; });
   const fade = dy >= 0 ? Math.max(0, 1 - dy) : 1;
   r.rings.forEach((g, i) => { const f = (r.t * (wind ? 1.2 : .45) + i / 3) % 1; g.scale.setScalar(.6 + f * 2.6); g.material.opacity = (1 - f) * (wind ? .6 : .3) * fade; });

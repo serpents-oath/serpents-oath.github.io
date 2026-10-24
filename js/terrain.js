@@ -416,8 +416,11 @@ function lakeHeight(x, z) {
   }
   return h;
 }
+// v31 (Roy: "Charon's whole area: grass in the middle of the river; the river must be only water"): where two rivers meet
+// (the Cocytus runs into the Acheron by Charon's landing) one river's bank used to be raised over the other's bed. Now the
+// banks are shaped first and any river's bed is cut last, so a point inside a channel is always under its water
 function riverHeight(x, z) {
-  let h = lakeHeight(x, z);
+  let h = lakeHeight(x, z), bed = Infinity;
   for (const r of cellOf(idxRivers, x, z)) {
     let best = Infinity, lvl = 0;
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -428,10 +431,10 @@ function riverHeight(x, z) {
     }
     const hw = r.w * .5;
     if (best > hw + 22) continue;
-    if (best < hw) h = Math.min(h, lvl - .9 - (1 - best / hw) * 1.1);
+    if (best < hw) bed = Math.min(bed, lvl - .9 - (1 - best / hw) * 1.1);
     else { const k = smooth(hw, hw + 22, best); h = lerp(Math.max(lvl + .2, Math.min(h, lvl + .35 + (best - hw) * .25)), h, k); }
   }
-  return h;
+  return Math.min(h, bed);
 }
 function roadInfo(x, z) {
   let best = Infinity, rh = 0, road = null;

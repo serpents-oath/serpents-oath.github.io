@@ -491,6 +491,37 @@ function cameraInput(dt) {
 // round 33 (Roy): marks.js draws them, in the look ?marks=1|2|3 picks. The goal ("go here") is the big gold '!' standing on
 // its glowing plate; a story person or quest to talk to wears a small bobbing '!' (or '?') over the head; anyone else she
 // can talk to keeps the small diamond, now in the same gold, holding still
+// v31 (Roy): a mark over someone under a roof (the sellers at their stalls, a keeper under a colonnade) floats just over the
+// roof instead of poking up through it. One look straight down over the spot finds the roof's top; it is kept per person
+// (or spot) until they move a metre (none found: looked at again in 3 s), and at most two new looks are taken a frame
+const roofK = new Map(), roofRC = new THREE.Raycaster(), roofO = new THREE.Vector3(), roofDn = new THREE.Vector3(0, -1, 0), roofS = new THREE.Sphere();
+let roofN = 0, roofT = 0, roofAll = null, roofAllT = -9;
+function markOwn(o) { for (let q = o; q; q = q.parent) if (q.userData.mark) return true; return false; }
+function roofSolids() { // the scene's solid meshes with their world bounds, gathered once every 2 s (not once a look)
+  if (roofAll && g.time - roofAllT < 2) return roofAll;
+  roofAll = []; roofAllT = g.time;
+  g.scene.traverseVisible((o) => {
+    if (!o.isMesh || o.userData.outline || o.userData.terrain || (o.material?.transparent && o.material.opacity < .6) || markOwn(o)) return;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); roofS.copy(o.boundingSphere); }
+    else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); roofS.copy(o.geometry.boundingSphere); }
+    roofS.applyMatrix4(o.matrixWorld); roofAll.push({ o, c: roofS.center.clone(), r: roofS.radius });
+  });
+  return roofAll;
+}
+function overRoof(key, x, z, y) {
+  const e = roofK.get(key), lift = (e) => (e?.top != null ? Math.max(y, e.top + .3) : y);
+  if (e && Math.abs(e.x - x) + Math.abs(e.z - z) < 1 && (e.top != null || g.time - e.t < 3)) return lift(e);
+  const now = performance.now(); if (now - roofT > 12) { roofT = now; roofN = 0; }
+  if (roofN >= 2) return lift(e);
+  roofN++;
+  const ms = []; for (const q of roofSolids()) if (Math.hypot(q.c.x - x, q.c.z - z) < q.r + .5 && q.c.y + q.r > y - .2) ms.push(q.o);
+  roofO.set(x, y + 7, z); roofRC.set(roofO, roofDn); roofRC.near = 0; roofRC.far = 7.15; // (down to just over the head)
+  let top = null;
+  for (const h of roofRC.intersectObjects(ms, false)) { top = h.point.y; break; }
+  const n = { x, z, top, t: g.time }; roofK.set(key, n); if (roofK.size > 400) roofK.delete(roofK.keys().next().value);
+  return lift(n);
+}
+g.overRoof = overRoof;
 let markers = null;
 function buildMarkers() { g.markers = markers = { goal: new GoalMark(), heads: new HeadMarks(8), dots: new TalkDots(14), trades: new TalkDots(8, { onTop: true }) }; }
 // a side quest V chose to follow takes the arrow; otherwise the story keeps it
@@ -509,13 +540,13 @@ function updateMarkers(dt) {
   const goalOn = !!tgt && !near && dist < 90 && !who;
   markers.goal.update(g.scene, goalOn ? tgt : null, goalOn ? g.world.ground(tgt.x, tgt.z) : 0, T0, dt, yaw);
   markers.heads.begin(); markers.dots.begin(); markers.trades.begin();
-  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, whoV.y + 2.35, whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10])); }
+  if (who) { who.getWorldPosition(whoV); const e = who.matrixWorld.elements; if (Math.hypot(whoV.x - p.pos.x, whoV.z - p.pos.z) < 90) markers.heads.put(g.scene, '!', whoV.x, overRoof(who, whoV.x, whoV.z, whoV.y + 2.35), whoV.z, T0, yaw, 0, 0, Math.atan2(e[8], e[10])); }
   const story = (it) => it.kind === 'story' || it.kind === 'quest';
   const close = show ? g.interactables.filter((it) => !it.hidden && (!it.cond || it.cond()) && it.kind !== 'quiet' && Math.hypot(it.pos.x - p.pos.x, it.pos.z - p.pos.z) < (story(it) ? 60 : 26)) : [];
   for (const it of close) {
     if (tgt === it.pos && goalOn) continue;
     const y = (it.pos.y || g.world.ground(it.pos.x, it.pos.z)) + (it.h ?? 2.5);
-    if (story(it)) {
+    if (story(it) && it.sign !== 'dot') {
       // the '!' turns the way its person looks, when the spot is a story person's own (S.interact(npc.pos, ...))
       let face = null; for (const n of Object.values(g.npcs)) if (n.pos === it.pos && n.rig) { face = n.rig.root.rotation.y; break; }
       markers.heads.put(g.scene, it.sign || '!', it.pos.x, y - .05, it.pos.z, T0, yaw, 0, it.pos.x, face);
@@ -532,7 +563,7 @@ function updateMarkers(dt) {
       if (v.badge) {
         if (!v.badgeOn) continue;
         if (v.inside) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z);
-        else if (!v.hidden && v.rig.root.visible) markers.trades.put(g.scene, v.pos.x, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1), v.pos.z);
+        else if (!v.hidden && v.rig.root.visible) markers.trades.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z);
         continue;
       }
       if (v.hidden || !v.rig.root.visible) continue;
@@ -540,7 +571,7 @@ function updateMarkers(dt) {
       if (d < (SHOP_ROLES.has(v.role) ? 30 : 16)) folk.push([SHOP_ROLES.has(v.role) ? 0 : 1, d, v]);
     }
     folk.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [, , v] of folk) markers.dots.put(g.scene, v.pos.x, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1), v.pos.z, .8);
+    for (const [, , v] of folk) markers.dots.put(g.scene, v.pos.x, overRoof(v, v.pos.x, v.pos.z, (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig.s?.scale || 1)), v.pos.z, .8);
   }
   markers.heads.end(); markers.dots.end(); markers.trades.end();
   // the on-screen guide leads only the very first objective (g.flags.guide unset). Once that is reached (guide 1) it shows
@@ -674,8 +705,10 @@ const S = {
   near: (pos, r = 2.5) => g.player && Math.hypot(g.player.pos.x - pos.x, g.player.pos.z - pos.z) < r,
   reach: async (pos, r = 2.5) => { g.markTarget = pos; await S.until(() => S.near(pos, r) && !g.player.dead); g.markTarget = null; g.flags.guide ||= 1; },
   goTo: async (pos, cond) => { g.markTarget = pos; await S.until(cond); g.markTarget = null; g.flags.guide ||= 1; },
-  interact: (pos, label, r = 2.4, h, kind) => new Promise((res) => {
-    const it = g.addInteract({ pos, label, r, h, kind: kind || 'story', onUse: () => { g.removeInteract(it); res(); } });
+  // o: more fields for the spot, e.g. { sign: 'dot' }: a chore (the washing line), not a person or an errand, wears the
+  // still gold diamond instead of the '!' (v31, Roy)
+  interact: (pos, label, r = 2.4, h, kind, o) => new Promise((res) => {
+    const it = g.addInteract({ ...o, pos, label, r, h, kind: kind || 'story', onUse: () => { g.removeInteract(it); res(); } });
   }),
   // a fight that retries from a checkpoint if V falls, and never holds the story up (flow.js); `this` is the story's
   // view of this API (chapter 3 wraps it)

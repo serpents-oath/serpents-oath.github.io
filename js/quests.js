@@ -1424,7 +1424,8 @@ export class Quests {
     for (const [, v, kind, at] of near) {
       // above the head, and a trade's dim '?' above her gold talk diamond (main.js); a priest inside her temple: over the
       // spot at the door where her diamond floats
-      const head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
+      let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
+      if (!v.inside && g.overRoof) head = g.overRoof(v, at.x, at.z, head); // v31 (Roy): over a stall's roof, not up through it
       H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'lock' ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null); // turned the way she looks (Roy)
     }
     H.end();
