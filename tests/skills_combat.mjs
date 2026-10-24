@@ -49,7 +49,7 @@ await page.evaluate(() => {
     const f = p.facing || 0, out = [];
     spots.forEach(([a, d], i) => {
       const x = p.pos.x + Math.sin(f + a) * d, z = p.pos.z + Math.cos(f + a) * d, e = g.spawnEnemy('wolf', x, z, { level: 1 });
-      e.maxHp = e.hp = 1e9; e._tid = i; e._dmg = [];
+      e.maxHp = e.hp = e.baseMaxHp = 1e9; e._tid = i; e._dmg = []; // (baseMaxHp too: the night layer, monsterdb.js nightTick, rescales hp from it)
       const d0 = e.damage.bind(e); e.damage = (amt, from, o = {}) => { e._dmg.push({ t: g.time, amt, dot: o.dot || null }); return d0(amt, from, o); };
       g.updaters.push({ pin: true, fn: () => { if (e.dead) return false; e.pos.x = x; e.pos.z = z; e.knock?.set?.(0, 0, 0); e.facing = Math.atan2(p.pos.x - x, p.pos.z - z); return true; } });
       out.push(e);
