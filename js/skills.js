@@ -20,6 +20,8 @@ import { BOOK_CAST, BOOK_SND, tickBuffs, clearBuffs, bless, tickWorld, clearWorl
 import { adaptAllSkills, adaptFor, dualHand } from './skilltree.js';
 import { itemInfo } from './catalog.js';
 import { pxGlow, pxTag, pxify, PX, fxCount, fxLow, sparkTexture } from './pxfx.js';
+import { SkillCore } from './skillcore.js'; // v31: the Path of Ascent's combat core and its packs
+import { castCatalog } from './skillpacks/index.js';
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -130,7 +132,10 @@ export function castSkill(g, id) {
     return true;
   }
   // round 31 (Roy): every skill is cast on the move, and mid-swing too (the swing gives way); not mid-roll, mid-skill or mid-draught
-  if (p.dead || p.mounted || p.boat || p.roll >= 0 || p.skillT >= 0 || p.drinkT >= 0) return false;
+  if (p.dead || p.mounted || p.boat || p.roll >= 0 || p.drinkT >= 0) return false;
+  // v31 (Roy): a skill cuts into the one still running (Q while R works: R stops, Q goes), once Q's own cooldown and mana
+  // allowed it (checked above: a refused Q leaves R alone). An ultimate whose impact has begun plays out (skillLocked).
+  if (p.skillT >= 0) { if (skillLocked(g)) { sfx('ui'); return false; } interruptSkill(g, 'recast'); }
   if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
   H.mp -= s.mana; H.cds[id] = s.cd;
   const tgt = g.nearestEnemy?.(p.pos, (s.aim || 8) * adapt.reach); // a spear finds a foe a little further off, a pair of daggers a little closer
@@ -138,12 +143,44 @@ export function castSkill(g, id) {
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
-  p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id); // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
-  p.skillTick = (CAST[id] || (() => null))(g, p, s, tgt) || null;
-  if (PHASE_SND[id]) p.skillTick = phased(PHASE_SND[id](s), p.skillTick);
+  p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id) || !!s.carry; // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
+  // the cast's token: the skill's delayed blows (SkillFx.after) made while it runs belong to it, and die with it if cut
+  const fx = g.skillFx, tok = p.skillToken = { id, cancelled: false, serial: (p.skillSerial = (p.skillSerial || 0) + 1) };
+  if (fx) fx.owner = tok;
+  const n0 = fx?.live.length ?? 0;
+  let tick; try { tick = (CAST[id] || (() => null))(g, p, s, tgt) || null; } finally { if (fx) fx.owner = null; }
+  tok.pose = fx ? fx.live.slice(n0) : []; // (what the skill set up around her as it began: its pose's effects, gone if it is cut; what it launches later keeps living)
+  if (PHASE_SND[id]) tick = phased(PHASE_SND[id](s), tick);
   else if (!s.lateSound) sfx(...(SND[id] || []));
+  p.skillTick = tick && ((dt, t) => { if (tok.cancelled) return; if (fx) fx.owner = tok; try { return tick(dt, t); } finally { if (fx) fx.owner = null; } });
   g.syncHud?.(true);
   return true;
+}
+
+// v31 (Roy): one skill cutting into another. An ultimate is locked once its impact has begun: a catalog one from its first
+// blow (skillcore.js Cast.locked), an old one from the moment its sequence commits (ULT_LOCK, a share of its pose)
+const ULT_LOCK = { oath: .12, zeus: .3, rise: .3 }; // (the rest: .25)
+export function skillLocked(g) {
+  const p = g.player, s = SKILLS[p?.skillId]; if (!p || p.skillT < 0 || !s?.ult) return false;
+  if (s.catalog) return !!g.skillCore?.posed()?.locked;
+  return p.skillT >= (ULT_LOCK[s.id] ?? .25);
+}
+// stop the skill she is casting, cleanly: its per-frame tick stops (blows it had not dealt never land), its delayed blows
+// are dropped, a catalog cast drops its pending events and pose effects (skillcore.js Cast.interrupt); what already left
+// her (a projectile in flight, a field on the ground, a status on a foe) keeps living. Returns the id it stopped.
+export function interruptSkill(g, reason = 'interrupt') {
+  const p = g.player; if (!p || p.skillT < 0) return null;
+  const id = p.skillId;
+  const tok = p.skillToken;
+  if (tok && !tok.cancelled) {
+    tok.cancelled = true;
+    const fx = g.skillFx; for (const e of tok.pose || []) { const i = fx.live.indexOf(e); if (i >= 0) { fx.live.splice(i, 1); fx.drop(e.obj); } }
+  }
+  if (SKILLS[id]?.catalog) g.skillCore?.posed()?.interrupt(reason);
+  p.skillT = -1; if (p.anim) p.anim.skill = null; p.skillTick = null; p.skillMove = 0; p.skillId = null; p.skillWalk = false; p.skillNoRoll = false;
+  p.lift = 0; if (g.cam) g.cam.kick = 1;
+  g.skillCore?.emit('interruptSkill', { id, reason });
+  return id;
 }
 
 // skills that carry her themselves (a roll cuts them short instead of letting them play on behind it)
@@ -404,6 +441,9 @@ const CAST = {
   },
 };
 Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill book's skills (skillbook.js)
+// v31: every Path of Ascent skill casts through its pack (skillpacks/index.js) on the combat core (skillcore.js); the pose is
+// the Player's as for any skill, the timing, hits and effects the core's (castSerial ties the pose to the cast it shows)
+for (const s of Object.values(SKILLS)) if (s.catalog) CAST[s.id] = (g, p, sk, tgt) => { const c = castCatalog(g, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; };
 for (const id of ['fate', 'heal', 'warcry', 'keres', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // (round 31: Hera's Blessing is an ultimate now, with its own pose)
  // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 
@@ -623,7 +663,7 @@ function riseSpot(g, x, z) {
 }
 
 export class SkillFx {
-  constructor(g) { this.g = g; this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; this.recasts = {}; this.chainArm = null; this.phoenixArm = null; }
+  constructor(g) { this.g = g; this.core = g.skillCore = new SkillCore(g); this.live = []; this.timers = []; this.marks = []; this.fogState = null; this.prophecy = null; this.clock = 0; this.recasts = {}; this.chainArm = null; this.phoenixArm = null; }
   // round 31: Chain Lightning's trigger on her weapon's blows (main.js hitEnemy), and the Phoenix's revive (Player.damage)
   chainProc(e) { chainProc(this.g, e); }
   cheatDeath() { return cheatDeath(this.g); }
@@ -631,10 +671,11 @@ export class SkillFx {
   now() { return this.g.time ?? this.clock; }
   // add an object with an update fn(e, k, dt, camera) -> false ends it early; life in seconds
   add(obj, life, upd) { if (obj) this.scene.add(obj); const e = { obj, life, upd, t: 0 }; this.live.push(e); return e; }
-  after(delay, fn) { this.timers.push({ t: delay, fn }); }
+  after(delay, fn, owner = this.owner) { this.timers.push({ t: delay, fn, owner }); } // (owner: the cast it belongs to, castSkill; a cut cast's timers never fire)
   update(dt, camera) {
     const g = this.g; this.clock += dt; this.camera = camera;
-    for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.t <= 0) { this.timers.splice(i, 1); try { tm.fn(); } catch (e) { console.warn('skillFx', e); } } }
+    for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.owner?.cancelled) { this.timers.splice(i, 1); continue; } if (tm.t <= 0) { this.timers.splice(i, 1); const o0 = this.owner; this.owner = tm.owner || null; try { tm.fn(); } catch (e) { console.warn('skillFx', e); } this.owner = o0; } }
+    this.core.update(dt); // v31: the Path of Ascent's casts, statuses and effects (skillcore.js), on the same clock
     for (let i = this.live.length - 1; i >= 0; i--) {
       const e = this.live[i]; e.t += dt; const k = Math.min(1, e.t / e.life);
       let keep = k < 1;
@@ -670,7 +711,7 @@ export class SkillFx {
     o.removeFromParent();
     o.traverse((c) => { if (c.material?.userData?.own) c.material.dispose(); if (c.geometry?.userData?.own) c.geometry.dispose(); });
   }
-  clear() { for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; this.recasts = {}; this.chainArm = null; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
+  clear() { this.core?.reset('clear'); for (const e of this.live) this.drop(e.obj); for (const m of this.marks) this.drop(m.s); this.live = []; this.marks = []; this.timers = []; this.fogState = null; this.prophecy = null; this.g.playerHidden = null; this.g.critBonus = 0; this.recasts = {}; this.chainArm = null; clearBuffs(this); clearWorld(this); if (this.edge) this.edge.until = Math.min(this.edge.until, this.now()); }
 
   // ---------- primitives ----------
   // expanding ring; flat on the ground unless flat === false (then it faces the camera)

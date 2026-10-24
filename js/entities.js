@@ -1466,21 +1466,23 @@ export class Enemy extends Actor {
       if (!this.guardHintT || g.time > this.guardHintT) { this.guardHintT = g.time + 5; g.floatAt?.(this.pos, t(L('מגן! מהצד או מכה כבדה', 'Guarded! Hit its side, or hit hard')), 'miss', (this.T.height || 2) + .4); }
     }
     amount = gate && gate.mul === 0 ? 0 : Math.max(1, Math.round(amount)); // (exactly 20 levels under: 0%, spec 5.1)
-    this.hp -= amount; this.hitT = .2; this.hitSound(o, heavy); g.shake(heavy ? .16 : .09);
+    this.hp -= amount; this.hitT = .2;
+    if (o.dot) sfx(o.dot === 'poison' ? 'dot_poison' : 'dot_burn', null, { vol: .55 }); else { this.hitSound(o, heavy); g.shake(heavy ? .16 : .09); } // v31: a skill's damage-over-time tick (skillcore.js) is quiet: no knock, flinch or interruption
     // round 31 (Roy): a skill's numbers rise straight up, the next one a step above the last while they come quick (ticks)
     // round 33 (Roy): a plain number's yellow darkens a step when the blow lands above what it should (o.expect: her hit before its
     // roll and crit, main.js hitEnemy), and another when well above it (a finisher on a marked foe, an execute, an open back...)
     const tone = !o.crit && o.expect > 0 ? dmgTone(amount / o.expect) : 0;
-    if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
+    if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height);
+    else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
     else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
     if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; }
-    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push)
-    if (!this.T.heavy) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
+    const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
+    if (!this.T.heavy && !o.dot) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
-    g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
+    if (!o.dot) g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
     if (this.feat) { if ((heavy || o.stun) && this.feat.ph === 'wind' && !this.T.noStagger) this.endFeat(); } // a move under way only breaks while it is still winding up, to a heavy blow
     if (this.mabS && (heavy || o.stun) && this.mabS.ph === 'wind' && !this.T.noStagger && !(this.leader && Math.random() < .5)) g.mdb?.abilityEnd(this, true); // round 33: a move under way breaks only in its wind-up
-    if (!this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them)
+    if (!o.dot && !this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them)
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }

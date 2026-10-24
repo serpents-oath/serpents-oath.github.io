@@ -14,6 +14,7 @@ import * as CAT from './catalog.js';
 import { SKILLS } from './weapons.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
+import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
@@ -52,7 +53,7 @@ const IX = {
   pvDrag: L('גררי כדי לסובב', 'Drag to turn'), pvLeft: L('סיבוב שמאלה', 'Turn left'), pvRight: L('סיבוב ימינה', 'Turn right'), pvFront: L('מלפנים', 'Front'), pvAuto: L('סיבוב', 'Spin'),
   skills: L('כישורים', 'Skills'), skKeyTip: L('המקש שפותח וסוגר את החלון', 'The key that opens and closes this window'),
   inHand: L('ביד', 'In hand'), ultimate: L('כוח עליון', 'Ultimate'),
-  state: { learned: L('נלמד', 'Learnt'), ready: L('אפשר ללמוד: חפשי את המורה', 'Ready to learn: find its teacher'), path: L('קודם הכישור שלפניו', 'Learn the skill before it first'), level: L('נעול ברמה', 'Locked by level') },
+  state: { learned: L('נלמד', 'Learnt'), ready: L('אפשר ללמוד: חפשי את המורה', 'Ready to learn: find its teacher'), path: L('קודם הכישור שלפניו', 'Learn the skill before it first'), level: L('נעול ברמה', 'Locked by level'), soon: L('בקרוב', 'Coming soon') },
   needLv: L('נעול: נפתח ברמה {n}', 'Locked: opens at level {n}'), needPath: L('קודם צריך ללמוד: {x}', 'First learn: {x}'),
   path: L('דרך', 'Path'), firstNode: L('ראשון בענף', 'First of its branch'), learnAt: L('איפה לומדים', 'Where to learn it'),
   dmgMulti: L('{n} מכות × {p} = {tot} (מבסיס הנשק), אחת כל {i} שנ׳', '{n} hits × {p} = {tot} (of the weapon\'s base), one every {i}s'),
@@ -2997,7 +2998,7 @@ export function createUI(root) {
   // =====================================================================================
   let sk = null;
   ui.skillsOpen = false;
-  const SKB = { branch: BRANCHES[0].id, sel: null }; // the branch and the skill last looked at (this session)
+  const SKB = { branch: BRANCHES[0].id, sel: null, seg: null }; // the branch and the skill last looked at (this session)
   const skOk = () => uiG && uiG.state === 'play' && !uiG.cutscene && !document.getElementById('pause');
   // opts: { data() -> {level, skills, slots, keys, bar, bindKeys, cds}, onAssignSkill, onBindSkill, onKeys, onCast(id) -> bool }
   ui.openSkills = (opts = {}) => {
@@ -3074,30 +3075,37 @@ export function createUI(root) {
       return `<div class="ls${s ? '' : ' empty'}${i === 3 ? ' ultp' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}" ${s ? `data-id="${esc(s.id)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? skIcon(s, cat) : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`; }).join('')}</div>
       ${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}`;
     const ak = $('.allkeys', sk.el); if (ak) ak.onclick = () => sk.opts.onKeys?.();
-    $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = nodeOf(id); if (n) SKB.branch = n.branch; SKB.sel = id; sfx('ui'); skRender(); }));
+    $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = nodeOf(id); if (n) { SKB.branch = n.branch; if (n.seg) SKB.seg = n.seg; } SKB.sel = id; sfx('ui'); skRender(); }));
     // the branch tabs, each with how many of its skills she knows
     $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
       return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
     $$('.sktab', sk.el).forEach((b) => b.addEventListener('click', () => { if (SKB.branch !== b.dataset.b) { SKB.branch = b.dataset.b; SKB.sel = null; sfx('ui'); skRender(); } }));
     // the tree: rows top to bottom (the way she grows), the ultimates on the last row; lines from each skill to what it opens
-    const B = BNAME[SKB.branch], nodes = branchNodes(B.id).filter((n) => byId(n.id));
+    const B = BNAME[SKB.branch], isPath = B.id === 'path';
+    // v31: the Path of Ascent shows one of its twelve segments at a time (three rows: six skills in a snake, the side skill, the
+    // segment's ultimate); the chips on top pick the segment, the one she is in by default
+    if (isPath && !SKB.seg) SKB.seg = SKB.sel && catEntry(SKB.sel) ? catEntry(SKB.sel).seg : pathSeg(d.level);
+    const nodes = isPath ? branchNodes(B.id).filter((n) => n.seg === SKB.seg && byId(n.id)).map((n) => ({ ...n, row: n.row - 3 * (SKB.seg - 1) })) : branchNodes(B.id).filter((n) => byId(n.id));
     const lastRow = Math.max(0, ...nodes.filter((n) => !n.ult).map((n) => n.row)), rowOf = (n) => (n.ult ? lastRow + 1 : n.row);
-    const cols = Math.max(1, ...nodes.map((n) => n.col + 1)), rows = lastRow + 2, CW = 116, RH = 108, PX = 14, PY = 50;
+    const cols = Math.max(1, ...nodes.map((n) => n.col + 1)), rows = lastRow + 2, CW = 116, RH = 108, PX = 14, PY = isPath ? 104 : 50;
     const pos = (n) => [PX + n.col * CW + CW / 2, PY + rowOf(n) * RH + 40];
     if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => n.start) || nodes[0])?.id || null;
     const W = PX * 2 + cols * CW, Ht = PY + rows * RH + 6;
     const lines = nodes.flatMap((n) => n.req.map((r) => { const m = nodes.find((x) => x.id === r); if (!m) return ''; const [x1, y1] = pos(m), [x2, y2] = pos(n), on = byId(r)?.learned && byId(n.id)?.learned, my = (y1 + y2) / 2;
+      if (y1 === y2) { const s1 = Math.sign(x2 - x1); return `<path class="${on ? 'on' : ''}" d="M${x1 + s1 * 47} ${y1 + 4} L${x2 - s1 * 47} ${y2 + 4}"/>`; } // (a snake's step along a row)
       return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + 56} C${x1} ${my + 12}, ${x2} ${my + 12}, ${x2} ${y2 - 38}"/>`; })).join('');
     const nodeHtml = (n) => {
       const s = byId(n.id), state = nodeState(n.id, { level: d.level, skills: d.skills.filter((x) => x.learned).map((x) => x.id) }), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
-      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
-        <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
+      const ce = catEntry(n.id);
+      return `<button type="button" class="snode st-${state}${n.ult ? ' ult' : ''}${ce?.ult ? ' ut-' + ce.ult : ''}${ce?.slot === 'side' ? ' side' : ''}${n.start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${tx(IX.state[state])}">
+        <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' || state === 'soon' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
         ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${tx(IX.lv)} ${esc(skillLevel(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
     $('.tgrid', sk.el).style.cssText = `width:${W}px;height:${Ht}px;--bc:${B.color}`;
-    $('.tgrid', sk.el).innerHTML = `<p class="tblurb">${tx(B.blurb)}</p>
+    $('.tgrid', sk.el).innerHTML = `${isPath ? segStrip(SKB.seg, d.skills.filter((x) => x.learned).map((x) => x.id), tx, esc) : ''}<p class="tblurb">${tx(B.blurb)}</p>
       <div class="ultband" style="top:${PY + (lastRow + 1) * RH + 2}px"><span>${tx(IX.ultimate)}</span></div>
       <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
+    $$('.pseg', sk.el).forEach((b) => b.addEventListener('click', () => { const n = +b.dataset.seg; if (n !== SKB.seg) { SKB.seg = n; SKB.sel = null; sfx('ui'); skRender(); } }));
     skDetail(); skCooldowns();
   }
   function skMarkSel() { $$('.snode', sk.el).forEach((b) => b.classList.toggle('sel', b.dataset.id === SKB.sel)); }
@@ -3111,9 +3119,10 @@ export function createUI(root) {
     const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], bindMode = !!d.bindKeys && !input.touch, locked = !s.learned;
     if (!d.slots) d.slots = [];
     const reqs = (n?.req || []).map((r) => { const m = d.skills.find((x) => x.id === r); return m ? `<span class="rq${m.learned ? ' ok' : ''}">${ico(m.learned ? 'check' : 'lock', 1)}${tx(m.name)}</span>` : ''; }).join('');
-    const stTxt = state === 'learned' ? t(IX.state.learned) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
-    const ULT = s.ult ? `<span class="ulttag">ULTIMATE${s.rank ? ' ' + 'I'.repeat(Math.min(3, s.rank)) : ''}</span>` : '';
-    const prof = P && P.kind !== 'utility' && P.totalDamage ? (P.kind === 'multi' || P.kind === 'ticks' || P.kind === 'waves'
+    const stTxt = state === 'learned' ? t(IX.state.learned) : state === 'soon' ? t(PX_TXT.soon) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
+    const ULT = s.ult ? `<span class="ulttag${s.ultTier ? ' ut-' + s.ultTier : ''}">ULTIMATE${s.ultTier ? ' ' + ['I', 'II', 'III', 'IV', 'V'][s.ultTier - 1] : s.rank ? ' ' + 'I'.repeat(Math.min(3, s.rank)) : ''}</span>` : '';
+    const isCat = isCatId(s.id);
+    const prof = !isCat && P && P.kind !== 'utility' && P.totalDamage ? (P.kind === 'multi' || P.kind === 'ticks' || P.kind === 'waves'
       ? fmt(t(IX.dmgMulti), { n: P.hitCount, p: P.damagePerHit.toFixed(2), tot: (+P.totalDamage).toFixed(2), i: P.tickInterval ? P.tickInterval.toFixed(2) : '—' })
       : fmt(t(IX.dmgOne), { p: (+P.damagePerHit).toFixed(2) })) : '';
     const aff = s.affinity || SKILLS[s.id]?.affinity;
@@ -3130,7 +3139,8 @@ export function createUI(root) {
       <p class="sstate st-${state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
       ${reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
       ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
-      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
+      ${isCat ? catDetail(s.id, uiG?.hero, t, fmt, esc, !!s.soon) : ''}
+      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
       ${prof ? `<p class="dmgp">${ico('sword', 1)}<span>${esc(prof)}</span></p>` : ''}
       ${(() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
       <p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>

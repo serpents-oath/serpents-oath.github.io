@@ -20,6 +20,7 @@ import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
 import * as T from './terrain.js';
 import { gradeOf } from './skillbook.js';
+import { CATALOG, TEMPLE_PRICE } from './skillcat.js'; // v31: the Path of Ascent, taught by every temple priest
 import { horseOffer, horsePrice } from './vehicles.js';
 import { BASES, BASE_IDS, makeId, resolve as resolveItem, isWeaponType } from './catalog.js'; // round 33: the shops sell the new catalog
 
@@ -46,9 +47,9 @@ const SLOT_ORDER = { head: 0, neck: 1, body: 2, feet: 3, shield: 4, back: 5 };
 const gearPrice = (x) => drachmaPrice(itemLevel(x), { gear: true, grade: gradeIndex(x.rarity) });
 const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
 // a temple teaches only what nobody hands out: no story gift (a god, a priestess, Hades), no quest reward, no ultimate
-const teachable = (s) => (s.shopUlt || (!s.ult && !ULTS.includes(s.id))) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id); // (round 31: Hera's Blessing, an ultimate the temples teach)
+const teachable = (s) => !s.catalog && (s.shopUlt || (!s.ult && !ULTS.includes(s.id))) && !s.gift && !QUESTS.some((q) => q.reward?.skill === s.id); // (round 31: Hera's Blessing, an ultimate the temples teach)
 // a skill costs thirty times what it used to, so it grows with the grade it unlocks at (2,500 to 20,000 drachmas)
-const skillCost = (s) => Math.round(30 * (40 + (s.unlock || 1) * 22) / 50) * 50;
+const skillCost = (s) => TEMPLE_PRICE(s.unlock); // (v31: one rule, shared with the Path of Ascent, skillcat.js)
 // what a temple could teach: the region's grade and the next; the far, dangerous towns (level 15+) reach one grade further
 const templePool = (lv, place) => { const gr = gradeOf(lv), far = lv >= 15;
   return Object.values(SKILLS).filter((s) => teachable(s) && s.grade >= gr && s.grade <= gr + (far ? 2 : 1) && (s.unlock || 1) <= lv + (far ? 12 : 6))
@@ -202,6 +203,23 @@ const dragonOffer = (H, x, kind) => { const min = Math.max(DRAGON_LV, x.minLevel
 const INTRO_HORSE = L('הסחורה עולה שרידים עתיקים. את הסוס אמכור בדרכמות.', "My wares cost relics. The horse I'll sell for drachmas.");
 
 
+// v31: the Path of Ascent's offers at a temple: the skills she can learn now (level and prerequisites), then up to three the
+// path leads to next that her level does not reach yet (shown, not sold); a missing prerequisite is said in the note
+const NEED_FIRST = (n) => L(`קודם: ${n.he}`, `First: ${n.en}`);
+function pathOffers(H) {
+  const has = (id) => H.skills.includes(id), out = [];
+  const open = CATALOG.filter((e) => e.ready && SKILLS[e.id] && !has(e.id) && e.node.req.every(has));
+  for (const e of open.filter((x) => x.lvl <= H.level)) out.push(pathOffer(H, e));
+  for (const e of open.filter((x) => x.lvl > H.level).sort((a, b) => a.lvl - b.lvl).slice(0, 3)) out.push(pathOffer(H, e));
+  return out;
+}
+function pathOffer(H, e) {
+  const s = SKILLS[e.id], miss = e.node.req.filter((r) => !H.skills.includes(r));
+  return { key: 's:' + e.id, id: e.id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(e.id), rarity: e.slot === 'ult' ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
+    price: [coin(e.price)], owned: H.skills.includes(e.id), min: e.lvl, needs: e.node.req, path: true,
+    note: e.lvl > H.level ? lvLine(e.lvl) : miss.length ? NEED_FIRST(SKILLS[miss[0]]?.name || { he: miss[0], en: miss[0] }) : null };
+}
+
 export class Shops {
   constructor(g) { this.g = g; }
   townLevel(npc) { const S = npc.S; return Math.max(1, Math.round(regionLevel(S.cx, S.cz))); }
@@ -219,6 +237,9 @@ export class Shops {
           price: [coin(cost)], owned: own, min: s.unlock || 1, note: (s.unlock || 1) > H.level ? lvLine(s.unlock) : null });
       }
       out.sort((a, b) => a.min - b.min);
+      // v31: the Path of Ascent: every temple teaches its next steps (a ready skill whose prerequisites she has; the side skill
+      // too), and shows the next ones her level does not reach yet; never a skill whose behaviour is still a placeholder
+      out.push(...pathOffers(H));
       out.push({ key: 'i:potion_hp', id: 'potion_hp', kind: 'item', name: ITEMS.potion_hp.name, desc: ITEMS.potion_hp.desc, icon: iconFor('potion_hp'), rarity: 'common', price: [coin((12 + lv * 2) * 2)] });
       out.push({ key: 'i:potion_mp', id: 'potion_mp', kind: 'item', name: ITEMS.potion_mp.name, desc: ITEMS.potion_mp.desc, icon: iconFor('potion_mp'), rarity: 'common', price: [coin((15 + lv * 2) * 2)] });
     } else if (role === 'weaponsmith') {
@@ -273,7 +294,7 @@ export class Shops {
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }
-    for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level);
+    for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level) && !(o.needs || []).some((r) => !H.skills.includes(r));
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
     if (T) {

@@ -84,7 +84,7 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
       let lastOk = true;
       for (const s of multi) {
         // one tough foe, pinned where the skill lands, after every earlier effect has run out (nothing left over hits it)
-        let pre = 0; for (; pre < 600 && g.updaters.length > base; pre++) await sleep(100);
+        let pre = 0; for (; pre < 600 && (g.updaters.length > base || g.skillCore?.live().length); pre++) await sleep(100); // (v31: the Path of Ascent's casts run in g.skillCore, not g.updaters)
         const clean = lastOk && pre < 600; // the earlier skill ran out in full (on a starved machine the caps below can cut it short)
         for (const e of g.enemies) { e.hp = 0; e.dead = true; }
         g.enemies = g.enemies.filter((e) => !e.dead);

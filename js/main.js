@@ -23,6 +23,8 @@ import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate } from './update.js';
 import { castSkill, SkillFx } from './skills.js';
+import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
+import { renderTray } from './skillui.js';
 import { setStatus, itemInfo } from './catalog.js';
 import { skillIconFor, weaponCat } from './skilltree.js';
 import { Projectiles } from './projectiles.js';
@@ -1798,7 +1800,9 @@ function invData() {
 // round 33 (spec §20-22): the skills window (K), its own window now. Binding is the satchel's old binding, unchanged.
 function skillData() {
   const H = g.hero, d = invData();
-  return { level: H.level, skills: d.skills, slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds };
+  // v31: the Path of Ascent's skills that are not taught yet (their behaviour is still a placeholder) are shown in the tree, locked
+  const soon = CATALOG.filter((e) => !SKILLS[e.id]).map((e) => ({ ...catSkill(e), icon: iconFor(e.id), learned: false, unlocked: false, soon: true, note: null, slot: -1 }));
+  return { level: H.level, skills: [...d.skills, ...soon], slots: d.slots, keys: d.keys, bar: d.bar, bindKeys: d.bindKeys, cds: H.cds };
 }
 function openSkillsWin() {
   const H = g.hero; if (!H || g.state !== 'play' || g.cutscene) return;
@@ -2141,7 +2145,7 @@ async function startGame(sv) {
     try { return R.renderer.compileAsync(obj, R.camera, g.scene).catch(() => {}); } catch { return null; }
   };
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
-  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.proj = new Projectiles(g); g.weather = new Weather(g);
+  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => renderTray(list, iconFor); g.proj = new Projectiles(g); g.weather = new Weather(g);
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   g.hero = new Hero(sv.hero || {});

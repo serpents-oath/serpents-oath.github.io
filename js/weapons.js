@@ -16,6 +16,7 @@ import { createRenderer, addOutline, outlineMat, toonRamp } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
+import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
 
 const PI = Math.PI, HP = PI / 2;
 // Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
@@ -960,6 +961,11 @@ for (const s of Object.values(SKILLS)) {
 }
 // skills the story hands over as gifts (a god, a priestess, Hades): never sold in any shop
 for (const id of STORY_GIFTS) if (SKILLS[id]) SKILLS[id].gift = true;
+// v31 (Roy's skill rework): the Path of Ascent (skillcat.js). Its ready skills join SKILLS here, after the old tier loop (they
+// carry their own numbers: skillcat.js converts the spec's units); the rest are shown in the tree, locked. ?skilldev=1 (a
+// developer's switch, never in a save) lets every catalog skill in, placeholders included, to test them.
+export const SKILL_DEV = typeof location !== 'undefined' && /[?&]skilldev=1\b/.test(location.search);
+for (const e of PATH_SKILLS) if (e.ready || SKILL_DEV) SKILLS[e.id] = catSkill(e);
 export const SKILL_ORDER = Object.keys(SKILLS);
 
 // ---------------------------------------------------------------------------------------------
@@ -3687,7 +3693,8 @@ function itemIcon(id) {
 // ---- skill icons: 24x24 hand-drawn pixel art, scaled 2x nearest-neighbour
 function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 const shade = (c, k) => { const [r, g, b] = hex(c); const f = (v) => Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))); return `rgb(${f(r)},${f(g)},${f(b)})`; };
-class Px {
+export const pxShade = (c, k) => shade(c, k); // (v31: skillicons.js)
+export class Px { // (v31: exported for the Path of Ascent icons, skillicons.js)
   constructor(n = 24) { this.n = n; this.c = document.createElement('canvas'); this.c.width = this.c.height = n; this.x = this.c.getContext('2d', { willReadFrequently: true }); }
   p(x, y, col) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= this.n || y >= this.n) return; this.x.fillStyle = col; this.x.fillRect(x, y, 1, 1); }
   rect(x, y, w, h, col) { this.x.fillStyle = col; this.x.fillRect(x, y, w, h); }
@@ -3924,7 +3931,7 @@ function pumpIcons() {
 export function iconFor(id) {
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
-  const pr = new Promise((res) => { iconQ[SKILLS[id] ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue
+  const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
   iconCache.set(id, pr);
   return pr;
 }
