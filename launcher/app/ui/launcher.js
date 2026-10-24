@@ -23,10 +23,17 @@
   const fmtWhen = (iso) => { try { return new Intl.DateTimeFormat(L === 'he' ? 'he-IL' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return ''; } };
 
   // ---------- language (v31b, Roy: chosen here only; the game reads the same choice when it starts) ----------
-  // Stored as 'so-launcher-lang' in the file:// localStorage the game shares (and handed to the game window by main.js).
-  // None stored yet: the first launch asks once, offering the game's old saved language, else the system's.
-  const LKEY = 'so-launcher-lang';
-  function storedLang() { try { const v = localStorage.getItem(LKEY); return v === 'he' || v === 'en' ? v : null; } catch { return null; } }
+  // Kept in the file:// localStorage the game shares (and handed to the game window by main.js): written to the
+  // player-wide 'serpents-oath-lang' (what the game reads first, js/i18n.js), to this launcher's own 'so-launcher-lang',
+  // and to the legacy 'lang' field of an existing 'serpents-oath-save'. None stored yet: the first launch asks once,
+  // offering the game's old saved language, else the system's.
+  const LKEY = 'so-launcher-lang', GKEY = 'serpents-oath-lang', SKEY = 'serpents-oath-save';
+  const okL = (v) => (v === 'he' || v === 'en' ? v : null);
+  function storedLang() { try { return okL(localStorage.getItem(GKEY)) || okL(localStorage.getItem(LKEY)); } catch { return null; } }
+  function storeLang(l) {
+    try { localStorage.setItem(GKEY, l); localStorage.setItem(LKEY, l); } catch { return; }
+    try { const s = JSON.parse(localStorage.getItem(SKEY) || 'null'); if (s && typeof s === 'object' && s.lang !== l) { s.lang = l; localStorage.setItem(SKEY, JSON.stringify(s)); } } catch { /* a save it cannot read stays as it is */ }
+  }
   function pickLang() {
     const v = storedLang(); if (v) return v;
     try { const s = JSON.parse(localStorage.getItem('serpents-oath-save') || 'null'); if (s && (s.lang === 'he' || s.lang === 'en')) return s.lang; } catch {}
@@ -295,7 +302,7 @@
   $('#ip-cancel').onclick = () => api.action('install-cancel');
   $('#ipanel').addEventListener('submit', (e) => { e.preventDefault(); if (!$('#ip-go').disabled) api.action('install-confirm'); });
   // the globe in the title bar: a small menu, Hebrew / English
-  const chooseLang = (l) => { try { localStorage.setItem(LKEY, l); } catch {} if (l !== L) setLang(l); };
+  const chooseLang = (l) => { storeLang(l); if (l !== L) setLang(l); };
   const lmenu = $('#lang-menu'), lbtn = $('#lang');
   const menuOpen = (on, focus) => {
     lmenu.hidden = !on; lbtn.setAttribute('aria-expanded', String(on));
