@@ -5,8 +5,10 @@
 // A pack entry: { run(c) (fills the cast's timeline; usually runStd(c, hooks)), icon(d, colour) (the 24 px figure on a Px),
 //   sfx: { name: audio.js def } (registered with addSfx at load) }. An id with no entry here plays the PLACEHOLDER look.
 import * as THREE from '../three.module.min.js';
-import { runStd } from '../skillstd.js';
-import { voxel, setOpacity, runeSprite, shadeHex } from '../skillkit.js';
+import { runStd, resolveHit } from '../skillstd.js';
+import { blockedAt } from '../skillcore.js';
+import { voxel, setOpacity, runeSprite, shadeHex, pixTex } from '../skillkit.js';
+import { PX_TXT } from '../skillui.js';
 import { audio } from '../audio.js';
 
 const PI = Math.PI;
@@ -95,6 +97,208 @@ function billboard(c, rows, pal, pos, o, life, upd) {
 }
 
 // ------------------------------------------------------------------------------------------------ the pack
+
+// ------------------------------------------------------------------------------------------------ SK1 helpers
+// (stage B, agent SK1: shared by the seg01-03 packs, which import them from here. Local stand-ins for primitives the kit does
+// not have yet; listed "for the merge" in the SK1 report: custom ground decals, flat voxel silhouettes, a guard on her damage,
+// the armour-break debuff, tooltip labels for new phases.)
+export const SK = {};
+const PLANE = new THREE.PlaneGeometry(1, 1); PLANE.userData.cached = true;
+const BOX = new THREE.BoxGeometry(1, 1, 1); BOX.userData.cached = true;
+SK.PLANE = PLANE; SK.BOX = BOX; SK.play = play; SK.at = at; SK.fwd = fwd; SK.billboard = (...a) => billboard(...a);
+// a seeded random
+SK.rng = (seed) => { let s = (seed * 9301 + 49297) % 233280 || 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
+// a pixel painter on a canvas context (texture builders)
+SK.painter = (x) => {
+  const p = (X, Y, c) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.round(Y), 1, 1); };
+  const d = {
+    x, p,
+    rect: (X, Y, w, h, c) => { x.fillStyle = c; x.fillRect(Math.round(X), Math.round(Y), w, h); },
+    disk(cx, cy, r, c) { for (let Y = Math.floor(cy - r); Y <= Math.ceil(cy + r); Y++) for (let X = Math.floor(cx - r); X <= Math.ceil(cx + r); X++) if ((X - cx) ** 2 + (Y - cy) ** 2 <= r * r) p(X, Y, c); },
+    ell(cx, cy, rx, ry, c, rot = 0) { const R = Math.max(rx, ry), co = Math.cos(rot), si = Math.sin(rot); for (let Y = Math.floor(cy - R); Y <= Math.ceil(cy + R); Y++) for (let X = Math.floor(cx - R); X <= Math.ceil(cx + R); X++) { const u = (X - cx) * co + (Y - cy) * si, v = -(X - cx) * si + (Y - cy) * co; if ((u / rx) ** 2 + (v / ry) ** 2 <= 1) p(X, Y, c); } },
+    line(x0, y0, x1, y1, c, w = 1) { const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 1; for (let i = 0; i <= n; i++) { const X = x0 + (x1 - x0) * i / n, Y = y0 + (y1 - y0) * i / n; if (w > 1) d.disk(X, Y, w / 2, c); else p(X, Y, c); } },
+    ring(cx, cy, r, c, w = 1, a0 = 0, a1 = PI * 2) { const n = Math.ceil(r * 7 * Math.abs(a1 - a0)) + 4; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; for (let k = 0; k < w; k++) p(cx + Math.cos(a) * (r - k), cy + Math.sin(a) * (r - k), c); } },
+    poly(pts, c) { x.fillStyle = c; x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) x.lineTo(q[0], q[1]); x.closePath(); x.fill(); },
+    // a wandering crack from (X, Y) at angle a for len px; ink dk, core hi for the first share `hot`; returns its points
+    crack(X, Y, a, len, dk, hi, rnd, hot = .6, wob = .45) { const pts = []; for (let k = 0; k < len; k++) { a += (rnd() - .5) * wob; X += Math.cos(a); Y += Math.sin(a); p(X, Y, dk); p(X + 1, Y, dk); if (hi && k < len * hot) p(X, Y, hi); pts.push([X, Y, a]); } return pts; },
+  };
+  return d;
+};
+// a cached NearestFilter pixel texture drawn with the painter (key: unique per look)
+SK.tex = (key, w, draw, h = w) => pixTex('sk1:' + key, w, h, (x) => draw(SK.painter(x), w, h));
+// Greek letters on a 5x5 grid, for runes painted into textures
+SK.GLYPH = {
+  PS: ['#.#.#', '#.#.#', '.###.', '..#..', '..#..'], OM: ['.###.', '#...#', '#...#', '.#.#.', '##.##'], DE: ['..#..', '.#.#.', '.#.#.', '#...#', '#####'],
+  SI: ['#####', '.#...', '..#..', '.#...', '#####'], PH: ['..#..', '.###.', '#.#.#', '.###.', '..#..'], XI: ['#####', '.....', '.###.', '.....', '#####'],
+  LA: ['..#..', '.#.#.', '.#.#.', '#...#', '#...#'], TH: ['.###.', '#...#', '#####', '#...#', '.###.'],
+};
+SK.GKEYS = Object.keys(SK.GLYPH);
+SK.glyph = (d, k, X, Y, c, ink) => { const G = SK.GLYPH[k] || SK.GLYPH.OM; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (G[y][x] === '#') { if (ink) { d.p(X + x + 1, Y + y + 1, ink); } } for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (G[y][x] === '#') d.p(X + x, Y + y, c); };
+// the texture's "up" points along facing f when laid with this rotation (decal / flat voxel convention)
+SK.rotFor = (f) => f + PI;
+// a decal laid flat on the ground: o { r (half size, m) | w, h; rot; life; lift; opacity; add (additive); order; grow (s, from s0);
+//   fin (fade-in s); fade (share of life at the end); spin (rad/s); upd(e, k, mesh, dt) }
+SK.decal = (c, t, pos, o = {}) => {
+  const m = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false, opacity: 0, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -2 - (o.po || 0), side: THREE.DoubleSide }));
+  m.material.userData.own = true; m.rotation.x = -PI / 2; m.rotation.z = o.rot ?? 0; m.renderOrder = o.order ?? 4;
+  const W = o.w ?? (o.r ?? 1) * 2, H = o.h ?? W, op = o.opacity ?? 1, grow = o.grow ?? 0, s0 = o.s0 ?? .35, fin = o.fin ?? 0, fade = o.fade ?? .3;
+  const gy = o.y ?? c.kit.raw.ground(pos.x, pos.z, pos.y); m.position.set(pos.x, gy + (o.lift ?? .05), pos.z); m.scale.set(W * (grow ? s0 : 1), H * (grow ? s0 : 1), 1);
+  const e = c.kit.add(m, o.life ?? 1, (e, k, dt) => {
+    const q = grow ? 1 - (1 - Math.min(1, e.t / grow)) ** 3 : 1, s = s0 + (1 - s0) * q;
+    if (grow) m.scale.set(W * s, H * s, 1);
+    if (o.spin) m.rotation.z += o.spin * dt;
+    m.material.opacity = op * (fin ? Math.min(1, e.t / fin) : 1) * (k > 1 - fade ? (1 - k) / fade : 1);
+    return o.upd?.(e, k, m, dt);
+  });
+  e.mesh = m; return e;
+};
+// a ring texture that can shrink (a wave closing in) or grow: o { r0, r1, life, color, w (band share), ease }
+SK.ringTex = (color, band = .12, key = '') => SK.tex('ring' + color + band + key, 96, (d) => {
+  for (let y = 0; y < 96; y++) for (let x = 0; x < 96; x++) { const r = Math.hypot(x - 47.5, y - 47.5) / 48; if (r > .99 || r < 1 - band) continue; const q = (r - (1 - band)) / band; d.p(x, y, q > .8 ? shadeHex(color, .55) : q > .55 ? '#ffffff' : q > .3 ? shadeHex(color, 1.2) : shadeHex(color, .85)); }
+});
+SK.ringMove = (c, pos, o = {}) => SK.decal(c, SK.ringTex(o.color || '#ffffff', o.band ?? .12), pos, { r: o.r0 ?? 1, life: o.life ?? .5, opacity: o.opacity ?? 1, add: o.add, order: 6, fade: o.fade ?? .3, lift: .08,
+  upd: (e, k, m) => { const q = o.ease === 'in' ? k * k : 1 - (1 - k) ** 2, r = (o.r0 ?? 1) + ((o.r1 ?? 3) - (o.r0 ?? 1)) * q; m.scale.set(r * 2, r * 2, 1); } });
+// a voxel model laid flat on the ground (its mask read as seen from above; the mask's top row points along `f`)
+SK.flat = (c, rows, pal, pos, f, o = {}, life = 1, upd) => {
+  const inner = voxel(rows, pal, o), grp = new THREE.Group(); inner.rotation.x = -PI / 2; grp.add(inner); grp.rotation.y = SK.rotFor(f);
+  grp.position.set(pos.x, pos.y, pos.z); grp.userData.inner = inner;
+  const e = c.kit.add(grp, life, upd); e.inner = inner; return e;
+};
+// a box mesh of its own colour (debris-like pieces a pack moves itself)
+SK.box = (color, sx, sy, sz, glow) => { const m = new THREE.Mesh(BOX, glow ? new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }) : new THREE.MeshBasicMaterial({ color, transparent: true, fog: false })); m.material.userData.own = true; m.scale.set(sx, sy ?? sx, sz ?? sx); return m; };
+// a guard on the blows that reach her: fn(amount, from, o) -> undefined (no change) | number (new amount) | 'blocked'.
+// The first call wraps her Player.damage once (an own property calling the class method); a guard lives while its cast does.
+SK.guard = (c, fn) => {
+  const p = c.g.player; if (!p) return null;
+  if (!p._skGuards) {
+    const list = p._skGuards = [], orig = p.damage;
+    p.damage = function (amount, from, o = {}) {
+      for (const G of list.slice()) {
+        if (G.cast.done || G.off) { list.splice(list.indexOf(G), 1); continue; }
+        let r; try { r = G.fn(amount, from, o); } catch (err) { console.warn('skill guard', err); }
+        if (r === 'blocked') return 'blocked';
+        if (typeof r === 'number') amount = r;
+      }
+      return orig.call(this, amount, from, o);
+    };
+  }
+  const G = { cast: c, fn }; p._skGuards.push(G); return G;
+};
+// armour break: the foe takes `amt` more of every blow for `dur` s (refreshes, never stacks; its own damage() wrapped once)
+SK.vuln = (g, e, amt, dur) => {
+  if (!e || e.dead) return;
+  if (!e._skVulnWrap) { const d0 = e.damage; e._skVulnWrap = true; e.damage = function (a, from, o) { const v = this._skVuln; if (v && v.until > g.time) a *= 1 + v.amt; return d0.call(this, a, from, o); }; }
+  const v = e._skVuln; e._skVuln = { amt: Math.max(amt, v && v.until > g.time ? v.amt : 0), until: g.time + dur };
+};
+// her heal, shown like a potion's (a green number)
+SK.heal = (g, amt) => { const H = g.hero, p = g.player; if (!H || !p || p.dead || !(amt > 0)) return 0; const was = H.hp; p.hp = H.hp + amt; const got = H.hp - was; if (got >= 1) g.floatAt?.(p.pos, Math.round(got), 'heal', 2.2); return got; };
+// tooltip labels for the phases and statuses these packs introduced (skillui.js PX_TXT reads them; for the merge: move them there)
+try {
+  const Lx = (he, en) => ({ he, en });
+  Object.assign(PX_TXT.phase, Object.fromEntries(Object.entries({
+    dive: Lx('צלילה', 'Dive'), burn: Lx('פעימת אש', 'Fire pulse'), wall: Lx('חומת מים', 'Water wall'), wave: Lx('הגל', 'The wave'), undertow: Lx('זרם חוזר', 'Undertow'),
+    echo: Lx('ההד', 'The echo'), pulse: Lx('גל כפור', 'Frost pulse'),
+  }).filter(([k]) => !PX_TXT.phase[k])));
+  if (!PX_TXT.dot.thorn) PX_TXT.dot.thorn = Lx('קוצים', 'Thorns');
+  if (!PX_TXT.cc.vuln) PX_TXT.cc.vuln = Lx('שבירת שריון', 'Armour break');
+} catch { /* the tooltip keeps its defaults */ }
+
+// ------------------------------------------------------------------------------------------------ seg01 ground art (SK1)
+// Flare Cascade: a flame flower of five petals (stepped ramp, ink rim), and the petal-shaped scorch it leaves
+const petals = (d, n, r0, r1, wMax, cols, ink) => {
+  for (let i = 0; i < n; i++) {
+    const a = i / n * PI * 2 - PI / 2;
+    for (let r = r0; r <= r1; r += .5) {
+      const q = (r - r0) / (r1 - r0), w = Math.sin(PI * Math.min(1, q * 1.15)) * wMax * (1 - q * .35);
+      for (let s = -w; s <= w; s += .5) {
+        const X = 32 + Math.cos(a) * r - Math.sin(a) * s, Y = 32 + Math.sin(a) * r + Math.cos(a) * s, edge = Math.abs(s) > w - 1.2 || q > .93;
+        d.p(X, Y, edge && ink ? ink : cols[Math.min(cols.length - 1, Math.floor(q * cols.length))]);
+      }
+    }
+  }
+};
+const FLOWER = () => SK.tex('flower073', 64, (d) => { petals(d, 5, 4, 30, 8, ['#fff2b0', '#ffd060', '#ff9a3a', '#ff6a1a', '#c8301a'], '#5a1206'); d.disk(32, 32, 6, '#ffe9a0'); d.disk(32, 32, 3, '#ffffff'); });
+const PETALSCORCH = () => SK.tex('scorch073', 64, (d) => {
+  const rnd = SK.rng(73);
+  petals(d, 5, 3, 29, 7, ['#140a06', '#1e120a', '#2a1a10', '#3a2416'], null);
+  for (let i = 0; i < 26; i++) { const a = rnd() * PI * 2, r = 4 + rnd() * 22; d.p(32 + Math.cos(a) * r, 32 + Math.sin(a) * r, rnd() < .5 ? '#ff6a1a' : '#ffb050'); }
+  d.disk(32, 32, 4, '#0c0604');
+});
+// Titan's First Fall: the band of gold runes on the warning's rim (each letter turned to face the centre)
+const RUNEBAND = () => SK.tex('runeband085', 128, (d) => {
+  d.ring(63.5, 63.5, 63, '#6a4218', 2); d.ring(63.5, 63.5, 61, '#ffcf5a', 1); d.ring(63.5, 63.5, 52, '#ffcf5a', 1); d.ring(63.5, 63.5, 51, '#6a4218', 1);
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * PI * 2, G = SK.GLYPH[SK.GKEYS[i % SK.GKEYS.length]], cx = 63.5 + Math.cos(a) * 56.5, cy = 63.5 + Math.sin(a) * 56.5, ux = -Math.sin(a), uy = Math.cos(a);
+    for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (G[y][x] === '#') for (const [sx, sy] of [[0, 0], [.5, 0], [0, .5], [.5, .5]]) {
+      const u = (x + sx - 2) * 1.4, v = (y + sy - 2) * 1.4; d.p(cx + u * ux - v * Math.cos(a), cy + u * uy - v * Math.sin(a), '#fff2b0');
+    }
+    const b = a + PI / N; d.p(63.5 + Math.cos(b) * 56.5, 63.5 + Math.sin(b) * 56.5, '#ffcf5a');
+  }
+});
+// the titan fist's print, as seen from above (the texture's top is her facing): four knuckle pits, the fingers' bars behind
+// them, the thumb's pit at the side, the back of the hand; cracks run out of it (one seeded set shared by the dark print and
+// its gold glow overlay, so the glow sits exactly in the fractures)
+const PITS = [[36, 42], [55, 38], [75, 38], [94, 42]];
+const printShape = (d, c, gr) => {
+  for (const [x, y] of PITS) d.ell(x, y, 10.5 + gr, 12.5 + gr, c);
+  for (const [x] of PITS) d.rect(x - 9 - gr, 46 - gr, 18 + 2 * gr, 20 + 2 * gr, c);
+  d.ell(24, 78, 8 + gr, 13 + gr, c, -.55); d.rect(30 - gr, 62 - gr, 70 + 2 * gr, 24 + 2 * gr, c); d.ell(65, 86, 34 + gr, 8 + gr, c);
+};
+let CRACKS = null;
+const printCracks = () => {
+  if (CRACKS) return CRACKS;
+  const rnd = SK.rng(85); CRACKS = [];
+  for (let i = 0; i < 15; i++) {
+    const a = i / 15 * PI * 2 + rnd() * .3, X = 64 + Math.cos(a) * 30, Y = 64 + Math.sin(a) * 30, len = 22 + rnd() * 12, pts = [];
+    let x = X, y = Y, b = a; for (let k = 0; k < len; k++) { b += (rnd() - .5) * .5; x += Math.cos(b); y += Math.sin(b); pts.push([x, y]); }
+    const fork = rnd() < .6 ? Math.floor(len * (.4 + rnd() * .3)) : -1, br = [];
+    if (fork >= 0) { let [fx, fy] = pts[fork], fb = b + (rnd() < .5 ? .8 : -.8); for (let k = 0; k < 10; k++) { fb += (rnd() - .5) * .4; fx += Math.cos(fb); fy += Math.sin(fb); br.push([fx, fy]); } }
+    CRACKS.push({ pts, br, rune: i % 2 ? Math.floor(len * .55) : -1, key: SK.GKEYS[i % SK.GKEYS.length] });
+  }
+  return CRACKS;
+};
+const PRINT = (glow) => SK.tex('print085' + (glow ? 'g' : ''), 128, (d) => {
+  const cr = printCracks(), G = '#ffcf5a', GH = '#fff2b0';
+  if (!glow) {
+    // a raised pale lip round the print, a mid-brown floor, the knuckles' pits dark with lit upper lips, pale ridges between
+    printShape(d, '#1a120c', 5); printShape(d, '#c8aa7a', 3); printShape(d, '#7a5e3e', 0);
+    for (const [x, y] of PITS) { d.ell(x, y, 9.5, 11.5, '#d8bc8a'); d.ell(x, y + 1, 8, 10, '#3a2816'); d.ell(x, y + 2, 6, 7.5, '#140c06'); }
+    for (let i = 1; i < 4; i++) d.line((PITS[i][0] + PITS[i - 1][0]) / 2, 50, (PITS[i][0] + PITS[i - 1][0]) / 2, 66, '#2a1c10', 2);
+    for (const [x] of PITS) d.rect(x - 6, 52, 12, 12, '#5a4228');
+    d.ell(24, 78, 5, 10, '#2a1c10', -.55); d.ell(65, 76, 26, 7, '#5a4228'); d.ell(65, 75, 18, 4, '#8a6c48');
+    for (const c of cr) { for (const [x, y] of c.pts) { d.p(x, y, '#1a120c'); d.p(x + 1, y, '#1a120c'); } for (const [x, y] of c.br) d.p(x, y, '#1a120c'); for (const [x, y] of c.pts.slice(0, Math.floor(c.pts.length * .7))) d.p(x, y, G); }
+  } else {
+    // the print's rim and its knuckles lit gold, the fractures' cores, a rune in every other crack
+    printShape(d, '#5a3a10', 1); printShape(d, '#000000', -1);
+    for (const [x, y] of PITS) { d.ell(x, y, 9.5, 11.5, '#ffcf5a'); d.ell(x, y + 1, 8, 10, '#000000'); d.ell(x, y + 2, 4, 5, '#6a4010'); }
+    for (let i = 1; i < 4; i++) d.line((PITS[i][0] + PITS[i - 1][0]) / 2, 52, (PITS[i][0] + PITS[i - 1][0]) / 2, 64, '#a06a18');
+    for (const c of cr) { c.pts.forEach(([x, y], k) => d.p(x, y, k < c.pts.length * .35 ? GH : k < c.pts.length * .75 ? G : '#a06a18')); for (const [x, y] of c.br.slice(0, 6)) d.p(x, y, '#a06a18'); }
+    for (const c of cr) if (c.rune >= 0) { const [x, y] = c.pts[c.rune]; SK.glyph(d, c.key, x - 2, y - 2, GH, '#6a4218'); }
+  }
+});
+// the fist's shadow (its outline from above, a soft dither at the rim)
+const FISTSHADOW = () => SK.tex('fistshadow085', 64, (d) => {
+  const S = d, sh = (gr, c) => { for (const [x, y] of PITS) S.ell(x / 2, y / 2 + 2, 5 + gr, 6 + gr, c); S.rect(14 - gr, 22 - gr, 36 + 2 * gr, 24 + 2 * gr, c); S.ell(13, 38, 4.5 + gr, 7 + gr, c, -.55); };
+  sh(1.5, '#2a2018'); sh(0, '#000000');
+  for (let y = 0; y < 64; y++) for (let x = (y & 1); x < 64; x += 2) { const i = d.x.getImageData(x, y, 1, 1).data; if (i[3] && i[0] > 20) d.x.clearRect(x, y, 1, 1); }
+});
+// the crater's rim heaved up in plates: each tips outward from its inner edge, hangs, settles back and sinks
+function rimPlates(c, C, r, n, f0) {
+  for (let i = 0; i < n; i++) {
+    const a = f0 + i / n * PI * 2 + (Math.random() - .5) * .25, yaw = new THREE.Group(), piv = new THREE.Group(), w = .9 + Math.random() * .5; yaw.add(piv);
+    const slab = SK.box(i % 3 ? '#6a5438' : '#8a7454', w, .22, .75); slab.position.set(0, .11, .375); piv.add(slab);
+    const top = SK.box('#a48a64', w * .9, .04, .6); top.position.set(0, .23, .4); piv.add(top);
+    const x = C.x + Math.sin(a) * r, z = C.z + Math.cos(a) * r; yaw.position.set(x, c.kit.raw.ground(x, z, C.y) - .05, z); yaw.rotation.y = a;
+    const peak = .7 + Math.random() * .35, d0 = Math.random() * .06;
+    c.kit.add(yaw, 2.6, (e) => {
+      const t = Math.max(0, e.t - d0), up = t < .12 ? t / .12 : t < .5 ? 1 : Math.max(.18, 1 - (t - .5) / .35 * .82);
+      piv.rotation.x = -peak * up;
+      if (t > 2.1) { const q = 1 - (t - 2.1) / .4; yaw.scale.setScalar(Math.max(.01, q)); }
+    });
+  }
+}
+
 export default {
   // ---- Titan Knuckle: a stone fist punches out of her stance; gold ring, chips, a crack, the foe reels
   skill_001: {
@@ -308,53 +512,125 @@ export default {
     },
   },
 
-  // ---- TITAN'S FIRST FALL (ultimate I): a translucent titan fist rises behind her while a warning ring closes; it slams
-  //      down: cracked-earth rings race out, slabs tumble, gold runes flash in the fractures; three ground shocks follow
+  // ---- Flare Cascade (side): three ember seeds arc out of her palm; left to right each lands as a flame flower that opens
+  //      its five petals and bursts (small, middle, large), leaving a petal-shaped scorch
+  skill_073: {
+    run(c) {
+      const p = c.p, e = c.e, h = e.hits[0], g = c.g, f = p.facing, o = c.origin;
+      c.hooks = {};
+      // the three burst centres across the narrow fan: her left first (f + a), then ahead, then her right; a wall pulls one back
+      const spots = [.32, 0, -.32].map((s, i) => {
+        const a = f + s; let d = 4.2 + i * .6;
+        for (let k = .5; k <= d; k += .4) if (blockedAt(g, o.x + Math.sin(a) * k, o.z + Math.cos(a) * k)) { d = Math.max(.8, k - .6); break; }
+        const x = o.x + Math.sin(a) * d, z = o.z + Math.cos(a) * d; return { x, y: c.kit.raw.ground(x, z, o.y), z };
+      });
+      const SIZE = [.8, 1, 1.25];
+      play('sfx_073_gather', .9);
+      c.kit.flash(at(p, f, .6, 1.2), { color: '#ffb050', r: .9, life: .3 });
+      spots.forEach((P, i) => {
+        const t0 = h.at + i * h.every;
+        // the seed: an ember arcing from her hand onto its spot
+        c.at(Math.max(0, t0 - .22), null, () => {
+          const A = at(p, p.facing, .6, 1.25);
+          c.kit.core(A, { color: '#ff8a3a', r: .07, life: .22, upd: (en, k) => { en.obj.position.set(A.x + (P.x - A.x) * k, A.y + (P.y + .3 - A.y) * k + Math.sin(PI * k) * 1.4, A.z + (P.z - A.z) * k); } });
+        });
+        // the bud opens into a flame flower on the ground (the burst's own circle, e.radius)
+        c.at(Math.max(0, t0 - .07), null, () => {
+          SK.decal(c, FLOWER(), P, { r: e.radius * .95 * SIZE[i], rot: SK.rotFor(f) + i * .6, life: .42, grow: .09, s0: .15, add: true, order: 6, fade: .5, spin: 2.2 });
+        });
+      });
+      c.pulses(h.at, 3, h.every, 'tick', (i) => {
+        const P = spots[i], foes = c.core.targets({ kind: 'circle', x: P.x, z: P.z, r: e.radius, cap: e.cap ?? 6, los: { x: o.x, z: o.z } });
+        resolveHit(c, h, i, null, false, foes);
+        const k = SIZE[i];
+        c.kit.flash({ x: P.x, y: P.y + .7 * k, z: P.z }, { color: '#ff9a3a', r: 1.6 * k, life: .22 });
+        c.kit.shock(P, { color: '#ffb050', r0: .3, r1: e.radius, life: .32 });
+        SK.decal(c, PETALSCORCH(), P, { r: e.radius * .8 * k, rot: SK.rotFor(f) + i * .6, life: 1.5, fade: .5, order: 4 });
+        // the flame tongues: a short column of stepped fire cubes
+        for (let j = 0; j < 3 + i; j++) c.at(c.t + j * .03, null, () => g.fx?.spawn?.(new THREE.Vector3(P.x + (Math.random() - .5) * .8 * k, P.y + .2, P.z + (Math.random() - .5) * .8 * k), 2, { colors: ['#ffe9a0', '#ff9a3a', '#c8401a'], speed: 1.2, gravity: -6, life: .45, size: .14 * k }));
+        c.kit.debris({ x: P.x, y: P.y + .2, z: P.z }, { n: 3 + i, colors: ['#ff8a3a', '#ffe06a', '#c8401a'], size: .09, speed: 2.4 * k, up: 4, life: .6 });
+        if (foes.length) c.g.shake?.(.06 + .03 * i);
+        play('sfx_073_burst', .7 + .25 * i);
+      });
+      c.finish(Math.max(e.dur, h.at + 2 * h.every + .8));
+    },
+    icon(d) {
+      for (const [x, y, r, k] of [[5, 15, 3.2, '#c8401a'], [12, 9, 4, '#ff6a1a'], [19, 14, 4.6, '#ff9a3a']]) {
+        for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2 - PI / 2; d.poly([[x, y], [x + Math.cos(a - .35) * r * .7, y + Math.sin(a - .35) * r * .7], [x + Math.cos(a) * r, y + Math.sin(a) * r], [x + Math.cos(a + .35) * r * .7, y + Math.sin(a + .35) * r * .7]], k); }
+        d.disk(x, y, r * .35, '#ffe9a0');
+      }
+      d.line(3, 22, 21, 22, '#5a1a08'); d.p(12, 9, '#ffffff'); d.p(19, 14, '#ffffff');
+    },
+    sfx: {
+      sfx_073_gather: { rv: .2, f(A, t) { A.tone(t, { w: 'triangle', fc: [[0, 420], [.2, 1100]], a: .02, d: .18, v: .07 }); A.crinkle(t, .2, .25, 2800, 1.4); } },
+      sfx_073_burst: { gap: .06, rv: .3, f(A, t) { A.nz(t, { buf: 'pink', type: 'lowpass', fc: [[0, 3800], [.22, 500]], a: .002, d: .24, v: .6 }); A.tone(t, { fc: [[0, 200], [.15, 80]], d: .15, v: .3 }); A.crk(t, .25, [70, 8], .22, 3000); } },
+    },
+  },
+
+  // ---- TITAN'S FIRST FALL (ultimate I): a translucent titan fist rises behind her while the warning ring closes and a band of
+  //      gold runes turns on its rim; the fist's shadow grows and darkens on the centre; it slams down and leaves its own
+  //      print: a cracked titan-handprint whose fractures glow with gold runes (they flare again with each of the three
+  //      ground shocks), stone slabs flung outward and a ring of plates heaved up round the crater's rim
   skill_085: {
     run(c) {
-      const p = c.p, R = c.e.radius, IMP = c.e.hits[0].at, f0 = p.facing;
+      const p = c.p, R = c.e.radius, IMP = c.e.hits[0].at, f0 = p.facing, rot = SK.rotFor(f0);
       const C0 = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
       p.inv = Math.max(p.inv || 0, IMP + .1);
       play('sfx_085_rise', 1.1);
       c.kit.telegraph(C0, { r: R, life: IMP, color: '#ffb040' });
+      // the rune band on the warning's rim: it turns while the fist rises and locks (flares) at the slam
+      SK.decal(c, RUNEBAND(), C0, { r: R * 1.04, life: IMP + .45, fin: .35, fade: .3, order: 5, opacity: .95, upd: (e, k, m, dt) => { if (e.t < IMP) m.rotation.z += dt * 1.1 * (1 - e.t / IMP); else m.material.opacity = Math.max(0, 1 - (e.t - IMP) / .45); } });
       c.kit.runes(C0, { n: 8, r: R * .55, color: '#ffcf5a', life: 1.2, rise: 1.5, size: .6, delay: .06, spin: .5 });
       // the titan's fist: rises behind her to its height, hangs, then falls on the centre
       // (solid, facing the camera's yaw so its depth shows from her high camera; a gold aura ring pulses round it: spectral)
+      const back = fwd(f0, -2.6), fistXZ = (t) => { const q = t < IMP - .2 ? 0 : Math.min(1, (t - (IMP - .2)) / .2); return { x: C0.x + back.x * (1 - q), z: C0.z + back.z * (1 - q) }; };
       const fist = voxel(TITAN, TITAN_PAL, { px: .25, depth: 2, outline: '#1a1008' }), aura = voxel(TITAN, { S: '#ffcf5a', M: '#ffcf5a', L: '#ffe9a0', D: '#ffcf5a', G: '#fff6c0', R: '#ffffff', T: '#ffcf5a', K: '#ffffff' }, { px: .25, depth: 2, opacity: .28, outline: false });
       aura.scale.setScalar(1.12); fist.add(aura);
       c.kit.add(fist, IMP + .75, (e, k, dt, cam) => {
-        const t = e.t, back = fwd(f0, -2.6);
-        let y, bx = back.x, bz = back.z;
+        const t = e.t, P = fistXZ(t);
+        let y;
         if (t < 1.05) { const q = Math.min(1, t / 1.05); y = -3 + 9.4 * (1 - (1 - q) ** 3); }
         else if (t < IMP - .2) y = 6.4 + Math.sin((t - 1.05) * 12) * .08;
-        else if (t < IMP) { const q = (t - (IMP - .2)) / .2; y = 6.4 - 5.2 * q * q; bx *= 1 - q; bz *= 1 - q; }
-        else { y = 1.2 - (t - IMP) * 1.4; bx = 0; bz = 0; }
-        fist.position.set(C0.x + bx, C0.y + y, C0.z + bz);
+        else if (t < IMP) { const q = (t - (IMP - .2)) / .2; y = 6.4 - 5.2 * q * q; }
+        else y = 1.2 - (t - IMP) * 1.4;
+        fist.position.set(t < IMP ? P.x : C0.x, C0.y + y, t < IMP ? P.z : C0.z);
         if (cam) fist.quaternion.copy(cam.quaternion); // (faces her camera: from above a standing fist would show only its top)
-        const op = t < .25 ? t / .25 : t > IMP + .25 ? Math.max(0, 1 - (t - IMP - .25) / .5) : 1;
-        setOpacity(fist, op); setOpacity(aura, .2 + .15 * Math.sin(t * 14)); fist.scale.setScalar(t < .25 ? .6 + t / .25 * .4 : 1);
+        const op = t < .25 ? t / .25 * .72 : t > IMP ? Math.max(0, .72 * (1 - (t - IMP) / .18)) : .72;
+        setOpacity(fist, op); setOpacity(aura, (.3 + .15 * Math.sin(t * 14)) * (t > IMP ? Math.max(0, 1 - (t - IMP) / .18) : 1)); fist.scale.setScalar(t < .25 ? .6 + t / .25 * .4 : 1);
       });
+      // its shadow on the ground: a fist's outline, growing and darkening until the slam (it slides in with the fall)
+      SK.decal(c, FISTSHADOW(), C0, { r: 1, rot, life: IMP + .04, fade: .01, order: 5, po: 1, upd: (e, k, m) => {
+        const t = e.t, q = Math.min(1, t / IMP), P = fistXZ(t), s = 1.2 + 2.6 * q * q;
+        m.position.x = P.x; m.position.z = P.z; m.scale.set(s * 2, s * 2, 1); m.material.opacity = t < .3 ? 0 : .1 + .55 * q * q;
+      } });
       c.at(IMP - .2, null, () => play('sfx_085_fall', 1.1));
+      let glow = 0;
       runStd(c, {
         tail: .6,
         impact(c, h, ctr, foes, i) {
           if (h.phase === 'impact') {
             const g = c.g;
-            g.shake?.(.75); g.hitstop?.(.12); g.flash?.(.12, '#fff0b0');
+            g.shake?.(.75); g.hitstop?.(.12); g.flash?.(.1, '#fff0b0');
             play('sfx_085_impact', 1.3); c.at(c.t + .35, null, () => play('sfx_085_tail', 1));
             c.kit.flash({ x: C0.x, y: C0.y + 1.2, z: C0.z }, { color: '#ffd24a', r: 4.2, life: .28 });
-            c.kit.groundMark(C0, { kind: 'crack', r: R * .72, color: '#ffcf5a', life: 3.6, grow: .08, fade: .4 });
-            c.kit.groundMark(C0, { kind: 'scorch', r: R * .35, color: '#e0b070', life: 3, fade: .5, lift: .05 });
+            // the titan's print: the crater of a fist, cracks running out of it; its fractures glow gold, runes in them
+            SK.decal(c, PRINT(false), C0, { r: R * .66, rot, life: 3.8, grow: .1, s0: .55, fade: .3, order: 4 });
+            glow = 1.3;
+            SK.decal(c, PRINT(true), C0, { r: R * .66, rot, life: 3.6, grow: .1, s0: .55, fade: .35, add: true, order: 5, po: 1, upd: (e, k, m, dt) => { glow = Math.max(0, glow - dt * 1.6); m.material.opacity *= Math.min(1, .3 + glow); } });
             c.kit.wall(C0, { color: '#e8c070', r0: .8, r1: R, h: 1.1, layers: 4, life: .55 });
             c.kit.shock(C0, { color: '#ffd8a0', r0: .5, r1: R * 1.05, life: .6 });
             c.at(c.t + .12, null, () => c.kit.shock(C0, { color: '#c89048', r0: .5, r1: R * .8, life: .55 }));
-            c.kit.debris(C0, { n: 9, slab: true, colors: ['#b8a27a', '#8a7454', '#e8d8a8'], size: .55, speed: 5.5, up: 8, life: 1.6, r0: 1.2, gravity: 18 });
+            // slabs flung outward, chips, and the crater's rim heaved up in plates
+            c.kit.debris(C0, { n: 12, slab: true, colors: ['#b8a27a', '#8a7454', '#e8d8a8'], size: .62, speed: 8.5, up: 6.5, life: 1.7, r0: 1.6, gravity: 18 });
             c.kit.debris(C0, { n: 10, colors: ['#9a8468', '#cdb894', '#6a5638'], size: .2, speed: 7, up: 6, life: 1.1, r0: .6 });
-            // gold runes flashing in the fractures
-            for (let j = 0; j < 2; j++) c.at(c.t + .08 + j * .14, null, () => c.kit.runes(C0, { n: 6, r: 2.2 + j * 2.1, color: '#ffe9a0', life: .55, rise: .5, size: .5, y: .15, seed: j * 5, spin: .2 }));
+            rimPlates(c, C0, R * .66 + .2, 10, f0);
+            // a few gold runes leap out of the fractures
+            c.kit.runes(C0, { n: 6, r: 2.6, color: '#ffe9a0', life: .6, rise: .9, size: .5, y: .15, seed: 2, spin: .2 });
           } else {
             play('sfx_085_shock', 1);
+            glow = Math.max(glow, .95);
             c.kit.shock(C0, { color: '#e8b060', r0: 1.5, r1: R, life: .4, opacity: .85 });
+            SK.ringMove(c, C0, { color: '#ffcf5a', r0: R * .66, r1: R, life: .35, opacity: .8 });
             c.kit.debris(C0, { n: 6, colors: ['#9a8468', '#b8a27a'], size: .16, speed: 1.6, up: 3, life: .6, r0: 2 + i * 1.6 });
             c.g.shake?.(.18);
           }

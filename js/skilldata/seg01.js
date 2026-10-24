@@ -65,7 +65,7 @@ export default [
     tags: ['aoe', 'fire'], el: 'fire', cd: 10, cost: 18,
     tgt: 'cone', range: 7, arc: .9, radius: 1.8, cap: 6, los: true, anim: 'fireball', dur: .7,
     hits: [{ at: .3, beu: .42, n: 3, every: .14 }],
-    budget: 1.26, vfx: 'vfx_073', sfx: 'sfx_073', icon: 'icon_073', ready: false,
+    budget: 1.26, vfx: 'vfx_073', sfx: 'sfx_073', icon: 'icon_073', ready: true,
   },
   {
     id: 'skill_085', slot: 'ult', ult: 1, lvl: 35, name: L('נפילתו הראשונה של הטיטאן', "Titan's First Fall"),
