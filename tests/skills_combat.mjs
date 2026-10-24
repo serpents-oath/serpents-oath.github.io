@@ -310,8 +310,9 @@ for (const [id, spots, wait] of [
   const learned = await ev(async (ids) => { const H = __g.hero, W = await import('/js/weapons.js'); for (const id of ids) { H.learn(id); W.SKILLS[id].mana = Math.min(W.SKILLS[id].mana || 0, Math.floor(H.maxMp * .9)); } return ids.filter((id) => H.skills.includes(id)).length; }, SK3);
   ok('SK3: all 24 skills are ready and learnable', learned === SK3.length, `${learned}/${SK3.length}`);
   // (the night layer, monsterdb.js nightTick, rescales a foe's hit points from its base when night falls mid-test: the SK3
-  // wolves are held to the day so their billion hit points stay)
-  await ev(() => { const T = __sk, s0 = T.spawn; T.spawn = async (s) => { const n = await s0(s); for (const e of T.foes) { e.noNight = true; e.baseMaxHp = e.maxHp = e.hp = 1e9; } return n; }; });
+  // wolves are held to the day so their billion hit points stay; and they never leap (out of reach in the air) during a 5 s field.
+  // Before each spawn she goes back to the open field the test found (dashes and leaps move her), facing north)
+  await ev((home) => { const T = __sk, g = __g, s0 = T.spawn; T.spawn = async (s) => { const p = g.player; if (home && Math.hypot(p.pos.x - home.x, p.pos.z - home.z) < 30) { p.pos.x = home.x; p.pos.z = home.z; p.pos.y = g.world.ground(home.x, home.z); p.facing = 0; } const n = await s0(s); for (const e of T.foes) { e.noNight = true; e.baseMaxHp = e.maxHp = e.hp = 1e9; e.featCd = 1e9; e.lcd = 1e9; } return n; }; }, spot);
   const ULT3 = [[0, 3], [2, 4], [-2.4, 5]];
   for (const [id, spots, wait] of [
     ['skill_038', [[0, 2.2]], 1.3], ['skill_039', [[0, 3]], 1], ['skill_040', [[0, 3], [.6, 3.6]], 4.6], ['skill_041', [[0, 6]], 6.6], ['skill_042', [[0, 2]], 1.6],
