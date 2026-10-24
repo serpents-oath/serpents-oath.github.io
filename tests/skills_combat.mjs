@@ -80,10 +80,23 @@ const ev = (fn, arg) => page.evaluate(fn, arg);
 }
 
 // ---------------------------------------------------------------- 2. per-foe totals equal the budget (blows + ticks)
-const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.27, skill_005: .85, skill_085: 3.05 };
+const BUDGET = { skill_001: 1.05, skill_002: 1.15, skill_003: .65, skill_004: 1.27, skill_005: .85, skill_085: 3.05,
+  // SK4 (seg10-12)
+  skill_055: 2, skill_056: 1.25, skill_057: 1.44, skill_058: 1.2, skill_060: 1, skill_082: 2.28, skill_094: 10,
+  skill_061: 2.1, skill_062: 1.5, skill_063: 2.75, skill_064: 2.52, skill_066: 2.1, skill_083: 1.75, skill_095: 10.7,
+  skill_067: 2.35, skill_068: 1.95, skill_070: 2.6, skill_072: 2.8, skill_084: 2, skill_096: 13.5,
+};
+await ev((ids) => { for (const id of ids) if (!__g.hero.skills.includes(id)) __g.hero.learn(id); }, Object.keys(BUDGET)); // (SK4: the batches' skills are learnt here)
 for (const [id, spots, wait] of [
   ['skill_001', [[0, 2.2]], 1.3], ['skill_002', [[0, 6]], 5], ['skill_003', [[0, 2.4]], 1.3], ['skill_004', [[0, 6]], 6.2],
   ['skill_005', [[0, 5.4]], 1.4], ['skill_085', [[0, 3], [2, 4], [-2.4, 5]], 4.2],
+  // SK4 (seg10-12)
+  ['skill_055', [[0, 2.2]], 1.6], ['skill_056', [[0, 2.5]], 2], ['skill_057', [[0, 2.5]], 2], ['skill_058', [[0, 5]], 4.6],
+  ['skill_060', [[0, 5]], 3], ['skill_082', [[0, 5]], 4.8], ['skill_094', [[0, 4], [2, 6]], 4.8],
+  ['skill_061', [[0, 3], [2, 3.5]], 1.6], ['skill_062', [[0, 5]], 1.5], ['skill_063', [[0, 5]], 4], ['skill_064', [[0, 5]], 5],
+  ['skill_066', [[0, 2]], 1.8], ['skill_083', [[0, 6]], 4.6], ['skill_095', [[0, 5], [1.5, 7]], 5.2],
+  ['skill_067', [[0, 2.5]], 1.2], ['skill_068', [[0, 6]], 1.6], ['skill_070', [[0, 5]], 4.2], ['skill_072', [[0, 7]], 1.6],
+  ['skill_084', [[0, 7]], 1.6], ['skill_096', [[0, 5], [2, 8]], 6.4],
 ]) {
   await ev((s) => __sk.spawn(s), spots);
   const r = await ev(async ([id, wait]) => {
