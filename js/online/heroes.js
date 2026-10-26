@@ -158,7 +158,7 @@ export function makeHero(appearance, { weapon = true } = {}) {
 }
 export function armHero(r, weapon) {
   const id = WEAPON_ITEM[weapon] || WEAPON_ITEM.sword, w = WEAPONS[id];
-  equipWeapon(r, makeWeapon(id), w?.style || 'blade');
+  equipWeapon(r, makeWeapon(id), w?.style || 'blade'); r.weaponId = id;
   return r;
 }
 // what the character wears and holds now (Roy 26.10 18:08: the whole character, with its gear as it is today): the save's
@@ -172,7 +172,7 @@ export function dressHero(r, { gear, weapon } = {}) {
     equipGear(r, slot, m);
     if (slot === 'body') setDress(r, look || 'war');
   }
-  if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); } catch (e) { console.warn('weapon', weapon, e); } }
+  if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); r.weaponId = weapon; } catch (e) { console.warn('weapon', weapon, e); } }
   return r;
 }
 // a character's rig as it is now: its look, and the gear and weapon of its last save (row: appearance, gear, weapon)
@@ -188,14 +188,21 @@ export function settle(r, frames = 40, st = { moving: false, calm: true }) {
   return r;
 }
 // standing for a picture (the sanctuary, the creator, the Hall of Fame; Roy 26.10 18:50: the face clear, the weapon beside
-// the body): a one-handed weapon already hangs at the side (models.js carryV); a two-handed one (the spear), which the game
-// carries upright in front of the chest, is held upright beside the body instead, the other hand at rest. Only the still
-// poses: the game's own animation of the hero in the world is untouched (the next frame of animateRig puts it back).
+// the body; 26.10 later: the sword held higher, so it reads, heroic): a one-handed weapon (sword, axe) is held at the
+// hip, a little forward, its blade raised up and out to the side, away from the face; a two-handed one (the spear), which
+// the game carries upright in front of the chest, is held upright beside the body instead. The other hand at rest. Only
+// the still poses: the game's own animation of the hero in the world is untouched (the next frame of animateRig puts it
+// back).
 const _ha = new THREE.Vector3(), _hd = new THREE.Vector3();
 function holdAside(r) {
-  const W = r.weaponR; if (!W || W.visible === false || !['twohand', 'polearm'].includes(r.style)) return;
-  armIK(r, 'R', _ha.set(.31, -.04, .1)); aimHand(r, 'R', _hd.set(.05, 1, .06).normalize());
-  armIK(r, 'L', _ha.set(-.27, -.02, .05)); aimHand(r, 'L', _hd.set(-.08, -1, .1).normalize());
+  const W = r.weaponR; if (!W || W.visible === false) return;
+  if (['twohand', 'polearm'].includes(r.style)) {
+    armIK(r, 'R', _ha.set(.31, -.04, .1)); aimHand(r, 'R', _hd.set(.05, 1, .06).normalize());
+    armIK(r, 'L', _ha.set(-.27, -.02, .05)); aimHand(r, 'L', _hd.set(-.08, -1, .1).normalize());
+  } else if (r.style === 'blade') {
+    const axe = /axe/.test(r.weaponId || '');
+    armIK(r, 'R', _ha.set(.3, axe ? -.2 : -.14, .2)); aimHand(r, 'R', axe ? _hd.set(.5, .78, .32).normalize() : _hd.set(.42, .8, .38).normalize());
+  }
 }
 // let a rig go: its geometry is shared (cached) and its textures too, so only the scene graph is dropped
 export function dropHero(r) { r?.root?.removeFromParent(); }

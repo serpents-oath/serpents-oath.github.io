@@ -50,6 +50,7 @@ export const OS = {
   delHoldNote: ['קודם מקלידים את השם, ואז מחזיקים את Enter או את הכפתור שתי שניות.', 'First type the name, then hold Enter or the button for two seconds.', 'Primero escribe el nombre y luego mantén Enter o el botón dos segundos.'],
   delHoldGo: ['השם נכון. עכשיו להחזיק את הכפתור.', 'The name matches. Now hold the button.', 'El nombre coincide. Ahora mantén el botón.'],
   delMore: ['מחיקת הדמות…', 'Delete character…', 'Borrar personaje…'],
+  delShort: ['מחיקה…', 'Delete…', 'Borrar…'],
   newHere: ['דמות חדשה', 'New hero', 'Nuevo héroe'],
   acts: ['פעולות', 'Actions', 'Acciones'],
   // entering

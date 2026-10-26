@@ -1457,7 +1457,7 @@ html[dir="rtl"] #title.sanct .ktemple { transform: scaleX(-1); }
 #title.sanct [data-screen="create"] .heroes, #title.sanct .hstage.leaving .scene { opacity: 0; transition: opacity .35s; }
 #title.sanct .hstage.leaving .heroes .hero.sel { filter: brightness(1.25) drop-shadow(0 0 12px rgba(255, 228, 160, .7)); }
 /* who is signed in, and the world's hour (the shared world clock) */
-#title.sanct .sacct { position: absolute; top: 22px; inset-inline-end: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font: 500 16px/1 var(--font-body); color: var(--rail-ink); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
+#title.sanct .sacct { position: absolute; bottom: 66px; inset-inline-start: 22px; display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 500 16px/1 var(--font-body); color: var(--rail-ink); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
 #title.sanct .sacct .who, #title.sanct .sacct .wclock { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
 #title.sanct .sacct bdi { font-weight: 700; color: var(--gold); }
 #title.sanct .sacct .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .6); }
@@ -1474,79 +1474,64 @@ html[dir="rtl"] #title.sanct .ktemple { transform: scaleX(-1); }
 #title.sanct .act.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .8); color: var(--gold); }
 #title.sanct .act.go.focus { box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 3px #05061a, 0 0 0 6px var(--gold); color: var(--deep); }
 #title.sanct .act.del.focus { box-shadow: inset 0 0 0 2px #e8604f, 0 0 0 3px rgba(10, 12, 30, .8); }
-/* the select screen (Roy 26.10 18:50): the temple large, the places in it; the heading, the account and the keys in the corners */
-#title.sanct .head.small { position: absolute; top: 18px; left: auto; right: auto; inset-inline-start: 28px; justify-items: start; gap: 6px; }
-#title.sanct .head.small .logo { font-size: 46px; }
+/* the select screen (Roy's pick, 26.10): the temple cut into the hillside on one side, the places between its columns, a
+   window over each; on the open side, over the sea: the heading, the keys, the account and Settings / Sign out */
 #title.sanct .head.carved { position: absolute; right: auto; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; width: 760px; pointer-events: none; }
 #title.sanct .head.carved .logo { font-size: 30px; letter-spacing: .14em; text-transform: uppercase; color: #6c5838; background: none; -webkit-text-fill-color: currentColor;
   text-shadow: 0 1px 0 rgba(255, 246, 220, .5), 0 -1px 0 rgba(40, 26, 12, .45); filter: none; animation: none; }
 #title.sanct .head.carved .logo-he { display: none; }
-#title.sanct .stop { position: absolute; top: 96px; inset-inline-start: 28px; width: 380px; }
-#title.sanct.ly2 .stop { top: 22px; }
-#title.sanct .shead { display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 9, 26, .55); }
+#title.sanct .stop { position: absolute; top: 22px; inset-inline-start: 24px; width: 250px; }
+#title.sanct .shead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 9, 26, .6); }
 #title.sanct .shead b { font: 700 22px/1 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #2c1620; }
 #title.sanct .shead .cnt { font: 600 16px/1 var(--font-num); color: var(--rail-dim); }
 #title.sanct .snote { min-height: 0; margin: 10px 0 0; font: 500 15px/1.3 var(--font-body); color: var(--rail-dim); }
 #title.sanct .snote:not(:empty) { display: inline-block; padding: 8px 12px; border-radius: 8px; background: rgba(6, 9, 26, .62); }
-#title.sanct .sfoot { position: absolute; bottom: 14px; inset-inline-start: 22px; display: flex; gap: 6px; margin: 0; padding: 4px; border-radius: 10px; background: rgba(6, 9, 26, .45); }
+#title.sanct .sfoot { position: absolute; bottom: 14px; inset-inline-start: 20px; display: flex; gap: 6px; margin: 0; padding: 4px; border-radius: 10px; background: rgba(6, 9, 26, .5); }
 #title.sanct .sload { position: absolute; top: 300px; inset-inline-start: 28px; width: 380px; }
 /* a place in the temple: the whole figure is the button; an empty place shows a "+" */
 #title.sanct .splaces { position: absolute; inset: 0; pointer-events: none; }
 #title.sanct .splace { position: absolute; pointer-events: auto; border-radius: 14px; background: none; }
 #title.sanct .splace:hover:not(.sel) { background: radial-gradient(closest-side, rgba(255, 228, 160, .1), transparent); }
 #title.sanct .splace.focus { box-shadow: 0 0 0 2px rgba(246, 214, 122, .85), 0 0 24px rgba(246, 214, 122, .25); }
-#title.sanct .splace.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: rgba(246, 214, 122, .75);
-  background: linear-gradient(rgba(246, 214, 122, .04), rgba(246, 214, 122, .1)); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .28); }
-#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(6, 9, 26, .55); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .55); }
-#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 36px; height: 36px; background: none; }
-#title.sanct .splace.empty .spl { white-space: nowrap; padding: 4px 8px; border-radius: 6px; font: 600 15px/1 var(--font-body); color: var(--parch-2); background: rgba(6, 9, 26, .55); }
+#title.sanct .splace.empty { display: grid; place-items: center; color: rgba(246, 214, 122, .75);
+  background: linear-gradient(rgba(246, 214, 122, .03), rgba(246, 214, 122, .09)); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .24); }
+#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: rgba(6, 9, 26, .55); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .55); }
+#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 32px; height: 32px; background: none; }
 #title.sanct .splace.empty.sel, #title.sanct .splace.empty:hover { color: var(--gold); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .8); }
 #title.sanct .splace.empty.sel .splus { color: var(--deep); background: var(--gold); }
 #title.sanct .splace.empty.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .7), 0 0 26px rgba(246, 214, 122, .3); }
-/* the name and level of each character */
-#title.sanct .stags { position: absolute; inset: 0; pointer-events: none; }
-#title.sanct .stag { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; transform: translate(-50%, -100%); }
-#title.sanct .stag b { font: 700 20px/1.1 var(--font-title); color: var(--parch-hi); }
-#title.sanct .stag .m { font: 500 14px/1 var(--font-body); color: var(--rail-dim); }
-#title.sanct .stag.sel b { color: var(--gold); }
-#title.sanct .stag.plaque { padding: 7px 12px 8px; border-radius: 9px; background: rgba(6, 9, 26, .7); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .14); }
-#title.sanct .stag.plaque.sel { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .8), 0 0 18px rgba(246, 214, 122, .25); }
-#title.sanct .stag.plate { transform: translate(-50%, 0); padding: 6px 14px 7px; border-radius: 3px; background: linear-gradient(#e9e0cb, #cfc3a6); box-shadow: inset 0 0 0 2px #a8946c, 0 3px 0 rgba(20, 12, 6, .5); }
-#title.sanct .stag.plate b { color: #3a2a1a; text-shadow: 0 1px 0 rgba(255, 250, 235, .6); }
-#title.sanct .stag.plate .m { color: #6a5638; }
-#title.sanct .stag.plate.sel { background: linear-gradient(#f8e7b6, #e2c37a); box-shadow: inset 0 0 0 2px #b8862c, 0 0 18px rgba(246, 214, 122, .45), 0 3px 0 rgba(20, 12, 6, .5); }
-#title.sanct .stag.banner { transform: translate(-50%, 0); box-sizing: border-box; padding: 12px 6px 30px; white-space: normal; text-align: center;
-  background: linear-gradient(#7a1e24, #5a141a); box-shadow: inset 0 0 0 2px #d8a040, inset 0 6px 0 #2c0c10; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 18px), 0 100%); }
-#title.sanct .stag.banner b { font-size: 18px; color: #f8e7c4; overflow-wrap: anywhere; }
-#title.sanct .stag.banner .m { color: #e8c890; font-size: 13px; }
-#title.sanct .stag.banner.sel { background: linear-gradient(#a8282e, #7a1a20); }
-#title.sanct .stag.banner.sel b { color: var(--gold); }
-/* the chosen character's buttons */
-#title.sanct .hacts { position: absolute; display: flex; gap: 8px; align-items: center; }
-#title.sanct .hacts.feet { flex-direction: column; transform: translateX(-50%); gap: 12px; }
-#title.sanct .hacts .hr1 { display: flex; gap: 6px; }
-#title.sanct .hacts.plinth { transform: translateX(-50%); gap: 6px; padding: 6px; border-radius: 12px; background: rgba(6, 9, 26, .72); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .35); }
-#title.sanct .hacts.plinth .act.go, #title.sanct .hacts.plinth .act.mv { height: 44px; }
-#title.sanct .hacts.plinth .act.del { margin-inline-start: 16px; }
-#title.sanct.ly2 .sacct { flex-direction: row; }
-#title.sanct.ly2 .sfoot { top: 66px; bottom: auto; inset-inline-start: auto; inset-inline-end: 22px; }
-#title.sanct.ly2 .skeys { top: 22px; bottom: auto; inset-inline-start: 400px; }
-#title.sanct .hacts.hbar { transform: translateX(-50%); padding: 8px; border-radius: 14px; background: rgba(6, 9, 26, .7); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .14); }
-#title.sanct .hacts.hbar .hsep { width: 2px; height: 34px; margin: 0 14px; background: rgba(206, 214, 255, .16); }
-#title.sanct .hacts .act.go { flex: none; min-width: 210px; }
-#title.sanct .hacts .act.mv { width: 44px; height: 50px; }
-#title.sanct .hacts .act.del { white-space: nowrap; height: 34px; padding: 0 10px; gap: 6px; font: 600 14px/1 var(--font-body); color: #f0a898; background: rgba(40, 10, 14, .55); box-shadow: inset 0 0 0 1px rgba(232, 96, 79, .55); }
-#title.sanct .hacts .act.del .ic { width: 14px; height: 14px; }
+/* the window over each place: name and level; the chosen one's holds Enter world, the arrows and a small Delete */
+#title.sanct .swins { position: absolute; inset: 0; pointer-events: none; }
+#title.sanct .swin { position: absolute; transform: translate(-50%, -100%); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 112px; max-width: 136px;
+  padding: 7px 10px 8px; border-radius: 10px; text-align: center; pointer-events: auto; cursor: var(--cur-hand, pointer);
+  background: rgba(6, 9, 26, .76); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .16), 0 4px 14px rgba(0, 0, 0, .35); }
+#title.sanct .swin b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 18px/1.15 var(--font-title); color: var(--parch-hi); }
+#title.sanct .swin .m { white-space: nowrap; font: 500 13px/1 var(--font-body); color: var(--rail-dim); }
+#title.sanct .swin:hover:not(.sel) { box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .5), 0 4px 14px rgba(0, 0, 0, .35); }
+#title.sanct .swin.sel { width: 150px; max-width: none; padding: 9px 8px 8px; cursor: default; background: rgba(6, 9, 26, .84);
+  box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .85), 0 0 22px rgba(246, 214, 122, .22), 0 6px 18px rgba(0, 0, 0, .45); }
+#title.sanct .swin.sel b { color: var(--gold); }
+#title.sanct .swin.empty { flex-direction: row; gap: 6px; font: 600 15px/1 var(--font-body); color: rgba(246, 214, 122, .85); background: rgba(6, 9, 26, .64); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .4); }
+#title.sanct .swin.empty .ic { width: 14px; height: 14px; }
+#title.sanct .swin.empty.sel { width: auto; padding: 8px 12px; color: var(--gold); cursor: var(--cur-hand, pointer); box-shadow: inset 0 0 0 2px var(--gold), 0 0 22px rgba(246, 214, 122, .22); }
+#title.sanct .swin .hacts { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; margin-top: 7px; }
+#title.sanct .swin .hr2 { display: flex; align-items: center; gap: 4px; }
+#title.sanct .swin .act.go { flex: none; height: 40px; padding: 0 8px; gap: 6px; font-size: 17px; white-space: nowrap; }
+#title.sanct .swin .act.go .ic { width: 16px; height: 16px; }
+#title.sanct .swin .act.mv { flex: none; width: 30px; height: 30px; border-radius: 8px; }
+#title.sanct .swin .act.mv .ic { width: 14px; height: 14px; }
+#title.sanct .swin .act.del { flex: 1; min-width: 0; height: 26px; margin-inline-start: 8px; padding: 0 6px; gap: 4px; border-radius: 7px; white-space: nowrap;
+  font: 600 13px/1 var(--font-body); color: #f0a898; background: rgba(40, 10, 14, .55); box-shadow: inset 0 0 0 1px rgba(232, 96, 79, .55); }
+#title.sanct .swin .act.del .ic { width: 12px; height: 12px; }
 
 #title.sanct .snote.ok { color: var(--teal); }
 #title.sanct .snote.err { color: #f0907a; }
-#title.sanct .sfoot { display: flex; gap: 6px; margin-top: 8px; }
 #title.sanct .sb { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 8px; font: 600 16px/1 var(--font-body); color: rgba(217, 220, 240, .85); }
 #title.sanct .sb .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .5); }
 #title.sanct .sb.focus, #title.sanct .sb:hover { color: var(--gold); background: rgba(206, 214, 255, .08); box-shadow: inset 0 0 0 2px var(--gold); }
 #title.sanct .sb.big { height: 50px; margin-top: 12px; font-size: 18px; box-shadow: inset 0 0 0 2px var(--rail-line); }
 #title.sanct .sload .wait { margin: 30px 0 10px; }
-#title.sanct .skeys { position: absolute; bottom: 70px; inset-inline-start: 22px; display: flex; gap: 20px; padding: 8px 12px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
+#title.sanct .skeys { position: absolute; bottom: 118px; inset-inline-start: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
 #title.sanct .skeys .hint { font-size: 13px; }
 /* the delete window */
 #title.sanct .sdel .hwho { grid-template-columns: 72px 1fr; }

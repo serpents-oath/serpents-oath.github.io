@@ -1,5 +1,5 @@
 // BETA ONLINE, Phase D: character creation (spec 6), on the sanctuary's stage. The harbour and the temple stay; the new
-// hero stands large at the foot of the temple's steps (where Val stands on the home screen), turning to show every side
+// hero stands large on the temple's top step, between two columns near where Val stands on the home screen, turning to show every side
 // (drag it, or the turn buttons and keys). On the reading side: the choices (spec 6.3: body, three hairstyles, a hair colour (Roy 26.10 18:50:
 // six, white among them), three skin tones, two outfits, a
 // sword, spear or axe; switching the body keeps the same place in the hair and outfit lists), then the name: Check Name
@@ -11,7 +11,6 @@
 // presses a button, Esc leaves a field, closes the window or goes back. The mouse: every choice, button and the hero.
 import { LANG } from '../i18n.js';
 import { icon, hint } from '../home.js';
-import { TX, SY } from './temple.js';
 import { makeHero, settle, dropHero } from './heroes.js';
 import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES } from './appearance.js';
 import { characterNameProblem, CHAR_NAME } from './names.js';
@@ -30,7 +29,8 @@ export function openCreator(scene, ctx) {
   const rtl = ctx.rtl;
   const HS = heroStage({ size: PREV, frame: 2.6 });
   HS.light(ctx.temple.palette);
-  const FEET = SY + 14; // the hero stands at the foot of the temple's steps, where Val stands on the home screen
+  // the hero stands on the temple's top step in the bay nearest where Val stands on the home screen (x 464), between two columns
+  const FEET = ctx.temple.geo.sy, HX = ctx.temple.bayX([0, 1, 2, 3, 4].reduce((b, i) => (Math.abs(ctx.temple.bayX(i) - 464) < Math.abs(ctx.temple.bayX(b) - 464) ? i : b), 0));
   let rig = null, rigKey = '';
   const box = document.createElement('div'); box.className = 'creator';
   scene.appendChild(box);
@@ -79,8 +79,8 @@ export function openCreator(scene, ctx) {
         <button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
         ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
       </div>
-      <div class="cstage" style="left:${ctx.cssX(TX) - PREV[0]}px;top:${FEET * 2 - HS.foot * 2}px"></div>
-      <div class="cturn" style="left:${ctx.cssX(TX) - 110}px;top:${FEET * 2 + 14}px">
+      <div class="cstage" style="left:${ctx.cssX(HX) - PREV[0]}px;top:${FEET * 2 + 2 - HS.foot * 2}px"></div>
+      <div class="cturn" style="left:${ctx.cssX(HX) - 110}px;top:${FEET * 2 + 10}px">
         <button type="button" class="cbtn tb" data-a="turnL" aria-label="${ot('turnL')}" title="${ot('turnL')}">${icon('turnL')}</button>
         <span class="tlab">${ot('turn')}</span>
         <button type="button" class="cbtn tb" data-a="turnR" aria-label="${ot('turnR')}" title="${ot('turnR')}">${icon('turnR')}</button></div>

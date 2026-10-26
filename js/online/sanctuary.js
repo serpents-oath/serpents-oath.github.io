@@ -4,9 +4,11 @@
 // stand in the temple, whole, head to feet, in the gear they wear now (temple.js, heroes.js).
 // Roy 26.10 18:50 (spec "Character select redesign"): the temple much bigger, the five characters standing in it with
 // room between them, no list on the side; an empty place shows a "+" to create a character there; a character shows
-// its name and level above it, and Enter world and Delete right there; Delete very hard to set off by mistake. Three
-// layouts to choose from (LAYOUTS, ?sanct=1|2|3 while Roy picks): they frame the temple differently and put the names
-// and the buttons in different places; the rest is one screen.
+// its name and level above it, and Enter world and Delete right there; Delete very hard to set off by mistake.
+// Roy's pick (26.10, spec "Select layout pick"): the grand portico, moved to the side and cut into the harbour's hillside;
+// the characters a little smaller than the portico would make them, each standing between two columns; over each, clear
+// of the head, a window with its name and level, and in the chosen one's window Enter world, the arrows to move it and a
+// small Delete of its own; an empty place's window says "+ New hero". No buttons at the feet.
 // Delete: a small control of its own, apart from Enter world, opens a window that says it cannot be undone; the name
 // has to be typed, and then the delete button held for two seconds (as the campaign's own save delete is held); the
 // server compares the name again (delete_character).
@@ -52,23 +54,11 @@ const fmtHour = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(
 // what a place needs from the server: the character, and from its last save the gear it wears and the weapon it holds
 export const CHAR_SELECT = 'characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc';
 
-// The three layouts Roy chooses from (spec 26.10 18:50). geo: the temple (temple.js: its middle, the top of its steps,
-// its scale); Val's feet on the home screen are at x 464, y 286 of the harbour's 640 x 360.
-//   1 "On Val's cliff": the temple stands exactly where Val stands (its middle on her, its steps under her feet), 1.35x the
-//     first one; the title small in the corner; each name on a dark plaque over the head; Enter world under the chosen
-//     character's feet, with the arrows to move it, and Delete a small separate link under that.
-//   2 "Grand portico": the temple 2x, its steps on Val's ground line, centred on the screen (the pediment above the
-//     picture); the game's name cut into the architrave; each name on a marble plate at the feet; the chosen character's
-//     buttons in one row on the step under its plate (Settings / Sign out move up to the top corner to make room).
-//   3 "Banners": the temple 1.75x, its steps on Val's ground line, its middle between the screen's and Val's; each name
-//     on a banner hanging from the cornice above the character; one bar under the temple for the chosen character, with
-//     Delete at its far end.
-export const LAYOUTS = {
-  1: { id: 1, geo: { tx: 464, sy: 286, k: 1.35 }, logo: 'corner', tag: 'plaque', acts: 'feet' },
-  2: { id: 2, geo: { tx: 320, sy: 286, k: 2 }, logo: 'architrave', tag: 'plate', acts: 'plinth' },
-  3: { id: 3, geo: { tx: 400, sy: 286, k: 1.75 }, logo: 'corner', tag: 'banner', acts: 'bar' },
-};
-export const layoutOf = (q = globalThis.location?.search || '') => LAYOUTS[+(new URLSearchParams(q).get('sanct')) || 1] || LAYOUTS[1];
+// The temple (temple.js geo: its middle, the top of its steps where the characters stand, its scale; hill: set into the
+// hillside) and the size the characters are drawn at (hk, against the small temple's). Val's feet on the home screen are
+// at x 464, y 286 of the harbour's 640 x 360: the temple stands a little toward the open sea from her and a little lower
+// than her ground line, so the whole pediment shows (Roy 26.10), its far end at the screen's edge.
+export const LAYOUT = { geo: { tx: 414, sy: 324, k: 1.8, hill: true }, hk: .96 };
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
 // size: the canvas in pixels; frame: metres from the feet up that fit its height (the whole figure, an upright spear too)
@@ -105,10 +95,10 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
 
 // opts: client (js/online/client.js), clock (worldclock.js), sfx(name, vol), music(name), onSettings(back), canQuit, onQuit(),
 // onSignOut(), onEnter(row), busy() -> true while a game window (settings) is open over it, select: an id to choose,
-// notice: { text, kind } to show first, hour: a forced hour (tests, screenshots), still: no motion, layout: 1 | 2 | 3
+// notice: { text, kind } to show first, hour: a forced hour (tests, screenshots), still: no motion
 export function openSanctuary(root, opts) {
-  const LY = LAYOUTS[opts.layout] || layoutOf(), G = LY.geo, B = templeBox(G);
-  const el = document.createElement('div'); el.id = 'title'; el.className = `home sanct ly${LY.id}`;
+  const G = LAYOUT.geo, B = templeBox(G);
+  const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct';
   el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><canvas class="frieze"></canvas><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
@@ -124,7 +114,7 @@ export function openSanctuary(root, opts) {
   let hour = hourNow();
   const sea = createScene(el.querySelector('.sea'), { hour });
   const temple = createTemple(el.querySelector('.ktemple'), { hour, geo: G });
-  const HS = heroStage({ size: [Math.round(72 * G.k), Math.round(128 * G.k)] });
+  const HS = heroStage({ size: [Math.round(72 * LAYOUT.hk), Math.round(128 * LAYOUT.hk)] });
   const relight = () => { HS.light(temple.palette); stage.dataset.light = temple.palette.dark ? 'dark' : 'light'; };
   relight();
   try { const art = drawTitleArt({ portrait: false }), fz = el.querySelector('.frieze'); fz.width = art.width; fz.height = 40; fz.getContext('2d').drawImage(art, 0, art.height - 40, art.width, 40, 0, 0, art.width, 40); } catch { /* */ }
@@ -174,50 +164,42 @@ export function openSanctuary(root, opts) {
   // ---- the page
   const px = (v) => `${Math.round(v)}px`;
   function slotHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel, x = at.x(i), w = at.bay - 14, top = at.head - 12, h = at.feet - at.head + 18;
+    const ch = st.chars[i], sel = i === st.sel, x = at.x(i), w = at.bay - 24, top = at.head - 6, h = at.feet - at.head + 12;
     const label = ch ? `${ch.name}. ${ot('lv')} ${ch.level}. ${fightStyle(ch)}` : `${ot('empty')}. ${ot('create')}`;
     return `<button type="button" class="splace${ch ? '' : ' empty'}${sel ? ' sel' : ''}" data-slot="${i}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" aria-label="${esc(label)}"
-      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 4)}</span><span class="spl">${ot('newHere')}</span>`}</button>`;
+      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 4)}</span>`}</button>`;
   }
-  function tagHTML(i) {
-    const ch = st.chars[i]; if (!ch) return '';
-    const x = at.x(i), sel = i === st.sel ? ' sel' : '';
+  // the window over a place, clear of the head: the name and level; the chosen one's also holds its buttons (a click on a
+  // window chooses its place, as the place itself does); an empty place's says "+ New hero"
+  function winHTML(i) {
+    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 14)}`;
+    if (!ch) return `<div class="swin empty${sel}" data-slot="${i}" style="${pos}" aria-hidden="true">${icon('plus')}<span>${ot('newHere')}</span></div>`;
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
-    if (LY.tag === 'plaque') return `<div data-slot="${i}" class="stag plaque${sel}" style="left:${px(x)};top:${px(at.head - 10)}">${inner}</div>`;
-    if (LY.tag === 'plate') return `<div data-slot="${i}" class="stag plate${sel}" style="left:${px(x)};top:${px(at.feet + 8 * G.k)}">${inner}</div>`;
-    return `<div data-slot="${i}" class="stag banner${sel}" style="left:${px(x)};top:${px(at.ent + 6)};width:${px(at.bay - 22)}">${inner}</div>`;
+    return sel ? `<div class="swin sel" data-slot="${i}" style="${pos}">${inner}${actsHTML(ch)}</div>` : `<div class="swin" data-slot="${i}" style="${pos}" aria-hidden="true">${inner}</div>`;
   }
   const moveBtns = () => [`<button type="button" class="act ic mv" data-a="moveL" aria-label="${ot('moveL')}" title="${ot('moveL')}">${icon('left')}</button>`,
     `<button type="button" class="act ic mv" data-a="moveR" aria-label="${ot('moveR')}" title="${ot('moveR')}">${icon('right')}</button>`];
-  function actsHTML() {
-    const ch = cur(); if (!ch) return '';
-    const i = st.sel, x = at.x(i), [mL, mR] = moveBtns();
+  function actsHTML(ch) {
+    const [mL, mR] = moveBtns();
     const go = `<button type="button" class="act go" data-a="enter">${icon('play')}<span>${ot('enter')}</span></button>`;
-    const del = `<button type="button" class="act del" data-a="delete">${icon('trash')}<span>${ot('delMore')}</span></button>`;
+    const del = `<button type="button" class="act del" data-a="delete" aria-label="${ot('delMore')}" title="${ot('delMore')}">${icon('trash')}<span>${ot('delShort')}</span></button>`;
     // the move buttons in the order they point on screen (left first), whatever the reading direction (a row is laid out
-    // right to left in Hebrew, so there the right one comes first)
+    // right to left in Hebrew, so there the right one comes first); Delete apart at the row's far end
     const moves = rtl() ? [mR, mL] : [mL, mR];
-    if (LY.acts === 'feet') return `<div class="hacts feet" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}" style="left:${px(x)};top:${px(at.feet + 30 * G.k)}"><div class="hr1">${moves[0]}${go}${moves[1]}</div><div class="hr2">${del}</div></div>`;
-    if (LY.acts === 'plinth') { // one row under the hero's plate, kept on the screen at the ends
-      const left = Math.max(250, Math.min(STAGE_W - 250, x));
-      return `<div class="hacts plinth" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}" style="left:${px(left)};top:${px(at.feet + 36 * G.k)}">${moves[0]}${go}${moves[1]}${del}</div>`;
-    }
-    return `<div class="hacts hbar" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}" style="left:${px(cssX(G.tx))};top:${px(at.feet + 40 * G.k)}">${moves[0]}${go}${moves[1]}<i class="hsep"></i>${del}</div>`;
+    return `<div class="hacts" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}">${go}<div class="hr2">${moves[0]}${moves[1]}${del}</div></div>`;
   }
   function render() {
     stage.dataset.screen = st.screen;
     if (st.screen !== 'select') return;
     const n = count(), ch = cur(), P = temple.palette;
-    const logo = LY.logo === 'architrave'
-      ? `<div class="head carved" style="top:${px(B.archTop * 2)};height:${px(at.arch - B.archTop * 2)};left:${px(cssX(G.tx))}"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">שבועת הנחש</div></div>`
-      : `<div class="head small"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">שבועת הנחש</div></div>`;
-    const heading = `<div class="shead"><span class="obadge">${ot('badge')}</span><b>${ot('chars')}</b><span class="cnt num">${n} / ${SLOTS}</span></div>`;
+    const logo = `<div class="head carved" style="top:${px(B.archTop * 2)};height:${px(at.arch - B.archTop * 2)};left:${px(cssX(G.tx))}"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">שבועת הנחש</div></div>`;
+    const heading = `<div class="shead"><span class="obadge">${ot('badge')}</span><b>${ot('chars')}</b><span class="cnt num">\u2066${n} / ${SLOTS}\u2069</span></div>`;
     const note = `<p class="snote${st.note?.kind ? ' ' + st.note.kind : ''}" role="status" aria-live="polite">${esc(st.note?.text || (st.loaded && n >= SLOTS && !ch ? ot('full') : ''))}</p>`;
     const acct = `<div class="sacct"><span class="who">${icon('user')}<span>${ot('signedAs')} <bdi>${esc(user())}</bdi></span></span><span class="wclock" title="${ot('worldHour')}" aria-label="${ot('worldHour')} ${fmtHour(hour)}">${icon(P.night > .5 ? 'moon' : 'sun')}<span class="num">${fmtHour(hour)}</span></span></div>`;
     let body;
     if (!st.loaded) body = `<div class="sload" role="status">${st.failed ? `<p class="omsg err">${esc(st.failed)}</p><button type="button" class="sb big" data-a="retry">${icon('back')}${ot('retry')}</button>` : `<p class="wait">${ot('loading')}</p>`}</div>`;
     else body = `<div class="splaces" role="radiogroup" aria-label="${ot('chars')}">${Array.from({ length: SLOTS }, (_, i) => slotHTML(i)).join('')}</div>
-      <div class="stags" aria-hidden="true">${Array.from({ length: SLOTS }, (_, i) => tagHTML(i)).join('')}</div>${actsHTML()}`;
+      <div class="swins">${Array.from({ length: SLOTS }, (_, i) => winHTML(i)).join('')}</div>`;
     const foot = `<div class="sfoot"><button type="button" class="sb" data-a="settings">${icon('gear')}${ot('settings')}</button><button type="button" class="sb" data-a="signout">${icon('door')}${ot('signOut')}</button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit">${icon('door')}${ot('quit')}</button>` : ''}</div>`;
     const keys = st.loaded ? `<div class="skeys">${hint(rtl() ? '→ ←' : '← →', ot('choose'))}${hint('Enter', ch ? ot('enter') : ot('create'))}${ch ? hint('Shift ' + (rtl() ? '→ ←' : '← →'), ot('move')) : ''}</div>` : '';
     let modal = '';
@@ -365,8 +347,8 @@ export function openSanctuary(root, opts) {
     if (a === 'quit') { opts.sfx?.('ui'); return opts.onQuit?.(); }
     if (b?.dataset.slot != null) { const i = +b.dataset.slot; if (i !== st.sel) choose(i); else if (!st.chars[i]) create(); else focusAt(slotBtn(i)); }
   }
-  scene.addEventListener('click', (e) => { if (st.screen !== 'select') return; const b = e.target.closest('button'); if (!b || !scene.contains(b) || b.disabled) return; act(b.dataset.a, b); });
-  scene.addEventListener('dblclick', (e) => { if (st.screen !== 'select' || st.modal) return; const b = e.target.closest('.splace'); if (!b) return; const i = +b.dataset.slot; if (i === st.sel && st.chars[i]) enter(); });
+  scene.addEventListener('click', (e) => { if (st.screen !== 'select') return; const b = e.target.closest('button') || e.target.closest('.swin'); if (!b || !scene.contains(b) || b.disabled) return; act(b.dataset.a, b); });
+  scene.addEventListener('dblclick', (e) => { if (st.screen !== 'select' || st.modal || e.target.closest('.hacts')) return; const b = e.target.closest('.splace, .swin'); if (!b) return; const i = +b.dataset.slot; if (i === st.sel && st.chars[i]) enter(); });
   scene.addEventListener('input', (e) => { if (st.modal && e.target.name === 'confirm') { st.modal.typed = e.target.value; st.modal.err = ''; st.modal.ready = false; const m = scene.querySelector('.modal .omsg'); if (m) { m.textContent = ''; m.className = 'omsg'; } syncKill(); } });
 
   function onKey(e) {

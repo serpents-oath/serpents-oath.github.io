@@ -6,9 +6,11 @@
 // A Doric temple facing us: six columns and so five bays, one for each character's place; a pediment with gold acroteria;
 // three steps; the rock it is built on running down into the cliff; a bronze brazier burning at each end of the steps
 // (the fire moves; the stone is drawn once an hour). The chosen bay is lit gold.
-// Its size and place: geo { tx, sy, k } (the middle, the top of the steps where the characters stand, the scale: k = 1
-// is a bay of 40 pixels and columns of 110). Val's feet on the home screen are at V_FEET; the sanctuary's layouts
-// (sanctuary.js LAYOUTS) say how each one frames it.
+// Its size and place: geo { tx, sy, k, rock } (the middle, the top of the steps where the characters stand, the scale:
+// k = 1 is a bay of 40 pixels and columns of 110; hill: set into a hillside, Roy 26.10: "as if part of the mountain" —
+// a grassy, stony slope rising behind it from the sea on its open side to the top of the picture past its far end,
+// with olive trees, in the hour's light).
+// Val's feet on the home screen are at V_FEET; sanctuary.js LAYOUT says how the select screen frames it.
 import { paletteAt, lightAt } from '../homescene.js';
 
 export const W = 640, H = 360;
@@ -23,6 +25,13 @@ const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const rgb = (a, al = 1) => `rgba(${Math.max(0, Math.min(255, a[0])) | 0},${Math.max(0, Math.min(255, a[1])) | 0},${Math.max(0, Math.min(255, a[2])) | 0},${al})`;
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+// smooth value noise (0..1) for the rock, the same everywhere and every time
+const hash = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const noise = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const p = hash(i, j), q = hash(i + 1, j), r = hash(i, j + 1), t = hash(i + 1, j + 1);
+  return p + (q - p) * u + (r - p) * v + (p - q - r + t) * u * v;
+};
 const MARBLE = hex('#e9e0cb'), GOLD = hex('#e0b048'), FIRE = [hex('#fff3b0'), hex('#ffc24a'), hex('#f07a22'), hex('#b8361c')];
 
 // the temple's measurements at scale k (every length of the drawing is k times the small temple's)
@@ -50,6 +59,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     const T0 = g.tx, S0 = g.sy, B = templeBox(g);
     const stone = lit(MARBLE), shade = lit(MARBLE, .7), deep = lit(MARBLE, .5), dark = lit(MARBLE, .32);
     const L = B.left, R = B.right;
+    if (g.hill) hillside();
     // the rock under it, from the steps down into the cliff (the harbour's own cliff colours)
     a.fillStyle = rgb(P.cliff); a.beginPath(); a.moveTo(L - s(8), S0 + s(12)); a.lineTo(R + s(8), S0 + s(12)); a.lineTo(R + s(30), H); a.lineTo(L - s(40), H); a.lineTo(L - s(22), S0 + s(34)); a.fill();
     a.fillStyle = rgb(mul(P.cliff, .72)); for (const [rx, ry, rw, rh] of [[-132, 30, 40, 6], [-78, 22, 56, 5], [20, 30, 48, 8], [88, 18, 34, 5], [-122, 48, 30, 7], [-60, 44, 70, 4]]) a.fillRect(T0 + s(rx), S0 + s(ry), s(rw), Math.max(1, s(rh)));
@@ -77,6 +87,40 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     for (const dx of [-36, 36]) { a.fillStyle = rgb(mix(GOLD, deep, .7)); a.fillRect(T0 + s(dx) - s(10), top - s(6), s(20), s(2)); }
     a.fillStyle = rgb(mix(GOLD, stone, .2));
     a.fillRect(T0 - s(2), apex - s(9), s(4), s(6)); a.fillRect(T0 - s(4), apex - s(6), s(8), s(2)); a.fillRect(L - s(12), top - s(5), s(4), s(5)); a.fillRect(R + s(8), top - s(5), s(4), s(5));
+  }
+  // the hillside behind the temple (sanctuary only): its skyline comes down from the top of the picture past the temple's
+  // far end, behind the roof, to the sea at the cliff's height on the open side, then on down to the foreground. Grass in
+  // two or three tones (value noise), patches of stone, tufts, olive trees on the slope and against the sky.
+  // In the harbour's pixels (640 x 360), as drawn in Latin order (mirrored on screen in Hebrew).
+  const SKY = [[642, 18], [612, 22], [586, 34], [548, 46], [512, 66], [470, 88], [420, 108], [366, 130], [318, 152], [272, 170], [232, 188], [198, 210], [168, 236], [146, 258], [126, 280], [112, 300], [100, 330], [94, 362]];
+  const skyY = (xq) => { for (let i = 1; i < SKY.length; i++) if (xq >= SKY[i][0]) { const [x0, y0] = SKY[i - 1], [x1, y1] = SKY[i]; return y0 + (y1 - y0) * (xq - x0) / (x1 - x0); } return H + 1; };
+  function hillside() {
+    const haze = (c) => mix(lit(c), P.isleNear, .32); // a little of the harbour's air between us and the slope
+    const grass = [haze(hex('#879050')), haze(hex('#717c48')), haze(hex('#5c683e'))], stone = haze(hex('#a49c88')), stoneD = haze(hex('#7a7466')), rim = mix(haze(hex('#b0b682')), P.lip, .3);
+    const img = a.createImageData(W, H), d = img.data;
+    const put = (xq, yq, c) => { const o = (yq * W + xq) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    for (let xq = SKY[SKY.length - 1][0]; xq < W; xq++) {
+      const top = Math.max(0, Math.ceil(skyY(xq)));
+      for (let yq = top; yq < H; yq++) {
+        const n = noise(xq / 30, yq / 14) * .6 + noise(xq / 9, yq / 5) * .4, st = noise(xq / 11 + 40, yq / 7);
+        let c = grass[n > .62 ? 0 : n > .4 ? 1 : 2];
+        if (st > .78) c = noise(xq / 3, yq / 2) > .5 ? stone : stoneD; // the stone showing through
+        else if (((xq * 7 + yq * 13) % 29 === 0) && n < .55) c = grass[2]; // a tuft
+        if (yq - top < 1) c = rim; // the skyline, lit by the sky
+        put(xq, yq, c);
+      }
+    }
+    a.putImageData(img, 0, 0);
+    // olive trees: a dark forked trunk, a crown of a few round clumps, silver-green, lit on top and shaded beneath
+    const leaf = haze(hex('#93a274')), leafD = haze(hex('#5c6a46')), leafL = mix(leaf, P.lip, .35), bark = haze(hex('#4a3a2c'));
+    const disc = (cx, cy, r, c) => { a.fillStyle = rgb(c); for (let yy = -r; yy <= r; yy++) { const w = Math.round(Math.sqrt(r * r - yy * yy)); a.fillRect(cx - w, cy + yy, w * 2 + 1, 1); } };
+    for (const [tx, sc] of [[120, .8], [158, 1], [188, 1.15], [530, 1], [568, .85], [606, 1.1]]) {
+      const by = Math.round(skyY(tx)) + 3, h = Math.round(6 * sc), r = Math.max(3, Math.round(4 * sc)), cy = by - h - r + 1;
+      a.fillStyle = rgb(bark); a.fillRect(tx, by - h, 2, h); a.fillRect(tx - 2, by - h - 1, 2, 2); a.fillRect(tx + 2, by - h - 2, 2, 2);
+      for (const [dx, dy, k] of [[-r, 1, .9], [r, 0, 1], [0, -2, 1.1]]) disc(tx + dx, cy + dy + 1, Math.round(r * k), leafD);
+      for (const [dx, dy, k] of [[-r, 0, .8], [r, -1, .9], [0, -3, 1]]) disc(tx + dx, cy + dy, Math.round(r * k), leaf);
+      for (const [dx, dy] of [[-r, -2], [0, -5], [r, -3]]) { a.fillStyle = rgb(leafL); a.fillRect(tx + dx - 1, cy + dy - Math.round(r * .5), 3, 1); }
+    }
   }
   function column(cx, y0, y1, r, stone, shade, deep) {
     const w = r * 2;
