@@ -2775,7 +2775,7 @@ function axeRoll(r, dt, st, bare) {
 //    down behind her, the point trailing;
 //  - the free arm (or the shield arm) keeps pumping.
 // Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
-// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.1 s when a blow takes over), the weapon swinging out past her side; it lies
+// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.15 s when a blow takes over), the weapon swinging out past her side; it lies
 // over the poses like carryV (put back at the start of the next frame), so nothing snaps or builds up.
 const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: armReach from the shoulder), d: the weapon's line
   blade: { a: [.17, -.27, -.95], d: [.13, -.3, -.95] },
@@ -2809,7 +2809,7 @@ export const trailOn = (r) => (r._tw || 0) > .5; // (tests)
 function trailV(r, dt, st, style, bare) {
   const W = r.weaponR, armed = !!W && !bare && !r._stowed && W.visible !== false;
   const want = !!(st.trail && st.moving && st.run && armed && !r.wings?.length && !busyV(r, st) && !(st.slip > .05));
-  const rate = want ? 2.6 : on(st.attackT) || st.skill || st.block || on(st.roll) ? 9 : 4;
+  const rate = want ? 2.6 : on(st.attackT) || st.skill || st.block || on(st.roll) ? 7 : 4;
   r._tw = clamp((r._tw || 0) + (want ? dt : -dt) * rate, 0, 1);
   const w = r._tw * r._tw * (3 - 2 * r._tw) * Math.min(1, (r.runK || 0) * 1.25); if (w < .005) return;
   const T = TRAIL[style] || TRAIL.blade, dual = style === 'dual' && r.weaponL, sc = r.root.scale.y || 1;

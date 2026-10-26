@@ -7,8 +7,9 @@
 //      shoulder height, the weapon behind her hand and her body, its point clear of the ground; the spear held about its middle,
 //      the pair both trailed; a cape stays on and finite
 //   4. a blow takes over (the trail eases out, the swing happens), and wings switch it off (the plain hovering run)
-//   5. smooth: a bare rig stepped at 60 fps through run -> trail -> run -> trail -> stop -> trail -> blow: no frame moves the hand
-//      or the weapon's point more than the plain run and a plain blow already do (no snapping in or out)
+//   5. smooth: a bare rig stepped at 60 fps through run -> trail -> run -> trail -> stop -> trail -> blow: easing in, out and to a
+//      stop no step moves the hand or the weapon's point more than a plain blow does; a blow out of the trail is no more
+//      sudden than the plain blows (no snapping in or out)
 //   6. the campaign: no trail at any speed, ?spd= ignored, and speedK is exactly 1 + stats.speed as before
 //   node tests/runpose.mjs        (starts its own static server on PORT, default: any free port)
 //   SHOTS=<dir>: also saves a side view of each weapon's fast run there
@@ -171,10 +172,11 @@ try {
     }
     return out;
   }, ids);
+  const fastest = Math.max(...Object.values(sm).map((s) => s.blow)); // the quickest step of any plain blow (a sword's cut)
   for (const [k, s] of Object.entries(sm)) {
     const ease = Math.max(s.in, s.out, s.stop);
     ok(`smooth (${k}): easing in, out and to a stop, no step moves the weapon more than a plain blow does (nor over 1 m at 60 fps)`, ease < Math.min(1, s.blow), JSON.stringify(s));
-    ok(`smooth (${k}): a blow out of the trail is no more sudden than a plain blow`, s.tblow <= s.blow * 1.15 + .02, JSON.stringify(s));
+    ok(`smooth (${k}): a blow out of the trail is no more sudden than the plain blows (its own +30%, and the quickest of any weapon)`, s.tblow <= Math.min(s.blow * 1.3, fastest), JSON.stringify(s));
   }
   ok('online: no page errors', !errors.length, errors[0]?.slice(0, 160));
   await page.close();
