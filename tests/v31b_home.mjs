@@ -8,6 +8,7 @@
 //      forever empties that slot and the new game takes it
 //   5. migration: an old single save ('serpents-oath-save') becomes slot 1 with its progress; the old key stays; the keys and
 //      cards read move to the player record; the language is kept where the launcher reads it
+//   6. the cloud copy (a stand-in for claude.ai's db): the newer of local and cloud wins, for slots and for the migration
 //   PORT=8992 node tests/v31b_home.mjs    (a static server serving this folder on PORT)
 // Prints one line per check and "V31B HOME: n passed, m failed"; exits 1 on any failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -177,6 +178,35 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   await page.reload(); await page.waitForSelector('#title.home .plq'); await sleep(500);
   ok('migration: runs once (a reload shows one save, not two)', (await page.evaluate(() => [1, 2, 3].filter((n) => JSON.parse(localStorage.getItem('serpents-oath-save-' + n) || 'null')?.hero).length)) === 1);
   ok('migration ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
+  await page.close();
+}
+
+// ================================================================== 6. the cloud copy (claude.ai): newer wins, migration takes the newer old save
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e.stack || e)));
+  // a stand-in for window.claude's db and user (save.js uses doc(path).get / set only)
+  await page.addInitScript(() => {
+    const C = window.__cloud = JSON.parse(localStorage.getItem('__cloudSeed') || '{}');
+    const db = { doc: (path) => ({ get: async () => ({ exists: path in C, data: () => JSON.parse(JSON.stringify(C[path])) }), set: async (v) => { C[path] = JSON.parse(JSON.stringify(v)); } }) };
+    window.claude = { use: async (n) => (n === 'db' ? db : n === 'user' ? { id: async () => 'u1' } : null) };
+  });
+  await page.goto(URL);
+  const U = 'data/users/u1/';
+  const oldLocal = { v: 2, hero: { level: 3 }, story: { ch: 'ch1' }, t: Date.now() - 5 * DAY, lang: 'en' };
+  const oldCloud = { v: 2, hero: { level: 12 }, story: { ch: 'ch2' }, t: Date.now() - DAY, keys: { KeyE: 'skill1' } };
+  await page.evaluate(([a, b, U]) => { localStorage.clear(); localStorage.setItem('serpents-oath-save', JSON.stringify(a)); localStorage.setItem('__cloudSeed', JSON.stringify({ [U + 'save']: b })); }, [oldLocal, oldCloud, U]);
+  await page.reload(); await page.waitForSelector('#title.home .plq', { timeout: 60000 }); await sleep(600);
+  let s1 = await ls(page, 'serpents-oath-save-1'), c1 = await page.evaluate((U) => window.__cloud[U + 'save-1'], U);
+  ok('cloud: migration takes the newer of the local and cloud old saves (cloud, level 12)', s1?.hero?.level === 12 && c1?.hero?.level === 12);
+  ok('cloud: the account copy says so on the home screen', /Claude account/.test((await view(page)).text));
+  // another device saved slot 2 later: it shows here and is copied down
+  await page.evaluate(([U, r]) => { const seed = JSON.parse(localStorage.getItem('__cloudSeed')); Object.assign(seed, window.__cloud, { [U + 'save-2']: r }); localStorage.setItem('__cloudSeed', JSON.stringify(seed)); }, [U, rec(20, 'ch3', AREA.thebai, 600e3, 9000)]);
+  await page.reload(); await page.waitForSelector('#title.home .plq'); await sleep(600);
+  await page.click('[data-a=continue]'); await sleep(300);
+  ok('cloud: a save made on another device appears (and newest first)', (await view(page)).cards.join() === '2,1' && (await ls(page, 'serpents-oath-save-2'))?.hero?.level === 20);
+  ok('cloud: the slot picture is never in the cloud record', !JSON.stringify(await page.evaluate(() => window.__cloud)).includes('data:image'));
+  ok('cloud ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
   await page.close();
 }
 

@@ -115,7 +115,7 @@ export async function loadSlots() {
   for (let n = 1; n <= SLOT_COUNT; n++) {
     const loc = slotLocal(n), rem = remote[n - 1] || null, best = newer(loc, rem);
     if (best && best === rem && rem !== loc) write(SLOT_KEY(n), rem); // the cloud's is newer: keep it here too
-    else if (best && best === loc && cloud && (rem?.t || 0) < (loc.t || 0)) { try { ref(cloudName(n)).set(loc); } catch { /* */ } } // made offline: send it up
+    else if (best && best === loc && cloud && (rem?.t || 0) < (loc.t || 0)) { try { ref(cloudName(n)).set(loc).catch(() => {}); } catch { /* */ } } // made offline: send it up
     out.push(best || null);
   }
   // player settings: the newer of the two
