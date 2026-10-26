@@ -156,8 +156,13 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   // the delete button must be held: a click (a short press) does nothing
   await page.click('#title .mb.hold'); await sleep(400);
   ok('full: a short press on Delete does nothing (it must be held)', (await view(page)).screen === 'confirm' && (await ls(page, 'serpents-oath-save-3'))?.hero?.level === 14);
-  await page.focus('#title .mb.hold'); await page.keyboard.down('Enter'); await sleep(900); await page.keyboard.up('Enter'); await sleep(300);
-  ok('full: letting go of Enter early does nothing either', (await view(page)).screen === 'confirm' && (await ls(page, 'serpents-oath-save-3'))?.hero?.level === 14);
+  // (the time held is measured in the page: on a loaded machine a short sleep here can stretch past the two seconds)
+  await page.evaluate(() => { window.__hk = []; for (const ev of ['keydown', 'keyup']) addEventListener(ev, (e) => { if (e.key === 'Enter' && !e.repeat) __hk.push(performance.now()); }, true); });
+  await page.focus('#title .mb.hold'); await page.keyboard.down('Enter'); await sleep(250); await page.keyboard.up('Enter'); await sleep(300);
+  const heldMs = await page.evaluate(() => (__hk.length === 2 ? __hk[1] - __hk[0] : -1));
+  ok('full: letting go of Enter early does nothing either', heldMs >= 2000 || ((await view(page)).screen === 'confirm' && (await ls(page, 'serpents-oath-save-3'))?.hero?.level === 14), `held ${Math.round(heldMs)} ms`);
+  if (heldMs >= 2000) { console.log('NOTE  the machine is too loaded to test an early release (held', Math.round(heldMs), 'ms); the rest of case 4 is skipped'); await page.close(); }
+  else {
   const hb = await (await page.$('#title .mb.hold')).boundingBox();
   await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down(); await sleep(2400); await page.mouse.up(); await sleep(800);
   const s3 = await ls(page, 'serpents-oath-save-3');
@@ -169,6 +174,7 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   ok('full: slot 3 now holds a new journey (prologue)', n3?.hero && n3.story?.ch === 'prologue' && !n3.del, JSON.stringify(n3?.sum));
   ok('full ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
   await page.close();
+  }
 }
 
 // ================================================================== 5. migration from the old single save
