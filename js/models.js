@@ -2763,20 +2763,20 @@ function axeRoll(r, dt, st, bare) {
 }
 // ---------- online (Roy 26.10): the fast run, weapon swept back ----------
 // Running more than 30% over her base speed (entities.js sets st.trail; online only, the campaign never does) she runs
-// with her weapon arm swept back and the weapon trailing behind her, angled back and down, her chest leaning a little
-// further into the run: the classic blade-behind sprint. By weapon (TRAIL; offsets from the shoulder in her own frame,
-// x out to her weapon side, y up, z ahead, and the weapon's line):
-//  - a sword or axe in one hand (and a two-hander held in one by mastery): arm back, nearly straight, the blade behind
-//    her hip and out from her leg, its point back and down (the edge turned down by axeRoll);
+// as in Roy's references: the weapon arm about 95% straight, straight back from the shoulder at about chest height, the
+// weapon trailing behind her, the chest pitched hard into the run with the head up, the free fist pumping in front of her
+// chest, and a longer stride with the rear foot kicked higher (gaitPhase, gaitLegs). By weapon (TRAIL, her own frame:
+// x out to the weapon side, y up, z ahead):
+//  - a sword or an axe in one hand (and a two-hander held in one by mastery): the blade back and a little down;
 //  - a pair: both arms back, one blade each side, mirrored;
-//  - a great weapon held in both hands: let go with the left and dragged back in the right, steeper, the point low over
+//  - a great weapon held in both hands: let go with the left and dragged back in the right, steeper, its point low over
 //    the ground (never in it: the same 12 cm clearance as the carry);
-//  - a spear or polearm: let go with the left and held near the butt in the right, the shaft slanted back and a little
-//    down behind her, the point trailing;
-//  - the free arm (or the shield arm) keeps pumping.
+//  - a spear or polearm: let go with the left, held about its middle in the right (Roy), the shaft along her side, half
+//    behind her and half ahead, a little down to the back.
 // Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
-// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.15 s when a blow takes over), the weapon swinging out past her side; it lies
-// over the poses like carryV (put back at the start of the next frame), so nothing snaps or builds up.
+// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.15 s when a blow takes over), the
+// weapon swinging out past her side (swingHand); it lies over the poses like carryV (put back at the start of the next
+// frame), so nothing snaps or builds up.
 const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: armReach from the shoulder), d: the weapon's line
   blade: { a: [.17, -.27, -.95], d: [.13, -.3, -.95] },
   dual: { a: [.21, -.3, -.93], d: [.2, -.32, -.93] },
@@ -2805,7 +2805,6 @@ function swingHand(r, side, d, s, w) {
   _tr.qa.copy(A.quaternion).multiply(E.quaternion); // the hand's parent, in torso space
   H.quaternion.premultiply(_tr.qa).premultiply(R).premultiply(_tr.qa.invert());
 }
-export const trailOn = (r) => (r._tw || 0) > .5; // (tests)
 function trailV(r, dt, st, style, bare) {
   const W = r.weaponR, armed = !!W && !bare && !r._stowed && W.visible !== false;
   const want = !!(st.trail && st.moving && st.run && armed && !r.wings?.length && !busyV(r, st) && !(st.slip > .05));
