@@ -38,6 +38,26 @@ const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 const visArc = (p, top, v) => { const az = -1.25 + p * 2.5, el = Math.sin(Math.min(1, Math.max(0, p)) * Math.PI) * top - .05;
   let hx = -Math.sin(az), hz = Math.cos(az) * .7 + .35; const l = Math.hypot(hx, hz); hx /= l; hz /= l;
   return v.set(hx * Math.cos(el), Math.sin(el), hz * Math.cos(el)); };
+// v31b (Roy 25.10: the home screen follows the computer's clock "with the same times of day as the game"): the game's own
+// day, read without a scene: the light and the sky at hour h from the same keyframes (K, KD), the night factor, and where the
+// sun and the moon stand (p: 0 rising .. 1 setting, el: height, k: how much of the disc shows), as Sky.apply / applyDome do.
+// Colours come back as THREE.Color (no LOOK / rain / realm adjustments: the open sky on a fair day).
+export function skyAt(h) {
+  h = ((h % 24) + 24) % 24;
+  const seg = (T) => { let a = T[0], b = T[1]; for (let i = 0; i < T.length - 1; i++) if (h >= T[i].h && h < T[i + 1].h) { a = T[i]; b = T[i + 1]; break; } const t = (h - a.h) / (b.h - a.h || 1); return [a, b, t * t * (3 - 2 * t)]; };
+  const [a, b, s] = seg(K), [c, d, u] = seg(KD);
+  const night = h >= 20.2 || h < 4.8 ? 1 : h >= 18.8 ? (h - 18.8) / 1.4 : h < 6.2 ? 1 - (h - 4.8) / 1.4 : 0;
+  const sp = (h - 5.65) / 14.05, mp = ((h + 24 - 19.3) % 24) / 11;
+  const sunV = visArc(sp, 1.02, new THREE.Vector3()), moonV = visArc(mp <= 1 ? mp : -1, .66, new THREE.Vector3());
+  const se = sunV.y, me = moonV.y;
+  return {
+    hour: h, night,
+    sun: a.sc.clone().lerp(b.sc, s), sunI: a.si + (b.si - a.si) * s, sky: a.sk.clone().lerp(b.sk, s), ground: a.gr.clone().lerp(b.gr, s), hemiI: a.hi + (b.hi - a.hi) * s,
+    horizon: a.fg.clone().lerp(b.fg, s), zenith: c.z.clone().lerp(d.z, u), glow: c.gl.clone().lerp(d.gl, u), glowK: c.gk + (d.gk - c.gk) * u,
+    sunP: sp, sunEl: se, sunK: sstep(-.06, .03, se), sunC: SUN_SET.clone().lerp(SUN_LO, sstep(0, .14, se)).lerp(SUN_HI, sstep(.14, .5, se)),
+    moonP: mp, moonEl: me, moonK: sstep(-.06, .03, me) * (.4 + .6 * night), moonC: MOON_C.clone(), stars: night * night,
+  };
+}
 const LAMPS = 6, _c = new THREE.Color(), _hsl = {}, _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _f = new THREE.Vector3();
 export class Sky {
   constructor(scene, opts = {}) {

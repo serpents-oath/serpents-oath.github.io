@@ -15,7 +15,7 @@ import { display, initDisplay } from './display.js';
 import { setLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storedLang, storeLang } from './save.js'; // v31b: three save slots
-import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick, option 1)
+import { createHome, areaOf, isOnline } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
@@ -2080,7 +2080,11 @@ function showTitle() {
   audio.init(); audio.play('theme', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
+  const hq = new URLSearchParams(location.search).get('hour'); // ?hour=0..24: the home screen at that hour (tests, screenshots); else the computer's clock
+  { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
   createHome(document.getElementById('ui'), {
+    hour: hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null, still: !!new URLSearchParams(location.search).get('still'),
+    online: isOnline(), // the launcher's BETA ONLINE: a sign-in in place of the saves (no account logic yet)
     loadSlots: async () => {
       const sl = await loadSlots();
       const p2 = player(); if (p2.music === false) audio.setMusic(false); if (p2.sfx === false) audio.setSfx(false);
