@@ -41,7 +41,7 @@ function showNotice(round, url) {
   link.style.cssText = 'color:#ffd27a;font-weight:600;white-space:nowrap';
   const close = document.createElement('button');
   close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', he ? 'סגירה' : 'Close');
-  close.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;cursor:pointer;padding:0 4px';
+  close.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;cursor:var(--cur-hand,pointer);padding:0 4px';
   close.onclick = () => box.remove();
   box.append(txt, link, close);
   document.body.append(box);

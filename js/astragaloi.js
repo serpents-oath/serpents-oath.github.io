@@ -34,10 +34,10 @@ const CSS = `#kbg{position:fixed;inset:0;z-index:60;display:flex;align-items:cen
 #kbg .side{display:flex;align-items:center;gap:10px;margin:8px 0}
 #kbg .who{width:84px;flex:none;color:#ffd88a}
 #kbg .bones{display:flex;gap:8px;flex-wrap:wrap}
-#kbg .bone{width:58px;height:44px;border-radius:14px 14px 12px 12px/18px 18px 12px 12px;background:linear-gradient(#f4ead8,#d8c4a0 70%,#b49a74);border:2px solid #5a3a20;color:#2a1a10;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 18px/1 var(--font-body,serif);cursor:default;position:relative;user-select:none}
+#kbg .bone{width:58px;height:44px;border-radius:14px 14px 12px 12px/18px 18px 12px 12px;background:linear-gradient(#f4ead8,#d8c4a0 70%,#b49a74);border:2px solid #5a3a20;color:#2a1a10;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 18px/1 var(--font-body,serif);cursor:var(--cur-arrow,default);position:relative;user-select:none}
 #kbg .bone small{font:600 9px/1 var(--font-body,serif);color:#6a4a2c}
 #kbg .bone .k{position:absolute;top:-7px;inset-inline-start:-6px;font-size:10px;background:#5a3a20;color:#f4ead0;border-radius:6px;padding:1px 4px}
-#kbg .bone.pickable{cursor:pointer}
+#kbg .bone.pickable{cursor:var(--cur-hand,pointer)}
 #kbg .bone.pickable:hover{border-color:#c89a3a}
 #kbg .bone.marked{border-color:#e04a2a;box-shadow:0 0 0 2px #e04a2a;transform:translateY(-3px)}
 #kbg .bone.roll{animation:kbroll .45s ease-out}
@@ -45,9 +45,9 @@ const CSS = `#kbg{position:fixed;inset:0;z-index:60;display:flex;align-items:cen
 #kbg .sum{margin-inline-start:6px;min-width:70px;color:#ffd88a}
 #kbg .msg{min-height:22px;margin:8px 0;color:#fff2c8}
 #kbg .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
-#kbg button{font:700 14px/1 var(--font-body,serif);padding:9px 12px;border-radius:5px;border:2px solid #c89a3a;background:#5a3a20;color:#f4ead0;cursor:pointer}
+#kbg button{font:700 14px/1 var(--font-body,serif);padding:9px 12px;border-radius:5px;border:2px solid #c89a3a;background:#5a3a20;color:#f4ead0;cursor:var(--cur-hand,pointer)}
 #kbg button:hover:not(:disabled),#kbg button:focus-visible{background:#7a5030;outline:none;border-color:#ffd88a}
-#kbg button:disabled{opacity:.45;cursor:default}
+#kbg button:disabled{opacity:.45;cursor:var(--cur-arrow,default)}
 #kbg .keys{font-weight:400;font-size:12px;color:#b8a888;margin-top:10px}
 #kbg .score{float:inline-end;color:#ffd88a}
 @media (prefers-reduced-motion: reduce){#kbg .bone.roll{animation:none}}`;
