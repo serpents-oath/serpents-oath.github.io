@@ -428,7 +428,7 @@ export function openSanctuary(root, opts) {
   }
 
   // ---- the frame: the harbour's loop, the temple's fire, the chosen hero breathing; the hour every half a minute
-  let last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now();
+  let lastStill = null, last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now();
   const t0 = performance.now();
   function setHour(h) { hour = h; sea.setHour(h); temple.setHour(h); relight(); if (st.screen === 'select' && st.loaded) drawHeroes(); st.creator?.relight(); const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); }
   function frame(now) {
@@ -437,9 +437,10 @@ export function openSanctuary(root, opts) {
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     if (forced == null && now - lastHour > 30000) { lastHour = now; const h = hourNow(); if (Math.floor(h * 4) !== Math.floor(hour * 4)) setHour(h); else { hour = h; const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); } }
-    if (now - lastSea >= 33) {
-      lastSea = now; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;
-      sea.draw(t); temple.draw(t, { sel: st.screen === 'select' && st.loaded ? st.sel : -1 });
+    const selNow = st.screen === 'select' && st.loaded ? st.sel : -1, still1 = still ? `${hour}|${selNow}` : null; // (still: drawn again only when the hour or the chosen place changes)
+    if (now - lastSea >= 33 && (!still || still1 !== lastStill)) {
+      lastSea = now; lastStill = still1; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;
+      sea.draw(t); temple.draw(t, { sel: selNow });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
     if (!still && st.loaded && now - lastHero >= 66) {
