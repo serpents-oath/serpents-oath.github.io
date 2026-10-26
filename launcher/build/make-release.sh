@@ -6,7 +6,9 @@
 # TAG is the GitHub release tag the files are for: v<game round> by default (round 30 -> v30), the number the site
 # shows. Set TAG=... only to override it. GitHub marks the newest published release "latest", whatever its number.
 # Writes OUT_DIR/release-<tag>/ with exactly the files to attach to the DRAFT GitHub release <tag>:
-#   SerpentsOath-Launcher.zip            Windows x64 launcher (always)
+#   SerpentsOath-Setup.exe               Windows x64 launcher setup (always): THE website's Windows download
+#   SerpentsOath-Launcher.zip            Windows x64 launcher, portable ZIP of the same files (always; kept for players
+#                                        who prefer no installer, and for the release workflow's launcher-key check)
 #   SerpentsOath-Launcher-Mac.zip        macOS Apple silicon launcher (if RCODESIGN is available)
 #   SerpentsOath-Launcher-Mac-Intel.zip  macOS Intel launcher (if RCODESIGN is available)
 #   content-*.gz                         the game files, gzipped (what the launcher downloads)
@@ -15,6 +17,7 @@
 #                                        left UNSIGNED for the optional "Publish game release" workflow (GitHub secret)
 # The launchers trust launcher/keys/release-public.pem. Without that file (no release key yet) the launchers are
 # built with the development test key instead, named *-TESTKEY.zip and put in OUT_DIR/test-builds/ (never upload those).
+# Needs makensis (NSIS 3) and 7z for the setup program.
 # Env: GAME (game repo, default this checkout), ESBUILD, FONTS (as build-content.mjs), RCODESIGN, EXE_BUILD, DL.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,7 +43,7 @@ else
   LDIR="$OUT/test-builds"; SUFFIX="-TESTKEY"; export TEST_KEY=1; mkdir -p "$LDIR"
 fi
 echo "== Windows launcher"
-"$HERE/build-launcher-win.sh" "$LDIR/SerpentsOath-Launcher$SUFFIX.zip"
+"$HERE/build-launcher-win.sh" "$LDIR/SerpentsOath-Launcher$SUFFIX.zip" "$LDIR/SerpentsOath-Setup$SUFFIX.exe"
 if command -v "${RCODESIGN:-rcodesign}" >/dev/null 2>&1 || [ -x "${RCODESIGN:-}" ]; then
   echo "== macOS launchers"
   "$HERE/build-launcher-mac.sh" arm64 "$LDIR/SerpentsOath-Launcher-Mac$SUFFIX.zip"
