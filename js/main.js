@@ -9,6 +9,7 @@ import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } f
 import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
+import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
@@ -935,6 +936,7 @@ function checkDiscovery() {
 const clock = new THREE.Clock();
 const raycaster = new THREE.Raycaster(); const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
+const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
@@ -996,6 +998,7 @@ function loop() {
   let dt = Math.min(clock.getDelta(), 1 / 20);
   if (howOpen && consume('advance')) howOpen();
   ui.update();
+  if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { titleUpdate(dt); R.render(g.scene); return; }
   if (g.state === 'loading') { R.render(g.scene); return; }
   if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
@@ -1003,6 +1006,8 @@ function loop() {
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
+  { const menu = g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen(), P = g.player; // v31b: the cursor over a monster or a person (hover.js)
+    hover.tick(R.camera, g.state === 'play' && !menu && !g.cutscene && !!P && !P.dead && !document.getElementById('pause'), !!P && !P.rig?.unarmed && !g.townPeace); }
   if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)

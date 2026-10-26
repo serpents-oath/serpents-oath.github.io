@@ -962,9 +962,21 @@ const CUR_ARROW = [
   'kkk', 'kYGkk', 'kBgGGkk', '.kBgGGGkk', '.kBBgGGGGkk', '..kBBgGGGGGkk', '..kBBBgGGGGGGk', '...kBBBkkkkkk',
   '...kBBBk', '....kBBk', '....kBBk', '.....kBk', '.....kBk', '......k',
 ];
+// v31b (Roy, cursor option 1): over a live monster the dart turns into a steel xiphos with a gold hilt, tip top-left
+// (W/L/M the steel, G/g/B the gold guard and pommel, R/r the red grip); over someone to talk to a small parchment speech
+// bubble (P/p) sits beside the dart. Drawn from mockups/cursor/opt1 (make_cursors.py), pixel for pixel.
+const CUR_SWORD = [
+  '.k.k', 'kWkWk', '.kLWWk', 'kMMLWWk', '.kMMLWWk', '..kMMLWWk', '...kMMLWWk...k', '....kMMLWLk.kGk', '.....kMMLWWkGk',
+  '......kMMLkGBk', '.......kMkgBk', '........kgBRRk', '.......kBBkrrkk', '......kBkk.kkgGk', '.......k....kBBk', '.............kk',
+];
+const CUR_TALK = [
+  ...CUR_ARROW.slice(0, 8), '...kBBBkPPPPPPk', '....kBBPPPPPPPpk', '....kBBPPkPkPkpk', '.....kBPPPPPPPpk', '.....kBkPPPPppk',
+  '......k.kPpkkk', '.......kpkk', '........k',
+];
 function curSprite(rows, pal, { dx = 0, dy = 0, shadow = true } = {}) {
+  // at most 16 art px (32 css px at 1x): Chrome drops a bigger cursor near the window's edge; the shadow is clipped there
   const W = Math.max(...rows.map((r) => r.length)), H = rows.length;
-  const c = cnv(W + 1, H + 1), x = c.getContext('2d');
+  const c = cnv(Math.min(16, W + 1), Math.min(16, H + 1)), x = c.getContext('2d');
   if (shadow) { x.fillStyle = 'rgba(12,7,3,.45)'; rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') x.fillRect(i + 1, j + 1, 1, 1); }); }
   rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const col = pal[r[i]]; if (col) { x.fillStyle = col; x.fillRect(i + dx, j + dy, 1, 1); } } });
   return c;
@@ -986,6 +998,14 @@ function installCursors(st) {
   def('grabbing', down, 1, 1, 'grabbing');
   def('aim', up_, 1, 1, 'default');
   def('aim-hot', down, 1, 1, 'default');
+  // over a monster (#view.hot-foe) and over someone to talk to (#view.hot-npc), each with its darker pressed twin (hover.js)
+  const steel = { W: '#ffffff', L: '#e3e8ee', M: '#aeb8c6', R: '#d42a36', r: '#7e1420' };
+  const steelDn = { W: '#b7b7b7', L: '#a3a7ab', M: '#7d848e', R: '#981e26', r: '#5a0e17' };
+  const parch = { P: '#f4ead0', p: '#c9b48a' }, parchDn = { P: '#afa896', p: '#908163' };
+  def('foe', curSprite(CUR_SWORD, { ...gold, ...steel }), 3, 3, 'default');
+  def('foe-hot', curSprite(CUR_SWORD, { ...press, ...steelDn }, { dx: 1, dy: 1, shadow: false }), 3, 3, 'default');
+  def('talk', curSprite(CUR_TALK, { ...gold, ...parch }), 1, 1, 'default');
+  def('talk-hot', curSprite(CUR_TALK, { ...press, ...parchDn }, { dx: 1, dy: 1, shadow: false }), 1, 1, 'default');
 }
 // <i> pixel icon at an integer scale
 function ico(name, scale = 2, cls = '') {
