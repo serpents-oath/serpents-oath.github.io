@@ -216,56 +216,52 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   const { page, errors } = await boot('play=1&nohow=1&nosave=1&lvl=160&story=ch2&god=1');
   await key(page, 'KeyI');
   ok('I opens the satchel', await page.evaluate(() => __g.ui.invOpen));
+  // v31b (Roy's option 4 "Side Satchel"): five section icons, a tight grid of item icons only (no names, no filters, no side
+  // panel: everything is on the hover card), an order button in the foot
   const sec = await page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector('#inventory ' + s), $$ = (s) => [...document.querySelectorAll('#inventory ' + s)];
-    const CAT = await import('/js/catalog.js'), g = __g, lvl = g.hero.level;
+    const CAT = await import('/js/catalog.js');
     const tabs = $$('.tab').map((b) => b.dataset.tab);
-    const n0 = $$('.icard').length;
-    // search
-    const q = $('input[data-f="q"]'); q.value = 'zzqqxx'; q.dispatchEvent(new Event('input')); await sleep(50);
-    const none = $$('.icard').length, noneNote = !!$('.nomatch');
-    q.value = 'shield'; q.dispatchEvent(new Event('input')); await sleep(50);
-    const shields = $$('.icard').length;
-    // filters combine: rarity + level window + availability, every card shown passes all three
-    q.value = ''; q.dispatchEvent(new Event('input'));
-    const set = (k, v) => { const s = $(`select[data-f="${k}"]`); s.value = v; s.dispatchEvent(new Event('change')); };
-    set('rar', 'normal'); set('lvl', 'use'); set('av', 'ok'); await sleep(50);
-    const keys = $$('.icard').map((b) => b.dataset.k.split(':').slice(1).join(':'));
-    const allPass = keys.every((id) => { const I = CAT.itemInfo(id); return I && I.rarity === 'normal' && I.reqLevel <= lvl; });
-    const combined = keys.length;
-    // sections are independent: the armour section starts unfiltered, and the weapons keep theirs
+    const cells = $$('.bcell[data-k]'), n0 = cells.length;
+    const iconsOnly = cells.every((b) => !b.querySelector('.tnm') && !/[a-z]{3}/i.test(b.textContent)) && !$('.detail') && !$('input[data-f]');
+    const order = () => $$('.bcell[data-k]').map((b) => b.dataset.k).join();
+    const o0 = order(); $('.isort').click(); await sleep(80); const lvls = $$('.bcell[data-k]').map((b) => CAT.itemInfo(b.dataset.k.split(':').slice(1).join(':'))?.reqLevel ?? 0);
+    const byLevel = $('.isort b').textContent, o1 = order();
+    const usable = $$('.bcell[data-k]').filter((b) => !b.classList.contains('locked')).map((b) => CAT.itemInfo(b.dataset.k.split(':').slice(1).join(':'))?.reqLevel ?? 0);
+    const sortedOk = usable.every((v, i) => !i || usable[i - 1] >= v);
+    $('.isort').click(); await sleep(50); $('.isort').click(); await sleep(50); const back = order() === o0;
     $('.tab[data-tab="gear"]').click(); await sleep(80);
-    const armorRar = $('select[data-f="rar"]').value, armorCards = $$('.icard').length, armorCats = $$('.ichip').map((b) => b.dataset.c);
+    const armorCats = [...new Set($$('.bcell[data-k]').map((b) => CAT.itemInfo(b.dataset.k.split(':').slice(1).join(':'))?.slot))];
     $('.tab[data-tab="mounts"]').click(); await sleep(80);
-    const mounts = $$('.icard').length;
+    const mounts = $$('.bcell[data-k]').length;
+    $('.tab[data-tab="quests"]').click(); await sleep(80);
+    const quests = $$('.qrow').length;
     $('.tab[data-tab="weapons"]').click(); await sleep(80);
-    const kept = $('select[data-f="rar"]').value === 'normal' && $$('.icard').length === combined;
-    $('.ireset').click(); await sleep(50);
-    return { tabs, n0, none, noneNote, shields, allPass, combined, armorRar, armorCards, armorCats, mounts, kept, back: $$('.icard').length };
+    return { tabs, n0, iconsOnly, changed: o1 !== o0, byLevel, sortedOk, back, armorCats, mounts, quests };
   });
-  ok('sections: Armor, Weapons and Mounts', ['weapons', 'gear', 'mounts'].every((t) => sec.tabs.includes(t)) && !sec.tabs.includes('skills'), sec.tabs.join(','));
-  ok('search: nothing matches -> an empty note', sec.none === 0 && sec.noneNote);
-  ok('search: a word finds its items', sec.shields > 0 && sec.shields < sec.n0, `${sec.shields} of ${sec.n0}`);
-  ok('filters combine (rarity + up to my level + available)', sec.allPass && sec.combined > 0, `${sec.combined} shown`);
-  ok('armor section works on its own (own filters, armour categories)', sec.armorRar === 'all' && sec.armorCards > 0 && sec.armorCats.includes('helmet'), sec.armorCats.join(','));
+  ok('sections: Weapons, Armor, Mounts, Items and Quests (five icons)', ['weapons', 'gear', 'mounts', 'items', 'quests'].every((t) => sec.tabs.includes(t)) && !sec.tabs.includes('skills'), sec.tabs.join(','));
+  ok('the bag shows the items themselves: icons, no names, no filters, no side panel', sec.n0 > 0 && sec.iconsOnly, `${sec.n0} items`);
+  ok('the order button sorts by level (usable items, highest first)', sec.changed && sec.sortedOk && /Level/.test(sec.byLevel), sec.byLevel);
+  ok('the order button comes back round to the first order', sec.back);
+  ok('armor section holds armour only', sec.armorCats.length > 0 && sec.armorCats.every((c) => ['helmet', 'body', 'boots', 'wings'].includes(c)), sec.armorCats.join(','));
   ok('mounts section shows mounts', sec.mounts >= 0);
-  ok('the weapons keep their filters when coming back', sec.kept);
-  ok('clear brings everything back', sec.back === sec.n0);
+  ok('quests are a section of the satchel', sec.quests > 0, `${sec.quests} quests`);
   // tooltips: the numbers are the catalog's
   const tip = await page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), CAT = await import('/js/catalog.js');
     const tip = document.getElementById('itemtip'); let c;
     for (let i = 0; i < 4 && !tip.classList.contains('on'); i++) { // (a slow frame may redraw the list under the pointer: hover again)
-      c = [...document.querySelectorAll('#inventory .icard')].find((b) => b.dataset.k.startsWith('weapon:')); c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await sleep(600);
+      c = [...document.querySelectorAll('#inventory .bcell[data-k]')].find((b) => b.dataset.k.startsWith('weapon:') && CAT.itemInfo(b.dataset.k.split(':').slice(1).join(':'))?.stats?.power != null); c.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await sleep(600);
     }
     const id = c.dataset.k.split(':').slice(1).join(':'), I = CAT.itemInfo(id);
     const r = tip.getBoundingClientRect();
-    const sv = [...tip.querySelectorAll('.strow')].find((x) => /Power|עוצמה/.test(x.querySelector('.sl')?.textContent || ''))?.querySelector('.sv')?.textContent;
+    const sv = [...tip.querySelectorAll('.tt-row')].find((x) => /Power|עוצמה/.test(x.querySelector('.sl')?.textContent || ''))?.querySelector('.sv')?.textContent;
     const on = tip.classList.contains('on');
     c.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
-    return { on, sv, power: I.stats.power, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, name: tip.querySelector('.nm')?.textContent, want: I.name.en };
+    return { on, sv, power: I.stats.power, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, name: tip.querySelector('.tt-nm')?.textContent, want: I.name.en, beside: r.right <= document.querySelector('#inventory .invbook').getBoundingClientRect().left };
   });
   ok('a tooltip shows on hover, inside the screen', tip.on && tip.inside, JSON.stringify({ on: tip.on, inside: tip.inside }));
+  ok('the card opens over the world beside the drawer, never over the bag', tip.beside);
   ok('the tooltip shows the item and its catalog Power', tip.name === tip.want && tip.sv != null && parseFloat(tip.sv) === Math.round(+tip.power * 10) / 10 || Math.abs(parseFloat(tip.sv) - +tip.power) < .51, `${tip.sv} vs ${tip.power}`);
   // set thresholds: wear pieces of one set and read the set box against setStatus
   const setx = await page.evaluate(async () => {
@@ -276,12 +272,14 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     __g.ui.closeInventory();
     const bySlot = {}; for (const id of ids) { const sl = CAT.itemInfo(id).slot; if (!bySlot[sl]) bySlot[sl] = id; }
     const pick = Object.values(bySlot).slice(0, 3); for (const id of pick) H.wear(id); g.player.wearGear();
+    const other = ids.find((id) => !pick.includes(id)) || null; // (a piece of the set still in the bag: its card)
     const S = CAT.setStatus(H).find((x) => x.setId === sid);
     __g.ui.invBtn.click(); await sleep(300);
     document.querySelector('#inventory .tab[data-tab="gear"]').click(); await sleep(100);
-    const sel = document.querySelector('#inventory select[data-f="set"]'); sel.value = sid; sel.dispatchEvent(new Event('change')); await sleep(80);
-    document.querySelector('#inventory .icard').click(); await sleep(80);
-    const box = document.querySelector('#inventory .detail .setbox')?.textContent.replace(/\s+/g, ' ') || '';
+    const cell = other && document.querySelector(`#inventory .bcell[data-k="gear:${other}"]`);
+    const el = cell || document.querySelector(`#previewwin .pdslot[data-k="gear:${pick[0]}"]`);
+    el?.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(120);
+    const box = document.querySelector('#itemtip .tt-set')?.textContent.replace(/\s+/g, ' ') || '';
     return { S, box };
   });
   if (setx) {
@@ -290,39 +288,24 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     ok('set box: current bonus', box.includes(`${S.pct}%`));
     ok('set box: next threshold', S.nextAt ? box.includes(`${S.nextAt}/${S.max}`) && box.includes(`${S.nextPct}%`) : /Full set/.test(box));
   } else ok('set box (no set pieces owned at this level)', false);
-  // the preview: hidden by default, its own window, the satchel keeps its size
+  // the preview (v31b): her figure is part of the drawer, shown whenever the satchel is
   const pv = await page.evaluate(async () => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const before = !!document.getElementById('previewwin') && !document.getElementById('previewwin').classList.contains('hidden');
-    const r0 = document.querySelector('#inventory .invbook').getBoundingClientRect();
-    document.querySelector('#inventory .pvbtn').click(); await sleep(500);
-    const r1 = document.querySelector('#inventory .invbook').getBoundingClientRect();
-    const w = document.getElementById('previewwin'), outside = !document.getElementById('inventory').contains(w);
-    const cv = w.querySelector('canvas'), drawn = cv.width > 0;
-    document.querySelector('#inventory .pvbtn').click(); await sleep(100);
-    const hidden = w.classList.contains('hidden');
-    return { before, same: r0.width === r1.width && r0.height === r1.height, outside, drawn, hidden };
+    const w = document.getElementById('previewwin'), inside = !!w && document.getElementById('inventory').contains(w);
+    const cv = w?.querySelector('canvas'), drawn = cv && cv.width > 0;
+    return { inside, drawn, open: __g.ui.previewOpen() };
   });
-  ok('preview: hidden by default', !pv.before);
-  ok('preview: its own window, outside the satchel', pv.outside && pv.drawn);
-  ok('preview: the satchel keeps all its room', pv.same);
-  ok('preview: the arrow hides it again', pv.hidden);
-  // dragging: by the title bar; buttons and inputs keep working and never start a drag
+  ok('preview: her figure is inside the drawer, open with it', pv.inside && pv.drawn && pv.open, JSON.stringify(pv));
+  // the drawer is fixed at the edge: a drag on its head does not move it, and its close button works
   const drag = async (sel) => {
     const h = await page.$(sel); const b = await h.boundingBox();
     const x = b.x + 20, y = b.y + Math.min(20, b.height / 2);
     await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - 60, y + 3, { steps: 6 }); await page.mouse.move(x - 60, y, { steps: 2 }); await page.mouse.up(); await sleep(100);
   };
   const rect = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }, sel);
-  let a = await rect('#inventory .invbook'); await drag('#inventory .invhead .who'); let b = await rect('#inventory .invbook');
-  ok('the satchel drags by its head', b[0] === a[0] - 60 && Math.abs(b[1] - a[1]) <= 1, `${a} -> ${b}`);
-  const inp = await page.$('#inventory input[data-f="q"]'); const ib = await inp.boundingBox();
-  a = await rect('#inventory .invbook');
-  await page.mouse.move(ib.x + 10, ib.y + 10); await page.mouse.down(); await page.mouse.move(ib.x + 80, ib.y + 40, { steps: 5 }); await page.mouse.up();
-  await page.keyboard.type('helm'); await sleep(100);
-  b = await rect('#inventory .invbook');
-  ok('an input never drags the window, and typing works', a.join() === b.join() && (await page.evaluate(() => document.querySelector('#inventory input[data-f="q"]').value)) === 'helm');
-  await page.evaluate(() => __g.ui.closeInventory());
+  let a = await rect('#inventory .invbook'); await drag('#inventory .invhead h2'); let b = await rect('#inventory .invbook');
+  ok('the satchel is a drawer fixed at the edge (a drag does not move it)', a.join() === b.join(), `${a} -> ${b}`);
+  await page.locator('#inventory .invhead .x').click(); await sleep(200);
+  ok('its close button works', await page.evaluate(() => !__g.ui.invOpen));
   await page.evaluate(() => { __g.storyFight = true; __g.ui.toggleSkills(); });
   await sleep(300);
   a = await rect('#skillwin'); await drag('#skillwin .whead h2'); b = await rect('#skillwin');
@@ -356,12 +339,10 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     const pick = (c) => H.weapons.find((id) => T.weaponCat({ W: W.WEAPONS[id], weapon: id }, CAT.itemInfo) === c);
     const sh = H.gearOwned.find((id) => W.GEAR[id]?.slot === 'shield'); g.player.equip(pick('sword2')); if (sh) { H.wear(sh); g.player.wearGear(); }
     g.ui.invBtn.click(); await sleep(300);
-    document.querySelector('#inventory .ichip[data-c="dualSword"]').click(); await sleep(80);
-    document.querySelector('#inventory .icard').click(); await sleep(80);
-    const d1 = document.querySelector('#inventory .detail').textContent;
-    document.querySelector('#inventory .ichip[data-c="axe2"]').click(); await sleep(80);
-    document.querySelector('#inventory .icard:not(.eq)').click(); await sleep(80);
-    const d2 = document.querySelector('#inventory .detail').textContent;
+    const card = async (c) => { const id = H.weapons.find((x) => x !== H.weapon && T.weaponCat({ W: W.WEAPONS[x], weapon: x }, CAT.itemInfo) === c && document.querySelector(`#inventory .bcell[data-k="weapon:${x}"]`));
+      document.querySelector(`#inventory .bcell[data-k="weapon:${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(120); return document.getElementById('itemtip').textContent; };
+    const d1 = await card('dualSword');
+    const d2 = await card('axe2');
     g.ui.closeInventory();
     return { pairBoth: /occupies both hands/.test(d1), noShield: /No shield can be carried/.test(d1), loadout: /Your hands now/.test(d1) && /shield comes off/.test(d1),
       mastery: /mastery from level 100/.test(d2), grip: /85% weapon damage/.test(d2), normal: /Normal grip: both hands/.test(d2) };
