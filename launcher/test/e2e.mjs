@@ -101,14 +101,16 @@ const winq = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow
 await page.click('#w-max'); await waitFor(async () => (await winq()).max, { what: 'maximize' }); await sleep(500);
 check('custom maximize button maximizes', (await winq()).max);
 await shot(page, '07-maximized-en');
-await page.click('#lang'); await sleep(400);
-check('language switch: Hebrew, right-to-left', (await ui(page)).dir === 'rtl');
+await page.click('#lang'); await sleep(200);
+check('the globe opens the language menu (Hebrew, English)', await page.evaluate(() => !document.querySelector('#lang-menu').hidden && document.querySelectorAll('#lang-menu .lopt').length === 2));
+await page.click('#lang-menu [data-l=he]'); await sleep(400);
+check('language switch: Hebrew, right-to-left, kept for the game', (await ui(page)).dir === 'rtl' && (await page.evaluate(() => localStorage.getItem('serpents-oath-lang') + localStorage.getItem('so-launcher-lang'))) === 'hehe');
 await shot(page, '08-maximized-he');
 await page.click('#w-max'); await waitFor(async () => !(await winq()).max, { what: 'restore' }); await sleep(400);
 check('custom restore button restores the compact size', !(await winq()).max);
 await shot(page, '09-compact-he');
 await page.click('#online'); await sleep(200); await shot(page, '10-online-he'); await page.keyboard.press('Escape');
-await page.click('#lang'); await sleep(200);
+await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(200);
 await page.click('#w-min'); await waitFor(async () => (await winq()).min, { what: 'minimize' });
 check('custom minimize button minimizes', (await winq()).min);
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.restore(); w.show(); });
@@ -125,12 +127,17 @@ await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindow
 
 // ---------- 3. CAMPAIGN: the installed game runs, with the same save storage ----------
 step('3.');
+// v31b: the game has no language choice of its own; it starts in the launcher's (Hebrew here, then English again)
+await page.click('#lang'); await page.click('#lang-menu [data-l=he]'); await sleep(300);
 await page.click('#primary');
 const gameWin = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { what: 'game window' });
 const gameUrl = gameWin.url();
 check('CAMPAIGN opens the installed game from the chosen folder (spaces, apostrophe, non-ASCII path)', decodeURIComponent(gameUrl) === 'file://' + path.join(root, 'game', 'index.html'), decodeURIComponent(gameUrl));
 const booted = await waitFor(() => gameWin.evaluate(() => document.querySelectorAll('#ui *').length > 3 && typeof window.soShell === 'object' && window.soShell.launcher === true).catch(() => false), { timeout: 90000, what: 'game boot' }).catch(() => false);
 check('the game boots from the split content files (UI built, launcher shell API present)', booted);
+const glang = await gameWin.evaluate(() => [window.soShell.lang, document.documentElement.lang, document.documentElement.dir].join(',')).catch((e) => String(e));
+check('the game starts in the language chosen in the launcher (Hebrew, RTL)', glang === 'he,he,rtl', glang);
+await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(300);
 await sleep(3000);
 const within = (p, ms) => Promise.race([p, sleep(ms).then(() => 'timeout')]);
 await within(gameWin.screenshot({ path: path.join(SHOTS, '13-game-running.png') }).catch(() => {}), 30000);
@@ -268,12 +275,12 @@ const ud3 = await tmpdir('so-ud3');
 ({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
 await waitFor(async () => /no launcher release/i.test((await ui(page)).status), { what: 'no release' });
 check('no launcher release published yet: INSTALL is disabled and the reason is shown', (await ui(page)).disabled);
-await page.evaluate(() => { localStorage.setItem('serpents-oath-save', JSON.stringify({ lang: 'he', t: 1 })); localStorage.removeItem('so-launcher-lang'); });
+await page.evaluate(() => { localStorage.setItem('serpents-oath-save', JSON.stringify({ lang: 'he', t: 1 })); localStorage.removeItem('so-launcher-lang'); localStorage.removeItem('serpents-oath-lang'); });
 await shot(page, '23-no-release-yet');
 await app.close();
-({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
+({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third'), askLang: true }));
 await sleep(1500);
-check('the launcher follows the language saved by the game (Hebrew, RTL)', (await ui(page)).dir === 'rtl');
+check('first launch asks the language once, offering the one the game saved (Hebrew, RTL)', (await ui(page)).dir === 'rtl' && (await page.evaluate(() => !document.querySelector('#lmodal').hidden && document.activeElement?.dataset.l === 'he')));
 await shot(page, '24-no-release-he');
 await app.close();
 

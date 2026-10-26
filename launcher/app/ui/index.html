@@ -16,7 +16,13 @@
   <span class="t-name" lang="en" dir="ltr">The Serpent's Oath</span>
   <span class="t-sub" data-t="launcher"></span>
   <span class="t-fill"></span>
-  <button class="chip t-lang nodrag" id="lang" type="button"></button>
+  <div class="t-langw nodrag">
+    <button class="chip t-lang" id="lang" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><svg class="globe" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg><span id="lang-cur"></span></button>
+    <div class="lmenu" id="lang-menu" role="menu" hidden>
+      <button type="button" role="menuitemradio" class="lopt" data-l="he" lang="he">עברית</button>
+      <button type="button" role="menuitemradio" class="lopt" data-l="en" lang="en">English</button>
+    </div>
+  </div>
   <div class="wctl nodrag" role="group" id="wctl">
     <button type="button" id="w-min" class="wbtn" data-tip="w_min"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="8" width="8" height="2"/></svg></button>
     <button type="button" id="w-max" class="wbtn" data-tip="w_max"><svg viewBox="0 0 12 12" aria-hidden="true" class="i-max"><path d="M2 2h8v8H2zM4 5v3h4V5z" fill-rule="evenodd"/></svg><svg viewBox="0 0 12 12" aria-hidden="true" class="i-res"><path d="M4 1h7v7H9V3H4zM1 4h7v7H1zM3 7v2h3V7z" fill-rule="evenodd"/></svg></button>
@@ -97,6 +103,18 @@
     <h2 id="m-h" data-t="online_h"></h2>
     <p id="m-p" data-t="online_p"></p>
     <button type="button" class="slab" id="m-ok" data-t="online_ok"></button>
+  </div>
+</div>
+<div class="modal" id="lmodal" hidden>
+  <div class="m-card parch lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
+    <div class="m-crest" aria-hidden="true"></div>
+    <svg class="globe big" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg>
+    <h2 id="lm-h"><span lang="he" dir="rtl">בחירת שפה</span> · <span lang="en" dir="ltr">Choose a language</span></h2>
+    <div class="lm-row">
+      <button type="button" class="slab" data-l="he" lang="he" dir="rtl">עברית</button>
+      <button type="button" class="slab" data-l="en" lang="en" dir="ltr">English</button>
+    </div>
+    <p class="lm-p" id="lm-p"></p>
   </div>
 </div>
 <div class="tip" id="tip" role="tooltip" hidden></div>

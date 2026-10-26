@@ -1140,7 +1140,7 @@ export function createUI(root) {
     if (color && color !== portraitCol) { portraitCol = color; ui.portrait.style.setProperty('--glow', color); }
   };
 
-  // static labels follow the language (createUI runs before the language is picked)
+  // static labels follow the language (createUI runs before main.js sets it)
   ui.relabel = () => {
     $('.lvl .lv', hud).textContent = t(UI.lv);
     for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory], [skBtn, IX.skills]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
@@ -1212,7 +1212,7 @@ export function createUI(root) {
     b.classList.remove('hidden'); setFill('ally', f);
     if (who !== undefined) $('.who', b).textContent = label(NAMES[who]?.n ?? who);
   };
-  let objTxt = null; // round 33: kept, so a language switch mid-game (main.js switchLang) redraws it
+  let objTxt = null; // round 33: kept, so a change of the page language redraws it
   ui.objective = (txt, quiet) => {
     const o = $('#objective', hud); objTxt = txt;
     o.innerHTML = txt ? `<b>${tx(UI.objective)}</b>${tx(txt)}` : '';

@@ -4,8 +4,12 @@
 // game's own "a new version is out, download it" notice is not needed).
 const { contextBridge, ipcRenderer } = require('electron');
 
+// `lang` is the language chosen in the launcher (v31b: the game has no language choice of its own; js/i18n.js).
+let lang = null;
+try { lang = ipcRenderer.sendSync('game:lang'); } catch { /* the launcher's page stored it too ('so-launcher-lang') */ }
 contextBridge.exposeInMainWorld('soShell', {
   launcher: true,
+  lang: lang === 'he' || lang === 'en' ? lang : null,
   setFullScreen: (on) => ipcRenderer.invoke('game:setFullScreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('game:isFullScreen'),
   onFullScreen: (fn) => ipcRenderer.on('game:fullscreen', (_e, v) => fn(!!v)),

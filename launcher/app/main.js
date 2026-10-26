@@ -353,6 +353,8 @@ function start() {
   const fromGame = (e) => gameWin && e.sender === gameWin.webContents;
   ipcMain.handle('game:setFullScreen', (e, on) => { if (!fromGame(e)) return false; gameWin.setFullScreen(!!on); return gameWin.isFullScreen(); });
   ipcMain.handle('game:isFullScreen', (e) => (fromGame(e) ? gameWin.isFullScreen() : false));
+  // v31b: the game's language is the launcher's (game-preload.js asks once, as the page starts; js/i18n.js resolveLang)
+  ipcMain.on('game:lang', (e) => { e.returnValue = fromGame(e) && (model.lang === 'he' || model.lang === 'en') ? model.lang : null; });
   ipcMain.on('game:initialDisplay', (e, full) => { if (fromGame(e) && full) gameWin.setFullScreen(true); });
 
   app.on('second-instance', () => {
