@@ -133,7 +133,7 @@ if (want('day')) {
   ok('5 deaths: the same ghost and grave every time (built once, kept)', ids.every((c) => c.ghostId === c1.ghostId && c.graveId === c1.graveId), ids.map((c) => c.ghostId?.slice(0, 6)));
   ok('5 deaths: none of it left in the scene after each continue', ids.every((c) => c.mine === 0), ids.map((c) => c.mine));
   const grow = cs.map((c, i) => { const b = i ? cs[i - 1] : c1; return { meshes: c.meshes - b.meshes, geo: c.geo - b.geo, tex: c.tex - b.tex }; });
-  ok('deaths 2-4 in one place: no meshes, geometries or textures pile up (meshes and textures flat; geometries: the base game's own fall-and-rise adds ~3 a death with this effect switched off too, measured)', grow.every((d) => d.meshes <= Math.max(0, idle.meshes) + 2 && d.geo <= 3 * Math.max(0, idle.geo) + 8 && d.tex <= Math.max(0, idle.tex) + 1), { idle, perDeath: grow, counts: cs.map((c) => [c.meshes, c.geo, c.tex]) });
+  ok('deaths 2-4 in one place: no meshes, geometries or textures pile up (meshes and textures flat; geometries: the base game\'s own fall-and-rise adds ~3 a death with this effect switched off too, measured)', grow.every((d) => d.meshes <= Math.max(0, idle.meshes) + 2 && d.geo <= 3 * Math.max(0, idle.geo) + 8 && d.tex <= Math.max(0, idle.tex) + 1), { idle, perDeath: grow, counts: cs.map((c) => [c.meshes, c.geo, c.tex]) });
   ok('day: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
   await page.close();
 }
