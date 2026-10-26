@@ -8,6 +8,11 @@ import * as T from './terrain.js';
 import { t } from './i18n.js';
 import { WEAPONS, GEAR, SKILLS, withGrade } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
+import { isOnline } from './mode.js';
+// BETA ONLINE (Roy 26.10): no cheat codes online. The pause menu does not offer Codes there (main.js), a code typed anyway
+// is unknown, and no code is ever on (even one carried in a save). Online GM powers come later, through chat, and every
+// one of them is checked on the server against the account's admin flag (server/supabase: admin_unlock, require_admin).
+const ONLINE = isOnline();
 
 const L = (he, en) => ({ he, en });
 export const CODES = {
@@ -60,12 +65,12 @@ export const CX = {
   mapAll: L('<b>כל המפה גלויה.</b> פתחי אותה עם M.', '<b>The whole map is revealed.</b> Open it with M.'),
 };
 export const SPEED_K = 10;
-export const cheatOn = (g, id) => !!g.flags?.cheats?.[id];
+export const cheatOn = (g, id) => !ONLINE && !!g.flags?.cheats?.[id];
 export const activeCheats = (g) => Object.entries(CODES).filter(([, c]) => cheatOn(g, c.id)).map(([code, c]) => ({ code, id: c.id, name: c.name }));
 
 // toggles the code's cheat; returns {known, on, name, code}
 export function enterCode(g, raw) {
-  const code = String(raw).trim().toUpperCase(), c = CODES[code];
+  const code = String(raw).trim().toUpperCase(), c = ONLINE ? null : CODES[code];
   if (!c) return { known: false };
   if (c.once) { c.on?.(g); g.autosave?.(); return { known: true, on: true, once: true, name: c.name, code }; }
   const all = g.flags.cheats ||= {};

@@ -12,6 +12,8 @@ import { drawTitleArt, ART_H } from './titleart.js';
 import { PLACES, HALF } from './terrain.js';
 import { LANG } from './i18n.js';
 import { createScene, renderV, LOOP } from './homescene.js';
+import { errorText } from './online/messages.js';
+import { USERNAME } from './online/names.js';
 
 const STAGE_W = 1280, STAGE_H = 720, HOLD_MS = 2000;
 const S = {
@@ -50,8 +52,22 @@ const S = {
   onPass: ['סיסמה', 'Password'],
   onEnter: ['כניסה', 'Sign in'],
   onNeed: ['צריך למלא שם משתמש וסיסמה', 'Enter a username and a password'],
-  onSoon: ['המשחק המקוון עוד בדרך. תודה על הסבלנות!', 'Online play is coming soon. Thank you for your patience!'],
-  onFoot: ['גרסת בטא: עוד אין חשבונות', 'Beta: accounts are not open yet'],
+  onFoot: ['גרסת בטא: המשחק המקוון בבנייה', 'Beta: online play is being built'],
+  onRegTitle: ['יצירת חשבון', 'Create an account'],
+  onPass2: ['הסיסמה שוב', 'Password again'],
+  onCreate: ['ליצור חשבון', 'Create account'],
+  onToReg: ['ליצור חשבון חדש', 'Create an account'],
+  onToIn: ['כבר יש חשבון? לכניסה', 'Have an account? Sign in'],
+  onUserHint: [`${USERNAME.min}-${USERNAME.max} אותיות, ספרות או _`, `${USERNAME.min}-${USERNAME.max} letters, digits or _`],
+  onBusyIn: ['נכנסים…', 'Signing in…'],
+  onBusyReg: ['יוצרים את החשבון…', 'Creating the account…'],
+  onRestoring: ['מתחברים לחשבון…', 'Connecting to your account…'],
+  onSigned: ['מחוברים בתור', 'Signed in as'],
+  onMade: ['החשבון נוצר. ברוכים הבאים!', 'Your account is ready. Welcome!'],
+  onChars: ['הדמויות שלך', 'Your characters'],
+  onCharsSoon: ['בחירת דמויות ויצירת דמות חדשה יגיעו בשלב הבא של הבטא.', 'Choosing and creating characters comes in the next step of the beta.'],
+  onOut: ['יציאה מהחשבון', 'Sign out'],
+  onOutDone: ['היציאה מהחשבון הושלמה.', 'Signed out.'],
 };
 // (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
 const tx = (k) => (S[k] || [k, k])[LANG === 'he' ? 0 : 1];
@@ -118,6 +134,7 @@ function icon(name, px = 2) {
 }
 const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${label}</span>`;
 
+// online: opts.online (js/mode.js isOnline) and opts.auth (js/online/client.js: register, signIn, signOut, restore, signedIn)
 // opts: loadSlots() -> [{n, data|null}], thumb(n) -> dataURL|null, deleteSlot(n), cloud() -> bool, onPlay(n, data), onNew(n),
 // onSettings(returnFocus), canQuit, onQuit(), sfx(name, vol), busy() -> true while a window of the game is open over the home,
 // hour: a forced hour (else the computer's clock)
@@ -156,7 +173,8 @@ export function createHome(root, opts) {
     try { tabArt ||= drawTitleArt({ portrait: false }); c.getContext('2d').drawImage(tabArt, [8, 132, 256][i % 3], [16, ART_H - 80][Math.floor(i / 3)], 120, 64, 0, 0, 120, 64); return c.toDataURL(); } catch { return ''; }
   };
 
-  const st = { screen: 'loading', slots: [], del: null, cloud: false };
+  const st = { screen: 'loading', slots: [], del: null, cloud: false,
+    on: { view: 'signin', busy: false, msg: '', kind: '', u: '' } }; // online: signin | register | restoring | in
   const saves = () => st.slots.filter((s) => s.data).sort((a, b) => (b.data.t || 0) - (a.data.t || 0)); // newest first
   const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
   const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
@@ -180,18 +198,7 @@ export function createHome(root, opts) {
     // no saves: New Game takes Continue's place and its gold
     const neu = s0 ? `<button type="button" class="li newg" data-a="new">${icon('plus')}${tx('newGame')}<span class="s"><span class="num">${used} / 3</span> ${L2('שמירות', 'saves')}</span></button>`
       : `<button type="button" class="cont first" data-a="new"><kbd>Enter</kbd><span class="plus">${icon('plus', 4)}</span><span class="ci"><b>${tx('newGame')}</b><span class="m">${tx('newFirst')}</span></span></button>`;
-    if (opts.online) {
-      scene.innerHTML = `${logo}<div class="rail online"><form class="login" novalidate autocomplete="on">
-        <div class="ohead"><span class="obadge">${tx('onBadge')}</span><b>${tx('onTitle')}</b></div>
-        <label class="fld"><span>${tx('onUser')}</span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" maxlength="32" dir="auto"></label>
-        <label class="fld"><span>${tx('onPass')}</span><input class="in" name="password" type="password" autocomplete="current-password" maxlength="64" dir="auto"></label>
-        <button type="submit" class="li enter" data-a="login">${icon('play')}${tx('onEnter')}</button>
-        <p class="omsg" role="status" aria-live="polite"></p></form>
-        <div class="list"><button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
-        ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>
-        <div class="foot"><i></i>${tx('onFoot')}</div></div>`;
-      return;
-    }
+    if (opts.online) { scene.innerHTML = `${logo}${onlineRail()}`; return; }
     let out = `${logo}<div class="rail">${cont}<div class="list">${neu}
       <button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
       ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>
@@ -215,9 +222,81 @@ export function createHome(root, opts) {
     scene.innerHTML = out;
   }
 
+  // ---- online (BETA ONLINE): sign in, create an account, the signed-in placeholder for the character select (Phase C)
+  function onlineRail() {
+    const o = st.on;
+    const msg = `<p class="omsg${o.kind ? ' ' + o.kind : ''}" role="status" aria-live="polite">${esc(o.msg)}</p>`;
+    const badge = `<span class="obadge">${tx('onBadge')}</span>`;
+    const list = `<div class="list"><button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
+        ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>`;
+    const foot = `<div class="foot"><i></i>${tx('onFoot')}</div>`;
+    let card;
+    if (o.view === 'restoring') card = `<div class="login"><div class="ohead">${badge}<b>${tx('onTitle')}</b></div><p class="omsg">${tx('onRestoring')}</p></div>`;
+    else if (o.view === 'in') {
+      const u = opts.auth?.user?.username || '';
+      card = `<div class="login signed"><div class="ohead">${badge}<b>${tx('onChars')}</b></div>
+        <p class="ohello">${tx('onSigned')} <bdi>${esc(u)}</bdi></p><p class="osoon">${tx('onCharsSoon')}</p>
+        <button type="button" class="li enter" data-a="signout">${icon('door')}${tx('onOut')}</button>${msg}</div>`;
+    } else {
+      const reg = o.view === 'register';
+      card = `<form class="login${reg ? ' reg' : ''}" novalidate autocomplete="on">
+        <div class="ohead"><div class="orow">${badge}<button type="button" class="olink" data-a="${reg ? 'tosignin' : 'toreg'}">${tx(reg ? 'onToIn' : 'onToReg')}</button></div><b>${tx(reg ? 'onRegTitle' : 'onTitle')}</b></div>
+        <label class="fld"><span>${tx('onUser')}${reg ? ` <i class="ohint">· ${tx('onUserHint')}</i>` : ''}</span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="off" maxlength="32" dir="auto" value="${esc(o.u)}"></label>
+        <label class="fld"><span>${tx('onPass')}</span><input class="in" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" maxlength="72" dir="auto"></label>
+        ${reg ? `<label class="fld"><span>${tx('onPass2')}</span><input class="in" name="password2" type="password" autocomplete="new-password" maxlength="72" dir="auto"></label>` : ''}
+        <button type="submit" class="li enter" data-a="login">${icon('play')}${tx(reg ? 'onCreate' : 'onEnter')}</button>${msg}</form>`;
+      if (reg) return `<div class="rail online">${card}${foot}</div>`; // (no Settings / Quit while making an account: Esc goes back)
+    }
+    return `<div class="rail online">${card}${list}${foot}</div>`;
+  }
+  function onlineView(view, { msg = '', kind = '', focus } = {}) {
+    const f = scene.querySelector('form.login'); if (f?.username) st.on.u = f.username.value.trim();
+    Object.assign(st.on, { view, msg, kind, busy: false }); render();
+    focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in')));
+  }
+  function onlineMsg(text, kind) { st.on.msg = text; st.on.kind = kind; const m = scene.querySelector('.omsg'); if (m) { m.className = 'omsg' + (kind ? ' ' + kind : ''); m.textContent = text; } }
+  async function submit() {
+    const f = scene.querySelector('form.login'); if (!f || st.on.busy) return;
+    const reg = st.on.view === 'register', u = f.username, p = f.password, p2 = f.password2 || null;
+    const fields = [u, p, p2].filter(Boolean), empty = fields.filter((i) => (i === u ? !i.value.trim() : !i.value));
+    for (const i of fields) i.closest('.fld').classList.toggle('bad', empty.includes(i));
+    if (empty.length) { onlineMsg(tx('onNeed'), 'err'); focusAt(empty[0]); opts.sfx?.('ui', .5); return; }
+    if (reg && p.value !== p2.value) { p2.closest('.fld').classList.add('bad'); onlineMsg(errorText('PASSWORD_MISMATCH', LANG === 'he'), 'err'); p2.value = ''; focusAt(p2); opts.sfx?.('ui', .5); return; }
+    opts.sfx?.('ui');
+    st.on.u = u.value.trim(); st.on.busy = true;
+    const btn = f.querySelector('[data-a=login]'); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+    onlineMsg(tx(reg ? 'onBusyReg' : 'onBusyIn'), '');
+    try {
+      if (!opts.auth) throw Object.assign(new Error('NOT_CONFIGURED'), { code: 'NOT_CONFIGURED' });
+      if (reg) await opts.auth.register(u.value, p.value); else await opts.auth.signIn(u.value, p.value);
+      if (!el.isConnected) return;
+      onlineView('in', reg ? { msg: tx('onMade'), kind: 'ok' } : {});
+    } catch (e) {
+      if (!el.isConnected) return;
+      st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
+      onlineMsg(errorText(e, LANG === 'he'), 'err'); opts.sfx?.('ui', .5);
+      const c = e?.code || '';
+      const bad = /^USERNAME/.test(c) ? u : /^PASSWORD|BAD_CREDENTIALS/.test(c) ? p : null;
+      if (bad) { bad.closest('.fld').classList.add('bad'); if (bad === p) { p.value = ''; if (p2) p2.value = ''; } focusAt(bad); } else if (!scene.contains(document.activeElement)) focusAt(btn); // (else the focus stays where it was: Enter tries again)
+    }
+  }
+  async function signOut() {
+    if (st.on.busy) return; st.on.busy = true;
+    try { await opts.auth?.signOut(); } finally { if (el.isConnected) onlineView('signin', { msg: tx('onOutDone'), kind: 'ok' }); }
+  }
+  async function restoreSession() {
+    if (!opts.auth?.signedIn?.()) return onlineView('signin');
+    onlineView('restoring');
+    try {
+      const user = await opts.auth.restore();
+      if (!el.isConnected) return;
+      if (user) onlineView('in'); else onlineView('signin', { msg: errorText('SESSION_EXPIRED', LANG === 'he'), kind: 'err' });
+    } catch (e) { if (el.isConnected) onlineView('signin', { msg: errorText(e, LANG === 'he'), kind: 'err' }); }
+  }
+
   // focus: the element that has it shows it (.focus), a mouse that moves takes it (a screen redrawn under a still pointer keeps the keyboard's)
-  const SEL = '.cont, .li, .row, .mb, .bk, .in';
-  const focusables = () => [...scene.querySelectorAll(st.screen === 'confirm' ? '.modal .mb' : st.screen === 'home' ? '.rail .cont, .rail .in, .rail .li' : '.drawer .row')];
+  const SEL = '.cont, .li, .row, .mb, .bk, .in, .olink';
+  const focusables = () => [...scene.querySelectorAll(st.screen === 'confirm' ? '.modal .mb' : st.screen === 'home' ? '.rail .cont, .rail .olink, .rail .in, .rail .li' : '.drawer .row')];
   const focusAt = (elm) => elm?.focus({ preventScroll: true });
   scene.addEventListener('focusin', (e) => { for (const b of scene.querySelectorAll('.focus')) b.classList.remove('focus'); const b = e.target.closest(SEL); if (b) b.classList.add('focus'); });
   scene.addEventListener('pointermove', (e) => { const b = e.target.closest(SEL); if (b && document.activeElement !== b && focusables().includes(b)) focusAt(b); });
@@ -225,6 +304,8 @@ export function createHome(root, opts) {
   function go(screen, focusSel) { st.screen = screen; render(); focusAt(focusSel ? scene.querySelector(focusSel) : focusables()[0]); }
   async function act(a, b) {
     if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
+    if (a === 'toreg' || a === 'tosignin') { opts.sfx?.('ui'); return onlineView(a === 'toreg' ? 'register' : 'signin'); }
+    if (a === 'signout') { opts.sfx?.('ui'); return signOut(); }
     opts.sfx?.('ui');
     if (a === 'continue') return go('continue', '.row');
     if (a === 'new') {
@@ -261,15 +342,7 @@ export function createHome(root, opts) {
     if (st.screen === 'continue' || st.screen === 'new') { const was = st.screen; go('home', was === 'continue' ? '[data-a=continue]' : '[data-a=new]'); }
   }
   function finish(fn) { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); el.remove(); fn(); }
-  // online: no account logic yet (Roy defines it later): check both fields are filled, then a polite "coming soon"
-  function login() {
-    const f = scene.querySelector('form.login'); if (!f) return;
-    const u = f.username, p = f.password, msg = f.querySelector('.omsg');
-    for (const i of [u, p]) i.closest('.fld').classList.toggle('bad', !i.value.trim());
-    if (!u.value.trim() || !p.value) { msg.className = 'omsg err'; msg.textContent = tx('onNeed'); focusAt(!u.value.trim() ? u : p); opts.sfx?.('ui', .5); return; }
-    opts.sfx?.('ui'); msg.className = 'omsg ok'; msg.textContent = tx('onSoon');
-  }
-  scene.addEventListener('submit', (e) => { e.preventDefault(); login(); });
+  scene.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   scene.addEventListener('input', (e) => { e.target.closest('.fld')?.classList.remove('bad'); });
   scene.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !scene.contains(b)) return; act(b.dataset.a, b); });
 
@@ -281,7 +354,7 @@ export function createHome(root, opts) {
     // a text field keeps its keys (letters, Space, Backspace, the side arrows); Enter signs in, up / down move, Esc leaves the field
     if (e.target.matches?.('input')) {
       e.stopPropagation();
-      if (k === 'Enter') { e.preventDefault(); login(); }
+      if (k === 'Enter') { e.preventDefault(); submit(); }
       else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); focusAt(list[(i + (k === 'ArrowDown' ? 1 : -1) + list.length) % list.length]); }
       else if (k === 'Escape') { e.preventDefault(); e.target.blur(); focusAt(scene.querySelector('[data-a=login]')); }
       return;
@@ -290,12 +363,16 @@ export function createHome(root, opts) {
     if (st.screen === 'confirm') { if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') n = i < 0 ? 0 : 1 - i; }
     else if (k === 'ArrowDown') n = i + 1; else if (k === 'ArrowUp') n = i - 1;
     if (n != null) { e.preventDefault(); e.stopPropagation(); if (e.repeat && st.screen === 'confirm') return; holdCancel(); focusAt(list[(n + list.length) % list.length]); opts.sfx?.('ui', .5); return; }
-    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); e.stopPropagation(); if (st.screen !== 'home') { opts.sfx?.('ui'); back(); } return; }
+    if (k === 'Escape' || k === 'Backspace') {
+      e.preventDefault(); e.stopPropagation();
+      if (st.screen !== 'home') { opts.sfx?.('ui'); back(); } else if (opts.online && st.on.view === 'register' && !st.on.busy) { opts.sfx?.('ui'); onlineView('signin'); }
+      return;
+    }
     if (k === 'Enter' || k === ' ') {
       e.preventDefault(); e.stopPropagation();
       const b = i >= 0 ? list[i] : list[0];
       if (b.dataset.a === 'hold') { if (!e.repeat) holdStart(); return; }
-      if (b.dataset.a === 'login') { if (!e.repeat) login(); return; }
+      if (b.dataset.a === 'login') { if (!e.repeat) submit(); return; }
       if (!e.repeat) act(b.dataset.a, b);
     }
     void rtl;
@@ -305,7 +382,7 @@ export function createHome(root, opts) {
 
   (async () => {
     render();
-    if (opts.online) { st.screen = 'home'; render(); return focusAt(scene.querySelector('.in')); }
+    if (opts.online) { st.screen = 'home'; return restoreSession(); }
     try { st.slots = await opts.loadSlots(); } catch (e) { console.warn('slots', e); st.slots = [1, 2, 3].map((n) => ({ n, data: null })); }
     try { st.cloud = !!(await opts.cloud?.()); } catch { /* */ }
     if (!el.isConnected) return;
