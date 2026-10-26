@@ -3946,7 +3946,7 @@ function seatWings(rig) { // the harness just clear of her back (or cuirass) bet
 // C (on the mount's userData.cape): { mount, hinge, cols, mesh, nc, nr, seg, len, w0, w1, th, tilt, wrap, fan }
 const _cm = new THREE.Matrix4(), _cm2 = new THREE.Matrix4(), _cv = new THREE.Vector3(), _cw = new THREE.Vector3();
 export function capeRig(mount, o, mats) {
-  const nc = o.nc || 6, nr = o.nr || 4, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
+  const nc = o.nc || 8, nr = o.nr || 6, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
   const hinge = pivot(mount, 0, 0, 0); hinge.rotation.x = tilt; hinge.userData.capeHinge = true;
   const cols = [], fan = [];
   for (let c = 0; c <= nc; c++) {
@@ -4096,19 +4096,26 @@ function capeAfter(H, dt) {
   C.twv = (C.twv || 0) + (clamp(dtw / Math.max(dt, 1e-3) * .12, -1, 1) - (C.twv || 0)) * Math.min(1, dt * 5); // the torso's own twist in a swing
   C.t += dt;
   const t = C.t, w = 1.4 + mk * 4, fl = mk * .05 + C.atk * .07, n = C.nc;
+  const bl = Math.min(1, mk * .9 + C.atk * .8); // (how full the cloth is of air)
   const top = .22 + C.atk * .3 + mk * .08, held = r.backFlaps?.[0]?.lidDrop || 0; // (strapped under a slung shield or blade down to here: those lengths lie flat)
   for (let i = 0; i <= n; i++) {
     const col = C.cols[i], u = i / n - .5;
     col[0].rotation.x = 0; bendChain(col, H.R, { lo: 0, hi: 1.2, side: .3, first: 'max' });
     for (const p of col) p.rotation.x *= .55; // (wool is heavier than the rope: it lifts about half as far)
     if (col[0].rotation.x > top) { col[1].rotation.x += (col[0].rotation.x - top) * .5; col[0].rotation.x = top; } // (bound at her shoulders, its top lifts only so far: the cloth below curves out instead)
+    // capes2 (Roy: "running, it reads as a board"): in a run or a blow the cloth fills like a sail instead of lifting flat:
+    // the middle lifts further than the edges (a belly that keeps its depth seen from the side), the edges droop and curl
+    // in towards her, the hem fans wider, and the waves along it grow and run across it, so its outline is never straight
+    const e = 4 * u * u;
     for (let j = 0; j < col.length; j++) {
       const p = col[j], d = j / Math.max(1, col.length - 1);
       if (held > j * C.seg + .02) { p.rotation.x = 0; p.rotation.z = j ? 0 : C.fan[i]; continue; }
-      const wav = Math.sin(t * w + i * .85 - j * 1.15) * (.012 + .03 * d) * (1 + mk * 1.2 + C.atk);
-      p.rotation.x += fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d;
-      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35)) - (C.sw + C.twv) * .05 * (j + 1)
-        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * C.atk * .04 * (j + 1);
+      const wav = Math.sin(t * w + i * 1.1 - j * 1.3) * (.014 + .036 * d) * (1 + mk * 2.4 + C.atk * 1.6)
+        + Math.sin(t * w * 1.7 - i * 1.9 + j * .7) * .02 * d * bl; // (a second, crossing wave: the hem ripples, never a straight edge)
+      p.rotation.x = p.rotation.x * (1 + bl * (.3 - .75 * e)) + fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d
+        - (j ? bl * e * .14 * j : 0) + (j === 1 ? bl * (1 - e) * .08 : 0); // (the belly: the middle lifted, the edges drooping)
+      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35 + bl * .3)) - (C.sw + C.twv) * .05 * (j + 1)
+        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * (C.atk * .04 + bl * .05) * (j + 1);
     }
   }
   layCape(C);

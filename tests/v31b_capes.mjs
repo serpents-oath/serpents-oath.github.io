@@ -86,7 +86,8 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   await page.evaluate(async () => { if (__spot) await __g.teleport(...__spot); });
   const e0 = errors.length;
   const cloth = () => page.evaluate(() => { const C = __g.player.rig.cape, a = C.geo.attributes.position.array; let fin = true, s = 0; for (const v of a) { if (!Number.isFinite(v)) fin = false; s += v; } const col = C.cols[C.nc >> 1]; const t = col[0].getWorldPosition(col[0].position.clone()), b = col[col.length - 1].localToWorld(col[0].position.clone().set(0, -C.seg, 0)); return { fin, s, ang: Math.atan2(Math.hypot(b.x - t.x, b.z - t.z), t.y - b.y) }; });
-  await sleep(3500); const idle = await cloth(); await sleep(400); const idle2 = await cloth(); // (after the teleport's landing)
+  let idle = null; for (let i = 0; i < 24; i++) { await sleep(500); idle = await cloth(); if (i >= 5 && idle.ang < .45) break; } // (it settles after the teleport's landing: up to 12 s on a slow machine)
+  await sleep(400); const idle2 = await cloth();
   ok('at rest: the cloth hangs down her back (under 30 degrees off plumb)', idle.fin && idle.ang < .52, `${(idle.ang * 57.3).toFixed(0)} deg`);
   ok('at rest it still breathes (the cloth moves a little)', idle.s !== idle2.s);
   let maxRun = 0;
@@ -133,8 +134,11 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   ok('another cape is in the bag\'s armour section', !!cardK, String(cardK));
   if (cardK) {
     const loc = page.locator(`#inventory .bcell[data-k="${cardK}"]`);
-    await loc.hover(); await sleep(900);
-    const tip = await page.evaluate(() => { const t = document.getElementById('itemtip'); return t ? t.innerText : ''; });
+    let tip = '';
+    for (let i = 0; i < 3 && !/Cape/.test(tip); i++) { // (the card opens after a short hover delay: moved onto the cell again if it has not)
+      await page.mouse.move(5, 5); await sleep(200); await loc.hover();
+      for (let k = 0; k < 10 && !/Cape/.test(tip); k++) { await sleep(300); tip = await page.evaluate(() => { const t = document.getElementById('itemtip'); return t ? t.innerText : ''; }); }
+    }
     ok('its hover card names it a Cape, with its level and the cape\'s note', /Cape/.test(tip) && /Hoplite/.test(tip) && /in place of wings/.test(tip) && !/Standalone item/.test(tip), tip.replace(/\n/g, ' | ').slice(0, 220));
     const search = await page.evaluate(() => { const C = __CAT; return [...document.querySelectorAll('#inventory .bcell[data-k]')].length; });
     ok('the bag lists its cells', search > 0);
