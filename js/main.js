@@ -1806,9 +1806,6 @@ function openSkillsWin() {
 }
 ui.onOpenSkills = openSkillsWin;
 function openInv(tab) { ui.openInventory(invOpts(tab)); }
-// round 33 INV: the preview window's worn slots read and change her gear through the satchel's own data and callbacks, with the
-// satchel closed too
-ui.invSource = () => (g.hero ? invOpts() : null);
 function invOpts(tab) {
   const H = g.hero;
   return {

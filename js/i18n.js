@@ -221,8 +221,8 @@ export const UI = {
   tipNoMore: { he: 'בלי הסברים', en: 'No more tips' },
   tips: {
     satchel: { he: 'התיק: כל מה שיש לך. לחיצה כפולה על פריט מצטיידת בו.', en: 'Your satchel holds everything you own. Double-click an item to equip it.' },
-    tab_weapons: { he: 'נשק: בחרי נשק כדי להשוות. החץ הירוק אומר שהוא חזק יותר.', en: 'Weapons: pick one to compare. A green arrow means stronger.' },
-    tab_gear: { he: 'ציוד: קסדה, קמע, שריון ונעליים. כל אחד מוסיף כוח משלו.', en: 'Gear: helm, amulet, armour and shoes. Each adds its own bonus.' },
+    tab_weapons: { he: 'נשק: מעבר עם העכבר על נשק משווה אותו למה שביד. חץ ירוק: חזק יותר.', en: 'Weapons: hover one to compare it with yours. A green arrow means stronger.' },
+    tab_gear: { he: 'שריון: קסדה, שריון גוף, מגפיים וכנפיים. כל אחד מוסיף כוח משלו.', en: 'Armor: helmet, body armour, boots and wings. Each adds its own bonus.' },
     tab_items: { he: 'חפצים: שיקויים, מפות ודברים למשימות.', en: 'Items: potions, maps and quest things.' },
     tab_skills: { he: 'כישורים: לחצי על מקש כדי לשים כישור על Q, E, R, X או Z.', en: 'Skills: press a key button to put a skill on Q, E, R, X or Z.' },
     tab_quests: { he: 'משימות: כל מה שלקחת. "לעקוב" מדליק את החץ הצהוב.', en: "Quests: everything you've taken. Track one to light its yellow arrow." },
