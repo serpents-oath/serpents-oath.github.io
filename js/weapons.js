@@ -2899,7 +2899,20 @@ export function makeGearModel(id) {
   addOutline(root, SKIP);
   const [socket, space] = GEAR_SOCKET[slot] || GEAR_SOCKET.head;
   root.userData = { gear: id, slot, socket, space, outlined: true };
+  if (slot === 'back' && G?.flight !== undefined) wingTier(root, G.flight, itemLevel(G));
   return root;
+}
+// capes2 (Roy: "small wings from 30 to 70, seen but they don't make you fly; from 70 they fly, and the higher the wing the
+// bigger and more impressive"): a catalog wing is drawn at the size its level gives it. Small wings (30-69) at about half
+// their size, growing a little through their levels; flight wings (70 and up) from .85 of their size at 70 to 1.3 at the
+// cap, so the same pair grows as its level does and the sets' great wings stand over the first flight pair. The model
+// says which it is (userData.flight: models.js hoverRig lifts her only on flight wings) and at what level.
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+export const wingSpan = (flight, L) => (flight ? .85 + .45 * Math.pow(clamp01((L - 70) / (MAX_LEVEL - 70)), .8) : .5 + .12 * clamp01((L - 30) / 39));
+function wingTier(root, flight, L) {
+  const s = wingSpan(flight, L);
+  root.traverse((o) => { if (o.userData.wing) o.scale.multiplyScalar(s); });
+  Object.assign(root.userData, { flight: !!flight, wingLv: L, span: s });
 }
 
 // ---------------------------------------------------------------------------------------------
