@@ -46,8 +46,10 @@ await page.evaluate(() => document.querySelector('#inventory .tab[data-tab="gear
 w = await wheelAt('#inventory .invpane');
 ok('wheel over the satchel list does not zoom', !w.changed, `target ${w.tgt}`);
 const sc = await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop);
-await page.mouse.wheel(0, 400); await sleep(300);
-ok('...it scrolls the list instead', (await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop)) > sc);
+await page.mouse.wheel(0, 400);
+// (the scroll lands asynchronously; under load it can take well over the old fixed 300 ms, so wait for it, up to 8 s)
+const scrolled = await page.waitForFunction((sc) => document.querySelector('#inventory .invpane').scrollTop > sc, sc, { timeout: 8000 }).then(() => true, () => false);
+ok('...it scrolls the list instead', scrolled, `from ${sc} to ${await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop)}`);
 w = await wheelAt('#previewwin .pdcol'); ok('wheel over her figure\'s slots (in the drawer) does not zoom', !w.changed, `target ${w.tgt}`);
 w = await wheelAt('#previewwin .pvview'); ok('wheel over the preview figure does not zoom the game', !w.changed, `target ${w.tgt}`);
 w = await wheelAt([6, 360]); ok('a full-screen menu open, wheel outside it (backdrop): no zoom', !w.changed, `target ${w.tgt}`);
