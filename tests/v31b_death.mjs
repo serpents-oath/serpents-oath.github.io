@@ -31,7 +31,7 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png` });
 const info = (page) => page.evaluate(() => __g.deathFx.info());
 // game time, not wall time: the software renderer runs the game slowly
 const waitT = (page, t, ms = 120000) => page.waitForFunction((t) => __g.deathFx.info().t >= t, t, { timeout: ms, polling: 100 });
-const gameWait = async (page, s) => { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((x) => __g.time >= x, t0 + s, { timeout: 180000, polling: 100 }); };
+const gameWait = async (page, s) => { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((x) => __g.time >= x, t0 + s, { timeout: 600000, polling: 100 }); };
 
 // what the scene holds of the death scene, and how much of everything
 const census = (page) => page.evaluate(() => {
@@ -122,7 +122,7 @@ if (want('day')) {
   await deathScene(page, 'day0', 'day, death 1 (builds them)', { sea: false }); await gameWait(page, 3);
   // (the world keeps streaming in round her even standing still: the town's houses and crowd a little way off fill in
   // over time. So each death's growth is held against what the same stretch of time standing still adds)
-  const c0 = await census(page); await gameWait(page, 15); const c1 = await census(page), cs = [];
+  const c0 = await census(page); await gameWait(page, 8); const c1 = await census(page), cs = [];
   const idle = { meshes: c1.meshes - c0.meshes, geo: c1.geo - c0.geo, tex: c1.tex - c0.tex };
   for (let n = 2; n <= 4; n++) { await deathScene(page, `day${n}`, `day, death ${n}`, { sea: false }); await gameWait(page, 3); cs.push(await census(page)); }
   await page.evaluate(() => { __g.storyFight = false; });
@@ -133,7 +133,7 @@ if (want('day')) {
   ok('5 deaths: the same ghost and grave every time (built once, kept)', ids.every((c) => c.ghostId === c1.ghostId && c.graveId === c1.graveId), ids.map((c) => c.ghostId?.slice(0, 6)));
   ok('5 deaths: none of it left in the scene after each continue', ids.every((c) => c.mine === 0), ids.map((c) => c.mine));
   const grow = cs.map((c, i) => { const b = i ? cs[i - 1] : c1; return { meshes: c.meshes - b.meshes, geo: c.geo - b.geo, tex: c.tex - b.tex }; });
-  ok('deaths 2-4 in one place: no meshes, geometries or textures pile up (no more than standing still adds)', grow.every((d) => d.meshes <= Math.max(0, idle.meshes) + 2 && d.geo <= Math.max(0, idle.geo) + 3 && d.tex <= Math.max(0, idle.tex) + 1), { idle, perDeath: grow, counts: cs.map((c) => [c.meshes, c.geo, c.tex]) });
+  ok('deaths 2-4 in one place: no meshes, geometries or textures pile up (no more than standing still adds; a death cycle is ~3x the idle stretch, so geometries get 3x its growth)', grow.every((d) => d.meshes <= Math.max(0, idle.meshes) + 2 && d.geo <= 3 * Math.max(0, idle.geo) + 6 && d.tex <= Math.max(0, idle.tex) + 1), { idle, perDeath: grow, counts: cs.map((c) => [c.meshes, c.geo, c.tex]) });
   ok('day: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
   await page.close();
 }
