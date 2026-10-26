@@ -700,6 +700,7 @@ function vBraids(r) {
     if (body.wings) { // worn wings: part of her back (round 33). They set the braid where it lies without throwing it: q moves along
       _vbW.copy(p); const h3 = wingPush(body.wings, p, rr); if (h3) { hit = _vbN.copy(h3); q.add(_vbW.subVectors(p, _vbW)); }
     }
+    if (body.cape) { _vbW.copy(p); const h4 = capePush(body.cape, p, rr); if (h4) { hit = _vbN.copy(h4); q.add(_vbW.subVectors(p, _vbW)); } } // v31b: a cape, the same way
     if (p.y < body.floor) { p.y = body.floor; q.y = Math.max(q.y, body.floor); }
     return hit;
   };
@@ -718,12 +719,13 @@ function vBraids(r) {
       rest: (i, out) => { // (with wings on, the resting line is laid on them too: at rest, and carried through a roll, they lie on the
         // wings; as they fold or open it eases across to its new place over a few frames instead of snapping there)
         out.set(sx * (.11 + i * .004), .76 - i * BR_L * .97, i < 3 ? -.17 - i * .03 : -.27);
-        if (body.wings || off[i]) {
+        if (body.wings || body.cape || off[i]) {
           const o = off[i] ||= new THREE.Vector3(), inv = _vbM.copy(r.torso.matrixWorld).invert();
           _vbR.copy(out); r.torso.localToWorld(_vbR);
           if (body.wings) wingRest(body.wings, _vbR, lobes[Math.min(i - 1, lobes.length - 1)].userData.r * body.rs);
+          if (body.cape) capeRest(body.cape, _vbR, lobes[Math.min(i - 1, lobes.length - 1)].userData.r * body.rs);
           _vbR.applyMatrix4(inv).sub(out); o.lerp(_vbR, 1 - Math.exp(-(body.dt || .016) * 14)); out.add(o);
-          if (!body.wings && o.lengthSq() < 1e-8) off[i] = null; // (wings off: back to her own line)
+          if (!body.wings && !body.cape && o.lengthSq() < 1e-8) off[i] = null; // (wings off: back to her own line)
         }
         return r.torso.localToWorld(out);
       },
@@ -738,9 +740,9 @@ function simBraids(r, dt, st = {}) {
   const body = r.vbody; body.rs = r.root.getWorldScale(_vbW).y;
   r.head.localToWorld(body.c0.set(0, .19, 0)); body.hr = .17 * body.rs; // the skull (its back, where the braids leave it)
   body.floor = r.root.getWorldPosition(_vbW).y + .03;
-  body.wings = wingBodies(r); body.dt = dt; // (null without wings, or with them off: nothing changes)
+  body.wings = wingBodies(r); body.cape = capeBodies(r); body.dt = dt; // (null without wings / a cape, or with them off: nothing changes)
   for (const B of r.vbr) {
-    B.rope.relHit = !!body.wings; // (wings beat and fly: a braid comes off them, and her back, as they move)
+    B.rope.relHit = !!(body.wings || body.cape); // (wings beat and fly, a cape swings: a braid comes off them, and her back, as they move)
     stepRope(B.rope, dt, st);
     // dress the chain: a woven lobe on every link, gold bands, the tie and the tuft at the end
     r.root.getWorldQuaternion(_vbQ2).invert();
@@ -1343,6 +1345,8 @@ function fitFlaps(r, dt) {
       for (const y of [-.15, -.3]) { _pv.set(0, y, 0).applyMatrix4(_lm); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, .08); }
     }
   }
+  const nArm = np;
+  let nPush = 0; // (v31b: past it, what is slung over a cape: a lid it stays under)
   const fall = 1 - Math.exp(-dt * 7);
   let space = null; const pts = (r._flapPts ||= []);
   const local = (par) => { // the spheres in this parent's space, through local matrices up to the hip (world ones may be stale)
@@ -1351,13 +1355,13 @@ function fitFlaps(r, dt) {
     _fi.copy(_fm).invert();
     for (let j = 0; j < np; j++) { const v = _fp[j]; _pv.set(v.x, v.y, v.z).applyMatrix4(_fi); (pts[j] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, v.w); }
   };
-  for (const list of [r.flaps, r.gearFlaps]) if (list) for (const f of list) {
-    const pv = f.pv, par = pv.parent; if (!par) continue;
+  const fit = (f) => {
+    const pv = f.pv, par = pv.parent; if (!par) return;
     local(par);
     const sx = Math.sin(f.a), cz = Math.cos(f.a), x = pv.position.x, y = pv.position.y, z = pv.position.z;
     let t = f.tilt;
-    for (let j = 0, nj = f.arms ? np : nLeg; j < nj; j++) {
-      const v = pts[j], dx = v.x - x, dz = v.z - z, out = dx * sx + dz * cz, ex = Math.abs(dx * cz - dz * sx) - f.hw;
+    for (let j = 0, nj = f.arms ? (f.cape ? nPush : np) : nLeg; j < nj; j++) {
+      const v = pts[j], dx = v.x - x, dz = v.z - z, out = dx * sx + dz * cz, ex = Math.abs(dx * cz - dz * sx) - (j < nLeg ? f.hw : j < nArm ? f.ahw ?? f.hw : f.ohw ?? f.hw);
       if (ex >= v.w) continue; // off to the side: another flap's
       const rq = ex > 0 ? Math.sqrt(v.w * v.w - ex * ex) : v.w, drop = y - v.y, d = Math.hypot(out, drop);
       if (d >= f.len + rq || d < 1e-4) continue;
@@ -1366,8 +1370,30 @@ function fitFlaps(r, dt) {
     if (f.over) t = Math.max(t, f.over.th + .03);
     t = Math.min(t, 1.45);
     f.th = t >= f.th ? t : f.th + (t - f.th) * fall;
+    if (f.cape) { // the shield or a weapon slung over a cape straps it down: it hangs no further out than under them
+      let lid = Infinity, ld = 0;
+      for (let j = nPush; j < np; j++) {
+        const v = pts[j], dx = v.x - x, dz = v.z - z, drop = y - v.y; if (drop <= 0 || drop > f.len) continue;
+        if (Math.abs(dx * cz - dz * sx) > f.hw + (f.ohw - f.hw) * drop / f.len + v.w) continue; // (beside the cape there)
+        lid = Math.min(lid, Math.atan2(Math.max(0, dx * sx + dz * cz - v.w), drop)); ld = Math.max(ld, drop);
+      }
+      f.lid = ld ? lid : null; f.lidDrop = ld;
+      if (ld && f.th > lid) f.th = lid;
+    }
     pv.rotation.x = (f.sgn ?? -1) * f.th; // sgn: a flap built facing front that hangs at the back swings out with +x
     if (pv.scale.y < 1) pv.scale.y = Math.min(1, pv.scale.y + dt * 3); // bunched up on the ground in a roll (groundFlaps)
+  };
+  for (const list of [r.flaps, r.gearFlaps]) if (list) for (const f of list) fit(f);
+  if (r.backFlaps && r.torso) { // v31b: a cape, last: over her legs and arms, what is slung on her back and the hems of the skirts at her back
+    r.torso.updateMatrix(); r.hip.updateMatrix?.();
+    for (const list of [r.flaps, r.gearFlaps]) if (list) for (const f of list) {
+      if (f.cape || !f.pv.parent || Math.abs(wrap(f.a - Math.PI)) > 1.3) continue;
+      _fm.identity(); for (let o = f.pv; o && o !== r.hip; o = o.parent) { o.updateMatrix(); _fm.premultiply(o.matrix); }
+      _pv.set(0, -f.len, 0).applyMatrix4(_fm); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, .035);
+    }
+    nPush = np;
+    for (const o of r.capeLid || []) { _pv.set(o[0], o[1], o[2]).applyMatrix4(r.torso.matrix); (_fp[np++] ||= new THREE.Vector4()).set(_pv.x, _pv.y, _pv.z, o[3]); }
+    space = null; for (const f of r.backFlaps) fit(f);
   }
 }
 // ---------- round 23 (Roy: "the weapon effect must be exactly today's size, but always where the weapon's sharp part is") ----------
@@ -1520,7 +1546,7 @@ function groundFlaps(r) {
   r.root.updateMatrixWorld(true);
   const g = r.root.matrixWorld.elements[13] + .045; // (the hem's own width: its corners reach a little lower)
   const tip = (f, th) => { f.pv.rotation.x = (f.sgn ?? -1) * th; f.pv.updateMatrixWorld(true); return _gfp.set(0, -f.len, 0).applyMatrix4(f.pv.matrixWorld).y; };
-  for (const list of [r.flaps, r.gearFlaps]) if (list) for (const f of list) {
+  for (const list of [r.flaps, r.gearFlaps, r.backFlaps]) if (list) for (const f of list) {
     if (!f.pv.parent) continue;
     f.pv.scale.y = 1;
     let best = f.th, by = tip(f, best);
@@ -2331,7 +2357,7 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { const out = animateRig0(r, dt, st0); if (r.vbr) simBraids(r, dt, st0); if (r.ropes) simRopes(r, dt, st0 || {}); return out; }
+export function animateRig(r, dt, st0) { const out = animateRig0(r, dt, st0); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
 function animateRig0(r, dt, st0) {
   pxRig(r.root);
   // round 29 (Roy): in the air on her wings she does not walk or run: arms, hands and weapon stay still and ride with
@@ -2446,10 +2472,10 @@ function animateRig0(r, dt, st0) {
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
-  if (r.flaps || r.gearFlaps) fitFlaps(r, dt); // and every other skirt (round 18)
+  if (r.flaps || r.gearFlaps || r.backFlaps) fitFlaps(r, dt); // and every other skirt (round 18), and a cape (v31b)
   if (r.robes) { if (!st.sit && !st.ride && !r._pk) robeStride(r, r.longRobe ? .5 : .75); fitRobes(r, dt); } // and every robe (round 23)
   if (r.isV) { r._liveT = performance.now(); _vLive.add(r); } // (fx.js lays her swing's trail along her weapon's sharp part)
-  if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps)) groundFlaps(r); // and in a roll, never through the ground
+  if (on(st.roll) && !st.ride && (r.flaps || r.gearFlaps || r.backFlaps)) groundFlaps(r); // and in a roll, never through the ground
 }
 // Round 22 (Roy): with the dragon wings on, V hovers a little above the ground and that is her walk and run. She floats
 // ~.36 m up (round 26; .3 before) with a slow bob in time with the wing beats, her legs in a flier's pose (one long, one
@@ -3746,14 +3772,15 @@ const _bx = new THREE.Vector3(), _by = new THREE.Vector3(), _bz = new THREE.Vect
 // swing), the pieces in `skip`, or what is hidden
 function backMeshes(rig, skip) {
   const out = [], no = new Set([rig.armL, rig.armR, ...skip].filter(Boolean));
-  const walk = (o) => { if (no.has(o) || o.visible === false) return; if (o.isMesh && !o.userData.outline) out.push(o); for (const c of o.children) walk(c); };
+  const walk = (o) => { if (no.has(o) || o.visible === false || o.userData.capeCloth || o.userData.capeHinge) return; if (o.isMesh && !o.userData.outline) out.push(o); for (const c of o.children) walk(c); }; // (a cape goes over what is slung there: v31b)
   walk(rig.torso); return out;
 }
 // torso-space z of the hindmost surface behind the point (x, y) of her back (null: nothing there)
-function backAt(rig, ms, x, y) {
+function backAt(rig, ms, x, y, over) {
   const T = rig.torso; _ro.set(x, y, -1.5).applyMatrix4(T.matrixWorld); _rd.set(0, 0, 1).transformDirection(T.matrixWorld);
   _rc.set(_ro, _rd); const h = _rc.intersectObjects(ms, false)[0];
-  const z = h ? T.worldToLocal(h.point).z : null;
+  let z = h ? T.worldToLocal(h.point).z : null;
+  if (z != null && over && rig.cape) z -= capeUnder(rig, h.object, x, y); // (v31b: a piece slung over a cape lies on the cape)
   return z != null && z < -.05 ? z : null; // past the edge of her back a ray finds her front (a braid on her chest): not her back
 }
 // an object's bounds in its own space (ignoring outlines)
@@ -3770,7 +3797,7 @@ export function seatShield(rig, sh) {
   const c = _bc.fromArray(sh.userData.center || [0, 0, 0]), bb = ownBox(sh), inner = bb.max.x - c.x, R = Math.min(.42, Math.max(bb.max.y - c.y, bb.max.z - c.z, .2));
   rig.root.updateMatrixWorld(true);
   const ms = backMeshes(rig, [sh, ...(rig.wings || [])]), yc = .34, pts = [];
-  for (const fy of [-.8, -.4, 0, .4, .8]) for (const fx of [-.3, 0, .3]) { const y = yc + fy * R; if (y < .02) continue; const z = backAt(rig, ms, fx * R, y); if (z != null) pts.push([fy * R, z]); } // (her skirt below swings clear on its hinges)
+  for (const fy of [-.8, -.4, 0, .4, .8]) for (const fx of [-.3, 0, .3]) { const y = yc + fy * R; if (y < .02) continue; const z = backAt(rig, ms, fx * R, y, true); if (z != null) pts.push([fy * R, z]); } // (her skirt below swings clear on its hinges)
   let a = 0, z0 = -.17;
   if (pts.length > 2) { // a plane z = z0 + a*y through the samples, then stood off by the furthest one that pokes through
     const n = pts.length, my = pts.reduce((q, p) => q + p[0], 0) / n, mz = pts.reduce((q, p) => q + p[1], 0) / n;
@@ -3789,7 +3816,7 @@ function seatWeapon(rig, w, x, y, ang) {
   rig.root.updateMatrixWorld(true);
   const ms = backMeshes(rig, [rig.weaponR, rig.weaponL, ...(rig.wings || [])]).filter((m) => !m.userData.boss); // (it lies on the shield's face, across its boss; a pair of blades only touch where they cross)
   const dx = Math.sin(ang), dy = Math.cos(ang), pts = [];
-  for (let u = butt; u <= tip + 1e-6; u += Math.max(.06, (tip - butt) / 14)) { const yy = y + dy * u; if (yy < .02 || yy > .7) continue; const z = backAt(rig, ms, x + dx * u, yy); if (z != null) pts.push([u, z]); } // her back only: the skirt below swings on hinges, her head turns
+  for (let u = butt; u <= tip + 1e-6; u += Math.max(.06, (tip - butt) / 14)) { const yy = y + dy * u; if (yy < .02 || yy > .7) continue; const z = backAt(rig, ms, x + dx * u, yy, true); if (z != null) pts.push([u, z]); } // her back only: the skirt below swings on hinges, her head turns
   let a = 0, z0 = -.16;
   if (pts.length > 1) {
     const n = pts.length, mu = pts.reduce((q, p) => q + p[0], 0) / n, mz = pts.reduce((q, p) => q + p[1], 0) / n, vu = pts.reduce((q, p) => q + (p[0] - mu) ** 2, 0);
@@ -3807,6 +3834,7 @@ export function seatBack(rig) {
   if (rig.wingMount) seatWings(rig);
   if (rig._stowed) { stowWeapons(rig, false); stowWeapons(rig, true); }
   else if (rig.shieldBack) seatShield(rig, rig.shieldBack);
+  if (rig.cape) seatCape(rig); // (v31b: the cape over all of it)
 }
 export function stowWeapons(rig, on) {
   if (!!rig._stowed === !!on || !rig.torso) return;
@@ -3829,6 +3857,7 @@ export function stowWeapons(rig, on) {
     for (const s of rig._stowed) { s.parent.add(s.o); s.o.position.copy(s.pos); s.o.quaternion.copy(s.q); }
     rig._stowed = null;
   }
+  if (rig.cape) capeLid(rig); // (v31b: the cape is strapped under what is now on her back)
 }
 
 // ---------- gear (helmet, amulet, body armour, footwear) ----------
@@ -3887,11 +3916,12 @@ function equipBack(rig, model) {
   if (!s) { s = rig.backSock = pivot(rig.torso, 0, 0, 0); s.name = 'gearSock:back'; if (rig.warParts) { rig.warParts.push(s); s.visible = !rig.unarmed; } } // V's home clothes (prologue) hide it
   for (const c of [...s.children]) s.remove(c);
   rig.wings = []; rig.wingMount = null;
+  if (rig.cape) { unhangCape(rig, rig.cape); rig.cape = null; rig.backFlaps = null; rig.capeLid = null; } // (v31b: a cape off)
   if (model) {
     let has = !!model.userData.outlined; model.traverse((o) => { if (o.userData.outline) has = true; });
     if (!has) addOutline(model, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
     s.add(model);
-    model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; });
+    model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; if (o.userData.cape) rig.cape = o.userData.cape; });
   }
   if (rig.shieldBack) rig.shieldBack.visible = !rig.wings.length && !rig.unarmed; // the slung shield gives her back to the wings
   (rig.gear ||= {}).back = model || null;
@@ -3904,6 +3934,212 @@ function seatWings(rig) { // the harness just clear of her back (or cuirass) bet
   const ms = backMeshes(rig, [rig.backSock, rig.shieldBase, rig.shieldL, rig.weaponR, rig.weaponL].filter((o) => o && o.parent === rig.torso));
   let z = -.12; for (const y of [.3, .4, .5, .6]) for (const x of [-.1, 0, .1]) { const q = backAt(rig, ms, x, y); if (q != null) z = Math.min(z, q); }
   m.position.z = z - .03;
+}
+// ---------- v31b (Roy: "in the wings' slot, capes, for the lower levels"): capes ----------
+// A cape is a back-slot model (gear_capes.js builds it) whose cloth is one closed slab (an outer face, a lining and a hem
+// rim) laid each frame over a grid of hinged pivots: a hinge across the top (C.hinge, under the mount set against her
+// back), and from it nc + 1 columns of nr hinged lengths each, fanned a little so the hem is wider than the shoulders.
+// It moves the way the knight's cape does: the hinge swings out off her legs, arms and anything slung on her back
+// (fitFlaps), a rope down its middle (hangChain) swings, trails and settles it by physics, and every column bends along
+// that rope with a ripple of its own on top (capeAfter); it flows back with her speed and drapes after a blow. Only the
+// generic humanoid bones are used (torso, hip, legs, knees, arms, elbows), so any rig built by humanoid() can wear one.
+// C (on the mount's userData.cape): { mount, hinge, cols, mesh, nc, nr, seg, len, w0, w1, th, tilt, wrap, fan }
+const _cm = new THREE.Matrix4(), _cm2 = new THREE.Matrix4(), _cv = new THREE.Vector3(), _cw = new THREE.Vector3();
+export function capeRig(mount, o, mats) {
+  const nc = o.nc || 6, nr = o.nr || 4, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
+  const hinge = pivot(mount, 0, 0, 0); hinge.rotation.x = tilt; hinge.userData.capeHinge = true;
+  const cols = [], fan = [];
+  for (let c = 0; c <= nc; c++) {
+    const u = c / nc - .5, col = [];
+    let p = pivot(hinge, u * w0, 0, wrapZ * 4 * u * u); // (the top edge wraps forward round her shoulders)
+    fan.push(Math.atan2(u * (w1 - w0), len)); p.rotation.z = fan[c];
+    for (let j = 0; j < nr; j++) { col.push(p); if (j < nr - 1) p = pivot(p, 0, -seg, 0); }
+    cols.push(col);
+  }
+  // the slab: outer face, lining, and a rim of quads round the edge (each quad its own four corners: crisp edges)
+  const NV = (nc + 1) * (nr + 1), per = [];
+  for (let c = 0; c <= nc; c++) per.push([c, 0]);
+  for (let j = 1; j <= nr; j++) per.push([nc, j]);
+  for (let c = nc - 1; c >= 0; c--) per.push([c, nr]);
+  for (let j = nr - 1; j > 0; j--) per.push([0, j]);
+  const NP = per.length, pos = new Float32Array((NV * 2 + NP * 4) * 3), uv = new Float32Array((NV * 2 + NP * 4) * 2), idx = [];
+  const vi = (c, j) => c * (nr + 1) + j;
+  for (let c = 0; c <= nc; c++) for (let j = 0; j <= nr; j++) { const k = vi(c, j); uv[k * 2] = c / nc; uv[k * 2 + 1] = 1 - j / nr; uv[(NV + k) * 2] = 1 - c / nc; uv[(NV + k) * 2 + 1] = 1 - j / nr; }
+  const geo = new THREE.BufferGeometry();
+  for (let c = 0; c < nc; c++) for (let j = 0; j < nr; j++) { const a = vi(c, j), b = vi(c + 1, j), d = vi(c, j + 1), e = vi(c + 1, j + 1); idx.push(a, b, d, b, e, d); }
+  geo.addGroup(0, idx.length, 0); const n0 = idx.length;
+  for (let c = 0; c < nc; c++) for (let j = 0; j < nr; j++) { const a = NV + vi(c, j), b = NV + vi(c + 1, j), d = NV + vi(c, j + 1), e = NV + vi(c + 1, j + 1); idx.push(a, d, b, b, d, e); }
+  geo.addGroup(n0, idx.length - n0, 1); const n1 = idx.length;
+  for (let i = 0; i < NP; i++) {
+    const q = NV * 2 + i * 4; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
+    for (let k = 0; k < 4; k++) { uv[(q + k) * 2] = (i + (k & 1)) / NP; uv[(q + k) * 2 + 1] = k >> 1; }
+  }
+  geo.addGroup(n1, idx.length - n1, 2);
+  geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(geo, mats); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.capeCloth = true; mount.add(mesh);
+  const C = { mount, hinge, cols, mesh, geo, nc, nr, seg, len, w0, w1, th, tilt, wrap: wrapZ, fan, per, NV, P: new Float32Array(NV * 3), t: Math.random() * 9, mk: 0, sw: 0, atk: 0 };
+  mount.userData.cape = C;
+  layCape(C);
+  geo.computeBoundingSphere(); geo.boundingSphere.radius += .8; // (it swings: never culled while it shows)
+  return C;
+}
+// the cloth laid over the pivots as they are now (local matrices, mount space: world matrices may be a frame stale)
+export function layCape(C) {
+  const { nc, nr, P, NV, th } = C, A = C.geo.attributes.position.array;
+  C.hinge.updateMatrix();
+  for (let c = 0; c <= nc; c++) {
+    _cm.copy(C.hinge.matrix);
+    for (let j = 0; j <= nr; j++) {
+      if (j < nr) { const p = C.cols[c][j]; p.updateMatrix(); _cm.multiply(p.matrix); _cv.set(0, 0, 0); } else _cv.set(0, -C.seg, 0);
+      _cv.applyMatrix4(_cm); const k = (c * (nr + 1) + j) * 3; P[k] = _cv.x; P[k + 1] = _cv.y; P[k + 2] = _cv.z;
+    }
+  }
+  const at = (c, j, out) => { const k = (Math.max(0, Math.min(nc, c)) * (nr + 1) + Math.max(0, Math.min(nr, j))) * 3; return out.set(P[k], P[k + 1], P[k + 2]); };
+  const tx = new THREE.Vector3(), ty = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const outer = new Float32Array(NV * 3), inner = new Float32Array(NV * 3);
+  for (let c = 0; c <= nc; c++) for (let j = 0; j <= nr; j++) {
+    tx.subVectors(at(c + 1, j, a), at(c - 1, j, b)); ty.subVectors(at(c, j + 1, a), at(c, j - 1, b));
+    n.crossVectors(tx, ty).normalize(); // (x along, y down the cape: x cross down = out of her back)
+    const k = (c * (nr + 1) + j) * 3, h = th / 2 * (j === nr ? .8 : 1);
+    for (let q = 0; q < 3; q++) { outer[k + q] = P[k + q] + n.getComponent(q) * h; inner[k + q] = P[k + q] - n.getComponent(q) * h; }
+  }
+  A.set(outer, 0); A.set(inner, NV * 3);
+  for (let i = 0; i < C.per.length; i++) {
+    const [c0, j0] = C.per[i], [c1, j1] = C.per[(i + 1) % C.per.length], k0 = (c0 * (nr + 1) + j0) * 3, k1 = (c1 * (nr + 1) + j1) * 3, q = (NV * 2 + i * 4) * 3;
+    for (let s = 0; s < 3; s++) { A[q + s] = outer[k0 + s]; A[q + 3 + s] = outer[k1 + s]; A[q + 6 + s] = inner[k0 + s]; A[q + 9 + s] = inner[k1 + s]; }
+  }
+  C.geo.attributes.position.needsUpdate = true;
+  C.geo.computeVertexNormals();
+}
+// on: the cape's mount set against her back (her clothes, a cuirass or a pelt; never her head or arms, nor what is slung
+// there: the cape goes over a slung shield and stowed weapons), its hinge registered as a flap, its rope hung anew
+function seatCape(rig) {
+  const C = rig.cape; if (!C || !rig.torso) return;
+  rig.root.updateMatrixWorld(true);
+  const ms = backMeshes(rig, [rig.backSock, rig.head, rig.shieldBase, rig.shieldL, rig.shieldBack, rig.weaponR, rig.weaponL].filter(Boolean));
+  let z = -.16; for (const y of [.5, .57, .63]) for (const x of [-.13, 0, .13]) { const q = backAt(rig, ms, x, y); if (q != null) z = Math.min(z, q); }
+  C.mount.position.z = Math.max(-.42, z - .012 - C.th / 2);
+  rig.backFlaps = [{ pv: C.hinge, a: Math.PI, len: C.len, tilt: C.tilt, th: C.tilt, hw: Math.min(.15, C.w0 / 2), ahw: .19, ohw: C.w1 / 2, sgn: 1, arms: true, cape: true }];
+  rig._flapArms = true;
+  if (C.rope) unhangCape(rig, C);
+  for (const col of C.cols) for (const p of col) p.rotation.x = 0;
+  C.hinge.rotation.x = C.tilt; C.hinge.updateMatrixWorld(true);
+  C.rope = hangChain(rig, C.cols[C.nc >> 1], { end: [0, -C.seg, 0], k: 60, damp: 5.5, air: .06, rad: .05, sec: .85, wake: true, after: capeAfter });
+  capeLid(rig);
+  capeCords(rig, C);
+}
+// the cords over her shoulders to the clasps on her chest: measured on her (her clothes, a cuirass), whoever wears it
+const _UPV = new THREE.Vector3(0, 1, 0), _crO = new THREE.Vector3(), _crD = new THREE.Vector3();
+export function placeCord(m, a, b) { _cv.set(a[0], a[1], a[2]); _cw.set(b[0], b[1], b[2]); m.position.copy(_cv).add(_cw).multiplyScalar(.5); m.scale.set(1, Math.max(.001, _cv.distanceTo(_cw)), 1); m.quaternion.setFromUnitVectors(_UPV, _cw.sub(_cv).normalize()); }
+export function capeCordPath(C, sx, top = .665, front = .19) { // back corner of the collar -> over the shoulder -> the clasp
+  const my = C.mount.position.y, mz = C.mount.position.z;
+  return [[sx * (C.w0 / 2 - .02), my + .015, mz + .015], [sx * .155, top + .02, -.035], [sx * .125, .575, front + .014]];
+}
+function torsoRay(rig, ms, o, d) {
+  const T = rig.torso; _crO.copy(o).applyMatrix4(T.matrixWorld); _crD.copy(d).transformDirection(T.matrixWorld);
+  _rc.set(_crO, _crD); const h = _rc.intersectObjects(ms, false)[0]; return h ? T.worldToLocal(h.point.clone()) : null;
+}
+function capeCords(rig, C) {
+  if (!C.cords?.length) return;
+  const ms = backMeshes(rig, [rig.backSock, rig.head, rig.shieldBase, rig.shieldL, rig.shieldBack, rig.weaponR, rig.weaponL].filter(Boolean));
+  for (const k of C.cords) {
+    const tp = torsoRay(rig, ms, _cv.set(k.sx * .155, 1.4, -.035), _cw.set(0, -1, 0)), fr = torsoRay(rig, ms, _cv.set(k.sx * .125, .575, 1.5), _cw.set(0, 0, -1));
+    const P = capeCordPath(C, k.sx, tp && tp.y < .9 && tp.y > .5 ? tp.y : .665, fr && fr.z > .06 && fr.z < .45 ? fr.z : .19);
+    placeCord(k.a, P[0], P[1]); placeCord(k.b, P[1], P[2]);
+    if (k.clasp) k.clasp.position.set(P[2][0], P[2][1], P[2][2]);
+  }
+}
+function unhangCape(rig, C) {
+  if (!C?.rope) return;
+  rig.ropes = (rig.ropes || []).filter((H) => H !== C.rope); if (!rig.ropes.length) rig.ropes = null;
+  const set = new Set(C.rope.pivots); rig.ropePivots = (rig.ropePivots || []).filter((p) => !set.has(p));
+  C.rope = null;
+}
+// what lies on her back under the cape (a slung shield, stowed weapons): torso-space spheres the hinge swings clear of
+// how much a cape adds under a piece slung on her back where a ray hit `hit` at torso (x, y): its thickness and a little,
+// where it covers her (not over the shield or a blade already on it, which lie on the cape themselves)
+function capeUnder(rig, hit, x, y) {
+  const C = rig.cape; if (!C?.mesh.parent) return 0;
+  for (let o = hit; o && o !== rig.torso; o = o.parent) if (o === rig.shieldBack || o === rig.shield || o === rig.weaponR || o === rig.weaponL) return 0;
+  const top = C.mount.position.y + (C.mount.parent?.position.y || 0);
+  return y < top + .06 && Math.abs(x) < C.w1 / 2 + .04 ? C.th + .016 : 0;
+}
+function capeLid(rig) { // points along what is slung on her back (torso space, with a radius): the cape stays under them
+  if (!rig.cape) { rig.capeLid = null; return; }
+  const out = [], T = rig.torso, objs = [];
+  if (rig.shieldBack && rig.shieldBack.visible !== false && rig.shieldBack.parent === T) objs.push(rig.shieldBack);
+  for (const s of rig._stowed || []) if (s.o.parent === T && s.o.visible !== false && !objs.includes(s.o)) objs.push(s.o);
+  rig.root.updateMatrixWorld(true); _cm2.copy(T.matrixWorld).invert();
+  for (const o of objs) {
+    const b = ownBox(o); if (b.isEmpty()) continue;
+    _cm.multiplyMatrices(_cm2, o.matrixWorld);
+    const n = ['x', 'y', 'z'].map((k) => clamp(Math.ceil((b.max[k] - b.min[k]) / .1) + 1, 2, 12)); // (every 10 cm along it)
+    for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+      _cv.set(b.min.x + (b.max.x - b.min.x) * i / (n[0] - 1), b.min.y + (b.max.y - b.min.y) * j / (n[1] - 1), b.min.z + (b.max.z - b.min.z) * k / (n[2] - 1)).applyMatrix4(_cm);
+      if (_cv.z < -.08) out.push([_cv.x, _cv.y, _cv.z, .02]);
+    }
+  }
+  rig.capeLid = out.length ? out : null;
+}
+// after the rope has moved (simRopes): every column bent along it, then the cape's own life on top: a slow ripple at rest,
+// a quicker one and a flow back as she moves, a swing out on a turn, a billow after each blow
+const _cq = new THREE.Vector3();
+function capeAfter(H, dt) {
+  const r = H.r, C = r.cape; if (!C || C.rope !== H) return;
+  const st = r._capeSt || {}, k6 = 1 - Math.exp(-dt * 6);
+  const mv = st.moving ? (st.run ? 1 : .55) : 0; C.mk += (mv - C.mk) * Math.min(1, dt * 4); const mk = C.mk;
+  const yaw = r.root.rotation.y, dy = C.yaw === undefined ? 0 : wrap(yaw - C.yaw); C.yaw = yaw;
+  C.sw += (clamp(dy / Math.max(dt, 1e-3) * .2, -1, 1) - C.sw) * Math.min(1, dt * 3);
+  const at = st.attackT !== undefined && st.attackT >= 0 && st.attackT <= 1 ? Math.sin(Math.PI * st.attackT) : st.skill && st.skill.t >= 0 && st.skill.t <= 1 ? Math.sin(Math.PI * st.skill.t) * .8 : 0;
+  C.atk += (at - C.atk) * (at > C.atk ? k6 * 2 : k6 * .5); // (swells with the blow, settles slowly after it)
+  const tw = r.torso.rotation.y, dtw = C.tw === undefined ? 0 : tw - C.tw; C.tw = tw;
+  C.twv = (C.twv || 0) + (clamp(dtw / Math.max(dt, 1e-3) * .12, -1, 1) - (C.twv || 0)) * Math.min(1, dt * 5); // the torso's own twist in a swing
+  C.t += dt;
+  const t = C.t, w = 1.4 + mk * 4, fl = mk * .05 + C.atk * .07, n = C.nc;
+  const top = .22 + C.atk * .3 + mk * .08, held = r.backFlaps?.[0]?.lidDrop || 0; // (strapped under a slung shield or blade down to here: those lengths lie flat)
+  for (let i = 0; i <= n; i++) {
+    const col = C.cols[i], u = i / n - .5;
+    col[0].rotation.x = 0; bendChain(col, H.R, { lo: 0, hi: 1.2, side: .3, first: 'max' });
+    for (const p of col) p.rotation.x *= .55; // (wool is heavier than the rope: it lifts about half as far)
+    if (col[0].rotation.x > top) { col[1].rotation.x += (col[0].rotation.x - top) * .5; col[0].rotation.x = top; } // (bound at her shoulders, its top lifts only so far: the cloth below curves out instead)
+    for (let j = 0; j < col.length; j++) {
+      const p = col[j], d = j / Math.max(1, col.length - 1);
+      if (held > j * C.seg + .02) { p.rotation.x = 0; p.rotation.z = j ? 0 : C.fan[i]; continue; }
+      const wav = Math.sin(t * w + i * .85 - j * 1.15) * (.012 + .03 * d) * (1 + mk * 1.2 + C.atk);
+      p.rotation.x += fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d;
+      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35)) - (C.sw + C.twv) * .05 * (j + 1)
+        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * C.atk * .04 * (j + 1);
+    }
+  }
+  layCape(C);
+}
+// the cape as a solid body for V's braids (they lie on it, over it as it swings): its middle column's lengths, each a box
+// in its own frame as wide as the cape there, left only out of its outer face; null without a cape (or with it off)
+function capeBodies(r) {
+  const C = r.cape;
+  if (!C || !C.mesh.parent || r.backSock?.visible === false || r.unarmed) return null;
+  const col = C.cols[C.nc >> 1], B = (C._bod ||= { C, seg: col.map(() => ({ inv: new THREE.Matrix4(), mw: null, sc: 1 })) });
+  col.forEach((p, j) => { const s = B.seg[j]; s.inv.copy(p.matrixWorld).invert(); s.mw = p.matrixWorld; s.sc = p.matrixWorld.getMaxScaleOnAxis() || 1; });
+  return B;
+}
+const _cbLo = new THREE.Vector3(), _cbHi = new THREE.Vector3(), _cbN = new THREE.Vector3();
+function capeBox(B, j, rf) { const C = B.C, hw = (C.w0 + (C.w1 - C.w0) * (j + .5) / C.nr) / 2 + rf * .5; _cbLo.set(-hw, -C.seg - (j === C.nr - 1 ? 0 : .02), -C.th / 2); _cbHi.set(hw, j ? .02 : -.03, .3); }
+function capePush(B, p, rr) {
+  let hit = null;
+  B.seg.forEach((s, j) => {
+    const q = _cq.copy(p).applyMatrix4(s.inv), rf = rr / s.sc; capeBox(B, j, rf);
+    const h = hitBox(q, _cbLo, _cbHi, rf, 16); if (!h) return;
+    p.copy(q.applyMatrix4(s.mw)); hit = _cbN.copy(h).transformDirection(s.mw);
+  });
+  return hit;
+}
+function capeRest(B, p, rr) { // a braid's resting spot lifted off the cape's outer face (it lies on it, at rest too)
+  B.seg.forEach((s, j) => {
+    const q = _cq.copy(p).applyMatrix4(s.inv), rf = rr / s.sc; capeBox(B, j, rf);
+    if (q.x < _cbLo.x || q.x > _cbHi.x || q.y < _cbLo.y || q.y > _cbHi.y || q.z > _cbHi.z) return;
+    const to = _cbLo.z - rf; if (q.z <= to) return;
+    q.z = to; p.copy(q.applyMatrix4(s.mw));
+  });
 }
 export function equipGear(rig, slot, model) {
   if (slot === 'body' || slot === 'feet') return equipLimbGear(rig, slot, model);

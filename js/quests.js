@@ -42,7 +42,7 @@ const Q = [
     remind: L('עדיין שומעים אותם בלילות. עוד קצת.', 'I still hear them at night. A few more.'),
     done: L('שקט במטע, סוף סוף. קחי את האלה הזאת, מעץ זית בן מאה.', "The grove is quiet at last. Take this club, carved from a hundred-year-old olive."),
     steps: [{ k: 'kill', type: ['boar'], n: 5, at: 'elaia', r: 650, text: L('גרשי חזירי בר ליד אליאה', 'Drive off wild boars near Elaia') }],
-    reward: { items: [['olive_club', 1], ['potion_hp', 2]] },
+    reward: { items: [['olive_club', 1], ['sa_shepherd_chlamys', 1], ['potion_hp', 2]] }, // (v31b: the shepherd's own cloak too, the first cape: catalog.js CAPES)
   },
   {
     id: 'q_letter', giver: { place: 'elaia', role: 'elder' }, lvl: 2, after: ['q_boars'],
@@ -107,7 +107,7 @@ const Q = [
     remind: L('שלוש נוצות. ההרפיות מקננות על הגבעות הסלעיות.', 'Three feathers. The harpies nest on the rocky hills.'),
     done: L('תראי איך היא מבריקה. היא שלך.', "Look at that shine. It's yours."),
     steps: [{ k: 'collect', item: 'harpy_feather', n: 3, hunt: ['harpy'], at: 'korinthos', r: 850, text: L('אספי נוצות הרפיה סביב קורינתוס', 'Collect harpy feathers around Corinth') }],
-    reward: { items: [['corinthian_helm', 1]] },
+    reward: { items: [['corinthian_helm', 1], ['sa_hoplite_cloak', 1, 1]] }, // (v31b: a hoplite's crimson cloak to go with the helm, Epic at least: [id, n, grade])
   },
   {
     id: 'q_moly', giver: { place: 'thebai', role: 'priest' }, lvl: 7,
@@ -1264,8 +1264,8 @@ export class Quests {
     // round 28 (drops.js questGrade): the weapons and gear a quest names come in the quest's grade (mostly Normal, mid-tier ones
     // Epic, three Legendary); a quest that names none adds one of its level and grade
     const gr = questGrade(q); let gotGear = false;
-    for (const [id, n] of R.items || []) {
-      if (WEAPONS[id] || GEAR[id]) { gotGear = true; g.give(gr ? withGrade(id, gr) : id, n); } else g.give(id, n);
+    for (const [id, n, g0] of R.items || []) { // (g0: a grade the piece comes in at least, v31b)
+      if (WEAPONS[id] || GEAR[id]) { gotGear = true; const gg = Math.max(gr, g0 | 0); g.give(gg ? withGrade(id, gg) : id, n); } else g.give(id, n);
     }
     // a weapon forged for her: around the quest's level, better the more `forge` says
     if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
@@ -1527,9 +1527,9 @@ export class Quests {
   }
   rewardView(q) {
     const R = q.reward, items = [];
-    for (const [id, n] of R.items || []) {
+    for (const [id, n, g0] of R.items || []) {
       const d = WEAPONS[id] || GEAR[id] || ITEMS[id]; if (!d) continue;
-      const gd = (WEAPONS[id] || GEAR[id]) ? withGrade(id, questGrade(q)) : id, dd = WEAPONS[gd] || GEAR[gd] || d;
+      const gd = (WEAPONS[id] || GEAR[id]) ? withGrade(id, Math.max(questGrade(q), g0 | 0)) : id, dd = WEAPONS[gd] || GEAR[gd] || d;
       items.push({ id: gd, name: dd.name, rarity: dd.rarity || 'common', count: n });
     }
     for (const s of q.steps) if (s.k === 'chest') for (const [id, n] of s.items) {

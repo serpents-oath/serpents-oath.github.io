@@ -242,6 +242,7 @@ export async function extract(o = {}) {
         slot: I.slot || null, stats: {} };
       for (const [gi, r] of (CAT.RARITIES || ['normal']).entries()) p.stats[r] = [statsAt(base, B.lvl, gi), B.max !== B.lvl ? statsAt(base, B.max, gi) : null].filter(Boolean);
       if (B.perk) p.perk = Object.fromEntries(Object.entries(B.perk).map(([k, v]) => [k, v]));
+      if (B.cape) p.cape = true; // (v31b: a cape, worn in the wings' place below their levels)
       if (o.icons !== false) p.img = await iconOf('item-' + base, base);
       return p;
     };
@@ -260,7 +261,7 @@ export async function extract(o = {}) {
     });
     D.standalone = await part('standalone', async () => {
       const out = [];
-      for (const x of CAT.STANDALONE || []) { const p = await piece(x.id); if (p) out.push(p); await tick(); }
+      for (const x of [...(CAT.STANDALONE || []), ...(CAT.CAPES || [])]) { const p = await piece(x.id); if (p) out.push(p); await tick(); } // (the capes listed with them, marked cape)
       return out;
     });
     D.heirlooms = await part('heirlooms', async () => {
@@ -396,7 +397,7 @@ export async function extract(o = {}) {
   });
 
   D.warnings = W;
-  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0,
+  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length,
     skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
     characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
   return { data: D, images };

@@ -5,7 +5,7 @@ import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shie
 // round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
 // packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
 import { heroEquip, effectiveWeapon, shieldAllowed, catOf, CAPS, CATS } from './catalog.js';
-import './gearkit.js'; import './gear_armor.js'; import './gear_solo.js'; import './itemkit.js';
+import './gearkit.js'; import './gear_armor.js'; import './gear_solo.js'; import './gear_capes.js'; import './itemkit.js';
 import { PLACES } from './terrain.js';
 import { keys, MAX_SKILL_SLOTS } from './keys.js';
 export const REG_SLOTS = [0, 1, 2, 4, 5]; // the first regular skill places: Q E R, then X Z (3 is the ultimate on F)
