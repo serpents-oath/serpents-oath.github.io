@@ -2775,30 +2775,48 @@ function axeRoll(r, dt, st, bare) {
 //    down behind her, the point trailing;
 //  - the free arm (or the shield arm) keeps pumping.
 // Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
-// blocks, rolls, casts, rides or slips. Eases in over ~0.3 s and out in ~0.2 s (faster when a blow takes over); it lies
+// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.1 s when a blow takes over), the weapon swinging out past her side; it lies
 // over the poses like carryV (put back at the start of the next frame), so nothing snaps or builds up.
 const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: armReach from the shoulder), d: the weapon's line
   blade: { a: [.17, -.27, -.95], d: [.13, -.3, -.95] },
   dual: { a: [.21, -.3, -.93], d: [.2, -.32, -.93] },
   twohand: { a: [.17, -.36, -.92], d: [.15, -.5, -.85] }, // (steeper: the point skims the ground, never in it)
-  spear: { a: [.17, -.27, -.95], d: [.11, -.28, -.95], mid: true }, // held about its middle (Roy): half behind her, half ahead along the arm, just outside her shoulder
+  spear: { a: [.17, -.27, -.95], d: [-.02, -.14, -.99], mid: true }, // held about its middle (Roy): half behind her, half ahead along her side at chest height
 };
 TRAIL.polearm = TRAIL.spear;
 const ARM_BEND = .18; // (Roy: the arm about 95% straight: the elbow bent ~10 degrees)
 const armReach = () => Math.sqrt(ARM1 * ARM1 + ARM2 * ARM2 + 2 * ARM1 * ARM2 * Math.cos(ARM_BEND)); // shoulder to hand at that bend
-const _tr = { o: new THREE.Vector3(), p: new THREE.Vector3(), d: new THREE.Vector3(), w: new THREE.Vector3(), a: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), pole: new THREE.Vector3() };
+const _tr = { o: new THREE.Vector3(), p: new THREE.Vector3(), d: new THREE.Vector3(), w: new THREE.Vector3(), a: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), pole: new THREE.Vector3(),
+  c: new THREE.Vector3(), h0: new THREE.Vector3(), s: new THREE.Vector3(), v: new THREE.Vector3(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), qa: new THREE.Quaternion() };
+const slerpDir = (a, b, u, out) => { // unit a -> b by the share u of the arc between them
+  const c = clamp(a.dot(b), -1, 1), th = Math.acos(c);
+  if (th < 1e-4) return out.copy(b);
+  const s = Math.sin(th); return out.copy(a).multiplyScalar(Math.sin((1 - u) * th) / s).addScaledVector(b, Math.sin(u * th) / s).normalize();
+};
+// turn a hand so the weapon goes from where the pose holds it (c) to d (torso space) by the share w, swinging out past her
+// side (s) on the way: the shortest turn between a weapon held up in front and one trailed behind is near half a turn, and
+// would flip from one way round to the other from frame to frame; by the side each half is well under that
+function swingHand(r, side, d, s, w) {
+  const L = side === 'L', A = L ? r.armL : r.armR, E = L ? r.elbowL : r.elbowR, H = L ? r.handL : r.handR;
+  const h0 = handToTorso(r, side, _tr.v.set(0, 0, 0), _tr.h0), c = handToTorso(r, side, _tr.v.set(0, 0, 1), _tr.c).sub(h0).normalize();
+  const R = _tr.q1;
+  if (w <= .5) R.setFromUnitVectors(c, slerpDir(c, s, w * 2, _tr.v));
+  else R.setFromUnitVectors(s, slerpDir(s, d, w * 2 - 1, _tr.v)).multiply(_tr.q2.setFromUnitVectors(c, s));
+  _tr.qa.copy(A.quaternion).multiply(E.quaternion); // the hand's parent, in torso space
+  H.quaternion.premultiply(_tr.qa).premultiply(R).premultiply(_tr.qa.invert());
+}
 export const trailOn = (r) => (r._tw || 0) > .5; // (tests)
 function trailV(r, dt, st, style, bare) {
   const W = r.weaponR, armed = !!W && !bare && !r._stowed && W.visible !== false;
   const want = !!(st.trail && st.moving && st.run && armed && !r.wings?.length && !busyV(r, st) && !(st.slip > .05));
-  const rate = want ? 3.4 : on(st.attackT) || st.skill || st.block || on(st.roll) ? 9 : 5;
+  const rate = want ? 2.6 : on(st.attackT) || st.skill || st.block || on(st.roll) ? 9 : 4;
   r._tw = clamp((r._tw || 0) + (want ? dt : -dt) * rate, 0, 1);
   const w = r._tw * r._tw * (3 - 2 * r._tw) * Math.min(1, (r.runK || 0) * 1.25); if (w < .005) return;
   const T = TRAIL[style] || TRAIL.blade, dual = style === 'dual' && r.weaponL, sc = r.root.scale.y || 1;
   keepPose(r);
   const U = r._undo; for (const o of [r.torso, r.head, W]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
   // leaning hard into the run (with the run's own lean, about 30 degrees), the head up and looking ahead
-  r.torso.rotation.x += .3 * w; if (r.head) r.head.rotation.x -= .26 * w;
+  r.torso.rotation.x += .36 * w; if (r.head) r.head.rotation.x -= .3 * w;
   if (T.mid && W.userData.butt !== undefined) W.position.z += (-((W.userData.tip || 1) + W.userData.butt) / 2 - W.position.z) * w; // the hand at the shaft's middle
   r.root.updateMatrixWorld(true); _tr.m.copy(r.torso.matrixWorld).invert();
   const R = r.root.matrixWorld, ph = r.phase || 0, bob = Math.abs(Math.cos(ph)) * .025, G = st.ground;
@@ -2817,7 +2835,8 @@ function trailV(r, dt, st, style, bare) {
       if (ok(1) && ok(.6)) break;
     }
     _tr.w.copy(_tr.p).applyMatrix4(_tr.m); _tr.d.transformDirection(_tr.m);
-    armIK(r, side, _tr.w, w, _tr.pole.set(sx * .3, .6, -.4)); aimHand(r, side, _tr.d, w);
+    armIK(r, side, _tr.w, w, _tr.pole.set(sx * .3, .6, -.4));
+    swingHand(r, side, _tr.d, _tr.s.set(sx, -.35, -.15).transformDirection(R).transformDirection(_tr.m), w); // (out past her side, a little down and back)
   }
   if (!dual) { // the free arm pumps, fist up in front of her chest (a great weapon's or a spear's left hand let go of the haft; a shield arm too)
     const s = Math.sin(ph);

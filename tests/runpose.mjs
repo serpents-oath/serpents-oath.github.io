@@ -158,21 +158,24 @@ try {
     for (const [k, id, style] of [['sword', ids.sword, 'blade'], ['spear', ids.spear, 'polearm'], ['pair', ids.dual, 'dual']]) {
       const r = M.makeV(); M.equipWeapon(r, W.makeWeapon(id), style);
       const st = { moving: true, run: true, speed: 1.55, style, calm: false, ground: () => 0, attackT: -1, combo: 0 }, dt = 1 / 60, v = new T.Vector3();
-      let prev = null, max = 0, maxIn = 0;
+      let prev = null; const seg = {};
       const pts = () => { r.root.updateMatrixWorld(true); const R = r.root; return [R.worldToLocal(r.handR.getWorldPosition(new T.Vector3())), R.worldToLocal(r.weaponR.localToWorld(v.set(0, 0, r.weaponR.userData.tip || 1)).clone())]; };
-      const step = (n, f, track) => { for (let i = 0; i < n; i++) { f?.(i); if (st.moving) r.root.position.z += 12 * dt; M.animateRig(r, dt, st); const p = pts(); if (prev) { const d = Math.max(p[0].distanceTo(prev[0]), p[1].distanceTo(prev[1])); if (track) maxIn = Math.max(maxIn, d); else max = Math.max(max, d); } prev = p; } };
-      step(40); max = 0; step(90); // (settled into) the plain run (and its arm pump): the baseline
+      // n steps of 1/60 s, the root running at 12 m/s; per segment the most the hand or the weapon's point moved in one step (rig frame)
+      const step = (name, n, f) => { for (let i = 0; i < n; i++) { f?.(i); if (st.moving) r.root.position.z += 12 * dt; M.animateRig(r, dt, st); const p = pts(); if (prev && name) seg[name] = Math.max(seg[name] || 0, p[0].distanceTo(prev[0]), p[1].distanceTo(prev[1])); prev = p; } };
       const atk = (i) => { st.attackT = i * dt / .3; if (st.attackT > 1) st.attackT = -1; };
-      step(18, atk); st.attackT = -1; step(60); // a plain blow mid-run: baseline too
-      const base = max; max = 0;
-      st.trail = true; step(60, null, true); st.trail = false; step(40, null, true); // in, out
-      st.trail = true; step(60, null, true); st.moving = false; step(40, null, true); st.moving = true; // stop while trailing
-      step(60, null, true); step(18, atk, true); st.attackT = -1; step(30, null, true); // a blow while trailing
-      out[k] = { base: +base.toFixed(3), trans: +maxIn.toFixed(3), tw: +(r._tw || 0).toFixed(2) };
+      step(null, 40); step('run', 90); step('blow', 18, atk); st.attackT = -1; step('run', 60); // the plain run, and a plain blow in it
+      st.trail = true; step('in', 60); st.trail = false; step('out', 40);
+      st.trail = true; step('in', 60); st.moving = false; step('stop', 40); st.moving = true;
+      step('in', 60); step('tblow', 18, atk); st.attackT = -1; step('out', 30); // a blow while trailing
+      out[k] = Object.fromEntries(Object.entries(seg).map(([a, b]) => [a, +b.toFixed(3)]));
     }
     return out;
   }, ids);
-  for (const [k, s] of Object.entries(sm)) ok(`smooth (${k}): no frame through the trail's ins and outs jumps more than the plain run or a blow`, s.trans <= s.base * 1.15 + .01, JSON.stringify(s));
+  for (const [k, s] of Object.entries(sm)) {
+    const ease = Math.max(s.in, s.out, s.stop);
+    ok(`smooth (${k}): easing in, out and to a stop, no step moves the weapon more than a plain blow does (nor over 1 m at 60 fps)`, ease < Math.min(1, s.blow), JSON.stringify(s));
+    ok(`smooth (${k}): a blow out of the trail is no more sudden than a plain blow`, s.tblow <= s.blow * 1.15 + .02, JSON.stringify(s));
+  }
   ok('online: no page errors', !errors.length, errors[0]?.slice(0, 160));
   await page.close();
 
