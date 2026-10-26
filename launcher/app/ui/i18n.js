@@ -1,10 +1,12 @@
 // Launcher texts, Hebrew and English. {x} placeholders are filled by launcher.js with textContent (never markup).
 window.SO_TEXT = {
   en: {
-    launcher: 'Launcher', lang: 'עברית', lang_aria: 'מעבר לעברית',
+    launcher: 'Launcher', lang: 'English', lang_aria: 'Language: English. Change the language of the launcher and the game', lang_first: 'You can change it later from the globe at the top. The game uses the same language.',
     w_min: 'Minimize', w_max: 'Maximize', w_restore: 'Restore', w_close: 'Close launcher',
     campaign: 'CAMPAIGN', install: 'INSTALL', resume: 'RESUME INSTALLATION', repair: 'REPAIR', updating: 'UPDATING', installing: 'INSTALLING', checking: 'CHECKING',
     online: 'ONLINE', soon: 'SOON',
+    // BETA ONLINE (v31b): the arrow next to ONLINE; the name stays in English in both languages (Roy's word for it)
+    beta_online: 'BETA ONLINE', sub_beta: 'Early test of online play', sub_beta_install: 'Install the game first', online_more: 'Online options', beta_tag: 'BETA', om_online: 'In development, not available yet', om_beta: 'Try the online test now',
     sub_ready: 'Ready to play', sub_playing: 'Playing · click to show the game', sub_launching: 'Starting the game…',
     sub_install: 'Version {v} · {mb} download', sub_install_off: 'Needs an internet connection', sub_wait: 'One moment…',
     sub_repair: '{n} file(s) to fix', sub_resume: 'Continues where it stopped', sub_progress: '{pct}',
@@ -69,10 +71,11 @@ window.SO_TEXT = {
     units: ['B', 'KB', 'MB', 'GB'],
   },
   he: {
-    launcher: 'משגר', lang: 'English', lang_aria: 'Switch to English',
+    launcher: 'משגר', lang: 'עברית', lang_aria: 'שפה: עברית. החלפת השפה של המשגר ושל המשחק', lang_first: 'אפשר להחליף אותה אחר כך מהגלובוס למעלה. המשחק משתמש באותה שפה.',
     w_min: 'מזעור', w_max: 'הגדלה', w_restore: 'שחזור גודל', w_close: 'סגירת המשגר',
     campaign: 'קמפיין', install: 'התקנה', resume: 'המשך התקנה', repair: 'תיקון', updating: 'מעדכנים', installing: 'מתקינים', checking: 'בודקים',
     online: 'אונליין', soon: 'בקרוב',
+    beta_online: 'BETA ONLINE', sub_beta: 'גרסת ניסיון של משחק הרשת', sub_beta_install: 'קודם צריך להתקין את המשחק', online_more: 'אפשרויות אונליין', beta_tag: 'בטא', om_online: 'בפיתוח, עוד לא זמין', om_beta: 'לנסות עכשיו את גרסת הניסיון',
     sub_ready: 'מוכן לשחק', sub_playing: 'המשחק פתוח · לחיצה מציגה אותו', sub_launching: 'פותחים את המשחק…',
     sub_install: 'גרסה {v} · הורדה של {mb}', sub_install_off: 'צריך חיבור לאינטרנט', sub_wait: 'רגע אחד…',
     sub_repair: '{n} קבצים לתקן', sub_resume: 'ממשיכים מאיפה שנעצר', sub_progress: '{pct}',

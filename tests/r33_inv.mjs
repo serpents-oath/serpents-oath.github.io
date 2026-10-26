@@ -1,5 +1,6 @@
 // Round 33 INV checks (Roy: "the satchel says V, not VAL"; "the preview cuts her head off"; "what I'm wearing belongs in the
-// preview window: drag to wear or take off, and double-click too"). Runs the real game in headless Chromium and drives it with
+// preview window: drag to wear or take off, and double-click too"). v31b: the satchel is a drawer at the screen's edge (Roy's
+// option 4, "Side Satchel") with her figure and worn slots at its top; the same checks, on the new markup. Runs the real game in headless Chromium and drives it with
 // the mouse and keys like a player, plus a few direct reads.
 //   PORT=8985 node tests/r33_inv.mjs           (a static server serving this folder on PORT)
 //   PW_CORE=<playwright-core/index.mjs>  CHROMIUM=<chromium binary>   (defaults: the paths the round's machines use)
@@ -24,6 +25,7 @@ await sleep(1500);
 const ids = await page.evaluate(async () => {
   const g = __g, H = g.hero, C = await import('/js/cheats.js'), CAT = await import('/js/catalog.js');
   C.enterCode(g, 'MAX');
+  const WP = await import('/js/weapons.js'); await Promise.all([...H.weapons, ...H.gearOwned].map((id) => WP.iconFor(id))); // (the full armoury's icons drawn once, up front: the slow software GL draws each in ~0.1 s)
   const of = (slot) => H.gearOwned.filter((id) => CAT.itemInfo(id)?.slot === slot && H.canWear(id));
   const wt = (c) => H.weapons.filter((id) => CAT.itemInfo(id)?.weaponType === c && H.canWield(id));
   for (const k of ['head', 'body', 'feet', 'back', 'shield']) H.wear(null, k);
@@ -37,21 +39,19 @@ const openSatchel = async (tab = 'gear') => {
   await page.evaluate(async (tab) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (!__g.ui.invOpen) { __g.ui.invBtn.click(); await sleep(300); }
+    for (let i = 0; i < 50 && !document.querySelector('#inventory .tab'); i++) await sleep(100);
     document.querySelector(`#inventory .tab[data-tab="${tab}"]`).click(); await sleep(120);
-    if (!__g.ui.previewOpen()) { document.querySelector('#inventory .pvbtn').click(); await sleep(400); }
   }, tab);
   await sleep(300);
 };
-// a satchel card of item `id` (filters cleared, scrolled into view), as a locator
+// a bag item `id` (scrolled into view), as a locator; null when it is not in the bag (worn: it is on her)
 const card = async (id, tab) => {
   await openSatchel(tab);
   const k = await page.evaluate(async (id) => {
-    const r = document.querySelector('#inventory .ireset'); r?.click(); await new Promise((r) => setTimeout(r, 80));
-    const q = document.querySelector('#inventory input[data-f="q"]');
-    const c = [...document.querySelectorAll('#inventory .icard')].find((b) => b.dataset.k.endsWith(':' + id));
+    const c = [...document.querySelectorAll('#inventory .bcell[data-k]')].find((b) => b.dataset.k.endsWith(':' + id));
     c?.scrollIntoView({ block: 'center' }); return c ? c.dataset.k : null;
   }, id);
-  return k ? page.locator(`#inventory .icard[data-k="${k}"]`) : null;
+  return k ? page.locator(`#inventory .bcell[data-k="${k}"]`) : null;
 };
 // a mouse drag from one element to another, in steps (pointer events, as a player's hand)
 async function dragTo(src, dst) {
@@ -66,13 +66,13 @@ const worn = () => H(() => ({ ...__g.hero.gear, weapon: __g.hero.weapon }));
 
 // ============================================================================ 1. her name: VAL, in both languages
 await openSatchel('weapons');
-const nameEn = await H(() => document.querySelector('#inventory .who .wtxt b')?.textContent.trim());
+const nameEn = await H(() => document.querySelector('#inventory .who b')?.textContent.trim());
 await page.evaluate(async () => { const I = await import('/js/i18n.js'); __g.ui.closeInventory(); I.setLang('he'); });
 await sleep(300); await openSatchel('weapons');
-const nameHe = await H(() => document.querySelector('#inventory .who .wtxt b')?.textContent.trim());
+const nameHe = await H(() => document.querySelector('#inventory .who b')?.textContent.trim());
 ok('the satchel names her VAL (English)', nameEn === 'VAL', nameEn);
 ok('the satchel names her VAL (Hebrew)', nameHe === 'VAL', nameHe);
-const pdHe = await H(() => [...document.querySelectorAll('#previewwin .pdcap')].map((x) => x.textContent).join('|'));
+const pdHe = await H(() => [...document.querySelectorAll('#previewwin .pdslot')].map((x) => x.getAttribute('aria-label')).join('|'));
 ok('the worn slots are labelled in Hebrew', /ראש/.test(pdHe) && /יד ימין/.test(pdHe), pdHe);
 await page.evaluate(async () => { const I = await import('/js/i18n.js'); __g.ui.closeInventory(); I.setLang('en'); });
 await sleep(300);
@@ -87,7 +87,7 @@ const lay = await H(() => {
 });
 ok('the preview window holds every worn slot', ['head', 'back', 'body', 'feet', 'main', 'shield', 'mount'].every((s) => lay.slots.includes(s)), lay.slots.join(','));
 ok('slots sit around her (armour one side, hands and mount the other)', lay.left.length === 4 && lay.right.length === 3, `${lay.left} | ${lay.right}`);
-ok('slot icons are 48 px wells (56 px framed)', lay.sizes.every(([w, h]) => w === 56 && h === 56), JSON.stringify(lay.sizes[0]));
+ok('slot icons are 48 px wells (52 px framed, as the bag\'s)', lay.sizes.every(([w, h]) => w === 52 && h === 52), JSON.stringify(lay.sizes[0]));
 ok("the satchel has no worn strip of its own: the preview's slots are the one place for worn gear (v31 T3)", lay.stripGone);
 
 // ============================================================================ 3. drag and double-click
@@ -101,7 +101,7 @@ c = await card(ids.helm2, 'gear');
 await dragTo(c, slot('feet'));
 ok('a helmet dropped on the boots slot is refused', (await worn()).head === ids.helm && !(await worn()).feet);
 // drag the head slot back into the satchel: taken off
-await dragTo(slot('head'), page.locator('#inventory .gearcol'));
+await dragTo(slot('head'), page.locator('#inventory .invpane'));
 ok('drag the head slot into the satchel: taken off', (await worn()).head === null);
 // boots dropped onto her (the 3D view): worn in their own slot
 c = await card(ids.boots, 'gear');
@@ -113,10 +113,10 @@ await c.dblclick(); await sleep(450);
 ok('double-click a bag item: worn (wings)', (await worn()).back === ids.wings);
 await slot('back').dblclick(); await sleep(450);
 ok('double-click a worn slot: taken off', (await worn()).back === null);
-// double-click a worn card in the satchel takes it off too
-c = await card(ids.boots, 'gear');
-await c.dblclick(); await sleep(450);
-ok('double-click a worn card in the satchel: taken off', (await worn()).feet === null);
+// v31b: a worn piece is on her, not in the bag (the bag holds what she can still put on); taking it off puts it back in the bag
+ok('a worn piece is not in the bag (it is on her)', (await card(ids.boots, 'gear')) === null);
+await slot('feet').dblclick(); await sleep(450);
+ok('double-click its slot: taken off, and back in the bag', (await worn()).feet === null && (await card(ids.boots, 'gear')) !== null);
 // a weapon dragged onto the main hand: in her hand; the weapon hand never empties
 c = await card(ids.sword2, 'weapons');
 await dragTo(c, slot('main'));
@@ -139,48 +139,49 @@ ok('a shield dropped beside a pair is refused', !(await worn()).shield);
 c = await card(ids.helm, 'gear'); await c.dblclick(); await sleep(400);
 await slot('head').focus(); await page.keyboard.press('Delete'); await sleep(400);
 ok('keyboard: Delete on a focused slot takes it off', (await worn()).head === null);
-// keyboard: the detail pane's Equip button still works (Enter)
-c = await card(ids.body, 'gear'); await c.click(); await sleep(200);
-await page.locator('#inventory .detail .act .go').focus(); await page.keyboard.press('Enter'); await sleep(450);
-ok("keyboard: the detail pane's Equip button still wears it", (await worn()).body === ids.body);
+// keyboard: Enter on a focused bag item wears it (v31b: no detail pane; the grid's keys)
+c = await card(ids.body, 'gear'); await c.focus(); await page.keyboard.press('Enter'); await sleep(450);
+ok('keyboard: Enter on a focused bag item wears it', (await worn()).body === ids.body);
 // hover tooltip on a worn slot
 await page.mouse.move(0, 0); await sleep(100);
 await slot('body').hover(); await sleep(300); await slot('body').hover({ position: { x: 30, y: 30 } });
 let tip = null; for (let i = 0; i < 20 && !tip; i++) { await sleep(150); tip = await H(() => { const t = document.getElementById('itemtip'); return t.classList.contains('on') ? t.textContent.replace(/\s+/g, ' ').slice(0, 80) : null; }); }
 ok('hovering a worn slot shows the item tooltip', !!tip, tip || '');
-// ============================================================================ 3b. docked to the satchel, closes with it (Roy, INV2)
-const pvVis = () => H(() => { const w = document.getElementById('previewwin'); return !!w && !w.classList.contains('hidden') && w.getClientRects().length > 0; });
-const rects = () => H(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) }; }; return { book: r('#inventory .invbook'), pv: r('#previewwin') }; });
+// ============================================================================ 3b. the drawer (v31b, Roy's option 4): fixed at the edge, her figure inside it
+const pvVis = () => H(() => { const w = document.getElementById('previewwin'); return !!w && w.isConnected && w.getClientRects().length > 0; });
+const rects = () => H(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) }; }; return { book: r('#inventory .invbook'), pv: r('#previewwin'), vw: innerWidth }; });
 let R0 = await rects();
-ok('docked at 1280x720: the preview sits on the satchel\'s detail side, inside its edge', R0.pv.r <= R0.book.r && R0.pv.l >= R0.book.l && R0.pv.l > (R0.book.l + R0.book.r) / 2, JSON.stringify(R0));
-// drag the satchel by its head: the preview moves with it, by the same amount
-await (async () => { const b = await page.locator('#inventory .invhead .who').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x - 10, b.y + 40, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
+ok('a slim drawer at the right edge, the world in sight beside it', R0.book.r >= R0.vw - 16 && R0.book.w <= 460 && R0.book.l > R0.vw * .55, JSON.stringify(R0.book));
+ok('her figure and slots are inside the drawer, at its top', !!R0.pv && R0.pv.l >= R0.book.l && R0.pv.r <= R0.book.r && R0.pv.t - R0.book.t < 80 && await H(() => document.getElementById('inventory').contains(document.getElementById('previewwin'))), JSON.stringify(R0.pv));
+await (async () => { const b = await page.locator('#inventory .invhead h2').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x - 160, b.y + 60, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
 let R1 = await rects();
-ok('dragging the satchel carries the preview along (one unit)', R1.pv.l - R0.pv.l === R1.book.l - R0.book.l && R1.pv.t - R0.pv.t === R1.book.t - R0.book.t && R1.book.t !== R0.book.t, `${R1.book.l - R0.book.l},${R1.book.t - R0.book.t} / ${R1.pv.l - R0.pv.l},${R1.pv.t - R0.pv.t}`);
-// and the preview's own title bar drags the pair
-await (async () => { const b = await page.locator('#previewwin .whead h3').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x + 5, b.y - 20, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
-let R2 = await rects();
-ok("the preview's title bar drags the satchel with it", R2.pv.l - R1.pv.l === R2.book.l - R1.book.l && R2.pv.t - R1.pv.t === R2.book.t - R1.book.t && R2.book.t !== R1.book.t, `${R2.book.l - R1.book.l},${R2.book.t - R1.book.t} / ${R2.pv.l - R1.pv.l},${R2.pv.t - R1.pv.t}`);
-// a wide screen: side by side, touching
+ok('the drawer stays put (not a window to drag)', R1.book.l === R0.book.l && R1.book.t === R0.book.t, JSON.stringify(R1.book));
 await page.setViewportSize({ width: 1700, height: 900 }); await sleep(500);
 let R3 = await rects();
-ok('a wide screen: docked beside the satchel, all on screen', Math.abs(R3.pv.l - R3.book.r - 6) <= 1 && R3.pv.r <= 1700 && R3.book.l >= 0, JSON.stringify(R3));
+ok('a wide screen: still at the right edge, the same width', R3.book.r >= 1700 - 16 && R3.book.w === R0.book.w, JSON.stringify(R3.book));
 await page.setViewportSize({ width: 1280, height: 720 }); await sleep(500);
-// closing the satchel closes it (X, Escape, the satchel key), reopening brings it back
 await page.locator('#inventory .invhead .x').click(); await sleep(400);
-ok('closing the satchel (X) closes the preview', !(await pvVis()) && !(await H(() => __g.ui.previewOpen())));
+ok('closing the satchel (X) closes her figure with it', !(await pvVis()) && !(await H(() => __g.ui.previewOpen())));
 await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
-ok('reopening the satchel brings the preview back (it was open)', await pvVis());
-await page.keyboard.press('Escape'); await sleep(500);
-ok('Escape closes the satchel and the preview together', !(await H(() => __g.ui.invOpen)) && !(await pvVis()));
-await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
-await page.locator('#inventory .pvbtn').click(); await sleep(300);
-const natW = (await rects()).book.w;
-ok('hiding the preview: the satchel keeps its own size', natW === R0.book.w, `${natW} vs ${R0.book.w}`);
-await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
-ok('reopening the satchel keeps the preview closed when it was closed', !(await pvVis()));
+ok('reopening the satchel brings her figure back', await pvVis());
+await page.keyboard.press('Escape'); await page.waitForFunction(() => !__g.ui.invOpen, null, { timeout: 15000 }).catch(() => {}); await sleep(300);
+ok('Escape closes the satchel and her figure together', !(await H(() => __g.ui.invOpen)) && !(await pvVis()));
+await page.keyboard.press('KeyI'); await page.waitForFunction(() => __g.ui.invOpen, null, { timeout: 15000 }).catch(() => {}); await sleep(600);
+ok('the satchel key opens it again, figure and all', (await H(() => __g.ui.invOpen)) && await pvVis());
+await page.mouse.click(200, 360); await page.waitForFunction(() => !__g.ui.invOpen, null, { timeout: 15000 }).catch(() => {}); await sleep(300);
+ok('a click on the world beside it closes it', !(await H(() => __g.ui.invOpen)));
 await openSatchel('gear');
-ok('no preview while the satchel is closed', await (async () => { await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); const v = await pvVis(); await openSatchel('gear'); return !v; })());
+ok('no figure while the satchel is closed', await (async () => { await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); const v = await pvVis(); await openSatchel('gear'); return !v; })());
+// Roy's bug: every place in the drawer shows the game's pointer, never the system's (her figure's empty places above all)
+const sysCur = await H(() => {
+  const b = document.querySelector('#inventory .invbook').getBoundingClientRect(), bad = [];
+  for (let y = b.top + 1; y < b.bottom - 1; y += 5) for (let x = b.left + 1; x < b.right - 1; x += 5) {
+    const el = document.elementFromPoint(x, y); if (!el) continue; const c = getComputedStyle(el).cursor;
+    if (!/image-set|url\(/.test(c)) bad.push(`${Math.round(x)},${Math.round(y)} ${el.tagName}.${el.className} ${c}`);
+  }
+  return bad;
+});
+ok("the game's pointer everywhere in the drawer (no system cursor over empty places)", sysCur.length === 0, sysCur.slice(0, 3).join(' | '));
 
 // ============================================================================ 4. framing: head to feet inside the canvas
 async function frame(label) {
@@ -199,7 +200,7 @@ async function frame(label) {
 // the tallest look: crested helmet, wings, a long spear
 await page.evaluate((ids) => { const g = __g, H = g.hero; g.player.equip(ids.spear); for (const id of [ids.wings, ids.helm]) if (!Object.values(H.gear).includes(id)) H.wear(id); g.player.wearGear(); }, ids);
 await frame('helmet + wings + spear, 1280x720');
-await page.evaluate(() => { __g.ui.previewOpen() && document.querySelector('#previewwin .pvb[data-a="r"]').click(); });
+await (async () => { const b = await page.locator('#previewwin .pvview').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 65, b.y + b.height / 2, { steps: 5 }); await page.mouse.up(); })(); // (a drag on her turns her, ~45°)
 await frame('turned 45°');
 await page.evaluate((ids) => { const g = __g, H = g.hero; for (const k of ['head', 'back']) H.wear(null, k); g.player.equip(ids.sword); g.player.wearGear(); }, ids);
 await frame('no helmet, a sword');
@@ -223,7 +224,7 @@ const old = await page.evaluate(async () => {
     __g.ui.invBtn.click(); await sleep(400);
     document.querySelector('#inventory .tab[data-tab="weapons"]').click(); await sleep(200);
     const S = Object.fromEntries([...document.querySelectorAll('#previewwin .pdslot')].map((b) => [b.dataset.slot, b.dataset.k || null]));
-    res = { ok: true, weapon: h.weapon, head: h.gear.head, shield: h.gear.shield, S, name: document.querySelector('#inventory .who .wtxt b')?.textContent.trim() };
+    res = { ok: true, weapon: h.weapon, head: h.gear.head, shield: h.gear.shield, S, name: document.querySelector('#inventory .who b')?.textContent.trim() };
     __g.ui.closeInventory();
   } catch (e) { res = { ok: false, err: String(e.stack || e) }; }
   g.hero = H0; g.player.equip(H0.weapon); g.player.wearGear();

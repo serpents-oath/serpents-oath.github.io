@@ -42,14 +42,13 @@ const hudSel = await page.evaluate(() => ['#minimap', '#tracker', '#objective', 
 if (hudSel) { w = await wheelAt(hudSel); ok(`wheel over a HUD panel (${hudSel}) does not zoom`, !w.changed, `target ${w.tgt}`); }
 // the satchel and its preview
 await page.evaluate(() => __g.ui.invBtn.click()); await sleep(600);
-await page.evaluate(() => document.querySelector('#inventory .pvbtn').click()); await sleep(600);
 await page.evaluate(() => document.querySelector('#inventory .tab[data-tab="gear"]').click()); await sleep(400);
-w = await wheelAt('#inventory .gearcol');
+w = await wheelAt('#inventory .invpane');
 ok('wheel over the satchel list does not zoom', !w.changed, `target ${w.tgt}`);
-const sc = await page.evaluate(() => document.querySelector('#inventory .gearcol').scrollTop);
+const sc = await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop);
 await page.mouse.wheel(0, 400); await sleep(300);
-ok('...it scrolls the list instead', (await page.evaluate(() => document.querySelector('#inventory .gearcol').scrollTop)) > sc);
-w = await wheelAt('#previewwin .pdcol'); ok('wheel over the preview window (its slots) does not zoom', !w.changed, `target ${w.tgt}`);
+ok('...it scrolls the list instead', (await page.evaluate(() => document.querySelector('#inventory .invpane').scrollTop)) > sc);
+w = await wheelAt('#previewwin .pdcol'); ok('wheel over her figure\'s slots (in the drawer) does not zoom', !w.changed, `target ${w.tgt}`);
 w = await wheelAt('#previewwin .pvview'); ok('wheel over the preview figure does not zoom the game', !w.changed, `target ${w.tgt}`);
 w = await wheelAt([6, 360]); ok('a full-screen menu open, wheel outside it (backdrop): no zoom', !w.changed, `target ${w.tgt}`);
 await page.evaluate(() => __g.ui.closeInventory()); await sleep(400);
@@ -107,21 +106,17 @@ ok('skills window: 9 minutes later still there', c.x === moved.x && c.y === move
 await closeSk(); await later(11); await openSk(); c = await ctr('#skillwin');
 ok('skills window: more than 10 minutes after the move, centred again', near0(c), JSON.stringify(c));
 await closeSk(); await later(0);
-// the satchel (alone, then with its docked preview: the pair centred as one)
+// the satchel (v31b, Roy's option 4): a drawer fixed at the screen's edge, not a window: it always opens there, and a drag
+// on its head does not move it (nothing to remember)
 const openInv = async () => { await page.evaluate(() => __g.ui.invBtn.click()); await sleep(700); }, closeInv = async () => { await page.evaluate(() => __g.ui.closeInventory()); await sleep(300); };
-await page.evaluate(() => { try { localStorage.setItem('so_pv_open', '0'); } catch { /* */ } });
-await openInv(); if (await page.evaluate(() => __g.ui.previewOpen())) { await page.evaluate(() => document.querySelector('#inventory .pvbtn').click()); await sleep(400); }
-c = await ctr('#inventory .invbook'); ok('satchel opens centred', near0(c), JSON.stringify(c));
-await page.setViewportSize({ width: 1700, height: 900 }); await sleep(400); await closeInv(); await openInv();
-await page.evaluate(() => document.querySelector('#inventory .pvbtn').click()); await sleep(700);
-const pair = await page.evaluate(() => { const a = document.querySelector('#inventory .invbook').getBoundingClientRect(), b = document.getElementById('previewwin').getBoundingClientRect(); const l = Math.min(a.left, b.left), r = Math.max(a.right, b.right); return { cx: Math.round((l + r) / 2 - innerWidth / 2), side: Math.round(b.left - a.right) }; });
-ok('satchel + preview side by side: the pair is centred as one', Math.abs(pair.cx) <= 3 && pair.side === 6, JSON.stringify(pair));
-await dragBy('#inventory .invhead .who', -60, 30); const mv = await ctr('#inventory .invbook'); await closeInv(); await openInv(); c = await ctr('#inventory .invbook');
-ok('satchel: moved, reopened (with its preview) at the same spot', c.x === mv.x && c.y === mv.y, `${mv.x},${mv.y} -> ${c.x},${c.y}`);
-await closeInv(); await later(11); await openInv();
-const pair2 = await page.evaluate(() => { const a = document.querySelector('#inventory .invbook').getBoundingClientRect(), b = document.getElementById('previewwin').getBoundingClientRect(); const l = Math.min(a.left, b.left), r = Math.max(a.right, b.right); return { cx: Math.round((l + r) / 2 - innerWidth / 2) }; });
-ok('satchel: 10+ minutes after the move, the pair is centred again', Math.abs(pair2.cx) <= 3, JSON.stringify(pair2));
-await closeInv(); await later(0); await page.setViewportSize({ width: 1280, height: 720 }); await sleep(300);
+const edge = () => page.evaluate(() => { const r = document.querySelector('#inventory .invbook').getBoundingClientRect(); return { r: Math.round(innerWidth - r.right), t: Math.round(r.top), b: Math.round(innerHeight - r.bottom), w: Math.round(r.width) }; });
+await openInv(); let e0 = await edge();
+ok('satchel opens as a drawer at the right edge, full height', e0.r <= 16 && e0.t <= 16 && e0.b <= 16, JSON.stringify(e0));
+await dragBy('#inventory .invhead h2', -60, 30); let e1 = await edge(); await closeInv(); await openInv(); let e2 = await edge();
+ok('satchel: a drag does not move it, and it reopens at the same edge', JSON.stringify(e1) === JSON.stringify(e0) && JSON.stringify(e2) === JSON.stringify(e0), `${JSON.stringify(e1)} ${JSON.stringify(e2)}`);
+await closeInv(); await page.setViewportSize({ width: 1700, height: 900 }); await sleep(400); await openInv(); e2 = await edge();
+ok('satchel: a wider screen, the same slim drawer at the edge', e2.r <= 16 && e2.w === e0.w, JSON.stringify(e2));
+await closeInv(); await page.setViewportSize({ width: 1280, height: 720 }); await sleep(300);
 // a remembered spot is clamped on screen when the screen shrank
 await openSk(); await dragBy('#skillwin .whead h2', 200, 60); await closeSk();
 await page.setViewportSize({ width: 1000, height: 640 }); await sleep(300); await openSk();

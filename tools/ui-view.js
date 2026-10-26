@@ -234,7 +234,7 @@ async function run() {
     }
     case 'title': {
       const el = document.createElement('div'); el.id = 'title';
-      el.innerHTML = `<div class="logo"><h1>The Serpent's Oath</h1></div><p class="choose">בחרו שפה · Choose a language</p><div class="langs"><button class="slab he" data-l="he">עברית</button><button class="slab en" data-l="en">English</button></div><p class="sync">${t(UI.syncLocal)}</p>`;
+      el.innerHTML = `<div class="logo"><h1>The Serpent's Oath</h1></div><div class="opts"><button class="slab" data-a="cont">${t(UI.continue)}</button><button class="slab ghost" data-a="new">${t(UI.newGame)}</button></div><p class="sync">${t(UI.syncLocal)}</p>`;
       document.getElementById('ui').appendChild(el); break;
     }
   }

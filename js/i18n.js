@@ -5,10 +5,22 @@ export function setLang(l) {
   document.documentElement.lang = l;
   document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr';
 }
+// The language is the launcher's (Roy, v31b: it is chosen there only, never in the game). In order: ?lang= (tests, dev),
+// the launcher's choice (window.soShell.lang from launcher/app/game-preload.js), the player-wide stored language
+// 'serpents-oath-lang' (written by the launcher; the launcher's page and the game share file:// localStorage in Electron's
+// userData), the launcher's older key 'so-launcher-lang', the legacy 'lang' field of 'serpents-oath-save', the site's
+// 'so-lang' (same origin on the web), the browser's languages, else English. Only 'he' and 'en' are accepted.
+const okLang = (v) => (v === 'he' || v === 'en' ? v : null);
+const stored = (k, f = (x) => x) => { try { return okLang(f(localStorage.getItem(k))); } catch { return null; } };
+export function resolveLang(param) {
+  const nav = typeof navigator === 'undefined' ? [] : [...(navigator.languages || []), navigator.language].filter(Boolean).map((x) => String(x).toLowerCase());
+  const fromNav = nav.map((x) => (x.startsWith('he') || x.startsWith('iw') ? 'he' : x.startsWith('en') ? 'en' : null)).find(Boolean);
+  return okLang(param) || okLang(globalThis.soShell?.lang) || stored('serpents-oath-lang') || stored('so-launcher-lang')
+    || stored('serpents-oath-save', (x) => JSON.parse(x || 'null')?.lang) || stored('so-lang') || fromNav || 'en';
+}
 export const t = (o) => (o == null ? '' : typeof o === 'string' ? o : (o[LANG] ?? o.en));
 
 export const UI = {
-  choose: { he: 'בחירת שפה', en: 'Choose a language' },
   continue: { he: 'להמשיך מהפרק האחרון', en: 'Continue from last chapter' },
   newGame: { he: 'משחק חדש', en: 'New game' },
   objective: { he: 'משימה', en: 'Objective' },
@@ -209,8 +221,8 @@ export const UI = {
   tipNoMore: { he: 'בלי הסברים', en: 'No more tips' },
   tips: {
     satchel: { he: 'התיק: כל מה שיש לך. לחיצה כפולה על פריט מצטיידת בו.', en: 'Your satchel holds everything you own. Double-click an item to equip it.' },
-    tab_weapons: { he: 'נשק: בחרי נשק כדי להשוות. החץ הירוק אומר שהוא חזק יותר.', en: 'Weapons: pick one to compare. A green arrow means stronger.' },
-    tab_gear: { he: 'ציוד: קסדה, קמע, שריון ונעליים. כל אחד מוסיף כוח משלו.', en: 'Gear: helm, amulet, armour and shoes. Each adds its own bonus.' },
+    tab_weapons: { he: 'נשק: מעבר עם העכבר על נשק משווה אותו למה שביד. חץ ירוק: חזק יותר.', en: 'Weapons: hover one to compare it with yours. A green arrow means stronger.' },
+    tab_gear: { he: 'שריון: קסדה, שריון גוף, מגפיים וכנפיים. כל אחד מוסיף כוח משלו.', en: 'Armor: helmet, body armour, boots and wings. Each adds its own bonus.' },
     tab_items: { he: 'חפצים: שיקויים, מפות ודברים למשימות.', en: 'Items: potions, maps and quest things.' },
     tab_skills: { he: 'כישורים: לחצי על מקש כדי לשים כישור על Q, E, R, X או Z.', en: 'Skills: press a key button to put a skill on Q, E, R, X or Z.' },
     tab_quests: { he: 'משימות: כל מה שלקחת. "לעקוב" מדליק את החץ הצהוב.', en: "Quests: everything you've taken. Track one to light its yellow arrow." },

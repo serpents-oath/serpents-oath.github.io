@@ -53,8 +53,7 @@ const S = {
   onSoon: ['המשחק המקוון עוד בדרך. תודה על הסבלנות!', 'Online play is coming soon. Thank you for your patience!'],
   onFoot: ['גרסת בטא: עוד אין חשבונות', 'Beta: accounts are not open yet'],
 };
-// the launcher's BETA ONLINE starts the game in online mode (same check as gameMode() on v31b-online; reconciled on merge)
-export const isOnline = () => new URLSearchParams(location.search).get('mode') === 'online' || window.soShell?.mode === 'online';
+// (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
 const tx = (k) => (S[k] || [k, k])[LANG === 'he' ? 0 : 1];
 const L2 = (he, en) => (LANG === 'he' ? he : en);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

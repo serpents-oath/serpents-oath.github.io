@@ -9,8 +9,10 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK } from './render.js';
 
 const LAYER = 2;
-export function createPreview(canvas) {
-  const size = LOOK.native ? [264, 352] : [132, 176]; // pixel looks: half resolution, shown 2x (hard pixels like the game)
+// v31b (Roy's satchel, option 4 "Side Satchel"): the preview is a small figure inside the satchel drawer now; `size` is the
+// canvas's drawn size in css px (3:4), rendered at half that (shown 2x: hard pixels like the game), or at it with LOOK.native
+export function createPreview(canvas, { size: css = [198, 264] } = {}) {
+  const size = LOOK.native ? css.map(Math.round) : css.map((v) => Math.round(v / 2));
   const R = createRenderer(canvas, { fixed: size, alpha: true, shadows: false, fov: 20, outlinePx: LOOK.native ? 1.6 : 1 });
   R.camera.layers.set(LAYER); R.camera.near = 1; R.camera.far = 60; R.camera.updateProjectionMatrix(); R.post.uniforms.cNear.value = 1; R.post.uniforms.cFar.value = 60;
   let key = null, fill = null, hemi = null, scene = null, rig = null;

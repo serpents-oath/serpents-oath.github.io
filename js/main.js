@@ -12,10 +12,11 @@ import { createUI, sleep } from './ui.js';
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
-import { setLang, t, UI, LANG } from './i18n.js';
+import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
 import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from './models.js';
-import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storedLang, storeLang } from './save.js'; // v31b: three save slots
-import { createHome, areaOf, isOnline } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
+import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
+import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
+import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
@@ -680,19 +681,6 @@ const HOW_HINT = {
   desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
   touch: L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
 };
-
-// ---------------- language, switched mid-game (round 33, Roy) ----------------
-// i18n.js LANG is a live binding and every t() reads it when it draws, so a switch is just setLang plus redrawing what is on
-// screen now: setLang turns the page's lang/dir (RTL/LTR follows in style.css), ui.js relabels its HUD on that change, and here
-// the touch buttons, the HUD's skills and stats and the open pause menu are drawn again. A line already on screen (a toast, a
-// dialogue line being read) stays as it was; the next one comes in the new language.
-function switchLang(l) {
-  if (l === LANG) return;
-  setLang(l); save({ lang: l });
-  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
-  touchUI?.setLabels?.(TX.touchLabels());
-  ui.relabel?.(); syncHud(true);
-}
 
 // ---------------- script API (the story and quests use this) ----------------
 const S = {
@@ -1841,9 +1829,6 @@ function openSkillsWin() {
 }
 ui.onOpenSkills = openSkillsWin;
 function openInv(tab) { ui.openInventory(invOpts(tab)); }
-// round 33 INV: the preview window's worn slots read and change her gear through the satchel's own data and callbacks, with the
-// satchel closed too
-ui.invSource = () => (g.hero ? invOpts() : null);
 function invOpts(tab) {
   const H = g.hero;
   return {
@@ -1949,8 +1934,8 @@ function deskHelp() {
 //   Sound     music and effects on/off, the five volume sliders with their mutes, the audio options (sound.js)
 //   Display   full screen (where the browser allows it), graphics quality
 //   Controls  the keys window (desktop) and the key / touch help
-//   Language  Hebrew or English
-const PAUSE_TABS = [['game', L('משחק', 'Game')], ['sound', L('שמע', 'Sound')], ['display', L('תצוגה', 'Display')], ['controls', L('שליטה', 'Controls')], ['lang', L('שפה', 'Language')]];
+// v31b (Roy 24.10, items 2-3): no Language topic; the language is chosen in the launcher only (i18n.js resolveLang).
+const PAUSE_TABS = [['game', L('משחק', 'Game')], ['sound', L('שמע', 'Sound')], ['display', L('תצוגה', 'Display')], ['controls', L('שליטה', 'Controls')]];
 const PX = { explain: L('הסברים', 'Explanations') };
 const PAUSE_TAB_KEY = 'so_pause_tab';
 let pauseTab = (() => { try { const v = localStorage.getItem(PAUSE_TAB_KEY); return PAUSE_TABS.some(([id]) => id === v) ? v : 'game'; } catch { return 'game'; } })();
@@ -1977,7 +1962,6 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>`)}
     ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<p class="help keyhelp">${help}</p>`)}
-    ${home ? '' : pane('lang', `<div class="pduo">${['he', 'en'].map((l) => `<button type="button" class="slab ghost langopt" data-a="lang" data-l="${l}" lang="${l}" aria-pressed="${LANG === l}">${l === 'he' ? 'עברית' : 'English'}</button>`).join('')}</div>`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -1996,8 +1980,6 @@ function togglePause(tab, mode) {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
-  // round 33 (Roy): the language, switched at once; the menu is drawn again in it, on the same topic, the chosen language keeping the focus
-  for (const b of o.querySelectorAll('[data-a=lang]')) b.onclick = () => { if (b.dataset.l === LANG) return; audio.sfxPlay('ui'); switchLang(b.dataset.l); ui.closeOverlay('pause'); togglePause('lang'); document.querySelector(`#pause [data-a=lang][data-l="${b.dataset.l}"]`)?.focus(); };
   if (!home) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
   if (!home) o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
@@ -2253,9 +2235,9 @@ async function startGame(sv) {
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..
 const qs = new URLSearchParams(location.search);
-// v31b: the language is the launcher's (v31b-lang): ?lang=, else the one kept ('serpents-oath-lang', or an older save's), else the
-// browser's. It is kept in its own key and in the old save's lang field, where the launcher reads it.
-setLang(qs.get('lang') || (qs.get('play') ? 'en' : storedLang() || (/^(he|iw)/i.test(navigator.language || '') ? 'he' : 'en')));
+// v31b: the language is the launcher's (i18n.js resolveLang: ?lang=, soShell.lang, 'serpents-oath-lang', ...); it is also kept
+// in 'serpents-oath-lang' and in the old save's lang field (save.js storeLang), where older launchers read it.
+setLang(resolveLang(qs.get('lang')));
 storeLang(LANG);
 if (!qs.get('play')) showTitle();
 if (qs.get('play')) {

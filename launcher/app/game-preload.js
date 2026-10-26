@@ -4,8 +4,16 @@
 // game's own "a new version is out, download it" notice is not needed).
 const { contextBridge, ipcRenderer } = require('electron');
 
+// `lang` is the language chosen in the launcher (v31b: the game has no language choice of its own; js/i18n.js).
+let lang = null;
+try { lang = ipcRenderer.sendSync('game:lang'); } catch { /* the launcher's page stored it too ('so-launcher-lang') */ }
+// `mode` is which game the launcher started: 'online' from BETA ONLINE, else 'campaign' (the game reads it in js/mode.js).
+let mode = 'campaign';
+try { mode = ipcRenderer.sendSync('game:mode') === 'online' ? 'online' : 'campaign'; } catch { /* campaign */ }
 contextBridge.exposeInMainWorld('soShell', {
   launcher: true,
+  lang: lang === 'he' || lang === 'en' ? lang : null,
+  mode,
   setFullScreen: (on) => ipcRenderer.invoke('game:setFullScreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('game:isFullScreen'),
   onFullScreen: (fn) => ipcRenderer.on('game:fullscreen', (_e, v) => fn(!!v)),
