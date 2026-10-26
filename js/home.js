@@ -1,0 +1,315 @@
+// v31b (Roy 24.10, item 6) — the home screen the campaign opens on, and its save slots. Roy's pick (25.10): option 2,
+// "Night Harbour", with option 1's game logo (the gold-leaf name, large and centred, the Hebrew name under it), no lighthouse,
+// the whole scene one seamless loop, and the hour of the computer's clock (homescene.js: the game's own day phases).
+// A quiet rail on the reading side: Continue (a card with the newest save and its picture), New Game (a separate outlined
+// line with how many slots are used), Settings (the game's own settings window, main.js togglePause in 'home' mode) and
+// Quit (the desktop app only). Continue slides in the save drawer (one row a save, newest first); New Game starts in a free
+// slot, or, with all three slots full, the same drawer in red asks which save to delete, then a plaque asks once more,
+// saying it cannot be undone, and the delete button must be held for two seconds. Saves carry no letters (Roy).
+// Keys: arrows move, Enter / Space choose (hold to delete), Esc goes back; the mouse and touch work on everything.
+// ?hour=0..24 forces the hour (tests, screenshots).
+import { drawTitleArt, ART_H } from './titleart.js';
+import { PLACES, HALF } from './terrain.js';
+import { LANG } from './i18n.js';
+import { createScene, renderV, LOOP } from './homescene.js';
+
+const STAGE_W = 1280, STAGE_H = 720, HOLD_MS = 2000;
+const S = {
+  continue: ['להמשיך', 'Continue'],
+  newGame: ['משחק חדש', 'New Game'],
+  newSub: ['מתחילים מההתחלה, באליאה', 'Begin from the start, in Elaia'],
+  newFirst: ['השבועה מתחילה באליאה', 'The oath begins in Elaia'],
+  settings: ['הגדרות', 'Settings'],
+  quit: ['יציאה', 'Quit'],
+  pickTitle: ['בחירת שמירה', 'Choose a save'],
+  pickSub: ['מאיזו שמירה ממשיכים?', 'Which journey goes on?'],
+  fullTitle: ['כל שלוש השמירות תפוסות', 'All three save slots are full'],
+  fullSub: ['כדי להתחיל משחק חדש, צריך לבחור שמירה אחת למחיקה.', 'To begin a new game, choose one save to delete.'],
+  confirmTitle: ['למחוק את השמירה?', 'Delete this save?'],
+  confirmBody: ['אי אפשר לבטל את זה: השמירה תימחק לתמיד, ואי אפשר יהיה להחזיר אותה.', 'This cannot be undone. The save will be gone for good and cannot be brought back.'],
+  confirmThen: ['במקומה יתחיל משחק חדש.', 'A new game will begin in its place.'],
+  delForever: ['למחוק לתמיד', 'Delete forever'],
+  keep: ['לא, להשאיר', 'No, keep it'],
+  back: ['חזרה', 'Back'],
+  move: ['מעבר', 'Move'],
+  del: ['מחיקה', 'Delete'],
+  play: ['לשחק', 'Play'],
+  lv: ['רמה', 'Lv'],
+  latest: ['האחרונה', 'Latest'],
+  loading: ['טוענים את ההתקדמות…', 'Loading your progress…'],
+  sync: ['ההתקדמות נשמרת בחשבון Claude שלך', 'Progress saves to your Claude account'],
+  syncLocal: ['ההתקדמות נשמרת בדפדפן הזה', 'Progress saves in this browser'],
+  gameName: ['שבועת הנחש', "The Serpent's Oath"],
+  hold: ['להחזיק כדי למחוק', 'Hold to delete'],
+  holdNote: ['להחזיק את Enter או את הכפתור שתי שניות', 'Hold Enter or the button for two seconds'],
+  delSave: ['מחיקת שמירה', 'Delete save'],
+  // online mode (the launcher's BETA ONLINE; Roy 26.10): the same home, a sign-in in place of the saves
+  onBadge: ['בטא אונליין', 'Beta online'],
+  onTitle: ['כניסה למשחק המקוון', 'Sign in to play online'],
+  onUser: ['שם משתמש', 'Username'],
+  onPass: ['סיסמה', 'Password'],
+  onEnter: ['כניסה', 'Sign in'],
+  onNeed: ['צריך למלא שם משתמש וסיסמה', 'Enter a username and a password'],
+  onSoon: ['המשחק המקוון עוד בדרך. תודה על הסבלנות!', 'Online play is coming soon. Thank you for your patience!'],
+  onFoot: ['גרסת בטא: עוד אין חשבונות', 'Beta: accounts are not open yet'],
+};
+// (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
+const tx = (k) => (S[k] || [k, k])[LANG === 'he' ? 0 : 1];
+const L2 = (he, en) => (LANG === 'he' ? he : en);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// chapters by the story's ids (story.js CHAPTERS), with the names on their chapter cards
+export const CHAPTER = {
+  prologue: { n: 0, he: 'היום שבו השמש נעצרה', en: 'The Day the Sun Stood Still', panel: 0 },
+  ch1: { n: 1, he: 'מקדש אתנה ללא פנים', en: 'The Temple of Faceless Athena', panel: 2 },
+  ch2: { n: 2, he: 'דרך הגיבורים המתים', en: 'The Road of Dead Heroes', panel: 1 },
+  ch3: { n: 3, he: 'ממלכת האדס', en: 'The Kingdom of Hades', panel: 4 },
+  ch4: { n: 4, he: 'האי שאין ממנו חזרה', en: 'The Island of No Return', panel: 3 },
+};
+const REALM = { underworld: { he: 'השאול', en: 'The Underworld' }, isle: { he: 'האי שאין ממנו חזרה', en: 'The Island of No Return' }, ferry: { he: 'על הספינה', en: 'Aboard the ship' } };
+// the place a save is at: a realm's own name, else the nearest named place on the land
+export function areaOf(pos, realmId) {
+  if (realmId && REALM[realmId]) return REALM[realmId];
+  if (!Array.isArray(pos)) return null;
+  let best = null, bd = Infinity;
+  for (const p of Object.values(PLACES)) {
+    if (p.kind === 'sea' || !p.name) continue;
+    const x = p.x ?? p.u * HALF, z = p.z ?? p.v * HALF, d = Math.hypot(pos[0] - x, pos[1] - z);
+    if (d < bd) { bd = d; best = p.name; }
+  }
+  return best ? { he: best.he, en: best.en } : null;
+}
+// what a slot's card shows, from its summary (main.js autosave writes it), or from the save itself (a save from before slots)
+export function summaryOf(d) {
+  const s = d.sum || {};
+  const ch = s.ch || d.story?.ch || 'prologue';
+  return { ch, lv: s.lv || d.hero?.level || 1, area: s.area || areaOf(d.pos), pt: d.pt || 0, t: d.t || 0 };
+}
+const chapLabel = (ch) => { const c = CHAPTER[ch] || CHAPTER.prologue; return c.n ? L2(`פרק ${c.n}`, `Chapter ${c.n}`) : L2('פרולוג', 'Prologue'); };
+const chapName = (ch) => { const c = CHAPTER[ch] || CHAPTER.prologue; return L2(c.he, c.en); };
+const fmtTime = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60; return L2(`${h}:${String(m).padStart(2, '0')} שע׳`, `${h}h ${String(m).padStart(2, '0')}m`); };
+function fmtWhen(t) {
+  if (!t) return '';
+  const d = new Date(t), now = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(now) - day(d)) / 864e5), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (days <= 0) return L2(`היום, ${hm}`, `Today, ${hm}`);
+  if (days === 1) return L2(`אתמול, ${hm}`, `Yesterday, ${hm}`);
+  if (days < 7) return L2(`לפני ${days} ימים`, `${days} days ago`);
+  try { return new Intl.DateTimeFormat(LANG === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).format(d); } catch { return d.toDateString(); }
+}
+
+// pixel icons on a 9x9 grid (the mock's), crisp squares in currentColor
+const ICONS = {
+  gear: ['..#.#.#..', '.#######.', '##.....##', '.#.###.#.', '##.#.#.##', '.#.###.#.', '##.....##', '.#######.', '..#.#.#..'],
+  hourglass: ['#########', '.#.....#.', '..#...#..', '...#.#...', '....#....', '...#.#...', '..#.#.#..', '.#.###.#.', '#########'],
+  pin: ['..#####..', '.##...##.', '##..#..##', '##.###.##', '##..#..##', '.##...##.', '..##.##..', '...###...', '....#....'],
+  door: ['.#######.', '.#.....#.', '.#.....#.', '.#.....#.', '.#...#.#.', '.#.....#.', '.#.....#.', '.#.....#.', '#########'],
+  trash: ['...###...', '#########', '.#.....#.', '.#.#.#.#.', '.#.#.#.#.', '.#.#.#.#.', '.#.#.#.#.', '.#.....#.', '..#####..'],
+  plus: ['.........', '....#....', '....#....', '....#....', '.#######.', '....#....', '....#....', '....#....', '.........'],
+  clock: ['..#####..', '.#.....#.', '#...#...#', '#...#...#', '#...###.#', '#.......#', '#.......#', '.#.....#.', '..#####..'],
+  play: ['.#.......', '.##......', '.###.....', '.####....', '.#####...', '.####....', '.###.....', '.##......', '.#.......'],
+  back: ['.........', '...#.....', '..##.....', '.#######.', '########.', '.#######.', '..##.....', '...#.....', '.........'],
+  warn: ['....#....', '...###...', '...#.#...', '..##.##..', '..#.#.#..', '.##.#.##.', '.#.....#.', '##..#..##', '#########'],
+};
+function icon(name, px = 2) {
+  let r = '';
+  ICONS[name].forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; }));
+  return `<svg class="ic" viewBox="0 0 9 9" width="${9 * px}" height="${9 * px}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${label}</span>`;
+
+// opts: loadSlots() -> [{n, data|null}], thumb(n) -> dataURL|null, deleteSlot(n), cloud() -> bool, onPlay(n, data), onNew(n),
+// onSettings(returnFocus), canQuit, onQuit(), sfx(name, vol), busy() -> true while a window of the game is open over the home,
+// hour: a forced hour (else the computer's clock)
+export function createHome(root, opts) {
+  const el = document.createElement('div'); el.id = 'title'; el.className = 'home';
+  el.innerHTML = `<div class="hstage" data-screen="loading"><canvas class="sea"></canvas><div class="val"></div><canvas class="frieze"></canvas><div class="shade"></div><div class="scene" role="presentation"></div></div>`;
+  root.appendChild(el);
+  const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene');
+  const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
+  addEventListener('resize', fit); fit();
+
+  // ---- the seascape at the hour of the clock (or ?hour=), V on the cliff lit by the same light
+  const forced = Number.isFinite(opts.hour) ? opts.hour : null;
+  const clockHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
+  let hour = forced ?? clockHour();
+  const sea = createScene(el.querySelector('.sea'), { hour });
+  const val = el.querySelector('.val');
+  const putV = () => { const c = renderV(sea.palette); val.replaceChildren(c); stage.dataset.light = sea.palette.dark ? 'dark' : 'light'; stage.style.setProperty('--hour', hour.toFixed(2)); };
+  putV();
+  // the tablet's lower frieze, faint, along the foot (one still frame of titleart.js)
+  try { const art = drawTitleArt({ portrait: false }), fz = el.querySelector('.frieze'); fz.width = art.width; fz.height = 40; fz.getContext('2d').drawImage(art, 0, art.height - 40, art.width, 40, 0, 0, art.width, 40); } catch { /* */ }
+  const still = matchMedia?.('(prefers-reduced-motion: reduce)').matches || opts.still;
+  const t0 = performance.now(); let last = 0, lastClock = 0;
+  const frame = (now) => {
+    if (!el.isConnected) return;
+    requestAnimationFrame(frame);
+    if (document.hidden || now - last < 33) return; last = now;
+    if (forced == null && now - lastClock > 60000) { lastClock = now; const h = clockHour(); if (Math.abs(h - hour) > .01) { hour = h; sea.setHour(h); if (Math.floor(h * 4) !== Math.floor(+stage.style.getPropertyValue('--hour') * 4)) putV(); } }
+    sea.draw(still ? 7 : ((now - t0) / 1000 + 7) % LOOP);
+  };
+  sea.draw(7); requestAnimationFrame(frame);
+  // a picture for a save that has none (made on another device, or before pictures): its chapter's panel of the tablet
+  let tabArt = null;
+  const panelPic = (ch) => {
+    const i = (CHAPTER[ch] || CHAPTER.prologue).panel, c = document.createElement('canvas'); c.width = 120; c.height = 64;
+    try { tabArt ||= drawTitleArt({ portrait: false }); c.getContext('2d').drawImage(tabArt, [8, 132, 256][i % 3], [16, ART_H - 80][Math.floor(i / 3)], 120, 64, 0, 0, 120, 64); return c.toDataURL(); } catch { return ''; }
+  };
+
+  const st = { screen: 'loading', slots: [], del: null, cloud: false };
+  const saves = () => st.slots.filter((s) => s.data).sort((a, b) => (b.data.t || 0) - (a.data.t || 0)); // newest first
+  const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
+  const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
+
+  const row = (s, i, del) => {
+    const m = summaryOf(s.data);
+    return `<button type="button" class="row" data-slot="${s.n}" aria-label="${esc(`${chapLabel(m.ch)}: ${chapName(m.ch)}. ${areaTxt(m)}. ${tx('lv')} ${m.lv}. ${fmtTime(m.pt)}. ${fmtWhen(m.t)}`)}">
+      <span class="shot"><img src="${pic(s)}" alt=""></span>
+      <span class="info"><span class="ch">${chapLabel(m.ch)}</span><span class="nm">${esc(chapName(m.ch))}</span>
+      <span class="hmeta"><span class="lvb">${tx('lv')} <span class="num">${m.lv}</span></span>${m.area ? `<span>${icon('pin')}${esc(areaTxt(m))}</span>` : ''}<span>${icon('hourglass')}<span class="num">${fmtTime(m.pt)}</span></span><span>${icon('clock')}${fmtWhen(m.t)}</span></span></span>
+      ${i === 0 && !del ? `<span class="hbadge">${tx('latest')}</span>` : ''}<span class="go">${del ? icon('trash') + tx('del') : `<kbd>Enter</kbd>${tx('play')}`}</span></button>`;
+  };
+
+  function render() {
+    stage.dataset.screen = st.screen;
+    const list = saves();
+    const logo = `<div class="head"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">${tx('gameName')}</div></div>`;
+    if (st.screen === 'loading') { scene.innerHTML = `${logo}<div class="rail"><p class="wait">${tx('loading')}</p></div>`; return; }
+    const s0 = list[0], m0 = s0 && summaryOf(s0.data), used = list.length;
+    const cont = s0 ? `<button type="button" class="cont" data-a="continue"><kbd>Enter</kbd><span class="shot"><img src="${pic(s0)}" alt=""></span><span class="ci"><b>${tx('continue')}</b><span class="m">${chapLabel(m0.ch)}: ${esc(chapName(m0.ch))}</span><span class="m2">${esc(areaTxt(m0))}${m0.area ? ' · ' : ''}${tx('lv')} <span class="num">${m0.lv}</span> · ${fmtWhen(m0.t)}</span></span></button>` : '';
+    // no saves: New Game takes Continue's place and its gold
+    const neu = s0 ? `<button type="button" class="li newg" data-a="new">${icon('plus')}${tx('newGame')}<span class="s"><span class="num">${used} / 3</span> ${L2('שמירות', 'saves')}</span></button>`
+      : `<button type="button" class="cont first" data-a="new"><kbd>Enter</kbd><span class="plus">${icon('plus', 4)}</span><span class="ci"><b>${tx('newGame')}</b><span class="m">${tx('newFirst')}</span></span></button>`;
+    if (opts.online) {
+      scene.innerHTML = `${logo}<div class="rail online"><form class="login" novalidate autocomplete="on">
+        <div class="ohead"><span class="obadge">${tx('onBadge')}</span><b>${tx('onTitle')}</b></div>
+        <label class="fld"><span>${tx('onUser')}</span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" maxlength="32" dir="auto"></label>
+        <label class="fld"><span>${tx('onPass')}</span><input class="in" name="password" type="password" autocomplete="current-password" maxlength="64" dir="auto"></label>
+        <button type="submit" class="li enter" data-a="login">${icon('play')}${tx('onEnter')}</button>
+        <p class="omsg" role="status" aria-live="polite"></p></form>
+        <div class="list"><button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
+        ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>
+        <div class="foot"><i></i>${tx('onFoot')}</div></div>`;
+      return;
+    }
+    let out = `${logo}<div class="rail">${cont}<div class="list">${neu}
+      <button type="button" class="li" data-a="settings">${icon('gear')}${tx('settings')}</button>
+      ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>
+      <div class="foot"><i></i>${tx(st.cloud ? 'sync' : 'syncLocal')}</div></div>`;
+    if (st.screen !== 'home') {
+      const del = st.screen !== 'continue';
+      out += `<div class="drawer" role="dialog" aria-label="${del ? tx('fullTitle') : tx('pickTitle')}"><button type="button" class="bk" data-a="back">${icon('back')}<kbd>Esc</kbd>${tx('back')}</button>
+        <h2>${del ? tx('fullTitle') : tx('pickTitle')}</h2><p class="sub">${del ? tx('fullSub') : tx('pickSub')}</p>
+        <div class="rows">${list.map((s, i) => row(s, i, del)).join('')}</div>
+        <div class="dfoot">${hint('↑↓', tx('move'))}${hint('Enter', del ? tx('del') : tx('play'))}${hint('Esc', tx('back'))}</div></div>`;
+    }
+    if (st.screen === 'confirm') {
+      const s = st.slots.find((x) => x.n === st.del), m = summaryOf(s.data);
+      out += `<div class="dim"></div><div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="hconf-t" aria-describedby="hconf-d"><div class="top">${icon('warn')}${tx('delSave')}</div><div class="bd">
+        <h3 id="hconf-t">${tx('confirmTitle')}</h3>
+        <div class="hwho"><img src="${pic(s)}" alt=""><div><b>${chapLabel(m.ch)}: ${esc(chapName(m.ch))}</b><span>${esc(areaTxt(m))}${m.area ? ' · ' : ''}${tx('lv')} <span class="num">${m.lv}</span> · <span class="num">${fmtTime(m.pt)}</span> · ${fmtWhen(m.t)}</span></div></div>
+        <p id="hconf-d"><strong>${tx('confirmBody')}</strong> ${tx('confirmThen')}</p>
+        <div class="btns"><button type="button" class="mb keep" data-a="keep">${tx('keep')}</button><button type="button" class="mb hold" data-a="hold">${icon('trash')}<span>${tx('hold')}</span></button></div>
+        <span class="hnote">${tx('holdNote')}</span></div></div>`;
+    }
+    scene.innerHTML = out;
+  }
+
+  // focus: the element that has it shows it (.focus), a mouse that moves takes it (a screen redrawn under a still pointer keeps the keyboard's)
+  const SEL = '.cont, .li, .row, .mb, .bk, .in';
+  const focusables = () => [...scene.querySelectorAll(st.screen === 'confirm' ? '.modal .mb' : st.screen === 'home' ? '.rail .cont, .rail .in, .rail .li' : '.drawer .row')];
+  const focusAt = (elm) => elm?.focus({ preventScroll: true });
+  scene.addEventListener('focusin', (e) => { for (const b of scene.querySelectorAll('.focus')) b.classList.remove('focus'); const b = e.target.closest(SEL); if (b) b.classList.add('focus'); });
+  scene.addEventListener('pointermove', (e) => { const b = e.target.closest(SEL); if (b && document.activeElement !== b && focusables().includes(b)) focusAt(b); });
+
+  function go(screen, focusSel) { st.screen = screen; render(); focusAt(focusSel ? scene.querySelector(focusSel) : focusables()[0]); }
+  async function act(a, b) {
+    if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
+    opts.sfx?.('ui');
+    if (a === 'continue') return go('continue', '.row');
+    if (a === 'new') {
+      const free = st.slots.find((s) => !s.data);
+      if (free) return finish(() => opts.onNew(free.n));
+      return go('new', '.row');
+    }
+    if (a === 'settings') return opts.onSettings(() => focusAt(scene.querySelector('[data-a=settings]')));
+    if (a === 'quit') return opts.onQuit();
+    if (a === 'back') return back();
+    if (a === 'keep') return go('new', `.row[data-slot="${st.del}"]`);
+    if (b?.classList.contains('row')) {
+      const n = +b.dataset.slot, s = st.slots.find((x) => x.n === n);
+      if (st.screen === 'continue') return finish(() => opts.onPlay(n, s.data));
+      st.del = n; return go('confirm', '.mb.keep');
+    }
+  }
+  // the delete button fills while it is held (the pointer, or Enter / Space on it); let go early and nothing happens
+  let hold = null, holdT0 = 0;
+  async function holdDone() { clearTimeout(hold); hold = null; const n = st.del; if (!n || st.killing) return; st.killing = true; opts.sfx?.('hit_blade'); await opts.deleteSlot(n); finish(() => opts.onNew(n)); }
+  function holdStart() {
+    const b = scene.querySelector('.mb.hold'); if (!b || hold || st.killing) return;
+    b.classList.add('holding'); b.style.setProperty('--hold', HOLD_MS + 'ms');
+    holdT0 = performance.now(); hold = setTimeout(holdDone, HOLD_MS);
+  }
+  // let go: held the whole time (the timer may simply be late on a busy machine) deletes, anything shorter cancels
+  function holdCancel() { if (!hold) return; clearTimeout(hold); hold = null; scene.querySelector('.mb.hold')?.classList.remove('holding'); }
+  function holdStop() { if (!hold) return; if (performance.now() - holdT0 >= HOLD_MS) return holdDone(); holdCancel(); }
+  scene.addEventListener('pointerdown', (e) => { if (e.target.closest('.mb.hold')) { e.preventDefault(); focusAt(e.target.closest('.mb.hold')); holdStart(); } });
+  addEventListener('pointerup', holdStop); scene.addEventListener('pointerleave', holdCancel); scene.addEventListener('pointercancel', holdCancel);
+  function back() {
+    holdCancel();
+    if (st.screen === 'confirm') return go('new', `.row[data-slot="${st.del}"]`);
+    if (st.screen === 'continue' || st.screen === 'new') { const was = st.screen; go('home', was === 'continue' ? '[data-a=continue]' : '[data-a=new]'); }
+  }
+  function finish(fn) { removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit); el.remove(); fn(); }
+  // online: no account logic yet (Roy defines it later): check both fields are filled, then a polite "coming soon"
+  function login() {
+    const f = scene.querySelector('form.login'); if (!f) return;
+    const u = f.username, p = f.password, msg = f.querySelector('.omsg');
+    for (const i of [u, p]) i.closest('.fld').classList.toggle('bad', !i.value.trim());
+    if (!u.value.trim() || !p.value) { msg.className = 'omsg err'; msg.textContent = tx('onNeed'); focusAt(!u.value.trim() ? u : p); opts.sfx?.('ui', .5); return; }
+    opts.sfx?.('ui'); msg.className = 'omsg ok'; msg.textContent = tx('onSoon');
+  }
+  scene.addEventListener('submit', (e) => { e.preventDefault(); login(); });
+  scene.addEventListener('input', (e) => { e.target.closest('.fld')?.classList.remove('bad'); });
+  scene.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || !scene.contains(b)) return; act(b.dataset.a, b); });
+
+  function onKey(e) {
+    if (!el.isConnected || st.screen === 'loading') return;
+    if (opts.busy?.()) return; // the settings, keys or how-to window is open over the home: it has the keys
+    const list = focusables(); if (!list.length) return;
+    const i = list.indexOf(document.activeElement), k = e.key, rtl = document.documentElement.dir === 'rtl';
+    // a text field keeps its keys (letters, Space, Backspace, the side arrows); Enter signs in, up / down move, Esc leaves the field
+    if (e.target.matches?.('input')) {
+      e.stopPropagation();
+      if (k === 'Enter') { e.preventDefault(); login(); }
+      else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); focusAt(list[(i + (k === 'ArrowDown' ? 1 : -1) + list.length) % list.length]); }
+      else if (k === 'Escape') { e.preventDefault(); e.target.blur(); focusAt(scene.querySelector('[data-a=login]')); }
+      return;
+    }
+    let n = null;
+    if (st.screen === 'confirm') { if (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'Tab') n = i < 0 ? 0 : 1 - i; }
+    else if (k === 'ArrowDown') n = i + 1; else if (k === 'ArrowUp') n = i - 1;
+    if (n != null) { e.preventDefault(); e.stopPropagation(); if (e.repeat && st.screen === 'confirm') return; holdCancel(); focusAt(list[(n + list.length) % list.length]); opts.sfx?.('ui', .5); return; }
+    if (k === 'Escape' || k === 'Backspace') { e.preventDefault(); e.stopPropagation(); if (st.screen !== 'home') { opts.sfx?.('ui'); back(); } return; }
+    if (k === 'Enter' || k === ' ') {
+      e.preventDefault(); e.stopPropagation();
+      const b = i >= 0 ? list[i] : list[0];
+      if (b.dataset.a === 'hold') { if (!e.repeat) holdStart(); return; }
+      if (b.dataset.a === 'login') { if (!e.repeat) login(); return; }
+      if (!e.repeat) act(b.dataset.a, b);
+    }
+    void rtl;
+  }
+  function onKeyUp(e) { if (e.key === 'Enter' || e.key === ' ') holdStop(); }
+  addEventListener('keydown', onKey, true); addEventListener('keyup', onKeyUp, true);
+
+  (async () => {
+    render();
+    if (opts.online) { st.screen = 'home'; render(); return focusAt(scene.querySelector('.in')); }
+    try { st.slots = await opts.loadSlots(); } catch (e) { console.warn('slots', e); st.slots = [1, 2, 3].map((n) => ({ n, data: null })); }
+    try { st.cloud = !!(await opts.cloud?.()); } catch { /* */ }
+    if (!el.isConnected) return;
+    go('home', '.rail .cont');
+  })();
+  return { el, state: st, refresh: () => render(), setHour: (h) => { hour = h; sea.setHour(h); putV(); } };
+}
