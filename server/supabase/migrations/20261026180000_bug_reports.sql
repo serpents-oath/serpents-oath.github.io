@@ -98,8 +98,18 @@ begin
   if p_context is not null and (jsonb_typeof(p_context) <> 'object' or octet_length(p_context::text) > 2000) then
     raise exception 'CONTEXT_INVALID' using errcode = 'P0001';
   end if;
-  -- the limits: one submit at a time, so the counts hold
+  -- one submit at a time, so the check below and the counts hold
   perform pg_advisory_xact_lock(hashtext('serpents-oath:submit_bug_report'));
+  -- the same report a second time (the offline queue sent by two pages at once, a page reloaded while it was sending, an
+  -- answer lost on the way): the game stamps each report with the moment it was written, so the sender, that moment and
+  -- the text name it. It is stored once; the resend gets the same id back and does not count against the limits.
+  if p_client_at is not null then
+    select b.id into new_id from public.bug_reports b
+      where b.fingerprint = p_fingerprint and b.client_at = p_client_at and b.text = body
+      order by b.id limit 1;
+    if new_id is not null then return jsonb_build_object('ok', true, 'id', new_id); end if;
+  end if;
+  -- the limits
   if uid is not null then
     select count(*) into mine from public.bug_reports where user_id = uid and created_at > now() - win;
   else

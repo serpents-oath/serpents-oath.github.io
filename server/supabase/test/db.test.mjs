@@ -411,11 +411,19 @@ try {
     // concurrent submits from one fingerprint never pass the limit
     const burst = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_fingerprint: fp('burst'), p_text: 'burst report number ' + i }) })));
     ok('bug reports: 8 at once from one fingerprint: exactly 5 stored', burst.filter((x) => x.value?.status === 200).length === 5 && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('burst')}'`) === '5');
+    // the same report sent again (the queue flushed by two pages, a reload mid-send): stored once, the same id back
+    const T = '2026-10-26T10:00:00.123Z', dupe = (o = {}) => raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_fingerprint: fp('dup'), p_text: 'the bridge in Delphi has no collision', p_client_at: T, ...o }) });
+    const twice = await Promise.all([dupe(), dupe()]);
+    ok('bug reports: one report sent twice at once (same sender, time written and text): stored once, both get its id', twice.every((x) => x.status === 200 && x.body?.id === twice[0].body.id) && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('dup')}'`) === '1', JSON.stringify(twice.map((x) => x.body)));
+    ok('bug reports: the same text written at another time is another report', (await dupe({ p_client_at: '2026-10-26T10:05:00.000Z' })).body?.id > twice[0].body.id && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('dup')}'`) === '2');
+    for (let i = 0; i < 3; i++) await dupe({ p_client_at: null, p_text: 'filling the hour ' + i });
+    ok('bug reports: a resend is not refused by the limit it reached itself (the 5 stored, then the first again)', (await code({ p_fingerprint: fp('dup'), p_text: 'a sixth one' })) === 'RATE_LIMITED' && (await dupe()).body?.id === twice[0].body.id);
 
     // the offline queue (the game's code): kept while the server cannot be reached, sent when it can
     const qs = memStore(); let up = false;
     const flaky = { signedIn: () => false, publicRpc: (fn, a) => (up ? client(qs).publicRpc(fn, a) : Promise.reject(Object.assign(new Error('NETWORK'), { code: 'NETWORK' }))) };
     const q = createBugReporter({ client: flaky, mode: 'campaign', storage: qs, online: () => true });
+    ok('bug reports queue: a flush with nothing queued (the game\'s start) sends nothing', (await q.flush()) === 0); // (and must not block the flushes after it)
     const qr = await q.send({ text: 'written on the ferry with no signal', category: 'other' });
     ok('bug reports queue: a network failure keeps the report in localStorage', qr.status === 'queued' && q.queued() === 1 && JSON.parse(qs.getItem(QUEUE_KEY))[0].p_text === 'written on the ferry with no signal');
     up = true; const flushed = await q.flush();

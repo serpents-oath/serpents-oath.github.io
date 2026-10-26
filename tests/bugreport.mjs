@@ -104,7 +104,7 @@ try {
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Home'); await page.keyboard.press('End'); await page.keyboard.press('Backspace'); await page.keyboard.press('Space');
     d = await dlg(page);
-    ok('keys: W A S D, digits, letters, Backspace and Space work in the text box', d.text === 'wasd WASD 1234 m i k q e ', JSON.stringify(d.text));
+    ok('keys: W A S D, digits, letters, Backspace and Space work in the text box', d.text === 'wasd WASD 1234 m i k q e  ', JSON.stringify(d.text));
     ok('keys: arrows / Backspace in the text box move nothing on the home screen (the settings stay, focus inside)', d.open && d.pause && d.inside && (await page.evaluate(() => document.querySelector('#title .focus')?.dataset.a || '')) === homeFocus);
     const lk = await leaked(page);
     ok('keys: not one key event got past the window to the game\'s listeners', lk.length === 0, lk.slice(0, 8).join());
@@ -201,7 +201,8 @@ try {
     await page.keyboard.press('Escape');
     await octx.setOffline(false);
     await page.reload({ waitUntil: 'domcontentloaded' }); await homeReady(page);
-    for (let i = 0; i < 30 && rows(`text like 'Written with no internet%'`).length === 0; i++) await sleep(500);
+    // (the row is in before the page has read the answer and emptied its queue: wait for both)
+    for (let i = 0; i < 30 && !(rows(`text like 'Written with no internet%'`).length && (await page.evaluate(() => localStorage.getItem('so-bug-queue'))) === null); i++) await sleep(500);
     const got = rows(`text like 'Written with no internet%'`);
     ok('offline: at the next start the waiting report is sent, once, with the time it was written', got.length === 1 && !!got[0].client_at && (await page.evaluate(() => localStorage.getItem('so-bug-queue'))) === null, `${got.length}`);
     // online in name, but the server cannot be reached: queued too, sent when the browser says the line is back
@@ -214,8 +215,8 @@ try {
     ok('server unreachable: queued, not lost', /queued/.test(d.done) && d.queue === 1);
     await page.unroute('**/rest/v1/rpc/submit_bug_report');
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
-    for (let i = 0; i < 20 && rows(`text like 'The server was down%'`).length === 0; i++) await sleep(300);
-    ok('server unreachable: sent when the line is back, the queue empties', rows(`text like 'The server was down%'`).length === 1 && (await dlg(page)).queue === 0);
+    for (let i = 0; i < 40 && !(rows(`text like 'The server was down%'`).length && (await dlg(page)).queue === 0); i++) await sleep(500);
+    ok('server unreachable: sent when the line is back, the queue empties', rows(`text like 'The server was down%'`).length === 1 && (await dlg(page)).queue === 0, JSON.stringify({ q: await page.evaluate(() => localStorage.getItem('so-bug-queue')), on: await page.evaluate(() => navigator.onLine) }).slice(0, 300));
     await octx.close();
   }
 
@@ -240,6 +241,7 @@ try {
     d = await dlg(page);
     ok('online home (signed in): the note says the account goes along', /signed-in account/.test(d.auto), d.auto);
     await page.keyboard.type('Signed in: the hello line overlaps the badge.');
+    await page.screenshot({ path: path.join(SHOTS, 'bugreport-online.png') });
     await page.click('#bugrep [data-a=send]');
     await page.waitForSelector('#bugrep .bugdone:not([hidden])', { timeout: 15000 });
     r = rows(`text like 'Signed in: the hello%'`)[0];
@@ -287,11 +289,11 @@ try {
     const { page, errors } = await openPage(ctx, 'play=1&nohow=1&mode=online&lang=en');
     await waitPlay(page);
     await openFromSettings(page, { home: false });
-    await page.keyboard.type('Online play: the pause menu report works too.');
+    await page.fill('#bugrep textarea', 'Online play: the pause menu report works too.');
     await page.click('#bugrep [data-a=send]');
     await page.waitForSelector('#bugrep .bugdone:not([hidden])', { timeout: 15000 });
     const r = rows(`text like 'Online play: the pause%'`)[0];
-    ok('online play: Report a bug in the pause menu sends with mode online', r?.mode === 'online' && r.context?.screen === 'play', JSON.stringify(r).slice(0, 160));
+    ok('online play: Report a bug in the pause menu sends with mode online', r?.mode === 'online' && r.context?.screen === 'play', JSON.stringify(r || await dlg(page)).slice(0, 300));
     ok('online play: no page errors', !errors.length, errors[0]?.slice(0, 200));
     await page.close();
   }

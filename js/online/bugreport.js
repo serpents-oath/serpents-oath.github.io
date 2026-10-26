@@ -86,20 +86,24 @@ export function createBugReporter({ client, mode, storage = globalThis.localStor
     return writeQueue(q, storage);
   }
   // send the queued reports, oldest first; stops at the first network failure or rate limit. -> how many were sent
+  // (one run at a time. The reset is a .finally on the stored promise, never a finally inside the run: with an empty
+  // queue the run ends before its first await, and a reset in there would come before the assignment and leave
+  // `flushing` stuck on a settled promise, so no later flush would send anything.)
   function flush() {
-    flushing ||= (async () => {
+    if (flushing) return flushing;
+    const run = async () => {
       let sent = 0;
-      try {
-        for (;;) {
-          const q = readQueue(storage); if (!q.length || !online()) break;
-          try { await post(q[0]); sent++; }
-          catch (e) { if (!REFUSED.test(e?.code || '')) break; } // offline / rate limited: keep it for next time; refused: let it go
-          const now = readQueue(storage); now.shift(); writeQueue(now, storage);
-        }
-      } finally { flushing = null; }
+      for (;;) {
+        const q = readQueue(storage); if (!q.length || !online()) break;
+        try { await post(q[0]); sent++; }
+        catch (e) { if (!REFUSED.test(e?.code || '')) break; } // offline / rate limited: keep it for next time; refused: let it go
+        const now = readQueue(storage); now.shift(); writeQueue(now, storage);
+      }
       return sent;
-    })();
-    return flushing;
+    };
+    const p = run().finally(() => { if (flushing === p) flushing = null; });
+    flushing = p;
+    return p;
   }
   return {
     queued: () => readQueue(storage).length,
