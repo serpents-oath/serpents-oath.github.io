@@ -28,9 +28,10 @@ export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
 // round 33 (Roy): her body only glows a breath of white when she is hit (it used to blink full white, then red): each of her
 // materials gets a private copy with a faint white emissive, swapped in for a moment (Player.flashBody)
 const FLASH_PEAK = .12, FLASH_DUR = .2;
-// her base speed on foot (m/s; a sprint is 1.65 x this). Online (Roy, 26.10): once her speed is more than 30% over it
-// (FAST_RUN) she runs with her weapon swept back behind her (models.js trailV); the speed stat, a blessing, a dev multiplier
-// all count, a slow or deep water count against it. ?spd=1.4 (online only) is a dev/test multiplier on her speed.
+// her base speed on foot (m/s; a sprint is 1.65 x this). Roy (26.10, campaign and online): once her speed is more than 30%
+// over it (FAST_RUN) her sprint runs with her weapon swept back behind her (models.js trailV); what counts is what moves her
+// faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
+// speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
 export const BASE_SPEED = 5.4, FAST_RUN = 1.3;
 const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
 const DEV_SPD = (() => { if (!ONLINE) return 1; try { return Math.max(.1, Math.min(4, +new URLSearchParams(location.search).get('spd') || 1)); } catch { return 1; } })();
@@ -439,11 +440,11 @@ export class Player extends Actor {
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
     if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
-    // online (Roy 26.10): her running speed over its base (everything that makes her faster or slower, not the sprint itself);
-    // more than 30% over it and her run trails her weapon behind her (models.js trailV; a little under 1.3 to drop it, so a
-    // speed right at the line never flickers). The campaign never sets it.
+    // Roy 26.10 (campaign and online): her running speed over its base (everything that makes her faster or slower; the
+    // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
+    // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)
     this.speedUp = (this.speed / BASE_SPEED) * this.speedK * this.snareK * wadeK;
-    this.anim.trail = ONLINE && !!this.anim.run && this.anim.moving && this.speedUp > (this.anim.trail ? FAST_RUN - .02 : FAST_RUN);
+    this.anim.trail = !!this.anim.run && this.anim.moving && this.speedUp > (this.anim.trail ? FAST_RUN - .02 : FAST_RUN);
     this.anim.drag = !!this.drag && !swim;
     // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
     this.anim.calm = g.inCombat?.() === false;

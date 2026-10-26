@@ -2761,18 +2761,20 @@ function axeRoll(r, dt, st, bare) {
     H.quaternion.multiply(q); H.position.add(d);
   }
 }
-// ---------- online (Roy 26.10): the fast run, weapon swept back ----------
-// Running more than 30% over her base speed (entities.js sets st.trail; online only, the campaign never does) she runs
+// ---------- Roy 26.10 (campaign and online): the fast run, weapon swept back ----------
+// Sprinting more than 30% over her base speed (entities.js sets st.trail) she runs
 // as in Roy's references: the weapon arm about 95% straight, straight back from the shoulder at about chest height, the
-// weapon trailing behind her, the chest pitched hard into the run with the head up, the free fist pumping in front of her
+// weapon trailing behind her, the chest pitched hard into the run with the head up, a free fist pumping in front of her
 // chest, and a longer stride with the rear foot kicked higher (gaitPhase, gaitLegs). By weapon (TRAIL, her own frame:
 // x out to the weapon side, y up, z ahead):
 //  - a sword or an axe in one hand (and a two-hander held in one by mastery): the blade back and a little down;
-//  - a pair: both arms back, one blade each side, mirrored;
+//  - a pair: both arms back, one blade each side, mirrored (Roy: two weapons, both hands back);
 //  - a great weapon held in both hands: let go with the left and dragged back in the right, steeper, its point low over
 //    the ground (never in it: the same 12 cm clearance as the carry);
 //  - a spear or polearm: let go with the left, held about its middle in the right (Roy), the shaft along her side, half
 //    behind her and half ahead, a little down to the back.
+// The other arm: with a shield on it (a sword or a hoplite spear) the shield is held steady a little forward and across
+// her side, it does not pump (Roy: with a shield only the weapon arm goes back); with nothing in it, the fist pumps.
 // Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
 // blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.15 s when a blow takes over), the
 // weapon swinging out past her side (swingHand); it lies over the poses like carryV (put back at the start of the next
@@ -2815,7 +2817,7 @@ function trailV(r, dt, st, style, bare) {
   keepPose(r);
   const U = r._undo; for (const o of [r.torso, r.head, W]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
   // leaning hard into the run (with the run's own lean, about 30 degrees), the head up and looking ahead
-  r.torso.rotation.x += .36 * w; if (r.head) r.head.rotation.x -= .3 * w;
+  r.torso.rotation.x += .42 * w; if (r.head) r.head.rotation.x -= .35 * w; // (Roy: a touch more, 26.10)
   if (T.mid && W.userData.butt !== undefined) W.position.z += (-((W.userData.tip || 1) + W.userData.butt) / 2 - W.position.z) * w; // the hand at the shaft's middle
   r.root.updateMatrixWorld(true); _tr.m.copy(r.torso.matrixWorld).invert();
   const R = r.root.matrixWorld, ph = r.phase || 0, bob = Math.abs(Math.cos(ph)) * .025, G = st.ground;
@@ -2837,12 +2839,16 @@ function trailV(r, dt, st, style, bare) {
     armIK(r, side, _tr.w, w, _tr.pole.set(sx * .3, .6, -.4));
     swingHand(r, side, _tr.d, _tr.s.set(sx, -.35, -.15).transformDirection(R).transformDirection(_tr.m), w); // (out past her side, a little down and back)
   }
-  if (!dual) { // the free arm pumps, fist up in front of her chest (a great weapon's or a spear's left hand let go of the haft; a shield arm too)
-    const s = Math.sin(ph);
+  if (dual) return; // (Roy: two weapons, both arms back)
+  const shield = !!r.shield && r.shield.visible !== false && r.shield !== r.shieldBack, s = Math.sin(ph);
+  if (shield) { // (Roy: with a shield only the weapon arm goes back) the shield held steady on the forearm, a little forward and across her side
+    _tr.q.setFromEuler(_tr.e.set(-.7, 0, .28)); r.armL.quaternion.slerp(_tr.q, w);
+    _tr.q.setFromEuler(_tr.e.set(-1.15, 0, 0)); r.elbowL.quaternion.slerp(_tr.q, w);
+  } else { // the free arm pumps, fist up in front of her chest (a great weapon's or a spear's left hand let go of the haft)
     _tr.q.setFromEuler(_tr.e.set(-.75 - s * .6, 0, -.1)); r.armL.quaternion.slerp(_tr.q, w);
     _tr.q.setFromEuler(_tr.e.set(-1.55 - Math.max(0, s) * .35, 0, 0)); r.elbowL.quaternion.slerp(_tr.q, w);
-    _tr.q.identity(); r.handL.quaternion.slerp(_tr.q, w);
   }
+  _tr.q.identity(); r.handL.quaternion.slerp(_tr.q, w);
 }
 // sprinting: a real run laid over the walk, not the walk played faster. Long strides with the trailing shin kicked
 // up, the leading knee lifting, elbows bent and pumping against the legs, the chest pitched into the wind.
@@ -2909,8 +2915,8 @@ function gaitPhase(r, dt, st, moving, spd) {
   return G.w;
 }
 const _ga = new THREE.Vector3();
-// the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK (online's fast
-// run, r._tw from trailV: the rear foot kicked higher; gaitPhase lengthens its stride)
+// the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK (the fast run,
+// r._tw from trailV: the rear foot kicked higher; gaitPhase lengthens its stride)
 function gaitLegs(r, w, ds = 1) {
   const G = r._gait, D = G.D, tw = r._tw || 0, X = G.X * (ds < 1 ? .8 : 1), H = G.H * (ds < 1 ? .6 : 1) + .1 * tw, PD = Math.PI * D, E = LEG1 + LEG2 - .006;
   const foot = (u) => { // u: this leg's phase, 0 = under the hip in mid-contact

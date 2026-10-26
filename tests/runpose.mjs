@@ -1,16 +1,18 @@
-// Online fast-run pose (Roy 26.10: "more than 30% over the base speed, when she runs, her weapon goes back behind her, held
-// back in her hand"; not with wings; online only). Runs the real game in headless Chromium:
+// The fast-run pose (Roy 26.10: "more than 30% over the base speed, when she runs, her weapon goes back behind her, held
+// back in her hand"; not with wings; first online only, then both modes). Runs the real game in headless Chromium:
 //   1. online at her base speed a sprint is the plain run (no trail); her speed factor reads 1
 //   2. the line: 1.29 x base (the dev multiplier) is still the plain run, 1.31 trails; a walk at 1.5 does not; a blessing of
 //      +35% move speed (skillbook bless, the same stats.speed any gear or a future speed stat feeds) trails too
 //   3. the pose, by weapon (sword, axe, great sword, spear, pair): the weapon arm nearly straight and back at about
 //      shoulder height, the weapon behind her hand and her body, its point clear of the ground; the spear held about its middle,
-//      the pair both trailed; a cape stays on and finite
+//      the pair both trailed; a cape stays on and finite. The other arm: two weapons, both arms back; a shield, held steady
+//      (only the weapon arm back); one weapon and no shield, the free fist pumps
 //   4. a blow takes over (the trail eases out, the swing happens), and wings switch it off (the plain hovering run)
 //   5. smooth: a bare rig stepped at 60 fps through run -> trail -> run -> trail -> stop -> trail -> blow: easing in, out and to a
 //      stop no step moves the hand or the weapon's point more than a plain blow does; a blow out of the trail is no more
 //      sudden than the plain blows (no snapping in or out)
-//   6. the campaign: no trail at any speed, ?spd= ignored, and speedK is exactly 1 + stats.speed as before
+//   6. the campaign too: ?spd= ignored (speedK is exactly 1 + stats.speed, as before); a +29% move blessing is the plain
+//      run, +31% trails (sword: the arm back, the blade behind); a walk does not; a pair, both arms back; wings, none
 //   node tests/runpose.mjs        (starts its own static server on PORT, default: any free port)
 //   SHOTS=<dir>: also saves a side view of each weapon's fast run there
 // Prints one line per check and "RUNPOSE: n passed, m failed"; exits 1 on any failure.
@@ -63,18 +65,21 @@ async function open(q) {
       const tipOf = (W) => { const U = W.userData; const w = W.localToWorld(v.set(0, 0, U.tip || 1)); return { tip: R.worldToLocal(w.clone()).toArray(), over: w.y - g.world.ground(w.x, w.z) }; };
       const W = r.weaponR, U = W?.userData || {};
       return { tw: r._tw || 0, trail: !!g.player.anim.trail, up: g.player.speedUp, sh: loc(r.armR), hand: loc(r.handR), elbow: Math.abs(r.elbowR.rotation.x), ...(W ? tipOf(W) : {}),
-        mid: W ? Math.abs(W.position.z + ((U.tip || 1) + (U.butt || 0)) / 2) : 9, L: r.weaponL ? { hand: loc(r.handL), ...tipOf(r.weaponL) } : null, wings: r.wings?.length || 0, atk: g.player.atk, style: g.player.W.style };
+        mid: W ? Math.abs(W.position.z + ((U.tip || 1) + (U.butt || 0)) / 2) : 9, L: r.weaponL ? { hand: loc(r.handL), ...tipOf(r.weaponL) } : null, wings: r.wings?.length || 0, atk: g.player.atk, style: g.player.W.style,
+        shL: loc(r.armL), handL: loc(r.handL), elbowL: Math.abs(r.elbowL.rotation.x), shield: !!(r.shield && r.shield.visible !== false && r.shield !== r.shieldBack) };
     };
   });
   return { page, errors };
 }
-const wear = (page, w, back = null) => page.evaluate(async ([w, back]) => {
+const wear = (page, w, back = null, shield = null) => page.evaluate(async ([w, back, shield]) => {
   const g = __g, H = g.hero, p = g.player; H.noLocks = true;
-  for (const id of [w, back].filter(Boolean)) __C.resolve(id);
+  for (const id of [w, back, shield].filter(Boolean)) __C.resolve(id);
   if (!H.weapons.includes(w)) H.weapons.push(w);
   H.wear(null, 'back'); if (back) { if (!H.gearOwned.includes(back)) H.gearOwned.push(back); H.wear(back); }
-  p.equip(w); p.wearGear(); return H.W.style;
-}, [w, back]);
+  H.wear(null, 'shield'); H.stowedShield = null;
+  p.equip(w); if (shield) { if (!H.gearOwned.includes(shield)) H.gearOwned.push(shield); H.wear(shield); }
+  p.wearGear(); return H.W.style;
+}, [w, back, shield]);
 const tp = (page) => page.evaluate(async () => { await __g.teleport(...__spot); __g.fightAt = -99; });
 const frames = (page, n) => page.evaluate((n) => new Promise((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const keys = async (page, ks, down) => { for (const k of ks) await (down ? page.keyboard.down(k) : page.keyboard.up(k)); };
@@ -97,7 +102,7 @@ try {
   const ids = await page.evaluate(() => {
     const ids = Object.keys(__W.WEAPONS), of = (c) => ids.filter((id) => __C.catOf(id) === c);
     return { sword: of('sword1').find((x) => /village_blade/.test(x)) || of('sword1')[0], axe: of('axe1')[1] || of('axe1')[0], great: of('sword2')[1] || of('sword2')[0],
-      spear: of('spear2').find((x) => /village_spear/.test(x)) || of('spear2')[0], dual: of('dualSword')[1] || of('dualSword')[0], wings: Object.keys(__W.GEAR).filter((id) => __W.GEAR[id].slot === 'back' && !__C.isCapeId?.(id))[0] };
+      spear: of('spear2').find((x) => /village_spear/.test(x)) || of('spear2')[0], dual: of('dualSword')[1] || of('dualSword')[0], shield: Object.keys(__W.GEAR).find((id) => __W.GEAR[id].slot === 'shield'), wings: Object.keys(__W.GEAR).filter((id) => __W.GEAR[id].slot === 'back' && !__C.isCapeId?.(id))[0] };
   });
   console.log('  ..', JSON.stringify(ids));
 
@@ -138,6 +143,22 @@ try {
     if (style === 'dual') ok('pair: the left blade trails too', P.L && P.L.tip[2] < P.L.hand[2] - .1 && P.L.hand[2] < P.sh[2] - .3 && P.L.over > .08, P.L && `L hand ${f2(P.L.hand)} tip ${f2(P.L.tip)}`);
     if (back) ok('with a cape: worn and finite while trailing', cape === true, String(cape));
   }
+
+  // ---- the other arm (Roy): two weapons -> both arms back; a shield -> only the weapon arm, the shield held steady; one weapon
+  // and no shield -> the free fist pumps. Sampled over ~0.8 s of the run: where the left hand is and how far it travels
+  const leftArm = async (id, shield, name) => {
+    const style = await wear(page, id, null, shield); await runAt(page, 1.4, { hold: true }); if (name) await shot(name);
+    const S = []; for (let i = 0; i < 10; i++) { S.push(await page.evaluate(() => __pose())); await frames(page, 2); }
+    await keys(page, ['ShiftLeft', 'KeyD'], false); await sleep(200);
+    const span = (k) => Math.max(...[0, 1, 2].map((a) => Math.max(...S.map((x) => x[k][a])) - Math.min(...S.map((x) => x[k][a]))));
+    const P = S[0]; return { style, shield: P.shield, tw: Math.min(...S.map((x) => x.tw)), back: P.handL[2] < P.shL[2] - .3, elbowL: P.elbowL, ahead: Math.min(...S.map((x) => x.handL[2] - x.shL[2])), travel: span('handL'), P };
+  };
+  { const A = await leftArm(ids.dual, null, 'pair-arms');
+    ok('two weapons: both arms straight back', A.style === 'dual' && A.tw > .99 && A.back && A.elbowL < .3 && A.travel < .12, `left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} elbow ${A.elbowL.toFixed(2)} travel ${A.travel.toFixed(2)}`); }
+  { const A = await leftArm(ids.sword, ids.shield, 'shield');
+    ok('sword and shield: only the weapon arm goes back, the shield held steady (no pump)', A.shield && A.tw > .99 && !A.back && A.ahead > -.15 && A.travel < .08, `shield ${A.shield} left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} travel ${A.travel.toFixed(2)}`); }
+  { const A = await leftArm(ids.sword, null);
+    ok('one weapon, no shield: the free fist pumps in front of her', !A.shield && A.tw > .99 && !A.back && A.travel > .12, `left hand ${f2(A.P.handL)} travel ${A.travel.toFixed(2)}`); }
 
   // ============================================================== 4. a blow takes over; wings switch it off
   await wear(page, ids.sword);
@@ -181,16 +202,26 @@ try {
   ok('online: no page errors', !errors.length, errors[0]?.slice(0, 160));
   await page.close();
 
-  // ============================================================== 6. the campaign
+  // ============================================================== 6. the campaign (Roy: both modes; its speed sources: gear, blessings)
   {
     const { page, errors } = await open('mode=campaign&spd=2');
     await wear(page, ids.sword);
     const k = await page.evaluate(() => ({ mul: __g.player.devSpeedMul, sk: __g.player.speedK, st: __g.hero.stats.speed }));
     ok('campaign: ?spd= is ignored and speedK is 1 + stats.speed', k.mul === 1 && Math.abs(k.sk - (1 + (k.st || 0))) < 1e-9, JSON.stringify(k));
-    await page.evaluate(() => __SB.bless(__g, 'runpose_test', { speed: .5 }, 600, '#ffffff'));
-    await page.evaluate(() => { __g.player.devSpeedMul = 3; }); // (even set by hand: the campaign never reads it)
-    const P = await runAt(page, 3);
-    ok('campaign: a sprint at +50% speed is the plain run (no trail)', !P.trail && P.tw === 0, `up ${P.up.toFixed(2)} trail ${P.trail} tw ${P.tw}`);
+    let P = await runAt(page, 3); // (the dev multiplier set by hand: the campaign never reads it)
+    ok('campaign, base speed (the dev multiplier ignored): the plain run', !P.trail && P.tw === 0 && Math.abs(P.up - 1) < 1e-6, `up ${P.up.toFixed(2)} tw ${P.tw}`);
+    const bless = (v) => page.evaluate((v) => { __SB.clearBuffs(__g.skillFx); __SB.bless(__g, 'runpose_test', { speed: v }, 600, '#ffffff'); }, v);
+    await bless(.29); P = await runAt(page, 1);
+    ok('campaign, a +29% blessing: still the plain run', !P.trail && P.tw < .01, `up ${P.up.toFixed(2)} tw ${P.tw.toFixed(2)}`);
+    await bless(.31); P = await runAt(page, 1, { hold: true });
+    await keys(page, ['ShiftLeft', 'KeyD'], false); await sleep(200);
+    ok('campaign, a +31% blessing: the sword trails, the arm nearly straight and back', P.trail && P.tw > .99 && P.elbow < .3 && P.hand[2] < P.sh[2] - .3 && P.tip[2] < P.hand[2] - .1 && P.over > .08, `up ${P.up.toFixed(2)} hand ${f2(P.hand)} tip ${f2(P.tip)}`);
+    P = await runAt(page, 1, { walk: true });
+    ok('campaign: a walk at +31% does not trail', !P.trail && P.tw < .01, `tw ${P.tw.toFixed(2)}`);
+    await wear(page, ids.dual); P = await runAt(page, 1);
+    ok('campaign, a pair: both arms back', P.tw > .99 && P.L && P.L.hand[2] < P.shL[2] - .3 && P.elbowL < .3, P.L && `L hand ${f2(P.L.hand)} shoulder ${f2(P.shL)}`);
+    await wear(page, ids.sword, ids.wings); P = await runAt(page, 1);
+    ok('campaign, with wings: no trail', P.wings > 0 && P.tw < .01, `wings ${P.wings} tw ${P.tw.toFixed(2)}`);
     ok('campaign: no page errors', !errors.length, errors[0]?.slice(0, 160));
     await page.close();
   }
