@@ -38,6 +38,7 @@ function start() {
   let launcherWin = null, gameWin = null, mgr = null;
   let jobAbort = null, applyRelease = null, closeWhenDone = false, quitting = false;
   let manifest = null;
+  let gameMode = 'campaign'; // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
 
   // ---------- the model the launcher page renders (main is the only writer) ----------
   const model = {
@@ -45,7 +46,7 @@ function start() {
     install: { status: 'unknown', dir: null, round: null, tag: null, problems: 0 },
     remote: { state: 'unknown', round: null, tag: null, dlSize: null, size: null, error: null, checkedAt: null },
     job: null, // { kind, phase, done, total, speed, file, retry }
-    game: { running: false, launching: false, error: null },
+    game: { running: false, launching: false, error: null, mode: null }, // mode: the open game window's ('campaign' | 'online')
     launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey },
     installPanel: null, // { dir, check, adopt }
     notice: null, // { kind: 'error' | 'info' | 'ok', code }
@@ -102,7 +103,9 @@ function start() {
   const fromLauncher = (e) => launcherWin && e.sender === launcherWin.webContents;
 
   // ---------- the game ----------
-  async function launchGame() {
+  // mode: 'campaign' (CAMPAIGN) or 'online' (BETA ONLINE): the same installed game, told which one it is (soShell.mode).
+  // A game window already open is brought forward as it is, whichever mode it was started in.
+  async function launchGame(mode = 'campaign') {
     if (gameWin && !gameWin.isDestroyed()) { if (gameWin.isMinimized()) gameWin.restore(); gameWin.show(); gameWin.focus(); return; }
     if (model.install.status !== 'ready' || model.game.launching) return;
     if (model.job && ['installing', 'verifying-update'].includes(model.job.phase)) return;
@@ -115,7 +118,8 @@ function start() {
       await detect();
       return;
     }
-    set({ game: { running: false, launching: true, error: null }, notice: null });
+    gameMode = mode === 'online' ? 'online' : 'campaign';
+    set({ game: { running: false, launching: true, error: null, mode: gameMode }, notice: null });
     const GAME_URL = pathToFileURL(entry).href;
     const sameDoc = (url) => url.split('#')[0].split('?')[0] === GAME_URL;
     const wa = screen.getPrimaryDisplay().workAreaSize;
@@ -156,7 +160,7 @@ function start() {
       if (!gw.isDestroyed()) gw.destroy();
     });
     gw.webContents.on('did-finish-load', () => {
-      set({ game: { running: true, launching: false, error: null } });
+      set({ game: { running: true, launching: false, error: null, mode: gameMode } });
       if (launcherWin && !launcherWin.isDestroyed() && !env('SO_LAUNCHER_KEEP_LAUNCHER')) launcherWin.minimize();
       setTimeout(() => { if (!shown && !gw.isDestroyed()) { shown = true; gw.maximize(); gw.show(); } }, 3000);
     });
@@ -330,6 +334,7 @@ function start() {
         return openInstall(); // not-installed / missing
       }
       case 'campaign': return launchGame();
+      case 'online': return model.install.status === 'ready' ? launchGame('online') : null; // BETA ONLINE (v31b)
       case 'install-open': return openInstall();
       case 'install-change': { const d = await chooseFolder('install'); if (d) await openInstall(d); return d; }
       case 'install-confirm': return confirmInstall();
@@ -355,6 +360,8 @@ function start() {
   ipcMain.handle('game:isFullScreen', (e) => (fromGame(e) ? gameWin.isFullScreen() : false));
   // v31b: the game's language is the launcher's (game-preload.js asks once, as the page starts; js/i18n.js resolveLang)
   ipcMain.on('game:lang', (e) => { e.returnValue = fromGame(e) && (model.lang === 'he' || model.lang === 'en') ? model.lang : null; });
+  // v31b: which game this window is ('online' from BETA ONLINE, else 'campaign'; game-preload.js soShell.mode, js/mode.js)
+  ipcMain.on('game:mode', (e) => { e.returnValue = fromGame(e) ? gameMode : null; });
   ipcMain.on('game:initialDisplay', (e, full) => { if (fromGame(e) && full) gameWin.setFullScreen(true); });
 
   app.on('second-instance', () => {

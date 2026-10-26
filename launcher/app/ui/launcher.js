@@ -50,8 +50,9 @@
     $('#lm-p').textContent = T.lang_first;
     for (const [id, k] of [['#w-min', 'w_min'], ['#w-close', 'w_close']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
     winState(document.body.classList.contains('maxed'));
+    $('#online-more').setAttribute('aria-label', T.online_more); $('#online-more').title = T.online_more;
     caption();
-    if (model) render(model);
+    if (model) render(model); else renderOnline(null);
     renderNews();
   }
 
@@ -76,8 +77,8 @@
     } else if (inst.status === 'unknown' || (job && job.kind === 'verify') || (m.phase === 'checking' && inst.status !== 'ready')) {
       kind = 'busy'; label = T.checking; sub = T.sub_wait; disabled = true;
     } else if (inst.status === 'ready') {
-      if (m.game.running) sub = T.sub_playing;
-      else if (m.game.launching) { sub = T.sub_launching; disabled = true; }
+      if (m.game.running) sub = m.game.mode === 'online' ? T.sub_ready : T.sub_playing; // BETA ONLINE's window says so on its own button
+      else if (m.game.launching) { sub = m.game.mode === 'online' ? T.sub_ready : T.sub_launching; disabled = true; }
     } else if (inst.status === 'damaged') {
       kind = 'repair'; label = T.repair; sub = fill(T.sub_repair, { n: inst.problems });
     } else if (inst.status === 'partial') {
@@ -89,6 +90,7 @@
     }
     P.dataset.kind = kind; pt.textContent = label; ps.textContent = sub; P.disabled = disabled;
     P.classList.toggle('ready', kind === 'campaign' && !disabled && !m.game.running && !m.game.launching);
+    renderOnline(m, { kind, disabled, sub });
     // the install panel takes the place of the mode buttons while it is open
     const panelOpen = !!m.installPanel && !busyJob;
     $('#ipanel').hidden = !panelOpen; $('#modes').hidden = panelOpen; $('#status').hidden = panelOpen;
@@ -275,7 +277,53 @@
   let lastFocus = null;
   function openModal() { lastFocus = document.activeElement; $('#modal').hidden = false; $('#m-ok').focus(); }
   function closeModal() { $('#modal').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-  $('#online').onclick = openModal;
+  // ---------- BETA ONLINE (v31b, Roy): the arrow next to ONLINE opens a small menu, ONLINE / BETA ONLINE ----------
+  // Choosing BETA ONLINE turns the ONLINE button into BETA ONLINE, which starts the installed game in online mode
+  // (main.js 'online' -> soShell.mode 'online' -> js/mode.js gameMode()). It is remembered here ('so-launcher-online');
+  // choosing ONLINE again brings back the coming-soon notice. Like CAMPAIGN, it only starts an installed, ready game.
+  const OKEY = 'so-launcher-online';
+  let beta = false;
+  try { beta = localStorage.getItem(OKEY) === 'beta'; } catch { beta = false; }
+  let primaryNow = null;
+  function renderOnline(m, prim = primaryNow) {
+    primaryNow = prim;
+    const O = $('#online'), ot = $('#online-t'), os = $('#online-s'), tag = $('#online-tag');
+    O.classList.toggle('beta', beta); $('#online-more').classList.toggle('beta', beta);
+    for (const b of document.querySelectorAll('#online-menu .lopt')) b.setAttribute('aria-checked', String((b.dataset.m === 'beta') === beta));
+    tag.textContent = beta ? T.beta_tag : T.soon; tag.classList.toggle('is-beta', beta); os.hidden = !beta;
+    if (!beta) { ot.textContent = T.online; ot.removeAttribute('lang'); O.setAttribute('aria-haspopup', 'dialog'); O.disabled = false; O.title = ''; return; }
+    ot.textContent = T.beta_online; ot.lang = 'en'; O.removeAttribute('aria-haspopup'); // Latin in both languages (no dir: it lines up with the sub-line)
+    // enabled exactly when CAMPAIGN is (the game installed and ready, nothing being installed over it)
+    const ok = !!(m && prim && prim.kind === 'campaign' && !prim.disabled);
+    let sub = T.sub_beta;
+    if (!m || !prim || prim.kind === 'busy') sub = prim ? prim.sub : T.sub_wait;
+    else if (!ok && m.install.status !== 'ready') sub = T.sub_beta_install;
+    else if (m.game.launching) sub = m.game.mode === 'online' ? T.sub_launching : prim.sub;
+    else if (m.game.running && m.game.mode === 'online') sub = T.sub_playing;
+    os.textContent = sub; O.title = sub; O.disabled = !ok; // the line is the button's description (option 7 shows only the name and the tag)
+  }
+  function chooseOnline(v) {
+    beta = v === 'beta';
+    try { if (beta) localStorage.setItem(OKEY, 'beta'); else localStorage.removeItem(OKEY); } catch { /* kept for this session only */ }
+    renderOnline(model);
+  }
+  $('#online').onclick = () => { if (beta) api.action('online'); else openModal(); };
+  const omenu = $('#online-menu'), obtn = $('#online-more');
+  const omenuOpen = (on, focus) => {
+    omenu.hidden = !on; obtn.setAttribute('aria-expanded', String(on));
+    if (on) (omenu.querySelector('[aria-checked="true"]') || omenu.querySelector('.lopt')).focus();
+    else if (focus) obtn.focus();
+  };
+  obtn.onclick = () => omenuOpen(omenu.hidden);
+  for (const b of omenu.querySelectorAll('.lopt')) b.onclick = () => { chooseOnline(b.dataset.m); omenuOpen(false); $('#online').focus(); };
+  omenu.addEventListener('keydown', (e) => {
+    const it = [...omenu.querySelectorAll('.lopt')], i = it.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); omenuOpen(false, true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length].focus(); }
+    else if (e.key === 'Tab') omenuOpen(false);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!omenu.hidden && !e.target.closest('#online-w')) omenuOpen(false); });
+  window.addEventListener('blur', () => { if (!omenu.hidden) omenuOpen(false); });
   $('#m-ok').onclick = closeModal;
   $('#modal').addEventListener('click', (e) => { if (e.target === $('#modal')) closeModal(); });
   document.addEventListener('keydown', (e) => {
