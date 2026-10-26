@@ -12,6 +12,7 @@ import { pxRig } from './render.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
+import { isOnline } from './mode.js';
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
@@ -27,6 +28,12 @@ export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
 // round 33 (Roy): her body only glows a breath of white when she is hit (it used to blink full white, then red): each of her
 // materials gets a private copy with a faint white emissive, swapped in for a moment (Player.flashBody)
 const FLASH_PEAK = .12, FLASH_DUR = .2;
+// her base speed on foot (m/s; a sprint is 1.65 x this). Online (Roy, 26.10): once her speed is more than 30% over it
+// (FAST_RUN) she runs with her weapon swept back behind her (models.js trailV); the speed stat, a blessing, a dev multiplier
+// all count, a slow or deep water count against it. ?spd=1.4 (online only) is a dev/test multiplier on her speed.
+export const BASE_SPEED = 5.4, FAST_RUN = 1.3;
+const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
+const DEV_SPD = (() => { if (!ONLINE) return 1; try { return Math.max(.1, Math.min(4, +new URLSearchParams(location.search).get('spd') || 1)); } catch { return 1; } })();
 const flashMats = new WeakMap();
 const flashMat = (m) => {
   let f = flashMats.get(m);
@@ -175,7 +182,7 @@ for (const s of Object.values(STYLE)) { s.combos = s.steps.length; s.mul = s.ste
 export class Player extends Actor {
   constructor(g, x, z, hero) {
     super(g, makeV(), x, z);
-    this.hero = hero; this.speed = 5.4;
+    this.hero = hero; this.speed = BASE_SPEED; this.devSpeedMul = DEV_SPD; // (online only: Player.speedK)
     this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
     this.block = false; this.calmT = 99; this.skillT = -1; this.skillId = null; this.drinkT = -1; this.cheerT = -1;
@@ -259,6 +266,9 @@ export class Player extends Actor {
     this.snare = Math.max(this.snareT > 0 ? this.snare : 0, Math.min(.7, k)); this.snareT = Math.max(this.snareT, dur); this.snareC = color;
   }
   get snareK() { return this.snareT > 0 ? 1 - this.snare : 1; }
+  // what her speed is multiplied by beyond the base: the worn gear's and blessings' move bonus (hero.stats.speed, capped) and,
+  // online only, the dev multiplier (campaign: devSpeedMul is always 1, so this is 1 + stats.speed as before)
+  get speedK() { return (1 + (this.hero.stats.speed || 0)) * (ONLINE ? this.devSpeedMul || 1 : 1); }
   // stamina: rolls and sprinting spend it, it flows back after a short rest
   spend(n) { if (this.st < n) { this.g.onNoStamina?.(); return false; } this.st -= n; this.stT = .7; return true; }
   // a step of walking at speed (vx, vz). On ice (ice.js) without ice boots (bonus.ice) her feet find little grip (Roy:
@@ -270,7 +280,7 @@ export class Player extends Actor {
     v.t = now;
     const grip = Math.min(1, this.hero.bonus.ice || 0), ice = this.mounted || this.drag ? 0 : (g.world.iceAt?.(this.pos.x, this.pos.z) || 0) * (1 - grip);
     if (ice > 0) {
-      const cap = this.speed * (1 + (this.hero.stats.speed || 0)) * 1.15, s = Math.hypot(vx, vz); // a sprint is barely faster than a walk
+      const cap = this.speed * this.speedK * 1.15, s = Math.hypot(vx, vz); // a sprint is barely faster than a walk
       if (s > cap) { vx *= cap / s; vz *= cap / s; }
     }
     const lam = (vx || vz ? 1.8 : 2.4) * ice + 40 * (1 - ice), k = ice > 0 ? 1 - Math.exp(-lam * dt) : 1; // ~2 m of glide from a walk
@@ -351,7 +361,7 @@ export class Player extends Actor {
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
       this.skillWalk = false;
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
+      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
       if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
       if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {
@@ -418,7 +428,7 @@ export class Player extends Actor {
       } else if (moving) {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
-        const sp = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
+        const sp = this.speed * this.speedK * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
         this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
@@ -429,6 +439,11 @@ export class Player extends Actor {
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
     if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
+    // online (Roy 26.10): her running speed over its base (everything that makes her faster or slower, not the sprint itself);
+    // more than 30% over it and her run trails her weapon behind her (models.js trailV; a little under 1.3 to drop it, so a
+    // speed right at the line never flickers). The campaign never sets it.
+    this.speedUp = (this.speed / BASE_SPEED) * this.speedK * this.snareK * wadeK;
+    this.anim.trail = ONLINE && !!this.anim.run && this.anim.moving && this.speedUp > (this.anim.trail ? FAST_RUN - .02 : FAST_RUN);
     this.anim.drag = !!this.drag && !swim;
     // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
     this.anim.calm = g.inCombat?.() === false;
