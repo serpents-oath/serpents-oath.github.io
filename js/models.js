@@ -2777,14 +2777,15 @@ function axeRoll(r, dt, st, bare) {
 // Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
 // blocks, rolls, casts, rides or slips. Eases in over ~0.3 s and out in ~0.2 s (faster when a blow takes over); it lies
 // over the poses like carryV (put back at the start of the next frame), so nothing snaps or builds up.
-const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: ARM_REACH of its length), d: the weapon's line
+const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: armReach from the shoulder), d: the weapon's line
   blade: { a: [.17, -.27, -.95], d: [.13, -.3, -.95] },
   dual: { a: [.21, -.3, -.93], d: [.2, -.32, -.93] },
   twohand: { a: [.17, -.36, -.92], d: [.15, -.5, -.85] }, // (steeper: the point skims the ground, never in it)
-  spear: { a: [.17, -.27, -.95], d: [.03, -.31, -.95], mid: true }, // held about its middle (Roy): half behind her, half ahead, just outside her shoulder
+  spear: { a: [.17, -.27, -.95], d: [.11, -.28, -.95], mid: true }, // held about its middle (Roy): half behind her, half ahead along the arm, just outside her shoulder
 };
 TRAIL.polearm = TRAIL.spear;
-const ARM_REACH = .965; // (Roy: the arm about 95% straight, the elbow only a little bent)
+const ARM_BEND = .18; // (Roy: the arm about 95% straight: the elbow bent ~10 degrees)
+const armReach = () => Math.sqrt(ARM1 * ARM1 + ARM2 * ARM2 + 2 * ARM1 * ARM2 * Math.cos(ARM_BEND)); // shoulder to hand at that bend
 const _tr = { o: new THREE.Vector3(), p: new THREE.Vector3(), d: new THREE.Vector3(), w: new THREE.Vector3(), a: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), pole: new THREE.Vector3() };
 export const trailOn = (r) => (r._tw || 0) > .5; // (tests)
 function trailV(r, dt, st, style, bare) {
@@ -2806,7 +2807,7 @@ function trailV(r, dt, st, style, bare) {
     // the hand: straight back from the shoulder along a (her own frame), with a slight bob, into torso space
     A.getWorldPosition(_tr.o);
     _tr.a.set(sx * T.a[0], T.a[1] + bob, T.a[2]).normalize();
-    _tr.p.copy(_tr.a).transformDirection(R).multiplyScalar((ARM1 + ARM2) * ARM_REACH * sc).add(_tr.o);
+    _tr.p.copy(_tr.a).transformDirection(R).multiplyScalar(armReach() * sc).add(_tr.o);
     // the weapon's line, flattened until its point and middle clear the ground by 12 cm
     const L = Math.max(.3, (Wp.userData.tip || 1) + Wp.position.z) * sc, hz = Math.hypot(T.d[0], T.d[2]);
     for (let pitch = Math.atan2(-T.d[1], hz); ; pitch -= .04) {
