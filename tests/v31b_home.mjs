@@ -97,6 +97,10 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   await page.click('[data-a=settings]'); await sleep(400);
   const hs = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('#pause .ptab')].map((b) => b.dataset.tab), acts: [...document.querySelectorAll('#pause [data-a]')].map((b) => b.dataset.a), title: document.querySelector('#pause h2')?.textContent, vol: document.querySelectorAll('#pause .volbox input').length }));
   ok('home settings: the game\'s settings window with Game / Sound / Display / Controls (no Language)', hs.tabs.join() === 'game,sound,display,controls' && hs.title === 'Settings', hs.tabs.join());
+  const ctr = await page.evaluate(() => { const r = document.querySelector('#pause .frame').getBoundingClientRect(); return { dx: r.x + r.width / 2 - innerWidth / 2, dy: r.y + r.height / 2 - innerHeight / 2 }; });
+  const hb2 = await page.evaluate(() => ({ cont: Math.round(document.querySelector('#title .cont').getBoundingClientRect().height), li: Math.round(document.querySelector('#title .li').getBoundingClientRect().height) }));
+  ok('home: the Continue card and the buttons are the larger size (Roy 26.10)', hb2.cont >= 135 && hb2.li >= 60, JSON.stringify(hb2));
+  ok('home settings: the window is centred on the screen (Roy 26.10)', Math.abs(ctr.dx) < 4 && Math.abs(ctr.dy) < 4, JSON.stringify(ctr));
   ok('home settings: music, effects, volumes, graphics, keys, how to play are there', ['music', 'sfx', 'gfx', 'keys', 'how'].every((a) => hs.acts.includes(a)) && hs.vol >= 3, hs.acts.join());
   await page.click('#pause .ptab[data-tab=sound]');
   await page.click('#pause [data-a=music]');
@@ -135,6 +139,8 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   const { page, errors } = await home(THREE, 'he');
   await page.click('[data-a=new]'); await sleep(300);
   let v = await view(page);
+  const rs = await page.evaluate(() => [...document.querySelectorAll('#title .row')].map((r) => r.getBoundingClientRect()).concat([document.querySelector('#title .dfoot').getBoundingClientRect()]));
+  ok('full: the larger rows still fit above the key hints', rs.slice(0, -1).every((r) => r.bottom <= rs.at(-1).top - 8), rs.map((r) => Math.round(r.bottom)).join());
   ok('full: New Game asks which save to delete', v.screen === 'new' && v.cards.length === 3 && /כל שלוש השמירות תפוסות/.test(v.text));
   ok('full: Hebrew is right-to-left', await page.evaluate(() => document.documentElement.dir === 'rtl'));
   await page.keyboard.press('ArrowDown'); await sleep(150);
@@ -142,6 +148,8 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   ok('full: the arrow moves to the next save', target === 3, String(target));
   await page.keyboard.press('Enter'); await sleep(300);
   v = await view(page);
+  const sz = await page.evaluate(() => { const h = (q) => Math.round(document.querySelector('#title ' + q)?.getBoundingClientRect().height || 0); return { mb: h('.mb.keep'), row: h('.row'), w: Math.round(document.querySelector('#title .modal').getBoundingClientRect().width) }; });
+  ok('full: the dialog buttons and save rows are the larger size (Roy 26.10)', sz.mb >= 64 && sz.row >= 130 && sz.w >= 620, JSON.stringify(sz));
   ok('full: a second question says it cannot be undone', v.screen === 'confirm' && /אי אפשר לבטל/.test(v.text) && /לתמיד/.test(v.text) && /להחזיק/.test(v.text));
   ok('full: the safe answer has the focus', /keep/.test(v.focus));
   await page.keyboard.press('Enter'); await sleep(300); v = await view(page);
@@ -235,14 +243,19 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
     const same = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; };
     const diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (a.length / 4); };
     const at = (h) => { const p = H.paletteAt(h), S = K.skyAt(h); return { night: p.night, sunK: S.sunK, moonK: S.moonK }; };
+    // V faces the light that is up: its side of her on screen (x right of her head) turns her the same way (yaw above pi)
+    const face = (h) => { const P = H.paletteAt(h), L = H.lightAt(P), F = H.vFacing(P); return { h, which: L?.which, side: L ? Math.sign(L.x - H.V_AT[0]) : 0, turn: Math.sign(F.yaw - Math.PI), F }; };
+    const faces = [6.5, 8, 12, 16.5, 18.5, 21.5, 2.5].map(face);
     const e = 1e-4, seam = diff(px(18.8, H.LOOP - e), px(18.8, 0)), mid = diff(px(18.8, H.LOOP / 2 - e), px(18.8, H.LOOP / 2));
     return { loop: [3, 47.5, 101].map((t) => same(px(18.8, t), px(18.8, t + H.LOOP))), seam, mid, moves: diff(px(22, 3), px(22, 9)),
-      nightDay: diff(px(12, 3), px(23, 3)), n: at(23), d: at(12), dawn: at(5.5), dusk: at(19.5) };
+      nightDay: diff(px(12, 3), px(23, 3)), n: at(23), d: at(12), dawn: at(5.5), dusk: at(19.5), faces };
   });
   ok('scene: one seamless loop (a frame and the same frame a cycle later are identical)', r.loop.every((d) => d === 0), r.loop.join());
   ok('scene: no jump where the cycle starts again (the end runs into the start like any other moment)', r.seam <= r.mid * 1.5 + .05, `${r.seam.toFixed(3)} vs ${r.mid.toFixed(3)}`);
   ok('scene: it moves within the loop', r.moves > .5, r.moves.toFixed(2));
   ok('scene: the game\'s day (sky.js): night with the moon, noon with the sun, dawn and dusk between', r.n.night === 1 && r.n.moonK > .5 && r.n.sunK < .05 && r.d.night === 0 && r.d.sunK === 1 && r.d.moonK < .05 && r.dawn.night > 0 && r.dawn.night < 1 && r.dusk.night > 0 && r.dusk.night < 1, JSON.stringify([r.n, r.d, r.dawn, r.dusk]));
+  ok('scene: VAL turns to the sun by day and to the moon by night', r.faces.filter((f) => f.h > 7 && f.h < 18).every((f) => f.which === 'sun') && r.faces.filter((f) => f.h > 21 || f.h < 4).every((f) => f.which === 'moon'), JSON.stringify(r.faces.map((f) => [f.h, f.which])));
+  ok('scene: she faces the light\'s side (left or right of her), her back to us', r.faces.every((f) => !f.which || f.side === 0 || f.turn === f.side) && r.faces.every((f) => Math.abs(f.F.yaw - Math.PI) < 1) && new Set(r.faces.map((f) => f.turn)).size >= 2, JSON.stringify(r.faces.map((f) => [f.h, f.side, f.turn])));
   ok('scene: noon and night look different', r.nightDay > 40, r.nightDay.toFixed(1));
   await page.goto(URL + '?hour=12'); await page.waitForSelector('#title.home .rail .li'); await sleep(400);
   const hq = await page.evaluate(() => [document.querySelector('#title .hstage').style.getPropertyValue('--hour'), document.querySelector('#title .hstage').dataset.light]);
@@ -261,6 +274,8 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   let v = await view(page);
   ok('online: the home with a username and a password, no Continue / New Game / saves', !v.cont && !(await page.$('#title [data-a=new]')) && !!(await page.$('#title input[name=username]')) && (await page.$eval('#title input[name=password]', (i) => i.type)) === 'password');
   ok('online: the scene and the logo are the campaign\'s', !!(await page.$('#title .hstage canvas.sea')) && !!(await page.$('#title .logo')) && /21\./.test(await page.evaluate(() => document.querySelector('#title .hstage').style.getPropertyValue('--hour'))));
+  const big = await page.evaluate(() => ['.in', '.li.enter', '.li[data-a=settings]'].map((q) => Math.round(document.querySelector('#title ' + q).getBoundingClientRect().height)));
+  ok('online: the fields and buttons are the larger size (Roy 26.10)', big[0] >= 52 && big[1] >= 60 && big[2] >= 60, big.join());
   ok('online: the username field has the focus', (await page.evaluate(() => document.activeElement.name)) === 'username');
   await page.keyboard.type('val i'); await page.keyboard.press('Backspace');
   ok('online: letters, Space and Backspace type in the field (the home and the game do not take them)', (await page.$eval('#title input[name=username]', (i) => i.value)) === 'val ' && !!(await page.$('#title')));

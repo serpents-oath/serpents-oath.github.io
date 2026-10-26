@@ -34,6 +34,16 @@ export function paletteAt(hour) {
 // where a disc stands on the screen (p: 0 rising .. 1 setting): it crosses the open sea from the right to the left, rising
 // behind the cliff and setting just clear of the rail, so dawn and dusk both show
 // (a flattened arc: up quickly out of the sea, then along under the name and above V's head, never behind either)
+// V on the cliff, in scene pixels (style.css .val: right 232px, 240x320, bottom 118px of the 1280x720 stage, at 2x): her head
+export const V_AT = [464, 152];
+// the light that is up at hour h, where the scene draws it: the sun by day, the moon by night, at dawn and dusk the brighter
+// of the two that is above the sea. null when neither shows (the moon down on a dark night)
+export function lightAt(P) {
+  const S = P.S, [sx, sy] = discAt(S.sunP, 130), [mx, my] = discAt(S.moonP, 124);
+  const sun = S.sunK > .08 && sy < HOR + 14 ? S.sunK : 0, moon = S.moonK > .08 && my < HOR + 12 ? S.moonK * .9 : 0;
+  if (!sun && !moon) return null;
+  return sun >= moon ? { which: 'sun', x: sx, y: sy } : { which: 'moon', x: mx, y: my };
+}
 const discAt = (p, top) => { const q = Math.min(1.08, Math.max(-.08, p)); return [610 - q * 320, HOR + 8 - Math.min(1, Math.sin(Math.min(1, Math.max(0, q)) * Math.PI) * 1.8) * top]; };
 
 export function createScene(canvas, { hour } = {}) {
@@ -127,6 +137,15 @@ export function createScene(canvas, { hour } = {}) {
 }
 
 // V on the cliff, seen from behind looking out to sea: the game's own model and pixel look (render.js), lit by the hour's light
+// She turns to the light that is up (lightAt): the body toward its side, the head a little further and up toward its height.
+// Seen from behind, so the turn is held to well short of a profile. (In Hebrew the stage mirrors the sea and V together.)
+export function vFacing(P) {
+  const L = lightAt(P); if (!L) return { yaw: Math.PI - .25, head: 0, tilt: 0, which: null };
+  const dx = L.x - V_AT[0], up = Math.max(0, V_AT[1] - L.y);
+  const a = Math.atan2(dx, 150); // the light's bearing from her, + to the right of the screen
+  const body = Math.max(-.8, Math.min(.8, a * .9)), head = Math.max(-.45, Math.min(.45, (a - body) * .6 + a * .25));
+  return { yaw: Math.PI + body, head, tilt: Math.min(.3, Math.atan2(up, 220) * .7), which: L.which };
+}
 export function renderV(P, w = 120, h = 160) {
   const out = document.createElement('canvas'); out.width = w; out.height = h;
   let R = null;
@@ -135,8 +154,9 @@ export function renderV(P, w = 120, h = 160) {
     const hemi = new THREE.HemisphereLight(S.sky, S.ground, S.hemiI * 1.05); hemi.layers.enable(1); scene.add(hemi);
     const sun = new THREE.DirectionalLight(S.sun, S.sunI * .95); sun.position.set(-6, 10, 8); scene.add(sun);
     const rim = new THREE.DirectionalLight(P.night > .5 ? S.moonC : S.glow, .9 + S.glowK); rim.position.set(-6, 4, -6); scene.add(rim);
-    const v = makeV(); scene.add(v.root); v.root.rotation.y = Math.PI - .5; // her back to us, looking out toward the left
-    for (let i = 0; i < 40; i++) animateRig(v, 1 / 60, { moving: false });
+    const F = vFacing(P);
+    const v = makeV(); scene.add(v.root); v.root.rotation.y = F.yaw; // her back to us, turned toward the sun or the moon
+    for (let i = 0; i < 40; i++) { animateRig(v, 1 / 60, { moving: false }); v.head.rotation.y = F.head; v.head.rotation.x = -F.tilt; }
     const c = document.createElement('canvas');
     R = createRenderer(c, { fixed: [w, h], alpha: true, shadows: false, fov: 14, outlinePx: 1 });
     R.camera.position.set(0, 1.3, 9); R.camera.lookAt(0, .95, 0);
