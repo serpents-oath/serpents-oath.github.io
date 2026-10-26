@@ -643,7 +643,8 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 .codemsg.bad { color: var(--blood); }
 .mapview.tp { cursor: crosshair; }
 .maphint.tp { color: var(--bronze-dk); font-weight: 700; }
-#gameover { background: rgba(38, 4, 4, .8); }
+/* v31b (Roy): her grave and ghost wait above the card (deathfx.js): the card sits low, the scene stays clear over it */
+#gameover { background: linear-gradient(to bottom, rgba(38, 4, 4, .12) 0%, rgba(38, 4, 4, .22) 42%, rgba(30, 3, 3, .78) 100%); align-items: flex-end; padding-bottom: calc(4vh + var(--saB)); }
 #gameover > .frame { background-color: #e8d2c2; }
 #gameover h2 { color: var(--hp); text-shadow: 0 2px 0 var(--parch-hi), 0 4px 0 rgba(0, 0, 0, .2); }
 #howto > .frame { width: min(726px, 100%); text-align: start; }
