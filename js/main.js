@@ -2042,6 +2042,7 @@ function showTitle() {
   const go = (e) => {
     if (e.type === 'keydown' && (e.repeat || ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) return;
     window.removeEventListener('keydown', go, true); window.removeEventListener('pointerdown', go, true);
+    if (!el.isConnected) return; // the dev start (?play=1) took the title away: the first key or click is the game's
     e.preventDefault?.(); audio.init(); audio.sfxPlay('ui'); audio.play('theme', { fade: 2.5 });
     el.classList.add('pressed'); el.querySelector('.menu').classList.remove('hidden');
     begin(el);
