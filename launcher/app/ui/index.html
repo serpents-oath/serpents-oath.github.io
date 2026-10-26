@@ -43,9 +43,16 @@
         <i class="pic" aria-hidden="true"></i>
         <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
       </button>
-      <button class="slab online" id="online" type="button" aria-haspopup="dialog">
-        <span class="lbl"><span data-t="online"></span></span><span class="soon" data-t="soon"></span>
-      </button>
+      <div class="online-w" id="online-w">
+        <button class="slab online" id="online" type="button" aria-haspopup="dialog">
+          <span class="lbl"><span id="online-t" data-t="online"></span><small id="online-s" hidden></small></span><span class="soon" id="online-tag" data-t="soon"></span>
+        </button>
+        <button class="slab online o-more" id="online-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="online-menu"><i class="chev" aria-hidden="true"></i></button>
+        <div class="lmenu omenu" id="online-menu" role="menu" hidden>
+          <button type="button" role="menuitemradio" class="lopt" data-m="online"><span class="o-name" data-t="online"></span><small class="o-hint" data-t="om_online"></small></button>
+          <button type="button" role="menuitemradio" class="lopt" data-m="beta"><span class="o-name" lang="en">BETA ONLINE</span><small class="o-hint" data-t="om_beta"></small></button>
+        </div>
+      </div>
     </div>
 
     <form class="ipanel parch" id="ipanel" hidden>

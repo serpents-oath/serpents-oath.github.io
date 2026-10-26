@@ -125,6 +125,50 @@ check('at the minimum size EXIT is still visible at the bottom', exitVisible);
 await shot(page, '12-minimum-560x380');
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setBounds(globalThis.__b || { width: 882, height: 588 }); w.center(); });
 
+// ---------- 2b. BETA ONLINE (v31b): the arrow beside ONLINE, a menu, the choice kept ----------
+step('2b.');
+await sleep(400);
+const on = () => page.evaluate(() => { const o = document.querySelector('#online'); return { t: document.querySelector('#online-t').textContent, s: document.querySelector('#online-s').hidden ? '' : document.querySelector('#online-s').textContent, beta: o.classList.contains('beta'), disabled: o.disabled, menu: !document.querySelector('#online-menu').hidden, opts: [...document.querySelectorAll('#online-menu .lopt')].map((b) => b.dataset.m + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(','), stored: localStorage.getItem('so-launcher-online') }; });
+let o = await on();
+check('ONLINE starts as today: ONLINE, menu closed, nothing stored', o.t === 'ONLINE' && !o.beta && !o.menu && o.stored === null, JSON.stringify(o));
+await page.click('#online-more'); await sleep(250);
+o = await on();
+check('the arrow beside ONLINE opens a small menu: ONLINE (chosen) and BETA ONLINE', o.menu && o.opts === 'online*,beta' && (await page.getAttribute('#online-more', 'aria-expanded')) === 'true', o.opts);
+await shot(page, '06b-online-menu-en');
+await page.keyboard.press('Escape'); await sleep(150);
+check('the online menu closes with Esc and focus returns to the arrow', !(await on()).menu && (await page.evaluate(() => document.activeElement.id)) === 'online-more');
+await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(250);
+o = await on();
+check('choosing BETA ONLINE turns ONLINE into BETA ONLINE, enabled, and remembers it', o.t === 'BETA ONLINE' && o.beta && !o.disabled && !o.menu && o.stored === 'beta' && /online play/i.test(o.s), JSON.stringify(o));
+await shot(page, '06c-beta-online-selected-en');
+await page.click('#online'); await sleep(300);
+check('BETA ONLINE does not open the coming-soon notice', !(await ui(page)).modal);
+const gw0 = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { what: 'online game window' });
+const mode0 = await waitFor(() => gw0.evaluate(() => window.soShell && window.soShell.mode).catch(() => null), { timeout: 60000, what: 'soShell.mode' });
+check('BETA ONLINE launches the installed game with soShell.mode === "online"', mode0 === 'online', String(mode0));
+await waitFor(async () => /running/.test((await ui(page)).status), { what: 'online game running' });
+o = await on();
+check('while the online game runs, BETA ONLINE says so and CAMPAIGN does not', /Playing/.test(o.s) && !/Playing/.test((await ui(page)).sub), `${o.s} / ${(await ui(page)).sub}`);
+await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')).destroy(); });
+await waitFor(async () => !(await ui(page)).status.match(/running/) && app.windows().length === 1, { what: 'online game closed' });
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w.isMinimized()) w.restore(); });
+await page.click('#lang'); await page.click('#lang-menu [data-l=he]'); await sleep(300);
+o = await on();
+check('Hebrew: BETA ONLINE keeps its Latin name, Hebrew sub-line', o.t === 'BETA ONLINE' && /ניסיון/.test(o.s), JSON.stringify(o));
+await shot(page, '06d-beta-online-selected-he');
+await page.click('#online-more'); await sleep(250);
+check('Hebrew: the online menu, BETA ONLINE chosen', (await on()).opts === 'online,beta*');
+await shot(page, '06e-online-menu-he');
+await page.keyboard.press('Escape');
+await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(300);
+await page.click('#online-more'); await page.click('#online-menu [data-m=online]'); await sleep(250);
+o = await on();
+check('choosing ONLINE again restores today\'s ONLINE (SOON tag, coming-soon notice) and forgets BETA', o.t === 'ONLINE' && !o.beta && !o.disabled && o.stored === null && (await page.isVisible('#online-tag')), JSON.stringify(o));
+await page.click('#online'); await sleep(200);
+check('ONLINE again opens the coming-soon notice', (await ui(page)).modal);
+await page.keyboard.press('Escape');
+await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(200); // kept for the next start (section 4)
+
 // ---------- 3. CAMPAIGN: the installed game runs, with the same save storage ----------
 step('3.');
 // v31b: the game has no language choice of its own; it starts in the launcher's (Hebrew here, then English again)
@@ -190,6 +234,8 @@ step('4.');
 await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'up to date' });
 u = await ui(page);
 check('next start: install location recognised, files verified, "Up to date" only after a successful check', u.primary === 'CAMPAIGN' && !u.disabled, u.status);
+o = await page.evaluate(() => [document.querySelector('#online-t').textContent, document.querySelector('#online').disabled, document.querySelector('#online').classList.contains('beta')].join(','));
+check('next start: BETA ONLINE is remembered across launches (enabled)', o === 'BETA ONLINE,false,true', o);
 await sleep(1500); await shot(page, '16-up-to-date');
 await app.close();
 
@@ -275,6 +321,13 @@ const ud3 = await tmpdir('so-ud3');
 ({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
 await waitFor(async () => /no launcher release/i.test((await ui(page)).status), { what: 'no release' });
 check('no launcher release published yet: INSTALL is disabled and the reason is shown', (await ui(page)).disabled);
+await page.evaluate(() => localStorage.setItem('so-launcher-online', 'beta'));
+await page.reload(); await page.waitForSelector('#primary'); await sleep(1500);
+o = await page.evaluate(() => [document.querySelector('#online-t').textContent, document.querySelector('#online').disabled, document.querySelector('#online-s').textContent].join(','));
+check('BETA ONLINE without an installed game: disabled, like CAMPAIGN (asks to install first)', /^BETA ONLINE,true,Install the game first/.test(o), o);
+await page.click('#online', { force: true }); await sleep(300);
+check('BETA ONLINE without an installed game opens nothing', app.windows().length === 1 && !(await ui(page)).modal);
+await shot(page, '23b-beta-online-not-installed');
 await page.evaluate(() => { localStorage.setItem('serpents-oath-save', JSON.stringify({ lang: 'he', t: 1 })); localStorage.removeItem('so-launcher-lang'); localStorage.removeItem('serpents-oath-lang'); });
 await shot(page, '23-no-release-yet');
 await app.close();

@@ -5,6 +5,8 @@ window.SO_TEXT = {
     w_min: 'Minimize', w_max: 'Maximize', w_restore: 'Restore', w_close: 'Close launcher',
     campaign: 'CAMPAIGN', install: 'INSTALL', resume: 'RESUME INSTALLATION', repair: 'REPAIR', updating: 'UPDATING', installing: 'INSTALLING', checking: 'CHECKING',
     online: 'ONLINE', soon: 'SOON',
+    // BETA ONLINE (v31b): the arrow next to ONLINE; the name stays in English in both languages (Roy's word for it)
+    beta_online: 'BETA ONLINE', sub_beta: 'Early test of online play', sub_beta_install: 'Install the game first', online_more: 'Online options', om_online: 'Coming soon', om_beta: 'Try the online test now',
     sub_ready: 'Ready to play', sub_playing: 'Playing · click to show the game', sub_launching: 'Starting the game…',
     sub_install: 'Version {v} · {mb} download', sub_install_off: 'Needs an internet connection', sub_wait: 'One moment…',
     sub_repair: '{n} file(s) to fix', sub_resume: 'Continues where it stopped', sub_progress: '{pct}',
@@ -73,6 +75,7 @@ window.SO_TEXT = {
     w_min: 'מזעור', w_max: 'הגדלה', w_restore: 'שחזור גודל', w_close: 'סגירת המשגר',
     campaign: 'קמפיין', install: 'התקנה', resume: 'המשך התקנה', repair: 'תיקון', updating: 'מעדכנים', installing: 'מתקינים', checking: 'בודקים',
     online: 'אונליין', soon: 'בקרוב',
+    beta_online: 'BETA ONLINE', sub_beta: 'גרסת ניסיון של משחק הרשת', sub_beta_install: 'קודם צריך להתקין את המשחק', online_more: 'אפשרויות אונליין', om_online: 'בקרוב', om_beta: 'לנסות עכשיו את גרסת הניסיון',
     sub_ready: 'מוכן לשחק', sub_playing: 'המשחק פתוח · לחיצה מציגה אותו', sub_launching: 'פותחים את המשחק…',
     sub_install: 'גרסה {v} · הורדה של {mb}', sub_install_off: 'צריך חיבור לאינטרנט', sub_wait: 'רגע אחד…',
     sub_repair: '{n} קבצים לתקן', sub_resume: 'ממשיכים מאיפה שנעצר', sub_progress: '{pct}',
