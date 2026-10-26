@@ -2209,3 +2209,193 @@ html[dir="rtl"] .spec { border-radius: var(--rad-chip) 0 0 var(--rad-chip); }
 #tracker .tk-steps li > i { border-radius: var(--rad-pip); }
 .kbhint, .kbwrap { border-radius: var(--rad-panel); }
 .kc { border-radius: var(--rad-chip); }
+
+/* =====================================================================================
+   v31b (Roy 26.10: "the skills window in the same design language as our new inventory"): the skills window (K) dressed
+   like the Side Satchel (items option 4): a dark, softly rounded plate with a thin gold line, a plain gold title, the
+   loadout and the branch tabs as quiet dark rows (the open branch lit, the others dim), the tree on a dark well, every
+   skill a rounded tile with its colour as a thin ring, gold glow on hover and on the chosen one, the ultimates on a lit
+   band, and the skill's card (and the skill bar's hover card) in the satchel's hover-card look. Layout, behaviour, text
+   and the tree's geometry (js/ui.js skRender) are unchanged. Same colour values as the satchel's block (no new tokens).
+   ===================================================================================== */
+#skillwin.skwin { border: 0; border-radius: 16px; color: var(--parch); image-rendering: auto; cursor: var(--cur-arrow, default);
+  background: linear-gradient(180deg, #2a1b22, #1b1117); /* (the satchel's plate, opaque: this window stands over the HUD, which stays) */
+  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 16px 40px rgba(0, 0, 0, .55); }
+#skillwin.dragging { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 22px 48px rgba(0, 0, 0, .6) !important; }
+/* the head: gold title, what is in her hand, the key, the close button */
+#skillwin .whead { min-height: 0; gap: 10px; padding: 14px 16px 0; border: 0; border-radius: 16px 16px 0 0; background: none; }
+#skillwin .whead .ribbon { filter: none; }
+#skillwin .whead .ribbon > span { padding: 0; clip-path: none; background: none; box-shadow: none; font: 700 19px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; }
+html[lang="he"] #skillwin .whead .ribbon > span { font-size: 21px; letter-spacing: 0; }
+#skillwin .wpn { gap: 6px; padding: 0; padding-inline-start: 10px; border: 0; border-inline-start: 1px solid rgba(226, 173, 72, .3); border-radius: 0; background: none; font: 500 12.5px/1 var(--font-body); color: var(--parch-3); }
+#skillwin .wpn b { color: var(--parch-hi); font-weight: 700; }
+#skillwin .wpn .pi { opacity: .85; }
+#skillwin .kk kbd { min-width: 22px; padding: 4px 6px 3px; border: 0; border-radius: 5px; font: 400 10px/1 var(--font-num); color: var(--parch-2); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#skillwin .whead .x { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#skillwin .whead .x:hover { background: rgba(255, 255, 255, .12); }
+#skillwin .whead .x:active { transform: none; }
+/* the loadout: the bar's places as small dark tiles, each ringed in its skill's colour, its key a chip on the corner */
+#skillwin .skload { padding: 14px 16px 12px; padding-inline-end: 140px; border: 0; border-bottom: 1px solid rgba(226, 173, 72, .18); margin: 0 0 0; }
+#skillwin .skload .ls-row { gap: 10px 8px; padding-top: 4px; }
+#skillwin .skload .ls { flex: 0 1 128px; gap: 7px; padding: 4px 8px 4px 4px; border: 0; border-radius: 10px; color: var(--parch); background: #2c1d24; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--sk) 75%, #2c1d24), inset 0 0 0 3px #150c11; }
+#skillwin .skload .ls:hover { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(246, 214, 122, .4), 0 0 14px rgba(246, 214, 122, .35); }
+#skillwin .skload .ls.empty { color: var(--parch-3); background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); opacity: 1; cursor: var(--cur-arrow, default); }
+#skillwin .skload .ls.ultp:not(.empty) { background: radial-gradient(circle at 20% 50%, rgba(246, 214, 122, .2), transparent 70%), #2c1d24; box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11; }
+#skillwin .skload .ls .tic { border-radius: 6px; }
+#skillwin .skload .ls .nm { font: 600 13px/1.15 var(--font-body); }
+#skillwin .skload .ls kbd { top: -8px; inset-inline-start: -6px; min-width: 18px; padding: 3px 4px 2px; border: 0; border-radius: 5px; font: 700 10px/1 var(--font-num); color: #1a0f17; background: var(--gold); box-shadow: 0 0 0 2px #150c11; }
+#skillwin .skload .ls kbd.none { color: var(--parch-3); background: #2c1d24; box-shadow: 0 0 0 2px #150c11, inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .skload .allkeys { top: 18px; inset-inline-end: 16px; height: 26px; gap: 5px; padding: 0 10px; border: 0; border-radius: 999px; font: 500 12px/1 var(--font-body); color: var(--parch-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); }
+#skillwin .skload .allkeys:hover { color: var(--parch-hi); background: rgba(255, 255, 255, .1); }
+/* the branch tabs: one dark rail, the open branch lit (its colour as a thin line under it), the others quiet */
+#skillwin .sktabs { gap: 4px; margin: 10px 16px; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, .25); }
+#skillwin .sktab { min-height: 0; height: 38px; margin: 0; padding: 0 8px; gap: 6px; border: 0; border-radius: 9px; background: transparent; box-shadow: none;
+  font: 600 13px/1.1 var(--font-body); color: var(--parch-3); white-space: nowrap; overflow: hidden; }
+#skillwin .sktab > span:not(.pi) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#skillwin .sktab .pi { opacity: .65; }
+#skillwin .sktab small { font: 400 9px/1 var(--font-num); color: inherit; opacity: .7; }
+#skillwin .sktab:hover { color: var(--parch); background: rgba(255, 255, 255, .05); }
+#skillwin .sktab[aria-selected="true"] { color: var(--parch-hi); background: linear-gradient(#4a3322, #3a281c); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 -2px 0 0 var(--bc, var(--gold)); }
+#skillwin .sktab[aria-selected="true"] .pi { opacity: 1; }
+#skillwin .sktab:focus-visible { outline: 2px solid var(--teal); outline-offset: 0; }
+/* the tree and the card beside it */
+#skillwin .skbody { gap: 12px; padding: 0 16px 14px; }
+#skillwin .scrolly { scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
+#skillwin .sktree { border: 0; border-radius: 12px; image-rendering: auto;
+  background: radial-gradient(ellipse 60% 50% at 50% 40%, rgba(255, 206, 120, .07), rgba(255, 206, 120, 0) 72%), rgba(0, 0, 0, .18);
+  box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); }
+#skillwin .tblurb { font: 500 12.5px/1.35 var(--font-body); color: var(--parch-3); }
+#skillwin .tlines { filter: none; }
+#skillwin .tlines path { stroke: rgba(226, 173, 72, .26); stroke-width: 3; stroke-dasharray: 3 6; stroke-linecap: round; }
+#skillwin .tlines path.on { stroke: var(--bc, var(--bronze-hi)); stroke-width: 3; stroke-dasharray: none; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--bc, var(--gold)) 60%, transparent)); }
+#skillwin .tlines path.u { stroke: rgba(246, 214, 122, .4); }
+#skillwin .tlines path.u.on { stroke: var(--gold); }
+#skillwin .ultband { border: 0; border-radius: 12px; background: radial-gradient(ellipse 50% 90% at 50% 55%, rgba(246, 214, 122, .1), rgba(246, 214, 122, 0) 75%), rgba(255, 255, 255, .02); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .ultband span { top: 8px; inset-inline-start: 10px; font: 600 10px/1 var(--font-body); letter-spacing: .08em; color: var(--gold); opacity: .8; }
+html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); letter-spacing: 0; }
+/* a skill: a rounded tile ringed in its colour (as the satchel's item cells); gold glow on hover and on the chosen one */
+#skillwin .snode { color: var(--parch); }
+#skillwin .snode .sic { border: 0; border-radius: 10px; background: #33232a; --ring: color-mix(in srgb, var(--sk) 80%, #33232a); box-shadow: inset 0 0 0 2px var(--ring), inset 0 0 0 3px #150c11, 0 2px 6px rgba(0, 0, 0, .35); }
+#skillwin .snode .sic .tic { border-radius: 7px; }
+#skillwin .snode .scd { inset: 3px; border-radius: 7px; }
+#skillwin .snode:hover .sic { background: #3d2a32; }
+#skillwin .snode.st-learned .sic { background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--sk) 26%, transparent), transparent 72%), #33232a; box-shadow: inset 0 0 0 2px var(--ring), inset 0 0 0 3px #150c11, 0 0 0 2px color-mix(in srgb, var(--bc, var(--bronze)) 55%, transparent), 0 2px 6px rgba(0, 0, 0, .35); }
+#skillwin .snode.st-ready .sic { --ring: var(--gold); animation: skready4 1.8s ease-in-out infinite; }
+#skillwin .snode.st-ready .sic .tic { filter: saturate(.6) brightness(.85); }
+#skillwin .snode:is(.st-path, .st-level, .st-soon) .sic { background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3), 0 2px 6px rgba(0, 0, 0, .25); }
+#skillwin .snode:is(.st-path, .st-level, .st-soon) .snm { color: var(--parch-3); }
+#skillwin .snode.side .sic { box-shadow: inset 0 0 0 2px var(--ring), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(226, 173, 72, .25); }
+#skillwin .snode.side:is(.st-path, .st-level, .st-soon) .sic { box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3), 0 0 0 2px rgba(226, 173, 72, .14); }
+#skillwin .snode.ult .sic { border-radius: 12px; --ring: var(--gold); background: radial-gradient(circle at 50% 55%, rgba(246, 214, 122, .3), transparent 72%), #33232a;
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(246, 214, 122, .3), 0 0 16px rgba(246, 214, 122, .22), 0 2px 6px rgba(0, 0, 0, .35); }
+#skillwin .snode.ult:is(.st-path, .st-level, .st-soon) .sic { background: radial-gradient(circle at 50% 55%, rgba(246, 214, 122, .12), transparent 72%), rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .45), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(246, 214, 122, .14); }
+#skillwin .snode.ult.ut-3 .sic { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11, 0 0 0 2px #7ad05a, 0 0 16px rgba(122, 208, 90, .3), 0 2px 6px rgba(0, 0, 0, .35); }
+#skillwin .snode.ult.ut-4 .sic { box-shadow: inset 0 0 0 2px #fff0a0, inset 0 0 0 3px #150c11, 0 0 0 2px #c83a5a, 0 0 0 4px rgba(246, 214, 122, .5), 0 0 18px rgba(200, 58, 90, .35), 0 2px 6px rgba(0, 0, 0, .35); }
+#skillwin .snode.ult.ut-5 .sic { background: radial-gradient(circle at 50% 55%, rgba(255, 233, 160, .4), transparent 72%), #241833; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #150c11, 0 0 0 2px var(--gold), 0 0 0 4px rgba(255, 255, 255, .5), 0 0 22px 6px rgba(255, 207, 90, .4); }
+#skillwin .snode:hover .sic, #skillwin .snode.sel .sic, #skillwin .snode.ult:hover .sic, #skillwin .snode.ult.sel .sic {
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(246, 214, 122, .4), 0 0 14px rgba(246, 214, 122, .35); }
+#skillwin .snode.sel .sic { outline: 0; }
+#skillwin .snode.sel .snm { color: var(--gold); }
+#skillwin .snode:focus-visible .sic { outline: 2px solid var(--teal); outline-offset: 3px; }
+#skillwin .snode kbd { top: -7px; left: 10px; min-width: 18px; padding: 3px 4px 2px; border: 0; border-radius: 5px; font: 700 10px/1 var(--font-num); color: #1a0f17; background: var(--gold); box-shadow: 0 0 0 2px #150c11; }
+#skillwin .snode .lk { bottom: -5px; inset-inline-end: -5px; width: 20px; height: 20px; border: 0; border-radius: 6px; background: #2c1d24; box-shadow: 0 0 0 2px #150c11, inset 0 0 0 1px rgba(226, 173, 72, .4); }
+#skillwin .snode .lk .pi { filter: brightness(1.6) sepia(.3); opacity: .8; }
+#skillwin .snode .slv { margin-top: 5px; font: 400 10px/1 var(--font-num); color: var(--parch-3); }
+#skillwin .snode.start .slv::after { color: var(--gold); }
+#skillwin .snode .snm { font: 600 12.5px/1.15 var(--font-body); color: var(--parch); text-shadow: 0 1px 0 rgba(0, 0, 0, .6); }
+#skillwin .snode.st-soon .snm { font-style: italic; }
+@keyframes skready4 { 50% { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11, 0 0 0 2px rgba(246, 214, 122, .35), 0 0 12px rgba(246, 214, 122, .3); } }
+@keyframes skcast4 { 0% { transform: scale(1); } 30% { transform: scale(1.15); box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #150c11, 0 0 0 3px var(--gold), 0 0 22px rgba(246, 214, 122, .7); } 100% { transform: scale(1); } }
+#skillwin .snode.cast .sic { animation: skcast4 .45s ease-out both; }
+@media (prefers-reduced-motion: reduce) { #skillwin .snode.st-ready .sic, #skillwin .snode.cast .sic { animation: none; } }
+/* the Path of Ascent's segment chips: small dark chips, the open one lit */
+#skillwin .pseg { min-width: 34px; height: 38px; border: 0; border-radius: 8px; color: var(--parch-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); font: 600 12px/1 var(--font-num); cursor: var(--cur-hand, pointer); }
+#skillwin .pseg:hover { background: rgba(255, 255, 255, .1); }
+#skillwin .pseg small { color: var(--parch-3); }
+#skillwin .pseg i { top: -6px; inset-inline-end: -6px; border: 0; border-radius: 4px; color: #1a0f17; background: var(--bronze-hi); box-shadow: 0 0 0 2px #150c11; }
+#skillwin .pseg.ut-2 { box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .6); }
+#skillwin .pseg.ut-3 { box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .6), inset 0 -2px 0 0 #7ad05a; }
+#skillwin .pseg.ut-4 { box-shadow: inset 0 0 0 1px #ffcf5a, inset 0 -2px 0 0 #c83a5a; }
+#skillwin .pseg.ut-5 { color: #ffe9a0; background: rgba(255, 207, 90, .12); box-shadow: inset 0 0 0 1px #fff, 0 0 8px rgba(255, 207, 90, .35); }
+#skillwin .pseg.on { color: var(--parch-hi); background: linear-gradient(#4a3322, #3a281c); outline: 0; box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px rgba(246, 214, 122, .3); }
+#skillwin .pseg.on small { color: var(--parch-2); }
+#skillwin .pseg.got b::after { color: var(--gold); }
+/* the skill's card: the satchel's hover card, standing beside the tree */
+#skillwin .skdet { gap: 9px; padding: 12px 14px; border: 0; border-radius: 12px; color: #f1e6cc; font: 500 13.5px/1.35 var(--font-body);
+  background: rgba(30, 19, 26, .6); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .28); }
+#skillwin .skdet .dhead { gap: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(226, 173, 72, .28); }
+#skillwin .skdet .bigic { width: 60px; height: 60px; border: 0; border-radius: 10px; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 28%, transparent), transparent 70%), #140c11;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 70%, #000), inset 0 0 0 3px #150c11; }
+#skillwin .skdet .bigic .tic { width: 48px; height: 48px; background-size: 48px 48px; border-radius: 6px; }
+#skillwin .skdet h3.nm { margin: 0 0 6px; font: 700 18px/1.15 var(--font-body); color: var(--gold); }
+#skillwin .skdet .tags { gap: 4px; }
+#skillwin .skdet .tags span { padding: 3px 7px; border: 0; border-radius: 6px; font: 600 11.5px/1.2 var(--font-body); color: #c9b896; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .skdet .brtag { color: #f1e6cc !important; background: color-mix(in srgb, var(--bc) 30%, transparent) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bc) 80%, #000) !important; }
+#skillwin .skdet .tags span.minlv { color: #9be07a; background: rgba(143, 224, 122, .08); box-shadow: inset 0 0 0 1px rgba(143, 224, 122, .35); }
+#skillwin .skdet .tags span.minlv.low { color: #ff8a7a; background: rgba(255, 138, 122, .1); box-shadow: inset 0 0 0 1px rgba(255, 138, 122, .45); }
+#skillwin .ulttag { padding: 3px 7px; border: 0; border-radius: 6px; font: 700 11px/1.2 var(--font-num); letter-spacing: .06em; color: #1a0f17; background: linear-gradient(#ffe08a, #e0a83a); box-shadow: 0 0 10px rgba(246, 214, 122, .3); }
+#skillwin .ulttag.ut-3, #skillwin .ulttag.ut-4 { background: #8a1a3a !important; color: #fff0c0 !important; box-shadow: inset 0 0 0 1px #ff8a9a; }
+#skillwin .ulttag.ut-5 { background: #1a1030 !important; color: #ffe9a0 !important; box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px rgba(255, 207, 90, .4); }
+#skillwin .skdet .sstate { gap: 7px; padding: 7px 10px; border: 0; border-radius: 8px; font: 600 13px/1.3 var(--font-body); color: var(--parch-2); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); }
+#skillwin .skdet .sstate.st-learned { color: #9be07a; background: rgba(143, 224, 122, .08); box-shadow: inset 0 0 0 1px rgba(143, 224, 122, .35); }
+#skillwin .skdet .sstate.st-ready { color: var(--gold); background: rgba(246, 214, 122, .08); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .4); }
+#skillwin .skdet .sstate:is(.st-level, .st-path) { color: #ff8a7a; background: rgba(255, 138, 122, .08); box-shadow: inset 0 0 0 1px rgba(255, 138, 122, .35); }
+#skillwin .skdet .sstate.st-soon { color: #e2c8ff; background: rgba(180, 108, 255, .1); box-shadow: inset 0 0 0 1px rgba(180, 108, 255, .35); }
+#skillwin .skdet .sstate .pi, #skillwin .skdet .sreq .pi { filter: brightness(1.7) sepia(.2); }
+#skillwin .sreq { font-size: 12.5px; color: #c9b896; }
+#skillwin .sreq .rq { padding: 2px 7px; border: 0; border-radius: 7px; color: var(--parch-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .sreq .rq.ok { color: #9be07a; background: rgba(143, 224, 122, .08); box-shadow: inset 0 0 0 1px rgba(143, 224, 122, .35); }
+#skillwin .skdet .desc { font: 500 13.5px/1.45 var(--font-body); color: #f1e6cc; }
+#skillwin .skdet .meta { gap: 4px 12px; padding-top: 2px; font: 600 12.5px/1.2 var(--font-body); color: #c9b896; }
+#skillwin .skdet .meta .mana { color: #8ec8ff; }
+#skillwin .skdet .meta .mana .pi { filter: brightness(1.8) hue-rotate(-10deg); }
+#skillwin .skdet :is(.dmgp, .wadapt, .dualp) { font-size: 12.5px; line-height: 1.4; color: #c9b896; }
+#skillwin .skdet .dualp.on { color: #f1e6cc; }
+#skillwin .skdet .wadapt small { font-size: 11.5px; color: #c9b896; opacity: .8; }
+#skillwin .skdet :is(.dmgp, .wadapt, .dualp) .pi { opacity: .85; filter: brightness(1.6) sepia(.25); }
+#skillwin .skdet .note { font-size: 12.5px; color: #ff8a7a; }
+#skillwin .catdet { gap: 7px; font-size: 12.5px; color: #c9b896; }
+#skillwin .catdet h4 { font: 700 12.5px/1.2 var(--font-body); color: var(--gold); }
+#skillwin .catdet h4 small, #skillwin .catdet small { color: #c9b896; opacity: .8; }
+#skillwin .catdet .cgeo span { padding: 2px 7px; border: 0; border-radius: 7px; color: var(--parch-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .catdet .est { color: var(--gold); }
+#skillwin .catdet .ph { color: #ff8a7a !important; }
+/* the card's foot: the key it is on and BIND, or the touch places */
+#skillwin .skbind { gap: 8px; padding-top: 10px; border-top: 1px solid rgba(226, 173, 72, .28); }
+#skillwin .skbind .hint { font: 500 11.5px/1.3 var(--font-body); color: #c9b896; }
+#skillwin .bindrow .bk { min-width: 40px; height: 36px; border: 0; border-radius: 9px; font: 700 15px/1 var(--font-num); color: var(--gold); background: #2c1d24; box-shadow: inset 0 0 0 1px var(--gold), inset 0 0 0 2px #150c11; }
+#skillwin .bindrow .bk.none { color: var(--parch-3); background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .bindb { height: 36px; padding: 0 16px; border: 0; border-radius: 9px; font: 600 13.5px/1 var(--font-body); letter-spacing: .04em; color: var(--parch-hi); text-shadow: none;
+  background: linear-gradient(#4a3322, #3a281c); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55); }
+#skillwin .bindb:hover { background: linear-gradient(#5a3e29, #46301f); box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px rgba(246, 214, 122, .25); }
+#skillwin .bindb:active { transform: translateY(1px); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55); }
+#skillwin .assign .key { width: 44px; height: 44px; border: 0; border-radius: 9px; font: 700 17px/1 var(--font-num); color: var(--parch-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#skillwin .assign .key:hover:not(:disabled) { background: rgba(255, 255, 255, .1); }
+#skillwin .assign .key.on { color: var(--gold); background: linear-gradient(#4a3322, #3a281c); box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px rgba(246, 214, 122, .25); transform: none; }
+@media (max-width: 760px), (max-height: 520px) {
+  #skillwin .skload { padding: 12px 12px 10px; }
+  #skillwin .skload .allkeys { position: static; margin-top: 10px; }
+  #skillwin .sktabs { margin: 8px 12px; }
+  #skillwin .sktab { flex: 1 1 0; padding: 0 4px; }
+  #skillwin .sktab[aria-selected="true"] { flex: 2.4 1 auto; }
+  #skillwin .sktab .pi { display: inline-block; }
+  #skillwin .sktab[aria-selected="true"] > span:not(.pi) { display: block; } /* (the open branch names itself, as the satchel's open section does) */
+  #skillwin .sktab:not([aria-selected="true"]) small { display: none; }
+  #skillwin .skbody { padding: 0 12px 12px; gap: 10px; }
+  #skillwin .whead { padding: 12px 12px 0; }
+  #skillwin .skdet .bigic { width: 60px; height: 60px; }
+  #skillwin .skdet .bigic .tic { width: 48px; height: 48px; background-size: 48px 48px; }
+}
+
+/* ---- the skill bar's hover card (#sktip): the satchel's hover card (#itemtip.tt4) ---- */
+#sktip { width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 11px 14px 10px; border: 0; border-radius: 12px; color: #f1e6cc;
+  background: rgba(30, 19, 26, .97); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px var(--bronze), 0 10px 28px rgba(0, 0, 0, .55); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#sktip .tt-h { gap: 10px; margin-bottom: 4px; }
+#sktip .tt-h b { font: 700 15.5px/1.2 var(--font-body); letter-spacing: 0; color: var(--gold); text-shadow: none; }
+#sktip .tt-h kbd { padding: 4px 6px 3px; border: 0; border-radius: 5px; font: 400 10px/1 var(--font-num); color: var(--parch-2); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#sktip .tt-t { font: 500 12.5px/1.3 var(--font-body); color: #c9b896; margin-bottom: 7px; }
+#sktip p { margin: 0 0 8px; font: 500 13px/1.4 var(--font-body); color: #f1e6cc; }
+#sktip .tt-n { gap: 4px 12px; padding-top: 8px; font: 400 12px/1.3 var(--font-num); color: #c9b896; border-top: 1px solid rgba(226, 173, 72, .28); }
+#sktip .tt-n .m { color: #8ec8ff; }
+#sktip .tt-s { margin-top: 6px; font: 600 12px/1.3 var(--font-body); }
+#sktip .tt-s.ok { color: #8fe07a; } #sktip .tt-s.cool { color: var(--gold); } #sktip .tt-t.bad, #sktip .tt-s.bad { color: #ff8a7a; }
