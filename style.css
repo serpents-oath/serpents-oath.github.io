@@ -1317,7 +1317,7 @@ html[lang="he"] #title.home .num { font-family: var(--font-body); font-weight: 6
   animation: homeglint 12s steps(36) 1.2s infinite; }
 @keyframes homeglint { 0% { background-position: 120% 0, 0 0; } 30%, 100% { background-position: -20% 0, 0 0; } }
 #title.home .logo-he { font: 600 22px/1 "Rubik", sans-serif; letter-spacing: .3em; color: var(--parch-2); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
-html[lang="en"] #title.home .logo-he { display: none; }
+html[lang="en"] #title.home .logo-he, html[lang="es"] #title.home .logo-he { display: none; }
 /* the rail */
 #title.home .rail { position: absolute; top: 184px; inset-inline-start: 64px; width: 500px; transition: opacity .3s, transform .3s; }
 html[lang="he"] #title.home .rail { top: 200px; }
@@ -1445,6 +1445,182 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 /* the settings window over the home screen (main.js togglePause, mode 'home') */
 #pause.homeset { background: rgba(8, 4, 10, .7); align-items: center; justify-content: center; padding: calc(12px + var(--saT)) 12px calc(12px + var(--saB)); } /* centred on the screen (Roy 26.10) */
 #pause.homeset .pfoot { grid-template-columns: 1fr; }
+/* ---- BETA ONLINE, Phases C and D: the sanctuary (js/online/sanctuary.js) and the character creator (js/online/creator.js),
+   on the home screen's own stage: the harbour, a temple where Val stands, the characters in it (Roy 26.10 18:08) ---- */
+/* no list on the side here: only a band at the top for the title and the heading, and one at the foot for the buttons, under the heroes */
+#title.sanct .shade, #title.sanct [data-light="light"] .shade, html[dir="rtl"] #title.sanct .shade { transform: none; background: linear-gradient(180deg, rgba(6, 9, 26, .5), transparent 20%), linear-gradient(0deg, rgba(6, 9, 26, .55), transparent 18%); }
+#title.sanct .ktemple { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
+html[dir="rtl"] #title.sanct .ktemple { transform: scaleX(-1); }
+#title.sanct .heroes { position: absolute; inset: 0; pointer-events: none; }
+#title.sanct .heroes .hero { position: absolute; image-rendering: pixelated; filter: brightness(.74) saturate(.85); transition: filter .25s; }
+#title.sanct .heroes .hero.sel { filter: none; }
+#title.sanct [data-screen="create"] .heroes, #title.sanct .hstage.leaving .scene { opacity: 0; transition: opacity .35s; }
+#title.sanct .hstage.leaving .heroes .hero.sel { filter: brightness(1.25) drop-shadow(0 0 12px rgba(255, 228, 160, .7)); }
+/* who is signed in, and the world's hour (the shared world clock) */
+#title.sanct .sacct { position: absolute; top: 22px; inset-inline-end: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font: 500 16px/1 var(--font-body); color: var(--rail-ink); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
+#title.sanct .sacct .who, #title.sanct .sacct .wclock { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
+#title.sanct .sacct bdi { font-weight: 700; color: var(--gold); }
+#title.sanct .sacct .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .6); }
+#title.sanct .sacct .wclock .ic { color: var(--gold); }
+#title.sanct .sacct .wclock .num { font: 700 16px/1 var(--font-num); letter-spacing: .04em; }
+#title.sanct .act { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 50px; padding: 0 16px; border-radius: 10px; font: 600 20px/1 var(--font-title); color: #d9dcf0;
+  background: rgba(20, 25, 58, .6); box-shadow: inset 0 0 0 2px var(--rail-line); }
+#title.sanct .act .ic { width: 20px; height: 20px; color: rgba(206, 214, 255, .6); }
+#title.sanct .act.go { flex: 1; color: var(--deep); background: linear-gradient(#f8e19a, #e2b04e); box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 2px rgba(10, 12, 30, .8); font-weight: 700; }
+#title.sanct .act.go .ic { color: var(--deep); }
+#title.sanct .act.ic { width: 50px; padding: 0; }
+#title.sanct .act.del { color: #ffb4a0; }
+#title.sanct .act.del .ic { color: #e8604f; }
+#title.sanct .act.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .8); color: var(--gold); }
+#title.sanct .act.go.focus { box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 3px #05061a, 0 0 0 6px var(--gold); color: var(--deep); }
+#title.sanct .act.del.focus { box-shadow: inset 0 0 0 2px #e8604f, 0 0 0 3px rgba(10, 12, 30, .8); }
+/* the select screen (Roy 26.10 18:50): the temple large, the places in it; the heading, the account and the keys in the corners */
+#title.sanct .head.small { position: absolute; top: 18px; left: auto; right: auto; inset-inline-start: 28px; justify-items: start; gap: 6px; }
+#title.sanct .head.small .logo { font-size: 46px; }
+#title.sanct .head.carved { position: absolute; right: auto; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; width: 760px; pointer-events: none; }
+#title.sanct .head.carved .logo { font-size: 30px; letter-spacing: .14em; text-transform: uppercase; color: #6c5838; background: none; -webkit-text-fill-color: currentColor;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, .5), 0 -1px 0 rgba(40, 26, 12, .45); filter: none; animation: none; }
+#title.sanct .head.carved .logo-he { display: none; }
+#title.sanct .stop { position: absolute; top: 96px; inset-inline-start: 28px; width: 380px; }
+#title.sanct.ly2 .stop { top: 22px; }
+#title.sanct .shead { display: inline-flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 9, 26, .55); }
+#title.sanct .shead b { font: 700 22px/1 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #2c1620; }
+#title.sanct .shead .cnt { font: 600 16px/1 var(--font-num); color: var(--rail-dim); }
+#title.sanct .snote { min-height: 0; margin: 10px 0 0; font: 500 15px/1.3 var(--font-body); color: var(--rail-dim); }
+#title.sanct .snote:not(:empty) { display: inline-block; padding: 8px 12px; border-radius: 8px; background: rgba(6, 9, 26, .62); }
+#title.sanct .sfoot { position: absolute; bottom: 14px; inset-inline-start: 22px; display: flex; gap: 6px; margin: 0; padding: 4px; border-radius: 10px; background: rgba(6, 9, 26, .45); }
+#title.sanct .sload { position: absolute; top: 300px; inset-inline-start: 28px; width: 380px; }
+/* a place in the temple: the whole figure is the button; an empty place shows a "+" */
+#title.sanct .splaces { position: absolute; inset: 0; pointer-events: none; }
+#title.sanct .splace { position: absolute; pointer-events: auto; border-radius: 14px; background: none; }
+#title.sanct .splace:hover:not(.sel) { background: radial-gradient(closest-side, rgba(255, 228, 160, .1), transparent); }
+#title.sanct .splace.focus { box-shadow: 0 0 0 2px rgba(246, 214, 122, .85), 0 0 24px rgba(246, 214, 122, .25); }
+#title.sanct .splace.empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: rgba(246, 214, 122, .75);
+  background: linear-gradient(rgba(246, 214, 122, .04), rgba(246, 214, 122, .1)); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .28); }
+#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(6, 9, 26, .55); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .55); }
+#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 36px; height: 36px; background: none; }
+#title.sanct .splace.empty .spl { white-space: nowrap; padding: 4px 8px; border-radius: 6px; font: 600 15px/1 var(--font-body); color: var(--parch-2); background: rgba(6, 9, 26, .55); }
+#title.sanct .splace.empty.sel, #title.sanct .splace.empty:hover { color: var(--gold); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .8); }
+#title.sanct .splace.empty.sel .splus { color: var(--deep); background: var(--gold); }
+#title.sanct .splace.empty.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .7), 0 0 26px rgba(246, 214, 122, .3); }
+/* the name and level of each character */
+#title.sanct .stags { position: absolute; inset: 0; pointer-events: none; }
+#title.sanct .stag { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; transform: translate(-50%, -100%); }
+#title.sanct .stag b { font: 700 20px/1.1 var(--font-title); color: var(--parch-hi); }
+#title.sanct .stag .m { font: 500 14px/1 var(--font-body); color: var(--rail-dim); }
+#title.sanct .stag.sel b { color: var(--gold); }
+#title.sanct .stag.plaque { padding: 7px 12px 8px; border-radius: 9px; background: rgba(6, 9, 26, .7); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .14); }
+#title.sanct .stag.plaque.sel { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .8), 0 0 18px rgba(246, 214, 122, .25); }
+#title.sanct .stag.plate { transform: translate(-50%, 0); padding: 6px 14px 7px; border-radius: 3px; background: linear-gradient(#e9e0cb, #cfc3a6); box-shadow: inset 0 0 0 2px #a8946c, 0 3px 0 rgba(20, 12, 6, .5); }
+#title.sanct .stag.plate b { color: #3a2a1a; text-shadow: 0 1px 0 rgba(255, 250, 235, .6); }
+#title.sanct .stag.plate .m { color: #6a5638; }
+#title.sanct .stag.plate.sel { background: linear-gradient(#f8e7b6, #e2c37a); box-shadow: inset 0 0 0 2px #b8862c, 0 0 18px rgba(246, 214, 122, .45), 0 3px 0 rgba(20, 12, 6, .5); }
+#title.sanct .stag.banner { transform: translate(-50%, 0); box-sizing: border-box; padding: 12px 6px 30px; white-space: normal; text-align: center;
+  background: linear-gradient(#7a1e24, #5a141a); box-shadow: inset 0 0 0 2px #d8a040, inset 0 6px 0 #2c0c10; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 18px), 0 100%); }
+#title.sanct .stag.banner b { font-size: 18px; color: #f8e7c4; overflow-wrap: anywhere; }
+#title.sanct .stag.banner .m { color: #e8c890; font-size: 13px; }
+#title.sanct .stag.banner.sel { background: linear-gradient(#a8282e, #7a1a20); }
+#title.sanct .stag.banner.sel b { color: var(--gold); }
+/* the chosen character's buttons */
+#title.sanct .hacts { position: absolute; display: flex; gap: 8px; align-items: center; }
+#title.sanct .hacts.feet { flex-direction: column; transform: translateX(-50%); gap: 12px; }
+#title.sanct .hacts .hr1 { display: flex; gap: 6px; }
+#title.sanct .hacts.plinth { transform: translateX(-50%); gap: 6px; padding: 6px; border-radius: 12px; background: rgba(6, 9, 26, .72); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .35); }
+#title.sanct .hacts.plinth .act.go, #title.sanct .hacts.plinth .act.mv { height: 44px; }
+#title.sanct .hacts.plinth .act.del { margin-inline-start: 16px; }
+#title.sanct.ly2 .sacct { flex-direction: row; }
+#title.sanct.ly2 .sfoot { top: 66px; bottom: auto; inset-inline-start: auto; inset-inline-end: 22px; }
+#title.sanct.ly2 .skeys { top: 22px; bottom: auto; inset-inline-start: 400px; }
+#title.sanct .hacts.hbar { transform: translateX(-50%); padding: 8px; border-radius: 14px; background: rgba(6, 9, 26, .7); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .14); }
+#title.sanct .hacts.hbar .hsep { width: 2px; height: 34px; margin: 0 14px; background: rgba(206, 214, 255, .16); }
+#title.sanct .hacts .act.go { flex: none; min-width: 210px; }
+#title.sanct .hacts .act.mv { width: 44px; height: 50px; }
+#title.sanct .hacts .act.del { white-space: nowrap; height: 34px; padding: 0 10px; gap: 6px; font: 600 14px/1 var(--font-body); color: #f0a898; background: rgba(40, 10, 14, .55); box-shadow: inset 0 0 0 1px rgba(232, 96, 79, .55); }
+#title.sanct .hacts .act.del .ic { width: 14px; height: 14px; }
+
+#title.sanct .snote.ok { color: var(--teal); }
+#title.sanct .snote.err { color: #f0907a; }
+#title.sanct .sfoot { display: flex; gap: 6px; margin-top: 8px; }
+#title.sanct .sb { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 8px; font: 600 16px/1 var(--font-body); color: rgba(217, 220, 240, .85); }
+#title.sanct .sb .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .5); }
+#title.sanct .sb.focus, #title.sanct .sb:hover { color: var(--gold); background: rgba(206, 214, 255, .08); box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .sb.big { height: 50px; margin-top: 12px; font-size: 18px; box-shadow: inset 0 0 0 2px var(--rail-line); }
+#title.sanct .sload .wait { margin: 30px 0 10px; }
+#title.sanct .skeys { position: absolute; bottom: 70px; inset-inline-start: 22px; display: flex; gap: 20px; padding: 8px 12px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
+#title.sanct .skeys .hint { font-size: 13px; }
+/* the delete window */
+#title.sanct .sdel .hwho { grid-template-columns: 72px 1fr; }
+#title.sanct .sdel .dpic { width: 72px; height: 128px; image-rendering: pixelated; }
+#title.sanct .sdel .fld { margin: 18px 0 0; }
+#title.sanct .sdel .fld .nm { color: var(--gold); font-weight: 700; }
+#title.sanct .sdel .in { width: 100%; box-sizing: border-box; }
+#title.sanct .sdel .omsg { min-height: 20px; margin: 8px 0 0; font-size: 15px; }
+#title.sanct .sdel .btns { margin-top: 14px; }
+#title.sanct .mb.kill { color: #ffd9cf; background: linear-gradient(#a32828, #7a1818); box-shadow: inset 0 0 0 2px #e8604f; }
+#title.sanct .mb.kill:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.5); }
+#title.sanct .mb.kill.focus { box-shadow: inset 0 0 0 2px #e8604f, 0 0 0 3px #05061a, 0 0 0 6px #e8604f; }
+/* the creator: a drawer on the reading side, the new hero large at the foot of the temple's steps */
+#title.sanct [data-screen="create"] .head, #title.sanct [data-screen="create"] .sacct { display: none; }
+#title.sanct .creator .cpanel { position: absolute; top: 0; bottom: 0; inset-inline-start: 0; width: 600px; padding: 24px 48px 0; box-sizing: border-box; animation: homedrawer .28s ease-out;
+  background: linear-gradient(90deg, rgba(8, 11, 30, .96) 0 86%, rgba(8, 11, 30, .8)); box-shadow: 2px 0 0 #2a2f5c, 6px 0 0 rgba(173, 116, 48, .7), 8px 0 30px rgba(0, 0, 0, .6); }
+html[dir="rtl"] #title.sanct .creator .cpanel { background: linear-gradient(270deg, rgba(8, 11, 30, .96) 0 86%, rgba(8, 11, 30, .8)); box-shadow: -2px 0 0 #2a2f5c, -6px 0 0 rgba(173, 116, 48, .7), -8px 0 30px rgba(0, 0, 0, .6); animation-name: homedrawer-r; }
+#title.sanct .cbk { display: inline-flex; align-items: center; gap: 10px; padding: 4px 6px; margin-inline-start: -6px; border-radius: 6px; font: 600 16px/1 var(--font-body); color: var(--rail-dim); }
+html[dir="ltr"] #title.sanct .cbk .ic { transform: scaleX(-1); }
+#title.sanct .cbk.focus { color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .creator h2 { margin: 14px 0 6px; font: 700 36px/1 var(--font-title); color: var(--gold); text-shadow: 0 3px 0 #2c1620; }
+#title.sanct .creator .csub { margin: 0 0 14px; font: 500 16px/1.35 var(--font-body); color: var(--rail-dim); }
+#title.sanct .crows { display: grid; gap: 6px; }
+#title.sanct .crow { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 4px 10px; min-height: 46px; padding: 4px 8px; border-radius: 10px; outline: none; }
+#title.sanct .crow .clab { font: 600 16px/1.1 var(--font-body); color: var(--rail-dim); }
+#title.sanct .crow .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#title.sanct .crow .wdesc { grid-column: 2; font: 500 14px/1 var(--font-body); color: rgba(206, 214, 255, .55); }
+#title.sanct .crow.focus { background: rgba(206, 214, 255, .07); box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .crow.focus .clab { color: var(--gold); }
+#title.sanct .chip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 8px; font: 600 16px/1 var(--font-body); color: #cfd3ea; background: rgba(30, 36, 76, .62); box-shadow: inset 0 0 0 2px rgba(120, 132, 200, .22); }
+#title.sanct .chip:hover { background: rgba(48, 56, 110, .7); }
+#title.sanct .chip.on { color: var(--deep); background: linear-gradient(#f8e19a, #e2b04e); box-shadow: inset 0 -2px 0 #b07c2c; }
+#title.sanct .chip .sw { width: 16px; height: 16px; border-radius: 3px; box-shadow: 0 0 0 2px rgba(6, 9, 26, .8); }
+#title.sanct .chip.swo { width: 36px; padding: 0; justify-content: center; }
+#title.sanct .chip.swo .sw { width: 22px; height: 22px; border-radius: 50%; }
+#title.sanct .chip.swo.on { box-shadow: inset 0 -2px 0 #b07c2c, 0 0 0 2px var(--gold); }
+#title.sanct .crow .cnow { align-self: center; margin-inline-start: 6px; font: 600 15px/1 var(--font-body); color: var(--parch-2); }
+#title.sanct .cname { margin-top: 8px; }
+#title.sanct .cname .fld { margin-bottom: 6px; }
+#title.sanct .nline { display: flex; gap: 10px; }
+#title.sanct .nline .in { flex: 1; min-width: 0; height: 50px; }
+#title.sanct .cbtn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 50px; padding: 0 18px; border-radius: 10px; font: 600 18px/1 var(--font-title); color: var(--parch-hi); box-shadow: inset 0 0 0 2px var(--rail-line); }
+#title.sanct .cbtn.chk { color: var(--teal); box-shadow: inset 0 0 0 2px rgba(52, 209, 191, .5); white-space: nowrap; }
+#title.sanct .cbtn.focus, #title.sanct .cbtn:hover:not(:disabled) { color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .cbtn:disabled { opacity: .45; cursor: not-allowed; }
+#title.sanct .cbtn.go { width: 100%; height: 56px; margin-top: 8px; font-weight: 700; font-size: 22px; color: var(--deep); background: linear-gradient(#f8e19a, #e2b04e); box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 2px rgba(10, 12, 30, .8); }
+#title.sanct .cbtn.go:disabled { color: rgba(206, 214, 255, .5); background: rgba(30, 36, 76, .5); box-shadow: inset 0 0 0 2px rgba(120, 132, 200, .22); filter: none; opacity: 1; }
+#title.sanct .cbtn.go.focus:not(:disabled) { color: var(--deep); box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 3px #05061a, 0 0 0 6px var(--gold); }
+#title.sanct .cbtn.go.focus:disabled { box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .nstat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 22px; margin: 0; font: 500 15px/1.3 var(--font-body); color: var(--rail-dim); }
+#title.sanct .nstat .ic { width: 16px; height: 16px; }
+#title.sanct .nstat b { font-weight: 700; }
+#title.sanct .nstat.ok { color: var(--teal); }
+#title.sanct .nstat.err { color: #f0907a; }
+#title.sanct .nstat .nhint { color: rgba(206, 214, 255, .5); }
+#title.sanct .cphase { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 600 16px/1 var(--font-body); color: var(--teal); }
+#title.sanct .cphase .ic { width: 16px; height: 16px; }
+#title.sanct .cstage { position: absolute; width: 240px; height: 400px; cursor: grab; touch-action: none; }
+#title.sanct .cstage:active { cursor: grabbing; }
+#title.sanct .cstage canvas { width: 240px; height: 400px; display: block; image-rendering: pixelated; }
+#title.sanct .cturn { position: absolute; width: 220px; display: flex; align-items: center; justify-content: center; gap: 12px; }
+#title.sanct .cturn .tb { width: 44px; height: 44px; padding: 0; background: rgba(6, 9, 26, .6); }
+#title.sanct .cturn .tb .ic { width: 20px; height: 20px; }
+#title.sanct .cturn .tlab { font: 600 15px/1 var(--font-body); color: var(--rail-ink); text-shadow: 0 2px 0 rgba(6, 9, 26, .9); }
+#title.sanct .ckeys { position: absolute; bottom: 16px; inset-inline-start: 48px; display: flex; gap: 18px; }
+#title.sanct .ckeys .hint { font-size: 13px; }
+#title.sanct .cconf .top { background: linear-gradient(#2d6a63, #1d4d48); }
+#title.sanct .cconf .csum { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; margin: 0; padding: 12px 16px; list-style: none; border-radius: 10px; background: rgba(30, 36, 76, .6); }
+#title.sanct .cconf .csum li { display: flex; justify-content: space-between; gap: 10px; font: 500 16px/1.3 var(--font-body); color: var(--rail-dim); }
+#title.sanct .cconf .csum b { color: var(--parch-hi); }
+#title.sanct .cconf p { color: #d9dcf0; }
+#title.sanct .mb.ok { color: var(--deep); background: linear-gradient(#f8e19a, #e2b04e); box-shadow: inset 0 -3px 0 #b07c2c; }
+#title.sanct .mb.ok.focus { box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 3px #05061a, 0 0 0 6px var(--gold); }
+@media (prefers-reduced-motion: reduce) { #title.sanct .creator .cpanel { animation: none; } #title.sanct .heroes .hero { transition: none; } }
 
 /* ---- quest list on the side: every open quest, tap to follow it, small button to head back to its giver ---- */
 #tracker { pointer-events: auto; }

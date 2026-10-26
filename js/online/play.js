@@ -1,0 +1,130 @@
+// BETA ONLINE: entering the world with an online character, and leaving it (Phase C's "Enter world"; the online game
+// itself grows in the next phases).
+// What is in place now:
+//   * the character is read from the server (its row and its skills, character_skills) and becomes the save the game
+//     starts from: its level, EXP, HP, MP and drachmas are the server's; its world (where it stands, what it carries and
+//     wears, its quests, its map) is the last world it saved; a new character starts in a hamlet near Elaia with no skills
+//     but the basic attack (START, appearance.js)
+//     (Roy 26.10 16:08: online characters do not play the main story; the story's state is set past the prologue and the
+//     story itself never runs);
+//   * its rig is its own (heroes.js: the body, hair and skin chosen, the gear put on by the game's own code);
+//   * the hour is the shared world clock's (worldclock.js), kept in step while it plays;
+//   * every save of the game goes to the server (save_character_world, with the rev it read: a second window playing the
+//     same character is told, and stops saving, rather than overwriting);
+//   * leaving (Back to title) saves at once and paints the character's full-body picture again with what it wears now
+//     (Roy 26.10 18:08: the Hall of Fame shows it as it is today); closing the window saves as it goes (keepalive).
+// Not yet (later phases): the server's checks of EXP, drachmas and levels (Phase E), skill ranks and points (Phase F),
+// other players, chat.
+import { WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, START, safeAppearance } from './appearance.js';
+import { registerStarterAxe } from './axe.js';
+import { heroOf, makeHero } from './heroes.js';
+import { uploadPortrait } from './portrait.js';
+import { errorText } from './messages.js';
+
+export const ONLINE_STORY = { ch: 'ch1', done: ['p_night', 'p_shop'] }; // past the prologue: the story's own scenes never start
+
+// the character's row and skills from the server
+export async function fetchCharacter(client, id) {
+  const q = encodeURIComponent(id);
+  const [rows, skills] = await Promise.all([
+    client.select(`characters?select=id,name,level,exp,hp,mp,drachma,appearance,world,rev&id=eq.${q}`),
+    client.select(`character_skills?select=skill_id,rank&character_id=eq.${q}&order=acquired_at.asc`),
+  ]);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+  return { row, skills: Array.isArray(skills) ? skills : [] };
+}
+
+// the save the game starts from (main.js startGame): the last world, under the server's numbers
+export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
+  registerStarterAxe();
+  const a = safeAppearance(row.appearance), w = row.world && typeof row.world === 'object' ? row.world : {}, wh0 = w.hero || {};
+  const ids = skills.map((s) => s.skill_id).filter(Boolean);
+  const weapon = wh0.weapon || WEAPON_ITEM[a.weapon];
+  const outfit = OUTFIT_ITEM[OUTFIT_DRESS[a.outfit]];
+  const hero = {
+    ...wh0,
+    level: row.level, exp: row.exp, hp: row.hp, mp: row.mp, skills: ids, ultsEarned: true,
+    weapon, weapons: wh0.weapons?.length ? wh0.weapons : [weapon],
+    gear: wh0.gear || { body: outfit, head: null, feet: null, back: null, shield: null },
+    gearOwned: wh0.gearOwned || [outfit],
+    slots: wh0.slots || [ids[0] || null, ids[1] || null, ids[2] || null, null, null, null], // (place 3 is the ultimate's)
+    items: { ...(wh0.items || {}), drachma: Number(row.drachma) || 0 },
+  };
+  const sv = { ...w, v: 2, wh: wh ?? w.wh, hero, story: ONLINE_STORY, online: true, keys, howSeen: howSeen ?? w.howSeen };
+  if (hour != null) sv.hour = hour;
+  delete sv.lang; delete sv.pt; delete sv.sum;
+  return sv;
+}
+
+// where a new online character first stands (Roy 26.10 18:21: a small neutral village near Elaia, not Elaia itself): the
+// spawn is START (appearance.js), resolved here once the world is laid out (main.js startGame, before the land streams in).
+// The hamlet nearest Elaia (poi.js planHamlets; the world is the same for everyone, so it is always the same hamlet): she
+// stands on the road beside it, facing its houses. With no hamlet that near: the road point START.fallback metres out of
+// Elaia. It is also where a fall wakes a new character until a later phase gives the village its own place.
+export function onlineSpawn(g, T) {
+  const town = T.PLACES[START.near];
+  let H = null, hd = Infinity;
+  if (START.at === 'hamlet') for (const h of g.poiHamlets || []) { const d = Math.hypot(h.cx - town.x, h.cz - town.z); if (d < hd && d <= START.within) { hd = d; H = h; } }
+  const target = H ? { x: H.cx, z: H.cz } : null;
+  let best = null, bd = Infinity;
+  for (const r of T.roads || []) for (const [x, z] of r.pts) {
+    const d = target ? Math.hypot(x - target.x, z - target.z) : Math.abs(Math.hypot(x - town.x, z - town.z) - START.fallback);
+    if (d < bd) { bd = d; best = { x, z }; }
+  }
+  const at = best || target || { x: town.x + START.fallback, z: town.z };
+  const look = target || town; // facing the hamlet (or Elaia)
+  return { x: at.x, z: at.z, facing: Math.atan2(look.x - at.x, look.z - at.z), hamlet: H?.id || null, fromTown: Math.round(Math.hypot(at.x - town.x, at.z - town.z)) };
+}
+
+// the rig the player's Player is built with (entities.js: g.heroRig)
+export const heroRigOf = (row) => () => makeHero(row.appearance, { weapon: false });
+
+// saving to the server: g.onlineSave(record) from main.js autosave; leave() at Back to title; keepalive as the page goes.
+// t: { toast(text), lang() }. Returns the hooks.
+export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
+  let rev = row.rev | 0, last = null, pending = null, stale = false, lastAt = 0, timer = null;
+  const MIN_GAP = 15000; // at most one save every 15 s (the game saves often: every discovery, every quest step)
+  async function send(rec) {
+    if (stale) return;
+    try { rev = await client.rpc('save_character_world', { p_id: row.id, p_world: rec, p_rev: rev }); lastAt = Date.now(); }
+    catch (e) {
+      if (e?.code === 'STALE_REV') { stale = true; toast?.(errorText(e, lang?.())); }
+      else console.warn('online save', e?.code || e);
+    }
+  }
+  function save(rec, { now = false } = {}) {
+    last = rec;
+    if (stale) return Promise.resolve();
+    const wait = now ? 0 : Math.max(0, MIN_GAP - (Date.now() - lastAt));
+    clearTimeout(timer);
+    return new Promise((res) => {
+      timer = setTimeout(() => { pending = (pending || Promise.resolve()).then(() => send(last)).finally(res); }, wait);
+    });
+  }
+  // the shared world clock, kept in step: the sky follows it (unless a scene holds the hour, or she is in a realm of its own),
+  // first as soon as she stands in the world (the land can take a while to load after the hour was read), then every 20 s
+  let synced = 0;
+  const tick = setInterval(() => {
+    const sky = g.world?.sky; if (!clock || !sky || sky.frozen || g.world.realm || g.state !== 'play') return;
+    if (synced && Date.now() - synced < 20000) return;
+    sky.hour = clock.hour(); synced = Date.now();
+  }, 1000);
+  // as the window closes: one last save, sent so it outlives the page (no picture: that waits for the next proper leave)
+  const onHide = () => { if (!last || stale || !g.hero) return; try { client.rpc('save_character_world', { p_id: row.id, p_world: g.onlineRecord?.() || last, p_rev: rev }, { keepalive: true }).catch(() => {}); } catch { /* */ } };
+  addEventListener('pagehide', onHide);
+  return {
+    save,
+    get stale() { return stale; },
+    // Back to title: save now, then paint and store the character's full-body picture with what it wears and holds now
+    async leave(rec) {
+      if (rec) last = rec;
+      clearTimeout(timer);
+      if (last && !stale) await send(last);
+      removeEventListener('pagehide', onHide); clearInterval(tick);
+      try { await uploadPortrait(client, row.id, { appearance: row.appearance, gear: g.hero?.gear, weapon: g.hero?.weapon }); }
+      catch (e) { console.warn('portrait', e?.code || e); }
+    },
+  };
+}
+export { heroOf };

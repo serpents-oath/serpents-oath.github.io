@@ -1,4 +1,5 @@
 import { actionKeys, regSkillActions } from './keys.js';
+import { isOnline } from './mode.js';
 export let LANG = 'en';
 export function setLang(l) {
   LANG = l;
@@ -9,12 +10,13 @@ export function setLang(l) {
 // the launcher's choice (window.soShell.lang from launcher/app/game-preload.js), the player-wide stored language
 // 'serpents-oath-lang' (written by the launcher; the launcher's page and the game share file:// localStorage in Electron's
 // userData), the launcher's older key 'so-launcher-lang', the legacy 'lang' field of 'serpents-oath-save', the site's
-// 'so-lang' (same origin on the web), the browser's languages, else English. Only 'he' and 'en' are accepted.
-const okLang = (v) => (v === 'he' || v === 'en' ? v : null);
+// 'so-lang' (same origin on the web), the browser's languages, else English. Only 'he' and 'en' are accepted, and 'es' in
+// online mode (BETA ONLINE: its screens speak Spanish too, js/online/strings.js; the campaign's words fall back to English).
+const okLang = (v) => (v === 'he' || v === 'en' || (v === 'es' && isOnline()) ? v : null);
 const stored = (k, f = (x) => x) => { try { return okLang(f(localStorage.getItem(k))); } catch { return null; } };
 export function resolveLang(param) {
   const nav = typeof navigator === 'undefined' ? [] : [...(navigator.languages || []), navigator.language].filter(Boolean).map((x) => String(x).toLowerCase());
-  const fromNav = nav.map((x) => (x.startsWith('he') || x.startsWith('iw') ? 'he' : x.startsWith('en') ? 'en' : null)).find(Boolean);
+  const fromNav = nav.map((x) => (x.startsWith('he') || x.startsWith('iw') ? 'he' : x.startsWith('en') ? 'en' : x.startsWith('es') && isOnline() ? 'es' : null)).find(Boolean);
   return okLang(param) || okLang(globalThis.soShell?.lang) || stored('serpents-oath-lang') || stored('so-launcher-lang')
     || stored('serpents-oath-save', (x) => JSON.parse(x || 'null')?.lang) || stored('so-lang') || fromNav || 'en';
 }

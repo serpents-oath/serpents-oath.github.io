@@ -1,0 +1,266 @@
+// BETA ONLINE, Phase D: character creation (spec 6), on the sanctuary's stage. The harbour and the temple stay; the new
+// hero stands large at the foot of the temple's steps (where Val stands on the home screen), turning to show every side
+// (drag it, or the turn buttons and keys). On the reading side: the choices (spec 6.3: body, three hairstyles, a hair colour (Roy 26.10 18:50:
+// six, white among them), three skin tones, two outfits, a
+// sword, spear or axe; switching the body keeps the same place in the hair and outfit lists), then the name: Check Name
+// asks the server (AVAILABLE / NAME TAKEN / INVALID NAME with the rule broken; editing the name clears the answer), and
+// Create stays shut until the name in the field is available. Create asks once more (the name is for good), then the server
+// makes the character (create_character: everything checked again there), the game paints its portrait for the website
+// (portrait.js, set_character_portrait) and the sanctuary opens with the new hero chosen.
+// Keys: up / down move between the rows, left / right change a row's choice (mirrored in Hebrew), Enter checks the name or
+// presses a button, Esc leaves a field, closes the window or goes back. The mouse: every choice, button and the hero.
+import { LANG } from '../i18n.js';
+import { icon, hint } from '../home.js';
+import { TX, SY } from './temple.js';
+import { makeHero, settle, dropHero } from './heroes.js';
+import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES } from './appearance.js';
+import { characterNameProblem, CHAR_NAME } from './names.js';
+import { ot, ruleText } from './strings.js';
+import { errorText } from './messages.js';
+import { uploadPortrait } from './portrait.js';
+import { heroStage } from './sanctuary.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
+const PREV = [120, 200]; // the new hero, large: 2.6 m from the feet up in 200 pixels (shown at 2x)
+
+// ctx: client, sfx, temple, rtl(), cssX(scene x), still, back(), made(row, note)
+export function openCreator(scene, ctx) {
+  const st = { a: { ...VAL_LOOK }, name: '', status: '', rule: '', err: '', checkedFor: null, busy: false, modal: false, yaw: .35, yawTo: .35, focusRow: 0, phase: '' };
+  const rtl = ctx.rtl;
+  const HS = heroStage({ size: PREV, frame: 2.6 });
+  HS.light(ctx.temple.palette);
+  const FEET = SY + 14; // the hero stands at the foot of the temple's steps, where Val stands on the home screen
+  let rig = null, rigKey = '';
+  const box = document.createElement('div'); box.className = 'creator';
+  scene.appendChild(box);
+  const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
+
+  function buildRig() {
+    const key = JSON.stringify(st.a); if (key === rigKey && rig) return rig;
+    if (rig) dropHero(rig);
+    rig = makeHero(st.a); settle(rig, 30); rigKey = key; return rig;
+  }
+  function drawPreview() { const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
+
+  // ---- the page
+  const valName = (row, v) => ot(v);
+  function rowHTML([key, list], ri) {
+    const chips = list.map((v) => {
+      const on = st.a[key] === v, hex = key === 'skin' ? SKIN_HEX[v] : key === 'hair_color' ? HAIR_TONES[v]?.base : null, sw = hex ? `<i class="sw" style="background:${hex}"></i>` : '';
+      // a hair colour is a swatch only (six of them fit on one line), its name said for it and written after the row
+      const swOnly = key === 'hair_color';
+      return `<button type="button" class="chip${swOnly ? ' swo' : ''}${on ? ' on' : ''}" role="radio" aria-checked="${on}" tabindex="-1" data-row="${key}" data-v="${v}"${swOnly ? ` aria-label="${valName(key, v)}" title="${valName(key, v)}"` : ''}>${sw}${swOnly ? '' : `<span>${valName(key, v)}</span>`}</button>`;
+    }).join('') + (key === 'hair_color' ? `<span class="cnow">${valName(key, st.a[key])}</span>` : '');
+    const sub = key === 'weapon' ? `<span class="wdesc">${ot('w_' + st.a.weapon)}</span>` : '';
+    return `<div class="crow" role="radiogroup" tabindex="0" data-row="${key}" data-ri="${ri}" aria-label="${ot('row_' + key)}: ${valName(key, st.a[key])}">
+      <span class="clab">${ot('row_' + key)}</span><span class="chips">${chips}</span>${sub}</div>`;
+  }
+  function statusHTML() {
+    const s = st.status;
+    if (!s) return `<p class="nstat" role="status" aria-live="polite"><span class="nhint">${ot('nameHint')}</span></p>`;
+    const cls = s === 'AVAILABLE' ? 'ok' : s === 'CHECKING' ? '' : 'err';
+    const ic = s === 'AVAILABLE' ? icon('check') : s === 'CHECKING' ? icon('hourglass') : icon('warn');
+    const sub = s === 'INVALID' ? ruleText(st.rule) : s === 'TAKEN' ? ot('st_TAKEN_sub') : s === 'ERROR' ? st.err : s === 'NEED' ? '' : '';
+    return `<p class="nstat ${cls}" role="status" aria-live="polite">${ic}<b>${ot('st_' + s)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</p>`;
+  }
+  const canCreate = () => st.status === 'AVAILABLE' && st.checkedFor === st.name.trim() && !st.busy;
+  function render() {
+    const P = ctx.temple.palette, ae = document.activeElement, keepRow = ae?.dataset?.row, keepA = ae?.dataset?.a, inName = ae?.name === 'cname', sel = inName ? [ae.selectionStart, ae.selectionEnd] : null;
+    const rows = ROWS(st.a).map(rowHTML).join('');
+    box.innerHTML = `<div class="cpanel">
+        <button type="button" class="cbk" data-a="back">${icon('back')}<kbd>Esc</kbd>${ot('back')}</button>
+        <h2>${ot('crTitle')}</h2><p class="csub">${ot('crSub')}</p>
+        <div class="crows">${rows}</div>
+        <div class="cname"><label class="fld"><span>${ot('name')}</span>
+          <span class="nline"><input class="in" name="cname" type="text" autocomplete="off" spellcheck="false" maxlength="${CHAR_NAME.max + 8}" dir="auto" value="${esc(st.name)}" ${st.busy ? 'disabled' : ''}>
+          <button type="button" class="cbtn chk" data-a="check" ${st.busy ? 'disabled' : ''}>${ot('check')}</button></span></label>
+          ${statusHTML()}</div>
+        <button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
+        ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
+      </div>
+      <div class="cstage" style="left:${ctx.cssX(TX) - PREV[0]}px;top:${FEET * 2 - HS.foot * 2}px"></div>
+      <div class="cturn" style="left:${ctx.cssX(TX) - 110}px;top:${FEET * 2 + 14}px">
+        <button type="button" class="cbtn tb" data-a="turnL" aria-label="${ot('turnL')}" title="${ot('turnL')}">${icon('turnL')}</button>
+        <span class="tlab">${ot('turn')}</span>
+        <button type="button" class="cbtn tb" data-a="turnR" aria-label="${ot('turnR')}" title="${ot('turnR')}">${icon('turnR')}</button></div>
+      <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint(rtl() ? '→ ←' : '← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div>
+      ${st.modal ? confirmHTML() : ''}`;
+    box.querySelector('.cstage').appendChild(prev);
+    prev.setAttribute('aria-hidden', 'true');
+    void P;
+    // the focus goes back where it was (a row, a button, the name field with its caret)
+    if (st.modal) return;
+    if (inName) { const i = box.querySelector('input[name=cname]'); if (i && !i.disabled) { i.focus({ preventScroll: true }); try { i.setSelectionRange(...sel); } catch { /* */ } } }
+    else if (keepRow && ae?.classList.contains('crow')) focusAt(box.querySelector(`.crow[data-row="${keepRow}"]`));
+    else if (keepRow && ae?.classList.contains('chip')) focusAt(box.querySelector(`.crow[data-row="${keepRow}"]`));
+    else if (keepA) focusAt(box.querySelector(`[data-a="${keepA}"]:not(:disabled)`) || box.querySelector('input[name=cname]'));
+  }
+  function confirmHTML() {
+    const rows = ROWS(st.a).map(([k]) => `<li><span>${ot('row_' + k)}</span><b>${valName(k, st.a[k])}</b></li>`).join('');
+    return `<div class="dim"></div><div class="modal cconf" role="dialog" aria-modal="true" aria-labelledby="cconf-t" aria-describedby="cconf-d">
+      <div class="top">${icon('plus')}${ot('crTitle')}</div><div class="bd">
+      <h3 id="cconf-t">${ot('confTitle', { name: `<bdi>${esc(st.name.trim())}</bdi>` })}</h3>
+      <ul class="csum">${rows}</ul>
+      <p id="cconf-d">${ot('confBody')}</p>
+      <div class="btns"><button type="button" class="mb keep" data-a="cancel">${ot('confBack')}</button><button type="button" class="mb ok" data-a="confirm">${icon('check')}<span>${ot('confGo')}</span></button></div></div></div>`;
+  }
+  const focusAt = (e) => e?.focus({ preventScroll: true });
+  box.addEventListener('focusin', (e) => { for (const b of box.querySelectorAll('.focus')) b.classList.remove('focus'); const b = e.target.closest('.crow, .cbtn, .cbk, .mb, .in'); if (b) b.classList.add('focus'); });
+
+  // ---- choices
+  function setLook(next, sound = true) {
+    if (!validAppearance(next)) return;
+    const was = st.a; st.a = cleanAppearance(next);
+    if (JSON.stringify(was) === JSON.stringify(st.a)) return;
+    if (sound) ctx.sfx?.('equip', .45);
+    render(); drawPreview();
+  }
+  function stepRow(key, d) { setLook(step(st.a, key, d)); }
+  function pick(key, v) { setLook(key === 'body' ? withBody(st.a, v) : { ...st.a, [key]: v }); }
+
+  // ---- the name
+  function nameEdited(v) {
+    st.name = v; const had = st.status;
+    if (st.status && st.status !== 'CHECKING') { st.status = ''; st.rule = ''; st.err = ''; st.checkedFor = null; }
+    if (had !== st.status) { const s = box.querySelector('.nstat'); if (s) s.outerHTML = statusHTML(); syncCreate(); }
+  }
+  function syncCreate() { const b = box.querySelector('[data-a=create]'); if (b) { const ok = canCreate(); b.disabled = !ok; if (ok) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true'); } }
+  let checkN = 0;
+  async function check() {
+    if (st.busy) return;
+    const name = st.name.trim(), n = ++checkN;
+    const bad = characterNameProblem(name);
+    if (bad) { st.status = 'INVALID'; st.rule = bad; st.checkedFor = name; ctx.sfx?.('ui', .4); render(); return; }
+    st.status = 'CHECKING'; st.checkedFor = null; render(); ctx.sfx?.('ui', .5);
+    try {
+      const r = String(await ctx.client.rpc('check_character_name', { p_name: name }));
+      if (n !== checkN || !box.isConnected) return;
+      if (st.name.trim() !== name) { st.status = ''; render(); return; } // (edited while it was asked)
+      if (r === 'AVAILABLE') { st.status = 'AVAILABLE'; st.checkedFor = name; ctx.sfx?.('discover', .5); }
+      else if (r === 'TAKEN') { st.status = 'TAKEN'; st.checkedFor = name; ctx.sfx?.('ui', .4); }
+      else if (r.startsWith('INVALID:')) { st.status = 'INVALID'; st.rule = r.slice(8); st.checkedFor = name; ctx.sfx?.('ui', .4); }
+      else { st.status = 'ERROR'; st.err = errorText('UNEXPECTED', lang()); }
+    } catch (e) { if (n !== checkN || !box.isConnected) return; st.status = 'ERROR'; st.err = errorText(e, lang()); }
+    render();
+  }
+
+  // ---- create
+  function askCreate() {
+    if (!canCreate()) { if (!st.status) { st.status = 'NEED'; render(); } ctx.sfx?.('ui', .4); return; }
+    ctx.sfx?.('ui'); st.modal = true; render(); focusAt(box.querySelector('.modal .mb.ok'));
+  }
+  function closeConfirm() { st.modal = false; ctx.sfx?.('ui', .6); render(); focusAt(box.querySelector('[data-a=create]')); }
+  async function create() {
+    if (st.busy) return;
+    const name = st.name.trim(), a = cleanAppearance(st.a);
+    st.modal = false; st.busy = true; st.phase = ot('creating'); render();
+    let row;
+    try {
+      row = await ctx.client.rpc('create_character', { p_name: name, p_appearance: a });
+      if (Array.isArray(row)) row = row[0];
+    } catch (e) {
+      if (!box.isConnected) return;
+      st.busy = false; st.phase = '';
+      const c = e?.code || '';
+      if (c === 'NAME_TAKEN') { st.status = 'TAKEN'; st.checkedFor = name; }
+      else if (c.startsWith('NAME_INVALID:')) { st.status = 'INVALID'; st.rule = c.slice(13); st.checkedFor = name; }
+      else { st.status = 'ERROR'; st.err = errorText(e, lang()); }
+      ctx.sfx?.('ui', .4); render(); focusAt(box.querySelector('input[name=cname]')); return;
+    }
+    ctx.sfx?.('magic', .7);
+    st.phase = ot('portrait'); render();
+    let note = { text: ot('made', { name: row?.name || name }), kind: 'ok' };
+    try { await uploadPortrait(ctx.client, row.id, a); } catch (e) { console.warn('portrait', e?.code || e); note = { text: `${note.text} ${ot('portraitFail')}`, kind: 'ok' }; }
+    if (!box.isConnected) return;
+    ctx.made(row, note);
+  }
+
+  // ---- the mouse
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || !box.contains(b) || b.disabled) return;
+    if (b.classList.contains('chip')) { if (st.busy) return; pick(b.dataset.row, b.dataset.v); focusAt(box.querySelector(`.crow[data-row="${b.dataset.row}"]`)); return; }
+    act(b.dataset.a);
+  });
+  box.addEventListener('input', (e) => { if (e.target.name === 'cname') nameEdited(e.target.value); });
+  // drag the hero round
+  let drag = null;
+  box.addEventListener('pointerdown', (e) => { if (!e.target.closest('.cstage')) return; drag = { x: e.clientX, y0: st.yawTo }; e.preventDefault(); box.querySelector('.cstage')?.setPointerCapture?.(e.pointerId); });
+  box.addEventListener('pointermove', (e) => { if (!drag) return; const k = innerWidth / 1280; st.yawTo = drag.y0 + (e.clientX - drag.x) / (k * 90); });
+  const endDrag = () => { drag = null; };
+  box.addEventListener('pointerup', endDrag); box.addEventListener('pointercancel', endDrag);
+  function turn(d) { st.yawTo += d * Math.PI / 4; ctx.sfx?.('ui', .3); }
+
+  function act(a) {
+    if (a === 'back') { if (st.busy) return; ctx.sfx?.('ui'); return ctx.back(); }
+    if (st.busy) return;
+    if (a === 'check') return check();
+    if (a === 'create') return askCreate();
+    if (a === 'cancel') return closeConfirm();
+    if (a === 'confirm') return create();
+    if (a === 'turnL') return turn(rtl() ? 1 : -1);
+    if (a === 'turnR') return turn(rtl() ? -1 : 1);
+  }
+
+  // ---- the keys (the sanctuary hands them on while this is open)
+  const order = () => [...box.querySelectorAll('.crow, input[name=cname], [data-a=check], [data-a=create], [data-a=turnL]')].filter((x) => !x.disabled);
+  function onKey(e) {
+    const k = e.key, a = document.activeElement, stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (st.modal) {
+      const bs = [...box.querySelectorAll('.modal .mb')];
+      if (k === 'Escape') { stop(); return closeConfirm(); }
+      if (k === 'Tab' || k === 'ArrowLeft' || k === 'ArrowRight') { stop(); const i = bs.indexOf(a); focusAt(bs[(i + 1) % bs.length] || bs[0]); return; }
+      if (k === 'Enter' || k === ' ') { stop(); if (!e.repeat && a?.dataset?.a) act(a.dataset.a); return; }
+      return;
+    }
+    if (a?.name === 'cname') { // the name field keeps its keys: letters, Space, Backspace, the side arrows
+      e.stopPropagation();
+      if (k === 'Enter') { e.preventDefault(); if (canCreate()) askCreate(); else check(); }
+      else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); move(k === 'ArrowDown' ? 1 : -1); }
+      else if (k === 'Escape') { e.preventDefault(); focusAt(box.querySelector('[data-a=check]')); }
+      return;
+    }
+    if (k === 'Escape' || (k === 'Backspace' && !a?.matches?.('input'))) { stop(); return act('back'); }
+    const side = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
+    if (a?.classList.contains('crow') && side) { stop(); if (!st.busy) stepRow(a.dataset.row, rtl() ? -side : side); return; }
+    if (side && (a?.dataset?.a === 'turnL' || a?.dataset?.a === 'turnR')) { stop(); turn(side); focusAt(box.querySelector(`[data-a=${side < 0 ? 'turnL' : 'turnR'}]`)); return; }
+    if (side && (a?.dataset?.a === 'check')) { stop(); if (side === (rtl() ? 1 : -1)) focusAt(box.querySelector('input[name=cname]')); return; }
+    if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); return move(k === 'ArrowDown' ? 1 : -1); }
+    if (k === 'Tab') return; // (the browser's own order)
+    if (k === 'Enter' || k === ' ') {
+      stop(); if (e.repeat && !/turn/.test(a?.dataset?.a || '')) return;
+      if (a?.dataset?.a) return act(a.dataset.a);
+      if (a?.classList.contains('crow')) return stepRow(a.dataset.row, 1);
+      return;
+    }
+    if (!a || a === document.body) { if (side || k === 'ArrowDown') { stop(); focusAt(order()[0]); } }
+  }
+  function move(d) {
+    const list = order(); const a = document.activeElement;
+    let i = list.indexOf(a); if (a?.dataset?.a === 'turnR') i = list.indexOf(box.querySelector('[data-a=turnL]'));
+    if (a?.dataset?.a === 'back') i = -1;
+    const j = i + d;
+    if (j < 0) { focusAt(box.querySelector('[data-a=back]')); ctx.sfx?.('ui', .3); return; }
+    if (j >= list.length) return;
+    focusAt(list[j]); ctx.sfx?.('ui', .3);
+  }
+
+  // ---- the frame: the hero turning toward where it is turned, breathing
+  let acc = 0;
+  function frame(dt) {
+    acc += dt;
+    const before = st.yaw;
+    st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8);
+    if (acc < (ctx.still ? 1e9 : .05) && Math.abs(st.yaw - before) < .002) return;
+    const r = buildRig(); settle(r, Math.max(1, Math.round(acc * 60)), { moving: false, calm: true }); acc = 0;
+    r.root.rotation.y = st.yaw; HS.draw(r, prev);
+  }
+
+  render(); drawPreview();
+  focusAt(box.querySelector('.crow'));
+  return {
+    onKey, frame, state: st,
+    relight() { HS.light(ctx.temple.palette); drawPreview(); },
+    destroy() { if (rig) dropHero(rig); rig = null; HS.dispose(); box.remove(); },
+  };
+}
