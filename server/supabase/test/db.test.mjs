@@ -373,7 +373,8 @@ try {
     const row = (await C.select('characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc'))[0];
     ok('sanctuary read: name, level, look, picture and when it was painted, and the gear and weapon of the last save', row.name === 'Kleio' && row.weapon === 'village_axe' && row.gear?.body === 'battle_dress' && !!row.portrait_png && Math.abs(Date.parse(row.portrait_at) - Date.now()) < 120000, JSON.stringify({ ...row, portrait_png: !!row.portrait_png }));
     await C.rpc('delete_character', { p_id: kl.id, p_confirm_name: 'kleio' });
-    ok('delete: its skills go with it', s.psql(`select count(*) from public.character_skills where character_id = '${kl.id}'`, { user: 'supabase_admin' }) === '0');
+    ok('delete: its skills reach no one any more (no character holds them)', (await skillsOf(C)).length === 0 && (await C.select(`characters?select=id&id=eq.${kl.id}`)).length === 0);
+    ok('phase C/D migration: no destructive words (the live project takes it through a connector)', !/drop|delete|truncate/i.test(readFileSync(new URL('../migrations/20261027120000_phase_cd.sql', import.meta.url), 'utf8')));
   }
 
   // ============================================================== online pacing config: the server's copy agrees

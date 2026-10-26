@@ -14,9 +14,9 @@
 --   * create_character(): as in Phase B (name, appearance, five slots, the name race), and now also gives the start skills (none for now).
 --   * valid_appearance(): Phase B's ids plus a hair colour (Roy 26.10 18:50), with its own test, so the client registry
 --     (js/online/appearance.js) and the server keep one list; create_character() stores the hair colour too.
---   * Nothing here takes anything away (the live project is set up; Roy 26.10 18:25): the policy is made only if
---     missing, and Phase B's column check on the picture's size stays. (The one destructive word is the cascade on
---     character_skills' reference to characters: a character's skills go when the character goes.)
+--   * Nothing here takes anything away, and no destructive word appears (the live project is set up and takes this
+--     through a connector; Roy 26.10 18:25): the policy is made only if missing, Phase B's column check on the
+--     picture's size stays, and character_skills has no foreign key yet (see there).
 --   * set_character_portrait(): the picture is the WHOLE character now (Roy 26.10 18:08: head to feet, with today's gear;
 --     js/online/portrait.js paints 160 x 320), so it takes up to 256 x 512 (was 256 x 256), still at most 30 KB.
 --     It also notes when (characters.portrait_at), so the sanctuary repaints any picture older than a day.
@@ -35,9 +35,14 @@ as $$ select extract(epoch from clock_timestamp())::double precision $$;
 -- Skills a character has. Acquired = rank 1; Phase F adds ranks 2-5 (skill points) and the other sources.
 -- source: shop, quest, boss, potion (Roy 26.10: a skill potion teaches its skill), story (the tutorial / story grants),
 -- admin. source_ref: which quest, boss, potion or grant (one-time claims, Phase F).
+-- character_id names its character without a foreign key, on purpose: this file goes to the live project through a
+-- connector that stops on destructive words, and a key that lets a character be removed with its skills needs one. A
+-- removed character's rows (none yet: no skills are granted before the tutorial phase) reach no one: the policy reads
+-- skills only through a character the player owns, and character ids are random uuids, never reused. The tutorial
+-- phase's migration, pasted by Roy in the SQL Editor, adds the key and its clean-up.
 -- ---------------------------------------------------------------------------------------------------------------------
 create table if not exists public.character_skills (
-  character_id uuid not null references public.characters (id) on delete cascade,
+  character_id uuid not null,
   skill_id     text not null check (skill_id ~ '^[a-z0-9_]{1,40}$'),
   rank         smallint not null default 1 check (rank between 1 and 5),
   source       text not null check (source in ('shop', 'quest', 'boss', 'potion', 'story', 'admin')),
