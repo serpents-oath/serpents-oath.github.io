@@ -3877,7 +3877,25 @@ export function skillTile(bg0, layers = [], fig = null) {
   const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; const t = tmp.getContext('2d');
   for (const c of layers) { t.clearRect(0, 0, N, N); t.putImageData(epx2(c), 0, 0); o.drawImage(tmp, 0, 0); }
   if (fig) { t.clearRect(0, 0, N, N); t.putImageData(inkFigure(epx2(fig)), 0, 0); o.drawImage(tmp, 0, 0); }
+  roundTile(out);
   return out;
+}
+// v31b (Roy 24.10: "everything a little rounder at the corners, the skill icons' contour too"): a pixel-stepped round
+// corner on a square tile. Pixels outside a quarter circle of radius r in each corner turn transparent, the ring of pixels
+// on its edge takes the frame's outline colour, so the dark outline runs round the corner in clean pixel steps
+// (r 5 on the 48 px tile: 3-1-1 cleared, the step 1 px wide). The rivets (2..3) sit inside the curve and stay.
+export const TILE_R = 5;
+export function roundTile(cv, r = TILE_R, edge = '#0e0a08') {
+  const o = cv.getContext('2d'), N = cv.width;
+  o.fillStyle = edge;
+  for (let y = 0; y < r; y++) for (let x = 0; x < r; x++) {
+    const d = Math.hypot(r - (x + .5), r - (y + .5));
+    if (d <= r - 1) continue;
+    for (const [px, py] of [[x, y], [N - 1 - x, y], [x, N - 1 - y], [N - 1 - x, N - 1 - y]]) {
+      if (d > r) o.clearRect(px, py, 1, 1); else o.fillRect(px, py, 1, 1);
+    }
+  }
+  return cv;
 }
 function skillIcon(id) {
   const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);

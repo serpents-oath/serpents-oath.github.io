@@ -6,7 +6,7 @@
 //    chevrons, an arc, a figure, an eye, a chain) in its element's colours, with the element's small motif in a corner;
 //  * an ultimate's tile gets a frame more ornate with its tier: I gold corners, II a gold rim, III + laurel ticks, IV + a
 //    second rim and gems, V a full gold-and-white frame with a crown.
-import { Px, pxShade as shade, skillTile, EXTRA_ICONS } from './weapons.js';
+import { Px, pxShade as shade, skillTile, roundTile, EXTRA_ICONS } from './weapons.js';
 import { CATALOG, EL } from './skillcat.js';
 
 const PI = Math.PI;
@@ -65,6 +65,7 @@ export function ultFrame(cv, tier) {
   if (tier >= 3) for (let i = 10; i < N - 10; i += 6) { R(i, 1, 2, 1, '#8ee08a'); R(i, N - 2, 2, 1, '#8ee08a'); } // laurel ticks
   if (tier >= 4) { for (const [x, y] of [[N / 2 - 1, 0], [N / 2 - 1, N - 2], [0, N / 2 - 1], [N - 2, N / 2 - 1]]) { R(x, y, 2, 2, '#ff4a6a'); R(x, y, 1, 1, W); } }
   if (tier >= 5) { for (let i = 0; i < N; i++) { R(i, 0, 1, 1, i % 2 ? G : W); R(i, N - 1, 1, 1, i % 2 ? G : W); R(0, i, 1, 1, i % 2 ? G : W); R(N - 1, i, 1, 1, i % 2 ? G : W); } for (const [dx, h] of [[-4, 3], [0, 5], [4, 3]]) R(N / 2 + dx - 1, 2, 2, h, G2); }
+  roundTile(cv, undefined, tier >= 5 ? W : G); // (v31b: the round corner again, its step in the frame's gold)
   return cv;
 }
 // the tile for an entry: its pack's figure when it paints one, else the placeholder
