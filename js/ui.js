@@ -24,12 +24,12 @@ const IX = {
     shield: L('מגן', 'Shield'), sword1: L('חרב ביד אחת', 'One-handed sword'), axe1: L('גרזן ביד אחת', 'One-handed axe'), sword2: L('חרב דו־ידנית', 'Two-handed sword'),
     axe2: L('גרזן דו־ידני', 'Two-handed axe'), spear2: L('חנית דו־ידנית', 'Two-handed spear'), dualSword: L('זוג חרבות', 'Dual swords'), dualAxe: L('זוג גרזנים', 'Dual axes'),
     helmet: L('קסדה', 'Helmet'), body: L('שריון גוף מלא', 'Full-body armor'), boots: L('מגפיים', 'Boots'), wings: L('כנפיים', 'Wings'), amulet: L('קמע', 'Amulet'), mount: L('רכוב', 'Mount'),
-    horse: L('סוס', 'Horse'), chicken: L('תרנגול', 'Chicken'), dragon: L('דרקון', 'Dragon'),
+    horse: L('סוס', 'Horse'), chicken: L('תרנגול', 'Chicken'), dragon: L('דרקון', 'Dragon'), cape: I18N.CAPE_TEXT.cat, // (v31b: a cape takes the wings' place)
   },
   catShort: {
     shield: L('מגן', 'Shield'), sword1: L('חרב', '1H Sword'), axe1: L('גרזן', '1H Axe'), sword2: L('חרב כבדה', '2H Sword'), axe2: L('גרזן כבד', '2H Axe'),
     spear2: L('חנית', 'Spear'), dualSword: L('חרבות כפולות', 'Dual Swords'), dualAxe: L('גרזנים כפולים', 'Dual Axes'),
-    helmet: L('קסדה', 'Helmet'), body: L('שריון', 'Body'), boots: L('מגפיים', 'Boots'), wings: L('כנפיים', 'Wings'), amulet: L('קמע', 'Amulet'), mount: L('רכוב', 'Mount'),
+    helmet: L('קסדה', 'Helmet'), body: L('שריון', 'Body'), boots: L('מגפיים', 'Boots'), wings: L('כנפיים', 'Wings'), amulet: L('קמע', 'Amulet'), mount: L('רכוב', 'Mount'), cape: I18N.CAPE_TEXT.cat,
   },
   rar: { normal: L('רגיל', 'Normal'), epic: L('אפי', 'Epic'), legendary: L('אגדי', 'Legendary') },
   stat: { power: L('עוצמה', 'Power'), atkSpeed: L('מהירות התקפה', 'Attack Speed'), crit: L('מכה קטלנית', 'Critical Chance'), defense: L('הגנה', 'Defense'), hp: L('חיים', 'Max Health'), move: L('תנועה', 'Movement') },
@@ -43,7 +43,7 @@ const IX = {
   reset: L('ניקוי', 'Clear'), category: L('סוג', 'Category'), allCat: L('הכול', 'All'),
   countOf: L('{n} מתוך {m}', '{n} of {m}'), noMatch: L('אין פריטים שמתאימים לחיפוש ולמסננים.', 'No items match the search and filters.'),
   mainHand: L('יד ימין', 'Main hand'), offHand: L('יד שמאל', 'Off-hand'), bothHands: L('שתי הידיים', 'Both hands'),
-  slot: { head: L('ראש', 'Head'), body: L('גוף', 'Body'), feet: L('רגליים', 'Feet'), back: L('גב', 'Wings'), neck: L('צוואר', 'Neck') },
+  slot: { head: L('ראש', 'Head'), body: L('גוף', 'Body'), feet: L('רגליים', 'Feet'), back: I18N.CAPE_TEXT.backSlot, neck: L('צוואר', 'Neck') },
   worn: L('לבוש', 'Worn'), thisOne: L('זה', 'This'), lv: L('רמה', 'Lv'),
   setNow: L('בונוס הסט עכשיו: {p}%', 'Current set-stat bonus: {p}%'), stage: L('שלב {s}', 'stage {s}'),
   setNext: L('הסף הבא: {n}/{m} חלקים, {p}% מבונוס הסט, פסיבי שלב {s}', 'Next threshold: {n}/{m} pieces, {p}% set stats, passive stage {s}'),
@@ -2383,7 +2383,7 @@ export function createUI(root) {
     const req = mount ? (o.legacy ? 0 : o.requiredLevel ?? o.minLevel ?? 1) : info?.reqLevel ?? o.ilvl ?? o.minLevel ?? o.level ?? 1;
     const name = info?.name || o.name, setName = info?.setId ? info.setName : null;
     const fam = info?.family ? famName(info.family) : null;
-    const hay = [name, setName, IX.cat[cat], fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
+    const hay = [name, setName, IX.cat[cat], info?.cape ? IX.cat.cape : null, fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
       .filter(Boolean).map((x) => (typeof x === 'string' ? x : `${x.he || ''} ${x.en || ''}`)).join(' ').toLowerCase();
     return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
   }
@@ -2610,7 +2610,7 @@ export function createUI(root) {
     if (e.kind === 'item') return itemCardHtml(e);
     const o = e.o, lvl = heroLvl(), mount = e.cat === 'mount', r = mount ? 'common' : rarCls(e.rarity), wsec = e.src === 'weapon' || e.cat === 'shield';
     const cur = e.eq ? null : equippedLike(e, all), hand = handlingOf(e);
-    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.cat] || e.cat)}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
+    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
     const head = `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
     // the numbers: the catalog's final stats, against what is worn in the same place
     const S = e.info?.stats, C = cur?.info?.stats;
@@ -2639,7 +2639,7 @@ export function createUI(root) {
   // a set: its pieces worn, the bonus now, the passive, the next threshold (catalog.js setStatus, worked out by main.js)
   function setTip(e) {
     if (e.cat === 'mount') return '';
-    if (!e.setId) return e.info ? `<p class="tt-perk solo">${ico('diamond', 1)}<span>${tx(IX.standaloneNote)}</span></p>` : '';
+    if (!e.setId) return e.info ? `<p class="tt-perk solo">${ico('diamond', 1)}<span>${tx(e.info.cape ? I18N.CAPE_TEXT.note : IX.standaloneNote)}</span></p>` : '';
     const M = setMeta(e.setId), S = (curD().setStatus || []).find((s) => s.setId === e.setId);
     const max = S?.max ?? M?.max ?? M?.maxPieces ?? ((M?.wings || M?.hasWings || (M?.reqLevel ?? M?.requiredLevel ?? 0) >= 150) ? 6 : 5);
     const T = SET_T[max] || SET_T[5], count = S?.count ?? 0, pct = S?.pct ?? T[count] ?? 0, stage = S?.stage ?? Math.max(0, count - 1);
@@ -2785,7 +2785,7 @@ export function createUI(root) {
   // detail buttons, so the game's rules (level locks, the hands rule for shields, two-handers and pairs) stay main.js / rpg.js's
   // =====================================================================================
   const PD_L = ['head', 'back', 'body', 'feet'], PD_R = ['main', 'shield', 'mount'];
-  const PD_LAB = { head: IX.slot.head, back: IX.cat.wings, body: IX.slot.body, feet: IX.slot.feet, main: IX.mainHand, shield: IX.offHand, mount: IX.cat.mount };
+  const PD_LAB = { head: IX.slot.head, back: I18N.CAPE_TEXT.backSlot, body: IX.slot.body, feet: IX.slot.feet, main: IX.mainHand, shield: IX.offHand, mount: IX.cat.mount };
   const PD_GHOST = { head: 'helmet', back: 'wings', body: 'body', feet: 'boots', main: 'sword1', shield: 'shield', mount: 'mount' };
   let pdMap = {}, pdAll = [], pvGearK = null, pvFootY = null;
   const slotOfEntry = (e) => (e.src === 'weapon' ? 'main' : e.cat === 'shield' ? 'shield' : e.cat === 'mount' ? 'mount' : e.o.slot);

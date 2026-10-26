@@ -241,14 +241,15 @@ if (MODE === 'checks' || MODE === 'all') {
       try {
         const m = C.isWeaponType(d.cat) ? W.makeWeapon(b) : W.makeGearModel(b);
         if (!m) bad.push([b, 'no model']); else n++;
-        if (d.cat === 'wings') { let wing = false; (m.traverse ? m : m.right)?.traverse?.((o) => { if (o.userData?.wing) wing = true; }); if (!wing) bad.push([b, 'wings without a wing rig']); }
+        if (d.cat === 'wings' && d.cape) { let cape = false; m.traverse?.((o) => { if (o.userData?.cape) cape = true; }); if (!cape) bad.push([b, 'a cape without its cloth rig']); } // (v31b: capes share the wings' slot)
+        else if (d.cat === 'wings') { let wing = false; (m.traverse ? m : m.right)?.traverse?.((o) => { if (o.userData?.wing) wing = true; }); if (!wing) bad.push([b, 'wings without a wing rig']); }
         const u = await W.iconFor(b); if (typeof u === 'string' && u.startsWith('data:image')) icons++; else bad.push([b, 'icon']);
       } catch (e) { bad.push([b, String(e).slice(0, 80)]); }
     }
     // distinct identities: no two bases share a model builder signature (mesh count + bounding box)
     return { n, icons, bad: bad.slice(0, 10), nBad: bad.length, impacts: Object.keys(C.IMPACTS).length, weapons: C.BASE_IDS.filter((b) => C.isWeaponType(C.BASES[b].cat)).length };
   });
-  ok(vis.nBad === 0 && vis.n === 232 && vis.icons === 232, 'every base builds a model and an icon; wings carry the wing rig', vis);
+  ok(vis.nBad === 0 && vis.n === 235 && vis.icons === 235, 'every base builds a model and an icon (232 + the 3 capes); wings carry the wing rig, capes their cloth', vis);
   ok(vis.impacts === vis.weapons, 'one legendary impact per weapon identity', [vis.impacts, vis.weapons]);
 }
 

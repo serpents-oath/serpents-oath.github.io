@@ -21,6 +21,7 @@
 // defense = a fraction of every blow stopped (the game's guard); hp = flat max health; move = a fraction added to move speed.
 import { WEAPONS, GEAR, CATALOG, GEAR_BAL, CRIT_BASE, tierOf } from './weapons.js';
 import { lvlGrowth, weaponDmgRef, MAX_LEVEL } from './progress.js';
+import { CAPE_TEXT } from './i18n.js';
 
 const L = (he, en) => ({ he, en });
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -397,6 +398,23 @@ const SA = [
 ];
 export const STANDALONE = SA.map(([key, cat, lvl, family, he, en, dhe, den, perk]) => ({ id: 'sa_' + key, key, cat, lvl, family, name: L(he, en), desc: L(dhe, den), perk }));
 
+// ------------------------------------------------------------------ capes (Roy, v31b: "in the wings' slot, capes, for the lower levels")
+// Three cloaks worn on the back, in the wings' own slot (cat 'wings', hero slot 'back': a cape and wings never go on
+// together), for the levels before the first wings (Stymphalian Pinions, level 10). Each opens with a chapter of the
+// story (progress.js CHAPTER_LEVEL 1, 3, 6) and holds its window to the next; the last one to the level before the first
+// wings. They are not standalone identities (spec 6 keeps its 48) and not set pieces: kind 'cape'. Stats come from the
+// wings' line of the pipeline (itemStats), tilted to cloth: more defense, less crit and attack speed, plus one perk each.
+// Sources: like the standalone wings (rollItem drops, the armourers' racks, quest extras, the relic trader's graded
+// offers). Two quests hand one over as the rarity climbs: the Elaia shepherd's q_boars the chlamys (Normal or better),
+// the Corinth smith's q_corhelm the hoplite's cloak (Epic or better); the hunter's cloak is the one to find or buy. Names and descriptions: i18n.js CAPE_TEXT (he / en / es).
+const CAPE_DEFS = [
+  ['shepherd_chlamys', 1, { hpRegen: 1 }, { defense: 1.3, crit: .7, atkSpeed: .8 }],
+  ['hunter_cloak', 3, { crit: 1 }, { defense: 1.3, atkSpeed: .9 }],
+  ['hoplite_cloak', 6, { hp: 1 }, { defense: 1.45, power: 1.1, crit: .8, atkSpeed: .8 }],
+];
+export const CAPES = CAPE_DEFS.map(([key, lvl, perk, tilt]) => ({ id: 'sa_' + key, key, cat: 'wings', cape: true, lvl, family: null, name: CAPE_TEXT[key].name, desc: CAPE_TEXT[key].desc, perk, tilt }));
+export const isCapeId = (id) => !!parseId(id)?.def.cape;
+
 // ------------------------------------------------------------------ the base catalog (identities, before rarity and level)
 // The story's keepsakes: classified, but not catalog identities (they come from the story, see migrateId)
 export const HEIRLOOMS = {
@@ -447,6 +465,13 @@ for (const k of ['apeiron', 'ananke']) { // the Chaos set's two signature weapon
         family: x.family, name: x.name, desc: x.desc, perk: x.perk, quality: 1, tilt: {} };
     });
   }
+}
+{ // cape windows: up to the next cape, the last one to the level before the first wings
+  const firstWings = Math.min(...Object.values(BASES).filter((d) => d.cat === 'wings').map((d) => d.lvl));
+  CAPES.forEach((x, i) => {
+    BASES[x.id] = { id: x.id, kind: 'cape', cape: true, setId: null, cat: 'wings', lvl: x.lvl, max: i + 1 < CAPES.length ? CAPES[i + 1].lvl - 1 : firstWings - 1,
+      family: null, name: x.name, desc: x.desc, perk: x.perk, quality: 1, tilt: x.tilt };
+  });
 }
 export const BASE_IDS = Object.keys(BASES);
 export const levelWindow = (base) => { const b = BASES[base]; return b ? [b.lvl, b.max] : null; };
@@ -507,7 +532,7 @@ function register(id) {
   const { def, lvl, g, rarity } = P, cat = def.cat, C = CATS[cat], st = finalStats(def, lvl, rarity);
   const common = { id, cat: true, catBase: def.base || def.id, base: def.id, model: def.id, baseId: makeId(def.id, lvl, 0), setId: def.setId, family: def.family, weaponType: isWeaponType(cat) || cat === 'shield' ? cat : null,
     armorSlot: C.armor ? cat : null, grade: g, rarity: OLD_RARITY[g], origin: OLD_RARITY[g], minLevel: lvl, ilvl: lvl, name: def.name, desc: def.desc,
-    source: def.kind === 'set' ? L(`חלק מהסט ${SET_BY[def.setId].name.he}`, `A piece of the ${SET_BY[def.setId].name.en} set`) : L('פריט עצמאי, לא חלק מאף סט', 'A standalone item, not part of any set'), stats: st };
+    source: def.kind === 'set' ? L(`חלק מהסט ${SET_BY[def.setId].name.he}`, `A piece of the ${SET_BY[def.setId].name.en} set`) : def.cape ? CAPE_TEXT.note : L('פריט עצמאי, לא חלק מאף סט', 'A standalone item, not part of any set'), stats: st };
   if (isWeaponType(cat)) {
     const F = FAMILIES[def.family];
     const w = { ...common, style: C.style, tier: tierOf(lvl), dmg: st.power, speed: r4(C.tempo * (1 + st.atkSpeed)), reach: C.reach, crit: r4(CRIT_BASE + st.crit), element: elementOf(def),
@@ -550,7 +575,7 @@ export function baseFor(cat, lvl) {
   let c = cat;
   while (c && UNLOCK[c] > lvl) c = FALLBACK[c];
   if (!c) c = 'sword1';
-  const all = BASE_IDS.map((b) => BASES[b]).filter((d) => d.cat === c && !d.signature);
+  const all = BASE_IDS.map((b) => BASES[b]).filter((d) => d.cat === c && !d.signature && !d.cape); // (an old save's wings stay wings, never a cape)
   const inWin = all.filter((d) => d.lvl <= lvl && d.max >= lvl);
   if (inWin.length) return (inWin.find((d) => d.kind === 'set') || inWin[0]).id;
   const below = all.filter((d) => d.lvl <= lvl).sort((a, b) => b.lvl - a.lvl);
@@ -698,7 +723,7 @@ export function itemInfo(id) {
       handling: wt ? HANDLING[wt] : null, pair: C.hands === 'pair', hands: C.hands ?? null, shieldWith: C.hands === 1 ? 'yes' : C.hands === 2 ? 'mastery' : C.hands === 'pair' ? 'no' : null,
       // addendum 7: the complete loadout's numbers so a comparison can be loadout to loadout (expected damage a second at her power 1)
       loadout: isWeaponType(def.cat) ? { dps: loadoutDps(def, st), dpsMastery: C.mastery ? loadoutDps(def, st, 'mastery') : null, hitsPerCombo: STYLE_T[C.style].reduce((n, x) => n + x[3].length, 0), procMul: PROC_MUL[def.cat], procMulMastery: C.mastery ? procMul(def.cat, 'mastery') : null, masteryLevel: C.hands === 2 ? MASTERY_LEVEL : null, masteryDmg: C.hands === 2 ? MASTERY_DMG : null } : null,
-      standalone: def.kind === 'standalone', signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id };
+      standalone: def.kind === 'standalone', cape: !!def.cape, signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id };
   }
   if (typeof id !== 'string') return null;
   const w = WEAPONS[id], x = GEAR[id]; const it = w || x; if (!it) return null;

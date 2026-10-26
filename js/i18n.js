@@ -222,7 +222,7 @@ export const UI = {
   tips: {
     satchel: { he: 'התיק: כל מה שיש לך. לחיצה כפולה על פריט מצטיידת בו.', en: 'Your satchel holds everything you own. Double-click an item to equip it.' },
     tab_weapons: { he: 'נשק: מעבר עם העכבר על נשק משווה אותו למה שביד. חץ ירוק: חזק יותר.', en: 'Weapons: hover one to compare it with yours. A green arrow means stronger.' },
-    tab_gear: { he: 'שריון: קסדה, שריון גוף, מגפיים וכנפיים. כל אחד מוסיף כוח משלו.', en: 'Armor: helmet, body armour, boots and wings. Each adds its own bonus.' },
+    tab_gear: { he: 'שריון: קסדה, שריון גוף, מגפיים, וכנפיים או גלימה. כל אחד מוסיף כוח משלו.', en: 'Armor: helmet, body armour, boots, and wings or a cape. Each adds its own bonus.', es: 'Armadura: casco, armadura de cuerpo, botas, y alas o una capa. Cada pieza añade su propia bonificación.' },
     tab_items: { he: 'חפצים: שיקויים, מפות ודברים למשימות.', en: 'Items: potions, maps and quest things.' },
     tab_skills: { he: 'כישורים: לחצי על מקש כדי לשים כישור על Q, E, R, X או Z.', en: 'Skills: press a key button to put a skill on Q, E, R, X or Z.' },
     tab_quests: { he: 'משימות: כל מה שלקחת. "לעקוב" מדליק את החץ הצהוב.', en: "Quests: everything you've taken. Track one to light its yellow arrow." },
@@ -283,4 +283,24 @@ export const NAMES = {
   atropos: { n: { he: 'אטרופוס', en: 'Atropos' }, c: '#cfd6e0' },
   charon: { n: { he: 'כארון', en: 'Charon' }, c: '#9fd08a' },
   voice: { n: { he: 'קול', en: 'A voice' }, c: '#cfd6e0' },
+};
+
+// Capes (Roy, v31b: "in the wings' slot, capes, for the lower levels"): the three cloaks worn on the back before wings
+// (catalog.js CAPES reads these). Hebrew, English and Spanish; the Hebrew never addresses the player by gender.
+export const CAPE_TEXT = {
+  cat: { he: 'גלימה', en: 'Cape', es: 'Capa' },
+  backSlot: { he: 'כנפיים / גלימה', en: 'Wings / Cape', es: 'Alas / Capa' },
+  note: { he: 'גלימה: נלבשת על הגב במקום כנפיים, ואינה חלק משום סט.', en: 'A cape: worn on the back in place of wings, and part of no set.', es: 'Una capa: se lleva a la espalda en lugar de las alas y no forma parte de ningún conjunto.' },
+  shepherd_chlamys: {
+    name: { he: 'כלמיס הרועה', en: "Shepherd's Chlamys", es: 'Clámide del pastor' },
+    desc: { he: 'גלימת צמר קצרה ולא צבועה, נעוצה בסיכת ארד על הכתף. חמה בלילות הקרים על ההר.', en: 'A short cloak of undyed wool, pinned with a bronze brooch at the shoulder. Warm on cold nights up on the mountain.', es: 'Una capa corta de lana sin teñir, prendida al hombro con un broche de bronce. Abriga en las noches frías del monte.' },
+  },
+  hunter_cloak: {
+    name: { he: 'גלימת הצייד', en: "Hunter's Cloak", es: 'Capa del cazador' },
+    desc: { he: 'צמר ירוק־זית שנצבע בעלי אלון, עם צווארון של פרוות שועל. בין עצי היער כמעט לא רואים אותה.', en: 'Olive wool dyed with oak leaves, with a collar of fox fur. Among the forest trees it can hardly be seen.', es: 'Lana verde oliva teñida con hojas de roble y un cuello de piel de zorro. Entre los árboles del bosque apenas se ve.' },
+  },
+  hoplite_cloak: {
+    name: { he: 'גלימת ההופליט הארגמנית', en: "Hoplite's Crimson Cloak", es: 'Capa carmesí del hoplita' },
+    desc: { he: 'ארגמן עמוק עם שפה של מפתח יווני מוזהב, אחוזה בתפסי ארד בדמות ראשי אריות. הגלימה שיוצאים בה אל הפלנקס.', en: 'Deep crimson with a gilded Greek-key hem, held by bronze lion-head clasps. The cloak worn into the phalanx.', es: 'Carmesí profundo con un borde de greca dorada, sujeta con broches de bronce con cabeza de león. La capa con la que se marcha a la falange.' },
+  },
 };
