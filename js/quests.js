@@ -243,7 +243,7 @@ const Q = [
     remind: L('חיילי האבן צועדים בשדות מסביב לעיר.', 'The stone soldiers march in the fields around the city.'),
     done: L('אתנה ראתה. הינשוף שלה ישמור עלייך.', 'Athena saw. Her owl will watch over you.'),
     steps: [{ k: 'kill', type: ['stoneSoldier'], n: 6, at: 'athenai', r: 900, text: L('שברי חיילי אבן סביב אתונה', 'Shatter stone soldiers around Athens') }],
-    reward: { items: [['owl_helm', 1]] },
+    reward: { items: [['owl_helm', 1], ['sa_saffron_himation', 1]] }, // (capes2: the priestesses' own saffron, catalog.js CAPES)
   },
 
   // ================================================================ the wider world: lost things, errands, hunts, chains
@@ -590,7 +590,7 @@ const Q = [
       { k: 'kill', type: ['wolf'], n: 5, at: 'dodona', r: 750, text: L('הביסי זאבים סביב דודונה', 'Defeat wolves around Dodona') },
     ],
     expMul: .6,
-    reward: { items: [['potion_hp', 2], ['potion_mp', 2]] },
+    reward: { items: [['sa_wolf_cloak', 1], ['potion_hp', 2], ['potion_mp', 2]] }, // (capes2: a pelt off the pack, catalog.js CAPES)
   },
   {
     id: 'q_mastic', giver: { place: 'chios', role: 'elder' }, lvl: 15,
@@ -669,7 +669,7 @@ const Q = [
     done: L('חזרת בשלום! מגיע לך כל מה שמצאת.', 'You came back safe! You earned everything you found.'),
     steps: [{ k: 'chest', at: 'pella', r0: 200, r1: 500, rarity: 'rare', guards: [{ type: 'stoneSoldier', n: 2 }, { type: 'cyclops', n: 1, elite: true }], items: [['potion_hp', 4], ['potion_mp', 3]],
       text: L('פתחי את המחבוא בגבעות של פלה', 'Open the stash in the hills of Pella') }],
-    reward: {},
+    reward: { items: [['sa_royal_chlamys', 1, 1]] }, // (capes2: a king's purple in the stash, Epic at least: [id, n, grade])
   },
   {
     id: 'q_castaway', giver: { place: 'kerkyra', role: 'elder' }, lvl: 19,
@@ -750,7 +750,7 @@ const Q = [
         text: L('עלי לפסגת האולימפוס', 'Climb to the summit of Olympus') },
     ],
     expMul: 1.5,
-    reward: { ult: 'zeus', items: [['potion_hp', 3], ['potion_mp', 3]] },
+    reward: { ult: 'zeus', items: [['sa_fleece_mantle', 1, 2], ['potion_hp', 3], ['potion_mp', 3]] }, // (capes2: the Golden Fleece, Legendary)
   },
   // round 30 (Roy): three more ultimates, each past the last: fire at Hephaistia, earth at Olympia, the void at Mytilene
   {

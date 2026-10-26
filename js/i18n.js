@@ -285,7 +285,8 @@ export const NAMES = {
   voice: { n: { he: 'קול', en: 'A voice' }, c: '#cfd6e0' },
 };
 
-// Capes (Roy, v31b: "in the wings' slot, capes, for the lower levels"): the three cloaks worn on the back before wings
+// Capes (Roy, v31b: "in the wings' slot, capes, for the lower levels"; capes2: "capes up to level 30"): the seven cloaks worn
+// on the back before wings
 // (catalog.js CAPES reads these). Hebrew, English and Spanish; the Hebrew never addresses the player by gender.
 export const CAPE_TEXT = {
   cat: { he: 'גלימה', en: 'Cape', es: 'Capa' },
@@ -303,4 +304,29 @@ export const CAPE_TEXT = {
     name: { he: 'גלימת ההופליט הארגמנית', en: "Hoplite's Crimson Cloak", es: 'Capa carmesí del hoplita' },
     desc: { he: 'ארגמן עמוק עם שפה של מפתח יווני מוזהב, אחוזה בתפסי ארד בדמות ראשי אריות. הגלימה שיוצאים בה אל הפלנקס.', en: 'Deep crimson with a gilded Greek-key hem, held by bronze lion-head clasps. The cloak worn into the phalanx.', es: 'Carmesí profundo con un borde de greca dorada, sujeta con broches de bronce con cabeza de león. La capa con la que se marcha a la falange.' },
   },
+  wolf_cloak: {
+    name: { he: 'גלימת עור הזאב', en: 'Wolf-Pelt Cloak', es: 'Capa de piel de lobo' },
+    desc: { he: 'עור של זאב אפור מהרי ארקדיה, עם צווארון פרווה עבה ושוליים פרועים. עם הגלימה הזאת הולכים בשקט, כמו הלהקה.', en: 'The pelt of a grey wolf from the Arcadian hills, with a thick fur collar and a ragged hem. Whoever wears it walks as quietly as the pack.', es: 'La piel de un lobo gris de los montes de Arcadia, con un grueso cuello de piel y el borde deshilachado. Quien la lleva camina tan callado como la manada.' },
+  },
+  saffron_himation: {
+    name: { he: 'הימטיון הזעפרן', en: 'Saffron Himation', es: 'Himation de azafrán' },
+    desc: { he: 'צמר צבוע זעפרן, כמו הגלימות שהכוהנות לובשות בתהלוכה אל האקרופוליס, עם פס גלים כחול וגדילים בפינות.', en: 'Wool dyed with saffron, like the robes the priestesses wear in the procession up to the Acropolis, with a blue wave border and tassels at the corners.', es: 'Lana teñida con azafrán, como los mantos de las sacerdotisas en la procesión a la Acrópolis, con una cenefa azul de olas y borlas en las esquinas.' },
+  },
+  royal_chlamys: {
+    name: { he: 'כלמיס הארגמן המלכותי', en: 'Royal Purple Chlamys', es: 'Clámide de púrpura real' },
+    desc: { he: 'ארגמן צור, הצבע היקר בעולם, עם רקמת זהב של שושנות ושמש מקדונית. נעוצה בסיכת זהב, כמו של מלכי פלה.', en: 'Tyrian purple, the costliest dye in the world, embroidered in gold with rosettes and a Macedonian sun. Pinned with a gold brooch, like the kings of Pella.', es: 'Púrpura de Tiro, el tinte más caro del mundo, bordada en oro con rosetas y un sol macedonio. Prendida con un broche de oro, como los reyes de Pela.' },
+  },
+  fleece_mantle: {
+    name: { he: 'גלימת גיזת הזהב', en: 'Golden Fleece Mantle', es: 'Manto del Vellocino de Oro' },
+    desc: { he: 'צמר זהב מתולתל מגיזת האיל המעופף, אחוז בסיכה בדמות ראש איל. בלילה הוא זוהר כמו גחלים.', en: 'Curled golden wool from the fleece of the flying ram, held by a ram\'s-head clasp. At night it glows like embers.', es: 'Lana de oro rizada del vellón del carnero volador, sujeta con un broche en forma de cabeza de carnero. De noche brilla como las brasas.' },
+  },
+};
+
+// Wings by level (Roy, capes2: "small wings from 30 to 70, seen but they don't make you fly; only from 70 do the wings
+// fly, and the higher the wing, the bigger and more impressive"): the tooltip's line for each kind (ui.js), he / en / es
+export const WING_TEXT = {
+  flight: { he: 'מעופפות', en: 'Flight', es: 'Vuelo' },
+  flightNote: { he: 'כנפי מעוף: נושאות מעט מעל הקרקע. ככל שהרמה גבוהה יותר, הכנפיים גדולות ומרשימות יותר.', en: 'Flight wings: they carry you a little above the ground. The higher their level, the bigger and grander they grow.', es: 'Alas de vuelo: te llevan un poco por encima del suelo. Cuanto más alto su nivel, más grandes e imponentes son.' },
+  small: { he: 'כנפיים קטנות', en: 'Small wings', es: 'Alas pequeñas' },
+  smallNote: { he: 'כנפיים קטנות: לנוי בלבד, ואינן מרימות מהקרקע. כנפי מעוף מתחילות מרמה 70.', en: 'Small wings: for show only, they do not lift you off the ground. Flight wings begin at level 70.', es: 'Alas pequeñas: solo de adorno, no te levantan del suelo. Las alas de vuelo empiezan en el nivel 70.' },
 };

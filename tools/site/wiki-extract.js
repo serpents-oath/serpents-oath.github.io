@@ -243,6 +243,7 @@ export async function extract(o = {}) {
       for (const [gi, r] of (CAT.RARITIES || ['normal']).entries()) p.stats[r] = [statsAt(base, B.lvl, gi), B.max !== B.lvl ? statsAt(base, B.max, gi) : null].filter(Boolean);
       if (B.perk) p.perk = Object.fromEntries(Object.entries(B.perk).map(([k, v]) => [k, v]));
       if (B.cape) p.cape = true; // (v31b: a cape, worn in the wings' place below their levels)
+      if (B.cat === 'wings' && !B.cape) { p.flight = !!B.flight; p.span = [WPN.wingSpan?.(!!B.flight, B.lvl) ?? null, WPN.wingSpan?.(!!B.flight, B.max) ?? null]; } // (capes2: small wings 30-69 for show, flight wings 70+ drawn bigger with their level)
       if (o.icons !== false) p.img = await iconOf('item-' + base, base);
       return p;
     };
@@ -397,7 +398,7 @@ export async function extract(o = {}) {
   });
 
   D.warnings = W;
-  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length,
+  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length, flightWings: [...(D.standalone || []), ...(D.sets || []).flatMap((s) => s.pieces)].filter((p) => p.flight).length,
     skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
     characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
   return { data: D, images };

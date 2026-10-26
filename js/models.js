@@ -2487,7 +2487,7 @@ function animateRig0(r, dt, st0) {
 const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
-  const fly = worn && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead;
+  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead; // (capes2: only flight wings lift her)
   r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
@@ -2535,7 +2535,10 @@ function hoverRig(r, dt, st) {
 // sweep back into a glide with short strokes
 function wingBeat(r, v, w, dt) {
   const b = v.beat, sp = v.sp, s = v.str || 0; // a strike: deeper, fuller strokes (round 26)
-  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  let sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  if (r.wingFlight === false && r.backSock?.visible !== false && !r.unarmed) { // capes2: small wings (for show) never lift her: half open on her back, a slow flutter, quicker as she runs or strikes
+    sweep = .78 - sp * .12 - s * .1 + b * (.05 + sp * .05); lift = .02 + b * (.07 + sp * .06 + s * .1);
+  }
   const k = 1 - Math.exp(-dt * 12);
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }
@@ -3923,6 +3926,7 @@ function equipBack(rig, model) {
     s.add(model);
     model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; if (o.userData.cape) rig.cape = o.userData.cape; });
   }
+  rig.wingFlight = !!rig.wings.length && model?.userData.flight !== false; // (capes2: small wings, 30-69, are for show: no hover; any older pair flies as before)
   if (rig.shieldBack) rig.shieldBack.visible = !rig.wings.length && !rig.unarmed; // the slung shield gives her back to the wings
   (rig.gear ||= {}).back = model || null;
   seatBack(rig);
