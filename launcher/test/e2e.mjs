@@ -53,23 +53,29 @@ await waitFor(async () => (await page.textContent('#ip-path')) === root, { what:
 check('Change location: a non-empty folder gets its own "The Serpent\'s Oath" subfolder (no overwrite)', (await page.textContent('#ip-msg')).length > 0, await page.textContent('#ip-msg'));
 await shot(page, '03-install-changed-location');
 
-// slow the big file down so the progress can be watched
-server.faults.set('/releases/download/v30/content-game.js.gz', { slowChunk: 64 * 1024, slowMs: 120 });
+// slow the big file down so the progress can be watched (and photographed mid-way on a busy test box)
+server.faults.set('/releases/download/v30/content-game.js.gz', { slowChunk: 64 * 1024, slowMs: 300 });
 server.log.length = 0;
 await page.click('#ip-go');
 const samples = [];
-let lag = 0, midShot = false;
+let lag = 0, midShot = false, ringMid = null, nameMid = null;
+// option 7: Medusa's medallion on CAMPAIGN; its gold ring is the download's progress (0..1 filled)
+const ringFill = () => page.evaluate(() => { const r = document.querySelector('#ring'), C = 2 * Math.PI * 54; return 1 - parseFloat(r.style.strokeDashoffset) / C; });
 await waitFor(async () => {
   const t0 = Date.now(); const s = await ui(page); lag = Math.max(lag, Date.now() - t0);
-  if (s.kind === 'busy' && /%/.test(s.meta)) { samples.push(Number(/(\d+)%/.exec(s.meta)[1])); if (!midShot && samples.at(-1) > 30) { midShot = true; await shot(page, '04-installing-progress'); } }
+  if (s.kind === 'busy' && /%/.test(s.meta)) { samples.push(Number(/(\d+)%/.exec(s.meta)[1])); if (!midShot && samples.at(-1) > 30) { midShot = true; ringMid = await ringFill(); nameMid = await page.evaluate(() => { const t = document.querySelector('#primary-t'); return t.scrollWidth <= t.clientWidth + 1 ? t.textContent : ''; }); await shot(page, '04-installing-progress'); } }
   return s.kind === 'campaign';
 }, { timeout: 120000, every: 200, what: 'install to finish' });
 const mono = samples.every((v, i) => !i || v >= samples[i - 1]);
+check('option 7: the medallion\'s gold ring fills with the download', ringMid != null && Math.abs(ringMid * 100 - samples.find((v) => v > 30)) < 12, `ring ${ringMid == null ? '-' : Math.round(ringMid * 100)}%`);
+check('option 7: a longer name (INSTALLING) is shown whole on CAMPAIGN, not cut', nameMid === 'INSTALLING', String(nameMid));
 check('install progress is a real, rising percentage (byte-based)', samples.length >= 5 && mono && samples.at(-1) >= 90, samples.join(','));
 check('the launcher UI stays responsive during the download', lag < 1000, `slowest UI round-trip ${lag} ms`);
 u = await ui(page);
 check('after install: CAMPAIGN is the primary action, status says installed and verified', u.primary === 'CAMPAIGN' && /verified/i.test(u.status), u.status);
 await shot(page, '05-installed-ready');
+const medal = await page.evaluate(() => { const c = document.querySelector('#gorgon'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { px: n, ready: document.querySelector('#primary').classList.contains('ready') }; });
+check('option 7: Medusa is drawn on CAMPAIGN and CAMPAIGN calls (ready)', medal.px > 3000 && medal.ready, JSON.stringify(medal));
 const listing = fs.readdirSync(root).sort();
 check('install folder holds only the marker and the game files (no setup leftovers)', JSON.stringify(listing) === JSON.stringify(['.serpents-oath-install.json', 'game']), listing.join(','));
 check('unrelated files next to the chosen folder are untouched', fs.readFileSync(path.join(myGames, 'notes.txt'), 'utf8') === 'not the game');
@@ -135,12 +141,16 @@ await page.click('#online-more'); await sleep(250);
 o = await on();
 check('the arrow beside ONLINE opens a small menu: ONLINE (chosen) and BETA ONLINE', o.menu && o.opts === 'online*,beta' && (await page.getAttribute('#online-more', 'aria-expanded')) === 'true', o.opts);
 await shot(page, '06b-online-menu-en');
+const up = await page.evaluate(() => document.querySelector('#online-menu').getBoundingClientRect().bottom <= document.querySelector('#online').getBoundingClientRect().top);
+check('option 7: the online menu opens upward, above the ONLINE split button', up);
 await page.keyboard.press('Escape'); await sleep(150);
 check('the online menu closes with Esc and focus returns to the arrow', !(await on()).menu && (await page.evaluate(() => document.activeElement.id)) === 'online-more');
 await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(250);
 o = await on();
 check('choosing BETA ONLINE turns ONLINE into BETA ONLINE, enabled, and remembers it', o.t === 'BETA ONLINE' && o.beta && !o.disabled && !o.menu && o.stored === 'beta' && /online play/i.test(o.s), JSON.stringify(o));
 await shot(page, '06c-beta-online-selected-en');
+const fits = await page.evaluate(() => { const t = document.querySelector('#primary-t'); return t.scrollWidth <= t.clientWidth + 1; });
+check('option 7: with BETA ONLINE beside it, CAMPAIGN keeps its whole name', fits);
 await page.click('#online'); await sleep(300);
 check('BETA ONLINE does not open the coming-soon notice', !(await ui(page)).modal);
 const gw0 = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { what: 'online game window' });
@@ -296,9 +306,11 @@ const ud2 = await tmpdir('so-ud2');
 const root2 = path.join(games, 'second', "The Serpent's Oath");
 ({ app, page } = await launch({ server, userData: ud2, defaultDir: root2 }));
 await waitFor(async () => (await ui(page)).kind === 'install', { what: 'INSTALL 2' });
+await page.click('#lang'); await page.click('#lang-menu [data-l=he]'); await sleep(300); // option 7 shot: downloading, in Hebrew
 await page.click('#primary'); await waitFor(async () => (await ui(page)).panel, { what: 'panel 2' });
 await page.click('#ip-go');
 await waitFor(async () => { const s = await ui(page); return /%/.test(s.meta) && Number(/(\d+)%/.exec(s.meta)[1]) > 20; }, { what: 'some progress' });
+await shot(page, '22a-downloading-he');
 const exited = new Promise((r) => app.process().on('exit', () => r(true)));
 await page.click('#exit');
 check('EXIT during a download cancels it cleanly and closes', await Promise.race([exited, sleep(15000).then(() => false)]));

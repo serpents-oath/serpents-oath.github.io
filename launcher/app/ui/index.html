@@ -9,15 +9,13 @@
 <link rel="stylesheet" href="launcher.css">
 </head>
 <body>
-<div class="sky" aria-hidden="true"></div>
-
 <header class="tbar" id="tbar">
   <img class="t-ico" src="assets/icon-64.png" alt="" width="22" height="22">
   <span class="t-name" lang="en" dir="ltr">The Serpent's Oath</span>
   <span class="t-sub" data-t="launcher"></span>
   <span class="t-fill"></span>
   <div class="t-langw nodrag">
-    <button class="chip t-lang" id="lang" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><svg class="globe" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg><span id="lang-cur"></span></button>
+    <button class="t-lang" id="lang" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><svg class="globe" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg><span id="lang-cur"></span></button>
     <div class="lmenu" id="lang-menu" role="menu" hidden>
       <button type="button" role="menuitemradio" class="lopt" data-l="he" lang="he">עברית</button>
       <button type="button" role="menuitemradio" class="lopt" data-l="en" lang="en">English</button>
@@ -30,32 +28,23 @@
   </div>
 </header>
 
+<!-- Option 7 (v31b, Roy): the launcher in the website's design language. Inline-start column (where reading starts):
+     the title, the gameplay clip, and at its foot the action dock (status + progress right above CAMPAIGN, the ONLINE
+     split button beside it). Inline-end column: the news, full height. -->
 <main class="main" id="main">
   <section class="act" aria-labelledby="logo-h">
-    <div class="logo">
-      <h1 id="logo-h" lang="en" dir="ltr">The Serpent's Oath</h1>
-      <div class="band" aria-hidden="true"></div>
-      <p class="ver" id="ver"></p>
-    </div>
-
-    <div class="modes" id="modes">
-      <button class="slab big" id="primary" type="button" aria-describedby="status-text">
-        <i class="pic" aria-hidden="true"></i>
-        <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
-      </button>
-      <div class="online-w" id="online-w">
-        <button class="slab online" id="online" type="button" aria-haspopup="dialog">
-          <span class="lbl"><span id="online-t" data-t="online"></span><small id="online-s" hidden></small></span><span class="soon" id="online-tag" data-t="soon"></span>
-        </button>
-        <button class="slab online o-more" id="online-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="online-menu"><i class="chev" aria-hidden="true"></i></button>
-        <div class="lmenu omenu" id="online-menu" role="menu" hidden>
-          <button type="button" role="menuitemradio" class="lopt" data-m="online"><span class="o-name" data-t="online"></span><small class="o-hint" data-t="om_online"></small></button>
-          <button type="button" role="menuitemradio" class="lopt" data-m="beta"><span class="o-name" lang="en">BETA ONLINE</span><small class="o-hint" data-t="om_beta"></small></button>
-        </div>
+    <div class="logo"><h1 id="logo-h" lang="en" dir="ltr">The Serpent's Oath</h1><p class="ver" id="ver"></p></div>
+    <figure class="show" id="show">
+      <div class="show-fr">
+        <video id="va" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+        <video id="vb" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+        <div class="show-empty" id="show-empty" hidden><span data-t="no_video"></span></div>
       </div>
-    </div>
+      <button type="button" class="pp" id="pp" aria-pressed="true"><i></i></button>
+      <figcaption id="show-cap"></figcaption>
+    </figure>
 
-    <form class="ipanel parch" id="ipanel" hidden>
+    <form class="ipanel" id="ipanel" hidden>
       <h2 class="ip-h" data-t="ip_h"></h2>
       <dl class="ip-facts" id="ip-facts"></dl>
       <label class="ip-l" for="ip-path" data-t="ip_where"></label>
@@ -63,49 +52,56 @@
       <p class="ip-msg" id="ip-msg" role="alert"></p>
       <div class="ip-row">
         <button type="button" class="chip" id="ip-change" data-t="ip_change"></button>
-        <button type="button" class="chip" id="ip-locate" data-t="ip_locate"></button>
+        <button type="button" class="chip ghost" id="ip-locate" data-t="ip_locate"></button>
       </div>
       <div class="ip-row end">
         <button type="button" class="chip ghost" id="ip-cancel" data-t="cancel"></button>
         <button type="submit" class="slab" id="ip-go"></button>
       </div>
     </form>
-
-    <div class="status" id="status" role="status" aria-live="polite">
-      <div class="st-line"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
-      <div class="pbar" id="pbar" role="progressbar" aria-labelledby="status-text" aria-valuemin="0" aria-valuemax="100"><i id="pbar-fill"></i></div>
-      <div class="st-meta" id="st-meta"></div>
-      <div class="st-acts" id="st-acts"></div>
-    </div>
     <div class="banner" id="banner" hidden></div>
+
+    <div class="dock" id="dock">
+      <div class="status" id="status" role="status" aria-live="polite">
+        <div class="st-line"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
+        <div class="pbar" id="pbar" role="progressbar" aria-labelledby="status-text" aria-valuemin="0" aria-valuemax="100"><i id="pbar-fill"></i></div>
+        <div class="st-meta" id="st-meta"></div>
+        <div class="st-acts" id="st-acts"></div>
+      </div>
+      <div class="modes" id="modes">
+        <button class="big" id="primary" type="button" aria-describedby="status-text">
+          <span class="medal" aria-hidden="true"><svg class="ring" viewBox="0 0 116 116"><circle class="trk" cx="58" cy="58" r="54"/><circle class="val" id="ring" cx="58" cy="58" r="54"/></svg><canvas id="gorgon" width="84" height="84"></canvas></span>
+          <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
+        </button>
+        <div class="onl" id="online-w">
+          <button class="online" id="online" type="button" aria-haspopup="dialog" aria-describedby="online-s">
+            <span id="online-t" data-t="online"></span><span class="soon" id="online-tag" data-t="soon"></span><small id="online-s" class="vh" hidden></small>
+          </button>
+          <button class="onl-more" id="online-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="online-menu"><i aria-hidden="true"></i></button>
+          <div class="onl-menu" id="online-menu" role="menu" hidden>
+            <button type="button" role="menuitemradio" class="lopt om-item" data-m="online"><span class="om-l"><span class="o-name" data-t="online"></span><small class="o-hint" data-t="om_online"></small></span><i class="om-tag" data-t="soon"></i></button>
+            <button type="button" role="menuitemradio" class="lopt om-item is-beta" data-m="beta"><span class="om-l"><span class="o-name" lang="en">BETA ONLINE</span><small class="o-hint" data-t="om_beta"></small></span><i class="om-tag" data-t="beta_tag"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section class="side">
-    <figure class="show" id="show">
-      <div class="show-fr">
-        <video id="va" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-        <video id="vb" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
-        <div class="show-empty" id="show-empty" hidden><span data-t="no_video"></span></div>
-        <button type="button" class="pp" id="pp" aria-pressed="true"><i></i></button>
-      </div>
-      <figcaption id="show-cap"></figcaption>
-    </figure>
-    <section class="news parch" aria-labelledby="news-h">
-      <h2 class="sech" id="news-h"><span data-t="news"></span></h2>
-      <div class="news-list" id="news-list" tabindex="0"></div>
-      <p class="news-foot" id="news-foot"></p>
-    </section>
+  <section class="news" aria-labelledby="news-h">
+    <h2 class="sech" id="news-h"><span data-t="news"></span></h2>
+    <div class="news-list" id="news-list" tabindex="0"></div>
+    <p class="news-foot" id="news-foot"></p>
   </section>
 </main>
 
 <footer class="bbar">
   <button type="button" class="chip learn" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
   <span class="b-ver" id="b-ver" dir="ltr"></span>
-  <button type="button" class="chip exit" id="exit"><span data-t="exit"></span></button>
+  <button type="button" class="chip ghost exit" id="exit"><span data-t="exit"></span></button>
 </footer>
 
 <div class="modal" id="modal" hidden>
-  <div class="m-card parch" role="dialog" aria-modal="true" aria-labelledby="m-h" aria-describedby="m-p">
+  <div class="m-card" role="dialog" aria-modal="true" aria-labelledby="m-h" aria-describedby="m-p">
     <div class="m-crest" aria-hidden="true"></div>
     <h2 id="m-h" data-t="online_h"></h2>
     <p id="m-p" data-t="online_p"></p>
@@ -113,9 +109,9 @@
   </div>
 </div>
 <div class="modal" id="lmodal" hidden>
-  <div class="m-card parch lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
+  <div class="m-card lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
     <div class="m-crest" aria-hidden="true"></div>
-    <svg class="globe big" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg>
+    <svg class="globe lg" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg>
     <h2 id="lm-h"><span lang="he" dir="rtl">בחירת שפה</span> · <span lang="en" dir="ltr">Choose a language</span></h2>
     <div class="lm-row">
       <button type="button" class="slab" data-l="he" lang="he" dir="rtl">עברית</button>
@@ -124,9 +120,9 @@
     <p class="lm-p" id="lm-p"></p>
   </div>
 </div>
-<div class="tip" id="tip" role="tooltip" hidden></div>
-
 <script src="i18n.js"></script>
 <script src="launcher.js"></script>
+<script src="gorgon.js"></script>
+<script src="medal.js"></script>
 </body>
 </html>

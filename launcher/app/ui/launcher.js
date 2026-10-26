@@ -290,8 +290,8 @@
     const O = $('#online'), ot = $('#online-t'), os = $('#online-s'), tag = $('#online-tag');
     O.classList.toggle('beta', beta); $('#online-more').classList.toggle('beta', beta);
     for (const b of document.querySelectorAll('#online-menu .lopt')) b.setAttribute('aria-checked', String((b.dataset.m === 'beta') === beta));
-    tag.hidden = beta; os.hidden = !beta;
-    if (!beta) { ot.textContent = T.online; ot.removeAttribute('lang'); O.setAttribute('aria-haspopup', 'dialog'); O.disabled = false; return; }
+    tag.textContent = beta ? T.beta_tag : T.soon; tag.classList.toggle('is-beta', beta); os.hidden = !beta;
+    if (!beta) { ot.textContent = T.online; ot.removeAttribute('lang'); O.setAttribute('aria-haspopup', 'dialog'); O.disabled = false; O.title = ''; return; }
     ot.textContent = T.beta_online; ot.lang = 'en'; O.removeAttribute('aria-haspopup'); // Latin in both languages (no dir: it lines up with the sub-line)
     // enabled exactly when CAMPAIGN is (the game installed and ready, nothing being installed over it)
     const ok = !!(m && prim && prim.kind === 'campaign' && !prim.disabled);
@@ -300,7 +300,7 @@
     else if (!ok && m.install.status !== 'ready') sub = T.sub_beta_install;
     else if (m.game.launching) sub = m.game.mode === 'online' ? T.sub_launching : prim.sub;
     else if (m.game.running && m.game.mode === 'online') sub = T.sub_playing;
-    os.textContent = sub; O.disabled = !ok;
+    os.textContent = sub; O.title = sub; O.disabled = !ok; // the line is the button's description (option 7 shows only the name and the tag)
   }
   function chooseOnline(v) {
     beta = v === 'beta';
