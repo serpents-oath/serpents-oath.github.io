@@ -30,10 +30,17 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
 ## Decision
 
 1. **The launcher is its own Electron app** (`launcher/app`), the same Electron 43.7.11 runtime the game already used.
-   - It ships as a portable ZIP: `SerpentsOath-Launcher.zip` for Windows x64, plus `-Mac.zip` (Apple silicon) and
-     `-Mac-Intel.zip`.
+   - On Windows it ships as `SerpentsOath-Setup.exe` (v31b, Roy: the site download must be an EXE that installs the
+     launcher, not a ZIP), plus the portable `SerpentsOath-Launcher.zip` of the same files; on a Mac as `-Mac.zip`
+     (Apple silicon) and `-Mac-Intel.zip`.
+   - The setup (NSIS, `launcher/build/installer/launcher-setup.nsi`) installs only the launcher, per user and without
+     admin rights, into `%LOCALAPPDATA%\Programs\The Serpent's Oath Launcher` (not the game's default folder
+     `...\Programs\The Serpent's Oath`, which the launcher fills itself), with Start-menu and desktop shortcuts, an
+     Apps & features entry and "Launch now". Running a newer setup upgrades the launcher in place. Uninstall removes the
+     launcher's own files only; the game files and the saves go only if the player ticks the optional box (off by
+     default).
    - The website offers only the launcher. The launcher installs the game inside its own window: you pick a folder,
-     watch real progress, and the files are verified. There is no separate setup program.
+     watch real progress, and the files are verified.
 2. **The game content is split into four separately addressable files**, built by
    `launcher/build/build-content.mjs`:
    - `index.html`, a tiny page shell;
@@ -64,7 +71,7 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
    - A crash at any point rolls back, or finishes the commit on the next start.
    - The update is applied only while the game window is closed. If the game is running, it downloads and then waits.
 5. **The launcher's self-update is separate and notify-only.** The manifest's `launcher.latest` and `launcher.minimum`
-   drive a banner that links to the website's launcher download. If `minimum` is above the running launcher, the new
+   drive a banner that links to the website's launcher download (the setup: running it again upgrades in place). If `minimum` is above the running launcher, the new
    game is not installed and the installed version stays playable. The launcher never replaces its own executable.
 6. **Install detection**: a marker file, `.serpents-oath-install.json`, in the install root, plus the location saved in
    userData (`launcher/state.json`).
@@ -88,8 +95,8 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
 - **electron-updater / Squirrel (Electron autoUpdater)** for the launcher.
   - On Windows it needs an installer-based package (NSIS or Squirrel), not a portable ZIP.
   - On macOS it needs a Developer ID-signed app; Squirrel.Mac validates the code signature.
-  - Neither prerequisite exists, and adding an installer contradicts "no separate setup program". So the launcher
-    self-update is notify-only. If a signing identity is obtained later, electron-updater is the right upgrade path.
+  - There is no signing identity (the v31b NSIS setup is unsigned and not a Squirrel/electron-updater package). So the
+    launcher self-update is notify-only: the banner sends the player to the site, and the new setup upgrades in place. If a signing identity is obtained later, electron-updater is the right upgrade path.
 - **Keep shipping the whole game as one HTML/ZIP and have the launcher swap it.** Simpler, but every update would be the
   full package (4.8 MB of game plus the whole Electron runtime). Splitting the content costs nothing at runtime and
   makes updates file-level.
@@ -133,7 +140,7 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
 1. Done once (round 33): the key pair exists; `launcher/keys/release-public.pem` is committed and the private key is
    in the owner's project storage.
 2. Each release: `launcher/build/make-release.sh OUT` (the tag is `v<round>`, e.g. `v30`). It writes
-   `OUT/release-v30/` with the launcher ZIPs, `content-*.gz`, and `game-manifest.json` + `.sig`, signed and verified.
+   `OUT/release-v30/` with `SerpentsOath-Setup.exe`, the launcher ZIPs, `content-*.gz`, and `game-manifest.json` + `.sig`, signed and verified.
 3. GitHub > Releases > Draft a new release > tag `v30` > attach every file in that folder > keep "Set as the latest
    release" > Publish.
 4. Optional check: `node launcher/tools/release.mjs verify-remote --tag v30 --pub launcher/keys/release-public.pem

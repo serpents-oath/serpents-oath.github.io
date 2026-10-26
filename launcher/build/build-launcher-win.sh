@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Build the Windows x64 launcher ZIP: "The Serpent's Oath" folder with "The Serpent's Oath.exe" (Electron) and the
-# launcher app in resources/app. No installer, no admin rights; the launcher installs and updates the game itself.
+# Build the Windows x64 launcher: "The Serpent's Oath" folder with "The Serpent's Oath.exe" (Electron) and the
+# launcher app in resources/app, as a portable ZIP and (optionally) as a per-user setup program from the same files.
+# No admin rights either way; the launcher installs and updates the game itself.
 #
-#   launcher/build/build-launcher-win.sh OUT.zip
+#   launcher/build/build-launcher-win.sh OUT.zip [SETUP.exe]
+#
+# SETUP.exe (the website's Windows download) is built with NSIS from installer/launcher-setup.nsi: it installs the
+# launcher into %LOCALAPPDATA%\Programs\The Serpent's Oath Launcher with shortcuts, an uninstaller and "Launch now".
 #
 # Env:
 #   TRUST_PUBKEY  the release public key (PEM) the launcher trusts for game-manifest signatures.
@@ -10,12 +14,17 @@
 #   TEST_KEY=1    is set: then the dev trust.json (a throwaway test key) is used and the ZIP name must contain TESTKEY.
 #   ELECTRON_VERSION (default 43.7.11, as the game ZIP), DL (download cache, default the exe-build dl/ folder),
 #   EXE_BUILD (the existing exe-build folder: resedit tools, patch_exe.js), STAGE_DIR (staging, default a temp dir)
-# Needs: node, unzip, zip, curl (only if Electron is not cached yet).
+# Needs: node, unzip, zip, curl (only if Electron is not cached yet); for SETUP.exe also makensis (NSIS 3) and 7z.
 set -euo pipefail
+if [ -n "${2:-}" ]; then
+  command -v makensis >/dev/null || { echo "makensis (NSIS 3) is needed for the setup program" >&2; exit 1; }
+  command -v 7z >/dev/null || { echo "7z is needed to check the setup program" >&2; exit 1; }
+fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAUNCHER="$(cd "$HERE/.." && pwd)"
 APP="$LAUNCHER/app"
-OUT="${1:?usage: build-launcher-win.sh OUT.zip}"
+OUT="${1:?usage: build-launcher-win.sh OUT.zip [SETUP.exe]}"
+SETUP="${2:-}"
 EXE_BUILD="${EXE_BUILD:-/mnt/project-files/medusa-game/exe-build}"
 DL="${DL:-$EXE_BUILD/dl}"
 ELECTRON_VERSION="${ELECTRON_VERSION:-43.7.11}"
@@ -87,5 +96,35 @@ done
 [ "$(cut -d/ -f1 <<<"$listing" | sort -u)" = "$NAME" ] || { echo "zip must hold exactly one top folder" >&2; exit 1; }
 if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME/resources/app/*" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
 unzip -tq "$OUT"
-[ -z "${STAGE_DIR:-}" ] && rm -rf "$BUILD"
 echo "Done: $OUT ($(du -h "$OUT" | cut -f1)), launcher $VERSION, Electron $ELECTRON_VERSION, key: $KEYSRC"
+
+# 5. the setup program, from exactly the staged folder the ZIP holds
+if [ -n "$SETUP" ]; then
+  say "setup program"
+  UNLIST="$BUILD/uninstall-list.nsh"
+  # every installed file, then every folder deepest first (removed only if empty), as NSIS commands
+  (cd "$STAGE" && { find . -type f | sed 's|^\./||' | sort | while IFS= read -r f; do
+       printf 'Delete "$INSTDIR\\%s"\n' "$(printf '%s' "$f" | sed 's|/|\\|g; s|\$|$$|g')"; done
+     find . -mindepth 1 -type d | sed 's|^\./||' | awk -F/ '{ print NF "\t" $0 }' | sort -rn | cut -f2- | while IFS= read -r d; do
+       printf 'RMDir "$INSTDIR\\%s"\n' "$(printf '%s' "$d" | sed 's|/|\\|g; s|\$|$$|g')"; done; }) > "$UNLIST"
+  BMP=()
+  [ -f "$EXE_BUILD/assets/welcome.bmp" ] && BMP+=("-DWELCOMEBMP=$EXE_BUILD/assets/welcome.bmp")
+  [ -f "$EXE_BUILD/assets/header.bmp" ] && BMP+=("-DHEADERBMP=$EXE_BUILD/assets/header.bmp")
+  TMP_SETUP="$BUILD/SerpentsOath-Setup.exe"; rm -f "$TMP_SETUP"
+  makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$VERSION.0" -DSTAGE="$STAGE" -DICON="$APP/icon.ico" \
+    -DOUTFILE="$TMP_SETUP" -DUNINSTLIST="$UNLIST" "${BMP[@]}" "$HERE/installer/launcher-setup.nsi"
+  # checks: the payload holds the same files as the ZIP, byte for byte for the launcher app, and the same trust key
+  CHK="$BUILD/setup-check"; rm -rf "$CHK"; mkdir -p "$CHK"
+  7z x -y -bd -o"$CHK" "$TMP_SETUP" >/dev/null
+  [ -f "$CHK/$NAME.exe" ] && [ -f "$CHK/Uninstall.exe" ] || { echo "setup payload: launcher exe or uninstaller missing" >&2; exit 1; }
+  want_list="$(cd "$STAGE" && find . -type f | sort)"
+  have_list="$(cd "$CHK" && find . -type f ! -name Uninstall.exe ! -path './$PLUGINSDIR/*' | sort)"
+  [ "$want_list" = "$have_list" ] || { echo "setup payload differs from the ZIP's files:" >&2; diff <(echo "$want_list") <(echo "$have_list") >&2 || true; exit 1; }
+  (cd "$STAGE" && find . -type f -print0 | xargs -0 sha256sum) > "$BUILD/stage.sha"
+  (cd "$CHK" && sha256sum -c --quiet "$BUILD/stage.sha") || { echo "setup payload bytes differ from the ZIP's" >&2; exit 1; }
+  if grep -rq 'PRIVATE KEY' "$CHK/resources/app"; then echo "a private key ended up in the setup" >&2; exit 1; fi
+  mkdir -p "$(dirname "$SETUP")"; cp "$TMP_SETUP" "$SETUP"
+  echo "Done: $SETUP ($(du -h "$SETUP" | cut -f1)), $(wc -l < "$UNLIST") uninstall entries, payload = ZIP files"
+fi
+[ -z "${STAGE_DIR:-}" ] && rm -rf "$BUILD"
+true
