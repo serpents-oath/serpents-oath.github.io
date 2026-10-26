@@ -362,6 +362,8 @@ function start() {
   ipcMain.on('game:lang', (e) => { e.returnValue = fromGame(e) && (model.lang === 'he' || model.lang === 'en') ? model.lang : null; });
   // v31b: which game this window is ('online' from BETA ONLINE, else 'campaign'; game-preload.js soShell.mode, js/mode.js)
   ipcMain.on('game:mode', (e) => { e.returnValue = fromGame(e) ? gameMode : null; });
+  // the launcher's version, for the game's bug reports (game-preload.js soShell.version)
+  ipcMain.on('game:version', (e) => { e.returnValue = fromGame(e) ? app.getVersion() : null; });
   ipcMain.on('game:initialDisplay', (e, full) => { if (fromGame(e) && full) gameWin.setFullScreen(true); });
 
   app.on('second-instance', () => {
