@@ -327,10 +327,19 @@ export async function extract(o = {}) {
         if (!npc && folk?.spawn) { try { npc = folk.spawn(S, f); if (npc?.rig?.root) npc.rig.root.visible = false; } catch (e) { warn('spawn ' + f.id, e); } }
         const tr = trades.find((q) => q.role === f.role);
         const at = tr || (npc?.pos ? { x: Math.round(npc.pos.x), z: Math.round(npc.pos.z) } : { x: Math.round(S.cx ?? P.x), z: Math.round(S.cz ?? P.z) });
-        people.push({ id: f.id, role: f.role, name: nm(npc?.name) || ROLE[f.role] || L(f.role, f.role), x: at.x, z: at.z, inside: !!npc?.inside });
+        // (site r34) each person's own portrait from their own rig (the role pictures made every elder, priest... look alike)
+        let pic = null;
+        if (o.portraits !== false && npc?.rig?.root) {
+          const root = npc.rig.root, keep = { p: root.position.clone(), r: root.rotation.y, v: root.visible, parent: root.parent };
+          try { root.position.set(0, 0, 0); root.rotation.y = 0; root.visible = true; if (npc.badge) npc.badge.visible = false; idle(npc.rig, (await import('../../js/models.js')).animateRig);
+            pic = img('npc-' + f.id, await portrait(root, { size: 96, yaw: -.45, pitch: .12 })); }
+          catch (e) { warn('portrait ' + f.id, e); }
+          finally { root.position.copy(keep.p); root.rotation.y = keep.r; root.visible = keep.v; if (npc.badge) npc.badge.visible = true; keep.parent?.add(root); }
+        }
+        people.push({ id: f.id, role: f.role, name: nm(npc?.name) || ROLE[f.role] || L(f.role, f.role), x: at.x, z: at.z, inside: !!npc?.inside, img: pic });
         if (people.length % 6 === 0) await tick();
       }
-      out.push({ id: S.id, kind: P.kind || (S.landmark ? 'landmark' : 'village'), name: nm(P.name) || L(S.id, S.id), sub: nm(P.sub), x: Math.round(P.x ?? S.cx), z: Math.round(P.z ?? S.cz),
+      out.push({ id: S.id, img: (people.find((q) => q.role === 'elder') || people[0])?.img || null, kind: P.kind || (S.landmark ? 'landmark' : 'village'), name: nm(P.name) || L(S.id, S.id), sub: nm(P.sub), x: Math.round(P.x ?? S.cx), z: Math.round(P.z ?? S.cz),
         level: RPG?.regionLevel ? Math.round(RPG.regionLevel(P.x ?? S.cx, P.z ?? S.cz)) : null, temple: !!S.templeDoor, trades, people });
     }
     return out;
@@ -354,7 +363,14 @@ export async function extract(o = {}) {
     const NAMES = I18N?.NAMES || {}, out = [];
     const src = (await Promise.all(['story.js', 'opening.js', 'isle.js', 'portals.js', 'quests.js', 'giants.js', 'knights.js', 'ferry.js'].map((f) => fetch('/js/' + f).then((r) => (r.ok ? r.text() : '')).catch(() => '')))).join('\n');
     const CA = await opt('../../js/cast.js'), MD = await opt('../../js/models.js'), BO = await opt('../../js/boss.js');
-    const makers = { ...(CA?.CAST || {}), kampe: BO?.makeKampe, V: MD?.makeV, rain: MD?.makeRain, philon: MD?.makePhilon, priestess: MD?.makePriestess, rider: MD?.makeRider, raven: MD?.makeRaven, soul: CA?.makeLostSoul, atropos: null };
+    const IF = await opt('../../js/isle_foes.js'), BE = await opt('../../js/bestiary.js'), EN = await opt('../../js/encounters.js');
+    // (site r34) the rest of the cast, as the game makes them (Echo is see-through and doesn't survive the ink pass; the
+    // captain's maker isn't exported; Roye's voice has no body)
+    const makers = { ...(CA?.CAST || {}), kampe: BO?.makeKampe, V: MD?.makeV, rain: MD?.makeRain, philon: MD?.makePhilon, priestess: MD?.makePriestess, rider: MD?.makeRider, raven: MD?.makeRaven, soul: CA?.makeLostSoul,
+      atropos: () => MD.makeStatue('#d7d2c6', false), helmsman: IF?.makeHelmsman, damalis: BE?.makeHeifer, brontes: () => BE.makeCyclops({ giant: true }),
+      steropes: () => { const r = BE.makeCyclops({ giant: true }), tint = new THREE.Color(.6, .68, .82); r.root.traverse((q) => { if (q.isMesh && q.material?.color) { q.material = q.material.clone(); q.material.color.multiply(tint); } }); return r; },
+      enc_trader: () => EN.makeWanderer(800), enc_wounded: () => { for (let k = 0; ; k++) { const r = CA.makeVillager(4000 + k * 7); if ((!r.info?.female && !r.info?.child) || k > 12) return r; } },
+      vista_caravan: () => CA.makeTrader(4), vista_pyre: () => CA.makeElder(), vista_flock: () => CA.makeShepherd(), vista_fallen: () => CA.makeVillager(38) };
     for (const [key, v] of Object.entries(NAMES)) {
       if (key.startsWith('tf_') || key === 'none' || key === 'voice') continue;
       const name = nm(v.n); if (!name || !(name.en || name.he)) continue; // (a speaker with no name, such as the veiled one, isn't a character to list)
