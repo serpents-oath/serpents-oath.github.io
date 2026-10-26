@@ -10,11 +10,17 @@
 // ('serpents-oath-save'), which the launcher reads (launcher/app/ui/launcher.js pickLang). That old key is otherwise
 // left as it was: on first run its progress is copied into slot 1 (the newer of local and cloud) and it stays as a
 // backup for a release.
+// BETA ONLINE (js/mode.js isOnline): online play never touches the campaign's records. No slot, no active slot, no
+// pictures, no cloud copy; the player's settings (keys, music, sound, ...) are kept under their own key 'so-online-player'
+// (read over the campaign's as a starting point). js/online/guard.js also blocks any write to the campaign's keys.
+import { isOnline } from './mode.js';
+const ONLINE = isOnline();
 const LEGACY = 'serpents-oath-save';
 export const SLOT_COUNT = 3;
 const SLOT_KEY = (n) => LEGACY + '-' + n;
 const THUMB_KEY = (n) => 'serpents-oath-thumb-' + n;
-const PLAYER_KEY = 'serpents-oath-player';
+const CAMPAIGN_PLAYER_KEY = 'serpents-oath-player';
+const PLAYER_KEY = ONLINE ? 'so-online-player' : CAMPAIGN_PLAYER_KEY;
 const ACTIVE_KEY = 'serpents-oath-active';
 const LANG_KEY = 'serpents-oath-lang';
 const MIGRATED_KEY = 'serpents-oath-slots'; // '1' once the old single save has been looked at
@@ -39,22 +45,22 @@ const cloudName = (n) => 'save-' + n;
 
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const okSlot = (n) => Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
+const okSlot = (n) => !ONLINE && Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;
 export const hasGame = (d) => !!(d && d.v === 2 && d.hero && !d.del);
 
 // ---- player-wide settings ----
-export function player() { return read(PLAYER_KEY) || {}; }
+export function player() { return read(PLAYER_KEY) || (ONLINE ? { ...(read(CAMPAIGN_PLAYER_KEY) || {}) } : {}); }
 let pTimer = null;
 export function savePlayer(patch) {
   const next = Object.assign(player(), patch, { t: Date.now() });
   write(PLAYER_KEY, next);
   clearTimeout(pTimer);
-  pTimer = setTimeout(async () => { if (!db) return; try { await ref('player').set(player()); } catch { /* read-only or offline */ } }, 800);
+  pTimer = setTimeout(async () => { if (!db || ONLINE) return; try { await ref('player').set(player()); } catch { /* read-only or offline */ } }, 800);
 }
 
 // ---- the active slot ----
 export function activeSlot() { try { const n = +localStorage.getItem(ACTIVE_KEY); return okSlot(n) ? n : 0; } catch { return 0; } }
-export function setActiveSlot(n) { try { if (okSlot(n)) localStorage.setItem(ACTIVE_KEY, String(n)); else localStorage.removeItem(ACTIVE_KEY); } catch { /* */ } }
+export function setActiveSlot(n) { if (ONLINE) return; try { if (okSlot(n)) localStorage.setItem(ACTIVE_KEY, String(n)); else localStorage.removeItem(ACTIVE_KEY); } catch { /* */ } }
 export function slotLocal(n) { return okSlot(n) ? read(SLOT_KEY(n)) : null; }
 
 // what older code reads: the active journey with the player's settings over it (ui.js tips, the dev start's keys)
@@ -87,7 +93,7 @@ export function save(patch) {
   timer = setTimeout(flush, 800);
 }
 async function flush() {
-  if (!db) return;
+  if (!db || ONLINE) return;
   for (const n of Object.keys(pending)) { const data = pending[n]; delete pending[n]; try { await ref(cloudName(n)).set(data); } catch { /* read-only viewer or offline */ } }
 }
 
@@ -109,6 +115,7 @@ export async function deleteSlot(n) {
 const getCloud = async (name) => { try { const s = await withTimeout(ref(name).get(), 5000); return s && s.exists ? s.data() : null; } catch { return null; } };
 const newer = (a, b) => ((b?.t || 0) > (a?.t || 0) ? b : a);
 export async function loadSlots() {
+  if (ONLINE) return [...Array(SLOT_COUNT)].map((_, i) => ({ n: i + 1, data: null })); // (online has no campaign slots)
   const cloud = await cloudReady();
   const remote = cloud ? await Promise.all([...Array(SLOT_COUNT)].map((_, i) => getCloud(cloudName(i + 1)))) : [];
   const out = [];

@@ -1367,6 +1367,17 @@ html[dir="rtl"] #title.home .cont { background: linear-gradient(270deg, rgba(246
 html[lang="he"] #title.home .rail.online { top: 184px; }
 #title.home .rail.online .list { margin-top: 14px; }
 #title.home .rail.online .foot { top: auto; position: static; margin-top: 14px; }
+/* online: the sign-in / create-account switch, the create-account form, the signed-in card (BETA ONLINE, Phase B) */
+#title.home .orow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#title.home .olink { padding: 6px 8px; margin-inline-end: -8px; border-radius: 6px; font: 600 15px/1.2 var(--font-body); color: var(--teal); text-decoration: underline; text-underline-offset: 3px; }
+#title.home .olink.focus, #title.home .olink:focus-visible { outline: none; color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+#title.home .ohint { font-style: normal; font-weight: 500; color: rgba(206, 214, 255, .45); }
+#title.home .login.reg .fld { margin-bottom: 10px; }
+#title.home .login.reg .in { height: 48px; }
+#title.home .li.enter:disabled { opacity: .6; cursor: progress; }
+#title.home .ohello { margin: 4px 0 8px; font: 500 21px/1.3 var(--font-body); color: var(--rail-ink); }
+#title.home .ohello bdi { font-weight: 700; color: var(--gold); }
+#title.home .osoon { margin: 0 0 14px; font: 500 16px/1.4 var(--font-body); color: var(--rail-dim); }
 #title.home [data-screen="continue"] .rail, #title.home [data-screen="new"] .rail, #title.home [data-screen="confirm"] .rail { opacity: 0; transform: translateX(-30px); pointer-events: none; }
 html[dir="rtl"] #title.home [data-screen="continue"] .rail, html[dir="rtl"] #title.home [data-screen="new"] .rail, html[dir="rtl"] #title.home [data-screen="confirm"] .rail { transform: translateX(30px); }
 #title.home [data-screen="continue"] .head, #title.home [data-screen="new"] .head, #title.home [data-screen="confirm"] .head { opacity: 0; }

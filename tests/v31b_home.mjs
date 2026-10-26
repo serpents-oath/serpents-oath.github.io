@@ -10,7 +10,8 @@
 //      cards read move to the player record; the language is kept where the launcher reads it
 //   6. the cloud copy (a stand-in for claude.ai's db): the newer of local and cloud wins, for slots and for the migration
 //   7. the scene behind it: the computer's hour (or ?hour=), the game's day phases, one seamless loop
-//   8. online mode (?mode=online, the launcher's BETA ONLINE): the same home with a sign-in in place of the saves; no login yet
+//   8. online mode (?mode=online, the launcher's BETA ONLINE): the same home with a sign-in in place of the saves; with the
+//      placeholder config (js/online/config.js routed) signing in says the service is not set up (tests/online_b.mjs signs in for real)
 //   PORT=8992 node tests/v31b_home.mjs    (a static server serving this folder on PORT)
 // Prints one line per check and "V31B HOME: n passed, m failed"; exits 1 on any failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -268,6 +269,8 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
 {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  // the online service's address as placeholders, so this stays offline (tests/online_b.mjs signs in against a local server)
+  await page.route('**/js/online/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: "export const SUPABASE_URL = 'https://YOUR-PROJECT-REF.supabase.co'; export const SUPABASE_KEY = 'YOUR-ANON-OR-PUBLISHABLE-KEY'; export const EMAIL_DOMAIN = 'players.serpents-oath.invalid';" }));
   await page.goto(URL); await page.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-save-1', JSON.stringify({ v: 2, hero: { level: 9 }, story: { ch: 'ch1' }, t: Date.now() })); localStorage.setItem('serpents-oath-slots', '1'); });
   await page.goto(URL + '?mode=online&lang=en&hour=21');
   await page.waitForSelector('#title.home form.login', { timeout: 60000 }); await sleep(500);
@@ -283,7 +286,8 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   v = await page.evaluate(() => ({ msg: document.querySelector('#title .omsg').textContent, bad: document.querySelectorAll('#title .fld.bad').length, f: document.activeElement.name }));
   ok('online: an empty password is pointed out, its field takes the focus', /username and a password/.test(v.msg) && v.bad === 1 && v.f === 'password', JSON.stringify(v));
   await page.keyboard.type('secret'); await page.keyboard.press('Enter'); await sleep(200);
-  ok('online: filled in, Enter shows "coming soon" and stays home (no login yet)', /coming soon/.test(await page.$eval('#title .omsg', (e) => e.textContent)) && !!(await page.$('#title')) && (await page.evaluate(() => window.__g?.state)) !== 'play');
+  await page.waitForFunction(() => !document.querySelector('#title [data-a=login]')?.disabled);
+  ok('online: filled in, Enter says the online service is not set up (placeholder config) and stays home', /not set up/.test(await page.$eval('#title .omsg', (e) => e.textContent)) && !!(await page.$('#title')) && (await page.evaluate(() => window.__g?.state)) !== 'play');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
   ok('online: the arrows go on to Sign in and Settings', (await page.evaluate(() => document.activeElement.dataset.a)) === 'settings');
   await page.keyboard.press('Enter'); await sleep(400);

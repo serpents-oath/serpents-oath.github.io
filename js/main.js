@@ -1,4 +1,6 @@
 // The Serpent's Oath: open world. Boot, the main loop, camera, HUD sync, the script API the story uses.
+import './online/guard.js'; // BETA ONLINE: first, so in online mode nothing below can write the campaign's saves
+import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
@@ -2001,7 +2003,7 @@ function togglePause(tab, mode) {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
-  if (!home) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) }));
+  if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
   if (!home) o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
   const tabs = [...o.querySelectorAll('.ptab')];
@@ -2087,7 +2089,8 @@ function showTitle() {
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
   createHome(document.getElementById('ui'), {
     hour: hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null, still: !!new URLSearchParams(location.search).get('still'),
-    online: isOnline(), // the launcher's BETA ONLINE: a sign-in in place of the saves (no account logic yet)
+    online: isOnline(), // the launcher's BETA ONLINE: a sign-in in place of the saves
+    auth: isOnline() ? online : null, // js/online/client.js: register, sign in, sign out, the stored session
     loadSlots: async () => {
       const sl = await loadSlots();
       const p2 = player(); if (p2.music === false) audio.setMusic(false); if (p2.sfx === false) audio.setSfx(false);
