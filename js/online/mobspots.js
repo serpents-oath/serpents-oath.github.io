@@ -22,6 +22,7 @@ export const TOWN_PAD = 45, TOWN_MUL = 1.4; // towns and villages: their radius 
 export const MARK_PAD = 35; // landmarks: their radius + this
 export const ROAD_CLEAR = 22; // no spot within this of a road's centre line
 export const SAFE = { place: 'elaia', r: 420 }; // the starting town and its fields: the first steps are quiet
+export const HAMLET_CLEAR = 60, START_CLEAR = 180; // the hamlets by the roads (poi.js g.poiHamlets) and the one a new character starts in (online/levels.js)
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
 
 const cache = new Map();
@@ -77,8 +78,19 @@ export class MobSpots {
   // spots near (x, z) within r
   near(x, z, r) {
     const out = [], i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const S = spotAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r) out.push(S); }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const S = spotAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r && this.clear(S)) out.push(S); }
     return out;
+  }
+  // (the hamlets are laid out with the world, so this check is made in play, once a spot, and kept)
+  clear(S) {
+    const H = this.g.poiHamlets; if (!H) return true;
+    let c = (this.clr ||= new Map()).get(S.id);
+    if (c === undefined) {
+      const st = this.g.onlineLevels?.startPoint?.();
+      c = !(st && Math.hypot(S.x - st.x, S.z - st.z) < START_CLEAR) && !H.some((h) => Math.hypot(S.x - h.cx, S.z - h.cz) < HAMLET_CLEAR);
+      this.clr.set(S.id, c);
+    }
+    return c;
   }
   reset() { for (const s of this.state.values()) { s.live = null; s.kills = 0; } }
   killed(e) { const s = e.spot && this.state.get(e.spot); if (s) s.kills++; }

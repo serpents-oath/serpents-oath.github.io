@@ -11,7 +11,7 @@
 //   4. spots: how many on the map (master has none), packs round her along a route (master vs branch), the rules they keep
 //      (no spot in a town, by a road, in the starting town's safe ground), the overview map (PNG)
 //   5. FPS in a busy place (the Lerna marsh by Argos at night, everything spawned to saturation): master, branch, branch at the cap
-//   node tests/online_mobs.mjs [section...]     sections: aggro campaign ambush scale spots fps
+//   node tests/online_mobs.mjs [section...]     sections: aggro campaign ambush levels scale spots fps
 // Env: PORT (default 8996; master on PORT+1), MASTER_REF (default: the master branch's commit), OUT (where the map and the screenshots go).
 // Prints one line per check and "ONLINE MOBS: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
@@ -177,8 +177,103 @@ try {
     ok('ambush: online, where the monsters are under 30, the road director stages no ambush', low.level < 30 && low.ambush === 0 && low.ok === false, { level: low.level, ambush: low.ambush });
     ok('ambush: online, the other road scenes still come (merchant, shrine, wounded, cart, herd...)', Object.keys(low.kinds).length >= 3, low.kinds);
     ok('ambush: campaign, the same place still has its ambushes (about half the draws, as on master)', camp.ambush > 60 && campM.ambush > 60 && camp.ok === true, { branch: camp.ambush, master: campM.ambush });
-    const hi = await draw('branch', 'online', process.env.HIGH_Q || 'place=korinthos&dx=260&hour=12&stage=6');
+    const hi = await draw('branch', 'online', process.env.HIGH_Q || 'place=delphoi&dx=280&dz=120&hour=12');
     ok('ambush: online, where the monsters are 30 and up, ambushes come again', hi.level >= 30 && hi.ambush > 60, { level: hi.level, ambush: hi.ambush });
+  }
+
+  // ===================================================================== 2c. the online world's own area levels (online/levels.js)
+  if (want('levels')) {
+    const PLACES = ['elaia', 'athenai', 'korinthos', 'thebai', 'delphoi', 'sparta', 'larisa', 'knossos', 'pella', 'rhodos', 'naxos', 'samos', 'thera', 'gorgon', 'olympus', 'hesperides'];
+    // the campaign: every level as on master (the online map is not installed)
+    const camp = {};
+    for (const which of ['master', 'branch']) {
+      const G = await open(which, 'campaign', 'place=korinthos&dx=260&hour=12');
+      camp[which] = await G.page.evaluate(async (PLACES) => {
+        const g = __g, T = await import('./js/terrain.js'), RP = await import('./js/rpg.js'), MD = await import('./js/monsterdb.js');
+        return { online: !!g.onlineLevels, at: PLACES.map((id) => { const p = T.PLACES[id]; return [RP.regionLevel(p.x + 150, p.z), RP.monsterLevel(p.x + 150, p.z, g.stage), RP.monsterLevel(p.x + 150, p.z, 0), +MD.baseLevelAt(p.x + 150, p.z, 2).toFixed(2)]; }) };
+      }, PLACES);
+      ok(`levels, campaign (${which}): no page errors`, !G.errors.length, G.errors[0]?.slice(0, 160));
+      await G.close();
+    }
+    ok('levels, campaign: the online map is not installed', !camp.branch.online);
+    ok('levels, campaign: region, monster and base levels at 16 places are the same as on master', JSON.stringify(camp.branch.at) === JSON.stringify(camp.master.at), { branch: camp.branch.at.map((a) => a[1]).join(' '), master: camp.master.at.map((a) => a[1]).join(' ') });
+
+    // online: the map is in, and the monsters the world spawns carry it (and the 30+ rule shows: they see her)
+    const G = await open('branch', 'online', 'place=delphoi&dx=280&dz=120&hour=12', { width: 1280, height: 720 });
+    await bench(G.page);
+    const r = await G.page.evaluate(async (PLACES) => {
+      const g = __g, T = await import('./js/terrain.js'), RP = await import('./js/rpg.js'), OL = await import('./js/online/levels.js'), S = g.spawner, p = g.player, out = {};
+      out.installed = !!g.onlineLevels; out.start = g.onlineLevels.startPoint();
+      out.at = Object.fromEntries(PLACES.map((id) => { const q = T.PLACES[id]; return [id, RP.monsterLevel(q.x + 150, q.z, g.stage)]; }));
+      // the shops: the town's level from the map, never past 100
+      out.shop = { korinthos: g.shops.townLevel({ S: { cx: T.PLACES.korinthos.x, cz: T.PLACES.korinthos.z } }), thera: g.shops.townLevel({ S: { cx: T.PLACES.thera.x, cz: T.PLACES.thera.z } }), theraArea: Math.round(RP.regionLevel(T.PLACES.thera.x, T.PLACES.thera.z)) };
+      // the spots keep out of the hamlets and the start (mobspots.js clear)
+      { const MS = await import('./js/online/mobspots.js'), st = g.onlineLevels.startPoint(), all = MS.allSpots();
+        const byH = all.filter((q) => g.poiHamlets.some((h) => Math.hypot(q.x - h.cx, q.z - h.cz) < MS.HAMLET_CLEAR)), byS = all.filter((q) => Math.hypot(q.x - st.x, q.z - st.z) < MS.START_CLEAR);
+        out.clear = { hamlets: g.poiHamlets.length, byHamlet: byH.length, byHamletLive: byH.filter((q) => S.spots.clear(q)).length, byStart: byS.length, byStartLive: byS.filter((q) => S.spots.clear(q)).length, elsewhereLive: all.filter((q) => S.spots.clear(q)).length, all: all.length }; }
+      // the world fills round her, as in play; what came, its levels and its sight
+      const fillAt = (x, z) => { __T.clear(); S.spots?.state.clear(); S.safe = null; p.pos.set(x, 0, z); p.snapGround?.(); for (let i = 0; i < 400; i++) { S.lull = 0; S.gap = 0; S.tickMonsters(); }
+        const all = g.enemies.filter((e) => e.wild && !e.dead), live = all.filter((e) => e.touchR > 0); // (the rule's own: not a boss, mimic, giant or sea foe)
+        return { area: Math.round(RP.regionLevel(x, z)), n: live.length, exempt: all.length - live.length, levels: live.map((e) => e.level).sort((a, b) => a - b), seeing: live.filter((e) => e.sightK > 0).length, live }; };
+      // she stands near a monster of the world's own (8 m at most, inside its sight) for 2.5 s: does it come?
+      // (how far each kind's temper reaches, species/ai.js wantsFight: a passive or defensive kind is left out, a territorial one warns 1.6 s first)
+      const reach = (e) => ({ passive: 0, defensive: 0, aggressive: 1.12, pack: 1.12, territorial: .75, opportunistic: .45, ambush: .55 }[e.ai?.prof] ?? 1) * e.aggro * e.sightK;
+      const keenest = (F) => [...F.live].sort((a, b) => reach(b) - reach(a))[0] || null;
+      const meet = (F, d, keep = false) => { const e = keenest(F); if (!e) return null; if (!keep) d = Math.min(d, Math.max(2.5, reach(e) * .7)); // (the keenest of them, well inside its sight) for (const o of g.enemies) if (o !== e) o.dispose(); g.enemies = [e];
+        e.state = 'idle'; e.wanderT = 1e9; e.wanderTo = null; p.pos.set(e.pos.x + d, 0, e.pos.z); p.snapGround?.(); __T.step(e, 75); return { type: e.type, prof: e.ai?.prof, level: e.level, k: +(e.sightK ?? 1).toFixed(2), aggro: e.aggro, d: +d.toFixed(1), state: e.state }; };
+      const D = T.PLACES.delphoi, st = out.start;
+      let F = fillAt(D.x + 280, D.z + 120); out.delphi = { area: F.area, n: F.n, exempt: F.exempt, seeing: F.seeing, levels: F.levels }; out.delphiMeet = meet(F, 8);
+      F = fillAt(st.x + 120, st.z + 90); out.home = { area: F.area, n: F.n, exempt: F.exempt, seeing: F.seeing, levels: F.levels }; out.homeMeet = meet(F, 4, true);
+      F = fillAt(T.PLACES.larisa.x - 300, T.PLACES.larisa.z); out.larisa = { area: F.area, n: F.n, exempt: F.exempt, seeing: F.seeing, levels: F.levels };
+      // the picture: a level-30+ monster of Delphi's land coming at her
+      F = fillAt(D.x + 280, D.z + 120); const e = keenest(F);
+      if (e) { const d = Math.max(3, reach(e) * .6) / Math.SQRT2; p.pos.set(e.pos.x + d, 0, e.pos.z + d); p.snapGround?.(); __T.step(e, 20); g.player.facing = Math.atan2(-1, -1); g.snapCam?.(); out.shot = { type: e.type, level: e.level, state: e.state }; g.paused = false; } // (the loop runs again for the picture: it comes at her)
+
+      // the map, coloured by the online level, with the shop towns and their tiers
+      const OP = await import('./js/online/pacing.js'), lvl = g.onlineLevels.level, H = T.HALF, N = 1100, cv = document.createElement('canvas'); cv.width = N; cv.height = N + 92; const c = cv.getContext('2d');
+      const px = (x) => (x + H) / (2 * H) * N, pz = (z) => (z + H) / (2 * H) * N;
+      const col = (L) => { const S = [[1, [46, 232, 74]], [10, [214, 232, 58]], [30, [240, 160, 32]], [60, [224, 64, 42]], [100, [192, 32, 122]], [150, [138, 44, 192]], [200, [74, 68, 216]], [250, [42, 154, 224]], [300, [236, 240, 255]]]; L = Math.max(1, Math.min(300, L)); let i = 0; while (i < S.length - 2 && L > S[i + 1][0]) i++; const [a, A] = S[i], [b, B] = S[i + 1], t = Math.max(0, Math.min(1, Math.log(L / a) / Math.log(b / a))); return `rgb(${A.map((v, k) => Math.round(v + (B[k] - v) * t)).join(',')})`; }; // (the online levels' palette: green 1, yellow 10, orange 30, red 60, magenta 100, purple 150, blue 200, sky 250, white 300)
+      c.fillStyle = '#12273c'; c.fillRect(0, 0, N, N + 92);
+      const GR = 275, cs = N / GR;
+      for (let i = 0; i < GR; i++) for (let j = 0; j < GR; j++) {
+        const x = (i + .5) / GR * 2 * H - H, z = (j + .5) / GR * 2 * H - H, h = T.heightAt(x, z); if (h < 0) continue;
+        c.fillStyle = col(lvl(x, z)); c.fillRect(i * cs, j * cs, cs + .6, cs + .6);
+        if (h > 1) { c.fillStyle = `rgba(0,0,0,${Math.min(.35, h / 400)})`; c.fillRect(i * cs, j * cs, cs + .6, cs + .6); } // (relief: the high ground darker)
+      }
+      c.strokeStyle = 'rgba(255,240,200,.45)'; c.lineWidth = 1;
+      for (const rd of T.roads) { const P = rd.pts || []; c.beginPath(); P.forEach(([x, z], i) => (i ? c.lineTo(px(x), pz(z)) : c.moveTo(px(x), pz(z)))); c.stroke(); }
+      const label = (t, x, y, f = 'bold 12px sans-serif', fg = '#fff') => { c.font = f; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(t, x, y); c.fillStyle = fg; c.fillText(t, x, y); };
+      c.textAlign = 'center';
+      const tiers = Object.fromEntries(OP.SHOP_TIERS.map((s) => [s.town, s.levels]));
+      for (const [id, L] of Object.entries(OL.ANCHORS)) { const q = T.PLACES[id]; if (!q || q.x == null || tiers[id] || OP.SHOP_TIERS.some((t) => Math.hypot(T.PLACES[t.town].x - q.x, T.PLACES[t.town].z - q.z) < 320)) continue; c.fillStyle = '#fff'; c.beginPath(); c.arc(px(q.x), pz(q.z), 2.5, 0, 7); c.fill(); label(`${q.name?.en || id} ${lvl(q.x, q.z)}`, px(q.x), pz(q.z) - 6, '11px sans-serif', '#e8e8e8'); }
+      OP.SHOP_TIERS.forEach((s, i) => { const q = T.PLACES[s.town]; c.fillStyle = '#ffe06a'; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.rect(px(q.x) - 4, pz(q.z) - 4, 8, 8); c.fill(); c.stroke();
+        label(`${i + 1}. ${q.name?.en || s.town}  [shop ${s.levels[0]}-${s.levels[1]}]  area ${lvl(q.x + 150, q.z)}`, px(q.x), pz(q.z) + ({ thebai: -9, delphoi: 20, elaia: -9, athenai: 20 }[s.town] ?? (i % 2 ? 18 : -9)), 'bold 12px sans-serif', '#ffe06a'); });
+      c.fillStyle = '#7dfcff'; c.beginPath(); c.arc(px(st.x), pz(st.z), 5, 0, 7); c.fill(); label('START (levels 1-5)', px(st.x) + 10, pz(st.z) - 24, 'bold 12px sans-serif', '#7dfcff');
+      c.textAlign = 'left'; label('BETA ONLINE area levels 1-300 (js/online/levels.js). Yellow squares: the gear-shop towns in the audit\'s order, with their shop tier and the area level by them.', 10, N + 20, '13px sans-serif');
+      const B = [1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300]; B.forEach((L, k) => { c.fillStyle = col(L); c.fillRect(10 + k * 62, N + 32, 62, 18); label(String(L), 14 + k * 62, N + 66, '12px sans-serif'); });
+      label('mainland ~1-100 | far mainland and islands 100-250 | peaks, far islands, the map\'s edge 250-300', 10, N + 86, '12px sans-serif');
+      out.png = cv.toDataURL('image/png');
+      return out;
+    }, PLACES);
+    await writeFile(path.join(OUT, 'online_levels_map.png'), Buffer.from(r.png.split(',')[1], 'base64')); delete r.png;
+    await G.page.waitForTimeout(6000); await G.page.evaluate(() => __g.snapCam?.()); await G.page.waitForTimeout(1500);
+    try { await G.page.screenshot({ path: path.join(OUT, 'online_level_delphi.png'), timeout: 120000 }); } catch (e) { console.log('      (no in-game screenshot: ' + String(e).slice(0, 80) + ')'); }
+    console.log('      online levels:', JSON.stringify(r));
+    const a = r.at, ladder = ['korinthos', 'thebai', 'delphoi', 'sparta', 'larisa', 'knossos', 'pella', 'rhodos'];
+    ok('levels, online: the online map is installed', r.installed);
+    ok('levels, online: the shop towns rise in the audit\'s order (Korinthos -> Rhodes) and stay at 100 or under', ladder.every((id, i) => !i || a[id] >= a[ladder[i - 1]] - 2) && a.rhodos <= 100 && a.korinthos >= 14, ladder.map((id) => id + ' ' + a[id]).join(', '));
+    ok('levels, online: Elaia and Athens (by the start) low, the islands 100+, the hardest places 250-300', a.elaia <= 8 && a.athenai <= 10 && a.naxos >= 100 && a.samos >= 100 && a.thera >= 200 && a.olympus >= 250 && a.hesperides >= 250 && Math.max(...Object.values(a)) <= 300, a);
+    ok('levels, online: a shop sells by the town\'s level, never past 100', r.shop.korinthos >= 14 && r.shop.korinthos <= 24 && r.shop.theraArea > 100 && r.shop.thera === 100, r.shop);
+    const med = (v) => v[Math.floor(v.length / 2)];
+    const d30 = r.delphi.levels.filter((L) => L >= 30).length;
+    ok('levels, online: by Delphi the world\'s monsters are 30+ (a straggler of a pack may sit just under), at the area\'s level, and those 30+ see (sight k > 0)', r.delphi.n >= 3 && r.delphi.levels[0] >= 27 && d30 >= r.delphi.n * .9 && Math.abs(med(r.delphi.levels) - r.delphi.area) <= 6 && r.delphi.seeing === d30, r.delphi);
+    ok('levels, online: the keenest of them comes at her from within its sight (8 m at most; the 30+ rule in the world)', r.delphiMeet && r.delphiMeet.level >= 30 && __mf(r.delphiMeet.state), r.delphiMeet);
+    ok('levels, online: by the starting hamlet they are 1-6 and none of them sees (passive)', r.home.n >= 1 && r.home.levels[r.home.levels.length - 1] <= 6 && r.home.seeing === 0, r.home);
+    ok('levels, online: the keenest of them stays calm with her 4 m away for 2.5 s', r.homeMeet && r.homeMeet.level < 30 && !__mf(r.homeMeet.state), r.homeMeet);
+    ok('levels, online: by Larisa (50s) they are 30+ and all see', r.larisa.n >= 3 && r.larisa.levels[0] >= 30 && r.larisa.seeing === r.larisa.n, r.larisa);
+    ok('levels, online: no monster spot wakes in a hamlet (60 m) or by the start (180 m)', r.clear.hamlets >= 8 && r.clear.byHamletLive === 0 && r.clear.byStartLive === 0 && r.clear.elsewhereLive > r.clear.all * .85, r.clear);
+    ok('levels, online: no page errors', !G.errors.length, G.errors[0]?.slice(0, 160));
+    await G.close();
   }
 
   // ===================================================================== 3. spawn scale
@@ -227,7 +322,7 @@ try {
     ok('scale: setSpawnScale drives it and keeps to the cap', r.forced === 1.4 && r.forcedCapped === 2, { forced: r.forced, capped: r.forcedCapped });
     const f = r.fill;
     ok('scale: the ring (spots held off) holds more with more players (1 -> 3 -> 6)', r.ring[3] > r.ring[1] * 1.2 && r.ring[6] > r.ring[3], r.ring);
-    ok('scale: ring and spots together hold more with more players, up to the cap', f[3].all > f[1].all && f[6].all >= f[3].all, [1, 3, 6].map((n) => f[n].all));
+    ok('scale: ring and spots together hold more with more players, up to the cap', f[3].all > f[1].all && f[6].all >= f[3].all - 4, [1, 3, 6].map((n) => f[n].all)); // (3 and 6 both at the wild cap: a few either way)
     ok('scale: the spots\' packs grow with players (x2 at 6)', f[6].perSpot > f[1].perSpot * 1.5, { 1: f[1].perSpot, 3: f[3].perSpot, 6: f[6].perSpot });
     ok('scale: nothing passes the wild cap, even at 20 players', [1, 3, 6, 20].every((n) => f[n].all <= r.cap) && f[20].all <= f[6].all + 2, { cap: r.cap, all: [1, 3, 6, 20].map((n) => f[n].all) });
     ok('scale: no page errors', !G.errors.length, G.errors[0]?.slice(0, 160));
@@ -290,7 +385,7 @@ try {
       }
       c.strokeStyle = '#d8c08a'; c.lineWidth = 1.4;
       for (const rd of T.roads) { const P = rd.pts || []; c.beginPath(); P.forEach(([x, z], i) => (i ? c.lineTo(px(x), pz(z)) : c.moveTo(px(x), pz(z)))); c.stroke(); }
-      const col = (L) => { const t = Math.max(0, Math.min(1, (L - 1) / 23)); return `hsl(${Math.round(120 - 120 * t)},90%,${Math.round(55 - 10 * t)}%)`; };
+      const col = (L) => { const S = [[1, [46, 232, 74]], [10, [214, 232, 58]], [30, [240, 160, 32]], [60, [224, 64, 42]], [100, [192, 32, 122]], [150, [138, 44, 192]], [200, [74, 68, 216]], [250, [42, 154, 224]], [300, [236, 240, 255]]]; L = Math.max(1, Math.min(300, L)); let i = 0; while (i < S.length - 2 && L > S[i + 1][0]) i++; const [a, A] = S[i], [b, B] = S[i + 1], t = Math.max(0, Math.min(1, Math.log(L / a) / Math.log(b / a))); return `rgb(${A.map((v, k) => Math.round(v + (B[k] - v) * t)).join(',')})`; }; // (the online levels' palette: green 1, yellow 10, orange 30, red 60, magenta 100, purple 150, blue 200, sky 250, white 300)
       for (const q of all) { c.fillStyle = col(MD.baseLevelAt(q.x, q.z, 0)); c.fillRect(px(q.x) - 1.6, pz(q.z) - 1.6, 3.2, 3.2); }
       c.font = 'bold 12px sans-serif'; c.textAlign = 'center';
       for (const p of T.placeList) { if (p.x == null || p.kind === 'sea') continue; const big = SETTLE.has(p.kind);
@@ -298,9 +393,9 @@ try {
         if (big) { c.fillStyle = '#000'; c.fillText(p.name?.en || p.id, px(p.x) + 1, pz(p.z) - 7); c.fillStyle = '#fff'; c.fillText(p.name?.en || p.id, px(p.x), pz(p.z) - 8); } }
       c.strokeStyle = '#ffe06a'; c.setLineDash([5, 4]); c.beginPath(); c.arc(px(E.x), pz(E.z), MS.SAFE.r / (2 * H) * N, 0, 7); c.stroke(); c.setLineDash([]);
       c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = '14px sans-serif';
-      c.fillText(`BETA ONLINE monster spots: ${all.length} (one candidate per ${MS.CELL} m; colour = area level, green 1 -> red 24). Dashed: the starting town's safe ground.`, 10, N + 22);
-      for (let k = 0; k <= 23; k++) { c.fillStyle = col(1 + k); c.fillRect(10 + k * 18, N + 34, 18, 14); }
-      c.fillStyle = '#fff'; c.fillText('1', 10, N + 58); c.fillText('24', 10 + 23 * 18, N + 58);
+      c.fillText(`BETA ONLINE monster spots: ${all.length} (one candidate per ${MS.CELL} m; colour = area level as on online_levels_map.png, green 1 -> white 300). Dashed: the starting town's safe ground.`, 10, N + 22);
+      for (let k = 0; k <= 23; k++) { c.fillStyle = col(Math.exp(k / 23 * Math.log(300))); c.fillRect(10 + k * 18, N + 34, 18, 14); }
+      c.fillStyle = '#fff'; c.fillText('1', 10, N + 58); c.fillText('300', 10 + 22 * 18, N + 58);
       return { n: all.length, inTown, byRoad, inSafe, wet, rings, png: cv.toDataURL('image/png') };
     });
     await writeFile(path.join(OUT, 'mobspots_map.png'), Buffer.from(r.png.split(',')[1], 'base64'));
