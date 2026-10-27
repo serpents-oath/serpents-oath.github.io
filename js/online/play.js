@@ -126,7 +126,7 @@ export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
   const onHide = () => { if (!last || stale || !g.hero) return; try { client.rpc('save_character_world', { p_id: row.id, p_world: g.onlineRecord?.() || last, p_rev: rev }, { keepalive: true }).catch(() => {}); } catch { /* */ } };
   addEventListener('pagehide', onHide);
   return {
-    save,
+    save, clock, // (clock: the shared world clock, online/shared.js reads it for the weather and the monster spots)
     get stale() { return stale; },
     // Phase E: rpc/allocate_stats checks the same rev (it does not move it), so stats.js sends the one the saves last got back
     get rev() { return rev; },

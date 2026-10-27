@@ -11,6 +11,7 @@ import { createAvatars } from './avatars.js';
 import { createOverhead } from './overhead.js';
 import { createChat, CHAT_TEXT } from './chat.js';
 import { createPlayerMenu, registerAction } from './playermenu.js';
+import { installShared } from './shared.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 
@@ -28,6 +29,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   const avatars = createAvatars(g, rt);
   const overhead = createOverhead(g, rt, avatars);
   let chat = null, menu = null, tries = 0, retryT = null;
+  const shared = installShared(g, rt); // one world for everyone: the weather, the sky, the wind, the monsters' deaths (shared.js)
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
 
@@ -75,6 +77,7 @@ export function startOnlineLayer(g, { audio } = {}) {
       if (!busy && rt.status === 'on' && want && want !== rt.meId()) restart();
       else if (!busy && rt.status !== 'on' && rt.status !== 'connecting' && !retryT && (parked || (want && rt.lastError === 'NO_CHARACTER'))) { parked = false; up(); }
     }
+    shared.frame();
     rt.frame();
     avatars.update(dt);
     overhead.update();
@@ -82,7 +85,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   };
   addEventListener('pagehide', () => { rt.disconnect(); });
   globalThis.__rt = rt; // (tests and the console)
-  started = { rt, avatars, overhead, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  started = { rt, avatars, overhead, shared, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
   rt.layer = started;
   return started;
 }

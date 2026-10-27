@@ -5,11 +5,16 @@
 // second (drawn a quarter second behind, so there is always a next point to move toward) and animated by the same
 // animateRig the heroine uses: the gait follows the real speed over the ground, so walking and running look as hers do.
 // Only players in or next to my zone and within sight get a figure; one that stops sending fades out of the world.
+// Roy 27.10: "even when I see my friend, I don't see any of his animation: no attack, no running, nothing". Their blows,
+// rolls, skills, drinks and cheers come with their positions (realtime.js watchActs: [n, kind, ...]) and play here on the
+// same animateRig state the heroine's own Player fills (entities.js: attackT/combo/move, roll, skill {id, t}, drink, cheer),
+// over the time the move takes on their side; the block is held while their messages say so.
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
 import { makeHero } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS } from './appearance.js';
+import { ACTS } from './realtime.js';
 
 export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -20,7 +25,8 @@ const weaponId = (p) => {
 
 export function createAvatars(g, rt) {
   const av = new Map(); // character_id -> avatar
-  const bufs = new Map(); // character_id -> recent positions [{t, x, y, z, ry, anim, stow}]
+  const bufs = new Map(); // character_id -> recent positions [{t, x, y, z, ry, anim, stow, block}]
+  const acts = new Map(); // character_id -> { e: [n, kind, ...], at } (the last action they sent)
 
   function build(p) {
     let rig;
@@ -56,7 +62,8 @@ export function createAvatars(g, rt) {
   function push(cid, s) {
     let b = bufs.get(cid); if (!b) bufs.set(cid, (b = []));
     if (b.length && s.t <= b[b.length - 1].t) return;
-    b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow });
+    if (s.act) acts.set(cid, { e: s.act, at: performance.now() });
+    b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow, block: !!s.block });
     if (b.length > 12) b.shift();
   }
   // where a buffer says a player is at server time T
@@ -67,15 +74,37 @@ export function createAvatars(g, rt) {
       const s0 = b[i - 1], s1 = b[i];
       if (T >= s0.t && T <= s1.t) {
         const k = s1.t > s0.t ? (T - s0.t) / (s1.t - s0.t) : 1;
-        return { x: s0.x + (s1.x - s0.x) * k, z: s0.z + (s1.z - s0.z) * k, y: s0.y != null && s1.y != null ? s0.y + (s1.y - s0.y) * k : null, ry: s0.ry + wrap(s1.ry - s0.ry) * k, anim: k < .5 ? s0.anim : s1.anim, stow: s1.stow };
+        return { x: s0.x + (s1.x - s0.x) * k, z: s0.z + (s1.z - s0.z) * k, y: s0.y != null && s1.y != null ? s0.y + (s1.y - s0.y) * k : null, ry: s0.ry + wrap(s1.ry - s0.ry) * k, anim: k < .5 ? s0.anim : s1.anim, stow: s1.stow, block: k < .5 ? s0.block : s1.block };
       }
     }
     const L = b[b.length - 1], P = b.length > 1 ? b[b.length - 2] : null, over = Math.min(AV.extrapolate, T - L.t);
     if (P && L.t > P.t && L.anim !== 'idle' && over > 0) { // keep going a moment the way it was going
       const k = over / (L.t - P.t);
-      return { x: L.x + (L.x - P.x) * Math.min(k, 1.5), z: L.z + (L.z - P.z) * Math.min(k, 1.5), y: L.y, ry: L.ry, anim: L.anim, stow: L.stow };
+      return { x: L.x + (L.x - P.x) * Math.min(k, 1.5), z: L.z + (L.z - P.z) * Math.min(k, 1.5), y: L.y, ry: L.ry, anim: L.anim, stow: L.stow, block: L.block };
     }
     return { ...L };
+  }
+
+  // an action they sent: started now, over the time it takes on their side (the kinds and their limits: realtime.js ACTS)
+  function startAct(a, e, now) {
+    const [n, k] = e, num = (v, lo, hi, d) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+    a.actN = n;
+    if (k === 'a') a.act = { k, t0: now, dur: num(e[3], .15, ACTS.a, .5), combo: num(e[2], 0, 9, 0) | 0, move: typeof e[4] === 'string' && e[4] ? e[4] : null };
+    else if (k === 'r') a.act = { k, t0: now, dur: num(e[2], .2, ACTS.r, .38) };
+    else if (k === 's') a.act = typeof e[2] === 'string' ? { k, t0: now, dur: num(e[3], .2, ACTS.s, .5), id: e[2] } : null;
+    else if (k === 'd' || k === 'c') a.act = { k, t0: now, dur: num(e[2], .3, ACTS[k], 1.1) };
+    if (a.act) a.fightAt = now;
+  }
+  function playAct(a, A, now, moving) {
+    A.attackT = -1; A.roll = -1; A.drink = -1; A.cheer = -1; A.move = null; if (A.skill?.id !== 'swim') A.skill = null;
+    const X = a.act; if (!X) return;
+    const u = (now - X.t0) / 1000 / X.dur;
+    if (u >= 1) { a.act = null; return; }
+    if (X.k === 'a') { A.attackT = u; A.combo = X.combo; A.move = X.move; A.moving = false; }
+    else if (X.k === 'r') { A.roll = u; A.moving = false; }
+    else if (X.k === 's') A.skill = { id: X.id, t: u, walk: moving };
+    else if (X.k === 'd') A.drink = u;
+    else if (X.k === 'c') A.cheer = u;
   }
 
   function update(dt) {
@@ -102,13 +131,18 @@ export function createAvatars(g, rt) {
       const swim = an === 'swim';
       if (swim) { a.swimT += dt; A.skill = { id: 'swim', t: (a.swimT * .9) % 1, moving: true }; } else if (A.skill?.id === 'swim') A.skill = null;
       try { stowWeapons(a.rig, !!s.stow || swim); } catch { /* */ }
+      const ac = acts.get(id);
+      if (ac && ac.e[0] !== a.actN) { if (now - ac.at < 1500) startAct(a, ac.e, now); else a.actN = ac.e[0]; } // (one from long before it came into view: not played)
+      if (!swim) playAct(a, A, now, A.moving);
+      A.block = !!s.block && !swim; if (A.block) { A.speed = .5; a.fightAt = now; }
+      A.calm = now - (a.fightAt || -1e9) > 4000; // (in a fight: the weapon held ready, as hers is)
       animateRig(a.rig, dt, A);
       a.tilt += ((swim ? 1.3 : 0) - a.tilt) * Math.min(1, dt * 7);
       if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }
     }
     // gone from the list, or hidden a long time: taken out of the scene
     for (const [id, a] of av) {
-      if (!list.has(id)) { remove(id); bufs.delete(id); continue; }
+      if (!list.has(id)) { remove(id); bufs.delete(id); acts.delete(id); continue; }
       if (!a.shown && now - a.hiddenAt > AV.keepHidden) remove(id);
     }
     for (const id of [...bufs.keys()]) if (!list.has(id)) bufs.delete(id);

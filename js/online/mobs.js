@@ -26,6 +26,11 @@ export const TOUCH_PAD = .9; // "practically on it": her centre within its body 
 // the player count's share of the density, and its cap (FPS: 6 players and more all get x2)
 export const SCALE_PER_PLAYER = .2;
 export const SCALE_CAP = 2;
+// Roy 27.10 ("some have monsters and some don't... the world must be the same world for everyone"): the spawner's ring of
+// packs round her is drawn with Math.random about where she stands, so no two players ever had the same ones. Online it is
+// off: every wild monster comes from a spot (online/mobspots.js: the big spots, and the small ones that took the ring's
+// place), the same for everyone. `true` brings the ring back on top of them.
+export const RING_ONLINE = false;
 // all wild monsters alive at once (the campaign's spawner keeps its own 80): the hard ceiling that protects the frame rate
 export const WILD_CAP = 110;
 

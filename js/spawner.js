@@ -6,7 +6,7 @@ import * as T from './terrain.js';
 import { Actor, ETYPES, angTo, lerpAng } from './entities.js';
 import { CRITTERS, animateCritter } from './bestiary.js';
 import { audio } from './audio.js';
-import { MOB_RULES, spawnScale, WILD_CAP } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
+import { MOB_RULES, spawnScale, WILD_CAP, RING_ONLINE } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
 import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
 
 const B = T.B, TAU = Math.PI * 2;
@@ -243,6 +243,7 @@ export class Spawner {
     }
     if (far) g.enemies = g.enemies.filter((e) => !e.dead);
     if (this.spots && !g.storyFight && !g.player.dead) this.spots.tick(); // BETA ONLINE: the fixed spots round her
+    if (this.spots && !RING_ONLINE) return; // BETA ONLINE: no ring (online/mobs.js RING_ONLINE: the spots are the same for everyone)
     if (g.storyFight || g.player.dead || this.lull > 0 || this.gap > 0) return;
     const night = !!g.world.sky?.isNight;
     const here = g.world.biomeAt(p.x, p.z);
@@ -279,10 +280,15 @@ export class Spawner {
     for (const e of list) { r -= e[1]; if (r <= 0) return e; }
     return list[list.length - 1] || null;
   }
+  // the elite kind of the land at (x, z), or null (online/mobspots.js asks it too)
+  eliteAt(x, z, biome) {
+    const reg = this.regionAt(x, z), re = reg?.k > .5 && reg.R.elite, t = re && (!SHORE.has(re) || WET.has(biome)) ? re : ELITES[biome];
+    return t && ETYPES[t] ? t : null;
+  }
   spawnPack(x, z, biome, night) {
     const g = this.g, id = ++this.packId;
-    const reg = this.regionAt(x, z), re = reg?.k > .5 && reg.R.elite, eliteType = re && (!SHORE.has(re) || WET.has(biome)) ? re : ELITES[biome];
-    if (eliteType && ETYPES[eliteType] && this.eliteCd <= 0 && Math.random() < SP.eliteChance) {
+    const eliteType = this.eliteAt(x, z, biome);
+    if (eliteType && this.eliteCd <= 0 && Math.random() < SP.eliteChance) {
       this.eliteCd = SP.eliteCd;
       this.make(eliteType, x, z, { elite: true }, id);
       return;

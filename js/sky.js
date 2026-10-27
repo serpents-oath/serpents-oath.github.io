@@ -204,6 +204,9 @@ export class Sky {
   update(dt, focus, camera) {
     if (!this.frozen && !this.override) { const h0 = this.hour; this.hour = (this.hour + dt * this.speed * (this.pace ?? 1)) % 24; if (this.hour < h0) this.day++; }
     this._t += dt;
+    // BETA ONLINE (online/shared.js): the sky's own clock is the shared world clock's, so the clouds stand where they stand for
+    // everyone (kept to a whole number of the cycles below: 20000 pi s)
+    if (this.sharedT) { const T = this.sharedT(); if (Number.isFinite(T)) this._t = T % 62831.853; }
     this.apply();
     // the dome's clock and wind, and the anchor of the light's path on the water: VAL for the high game camera, the
     // camera's own foot as it comes down toward the horizon (a talk shot, the bow's look out), where a real one starts
@@ -230,7 +233,7 @@ export class Sky {
     _f.copy(focus).addScaledVector(R, Math.round(ca / tx) * tx - (focus.x * R.x + focus.y * R.y + focus.z * R.z)).addScaledVector(U, Math.round(cb / ty) * ty - (focus.x * U.x + focus.y * U.y + focus.z * U.z));
     this.sun.position.copy(_f).addScaledVector(this.dir, 60); this.sun.target.position.copy(_f);
     // slow drifting cloud shadows
-    this.cloud.x += dt * .9; this.cloud.y += dt * .35; this.cloud.z = (this.override ? 0 : .16 + this.rain * .14) * (1 - this.night * .7);
+    if (this.sharedT) { this.cloud.x = this._t * .9; this.cloud.y = this._t * .35; } else { this.cloud.x += dt * .9; this.cloud.y += dt * .35; } this.cloud.z = (this.override ? 0 : .16 + this.rain * .14) * (1 - this.night * .7);
     // light the nearest lamps
     const lit = this.night > .02 || (this.override && this.override.lamps);
     const near = [];
