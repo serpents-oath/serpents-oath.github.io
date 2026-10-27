@@ -1,0 +1,88 @@
+// BETA ONLINE, Phase H: the online layer in the world. main.js loads this module only in online play (never in the
+// campaign, which so never opens a socket), once the world is up, and calls g.rtFrame(dt) every frame (menus included,
+// so the others keep walking while my satchel is open).
+//   the connection and the API: js/online/realtime.js (rt)
+//   the other players' figures: js/online/avatars.js        (g.avatarRig(appearance), when set, builds their bodies)
+//   names and speech bubbles:   js/online/overhead.js
+//   the chat on the left:       js/online/chat.js
+//   the right-click menu:       js/online/playermenu.js     (Whisper here; the social phase adds party, guild, friend)
+import { rt } from './realtime.js';
+import { createAvatars } from './avatars.js';
+import { createOverhead } from './overhead.js';
+import { createChat, CHAT_TEXT } from './chat.js';
+import { createPlayerMenu, registerAction } from './playermenu.js';
+import { t } from '../i18n.js';
+import { L } from '../text.js';
+
+const S = {
+  down: L('אין חיבור לשחקנים האחרים כרגע. מנסים שוב…', 'Cannot reach the other players right now. Trying again…'),
+  back: L('מחוברים שוב לשחקנים האחרים.', 'Connected to the other players again.'),
+  whisper: L('לחישה', 'Whisper'),
+};
+
+let started = null;
+export function startOnlineLayer(g, { audio } = {}) {
+  if (started) return started;
+  const sfx = (n, v) => { try { audio?.sfxPlay?.(n, v); } catch { /* */ } };
+  rt.attach(g);
+  const avatars = createAvatars(g, rt);
+  const overhead = createOverhead(g, rt, avatars);
+  let chat = null, menu = null, tries = 0, retryT = null;
+
+  registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
+
+  let busy = false, parked = false;
+  async function up() {
+    clearTimeout(retryT); retryT = null;
+    if (busy) return; busy = true;
+    const ok = await rt.connect({ g }).finally(() => { busy = false; });
+    if (!ok) {
+      if (['SIGNED_OUT', 'NOT_CONFIGURED', 'NO_CHARACTER', 'NO_CRYPTO'].includes(rt.lastError)) return; // (a dev start with no account or character: nothing to join)
+      if (tries++ === 0) g.ui?.toast?.(t(S.down), 4000);
+      retryT = setTimeout(up, Math.min(60000, 5000 * tries));
+      return;
+    }
+    chat ||= createChat(g, rt, overhead, { sfx });
+    menu ||= createPlayerMenu(g, rt, avatars, { sfx });
+    rt.chat = chat;
+    if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
+    tries = 0;
+  }
+  // another character (Back to title, then another hero entered): everything bound to the old one goes, and the layer
+  // connects again as the new one
+  async function restart() {
+    chat?.dispose(); chat = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
+    await rt.disconnect();
+    return up();
+  }
+  // out of the world (the title, the sanctuary) for a few seconds: offline, so no one sees me standing there; back on entering
+  let awayT = 0;
+  setInterval(() => {
+    if (g.state === 'play') { awayT = 0; return; }
+    if (++awayT === 3 && rt.status === 'on') { parked = true; rt.disconnect(); }
+  }, 1000);
+  // what the others see of me beyond my position, kept up to date once a second: the weapon in my hand, my level, and
+  // which of the two outfits I wear (rt.setMyState sends it only when it changes)
+  let mineT = 0;
+  const mine = () => {
+    const H = g.hero, r = g.player?.rig; if (!H) return;
+    rt.setMyState({ weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null });
+  };
+  g.rtFrame = (dt) => {
+    if ((mineT -= dt) <= 0) {
+      mineT = 1; mine();
+      const want = g.onlineChar?.id || null;
+      if (!busy && rt.status === 'on' && want && want !== rt.meId()) restart();
+      else if (!busy && rt.status !== 'on' && rt.status !== 'connecting' && !retryT && (parked || (want && rt.lastError === 'NO_CHARACTER'))) { parked = false; up(); }
+    }
+    rt.frame();
+    avatars.update(dt);
+    overhead.update();
+    chat?.update();
+  };
+  addEventListener('pagehide', () => { rt.disconnect(); });
+  globalThis.__rt = rt; // (tests and the console)
+  started = { rt, avatars, overhead, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  rt.layer = started;
+  return started;
+}

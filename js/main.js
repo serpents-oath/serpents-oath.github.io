@@ -1037,6 +1037,9 @@ function loop() {
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
+  // BETA ONLINE Phase H: the other players, their names, the chat (js/online/layer.js), loaded only in online play, so the
+  // campaign never opens a socket; every frame, menus included, so the others keep moving while a window is open
+  if (g.state === 'play') { if (!g.rtStarted) { g.rtStarted = true; if (isOnline()) import('./online/layer.js').then((m) => m.startOnlineLayer(g, { audio })).catch((e) => console.warn('[online]', e)); } g.rtFrame?.(dt); }
   if (consume('pause') && g.state === 'play' && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (howOpen) howOpen(); else if (document.getElementById('mounthelp')) document.querySelector('#mounthelp [data-a=go]')?.click(); /* nopause: Esc puts the how-to and mount cards away too (the game runs under them; they only come up with nothing else open, so a map or satchel over them is newer and goes first) */ else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }

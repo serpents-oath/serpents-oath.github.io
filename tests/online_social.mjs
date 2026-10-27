@@ -64,7 +64,7 @@ const srv = http.createServer(async (req, res) => {
   try { const b = await readFile(p); res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => srv.listen(PORT, r));
-const s = await startStack({ base: +(process.env.OB_PORT_BASE || 54460), tag: process.env.OB_TAG || 'so54460', log: (m) => console.log('[stack]', m) });
+const s = await startStack({ base: +(process.env.OB_PORT_BASE || 54460), tag: process.env.OB_TAG || 'so54460', realtime: true, log: (m) => console.log('[stack]', m) }); // (with Realtime: the game's own realtime layer runs)
 const client = (store = memStore()) => Object.assign(createClient({ url: s.url, key: s.keys.publishable, emailDomain: DOMAIN, storage: store }), { store });
 const raw = async (method, p, { token, body } = {}) => {
   const h = { apikey: s.keys.publishable, 'content-type': 'application/json' }; if (token) h.authorization = 'Bearer ' + token;
@@ -281,6 +281,10 @@ try {
       await page.waitForFunction(() => !!window.__social, null, { timeout: 60000 });
       // (Phase C/D's "Enter world" sets this: js/main.js startOnline)
       await page.evaluate((c) => { __g.onlineChar = { id: c.id, name: c.name }; }, { id: ch.id, name: ch.name });
+      // the realtime layer (js/online/layer.js) follows: connected as this character, the menu up; then the test kit
+      // (tests/online_rt_testkit.js: other players in this tab only, on the real layer)
+      await page.waitForFunction((id) => window.__rt?.meId() === id && __rt.status === 'on' && !!__rt.layer?.menu, ch.id, { timeout: 300000, polling: 500 });
+      await page.evaluate(() => import('/tests/online_rt_testkit.js'));
       await page.evaluate(() => __social.refresh());
     }
     await sleep(800);
@@ -341,7 +345,7 @@ try {
     ok('invites: declining the guild card', !(await page.evaluate(() => __social.state().invites_in.length)) && (await state(H)).guild === null);
     // the line over heads: Bion (party) shows his HP, Chloris (not) only her name
     await page.evaluate(() => __social.refresh()); await frames(page, 3);
-    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('b').textContent, hp: !e.querySelector('.ph').hidden, w: e.querySelector('.ph i').style.width, shown: e.style.display !== 'none' }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
+    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, shown: !e.hidden }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
     ok('overhead: a party member shows the name and an HP bar (70/140 = 50%)', plates[0]?.name === 'Bion' && plates[0].hp && parseFloat(plates[0].w) === 50 && plates[0].shown, JSON.stringify(plates[0]));
     ok('overhead: a non-member shows only the name', plates[1]?.name === 'Chloris' && !plates[1].hp, JSON.stringify(plates[1]));
     await shot(page, 'overhead_party_hp.png');
@@ -375,16 +379,16 @@ try {
   }
   {
     // the right-click menu on a player
-    let items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a); }, B0.id);
+    let items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a).filter((a) => a.startsWith('social.')); }, B0.id);
     ok('menu: on a party-mate already a friend-to-be: Add friend only (not leader, no guild)', items.join() === 'social.friend', items.join());
-    items = await page.evaluate((id) => { __rtStub.closeMenu(); const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.textContent); }, C0.id);
+    items = await page.evaluate((id) => { __rtStub.closeMenu(); const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].filter((b) => b.dataset.a.startsWith('social.')).map((b) => b.textContent); }, C0.id);
     ok('menu: on Chloris (a friend): nothing to invite to while not leading', items.length === 0, items.join());
     await page.evaluate(() => __rtStub.closeMenu());
     // Arete leaves Bion's party and invites Chloris from the menu (she now leads her own)
     await page.evaluate(() => __social.act.partyLeave()); await until(page, () => !__social.state()?.party);
-    items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a); }, C0.id);
+    items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a).filter((a) => a.startsWith('social.')); }, C0.id);
     ok('menu: on a friend, out of a party: Invite to party', items.join() === 'social.party', items.join());
-    await tap(page, '.sopmenu [data-a="social.party"]');
+    await tap(page, '#rt-pmenu [data-a="social.party"]');
     const cin = await poll(async () => { const v = (await state(C0)).invites_in; return v.some((i) => i.kind === 'party') && v; }) || [];
     ok('menu: Invite to party sends it by name', cin.some((i) => i.kind === 'party' && i.from_name === 'Arete'));
     await C0.rpc('invite_answer', { p_invite: cin.find((i) => i.kind === 'party').id, p_accept: true });
@@ -465,7 +469,8 @@ try {
     ok('founding: the editor closed, the guild window opened, the purse paid too', !(await page.$('#soemblem')) && (await wins(page)) === 'soguild' && (await page.evaluate(() => __g.hero.count('drachma'))) === Math.max(0, wasDr - 500));
     const gw = await page.evaluate(() => ({ name: document.querySelector('#soguild .gname')?.textContent, em: getComputedStyle(document.querySelector('#soguild .gem')).backgroundImage.slice(0, 30), rank: document.querySelector('#soguild .sorow .rk')?.textContent }));
     ok('guild window: the emblem, the name and the leader\'s rank', gw.name === 'Golden Fleece' && /url\("data:image\/png/.test(gw.em) && gw.rank === 'Leader', JSON.stringify(gw));
-    const mine = await page.evaluate(() => { const p = __rtStub.plates().get(__g.onlineChar.id)?.el; return p && { emblem: !p.querySelector('.pe').hidden, bg: p.querySelector('.pe').style.backgroundImage.slice(0, 26), state: !!__rtStub.mine().guild_emblem }; });
+    await until(page, () => { const p = __rtStub.plates().get(__g.onlineChar.id)?.el; return p && !p.querySelector('.rt-emb').hidden; }, null, 10000); // (the line over the head is drawn on the next frames)
+    const mine = await page.evaluate(() => { const p = __rtStub.plates().get(__g.onlineChar.id)?.el; return p && { emblem: !p.querySelector('.rt-emb').hidden, bg: p.querySelector('.rt-emb').style.backgroundImage.slice(0, 26), state: !!__rtStub.mine().guild_emblem, shown: !p.hidden, layer: !p.parentElement?.hidden, rig: !!__g.player?.rig?.root }; });
     ok('overhead: the emblem shows beside my name, and others are told it (setMyState)', mine?.emblem && /url\("data:image\/png/.test(mine.bg) && mine.state, JSON.stringify(mine));
     // invite by name from the guild window (Chloris), and the rest of the leader's tools are there
     await setVal(page, '#soguild input.soname', 'chloris'); await tap(page, '#soguild [data-a=ginvite]');
@@ -477,7 +482,7 @@ try {
     await page.mouse.move(640, 600); await sleep(300);
     await shot(page, 'guild_window.png');
     // the menu now offers Invite to guild on someone outside it
-    const items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a); }, B0.id);
+    const items = await page.evaluate((id) => { const m = __rtStub.openMenu(id); return [...m.querySelectorAll('button')].map((b) => b.dataset.a).filter((a) => a.startsWith('social.')); }, B0.id);
     ok('menu: a leader sees Invite to guild on a player outside it', items.includes('social.guild') && items.includes('social.party'), items.join());
     await page.evaluate(() => __rtStub.closeMenu());
     // edit the emblem from the guild window (the leader)

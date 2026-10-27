@@ -2835,6 +2835,80 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 #sktip .tt-s { margin-top: 6px; font: 600 12px/1.3 var(--font-body); }
 #sktip .tt-s.ok { color: #8fe07a; } #sktip .tt-s.cool { color: var(--gold); } #sktip .tt-t.bad, #sktip .tt-s.bad { color: #ff8a7a; }
 
+/* ---------- BETA ONLINE, Phase H (js/online/overhead.js, chat.js, playermenu.js): the other players' names, speech
+   bubbles, the chat on the left, the right-click menu. Kept light: they sit over the world, not in front of it ---------- */
+#rt-over { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
+.rt-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.rt-stack { position: absolute; left: 0; bottom: 0; width: max-content; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+.rt-name {
+  display: block; white-space: nowrap; font: 600 13px/1.15 var(--font-body); color: var(--parch-hi); letter-spacing: .02em; opacity: .9;
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 0 2px 0 rgba(20, 8, 30, .45);
+}
+.rt-tag.me:not(.guilded) .rt-line { display: none; } /* (over me: only my bubble; my name only beside my guild's emblem) */
+.rt-line { display: flex; align-items: center; gap: 4px; }
+.rt-emb { flex: none; width: 16px; height: 16px; border-radius: 3px; background: center / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1.5px #1c1018, 0 0 0 2.5px rgba(246, 214, 122, .5); }
+.rt-emb[hidden], .rt-guild[hidden] { display: none; }
+.rt-guild { font: 600 11px/1 var(--font-body); color: var(--parch-2); white-space: nowrap; opacity: .85; text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018; }
+.rt-guild::before { content: "· "; }
+.rt-tag.party .rt-name { color: #b9f0a8; }
+.rt-hp.low i { background: linear-gradient(#ff8a6a 0 1px, var(--hp-hi) 1px); }
+.rt-hp { width: 48px; height: 6px; margin-top: 2px; background: var(--hp-dk); border: 1px solid #1c1018; border-radius: var(--rad-pip, 2px); overflow: hidden; }
+.rt-hp i { display: block; height: 100%; background: linear-gradient(var(--hp-hi) 0 1px, var(--hp) 1px); transition: width .2s linear; }
+.rt-bub {
+  position: relative; width: max-content; max-width: 196px; margin-bottom: 7px; padding: 3px 8px 4px; border-radius: 6px;
+  font: 500 13px/1.3 var(--font-body); color: var(--ink); background: rgba(245, 236, 214, .93); border: 2px solid var(--night);
+  box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55), 0 2px 0 rgba(20, 8, 30, .4); text-align: center; overflow-wrap: anywhere;
+}
+.rt-bub span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-bub::after { /* the tail, toward the speaker's head */
+  content: ""; position: absolute; left: 50%; bottom: -6px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
+  background: rgba(245, 236, 214, .93); border-right: 2px solid var(--night); border-bottom: 2px solid var(--night);
+}
+.rt-bub.in { animation: rtbub .18s steps(4) both; }
+.rt-bub.out { opacity: 0; transition: opacity .5s linear; }
+@keyframes rtbub { from { opacity: 0; transform: translateY(4px) scale(.85); } to { opacity: 1; transform: none; } }
+
+/* the chat: the field and its log on the LEFT of the screen (Roy 26.10), in both languages */
+#rt-chat {
+  position: absolute; left: calc(12px + var(--saL)); bottom: calc(14px + var(--saB)); width: clamp(240px, calc(50vw - 384px), 400px);
+  display: flex; flex-direction: column; pointer-events: none !important; z-index: 6;
+}
+#rt-chat.open { pointer-events: auto !important; }
+@media (max-width: 1259px) { #rt-chat { bottom: calc(var(--saB) + 214px); width: min(340px, calc(100vw - 24px)); } }
+.rt-log {
+  list-style: none; margin: 0; padding: 4px 6px; max-height: calc(9 * 1.4em + 8px); overflow: hidden; display: flex; flex-direction: column;
+  font: 500 14px/1.4 var(--font-body); border-radius: var(--rad-panel, 8px); transition: background-color .2s;
+}
+#rt-chat.open .rt-log { overflow-y: auto; max-height: calc(12 * 1.4em + 8px); background: rgba(26, 15, 23, .62); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); scrollbar-width: thin; }
+.rt-l { color: var(--parch-hi); text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018; overflow-wrap: anywhere; transition: opacity 1.2s linear; }
+.rt-l.old { opacity: 0; }
+#rt-chat.open .rt-l.old { opacity: .85; }
+.rt-l .rt-n { color: var(--gold); font-weight: 700; }
+.rt-l .rt-sep { color: var(--parch-2); }
+.rt-l.mine .rt-n { color: var(--teal); }
+.rt-l.wh { color: #e8cfff; }
+.rt-l.wh .rt-k { font: 700 10px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; color: #c9a0f2; margin-inline-end: 1px; }
+.rt-l.wh .rt-n { color: #d7a8ff; }
+.rt-l.wh .rt-sep { color: #c9a0f2; }
+.rt-l.sys { color: var(--parch-2); font-style: italic; font-size: 13px; }
+.rt-l.sys.bad { color: #ffb4a2; }
+.rt-entry { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 10px; border-radius: var(--rad-panel, 8px); box-shadow: var(--fr-sm); }
+.rt-entry[hidden] { display: none; }
+.rt-chan { flex: none; font: 700 11px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; color: var(--bronze-dk); white-space: nowrap; }
+html[lang="he"] .rt-chan, html[lang="he"] .rt-l.wh .rt-k { font: 700 12px/1 "Rubik", sans-serif; letter-spacing: 0; }
+.rt-entry.wh .rt-chan { color: #7436b8; }
+.rt-entry input { flex: 1; min-width: 0; border: 0; padding: 2px 0; background: transparent; color: var(--ink); font: 500 15px/1.3 var(--font-body); outline: none; user-select: text; -webkit-user-select: text; cursor: text; }
+.rt-entry input::placeholder { color: var(--ink-3); opacity: .75; }
+
+/* the right-click menu on another player */
+#rt-pmenu { position: absolute; z-index: 40; min-width: 168px; padding: 8px 6px 6px; border-radius: var(--rad-panel, 8px); box-shadow: var(--fr-sm); }
+.rt-pm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 0 6px 6px; margin-bottom: 4px; border-bottom: 2px dotted rgba(74, 50, 32, .3); }
+.rt-pm-head b { font: 700 15px/1.2 var(--font-body); color: var(--ink); white-space: nowrap; }
+.rt-pm-head span { font: 400 11px/1 var(--font-num); color: var(--ink-3); white-space: nowrap; }
+#rt-pmenu button { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 4px; background: none; text-align: start; font: 600 15px/1.25 var(--font-body); color: var(--ink); }
+#rt-pmenu button:hover, #rt-pmenu button:focus { background: rgba(173, 116, 48, .24); outline: none; }
+#rt-pmenu button:focus-visible { outline: 2px solid var(--bronze); outline-offset: -2px; }
+
 /* ---- "Report a bug" (js/bugreport.js): over the settings / pause window, in the satchel's parchment, bronze and leather ---- */
 #bugrep { z-index: 62; }
 #bugrep > .frame.bugframe { width: min(560px, 100%); padding: 16px 20px 18px; gap: 0; text-align: start; }

@@ -1,0 +1,126 @@
+// BETA ONLINE, Phase H: the other players in the world. Each one is the game's own character rig, built from its
+// appearance by js/online/heroes.js makeHero (the same body, hair, skin and outfit the sanctuary shows; g.avatarRig, when
+// set, overrides it), wearing
+// the outfit of its appearance and the weapon it holds, moved smoothly between the positions it sends a few times a
+// second (drawn a quarter second behind, so there is always a next point to move toward) and animated by the same
+// animateRig the heroine uses: the gait follows the real speed over the ground, so walking and running look as hers do.
+// Only players in or next to my zone and within sight get a figure; one that stops sending fades out of the world.
+import * as THREE from '../three.module.min.js';
+import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
+import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
+import { makeHero } from './heroes.js';
+import { WEAPON_ITEM as STARTER, OUTFIT_DRESS } from './appearance.js';
+
+export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const weaponId = (p) => {
+  const id = p.weapon && forgedWeapon(p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
+  return id && forgedWeapon(id) ? id : 'village_spear';
+};
+
+export function createAvatars(g, rt) {
+  const av = new Map(); // character_id -> avatar
+  const bufs = new Map(); // character_id -> recent positions [{t, x, y, z, ry, anim, stow}]
+
+  function build(p) {
+    let rig;
+    try { rig = g.avatarRig?.(p.appearance || {}) || makeHero(p.appearance || {}, { weapon: false }); } catch (e) { console.warn('avatar rig', e); rig = null; }
+    rig ||= makeV();
+    const a = { id: p.character_id, rig, anim: { moving: false, speed: 1, run: false, calm: true, roll: -1, attackT: -1, stagger: 0, flinch: 0 }, weapon: null, dress: null, shown: false, hiddenAt: 0, x: 0, y: 0, z: 0, ry: 0, tilt: 0, swimT: 0 };
+    a.anim.ground = (x, z) => (g.world?.ground ? g.world.ground(x, z) : -1e9);
+    a.anim.feet = { x: 0, z: 0, fa: 0, left: 0, hit: 1, rem: 0 };
+    rig.root.userData.onlinePlayer = p.character_id;
+    rig.root.visible = false;
+    g.scene.add(rig.root);
+    g.scene.userData.warm?.(rig.root);
+    av.set(p.character_id, a);
+    dress(a, p);
+    return a;
+  }
+  function dress(a, p) {
+    const d = OUTFIT_DRESS[p.appearance?.outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d;
+    if (a.dress !== want) { a.dress = want; try { setDress(a.rig, want); } catch { /* a rig without the two outfits */ } }
+    const w = weaponId(p);
+    if (a.weapon !== w) {
+      a.weapon = w; const W = WEAPONS[w] || forgedWeapon(w);
+      try { stowWeapons(a.rig, false); equipWeapon(a.rig, makeWeapon(w), W?.style || 'blade'); a.rig.style = W?.style || 'blade'; a.anim.style = a.rig.style; } catch (e) { console.warn('avatar weapon', e); }
+    }
+  }
+  function remove(id) {
+    const a = av.get(id); if (!a) return;
+    av.delete(id);
+    a.rig.root.removeFromParent(); // (models.js shares its geometries and materials between rigs: nothing to dispose here)
+  }
+
+  // a position from the network (realtime.js onState)
+  function push(cid, s) {
+    let b = bufs.get(cid); if (!b) bufs.set(cid, (b = []));
+    if (b.length && s.t <= b[b.length - 1].t) return;
+    b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow });
+    if (b.length > 12) b.shift();
+  }
+  // where a buffer says a player is at server time T
+  function sample(b, T) {
+    if (!b?.length) return null;
+    if (T <= b[0].t) return { ...b[0] };
+    for (let i = b.length - 1; i > 0; i--) {
+      const s0 = b[i - 1], s1 = b[i];
+      if (T >= s0.t && T <= s1.t) {
+        const k = s1.t > s0.t ? (T - s0.t) / (s1.t - s0.t) : 1;
+        return { x: s0.x + (s1.x - s0.x) * k, z: s0.z + (s1.z - s0.z) * k, y: s0.y != null && s1.y != null ? s0.y + (s1.y - s0.y) * k : null, ry: s0.ry + wrap(s1.ry - s0.ry) * k, anim: k < .5 ? s0.anim : s1.anim, stow: s1.stow };
+      }
+    }
+    const L = b[b.length - 1], P = b.length > 1 ? b[b.length - 2] : null, over = Math.min(AV.extrapolate, T - L.t);
+    if (P && L.t > P.t && L.anim !== 'idle' && over > 0) { // keep going a moment the way it was going
+      const k = over / (L.t - P.t);
+      return { x: L.x + (L.x - P.x) * Math.min(k, 1.5), z: L.z + (L.z - P.z) * Math.min(k, 1.5), y: L.y, ry: L.ry, anim: L.anim, stow: L.stow };
+    }
+    return { ...L };
+  }
+
+  function update(dt) {
+    const me = g.player, list = rt.players(), T = rt.serverNow() - AV.delay, now = performance.now();
+    const myZones = new Set(rt.zonesNear(g));
+    for (const [id, p] of list) {
+      const b = bufs.get(id), fresh = p.seenAt && now - p.seenAt < rt.RT.stale && b?.length;
+      const zoneOk = !!p.zone && myZones.has(p.zone); // (in a realm or a cell I do not listen to: not in my world)
+      let a = av.get(id);
+      const s = fresh && zoneOk ? sample(b, T) : null;
+      const near = s && me && Math.hypot(s.x - me.pos.x, s.z - me.pos.z) < AV.near;
+      if (!near) { if (a && a.shown) { a.shown = false; a.rig.root.visible = false; a.hiddenAt = now; } continue; }
+      if (!a) a = build(p);
+      dress(a, p);
+      const y = s.y != null ? s.y : g.world.ground(s.x, s.z);
+      if (!a.shown) { a.shown = true; a.rig.root.visible = true; a.x = s.x; a.y = y; a.z = s.z; a.ry = s.ry; a.rig._gait && (a.rig._gait.x = NaN); }
+      // a gentle follow on top of the interpolation hides the last bit of network jitter
+      const k = 1 - Math.exp(-dt * 18);
+      a.x += (s.x - a.x) * k; a.z += (s.z - a.z) * k; a.y += (y - a.y) * k; a.ry += wrap(s.ry - a.ry) * Math.min(1, k * 1.2);
+      a.rig.root.position.set(a.x, a.y, a.z); a.rig.root.rotation.y = a.ry;
+      const A = a.anim, an = s.anim;
+      A.moving = an === 'walk' || an === 'run' || (an === 'ride'); A.run = an === 'run' || an === 'ride'; A.speed = A.run ? 1.55 : 1;
+      A.feet.x = a.x; A.feet.z = a.z; A.feet.fa = a.ry;
+      const swim = an === 'swim';
+      if (swim) { a.swimT += dt; A.skill = { id: 'swim', t: (a.swimT * .9) % 1, moving: true }; } else if (A.skill?.id === 'swim') A.skill = null;
+      try { stowWeapons(a.rig, !!s.stow || swim); } catch { /* */ }
+      animateRig(a.rig, dt, A);
+      a.tilt += ((swim ? 1.3 : 0) - a.tilt) * Math.min(1, dt * 7);
+      if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }
+    }
+    // gone from the list, or hidden a long time: taken out of the scene
+    for (const [id, a] of av) {
+      if (!list.has(id)) { remove(id); bufs.delete(id); continue; }
+      if (!a.shown && now - a.hiddenAt > AV.keepHidden) remove(id);
+    }
+    for (const id of [...bufs.keys()]) if (!list.has(id)) bufs.delete(id);
+  }
+
+  rt.hooks.onState = push;
+  rt.hooks.entity = (id) => { const a = av.get(id); return a?.shown ? a.rig.root : null; };
+  return {
+    update, avatars: av,
+    // the figure (and its rig) of a player, when it stands in my world now
+    get: (id) => av.get(id) || null,
+    shown: () => [...av.values()].filter((a) => a.shown),
+    clear() { for (const id of [...av.keys()]) remove(id); bufs.clear(); },
+  };
+}

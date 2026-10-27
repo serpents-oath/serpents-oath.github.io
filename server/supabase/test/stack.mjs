@@ -2,24 +2,31 @@
 //   * Postgres: the supabase/postgres image (Supabase's own build, with its roles, schemas, grants and extensions)
 //   * Auth: the supabase/gotrue image (Supabase Auth), with email confirmation off (as Roy sets it up)
 //   * REST: the postgrest/postgrest image (what /rest/v1 is)
-// and, in this process, a small gateway in place of Supabase's API gateway: /auth/v1 -> Auth, /rest/v1 -> REST, the
-// apikey header checked (a publishable-style key, a legacy anon JWT, the service_role JWT), CORS for any origin.
-// Not covered: Realtime, Storage, the dashboard, Supabase's own rate limits and email settings.
+//   * Realtime (opt-in, startStack({ realtime: true }), Phase H): the supabase/realtime image, its self-host tenant
+//     'realtime-dev' on the same database (its own migrations make realtime.messages, realtime.send, ...)
+// and, in this process, a small gateway in place of Supabase's API gateway: /auth/v1 -> Auth, /rest/v1 -> REST,
+// /realtime/v1/websocket -> Realtime's socket (the tenant picked by the Host header, a publishable key swapped for the
+// anon JWT as the hosted gateway does), the apikey checked (a publishable-style key, a legacy anon JWT, the service_role
+// JWT), CORS for any origin.
+// Not covered: Storage, the dashboard, Supabase's own rate limits and email settings.
 //
 //   import { startStack } from './stack.mjs'; const s = await startStack(); ... await s.stop();
-// Needs docker (images supabase/postgres:17.11.0.007, supabase/gotrue:v2.177.0, postgrest/postgrest:v12.2.12) and psql.
-// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway. Container names: <OB_TAG>-db, ...
-// (env OB_TAG, default ob<base>: parallel branches each keep to their own names).
+// Needs docker (images supabase/postgres:17.11.0.007, supabase/gotrue:v2.177.0, postgrest/postgrest:v12.2.12, and for
+// Realtime supabase/realtime:v2.143.2 (pulled as v2.143.2_amd64 and tagged so when Docker Hub limits pulls)) and psql.
+// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway, +4 Realtime, +5/+6/+7 Realtime's
+// Erlang (epmd, distribution, gen_rpc; host networking, so two stacks never share them). Container names: env OB_TAG (default
+// ob<base>) + -db, -auth, -rest, -rt.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import http from 'node:http';
+import net from 'node:net';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MIGRATIONS = path.join(HERE, '..', 'migrations');
-const IMG = { db: 'supabase/postgres:17.11.0.007', auth: 'supabase/gotrue:v2.177.0', rest: 'postgrest/postgrest:v12.2.12' };
+const IMG = { db: 'supabase/postgres:17.11.0.007', auth: 'supabase/gotrue:v2.177.0', rest: 'postgrest/postgrest:v12.2.12', rt: 'supabase/realtime:v2.143.2' };
 const PW = 'obtest-local-only';
 const JWT_SECRET = 'local-test-jwt-secret-with-at-least-32-characters';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,10 +41,9 @@ const now = () => Math.floor(Date.now() / 1000);
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const rm = (name) => spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
 
-export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, log = () => {}, tag: tag0 = process.env.OB_TAG || null } = {}) {
-  const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3 };
-  const tag = tag0 || `ob${base}`, // the containers' name prefix (env OB_TAG: a parallel run keeps its own)
-    names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest` };
+export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, realtime = false, privateOnly = true, tag = process.env.OB_TAG || `ob${base}`, log = () => {} } = {}) {
+  const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3, rt: base + 4, epmd: base + 5, dist: base + 6, rpc: base + 7 };
+  const names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest`, rt: `${tag}-rt` };
   for (const n of Object.values(names)) rm(n);
   const env = { ...process.env, PGPASSWORD: PW };
   // psql as a role (supabase_admin is the image's superuser; postgres is the role the hosted SQL editor uses)
@@ -78,6 +84,40 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     await sleep(1000);
   }
 
+  if (realtime) await startRealtime();
+  async function startRealtime() {
+    // (hosted Supabase runs this itself: Realtime's own schema, then its tenant's migrations make the realtime schema's
+    // messages table and send() in the project's database, which the migrations' policies need)
+    log('realtime: starting');
+    psql(`create schema if not exists _realtime; alter schema _realtime owner to supabase_admin;`, { user: 'supabase_admin' });
+    docker('run', '-d', '--name', names.rt, '--network', 'host',
+      '-e', `PORT=${P.rt}`, '-e', 'DB_HOST=127.0.0.1', '-e', `DB_PORT=${P.db}`, '-e', 'DB_USER=supabase_admin', '-e', `DB_PASSWORD=${PW}`,
+      '-e', 'DB_NAME=postgres', '-e', 'DB_AFTER_CONNECT_QUERY=SET search_path TO _realtime', '-e', 'DB_ENC_KEY=supabaserealtime',
+      '-e', `API_JWT_SECRET=${JWT_SECRET}`, '-e', `SECRET_KEY_BASE=${'k'.repeat(64)}`, '-e', 'APP_NAME=realtime', '-e', 'SEED_SELF_HOST=true',
+      '-e', 'RUN_JANITOR=false', '-e', 'DNS_NODES=', '-e', 'RLIMIT_NOFILE=10000', '-e', `ERL_EPMD_PORT=${P.epmd}`,
+      '-e', `ERL_AFLAGS=-proto_dist inet_tcp -kernel inet_dist_listen_min ${P.dist} inet_dist_listen_max ${P.dist}`,
+      '-e', 'REALTIME_IP_VERSION=ipv4', '-e', 'DB_IP_VERSION=ipv4', '-e', `METRICS_JWT_SECRET=${JWT_SECRET}`,
+      '-e', `GEN_RPC_TCP_SERVER_PORT=${P.rpc}`, '-e', `GEN_RPC_TCP_CLIENT_PORT=${P.rpc}`,
+      IMG.rt);
+    for (let i = 0; ; i++) {
+      try { const r = await fetch(`http://127.0.0.1:${P.rt}/api/ping`); if (r.status < 500) break; } catch { /* not yet */ }
+      if (i > 120) throw new Error('realtime did not start: ' + spawnSync('docker', ['logs', '--tail', '30', names.rt], { encoding: 'utf8' }).stdout);
+      await sleep(1000);
+    }
+    // private channels only (the dashboard's Realtime setting "Allow public access" OFF, as Roy sets it): a channel joined
+    // without `private: true` is refused, so the policies on realtime.messages always apply
+    if (privateOnly) psql(`update _realtime.tenants set private_only = true where external_id = 'realtime-dev'`, { user: 'supabase_admin' });
+    // the tenant's own migrations run when it is first used: ask for its health once, then wait for realtime.messages
+    const svc = jwt({ role: 'service_role', iss: 'supabase-local', iat: now(), exp: now() + 3600 });
+    for (let i = 0; ; i++) {
+      try { await fetch(`http://127.0.0.1:${P.rt}/api/tenants/realtime-dev/health`, { headers: { authorization: 'Bearer ' + svc } }); } catch { /* not yet */ }
+      try { if (psql(`select to_regprocedure('realtime.send(jsonb,text,text,boolean)') is not null and to_regclass('realtime.messages') is not null`, { user: 'supabase_admin' }) === 't') break; } catch { /* not yet */ }
+      if (i > 90) throw new Error('realtime tenant migrations did not run: ' + spawnSync('docker', ['logs', '--tail', '30', names.rt], { encoding: 'utf8' }).stdout);
+      await sleep(1000);
+    }
+    log('realtime: up');
+  }
+
   if (migrations) {
     for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) { log('migration ' + f); psql(null, { file: path.join(MIGRATIONS, f) }); }
   }
@@ -101,13 +141,14 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     service: jwt({ role: 'service_role', iss: 'supabase-local', iat: now(), exp: now() + 10 * 365 * 86400 }),
   };
   const gw = http.createServer((req, res) => gateway(req, res, P, keys));
+  if (realtime) gw.on('upgrade', (req, sock, head) => wsGateway(req, sock, head, P, keys));
   gw.stats = { requests: 0, byPath: {} };
   await new Promise((r) => gw.listen(P.gw, '127.0.0.1', r));
   const url = `http://127.0.0.1:${P.gw}`;
   log('stack up at ' + url);
 
   return {
-    url, keys, ports: P, psql, gw,
+    url, keys, ports: P, psql, gw, names, jwtSecret: JWT_SECRET,
     reloadSchema: () => psql(`notify pgrst, 'reload schema'`),
     async stop() { await new Promise((r) => gw.close(r)); gw.closeAllConnections?.(); for (const n of Object.values(names)) rm(n); },
   };
@@ -142,9 +183,37 @@ function gateway(req, res, P, keys) {
   req.pipe(up);
 }
 
-// node stack.mjs: start it and keep it running (for manual tries); Ctrl-C stops it
+// the websocket of /realtime/v1/websocket?apikey=..&vsn=.. -> Realtime's /socket/websocket, for the tenant 'realtime-dev'
+// (Realtime reads the tenant from the first label of the Host). A publishable key becomes the anon JWT, as the hosted
+// gateway does; a wrong key is refused before Realtime sees it.
+function wsGateway(req, sock, head, P, keys) {
+  const u = new URL(req.url, 'http://x');
+  const deny = (code, text) => { sock.end(`HTTP/1.1 ${code} ${text}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`); };
+  if (u.pathname !== '/realtime/v1/websocket') return deny(404, 'Not Found');
+  const key = u.searchParams.get('apikey') || req.headers.apikey;
+  if (![keys.publishable, keys.anon, keys.service].includes(key)) return deny(401, 'Unauthorized');
+  if (key === keys.publishable) u.searchParams.set('apikey', keys.anon);
+  gw_stats.ws++;
+  const up = net.connect(P.rt, '127.0.0.1', () => {
+    const lines = [`GET /socket/websocket${u.search} HTTP/1.1`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i];
+      if (/^(host|origin|apikey)$/i.test(k)) continue;
+      lines.push(`${k}: ${req.rawHeaders[i + 1]}`);
+    }
+    lines.push(`Host: realtime-dev.localhost:${P.rt}`);
+    up.write(lines.join('\r\n') + '\r\n\r\n');
+    if (head?.length) up.write(head);
+    up.pipe(sock); sock.pipe(up);
+  });
+  const end = () => { up.destroy(); sock.destroy(); };
+  up.on('error', end); sock.on('error', end); up.on('close', end); sock.on('close', end);
+}
+export const gw_stats = { ws: 0 };
+
+// node stack.mjs [--realtime]: start it and keep it running (for manual tries); Ctrl-C stops it
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const s = await startStack({ log: (m) => console.log('[stack]', m) });
+  const s = await startStack({ realtime: process.argv.includes('--realtime'), log: (m) => console.log('[stack]', m) });
   console.log(JSON.stringify({ url: s.url, publishable: s.keys.publishable }, null, 1));
   process.on('SIGINT', async () => { await s.stop(); process.exit(0); });
 }
