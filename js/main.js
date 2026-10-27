@@ -1224,6 +1224,7 @@ function loop() {
   g.interiors?.update(dt);
   g.ferry?.update(dt);
   g.giants?.update(dt);
+  g.bossCaves?.update(dt); // BETA ONLINE: the boss caves' signs, map marks and fights; after the knights and giants, as it widens the camera too (online/bosscaves.js)
 
   // camera
   const kd = g.time - (g.cam.kT ?? -9), kr = kd < 0 ? 1 : Math.min(1, kd / .7), k = 1 - Math.exp(-g.cam.k * kr * kr * (3 - 2 * kr) * dt); // (the pull builds up: S.camTo)
@@ -2339,6 +2340,7 @@ async function startGame(sv) {
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }
+  if (isOnline()) { try { (await import('./online/bosscaves.js')).installBossCaves(g); } catch (e) { console.warn('bosscaves', e); } } // BETA ONLINE (Roy 27.10): the boss caves, levels 30-300 (planned with the caves, poi.js)
   // scene
   g.scene = new THREE.Scene();
   // round 24: anything about to join the scene with a material the renderer has not met yet (a new biome's trees, the far land, a
