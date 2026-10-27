@@ -345,6 +345,6 @@ try {
 }
 // the window's pictures beside the online preview
 const PREVIEW = '/mnt/project-files/serpents-oath/online/preview';
-if (existsSync(PREVIEW)) for (const f of ['stats-window-preview.png', 'stats-window-saved.png', 'stats-window-he.png']) { try { await copyFile(path.join(SHOTS, f), path.join(PREVIEW, f)); } catch { /* */ } }
+if (existsSync(PREVIEW)) for (const f of ['stats-window-preview.png', 'stats-window-saved.png', 'stats-window-he.png', 'stats-window-ingame.png']) { try { await copyFile(path.join(SHOTS, f), path.join(PREVIEW, f)); } catch { /* */ } }
 console.log(`ONLINE STATS: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
