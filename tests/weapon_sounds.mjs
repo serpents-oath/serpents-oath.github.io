@@ -8,11 +8,13 @@ import fs from 'node:fs';
 const WEAPON_TYPES = JSON.parse(/WEAPON_TYPES = (\[[^\]]*\])/.exec(fs.readFileSync(new URL('../js/catalog.js', import.meta.url), 'utf8'))[1].replace(/'/g, '"'));
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
-const eng = (pick = {}, offShield = false) => ({ offShield, weaponSoundOf: (c) => (pick[c] ?? WEAPON_SOUND_PICK[c]) | 0 });
+// the routing is checked from a clean slate (every type on today's sound unless a check picks one), whatever the game ships
+const eng = (pick = {}, offShield = false) => ({ offShield, weaponSoundOf: (c) => (pick[c] ?? 0) | 0 });
 const STYLE = { sword1: 'blade', axe1: 'blade', sword2: 'twohand', axe2: 'twohand', spear2: 'polearm', dualSword: 'dual', dualAxe: 'dual' };
 const NAMES = ['wh_blade', 'wh_twohand', 'wh_polearm', 'wh_spear', 'wh_dual', 'wh_charge', 'charge_slam', 'wc_miss', 'hit_blade', 'hit_twohand', 'hit_polearm', 'hit_spear', 'hit_dual', 'hit_bash', 'swing', 'clang', 'block_shield'];
 
-ok('every weapon type has a pick, and every pick is today\'s sound (0)', WEAPON_TYPES.every((t) => WEAPON_SOUND_PICK[t] === 0) && Object.keys(WEAPON_SOUND_PICK).length === WEAPON_TYPES.length);
+const ROY = { shield: 0, sword1: 1, axe1: 4, sword2: 1, axe2: 3, spear2: 4, dualSword: 1, dualAxe: 0 }; // Roy 27.10 04:30
+ok('every weapon type has a pick, and the picks are Roy\'s', WEAPON_TYPES.every((t) => WEAPON_SOUND_PICK[t] === ROY[t]) && Object.keys(WEAPON_SOUND_PICK).length === WEAPON_TYPES.length, JSON.stringify(WEAPON_SOUND_PICK));
 ok('every weapon type has five candidates with Hebrew and English names', WEAPON_TYPES.every((t) => [1, 2, 3, 4, 5].every((n) => WEAPON_SOUND_VARIANTS[t][n]?.he && WEAPON_SOUND_VARIANTS[t][n]?.en)));
 ok('the candidates\' names are all different within a type', WEAPON_TYPES.every((t) => new Set(weaponSoundNames()[t].map((o) => o.en)).size === 5));
 ok('every candidate has a level (CAL) for its swing, release, blow and slam', WEAPON_TYPES.every((t) => [1, 2, 3, 4, 5].every((n) => ['sw', 'ch', 'hit', 'sl'].every((k) => CAL[t]?.[n]?.[k] > 0))));
