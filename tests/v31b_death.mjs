@@ -220,7 +220,7 @@ if (want('slope')) {
 
 // ================================================================== online mode (the launcher's BETA ONLINE): the same death
 if (want('online')) {
-  const { page, errors } = await boot('play=1&nohow=1&nosave=1&lang=en&mode=online&place=elaia&dx=45&dz=10&hour=11');
+  const { page, errors } = await boot('play=1&nohow=1&nosave=1&lang=en&mode=online&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11');
   await page.evaluate(() => { __g.storyFight = true; });
   await deathScene(page, 'online', 'online mode', { shots: true, sea: false });
   ok('online: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
