@@ -174,7 +174,7 @@ for (const s of Object.values(STYLE)) { s.combos = s.steps.length; s.mul = s.ste
 // ---------------- player ----------------
 export class Player extends Actor {
   constructor(g, x, z, hero) {
-    super(g, makeV(), x, z);
+    super(g, g.heroRig?.() || makeV(), x, z); // (BETA ONLINE: an online character's own body, js/online/play.js)
     this.hero = hero; this.speed = 5.4;
     this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;

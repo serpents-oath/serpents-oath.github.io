@@ -909,10 +909,9 @@ g.teleport = teleport;
 
 // ---------------- saving ----------------
 let saveT = 0;
-function autosave() {
-  if (!g.hero || g.state !== 'play' || g.noSave) return;
+function saveRecord() {
   const p = g.player;
-  save({
+  return {
     v: 2, wh: T.HALF, lang: LANG, pos: g.world.realm ? g.realmReturn : [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
     hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
     quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
@@ -920,7 +919,13 @@ function autosave() {
     // v31b: the key bindings, music and sound are the player's, for every slot (save.js PLAYER_FIELDS, saved when they change);
     // the slot keeps its play time and a summary for its card on the home screen (home.js)
     pt: Math.round(g.playTime || 0), sum: slotSummary(),
-  });
+  };
+}
+g.onlineRecord = () => (g.hero && g.player?.pos ? saveRecord() : null);
+function autosave() {
+  if (!g.hero || g.state !== 'play' || g.noSave) return;
+  if (g.online) { g.online.save(saveRecord()); return; } // BETA ONLINE: the character's world goes to the server (js/online/play.js), never to a slot
+  save(saveRecord());
   // and a small picture of the game view for that card (local only), taken after the next frame is drawn
   if (!g.thumbT || performance.now() - g.thumbT > 30000) g.wantThumb = true;
 }
@@ -2004,7 +2009,12 @@ function togglePause(tab, mode) {
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
-  if (!home) o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
+  if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
+    ui.closeOverlay('pause'); g.leaving = true;
+    // BETA ONLINE: leaving saves at once and paints the character's picture again with what it wears (js/online/play.js)
+    if (g.online) { ui.toast?.(t({ he: 'שומרים…', en: 'Saving…', es: 'Guardando…' }), 4000); try { await g.online.leave(g.state === 'play' ? saveRecord() : null); } finally { location.reload(); } return; }
+    autosave(); setTimeout(() => location.reload(), 900);
+  };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
   const tabs = [...o.querySelectorAll('.ptab')];
   const show = (id, focus) => {
@@ -2085,12 +2095,26 @@ function showTitle() {
   audio.init(); audio.play('theme', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
-  const hq = new URLSearchParams(location.search).get('hour'); // ?hour=0..24: the home screen at that hour (tests, screenshots); else the computer's clock
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
-  createHome(document.getElementById('ui'), {
-    hour: hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null, still: !!new URLSearchParams(location.search).get('still'),
+  createHome(document.getElementById('ui'), homeOpts());
+  if (pl.music === false) audio.setMusic(false);
+  if (pl.sfx === false) audio.setSfx(false);
+  // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
+  window.addEventListener('keydown', (e) => {
+    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
+    if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
+  }, true);
+}
+// ?hour=0..24: the home screen at that hour (tests, screenshots); else the computer's clock (online: the world clock)
+function homeHour() { const hq = new URLSearchParams(location.search).get('hour'); return hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null; }
+const homeStill = () => !!new URLSearchParams(location.search).get('still');
+const homeBusy = () => !!document.querySelector('#ui > .overlay, #ui > .kbov:not(.hidden)') || keyboardOpen();
+function homeOpts(extra = {}) {
+  return {
+    hour: homeHour(), still: homeStill(),
     online: isOnline(), // the launcher's BETA ONLINE: a sign-in in place of the saves
     auth: isOnline() ? online : null, // js/online/client.js: register, sign in, sign out, the stored session
+    onSignedIn: isOnline() ? (n) => showSanctuary(n) : null, // BETA ONLINE Phase C: signed in -> the sanctuary (character select)
     loadSlots: async () => {
       const sl = await loadSlots();
       const p2 = player(); if (p2.music === false) audio.setMusic(false); if (p2.sfx === false) audio.setSfx(false);
@@ -2100,20 +2124,53 @@ function showTitle() {
     thumb: slotThumb,
     deleteSlot,
     sfx: (n, v) => audio.sfxPlay(n, v),
-    busy: () => !!document.querySelector('#ui > .overlay, #ui > .kbov:not(.hidden)') || keyboardOpen(),
+    busy: homeBusy,
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
     onQuit: () => { try { window.close(); } catch { /* */ } },
     onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
     onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
+    ...extra,
+  };
+}
+// ---------------- BETA ONLINE: the sanctuary (choose or create a character), entering the world (js/online/) ----------------
+// (loaded only in online mode)
+let worldClock = null;
+async function onlineMods() {
+  const [S, P, C, M] = await Promise.all([import('./online/sanctuary.js'), import('./online/play.js'), import('./online/worldclock.js'), import('./online/messages.js')]);
+  worldClock ||= C.createWorldClock(online);
+  return { S, P, C, M };
+}
+async function showSanctuary(n = {}) {
+  const { S } = await onlineMods();
+  S.openSanctuary(document.getElementById('ui'), {
+    client: online, clock: worldClock, hour: homeHour(), still: homeStill(), select: n.select || null,
+    notice: n.msg ? { text: n.msg, kind: n.kind || '' } : null,
+    sfx: (nm, v) => audio.sfxPlay(nm, v), music: (nm) => audio.play(nm, { fade: 2.5 }),
+    busy: homeBusy,
+    onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
+    canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
+    onSignOut: () => { audio.play('theme', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    onEnter: (row) => startOnline(row.id),
   });
-  if (pl.music === false) audio.setMusic(false);
-  if (pl.sfx === false) audio.setSfx(false);
-  // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
-  window.addEventListener('keydown', (e) => {
-    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
-    if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
-  }, true);
+}
+// the character's row and skills from the server, made into the save the game starts from (js/online/play.js)
+async function startOnline(id) {
+  const { P, M } = await onlineMods();
+  ensureTouch();
+  let data;
+  try { data = await P.fetchCharacter(online, id); if (!worldClock.synced) await worldClock.sync(); }
+  catch (e) { return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
+  const { row, skills } = data, pl = player();
+  const sv = P.onlineSave(row, skills, { hour: homeHour() ?? worldClock.hour(), keys: pl.keys, howSeen: pl.howSeen, wh: T.HALF });
+  // a new character (no place saved yet): the online spawn, a hamlet near Elaia (play.js onlineSpawn); a fall wakes it there
+  if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };
+  g.heroRig = P.heroRigOf(row); // (entities.js Player, deathfx.js: the character's own body)
+  g.online = P.onlineSession(g, online, row, { toast: (x) => ui.toast(x, 7000), lang: () => LANG, clock: worldClock });
+  g.onlineChar = { id: row.id, name: row.name };
+  UI.fell = { he: `${row.name}: נפילה`, en: `${row.name} is down`, es: `${row.name} ha caído` };
+  g.playTime = 0;
+  await startGame(sv);
 }
 // a slot's journey (or a new one), with the player's own keys and the cards already read
 async function startSlot(data) {
@@ -2229,7 +2286,7 @@ async function startGame(sv) {
   g.waypoint = new Waypoint(g); // round 33: right-click on the map plants V's own mark (saved in g.flags.waypoint)
   ld.set(.25, TX.ldWorld); await frame();
   // the heroine
-  const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : g.story.startPos();
+  const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : sv.spawn?.(g) || g.story.startPos(); // (spawn: BETA ONLINE, a new character)
   g.player = { pos: new THREE.Vector3(start.x, 0, start.z) };
   // stream the land around her with a progress bar
   const W = g.world;
@@ -2241,7 +2298,7 @@ async function startGame(sv) {
   }
   W.updateFeatures(start.x, start.z, true);
   g.player = new Player(g, start.x, start.z, g.hero);
-  g.player.facing = Math.PI;
+  g.player.facing = start.facing ?? Math.PI;
   // a save from the bigger world that now lands in water or inside a wall: put her on the nearest road
   if (moved && !g.world.realm && (W.depthAt(start.x, start.z) > .8 || W.collide.blocked(start.x, start.z, .5))) {
     let bx = start.x, bz = start.z, bd = Infinity;
@@ -2255,7 +2312,7 @@ async function startGame(sv) {
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   g.fadeV = 1; fade(0, 1.2);
-  g.story.run();
+  if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
 }
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..

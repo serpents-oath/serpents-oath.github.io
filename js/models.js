@@ -585,11 +585,13 @@ export function refineRig(r) {
 }
 
 // ---------- characters ----------
-export function makeV() {
-  const SK = '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
+// (o.skin, o.hair [main, dark, light], o.brow: BETA ONLINE's skin tones and hair colours, js/online/heroes.js; without
+// them, exactly Val)
+export function makeV(o = {}) {
+  const SK = o.skin || '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
   // round 33 (Roy): the Blender Val's face on her own head: open eyes with a sea-teal iris and a catchlight, a lash line
   // with a lifted wing (the smoky shadow kept light), slimmer arched brows in a deep teal, rose lips, a defined jaw and chin
-  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
+  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: o.brow || '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
   const { torso, head, handR } = r;
   const war = [], home = [], W = (o) => { war.push(o); return o; }, H = (o) => { home.push(o); o.visible = false; return o; };
   if (PXART) pxWar(r, W); // ?art=px: the same war outfit as hand-placed pixel art
@@ -598,7 +600,7 @@ export function makeV() {
     for (const K of [r.kneeL, r.kneeR]) W(tcyl(K, .1, .085, .2, '#2e2019', 0, .06, 0, 7));
     // teal hair: cap, a side-swept fringe, and two thick woven braids that come from behind the ears,
     // lie over the shoulders and rest on the chest, tied off with gold bands
-    const [hairC, hairD, hairL] = ['#33cbbd', '#1f9a90', '#5ee0d2'];
+    const [hairC, hairD, hairL] = o.hair || ['#33cbbd', '#1f9a90', '#5ee0d2'];
     const cap = ball(head, .215, hairC, 0, .29, -.05, 1); cap.scale.set(1.02, .8, 1.04);
     r.hair = [cap, ball(head, .17, hairC, 0, .2, -.1, 1)]; // hidden while a helmet is worn (the braids stay)
     const braids = r.braids = []; // lifted off the chest while body armour is worn (see equipGear)

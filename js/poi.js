@@ -2411,6 +2411,7 @@ export function registerPOIs(g) {
   planVistas(ctx);
   // hamlets along the roads, then farmland round everything (last, so the fields keep clear of all of the above)
   const tFarm0 = performance.now(), crowds = new CK.Crowds(g), hamlets = planHamlets(ctx, towns);
+  g.poiHamlets = hamlets; // (where they stand: BETA ONLINE starts its new characters in one, online/play.js onlineSpawn)
   for (const H of hamlets) clusterFeatures(g, H.id, H.lots, 8);
   let nFields = 0;
   for (const S of [...towns, ...hamlets]) {

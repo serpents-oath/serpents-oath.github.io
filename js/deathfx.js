@@ -35,7 +35,7 @@ export function DeathFx(g) {
 
   // ---------------- the ghost: her rig in pale see-through cyan, a tail for legs ----------------
   function buildGhost() {
-    const r = makeV();
+    const r = g.heroRig?.() || makeV(); // (BETA ONLINE: an online character's own body)
     const PALE = new THREE.Color('#c4f7ff'), mats = [], conv = new Map();
     const DEPTH = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, depthWrite: true }); // (the nearest surface only: no inside showing through)
     const ghostMat = (m) => {

@@ -1,39 +1,53 @@
 // BETA ONLINE: what the player reads for each error code of js/online/client.js (and of the server's functions).
-// [Hebrew, English]; the Hebrew speaks to the player without a gender (infinitives, plural), as the online UI does.
+// [Hebrew, English, Spanish (online mode only)]; the Hebrew speaks to the player without a gender (infinitives, plural), as the online UI does.
 import { USERNAME } from './names.js';
 import { PASSWORD } from './client.js';
 
 const M = {
-  NOT_CONFIGURED: ['השרת של המשחק המקוון עוד לא מוגדר בגרסה הזאת.', 'The online service is not set up in this version yet.'],
-  NETWORK: ['אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב. אם זה נמשך, ייתכן שהשרת במנוחה.', 'Could not reach the server. Check the connection and try again. If it goes on, the server may be asleep.'],
-  TIMEOUT: ['השרת לא ענה בזמן. כדאי לנסות שוב בעוד רגע.', 'The server took too long to answer. Try again in a moment.'],
-  SERVICE: ['השרת לא זמין כרגע. כדאי לנסות שוב בעוד כמה דקות.', 'The server is not available right now. Try again in a few minutes.'],
-  BAD_KEY: ['הגדרות השרת במשחק שגויות (מפתח). צריך לעדכן את המפתחים.', 'The game has the wrong server settings (key). Please tell the developers.'],
-  BAD_CREDENTIALS: ['שם המשתמש או הסיסמה לא נכונים.', 'Wrong username or password.'],
-  USERNAME_TAKEN: ['שם המשתמש הזה כבר תפוס. אפשר לבחור שם אחר.', 'That username is taken. Choose another one.'],
-  'USERNAME_INVALID:EMPTY': ['צריך למלא שם משתמש.', 'Enter a username.'],
-  'USERNAME_INVALID:LENGTH': [`שם משתמש: ${USERNAME.min} עד ${USERNAME.max} תווים.`, `Usernames are ${USERNAME.min} to ${USERNAME.max} characters long.`],
-  'USERNAME_INVALID:CHARS': ['שם משתמש: רק אותיות (עברית או אנגלית), ספרות וקו תחתון _, בלי רווחים.', 'Usernames use only letters (Hebrew or English), digits and _, with no spaces.'],
-  'USERNAME_INVALID:START': ['שם משתמש מתחיל באות.', 'A username starts with a letter.'],
-  'USERNAME_INVALID:RESERVED': ['השם הזה שמור. אפשר לבחור שם אחר.', 'That name is reserved. Choose another one.'],
-  PASSWORD_EMPTY: ['צריך למלא סיסמה.', 'Enter a password.'],
-  PASSWORD_SHORT: [`הסיסמה צריכה להיות באורך ${PASSWORD.min} תווים לפחות.`, `The password needs at least ${PASSWORD.min} characters.`],
-  PASSWORD_LONG: ['הסיסמה ארוכה מדי.', 'That password is too long.'],
-  PASSWORD_WEAK: ['השרת לא קיבל את הסיסמה הזאת. כדאי לבחור סיסמה ארוכה יותר.', 'The server did not accept that password. Choose a longer one.'],
-  PASSWORD_MISMATCH: ['שתי הסיסמאות לא זהות.', 'The two passwords are not the same.'],
-  RATE_LIMITED: ['יותר מדי ניסיונות. כדאי לחכות כמה דקות ולנסות שוב.', 'Too many tries. Wait a few minutes and try again.'],
-  SESSION_EXPIRED: ['החיבור פג. צריך להיכנס שוב.', 'The session has ended. Please sign in again.'],
-  SIGNUP_REJECTED: ['השרת לא קיבל את שם המשתמש הזה. אפשר לנסות שם אחר.', 'The server did not accept that username. Try another one.'],
-  SIGNUP_CLOSED: ['ההרשמה סגורה כרגע.', 'Registration is closed right now.'],
-  EMAIL_CONFIRM_ON: ['השרת עוד מבקש אישור במייל. צריך לכבות את Confirm email בהגדרות של Supabase.', 'The server still asks for email confirmation. "Confirm email" must be turned off in the Supabase settings.'],
-  ACCOUNT_ADDRESS_REJECTED: ['השרת לא קיבל את הכתובת הפנימית של החשבון. צריך לעדכן את המפתחים.', 'The server rejected the account\'s internal address. Please tell the developers.'],
-  NO_PROFILE: ['החשבון לא הושלם בשרת. צריך לעדכן את המפתחים.', 'The account is not complete on the server. Please tell the developers.'],
-  FORBIDDEN: ['אין הרשאה לפעולה הזאת.', 'That is not allowed.'],
+  NOT_CONFIGURED: ['השרת של המשחק המקוון עוד לא מוגדר בגרסה הזאת.', 'The online service is not set up in this version yet.', 'El servicio en línea aún no está configurado en esta versión.'],
+  NETWORK: ['אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב. אם זה נמשך, ייתכן שהשרת במנוחה.', 'Could not reach the server. Check the connection and try again. If it goes on, the server may be asleep.', 'No se pudo conectar con el servidor. Revisa la conexión y vuelve a intentarlo. Si continúa, puede que el servidor esté dormido.'],
+  TIMEOUT: ['השרת לא ענה בזמן. כדאי לנסות שוב בעוד רגע.', 'The server took too long to answer. Try again in a moment.', 'El servidor tardó demasiado en responder. Vuelve a intentarlo en un momento.'],
+  SERVICE: ['השרת לא זמין כרגע. כדאי לנסות שוב בעוד כמה דקות.', 'The server is not available right now. Try again in a few minutes.', 'El servidor no está disponible ahora. Vuelve a intentarlo en unos minutos.'],
+  BAD_KEY: ['הגדרות השרת במשחק שגויות (מפתח). צריך לעדכן את המפתחים.', 'The game has the wrong server settings (key). Please tell the developers.', 'El juego tiene una configuración de servidor incorrecta (clave). Avisa a los desarrolladores.'],
+  BAD_CREDENTIALS: ['שם המשתמש או הסיסמה לא נכונים.', 'Wrong username or password.', 'Usuario o contraseña incorrectos.'],
+  USERNAME_TAKEN: ['שם המשתמש הזה כבר תפוס. אפשר לבחור שם אחר.', 'That username is taken. Choose another one.', 'Ese nombre de usuario ya está ocupado. Elige otro.'],
+  'USERNAME_INVALID:EMPTY': ['צריך למלא שם משתמש.', 'Enter a username.', 'Escribe un nombre de usuario.'],
+  'USERNAME_INVALID:LENGTH': [`שם משתמש: ${USERNAME.min} עד ${USERNAME.max} תווים.`, `Usernames are ${USERNAME.min} to ${USERNAME.max} characters long.`, `Los nombres de usuario tienen de ${USERNAME.min} a ${USERNAME.max} caracteres.`],
+  'USERNAME_INVALID:CHARS': ['שם משתמש: רק אותיות (עברית או אנגלית), ספרות וקו תחתון _, בלי רווחים.', 'Usernames use only letters (Hebrew or English), digits and _, with no spaces.', 'Usa solo letras (hebreas o latinas sin tilde), cifras y _, sin espacios.'],
+  'USERNAME_INVALID:START': ['שם משתמש מתחיל באות.', 'A username starts with a letter.', 'El nombre de usuario empieza con una letra.'],
+  'USERNAME_INVALID:RESERVED': ['השם הזה שמור. אפשר לבחור שם אחר.', 'That name is reserved. Choose another one.', 'Ese nombre está reservado. Elige otro.'],
+  PASSWORD_EMPTY: ['צריך למלא סיסמה.', 'Enter a password.', 'Escribe una contraseña.'],
+  PASSWORD_SHORT: [`הסיסמה צריכה להיות באורך ${PASSWORD.min} תווים לפחות.`, `The password needs at least ${PASSWORD.min} characters.`, `La contraseña necesita al menos ${PASSWORD.min} caracteres.`],
+  PASSWORD_LONG: ['הסיסמה ארוכה מדי.', 'That password is too long.', 'Esa contraseña es demasiado larga.'],
+  PASSWORD_WEAK: ['השרת לא קיבל את הסיסמה הזאת. כדאי לבחור סיסמה ארוכה יותר.', 'The server did not accept that password. Choose a longer one.', 'El servidor no aceptó esa contraseña. Elige una más larga.'],
+  PASSWORD_MISMATCH: ['שתי הסיסמאות לא זהות.', 'The two passwords are not the same.', 'Las dos contraseñas no coinciden.'],
+  RATE_LIMITED: ['יותר מדי ניסיונות. כדאי לחכות כמה דקות ולנסות שוב.', 'Too many tries. Wait a few minutes and try again.', 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'],
+  SESSION_EXPIRED: ['החיבור פג. צריך להיכנס שוב.', 'The session has ended. Please sign in again.', 'La sesión ha terminado. Vuelve a iniciar sesión.'],
+  SIGNUP_REJECTED: ['השרת לא קיבל את שם המשתמש הזה. אפשר לנסות שם אחר.', 'The server did not accept that username. Try another one.', 'El servidor no aceptó ese nombre de usuario. Prueba con otro.'],
+  SIGNUP_CLOSED: ['ההרשמה סגורה כרגע.', 'Registration is closed right now.', 'El registro está cerrado ahora.'],
+  EMAIL_CONFIRM_ON: ['השרת עוד מבקש אישור במייל. צריך לכבות את Confirm email בהגדרות של Supabase.', 'The server still asks for email confirmation. "Confirm email" must be turned off in the Supabase settings.', 'El servidor todavía pide confirmación por correo. Hay que desactivar "Confirm email" en los ajustes de Supabase.'],
+  ACCOUNT_ADDRESS_REJECTED: ['השרת לא קיבל את הכתובת הפנימית של החשבון. צריך לעדכן את המפתחים.', 'The server rejected the account\'s internal address. Please tell the developers.', 'El servidor rechazó la dirección interna de la cuenta. Avisa a los desarrolladores.'],
+  NO_PROFILE: ['החשבון לא הושלם בשרת. צריך לעדכן את המפתחים.', 'The account is not complete on the server. Please tell the developers.', 'La cuenta no está completa en el servidor. Avisa a los desarrolladores.'],
+  FORBIDDEN: ['אין הרשאה לפעולה הזאת.', 'That is not allowed.', 'Eso no está permitido.'],
+  // Phases C and D: the sanctuary and the creator
+  NAME_TAKEN: ['כבר יש דמות בשם הזה. אפשר לבחור שם אחר.', 'A character already has this name. Choose another.', 'Ya hay un personaje con ese nombre. Elige otro.'],
+  SLOTS_FULL: ['כל חמשת המקומות תפוסים. צריך למחוק דמות כדי ליצור חדשה.', 'All five places are taken. Delete a character to create a new one.', 'Los cinco lugares están ocupados. Borra un personaje para crear uno nuevo.'],
+  APPEARANCE_INVALID: ['השרת לא קיבל את המראה שנבחר. כדאי לנסות שוב.', 'The server did not accept the chosen look. Try again.', 'El servidor no aceptó el aspecto elegido. Vuelve a intentarlo.'],
+  CONFIRM_MISMATCH: ['השם שהוקלד לא תואם לשם הדמות.', 'The name you typed does not match the character.', 'El nombre escrito no coincide con el del personaje.'],
+  NOT_FOUND: ['הדמות לא נמצאה. אולי היא נמחקה ממקום אחר.', 'That character was not found. It may have been deleted elsewhere.', 'No se encontró ese personaje. Puede que se haya borrado en otro lugar.'],
+  ORDER_INVALID: ['הסדר לא נשמר, כי הרשימה השתנתה. טוענים אותה מחדש.', 'The order was not saved because the list changed. Loading it again.', 'El orden no se guardó porque la lista cambió. Se vuelve a cargar.'],
+  NOT_SIGNED_IN: ['צריך להיכנס לחשבון.', 'Please sign in.', 'Inicia sesión.'],
+  PORTRAIT_INVALID: ['הדיוקן לא נשמר (תמונה לא תקינה).', 'The portrait was not saved (not a valid picture).', 'El retrato no se guardó (imagen no válida).'],
+  PORTRAIT_TOO_LARGE: ['הדיוקן לא נשמר (התמונה גדולה מדי).', 'The portrait was not saved (the picture is too large).', 'El retrato no se guardó (la imagen es demasiado grande).'],
+  STALE_REV: ['הדמות הזאת שוחקה בחלון אחר. ההתקדמות מכאן לא נשמרת. כדאי לחזור למקדש ולהיכנס שוב.', 'This character was played in another window. Progress from here is not saved. Go back to the sanctuary and enter again.', 'Este personaje se jugó en otra ventana. El progreso de aquí no se guarda. Vuelve al santuario y entra de nuevo.'],
+  WORLD_TOO_LARGE: ['השמירה גדולה מדי ולא נשמרה.', 'The save is too large and was not stored.', 'La partida es demasiado grande y no se guardó.'],
 };
 
-export function errorText(e, he) {
+// lang: 'he' | 'en' | 'es' (true / false: Hebrew / English, as the first callers passed it)
+export function errorText(e, lang) {
   const code = typeof e === 'string' ? e : e?.code || 'UNEXPECTED';
+  const i = lang === true || lang === 'he' ? 0 : lang === 'es' ? 2 : 1;
   const m = M[code] || (code.startsWith('USERNAME_INVALID') ? M['USERNAME_INVALID:CHARS'] : null);
-  if (m) return m[he ? 0 : 1];
-  return he ? `משהו השתבש (${code}). כדאי לנסות שוב.` : `Something went wrong (${code}). Please try again.`;
+  if (m) return m[i] ?? m[1];
+  return [`משהו השתבש (${code}). כדאי לנסות שוב.`, `Something went wrong (${code}). Please try again.`, `Algo salió mal (${code}). Vuelve a intentarlo.`][i];
 }
