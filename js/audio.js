@@ -6,7 +6,13 @@
 
 import { buildMusic } from './music.js';
 import { WEAPON_AUDIO, WEAPON_SOUND_PICK } from './audiodata.js';
+import * as AD from './audiodata.js'; // (round 33b: AD.MUSIC_SET, read live)
 import { weaponSoundDef, setBodyLib } from './weaponsfx.js';
+// round 33b (Roy's approved package): every town, landmark, land and realm its own theme (songs33.js), and the towns'
+// murmur as a real recording (crowdrec.js). audiodata.js MUSIC_SET picks between these and our own round-33 score
+import { SONGS33, townTheme, townVariant, REGION_OF, hasTheme } from './songs33.js';
+import { CROWD_MP3, CROWD_LEN } from './crowdrec.js';
+export { REGION_OF, hasTheme };
 
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -533,6 +539,29 @@ try { Object.assign(SONGS, buildMusic()); } catch (e) { console.warn('music.js',
 for (const s of Object.values(SONGS)) prepSong(s);
 // songs made later (a city's own variant of its town theme, sound.js); an id already there is kept
 export function addSongs(obj) { for (const [k, s] of Object.entries(obj || {})) if (!SONGS[k]) { try { SONGS[k] = prepSong(s); } catch (e) { /* a bad song is skipped */ } } }
+// round 33b: the package's score (songs33.js: 180 songs, each place's theme, its _night and _combat), always there;
+// sound.js plays them when audiodata.js MUSIC_SET is 'songs33'. (No id overlaps ours: addSongs would keep ours.)
+addSongs(SONGS33);
+// Elaia's theme is 30% softer than the other towns' (Roy): songs33 sets it at .57, but our music bus's gentle compressor
+// gives some of that back (measured as heard: -2.5 dB under the towns' average); this trim brings it to -3 dB (x.70)
+for (const k of ['town_elaia', 'town_elaia_night', 'town_elaia_combat']) if (SONGS[k]) SONGS[k].lv = .9;
+// a town's song (mode '', '_night' or '_combat'): its theme from songs33.js in the town's own arrangement (another key
+// and lead voice where two towns share a theme: only a town added later, today every town has its own), made once and kept
+export function townSong(id, place, biome, mode = '') {
+  const base = townTheme(id, place, biome) + mode, [tr, lead] = townVariant(id);
+  if (!tr && !lead) return base;
+  const key = 'tw33_' + id + mode; // (tw33_: our own cities' songs are tw_<city>)
+  if (!SONGS[key]) { const B = SONGS[base]; SONGS[key] = prepSong({ bpm: B.bpm, rev: B.rev, battle: B.battle, tr, ch: B.ch.map((c, i) => ({ ...c, notes: undefined, byStep: undefined, ...(i === 0 && lead && !mode && { w: lead, v: lead === 'aulos' ? .12 : c.v }) })) }); }
+  return key;
+}
+// a channel's echo, in either form: our chip voices' [steps, feedback, wet] (a delay line in _chipChan) or songs33's
+// plain number (the wet level of one dotted-eighth repeat, played as a second note in note()). Each channel gets exactly
+// one: an array never reaches note()'s repeat, a number never builds a delay with feedback
+function echoOf(c) {
+  if (Array.isArray(c.echo)) return [c.echo[0] || 3, c.echo[1] ?? .3, c.echo[2] ?? .35];
+  if (typeof c.echo === 'number' && c.echo > 0) return [3, 0, c.echo];
+  return null;
+}
 
 // ---------------- offline DSP (pre-rendered buffers) ----------------
 function BQ(type, f, q = .707, sr = 44100, db = 0) {
@@ -2098,12 +2127,38 @@ const LOOPS = {
     const buf = A._tex('fire'); A.chain(A._lsrc(L, buf, .8, 1.1), A.F('lowpass', 2400, .6), A.G(.18), A.P(.3), L.in);
     A._event(L, 6, 15, (t) => { const r = A.nz(t, { buf: 'brown', type: 'lowpass', f: 120, a: 1, d: 2, v: .5, dest: L.in }); }, 4);
   } },
-  crowd: { rv: .25, build(A, L) {
-    const buf = A._tex('babble');
-    for (const [pan, rate, off] of [[-.4, 1, 0], [.4, .96, 3.3]]) A.chain(A._lsrc(L, buf, rate, off), A.G(.6), A.P(pan), L.in);
-    A._event(L, 2.5, 7, (t) => A.metal(t, rnd(2600, 4200), [1, 1.47, 2.03], [.6, .35, .2], [.12, .08, .06], .05, L.in), 1.5);
+  // round 33b (Roy: "just take a recording of people talking"): with MUSIC_SET 'songs33' the town's murmur is a real
+  // recording (crowdrec.js, a public-domain restaurant ambience): one copy only, looped seamlessly, swaying gently in
+  // level and a little across the stereo field. Roy: "blur the people's voices about 20%": a gentle low-pass (5 kHz)
+  // and a high shelf (-4 dB above 2.5 kHz) take the edge off the consonants, and a little more of it goes to the reverb
+  // (rv .32, was .2), so it reads as a crowd, not as words. Measured offline: the spectral centroid (magnitude-weighted)
+  // falls about 22% against the recording as the package played it (21.5% over 12 s, 23.3% over 15 s). (The first
+  // guess, 3.5 kHz and -5 dB above 2 kHz, took it down 34%: too dull for "about 20%".)
+  // How loud it is (the town's heart, the zoom, the hour) is sound.js air()'s to say, through setLoop.
+  // With 'r33' the old synthesized babble plays (crowdBabble below, kept as it was).
+  crowd: { get rv() { return AD.MUSIC_SET === 'songs33' ? CROWD_BLUR.rv : .25; }, build(A, L) {
+    if (AD.MUSIC_SET !== 'songs33') { LOOPS.crowdBabble.build(A, L); return; }
+    const g = A.G(1), pn = A.P(0); let head = g;
+    if (A.crowdBlur !== false) { // (A.crowdBlur = false: the raw recording, for the listening page's A/B only)
+      const lp = A.F('lowpass', CROWD_BLUR.lp, .5), sh = A.F('highshelf', CROWD_BLUR.shelfF); sh.gain.value = CROWD_BLUR.shelfDb;
+      A.chain(g, lp, sh); head = sh;
+    }
+    A.chain(head, pn, L.in); A._wander(L, g.gain, .8, 1, 3, 7, 2); A._lfo(L, .025, .2, pn.pan);
+    const go = (buf) => {
+      if (L.dead || !buf) return; const s = A.ctx.createBufferSource(); s.buffer = buf; s.loop = true;
+      s.loopStart = A.crowdOff; s.loopEnd = A.crowdOff + CROWD_LEN; s.connect(g); s.start(A.ctx.currentTime, A.crowdOff + rnd(0, CROWD_LEN - 1)); L.keep.push(s);
+    };
+    if (A.crowdBuf) go(A.crowdBuf); else A._crowdP?.then(go); // (still decoding at the very start: it joins in a moment later)
   } },
 };
+// round 33b: the blur on the crowd recording (Roy: "about 20%"); see the crowd loop above
+export const CROWD_BLUR = { lp: 5000, shelfF: 2500, shelfDb: -4, rv: .32 };
+// (kept, round 33's synthesized babble: the 'crowd' loop's voice while MUSIC_SET is 'r33'; not a loop of its own)
+Object.defineProperty(LOOPS, 'crowdBabble', { enumerable: false, value: { rv: .25, build(A, L) {
+  const buf = A._tex('babble');
+  for (const [pan, rate, off] of [[-.4, 1, 0], [.4, .96, 3.3]]) A.chain(A._lsrc(L, buf, rate, off), A.G(.6), A.P(pan), L.in);
+  A._event(L, 2.5, 7, (t) => A.metal(t, rnd(2600, 4200), [1, 1.47, 2.03], [.6, .35, .2], [.12, .08, .06], .05, L.in), 1.5);
+} } });
 export const LOOP_NAMES = Object.keys(LOOPS);
 
 // ---------------- engine ----------------
@@ -2222,12 +2277,18 @@ class Audio {
     // round 33: the townsfolk's voices on their own bus (slider, mute, and the duck while someone speaks to V)
     this.voice = this.G(VOICE_BASE * B.vo); this.voice.connect(this.master);
     this.voiceW = this.G(.5 * B.vo); this.voiceW.connect(this.verbIn);
+    this._crowdP = this._decodeCrowd(); // round 33b: the towns' murmur, a real recording (crowdrec.js), decoded once
     // waveforms
     this.waves = {};
     for (const [k, duty] of [['pulse12', .125], ['pulse25', .25], ['pulse50', .5]]) {
       const N = 40, re = new Float32Array(N), im = new Float32Array(N);
       for (let i = 1; i < N; i++) re[i] = (2 / (i * Math.PI)) * Math.sin(i * Math.PI * duty);
       this.waves[k] = ctx.createPeriodicWave(re, im);
+      // round 33b (the package's softer 8-bit tone): the same pulse with its upper partials eased off (above the 6th),
+      // a rounder, kinder voice. Only the legacy chip note (note(): the battle themes and songs33) takes it, and only
+      // while MUSIC_SET is 'songs33'; our round-33 chip voices (_chipNote) keep the plain pulse
+      const sr = new Float32Array(N); for (let i = 1; i < N; i++) sr[i] = re[i] * (i > 6 ? Math.pow(6 / i, 1.3) : 1);
+      this.waves[k + 's'] = ctx.createPeriodicWave(sr, new Float32Array(N));
     }
     { // double-reed: odd harmonics dominant (cylindrical bore), even ones present. round 22 (Roy: more pleasant): a
       // steeper fall (1/n^1.15, was 1/n^.75, and gone faster above the 7th) for a warm, duduk-like reed, not a nasal one
@@ -2367,6 +2428,18 @@ class Audio {
     else return null;
     return (this.tex[key] = this._buf(d, TSR));
   }
+  // round 33b: the crowd recording (crowdrec.js, an MP3 in base64) decoded once into one buffer that every 'crowd'
+  // loop shares; resolves null where it cannot be decoded (the loop then stays silent rather than breaking anything)
+  _decodeCrowd() {
+    let ab; try { const bin = atob(CROWD_MP3); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); ab = u.buffer; } catch (e) { return Promise.resolve(null); }
+    return new Promise((res) => { try { const p = this.ctx.decodeAudioData(ab, res, () => res(null)); if (p && p.catch) p.catch(() => res(null)); } catch (e) { res(null); } })
+      .then((buf) => {
+        if (!buf) return null;
+        // an MP3 decoder may leave the encoder's few ms of silence at the head: the loop starts at the first sound
+        const d = buf.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < 1e-4 && i < buf.sampleRate * .2) i++;
+        this.crowdOff = Math.min(i / buf.sampleRate, Math.max(0, buf.duration - CROWD_LEN)); this.crowdBuf = buf; return buf;
+      });
+  }
   _prune(now) { if (this.active.length) this.active = this.active.filter((e) => e > now); }
 
   // ---------- sfx ----------
@@ -2485,6 +2558,7 @@ class Audio {
       this.song = back; return;
     }
     const def = SONGS[name], bus = this.G(0), lv = def.lv ?? 1;
+    for (const c of def.ch) c._dt = 60 / def.bpm / 4; // (round 33b: one step, for the legacy chip note's echo)
     bus.gain.setValueAtTime(0, t); bus.gain.setTargetAtTime(lv, t + .05, fade / 4); bus.connect(this.musicIn);
     const send = this.G(.3 * (def.rev ?? 1)); bus.connect(send); send.connect(this.musicWIn);
     const t0 = t + .08, m = this.memo[name], bar = def.bar || 16;
@@ -2577,9 +2651,10 @@ class Audio {
   _chipChan(rc, c, bus, t, def) {
     const out = this.G(c.v ?? .08), lp = this.F('lowpass', c.cut || CHIP_CUT[rc.kind], .55);
     rc.in = lp; lp.connect(out); rc.out = out;
-    if (c.echo) {
-      const step = 60 / (def.bpm || 120) / 4, dl = this.ctx.createDelay(2), fb = this.G(clamp(c.echo[1] ?? .3, 0, .55)), wet = this.G(c.echo[2] ?? .35), dlp = this.F('lowpass', 1800, .5);
-      dl.delayTime.value = clamp((c.echo[0] || 3) * step, .02, 1.9);
+    const E = echoOf(c); // (round 33b: either form of c.echo; see echoOf)
+    if (E) {
+      const step = 60 / (def.bpm || 120) / 4, dl = this.ctx.createDelay(2), fb = this.G(clamp(E[1], 0, .55)), wet = this.G(E[2]), dlp = this.F('lowpass', 1800, .5);
+      dl.delayTime.value = clamp(E[0] * step, .02, 1.9);
       lp.connect(dl); this.chain(dl, dlp, fb, dl); dlp.connect(wet); wet.connect(out);
     }
     if (c.pan) this.chain(out, this.P(c.pan), bus); else out.connect(bus);
@@ -2661,8 +2736,17 @@ class Audio {
     if (c.oct) mk(notes[0] + 12, t, dur, lv * c.oct, 0); // a quiet octave double (a brighter, fuller lead)
   }
   // legacy chip voice (pulse12/25/50, triangle, saw)
-  note(bus, c, f, t, dur) {
-    const ctx = this.ctx, o = this.O(c.w, f), g = ctx.createGain();
+  // round 33b (the package): echo (internal) is the wet level when this call is a channel's echo; c.echo a number (songs33)
+  // repeats the note once a dotted eighth later, softer; c.env 'pluck' (with c.dec) strikes it and lets it die away.
+  note(bus, c, f, t, dur, echo) {
+    const ctx = this.ctx, s33 = AD.MUSIC_SET === 'songs33', o = this.O(s33 && /^pulse(12|25|50)$/.test(c.w) ? c.w + 's' : c.w, f), g = ctx.createGain();
+    const E = !echo && c._dt && echoOf(c);
+    if (E) this.note(bus, c, f, t + c._dt * E[0], Math.min(dur, c._dt * E[0]), E[2]); // one repeat, softer (never an echo of an echo)
+    if (c.env === 'pluck' || echo) { // a plucked chip note: a quick attack, then it dies away
+      const v = c.v * (echo || 1), d = Math.min(dur, c.dec || .3);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.setTargetAtTime(0, t + .01, d / 2.5);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t + d * 2 + .05); return;
+    }
     if (c.vib && dur > .25) { const l = this.O('sine', 5.5), lg = this.G(0); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * .012, t + .2); l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + .05); }
     const v = c.v, rel = Math.min(.08, dur * .3);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006); g.gain.setValueAtTime(v * .8, t + Math.max(.01, dur - rel)); g.gain.linearRampToValueAtTime(0, t + dur);
@@ -2697,7 +2781,7 @@ class Audio {
     for (const name in this.loops) {
       const L = this.loops[name];
       if (L.target <= 0 && now - L.zeroAt > 4) {
-        for (const n of L.keep) try { n.stop(now + .05); } catch (e) {}
+        L.dead = true; for (const n of L.keep) try { n.stop(now + .05); } catch (e) {} // (dead: a crowd recording still decoding never starts)
         if (!this.offline) setTimeout(() => { try { L.out.disconnect(); } catch (e) {} }, 300);
         delete this.loops[name]; continue;
       }

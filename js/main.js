@@ -99,7 +99,7 @@ const g = {
   // shared registries the world modules fill (see ENGINE.md)
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
-window.__g = g; g.R = R; // (tests read the rendered camera)
+window.__g = g; g.R = R; g.audio = audio; // (tests read the rendered camera, and the sound: round 33b)
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------

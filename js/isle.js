@@ -469,7 +469,7 @@ function buildIsle(g) {
     get rain() { const pz = g.player ? g.player.pos.z : 0; return pz < -78 ? 0 : realm.windCalm ? .6 : .95; },
     get sea() { const pz = g.player ? g.player.pos.z : 0; return smooth(10, 40, pz); },
     drone: .25,
-    get music() { const pz = g.player ? g.player.pos.z : 0; return pz < -79 ? 'underworld_metal' : pz < -28 ? 'temple' : 'dread'; },
+    get music() { const pz = g.player ? g.player.pos.z : 0; return pz < -79 ? 'rl_isle_deep' : pz < -28 ? 'rl_isle_ruin' : 'rl_isle'; }, // round 33b: shore, ruin, depths (songs33.js; REALM_AREAS maps them for our own score)
     get surface() { const p = g.player; if (!p) return 'stone'; const { x, z } = p.pos; return z > 38 ? 'sand' : z > -28.5 ? 'dirt' : inCourt(x, z) && !realm.drained ? 'water' : 'stone'; },
     ground: isleGround,
     waterLevel: (x, z) => (z > shoreZ(x) - .6 ? SEA : realm.tide > -1.6 && z < -28.4 && z > -80.5 && Math.abs(x) < 15.6 ? realm.tide : null),

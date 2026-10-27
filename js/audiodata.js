@@ -16,6 +16,14 @@
 //   MUSIC_RULES     the music state machine's priorities and timings (sound.js)
 
 // ---------------------------------------------------------------- music
+// Round 33b (Roy approved the side conversation's score, 27.10 07:38): which score the open world plays.
+//   'songs33'  the package's themes (songs33.js): every town, landmark, kind of land and realm its own theme, each with
+//              its _night (open places) and _combat arrangement; full battle music only for an elite, a giant or a boss;
+//              the towns' murmur is a real recording (crowdrec.js) and the per-villager chatter is off
+//   'r33'      our own round-33 score (music.js: rx_/rn_/rc_ regions, tw_/twc_ cities) and the synthesized murmur
+// Both stay in the code; this one switch picks (sound.js reads it every tick, audio.js when a voice or loop starts).
+export let MUSIC_SET = 'songs33';
+export function setMusicSet(v) { MUSIC_SET = v === 'r33' ? 'r33' : 'songs33'; return MUSIC_SET; }
 export const MUSIC_RULES = {
   // highest first: a scripted scene or the Kraken, a fight in the region, the ship, a town, exploring
   priority: ['scripted', 'kraken', 'boss', 'combat', 'ship', 'town', 'explore'],
@@ -60,8 +68,9 @@ export const REGION_MUSIC = {
 export const REALM_MUSIC = { underworld: 'underworld', isle: 'isle', cave: 'cave', temple: 'temple' };
 // sub-areas inside a realm, keyed by the realm's own (older) music getter: portals.js / isle.js name them
 export const REALM_AREAS = {
-  underworld: { danger: 'rx_underworld_deep' }, // the hall of the dead, deeper in
-  isle: { temple: 'rx_isle_temple', underworld_metal: 'rx_isle_cave' }, // Poseidon's drowned temple, the Cave of Echoes
+  underworld: { danger: 'rx_underworld_deep', rl_tartarus: 'rx_underworld_deep' }, // the hall of the dead, deeper in
+  isle: { temple: 'rx_isle_temple', underworld_metal: 'rx_isle_cave', rl_isle_ruin: 'rx_isle_temple', rl_isle_deep: 'rx_isle_cave' }, // Poseidon's drowned temple, the Cave of Echoes
+  // (round 33b: the realms now name their songs33 themes, rl_*; the old names above stay so either resolves)
 };
 export const SHIP_MUSIC = { trackId: 'ship', name: { he: 'רוח במפרשים', en: 'Wind in the Linen' }, ambienceProfileId: 'ship', note: 'one theme for every crossing (ferry.js voyages and her own boat)' };
 
