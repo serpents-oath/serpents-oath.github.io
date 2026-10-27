@@ -2360,6 +2360,7 @@ async function startGame(sv) {
   registerSites(g);
   g.poi = registerPOIs(g);
   if (isOnline()) import('./online/social/index.js').then((m) => m.initSocial(g)).catch((e) => console.warn('social', e)); // BETA ONLINE Phase I: party, guild, friends (the guild master stands in Elaia)
+  if (isOnline()) import('./online/statue.js').then((m) => m.placeStatue(g)).catch((e) => console.warn('statue', e)); // BETA ONLINE (Roy 27.10): the coffee statue in the starting hamlet, ?statue=1..5 (never in the campaign)
   g.vehicles = new Vehicles(g, sv.vehicles);
   g.portals = new Portals(g);
   g.quests = new Quests(g, sv.quests);
