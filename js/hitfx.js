@@ -37,7 +37,7 @@ export const RAYS5 = {
   c: { main: '#5ab8ff', under: '#16306e', glint: '#ff4a3a', core: '#ff5a40' }, // blue rays, red glints, a red-hot core
   classic: { classic: true }, // the first version (27.10): gold, no red or blue
 };
-export const RAYS5_DEFAULT = 'a'; // (the one where both colours read at a glance)
+export const RAYS5_DEFAULT = 'b'; // Roy 27.10 07:31 picked 5b: gold rays on a red rim, blue glints
 export const hitFxRays = () => { try { const v = new URLSearchParams(location.search).get('hitfx5'); if (RAYS5[v]) return v; } catch { /* no location */ } return RAYS5_DEFAULT; };
 export const hitFxStyle = () => { try { const n = +new URLSearchParams(location.search).get('hitfx'); if (HITFX_STYLES[n]) return n; } catch { /* no location */ } return HITFX_STYLE; };
 
