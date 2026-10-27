@@ -1,28 +1,31 @@
 // BETA ONLINE, Phase C: the sanctuary, where a signed-in player chooses a character (spec 5). It opens after the sign-in
-// (home.js -> main.js). Roy 26.10 18:08: the same background as the campaign's home screen (its harbour at the hour,
-// homescene.js createScene, used as it is), with a temple standing where Val stands there, and no Val; the characters
-// stand in the temple, whole, head to feet, in the gear they wear now (temple.js, heroes.js).
-// Roy 26.10 18:50 (spec "Character select redesign"): the temple much bigger, the five characters standing in it with
-// room between them, no list on the side; an empty place shows a "+" to create a character there; a character shows
-// its name and level above it, and Enter world and Delete right there; Delete very hard to set off by mistake.
-// Roy's pick (26.10, spec "Select layout pick"): the grand portico, moved to the side and cut into the harbour's hillside;
-// the characters a little smaller than the portico would make them, each standing between two columns; over each, clear
-// of the head, a window with its name and level, and in the chosen one's window Enter world, the arrows to move it and a
-// small Delete of its own; an empty place's window says "+ New hero". No buttons at the feet.
-// Delete: a small control of its own, apart from Enter world, opens a window that says it cannot be undone; the name
-// has to be typed, and then the delete button held for two seconds (as the campaign's own save delete is held); the
-// server compares the name again (delete_character).
-// Keys: left / right choose a place in the temple (mirrored in Hebrew), Enter enters the world or creates, down goes to
-// the chosen character's buttons and on to Settings / Sign out, up comes back; Shift + left / right moves the chosen
-// character one place (saved on the server: reorder_characters); Delete opens the delete window; Esc closes a window.
+// (home.js -> main.js). Roy 26.10 18:08: the harbour of the campaign's home screen at the world's hour, with a temple
+// standing where Val stands there, and no Val; the characters stand in the temple, whole, head to feet, in the gear they
+// wear now (temple.js, heroes.js). Roy's pick (26.10): the grand portico at the side, cut into the harbour's hillside, a
+// character in each of its five bays, a window over each with its name and level; an empty bay's says "+ New hero".
+// Round 2 (Roy 27.10 06:08, spec-2610.md last section; ONLINE ONLY):
+//   1. the temple and the hill drawn with real depth and light (temple.js);
+//   2. every window here in the game's own window language: the satchel / skills / stats plate (dark plum, a thin gold
+//      line, gold titles, the gold confirm button, the quiet dark buttons with a gold hairline; style.css "select v2");
+//   3. every hero turned the same way (FACING, Thalia's turn in round 1), each on its own plinth in its bay;
+//   4. no frame round the chosen hero: its plinth holds a ring of light and the hero breathes; a hovered plinth glows faintly;
+//   5. no arrows in the chosen hero's window (Shift + left / right still moves a hero one place, unadvertised);
+//   6. no "Signed in as": the last character played is chosen when the sanctuary opens (remembered on this device per
+//      account, LAST_KEY; on a new device, the one the server saved last, characters.updated_at);
+//   7. deleting lives in the bottom bar beside Settings: "Delete character" marks the heroes to delete (a click or Enter on
+//      each), Continue then asks for each in turn: the window that says it cannot be undone, the name typed, the delete
+//      button held for two seconds; the server compares the name again (delete_character);
+//   8. one key hint only: Enter enters the world.
+// Keys: left / right choose a place in the temple (mirrored in Hebrew), Enter enters the world or creates (in delete mode:
+// marks), down goes to Enter world and on to the bottom bar, up comes back; Delete starts delete mode; Esc leaves it.
 // The mouse: a character or a "+" (click to choose, double-click to enter or create), and every button.
 // Character creation (Phase D) is creator.js, on the same stage.
 import * as THREE from '../three.module.min.js';
 import { createRenderer } from '../render.js';
 import { LANG } from '../i18n.js';
-import { icon, hint, ICONS } from '../home.js';
-import { drawTitleArt } from '../titleart.js';
-import { createScene, LOOP } from '../homescene.js';
+import { icon, ICONS } from '../home.js';
+import { LOOP } from '../homescene.js';
+import { createBackdrop } from './backdrop.js';
 import { createTemple, templeBox } from './temple.js';
 import { heroOf, settle, dropHero } from './heroes.js';
 import { ot } from './strings.js';
@@ -35,6 +38,8 @@ import { safeAppearance } from './appearance.js';
 const fightStyle = (c) => ot(safeAppearance(c.appearance).weapon);
 
 const STAGE_W = 1280, STAGE_H = 720, SLOTS = 5, HOLD_MS = 2000;
+// every hero faces us the same way (Roy 27.10: "the way Thalia looks is spot on"): her turn in the round-1 screen
+export const FACING = -.1;
 // a few more 9x9 pixel icons for these screens
 Object.assign(ICONS, {
   up: ['....#....', '...###...', '..#####..', '.#######.', '#########', '...###...', '...###...', '...###...', '...###...'],
@@ -52,7 +57,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
 const fmtHour = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 // what a place needs from the server: the character, and from its last save the gear it wears and the weapon it holds
-export const CHAR_SELECT = 'characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc';
+export const CHAR_SELECT = 'characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,updated_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc';
+// the last character played on this device, per account (Roy 27.10: "just preselect the last character played")
+export const LAST_KEY = (uid) => `so-online-last-${uid}`;
+const lastGet = (uid) => { try { return uid ? localStorage.getItem(LAST_KEY(uid)) : null; } catch { return null; } };
+const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KEY(uid), id); } catch { /* */ } };
 
 // The temple (temple.js geo: its middle, the top of its steps where the characters stand, its scale; hill: set into the
 // hillside) and the size the characters are drawn at (hk, against the small temple's). Val's feet on the home screen are
@@ -93,13 +102,14 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
   };
 }
 
+
 // opts: client (js/online/client.js), clock (worldclock.js), sfx(name, vol), music(name), onSettings(back), canQuit, onQuit(),
 // onSignOut(), onEnter(row), busy() -> true while a game window (settings) is open over it, select: an id to choose,
 // notice: { text, kind } to show first, hour: a forced hour (tests, screenshots), still: no motion
 export function openSanctuary(root, opts) {
   const G = LAYOUT.geo, B = templeBox(G);
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct';
-  el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><canvas class="frieze"></canvas><div class="scene"></div></div>`;
+  el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
   const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
@@ -112,27 +122,28 @@ export function openSanctuary(root, opts) {
   const forced = Number.isFinite(opts.hour) ? opts.hour : null;
   const hourNow = () => forced ?? opts.clock?.hour() ?? 21;
   let hour = hourNow();
-  const sea = createScene(el.querySelector('.sea'), { hour });
+  const sea = createBackdrop(el.querySelector('.sea'), { hour });
   const temple = createTemple(el.querySelector('.ktemple'), { hour, geo: G });
   const HS = heroStage({ size: [Math.round(72 * LAYOUT.hk), Math.round(128 * LAYOUT.hk)] });
   const relight = () => { HS.light(temple.palette); stage.dataset.light = temple.palette.dark ? 'dark' : 'light'; };
   relight();
-  try { const art = drawTitleArt({ portrait: false }), fz = el.querySelector('.frieze'); fz.width = art.width; fz.height = 40; fz.getContext('2d').drawImage(art, 0, art.height - 40, art.width, 40, 0, 0, art.width, 40); } catch { /* */ }
 
-  // ---- where things stand, in stage (css) pixels
+  // ---- where things stand, in stage (css) pixels: the heroes' soles on their plinths
   const at = {
-    x: (i) => cssX(temple.bayX(i)), feet: G.sy * 2 + 2, bay: B.bay * 2,
+    x: (i) => cssX(temple.bayX(i)), feet: B.stand * 2 + 2, bay: B.bay * 2,
     get head() { return this.feet - (HS.foot - HS.head) * 2; },
-    arch: (G.sy - Math.round(110 * G.k)) * 2, ent: B.entTop * 2,
+    arch: (G.sy - Math.round(110 * G.k)) * 2,
   };
 
-  // ---- state
-  const st = { chars: Array(SLOTS).fill(null), sel: 0, loaded: false, failed: '', busy: false, modal: null, note: opts.notice || null, rigs: Array(SLOTS).fill(null), screen: 'select', creator: null };
+  // ---- state. del: delete mode ({ marks: Set of places }); hover: the place under the mouse
+  const st = { chars: Array(SLOTS).fill(null), sel: 0, loaded: false, failed: '', busy: false, modal: null, note: opts.notice || null, rigs: Array(SLOTS).fill(null), screen: 'select', creator: null, del: null, hover: -1 };
+  const uid = () => opts.client?.user?.id || null;
   const user = () => opts.client?.user?.username || '';
   const count = () => st.chars.filter(Boolean).length;
   const cur = () => st.chars[st.sel];
+  const marked = (i) => !!st.del?.marks.has(i);
 
-  // ---- the heroes in their bays: a canvas each (2x), the feet on the temple's top step
+  // ---- the heroes on their plinths: a canvas each (2x)
   const cv = Array.from({ length: SLOTS }, (_, i) => {
     const c = document.createElement('canvas'); c.width = HS.size[0]; c.height = HS.size[1]; c.className = 'hero'; c.dataset.slot = i;
     c.style.width = HS.size[0] * 2 + 'px'; c.style.height = HS.size[1] * 2 + 'px';
@@ -150,63 +161,71 @@ export function openSanctuary(root, opts) {
     const r = heroOf(ch); settle(r, 30);
     st.rigs[i] = { key, r }; return r;
   }
-  // each hero faces us, turned a touch toward the middle of the temple
-  const yawOf = (i) => (2 - i) * (rtl() ? -.1 : .1);
+  function heroClass(i) {
+    const c = cv[i];
+    c.classList.toggle('sel', i === st.sel); c.classList.toggle('hov', i === st.hover && i !== st.sel);
+    c.classList.toggle('marked', marked(i)); c.classList.toggle('dimmed', !!st.del && !marked(i));
+  }
   function drawHero(i) {
     const c = cv[i], r = rigFor(i);
-    c.classList.toggle('sel', i === st.sel);
+    heroClass(i);
     if (!r) { c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
-    r.root.rotation.y = yawOf(i);
+    r.root.rotation.y = FACING;
     HS.draw(r, c);
   }
   const drawHeroes = () => { for (let i = 0; i < SLOTS; i++) drawHero(i); };
 
   // ---- the page
   const px = (v) => `${Math.round(v)}px`;
+  // a place: the hit area over the hero and its plinth (no frame: the plinth's light shows the chosen one)
   function slotHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel, x = at.x(i), w = at.bay - 24, top = at.head - 6, h = at.feet - at.head + 12;
-    const label = ch ? `${ch.name}. ${ot('lv')} ${ch.level}. ${fightStyle(ch)}` : `${ot('empty')}. ${ot('create')}`;
-    return `<button type="button" class="splace${ch ? '' : ' empty'}${sel ? ' sel' : ''}" data-slot="${i}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" aria-label="${esc(label)}"
-      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 4)}</span>`}</button>`;
+    const ch = st.chars[i], sel = i === st.sel, x = at.x(i), w = at.bay - 30, top = at.head - 6, h = at.feet - at.head + 30;
+    const mk = marked(i);
+    const label = ch ? `${ch.name}. ${ot('lv')} ${ch.level}. ${fightStyle(ch)}${st.del ? '. ' + (mk ? ot('delMarked') : ot('delUnmarked')) : ''}` : `${ot('empty')}. ${ot('create')}`;
+    return `<button type="button" class="splace${ch ? '' : ' empty'}${sel ? ' sel' : ''}${mk ? ' marked' : ''}" data-slot="${i}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" aria-label="${esc(label)}"${st.del && !ch ? ' aria-disabled="true"' : ''}
+      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 3)}</span>`}</button>`;
   }
-  // the window over a place, clear of the head: the name and level; the chosen one's also holds its buttons (a click on a
-  // window chooses its place, as the place itself does); an empty place's says "+ New hero"
+  // the window over a place, clear of the head: the name and level; the chosen one's also holds Enter world (a click on a
+  // window chooses its place, as the place itself does); an empty place's says "+ New hero"; in delete mode each hero's
+  // window has a box to mark it
   function winHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 14)}`;
-    if (!ch) return `<div class="swin empty${sel}" data-slot="${i}" style="${pos}" aria-hidden="true">${icon('plus')}<span>${ot('newHere')}</span></div>`;
+    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 12)}`;
+    if (!ch) return `<div class="swin empty${sel}${st.del ? ' off' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true">${icon('plus')}<span>${ot('newHere')}</span></div>`;
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
-    return sel ? `<div class="swin sel" data-slot="${i}" style="${pos}">${inner}${actsHTML(ch)}</div>` : `<div class="swin" data-slot="${i}" style="${pos}" aria-hidden="true">${inner}</div>`;
+    if (st.del) { const mk = marked(i); return `<div class="swin dmode${sel}${mk ? ' marked' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true"><span class="mbox">${mk ? icon('check') : ''}</span>${inner}</div>`; }
+    if (!sel) return `<div class="swin" data-slot="${i}" style="${pos}" aria-hidden="true">${inner}</div>`;
+    return `<div class="swin sel" data-slot="${i}" style="${pos}">${inner}<div class="hacts" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}"><button type="button" class="act go" data-a="enter">${icon('play')}<span>${ot('enter')}</span></button></div></div>`;
   }
-  const moveBtns = () => [`<button type="button" class="act ic mv" data-a="moveL" aria-label="${ot('moveL')}" title="${ot('moveL')}">${icon('left')}</button>`,
-    `<button type="button" class="act ic mv" data-a="moveR" aria-label="${ot('moveR')}" title="${ot('moveR')}">${icon('right')}</button>`];
-  function actsHTML(ch) {
-    const [mL, mR] = moveBtns();
-    const go = `<button type="button" class="act go" data-a="enter">${icon('play')}<span>${ot('enter')}</span></button>`;
-    const del = `<button type="button" class="act del" data-a="delete" aria-label="${ot('delMore')}" title="${ot('delMore')}">${icon('trash')}<span>${ot('delShort')}</span></button>`;
-    // the move buttons in the order they point on screen (left first), whatever the reading direction (a row is laid out
-    // right to left in Hebrew, so there the right one comes first); Delete apart at the row's far end
-    const moves = rtl() ? [mR, mL] : [mL, mR];
-    return `<div class="hacts" role="group" aria-label="${ot('acts')}: ${esc(ch.name)}">${go}<div class="hr2">${moves[0]}${moves[1]}${del}</div></div>`;
+  function footHTML() {
+    if (st.del) {
+      const n = st.del.marks.size;
+      return `<div class="sfoot splate dbar" role="group" aria-label="${ot('delMode')}"><span class="dlab">${icon('trash')}<span>${n ? ot('delCount', { n }) : ot('delPick')}</span></span>
+        <button type="button" class="sb" data-a="delcancel">${ot('delCancel')}</button><button type="button" class="sb danger" data-a="delgo"${n ? '' : ' disabled aria-disabled="true"'}>${ot('delNext')}</button></div>`;
+    }
+    const who = user() ? ` title="${esc(ot('signedAs'))} ${esc(user())}"` : '';
+    return `<div class="sfoot splate"><button type="button" class="sb" data-a="settings">${icon('gear')}<span>${ot('settings')}</span></button>`
+      + `<button type="button" class="sb" data-a="delmode"${count() ? '' : ' disabled aria-disabled="true"'}>${icon('trash')}<span>${ot('delMore')}</span></button><i class="ssep" aria-hidden="true"></i>`
+      + `<button type="button" class="sb" data-a="signout"${who}>${icon('door')}<span>${ot('signOut')}</span></button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit">${icon('door')}<span>${ot('quit')}</span></button>` : ''}</div>`;
   }
   function render() {
-    stage.dataset.screen = st.screen;
+    stage.dataset.screen = st.screen; stage.classList.toggle('delmode', !!st.del);
     if (st.screen !== 'select') return;
     const n = count(), ch = cur(), P = temple.palette;
     const logo = `<div class="head carved" style="top:${px(B.archTop * 2)};height:${px(at.arch - B.archTop * 2)};left:${px(cssX(G.tx))}"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">שבועת הנחש</div></div>`;
-    const heading = `<div class="shead"><span class="obadge">${ot('badge')}</span><b>${ot('chars')}</b><span class="cnt num">\u2066${n} / ${SLOTS}\u2069</span></div>`;
+    const clock = `<span class="wclock" title="${ot('worldHour')}" aria-label="${ot('worldHour')} ${fmtHour(hour)}">${icon(P.night > .5 ? 'moon' : 'sun')}<span class="num">${fmtHour(hour)}</span></span>`;
+    const heading = `<div class="shead splate"><div class="r1"><h2>${ot('chars')}</h2><span class="obadge">${ot('badge')}</span></div><div class="r2"><span class="cnt num" aria-label="${ot('count', { n })}">⁦${n} / ${SLOTS}⁩</span><i class="dot" aria-hidden="true"></i>${clock}</div></div>`;
     const note = `<p class="snote${st.note?.kind ? ' ' + st.note.kind : ''}" role="status" aria-live="polite">${esc(st.note?.text || (st.loaded && n >= SLOTS && !ch ? ot('full') : ''))}</p>`;
-    const acct = `<div class="sacct"><span class="who">${icon('user')}<span>${ot('signedAs')} <bdi>${esc(user())}</bdi></span></span><span class="wclock" title="${ot('worldHour')}" aria-label="${ot('worldHour')} ${fmtHour(hour)}">${icon(P.night > .5 ? 'moon' : 'sun')}<span class="num">${fmtHour(hour)}</span></span></div>`;
     let body;
-    if (!st.loaded) body = `<div class="sload" role="status">${st.failed ? `<p class="omsg err">${esc(st.failed)}</p><button type="button" class="sb big" data-a="retry">${icon('back')}${ot('retry')}</button>` : `<p class="wait">${ot('loading')}</p>`}</div>`;
+    if (!st.loaded) body = `<div class="sload splate" role="status">${st.failed ? `<p class="omsg err">${esc(st.failed)}</p><button type="button" class="sb big" data-a="retry">${icon('back')}<span>${ot('retry')}</span></button>` : `<p class="wait">${ot('loading')}</p>`}</div>`;
     else body = `<div class="splaces" role="radiogroup" aria-label="${ot('chars')}">${Array.from({ length: SLOTS }, (_, i) => slotHTML(i)).join('')}</div>
       <div class="swins">${Array.from({ length: SLOTS }, (_, i) => winHTML(i)).join('')}</div>`;
-    const foot = `<div class="sfoot"><button type="button" class="sb" data-a="settings">${icon('gear')}${ot('settings')}</button><button type="button" class="sb" data-a="signout">${icon('door')}${ot('signOut')}</button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit">${icon('door')}${ot('quit')}</button>` : ''}</div>`;
-    const keys = st.loaded ? `<div class="skeys">${hint(rtl() ? '→ ←' : '← →', ot('choose'))}${hint('Enter', ch ? ot('enter') : ot('create'))}${ch ? hint('Shift ' + (rtl() ? '→ ←' : '← →'), ot('move')) : ''}</div>` : '';
+    // one key hint (Roy 27.10: "just say that Enter is select"); in delete mode, what Enter does there
+    const keys = st.loaded && (st.del || ch) ? `<div class="shint"><kbd>Enter</kbd><span>${st.del ? ot('delKey') : ot('enterKey')}</span></div>` : '';
     let modal = '';
     if (st.modal?.kind === 'delete') {
       const d = st.modal, c = st.chars[d.i];
       modal = `<div class="dim"></div><div class="modal sdel" role="alertdialog" aria-modal="true" aria-labelledby="sdel-t" aria-describedby="sdel-d">
-        <div class="top">${icon('warn')}${ot('del')}</div><div class="bd">
+        <div class="top">${icon('warn')}<span>${ot('del')}</span>${d.of > 1 ? `<span class="nof num">${ot('delOf', { n: d.n, of: d.of })}</span>` : ''}</div><div class="bd">
         <h3 id="sdel-t">${ot('delTitle')}</h3>
         <div class="hwho"><canvas class="dpic" width="${HS.size[0]}" height="${HS.size[1]}"></canvas><div><b><bdi>${esc(c.name)}</bdi></b><span>${ot('lv')} <span class="num">${c.level}</span> · ${fightStyle(c)}</span></div></div>
         <p id="sdel-d"><strong>${ot('delWarn')}</strong></p>
@@ -215,8 +234,8 @@ export function openSanctuary(root, opts) {
         <div class="btns"><button type="button" class="mb keep" data-a="keep">${ot('delKeep')}</button><button type="button" class="mb hold kill" data-a="kill" ${d.busy ? 'aria-busy="true"' : ''}>${icon('trash')}<span>${d.busy ? ot('delBusy') : ot('delHold')}</span></button></div>
         <span class="hnote">${ot('delHoldNote')}</span></div></div>`;
     }
-    scene.innerHTML = logo + `<div class="stop">${heading}${note}</div>` + acct + body + foot + keys + modal;
-    if (st.modal?.kind === 'delete') { const c = scene.querySelector('.dpic'), r = rigFor(st.modal.i); if (c && r) { r.root.rotation.y = .3; HS.draw(r, c); r.root.rotation.y = yawOf(st.modal.i); } syncKill(); }
+    scene.innerHTML = logo + `<div class="stop">${heading}${note}</div>` + body + `<div class="sbot">${keys}${footHTML()}</div>` + modal;
+    if (st.modal?.kind === 'delete') { const c = scene.querySelector('.dpic'), r = rigFor(st.modal.i); if (c && r) { r.root.rotation.y = .3; HS.draw(r, c); r.root.rotation.y = FACING; } syncKill(); }
   }
   const setNote = (text, kind = '') => { st.note = text ? { text, kind } : null; const n = scene.querySelector('.snote'); if (n) { n.className = 'snote ' + kind; n.textContent = text || ''; } };
 
@@ -225,8 +244,7 @@ export function openSanctuary(root, opts) {
   const focusAt = (e) => e?.focus({ preventScroll: true });
   scene.addEventListener('focusin', (e) => { for (const b of scene.querySelectorAll('.focus')) b.classList.remove('focus'); const b = e.target.closest(SEL); if (b) b.classList.add('focus'); });
   const slotBtn = (i) => scene.querySelector(`.splace[data-slot="${i}"]`);
-  const actBtns = () => [...scene.querySelectorAll('.hacts .act')].filter((b) => !b.disabled);
-  const footBtns = () => [...scene.querySelectorAll('.sfoot .sb')];
+  const footBtns = () => [...scene.querySelectorAll('.sfoot .sb')].filter((b) => !b.disabled);
 
   function choose(i, { focus = true, sound = true } = {}) {
     i = Math.max(0, Math.min(SLOTS - 1, i));
@@ -235,15 +253,19 @@ export function openSanctuary(root, opts) {
     render(); drawHero(was); drawHero(i);
     if (focus) focusAt(slotBtn(i));
   }
-  // move the chosen hero one place to the left (-1) or right (+1) on screen, swapping with whoever is there
+  // the mouse over a place: its plinth glows faintly, its hero a touch brighter
+  function hoverAt(i) { if (st.hover === i) return; const was = st.hover; st.hover = i; if (was >= 0) heroClass(was); if (i >= 0) heroClass(i); }
+  scene.addEventListener('pointerover', (e) => { const b = e.target.closest('.splace, .swin'); hoverAt(b && st.screen === 'select' ? +b.dataset.slot : -1); });
+  scene.addEventListener('pointerleave', () => hoverAt(-1));
+  // move the chosen hero one place to the left (-1) or right (+1) on screen, swapping with whoever is there (Shift + an
+  // arrow: no button for it since round 2, Roy 27.10 item 5)
   async function move(screenDir) {
-    const ch = cur(); if (!ch || st.busy) return;
+    const ch = cur(); if (!ch || st.busy || st.del) return;
     const d = rtl() ? -screenDir : screenDir, j = st.sel + d; if (j < 0 || j >= SLOTS) { opts.sfx?.('ui', .3); return; }
     const before = st.chars.slice(), beforeR = st.rigs.slice();
     [st.chars[st.sel], st.chars[j]] = [st.chars[j], st.chars[st.sel]]; [st.rigs[st.sel], st.rigs[j]] = [st.rigs[j], st.rigs[st.sel]];
-    const from = st.sel, onBtn = document.activeElement?.dataset?.a; st.sel = j; opts.sfx?.('equip', .6);
-    render(); drawHero(from); drawHero(j);
-    focusAt(onBtn === 'moveL' || onBtn === 'moveR' ? scene.querySelector(`[data-a=${onBtn}]`) : slotBtn(j));
+    const from = st.sel; st.sel = j; opts.sfx?.('equip', .6);
+    render(); drawHero(from); drawHero(j); focusAt(slotBtn(j));
     st.busy = true;
     try { await opts.client.rpc('reorder_characters', { p_order: st.chars.map((c) => c?.id ?? null) }); if (el.isConnected) setNote(ot('moved'), 'ok'); }
     catch (e) {
@@ -252,19 +274,44 @@ export function openSanctuary(root, opts) {
     } finally { st.busy = false; }
   }
 
-  // ---- delete: the window, the typed name, the held button, the server's word
-  function openDelete() {
-    const ch = cur(); if (!ch || st.busy) return;
-    opts.sfx?.('ui'); st.modal = { kind: 'delete', i: st.sel, typed: '', err: '', ready: false, busy: false, back: document.activeElement?.dataset?.a || null };
-    render(); focusAt(scene.querySelector('.modal .in'));
+  // ---- delete mode: mark the heroes to delete, then Continue asks for each in turn
+  function delMode(on) {
+    if (st.busy) return;
+    if (on && !count()) return;
+    st.del = on ? { marks: new Set() } : null;
+    opts.sfx?.('ui', on ? 1 : .6); st.note = on ? null : st.note;
+    render(); drawHeroes(); focusAt(slotBtn(st.sel));
+  }
+  function toggleMark(i) {
+    if (!st.del || !st.chars[i]) { opts.sfx?.('ui', .3); return; }
+    if (st.del.marks.has(i)) st.del.marks.delete(i); else st.del.marks.add(i);
+    opts.sfx?.('ui', .6); render(); drawHero(i); focusAt(slotBtn(i));
+  }
+  // the window for the next marked hero (the places in order); none left: delete mode ends
+  function nextDelete(done = []) {
+    const left = [...(st.del?.marks || [])].filter((i) => st.chars[i]).sort((p, q) => p - q);
+    if (!left.length) {
+      st.del = null;
+      st.note = done.length ? { text: done.length === 1 ? ot('delDone', { name: done[0] }) : ot('delDoneN', { n: done.length }), kind: 'ok' } : null;
+      if (!st.chars[st.sel]) { const k = st.chars.findIndex(Boolean); if (k >= 0) st.sel = k; }
+      render(); drawHeroes(); focusAt(slotBtn(st.sel)); return;
+    }
+    const total = st.del.total || left.length; st.del.total = total; st.del.done = done;
+    openDelete(left[0], { n: total - left.length + 1, of: total });
+  }
+  function openDelete(i, { n = 1, of = 1 } = {}) {
+    if (!st.chars[i] || st.busy) return;
+    opts.sfx?.('ui'); st.sel = i; st.modal = { kind: 'delete', i, n, of, typed: '', err: '', ready: false, busy: false };
+    render(); drawHeroes(); focusAt(scene.querySelector('.modal .in'));
   }
   const typedOk = () => { const d = st.modal, c = d && st.chars[d.i]; return !!c && normName(String(d.typed || '').trim()) === normName(c.name); };
   function syncKill() { const b = scene.querySelector('.mb.kill'); if (b) { const ok = typedOk() && !st.modal.busy; b.disabled = !ok; b.setAttribute('aria-disabled', String(!ok)); } }
+  // "No, keep it": the window closes and delete mode stays, the marks as they were (that one can be unmarked)
   function closeModal() {
     if (!st.modal || st.modal.busy) return;
     holdCancel();
-    const back = st.modal.back; st.modal = null; opts.sfx?.('ui', .6); render();
-    focusAt(back === 'delete' ? scene.querySelector('[data-a=delete]') : slotBtn(st.sel));
+    st.modal = null; if (st.del) st.del.total = 0; opts.sfx?.('ui', .6); render(); drawHeroes();
+    focusAt(slotBtn(st.sel));
   }
   // the name typed and Enter pressed in the field: not a delete, only the way to the button that has to be held
   function nameEntered() {
@@ -293,8 +340,9 @@ export function openSanctuary(root, opts) {
       if (!el.isConnected) return;
       opts.sfx?.('break', .8);
       st.modal = null; if (st.rigs[d.i]) { dropHero(st.rigs[d.i].r); st.rigs[d.i] = null; } st.chars[d.i] = null;
-      st.note = { text: ot('delDone', { name: c.name }), kind: 'ok' };
-      render(); drawHeroes(); focusAt(slotBtn(st.sel));
+      const done = [...(st.del?.done || []), c.name];
+      if (st.del) { st.del.marks.delete(d.i); nextDelete(done); }
+      else { st.note = { text: ot('delDone', { name: c.name }), kind: 'ok' }; render(); drawHeroes(); focusAt(slotBtn(st.sel)); }
     } catch (e) {
       if (!el.isConnected) return;
       d.busy = false; d.err = errorText(e, lang()); render(); focusAt(scene.querySelector('.modal .in')); opts.sfx?.('ui', .4);
@@ -310,17 +358,18 @@ export function openSanctuary(root, opts) {
     el.remove(); fn?.();
   }
   function enter() {
-    const ch = cur(); if (!ch || st.busy) return;
+    const ch = cur(); if (!ch || st.busy || st.del) return;
+    lastSet(uid(), ch.id);
     opts.sfx?.('door_temple', .8); setNote(ot('entering'), '');
     st.busy = true; scene.querySelectorAll('button').forEach((b) => { b.disabled = true; });
     stage.classList.add('leaving');
     setTimeout(() => finish(() => opts.onEnter?.(ch)), still ? 0 : 450);
   }
   function create() {
-    if (st.busy) return;
+    if (st.busy || st.del) return;
     if (count() >= SLOTS) { setNote(ot('full'), 'err'); opts.sfx?.('ui', .4); return; }
     opts.sfx?.('ui');
-    st.screen = 'create'; st.modal = null; stage.dataset.screen = 'create'; scene.innerHTML = '';
+    st.screen = 'create'; st.modal = null; st.hover = -1; stage.dataset.screen = 'create'; scene.innerHTML = '';
     const back = (note, id) => { st.creator?.destroy(); st.creator = null; st.screen = 'select'; relight(); st.note = note || null; return id ? load({ select: id, keepNote: true }) : (render(), drawHeroes(), focusAt(slotBtn(st.sel))); };
     st.creator = openCreator(scene, {
       client: opts.client, sfx: opts.sfx, temple, rtl, still, cssX,
@@ -336,19 +385,23 @@ export function openSanctuary(root, opts) {
     if (st.busy && a !== 'keep') return;
     if (a === 'enter') return enter();
     if (a === 'create') return create();
-    if (a === 'moveL') return move(-1);
-    if (a === 'moveR') return move(1);
-    if (a === 'delete') return openDelete();
+    if (a === 'delmode') return delMode(true);
+    if (a === 'delcancel') return delMode(false);
+    if (a === 'delgo') { if (st.del?.marks.size) { st.del.total = 0; nextDelete(); } return; }
     if (a === 'keep') return closeModal();
     if (a === 'kill') return; // (held, not clicked)
     if (a === 'retry') { opts.sfx?.('ui'); return load(); }
     if (a === 'settings') { opts.sfx?.('ui'); return opts.onSettings?.(() => focusAt(scene.querySelector('[data-a=settings]'))); }
     if (a === 'signout') return signOut();
     if (a === 'quit') { opts.sfx?.('ui'); return opts.onQuit?.(); }
-    if (b?.dataset.slot != null) { const i = +b.dataset.slot; if (i !== st.sel) choose(i); else if (!st.chars[i]) create(); else focusAt(slotBtn(i)); }
+    if (b?.dataset.slot != null) {
+      const i = +b.dataset.slot;
+      if (st.del) { if (i !== st.sel) choose(i, { sound: false }); return toggleMark(i); }
+      if (i !== st.sel) choose(i); else if (!st.chars[i]) create(); else focusAt(slotBtn(i));
+    }
   }
   scene.addEventListener('click', (e) => { if (st.screen !== 'select') return; const b = e.target.closest('button') || e.target.closest('.swin'); if (!b || !scene.contains(b) || b.disabled) return; act(b.dataset.a, b); });
-  scene.addEventListener('dblclick', (e) => { if (st.screen !== 'select' || st.modal || e.target.closest('.hacts')) return; const b = e.target.closest('.splace, .swin'); if (!b) return; const i = +b.dataset.slot; if (i === st.sel && st.chars[i]) enter(); });
+  scene.addEventListener('dblclick', (e) => { if (st.screen !== 'select' || st.modal || st.del || e.target.closest('.hacts')) return; const b = e.target.closest('.splace, .swin'); if (!b) return; const i = +b.dataset.slot; if (i === st.sel && st.chars[i]) enter(); });
   scene.addEventListener('input', (e) => { if (st.modal && e.target.name === 'confirm') { st.modal.typed = e.target.value; st.modal.err = ''; st.modal.ready = false; const m = scene.querySelector('.modal .omsg'); if (m) { m.textContent = ''; m.className = 'omsg'; } syncKill(); } });
 
   function onKey(e) {
@@ -374,29 +427,33 @@ export function openSanctuary(root, opts) {
     if (side) {
       stop();
       if (onSlot) return choose(st.sel + (rtl() ? -side : side)); // the temple's places, as seen
-      const row = a.closest('.hacts') ? actBtns() : footBtns(), i = row.indexOf(a), d = rtl() ? -side : side;
-      focusAt(row[Math.max(0, Math.min(row.length - 1, i + d))]); opts.sfx?.('ui', .3); return;
+      const row = footBtns(), i = row.indexOf(a), d = rtl() ? -side : side;
+      if (i >= 0) { focusAt(row[Math.max(0, Math.min(row.length - 1, i + d))]); opts.sfx?.('ui', .3); }
+      return;
     }
     if (vert) {
       stop();
-      const groups = [[slotBtn(st.sel)], actBtns().filter((b) => b.dataset.a === 'enter'), actBtns().filter((b) => b.dataset.a === 'delete'), footBtns()].filter((g) => g.length && g[0]);
+      const go = scene.querySelector('.hacts [data-a=enter]');
+      const groups = [[slotBtn(st.sel)], go && !go.disabled ? [go] : [], footBtns()].filter((g) => g.length && g[0]);
       const gi = groups.findIndex((g) => g.includes(a)), next = groups[Math.max(0, Math.min(groups.length - 1, (gi < 0 ? 0 : gi) + vert))];
       if (next && !next.includes(a)) { focusAt(next[0]); opts.sfx?.('ui', .3); }
       return;
     }
-    if (k === 'Delete') { stop(); if (cur()) openDelete(); return; }
+    if (k === 'Delete') { stop(); if (!st.del) delMode(true); return; }
     if (k === 'Enter' || k === ' ') {
       stop(); if (e.repeat) return;
-      if (onSlot) return cur() ? enter() : create();
+      if (onSlot) return st.del ? toggleMark(st.sel) : cur() ? enter() : create();
       if (a?.dataset?.a) return act(a.dataset.a, a);
       return;
     }
-    if (k === 'Escape') { stop(); focusAt(slotBtn(st.sel)); }
+    if (k === 'Escape') { stop(); if (st.del) delMode(false); else focusAt(slotBtn(st.sel)); }
   }
   function onKeyUp(e) { if (st.modal && (e.key === 'Enter' || e.key === ' ')) holdStop(); }
   addEventListener('keydown', onKey, true); addEventListener('keyup', onKeyUp, true);
 
-  // ---- loading the characters (and painting the picture of any that has none yet, for the website)
+  // ---- loading the characters (and painting the picture of any that has none yet, for the website). The one chosen:
+  // the one asked for (back from the world, just made), else the last one played on this device, else the one the server
+  // saved last
   async function load({ select, keepNote } = {}) {
     st.loaded = false; st.failed = ''; if (!keepNote) st.note = null; render();
     try {
@@ -404,8 +461,10 @@ export function openSanctuary(root, opts) {
       if (!el.isConnected) return;
       st.chars = Array(SLOTS).fill(null);
       for (const r of rows || []) if (r.slot >= 0 && r.slot < SLOTS) st.chars[r.slot] = r;
-      const pick = select ?? opts.select, i = st.chars.findIndex((c) => c && c.id === pick);
-      st.sel = i >= 0 ? i : Math.max(0, st.chars.findIndex(Boolean));
+      const newest = st.chars.reduce((b, c, i) => (c && (b < 0 || String(c.updated_at || '') > String(st.chars[b].updated_at || '')) ? i : b), -1);
+      const find = (id) => (id ? st.chars.findIndex((c) => c && c.id === id) : -1);
+      let i = find(select ?? opts.select); if (i < 0) i = find(lastGet(uid())); if (i < 0) i = newest;
+      st.sel = i >= 0 ? i : 0;
       st.loaded = true; render(); place(); drawHeroes(); focusAt(slotBtn(st.sel));
       portraits();
     } catch (e) {
@@ -427,7 +486,7 @@ export function openSanctuary(root, opts) {
     } finally { painting = false; }
   }
 
-  // ---- the frame: the harbour's loop, the temple's fire, the chosen hero breathing; the hour every half a minute
+  // ---- the frame: the harbour's loop, the temple's fire and plinth lights, the chosen hero breathing; the hour every half a minute
   let lastStill = null, last = performance.now(), lastSea = 0, lastHero = 0, lastHour = performance.now();
   const t0 = performance.now();
   function setHour(h) { hour = h; sea.setHour(h); temple.setHour(h); relight(); if (st.screen === 'select' && st.loaded) drawHeroes(); st.creator?.relight(); const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); }
@@ -437,15 +496,16 @@ export function openSanctuary(root, opts) {
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     if (forced == null && now - lastHour > 30000) { lastHour = now; const h = hourNow(); if (Math.floor(h * 4) !== Math.floor(hour * 4)) setHour(h); else { hour = h; const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); } }
-    const selNow = st.screen === 'select' && st.loaded ? st.sel : -1, still1 = still ? `${hour}|${selNow}` : null; // (still: drawn again only when the hour or the chosen place changes)
+    const on = st.screen === 'select' && st.loaded, selNow = on && !st.modal ? st.sel : -1, hov = on ? st.hover : -1, marks = on && st.del ? [...st.del.marks] : null;
+    const still1 = still ? `${hour}|${selNow}|${hov}|${marks}` : null; // (still: drawn again only when something it shows changes)
     if (now - lastSea >= 33 && (!still || still1 !== lastStill)) {
       lastSea = now; lastStill = still1; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;
-      sea.draw(t); temple.draw(t, { sel: selNow });
+      sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
     if (!still && st.loaded && now - lastHero >= 66) {
       const r = st.rigs[st.sel]?.r;
-      if (r && st.chars[st.sel]) { settle(r, Math.max(1, Math.round((now - lastHero) / 16.7)), { moving: false, calm: true }); r.root.rotation.y = yawOf(st.sel); HS.draw(r, cv[st.sel]); }
+      if (r && st.chars[st.sel]) { settle(r, Math.max(1, Math.round((now - lastHero) / 16.7)), { moving: false, calm: true }); r.root.rotation.y = FACING; HS.draw(r, cv[st.sel]); }
       lastHero = now;
     }
   }

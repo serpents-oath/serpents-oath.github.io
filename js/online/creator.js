@@ -29,8 +29,8 @@ export function openCreator(scene, ctx) {
   const rtl = ctx.rtl;
   const HS = heroStage({ size: PREV, frame: 2.6 });
   HS.light(ctx.temple.palette);
-  // the hero stands on the temple's top step in the bay nearest where Val stands on the home screen (x 464), between two columns
-  const FEET = ctx.temple.geo.sy, HX = ctx.temple.bayX([0, 1, 2, 3, 4].reduce((b, i) => (Math.abs(ctx.temple.bayX(i) - 464) < Math.abs(ctx.temple.bayX(b) - 464) ? i : b), 0));
+  // the hero stands on the plinth (temple.js box.stand, select v2) in the bay nearest where Val stands on the home screen (x 464), between two columns
+  const FEET = ctx.temple.box?.stand ?? ctx.temple.geo.sy, HX = ctx.temple.bayX([0, 1, 2, 3, 4].reduce((b, i) => (Math.abs(ctx.temple.bayX(i) - 464) < Math.abs(ctx.temple.bayX(b) - 464) ? i : b), 0));
   let rig = null, rigKey = '';
   const box = document.createElement('div'); box.className = 'creator';
   scene.appendChild(box);
