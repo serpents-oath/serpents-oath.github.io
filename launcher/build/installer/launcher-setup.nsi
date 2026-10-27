@@ -134,6 +134,7 @@ Function LaunchLauncher
 FunctionEnd
 
 Function .onInit
+  StrCpy $LANGUAGE ${LANG_ENGLISH} ; the language box offers English first, whatever the system language (Roy, 27.10)
   !insertmacro MUI_LANGDLL_DISPLAY
 FunctionEnd
 

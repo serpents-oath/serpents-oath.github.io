@@ -37,8 +37,7 @@
   function pickLang() {
     const v = storedLang(); if (v) return v;
     try { const s = JSON.parse(localStorage.getItem('serpents-oath-save') || 'null'); if (s && (s.lang === 'he' || s.lang === 'en')) return s.lang; } catch {}
-    const sys = [info?.locale, ...(info?.systemLangs || []), navigator.language].filter(Boolean).map((x) => String(x).toLowerCase());
-    return sys.some((x) => x.startsWith('he') || x.startsWith('iw')) ? 'he' : 'en';
+    return 'en'; // English by default, whatever the system language (Roy, 27.10)
   }
   function setLang(l) {
     L = l; T = TXT[l];
