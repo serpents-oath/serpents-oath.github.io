@@ -1053,9 +1053,9 @@ export class Vehicles {
     if (!U?.overlay || g.state !== 'play' || g.cutscene || g.paused || p?.dead || U.invOpen || U.mapOpen || U.questOpen || U.talking || U.modal || document.querySelector('.overlay')) return;
     this.helpDue = false; g.flags.mountHelp = 1;
     const key = keyName(g);
-    const was = g.paused; g.paused = true;
+    // (nopause, Roy 26.10: a window like the others, the game runs on under it; Esc closes it too, main.js)
     const o = U.overlay('mounthelp', `<h2>${t(TXM.helpTitle)}</h2><p>${t(TXM.helpBody(key))}</p><button class="slab" data-a="go">${t(TXM.helpOk)}</button>`);
-    const go = () => { U.closeOverlay('mounthelp'); g.paused = was; sfx('ui', 1); g.autosave?.(); };
+    const go = () => { U.closeOverlay('mounthelp'); sfx('ui', 1); g.autosave?.(); };
     o.querySelector('[data-a=go]').onclick = go;
     setTimeout(() => o.querySelector('button')?.focus(), 30);
   }

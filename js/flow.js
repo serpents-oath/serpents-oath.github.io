@@ -11,8 +11,8 @@
 //     - one that drags on (two minutes without anything falling, or opts.survive seconds in all) ends with its last
 //       foes breaking off
 //     - if she falls, it starts over from where it began (as before)
-//   Calm (g.calm, ticked every frame by main.js, also while a shop or a quest offer holds the game still): while V
-//     talks (a dialogue line, a choice, a cutscene, a shop, a quest offer) nobody fights her. The wild monsters around
+//   Calm (g.calm, ticked every frame by main.js): while V talks (a dialogue line, a choice, a cutscene) nobody fights her
+//     (nopause, Roy 26.10: a shop or a quest offer no longer counts; windows leave the game running). The wild monsters around
 //     (the spawner's, the road's ambushes, quest hunters) vanish in a puff of dust, the ones a scene needs (story foes,
 //     chest guards, cave dwellers) stand still, shots in the air are gone, nothing new spawns, she can't be hurt, and
 //     the clock slows back to its old pace so the light holds still behind the talk.
@@ -113,7 +113,9 @@ export class Calm {
   }
   talking() {
     const g = this.g, ui = g.ui;
-    return !!(g.cutscene || ui?.questOpen || ui?.modal || ui?.talking || ui?.speaker);
+    // nopause (Roy 26.10): a window (a shop, a quest scroll, the map, the satchel) is not a talk any more: the game runs on
+    // under it, monsters and all. Only dialogue and scenes keep the calm
+    return !!(g.cutscene || ui?.talking || ui?.speaker);
   }
   tick() {
     const g = this.g, p = g.player; if (!p || g.state !== 'play' || !p.pos) return;

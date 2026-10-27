@@ -1946,19 +1946,20 @@ html.dnd-on, html.dnd-on * { cursor: var(--cur-grabbing, grabbing) !important; u
 .pvb[aria-pressed="true"] { color: var(--parch-hi); background: var(--ink-2); box-shadow: inset 0 0 0 2px var(--gold); }
 
 /* =====================================================================================
-   v31b: the satchel drawer (Roy's choice, option 4 "Side Satchel"): a slim drawer at the screen's edge (right; left in
-   Hebrew), the world in sight beside it; her small figure with the seven worn places, the five section icons, a tight grid
+   v31b: the satchel drawer (Roy's choice, option 4 "Side Satchel"; nopause: centred on the screen since 26.10), the world in
+   sight around it; her small figure with the seven worn places, the five section icons, a tight grid
    of item icons. The hover card opens over the world beside the drawer. Softly rounded corners, as in the mock.
    Every place in it shows the game's own pointer (Roy: no system cursor over its empty places).
    ===================================================================================== */
-/* the game's bar and buttons step aside while it is open (the world stays in sight, paused) */
-body:has(#inventory) :is(#hud, #touch) { visibility: hidden; }
+/* nopause (Roy 26.10): the satchel opens in the middle of the screen and the game runs on around it, so her bars stay in
+   sight (she can be hit meanwhile) and the world is only lightly shaded. The touch buttons still step aside (the backdrop is
+   under a finger there; a tap beside the satchel closes it) */
+body:has(#inventory) #touch { visibility: hidden; }
 #inventory .invbook:focus { outline: none; }
-.overlay.invov { display: block; padding: 0; cursor: var(--cur-arrow, default);
-  background: linear-gradient(to left, rgba(16, 8, 14, .7) 0%, rgba(16, 8, 14, .35) 42%, rgba(16, 8, 14, .12) 100%); }
-html[dir="rtl"] .overlay.invov { background: linear-gradient(to right, rgba(16, 8, 14, .7) 0%, rgba(16, 8, 14, .35) 42%, rgba(16, 8, 14, .12) 100%); }
+.overlay.invov { display: block; padding: 0; cursor: var(--cur-arrow, default); background: rgba(16, 8, 14, .22); }
 #inventory .invbook { --pvh: clamp(180px, calc(100vh - 456px), 264px); --ps: clamp(36px, calc((var(--pvh) - 36px) / 4 - 2px), 52px);
-  position: absolute; top: calc(12px + var(--saT, 0px)); bottom: calc(12px + var(--saB, 0px)); inset-inline-end: calc(12px + var(--sx, 0px)); width: min(444px, calc(100vw - 24px)); height: auto; max-width: none;
+  position: absolute; inset: calc(12px + var(--saT, 0px)) calc(12px + var(--sx, 0px)) calc(12px + var(--saB, 0px)); margin: auto;
+  width: min(444px, calc(100vw - 24px)); height: min(780px, calc(100% - 24px - var(--saT, 0px) - var(--saB, 0px))); max-width: none;
   display: flex; flex-direction: column; box-sizing: border-box; padding: 14px 16px 12px; border-radius: 16px; color: var(--parch); cursor: var(--cur-arrow, default);
   background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97));
   box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 16px 40px rgba(0, 0, 0, .55); }

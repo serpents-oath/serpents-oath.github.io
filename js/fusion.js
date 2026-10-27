@@ -3,6 +3,7 @@
 // hero.weapons / hero.gearOwned, every further one in hero.spare[id]. Weapons and gear alike, forged ids included.
 // The panel (this file) draws itself with the UI kit (ui.kit) in the style of the shops.
 import { L } from './text.js';
+import { moveKey } from './input.js';
 import { t, NAMES } from './i18n.js';
 import { itemOf, gradeOf, withGrade, itemLevel, iconFor, ITEMS } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
@@ -139,7 +140,7 @@ export class Fusion {
       ui.closeShop = done;
       const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
       window.addEventListener('keydown', keyClose, true);
-      el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } e.stopPropagation(); });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her)
       draw();
     });
   }
