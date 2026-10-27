@@ -28,7 +28,7 @@ import { LOOP } from '../homescene.js';
 import { createBackdrop } from './backdrop.js';
 import { createTemple, templeBox } from './temple.js';
 import { heroOf, dropHero } from './heroes.js';
-import { initSelectPose, selectPose, poseAt, poseOf } from './selectposes.js'; // (Roy 27.10 09:19: each hero's relaxed pose, the stance when chosen)
+import { initSelectPose, selectPose, poseAt, poseOf, visitKinds } from './selectposes.js'; // (Roy 27.10 09:19: each hero's relaxed pose, the stance when chosen)
 import { ot } from './strings.js';
 import { errorText } from './messages.js';
 import { normName } from './names.js';
@@ -144,6 +144,7 @@ export function openSanctuary(root, opts) {
   const cur = () => st.chars[st.sel];
   const marked = (i) => !!st.del?.marks.has(i);
 
+  const kinds = visitKinds(SLOTS); // (this visit's poses, one per place: something else every time the screen opens)
   // ---- the heroes on their plinths: a canvas each (2x)
   const cv = Array.from({ length: SLOTS }, (_, i) => {
     const c = document.createElement('canvas'); c.width = HS.size[0]; c.height = HS.size[1]; c.className = 'hero'; c.dataset.slot = i;
@@ -162,7 +163,7 @@ export function openSanctuary(root, opts) {
     const key = ch.id + JSON.stringify([ch.appearance, ch.gear, ch.weapon]);
     if (st.rigs[i]?.key === key) return st.rigs[i].r;
     if (st.rigs[i]) dropHero(st.rigs[i].r);
-    const r = heroOf(ch); initSelectPose(r, { id: ch.id, slot: i }); selectPose(r, 0, i === st.sel, { still: true }); // (its pose, or the stance if chosen)
+    const r = heroOf(ch); initSelectPose(r, { id: ch.id, slot: i, kind: kinds[i] }); selectPose(r, 0, i === st.sel, { still: true }); // (its pose, or the stance if chosen)
     st.rigs[i] = { key, r }; return r;
   }
   function heroClass(i) {

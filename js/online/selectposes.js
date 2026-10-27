@@ -69,21 +69,22 @@ const isAxe = (r, W) => /axe|labrys|sagaris|hammer|maul|club/.test((W === r.weap
 
 // =====================================================================================================================
 // The character select (stage 2, Roy 27.10 09:19): the heroes in the temple do not stand holding their weapons up. Each
-// has one relaxed pose of four, picked at random but the same every visit (from the character's id; ?selpose=lean,cross,
-// back,play forces them by place, for tests and pictures):
+// takes one pose of five, drawn at random each time the screen opens (Roy 27.10: something else every visit, whoever the
+// hero; neighbours never the same; ?selpose=lean,cross,back,play,ready forces them by place, for tests and pictures):
 //   lean   a shoulder against the column on its left, the legs crossed at the ankle, a thumb in the belt, the weapon hanging
 //          loose in the other hand (a spear standing on its butt);
 //   cross  the arms crossed, the weapon planted in the ground beside it (a blade point-down in the floor, an axe or a
 //          hammer on its head, a spear on its butt; a pair of blades one on each side);
 //   back   the hands clasped behind the back, the weapon slung on the back (models.js stowWeapons, as in town);
 //   play   playing with it: a sword (or a pair) twirled round in the hand, then rested on the shoulder; an axe or a hammer
-//          tossed up end over end and caught; a spear or any long weapon tossed up and caught standing.
+//          tossed up end over end and caught; a spear or any long weapon tossed up and caught standing;
+//   ready  already in the fighting stance (the game's own), weapon up.
 // Chosen, a hero leaves the pose for the fighting stance (the game's own, animateRig out of calm) over TRANS seconds, never at
 // once: a planted weapon is reached for, pulled out and brought up; one on the back is drawn over the shoulder; a player
 // stops playing and drops into guard. No longer chosen, the same backwards (the weapon is put back where it was). Every
 // pose breathes (the rig's own breath) and shifts its weight a little. The poses lie over animateRig with weights (armIK,
 // aimHand, legIK with k), so any moment between two poses is a blend of both.
-export const KINDS = ['lean', 'cross', 'back', 'play'];
+export const KINDS = ['lean', 'cross', 'back', 'play', 'ready'];
 const TRANS = .9, GRAB = .42; // the change to and from the stance (s); the moment (s) the hand closes on a planted or slung weapon
 const COMBAT = { moving: false, calm: false };
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -91,16 +92,19 @@ const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const mix = (o, key, v, k) => { o[key] += (v - o[key]) * k; };
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const param = (k) => { try { return new URLSearchParams(location.search).get(k); } catch { return null; } };
-// the pose of the hero in place `slot`, character `id`
-export function poseKind(id, slot = 0) {
+// the poses of the n places for one visit to the select (Roy 27.10: something else every time the screen opens, whoever the
+// hero is): each drawn at random, never the same as the place beside it; ?selpose=... forces them by place
+export function visitKinds(n, rnd = Math.random) {
   const f = (param('selpose') || '').split(',').filter((k) => KINDS.includes(k));
-  if (f.length) return f[slot % f.length];
-  return KINDS[hash(id) % KINDS.length];
+  if (f.length) return Array.from({ length: n }, (_, i) => f[i % f.length]);
+  const out = [];
+  for (let i = 0; i < n; i++) { const pool = KINDS.filter((k) => k !== out[i - 1]); out.push(pool[Math.floor(rnd() * pool.length) % pool.length]); }
+  return out;
 }
 // give a rig its pose (once, when it is made)
 export function initSelectPose(r, { id = '', slot = 0, kind } = {}) {
   const h = hash(id + ':t');
-  r._sp = { kind: kind || poseKind(id, slot), s: null, want: 0, t: (h % 1000) / 1000 * 7, held: null, grab: null, off: false };
+  r._sp = { kind: kind || visitKinds(slot + 1)[slot], s: null, want: 0, t: (h % 1000) / 1000 * 7, held: null, grab: null, off: false };
   r._sp.base = inHands(r).map((w) => ({ W: w.W, pos: w.W.position.clone(), q: w.W.quaternion.clone() })); // (as held: play and lean move it about in the hand)
   const t = +param('selposet'); if (Number.isFinite(t) && param('selposet') != null) r._sp.t = t, r._sp.fixedT = true;
   return r._sp;
@@ -273,10 +277,10 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   if (P.kind !== 'cross' && P.kind !== 'back' && P.off) take(r, P);
   if (!P.off && (P.kind === 'play' || P.kind === 'lean')) for (const b of P.base || []) if (b.W.parent) { b.W.position.copy(b.pos); b.W.quaternion.copy(b.q); } // (last frame's toss or slide off)
   // the state under the pose: at rest, or (on the way to it, and chosen) the fighting stance
-  for (let i = 0; i < steps; i++) animateRig(r, dt, s > 0 ? COMBAT : REST);
+  for (let i = 0; i < steps; i++) animateRig(r, dt, s > 0 || P.kind === 'ready' ? COMBAT : REST);
   if (P.off && P.kind === 'cross') for (const [i, w] of (P.held || []).entries()) { w.W.position.copy(P.grab[i].p); w.W.quaternion.copy(P.grab[i].q); } // (planted: the animation may have moved it)
-  const br = Math.sin((r.phase || 0) * .6), wb = 1 - ease(s), pose = POSES[P.kind] || POSES.cross;
-  if (wb > .001) pose(r, wb, P.t, br);
+  const br = Math.sin((r.phase || 0) * .6), wb = 1 - ease(s), pose = POSES[P.kind];
+  if (pose && wb > .001) pose(r, wb, P.t, br);
   if (!reach || !P.grab) return r;
   // the hands that reach: to the grip (s < GRAB: from the pose), then with it into the stance
   const u = s < GRAB ? ease(s / GRAB) : 1 - ease((s - GRAB) / (1 - GRAB));

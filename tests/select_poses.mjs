@@ -106,7 +106,7 @@ const weapons = (page) => page.evaluate(async () => {
 });
 
 try {
-  const ctx = await newContext();
+  let ctx = await newContext();
   { const p0 = await ctx.newPage(); await p0.goto(GAME, { waitUntil: 'domcontentloaded' }); await p0.evaluate((c) => { localStorage.clear(); for (const [k, v] of Object.entries(c)) localStorage.setItem(k, v); }, CAMPAIGN); await p0.close(); }
 
   // ============================================================== creator (stage 1)
@@ -139,7 +139,10 @@ try {
     ok(`creator ${lang}: the campaign's saves are untouched`, await sameCampaign(page));
     await page.close();
   }
-  // ============================================================== select (stage 2)
+  // ============================================================== select (stage 2): another browser (Iris stays signed in on the first)
+  await ctx.close();
+  ctx = await newContext();
+  { const p0 = await ctx.newPage(); await p0.goto(GAME, { waitUntil: 'domcontentloaded' }); await p0.evaluate((c) => { localStorage.clear(); for (const [k, v] of Object.entries(c)) localStorage.setItem(k, v); }, CAMPAIGN); await p0.close(); }
   {
     const F = 'lang=en&hour=10&still=1&selpose=lean,cross,back,play&selposet=0.84';
     const { page, errors } = await signIn(ctx, 'Kleio', 'kleio-pass-123', F);
@@ -184,16 +187,23 @@ try {
     ok('select: no page errors', !errors.length, errors[0]?.slice(0, 200));
     await page.close();
   }
-  // each character's pose is its own: the same on every visit; not every hero the same
+  // a new draw on every visit (Roy 27.10: something else each time the screen opens, whoever the hero), neighbours never alike
   {
     const a = await signIn(ctx, 'Kleio', 'kleio-pass-123', 'lang=en&hour=10&still=1');
-    const k1 = (await poses(a.page)).map((p) => p?.kind);
-    await a.page.reload({ waitUntil: 'domcontentloaded' }); await a.page.waitForSelector('#title.sanct .splace', { timeout: 60000 }); await sleep(800);
-    const k2 = (await poses(a.page)).map((p) => p?.kind);
-    ok('select: each character\'s pose is the same after a reload (seeded from its id)', k1.every(Boolean) && k1.join() === k2.join(), k1.join() + ' / ' + k2.join());
-    ok('select: the poses differ between characters (not all the same)', new Set(k1).size > 1, k1.join());
+    const visits = [(await poses(a.page)).map((p) => p?.kind)];
+    for (let n = 0; n < 4 && visits.every((v) => v.join() === visits[0].join()); n++) {
+      await a.page.reload({ waitUntil: 'domcontentloaded' }); await a.page.waitForSelector('#title.sanct .splace', { timeout: 60000 }); await sleep(800);
+      visits.push((await poses(a.page)).map((p) => p?.kind));
+    }
+    ok('select: the poses are drawn again on each visit (they change after a reload)', visits.every((v) => v.every(Boolean)) && new Set(visits.map((v) => v.join())).size > 1, visits.map((v) => v.join()).join(' / '));
+    ok('select: no two neighbours in the same pose', visits.every((v) => v.every((k, i) => i === 0 || k !== v[i - 1])), visits.map((v) => v.join()).join(' / '));
     ok('select: no page errors (unforced)', !a.errors.length, a.errors[0]?.slice(0, 200));
     await a.page.close();
+    const b = await signIn(ctx, 'Kleio', 'kleio-pass-123', 'lang=en&hour=10&still=1&selpose=ready');
+    const P = await poses(b.page), Wp = await weapons(b.page);
+    ok('select: ready: already in the fighting stance, the weapon in hand (chosen or not)', P.every((p) => p?.kind === 'ready') && Wp.every((w) => w?.where === 'hand'), JSON.stringify(Wp.map((w) => w?.where)));
+    ok('select: ready: no page errors', !b.errors.length, b.errors[0]?.slice(0, 200));
+    await b.page.close();
   }
   // in motion: the change takes time (not a snap), and the hero lives in its pose
   {
