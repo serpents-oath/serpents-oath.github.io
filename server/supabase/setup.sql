@@ -874,9 +874,15 @@ grant execute on function public.rt_hello(uuid, text), public.rt_who(uuid[]), pu
 -- who may join which channel (row level security on realtime.messages; Realtime's own table, made by Realtime itself)
 -- Made once, then always brought to the definition below (a policy cannot be made "if not exists", but it can be altered).
 -- ---------------------------------------------------------------------------------------------------------------------
+-- (A database without Realtime, e.g. the test stack started without it, has no realtime.messages: then nothing is made
+-- here and a notice says so. Supabase itself always has it.)
 do $$
 declare p record;
 begin
+  if to_regclass('realtime.messages') is null then
+    raise notice 'phase H: realtime.messages is not there (Realtime not running): the channel policies are left for later';
+    return;
+  end if;
   for p in select * from (values
     ('so_rt_world_read',  'select', $q$ realtime.messages.extension in ('presence', 'broadcast') and (select realtime.topic()) = 'world' $q$),
     ('so_rt_world_write', 'insert', $q$ realtime.messages.extension = 'presence' and (select realtime.topic()) = 'world' $q$),
