@@ -1,10 +1,10 @@
-// The coffee statue in the online starting hamlet (Roy 27.10, js/online/statue.js). Real game in headless Chromium:
-//   1. online: the statue stands (version 1 by default) beside the spawn's road near its hamlet, on the ground, facing the
-//      follow camera, clear of the hamlet's houses, trees and villagers and off the road; one baked mesh for the stone
-//   2. all five versions (?statue=1..5 and placeStatue's option) build without errors: the right materials and marks,
-//      the marks move and face the camera, nothing allocated per frame (the same matrices object every frame)
-//   3. the plinth is solid: she cannot stand in it or walk through it
-//   4. the URL picks the version: ?statue=4 boots the gilded one
+// The statue in the online starting hamlet (Roy 27.10, js/online/statue.js): a glass of water and question marks. Real game in headless Chromium:
+//   1. online: the statue stands beside the spawn's road near its hamlet, on the ground, facing the follow camera, clear
+//      of the hamlet's houses, trees and villagers and off the road; one baked mesh for the stone
+//   2. the glass of water in his hand: see-through glass and water, the water a little under the rim, his index finger's
+//      tip under the water's surface and inside the glass; the marks move and face the camera, nothing allocated per frame
+//   3. placing it again (a new world) leaves one statue and one collider
+//   4. the plinth is solid: she cannot stand in it or walk through it
 //   5. the campaign: no statue, no mesh, no collider, and statue.js is never even loaded
 //   6. no page errors anywhere
 //   PORT=9233 node tests/statue.mjs     (serves this folder on PORT itself unless something already does)
@@ -65,18 +65,18 @@ async function boot(mode, extra = '') {
   const S = await page.evaluate(async () => {
     const g = __g, st = g.statue, T = await import('/js/terrain.js'), M = await import('/js/online/statue.js');
     const H = g.poiHamlets.find((h) => h.id === st.at.hamlet), a = st.at, P = g.player.pos;
-    let meshes = 0, baked = 0; st.root.traverse((o) => { if (o.isMesh) { meshes++; if (o.userData.baked) baked++; } });
+    let meshes = 0, baked = 0; st.root.traverse((o) => { if (o.isMesh && !st.glass.getObjectById(o.id)) { meshes++; if (o.userData.baked) baked++; } });
     const lotGap = Math.min(...H.lots.map((l) => Math.hypot(l.x - a.x, l.z - a.z) - (l.rad || 1)));
     const treeGap = Math.min(...H.trees.map((t) => Math.hypot(t.x - a.x, t.z - a.z)));
     const idleGap = Math.min(...H.crowd.idle.map((t) => Math.hypot(t.x - a.x, t.z - a.z)));
-    const inScene = g.scene.children.includes(st.root), named = !!g.scene.getObjectByName('coffeeStatue');
+    const inScene = g.scene.children.includes(st.root), named = !!g.scene.getObjectByName('waterStatue');
     return {
-      option: st.option, def: M.STATUE_DEFAULT, hamlet: a.hamlet, fromSpawn: Math.hypot(a.x - P.x, a.z - P.z), fromHamlet: Math.hypot(a.x - H.cx, a.z - H.cz),
+      exports: Object.keys(M).sort().join(), hamlet: a.hamlet, fromSpawn: Math.hypot(a.x - P.x, a.z - P.z), fromHamlet: Math.hypot(a.x - H.cx, a.z - H.cz),
       lotGap, treeGap, idleGap, road: T.roadAt(a.x, a.z), dy: st.root.position.y - g.world.ground(a.x, a.z), ry: a.ry,
       meshes, baked, marks: st.marks.length, inScene, named, collider: !!st.collider && st.collider.kind === 'statue',
     };
   });
-  ok('online: the statue stands in the scene (version 1 by default)', S.inScene && S.named && S.option === 1 && S.def === 1, `option ${S.option}`);
+  ok('online: the statue stands in the scene (one version only, no switch)', S.inScene && S.named && !/STATUE_OPTIONS|statueOption/.test(S.exports), S.exports);
   ok('online: it stands by the spawn, toward its hamlet', S.hamlet === SPAWN.hamlet && S.fromSpawn > 4 && S.fromSpawn < 14 && S.fromHamlet < 30, `${S.fromSpawn.toFixed(1)} m from the spawn, ${S.fromHamlet.toFixed(1)} m from the hamlet's middle`);
   ok('online: clear of the houses, trees, villagers and the road', S.lotGap > 1.4 && S.treeGap > 2.5 && S.idleGap > 2.4 && S.road > 4, `lots ${S.lotGap.toFixed(1)} trees ${S.treeGap.toFixed(1)} idle ${S.idleGap.toFixed(1)} road ${S.road.toFixed(1)}`);
   ok('online: on the ground', Math.abs(S.dy) < .05, `dy ${S.dy.toFixed(3)}`);
@@ -84,43 +84,36 @@ async function boot(mode, extra = '') {
   ok('online: the stone is one baked mesh, the marks instanced', S.baked === 1 && S.marks === 2 && S.meshes === 3, `meshes ${S.meshes}, baked ${S.baked}, marks ${S.marks}`);
   ok('online: the plinth is a collider', S.collider);
 
-  // every version builds; marks move, face the camera, and the same buffers are written every frame
+  // the glass of water, and the marks
   const V = await page.evaluate(async () => {
-    const M = await import('/js/online/statue.js'), g = __g, out = [], cam = g.R.camera;
-    for (const n of M.STATUE_OPTIONS) {
-      const st = M.buildStatue(n);
-      let meshes = 0, baked = 0, tris = 0, water = 0;
-      st.root.traverse((o) => { if (!o.isMesh) return; meshes++; if (o.userData.baked) baked++; const gg = o.geometry; tris += (gg.index ? gg.index.count : gg.attributes.position.count) / 3; if (o.material?.customProgramCacheKey?.()?.startsWith?.('fountain')) water++; });
-      let moved = 0, same = true, faces = 1;
-      if (st.marks.length) {
-        const im = st.marks[0], arr = im.instanceMatrix.array; st.update(.1, 1, cam); const a0 = Float32Array.from(arr);
-        st.update(.1, 2.5, cam); same = im.instanceMatrix.array === arr;
-        for (let i = 0; i < arr.length; i++) moved = Math.max(moved, Math.abs(arr[i] - a0[i]));
-        // the first mark's facing (its +z) against the direction to the camera, in the statue's frame
-        const m = new (cam.matrix.constructor)(); im.getMatrixAt(0, m); const z = { x: m.elements[8], y: m.elements[9], z: m.elements[10] }, L = Math.hypot(z.x, z.y, z.z);
-        const cz = { x: cam.matrixWorld.elements[8], y: cam.matrixWorld.elements[9], z: cam.matrixWorld.elements[10] };
-        faces = (z.x * cz.x + z.y * cz.y + z.z * cz.z) / L; // (the statue built here is not turned: its frame is the world's)
-      }
-      out.push({ n: st.option, meshes, baked, tris: Math.round(tris), marks: st.marks.length, moved, same, faces, water, h: st.height });
-      st.root.traverse((o) => { if (o.isMesh && o.userData.baked) o.geometry.dispose(); });
-    }
-    return out;
+    const M = await import('/js/online/statue.js'), g = __g, cam = g.R.camera, st = M.buildStatue(), F = M.FIGURE;
+    let tris = 0; st.root.traverse((o) => { if (o.isMesh && o.userData.baked) { const gg = o.geometry; tris += (gg.index ? gg.index.count : gg.attributes.position.count) / 3; } });
+    const parts = []; st.glass.traverse((o) => { if (o.isMesh) parts.push({ t: o.material.transparent, op: o.material.opacity, dw: o.material.depthWrite, baked: !!o.userData.baked }); });
+    const im = st.marks[0], arr = im.instanceMatrix.array; st.update(.1, 1, cam); const a0 = Float32Array.from(arr);
+    st.update(.1, 2.5, cam); let moved = 0; for (let i = 0; i < arr.length; i++) moved = Math.max(moved, Math.abs(arr[i] - a0[i]));
+    const m = new (cam.matrix.constructor)(); st.marks[1].getMatrixAt(0, m); const z = { x: m.elements[8], y: m.elements[9], z: m.elements[10] }, L = Math.hypot(z.x, z.y, z.z);
+    const cz = { x: cam.matrixWorld.elements[8], y: cam.matrixWorld.elements[9], z: cam.matrixWorld.elements[10] };
+    const tip = F.FINGER_TIP, inGlass = Math.hypot(tip[0] - F.CUP.x, tip[2] - F.CUP.z) < F.CUP.rb;
+    st.root.traverse((o) => { if (o.isMesh && o.userData.baked) o.geometry.dispose(); });
+    return { tris: Math.round(tris), parts, moved, same: im.instanceMatrix.array === arr, faces: (z.x * cz.x + z.y * cz.y + z.z * cz.z) / L, marks: st.marks.length,
+      water: F.WATER, top: F.CUP_TOP, bottom: F.CUP.y - F.CUP.h / 2, tipY: tip[1], inGlass };
   });
-  for (const v of V) {
-    const marksOk = v.n === 2 ? v.marks === 0 : v.marks >= 1 && v.moved > .001 && v.same && v.faces > .99;
-    ok(`version ${v.n} builds`, v.baked === 1 && v.tris > 500 && v.tris < 20000 && marksOk && (v.n === 5 ? v.water >= 1 : v.water === 0), JSON.stringify(v));
-  }
+  ok('the stone builds (one baked mesh, a modest size)', V.tris > 500 && V.tris < 20000, `${V.tris} triangles`);
+  ok('the glass of water: see-through parts, out of the bake', V.parts.length >= 5 && V.parts.every((p) => p.t && p.op < 1 && !p.dw && !p.baked), JSON.stringify(V.parts.map((p) => p.op)));
+  ok('the glass of water: the water a little under the rim', V.water < V.top - .02 && V.water > V.bottom + .08, `water ${V.water.toFixed(3)}, rim ${V.top.toFixed(3)}`);
+  ok('his index finger dips into the water', V.inGlass && V.tipY < V.water && V.tipY > V.bottom, `tip ${V.tipY.toFixed(3)} under the water ${V.water.toFixed(3)}`);
+  ok('the marks bob, face the camera, and reuse their buffers', V.marks === 2 && V.moved > .001 && V.same && V.faces > .99, `moved ${V.moved.toFixed(3)}, faces ${V.faces.toFixed(3)}`);
 
-  // swapping the placed one through all five, in place (and back to 1)
+  // placing it again (as in a new world) replaces the first
   const sw = await page.evaluate(async () => {
-    const M = await import('/js/online/statue.js'), g = __g, n0 = g.updaters.length, k0 = [...g.world.collide.map.values()].flat().filter((c) => c.kind === 'statue').length;
-    const r = [];
-    for (const n of [2, 3, 4, 5, 1]) { g.statue.dispose(); const st = M.placeStatue(g, { option: n }); r.push(st.option); }
+    const M = await import('/js/online/statue.js'), g = __g, n0 = g.updaters.length;
+    for (let i = 0; i < 3; i++) { g.statue.dispose(); M.placeStatue(g); }
+    M.placeStatue(g); // (already standing: kept)
     await new Promise((res) => setTimeout(res, 600));
     const k1 = [...new Set([...g.world.collide.map.values()].flat())].filter((c) => c.kind === 'statue').length;
-    return { r, k0, k1, n0, n1: g.updaters.length, inScene: g.scene.children.filter((o) => o.name === 'coffeeStatue').length };
+    return { k1, n0, n1: g.updaters.length, inScene: g.scene.children.filter((o) => o.name === 'waterStatue').length };
   });
-  ok('placing another version replaces the first (one statue, one collider)', sw.r.join() === '2,3,4,5,1' && sw.k1 === 1 && sw.inScene === 1 && sw.n1 <= sw.n0 + 1, JSON.stringify(sw));
+  ok('placing it again leaves one statue and one collider', sw.k1 === 1 && sw.inScene === 1 && sw.n1 <= sw.n0 + 1, JSON.stringify(sw));
 
   // the plinth is solid: a point inside is pushed out; walking at it from the road stops at its face
   const C = await page.evaluate(() => {
@@ -156,23 +149,14 @@ async function boot(mode, extra = '') {
   await ctx.close();
 }
 
-// ------------------------------------------------------------------ ?statue=4 picks the gilded version
-{
-  const { ctx, page, errors } = await boot('online', '&statue=4');
-  const o = await page.evaluate(() => ({ option: __g.statue?.option, gold: __g.statue?.marks[0]?.material?.type }));
-  ok('?statue=4 boots the gilded version', o.option === 4 && o.gold === 'MeshToonMaterial', JSON.stringify(o));
-  ok('?statue=4: no page errors', errors.length === 0, errors[0]?.slice(0, 200));
-  await ctx.close();
-}
-
 // ------------------------------------------------------------------ the campaign: nothing at all
 {
-  const { ctx, page, errors } = await boot('campaign', '&statue=1');
+  const { ctx, page, errors } = await boot('campaign');
   await sleep(1500);
   const c = await page.evaluate(() => {
     const g = __g, cols = [...new Set([...g.world.collide.map.values()].flat())];
     return {
-      statue: g.statue === undefined, named: !g.scene.getObjectByName('coffeeStatue'), col: !cols.some((k) => k.kind === 'statue'),
+      statue: g.statue === undefined, named: !g.scene.getObjectByName('waterStatue'), col: !cols.some((k) => k.kind === 'statue'),
       loaded: performance.getEntriesByType('resource').some((r) => /online\/statue\.js/.test(r.name)),
     };
   });

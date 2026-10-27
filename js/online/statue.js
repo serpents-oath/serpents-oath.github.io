@@ -1,72 +1,36 @@
-// BETA ONLINE (Roy 27.10): the coffee statue in the starting village. A young man in a t-shirt with a backpack on both
-// shoulders, a takeaway cup of coffee in his left hand at belly height and his right index finger dipped INTO it, with
-// question marks floating round his head and rising from the cup: a modern, slightly odd statue on a plinth in the
-// hamlet near Elaia where every new online character first stands (play.js onlineSpawn). Online only: main.js imports
-// this module only when isOnline(), so the campaign never builds, draws or collides with any of it.
+// BETA ONLINE (Roy 27.10): the statue in the starting village. A young man in a t-shirt with a backpack on both shoulders,
+// a clear glass of water in his left hand at belly height and his right index finger dipped INTO the water, with pale teal
+// question marks glowing softly round his head and rising from the glass, floating and slowly bobbing: a modern, slightly
+// odd statue, painted (polychrome, as Greek statues once were) on a white marble plinth, in the hamlet near Elaia where
+// every new online character first stands (play.js onlineSpawn). Online only: main.js imports this module only when
+// isOnline(), so the campaign never builds, draws or collides with any of it.
+// (Roy picked the painted one of five versions, and swapped the takeaway coffee for a glass of water.)
 //
-// Five versions to choose from, ?statue=1..5 (default STATUE_DEFAULT): the pose and props are the same in all five, only the
-// material and the question marks change.
-//   1 painted (polychrome, as Greek statues once were), close to the reference's colours, white marble plinth; pale teal
-//     question marks glowing softly, floating and slowly bobbing
-//   2 white marble, classical; the question marks carved in marble, held up on thin bronze rods
-//   3 bronze with a green patina (the nose, the dipping finger and the cup's rim rubbed bright by passers-by); teal-white
-//     glowing question marks, and a faint steam of small ones rising from the cup
-//   4 gilded, on a dark stone plinth; golden question marks orbiting slowly round the head
-//   5 weathered limestone with moss and cracks (an old, forgotten statue); the cup is a tiny fountain, water welling over
-//     the finger and trickling down into a shallow basin on the plinth, and the question marks are drifting mist
-//
-// Cheap to draw: the statue and its plinth are baked into one vertex-coloured mesh (props.js bake); the question marks
-// are one instanced mesh (two with the glow's halo); version 5 adds the fountain's three water meshes (fountainfx.js).
-// Nothing is allocated per frame, and the marks only move while she is near.
-//   buildStatue(option) -> { root, marks, update(dt, t, camera), colliders, option }   (local: faces +z, ground at y 0)
-//   statueSpot(g, T)    -> { x, z, ry, hamlet } where it stands: beside the spawn's road, toward the hamlet
-//   placeStatue(g)      -> the placed statue (g.statue), with its plinth solid in g.world.collide
+// Cheap to draw: the statue and its plinth are baked into one vertex-coloured mesh (props.js bake); the glass of water is
+// four small see-through meshes; the question marks are one instanced mesh and its halo. Nothing is allocated per frame,
+// and the marks only move while she is near.
+//   buildStatue()    -> { root, marks, glass, update(dt, t, camera), colliders, top, height }   (local: faces +z, ground y 0)
+//   statueSpot(g, T) -> { x, z, ry, hamlet } where it stands: beside the spawn's road, toward the hamlet
+//   placeStatue(g)   -> the placed statue (g.statue), with its plinth solid in g.world.collide
 import * as THREE from '../three.module.min.js';
-import { box, tcyl } from '../models.js';
+import { box } from '../models.js';
 import { bake } from '../props.js';
-import { toonRamp } from '../render.js';
-import { fountainFx } from '../fountainfx.js';
 import * as T from '../terrain.js';
 import { onlineSpawn } from './play.js';
 
-export const STATUE_OPTIONS = [1, 2, 3, 4, 5];
-export const STATUE_DEFAULT = 1; // (until Roy picks one)
-export function statueOption(search) {
-  try { const n = +new URLSearchParams(search ?? location.search).get('statue'); if (STATUE_OPTIONS.includes(n)) return n; } catch { /* no location */ }
-  return STATUE_DEFAULT;
-}
-
-const TAU = Math.PI * 2;
 // the plinth (metres) and the figure on it (built at life size in its own units, then scaled up a little: a statue)
 const PL = { base: 1.7, baseH: .2, body: 1.3, bodyH: .58, cap: 1.46, capH: .14, foot: .6 };
 const TOP = PL.baseH + PL.bodyH + PL.capH; // the plinth's top, where his feet stand
 const FIG = 1.42;
 const HALF = PL.base / 2; // the plinth's footprint (its collider)
 
-// ------------------------------------------------------------------ the palettes (one per version)
-// Every part of the figure is painted by role; each version maps the roles to its own colours.
-const POLY = {
+// ------------------------------------------------------------------ the colours
+const P = {
   skin: '#e7b48e', skin2: '#d9a07a', nose: '#d39a74', hair: '#3a2416', beard: '#4a2f1d', brow: '#2e1c10', frame: '#3b3b40',
   eyeW: '#f4efe6', eye: '#2a1a12', teeth: '#fbf8f0', mouth: '#7a3a2c',
   shirt: '#2c3550', shirt2: '#232a40', pants: '#34352f', pants2: '#2a2b26', shoe: '#2a2624', sole: '#d8d2c6',
-  pack: '#6c7074', pack2: '#565a5e', strap: '#7a7e82', buckle: '#2a2a2e',
-  cup: '#f2efe8', sleeve: '#9a6434', coffee: '#3a2214', finger: '#e7b48e', rim: '#f2efe8',
-  pl: '#eee8d8', pl2: '#dcd3c0', pl3: '#c7bca5', plaque: '#b0702f', plaque2: '#e2ab38', rod: '#7f4c22',
-};
-// a single stone or metal in four tones: the body (a), what is set back or carved apart (b: the hair, the trousers, the
-// pack), its highlights (c) and the deep cuts that draw the face (d: the glasses, the eyes, the smile)
-const mono = (a, b, c, d, extra = {}) => {
-  const o = {};
-  for (const k of Object.keys(POLY)) o[k] = a;
-  Object.assign(o, { hair: b, beard: b, brow: d, frame: d, eye: d, mouth: d, buckle: d, coffee: d, shirt2: b, pants: b, pants2: b, shoe: b, pack: b, pack2: d, strap: a, sleeve: b, nose: c, teeth: c, eyeW: c, sole: c, rim: c, finger: a }, extra);
-  return o;
-};
-const PALS = {
-  1: POLY,
-  2: { ...mono('#f1ebdc', '#d2c8b2', '#fffcf4', '#8c8170'), pl: '#e9e2d0', pl2: '#d6cdb9', pl3: '#bfb49c', plaque: '#b0702f', plaque2: '#d9a441', rod: '#8a5a2a' },
-  3: { ...mono('#62a18b', '#467a69', '#86c2ab', '#24463c', { nose: '#7fb39b', finger: '#c8904a', rim: '#d6a05c', sleeve: '#a0703a', teeth: '#a8dccb' }), pl: '#e3dccb', pl2: '#cfc6b1', pl3: '#b4a98f', plaque: '#5f9d88', plaque2: '#c08a48', rod: '#3e6e60' },
-  4: { ...mono('#e6b546', '#bf8a2a', '#fbe08e', '#6e4a10'), pl: '#34313c', pl2: '#26242d', pl3: '#46424f', plaque: '#e2ab38', plaque2: '#f7d67e', rod: '#b07a20' },
-  5: { ...mono('#cbc1a8', '#aea38a', '#ddd4bd', '#6f6754', { coffee: '#3f84ad' }), pl: '#bdb39a', pl2: '#a39a82', pl3: '#cfc6ae', plaque: '#a99e85', plaque2: '#8a806b', rod: '#a99e85', moss: '#6f8a3e', moss2: '#55702f', crack: '#5e5646' },
+  pack: '#6c7074', pack2: '#565a5e', strap: '#7a7e82', buckle: '#2a2a2e', finger: '#e7b48e',
+  pl: '#eee8d8', pl2: '#dcd3c0', pl3: '#c7bca5', plaque: '#b0702f', plaque2: '#e2ab38',
 };
 
 // ------------------------------------------------------------------ the question mark, in pixels
@@ -96,7 +60,7 @@ function qmarkGeo(grow = 0) { // grow: each pixel run widened by this much on ev
   qGeo.setIndex(idx); qGeo.computeBoundingSphere(); qGeos.set(grow, qGeo);
   return qGeo;
 }
-// the same "?" built from boxes into a group (the carved marble ones, the plaque's): baked with the statue
+// the same "?" built from boxes into a group (the plaque's): baked with the statue
 function qmarkBoxes(parent, px, color, x, y, z, ry = 0, rx = 0) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, 0); parent.add(g);
   QM.forEach((row, r) => { for (let c = 0; c < QW;) { if (row[c] !== '#') { c++; continue; } let e = c; while (e < QW && row[e] === '#') e++; box(g, (e - c) * px, px, px, color, ((c + e) / 2 - QW / 2) * px, (QH / 2 - r - .5) * px, 0); c = e; } });
@@ -113,12 +77,12 @@ function seg(parent, a, b, w, d, color, twist = 0) {
   if (twist) m.rotateY(twist);
   return m;
 }
-// where the cup stands and where the dipping finger goes (figure units; facing +z, his left hand at +x)
-const CUP = { x: .08, y: 1.0, z: .31, r: .082, rb: .066, h: .2 };
-const CUP_TOP = CUP.y + CUP.h / 2;
-export const FIGURE = { CUP, CUP_TOP, FINGER_TIP: [.06, CUP_TOP - .07, .31] };
+// where the glass stands and where the dipping finger goes (figure units; facing +z, his left hand at +x)
+const CUP = { x: .08, y: 1.0, z: .31, r: .08, rb: .068, h: .2 };
+const CUP_TOP = CUP.y + CUP.h / 2, WATER = CUP_TOP - .05; // the water's surface, a little under the rim
+export const FIGURE = { CUP, CUP_TOP, WATER, FINGER_TIP: [.06, WATER - .035, .31] };
 
-function figure(f, P, opt) {
+function figure(f, P) {
   const S = (k) => P[k];
   // feet and legs (dark trousers, trainers)
   for (const s of [-1, 1]) {
@@ -188,20 +152,16 @@ function figure(f, P, opt) {
     seg(f, [s * .125, 1.48, .12], [s * .135, 1.02, .118], .05, .02, S('strap'));
     box(f, .06, .025, .025, S('buckle'), s * .132, 1.26, .126);
   }
-  // his left arm (+x): down to the elbow, the forearm forward, the hand round the cup from its outer side
+  // his left arm (+x): down to the elbow, the forearm forward, the hand round the glass from its outer side
   const sh = 1.44;
   seg(f, [.235, sh + .01, 0], [.27, 1.18, .03], .1, .11, S('skin'));
   seg(f, [.235, sh + .02, 0], [.255, 1.32, .012], .125, .135, S('shirt')); // the short sleeve
   seg(f, [.27, 1.18, .03], [.175, 1.03, .27], .088, .09, S('skin'));
-  box(f, .06, .12, .11, S('skin'), .175, CUP.y + .005, CUP.z - .005); // the palm on the cup's side
+  box(f, .06, .12, .11, S('skin'), .175, CUP.y + .005, CUP.z - .005); // the palm on the glass's side
   for (let i = 0; i < 4; i++) box(f, .075, .026, .03, S(i === 0 ? 'skin2' : 'skin'), .14 - (i === 3 ? .005 : 0), CUP.y + .05 - i * .03, CUP.z + CUP.r - .005); // fingers round its front, from the side
   seg(f, [.16, CUP.y + .06, CUP.z - .05], [.095, CUP.y + .07, CUP.z - .075], .03, .03, S('skin')); // the thumb behind the rim
-  // the cup: a white takeaway cup in a brown sleeve, open, coffee in it
-  tcyl(f, CUP.r, CUP.rb, CUP.h - .01, S('cup'), CUP.x, CUP.y - .005, CUP.z, 8);
-  tcyl(f, CUP.r * .985 + .006, CUP.rb * 1.04 + .008, CUP.h * .42, S('sleeve'), CUP.x, CUP.y - .01, CUP.z, 8);
-  tcyl(f, CUP.r + .008, CUP.r + .006, .018, S('rim'), CUP.x, CUP_TOP - .006, CUP.z, 8);
-  tcyl(f, CUP.r - .01, CUP.r - .01, .01, S('coffee'), CUP.x, CUP_TOP - .004, CUP.z, 8);
-  // his right arm (-x): down to the elbow, the forearm across his front, the hand over the cup, index finger down into it
+  // (the glass of water itself is see-through: glassOfWater, built apart from the baked stone)
+  // his right arm (-x): down to the elbow, the forearm across his front, the hand over the glass, index finger down into it
   seg(f, [-.235, sh + .01, 0], [-.29, 1.2, .06], .1, .11, S('skin'));
   seg(f, [-.235, sh + .02, 0], [-.262, 1.33, .03], .125, .135, S('shirt'));
   seg(f, [-.29, 1.2, .06], [-.075, 1.18, .29], .088, .09, S('skin'));
@@ -211,12 +171,11 @@ function figure(f, P, opt) {
   seg(f, [-.03, hy - .02, hz + .045], [.02, hy - .045, hz + .065], .03, .03, S('skin')); // the thumb
   const tip = FIGURE.FINGER_TIP;
   seg(f, [.03, hy + .005, hz + .005], [tip[0] - .005, CUP_TOP + .03, tip[2]], .032, .032, S('finger')); // the index finger, bent down
-  seg(f, [tip[0] - .005, CUP_TOP + .03, tip[2]], tip, .03, .03, S('finger')); // its tip, in the coffee
-  void opt;
+  seg(f, [tip[0] - .005, CUP_TOP + .03, tip[2]], tip, .03, .03, S('finger')); // its tip, in the water
 }
 
 // ------------------------------------------------------------------ the plinth
-function plinth(r, P, opt) {
+function plinth(r, P) {
   box(r, PL.base + .1, PL.foot, PL.base + .1, P.pl3, 0, -PL.foot / 2, 0); // the footing, sunk into the ground
   box(r, PL.base, PL.baseH, PL.base, P.pl2, 0, PL.baseH / 2, 0);
   box(r, PL.body, PL.bodyH, PL.body, P.pl, 0, PL.baseH + PL.bodyH / 2, 0);
@@ -228,140 +187,76 @@ function plinth(r, P, opt) {
   box(r, .62, .36, .024, P.plaque, 0, py, pz);
   box(r, .56, .3, .01, P.plaque2, 0, py, pz + .013);
   qmarkBoxes(r, .034, P.plaque, 0, py + .005, pz + .025);
-  if (opt === 5) { // the basin on top: a low rim round a shallow pool he stands in
-    for (const [w, d, x, z] of [[PL.cap, .1, 0, PL.cap / 2 - .05], [PL.cap, .1, 0, -PL.cap / 2 + .05], [.1, PL.cap, PL.cap / 2 - .05, 0], [.1, PL.cap, -PL.cap / 2 + .05, 0]]) box(r, w, .12, d, P.pl3, x, TOP + .06, z);
-    box(r, PL.cap - .2, .02, PL.cap - .2, '#3f84ad', 0, TOP + .07, 0);
-  }
 }
 
-// version 5: moss on everything that faces up, cracks down the plinth and the figure, a chipped corner
-function weather(r, f, P) {
-  const R = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-  const M = [P.moss, P.moss2];
-  // the plinth: moss along the cap's edges and down the base, cracks on its faces
-  for (let i = 0; i < 14; i++) {
-    const side = i % 4, u = (R() - .5) * (PL.cap - .2), w = .12 + R() * .25;
-    const [x, z, sw, sd] = side === 0 ? [u, PL.cap / 2 - .1, w, .14] : side === 1 ? [u, -PL.cap / 2 + .1, w, .14] : side === 2 ? [PL.cap / 2 - .1, u, .14, w] : [-PL.cap / 2 + .1, u, .14, w];
-    box(r, sw + .02, .035, sd + .02, M[i % 2], x * 1.01, TOP + .005 + (i % 3) * .005, z * 1.01);
+// ------------------------------------------------------------------ the glass of water
+// A clear tumbler (eight-sided, like everything round in the game): faint glass walls seen from both sides, a thicker
+// base, a bright rim, two white glints down its front; the water inside up to a little under the rim, its surface lighter.
+// See-through, so kept out of the bake; drawn water first, then the glass over it (the finger and fingers show through).
+function glassOfWater(F) {
+  const g = new THREE.Group(); g.name = 'glassOfWater';
+  const [x, y, z] = F(CUP.x, CUP.y, CUP.z); g.position.set(x, y, z); g.scale.setScalar(FIG);
+  const see = (color, opacity, o = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, ...o });
+  const add = (geo, m, order, py = 0) => { const k = new THREE.Mesh(geo, m); k.position.y = py; k.renderOrder = order; k.castShadow = k.receiveShadow = false; g.add(k); return k; };
+  const h = CUP.h, base = .022, wTop = WATER - CUP.y, wr = (u) => CUP.rb + (CUP.r - CUP.rb) * u - .006; // (the inner radius at height u of the glass)
+  const wb = -h / 2 + base, wh = wTop - wb, uT = (wTop + h / 2) / h, uB = base / h;
+  add(new THREE.CylinderGeometry(wr(uT), wr(uB), wh, 8), see('#2f8fd4', .62), 1, wb + wh / 2); // the water
+  add(new THREE.CylinderGeometry(wr(uT) - .002, wr(uT) - .002, .004, 8), see('#9fe2fa', .9), 2, wTop); // its surface
+  add(new THREE.CylinderGeometry(wr(uT) * .55, wr(uT) * .55, .005, 8), see('#effbff', .85), 2, wTop + .001); // a gleam on it
+  add(new THREE.CylinderGeometry(CUP.rb + base * (CUP.r - CUP.rb) / h, CUP.rb, base, 8), see('#d8f2fa', .55), 3, -h / 2 + base / 2); // the thick base
+  add(new THREE.CylinderGeometry(CUP.r, CUP.rb, h, 8, 1, true), see('#eaf8ff', .16, { side: THREE.DoubleSide }), 4); // the walls
+  add(new THREE.CylinderGeometry(CUP.r + .004, CUP.r + .004, .014, 8, 1, true), see('#ffffff', .95, { side: THREE.DoubleSide }), 5, h / 2 - .007); // the rim
+  const glint = see('#ffffff', .8);
+  for (const [a, w, hh] of [[-.62, .014, .15], [-.32, .007, .1], [.7, .008, .12]]) { // glints down its front, the brightest toward the light
+    const k = add(new THREE.BoxGeometry(w, hh, .002), glint, 6, .01);
+    k.position.x = Math.sin(a) * (CUP.r - .004); k.position.z = Math.cos(a) * (CUP.r - .004); k.rotation.y = a;
   }
-  for (let i = 0; i < 10; i++) {
-    const a = i * TAU / 10, x = Math.cos(a) * (PL.base / 2 - .05), z = Math.sin(a) * (PL.base / 2 - .05);
-    box(r, .2 + R() * .2, .05, .2 + R() * .2, M[i % 2], x, PL.baseH + .01, z);
-  }
-  for (let k = 0; k < 4; k++) box(r, .04 + R() * .05, .08 + R() * .2, .03, M[k % 2], -PL.body / 2 + .05 + R() * .3, PL.baseH + .1 + R() * .3, PL.body / 2 + .01); // creeping up the front
-  const crack = (x0, y0, z0, n, dx, face) => { // a zigzag crack down a face (face: 'z' front, 'x' side)
-    let x = x0, y = y0;
-    for (let i = 0; i < n; i++) { const w = .02, h = .07 + R() * .05; if (face === 'z') box(r, w, h, .01, P.crack, x, y, z0); else box(r, .01, h, w, P.crack, z0, y, x); y -= h * .9; x += (R() - .5) * .06 + dx; }
-  };
-  crack(.42, TOP - .2, PL.body / 2 + .006, 5, -.005, 'z');
-  crack(-.2, TOP - .25, PL.body / 2 + .006, 3, .01, 'z');
-  crack(.3, TOP - .22, PL.body / 2 + .006, 4, .01, 'x');
-  // the figure: moss on the hair, the shoulders, the top of the pack, the shoes; cracks on the shirt and a leg
-  for (const [w, d, x, y, z] of [[.24, .2, -.02, 1.925, -.03], [.12, .12, .07, 1.99, .09], [.1, .22, .2, 1.505, -.02], [.1, .2, -.21, 1.505, -.02], [.3, .12, 0, 1.455, -.18], [.12, .2, -.1, .105, .04], [.1, .14, .1, .105, .07]]) box(f, w, .025, d, M[(x * 100 | 0) & 1], x, y, z);
-  for (const [x, y, z, n] of [[.06, 1.36, .119, 4], [-.1, .7, .085, 3]]) { let xx = x, yy = y; for (let i = 0; i < n; i++) { box(f, .014, .05, .006, P.crack, xx, yy, z); yy -= .045; xx += (i % 2 ? .012 : -.01); } }
+  g.traverse((o) => { o.userData.dynamic = true; o.userData.noBake = true; });
+  return g;
 }
 
 // ------------------------------------------------------------------ the question marks
-// where they float, in figure units: a cluster beside his head (his right, the viewer's left) and a few rising from the cup
+// where they float, in figure units: a cluster beside his head (his right, the viewer's left) and a few rising from the glass
 // [x, y, z, size(m tall, figure units), phase]
 const HEAD_Q = [[-.4, 1.95, .14, .2, 0], [-.58, 1.74, .16, .25, 1.3], [-.36, 2.2, .1, .17, 2.1], [-.66, 2.06, .1, .22, .7], [-.44, 1.52, .2, .15, 2.9], [-.22, 2.38, .08, .13, 3.7]];
-const CUP_Q = [[.2, 1.27, .46, .12, .4], [.3, 1.4, .47, .16, 1.8], [.1, 1.5, .5, .2, 3.1]];
-// version 4: the golden ones circle his head on a tilted ring
-const ORBIT_N = 7;
-// version 3's steam and version 5's mist: small ones rising from the cup and fading, on a loop
-const STEAM_N = 6, MIST_N = 9;
-
-function markMaterials(opt) {
-  if (opt === 4) return { core: new THREE.MeshToonMaterial({ color: '#f2c14a', emissive: '#6a4300', gradientMap: toonRamp() }) };
-  if (opt === 5) return { core: new THREE.MeshBasicMaterial({ color: '#e8f2f8', transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending }), halo: new THREE.MeshBasicMaterial({ color: '#6f8796', transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending }) };
-  const core = new THREE.MeshBasicMaterial({ color: opt === 3 ? '#e8fff9' : '#bff3e6', fog: true });
-  const halo = new THREE.MeshBasicMaterial({ color: opt === 3 ? '#8af0e0' : '#7fe6d4', transparent: true, opacity: .38, depthWrite: false });
-  return { core, halo };
-}
+// (the glass's: up and off to his left of it and close to his chest, so from the play camera above none hides the glass)
+const CUP_Q = [[.27, 1.28, .3, .12, .4], [.37, 1.43, .28, .16, 1.8], [.33, 1.55, .26, .18, 3.1]];
 
 // ------------------------------------------------------------------ build
-export function buildStatue(option = STATUE_DEFAULT) {
-  const opt = STATUE_OPTIONS.includes(+option) ? +option : STATUE_DEFAULT, P = PALS[opt];
-  const root = new THREE.Group(); root.name = 'coffeeStatue';
-  plinth(root, P, opt);
-  const f = new THREE.Group(); f.position.y = TOP + (opt === 5 ? .02 : 0); f.scale.setScalar(FIG); root.add(f);
-  figure(f, P, opt);
-  if (opt === 5) weather(root, f, P);
-  // figure units -> the root's
-  const F = (x, y, z) => [x * FIG, f.position.y + y * FIG, z * FIG];
-  // version 2: the carved marble question marks, each held up on a thin bronze rod: from his backpack (the head's), from the cup's rim
-  if (opt === 2) {
-    // the head's: rods sprouting from the top of his backpack, like antennae
-    const rod = (a, b) => { seg(root, a, b, .016, .016, P.rod); box(root, .04, .04, .04, P.rod, a[0], a[1], a[2]); };
-    for (const [k, [x, y, z, s]] of HEAD_Q.entries()) {
-      const px = s / QH * FIG, [X, Y, Z] = F(x * .9, y, z * .5 - .05);
-      qmarkBoxes(root, px, P.teeth, X, Y, Z, 0, -.2); rod(F(-.05 - k * .025, 1.44, -.2 - (k % 2) * .03), [X, Y - (QH / 2 - .2) * px, Z]);
-    }
-    for (const [x, y, z, s] of CUP_Q) {
-      const px = s / QH * FIG, [X, Y, Z] = F(x, y, z), [cx, cy, cz] = F(CUP.x + .035, CUP_TOP - .005, CUP.z - .04); // (the rod from the cup's back rim, clear of his fingers)
-      qmarkBoxes(root, px, P.teeth, X, Y, Z, 0, -.2); seg(root, [cx, cy, cz], [X, Y - (QH / 2 - .2) * px, Z], .014, .014, P.rod);
-    }
-  }
+export function buildStatue() {
+  const root = new THREE.Group(); root.name = 'waterStatue';
+  plinth(root, P);
+  const f = new THREE.Group(); f.position.y = TOP; f.scale.setScalar(FIG); root.add(f);
+  figure(f, P);
+  const F = (x, y, z) => [x * FIG, f.position.y + y * FIG, z * FIG]; // figure units -> the root's
   bake(root);
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const glass = glassOfWater(F); root.add(glass);
 
-  // the floating marks: one instanced mesh (and its halo)
-  const M = markMaterials(opt);
-  const list = []; // { x, y, z, s, ph, kind } in the root's units; kind: 'bob' | 'orbit' | 'rise'
-  if (opt === 1 || opt === 3) for (const q of [...HEAD_Q, ...CUP_Q]) { const [x, y, z] = F(q[0], q[1], q[2]); list.push({ x, y, z, s: q[3] * FIG / QH, ph: q[4], kind: 'bob' }); }
-  if (opt === 3) for (let i = 0; i < STEAM_N; i++) list.push({ x: 0, y: 0, z: 0, s: .045 * FIG / QH * 2.2, ph: i / STEAM_N, kind: 'rise' });
-  if (opt === 4) for (let i = 0; i < ORBIT_N; i++) list.push({ x: 0, y: 0, z: 0, s: (.17 + (i % 3) * .035) * FIG / QH, ph: i / ORBIT_N, kind: 'orbit' });
-  if (opt === 5) for (let i = 0; i < MIST_N; i++) list.push({ x: 0, y: 0, z: 0, s: (.17 + (i % 3) * .06) * FIG / QH, ph: i / MIST_N, kind: 'mist' });
-  const marks = [];
-  const mk = (material, k) => { const im = new THREE.InstancedMesh(qmarkGeo(k), material, list.length); im.userData.dynamic = true; im.userData.noBake = true; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false; im.userData.scaleK = k; root.add(im); marks.push(im); return im; };
-  if (list.length) { if (M.halo) { const h = mk(M.halo, .5); h.userData.halo = true; h.renderOrder = 2; } mk(M.core, 0).renderOrder = 3; }
-  // (the marks drawn adding light fade through their colour)
-  for (const im of marks) if (im.material.blending === THREE.AdditiveBlending) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3).fill(1), 3); }
+  // the floating marks: one instanced mesh, and its halo (the same marks a little bolder, just behind, faint)
+  const core = new THREE.MeshBasicMaterial({ color: '#bff3e6' });
+  const haloM = new THREE.MeshBasicMaterial({ color: '#7fe6d4', transparent: true, opacity: .38, depthWrite: false });
+  const list = [...HEAD_Q, ...CUP_Q].map(([x, y, z, s, ph]) => { const [X, Y, Z] = F(x, y, z); return { x: X, y: Y, z: Z, s: s * FIG / QH, ph }; });
+  const mk = (material, grow, order) => { const im = new THREE.InstancedMesh(qmarkGeo(grow), material, list.length); im.userData.dynamic = true; im.userData.noBake = true; im.frustumCulled = false; im.castShadow = im.receiveShadow = false; im.renderOrder = order; root.add(im); return im; };
+  const marks = [mk(haloM, .5, 7), mk(core, 0, 8)];
 
-  // version 5: the fountain: water welling up over the finger and back into the cup, brimming over onto his fingers
-  let fx = null;
-  if (opt === 5) {
-    fx = fountainFx();
-    const tip = FIGURE.FINGER_TIP;
-    // a little jet welling up beside the finger, arching over its knuckle and back into the cup
-    const arc = (a, b, hgt, n = 6) => Array.from({ length: n + 1 }, (_, k) => { const u = k / n; return F(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + Math.sin(u * Math.PI) * hgt, a[2] + (b[2] - a[2]) * u); });
-    fx.fall(arc([CUP.x + .03, CUP_TOP, CUP.z + .02], [tip[0] - .035, CUP_TOP + .08, tip[2] + .01], .1), .028, .022);
-    fx.fall(arc([CUP.x + .045, CUP_TOP, CUP.z - .02], [CUP.x - .045, CUP_TOP, CUP.z + .03], .13), .022, .018);
-    // brimming over: down the cup's front onto his fingers, and off the outer side of his hand in drops
-    fx.fall([F(CUP.x - .03, CUP_TOP + .005, CUP.z + CUP.r), F(CUP.x - .035, CUP.y + .06, CUP.z + CUP.r + .012), F(CUP.x - .04, CUP.y - .07, CUP.z + CUP.r + .018), F(CUP.x - .04, CUP.y - .12, CUP.z + CUP.r + .02)], .03, .016);
-    const [px, py, pz] = F(CUP.x, CUP_TOP - .004, CUP.z); fx.pool(px, py - .002, pz, (CUP.r - .01) * FIG, { seg: 8 });
-    fx.splash(...F(CUP.x + .02, CUP_TOP, CUP.z), .5);
-    fx.pool(0, TOP + .08, 0, (PL.cap - .2) / 2, { w: PL.cap - .2, d: PL.cap - .2 });
-    fx.build(root);
-  }
-
-  // per frame (nothing allocated): the marks face the camera and move
-  const qInv = new THREE.Quaternion(), qFace = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
-  const [cx, cy, cz] = F(CUP.x, CUP_TOP, CUP.z), [hx, hy, hz] = F(0, 1.75, 0);
+  // per frame (nothing allocated): the marks face the camera, bob and sway
+  const qInv = new THREE.Quaternion(), qFace = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   function update(dt, t, camera) {
-    if (!marks.length) return;
     root.getWorldQuaternion(qInv).invert();
     if (camera) qFace.copy(qInv).multiply(camera.quaternion); else qFace.identity();
     for (let i = 0; i < list.length; i++) {
-      const L = list[i]; let x = L.x, y = L.y, z = L.z, s = L.s, a = 1, roll = 0;
-      if (L.kind === 'bob') { y += Math.sin(t * 1.1 + L.ph * 1.7) * .06; x += Math.sin(t * .6 + L.ph) * .02; roll = Math.sin(t * .8 + L.ph) * .12; }
-      else if (L.kind === 'orbit') { const w = t * .45 + L.ph * TAU; x = hx + Math.cos(w) * .62; z = hz + Math.sin(w) * .62; y = hy + .25 + Math.sin(w * 2 + L.ph * 5) * .08 + Math.sin(w) * .12; roll = Math.sin(w) * .2; }
-      else if (L.kind === 'rise') { const u = (t * .22 + L.ph) % 1; x = cx + Math.sin(u * 9 + L.ph * 6) * .05 + (L.ph - .5) * .08; y = cy + .04 + u * .75; z = cz + .03; s = L.s * (.5 + u * .9); a = Math.sin(Math.PI * Math.min(1, u * 1.15)); roll = Math.sin(u * 7 + L.ph * 4) * .3; }
-      else if (L.kind === 'mist') { const u = (t * .09 + L.ph) % 1, side = i % 3; const bx = side === 0 ? cx + .1 : hx - .5 - (i % 2) * .25, by = side === 0 ? cy + .08 : hy - .1; x = bx + (side === 0 ? u * .55 : 0) + Math.sin(u * 5 + i) * .1; y = by + u * (side === 0 ? .8 : 1.1); z = (side === 0 ? cz + .15 : hz + .15) + Math.cos(u * 4 + i) * .08; s = L.s * (.7 + u * .6); a = Math.sin(Math.PI * u); roll = Math.sin(u * 6 + i) * .25; }
-      e.set(0, 0, roll); q2.setFromEuler(e).premultiply(qFace); v.set(x, y, z);
-      for (const im of marks) {
-        // a fading mark: through its colour where the material adds light (the halo, the mist), else it shrinks away
-        const k = im.instanceColor ? 1 : Math.max(.05, a);
-        sc.set(s * k, s * k, s * k);
-        m4.compose(v, q2, sc); im.setMatrixAt(i, m4);
-        if (im.instanceColor) { col.setScalar(a); im.setColorAt(i, col); }
-      }
+      const L = list[i];
+      e.set(0, 0, Math.sin(t * .8 + L.ph) * .12); q2.setFromEuler(e).premultiply(qFace);
+      v.set(L.x + Math.sin(t * .6 + L.ph) * .02, L.y + Math.sin(t * 1.1 + L.ph * 1.7) * .06, L.z); sc.setScalar(L.s);
+      m4.compose(v, q2, sc);
+      for (const im of marks) im.setMatrixAt(i, m4);
     }
-    for (const im of marks) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+    for (const im of marks) im.instanceMatrix.needsUpdate = true;
   }
   update(0, 0, null);
   const colliders = [{ type: 'box', x: 0, z: 0, hw: HALF, hd: HALF, rot: 0 }];
-  return { root, marks, update, colliders, option: opt, top: TOP, height: TOP + 2 * FIG };
+  return { root, marks, glass, update, colliders, top: TOP, height: TOP + 2 * FIG };
 }
 
 // ------------------------------------------------------------------ where it stands
@@ -401,12 +296,12 @@ export function statueSpot(g, Tm = T) {
 }
 
 // ------------------------------------------------------------------ place it in the world (online only)
-export function placeStatue(g, { option = statueOption() } = {}) {
+export function placeStatue(g) {
   if (!g.scene || !g.world) return null;
   if (g.statue?.root.parent === g.scene) return g.statue;
   g.statue?.dispose(); // (one left from an earlier world: Back to title, then into the world again)
   const W = g.world, scene = g.scene;
-  const at = statueSpot(g, T), S = buildStatue(option), root = S.root;
+  const at = statueSpot(g, T), S = buildStatue(), root = S.root;
   root.position.set(at.x, g.world.ground(at.x, at.z), at.z); root.rotation.y = at.ry;
   g.scene.add(root);
   // the plinth is solid (collide.js boxes turn by -rotation.y)
@@ -422,7 +317,7 @@ export function placeStatue(g, { option = statueOption() } = {}) {
     if ((tGround -= dt) <= 0) { tGround = 1; root.position.y = W.ground(at.x, at.z); }
     S.update(dt, t, g.R?.camera);
   } });
-  // (tests, and a change of version: take it all away again)
+  // (tests, and a new world: take it all away again)
   const dispose = () => { gone = true; scene.remove(root); if (col) W.collide.remove(col); if (g.statue === st) g.statue = null; };
   const st = g.statue = { ...S, at, collider: col, dispose };
   return st;
