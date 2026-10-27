@@ -83,13 +83,34 @@ const creatorHero = (page) => page.evaluate(async () => {
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
 
 await player('Iris', 'iris-pass-123'); // no characters yet: the creator
+const LOOKS = [
+  ['Ariadne', { body: 'f', hair: 'f_braids', hair_color: 'teal', skin: 'skin_2', outfit: 'f_white_dress', weapon: 'sword' }],
+  ['Leon', { body: 'm', hair: 'm_curls', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'axe' }],
+  ['Thalia', { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_battle_dress', weapon: 'spear' }],
+  ['Kastor', { body: 'm', hair: 'm_locks', hair_color: 'auburn', skin: 'skin_2', outfit: 'm_white_chiton', weapon: 'sword' }],
+  ['Melas', { body: 'm', hair: 'm_crop', hair_color: 'black', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'spear' }],
+];
+await player('Kleio', 'kleio-pass-123', LOOKS);
+s.psql(`update public.characters set updated_at = now() + interval '5 minutes' where name = 'Melas'`, { user: 'supabase_admin' }); // (Melas chosen when it opens)
+const sp = (page, i) => page.evaluate((i) => document.querySelector('#title .heroes').__sp.pose(i), i);
+const poses = (page) => page.evaluate(() => [0, 1, 2, 3, 4].map((i) => document.querySelector('#title .heroes').__sp.pose(i)));
+// where each hero's weapon is: in its hand, on its back, or planted (and how high its lowest point is, in the rig's own space)
+const weapons = (page) => page.evaluate(async () => {
+  const THREE = await import('./js/three.module.min.js'), H = document.querySelector('#title .heroes').__sp;
+  return [0, 1, 2, 3, 4].map((i) => {
+    const r = H.rig(i); if (!r?.weaponR) return null; const W = r.weaponR; r.root.updateWorldMatrix(true, true);
+    const pt = (z) => r.root.worldToLocal(new THREE.Vector3(0, 0, z).applyMatrix4(W.matrixWorld));
+    const a = pt(W.userData.tip || 1), b = pt(W.userData.butt ?? 0);
+    return { where: W.parent === r.handR ? 'hand' : r._stowed ? 'back' : 'planted', low: +Math.min(a.y, b.y).toFixed(2), chest: +new THREE.Vector3(0, 0, 1).transformDirection(r.torso.matrixWorld).z.toFixed(2) };
+  });
+});
 
 try {
-  const ctx = await newContext();
+  let ctx = await newContext();
   { const p0 = await ctx.newPage(); await p0.goto(GAME, { waitUntil: 'domcontentloaded' }); await p0.evaluate((c) => { localStorage.clear(); for (const [k, v] of Object.entries(c)) localStorage.setItem(k, v); }, CAMPAIGN); await p0.close(); }
 
   // ============================================================== creator (stage 1)
-  for (const lang of ['en', 'he']) {
+  for (const lang of process.env.ONLY === 'select' ? [] : ['en', 'he']) {
     const { page, errors } = await signIn(ctx, 'Iris', 'iris-pass-123', `lang=${lang}&hour=10&still=1`);
     await page.click(place(0)); await sleep(150);
     if (!(await page.$('#title .cpanel'))) await page.click(place(0));
@@ -117,6 +138,91 @@ try {
     ok(`creator ${lang}: no page errors`, !errors.length, errors[0]?.slice(0, 200));
     ok(`creator ${lang}: the campaign's saves are untouched`, await sameCampaign(page));
     await page.close();
+  }
+  // ============================================================== select (stage 2): another browser (Iris stays signed in on the first)
+  await ctx.close();
+  ctx = await newContext();
+  { const p0 = await ctx.newPage(); await p0.goto(GAME, { waitUntil: 'domcontentloaded' }); await p0.evaluate((c) => { localStorage.clear(); for (const [k, v] of Object.entries(c)) localStorage.setItem(k, v); }, CAMPAIGN); await p0.close(); }
+  {
+    const F = 'lang=en&hour=10&still=1&selpose=lean,cross,back,play&selposet=0.84';
+    const { page, errors } = await signIn(ctx, 'Kleio', 'kleio-pass-123', F);
+    let P = await poses(page), Wp = await weapons(page);
+    ok('select: the four poses forced by place (lean, cross, back, play; the fifth place lean)', P.map((p) => p?.kind).join() === 'lean,cross,back,play,lean', P.map((p) => p?.kind).join());
+    ok('select: the chosen hero (Melas, played last) in its stance (s 1), the others in their poses (s 0)', P.map((p) => p?.s).join() === '0,0,0,0,1', P.map((p) => p?.s).join());
+    ok('select: lean: the weapon held in the hand (a sword, low)', Wp[0]?.where === 'hand' && Wp[0].low > .05, JSON.stringify(Wp[0]));
+    ok('select: cross: the weapon planted in the floor beside the hero, out of the hands', Wp[1]?.where === 'planted' && Math.abs(Wp[1].low) < .08, JSON.stringify(Wp[1]));
+    ok('select: back: the weapon slung on the back', Wp[2]?.where === 'back', JSON.stringify(Wp[2]));
+    ok('select: play: the weapon in the hand', Wp[3]?.where === 'hand', JSON.stringify(Wp[3]));
+    ok('select: the chosen one holds its weapon in its stance', Wp[4]?.where === 'hand', JSON.stringify(Wp[4]));
+    ok('select: every hero in its pose still faces the front (chest toward the camera)', Wp.slice(0, 4).every((w) => w && w.chest > .8), Wp.map((w) => w?.chest).join());
+    await shot(page, 'select-idle-en.png');
+    // choosing the hero with the planted weapon: it takes it up, the one chosen before goes back to its pose
+    await page.click(place(1)); await sleep(300);
+    P = await poses(page); Wp = await weapons(page);
+    ok('select: chosen, the hero with the planted weapon is in its stance with it in hand; the one before back in its pose', P[1].s === 1 && Wp[1].where === 'hand' && P[4].s === 0, JSON.stringify({ s: P.map((p) => p?.s), w: Wp[1].where }));
+    await shot(page, 'select-selected-en.png');
+    await page.click(place(2)); await sleep(300);
+    P = await poses(page); Wp = await weapons(page);
+    ok('select: chosen, the hero with the weapon on the back draws it (in hand); the planted one put back', P[2].s === 1 && Wp[2].where === 'hand' && Wp[1].where === 'planted', JSON.stringify({ w: Wp.map((w) => w?.where) }));
+    // the change itself, step by step (frames.png): the planted weapon pulled out, the slung one drawn, the play stopped
+    const strip = await page.evaluate(async () => {
+      const H = document.querySelector('#title .heroes').__sp, cvs = [...document.querySelectorAll('#title .heroes canvas.hero')];
+      const S = [0, .2, .42, .65, 1], rows = [1, 2, 3], w = cvs[0].width, h = cvs[0].height, k = 3, lab = 18;
+      const out = document.createElement('canvas'); out.width = S.length * w * k; out.height = rows.length * (h * k + lab);
+      const x = out.getContext('2d'); x.fillStyle = '#7d8a9c'; x.fillRect(0, 0, out.width, out.height); x.imageSmoothingEnabled = false;
+      const seen = [];
+      for (const [ri, i] of rows.entries()) {
+        H.at(i, 0, 40); let cur = 0;
+        for (const [si, s] of S.entries()) {
+          while (cur < s - 1e-6) { cur = Math.min(s, cur + 1 / 30); H.at(i, cur, 1); } // (the change at 30 steps a second, as on screen)
+          H.at(i, s, 1); seen.push(H.pose(i));
+          x.drawImage(cvs[i], si * w * k, ri * (h * k + lab) + lab, w * k, h * k);
+          x.fillStyle = '#fff'; x.font = 'bold 13px sans-serif'; x.fillText(`${H.pose(i).kind}  s=${s}`, si * w * k + 6, ri * (h * k + lab) + 14);
+        }
+      }
+      return { png: out.toDataURL('image/png'), seen };
+    });
+    if (SHOTS) (await import('node:fs')).writeFileSync(path.join(SHOTS, 'frames.png'), Buffer.from(strip.png.split(',')[1], 'base64'));
+    ok('select: the change runs through the grab (s 0.42) with no error', strip.seen.length === 15 && strip.seen.every((p) => p && p.s >= 0), strip.seen.map((p) => p?.s).join());
+    ok('select: no page errors', !errors.length, errors[0]?.slice(0, 200));
+    await page.close();
+  }
+  // a new draw on every visit (Roy 27.10: something else each time the screen opens, whoever the hero), neighbours never alike
+  {
+    const a = await signIn(ctx, 'Kleio', 'kleio-pass-123', 'lang=en&hour=10&still=1');
+    const visits = [(await poses(a.page)).map((p) => p?.kind)];
+    for (let n = 0; n < 4 && visits.every((v) => v.join() === visits[0].join()); n++) {
+      await a.page.reload({ waitUntil: 'domcontentloaded' }); await a.page.waitForSelector('#title.sanct .splace', { timeout: 60000 }); await sleep(800);
+      visits.push((await poses(a.page)).map((p) => p?.kind));
+    }
+    ok('select: the poses are drawn again on each visit (they change after a reload)', visits.every((v) => v.every(Boolean)) && new Set(visits.map((v) => v.join())).size > 1, visits.map((v) => v.join()).join(' / '));
+    ok('select: no two neighbours in the same pose', visits.every((v) => v.every((k, i) => i === 0 || k !== v[i - 1])), visits.map((v) => v.join()).join(' / '));
+    ok('select: no page errors (unforced)', !a.errors.length, a.errors[0]?.slice(0, 200));
+    await a.page.close();
+    const b = await signIn(ctx, 'Kleio', 'kleio-pass-123', 'lang=en&hour=10&still=1&selpose=ready');
+    const P = await poses(b.page), Wp = await weapons(b.page);
+    ok('select: ready: already in the fighting stance, the weapon in hand (chosen or not)', P.every((p) => p?.kind === 'ready') && Wp.every((w) => w?.where === 'hand'), JSON.stringify(Wp.map((w) => w?.where)));
+    ok('select: ready: no page errors', !b.errors.length, b.errors[0]?.slice(0, 200));
+    await b.page.close();
+  }
+  // in motion: the change takes time (not a snap), and the hero lives in its pose
+  {
+    const m = await signIn(ctx, 'Kleio', 'kleio-pass-123', 'lang=en&hour=10&selpose=cross');
+    await sleep(600);
+    const before = await sp(m.page, 0), t2 = await sp(m.page, 2);
+    // chosen with a click in the page, the hero's s read every 40 ms until it is there
+    const seen = await m.page.evaluate(() => new Promise((done) => {
+      const H = document.querySelector('#title .heroes').__sp, out = [], t0 = performance.now();
+      document.querySelector('#title .splace[data-slot="0"]').click();
+      const tick = () => { out.push(H.pose(0).s); if (out[out.length - 1] >= 1 || performance.now() - t0 > 8000) done(out); else setTimeout(tick, 40); };
+      tick();
+    }));
+    const mids = [...new Set(seen.filter((v) => v > 0 && v < 1))];
+    ok('select (motion): chosen, the hero goes into its stance over time, not at once (several steps between)', before.s === 0 && mids.length >= 3 && seen[seen.length - 1] === 1, `${mids.length} steps: ${seen.map((v) => v.toFixed(2)).join(' ')}`);
+    const last = await sp(m.page, 2);
+    ok('select (motion): the pose\'s own clock runs (breathing, the play)', last.t > t2.t + 1, [t2.t, last.t].join());
+    ok('select (motion): no page errors', !m.errors.length, m.errors[0]?.slice(0, 200));
+    await m.page.close();
   }
   await ctx.close();
 } catch (e) {

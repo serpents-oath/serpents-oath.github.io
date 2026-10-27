@@ -27,7 +27,8 @@ import { icon, ICONS } from '../home.js';
 import { LOOP } from '../homescene.js';
 import { createBackdrop } from './backdrop.js';
 import { createTemple, templeBox } from './temple.js';
-import { heroOf, settle, dropHero } from './heroes.js';
+import { heroOf, dropHero } from './heroes.js';
+import { initSelectPose, selectPose, poseAt, poseOf, visitKinds } from './selectposes.js'; // (Roy 27.10 09:19: each hero's relaxed pose, the stance when chosen)
 import { ot } from './strings.js';
 import { errorText } from './messages.js';
 import { normName } from './names.js';
@@ -143,12 +144,16 @@ export function openSanctuary(root, opts) {
   const cur = () => st.chars[st.sel];
   const marked = (i) => !!st.del?.marks.has(i);
 
+  const kinds = visitKinds(SLOTS); // (this visit's poses, one per place: something else every time the screen opens)
   // ---- the heroes on their plinths: a canvas each (2x)
   const cv = Array.from({ length: SLOTS }, (_, i) => {
     const c = document.createElement('canvas'); c.width = HS.size[0]; c.height = HS.size[1]; c.className = 'hero'; c.dataset.slot = i;
     c.style.width = HS.size[0] * 2 + 'px'; c.style.height = HS.size[1] * 2 + 'px';
     heroesEl.appendChild(c); return c;
   });
+  // (tests and pictures: each hero's pose, its rig, and the hero drawn at a point s of the change to its stance)
+  Object.defineProperty(heroesEl, '__sp', { value: { pose: (i) => poseOf(st.rigs[i]?.r), rig: (i) => st.rigs[i]?.r || null,
+    at: (i, s, steps = 1) => { const r = st.rigs[i]?.r; if (!r) return null; poseAt(r, s, steps); r.root.rotation.y = FACING; HS.draw(r, cv[i]); return poseOf(r); } } });
   function place() {
     cv.forEach((c, i) => { c.style.left = (at.x(i) - HS.size[0]) + 'px'; c.style.top = (at.feet - HS.foot * 2) + 'px'; });
   }
@@ -158,7 +163,7 @@ export function openSanctuary(root, opts) {
     const key = ch.id + JSON.stringify([ch.appearance, ch.gear, ch.weapon]);
     if (st.rigs[i]?.key === key) return st.rigs[i].r;
     if (st.rigs[i]) dropHero(st.rigs[i].r);
-    const r = heroOf(ch); settle(r, 30);
+    const r = heroOf(ch); initSelectPose(r, { id: ch.id, slot: i, kind: kinds[i] }); selectPose(r, 0, i === st.sel, { still: true }); // (its pose, or the stance if chosen)
     st.rigs[i] = { key, r }; return r;
   }
   function heroClass(i) {
@@ -170,6 +175,7 @@ export function openSanctuary(root, opts) {
     const c = cv[i], r = rigFor(i);
     heroClass(i);
     if (!r) { c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
+    if (still) selectPose(r, 0, i === st.sel, { still: true }); // (no motion: a change of choice at once)
     r.root.rotation.y = FACING; c.dataset.yaw = r.root.rotation.y.toFixed(3); // (the turn it was drawn at, for the tests)
     HS.draw(r, c);
   }
@@ -504,9 +510,12 @@ export function openSanctuary(root, opts) {
       sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
-    if (!still && st.loaded && now - lastHero >= 66) {
-      const r = st.rigs[st.sel]?.r;
-      if (r && st.chars[st.sel]) { settle(r, Math.max(1, Math.round((now - lastHero) / 16.7)), { moving: false, calm: true }); r.root.rotation.y = FACING; HS.draw(r, cv[st.sel]); }
+    if (!still && st.loaded && now - lastHero >= 66) { // every hero lives in its pose; the chosen one goes into its stance (selectposes.js)
+      const d = Math.min(.2, (now - lastHero) / 1000);
+      for (let i = 0; i < SLOTS; i++) {
+        const r = st.rigs[i]?.r; if (!r || !st.chars[i]) continue;
+        selectPose(r, d, i === st.sel); r.root.rotation.y = FACING; HS.draw(r, cv[i]);
+      }
       lastHero = now;
     }
   }
