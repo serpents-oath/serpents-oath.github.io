@@ -683,6 +683,13 @@ const SKIN0 = new THREE.Color('#e8b48c'); // the crowd atlas's own skin tone (a 
 const FOLK_R = .3, LOOK = [1.1, 2.2, 3.4]; // a body's radius; how far ahead a walker looks (m)
 const wrapA = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
 const _pa = { x: 0, z: 0, dx: 0, dz: 1 };
+const WET_STEP = .5, _pw = { x: 0, z: 0, dx: 0, dz: 1 };
+// the dry point of path q nearest s (Crowds.build: nobody starts in the water)
+function drySpot(q, s) {
+  const W = q.wet; if (!W) return s; const i0 = Math.max(0, Math.min(W.length - 1, Math.round(s / WET_STEP))); if (!W[i0]) return s;
+  for (let k = 1; k < W.length; k++) { if (i0 + k < W.length && !W[i0 + k]) return Math.min(q.len, (i0 + k) * WET_STEP); if (i0 - k >= 0 && !W[i0 - k]) return (i0 - k) * WET_STEP; }
+  return s;
+}
 function pathAt(q, s, out = _pa) {
   let k = 1; while (k < q.cum.length - 1 && q.cum[k] < s) k++;
   const a = q.pts[k - 1], b = q.pts[k], L = q.cum[k] - q.cum[k - 1] || 1, u = Math.max(0, Math.min(1, (s - q.cum[k - 1]) / L));
@@ -716,14 +723,16 @@ function steer(C, f, q) {
 // v31: a townsperson's way to a spot round whatever stands between (houses, stalls, fountains): null when the straight line
 // is clear, else the corners of a short way round (A* on a 0.75 m grid near the two ends, pulled taut), or null when there
 // is none within reach (the walk then goes straight as before and gives up if it sticks)
-export function routeAround(C, x0, z0, x1, z1, r = .4) {
-  const free = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / .4)); for (let i = 1; i < n; i++) { const u = i / n; if (C.blocked(ax + (bx - ax) * u, az + (bz - az) * u, r)) return false; } return true; };
+// wet(x, z): optional, true where the way may not go either (Roy 27.10: the townsfolk keep out of the water, poi.js Townsfolk)
+export function routeAround(C, x0, z0, x1, z1, r = .4, wet = null) {
+  const bad = (x, z) => C.blocked(x, z, r) || (wet ? wet(x, z) : false);
+  const free = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / .4)); for (let i = 1; i < n; i++) { const u = i / n; if (bad(ax + (bx - ax) * u, az + (bz - az) * u)) return false; } return true; };
   if (free(x0, z0, x1, z1)) return null;
   const G = .75, pad = 9, ox = Math.min(x0, x1) - pad, oz = Math.min(z0, z1) - pad, W = Math.ceil((Math.abs(x1 - x0) + 2 * pad) / G) + 1, H = Math.ceil((Math.abs(z1 - z0) + 2 * pad) / G) + 1;
   if (W * H > 9000) return null;
   const cell = (x, z) => Math.round((z - oz) / G) * W + Math.round((x - ox) / G), cx = (i) => ox + (i % W) * G, cz = (i) => oz + Math.floor(i / W) * G;
   const s0 = cell(x0, z0), s1 = cell(x1, z1), blk = new Int8Array(W * H).fill(-1), gS = new Float32Array(W * H).fill(Infinity), from = new Int32Array(W * H).fill(-1);
-  const isBlk = (i) => { if (blk[i] < 0) blk[i] = i !== s0 && i !== s1 && C.blocked(cx(i), cz(i), r) ? 1 : 0; return blk[i] === 1; };
+  const isBlk = (i) => { if (blk[i] < 0) blk[i] = i !== s0 && i !== s1 && bad(cx(i), cz(i)) ? 1 : 0; return blk[i] === 1; };
   const h = (i) => Math.hypot(cx(i) - x1, cz(i) - z1), open = [s0]; gS[s0] = 0;
   const fS = new Float32Array(W * H).fill(Infinity); fS[s0] = h(s0);
   let found = false, it = 0;
@@ -755,12 +764,17 @@ export class Crowds {
     const g = this.g, geo = crowdGeo(), R = PR.rng(T.cx * .37 + T.cz * .71), n = T.n + T.idle.length, M = [];
     for (const k of ['cloth', 'skin', 'carry', 'hull']) { const im = new THREE.InstancedMesh(geo[k], k === 'hull' ? hullMat() : crowdMat(k), n); im.castShadow = k === 'cloth'; im.receiveShadow = true; im.boundingSphere = new THREE.Sphere(new THREE.Vector3(T.cx, g.world.ground(T.cx, T.cz), T.cz), T.r + 30); im.name = 'crowd_' + k; g.scene.add(im); M.push(im); }
     const C = new THREE.Color(), lens = T.paths.map((q) => { let L = 0; q.cum = [0]; for (let i = 1; i < q.pts.length; i++) { L += Math.hypot(q.pts[i][0] - q.pts[i - 1][0], q.pts[i][1] - q.pts[i - 1][1]); q.cum.push(L); } q.len = L; return L; });
-    const total = lens.reduce((a, b) => a + b, 0) || 1, folk = [];
+    // Roy 27.10 ("the village NPCs shouldn't walk through water"): each path marked wet or dry every WET_STEP (a street that
+    // runs over a canal with no bridge, a farm track through a stream); nobody starts on a wet stretch or on a path that is
+    // all water, and a walker turns back where the water starts (place)
+    for (const q of T.paths) { const m = Math.ceil(q.len / WET_STEP) + 1; q.wet = new Uint8Array(m); q.dryN = 0; for (let i = 0; i < m; i++) { const P = pathAt(q, i * WET_STEP); if (g.world.depthAt(P.x, P.z) > 0) q.wet[i] = 1; else q.dryN++; } }
+    const total = T.paths.reduce((a, q) => a + (q.dryN ? q.len : 0), 0) || 1, folk = [];
     for (let i = 0; i < n; i++) {
       const idle = i >= T.n ? T.idle[i - T.n] : null;
       let path = null;
-      if (!idle) { let u = R() * total; for (const q of T.paths) { if (u < q.len) { path = q; break; } u -= q.len; } path ||= T.paths[0]; }
-      const f = { path, idle, s: path ? R() * path.len : 0, dir: R() < .5 ? 1 : -1, sp: .9 + R() * .55, off: (R() - .5) * (path ? (path.w || 3) * .7 : 0), ph: R() * TAU, sc: .9 + R() * .14, carry: R() < .22, night: R() < .3, x: 0, z: 0, ry: 0, wait: 0 };
+      if (!idle) { let u = R() * total; for (const q of T.paths) { if (!q.dryN) continue; if (u < q.len) { path = q; break; } u -= q.len; } path ||= T.paths.find((q) => q.dryN) || null; }
+      if (!idle && !path || idle && g.world.depthAt(idle.x, idle.z) > 0) continue; // (every path under water, or a standing spot in it: nobody there)
+      const f = { path, idle, s: path ? drySpot(path, R() * path.len) : 0, dir: R() < .5 ? 1 : -1, sp: .9 + R() * .55, off: (R() - .5) * (path ? (path.w || 3) * .7 : 0), ph: R() * TAU, sc: .9 + R() * .14, carry: R() < .22, night: R() < .3, x: 0, z: 0, ry: 0, wait: 0 };
       f.cc = new THREE.Color(CLOTH[Math.floor(R() * CLOTH.length)]).multiplyScalar((.9 + R() * .15) * (PXART ? CLOTH_NB : 1));
       const sk = SKIN[Math.floor(R() * SKIN.length)]; f.sk = new THREE.Color(sk[0], sk[1], sk[2]);
       M[0].setColorAt(i, f.cc); M[1].setColorAt(i, f.sk); M[2].setColorAt(i, C.setRGB(1, 1, 1));
@@ -800,7 +814,8 @@ export class Crowds {
       }
       else {
         const q = f.path;
-        if (f.wait > 0) f.wait -= dt; else f.s += f.dir * f.sp * dt;
+        if (f.wait > 0) f.wait -= dt;
+        else { const s1 = f.s + f.dir * f.sp * dt, P1 = pathAt(q, q.loop ? (s1 % q.len + q.len) % q.len : Math.max(0, Math.min(q.len, s1)), _pw); if (this.g.world.depthAt(P1.x, P1.z) > 0) { f.dir = -f.dir; f.wait = .8 + Math.random() * 2; f.dodge = null; } else f.s = s1; } // (Roy 27.10: back from the water's edge)
         if (q.loop) f.s = (f.s % q.len + q.len) % q.len;
         else if (f.s > q.len || f.s < 0) { f.dir = -f.dir; f.s = Math.max(0, Math.min(q.len, f.s)); f.wait = 1 + Math.random() * 3; f.dodge = null; }
         const P0 = pathAt(q, f.s);
@@ -813,6 +828,7 @@ export class Crowds {
         let x = P0.x - P0.dz * f.lat, z = P0.z + P0.dx * f.lat;
         const pt = (this._pt ||= { x: 0, z: 0 }); pt.x = x; pt.z = z;
         if (this.g.world.collide.resolve(pt, FOLK_R, false)) { x = pt.x; z = pt.z; if ((f.pushT = (f.pushT || 0) + dt) > 1.2) { f.dir = -f.dir; f.wait = .5 + Math.random(); f.dodge = null; f.pushT = 0; } } else f.pushT = 0;
+        if (this.g.world.depthAt(x, z) > 0) { x = P0.x; z = P0.z; f.lat = 0; f.dodge = null; } // (a step aside never into a canal or the sea: back on the dry middle of the way)
         // facing: where they are actually going (a step aside turns them a little), eased
         const mx = x - f.x, mz = z - f.z, a1 = dt && mx * mx + mz * mz > 1e-6 && f.wait <= 0 ? Math.atan2(mx, mz) : Math.atan2(P0.dx * f.dir, P0.dz * f.dir);
         f.ry = f.ry == null || !dt ? a1 : f.ry + wrapA(a1 - f.ry) * Math.min(1, dt * 8);

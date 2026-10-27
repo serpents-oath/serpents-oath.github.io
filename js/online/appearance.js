@@ -69,7 +69,8 @@ export function step(a, key, d) {
 }
 
 // THE ONLINE SPAWN (Roy 26.10 18:21), the one place to change it: where and with what a new online character starts.
-// near / at: the hamlet (poi.js planHamlets: a few farms, a well, a shrine, nobody to talk to yet) nearest Elaia, if one
+// near / at: the hamlet laid out just outside Elaia's wall for it online (poi.js startHamlet, Roy 27.10: "next to Elaia"),
+// else the hamlet (poi.js planHamlets: a few farms, a well, a shrine) nearest Elaia, if one
 // stands within `within` metres of it; else a clear spot on the road `fallback` metres out of Elaia (play.js onlineSpawn).
 // skills: none: no Dash (the campaign's 'charge'), only the basic attack; the tutorial phase hands them out later.
 // The server keeps the same entry (private.online_config 'start', migrations/*_phase_cd.sql) and gives the same skills.
