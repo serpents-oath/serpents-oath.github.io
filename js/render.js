@@ -41,7 +41,9 @@ const v3 = (a) => `vec3( ${a.map((x) => x.toFixed(3)).join(', ')} )`;
 const TIERS = {
   high: { cap: 2.4e6, shadow: 2048, grassR: 30, grassD: 1, drawR: 1, castSmall: true },
   medium: { cap: .7e6, shadow: 2048, grassR: 22, grassD: .72, drawR: .9, castSmall: true },
-  low: { cap: .26e6, shadow: 1024, grassR: 15, grassD: .45, drawR: .76, castSmall: false },
+  // (Roy 27.10, a friend's game looked blurrier: low's budget was .26e6, which put a 1080p computer on 3 device px per game
+  // px, coarser than everyone else's 2. Now 1080p stays at 2 on every tier; low saves on grass, shadows and distance only)
+  low: { cap: .55e6, shadow: 1024, grassR: 15, grassD: .45, drawR: .76, castSmall: false },
 };
 export const GFX_LEVELS = ['auto', 'high', 'medium', 'low'];
 const GFX_KEY = 'so_gfx';

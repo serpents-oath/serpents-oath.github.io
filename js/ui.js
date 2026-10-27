@@ -1210,6 +1210,7 @@ export function createUI(root) {
   for (const k of ['hp', 'mp', 'sp', 'exp', 'ally']) {
     const b = $('.bar.' + k, hud);
     fills[k] = { bar: b, fill: $('.fill', b), chip: $('.chip', b), num: $('.num', b), v: -1 };
+    if (k === 'exp') b.addEventListener('click', () => b.classList.toggle('shownum')); // (a tap on touch: the numbers stay until tapped again)
   }
   function setFill(k, f) {
     const F = fills[k]; f = clamp(Number.isFinite(f) ? f : 0, 0, 1);
@@ -1236,7 +1237,7 @@ export function createUI(root) {
     if (lastHp != null && st.hp < lastHp - .01) hpHit(); lastHp = st.hp; lastHpF = hpF;
     setFill('hp', hpF); fills.hp.num.textContent = `${Math.max(0, Math.ceil(st.hp))}/${Math.round(st.maxHp)}`;
     setFill('mp', st.mp / (st.maxMp || 1)); fills.mp.num.textContent = st.maxMp ? `${Math.max(0, Math.floor(st.mp))}/${Math.round(st.maxMp)}` : '';
-    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`;
+    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`; fills.exp.bar.setAttribute('title', `EXP ${Math.floor(st.exp).toLocaleString()} / ${Math.round(st.expNext).toLocaleString()} (${Math.floor(100 * st.exp / (st.expNext || 1))}%)`); // Roy 27.10: hover the EXP bar to see how much of how much
     stats.classList.toggle('low', hpF < 0.25 && st.hp > 0);
     stats.classList.toggle('nomp', !st.maxMp);
     const n = $('.lvl .n', stats);
