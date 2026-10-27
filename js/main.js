@@ -643,11 +643,12 @@ function showHowTo() {
   return new Promise((res) => {
     const list = input.touch ? TX.howTouch : TX.howDesk;
     const items = list.map(([k, d]) => `<li><b>${t(typeof k === 'function' ? k() : k)}</b><span>${t(d)}</span></li>`).join(''); // desktop keys are read from the bindings (i18n.js howDesk)
-    const was = g.paused; g.paused = true;
+    // nopause: no pause of its own. It opens from the settings: in the campaign those already hold the game still (g.paused stays
+    // set while it shows), online nothing does
     const o = ui.overlay('howto', `<h2>${t(UI.howTitle)}</h2><ul>${items}</ul><p class="help">${t(TX.howObj)}</p><button class="slab" data-a="go">${t(UI.howGo)}</button>`);
     const go = () => {
       if (!howOpen) return; howOpen = null;
-      audio.sfxPlay('ui'); ui.closeOverlay('howto'); g.paused = was; clock.getDelta(); clearEdges(); save({ howSeen: true }); res();
+      audio.sfxPlay('ui'); ui.closeOverlay('howto'); clock.getDelta(); clearEdges(); save({ howSeen: true }); res();
     };
     howOpen = go;
     o.querySelector('[data-a=go]').onclick = go;
@@ -678,11 +679,11 @@ const SKILL_HOW = {
 function showSkillHow() {
   return new Promise((res) => {
     const items = SKILL_HOW.rows().map(([k, d]) => `<li><b>${t(k)}</b><span>${t(d)}</span></li>`).join('');
-    const was = g.paused; g.paused = true;
+    // (nopause: a window like the others now, the game runs on under it)
     const o = ui.overlay('skillhow', `<h2>${t(SKILL_HOW.title)}</h2><p class="lead">${t(SKILL_HOW.intro)}</p><ul>${items}</ul><p class="help">${t(SKILL_HOW.help)}</p><button class="slab" data-a="go">${t(UI.tipGot)}</button>`);
     o.querySelector('.frame').setAttribute('aria-labelledby', 'skillhowttl'); o.querySelector('h2').id = 'skillhowttl';
     let done = false;
-    const go = () => { if (done) return; done = true; howOpen = null; audio.sfxPlay('ui'); ui.closeOverlay('skillhow'); g.paused = was; clock.getDelta(); clearEdges(); res(); };
+    const go = () => { if (done) return; done = true; howOpen = null; audio.sfxPlay('ui'); ui.closeOverlay('skillhow'); clock.getDelta(); clearEdges(); res(); };
     howOpen = go; // (Enter closes it too, as the how-to card)
     o.querySelector('[data-a=go]').onclick = go;
     setTimeout(() => o.querySelector('button').focus(), 30);
@@ -696,8 +697,9 @@ function skillHowSoon() {
 }
 
 const HOW_HINT = {
-  desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
-  touch: L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
+  desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return isOnline() ? L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בהגדרות (${k}).`, `<b>How to play</b>: the keys and controls wait in the settings (${k}).`) : L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
+  touch: isOnline() ? L('<b>איך משחקים</b>: כל הכפתורים מוסברים בהגדרות (הכפתור למעלה).', '<b>How to play</b>: every button is explained in the settings (the button at the top).') // nopause: online the settings don't pause
+    : L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
 };
 
 // ---------------- script API (the story and quests use this) ----------------
@@ -1025,6 +1027,7 @@ function usePotion(kind) {
   syncHud(true);
 }
 
+let mapT = 0; // nopause: the open map's arrow is moved five times a second
 function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
@@ -1033,16 +1036,21 @@ function loop() {
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
-  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (howOpen) howOpen(); else if (document.getElementById('mounthelp')) document.querySelector('#mounthelp [data-a=go]')?.click(); /* nopause: Esc puts the how-to and mount cards away too (the game runs under them; they only come up with nothing else open, so a map or satchel over them is newer and goes first) */ else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
   if (consume('stats') && g.statsWin) g.statsWin.toggle(); // BETA ONLINE: O, the stats window (js/online/statswin.js; it never pauses)
-  g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
+  g.calm?.tick(); // no fighting while she talks (flow.js): dialogue and scenes only (nopause: a window is not a talk)
   { const menu = g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen(), P = g.player; // v31b: the cursor over a monster or a person (hover.js)
     hover.tick(R.camera, g.state === 'play' && !menu && !g.cutscene && !!P && !P.dead && !document.getElementById('pause'), !!P && !P.rig?.unarmed && !g.townPeace); }
-  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
-  { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused or in a menu)
+  // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
+  // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
+  // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // (the settings drop a wind-up)
+  if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
+  if (ui.mapOpen && g.player && (mapT += dt) > .2) { mapT = 0; const P = g.player; ui.mapPlayer?.({ x: P.pos.x, z: P.pos.z, facing: P.facing, angle: P.facing }); } // her arrow follows her on the open map
+  { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
@@ -1955,8 +1963,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc הפסקה`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc pause`);
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
 }
 
 // ---------------- pause ----------------
@@ -1980,13 +1988,14 @@ function togglePause(tab, mode) {
   if (document.getElementById('pause')) { closePause(); return; }
   const home = mode === 'home' || (mode === undefined && g.state === 'title');
   if (!home) pauseHome = null;
-  g.paused = true;
+  const holds = home || !isOnline(); // nopause (Roy 26.10): the campaign's settings are the one window that pauses; online they don't
+  g.paused = holds;
   const TABS = home ? PAUSE_TABS.filter(([id]) => id !== 'lang') : PAUSE_TABS;
   if (typeof tab === 'string' && TABS.some(([id]) => id === tab)) pauseTab = tab;
   if (!TABS.some(([id]) => id === pauseTab)) pauseTab = 'game';
   const help = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
   const pane = (id, html) => `<div class="ppane" role="tabpanel" id="ppane-${id}" aria-labelledby="ptab-${id}" data-tab="${id}" hidden>${html}</div>`;
-  const o = ui.overlay('pause', `<h2>${t(home ? UI.settings : UI.paused)}</h2>
+  const o = ui.overlay('pause', `<h2>${t(holds && !home ? UI.paused : UI.settings)}</h2>
     <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
     <div class="ppanes">
     ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><button class="slab ghost" data-a="bug">${t(BUGX.button)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
@@ -2116,7 +2125,7 @@ function titleUpdate(dt) {
 function showTitle() {
   g.state = 'title'; buildTitle();
   audio.init(); audio.play('theme', { fade: 2.5 });
-  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
+  ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
   createHome(document.getElementById('ui'), homeOpts());
