@@ -271,8 +271,8 @@ try {
     await ctx.route('**/js/online/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: configJs }));
     if (cl) await ctx.addInitScript((sess) => localStorage.setItem('so-online-session', sess), cl.store.getItem('so-online-session'));
     const page = await ctx.newPage(); const errors = [];
-    page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-    await page.goto(`${GAME}?play=1&nohow=1&lang=en&hour=12&place=elaia&dx=8&dz=4&story=ch1&done=p_night,p_shop&${q}`, { waitUntil: 'commit', timeout: 300000 });
+    page.on('crash', () => console.log('PAGECRASH (the renderer died: out of memory on a busy machine?)')); page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
+    await page.goto(`${GAME}?play=1&nohow=1${/lang=/.test(q) ? '' : '&lang=en'}&hour=12&place=elaia&dx=8&dz=4&story=ch1&done=p_night,p_shop&${q}`, { waitUntil: 'commit', timeout: 300000 });
     await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
     // (the campaign's story=ch1 used to place her may open with a line or two: moved on, as tests/r33_ui.mjs does, so
     // the game is free to play; online play proper has no story scene)
@@ -487,18 +487,18 @@ try {
     await poll(async () => sql(`select emblem_v from public.guilds where name = 'Golden Fleece'`) === '2');
     ok('emblem: saved again (version 2)', sql(`select emblem_v from public.guilds where name = 'Golden Fleece'`) === '2' && !(await page.$('#soemblem')));
   }
-  ok('game: no page errors', !errors.length, errors[0]?.slice(0, 200));
-  await ctx.close(); // (one game at a time: two swiftshader games side by side starve each other)
   {
-    // Hebrew: the windows in Hebrew, right to left
-    const he = await play(B, b[2], 'mode=online&lang=he');
-    await he.page.keyboard.press('KeyB'); await winsAre(he.page, 'sofriends'); await he.page.keyboard.press('KeyG'); await winsAre(he.page, 'sofriends,soguild'); await he.page.keyboard.press('KeyP'); await winsAre(he.page, 'sofriends,soguild,soparty');
-    const t = await he.page.evaluate(() => [document.querySelector('#soparty h2')?.textContent, document.querySelector('#soguild h2')?.textContent, document.querySelector('#sofriends h2')?.textContent, document.documentElement.dir]);
-    ok('Hebrew: פארטי, גילד, חברים, right to left', t[0] === 'פארטי' && t[1] === 'גילד' && t[2] === 'חברים' && t[3] === 'rtl', t.join());
-    await shot(he.page, 'windows_hebrew.png');
-    ok('Hebrew: no page errors', !he.errors.length, he.errors[0]?.slice(0, 200));
-    await he.ctx.close();
+    // Hebrew: the windows in Hebrew, right to left (the language switched in this same game: a second swiftshader game
+    // beside it is more than a busy machine gives)
+    await page.evaluate(async () => { (await import('./js/i18n.js')).setLang('he'); __social.wins.closeAll(); });
+    await winsAre(page, '');
+    await page.keyboard.press('KeyB'); await winsAre(page, 'sofriends'); await page.keyboard.press('KeyG'); await winsAre(page, 'sofriends,soguild'); await page.keyboard.press('KeyP'); await winsAre(page, 'sofriends,soguild,soparty');
+    const t = await page.evaluate(() => [document.querySelector('#soparty h2')?.textContent, document.querySelector('#soguild h2')?.textContent, document.querySelector('#sofriends h2')?.textContent, document.documentElement.dir, document.querySelector('#soguild .sorow .rk')?.textContent]);
+    ok('Hebrew: פארטי, גילד, חברים, ranks in Hebrew, right to left', t[0] === 'פארטי' && t[1] === 'גילד' && t[2] === 'חברים' && t[3] === 'rtl' && t[4] === 'מוביל', t.join());
+    await shot(page, 'windows_hebrew.png');
   }
+  ok('game: no page errors', !errors.length, errors[0]?.slice(0, 200));
+  await ctx.close();
 } catch (e) {
   fail++; console.log('FAIL  (crashed) ' + (e.stack || e));
 } finally {
