@@ -18,7 +18,8 @@
 //      3 star    a soft four-point impact star that pops, and a thin shock ring
 //      4 crescent a crescent flash along the swing and a tiny puff tinted by what the body is made of (hitreact.js's
 //               hurtProfile body: blood-red for flesh, grey dust for stone, blue-white for metal and crystal...)
-//      5 rays    an anime hit spark: three or four tapered rays and a one-frame white flash
+//      5 rays    an anime hit spark: tapered rays and a one-frame white flash (THE DEFAULT, Roy 28.10: red and blue in it,
+//               denser: RAYS5 / rays5)
 //    A big hit (more than hitreact.js BIG_HIT, 10% of its life) or a crit draws a little bigger. The low tier (phones) throws
 //    fewer sparks, rays and puff (pxfx.js fxCount) and skips the second layers.
 // 3. Everything pooled: a fixed set of sprites (one material each), reused; nothing is made or freed per blow.
@@ -28,7 +29,16 @@ import { hurtProfile, BIG_HIT } from './hitreact.js';
 
 // ---------------------------------------------------------------- the switch
 export const HITFX_STYLES = { 1: 'slash', 2: 'sparks', 3: 'star', 4: 'crescent', 5: 'rays' };
-export const HITFX_STYLE = 2; // the default until Roy picks (see the report): sparks
+export const HITFX_STYLE = 5; // Roy (28.10) picked 5, the anime rays, with red and blue in it
+// style 5's colour variants (?hitfx5=a|b|c|classic): main rays (with the dark rim under them), the glints between them, the hot core
+export const RAYS5 = {
+  a: { main: '#ff4a3a', under: '#6a0c18', glint: '#5ab8ff', core: '#ff6a4a' }, // red rays, blue glints
+  b: { main: '#ffcf5a', under: '#a0181e', glint: '#5ab8ff', core: '#ff4030' }, // gold rays on a red rim, a red-hot core, blue glints
+  c: { main: '#5ab8ff', under: '#16306e', glint: '#ff4a3a', core: '#ff5a40' }, // blue rays, red glints, a red-hot core
+  classic: { classic: true }, // the first version (27.10): gold, no red or blue
+};
+export const RAYS5_DEFAULT = 'a'; // (the one where both colours read at a glance)
+export const hitFxRays = () => { try { const v = new URLSearchParams(location.search).get('hitfx5'); if (RAYS5[v]) return v; } catch { /* no location */ } return RAYS5_DEFAULT; };
 export const hitFxStyle = () => { try { const n = +new URLSearchParams(location.search).get('hitfx'); if (HITFX_STYLES[n]) return n; } catch { /* no location */ } return HITFX_STYLE; };
 
 // what a body is made of -> the colour its puff and its spark's tint take (hitreact.js hurtProfile().body)
@@ -120,7 +130,7 @@ const ease = (k) => 1 - (1 - k) * (1 - k);
 
 export class HitFx {
   constructor(g) {
-    this.g = g; this.live = []; this.pool = []; this.style = hitFxStyle(); this.stats = { hits: 0, parts: 0 };
+    this.g = g; this.live = []; this.pool = []; this.style = hitFxStyle(); this.rays = hitFxRays(); this.stats = { hits: 0, parts: 0 };
     this.made = 0;
   }
   sprite() {
@@ -195,7 +205,16 @@ export class HitFx {
         const v = new THREE.Vector3(Math.random() - .5, Math.random() * .7, Math.random() - .5).multiplyScalar(1.1).addScaledVector(D, 1);
         this.part({ ...c, tex: 'glow', color: tint.puff, at: at((Math.random() - .5) * .1, (Math.random() - .5) * .1, (Math.random() - .5) * .1), vel: v, g: -.3, life: .28 + Math.random() * .12, delay: .015, w: [.12 * k, .4 * k], h: [.12 * k, .4 * k], a: .85, fin: .12, pow: 1.2 });
       }
-    } else { // rays: a one-frame white flash, then three or four tapered rays out of the contact point
+    } else this.rays5(c, at, hitAng, k, low, o.rays || this.rays);
+    return C;
+  }
+  // style 5, rays. v31b (Roy 28.10, picked 5: "add a bit of colour, red and blue, so it's more interesting, and a little
+  // denser"): a one-frame white flash round a hot core, five short main rays (her colour: RAYS5[v].main, under a dark rim and
+  // over a white heart) and between them four thinner, shorter glints in the other colour (RAYS5[v].glint). 'classic' is
+  // the first version (gold, 3-4 longer rays), kept for comparison
+  rays5(c, at, hitAng, k, low, v) {
+    const R = RAYS5[v] || RAYS5[RAYS5_DEFAULT];
+    if (R.classic) {
       this.part({ ...c, tex: 'glow', color: '#ffffff', add: true, at: at(), life: .04, w: [.8 * k, .8 * k], h: [.8 * k, .8 * k], a: 1, fin: .03 });
       const n = Math.max(3, fxCount(4)), a0 = hitAng + (Math.random() - .5) * .6;
       for (let i = 0; i < n; i++) {
@@ -204,8 +223,22 @@ export class HitFx {
         this.part({ ...c, tex: 'ray', color: '#ffcf5a', cx: 0, at: at(), life: .14, w: [len * .5, len], h: [.16 * k, .04], a: 1, fin: .03, ang, pow: 1.3, minH: 2 });
         if (!low) this.part({ ...c, tex: 'ray', color: '#ffffff', cx: 0, at: at(), life: .11, w: [len * .4, len * .85], h: [.07 * k, .015], a: 1, fin: .03, ang, pow: 1.3, minH: 1, ro: 13 });
       }
+      return;
     }
-    return C;
+    this.part({ ...c, tex: 'glow', color: '#ffffff', add: true, at: at(), life: .035, w: [.55 * k, .55 * k], h: [.55 * k, .55 * k], a: 1, fin: .03 });
+    this.part({ ...c, tex: 'glow', color: R.core, add: true, at: at(), life: .08, w: [.38 * k, .2 * k], h: [.38 * k, .2 * k], a: .95, fin: .03, ro: 12 });
+    const n = Math.max(3, fxCount(5)), a0 = hitAng + (Math.random() - .5) * .5, step = Math.PI * 2 / n;
+    for (let i = 0; i < n; i++) { // the main rays: short, tight
+      const ang = a0 + i * step + (Math.random() - .5) * .35, len = (.28 + Math.random() * .12) * k;
+      this.part({ ...c, tex: 'ray', color: R.under, cx: 0, at: at(), life: .13, w: [len * .55, len * 1.08], h: [.2 * k, .05], a: .7, fin: .03, ang, pow: 1.3, minH: 3, ro: 11 });
+      this.part({ ...c, tex: 'ray', color: R.main, cx: 0, at: at(), life: .13, w: [len * .5, len], h: [.14 * k, .035], a: 1, fin: .03, ang, pow: 1.3, minH: 2 });
+      if (!low) this.part({ ...c, tex: 'ray', color: '#ffffff', cx: 0, at: at(), life: .1, w: [len * .4, len * .8], h: [.06 * k, .012], a: 1, fin: .03, ang, pow: 1.3, minH: 1, ro: 13 });
+    }
+    const m = low ? 2 : 4;
+    for (let i = 0; i < m; i++) { // the glints between them, in the other colour: thinner, shorter, a breath later
+      const ang = a0 + (i * n / m + .5) * step + (Math.random() - .5) * .3, len = (.2 + Math.random() * .08) * k;
+      this.part({ ...c, tex: 'ray', color: R.glint, cx: 0, at: at(), life: .13, delay: .01, w: [len * .55, len], h: [.12 * k, .03], a: 1, fin: .03, ang, pow: 1.1, minH: 2.5, ro: 12 });
+    }
   }
   // a stone, bronze or crystal body's big hit (hitreact.js jolt): a soft puff of its dust where it was struck (the last
   // contact point on it), a few sparks off bronze. cols: the dust's colours
