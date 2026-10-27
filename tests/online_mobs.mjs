@@ -357,8 +357,9 @@ try {
     const sum = (r, k) => r.route.reduce((a, x) => a + x[k], 0);
     console.log('      packs within 90 m along the route (master | branch):', m.route.map((x, i) => `${x.at} ${x.packs}/${x.monsters} | ${b.route[i].packs}/${b.route[i].monsters}`).join(', '));
     ok('spots: master has no fixed monster spots, the branch has many', m.spots === 0 && b.spots > 800, { master: m.spots, branch: b.spots });
-    ok('spots: more monster packs round her along the route than on master', sum(b, 'packs') > sum(m, 'packs') * 1.15, { master: sum(m, 'packs'), branch: sum(b, 'packs') });
-    ok('spots: more monsters round her along the route than on master', sum(b, 'monsters') > sum(m, 'monsters') * 1.15, { master: sum(m, 'monsters'), branch: sum(b, 'monsters') });
+    // Roy 27.10: online the random ring is off (the same monsters for everyone, online/mobs.js RING_ONLINE): the small spots took
+    // its place, at about the ring's density (master here: the ring AND the big spots)
+    ok('spots: about as many monsters round her along the route as on master (ring off, small spots instead)', sum(b, 'monsters') > sum(m, 'monsters') * .75, { master: sum(m, 'monsters'), branch: sum(b, 'monsters'), packs: [sum(m, 'packs'), sum(b, 'packs')] });
 
     // the rules, and the overview map
     const G = await open('branch', 'online', 'place=korinthos&dx=260&hour=12', { width: 1280, height: 720 });

@@ -35,7 +35,7 @@ export const HAMLET_CLEAR = 60, START_CLEAR = 180; // the hamlets by the roads (
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
 export const GEN = 90; // s of the world clock: a spot's pack is drawn anew each window (and a fought one rests until the next)
 // the small spots: one candidate every `cell` m, `keep` of them; they wake between `near` and `wake` m (the ring's 28-80)
-export const MINOR = { cell: 40, keep: .8, wake: 80, near: 28, road: 12, elite: .04 };
+export const MINOR = { cell: 30, keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
 
 const cache = new Map();
 const key = (i, j) => i * 65536 + j;
@@ -178,7 +178,7 @@ export class MobSpots {
     else {
       for (let k = 0; k < 4 && !pick; k++) { const e = sp.pick(S.biome, night, S.x, S.z, r); if (e && !ETYPES[e[0]]?.aquatic) pick = e; }
       if (!pick) { s.restGen = gen + 1; return 0; }
-      const [, , a, b] = pick, base = S.minor ? a + Math.floor(q() * (b - a + 1)) : Math.max(2, Math.min(b + 1, a + Math.floor(r() * (b - a + 2))));
+      const [, , a, b] = pick, base = S.minor ? (a + Math.floor(q() * (b - a + 2))) * (night ? 1.35 : 1) /* (the ring's own sizes: a..b+1, more at night) */ : Math.max(2, Math.min(b + 1, a + Math.floor(r() * (b - a + 2))));
       const reg = S.minor ? sp.regionAt(S.x, S.z) : null, rd = reg ? 1 + ((reg.R.dens ?? 1) - 1) * reg.k : 1;
       type = pick[0]; count = Math.max(1, Math.min(10, room, Math.round(base * spawnScale() * rd))); // (never past WILD_CAP)
     }
