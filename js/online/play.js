@@ -116,6 +116,8 @@ export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
   return {
     save,
     get stale() { return stale; },
+    // Phase E: rpc/allocate_stats checks the same rev (it does not move it), so stats.js sends the one the saves last got back
+    get rev() { return rev; },
     // Back to title: save now, then paint and store the character's full-body picture with what it wears and holds now
     async leave(rec) {
       if (rec) last = rec;

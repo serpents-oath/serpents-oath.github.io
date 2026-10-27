@@ -105,8 +105,8 @@ html[lang="he"] #statswin .whead .ribbon > span { font-size: 21px; letter-spacin
 #statswin .pts.zero b { color: var(--parch-3); }
 #statswin .pts span { font: 600 15px/1.2 var(--font-body); color: var(--parch-hi); }
 #statswin .pts small { margin-inline-start: auto; font: 500 12px/1.2 var(--font-body); color: var(--parch-3); text-align: end; }
-#statswin .srows { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 6px; padding: 8px 16px 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
-#statswin .srow { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; padding: 6px 10px; border-radius: 10px; background: #2c1d24; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); }
+#statswin .srows { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 5px; padding: 6px 16px 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
+#statswin .srow { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; align-items: center; gap: 1px 10px; padding: 4px 10px; border-radius: 10px; background: #2c1d24; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); }
 #statswin .srow.pend { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .7), 0 0 10px rgba(246, 214, 122, .18); }
 #statswin .ab { grid-row: span 2; display: grid; place-items: center; height: 36px; border-radius: 8px; font: 700 13px/1 var(--font-num); color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; }
 #statswin .nm { min-width: 0; font: 700 15px/1.2 var(--font-body); color: var(--parch-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -118,7 +118,7 @@ html[lang="he"] #statswin .whead .ribbon > span { font-size: 21px; letter-spacin
 #statswin .val { grid-row: span 2; min-width: 4.5ch; text-align: end; font: 700 18px/1 var(--font-num); color: var(--parch-hi); }
 #statswin .val small { display: block; margin-top: 3px; font: 700 12px/1 var(--font-num); color: var(--gold); }
 #statswin .btns { grid-row: span 2; display: flex; gap: 6px; }
-#statswin .pm { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; font: 700 20px/1 var(--font-num); color: #1a0f17; background: linear-gradient(var(--parch-hi), var(--parch-2)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11; cursor: var(--cur-pointer, pointer); }
+#statswin .pm { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; font: 700 20px/1 var(--font-num); color: #1a0f17; background: linear-gradient(var(--parch-hi), var(--parch-2)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11; cursor: var(--cur-pointer, pointer); }
 #statswin .pm.minus { color: var(--parch); background: #3a2830; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35), 0 0 0 2px #150c11; }
 #statswin .pm:hover:not(:disabled) { filter: brightness(1.12); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11, 0 0 12px rgba(246, 214, 122, .45); }
 #statswin .pm:disabled { opacity: .3; cursor: var(--cur-arrow, default); }
@@ -130,7 +130,7 @@ html[lang="he"] #statswin .prev h4 { font-size: 12.5px; letter-spacing: 0; }
 #statswin .pl b { font: 700 13px/1.45 var(--font-num); color: var(--parch-2); }
 #statswin .pl b.to { color: var(--ally-hi); }
 #statswin .pl .ar { color: var(--gold); }
-#statswin .pl.note { grid-column: 1 / -1; color: var(--teal); font-weight: 500; }
+#statswin .pl.fastnote { grid-column: 1 / -1; color: var(--teal); font-weight: 500; }
 #statswin .prev .hint { grid-column: 1 / -1; }
 #statswin .sfoot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px 16px; }
 #statswin .msg { flex: 1; min-width: 0; font: 500 12.5px/1.3 var(--font-body); color: var(--parch-3); }
@@ -217,7 +217,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
     if (!now || !next) return '';
     const lines = LINES.filter(([k, , f]) => f(now[k]) !== f(next[k])).map(([k, name, f]) =>
       `<div class="pl" data-l="${k}"><span>${esc(t(name))}</span><b>${esc(f(now[k]))}</b><span class="ar">${LANG === 'he' ? '←' : '→'}</span><b class="to">${esc(f(next[k]))}</b></div>`);
-    if (next.speedRatio > FAST_RUN && now.speedRatio <= FAST_RUN) lines.push(`<div class="pl note">${esc(t(SX.fast))}</div>`);
+    if (next.speedRatio > FAST_RUN && now.speedRatio <= FAST_RUN) lines.push(`<div class="pl fastnote">${esc(t(SX.fast))}</div>`);
     return `<h4>${esc(t(SX.preview))}</h4>${lines.join('')}`;
   }
   function step(k, d) {

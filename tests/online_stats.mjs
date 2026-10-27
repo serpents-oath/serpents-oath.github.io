@@ -29,7 +29,8 @@ const { chromium } = await import(PW);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRATCH = process.env.SCRATCH || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad';
 const SHOTS = path.join(SCRATCH, 'stats-shots');
-const BASE_REV = process.env.BASE_REV || '9eaf9eb'; // the commit this branch starts from: the campaign must match it exactly
+// the master this branch last took in (the merge base): the campaign must match it exactly
+const BASE_REV = process.env.BASE_REV || execSync(`git -C ${JSON.stringify(ROOT)} merge-base HEAD master`, { encoding: 'utf8' }).trim().slice(0, 7);
 const BASE_DIR = path.join(SCRATCH, 'base-' + BASE_REV);
 const PORT = +(process.env.PORT || 54490), BPORT = PORT + 1;
 const GAME = `http://localhost:${PORT}/index.html`, BGAME = `http://localhost:${BPORT}/index.html`;
@@ -94,19 +95,19 @@ try {
     ok('another player\'s character: NOT_FOUND (and it is untouched)', await errCode(alloc(Bc, cA.id, { str: 3 }, rev)) === 'NOT_FOUND' && B.spent((await rowOf(A, cA.id)).alloc) === 0);
     ok('a character that does not exist: NOT_FOUND', await errCode(alloc(A, '00000000-0000-0000-0000-000000000000', { str: 1 }, 0)) === 'NOT_FOUND');
     const r1 = await alloc(A, cA.id, { str: 3, vit: 2, spd: 1 }, rev);
-    ok('a good allocation is saved and the new rev, the points and the full allocation come back',
-      r1.rev === rev + 1 && r1.total === 80 && r1.spent === 6 && r1.unspent === 74 && r1.alloc.str === 3 && r1.alloc.spd === 1 && r1.alloc.dex === 0 && Object.keys(r1.alloc).length === 7, JSON.stringify(r1));
-    ok('a stale rev is refused (the rev before that allocation)', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev)) === 'STALE_REV');
-    rev = r1.rev;
+    ok('a good allocation is saved; the rev (unchanged: the world saves own it), the points and the full allocation come back',
+      r1.rev === rev && r1.total === 80 && r1.spent === 6 && r1.unspent === 74 && r1.alloc.str === 3 && r1.alloc.spd === 1 && r1.alloc.dex === 0 && Object.keys(r1.alloc).length === 7, JSON.stringify(r1));
+    ok('a rev that is not the current one is refused (older)', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev - 1)) === 'STALE_REV');
+    ok('a rev from the future is refused too', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev + 5)) === 'STALE_REV');
     const w = await A.rpc('save_character_world', { p_id: cA.id, p_world: { pos: [1, 2], alloc: { str: 80 }, hero: { alloc: { hp: 80 }, level: 300 } }, p_rev: rev });
     const r2 = await rowOf(A, cA.id);
-    ok('a world save cannot carry an allocation or a level (stripped), and it moves the rev', w === rev + 1 && r2.alloc.str === 3 && r2.alloc.hp === 0 && r2.level === 11);
+    ok('a world save sent with the rev from before the allocation still lands (spending never makes a save stale); it cannot carry an allocation or a level', w === rev + 1 && r2.alloc.str === 3 && r2.alloc.hp === 0 && r2.level === 11);
     ok('after a world save the old rev is stale for the stats too', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev)) === 'STALE_REV');
     rev = r2.rev;
     ok('lowering a stat is refused (no reset in the beta)', await errCode(alloc(A, cA.id, { str: 2, vit: 2, spd: 1, hp: 1 }, rev)) === 'ALLOC_DECREASE');
     ok('a stat left out counts as 0, so leaving out a spent stat lowers it: refused', await errCode(alloc(A, cA.id, { vit: 2, spd: 1 }, rev)) === 'ALLOC_DECREASE');
     const r3 = await alloc(A, cA.id, { str: 3, vit: 2, spd: 1 }, rev);
-    ok('a replay of the same allocation changes nothing (it is the whole allocation, not points to add)', r3.spent === 6 && r3.rev === rev + 1);
+    ok('a replay of the same allocation changes nothing (it is the whole allocation, not points to add)', r3.spent === 6 && r3.rev === rev && B.spent((await rowOf(A, cA.id)).alloc) === 6);
     const r4 = await alloc(A, cA.id, { str: 3, vit: 2, spd: 1, hp: 74 }, r3.rev);
     ok('exactly every point (80) is allowed', r4.spent === 80 && r4.unspent === 0);
     ok('one more is not', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1, hp: 74 }, r4.rev)) === 'ALLOC_OVER');
@@ -268,6 +269,43 @@ try {
     ok('online: no page errors', !errors.length, errors[0]?.slice(0, 200));
   }
   await ctx.close();
+
+  // ============================================================== 2b. the real way in: the sanctuary's Enter world (js/online/play.js)
+  {
+    const D = client(); await D.register('stat_dora', 'dorad-pass-1');
+    const cD = await D.rpc('create_character', { p_name: 'Danae', p_appearance: VAL });
+    setLevel(cD.id, 21); // 160 points
+    await alloc(D, cD.id, { hp: 100, vit: 50 }, 0); // +13% max HP
+    s.psql(`update public.characters set hp = 500 where id = '${cD.id}'`); // over the level's own 460, under the stats' 519.8
+    const dctx = await newContext(D.store.getItem('so-online-session'));
+    const page = await dctx.newPage(); const errors = [];
+    page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
+    await page.goto(`${GAME}?mode=online&lang=en&still=1&nohow=1`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.waitForSelector('#title.sanct .splace[data-slot="0"]', { timeout: 240000 });
+    await page.click('#title .splace[data-slot="0"]'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && __g.online, null, { timeout: 300000 });
+    for (let i = 0; i < 300 && await page.evaluate(() => { const g = __g; if (g.cutscene || g.ui?._adv) { g.ui?._adv?.(); return true; } return false; }); i++) await sleep(100);
+    const e = await page.evaluate(async () => {
+      const H = __g.hero, { statsFor } = await import('/js/rpg.js'), S = __g.onlineStats;
+      return { id: S.id, view: S.view(), maxHp: H.maxHp, want: (statsFor(H.level).maxHp + H.bonus.hp) * (1 + S.bonus().hp), hp: H.hp, level: H.level };
+    });
+    ok('entering the world: the character\'s points are read before the hero is made (level 21, 150 spent, 10 left)', e.id === cD.id && e.view.level === 21 && e.view.unspent === 10 && e.level === 21, JSON.stringify(e.view));
+    ok('entering the world: max HP carries HP and VIT, and the saved HP (500, over the level\'s own 460) is kept', near(e.maxHp, e.want) && e.maxHp > 500 && e.hp >= 500 && e.hp < 510, `max ${e.maxHp} hp ${e.hp}`); // (a moment's regeneration on top)
+    // a world save moves the rev; spending after it still goes through (the save session's rev), and saves go on after it
+    const rev0 = (await rowOf(D, cD.id)).rev;
+    await page.evaluate(() => __g.online.save(__g.onlineRecord(), { now: true }));
+    const rev1 = (await rowOf(D, cD.id)).rev;
+    await press(page, 'KeyO'); await tap(page, '#statswin .srow[data-k=str] .plus'); await tap(page, '#statswin [data-a=confirm]');
+    await page.waitForFunction(() => /saved|went wrong|changed/i.test(document.querySelector('#statswin .msg')?.textContent || ''), null, { timeout: 60000 });
+    const msg = await page.evaluate(() => document.querySelector('#statswin .msg').textContent);
+    await page.evaluate(() => __g.online.save(__g.onlineRecord(), { now: true }));
+    const r = await rowOf(D, cD.id), stale = await page.evaluate(() => __g.online.stale);
+    ok('after a world save, spending a point goes through (the save session\'s rev is the one sent)', rev1 === rev0 + 1 && /saved/i.test(msg) && r.alloc.str === 1, `${rev0} -> ${rev1}; ${msg}`);
+    ok('and the world saves go on after it (spending never makes them stale)', !stale && r.rev === rev1 + 1, `rev ${r.rev} stale ${stale}`);
+    ok('the real way in: no page errors', !errors.length, errors[0]?.slice(0, 200));
+    await shot(page, 'stats-window-ingame.png');
+    await dctx.close();
+  }
 
   // ============================================================== 4. the campaign is unchanged
   {

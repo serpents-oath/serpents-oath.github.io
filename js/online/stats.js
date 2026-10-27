@@ -8,8 +8,8 @@
 //     every rule again. What is shown before the server says yes is only a preview; nothing is applied until it answers.
 //   * the window: statswin.js (O, the 'stats' action in keys.js)
 // The character: g.onlineChar.id (set when an online character enters the world, js/online/play.js on the online-cd branch),
-// or bind(id) (tests). Its rev is the one the world saves use too: after an allocation the new rev is handed to the world
-// save session (g.online.setRev, when it has one), and a STALE_REV here re-reads the row and tries once more.
+// or bind(id) (tests). Its rev is the one the world saves use: allocate_stats checks it (and leaves it as it is), so the rev
+// sent is the world-save session's latest (play.js g.online.rev); a STALE_REV re-reads the row and tries once more.
 import { setStatLayer } from '../rpg.js';
 import { STAT_KEYS, NO_BONUS, cleanAlloc, statBonus, pointsTotal, spent, allocProblem } from './balance.js';
 import { openStatsWindow } from './statswin.js';
@@ -82,7 +82,6 @@ export function installOnlineStats(g, { client, ui } = {}) {
         } catch (e2) { return { ok: false, code: e2?.code || 'UNEXPECTED' }; }
       }
       st.alloc = cleanAlloc(r.alloc); st.rev = r.rev | 0; st.level = r.level | 0 || st.level; st.bonus = statBonus(st.alloc);
-      g.online?.setRev?.(st.rev); // (the world saves send this rev from now on)
       g.hero?.clamp?.(); g.syncHud?.(true); // spending never heals: the current HP and Mana stay (clamped to the new maximum)
       return { ok: true, view: S.view() };
     },

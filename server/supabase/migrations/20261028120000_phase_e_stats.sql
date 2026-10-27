@@ -23,12 +23,14 @@ revoke all on function private.stat_keys(), private.stat_points_total(int) from 
 alter table public.characters alter column alloc set default '{"str":0,"dex":0,"int":0,"vit":0,"hp":0,"mp":0,"spd":0}'::jsonb;
 
 -- Spend stat points. p_alloc is the WHOLE new allocation ({"str": 10, "vit": 4, ...}; a stat left out counts as 0), so
--- sending the same request twice changes nothing. p_rev must be the character's rev the client last read (the same rev the
--- world saves use); the new rev is returned with the result, and the client hands it on to its world saves.
+-- sending the same request twice changes nothing. p_rev must be the character's current rev (the one the world saves use):
+-- a client that has not seen the latest save is refused (STALE_REV) and reads the row again. Spending does NOT move the rev,
+-- so a world save on its way at the same moment is never made stale by it (the allocation is not part of the world blob,
+-- and two windows cannot undo each other's points: a lower value is refused).
 -- The rules (the server's, whatever the browser says):
 --   only known stats; whole numbers; none below 0; none lower than it is now (no reset in BETA);
 --   the total no more than 8 x (level - 1), the level being the server's own.
--- Returns {alloc, rev, level, total, spent, unspent}.
+-- Returns {alloc, rev (unchanged), level, total, spent, unspent}.
 -- Errors: NOT_SIGNED_IN, NOT_FOUND (no such character, or another player's), STALE_REV, ALLOC_INVALID, ALLOC_UNKNOWN_KEY,
 --         ALLOC_NEGATIVE, ALLOC_DECREASE, ALLOC_OVER.
 create or replace function public.allocate_stats(p_id uuid, p_alloc jsonb, p_rev int) returns jsonb
@@ -60,8 +62,8 @@ begin
   end loop;
   total := private.stat_points_total(cur.level);
   if sum_new > total then raise exception 'ALLOC_OVER' using errcode = 'P0001'; end if;
-  update public.characters set alloc = out_alloc, rev = cur.rev + 1, updated_at = now() where id = p_id;
-  return jsonb_build_object('alloc', out_alloc, 'rev', cur.rev + 1, 'level', cur.level, 'total', total, 'spent', sum_new, 'unspent', total - sum_new);
+  update public.characters set alloc = out_alloc, updated_at = now() where id = p_id;
+  return jsonb_build_object('alloc', out_alloc, 'rev', cur.rev, 'level', cur.level, 'total', total, 'spent', sum_new, 'unspent', total - sum_new);
 end $$;
 
 revoke all on function public.allocate_stats(uuid, jsonb, int) from public, anon, authenticated;
