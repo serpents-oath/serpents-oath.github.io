@@ -2,13 +2,14 @@
 // Runs the real game in headless Chromium:
 //   sheet   for each of the 5 styles: a sword hit on a boar and on a stone soldier, close side camera, daylight, three frames
 //           (impact, +50 ms, +120 ms); one sheet per style and an overview of all five (/mnt/project-files/serpents-oath/v31b/hitfx/)
+//   colour  Roy picked 5 (28.10): the first version beside its red-and-blue variants (hitfx-5-colour.png)
 //   contact the contact point lies between her and the monster, on its body (its radius +-0.3 m) and at body height, for blows
 //           from every side, a swing, a skill from her, an ally, a shot; on several kinds of monster
 //   cubes   a blow on a monster throws no cube particle (entities.js Particles) in any style; the guard and shield glances neither
 //   leaks   each style: 200 hits, everything cleaned up after (no live part, every sprite back in the pool, the pool bounded)
 //   switch  the default style, ?hitfx=N, the low tier throwing fewer parts
 //   online  the same on the BETA ONLINE page (mode=online; no sign-in: the effect made there against a stand-in monster)
-//   PORT=9471 node tests/hitfx.mjs [sheet|contact|cubes|leaks|switch|online ...]   (a static server serving this folder on PORT)
+//   PORT=9471 node tests/hitfx.mjs [sheet|colour|contact|cubes|leaks|switch|online ...]   (a static server serving this folder on PORT)
 // Prints one line per check and "HITFX: n passed, m failed"; exits 1 on any failure.
 import fs from 'node:fs';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -42,7 +43,11 @@ const raf = (page) => page.evaluate(() => new Promise((r) => requestAnimationFra
 const MONS = [['boar', 'Boar'], ['stoneSoldier', 'Stone soldier']];
 const FRAMES = [[0, 'impact'], [.05, '+50 ms'], [.12, '+120 ms']];
 const NAMES = { 1: 'Slash streak', 2: 'Needle sparks', 3: 'Impact star + ring', 4: 'Crescent + material puff', 5: 'Anime rays' };
-async function sheet(page) {
+// colour: Roy picked 5 (28.10): the first version beside the red-and-blue variants (hitfx.js RAYS5), to hitfx-5-colour.png
+async function sheet(page, colour = false) {
+  const H5 = await page.evaluate(async () => { const HF = await import('./js/hitfx.js'); return { def: HF.RAYS5_DEFAULT, keys: Object.keys(HF.RAYS5) }; });
+  const ROWS = colour ? [{ id: '5before', s: 5, rays: 'classic', name: '5 before (27.10)' }, ...H5.keys.filter((v) => v !== 'classic').map((v) => ({ id: '5' + v, s: 5, rays: v, name: `5${v}${v === H5.def ? ' (default)' : ''}` }))]
+    : [1, 2, 3, 4, 5].map((s) => ({ id: String(s), s, rays: null }));
   // a sword in her hand, the world held still, the UI and the numbers off
   await page.evaluate(async () => {
     const g = __g, H = g.hero, p = g.player, W = await import('./js/weapons.js'), RD = await import('./js/render.js');
@@ -54,11 +59,11 @@ async function sheet(page) {
     window.__wid = id;
   });
   const cells = [];
-  for (const s of [1, 2, 3, 4, 5]) for (const [type] of MONS) {
-    const box = await page.evaluate(async ([s, type]) => {
+  for (const { id, s, rays } of ROWS) for (const [type] of MONS) {
+    const box = await page.evaluate(async ([s, type, rays]) => {
       const g = __g, p = g.player, THREE = await import('./js/three.module.min.js'), M = await import('./js/models.js');
       for (const e of g.enemies) e.dispose(); g.enemies = []; g.hitFx.clear(); g.cfx.clear(); g.fx.clear();
-      g.hitFx.style = s;
+      g.hitFx.style = s; window.__rays0 ??= g.hitFx.rays; g.hitFx.rays = rays || window.__rays0;
       // she faces +x, the monster a pace in front of her, side-on to the camera
       const e = g.spawnEnemy(type, p.pos.x + 1.25 + 0, p.pos.z, { level: g.hero.level, spawnFx: false }); window.__e = e;
       const gap = (e.radius || .5) + 1.05; e.pos.x = p.pos.x + gap; e.pos.z = p.pos.z; e.snapGround(); e.state = 'idle'; e.home?.copy(e.pos);
@@ -79,24 +84,32 @@ async function sheet(page) {
       g.hitFx.update(1 / 120);
       const v = (g.hitFx.last || mid).clone().lerp(mid, .35).project(cam), cx = (v.x + 1) / 2 * innerWidth, cy = (1 - v.y) / 2 * innerHeight, S = 420;
       return { x: Math.round(Math.max(0, Math.min(1280 - S, cx - S / 2))), y: Math.round(Math.max(0, Math.min(720 - S, cy - S / 2))), width: S, height: S };
-    }, [s, type]);
+    }, [s, type, rays]);
     const shots = [];
     let tNow = 1 / 120;
     for (const [tt, label] of FRAMES) {
       if (tt > tNow) { await page.evaluate((dt) => { const g = __g; let left = dt; while (left > 1e-6) { const s = Math.min(1 / 60, left); g.hitFx.update(s); left -= s; } }, tt - tNow); tNow = tt; }
       await raf(page); await raf(page);
-      const f = `${CELLS}/s${s}-${type}-${label.replace(/[^a-z0-9]/gi, '')}.png`;
+      const f = `${CELLS}/s${id}-${type}-${label.replace(/[^a-z0-9]/gi, '')}.png`;
       await page.screenshot({ path: f, clip: { x: box.x, y: box.y, width: box.width, height: box.height }, timeout: 240000 });
       shots.push({ f, label });
     }
     const live = await page.evaluate(() => { const r = __g.hitFx.count(); __e.dispose(); __g.enemies = []; __g.hitFx.clear(); return r; });
-    cells.push({ s, type, shots, live });
+    cells.push({ id, s, type, shots, live });
   }
   await page.evaluate(async () => { const g = __g; g.paused = false; document.querySelector('#ui')?.style.removeProperty('visibility'); (await import('./js/render.js')).GFX.tier = window.__tier0; });
   const img = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
   const sp = await browser.newPage({ viewport: { width: 1400, height: 600 } });
   const shoot = async (html, path) => { await sp.setContent(html); await sleep(300); const h = await sp.evaluate(() => Math.ceil(document.body.getBoundingClientRect().bottom) + 4); const w = await sp.evaluate(() => Math.ceil(document.body.scrollWidth)); await sp.setViewportSize({ width: w, height: h }); await sp.screenshot({ path }); };
   const css = 'margin:0;background:#1a1612;font:14px sans-serif;color:#efe2c4;display:inline-block';
+  if (colour) { // style 5: before, and the colour variants, one row each
+    await page.evaluate(() => { __g.hitFx.rays = window.__rays0; });
+    await shoot(`<html><body style="${css}"><div style="padding:10px 14px;font-size:20px">Hit effect 5 (anime rays): before, and with red and blue, denser (sword cut; impact, +50 ms, +120 ms; boar | stone soldier)</div>
+      ${ROWS.map((r) => `<div style="display:flex;gap:4px;padding:0 10px 8px;align-items:center"><div style="width:150px"><b style="font-size:30px;color:#ffd77a">${r.name.split(' ')[0]}</b><br>${r.name.split(' ').slice(1).join(' ')}<br><span style="color:#b8a888;font-size:12px">?hitfx=5${r.rays === 'classic' ? '&hitfx5=classic' : '&hitfx5=' + r.rays}</span></div>${cells.filter((c) => c.id === r.id).map((c, j) => c.shots.map((x) => `<img src="${img(x.f)}" style="width:220px;height:220px;${j && x === c.shots[0] ? 'margin-left:10px;' : ''}">`).join('')).join('')}</div>`).join('')}</body></html>`, `${OUT}/hitfx-5-colour.png`);
+    await sp.close();
+    ok(`colour sheet: ${ROWS.length} versions of 5 x 2 monsters x 3 frames shot`, cells.length === ROWS.length * 2 && cells.every((c) => c.shots.length === 3));
+    return;
+  }
   // one sheet per style: two rows (boar, stone soldier), three frames each
   for (const s of [1, 2, 3, 4, 5]) {
     const rows = cells.filter((c) => c.s === s);
@@ -225,22 +238,30 @@ async function switches(page, tag) {
     const e = g.spawnEnemy('boar', p.pos.x + 2, p.pos.z, { level: g.hero.level, spawnFx: false }); e.state = 'idle';
     const count = (tier, s) => { const t0 = RD.GFX.tier; RD.GFX.tier = tier; g.hitFx.style = s; g.hitFx.clear(); e.hp = e.maxHp; e.damage(e.maxHp * .04, p.pos, { noLevel: true, style: 'blade' }); const n = g.hitFx.live.length; g.hitFx.clear(); RD.GFX.tier = t0; return n; };
     const parts = {}; for (const s of [1, 2, 3, 4, 5]) parts[s] = { high: count('high', s), low: count('low', s) };
+    // style 5's colours: every variant's hit holds its red and its blue (the parts' material colours)
+    const tier0 = RD.GFX.tier; RD.GFX.tier = 'high'; // (the full effect: a headless browser picks the low tier)
+    const cols = {}; for (const v of Object.keys(HF.RAYS5)) { if (HF.RAYS5[v].classic) continue; g.hitFx.style = 5; g.hitFx.rays = v; g.hitFx.clear(); e.hp = e.maxHp; e.damage(e.maxHp * .04, p.pos, { noLevel: true, style: 'blade' }); cols[v] = { hex: g.hitFx.live.map((P) => '#' + P.s.material.color.getHexString()), n: g.hitFx.live.length, main: HF.RAYS5[v].main, glint: HF.RAYS5[v].glint }; g.hitFx.clear(); }
+    RD.GFX.tier = tier0; g.hitFx.rays = HF.hitFxRays(); const rays = { def: HF.RAYS5_DEFAULT, live: g.hitFx.rays };
     e.dispose(); g.enemies = []; g.paused = false;
-    return { def: HF.HITFX_STYLE, styles: HF.HITFX_STYLES, url: HF.hitFxStyle(), live: g.hitFx.style0 ?? null, parts, q: location.search };
+    return { def: HF.HITFX_STYLE, styles: HF.HITFX_STYLES, url: HF.hitFxStyle(), parts, cols, rays, q: location.search };
   });
   return R;
 }
 
 try {
-  if (want('sheet') || want('contact') || want('cubes') || want('leaks') || want('switch')) {
+  if (want('sheet') || want('colour') || want('contact') || want('cubes') || want('leaks') || want('switch')) {
     const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en');
     if (want('sheet')) await sheet(page);
+    if (want('colour')) await sheet(page, true);
     if (want('contact')) await contact(page);
     if (want('cubes')) await cubes(page);
     if (want('leaks')) await leaks(page);
     if (want('switch')) {
       const R = await switches(page, 'campaign');
       ok(`switch: one table of 5 styles, default ${R.def} (${R.styles[R.def]})`, Object.keys(R.styles).length === 5 && R.styles[R.def] && R.url === R.def, R);
+      ok(`switch: the default is style 5 (rays), variant ${R.rays.def}`, R.def === 5 && R.url === 5 && R.rays.live === R.rays.def, R.rays);
+      const c3 = (h) => new Set(h).size;
+      ok('switch: style 5 holds red and blue in every variant (its main rays and the glints between them), denser than before (over 13 parts on the high tier)', Object.values(R.cols).every((c) => c.hex.includes(c.main.toLowerCase()) && c.hex.includes(c.glint.toLowerCase()) && c.n > 13 && c3(c.hex) >= 4), Object.fromEntries(Object.entries(R.cols).map(([k, c]) => [k, { n: c.n, main: c.main, glint: c.glint }])));
       ok('switch: the low tier throws fewer parts (or as many) in every style, and every style throws some', Object.values(R.parts).every((x) => x.low >= 1 && x.low <= x.high), R.parts);
     }
     ok('campaign: no page errors', !errors.length, errors[0]?.slice(0, 200));
