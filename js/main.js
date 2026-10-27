@@ -5,6 +5,7 @@ import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import { fpsOn, setFps } from './fpsmeter.js';
+import { padOn, setPad, pollPad, PAD_HELP } from './gamepad.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
@@ -1029,6 +1030,11 @@ const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
+  if (input.padUsed && padOn()) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
+    const a = input.padAim; if (!a) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
+    const y = g.cam.yawCur, p = g.player.pos;
+    return aimPt.set(p.x + (Math.cos(y) * a.x + Math.sin(y) * a.y) * 4, p.y, p.z + (-Math.sin(y) * a.x + Math.cos(y) * a.y) * 4);
+  }
   if (!input.mouseMoved) return null;
   ndc.set(input.mx / innerWidth * 2 - 1, -(input.my / innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, R.camera);
@@ -1086,6 +1092,7 @@ let mapT = 0; // nopause: the open map's arrow is moved five times a second
 function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
+  pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
   if (howOpen && consume('advance')) howOpen();
   ui.update();
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
@@ -2065,7 +2072,7 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>`)}
-    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<p class="help keyhelp">${help}</p>`)}
+    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<button class="slab ghost" data-a="pad">${t(padLabel())}</button><p class="help padhelp"${padOn() ? '' : ' hidden'}>${t(PAD_HELP)}</p><p class="help keyhelp">${help}</p>`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -2085,6 +2092,10 @@ function togglePause(tab, mode) {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
+  o.querySelector('[data-a=pad]').onclick = (e) => { // the controller (gamepad.js), Roy 27.10
+    setPad(!padOn()); e.target.textContent = t(padLabel()); o.querySelector('.padhelp').hidden = !padOn();
+    if (padOn() && !navigator.getGamepads?.().some((p) => p?.connected)) ui.toast(t({ he: 'חברו שלט ולחצו על כפתור כלשהו', en: 'Connect a controller and press any button', es: 'Conecta un mando y pulsa cualquier botón' }), 3200);
+  };
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
@@ -2115,6 +2126,9 @@ function togglePause(tab, mode) {
   o.querySelector('[data-a=resume]').focus();
 }
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
+const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: On', es: 'Mando: sí' } : { he: 'שלט: כבוי', en: 'Controller: Off', es: 'Mando: no' });
+// a controller plugged in while the setting is off: say once where to turn it on
+addEventListener('gamepadconnected', () => { if (!padOn() && !g.padHinted) { g.padHinted = true; ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); } });
 const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];

@@ -3468,3 +3468,5 @@ html:not([lang="he"]) #ui .overlay h2, html:not([lang="he"]) #ui .qov h2, html:n
 #fpsmeter[data-lvl="low"] b { color: #ff7a6b; }
 #fpsmeter span { font-size: 10px; opacity: .75; }
 #fpsmeter i { font-style: normal; font-size: 10px; opacity: .6; margin-left: 4px; }
+/* the controller (gamepad.js): a clear ring on the button it has chosen in a window */
+body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px; }

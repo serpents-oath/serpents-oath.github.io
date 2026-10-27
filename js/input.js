@@ -4,7 +4,9 @@ export const input = {
   keys: new Set(), mx: 0, my: 0, mouseMoved: false,
   attackHeld: false, blockHeld: false, sprintHeld: false,
   edges: new Set(), // one-frame presses: attack, dodge, interact, advance, pause
-  touch: false, stick: { x: 0, y: 0 }, wheel: 0, rotL: false, rotR: false, dragX: 0,
+  touch: false, stick: { x: 0, y: 0 }, wheel: 0,
+  padStick: { x: 0, y: 0 }, padAim: null, padUsed: false, // the controller (gamepad.js): its left stick, its right stick's aim, and whether it was the last thing used
+  rotL: false, rotR: false, dragX: 0,
   enabled: true,
 };
 const press = (e) => input.edges.add(e);
@@ -19,7 +21,7 @@ export function moveVector() {
   if (held('down')) y += 1;
   if (held('left')) x -= 1;
   if (held('right')) x += 1;
-  x += input.stick.x; y += input.stick.y;
+  x += input.stick.x + input.padStick.x; y += input.stick.y + input.padStick.y;
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }
   return { x, y };
@@ -67,7 +69,7 @@ export function initInput(canvas) {
   // (pause, map, satchel, shop, key window, scrolls: the #ui overlays) is open. Over any window, panel, HUD box or tooltip it
   // only scrolls that element (the browser does it), so windows added later are covered too
   window.addEventListener('wheel', (e) => { if (e.target === canvas && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)')) input.wheel += Math.sign(e.deltaY); }, { passive: true });
-  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; });
+  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; input.padUsed = false; });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 0) { press('attack'); press('advance'); input.attackHeld = true; }
     if (e.button === 2) input.blockHeld = true;
