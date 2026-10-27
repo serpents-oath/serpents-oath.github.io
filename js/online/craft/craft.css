@@ -1,0 +1,77 @@
+/* BETA ONLINE: the craft window (js/online/craft/window.js), on the shops' scroll (style.css .shopov / .offer / .fz-*).
+   Online only: window.js loads this sheet the first time crafting is installed. */
+.craftov .sheet { overflow: auto; }
+.craftov .sheet > * { flex-shrink: 0; } /* one scroll for the whole sheet: nothing in it is squeezed */
+.craftov.shopov .sheet > .offers.cr-list { flex: none; max-height: 38vh; padding: 3px; } /* (beats .shopov .sheet > .offers' shrink: up to four rows show) */
+.craftov .cr-sub { margin: 2px 0 0; font: 700 14px/1.2 var(--font-px); letter-spacing: .1em; text-transform: uppercase; color: var(--gw-text-3); align-self: flex-start; }
+.craftov .cr-more { font-size: 15px; color: var(--gw-text-3); margin: 0; }
+.craftov.cr-forge .qscroll .sheet { box-shadow: var(--gw-win), inset 0 90px 90px -70px rgba(255, 110, 40, .35); } /* a hidden forge: the fire's glow at the top */
+
+/* materials: a strip of small tiles, the count large */
+.cr-mats { list-style: none; margin: 0; padding: 0; align-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.cr-mat { display: flex; align-items: center; gap: 8px; padding: 4px 6px; background: var(--gw-box); box-shadow: var(--gw-box-line); border-radius: var(--gw-rad-md); min-width: 0; }
+.cr-mat.none { opacity: .55; }
+.cr-mat > span { display: flex; flex-direction: column; min-width: 0; }
+.cr-mat b { font: 700 18px/1 var(--font-num, inherit); color: var(--gw-text-hi); }
+.cr-mat small { font-size: 13px; line-height: 1.2; color: var(--gw-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigic.cr-mic, .bigic.cr-nic { width: 36px; height: 36px; border-width: 2px; }
+.bigic.cr-mic .tic, .bigic.cr-nic .tic { width: 30px; height: 30px; background-size: 30px 30px; }
+
+/* the recipe list: the alchemist's rows, a status chip on the end */
+.cr-rec { cursor: var(--cur-hand, pointer); }
+.cr-rec.fz-sel { background: rgba(232, 180, 80, .16); box-shadow: inset 0 0 0 2px var(--gold, #d29a3a); }
+.cr-rec:focus-visible { outline: 2px solid var(--gw-focus, var(--gold)); outline-offset: 2px; }
+.cr-rec.cr-lock { opacity: .62; filter: saturate(.5); }
+.cr-chip { display: inline-block; padding: 3px 9px; font: 700 14px/1.2 var(--font-body, inherit); border-radius: var(--rad-chip, 10px); border: 2px solid currentColor; white-space: nowrap; }
+.cr-chip { border-width: 1px; }
+.cr-chip.ok { color: var(--ally-hi); background: rgba(86, 192, 81, .14); }
+.cr-chip.miss { color: #f0b860; background: rgba(240, 160, 60, .12); }
+.cr-chip.lock { color: var(--gw-text-3); background: var(--gw-quiet); }
+
+/* the pieces of the chosen set */
+.cr-pieces { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cr-piece { padding: 0; background: none; border: 0; cursor: var(--cur-hand, pointer); border-radius: var(--rad-panel, 6px); }
+.cr-piece .bigic.cr-pic { width: 52px; height: 52px; }
+.cr-piece .bigic.cr-pic .tic { width: 44px; height: 44px; background-size: 44px 44px; }
+.cr-piece.on { outline: 3px solid var(--gold, #d29a3a); outline-offset: 2px; }
+.cr-piece:focus-visible { outline: 3px solid var(--teal, #2fc0ac); outline-offset: 2px; }
+.cr-detail { display: flex; align-items: center; gap: 14px; justify-content: center; align-self: stretch; }
+.cr-dtx { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; max-width: 420px; }
+.cr-dtx b.nm { font-size: 19px; }
+.bigic.cr-big { width: 84px; height: 84px; } .bigic.cr-big .tic { width: 76px; height: 76px; background-size: 76px 76px; }
+
+/* what it takes, against what she has */
+.cr-needs { list-style: none; margin: 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: 4px; }
+.cr-need { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 2px 6px; border-bottom: 1px solid var(--gw-gold-faint); font: 600 16px/1.3 var(--font-body, inherit); color: var(--gw-text); }
+.cr-need b { font-family: var(--font-num, inherit); }
+.cr-need.ok b { color: var(--ally-hi); }
+.cr-need.miss b { color: var(--gw-red-text, #ff8a7a); }
+.cr-have { color: var(--gw-text-3); }
+.cr-row { display: flex; justify-content: space-between; gap: 12px; font: 600 15px/1.45 var(--font-body); color: var(--gw-text-2); border-bottom: 1px solid var(--gw-gold-faint); }
+.cr-row b { color: var(--gw-text-hi); }
+.cr-stats { margin: 2px 0; }
+
+/* the hidden forges */
+.cr-secrets { align-self: stretch; display: flex; flex-direction: column; gap: 6px; }
+.cr-secrets ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cr-sec { padding: 6px 10px; background: var(--gw-box); box-shadow: var(--gw-box-line); border-radius: var(--gw-rad-md); border-inline-start: 3px solid #d0703a; color: var(--gw-text); }
+.cr-sec p { margin: 2px 0; font-style: italic; color: var(--gw-text-2); }
+.cr-sec small { color: var(--gold); font-weight: 700; }
+.cr-sec.found { border-color: var(--ally-hi); }
+.cr-rumour b { font-style: normal; }
+
+/* the craft moment: the piece rises out of a burst of sparks */
+.cr-done { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 8px; }
+.cr-done .bigic.cr-big { width: 112px; height: 112px; animation: cr-rise .9s cubic-bezier(.2, .9, .3, 1.2) both; z-index: 1; }
+.cr-done .bigic.cr-big .tic { width: 100px; height: 100px; background-size: 100px 100px; }
+.cr-burst { position: absolute; top: 34px; left: 50%; width: 0; height: 0; }
+.cr-burst::before { content: ''; position: absolute; left: -110px; top: -40px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, var(--rc, #ffd27a) 0, rgba(255, 210, 122, .45) 30%, transparent 68%); animation: cr-glow 1.6s ease-out both; }
+.cr-burst i { position: absolute; left: -3px; top: 66px; width: 6px; height: 26px; border-radius: 3px; background: linear-gradient(#fff6d0, #ff8a2a); transform-origin: 3px -10px; opacity: 0; animation: cr-spark .9s ease-out both; }
+.cr-burst i:nth-child(1) { --a: 0deg; } .cr-burst i:nth-child(2) { --a: 45deg; animation-delay: .05s; } .cr-burst i:nth-child(3) { --a: 90deg; animation-delay: .1s; }
+.cr-burst i:nth-child(4) { --a: 135deg; animation-delay: .02s; } .cr-burst i:nth-child(5) { --a: 180deg; animation-delay: .08s; } .cr-burst i:nth-child(6) { --a: 225deg; animation-delay: .04s; }
+.cr-burst i:nth-child(7) { --a: 270deg; animation-delay: .12s; } .cr-burst i:nth-child(8) { --a: 315deg; animation-delay: .06s; }
+@keyframes cr-rise { from { transform: translateY(26px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cr-glow { 0% { transform: scale(.3); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1); opacity: .55; } }
+@keyframes cr-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) scaleY(.4); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-90px) scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .cr-done .bigic.cr-big, .cr-burst::before, .cr-burst i { animation: none; } .cr-burst i { display: none; } }
+@media (max-width: 560px) { .cr-mats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cr-detail { flex-direction: column; } }

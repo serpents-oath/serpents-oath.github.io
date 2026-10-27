@@ -1018,14 +1018,14 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
   quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
-  weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', // the town trades (shops.js)
+  weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', crafter: 'fire', // the town trades (shops.js; crafter: online only, js/online/craft/)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
   tutshop: 'quest', // a tutorial seller V still has to buy from (npc.tutSign, story.js): a story errand, so the gold '!' (round 33)
 };
-const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist'];
+const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
 // the round badge a trade wears over the head (poi.js): its sign's icon on a bronze disc of the trade's colour
-const BADGE_FILL = { weaponsmith: '#5a1e12', armourer: '#24461c', trader: '#3e1a4e', priest: '#1d3a7a', alchemist: '#0e5a4a' };
+const BADGE_FILL = { weaponsmith: '#5a1e12', armourer: '#24461c', trader: '#3e1a4e', priest: '#1d3a7a', alchemist: '#0e5a4a', crafter: '#6a2a0a' };
 const badges = {};
 export function tradeBadge(role) {
   if (!BADGE_FILL[role]) return null;

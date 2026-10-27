@@ -147,7 +147,7 @@ export const UI = {
     story: { he: 'אתר בעלילה', en: 'Story site' }, next: { he: 'היעד הבא', en: 'Next destination' },
     unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet' },
     weaponsmith: { he: 'נשקייה', en: 'Weaponsmith' }, armourer: { he: 'שריונאי', en: 'Armourer' },
-    trader: { he: 'סוחר נודד', en: 'Trader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
+    trader: { he: 'סוחר נודד', en: 'Trader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion' }, crafter: { he: 'אומנית: יצירת ציוד', en: 'Artificer: crafting' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
     // round 33 (Roy): ? = a quest to take, ! = one to hand in (or the followed goal), dim ? = a quest above her level
     qoffer: { he: 'משימה לקחת', en: 'Quest to take' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level' },
     // round 23 (Roy): the wandering trader while he is near, and a tutorial seller V still has to buy from

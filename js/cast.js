@@ -2565,6 +2565,29 @@ export function makeAlchemist(seed = 1, tint = '#3ab89a') {
   r.tick = flamesTick;
   return done(r);
 }
+// BETA ONLINE (Roy 27.10: "an NPC in every city who does the CRAFT"): the artificer, online only (poi.js plans her only online;
+// js/online/craft/). A forge-mistress: a soot-dark ember-red chiton under a heavy leather apron with a hammer at the belt, a
+// copper fillet over braided hair, thick bracers, and an ingot glowing white-hot in the tongs she holds (the glow is her sign).
+export function makeCrafter(seed = 1, tint = '#e86a2a') {
+  const R = rng(seed + 1213), EMBER = '#7a2a1a', LEATHER = '#5a3a22', COPPER = '#d07a3a', IRON = '#4a4c54';
+  const { r, hair } = serviceBody(R, true, { top: EMBER, sleeve: null, kind: 'crafter' });
+  hairCap(r, hair, { locks: 'part' }); ponytail(r, hair, COPPER); fillet(r, COPPER, .31, '#ffb04a');
+  chiton(r, EMBER, { y1: -.6, trim: tint }); bust(r, EMBER);
+  const ap = box(r.torso, .44, .78, .05, LEATHER, 0, .1, .23, kx('apron', LEATHER)); ap.rotation.x = -.05;
+  for (const [x, y] of [[-.15, .44], [.15, .44]]) ball(r.torso, .02, COPPER, x, y, .26, 0, kx('gem', COPPER, { noShadow: true }));
+  for (const sx of [-1, 1]) strap(r.torso, [sx * .15, .48, .22], [sx * .12, .66, -.06], .04, .03, '#3a2416');
+  belt(r, '#3a2416', .1, COPPER, .07); pouch(r, LEATHER, -1);
+  const hm = new THREE.Group(); r.torso.add(hm); hm.position.set(.22, -.02, .1); hm.rotation.z = .25; // a hammer hung at the belt
+  tcyl(hm, .02, .022, .3, '#6a4a2a', 0, -.12, 0, 5, kx('wood', '#6a4a2a')); box(hm, .14, .07, .07, IRON, 0, .03, 0, kx('plate', IRON));
+  bracer(r, LEATHER, 'LR', .17); boots(r, '#3a2a1e');
+  // tongs in the right hand, an ingot glowing at their jaws
+  const tg = new THREE.Group(); r.handR.add(tg); tg.position.set(0, -.04, .05); tg.rotation.x = -.9;
+  for (const sx of [-1, 1]) { const b = box(tg, .018, .46, .018, IRON, sx * .018, .2, 0); b.rotation.z = sx * .04; }
+  const ig = box(tg, .1, .05, .06, '#ffd27a', 0, .45, 0, { basic: true, noShadow: true }); (r.flames ||= []).push(ig);
+  cone(tg, .035, .1, '#ff8a2a', 0, .52, 0, 5, { basic: true, noShadow: true });
+  r.tick = flamesTick;
+  return done(r);
+}
 export function makeTrader(seed = 1, tint = '#e8b040') {
   const R = rng(seed + 603), female = R() < .45, SAFF = '#e0a030', PURP = '#4a1e5a', GOLD = '#e8c050';
   const { r, hair, skin } = serviceBody(R, female, { top: SAFF, sleeve: SAFF, kind: 'trader' });
@@ -3248,7 +3271,7 @@ export const CAST = {
   hesperid2: () => makeHesperid(2), zeus: makeZeus, athena: makeAthena, lostSoul: makeLostSoul, guardStone: () => makeSealGuardian('stone'),
   guardFire: () => makeSealGuardian('fire'), guardWater: () => makeSealGuardian('water'), blacksmith: makeBlacksmith, fisherman: makeFisherman,
   shepherd: makeShepherd, elder: makeElder,
-  priest: () => makeTemplePriest(3), weaponsmith: () => makeWeaponsmith(3), armourer: () => makeArmourer(3), trader: () => makeTrader(3), alchemist: () => makeAlchemist(3),
+  priest: () => makeTemplePriest(3), weaponsmith: () => makeWeaponsmith(3), armourer: () => makeArmourer(3), trader: () => makeTrader(3), alchemist: () => makeAlchemist(3), crafter: () => makeCrafter(3),
   guard: () => makeGuard(3), guardSparta: () => makeGuard(4, '#a8261e', 'sparta'), scholar: () => makeScholar(3), farmer: () => makeFarmer(3), acolyte: () => makeTemplePriest(5, '#d8a838', { broom: true }),
   apollo: makeApollo, ares: makeAres, artemis: makeArtemis, hermes: makeHermes, hephaestus: makeHephaestus, aphrodite: makeAphrodite, hestia: makeHestia,
   demeter: makeDemeter, hera: makeHera, dionysus: makeDionysus, heracles: makeHeracles, achilles: makeAchilles, odysseus: makeOdysseus, perseus: makePerseus,

@@ -1962,6 +1962,7 @@ function invOpts(tab) {
       ui.refreshInventory(invData()); syncHud(true); autosave();
     },
     onUse: (id) => {
+      if (g.onUseItem?.(id)) { ui.closeInventory?.(); return false; } // BETA ONLINE: an online module's own readable item (js/online/craft/: the torn chart)
       if (id === 'treasure_map' || id === 'lore_scroll') { ui.closeInventory?.(); (id === 'treasure_map' ? readTreasureMap : readScroll)(); return false; }
       if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
     },
@@ -2381,6 +2382,7 @@ async function startGame(sv) {
   registerSites(g);
   g.poi = registerPOIs(g);
   if (isOnline()) import('./online/social/index.js').then((m) => m.initSocial(g)).catch((e) => console.warn('social', e)); // BETA ONLINE Phase I: party, guild, friends (the guild master stands in Elaia)
+  if (isOnline()) import('./online/craft/index.js').then((m) => m.installCraft(g)).catch((e) => console.warn('craft', e)); // BETA ONLINE (Roy 27.10): crafting: materials from high-level monsters, the artificer in every town, the hidden forges (never in the campaign)
   if (isOnline()) import('./online/statue.js').then((m) => m.placeStatue(g)).catch((e) => console.warn('statue', e)); // BETA ONLINE (Roy 27.10): the statue in the starting hamlet, a glass of water and question marks (never in the campaign)
   g.vehicles = new Vehicles(g, sv.vehicles);
   g.portals = new Portals(g);
