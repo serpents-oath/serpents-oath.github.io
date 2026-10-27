@@ -1,4 +1,4 @@
-// Phase B server tests: the migration on Supabase's own Postgres, behind Supabase Auth and PostgREST (stack.mjs), driven
+// Phase B, C and D server tests: the migration on Supabase's own Postgres, behind Supabase Auth and PostgREST (stack.mjs), driven
 // through the game's own client (js/online/client.js) and by hand-made requests that a modified client could send.
 //   node server/supabase/test/db.test.mjs            (needs docker and psql; about a minute)
 // Prints one line per check and "DB: n passed, m failed"; exits 1 on any failure.
@@ -10,6 +10,10 @@ import { SETUP, buildSetup } from '../make-setup.mjs';
 import { createClient } from '../../../js/online/client.js';
 import { SERVER_COPY, TARGET_HOURS, BANDS, hoursToReach, SHOP_TIERS, SHOP_MAX_LEVEL } from '../../../js/online/pacing.js';
 import { usernameProblem, characterNameProblem, usernameLocalPart, normName, usernameEmail } from '../../../js/online/names.js';
+import { BODIES, HAIRS, OUTFITS, SKINS, WEAPONS, HAIR_COLORS, START, VAL_LOOK, validAppearance } from '../../../js/online/appearance.js';
+import { createBugReporter, buildReport, QUEUE_KEY } from '../../../js/online/bugreport.js';
+import path from 'node:path';
+import { MIGRATIONS } from './stack.mjs';
 
 const DOMAIN = 'players.serpents-oath.invalid';
 const DUMMY_CODE = 'dummy-test-code-7Q';
@@ -312,7 +316,7 @@ try {
       ok('portrait: a PNG is stored and served to the site as base64', r.body[0].name === c4.name && r.body[0].portrait_png_base64 === pic && Buffer.from(r.body[0].portrait_png_base64, 'base64').subarray(1, 4).toString() === 'PNG');
       ok('portrait: not base64 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: '***not base64***' }))) === 'PORTRAIT_INVALID');
       ok('portrait: not a PNG (a JPEG) -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(60).fill(1)]).toString('base64') }))) === 'PORTRAIT_INVALID');
-      ok('portrait: bigger than 256 x 256 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(300, 40, false) }))) === 'PORTRAIT_INVALID');
+      ok('portrait: wider than 256 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(300, 40, false) }))) === 'PORTRAIT_INVALID');
       ok('portrait: over 30 KB -> PORTRAIT_TOO_LARGE', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(256, 200) }))) === 'PORTRAIT_TOO_LARGE');
       ok('portrait: another player\'s character -> NOT_FOUND', (await errCode(B.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: pic }))) === 'NOT_FOUND');
       r = await raw('PATCH', `/rest/v1/characters?id=eq.${c4.id}`, { token: aTok, body: { portrait_png: 'AAAA' } });
@@ -326,6 +330,56 @@ try {
     ok('account delete (dashboard): profile and characters go too', s.psql(`select count(*) from public.characters where account_id = '${A.user.id}'`, { user: 'supabase_admin' }) === '0' && s.psql(`select count(*) from public.profiles where id = '${A.user.id}'`, { user: 'supabase_admin' }) === '0');
   }
 
+  // ============================================================== Phases C and D: the world clock, the start, skills, appearance, the full-body picture
+  {
+    const sortKeys = (o) => JSON.stringify(Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])));
+    const cStore = memStore(), C = client(cStore), D = client();
+    await C.register('Cleo_cd', 'cleo-pass-123'); await D.register('Dora_cd', 'dora-pass-123');
+    const wc = await C.rpc('world_clock'), anonWc = await raw('POST', '/rest/v1/rpc/world_clock', { body: {} });
+    ok('world clock: the server\'s time in seconds, for players and the site alike', Math.abs(wc - Date.now() / 1000) < 120 && typeof anonWc.body === 'number' && Math.abs(anonWc.body - wc) < 60, `${wc} / ${anonWc.body}`);
+    const start = JSON.parse(s.psql(`select value from private.online_config where key = 'start'`, { user: 'supabase_admin' }));
+    ok('start: the server copy equals js/online/appearance.js START (a hamlet near Elaia, no skills)', sortKeys(start) === sortKeys(START) && start.near === 'elaia' && start.at === 'hamlet' && Array.isArray(start.skills) && start.skills.length === 0, JSON.stringify(start));
+    // every combination of the ids, plus wrong ones, judged alike by the browser and the server
+    const looks = [];
+    for (const body of [...BODIES, 'x']) for (const hair of [...HAIRS.f, ...HAIRS.m, 'bald']) for (const outfit of [...OUTFITS.f, ...OUTFITS.m]) for (const skin of [...SKINS, 'skin_9']) for (const weapon of [...WEAPONS, 'shield']) looks.push({ body, hair, skin, outfit, weapon });
+    for (const hc of [...HAIR_COLORS, 'green', null, 7]) for (const body of BODIES) looks.push({ body, hair: HAIRS[body][1], skin: 'skin_1', outfit: OUTFITS[body][0], weapon: 'spear', hair_color: hc });
+    const verdicts = s.psql(`select string_agg(case when public.valid_appearance(x) then '1' else '0' end, '' order by i) from jsonb_array_elements(${sqlStr(JSON.stringify(looks))}::jsonb) with ordinality t(x, i)`, { user: 'supabase_admin' });
+    const js = looks.map((a) => (validAppearance(a) ? '1' : '0')).join(''), diff = looks.filter((a, i) => js[i] !== verdicts[i]);
+    ok(`appearance: the browser and the server agree on all ${looks.length} looks (${[...js].filter((x) => x === '1').length} valid: 2 bodies x 3 hairs x 3 skins x 2 outfits x 3 weapons, and 6 hair colours)`, !diff.length && [...js].filter((x) => x === '1').length === 108 + 12, JSON.stringify(diff.slice(0, 2)));
+    const kl = await C.rpc('create_character', { p_name: 'Kleio', p_appearance: { body: 'm', hair: 'm_locks', skin: 'skin_1', outfit: 'm_white_chiton', weapon: 'axe' } });
+    const skillsOf = (X) => X.select(`character_skills?select=skill_id,rank,source&character_id=eq.${kl.id}`);
+    ok('create: a man with the starter axe is made; no hair colour sent: the man\'s default (black)', kl.appearance.body === 'm' && kl.appearance.weapon === 'axe' && kl.appearance.hair_color === 'black' && kl.level === 1);
+    const wh = await C.rpc('create_character', { p_name: 'Leuke', p_appearance: { ...VAL_LOOK, hair: 'f_loose', hair_color: 'white' } });
+    ok('create: a white-haired woman: the hair colour is stored', wh.appearance.hair_color === 'white' && wh.appearance.hair === 'f_loose');
+    ok('create: an unknown hair colour is refused', (await errCode(C.rpc('create_character', { p_name: 'Chloris', p_appearance: { ...VAL_LOOK, hair_color: 'green' } }))) === 'APPEARANCE_INVALID');
+    ok('create: a new character starts with no skills (no Dash; only the basic attack)', (await skillsOf(C)).length === 0);
+    s.psql(`insert into public.character_skills (character_id, skill_id, source, source_ref) values ('${kl.id}', 'charge', 'quest', 'tutorial_2')`, { user: 'supabase_admin' });
+    const mine = await skillsOf(C);
+    ok('skills: the owner reads its character\'s skills (rank 1 by default)', mine.length === 1 && mine[0].skill_id === 'charge' && mine[0].rank === 1 && mine[0].source === 'quest');
+    ok('skills (RLS): another player sees none of them', (await skillsOf(D)).length === 0);
+    let r = await raw('POST', '/rest/v1/character_skills', { token: tokenOf(C, cStore), body: { character_id: kl.id, skill_id: 'bound', source: 'shop' } });
+    ok('skills (RLS): a player cannot grant itself a skill', r.status >= 400 && (await skillsOf(C)).length === 1, `${r.status}`);
+    r = await raw('PATCH', `/rest/v1/character_skills?character_id=eq.${kl.id}`, { token: tokenOf(C, cStore), body: { rank: 5 } });
+    ok('skills (RLS): nor raise its rank', (await skillsOf(C))[0].rank === 1, `${r.status}`);
+    r = await raw('GET', '/rest/v1/character_skills?select=skill_id');
+    ok('skills (RLS): the site (anon) reads none', r.status === 401 || (r.status === 200 && r.body.length === 0), `${r.status}`);
+    // the full-body picture (js/online/portrait.js: 160 x 320)
+    const full = png(160, 320, false);
+    ok('portrait: a full-body 160 x 320 picture is taken', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: 'data:image/png;base64,' + full }))) === 'NO_ERROR'
+      && (await C.select(`characters?select=portrait_png&id=eq.${kl.id}`))[0].portrait_png === full);
+    ok('portrait: up to 256 x 512', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(256, 512, false) }))) === 'NO_ERROR');
+    ok('portrait: taller than 512 -> PORTRAIT_INVALID', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(120, 600, false) }))) === 'PORTRAIT_INVALID');
+    ok('portrait: a 160 x 320 picture over 30 KB (noise) -> PORTRAIT_TOO_LARGE', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(160, 320) }))) === 'PORTRAIT_TOO_LARGE');
+    ok('portrait: the stored one is still the last good one', (await C.select(`characters?select=portrait_png&id=eq.${kl.id}`))[0].portrait_png.length < 20000);
+    // the sanctuary's own read: the characters with their gear and weapon out of the last save
+    await C.rpc('save_character_world', { p_id: kl.id, p_world: { hero: { gear: { body: 'battle_dress' }, weapon: 'village_axe' } }, p_rev: kl.rev | 0 });
+    const row = (await C.select('characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc'))[0];
+    ok('sanctuary read: name, level, look, picture and when it was painted, and the gear and weapon of the last save', row.name === 'Kleio' && row.weapon === 'village_axe' && row.gear?.body === 'battle_dress' && !!row.portrait_png && Math.abs(Date.parse(row.portrait_at) - Date.now()) < 120000, JSON.stringify({ ...row, portrait_png: !!row.portrait_png }));
+    await C.rpc('delete_character', { p_id: kl.id, p_confirm_name: 'kleio' });
+    ok('delete: its skills reach no one any more (no character holds them)', (await skillsOf(C)).length === 0 && (await C.select(`characters?select=id&id=eq.${kl.id}`)).length === 0);
+    ok('phase C/D migration: no destructive words (the live project takes it through a connector)', !/drop|delete|truncate/i.test(readFileSync(new URL('../migrations/20261027120000_phase_cd.sql', import.meta.url), 'utf8')));
+  }
+
   // ============================================================== online pacing config: the server's copy agrees
   {
     const srv = JSON.parse(s.psql(`select value from private.online_config where key = 'pacing'`, { user: 'supabase_admin' }));
@@ -333,6 +387,121 @@ try {
     ok('pacing: the bands add up to the target (~3,300 h to level 300) and join up', hoursToReach(300) === TARGET_HOURS && BANDS.every((b, i) => i === 0 || b.from === BANDS[i - 1].to) && BANDS.at(-1).to === 300);
     ok('pacing: shop tiers rise town by town and stop at the shop cap', SHOP_TIERS.every((t, i) => i === 0 || (t.levels[0] > SHOP_TIERS[i - 1].levels[0] && t.price > SHOP_TIERS[i - 1].price)) && SHOP_TIERS.at(-1).levels[1] === SHOP_MAX_LEVEL);
     ok('pacing: players cannot read the config table', /permission denied/.test(await errCode(Promise.resolve().then(() => s.psql(`begin; set local role authenticated; select * from private.online_config; commit;`)))));
+  }
+
+  // ============================================================== bug reports (20261026180000_bug_reports.sql)
+  {
+    const BUG_SQL = path.join(MIGRATIONS, '20261026180000_bug_reports.sql');
+    const bugSrc = readFileSync(BUG_SQL, 'utf8');
+    ok('bug reports: the migration holds no DROP and no DELETE (the live connector refuses them)', !/drop|delete/i.test(bugSrc));
+    const adm = (sql) => s.psql(sql, { user: 'supabase_admin' });
+    const fp = (n) => ('fp_test_' + n).padEnd(24, 'x');
+    const args = (o = {}) => ({ p_text: 'The camera gets stuck in the wall.', p_mode: 'campaign', p_fingerprint: fp('a'), ...o });
+    // anon: the publishable key, no session (the campaign)
+    let r = await raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_category: 'visual', p_build: 'r31', p_launcher: '1.1.0', p_platform: 'Linux; Chrome 130', p_lang: 'he', p_context: { area: 'Corinth', level: 7, pos: [120, -40], fps: 58 } }) });
+    ok('bug reports: anon can submit (publishable key, no session)', r.status === 200 && r.body?.ok === true && Number.isInteger(r.body.id), `${r.status} ${JSON.stringify(r.body)}`);
+    const row = JSON.parse(adm(`select row_to_json(b) from public.bug_reports b where id = ${r.body.id}`));
+    ok('bug reports: every field is stored; status new; no account', row.text === 'The camera gets stuck in the wall.' && row.category === 'visual' && row.mode === 'campaign' && row.build === 'r31' && row.launcher === '1.1.0' && row.lang === 'he' && row.context.area === 'Corinth' && row.context.fps === 58 && row.status === 'new' && row.user_id === null && !!row.created_at, JSON.stringify(row).slice(0, 200));
+    r = await raw('POST', '/rest/v1/rpc/submit_bug_report', { key: s.keys.anon, body: args({ p_fingerprint: fp('legacy') }) });
+    ok('bug reports: the legacy anon JWT may submit too', r.status === 200 && r.body?.ok === true, `${r.status}`);
+    // through the game's own code (js/online/bugreport.js): campaign -> anonymous; online signed in -> the account
+    const bs = memStore(), camp = createBugReporter({ client: client(bs), mode: 'campaign', storage: bs, online: () => true });
+    const sent = await camp.send({ text: 'Fell through the floor of the temple', category: 'gameplay', build: 'r31', lang: 'en', context: { area: 'Delphi', level: 3 } });
+    ok('bug reports: the game\'s reporter (campaign) sends anonymously with its fingerprint', sent.status === 'sent' && adm(`select coalesce(user_id::text, 'null') || '|' || fingerprint || '|' || mode from public.bug_reports where id = ${sent.id}`) === `null|${bs.getItem('so-bug-fp')}|campaign`);
+    const uStore = memStore(), U = client(uStore); await U.register('Bugsy', 'bugsy-pass-12');
+    const onl = createBugReporter({ client: U, mode: 'online', storage: uStore, online: () => true });
+    const s2 = await onl.send({ text: 'The chat box overlaps the map', category: 'visual' });
+    ok('bug reports: online and signed in, the account is recorded', s2.status === 'sent' && adm(`select user_id || '|' || mode from public.bug_reports where id = ${s2.id}`) === `${U.user.id}|online`);
+    // a modified client cannot claim another account: user_id comes from the session, never from the arguments
+    r = await raw('POST', '/rest/v1/rpc/submit_bug_report', { body: { ...args({ p_fingerprint: fp('claim') }), p_user_id: U.user.id } });
+    ok('bug reports: no way to pass a user id (unknown argument refused)', r.status >= 400, `${r.status}`);
+
+    // nobody reads (or changes) the table through the API
+    r = await raw('GET', '/rest/v1/bug_reports?select=*');
+    ok('bug reports RLS: anon cannot read the table', r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0), `${r.status} ${JSON.stringify(r.body).slice(0, 80)}`);
+    r = await raw('GET', '/rest/v1/bug_reports?select=*', { token: tokenOf(U, uStore) });
+    ok('bug reports RLS: a signed-in player cannot read it either, not even their own', r.status >= 400 || (Array.isArray(r.body) && r.body.length === 0), `${r.status}`);
+    r = await raw('POST', '/rest/v1/bug_reports', { body: { text: 'straight into the table', mode: 'campaign', fingerprint: fp('direct') } });
+    ok('bug reports RLS: no insert around the function', r.status >= 400, `${r.status}`);
+    r = await raw('PATCH', `/rest/v1/bug_reports?id=eq.${sent.id}`, { token: tokenOf(U, uStore), body: { status: 'done' } });
+    ok('bug reports RLS: no status change by a player', r.status >= 400 && adm(`select status from public.bug_reports where id = ${sent.id}`) === 'new', `${r.status}`);
+    for (const role of ['anon', 'authenticated']) {
+      ok(`bug reports RLS (SQL): ${role} has no select on the table`, /permission denied/.test(await errCode(Promise.resolve().then(() => s.psql(`begin; set local role ${role}; select text from public.bug_reports; commit;`)))));
+    }
+
+    // the fields, checked on the server
+    const code = async (o) => errCode(Promise.resolve(raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_fingerprint: fp('len'), ...o }) })).then((x) => { if (x.status >= 400) { const e = new Error(x.body?.message); e.code = x.body?.message; throw e; } return x; }));
+    ok('bug reports: 9 characters -> TEXT_LENGTH', (await code({ p_text: '123456789' })) === 'TEXT_LENGTH');
+    ok('bug reports: 9 characters padded with spaces -> TEXT_LENGTH (trimmed first)', (await code({ p_text: '   123456789 \n\n  ' })) === 'TEXT_LENGTH');
+    ok('bug reports: 2001 characters -> TEXT_LENGTH', (await code({ p_text: 'x'.repeat(2001) })) === 'TEXT_LENGTH');
+    ok('bug reports: no text -> TEXT_LENGTH', (await code({ p_text: null })) === 'TEXT_LENGTH');
+    ok('bug reports: exactly 10 and 2000 characters (Hebrew counts as characters) are fine', (await code({ p_text: 'אבגדהוזחטי' })) === 'NO_ERROR' && (await code({ p_text: 'ש'.repeat(2000), p_fingerprint: fp('len2') })) === 'NO_ERROR');
+    ok('bug reports: an unknown category -> CATEGORY_INVALID', (await code({ p_category: 'cheating' })) === 'CATEGORY_INVALID');
+    ok('bug reports: an unknown mode -> MODE_INVALID', (await code({ p_mode: 'arcade' })) === 'MODE_INVALID');
+    ok('bug reports: a missing or odd fingerprint -> FINGERPRINT_INVALID', (await code({ p_fingerprint: 'short' })) === 'FINGERPRINT_INVALID' && (await code({ p_fingerprint: 'has spaces in it, not allowed!' })) === 'FINGERPRINT_INVALID');
+    ok('bug reports: a long platform / build / launcher / language -> FIELD_TOO_LONG', (await code({ p_platform: 'p'.repeat(201) })) === 'FIELD_TOO_LONG' && (await code({ p_build: 'b'.repeat(41) })) === 'FIELD_TOO_LONG' && (await code({ p_launcher: 'l'.repeat(41) })) === 'FIELD_TOO_LONG' && (await code({ p_lang: 'x'.repeat(13) })) === 'FIELD_TOO_LONG');
+    ok('bug reports: a context that is not an object, or over 2 KB -> CONTEXT_INVALID', (await code({ p_context: [1, 2] })) === 'CONTEXT_INVALID' && (await code({ p_context: { junk: 'x'.repeat(2100) } })) === 'CONTEXT_INVALID');
+    ok('bug reports: the game\'s reporter refuses a short text before sending', (await errCode(camp.send({ text: 'too short' }))) === 'TEXT_LENGTH');
+    ok('bug reports: buildReport keeps the context small', JSON.stringify(buildReport({ text: 'abcdefghijkl', mode: 'campaign', context: { big: 'y'.repeat(5000) } }).p_context).length < 200);
+
+    // rate limits: 5 an hour per anonymous fingerprint, 5 per account whatever the fingerprint, and a cap for everyone
+    let codes = [];
+    for (let i = 0; i < 6; i++) codes.push(await code({ p_fingerprint: fp('rl1'), p_text: 'rate limit test ' + i }));
+    ok('bug reports: the 6th report in an hour from one fingerprint -> RATE_LIMITED', codes.slice(0, 5).every((c) => c === 'NO_ERROR') && codes[5] === 'RATE_LIMITED', codes.join());
+    ok('bug reports: ... while another fingerprint still may', (await code({ p_fingerprint: fp('rl2') })) === 'NO_ERROR');
+    codes = [];
+    for (let i = 0; i < 5; i++) codes.push(await errCode(U.rpc('submit_bug_report', args({ p_mode: 'online', p_fingerprint: fp('acct' + i), p_text: 'from the account ' + i }))));
+    ok('bug reports: an account is limited whatever fingerprint it sends (it already sent 1: 4 more, then RATE_LIMITED)', codes.slice(0, 4).every((c) => c === 'NO_ERROR') && codes[4] === 'RATE_LIMITED', codes.join());
+    adm(`update public.bug_reports set created_at = created_at - interval '61 minutes' where fingerprint = '${fp('rl1')}'`);
+    ok('bug reports: an hour later the fingerprint may send again', (await code({ p_fingerprint: fp('rl1') })) === 'NO_ERROR');
+    const inWindow = +adm(`select count(*) from public.bug_reports where created_at > now() - interval '60 minutes'`);
+    adm(`insert into public.bug_reports (text, mode, fingerprint) select 'filler report ' || g, 'campaign', 'filler_' || lpad(g::text, 12, '0') from generate_series(1, ${150 - inWindow}) g`);
+    ok('bug reports: after 150 reports from anyone in an hour, everyone waits (a fresh fingerprint too)', (await code({ p_fingerprint: fp('fresh') })) === 'RATE_LIMITED' && (await errCode(createBugReporter({ client: client(), mode: 'campaign', storage: memStore(), online: () => true }).send({ text: 'a brand new player here' }))) === 'RATE_LIMITED');
+    adm(`update public.bug_reports set created_at = created_at - interval '2 hours'`);
+    ok('bug reports: once the hour has passed, reports go through again', (await code({ p_fingerprint: fp('fresh') })) === 'NO_ERROR');
+    // concurrent submits from one fingerprint never pass the limit
+    const burst = await Promise.allSettled(Array.from({ length: 8 }, (_, i) => raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_fingerprint: fp('burst'), p_text: 'burst report number ' + i }) })));
+    ok('bug reports: 8 at once from one fingerprint: exactly 5 stored', burst.filter((x) => x.value?.status === 200).length === 5 && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('burst')}'`) === '5');
+    // the same report sent again (the queue flushed by two pages, a reload mid-send): stored once, the same id back
+    const T = '2026-10-26T10:00:00.123Z', dupe = (o = {}) => raw('POST', '/rest/v1/rpc/submit_bug_report', { body: args({ p_fingerprint: fp('dup'), p_text: 'the bridge in Delphi has no collision', p_client_at: T, ...o }) });
+    const twice = await Promise.all([dupe(), dupe()]);
+    ok('bug reports: one report sent twice at once (same sender, time written and text): stored once, both get its id', twice.every((x) => x.status === 200 && x.body?.id === twice[0].body.id) && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('dup')}'`) === '1', JSON.stringify(twice.map((x) => x.body)));
+    ok('bug reports: the same text written at another time is another report', (await dupe({ p_client_at: '2026-10-26T10:05:00.000Z' })).body?.id > twice[0].body.id && adm(`select count(*) from public.bug_reports where fingerprint = '${fp('dup')}'`) === '2');
+    for (let i = 0; i < 3; i++) await dupe({ p_client_at: null, p_text: 'filling the hour ' + i });
+    ok('bug reports: a resend is not refused by the limit it reached itself (the 5 stored, then the first again)', (await code({ p_fingerprint: fp('dup'), p_text: 'a sixth one' })) === 'RATE_LIMITED' && (await dupe()).body?.id === twice[0].body.id);
+
+    // the offline queue (the game's code): kept while the server cannot be reached, sent when it can
+    const qs = memStore(); let up = false;
+    const flaky = { signedIn: () => false, publicRpc: (fn, a) => (up ? client(qs).publicRpc(fn, a) : Promise.reject(Object.assign(new Error('NETWORK'), { code: 'NETWORK' }))) };
+    const q = createBugReporter({ client: flaky, mode: 'campaign', storage: qs, online: () => true });
+    ok('bug reports queue: a flush with nothing queued (the game\'s start) sends nothing', (await q.flush()) === 0); // (and must not block the flushes after it)
+    const qr = await q.send({ text: 'written on the ferry with no signal', category: 'other' });
+    ok('bug reports queue: a network failure keeps the report in localStorage', qr.status === 'queued' && q.queued() === 1 && JSON.parse(qs.getItem(QUEUE_KEY))[0].p_text === 'written on the ferry with no signal');
+    up = true; const flushed = await q.flush();
+    ok('bug reports queue: sent once the server answers, and the queue empties', flushed === 1 && q.queued() === 0 && adm(`select count(*) from public.bug_reports where text = 'written on the ferry with no signal' and client_at is not null`) === '1');
+
+    // Roy's side: the daily list and the triage, service only
+    r = await raw('POST', '/rest/v1/rpc/bug_reports_since', { body: { p_since: '2000-01-01T00:00:00Z' } });
+    ok('digest: anon cannot call bug_reports_since', r.status >= 400 && !JSON.stringify(r.body).includes('camera'), `${r.status}`);
+    r = await raw('POST', '/rest/v1/rpc/bug_reports_since', { token: tokenOf(U, uStore), body: { p_since: '2000-01-01T00:00:00Z' } });
+    ok('digest: a signed-in player cannot either', r.status >= 400, `${r.status}`);
+    ok('digest: nor through SQL as authenticated', /permission denied/.test(await errCode(Promise.resolve().then(() => s.psql(`begin; set local role authenticated; select * from public.bug_reports_since(now() - interval '1 day'); commit;`)))));
+    r = await raw('POST', '/rest/v1/rpc/bug_reports_since', { key: s.keys.service, headers: { authorization: 'Bearer ' + s.keys.service }, body: { p_since: new Date(Date.now() - 86400e3 * 2).toISOString() } });
+    ok('digest: the service_role key gets every report since a time, oldest first', r.status === 200 && Array.isArray(r.body) && r.body.length >= 10 && r.body.every((x, i) => i === 0 || x.created_at >= r.body[i - 1].created_at) && r.body.some((x) => x.text === 'The camera gets stuck in the wall.'), `${r.status} ${Array.isArray(r.body) ? r.body.length : JSON.stringify(r.body).slice(0, 80)}`);
+    const since = s.psql(`select count(*) from public.bug_reports_since(now() - interval '1 day')`);
+    ok('digest: the SQL editor (postgres) runs it too', +since >= 1, since);
+    r = await raw('POST', '/rest/v1/rpc/set_bug_status', { body: { p_id: sent.id, p_status: 'done' } });
+    ok('triage: anon cannot set a status', r.status >= 400 && adm(`select status from public.bug_reports where id = ${sent.id}`) === 'new');
+    r = await raw('POST', '/rest/v1/rpc/set_bug_status', { token: tokenOf(U, uStore), body: { p_id: sent.id, p_status: 'done' } });
+    ok('triage: nor a player', r.status >= 400 && adm(`select status from public.bug_reports where id = ${sent.id}`) === 'new');
+    r = await raw('POST', '/rest/v1/rpc/set_bug_status', { key: s.keys.service, headers: { authorization: 'Bearer ' + s.keys.service }, body: { p_id: sent.id, p_status: 'will_fix', p_note: 'temple floor collider' } });
+    ok('triage: the service_role key sets it, with a note', r.status === 200 && r.body?.status === 'will_fix' && r.body?.note === 'temple floor collider' && !!r.body?.triaged_at, `${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+    ok('triage: the SQL editor too; an unknown status or id is refused', /will_fix|wont_fix/.test(s.psql(`select (public.set_bug_status(${sent.id}, 'wont_fix')).status`)) && /STATUS_INVALID/.test(await errCode(Promise.resolve().then(() => s.psql(`select public.set_bug_status(${sent.id}, 'maybe')`)))) && /NOT_FOUND/.test(await errCode(Promise.resolve().then(() => s.psql(`select public.set_bug_status(999999999, 'done')`)))));
+    ok('triage: the note stays when none is given', adm(`select note from public.bug_reports where id = ${sent.id}`) === 'temple floor collider');
+    // the migration on its own, twice more (as the connector would apply it again): harmless, reports kept
+    const before = adm('select count(*) from public.bug_reports');
+    let again = 'ok'; try { s.psql(null, { file: BUG_SQL }); s.psql(null, { file: BUG_SQL }); } catch (e) { again = e.message; }
+    ok('bug reports: the migration runs again, twice, and keeps every report', again === 'ok' && adm('select count(*) from public.bug_reports') === before, again.slice(0, 200));
   }
 
   // ============================================================== the migration can run again

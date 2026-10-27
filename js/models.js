@@ -585,11 +585,13 @@ export function refineRig(r) {
 }
 
 // ---------- characters ----------
-export function makeV() {
-  const SK = '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
+// (o.skin, o.hair [main, dark, light], o.brow: BETA ONLINE's skin tones and hair colours, js/online/heroes.js; without
+// them, exactly Val)
+export function makeV(o = {}) {
+  const SK = o.skin || '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
   // round 33 (Roy): the Blender Val's face on her own head: open eyes with a sea-teal iris and a catchlight, a lash line
   // with a lifted wing (the smoky shadow kept light), slimmer arched brows in a deep teal, rose lips, a defined jaw and chin
-  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
+  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: o.brow || '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
   const { torso, head, handR } = r;
   const war = [], home = [], W = (o) => { war.push(o); return o; }, H = (o) => { home.push(o); o.visible = false; return o; };
   if (PXART) pxWar(r, W); // ?art=px: the same war outfit as hand-placed pixel art
@@ -598,7 +600,7 @@ export function makeV() {
     for (const K of [r.kneeL, r.kneeR]) W(tcyl(K, .1, .085, .2, '#2e2019', 0, .06, 0, 7));
     // teal hair: cap, a side-swept fringe, and two thick woven braids that come from behind the ears,
     // lie over the shoulders and rest on the chest, tied off with gold bands
-    const [hairC, hairD, hairL] = ['#33cbbd', '#1f9a90', '#5ee0d2'];
+    const [hairC, hairD, hairL] = o.hair || ['#33cbbd', '#1f9a90', '#5ee0d2'];
     const cap = ball(head, .215, hairC, 0, .29, -.05, 1); cap.scale.set(1.02, .8, 1.04);
     r.hair = [cap, ball(head, .17, hairC, 0, .2, -.1, 1)]; // hidden while a helmet is worn (the braids stay)
     const braids = r.braids = []; // lifted off the chest while body armour is worn (see equipGear)
@@ -2468,7 +2470,7 @@ function animateRig0(r, dt, st0) {
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
-  if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
+  if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); trailV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
@@ -2487,7 +2489,7 @@ function animateRig0(r, dt, st0) {
 const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
-  const fly = worn && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead;
+  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead; // (capes2: only flight wings lift her)
   r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
@@ -2535,7 +2537,10 @@ function hoverRig(r, dt, st) {
 // sweep back into a glide with short strokes
 function wingBeat(r, v, w, dt) {
   const b = v.beat, sp = v.sp, s = v.str || 0; // a strike: deeper, fuller strokes (round 26)
-  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  let sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  if (r.wingFlight === false && r.backSock?.visible !== false && !r.unarmed) { // capes2: small wings (for show) never lift her: half open on her back, a slow flutter, quicker as she runs or strikes
+    sweep = .78 - sp * .12 - s * .1 + b * (.05 + sp * .05); lift = .02 + b * (.07 + sp * .06 + s * .1);
+  }
   const k = 1 - Math.exp(-dt * 12);
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }
@@ -2761,6 +2766,95 @@ function axeRoll(r, dt, st, bare) {
     H.quaternion.multiply(q); H.position.add(d);
   }
 }
+// ---------- Roy 26.10 (campaign and online): the fast run, weapon swept back ----------
+// Sprinting more than 30% over her base speed (entities.js sets st.trail) she runs
+// as in Roy's references: the weapon arm about 95% straight, straight back from the shoulder at about chest height, the
+// weapon trailing behind her, the chest pitched hard into the run with the head up, a free fist pumping in front of her
+// chest, and a longer stride with the rear foot kicked higher (gaitPhase, gaitLegs). By weapon (TRAIL, her own frame:
+// x out to the weapon side, y up, z ahead):
+//  - a sword or an axe in one hand (and a two-hander held in one by mastery): the blade back and a little down;
+//  - a pair: both arms back, one blade each side, mirrored (Roy: two weapons, both hands back);
+//  - a great weapon held in both hands: let go with the left and dragged back in the right, steeper, its point low over
+//    the ground (never in it: the same 12 cm clearance as the carry);
+//  - a spear or polearm: let go with the left, held about its middle in the right (Roy), the shaft along her side, half
+//    behind her and half ahead, a little down to the back.
+// The other arm: with a shield on it (a sword or a hoplite spear) the shield is held steady a little forward and across
+// her side, it does not pump (Roy: with a shield only the weapon arm goes back); with nothing in it, the fist pumps.
+// Not with wings on (she hovers), nor with empty hands or the weapons slung on her back (in a town), nor while she strikes,
+// blocks, rolls, casts, rides or slips. Eases in over ~0.4 s and out in ~0.25 s (~0.15 s when a blow takes over), the
+// weapon swinging out past her side (swingHand); it lies over the poses like carryV (put back at the start of the next
+// frame), so nothing snaps or builds up.
+const TRAIL = { // a: the weapon arm's line from the shoulder (nearly straight: armReach from the shoulder), d: the weapon's line
+  blade: { a: [.17, -.27, -.95], d: [.13, -.3, -.95] },
+  dual: { a: [.21, -.3, -.93], d: [.2, -.32, -.93] },
+  twohand: { a: [.17, -.36, -.92], d: [.15, -.5, -.85] }, // (steeper: the point skims the ground, never in it)
+  spear: { a: [.17, -.27, -.95], d: [-.02, -.14, -.99], mid: true }, // held about its middle (Roy): half behind her, half ahead along her side at chest height
+};
+TRAIL.polearm = TRAIL.spear;
+const ARM_BEND = .18; // (Roy: the arm about 95% straight: the elbow bent ~10 degrees)
+const armReach = () => Math.sqrt(ARM1 * ARM1 + ARM2 * ARM2 + 2 * ARM1 * ARM2 * Math.cos(ARM_BEND)); // shoulder to hand at that bend
+const _tr = { o: new THREE.Vector3(), p: new THREE.Vector3(), d: new THREE.Vector3(), w: new THREE.Vector3(), a: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), pole: new THREE.Vector3(),
+  c: new THREE.Vector3(), h0: new THREE.Vector3(), s: new THREE.Vector3(), v: new THREE.Vector3(), q1: new THREE.Quaternion(), q2: new THREE.Quaternion(), qa: new THREE.Quaternion() };
+const slerpDir = (a, b, u, out) => { // unit a -> b by the share u of the arc between them
+  const c = clamp(a.dot(b), -1, 1), th = Math.acos(c);
+  if (th < 1e-4) return out.copy(b);
+  const s = Math.sin(th); return out.copy(a).multiplyScalar(Math.sin((1 - u) * th) / s).addScaledVector(b, Math.sin(u * th) / s).normalize();
+};
+// turn a hand so the weapon goes from where the pose holds it (c) to d (torso space) by the share w, swinging out past her
+// side (s) on the way: the shortest turn between a weapon held up in front and one trailed behind is near half a turn, and
+// would flip from one way round to the other from frame to frame; by the side each half is well under that
+function swingHand(r, side, d, s, w) {
+  const L = side === 'L', A = L ? r.armL : r.armR, E = L ? r.elbowL : r.elbowR, H = L ? r.handL : r.handR;
+  const h0 = handToTorso(r, side, _tr.v.set(0, 0, 0), _tr.h0), c = handToTorso(r, side, _tr.v.set(0, 0, 1), _tr.c).sub(h0).normalize();
+  const R = _tr.q1;
+  if (w <= .5) R.setFromUnitVectors(c, slerpDir(c, s, w * 2, _tr.v));
+  else R.setFromUnitVectors(s, slerpDir(s, d, w * 2 - 1, _tr.v)).multiply(_tr.q2.setFromUnitVectors(c, s));
+  _tr.qa.copy(A.quaternion).multiply(E.quaternion); // the hand's parent, in torso space
+  H.quaternion.premultiply(_tr.qa).premultiply(R).premultiply(_tr.qa.invert());
+}
+function trailV(r, dt, st, style, bare) {
+  const W = r.weaponR, armed = !!W && !bare && !r._stowed && W.visible !== false;
+  const want = !!(st.trail && st.moving && st.run && armed && !r.wings?.length && !busyV(r, st) && !(st.slip > .05));
+  const rate = want ? 2.6 : on(st.attackT) || st.skill || st.block || on(st.roll) ? 7 : 4;
+  r._tw = clamp((r._tw || 0) + (want ? dt : -dt) * rate, 0, 1);
+  const w = r._tw * r._tw * (3 - 2 * r._tw) * Math.min(1, (r.runK || 0) * 1.25); if (w < .005) return;
+  const T = TRAIL[style] || TRAIL.blade, dual = style === 'dual' && r.weaponL, sc = r.root.scale.y || 1;
+  keepPose(r);
+  const U = r._undo; for (const o of [r.torso, r.head, W]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+  // leaning hard into the run (with the run's own lean, about 30 degrees), the head up and looking ahead
+  r.torso.rotation.x += .42 * w; if (r.head) r.head.rotation.x -= .35 * w; // (Roy: a touch more, 26.10)
+  if (T.mid && W.userData.butt !== undefined) W.position.z += (-((W.userData.tip || 1) + W.userData.butt) / 2 - W.position.z) * w; // the hand at the shaft's middle
+  r.root.updateMatrixWorld(true); _tr.m.copy(r.torso.matrixWorld).invert();
+  const R = r.root.matrixWorld, ph = r.phase || 0, bob = Math.abs(Math.cos(ph)) * .025, G = st.ground;
+  for (const [side, sx, Wp] of dual ? [['R', 1, W], ['L', -1, r.weaponL]] : [['R', 1, W]]) {
+    const A = side === 'L' ? r.armL : r.armR;
+    // the hand: straight back from the shoulder along a (her own frame), with a slight bob, into torso space
+    A.getWorldPosition(_tr.o);
+    _tr.a.set(sx * T.a[0], T.a[1] + bob, T.a[2]).normalize();
+    _tr.p.copy(_tr.a).transformDirection(R).multiplyScalar(armReach() * sc).add(_tr.o);
+    // the weapon's line, flattened until its point and middle clear the ground by 12 cm
+    const L = Math.max(.3, (Wp.userData.tip || 1) + Wp.position.z) * sc, hz = Math.hypot(T.d[0], T.d[2]);
+    for (let pitch = Math.atan2(-T.d[1], hz); ; pitch -= .04) {
+      _tr.d.set(sx * T.d[0] / hz * Math.cos(pitch), -Math.sin(pitch), T.d[2] / hz * Math.cos(pitch)).transformDirection(R);
+      if (!G || pitch < -.3) break;
+      const ok = (f) => _tr.p.y + _tr.d.y * L * f - G(_tr.p.x + _tr.d.x * L * f, _tr.p.z + _tr.d.z * L * f) >= .12 * sc;
+      if (ok(1) && ok(.6)) break;
+    }
+    _tr.w.copy(_tr.p).applyMatrix4(_tr.m); _tr.d.transformDirection(_tr.m);
+    armIK(r, side, _tr.w, w, _tr.pole.set(sx * .3, .6, -.4));
+    swingHand(r, side, _tr.d, _tr.s.set(sx, -.35, -.15).transformDirection(R).transformDirection(_tr.m), w); // (out past her side, a little down and back)
+  }
+  if (dual) return; // (Roy: two weapons, both arms back)
+  const shield = !!r.shield && r.shield.visible !== false && r.shield !== r.shieldBack, s = Math.sin(ph);
+  if (shield) { // (Roy: with a shield only the weapon arm goes back) the shield held steady on the forearm, a little forward and across her side
+    _tr.q.setFromEuler(_tr.e.set(-.7, 0, .28)); r.armL.quaternion.slerp(_tr.q, w);
+    _tr.q.setFromEuler(_tr.e.set(-1.15, 0, 0)); r.elbowL.quaternion.slerp(_tr.q, w);
+  } else { // the free arm pumps, fist up in front of her chest (a great weapon's or a spear's left hand let go of the haft)
+    _tr.q.setFromEuler(_tr.e.set(-.75 - s * .6, 0, -.1)); r.armL.quaternion.slerp(_tr.q, w);
+    _tr.q.setFromEuler(_tr.e.set(-1.55 - Math.max(0, s) * .35, 0, 0)); r.elbowL.quaternion.slerp(_tr.q, w);
+  }
+  _tr.q.identity(); r.handL.quaternion.slerp(_tr.q, w);
+}
 // sprinting: a real run laid over the walk, not the walk played faster. Long strides with the trailing shin kicked
 // up, the leading knee lifting, elbows bent and pumping against the legs, the chest pitched into the wind.
 function runPose(r, dt, st, style, moving) {
@@ -2820,15 +2914,16 @@ function gaitPhase(r, dt, st, moving, spd) {
   const v = Math.abs(G.v), run = !!st.run;
   G.run += ((run ? 1 : 0) - G.run) * (1 - Math.exp(-dt * 8));
   // the stride for this speed: the share of the cycle a foot is down, how far it reaches ahead (and behind) of the hip
-  G.D = clamp(.55 - .04 * v, .25, .5); G.X = clamp(.2 + .04 * v, .25, .46) / (1 + 1.4 * Math.min(.8, Math.abs(G.sl))); // (shorter, quicker steps up or down a slope) G.H = clamp(.04 + .02 * v + .1 * G.run, .06, .3);
+  G.D = clamp(.55 - .04 * v, .25, .5); G.X = clamp(.2 + .04 * v, .25, .46) / (1 + 1.4 * Math.min(.8, Math.abs(G.sl))) * (1 + .3 * (r._tw || 0)); // (shorter, quicker steps up or down a slope) G.H = clamp(.04 + .02 * v + .1 * G.run, .06, .3);
   if (real) r.phase += dt * Math.sign(G.v) * Math.min(24, v * Math.PI * G.D / G.X); // the foot down moves X/(pi D) per radian: exactly her speed
   else r.phase += dt * (moving ? 10 * spd : 2);
   return G.w;
 }
 const _ga = new THREE.Vector3();
-// the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK
+// the legs at this phase: each foot's target in the hip's frame (ahead +z), down or in its swing, by legIK (the fast run,
+// r._tw from trailV: the rear foot kicked higher; gaitPhase lengthens its stride)
 function gaitLegs(r, w, ds = 1) {
-  const G = r._gait, D = G.D, X = G.X * (ds < 1 ? .8 : 1), H = G.H * (ds < 1 ? .6 : 1), PD = Math.PI * D, E = LEG1 + LEG2 - .006;
+  const G = r._gait, D = G.D, tw = r._tw || 0, X = G.X * (ds < 1 ? .8 : 1), H = G.H * (ds < 1 ? .6 : 1) + .1 * tw, PD = Math.PI * D, E = LEG1 + LEG2 - .006;
   const foot = (u) => { // u: this leg's phase, 0 = under the hip in mid-contact
     u = Math.atan2(Math.sin(u), Math.cos(u));
     if (Math.abs(u) <= PD) return [-X * u / PD, 0, true];
@@ -3923,6 +4018,7 @@ function equipBack(rig, model) {
     s.add(model);
     model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; if (o.userData.cape) rig.cape = o.userData.cape; });
   }
+  rig.wingFlight = !!rig.wings.length && model?.userData.flight !== false; // (capes2: small wings, 30-69, are for show: no hover; any older pair flies as before)
   if (rig.shieldBack) rig.shieldBack.visible = !rig.wings.length && !rig.unarmed; // the slung shield gives her back to the wings
   (rig.gear ||= {}).back = model || null;
   seatBack(rig);
@@ -3946,7 +4042,7 @@ function seatWings(rig) { // the harness just clear of her back (or cuirass) bet
 // C (on the mount's userData.cape): { mount, hinge, cols, mesh, nc, nr, seg, len, w0, w1, th, tilt, wrap, fan }
 const _cm = new THREE.Matrix4(), _cm2 = new THREE.Matrix4(), _cv = new THREE.Vector3(), _cw = new THREE.Vector3();
 export function capeRig(mount, o, mats) {
-  const nc = o.nc || 6, nr = o.nr || 4, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
+  const nc = o.nc || 8, nr = o.nr || 6, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
   const hinge = pivot(mount, 0, 0, 0); hinge.rotation.x = tilt; hinge.userData.capeHinge = true;
   const cols = [], fan = [];
   for (let c = 0; c <= nc; c++) {
@@ -4096,19 +4192,26 @@ function capeAfter(H, dt) {
   C.twv = (C.twv || 0) + (clamp(dtw / Math.max(dt, 1e-3) * .12, -1, 1) - (C.twv || 0)) * Math.min(1, dt * 5); // the torso's own twist in a swing
   C.t += dt;
   const t = C.t, w = 1.4 + mk * 4, fl = mk * .05 + C.atk * .07, n = C.nc;
+  const bl = Math.min(1, mk * .9 + C.atk * .8); // (how full the cloth is of air)
   const top = .22 + C.atk * .3 + mk * .08, held = r.backFlaps?.[0]?.lidDrop || 0; // (strapped under a slung shield or blade down to here: those lengths lie flat)
   for (let i = 0; i <= n; i++) {
     const col = C.cols[i], u = i / n - .5;
     col[0].rotation.x = 0; bendChain(col, H.R, { lo: 0, hi: 1.2, side: .3, first: 'max' });
     for (const p of col) p.rotation.x *= .55; // (wool is heavier than the rope: it lifts about half as far)
     if (col[0].rotation.x > top) { col[1].rotation.x += (col[0].rotation.x - top) * .5; col[0].rotation.x = top; } // (bound at her shoulders, its top lifts only so far: the cloth below curves out instead)
+    // capes2 (Roy: "running, it reads as a board"): in a run or a blow the cloth fills like a sail instead of lifting flat:
+    // the middle lifts further than the edges (a belly that keeps its depth seen from the side), the edges droop and curl
+    // in towards her, the hem fans wider, and the waves along it grow and run across it, so its outline is never straight
+    const e = 4 * u * u;
     for (let j = 0; j < col.length; j++) {
       const p = col[j], d = j / Math.max(1, col.length - 1);
       if (held > j * C.seg + .02) { p.rotation.x = 0; p.rotation.z = j ? 0 : C.fan[i]; continue; }
-      const wav = Math.sin(t * w + i * .85 - j * 1.15) * (.012 + .03 * d) * (1 + mk * 1.2 + C.atk);
-      p.rotation.x += fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d;
-      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35)) - (C.sw + C.twv) * .05 * (j + 1)
-        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * C.atk * .04 * (j + 1);
+      const wav = Math.sin(t * w + i * 1.1 - j * 1.3) * (.014 + .036 * d) * (1 + mk * 2.4 + C.atk * 1.6)
+        + Math.sin(t * w * 1.7 - i * 1.9 + j * .7) * .02 * d * bl; // (a second, crossing wave: the hem ripples, never a straight edge)
+      p.rotation.x = p.rotation.x * (1 + bl * (.3 - .75 * e)) + fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d
+        - (j ? bl * e * .14 * j : 0) + (j === 1 ? bl * (1 - e) * .08 : 0); // (the belly: the middle lifted, the edges drooping)
+      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35 + bl * .3)) - (C.sw + C.twv) * .05 * (j + 1)
+        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * (C.atk * .04 + bl * .05) * (j + 1);
     }
   }
   layCape(C);

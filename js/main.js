@@ -26,7 +26,8 @@ import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
-import { checkForUpdate } from './update.js';
+import { checkForUpdate, BUILD_ROUND } from './update.js';
+import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
@@ -909,10 +910,9 @@ g.teleport = teleport;
 
 // ---------------- saving ----------------
 let saveT = 0;
-function autosave() {
-  if (!g.hero || g.state !== 'play' || g.noSave) return;
+function saveRecord() {
   const p = g.player;
-  save({
+  return {
     v: 2, wh: T.HALF, lang: LANG, pos: g.world.realm ? g.realmReturn : [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
     hour: Math.round(g.world.sky.hour * 100) / 100, hero: g.hero.toJSON(), stage: g.stage, story: g.story?.state(),
     quests: g.quests?.state(), discovered: [...g.discovered], flags: g.flags, vehicles: g.vehicles?.state(),
@@ -920,7 +920,13 @@ function autosave() {
     // v31b: the key bindings, music and sound are the player's, for every slot (save.js PLAYER_FIELDS, saved when they change);
     // the slot keeps its play time and a summary for its card on the home screen (home.js)
     pt: Math.round(g.playTime || 0), sum: slotSummary(),
-  });
+  };
+}
+g.onlineRecord = () => (g.hero && g.player?.pos ? saveRecord() : null);
+function autosave() {
+  if (!g.hero || g.state !== 'play' || g.noSave) return;
+  if (g.online) { g.online.save(saveRecord()); return; } // BETA ONLINE: the character's world goes to the server (js/online/play.js), never to a slot
+  save(saveRecord());
   // and a small picture of the game view for that card (local only), taken after the next frame is drawn
   if (!g.thumbT || performance.now() - g.thumbT > 30000) g.wantThumb = true;
 }
@@ -1024,7 +1030,7 @@ function loop() {
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
-  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
@@ -1979,7 +1985,7 @@ function togglePause(tab, mode) {
   const o = ui.overlay('pause', `<h2>${t(home ? UI.settings : UI.paused)}</h2>
     <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
     <div class="ppanes">
-    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
+    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><button class="slab ghost" data-a="bug">${t(BUGX.button)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
     ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
       <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
@@ -1991,6 +1997,7 @@ function togglePause(tab, mode) {
   if (home) o.classList.add('homeset');
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(undefined, home ? 'home' : null); o2focus('how'); }; // back to the menu it came from
+  o.querySelector('[data-a=bug]').onclick = () => bugReport(); // over the settings window; closing it comes back here
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
@@ -2004,7 +2011,12 @@ function togglePause(tab, mode) {
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
-  if (!home) o.querySelector('[data-a=quit]').onclick = () => { autosave(); ui.closeOverlay('pause'); g.leaving = true; setTimeout(() => location.reload(), 900); };
+  if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
+    ui.closeOverlay('pause'); g.leaving = true;
+    // BETA ONLINE: leaving saves at once and paints the character's picture again with what it wears (js/online/play.js)
+    if (g.online) { ui.toast?.(t({ he: 'שומרים…', en: 'Saving…', es: 'Guardando…' }), 4000); try { await g.online.leave(g.state === 'play' ? saveRecord() : null); } finally { location.reload(); } return; }
+    autosave(); setTimeout(() => location.reload(), 900);
+  };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
   const tabs = [...o.querySelectorAll('.ptab')];
   const show = (id, focus) => {
@@ -2030,6 +2042,23 @@ const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'M
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
+}
+// Report a bug (js/bugreport.js): the window over the settings, with what goes along by itself: the round, the launcher's
+// version, the language, and where she is (the nearest named place, level, rough position) and the frame rate
+function bugReport() {
+  return openBugReport({
+    root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, launcher: window.soShell?.version || null, lang: LANG,
+    signedIn: isOnline() && online.signedIn(), onClose: () => { clock.getDelta(); clearEdges(); },
+    context: () => {
+      const c = { screen: g.state, fps: currentFps(), gfx: GFX.tier, touch: !!input.touch || undefined };
+      if (g.state === 'play' && g.hero && g.player) {
+        const realm = g.world?.realm, p = g.player.pos, at = realm ? g.realmReturn : [p.x, p.z];
+        c.area = areaOf(at, realm?.id)?.en; c.realm = realm?.id; c.level = g.hero.level; c.chapter = g.story?.ch;
+        c.pos = [Math.round(p.x / 10) * 10, Math.round(p.z / 10) * 10];
+      }
+      return c;
+    },
+  });
 }
 const o2focus = (a) => { const b = document.querySelector(`#pause [data-a=${a}]`); const p = b?.closest('.ppane'); if (p?.hidden) document.querySelector(`#pause .ptab[data-tab="${p.dataset.tab}"]`)?.click(); b?.focus(); };
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); const back = pauseHome; if (back && g.state === 'title') back(); }
@@ -2085,12 +2114,26 @@ function showTitle() {
   audio.init(); audio.play('theme', { fade: 2.5 });
   ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
-  const hq = new URLSearchParams(location.search).get('hour'); // ?hour=0..24: the home screen at that hour (tests, screenshots); else the computer's clock
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
-  createHome(document.getElementById('ui'), {
-    hour: hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null, still: !!new URLSearchParams(location.search).get('still'),
+  createHome(document.getElementById('ui'), homeOpts());
+  if (pl.music === false) audio.setMusic(false);
+  if (pl.sfx === false) audio.setSfx(false);
+  // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
+  window.addEventListener('keydown', (e) => {
+    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen || bugReportOpen()) return;
+    if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
+  }, true);
+}
+// ?hour=0..24: the home screen at that hour (tests, screenshots); else the computer's clock (online: the world clock)
+function homeHour() { const hq = new URLSearchParams(location.search).get('hour'); return hq != null && hq !== '' && Number.isFinite(+hq) ? ((+hq % 24) + 24) % 24 : null; }
+const homeStill = () => !!new URLSearchParams(location.search).get('still');
+const homeBusy = () => !!document.querySelector('#ui > .overlay, #ui > .kbov:not(.hidden)') || keyboardOpen();
+function homeOpts(extra = {}) {
+  return {
+    hour: homeHour(), still: homeStill(),
     online: isOnline(), // the launcher's BETA ONLINE: a sign-in in place of the saves
     auth: isOnline() ? online : null, // js/online/client.js: register, sign in, sign out, the stored session
+    onSignedIn: isOnline() ? (n) => showSanctuary(n) : null, // BETA ONLINE Phase C: signed in -> the sanctuary (character select)
     loadSlots: async () => {
       const sl = await loadSlots();
       const p2 = player(); if (p2.music === false) audio.setMusic(false); if (p2.sfx === false) audio.setSfx(false);
@@ -2100,20 +2143,53 @@ function showTitle() {
     thumb: slotThumb,
     deleteSlot,
     sfx: (n, v) => audio.sfxPlay(n, v),
-    busy: () => !!document.querySelector('#ui > .overlay, #ui > .kbov:not(.hidden)') || keyboardOpen(),
+    busy: homeBusy,
     onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
     canQuit: !!window.soShell?.launcher, // the desktop app only (a browser tab cannot close itself)
     onQuit: () => { try { window.close(); } catch { /* */ } },
     onPlay: (n, data) => { setActiveSlot(n); ensureTouch(); startSlot(data); },
     onNew: (n) => { setActiveSlot(n); ensureTouch(); startSlot(null); },
+    ...extra,
+  };
+}
+// ---------------- BETA ONLINE: the sanctuary (choose or create a character), entering the world (js/online/) ----------------
+// (loaded only in online mode)
+let worldClock = null;
+async function onlineMods() {
+  const [S, P, C, M] = await Promise.all([import('./online/sanctuary.js'), import('./online/play.js'), import('./online/worldclock.js'), import('./online/messages.js')]);
+  worldClock ||= C.createWorldClock(online);
+  return { S, P, C, M };
+}
+async function showSanctuary(n = {}) {
+  const { S } = await onlineMods();
+  S.openSanctuary(document.getElementById('ui'), {
+    client: online, clock: worldClock, hour: homeHour(), still: homeStill(), select: n.select || null,
+    notice: n.msg ? { text: n.msg, kind: n.kind || '' } : null,
+    sfx: (nm, v) => audio.sfxPlay(nm, v), music: (nm) => audio.play(nm, { fade: 2.5 }),
+    busy: homeBusy,
+    onSettings: (back) => { audio.sfxPlay('ui'); pauseHome = back; togglePause(undefined, 'home'); },
+    canQuit: !!window.soShell?.launcher, onQuit: () => { try { window.close(); } catch { /* */ } },
+    onSignOut: () => { audio.play('theme', { fade: 2.5 }); createHome(document.getElementById('ui'), homeOpts({ notice: { key: 'onOutDone', kind: 'ok' } })); },
+    onEnter: (row) => startOnline(row.id),
   });
-  if (pl.music === false) audio.setMusic(false);
-  if (pl.sfx === false) audio.setSfx(false);
-  // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
-  window.addEventListener('keydown', (e) => {
-    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
-    if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
-  }, true);
+}
+// the character's row and skills from the server, made into the save the game starts from (js/online/play.js)
+async function startOnline(id) {
+  const { P, M } = await onlineMods();
+  ensureTouch();
+  let data;
+  try { data = await P.fetchCharacter(online, id); if (!worldClock.synced) await worldClock.sync(); }
+  catch (e) { return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
+  const { row, skills } = data, pl = player();
+  const sv = P.onlineSave(row, skills, { hour: homeHour() ?? worldClock.hour(), keys: pl.keys, howSeen: pl.howSeen, wh: T.HALF });
+  // a new character (no place saved yet): the online spawn, a hamlet near Elaia (play.js onlineSpawn); a fall wakes it there
+  if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };
+  g.heroRig = P.heroRigOf(row); // (entities.js Player, deathfx.js: the character's own body)
+  g.online = P.onlineSession(g, online, row, { toast: (x) => ui.toast(x, 7000), lang: () => LANG, clock: worldClock });
+  g.onlineChar = { id: row.id, name: row.name };
+  UI.fell = { he: `${row.name}: נפילה`, en: `${row.name} is down`, es: `${row.name} ha caído` };
+  g.playTime = 0;
+  await startGame(sv);
 }
 // a slot's journey (or a new one), with the player's own keys and the cards already read
 async function startSlot(data) {
@@ -2229,7 +2305,7 @@ async function startGame(sv) {
   g.waypoint = new Waypoint(g); // round 33: right-click on the map plants V's own mark (saved in g.flags.waypoint)
   ld.set(.25, TX.ldWorld); await frame();
   // the heroine
-  const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : g.story.startPos();
+  const start = sv.pos ? { x: sv.pos[0], z: sv.pos[1] } : sv.spawn?.(g) || g.story.startPos(); // (spawn: BETA ONLINE, a new character)
   g.player = { pos: new THREE.Vector3(start.x, 0, start.z) };
   // stream the land around her with a progress bar
   const W = g.world;
@@ -2241,7 +2317,7 @@ async function startGame(sv) {
   }
   W.updateFeatures(start.x, start.z, true);
   g.player = new Player(g, start.x, start.z, g.hero);
-  g.player.facing = Math.PI;
+  g.player.facing = start.facing ?? Math.PI;
   // a save from the bigger world that now lands in water or inside a wall: put her on the nearest road
   if (moved && !g.world.realm && (W.depthAt(start.x, start.z) > .8 || W.collide.blocked(start.x, start.z, .5))) {
     let bx = start.x, bz = start.z, bd = Infinity;
@@ -2255,7 +2331,7 @@ async function startGame(sv) {
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   g.fadeV = 1; fade(0, 1.2);
-  g.story.run();
+  if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
 }
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..
@@ -2285,4 +2361,5 @@ if (qs.get('play')) {
   startGame(sv);
 }
 checkForUpdate(); // (a newer round on the site: a notice, never a block)
+initBugReports({ client: online, mode: isOnline() ? 'online' : 'campaign' }); // reports written offline last time are sent now
 loop();

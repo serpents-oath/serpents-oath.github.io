@@ -561,6 +561,14 @@ const SWORD_SRC = LN('נפחים, סוחרים ושלל מאויבים', 'Smiths
 ];
 setWeapons();
 export const WEAPONS = Object.fromEntries(Object.values(RAWW).map((w) => [w.id, finalizeWeapon(w)]));
+// BETA ONLINE (js/online/axe.js): a weapon record added at run time, in online mode only, finalized like every other
+// (its level on the ladder, its damage from the shared formula). A model builder of the same id must exist in BUILD.
+export function registerWeapon(raw) {
+  if (WEAPONS[raw.id]) return WEAPONS[raw.id];
+  if (!BUILD[raw.id]) throw new Error('no model for ' + raw.id);
+  RAWW[raw.id] = raw; LADDER[raw.id] = raw.minLevel;
+  return (WEAPONS[raw.id] = finalizeWeapon(raw));
+}
 WEAPONS.keres_scythe.gift = WEAPONS.tide_trident.gift = true;
 // round 30: the winged sets' pieces are flagged `set` (never on a trader's table, never in an ordinary drop) and legendaryOnly
 // (withGrade always makes them Heroic; an old save's plain one is raised, migrateOwned)
@@ -1421,6 +1429,19 @@ const BUILD = {
     ball(g, .048, '#80858f', 0, 0, -.13, 0);
     box(g, .25, .05, .06, '#80858f', 0, 0, .15);
     blade(g, sym([[.044, .17], [.046, .82], [0, .98]]), '#e4e8ee', '#b4bac6', { fuller: ['#8c95a3', .22, .76, .016] });
+  },
+  // BETA ONLINE only (js/online/axe.js registers its weapon record in online mode; the campaign never lists it): the
+  // village smithy's one-handed axe, the online starter beside the sword and the spear. An ash haft with hide wraps at the
+  // hand, bronze collars, a bronze bearded bit (the village spear's bronze) with a short square poll behind it
+  village_axe(g) {
+    rod(g, .029, .026, -.16, .8, '#a07c52', 7);
+    grip(g, -.13, .14, .033, '#5a3a26', '#3a2418', 3);
+    ball(g, .04, P.bronzeD, 0, 0, -.17, 0);
+    band(g, .035, .5, .026, P.bronzeD); band(g, .035, .76, .03, P.bronzeD);
+    box(g, .06, .07, .2, P.bronzeD, 0, 0, .64); // the socket the haft goes through
+    blade(g, [[.03, .58], [.09, .56], [.15, .5], [.21, .47], [.245, .55], [.255, .66], [.245, .77], [.2, .8], [.13, .75], [.08, .72], [.03, .71]], P.bronzeL, P.bronze, { inset: .018 });
+    box(g, .07, .06, .08, P.bronze, -.06, 0, .645); // the poll
+    cone(g, .028, .08, P.bronzeD, 0, 0, .83, 4).rotation.x = HP;
   },
   bronze_kopis(g) {
     grip(g, -.1, .13, .032);
@@ -2899,7 +2920,20 @@ export function makeGearModel(id) {
   addOutline(root, SKIP);
   const [socket, space] = GEAR_SOCKET[slot] || GEAR_SOCKET.head;
   root.userData = { gear: id, slot, socket, space, outlined: true };
+  if (slot === 'back' && G?.flight !== undefined) wingTier(root, G.flight, itemLevel(G));
   return root;
+}
+// capes2 (Roy: "small wings from 30 to 70, seen but they don't make you fly; from 70 they fly, and the higher the wing the
+// bigger and more impressive"): a catalog wing is drawn at the size its level gives it. Small wings (30-69) at about half
+// their size, growing a little through their levels; flight wings (70 and up) from .85 of their size at 70 to 1.3 at the
+// cap, so the same pair grows as its level does and the sets' great wings stand over the first flight pair. The model
+// says which it is (userData.flight: models.js hoverRig lifts her only on flight wings) and at what level.
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+export const wingSpan = (flight, L) => (flight ? .85 + .45 * Math.pow(clamp01((L - 70) / (MAX_LEVEL - 70)), .8) : .5 + .12 * clamp01((L - 30) / 39));
+function wingTier(root, flight, L) {
+  const s = wingSpan(flight, L);
+  root.traverse((o) => { if (o.userData.wing) o.scale.multiplyScalar(s); });
+  Object.assign(root.userData, { flight: !!flight, wingLv: L, span: s });
 }
 
 // ---------------------------------------------------------------------------------------------

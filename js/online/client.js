@@ -27,7 +27,7 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
   function load() { try { const s = JSON.parse(storage?.getItem(SESSION_KEY) || 'null'); return s && s.access_token && s.refresh_token ? s : null; } catch { return null; } }
   function keep(s) { session = s; try { if (s) storage?.setItem(SESSION_KEY, JSON.stringify(s)); else storage?.removeItem(SESSION_KEY); } catch { /* storage full or blocked: the session lives for this page */ } }
 
-  async function call(path, { method = 'POST', body, token, headers = {} } = {}) {
+  async function call(path, { method = 'POST', body, token, headers = {}, keepalive = false } = {}) {
     if (!configured()) throw new OnlineError('NOT_CONFIGURED');
     const h = { apikey: key, 'content-type': 'application/json', ...headers };
     // a signed-in call carries the player's token; a legacy anon key is itself a JWT and goes along too
@@ -37,7 +37,7 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl && setTimeout(() => ctl.abort(), timeoutMs);
     let res;
-    try { res = await fetchImpl(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl?.signal }); }
+    try { res = await fetchImpl(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl?.signal, ...(keepalive ? { keepalive: true } : {}) }); }
     catch (e) { throw new OnlineError(e?.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK', String(e?.message || e)); }
     finally { if (timer) clearTimeout(timer); }
     const text = await res.text().catch(() => '');
@@ -161,7 +161,10 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
       catch (e) { if (e.code === 'SESSION_EXPIRED' || e.code === 'NO_PROFILE' || e.code === 'SIGNED_OUT' || e.code === 'BAD_KEY') { keep(null); return null; } throw e; }
     },
 
-    rpc: (fn, args = {}) => authed('/rest/v1/rpc/' + fn, { body: args }),
+    // keepalive: the call may outlive the page (a save as the window closes; the browser caps such a body at 64 KB)
+    rpc: (fn, args = {}, { keepalive = false } = {}) => authed('/rest/v1/rpc/' + fn, { body: args, keepalive }),
+    // a function anyone may call, without the player's session (the anon role): the bug report from the campaign
+    publicRpc: (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args }),
     select: (pathAndQuery) => authed('/rest/v1/' + pathAndQuery, { method: 'GET' }),
     // the GM unlock (the chat phase sends the typed code here); the server checks it and keeps the tries
     async adminUnlock(code) {
