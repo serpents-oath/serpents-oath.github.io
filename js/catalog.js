@@ -391,29 +391,44 @@ const SA = [
   ['strides_atalanta', 'boots', 135, null, 'צעדי אטלנטה', 'Strides of Atalanta', 'מגפי עור צבי לבן ותפוחי זהב קטנים. אף אחד לא השיג אותה.', 'Boots of white deerskin with little golden apples. No one ever caught her.', { crit: 1 }],
   ['soulguide_treads', 'boots', 215, null, 'דרכי מוליך הנשמות', 'Soulguide Treads', 'סנדלי צל עם כנפי רפאים בעקב, של מי שמוביל את המתים.', 'Sandals of shadow with ghostly wings at the heel, of the one who leads the dead.', { mpRegen: 1 }],
   // wings
-  ['stymphalian_pinions', 'wings', 10, null, 'נוצות סטימפליה', 'Stymphalian Pinions', 'כנפיים של נוצות ארד חדות מציפורי האגם של סטימפליה.', 'Wings of sharp bronze feathers from the birds of Lake Stymphalia.', { crit: 1 }],
-  ['icarus_folly', 'wings', 60, null, 'שגיאת איקרוס', "Icarus' Folly", 'נוצות ודונג על מסגרת עץ. הן כבר נמסו פעם אחת, ובכל זאת עפות.', 'Feathers and wax on a wooden frame. They melted once before, and still they fly.', { speed: 1 }],
-  ['harpy_mantle', 'wings', 120, null, 'גלימת ההרפיה', "Harpy's Mantle", 'כנפיים קרועות של נוצות כהות, וטפרים בקצותיהן.', 'Ragged wings of dark feathers with talons at their tips.', { lifesteal: 1 }],
+  ['stymphalian_pinions', 'wings', 30, null, 'נוצות סטימפליה', 'Stymphalian Pinions', 'כנפיים של נוצות ארד חדות מציפורי האגם של סטימפליה.', 'Wings of sharp bronze feathers from the birds of Lake Stymphalia.', { crit: 1 }],
+  ['icarus_folly', 'wings', 50, null, 'שגיאת איקרוס', "Icarus' Folly", 'נוצות ודונג על מסגרת עץ, קטנות מכדי להימס שוב: הן מפרפרות, אבל כבר לא מרימות איש.', 'Feathers and wax on a wooden frame, too small to melt again: they flutter, but they lift no one any more.', { speed: 1 }],
+  ['harpy_mantle', 'wings', 70, null, 'גלימת ההרפיה', "Harpy's Mantle", 'כנפיים קרועות של נוצות כהות, וטפרים בקצותיהן.', 'Ragged wings of dark feathers with talons at their tips.', { lifesteal: 1 }],
   ['nike_triumph', 'wings', 200, null, 'ניצחון ניקה', "Nike's Triumph", 'כנפי הניצחון: לבנות כשיש ומוזהבות, פרושות כמו בפסל על הספינה.', 'The wings of Victory: marble-white and gilded, spread like the statue on the prow.', { power: 1 }],
 ];
 export const STANDALONE = SA.map(([key, cat, lvl, family, he, en, dhe, den, perk]) => ({ id: 'sa_' + key, key, cat, lvl, family, name: L(he, en), desc: L(dhe, den), perk }));
 
 // ------------------------------------------------------------------ capes (Roy, v31b: "in the wings' slot, capes, for the lower levels")
-// Three cloaks worn on the back, in the wings' own slot (cat 'wings', hero slot 'back': a cape and wings never go on
-// together), for the levels before the first wings (Stymphalian Pinions, level 10). Each opens with a chapter of the
-// story (progress.js CHAPTER_LEVEL 1, 3, 6) and holds its window to the next; the last one to the level before the first
-// wings. They are not standalone identities (spec 6 keeps its 48) and not set pieces: kind 'cape'. Stats come from the
-// wings' line of the pipeline (itemStats), tilted to cloth: more defense, less crit and attack speed, plus one perk each.
-// Sources: like the standalone wings (rollItem drops, the armourers' racks, quest extras, the relic trader's graded
-// offers). Two quests hand one over as the rarity climbs: the Elaia shepherd's q_boars the chlamys (Normal or better),
-// the Corinth smith's q_corhelm the hoplite's cloak (Epic or better); the hunter's cloak is the one to find or buy. Names and descriptions: i18n.js CAPE_TEXT (he / en / es).
+// capes2 (Roy: "capes up to level 30; small wings from 30 to 70, seen but they don't make you fly; only from 70 do the wings
+// fly, and the higher the wing the bigger and more impressive"): the back slot by level is
+//   1-29 a cape (seven, below) | 30-69 small wings, for show (Stymphalian Pinions 30, Icarus' Folly 50) | 70+ flight wings
+//   (Harpy's Mantle 70, the winged sets from 150, Nike's Triumph 200), drawn bigger the higher the item's level (weapons.js wingTier)
+// Capes are worn in the wings' own slot (cat 'wings', hero slot 'back': a cape and wings never go on together). Each opens
+// with a step of the story (progress.js CHAPTER_LEVEL 1, 3, 6, 10, 14; then 20 and 25 on the way to 30) and holds its window
+// to the next; the last one to the level before the first wings (29). They are not standalone identities (spec 6 keeps its 48)
+// and not set pieces: kind 'cape'. Stats come from the wings' line of the pipeline (itemStats), tilted to cloth: more
+// defense, less crit and attack speed, plus one perk each; a later cape guards more.
+// Sources: like the standalone wings (rollItem drops, the armourers' racks, quest extras, the relic trader's graded offers),
+// and quests that hand one over as the rarity climbs: the Elaia shepherd's q_boars the chlamys (Normal or better), the
+// Corinth smith's q_corhelm the hoplite's cloak (Epic or better), Dodona's wolf hunt q_oak the wolf pelt, the Athena
+// priestesses' q_owl the saffron himation (their grade), the Pella stash q_stash the royal purple (Epic or better) and
+// Zeus' wrath q_zeus the Golden Fleece (Legendary). The hunter's cloak is the one to find or buy.
+// Names and descriptions: i18n.js CAPE_TEXT (he / en / es).
 const CAPE_DEFS = [
   ['shepherd_chlamys', 1, { hpRegen: 1 }, { defense: 1.3, crit: .7, atkSpeed: .8 }],
   ['hunter_cloak', 3, { crit: 1 }, { defense: 1.3, atkSpeed: .9 }],
   ['hoplite_cloak', 6, { hp: 1 }, { defense: 1.45, power: 1.1, crit: .8, atkSpeed: .8 }],
+  ['wolf_cloak', 10, { lifesteal: 1 }, { defense: 1.4, crit: .9, atkSpeed: .85 }],
+  ['saffron_himation', 14, { hpRegen: 1 }, { defense: 1.4, atkSpeed: .9, crit: .8 }],
+  ['royal_chlamys', 20, { power: 1 }, { defense: 1.45, power: 1.1, crit: .8, atkSpeed: .8 }],
+  ['fleece_mantle', 25, { hp: 1 }, { defense: 1.5, power: 1.05, crit: .85, atkSpeed: .85 }],
 ];
 export const CAPES = CAPE_DEFS.map(([key, lvl, perk, tilt]) => ({ id: 'sa_' + key, key, cat: 'wings', cape: true, lvl, family: null, name: CAPE_TEXT[key].name, desc: CAPE_TEXT[key].desc, perk, tilt }));
 export const isCapeId = (id) => !!parseId(id)?.def.cape;
+// wings from this level fly (models.js hoverRig); below it they are small and for show (capes2). Marked on every wings base
+// as flight: true / false (a cape is neither), for the drawer, the tooltips, the wiki and a later flight phase
+export const FLIGHT_LEVEL = 70;
+export const isFlightId = (id) => { const d = parseId(id)?.def; return !!d && d.cat === 'wings' && !d.cape && !!d.flight; };
 
 // ------------------------------------------------------------------ the base catalog (identities, before rarity and level)
 // The story's keepsakes: classified, but not catalog identities (they come from the story, see migrateId)
@@ -466,12 +481,13 @@ for (const k of ['apeiron', 'ananke']) { // the Chaos set's two signature weapon
     });
   }
 }
-{ // cape windows: up to the next cape, the last one to the level before the first wings
+{ // cape windows: up to the next cape, the last one to the level before the first wings; and every wings base marked
   const firstWings = Math.min(...Object.values(BASES).filter((d) => d.cat === 'wings').map((d) => d.lvl));
   CAPES.forEach((x, i) => {
     BASES[x.id] = { id: x.id, kind: 'cape', cape: true, setId: null, cat: 'wings', lvl: x.lvl, max: i + 1 < CAPES.length ? CAPES[i + 1].lvl - 1 : firstWings - 1,
       family: null, name: x.name, desc: x.desc, perk: x.perk, quality: 1, tilt: x.tilt };
   });
+  for (const d of Object.values(BASES)) if (d.cat === 'wings' && !d.cape) d.flight = d.lvl >= FLIGHT_LEVEL; // (a base's whole window is one kind)
 }
 export const BASE_IDS = Object.keys(BASES);
 export const levelWindow = (base) => { const b = BASES[base]; return b ? [b.lvl, b.max] : null; };
@@ -546,7 +562,7 @@ function register(id) {
   if (st.defense) bonus.guard = st.defense; if (st.hp) bonus.hp = st.hp; if (st.power) bonus.power = st.power; if (st.crit) bonus.crit = st.crit;
   if (st.atkSpeed) bonus.atkSpeed = st.atkSpeed; if (st.move) bonus.speed = st.move; if (st.block) bonus.block = st.block;
   for (const [k, v] of Object.entries(st.extra)) bonus[k] = (bonus[k] || 0) + v;
-  const x = { ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' ? def.id : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || '#8a8070' };
+  const x = { ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' ? def.id : undefined, flight: cat === 'wings' && !def.cape ? !!def.flight : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || '#8a8070' };
   Object.defineProperty(GEAR, id, { value: x, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
   return x;
 }
@@ -723,7 +739,7 @@ export function itemInfo(id) {
       handling: wt ? HANDLING[wt] : null, pair: C.hands === 'pair', hands: C.hands ?? null, shieldWith: C.hands === 1 ? 'yes' : C.hands === 2 ? 'mastery' : C.hands === 'pair' ? 'no' : null,
       // addendum 7: the complete loadout's numbers so a comparison can be loadout to loadout (expected damage a second at her power 1)
       loadout: isWeaponType(def.cat) ? { dps: loadoutDps(def, st), dpsMastery: C.mastery ? loadoutDps(def, st, 'mastery') : null, hitsPerCombo: STYLE_T[C.style].reduce((n, x) => n + x[3].length, 0), procMul: PROC_MUL[def.cat], procMulMastery: C.mastery ? procMul(def.cat, 'mastery') : null, masteryLevel: C.hands === 2 ? MASTERY_LEVEL : null, masteryDmg: C.hands === 2 ? MASTERY_DMG : null } : null,
-      standalone: def.kind === 'standalone', cape: !!def.cape, signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id };
+      standalone: def.kind === 'standalone', cape: !!def.cape, flight: def.cat === 'wings' && !def.cape ? !!def.flight : null, signature: def.signature || null, levelWindow: [def.lvl, def.max], icon: id };
   }
   if (typeof id !== 'string') return null;
   const w = WEAPONS[id], x = GEAR[id]; const it = w || x; if (!it) return null;

@@ -21,8 +21,8 @@ const S = {
   newGame: ['משחק חדש', 'New Game'],
   newSub: ['מתחילים מההתחלה, באליאה', 'Begin from the start, in Elaia'],
   newFirst: ['השבועה מתחילה באליאה', 'The oath begins in Elaia'],
-  settings: ['הגדרות', 'Settings'],
-  quit: ['יציאה', 'Quit'],
+  settings: ['הגדרות', 'Settings', 'Ajustes'],
+  quit: ['יציאה', 'Quit', 'Salir'],
   pickTitle: ['בחירת שמירה', 'Choose a save'],
   pickSub: ['מאיזו שמירה ממשיכים?', 'Which journey goes on?'],
   fullTitle: ['כל שלוש השמירות תפוסות', 'All three save slots are full'],
@@ -41,36 +41,36 @@ const S = {
   loading: ['טוענים את ההתקדמות…', 'Loading your progress…'],
   sync: ['ההתקדמות נשמרת בחשבון Claude שלך', 'Progress saves to your Claude account'],
   syncLocal: ['ההתקדמות נשמרת בדפדפן הזה', 'Progress saves in this browser'],
-  gameName: ['שבועת הנחש', "The Serpent's Oath"],
+  gameName: ['שבועת הנחש', "The Serpent's Oath", 'El Juramento de la Serpiente'],
   hold: ['להחזיק כדי למחוק', 'Hold to delete'],
   holdNote: ['להחזיק את Enter או את הכפתור שתי שניות', 'Hold Enter or the button for two seconds'],
   delSave: ['מחיקת שמירה', 'Delete save'],
   // online mode (the launcher's BETA ONLINE; Roy 26.10): the same home, a sign-in in place of the saves
-  onBadge: ['בטא אונליין', 'Beta online'],
-  onTitle: ['כניסה למשחק המקוון', 'Sign in to play online'],
-  onUser: ['שם משתמש', 'Username'],
-  onPass: ['סיסמה', 'Password'],
-  onEnter: ['כניסה', 'Sign in'],
-  onNeed: ['צריך למלא שם משתמש וסיסמה', 'Enter a username and a password'],
-  onFoot: ['גרסת בטא: המשחק המקוון בבנייה', 'Beta: online play is being built'],
-  onRegTitle: ['יצירת חשבון', 'Create an account'],
-  onPass2: ['הסיסמה שוב', 'Password again'],
-  onCreate: ['ליצור חשבון', 'Create account'],
-  onToReg: ['ליצור חשבון חדש', 'Create an account'],
-  onToIn: ['כבר יש חשבון? לכניסה', 'Have an account? Sign in'],
-  onUserHint: [`${USERNAME.min}-${USERNAME.max} אותיות, ספרות או _`, `${USERNAME.min}-${USERNAME.max} letters, digits or _`],
-  onBusyIn: ['נכנסים…', 'Signing in…'],
-  onBusyReg: ['יוצרים את החשבון…', 'Creating the account…'],
-  onRestoring: ['מתחברים לחשבון…', 'Connecting to your account…'],
-  onSigned: ['מחוברים בתור', 'Signed in as'],
-  onMade: ['החשבון נוצר. ברוכים הבאים!', 'Your account is ready. Welcome!'],
-  onChars: ['הדמויות שלך', 'Your characters'],
+  onBadge: ['בטא אונליין', 'Beta online', 'Beta en línea'],
+  onTitle: ['כניסה למשחק המקוון', 'Sign in to play online', 'Inicia sesión para jugar en línea'],
+  onUser: ['שם משתמש', 'Username', 'Usuario'],
+  onPass: ['סיסמה', 'Password', 'Contraseña'],
+  onEnter: ['כניסה', 'Sign in', 'Entrar'],
+  onNeed: ['צריך למלא שם משתמש וסיסמה', 'Enter a username and a password', 'Escribe un usuario y una contraseña'],
+  onFoot: ['גרסת בטא: המשחק המקוון בבנייה', 'Beta: online play is being built', 'Beta: el juego en línea está en construcción'],
+  onRegTitle: ['יצירת חשבון', 'Create an account', 'Crear una cuenta'],
+  onPass2: ['הסיסמה שוב', 'Password again', 'Repite la contraseña'],
+  onCreate: ['ליצור חשבון', 'Create account', 'Crear cuenta'],
+  onToReg: ['ליצור חשבון חדש', 'Create an account', 'Crear una cuenta'],
+  onToIn: ['כבר יש חשבון? לכניסה', 'Have an account? Sign in', '¿Ya tienes cuenta? Entra'],
+  onUserHint: [`${USERNAME.min}-${USERNAME.max} אותיות, ספרות או _`, `${USERNAME.min}-${USERNAME.max} letters, digits or _`, `${USERNAME.min}-${USERNAME.max} letras, cifras o _`],
+  onBusyIn: ['נכנסים…', 'Signing in…', 'Entrando…'],
+  onBusyReg: ['יוצרים את החשבון…', 'Creating the account…', 'Creando la cuenta…'],
+  onRestoring: ['מתחברים לחשבון…', 'Connecting to your account…', 'Conectando con tu cuenta…'],
+  onSigned: ['מחוברים בתור', 'Signed in as', 'Sesión de'],
+  onMade: ['החשבון נוצר. ברוכים הבאים!', 'Your account is ready. Welcome!', 'Tu cuenta está lista. ¡Te damos la bienvenida!'],
+  onChars: ['הדמויות שלך', 'Your characters', 'Tus personajes'],
   onCharsSoon: ['בחירת דמויות ויצירת דמות חדשה יגיעו בשלב הבא של הבטא.', 'Choosing and creating characters comes in the next step of the beta.'],
-  onOut: ['יציאה מהחשבון', 'Sign out'],
-  onOutDone: ['היציאה מהחשבון הושלמה.', 'Signed out.'],
+  onOut: ['יציאה מהחשבון', 'Sign out', 'Cerrar sesión'],
+  onOutDone: ['היציאה מהחשבון הושלמה.', 'Signed out.', 'Sesión cerrada.'],
 };
 // (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
-const tx = (k) => (S[k] || [k, k])[LANG === 'he' ? 0 : 1];
+const tx = (k) => { const s = S[k] || [k, k]; return LANG === 'he' ? s[0] : (LANG === 'es' && s[2]) || s[1]; }; // ([he, en, es]: Spanish in online mode only)
 const L2 = (he, en) => (LANG === 'he' ? he : en);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -114,8 +114,8 @@ function fmtWhen(t) {
   try { return new Intl.DateTimeFormat(LANG === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) }).format(d); } catch { return d.toDateString(); }
 }
 
-// pixel icons on a 9x9 grid (the mock's), crisp squares in currentColor
-const ICONS = {
+// pixel icons on a 9x9 grid (the mock's), crisp squares in currentColor (the online screens use them too: js/online/sanctuary.js)
+export const ICONS = {
   gear: ['..#.#.#..', '.#######.', '##.....##', '.#.###.#.', '##.#.#.##', '.#.###.#.', '##.....##', '.#######.', '..#.#.#..'],
   hourglass: ['#########', '.#.....#.', '..#...#..', '...#.#...', '....#....', '...#.#...', '..#.#.#..', '.#.###.#.', '#########'],
   pin: ['..#####..', '.##...##.', '##..#..##', '##.###.##', '##..#..##', '.##...##.', '..##.##..', '...###...', '....#....'],
@@ -127,12 +127,12 @@ const ICONS = {
   back: ['.........', '...#.....', '..##.....', '.#######.', '########.', '.#######.', '..##.....', '...#.....', '.........'],
   warn: ['....#....', '...###...', '...#.#...', '..##.##..', '..#.#.#..', '.##.#.##.', '.#.....#.', '##..#..##', '#########'],
 };
-function icon(name, px = 2) {
+export function icon(name, px = 2) {
   let r = '';
   ICONS[name].forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; }));
   return `<svg class="ic" viewBox="0 0 9 9" width="${9 * px}" height="${9 * px}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
 }
-const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${label}</span>`;
+export const hint = (keys, label) => `<span class="hint"><kbd>${keys}</kbd>${label}</span>`;
 
 // online: opts.online (js/mode.js isOnline) and opts.auth (js/online/client.js: register, signIn, signOut, restore, signedIn)
 // opts: loadSlots() -> [{n, data|null}], thumb(n) -> dataURL|null, deleteSlot(n), cloud() -> bool, onPlay(n, data), onNew(n),
@@ -250,6 +250,7 @@ export function createHome(root, opts) {
     return `<div class="rail online">${card}${list}${foot}</div>`;
   }
   function onlineView(view, { msg = '', kind = '', focus } = {}) {
+    if (view === 'in' && opts.onSignedIn) return finish(() => opts.onSignedIn({ msg, kind })); // Phase C: the sanctuary (js/online/sanctuary.js, via main.js)
     const f = scene.querySelector('form.login'); if (f?.username) st.on.u = f.username.value.trim();
     Object.assign(st.on, { view, msg, kind, busy: false }); render();
     focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in')));
@@ -261,7 +262,7 @@ export function createHome(root, opts) {
     const fields = [u, p, p2].filter(Boolean), empty = fields.filter((i) => (i === u ? !i.value.trim() : !i.value));
     for (const i of fields) i.closest('.fld').classList.toggle('bad', empty.includes(i));
     if (empty.length) { onlineMsg(tx('onNeed'), 'err'); focusAt(empty[0]); opts.sfx?.('ui', .5); return; }
-    if (reg && p.value !== p2.value) { p2.closest('.fld').classList.add('bad'); onlineMsg(errorText('PASSWORD_MISMATCH', LANG === 'he'), 'err'); p2.value = ''; focusAt(p2); opts.sfx?.('ui', .5); return; }
+    if (reg && p.value !== p2.value) { p2.closest('.fld').classList.add('bad'); onlineMsg(errorText('PASSWORD_MISMATCH', LANG), 'err'); p2.value = ''; focusAt(p2); opts.sfx?.('ui', .5); return; }
     opts.sfx?.('ui');
     st.on.u = u.value.trim(); st.on.busy = true;
     const btn = f.querySelector('[data-a=login]'); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
@@ -274,7 +275,7 @@ export function createHome(root, opts) {
     } catch (e) {
       if (!el.isConnected) return;
       st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
-      onlineMsg(errorText(e, LANG === 'he'), 'err'); opts.sfx?.('ui', .5);
+      onlineMsg(errorText(e, LANG), 'err'); opts.sfx?.('ui', .5);
       const c = e?.code || '';
       const bad = /^USERNAME/.test(c) ? u : /^PASSWORD|BAD_CREDENTIALS/.test(c) ? p : null;
       if (bad) { bad.closest('.fld').classList.add('bad'); if (bad === p) { p.value = ''; if (p2) p2.value = ''; } focusAt(bad); } else if (!scene.contains(document.activeElement)) focusAt(btn); // (else the focus stays where it was: Enter tries again)
@@ -285,13 +286,13 @@ export function createHome(root, opts) {
     try { await opts.auth?.signOut(); } finally { if (el.isConnected) onlineView('signin', { msg: tx('onOutDone'), kind: 'ok' }); }
   }
   async function restoreSession() {
-    if (!opts.auth?.signedIn?.()) return onlineView('signin');
+    if (!opts.auth?.signedIn?.()) return onlineView('signin', opts.notice ? { msg: tx(opts.notice.key), kind: opts.notice.kind } : {});
     onlineView('restoring');
     try {
       const user = await opts.auth.restore();
       if (!el.isConnected) return;
-      if (user) onlineView('in'); else onlineView('signin', { msg: errorText('SESSION_EXPIRED', LANG === 'he'), kind: 'err' });
-    } catch (e) { if (el.isConnected) onlineView('signin', { msg: errorText(e, LANG === 'he'), kind: 'err' }); }
+      if (user) onlineView('in'); else onlineView('signin', { msg: errorText('SESSION_EXPIRED', LANG), kind: 'err' });
+    } catch (e) { if (el.isConnected) onlineView('signin', { msg: errorText(e, LANG), kind: 'err' }); }
   }
 
   // focus: the element that has it shows it (.focus), a mouse that moves takes it (a screen redrawn under a still pointer keeps the keyboard's)

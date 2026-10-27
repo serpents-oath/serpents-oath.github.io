@@ -2,7 +2,8 @@
 // stand-in (server/supabase/test/stack.mjs: Supabase's Postgres, Supabase Auth and PostgREST in docker, with the Phase B
 // migration), in headless Chromium, driven with keys and clicks:
 //   1. not set up (placeholder config): a clear message, nothing sent
-//   2. create an account: the switch, the rules (length, taken, passwords differ, too short), success -> signed-in card
+//   2. create an account: the switch, the rules (length, taken, passwords differ, too short), success -> the sanctuary
+//      (Phase C's character select; tests/online_cd.mjs tests it)
 //   3. the campaign's saves are walled off in online mode (save.js and js/online/guard.js)
 //   4. a reload restores the session; sign out; wrong password; sign in with Enter; a second browser; Hebrew messages
 //   5. the server cannot be reached; an ended session
@@ -51,17 +52,19 @@ async function openOnline(ctx, q = 'lang=en&hour=21&still=1') {
   const pending = new Set(); page.on('request', (r) => pending.add(r.url())); page.on('requestfinished', (r) => pending.delete(r.url())); page.on('requestfailed', (r) => pending.delete(r.url()));
   try { await page.goto(`${GAME}?mode=online&${q}`, { waitUntil: 'domcontentloaded', timeout: 90000 }); }
   catch (e) { console.log('STUCK on', [...pending].slice(0, 8).join(' | ')); throw e; }
-  await page.waitForSelector('#title.home .rail.online', { timeout: 60000 });
-  await page.waitForFunction(() => !document.querySelector('#title .rail.online')?.textContent.includes('Connecting') && !document.querySelector('#title .rail.online')?.textContent.includes('מתחברים'), null, { timeout: 30000 });
+  // settled: the sign-in form (or a message on it), or, with a session, the sanctuary with its characters
+  await page.waitForFunction(() => document.querySelector('#title.sanct .splace') || document.querySelector('#title.home .rail.online form.login'), null, { timeout: 90000 });
   await sleep(300);
   return { page, errors };
 }
+// Phase C: once signed in, the home hands over to the sanctuary (js/online/sanctuary.js: the characters, the account, Sign out)
+const SIGNED = '#title.sanct .splace';
 const view = (page) => page.evaluate(() => ({
-  form: document.querySelector('#title form.login') ? (document.querySelector('#title form.login.reg') ? 'register' : 'signin') : document.querySelector('#title .login.signed') ? 'in' : 'other',
-  msg: document.querySelector('#title .omsg')?.textContent || '', kind: document.querySelector('#title .omsg')?.className || '',
-  focus: document.activeElement?.name || document.activeElement?.dataset?.a || '',
+  form: document.querySelector('#title form.login') ? (document.querySelector('#title form.login.reg') ? 'register' : 'signin') : document.querySelector('#title.sanct') ? 'in' : 'other',
+  msg: document.querySelector('#title .omsg, #title .snote')?.textContent || '', kind: document.querySelector('#title .omsg, #title .snote')?.className || '',
+  focus: document.activeElement?.name || document.activeElement?.dataset?.a || (document.activeElement?.classList.contains('splace') ? 'place' + document.activeElement.dataset.slot : ''),
   bad: [...document.querySelectorAll('#title .fld.bad input')].map((i) => i.name).join(),
-  hello: document.querySelector('#title .ohello')?.textContent || '',
+  hello: document.querySelector('#title .ohello, #title .sacct .who')?.textContent || '',
   settings: !!document.querySelector('#title [data-a=settings]'),
   text: document.querySelector('#title .scene')?.innerText || '',
 }));
@@ -122,10 +125,10 @@ try {
     await fill(page, { username: 'Ariadne', password: 'ariadne-pass-1', password2: 'ariadne-pass-1' });
     await page.click('#title [data-a=login]');
     const busy = await page.evaluate(() => ({ dis: document.querySelector('#title [data-a=login]')?.disabled, msg: document.querySelector('#title .omsg')?.textContent }));
-    await page.waitForSelector('#title .login.signed', { timeout: 30000 }); await sleep(200);
+    await page.waitForSelector(SIGNED, { timeout: 30000 }); await sleep(200);
     v = await view(page);
     ok('create: while sending, the button is locked and says so', busy.dis === true && /Creating/.test(busy.msg), JSON.stringify(busy));
-    ok('create: success -> the signed-in card with the name and the next step', v.form === 'in' && /Signed in as\s*Ariadne/.test(v.hello) && /next step/.test(v.text) && /ready/.test(v.msg) && v.focus === 'signout', v.hello);
+    ok('create: success -> the sanctuary: the name, no characters yet, a "+" New hero in each place, the first focused', v.form === 'in' && /Signed in as\s*Ariadne/.test(v.hello) && /0\s*\/\s*5/.test(v.text) && /New hero/.test(v.text) && /ready/.test(v.msg) && v.focus === 'place0', `${v.hello} | ${v.msg} | ${v.focus}`);
     const sess = await page.evaluate(() => JSON.parse(localStorage.getItem('so-online-session') || 'null'));
     ok('create: the session is kept (so-online-session), and no synthetic address is shown', !!sess?.refresh_token && !/@|invalid/.test(v.text));
     ok('create: the account exists on the server', s.psql(`select count(*) from public.profiles where username_norm = 'ariadne'`, { user: 'supabase_admin' }) === '1');
@@ -150,17 +153,17 @@ try {
     // clear() above took the session too: sign in again first
     const { page, errors } = await openOnline(ctx);
     await fill(page, { username: 'ariadne', password: 'ariadne-pass-1' }); await page.keyboard.press('Enter');
-    await page.waitForSelector('#title .login.signed', { timeout: 30000 });
+    await page.waitForSelector(SIGNED, { timeout: 30000 });
     ok('sign in: the username in another case, Enter in the password field', /Ariadne/.test((await view(page)).hello));
-    await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#title .rail.online', { timeout: 60000 });
-    await page.waitForSelector('#title .login.signed', { timeout: 30000 }); await sleep(200);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(SIGNED, { timeout: 60000 }); await sleep(200);
     ok('reload: the session is restored, straight to the signed-in card', /Ariadne/.test((await view(page)).hello));
     const page2 = (await openOnline(ctx)).page;
     ok('a second tab of the same browser is signed in too', (await view(page2)).form === 'in'); await page2.close();
     const other = await newContext();
     const { page: pb } = await openOnline(other);
     await fill(pb, { username: 'Ariadne', password: 'ariadne-pass-1' }); await pb.keyboard.press('Enter');
-    await pb.waitForSelector('#title .login.signed', { timeout: 30000 });
+    await pb.waitForSelector(SIGNED, { timeout: 30000 });
     ok('a second device (another browser profile) signs in to the same account', /Ariadne/.test((await view(pb)).hello));
     await page.click('#title [data-a=signout]'); await page.waitForSelector('#title form.login', { timeout: 30000 }); await sleep(200);
     let v = await view(page);
@@ -172,7 +175,7 @@ try {
     v = await view(page);
     ok('sign in: a wrong password is said plainly, the password cleared and focused', /Wrong username or password/.test(v.msg) && v.focus === 'password' && (await page.$eval('#title input[name=password]', (i) => i.value)) === '' && (await page.$eval('#title input[name=username]', (i) => i.value)) === 'Ariadne', v.msg);
     await page.keyboard.type('ariadne-pass-1'); await page.keyboard.press('Enter');
-    await page.waitForSelector('#title .login.signed', { timeout: 30000 });
+    await page.waitForSelector(SIGNED, { timeout: 30000 });
     ok('sign in: then the right one works', /Ariadne/.test((await view(page)).hello));
     ok('sessions: the campaign\'s saves are still untouched', sameCampaign(await campaignNow(page)));
     ok('sessions: no page errors', !errors.length, errors[0]?.slice(0, 160));
