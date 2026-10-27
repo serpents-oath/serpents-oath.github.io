@@ -38,6 +38,8 @@ for (const sc of S) for (const [vn, lk] of V) {
   catch (e) { console.log(sc, vn, 'did not start'); await ctx.close(); continue; }
   await page.evaluate((h) => { const s = __g.world.sky; s.hour = h; s.frozen = true; document.querySelectorAll('#hud, .hud, #minimap').forEach((e) => (e.style.visibility = 'hidden')); }, hour);
   await page.waitForTimeout(9000);
+  await page.evaluate(() => { const s = __g.world.sky; s.cloud.x = 40; s.cloud.y = 15; const cv = __g.R.renderer.domElement; for (const el of document.querySelectorAll('body *')) if (el !== cv && !el.contains(cv) && getComputedStyle(el).position !== 'static') el.style.visibility = 'hidden'; }); // (the same cloud shadows in every shot)
+  await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(OUT, `${sc}-${vn}.jpg`), quality: 88 });
   console.log('shot', sc, vn);
   await ctx.close();

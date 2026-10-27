@@ -19,7 +19,10 @@ LOOKS.e = { ...LOOKS.c, detail: 1, pcf: false, shadow: 2048, levels: 24, dither:
 // painterly shading: cool purple shade, warm light and a bright lit edge, like hand-shaded sprites (see pixelShading below).
 // the world keeps b's colour grade and light (the owner's pick for the towns and the land); the pixel shading is for characters only.
 LOOKS.f = { ...LOOKS.b, rows: 0, minPx: 0, px: 2, dither: 0, outlinePx: 1, pixelShade: true,
-  shade: [.86, .86, 1.06], light: [1.04, 1, .94], rim: .55, amb: [.93, .93, 1.05] };
+  shade: [.86, .86, 1.06], light: [1.04, 1, .94], rim: .55, amb: [.93, .93, 1.05],
+  // Roy 27.10 ("better graphics"), the crisp sun: more sun, less sky fill light, a touch more punch and a brighter lit edge
+  // on the world, so shapes and shadows read more clearly (was sun 1.1, hemi 1.2, con .16, worldRim .22)
+  sun: 1.34, hemi: .96, con: .2, worldRim: .3 };
 // round 33: Roy's new V is the default (refineV / vBraids in models.js); NEWV stays exported, always true, for old imports
 export const NEWV = true;
 export const LOOK = { ...(LOOKS[(/[?&]look=(base|[a-f])\b/.exec(location.search) || [])[1] || window.SO_LOOK] || LOOKS.f) }; // f, the pixel-art look, since round 16
