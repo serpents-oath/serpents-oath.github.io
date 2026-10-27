@@ -403,7 +403,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     };
     if (marks) for (const i of marks) ring(i, [240, 96, 79], .85 + .15 * Math.sin(t * 3));
     if (hover >= 0 && hover !== sel) ring(hover, [255, 226, 160], .45);
-    if (sel >= 0) {
+    if (sel >= 0 && !marks?.includes(sel)) { // (a marked plinth keeps its red light, chosen or not)
       const pulse = .85 + .15 * Math.sin(t * 2.2);
       ring(sel, [255, 222, 140], pulse);
       const cx = bayX(sel, g), ty = g.sy - pl.back - pl.h - 2;

@@ -80,7 +80,7 @@ export function openCreator(scene, ctx) {
         ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
       </div>
       <div class="cstage" style="left:${ctx.cssX(HX) - PREV[0]}px;top:${FEET * 2 + 2 - HS.foot * 2}px"></div>
-      <div class="cturn" style="left:${ctx.cssX(HX) - 110}px;top:${FEET * 2 + 10}px">
+      <div class="cturn" style="left:${ctx.cssX(HX) - 110}px;top:${ctx.temple.geo.sy * 2 + 10}px">
         <button type="button" class="cbtn tb" data-a="turnL" aria-label="${ot('turnL')}" title="${ot('turnL')}">${icon('turnL')}</button>
         <span class="tlab">${ot('turn')}</span>
         <button type="button" class="cbtn tb" data-a="turnR" aria-label="${ot('turnR')}" title="${ot('turnR')}">${icon('turnR')}</button></div>
