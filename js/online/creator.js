@@ -1,5 +1,5 @@
 // BETA ONLINE, Phase D: character creation (spec 6), on the sanctuary's stage. The harbour and the temple stay; the new
-// hero stands large on the temple's top step, between two columns near where Val stands on the home screen, turning to show every side
+// hero stands large on the temple's top step, between two columns near where Val stands on the home screen, facing the one making it with its weapon lowered at rest (Roy 27.10 09:19, selectposes.js), turned by hand to show every side
 // (drag it, or the turn buttons and keys). On the reading side: the choices (spec 6.3: body, three hairstyles, a hair colour (Roy 26.10 18:50:
 // six, white among them), three skin tones, two outfits, a
 // sword, spear or axe; switching the body keeps the same place in the hair and outfit lists), then the name: Check Name
@@ -15,25 +15,26 @@
 // The window is on the right in every language (Roy 27.10 07:41), the hero on the left.
 import { LANG } from '../i18n.js';
 import { icon, hint } from '../home.js';
-import { makeHero, settle, dropHero } from './heroes.js';
+import { makeHero, dropHero } from './heroes.js';
 import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES } from './appearance.js';
 import { characterNameProblem, CHAR_NAME } from './names.js';
 import { ot, ruleText } from './strings.js';
 import { errorText } from './messages.js';
 import { uploadPortrait } from './portrait.js';
 import { heroStage } from './sanctuary.js';
+import { rest } from './selectposes.js'; // (Roy 27.10 09:19: the hero faces the one making it, the weapon lowered, at rest)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
-const PREV = [80, 134]; // the new hero: 2.6 m from the feet up in 134 pixels, shown at 3x like the temple behind it (the select's pixel size, closer)
+const PREV = [80, 144], FRAME = 2.8; // the new hero: 2.8 m from the feet up in 144 pixels (the scale of 2.6 m in 134: room above for a spear standing at rest, selectposes.js), shown at 3x like the temple behind it (the select's pixel size, closer)
 const ZOOM = 1.5, PX = 3; // the stage drawn 1.5 times larger: a canvas pixel of the harbour and the temple is 3 css pixels (2 on the select)
 const HERO_AT = [330, 600]; // where the hero's feet go on the 1280 x 720 stage: left of the window, near the foot (Roy 27.10 07:41: the window on the RIGHT in every language)
 
 // ctx: client, sfx, temple, rtl(), cssX(scene x), still, back(), made(row, note)
 export function openCreator(scene, ctx) {
-  const st = { a: { ...VAL_LOOK }, name: '', status: '', rule: '', err: '', checkedFor: null, busy: false, modal: false, yaw: .35, yawTo: .35, focusRow: 0, phase: '' };
+  const st = { a: { ...VAL_LOOK }, name: '', status: '', rule: '', err: '', checkedFor: null, busy: false, modal: false, yaw: 0, yawTo: 0, focusRow: 0, phase: '' };
   const rtl = ctx.rtl;
-  const HS = heroStage({ size: PREV, frame: 2.6 });
+  const HS = heroStage({ size: PREV, frame: FRAME });
   HS.light(ctx.temple.palette);
   // the camera: the stage (the harbour and the temple canvases) scaled by ZOOM about a point chosen so that one bay's plinth lands at
   // HERO_AT; of the five bays, the one that lands nearest (the zoom must still cover the whole stage, so the point is held inside it).
@@ -53,13 +54,14 @@ export function openCreator(scene, ctx) {
   stageEl?.style.setProperty('--cz', `translate(${tx}px, ${ty}px) scale(${ZOOM})${rtl() ? ' scaleX(-1)' : ''}`);
   let rig = null, rigKey = '';
   const box = document.createElement('div'); box.className = 'creator';
+  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st } }); // (tests: tests/select_poses.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
 
   function buildRig() {
     const key = JSON.stringify(st.a); if (key === rigKey && rig) return rig;
     if (rig) dropHero(rig);
-    rig = makeHero(st.a); settle(rig, 30); rigKey = key; return rig;
+    rig = makeHero(st.a); rest(rig, 30); rigKey = key; return rig;
   }
   function drawPreview() { const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
 
@@ -272,7 +274,7 @@ export function openCreator(scene, ctx) {
     const before = st.yaw;
     st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8);
     if (acc < (ctx.still ? 1e9 : .05) && Math.abs(st.yaw - before) < .002) return;
-    const r = buildRig(); settle(r, Math.max(1, Math.round(acc * 60)), { moving: false, calm: true }); acc = 0;
+    const r = buildRig(); rest(r, Math.max(1, Math.round(acc * 60))); acc = 0;
     r.root.rotation.y = st.yaw; HS.draw(r, prev);
   }
 
