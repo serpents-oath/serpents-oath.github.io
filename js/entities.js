@@ -14,6 +14,7 @@ import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
 import { sightOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES)
+import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
@@ -1469,14 +1470,14 @@ export class Enemy extends Actor {
       sfx('deflect', 'clang', { vol: 1 }); if (this.rig) this.rig.clang = 1;
       const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
       tmp.set(this.pos.x + fx * (this.radius + .35), this.pos.y + this.hop + (this.T.hy ?? 1.4), this.pos.z + fz * (this.radius + .35));
-      g.fx.spawn(tmp, 9, { colors: ['#ffffff', '#ffe08a', '#c8a46c'], speed: 4.5, life: .28, gravity: 8, size: .1 });
-      g.cfx?.impact?.(tmp, ['#ffffff', '#ffd04a'], false);
+      if (g.hitFx) g.hitFx.burst(tmp, null, { tint: HIT_TINT.metal, anchor: this.pos }); // v31b (hitfx.js): no cubes
+      else { g.fx.spawn(tmp, 9, { colors: ['#ffffff', '#ffe08a', '#c8a46c'], speed: 4.5, life: .28, gravity: 8, size: .1 }); g.cfx?.impact?.(tmp, ['#ffffff', '#ffd04a'], false); }
       if (!this.clangHintT || g.time > this.clangHintT) { this.clangHintT = g.time + 3; g.floatAt?.(this.pos, t(L('נחסם', 'Blocked')), 'miss', (this.T.height || 2) + .3); }
       if (!g.mimicHint) { g.mimicHint = true; g.onMimicBlock?.(); }
       return 'blocked';
     }
     if (this.T.stone && this.exposed > 0) { // its open back: the gold core takes it hard
-      amount *= 1.25; g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 });
+      amount *= 1.25; if (!g.hitFx) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 }); // (v31b: the blow's own effect, hitfx.js, marks it)
     }
     if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) { this.state = 'chase'; if (this.ai) g.mdb?.ai.alerted(this); }
     // round 33 (spec 5.1): the player-vs-monster level rule, applied here once to every blow and tick from her side (swings, skills,
@@ -1496,7 +1497,8 @@ export class Enemy extends Actor {
     const Gd = this.T.guard;
     if (Gd && !heavy && !o.magic && from && this.state !== 'stagger' && this.stunT <= 0 && angDiff(angTo(this.pos, from), this.facing) < (Gd.arc ?? 1)) {
       amount *= Gd.k ?? .3; sfx('deflect', 'clang', { vol: .8 });
-      g.fx.spawn(tmp.set(this.pos.x + Math.sin(this.facing) * this.radius, this.pos.y + (this.T.hy ?? 1), this.pos.z + Math.cos(this.facing) * this.radius), 6, { colors: ['#ffffff', '#ffd04a'], speed: 3, life: .25 });
+      tmp.set(this.pos.x + Math.sin(this.facing) * this.radius, this.pos.y + (this.T.hy ?? 1), this.pos.z + Math.cos(this.facing) * this.radius);
+      if (g.hitFx) g.hitFx.burst(tmp, null, { tint: HIT_TINT.metal, anchor: this.pos }); else g.fx.spawn(tmp, 6, { colors: ['#ffffff', '#ffd04a'], speed: 3, life: .25 }); // (v31b hitfx.js: no cubes)
       if (!this.guardHintT || g.time > this.guardHintT) { this.guardHintT = g.time + 5; g.floatAt?.(this.pos, t(L('מגן! מהצד או מכה כבדה', 'Guarded! Hit its side, or hit hard')), 'miss', (this.T.height || 2) + .4); }
     }
     amount = gate && gate.mul === 0 ? 0 : Math.max(1, Math.round(amount)); // (exactly 20 levels under: 0%, spec 5.1)
@@ -1513,7 +1515,9 @@ export class Enemy extends Actor {
     const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
     if (!this.T.heavy && !o.dot) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
-    if (!o.dot) g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
+    // v31b (Roy 27.10): the blow's effect sits where the weapon met the body (hitfx.js contactPoint), no flying cubes
+    if (!o.dot && g.hitFx) { const B = bladeAt(g, from); g.hitFx.hit(this, from, { heavy, crit: o.crit, amount, wy: B ? B.wy : o.ranged || from?.y == null ? null : from.y + 1, swing: B?.swing }); }
+    else if (!o.dot) g.impactFx?.(tmp.set(this.pos.x - Math.sin(a) * .35, this.pos.y + hy, this.pos.z - Math.cos(a) * .35), this.T.splash, heavy || o.crit);
     if (this.feat) { if ((heavy || o.stun) && this.feat.ph === 'wind' && !this.T.noStagger) this.endFeat(); } // a move under way only breaks while it is still winding up, to a heavy blow
     if (this.mabS && (heavy || o.stun) && this.mabS.ph === 'wind' && !this.T.noStagger && !(this.leader && Math.random() < .5)) g.mdb?.abilityEnd(this, true); // round 33: a move under way breaks only in its wind-up
     if (!o.dot && !this.T.noStagger && !this.feat && !this.mabS && !(this.leader && Math.random() < .5)) { // (a leader shrugs off half of them)

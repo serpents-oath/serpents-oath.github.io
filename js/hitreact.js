@@ -282,6 +282,7 @@ export class HitReact {
   jolt(e) {
     const g = this.g; if (!g.fx?.spawn) return;
     const P = this.profile(e), C = JOLT_FX[P.body] || JOLT_FX.stone, hy = e.T.hy ?? (e.T.height || 2) * .55;
+    if (g.hitFx?.dust) return void g.hitFx.dust(e, C, P.body === 'metal'); // v31b (Roy 27.10, hitfx.js): soft dust at the contact point, no cubes
     const p = { x: e.pos.x, y: e.pos.y + hy, z: e.pos.z };
     g.fx.spawn(p, 10, { colors: C, speed: 2.2, up: .6, life: .55, gravity: -.6, size: .16, spread: Math.min(1.4, (e.radius || .5) * 1.4) });
     if (P.body === 'metal') g.fx.spawn(p, 5, { colors: ['#ffffff', '#ffe08a'], speed: 5, life: .25, gravity: 9, size: .07 });

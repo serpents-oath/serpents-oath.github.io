@@ -23,6 +23,7 @@ import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's 
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
 import { CombatFx } from './fx.js';
+import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
@@ -159,6 +160,7 @@ g.slashFx = (p, i = 0) => {
   if (p.charged) g.cfx?.slash(new THREE.Vector3(p.pos.x, p.pos.y + .25, p.pos.z), p.facing + .3, 2, span, look, hand);
 };
 g.impactFx = (pos, colors, heavy) => {
+  if (g.hitFx) return void g.hitFx.burst(pos, null, { big: heavy }); // v31b (hitfx.js): the new hit effect, no cubes
   g.cfx?.impact(pos, colors || ['#ffffff'], heavy);
   g.fx.spawn(pos, heavy ? 16 : 11, { colors: colors || ['#ffffff'], speed: heavy ? 6.5 : 5, life: .38, gravity: 9, size: .12, spread: .2 });
 };
@@ -1146,6 +1148,7 @@ function loop() {
   g.pickups = g.pickups.filter((h) => h.update(dt));
   g.fx.update(dt);
   g.cfx.update(dt, R.camera);
+  g.hitFx?.update(dt); // v31b (hitfx.js)
   g.skillFx.update(dt, R.camera);
   g.vehicles.update(dt);
   g.poi?.update?.(dt);
@@ -2280,6 +2283,7 @@ async function startGame(sv) {
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
   g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => renderTray(list, iconFor); g.proj = new Projectiles(g); g.weather = new Weather(g);
   g.deathFx = DeathFx(g);
+  installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   await g.onlineStats?.beforeHero?.(); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
