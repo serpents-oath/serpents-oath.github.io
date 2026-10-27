@@ -1574,7 +1574,7 @@ export class Quests {
     return out;
   }
   // the map's quest marks (round 22, Roy): '!' where an open quest leads (the followed one rides the minimap's rim),
-  // '?' on a giver with a quest V can take, a grey '?' with the level on one whose quest is still above her
+  // '?' on a giver with a quest V can take (a quest still above her level is not shown: Roy, 27.10)
   mapMarkers() {
     const g = this.g, out = [], seen = new Set();
     for (const id of Object.keys(this.act)) {
@@ -1591,10 +1591,12 @@ export class Quests {
     // a giver: the mark stands on her once she is about; from far away it marks her town (one mark a town: a quest she
     // can take wins over one she can't yet). Close by with no giver in sight there is nothing to point at, so no mark.
     const me = g.player?.pos;
-    const offers = Q.filter((q) => this.available(q)).concat(Q.filter((q) => this.soon(q)).sort((a, b) => a.lvl - b.lvl));
+    // Roy, 27.10: a quest above her level is not on the map at all; its mark appears when she reaches the level
+    // (the grey '?' with a level, 'qlock', is no longer drawn)
+    const offers = Q.filter((q) => this.available(q));
     for (const q of offers) {
       const pl = P(q.giver.place); if (!pl || !g.discovered?.has(q.giver.place)) continue;
-      const lock = !this.available(q);
+      const lock = false;
       const n = this.npcFor(q.giver), far = !me || Math.hypot(me.x - pl.x, me.z - pl.z) > 300;
       const at = n && !n.hidden && n.pos ? n.pos : far ? pl : null, key = n && !n.hidden ? n.key || q.giver.place + ':' + q.id : q.giver.place;
       if (!at || seen.has(key) || (!n && seen.has(q.giver.place))) continue;
@@ -1606,8 +1608,8 @@ export class Quests {
     for (const q of Q) {
       if (!q.ext || this.act[q.id] || this.done.has(q.id) || !this.storyOpen()) continue;
       const o = this.extOffer?.[q.id]?.(); if (!o) continue;
-      const lock = (g.hero?.level ?? 1) < q.lvl;
-      out.push({ id: 'qa_' + q.id, kind: lock ? 'qlock' : 'qoffer', lvl: lock ? q.lvl : 0, x: o.x, z: o.z, name: t(TXQ.where(q)), sub: t(lock ? TXQ.recLvl(q.lvl) : o.sub), known: true });
+      if ((g.hero?.level ?? 1) < q.lvl) continue; // above her level: not on the map until she is there (Roy, 27.10)
+      out.push({ id: 'qa_' + q.id, kind: 'qoffer', lvl: 0, x: o.x, z: o.z, name: t(TXQ.where(q)), sub: t(o.sub), known: true });
     }
     return out;
   }
