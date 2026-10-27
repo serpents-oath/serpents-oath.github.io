@@ -2429,6 +2429,7 @@ async function startGame(sv) {
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   g.fadeV = 1; fade(0, 1.2);
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
+  else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => (held('sprint') || input.sprintHeld) && Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)
 }
 
 // dev helpers: ?play=1 &lang=he &touch=1 &god=1 &nohow=1 &x=..&z=.. &hour=.. &stage=.. &lvl=.. &gear=..

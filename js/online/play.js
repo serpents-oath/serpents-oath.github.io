@@ -42,6 +42,7 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
   registerStarterAxe();
   const a = safeAppearance(row.appearance), w = row.world && typeof row.world === 'object' ? row.world : {}, wh0 = w.hero || {};
   const ids = skills.map((s) => s.skill_id).filter(Boolean);
+  if (w.flags?.tutDash && !ids.includes('charge')) ids.push('charge'); // the tutorial's Dash (tutorial.js), kept in the world save
   const weapon = wh0.weapon || WEAPON_ITEM[a.weapon];
   const outfit = OUTFIT_ITEM[OUTFIT_DRESS[a.outfit]];
   const hero = {
