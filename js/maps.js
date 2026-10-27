@@ -198,6 +198,7 @@ export class WorldMap {
     // onGround(x, z): a click on open ground (the teleport cheat); waystone clicks still go to onPick
     this.g.ui.openMap({ ...this.options(), onGround, groundHint, onPick: (id, m) => { const w = (this.g.waystones || []).find((q) => q.id === id) || m; this.onPick?.(w); } });
     this.g.waypoint?.attachMap(); // round 33: V's own mark (waypoint.js): right-click / long-press on the map
+    this.g.partyMap?.attachMap(); // online only (js/online/social/partymap.js): my party's members, wherever they are
   }
   refresh() { if (this.g.ui.mapOpen) this.g.ui.refreshMap?.(this.options()); }
   // ------------------------------------------------------------------ minimap
@@ -237,13 +238,14 @@ export class WorldMap {
     if (!ui.updateMinimap) return;
     // the gold star goes where V must go right now (the story step or the followed quest), else to the chapter's goal
     const gt = g.guideTarget?.(), gm = gt ? { id: 'guide', kind: 'story', x: gt.x, z: gt.z, next: true, known: true } : null;
-    if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: g.cam.yawCur }); return; }
+    if (realm) { ui.updateMinimap({ image: null, bounds: { x0: pos.x - 100, z0: pos.z - 100, x1: pos.x + 100, z1: pos.z + 100 }, player: { x: pos.x, z: pos.z, facing }, radius: 70, markers: gm ? [gm] : [], rotate: g.cam.yawCur }); g.partyMap?.drawMini(ui.minimapCanvas, pos, g.cam.yawCur, 70, realm); return; } // (online only: party members in this same realm)
     this.composeLocal(pos.x, pos.z);
     // the minimap turns with the camera so "up" on it is "up" on screen
     // (the followed quest's mark rides the rim from any distance, like the story's star: round 22)
     let near = this.markers().filter((m) => m.next || m.qnext || Math.abs(m.x - pos.x) < 400 && Math.abs(m.z - pos.z) < 400);
     if (gm) near = near.filter((m) => !m.next).concat(gm);
     ui.updateMinimap({ image: this.local, imageVersion: this.localVer, bounds: this.localB, player: { x: pos.x, z: pos.z, facing, angle: facing }, radius: 80, markers: near, rotate: g.cam.yawCur });
+    g.partyMap?.drawMini(ui.minimapCanvas, pos, g.cam.yawCur, 80, null); // online only (js/online/social/partymap.js): my party's members, on their spot or on the rim
     g.waypoint?.drawMini(ui.minimapCanvas, pos, g.cam.yawCur, 80); // round 33: V's own mark, on its spot or on the rim
   }
 }

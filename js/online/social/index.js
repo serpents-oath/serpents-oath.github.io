@@ -16,6 +16,7 @@ import { socialApi } from './api.js';
 import { createWindows } from './windows.js';
 import { openEmblemEditor, toDataUrl } from './emblem.js';
 import { placeGuildmaster, GM_KEY } from './npc.js';
+import { createPartyMap } from './partymap.js';
 import { S, fmt, socialError } from './strings.js';
 import { POLL_MS, GUILD_FEE, partyShare, sharers, PARTY_MAX } from './rules.js';
 import { consume } from '../../input.js';
@@ -41,6 +42,8 @@ export function initSocial(g, { client = online } = {}) {
   const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* no audio yet */ } };
   const toast = (s, ms = 3800) => { if (s) g.ui?.toast?.(esc(s), ms); };
   let st = null, partyTopic = null, unParty = null, unMine = null, myTopic = null, gm = null, talking = false, inflight = null, again = false;
+  // (Roy 27.10) my party's members on the minimap and the world map, wherever they are: js/maps.js draws g.partyMap
+  const partyMap = g.partyMap = createPartyMap(g, { rt });
 
   // ---------------------------------------------------------------- the server's view
   async function refresh() {
@@ -60,6 +63,7 @@ export function initSocial(g, { client = online } = {}) {
     rt.setMyState({ party_id: st?.party?.id || null, guild_id: st?.guild?.id || null, guild_name: st?.guild?.name || null, guild_emblem: toDataUrl(st?.guild?.emblem) });
     const topic = st?.party ? 'party:' + st.party.id : null;
     if (topic !== partyTopic) { unParty?.(); unParty = topic ? rt.on(topic, onPartyMsg) : null; partyTopic = topic; }
+    partyMap.setParty(st?.party || null, topic);
     const mt = 'player:' + me;
     if (mt !== myTopic) { unMine?.(); unMine = rt.on(mt, (m) => { if (m?.type === 'social') refresh(); }); myTopic = mt; }
     overheads(); cards(); wins.render();
@@ -247,7 +251,7 @@ export function initSocial(g, { client = online } = {}) {
   setInterval(() => { if (g.state === 'play' && document.visibilityState !== 'hidden') refresh(); }, POLL_MS);
   refresh();
 
-  g.social = { refresh, state: () => st, wins, act, api, openFound, openEmblem, talkGM, gm: () => gm, placeGM, rt };
+  g.social = { refresh, state: () => st, wins, act, api, openFound, openEmblem, talkGM, gm: () => gm, placeGM, rt, partyMap };
   globalThis.__social = g.social; // (tests)
   return g.social;
 }
