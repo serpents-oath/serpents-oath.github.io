@@ -163,6 +163,9 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
 
     rpc: (fn, args = {}) => authed('/rest/v1/rpc/' + fn, { body: args }),
     select: (pathAndQuery) => authed('/rest/v1/' + pathAndQuery, { method: 'GET' }),
+    // a fresh access token (refreshed when it is about to run out), for the realtime socket (js/online/realtime.js)
+    accessToken: () => token(),
+    get url() { return base; }, get key() { return key; },
     // the GM unlock (the chat phase sends the typed code here); the server checks it and keeps the tries
     async adminUnlock(code) {
       const r = await authed('/rest/v1/rpc/admin_unlock', { body: { p_code: String(code ?? '') } });

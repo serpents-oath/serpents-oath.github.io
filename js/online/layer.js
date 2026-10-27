@@ -1,0 +1,60 @@
+// BETA ONLINE, Phase H: the online layer in the world. main.js loads this module only in online play (never in the
+// campaign, which so never opens a socket), once the world is up, and calls g.rtFrame(dt) every frame (menus included,
+// so the others keep walking while my satchel is open).
+//   the connection and the API: js/online/realtime.js (rt)
+//   the other players' figures: js/online/avatars.js        (g.avatarRig(appearance), when set, builds their bodies)
+//   names and speech bubbles:   js/online/overhead.js
+//   the chat on the left:       js/online/chat.js
+//   the right-click menu:       js/online/playermenu.js     (Whisper here; the social phase adds party, guild, friend)
+import { rt } from './realtime.js';
+import { createAvatars } from './avatars.js';
+import { createOverhead } from './overhead.js';
+import { createChat, CHAT_TEXT } from './chat.js';
+import { createPlayerMenu, registerAction } from './playermenu.js';
+import { t } from '../i18n.js';
+import { L } from '../text.js';
+
+const S = {
+  down: L('אין חיבור לשחקנים האחרים כרגע. מנסים שוב…', 'Cannot reach the other players right now. Trying again…'),
+  back: L('מחוברים שוב לשחקנים האחרים.', 'Connected to the other players again.'),
+  whisper: L('לחישה', 'Whisper'),
+};
+
+let started = null;
+export function startOnlineLayer(g, { audio } = {}) {
+  if (started) return started;
+  const sfx = (n, v) => { try { audio?.sfxPlay?.(n, v); } catch { /* */ } };
+  rt.attach(g);
+  const avatars = createAvatars(g, rt);
+  const overhead = createOverhead(g, rt, avatars);
+  let chat = null, menu = null, tries = 0, retryT = null;
+
+  registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
+
+  async function up() {
+    clearTimeout(retryT);
+    const ok = await rt.connect({ g });
+    if (!ok) {
+      if (['SIGNED_OUT', 'NOT_CONFIGURED', 'NO_CHARACTER', 'NO_CRYPTO'].includes(rt.lastError)) return; // (a dev start with no account or character: nothing to join)
+      if (tries++ === 0) g.ui?.toast?.(t(S.down), 4000);
+      retryT = setTimeout(up, Math.min(60000, 5000 * tries));
+      return;
+    }
+    chat ||= createChat(g, rt, overhead, { sfx });
+    menu ||= createPlayerMenu(g, rt, avatars, { sfx });
+    rt.chat = chat;
+    if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
+    tries = 0;
+  }
+  g.rtFrame = (dt) => {
+    rt.frame();
+    avatars.update(dt);
+    overhead.update();
+    chat?.update();
+  };
+  addEventListener('pagehide', () => { rt.disconnect(); });
+  globalThis.__rt = rt; // (tests and the console)
+  started = { rt, avatars, overhead, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  rt.layer = started;
+  return started;
+}
