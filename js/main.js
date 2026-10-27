@@ -20,6 +20,7 @@ import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
+import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
@@ -273,6 +274,7 @@ function hurtAnimal(c, n) {
 }
 function hitEnemy(e, mul, heavy, from, extra = {}) {
   const H = g.hero, W = H.W;
+  if (g.statDamage) mul *= g.statDamage(extra); // BETA ONLINE Phase E: STR on physical hits, INT on magic ones (js/online/stats.js); never set in the campaign
   // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
   const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
   let amount = dmg;
@@ -771,6 +773,7 @@ const S = {
 };
 g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
+if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -1028,6 +1031,7 @@ function loop() {
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
+  if (consume('stats') && g.statsWin) g.statsWin.toggle(); // BETA ONLINE: O, the stats window (js/online/statswin.js; it never pauses)
   g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
   { const menu = g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen(), P = g.player; // v31b: the cursor over a monster or a person (hover.js)
     hover.tick(R.camera, g.state === 'play' && !menu && !g.cutscene && !!P && !P.dead && !document.getElementById('pause'), !!P && !P.rig?.unarmed && !g.townPeace); }
@@ -2186,6 +2190,7 @@ async function startGame(sv) {
   g.deathFx = DeathFx(g);
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
+  await g.onlineStats?.beforeHero?.(); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
   g.hero = new Hero(sv.hero || {});
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
