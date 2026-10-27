@@ -13,6 +13,7 @@ import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
+import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
@@ -20,13 +21,15 @@ import { makeV, makeStatue, animateRig, box, tcyl, ball, mat, stowWeapons } from
 import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, player, slotThumb, saveThumb, storeLang } from './save.js'; // v31b: three save slots
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
+import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
-import { checkForUpdate } from './update.js';
+import { checkForUpdate, BUILD_ROUND } from './update.js';
+import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
@@ -273,6 +276,7 @@ function hurtAnimal(c, n) {
 }
 function hitEnemy(e, mul, heavy, from, extra = {}) {
   const H = g.hero, W = H.W;
+  if (g.statDamage) mul *= g.statDamage(extra); // BETA ONLINE Phase E: STR on physical hits, INT on magic ones (js/online/stats.js); never set in the campaign
   // round 31 (Roy): a skill's blow rolls its crit like a swing does (her crit, her weapon's, a skill's own critAdd)
   const { dmg, crit } = swingDamage(H, mul, Math.random, (g.critBonus || 0) + (extra.critAdd || 0) + (extra.tick2 ? 0 : g.items?.critAdd(e) || 0), extra.skill ? skillBase(W) : undefined);
   let amount = dmg;
@@ -329,7 +333,7 @@ g.onEnemyKilled = (e) => {
   const H = g.hero, R = g.mdb ? g.mdb.reward(e) : null; e._rewarded = true;
   g.items?.onKill(e);
   const exp = R ? R.exp : e.exp;
-  if (exp && !e.noExp) giveExp(exp, e.pos);
+  if (exp && !e.noExp && !g.partyExp?.(exp, e)) giveExp(exp, e.pos); // (BETA ONLINE: a party shares it, js/online/social/index.js)
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (R) for (const [id, n] of R.drops) if (ITEMS[id]) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
@@ -640,11 +644,12 @@ function showHowTo() {
   return new Promise((res) => {
     const list = input.touch ? TX.howTouch : TX.howDesk;
     const items = list.map(([k, d]) => `<li><b>${t(typeof k === 'function' ? k() : k)}</b><span>${t(d)}</span></li>`).join(''); // desktop keys are read from the bindings (i18n.js howDesk)
-    const was = g.paused; g.paused = true;
+    // nopause: no pause of its own. It opens from the settings: in the campaign those already hold the game still (g.paused stays
+    // set while it shows), online nothing does
     const o = ui.overlay('howto', `<h2>${t(UI.howTitle)}</h2><ul>${items}</ul><p class="help">${t(TX.howObj)}</p><button class="slab" data-a="go">${t(UI.howGo)}</button>`);
     const go = () => {
       if (!howOpen) return; howOpen = null;
-      audio.sfxPlay('ui'); ui.closeOverlay('howto'); g.paused = was; clock.getDelta(); clearEdges(); save({ howSeen: true }); res();
+      audio.sfxPlay('ui'); ui.closeOverlay('howto'); clock.getDelta(); clearEdges(); save({ howSeen: true }); res();
     };
     howOpen = go;
     o.querySelector('[data-a=go]').onclick = go;
@@ -675,11 +680,11 @@ const SKILL_HOW = {
 function showSkillHow() {
   return new Promise((res) => {
     const items = SKILL_HOW.rows().map(([k, d]) => `<li><b>${t(k)}</b><span>${t(d)}</span></li>`).join('');
-    const was = g.paused; g.paused = true;
+    // (nopause: a window like the others now, the game runs on under it)
     const o = ui.overlay('skillhow', `<h2>${t(SKILL_HOW.title)}</h2><p class="lead">${t(SKILL_HOW.intro)}</p><ul>${items}</ul><p class="help">${t(SKILL_HOW.help)}</p><button class="slab" data-a="go">${t(UI.tipGot)}</button>`);
     o.querySelector('.frame').setAttribute('aria-labelledby', 'skillhowttl'); o.querySelector('h2').id = 'skillhowttl';
     let done = false;
-    const go = () => { if (done) return; done = true; howOpen = null; audio.sfxPlay('ui'); ui.closeOverlay('skillhow'); g.paused = was; clock.getDelta(); clearEdges(); res(); };
+    const go = () => { if (done) return; done = true; howOpen = null; audio.sfxPlay('ui'); ui.closeOverlay('skillhow'); clock.getDelta(); clearEdges(); res(); };
     howOpen = go; // (Enter closes it too, as the how-to card)
     o.querySelector('[data-a=go]').onclick = go;
     setTimeout(() => o.querySelector('button').focus(), 30);
@@ -693,8 +698,9 @@ function skillHowSoon() {
 }
 
 const HOW_HINT = {
-  desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
-  touch: L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
+  desk: () => { const k = ['Esc', ...actionKeys(['pause']).split(' ').filter((x) => x !== '—' && x !== 'Esc')].join(' / '); return isOnline() ? L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בהגדרות (${k}).`, `<b>How to play</b>: the keys and controls wait in the settings (${k}).`) : L(`<b>איך משחקים</b>: המקשים וההסברים מחכים בתפריט ההפסקה (${k}).`, `<b>How to play</b>: the keys and controls wait in the pause menu (${k}).`); },
+  touch: isOnline() ? L('<b>איך משחקים</b>: כל הכפתורים מוסברים בהגדרות (הכפתור למעלה).', '<b>How to play</b>: every button is explained in the settings (the button at the top).') // nopause: online the settings don't pause
+    : L('<b>איך משחקים</b>: כל הכפתורים מוסברים בתפריט ההפסקה (כפתור ההפסקה למעלה).', '<b>How to play</b>: every button is explained in the pause menu (the pause button at the top).'),
 };
 
 // ---------------- script API (the story and quests use this) ----------------
@@ -771,6 +777,7 @@ const S = {
 };
 g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
+if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -1021,6 +1028,7 @@ function usePotion(kind) {
   syncHud(true);
 }
 
+let mapT = 0; // nopause: the open map's arrow is moved five times a second
 function loop() {
   requestAnimationFrame(loop);
   let dt = Math.min(clock.getDelta(), 1 / 20);
@@ -1032,15 +1040,21 @@ function loop() {
   // BETA ONLINE Phase H: the other players, their names, the chat (js/online/layer.js), loaded only in online play, so the
   // campaign never opens a socket; every frame, menus included, so the others keep moving while a window is open
   if (g.state === 'play') { if (!g.rtStarted) { g.rtStarted = true; if (isOnline()) import('./online/layer.js').then((m) => m.startOnlineLayer(g, { audio })).catch((e) => console.warn('[online]', e)); } g.rtFrame?.(dt); }
-  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (howOpen) howOpen(); else if (document.getElementById('mounthelp')) document.querySelector('#mounthelp [data-a=go]')?.click(); /* nopause: Esc puts the how-to and mount cards away too (the game runs under them; they only come up with nothing else open, so a map or satchel over them is newer and goes first) */ else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
-  g.calm?.tick(); // no fighting while she talks (flow.js); also while a shop or a quest offer holds the game still
+  if (consume('stats') && g.statsWin) g.statsWin.toggle(); // BETA ONLINE: O, the stats window (js/online/statswin.js; it never pauses)
+  g.calm?.tick(); // no fighting while she talks (flow.js): dialogue and scenes only (nopause: a window is not a talk)
   { const menu = g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen(), P = g.player; // v31b: the cursor over a monster or a person (hover.js)
     hover.tick(R.camera, g.state === 'play' && !menu && !g.cutscene && !!P && !P.dead && !document.getElementById('pause'), !!P && !P.rig?.unarmed && !g.townPeace); }
-  if (g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen()) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // a menu drops a wind-up
-  { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused or in a menu)
+  // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
+  // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
+  // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // (the settings drop a wind-up)
+  if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
+  if (ui.mapOpen && g.player && (mapT += dt) > .2) { mapT = 0; const P = g.player; ui.mapPlayer?.({ x: P.pos.x, z: P.pos.z, facing: P.facing, angle: P.facing }); } // her arrow follows her on the open map
+  { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
   if (slowT > 0) { slowT -= dt; dt *= .22; } // the level-up beat (see giveExp)
   if (stopT > 0) { stopT -= dt; dt *= .16; } // (round 24: a hit-stop is a slow beat, not a dead freeze: .05 read as a stutter)
   combatTick(dt); dt *= g.timeK; // left Ctrl: x1.5 out of a fight
@@ -1096,10 +1110,12 @@ function loop() {
   for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
   // far wild monsters think four times less often
+  g.hitReact?.pre(g.enemies); // v31b: last frame's hit-reaction layer off before they animate (hitreact.js)
   for (const e of g.enemies) {
     if (e.wild && Math.abs(e.pos.x - p.pos.x) + Math.abs(e.pos.z - p.pos.z) > 75) { e._acc = (e._acc || 0) + dt; if ((e._f = (e._f || 0) + 1) % 4) continue; e.update(Math.min(.2, e._acc)); e._acc = 0; }
     else e.update(dt);
   }
+  g.hitReact?.post(g.enemies, dt); // ...and this frame's on, after
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
   g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
@@ -1953,8 +1969,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc הפסקה`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc pause`);
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
 }
 
 // ---------------- pause ----------------
@@ -1978,16 +1994,17 @@ function togglePause(tab, mode) {
   if (document.getElementById('pause')) { closePause(); return; }
   const home = mode === 'home' || (mode === undefined && g.state === 'title');
   if (!home) pauseHome = null;
-  g.paused = true;
+  const holds = home || !isOnline(); // nopause (Roy 26.10): the campaign's settings are the one window that pauses; online they don't
+  g.paused = holds;
   const TABS = home ? PAUSE_TABS.filter(([id]) => id !== 'lang') : PAUSE_TABS;
   if (typeof tab === 'string' && TABS.some(([id]) => id === tab)) pauseTab = tab;
   if (!TABS.some(([id]) => id === pauseTab)) pauseTab = 'game';
   const help = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
   const pane = (id, html) => `<div class="ppane" role="tabpanel" id="ppane-${id}" aria-labelledby="ptab-${id}" data-tab="${id}" hidden>${html}</div>`;
-  const o = ui.overlay('pause', `<h2>${t(home ? UI.settings : UI.paused)}</h2>
+  const o = ui.overlay('pause', `<h2>${t(holds && !home ? UI.paused : UI.settings)}</h2>
     <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
     <div class="ppanes">
-    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
+    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><button class="slab ghost" data-a="bug">${t(BUGX.button)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
     ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
       <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
@@ -1999,6 +2016,7 @@ function togglePause(tab, mode) {
   if (home) o.classList.add('homeset');
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(undefined, home ? 'home' : null); o2focus('how'); }; // back to the menu it came from
+  o.querySelector('[data-a=bug]').onclick = () => bugReport(); // over the settings window; closing it comes back here
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
@@ -2043,6 +2061,23 @@ const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'M
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
+}
+// Report a bug (js/bugreport.js): the window over the settings, with what goes along by itself: the round, the launcher's
+// version, the language, and where she is (the nearest named place, level, rough position) and the frame rate
+function bugReport() {
+  return openBugReport({
+    root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, launcher: window.soShell?.version || null, lang: LANG,
+    signedIn: isOnline() && online.signedIn(), onClose: () => { clock.getDelta(); clearEdges(); },
+    context: () => {
+      const c = { screen: g.state, fps: currentFps(), gfx: GFX.tier, touch: !!input.touch || undefined };
+      if (g.state === 'play' && g.hero && g.player) {
+        const realm = g.world?.realm, p = g.player.pos, at = realm ? g.realmReturn : [p.x, p.z];
+        c.area = areaOf(at, realm?.id)?.en; c.realm = realm?.id; c.level = g.hero.level; c.chapter = g.story?.ch;
+        c.pos = [Math.round(p.x / 10) * 10, Math.round(p.z / 10) * 10];
+      }
+      return c;
+    },
+  });
 }
 const o2focus = (a) => { const b = document.querySelector(`#pause [data-a=${a}]`); const p = b?.closest('.ppane'); if (p?.hidden) document.querySelector(`#pause .ptab[data-tab="${p.dataset.tab}"]`)?.click(); b?.focus(); };
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); const back = pauseHome; if (back && g.state === 'title') back(); }
@@ -2096,7 +2131,7 @@ function titleUpdate(dt) {
 function showTitle() {
   g.state = 'title'; buildTitle();
   audio.init(); audio.play('theme', { fade: 2.5 });
-  ui.pauseBtn.setAttribute('aria-label', t(UI.paused));
+  ui.pauseBtn.setAttribute('aria-label', t(isOnline() ? UI.settings : UI.paused)); // nopause: online the button opens settings that don't pause
   const pl = player(); // the player's music / sound choices (an old save's are moved here by loadSlots)
   { const p0 = player(); if (p0.music === false) audio.setMusic(false); if (p0.sfx === false) audio.setSfx(false); }
   createHome(document.getElementById('ui'), homeOpts());
@@ -2104,7 +2139,7 @@ function showTitle() {
   if (pl.sfx === false) audio.setSfx(false);
   // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
   window.addEventListener('keydown', (e) => {
-    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
+    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen || bugReportOpen()) return;
     if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
   }, true);
 }
@@ -2227,6 +2262,7 @@ async function startGame(sv) {
     for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
     registerHamadryad(ETYPES, B.BESTIARY); // v31: the Hamadryad Oak (hamadryad.js), before its META is made
     MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
+    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); } // BETA ONLINE: the online world's own levels, 1-300
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }
@@ -2246,6 +2282,7 @@ async function startGame(sv) {
   g.deathFx = DeathFx(g);
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
+  await g.onlineStats?.beforeHero?.(); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
   g.hero = new Hero(sv.hero || {});
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
@@ -2267,6 +2304,7 @@ async function startGame(sv) {
   g.story = new Story(g, S, sv.story);
   registerSites(g);
   g.poi = registerPOIs(g);
+  if (isOnline()) import('./online/social/index.js').then((m) => m.initSocial(g)).catch((e) => console.warn('social', e)); // BETA ONLINE Phase I: party, guild, friends (the guild master stands in Elaia)
   g.vehicles = new Vehicles(g, sv.vehicles);
   g.portals = new Portals(g);
   g.quests = new Quests(g, sv.quests);
@@ -2280,6 +2318,7 @@ async function startGame(sv) {
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
+  try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)
   try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
@@ -2345,4 +2384,5 @@ if (qs.get('play')) {
   startGame(sv);
 }
 checkForUpdate(); // (a newer round on the site: a notice, never a block)
+initBugReports({ client: online, mode: isOnline() ? 'online' : 'campaign' }); // reports written offline last time are sent now
 loop();

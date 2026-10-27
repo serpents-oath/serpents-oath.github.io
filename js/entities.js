@@ -12,6 +12,8 @@ import { pxRig } from './render.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
+import { isOnline } from './mode.js';
+import { sightOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
@@ -27,6 +29,13 @@ export const dmgTone = (r) => (r >= 1.15 ? 2 : r >= 1.03 ? 1 : 0);
 // round 33 (Roy): her body only glows a breath of white when she is hit (it used to blink full white, then red): each of her
 // materials gets a private copy with a faint white emissive, swapped in for a moment (Player.flashBody)
 const FLASH_PEAK = .12, FLASH_DUR = .2;
+// her base speed on foot (m/s; a sprint is 1.65 x this). Roy (26.10, campaign and online): once her speed is more than 30%
+// over it (FAST_RUN) her sprint runs with her weapon swept back behind her (models.js trailV); what counts is what moves her
+// faster or slower than the base (Player.speedUp): the gear's move bonus and a blessing's (hero.stats.speed, a future online
+// speed stat too), a slow, deep water, and online the dev multiplier ?spd=1.4 (a test hook; the campaign ignores it).
+export const BASE_SPEED = 5.4, FAST_RUN = 1.3;
+const ONLINE = isOnline(); // (the mode never changes while a page runs: mode.js)
+const DEV_SPD = (() => { if (!ONLINE) return 1; try { return Math.max(.1, Math.min(4, +new URLSearchParams(location.search).get('spd') || 1)); } catch { return 1; } })();
 const flashMats = new WeakMap();
 const flashMat = (m) => {
   let f = flashMats.get(m);
@@ -175,7 +184,7 @@ for (const s of Object.values(STYLE)) { s.combos = s.steps.length; s.mul = s.ste
 export class Player extends Actor {
   constructor(g, x, z, hero) {
     super(g, g.heroRig?.() || makeV(), x, z); // (BETA ONLINE: an online character's own body, js/online/play.js)
-    this.hero = hero; this.speed = 5.4;
+    this.hero = hero; this.speed = BASE_SPEED; this.devSpeedMul = DEV_SPD; // (online only: Player.speedK)
     this.atk = -1; this.combo = 0; this.comboWin = 0; this.atkCd = 0; this.hitDone = false; this.atkBuf = 0;
     this.roll = -1; this.rollCd = 0; this.rollDir = new THREE.Vector3(); this.inv = 0;
     this.block = false; this.calmT = 99; this.skillT = -1; this.skillId = null; this.drinkT = -1; this.cheerT = -1;
@@ -259,6 +268,9 @@ export class Player extends Actor {
     this.snare = Math.max(this.snareT > 0 ? this.snare : 0, Math.min(.7, k)); this.snareT = Math.max(this.snareT, dur); this.snareC = color;
   }
   get snareK() { return this.snareT > 0 ? 1 - this.snare : 1; }
+  // what her speed is multiplied by beyond the base: the worn gear's and blessings' move bonus (hero.stats.speed, capped) and,
+  // online only, the dev multiplier (campaign: devSpeedMul is always 1, so this is 1 + stats.speed as before)
+  get speedK() { return (1 + (this.hero.stats.speed || 0)) * (ONLINE ? this.devSpeedMul || 1 : 1); }
   // stamina: rolls and sprinting spend it, it flows back after a short rest
   spend(n) { if (this.st < n) { this.g.onNoStamina?.(); return false; } this.st -= n; this.stT = .7; return true; }
   // a step of walking at speed (vx, vz). On ice (ice.js) without ice boots (bonus.ice) her feet find little grip (Roy:
@@ -270,7 +282,7 @@ export class Player extends Actor {
     v.t = now;
     const grip = Math.min(1, this.hero.bonus.ice || 0), ice = this.mounted || this.drag ? 0 : (g.world.iceAt?.(this.pos.x, this.pos.z) || 0) * (1 - grip);
     if (ice > 0) {
-      const cap = this.speed * (1 + (this.hero.stats.speed || 0)) * 1.15, s = Math.hypot(vx, vz); // a sprint is barely faster than a walk
+      const cap = this.speed * this.speedK * 1.15, s = Math.hypot(vx, vz); // a sprint is barely faster than a walk
       if (s > cap) { vx *= cap / s; vz *= cap / s; }
     }
     const lam = (vx || vz ? 1.8 : 2.4) * ice + 40 * (1 - ice), k = ice > 0 ? 1 - Math.exp(-lam * dt) : 1; // ~2 m of glide from a walk
@@ -351,7 +363,7 @@ export class Player extends Actor {
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line
       this.skillWalk = false;
-      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
+      if (moving && ctl && Math.abs(this.pos.x - sx) + Math.abs(this.pos.z - sz) < 1e-4) { const k = this.speed * this.speedK * (this.skillMove || SKILL_WALK) * wadeK * dt; this.moveBy(mv.x * k, mv.y * k); this.skillWalk = !this.lift; }
       if (this.anim.skill) this.anim.skill.walk = this.skillWalk; // her legs keep walking under the skill's pose (models.js)
       if (this.skillT >= 1) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillWalk = false; }
     } else if (this.drinkT >= 0) {
@@ -418,7 +430,7 @@ export class Player extends Actor {
       } else if (moving) {
         const run = ctl.sprint && !this.block && !this.tired && this.st > 0 && !this.drag;
         if (run) { this.sprinting = true; if (g.inCombat?.() !== false) { this.st -= dt * 15; this.stT = .6; if (this.st <= 0) { this.st = 0; this.tired = true; } } } // out of a fight running is free (Roy; main.js combatTick)
-        const sp = this.speed * (1 + (this.hero.stats.speed || 0)) * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
+        const sp = this.speed * this.speedK * (this.block ? .45 : run ? 1.65 : this.drag ? .55 : 1) * wadeK * this.snareK; // a load on a rope: slow, heavy steps
         this.iceStep(dt, mv.x * sp, mv.y * sp); // (on ice her speed lags the stick, see iceStep)
         if (!(this.block && ctl.aim)) this.facing = lerpAng(this.facing, Math.atan2(mv.x, mv.y), 1 - Math.pow(.0001, dt));
         this.stepT = (this.stepT || 0) + dt * wadeK * (run ? 1.5 : 1);
@@ -429,6 +441,11 @@ export class Player extends Actor {
     if (depth > .2 && moving && Math.random() < .25) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + depth, this.pos.z), 1, { color: '#e8f8ff', speed: 1.4, life: .35, gravity: 5, size: .1 });
     if (this.cheerT >= 0) { this.cheerT += dt / 1.1; this.anim.cheer = this.cheerT; if (this.cheerT >= 1) { this.cheerT = -1; this.anim.cheer = -1; } }
     if (!this.walkTarget) { this.anim.moving = moving && ctl && !ctl.attackHeld && this.atk < 0 && this.roll < 0 && (this.skillT < 0 || this.skillWalk) && this.charge < 0 && !swim; this.anim.speed = (this.block ? .5 : this.sprinting ? 1.55 : this.drag ? .62 : 1) * wadeK; this.anim.run = this.sprinting && !swim; }
+    // Roy 26.10 (campaign and online): her running speed over its base (everything that makes her faster or slower; the
+    // sprint itself is what is compared, its own 1.65 x is not counted); more than 30% over it and her sprint trails her weapon
+    // behind her (models.js trailV; a little under 1.3 to drop it, so a speed right at the line never flickers)
+    this.speedUp = (this.speed / BASE_SPEED) * this.speedK * this.snareK * wadeK;
+    this.anim.trail = !!this.anim.run && this.anim.moving && this.speedUp > (this.anim.trail ? FAST_RUN - .02 : FAST_RUN);
     this.anim.drag = !!this.drag && !swim;
     // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
     this.anim.calm = g.inCombat?.() === false;
@@ -801,6 +818,7 @@ export class Enemy extends Actor {
     this.facing = Math.random() * Math.PI * 2;
     this.night = null;
     g.mdb?.initEnemy(this, opts); // round 33: its species' AI, moves, leader strength, night layer (monsterdb.js)
+    { const S = sightOf(this, opts); this.sightK = S.k; this.touchR = S.touch; } // BETA ONLINE (online/mobs.js): sight x k, body contact; off: k 1, touch 0
   }
   // its blow: the authored one at its level, harder for every level it has over the hero (+6% each, pacing.js UNDER)
   get dmg() { const H = this.g.hero, k = (this.nightK || 1) * (this.buffUntil > this.g.time ? this.buffK || 1 : 1); return (H ? this._dmg * underLevelMul(this.level, H.level) : this._dmg) * k; } // round 33: x1.3 at night (once), a howl's lift
@@ -1084,7 +1102,8 @@ export class Enemy extends Actor {
       }
       case 'idle': {
         // graze around the den until someone comes close
-        if (tgt && (this.ai && !this.story ? g.mdb.ai.wantsFight(this, d, tp) : d < this.aggro) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
+        const dd = this.sightD(d); // (BETA ONLINE: the distance as its sight judges it, see sightD; touchR: she is on it)
+        if (tgt && ((this.ai && !this.story ? g.mdb.ai.wantsFight(this, dd, tp) : dd < this.aggro) || d < this.touchR) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
         this.wanderT -= dt;
         if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * (this.ai ? g.mdb.ai.wanderR(this) : 7); this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
         if (this.wanderTo) {
@@ -1096,7 +1115,7 @@ export class Enemy extends Actor {
       }
       case 'lurk': {
         // an ambusher keeps still (a tree, a girl by the road, a heap of stones) until she is right on it
-        if (tgt && d < (T.ambush.r || 6) && !g.cutscene && !this.townShut(tp)) {
+        if (tgt && (this.sightD(d) < (T.ambush.r || 6) || d < this.touchR) && !g.cutscene && !this.townShut(tp)) { // (BETA ONLINE sight: see idle)
           this.state = 'chase'; this.cd = .15; this.alert(); sfx('en_ambush', 'boss_hiss', { vol: .7 }); g.shake(.12);
           g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .4, this.pos.z), 14, { colors: T.splash || ['#8a7b62'], speed: 3, life: .5, gravity: 6 });
           g.floatAt?.(this.pos, '!', 'crit', T.height || 2);
@@ -1110,7 +1129,7 @@ export class Enemy extends Actor {
         const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, .2);
         this.moveBy(Math.sin(a) * T.speed * dt, Math.cos(a) * T.speed * dt); anim.moving = true;
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .25 * dt);
-        if (tgt && d < this.aggro * .6 && !this.townShut(tp)) this.state = 'chase';
+        if (tgt && (this.sightD(d) < this.aggro * .6 || d < this.touchR) && !this.townShut(tp)) this.state = 'chase'; // (BETA ONLINE sight: see idle)
         break;
       }
       case 'chase': {
@@ -1299,6 +1318,9 @@ export class Enemy extends Actor {
     const k = Math.round(this.hp / this.maxHp * 33);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
   }
+  // BETA ONLINE (online/mobs.js sightOf): the distance as its sight judges it: d itself (sightK 1, always so when the rules are off),
+  // farther for a narrowed sight, never in sight at all (k 0: under level 30)
+  sightD(d) { const k = this.sightK ?? 1; return k === 1 ? d : k > 0 ? d / k : Infinity; }
   alert() { if (this.T.flying) audio.sfxPlay('swing'); if (this.ai) this.g.mdb?.ai.alerted(this); }
   restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
   // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
@@ -1498,6 +1520,7 @@ export class Enemy extends Actor {
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
+    if (!o.dot) g.hitReact?.hit(this, amount, from, o); // v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
     if (this.hp <= 0) { sfx('kill_blow', null, { heavy: this.T.heavy || this.elite || this.T.boss }); this.die(); }
     return true;
@@ -1511,6 +1534,7 @@ export class Enemy extends Actor {
     if (o.crit) sfx('hit_crit', null, { vol: LOUD });
   }
   addDot(kind, dps, dur, stacks = 1) {
+    if (this.touchR && (this.state === 'idle' || this.state === 'return' || this.state === 'lurk')) { this.state = 'chase'; if (this.ai) this.g.mdb?.ai.alerted(this); } // BETA ONLINE (online/mobs.js): a burn or poison from her side is an attack too
     if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
     const same = this.dots.filter((d) => d.kind === kind);
     if (same.length >= stacks) { same[0].t = dur; return; }

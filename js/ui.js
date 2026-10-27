@@ -4,7 +4,8 @@
 // handed to style.css as CSS custom properties (--mz, --emblem, --pi-<icon> ...).
 import { t, UI, NAMES } from './i18n.js';
 import * as I18N from './i18n.js';
-import { input, consume } from './input.js';
+import { input, consume, moveKey } from './input.js';
+import { isOnline } from './mode.js';
 import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
 import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
@@ -1182,8 +1183,9 @@ export function createUI(root) {
   ui.relabel = () => {
     $('.lvl .lv', hud).textContent = t(UI.lv);
     for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory], [skBtn, IX.skills]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
-    if (!pauseBtn.getAttribute('aria-label')) pauseBtn.setAttribute('aria-label', t(UI.pause));
-    pauseBtn.title = t(UI.pause);
+    const PB = isOnline() ? UI.settings : UI.pause; // nopause (Roy 26.10): online the button opens settings that don't pause
+    if (!pauseBtn.getAttribute('aria-label')) pauseBtn.setAttribute('aria-label', t(PB));
+    pauseBtn.title = t(PB);
     mm.setAttribute('aria-label', t(UI.worldMap)); mm.title = t(UI.worldMap);
     $('.slot.php', hud).setAttribute('aria-label', t(UI.potionHp));
     $('.slot.pmp', hud).setAttribute('aria-label', t(UI.potionMp));
@@ -2200,6 +2202,15 @@ export function createUI(root) {
     else if ('fog' in opts) drawFog(M);
     if ('markers' in opts || 'player' in opts) { renderMarkers(M); renderLegend(M); if (M.popFor) hidePop(); }
   };
+  // nopause (Roy 26.10): the game runs on under the map, so her arrow follows her (main.js, a few times a second). Only the
+  // arrow moves: the pins, an open pop-up and the view stay as they are
+  ui.mapPlayer = (p) => {
+    const M = map, e = M?.playerEl; if (!e || !e.isConnected || !p) return;
+    M.opts.player = p; e._m = p; e._uv = toUV(p);
+    e._x = M.ox + e._uv[0] * M.iw * M.s; e._y = M.oy + e._uv[1] * M.ih * M.s;
+    e.style.transform = `translate(${e._x.toFixed(1)}px,${e._y.toFixed(1)}px)`;
+    const pa = e.querySelector('.pa'); if (pa) pa.style.transform = `rotate(${(Math.PI - (p.angle ?? p.facing ?? Math.PI)).toFixed(3)}rad)`;
+  };
   ui.closeMap = () => {
     const M = map; if (!M) return;
     play('map_close');
@@ -2242,8 +2253,8 @@ export function createUI(root) {
     if (inv) { ui.refreshInventory(opts.data, opts.tab); Object.assign(inv.cb, pickCbs(opts)); return; }
     play('inv_open');
     const prevFocus = document.activeElement;
-    // v31b (Roy's choice, option 4 "Side Satchel"): a slim drawer fixed at the screen's edge (right; left in Hebrew), the world
-    // in sight beside it (paused, dimmed toward the drawer). On top her small figure with the seven worn places, then the five
+    // v31b (Roy's choice, option 4 "Side Satchel"): a slim drawer; nopause (Roy 26.10): fixed in the middle of the screen, the
+    // world in sight around it and running on (style.css). On top her small figure with the seven worn places, then the five
     // section icons and a tight grid of item icons; everything about an item is on its hover card, over the world.
     const el = h(`<div id="inventory" class="overlay invov" role="dialog" aria-modal="true" aria-labelledby="invttl">
       <aside class="invbook" tabindex="-1">
@@ -3196,7 +3207,7 @@ export function createUI(root) {
     ui.tip('questOffer', UI.tips.questOffer);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(false); }
-      e.stopPropagation(); // keep Space/T from also advancing dialogue or swinging
+      if (!moveKey(e)) e.stopPropagation(); // keep Space/T from also advancing dialogue or swinging (nopause: WASD still walk her)
     });
     setTimeout(() => $(locked ? '.decline' : '.accept', el)?.focus(), 30);
   });
@@ -3259,7 +3270,7 @@ export function createUI(root) {
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
     const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     window.addEventListener('keydown', keyClose, true);
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } e.stopPropagation(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her)
     draw();
     shopWin.restore();
   });

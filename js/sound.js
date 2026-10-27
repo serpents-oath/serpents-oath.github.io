@@ -57,6 +57,7 @@ class SoundDirector {
     const H = this.g.hero; if (!H) return;
     const id = H.weapon, W = H.W, cat = AD.weaponCategory(W, safe(() => catOf(id)));
     audio.setWeapon?.(W, cat);
+    audio.setOffhand?.(!!H.gear?.shield); // a shield in the off hand: the blade finisher's shove is the shield bash's (weaponsfx.js)
     if (this.wId !== undefined && id !== this.wId && !this.g.cutscene) audio.sfxPlay('wc_equip', { wc: cat, vol: .8 });
     this.wId = id;
   }
@@ -277,6 +278,7 @@ class SoundDirector {
   voice(e, P, kind, vol = 1) { audio.sfxPlay('mon_voice', { voice: P.voice, f0: P.f0 * (.94 + Math.random() * .12), w: P.w, kind, pos: e.pos, max: P.reach, vol }); }
   enemyHurt(e) {
     const P = this.profile(e), A = e._au || (e._au = { st: e.state, x: e.pos.x, z: e.pos.z, acc: 0, vcd: 0, step: 0 }), now = this.g.time;
+    if (this.g.hitReact?.on) return; // v31b: each type's own hurt sound (hitreact.js) plays instead
     if (now - (A.hurt || -9) < .55 || P.stone) return; A.hurt = now;
     this.voice(e, P, 'hurt', .75);
   }

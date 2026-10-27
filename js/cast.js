@@ -2581,6 +2581,27 @@ export function makeTrader(seed = 1, tint = '#e8b040') {
   sandals(r, '#5a3a22', '#8a5a30', female);
   return done(r);
 }
+// BETA ONLINE Phase I (online only: js/online/social/npc.js places one in Elaia): the guild master, who founds guilds.
+// A herald of the guilds: a deep-blue chiton with a gold key hem, a white himation on the shoulders, a gold laurel, and a
+// tall herald's staff with a square banner (a gold roundel on blue: the sign that a guild can be made here).
+export function makeGuildmaster(seed = 1, tint = '#2e6ab0') {
+  const R = rng(seed + 977), female = R() < .45, BLUE = '#1e3a7a', WH = '#f2ede2', GOLD = '#e8c050';
+  const { r, hair } = serviceBody(R, female, { top: BLUE, sleeve: BLUE, kind: 'guildmaster', grey: R() < .3 });
+  if (female) { longHair(r, hair, .5); bun(r, hair); } else { hairCap(r, hair); if (R() < .7) beard(r, hair, .24, 1); }
+  wreath(r, GOLD, .34, null, '#f0d070');
+  chiton(r, BLUE, { y1: -.78, trim: GOLD, key: tint }); neckTrim(r, GOLD);
+  cape(r, WH, .8, .46, { flare: .1 }); belt(r, GOLD, .12, '#f0d070', .05); pouch(r, '#5a3a24', 1);
+  sandals(r, '#5a3a22', '#8a5a30', female);
+  // the herald's staff and its banner
+  const st = staff(r.handR, '#6a4a2a', 2.3, .45); r.staff = st;
+  ball(st, .06, GOLD, 0, 1.62, .03, 0);
+  const bn = new THREE.Group(); st.add(bn); bn.position.set(0, 1.28, .05);
+  box(bn, .5, .04, .04, GOLD, .25, .2, 0); // the cross-bar
+  box(bn, .46, .5, .02, BLUE, .25, -.06, 0, kx('rug', BLUE));
+  box(bn, .2, .2, .03, GOLD, .25, -.04, 0); box(bn, .1, .1, .04, '#bd2b2b', .25, -.04, 0);
+  for (let i = 0; i < 3; i++) box(bn, .1, .08, .02, BLUE, .1 + i * .15, -.35, 0); // a fringed hem
+  return done(r);
+}
 
 // ======================================================================================
 // OLYMPIANS, HEROES, TITANS AND THE REST OF THE SHEET (for the chapters to come)
