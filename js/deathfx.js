@@ -4,19 +4,24 @@
 // something to happen."
 //
 // The moment, from the blow that kills her (main.js onPlayerDeath calls start(), the card's button calls stop()):
-//   0.0 - 0.5 s  on foot she sinks to one knee (p.anim.kneel)
-//   0.5 - 1.4 s  the grave rises out of the ground where she fell (a low mound of fresh earth, a marble stele with her
-//                sun-and-moon shield's emblem and a teal ribbon like her braids, a laurel wreath, flowers), with dust
-//   0.6 - 1.6 s  her body sinks into it and is gone
-//   0.9 - 2.1 s  her ghost rises out of the grave and comes up to its height
+// Roy 26.10: "she should fall on the floor in defeat, lie there and turn into the grave (quickly)"; the ghost a bit
+// closer; no zoom. (It was: she knelt, her knee in the ground, and sank 1.5 m straight down through it.)
+//   0.0 - 0.16 s on foot her knees give, turning her toward the grave's line (fallPose)
+//   0.1 - 0.46 s she topples back (or onto her face) about her feet, onto the ground, with a small bounce; laid along the
+//                ground's slope and lifted just clear of it, so nothing of her goes into the earth, flat or on a hill
+//   0.46- 0.8 s  she lies there
+//   0.8 s        a burst of earth and mist and she is gone: the grave rises out of the ground where she lay (a low mound of
+//                fresh earth, a marble stele at her head with her sun-and-moon shield's emblem and a teal ribbon like her
+//                braids, a laurel wreath, flowers), 0.8 - 1.25 s
+//   0.85- 1.65 s her ghost rises beside it and comes up to its height
 //   then         it hovers there: a slow bob, a small drift, its tail and braids swaying, the head looking about
 //                and back toward the camera, motes rising off it, until continue.
 // In water (swimming, or in a boat) there is no ground to dig: a laurel wreath with a little lamp floats on the water
 // beside her instead, bobbing with it, and the ghost rises from where she was (over the boat, which it follows).
 // The ghost is her own rig (makeV: her face, her teal hair, her physical braids) in see-through pale cyan, the legs given
 // up for a wispy tail like the lost souls'. Built once and kept: each death puts the same ghost and grave back in the
-// scene, so nothing piles up however often she falls. The camera (main.js g.cam.focus) comes in close and low over
-// them and keeps them above the card. Nothing hunts a dead V (Enemy.target), so nothing strikes at the ghost.
+// scene, so nothing piles up however often she falls. The camera (main.js g.cam.focus) glides over to them at its own
+// distance and pitch (no zoom, Roy 26.10) and keeps them above the card. Nothing hunts a dead V (Enemy.target), so nothing strikes at the ghost.
 import * as THREE from './three.module.min.js';
 import { makeV, animateRig, setOutfit, setDress, liveV, box, tcyl, ball, cone, cyl, pivot, mat } from './models.js';
 import { PAL, texturize, bakeDeep } from './props.js';
@@ -25,13 +30,16 @@ const PI = Math.PI;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ease = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const easeBack = (x) => { x = clamp01(x); const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
-const GHOST_OP = .62, HOVER = 1.05; // how see-through, and how high her feet's place floats over the grave (m)
+const GHOST_OP = .62, HOVER = .85, GOFF = .6; // how see-through, how high her feet's place floats over the grave, how far beside it (m; Roy 26.10: closer, was 1.05 and .95)
+const BUCKLE = .16, TOPPLE = [.1, .46], GONE = .8, RISE = [.85, .8]; // the fall (s): knees give, she goes down, gone into the grave; the ghost's rise (start, length)
+const LEN = 1.7; // her length lying down (feet to crown, m)
 const RO_DEPTH = 30, RO_COLOR = 31; // drawn after the water and the other see-through things: a depth pass, then the colour
 
 export function DeathFx(g) {
   let ghost = null, grave = null, wreath = null, glow = null;
-  const S = { hidden: [], on: false, t: 0, T: 0, at: new THREE.Vector3(), base: 0, yaw: 0, sea: false, boat: null, boatOff: new THREE.Vector3(), gOff: new THREE.Vector3(), turn: 0, sinkOk: false, rigHidden: false, moteT: 0, dust: false, sunk: 0, look: 0, lookT: 0, lookTo: 0 };
+  const S = { hidden: [], on: false, t: 0, T: 0, at: new THREE.Vector3(), base: 0, yaw: 0, sea: false, boat: null, boatOff: new THREE.Vector3(), gOff: new THREE.Vector3(), turn: 0, sinkOk: false, rigHidden: false, moteT: 0, dust: false, sunk: 0, look: 0, lookT: 0, lookTo: 0, fall: null };
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), mB = new THREE.Matrix4(), eY = new THREE.Euler(), vX = new THREE.Vector3(), vY = new THREE.Vector3(), vZ = new THREE.Vector3(), vP = new THREE.Vector3();
 
   // ---------------- the ghost: her rig in pale see-through cyan, a tail for legs ----------------
   function buildGhost() {
@@ -171,7 +179,8 @@ export function DeathFx(g) {
     setOpacity(0);
     g.scene.add(ghost.root); g.scene.add(glow);
     // the grave: on land the mound and stele, the stele on the far side from the camera so the mound lies toward it
-    S.gOff.set(0, 0, 0); S.turn = 0; S.sinkOk = false; // (set below) S.near = null; S.hidden = [];
+    S.gOff.set(0, 0, 0); S.turn = 0; S.sinkOk = false; S.fall = null; // (set below) S.near = null; S.hidden = [];
+    const foot = !p.mounted && !boat && !p.swimming && !!pr; // (on foot she falls down; in the saddle or the water a breath of mist)
     if (S.sea) {
       wreath ||= buildWreath();
       // beside the boat, off its beam on the camera's right (clear of the hull, the mast and the sail), or beside her in the
@@ -185,35 +194,107 @@ export function DeathFx(g) {
       if (grave) grave.removeFromParent();
     } else {
       grave ||= buildGrave();
-      // the stele goes away from the camera, with the mound toward it and her ghost beside it (screen right). The spot is
-      // where she fell when the ground there is free (no wall, tree or rock where the stele, the mound or the ghost go, no
-      // steep step) and open to the sky (no roof, eave or canopy over it); else the nearest such spot within 4 m, the
-      // ones toward the camera first (out to 6 m); else a quarter turn where she fell; else where she fell as it is
+      // she falls to one side, across the screen (the side she turns least for), else the other, else away from the
+      // camera, else toward it: the first way with room to lie in (no wall, tree or rock in her length, no step). The grave
+      // goes where she lies (the mound over her, the stele away from the camera; else at her head) when the ground there is
+      // free (no wall, tree or rock where the stele, the mound or the ghost go, no steep step) and open to the sky (no roof,
+      // eave or canopy over it). Else the stele
+      // away from the camera, with the mound toward it and her ghost beside it (screen right), at the nearest such spot
+      // within 4 m, the ones toward the camera first (out to 6 m); else a quarter turn where she fell; else where she fell
       const near = nearMeshes(S.at);
       const free = (x, z) => !(W.collide?.blocked?.(x, z, .3) || W.realm?.blocked?.(x, z) || Math.abs(W.ground(x, z) - gy) > .8);
       const right = (a) => [Math.cos(a), -Math.sin(a)];
       const ok = (a, cx, cz) => {
         for (const d of [-.5, .05, .5, .95, 1.3]) if (!free(cx - Math.sin(a) * d, cz - Math.cos(a) * d)) return false;
-        const [rx, rz] = right(a); if (!free(cx + rx * .95, cz + rz * .95)) return false;
-        return skyOpen(near, cx, cz, gy) && skyOpen(near, cx + rx * .95, cz + rz * .95, gy) && skyOpen(near, cx - Math.sin(a) * .9, cz - Math.cos(a) * .9, gy);
+        const [rx, rz] = right(a); if (!free(cx + rx * GOFF, cz + rz * GOFF)) return false;
+        return skyOpen(near, cx, cz, gy) && skyOpen(near, cx + rx * GOFF, cz + rz * GOFF, gy) && skyOpen(near, cx - Math.sin(a) * .9, cz - Math.cos(a) * .9, gy);
       };
+      const roomy = (a) => { for (const d of [.4, .9, 1.4, 1.85]) { const x = S.at.x - Math.sin(a) * d, z = S.at.z - Math.cos(a) * d; if (!free(x, z) || Math.abs(W.ground(x, z) - gy) > .6) return false; } return true; };
+      // (seen from the camera's height she reads as lying only across the screen: to the side she needs the least turn
+      // for, the other side, away from the camera, toward it)
+      const turn = (a) => Math.min(Math.abs(wrapA(a - p.facing)), Math.abs(wrapA(a + PI - p.facing)));
+      const side = turn(S.yaw + PI / 2) <= turn(S.yaw - PI / 2) ? 1 : -1;
+      let fa = S.yaw + side * PI / 2; // (her head goes toward -(sin fa, cos fa))
+      if (foot) for (const da of [side * PI / 2, -side * PI / 2, 0, PI]) if (roomy(S.yaw + da)) { fa = S.yaw + da; break; }
+      const lie = [-Math.sin(fa) * LEN / 2, -Math.cos(fa) * LEN / 2]; // (the middle of her, lying)
+      if (foot) fallStart(p, fa, gy);
       const cands = [[0, 0]];
       for (const r of [.8, 1.6, 2.4, 3.2, 4, 5, 6]) for (let i = 0; i < 8; i++) { const a = S.yaw + [0, 1, -1, 2, -2, 3, -3, 4][i] * PI / 4; cands.push([Math.sin(a) * r, Math.cos(a) * r]); }
       let ga = S.yaw, off = null;
-      for (const [ox, oz] of cands) if (ok(S.yaw, S.at.x + ox, S.at.z + oz)) { off = [ox, oz]; break; }
+      if (foot) { // (on her middle: the stele away from the camera, else at her head; else the free spot nearest her middle)
+        for (const a of fa === S.yaw ? [fa] : [S.yaw, fa]) if (ok(a, S.at.x + lie[0], S.at.z + lie[1])) { ga = a; off = lie; break; }
+        const d = (c) => Math.hypot(c[0] - lie[0], c[1] - lie[1]); cands.sort((a, b) => d(a) - d(b));
+      }
+      if (!off) for (const [ox, oz] of cands) if (ok(S.yaw, S.at.x + ox, S.at.z + oz)) { off = [ox, oz]; break; }
       if (!off) for (const a of [PI / 2, -PI / 2]) if (ok(S.yaw + a, S.at.x, S.at.z)) { ga = S.yaw + a; break; }
       off ||= [0, 0];
       S.at.x += off[0]; S.at.z += off[1]; S.base = W.ground(S.at.x, S.at.z); // (her ghost waits over it)
       S.graveC = { x: S.at.x, z: S.at.z };
-      S.sinkOk = Math.hypot(off[0], off[1]) < .5 && ga === S.yaw; // (the grave lies under her: her body goes down into it; else a breath of mist)
-      const [rx, rz] = right(ga); S.gOff.set(rx * .95, 0, rz * .95); S.turn = -.3; // her ghost beside it, glancing at it
+      S.sinkOk = off === lie; // (the grave rises where she lies: she goes into it in a burst of earth; else a breath of mist)
+      const [rx, rz] = right(ga); S.gOff.set(rx * GOFF, 0, rz * GOFF); S.turn = -.3; // her ghost beside it, glancing at it
       grave.position.set(S.graveC.x - Math.sin(ga) * .5, S.base - 1.1, S.graveC.z - Math.cos(ga) * .5); grave.rotation.y = ga; // (the mound's middle on that spot)
       g.scene.add(grave);
       if (wreath) wreath.removeFromParent();
     }
-    if (!p.mounted && !boat && !p.swimming) p.anim.kneel = true;
     place(0);
     camFocus(true);
+  }
+
+  // ---------------- her fall: the knees give, she goes over onto the ground and lies there ----------------
+  // Turning about her feet (the rig's root) from standing to lying along the ground under her: its slope along her and
+  // across her (the ground's normal there). Onto her back when she faces the way her feet go, else onto her
+  // face, whichever turns her least. Each frame, once posed, she is lifted just clear of the ground: no part of her (her
+  // braids and a cape, simulated and laid on her, aside) goes under it. Built once, at the blow
+  const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function fallStart(p, fa, gy) {
+    const r = p.rig, W = g.world, back = Math.cos(p.facing - fa) >= 0, ty = back ? fa : fa + PI;
+    const fx = p.pos.x, fz = p.pos.z, hx = -Math.sin(fa), hz = -Math.cos(fa), cx = fx + hx * LEN / 2, cz = fz + hz * LEN / 2;
+    vY.set(hx * LEN, W.ground(fx + hx * LEN, fz + hz * LEN) - gy, hz * LEN).normalize(); // feet to head, along the ground
+    vP.set(hz * .7, W.ground(cx + hz * .35, cz - hx * .35) - W.ground(cx - hz * .35, cz + hx * .35), -hx * .7).normalize(); // across her
+    vZ.crossVectors(vP, vY); if (vZ.y < 0) vZ.negate(); vZ.normalize(); // the ground's normal
+    vY.addScaledVector(vZ, -vZ.dot(vY)).normalize();
+    if (!back) vZ.negate(); // (face down: her front to the ground)
+    vX.crossVectors(vY, vZ);
+    const F = S.fallData ||= { qL: new THREE.Quaternion(), soft: new Set() };
+    F.qL.setFromRotationMatrix(mB.makeBasis(vX, vY, vZ));
+    F.f0 = p.facing; F.ty = ty; F.x = fx; F.z = fz; F.y = p.pos.y; F.dust = false;
+    // what lies on her and is simulated (braids, a cape): left out of the lift (it follows her, not the other way)
+    F.soft.clear();
+    const soft = [r.cape, ...(r.vbr || []).flatMap((B) => [...B.lobes, ...B.bands.map((b) => b[1]), B.tie, B.tuft]), ...(r.ropes || []).map((H) => H.pivots?.[0])];
+    for (const o of soft) o?.traverse?.((q) => F.soft.add(q));
+    p.knock?.set(0, 0, 0); p.hitT = 0; // (the blow's shove and flinch: she goes down where she stood)
+    p.anim.kneel = false; p.anim.dead = true; // (models.js: braids keep moving, wings fold)
+    S.fall = F;
+  }
+  const vV = new THREE.Vector3();
+  function fallPose(p, r, t) {
+    const F = S.fall, W = g.world;
+    const b = ease(t / BUCKLE), x = clamp01((t - TOPPLE[0]) / (TOPPLE[1] - TOPPLE[0]));
+    const tb = t - TOPPLE[1], bounce = tb > 0 && tb < .22 ? Math.sin(tb / .22 * PI) * .06 : 0; // (a small bounce off the ground)
+    const u = x * x - bounce, lie = ease((t - TOPPLE[0]) / (TOPPLE[1] - TOPPLE[0] + .12));
+    qa.setFromEuler(eY.set(0, F.f0 + wrapA(F.ty - F.f0) * ease(t / (TOPPLE[0] + .2)), 0)); // turning toward the line she falls along
+    r.root.quaternion.copy(qa).slerp(F.qL, u);
+    r.root.position.set(F.x, F.y, F.z);
+    // the limbs: the knees bent as she goes, then laid out on the ground, arms flung wide, her head turned aside
+    const P = (o, k, B, Lz) => { const v = o[k] + (B - o[k]) * b; o[k] = v + (Lz - v) * lie; };
+    P(r.hip.position, 'y', .76, .89);
+    P(r.legL.rotation, 'x', -.6, -.1); P(r.legR.rotation, 'x', -.45, .14); P(r.legL.rotation, 'z', 0, .12); P(r.legR.rotation, 'z', 0, -.1);
+    if (r.kneeL) { P(r.kneeL.rotation, 'x', 1.0, .35); P(r.kneeR.rotation, 'x', .9, .12); }
+    P(r.torso.rotation, 'x', .35, 0); P(r.torso.rotation, 'y', 0, .1);
+    P(r.head.rotation, 'x', .3, -.05); P(r.head.rotation, 'y', 0, .55);
+    P(r.armL.rotation, 'x', -.5, -.25); P(r.armL.rotation, 'z', .3, 1.05); P(r.armR.rotation, 'x', -.4, -.1); P(r.armR.rotation, 'z', -.3, -1.15);
+    if (r.elbowL) { P(r.elbowL.rotation, 'x', -.5, -.35); P(r.elbowR.rotation, 'x', -.4, -.2); }
+    // just clear of the ground: her lowest point over the ground under it (standing, her soles sit 3 cm in, as always)
+    r.root.updateMatrixWorld(true);
+    let min = Infinity;
+    r.root.traverseVisible((o) => {
+      if (!o.isMesh || o.userData.outline || F.soft.has(o)) return;
+      const a = o.geometry?.attributes?.position; if (!a) return;
+      for (let i = 0, st = Math.max(1, a.count >> 4); i < a.count; i += st) { vV.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const c = vV.y - W.ground(vV.x, vV.z); if (c < min) min = c; }
+    });
+    const lift = Math.max(0, -.035 * (1 - clamp01(u)) + .01 * clamp01(u) - min);
+    if (lift > 0 && lift < 2) { r.root.position.y += lift; r.root.updateMatrixWorld(true); }
+    if (!F.dust && t >= TOPPLE[1]) { F.dust = true; r.head.getWorldPosition(tmp); g.fx?.spawn(tmp.set((tmp.x + F.x) / 2, F.y + .1, (tmp.z + F.z) / 2), 12, { colors: ['#b89a72', '#8a6a4a', '#d8c4a0'], speed: 1.6, up: .3, life: .5, gravity: 4, size: .1, spread: .8 }); g.shake?.(.08); }
   }
 
   // the ghost's place this frame (k: how far it has risen, 0..1)
@@ -232,9 +313,10 @@ export function DeathFx(g) {
     ghost.root.rotation.z = Math.sin(T * 1.1) * .045;
     glow.position.set(ghost.root.position.x, y + 1.0, ghost.root.position.z);
   }
-  // the camera's pitch for the shot: the lowest of a few that sees both the ghost and the grave past every roof, wall,
-  // tree and hill (in a town she often falls in a lane between houses); one look along each line, when it starts
-  const rc = new THREE.Raycaster(), PITCHES = [.88, 1.0, 1.12, 1.26, 1.4];
+  // the camera's pitch for the shot: its own pitch when that sees both the ghost and the grave past every roof, wall, tree
+  // and hill (in a town she often falls in a lane between houses), else the lowest of a few steeper ones that does; one
+  // look along each line, when it starts
+  const rc = new THREE.Raycaster(), PITCHES = [1.0, 1.12, 1.26, 1.4];
   // what could stand between the camera and the grave: every solid mesh within 30 m (gathered once, at the start)
   function nearMeshes(at) {
     const own = new Set(); for (const o of [ghost?.root, grave, wreath, glow, g.player?.rig?.root]) o?.traverse((q) => own.add(q));
@@ -261,18 +343,22 @@ export function DeathFx(g) {
       for (const to of targets) { const dir = to.clone().sub(cam), len = dir.length(); rc.set(cam, dir.normalize()); rc.near = 0; rc.far = len - .4; const h = rc.intersectObjects(list, false); if (h.length) return h[0].object; }
       return null;
     };
-    for (const p of PITCHES) if (!firstHit(camAt(p), near)) return p;
+    const p0 = g.cam.pitch ?? .98;
+    for (const p of [p0, ...PITCHES.filter((q) => q > p0 + .04)]) if (!firstHit(camAt(p), near)) return p;
     // nowhere to see them from (she fell under a roof, a portico, a thick canopy): what stands in the way is put away
     // while the card is up (stop() brings it back), seen from a little higher than the usual shot
-    const p = 1.12, cam = camAt(p), list = near.slice();
+    const p = Math.max(p0, 1.12), cam = camAt(p), list = near.slice();
     for (let i = 0; i < 8; i++) { const o = firstHit(cam, list); if (!o) break; list.splice(list.indexOf(o), 1); if (o.visible) { o.visible = false; S.hidden.push(o); } }
     return p;
   }
   function camFocus(on) {
     if (!g.cam) return;
     if (!on) { g.cam.focus = null; return; }
-    const A = anchor(), d = 1.35, o = S.sea ? S.boatOff : S.gOff; // (the look point a little toward the camera: they sit above the card; and between the grave and the ghost)
-    const F = g.cam.focus || (g.cam.focus = { x: 0, y: 0, z: 0, k: .42, pitch: .88 });
+    // (the look point a little toward the camera: they sit above the card; and between the grave and the ghost). k 1: the
+    // camera keeps its distance, no zoom in (Roy 26.10; it came in to .42 of it)
+    const A = anchor(), d = 1.35, o = S.sea ? S.boatOff : S.gOff;
+    const F = g.cam.focus || (g.cam.focus = { x: 0, y: 0, z: 0, k: 1, pitch: g.cam.pitch ?? .98 });
+    F.k = 1;
     F.x = A.x + Math.sin(S.yaw) * d + o.x * .5; F.y = S.base + 1.0; F.z = A.z + Math.cos(S.yaw) * d + o.z * .5;
     if (on === true) { try { F.pitch = clearPitch(F); } catch (e) { console.warn('death cam', e); } S.pitch = F.pitch; }
     if (on === true) { g.cam.locked = false; g.cam.kT = g.time; g.cam.k = 2.2; if (g.cam.mode !== 'follow') g.cam.mode = 'follow'; }
@@ -285,31 +371,31 @@ export function DeathFx(g) {
     if (!p || !p.dead) { stop(); return; } // (anything that brings her back ends it: the card's button, a story, a cheat)
     S.t += dt; S.T += dt;
     const t = S.t;
-    // the grave rises
+    // the grave rises (where she lay)
     if (!S.sea) {
-      const k = easeBack((t - .5) / .9);
+      const k = easeBack((t - GONE) / .45);
       grave.position.y = S.base - 1.1 + 1.1 * k;
-      if (t > .5 && !S.dust) { S.dust = true; g.fx?.spawn(tmp.set(S.at.x, S.base + .2, S.at.z), 26, { colors: ['#6e523b', '#8a6a4a', '#b89a72'], speed: 3.2, up: .8, life: .9, gravity: 7, size: .14, spread: 1.4 }); g.shake?.(.15); }
+      if (t >= GONE && !S.dust) { S.dust = true; g.fx?.spawn(tmp.set(S.at.x, S.base + .2, S.at.z), 26, { colors: ['#6e523b', '#8a6a4a', '#b89a72'], speed: 3.2, up: .8, life: .9, gravity: 7, size: .14, spread: 1.4 }); g.shake?.(.15); }
     } else {
       const A = anchor(), wl = g.world.waterLevel?.(A.x + S.boatOff.x, A.z + S.boatOff.z);
       wreath.scale.setScalar(Math.max(.01, ease((t - .4) / .8)));
       wreath.position.set(A.x + S.boatOff.x, (wl ?? S.base) + .02 + Math.sin(S.T * 1.4) * .04, A.z + S.boatOff.z);
       wreath.rotation.set(Math.sin(S.T * 1.1) * .05, S.T * .12, Math.sin(S.T * .9 + 1) * .05);
     }
-    // her body: kneels, sinks into the grave, gone (in the saddle, the water or the boat: a breath of mist and gone)
+    // her body: falls and lies there, then is gone into the grave rising where she lies in a burst of earth and mist (in
+    // the saddle, the water or the boat: a breath of mist and gone)
     const pr = p.rig;
     if (pr && !S.rigHidden) {
-      if (S.sinkOk && !p.mounted) {
-        S.sunk = 1.5 * Math.pow(clamp01((t - .6) / 1.0), 1.6);
-        pr.root.position.y -= S.sunk;
-        if (t >= 1.6) { pr.root.visible = false; S.rigHidden = true; }
-      } else if (t >= .9) {
-        g.fx?.spawn(tmp.set(pr.root.position.x, pr.root.position.y + 1, pr.root.position.z), 18, { colors: ['#c4f7ff', '#7fd2cc', '#ffffff'], speed: 1.6, up: 1, life: 1, gravity: -1.5, size: .12, spread: .8 });
+      if (S.fall) fallPose(p, pr, t);
+      if (t >= (S.fall ? GONE : .7)) {
+        if (S.fall) pr.head.getWorldPosition(tmp2).add(pr.root.position).multiplyScalar(.5); else tmp2.set(pr.root.position.x, pr.root.position.y + 1, pr.root.position.z);
+        g.fx?.spawn(tmp2, 18, { colors: ['#c4f7ff', '#7fd2cc', '#ffffff'], speed: 1.6, up: 1, life: 1, gravity: -1.5, size: .12, spread: .8 });
+        if (S.fall && S.sinkOk) g.fx?.spawn(tmp2, 16, { colors: ['#6e523b', '#8a6a4a', '#b89a72'], speed: 2.2, up: .6, life: .6, gravity: 6, size: .13, spread: 1.1 });
         pr.root.visible = false; S.rigHidden = true;
       }
     }
     // the ghost rises, then waits
-    const k = ease((t - .9) / 1.2);
+    const k = ease((t - RISE[0]) / RISE[1]);
     setOpacity(k * (.92 + .08 * Math.sin(S.T * 2.3)));
     ghost.root.visible = k > 0;
     place(k);
@@ -340,8 +426,9 @@ export function DeathFx(g) {
     ghost?.root.removeFromParent(); glow?.removeFromParent(); grave?.removeFromParent(); wreath?.removeFromParent();
     for (const o of S.hidden) o.visible = true; S.hidden = [];
     const p = g.player;
-    if (p?.rig) { p.rig.root.visible = true; }
-    if (p?.anim) p.anim.kneel = false;
+    if (p?.rig) { p.rig.root.visible = true; if (S.fall) p.rig.root.rotation.set(0, p.facing, 0); }
+    if (p?.anim) { p.anim.kneel = false; p.anim.dead = false; }
+    S.fall = null;
     camFocus(false);
   }
 
@@ -352,7 +439,8 @@ export function DeathFx(g) {
     info() {
       return { on: S.on, t: S.t, sea: S.sea, ghost: !!ghost?.root.parent, grave: !!grave?.parent, wreath: !!wreath?.parent,
         ghostPos: ghost ? ghost.root.position.toArray() : null, gravePos: (S.sea ? wreath : grave)?.position.toArray() || null, head: ghost ? ghost.head.rotation.y : 0,
-        opacity: ghost?.ghostMats[0]?.opacity ?? 0, rigVisible: !!g.player?.rig?.root.visible, focus: !!g.cam?.focus, cutaway: S.hidden.length, pitch: g.cam?.focus?.pitch ?? null };
+        opacity: ghost?.ghostMats[0]?.opacity ?? 0, rigVisible: !!g.player?.rig?.root.visible, focus: !!g.cam?.focus, cutaway: S.hidden.length, pitch: g.cam?.focus?.pitch ?? null,
+        fell: !!S.fall, graveUnder: S.sinkOk, camK: g.cam?.focus?.k ?? null, graveCentre: S.graveC ? [S.graveC.x, S.graveC.z] : null };
     },
     parts: () => ({ ghost: ghost?.root, grave, wreath, glow }),
   };

@@ -491,7 +491,7 @@ function camOffset(yaw) {
   return camOff.set(Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d);
 }
 // v31b: g.cam.focus {x, y, z, k, pitch} (deathfx.js: her grave and ghost) holds the follow camera on that point instead of
-// on her, k times as far, at that pitch; null: back on her
+// on her, k times as far, at that pitch; null: back on her. (Roy 26.10: no zoom on her death: deathfx keeps k at 1)
 const camOffF = new THREE.Vector3();
 function followOffset(yaw) {
   const F = g.cam.focus; if (!F) return camOffset(yaw);
@@ -837,7 +837,7 @@ g.onPlayerDeath = async () => {
   // round 30 (Roy): a fall costs 30% of this level's EXP (of what the level asks for), never below its start: no level is lost
   const H0 = g.hero, lost = H0.expNext > 0 ? Math.min(H0.exp, Math.round(H0.expNext * .3)) : 0;
   if (lost > 0) { H0.exp -= lost; syncHud(true); autosave(); }
-  await sleep(1500); // (v31b: long enough to see the grave come up and her ghost rise before the card)
+  await sleep(1150); // (long enough to see her fall, the grave come up and her ghost start to rise before the card; Roy 26.10: quick. Was 1.5 s)
   audio.play('fate');
   const lostTxt = lost > 0 ? `<p class="exp-lost">${t(L(`איבדת ${lost} נקודות ניסיון.`, `You lost ${lost} EXP.`))}</p>` : '';
   const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p>${lostTxt}<button class="slab" data-a="retry">${t(TX.rise)}</button>`);
@@ -1126,7 +1126,7 @@ function loop() {
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
     const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
-    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger));
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
   const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;
