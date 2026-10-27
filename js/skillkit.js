@@ -303,8 +303,11 @@ export class Kit {
   afterimage(rig, o = {}) {
     if (!rig?.root) return null;
     const m = new THREE.MeshBasicMaterial({ color: o.color || '#9fe8ff', transparent: true, opacity: o.op ?? .55, depthWrite: false, fog: false }); m.userData.own = true;
-    const c = rig.root.clone(true); c.traverse((x) => { if (!x.isMesh) return; if (x.userData?.outline) x.visible = false; else x.material = m; x.castShadow = false; });
-    c.position.copy(rig.root.getWorldPosition(V3())); c.quaternion.copy(rig.root.getWorldQuaternion(new THREE.Quaternion())); c.scale.copy(rig.root.getWorldScale(V3()));
+    // (Roy 27.10, the dashes stuttered: a clone of the whole rig, ~820 nodes and ~19 ms, several in one dash; now her posed
+    // meshes baked into one geometry in her root's space, one mesh and one draw, placed where her root stands)
+    const bake = this.g.skillFx?.bakeLocal, c = new THREE.Mesh(bake ? this.g.skillFx.bakeLocal(rig) : new THREE.BufferGeometry(), m);
+    c.castShadow = false; c.frustumCulled = false;
+    rig.root.matrixWorld.decompose(c.position, c.quaternion, c.scale);
     return this.add(c, o.life ?? .35, (e, k) => { m.opacity = (o.op ?? .55) * (1 - k); if (o.drift) c.position.addScaledVector(o.drift, .016); });
   }
   follow(obj, getPos, life = 1, upd) { return this.add(obj, life, (e, k, dt) => { const p = getPos(); if (p) obj.position.set(p.x, p.y, p.z); return upd ? upd(e, k, dt) : undefined; }); }

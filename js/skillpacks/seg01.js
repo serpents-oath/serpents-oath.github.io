@@ -444,14 +444,14 @@ export default {
   //      feet; a bronze slash on each foe she crosses, a crossed slash and a ring where she ends
   skill_005: {
     run(c) {
-      const p = c.p; let lastImg = -1, lastSpark = -1;
+      const p = c.p; let lastSpark = -1;
       runStd(c, {
         dashStart(c) {
           play('sfx_005_dash');
           c.kit.trail(() => ({ x: p.pos.x, y: p.pos.y + .12, z: p.pos.z }), { color: '#a88458', size: .2, life: .45, dur: .4, every: .02, jitter: .2, stopAt: .75 });
+          c.g.skillFx?.windTrail(p, .45, { color: '#ffd89a', deep: '#a88cff' }); // (Roy 27.10: cosmic air, no copies of her)
         },
         dashStep(c, pos) {
-          if (c.t - lastImg > .05) { lastImg = c.t; c.kit.afterimage(p.rig, { color: '#ffcf8a', op: .45, life: .3 }); }
           if (c.t - lastSpark > .06) { lastSpark = c.t; c.g.fx?.spawn?.(pos.clone().setY(pos.y + .1), 3, { colors: ['#ffd24a', '#fff2b0'], speed: 2.2, gravity: 10, life: .3, size: .07 }); }
         },
         impact(c, h, ctr, foes) {

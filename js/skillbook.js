@@ -1054,8 +1054,9 @@ export const BOOK_CAST = {
   },
   // Pegasus' Bound (round 22): a ring of wind opens ahead, she leaps 8 m through it and lands light (walls still stop her)
   bound(g, p, s) {
-    const fx = g.skillFx, [x, z] = fwd(p), far = s.range, c0 = p.pos.clone(); let moved = 0, landed = false, gh = 0;
+    const fx = g.skillFx, [x, z] = fwd(p), far = s.range, c0 = p.pos.clone(); let moved = 0, landed = false;
     p.inv = Math.max(p.inv || 0, s.dur * .6);
+    fx.windTrail(p, s.dur * .76, { color: '#bfe8ff', deep: '#9a8cff' });
     hoop(fx, V3(c0.x + x * 2.6, ground(g, c0.x + x * 2.6, c0.z + z * 2.6) + 1.3, c0.z + z * 2.6), p.facing, .7);
     fx.ring(c0, { r0: .3, r1: 1.8, color: '#bfe8ff', life: .35 });
     return (dt, t) => {
@@ -1063,8 +1064,6 @@ export const BOOK_CAST = {
         const u0 = (t - .08) / .64, st = Math.min(far - moved, far / (s.dur * .64) * dt * (1.25 - .5 * u0)); // fast off the ground, easing in to land
         if (!p.moveBy(x * st, z * st)) moved = far; else moved += st;
         p.lift = Math.sin(Math.min(1, u0) * PI) * 1.3;
-        if (t > .14 + gh * .16 && gh < 3) { gh++; fx.ghost(p.rig, '#bfe8ff', .28, .1); } // round 30 (Roy): the white after-images 80% fainter (.5 -> .1)
-        if (Math.random() < .6) g.fx.spawn(V3(p.pos.x, p.pos.y + p.lift + .8, p.pos.z), 1, { colors: ['#e8f8ff', '#bfe8ff'], speed: .8, gravity: 0, life: .35, size: .1 });
       }
       if (!landed && t >= .74) {
         landed = true; p.lift = 0;

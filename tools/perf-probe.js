@@ -84,3 +84,39 @@ export async function hookCost(g) {
   return { msPerRender: +(t / Math.max(1, n)).toFixed(2), renders: n };
 }
 export async function rbST() { const m = await import('/js/rigbatch.js'); const s = JSON.parse(JSON.stringify(m.ST)); for (const k of Object.keys(m.ST.why)) m.ST.why[k] = 0; m.ST.builds = m.ST.full = m.ST.buildMs = m.ST.syncMs = 0; return s; }
+// one frame's real draw calls, by owner (the scene's top-level object under which the drawn mesh sits) and pass
+export async function drawOwners(g) {
+  const ren = g.R.renderer, sun = g.world.sky.sun, orig = ren.renderBufferDirect, by = new Map();
+  const top = (o) => { let a = o, rig = null; while (a.parent && a.parent !== g.scene) { if (!rig && a.userData?.rb) rig = a; a = a.parent; } return (rig ? 'rig:' : '') + (a.name || a.type); };
+  ren.renderBufferDirect = function (cam, scene, geo, mat, obj, grp) {
+    const pass = ren.getRenderTarget() === sun.shadow.map ? 'S' : 'V', k = top(obj);
+    const e = by.get(k) || by.set(k, { V: 0, S: 0 }).get(k); e[pass]++;
+    return orig.apply(this, arguments);
+  };
+  await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+  by.clear(); await new Promise((res) => requestAnimationFrame(res));
+  ren.renderBufferDirect = orig;
+  const rows = [...by].map(([k, e]) => [k, e.V, e.S]).sort((a, b) => b[1] + b[2] - a[1] - a[2]);
+  // fold rig rows together
+  const rig = rows.filter((r) => r[0].startsWith('rig:')).reduce((a, r) => [a[0] + 1, a[1] + r[1], a[2] + r[2]], [0, 0, 0]);
+  return { total: rows.reduce((a, r) => [a[0] + r[1], a[1] + r[2]], [0, 0]), rigs: rig, top: rows.filter((r) => !r[0].startsWith('rig:')).slice(0, 25) };
+}
+// draws per character (view / shadow) with and without the batching, one frame each: the heaviest rigs
+export async function rigDraws(g) {
+  const m = await import('/js/rigbatch.js'), ren = g.R.renderer, orig = ren.renderBufferDirect;
+  const one = async () => {
+    const by = new Map();
+    ren.renderBufferDirect = function (cam, scene, geo, mat, obj) {
+      let r = null; for (let a = obj; a; a = a.parent) if (a.userData?.rb) { r = a; break; }
+      if (r) { const e = by.get(r) || by.set(r, { V: 0, S: 0, name: r.name || r.userData.name || '' }).get(r); e[cam.isOrthographicCamera ? 'S' : 'V']++; }
+      return orig.apply(this, arguments);
+    };
+    await new Promise((res) => requestAnimationFrame(res)); by.clear(); await new Promise((res) => requestAnimationFrame(res));
+    ren.renderBufferDirect = orig; return by;
+  };
+  const a = await one(); m.setRigBatch(false); const b = await one(); m.setRigBatch(true);
+  const rows = []; for (const [r, e] of new Map([...a, ...b])) { const x = a.get(r) || { V: 0, S: 0 }, y = b.get(r) || { V: 0, S: 0 }; rows.push([r === g.player.rig.root ? 'VAL' : (x.name || y.name || r.uuid.slice(0, 4)), x.V, x.S, y.V, y.S, r.userData.rb?.proxies?.length ?? r.userData.rb]); }
+  rows.sort((p, q) => q[1] + q[2] - p[1] - p[2]);
+  const sum = rows.reduce((s, r) => [s[0] + r[1], s[1] + r[2], s[2] + r[3], s[3] + r[4]], [0, 0, 0, 0]);
+  return { 'batch V,S / nobatch V,S': sum, rigs: rows.length, top: rows.slice(0, 12) };
+}

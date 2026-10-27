@@ -30,14 +30,28 @@ if (typeof requestAnimationFrame !== 'undefined') { const tick = () => { rafN++;
 // the merged hulls' material: the outline's own shader and uniforms (render.js sets its width every frame), casting its
 // shadow from the front faces like every other part (a back-side material would cast from its back faces)
 let HULL = null;
-const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: outlineMat.vertexShader, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide }));
+const HULL_VS = `#include <common>
+#include <skinning_pars_vertex>
+uniform float px;
+void main(){
+  #include <beginnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <skinning_vertex>
+  vec4 mv = modelViewMatrix * vec4(transformed, 1.);
+  vec3 n = normalize(normalMatrix * objectNormal);
+  mv.xyz += n * px * -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: HULL_VS, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide }));
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 const MAT_ORB = THREE.Material.prototype.onBeforeRender, OBJ_ORB = THREE.Object3D.prototype.onBeforeRender;
 
 // a part that can be merged at all (its kind, not its state)
 function mergeable(o) {
   if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o.userData.outline || o.userData.rbProxy) return false;
-  if (o.userData.fx || o.userData.cloth || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB) return false;
+  if (o.userData.fx || o.userData.cloth || o.userData.dynamic || o.userData.noBatch || o.onBeforeRender !== OBJ_ORB || o.customDepthMaterial) return false;
   const g = o.geometry;
   if (!g?.attributes?.position || g.morphAttributes?.position || g.attributes.tangent || g.drawRange.count !== Infinity || g.drawRange.start) return false;
   const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -125,14 +139,20 @@ function mergePieces(list, tint, bare) {
   return geo;
 }
 
+// a still part's anchor sign: whether the chain from the anchor up to the root mirrors (a merged piece's corners swap
+// once more then, since the merged mesh hangs on the root, not on the anchor)
+function chainSign(a, root) { let s = 1; for (let x = a; x && x !== root; x = x.parent) { if (x.matrixAutoUpdate) x.updateMatrix(); if (x.matrix.determinant() < 0) s = -s; } return s; }
+const I4 = new THREE.Matrix4(), _inv = new THREE.Matrix4(), _rel = new THREE.Matrix4(), _sph = new THREE.Sphere();
+
 class RigBatch {
   constructor(root) {
     this.root = root; this.born = frameNo; this.ready = false; this.seen = frameNo;
-    this.moving = new Set([root]); // anchors: the root, pivots seen moving, parts that draw by themselves
-    this.live = new Set(); // parts left to draw by themselves
+    this.moving = new Set([root]); // anchors (bones): the root, pivots seen moving, parts that move themselves
+    this.live = new Set(); // parts left to draw by themselves (they keep changing)
     this.flips = new Map(); // part -> frames it changed in (recent)
     this.snaps = new Map(); // node -> snapshot (every node under the root but the batch's own)
-    this.anchors = new Map(); // anchor -> { proxies: [mesh], sources: [mesh], stale }
+    this.cache = new Map(); // anchor -> { groups: Map(key -> {meta, geo, src}), hulls: Map(key -> {meta, geo}), sign }
+    this.proxies = []; this.sources = new Set(); this.skeleton = null;
     this.collect();
   }
   collect() {
@@ -140,9 +160,11 @@ class RigBatch {
     const walk = (o) => { this.snaps.set(o, snap(o)); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); };
     walk(this.root);
   }
-  // the nearest anchor above a node and the transform from it, or null when a still parent is hidden on the way
+  // the nearest anchor above a node and the transform from it, or null when a still parent is hidden on the way. A part
+  // that moves itself is its own anchor.
   anchorOf(o) {
     if (!o.visible) return null;
+    if (this.moving.has(o)) return [o, new THREE.Matrix4()];
     if (o.matrixAutoUpdate) o.updateMatrix();
     const M = new THREE.Matrix4().copy(o.matrix); let a;
     for (a = o.parent; a && !this.moving.has(a) && !this.live.has(a); a = a.parent) {
@@ -152,101 +174,135 @@ class RigBatch {
     }
     return a ? [a, M] : null;
   }
-  // (re)merge the parts under one anchor, or under all of them
+  // (re)merge the parts under some anchors (a Set), or under all of them; then put the rig's merged meshes together again
   build(only) {
     const t0 = performance.now(); ST.builds++; if (!only) ST.full++;
-    try { this.build0(only); } finally { ST.buildMs += performance.now() - t0; }
+    try { this.build0(only); this.assemble(); } finally { ST.buildMs += performance.now() - t0; }
   }
   build0(only) {
     const want = new Map(); // anchor -> [source, M][]
     for (const o of this.snaps.keys()) {
-      if (o === this.root || this.live.has(o) || this.moving.has(o) || !mergeable(o)) continue;
+      if (o === this.root || this.live.has(o) || !mergeable(o)) continue;
       const am = this.anchorOf(o); if (!am) continue;
-      if (only && am[0] !== only) continue;
+      if (only && !only.has(am[0])) continue;
       (want.get(am[0]) || want.set(am[0], []).get(am[0])).push([o, am[1]]);
     }
-    for (const [a, rec] of this.anchors) if (!only || a === only) { this.drop(rec); this.anchors.delete(a); }
+    for (const a of [...this.cache.keys()]) if (!only || only.has(a)) this.dropAnchor(a);
     for (const [a, list] of want) {
-      const groups = new Map();
+      const sign = chainSign(a, this.root), groups = new Map(), hulls = new Map();
       for (const [o, M] of list) {
         for (const p of pieces(o, M)) {
           const mk = matKey(p.material), tint = mk[0] === 't';
-          // (a part with an outline hull casts its shadow through the bone's merged hull, see below)
-          const k = `${mk}|${o.castShadow && !hasHull(o)}|${o.receiveShadow}|${o.renderOrder}|${o.frustumCulled}|${o.layers.mask}|${o.customDepthMaterial?.id ?? ''}|${tint ? 'pn' : attrSig(o.geometry)}`;
-          const e = groups.get(k) || groups.set(k, { o, material: tint ? tintMat(p.material) : p.material, tint, list: [], src: new Set() }).get(k);
+          // (a part with an outline hull casts its shadow through the merged hull, see below)
+          const cast = o.castShadow && !hasHull(o);
+          const k = `${mk}|${cast}|${o.receiveShadow}|${o.renderOrder}|${o.frustumCulled}|${o.layers.mask}|${tint ? 'pn' : attrSig(o.geometry)}`;
+          if (sign < 0) p.det = -p.det;
+          const e = groups.get(k) || groups.set(k, { meta: { material: tint ? tintMat(p.material) : p.material, tint, cast, rs: o.receiveShadow, ro: o.renderOrder, fc: o.frustumCulled, lm: o.layers.mask }, list: [], src: new Set() }).get(k);
           e.list.push(p); e.src.add(o);
         }
+        // the outline hulls: one for the rig (two when some parts cast a shadow and some don't). The hull also casts the
+        // shadow of the parts it outlines: the shadow pass draws its plain geometry (the push outwards is in the outline's
+        // own vertex shader, which only the view runs), so the shadow is theirs exactly
+        if (hasHull(o)) {
+          const k = `${o.castShadow}|${o.layers.mask}`, e = hulls.get(k) || hulls.set(k, { meta: { cast: o.castShadow, lm: o.layers.mask }, list: [] }).get(k);
+          const g = o.geometry; e.list.push({ material: null, g, start: 0, count: g.index ? g.index.count : g.attributes.position.count, M, det: M.determinant() * sign });
+        }
       }
-      // a part is swapped out only when every piece of it is drawn by a merged copy: the groups shared by two parts or more,
-      // and then every other group holding a piece of a part that is swapped out (a many-material part's odd piece)
-      // every part of a bone with two parts or more (their hulls and shadows merge, if nothing else); a bone's one part when
-      // two of its own pieces merge (a many-material part)
-      const out = new Set(); if (list.length > 1) for (const [o] of list) out.add(o); else for (const e of groups.values()) if (e.list.length > 1) for (const o of e.src) out.add(o);
-      const rec = { proxies: [], sources: new Set() };
-      for (const e of groups.values()) {
-        if (![...e.src].some((o) => out.has(o))) continue; // (a part whose material no other part on its bone shares stays as it is)
-        const geo = mergePieces(e.list, e.tint), m = new THREE.Mesh(geo, e.material), o = e.o;
-        m.castShadow = o.castShadow && !hasHull(o); m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.frustumCulled = o.frustumCulled;
-        m.layers.mask = o.layers.mask; m.customDepthMaterial = o.customDepthMaterial; m.visible = false; m.raycast = () => {};
-        m.userData.rbProxy = true; m.name = 'rb';
-        a.add(m); rec.proxies.push(m);
-        for (const s of e.src) rec.sources.add(s);
-      }
-      // the outline hulls of the swapped parts: one per bone (two when some of them cast a shadow and some don't). The hull
-      // also casts the shadow of the parts it outlines: the shadow pass draws its plain geometry (the push outwards is in
-      // the outline's own vertex shader, which only the view runs), so the shadow is theirs exactly, in one draw
-      const hulls = new Map();
-      for (const [o, M] of list) {
-        if (!rec.sources.has(o) || !hasHull(o)) continue;
-        const k = `${o.castShadow}|${o.layers.mask}`, e = hulls.get(k) || hulls.set(k, { o, list: [] }).get(k);
-        const g = o.geometry; e.list.push({ material: null, g, start: 0, count: g.index ? g.index.count : g.attributes.position.count, M, det: M.determinant() });
-      }
-      for (const e of hulls.values()) {
-        const h = new THREE.Mesh(mergePieces(e.list, false, true), hullMat()); h.userData.outline = true; h.userData.rbProxy = true; h.name = 'rbhull';
-        h.castShadow = e.o.castShadow; h.receiveShadow = false; h.layers.mask = e.o.layers.mask; h.visible = false; h.raycast = () => {};
-        a.add(h); rec.proxies.push(h);
-      }
-      if (rec.proxies.length) this.anchors.set(a, rec);
+      const rec = { groups: new Map(), hulls: new Map(), sources: new Set() };
+      for (const [k, e] of groups) { rec.groups.set(k, { meta: e.meta, geo: mergePieces(e.list, e.meta.tint) }); for (const s of e.src) rec.sources.add(s); }
+      for (const [k, e] of hulls) rec.hulls.set(k, { meta: e.meta, geo: mergePieces(e.list, false, true) });
+      if (rec.sources.size) this.cache.set(a, rec);
     }
   }
-  drop(rec) { for (const m of rec.proxies) { m.parent?.remove(m); m.geometry.dispose(); } rec.proxies.length = 0; }
-  dispose() { for (const rec of this.anchors.values()) this.drop(rec); this.anchors.clear(); }
+  dropAnchor(a) { const rec = this.cache.get(a); if (!rec) return; for (const e of rec.groups.values()) e.geo.dispose(); for (const e of rec.hulls.values()) e.geo.dispose(); this.cache.delete(a); }
+  // an anchor whose chain up to the root is all shown
+  shownChain(a) { for (let x = a; x && x !== this.root; x = x.parent) if (!x.visible) return false; return true; }
+  // the rig's merged meshes: per material (and shadow flags), the pieces of every shown anchor in one skinned mesh whose
+  // bones are the anchors themselves, so the GPU puts each piece where its bone is this frame
+  assemble() {
+    this.dropProxies();
+    const bones = [], by = new Map(), hb = new Map(), root = this.root;
+    for (const [a, rec] of this.cache) {
+      if (!this.shownChain(a)) continue;
+      const bi = bones.push(a) - 1;
+      for (const s of rec.sources) this.sources.add(s);
+      for (const [k, e] of rec.groups) (by.get(k) || by.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo]);
+      for (const [k, e] of rec.hulls) (hb.get(k) || hb.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo]);
+    }
+    if (!bones.length) return;
+    this.skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+    // the bounds, in the root's space, from where each bone stands now (with room for the limbs to swing)
+    root.updateWorldMatrix(true, false); _inv.copy(root.matrixWorld).invert();
+    const sphere = (parts) => { const S = new THREE.Sphere(); S.makeEmpty(); for (const [bi, g] of parts) { bones[bi].updateWorldMatrix(true, false); _rel.multiplyMatrices(_inv, bones[bi].matrixWorld); _sph.copy(g.boundingSphere).applyMatrix4(_rel); S.union(_sph); } S.radius = S.radius * 1.15 + .5; return S; };
+    const make = (meta, parts, mat, hull) => {
+      const geo = joinParts(parts), m = new THREE.SkinnedMesh(geo, mat);
+      m.bind(this.skeleton, I4); m.boundingSphere = sphere(parts);
+      m.castShadow = meta.cast; m.receiveShadow = hull ? false : meta.rs; m.renderOrder = meta.ro || 0; m.frustumCulled = meta.fc ?? true;
+      m.layers.mask = meta.lm; m.visible = false; m.raycast = () => {};
+      m.userData.rbProxy = true; if (hull) m.userData.outline = true; m.name = hull ? 'rbhull' : 'rb';
+      root.add(m); this.proxies.push(m);
+    };
+    for (const e of by.values()) make(e.meta, e.parts, e.meta.material, false);
+    for (const e of hb.values()) make(e.meta, e.parts, hullMat(), true);
+  }
+  dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.sources.clear(); this.skeleton?.dispose(); this.skeleton = null; }
+  dispose() { this.dropProxies(); for (const a of [...this.cache.keys()]) this.dropAnchor(a); }
   // the anchor whose merged parts a change under node o touches
   ownerAnchor(o) { for (let a = o.parent; a; a = a.parent) if (this.moving.has(a) || this.live.has(a)) return a; return this.root; }
   sync() {
-    if (frameNo - this.born < WATCH) { // watching: which pivots move (a node set by hand, matrixAutoUpdate off, counts as moving)
+    if (frameNo - this.born < WATCH) { // watching: which pivots and parts move (a node set by hand, matrixAutoUpdate off, counts as moving)
       let grew = false;
       for (const [o, s] of this.snaps) {
         const c = changed(o, s); if (c & 4) grew = true;
-        if (c & 1 || !o.matrixAutoUpdate) { if (o.isMesh) this.live.add(o); else this.moving.add(o); }
+        if (c & 1 || !o.matrixAutoUpdate) this.moving.add(o);
       }
       if (grew) this.collect();
       return;
     }
     if (!this.ready) { this.ready = true; this.collect(); this.build(); return; }
-    let full = false; const touched = new Set();
+    let full = false, join = false; const touched = new Set();
     for (const [o, s] of this.snaps) {
       const c = changed(o, s); if (!c) continue;
       if (c & 4) { full = true; why('parts added/removed'); break; }
-      if (o === this.root) continue;
-      if (this.moving.has(o) || this.live.has(o)) continue; // (a bone, or a part drawing itself: its merged parts follow it as they are)
-      if ((c & 1 || !o.matrixAutoUpdate) && !o.isMesh) { this.moving.add(o); touched.add(this.ownerAnchor(o)); touched.add(o); why('pivot moves'); continue; }
-      if (o.isMesh) {
-        const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
-        if (c & 1 || f.length > FLIP_MAX) { this.live.add(o); why(c & 1 ? 'part moves' : 'part flips'); } else why('part changed');
-        touched.add(this.ownerAnchor(o));
-      } else { touched.add(this.ownerAnchor(o)); why('pivot shown/hidden'); }
+      if (o === this.root || this.live.has(o)) continue;
+      if (this.moving.has(o)) { // a bone: its pieces follow it as they are; shown or hidden, the rig's meshes are put together again
+        if (!(c & 2)) continue;
+        if (o.isMesh) { this.flip(o, c); touched.add(o); } else { join = true; why('bone shown/hidden'); }
+        continue;
+      }
+      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); touched.add(this.ownerAnchor(o)); touched.add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
+      if (o.isMesh) this.flip(o, c); else why('pivot shown/hidden');
+      touched.add(this.ownerAnchor(o));
     }
     if (full) { this.dispose(); this.collect(); this.build(); return; }
-    for (const a of touched) this.build(a);
+    if (touched.size) this.build(touched); else if (join) { const t0 = performance.now(); ST.builds++; this.assemble(); ST.buildMs += performance.now() - t0; }
+  }
+  // a part changed (material, visibility...): one that keeps changing is left to draw by itself
+  flip(o, c) {
+    const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
+    if (f.length > FLIP_MAX) { this.live.add(o); why('part flips'); } else why('part changed');
   }
   attached() { let a = this.root; while (a.parent) a = a.parent; return a.isScene; }
   show(on) {
-    for (const rec of this.anchors.values()) {
-      for (const m of rec.proxies) m.visible = on;
-      for (const s of rec.sources) s.visible = !on;
-    }
+    for (const m of this.proxies) m.visible = on;
+    for (const s of this.sources) s.visible = !on;
   }
+}
+// one skinned geometry from per-bone merged geometries (the same attributes): each vertex on its bone, weight 1
+function joinParts(parts) {
+  const g0 = parts[0][1], names = Object.keys(g0.attributes); let n = 0;
+  for (const [, g] of parts) n += g.attributes.position.count;
+  const geo = new THREE.BufferGeometry();
+  for (const k of names) {
+    const a0 = g0.attributes[k], out = new Float32Array(n * a0.itemSize); let w = 0;
+    for (const [, g] of parts) { const arr = g.attributes[k].array; out.set(arr, w); w += arr.length; }
+    geo.setAttribute(k, new THREE.BufferAttribute(out, a0.itemSize));
+  }
+  const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); let w = 0;
+  for (const [bi, g] of parts) for (let i = 0, c = g.attributes.position.count; i < c; i++, w++) { si[w * 4] = bi; sw[w * 4] = 1; }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  geo.userData.rb = true;
+  return geo;
 }
 
 // the main loop's hook (render.js renderHooks): before a renderer draws, every batch is checked and swapped in; after,
@@ -272,19 +328,19 @@ export function batchRig(r) {
   const root = r?.root; if (OFF || !root || root.userData.rb) return;
   const b = new RigBatch(root); root.userData.rb = b; batches.add(b);
 }
-export const rigBatchStats = () => { let p = 0, s = 0; for (const b of batches) for (const r of b.anchors.values()) { p += r.proxies.length; s += r.sources.size; } return { rigs: batches.size, proxies: p, sources: s }; };
+export const rigBatchStats = () => { let p = 0, s = 0, bn = 0; for (const b of batches) { p += b.proxies.length; s += b.sources.size; bn += b.skeleton?.bones.length || 0; } return { rigs: batches.size, proxies: p, sources: s, bones: bn }; };
 // (tools/perf-probe.js) why a rig's parts are or aren't merged
 export function rigBatchWhy(root) {
   const b = root?.userData.rb; if (!b || typeof b !== 'object') return null;
   let sample = null; const why = {}, detail = {}, add = (k) => { why[k] = (why[k] || 0) + 1; };
-  const merged = new Set(); for (const r of b.anchors.values()) for (const s of r.sources) merged.add(s);
+  const merged = b.sources;
   for (const o of b.snaps.keys()) {
     if (!o.isMesh) continue;
     let vis = true; for (let a = o; a; a = a.parent) if (!a.visible) vis = false;
     if (!vis) { add('hidden'); continue; }
     if (merged.has(o)) { add('merged'); continue; }
     if (b.live.has(o)) { add('live'); continue; }
-    if (b.moving.has(o)) { add('anchor'); continue; }
+    
     if (!mergeable(o)) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       add(o.userData.fx ? 'fx' : o.userData.cloth ? 'cloth' : ms.some((m) => m?.transparent) ? 'transparent' : ms.some((m) => m?.isShaderMaterial) ? 'shader' : o.children.some((c) => !c.userData.outline) ? 'children' : o.onBeforeRender !== OBJ_ORB ? 'obr' : 'other');
@@ -297,9 +353,9 @@ export function rigBatchWhy(root) {
     detail[k] = (detail[k] || 0) + 1;
     if (peers === 1 && !sample) {
       const q = [...b.snaps.keys()].find((x) => x !== o && x.isMesh && mergeable(x) && !b.live.has(x) && !b.moving.has(x) && b.anchorOf(x)?.[0] === am[0]);
-      const desc = (x) => ({ name: x.name, cs: x.castShadow, rs: x.receiveShadow, ro: x.renderOrder, fc: x.frustumCulled, lm: x.layers.mask, hull: hasHull(x), merged: merged.has(x), keys: (Array.isArray(x.material) ? x.material : [x.material]).map(matKey), anchorIsLive: b.live.has(am[0]), anchorType: am[0].type + ':' + am[0].name, anchorRec: !!b.anchors.get(am[0]) });
+      const desc = (x) => ({ name: x.name, cs: x.castShadow, rs: x.receiveShadow, ro: x.renderOrder, fc: x.frustumCulled, lm: x.layers.mask, hull: hasHull(x), merged: merged.has(x), keys: (Array.isArray(x.material) ? x.material : [x.material]).map(matKey), anchorIsLive: b.live.has(am[0]), anchorType: am[0].type + ':' + am[0].name, anchorRec: !!b.cache.get(am[0]) });
       sample = [desc(o), q && desc(q)];
     }
   }
-  return { sample, why, detail, anchors: b.anchors.size, moving: b.moving.size, live: b.live.size };
+  return { sample, why, detail, anchors: b.cache.size, moving: b.moving.size, live: b.live.size, proxies: b.proxies.length };
 }

@@ -278,14 +278,13 @@ const CAST = {
   },
   // Hermes' Stride: 7 m dash that strikes everything passed
   dash(g, p, s) {
-    const hit = new Set(); let moved = 0, ghosts = 0;
+    const hit = new Set(); let moved = 0;
     p.inv = Math.max(p.inv || 0, s.dur + .1);
+    g.skillFx.windTrail(p, s.dur * .9);
     return (dt, t) => {
       if (t < .1 || t > .86 || moved >= s.range) return;
       const [fx, fz] = fwd(p), step = Math.min(s.range - moved, s.range / (s.dur * .74) * dt);
       if (!p.moveBy(fx * step, fz * step)) moved = s.range; else moved += step;
-      if (t > .15 + ghosts * .22 && ghosts < 3) { ghosts++; g.skillFx.ghost(p.rig, '#7fd8ff', .35); }
-      g.fx.spawn(V3(p.pos.x, p.pos.y + .6, p.pos.z), 2, { colors: ['#7fd8ff', '#ffffff'], speed: 1, gravity: 0, life: .35, size: .12 });
       for (const e of foes(g, p.pos.x, p.pos.z, s.width)) { if (hit.has(e)) continue; hit.add(e); g.hitEnemy(e, s.power, false, p.pos); }
     };
   },
@@ -797,6 +796,35 @@ export class SkillFx {
     c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; c.castShadow = false;
     return this.add(c, life, (e, k) => { m.opacity = op * (1 - k); });
   }
+  // Roy 27.10 (Hermes' Stride, Pegasus' Bound: "no white figure of her at all, only a cosmic air animation"): air that
+  // follows her while she flies forward: arcs of wind spiralling round her line of travel, two long streaks of speed
+  // behind, and star dust shed along the way. A handful of cached shapes and plain glow materials: nothing of her rig is
+  // copied (the after-images were her whole posed rig, baked three times in the middle of a dash)
+  windTrail(p, life, { color = '#8fd8ff', deep = '#a88cff', y = .9 } = {}) {
+    const grp = new THREE.Group(), arcs = [], lines = [], N = fxLow() ? 2 : 3;
+    const arcG = geo('windArc', () => new THREE.RingGeometry(.74, 1, 20, 1, 0, PI * 1.1));
+    for (let i = 0; i < N; i++) { const m = glow(i % 2 ? deep : color, 0), o = mesh(arcG, m, grp); arcs.push({ o, m, a: i * PI * 2 / N, d: .25 + i * .45 }); }
+    for (const side of [-1, 1]) { const m = glow('#e8f6ff', 0), o = mesh(boxG(), m, grp); lines.push({ o, m, side }); }
+    this.ring(p.pos, { r0: .3, r1: 1.7, color, life: .3 });
+    const prev = p.pos.clone(); let dust = 0;
+    return this.add(grp, life, (e, k, dt) => {
+      const [fx, fz] = fwd(p), lift = p.lift || 0, at = V3(p.pos.x, p.pos.y + lift + y, p.pos.z);
+      const sp = dt > 0 ? Math.min(1, prev.distanceTo(p.pos) / dt / 9) : 0; prev.copy(p.pos);
+      const f = Math.min(1, k * 7) * Math.min(1, (1 - k) * 3.5) * (.7 + .3 * sp);
+      grp.position.copy(at); grp.rotation.set(0, Math.atan2(fx, fz), 0);
+      for (const A of arcs) { // crescents of wind wrapped round her, one above the other, trailing behind and spinning
+        A.o.position.set(0, A.d * .35 - .45, -A.d * .9); A.o.rotation.set(-PI / 2 + .45, 0, A.a + e.t * 13); A.o.scale.setScalar(.6 + A.d * .45 + Math.sin(e.t * 9 + A.a) * .05);
+        A.m.opacity = .95 * f * (1 - A.d * .4);
+      }
+      for (const L of lines) { // streaks of speed trailing off her shoulders
+        L.o.position.set(L.side * .34, .15 * L.side, -1.1); L.o.scale.set(.06, .06, 1.4 + sp * .8); L.m.opacity = .7 * f;
+      }
+      if ((dust += dt) > .02 && f > .2) { dust = 0; const r = .25 + Math.random() * .5, a = Math.random() * PI * 2;
+        this.g.fx.spawn(V3(at.x - fx * .5 + Math.cos(a) * r * fz, at.y + Math.sin(a) * r, at.z - fz * .5 - Math.cos(a) * r * fx), 2, { colors: ['#ffffff', color, deep], speed: .5, gravity: -.3, life: .5, size: .11 }); }
+    });
+  }
+  // her posed, visible meshes as one geometry in her root's own space (skillkit.js afterimage: a copy that can be moved)
+  bakeLocal(rig) { const g = bakeRig(rig, null); g.applyMatrix4(_bkM.copy(rig.root.matrixWorld).invert()); return g; }
   // The Serpent's Oath: three golden serpents spiralling up around V
   serpents(p, life) {
     const grp = new THREE.Group(), segs = [];
