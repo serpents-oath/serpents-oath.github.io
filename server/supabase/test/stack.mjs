@@ -8,7 +8,8 @@
 //
 //   import { startStack } from './stack.mjs'; const s = await startStack(); ... await s.stop();
 // Needs docker (images supabase/postgres:17.11.0.007, supabase/gotrue:v2.177.0, postgrest/postgrest:v12.2.12) and psql.
-// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway.
+// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway. Container names: <OB_TAG>-db, ...
+// (env OB_TAG, default ob<base>: parallel branches each keep to their own names).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import http from 'node:http';
@@ -35,7 +36,7 @@ const rm = (name) => spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' }
 
 export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, log = () => {} } = {}) {
   const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3 };
-  const tag = `ob${base}`, names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest` };
+  const tag = process.env.OB_TAG || `ob${base}`, names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest` };
   for (const n of Object.values(names)) rm(n);
   const env = { ...process.env, PGPASSWORD: PW };
   // psql as a role (supabase_admin is the image's superuser; postgres is the role the hosted SQL editor uses)

@@ -22,6 +22,12 @@ export const statsFor = heroStats;
 export const NIGHT = { hp: NIGHT_MUL, dmg: NIGHT_MUL, exp: NIGHT_EXP }; // round 33 (spec 8): x1.3 on every applicable stat, x1.3 EXP (mlevels.js)
 export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 legendary pieces, one per slot, sum to crit .73 / lifesteal .52)
 
+// BETA ONLINE Phase E: the character's spent stat points (js/online/stats.js sets this in online mode only; balance.js holds the
+// numbers and the calculation order). In the campaign it stays null: a zero bonus adds 0 and multiplies by 1, so every number
+// below is exactly what it was. fn(hero) -> { hp, mp, guard, crit, atkSpeed, speed } (shares; phys / magic: main.js hitEnemy)
+let STAT_LAYER = null;
+export function setStatLayer(fn) { STAT_LAYER = typeof fn === 'function' ? fn : null; }
+const NO_STAT = { hp: 0, mp: 0, guard: 0, crit: 0, atkSpeed: 0, speed: 0 };
 export const SKILL_SUCCESSOR = { ember: 'bluearc', frost: 'shuttle' }; // round 31: deleted skill -> the new one in its place
 export class Hero {
   constructor(d = {}) {
@@ -98,20 +104,23 @@ export class Hero {
   // round 33: the pipeline's steps 5-8 (catalog.js): the worn pieces summed, the set packages (power and defense as a share of
   // the whole, attack speed and crit added), the weapon family's own static, the skills' blessings, then the caps
   get stats() {
-    const s = statsFor(this.level), b = this.bonus, eq = this.equip, P = eq.pkg;
+    const s = statsFor(this.level), b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT; // X: online stat points (step 4, before the caps)
     return {
-      maxHp: s.maxHp + b.hp, maxMp: s.maxMp + b.mp, power: (s.power + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense)),
+      maxHp: (s.maxHp + b.hp) * (1 + X.hp), maxMp: (s.maxMp + b.mp) * (1 + X.mp), power: (s.power + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense) + X.guard),
       // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped
-      crit: Math.min(STAT_CAP.crit, b.crit + P.crit + (eq.famStatic.crit || 0)), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal),
-      speed: Math.min(CAPS.move, b.speed), block: Math.min(CAPS.block, b.block), atkSpeed: Math.min(CAPS.atkSpeed, (b.atkSpeed || 0) + P.atkSpeed), stance: eq.stance,
+      crit: Math.min(STAT_CAP.crit, b.crit + P.crit + (eq.famStatic.crit || 0) + X.crit), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal),
+      speed: Math.min(CAPS.move, b.speed + X.speed), block: Math.min(CAPS.block, b.block), atkSpeed: Math.min(CAPS.atkSpeed, (b.atkSpeed || 0) + P.atkSpeed + X.atkSpeed), stance: eq.stance,
     };
   }
   get maxHp() { return this.stats.maxHp; } get maxMp() { return this.stats.maxMp; }
+  // her move speed over her base speed from everything the stats sum (gear, blessings and, online, the SPD points), capped
+  // (CAPS.move): 1 at base. The online fast-run pose reads "more than 1.3" (Roy 26.10); entities.js multiplies the same 1 + speed
+  get speedRatio() { return 1 + (this.stats.speed || 0); }
   get expNext() { return this.level >= MAX_LEVEL ? 0 : expFor(this.level); }
   // the weapon as it is held (catalog.js effectiveWeapon): its style by the stance (mastery holds a two-hander like a sword or
   // spear), its damage by the grip (85% under mastery), its pace with every attack-speed contribution; cached
   get W() {
-    const w = WEAPONS[this.weapon] || forgedWeapon(this.weapon) || WEAPONS.village_spear, eq = this.equip, as = (eq.bonus.atkSpeed || 0) + eq.pkg.atkSpeed + ((this.temp || {}).atkSpeed || 0);
+    const w = WEAPONS[this.weapon] || forgedWeapon(this.weapon) || WEAPONS.village_spear, eq = this.equip, as = (eq.bonus.atkSpeed || 0) + eq.pkg.atkSpeed + ((this.temp || {}).atkSpeed || 0) + ((STAT_LAYER && STAT_LAYER(this)) || NO_STAT).atkSpeed; // (+ online DEX)
     const k = this._eqK + '|' + as;
     if (this._wK !== k || this._wBase !== w) { this._wK = k; this._wBase = w; this._W = effectiveWeapon(w, eq, { atkSpeed: as }); }
     return this._W;

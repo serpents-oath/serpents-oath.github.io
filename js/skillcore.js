@@ -200,7 +200,7 @@ export class SkillCore {
     const g = this.g; let mul = beu * c.k;
     if (c.s?.ult && tierOf(e) === 'boss') mul *= ULT_BOSS_TAKEN;
     const from = o.from ? new THREE.Vector3(o.from.x, o.from.y ?? e.pos.y, o.from.z) : g.player.pos.clone();
-    const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el });
+    const r = g.hitEnemy(e, mul, !!o.heavy, from, { snd: o.snd, knock: o.knock ?? .3, critAdd: o.critAdd || 0, el: o.el || c.e.el, tags: c.e.tags }); // (tags: online STR / INT, main.js hitEnemy)
     c.hitsOn.set(e, (c.hitsOn.get(e) || 0) + 1);
     this.stats.hits++; this.emit('strike', { cast: c, id: c.id, e, beu, mul, phase: o.phase || 'hit', r });
     return r === true;
@@ -208,7 +208,8 @@ export class SkillCore {
   // a damage-over-time tick's size in hit points (no roll, no crit: her skill base x level power x the tick's beu x tierK)
   dotAmount(st, e) {
     const H = this.g.hero; if (!H) return 0;
-    return skillBase(H.W) * Math.max(.01, H.stats.power) * st.beu * st.k * weaponEdge(H.W, e.level || 1) * (st.ult && tierOf(e) === 'boss' ? ULT_BOSS_TAKEN : 1);
+    return skillBase(H.W) * Math.max(.01, H.stats.power) * st.beu * st.k * weaponEdge(H.W, e.level || 1) * (st.ult && tierOf(e) === 'boss' ? ULT_BOSS_TAKEN : 1)
+      * (this.g.statDamage ? this.g.statDamage({ skill: true, tags: CAT[st.id]?.tags }) : 1); // BETA ONLINE: STR / INT (js/online/stats.js); never set in the campaign
   }
   // spec: { kind, n, every, beu, rule: 'refresh' | 'stack', max }
   dot(c, e, spec) {
