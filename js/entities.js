@@ -12,6 +12,7 @@ import { pxRig } from './render.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
+import { sightOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 // the states whose ground telegraph (this.tele) stays up; any other state takes it down
@@ -801,6 +802,7 @@ export class Enemy extends Actor {
     this.facing = Math.random() * Math.PI * 2;
     this.night = null;
     g.mdb?.initEnemy(this, opts); // round 33: its species' AI, moves, leader strength, night layer (monsterdb.js)
+    { const S = sightOf(this, opts); this.sightK = S.k; this.touchR = S.touch; } // BETA ONLINE (online/mobs.js): sight x k, body contact; off: k 1, touch 0
   }
   // its blow: the authored one at its level, harder for every level it has over the hero (+6% each, pacing.js UNDER)
   get dmg() { const H = this.g.hero, k = (this.nightK || 1) * (this.buffUntil > this.g.time ? this.buffK || 1 : 1); return (H ? this._dmg * underLevelMul(this.level, H.level) : this._dmg) * k; } // round 33: x1.3 at night (once), a howl's lift
@@ -1084,7 +1086,8 @@ export class Enemy extends Actor {
       }
       case 'idle': {
         // graze around the den until someone comes close
-        if (tgt && (this.ai && !this.story ? g.mdb.ai.wantsFight(this, d, tp) : d < this.aggro) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
+        const dd = this.sightD(d); // (BETA ONLINE: the distance as its sight judges it, see sightD; touchR: she is on it)
+        if (tgt && ((this.ai && !this.story ? g.mdb.ai.wantsFight(this, dd, tp) : dd < this.aggro) || d < this.touchR) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
         this.wanderT -= dt;
         if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * (this.ai ? g.mdb.ai.wanderR(this) : 7); this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
         if (this.wanderTo) {
@@ -1096,7 +1099,7 @@ export class Enemy extends Actor {
       }
       case 'lurk': {
         // an ambusher keeps still (a tree, a girl by the road, a heap of stones) until she is right on it
-        if (tgt && d < (T.ambush.r || 6) && !g.cutscene && !this.townShut(tp)) {
+        if (tgt && (this.sightD(d) < (T.ambush.r || 6) || d < this.touchR) && !g.cutscene && !this.townShut(tp)) { // (BETA ONLINE sight: see idle)
           this.state = 'chase'; this.cd = .15; this.alert(); sfx('en_ambush', 'boss_hiss', { vol: .7 }); g.shake(.12);
           g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .4, this.pos.z), 14, { colors: T.splash || ['#8a7b62'], speed: 3, life: .5, gravity: 6 });
           g.floatAt?.(this.pos, '!', 'crit', T.height || 2);
@@ -1110,7 +1113,7 @@ export class Enemy extends Actor {
         const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, .2);
         this.moveBy(Math.sin(a) * T.speed * dt, Math.cos(a) * T.speed * dt); anim.moving = true;
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .25 * dt);
-        if (tgt && d < this.aggro * .6 && !this.townShut(tp)) this.state = 'chase';
+        if (tgt && (this.sightD(d) < this.aggro * .6 || d < this.touchR) && !this.townShut(tp)) this.state = 'chase'; // (BETA ONLINE sight: see idle)
         break;
       }
       case 'chase': {
@@ -1299,6 +1302,9 @@ export class Enemy extends Actor {
     const k = Math.round(this.hp / this.maxHp * 33);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
   }
+  // BETA ONLINE (online/mobs.js sightOf): the distance as its sight judges it: d itself (sightK 1, always so when the rules are off),
+  // farther for a narrowed sight, never in sight at all (k 0: under level 30)
+  sightD(d) { const k = this.sightK ?? 1; return k === 1 ? d : k > 0 ? d / k : Infinity; }
   alert() { if (this.T.flying) audio.sfxPlay('swing'); if (this.ai) this.g.mdb?.ai.alerted(this); }
   restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
   // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
@@ -1511,6 +1517,7 @@ export class Enemy extends Actor {
     if (o.crit) sfx('hit_crit', null, { vol: LOUD });
   }
   addDot(kind, dps, dur, stacks = 1) {
+    if (this.touchR && (this.state === 'idle' || this.state === 'return' || this.state === 'lurk')) { this.state = 'chase'; if (this.ai) this.g.mdb?.ai.alerted(this); } // BETA ONLINE (online/mobs.js): a burn or poison from her side is an attack too
     if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
     const same = this.dots.filter((d) => d.kind === kind);
     if (same.length >= stacks) { same[0].t = dur; return; }
