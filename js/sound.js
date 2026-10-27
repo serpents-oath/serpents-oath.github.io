@@ -4,7 +4,7 @@
 // and impacts, and every monster's voice and steps. installSound(g) hooks in from outside (wrapping a few g.* functions
 // and the Enemy prototype), so the files other people work on barely change; main.js calls g.sound.update(dt) each frame
 // (from ambience). Every hook is guarded: a failure here never breaks the game, it only falls back to the old behaviour.
-import { audio, addSongs, SONGS, battleSong, LOOP_NAMES, BUSES, AUDIO_OPTS } from './audio.js';
+import { audio, addSongs, SONGS, battleSong, LOOP_NAMES, BUSES, AUDIO_OPTS, townSong, hasTheme, REGION_OF } from './audio.js';
 import { citySongs } from './music.js';
 import * as AD from './audiodata.js';
 import { Enemy } from './entities.js';
@@ -18,6 +18,10 @@ import { t } from './i18n.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const FIGHT = new Set(['chase', 'windup', 'attack', 'leap', 'rush', 'pounce', 'sgChargeWind', 'sgCharge', 'sgCrouch', 'sgAir', 'sgFall', 'special']);
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+// round 33b: a biome's name by its number (terrain.js B), for songs33's REGION_OF
+const BIO_NAME = Object.fromEntries(Object.entries(T.B || {}).map(([k, v]) => [v, k]));
+// an elite (a miniboss), a giant or a boss: only these bring the full battle themes in the songs33 score
+const isBig = (e) => !!(e.elite || e.boss || e.giant || (e.T && (e.T.boss || e.T.bossScale || e.T.giant)));
 const safe = (fn) => { try { return fn(); } catch (e) { if (!safe.warned) { safe.warned = true; console.warn('sound.js', e); } return undefined; } };
 
 // the settings panel's words (Hebrew and English)
@@ -111,6 +115,9 @@ class SoundDirector {
       if (v.warned && !v.kr) return { id: 'kraken_rise', why: 'kraken', fade: AD.MUSIC_RULES.fade.kraken };
     }
     const ship = (R && this.realmKey(R) === 'ferry') || !!p.boat;
+    // round 33b: the package's score (audiodata.js MUSIC_SET 'songs33'); whatever it cannot place (the ship, a realm with
+    // no theme of its own) falls through to our own rules below, which stay as they were for 'r33'
+    if (AD.MUSIC_SET === 'songs33') { const W = safe(() => this.want33(M, R, ship, night, dt)); if (W) return W; }
     if (M.combat && !ship) {
       const list = (M.foes || []).filter((e) => !e.dead);
       if (list.some((e) => e.T && (e.T.boss || e.T.bossScale) || e.boss)) return { id: battleSong(list, p.pos, g.time), why: 'boss', fade: AD.MUSIC_RULES.fade.combatIn };
@@ -128,6 +135,46 @@ class SoundDirector {
     const reg = this.regionNow(p.pos, dt);
     return { id: (night ? 'rn_' : 'rx_') + reg, why: 'explore', fade: AD.MUSIC_RULES.fade.explore };
   }
+  // round 33b, the songs33 score, by priority (the Kraken and the ship are decided above and below, as before):
+  //   a fight with an elite, a giant or a boss in it: that foe's full battle theme (battleSong)
+  //   a realm: its own theme (realm.music: rl_underworld / rl_tartarus, rl_cave, rl_temple, rl_isle / _ruin / _deep)
+  //   a town, else a landmark (within .9 of its radius), else the land (REGION_OF by the biome; reg_highland above y 60)
+  // each in its _combat arrangement while a fight lasts (the same enter / grace timings) and, in the open, its _night one
+  want33(M, R, ship, night, dt) {
+    const g = this.g, p = g.player, F = AD.MUSIC_RULES.fade, combat = M.combat && !ship;
+    if (combat) { const big = (M.foes || []).filter((e) => !e.dead && isBig(e)); if (big.length) return { id: battleSong(big, p.pos, g.time), why: 'boss', fade: F.combatIn }; }
+    if (ship) return null;
+    if (R) {
+      const k = R.music; if (!k || !hasTheme(k)) return null;
+      return combat ? { id: k + '_combat', why: 'combat', fade: F.combatIn } : { id: k, why: 'realm', fade: F.realm };
+    }
+    this.regionNow(p.pos, dt); // (still kept: the air and the steps read the region)
+    const P = this.place33(p.pos, dt), mode = combat ? '_combat' : night ? '_night' : '', town = P.startsWith('town:');
+    let id;
+    if (town) { const tid = P.slice(5), tp = T.PLACES && T.PLACES[tid]; id = townSong(tid, tp || {}, this.townBio(tid, tp), mode); }
+    else id = P + mode;
+    if (!SONGS[id]) return null;
+    if (combat) return { id, why: 'combat', fade: F.combatIn };
+    return town ? { id, why: 'town', fade: F.town } : { id, why: 'explore', fade: F.explore };
+  }
+  // the place whose theme plays (songs33): 'town:<id>', 'lm_<landmark>' or 'reg_<land>', steady like the region: a new
+  // one counts after 3 s, and a fight keeps the place it began in
+  place33(pos, dt) {
+    const g = this.g, w = g.world, M = this.mus;
+    let place;
+    if (g.inTown) place = 'town:' + g.inTown;
+    else {
+      place = REGION_OF[BIO_NAME[w.biomeAt(pos.x, pos.z)]] || 'reg_meadow';
+      if (pos.y > 60) place = 'reg_highland';
+      for (const [id, q] of Object.entries(T.PLACES || {})) if ((q.kind === 'landmark' || q.kind === 'sea') && q.x != null && hasTheme('lm_' + id) && Math.hypot(pos.x - q.x, pos.z - q.z) < (q.r || 50) * .9) { place = 'lm_' + id; break; }
+    }
+    if (!M.place33) M.place33 = place;
+    const hold = M.combat && M.why === 'combat';
+    if (place !== M.place33) { if (M.placeCand !== place) { M.placeCand = place; M.placeT = 0; } M.placeT += dt; if (M.placeT >= 3 && !hold) { M.place33 = place; M.placeCand = null; } } else M.placeCand = null;
+    return M.place33;
+  }
+  // a town's land, read once at its centre (its theme never changes): only a town with no theme of its own uses it
+  townBio(tid, tp) { const c = this.townBios || (this.townBios = {}); if (!(tid in c)) c[tid] = tp && tp.x != null ? BIO_NAME[this.g.world.biomeAt(tp.x, tp.z)] || '' : ''; return c[tid]; }
   // the region she is in, steady: a new one counts after 3 s inside it (riding along a border is one change, not ten)
   regionNow(pos, dt) {
     const M = this.mus, r = this.regionId(pos.x, pos.z);
@@ -199,6 +246,20 @@ class SoundDirector {
     want.rain = Math.max(want.rain, rain * (inside ? .3 : .95)); want.wind = (want.wind + rain * .25) * (inside ? .45 : 1);
     if (rain > .3) { want.birds = 0; want.cicadas *= .3; }
     if (inside) { want.birds *= .4; want.cicadas *= .4; want.surf *= .5; }
+    // round 33b (songs33): the town's murmur is the recording now (audio.js crowd). Loudest at the busy heart of the town,
+    // soft toward its edge; zooming the camera out (.6 close .. .87 far) takes it down to a third; hushed at night (x.3);
+    // and it steps back while someone speaks to V, as the chatter did. The wind blows less inside a town (x.45).
+    if (AD.MUSIC_SET === 'songs33') {
+      let crowd = 0;
+      if (g.inTown && !R) {
+        const S = g.townAt && g.townAt(p.pos.x, p.pos.z, 8), rr = S ? (S.vR ?? S.r * .85) : 1;
+        const heart = S ? clamp(1 - Math.hypot(p.pos.x - S.cx, p.pos.z - S.cz) / Math.max(12, rr), 0, 1) : .3;
+        const zk = clamp((.87 - (g.cam ? g.cam.zoom ?? .87 : .87)) / .27, 0, 1);
+        crowd = (.03 + .15 * heart * heart) * (.33 + .67 * zk) * (night ? .3 : 1) * (this.talking() ? .5 : 1);
+        want.wind *= .45;
+      }
+      want.crowd = crowd; this.crowdLvl = crowd;
+    }
     for (const n of LOOP_NAMES) audio.setLoop(n, clamp(want[n] || 0, 0, 1.2));
   }
   seaNear(p) {
@@ -209,9 +270,11 @@ class SoundDirector {
   // ---------------------------------------------------------------- the townsfolk's chatter
   // pairs talking in the street murmur (never words), placed where they stand; heard from nearer when the camera is close
   // (zoom .6) than when it is pulled back (.87); everything steps back while someone speaks to V
+  talking() { const g = this.g, ui = g.ui || {}; return !!((ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene); }
   chatter() {
-    const g = this.g, ui = g.ui || {}, talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
+    const g = this.g, talk = this.talking();
     audio.setVoiceDuck?.(talk ? .25 : 1);
+    if (AD.MUSIC_SET === 'songs33') return; // round 33b: the crowd recording (air) replaces the per-villager murmur
     if (!g.villagers || !g.villagers.size || g.world.realm) return;
     const p = g.player.pos, zoom = g.cam ? g.cam.zoom || .6 : .6, zk = clamp((zoom - .6) / .27, 0, 1), max = 16 - zk * 6, vol = 1 - zk * .45;
     for (const npc of g.villagers.values()) {

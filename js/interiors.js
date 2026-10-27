@@ -628,7 +628,7 @@ function buildCave(g, I, def) {
   const mouthW = den ? 5.5 : 1.6; // how far across the way out leads out
   const realm = {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
-    music: 'underworld',
+    music: 'rl_cave', // round 33b: the caves' theme (songs33.js; our own score plays rx_cave for it)
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
     ground, layout: LY, chest, own, arenaGate: AG,
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
@@ -942,7 +942,7 @@ function buildTemple(g, I, def) {
   let npc = def.priest;
   const realm = {
     id: 'interior:temple:' + def.id, kind: 'temple', root, colliders: cols, lamps, surface: 'marble', fogNear: 12, fogFar: 48,
-    points: { shore: arrive, arrive, door: { x: 0, z: TDOOR }, priest: PP, exit: FAR }, music: 'temple',
+    points: { shore: arrive, arrive, door: { x: 0, z: TDOOR }, priest: PP, exit: FAR }, music: 'rl_temple', // round 33b: the temples' theme (songs33.js; our own score plays rx_temple)
     sky: { sun: '#ffe2b8', sunI: .55, sky: '#f0dcc0', ground: '#4a3a2c', hemiI: 1.05, fog: '#140f0b', night: .5, lamps: true },
     ground, priest, own,
     waterLevel: () => null,

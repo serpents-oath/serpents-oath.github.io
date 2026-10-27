@@ -453,7 +453,7 @@ float bk(float x, float s) { return .55 * sin(x * .41 + s * 2.1) + .3 * sin(x * 
   const realm = {
     id: 'underworld', root, colliders: cols, lamps, fogNear: 8, fogFar: 52, points: R,
     get surface() { return g.player && g.player.pos.z > 46 ? 'sand' : 'stone'; },
-    get music() { return g.player && g.player.pos.z < -66 ? 'danger' : 'underworld_metal'; },
+    get music() { return g.player && g.player.pos.z < -66 ? 'rl_tartarus' : 'rl_underworld'; }, // round 33b: the halls of Hades, and deeper down (songs33.js; audiodata.js REALM_AREAS maps them for our own score)
     sky: { sun: SKY.sun, sunI: .85, sky: SKY.sky, ground: SKY.ground, hemiI: 1.9, fog: SKY.fog, night: 1, lamps: true }, dk: 0,
     ground: uwGround,
     waterLevel: (x, z) => (z > shoreZ(x) - .5 ? STYX : null),
