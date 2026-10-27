@@ -80,16 +80,10 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     pediment(L, R, T0, S0, stone, shade, deep);
   }
 
-  // ---- the rock the temple is built on: a course of foundation blocks, then the cliff, its strata lit on top
+  // ---- the rock the temple is built on: a course of foundation blocks, then the cliff (only its top shows)
   function foundation(L, R, S0) {
-    const top = S0 + s(13), rock = mix(lit(hex('#857a68'), .62), P.cliff, .35), rockL = mix(rock, mix(P.lip, P.light, .4), .4), rockD = mul(rock, .66);
+    const top = S0 + s(13), rock = mix(lit(hex('#857a68'), .62), P.cliff, .35);
     poly(a, [[L - s(16), top], [R + s(16), top], [R + s(34), H], [L - s(46), H], [L - s(30), top + s(20)]], rgb(rock));
-    // strata: ledges lit on their top edge, dark under
-    for (const [rx, ry, rw] of [[-150, 26, 46], [-96, 20, 60], [-30, 30, 40], [22, 24, 64], [96, 16, 40], [-140, 42, 34], [-70, 40, 76], [30, 40, 54], [110, 34, 30]]) {
-      const x0 = g.tx + s(rx), y0 = S0 + s(ry), w = s(rw);
-      a.fillStyle = rgb(rockD); a.fillRect(x0, y0 + 1, w, Math.max(2, s(3)));
-      a.fillStyle = rgb(rockL); a.fillRect(x0 + 1, y0, w - 2, 1);
-    }
     // the dressed course right under the steps: big blocks, their joints
     const fy = S0 + s(12), fb = mix(lit(MARBLE, .6), rock, .4);
     a.fillStyle = rgb(fb); a.fillRect(L - s(16), fy - s(2), R - L + s(32), s(7));

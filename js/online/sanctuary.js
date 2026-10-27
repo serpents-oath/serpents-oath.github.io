@@ -170,7 +170,7 @@ export function openSanctuary(root, opts) {
     const c = cv[i], r = rigFor(i);
     heroClass(i);
     if (!r) { c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
-    r.root.rotation.y = FACING;
+    r.root.rotation.y = FACING; c.dataset.yaw = r.root.rotation.y.toFixed(3); // (the turn it was drawn at, for the tests)
     HS.draw(r, c);
   }
   const drawHeroes = () => { for (let i = 0; i < SLOTS; i++) drawHero(i); };
