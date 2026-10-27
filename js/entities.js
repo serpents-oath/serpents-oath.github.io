@@ -1514,6 +1514,7 @@ export class Enemy extends Actor {
       if ((this.state === 'windup' || this.state === 'aim' || this.state === 'leapWind') && !heavy) { this.state = 'stagger'; this.t = .3; }
       if ((heavy || o.stagger) && this.state !== 'exposed') { this.state = 'stagger'; this.t = o.stagger || .45; }
     }
+    if (!o.dot) g.hitReact?.hit(this, amount, from, o); // v31b (Roy): over 10% of its life, its own flinch; its own hurt sound (hitreact.js)
     if (o.stun) { if (this.feat) this.endFeat(); this.stunT = Math.max(this.stunT, o.stun); this.state = 'chase'; }
     if (this.hp <= 0) { sfx('kill_blow', null, { heavy: this.T.heavy || this.elite || this.T.boss }); this.die(); }
     return true;
