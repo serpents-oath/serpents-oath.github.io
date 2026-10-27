@@ -10,7 +10,7 @@
 import * as THREE from '../three.module.min.js';
 import { armIK, aimHand, animateRig, legIK, stowWeapons } from '../models.js';
 
-const _h = new THREE.Vector3(), _d = new THREE.Vector3(), _l = new THREE.Vector3();
+const _h = new THREE.Vector3(), _d = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, 1);
 const long = (r) => ['polearm', 'twohand', 'spear'].includes(r.style);
 const longW = (r, W) => ['polearm', 'spear'].includes(W?.userData?.style || r.style); // (a spear or polearm: stands on its butt)
 
@@ -61,7 +61,12 @@ function lowR(r, k = 1, br = 0) {
   // ... its point never on (or through) the ground: tipped further forward until it clears it
   const tip = W.userData.tip || 1;
   for (let f = axe ? .34 : .2, i = 0; i < 16; i++, f += .08) {
-    aimHand(r, 'R', _d.set(.16, -1, f).normalize(), k);
+    // (Roy 27.10: "if you choose the axe, it mirrors its look on its own": with no roll given, aimHand picks the hand's roll
+    // by how steep the line is (models.js: past .92 straight down it switches to another up), and the breathing and this
+    // search for a clear point tipped the axe across that line now and then, so the head flipped from one side to the
+    // other. The roll is fixed instead: the weapon's +x (an axe's bit) turned forward, toward the one looking at it.)
+    _d.set(.16, -1, f).normalize();
+    aimHand(r, 'R', _d, k, _u.crossVectors(_d, FWD));
     if (along(r, W, tip, _p).y >= CLEAR * k) break;
   }
 }

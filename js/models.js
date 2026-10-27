@@ -2662,9 +2662,15 @@ function keepPose(r) {
   const U = r._undo ||= [];
   for (const o of [r.armR, r.elbowR, r.handR, r.armL, r.elbowL, r.handL]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
 }
+// Roy 27.10 (his reference picture, a small knight): "the axe in the game points up instead of down": a one-handed sword
+// or axe (style 'blade', with or without a shield) is held low in the right hand, the hand at the hip, the weapon across
+// the front of the body, forward and up at about 33 degrees (CARRY_LOW), standing and walking, in a fight too (between
+// blows; a blow, a block or a skill still takes the fighting poses); the edge turned down and forward (axeRoll)
+const CARRY_LOW = -.66, CARRY_IN = -.5;
 function carryV(r, dt, st, style, bare) {
   const W = r.weaponR, armed = !!W && !bare && W.visible !== false;
-  const want = !!(st.calm && armed && !busyV(r, st));
+  const low = style === 'blade' && !r.weaponL; // (a one-handed sword or axe: the low hold in a fight as well)
+  const want = !!((st.calm || low) && armed && !busyV(r, st));
   r._cw = clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1);
   const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
   keepPose(r);
@@ -2681,6 +2687,13 @@ function carryV(r, dt, st, style, bare) {
     handToTorso(r, 'R', _gp.set(0, 0, g), _hL); armIK(r, 'L', _hL, w); aimHand(r, 'L', d, w);
     return;
   }
+  if (low) { // in front of her hip, across the body, forward and up (in flight: forward and down, as before)
+    const sw = mv * Math.sin(ph) * .025;
+    const h = _hR.set(.25 - .04 * fly, .1 + mv * Math.abs(Math.cos(ph)) * .012, .2 + sw);
+    const d = clearDir(r, st, h, CARRY_LOW + (flyA - CARRY_LOW) * fly, Math.max(.3, W.userData.tip || 1), CARRY_IN + (.14 - CARRY_IN) * fly, _kcd);
+    armIK(r, 'R', h, w); aimHand(r, 'R', d, w);
+    return;
+  }
   // in one hand (or one in each): at her side, a little forward of the hip, swinging a little as she walks
   for (const [side, sx, Wp] of dual ? [['R', 1, W], ['L', -1, r.weaponL]] : [['R', 1, W]]) {
     const sw = mv * Math.sin(ph + (sx < 0 ? Math.PI : 0)) * .05;
@@ -2692,7 +2705,7 @@ function carryV(r, dt, st, style, bare) {
 // in a fight, standing ready (not striking): the weapon a little off upright, toward her weapon side, with a slow sway
 const _ksq = new THREE.Quaternion(), _ksq2 = new THREE.Quaternion(), _ksz = new THREE.Vector3(0, 0, 1), _ksp = new THREE.Vector3(), _ksl = new THREE.Vector3();
 function strainV(r, dt, st, style, bare) {
-  const W = r.weaponR, want = !!(!st.calm && W && !bare && W.visible !== false && !busyV(r, st));
+  const W = r.weaponR, want = !!(!st.calm && W && !bare && W.visible !== false && !busyV(r, st) && !(style === 'blade' && !r.weaponL)); // (a one-handed sword or axe: held low instead, carryV)
   r._sw = clamp((r._sw || 0) + (want ? dt * 3 : -dt * 6), 0, 1);
   const w = r._sw * r._sw * (3 - 2 * r._sw); if (w < .005) return;
   const t = (r._st = (r._st || 0) + dt), tilt = (.13 + Math.sin(t * 1.6) * .035 + Math.sin(t * 5.3 + 1) * .01) * w;

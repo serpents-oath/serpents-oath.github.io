@@ -1,5 +1,5 @@
 // The statue in the online starting hamlet (Roy 27.10, js/online/statue.js): a glass of water and question marks. Real game in headless Chromium:
-//   1. online: the statue stands beside the spawn's road near its hamlet, on the ground, facing the follow camera, clear
+//   1. online: the statue stands in the middle of the spawn's hamlet (Roy 27.10), on the ground, facing the follow camera, clear
 //      of the hamlet's houses, trees and villagers and off the road; one baked mesh for the stone
 //   2. the glass of water in his hand: see-through glass and water, the water a little under the rim, his index finger's
 //      tip under the water's surface and inside the glass; the marks move and face the camera, nothing allocated per frame
@@ -77,7 +77,8 @@ async function boot(mode, extra = '') {
     };
   });
   ok('online: the statue stands in the scene (one version only, no switch)', S.inScene && S.named && !/STATUE_OPTIONS|statueOption/.test(S.exports), S.exports);
-  ok('online: it stands by the spawn, toward its hamlet', S.hamlet === SPAWN.hamlet && S.fromSpawn > 4 && S.fromSpawn < 14 && S.fromHamlet < 30, `${S.fromSpawn.toFixed(1)} m from the spawn, ${S.fromHamlet.toFixed(1)} m from the hamlet's middle`);
+  // (Roy 27.10: "put the statue in the middle of the village": it stood beside the spawn's road before)
+  ok('online: it stands in the middle of the spawn\'s hamlet', S.hamlet === SPAWN.hamlet && S.fromHamlet < .5 && S.fromSpawn < 45, `${S.fromSpawn.toFixed(1)} m from the spawn, ${S.fromHamlet.toFixed(1)} m from the hamlet's middle`);
   ok('online: clear of the houses, trees, villagers and the road', S.lotGap > 1.4 && S.treeGap > 2.5 && S.idleGap > 2.4 && S.road > 4, `lots ${S.lotGap.toFixed(1)} trees ${S.treeGap.toFixed(1)} idle ${S.idleGap.toFixed(1)} road ${S.road.toFixed(1)}`);
   ok('online: on the ground', Math.abs(S.dy) < .05, `dy ${S.dy.toFixed(3)}`);
   ok('online: it faces the follow camera (within 30 deg)', Math.abs(Math.atan2(Math.sin(S.ry - Math.PI / 4), Math.cos(S.ry - Math.PI / 4))) < .53, `ry ${S.ry.toFixed(2)}`);
@@ -109,6 +110,7 @@ async function boot(mode, extra = '') {
     const M = await import('/js/online/statue.js'), g = __g, n0 = g.updaters.length;
     for (let i = 0; i < 3; i++) { g.statue.dispose(); M.placeStatue(g); }
     M.placeStatue(g); // (already standing: kept)
+    const f0 = g.frame ?? g.time; for (let i = 0; i < 100 && (g.frame ?? g.time) === f0; i++) await new Promise((res) => setTimeout(res, 100)); // (a frame at least: the old ones' updaters leave on it)
     await new Promise((res) => setTimeout(res, 600));
     const k1 = [...new Set([...g.world.collide.map.values()].flat())].filter((c) => c.kind === 'statue').length;
     return { k1, n0, n1: g.updaters.length, inScene: g.scene.children.filter((o) => o.name === 'waterStatue').length };
