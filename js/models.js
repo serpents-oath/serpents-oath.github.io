@@ -651,7 +651,7 @@ export function makeV(o = {}) {
   r.dress = H(homeSkirt(r, CR, SEA, '#f4ead4')); // the skirt is cloth her legs push (see fitDress), not a bell they pass through
   W(torso.children[0]); // the rig's dark waist block would show under the dress when she leans in
   const him = H(box(torso, .5, .09, .2, SAF, .02, .5, .02)); him.rotation.z = -.62;
-  const hf = flapOn(r, torso, Math.atan2(-.17, -.17), .24, .35, .62, .08, .24); H(hf.pv); box(hf.pv, .24, .62, .04, SAF, 0, -.31, 0); // himation falling down the back (a narrow strip read as a dagger), swung clear of her heels (round 18)
+  // (round 33, Roy 27.10: the saffron himation strip that fell down her back is gone: it read as a yellow rectangle on her back)
   for (const E of [r.armL, r.armR]) H(tcyl(E, .11, .1, .16, CR, 0, -.06, 0, 7));
   H(ball(torso, .03, '#e0b04a', .17, .58, .11, 0, { noShadow: true })); // brooch
   r.sword = sword(handR);
