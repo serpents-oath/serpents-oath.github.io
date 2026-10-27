@@ -74,7 +74,7 @@ const miniPixels = (page, id) => page.evaluate(async (id) => {
   const { COLORS } = await import('/js/online/social/partymap.js');
   const m = __g.partyMap.members().find((x) => x.id === id); if (!m) return { n: 0, k: -1 };
   // (a fresh draw now, so the reading is of this moment)
-  const p = __g.player.pos; __g.map.drawMinimap(p, p.facing, __g.world.realm);
+  const p = __g.player.pos; __g.map.drawMinimap(p, __g.player.facing, __g.world.realm);
   const want = COLORS[m.k % COLORS.length].map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
   const c = __g.ui.minimapCanvas, W = c.width, d = c.getContext('2d').getImageData(0, 0, W, W).data;
   let n = 0, sx = 0, sy = 0;
@@ -154,7 +154,27 @@ try {
   ok('minimap: Chloris, 26 m away, stands on her spot (inside the rim)', mc.n > 10 && mc.r < .7 && mc.r > .2, JSON.stringify(mc));
   ok('minimap: Doros, in Sparta, on the rim', md.n > 10 && md.r > .7, JSON.stringify(md));
   ok('minimap: each member in a colour of their own', new Set([mb.k, mc.k, md.k]).size === 3, [mb.k, mc.k, md.k].join());
-  await pa.evaluate(() => { const p = __g.player.pos; __g.map.drawMinimap(p, p.facing, __g.world.realm); });
+  // her own arrow stays on top: Chloris right on her spot leaves the middle of the minimap as it is without her
+  {
+    // (the minimap's pixels where her arrow is solid: its art, from the page, drawn as ui.js draws it)
+    const centre = () => pa.evaluate(async () => {
+      const u = /url\("?(data:[^")]+)"?\)/.exec(getComputedStyle(document.documentElement).getPropertyValue('--pi-player'))[1];
+      const im = new Image(); im.src = u; await im.decode();
+      const p = __g.player.pos; __g.map.drawMinimap(p, __g.player.facing, __g.world.realm);
+      const c = __g.ui.minimapCanvas, W = c.width, k = document.createElement('canvas'); k.width = k.height = W;
+      const kx = k.getContext('2d'); kx.imageSmoothingEnabled = false; kx.translate(W / 2, W / 2); kx.rotate(Math.PI - __g.player.facing + __g.cam.yawCur); kx.drawImage(im, -im.width / 2, -im.height / 2);
+      const mask = kx.getImageData(0, 0, W, W).data, d = c.getContext('2d').getImageData(0, 0, W, W).data, out = [];
+      for (let i = 0; i < mask.length; i += 4) if (mask[i + 3] === 255) out.push(d[i], d[i + 1], d[i + 2]);
+      return out.join();
+    });
+    await say(c.id, { x: here.x + 0.3, z: here.z + 0.3, w: 1, zn: here.zn }); await sleep(300);
+    await centre(); const on = await centre();
+    const mOn = await miniPixels(pa, c.id);
+    await say(c.id, { x: here.x + 60, z: here.z + 60, w: 1, zn: here.zn }); const off = await centre();
+    ok('minimap: a member on her very spot is drawn under her own arrow (the arrow unchanged)', mOn.n > 0 && on === off, `${mOn.n} px`);
+    await say(c.id, { x: here.x + 22, z: here.z - 14, w: 1, zn: here.zn });
+  }
+  await pa.evaluate(() => { const p = __g.player.pos; __g.map.drawMinimap(p, __g.player.facing, __g.world.realm); });
   await pa.screenshot({ path: path.join(SHOTS, 'minimap_party.png'), clip: await pa.evaluate(() => { const r = document.getElementById('minimap').getBoundingClientRect(); return { x: Math.max(0, r.left - 30), y: Math.max(0, r.top - 20), width: r.width + 60, height: r.height + 50 }; }) });
   await pa.screenshot({ path: path.join(SHOTS, 'minimap_party_full.png') });
   // the world map, zoomed out to the whole world
@@ -166,6 +186,8 @@ try {
   ok('world map: Doros in Sparta, Chloris beside her', wD && !wD.hidden && wD.name === 'Doros' && wD.off < 3 && wC && !wC.hidden && wC.off < 3, JSON.stringify([wD, wC]));
   const lg = await pa.evaluate(() => { const li = document.querySelector('#worldmap .legend .lg-pm'); return li && !li.hidden ? li.textContent : null; });
   ok('world map: the legend lists "Party member"', lg === 'Party member', String(lg));
+  const zs = await pa.evaluate(() => { const z = (sel) => getComputedStyle(document.querySelector(sel)).zIndex; return { layer: z('#worldmap .pm-layer'), me: z('#worldmap .mk.t-player'), marks: z('#worldmap .mapmarks'), pop: z('#worldmap .mappop') }; });
+  ok('world map: the members over the places, under her own arrow and the pop-ups', zs.marks === 'auto' && +zs.layer === 1 && +zs.me === 2 && +zs.pop === 3, JSON.stringify(zs));
   await pa.evaluate(() => document.querySelector(`#worldmap .pm-mk[data-id]`)?.scrollIntoView?.());
   await pa.screenshot({ path: path.join(SHOTS, 'worldmap_party.png') });
   // a closer look round Elaia and Corinth

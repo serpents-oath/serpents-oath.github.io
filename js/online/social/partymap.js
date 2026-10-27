@@ -80,7 +80,7 @@ const scaled = (src, k) => {
 };
 
 const CSS = `
-#worldmap .pm-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+#worldmap .pm-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; } /* over the places, under her own arrow (.mk.t-player, z-index 2) and the pop-ups */
 #worldmap .pm-mk { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 #worldmap .pm-mk.hidden { display: none; }
 #worldmap .pm-mk .pm-hit { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; pointer-events: auto; cursor: var(--cur-arrow, default); }
@@ -171,13 +171,23 @@ export function createPartyMap(g, { rt }) {
     const z = rt.me()?.zone; return z ? members().filter((m) => !m.w && m.zn === z) : [];
   }
 
+  // her own arrow, as ui.js draws it (its art is on the page as the CSS variable --pi-player): drawn again over a member
+  // standing beside her, so no one ever hides her
+  let arrow = null;
+  const arrowArt = () => {
+    if (arrow) return arrow.complete && arrow.naturalWidth ? arrow : null;
+    const m = /url\("?(data:[^")]+)"?\)/.exec(getComputedStyle(document.documentElement).getPropertyValue('--pi-player') || '');
+    if (!m) return null;
+    arrow = new Image(); arrow.src = m[1]; return null;
+  };
   // ---------------------------------------------------------------- the minimap (maps.js drawMinimap, after ui.js drew it)
-  function drawMini(c, at, rot, R, realm) {
+  function drawMini(c, at, rot, R, realm, facing) {
     const ui = g.ui;
     if (!c || !at || ui.minimap?.classList.contains('hidden') || document.getElementById('hud')?.classList.contains('hidden')) return;
     const list = shown(realm); if (!list.length) return;
     const W = c.width, sc = W / 2 / R, cs = Math.cos(rot), sn = Math.sin(rot), rim = W / 2 - 13;
     const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.imageSmoothingEnabled = false;
+    let close = false;
     for (const m of list) {
       const dx = (m.x - at.x) * sc, dz = (m.z - at.z) * sc;
       let sx = dx * cs - dz * sn, sy = dx * sn + dz * cs; const d = Math.hypot(sx, sy), a = artOf(m.k);
@@ -186,9 +196,11 @@ export function createPartyMap(g, { rt }) {
         const ux = sx / d, uy = sy / d, px = -uy, py = ux; sx = W / 2 + ux * rim; sy = W / 2 + uy * rim;
         const tri = (r0, r1, w) => { x.beginPath(); x.moveTo(sx + ux * r1, sy + uy * r1); x.lineTo(sx + ux * r0 + px * w, sy + uy * r0 + py * w); x.lineTo(sx + ux * r0 - px * w, sy + uy * r0 - py * w); x.closePath(); x.fill(); };
         x.fillStyle = INK; tri(2, 12, 5.5); x.fillStyle = a.col[2]; tri(3.5, 10, 3.2);
-      } else { sx += W / 2; sy += W / 2; }
+      } else { close ||= d < 22; sx += W / 2; sy += W / 2; }
       x.drawImage(a.mini, Math.round(sx - a.mini.width / 2), Math.round(sy - a.mini.height / 2));
     }
+    const pl = arrowArt();
+    if (close && pl && Number.isFinite(facing)) { x.save(); x.translate(W / 2, W / 2); x.rotate(Math.PI - facing + rot); x.drawImage(pl, -pl.width / 2, -pl.height / 2); x.restore(); }
   }
 
   // ---------------------------------------------------------------- the world map (maps.js open, as waypoint.js attachMap)
