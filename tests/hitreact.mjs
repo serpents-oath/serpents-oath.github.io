@@ -27,7 +27,7 @@ let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + (typeof info === 'string' ? info : JSON.stringify(info)) : ''}`); };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-async function boot(q) {
+async function boot(q, play = true) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort()); // (no internet in a test)
   const page = await ctx.newPage();
@@ -36,6 +36,7 @@ async function boot(q) {
   //  only the type sweep's spawn-and-dispose of 200 kinds in a row sets off; reproduced on master without hitreact.js. Logged, not counted)
   page.on('pageerror', (e) => { const m = String(e.stack || e); if (!(/reading 'isReady'/.test(m) && /three\.module/.test(m))) errors.push(m); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   await page.goto(`http://localhost:${PORT}/index.html?${q}`, { timeout: 300000 });
+  if (!play) { await page.waitForFunction(() => document.readyState === 'complete', null, { timeout: 600000 }); return { page, errors, ctx }; }
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await sleep(1500);
   await page.evaluate(async () => { const I = await import('./js/isle_foes.js'); I.registerIsleFoes(__g); }); // (the isle's foes join ETYPES when its chapter starts)
@@ -269,13 +270,19 @@ try {
     await ctx.close();
   }
   if (want('online')) {
-    const { page, errors, ctx } = await boot('mode=online&play=1&nohow=1&lang=en&lvl=40');
-    const m = await page.evaluate(async () => (await import('./js/mode.js')).gameMode());
-    ok('online: the page is BETA ONLINE', m === 'online', m);
-    const R = await page.evaluate(() => { const g = __g, p = g.player; g.godmode = true; const e = g.spawnEnemy('boar', p.pos.x + 5, p.pos.z, { level: g.hero.level, spawnFx: false });
-      e.damage(e.maxHp * .05, p.pos, { noLevel: true, magic: true }); const s = (e._hr?.n || 0); e.damage(e.maxHp * .15, p.pos, { noLevel: true, magic: true }); const b = e._hr.n; e.dispose(); g.enemies = g.enemies.filter((x) => x !== e); return { s, b, on: g.hitReact.on, mode: g.hitReact.mode }; });
-    ok('online: hit reactions on; a 5% hit does not react, a 15% hit does', R.on && R.mode === 'online' && R.s === 0 && R.b === 1, R);
-    await timeChecks(page, 'online');
+    // (online play needs a signed-in session against the backend, which this test has none of: the BETA ONLINE page itself, its
+    //  mode, the switch as that page reads it, and the director made there deciding a 5% and a 15% hit on a monster)
+    const { page, errors, ctx } = await boot('mode=online&nohow=1&lang=en', false);
+    const R = await page.evaluate(async () => {
+      const M = await import('./js/mode.js'), HR = await import('./js/hitreact.js');
+      const g = { time: 10 }, H = new HR.HitReact(g), e = { type: 'boar', T: { height: 1.2 }, maxHp: 1000, hp: 1000, pos: { x: 0, y: 0, z: 0 }, facing: 0 };
+      e.hp -= 50; const s = H.hit(e, 50, { x: 0, z: 2 }, {}); e.hp -= 150; const b = H.hit(e, 150, { x: 0, z: 2 }, {});
+      g.time += .2; e.hp -= 150; const held = H.hit(e, 150, { x: 0, z: 2 }, {}); g.time += .7; e.hp -= 150; const again = H.hit(e, 150, { x: 0, z: 2 }, {});
+      return { mode: M.gameMode(), on: HR.hitReactOn(), hmode: H.mode, hon: H.on, s, b, held, again, snd: H.lastSound };
+    });
+    ok('online: the page is BETA ONLINE and the switch is on there', R.mode === 'online' && R.on === true && R.hmode === 'online' && R.hon === true, R);
+    ok('online: a 5% hit does not react, a 15% hit does, one 0.2s later is held, one 0.9s later reacts', R.s === false && R.b === true && R.held === false && R.again === true, R);
+    ok('online: the hit plays the type\'s own hurt sound', R.snd?.id === 'hurt.boar' && R.snd.big === true, R.snd);
     ok('online: no page errors', !errors.length, errors[0]?.slice(0, 200));
     await ctx.close();
   }
