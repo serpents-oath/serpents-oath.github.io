@@ -72,3 +72,15 @@ export async function abFrame(g) {
   g.paused = false;
   return [a, b];
 }
+// the batching's own cost per frame (ms in the render hooks) over 2 s
+export async function hookCost(g) {
+  const { renderHooks } = await import('/js/render.js'); let t = 0, n = 0;
+  const pre = renderHooks.pre.slice(), post = renderHooks.post.slice();
+  renderHooks.pre.length = 0; renderHooks.post.length = 0;
+  renderHooks.pre.push((R) => { const s = performance.now(); for (const f of pre) f(R); t += performance.now() - s; n++; });
+  renderHooks.post.push((R) => { const s = performance.now(); for (const f of post) f(R); t += performance.now() - s; });
+  await new Promise((res) => setTimeout(res, 2000));
+  renderHooks.pre.length = 0; renderHooks.post.length = 0; renderHooks.pre.push(...pre); renderHooks.post.push(...post);
+  return { msPerRender: +(t / Math.max(1, n)).toFixed(2), renders: n };
+}
+export async function rbST() { const m = await import('/js/rigbatch.js'); const s = JSON.parse(JSON.stringify(m.ST)); for (const k of Object.keys(m.ST.why)) m.ST.why[k] = 0; m.ST.builds = m.ST.full = m.ST.buildMs = m.ST.syncMs = 0; return s; }

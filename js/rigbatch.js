@@ -22,6 +22,8 @@ const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.sea
 const WATCH = 12; // frames a new rig is watched before it is batched
 const FLIP_MAX = 6, FLIP_WIN = 90; // a part that changes more than this often in this many frames draws by itself
 const batches = new Set();
+export const ST = { builds: 0, full: 0, buildMs: 0, syncMs: 0, why: {} }; // (tools/perf-probe.js)
+const why = (k) => { ST.why[k] = (ST.why[k] || 0) + 1; };
 let frameNo = 0, rafN = 0, synced = -1;
 if (typeof requestAnimationFrame !== 'undefined') { const tick = () => { rafN++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); } // (one check per frame, however many renders it makes)
 
@@ -152,6 +154,10 @@ class RigBatch {
   }
   // (re)merge the parts under one anchor, or under all of them
   build(only) {
+    const t0 = performance.now(); ST.builds++; if (!only) ST.full++;
+    try { this.build0(only); } finally { ST.buildMs += performance.now() - t0; }
+  }
+  build0(only) {
     const want = new Map(); // anchor -> [source, M][]
     for (const o of this.snaps.keys()) {
       if (o === this.root || this.live.has(o) || this.moving.has(o) || !mergeable(o)) continue;
@@ -221,14 +227,15 @@ class RigBatch {
     let full = false; const touched = new Set();
     for (const [o, s] of this.snaps) {
       const c = changed(o, s); if (!c) continue;
-      if (c & 4) { full = true; break; }
+      if (c & 4) { full = true; why('parts added/removed'); break; }
       if (o === this.root) continue;
-      if ((c & 1 || !o.matrixAutoUpdate) && !o.isMesh && !this.moving.has(o)) { this.moving.add(o); touched.add(this.ownerAnchor(o)); touched.add(o); continue; }
-      if (o.isMesh && !this.live.has(o) && !this.moving.has(o)) {
+      if (this.moving.has(o) || this.live.has(o)) continue; // (a bone, or a part drawing itself: its merged parts follow it as they are)
+      if ((c & 1 || !o.matrixAutoUpdate) && !o.isMesh) { this.moving.add(o); touched.add(this.ownerAnchor(o)); touched.add(o); why('pivot moves'); continue; }
+      if (o.isMesh) {
         const f = (this.flips.get(o) || []).filter((t) => frameNo - t < FLIP_WIN); f.push(frameNo); this.flips.set(o, f);
-        if (c & 1 || f.length > FLIP_MAX) { this.live.add(o); }
+        if (c & 1 || f.length > FLIP_MAX) { this.live.add(o); why(c & 1 ? 'part moves' : 'part flips'); } else why('part changed');
         touched.add(this.ownerAnchor(o));
-      } else if (!o.isMesh) touched.add(this.ownerAnchor(o)); // a still pivot shown or hidden
+      } else { touched.add(this.ownerAnchor(o)); why('pivot shown/hidden'); }
     }
     if (full) { this.dispose(); this.collect(); this.build(); return; }
     for (const a of touched) this.build(a);
@@ -255,7 +262,7 @@ renderHooks.pre.push(() => {
     if (!b.attached()) { if (frameNo - b.seen > 600) { b.dispose(); batches.delete(b); b.root.userData.rb = null; } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
-    try { if (check) b.sync(); b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.dispose(); batches.delete(b); b.root.userData.rb = 'off'; }
+    try { if (check) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.dispose(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
 });
 renderHooks.post.push(() => { for (const b of shown) b.show(false); shown = []; });
