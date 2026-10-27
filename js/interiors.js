@@ -12,7 +12,8 @@
 //   enterTemple({id, name, x, z, face, seed, tint, priest})
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
-// in g.flags['cave_' + id]; its monsters come back on every visit.
+// in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 27.10) a cleared cave rests first (caverest.js:
+// 20 minutes of real time, its chest fills with it) and the rope at its end is the one way out once it is cleared (no auto exit).
 import * as THREE from './three.module.min.js';
 import { L, TX } from './text.js';
 import { t, NAMES } from './i18n.js';
@@ -24,6 +25,8 @@ import { chestWeapon } from './drops.js';
 import { toonRamp } from './render.js';
 import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to kinds that exist)
 import { paintWorld } from './worldpal.js';
+import { isOnline } from './mode.js';
+import { restLeft, startRest, chestTaken, sweep as sweepCaves, restText } from './caverest.js'; // (online: a cleared cave rests before it fills again)
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -657,12 +660,15 @@ function buildCave(g, I, def) {
       // the way out at the far end: everything that lived here is down
       const clear = !alive && (realm.spawned || []).every((e) => e.hp <= 0) && !g.enemies.some((e) => !e.dead && !e.animal); // (killed, not cleared away by her own fall)
       if (clear && !realm.cleared && p && !p.dead) g.ui?.toast?.(t(L('המערה נוקתה. בקצה המערה מחכה חבל שמוביל החוצה.', 'The cave is clear. At its far end a rope leads up and out.')), 4200);
+      // online (Roy 27.10: "you finish a CAVE, go outside and enter again, and all the monsters are there again"): it rests now
+      if (clear && !realm.cleared && p && !p.dead && realm.spawned?.length && isOnline()) startRest(g, def.id);
       realm.cleared = clear; way.visible = clear;
       if (clear) { const pu = .7 + .3 * Math.sin(tt * 2.2); way.userData.shaft.opacity = .16 * pu; way.userData.pool.opacity = .3 * pu; }
       if (p && !p.dead && !g.cutscene && !I.busy && Math.abs(p.pos.x - M.x) < mouthW && p.pos.z > M.z - .2 && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < mouthW) I.leave();
       // all done here (Roy, round 22): she opened the chest on this visit, nothing is left alive and nothing a story holds
       // her for (g.caveHolds: fn(realm, def) -> true to keep her): a short beat, then out she goes
-      if (p && !p.dead && !g.cutscene && !I.busy && realm.openedNow) {
+      // online (Roy 27.10: "no need for an exit rope outside if the exit is automatic. Make only a rope"): no auto exit, the rope
+      if (p && !p.dead && !g.cutscene && !I.busy && realm.openedNow && !isOnline()) {
         const fine = !g.enemies.some((e) => !e.dead && !e.animal) && !(g.caveHolds || []).some((h) => h(realm, def)) && !g.ui?.questOpen;
         realm.doneT = fine ? (realm.doneT || 0) + dt : 0;
         if (realm.doneT > 2.4) { realm.openedNow = false; I.autoLeave(); }
@@ -671,6 +677,8 @@ function buildCave(g, I, def) {
     // on every visit: the chest's state, the monsters, the interactions
     enter(def2) {
       const its = [], lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
+      sweepCaves(g); // (online: the rests that are over end, the chests that are due fill, this one too)
+      const resting = restLeft(g, def2.id) > 0; // online: cleared not long ago, nobody home yet
       const looted = !!g.flags?.['cave_' + def2.id];
       realm.openedNow = false; realm.doneT = 0; realm.cleared = false; way.visible = false;
       if (AG) { AG.closed = false; AG.k = 0; AG.bars.visible = false; AG.bars.position.y = -4.6; }
@@ -691,16 +699,20 @@ function buildCave(g, I, def) {
         if (!s) return null;
         try { return g.spawnEnemy(type, s.x, s.z, { level: o.level || (RUN ? RUN.level() : lv), elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } // (round 33: the night layer follows the clock in here too)
       };
-      halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
+      if (!resting) halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
       // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
-      const lair = g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f });
+      const lair = resting ? null : g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f });
       if (lair) boss.push(...lair);
-      else {
+      else if (!resting) {
         const bt = lv >= 8 ? 'cyclops' : pick();
         const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
         for (let i = 0; i < 1 + (Math.random() < .5); i++) { const e = put(deep, pick()); if (e) boss.push(e); }
       }
       realm.boss = boss; realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
+      if (resting) { // the rope is down already, and a word on when it fills (the sign outside shows the hourglass)
+        realm.cleared = true; way.visible = true;
+        g.ui?.toast?.(t(L('המערה נחה. המפלצות יחזרו בעוד ', 'The cave is resting. Its monsters return in ')) + t(restText(restLeft(g, def2.id), L)) + '.', 4200);
+      }
       // the chest
       if (!looted) its.push(g.addInteract({
         pos: { x: cp.x, z: cp.z }, r: 2.4, h: 1.9, label: TX.open,
@@ -724,7 +736,7 @@ function openCaveChest(g, R, def, lv) {
   P.openChest(c).then(() => {
     R.opening = false;
     if (c.ring) c.ring.visible = false; if (c.sparkles) c.sparkles.visible = false;
-    g.flags['cave_' + def.id] = true;
+    g.flags['cave_' + def.id] = true; chestTaken(g, def.id); // (online: a time it fills again, caverest.js)
     const items = [[chestWeapon(lv, Math.random, g.hero.level, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
     items.push([Math.random() < .65 ? 'potion_hp' : 'potion_mp', rich ? 2 : 1]);
     if (!rich && Math.random() < .12) items.push(['treasure_map', 1]);
