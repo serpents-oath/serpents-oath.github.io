@@ -36,7 +36,7 @@ for (const name of pick) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
   const t0 = Date.now();
-  await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}`);
+  await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}${process.env.X || ""}`);
   try { await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 400000 }); }
   catch (e) { console.log(name, 'did not start'); await ctx.close(); continue; }
   await page.waitForTimeout(8000); // chunks stream in
