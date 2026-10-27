@@ -138,7 +138,7 @@ void main(){
   // round 33 (Roy: one outline language for the whole world): a lower, depth-relative threshold, so houses, trees,
   // rocks and props get the dark line the characters' hulls give them (grass stays clean); the line itself is the
   // characters' violet-black, mixed with a little of the colour under it
-  float thr = .022 * d0 + .3;
+  float thr = .022 * d0 + ${(LOOK.olThr ?? .3).toFixed(3)};
   float edge = step(thr, max(max(dl, dr), max(du, dd)) - d0);
   edge *= 1. - smoothstep(fogN, fogF, d0); // lines fade into the haze with everything else
   c = mix(c, c * .3 + vec3(.03, .02, .06), edge * outline);

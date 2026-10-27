@@ -5,7 +5,7 @@
 import * as THREE from './three.module.min.js';
 import { WIND } from './wind.js'; // round 33 (physics): the trees and the grass lean and sway with the world's wind
 import * as T from './terrain.js';
-import { toonRamp, GFX, onGfx } from './render.js';
+import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
@@ -1631,6 +1631,10 @@ function meadowMaterial() {
       .replace('#include <project_vertex>', MEADOW_VS)
       // stems, seed heads and flower hearts keep their own colours (anything clearly not grey); the rest takes the instance's
       .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (abs(color.g - color.r) > .15 || color.r - color.b > .15) vColor.xyz = color.xyz;\n#endif');
+    // Roy 27.10 (the field was peppered with near-black blades): a double-sided material turns the normal round on a
+    // face's back side, so every blade that showed the camera its back was lit as if facing the ground: dark. A blade is
+    // lit like the ground under it (normals straight up), from either side
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif');
   };
   meadowMat.customProgramCacheKey = () => 'meadow';
   return meadowMat;
@@ -1650,9 +1654,9 @@ function meadowGeo(kind) {
   const P = [], N = [], C = [], R = T.mulberry(kind.length * 97 + kind.charCodeAt(0));
   const put = (geo, col, o = {}) => { const g = part(geo, col, o); const p = g.attributes.position.array, n = g.attributes.normal.array, c = g.attributes.color.array; for (let i = 0; i < p.length; i++) { P.push(p[i]); N.push(o.up ? (i % 3 === 1 ? 1 : 0) : n[i]); C.push(c[i]); } };
   if (kind === 'blades') { // a clump of short blades
-    for (let i = 0; i < 9; i++) { const a = R() * 6.28, r = R() * .09; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .16 + R() * .2, (R() - .5) * .2 + Math.cos(a) * .06, R() * 3.14, .022 + R() * .012, [.62, .9, 1.16 + R() * .1]); }
+    for (let i = 0; i < 9; i++) { const a = R() * 6.28, r = R() * .09; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .16 + R() * .2, (R() - .5) * .2 + Math.cos(a) * .06, R() * 3.14, .022 + R() * .012, [LOOK.bladeRoot ?? .62, .9, 1.16 + R() * .1]); }
   } else if (kind === 'tall') { // tall seeding grass: long blades and a few seed heads
-    for (let i = 0; i < 7; i++) { const a = R() * 6.28, r = R() * .07; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .34 + R() * .3, (R() - .5) * .3, R() * 3.14, .02 + R() * .01, [.6, .92, 1.2]); }
+    for (let i = 0; i < 7; i++) { const a = R() * 6.28, r = R() * .07; bladeInto(P, N, C, Math.cos(a) * r, Math.sin(a) * r, .34 + R() * .3, (R() - .5) * .3, R() * 3.14, .02 + R() * .01, [LOOK.bladeRoot ?? .6, .92, 1.2]); }
     for (let i = 0; i < 3; i++) { const a = R() * 6.28, h = .5 + R() * .25; put(new THREE.OctahedronGeometry(.035, 0), '#f4ecc8', { x: Math.cos(a) * .06, y: h, z: Math.sin(a) * .06, sy: 2.2, up: true }); put(coneG(.008, h, 3), '#d8d0a0', { x: Math.cos(a) * .06, y: h / 2, z: Math.sin(a) * .06, up: true }); }
   } else if (kind === 'leafy') { // a low broad-leaved weed (plantain, clover): a rosette of flat leaves
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R() * .4; put(new THREE.IcosahedronGeometry(.07, 0), i % 2 ? '#d8d8d8' : '#f6f6f6', { x: Math.cos(a) * .09, y: .035 + R() * .03, z: Math.sin(a) * .09, sx: 1.4, sy: .3, sz: .75, ry: -a, up: true }); }
