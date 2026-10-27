@@ -2383,7 +2383,7 @@ export function createUI(root) {
     const req = mount ? (o.legacy ? 0 : o.requiredLevel ?? o.minLevel ?? 1) : info?.reqLevel ?? o.ilvl ?? o.minLevel ?? o.level ?? 1;
     const name = info?.name || o.name, setName = info?.setId ? info.setName : null;
     const fam = info?.family ? famName(info.family) : null;
-    const hay = [name, setName, IX.cat[cat], info?.cape ? IX.cat.cape : null, fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
+    const hay = [name, setName, IX.cat[cat], info?.cape ? IX.cat.cape : null, info?.flight ? I18N.WING_TEXT.flight : info?.flight === false ? I18N.WING_TEXT.small : null, fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
       .filter(Boolean).map((x) => (typeof x === 'string' ? x : `${x.he || ''} ${x.en || ''}`)).join(' ').toLowerCase();
     return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
   }
@@ -2610,7 +2610,7 @@ export function createUI(root) {
     if (e.kind === 'item') return itemCardHtml(e);
     const o = e.o, lvl = heroLvl(), mount = e.cat === 'mount', r = mount ? 'common' : rarCls(e.rarity), wsec = e.src === 'weapon' || e.cat === 'shield';
     const cur = e.eq ? null : equippedLike(e, all), hand = handlingOf(e);
-    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
+    const sub = `${mount ? tx(o.speciesName || IX.cat.mount) : `<span class="tt-rar">${tx(IX.rar[e.rarity] || IX.rar.normal)}</span> · ${tx(IX.cat[e.info?.cape ? 'cape' : e.cat] || e.cat)}${e.info?.flight === true ? ` · <span class="tt-fly">${tx(I18N.WING_TEXT.flight)}</span>` : e.info?.flight === false ? ` · ${tx(I18N.WING_TEXT.small)}` : ''}`}${e.req > 1 ? ` · <span class="tt-lv${e.req > lvl ? ' low' : ''}">${tx(IX.lv)} ${esc(e.req)}</span>` : ''}`;
     const head = `<div class="tt-head r-${r}"><span class="tt-ic tic" ${iconAttr(o.icon, e.id, fbIcon(o))}></span><div class="tt-ti"><b class="tt-nm">${tx(e.name)}</b><span class="tt-sub">${sub}</span></div>${o.copies > 1 ? `<span class="tt-cnt" dir="ltr">×${esc(o.copies)}</span>` : ''}</div>`;
     // the numbers: the catalog's final stats, against what is worn in the same place
     const S = e.info?.stats, C = cur?.info?.stats;
@@ -2630,7 +2630,7 @@ export function createUI(root) {
         ${o.forged && !e.eq ? `<small>${tx(IX.tipDiscard)}</small>` : ''}${cur ? `<small>${esc(fmt(t(IX.cmpWith), { x: t(cur.name) }))}</small>` : ''}</p>`;
     return `${head}${stats}${ld}
       ${bonusList(o, 'mini2', mount ? null : CORE_BONUS)}
-      ${setTip(e)}${famTip(e)}${mountBlock(e, true)}
+      ${e.info?.flight != null ? `<p class="tt-perk">${ico(e.info.flight ? 'chevrons' : 'diamond', 1)}<span>${tx(e.info.flight ? I18N.WING_TEXT.flightNote : I18N.WING_TEXT.smallNote)}</span></p>` : ''}${setTip(e)}${famTip(e)}${mountBlock(e, true)}
       ${wsec ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
       ${o.element ? `<p class="tt-perk">${ico(ELEM_ICON[o.element] || 'star', 1)}<span>${tx(UI.elements[o.element] || o.element)}</span></p>` : ''}
       ${spec ? `<p class="tt-perk">${ico('star', 1)}<span><b>${tx(UI.special)}:</b> ${tx(spec)}</span></p>` : ''}

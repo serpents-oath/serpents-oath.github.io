@@ -1,13 +1,19 @@
 // v31b capes (Roy: "in the wings' slot, add capes, for the lower levels"). Runs the real game in headless Chromium:
-//   1. the catalog: three capes in the wings' category below the first wings, each level window ending where the next begins
+//   1. the catalog (capes2, Roy: "capes up to level 30, small wings 30-70 that don't fly, flight from 70, bigger with level"):
+//      seven capes in the wings' category up to level 29, each window ending where the next begins; small wings 30-69 marked
+//      flight: false, wings from 70 (Harpy, the winged sets, Nike) flight: true
 //   2. wearing one: it goes into the back (wings) slot, the rig carries the cloth and no wings; a cape and wings replace each
 //      other, never both
 //   3. it renders and moves (idle, walking, a run, blows) with no page errors and only finite cloth; a slung blade lies over it
 //   4. the satchel drawer: the worn slot reads Wings / Cape with the cape's name, its card's hover names it a Cape with the
 //      cape's note, and a double-click on another cape swaps it in
-//   5. where they come from: the Elaia shepherd's quest gives the chlamys, the Corinth smith's an Epic hoplite cloak, the
-//      armourer sells them at low levels, the drops roll them under level 10 only
-//   6. a save and a reload: the cape (an Epic one) is still owned and worn, and on her back, after Continue from the home screen
+//   5. where they come from: the Elaia shepherd's quest gives the chlamys, the Corinth smith's an Epic hoplite cloak, Dodona's
+//      wolves the wolf pelt, Athena's priestesses the saffron, the Pella stash an Epic royal purple, Zeus a Legendary fleece;
+//      the armourer sells them, the drops roll them under level 30 only
+//   6. small and flight wings on her: small wings do not lift her (no hover), flight wings do, and grow with the item's level;
+//      the hover card says Small wings / Flight
+//   7. a save and a reload: the cape (an Epic one) is still owned and worn, and on her back, after Continue from the home screen;
+//      an old save's wings worn at a level outside their new window are kept, owned and worn, with no error
 //   PORT=8996 node tests/v31b_capes.mjs     (a static server serving this folder on PORT)
 // Prints one line per check and "V31B CAPES: n passed, m failed"; exits 1 on any failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -19,13 +25,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const CAPES = ['sa_shepherd_chlamys', 'sa_hunter_cloak', 'sa_hoplite_cloak'];
+const CAPES = ['sa_shepherd_chlamys', 'sa_hunter_cloak', 'sa_hoplite_cloak', 'sa_wolf_cloak', 'sa_saffron_himation', 'sa_royal_chlamys', 'sa_fleece_mantle'];
 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
 await page.addInitScript(() => { try { localStorage.removeItem('so_winpos_v1'); localStorage.removeItem('so_winpos_v2'); localStorage.removeItem('so_pv_open'); } catch { /* */ } });
-await page.goto(`${URL}?play=1&nohow=1&nosave=1&lvl=12&story=ch2&god=1&lang=en`);
+await page.goto(`${URL}?play=1&nohow=1&nosave=1&lvl=80&story=ch2&god=1&lang=en`);
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 240000 });
 await sleep(1500);
 await page.evaluate(async () => {
@@ -48,7 +54,7 @@ await page.evaluate(async () => {
     return { first: Math.min(...wings.map((d) => d.lvl)), capes: ids.map((id) => { const d = C.BASES[id], I = C.itemInfo(C.makeId(id, d.lvl, 0)); return { id, lvl: d.lvl, max: d.max, cat: d.cat, kind: d.kind, cape: !!I?.cape, slot: I?.slot, set: d.setId, def: I?.stats?.defense, en: I?.name?.en, he: I?.name?.he, es: I?.name?.es }; }),
       list: C.CAPES.map((x) => x.id), solo: C.BASE_IDS.filter((b) => C.BASES[b].kind === 'standalone').length, isCape: ids.every(C.isCapeId) && !C.isCapeId('sa_stymphalian_pinions') };
   }, CAPES);
-  ok('three capes in the catalog', c.list.join() === CAPES.join(), c.list.join());
+  ok('seven capes in the catalog', c.list.join() === CAPES.join(), c.list.join());
   ok('every cape is in the wings category, a cape, and of no set', c.capes.every((x) => x.cat === 'wings' && x.kind === 'cape' && x.cape && !x.set), JSON.stringify(c.capes.map((x) => [x.cat, x.kind, x.cape, x.set])));
   ok('capes come before the first wings, rising in level', c.capes.every((x, i) => x.max < c.first && (!i || x.lvl > c.capes[i - 1].lvl)), `${c.capes.map((x) => `${x.lvl}-${x.max}`).join(', ')}; wings from ${c.first}`);
   ok('each cape\'s window ends where the next begins (no gap, no overlap)', c.capes.every((x, i) => !i || x.lvl === c.capes[i - 1].max + 1) && c.capes[c.capes.length - 1].max === c.first - 1);
@@ -56,6 +62,21 @@ await page.evaluate(async () => {
   ok('names in Hebrew, English and Spanish', c.capes.every((x) => x.he && x.en && x.es), c.capes.map((x) => x.en).join(', '));
   ok('isCapeId tells a cape from wings', c.isCape);
   ok('the 48 standalone pieces are untouched', c.solo === 48, String(c.solo));
+  ok('capes run to level 29, the first wings at 30', c.capes[c.capes.length - 1].max === 29 && c.first === 30, `${c.capes[c.capes.length - 1].max} / ${c.first}`);
+  const w = await page.evaluate(() => {
+    const C = __CAT, B = C.BASES, all = C.BASE_IDS.map((b) => B[b]).filter((d) => d.cat === 'wings' && !d.cape);
+    const one = (k) => { const d = B[k]; return d && { lvl: d.lvl, max: d.max, flight: d.flight }; };
+    return { FL: C.FLIGHT_LEVEL, pin: one('sa_stymphalian_pinions'), ica: one('sa_icarus_folly'), har: one('sa_harpy_mantle'), nike: one('sa_nike_triumph'),
+      sets: all.filter((d) => d.kind === 'set').map((d) => [d.id, d.lvl, d.flight]), allMarked: all.every((d) => d.flight === (d.lvl >= 70)),
+      capesUnmarked: C.CAPES.every((x) => B[x.id].flight === undefined), isF: [C.isFlightId('sa_harpy_mantle@90'), C.isFlightId('sa_icarus_folly'), C.isFlightId('sa_hunter_cloak')],
+      info: [C.itemInfo(C.makeId('sa_stymphalian_pinions', 30, 0))?.flight, C.itemInfo(C.makeId('sa_harpy_mantle', 70, 0))?.flight, C.itemInfo(C.makeId('sa_hunter_cloak', 3, 0))?.flight] };
+  });
+  ok('flight from level 70 (FLIGHT_LEVEL)', w.FL === 70, String(w.FL));
+  ok('small wings: Stymphalian Pinions 30-49, Icarus\' Folly 50-69, neither flies', w.pin.lvl === 30 && w.pin.max === 49 && w.ica.lvl === 50 && w.ica.max === 69 && !w.pin.flight && !w.ica.flight, JSON.stringify([w.pin, w.ica]));
+  ok('flight wings: Harpy\'s Mantle from 70, Nike\'s Triumph from 200, both fly', w.har.lvl === 70 && w.har.flight && w.nike.lvl === 200 && w.nike.flight, JSON.stringify([w.har, w.nike]));
+  ok('the winged sets (150 and up) all fly', w.sets.length > 0 && w.sets.every(([, l, f]) => l >= 150 && f), JSON.stringify(w.sets));
+  ok('every wings base is marked flight exactly when it starts at 70 or later; capes carry no mark', w.allMarked && w.capesUnmarked);
+  ok('isFlightId and itemInfo().flight say the same', w.isF.join() === 'true,false,false' && w.info.join() === 'false,true,', JSON.stringify([w.isF, w.info]));
 }
 
 // ================================================================== 2. wearing one, and the wings' exclusion
@@ -67,7 +88,7 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   let w = await worn();
   ok('wearing a cape: it takes the back (wings) slot', k === 'back' && w.back === 'sa_hunter_cloak', `${k} ${w.back}`);
   ok('on her: the cloth, its hinge and its rope; no wings', w.cape && w.cloth && w.flaps && w.rope && w.wings === 0 && w.ropes === ropes0 + 1, JSON.stringify(w));
-  const wid = await page.evaluate(() => __CAT.BASE_IDS.find((b) => __CAT.BASES[b].cat === 'wings' && !__CAT.BASES[b].cape && __CAT.BASES[b].kind === 'standalone'));
+  const wid = 'sa_stymphalian_pinions'; // (level 30: she is 80 here)
   await wear(wid); w = await worn();
   ok('wings over a cape: the wings are worn, the cape is gone (rope and all)', w.back === wid && !w.cape && w.wings > 0 && !w.flaps && w.ropes === ropes0, JSON.stringify(w));
   await wear('sa_hoplite_cloak'); w = await worn();
@@ -86,7 +107,8 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   await page.evaluate(async () => { if (__spot) await __g.teleport(...__spot); });
   const e0 = errors.length;
   const cloth = () => page.evaluate(() => { const C = __g.player.rig.cape, a = C.geo.attributes.position.array; let fin = true, s = 0; for (const v of a) { if (!Number.isFinite(v)) fin = false; s += v; } const col = C.cols[C.nc >> 1]; const t = col[0].getWorldPosition(col[0].position.clone()), b = col[col.length - 1].localToWorld(col[0].position.clone().set(0, -C.seg, 0)); return { fin, s, ang: Math.atan2(Math.hypot(b.x - t.x, b.z - t.z), t.y - b.y) }; });
-  await sleep(3500); const idle = await cloth(); await sleep(400); const idle2 = await cloth(); // (after the teleport's landing)
+  let idle = null; for (let i = 0; i < 24; i++) { await sleep(500); idle = await cloth(); if (i >= 5 && idle.ang < .45) break; } // (it settles after the teleport's landing: up to 12 s on a slow machine)
+  await sleep(400); const idle2 = await cloth();
   ok('at rest: the cloth hangs down her back (under 30 degrees off plumb)', idle.fin && idle.ang < .52, `${(idle.ang * 57.3).toFixed(0)} deg`);
   ok('at rest it still breathes (the cloth moves a little)', idle.s !== idle2.s);
   let maxRun = 0;
@@ -133,8 +155,11 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   ok('another cape is in the bag\'s armour section', !!cardK, String(cardK));
   if (cardK) {
     const loc = page.locator(`#inventory .bcell[data-k="${cardK}"]`);
-    await loc.hover(); await sleep(900);
-    const tip = await page.evaluate(() => { const t = document.getElementById('itemtip'); return t ? t.innerText : ''; });
+    let tip = '';
+    for (let i = 0; i < 3 && !/Cape/.test(tip); i++) { // (the card opens after a short hover delay: moved onto the cell again if it has not)
+      await page.mouse.move(5, 5); await sleep(200); await loc.hover();
+      for (let k = 0; k < 10 && !/Cape/.test(tip); k++) { await sleep(300); tip = await page.evaluate(() => { const t = document.getElementById('itemtip'); return t ? t.innerText : ''; }); }
+    }
     ok('its hover card names it a Cape, with its level and the cape\'s note', /Cape/.test(tip) && /Hoplite/.test(tip) && /in place of wings/.test(tip) && !/Standalone item/.test(tip), tip.replace(/\n/g, ' | ').slice(0, 220));
     const search = await page.evaluate(() => { const C = __CAT; return [...document.querySelectorAll('#inventory .bcell[data-k]')].length; });
     ok('the bag lists its cells', search > 0);
@@ -158,25 +183,77 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   const s = await page.evaluate(async () => {
     const Q = await import('/js/quests.js'), C = __CAT;
     const q = (id) => Q.QUESTS.find((x) => x.id === id);
-    const boars = (q('q_boars')?.reward?.items || []).map((x) => x.join(':')), cor = (q('q_corhelm')?.reward?.items || []).map((x) => x.join(':'));
-    // the drops: what can roll at levels 1 to 15 (the catalog's own roll), capes counted
-    const rolled = {}; for (let L = 1; L <= 15; L++) for (const d of C.basesAt(L, 'wings')) (rolled[L] ||= []).push(d.id);
-    return { boars, cor, rolled };
+    const its = (id) => (q(id)?.reward?.items || []).map((x) => x.join(':'));
+    const boars = its('q_boars'), cor = its('q_corhelm'), more = { oak: its('q_oak'), owl: its('q_owl'), stash: its('q_stash'), zeus: its('q_zeus') };
+    // the drops: what can roll at a level (the catalog's own roll), capes counted
+    const rolled = {}; for (const L of [1, 4, 7, 12, 16, 22, 27, 30, 35, 60, 75]) for (const d of C.basesAt(L, 'wings')) (rolled[L] ||= []).push(d.id);
+    return { boars, cor, more, rolled };
   });
   ok('the Elaia shepherd\'s quest gives the shepherd\'s chlamys', s.boars.some((x) => x.startsWith('sa_shepherd_chlamys')), s.boars.join(', '));
   ok('the Corinth smith\'s quest gives the hoplite cloak, Epic at least', s.cor.some((x) => /^sa_hoplite_cloak:1:1$/.test(x)), s.cor.join(', '));
+  const m = s.more;
+  ok('Dodona\'s wolf hunt gives the wolf-pelt cloak, Athena\'s priestesses the saffron himation', m.oak.some((x) => /^sa_wolf_cloak:1$/.test(x)) && m.owl.some((x) => /^sa_saffron_himation:1$/.test(x)), JSON.stringify([m.oak, m.owl]));
+  ok('the Pella stash gives an Epic royal chlamys, Zeus\' wrath a Legendary Golden Fleece', m.stash.some((x) => x === 'sa_royal_chlamys:1:1') && m.zeus.some((x) => x === 'sa_fleece_mantle:1:2'), JSON.stringify([m.stash, m.zeus]));
   const at = (L) => s.rolled[L] || [];
-  ok('the drops roll the right cape for her level, and only wings from level 10', at(1).includes('sa_shepherd_chlamys') && at(4).includes('sa_hunter_cloak') && at(7).includes('sa_hoplite_cloak') && at(12).every((id) => !/^sa_(shepherd|hunter_cloak|hoplite_cloak)/.test(id)), JSON.stringify({ 1: at(1), 4: at(4), 7: at(7), 12: at(12) }));
-  const shop = await page.evaluate(() => { // a town of level 3's armourer (her own level as it is)
-    const S = __g.shops, at3 = Object.assign(Object.create(Object.getPrototypeOf(S)), S, { townLevel: () => 3 });
-    return at3.stock({ role: 'armourer', place: 'elaia' }).map((x) => x.id);
+  const capeAt = (L) => at(L).filter((id) => CAPES.includes(id));
+  ok('the drops roll the right cape for her level', capeAt(1).join() === 'sa_shepherd_chlamys' && capeAt(4).join() === 'sa_hunter_cloak' && capeAt(7).join() === 'sa_hoplite_cloak' && capeAt(12).join() === 'sa_wolf_cloak'
+    && capeAt(16).join() === 'sa_saffron_himation' && capeAt(22).join() === 'sa_royal_chlamys' && capeAt(27).join() === 'sa_fleece_mantle', JSON.stringify([1, 4, 7, 12, 16, 22, 27].map(capeAt)));
+  ok('no wings under level 30; no cape from 30 on', [1, 4, 7, 12, 16, 22, 27].every((L) => at(L).every((id) => CAPES.includes(id))) && [30, 35, 60, 75].every((L) => at(L).length && at(L).every((id) => !CAPES.includes(id))), JSON.stringify({ 30: at(30), 60: at(60), 75: at(75) }));
+  const shop = (lv) => page.evaluate((lv) => { // a town of that level's armourer
+    const S = __g.shops, o = Object.assign(Object.create(Object.getPrototypeOf(S)), S, { townLevel: () => lv });
+    return o.stock({ role: 'armourer', place: 'elaia' }).map((x) => x.id);
+  }, lv);
+  const sh3 = await shop(3), sh22 = await shop(22);
+  ok('the armourer of a low-level town sells the capes (and no wings yet)', sh3.some((id) => id.startsWith('sa_shepherd_chlamys')) && sh3.some((id) => id.startsWith('sa_hunter_cloak')) && !sh3.some((id) => /pinions|icarus/.test(id)), sh3.filter((id) => /cloak|chlamys|pinion/.test(id)).join(', '));
+  ok('a level-22 town\'s armourer sells the later capes', sh22.some((id) => /^sa_(royal_chlamys|saffron_himation|wolf_cloak)/.test(id)) && !sh22.some((id) => /pinions|icarus|harpy/.test(id)), sh22.filter((id) => /cloak|chlamys|himation|mantle|pinion/.test(id)).join(', '));
+}
+// ================================================================== 6. small and flight wings on her
+{
+  await page.evaluate(() => { __g.fightAt = -99; });
+  const on = (id) => page.evaluate(async (id) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), H = __g.hero; __CAT.resolve(id); if (!H.gearOwned.includes(id)) H.gearOwned.push(id); H.wear(id); __g.player.wearGear();
+    const r = __g.player.rig; let hover = false; for (let i = 0; i < 28 && !hover; i++) { await sleep(250); hover = !!r.hovering; } // (it lifts over a moment: up to 7 s on a slow machine)
+    return { back: H.gear.back, wings: r.wings?.length || 0, flight: r.wingFlight, hover };
+  }, id);
+  const pin = await on('sa_stymphalian_pinions'), ica = await on('sa_icarus_folly@69'), har = await on('sa_harpy_mantle'), har2 = await on('sa_harpy_mantle@80');
+  ok('small wings on her: worn, seen, and she stays on the ground', pin.wings > 0 && pin.flight === false && !pin.hover && ica.wings > 0 && ica.flight === false && !ica.hover, JSON.stringify([pin, ica]));
+  ok('flight wings on her: she hovers', har.back === 'sa_harpy_mantle' && har.wings > 0 && har.flight === true && har.hover && har2.hover, JSON.stringify([har, har2]));
+  // the size each level gives a pair (the models as built for the drawer and for her, weapons.js wingTier)
+  const span = await page.evaluate(async () => { const W = await import('/js/weapons.js'); return ['sa_stymphalian_pinions', 'sa_icarus_folly@69', 'sa_harpy_mantle', 'sa_harpy_mantle@199', 'set_helios_wings', 'set_chaos_wings@300'].map((id) => { __CAT.resolve(id); return W.makeGearModel(id).userData.span || 0; }); });
+  ok('wings grow with level: Pinions 30 < Icarus 69 < Harpy 70 < Harpy 199 < Chaos 300; Helios 150 between Harpy 70 and 199', span[0] > 0 && span[0] < span[1] && span[1] < span[2] && span[2] < span[3] && span[3] < span[5] && span[4] > span[2] && span[4] < span[3], span.map((x) => x.toFixed(2)).join(', '));
+  // the hover cards
+  const tip = await page.evaluate(async () => {
+    const U = await import('/js/ui.js'); const out = {};
+    for (const id of ['sa_stymphalian_pinions', 'sa_harpy_mantle']) out[id] = __CAT.itemInfo(id)?.flight;
+    return out;
   });
-  ok('the armourer of a low-level town sells the capes (and no wings yet)', shop.some((id) => id.startsWith('sa_shepherd_chlamys')) && shop.some((id) => id.startsWith('sa_hunter_cloak')) && !shop.some((id) => /pinions|icarus/.test(id)), shop.filter((id) => /cloak|chlamys|pinion/.test(id)).join(', '));
+  ok('the catalog tells the drawer which is which', tip.sa_stymphalian_pinions === false && tip.sa_harpy_mantle === true, JSON.stringify(tip));
+  await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    if (!__g.ui.invOpen) { __g.ui.invBtn.click(); await sleep(300); }
+    for (let i = 0; i < 50 && !document.querySelector('#inventory .tab'); i++) await sleep(100);
+    document.querySelector('#inventory .tab[data-tab="gear"]').click(); await sleep(400);
+  });
+  const hoverTip = async (id, re) => {
+    const k = await page.evaluate((id) => { const c = [...document.querySelectorAll('#inventory .bcell[data-k]')].find((b) => b.dataset.k.split(':').pop().split('@')[0] === id); c?.scrollIntoView({ block: 'center' }); return c ? c.dataset.k : null; }, id);
+    if (!k) return 'no cell';
+    const loc = page.locator(`#inventory .bcell[data-k="${k}"]`); let t = '';
+    for (let i = 0; i < 3 && !re.test(t); i++) {
+      await page.mouse.move(5, 5); await sleep(200); await loc.hover();
+      for (let j = 0; j < 10 && !re.test(t); j++) { await sleep(300); t = await page.evaluate(() => document.getElementById('itemtip')?.innerText || ''); }
+    }
+    return t;
+  };
+  await on('sa_hunter_cloak'); await sleep(600);
+  const tSmall = await hoverTip('sa_stymphalian_pinions', /do not lift/), tFly = await hoverTip('sa_harpy_mantle', /carry you/);
+  ok('small wings\' hover card: Small wings, and that they do not lift her', /Small wings/.test(tSmall) && /do not lift/.test(tSmall) && !/carry you/.test(tSmall), tSmall.replace(/\n/g, ' | ').slice(0, 500));
+  ok('flight wings\' hover card: Flight', /Flight/.test(tFly) && /carry you/.test(tFly), tFly.replace(/\n/g, ' | ').slice(0, 220));
+  await page.evaluate(() => { if (__g.ui.invOpen) __g.ui.invBtn.click(); });
 }
 ok('the first page ran without page errors', errors.length === 0, errors[0]?.slice(0, 200));
 await page.close();
 
-// ================================================================== 6. a save and a reload
+// ================================================================== 7. a save and a reload
 {
   const p1 = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const e1 = []; p1.on('pageerror', (e) => { e1.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
@@ -202,6 +279,17 @@ await page.close();
   ok('reloaded: the Epic cape is still owned and worn', back.gear === id && back.owned, JSON.stringify(back));
   ok('reloaded: and on her back, as cloth', back.cape && back.cloth, JSON.stringify(back));
   ok('the save and reload ran without page errors', e1.length === 0, e1[0]?.slice(0, 200));
+  // an old save: wings bought before capes2 at a level now outside their window (Pinions were 10+, Icarus 60+), one of them worn
+  const old = await p1.evaluate(async () => {
+    const R = await import('/js/rpg.js'), C = await import('/js/catalog.js'), errs = [];
+    let h = null; try {
+      h = new R.Hero({ level: 20, gearOwned: ['sa_stymphalian_pinions@25', 'sa_icarus_folly@100', 'sa_harpy_mantle@150^e'], gear: { back: 'sa_stymphalian_pinions@25' } });
+    } catch (e) { errs.push(String(e)); }
+    const info = ['sa_stymphalian_pinions@25', 'sa_icarus_folly@100'].map((id) => { const I = C.itemInfo(id); return I && [I.reqLevel, I.flight]; });
+    return { errs, owned: h?.gearOwned || [], back: h?.gear?.back, info };
+  });
+  ok('an old save\'s wings outside their new window: still owned and worn, no error', !old.errs.length && old.owned.length === 3 && old.back === 'sa_stymphalian_pinions@25', JSON.stringify(old));
+  ok('...and read at their new window\'s nearest level (Pinions 30, Icarus 69, both small)', JSON.stringify(old.info) === '[[30,false],[69,false]]', JSON.stringify(old.info));
   await p1.close();
 }
 
