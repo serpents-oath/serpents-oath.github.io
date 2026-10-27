@@ -147,18 +147,18 @@ await page.mouse.move(0, 0); await sleep(100);
 await slot('body').hover(); await sleep(300); await slot('body').hover({ position: { x: 30, y: 30 } });
 let tip = null; for (let i = 0; i < 20 && !tip; i++) { await sleep(150); tip = await H(() => { const t = document.getElementById('itemtip'); return t.classList.contains('on') ? t.textContent.replace(/\s+/g, ' ').slice(0, 80) : null; }); }
 ok('hovering a worn slot shows the item tooltip', !!tip, tip || '');
-// ============================================================================ 3b. the drawer (v31b, Roy's option 4): fixed at the edge, her figure inside it
+// ============================================================================ 3b. the drawer (v31b, Roy's option 4; nopause 26.10: fixed in the middle of the screen), her figure inside it
 const pvVis = () => H(() => { const w = document.getElementById('previewwin'); return !!w && w.isConnected && w.getClientRects().length > 0; });
 const rects = () => H(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) }; }; return { book: r('#inventory .invbook'), pv: r('#previewwin'), vw: innerWidth }; });
 let R0 = await rects();
-ok('a slim drawer at the right edge, the world in sight beside it', R0.book.r >= R0.vw - 16 && R0.book.w <= 460 && R0.book.l > R0.vw * .55, JSON.stringify(R0.book));
+ok('a slim drawer in the middle of the screen, the world in sight around it', Math.abs((R0.book.l + R0.book.r) / 2 - R0.vw / 2) <= 2 && R0.book.w <= 460, JSON.stringify(R0.book)); // (nopause: was "at the right edge")
 ok('her figure and slots are inside the drawer, at its top', !!R0.pv && R0.pv.l >= R0.book.l && R0.pv.r <= R0.book.r && R0.pv.t - R0.book.t < 80 && await H(() => document.getElementById('inventory').contains(document.getElementById('previewwin'))), JSON.stringify(R0.pv));
 await (async () => { const b = await page.locator('#inventory .invhead h2').boundingBox(); await page.mouse.move(b.x + 20, b.y + 10); await page.mouse.down(); await page.mouse.move(b.x - 160, b.y + 60, { steps: 6 }); await page.mouse.up(); await sleep(200); })();
 let R1 = await rects();
 ok('the drawer stays put (not a window to drag)', R1.book.l === R0.book.l && R1.book.t === R0.book.t, JSON.stringify(R1.book));
 await page.setViewportSize({ width: 1700, height: 900 }); await sleep(500);
 let R3 = await rects();
-ok('a wide screen: still at the right edge, the same width', R3.book.r >= 1700 - 16 && R3.book.w === R0.book.w, JSON.stringify(R3.book));
+ok('a wide screen: still in the middle, the same width', Math.abs((R3.book.l + R3.book.r) / 2 - 1700 / 2) <= 2 && R3.book.w === R0.book.w, JSON.stringify(R3.book)); // (nopause: was "at the right edge")
 await page.setViewportSize({ width: 1280, height: 720 }); await sleep(500);
 await page.locator('#inventory .invhead .x').click(); await sleep(400);
 ok('closing the satchel (X) closes her figure with it', !(await pvVis()) && !(await H(() => __g.ui.previewOpen())));
@@ -186,6 +186,9 @@ ok("the game's pointer everywhere in the drawer (no system cursor over empty pla
 // ============================================================================ 4. framing: head to feet inside the canvas
 async function frame(label) {
   await sleep(1400); // (the fit eases over a few frames)
+  // nopause (26.10): the game runs on under the satchel, so a change of gear settles in game time (her weapons going to her back
+  // in town, her idle): a slow machine needs more than the wall-clock wait above for a second of game time to pass
+  { const t0 = await H(() => __g.time); await page.waitForFunction((t0) => __g.time - t0 > 1, t0, { timeout: 180000 }).catch(() => {}); }
   const f = await H(() => {
     const F = __g.ui.previewFrame(), w = document.getElementById('previewwin'), cv = w.querySelector('canvas').getBoundingClientRect(), wr = w.getBoundingClientRect();
     return { F, inWin: cv.left >= wr.left - 1 && cv.right <= wr.right + 1 && cv.top >= wr.top - 1 && cv.bottom <= wr.bottom + 1, inScreen: cv.left >= -1 && cv.top >= -1 && cv.right <= innerWidth + 1 && cv.bottom <= innerHeight + 1, cvw: Math.round(cv.width), cvh: Math.round(cv.height) };

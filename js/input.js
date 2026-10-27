@@ -29,11 +29,21 @@ export function moveVector() {
 export const pressEdge = press;
 let tapKey = null; // the speed key on a modifier fires on release, if no other key went with it (left Ctrl: x1.5; Ctrl+W stays the browser's)
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable;
+// nopause (Roy 26.10: "nothing pauses"): the game runs on under every window (map, satchel, skills, shops, scrolls, keys, the
+// online settings). While a window has the focus, the keys it uses itself (arrows, Home / End, Page keys, Space and Enter on
+// its buttons, Delete) stay the window's and never reach her; everything else (WASD, skills, potions, Esc) still does. A text
+// field keeps every key (typing() above). moveKey(e): a walking key that is not one of those, so a window that swallows its
+// keys (the shops and scrolls) still lets her walk away.
+const WIN_SEL = '.overlay, .win, .kbov, [role="dialog"], [role="alertdialog"]';
+const WIN_KEYS = /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|Enter|NumpadEnter|Delete|Backspace)$/;
+export const windowKey = (e) => WIN_KEYS.test(e.code || '') && !!e.target?.closest?.(WIN_SEL);
+export const moveKey = (e) => !WIN_KEYS.test(e.code || '') && /^(up|down|left|right|sprint)$/.test(keys.actionOf(e.code) || '');
 
 export function initInput(canvas) {
   window.addEventListener('keydown', (e) => {
     const a = keys.actionOf(e.code);
-    if (e.repeat) { if (a && !typing(e)) e.preventDefault(); return; }
+    if (typing(e) || windowKey(e)) return; // nopause: a text field's keys, and a focused window's own keys, are not hers
+    if (e.repeat) { if (a) e.preventDefault(); return; }
     input.keys.add(e.code);
     if (e.ctrlKey && /^(Key|Digit)/.test(e.code) && !typing(e)) e.preventDefault(); // Ctrl+S/R/D/F mid-game do nothing (the browser keeps Ctrl+W/T/N)
     const tap = tapKey === null && a === 'fast' && isModifier(e.code) ? e.code : null; tapKey = tap;

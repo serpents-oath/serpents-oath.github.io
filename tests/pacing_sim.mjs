@@ -111,3 +111,63 @@ for (const ml of [100, 130, 150, 160, 175, 190, 200, 225, 250, 300]) {
 console.log('  (hero at max(monL,150); w150N/L = level-150 Normal / Legendary weapon hit before power; hk150L = hits to kill a regular with the');
 console.log('   level-150 Legendary incl. its edge, hkOnN = with an on-level Normal; dieL150 ~ blows to fall in the level-150 Legendary set, its share fading past 175)');
 console.log('  ladder: a level is worth x' + (weaponDmgRef(101) / weaponDmgRef(100)).toFixed(3) + ' past 100 (x' + (weaponDmgRef(100) / weaponDmgRef(99)).toFixed(3) + ' below); a 150 Legendary = an on-level Normal at L' + (() => { let l = 150; while (weaponDmgRef(l + 1) <= weaponDmgRef(150) * GRADES[2].mul) l++; return l; })());
+
+// ---- 7. BETA ONLINE: the online world's own area levels (js/online/levels.js) against the online pacing (js/online/pacing.js)
+// Skipped when the tree has no online level map. ONLINE=0 skips it (it builds the terrain: a few seconds).
+if (process.env.ONLINE !== '0' && fs.existsSync(ROOT + '/online/levels.js')) {
+  const T = await import(ROOT + '/terrain.js'), OL = await import(ROOT + '/online/levels.js'), OP = await import(ROOT + '/online/pacing.js');
+  T.initTerrain();
+  let bad = 0; const check = (name, cond, info = '') => { if (!cond) bad++; console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '  ' + info : ''}`); };
+  console.log('\n=== 7. online world: area levels (online/levels.js) ===');
+  // each shop town: the level of the land round it (a ring 250 m out), against what its shops sell
+  const ring = (p, r = 250) => { const a = []; for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2, x = p.x + Math.cos(t) * r, z = p.z + Math.sin(t) * r; if (T.heightAt(x, z) > 1) a.push(OL.onlineLevelAt(x, z)); } return a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN; };
+  let prev = 0, order = true;
+  console.log('  town          area  shop tier   (area = mean level of the land 250 m round it)');
+  for (const S of OP.SHOP_TIERS) {
+    const p = T.PLACES[S.town], L = ring(p);
+    console.log(`  ${S.town.padEnd(12)} ${f1(L).padStart(5)}   ${S.levels[0]}-${S.levels[1]}`);
+    if (L < prev - 1) order = false; prev = L;
+    if (S.town !== 'elaia' && S.town !== 'athenai') check(`${S.town}: the land round it (${f1(L)}) sits in its shop's band or just under it`, L >= S.levels[0] - 6 && L <= S.levels[1], `${S.levels[0]}-${S.levels[1]}`);
+  }
+  check('the shop towns rise in the audit\'s order', order);
+  const st = OL.startPoint(); let maxStart = 0; for (let r = 0; r <= 500; r += 50) for (let i = 0; i < 16; i++) { const t = i / 16 * Math.PI * 2; maxStart = Math.max(maxStart, OL.onlineLevelAt(st.x + Math.cos(t) * r, st.z + Math.sin(t) * r)); }
+  check('levels 1-5 round the starting hamlet (500 m)', maxStart <= 5, 'max ' + maxStart);
+  // the whole land: how much of it carries each band (100 m samples)
+  const H = T.HALF, bands = [[1, 9], [10, 29], [30, 59], [60, 99], [100, 149], [150, 199], [200, 249], [250, 300]], cnt = bands.map(() => 0); let n = 0, home100 = 0, homeN = 0, isl = 0, islN = 0, top = 0;
+  const AN = Object.entries(OL.ANCHORS).map(([id, L]) => ({ id, L, x: T.PLACES[id].x, z: T.PLACES[id].z })), strayHi = [], strayLo = [];
+  const nearA = (x, z) => AN.reduce((b, a) => Math.hypot(x - a.x, z - a.z) < Math.hypot(x - b.x, z - b.z) ? a : b);
+  for (let x = -H; x < H; x += 100) for (let z = -H; z < H; z += 100) {
+    if (T.heightAt(x, z) <= 1) continue; const L = OL.onlineLevelAt(x, z); n++; top = Math.max(top, L);
+    cnt[bands.findIndex(([a, b]) => L >= a && L <= b)]++;
+    if (OL.isHomeLand(x, z)) {
+      homeN++; if (L <= 100) { home100++; continue; }
+      // past 100 on the mainland: only in its far regions (nearest place 100+), on the Olympus massif, a peak, the map's edge,
+      // or a border where it blends (up to 115)
+      const a = nearA(x, z), olym = Math.hypot(x - T.PLACES.olympus.x, z - T.PLACES.olympus.z) < 1300;
+      if (!(a.L >= 100 || olym || T.heightAt(x, z) > OL.PEAK_H0 || Math.max(Math.abs(x), Math.abs(z)) / H > OL.EDGE0 || L <= 115)) strayHi.push(`${x},${z} L${L} by ${a.id}`);
+    } else if (Math.hypot(x - st.x, z - st.z) > OL.ISLAND_NEAR) { islN++; if (L >= 100) isl++; else strayLo.push(`${x},${z} L${L}`); }
+  }
+  console.log('  share of the land by level: ' + bands.map(([a, b], i) => `${a}-${b} ${(cnt[i] / n * 100).toFixed(0)}%`).join(', '));
+  check('the mainland (with Crete and Rhodes) is mostly 1-100', home100 / homeN > .7, (home100 / homeN * 100).toFixed(0) + '%');
+  check('where the mainland passes 100 it is a far region (Epirus, past Pindus), Olympus, a peak or the edge', !strayHi.length, strayHi.slice(0, 6).join(' | '));
+  check(`the other islands are all 100 and up (beyond the start's own waters, ${OL.ISLAND_NEAR} m)`, isl === islN, `${isl}/${islN} ` + strayLo.slice(0, 6).join(' | '));
+  check('the hardest places reach 250-300 (and nothing passes 300)', cnt[7] > 0 && top <= 300, `${cnt[7]} samples, top ${top}`);
+  // monsters at those levels: the fight stays the same length (hits to kill, blows to fall) at every level, from the formulas
+  console.log('  monster (regular, day) by area level: HP, blow, EXP a kill, hits to kill with an on-level Normal weapon, blows to fall (bare)');
+  const hk = [], dh = [];
+  for (const L of [1, 5, 10, 20, 30, 50, 75, 100, 150, 200, 250, 300]) {
+    const r = monsterStats(REG, L), s = heroStats(L), k = r.hp / hit(L, 0), d = s.maxHp / (r.dmg * (1 - s.guard)); hk.push(k); dh.push(d);
+    console.log(`    L${String(L).padEnd(4)} hp ${f0(r.hp).padStart(9)}  blow ${f0(r.dmg).padStart(6)}  exp ${f0(r.exp).padStart(5)}  hits ${f1(k)}  falls in ${f1(d)}`);
+  }
+  check('hits to kill stay within a band at every level (1-300)', Math.max(...hk) / Math.min(...hk) < 2.2, hk.map(f1).join(' '));
+  check('blows to fall stay within a band at every level (1-300)', Math.max(...dh) / Math.min(...dh) < 1.6, dh.map(f1).join(' '));
+  // the online pacing's hours per band, against the campaign's EXP curve (the online game still uses it: its own is Phase E)
+  console.log('  hours to climb each online band: online target (online/pacing.js) vs the campaign EXP curve at ' + KILLS_PER_H + ' on-level kills/h');
+  for (const b of OP.BANDS) {
+    let h = 0; for (let L = b.from; L < b.to; L++) h += expFor(L) / (killExp(L, AVG_EXPMUL) * EXP_RATE) / KILLS_PER_H;
+    console.log(`    ${String(b.from).padStart(3)}-${String(b.to).padEnd(3)} target ${String(b.hours).padStart(4)} h   campaign curve ${f1(h).padStart(6)} h   x${f1(b.hours / h)} slower wanted`);
+  }
+  console.log('  (the online EXP curve that meets the targets is a later phase; the area levels above do not depend on it)');
+  console.log(`  ONLINE LEVELS: ${bad ? bad + ' check(s) failed' : 'all checks ok'}`);
+  if (bad) process.exitCode = 1;
+}

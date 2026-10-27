@@ -48,7 +48,7 @@ export const UI = {
     [() => actionKeys(['map']), { he: 'מפת העולם (מסע מהיר מאבני דרך)', en: 'World map (fast travel from waystones)' }],
     [() => actionKeys(['inventory']), { he: 'התיק: ציוד, כישורים ומשימות. ליד כל כישור: BIND לבחירת מקש', en: 'Inventory, skills and quests. Next to each skill: BIND to choose its key' }],
     ['Wheel', { he: 'זום', en: 'Zoom' }],
-    [() => ['Esc', ...actionKeys(['pause']).split(' ').filter((k) => k !== '—')].join(' / '), { he: 'הפסקה (ושם גם: מקשים)', en: 'Pause (and there: key bindings)' }],
+    [() => ['Esc', ...actionKeys(['pause']).split(' ').filter((k) => k !== '—')].join(' / '), isOnline() ? { he: 'הגדרות (ושם גם: מקשים)', en: 'Settings (and there: key bindings)' } : { he: 'הפסקה (ושם גם: מקשים)', en: 'Pause (and there: key bindings)' }], // nopause: online the settings don't pause
   ],
   howTouch: [
     [{ he: 'ג׳ויסטיק', en: 'Left stick' }, { he: 'תנועה (בצד שמאל של המסך)', en: 'Move (left side of the screen)' }],

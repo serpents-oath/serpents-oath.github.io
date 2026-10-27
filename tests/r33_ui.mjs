@@ -295,7 +295,7 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     return { inside, drawn, open: __g.ui.previewOpen() };
   });
   ok('preview: her figure is inside the drawer, open with it', pv.inside && pv.drawn && pv.open, JSON.stringify(pv));
-  // the drawer is fixed at the edge: a drag on its head does not move it, and its close button works
+  // the drawer is fixed (nopause: in the middle of the screen): a drag on its head does not move it, and its close button works
   const drag = async (sel) => {
     const h = await page.$(sel); const b = await h.boundingBox();
     const x = b.x + 20, y = b.y + Math.min(20, b.height / 2);
@@ -303,7 +303,7 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
   };
   const rect = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; }, sel);
   let a = await rect('#inventory .invbook'); await drag('#inventory .invhead h2'); let b = await rect('#inventory .invbook');
-  ok('the satchel is a drawer fixed at the edge (a drag does not move it)', a.join() === b.join(), `${a} -> ${b}`);
+  ok('the satchel is fixed in place (a drag does not move it)', a.join() === b.join(), `${a} -> ${b}`);
   await page.locator('#inventory .invhead .x').click(); await sleep(200);
   ok('its close button works', await page.evaluate(() => !__g.ui.invOpen));
   await page.evaluate(() => { __g.storyFight = true; __g.ui.toggleSkills(); });
