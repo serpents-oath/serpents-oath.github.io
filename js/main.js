@@ -13,6 +13,7 @@ import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
+import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
 import { installSound } from './sound.js'; // round 33: the sound director (music states, the air, voices, monsters)
 import { display, initDisplay } from './display.js';
 import { setLang, resolveLang, t, UI, LANG } from './i18n.js';
@@ -1088,10 +1089,12 @@ function loop() {
   for (const e of input.edges) if (skillSlotOf(e) >= 0) input.edges.delete(e);
   g.onPlayerDodge = (dir) => { for (const e of g.enemies) e.onPlayerDodge(dir); };
   // far wild monsters think four times less often
+  g.hitReact?.pre(g.enemies); // v31b: last frame's hit-reaction layer off before they animate (hitreact.js)
   for (const e of g.enemies) {
     if (e.wild && Math.abs(e.pos.x - p.pos.x) + Math.abs(e.pos.z - p.pos.z) > 75) { e._acc = (e._acc || 0) + dt; if ((e._f = (e._f || 0) + 1) % 4) continue; e.update(Math.min(.2, e._acc)); e._acc = 0; }
     else e.update(dt);
   }
+  g.hitReact?.post(g.enemies, dt); // ...and this frame's on, after
   if (g.enemies.some((e) => e.dead)) g.enemies = g.enemies.filter((e) => !e.dead);
   g.proj.update(dt);
   g.mdb?.tick(g, dt); // round 33: monsters' lingering clouds, the level signs at the cave mouths
@@ -2220,6 +2223,7 @@ async function startGame(sv) {
   g.encounters = new Encounters(g);
   g.interiors = new Interiors(g);
   g.ferry = new Ferry(g);
+  try { installHitReact(g); } catch (e) { console.warn('hitreact.js', e); } // v31b (before the sound director: it defers the hurt voice to it)
   try { installSound(g); } catch (e) { console.warn('sound.js', e); } // round 33 (after g.footstep / g.playerHit / g.hitEnemy exist)
   g.giants = new GiantsQuest(g); // round 19: the giants at war on the road to the Acheron, and the barbecue that stops them
   g.calm = new Calm(g);
