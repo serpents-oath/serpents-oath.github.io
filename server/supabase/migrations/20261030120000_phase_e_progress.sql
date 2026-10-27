@@ -1,5 +1,5 @@
 -- =====================================================================================================================
--- The Serpent's Oath, BETA ONLINE, Phase E: progress reports (level, EXP, time played) from the online game.
+-- The Serpent's Oath, BETA ONLINE, Phase E: progress reports (level, EXP, time played, drachmas) from the online game.
 -- Runs after the Phase B and E (stats) migrations. It can be run again: tables are created if missing, the curve rows are
 -- written again, functions are replaced.
 --
@@ -30,6 +30,22 @@
 -- own characters, and admin_set_level(p_id, p_level, p_exp) sets any character's level (logged in private.admin_log).
 -- No reset of stat points comes with a lower level: allocate_stats refuses a total over the points of the level, and the
 -- points already spent stay (a GM lowering a level is a GM's call).
+--
+-- Drachmas (the same report, optional): the server's characters.drachma is the purse. Functions on the server spend from
+-- it too (guild_create's 500), so the game never overwrites it: it reports what its purse is now (p_drachma) and what the
+-- server last told it (p_drachma_base), and the server adds the difference (the game's own gains and spending since) to
+-- the row. The answer gives the purse back; the game takes the server's own changes from it. p_session (one per page
+-- load) makes a report sent again after its answer was lost count once: within a session, a base that is not the last
+-- one answered means the answer never arrived, and the difference is taken from what that report already counted.
+--   * spending is never held back; the purse never goes below 0
+--   * gains come from a second bucket on the same clock: DRATE(L) = 4.2 x (2 + 1.2 (L + 20)) drachmas a second (the most
+--     coins an elite at L + 20 can leave, x 3 x 1.4, every second: ten and more times a player who kills without a pause), holding at
+--     most DCAP(L) = 5 x drachmaPrice(L + 20) (the item price in the game, 20 + 25 x + .45 x^2; 3,725 at level 1), which takes a quest's
+--     purse, a full satchel of the hunt sold at once, and the odd chest together
+--   * a gain larger than the bucket is not refused: the bucket's worth is added and the rest is held (drachma_held in the
+--     answer); the game keeps it in its purse and it is counted again with the next reports, as the bucket refills. A
+--     forged purse so only ever grows at DRATE; an honest windfall over DCAP arrives a few seconds late
+--   * a GM (admin unlocked) is not held to the bucket; admin_set_drachma sets any purse (logged)
 -- =====================================================================================================================
 
 -- the game's EXP curve (js/pacing.js expFor; level 300 needs nothing more): need = EXP from this level to the next,
@@ -78,8 +94,16 @@ on conflict (level) do update set need = excluded.need, cum = excluded.cum;
 create table if not exists private.character_progress (
   character_id uuid primary key,
   credit       numeric not null default 0 check (credit >= 0),
-  at           timestamptz not null default now()
+  at           timestamptz not null default now(),
+  dcredit      numeric not null default 0 check (dcredit >= 0), -- the drachma bucket (same clock)
+  d_session    uuid,                                           -- the page load of the last report with drachmas
+  d_ack        bigint,                                         -- the purse that report was answered with
+  d_client     bigint                                          -- the game's purse that report counted (sent - held)
 );
+alter table private.character_progress add column if not exists dcredit numeric not null default 0 check (dcredit >= 0);
+alter table private.character_progress add column if not exists d_session uuid;
+alter table private.character_progress add column if not exists d_ack bigint;
+alter table private.character_progress add column if not exists d_client bigint;
 alter table private.character_progress enable row level security;
 revoke all on private.character_progress from public, anon, authenticated;
 
@@ -89,25 +113,38 @@ as $$ select 5 * (10 + 6 * least(300, greatest(1, coalesce(p_level, 1)) + 20))::
 create or replace function private.progress_cap(p_level int) returns numeric
 language sql stable set search_path = ''
 as $$ select 3 * need::numeric from private.exp_curve where level = least(299, greatest(1, coalesce(p_level, 1)) + 20) $$;
-revoke all on function private.progress_rate(int), private.progress_cap(int) from public, anon, authenticated;
+create or replace function private.drachma_rate(p_level int) returns numeric
+language sql immutable set search_path = ''
+as $$ select 4.2 * (2 + 1.2 * least(300, greatest(1, coalesce(p_level, 1)) + 20))::numeric $$;
+create or replace function private.drachma_cap(p_level int) returns numeric
+language sql immutable set search_path = ''
+as $$ select 5 * greatest(5, round((20 + 25 * x + 0.45 * x * x) / 5) * 5) from (select least(300, greatest(1, coalesce(p_level, 1)) + 20)::numeric as x) v $$;
+revoke all on function private.progress_rate(int), private.progress_cap(int), private.drachma_rate(int), private.drachma_cap(int) from public, anon, authenticated;
 
 -- Record the character's progress. p_level and p_exp are what the game shows (EXP into the current level, as Hero.exp);
 -- p_play_seconds is the play time since the last accepted report (counted, at most the server time since then + 60 s;
 -- before the first report, since the character was made).
--- Returns {level, exp, play_seconds, level_reached_at, total, up} (up: levels gained by this report).
--- Errors: NOT_SIGNED_IN, NOT_FOUND, LEVEL_INVALID, LEVEL_DOWN, EXP_INVALID, PROGRESS_TOO_FAST.
-create or replace function public.report_progress(p_id uuid, p_level int, p_exp bigint, p_play_seconds int default 0) returns jsonb
+-- p_drachma (optional): the game's purse now, with p_drachma_base (the purse the server last answered, or the row's when the
+-- page loaded the character) and p_session (one id per page load); see the header.
+-- Returns {level, exp, play_seconds, level_reached_at, total, up, drachma, drachma_held} (up: levels gained by this report;
+-- drachma: the purse on the server now; drachma_held: the part of the gain left for later reports).
+-- Errors: NOT_SIGNED_IN, NOT_FOUND, LEVEL_INVALID, LEVEL_DOWN, EXP_INVALID, PROGRESS_TOO_FAST, DRACHMA_INVALID.
+create or replace function public.report_progress(p_id uuid, p_level int, p_exp bigint, p_play_seconds int default 0,
+  p_drachma bigint default null, p_drachma_base bigint default null, p_session uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   uid uuid := auth.uid(); cur record; gm boolean; b record; now_ timestamptz := now();
   old_total numeric; new_total numeric; gain numeric; credit numeric; secs numeric; played int; r public.characters;
+  dcredit numeric; dfrom bigint; ddelta numeric; dapplied numeric := 0; dheld numeric := 0; purse bigint;
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
   if p_level is null or p_level < 1 or p_level > 300 then raise exception 'LEVEL_INVALID' using errcode = 'P0001'; end if;
   if p_exp is null or p_exp < 0 or p_exp >= greatest(1, (select need from private.exp_curve where level = p_level))
      or (p_level = 300 and p_exp <> 0) then raise exception 'EXP_INVALID' using errcode = 'P0001'; end if;
-  select c.id, c.level, c.exp, c.play_seconds, c.created_at into cur from public.characters c where c.id = p_id and c.account_id = uid for update;
+  if p_drachma is not null and (p_drachma < 0 or p_drachma_base is null or p_drachma_base < 0 or p_session is null) then
+    raise exception 'DRACHMA_INVALID' using errcode = 'P0001'; end if;
+  select c.id, c.level, c.exp, c.play_seconds, c.created_at, c.drachma into cur from public.characters c where c.id = p_id and c.account_id = uid for update;
   if not found then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
   gm := public.is_admin();
   if p_level < cur.level and not gm then raise exception 'LEVEL_DOWN' using errcode = 'P0001'; end if;
@@ -121,18 +158,35 @@ begin
                  else least(private.progress_cap(cur.level), b.credit + private.progress_rate(cur.level) * secs) end;
   if gain > credit and not gm then raise exception 'PROGRESS_TOO_FAST' using errcode = 'P0001'; end if;
   credit := greatest(0, credit - greatest(gain, 0));
-  insert into private.character_progress (character_id, credit, at) values (p_id, credit, now_)
-    on conflict (character_id) do update set credit = excluded.credit, at = excluded.at;
+  -- drachmas: the game's change since what was last counted, added to the server's purse (gains through their bucket)
+  dcredit := case when b is null then private.drachma_cap(cur.level)
+                  else least(private.drachma_cap(cur.level), b.dcredit + private.drachma_rate(cur.level) * secs) end;
+  purse := cur.drachma;
+  if p_drachma is not null then
+    dfrom := case when b is not null and b.d_session = p_session and p_drachma_base is distinct from b.d_ack then b.d_client
+                  else p_drachma_base end;
+    ddelta := p_drachma - dfrom;
+    dapplied := case when ddelta <= 0 or gm then ddelta else least(ddelta, floor(dcredit)) end;
+    dheld := ddelta - dapplied;
+    dcredit := greatest(0, dcredit - greatest(dapplied, 0));
+    purse := greatest(0, cur.drachma + dapplied)::bigint;
+  end if;
+  insert into private.character_progress (character_id, credit, at, dcredit, d_session, d_ack, d_client)
+    values (p_id, credit, now_, dcredit, p_session, case when p_drachma is null then null else purse end, (p_drachma - dheld)::bigint)
+    on conflict (character_id) do update set credit = excluded.credit, at = excluded.at, dcredit = excluded.dcredit,
+      d_session = coalesce(excluded.d_session, character_progress.d_session),
+      d_ack = case when p_drachma is null then character_progress.d_ack else excluded.d_ack end,
+      d_client = case when p_drachma is null then character_progress.d_client else excluded.d_client end;
   -- time played: what the game says, but never more than the server's clock allows since the last report
   played := greatest(0, least(coalesce(p_play_seconds, 0), (case when b is null then extract(epoch from (now_ - cur.created_at)) else secs end)::int + 60));
-  update public.characters set level = p_level, exp = p_exp, play_seconds = play_seconds + played, updated_at = now_
+  update public.characters set level = p_level, exp = p_exp, play_seconds = play_seconds + played, drachma = purse, updated_at = now_
     where id = p_id returning * into r;
-  if gm and (p_level < cur.level or gain > 0) then
+  if gm and (p_level < cur.level or gain > 0 or dapplied > 0) then
     insert into private.admin_log (user_id, action, detail) values (uid, 'report_progress',
-      jsonb_build_object('character', p_id, 'from', cur.level, 'to', p_level));
+      jsonb_build_object('character', p_id, 'from', cur.level, 'to', p_level, 'drachma_from', cur.drachma, 'drachma_to', purse));
   end if;
   return jsonb_build_object('level', r.level, 'exp', r.exp, 'play_seconds', r.play_seconds, 'level_reached_at', r.level_reached_at,
-    'total', new_total, 'up', r.level - cur.level);
+    'total', new_total, 'up', r.level - cur.level, 'drachma', r.drachma, 'drachma_held', dheld);
 end $$;
 
 -- A GM sets any character's level (and EXP into it). For the "set level" admin command of the chat phase.
@@ -152,5 +206,21 @@ begin
   return jsonb_build_object('level', r.level, 'exp', r.exp, 'level_reached_at', r.level_reached_at);
 end $$;
 
-revoke all on function public.report_progress(uuid, int, bigint, int), public.admin_set_level(uuid, int, bigint) from public, anon, authenticated;
-grant execute on function public.report_progress(uuid, int, bigint, int), public.admin_set_level(uuid, int, bigint) to authenticated;
+-- A GM sets any character's purse. Errors: NOT_ADMIN, NOT_FOUND, DRACHMA_INVALID.
+create or replace function public.admin_set_drachma(p_id uuid, p_drachma bigint) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare uid uuid := private.require_admin(); was bigint; r public.characters;
+begin
+  if p_drachma is null or p_drachma < 0 then raise exception 'DRACHMA_INVALID' using errcode = 'P0001'; end if;
+  select drachma into was from public.characters where id = p_id for update;
+  if not found then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
+  update public.characters set drachma = p_drachma, updated_at = now() where id = p_id returning * into r;
+  insert into private.admin_log (user_id, action, detail) values (uid, 'set_drachma', jsonb_build_object('character', p_id, 'from', was, 'to', p_drachma));
+  return jsonb_build_object('drachma', r.drachma);
+end $$;
+
+revoke all on function public.report_progress(uuid, int, bigint, int, bigint, bigint, uuid), public.admin_set_level(uuid, int, bigint),
+  public.admin_set_drachma(uuid, bigint) from public, anon, authenticated;
+grant execute on function public.report_progress(uuid, int, bigint, int, bigint, bigint, uuid), public.admin_set_level(uuid, int, bigint),
+  public.admin_set_drachma(uuid, bigint) to authenticated;

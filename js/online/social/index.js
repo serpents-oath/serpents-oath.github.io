@@ -213,8 +213,10 @@ export function initSocial(g, { client = online } = {}) {
         if (bad) { field?.focus(); return socialError('GUILD_NAME_INVALID:' + bad); }
         try {
           const r = await api.guildCreate(name, png);
-          // the fee leaves her purse here too (the server already took it from the character's drachmas)
-          const H = g.hero, n = Math.min(r?.fee ?? fee, H?.count?.('drachma') ?? 0); if (n > 0) H.takeItem('drachma', n);
+          // the fee leaves her purse here too (the server already took it from the character's drachmas): Phase E's progress
+          // reports carry the purse both ways, so its answer sets it (progress.js sync); without them, take it here
+          if (g.onlineProgress?.sync) await g.onlineProgress.sync();
+          else { const H = g.hero, n = Math.min(r?.fee ?? fee, H?.count?.('drachma') ?? 0); if (n > 0) H.takeItem('drachma', n); }
           await refresh(); toast(fmt(S.guildMade, { name: r?.name || name }), 5000); sfx('quest_done');
           setTimeout(() => wins.open('guild'), 50);
           return true;

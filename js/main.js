@@ -2205,7 +2205,7 @@ async function startOnline(id) {
   if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };
   g.heroRig = P.heroRigOf(row); // (entities.js Player, deathfx.js: the character's own body)
   g.online = P.onlineSession(g, online, row, { toast: (x) => ui.toast(x, 7000), lang: () => LANG, clock: worldClock });
-  g.onlineChar = { id: row.id, name: row.name };
+  g.onlineChar = { id: row.id, name: row.name, drachma: row.drachma }; // (drachma: the purse the server had, progress.js)
   UI.fell = { he: `${row.name}: נפילה`, en: `${row.name} is down`, es: `${row.name} ha caído` };
   g.playTime = 0;
   await startGame(sv);
