@@ -57,6 +57,7 @@ class SoundDirector {
     const H = this.g.hero; if (!H) return;
     const id = H.weapon, W = H.W, cat = AD.weaponCategory(W, safe(() => catOf(id)));
     audio.setWeapon?.(W, cat);
+    audio.setOffhand?.(!!H.gear?.shield); // a shield in the off hand: the blade finisher's shove is the shield bash's (weaponsfx.js)
     if (this.wId !== undefined && id !== this.wId && !this.g.cutscene) audio.sfxPlay('wc_equip', { wc: cat, vol: .8 });
     this.wId = id;
   }
