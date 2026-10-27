@@ -16,7 +16,8 @@ import * as PR from './props.js';
 import * as T from './terrain.js';
 import { L } from './text.js';
 import { t, NAMES } from './i18n.js';
-import { regionLevel } from './rpg.js';
+import { regionLevel, monsterLevel } from './rpg.js';
+import { stagesFights } from './online/mobs.js'; // BETA ONLINE: no staged ambush where the land's monsters are under 30
 import { WEAPONS, ITEMS, GEAR, iconFor, rollWeapon } from './weapons.js';
 import { chestWeapon, drachmaPrice } from './drops.js';
 import { humanoid, makeSteed, animateSteed, animateRig, box, ball, tcyl, pivot, finish } from './models.js';
@@ -173,7 +174,7 @@ export class Encounters {
   note(kind) { this.last = kind; this.n++; this.log.push([Math.round(this.g.time * 10) / 10, kind, Math.round(this.quiet * 10) / 10]); this.limit = QUIET(); if (this.log.length > 20) this.log.shift(); }
   trigger(force) {
     const want = force || (DBG && KINDS[DBG] ? DBG : null);
-    let pool = Object.keys(KINDS).filter((k) => (k !== this.last || k === 'ambush') && (k !== 'trader' || (!this.trader && this.ferryMet())) && (k !== 'cave' || this.caveNear()));
+    let pool = Object.keys(KINDS).filter((k) => (k !== this.last || k === 'ambush') && (k !== 'trader' || (!this.trader && this.ferryMet())) && (k !== 'cave' || this.caveNear()) && (k !== 'ambush' || this.ambushOk()));
     if (want) pool = [want];
     // weighted draw; a kind that can't be placed here gives way to the next, and a cave is the last word
     for (let tries = 0; tries < 4 && pool.length; tries++) {
@@ -211,6 +212,8 @@ export class Encounters {
     return null;
   }
   lvl(x, z) { return Math.max(1, Math.round(regionLevel(x, z))); }
+  // BETA ONLINE (online/mobs.js stagesFights): online, no ambush where the monsters she would meet are under level 30 (always in the campaign)
+  ambushOk() { const p = this.g.player.pos; return stagesFights(monsterLevel(p.x, p.z, this.g.stage)); }
   approach(c, r, fn) { c.near = c.near || []; c.near.push({ r, fn, done: false }); }
   // a scene: a world feature (props, colliders, flicker) plus whatever lives in it
   scene(kind, x, z, parts) {
@@ -351,7 +354,7 @@ export class Encounters {
       S.toast(guards ? TX.cartGuards : TX.cartSeen, 3500);
       if (!guards) return;
       const pick = g.spawner.pick(g.world.biomeAt(at.x, at.z), !!g.world.sky?.isNight); if (!pick) return;
-      for (let i = 0; i < 3; i++) { const a = ry + i * 2.1, x = at.x + Math.sin(a) * 4, z = at.z + Math.cos(a) * 4; const e = g.spawnEnemy(pick[0], x, z, { aggroBonus: 18 }); e.wild = true; c.foes.push(e); }
+      for (let i = 0; i < 3; i++) { const a = ry + i * 2.1, x = at.x + Math.sin(a) * 4, z = at.z + Math.cos(a) * 4; const e = g.spawnEnemy(pick[0], x, z, { aggroBonus: stagesFights(monsterLevel(at.x, at.z, g.stage)) ? 18 : 0 }); e.wild = true; c.foes.push(e); } // (BETA ONLINE under 30: guards that wait to be attacked)
     });
     const it = g.addInteract({ pos: { x: at.x + Math.sin(ry - 1.6) * 1.8, z: at.z + Math.cos(ry - 1.6) * 1.8 }, r: 2.8, h: 1.8, kind: 'quest', label: TX.cartLabel,
       cond: () => !c.done && !g.cutscene && !c.foes.some((e) => !e.dead),

@@ -5,13 +5,14 @@
 //      and when she practically touches it; struck, its pack comes with it; 30-39 sees her at a narrowed radius, 40+ at the
 //      whole one; a story monster and a staged ambush keep their old sight
 //   2. aggro, campaign: the same distance probes give the same answers on master and on this branch
+//   2b. ambush: online, the road director stages no ambush where the monsters are under 30 (from 30 it does); campaign as on master
 //   3. spawn scale: the factor from a faked player count (1 + .2 (n - 1), capped), the ring's count and the spots' packs grow
 //      with it, and nothing passes the wild cap
 //   4. spots: how many on the map (master has none), packs round her along a route (master vs branch), the rules they keep
 //      (no spot in a town, by a road, in the starting town's safe ground), the overview map (PNG)
 //   5. FPS in a busy place (the Lerna marsh by Argos at night, everything spawned to saturation): master, branch, branch at the cap
-//   node tests/online_mobs.mjs [section...]     sections: aggro campaign scale spots fps
-// Env: PORT (default 8996; master on PORT+1), MASTER_REF (default 9eaf9eb), OUT (where the map and the screenshots go).
+//   node tests/online_mobs.mjs [section...]     sections: aggro campaign ambush scale spots fps
+// Env: PORT (default 8996; master on PORT+1), MASTER_REF (default: the master branch's commit), OUT (where the map and the screenshots go).
 // Prints one line per check and "ONLINE MOBS: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -23,7 +24,7 @@ const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1
 const { chromium } = await import(PW);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = +(process.env.PORT || 8996);
-const MASTER_REF = process.env.MASTER_REF || '9eaf9eb';
+const MASTER_REF = process.env.MASTER_REF || execSync(`git -C "${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')}" rev-parse --short master`).toString().trim(); // (master as it is now)
 const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/online_mobs';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 let pass = 0, fail = 0;
@@ -153,6 +154,31 @@ try {
     ok('campaign: every distance probe gives the same answer as on master (wolf 12 and 35, boar, satyr, crab)', strip(res.master) === strip(res.branch));
     ok('campaign: walking past a level-12 wolf at 5 m pulls it, as on master', __mf(res.master.walk.state) && __mf(res.branch.walk.state), { master: res.master.walk.state, branch: res.branch.walk.state });
     ok('campaign: the branch\'s monsters keep k 1 and no touch radius', res.branch.walk.k === 1 && res.branch.walk.touch === 0, res.branch.walk);
+  }
+
+  // ===================================================================== 2b. the road director's ambushes
+  if (want('ambush')) {
+    const draw = async (which, mode, q) => {
+      const G = await open(which, mode, q);
+      await bench(G.page);
+      const r = await G.page.evaluate(async () => {
+        const g = __g, E = g.encounters, RP = await import('./js/rpg.js'), p = g.player.pos, seen = {};
+        const make0 = E.make; E.make = (k) => { seen[k] = (seen[k] || 0) + 1; return true; };
+        for (let i = 0; i < 200; i++) { E.last = null; E.trigger(); }
+        E.make = make0;
+        return { level: RP.monsterLevel(p.x, p.z, g.stage), ambush: seen.ambush || 0, kinds: seen, ok: E.ambushOk ? E.ambushOk() : null };
+      });
+      ok(`ambush (${which} ${mode} ${q.split('&').find((x) => x.startsWith('stage') || x.startsWith('place'))}): no page errors`, !G.errors.length, G.errors[0]?.slice(0, 160));
+      await G.close(); return r;
+    };
+    const Q = 'place=korinthos&dx=260&hour=12';
+    const low = await draw('branch', 'online', Q), camp = await draw('branch', 'campaign', Q), campM = await draw('master', 'campaign', Q);
+    console.log('      director draws (200):', JSON.stringify({ online: low, campaign: camp, master: campM }));
+    ok('ambush: online, where the monsters are under 30, the road director stages no ambush', low.level < 30 && low.ambush === 0 && low.ok === false, { level: low.level, ambush: low.ambush });
+    ok('ambush: online, the other road scenes still come (merchant, shrine, wounded, cart, herd...)', Object.keys(low.kinds).length >= 3, low.kinds);
+    ok('ambush: campaign, the same place still has its ambushes (about half the draws, as on master)', camp.ambush > 60 && campM.ambush > 60 && camp.ok === true, { branch: camp.ambush, master: campM.ambush });
+    const hi = await draw('branch', 'online', process.env.HIGH_Q || 'place=korinthos&dx=260&hour=12&stage=6');
+    ok('ambush: online, where the monsters are 30 and up, ambushes come again', hi.level >= 30 && hi.ambush > 60, { level: hi.level, ambush: hi.ambush });
   }
 
   // ===================================================================== 3. spawn scale

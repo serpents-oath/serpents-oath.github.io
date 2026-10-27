@@ -43,6 +43,11 @@ export function exempt(e, opts = {}) {
     || opts.aggroBonus || opts.staged);
 }
 
+// the road director (encounters.js): may it stage a fight that comes at her where the land's monsters are this level? Online,
+// not under PASSIVE_BELOW (Roy: weak monsters never start a fight with someone passing by): no ambush there, and a cart's
+// guards are left to the passive rule. Off (the campaign): always, as before.
+export function stagesFights(level) { return !MOB_RULES || (level || 1) >= PASSIVE_BELOW; }
+
 // the spawn density factor where she is (1 outside online; setSpawnScale overrides it for tests and tuning)
 let forced = null;
 export function setSpawnScale(k) { forced = k == null ? null : Math.max(1, Math.min(SCALE_CAP, +k || 1)); }
