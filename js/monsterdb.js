@@ -327,7 +327,10 @@ export function regionLevelAt(x, z) {
 export function nearestRegion(x, z) { let b = null, bd = Infinity; for (const R of regionList) { const p = PLACES[R.regionId], d = Math.hypot(x - p.x, z - p.z); if (d < bd) { bd = d; b = R; } } return b; }
 // the story floor keeps the early lands up with the story, and the land's own rise still shows above it
 export const storyFloorAt = (stage) => CHAPTER_LEVEL[Math.max(0, Math.min(CHAPTER_LEVEL.length - 1, stage | 0))];
-export function baseLevelAt(x, z, stage) { const R = regionLevelAt(x, z), F = storyFloorAt(stage); return Math.max(R, F + (R - 1) * .5); }
+// BETA ONLINE (online/levels.js installOnlineLevels): the online world's own map in place of this one; null in the campaign
+let BASE_HOOK = null;
+export function setBaseLevel(fn) { BASE_HOOK = fn || null; }
+export function baseLevelAt(x, z, stage) { if (BASE_HOOK) return BASE_HOOK(x, z, stage); const R = regionLevelAt(x, z), F = storyFloorAt(stage); return Math.max(R, F + (R - 1) * .5); }
 
 // ------------------------------------------------------------------ spawn tables
 // the new species of each biome, weighted so they come about as often as the kinds already there (spawner.js biomeList)

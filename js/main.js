@@ -2259,6 +2259,7 @@ async function startGame(sv) {
     for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
     registerHamadryad(ETYPES, B.BESTIARY); // v31: the Hamadryad Oak (hamadryad.js), before its META is made
     MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
+    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); } // BETA ONLINE: the online world's own levels, 1-300
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }

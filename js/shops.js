@@ -13,6 +13,7 @@
 import * as PR from './props.js';
 import { L } from './text.js';
 import { regionLevel } from './rpg.js';
+import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel } from './weapons.js';
 import { gradeIndex } from './progress.js';
 import { drachmaPrice, relicPrice } from './drops.js';
@@ -222,7 +223,7 @@ function pathOffer(H, e) {
 
 export class Shops {
   constructor(g) { this.g = g; }
-  townLevel(npc) { const S = npc.S; return Math.max(1, Math.round(regionLevel(S.cx, S.cz))); }
+  townLevel(npc) { const S = npc.S, lv = Math.max(1, Math.round(regionLevel(S.cx, S.cz))); return isOnline() ? Math.min(100, lv) : lv; } // BETA ONLINE: the online map runs to 300, its shops stop at 100 (phase-a-audit 2.4)
   day() { return Math.floor((this.g.time || 0) / 1440); } // the rack's "day": 24 real minutes (ten game days, see sky.js)
   // ------------------------------------------------------------ stock
   stock(npc) {

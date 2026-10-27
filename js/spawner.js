@@ -6,6 +6,8 @@ import * as T from './terrain.js';
 import { Actor, ETYPES, angTo, lerpAng } from './entities.js';
 import { CRITTERS, animateCritter } from './bestiary.js';
 import { audio } from './audio.js';
+import { MOB_RULES, spawnScale, WILD_CAP } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
+import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
 
 const B = T.B, TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -193,11 +195,15 @@ export class Animal extends Actor {
   }
 }
 
+// BETA ONLINE: the ring's own monsters (not the spots') stop at its cap x the player scale, and everything stops 8 short of
+// WILD_CAP (room for the ring's last pack under it)
+const ringFull = (all, cap) => { let ring = 0; for (const e of all) if (!e.spot) ring++; return ring >= cap || all.length >= WILD_CAP - 8; };
 // ---------------------------------------------------------------- spawner
 export class Spawner {
   constructor(g) {
     this.g = g; this.t = 0; this.ct = .5; this.gap = 4; this.lull = 4; this.eliteCd = 60; this.safe = null; this.settles = null;
     this.packId = 0; this.inRealm = false;
+    this.spots = MOB_RULES ? new MobSpots(g, this) : null; // BETA ONLINE (online/mobs.js MOB_RULES): null keeps the spawner exactly as it was
   }
   wild() { return this.g.enemies.filter((e) => e.wild && !e.dead); }
   reset() {
@@ -206,11 +212,12 @@ export class Spawner {
     g.enemies = g.enemies.filter((e) => !e.dead);
     for (const c of g.critters) if (c instanceof Animal) c.dispose();
     g.critters = g.critters.filter((c) => !(c instanceof Animal));
-    this.lull = 4; this.gap = 2;
+    this.lull = 4; this.gap = 2; this.spots?.reset();
     if (g.player) this.safe = { x: g.player.pos.x, z: g.player.pos.z, t: g.time };
   }
   onKilled(e) {
     if (!e || !e.wild) return;
+    this.spots?.killed(e);
     this.lull = Math.max(this.lull, rnd(...SP.lull));
     if (e.elite) this.eliteCd = SP.eliteCd;
   }
@@ -232,15 +239,18 @@ export class Spawner {
     for (const e of g.enemies) {
       if (!e.wild || e.dead) continue;
       const d = Math.hypot(e.pos.x - p.x, e.pos.z - p.z);
-      if (d > SP.drop) { e.dispose(); far = true; } else if (d < SP.keep) n++;
+      if (d > SP.drop) { e.dispose(); far = true; } else if (d < SP.keep && !e.spot) n++; // (a spot's pack is on top of the ring's count)
     }
     if (far) g.enemies = g.enemies.filter((e) => !e.dead);
+    if (this.spots && !g.storyFight && !g.player.dead) this.spots.tick(); // BETA ONLINE: the fixed spots round her
     if (g.storyFight || g.player.dead || this.lull > 0 || this.gap > 0) return;
     const night = !!g.world.sky?.isNight;
     const here = g.world.biomeAt(p.x, p.z);
     const reg = this.regionAt(p.x, p.z), rd = reg ? 1 + ((reg.R.dens ?? 1) - 1) * reg.k : 1; // the land's own density
-    const target = Math.round(SP.dayTarget * (DENS[here] ?? 1) * rd * (night ? SP.nightMul : 1));
-    if (n >= target || this.wild().length >= SP.maxWild) return;
+    const k = this.spots ? spawnScale() : 1; // BETA ONLINE: + 20% a player in her zone (online/mobs.js; 1 when off)
+    const target = Math.round(SP.dayTarget * (DENS[here] ?? 1) * rd * (night ? SP.nightMul : 1) * k);
+    const all = this.wild();
+    if (n >= target || (this.spots ? ringFull(all, Math.round(SP.maxWild * k)) : all.length >= SP.maxWild)) return;
     const spot = this.findSpot(SP.near, SP.far, true);
     if (!spot) { this.gap = .5; return; }
     this.spawnPack(spot.x, spot.z, spot.biome, night);
@@ -252,7 +262,7 @@ export class Spawner {
     for (const R of REGIONS) for (const id of R.at) { const pl = T.PLACES[id]; if (!pl || pl.x == null) continue; const d = Math.hypot(x - pl.x, z - pl.z); if (d < bd) { bd = d; best = R; } }
     return best ? { R: best, k: bd < 900 ? 1 : Math.max(0, 1 - (bd - 900) / 900) } : null;
   }
-  pick(biome, night, x, z) {
+  pick(biome, night, x, z, rand = Math.random) { // (rand: online/mobspots.js gives each spot its own seeded kind)
     let list = TABLES[biome];
     if (this.g.mdb) list = this.g.mdb.biomeList(biome, list, night); // round 33: the new species of this biome (monsterdb.js)
     if (!list || !list.length) return null;
@@ -265,7 +275,7 @@ export class Spawner {
     }
     list = list.filter((e) => ETYPES[e[0]]);
     const tot = list.reduce((s, e) => s + e[1], 0);
-    let r = Math.random() * tot;
+    let r = rand() * tot;
     for (const e of list) { r -= e[1]; if (r <= 0) return e; }
     return list[list.length - 1] || null;
   }
