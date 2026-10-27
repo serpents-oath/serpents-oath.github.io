@@ -2311,8 +2311,19 @@ class Townsfolk {
         n.rig.root.visible = !n.hidden && d < 95;
       }
     }
-    // one new villager per frame
-    if (this.queue.length) { const [S, f] = this.queue.shift(); if (S.live) this.spawn(S, f); }
+    // new villagers. Roy 27.10 (stutters on the way into a town): building one takes 10-50 ms, and a town's twenty came one
+    // per frame, so the frames ran slow for the whole approach. A town still far ahead (they come alive 85 m out) now has
+    // its people built in the browser's idle time between frames, one at a time and no more than one every 0.1 s; the
+    // town she is already in (a teleport, a load) still gets one per frame, to be full at once
+    if (this.queue.length) {
+      const S0 = this.queue[0][0];
+      if (Math.hypot(P.x - S0.cx, P.z - S0.cz) < S0.r + 20) { const [S, f] = this.queue.shift(); if (S.live) this.spawn(S, f); }
+      else if (!this.idleAsk && performance.now() - (this.idleAt || 0) > 100) {
+        this.idleAsk = true;
+        const go = () => { this.idleAsk = false; this.idleAt = performance.now(); if (!this.g.scene || !this.g.player) return; const q = this.queue.shift(); if (q && q[0].live) this.spawn(q[0], q[1]); };
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 400 }); else setTimeout(go, 16);
+      }
+    }
     const pp = this.pp ||= P.clone(); this.still = Math.hypot(P.x - pp.x, P.z - pp.z) < .03 * Math.max(1, dt * 60); pp.copy(P); // is V standing still (npcs.js attend)
     for (const n of this.awake) {
       if (n.hidden) continue;

@@ -168,6 +168,9 @@ export const renderHooks = { pre: [], post: [] };
 export function createRenderer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: !!opts.alpha, premultipliedAlpha: false });
   renderer.setPixelRatio(1);
+  // (Roy 27.10, stutters: three asks the driver for every new shader's compile log, which makes the browser wait for the
+  // compile right there; the game's shaders are known good, so only ?glcheck asks)
+  renderer.debug.checkShaderErrors = /[?&]glcheck\b/.test(location.search);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.shadowMap.enabled = opts.shadows !== false;
   if (opts.alpha) renderer.setClearColor(0x000000, 0);

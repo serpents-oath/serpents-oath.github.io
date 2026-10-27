@@ -1264,7 +1264,7 @@ const OUTFIT_ICON = {};
 // shade and warm light, the finishes (gold neck band, crossed lacing, studded belt, strap ends with rivets, the accent hem)
 const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
   try {
-    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d', { willReadFrequently: true });
     const R = (col, a, b, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
     const shape = (rows, fill) => { for (const [y, x0, x1] of rows) for (let xx = x0; xx <= x1; xx++) R(fill(xx, y, x0, x1), xx, y); };
     if (k === 'war') { // the black battle dress
@@ -3894,7 +3894,7 @@ function inkFigure(img, kl = 1, ks = 1) { // 1 px ink in a dark of the neighbour
   return img;
 }
 export function skillTile(bg0, layers = [], fig = null) {
-  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d');
+  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d', { willReadFrequently: true });
   const R = (x, y, w, h, col) => { o.fillStyle = col; o.fillRect(x, y, w, h); }, N = ICON;
   R(0, 0, N, N, '#0e0a08'); R(1, 1, N - 2, N - 2, '#4a3626');
   R(1, 1, N - 2, 1, '#9a7650'); R(1, 1, 1, N - 2, '#8a6a48'); R(2, 2, N - 4, 1, '#6e5038'); R(2, 2, 1, N - 4, '#634830'); // the lit bevel, top and left
@@ -3908,7 +3908,7 @@ export function skillTile(bg0, layers = [], fig = null) {
   }
   R(5, 5, N - 10, 1, shade(bg0, .55)); R(5, 5, 1, N - 10, shade(bg0, .6)); // the field sits under the frame's lip
   for (const [x, y] of [[2, 2], [N - 4, 2], [2, N - 4], [N - 4, N - 4]]) { R(x, y, 2, 2, '#c88a30'); R(x, y, 1, 1, '#fff0a0'); R(x + 1, y + 1, 1, 1, '#6a4218'); } // gold rivets
-  const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; const t = tmp.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = tmp.height = N; const t = tmp.getContext('2d', { willReadFrequently: true });
   for (const c of layers) { t.clearRect(0, 0, N, N); t.putImageData(epx2(c), 0, 0); o.drawImage(tmp, 0, 0); }
   if (fig) { t.clearRect(0, 0, N, N); t.putImageData(inkFigure(epx2(fig)), 0, 0); o.drawImage(tmp, 0, 0); }
   roundTile(out);
@@ -3956,7 +3956,7 @@ function shieldIcon(kind) {
 function fallbackIcon(id) {
   const d = new Px(); d.disk(12, 12, 9, '#6a5a48'); d.disk(12, 12, 7, '#a89878'); d.outline();
   d.x.fillStyle = '#1a120c'; d.x.font = 'bold 11px monospace'; d.x.textAlign = 'center'; d.x.fillText((id || '?')[0].toUpperCase(), 12, 16); d.hard();
-  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d'); o.imageSmoothingEnabled = false; o.drawImage(d.c, 0, 0, ICON, ICON);
+  const out = document.createElement('canvas'); out.width = out.height = ICON; const o = out.getContext('2d', { willReadFrequently: true }); o.imageSmoothingEnabled = false; o.drawImage(d.c, 0, 0, ICON, ICON);
   return out.toDataURL('image/png');
 }
 function makeIcon(id) {
@@ -3975,15 +3975,24 @@ function makeIcon(id) {
 // icons are rendered a few per frame (a full inventory is ~70 renders + PNG encodes); callers show a sprite meanwhile
 const iconCache = new Map(), iconQ = [];
 let iconPump = 0;
-function pumpIcons() {
-  const t0 = performance.now();
-  while (iconQ.length && performance.now() - t0 < 12) { const [id, res] = iconQ.shift(); res(makeIcon(id)); }
-  iconPump = iconQ.length ? setTimeout(pumpIcons, 0) : 0;
+// Roy 27.10 (stutters): at the start every skill's icon is queued (main.js skillIcons), a few hundred PNG encodes; the
+// pump used to take 12 ms slices back to back, which ate whole frames for the first seconds of play. Now it works in the
+// browser's idle time between frames (a few ms at most, never past the next frame), and only nudges on (2 ms) when no
+// idle time has come for a while
+// an icon painted on a canvas (the skill catalog's tiles) is encoded by the browser off the main thread (toBlob) and shown
+// through a blob: URL; one already a data URL is passed on as it is
+const done = (v, res) => { if (typeof HTMLCanvasElement !== 'undefined' && v instanceof HTMLCanvasElement) { if (v.toBlob) v.toBlob((b) => res(b ? URL.createObjectURL(b) : v.toDataURL('image/png')), 'image/png'); else res(v.toDataURL('image/png')); } else res(v); };
+const idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 16);
+function pumpIcons(dl) {
+  if (!iconQ.length) { iconPump = 0; return; }
+  const t0 = performance.now(), budget = dl && !dl.didTimeout ? Math.min(8, dl.timeRemaining()) : 2;
+  do { const [id, res] = iconQ.shift(); done(makeIcon(id), res); } while (iconQ.length && performance.now() - t0 < budget);
+  iconPump = iconQ.length ? idle(pumpIcons) : 0;
 }
 export function iconFor(id) {
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
-  const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = setTimeout(pumpIcons, 0); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
+  const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
   iconCache.set(id, pr);
   return pr;
 }

@@ -836,7 +836,7 @@ const SPR = {
   ],
 };
 
-function cnv(w, hh) { const c = document.createElement('canvas'); c.width = w; c.height = hh; return c; }
+function cnv(w, hh) { const c = document.createElement('canvas'); c.width = w; c.height = hh; c.getContext('2d', { willReadFrequently: true }); return c; } // (a CPU canvas: these small sprites are read back as images, toDataURL, and a GPU one makes each read wait on the GPU)
 function sprite(rows, pal = {}) {
   const P = { ...PAL, ...pal };
   const w = Math.max(...rows.map((r) => r.length)), hh = rows.length, c = cnv(w, hh), x = c.getContext('2d');

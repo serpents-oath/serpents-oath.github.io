@@ -87,7 +87,7 @@ export async function rbST() { const m = await import('/js/rigbatch.js'); const 
 // one frame's real draw calls, by owner (the scene's top-level object under which the drawn mesh sits) and pass
 export async function drawOwners(g) {
   const ren = g.R.renderer, sun = g.world.sky.sun, orig = ren.renderBufferDirect, by = new Map();
-  const top = (o) => { let a = o, rig = null; while (a.parent && a.parent !== g.scene) { if (!rig && a.userData?.rb) rig = a; a = a.parent; } return (rig ? 'rig:' : '') + (a.name || a.type); };
+  const top = (o) => { let a = o, rig = null, nm = ''; while (a.parent && a.parent !== g.scene) { if (!rig && a.userData?.rb) rig = a; if (!nm && a.name && a !== o) nm = a.name; a = a.parent; } if (a.userData?.rb) rig = a; return (rig ? 'rig:' : '') + (a.name || a.type) + (rig ? '' : '/' + (nm || o.name || o.geometry?.type || '')); };
   ren.renderBufferDirect = function (cam, scene, geo, mat, obj, grp) {
     const pass = ren.getRenderTarget() === sun.shadow.map ? 'S' : 'V', k = top(obj);
     const e = by.get(k) || by.set(k, { V: 0, S: 0 }).get(k); e[pass]++;
@@ -119,4 +119,39 @@ export async function rigDraws(g) {
   rows.sort((p, q) => q[1] + q[2] - p[1] - p[2]);
   const sum = rows.reduce((s, r) => [s[0] + r[1], s[1] + r[2], s[2] + r[3], s[3] + r[4]], [0, 0, 0, 0]);
   return { 'batch V,S / nobatch V,S': sum, rigs: rows.length, top: rows.slice(0, 12) };
+}
+// what Val's merged meshes are split by: per proxy its material's kind (tint group, texture, own shader hook...)
+export async function valMats(g) {
+  const b = g.player.rig.root.userData.rb, out = {};
+  for (const m of b.proxies) {
+    const t = m.material, k = m.userData.outline ? 'hull' : t.vertexColors && t.color?.getHex() === 0xffffff ? 'tint:' + t.type : `${t.type}${t.map ? ' map' : ''}${t.onBeforeCompile !== Object.getPrototypeOf(t).onBeforeCompile ? ' obc' : ''}${t.vertexColors ? ' vc' : ''}${t.emissiveMap ? ' emap' : ''} ${t.name || ''}`;
+    out[k] = (out[k] || 0) + 1;
+  }
+  return out;
+}
+export async function valMaps(g) {
+  const b = g.player.rig.root.userData.rb, rows = [], sig = {};
+  for (const m of b.proxies) {
+    const t = m.material; if (!t.map) continue; const im = t.map.image, uv = m.geometry.attributes.uv;
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; if (uv) for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    rows.push([im?.width, im?.height, im?.constructor?.name, t.map.wrapS, t.map.magFilter, t.map.repeat.x, t.map.offset.x, t.map.matrixAutoUpdate, t.color.getHexString(), t.emissive?.getHexString(), +u0.toFixed(2), +u1.toFixed(2), +v0.toFixed(2), +v1.toFixed(2), t.map.id, t.map.flipY, t.transparent, t.alphaTest, t.side]);
+    const k = Object.keys(t).filter((x) => !x.startsWith('_') && typeof t[x] !== 'object' && !['uuid', 'id', 'name', 'version'].includes(x)).map((x) => x + '=' + t[x]).join(',');
+    sig[k] = (sig[k] || 0) + 1;
+  }
+  const maps = new Set(rows.map((r) => r[14]));
+  return { n: rows.length, uniqueMaps: maps.size, sigs: Object.keys(sig).length, rows: rows.slice(0, 60) };
+}
+// which draws build a new shader program (a stall the first time): for `ms` ms, every renderBufferDirect after which the
+// renderer holds one more program, with the object, its material and the pass
+export async function newPrograms(g, ms = 15000) {
+  const ren = g.R.renderer, orig = ren.renderBufferDirect, out = [];
+  const owner = (o) => { const n = []; for (let a = o; a && a !== g.scene && n.length < 4; a = a.parent) if (a.name) n.push(a.name); return n.join('<'); };
+  ren.renderBufferDirect = function (cam, scene, geo, mat, obj) {
+    const n0 = ren.info.programs.length, t0 = performance.now(), r = orig.apply(this, arguments);
+    if (ren.info.programs.length > n0) out.push(`${(performance.now() - t0).toFixed(0)}ms ${cam.isOrthographicCamera ? 'SHADOW' : 'view'} ${mat.type}${mat.map ? '+map' : ''}${mat.alphaTest ? '+atest' : ''}${obj.isSkinnedMesh ? '+skin' : ''}${obj.isInstancedMesh ? '+inst' : ''} ${obj.name || obj.type} <${owner(obj)}> t=${(g.time | 0)}`);
+    return r;
+  };
+  await new Promise((res) => setTimeout(res, ms));
+  ren.renderBufferDirect = orig;
+  return out;
 }

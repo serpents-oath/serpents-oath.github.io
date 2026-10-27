@@ -69,14 +69,15 @@ export function ultFrame(cv, tier) {
   return cv;
 }
 // the tile for an entry: its pack's figure when it paints one, else the placeholder
-export function catalogTile(e, draw) {
+// (canvas: hand back the canvas itself, for weapons.js iconFor to encode off the main thread)
+export function catalogTile(e, draw, canvas) {
   const [c, bg] = EL[e.el] || EL.physical;
   let fig; if (draw) { const d = new Px(); draw(d, c); d.hard(); fig = d.c; } else fig = placeholderFigure(e).c;
   const cv = skillTile(bg, [], fig);
   if (e.slot === 'ult') ultFrame(cv, e.ult || 1);
-  return cv.toDataURL('image/png');
+  return canvas ? cv : cv.toDataURL('image/png');
 }
 // register every catalog id (draws: id -> pack figure painter)
 export function registerCatalogIcons(draws = {}) {
-  for (const e of CATALOG) { const fn = draws[e.id]; EXTRA_ICONS[e.id] = () => catalogTile(e, fn); }
+  for (const e of CATALOG) { const fn = draws[e.id]; EXTRA_ICONS[e.id] = () => catalogTile(e, fn, true); }
 }
