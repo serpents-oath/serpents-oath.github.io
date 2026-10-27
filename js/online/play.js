@@ -62,13 +62,14 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
 
 // where a new online character first stands (Roy 26.10 18:21: a small neutral village near Elaia, not Elaia itself): the
 // spawn is START (appearance.js), resolved here once the world is laid out (main.js startGame, before the land streams in).
-// The hamlet nearest Elaia (poi.js planHamlets; the world is the same for everyone, so it is always the same hamlet): she
+// The hamlet poi.js lays out for it just outside Elaia (Roy 27.10: "next to Elaia"; startHamlet), else the hamlet nearest Elaia (poi.js planHamlets; the world is the same for everyone, so it is always the same hamlet): she
 // stands on the road beside it, facing its houses. With no hamlet that near: the road point START.fallback metres out of
 // Elaia. It is also where a fall wakes a new character until a later phase gives the village its own place.
 export function onlineSpawn(g, T) {
   const town = T.PLACES[START.near];
   let H = null, hd = Infinity;
-  if (START.at === 'hamlet') for (const h of g.poiHamlets || []) { const d = Math.hypot(h.cx - town.x, h.cz - town.z); if (d < hd && d <= START.within) { hd = d; H = h; } }
+  if (START.at === 'hamlet') H = (g.poiHamlets || []).find((h) => h.start) || null; // (Roy 27.10: the one laid out just outside Elaia for the online start, poi.js startHamlet)
+  if (START.at === 'hamlet' && !H) for (const h of g.poiHamlets || []) { const d = Math.hypot(h.cx - town.x, h.cz - town.z); if (d < hd && d <= START.within) { hd = d; H = h; } }
   const target = H ? { x: H.cx, z: H.cz } : null;
   let best = null, bd = Infinity;
   for (const r of T.roads || []) for (const [x, z] of r.pts) {

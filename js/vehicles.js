@@ -22,6 +22,7 @@ import { Sea } from './sea.js';
 import { MOUNTS, MOUNT_IDS, MOUNT_SKILL, RARE_MOUNTS, STARTER_HORSE, SPECIES, migrateMountId, makeMount, animateMount } from './mounts.js';
 import { iconFor } from './weapons.js';
 import { keys, actionKey } from './keys.js';
+import { isOnline } from './mode.js';
 
 const L = (he, en) => ({ he, en });
 const TXV = {
@@ -477,6 +478,7 @@ export class Vehicles {
     }
     this.equipped = migrateMountId(saved?.mount); if (!this.owned.includes(this.equipped)) this.equipped = null;
     if (!Array.isArray(saved?.mounts) && saved?.horse?.coat) { this.owned.push(STARTER_HORSE); this.equipped = STARTER_HORSE; }
+    if (isOnline()) this.onlineMounts(g);
     this.leaving = []; this.hopOff = null; this.mountWait = 0; // (mounts going off after a sending away; her hop down; the summoning's wait)
     this.helpDue = false; this.combatStart = -99; this.wasInC = false; this.boostT = -1; this.boostCd = 0; this.prevSprint = false;
     try { this.initHerds(); } catch (e) { console.warn('vehicles: herds', e); }
@@ -1084,7 +1086,23 @@ export class Vehicles {
   // the satchel's Mount slot (main.js invData): the mounts she owns
   mountList() { return this.owned.map((id) => this.mountRecord(id)); }
   // all nine in catalogue order (horses, chickens, dragons), owned or not: the collection page
-  mountCollection() { return MOUNT_IDS.map((id) => this.mountRecord(id)); }
+  // (BETA ONLINE, Roy 27.10: only the ones she owns; nine dark tiles at the start read as nine mounts given away)
+  mountCollection() { return (isOnline() ? MOUNT_IDS.filter((id) => this.owned.includes(id)) : MOUNT_IDS).map((id) => this.mountRecord(id)); }
+  // BETA ONLINE (Roy 27.10: "you aren't supposed to get all the MOUNTS at the start"). A new character owns none: as in the
+  // campaign, the first horse is tamed from a wild herd or bought from a town's trader, the rest are rare boss spoils
+  // (bossLoot). A save that owns all nine got them some other way (a test or dev start, MAX): which of them were earned
+  // can't be told, so it keeps the Bronze Warhorse only; otherwise a rare one far above the level it could drop at
+  // (bossLoot: up to 20 levels above hers) goes. No old-save leniency online (legacy: the campaign's round 30 saves).
+  // A mount kept brings its Call Mount skill back (the server's skill list doesn't hold it, play.js onlineSave).
+  onlineMounts(g) {
+    const lv = g.hero?.level || 1, n0 = this.owned.length;
+    this.legacy.clear();
+    if (MOUNT_IDS.every((id) => this.owned.includes(id))) this.owned = [STARTER_HORSE];
+    else this.owned = this.owned.filter((id) => id === STARTER_HORSE || MOUNTS[id].requiredLevel <= lv + 20);
+    if (!this.owned.includes(this.equipped)) this.equipped = this.owned[0] || null;
+    if (this.owned.length !== n0) { this.mountsFixed = n0 - this.owned.length; console.info('[mounts] online save corrected:', n0, '->', this.owned.length); }
+    const H = g.hero; if (H && this.owned.length && !H.skills.includes(MOUNT_SKILL)) H.skills.push(MOUNT_SKILL);
+  }
   // MAX (cheats.js): every mount
   giveAllMounts() {
     for (const id of MOUNT_IDS) if (!this.owned.includes(id)) this.owned.push(id);

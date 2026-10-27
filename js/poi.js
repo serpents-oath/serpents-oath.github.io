@@ -15,6 +15,7 @@ import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
 import { findSite } from './giants.js';
 import { ferryBerth } from './ferry.js';
+import { isOnline } from './mode.js';
 
 const TAU = Math.PI * 2, HP = Math.PI / 2;
 const hashStr = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) % 99991; };
@@ -1121,8 +1122,13 @@ function planHamlets(ctx, towns) {
       out.push({ x, z }); run = 0;
     }
   }
-  const hamlets = out.map(({ x, z }, i) => {
-    const H = { id: 'hamlet' + i, cx: x, cz: z, r: 24, R: PR.rng(9001 + i * 17), lots: [], trees: [], crowd: { paths: [], idle: [] }, coast: false };
+  // BETA ONLINE (Roy 27.10: "the starting village needs to be next to Elaia"): the nearest hamlet above stands over a
+  // kilometre out, so online one more is laid out just outside Elaia's wall, beside a road out of town (last, so the
+  // ones above and their ids stay as they were; online/play.js onlineSpawn starts a new character there). The campaign's
+  // world is unchanged.
+  if (isOnline()) { const st = startHamlet(ctx, towns, places, out); if (st) out.push(st); }
+  const hamlets = out.map(({ x, z, start }, i) => {
+    const H = { id: start ? 'hamletStart' : 'hamlet' + i, start: !!start, cx: x, cz: z, r: 24, R: PR.rng(9001 + i * 17), lots: [], trees: [], crowd: { paths: [], idle: [] }, coast: false };
     const R2 = H.R, S = { R: R2, cx: x, cz: z, lots: H.lots };
     T.addFlat(x, z, 6, 10); ctx.g.world.chunks.reserve(x, z, 26);
     const n = 3 + Math.floor(R2() * 3);
@@ -1139,6 +1145,33 @@ function planHamlets(ctx, towns) {
   });
   void towns;
   return hamlets;
+}
+// where the online start hamlet goes: beside a road that leaves Elaia, START_GAP-ish metres past its wall (the closest
+// spot that passes, from START_GAP[0] out), 24-34 m off the road on firm, dry, gentle ground in no one else's way, with a
+// dry walk from the road to it (so it is reached on foot), and not by the sea
+const START_GAP = [55, 160];
+function startHamlet(ctx, towns, places, out) {
+  const S = towns.find((s) => s.id === 'elaia'), E = T.PLACES.elaia; if (!E) return null;
+  const cx = S?.cx ?? E.x, cz = S?.cz ?? E.z, wall = S?.Rw || S?.r || E.r;
+  const dry = (ax, az, bx, bz) => { for (let k = 0; k <= 12; k++) { const x = ax + (bx - ax) * k / 12, z = az + (bz - az) * k / 12, h = T.heightAt(x, z); if (T.waterAt(x, z, h, T.coastDist(x, z)) != null) return false; } return true; };
+  let best = null;
+  for (const road of T.roads) {
+    const P = road.pts;
+    for (let i = 1; i < P.length; i++) {
+      const d = Math.hypot(P[i][0] - cx, P[i][1] - cz), gap = d - wall; if (gap < START_GAP[0] || gap > START_GAP[1]) continue;
+      const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], L = Math.hypot(dx, dz) || 1;
+      for (const off of [26, 32]) for (const side of [1, -1]) {
+        const x = P[i][0] - dz / L * off * side, z = P[i][1] + dx / L * off * side, dc = Math.hypot(x - cx, z - cz);
+        if (dc - wall < START_GAP[0] || (best && dc >= best.d)) continue;
+        if (places.some((p) => p.id !== 'elaia' && Math.hypot(p.x - x, p.z - z) < p.r + 120) || out.some((h) => Math.hypot(h.x - x, h.z - z) < 300)) continue;
+        if (T.roadAt(x, z) < 16 || !groundOK(x, z, 14, 4) || ctx.claimed(x, z, 30) || ctx.hitsLot(x, z, 22, 2) || T.coastDist(x, z) < 40) continue;
+        const b = T.biomeAt(x, z, T.heightAt(x, z)); if (b === T.B.ROCK || b === T.B.SNOW || b === T.B.DARK || b === T.B.VOLCANIC || b === T.B.MARSH) continue;
+        if (!dry(P[i][0], P[i][1], x, z)) continue;
+        best = { x, z, d: dc, start: true };
+      }
+    }
+  }
+  return best;
 }
 // distance from a point to the canal's centre line
 function canalDist(c, x, z) {
@@ -2083,7 +2116,7 @@ class Townsfolk {
       S, f, mode: 'idle', t: .5 + Math.random() * 2, spot: null, target: null, hidden: false, talking: false, onTalk: null,
       speed: 1.05 + (hashStr(f.id + 's') % 40) / 100, partner: null, last: -1,
     };
-    const start = this.homeSpot(npc) || S.spots.plaza[0] || { x: S.cx, z: S.cz, ry: 0 };
+    const s0 = this.homeSpot(npc) || S.spots.plaza[0] || { x: S.cx, z: S.cz, ry: 0 }, dn = this.dryNear(s0.x, s0.z), start = dn ? { ...s0, ...dn } : s0; // (Roy 27.10: never standing in the water)
     rig.root.position.set(start.x, g.world.ground(start.x, start.z), start.z);
     rig.root.rotation.y = npc.facing = start.ry || 0;
     g.scene.add(rig.root);
@@ -2152,13 +2185,36 @@ class Townsfolk {
     }
     return true;
   }
+  // Roy 27.10 ("the village NPCs shouldn't walk through water"): any water counts, a shallow edge they would wade too
+  wet(x, z) { return this.g.world.depthAt(x, z) > 0; }
+  // is the way from (x, z) through the route's corners to the spot dry all along (sampled every half metre)?
+  dryWay(x, z, route, spot) {
+    for (const q of [...(route || []), spot]) {
+      const L = Math.hypot(q.x - x, q.z - z), n = Math.ceil(L / .5);
+      for (let i = 1; i <= n; i++) if (this.wet(x + (q.x - x) * i / n, z + (q.z - z) * i / n)) return false;
+      x = q.x; z = q.z;
+    }
+    return true;
+  }
+  // the way round what stands in between (v31), and round the water: null when there is none on dry land
+  route(npc, x1, z1) {
+    const W = (x, z) => this.wet(x, z), r = CK.routeAround(this.g.world.collide, npc.pos.x, npc.pos.z, x1, z1, .4, W);
+    return this.dryWay(npc.pos.x, npc.pos.z, r, { x: x1, z: z1 }) ? r || [] : null;
+  }
+  // the nearest dry place to (x, z) (a spot of an old layout that sits in a canal: where she stands instead)
+  dryNear(x, z) {
+    if (!this.wet(x, z)) return { x, z };
+    for (let d = 1; d <= 12; d += 1) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (!this.wet(px, pz) && !this.g.world.collide.blocked(px, pz, .3)) return { x: px, z: pz }; }
+    return null;
+  }
   goTo(npc, spot, then, dur) {
-    if (!spot || !this.pathOK(npc, spot.x, spot.z)) return false;
+    if (!spot || this.wet(spot.x, spot.z) || !this.pathOK(npc, spot.x, spot.z)) return false;
     if (spot.occ && spot.occ !== npc) return false;
+    const route = this.route(npc, spot.x, spot.z); if (!route) return false; // (Roy 27.10: never across the water: another errand)
     if (npc.spot && npc.spot !== spot) npc.spot.occ = null;
     npc.spot = spot; spot.occ = npc;
     npc.mode = 'walk'; npc.target = spot; npc.then = then; npc.dur = dur; npc.best = Infinity; npc.stuck = 0;
-    npc.route = CK.routeAround(this.g.world.collide, npc.pos.x, npc.pos.z, spot.x, spot.z); npc.replan = false; // v31 (Roy): round houses and fountains, not into them
+    npc.route = route.length ? route : null; npc.replan = false; // v31 (Roy): round houses and fountains, not into them
     return true;
   }
   choose(npc) {
@@ -2226,7 +2282,7 @@ class Townsfolk {
       // V standing in the way: wait
       if (dP < 1.1 && ((P.x - npc.pos.x) * dx + (P.z - npc.pos.z) * dz) > 0) { a.moving = false; return; }
       const s = Math.min(d, npc.speed * dt), nx = npc.pos.x + dx / d * s, nz = npc.pos.z + dz / d * s;
-      if (g.world.depthAt(nx, nz) > .3) { npc.mode = 'idle'; npc.t = 1; a.moving = false; return; }
+      { const w1 = g.world.depthAt(nx, nz); if (w1 > 0 && w1 >= g.world.depthAt(npc.pos.x, npc.pos.z)) { npc.mode = 'idle'; npc.t = 1; a.moving = false; return; } } // (Roy 27.10: not one step into the water, however shallow; out of it, always)
       const ox = npc.pos.x, oz = npc.pos.z;
       npc.pos.x = nx; npc.pos.z = nz;
       g.world.resolve(npc.pos, .32);
@@ -2235,7 +2291,7 @@ class Townsfolk {
       this.face(npc, Math.atan2(dx, dz), dt * 1.4);
       a.moving = true; a.speed = .42 + npc.speed * .1;
       if (d < npc.best - .3) { npc.best = d; npc.stuck = 0; }
-      else if ((npc.stuck += dt) > 1 && !npc.replan) { npc.replan = true; npc.stuck = 0; npc.best = Infinity; npc.route = CK.routeAround(g.world.collide, npc.pos.x, npc.pos.z, npc.target.x, npc.target.z); } // (v31: held up: look for a way round once)
+      else if ((npc.stuck += dt) > 1 && !npc.replan) { npc.replan = true; npc.stuck = 0; npc.best = Infinity; const r2 = this.route(npc, npc.target.x, npc.target.z); if (r2) npc.route = r2.length ? r2 : null; } // (v31: held up: look for a way round once, on dry land)
       else if (npc.stuck > 2.5) { npc.mode = 'idle'; npc.t = .5 + Math.random(); a.moving = false; }
       return;
     }
@@ -2298,7 +2354,7 @@ class Townsfolk {
       const night = this.night();
       for (const n of this.all) {
         if (n.hidden && (!night || n.f.nightOut) && n.mode === 'home' && (n.t -= .5) <= 0) {
-          const h = this.homeSpot(n); if (h) { n.pos.set(h.x, g.world.ground(h.x, h.z), h.z); }
+          const h0 = this.homeSpot(n), h = h0 && (this.dryNear(h0.x, h0.z) || h0); if (h) { n.pos.set(h.x, g.world.ground(h.x, h.z), h.z); }
           this.hide(n, false); n.mode = 'idle'; n.t = .5 + Math.random() * 2;
         } else if (!n.hidden && night && !n.f.nightOut && n.mode !== 'walk' && !n.talking && Math.random() < .15) { n.t = 0; }
       }
@@ -2423,6 +2479,7 @@ export function registerPOIs(g) {
   // hamlets along the roads, then farmland round everything (last, so the fields keep clear of all of the above)
   const tFarm0 = performance.now(), crowds = new CK.Crowds(g), hamlets = planHamlets(ctx, towns);
   g.poiHamlets = hamlets; // (where they stand: BETA ONLINE starts its new characters in one, online/play.js onlineSpawn)
+  g.poiCrowds = crowds; // (the walking crowds: tests/start_fixes.mjs checks none of them wades)
   for (const H of hamlets) clusterFeatures(g, H.id, H.lots, 8);
   let nFields = 0;
   for (const S of [...towns, ...hamlets]) {
