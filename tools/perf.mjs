@@ -1,0 +1,101 @@
+// Performance probe: opens the real game headless at a few places and reports, per place, what one frame costs:
+// draw calls, triangles (main pass and shadow pass), visible meshes, shadow casters, and the CPU time of the world update
+// and of the render call, plus the heaviest geometries (triangles x copies drawn).
+//   PORT=9241 node tools/perf.mjs [scene ...]       scenes: athens road forest elaia online (default: all)
+//   OUT=<folder>  a screenshot per scene; W=1280 H=720 the view
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
+const { chromium } = await import(PW);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PORT = +(process.env.PORT || 9241), W = +(process.env.W || 1280), H = +(process.env.H || 720);
+const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/perf';
+await mkdir(OUT, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
+const srv = http.createServer(async (req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  try { const b = await readFile(p); res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => { srv.once('error', () => r(false)); srv.listen(PORT, '127.0.0.1', () => r(true)); });
+const BASE = 'play=1&nohow=1&nosave=1&gfx=high&god=1&lang=en&fullres';
+const SCENES = {
+  athens: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=16`,
+  road: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=11&dx=260&dz=40`,
+  forest: `${BASE}&lvl=30&story=ch2&place=larisa&dx=160&dz=160&hour=10`,
+  elaia: `${BASE}&lvl=5&story=ch1&place=elaia&hour=15`,
+  online: `${BASE}&lvl=5&mode=online`,
+};
+const pick = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
+const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+for (const name of pick) {
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
+  const t0 = Date.now();
+  await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}`);
+  try { await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 400000 }); }
+  catch (e) { console.log(name, 'did not start'); await ctx.close(); continue; }
+  await page.waitForTimeout(8000); // chunks stream in
+  const r = await page.evaluate(async () => {
+    const g = __g, R = g.R, ren = R.renderer, info = ren.info; info.autoReset = false;
+    // time the world update and the render
+    const T = { upd: 0, ren: 0, n: 0 };
+    const wu = g.world.update.bind(g.world); g.world.update = (...a) => { const t = performance.now(); const v = wu(...a); T.upd += performance.now() - t; return v; };
+    const rr = R.render; R.render = (s) => { const t = performance.now(); rr(s); T.ren += performance.now() - t; T.n++; };
+    await new Promise((res) => setTimeout(res, 6000));
+    // one frame's counts: reset, wait a frame, read
+    info.reset(); await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    const frames = Math.max(1, T.n); // info accumulates over the frame(s) since reset: count per render call
+    const calls = info.render.calls, tris = info.render.triangles;
+    info.autoReset = true;
+    // what is in the scene: visible meshes, casters, by geometry
+    let meshes = 0, casters = 0, inst = 0, outlines = 0; const geo = new Map();
+    const cam = R.camera; cam.updateMatrixWorld(); const fr = new (cam.constructor.prototype.constructor === undefined ? Object : Object)();
+    g.scene.traverseVisible((o) => {
+      if (!o.isMesh && !o.isInstancedMesh) return;
+      meshes++; if (o.castShadow) casters++; if (o.userData.outline) outlines++;
+      const gg = o.geometry; if (!gg) return;
+      const t = (gg.index ? gg.index.count : gg.attributes.position.count) / 3, n = o.isInstancedMesh ? o.count : 1; if (o.isInstancedMesh) inst++;
+      const k = (o.name || o.parent?.name || '') + '|' + gg.type + '|' + Math.round(t);
+      const e = geo.get(k) || { k, tris: 0, n: 0, shadow: 0 }; e.tris += t * n; e.n += n; if (o.castShadow) e.shadow += t * n; geo.set(k, e);
+    });
+    // in view (the camera's frustum): meshes per owner, the nearest ancestor with a name (or a chunk / scene child index)
+    const F = new (await import('/js/three.module.min.js')).Frustum(), M = new (await import('/js/three.module.min.js')).Matrix4();
+    M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); F.setFromProjectionMatrix(M);
+    const own = new Map(); let inview = 0, inviewOl = 0;
+    g.scene.traverseVisible((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      if (o.frustumCulled !== false) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!F.intersectsObject(o)) return; }
+      inview++; if (o.userData.outline) { inviewOl++; return; }
+      let a = o, key = '';
+      while (a && a.parent && a.parent !== g.scene) { if (!key && a.name) key = a.name; a = a.parent; }
+      key = (a?.name || a?.type || '?') + ' > ' + (key || o.material?.type || '');
+      const e = own.get(key) || { key, n: 0 }; e.n++; own.set(key, e);
+    });
+    const owners = [...own.values()].sort((x, y) => y.n - x.n).slice(0, 16).map((e) => `${e.n}  ${e.key}`);
+    const top = [...geo.values()].sort((a, b) => b.tris - a.tris).slice(0, 14).map((e) => `${(e.tris / 1000).toFixed(0)}k tris  x${e.n}  ${e.k}${e.shadow ? '  (casts)' : ''}`);
+    const sm = g.world.sky?.sun?.shadow?.mapSize?.x;
+    return { inview, inviewOl, owners, calls, tris, frames, upd: (T.upd / frames).toFixed(1), ren: (T.ren / frames).toFixed(1), meshes, casters, inst, outlines, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, progs: ren.info.programs?.length, sm, rw: R.w, rh: R.h, top };
+  });
+  if (process.env.PROBE) { console.log('   probe', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).probe(__g)))); console.log('   rigs', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).rigs(__g)))); console.log('   merge', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).mergeable(__g)))); console.log('   batch', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).rbStats()))); console.log('   why', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).why(__g)))); console.log('   valDraws', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).valDraws(__g)))); }
+  if (process.env.AB) {
+    const [a, b] = await page.evaluate(async () => (await import('/tools/perf-probe.js')).abFrame(__g));
+    const fs = await import('node:fs');
+    fs.writeFileSync(path.join(OUT, `${name}-batch.png`), Buffer.from(a.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(OUT, `${name}-nobatch.png`), Buffer.from(b.split(',')[1], 'base64'));
+  }
+  await page.screenshot({ path: path.join(OUT, `${name}.jpg`), quality: 80 });
+  console.log(`\n== ${name} (start ${((Date.now() - t0) / 1000) | 0}s) grid ${r.rw}x${r.rh}, shadow map ${r.sm}`);
+  console.log(`   draw calls ${r.calls}, triangles ${(r.tris / 1e6).toFixed(2)}M (incl. shadow pass), visible meshes ${r.meshes} (instanced ${r.inst}, outline hulls ${r.outlines}), casters ${r.casters}`);
+  console.log(`   CPU per frame: world.update ${r.upd} ms, render ${r.ren} ms (swiftshader: render includes software rasterising)`);
+  console.log(`   geometries ${r.geos}, textures ${r.tex}, programs ${r.progs}`);
+  for (const l of r.top) console.log('   ' + l);
+  console.log(`   in view: ${r.inview} meshes (${r.inviewOl} outline hulls); by owner:`);
+  for (const l of r.owners) console.log('     ' + l);
+  await ctx.close();
+}
+await browser.close(); srv.close();

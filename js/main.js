@@ -4,6 +4,7 @@ import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
+import { fpsOn, setFps } from './fpsmeter.js';
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
@@ -2062,7 +2063,8 @@ function togglePause(tab, mode) {
     ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
       <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
-      <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>`)}
+      <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
+      <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>`)}
     ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<p class="help keyhelp">${help}</p>`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
@@ -2083,6 +2085,7 @@ function togglePause(tab, mode) {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
+  o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
     ui.closeOverlay('pause'); g.leaving = true;
@@ -2112,6 +2115,7 @@ function togglePause(tab, mode) {
   o.querySelector('[data-a=resume]').focus();
 }
 const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'Medium'), low: L('נמוכה', 'Low') };
+const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);

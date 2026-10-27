@@ -1,5 +1,6 @@
 import * as THREE from './three.module.min.js';
 import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
+import { batchRig } from './rigbatch.js'; // the characters' still parts drawn as one per bone (draw calls)
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
@@ -2359,7 +2360,7 @@ export function makeHeart() {
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 // round 33: V's braids are simulated after every pose is done (her body as it will be drawn this frame)
-export function animateRig(r, dt, st0) { const out = animateRig0(r, dt, st0); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
+export function animateRig(r, dt, st0) { if (!r.root?.userData.rb) batchRig(r); const out = animateRig0(r, dt, st0); if (r.cape) r._capeSt = st0; if (r.ropes) simRopes(r, dt, st0 || {}); if (r.vbr) simBraids(r, dt, st0); return out; } // (v31b: the ropes first, so a cape is where it is now when the braids lie on it)
 function animateRig0(r, dt, st0) {
   pxRig(r.root);
   // round 29 (Roy): in the air on her wings she does not walk or run: arms, hands and weapon stay still and ride with

@@ -3458,3 +3458,13 @@ html:not([lang="he"]) #ui .overlay h2, html:not([lang="he"]) #ui .qov h2, html:n
 
 /* ---- the level-up title is Latin ("LVL UP!"): it reads left to right in Hebrew too, so the "!" stays at its end ---- */
 .lu-title { direction: ltr; unicode-bidi: isolate; }
+
+/* ---- the FPS counter (js/fpsmeter.js, Settings > Display): a small chip at the top centre, over everything, never in the way ---- */
+#fpsmeter { position: fixed; z-index: 9999; top: calc(6px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); display: flex; align-items: baseline; gap: 5px;
+  padding: 3px 9px 2px; border-radius: 7px; background: rgba(20, 13, 20, .78); box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(201, 162, 106, .35);
+  font: 400 12px/1.2 var(--font-num, monospace); color: #e9dcc0; pointer-events: none; direction: ltr; text-shadow: 0 1px 0 #000; }
+#fpsmeter b { font-weight: 400; font-size: 15px; min-width: 2.2ch; text-align: right; color: #8fe39a; }
+#fpsmeter[data-lvl="mid"] b { color: #f2cf63; }
+#fpsmeter[data-lvl="low"] b { color: #ff7a6b; }
+#fpsmeter span { font-size: 10px; opacity: .75; }
+#fpsmeter i { font-style: normal; font-size: 10px; opacity: .6; margin-left: 4px; }

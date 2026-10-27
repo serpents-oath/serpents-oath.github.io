@@ -163,6 +163,8 @@ void main(){
   gl_FragColor = vec4(c, a);
 }`;
 
+// before and after each frame a renderer draws (rigbatch.js swaps the characters' merged parts in and out)
+export const renderHooks = { pre: [], post: [] };
 export function createRenderer(canvas, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: !!opts.alpha, premultipliedAlpha: false });
   renderer.setPixelRatio(1);
@@ -240,9 +242,12 @@ export function createRenderer(canvas, opts = {}) {
       }
     }
     outlineMat.uniforms.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h * (opts.outlinePx ?? LOOK.outlinePx);
-    renderer.setRenderTarget(rt);
-    if (opts.alpha) renderer.clear();
-    renderer.render(scene, camera);
+    for (const f of renderHooks.pre) f(R);
+    try {
+      renderer.setRenderTarget(rt);
+      if (opts.alpha) renderer.clear();
+      renderer.render(scene, camera);
+    } finally { for (const f of renderHooks.post) f(R); }
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
   };
