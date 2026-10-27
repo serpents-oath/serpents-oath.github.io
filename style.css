@@ -2844,7 +2844,14 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
   display: block; white-space: nowrap; font: 600 13px/1.15 var(--font-body); color: var(--parch-hi); letter-spacing: .02em; opacity: .9;
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 0 2px 0 rgba(20, 8, 30, .45);
 }
-.rt-tag.me .rt-line { display: none; } /* (over me: only my bubble, never my own name) */
+.rt-tag.me:not(.guilded) .rt-line { display: none; } /* (over me: only my bubble; my name only beside my guild's emblem) */
+.rt-line { display: flex; align-items: center; gap: 4px; }
+.rt-emb { flex: none; width: 16px; height: 16px; border-radius: 3px; background: center / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1.5px #1c1018, 0 0 0 2.5px rgba(246, 214, 122, .5); }
+.rt-emb[hidden], .rt-guild[hidden] { display: none; }
+.rt-guild { font: 600 11px/1 var(--font-body); color: var(--parch-2); white-space: nowrap; opacity: .85; text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018; }
+.rt-guild::before { content: "· "; }
+.rt-tag.party .rt-name { color: #b9f0a8; }
+.rt-hp.low i { background: linear-gradient(#ff8a6a 0 1px, var(--hp-hi) 1px); }
 .rt-hp { width: 48px; height: 6px; margin-top: 2px; background: var(--hp-dk); border: 1px solid #1c1018; border-radius: var(--rad-pip, 2px); overflow: hidden; }
 .rt-hp i { display: block; height: 100%; background: linear-gradient(var(--hp-hi) 0 1px, var(--hp) 1px); transition: width .2s linear; }
 .rt-bub {

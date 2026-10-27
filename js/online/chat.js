@@ -59,7 +59,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (!m || typeof m.text !== 'string') return;
     const key = m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     if (seen.size > 400) seen.delete(seen.values().next().value);
-    line(m.c === rt.me() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
+    line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
     overhead?.say(m.c, m.text);
   }
   function whisperIn(m) {
@@ -172,7 +172,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   }
 
   const offs = [rt.on('chat:global', (m, meta) => { if (meta.event === 'msg' && !meta.signed) said(m); }),
-    rt.on('player:' + rt.me(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); })];
+    rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); })];
 
   const api = {
     el, update, system, open: openChat, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,

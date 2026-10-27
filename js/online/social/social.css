@@ -95,28 +95,6 @@ html[lang="he"] .soinvs h3 { font: 700 14px/1 var(--font-body); letter-spacing: 
 @keyframes soinvin { from { opacity: 0; transform: translateY(-10px); } }
 @media (prefers-reduced-motion: reduce) { .soinvcard { animation: none; } .hpb i { transition: none; } }
 
-/* the right-click menu on a player (until js/online/playermenu.js draws its own) */
-.sopmenu { position: fixed; z-index: 95; pointer-events: auto; min-width: 180px; padding: 6px; border-radius: 12px; color: var(--parch-hi); background: linear-gradient(180deg, rgba(42, 27, 34, .98), rgba(27, 17, 23, .98)); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 12px 28px rgba(0, 0, 0, .55); }
-.sopmenu .pmh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid rgba(226, 173, 72, .2); font: 700 14px/1 var(--font-body); color: var(--gold); }
-.sopmenu .pmh small { font: 400 9px/1 var(--font-num); color: var(--parch-3); }
-.sopmenu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; text-align: start; font: 500 14px/1.1 var(--font-body); color: var(--parch-hi); background: none; cursor: var(--cur-hand, pointer); }
-.sopmenu button:hover, .sopmenu button:focus-visible { background: rgba(246, 214, 122, .14); outline: none; }
-
-/* the line over a player's head: [emblem] name, and for my party's members a thin HP bar under it */
-.soplates { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
-.soplate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; will-change: transform; }
-.soplate .pn { display: flex; align-items: center; gap: 5px; padding: 2px 7px 2px 4px; border-radius: 7px; background: rgba(18, 9, 14, .42); }
-.soplate .pn b { font: 700 13px/1.25 var(--font-body); color: var(--parch-hi); white-space: nowrap; text-shadow: 1px 0 0 #120a0e, -1px 0 0 #120a0e, 0 1px 0 #120a0e, 0 -1px 0 #120a0e, 0 2px 2px rgba(0, 0, 0, .5); }
-.soplate .pe { flex: none; width: 18px; height: 18px; border-radius: 4px; background: center / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1.5px #120a0e, 0 0 0 2.5px rgba(246, 214, 122, .55); }
-.soplate .pe[hidden] { display: none; }
-.soplate .pn:has(.pe[hidden]) { padding-inline-start: 7px; }
-.soplate.me .pn b { color: #9ff0e4; }
-.soplate.party .pn b { color: #b9f0a8; }
-.soplate .ph { width: 58px; height: 6px; border-radius: 3px; overflow: hidden; background: #3a1418; box-shadow: 0 0 0 1.5px #120a0e; }
-.soplate .ph i { display: block; height: 100%; width: 100%; background: linear-gradient(var(--hp-hi), var(--hp)); }
-.soplate .ph.low i { background: linear-gradient(#ff8a6a, var(--hp-hi)); }
-.soplate .ph[hidden] { display: none; }
-
 /* the emblem editor (and the founding window around it) */
 .soemb { width: min(720px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; }
 .soemb .sotop:empty { display: none; }

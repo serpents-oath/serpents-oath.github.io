@@ -31,9 +31,11 @@ export function startOnlineLayer(g, { audio } = {}) {
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
 
+  let busy = false, parked = false;
   async function up() {
-    clearTimeout(retryT);
-    const ok = await rt.connect({ g });
+    clearTimeout(retryT); retryT = null;
+    if (busy) return; busy = true;
+    const ok = await rt.connect({ g }).finally(() => { busy = false; });
     if (!ok) {
       if (['SIGNED_OUT', 'NOT_CONFIGURED', 'NO_CHARACTER', 'NO_CRYPTO'].includes(rt.lastError)) return; // (a dev start with no account or character: nothing to join)
       if (tries++ === 0) g.ui?.toast?.(t(S.down), 4000);
@@ -46,6 +48,19 @@ export function startOnlineLayer(g, { audio } = {}) {
     if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
     tries = 0;
   }
+  // another character (Back to title, then another hero entered): everything bound to the old one goes, and the layer
+  // connects again as the new one
+  async function restart() {
+    chat?.dispose(); chat = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
+    await rt.disconnect();
+    return up();
+  }
+  // out of the world (the title, the sanctuary) for a few seconds: offline, so no one sees me standing there; back on entering
+  let awayT = 0;
+  setInterval(() => {
+    if (g.state === 'play') { awayT = 0; return; }
+    if (++awayT === 3 && rt.status === 'on') { parked = true; rt.disconnect(); }
+  }, 1000);
   // what the others see of me beyond my position, kept up to date once a second: the weapon in my hand, my level, and
   // which of the two outfits I wear (rt.setMyState sends it only when it changes)
   let mineT = 0;
@@ -54,7 +69,12 @@ export function startOnlineLayer(g, { audio } = {}) {
     rt.setMyState({ weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null });
   };
   g.rtFrame = (dt) => {
-    if ((mineT -= dt) <= 0) { mineT = 1; mine(); }
+    if ((mineT -= dt) <= 0) {
+      mineT = 1; mine();
+      const want = g.onlineChar?.id || null;
+      if (!busy && rt.status === 'on' && want && want !== rt.meId()) restart();
+      else if (!busy && rt.status !== 'on' && rt.status !== 'connecting' && !retryT && (parked || (want && rt.lastError === 'NO_CHARACTER'))) { parked = false; up(); }
+    }
     rt.frame();
     avatars.update(dt);
     overhead.update();

@@ -146,7 +146,7 @@ try {
   // both new heroes start on the same spot by the hamlet near Elaia (play.js onlineSpawn): Kadmos steps 4 m aside
   await B.page.evaluate(() => { const p = __g.player; p.pos.x += 3; p.pos.z += 2; p.snapGround?.(); });
   ok('connect: entered through the sanctuary (Enter world), the world clock\'s game', await A.page.evaluate(() => !!__g.onlineChar && !!__g.online));
-  ok('connect: both online, each as its own character', (await A.page.evaluate(() => __rt.me())) === HERA.ch.id && (await B.page.evaluate(() => __rt.me())) === ZEUS.ch.id);
+  ok('connect: both online, each as its own character', (await A.page.evaluate(() => __rt.meId())) === HERA.ch.id && (await B.page.evaluate(() => __rt.meId())) === ZEUS.ch.id);
   ok('connect: one websocket each, to /realtime/v1', A.sockets.length === 1 && /\/realtime\/v1\/websocket/.test(A.sockets[0]) && B.sockets.length === 1, A.sockets.join());
   const bothSee = await until(A.page, (id) => __rt.playerEntity(id), ZEUS.ch.id, 30000) && await until(B.page, (id) => __rt.playerEntity(id), HERA.ch.id, 30000);
   let a = await seen(A.page, ZEUS.ch.id), b = await seen(B.page, HERA.ch.id);
@@ -270,6 +270,46 @@ try {
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w Kadmos see you at the well');
     await shot(A.page, 'h_chat_log_A.png');
     await A.page.keyboard.press('Escape');
+  }
+
+  // ============================================================== 4b. party HP bars and the guild emblem over heads (social)
+  {
+    const tagOf = (page, id) => page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && { shown: !e.hidden, name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, emb: !e.querySelector('.rt-emb').hidden && /^url\("data:image\/png/.test(e.querySelector('.rt-emb').style.backgroundImage), guild: e.querySelector('.rt-guild').hidden ? '' : e.querySelector('.rt-guild').textContent }; }, id);
+    const refresh = (page) => page.evaluate(() => window.__social?.refresh());
+    let a0 = await tagOf(A.page, ZEUS.ch.id), b0 = await tagOf(B.page, HERA.ch.id);
+    ok('party: not in a party, only the name over the other (no HP bar)', a0 && !a0.hp && b0 && !b0.hp, JSON.stringify({ a0, b0 }));
+    // Hera asks Kadmos to her party; he accepts (the social RPCs, as the windows send them)
+    const inv = await api('/rest/v1/rpc/party_invite', { p_char: HERA.ch.id, p_name: 'Kadmos' }, HERA.token);
+    const acc = await api('/rest/v1/rpc/invite_answer', { p_char: ZEUS.ch.id, p_invite: inv.d?.invite_id, p_accept: true }, ZEUS.token);
+    ok('party: formed on the server', inv.ok && acc.ok, JSON.stringify({ inv: inv.d, acc: acc.d }));
+    await refresh(A.page); await refresh(B.page);
+    const hpA = await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && !e.querySelector('.rt-hp').hidden && parseFloat(e.querySelector('.rt-hp i').style.width) > 0; }, ZEUS.ch.id, 20000);
+    const hpB = await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && !e.querySelector('.rt-hp').hidden; }, HERA.ch.id, 20000);
+    a0 = await tagOf(A.page, ZEUS.ch.id); b0 = await tagOf(B.page, HERA.ch.id);
+    ok('party: each sees the other\'s HP bar under the name (full: 100%)', hpA && hpB && parseFloat(a0.w) === 100, JSON.stringify({ a0, b0 }));
+    // Hera is hurt: Kadmos sees her bar drop (her hp goes out with her position)
+    await A.page.evaluate(() => { __g.hero.hp = Math.round(__g.hero.maxHp * .4); });
+    ok('party: her HP over her head follows (40%)', await until(B.page, (id) => Math.abs(parseFloat(document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp i`).style.width) - 40) < 1.5, HERA.ch.id, 20000), JSON.stringify(await tagOf(B.page, HERA.ch.id)));
+    // a guild for Hera, with an emblem drawn in her page (32 x 32): Kadmos sees the emblem and the name beside hers
+    const em = await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#142d63'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#f6d67a'; x.fillRect(6, 14, 20, 4); x.fillRect(14, 6, 4, 20); return c.toDataURL('image/png').split(',')[1]; });
+    s.psql(`update public.characters set drachma = 900 where id = '${HERA.ch.id}'`);
+    const gc = await api('/rest/v1/rpc/guild_create', { p_char: HERA.ch.id, p_name: 'Golden Fleece', p_emblem: em }, HERA.token);
+    ok('guild: Hera founds Golden Fleece with an emblem (server)', gc.ok, JSON.stringify(gc.d));
+    await refresh(A.page);
+    await A.page.evaluate(() => __rt.setMyState({ guild_id: __social.state()?.guild?.id || null })); // (what social tells the others; the emblem itself comes from the server)
+    const embB = await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.querySelector('.rt-emb').hidden && /Golden Fleece/.test(e.querySelector('.rt-guild').textContent); }, HERA.ch.id, 30000);
+    b0 = await tagOf(B.page, HERA.ch.id);
+    ok('guild: Kadmos sees her emblem before her name and "Golden Fleece" after it (from the server, not her message)', embB && b0.emb && b0.guild === 'Golden Fleece' && b0.name === 'Hera', JSON.stringify(b0));
+    ok('guild: players() carries the server\'s guild for her', await B.page.evaluate((id) => { const p = __rt.players().get(id); return p.guild_name === 'Golden Fleece' && /^data:image\/png;base64,/.test(p.guild_emblem); }, HERA.ch.id));
+    const mineA = await A.page.evaluate(() => { const e = document.querySelector('.rt-tag.me'); return e && { line: getComputedStyle(e.querySelector('.rt-line')).display !== 'none', emb: !e.querySelector('.rt-emb').hidden }; });
+    ok('guild: over herself, her emblem and guild too (as the others see them)', mineA?.line && mineA.emb, JSON.stringify(mineA));
+    await B.page.bringToFront();
+    await shot(B.page, 'h_party_guild_B.png');
+    // she leaves the party: the bar goes, the name (and emblem) stay
+    await api('/rest/v1/rpc/party_leave', { p_char: HERA.ch.id }, HERA.token);
+    await refresh(A.page); await refresh(B.page);
+    ok('party: out of the party again, no HP bar (a non-member shows only the name)', await until(B.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp`)?.hidden, HERA.ch.id, 20000) && await until(A.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp`)?.hidden, ZEUS.ch.id, 20000));
+    await A.page.evaluate(() => { __g.hero.hp = __g.hero.maxHp; });
   }
 
   // ============================================================== 5. forging

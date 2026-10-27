@@ -4,9 +4,12 @@
 //
 // The API other modules code against (keep these names):
 //   rt.connect() / rt.disconnect()
-//   rt.me()                      my character_id (null while offline)
+//   rt.me()                      my own entry, as players() has the others' ({ character_id, name, level, zone, x, z, hp, ... });
+//                                null while offline. rt.meId(): just my character_id
 //   rt.players()                 Map character_id -> { character_id, name, level, weapon, appearance, zone, x, z, ry, anim,
-//                                hp, maxHp, party_id, guild_id, guild_emblem } of the OTHER players online (rt.myState(): mine)
+//                                hp, maxHp, party_id, guild_id, guild_name, guild_emblem } of the OTHER players online.
+//                                guild_id, guild_name and guild_emblem come from the server (rt_guilds), never from a message;
+//                                party_id is what that player says (the social layer checks parties on the server itself)
 //   rt.onPlayers(fn)             fn(players, { type: 'join' | 'leave' | 'update', ids }) on join, leave and update; returns off()
 //   rt.setMyState(patch)         merged into what I publish: party_id, guild_id, guild_emblem (and any other small field) go
 //                                with my presence on `world`; x, z, ry, anim, hp, maxHp are filled from the game every tick
@@ -16,7 +19,8 @@
 //                                the server (realtime.send in an RPC) or from no one we can vouch for
 //   rt.send(topic, payload, event = 'msg')   a signed broadcast on a topic (the topic's RLS policy must let players write it)
 //   rt.playerEntity(character_id)  the three.js group of that player in the world (mine too), or null
-//   rt.setOverhead(character_id, { hpBar: true }) / rt.overhead(character_id)  the HP bar under a name; the overhead element
+//   rt.setOverhead(character_id, { hpBar, emblem, guild }) / rt.overhead(character_id)  the HP bar under a name (party
+//                                members), the guild emblem and name beside it; the overhead element
 //   rt.chat                      the chat (js/online/chat.js): rt.chat.registerCommand(fn), rt.chat.system(text), ...
 //
 // Channels (server/supabase/migrations/*_phase_h_realtime.sql has the policies; every channel is private):
@@ -24,7 +28,8 @@
 //   zone:<id>              Broadcast of positions, a few a second while moving (a beat every few seconds while still), only
 //                          while someone else is in or next to my zone; receivers interpolate (js/online/avatars.js)
 //   chat:global            chat lines, written only by the chat_send RPC (js/online/chat.js)
-//   player:<character_id>  mine alone: whispers (the whisper RPC), and later invites
+//   player:<character_id>  mine alone: whispers (the whisper RPC) and social nudges (rt_nudge), both sent by the server
+//   party:<party_id>       the members of that party (signed broadcasts: kills shared for EXP, refresh)
 // Who sent what: each session makes an ECDSA P-256 key pair, and registers the public half for its own character with
 // rt_hello. Presence and positions are signed; receivers check them against the key rt_who gives for that character, and
 // take the name, level and look from the server, never from the message. So no one can move, show up or speak as another.
@@ -44,6 +49,10 @@ export const RT = {
 };
 const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow']);
 const NAMED = new Set(['character_id', 'name', 'appearance', 'zone']); // never taken from a patch or a message
+const FROM_SERVER = new Set(['guild_id', 'guild_name', 'guild_emblem']); // others': only from rt_guilds, never from their message
+const LOCAL_ONLY = ['guild_emblem']; // mine: kept for rt.me(), never published (too big for presence; the server has it)
+// a guild emblem from the server as an image URL (a base64 PNG only: it goes into a CSS url())
+const emblemUrl = (b64) => (typeof b64 === 'string' && b64.length <= 41000 && /^[A-Za-z0-9+/]+=*$/.test(b64) ? 'data:image/png;base64,' + b64 : null);
 
 const enc = new TextEncoder();
 const b64u = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -78,7 +87,9 @@ const neighbours = (a, b) => { // two zones close enough that their players migh
 
 export function createRealtime({ client = defaultClient, vendor = RT.vendor } = {}) {
   let g = null, sb = null, socket = null, status = 'off', meId = null, meInfo = null, keys = null, offset = 0, seq = 0;
-  const chans = new Map();          // topic -> { ch, fns: Set, ready: Promise }
+  const chans = new Map();          // topic -> { ch, ready: Promise, joined }
+  const subs = new Map();           // topic -> Set of listeners (kept across reconnects: rt.on before or after connect)
+  const fakes = new Set();          // (tests: players shown only in this tab, rt._test)
   const who = new Map();            // character_id -> { name, level, appearance, pub, key (CryptoKey) | null, at }
   const asking = new Set(); let askT = null;
   const pres = new Map();           // character_id -> { t, zone, slow } (newest verified presence)
@@ -115,21 +126,39 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       let key = null;
       try { key = await crypto.subtle.importKey('raw', unb64u(r.pubkey), ECDSA, false, ['verify']); } catch { key = null; }
       const old = who.get(r.character_id);
-      who.set(r.character_id, { name: r.name, level: r.level, appearance: r.appearance || {}, pub: r.pubkey, key, at: performance.now() });
+      who.set(r.character_id, { ...(old || {}), name: r.name, level: r.level, appearance: r.appearance || {}, pub: r.pubkey, key, at: performance.now() });
+      guildAsk.add(r.character_id);
       if (old?.pub && old.pub !== r.pubkey) fast.delete(r.character_id); // a new session: its message numbers start again
     }
     for (const i of ids) if (!rows.some((r) => r.character_id === i)) who.set(i, { at: performance.now(), key: null });
+    askGuilds();
     readPresence(); // the presences that waited for these keys
     for (const i of ids) { const p = pending.get(i); pending.delete(i); if (p) for (const m of p) onState(m); }
   }
   const pending = new Map(); // character_id -> a few position messages that came before its key
+  // their guild (name, emblem) from the server: when first seen, and again when their presence says it changed
+  const guildAsk = new Set();
+  async function askGuilds() {
+    const ids = [...guildAsk].slice(0, 64); for (const i of ids) guildAsk.delete(i);
+    if (!ids.length || status !== 'on') return;
+    for (const i of ids) { const w = who.get(i); if (w) w.gAt = performance.now(); }
+    let rows = [];
+    try { rows = await client.rpc('rt_guilds', { p_ids: ids }) || []; } catch (e) { log('rt_guilds', e.code || e.message); return; }
+    for (const i of ids) {
+      const w = who.get(i); if (!w) continue;
+      const r = rows.find((x) => x.character_id === i);
+      w.guild_id = r?.guild_id || null; w.guild_name = r?.guild_name || null; w.guild_emblem = r ? emblemUrl(r.emblem) : null;
+      if (list.has(i)) { mergeInto(list.get(i), i); changed.add(i); }
+    }
+    if (guildAsk.size) askGuilds();
+  }
 
   // ---------- channels ----------
   function channel(topic, opts = {}) {
     let c = chans.get(topic);
     if (c) return c;
     const ch = socket.channel(topic, { config: { private: true, broadcast: { self: !!opts.self, ack: false }, ...(opts.presence ? { presence: { key: meId, enabled: true } } : {}) } });
-    c = { ch, fns: new Set(), topic, joined: false };
+    c = { ch, topic, joined: false };
     ch.on('broadcast', { event: '*' }, (m) => deliver(c, m));
     if (opts.onPresence) ch.on('presence', { event: 'sync' }, opts.onPresence); // (every callback before subscribe())
     c.ready = new Promise((res) => {
@@ -145,7 +174,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
   async function deliver(c, m) {
     const p = m.payload ?? {};
     if (c.topic.startsWith('zone:') && m.event === 'st') return onState(p);
-    if (!c.fns.size) return;
+    const fns = subs.get(c.topic); if (!fns?.size) return;
     let payload = p, from = null, signed = false;
     if (p && typeof p.d === 'string' && typeof p.s === 'string' && typeof p.c === 'string') { // a signed message (rt.send)
       if (!who.get(p.c)?.key) { need(p.c); await new Promise((r) => setTimeout(r, 400)); }
@@ -153,14 +182,15 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       try { payload = JSON.parse(p.d).p; } catch { return; }
       from = p.c; signed = true;
     }
-    for (const fn of c.fns) { try { fn(payload, { event: m.event, topic: c.topic, from, signed }); } catch (e) { console.error(e); } }
+    for (const fn of [...fns]) { try { fn(payload, { event: m.event, topic: c.topic, from, signed }); } catch (e) { console.error(e); } }
   }
 
   // ---------- presence on `world` ----------
   async function track() {
     const w = chans.get('world'); if (!w?.joined || !keys) return;
     const z = zoneOf(g);
-    const msg = await sign({ c: meId, t: now(), z, sl: mySlow });
+    const sl = { ...mySlow }; for (const k of LOCAL_ONLY) delete sl[k]; // (the emblem: the others get it from the server)
+    const msg = await sign({ c: meId, t: now(), z, sl });
     presDirty = false; lastPres = performance.now();
     try { await w.ch.track({ c: meId, ...msg }); } catch (e) { log('track', e.message || e); }
   }
@@ -183,7 +213,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     }
     if (gen !== presGen) return; // a newer look at the presence list is under way
     for (const [k, v] of found) pres.set(k, v);
-    for (const k of [...pres.keys()]) if (!seen.has(k)) pres.delete(k);
+    for (const k of [...pres.keys()]) if (!seen.has(k) && !fakes.has(k)) pres.delete(k);
     rebuild();
   }
 
@@ -204,14 +234,17 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
   function mergeInto(o, cid) {
     const w = who.get(cid) || {}, pr = pres.get(cid) || { slow: {} }, f = fast.get(cid) || {};
     const sl = pr.slow || {};
-    for (const [k, v] of Object.entries(sl)) if (!NAMED.has(k) && !FAST.has(k)) o[k] = v;
+    for (const [k, v] of Object.entries(sl)) if (!NAMED.has(k) && !FAST.has(k) && !FROM_SERVER.has(k)) o[k] = v;
     o.character_id = cid; o.name = w.name || '?'; o.appearance = w.appearance || {};
     o.level = Number.isFinite(+sl.level) && +sl.level > 0 ? +sl.level : w.level || 1;
     o.weapon = typeof sl.weapon === 'string' ? sl.weapon : o.appearance.weapon || null;
     o.zone = pr.zone || f.zone || null;
     o.x = f.x ?? null; o.y = f.y ?? null; o.z = f.z ?? null; o.ry = f.ry ?? 0; o.anim = f.anim || 'idle'; o.stow = !!f.stow;
     o.hp = f.hp ?? null; o.maxHp = f.maxHp ?? null;
-    o.party_id = sl.party_id ?? null; o.guild_id = sl.guild_id ?? null; o.guild_emblem = sl.guild_emblem ?? null;
+    o.party_id = sl.party_id ?? null;
+    o.guild_id = w.guild_id ?? null; o.guild_name = w.guild_name ?? null; o.guild_emblem = w.guild_emblem ?? null;
+    // their presence says another guild than the server told us: ask the server again (not more than every 5 s)
+    if ((sl.guild_id ?? null) !== (w.guild_id ?? null) && w.key && !fakes.has(cid) && performance.now() - (w.gAt || 0) > 5000) { w.gAt = performance.now(); guildAsk.add(cid); setTimeout(askGuilds, 0); }
     o.seenAt = f.at || 0;
     return o;
   }
@@ -268,6 +301,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     if (status !== 'on') return;
     tick();
     const t = performance.now();
+    if (fakes.size) rt._test.tick();
     for (const [cid, f] of fast) if (t - f.at > RT.stale && list.has(cid)) { fast.delete(cid); mergeInto(list.get(cid), cid); changed.add(cid); }
     if (changed.size) { const ids = [...changed]; changed.clear(); emit('update', ids); }
   }
@@ -300,6 +334,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       status = 'on';
       const w = channel('world', { presence: true, onPresence: () => readPresence(), onJoin: () => { presDirty = true; track(); } });
       channel('player:' + meId);
+      for (const t of subs.keys()) channel(t); // (listeners added before this connect, or kept from the last one)
       const ok = await w.ready;
       if (!ok) { const c = w.lastSt === 'TIMED_OUT' ? 'JOIN_TIMEOUT' : 'JOIN_REFUSED'; throw Object.assign(new Error(c), { code: c }); }
       refreshT = setInterval(async () => { try { await socket.setAuth(await client.accessToken()); } catch (e) { log('token', e.code || e.message); } }, 4 * 60000);
@@ -326,11 +361,12 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     get status() { return status; }, get lastError() { return lastError; }, get socketOpen() { return !!socket?.isConnected?.(); },
     attach(game) { g = game; return rt; },
     connect, disconnect, frame,
-    me: () => meId,
+    me: () => (meId ? rt.myState() : null),
+    meId: () => meId,
     myName: () => meInfo?.name || null,
     myInfo: () => meInfo,
     players: () => list,
-    myState: () => ({ character_id: meId, name: meInfo?.name || null, level: mySlow.level ?? meInfo?.level ?? 1, appearance: meInfo?.appearance || {}, zone: zoneOf(g), ...readMe(), party_id: mySlow.party_id ?? null, guild_id: mySlow.guild_id ?? null, guild_emblem: mySlow.guild_emblem ?? null }),
+    myState: () => ({ character_id: meId, name: meInfo?.name || null, level: mySlow.level ?? meInfo?.level ?? 1, appearance: meInfo?.appearance || {}, zone: zoneOf(g), ...readMe(), party_id: mySlow.party_id ?? null, guild_id: mySlow.guild_id ?? null, guild_name: mySlow.guild_name ?? null, guild_emblem: mySlow.guild_emblem ?? null }),
     onPlayers(fn) { playerFns.add(fn); return () => playerFns.delete(fn); },
     setMyState(patch = {}) {
       let dirty = false;
@@ -342,10 +378,16 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       if (dirty) presDirty = true;
     },
     on(topic, fn) {
-      if (status !== 'on') { const w = { topic, fn, off: false }; waiting.push(w); return () => { w.off = true; rt.off(topic, fn); }; }
-      const c = channel(topic); c.fns.add(fn); return () => rt.off(topic, fn);
+      let set = subs.get(topic); if (!set) subs.set(topic, (set = new Set()));
+      set.add(fn);
+      if (status === 'on') channel(topic);
+      return () => rt.off(topic, fn);
     },
-    off(topic, fn) { const c = chans.get(topic); if (!c) return; c.fns.delete(fn); if (!c.fns.size && !['world', 'player:' + meId].includes(topic) && !zoneTopics.has(topic) && !topic.startsWith('chat:')) leave(topic); },
+    off(topic, fn) {
+      const set = subs.get(topic); if (!set) return; set.delete(fn);
+      if (set.size) return; subs.delete(topic);
+      if (!['world', 'player:' + meId].includes(topic) && !zoneTopics.has(topic)) leave(topic);
+    },
     async send(topic, payload, event = 'msg') {
       if (status !== 'on') return 'offline';
       const c = channel(topic); if (!(await c.ready)) return 'refused';
@@ -360,10 +402,27 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     hooks, chat: null,
     _debug: () => ({ status, me: meId, chans: [...chans.keys()], pres: [...pres.entries()], fast: [...fast.entries()], who: [...who.entries()].map(([k, v]) => [k, v.name, !!v.key]) }),
   };
-  const waiting = [];
-  // listeners added before the socket was up join their channels once it is
-  const _connect = connect;
-  rt.connect = async (o) => { const ok = await _connect(o); if (ok) for (const w of waiting.splice(0)) if (!w.off) rt.on(w.topic, w.fn); return ok; };
+  // ---------- tests only: players shown in this tab alone (nothing is sent; no other player ever sees them) ----------
+  rt._test = {
+    add(p) {
+      const id = p.character_id; fakes.add(id);
+      const w = who.get(id) || {};
+      who.set(id, { ...w, name: p.name ?? w.name, level: p.level ?? w.level ?? 1, appearance: p.appearance ?? w.appearance ?? {}, key: null, at: performance.now(),
+        guild_id: p.guild_id !== undefined ? p.guild_id : w.guild_id ?? null, guild_name: p.guild_name !== undefined ? p.guild_name : w.guild_name ?? null,
+        guild_emblem: p.guild_emblem !== undefined ? p.guild_emblem : w.guild_emblem ?? null });
+      const pr = pres.get(id) || { slow: {} }, f = fast.get(id) || {};
+      const slow = { ...pr.slow }; if ('party_id' in p) slow.party_id = p.party_id; if ('level' in p) slow.level = p.level;
+      pres.set(id, { t: now(), zone: p.zone ?? pr.zone ?? zoneOf(g), slow });
+      const st = { q: (f.q || 0) + 1, t: now(), x: p.x ?? f.x, y: null, z: p.z ?? f.z, ry: p.facing ?? p.ry ?? f.ry ?? 0, anim: 'idle', hp: p.hp ?? f.hp ?? 0, maxHp: p.maxHp ?? f.maxHp ?? 0, stow: false, zone: p.zone ?? f.zone ?? zoneOf(g), at: performance.now() };
+      fast.set(id, st); hooks.onState?.(id, st);
+      if (list.has(id)) { mergeInto(list.get(id), id); changed.add(id); } else rebuild();
+      return list.get(id);
+    },
+    remove(id) { fakes.delete(id); pres.delete(id); fast.delete(id); who.delete(id); rebuild(); },
+    deliver(topic, payload, meta = {}) { for (const fn of [...(subs.get(topic) || [])]) fn(payload, { event: 'msg', topic, from: null, signed: false, ...meta }); },
+    mine: () => mySlow,
+    tick() { const t = performance.now(); for (const id of fakes) { const f = fast.get(id); if (f) { f.at = t; f.t = now(); hooks.onState?.(id, f); } } },
+  };
   return rt;
 }
 
