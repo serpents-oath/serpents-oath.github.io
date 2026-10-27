@@ -83,9 +83,9 @@ try {
   {
     const cfg = JSON.parse(sql(`select value from private.online_config where key = 'social'`));
     ok('rules: the client\'s numbers agree with the server\'s (party 8, fee, guild and friends caps)', Object.entries(SERVER_COPY).every(([k, v]) => cfg[k] === v), JSON.stringify(cfg));
-    const mig = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261027150000_social.sql'), 'utf8');
+    const mig = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261029120000_social.sql'), 'utf8');
     ok('migration: no destructive word anywhere (the live-apply tool blocks on it)', !/drop|delete/i.test(mig));
-    let rerun = true; try { s.psql(null, { file: path.join(ROOT, 'server/supabase/migrations/20261027150000_social.sql') }); } catch (e) { rerun = String(e.message).slice(0, 200); }
+    let rerun = true; try { s.psql(null, { file: path.join(ROOT, 'server/supabase/migrations/20261029120000_social.sql') }); } catch (e) { rerun = String(e.message).slice(0, 200); }
     ok('migration: runs again safely', rerun === true, String(rerun));
     const { buildSetup, SETUP } = await import('../server/supabase/make-setup.mjs');
     ok('setup.sql is up to date with the migrations', readFileSync(SETUP, 'utf8') === buildSetup());
@@ -321,6 +321,8 @@ try {
   {
     const k = await page.evaluate(async () => { const m = await import('./js/keys.js'); return [m.keys.actionOf('KeyP'), m.keys.actionOf('KeyG'), m.keys.actionOf('KeyB'), m.keys.keyOf('pause'), m.keys.actionOf('Escape')]; });
     ok('online: P party, G guild, B friends (P left the pause; Escape still pauses)', k.join() === 'party,guild,friends,,pause', JSON.stringify(k));
+    const mig = await page.evaluate(async () => { const { keys } = await import('./js/keys.js'); keys.load({ v: 3, map: { KeyW: 'up', KeyP: 'pause', KeyG: 'skill7' } }); const a = [keys.actionOf('KeyP'), keys.actionOf('KeyG'), keys.actionOf('KeyB'), keys.keysOf('guild').length]; keys.load({ v: 4, map: { KeyW: 'up' } }); const b = keys.keysOf('party').length; keys.reset(); return { a, b, json: keys.toJSON() }; });
+    ok('online keys: a table saved before the social windows gets P and B; a key the player gave away (G) stays theirs; a v4 table keeps its choice', mig.a.join() === 'party,skill7,friends,0' && mig.b === 0 && mig.json === null, JSON.stringify(mig));
     const cards = await page.evaluate(() => [...document.querySelectorAll('.soinvcard')].map((c) => c.dataset.kind).sort().join());
     ok('invites: three cards at the top (party, guild, friend)', cards === 'friend,guild,party', cards);
     await shot(page, 'invite_cards.png');

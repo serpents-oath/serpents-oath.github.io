@@ -1,6 +1,6 @@
 // BETA ONLINE Phase I (social): the rules' numbers and the party EXP share, as pure data and pure functions (node can
 // import it). The server keeps its own copy of the numbers (private.online_config 'social', in
-// server/supabase/migrations/20261027150000_social.sql); tests/online_social.mjs checks the two agree.
+// server/supabase/migrations/20261029120000_social.sql); tests/online_social.mjs checks the two agree.
 
 export const PARTY_MAX = 8;          // Roy 26.10: up to eight in a party
 export const GUILD_FEE = 500;        // drachmas to found a guild (symbolic: ~an hour's hunting at level 5, two Elaia swords)

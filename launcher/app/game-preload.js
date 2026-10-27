@@ -10,10 +10,14 @@ try { lang = ipcRenderer.sendSync('game:lang'); } catch { /* the launcher's page
 // `mode` is which game the launcher started: 'online' from BETA ONLINE, else 'campaign' (the game reads it in js/mode.js).
 let mode = 'campaign';
 try { mode = ipcRenderer.sendSync('game:mode') === 'online' ? 'online' : 'campaign'; } catch { /* campaign */ }
+// `version` is the launcher's own version (the game's "Report a bug" sends it along; js/bugreport.js).
+let version = null;
+try { const v = ipcRenderer.sendSync('game:version'); version = typeof v === 'string' ? v.slice(0, 40) : null; } catch { /* an older launcher */ }
 contextBridge.exposeInMainWorld('soShell', {
   launcher: true,
   lang: lang === 'he' || lang === 'en' ? lang : null,
   mode,
+  version,
   setFullScreen: (on) => ipcRenderer.invoke('game:setFullScreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('game:isFullScreen'),
   onFullScreen: (fn) => ipcRenderer.on('game:fullscreen', (_e, v) => fn(!!v)),

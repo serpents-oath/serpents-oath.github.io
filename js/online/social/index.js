@@ -1,6 +1,6 @@
 // BETA ONLINE Phase I: friends, parties and guilds in the world (Roy 26.10 22:51). Online only: js/main.js loads this
 // once an online game is in play (never in the campaign). It ties together:
-//   * the server (api.js -> server/supabase/migrations/20261027150000_social.sql): one social_state call every 20 s and
+//   * the server (api.js -> server/supabase/migrations/20261029120000_social.sql): one social_state call every 20 s and
 //     after every action, which also marks the character online;
 //   * the realtime layer (rt.js): what others see of me (party, guild, emblem), the party's channel, who is around, the
 //     line over heads (party members: their HP under the name; everyone: the guild's emblem beside it), the right-click

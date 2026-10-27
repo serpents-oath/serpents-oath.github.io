@@ -161,6 +161,10 @@ export const WEAPON_AUDIO = {
   dualAxe: { swing: { k: .9, len: .95 }, chop: .45, ring: .3, pair: [.075, .75], hit: 'chop', block: 'haft', clash: 'thud', equip: 'haft', note: 'two chopping heads, a beat apart' },
 };
 export const WEAPON_TYPE_IDS = Object.keys(WEAPON_AUDIO);
+// Which sound set each weapon type uses: 0 = the sound above (wSwing / wHit, the game's sound until Roy picks),
+// 1..5 = that candidate of weaponsfx.js WEAPON_SOUND_VARIANTS (its swing, its blow on a body and its charged slam).
+// The shield's set is the shield bash (the sword-and-shield finisher's bash and the skills' bashes).
+export const WEAPON_SOUND_PICK = { shield: 0, sword1: 1, axe1: 4, sword2: 1, axe2: 3, spear2: 4, dualSword: 1, dualAxe: 0 }; // Roy 27.10 04:30, campaign + online
 // a weapon's category when the item has none (the old weapons): by its style and id
 export function weaponCategory(W, cat) {
   if (cat && WEAPON_AUDIO[cat]) return cat;

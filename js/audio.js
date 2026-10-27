@@ -5,7 +5,8 @@
 // Every public method is a silent no-op before init() and for unknown names.
 
 import { buildMusic } from './music.js';
-import { WEAPON_AUDIO } from './audiodata.js';
+import { WEAPON_AUDIO, WEAPON_SOUND_PICK } from './audiodata.js';
+import { weaponSoundDef, setBodyLib } from './weaponsfx.js';
 
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -873,6 +874,7 @@ const ELEM = {
   holy(A, t, v) { A.tone(t + .01, { f: 1760 * rnd(.98, 1.02), a: .004, d: .35, v: .05 * v }); A.tone(t + .03, { f: 2637, a: .004, d: .3, v: .03 * v }); },
   shadow(A, t, v) { A.nz(t, { buf: 'pink', type: 'bandpass', q: 2, fc: [[0, 300], [.2, 900]], a: .02, d: .2, v: .22 * v }); A.tone(t, { w: 'sawtooth', fc: [[0, 110], [.2, 70]], a: .01, d: .18, v: .05 * v, filt: ['lowpass', 500, 1] }); },
 };
+setBodyLib({ MAT, ELEM }); // the weapon sound sets (weaponsfx.js) strike the same bodies
 function hitCore(A, t, o, k, vm = 1) {
   const v = (o.heavy ? 1.15 : 1) * vm; (MAT[o.mat] || MAT.flesh)(A, t, v, k * (o.heavy ? .88 : 1));
   if (o.el && ELEM[o.el]) ELEM[o.el](A, t + .01, .9 * vm);
@@ -2375,14 +2377,20 @@ class Audio {
   // round 22: V's weapon, so her swings and blows sound of its material and size (see weaponVoice). Cheap: call it every
   // frame with g.hero.W, or on equip. Works before init. Round 33: cat, its category (audiodata.js WEAPON_AUDIO; sound.js)
   setWeapon(W, cat) { if (cat !== undefined) this.wcat = WEAPON_AUDIO[cat] ? cat : null; const key = W ? (W.id || '') + '|' + (W.style || '') : ''; if (key === this.wKey) return; this.wKey = key; this.wv = W ? weaponVoice(W) : null; }
+  // the weapon sound sets (weaponsfx.js): which candidate a weapon type uses (0 = the sound above). n omitted: back to
+  // audiodata.js WEAPON_SOUND_PICK. shield: whether a shield is in her off hand (the sword-and-shield finisher's bash)
+  setWeaponSound(cat, n) { this.wPick = this.wPick || {}; if (n == null) delete this.wPick[cat]; else this.wPick[cat] = n | 0; }
+  weaponSoundOf(cat) { return (this.wPick && this.wPick[cat] != null ? this.wPick[cat] : WEAPON_SOUND_PICK[cat]) | 0; }
+  setOffhand(shield) { this.offShield = !!shield; }
   // opts: number (volume) or {vol, pan, delay, verb}
   sfxPlay(name, opts) {
     if (!this.ctx) return;
     if (name === 'step') return this.step(opts && opts.surface || this.surface, opts || {});
-    const def = SFX[name]; if (!def) return;
+    let def = SFX[name]; if (!def) return;
     const now = this.ctx.currentTime; let o = typeof opts === 'number' ? { vol: opts } : (opts || {});
     if (def.wv) o = { ...o, ...(o.w || o.wm ? weaponVoice(o.w || o) : this.wv || weaponVoice({ style: def.wv })) }; // V's weapon (round 22)
     if (o.wc == null && this.wcat) o = { ...o, wc: this.wcat }; // round 33: the weapon category in her hand (setWeapon)
+    { const vd = weaponSoundDef(name, o, this); if (vd) def = vd; } // a picked weapon sound set takes over her swings and blows (weaponsfx.js)
     if (now - (this.lastSfx[name] ?? -9) < (def.gap ?? .035)) return;
     this._prune(now); if (this.active.length >= MAX_SFX) return;
     // round 33: a sound with a place (o.pos {x, z}) is quieter, duller and to one side with distance from the ear (setListener);

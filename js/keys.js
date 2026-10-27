@@ -3,12 +3,15 @@
 // A key holds at most one action; an action may sit on several keys (W and the up arrow both walk up) or on none:
 // then it waits in the tray under the keyboard until the player binds it again.
 // Escape always pauses and closes windows and Enter always moves dialogue on: those two are never rebound.
-import { isOnline } from './mode.js';
 
 // the actions, in the order the tray and the help list show them. skill0..skill5 are the skill bar's first six places
 // (rpg.js Hero.slots: 0 1 2 regular, 3 the ultimate, 4 5 regular); which skill sits in each is the hero's, the key is ours.
 // Round 30 (Roy: "unlimited skill slots"): there are as many places as skills she binds. skill6, skill7, ... are made up on
 // demand (ACTION below answers for any skillN); place 3 stays the ultimate's, so only one ultimate is ever on a key.
+import { isOnline } from './mode.js';
+// BETA ONLINE Phase E: the stats window (js/online/statswin.js) is an online action only, on O (Roy: "a key fairly far to the
+// right"). In the campaign the action does not exist: it is not in the table, the keyboard window or the tray.
+const ONLINE = isOnline();
 export const ACTIONS = [
   { id: 'up', group: 'move', name: { he: 'תנועה למעלה', en: 'Move up' }, short: { he: '▲', en: '▲' } },
   { id: 'left', group: 'move', name: { he: 'תנועה שמאלה', en: 'Move left' }, short: { he: '◀', en: '◀' } },
@@ -27,12 +30,12 @@ export const ACTIONS = [
   { id: 'map', group: 'menu', name: { he: 'מפת העולם', en: 'World map' }, short: { he: 'מפה', en: 'MAP' }, pi: 'compass' },
   { id: 'inventory', group: 'menu', name: { he: 'התיק', en: 'Satchel' }, short: { he: 'תיק', en: 'BAG' }, pi: 'bag' },
   { id: 'skills', group: 'menu', name: { he: 'חלון הכישורים', en: 'Skills window' }, short: { he: 'כישורים', en: 'SKILLS' }, pi: 'bolt' }, // round 33 (Roy's spec §20): K
+  ...(ONLINE ? [{ id: 'stats', group: 'menu', name: { he: 'חלון התכונות', en: 'Stats window' }, short: { he: 'תכונות', en: 'STATS' }, pi: 'star' }] : []), // online only: O
   { id: 'pause', group: 'menu', name: { he: 'הפסקה', en: 'Pause' }, short: { he: 'הפסקה', en: 'PAUSE' }, pi: 'pause' },
   { id: 'fast', group: 'menu', name: { he: 'מהירות משחק x1.5 (לא בקרב)', en: 'Game speed x1.5 (not in fights)' }, short: { he: 'x1.5', en: 'x1.5' }, pi: 'chevrons' },
 ];
 // BETA ONLINE Phase I (Roy 26.10): the party (P), guild (G) and friends (B) windows, online only (js/online/social/). Online,
 // P leaves the pause (Escape always pauses) and G and B are never handed to a newly learnt skill. The campaign is unchanged.
-const ONLINE = isOnline();
 export const SOCIAL_KEYS = Object.freeze({ KeyP: 'party', KeyG: 'guild', KeyB: 'friends' });
 if (ONLINE) ACTIONS.push(
   { id: 'party', group: 'menu', name: { he: 'חלון הפארטי', en: 'Party window' }, short: { he: 'פארטי', en: 'PARTY' }, pi: 'player' },
@@ -54,8 +57,8 @@ export const ACTION = new Proxy(BASE, {
   has(o, k) { return k in o || (skillSlotOf(k) >= 0 && skillSlotOf(k) < MAX_SKILL_SLOTS); },
 });
 // the keys a newly learnt skill takes when the default places are full (round 30): near the left hand first
-const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'];
-if (ONLINE) FREE_KEYS.splice(0, FREE_KEYS.length, ...FREE_KEYS.filter((c) => !SOCIAL_KEYS[c])); // (online: G and B are the guild's and the friends')
+// (online: not O, which is the stats window's, nor G and B, the guild's and the friends'; freeKey also never takes a key that holds anything)
+const FREE_KEYS = ['KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyY', 'KeyU', 'KeyO', 'KeyN', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'KeyH'].filter((c) => !ONLINE || (c !== 'KeyO' && !SOCIAL_KEYS[c]));
 const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..skill5 (F is the ultimate's place)
 
 // today's keys: the defaults a new game and every old save start from, and what "Reset to default" brings back
@@ -66,7 +69,7 @@ export const DEFAULTS = Object.freeze({
   ...Object.fromEntries(SKILL_KEYS.map((k, i) => [k, 'skill' + i])),
   Digit1: 'potion0', Numpad1: 'potion0', Digit2: 'potion1', Numpad2: 'potion1',
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
-  ...(ONLINE ? SOCIAL_KEYS : {}), // (online: P is the party's; Escape still pauses)
+  ...(ONLINE ? { KeyO: 'stats', ...SOCIAL_KEYS } : {}), // BETA ONLINE: the stats window; P party (Escape still pauses), G guild, B friends
 });
 // keys that keep their job whatever the table says (and can't take another)
 export const LOCKED = Object.freeze({ Escape: 'pause', Enter: 'advance' });
@@ -115,14 +118,15 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: KEYS_V, map: { ...map } }),
+  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, map: { ...map } }),
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
       const m = {};
       for (const [c, a] of Object.entries(d.map)) if (typeof c === 'string' && ACTION[a] && !keys.isLocked(c)) m[c] = a;
       map = (d.v | 0) < 2 ? migrateV1(m) : m;
-      if (ONLINE) for (const [c, a] of Object.entries(SOCIAL_KEYS)) if (!Object.values(map).includes(a) && (!map[c] || map[c] === 'pause')) map[c] = a; // a table saved before the social windows
+      if (ONLINE && (d.v | 0) < 3) map = withStats(map); // (online tables are v 3: one saved since then keeps the player's choice)
+      if (ONLINE && (d.v | 0) < 4) map = withSocial(map); // (and v 4 since the social windows)
     }
     changed();
   },
@@ -154,6 +158,19 @@ export function migrateV1(m) {
   }
   if (!m.KeyK) m.KeyK = 'skills';
   return m;
+}
+// BETA ONLINE: a key table saved before the stats window existed (the online player's own, or the campaign's it started from)
+// gets it on O when O holds nothing; otherwise it waits in the tray, to be bound wherever the player likes
+export function withStats(m) {
+  if (Object.values(m).includes('stats')) return m;
+  return m.KeyO ? m : { ...m, KeyO: 'stats' };
+}
+// BETA ONLINE Phase I: a table saved before the party, guild and friends windows gets each on its key (P, G, B) when that
+// key holds nothing or only the old pause (Escape still pauses); otherwise it waits in the tray
+export function withSocial(m) {
+  const o = { ...m };
+  for (const [c, a] of Object.entries(SOCIAL_KEYS)) if (!Object.values(o).includes(a) && (!o[c] || o[c] === 'pause')) o[c] = a;
+  return o;
 }
 // how a key is written: `label` on the keyboard window and in help text, `short` on the small HUD caps
 const NAMED = {

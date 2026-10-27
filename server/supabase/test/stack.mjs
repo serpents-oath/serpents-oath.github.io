@@ -8,7 +8,8 @@
 //
 //   import { startStack } from './stack.mjs'; const s = await startStack(); ... await s.stop();
 // Needs docker (images supabase/postgres:17.11.0.007, supabase/gotrue:v2.177.0, postgrest/postgrest:v12.2.12) and psql.
-// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway.
+// Ports (env OB_PORT_BASE, default 54340): +0 Postgres, +1 Auth, +2 REST, +3 the gateway. Container names: <OB_TAG>-db, ...
+// (env OB_TAG, default ob<base>: parallel branches each keep to their own names).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import http from 'node:http';

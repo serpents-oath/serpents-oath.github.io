@@ -1,4 +1,4 @@
-// BETA ONLINE Phase I: the social calls (server/supabase/migrations/20261027150000_social.sql), for one character.
+// BETA ONLINE Phase I: the social calls (server/supabase/migrations/20261029120000_social.sql), for one character.
 // Every call names the character it acts for; the server checks it is the signed-in account's own.
 export function socialApi(client, charId) {
   const rpc = (fn, args = {}) => client.rpc(fn, { p_char: charId(), ...args });
