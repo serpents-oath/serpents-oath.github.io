@@ -158,7 +158,7 @@ export class Vistas {
     } finally { this.busy = false; }
     const lv = st.lvl;
     g.give('drachma', 20 + lv * 6);
-    g.give(chestWeapon(lv + 1, Math.random, g.hero.level, st.v.kind === 'fallen'), 1);
+    { const w = chestWeapon(lv + 1, Math.random, g.hero.level, st.v.kind === 'fallen'); if (w) g.give(w, 1); } // (BETA ONLINE: null more often than not, drops.js DROPS.online)
     g.give('potion_hp', 1);
     const r = Math.random();
     if (r < .5) g.give('lore_scroll', 1); else if (r < .85) g.give('treasure_map', 1);

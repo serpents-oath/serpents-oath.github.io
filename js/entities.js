@@ -13,7 +13,7 @@ import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
-import { sightOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES)
+import { sightOf, HP_MUL } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -797,7 +797,7 @@ export class Enemy extends Actor {
     const bossy = !!(opts.boss || T.boss || T.bossScale);
     // round 33 (spec 8): the night is no longer baked in here: it is a layer on top (monsterdb.js nightTick, from finish), on and off with the clock
     const S = scaleMonster(T, this.level, false, this.elite, opts.story || opts.boss ? 0 : g.hero?.kills || 0, bossy);
-    this.hp = this.maxHp = S.hp; this._dmg = S.dmg; this.exp = S.exp;
+    this.hp = this.maxHp = HP_MUL === 1 ? S.hp : Math.round(S.hp * HP_MUL); this._dmg = S.dmg; this.exp = S.exp; // (BETA ONLINE, Roy 27.10: x1.5; the campaign x1)
     this.home = new THREE.Vector3(x, 0, z); this.aggro = (T.aggro || 13) + (opts.aggroBonus || 0);
     this.state = opts.spawnFx === false ? (this.story ? 'chase' : 'idle') : 'spawn'; this.t = .6 + Math.random() * .4; this.cd = 0; this.exposed = 0;
     this.strafe = Math.random() < .5 ? 1 : -1; this.wanderT = Math.random() * 3; this.wanderTo = null;

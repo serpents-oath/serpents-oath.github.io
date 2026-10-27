@@ -8,7 +8,8 @@ import { t } from './i18n.js';
 import { actionKey } from './keys.js';
 import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
-import { questGrade, questItem } from './drops.js';
+import { questGrade, questItem, itemRoll } from './drops.js';
+import { isOnline } from './mode.js';
 import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 
@@ -1039,13 +1040,17 @@ const Q = [
     reward: { forge: 3, items: [['drachma', 250], ['potion_hp', 3]] },
   },
 ];
+// BETA ONLINE (Roy 27.10: "quests should give a bit more EXP"): every quest's EXP online x this (the tutorial's too,
+// online/tutorial.js); the campaign x1. The server's EXP bucket grows to match (20261031140000_online_quest_exp_x15.sql).
+export const ONLINE_QUEST_EXP = 1.5;
+const QUEST_EXP = isOnline() ? ONLINE_QUEST_EXP : 1;
 const BY = Object.fromEntries(Q.map((q) => [q.id, q]));
 for (const q of Q) {
   q.steps = q.steps.slice();
   if (!q.noReturn) q.steps.push({ k: 'return' });
   // an explicit return step may name what the giver takes back
   for (const s of q.steps) if (s.k === 'return' && s.take) q.take = [...(q.take || []), ...s.take];
-  q.reward.exp = Math.round(expFor(q.lvl) * (q.expMul || .45));
+  q.reward.exp = Math.round(expFor(q.lvl) * (q.expMul || .45) * QUEST_EXP);
 }
 
 const TXQ = {
@@ -1269,7 +1274,7 @@ export class Quests {
     }
     // a weapon forged for her: around the quest's level, better the more `forge` says
     if (R.forge != null && R.forge > 0) { gotGear = true; g.give(rollWeapon(q.lvl + R.forge, Math.random, R.forge > 1, { grade: Math.max(gr, R.forge > 1 ? 1 : 0) }), 1); }
-    if (!gotGear) g.give(questItem(q), 1);
+    if (!gotGear && itemRoll()) g.give(questItem(q), 1); // (BETA ONLINE: the added piece is rare, drops.js DROPS.online; what a quest names or forges stays)
     if (R.skill) g.learnSkill(R.skill);
     if (R.ult) { g.hero.learn(R.ult); g.hero.setUlt(R.ult); g.hero.cds[R.ult] = 0; g.syncHud?.(true); const uk = actionKey('skill3') === '—' ? 'F' : actionKey('skill3'), ik = actionKey('skills') === '—' ? 'K' : actionKey('skills'); g.ui.toast?.(L(`כוח עליון חדש על ${uk}: <b>${SKILLS[R.ult].name.he}</b>. אפשר להחליף בין הכוחות בחלון הכישורים (${ik})`, `New ultimate on ${uk}: <b>${SKILLS[R.ult].name.en}</b>. Swap between them in the skills window (${ik})`), 6500); }
     if (R.exp) g.giveExp(R.exp, g.player?.pos);

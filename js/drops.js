@@ -11,6 +11,7 @@
 import { GEAR, WEAPONS, rollWeapon, withGrade, forgedWeapon, SET_DEFS, SET_SLOTS } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
 import { rollItem } from './catalog.js'; // round 33: every source hands out the new catalog (17 sets + 48 standalone identities)
+import { isOnline } from './mode.js';
 
 export const DROPS = {
   freeBelow: 10, // item levels under this may drop Epic from any kill
@@ -36,9 +37,20 @@ export const DROPS = {
   // never given by quests and never dropped by monsters: a boss of level >= minLvl, fought by a hero who can wear the piece,
   // has this tiny chance (per kind) of leaving ONE random piece of one of them, on top of its usual roll. Farmed bosses: none.
   winged: { minLvl: 140, story: .03, giant: .004, knight: .006, boss: .004 },
+  // BETA ONLINE (Roy 27.10: "it's way too easy to get items; it needs to be significantly harder, like at least 10x harder,
+  // even more"): every chance of a weapon or a piece of gear online is x this, ONE multiplier: a kill's weapon / gear / low
+  // Epic, a boss's Epic / Legendary (and the winged pieces), a giant's or a knight's Normal spoils, a chest's or a cart's or a
+  // vista's weapon, the item a quest adds when it names none, and the "Rare drop!" relic of a kill (main.js rareDrop).
+  // Untouched: potions, coins, the species' materials and trophies (dropsFor), treasure maps, scrolls, and the gear a quest
+  // names or forges. The campaign: x1 (online() below).
+  online: { items: 1 / 15 },
   // prices: drachmas; the relic trader asks relics for graded items
   price: { a: 20, b: 25, c: .45, gearMul: .8, relicEpic: 10, relicLegendary: 30 },
 };
+
+// the item multiplier where the game runs (1 in the campaign), and one roll against it (always true in the campaign: no draw)
+export const itemMul = () => (isOnline() ? DROPS.online.items : 1);
+export const itemRoll = (rnd = Math.random) => { const k = itemMul(); return k >= 1 || rnd() < k; };
 
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
 const clampL = (n) => Math.max(1, Math.min(MAX_LEVEL, Math.round(n)));
@@ -66,7 +78,7 @@ export function dropItem(lvl, grade = 0, rnd = Math.random, { heroLvl, free = fa
 }
 // what a boss of this kind leaves: [] or [[id, 1]]. Pure chance table; the caller passes the boss's level and the hero's.
 export function bossGrade(kind, lvl, rnd = Math.random, heroLvl) {
-  const T = DROPS.boss[kind] || DROPS.boss.boss, farm = heroLvl != null && lvl < heroLvl - DROPS.farmGap ? DROPS.farmMul : 1, u = rnd();
+  const T = DROPS.boss[kind] || DROPS.boss.boss, farm = (heroLvl != null && lvl < heroLvl - DROPS.farmGap ? DROPS.farmMul : 1) * itemMul(), u = rnd(); // (online x DROPS.online.items)
   if (u < T.leg * farm) return 2;
   if (u < (T.leg + T.epic) * farm) return 1;
   return 0;
@@ -83,7 +95,7 @@ export function wingedDrop(kind, lvl, rnd = Math.random, heroLvl) {
   const T = DROPS.winged, sets = SET_DEFS.filter((S) => S.winged);
   if (lvl < T.minLvl || !sets.length) return null;
   if (heroLvl != null && (heroLvl + DROPS.ahead < 150 || lvl < heroLvl - DROPS.farmGap)) return null;
-  if (rnd() >= (T[kind] ?? T.boss)) return null;
+  if (rnd() >= (T[kind] ?? T.boss) * itemMul()) return null;
   const S = sets[Math.floor(rnd() * sets.length)];
   const ids = SET_SLOTS.flatMap((k) => { const v = S[k]; return v == null ? [] : (Array.isArray(v) && k === 'weapon' ? v : [v]).map((x) => (Array.isArray(x) ? x[0] : x)); }).filter((id) => WEAPONS[id] || GEAR[id]);
   return ids.length ? withGrade(ids[Math.floor(rnd() * ids.length)], 2) : null;
@@ -95,17 +107,19 @@ export function bossKind(e) {
 }
 // the descriptor-only roll for a regular kill (what lootFor adds): { weapon, gear, epic } as grades; the sim reads this too
 export function killRoll(lvl, rnd = Math.random, elite = false) {
-  const T = elite ? DROPS.elite : DROPS.kill, out = [];
-  if (rnd() < T.weapon) out.push({ kind: 'weapon', grade: 0 });
-  if (rnd() < T.gear) out.push({ kind: 'gear', grade: 0 });
-  if (lvl < DROPS.freeBelow && rnd() < T.epicLow) out.push({ kind: rnd() < .5 ? 'gear' : 'weapon', grade: 1 });
+  const T = elite ? DROPS.elite : DROPS.kill, out = [], k = itemMul(); // (online: every chance x DROPS.online.items)
+  if (rnd() < T.weapon * k) out.push({ kind: 'weapon', grade: 0 });
+  if (rnd() < T.gear * k) out.push({ kind: 'gear', grade: 0 });
+  if (lvl < DROPS.freeBelow && rnd() < T.epicLow * k) out.push({ kind: rnd() < .5 ? 'gear' : 'weapon', grade: 1 });
   return out;
 }
 export function killDrops(lvl, rnd = Math.random, elite = false, heroLvl) {
   return killRoll(lvl, rnd, elite).map((d) => [dropItem(lvl + (elite ? 1 : 0), d.grade, rnd, { heroLvl, kind: d.kind, maxLvl: d.grade ? DROPS.freeBelow - 1 : MAX_LEVEL }), 1]);
 }
-// a chest, cave or cart at about this level: a weapon (Normal; Epic now and then under item level 10)
+// a chest, cave or cart at about this level: a weapon (Normal; Epic now and then under item level 10). Online it is there only
+// one time in 1 / DROPS.online.items: null otherwise (the callers give the rest of the chest without it)
 export function chestWeapon(lvl, rnd = Math.random, heroLvl, rich = false) {
+  if (!itemRoll(rnd)) return null;
   const g = lvl < DROPS.freeBelow && rnd() < DROPS.chest.epicLow ? 1 : 0;
   return dropItem(lvl + (rich ? 2 : 0), g, rnd, { heroLvl, kind: 'weapon', maxLvl: g ? DROPS.freeBelow - 1 : MAX_LEVEL });
 }

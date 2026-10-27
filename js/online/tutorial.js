@@ -19,6 +19,7 @@ import { actionKey, actionKeys } from '../keys.js';
 import { ITEMS } from '../rpg.js';
 import { makeElder } from '../cast.js';
 import { onlineSpawn } from './play.js';
+import { ONLINE_QUEST_EXP } from '../quests.js'; // (Roy 27.10: quests give x1.5 EXP online)
 
 const WHO = 'tutElder';
 NAMES[WHO] = { n: L('הזקן קלאון', 'Elder Kleon'), c: '#d9c08a' };
@@ -219,7 +220,7 @@ export function runTutorial(g, S, o = {}) {
       await meet();
       await talk(TX.back2);
       S.give('potion_hp', 3); S.give('potion_mp', 2);
-      S.exp(40);
+      S.exp(Math.round(40 * ONLINE_QUEST_EXP)); // (Roy 27.10: quests x1.5 online, quests.js ONLINE_QUEST_EXP: 60)
       F.tutDone = 1; delete F.tut;
       refresh(); save();
       hint(hints.next, 12000);

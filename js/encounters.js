@@ -336,7 +336,7 @@ export class Encounters {
           await S.say('enc_wounded', TX.thanks);
           g.give('drachma', 20 + lv * 5);
           const r = Math.random();
-          g.give(r < .3 ? 'treasure_map' : r < .55 ? 'lore_scroll' : chestWeapon(lv, Math.random, H.level), 1);
+          g.give(r < .3 ? 'treasure_map' : r < .55 ? 'lore_scroll' : chestWeapon(lv, Math.random, H.level) || 'lore_scroll', 1); // (BETA ONLINE: the weapon is rare, drops.js DROPS.online)
           S.exp(35 + lv * 10);
         } else { await S.say('enc_wounded', has ? TX.sad : TX.stopped); if (!has) S.exp(10 + lv * 3); }
         g.autosave?.();
@@ -364,7 +364,8 @@ export class Encounters {
         const x = it.pos.x, z = it.pos.z, r = Math.random();
         g.dropLoot('drachma', 12 + lv * 4, x, z);
         if (Math.random() < .6) g.dropLoot('potion_hp', 1, x, z);
-        if (r < .4) g.dropLoot(chestWeapon(lv, Math.random, g.hero.level), 1, x, z, true); else if (r < .55) g.dropLoot('treasure_map', 1, x, z, true); else g.dropLoot('wool', 3, x, z);
+        const w = r < .4 ? chestWeapon(lv, Math.random, g.hero.level) : null; // (BETA ONLINE: the weapon is rare, drops.js DROPS.online)
+        if (w) g.dropLoot(w, 1, x, z, true); else if (r >= .4 && r < .55) g.dropLoot('treasure_map', 1, x, z, true); else g.dropLoot('wool', 3, x, z);
         S.exp(15 + lv * 4);
       } });
     c.its.push(it);

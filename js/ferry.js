@@ -27,7 +27,7 @@ import { bossBar } from './boss.js';
 import { audio, BATTLE_OF } from './audio.js';
 import { NAMES, t } from './i18n.js';
 import { L } from './text.js';
-import { bossDrops, dropItem } from './drops.js';
+import { bossDrops, dropItem, itemRoll } from './drops.js';
 import { openKnucklebones, closeKnucklebones, isOpen as knucklesOpen } from './astragaloi.js';
 
 // ---------------------------------------------------------------- tuning
@@ -1444,7 +1444,7 @@ class Kraken {
     for (let i = 0; i < 6; i++) setTimeout(() => g.fx.spawn(tmp.set((Math.random() - .5) * 28, .5, (Math.random() - .5) * 48), 30, { colors: ['#0b0510', '#261236', '#62337c'], speed: 4, life: 2, gravity: -.6, size: .5, spread: 3 }), i * 250);
     const at = p ? { x: p.pos.x, z: p.pos.z } : { x: 0, z: 0 }, lvl = KRAKEN_LEVEL, rnd = Math.random, drops = [];
     for (let i = 0; i < 3; i++) drops.push(...bossDrops('story', lvl, rnd, H?.level));
-    if (!drops.length) drops.push([dropItem(lvl, 1, rnd, { heroLvl: H?.level }), 1]); // never empty-handed: one Masterwork at least
+    if (!drops.length && itemRoll(rnd)) drops.push([dropItem(lvl, 1, rnd, { heroLvl: H?.level }), 1]); // (BETA ONLINE: not always, drops.js DROPS.online) // never empty-handed: one Masterwork at least
     drops.push(['drachma', 400 + Math.floor(rnd() * 300)], ['potion_hp', 3], ['potion_mp', 2], ['relic', 1]);
     drops.forEach(([id, n], i) => setTimeout(() => { try { g.dropLoot(id, n, at.x + (Math.random() - .5) * 1.5, at.z + (Math.random() - .5) * 1.5, true); } catch (e) { console.warn('kraken drop', id, e); } }, 600 + i * 220));
     g.ui.discover?.(TX.krakenDead, TX.krakenDeadSub);

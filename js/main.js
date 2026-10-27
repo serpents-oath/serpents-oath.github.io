@@ -30,7 +30,7 @@ import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect 
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
-import { bossKind, bossDrops } from './drops.js';
+import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
@@ -361,7 +361,7 @@ function bossGem(e, id) {
 }
 // one kill in a thousand leaves an ancient relic, the thing the travelling traders want most (see the trader's shop)
 function rareDrop(e) {
-  if (Math.random() >= (g.dropRate ?? .001)) return;
+  if (Math.random() >= (g.dropRate ?? .001) * itemMul()) return; // (BETA ONLINE: x DROPS.online.items)
   const at = new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z);
   g.fx.spawn(at, 60, { colors: ['#7af0dc', '#fff6d0', '#c07cff'], speed: 5, gravity: -2, life: 1.6, spread: 1.2 });
   g.skillFx?.beam?.(e.pos, 1.4, '#7af0dc');
