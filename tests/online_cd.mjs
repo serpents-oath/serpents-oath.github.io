@@ -1,9 +1,10 @@
 // BETA ONLINE Phases C and D in the real game: the sanctuary (character select) and character creation, against a local
 // Supabase stand-in (server/supabase/test/stack.mjs, with every migration), in headless Chromium, by keys and by mouse:
-//   1. the sanctuary (Roy 26.10 18:50 redesign): the harbour and the big temple (no Val, no list on the side), the heroes
-//      in its five places with their names over them, a "+" in each empty place, Enter world and Delete by the chosen one
-//   2. choosing (arrows, clicks), moving (Shift+arrows, the buttons; saved on the server), deleting (a small control of its
-//      own, the typed name, then the button held for two seconds: a click or a short press does nothing)
+//   1. the sanctuary (Roy 26.10 18:50 redesign; select v2, Roy 27.10): the harbour and the big temple (no Val, no list on
+//      the side), the heroes in its five places with their names over them, a "+" in each empty place, Enter world by the
+//      chosen one (the last played chosen: on a new device the one the server saved last; tests/select_v2.mjs has more)
+//   2. choosing (arrows, clicks), moving (Shift+arrows; saved on the server), deleting (from the bottom bar: mark, Continue,
+//      the typed name, then the button held for two seconds: a click or a short press does nothing)
 //   3. creating: the rows by keys and clicks (the hair colour among them), the name check (taken, invalid, available), the
 //      confirmation, the picture (160 x 320, stored on the server), back with Esc
 //   4. entering the world: a hamlet near Elaia, no skills, the chosen weapon, the world clock's hour; leaving saves and
@@ -106,9 +107,10 @@ try {
   {
     const { page, errors } = await signIn(ctx, 'Hera', 'hera-pass-123');
     let v = await view(page);
-    ok('sanctuary: after sign-in, the five places with the three heroes in order, the first chosen and focused', v.rows.join() === 'Ariadne,Leon,Thalia,,' && v.sel === 0 && v.focus === 'place0', v.rows.join() + ' ' + v.focus);
-    ok('sanctuary: "Your characters 3 / 5", Signed in as Hera, the hour', /Your characters/.test(v.text) && /3\s*\/\s*5/.test(v.text) && /Signed in as\s*Hera/.test(v.text) && /21:00/.test(v.text));
-    ok('sanctuary: in the chosen hero\'s window: Enter world, the move arrows, and Delete apart', v.acts === 'enter,moveL,moveR,delete', v.acts);
+    ok('sanctuary: after sign-in, the five places with the three heroes in order, the one the server saved last (Thalia, made last) chosen and focused', v.rows.join() === 'Ariadne,Leon,Thalia,,' && v.sel === 2 && v.focus === 'place2', v.rows.join() + ' ' + v.focus);
+    ok('sanctuary: "Your characters 3 / 5", the hour, no "Signed in as" (select v2)', /Your characters/.test(v.text) && /3\s*\/\s*5/.test(v.text) && !/Signed in as/.test(v.text) && /21:00/.test(v.text));
+    await page.click(place(0)); await sleep(150); v = await view(page);
+    ok('sanctuary: in the chosen hero\'s window: Enter world only (no arrows, no Delete: select v2)', v.acts === 'enter', v.acts);
     const scene = await page.evaluate(() => {
       const ink = (c) => { try { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; } catch { return -1; } };
       return { sea: !!document.querySelector('#title.sanct canvas.sea'), temple: ink(document.querySelector('#title canvas.ktemple')), heroes: [...document.querySelectorAll('#title .heroes canvas')].map(ink), val: !!document.querySelector('#title.sanct .val, #title.sanct canvas.val'), size: [...document.querySelectorAll('#title .heroes canvas')].map((c) => c.width + 'x' + c.height)[0],
@@ -117,12 +119,12 @@ try {
     ok('sanctuary: the harbour of the home screen, with the temple drawn over it, no Val and no list on the side', scene.sea && scene.temple > 5000 && !scene.val && !scene.list, JSON.stringify({ temple: scene.temple, val: scene.val, list: scene.list }));
     ok('sanctuary: the three heroes stand in their places, whole (head to feet), the two empty places are empty', scene.heroes.length === 5 && scene.heroes.slice(0, 3).every((n) => n > 400) && scene.heroes.slice(3).every((n) => n === 0), `${scene.size} ${scene.heroes.join()}`);
     ok('sanctuary: each empty place shows a "+"', scene.plus === 2);
-    const geo = { p: await rect(page, place(0)), p1: await rect(page, place(1)), tag: await rect(page, '#title .swin[data-slot="0"]'), tag1: await rect(page, '#title .swin[data-slot="1"]'), go: await rect(page, '#title .hacts [data-a=enter]'), del: await rect(page, '#title .hacts [data-a=delete]') };
+    const geo = { p: await rect(page, place(0)), p1: await rect(page, place(1)), tag: await rect(page, '#title .swin[data-slot="0"]'), tag1: await rect(page, '#title .swin[data-slot="1"]'), go: await rect(page, '#title .hacts [data-a=enter]'), del: await rect(page, '#title .sfoot [data-a=delmode]'), set: await rect(page, '#title .sfoot [data-a=settings]') };
     ok('sanctuary: a window with the name and level over each hero, clear of the head', geo.tag && Math.abs(geo.tag.cx - geo.p.cx) < 4 && geo.tag.y + geo.tag.h <= geo.p.y && Math.abs(geo.tag1.cx - geo.p1.cx) < 4, JSON.stringify(geo.tag));
     ok('sanctuary: the places side by side, well apart (over 100 px)', geo.p1.cx - geo.p.cx > 100, String(geo.p1.cx - geo.p.cx));
     ok('sanctuary: Enter world in the window over the chosen hero', Math.abs(geo.go.cx - geo.p.cx) < 40 && geo.go.y + geo.go.h <= geo.p.y && geo.go.y > geo.tag.y, JSON.stringify(geo.go));
     ok('sanctuary: no buttons at the feet, no plates', !(await page.$('#title .stag, #title .hacts.feet, #title .hacts.plinth, #title .hacts.hbar')));
-    ok('delete: a smaller control of its own, apart from Enter world', geo.del.h < geo.go.h && geo.del.y >= geo.go.y + geo.go.h + 4, JSON.stringify({ go: geo.go, del: geo.del }));
+    ok('delete: in the bottom bar beside Settings (select v2), not by the hero', geo.del && geo.set && Math.abs(geo.del.cy - geo.set.cy) < 2 && geo.del.y > geo.p.y + geo.p.h - 60, JSON.stringify({ del: geo.del, set: geo.set }));
     // choosing
     await page.keyboard.press('ArrowRight'); await sleep(150);
     v = await view(page); ok('keys: Right chooses the next place', v.sel === 1 && v.focus === 'place1');
@@ -131,8 +133,8 @@ try {
     await page.keyboard.press('ArrowDown'); await sleep(100); const d1 = (await view(page)).focus;
     await page.keyboard.press('ArrowDown'); await sleep(100); const d2 = (await view(page)).focus;
     await page.keyboard.press('ArrowDown'); await sleep(100); const d3 = (await view(page)).focus;
-    await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await sleep(100);
-    ok('keys: Down goes to Enter world, then Delete, then Settings; Up comes back to the hero', d1 === 'enter' && d2 === 'delete' && d3 === 'settings' && (await view(page)).focus === 'place0', [d1, d2, d3].join());
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await sleep(100);
+    ok('keys: Down goes to Enter world, then the bottom bar (Settings), and stays there; Up comes back to the hero', d1 === 'enter' && d2 === 'settings' && d3 === 'settings' && (await view(page)).focus === 'place0', [d1, d2, d3].join());
     await page.click(place(2)); await sleep(150);
     v = await view(page); ok('mouse: a click on a hero chooses it', v.sel === 2);
     await page.click('#title .swin[data-slot="1"]'); await sleep(150);
@@ -149,18 +151,19 @@ try {
     await page.waitForFunction(() => /Order saved/.test(document.querySelector('#title .snote')?.textContent || ''), null, { timeout: 15000 });
     v = await view(page);
     ok('keys: Shift+Right moves the hero one place along, and the server keeps the order', v.rows.join() === 'Leon,Ariadne,Thalia,,' && v.sel === 1 && slotsOnServer('hera') === 'Leon:0,Ariadne:1,Thalia:2', slotsOnServer('hera'));
-    await page.click('#title [data-a=moveL]');
+    await page.keyboard.press('Shift+ArrowLeft');
     await page.waitForFunction(() => document.querySelector('#title .swin[data-slot="0"] bdi')?.textContent === 'Ariadne', null, { timeout: 15000 }); await sleep(600);
-    ok('mouse: the left arrow moves it back (saved)', slotsOnServer('hera') === 'Ariadne:0,Leon:1,Thalia:2' && (await view(page)).focus === 'moveL', slotsOnServer('hera'));
+    ok('keys: Shift+Left moves it back (saved; no arrow buttons since select v2)', slotsOnServer('hera') === 'Ariadne:0,Leon:1,Thalia:2' && (await view(page)).focus === 'place0', slotsOnServer('hera'));
     await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#title.sanct .splace', { timeout: 60000 }); await sleep(300);
     ok('reload: the session goes straight to the sanctuary, in the saved order', (await view(page)).rows.join() === 'Ariadne,Leon,Thalia,,');
-    // deleting: Esc keeps; the typed name; then the held button
+    // deleting (select v2: from the bottom bar): mark, Continue; Esc keeps; the typed name; then the held button
     await page.click(place(1)); await page.keyboard.press('Delete'); await sleep(200);
+    await page.keyboard.press('Enter'); await sleep(150); await page.click('#title [data-a=delgo]'); await sleep(200);
     v = await view(page);
-    ok('delete: Del opens the warning with the name field focused and the delete button locked', v.modal && v.focus === 'confirm' && v.kill === true);
-    await page.keyboard.press('Escape'); await sleep(200);
-    v = await view(page); ok('delete: Esc closes it, nothing deleted', !v.modal && v.rows[1] === 'Leon' && slotsOnServer('hera').includes('Leon'));
-    await page.click(place(2)); await page.click('#title [data-a=delete]'); await sleep(200);
+    ok('delete: Del, Enter (marks Leon), Continue: the warning with the name field focused and the delete button locked', v.modal && v.focus === 'confirm' && v.kill === true);
+    await page.keyboard.press('Escape'); await sleep(200); await page.keyboard.press('Escape'); await sleep(200);
+    v = await view(page); ok('delete: Esc closes it (and Esc again leaves delete mode), nothing deleted', !v.modal && v.acts === 'enter' && v.rows[1] === 'Leon' && slotsOnServer('hera').includes('Leon'));
+    await page.click('#title [data-a=delmode]'); await sleep(150); await page.click(place(2)); await sleep(150); await page.click('#title [data-a=delgo]'); await sleep(200);
     await page.keyboard.type('Thal'); await sleep(100);
     ok('delete: part of the name keeps it locked', (await view(page)).kill === true);
     await page.keyboard.press('Enter'); await sleep(200);
@@ -288,9 +291,9 @@ try {
   {
     const { page, errors } = await signIn(ctx, 'Hera', 'hera-pass-123', 'lang=he&hour=10&still=1');
     let v = await view(page);
-    ok('Hebrew: the sanctuary in Hebrew, right to left', /הדמויות שלך/.test(v.text) && /מחוברים בתור/.test(v.text) && /כניסה לעולם/.test(v.text) && (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
+    ok('Hebrew: the sanctuary in Hebrew, right to left (no "מחוברים בתור"), the last played (Kastor) chosen', /הדמויות שלך/.test(v.text) && !/מחוברים בתור/.test(v.text) && /כניסה לעולם/.test(v.text) && v.sel === 2 && (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
     await page.keyboard.press('ArrowLeft'); await sleep(150);
-    v = await view(page); ok('Hebrew: Left is the next place (the temple is mirrored)', v.sel === 1);
+    v = await view(page); ok('Hebrew: Left is the next place (the temple is mirrored)', v.sel === 3);
     const bx = [(await rect(page, place(0))).x, (await rect(page, place(1))).x];
     ok('Hebrew: the first place is on the right', bx[0] > bx[1], bx.join());
     await page.click(place(3)); await page.keyboard.press('Enter'); await page.waitForSelector('#title .cpanel', { timeout: 15000 }); await sleep(200);

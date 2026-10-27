@@ -64,7 +64,8 @@ const view = (page) => page.evaluate(() => ({
   msg: document.querySelector('#title .omsg, #title .snote')?.textContent || '', kind: document.querySelector('#title .omsg, #title .snote')?.className || '',
   focus: document.activeElement?.name || document.activeElement?.dataset?.a || (document.activeElement?.classList.contains('splace') ? 'place' + document.activeElement.dataset.slot : ''),
   bad: [...document.querySelectorAll('#title .fld.bad input')].map((i) => i.name).join(),
-  hello: document.querySelector('#title .ohello, #title .sacct .who')?.textContent || '',
+  // who is signed in: the home's greeting; in the sanctuary not on the screen (select v2, Roy 27.10), only in Sign out's tooltip
+  hello: document.querySelector('#title .ohello')?.textContent || document.querySelector('#title.sanct [data-a=signout]')?.title || '',
   settings: !!document.querySelector('#title [data-a=settings]'),
   text: document.querySelector('#title .scene')?.innerText || '',
 }));
@@ -128,7 +129,7 @@ try {
     await page.waitForSelector(SIGNED, { timeout: 30000 }); await sleep(200);
     v = await view(page);
     ok('create: while sending, the button is locked and says so', busy.dis === true && /Creating/.test(busy.msg), JSON.stringify(busy));
-    ok('create: success -> the sanctuary: the name, no characters yet, a "+" New hero in each place, the first focused', v.form === 'in' && /Signed in as\s*Ariadne/.test(v.hello) && /0\s*\/\s*5/.test(v.text) && /New hero/.test(v.text) && /ready/.test(v.msg) && v.focus === 'place0', `${v.hello} | ${v.msg} | ${v.focus}`);
+    ok('create: success -> the sanctuary: the name (Sign out\'s tooltip, not written on the screen), no characters yet, a "+" New hero in each place, the first focused', v.form === 'in' && /Signed in as\s*Ariadne/.test(v.hello) && !/Signed in as/.test(v.text) && /0\s*\/\s*5/.test(v.text) && /New hero/.test(v.text) && /ready/.test(v.msg) && v.focus === 'place0', `${v.hello} | ${v.msg} | ${v.focus}`);
     const sess = await page.evaluate(() => JSON.parse(localStorage.getItem('so-online-session') || 'null'));
     ok('create: the session is kept (so-online-session), and no synthetic address is shown', !!sess?.refresh_token && !/@|invalid/.test(v.text));
     ok('create: the account exists on the server', s.psql(`select count(*) from public.profiles where username_norm = 'ariadne'`, { user: 'supabase_admin' }) === '1');

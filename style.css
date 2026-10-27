@@ -1448,104 +1448,151 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 /* ---- BETA ONLINE, Phases C and D: the sanctuary (js/online/sanctuary.js) and the character creator (js/online/creator.js),
    on the home screen's own stage: the harbour, a temple where Val stands, the characters in it (Roy 26.10 18:08) ---- */
 /* no list on the side here: only a band at the top for the title and the heading, and one at the foot for the buttons, under the heroes */
-#title.sanct .shade, #title.sanct [data-light="light"] .shade, html[dir="rtl"] #title.sanct .shade { transform: none; background: linear-gradient(180deg, rgba(6, 9, 26, .5), transparent 20%), linear-gradient(0deg, rgba(6, 9, 26, .55), transparent 18%); }
+#title.sanct .shade, #title.sanct [data-light="light"] .shade, html[dir="rtl"] #title.sanct .shade { transform: none; background: linear-gradient(180deg, rgba(6, 9, 26, .28), transparent 16%), linear-gradient(0deg, rgba(6, 9, 26, .3), transparent 10%); }
 #title.sanct .ktemple { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
 html[dir="rtl"] #title.sanct .ktemple { transform: scaleX(-1); }
 #title.sanct .heroes { position: absolute; inset: 0; pointer-events: none; }
-#title.sanct .heroes .hero { position: absolute; image-rendering: pixelated; filter: brightness(.74) saturate(.85); transition: filter .25s; }
-#title.sanct .heroes .hero.sel { filter: none; }
+/* ---- select v2 (Roy 27.10 06:08): every window of this screen in the game's own window language, the satchel / skills /
+   stats plate (style.css #skillwin, statswin.js): dark plum, a thin gold line inside, a lit top edge, gold titles, the gold
+   confirm button, quiet dark buttons with a gold hairline, key caps as small gold-lined chips. Same colour values as those
+   windows (no new tokens). The chosen hero has no frame: its plinth holds a ring of light (temple.js) */
+#title.sanct .heroes .hero { position: absolute; image-rendering: pixelated; filter: brightness(.8) saturate(.9); transition: filter .25s; }
+#title.sanct .heroes .hero.hov { filter: brightness(.92) saturate(.96); }
+#title.sanct .heroes .hero.sel, #title.sanct .heroes .hero.marked { filter: none; }
+#title.sanct .heroes .hero.dimmed { filter: brightness(.6) saturate(.7); }
 #title.sanct [data-screen="create"] .heroes, #title.sanct .hstage.leaving .scene { opacity: 0; transition: opacity .35s; }
 #title.sanct .hstage.leaving .heroes .hero.sel { filter: brightness(1.25) drop-shadow(0 0 12px rgba(255, 228, 160, .7)); }
-/* who is signed in, and the world's hour (the shared world clock) */
-#title.sanct .sacct { position: absolute; bottom: 66px; inset-inline-start: 22px; display: flex; align-items: center; gap: 8px; white-space: nowrap; font: 500 16px/1 var(--font-body); color: var(--rail-ink); text-shadow: 0 2px 0 rgba(6, 9, 26, .8); }
-#title.sanct .sacct .who, #title.sanct .sacct .wclock { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
-#title.sanct .sacct bdi { font-weight: 700; color: var(--gold); }
-#title.sanct .sacct .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .6); }
-#title.sanct .sacct .wclock .ic { color: var(--gold); }
-#title.sanct .sacct .wclock .num { font: 700 16px/1 var(--font-num); letter-spacing: .04em; }
-#title.sanct .act { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 50px; padding: 0 16px; border-radius: 10px; font: 600 20px/1 var(--font-title); color: #d9dcf0;
-  background: rgba(20, 25, 58, .6); box-shadow: inset 0 0 0 2px var(--rail-line); }
-#title.sanct .act .ic { width: 20px; height: 20px; color: rgba(206, 214, 255, .6); }
-#title.sanct .act.go { flex: 1; color: var(--deep); background: linear-gradient(#f8e19a, #e2b04e); box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 2px rgba(10, 12, 30, .8); font-weight: 700; }
-#title.sanct .act.go .ic { color: var(--deep); }
-#title.sanct .act.ic { width: 50px; padding: 0; }
-#title.sanct .act.del { color: #ffb4a0; }
-#title.sanct .act.del .ic { color: #e8604f; }
-#title.sanct .act.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .8); color: var(--gold); }
-#title.sanct .act.go.focus { box-shadow: inset 0 -3px 0 #b07c2c, 0 0 0 3px #05061a, 0 0 0 6px var(--gold); color: var(--deep); }
-#title.sanct .act.del.focus { box-shadow: inset 0 0 0 2px #e8604f, 0 0 0 3px rgba(10, 12, 30, .8); }
-/* the select screen (Roy's pick, 26.10): the temple cut into the hillside on one side, the places between its columns, a
-   window over each; on the open side, over the sea: the heading, the keys, the account and Settings / Sign out */
+#title.sanct .splate { box-sizing: border-box; border-radius: 12px; color: var(--parch); background: linear-gradient(180deg, #2a1b22, #1b1117);
+  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 10px 26px rgba(0, 0, 0, .45); }
+#title.sanct .ic { flex: none; }
+/* the name carved in the architrave */
 #title.sanct .head.carved { position: absolute; right: auto; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; width: 760px; pointer-events: none; }
 #title.sanct .head.carved .logo { font-size: 30px; letter-spacing: .14em; text-transform: uppercase; color: #6c5838; background: none; -webkit-text-fill-color: currentColor;
   text-shadow: 0 1px 0 rgba(255, 246, 220, .5), 0 -1px 0 rgba(40, 26, 12, .45); filter: none; animation: none; }
+#title.sanct [data-light="dark"] .head.carved .logo { color: #9a7838; text-shadow: 0 1px 0 rgba(0, 0, 0, .55), 0 -1px 0 rgba(255, 226, 160, .12); } /* (by night the letters' gilding is what shows) */
 #title.sanct .head.carved .logo-he { display: none; }
-#title.sanct .stop { position: absolute; top: 22px; inset-inline-start: 24px; width: 250px; }
-#title.sanct .shead { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 10px; background: rgba(6, 9, 26, .6); }
-#title.sanct .shead b { font: 700 22px/1 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #2c1620; }
-#title.sanct .shead .cnt { font: 600 16px/1 var(--font-num); color: var(--rail-dim); }
-#title.sanct .snote { min-height: 0; margin: 10px 0 0; font: 500 15px/1.3 var(--font-body); color: var(--rail-dim); }
-#title.sanct .snote:not(:empty) { display: inline-block; padding: 8px 12px; border-radius: 8px; background: rgba(6, 9, 26, .62); }
-#title.sanct .sfoot { position: absolute; bottom: 14px; inset-inline-start: 20px; display: flex; gap: 6px; margin: 0; padding: 4px; border-radius: 10px; background: rgba(6, 9, 26, .5); }
-#title.sanct .sload { position: absolute; top: 300px; inset-inline-start: 28px; width: 380px; }
-/* a place in the temple: the whole figure is the button; an empty place shows a "+" */
+/* the heading: "Your characters", the beta tag, how many of five, the world's hour */
+#title.sanct .stop { position: absolute; top: 22px; inset-inline-start: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 330px; }
+#title.sanct .shead { display: grid; gap: 8px; padding: 13px 16px 11px; }
+#title.sanct .shead .r1 { display: flex; align-items: center; gap: 12px; }
+#title.sanct .shead h2 { margin: 0; font: 700 22px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; white-space: nowrap; }
+html[lang="he"] #title.sanct .shead h2 { font-size: 23px; letter-spacing: 0; }
+#title.sanct .shead .obadge { padding: 4px 7px 3px; border-radius: 5px; font: 700 10px/1 "Silkscreen", monospace; letter-spacing: .08em; color: #0d070b; background: var(--teal); box-shadow: 0 0 0 1px #0d070b; }
+html[lang="he"] #title.sanct .shead .obadge { font: 700 11px/1 var(--font-body); letter-spacing: 0; padding: 4px 7px; }
+#title.sanct .shead .r2 { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(226, 173, 72, .18); font: 500 13px/1 var(--font-body); color: var(--parch-3); }
+#title.sanct .shead .cnt { font: 700 14px/1 var(--font-num); color: var(--parch-hi); }
+#title.sanct .shead .dot { width: 3px; height: 3px; border-radius: 1px; background: rgba(226, 173, 72, .55); }
+#title.sanct .wclock { display: inline-flex; align-items: center; gap: 6px; }
+#title.sanct .wclock .ic { width: 14px; height: 14px; color: var(--gold); }
+#title.sanct .wclock .num { font: 600 14px/1 var(--font-num); color: var(--parch-hi); letter-spacing: .03em; }
+#title.sanct .snote { margin: 0; font: 500 14px/1.35 var(--font-body); color: var(--parch-2); }
+#title.sanct .snote:empty { display: none; }
+#title.sanct .snote:not(:empty) { padding: 8px 12px; border-radius: 10px; background: rgba(27, 17, 23, .9); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#title.sanct .snote.ok { color: var(--ally-hi); }
+#title.sanct .snote.err { color: var(--hp-hi); }
+#title.sanct .sload { position: absolute; top: 160px; inset-inline-start: 24px; width: 330px; padding: 14px 16px; }
+#title.sanct .sload .wait { margin: 0; font: 500 15px/1.3 var(--font-body); color: var(--parch-2); }
+#title.sanct .sload .omsg { margin: 0 0 4px; }
+/* a place in the temple: the hero and its plinth are the button; no frame (Roy 27.10 item 4) */
 #title.sanct .splaces { position: absolute; inset: 0; pointer-events: none; }
 #title.sanct .splace { position: absolute; pointer-events: auto; border-radius: 14px; background: none; }
-#title.sanct .splace:hover:not(.sel) { background: radial-gradient(closest-side, rgba(255, 228, 160, .1), transparent); }
-#title.sanct .splace.focus { box-shadow: 0 0 0 2px rgba(246, 214, 122, .85), 0 0 24px rgba(246, 214, 122, .25); }
-#title.sanct .splace.empty { display: grid; place-items: center; color: rgba(246, 214, 122, .75);
-  background: linear-gradient(rgba(246, 214, 122, .03), rgba(246, 214, 122, .09)); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .24); }
-#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: rgba(6, 9, 26, .55); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .55); }
-#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 32px; height: 32px; background: none; }
-#title.sanct .splace.empty.sel, #title.sanct .splace.empty:hover { color: var(--gold); box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .8); }
-#title.sanct .splace.empty.sel .splus { color: var(--deep); background: var(--gold); }
-#title.sanct .splace.empty.focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(10, 12, 30, .7), 0 0 26px rgba(246, 214, 122, .3); }
-/* the window over each place: name and level; the chosen one's holds Enter world, the arrows and a small Delete */
+#title.sanct .splace.focus { box-shadow: none; }
+#title.sanct .splace:focus-visible { outline: none; }
+#title.sanct .splace.empty { display: grid; place-items: center; }
+#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 54px; height: 54px; margin-top: 24px; border-radius: 50%; color: rgba(246, 214, 122, .8);
+  background: linear-gradient(180deg, #2a1b22, #1b1117); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .5), 0 6px 16px rgba(0, 0, 0, .4); transition: transform .15s, box-shadow .15s; }
+#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 27px; height: 27px; background: none; }
+#title.sanct .splace.empty:hover .splus { color: var(--gold); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px var(--gold), 0 0 16px rgba(246, 214, 122, .35); }
+#title.sanct .splace.empty.sel .splus { color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11, 0 0 18px rgba(246, 214, 122, .4); }
+#title.sanct .delmode .splace.empty { cursor: var(--cur-arrow, default); }
+#title.sanct .delmode .splace.empty .splus { opacity: .35; }
+/* the window over each place: name, level and weapon; the chosen one's holds Enter world */
 #title.sanct .swins { position: absolute; inset: 0; pointer-events: none; }
-#title.sanct .swin { position: absolute; transform: translate(-50%, -100%); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 112px; max-width: 136px;
-  padding: 7px 10px 8px; border-radius: 10px; text-align: center; pointer-events: auto; cursor: var(--cur-hand, pointer);
-  background: rgba(6, 9, 26, .76); box-shadow: inset 0 0 0 1px rgba(206, 214, 255, .16), 0 4px 14px rgba(0, 0, 0, .35); }
-#title.sanct .swin b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 18px/1.15 var(--font-title); color: var(--parch-hi); }
-#title.sanct .swin .m { white-space: nowrap; font: 500 13px/1 var(--font-body); color: var(--rail-dim); }
-#title.sanct .swin:hover:not(.sel) { box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .5), 0 4px 14px rgba(0, 0, 0, .35); }
-#title.sanct .swin.sel { width: 150px; max-width: none; padding: 9px 8px 8px; cursor: default; background: rgba(6, 9, 26, .84);
-  box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .85), 0 0 22px rgba(246, 214, 122, .22), 0 6px 18px rgba(0, 0, 0, .45); }
-#title.sanct .swin.sel b { color: var(--gold); }
-#title.sanct .swin.empty { flex-direction: row; gap: 6px; font: 600 15px/1 var(--font-body); color: rgba(246, 214, 122, .85); background: rgba(6, 9, 26, .64); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .4); }
-#title.sanct .swin.empty .ic { width: 14px; height: 14px; }
-#title.sanct .swin.empty.sel { width: auto; padding: 8px 12px; color: var(--gold); cursor: var(--cur-hand, pointer); box-shadow: inset 0 0 0 2px var(--gold), 0 0 22px rgba(246, 214, 122, .22); }
-#title.sanct .swin .hacts { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; margin-top: 7px; }
-#title.sanct .swin .hr2 { display: flex; align-items: center; gap: 4px; }
-#title.sanct .swin .act.go { flex: none; height: 40px; padding: 0 8px; gap: 6px; font-size: 17px; white-space: nowrap; }
-#title.sanct .swin .act.go .ic { width: 16px; height: 16px; }
-#title.sanct .swin .act.mv { flex: none; width: 30px; height: 30px; border-radius: 8px; }
-#title.sanct .swin .act.mv .ic { width: 14px; height: 14px; }
-#title.sanct .swin .act.del { flex: 1; min-width: 0; height: 26px; margin-inline-start: 8px; padding: 0 6px; gap: 4px; border-radius: 7px; white-space: nowrap;
-  font: 600 13px/1 var(--font-body); color: #f0a898; background: rgba(40, 10, 14, .55); box-shadow: inset 0 0 0 1px rgba(232, 96, 79, .55); }
-#title.sanct .swin .act.del .ic { width: 12px; height: 12px; }
-
-#title.sanct .snote.ok { color: var(--teal); }
-#title.sanct .snote.err { color: #f0907a; }
-#title.sanct .sb { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 8px; font: 600 16px/1 var(--font-body); color: rgba(217, 220, 240, .85); }
-#title.sanct .sb .ic { width: 18px; height: 18px; color: rgba(206, 214, 255, .5); }
-#title.sanct .sb.focus, #title.sanct .sb:hover { color: var(--gold); background: rgba(206, 214, 255, .08); box-shadow: inset 0 0 0 2px var(--gold); }
-#title.sanct .sb.big { height: 50px; margin-top: 12px; font-size: 18px; box-shadow: inset 0 0 0 2px var(--rail-line); }
-#title.sanct .sload .wait { margin: 30px 0 10px; }
-#title.sanct .skeys { position: absolute; bottom: 118px; inset-inline-start: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 8px; background: rgba(6, 9, 26, .55); }
-#title.sanct .skeys .hint { font-size: 13px; }
-/* the delete window */
-#title.sanct .sdel .hwho { grid-template-columns: 72px 1fr; }
+#title.sanct .swin { position: absolute; transform: translate(-50%, -100%); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 108px; max-width: 136px;
+  padding: 7px 12px 8px; border-radius: 10px; text-align: center; pointer-events: auto; cursor: var(--cur-hand, pointer); color: var(--parch);
+  background: linear-gradient(180deg, rgba(42, 27, 34, .94), rgba(27, 17, 23, .94)); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .3), 0 6px 16px rgba(0, 0, 0, .35); }
+#title.sanct .swin b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 17px/1.15 var(--font-title); color: var(--parch-hi); letter-spacing: .02em; }
+#title.sanct .swin .m { white-space: nowrap; font: 500 12.5px/1 var(--font-body); color: var(--parch-3); }
+#title.sanct .swin .m .num { color: var(--parch-2); }
+#title.sanct .swin:hover:not(.sel) { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(246, 214, 122, .75), 0 0 14px rgba(246, 214, 122, .2); }
+#title.sanct .swin.sel { width: 156px; max-width: none; padding: 10px 10px 10px; cursor: default; background: linear-gradient(180deg, #2a1b22, #1b1117);
+  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .6), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 12px 28px rgba(0, 0, 0, .5); }
+#title.sanct .swin.sel b { font-size: 19px; color: var(--gold); text-shadow: 0 2px 0 #000; }
+#title.sanct .swin.empty { flex-direction: row; gap: 6px; padding: 8px 12px; font: 600 14px/1 var(--font-body); color: var(--parch-2); }
+#title.sanct .swin.empty .ic { width: 12px; height: 12px; color: var(--gold); }
+#title.sanct .swin.empty.sel { width: auto; color: var(--gold); cursor: var(--cur-hand, pointer); }
+#title.sanct .swin.empty.off { opacity: .4; pointer-events: none; }
+#title.sanct .swin .hacts { display: flex; width: 100%; margin-top: 8px; padding-top: 9px; border-top: 1px solid rgba(226, 173, 72, .2); }
+#title.sanct .act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 10px; white-space: nowrap;
+  font: 700 16px/1 var(--font-body); color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; }
+#title.sanct .act .ic { width: 14px; height: 14px; color: #1a0f17; }
+#title.sanct .act:hover, #title.sanct .act.focus { filter: brightness(1.06); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11, 0 0 14px rgba(246, 214, 122, .55); }
+#title.sanct .act.focus { box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11, 0 0 0 4px rgba(246, 214, 122, .8), 0 0 16px rgba(246, 214, 122, .45); }
+/* delete mode: a box to mark on each hero's window; a marked one in the warning red */
+#title.sanct .swin.dmode { flex-direction: column; padding-top: 9px; }
+#title.sanct .swin .mbox { display: grid; place-items: center; width: 18px; height: 18px; margin-bottom: 2px; border-radius: 5px; background: #150c11; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .5); }
+#title.sanct .swin .mbox .ic { width: 12px; height: 12px; color: #fff0e8; }
+#title.sanct .swin.dmode.sel { width: auto; padding: 9px 12px 8px; background: linear-gradient(180deg, rgba(42, 27, 34, .94), rgba(27, 17, 23, .94)); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(246, 214, 122, .8), 0 0 14px rgba(246, 214, 122, .2); }
+#title.sanct .swin.dmode.marked { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px #e8604f, 0 0 18px rgba(232, 96, 79, .35); }
+#title.sanct .swin.dmode.marked .mbox { background: linear-gradient(#c8323c, #8e1e1e); box-shadow: inset 0 0 0 1px #ff9c88; }
+#title.sanct .swin.dmode.sel b { font-size: 17px; color: var(--parch-hi); text-shadow: none; }
+#title.sanct .swin.dmode.marked b { color: #ffb4a0; }
+/* the foot: one key hint, then the bar: Settings, Delete character, Sign out (in delete mode: what to do, Cancel, Continue) */
+#title.sanct .sbot { position: absolute; bottom: 18px; inset-inline-start: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+#title.sanct .shint { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; border-radius: 8px; font: 500 13px/1 var(--font-body); color: var(--parch-2);
+  background: rgba(27, 17, 23, .82); box-shadow: 0 0 0 2px rgba(13, 7, 11, .8), inset 0 0 0 1px rgba(226, 173, 72, .22); }
+html[dir="rtl"] #title.sanct .shint { padding: 6px 7px 6px 10px; }
+#title.sanct .shint kbd { height: 20px; min-width: 0; padding: 0 7px; border-radius: 5px; font: 600 11px/1 var(--font-num); color: var(--gold); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
+#title.sanct .sfoot { display: flex; align-items: center; gap: 4px; margin: 0; padding: 6px; }
+#title.sanct .ssep { width: 1px; height: 22px; margin: 0 4px; background: rgba(226, 173, 72, .28); }
+#title.sanct .sb { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 9px; white-space: nowrap; font: 600 14px/1 var(--font-body); color: var(--parch-2); }
+#title.sanct .sb .ic { width: 14px; height: 14px; color: rgba(246, 214, 122, .7); }
+#title.sanct .sb:hover:not(:disabled), #title.sanct .sb.focus { color: var(--parch-hi); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55); }
+#title.sanct .sb.focus { box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .sb:disabled { opacity: .4; cursor: var(--cur-arrow, default); }
+#title.sanct .sb.big { height: 42px; margin-top: 10px; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); }
+#title.sanct .sfoot.dbar { gap: 6px; padding: 6px 6px 6px 12px; box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(232, 96, 79, .7), inset 0 1px 0 1px rgba(255, 228, 160, .08), 0 10px 26px rgba(0, 0, 0, .45); }
+html[dir="rtl"] #title.sanct .sfoot.dbar { padding: 6px 12px 6px 6px; }
+#title.sanct .dbar .dlab { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: 8px; font: 600 14px/1 var(--font-body); color: #ffb4a0; white-space: nowrap; }
+#title.sanct .dbar .dlab .ic { width: 14px; height: 14px; color: #e8604f; }
+#title.sanct .sb.danger { color: #ffe4dc; background: linear-gradient(#a32828, #7a1818); box-shadow: inset 0 -3px 0 rgba(60, 8, 8, .5), 0 0 0 1px #150c11, inset 0 0 0 1px #e8604f; }
+#title.sanct .sb.danger:hover:not(:disabled), #title.sanct .sb.danger.focus { color: #fff; background: linear-gradient(#b83030, #8a1c1c); box-shadow: inset 0 -3px 0 rgba(60, 8, 8, .5), inset 0 0 0 2px #ff9c88, 0 0 14px rgba(232, 96, 79, .45); }
+#title.sanct .sb.danger:disabled { opacity: .45; filter: grayscale(.4); }
+/* the delete window: the same plate, a warning-red title, the name typed in a dark field, Keep in parchment, the held delete in red */
+#title.sanct .dim { background: rgba(8, 4, 10, .72); }
+#title.sanct .modal.sdel { width: 560px; border-radius: 16px; color: var(--parch); background: linear-gradient(180deg, #2a1b22, #1b1117);
+  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(232, 96, 79, .6), inset 0 1px 0 1px rgba(255, 228, 160, .1), 0 20px 50px rgba(0, 0, 0, .65); }
+#title.sanct .sdel .top { gap: 10px; padding: 16px 20px 12px; background: none; border-bottom: 1px solid rgba(226, 173, 72, .18); font: 700 19px/1 var(--font-title); letter-spacing: .05em; text-transform: none; color: #ff9c88; text-shadow: 0 2px 0 #000; }
+html[lang="he"] #title.sanct .sdel .top { font: 700 21px/1 var(--font-title); letter-spacing: 0; }
+#title.sanct .sdel .top .ic { width: 18px; height: 18px; color: #e8604f; }
+#title.sanct .sdel .top .nof { margin-inline-start: auto; padding: 4px 7px 3px; border-radius: 5px; font: 600 12px/1 var(--font-num); color: var(--parch-2); text-shadow: none; background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#title.sanct .sdel .bd { padding: 16px 20px 18px; }
+#title.sanct .sdel h3 { margin: 0 0 12px; font: 700 26px/1.1 var(--font-title); color: var(--parch-hi); }
+#title.sanct .sdel .hwho { display: grid; grid-template-columns: 72px 1fr; gap: 14px; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); }
+#title.sanct .sdel .hwho b { font: 700 20px/1.2 var(--font-title); color: var(--gold); }
+#title.sanct .sdel .hwho > div > span { margin-top: 6px; font: 500 14px/1.2 var(--font-body); color: var(--parch-3); }
 #title.sanct .sdel .dpic { width: 72px; height: 128px; image-rendering: pixelated; }
-#title.sanct .sdel .fld { margin: 18px 0 0; }
+#title.sanct .sdel p { margin: 14px 0 0; font: 500 15.5px/1.45 var(--font-body); color: var(--parch-2); }
+#title.sanct .sdel p strong { color: #ffb4a0; font-weight: 600; }
+#title.sanct .sdel .fld { margin: 14px 0 0; }
+#title.sanct .sdel .fld > span { font: 600 14px/1.3 var(--font-body); color: var(--parch-2); }
 #title.sanct .sdel .fld .nm { color: var(--gold); font-weight: 700; }
-#title.sanct .sdel .in { width: 100%; box-sizing: border-box; }
-#title.sanct .sdel .omsg { min-height: 20px; margin: 8px 0 0; font-size: 15px; }
-#title.sanct .sdel .btns { margin-top: 14px; }
-#title.sanct .mb.kill { color: #ffd9cf; background: linear-gradient(#a32828, #7a1818); box-shadow: inset 0 0 0 2px #e8604f; }
+#title.sanct .sdel .in { width: 100%; height: 46px; box-sizing: border-box; border-radius: 10px; font: 600 18px/1 var(--font-body); color: var(--parch-hi); background: #150c11; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); }
+#title.sanct .sdel .in.focus { box-shadow: inset 0 0 0 2px var(--gold); }
+#title.sanct .sdel .omsg { min-height: 20px; margin: 8px 0 0; font: 500 14px/1.3 var(--font-body); color: var(--parch-3); }
+#title.sanct .sdel .omsg.err { color: var(--hp-hi); }
+#title.sanct .sdel .omsg.ok { color: var(--ally-hi); }
+#title.sanct .sdel .btns { gap: 10px; margin-top: 12px; }
+#title.sanct .sdel .mb { height: 52px; border-radius: 10px; font: 700 18px/1 var(--font-body); }
+#title.sanct .sdel .mb.keep { color: #1a0f17; background: linear-gradient(var(--parch-hi), var(--parch-2)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11; }
+#title.sanct .sdel .mb.keep.focus { box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11, 0 0 0 4px var(--gold); }
+#title.sanct .mb.kill { color: #ffd9cf; background: linear-gradient(#a32828, #7a1818); box-shadow: inset 0 0 0 1px #e8604f, 0 0 0 2px #150c11; }
+#title.sanct .mb.kill .ic { width: 16px; height: 16px; }
 #title.sanct .mb.kill:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.5); }
-#title.sanct .mb.kill.focus { box-shadow: inset 0 0 0 2px #e8604f, 0 0 0 3px #05061a, 0 0 0 6px #e8604f; }
+#title.sanct .mb.kill.focus { box-shadow: inset 0 0 0 2px #ff9c88, 0 0 0 2px #150c11, 0 0 0 4px #e8604f; }
+#title.sanct .sdel .hnote { margin-top: 10px; font: 500 12.5px/1.3 var(--font-body); color: var(--parch-3); }
 /* the creator: a drawer on the reading side, the new hero large at the foot of the temple's steps */
-#title.sanct [data-screen="create"] .head, #title.sanct [data-screen="create"] .sacct { display: none; }
+#title.sanct [data-screen="create"] .head { display: none; }
 #title.sanct .creator .cpanel { position: absolute; top: 0; bottom: 0; inset-inline-start: 0; width: 600px; padding: 24px 48px 0; box-sizing: border-box; animation: homedrawer .28s ease-out;
   background: linear-gradient(90deg, rgba(8, 11, 30, .96) 0 86%, rgba(8, 11, 30, .8)); box-shadow: 2px 0 0 #2a2f5c, 6px 0 0 rgba(173, 116, 48, .7), 8px 0 30px rgba(0, 0, 0, .6); }
 html[dir="rtl"] #title.sanct .creator .cpanel { background: linear-gradient(270deg, rgba(8, 11, 30, .96) 0 86%, rgba(8, 11, 30, .8)); box-shadow: -2px 0 0 #2a2f5c, -6px 0 0 rgba(173, 116, 48, .7), -8px 0 30px rgba(0, 0, 0, .6); animation-name: homedrawer-r; }
