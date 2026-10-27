@@ -26,7 +26,8 @@ import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
 import { bossKind, bossDrops } from './drops.js';
 import { TX, L } from './text.js';
-import { checkForUpdate } from './update.js';
+import { checkForUpdate, BUILD_ROUND } from './update.js';
+import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
 import { renderTray } from './skillui.js';
@@ -1029,7 +1030,7 @@ function loop() {
   if (g.state !== 'play') hover.tick(null); // (no sword or bubble left on the title)
   if (g.state === 'title') { if (!document.getElementById('title')) { titleUpdate(dt); R.render(g.scene); } return; } // (v31b: the home screen covers the whole view; nothing to draw under it)
   if (g.state === 'loading') { R.render(g.scene); return; }
-  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
+  if (consume('pause') && g.state === 'play' && !howOpen && !keyboardOpen() && !bugReportOpen()) { if (ui.mapOpen) closeMap(); else if (ui.invOpen) closeInv(); else if (ui.questOpen) ui.closeQuestOffer?.(); else if (!document.getElementById('pause') && ui.closeFrontWin?.()) { /* the skills or preview window closed */ } else togglePause(); }
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
@@ -1984,7 +1985,7 @@ function togglePause(tab, mode) {
   const o = ui.overlay('pause', `<h2>${t(home ? UI.settings : UI.paused)}</h2>
     <div class="ptabs" role="tablist" aria-label="${t(UI.settings)}">${TABS.map(([id, nm]) => `<button type="button" role="tab" class="ptab" id="ptab-${id}" data-tab="${id}" aria-controls="ppane-${id}" aria-selected="false" tabindex="-1">${t(nm)}</button>`).join('')}</div>
     <div class="ppanes">
-    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
+    ${pane('game', `<button class="slab ghost" data-a="how">${t(UI.howTitle)}</button><button class="slab ghost" data-a="bug">${t(BUGX.button)}</button><p class="help sync">${t(g.cloud ? UI.sync : UI.syncLocal)}</p>`)}
     ${pane('sound', `<div class="pduo"><button class="slab ghost" data-a="music">${t(audio.musicOn ? UI.musicOn : UI.musicOff)}</button>
       <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
@@ -1996,6 +1997,7 @@ function togglePause(tab, mode) {
   if (home) o.classList.add('homeset');
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(undefined, home ? 'home' : null); o2focus('how'); }; // back to the menu it came from
+  o.querySelector('[data-a=bug]').onclick = () => bugReport(); // over the settings window; closing it comes back here
   const kb = o.querySelector('[data-a=keys]');
   if (kb) kb.onclick = () => openKeys(); // over the pause menu; closing it comes back here, help line rewritten
   o.querySelector('[data-a=music]').onclick = (e) => { audio.setMusic(!audio.musicOn); e.target.textContent = t(audio.musicOn ? UI.musicOn : UI.musicOff); save({ music: audio.musicOn }); };
@@ -2040,6 +2042,23 @@ const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'M
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];
   return GFX.setting === 'auto' ? L(`גרפיקה: אוטומטית (${n.he})`, `Graphics: Auto (${n.en})`) : L(`גרפיקה: ${n.he}`, `Graphics: ${n.en}`);
+}
+// Report a bug (js/bugreport.js): the window over the settings, with what goes along by itself: the round, the launcher's
+// version, the language, and where she is (the nearest named place, level, rough position) and the frame rate
+function bugReport() {
+  return openBugReport({
+    root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, launcher: window.soShell?.version || null, lang: LANG,
+    signedIn: isOnline() && online.signedIn(), onClose: () => { clock.getDelta(); clearEdges(); },
+    context: () => {
+      const c = { screen: g.state, fps: currentFps(), gfx: GFX.tier, touch: !!input.touch || undefined };
+      if (g.state === 'play' && g.hero && g.player) {
+        const realm = g.world?.realm, p = g.player.pos, at = realm ? g.realmReturn : [p.x, p.z];
+        c.area = areaOf(at, realm?.id)?.en; c.realm = realm?.id; c.level = g.hero.level; c.chapter = g.story?.ch;
+        c.pos = [Math.round(p.x / 10) * 10, Math.round(p.z / 10) * 10];
+      }
+      return c;
+    },
+  });
 }
 const o2focus = (a) => { const b = document.querySelector(`#pause [data-a=${a}]`); const p = b?.closest('.ppane'); if (p?.hidden) document.querySelector(`#pause .ptab[data-tab="${p.dataset.tab}"]`)?.click(); b?.focus(); };
 function closePause() { ui.closeOverlay('pause'); g.paused = false; clock.getDelta(); clearEdges(); const back = pauseHome; if (back && g.state === 'title') back(); }
@@ -2101,7 +2120,7 @@ function showTitle() {
   if (pl.sfx === false) audio.setSfx(false);
   // Esc closes the settings window over the home screen (in the game the loop does it; on the home screen the loop does not run it)
   window.addEventListener('keydown', (e) => {
-    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen) return;
+    if (g.state !== 'title' || e.key !== 'Escape' || keyboardOpen() || howOpen || bugReportOpen()) return;
     if (document.getElementById('pause')) { e.preventDefault(); e.stopPropagation(); audio.sfxPlay('ui'); closePause(); }
   }, true);
 }
@@ -2342,4 +2361,5 @@ if (qs.get('play')) {
   startGame(sv);
 }
 checkForUpdate(); // (a newer round on the site: a notice, never a block)
+initBugReports({ client: online, mode: isOnline() ? 'online' : 'campaign' }); // reports written offline last time are sent now
 loop();

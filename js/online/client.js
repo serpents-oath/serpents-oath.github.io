@@ -163,6 +163,8 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
 
     // keepalive: the call may outlive the page (a save as the window closes; the browser caps such a body at 64 KB)
     rpc: (fn, args = {}, { keepalive = false } = {}) => authed('/rest/v1/rpc/' + fn, { body: args, keepalive }),
+    // a function anyone may call, without the player's session (the anon role): the bug report from the campaign
+    publicRpc: (fn, args = {}) => call('/rest/v1/rpc/' + fn, { body: args }),
     select: (pathAndQuery) => authed('/rest/v1/' + pathAndQuery, { method: 'GET' }),
     // the GM unlock (the chat phase sends the typed code here); the server checks it and keeps the tries
     async adminUnlock(code) {
