@@ -332,7 +332,7 @@ g.onEnemyKilled = (e) => {
   const H = g.hero, R = g.mdb ? g.mdb.reward(e) : null; e._rewarded = true;
   g.items?.onKill(e);
   const exp = R ? R.exp : e.exp;
-  if (exp && !e.noExp) giveExp(exp, e.pos);
+  if (exp && !e.noExp && !g.partyExp?.(exp, e)) giveExp(exp, e.pos); // (BETA ONLINE: a party shares it, js/online/social/index.js)
   for (const [id, n] of lootFor(e.type, e.level, Math.random, e.elite, H.level)) if (!(e.story && WEAPONS[id])) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (R) for (const [id, n] of R.drops) if (ITEMS[id]) g.dropLoot(id, n, e.pos.x, e.pos.z);
   if (!e.story) {
@@ -2297,6 +2297,7 @@ async function startGame(sv) {
   g.story = new Story(g, S, sv.story);
   registerSites(g);
   g.poi = registerPOIs(g);
+  if (isOnline()) import('./online/social/index.js').then((m) => m.initSocial(g)).catch((e) => console.warn('social', e)); // BETA ONLINE Phase I: party, guild, friends (the guild master stands in Elaia)
   g.vehicles = new Vehicles(g, sv.vehicles);
   g.portals = new Portals(g);
   g.quests = new Quests(g, sv.quests);
