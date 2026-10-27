@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Weapon sound sets: offline render</title></head>
+<body><p>Offline render harness for the weapon sound sets (js/weaponsfx.js). Driven by tools/weapon-sounds.mjs.</p>
+<script type="module">
+// window.renderClip(type, pick, clip) renders one clip the way the game plays it (the same sfx, opts and timing as
+// entities.js / main.js / sound.js, through the engine's master chain) and returns it as 22.05 kHz mono 16-bit PCM
+// (base64) with its loudness: lufs (momentary max, K-weighted, 400 ms), peak, and the share of energy above 6 kHz.
+//   type: catalog.js WEAPON_TYPES; pick: 0 (the game's own sound) or 1..5 (weaponsfx.js); clip: swing | hit | heavy;
+//   cal: optional levels {type: {n: {sw, hit, sl}}} in place of weaponsfx.js CAL's
+import * as A from '../js/audio.js';
+import { CAL } from '../js/weaponsfx.js';
+const TYPES = { shield: ['shield', 1], sword1: ['blade', 1], axe1: ['blade', .85], sword2: ['twohand', .72], axe2: ['twohand', .62], spear2: ['polearm', .82], dualSword: ['dual', 1.7], dualAxe: ['dual', 1.45] };
+// entities.js STYLE: the first combo move (its length, its blows) and the charged move; ATK_SLOW 1.3
+const ST = { blade: { d: .25, h: [.3], hd: .44, hh: .45 }, twohand: { d: .42, h: [.42], hd: .62, hh: .5 }, polearm: { d: .3, h: [.38], hd: .46, hh: .45 }, dual: { d: .42, h: [.28, .78], hd: .5, hh: .5 } };
+const LOUD = 1.3, HITV = 1.4 * LOUD;
+function seq(type, clip) {
+  const [style, tempo] = TYPES[type], out = [];
+  if (type === 'shield') { // the sword-and-shield finisher: the shove, then the bash at .28 of its .5 s
+    const sp = 1 / 1.3, at = .28 * .5 / sp;
+    out.push(['wh_blade', { step: 2, sp, vol: LOUD }, 0]);
+    out.push(clip === 'swing' ? ['wc_miss', { vol: .9 }, at] : ['hit_bash', { mat: 'flesh', heavy: clip === 'heavy', vol: HITV }, at]);
+    return out;
+  }
+  const S = ST[style], sp = tempo / 1.3;
+  if (clip === 'heavy') { const at = S.hh * S.hd / tempo; return [['wh_charge', { vol: LOUD }, 0], ['charge_slam', { vol: 1.3 }, at], ['hit_' + style, { mat: 'flesh', heavy: true, vol: HITV }, at]]; }
+  out.push(['wh_' + style, { step: 0, sp, vol: LOUD }, 0]);
+  S.h.forEach((h, i) => {
+    const at = h * S.d / sp;
+    out.push(clip === 'swing' ? ['wc_miss', { vol: .9 }, at] : ['hit_' + style, { mat: 'flesh', heavy: style === 'twohand', vol: HITV }, at]);
+    if (i < S.h.length - 1) out.push(['wh_' + style, { step: i + 1, sp, vol: LOUD }, at]);
+  });
+  return out;
+}
+let seed = 1; const rand = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+async function filtered(buf, sr, build) { const c = new OfflineAudioContext(1, buf.length, sr), s = c.createBufferSource(); s.buffer = buf; build(c, s).connect(c.destination); s.start(); return (await c.startRendering()).getChannelData(0); }
+window.renderClip = async (type, pick, clip, cal, secs = 2.2) => {
+  if (cal) for (const k in cal) CAL[k] = cal[k]; // (a trial level table: weapon-sounds.mjs CAL=...)
+  seed = hash(type + pick + clip); const r0 = Math.random; Math.random = rand;
+  try {
+    const sr = 44100, ctx = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), e = new A.AudioEngine();
+    e.init({ ctx, offline: true });
+    const [style] = TYPES[type], wc = type === 'shield' ? 'sword1' : type;
+    e.setWeapon({ id: 'demo_' + wc, style: style === 'shield' ? 'blade' : style }, wc);
+    e.setOffhand(type === 'shield');
+    e.setWeaponSound(type, pick);
+    for (const [n, o, at] of seq(type, clip)) { e.lastSfx = {}; e.active = []; e.grp = {}; e.sfxPlay(n, { ...o, delay: at }); }
+    const st = await ctx.startRendering(), L = st.getChannelData(0), R = st.getChannelData(1), mono = new Float32Array(L.length);
+    for (let i = 0; i < L.length; i++) mono[i] = (L[i] + R[i]) * .5;
+    const mb = new AudioBuffer({ length: mono.length, sampleRate: sr, numberOfChannels: 1 }); mb.copyToChannel(mono, 0);
+    // loudness: K-weighting (BS.1770 shelf + high-pass), momentary 400 ms windows, the loudest one
+    const kw = await filtered(mb, sr, (c, s) => { const a = c.createBiquadFilter(); a.type = 'highshelf'; a.frequency.value = 1500; a.gain.value = 4; const b = c.createBiquadFilter(); b.type = 'highpass'; b.frequency.value = 38; b.Q.value = .5; s.connect(a); a.connect(b); return b; });
+    const hi = await filtered(mb, sr, (c, s) => { const a = c.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 6000; a.Q.value = .7; s.connect(a); return a; });
+    const W = Math.floor(.4 * sr), hop = Math.floor(.02 * sr); let best = 0, peak = 0, eAll = 0, eHi = 0;
+    const cs = new Float64Array(kw.length + 1); for (let i = 0; i < kw.length; i++) { cs[i + 1] = cs[i] + kw[i] * kw[i]; peak = Math.max(peak, Math.abs(mono[i])); eAll += mono[i] * mono[i]; eHi += hi[i] * hi[i]; }
+    for (let i = 0; i + W <= kw.length; i += hop) best = Math.max(best, (cs[i + W] - cs[i]) / W);
+    // 22.05 kHz by the browser's own resampler
+    const dn = new OfflineAudioContext(1, Math.ceil(mono.length / 2), 22050), s = dn.createBufferSource(); s.buffer = mb; s.connect(dn.destination); s.start();
+    const d = (await dn.startRendering()).getChannelData(0);
+    // trim (to keep a page of 144 clips under 6 MB): the reverb's tail below 32 dB under the peak goes, nothing runs past
+    // CAP s (a great weapon's swing is long, so it keeps more), and the last 90 ms fade out
+    let p2 = 0; for (const x of d) p2 = Math.max(p2, Math.abs(x)); const th = p2 * Math.pow(10, -32 / 20); let end = d.length - 1; while (end > 0 && Math.abs(d[end]) < th) end--;
+    const CAP = (clip === 'swing' ? (style === 'twohand' ? 1.05 : .62) : clip === 'hit' ? .85 : 1.2) * 22050;
+    const n = Math.min(d.length, CAP, end + Math.floor(.05 * 22050)), F = Math.floor(.09 * 22050), pcm = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const g = i > n - F ? Math.pow((n - i) / F, 2) : 1; pcm[i] = Math.round(Math.max(-1, Math.min(1, d[i] * g)) * 32767); }
+    const u8 = new Uint8Array(pcm.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768));
+    return { b64: btoa(bin), n, secs: +(n / 22050).toFixed(3), lufs: +(-0.691 + 10 * Math.log10(Math.max(1e-12, best))).toFixed(2), peak: +peak.toFixed(3), hf6: +(100 * eHi / Math.max(1e-12, eAll)).toFixed(2) };
+  } finally { Math.random = r0; }
+};
+window.__ready = true;
+</script></body></html>
