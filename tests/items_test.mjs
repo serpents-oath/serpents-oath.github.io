@@ -249,7 +249,7 @@ if (MODE === 'checks' || MODE === 'all') {
     // distinct identities: no two bases share a model builder signature (mesh count + bounding box)
     return { n, icons, bad: bad.slice(0, 10), nBad: bad.length, impacts: Object.keys(C.IMPACTS).length, weapons: C.BASE_IDS.filter((b) => C.isWeaponType(C.BASES[b].cat)).length };
   });
-  ok(vis.nBad === 0 && vis.n === 235 && vis.icons === 235, 'every base builds a model and an icon (232 + the 3 capes); wings carry the wing rig, capes their cloth', vis);
+  ok(vis.nBad === 0 && vis.n === 239 && vis.icons === 239, 'every base builds a model and an icon (232 + the 7 capes); wings carry the wing rig, capes their cloth', vis);
   ok(vis.impacts === vis.weapons, 'one legendary impact per weapon identity', [vis.impacts, vis.weapons]);
 }
 

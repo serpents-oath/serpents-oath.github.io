@@ -585,11 +585,13 @@ export function refineRig(r) {
 }
 
 // ---------- characters ----------
-export function makeV() {
-  const SK = '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
+// (o.skin, o.hair [main, dark, light], o.brow: BETA ONLINE's skin tones and hair colours, js/online/heroes.js; without
+// them, exactly Val)
+export function makeV(o = {}) {
+  const SK = o.skin || '#f0cbb4'; // round 33 (Roy): paler, ~40% of the way to the Blender Val
   // round 33 (Roy): the Blender Val's face on her own head: open eyes with a sea-teal iris and a catchlight, a lash line
   // with a lifted wing (the smoky shadow kept light), slimmer arched brows in a deep teal, rose lips, a defined jaw and chin
-  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
+  const r = humanoid({ skin: SK, top: '#1d1c26', bottom: '#2a1e18', legs: SK, boots: '#2e2019', eyes: '#2a5e9c', liner: '#1c1224', lips: '#9a4a62', brow: o.brow || '#1d6a80', browTilt: .1, vv: 1, browW: 1.1, jaw: 1 });
   const { torso, head, handR } = r;
   const war = [], home = [], W = (o) => { war.push(o); return o; }, H = (o) => { home.push(o); o.visible = false; return o; };
   if (PXART) pxWar(r, W); // ?art=px: the same war outfit as hand-placed pixel art
@@ -598,7 +600,7 @@ export function makeV() {
     for (const K of [r.kneeL, r.kneeR]) W(tcyl(K, .1, .085, .2, '#2e2019', 0, .06, 0, 7));
     // teal hair: cap, a side-swept fringe, and two thick woven braids that come from behind the ears,
     // lie over the shoulders and rest on the chest, tied off with gold bands
-    const [hairC, hairD, hairL] = ['#33cbbd', '#1f9a90', '#5ee0d2'];
+    const [hairC, hairD, hairL] = o.hair || ['#33cbbd', '#1f9a90', '#5ee0d2'];
     const cap = ball(head, .215, hairC, 0, .29, -.05, 1); cap.scale.set(1.02, .8, 1.04);
     r.hair = [cap, ball(head, .17, hairC, 0, .2, -.1, 1)]; // hidden while a helmet is worn (the braids stay)
     const braids = r.braids = []; // lifted off the chest while body armour is worn (see equipGear)
@@ -2487,7 +2489,7 @@ function animateRig0(r, dt, st0) {
 const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
-  const fly = worn && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead;
+  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead; // (capes2: only flight wings lift her)
   r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
@@ -2535,7 +2537,10 @@ function hoverRig(r, dt, st) {
 // sweep back into a glide with short strokes
 function wingBeat(r, v, w, dt) {
   const b = v.beat, sp = v.sp, s = v.str || 0; // a strike: deeper, fuller strokes (round 26)
-  const sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  let sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
+  if (r.wingFlight === false && r.backSock?.visible !== false && !r.unarmed) { // capes2: small wings (for show) never lift her: half open on her back, a slow flutter, quicker as she runs or strikes
+    sweep = .78 - sp * .12 - s * .1 + b * (.05 + sp * .05); lift = .02 + b * (.07 + sp * .06 + s * .1);
+  }
   const k = 1 - Math.exp(-dt * 12);
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }
@@ -3923,6 +3928,7 @@ function equipBack(rig, model) {
     s.add(model);
     model.traverse((o) => { if (o.userData.wing) rig.wings.push(o); if (o.userData.wingMount) rig.wingMount = o; if (o.userData.cape) rig.cape = o.userData.cape; });
   }
+  rig.wingFlight = !!rig.wings.length && model?.userData.flight !== false; // (capes2: small wings, 30-69, are for show: no hover; any older pair flies as before)
   if (rig.shieldBack) rig.shieldBack.visible = !rig.wings.length && !rig.unarmed; // the slung shield gives her back to the wings
   (rig.gear ||= {}).back = model || null;
   seatBack(rig);
@@ -3946,7 +3952,7 @@ function seatWings(rig) { // the harness just clear of her back (or cuirass) bet
 // C (on the mount's userData.cape): { mount, hinge, cols, mesh, nc, nr, seg, len, w0, w1, th, tilt, wrap, fan }
 const _cm = new THREE.Matrix4(), _cm2 = new THREE.Matrix4(), _cv = new THREE.Vector3(), _cw = new THREE.Vector3();
 export function capeRig(mount, o, mats) {
-  const nc = o.nc || 6, nr = o.nr || 4, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
+  const nc = o.nc || 8, nr = o.nr || 6, len = o.len, seg = len / nr, w0 = o.w0, w1 = o.w1, th = o.th ?? .022, tilt = o.tilt ?? .14, wrapZ = o.wrap ?? .05;
   const hinge = pivot(mount, 0, 0, 0); hinge.rotation.x = tilt; hinge.userData.capeHinge = true;
   const cols = [], fan = [];
   for (let c = 0; c <= nc; c++) {
@@ -4096,19 +4102,26 @@ function capeAfter(H, dt) {
   C.twv = (C.twv || 0) + (clamp(dtw / Math.max(dt, 1e-3) * .12, -1, 1) - (C.twv || 0)) * Math.min(1, dt * 5); // the torso's own twist in a swing
   C.t += dt;
   const t = C.t, w = 1.4 + mk * 4, fl = mk * .05 + C.atk * .07, n = C.nc;
+  const bl = Math.min(1, mk * .9 + C.atk * .8); // (how full the cloth is of air)
   const top = .22 + C.atk * .3 + mk * .08, held = r.backFlaps?.[0]?.lidDrop || 0; // (strapped under a slung shield or blade down to here: those lengths lie flat)
   for (let i = 0; i <= n; i++) {
     const col = C.cols[i], u = i / n - .5;
     col[0].rotation.x = 0; bendChain(col, H.R, { lo: 0, hi: 1.2, side: .3, first: 'max' });
     for (const p of col) p.rotation.x *= .55; // (wool is heavier than the rope: it lifts about half as far)
     if (col[0].rotation.x > top) { col[1].rotation.x += (col[0].rotation.x - top) * .5; col[0].rotation.x = top; } // (bound at her shoulders, its top lifts only so far: the cloth below curves out instead)
+    // capes2 (Roy: "running, it reads as a board"): in a run or a blow the cloth fills like a sail instead of lifting flat:
+    // the middle lifts further than the edges (a belly that keeps its depth seen from the side), the edges droop and curl
+    // in towards her, the hem fans wider, and the waves along it grow and run across it, so its outline is never straight
+    const e = 4 * u * u;
     for (let j = 0; j < col.length; j++) {
       const p = col[j], d = j / Math.max(1, col.length - 1);
       if (held > j * C.seg + .02) { p.rotation.x = 0; p.rotation.z = j ? 0 : C.fan[i]; continue; }
-      const wav = Math.sin(t * w + i * .85 - j * 1.15) * (.012 + .03 * d) * (1 + mk * 1.2 + C.atk);
-      p.rotation.x += fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d;
-      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35)) - (C.sw + C.twv) * .05 * (j + 1)
-        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * C.atk * .04 * (j + 1);
+      const wav = Math.sin(t * w + i * 1.1 - j * 1.3) * (.014 + .036 * d) * (1 + mk * 2.4 + C.atk * 1.6)
+        + Math.sin(t * w * 1.7 - i * 1.9 + j * .7) * .02 * d * bl; // (a second, crossing wave: the hem ripples, never a straight edge)
+      p.rotation.x = p.rotation.x * (1 + bl * (.3 - .75 * e)) + fl * (.4 + d) * (j ? 1 : .5) + wav + C.atk * .05 * d
+        - (j ? bl * e * .14 * j : 0) + (j === 1 ? bl * (1 - e) * .08 : 0); // (the belly: the middle lifted, the edges drooping)
+      p.rotation.z = p.rotation.z * .6 + (j ? 0 : C.fan[i] * (1 + C.atk * .35 + bl * .3)) - (C.sw + C.twv) * .05 * (j + 1)
+        + Math.sin(t * w * .7 + i * .55 - j * .9) * .012 * (j + 1) * (1 + mk) + u * (C.atk * .04 + bl * .05) * (j + 1);
     }
   }
   layCape(C);

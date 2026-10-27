@@ -1,4 +1,4 @@
-// Phase B server tests: the migration on Supabase's own Postgres, behind Supabase Auth and PostgREST (stack.mjs), driven
+// Phase B, C and D server tests: the migration on Supabase's own Postgres, behind Supabase Auth and PostgREST (stack.mjs), driven
 // through the game's own client (js/online/client.js) and by hand-made requests that a modified client could send.
 //   node server/supabase/test/db.test.mjs            (needs docker and psql; about a minute)
 // Prints one line per check and "DB: n passed, m failed"; exits 1 on any failure.
@@ -10,6 +10,7 @@ import { SETUP, buildSetup } from '../make-setup.mjs';
 import { createClient } from '../../../js/online/client.js';
 import { SERVER_COPY, TARGET_HOURS, BANDS, hoursToReach, SHOP_TIERS, SHOP_MAX_LEVEL } from '../../../js/online/pacing.js';
 import { usernameProblem, characterNameProblem, usernameLocalPart, normName, usernameEmail } from '../../../js/online/names.js';
+import { BODIES, HAIRS, OUTFITS, SKINS, WEAPONS, HAIR_COLORS, START, VAL_LOOK, validAppearance } from '../../../js/online/appearance.js';
 
 const DOMAIN = 'players.serpents-oath.invalid';
 const DUMMY_CODE = 'dummy-test-code-7Q';
@@ -312,7 +313,7 @@ try {
       ok('portrait: a PNG is stored and served to the site as base64', r.body[0].name === c4.name && r.body[0].portrait_png_base64 === pic && Buffer.from(r.body[0].portrait_png_base64, 'base64').subarray(1, 4).toString() === 'PNG');
       ok('portrait: not base64 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: '***not base64***' }))) === 'PORTRAIT_INVALID');
       ok('portrait: not a PNG (a JPEG) -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(60).fill(1)]).toString('base64') }))) === 'PORTRAIT_INVALID');
-      ok('portrait: bigger than 256 x 256 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(300, 40, false) }))) === 'PORTRAIT_INVALID');
+      ok('portrait: wider than 256 -> PORTRAIT_INVALID', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(300, 40, false) }))) === 'PORTRAIT_INVALID');
       ok('portrait: over 30 KB -> PORTRAIT_TOO_LARGE', (await errCode(A.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: png(256, 200) }))) === 'PORTRAIT_TOO_LARGE');
       ok('portrait: another player\'s character -> NOT_FOUND', (await errCode(B.rpc('set_character_portrait', { p_id: c4.id, p_png_base64: pic }))) === 'NOT_FOUND');
       r = await raw('PATCH', `/rest/v1/characters?id=eq.${c4.id}`, { token: aTok, body: { portrait_png: 'AAAA' } });
@@ -324,6 +325,56 @@ try {
     // the account goes, its profile and characters go with it
     s.psql(`delete from auth.users where id = '${A.user.id}'`, { user: 'supabase_admin' });
     ok('account delete (dashboard): profile and characters go too', s.psql(`select count(*) from public.characters where account_id = '${A.user.id}'`, { user: 'supabase_admin' }) === '0' && s.psql(`select count(*) from public.profiles where id = '${A.user.id}'`, { user: 'supabase_admin' }) === '0');
+  }
+
+  // ============================================================== Phases C and D: the world clock, the start, skills, appearance, the full-body picture
+  {
+    const sortKeys = (o) => JSON.stringify(Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])));
+    const cStore = memStore(), C = client(cStore), D = client();
+    await C.register('Cleo_cd', 'cleo-pass-123'); await D.register('Dora_cd', 'dora-pass-123');
+    const wc = await C.rpc('world_clock'), anonWc = await raw('POST', '/rest/v1/rpc/world_clock', { body: {} });
+    ok('world clock: the server\'s time in seconds, for players and the site alike', Math.abs(wc - Date.now() / 1000) < 120 && typeof anonWc.body === 'number' && Math.abs(anonWc.body - wc) < 60, `${wc} / ${anonWc.body}`);
+    const start = JSON.parse(s.psql(`select value from private.online_config where key = 'start'`, { user: 'supabase_admin' }));
+    ok('start: the server copy equals js/online/appearance.js START (a hamlet near Elaia, no skills)', sortKeys(start) === sortKeys(START) && start.near === 'elaia' && start.at === 'hamlet' && Array.isArray(start.skills) && start.skills.length === 0, JSON.stringify(start));
+    // every combination of the ids, plus wrong ones, judged alike by the browser and the server
+    const looks = [];
+    for (const body of [...BODIES, 'x']) for (const hair of [...HAIRS.f, ...HAIRS.m, 'bald']) for (const outfit of [...OUTFITS.f, ...OUTFITS.m]) for (const skin of [...SKINS, 'skin_9']) for (const weapon of [...WEAPONS, 'shield']) looks.push({ body, hair, skin, outfit, weapon });
+    for (const hc of [...HAIR_COLORS, 'green', null, 7]) for (const body of BODIES) looks.push({ body, hair: HAIRS[body][1], skin: 'skin_1', outfit: OUTFITS[body][0], weapon: 'spear', hair_color: hc });
+    const verdicts = s.psql(`select string_agg(case when public.valid_appearance(x) then '1' else '0' end, '' order by i) from jsonb_array_elements(${sqlStr(JSON.stringify(looks))}::jsonb) with ordinality t(x, i)`, { user: 'supabase_admin' });
+    const js = looks.map((a) => (validAppearance(a) ? '1' : '0')).join(''), diff = looks.filter((a, i) => js[i] !== verdicts[i]);
+    ok(`appearance: the browser and the server agree on all ${looks.length} looks (${[...js].filter((x) => x === '1').length} valid: 2 bodies x 3 hairs x 3 skins x 2 outfits x 3 weapons, and 6 hair colours)`, !diff.length && [...js].filter((x) => x === '1').length === 108 + 12, JSON.stringify(diff.slice(0, 2)));
+    const kl = await C.rpc('create_character', { p_name: 'Kleio', p_appearance: { body: 'm', hair: 'm_locks', skin: 'skin_1', outfit: 'm_white_chiton', weapon: 'axe' } });
+    const skillsOf = (X) => X.select(`character_skills?select=skill_id,rank,source&character_id=eq.${kl.id}`);
+    ok('create: a man with the starter axe is made; no hair colour sent: the man\'s default (black)', kl.appearance.body === 'm' && kl.appearance.weapon === 'axe' && kl.appearance.hair_color === 'black' && kl.level === 1);
+    const wh = await C.rpc('create_character', { p_name: 'Leuke', p_appearance: { ...VAL_LOOK, hair: 'f_loose', hair_color: 'white' } });
+    ok('create: a white-haired woman: the hair colour is stored', wh.appearance.hair_color === 'white' && wh.appearance.hair === 'f_loose');
+    ok('create: an unknown hair colour is refused', (await errCode(C.rpc('create_character', { p_name: 'Chloris', p_appearance: { ...VAL_LOOK, hair_color: 'green' } }))) === 'APPEARANCE_INVALID');
+    ok('create: a new character starts with no skills (no Dash; only the basic attack)', (await skillsOf(C)).length === 0);
+    s.psql(`insert into public.character_skills (character_id, skill_id, source, source_ref) values ('${kl.id}', 'charge', 'quest', 'tutorial_2')`, { user: 'supabase_admin' });
+    const mine = await skillsOf(C);
+    ok('skills: the owner reads its character\'s skills (rank 1 by default)', mine.length === 1 && mine[0].skill_id === 'charge' && mine[0].rank === 1 && mine[0].source === 'quest');
+    ok('skills (RLS): another player sees none of them', (await skillsOf(D)).length === 0);
+    let r = await raw('POST', '/rest/v1/character_skills', { token: tokenOf(C, cStore), body: { character_id: kl.id, skill_id: 'bound', source: 'shop' } });
+    ok('skills (RLS): a player cannot grant itself a skill', r.status >= 400 && (await skillsOf(C)).length === 1, `${r.status}`);
+    r = await raw('PATCH', `/rest/v1/character_skills?character_id=eq.${kl.id}`, { token: tokenOf(C, cStore), body: { rank: 5 } });
+    ok('skills (RLS): nor raise its rank', (await skillsOf(C))[0].rank === 1, `${r.status}`);
+    r = await raw('GET', '/rest/v1/character_skills?select=skill_id');
+    ok('skills (RLS): the site (anon) reads none', r.status === 401 || (r.status === 200 && r.body.length === 0), `${r.status}`);
+    // the full-body picture (js/online/portrait.js: 160 x 320)
+    const full = png(160, 320, false);
+    ok('portrait: a full-body 160 x 320 picture is taken', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: 'data:image/png;base64,' + full }))) === 'NO_ERROR'
+      && (await C.select(`characters?select=portrait_png&id=eq.${kl.id}`))[0].portrait_png === full);
+    ok('portrait: up to 256 x 512', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(256, 512, false) }))) === 'NO_ERROR');
+    ok('portrait: taller than 512 -> PORTRAIT_INVALID', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(120, 600, false) }))) === 'PORTRAIT_INVALID');
+    ok('portrait: a 160 x 320 picture over 30 KB (noise) -> PORTRAIT_TOO_LARGE', (await errCode(C.rpc('set_character_portrait', { p_id: kl.id, p_png_base64: png(160, 320) }))) === 'PORTRAIT_TOO_LARGE');
+    ok('portrait: the stored one is still the last good one', (await C.select(`characters?select=portrait_png&id=eq.${kl.id}`))[0].portrait_png.length < 20000);
+    // the sanctuary's own read: the characters with their gear and weapon out of the last save
+    await C.rpc('save_character_world', { p_id: kl.id, p_world: { hero: { gear: { body: 'battle_dress' }, weapon: 'village_axe' } }, p_rev: kl.rev | 0 });
+    const row = (await C.select('characters?select=id,slot,name,level,exp,appearance,portrait_png,portrait_at,gear:world->hero->gear,weapon:world->hero->>weapon&order=slot.asc'))[0];
+    ok('sanctuary read: name, level, look, picture and when it was painted, and the gear and weapon of the last save', row.name === 'Kleio' && row.weapon === 'village_axe' && row.gear?.body === 'battle_dress' && !!row.portrait_png && Math.abs(Date.parse(row.portrait_at) - Date.now()) < 120000, JSON.stringify({ ...row, portrait_png: !!row.portrait_png }));
+    await C.rpc('delete_character', { p_id: kl.id, p_confirm_name: 'kleio' });
+    ok('delete: its skills reach no one any more (no character holds them)', (await skillsOf(C)).length === 0 && (await C.select(`characters?select=id&id=eq.${kl.id}`)).length === 0);
+    ok('phase C/D migration: no destructive words (the live project takes it through a connector)', !/drop|delete|truncate/i.test(readFileSync(new URL('../migrations/20261027120000_phase_cd.sql', import.meta.url), 'utf8')));
   }
 
   // ============================================================== online pacing config: the server's copy agrees
