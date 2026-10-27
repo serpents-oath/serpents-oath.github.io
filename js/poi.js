@@ -1841,11 +1841,11 @@ const TITLE = Object.fromEntries(Object.entries(ARCHETYPES).filter(([, A]) => A.
 const ROLE_COLOR = Object.fromEntries(Object.entries(ARCHETYPES).map(([k, A]) => [k, A.color]));
 // the four trades (see shops.js); their marks over the head share these colours. Towns keep all four, villages only
 // the priest and the weaponsmith. The first three keep their old order so their faces (the seeds) stay as they were
-export const SHOP_ROLES = new Set(['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist']);
+export const SHOP_ROLES = new Set(['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter']); // (crafter: online only, see planFolk)
 // round 28 (Roy): the fifth trade, in EVERY town and village: the alchemist fuses three of a thing into one of a finer grade (fusion.js)
 const tradesOf = (S) => (S.big >= 2 ? ['priest', 'armourer', 'trader', 'weaponsmith'] : ['priest', 'weaponsmith']);
 const TRADE_NAME = {
-  weaponsmith: L('מוכר הנשק', 'Weaponsmith'), armourer: L('השריונאי', 'Armourer'), trader: L('הסוחר הנודד', 'Trader'), priest: L('הכוהן', 'Priest'), alchemist: L('האלכימאי', 'Alchemist'),
+  weaponsmith: L('מוכר הנשק', 'Weaponsmith'), armourer: L('השריונאי', 'Armourer'), trader: L('הסוחר הנודד', 'Trader'), priest: L('הכוהן', 'Priest'), alchemist: L('האלכימאי', 'Alchemist'), crafter: L('האומנית', 'Artificer'),
 };
 const TRADE_WHERE = {
   weaponsmith: L('כלי נשק, ליד הנפחייה. קונה גם שלל.', 'Weapons, by the forge. Buys loot too.'),
@@ -1855,6 +1855,8 @@ const TRADE_WHERE = {
   priest: L('כישורים ושיקויים, ליד המקדשון.', 'Skills and draughts, by the shrine.'),
   alchemist: L('מאחד שלושה פריטים זהים לאחד מעולה יותר, בכיכר.', 'Fuses three of a kind into one finer, on the square.'),
   temple: L('כישורים ושיקויים, בתוך המקדש.', 'Skills and draughts, inside the temple.'),
+  crafter: L('יוצרת ציוד מחומרים של מפלצות חזקות, ליד הנפחייה.', 'Crafts gear from the materials of strong monsters, by the forge.'),
+  crafterSquare: L('יוצרת ציוד מחומרים של מפלצות חזקות, בכיכר.', 'Crafts gear from the materials of strong monsters, on the square.'),
 };
 // where each trade keeps shop, the same on every visit (and on the maps): the weaponsmith by the forge, the armourer
 // behind the first free market stall, the trader at the far stall, the priest inside the temple of a walled town or
@@ -1869,6 +1871,8 @@ function tradeSpot(S, role) {
     case 'armourer': return stall(nM < last ? nM : -1) || sp.plaza[2] || sp.well;
     case 'trader': return stall(last > nM ? last : -1) || sp.plaza[3] || sp.well;
     case 'alchemist': return sp.plaza[4] || sp.plaza[1] || sp.well;
+    // online only: the artificer by the forge, on the far side from the weaponsmith (else a corner of the square)
+    case 'crafter': return sp.forge ? (() => { const a = sp.forge.ry - Math.PI, [dx, dz] = turn(2.45, .65, a); return { x: sp.forge.x + dx, z: sp.forge.z + dz, ry: a }; })() : sp.plaza[5] || sp.plaza[2] || sp.well;
   }
   return null;
 }
@@ -2091,6 +2095,7 @@ function planFolk(S) {
   if (S.templeKeeper && !S.home) roles.push('acolyte');
   roles.push('alchemist'); // round 28: the fusion NPC, last so every other face and id stays as it was
   roles.push(...extraRoles(S)); // round 33 (NPC): the watch, a scholar, a farmer (npcs.js), after everyone older
+  if (isOnline()) roles.push('crafter'); // BETA ONLINE (Roy 27.10): the artificer in every town (js/online/craft/), last of all so every other citizen keeps their seed and id; never in the campaign
   const count = {}, base = hashStr(S.id);
   S.folk = roles.map((role, k) => {
     const i = count[role] = (count[role] ?? -1) + 1;
@@ -2156,7 +2161,7 @@ class Townsfolk {
     switch (npc.role) {
       case 'smith': return sp.forge;
       case 'merchant': return sp.stalls[npc.f.i]?.back;
-      case 'priest': case 'weaponsmith': case 'armourer': case 'trader': case 'alchemist': return tradeSpot(npc.S, npc.role);
+      case 'priest': case 'weaponsmith': case 'armourer': case 'trader': case 'alchemist': case 'crafter': return tradeSpot(npc.S, npc.role);
       case 'acolyte': return npc.S.templeKeeper || sp.plaza[0];
       case 'fisher': return sp.shore || sp.plaza[1];
       case 'shepherd': return sp.out[npc.f.i % Math.max(1, sp.out.length)];
@@ -2317,6 +2322,7 @@ class Townsfolk {
     if (npc.onTalk) { npc.onTalk(npc); return; }
     if (npc.talking) return;
     if (npc.role === 'alchemist' && g.fusion) { g.fusion.open(npc); return; }
+    if (npc.role === 'crafter') { g.craft?.open(npc); return; } // online only (js/online/craft/)
     if (SHOP_ROLES.has(npc.role) && g.shops) { g.shops.open(npc); return; }
     npc.talking = true;
     const line = this.line(npc);
@@ -2512,18 +2518,18 @@ export function registerPOIs(g) {
     return null;
   };
   // the trades of a town for the maps (maps.js): where each keeps shop, what it sells
-  const ORDER = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist'];
+  const ORDER = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];
   g.tradeSpots = (S) => S.tradeMarks ||= (S.folk || []).filter((f) => SHOP_ROLES.has(f.role)).sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role)).map((f) => {
     const q = tradeSpot(S, f.role);
-    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[f.role === 'priest' && S.templeDoor ? 'temple' : f.role === 'weaponsmith' && !S.spots.forge ? 'weaponsmithSquare' : f.role] };
+    return q && { role: f.role, x: q.x, z: q.z, name: TRADE_NAME[f.role], text: TRADE_WHERE[f.role === 'priest' && S.templeDoor ? 'temple' : (f.role === 'weaponsmith' || f.role === 'crafter') && !S.spots.forge ? f.role + 'Square' : f.role] };
   }).filter(Boolean);
   // the first time V walks into a town, a note of who keeps shop there and where (never in the prologue or a cutscene)
   const tradeNote = (S) => {
     if (g.flags.tradesSeen?.[S.id] || g.cutscene || g.state !== 'play' || !g.story || g.story.ch === 'prologue' || g.ui?.modal) return;
     (g.flags.tradesSeen ||= {})[S.id] = 1;
     const W = { weaponsmith: S.spots.forge ? L('מוכר הנשק ליד הנפחייה', 'the weaponsmith by the forge') : L('מוכר הנשק בכיכר', 'the weaponsmith on the square'), armourer: L('השריונאי בשוק', 'the armourer at the market'),
-      trader: L('הסוחר הנודד בקצה השוק', 'the trader at the end of the market'), priest: S.templeDoor ? L('הכוהן בתוך המקדש', 'the priest inside the temple') : L('הכוהן ליד המקדשון', 'the priest by the shrine'), alchemist: L('האלכימאי בכיכר', 'the alchemist on the square') };
-    const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist'].filter((r) => S.folk.some((f) => f.role === r)).map((r) => t(W[r]));
+      trader: L('הסוחר הנודד בקצה השוק', 'the trader at the end of the market'), priest: S.templeDoor ? L('הכוהן בתוך המקדש', 'the priest inside the temple') : L('הכוהן ליד המקדשון', 'the priest by the shrine'), alchemist: L('האלכימאי בכיכר', 'the alchemist on the square'), crafter: L('האומנית', 'the artificer') };
+    const list = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'].filter((r) => S.folk.some((f) => f.role === r)).map((r) => t(W[r]));
     g.ui?.toast?.(`<b>${t(S.p.name)}</b>: ${list.join(' · ')}`, 6500);
   };
 

@@ -14,7 +14,7 @@
 //             (models.js animateRig): hammering, sweeping, reaping, trading, mending nets, reading, standing watch,
 //             leaning on a staff, praying; and the talk gestures (each citizen has their own way of talking with the
 //             hands). Arms holding something (r.holds) are left to the hold.
-import { makeVillager, makeBlacksmith, makeFisherman, makeShepherd, makeElder, makeTemplePriest, makeWeaponsmith, makeArmourer, makeTrader, makeAlchemist, makeGuard, makeScholar, makeFarmer } from './cast.js';
+import { makeVillager, makeBlacksmith, makeFisherman, makeShepherd, makeElder, makeTemplePriest, makeWeaponsmith, makeArmourer, makeTrader, makeAlchemist, makeCrafter, makeGuard, makeScholar, makeFarmer } from './cast.js';
 
 const L = (he, en) => ({ he, en });
 
@@ -64,6 +64,10 @@ export const ARCHETYPES = {
     interact: { r: 2.3, h: 2.5 }, collide: { r: .34, h: 1.9 }, behavior: B({ home: 'trade', work: 'trade', share: .5, glance: 8, night: true }) },
   alchemist: { faction: 'market', shop: 'alchemist', model: (f, S, tint) => makeAlchemist(f.seed, tint), title: [' האלכימאי', ' the Alchemist', ' האלכימאית', ' the Alchemist'], color: '#4adcb4', lines: 'general', voice: 'folk', variation: 'uniform',
     interact: { r: 2.3, h: 2.5 }, collide: { r: .32, h: 1.85 }, behavior: B({ home: 'trade', work: 'read', share: .3, glance: 8, night: true }) },
+  // BETA ONLINE (Roy 27.10): the artificer who crafts high-level gear from the materials of high-level monsters; poi.js plans her
+  // in every town and village ONLINE ONLY (js/online/craft/), so the campaign's folk are exactly as they were
+  crafter: { faction: 'market', shop: 'crafter', online: true, model: (f, S, tint) => makeCrafter(f.seed, tint), title: [' האומן', ' the Artificer', ' האומנית', ' the Artificer'], color: '#ff9a4a', lines: 'smith', voice: 'folk', variation: 'uniform',
+    interact: { r: 2.3, h: 2.5 }, collide: { r: .32, h: 1.85 }, behavior: B({ home: 'trade', work: 'hammer', share: .45, glance: 8, night: true }) },
   acolyte: { faction: 'temple', model: (f, S, tint) => makeTemplePriest(f.seed, tint, { broom: true }), title: [' שומר המקדש', ' the Temple Keeper', ' שומרת המקדש', ' the Temple Keeper'], color: '#f0d890', lines: 'acolyte', voice: 'folk', variation: 'uniform',
     interact: { r: 2.3, h: 2.5 }, collide: { r: .32, h: 1.85 }, behavior: B({ home: 'temple', work: 'sweep', share: .6, glance: 5, night: true }) },
   // round 33 (NPC): the watch, the stoa's scholar and the village field hand
