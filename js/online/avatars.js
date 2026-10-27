@@ -1,5 +1,6 @@
-// BETA ONLINE, Phase H: the other players in the world. Each one is the game's own character rig (models.js; with Phase
-// D merged, js/online/heroes.js makeHero dresses it from the appearance: set g.avatarRig = (appearance) => rig), wearing
+// BETA ONLINE, Phase H: the other players in the world. Each one is the game's own character rig, built from its
+// appearance by js/online/heroes.js makeHero (the same body, hair, skin and outfit the sanctuary shows; g.avatarRig, when
+// set, overrides it), wearing
 // the outfit of its appearance and the weapon it holds, moved smoothly between the positions it sends a few times a
 // second (drawn a quarter second behind, so there is always a next point to move toward) and animated by the same
 // animateRig the heroine uses: the gait follows the real speed over the ground, so walking and running look as hers do.
@@ -7,9 +8,10 @@
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
+import { makeHero } from './heroes.js';
+import { WEAPON_ITEM as STARTER, OUTFIT_DRESS } from './appearance.js';
 
 export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 };
-const STARTER = { sword: 'village_blade', spear: 'village_spear', axe: 'village_axe' };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const weaponId = (p) => {
   const id = p.weapon && forgedWeapon(p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
@@ -22,7 +24,7 @@ export function createAvatars(g, rt) {
 
   function build(p) {
     let rig;
-    try { rig = g.avatarRig?.(p.appearance || {}) || null; } catch (e) { console.warn('avatarRig', e); rig = null; }
+    try { rig = g.avatarRig?.(p.appearance || {}) || makeHero(p.appearance || {}, { weapon: false }); } catch (e) { console.warn('avatar rig', e); rig = null; }
     rig ||= makeV();
     const a = { id: p.character_id, rig, anim: { moving: false, speed: 1, run: false, calm: true, roll: -1, attackT: -1, stagger: 0, flinch: 0 }, weapon: null, dress: null, shown: false, hiddenAt: 0, x: 0, y: 0, z: 0, ry: 0, tilt: 0, swimT: 0 };
     a.anim.ground = (x, z) => (g.world?.ground ? g.world.ground(x, z) : -1e9);
@@ -36,7 +38,7 @@ export function createAvatars(g, rt) {
     return a;
   }
   function dress(a, p) {
-    const d = /white|chiton/.test(p.appearance?.outfit || '') ? 'home' : 'war', want = typeof p.dress === 'string' ? p.dress : d;
+    const d = OUTFIT_DRESS[p.appearance?.outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d;
     if (a.dress !== want) { a.dress = want; try { setDress(a.rig, want); } catch { /* a rig without the two outfits */ } }
     const w = weaponId(p);
     if (a.weapon !== w) {
@@ -80,7 +82,7 @@ export function createAvatars(g, rt) {
     const me = g.player, list = rt.players(), T = rt.serverNow() - AV.delay, now = performance.now();
     const myZones = new Set(rt.zonesNear(g));
     for (const [id, p] of list) {
-      const b = bufs.get(id), fresh = p.seenAt && now - p.seenAt < 12000 && b?.length;
+      const b = bufs.get(id), fresh = p.seenAt && now - p.seenAt < rt.RT.stale && b?.length;
       const zoneOk = !!p.zone && myZones.has(p.zone); // (in a realm or a cell I do not listen to: not in my world)
       let a = av.get(id);
       const s = fresh && zoneOk ? sample(b, T) : null;

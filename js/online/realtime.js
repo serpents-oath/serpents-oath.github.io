@@ -38,7 +38,7 @@ export const RT = {
   cell: 1000,         // m: an overworld zone is one cell of this size (the 10 km world: 10 x 10 cells)
   edge: 160,          // m: closer than this to a cell's border, the next cell is listened to as well
   presenceEvery: 60000, presenceMaxAge: 150000, // my presence is renewed each minute; one older than this is not believed
-  stale: 12000,       // ms without a position: the figure is taken out of the world (still listed while present)
+  stale: 45000,       // ms without a position (15 missed beats: a stalled or hidden tab): the figure is taken out of the world (still listed while present)
   // the library, loaded on the first connect: a literal import() so the launcher's esbuild bundle carries it (lazily)
   vendor: () => import('../vendor/supabase-js-2.117.3.mjs'),
 };

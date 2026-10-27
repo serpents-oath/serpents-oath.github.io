@@ -46,7 +46,15 @@ export function startOnlineLayer(g, { audio } = {}) {
     if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
     tries = 0;
   }
+  // what the others see of me beyond my position, kept up to date once a second: the weapon in my hand, my level, and
+  // which of the two outfits I wear (rt.setMyState sends it only when it changes)
+  let mineT = 0;
+  const mine = () => {
+    const H = g.hero, r = g.player?.rig; if (!H) return;
+    rt.setMyState({ weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null });
+  };
   g.rtFrame = (dt) => {
+    if ((mineT -= dt) <= 0) { mineT = 1; mine(); }
     rt.frame();
     avatars.update(dt);
     overhead.update();

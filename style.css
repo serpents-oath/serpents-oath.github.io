@@ -2838,7 +2838,7 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
    bubbles, the chat on the left, the right-click menu. Kept light: they sit over the world, not in front of it ---------- */
 #rt-over { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
 .rt-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
-.rt-stack { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
+.rt-stack { position: absolute; left: 0; bottom: 0; width: max-content; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
 .rt-name {
   display: block; white-space: nowrap; font: 600 13px/1.15 var(--font-body); color: var(--parch-hi); letter-spacing: .02em; opacity: .9;
   text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 0 2px 0 rgba(20, 8, 30, .45);
@@ -2847,7 +2847,7 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-hp { width: 48px; height: 6px; margin-top: 2px; background: var(--hp-dk); border: 1px solid #1c1018; border-radius: var(--rad-pip, 2px); overflow: hidden; }
 .rt-hp i { display: block; height: 100%; background: linear-gradient(var(--hp-hi) 0 1px, var(--hp) 1px); transition: width .2s linear; }
 .rt-bub {
-  position: relative; max-width: 196px; margin-bottom: 7px; padding: 3px 8px 4px; border-radius: 6px;
+  position: relative; width: max-content; max-width: 196px; margin-bottom: 7px; padding: 3px 8px 4px; border-radius: 6px;
   font: 500 13px/1.3 var(--font-body); color: var(--ink); background: rgba(245, 236, 214, .93); border: 2px solid var(--night);
   box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .55), 0 2px 0 rgba(20, 8, 30, .4); text-align: center; overflow-wrap: anywhere;
 }
@@ -2876,15 +2876,16 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-l.old { opacity: 0; }
 #rt-chat.open .rt-l.old { opacity: .85; }
 .rt-l .rt-n { color: var(--gold); font-weight: 700; }
-.rt-l.say .rt-n::after { content: ": "; color: var(--parch-2); }
+.rt-l .rt-sep { color: var(--parch-2); }
 .rt-l.mine .rt-n { color: var(--teal); }
 .rt-l.wh { color: #e8cfff; }
-.rt-l.wh .rt-k { font: 700 10px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; color: #c9a0f2; margin-inline-end: 5px; }
+.rt-l.wh .rt-k { font: 700 10px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; color: #c9a0f2; margin-inline-end: 1px; }
 .rt-l.wh .rt-n { color: #d7a8ff; }
-.rt-l.wh .rt-n::after { content: ": "; color: #c9a0f2; }
+.rt-l.wh .rt-sep { color: #c9a0f2; }
 .rt-l.sys { color: var(--parch-2); font-style: italic; font-size: 13px; }
 .rt-l.sys.bad { color: #ffb4a2; }
 .rt-entry { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 5px 10px; border-radius: var(--rad-panel, 8px); box-shadow: var(--fr-sm); }
+.rt-entry[hidden] { display: none; }
 .rt-chan { flex: none; font: 700 11px/1 var(--font-px); letter-spacing: .08em; text-transform: uppercase; color: var(--bronze-dk); white-space: nowrap; }
 html[lang="he"] .rt-chan, html[lang="he"] .rt-l.wh .rt-k { font: 700 12px/1 "Rubik", sans-serif; letter-spacing: 0; }
 .rt-entry.wh .rt-chan { color: #7436b8; }

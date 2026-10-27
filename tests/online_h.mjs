@@ -54,7 +54,10 @@ if (process.env.REUSE) {
   s = { url: `http://127.0.0.1:${BASE + 3}`, keys: { publishable: 'sb_publishable_localtest_0000000000000000' }, psql, stop: async () => {} };
 } else s = await startStack({ base: BASE, tag: TAG, realtime: true, log: (m) => console.log('[stack]', m) });
 const KEY = s.keys.publishable;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+// two browsers: each player's page gets its own GPU process (one software-rendered world keeps a shared one too busy for
+// a second page even to load)
+const launch = () => chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await launch(), browser2 = await launch();
 
 // ---------- accounts and characters, made the way the game makes them (Auth sign-up, rpc create_character) ----------
 async function api(p, body, token, method = 'POST') {
@@ -76,8 +79,8 @@ const HERA = await player('hera_h', 'Hera'), ZEUS = await player('zeus_h', 'Kadm
 console.log('characters', HERA.ch?.id, ZEUS.ch?.id, ERIS.ch?.id);
 
 const configJs = `export const SUPABASE_URL = ${JSON.stringify(s.url)}; export const SUPABASE_KEY = ${JSON.stringify(KEY)}; export const EMAIL_DOMAIN = ${JSON.stringify(DOMAIN)};`;
-async function newContext(who) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+async function newContext(who, br = browser) {
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 720 } });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   await ctx.route('**/js/online/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: configJs }));
   if (who) await ctx.addInitScript((sess) => { try { localStorage.setItem('so-online-session', JSON.stringify(sess)); } catch { /* */ } }, who.session);
@@ -85,6 +88,7 @@ async function newContext(who) {
 }
 // both near Elaia, a few metres apart, in daylight
 const PLACE = (dx, dz) => `play=1&nohow=1&nosave=1&lvl=12&story=ch2&place=elaia&dx=${dx}&dz=${dz}&hour=11&lang=en`;
+// q: a dev start (?play=1...), or 'sanctuary': the real way in (the sanctuary, the first hero chosen, Enter world)
 async function open(ctx, q, wait = true) {
   const page = await ctx.newPage(); const errors = [], sockets = [], reqs = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
@@ -92,11 +96,15 @@ async function open(ctx, q, wait = true) {
   page.on('request', (r) => reqs.push(r.url()));
   page.on('requestfailed', (r) => console.log('  [reqfail]', r.url().slice(0, 120), r.failure()?.errorText));
   page.on('response', (r) => { if (r.status() >= 400 && r.url().startsWith(s.url)) console.log('  [http]', r.status(), r.url().slice(s.url.length, s.url.length + 100)); });
-  await page.goto(`${GAME}?${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 300000 });
+  if (q === 'sanctuary') {
+    await page.goto(`${GAME}?mode=online&lang=en&still=1&nohow=1`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await page.waitForSelector('#title.sanct .splace[data-slot="0"]', { timeout: 300000 });
+    await page.click('#title .splace[data-slot="0"]'); await page.keyboard.press('Enter');
+  } else await page.goto(`${GAME}?${q}`, { waitUntil: 'domcontentloaded', timeout: 300000 });
+  await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 480000 });
   page.on('console', (m) => { if (/online|rt|realtime|error/i.test(m.text())) console.log('  [page]', m.type(), m.text().slice(0, 300)); });
   if (wait) {
-    try { await page.waitForFunction(() => window.__rt?.status === 'on' && __rt.chat, null, { timeout: 60000 }); } catch (e) {
+    try { await page.waitForFunction(() => window.__rt?.status === 'on' && __rt.chat, null, { timeout: 300000 }); } catch (e) {
       console.log('  rt state:', JSON.stringify(await page.evaluate(() => ({ s: window.__rt?.status, err: window.__rt?.lastError, d: window.__rt?._debug?.() })).catch((x) => String(x))).slice(0, 1500));
       console.log('  stack requests:', reqs.filter((u) => u.startsWith(s.url)).map((u) => u.slice(s.url.length, s.url.length + 80)).join(' | '));
       throw e;
@@ -115,7 +123,9 @@ const probe = (page) => page.evaluate(() => { window.__leak = []; for (const t o
 const leaked = (page) => page.evaluate(() => { const l = window.__leak.slice(); window.__leak.length = 0; return l; });
 const log = (page) => page.evaluate(() => [...document.querySelectorAll('#rt-chat .rt-l')].map((li) => li.className.replace('rt-l ', '') + '|' + li.textContent));
 const shot = async (page, name) => { try { await page.screenshot({ path: path.join(SHOTS, name), timeout: 240000 }); console.log('shot', path.join(SHOTS, name)); } catch (e) { console.log('shot failed', name, e.message.split('\n')[0]); } };
-async function until(page, fn, arg, ms = 20000) { try { await page.waitForFunction(fn, arg, { timeout: ms, polling: 200 }); return true; } catch { return false; } }
+// (every wait x SLOWK, default 3: a machine busy with other software-rendered games answers slowly; a pass is never slower)
+const SLOWK = +(process.env.SLOWK || 3);
+async function until(page, fn, arg, ms = 20000) { try { await page.waitForFunction(fn, arg, { timeout: ms * SLOWK, polling: 200 }); return true; } catch { return false; } }
 
 try {
   // ============================================================== 7a. the campaign: no socket, no library
@@ -130,8 +140,12 @@ try {
   }
 
   // ============================================================== 1. two players connect and see each other
-  const ctxA = await newContext(HERA), ctxB = await newContext(ZEUS);
-  const [A, B] = await Promise.all([open(ctxA, PLACE(40, 10) + '&mode=online'), open(ctxB, PLACE(44, 12) + '&mode=online')]);
+  const ctxA = await newContext(HERA), ctxB = await newContext(ZEUS, browser2);
+  // one after the other: two software-rendered worlds loading at once starve each other's main thread
+  const A = await open(ctxA, 'sanctuary'), B = await open(ctxB, 'sanctuary');
+  // both new heroes start on the same spot by the hamlet near Elaia (play.js onlineSpawn): Kadmos steps 4 m aside
+  await B.page.evaluate(() => { const p = __g.player; p.pos.x += 3; p.pos.z += 2; p.snapGround?.(); });
+  ok('connect: entered through the sanctuary (Enter world), the world clock\'s game', await A.page.evaluate(() => !!__g.onlineChar && !!__g.online));
   ok('connect: both online, each as its own character', (await A.page.evaluate(() => __rt.me())) === HERA.ch.id && (await B.page.evaluate(() => __rt.me())) === ZEUS.ch.id);
   ok('connect: one websocket each, to /realtime/v1', A.sockets.length === 1 && /\/realtime\/v1\/websocket/.test(A.sockets[0]) && B.sockets.length === 1, A.sockets.join());
   const bothSee = await until(A.page, (id) => __rt.playerEntity(id), ZEUS.ch.id, 30000) && await until(B.page, (id) => __rt.playerEntity(id), HERA.ch.id, 30000);
@@ -147,20 +161,29 @@ try {
 
   // ============================================================== 2. one walks, the other sees it
   {
-    const from = await seen(A.page, ZEUS.ch.id);
+    // A records, every frame, where it draws Kadmos (so the check does not depend on how often this test can look)
+    await A.page.evaluate((id) => {
+      window.__trk = []; window.__trkStop = false;
+      const f = () => { const e = __rt.playerEntity(id), av = __rt.layer.avatars.get(id); if (e) __trk.push([performance.now(), e.position.x, e.position.z, !!av?.anim.moving]); if (!__trkStop) requestAnimationFrame(f); };
+      f();
+    }, ZEUS.ch.id);
+    const from = await seen(A.page, ZEUS.ch.id), start = await st(B.page);
     await B.page.bringToFront();
     await B.page.keyboard.down('KeyD');
-    const track = [];
-    for (let i = 0; i < 12; i++) { await sleep(150); const v = await seen(A.page, ZEUS.ch.id); track.push(v); }
+    // walk until Kadmos has really gone 5 m (a loaded machine runs few frames a second)
+    for (let i = 0; i < 120; i++) { await sleep(250); const p = await st(B.page); if (Math.hypot(p.x - start.x, p.z - start.z) > 5) break; }
     await B.page.keyboard.up('KeyD');
-    await sleep(1500);
-    const to = await seen(A.page, ZEUS.ch.id), real = await st(B.page);
+    const real = await st(B.page);
+    const caught = await until(A.page, ({ id, x, z }) => { const e = __rt.playerEntity(id); return e && Math.hypot(e.position.x - x, e.position.z - z) < .6 && !__rt.layer.avatars.get(id).anim.moving; }, { id: ZEUS.ch.id, x: real.x, z: real.z }, 20000);
+    const trk = await A.page.evaluate(() => { window.__trkStop = true; return window.__trk; });
+    const to = await seen(A.page, ZEUS.ch.id);
     const dist = Math.hypot(to.ex - from.ex, to.ez - from.ez);
     ok('walk: the other sees the figure cross the ground (> 3 m)', dist > 3, dist.toFixed(2));
-    ok('walk: it ends where the walker really stopped (< 0.6 m)', Math.hypot(to.ex - real.x, to.ez - real.z) < .6, JSON.stringify({ to, real }));
-    const steps = track.map((v, i) => i ? Math.hypot(v.ex - track[i - 1].ex, v.ez - track[i - 1].ez) : 0).slice(1);
-    ok('walk: smooth (no frozen stretches or jumps between looks)', steps.filter((d) => d > .05).length >= 8 && Math.max(...steps) < 2.5, steps.map((d) => d.toFixed(2)).join(' '));
-    ok('walk: the figure walks (its legs animate) while moving, and stands after', track.slice(3, 10).some((v) => v.moving) && !to.moving && to.anim === 'idle', JSON.stringify(track.map((v) => v.anim)));
+    ok('walk: it ends where the walker really stopped (< 0.6 m)', caught, JSON.stringify({ to, real }));
+    const steps = trk.slice(1).map((v, i) => ({ d: Math.hypot(v[1] - trk[i][1], v[2] - trk[i][2]), dt: (v[0] - trk[i][0]) / 1000 }));
+    const movingFrames = steps.filter((x) => x.d > .005).length, fastest = Math.max(...steps.map((x) => x.d / Math.max(x.dt, 1 / 120)));
+    ok('walk: smooth: drawn moving over many frames, never faster than a run (no jumps)', movingFrames >= 6 && fastest < 14, `${movingFrames} moving frames of ${steps.length}, fastest ${fastest.toFixed(1)} m/s`);
+    ok('walk: the figure walks (its legs animate) while moving, and stands after', trk.some((v) => v[3]) && !to.moving && to.anim === 'idle', JSON.stringify(to.anim));
   }
 
   // ============================================================== 3. chat
@@ -181,18 +204,25 @@ try {
     ok('chat: Esc closed only the field (no pause menu)', !(await A.page.evaluate(() => __rt.chat.isOpen)) && !mid.pause);
     await A.page.keyboard.press('Enter'); await sleep(200);
     await A.page.keyboard.type(text, { delay: 10 });
+    // the bubbles are watched for from before the send (they last a few seconds; a loaded machine looks slowly)
+    const bubble = (page, sel) => page.waitForFunction((sel) => { const b = document.querySelector(sel); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return r.width ? { text: b.querySelector('span').textContent, w: r.width, h: r.height } : null; }, sel, { timeout: 20000, polling: 'raf' }).then((h) => h.jsonValue(), () => null);
+    const bubBP = bubble(B.page, `.rt-tag[data-id="${HERA.ch.id}"] .rt-bub`), bubAP = bubble(A.page, '.rt-tag.me .rt-bub');
     await A.page.keyboard.press('Enter');
     const gotB = await until(B.page, (t) => [...document.querySelectorAll('#rt-chat .rt-l.say')].some((li) => li.textContent === 'Hera: ' + t), text, 10000);
     ok('chat: the second Enter sends; the other\'s log has "Hera: ..."', gotB, (await log(B.page)).slice(-3).join(' / '));
     ok('chat: the field closed after sending', !(await A.page.evaluate(() => __rt.chat.isOpen)));
     ok('chat: my own log has my line too (marked as mine)', await until(A.page, (t) => [...document.querySelectorAll('#rt-chat .rt-l.say.mine')].some((li) => li.textContent.endsWith(t)), text, 8000));
-    const bubB = await until(B.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-bub:not([hidden])`), HERA.ch.id, 6000);
-    const bubA = await until(A.page, () => document.querySelector('.rt-tag.me .rt-bub:not([hidden])'), null, 6000);
-    ok('bubble: over the speaker on the other\'s screen, and over me on mine', bubB && bubA && (await seen(B.page, HERA.ch.id)).bub === text);
-    const box = await B.page.evaluate((id) => { const r = document.querySelector(`.rt-tag[data-id="${id}"] .rt-bub`).getBoundingClientRect(); return { w: r.width, h: r.height }; }, HERA.ch.id);
-    ok('bubble: small (under 200 x 70 px)', box.w <= 200 && box.h <= 70, JSON.stringify(box));
+    const [bubB, bubA] = await Promise.all([bubBP, bubAP]);
+    ok('bubble: over the speaker on the other\'s screen, and over me on mine', bubB?.text === text && bubA?.text === text, JSON.stringify({ bubB, bubA }));
+    ok('bubble: small (under 200 x 70 px)', bubB && bubB.w <= 200 && bubB.h <= 70, JSON.stringify(bubB));
+    ok('bubble: gone after a few seconds', await until(B.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-bub`)?.hidden, HERA.ch.id, 20000));
+    // for the picture: a bubble that stays while the (slow, software-rendered) screenshot is taken
+    await B.page.evaluate(async () => { const m = await import('./js/online/overhead.js'); m.OH.bubbleMin = m.OH.bubbleMax = 600000; });
+    await A.page.evaluate(() => __rt.rpc('chat_send', { p_channel: 'global', p_text: 'Χαίρε! Shall we head for Elaia?' }));
+    await until(B.page, (id) => !document.querySelector(`.rt-tag[data-id="${id}"] .rt-bub`)?.hidden, HERA.ch.id, 20000);
     await shot(B.page, 'h_chat_bubble_B.png');
-    ok('bubble: gone after a few seconds', await until(B.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-bub`)?.hidden, HERA.ch.id, 14000));
+    await B.page.evaluate(async () => { const m = await import('./js/online/overhead.js'); m.OH.bubbleMin = 4200; m.OH.bubbleMax = 9000; for (const T of __rt.layer.overhead.tags.values()) if (T.bubT) T.bubT = performance.now(); });
+    await sleep(8500); // (the burst window of the rate limit passes)
     // the server's rules
     const long = await A.page.evaluate(() => __rt.rpc('chat_send', { p_channel: 'global', p_text: 'x'.repeat(201) }).then(() => 'sent', (e) => e.code));
     ok('server: a line over 200 characters is refused (CHAT_LENGTH)', long === 'CHAT_LENGTH', long);
@@ -216,7 +246,7 @@ try {
     ok('menu: right-click on the other player opens it, with the name and Whisper', menu?.head === 'Hera' && menu.items.includes('Whisper'), JSON.stringify(menu));
     ok('menu: the right button did not raise her shield', menu && !menu.block);
     await shot(B.page, 'h_menu_B.png');
-    await B.page.click('#rt-pmenu [data-a=whisper]'); await sleep(200);
+    await B.page.click('#rt-pmenu [data-a=whisper]', { timeout: 120000 }); await sleep(200);
     const pre = await B.page.evaluate(() => ({ v: document.querySelector('#rt-chat input').value, chan: document.querySelector('#rt-chat .rt-chan').textContent, open: __rt.chat.isOpen }));
     ok('menu: Whisper opens the chat with "/w Hera "', pre.open && pre.v === '/w Hera ' && /Whisper/.test(pre.chan), JSON.stringify(pre));
     await B.page.keyboard.type('a secret for you'); await B.page.keyboard.press('Enter');
@@ -227,7 +257,7 @@ try {
     await A.page.bringToFront();
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/r got it'); await A.page.keyboard.press('Enter');
     ok('whisper: "/r" answers the last whisper', await until(B.page, () => [...document.querySelectorAll('#rt-chat .rt-l.wh.in')].some((li) => /got it/.test(li.textContent)), null, 8000));
-    await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w zeus typed by hand'); await A.page.keyboard.press('Enter');
+    await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w kadmos typed by hand'); await A.page.keyboard.press('Enter');
     ok('whisper: "/w name text" typed (any case of the name)', await until(B.page, () => [...document.querySelectorAll('#rt-chat .rt-l.wh.in')].some((li) => /typed by hand/.test(li.textContent)), null, 8000));
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w Nobody hello'); await A.page.keyboard.press('Enter');
     ok('whisper: to a name that does not exist, the log says so', await until(A.page, () => [...document.querySelectorAll('#rt-chat .rt-l.sys.bad')].some((li) => /no character by that name/i.test(li.textContent)), null, 6000));
@@ -236,7 +266,10 @@ try {
     ok('commands: a "/" line reaches the registered handler, and is not sent as chat', (await A.page.evaluate(() => window.__cmd)) === '1d20' && !(await log(B.page)).some((l) => /roll/.test(l)));
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/?'); await A.page.keyboard.press('Enter');
     ok('commands: an unknown one is answered in the log', await until(A.page, () => [...document.querySelectorAll('#rt-chat .rt-l.sys.bad')].some((li) => /No such command/.test(li.textContent)), null, 4000));
+    // the picture: the chat open (the whole log shows while it is; closed, lines fade after 30 s), a whisper half typed
+    await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w Kadmos see you at the well');
     await shot(A.page, 'h_chat_log_A.png');
+    await A.page.keyboard.press('Escape');
   }
 
   // ============================================================== 5. forging
@@ -294,11 +327,11 @@ try {
   // ============================================================== 7b. online play without a character: quiet
   {
     const fresh = await (async () => { const email = `loner_h@${DOMAIN}`, password = 'loner_h-pass-1'; let r = await api('/auth/v1/signup', { email, password, data: { username: 'loner_h' } }); if (!r.d?.access_token) r = await api('/auth/v1/token?grant_type=password', { email, password }); return { session: { access_token: r.d.access_token, refresh_token: r.d.refresh_token, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: r.d.user.id, username: 'loner_h' } } }; })();
-    const ctx = await newContext(fresh);
+    const br3 = await launch(), ctx = await newContext(fresh, br3); // (a browser of its own, as above)
     const c = await open(ctx, PLACE(10, 10) + '&mode=online', false);
-    await sleep(5000);
+    await until(c.page, () => window.__rt?.lastError === 'NO_CHARACTER', null, 180000); await sleep(3000);
     ok('online, no character yet: no socket, no error, no toast loop', c.sockets.length === 0 && !c.errors.length && (await c.page.evaluate(() => window.__rt?.lastError)) === 'NO_CHARACTER', JSON.stringify({ s: c.sockets, e: c.errors[0] }));
-    await ctx.close();
+    await ctx.close(); await br3.close();
   }
 
   // ============================================================== 8. leaving
@@ -311,7 +344,7 @@ try {
 } catch (e) {
   fail++; console.log('FAIL  (crashed) ' + (e.stack || e));
 } finally {
-  await browser.close(); await s.stop(); srv.close();
+  await browser.close(); await browser2.close(); await s.stop(); srv.close();
 }
 console.log(`ONLINE H: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

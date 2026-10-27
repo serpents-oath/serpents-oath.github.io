@@ -59,17 +59,17 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (!m || typeof m.text !== 'string') return;
     const key = m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     if (seen.size > 400) seen.delete(seen.values().next().value);
-    line(m.c === rt.me() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-x', m.text]]);
+    line(m.c === rt.me() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
     overhead?.say(m.c, m.text);
   }
   function whisperIn(m) {
     if (!m || typeof m.text !== 'string') return;
     const key = 'w|' + m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     lastFrom = m.n;
-    line('wh in', [['rt-k', t(S.from)], ['rt-n', m.n], ['rt-x', m.text]]);
+    line('wh in', [['rt-k', t(S.from) + ' '], ['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
     sfx('ui');
   }
-  const whisperOut = (m) => line('wh out', [['rt-k', t(S.to)], ['rt-n', m.to_n], ['rt-x', m.text]]);
+  const whisperOut = (m) => line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', m.to_n], ['rt-sep', ': '], ['rt-x', m.text]]);
   const errText = (e) => { const code = e?.code || 'UNEXPECTED'; return S.err[code] ? t(S.err[code]) : t(S.err.other).replace('{code}', code); };
 
   // ---------- sending ----------
@@ -136,9 +136,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
       if (e.key !== 'Enter' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
       const a = document.activeElement; if (a && a !== document.body && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(a.tagName)) return;
       if (busy()) return;
-      e.preventDefault(); e.stopImmediatePropagation(); openChat(); return;
+      e.preventDefault(); e.stopImmediatePropagation(); held.add(e.code); openChat(); return;
     }
     e.stopImmediatePropagation(); // nothing reaches the game's listeners (input.js, main.js, the windows)
+    held.add(e.code); // (its keyup too, even when this key closes the field)
     if (e.isComposing) return;
     if (e.key === 'Escape') { e.preventDefault(); field.value = ''; closeChat(); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; const v = field.value; field.value = ''; closeChat(); sendLine(v); return; }
@@ -151,7 +152,8 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (e.key === 'Tab') { e.preventDefault(); return; }
     if (document.activeElement !== field) field.focus({ preventScroll: true }); // a click elsewhere took the focus: typing comes back here
   }
-  const onKeyUp = (e) => { if (!open) return; input.keys.delete(e.code); e.stopImmediatePropagation(); };
+  const held = new Set(); // keys pressed for the chat: their keyups stay here as well
+  const onKeyUp = (e) => { if (!open && !held.delete(e.code)) return; held.delete(e.code); input.keys.delete(e.code); e.stopImmediatePropagation(); };
   const onPress = (e) => { if (open) e.stopImmediatePropagation(); };
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
