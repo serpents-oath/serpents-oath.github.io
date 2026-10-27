@@ -198,6 +198,15 @@ async function controls(mode, page) {
     return on;
   });
   ok(`${mode}: dialogue still calms the fight (as before)`, talk.calm && talk.cut && talk.inv, JSON.stringify(talk));
+  // Esc closes the newest first: the satchel opened over the mount card goes, then the card
+  await page.evaluate(() => { __g.vehicles.showHelp(); }); await sleep(500);
+  await page.evaluate(() => __g.ui.invBtn.click()); await sleep(800);
+  const both = await page.evaluate(() => !!document.getElementById('mounthelp') && __g.ui.invOpen);
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !__g.ui.invOpen, null, { timeout: 60000 }).catch(() => {});
+  const one = await page.evaluate(() => ({ inv: __g.ui.invOpen, card: !!document.getElementById('mounthelp') }));
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('mounthelp'), null, { timeout: 60000 }).catch(() => {});
+  const none = await page.evaluate(() => ({ card: !!document.getElementById('mounthelp'), pause: !!document.getElementById('pause') }));
+  ok(`${mode}: Esc closes the satchel over the mount card first, then the card`, both && !one.inv && one.card && !none.card && !none.pause, JSON.stringify({ both, one, none }));
   if (mode === 'campaign') {
     // the x1.5 key (left Ctrl, on release) still works, a window open or not
     await page.evaluate(() => __g.ui.invBtn.click()); await sleep(500);

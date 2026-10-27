@@ -186,6 +186,9 @@ ok("the game's pointer everywhere in the drawer (no system cursor over empty pla
 // ============================================================================ 4. framing: head to feet inside the canvas
 async function frame(label) {
   await sleep(1400); // (the fit eases over a few frames)
+  // nopause (26.10): the game runs on under the satchel, so a change of gear settles in game time (her weapons going to her back
+  // in town, her idle): a slow machine needs more than the wall-clock wait above for a second of game time to pass
+  { const t0 = await H(() => __g.time); await page.waitForFunction((t0) => __g.time - t0 > 1, t0, { timeout: 180000 }).catch(() => {}); }
   const f = await H(() => {
     const F = __g.ui.previewFrame(), w = document.getElementById('previewwin'), cv = w.querySelector('canvas').getBoundingClientRect(), wr = w.getBoundingClientRect();
     return { F, inWin: cv.left >= wr.left - 1 && cv.right <= wr.right + 1 && cv.top >= wr.top - 1 && cv.bottom <= wr.bottom + 1, inScreen: cv.left >= -1 && cv.top >= -1 && cv.right <= innerWidth + 1 && cv.bottom <= innerHeight + 1, cvw: Math.round(cv.width), cvh: Math.round(cv.height) };
