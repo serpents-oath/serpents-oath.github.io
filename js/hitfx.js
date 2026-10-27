@@ -18,7 +18,7 @@
 //      3 star    a soft four-point impact star that pops, and a thin shock ring
 //      4 crescent a crescent flash along the swing and a tiny puff tinted by what the body is made of (hitreact.js's
 //               hurtProfile body: blood-red for flesh, grey dust for stone, blue-white for metal and crystal...)
-//      5 rays    an anime hit spark: tapered rays and a one-frame white flash (THE DEFAULT, Roy 28.10: red and blue in it,
+//      5 rays    an anime hit spark: tapered rays and a one-frame white flash (THE DEFAULT, Roy 27.10: red and blue in it,
 //               denser: RAYS5 / rays5)
 //    A big hit (more than hitreact.js BIG_HIT, 10% of its life) or a crit draws a little bigger. The low tier (phones) throws
 //    fewer sparks, rays and puff (pxfx.js fxCount) and skips the second layers.
@@ -29,7 +29,7 @@ import { hurtProfile, BIG_HIT } from './hitreact.js';
 
 // ---------------------------------------------------------------- the switch
 export const HITFX_STYLES = { 1: 'slash', 2: 'sparks', 3: 'star', 4: 'crescent', 5: 'rays' };
-export const HITFX_STYLE = 5; // Roy (28.10) picked 5, the anime rays, with red and blue in it
+export const HITFX_STYLE = 5; // Roy (27.10) picked 5, the anime rays, with red and blue in it
 // style 5's colour variants (?hitfx5=a|b|c|classic): main rays (with the dark rim under them), the glints between them, the hot core
 export const RAYS5 = {
   a: { main: '#ff4a3a', under: '#6a0c18', glint: '#5ab8ff', core: '#ff6a4a' }, // red rays, blue glints
@@ -208,7 +208,7 @@ export class HitFx {
     } else this.rays5(c, at, hitAng, k, low, o.rays || this.rays);
     return C;
   }
-  // style 5, rays. v31b (Roy 28.10, picked 5: "add a bit of colour, red and blue, so it's more interesting, and a little
+  // style 5, rays. v31b (Roy 27.10, picked 5: "add a bit of colour, red and blue, so it's more interesting, and a little
   // denser"): a one-frame white flash round a hot core, five short main rays (her colour: RAYS5[v].main, under a dark rim and
   // over a white heart) and between them four thinner, shorter glints in the other colour (RAYS5[v].glint). 'classic' is
   // the first version (gold, 3-4 longer rays), kept for comparison
