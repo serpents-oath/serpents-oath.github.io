@@ -33,9 +33,10 @@ const now = () => Math.floor(Date.now() / 1000);
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const rm = (name) => spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
 
-export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, log = () => {} } = {}) {
+export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, log = () => {}, tag: tag0 = process.env.OB_TAG || null } = {}) {
   const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3 };
-  const tag = `ob${base}`, names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest` };
+  const tag = tag0 || `ob${base}`, // the containers' name prefix (env OB_TAG: a parallel run keeps its own)
+    names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest` };
   for (const n of Object.values(names)) rm(n);
   const env = { ...process.env, PGPASSWORD: PW };
   // psql as a role (supabase_admin is the image's superuser; postgres is the role the hosted SQL editor uses)
