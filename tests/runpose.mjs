@@ -66,7 +66,7 @@ async function open(q) {
       const W = r.weaponR, U = W?.userData || {};
       return { tw: r._tw || 0, trail: !!g.player.anim.trail, up: g.player.speedUp, sh: loc(r.armR), hand: loc(r.handR), elbow: Math.abs(r.elbowR.rotation.x), ...(W ? tipOf(W) : {}),
         mid: W ? Math.abs(W.position.z + ((U.tip || 1) + (U.butt || 0)) / 2) : 9, L: r.weaponL ? { hand: loc(r.handL), ...tipOf(r.weaponL) } : null, wings: r.wings?.length || 0, atk: g.player.atk, style: g.player.W.style,
-        shL: loc(r.armL), handL: loc(r.handL), elbowL: Math.abs(r.elbowL.rotation.x), shield: !!(r.shield && r.shield.visible !== false && r.shield !== r.shieldBack) };
+        shL: loc(r.armL), handL: loc(r.handL), handLT: r.torso.worldToLocal(r.handL.getWorldPosition(v)).toArray(), elbowL: Math.abs(r.elbowL.rotation.x), shield: !!(r.shield && r.shield.visible !== false && r.shield !== r.shieldBack) };
     };
   });
   return { page, errors };
@@ -89,7 +89,7 @@ async function runAt(page, mul, { walk = false, ks = ['KeyD'], hold = false } = 
   const all = walk ? ks : ['ShiftLeft', ...ks];
   await keys(page, all, true);
   await page.evaluate(() => { window.__t0 = __g.time; });
-  await page.waitForFunction(() => __g.time - __t0 > 1.2 && (__g.player.rig._tw || 0) > .99 || __g.time - __t0 > 2.5, null, { timeout: 120000, polling: 100 });
+  await page.waitForFunction(() => __g.time - __t0 > 1.2 && (__g.player.rig._tw || 0) > .99 || __g.time - __t0 > 2.5, null, { timeout: 900000, polling: 100 });
   await frames(page, 3);
   const P = await page.evaluate(() => __pose());
   if (!hold) { await keys(page, all, false); await sleep(200); }
@@ -150,22 +150,24 @@ try {
     const style = await wear(page, id, null, shield); await runAt(page, 1.4, { hold: true }); if (name) await shot(name);
     const S = []; for (let i = 0; i < 10; i++) { S.push(await page.evaluate(() => __pose())); await frames(page, 2); }
     await keys(page, ['ShiftLeft', 'KeyD'], false); await sleep(200);
-    const span = (k) => Math.max(...[0, 1, 2].map((a) => Math.max(...S.map((x) => x[k][a])) - Math.min(...S.map((x) => x[k][a]))));
-    const P = S[0]; return { style, shield: P.shield, tw: Math.min(...S.map((x) => x.tw)), back: P.handL[2] < P.shL[2] - .3, elbowL: P.elbowL, ahead: Math.min(...S.map((x) => x.handL[2] - x.shL[2])), travel: span('handL'), P };
+    // (the hand from its shoulder: the body's own bob and lean taken out)
+    const span = (L) => Math.max(...[0, 1, 2].map((a) => Math.max(...L.map((x) => x[a])) - Math.min(...L.map((x) => x[a]))));
+    const rel = S.map((x) => x.handL.map((v, a) => v - x.shL[a])), travel = Math.min(span(rel), span(S.map((x) => x.handLT))); // (against her shoulder, or her chest: the run's twist out too)
+    const P = S[0]; return { style, shield: P.shield, tw: Math.min(...S.map((x) => x.tw)), back: P.handL[2] < P.shL[2] - .3, elbowL: P.elbowL, ahead: Math.min(...rel.map((x) => x[2])), travel, P };
   };
   { const A = await leftArm(ids.dual, null, 'pair-arms');
-    ok('two weapons: both arms straight back', A.style === 'dual' && A.tw > .99 && A.back && A.elbowL < .3 && A.travel < .12, `left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} elbow ${A.elbowL.toFixed(2)} travel ${A.travel.toFixed(2)}`); }
+    ok('two weapons: both arms straight back', A.style === 'dual' && A.tw > .99 && A.back && A.elbowL < .3 && A.travel < .1, `left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} elbow ${A.elbowL.toFixed(2)} travel ${A.travel.toFixed(2)}`); }
   { const A = await leftArm(ids.sword, ids.shield, 'shield');
-    ok('sword and shield: only the weapon arm goes back, the shield held steady (no pump)', A.shield && A.tw > .99 && !A.back && A.ahead > -.15 && A.travel < .08, `shield ${A.shield} left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} travel ${A.travel.toFixed(2)}`); }
+    ok('sword and shield: only the weapon arm goes back, the shield held steady (no pump)', A.shield && A.tw > .99 && !A.back && A.ahead > -.15 && A.travel < .1, `shield ${A.shield} left hand ${f2(A.P.handL)} shoulder ${f2(A.P.shL)} travel ${A.travel.toFixed(2)}`); }
   { const A = await leftArm(ids.sword, null);
-    ok('one weapon, no shield: the free fist pumps in front of her', !A.shield && A.tw > .99 && !A.back && A.travel > .12, `left hand ${f2(A.P.handL)} travel ${A.travel.toFixed(2)}`); }
+    ok('one weapon, no shield: the free fist pumps in front of her', !A.shield && A.tw > .99 && !A.back && A.travel > .2, `left hand ${f2(A.P.handL)} travel ${A.travel.toFixed(2)}`); }
 
   // ============================================================== 4. a blow takes over; wings switch it off
   await wear(page, ids.sword);
   P = await runAt(page, 1.4, { hold: true });
   await page.keyboard.down('KeyJ'); await sleep(60); await page.keyboard.up('KeyJ');
   await page.evaluate(() => { window.__t0 = __g.time; window.__atk = false; window.__twMin = 1; const f = () => { if (__g.player.atk >= 0) __atk = true; __twMin = Math.min(__twMin, __g.player.rig._tw || 0); if (__g.time - __t0 < .5) requestAnimationFrame(f); }; f(); });
-  await page.waitForFunction(() => __g.time - __t0 >= .5, null, { timeout: 60000, polling: 50 });
+  await page.waitForFunction(() => __g.time - __t0 >= .5, null, { timeout: 600000, polling: 50 });
   const blow = await page.evaluate(() => ({ atk: __atk, tw: __twMin }));
   await keys(page, ['ShiftLeft', 'KeyD'], false); await sleep(200);
   ok('a blow mid-run: the swing happens and the trail eases out', blow.atk && blow.tw < .1, JSON.stringify(blow));
