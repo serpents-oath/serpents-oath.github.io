@@ -87,11 +87,11 @@ let styled = false;
 function addStyle() {
   if (styled) return; styled = true;
   const s = document.createElement('style'); s.id = 'statswin-css';
-  // the skills window's plate (style.css #skillwin): the same colour values, no new tokens
+  // the game's window plate: the shared uilang tokens at the end of style.css (--gw-plate, --gw-frame), as every window
   s.textContent = `
 #statswin { width: min(560px, calc(100vw - 16px)); max-height: calc(100vh - 16px); border: 0; border-radius: 16px; color: var(--parch); image-rendering: auto; cursor: var(--cur-arrow, default);
-  background: linear-gradient(180deg, #2a1b22, #1b1117);
-  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 16px 40px rgba(0, 0, 0, .55); }
+  background: var(--gw-plate);
+  box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
 #statswin.dragging { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 22px 48px rgba(0, 0, 0, .6) !important; }
 #statswin .whead { min-height: 0; gap: 10px; padding: 14px 16px 0; border: 0; border-radius: 16px 16px 0 0; background: none; }
 #statswin .whead .ribbon { filter: none; }

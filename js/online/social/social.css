@@ -1,10 +1,10 @@
 /* BETA ONLINE Phase I: the party, guild and friends windows, the invite cards, the right-click menu on a player, the
    line over a player's head and the guild emblem editor. The same plate as the satchel and the skills window (style.css
    #skillwin.skwin): a dark plum gradient, a gold hairline, gold titles, softly rounded corners. Online only (loaded by
-   js/online/social/index.js). */
+   js/online/social/index.js). The plate and its frame are the shared uilang tokens at the end of style.css (--gw-plate, --gw-frame). */
 .sowin { width: min(360px, calc(100vw - 16px)); max-height: min(560px, calc(100vh - 24px)); border: 0; border-radius: 16px; color: var(--parch);
-  cursor: var(--cur-arrow, default); background: linear-gradient(180deg, #2a1b22, #1b1117);
-  box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 16px 40px rgba(0, 0, 0, .55); }
+  cursor: var(--cur-arrow, default); background: var(--gw-plate);
+  box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
 .sowin.dragging { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 22px 48px rgba(0, 0, 0, .6) !important; }
 .sowin .whead { display: flex; align-items: center; gap: 10px; min-height: 0; padding: 14px 16px 10px; border-radius: 16px 16px 0 0; background: none; border-bottom: 1px solid rgba(226, 173, 72, .18); cursor: var(--cur-grab, grab); }
 .sowin .whead .ribbon { filter: none; }

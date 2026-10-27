@@ -9,6 +9,10 @@
 // (portrait.js, set_character_portrait) and the sanctuary opens with the new hero chosen.
 // Keys: up / down move between the rows, left / right change a row's choice (mirrored in Hebrew), Enter checks the name or
 // presses a button, Esc leaves a field, closes the window or goes back. The mouse: every choice, button and the hero.
+// uilang (Roy 27.10 07:30): the choices are one large window floating over the sanctuary (the game's window language,
+// style.css uilang), not a half-screen drawer; the camera comes closer (the harbour and the temple at 3x instead of 2x, so not
+// all of the temple shows) and the new hero stands on its plinth between two columns, beside the window, its plinth lit.
+// The window is on the right in every language (Roy 27.10 07:41), the hero on the left.
 import { LANG } from '../i18n.js';
 import { icon, hint } from '../home.js';
 import { makeHero, settle, dropHero } from './heroes.js';
@@ -21,7 +25,9 @@ import { heroStage } from './sanctuary.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
-const PREV = [120, 200]; // the new hero, large: 2.6 m from the feet up in 200 pixels (shown at 2x)
+const PREV = [80, 134]; // the new hero: 2.6 m from the feet up in 134 pixels, shown at 3x like the temple behind it (the select's pixel size, closer)
+const ZOOM = 1.5, PX = 3; // the stage drawn 1.5 times larger: a canvas pixel of the harbour and the temple is 3 css pixels (2 on the select)
+const HERO_AT = [330, 600]; // where the hero's feet go on the 1280 x 720 stage: left of the window, near the foot (Roy 27.10 07:41: the window on the RIGHT in every language)
 
 // ctx: client, sfx, temple, rtl(), cssX(scene x), still, back(), made(row, note)
 export function openCreator(scene, ctx) {
@@ -29,8 +35,22 @@ export function openCreator(scene, ctx) {
   const rtl = ctx.rtl;
   const HS = heroStage({ size: PREV, frame: 2.6 });
   HS.light(ctx.temple.palette);
-  // the hero stands on the plinth (temple.js box.stand, select v2) in the bay nearest where Val stands on the home screen (x 464), between two columns
-  const FEET = ctx.temple.box?.stand ?? ctx.temple.geo.sy, HX = ctx.temple.bayX([0, 1, 2, 3, 4].reduce((b, i) => (Math.abs(ctx.temple.bayX(i) - 464) < Math.abs(ctx.temple.bayX(b) - 464) ? i : b), 0));
+  // the camera: the stage (the harbour and the temple canvases) scaled by ZOOM about a point chosen so that one bay's plinth lands at
+  // HERO_AT; of the five bays, the one that lands nearest (the zoom must still cover the whole stage, so the point is held inside it).
+  // The hero stands on that plinth (temple.js box.stand), between its two columns.
+  const FEET = ctx.temple.box?.stand ?? ctx.temple.geo.sy;
+  const W = 1280, H = 720, T = HERO_AT;
+  const clampv = (v, a, b) => Math.max(a, Math.min(b, v));
+  const cam = [0, 1, 2, 3, 4].map((i) => {
+    const P = [ctx.cssX(ctx.temple.bayX(i)), FEET * 2 + 2];
+    const O = [0, 1].map((k) => clampv((ZOOM * P[k] - T[k]) / (ZOOM - 1), 0, k ? H : W)); // (O + ZOOM (P - O) = T, held inside)
+    const at = [ZOOM * P[0] - (ZOOM - 1) * O[0], ZOOM * P[1] - (ZOOM - 1) * O[1]];
+    return { i, O, at, miss: Math.hypot(at[0] - T[0], at[1] - T[1]) };
+  }).sort((a, b) => a.miss - b.miss)[0];
+  const stageEl = scene.closest('.hstage');
+  // the scale as a transform from the top-left corner (in Hebrew the canvases are mirrored as well: scaleX(-1) after the shift)
+  const tx = rtl() ? W * ZOOM - (ZOOM - 1) * cam.O[0] : -(ZOOM - 1) * cam.O[0], ty = -(ZOOM - 1) * cam.O[1];
+  stageEl?.style.setProperty('--cz', `translate(${tx}px, ${ty}px) scale(${ZOOM})${rtl() ? ' scaleX(-1)' : ''}`);
   let rig = null, rigKey = '';
   const box = document.createElement('div'); box.className = 'creator';
   scene.appendChild(box);
@@ -68,23 +88,23 @@ export function openCreator(scene, ctx) {
   function render() {
     const P = ctx.temple.palette, ae = document.activeElement, keepRow = ae?.dataset?.row, keepA = ae?.dataset?.a, inName = ae?.name === 'cname', sel = inName ? [ae.selectionStart, ae.selectionEnd] : null;
     const rows = ROWS(st.a).map(rowHTML).join('');
-    box.innerHTML = `<div class="cpanel">
-        <button type="button" class="cbk" data-a="back">${icon('back')}<kbd>Esc</kbd>${ot('back')}</button>
-        <h2>${ot('crTitle')}</h2><p class="csub">${ot('crSub')}</p>
-        <div class="crows">${rows}</div>
+    box.innerHTML = `<div class="cpanel gw" role="group" aria-labelledby="cr-t">
+        <div class="chead"><div class="ctl"><h2 id="cr-t" class="gw-title">${ot('crTitle')}</h2><p class="csub">${ot('crSub')}</p></div>
+          <button type="button" class="cbk" data-a="back">${icon('back')}<span>${ot('back')}</span><kbd>Esc</kbd></button></div>
+        <div class="cbody"><div class="crows">${rows}</div>
         <div class="cname"><label class="fld"><span>${ot('name')}</span>
           <span class="nline"><input class="in" name="cname" type="text" autocomplete="off" spellcheck="false" maxlength="${CHAR_NAME.max + 8}" dir="auto" value="${esc(st.name)}" ${st.busy ? 'disabled' : ''}>
           <button type="button" class="cbtn chk" data-a="check" ${st.busy ? 'disabled' : ''}>${ot('check')}</button></span></label>
-          ${statusHTML()}</div>
-        <button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
+          ${statusHTML()}</div></div>
+        <div class="cfoot"><button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
         ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
+        <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint(rtl() ? '→ ←' : '← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div></div>
       </div>
-      <div class="cstage" style="left:${ctx.cssX(HX) - PREV[0]}px;top:${FEET * 2 + 2 - HS.foot * 2}px"></div>
-      <div class="cturn" style="left:${ctx.cssX(HX) - 110}px;top:${ctx.temple.geo.sy * 2 + 10}px">
+      <div class="cstage" style="left:${cam.at[0] - PREV[0] * PX / 2}px;top:${cam.at[1] - HS.foot * PX}px;width:${PREV[0] * PX}px;height:${PREV[1] * PX}px"></div>
+      <div class="cturn" style="left:${cam.at[0] - 110}px;top:${Math.min(H - 50, cam.at[1] + 44)}px">
         <button type="button" class="cbtn tb" data-a="turnL" aria-label="${ot('turnL')}" title="${ot('turnL')}">${icon('turnL')}</button>
         <span class="tlab">${ot('turn')}</span>
         <button type="button" class="cbtn tb" data-a="turnR" aria-label="${ot('turnR')}" title="${ot('turnR')}">${icon('turnR')}</button></div>
-      <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint(rtl() ? '→ ←' : '← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div>
       ${st.modal ? confirmHTML() : ''}`;
     box.querySelector('.cstage').appendChild(prev);
     prev.setAttribute('aria-hidden', 'true');
@@ -259,8 +279,8 @@ export function openCreator(scene, ctx) {
   render(); drawPreview();
   focusAt(box.querySelector('.crow'));
   return {
-    onKey, frame, state: st,
+    onKey, frame, state: st, bay: cam.i, // (the sanctuary lights this plinth)
     relight() { HS.light(ctx.temple.palette); drawPreview(); },
-    destroy() { if (rig) dropHero(rig); rig = null; HS.dispose(); box.remove(); },
+    destroy() { if (rig) dropHero(rig); rig = null; HS.dispose(); box.remove(); stageEl?.style.removeProperty('--cz'); },
   };
 }

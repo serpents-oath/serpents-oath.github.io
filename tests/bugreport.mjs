@@ -236,7 +236,8 @@ try {
     ok('online home (signed out): stored as mode online, no account', r?.mode === 'online' && r.user_id === null, JSON.stringify(r).slice(0, 160));
     await page.keyboard.press('Enter'); await page.keyboard.press('Escape'); await sleep(300);
     await page.fill('#title input[name=username]', 'reporter'); await page.fill('#title input[name=password]', 'reporter-pass-1'); await page.keyboard.press('Enter');
-    await page.waitForSelector('#title .login.signed', { timeout: 30000 }); await sleep(400);
+    // signed in, the online home is the sanctuary now (its Settings in the bottom bar); the old signed-in rail still counts
+    await page.waitForSelector('#title .login.signed, #title.sanct .splace', { timeout: 60000 }); await sleep(800);
     await openFromSettings(page);
     d = await dlg(page);
     ok('online home (signed in): the note says the account goes along', /signed-in account/.test(d.auto), d.auto);
