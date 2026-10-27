@@ -496,7 +496,8 @@ export function openSanctuary(root, opts) {
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
     if (forced == null && now - lastHour > 30000) { lastHour = now; const h = hourNow(); if (Math.floor(h * 4) !== Math.floor(hour * 4)) setHour(h); else { hour = h; const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); } }
-    const on = st.screen === 'select' && st.loaded, selNow = on && !st.modal ? st.sel : -1, hov = on ? st.hover : -1, marks = on && st.del ? [...st.del.marks] : null;
+    // (creating: the new hero's plinth is lit, creator.js bay)
+    const on = st.screen === 'select' && st.loaded, selNow = on && !st.modal ? st.sel : st.screen === 'create' ? st.creator?.bay ?? -1 : -1, hov = on ? st.hover : -1, marks = on && st.del ? [...st.del.marks] : null;
     const still1 = still ? `${hour}|${selNow}|${hov}|${marks}` : null; // (still: drawn again only when something it shows changes)
     if (now - lastSea >= 33 && (!still || still1 !== lastStill)) {
       lastSea = now; lastStill = still1; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;

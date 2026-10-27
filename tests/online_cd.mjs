@@ -6,7 +6,8 @@
 //   2. choosing (arrows, clicks), moving (Shift+arrows; saved on the server), deleting (from the bottom bar: mark, Continue,
 //      the typed name, then the button held for two seconds: a click or a short press does nothing)
 //   3. creating: the rows by keys and clicks (the hair colour among them), the name check (taken, invalid, available), the
-//      confirmation, the picture (160 x 320, stored on the server), back with Esc
+//      confirmation, the picture (160 x 320, stored on the server), back with Esc; one floating window on the right in every
+//      language, the hero on the left in the temple brought closer (uilang, Roy 27.10)
 //   4. entering the world: a hamlet near Elaia, no skills, the chosen weapon, the world clock's hour; leaving saves and
 //      paints the picture again
 //   5. Hebrew (right to left, mirrored keys) and Spanish; the campaign's saves untouched throughout
@@ -62,6 +63,13 @@ async function player(user, pass, chars = []) {
 }
 const VAL = { body: 'f', hair: 'f_braids', hair_color: 'teal', skin: 'skin_2', outfit: 'f_white_dress', weapon: 'sword' };
 const rect = (page, q) => page.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; }, q);
+// the creator's layout (uilang, Roy 27.10 07:30/07:41): one floating window on the RIGHT in every language (not a half-screen
+// drawer), the hero on the LEFT, the temple brought closer (the stage zoomed through --cz)
+const creatorLayout = (page) => page.evaluate(() => {
+  const r = (q) => document.querySelector(q)?.getBoundingClientRect(), w = r('#title .cpanel'), h = r('#title .cstage'), st = document.querySelector('#title .hstage');
+  return { right: w ? Math.round(innerWidth - w.right) : -1, width: w ? Math.round(w.width) : -1, top: w ? Math.round(w.top) : -1, hero: h ? Math.round(h.x + h.width / 2) : -1, left: w ? Math.round(w.left) : -1, zoom: !!st?.style.getPropertyValue('--cz') };
+});
+const layOk = (l) => l.right > 0 && l.right < 80 && l.width > 400 && l.width < 700 && l.top > 0 && l.hero > 0 && l.hero < l.left && l.zoom;
 const place = (i) => `#title .splace[data-slot="${i}"]`;
 const pngSize = (b64) => { const b = Buffer.from(b64 || '', 'base64'); return b.subarray(1, 4).toString() === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20), b.length] : null; };
 
@@ -206,6 +214,8 @@ try {
     ok('create: a hair colour row of six, white among them', c.colors === 'teal,black,brown,auburn,blonde,white', c.colors);
     ok('create: the hero stands in the temple as a preview', c.prev > 400, String(c.prev));
     ok('create: Create is locked before a name is checked', c.create === true);
+    let L = await creatorLayout(page);
+    ok('create: one floating window on the right (not half the screen), the hero on the left, the temple brought closer', layOk(L), JSON.stringify(L));
     await page.keyboard.press('ArrowRight'); await sleep(200);
     c = await cr(); ok('keys: Right on the body row makes a man, with the men\'s hairstyles (and the men\'s default hair colour)', c.rows.body === 'm' && c.hair === 'm_crop,m_curls,m_locks' && c.rows.outfit === 'm_white_chiton' && c.rows.hair_color === 'black', JSON.stringify(c.rows));
     await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await sleep(150);
@@ -298,6 +308,7 @@ try {
     ok('Hebrew: the first place is on the right', bx[0] > bx[1], bx.join());
     await page.click(place(3)); await page.keyboard.press('Enter'); await page.waitForSelector('#title .cpanel', { timeout: 15000 }); await sleep(200);
     ok('Hebrew: the creator in Hebrew (gender-neutral: "המסע מתחיל")', /דמות חדשה/.test(await page.$eval('#title .cpanel', (e) => e.innerText)) && /המסע מתחיל/.test(await page.$eval('#title .cpanel', (e) => e.innerText)));
+    { const L = await creatorLayout(page); ok('Hebrew: the creator\'s window stays on the right, the hero on the left (Roy 27.10 07:41)', layOk(L), JSON.stringify(L)); }
     await page.keyboard.press('Escape'); await sleep(200);
     ok('Hebrew: no page errors', !errors.length, errors[0]?.slice(0, 200));
     await page.close();
