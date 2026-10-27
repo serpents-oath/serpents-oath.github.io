@@ -13,8 +13,10 @@
 //     same character is told, and stops saving, rather than overwriting);
 //   * leaving (Back to title) saves at once and paints the character's full-body picture again with what it wears now
 //     (Roy 26.10 18:08: the Hall of Fame shows it as it is today); closing the window saves as it goes (keepalive).
-// Not yet (later phases): the server's checks of EXP, drachmas and levels (Phase E), skill ranks and points (Phase F),
-// other players, chat.
+//   * levels, EXP, time played and drachmas reach the server through progress.js (report_progress, which checks them;
+//     Phase E).
+// Not yet (later phases): HP and Mana are not saved from play (the world save strips them; the row keeps the values the
+// character was made with), skill ranks and points (Phase F).
 import { WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, START, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
 import { heroOf, makeHero } from './heroes.js';

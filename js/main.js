@@ -22,6 +22,7 @@ import { save, cloudReady, loadSlots, deleteSlot, setActiveSlot, activeSlot, pla
 import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's pick 25.10: option 2, Night Harbour)
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
+import { installOnlineProgress } from './online/progress.js'; // BETA ONLINE Phase E: level, EXP and time played to the server (online only)
 import { CombatFx } from './fx.js';
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
@@ -414,6 +415,7 @@ function giveExp(n, pos) {
   const up = H.gainExp(n);
   if (pos) g.floatAt(pos, n, 'exp', 2.6);
   if (up) {
+    g.onlineProgress?.levelUp(); // BETA ONLINE Phase E: the new level goes to the server at once (js/online/progress.js)
     // round 29 (Roy): the blow that lifts her a level lands in slow motion, and the level-up plays right after it
     const celebrate = () => {
     ui.levelUp(H.level, TX.levelUpSub(H));
@@ -778,6 +780,7 @@ const S = {
 g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
 if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
+if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -931,7 +934,7 @@ function saveRecord() {
 g.onlineRecord = () => (g.hero && g.player?.pos ? saveRecord() : null);
 function autosave() {
   if (!g.hero || g.state !== 'play' || g.noSave) return;
-  if (g.online) { g.online.save(saveRecord()); return; } // BETA ONLINE: the character's world goes to the server (js/online/play.js), never to a slot
+  if (g.online) { g.online.save(saveRecord()); g.onlineProgress?.report(); return; } // BETA ONLINE: the character's world (js/online/play.js) and its level, EXP and time played (progress.js) go to the server, never to a slot
   save(saveRecord());
   // and a small picture of the game view for that card (local only), taken after the next frame is drawn
   if (!g.thumbT || performance.now() - g.thumbT > 30000) g.wantThumb = true;
@@ -2033,7 +2036,7 @@ function togglePause(tab, mode) {
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
     ui.closeOverlay('pause'); g.leaving = true;
     // BETA ONLINE: leaving saves at once and paints the character's picture again with what it wears (js/online/play.js)
-    if (g.online) { ui.toast?.(t({ he: 'שומרים…', en: 'Saving…', es: 'Guardando…' }), 4000); try { await g.online.leave(g.state === 'play' ? saveRecord() : null); } finally { location.reload(); } return; }
+    if (g.online) { ui.toast?.(t({ he: 'שומרים…', en: 'Saving…', es: 'Guardando…' }), 4000); try { await g.onlineProgress?.flush(); await g.online.leave(g.state === 'play' ? saveRecord() : null); } finally { location.reload(); } return; }
     autosave(); setTimeout(() => location.reload(), 900);
   };
   // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
@@ -2205,7 +2208,7 @@ async function startOnline(id) {
   if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };
   g.heroRig = P.heroRigOf(row); // (entities.js Player, deathfx.js: the character's own body)
   g.online = P.onlineSession(g, online, row, { toast: (x) => ui.toast(x, 7000), lang: () => LANG, clock: worldClock });
-  g.onlineChar = { id: row.id, name: row.name };
+  g.onlineChar = { id: row.id, name: row.name, drachma: row.drachma }; // (drachma: the purse the server had, progress.js)
   UI.fell = { he: `${row.name}: נפילה`, en: `${row.name} is down`, es: `${row.name} ha caído` };
   g.playTime = 0;
   await startGame(sv);

@@ -41,9 +41,14 @@ export function installOnlineStats(g, { client, ui } = {}) {
     get id() { return st.id; },
     get alloc() { return { ...st.alloc }; },
     get rev() { return st.rev; },
-    // the level the points come from: the server's (until the server moves levels, Phase E's report_progress, a level gained in
-    // play adds no points yet); unbound (a dev start with no character): the hero's own, for the preview only
+    // the level the points come from: the server's (a level gained in play counts once report_progress has recorded it:
+    // progress.js calls serverLevel right after); unbound (a dev start with no character): the hero's own, for the preview only
     get level() { return st.level ?? g.hero?.level ?? 1; },
+    // the level the server recorded for this character (progress.js, after an accepted report): the points follow at once
+    serverLevel(level) {
+      const L = level | 0; if (!st.id || L < 1 || L === st.level) return;
+      st.level = L; g.statsWin?.render?.();
+    },
     get total() { return pointsTotal(S.level); },
     get unspent() { return S.total - spent(st.alloc); },
     bonus: () => ({ ...bonusNow() }),
