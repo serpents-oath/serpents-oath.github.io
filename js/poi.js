@@ -1529,8 +1529,8 @@ function planCaves(ctx) {
     const [mx, mz] = turn(0, S > 1 ? 1.5 * S + 4 : 3.4, ry), [ix, iz] = turn(0, S > 1 ? 1.5 * S + 1.2 : 3.4, ry);
     const c = { id, x: x + mx, z: z + mz, face: ry, seed, variant, level: 0, kind: 'tunnel', name: o.name || L('מערה', 'Cave'), road, den: !!o.den, S, minLv: o.minLv || 0 };
     g.caves.push(c);
-    g.addInteract({ pos: { x: x + ix, z: z + iz }, r: S > 1 ? 4.6 : 2.6, h: 2.4 * S, kind: 'quiet', label: o.den ? L('להיכנס למאורה', 'Enter the den') : L('להיכנס למערה', 'Enter the cave'), cond: () => !g.world.realm && !!g.interiors,
-      onUse: () => { c.level = g.mdb && !c.den ? g.mdb.caveConfig(c, g.stage).recommendedLevel : Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } }); // (round 33: the chest and the halls read the band its sign shows)
+    g.addInteract({ pos: { x: x + ix, z: z + iz }, r: S > 1 ? 4.6 : 2.6, h: 2.4 * S, kind: 'quiet', label: o.label || (o.den ? L('להיכנס למאורה', 'Enter the den') : L('להיכנס למערה', 'Enter the cave')), cond: () => !g.world.realm && !!g.interiors,
+      onUse: o.enter ? () => o.enter(c) : () => { c.level = g.mdb && !c.den ? g.mdb.caveConfig(c, g.stage).recommendedLevel : Math.max(1, o.minLv || 0, Math.round(monsterLevelAt(c.x, c.z))); g.interiors.enterCave(c); } }); // (round 33: the chest and the halls read the band its sign shows)
     return c;
   };
   planDen(ctx, free, make);
@@ -1572,6 +1572,7 @@ function planCaves(ctx) {
     const { x, z, b, ry, hill } = best;
     make(x, z, ry, b === B.DARK || b === B.VOLCANIC || b === B.HEROES ? 3 : b === B.PINE || b === B.FOREST ? (R() < .6 ? 1 : 0) : R() < .3 ? 2 : 0, [], false, hill);
   }
+  g.planBossCaves?.({ ctx, free, make, addLot, turn, groundOK }); // BETA ONLINE (Roy 27.10): the boss caves, after every other cave (online/bosscaves.js; never set in the campaign)
   return g.caves.length;
 }
 // Hidden corners of the map: ruins, roadside shrines, standing stones, watch posts and camps.

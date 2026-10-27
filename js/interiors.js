@@ -127,7 +127,7 @@ class Field {
   }
 }
 
-function caveLayout(seed, den = false) {
+function caveLayout(seed, den = false, ar = ARENA_R) { // (ar: the arena's radius; a boss cave's grows with its keeper, online/bosscaves.js)
   const R = P.rng(seed * 3 + 911);
   const nodes = [], paths = [];
   const shape = (r) => ({ r, ex: .78 + R() * .4, rot: R() * Math.PI, ph: [R() * TAU, R() * TAU, R() * TAU] });
@@ -164,7 +164,7 @@ function caveLayout(seed, den = false) {
     let c = null, r = 0, a2 = a;
     for (let tries = 0; tries < 40 && !c; tries++) {
       a2 = clamp(a + (R() - .5) * (1.3 + tries * .03), Math.PI - 1.3, Math.PI + 1.3);
-      const d = 22 + R() * 11 + (last ? (den ? 17 : 4) : 0); r = last ? (den ? ARENA_R : 8.6 + R() * 1.4) : 5.8 + R() * 2.6;
+      const d = 22 + R() * 11 + (last ? (den ? 17 + ar - ARENA_R : 4) : 0); r = last ? (den ? ar : 8.6 + R() * 1.4) : 5.8 + R() * 2.6;
       const q = { x: prev.x + Math.sin(a2) * d, z: prev.z + Math.cos(a2) * d };
       if (clear(q, r, prev) || tries === 39) c = q;
     }
@@ -305,8 +305,8 @@ function buildArena(root, stat, own, o) {
 }
 
 function buildCave(g, I, def) {
-  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), den = !!def.den, LY = caveLayout(seed, den);
-  const A = den ? LY.deep : null, TOUT = ARENA_R + .15 + TIERS * TIER_W; // the arena, and the outer edge of its tiers
+  const seed = def.seed ?? 1, R = P.rng(seed * 7 + 13), den = !!def.den, LY = caveLayout(seed, den, def.arenaR || ARENA_R);
+  const A = den ? LY.deep : null, TOUT = (def.arenaR || ARENA_R) + .15 + TIERS * TIER_W; // the arena, and the outer edge of its tiers
   const inArena = (x, z, m = 0) => !!A && Math.hypot(x - A.x, z - A.z) < TOUT + m;
   const root = new THREE.Group(), stat = new THREE.Group(); root.add(stat);
   const own = [], cols = [], lamps = [], pools = [], flames = new FlameSet();
@@ -609,6 +609,8 @@ function buildCave(g, I, def) {
   flames.build(root, own);
   glowPools(root, own, pools);
   P.bake(stat);
+  // BETA ONLINE: a boss cave dresses itself to match its keeper (online/bosscaves.js: palette, props, light, the realm's sky)
+  const DZ = def.dress?.({ g, root, stat, own, cols, lamps, LY, A, ground, floor: f, R, cp, used }) || null;
   root.visible = false;
   // ---------------- the realm
   const arrive = { x: 0, z: 5.5 };
@@ -630,7 +632,7 @@ function buildCave(g, I, def) {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'rl_cave', // round 33b: the caves' theme (songs33.js; our own score plays rx_cave for it)
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
-    ground, layout: LY, chest, own, arenaGate: AG,
+    ground, layout: LY, chest, own, arenaGate: AG, ...(DZ?.realm || {}),
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
     inBounds: (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1,
     blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2 || gateShut(x, z),
@@ -646,7 +648,7 @@ function buildCave(g, I, def) {
         const inside = p && !p.dead && Math.hypot(p.pos.x - AG.x, p.pos.z - AG.z) < AG.rIn - 1.6;
         if (!AG.closed && alive && inside && !I.busy) {
           AG.closed = true; AG.bars.visible = true; audio.sfxPlay('clang'); g.shake?.(.35);
-          g.ui?.toast?.(t(L('השער נטרק מאחורייך! אין דרך החוצה עד שהיא תיפול.', 'The gate slams shut behind you! No way out until she falls.')), 3800);
+          g.ui?.toast?.(t(def.gateText || L('השער נטרק מאחורייך! אין דרך החוצה עד שהיא תיפול.', 'The gate slams shut behind you! No way out until she falls.')), 3800);
         } else if (AG.closed && (!alive || !p || p.dead || Math.hypot(p.pos.x - AG.x, p.pos.z - AG.z) > AG.rIn + 1)) {
           AG.closed = false; audio.sfxPlay('clang');
           if (!alive && p && !p.dead) g.ui?.toast?.(t(L('השער של הזירה נפתח.', 'The arena gate grinds open.')), 3000);
@@ -681,7 +683,7 @@ function buildCave(g, I, def) {
       // round 33 (spec 7): a cave's monsters come from its own pool, each at a level drawn (seeded per visit) inside the band its
       // entrance sign shows (monsterdb.js caveRun); a hall's group rolls its leader once. Without monsterdb: the old pools.
       const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage);
-      const pool = RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
+      const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
       const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
       const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
       const boss = [];
@@ -693,7 +695,7 @@ function buildCave(g, I, def) {
       };
       halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
       // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
-      const lair = g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f });
+      const lair = def2.keeper?.(def2, { deep, lv, realm, ground, floor: f }) || g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f }); // (a boss cave's own keeper: online/bosscaves.js)
       if (lair) boss.push(...lair);
       else {
         const bt = lv >= 8 ? 'cyclops' : pick();
@@ -1077,7 +1079,7 @@ export class Interiors {
       g.player.facing = Math.PI; g.song = null; g.musicAuto = true;
       this.cur = { kind, def, R, its: [] };
       this.cur.its = R.enter(def);
-      const sub = kind === 'temple' ? L('מקדש', 'Temple') : def.den ? L('בסוף המנהרה, זירה', 'An arena waits at the end') : def.kind === 'treasure' && !g.flags?.['cave_' + def.id] ? L('המפה הובילה לכאן', 'The map led here') : L('מנהרה לאור נרות', 'A candlelit tunnel');
+      const sub = def.sub || (kind === 'temple' ? L('מקדש', 'Temple') : def.den ? L('בסוף המנהרה, זירה', 'An arena waits at the end') : def.kind === 'treasure' && !g.flags?.['cave_' + def.id] ? L('המפה הובילה לכאן', 'The map led here') : L('מנהרה לאור נרות', 'A candlelit tunnel'));
       g.ui.discover?.(def.name || (kind === 'temple' ? L('המקדש', 'The temple') : L('מערה', 'Cave')), sub);
       return true;
     } finally {
