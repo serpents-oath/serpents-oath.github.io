@@ -12,7 +12,7 @@
 import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
-import { makeHero } from './heroes.js';
+import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
 import { WEAPON_ITEM as STARTER, OUTFIT_DRESS } from './appearance.js';
 import { ACTS } from './realtime.js';
 
@@ -22,6 +22,15 @@ const weaponId = (p) => {
   const id = p.weapon && forgedWeapon(p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
   return id && forgedWeapon(id) ? id : 'village_spear';
 };
+
+// what a player says they wear, checked: only real pieces of each slot (heroes.js gearPiece)
+export function gearOf(p) {
+  const G = p?.gear, out = {};
+  if (!G || typeof G !== 'object' || Array.isArray(G)) return out;
+  for (const slot of GEAR_SLOTS) if (gearPiece(G[slot], slot)) out[slot] = G[slot];
+  return out;
+}
+const gearKey = (p) => { const G = gearOf(p); return GEAR_SLOTS.map((k) => G[k] || '').join('|'); };
 
 export function createAvatars(g, rt) {
   const av = new Map(); // character_id -> avatar
@@ -44,6 +53,16 @@ export function createAvatars(g, rt) {
     return a;
   }
   function dress(a, p) {
+    // Roy 27.10: "you also can't see other people's items: clothes etc.": what they wear (body, head, feet, back, shield)
+    // comes in their presence (layer.js mine: p.gear, ids) and is put on with the heroine's own gear code (heroes.js
+    // wearGear); an id that is not a real piece of that slot is left off (gearOf)
+    const gk = gearKey(p);
+    if (a.gearK !== gk) {
+      const was = a.worn || {}; a.gearK = gk;
+      try { a.worn = wearGear(a.rig, gearOf(p), was); } catch (e) { console.warn('avatar gear', e); }
+      if ((a.worn?.body ?? null) !== (was.body ?? null)) a.dress = null; // (the dress they say they wear is put on again over it)
+      if ((a.worn?.shield ?? null) !== (was.shield ?? null)) a.weapon = null; // (a shield can change how a weapon is held: held anew)
+    }
     const d = OUTFIT_DRESS[p.appearance?.outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d;
     if (a.dress !== want) { a.dress = want; try { setDress(a.rig, want); } catch { /* a rig without the two outfits */ } }
     const w = weaponId(p);

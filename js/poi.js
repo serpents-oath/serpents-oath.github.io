@@ -1133,13 +1133,18 @@ function planHamlets(ctx, towns) {
     T.addFlat(x, z, 6, 10); ctx.g.world.chunks.reserve(x, z, 26);
     const n = 3 + Math.floor(R2() * 3);
     T.addTownGround({ x, z, R: 9, soft: 4 });
+    // BETA ONLINE (Roy 27.10: "put the statue in the middle of the village, and show people praying to it"): the start
+    // hamlet keeps its middle open, a small green (H.plaza) where online/statue.js stands the statue and its worshippers;
+    // the houses, the well, the shrine, the trees and the standing villagers keep round it
+    const plaza = start ? { x, z, r: 4.6 } : null;
+    if (plaza) { ctx.addLot({ x, z, rad: plaza.r, type: 'plaza', cost: 0 }); H.plaza = plaza; }
     for (let k = 0; k < n; k++) { const u = R2(); put(ctx, S, u < .5 ? 'hut' : 'farmhouse', [1 + Math.floor(R2() * 3)], u < .5 ? 4.3 : 6.2, u < .5 ? 6 : 9, u < .5 ? 13 : 17, { tries: 30, step: 2.6, gap: .6 }); }
-    put(ctx, S, 'well', [], 1.7, 1, 6, { road: 3 });
-    put(ctx, S, 'shrine', [1 + Math.floor(R2() * 3)], 2, 4, 11, { road: 3, step: 2 });
+    put(ctx, S, 'well', [], 1.7, plaza ? 7.6 : 1, plaza ? 12 : 6, { road: 3 });
+    put(ctx, S, 'shrine', [1 + Math.floor(R2() * 3)], 2, plaza ? 8 : 4, plaza ? 14 : 11, { road: 3, step: 2 });
     const pen = put(ctx, S, 'pen', null, 3.3, 10, 20, { lot: { noBuild: true } });
     if (pen) { for (const [lx, lz, a] of [[0, -2.1, 0], [-2.1, 0, HP], [2.1, 0, HP], [0, 2.1, 0]]) { const [dx, dz] = turn(lx, lz, pen.ry); H.lots.push({ type: 'fence', args: [4.2, 1 + k0()], x: pen.x + dx, z: pen.z + dz, ry: pen.ry + a, rad: 2.1, cost: .3 }); } H.herd = { x: pen.x, z: pen.z, hw: 1.5, hd: 1.5, rot: -pen.ry, kind: R2() < .5 ? 'goat' : 'sheep', n: 3 }; }
     for (let k = 0; k < 6; k++) { const a = R2() * TAU, d = 6 + R2() * 16, tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d; if (fits(ctx, tx, tz, 1.2, { road: 4 })) { H.trees.push({ k: R2() < .5 ? 'olive' : R2() < .6 ? 'cypress' : 'fruit', x: tx, z: tz }); ctx.addLot({ x: tx, z: tz, rad: 1.2, type: 'tree' }); } }
-    for (let k = 0; k < 3; k++) { const a = R2() * TAU; H.crowd.idle.push({ x: x + Math.cos(a) * 4, z: z + Math.sin(a) * 4, ry: a }); }
+    for (let k = 0; k < 3; k++) { const a = R2() * TAU, d = plaza ? 7.4 : 4; H.crowd.idle.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, ry: a }); }
     function k0() { return Math.floor(R2() * 3); }
     return H;
   });

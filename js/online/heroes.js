@@ -10,7 +10,7 @@ import * as THREE from '../three.module.min.js';
 import { humanoid, makeV, setDress, equipWeapon, equipGear, finish, pivot, box, ball, tcyl, animateRig, armIK, aimHand } from '../models.js';
 import { addOutline } from '../render.js';
 import * as C from '../cast.js';
-import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon } from '../weapons.js';
+import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf } from '../weapons.js';
 import { PAL } from '../pxart.js';
 import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
@@ -164,14 +164,32 @@ export function armHero(r, weapon) {
 // what the character wears and holds now (Roy 26.10 18:08: the whole character, with its gear as it is today): the save's
 // hero.gear and hero.weapon over the creator's look, put on the way the game puts them on (entities.js Player.wearGear:
 // a body piece that is one of the two outfits changes the dress, any other is an armour model over the battle dress)
-export function dressHero(r, { gear, weapon } = {}) {
-  for (const slot of ['head', 'body', 'feet', 'back', 'shield']) {
-    const id = gear?.[slot]; if (!id || !GEAR[id] || GEAR[id].slot !== slot) continue;
-    const look = slot === 'body' && GEAR[id].outfit;
-    let m = null; if (!look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', id, e); continue; }
-    equipGear(r, slot, m);
+export const GEAR_SLOTS = ['head', 'body', 'feet', 'back', 'shield'];
+// a worn piece's record, when `id` is a real piece of that slot (the game's tables or the catalogue: weapons.js itemOf), else null
+export function gearPiece(id, slot) {
+  if (typeof id !== 'string' || !id || id.length > 80) return null;
+  let G = null; try { G = GEAR[id] || itemOf(id); } catch { G = null; }
+  return G && G.slot === slot ? G : null;
+}
+// the gear `gear` ({ head, body, feet, back, shield }: ids) put on rig r the way the game puts the heroine's on (entities.js
+// Player.wearGear: a body piece that is one of the two outfits changes the dress, any other is an armour model over the
+// battle dress; an empty slot takes the piece off). worn: what r wears now (slot -> id), so only the changes are made;
+// an id that is not a real piece of its slot is left off. Returns what it wears after.
+export function wearGear(r, gear, worn = {}) {
+  const out = { ...worn };
+  for (const slot of GEAR_SLOTS) {
+    const want = gear?.[slot], G = gearPiece(want, slot), id = G ? want : null;
+    if ((out[slot] ?? null) === id) continue;
+    const look = slot === 'body' && G?.outfit;
+    let m = null; if (id && !look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', id, e); }
+    equipGear(r, slot, m); out[slot] = id;
     if (slot === 'body') setDress(r, look || 'war');
   }
+  return out;
+}
+export function dressHero(r, { gear, weapon } = {}) {
+  const has = {}; for (const slot of GEAR_SLOTS) if (gearPiece(gear?.[slot], slot)) has[slot] = gear[slot];
+  wearGear(r, has, {});
   if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); r.weaponId = weapon; } catch (e) { console.warn('weapon', weapon, e); } }
   return r;
 }

@@ -13,7 +13,9 @@
 //   statueSpot(g, T) -> { x, z, ry, hamlet } where it stands: beside the spawn's road, toward the hamlet
 //   placeStatue(g)   -> the placed statue (g.statue), with its plinth solid in g.world.collide
 import * as THREE from '../three.module.min.js';
-import { box } from '../models.js';
+import { box, animateRig } from '../models.js';
+import { makeVillager } from '../cast.js';
+import { POSES } from '../npcs.js';
 import { bake } from '../props.js';
 import * as T from '../terrain.js';
 import { onlineSpawn } from './play.js';
@@ -264,8 +266,16 @@ export function buildStatue() {
 // first thing in view without being in the way: clear of every house, well, shrine, pen and tree of the hamlet and of the
 // villagers' idle spots, off the road, on gentle ground. Facing the follow camera (it looks from the south-east,
 // main.js g.cam.yaw), turned a little toward the road she arrives on.
+// Roy 27.10: "in the village you start in, put the statue in the middle of the village": where the start hamlet keeps
+// its middle open for it (poi.js H.plaza), it stands there, facing the follow camera, turned a little toward the road she
+// arrives on; the old spot beside the road only when the hamlet has no green (a world laid out before it had one).
 export function statueSpot(g, Tm = T) {
   const at = onlineSpawn(g, Tm), H = (g.poiHamlets || []).find((h) => h.id === at.hamlet);
+  if (H?.plaza) {
+    const cam = Math.PI / 4, toSpawn = Math.atan2(at.x - H.plaza.x, at.z - H.plaza.z);
+    let da = toSpawn - cam; da = Math.atan2(Math.sin(da), Math.cos(da));
+    return { x: H.plaza.x, z: H.plaza.z, ry: cam + Math.max(-.45, Math.min(.45, da * .35)), hamlet: H.id, middle: true };
+  }
   const town = Tm.PLACES?.elaia, tx = H ? H.cx : town?.x ?? at.x + 10, tz = H ? H.cz : town?.z ?? at.z;
   let dx = tx - at.x, dz = tz - at.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
   const R = HALF + .9, lots = H?.lots || [], trees = H?.trees || [], idle = H?.crowd?.idle || [];
@@ -304,6 +314,7 @@ export function placeStatue(g) {
   const at = statueSpot(g, T), S = buildStatue(), root = S.root;
   root.position.set(at.x, g.world.ground(at.x, at.z), at.z); root.rotation.y = at.ry;
   g.scene.add(root);
+  const W0 = worshippers(g, at);
   // the plinth is solid (collide.js boxes turn by -rotation.y)
   const c = S.colliders[0];
   const col = g.world.collide?.add({ type: 'box', x: at.x, z: at.z, hw: c.hw, hd: c.hd, rot: -at.ry, kind: 'statue' });
@@ -314,11 +325,44 @@ export function placeStatue(g) {
     t += dt;
     const P = g.player?.pos; if (!P) return;
     const d = Math.hypot(P.x - at.x, P.z - at.z); if (d > 90) return;
-    if ((tGround -= dt) <= 0) { tGround = 1; root.position.y = W.ground(at.x, at.z); }
+    if ((tGround -= dt) <= 0) { tGround = 1; root.position.y = W.ground(at.x, at.z); W0.ground(); }
     S.update(dt, t, g.R?.camera);
+    if (d < 60) W0.update(dt);
   } });
   // (tests, and a new world: take it all away again)
-  const dispose = () => { gone = true; scene.remove(root); if (col) W.collide.remove(col); if (g.statue === st) g.statue = null; };
-  const st = g.statue = { ...S, at, collider: col, dispose };
+  const dispose = () => { gone = true; scene.remove(root); if (col) W.collide.remove(col); W0.dispose(); if (g.statue === st) g.statue = null; };
+  const st = g.statue = { ...S, at, collider: col, dispose, worshippers: W0.list };
   return st;
+}
+
+// ------------------------------------------------------------------ the worshippers (Roy 27.10: "show people praying to it")
+// A few villagers (cast.js makeVillager, the hamlet's own folk) kneel on one knee round the plinth, on its front and its
+// sides (so from the follow camera they never hide him), each turned to the statue and praying (npcs.js POSES.pray: now and
+// then the palms lifted to the sky and the face raised, then lowered), each on a clock of its own, with a slow breath and
+// sway. Each is a small solid circle. Their rigs animate only while she is near (placeStatue's updater).
+export const WORSHIP = { n: 4, r: 2.45, arc: [-1.75, -.62, .62, 1.75] }; // how many, how far from his middle (m), where round him (rad from his front)
+function worshippers(g, at) {
+  const W = g.world, list = [], cols = [], st = { moving: false, kneel: true, calm: true };
+  const free = { L: false, R: false };
+  WORSHIP.arc.slice(0, WORSHIP.n).forEach((a0, i) => {
+    const a = at.ry + a0, x = at.x + Math.sin(a) * WORSHIP.r, z = at.z + Math.cos(a) * WORSHIP.r;
+    const r = makeVillager(4101 + i * 37);
+    r.root.position.set(x, W.ground(x, z), z); r.root.rotation.y = Math.atan2(at.x - x, at.z - z); // facing him
+    r.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    g.scene.add(r.root);
+    const c = W.collide?.add({ type: 'circle', x, z, r: .38, kind: 'worshipper' }); if (c) cols.push(c);
+    list.push({ rig: r, x, z, t: i * 4.1 + 1.3, sway: i * 1.7 });
+  });
+  const pose = (w, dt) => {
+    animateRig(w.rig, dt, st);
+    POSES.pray(w.rig, w.t, 1, free);
+    w.rig.torso.rotation.x += .12 + Math.sin(w.t * .5 + w.sway) * .03; // bowed a little toward him, swaying slowly
+  };
+  for (const w of list) for (let k = 0; k < 20; k++) pose(w, 1 / 30); // (kneeling from the first frame)
+  return {
+    list,
+    update(dt) { for (const w of list) { w.t += dt; pose(w, dt); } },
+    ground() { for (const w of list) w.rig.root.position.y = W.ground(w.x, w.z); },
+    dispose() { for (const w of list) w.rig.root.removeFromParent(); for (const c of cols) W.collide?.remove(c); list.length = 0; },
+  };
 }

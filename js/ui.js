@@ -2777,7 +2777,7 @@ export function createUI(root) {
       pvBuild();
       $('.pvslot', inv.el)?.replaceWith(pvEl);
       pvT = 0; pvEl.classList.remove('away');
-      pdRender(); pvR?.refit();
+      pdRender(); pvR?.refit(); pvStill?.stillReset?.();
     } else if (pvEl) pvEl.remove();
   }
   // drawn from ui.update (the game's one loop) only while the drawer is open: closed, it costs nothing
@@ -2790,8 +2790,13 @@ export function createUI(root) {
     const dt = Math.min(.1, (now - pvT) / 1000); pvT = now;
     // her gear changed (here, in a shop, in the story): measure her again
     const H = g.hero, gk = H ? `${H.weapon}|${H.gear?.head}|${H.gear?.body}|${H.gear?.feet}|${H.gear?.back}|${H.gear?.shield}|${g.vehicles?.equipped || ''}|${H.level}` : '';
-    if (gk !== pvGearK) { pvGearK = gk; pvR.refit(); }
-    pvR.render(g.scene, g.player?.rig, dt);
+    if (isOnline()) { // BETA ONLINE (Roy 27.10: "don't show me my character LIVE; a picture is enough"): a still, drawn on a change only (online/stillpic.js)
+      if (!pvStill) { pvStill = import('./online/stillpic.js').then((m) => { pvStill = m; }).catch((e) => console.warn('still', e)); return; }
+      if (pvStill.then || !pvStill.stillFrame(pvR, g, gk)) return;
+    } else {
+      if (gk !== pvGearK) { pvGearK = gk; pvR.refit(); }
+      pvR.render(g.scene, g.player?.rig, dt);
+    }
     const fy = Math.round((1 - pvR.state.foot) * 50); if (fy !== pvFootY && Number.isFinite(fy)) { pvFootY = fy; pvEl.style.setProperty('--pvfoot', clamp(fy, 50, 99) + '%'); }
   }
 
@@ -2802,7 +2807,7 @@ export function createUI(root) {
   const PD_L = ['head', 'back', 'body', 'feet'], PD_R = ['main', 'shield', 'mount'];
   const PD_LAB = { head: IX.slot.head, back: I18N.CAPE_TEXT.backSlot, body: IX.slot.body, feet: IX.slot.feet, main: IX.mainHand, shield: IX.offHand, mount: IX.cat.mount };
   const PD_GHOST = { head: 'helmet', back: 'wings', body: 'body', feet: 'boots', main: 'sword1', shield: 'shield', mount: 'mount' };
-  let pdMap = {}, pdAll = [], pvGearK = null, pvFootY = null;
+  let pdMap = {}, pdAll = [], pvGearK = null, pvFootY = null, pvStill = null;
   const slotOfEntry = (e) => (e.src === 'weapon' ? 'main' : e.cat === 'shield' ? 'shield' : e.cat === 'mount' ? 'mount' : e.o.slot);
   const pdAfter = () => { if (inv) renderInv(true); else pdRender(); };
   // put a satchel entry on (weapon in hand, piece of gear, shield, mount); true when it took

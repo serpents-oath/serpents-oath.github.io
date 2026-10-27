@@ -8,6 +8,7 @@
 //   the right-click menu:       js/online/playermenu.js     (Whisper here; the social phase adds party, guild, friend)
 import { rt } from './realtime.js';
 import { createAvatars } from './avatars.js';
+import { GEAR_SLOTS } from './heroes.js';
 import { createOverhead } from './overhead.js';
 import { createChat, CHAT_TEXT } from './chat.js';
 import { createPlayerMenu, registerAction } from './playermenu.js';
@@ -65,10 +66,15 @@ export function startOnlineLayer(g, { audio } = {}) {
   }, 1000);
   // what the others see of me beyond my position, kept up to date once a second: the weapon in my hand, my level, and
   // which of the two outfits I wear (rt.setMyState sends it only when it changes)
-  let mineT = 0;
+  // Roy 27.10 ("you also can't see other people's items: clothes etc."): and what I wear (body, head, feet, back, shield:
+  // the ids only, a new object only when one changes, so the presence goes out again only then)
+  let mineT = 0, gearK = '';
   const mine = () => {
     const H = g.hero, r = g.player?.rig; if (!H) return;
-    rt.setMyState({ weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null });
+    const G = H.gear || {}, k = GEAR_SLOTS.map((s) => (typeof G[s] === 'string' ? G[s] : '')).join('|');
+    const patch = { weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null };
+    if (k !== gearK) { gearK = k; patch.gear = Object.fromEntries(GEAR_SLOTS.filter((s) => typeof G[s] === 'string' && G[s]).map((s) => [s, G[s]])); }
+    rt.setMyState(patch);
   };
   g.rtFrame = (dt) => {
     if ((mineT -= dt) <= 0) {
