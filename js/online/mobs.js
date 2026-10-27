@@ -31,6 +31,23 @@ export const SCALE_CAP = 2;
 // off: every wild monster comes from a spot (online/mobspots.js: the big spots, and the small ones that took the ring's
 // place), the same for everyone. `true` brings the ring back on top of them.
 export const RING_ONLINE = false;
+// Roy 27.10 ("make all the monsters in the game x1.5 HP"): every monster's hit points online, bosses, giants and story foes
+// included (entities.js Enemy reads it once, at birth; the night layer and a leader's strength go on top as before). 1: the campaign.
+export const HP_MUL = isOnline() ? 1.5 : 1;
+// Roy 27.10 ("the monster that appears at night and attacks if you look at it must not be near cities, only in areas relatively
+// far from cities"): online, the Mormo (roamers.js) comes only where she is at least STALKER_CLEAR metres from the edge of every
+// city, town, village and hamlet (and the starting hamlet), and melts away if she brings it within STALKER_KEEP of one.
+export const STALKER_CLEAR = 300, STALKER_KEEP = 250;
+const SETTLED = new Set(['city', 'town', 'village', 'home']);
+// metres from (x, z) to the nearest settlement's edge (a place's radius; a hamlet's r, 24 m): Infinity when there is none
+export function settlementGap(g, T, x, z) {
+  let d = Infinity;
+  for (const p of T.placeList || []) if (p.x != null && SETTLED.has(p.kind)) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - (p.r || 40));
+  for (const h of g?.poiHamlets || []) d = Math.min(d, Math.hypot(x - h.cx, z - h.cz) - (h.r || 24));
+  return d;
+}
+// may the night stalker be at (x, z)? (keep: it is already out, the smaller berth) Always yes in the campaign.
+export function stalkerOk(g, T, x, z, keep = false) { return !MOB_RULES || settlementGap(g, T, x, z) >= (keep ? STALKER_KEEP : STALKER_CLEAR); }
 // all wild monsters alive at once (the campaign's spawner keeps its own 80): the hard ceiling that protects the frame rate
 export const WILD_CAP = 110;
 

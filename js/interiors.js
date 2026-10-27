@@ -731,7 +731,7 @@ function openCaveChest(g, R, def, lv) {
     if (!rich && Math.random() < .15) items.push(['lore_scroll', 1]);
     const relic = rich || Math.random() < .06;
     if (relic) items.push(['relic', 1]);
-    for (const [id, n] of items) g.give?.(id, n);
+    for (const [id, n] of items) if (id) g.give?.(id, n); // (BETA ONLINE: chestWeapon is null more often than not, drops.js DROPS.online)
     R.openedNow = true; R.doneT = 0; // (the realm's update lets her out once nothing else is left: round 22)
     if (relic) {
       const at = new THREE.Vector3(c.root.position.x, c.root.position.y + 1, c.root.position.z);

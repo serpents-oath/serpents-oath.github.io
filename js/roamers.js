@@ -15,7 +15,8 @@ import { audio } from './audio.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { regionLevel } from './rpg.js';
-import { dropItem } from './drops.js'; // (round 28: a giant's Normal spoils; its Epic / Legendary roll is main.js bossDrops)
+import { dropItem, itemRoll } from './drops.js';
+import { stalkerOk } from './online/mobs.js'; // BETA ONLINE (Roy 27.10): the Mormo only far from towns (campaign: always ok) // (round 28: a giant's Normal spoils; its Epic / Legendary roll is main.js bossDrops)
 
 const TAU = Math.PI * 2, W = (u) => u * T.HALF;
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -132,7 +133,7 @@ export class Giant extends Enemy {
   die() {
     if (this.dead) return;
     const G = this.G, lv = this.level;
-    this.drop = [[dropItem(lv + 1, 0, Math.random, { heroLvl: this.g.hero?.level }), 1], ['drachma', 40 + lv * 8], ['potion_hp', 2]];
+    this.drop = [...(itemRoll() ? [[dropItem(lv + 1, 0, Math.random, { heroLvl: this.g.hero?.level }), 1]] : []), ['drachma', 40 + lv * 8], ['potion_hp', 2]]; // (BETA ONLINE: the weapon or piece is rare, drops.js DROPS.online)
     if (Math.random() < .35) this.drop.push(['relic', 1]);
     this.g.flags['giant_' + G.id] = (this.g.time || 0) + RESPAWN_MIN;
     this.disengage(); sfx('boss_roar', 'rumble', { vol: 1 });
@@ -244,7 +245,7 @@ export class Mormo extends Enemy {
     const g = this.g, p = g.player; if (this.dead) return;
     this.life -= dt;
     const night = !!g.world.sky?.isNight;
-    if (!p || p.dead || this.life <= 0 || !night || g.world.realm || g.cutscene || g.inTown) { this.vanish(); return; }
+    if (!p || p.dead || this.life <= 0 || !night || g.world.realm || g.cutscene || g.inTown || !stalkerOk(g, T, p.pos.x, p.pos.z, true)) { this.vanish(); return; } // (online: she came near a settlement)
     // half there: it fades in after every blink
     this.fade = Math.min(1, this.fade + dt * 1.5);
     for (const [m] of this.mats) if (m.material?.transparent) m.material.opacity = .25 + this.fade * .75;
@@ -322,6 +323,7 @@ export class Roamers {
     const night = !!g.world.sky?.isNight;
     const alive = g.enemies.some((e) => e.mormo && !e.dead);
     if (!night || alive || g.world.realm || g.cutscene || g.storyFight || g.inTown || (g.hero?.level || 1) < 3) return;
+    if (!stalkerOk(g, T, p.pos.x, p.pos.z)) return; // BETA ONLINE (Roy 27.10): never near a city, town, village or hamlet (online/mobs.js STALKER_CLEAR)
     this.mormoT -= dt;
     if (this.mormoT > 0) return;
     this.mormoT = 14 + Math.random() * 15; // so it still comes on about half the nights

@@ -54,7 +54,7 @@ const report = (c, id, level, exp, secs = 0) => c.rpc('report_progress', { p_id:
 const bucket = (id, credit, agoSec) => q(`update private.character_progress set credit = ${credit}, at = now() - interval '${agoSec} seconds' where character_id = '${id}'`);
 const cum = (L) => { let t = 0; for (let i = 1; i < L; i++) t += expFor(i); return t; };
 const rate = (L) => 5 * killExp(Math.min(300, L + 20));
-const cap = (L) => 3 * expFor(Math.min(299, L + 20));
+const cap = (L) => 4.5 * expFor(Math.min(299, L + 20)); // x1.5: 20261031140000_online_quest_exp_x15.sql (Roy 27.10, quests x1.5 EXP)
 const price = (x) => Math.max(5, Math.round((20 + 25 * x + 0.45 * x * x) / 5) * 5); // js/drops.js drachmaPrice (weapons, Normal)
 const dRate = (L) => 1.5 * 4.2 * (2 + 1.2 * Math.min(300, L + 20)); // x1.5: 20261031120000_online_coin_x15.sql (Roy 27.10)
 const dCap = (L) => 1.5 * 5 * price(Math.min(300, L + 20));
@@ -101,7 +101,7 @@ try {
   ok('no such character: NOT_FOUND', (await errCode(report(A, '00000000-0000-4000-8000-000000000000', 2, 0))) === 'NOT_FOUND');
   ok('a refusal changes nothing (level 1, no bucket yet)', rowOf(cA.id).level === 1 && q(`select count(*) from private.character_progress`) === '0');
 
-  // the bound: a new character's bucket is full (CAP(1) = 3 x need(21) = 38982): level 16 fits, level 20 does not
+  // the bound: a new character's bucket is full (CAP(1) = 4.5 x need(21) = 58473; was 3 x = 38982): level 16 fits, level 20 does not
   {
     ok('a jump from 1 to 20 (69,865 EXP at once): PROGRESS_TOO_FAST', (await errCode(report(A, cA.id, 20, 0))) === 'PROGRESS_TOO_FAST' && rowOf(cA.id).level === 1, `cap ${cap(1)}, needed ${cum(20)}`);
     ok('a jump to 300: PROGRESS_TOO_FAST', (await errCode(report(A, cA.id, 300, 0))) === 'PROGRESS_TOO_FAST');

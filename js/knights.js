@@ -13,7 +13,7 @@ import { audio } from './audio.js';
 import { TELE_K } from './projectiles.js'; // round 23: telegraphs 20% more see-through
 import { L } from './text.js';
 import { t } from './i18n.js';
-import { dropItem } from './drops.js';
+import { dropItem, itemRoll } from './drops.js';
 import { PXART, pxDress, eyeGlow } from './pxfoes.js';
 
 const TAU = Math.PI * 2;
@@ -288,7 +288,8 @@ export class Knight extends Enemy {
     if (this.dead) return;
     const g = this.g, lv = this.level, at = this.pos.clone();
     // round 28: two relics and a hoard of drachmas; the knight's Epic / Legendary chance is main.js bossDrops (drops.js)
-    this.drop = [[dropItem(lv, 0, Math.random, { heroLvl: g.hero?.level, kind: 'weapon' }), 1], ['relic', 2], ['drachma', 1500 + Math.round(Math.random() * 600)], ['potion_hp', 3], ['potion_mp', 2]];
+    this.drop = [...(itemRoll() ? [[dropItem(lv, 0, Math.random, { heroLvl: g.hero?.level, kind: 'weapon' }), 1]] : []), ['relic', 2], // (BETA ONLINE: the weapon is rare, drops.js DROPS.online)
+      ['drachma', 1500 + Math.round(Math.random() * 600)], ['potion_hp', 3], ['potion_mp', 2]];
     g.flags['knight_' + this.kid] = (g.time || 0) + KNIGHT.respawn;
     this.cancelAct(); this.hideBar();
     sfx('boss_roar', 'rumble', { vol: 1 }); sfx('quake_slam', 'rumble'); g.shake(.8); g.flash?.(.2, '#bff0ff');

@@ -23,7 +23,9 @@ import { rng, hashStr } from '../mlevels.js';
 import { spawnScale, WILD_CAP } from './mobs.js';
 import { worldSeconds } from './shared.js';
 
-export const CELL = 60; // one candidate spot per 60 x 60 m
+// Roy 27.10 ("we need to spread a bit more monsters from now on, but not make the packs bigger; they're a good size"): the
+// spots closer together (big ones 60 -> 52 m, small ones 30 -> 26 m: about a third more of each), the packs as they were
+export const CELL = 52; // one candidate spot per 52 x 52 m (was 60)
 export const KEEP = .85; // the share of candidate cells that hold a spot (before the rules below)
 export const WAKE = 85, NEAR = 42; // it fills when she is between NEAR and WAKE metres from it
 export const REST = 90; // (was: seconds a fought spot rested; now it rests until the next GEN window, the same moment for everyone)
@@ -35,7 +37,7 @@ export const HAMLET_CLEAR = 60, START_CLEAR = 180; // the hamlets by the roads (
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
 export const GEN = 90; // s of the world clock: a spot's pack is drawn anew each window (and a fought one rests until the next)
 // the small spots: one candidate every `cell` m, `keep` of them; they wake between `near` and `wake` m (the ring's 28-80)
-export const MINOR = { cell: 30, keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
+export const MINOR = { cell: 26, /* (was 30) */ keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
 
 const cache = new Map();
 const key = (i, j) => i * 65536 + j;
