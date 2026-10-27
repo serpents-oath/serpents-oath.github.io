@@ -57,7 +57,9 @@ export class Fusion {
     const g = this.g, ui = g.ui;
     if (ui.modal || npc?.talking) return;
     if (npc) npc.talking = true;
-    try { await this.panel(npc); } finally { if (npc) { npc.talking = false; if (npc.anim) npc.anim.talk = false; } g.autosave?.(); }
+    try { // Roy 27.10 (#11): the alchemist buys too: her "Sell" opens the sale window (shops.js sellWin), "Back" returns here
+      while ((await this.panel(npc)) === 'sell' && g.shops && (await g.shops.sellWin(npc)) === 'back');
+    } finally { if (npc) { npc.talking = false; if (npc.anim) npc.anim.talk = false; } g.autosave?.(); }
   }
   panel(npc) {
     const g = this.g, ui = g.ui, K = ui.kit, { esc, tx, iconAttr, rar, h } = K, H = g.hero;
@@ -119,7 +121,7 @@ export class Fusion {
           ${result ? '' : `<p class="qtext">${tx(TXT.intro)}</p>`}
           <div class="wallet"><span class="coin"><i class="tic" ${iconAttr(iconFor('drachma'), 'drachma', 'diamond')}></i><b>${esc(coins)}</b><span>${tx(ITEMS.drachma.name)}</span></span></div>
           ${body}
-          <div class="qbtns"><button type="button" class="slab ghost close">${tx(TXT.close)}</button></div>`;
+          <div class="qbtns">${g.shops ? `<button type="button" class="slab sellwin">${tx({ he: 'למכור', en: 'Sell' })}</button>` : ''}<button type="button" class="slab ghost close">${tx(TXT.close)}</button></div>`;
         sheet.querySelectorAll('.offer[data-id]').forEach((li) => {
           const pick = () => { sel = li.dataset.id; K.sfx('ui'); draw(); };
           li.onclick = (e) => { e.stopPropagation(); pick(); };
@@ -129,15 +131,16 @@ export class Fusion {
         if (doIt) doIt.onclick = (e) => { e.stopPropagation(); const r = this.fuse(sel); if (r) { result = r; K.sfx('equip'); draw(); } else K.sfx('ui'); };
         const ok = sheet.querySelector('.fz-ok'); if (ok) ok.onclick = (e) => { e.stopPropagation(); result = null; draw(); };
         sheet.querySelector('.close').onclick = (e) => { e.stopPropagation(); done(); };
+        const sw = sheet.querySelector('.sellwin'); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
         setTimeout(() => (sheet.querySelector(focus || '.fz-ok, .fz-do') || sheet.querySelector('.close'))?.focus({ preventScroll: true }), 20);
       };
-      const done = () => {
+      const done = (v) => {
         if (!el.isConnected) return;
         el.remove(); ui.questOpen = false; ui.closeShop = null; K.sfx('ui'); window.removeEventListener('keydown', keyClose, true);
         if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
-        resolve();
+        resolve(typeof v === 'string' ? v : undefined);
       };
-      ui.closeShop = done;
+      ui.closeShop = () => done();
       const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
       window.addEventListener('keydown', keyClose, true);
       el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her)

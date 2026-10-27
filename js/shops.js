@@ -14,7 +14,7 @@ import * as PR from './props.js';
 import { L } from './text.js';
 import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
-import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel } from './weapons.js';
+import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
 import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
@@ -29,6 +29,16 @@ const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
 // what the weaponsmith and the armourer pay for the hunt
 export const SELL = { wool: 3, goat_horn: 4, deer_hide: 7, raw_meat: 2, wolf_pelt: 6, boar_tusk: 6, harpy_feather: 9, serpent_scale: 12, minotaur_horn: 60 };
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
+// BETA ONLINE (Roy 27.10: "every coin earned should actually give 1.5x money"): every drachma she earns online (drops, chests,
+// quest rewards, selling) is x1.5; main.js give() applies it to coins that come in, the sales below to their prices. The campaign
+// keeps x1. (The server's drachma bucket was raised by the same 1.5: migration 20261031120000_online_coin_x15.sql)
+export const ONLINE_COIN_MUL = 1.5;
+export const coinIncome = (n) => (isOnline() && n > 0 ? Math.round(n * ONLINE_COIN_MUL) : n);
+// Roy 27.10 (#11): every shop buys what she wants to sell, at half the price a shop asks for it (the amulet buy-back's rule,
+// rpg.js); the hunt's trophies at SELL's prices; never what she wears or holds, a story gift, a quest's or a key item,
+// coins, relics, maps and scrolls. A stack is sold in part or whole.
+const NO_SELL_KINDS = new Set(['quest', 'key', 'coin', 'relic', 'map', 'scroll']);
+const potionPrice = (id, lv) => (id === 'potion_mp' ? (15 + lv * 2) * 2 : (12 + lv * 2) * 2); // (the temple's prices, stock below)
 const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('relic') });
 
 // the two smiths both buy the hunt
@@ -295,7 +305,11 @@ export class Shops {
       // now and then a horse, beside his stall on a lead rope (vehicles.js)
       const coat = g.vehicles?.forSale(npc); if (coat) out.unshift(horseOffer(coat, [coin(horsePrice(lv))]));
     }
-    for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && (o.kind !== 'skill' || (o.min || 1) <= H.level) && !(o.needs || []).some((r) => !H.skills.includes(r));
+    // Roy 27.10 (#4, "it took his money and didn't give him the hat"): a weapon or a piece of gear above her level was sold to her
+    // (only skills waited for the level), and then sat locked in the satchel, never on her. Now it waits like a skill does
+    // (the "From level N" note says when); noLocks: the MAX code (cheats.js)
+    const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level || (o.kind !== 'skill' && o.kind !== 'weapon' && o.kind !== 'gear');
+    for (const o of out) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o) && !(o.needs || []).some((r) => !H.skills.includes(r));
     // the opening's shopping: what she came for heads the list, marked, and the rest waits (her purse is exactly enough)
     const T = tutOf(g, npc);
     if (T) {
@@ -335,15 +349,65 @@ export class Shops {
       g.syncHud?.(true); g.autosave?.();
       return this.state(npc);
     }
-    if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else g.give(o.id, 1);
+    if (o.kind === 'skill') g.learnSkill(o.id); else if (o.kind === 'horse') g.vehicles.buySale(npc); else { g.give(o.id, 1); this.putOn(o); }
+    this.saveNow();
     return this.state(npc);
   }
+  // Roy 27.10 (#4): a piece of gear bought for a place she wears nothing in goes on at the stall, so what she paid for shows on her
+  putOn(o) {
+    const g = this.g, H = g.hero, id = o.kind === 'gear' ? heroicOnly(o.id) : null, slot = id && GEAR[id]?.slot;
+    if (!slot || !(slot in H.gear) || H.gear[slot] || !H.gearOwned.includes(id) || !H.canWear(id)) return false;
+    if (!H.wear(id, slot)) return false;
+    g.player?.wearGear?.(); g.syncHud?.(true); return true;
+  }
+  // BETA ONLINE: the purse goes to the server with the progress reports and the satchel with the world saves (play.js, at most
+  // one every 15 s); after a trade both go at once, so the money and the goods are always stored together
+  saveNow() { const g = this.g; if (!g.online?.save || !g.onlineRecord) return; try { const r = g.onlineRecord(); if (r) g.online.save(r, { now: true }); g.onlineProgress?.report?.({ now: true }); } catch (e) { console.warn('shop save', e); } }
   sell(npc) {
     const g = this.g, H = g.hero; let n = 0;
     for (const [id, k, v] of this.sellable()) { H.takeItem(id, k); n += k * v; }
     if (!n) return false;
-    H.addItem('drachma', n); g.syncHud?.(true); g.autosave?.();
+    H.addItem('drachma', coinIncome(n)); g.syncHud?.(true); g.autosave?.(); this.saveNow();
     return this.state(npc);
+  }
+  // ------------------------------------------------------------ the sale window (Roy 27.10, #11; ui sellwin.js)
+  // what she could sell here: [{ key, id, kind, name, icon, rarity, slot, style, n (how many she can sell), each (drachmas each,
+  // online x1.5 included), stack }]; lv: the town's level (potions), or her own away from a town
+  sellList(lv = this.g.hero?.level || 1) {
+    const g = this.g, H = g.hero, out = [], keep = new Set();
+    for (const q of QUESTS) if (g.quests?.act?.[q.id]) for (const s of q.steps) if (s.k === 'collect') keep.add(s.item);
+    const worn = (id) => H.isWorn(id) || H.stowedShield === id;
+    const piece = (id, kind) => {
+      const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id)) return; // (her story's keepsakes and her two dresses stay hers)
+      const n = H.copies(id) - (worn(id) ? 1 : 0); if (n <= 0) return;
+      const each = coinIncome(Math.max(1, Math.round(drachmaPrice(itemLevel(d), { gear: kind === 'gear', grade: gradeIndex(d.rarity) }) / 2)));
+      out.push({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, n, each, stack: n > 1 });
+    };
+    for (const id of H.weapons) piece(id, 'weapon');
+    for (const id of H.gearOwned) piece(id, 'gear');
+    for (const [id, n] of Object.entries(H.items)) {
+      const d = ITEMS[id]; if (!d || n <= 0 || NO_SELL_KINDS.has(d.kind) || keep.has(id)) continue;
+      const base = d.kind === 'potion' ? Math.round(potionPrice(id, lv) / 2) : SELL[id]; if (!base) continue;
+      out.push({ key: 'i:' + id, id, kind: 'item', name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', n, each: coinIncome(base), stack: true });
+    }
+    return out;
+  }
+  // sells picks ({ key: how many }); returns the drachmas paid (0: nothing was sold)
+  sellItems(picks, lv) {
+    const g = this.g, H = g.hero, list = this.sellList(lv); let paid = 0;
+    for (const [key, k0] of Object.entries(picks || {})) {
+      const e = list.find((x) => x.key === key), k = Math.min(e?.n || 0, Math.max(0, Math.floor(+k0 || 0))); if (!e || !k) continue;
+      if (e.kind === 'item') { if (!H.takeItem(e.id, k)) continue; } else H.loseCopies(e.id, k);
+      paid += k * e.each;
+    }
+    if (!paid) return 0;
+    H.addItem('drachma', paid); g.syncHud?.(true); g.autosave?.(); this.saveNow();
+    return paid;
+  }
+  // the sale window for npc (any shopkeeper: the smiths, the temple, the traders, the alchemist, the riding trader)
+  async sellWin(npc, { who, title } = {}) {
+    const g = this.g, lv = npc?.S ? this.townLevel(npc) : g.hero.level, { openSellWin } = await import('./sellwin.js');
+    return openSellWin(g, { who: who || npc?.key, title: title || (npc?.role && SHOP_TITLE[npc.role]), list: () => this.sellList(lv), sell: (picks) => this.sellItems(picks, lv) });
   }
   async open(npc) {
     const g = this.g;
@@ -356,7 +420,14 @@ export class Shops {
       try { if (npc.anim) npc.anim.talk = true; await g.S.say(npc.key, TUT_SAY[npc.role]); } catch (e) { console.warn('tut say', e); }
     }
     // round 30 (Roy): no tip note at the foot of the screen with any shop (the old SHOP_TIP); the shop says what it sells
-    try { await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc) }); }
+    try {
+      // Roy 27.10 (#11): "Sell" opens the sale window (the shop facing her satchel); "Back to the wares" returns here
+      for (;;) {
+        const r = await g.ui.openShop(this.state(npc), { onBuy: (k) => this.buy(npc, k), onSell: () => this.sell(npc), onSellWin: true });
+        if (r !== 'sell') break;
+        if ((await this.sellWin(npc)) !== 'back') break;
+      }
+    }
     finally { npc.talking = false; if (npc.anim) npc.anim.talk = false; g.autosave?.(); }
   }
 }

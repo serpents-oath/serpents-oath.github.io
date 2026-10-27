@@ -24,6 +24,7 @@ import { humanoid, makeSteed, animateSteed, animateRig, box, ball, tcyl, pivot, 
 import { bake, chiton, cape, petasos, beard, belt, pouch, boots, hairCap, strap, makeVillager, kx } from './cast.js';
 import { Animal } from './spawner.js';
 import { LeadRope, bitPoint, horseOffer, horsePrice } from './vehicles.js';
+import { coinIncome } from './shops.js'; // BETA ONLINE: coins earned x1.5 (Roy 27.10)
 import { audio } from './audio.js';
 
 const TAU = Math.PI * 2;
@@ -499,7 +500,7 @@ export class Encounters {
     }
     return tr.stock.filter((o) => !(o.once && tr.sold.has(o.key))).map((o) => {
       const owned = o.kind === 'weapon' ? H.weapons.includes(o.id) : o.kind === 'gear' ? H.gearOwned.includes(o.id) : false;
-      return { ...o, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost, note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
+      return { ...o, price: [coin(o.cost)], owned, can: !owned && H.count('drachma') >= o.cost && (H.noLocks || !(o.kind === 'weapon' || o.kind === 'gear') || (o.min || 1) <= H.level), note: o.min > H.level ? L(`החל מרמה ${o.min}`, `From level ${o.min}`) : null };
     });
   }
   shopState(tr) {
@@ -518,20 +519,23 @@ export class Encounters {
     const g = this.g, tr = this.trader; if (!tr || tr.talking || g.ui.modal) return;
     tr.talking = true; tr.mode = 'halt'; tr.hailed = true; tr.haltT = 0;
     try {
-      await g.ui.openShop(this.shopState(tr), {
+      for (;;) { // Roy 27.10 (#11): his "Sell" opens the sale window (shops.js sellWin), and "Back to the wares" returns here
+      const r = await g.ui.openShop(this.shopState(tr), { onSellWin: true,
         onBuy: (key) => {
           const o = this.stock(tr).find((x) => x.key === key); if (!o || !o.can) return false;
-          g.hero.takeItem('drachma', o.cost); if (o.kind === 'horse') this.sellSpare(tr); else g.give(o.id, 1); if (o.once) tr.sold.add(o.key);
+          g.hero.takeItem('drachma', o.cost); if (o.kind === 'horse') this.sellSpare(tr); else { g.give(o.id, 1); g.shops?.putOn?.(o); } if (o.once) tr.sold.add(o.key); g.shops?.saveNow?.(); // (shops.js: a piece for an empty place goes on; online, saved at once)
           return this.shopState(tr);
         },
         onSell: () => {
           const H = g.hero; let n = 0;
           for (const [id, k, v] of g.shops?.sellable?.() || []) { H.takeItem(id, k); n += k * v; }
           if (!n) return false;
-          H.addItem('drachma', n); g.autosave?.();
+          H.addItem('drachma', coinIncome(n)); g.autosave?.(); g.shops?.saveNow?.(); // (online x1.5, shops.js coinIncome)
           return this.shopState(tr);
         },
       });
+      if (r !== 'sell' || !g.shops || (await g.shops.sellWin(null, { who: 'enc_trader', title: TX.shopTitle })) !== 'back') break;
+      }
     } finally { tr.talking = false; tr.haltT = Math.min(tr.haltT, 30); g.autosave?.(); }
   }
 }

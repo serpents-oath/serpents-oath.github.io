@@ -42,7 +42,7 @@ import { skillIconFor, weaponCat } from './skilltree.js';
 import { Projectiles } from './projectiles.js';
 import { DeathFx } from './deathfx.js'; // v31b: her grave and her ghost while the death card is up
 import { Weather } from './weather.js';
-import { Shops } from './shops.js';
+import { Shops, coinIncome } from './shops.js';
 import { SHOP_ROLES } from './poi.js';
 import { GoalMark, HeadMarks, TalkDots, MARKCAM } from './marks.js';
 import { Fusion } from './fusion.js';
@@ -452,6 +452,7 @@ function give(id, n = 1, quiet = false) {
     if (!quiet && got === 'spare') ui.toast(t(TX.spareCopy(GEAR[id].name, H.copies(id))), 3500);
     else if (!quiet) ui.toast(t(TX.gearHint), 4500);
   } else if (ITEMS[id]) {
+    if (id === 'drachma') n = coinIncome(n); // BETA ONLINE (Roy 27.10): every coin earned online counts x1.5 (drops, chests, quest rewards; campaign x1)
     H.addItem(id, n);
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: ITEMS[id].name, icon, rarity: 'common', count: n, id })).catch(() => ui.itemGet({ name: ITEMS[id].name, count: n, id }));
     g.quests?.onItem(id);
@@ -1340,7 +1341,7 @@ function ambience(dt) {
 // armourer in the morning (shops.js tutorial), or any save past the prologue. Both sit in the body slot's list and
 // either can be put on again
 function ownDresses() {
-  const H = g.hero; if (!H || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return;
+  const H = g.hero; if (!H || isOnline() || H.gearOwned.includes('battle_dress') && H.gearOwned.includes('val_dress')) return; // BETA ONLINE (Roy 27.10): only the outfit chosen at creation (play.js onlineSave)
   const T = g.flags.tutShop, got = T ? !!T.got?.dress : !g.story || g.story.ch !== 'prologue';
   if (!got) return;
   for (const id of OUTFITS) if (!H.gearOwned.includes(id)) H.addGear(id);

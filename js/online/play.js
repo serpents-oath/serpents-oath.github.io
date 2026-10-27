@@ -45,12 +45,20 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
   if (w.flags?.tutDash && !ids.includes('charge')) ids.push('charge'); // the tutorial's Dash (tutorial.js), kept in the world save
   const weapon = wh0.weapon || WEAPON_ITEM[a.weapon];
   const outfit = OUTFIT_ITEM[OUTFIT_DRESS[a.outfit]];
+  // Roy 27.10 (#5): "if I chose BATTLE DRESS, there's no reason for the other option to also be in my INVENTORY": the outfit
+  // chosen at creation is the only one she owns (the campaign's rule that hands both dresses over, main.js ownDresses, is off
+  // online); a world saved before this keeps the chosen one and loses the other (worn: the chosen one goes on in its place)
+  const other = Object.values(OUTFIT_ITEM).filter((x) => x !== outfit);
+  const owned = (wh0.gearOwned || [outfit]).filter((x) => !other.includes(x));
+  if (!owned.includes(outfit)) owned.unshift(outfit);
+  const gear0 = wh0.gear ? { ...wh0.gear } : null; if (gear0 && other.includes(gear0.body)) gear0.body = outfit;
+  const spare0 = wh0.spare ? Object.fromEntries(Object.entries(wh0.spare).filter(([k]) => !other.includes(k))) : wh0.spare;
   const hero = {
     ...wh0,
     level: row.level, exp: row.exp, hp: row.hp, mp: row.mp, skills: ids, ultsEarned: true,
     weapon, weapons: wh0.weapons?.length ? wh0.weapons : [weapon],
-    gear: wh0.gear || { body: outfit, head: null, feet: null, back: null, shield: null },
-    gearOwned: wh0.gearOwned || [outfit],
+    gear: gear0 || { body: outfit, head: null, feet: null, back: null, shield: null },
+    gearOwned: owned, spare: spare0,
     slots: wh0.slots || [ids[0] || null, ids[1] || null, ids[2] || null, null, null, null], // (place 3 is the ultimate's)
     items: { ...(wh0.items || {}), drachma: Number(row.drachma) || 0 },
   };

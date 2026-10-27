@@ -1164,7 +1164,7 @@ export function createUI(root) {
   const toast = h(`<div id="toast" class="frame hidden"></div>`);
   const objArrow = h(`<div id="objarrow" class="hidden" aria-hidden="true"><i class="disc"></i><i class="tip"></i><span class="d"></span></div>`);
   root.append(hud, floats, objArrow, banner, feed, prompt, toast, catcher, dialog, narr, card, live);
-  ui.kit = { root, h, esc, tx, iconAttr, rar, sfx }; // for fusion.js (round 28)
+  ui.kit = { root, h, esc, tx, iconAttr, rar, sfx, ico, fbIcon, moveKey, makeDraggable }; // for fusion.js (round 28) and sellwin.js (27.10)
   Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, dialog, narr, card, prompt, toast, objArrow });
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
@@ -2259,7 +2259,7 @@ export function createUI(root) {
     const el = h(`<div id="inventory" class="overlay invov" role="dialog" aria-modal="true" aria-labelledby="invttl">
       <aside class="invbook" tabindex="-1">
         <div class="invhead">
-          <h2 id="invttl">${tx(IX.satchel)}</h2><span class="who"></span><kbd class="ikey" title="${tx(IX.keyTip)}"></kbd>
+          <h2 id="invttl">${tx(IX.satchel)}</h2><span class="who"></span><span class="purse" role="status"></span><kbd class="ikey" title="${tx(IX.keyTip)}"></kbd>
           <button type="button" class="x" aria-label="${tx(UI.close)}" title="${tx(UI.close)}">${ico('close', 2)}</button>
         </div>
         <div class="pvslot"></div>
@@ -2323,6 +2323,10 @@ export function createUI(root) {
     const D = inv.data, lvl = heroLvl(), S = { ...st, ...(D.stats || {}), ...(D.hero || {}) };
     $('.who', inv.el).innerHTML = `<b>${tx(D.name ?? HERO_NAME)}</b><span>${tx(UI.level)} <span class="num" dir="ltr">${esc(lvl)}</span></span>`;
     const k = actionKey('inventory', true), kb = $('.ikey', inv.el); kb.textContent = k || ''; kb.hidden = !k || input.touch;
+    // Roy 27.10 (#10): "the INVENTORY needs to show how much money you have": her drachmas, with the coin, in the satchel's head
+    { const c = (D.items || []).find((x) => x.id === 'drachma'), n = c?.count || 0, nm = t(L('דרכמות', 'drachmas'));
+      $('.purse', inv.el).innerHTML = `<i class="tic" ${iconAttr(c?.icon, 'drachma', 'diamond')} aria-hidden="true"></i><b dir="ltr">${esc(n.toLocaleString('en-US'))}</b><span class="sr">${esc(nm)}</span>`;
+      $('.purse', inv.el).title = `${n} ${nm}`; }
     const { m } = wornMap(), L0 = loadoutOf(m.main, m.shield && !m.shield.both ? m.shield : null, lvl);
     const sum = (k2) => Object.values(m).reduce((s, e) => s + (e && !e.both ? +e.info?.stats?.[k2] || 0 : 0), 0);
     $('.invstats', inv.el).innerHTML = [[IX.stat.power, L0.power != null ? String(Math.round(L0.power)) : '—'], [IX.stat.defense, fmtStat('defense', sum('defense'), true)], [IX.critShort, fmtStat('crit', sum('crit'), true)], [IX.hpShort, S.maxHp != null ? String(Math.round(S.maxHp)) : '—']]
@@ -3216,7 +3220,8 @@ export function createUI(root) {
   // o = { who: speaker key, title, intro, wallet: [{ id, name, icon, n }], offers: [{ key, id, name, desc, icon, rarity, kind,
   //   price: [{ id, n, name, icon }], can, owned, note }], sell: { text, n } | null }. onBuy(key) / onSell() do the trade and
   // return the shop's new state (or false); the scroll redraws from it. Resolves when it closes.
-  ui.openShop = (o, { onBuy, onSell } = {}) => new Promise((resolve) => {
+  // onSellWin (Roy 27.10, #11): a "Sell" button that closes the shop with 'sell' (the caller opens the sale window, sellwin.js)
+  ui.openShop = (o, { onBuy, onSell, onSellWin } = {}) => new Promise((resolve) => {
     ui.closeShop?.();
     sfx('ui');
     let S = o;
@@ -3252,25 +3257,32 @@ export function createUI(root) {
             <button type="button" class="slab buy" data-k="${esc(f.key)}" ${f.can ? '' : 'disabled'}>${f.owned ? (f.can ? tx({ he: 'לקנות עוד', en: 'Buy another' }) : tx({ he: 'כבר שלך', en: 'Owned' })) : tx({ he: 'לקנות', en: 'Buy' })}</button></span></li>`).join('')
           : `<li class="empty-note"><p>${tx({ he: 'אין כרגע מה להציע לך.', en: 'Nothing to offer you right now.' })}</p></li>`}`;
       offersEl.scrollTop = top;
-      sfoot.innerHTML = `${S.sell ? `<button type="button" class="slab sell" ${S.sell.n ? '' : 'disabled'}>${ico('star', 2)}<span>${tx(S.sell.text)}</span></button>` : ''}
+      sfoot.innerHTML = `${onSellWin ? `<button type="button" class="slab sellwin">${ico('bag', 2)}<span>${tx({ he: 'למכור', en: 'Sell' })}</span></button>` : ''}${S.sell ? `<button type="button" class="slab sell" ${S.sell.n ? '' : 'disabled'}>${ico('star', 2)}<span>${tx(S.sell.text)}</span></button>` : ''}
           <button type="button" class="slab ghost close">${tx({ he: 'להתראות', en: 'Goodbye' })}</button>`;
-      $$('.buy', sheet).forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const r = onBuy?.(b.dataset.k); if (r) { S = r; play('equip'); draw(b.dataset.k); } else sfx('ui'); }; });
+      // Roy 27.10 (#4): a second copy of something she owns costs the same money and shows nowhere but a "x2" in the satchel, so
+      // "Buy another" asks once more before it takes the coins (a double click or a held Enter used to buy it again unseen)
+      let armed = null;
+      $$('.buy', sheet).forEach((b) => { b.onclick = (e) => {
+        e.stopPropagation(); const f = S.offers.find((x) => x.key === b.dataset.k);
+        if (f?.owned && armed !== b.dataset.k) { armed = b.dataset.k; b.classList.add('arm'); b.textContent = t({ he: 'בטוח? עוד עותק', en: 'Sure? Another copy' }); sfx('ui'); setTimeout(() => { if (armed === b.dataset.k && b.isConnected) { armed = null; draw(); } }, 8000); return; }
+        armed = null; const r = onBuy?.(b.dataset.k); if (r) { S = r; play('equip'); draw(b.dataset.k); } else sfx('ui'); }; });
+      const sw = $('.sellwin', sheet); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
       const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(); if (r) { S = r; play('equip'); draw(); } };
       $('.close', sheet).onclick = (e) => { e.stopPropagation(); done(); };
       setTimeout(() => ($(`.buy[data-k="${focusKey}"]`, sheet) || $('.close', sheet))?.focus({ preventScroll: true }), 20);
     };
-    const done = () => {
+    const done = (v) => {
       if (!el.isConnected) return;
       shopWin.destroy(); el.remove(); ui.questOpen = false; ui.closeShop = null; sfx('ui'); window.removeEventListener('keydown', keyClose, true);
       if (prevFocus && prevFocus.isConnected && prevFocus !== document.body) prevFocus.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
-      resolve();
+      resolve(typeof v === 'string' ? v : undefined);
     };
-    ui.closeShop = done;
+    ui.closeShop = () => done();
     // (round 30, Roy: no tip note at the foot of the screen with a shop)
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
     const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
     window.addEventListener('keydown', keyClose, true);
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her)
+    el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her; a held Enter does not buy again and again)
     draw();
     shopWin.restore();
   });

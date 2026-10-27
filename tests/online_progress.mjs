@@ -56,8 +56,8 @@ const cum = (L) => { let t = 0; for (let i = 1; i < L; i++) t += expFor(i); retu
 const rate = (L) => 5 * killExp(Math.min(300, L + 20));
 const cap = (L) => 3 * expFor(Math.min(299, L + 20));
 const price = (x) => Math.max(5, Math.round((20 + 25 * x + 0.45 * x * x) / 5) * 5); // js/drops.js drachmaPrice (weapons, Normal)
-const dRate = (L) => 4.2 * (2 + 1.2 * Math.min(300, L + 20));
-const dCap = (L) => 5 * price(Math.min(300, L + 20));
+const dRate = (L) => 1.5 * 4.2 * (2 + 1.2 * Math.min(300, L + 20)); // x1.5: 20261031120000_online_coin_x15.sql (Roy 27.10)
+const dCap = (L) => 1.5 * 5 * price(Math.min(300, L + 20));
 const near = (a, b) => Math.abs(a - b) < 1e-6;
 
 let A, Bp;
