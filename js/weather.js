@@ -2,6 +2,8 @@
 // follows the camera, slanted by the wind, with small splashes at V's feet and far-off thunder in a heavy shower.
 // The sky dims through sky.rain (sky.js), the rain loop and the hush of the birds follow it (main.js ambience).
 // ?rain=1 forces a shower, ?rain=0 keeps it dry.
+// BETA ONLINE (Roy 27.10: "some have rain, some have sun"): online/shared.js sets `shared`, and the showers and the thunder
+// then come from the shared world clock, the same for every player; the campaign never sets it and keeps its own dice.
 import * as THREE from './three.module.min.js';
 import { audio } from './audio.js';
 import { WIND } from './wind.js';
@@ -11,7 +13,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 
 export class Weather {
   constructor(g) {
-    this.g = g; this.k = 0; this.want = 0; this.t = rnd(140, 260); this.thunderT = rnd(12, 30);
+    this.g = g; this.shared = null; this.k = 0; this.want = 0; this.t = rnd(140, 260); this.thunderT = rnd(12, 30);
     const q = new URLSearchParams(location.search).get('rain');
     this.force = q == null ? null : q !== '0';
     if (this.force) { this.want = 1; this.k = 1; }
@@ -28,12 +30,15 @@ export class Weather {
   update(dt) {
     const g = this.g, sky = g.world.sky, realm = g.world.realm;
     // a shower comes every few minutes and lasts one or two; about a quarter of the time it's wet
-    if (this.force == null) {
+    const SH = this.force == null ? this.shared : null, sec = SH ? SH.sec() : 0;
+    if (SH) this.want = SH.rain(sec);
+    else if (this.force == null) {
       this.t -= dt;
       if (this.t <= 0) { this.want = this.want ? 0 : rnd(.6, 1); this.t = this.want ? rnd(70, 150) : rnd(200, 420); }
     }
     const target = realm ? realm.rain || 0 : this.want; // a realm may bring its own rain (the storm isle, isle.js)
-    this.k += (target - this.k) * Math.min(1, dt * (realm ? 3 : .18));
+    if (SH && !realm) this.k = target; // (online: the clock's own value, already eased (shared.js rainAt), not this frame rate's)
+    else this.k += (target - this.k) * Math.min(1, dt * (realm || SH ? 3 : .18));
     if (this.k < .002) this.k = 0;
     sky.rain = this.k;
     const vis = this.k > .01;
@@ -63,7 +68,10 @@ export class Weather {
       g.fx.spawn(new THREE.Vector3(x, y + .05, z), 2, { colors: ['#d8dcf2', '#ffffff'], speed: 1.3, life: .25, gravity: 9, size: .06 });
     }
     // thunder far away in a heavy shower: a pale flicker, then the roll a few seconds later
-    if (this.k > .75 && (this.thunderT -= dt) <= 0) {
+    if (SH) { // (online: the same flash at the same moment for everyone)
+      const n = SH.window(sec);
+      if (n !== this.thN) { const first = this.thN == null; this.thN = n; if (!first && this.k > .75 && SH.thunder(n)) { g.flash?.(.18, '#dfe8ff'); setTimeout(() => audio.sfxPlay('rumble', { vol: .6 }), 1600); } }
+    } else if (this.k > .75 && (this.thunderT -= dt) <= 0) {
       this.thunderT = rnd(18, 45);
       g.flash?.(.18, '#dfe8ff');
       setTimeout(() => audio.sfxPlay('rumble', { vol: .6 }), rnd(900, 2600));

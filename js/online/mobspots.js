@@ -6,24 +6,36 @@
 // Each spot is seeded: the same place always holds the same kind (by day; the night may bring another), so players learn
 // where the wolves are. It wakes when she comes within WAKE metres (never closer than NEAR, so nothing pops up at her side)
 // and is swept away with every wild monster past spawner.js SP.drop (140 m): nothing is built for spots out of reach. A spot
-// that was fought (at least one kill) rests REST seconds (shorter with more players: / spawnScale) before it fills again.
+// that was fought (at least one kill) rests until the world clock's next window (GEN, below) before it fills again.
 // Its pack is the base size x spawnScale (online/mobs.js: + 20% a player, capped), and no spot wakes past WILD_CAP monsters.
 // Nothing here is saved. Only spawner.js builds this, and only when online/mobs.js MOB_RULES is on.
+// Roy 27.10 ("the world must be the same world for everyone"): a spot's pack is the same for every player. It is drawn from
+// the spot's id and the world clock's window (GEN seconds of online/shared.js worldSeconds): the kind, how many, where each
+// one stands, its level and the leader; each monster carries its name (e.netId: spot, window, place in the pack), so a kill
+// one player makes is a kill for all (online/shared.js sends it; remoteKill takes it out here, and it does not come back in
+// that window). A fought spot rests until the next window (the same moment for everyone), not a time of its own. A spot also
+// fills while another player is near it, even if she is not (so they do not stand among monsters she cannot see).
+// The small spots (MINOR) took the place of the spawner's random ring online (online/mobs.js RING_ONLINE): smaller packs,
+// closer together, on the ring's own ground rules (not in a town, rarely by a road), the region's density in their numbers.
 import * as T from '../terrain.js';
 import { ETYPES } from '../entities.js';
 import { rng, hashStr } from '../mlevels.js';
 import { spawnScale, WILD_CAP } from './mobs.js';
+import { worldSeconds } from './shared.js';
 
 export const CELL = 60; // one candidate spot per 60 x 60 m
 export const KEEP = .85; // the share of candidate cells that hold a spot (before the rules below)
 export const WAKE = 85, NEAR = 42; // it fills when she is between NEAR and WAKE metres from it
-export const REST = 90; // seconds a fought spot rests (/ spawnScale)
+export const REST = 90; // (was: seconds a fought spot rested; now it rests until the next GEN window, the same moment for everyone)
 export const TOWN_PAD = 45, TOWN_MUL = 1.4; // towns and villages: their radius x TOWN_MUL + TOWN_PAD
 export const MARK_PAD = 35; // landmarks: their radius + this
 export const ROAD_CLEAR = 22; // no spot within this of a road's centre line
 export const SAFE = { place: 'elaia', r: 420 }; // the starting town and its fields: the first steps are quiet
 export const HAMLET_CLEAR = 60, START_CLEAR = 180; // the hamlets by the roads (poi.js g.poiHamlets) and the one a new character starts in (online/levels.js)
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
+export const GEN = 90; // s of the world clock: a spot's pack is drawn anew each window (and a fought one rests until the next)
+// the small spots: one candidate every `cell` m, `keep` of them; they wake between `near` and `wake` m (the ring's 28-80)
+export const MINOR = { cell: 40, keep: .8, wake: 80, near: 28, road: 12, elite: .04 };
 
 const cache = new Map();
 const key = (i, j) => i * 65536 + j;
@@ -37,14 +49,29 @@ export function spotAt(i, j) {
     const x = (i + .15 + r() * .7) * CELL, z = (j + .15 + r() * .7) * CELL;
     if (spotOk(x, z)) {
       const h = T.heightAt(x, z);
-      S = { id: i + ':' + j, i, j, x, z, seed: hashStr('mobspot:' + i + ',' + j + ':kind'), biome: T.biomeAt(x, z, h, 0) };
+      S = { id: i + ':' + j, i, j, x, z, seed: hashStr('mobspot:' + i + ',' + j + ':kind'), biome: T.biomeAt(x, z, h, 0), wake: WAKE, near: NEAR };
     }
   }
   cache.set(k, S);
   return S;
 }
-// the rules a spot's ground must pass (terrain only, so the whole map can be laid out without loading it)
-export function spotOk(x, z) {
+// the small spot of cell (i, j) of the MINOR grid, or null: pure, deterministic, cached (the ring's ground rules: spotOk minor)
+const mcache = new Map();
+export function minorAt(i, j) {
+  const k = key(i, j);
+  if (mcache.has(k)) return mcache.get(k);
+  let S = null;
+  const r = rng(hashStr('mobmin:' + i + ',' + j));
+  if (r() < MINOR.keep) {
+    const x = (i + .1 + r() * .8) * MINOR.cell, z = (j + .1 + r() * .8) * MINOR.cell;
+    if (spotOk(x, z, true)) S = { id: 'm' + i + ':' + j, i, j, x, z, seed: hashStr('mobmin:' + i + ',' + j + ':kind'), biome: T.biomeAt(x, z, T.heightAt(x, z), 0), wake: MINOR.wake, near: MINOR.near, minor: true };
+  }
+  mcache.set(k, S);
+  return S;
+}
+// the rules a spot's ground must pass (terrain only, so the whole map can be laid out without loading it). minor: the ring's
+// rules (no town, no road's edge), not the big spots' wider berth round places and the quiet start
+export function spotOk(x, z, minor = false) {
   if (!T.inWorld(x, z)) return false;
   const h = T.heightAt(x, z);
   if (h < 1.2) return false; // the sea and the wet shore
@@ -55,8 +82,10 @@ export function spotOk(x, z) {
   for (const p of T.placeList) {
     if (p.x == null || p.kind === 'sea') continue;
     const d = Math.hypot(x - p.x, z - p.z);
+    if (minor) { if (SETTLE.has(p.kind) && d < p.r * TOWN_MUL) return false; continue; }
     if (SETTLE.has(p.kind) ? d < p.r * TOWN_MUL + TOWN_PAD : d < (p.r || 40) + MARK_PAD) return false;
   }
+  if (minor) return T.roadAt(x, z) >= MINOR.road;
   const s = T.PLACES[SAFE.place]; if (s && Math.hypot(x - s.x, z - s.z) < SAFE.r) return false;
   if (T.roadAt(x, z) < ROAD_CLEAR) return false;
   return true;
@@ -72,13 +101,19 @@ const TAU = Math.PI * 2;
 export class MobSpots {
   constructor(g, spawner) {
     this.g = g; this.sp = spawner;
-    this.state = new Map(); // id -> { live: [enemies], kills, until, n }
+    this.state = new Map(); // id -> { live: [enemies], kills, until, n, gen, restGen }
+    this.dead = new Map(); // e.netId -> the window it fell in (mine and the others': not made again in that window)
+    this.net = null; // online/shared.js: { kill(netId), others() -> [{x, z}], flush() }
   }
-  st(S) { let s = this.state.get(S.id); if (!s) this.state.set(S.id, (s = { live: null, kills: 0, until: -1, n: 0 })); return s; }
-  // spots near (x, z) within r
+  // the world clock's window now (online/shared.js; a test can set this.clock)
+  gen() { return Math.floor((this.clock ? this.clock() : worldSeconds(this.g)) / GEN); }
+  st(S) { let s = this.state.get(S.id); if (!s) this.state.set(S.id, (s = { live: null, kills: 0, until: -1, n: 0, gen: -1, restGen: -1e9 })); return s; }
+  // spots near (x, z) within r (the big ones, past their berth from the hamlets and the start; and the small ones)
   near(x, z, r) {
     const out = [], i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const S = spotAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r && this.clear(S)) out.push(S); }
+    const C = MINOR.cell, m0 = Math.floor((x - r) / C), m1 = Math.floor((x + r) / C), n0 = Math.floor((z - r) / C), n1 = Math.floor((z + r) / C);
+    for (let i = m0; i <= m1; i++) for (let j = n0; j <= n1; j++) { const S = minorAt(i, j); if (S && Math.hypot(S.x - x, S.z - z) < r) out.push(S); }
     return out;
   }
   // (the hamlets are laid out with the world, so this check is made in play, once a spot, and kept)
@@ -93,51 +128,77 @@ export class MobSpots {
     return c;
   }
   reset() { for (const s of this.state.values()) { s.live = null; s.kills = 0; } }
-  killed(e) { const s = e.spot && this.state.get(e.spot); if (s) s.kills++; }
-  // every spawner tick (~0.5 s): close the spots whose packs are gone, wake the ones she is coming up to
-  tick() {
-    const g = this.g, p = g.player.pos, now = g.time;
-    for (const s of this.state.values()) {
-      if (!s.live || s.live.some((e) => !e.dead)) continue;
-      if (s.kills > 0) s.until = now + REST / spawnScale();
-      s.live = null; s.kills = 0;
-    }
-    if (g.world.realm) return;
-    let wild = this.sp.wild().length;
-    for (const S of this.near(p.x, p.z, WAKE)) {
-      if (wild >= WILD_CAP) return;
-      const s = this.st(S), d = Math.hypot(S.x - p.x, S.z - p.z);
-      if (s.live || now < s.until || d < NEAR) continue;
-      const sf = this.sp.safe; if (sf && now - sf.t < 150 && Math.hypot(S.x - sf.x, S.z - sf.z) < 60) continue; // (where she just came back to life: spawner.js SP.safeR / safeT)
-      wild += this.fill(S, s, WILD_CAP - wild);
+  killed(e) {
+    const s = e.spot && this.state.get(e.spot); if (s) s.kills++;
+    if (e.netId && !e._remoteKill) { this.dead.set(e.netId, this.gen()); this.net?.kill(e.netId); }
+  }
+  // monsters another player near me killed (online/shared.js): gone from my world too, quietly (no reward, no split brood)
+  remoteKill(ids) {
+    const gen = this.gen(), want = new Set(ids);
+    for (const id of ids) this.dead.set(id, gen);
+    for (const e of this.g.enemies) {
+      if (e.dead || !e.netId || !want.has(e.netId)) continue;
+      e._remoteKill = true; e._rewarded = true; e.boomed = true; // (main.js onEnemyKilled gives nothing for it; entities.js die splits nothing)
+      try { e.die(); } catch { e.dispose?.(); }
     }
   }
-  // its pack: the land's kind for this spot (seeded), base size x the player scale, levels from the area
-  fill(S, s, room = 99) {
+  // another player in the ring round spot S where their own game wakes it (between S.near and S.wake: what fills it for them)
+  othersWake(S) { for (const o of this.net?.others?.() || []) { const d = Math.hypot(o.x - S.x, o.z - S.z); if (d >= S.near && d <= S.wake) return true; } return false; }
+  // every spawner tick (~0.5 s): close the spots whose packs are gone, wake the ones she (or another player) is coming up to
+  tick() {
+    const g = this.g, p = g.player.pos, gen = this.gen();
+    for (const s of this.state.values()) {
+      if (!s.live || s.live.some((e) => !e.dead)) continue;
+      if (s.kills > 0 || s.live.every((e) => e._remoteKill || this.dead.has(e.netId))) s.restGen = gen + 1; // (fought: it rests until the next window)
+      s.live = null; s.kills = 0;
+    }
+    for (const [id, w] of this.dead) if (w < gen - 2) this.dead.delete(id);
+    if (g.world.realm) return;
+    let wild = this.sp.wild().length;
+    for (const S of this.near(p.x, p.z, WAKE + 20)) {
+      if (wild >= WILD_CAP) return;
+      const s = this.st(S), d = Math.hypot(S.x - p.x, S.z - p.z);
+      if (s.live || gen < s.restGen) continue;
+      if ((d < S.near || d > S.wake) && !this.othersWake(S)) continue;
+      const sf = this.sp.safe; if (sf && now(g) - sf.t < 150 && Math.hypot(S.x - sf.x, S.z - sf.z) < 60) continue; // (where she just came back to life: spawner.js SP.safeR / safeT)
+      wild += this.fill(S, s, WILD_CAP - wild, gen);
+    }
+  }
+  // its pack, drawn from the spot and the window: the land's kind for this spot (seeded), base size x the player scale
+  // (the small spots: x the region's density too), places round the spot and levels from the area, all from the same seed
+  fill(S, s, room = 99, gen = this.gen()) {
     const g = this.g, sp = this.sp, night = !!g.world.sky?.isNight;
-    if (sp.blocked(S.x, S.z) || g.townAt?.(S.x, S.z, 35)) { s.until = g.time + 20; return 0; }
-    for (const c of g.caves || []) if (Math.hypot(S.x - c.x, S.z - c.z) < 30) { s.until = g.time + 1e9; return 0; } // a cave mouth
+    if (sp.blocked(S.x, S.z) || g.townAt?.(S.x, S.z, 35)) { s.restGen = gen + 1; return 0; }
+    for (const c of g.caves || []) if (Math.hypot(S.x - c.x, S.z - c.z) < 30) { s.restGen = 1e12; return 0; } // a cave mouth
+    const key = 'spot:' + S.id + ':' + gen, q = rng(key); // (everything of this window's pack: the same draws on every player's side)
     const r = rng(S.seed + (night ? 7 : 0));
-    let pick = null;
-    for (let k = 0; k < 4 && !pick; k++) { const e = sp.pick(S.biome, night, S.x, S.z, r); if (e && !ETYPES[e[0]]?.aquatic) pick = e; }
-    if (!pick) { s.until = g.time + 30; return 0; }
-    const [type, , a, b] = pick, base = Math.max(2, Math.min(b + 1, a + Math.floor(r() * (b - a + 2))));
-    const count = Math.max(1, Math.min(10, room, Math.round(base * spawnScale()))); // (never past WILD_CAP)
-    const M = g.mdb, gk = 'spot:' + S.id + ':' + (++s.n), PL = M ? M.packLevels(type, S.x, S.z, g.stage, count, gk) : null;
-    const lead = !!(M && M.leaderFor(gk, PL.base, count));
+    let pick = null, type, count, elite = false;
+    const et = S.minor && q() < MINOR.elite ? sp.eliteAt?.(S.x, S.z, S.biome) : null;
+    if (et) { type = et; count = 1; elite = true; }
+    else {
+      for (let k = 0; k < 4 && !pick; k++) { const e = sp.pick(S.biome, night, S.x, S.z, r); if (e && !ETYPES[e[0]]?.aquatic) pick = e; }
+      if (!pick) { s.restGen = gen + 1; return 0; }
+      const [, , a, b] = pick, base = S.minor ? a + Math.floor(q() * (b - a + 1)) : Math.max(2, Math.min(b + 1, a + Math.floor(r() * (b - a + 2))));
+      const reg = S.minor ? sp.regionAt(S.x, S.z) : null, rd = reg ? 1 + ((reg.R.dens ?? 1) - 1) * reg.k : 1;
+      type = pick[0]; count = Math.max(1, Math.min(10, room, Math.round(base * spawnScale() * rd))); // (never past WILD_CAP)
+    }
+    const M = g.mdb, PL = M ? M.packLevels(type, S.x, S.z, g.stage, count, key) : null;
+    const lead = !elite && !!(M && M.leaderFor(key, PL.base, count));
     const swims = !!ETYPES[type]?.swims;
-    s.live = []; s.kills = 0;
+    s.live = []; s.kills = 0; s.gen = gen; s.n++;
     for (let i = 0; i < count; i++) {
       let px = S.x, pz = S.z, ok = sp.dryOk(px, pz, swims);
       for (let k = 0; k < 6 && (i || !ok); k++) {
-        const ang = Math.random() * TAU, rr = i ? 1.8 + Math.random() * 3.4 : 2 + Math.random() * 8, qx = S.x + Math.cos(ang) * rr, qz = S.z + Math.sin(ang) * rr;
+        const ang = q() * TAU, u = q(), rr = i ? 1.8 + u * 3.4 : 2 + u * 8, qx = S.x + Math.cos(ang) * rr, qz = S.z + Math.sin(ang) * rr;
         if (sp.dryOk(qx, qz, swims)) { px = qx; pz = qz; ok = true; break; }
       }
-      if (!ok) continue;
-      const e = sp.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0 } : {}, 'spot:' + S.id);
-      if (e) { e.spot = S.id; s.live.push(e); }
+      const id = S.id + ':' + gen + ':' + i, fa = q() * TAU; // (drawn before any skip, so the rest of the pack lands the same)
+      if (!ok || this.dead.has(id)) continue; // (one already killed in this window, here or by another player, stays dead)
+      const e = sp.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
+      if (e) { e.spot = S.id; e.netId = id; e.facing = fa; s.live.push(e); }
     }
-    if (!s.live.length) { s.live = null; s.until = g.time + 30; }
+    if (!s.live.length) { s.live = null; s.restGen = gen + 1; }
     return s.live ? s.live.length : 0;
   }
 }
+const now = (g) => g.time;

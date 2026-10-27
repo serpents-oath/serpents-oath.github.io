@@ -321,7 +321,9 @@ try {
     ok('scale: the realtime adapter counts the players in her zone, herself included', r.rt.here === 4 && r.rt.z2 === 2 && r.rt.k === 1.6, r.rt);
     ok('scale: setSpawnScale drives it and keeps to the cap', r.forced === 1.4 && r.forcedCapped === 2, { forced: r.forced, capped: r.forcedCapped });
     const f = r.fill;
-    ok('scale: the ring (spots held off) holds more with more players (1 -> 3 -> 6)', r.ring[3] > r.ring[1] * 1.2 && r.ring[6] > r.ring[3], r.ring);
+    // Roy 27.10 ("the world must be the same world for everyone"): online the random ring is off (online/mobs.js RING_ONLINE);
+    // every wild monster comes from a spot (big or small, online/mobspots.js), the same for every player
+    ok('scale: online the random ring spawns nothing (the spots, the same for everyone, hold the land)', r.ring[1] === 0 && r.ring[3] === 0 && r.ring[6] === 0 && f[1].ring === 0, { ring: r.ring, withSpots: f[1].ring });
     ok('scale: ring and spots together hold more with more players, up to the cap', f[3].all > f[1].all && f[6].all >= f[3].all - 4, [1, 3, 6].map((n) => f[n].all)); // (3 and 6 both at the wild cap: a few either way)
     ok('scale: the spots\' packs grow with players (x2 at 6)', f[6].perSpot > f[1].perSpot * 1.5, { 1: f[1].perSpot, 3: f[3].perSpot, 6: f[6].perSpot });
     ok('scale: nothing passes the wild cap, even at 20 players', [1, 3, 6, 20].every((n) => f[n].all <= r.cap) && f[20].all <= f[6].all + 2, { cap: r.cap, all: [1, 3, 6, 20].map((n) => f[n].all) });

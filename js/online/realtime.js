@@ -18,6 +18,10 @@
 //                                the message carried a valid signature (rt.send signs everything), else null: a message from
 //                                the server (realtime.send in an RPC) or from no one we can vouch for
 //   rt.send(topic, payload, event = 'msg')   a signed broadcast on a topic (the topic's RLS policy must let players write it)
+//   rt.sendZone(event, payload) / rt.onZone(event, fn)   a signed broadcast on my zone channel to the players near me, and
+//                                fn(payload, from) for every one from a player near me (online/shared.js: monster deaths)
+//   rt.act(kind, ...args)        an action of mine the others play on my figure (sent with the next position, at once);
+//                                attacks, rolls, skills, drinking and the cheer are picked up from the game by themselves
 //   rt.playerEntity(character_id)  the three.js group of that player in the world (mine too), or null
 //   rt.setOverhead(character_id, { hpBar, emblem, guild }) / rt.overhead(character_id)  the HP bar under a name (party
 //                                members), the guild emblem and name beside it; the overhead element
@@ -43,11 +47,20 @@ export const RT = {
   cell: 1000,         // m: an overworld zone is one cell of this size (the 10 km world: 10 x 10 cells)
   edge: 160,          // m: closer than this to a cell's border, the next cell is listened to as well
   presenceEvery: 60000, presenceMaxAge: 150000, // my presence is renewed each minute; one older than this is not believed
-  stale: 45000,       // ms without a position (15 missed beats: a stalled or hidden tab): the figure is taken out of the world (still listed while present)
+  // Roy 27.10: "after a few minutes we were in the same place and didn't see each other". A hidden tab's timers are slowed
+  // to one a minute after five minutes (Chrome), so the beat it still sends (below: `hidden`) can be a minute apart
+  stale: 75000,       // ms without a position (a stalled tab): the figure is taken out of the world (still listed while present)
+  posKeep: 12000,     // ms: a player whose presence I lost but whose signed positions still come is kept for this long after the last one
+  lonely: 10000,      // ms between beats when no one I know of is near (so a player whose presence I missed still finds me)
+  heal: 3000, rejoin: 15000, // every `heal` ms the channels I want are checked; one not joined for `rejoin` ms is made again
+  hidden: 2000,       // ms between ticks while the tab is hidden (the game's frames stop then; timers still run, slowed)
+  actGap: 60,         // ms: an action goes out at once, but not closer than this to the message before
   // the library, loaded on the first connect: a literal import() so the launcher's esbuild bundle carries it (lazily)
   vendor: () => import('../vendor/supabase-js-2.117.3.mjs'),
 };
-const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow']);
+const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow', 'block']);
+// the actions a figure plays (avatars.js), and the longest each may take (s): anything else in a message is dropped
+export const ACTS = { a: 3, r: 1, s: 6, d: 2, c: 2 };
 const NAMED = new Set(['character_id', 'name', 'appearance', 'zone']); // never taken from a patch or a message
 const FROM_SERVER = new Set(['guild_id', 'guild_name', 'guild_emblem']); // others': only from rt_guilds, never from their message
 const LOCAL_ONLY = ['guild_emblem']; // mine: kept for rt.me(), never published (too big for presence; the server has it)
@@ -59,6 +72,13 @@ const b64u = (u8) => { let s = ''; for (const b of u8) s += String.fromCharCode(
 const unb64u = (s) => { const t = atob(String(s).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(s).length + 3) % 4)); const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
 const ECDSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 const round = (v, k = 100) => Math.round(v * k) / k;
+// an action from a message, checked: [n, kind, ...args] with a known kind, a whole n, and short numbers and names only
+function actOf(e) {
+  if (!Array.isArray(e) || e.length > 6 || !Number.isInteger(e[0]) || ACTS[e[1]] == null) return null;
+  const out = [e[0], e[1]];
+  for (const v of e.slice(2)) out.push(typeof v === 'number' && Number.isFinite(v) ? Math.max(-99, Math.min(99, v)) : typeof v === 'string' ? v.slice(0, 24) : 0);
+  return out;
+}
 
 // the zone a place belongs to: a realm (cave, temple, the underworld...) is its own; the overworld is cut into cells
 export function zoneOf(g) {
@@ -85,7 +105,7 @@ const neighbours = (a, b) => { // two zones close enough that their players migh
   return !!(m && n && Math.abs(m[1] - n[1]) <= 1 && Math.abs(m[2] - n[2]) <= 1);
 };
 
-export function createRealtime({ client = defaultClient, vendor = RT.vendor } = {}) {
+export function createRealtime({ client = defaultClient, vendor = null } = {}) {
   let g = null, sb = null, socket = null, status = 'off', meId = null, meInfo = null, keys = null, offset = 0, seq = 0;
   const chans = new Map();          // topic -> { ch, ready: Promise, joined }
   const subs = new Map();           // topic -> Set of listeners (kept across reconnects: rt.on before or after connect)
@@ -111,8 +131,10 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
   function need(cid, again = false) {
     if (!cid || cid === meId) return;
     const w = who.get(cid);
-    if (w && !again) return;
-    if (w && again && performance.now() - w.at < 10000) return;
+    // (one we could not get a key for, because rt_who failed or had no row yet, is asked again after 10 s: before, it was never
+    // asked again and that player stayed invisible for the whole session)
+    if (w && !again && w.key) return;
+    if (w && performance.now() - w.at < 10000) return;
     asking.add(cid);
     askT ||= setTimeout(askNow, 120);
   }
@@ -158,13 +180,14 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     let c = chans.get(topic);
     if (c) return c;
     const ch = socket.channel(topic, { config: { private: true, broadcast: { self: !!opts.self, ack: false }, ...(opts.presence ? { presence: { key: meId, enabled: true } } : {}) } });
-    c = { ch, topic, joined: false };
+    c = { ch, topic, joined: false, opts, made: performance.now() };
     ch.on('broadcast', { event: '*' }, (m) => deliver(c, m));
     if (opts.onPresence) ch.on('presence', { event: 'sync' }, opts.onPresence); // (every callback before subscribe())
     c.ready = new Promise((res) => {
       ch.subscribe((st, err) => {
-        if (st === 'SUBSCRIBED') { c.joined = true; res(true); opts.onJoin?.(); }
-        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { c.joined = false; c.lastSt = st; res(false); if (err) log(topic, st, err.message || err); }
+        if (chans.get(topic) !== c) return; // (an old channel of this topic, made again since)
+        if (st === 'SUBSCRIBED') { c.joined = true; c.lastSt = st; c.downAt = 0; res(true); opts.onJoin?.(); }
+        else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { c.joined = false; c.lastSt = st; c.downAt ||= performance.now(); res(false); if (err) log(topic, st, err.message || err); }
       });
     });
     chans.set(topic, c);
@@ -174,6 +197,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
   async function deliver(c, m) {
     const p = m.payload ?? {};
     if (c.topic.startsWith('zone:') && m.event === 'st') return onState(p);
+    if (c.topic.startsWith('zone:') && zoneFns.has(m.event)) return onZoneEvent(m.event, p);
     const fns = subs.get(c.topic); if (!fns?.size) return;
     let payload = p, from = null, signed = false;
     if (p && typeof p.d === 'string' && typeof p.s === 'string' && typeof p.c === 'string') { // a signed message (rt.send)
@@ -187,12 +211,14 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
 
   // ---------- presence on `world` ----------
   async function track() {
-    const w = chans.get('world'); if (!w?.joined || !keys) return;
+    // (not joined, or the track fails: presDirty stays, and the next tick tries again; before, a zone change made while the
+    // world channel was rejoining was lost for a whole minute, and the others kept me in my old zone)
+    const w = chans.get('world'); if (!w?.joined || !keys) { presDirty = true; return; }
     const z = zoneOf(g);
     const sl = { ...mySlow }; for (const k of LOCAL_ONLY) delete sl[k]; // (the emblem: the others get it from the server)
     const msg = await sign({ c: meId, t: now(), z, sl });
     presDirty = false; lastPres = performance.now();
-    try { await w.ch.track({ c: meId, ...msg }); } catch (e) { log('track', e.message || e); }
+    try { const r = await w.ch.track({ c: meId, ...msg }); if (r && r !== 'ok') { presDirty = true; log('track', r); } } catch (e) { presDirty = true; log('track', e.message || e); }
   }
   let presGen = 0;
   async function readPresence() {
@@ -213,7 +239,8 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     }
     if (gen !== presGen) return; // a newer look at the presence list is under way
     for (const [k, v] of found) pres.set(k, v);
-    for (const k of [...pres.keys()]) if (!seen.has(k) && !fakes.has(k)) pres.delete(k);
+    // (one missing from the list whose signed positions still come is kept, marked, until they stop: realtime.js frame)
+    for (const k of [...pres.keys()]) if (!seen.has(k) && !fakes.has(k)) { if (posFresh(k)) pres.get(k).viaPos = true; else pres.delete(k); }
     rebuild();
   }
 
@@ -226,8 +253,12 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     if (d.c !== cid || !Number.isFinite(d.q) || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
     const f = fast.get(cid);
     if (f && d.q <= f.q) return; // an old or replayed message
-    const s = { q: d.q, t: d.t, x: d.x, y: Number.isFinite(d.y) ? d.y : null, z: d.z, ry: +d.r || 0, anim: String(d.a || 'idle').slice(0, 12), hp: +d.h || 0, maxHp: +d.m || 0, stow: !!d.k, zone: typeof d.zn === 'string' ? d.zn : null, at: performance.now() };
+    const s = { q: d.q, t: d.t, x: d.x, y: Number.isFinite(d.y) ? d.y : null, z: d.z, ry: +d.r || 0, anim: String(d.a || 'idle').slice(0, 12), hp: +d.h || 0, maxHp: +d.m || 0, stow: !!d.k, block: !!d.b, zone: typeof d.zn === 'string' ? d.zn.slice(0, 50) : null, at: performance.now(), act: actOf(d.e) };
     fast.set(cid, s);
+    // a signed position is proof enough that they are here: if their presence has not reached me (a lost sync, a world
+    // channel that was rejoining), they are listed from it until it does
+    if (!pres.has(cid)) pres.set(cid, { t: d.t, zone: s.zone, slow: {}, viaPos: true });
+    else if (pres.get(cid).viaPos) pres.get(cid).zone = s.zone;
     hooks.onState?.(cid, s);
     if (!list.has(cid)) rebuild(); else { mergeInto(list.get(cid), cid); changed.add(cid); }
   }
@@ -238,7 +269,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     o.character_id = cid; o.name = w.name || '?'; o.appearance = w.appearance || {};
     o.level = Number.isFinite(+sl.level) && +sl.level > 0 ? +sl.level : w.level || 1;
     o.weapon = typeof sl.weapon === 'string' ? sl.weapon : o.appearance.weapon || null;
-    o.zone = pr.zone || f.zone || null;
+    o.zone = (f.zone && f.at && performance.now() - f.at < RT.posKeep ? f.zone : null) || pr.zone || f.zone || null; // (the zone in their last position is newer than their presence's)
     o.x = f.x ?? null; o.y = f.y ?? null; o.z = f.z ?? null; o.ry = f.ry ?? 0; o.anim = f.anim || 'idle'; o.stow = !!f.stow;
     o.hp = f.hp ?? null; o.maxHp = f.maxHp ?? null;
     o.party_id = sl.party_id ?? null;
@@ -263,7 +294,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     const p = g?.player, H = g?.hero; if (!p?.pos) return null;
     const a = p.anim || {};
     const anim = p.dead ? 'dead' : p.swimming ? 'swim' : (p.mounted || p.boat) ? 'ride' : a.moving ? (a.run ? 'run' : 'walk') : 'idle';
-    return { x: round(p.pos.x), y: round(p.pos.y), z: round(p.pos.z), ry: round(p.facing || 0, 1000), anim, hp: Math.round(H?.hp ?? p.hp ?? 0), maxHp: Math.round(H?.maxHp ?? p.maxHp ?? 0), stow: !!p.rig?._stowed };
+    return { x: round(p.pos.x), y: round(p.pos.y), z: round(p.pos.z), ry: round(p.facing || 0, 1000), anim, hp: Math.round(H?.hp ?? p.hp ?? 0), maxHp: Math.round(H?.maxHp ?? p.maxHp ?? 0), stow: !!p.rig?._stowed, block: !!(a.block && !p.dead) };
   }
   function zoneSubs() {
     const want = new Set(zonesNear(g).map((z) => 'zone:' + z));
@@ -271,38 +302,111 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
     if (key === lastZoneKey) return;
     lastZoneKey = key;
     for (const t of zoneTopics) if (!want.has(t)) leave(t);
-    for (const t of want) if (!zoneTopics.has(t)) channel(t, { onJoin: () => { lastSent = 0; } });
+    for (const t of want) if (!zoneTopics.has(t)) channel(t, zoneOpts());
     zoneTopics = want;
     presDirty = true; // my zone changed: everyone hears it
   }
   // anyone online who could see me (in my zone or a cell next to it)
-  function someoneNear(z) { for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) return true; return false; }
+  function someoneNear(z) {
+    for (const p of pres.values()) if (p.zone && neighbours(p.zone, z)) return true;
+    for (const f of fast.values()) if (f.zone && neighbours(f.zone, z)) return true;
+    return false;
+  }
+  const posFresh = (cid) => { const f = fast.get(cid); return !!f && performance.now() - f.at < RT.posKeep; };
 
-  let sending = false, mySeq = 0;
+  // ---------- my actions (Roy 27.10: "even when I see my friend, I don't see any of his animation: no attack, no running")
+  // Each frame the game's own state of her is watched for the start of a blow, a roll, a skill, a drink or the cheer; the
+  // start goes out with the next position, at once ([n, kind, ...]: n counts them, so each plays once on the others' side)
+  let actN = 0, actQ = null, was = {};
+  function queueAct(kind, ...args) { actQ = [++actN, kind, ...args]; }
+  function watchActs() {
+    const p = g?.player; if (!p || p.dead) { was = {}; return; }
+    const atk = p.atk ?? -1, roll = p.roll ?? -1, sk = p.skillT ?? -1, dr = p.drinkT ?? -1, ch = p.cheerT ?? -1;
+    if (atk >= 0 && (!(was.atk >= 0) || atk < was.atk || p.move !== was.move)) queueAct('a', p.anim?.combo ?? p.combo ?? 0, round(p.atkDur || .5), typeof p.anim?.move === 'string' ? p.anim.move.slice(0, 16) : 0);
+    else if (roll >= 0 && (!(was.roll >= 0) || roll < was.roll)) queueAct('r', .38);
+    else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim) queueAct('s', String(p.skillAnim).slice(0, 24), round(p.skillDur || .5));
+    else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', 1.15);
+    else if (ch >= 0 && !(was.ch >= 0)) queueAct('c', 1.1);
+    was = { atk, roll, sk, dr, ch, move: p.move, skId: p.skillId };
+  }
+  let sending = false, mySeq = 0, lastTrack = 0;
   async function tick() {
     if (status !== 'on' || !g?.player) return;
     zoneSubs();
     const t = performance.now();
-    if (presDirty || t - lastPres > RT.presenceEvery) { presDirty = false; track(); }
+    if (t - lastHeal > RT.heal) heal(t);
+    if ((presDirty || t - lastPres > RT.presenceEvery) && t - lastTrack > 1500) { lastTrack = t; track(); }
+    watchActs();
     const me = readMe(); if (!me) return;
     const z = zoneOf(g), c = chans.get('zone:' + z);
-    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp;
-    const due = t - lastSent > (moved ? 1000 / RT.hz : RT.beat);
-    if (!due || sending || !c?.joined || !someoneNear(z)) return;
+    const moved = !myFast.x || Math.hypot(me.x - myFast.x, me.z - myFast.z) > .05 || Math.abs(me.ry - myFast.ry) > .05 || me.anim !== myFast.anim || me.stow !== myFast.stow || me.hp !== myFast.hp || me.block !== myFast.block;
+    const near = someoneNear(z);
+    const due = actQ ? t - lastSent > RT.actGap : t - lastSent > (!near ? RT.lonely : moved ? 1000 / RT.hz : RT.beat);
+    if (!due || sending || !c?.joined) return;
+    if (!near && actQ) { actQ = null; return; } // (no one to show it to)
     sending = true; lastSent = t; myFast = me;
+    const e = actQ; actQ = null;
     try {
-      const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, zn: z });
+      const msg = await sign({ c: meId, q: ++mySeq, t: now(), x: me.x, y: me.y, z: me.z, r: me.ry, a: me.anim, h: me.hp, m: me.maxHp, k: me.stow ? 1 : 0, ...(me.block ? { b: 1 } : {}), ...(e ? { e } : {}), zn: z });
       await c.ch.send({ type: 'broadcast', event: 'st', payload: { c: meId, ...msg } });
     } catch (e) { log('send', e.message || e); } finally { sending = false; }
     seq = mySeq;
   }
+  // the channels I want, kept joined: one that has not been joined for RT.rejoin ms (a join that timed out, a channel the
+  // server closed, a socket that came back without it) is made again. The library rejoins by itself after most drops,
+  // but not after every one, and before this nothing did: a zone channel lost once stayed lost until I changed zone
+  let lastHeal = 0, sockDown = 0;
+  function heal(t = performance.now()) {
+    lastHeal = t;
+    if (status !== 'on' || !socket) return;
+    const up = socket.isConnected?.() ?? true;
+    if (!up) { sockDown ||= t; if (t - sockDown > RT.rejoin) { sockDown = t; try { log('socket down: connecting again'); socket.connect?.(); } catch { /* */ } } } else sockDown = 0;
+    const want = ['world', 'player:' + meId, ...zoneTopics, ...subs.keys()];
+    for (const topic of new Set(want)) {
+      const c = chans.get(topic);
+      if (!c) { channel(topic, topic === 'world' ? worldOpts() : topic.startsWith('zone:') ? zoneOpts() : {}); continue; }
+      if (c.joined) continue;
+      const since = c.downAt || c.made;
+      if (t - since < RT.rejoin) continue;
+      log(topic, 'not joined (' + (c.lastSt || 'waiting') + '): joining again');
+      const opts = c.opts; leave(topic); channel(topic, opts);
+    }
+  }
+  const worldOpts = () => ({ presence: true, onPresence: () => readPresence(), onJoin: () => { presDirty = true; track(); } });
+  const zoneOpts = () => ({ onJoin: () => { lastSent = 0; } });
+  // a hidden tab: the game's frames stop (no requestAnimationFrame), so nothing would be sent and the others would lose me;
+  // a slow timer keeps my presence and a beat of my (still) position going, and the channels joined. Back in view: my
+  // presence and position at once
+  let hidT = null;
+  function onVis() {
+    if (typeof document === 'undefined') return;
+    if (document.hidden) { if (!hidT) hidT = setInterval(() => { if (status === 'on') { tick(); flush(); } }, RT.hidden); }
+    else { clearInterval(hidT); hidT = null; if (status === 'on') { presDirty = true; lastSent = 0; lastTrack = 0; heal(); tick(); } }
+  }
+  function onZoneEvent(event, p) {
+    return (async () => {
+      const cid = p?.c; if (typeof cid !== 'string' || cid === meId || typeof p.d !== 'string') return;
+      if (!who.get(cid)?.key) { need(cid); await new Promise((r) => setTimeout(r, 400)); }
+      if (!(await verify(cid, p))) { need(cid, true); return; }
+      let d; try { d = JSON.parse(p.d); } catch { return; }
+      if (d.c !== cid) return;
+      for (const fn of [...(zoneFns.get(event) || [])]) { try { fn(d.p, cid); } catch (e) { console.error(e); } }
+    })();
+  }
+  const zoneFns = new Map(); // event -> Set(fn)
   // a frame of the game: zone channels, presence, my position, and the batched 'update' to listeners
   function frame() {
     if (status !== 'on') return;
     tick();
     const t = performance.now();
     if (fakes.size) rt._test.tick();
+    flush(t);
+  }
+  function flush(t = performance.now()) {
     for (const [cid, f] of fast) if (t - f.at > RT.stale && list.has(cid)) { fast.delete(cid); mergeInto(list.get(cid), cid); changed.add(cid); }
+    let gone = false;
+    for (const [cid, p] of pres) if (p.viaPos && !fakes.has(cid) && !posFresh(cid)) { pres.delete(cid); gone = true; } // (listed from their positions alone, and those stopped)
+    if (gone) rebuild();
     if (changed.size) { const ids = [...changed]; changed.clear(); emit('update', ids); }
   }
 
@@ -324,7 +428,7 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       const pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey)));
       meInfo = await client.rpc('rt_hello', { p_character: meId, p_key: pub });
       if (Number.isFinite(meInfo?.now)) offset = meInfo.now - Date.now();
-      sb ||= (await (typeof vendor === 'function' ? vendor() : import(vendor))).default;
+      { const v = vendor || RT.vendor; sb ||= (await (typeof v === 'function' ? v() : import(v))).default; } // (RT.vendor read now: a test can stand in for the library)
       const token = await client.accessToken();
       socket = new sb.RealtimeClient(String(client.url).replace(/\/+$/, '') + '/realtime/v1', {
         params: { apikey: client.key }, accessToken: () => client.accessToken(), heartbeatIntervalMs: 25000,
@@ -332,7 +436,8 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       });
       await socket.setAuth(token);
       status = 'on';
-      const w = channel('world', { presence: true, onPresence: () => readPresence(), onJoin: () => { presDirty = true; track(); } });
+      const w = channel('world', worldOpts());
+      if (typeof document !== 'undefined' && !visOn) { visOn = true; document.addEventListener('visibilitychange', onVis); }
       channel('player:' + meId);
       for (const t of subs.keys()) channel(t); // (listeners added before this connect, or kept from the last one)
       const ok = await w.ready;
@@ -346,9 +451,9 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       return false;
     }
   }
-  let refreshT = null, lastError = null;
+  let refreshT = null, lastError = null, visOn = false;
   async function disconnect() {
-    clearInterval(refreshT); refreshT = null;
+    clearInterval(refreshT); refreshT = null; clearInterval(hidT); hidT = null; actQ = null;
     const ids = [...list.keys()];
     for (const t of [...chans.keys()]) leave(t);
     try { socket?.disconnect(); } catch { /* */ }
@@ -394,13 +499,22 @@ export function createRealtime({ client = defaultClient, vendor = RT.vendor } = 
       const msg = await sign({ c: meId, t: now(), p: payload });
       try { return await c.ch.send({ type: 'broadcast', event, payload: { c: meId, ...msg } }); } catch { return 'error'; }
     },
+    async sendZone(event, payload) {
+      if (status !== 'on') return 'offline';
+      const c = chans.get('zone:' + zoneOf(g)); if (!c?.joined) return 'not-joined';
+      const msg = await sign({ c: meId, t: now(), p: payload });
+      try { return await c.ch.send({ type: 'broadcast', event, payload: { c: meId, ...msg } }); } catch { return 'error'; }
+    },
+    onZone(event, fn) { let s = zoneFns.get(event); if (!s) zoneFns.set(event, (s = new Set())); s.add(fn); return () => s.delete(fn); },
+    act(kind, ...args) { if (ACTS[kind] != null) queueAct(kind, ...args); },
+    heal: () => heal(),
     playerEntity(cid) { if (cid && cid === meId) return g?.player?.rig?.root || null; return hooks.entity?.(cid) || null; },
     setOverhead(cid, o) { return hooks.setOverhead?.(cid, o); },
     overhead(cid) { return hooks.overhead?.(cid) || null; },
     rpc: (fn, args) => client.rpc(fn, args),
     serverNow: now,
     hooks, chat: null,
-    _debug: () => ({ status, me: meId, chans: [...chans.keys()], pres: [...pres.entries()], fast: [...fast.entries()], who: [...who.entries()].map(([k, v]) => [k, v.name, !!v.key]) }),
+    _debug: () => ({ status, me: meId, chans: [...chans.keys()], joined: [...chans.values()].filter((c) => c.joined).map((c) => c.topic), pres: [...pres.entries()], fast: [...fast.entries()], who: [...who.entries()].map(([k, v]) => [k, v.name, !!v.key]) }),
   };
   // ---------- tests only: players shown in this tab alone (nothing is sent; no other player ever sees them) ----------
   rt._test = {
