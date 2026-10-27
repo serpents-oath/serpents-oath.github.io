@@ -83,7 +83,8 @@ function atlasRect(m) {
     if (col !== '#ffffff') { t2.globalCompositeOperation = 'multiply'; t2.fillStyle = col; t2.fillRect(0, 0, W, H); t2.globalCompositeOperation = 'destination-in'; t2.drawImage(t1.canvas, 0, 0); t2.globalCompositeOperation = 'source-over'; }
     c.drawImage(t2.canvas, 0, 0, W, H, X, Y, W, H);
   } else { c.fillStyle = col; c.fillRect(X, Y, W, H); }
-  A.dirty = true;
+  A.dirty = true; const d = A.dr ||= { x0: X, y0: Y, x1: X + W, y1: Y + H }; // (the part of the canvas changed since the last upload)
+  d.x0 = Math.min(d.x0, X); d.y0 = Math.min(d.y0, Y); d.x1 = Math.max(d.x1, X + W); d.y1 = Math.max(d.y1, Y + H);
   r = { x: X + gx, y: Y + gy, w, h }; A.rects.set(key, r);
   return r;
 }
@@ -213,7 +214,7 @@ export function folkTick(now = performance.now()) {
   if (!ATS[pool]?.users) return; // (asked for by a town since gone)
   lastBake = now; bakeGap = lvl === 1 ? 110 : 200; AT = atlas(pool);
   try { const B = bakeLook(k, pool, lvl); B.mat = lookMat(B); B.hull = lookHull(B); BAKED.set(key, B); } catch (e) { console.error('folk look', key, e); BAKED.set(key, null); }
-  if (AT.dirty) { AT.tex.needsUpdate = true; AT.dirty = false; }
+  if (AT.dirty) atlasUpload(AT);
 }
 export function folkStats() { const all = [...BAKED.values()].filter(Boolean); return { baked: all.length, pools: Object.keys(ATS).filter((p) => ATS[p].tex), atlasFull: Object.values(ATS).some((A) => A.full), tris: all.map((B) => B.tris), mid: all.filter((B) => B.lvl === 1).map((B) => B.tris) }; }
 // a pool's atlas and looks, let go: only when no town of it is near, and only beyond the two most recently used
@@ -223,8 +224,28 @@ function trimPools() {
     if (A.users > 0) continue;
     for (const [key, B] of BAKED) if (key.startsWith(A.pool + ':')) { if (B) { B.geo.dispose(); B.mat.dispose(); B.hull.dispose(); } BAKED.delete(key); }
     for (const q of [...QUEUE]) if (q.startsWith(A.pool + ':')) QUEUE.delete(q);
-    A.tex.dispose(); A.canvas.width = A.canvas.height = 1; A.tex = A.canvas = A.ctx = null; A.rects.clear(); A.x = A.y = A.row = 0; A.full = false;
+    A.tex.dispose(); A.canvas.width = A.canvas.height = 1; A.tex = A.canvas = A.ctx = null; A.rects.clear(); A.x = A.y = A.row = 0; A.full = false; A.dirty = false; A.dr = null;
   }
+}
+
+// Roy 26.10 (town stutter): a new look's textures go up to the GPU alone, not the whole 2048x2048 atlas again (16 MB a
+// look, 30-odd looks a pool: a hitch each time someone new came near). The changed band of the canvas is copied into a
+// scratch canvas and written into the atlas texture where it sits (the texture is flipped: canvas row y is texture row
+// AH - y). Straight GL, through three's texture state: three's copyTextureToTexture reads the pixel-store state back
+// with getParameter, which waits for the GPU each time. Before the atlas has first been uploaded, or with no renderer,
+// the whole canvas goes up as before.
+let REND = null;
+function atlasUpload(A) {
+  const d = A.dr, P = REND?.properties.get(A.tex);
+  A.dirty = false; A.dr = null;
+  if (!d || !P?.__webglTexture || P.__version !== A.tex.version || A.tex.version === 0) { A.tex.needsUpdate = true; return; }
+  const w = d.x1 - d.x0, h = d.y1 - d.y0, c = tmp(2, w, h), gl = REND.getContext();
+  c.drawImage(A.canvas, d.x0, d.y0, w, h, 0, 0, w, h);
+  try {
+    REND.state.bindTexture(gl.TEXTURE_2D, P.__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, d.x0, AH - d.y1, gl.RGBA, gl.UNSIGNED_BYTE, c.canvas);
+  } catch (e) { A.tex.needsUpdate = true; } finally { REND.state.unbindTexture(); }
 }
 
 // ---------------------------------------------------------------- one town's crowd, in full or as middle figures where near
@@ -237,7 +258,7 @@ export class FolkSet {
     this.cap = new Array(this.N).fill(0); for (const f of folk) this.cap[f.look]++;
     this.meshes = new Map(); this.n = new Map(); this.sphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad + 30);
     this.used = 0; this.usedM = 0; this.budget = folkBudget(); this.all = [];
-    const A = atlas(pool); A.users++; A.used = performance.now(); trimPools();
+    const A = atlas(pool); A.users++; A.used = performance.now(); trimPools(); REND = g.R?.renderer || REND;
   }
   mesh(k, lvl) {
     const key = lvl * 1000 + k; let e = this.meshes.get(key); if (e) return e;

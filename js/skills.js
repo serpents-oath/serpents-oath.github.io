@@ -482,6 +482,54 @@ function waveGeos() {
 // (round 33, stage 9: pxfx.js pxGlow, the stepped pixel look every effect shares: five tones with a violet shade and a warm
 // light, transparency in dithered steps)
 const glow = pxGlow;
+// a posed rig's visible meshes (outlines aside) as one geometry in world space: positions, normals and uvs (skillFx.ghost).
+// Laid in the order the renderer drew them as separate see-through pieces, seen from `cam`: piece by piece back to front,
+// and in each its far side's triangles before its near side's (three's two passes for a double-sided see-through piece):
+// the stepped shading differs piece to piece and side to side, so the same order gives the same look. The far side's
+// triangles are turned to face the camera, so it is all drawn front side only, in one pass, in the order laid here (and with
+// the same shader the other effects' front-side pass uses: no shader of its own to build)
+const _bkV = new THREE.Vector3(), _bkN = new THREE.Matrix3(), _bkM = new THREE.Matrix4(), _bkC = new THREE.Vector3();
+function bakeRig(rig, cam) {
+  rig.root.updateMatrixWorld(true);
+  const list = []; let nv = 0, ni = 0;
+  rig.root.traverseVisible((o) => { const G = o.isMesh && !o.userData.outline && o.geometry, P = G?.attributes?.position; if (!P) return; list.push(o); nv += P.count; ni += G.index ? G.index.count : P.count; });
+  if (cam) { // (three's own sort for see-through things: render order, then the depth of each piece's bounding sphere centre, the far ones first; ties by id)
+    _bkM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); cam.getWorldPosition(_bkC);
+    const z = new Map(); for (const o of list) { const G = o.geometry; if (!G.boundingSphere) G.computeBoundingSphere(); z.set(o, _bkV.copy(G.boundingSphere.center).applyMatrix4(o.matrixWorld).applyMatrix4(_bkM).z); }
+    list.sort((a, b) => a.renderOrder - b.renderOrder || z.get(b) - z.get(a) || a.id - b.id);
+  }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0, k = 0;
+  for (const o of list) {
+    const G = o.geometry, P = G.attributes.position, N = G.attributes.normal, U = G.attributes.uv, e = o.matrixWorld.elements, n = _bkN.getNormalMatrix(o.matrixWorld).elements;
+    const flat = (A, s) => A && !A.isInterleavedBufferAttribute && A.itemSize === s && !A.normalized && A.array; // (plain arrays: read straight)
+    const pa = flat(P, 3), na = flat(N, 3);
+    for (let i = 0; i < P.count; i++) {
+      const j = (v + i) * 3;
+      let x, y, z; if (pa) { x = pa[i * 3]; y = pa[i * 3 + 1]; z = pa[i * 3 + 2]; } else { x = P.getX(i); y = P.getY(i); z = P.getZ(i); }
+      pos[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      if (N) {
+        if (na) { x = na[i * 3]; y = na[i * 3 + 1]; z = na[i * 3 + 2]; } else { x = N.getX(i); y = N.getY(i); z = N.getZ(i); }
+        const nx = n[0] * x + n[3] * y + n[6] * z, ny = n[1] * x + n[4] * y + n[7] * z, nz = n[2] * x + n[5] * y + n[8] * z, l = Math.hypot(nx, ny, nz) || 1;
+        nor[j] = nx / l; nor[j + 1] = ny / l; nor[j + 2] = nz / l;
+      }
+    }
+    if (U) { const ua = flat(U, 2); if (ua && ua.length >= P.count * 2) uv.set(ua.subarray(0, P.count * 2), v * 2); else for (let i = 0; i < P.count; i++) { uv[(v + i) * 2] = U.getX(i); uv[(v + i) * 2 + 1] = U.getY(i); } }
+    const I = G.index, nI = I ? I.count : P.count, at = (i) => v + (I ? I.getX(i) : i);
+    if (!cam) { for (let i = 0; i < nI; i++) idx[k++] = at(i); v += P.count; continue; }
+    for (const near of [false, true]) for (let i = 0; i + 2 < nI; i += 3) { // (far side first, then near)
+      const a = at(i) * 3, b = at(i + 1) * 3, c = at(i + 2) * 3;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
+      const f = (uy * wz - uz * wy) * (_bkC.x - pos[a]) + (uz * wx - ux * wz) * (_bkC.y - pos[a + 1]) + (ux * wy - uy * wx) * (_bkC.z - pos[a + 2]) > 0;
+      if (f === near) { idx[k++] = a / 3; if (f) { idx[k++] = b / 3; idx[k++] = c / 3; } else { idx[k++] = c / 3; idx[k++] = b / 3; } }
+    }
+    v += P.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(new THREE.BufferAttribute(k < ni ? idx.slice(0, k) : idx, 1)); g.userData.own = true; // (skillFx.drop disposes it)
+  return g;
+}
 function mesh(g, m, parent) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; pxTag(o); if (parent) parent.add(o); return o; }
 function pixTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
@@ -739,10 +787,14 @@ export class SkillFx {
     this.ring(pos, { r0: .2, r1: 2.4, color: '#bfe6ff', life: .45 });
     this.g.fx?.spawn(V3(pos.x, pos.y + .3, pos.z), 14, { colors: ['#ffffff', '#bfe6ff', '#fff6b0'], speed: 6, life: .4, gravity: 8, size: .12 });
   }
-  // a translucent copy of a rig left behind (after-images)
+  // a translucent copy of a rig left behind (after-images). Roy 26.10 (the leap dropped the frame rate): it was a clone of
+  // the whole rig (~820 nodes, ~170 drawn, three of them at once in a leap, each ~19 ms to clone and every frame's matrices
+  // and draws after); now her posed, visible meshes are baked once into one geometry in world space: one still mesh, one
+  // draw, the same look (the same material on the same surfaces)
   ghost(rig, color = '#9fe8ff', life = .35, op = .5) { // op: how solid it starts
-    const m = glow(color, op), c = rig.root.clone(true);
-    c.traverse((o) => { if (!o.isMesh) return; if (o.userData.outline) o.visible = false; else o.material = m; o.castShadow = false; });
+    const cam = this.g.R?.camera, m = glow(color, op), c = mesh(bakeRig(rig, cam), m);
+    if (cam) m.side = THREE.FrontSide; // (both sides laid in order, facing the camera, in the bake)
+    c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; c.castShadow = false;
     return this.add(c, life, (e, k) => { m.opacity = op * (1 - k); });
   }
   // The Serpent's Oath: three golden serpents spiralling up around V

@@ -491,7 +491,7 @@ function camOffset(yaw) {
   return camOff.set(Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(yaw) * Math.cos(p) * d);
 }
 // v31b: g.cam.focus {x, y, z, k, pitch} (deathfx.js: her grave and ghost) holds the follow camera on that point instead of
-// on her, k times as far, at that pitch; null: back on her
+// on her, k times as far, at that pitch; null: back on her. (Roy 26.10: no zoom on her death: deathfx keeps k at 1)
 const camOffF = new THREE.Vector3();
 function followOffset(yaw) {
   const F = g.cam.focus; if (!F) return camOffset(yaw);
@@ -522,7 +522,50 @@ function cameraInput(dt) {
 // v31 (Roy): a mark over someone under a roof (the sellers at their stalls, a keeper under a colonnade) floats just over the
 // roof instead of poking up through it. One look straight down over the spot finds the roof's top; it is kept per person
 // (or spot) until they move a metre (none found: looked at again in 3 s), and at most two new looks are taken a frame
-const roofK = new Map(), roofRC = new THREE.Raycaster(), roofO = new THREE.Vector3(), roofDn = new THREE.Vector3(0, -1, 0), roofS = new THREE.Sphere();
+// Roy 26.10 (stutter in town among the people): each look ran three's raycast through every triangle of every mesh whose
+// bounds it passed: the far land's 80k triangles (bounds kilometres wide: every look, ~40 ms headless), the town's merged
+// blocks (2-7k each), the crowd's figures (bounds the whole town), a look or two a frame as the townsfolk walked. Now
+// the crowd and anything wider than a kilometre are left out, a mesh's triangles are filed once into a grid over its
+// ground plan (roofGrid), so a look down tests only the few under that spot, and what a look finds is kept per metre of
+// ground (roofCell: a roof for good, open sky for 6 s), so the looks die away as the town is walked
+const roofK = new Map(), roofCell = new Map(), roofRC = new THREE.Raycaster(), roofO = new THREE.Vector3(), roofDn = new THREE.Vector3(0, -1, 0), roofS = new THREE.Sphere();
+const roofGrids = new WeakMap(), roofMi = new THREE.Matrix4(), roofA = new THREE.Vector3(), roofB = new THREE.Vector3();
+// a geometry's triangles by the cells of a grid over its plan (x, z), in its own space: { x0, z0, cs, nx, nz, start, tri }
+function roofGrid(geo) {
+  let G = roofGrids.get(geo); const P = geo.attributes.position, I = geo.index?.array;
+  if (G && G.X === P.array && G.I === I) return G; // (rebuilt if its buffers were replaced)
+  const nt = Math.floor((I ? I.length : P.count) / 3), bb = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox);
+  const cs = Math.max(.75, Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 48), nx = Math.max(1, Math.ceil((bb.max.x - bb.min.x) / cs) + 1), nz = Math.max(1, Math.ceil((bb.max.z - bb.min.z) / cs) + 1);
+  const x0 = bb.min.x, z0 = bb.min.z, X = P.array, st = P.isInterleavedBufferAttribute ? P.data.stride : 3, of = P.isInterleavedBufferAttribute ? P.offset : 0, vi = (t, k) => (I ? I[t * 3 + k] : t * 3 + k) * st + of;
+  const box = (t, f) => { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let k = 0; k < 3; k++) { const v = vi(t, k), x = X[v], z = X[v + 2]; if (x < a) a = x; if (x > b) b = x; if (z < c) c = z; if (z > d) d = z; } const i0 = Math.max(0, Math.floor((a - x0) / cs)), i1 = Math.min(nx - 1, Math.floor((b - x0) / cs)), j0 = Math.max(0, Math.floor((c - z0) / cs)), j1 = Math.min(nz - 1, Math.floor((d - z0) / cs)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * nx + i); };
+  const start = new Uint32Array(nx * nz + 1); for (let t = 0; t < nt; t++) box(t, (c) => start[c + 1]++);
+  for (let c = 0; c < nx * nz; c++) start[c + 1] += start[c];
+  const fill = start.slice(0, nx * nz), tri = new Uint32Array(start[nx * nz]); for (let t = 0; t < nt; t++) box(t, (c) => { tri[fill[c]++] = t; });
+  G = { x0, z0, cs, nx, nz, start, tri, X, I, vi }; roofGrids.set(geo, G);
+  return G;
+}
+// the highest triangle of o straight under (x, z) between heights yTop and yBot (world), or null; undefined: o can't be
+// looked through this way (turned about a level axis or upside down, packed positions), three's raycast does it. Same
+// answer as three's: its faces culled by the material's side the same way (a look down sees a front face facing up)
+function roofDown(o, x, z, yTop, yBot) {
+  const e = o.matrixWorld.elements, geo = o.geometry;
+  if (Math.abs(e[1]) + Math.abs(e[9]) > 1e-4 || e[5] <= 0 || !geo?.attributes.position || geo.attributes.position.normalized || geo.drawRange.count !== Infinity || geo.morphAttributes.position) return undefined;
+  roofMi.copy(o.matrixWorld).invert(); roofA.set(x, yTop, z).applyMatrix4(roofMi); roofB.set(x, yBot, z).applyMatrix4(roofMi);
+  const G = roofGrid(geo), lx = roofA.x, lz = roofA.z, hi = Math.max(roofA.y, roofB.y), lo = Math.min(roofA.y, roofB.y);
+  const i = Math.floor((lx - G.x0) / G.cs), j = Math.floor((lz - G.z0) / G.cs); if (i < 0 || j < 0 || i >= G.nx || j >= G.nz) return null;
+  const side = Array.isArray(o.material) ? THREE.DoubleSide : o.material.side, X = G.X, c = j * G.nx + i;
+  let best = -Infinity;
+  for (let k = G.start[c]; k < G.start[c + 1]; k++) {
+    const t = G.tri[k], a = G.vi(t, 0), b = G.vi(t, 1), d = G.vi(t, 2);
+    const ax = X[a], az = X[a + 2], bx = X[b] - ax, bz = X[b + 2] - az, cx = X[d] - ax, cz = X[d + 2] - az, px = lx - ax, pz = lz - az;
+    const den = bx * cz - cx * bz; if (Math.abs(den) < 1e-9) continue; // (a wall, seen edge on)
+    const ny = bz * cx - bx * cz; if (side === THREE.FrontSide ? ny <= 0 : side === THREE.BackSide ? ny >= 0 : false) continue; // (facing away from a look down: three skips it too)
+    const u = (px * cz - cx * pz) / den, v = (bx * pz - px * bz) / den; if (u < 0 || v < 0 || u + v > 1) continue;
+    const y = X[a + 1] + u * (X[b + 1] - X[a + 1]) + v * (X[d + 1] - X[a + 1]); if (y >= lo && y <= hi && y > best) best = y;
+  }
+  if (best === -Infinity) return null;
+  return roofA.set(lx, best, lz).applyMatrix4(o.matrixWorld).y;
+}
 let roofN = 0, roofT = 0, roofAll = null, roofAllT = -9;
 function markOwn(o) { for (let q = o; q; q = q.parent) if (q.userData.mark) return true; return false; }
 function roofSolids() { // the scene's solid meshes with their world bounds, gathered once every 2 s (not once a look)
@@ -530,9 +573,10 @@ function roofSolids() { // the scene's solid meshes with their world bounds, gat
   roofAll = []; roofAllT = g.time;
   g.scene.traverseVisible((o) => {
     if (!o.isMesh || o.userData.outline || o.userData.terrain || (o.material?.transparent && o.material.opacity < .6) || markOwn(o)) return;
+    if (o.isInstancedMesh && /^(folk|crowd_)/.test(o.name)) return; // (the crowd: folk.js FolkSet, citykit.js Crowds)
     if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); roofS.copy(o.boundingSphere); }
-    else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); roofS.copy(o.geometry.boundingSphere); }
-    roofS.applyMatrix4(o.matrixWorld); roofAll.push({ o, c: roofS.center.clone(), r: roofS.radius });
+    else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); roofS.copy(o.geometry.boundingSphere); } // (the box: a look that misses it skips the triangles)
+    roofS.applyMatrix4(o.matrixWorld); if (roofS.radius < 1000) roofAll.push({ o, c: roofS.center.clone(), r: roofS.radius }); // (no roof is a kilometre wide: the far land, the sea)
   });
   return roofAll;
 }
@@ -540,13 +584,17 @@ function overRoof(key, x, z, y) {
   const e = roofK.get(key), lift = (e) => (e?.top != null ? Math.max(y, e.top + .3) : y);
   if (e && Math.abs(e.x - x) + Math.abs(e.z - z) < 1 && (e.top != null || g.time - e.t < 3)) return lift(e);
   const now = performance.now(); if (now - roofT > 12) { roofT = now; roofN = 0; }
+  const ck = `${Math.round(x)},${Math.round(z)},${Math.round(y)}`, C = roofCell.get(ck);
+  if (C && (C.top != null || g.time - C.t < 6)) { const n = { x, z, top: C.top, t: g.time }; roofK.set(key, n); return lift(n); }
   if (roofN >= 2) return lift(e);
   roofN++;
   const ms = []; for (const q of roofSolids()) if (Math.hypot(q.c.x - x, q.c.z - z) < q.r + .5 && q.c.y + q.r > y - .2) ms.push(q.o);
   roofO.set(x, y + 7, z); roofRC.set(roofO, roofDn); roofRC.near = 0; roofRC.far = 7.15; // (down to just over the head)
-  let top = null;
-  for (const h of roofRC.intersectObjects(ms, false)) { top = h.point.y; break; }
+  let top = null; const rest = [];
+  for (const o of ms) { const h = o.isInstancedMesh ? undefined : roofDown(o, x, z, y + 7, y - .15); if (h === undefined) rest.push(o); else if (h != null && (top == null || h > top)) top = h; }
+  if (rest.length) for (const h of roofRC.intersectObjects(rest, false)) { if (top == null || h.point.y > top) top = h.point.y; break; }
   const n = { x, z, top, t: g.time }; roofK.set(key, n); if (roofK.size > 400) roofK.delete(roofK.keys().next().value);
+  roofCell.set(ck, { top, t: g.time }); if (roofCell.size > 6000) roofCell.delete(roofCell.keys().next().value);
   return lift(n);
 }
 g.overRoof = overRoof;
@@ -837,7 +885,7 @@ g.onPlayerDeath = async () => {
   // round 30 (Roy): a fall costs 30% of this level's EXP (of what the level asks for), never below its start: no level is lost
   const H0 = g.hero, lost = H0.expNext > 0 ? Math.min(H0.exp, Math.round(H0.expNext * .3)) : 0;
   if (lost > 0) { H0.exp -= lost; syncHud(true); autosave(); }
-  await sleep(1500); // (v31b: long enough to see the grave come up and her ghost rise before the card)
+  await sleep(1150); // (long enough to see her fall, the grave come up and her ghost start to rise before the card; Roy 26.10: quick. Was 1.5 s)
   audio.play('fate');
   const lostTxt = lost > 0 ? `<p class="exp-lost">${t(L(`איבדת ${lost} נקודות ניסיון.`, `You lost ${lost} EXP.`))}</p>` : '';
   const o = ui.overlay('gameover', `<h2>${t(UI.fell)}</h2><p>${note ? t(note) + ' ' : ''}${t(g.storyFight ? TX.fellFight : TX.fellSub)}</p>${lostTxt}<button class="slab" data-a="retry">${t(TX.rise)}</button>`);
@@ -1126,7 +1174,7 @@ function loop() {
   {
     const talk = (ui.speaker && ui.speaker !== 'none') || ui.talking || g.cutscene;
     const danger = g.storyFight || g.enemies.some((e) => !e.dead && e.state !== 'idle' && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 30);
-    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger));
+    stowWeapons(p.rig, p.swimming || g.townPeace || !!p.drag || (talk && !danger) || (p.dead && !!g.deathFx?.active)); // (fallen: nothing in her hands to drive into the ground as she goes down, deathfx.js)
   }
   // actors push each other apart
   const actors = [p, ...g.allies, ...g.enemies], px0 = p?.pos.x, pz0 = p?.pos.z;

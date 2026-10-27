@@ -1,8 +1,10 @@
 // v31b (Roy, item 4): when V dies, her grave rises where she fell and her ghost (her face, her teal hair and braids, in
 // see-through pale cyan with a wispy tail) hovers over it, waiting, until the player clicks the death card's button.
 // Runs the real game in headless Chromium: kills her in the overworld by day (three times over: nothing may pile up),
-// in a story fight (she gets up where she fell), in a town at night, at sea in a boat, and on the Island of No Return.
-//   PORT=8996 node tests/v31b_death.mjs [day|story|night|sea|isle ...]   (a static server serving this folder on PORT)
+// in a story fight (she gets up where she fell), in a town at night, on a hillside, in online mode, at sea in a boat, and
+// on the Island of No Return. Roy 26.10: on foot she falls and lies on the ground (never into it), then is gone into the
+// grave, quickly; the ghost waits close beside it; the camera never zooms in.
+//   PORT=8996 node tests/v31b_death.mjs [day|story|night|slope|online|sea|isle ...]   (a static server serving this folder on PORT)
 //   SHOTS=<dir>  (default /mnt/project-files/serpents-oath/v31b/death)
 // Prints one line per check and "V31B DEATH: n passed, m failed"; exits 1 on any failure.
 import fs from 'node:fs';
@@ -43,6 +45,31 @@ const census = (page) => page.evaluate(() => {
   return { meshes, mine, children: g.scene.children.length, geo: m.geometries, tex: m.textures, ghostId: P.ghost?.uuid, graveId: P.grave?.uuid };
 });
 
+// every frame of the scene (after deathfx's own update): how far below the ground her lowest vertex goes (her braids and
+// a cape included), how far over she lies (her up axis' height: 1 standing, 0 flat), how far the camera stands from its
+// look point against its own distance (Roy 26.10: she falls and lies on the ground, never sinking into it; no zoom)
+async function watchFall(page) {
+  await page.evaluate(() => {
+    const g = __g, F = g.deathFx, V = g.player.rig.root.position.constructor, v = new V(), up = new V();
+    const M = window.__fall = { clear: Infinity, clearAt: -1, part: '', up0: 1, upMin: 1, upAt: -1, hiddenAt: -1, camK: Infinity, n: 0 };
+    F.__upd ||= F.update;
+    F.update = (dt) => {
+      F.__upd(dt); const i = F.info(); if (!i.on) return;
+      const r = g.player.rig, W = g.world; M.n++;
+      if (r.root.visible) {
+        r.root.updateMatrixWorld(true);
+        r.root.traverseVisible((o) => {
+          if (!o.isMesh || o.userData.outline) return; const a = o.geometry?.attributes?.position; if (!a) return;
+          for (let k = 0, st = Math.max(1, a.count >> 6); k < a.count; k += st) { v.fromBufferAttribute(a, k).applyMatrix4(o.matrixWorld); const c = v.y - W.ground(v.x, v.z); if (c < M.clear) { M.clear = c; M.clearAt = i.t; M.part = o.name || o.geometry.type; } }
+        });
+        up.set(0, 1, 0).applyQuaternion(r.root.quaternion); if (up.y < M.upMin) { M.upMin = up.y; M.upAt = i.t; }
+      } else if (M.hiddenAt < 0) M.hiddenAt = i.t;
+      M.camK = Math.min(M.camK, g.cam.pos.distanceTo(g.cam.look) / g.camDist());
+    };
+  });
+}
+const fallInfo = (page) => page.evaluate(() => window.__fall);
+
 async function kill(page, o = {}) {
   await page.evaluate((o) => {
     const g = __g, p = g.player; g.godmode = false; p.inv = 0;
@@ -78,6 +105,7 @@ async function framing(page) {
 const onScreenAbove = (f, k) => { const p = f[k]; return p.x > 40 && p.x < f.w - 40 && p.y > 20 && p.y < (f.cardTop ?? f.h) - 10 && p.z < 1; };
 
 async function deathScene(page, tag, label, o = {}) {
+  await watchFall(page);
   await kill(page, o);
   await waitT(page, .1);
   const i0 = await info(page);
@@ -92,6 +120,14 @@ async function deathScene(page, tag, label, o = {}) {
   ok(`${label}: the grave rose out of the ground`, i0.sea || (i0.gravePos[1] < i2.gravePos[1] - .8), { start: i0.gravePos?.[1], at075: i1.gravePos?.[1], later: i2.gravePos?.[1] });
   ok(`${label}: the ghost rose (higher, faded in)`, i2.ghostPos[1] > i0.ghostPos[1] + .5 && i2.opacity > .4 && i0.opacity < .05, { y0: i0.ghostPos[1], y: i2.ghostPos[1], op0: i0.opacity, op: i2.opacity });
   ok(`${label}: her body is gone into the grave (rig hidden)`, !i2.rigVisible);
+  const fm = await fallInfo(page);
+  if (!i0.sea && i0.fell) {
+    ok(`${label}: she falls and lies on the ground (her up axis level with it)`, fm.upMin < .3 && fm.upAt < .8, { upMin: fm.upMin, at: fm.upAt });
+    ok(`${label}: no part of her goes into the ground (lowest vertex no deeper than her soles standing, 5 cm)`, fm.clear > -.05, { clear: fm.clear, at: fm.clearAt, part: fm.part });
+    ok(`${label}: quick: lying by 0.6 s, gone into the grave by 1 s`, fm.hiddenAt > 0 && fm.hiddenAt <= 1.0, { hiddenAt: fm.hiddenAt });
+  }
+  ok(`${label}: no zoom: the camera keeps its own distance through the scene`, fm.camK > .97 && i2.camK === 1, { camK: fm.camK, focusK: i2.camK });
+  if (!i0.sea) { const d = Math.hypot(i2.ghostPos[0] - (i2.graveCentre?.[0] ?? 0), i2.ghostPos[2] - (i2.graveCentre?.[1] ?? 0)); ok(`${label}: the ghost waits close beside the grave (within 0.9 m of its middle)`, d < .9, { d }); }
   await shot(page, `${tag}_3_waiting`);
   const w = await watch(page, 3);
   ok(`${label}: the ghost hovers and drifts (bob, drift, head turns)`, w.dy > .08 && w.dxz > .03 && w.dhead > .05, w);
@@ -155,6 +191,39 @@ if (want('night')) {
   const { page, errors } = await boot('play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=22&dz=-8&hour=22.5');
   await deathScene(page, 'night', 'night, in town', { shots: true, foes: 2, sea: false });
   ok('night: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
+  await page.close();
+}
+
+// ================================================================== on a hillside: she lies along the slope, nothing of her in it
+if (want('slope')) {
+  const { page, errors } = await boot('play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11');
+  const at = await page.evaluate(async () => { // (the nearest open ground sloping 17 to 31 degrees)
+    const g = __g, W = g.world, p = g.player;
+    for (let r = 10; r < 220; r += 6) for (let i = 0; i < 24; i++) {
+      const a = i / 24 * Math.PI * 2, x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
+      if (W.depthAt(x, z) > 0 || W.collide?.blocked?.(x, z, 1.5)) continue;
+      const s = Math.hypot((W.ground(x + 1, z) - W.ground(x - 1, z)) / 2, (W.ground(x, z + 1) - W.ground(x, z - 1)) / 2);
+      if (s > .3 && s < .6) { await g.teleport(x, z); return [x, z, s]; }
+    }
+    return null;
+  });
+  ok('slope: found a hillside to fall on', !!at, at);
+  await gameWait(page, 2);
+  await page.evaluate(() => { __g.storyFight = true; });
+  for (const [k, f] of [[0, .6], [1, 2.4], [2, 4.2]]) { // (three ways she can face it)
+    await page.evaluate((f) => { __g.player.facing = f; }, f); await gameWait(page, .3);
+    await deathScene(page, `slope${k}`, `on a hillside (facing ${f})`, { shots: k === 0, sea: false });
+  }
+  ok('slope: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
+  await page.close();
+}
+
+// ================================================================== online mode (the launcher's BETA ONLINE): the same death
+if (want('online')) {
+  const { page, errors } = await boot('play=1&nohow=1&nosave=1&lang=en&mode=online&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11');
+  await page.evaluate(() => { __g.storyFight = true; });
+  await deathScene(page, 'online', 'online mode', { shots: true, sea: false });
+  ok('online: no page errors', errors.length === 0, errors[0]?.slice(0, 300));
   await page.close();
 }
 
