@@ -89,7 +89,7 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     IMG.rest);
   for (let i = 0; ; i++) {
     try { const r = await fetch(`http://127.0.0.1:${P.rest}/`); if (r.status < 500) break; } catch { /* not yet */ }
-    if (i > 60) throw new Error('rest did not start');
+    if (i > 240) throw new Error('rest did not start'); // (2 minutes: a busy machine starts it slowly)
     await sleep(500);
   }
 

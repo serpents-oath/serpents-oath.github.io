@@ -68,6 +68,7 @@ export function openEmblemEditor({ root = document.getElementById('ui'), title =
     </div>
     <div class="embfoot"><p class="omsg" role="status" aria-live="polite"></p><button type="button" class="sobtn go" data-a="ok">${tx(confirm)}</button></div>`;
   root.appendChild(el);
+  el.style.position = 'fixed'; // (winmgr then keeps its height free: it grows with the rows)
   const win = makeDraggable(el, { id: 'soemblem', handle: el.querySelector('.whead') });
   win.center();
   if (top) top(el.querySelector('.sotop'));
@@ -104,6 +105,7 @@ export function openEmblemEditor({ root = document.getElementById('ui'), title =
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
     e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    if (el.contains(document.activeElement) && document.activeElement !== cv) document.activeElement.blur(); // (drawing: Ctrl+Z is the drawing's again, not the name field's)
     const [x, y] = cellAt(e), erase = e.button === 2 || tool === 'eraser';
     snap();
     if (tool === 'fill' && e.button !== 2) { flood(x, y, color); draw(); return; }

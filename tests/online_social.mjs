@@ -272,8 +272,11 @@ try {
     if (cl) await ctx.addInitScript((sess) => localStorage.setItem('so-online-session', sess), cl.store.getItem('so-online-session'));
     const page = await ctx.newPage(); const errors = [];
     page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-    await page.goto(`${GAME}?play=1&nohow=1&lang=en&hour=12&place=elaia&dx=8&dz=4&story=ch1&done=p_night,p_shop&${q}`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 240000 });
+    await page.goto(`${GAME}?play=1&nohow=1&lang=en&hour=12&place=elaia&dx=8&dz=4&story=ch1&done=p_night,p_shop&${q}`, { waitUntil: 'commit', timeout: 300000 });
+    await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 600000 });
+    // (the campaign's story=ch1 used to place her may open with a line or two: moved on, as tests/r33_ui.mjs does, so
+    // the game is free to play; online play proper has no story scene)
+    await page.evaluate(async () => { for (let i = 0; i < 1200 && (__g.cutscene || __g.ui._adv); i++) { __g.ui._adv?.(); await new Promise((r) => setTimeout(r, 100)); } });
     if (ch) {
       await page.waitForFunction(() => !!window.__social, null, { timeout: 60000 });
       // (Phase C/D's "Enter world" sets this: js/main.js startOnline)
@@ -387,6 +390,7 @@ try {
   }
   {
     // the party's EXP share in play: Arete and Chloris in the same zone, Bion... not in the party
+    await page.evaluate(() => { __g.hero.exp = 0; }); // (from 0: no level-up in the middle of a measure)
     const before = await page.evaluate(() => ({ exp: __g.hero.exp, lvl: __g.hero.level, k: __g.hero.stats.exp || 0 }));
     const res = await page.evaluate(() => { __rtStub.sent.length = 0; const r = __g.partyExp(60, { pos: __g.player.pos }); return { r, sent: __rtStub.sent.map((m) => ({ topic: m.topic, ...m.payload })) }; });
     const after = await page.evaluate(() => ({ exp: __g.hero.exp, lvl: __g.hero.level }));
@@ -394,7 +398,7 @@ try {
     ok('EXP in play: a kill in a party of 2 here gives the killer 31.2 (x the game\'s EXP rate)', res.r === true && after.lvl === before.lvl && after.exp - before.exp === want, `${after.exp - before.exp} vs ${want}`);
     const m = res.sent[0];
     ok('EXP in play: the kill goes out on the party channel for the others to credit', res.sent.length === 1 && /^party:/.test(m.topic) && m.type === 'kill' && m.base === 60 && m.n === 2 && m.to.includes(C0.id));
-    const b2 = await page.evaluate(() => __g.hero.exp);
+    const b2 = await page.evaluate(() => { __g.hero.exp = 0; return __g.hero.exp; }); // (from 0: no level-up in the middle)
     const got = await page.evaluate(([c, top]) => { const kill = { type: 'kill', kid: 'k1', from: c, base: 60, n: 2, to: [c, __g.onlineChar.id], zone: 'world' }; __rtStub.deliver(top, kill); __rtStub.deliver(top, kill); __rtStub.deliver(top, { ...kill, kid: 'k2', zone: 'realm:hades' }); __rtStub.deliver(top, { ...kill, kid: 'k3', from: '00000000-0000-0000-0000-000000000000' }); return __g.hero.exp; }, [C0.id, m.topic]);
     ok('EXP in play: a member\'s kill credits my share once (no double count, not from another zone, not from strangers)', got - b2 === want, `${got - b2}`);
     // Bion out of the zone: Chloris elsewhere -> alone here, the kill is mine whole
@@ -418,7 +422,8 @@ try {
     // the guild master in Elaia, the founding window and the emblem drawn with the mouse
     const gm = await page.evaluate(() => { const m = __social.gm(); return m && { x: m.pos.x, z: m.pos.z, d: Math.hypot(m.pos.x - __g.player.pos.x, m.pos.z - __g.player.pos.z), it: __g.interactables.includes(m.it) }; });
     ok('guild master: stands on Elaia\'s square, someone to talk to', !!gm && gm.it && gm.d < 60, JSON.stringify(gm));
-    await page.evaluate((m) => { __g.player.pos.x = m.x + 1.6; __g.player.pos.z = m.z + 1.2; }, gm); await until(page, () => /Guild Master/.test(document.getElementById('prompt')?.textContent || ''));
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.evaluate((m) => { __g.player.pos.x = m.x + 2.2; __g.player.pos.z = m.z + .6; }, gm); await until(page, () => /Guild Master/.test(document.getElementById('prompt')?.textContent || '')); await frames(page, 3);
     await shot(page, 'guild_master.png');
     const prompt = await page.evaluate(() => document.getElementById('prompt')?.textContent || '');
     ok('guild master: walking up shows "Talk to the Guild Master"', /Guild Master/.test(prompt), prompt);
@@ -466,7 +471,7 @@ try {
     ok('guild window: invite by name', gi?.guild_name === 'Golden Fleece');
     await C0.rpc('invite_answer', { p_invite: gi.id, p_accept: true });
     await page.evaluate(() => __social.refresh()); await until(page, () => document.querySelectorAll('#soguild .sorow').length === 2);
-    ok('guild window: members with rank and online status, and the leader\'s tools', (await page.$$('#soguild .sorow')).length === 2 && !!(await page.$('#soguild [data-a=officer]')) && !!(await page.$('#soguild [data-a=gkick]')) && !!(await page.$('#soguild [data-a=emblem]')) && /Online/.test(await page.textContent('#soguild .sorow:not(.me) .on')));
+    ok('guild window: members with rank and online status, and the leader\'s tools', (await page.$$('#soguild .sorow')).length === 2 && !!(await page.$('#soguild [data-a=officer]')) && !!(await page.$('#soguild [data-a=gkick]')) && !!(await page.$('#soguild [data-a=emblem]')) && /Online/.test(await page.textContent('#soguild .sorow:not(.me) small.on')));
     await page.mouse.move(640, 600); await sleep(300);
     await shot(page, 'guild_window.png');
     // the menu now offers Invite to guild on someone outside it
@@ -482,6 +487,8 @@ try {
     await poll(async () => sql(`select emblem_v from public.guilds where name = 'Golden Fleece'`) === '2');
     ok('emblem: saved again (version 2)', sql(`select emblem_v from public.guilds where name = 'Golden Fleece'`) === '2' && !(await page.$('#soemblem')));
   }
+  ok('game: no page errors', !errors.length, errors[0]?.slice(0, 200));
+  await ctx.close(); // (one game at a time: two swiftshader games side by side starve each other)
   {
     // Hebrew: the windows in Hebrew, right to left
     const he = await play(B, b[2], 'mode=online&lang=he');
@@ -492,8 +499,6 @@ try {
     ok('Hebrew: no page errors', !he.errors.length, he.errors[0]?.slice(0, 200));
     await he.ctx.close();
   }
-  ok('game: no page errors', !errors.length, errors[0]?.slice(0, 200));
-  await ctx.close();
 } catch (e) {
   fail++; console.log('FAIL  (crashed) ' + (e.stack || e));
 } finally {

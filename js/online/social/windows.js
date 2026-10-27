@@ -28,6 +28,7 @@ export function createWindows(ctx) {
       <div class="sofoot"></div>
       <p class="omsg" role="status" aria-live="polite"></p>`;
     (ctx.root || document.getElementById('ui')).appendChild(el);
+    el.style.position = 'fixed'; // (winmgr then keeps its height free: it grows with the rows)
     const win = makeDraggable(el, { id: K.id, handle: el.querySelector('.whead') });
     win.soKind = kind; // (index.js: Escape closes the frontmost of these)
     const W = { kind, el, win, sig: '', msg: (s, kind2 = 'err') => { const m = el.querySelector('.omsg'); m.textContent = s || ''; m.className = 'omsg ' + (s ? kind2 : ''); } };
@@ -40,14 +41,16 @@ export function createWindows(ctx) {
   function place(W) {
     // side by side the first time: party to the left, friends to the right, guild in the middle (unless remembered)
     if (W.win.restore()) return;
-    const r = W.el.getBoundingClientRect(), x = { party: .2, guild: .5, friends: .8 }[W.kind] * innerWidth - r.width / 2;
-    W.win.place(x, Math.max(70, (innerHeight - r.height) / 2 - 40));
+    const r = W.el.getBoundingClientRect(), gap = 12, i = { party: 0, guild: 1, friends: 2 }[W.kind];
+    const x0 = (innerWidth - (3 * r.width + 2 * gap)) / 2; // (three columns when they fit; a narrow screen stacks them)
+    const x = x0 >= 8 ? x0 + i * (r.width + gap) : (innerWidth - r.width) / 2 + (i - 1) * 24;
+    W.win.place(x, Math.max(70, Math.min(150, (innerHeight - r.height) / 2 - 60)) + (x0 >= 8 ? 0 : i * 24));
   }
   function openWin(kind) {
     if (open[kind]) { open[kind].win.front(); return open[kind]; }
     const W = frame(kind); open[kind] = W;
     render(kind, true); place(W); ctx.sfx?.('inv_open');
-    setTimeout(() => W.el.querySelector('input.soname')?.focus({ preventScroll: true }), 30);
+    // (no focus taken on open: she keeps walking with WASD, and the same key closes the window; a click on the field types)
     return W;
   }
   function closeWin(kind) {
@@ -112,8 +115,8 @@ export function createWindows(ctx) {
     const rankName = (r) => tx(r === 'leader' ? S.leader : r === 'officer' ? S.officer : S.member);
     const em = toDataUrl(G.emblem);
     const body = `<div class="sogh"><span class="gem"${em ? ` style="background-image:url('${em}')"` : ''}></span>
-        <div><b class="gname">${esc(G.name)}</b><small>${fmt(S.members, { n: G.members.length })} · ${fmt(S.rankOf, { r: rankName(rank) })}</small></div>
-        ${lead ? btn('emblem', S.editEmblem, { cls: 'mini' }) : ''}</div>
+        <div><b class="gname">${esc(G.name)}</b><small>${fmt(S.members, { n: G.members.length })} · ${fmt(S.rankOf, { r: rankName(rank) })}</small>
+        ${lead ? btn('emblem', S.editEmblem, { cls: 'mini' }) : ''}</div></div>
       <ul class="solist">${G.members.map((m) => {
         const mine = m.id === me, L = ctx.live(m.id);
         const tools = mine ? '' : lead ? `${btn(m.rank === 'officer' ? 'demote' : 'officer', m.rank === 'officer' ? S.makeMember : S.makeOfficer, { name: m.name, cls: 'mini' })}${btn('gleader', S.promote, { name: m.name, cls: 'mini', confirm: true })}${btn('gkick', S.kick, { name: m.name, cls: 'mini warn', confirm: true })}`
@@ -189,7 +192,8 @@ export function createWindows(ctx) {
     ctx.sfx?.('ui'); b.disabled = true; W.msg('');
     try {
       const said = await run();
-      if (['pinvite', 'ginvite', 'fadd'].includes(a) && field) field.value = '';
+      // sent: the field (re-made by the refresh meanwhile) empties and lets go of the keys, so P / G / B work again
+      if (['pinvite', 'ginvite', 'fadd'].includes(a)) { const f = W.el.querySelector('input.soname'); if (f) { f.value = ''; f.blur(); } }
       if (said) W.msg(said, 'ok');
     } catch (err) { W.msg(socialError(err), 'err'); }
     finally { b.disabled = false; renderAll(); }
