@@ -7,7 +7,7 @@
 //                      own pack here (look, sound, icon), registered like jobt1.js's (SKILLS, addCast, PACKS, EXTRA_ICONS)
 //   the old ones (23)  keep their casts and looks (three renamed, 7.3 "was:"); their numbers follow the spec tables
 //                      (rogue_data.js R): cooldown, mana by the job level (7.2; an ultimate a flat 250), damage = the table's
-//                      BEU x tierK(job level) x the tier's knob (ROG_MUL, 13.4), a poison's share worked out from her unit now
+//                      BEU x tierK(job level) x the knob of the tier she holds (ROG_MUL, 13.4), a poison's share worked out from her unit now
 //   stealth (12.1)     monsters do not see her (g.playerVeiled while it lasts: they lose her, never strike); her first blow
 //                      breaks it and is an ambush: +50% (+80% from tier 3) and a sure critical. Hades' Veil counts in combat
 //                      (10: "the first blow breaks it and counts as an ambush"); Night of Nyx: every blow in the dome
