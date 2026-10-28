@@ -78,11 +78,11 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
   // the Water of Lethe as an item (online only: registered here, never in the campaign's table)
   if (!ITEMS.lethe_water) ITEMS.lethe_water = { id: 'lethe_water', kind: 'key', color: '#9fd8e8', name: UX.letheName, desc: UX.letheDesc, stack: true, usable: true, lethe: true };
   const prevUse = g.onUseItem;
-  g.onUseItem = (id) => (id === 'lethe_water' ? (askLethe(), true) : prevUse?.(id));
+  g.onUseItem = (id, ...a) => (id === 'lethe_water' ? (askLethe(), true) : prevUse?.(id, ...a));
 
   // ---- the skills window's job bar
   const prevOpen = ui.openSkills;
-  ui.openSkills = (opts) => { const r = prevOpen.call(ui, opts); jobBar(); return r; };
+  ui.openSkills = (...a) => { const r = prevOpen.apply(ui, a); jobBar(); return r; };
   function jobBar() {
     const win = document.getElementById('skillwin'); if (!win) return;
     let bar = win.querySelector('.jobbar');
@@ -96,9 +96,9 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
 
   // ---- the set button under her figure in the satchel
   const prevInv = ui.openInventory;
-  ui.openInventory = (opts) => { const r = prevInv.call(ui, opts); setTimeout(setBtn, 0); return r; };
+  ui.openInventory = (...a) => { const r = prevInv.apply(ui, a); setTimeout(setBtn, 0); return r; };
   const prevRefInv = ui.refreshInventory;
-  if (prevRefInv) ui.refreshInventory = (d) => { const r = prevRefInv.call(ui, d); setTimeout(setBtn, 0); return r; };
+  if (prevRefInv) ui.refreshInventory = (...a) => { const r = prevRefInv.apply(ui, a); setTimeout(setBtn, 0); return r; }; // (every argument passed on: the tab is the second)
   function setBtn() {
     const pv = document.querySelector('#previewwin .pvview'); if (!pv) return;
     let b = pv.querySelector('.setsw');
