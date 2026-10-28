@@ -132,7 +132,7 @@ export class MobSpots {
   reset() { for (const s of this.state.values()) { s.live = null; s.kills = 0; } }
   killed(e) {
     const s = e.spot && this.state.get(e.spot); if (s) s.kills++;
-    if (e.netId && !e._remoteKill) { this.dead.set(e.netId, this.gen()); this.net?.kill(e.netId); }
+    if (e.netId) { this.dead.set(e.netId, this.gen()); if (!e._remoteKill) this.net?.kill(e.netId); } // (a death settled for another player, online/authority.js, stays down here too)
   }
   // monsters another player near me killed (online/shared.js): gone from my world too, quietly (no reward, no split brood)
   remoteKill(ids) {
@@ -156,7 +156,7 @@ export class MobSpots {
     }
     for (const [id, w] of this.dead) if (w < gen - 2) this.dead.delete(id);
     if (g.world.realm) return;
-    let wild = this.sp.wild().length;
+    let wild = this.sp.wild().filter((e) => !e._netSpawned).length; // (another page's monsters shown here, online/authority.js, are theirs to count)
     for (const S of this.near(p.x, p.z, WAKE + 20)) {
       if (wild >= WILD_CAP) return;
       const s = this.st(S), d = Math.hypot(S.x - p.x, S.z - p.z);
@@ -196,8 +196,9 @@ export class MobSpots {
       }
       const id = S.id + ':' + gen + ':' + i, fa = q() * TAU; // (drawn before any skip, so the rest of the pack lands the same)
       if (!ok || this.dead.has(id)) continue; // (one already killed in this window, here or by another player, stays dead)
+      { const o = g.netAuth?.byNet?.get(id); if (o && !o.dead) { o.spot = S.id; s.live.push(o); continue; } } // (another player's page woke it first and it is here already, online/authority.js)
       const e = sp.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
-      if (e) { e.spot = S.id; e.netId = id; e.facing = fa; s.live.push(e); }
+      if (e) { e.spot = S.id; e.netId = id; e.facing = fa; e._netSp = [type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0) | 4, 0]; s.live.push(e); } // (_netSp: a page near that has not woken this spot makes it from the runner's word)
     }
     if (!s.live.length) { s.live = null; s.restGen = gen + 1; }
     return s.live ? s.live.length : 0;

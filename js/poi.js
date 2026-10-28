@@ -1808,6 +1808,7 @@ function chestApi(g) {
         for (const gd of c.guards) for (let i = 0; i < (gd.n || 1); i++, k++) {
           const a = k * 2.399 + .5, rr = 3.2 + (k % 3);
           const e = g.spawnEnemy(gd.type, c.x + Math.sin(a) * rr, c.z + Math.cos(a) * rr, { elite: !!gd.elite, level: gd.level, spawnFx: true });
+          if (e && isOnline()) e.netId = 'pc:' + Math.round(c.x) + ',' + Math.round(c.z) + ':' + k; // BETA ONLINE (Roy 28.10): the same guards for every player at this camp (online/authority.js)
           if (e) c.foes.push(e);
         }
       } else if (c.spawned) {

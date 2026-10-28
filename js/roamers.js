@@ -16,7 +16,8 @@ import { L } from './text.js';
 import { t } from './i18n.js';
 import { regionLevel } from './rpg.js';
 import { dropItem, itemRoll } from './drops.js';
-import { stalkerOk } from './online/mobs.js'; // BETA ONLINE (Roy 27.10): the Mormo only far from towns (campaign: always ok) // (round 28: a giant's Normal spoils; its Epic / Legendary roll is main.js bossDrops)
+import { stalkerOk, MOB_RULES } from './online/mobs.js';
+import { worldSeconds } from './online/shared.js'; // BETA ONLINE (Roy 28.10): the giants walk their routes by the world clock, the same for everyone // BETA ONLINE (Roy 27.10): the Mormo only far from towns (campaign: always ok) // (round 28: a giant's Normal spoils; its Epic / Legendary roll is main.js bossDrops)
 
 const TAU = Math.PI * 2, W = (u) => u * T.HALF;
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -294,8 +295,9 @@ export class Roamers {
     const g = this.g, p = g.player;
     if (!p || g.state !== 'play') return;
     this.acc += dt;
-    // giants walk on even while nobody watches
-    for (const G of GIANTS) { const st = this.state[G.id]; if (st && !this.live[G.id]) st.s += (ETYPES['giant_' + G.id].speed * .42) * dt; }
+    // giants walk on even while nobody watches (BETA ONLINE, Roy 28.10: where by the world clock, so every player finds a giant
+    // at the same place on its route; online/authority.js then runs it on one page and shows it on the others)
+    for (const G of GIANTS) { const st = this.state[G.id], R = this.routes[G.id]; if (st && !this.live[G.id]) st.s = MOB_RULES && R ? (G.id.length * 97.3) % R.len + ETYPES['giant_' + G.id].speed * .42 * worldSeconds(g) : st.s + (ETYPES['giant_' + G.id].speed * .42) * dt; }
     if (this.acc < .5) return;
     this.acc = 0;
     const realm = !!g.world.realm;
@@ -313,6 +315,7 @@ export class Roamers {
       if (Math.hypot(x - p.pos.x, z - p.pos.z) > SPAWN_R) continue;
       const lvl = Math.max(1, Math.round(regionLevel(x, z)) + G.lvl);
       const n = g.spawnEnemy('giant_' + G.id, x, z, { level: lvl, mgr: this });
+      if (MOB_RULES) n.netId = 'gi:' + G.id; // (BETA ONLINE: the same giant on every page, online/authority.js)
       this.live[G.id] = n;
       if (!this.warned.has(G.id)) { this.warned.add(G.id); g.S?.toast?.(t(L(`ענק משוטט באזור: ${t(G.name)}`, `A giant roams near: ${t(G.name)}`)), 5000); }
     }
@@ -321,7 +324,7 @@ export class Roamers {
   mormoTick(dt) {
     const g = this.g, p = g.player;
     const night = !!g.world.sky?.isNight;
-    const alive = g.enemies.some((e) => e.mormo && !e.dead);
+    const alive = g.enemies.some((e) => e.mormo && !e.dead && !e._netSpawned); // (another player's stalker, shown here: online/authority.js, not mine)
     if (!night || alive || g.world.realm || g.cutscene || g.storyFight || g.inTown || (g.hero?.level || 1) < 3) return;
     if (!stalkerOk(g, T, p.pos.x, p.pos.z)) return; // BETA ONLINE (Roy 27.10): never near a city, town, village or hamlet (online/mobs.js STALKER_CLEAR)
     this.mormoT -= dt;
@@ -333,6 +336,7 @@ export class Roamers {
     const e = g.spawnEnemy('mormo', x, z, { level: Math.max(1, (g.hero?.level || 1) + 2) });
     e.facing = angTo(e.pos, p.pos);
     e.blink(false);
+    g.netAuth?.spawned(e, { pin: true }); // BETA ONLINE (Roy 28.10): the others near see it too; it stays hers (pinned), gone with her
     if (!this.warned.has('mormo')) { this.warned.add('mormo'); g.S?.toast?.(t(L('משהו עומד מאחורייך בחושך. אל תסתכלי עליו.', 'Something stands behind you in the dark. Do not look at it.')), 6000); }
   }
 }

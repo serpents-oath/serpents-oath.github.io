@@ -15,6 +15,8 @@ import { L } from './text.js';
 import { t } from './i18n.js';
 import { dropItem, itemRoll } from './drops.js';
 import { PXART, pxDress, eyeGlow } from './pxfoes.js';
+import { MOB_RULES } from './online/mobs.js';
+import { worldSeconds } from './online/shared.js'; // BETA ONLINE (Roy 28.10): their loops by the world clock, the same for everyone
 
 const TAU = Math.PI * 2;
 const sfx = (n, alt, o) => { if (audio.has ? audio.has(n) : true) audio.sfxPlay(n, o); else if (alt) audio.sfxPlay(alt, o); };
@@ -434,6 +436,16 @@ export class Knight extends Enemy {
       for (const v of [p, ...g.allies]) if (v && !v.dead && Math.hypot(v.pos.x - cx, v.pos.z - cz) < KNIGHT.stompR + (v.radius || .4)) this.lethal(v, .9);
     }
   }
+  // BETA ONLINE (Roy 28.10): the copy of a knight another page runs (online/authority.js): its red drape and its hooves' dust
+  // follow the blow its runner's game has under way (anim.act / ph / k come with its state)
+  netPuppet() {
+    const an = this.anim, kind = an.act, A = this.act;
+    if (kind && an.ph === 'wind') {
+      if (!A || A.kind !== kind) { this.cancelAct(); this.act = { kind, ph: 'wind', k: 0, a: this.facing, tele: teleDrape(this.g, kind === 'sweep' ? KNIGHT.sweepHalf : Math.PI) }; }
+      this.act.a = this.facing; this.act.k = an.k || 0; this.placeTele(); this.act.tele?.set(this.act.k);
+    } else if (A) this.cancelAct();
+    this.steps();
+  }
   // its blows are meant to kill a hero of any level outright: no shield holds them, only getting out of the red (or a roll)
   lethal(v, mul) {
     const g = this.g, H = g.hero;
@@ -516,7 +528,7 @@ export class Knights {
     registerKnight();
     g.enemyClass = g.enemyClass || {}; g.enemyClass.giant_knight = Knight;
     try { this.routes = planRoutes(g, n); } catch (e) { console.warn('knights', e); this.routes = []; }
-    const R = rng(911); this.state = this.routes.map((Rt) => ({ s: R() * Rt.len }));
+    const R = rng(911); this.state = this.routes.map((Rt) => { const s = R() * Rt.len; return { s, s0: s }; });
   }
   resync(e) { // after a fight, it walks on from the nearest point of its loop
     const Rt = this.routes[e.kid], st = this.state[e.kid]; if (!Rt || !st) return;
@@ -528,7 +540,7 @@ export class Knights {
     const g = this.g, p = g.player;
     if (!p || g.state !== 'play') return;
     // they walk on even while nobody watches
-    this.routes.forEach((Rt, i) => { if (!this.live[i]) this.state[i].s += KNIGHT.walk * dt; });
+    this.routes.forEach((Rt, i) => { if (!this.live[i]) this.state[i].s = MOB_RULES ? this.state[i].s0 + KNIGHT.walk * worldSeconds(g) : this.state[i].s + KNIGHT.walk * dt; }); // (online: where by the world clock)
     // the follow camera steps back to take in a colossus close by (main.js cameraInput reads g.camWide)
     let wide = 1;
     for (const e of this.live) if (e && !e.dead) { const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); wide = Math.max(wide, e.engaged ? (d < 60 ? 2.1 : 1) : 1 + .8 * cl(1 - (d - 25) / 45)); }
@@ -549,6 +561,7 @@ export class Knights {
       if (Math.hypot(x - p.pos.x, z - p.pos.z) > KNIGHT.spawnR) return;
       const [nx, nz] = pointAt(Rt, this.state[i].s + 10);
       this.live[i] = g.spawnEnemy('giant_knight', x, z, { level: KNIGHT.level, mgr: this, kid: i, facing: Math.atan2(nx - x, nz - z) });
+      if (MOB_RULES) this.live[i].netId = 'kn:' + i; // (BETA ONLINE: the same knight on every page, online/authority.js)
     });
   }
   // seen: it goes on the map (where she last saw it, for a while) and the first sighting is named
@@ -586,5 +599,6 @@ Knights.prototype.near = function (i = 0, ahead = 40) {
   this.live[i]?.dispose(); g.enemies = g.enemies.filter((q) => q !== this.live[i]); this.live[i] = null;
   const x = p.pos.x + Math.sin(p.facing) * ahead, z = p.pos.z + Math.cos(p.facing) * ahead;
   this.live[i] = g.spawnEnemy('giant_knight', x, z, { level: KNIGHT.level, mgr: this, kid: i, facing: p.facing + Math.PI });
+  if (MOB_RULES) this.live[i].netId = 'kn:' + i;
   return this.live[i];
 };

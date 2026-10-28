@@ -27,6 +27,7 @@ import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to 
 import { paintWorld } from './worldpal.js';
 import { isOnline } from './mode.js';
 import { restLeft, startRest, chestTaken, sweep as sweepCaves, restText } from './caverest.js'; // (online: a cleared cave rests before it fills again)
+import { rng as seeded } from './mlevels.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -678,7 +679,7 @@ function buildCave(g, I, def) {
     },
     // on every visit: the chest's state, the monsters, the interactions
     enter(def2) {
-      const its = [], lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
+      const its = []; let lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
       sweepCaves(g); // (online: the rests that are over end, the chests that are due fill, this one too)
       const resting = restLeft(g, def2.id) > 0; // online: cleared not long ago, nobody home yet
       const looted = !!g.flags?.['cave_' + def2.id];
@@ -690,7 +691,16 @@ function buildCave(g, I, def) {
       // monsters: a group in each chamber (the deepest one tougher), at most four groups
       // round 33 (spec 7): a cave's monsters come from its own pool, each at a level drawn (seeded per visit) inside the band its
       // entrance sign shows (monsterdb.js caveRun); a hall's group rolls its leader once. Without monsterdb: the old pools.
-      const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage);
+      // BETA ONLINE (Roy 28.10: "players entering the same cave should be in the same instance and see the same monsters"): the
+      // monsters are drawn from the cave and the world clock's window (online/authority.js caveEpoch), not from her own visits
+      // and Math.random, and each is named by its place in the draw (cv:cave:window:n), so everyone in the cave in one window
+      // has the same ones; one page runs each, the others show it, a kill is a kill for all. The campaign draws as before.
+      const EP = isOnline() && g.netAuth ? g.netAuth.caveEpoch() : null, rnd0 = Math.random;
+      if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP);
+      try {
+      const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage, EP);
+      if (EP != null && !def2.level && RUN) lv = Math.max(1, RUN.D.recommendedLevel | 0); // (online: the cave's own level, not hers, so the keeper is the same for all)
+      let nth = 0; // (online: each monster built on its own seeded stream, so a page that has built that kind before, its caches warm, draws the rest the same)
       const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
       const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
       const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
@@ -699,7 +709,8 @@ function buildCave(g, I, def) {
         let s = null;
         for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * .55, x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
         if (!s) return null;
-        try { return g.spawnEnemy(type, s.x, s.z, { level: o.level || (RUN ? RUN.level() : lv), elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } // (round 33: the night layer follows the clock in here too)
+        const level = o.level || (RUN ? RUN.level() : lv), r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++);
+        try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
       };
       if (!resting) halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
       // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
@@ -710,7 +721,10 @@ function buildCave(g, I, def) {
         const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
         for (let i = 0; i < 1 + (Math.random() < .5); i++) { const e = put(deep, pick()); if (e) boss.push(e); }
       }
-      realm.boss = boss; realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
+      realm.boss = boss;
+      } finally { Math.random = rnd0; }
+      realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
+      if (EP != null) realm.spawned.forEach((e, i) => { if (!e.netId) { e.netId = 'cv:' + def2.id + ':' + EP + ':' + i; e._netSp = [e.type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0), 0]; } }); // (_netSp: a page that meets them without having drawn them, its own visit resting, makes them too)
       if (resting) { // the rope is down already, and a word on when it fills (the sign outside shows the hourglass)
         realm.cleared = true; way.visible = true;
         g.ui?.toast?.(t(L('המערה נחה. המפלצות יחזרו בעוד ', 'The cave is resting. Its monsters return in ')) + t(restText(restLeft(g, def2.id), L)) + '.', 4200);

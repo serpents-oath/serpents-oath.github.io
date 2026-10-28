@@ -378,8 +378,10 @@ export function caveConfig(c, stage) {
   return { id: c.id, name: c.name, region: nearestRegion(c.x, c.z)?.regionId, recommendedLevel: band.rec, min: band.min, max: band.max, pool, tier, seed: c.seed };
 }
 // the per-visit roller: levels and leader rolls from (cave seed, visit), the same for that visit however often it is asked
-export function caveRun(c, stage) {
-  const D = caveConfig(c, stage), run = c.runs = (c.runs || 0) + 1, r = rng(hashStr(c.id + ':' + c.seed + ':' + run));
+// (key: BETA ONLINE, the world clock's window in place of her own visit count, online/authority.js caveEpoch: everyone who goes in
+// during one window meets the same monsters; the campaign passes none and counts visits as before)
+export function caveRun(c, stage, key = null) {
+  const D = caveConfig(c, stage), run = key != null ? 'w' + key : (c.runs = (c.runs || 0) + 1), r = rng(hashStr(c.id + ':' + c.seed + ':' + run));
   return { D, run, level: () => dungeonLevel(D, r), pick: () => D.pool[Math.floor(r() * D.pool.length)], r, leader: (hall, n) => leaderFor('cave:' + c.id + ':' + run + ':' + hall, D.min, n) };
 }
 
