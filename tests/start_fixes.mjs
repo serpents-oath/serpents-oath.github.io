@@ -96,9 +96,9 @@ async function watch(page, at, secs) {
 // ------------------------------------------------------------------ campaign
 {
   const page = await boot('&story=ch2&place=larisa&lvl=40');
-  const c = await page.evaluate(() => ({ start: __g.poiHamlets.some((h) => h.start), n: __g.poiHamlets.length, listed: __g.vehicles.mountCollection().length }));
+  const c = await page.evaluate(() => ({ start: __g.poiHamlets.some((h) => h.start), n: __g.poiHamlets.length, listed: __g.vehicles.mountCollection().length, owned: __g.vehicles.owned.length }));
   ok('campaign: no start hamlet, the world unchanged (14 road hamlets)', !c.start && c.n === 14, c);
-  ok('campaign: the satchel still shows the whole mount catalogue', c.listed === 9, c);
+  ok('campaign: the satchel lists the mounts she owns (Roy 28.10)', c.listed === c.owned, c);
   for (const [label, at] of [['the canal street', [-602, -2602]], ['the stalls by the canal', [-621, -2640]]]) {
     const r = await watch(page, at, 45);
     ok(`campaign: Larisa (${label}): nobody stands in water`, r.samples > 40 && r.wet.length === 0, r);

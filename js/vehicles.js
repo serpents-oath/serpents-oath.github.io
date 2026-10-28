@@ -1087,7 +1087,7 @@ export class Vehicles {
   mountList() { return this.owned.map((id) => this.mountRecord(id)); }
   // all nine in catalogue order (horses, chickens, dragons), owned or not: the collection page
   // (BETA ONLINE, Roy 27.10: only the ones she owns; nine dark tiles at the start read as nine mounts given away)
-  mountCollection() { return (isOnline() ? MOUNT_IDS.filter((id) => this.owned.includes(id)) : MOUNT_IDS).map((id) => this.mountRecord(id)); }
+  mountCollection() { return MOUNT_IDS.filter((id) => this.owned.includes(id)).map((id) => this.mountRecord(id)); } // (Roy 28.10: the satchel shows only the mounts she owns, campaign and online)
   // BETA ONLINE (Roy 27.10: "you aren't supposed to get all the MOUNTS at the start"). A new character owns none: as in the
   // campaign, the first horse is tamed from a wild herd or bought from a town's trader, the rest are rare boss spoils
   // (bossLoot). A save that owns all nine got them some other way (a test or dev start, MAX): which of them were earned
