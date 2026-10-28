@@ -172,7 +172,7 @@ export function installJobQuests(g, ctx) {
   addQuests(JQ);
   const F = () => (g.flags.jq ||= { herbs: [] }); // this module's own state in the save (g.flags)
   const Q = () => g.quests, act = (id) => !!Q()?.act?.[id], stepOf = (id) => Q()?.extStep(id), done = (id) => !!Q()?.done?.has(id);
-  const toast = (x, ms = 4000) => g.ui?.toast?.(t(x), ms);
+  const toast = (x, ms = 4000) => (ctx?.ui || g.ui)?.toast?.(t(x), ms);
   const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
   let trial = null, sneak = null, herbs = [], sphinx = null, acc = 0, hooked = null;
 

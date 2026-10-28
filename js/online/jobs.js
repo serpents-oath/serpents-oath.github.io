@@ -228,7 +228,8 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       return r;
     } finally { autoBusy = false; }
   };
-  g.updaters?.push({ fn: (dt) => { if ((autoT += dt) < 2 || g.state !== 'play') return; autoT = 0; J.autoAlloc(); } });
+  // (every 2 s of real time: a server call's cadence, not the game's clock, which a slow frame or Ctrl's x1.5 stretches)
+  g.updaters?.push({ fn: () => { const now = performance.now(); if (now - autoT < 2000 || g.state !== 'play') return; autoT = now; J.autoAlloc(); } });
 
   // ---------------------------------------------------------------- hits, weapons, evasion
   J.weaponJob = weaponJob; J.weaponFits = weaponFits; J.jobHasWeapons = jobHasWeapons;
