@@ -42,7 +42,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'jobs_t1' });
-    ok('sql: every migration applies on a fresh database, jobs_t1 last', pg.files.at(-1) === '20261102140000_jobs_t1.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, jobs_t1 last', pg.files.slice(pg.files.indexOf('20261102140000_jobs_t1.sql') + 1).every((f) => /^20261103\d{6}_jobs_/.test(f)) && pg.files.includes('20261102140000_jobs_t1.sql'), pg.files.slice(-2)); // phase 7 (archer 28.10): only phase 7's jobs_* migrations (20261103xxxxxx) may follow it
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('kleio@x.invalid', '{"username":"kleio"}') returning id`);
     const c = pg.one(`select (public.create_character('Kleio', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const row = () => JSON.parse(pg.one(`select row_to_json(x) from (select level, rev, lethe, drachma, jobs, active_job from public.characters where id = '${c}') x`));
