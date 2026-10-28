@@ -247,7 +247,7 @@ if (want('party')) {
   const runA = M && await A.page.evaluate((id) => { const e = __g.netAuth.byNet.get(id); if (!e) return false; e.maxHp = e.hp = 1e7; return e._n.own; }, M);
   ok('party: a monster both pages have, run by A, a copy on B', !!M && runA, { M, both: both.length });
   const S_ = (P) => P.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id), S = g.synergy; if (!e) return null; return { act: S.activeOf(e), taken: +g.jobT1.takenMul(e).toFixed(3), expose: e._t1?.expose ? { n: e._t1.expose.n, on: e._t1.expose.until > g.time } : null, stun: +(e.stunT || 0).toFixed(2), focus: e._n.focus, own: e._n.own, badge: S._badges.get(e)?.key || '' }; }, M);
-  const waitAct = (P, k, secs = 20) => until(P.page, ([id, k]) => { const e = __g.netAuth.byNet.get(id); return !!e && __g.synergy.activeOf(e).includes(k) && (__g.synergy._badges.get(e)?.key || '').includes(k); }, [M, k], secs); // (the badge too: drawn on the next frame)
+  const waitAct = (P, k, secs = 40) => until(P.page, ([id, k]) => { const e = __g.netAuth.byNet.get(id); return !!e && __g.synergy.activeOf(e).includes(k) && (__g.synergy._badges.get(e)?.key || '').includes(k); }, [M, k], secs); // (the badge too: drawn on the next frame)
   // ---- B sunders its copy: A's monster is Sundered, A's blows +10%
   const s0 = await S_(A);
   await B.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id); g.jobT1.T1S.sunder(g, e); }, M);

@@ -144,10 +144,10 @@ export function installSynergy(g, { ui } = {}) {
       } else if (u < seen && u <= t0 && seen > t0) S.seen[k] = u; // (cleared here: a shatter, a cleanse)
     }
   }
-  function recvStatus(e, k, rem, x, from) {
+  function recvStatus(e, k, rem, x, from, beat = false) {
     const F = FIELDS[k]; if (!F || !(rem > 0)) return;
     const u = now() + Math.min(rem, 30), S = syn(e);
-    if (u <= until(e, k) + .05) { S.seen[k] = Math.max(S.seen[k] || 0, u); return; } // (no stronger than what is here: the later end holds)
+    if (u <= until(e, k) + (beat ? .75 : .05)) { S.seen[k] = Math.max(S.seen[k] || 0, u); return; } // (no stronger than what is here: the later end holds)
     if (k === 'taunt') x = typeof x === 'string' ? x.slice(0, 64) : from;
     if (F.cc && u - Math.max(now(), S.seen[k] || 0) > 1) S.cc.push(now()); // (12.4: another member's control counts too)
     F.set(e, u, x); S.seen[k] = Math.max(until(e, k), u); stats.applied++;
@@ -452,7 +452,16 @@ export function installSynergy(g, { ui } = {}) {
     if (rt) {
       const tn = performance.now();
       if (tn - (flush.last || 0) >= SYN.send * 1000) flush(tn);
-      if ((beatT -= dt) <= 0) { beatT = SYN.beat; for (const e of g.enemies) if (e?.netId && !e.dead && e._syn?.brk && bossy(e) && owns(e) && (e._syn.brk.p < e._syn.brk.max || broken(e) || e._syn.brk.n)) dirty(e); }
+      if ((beatT -= dt) <= 0) {
+        beatT = SYN.beat;
+        for (const e of g.enemies) if (e?.netId && !e.dead && e._syn?.brk && bossy(e) && owns(e) && (e._syn.brk.p < e._syn.brk.max || broken(e) || e._syn.brk.n)) dirty(e);
+        // a beat of what is on the foes this page runs (a word lost on the way, a page that came late): taken only when it is
+        // clearly longer than what is there (no fresh expose for a member who used it)
+        if (on()) for (const e of g.enemies) {
+          if (!e?.netId || e.dead || !e._syn || !owns(e) || flat(e.pos, p.pos) > 120) continue;
+          for (const k of KEYS) { const u = until(e, k); if (u > now() + .5 && !FIELDS[k].look) out.s.push([e.netId, k, +(u - now()).toFixed(2), FIELDS[k].x ? FIELDS[k].x(e) : 0, 1]); }
+        }
+      }
     }
     void t0;
   } });
@@ -474,7 +483,7 @@ export function installSynergy(g, { ui } = {}) {
     if (!p || typeof from !== 'string' || from === meId()) return;
     stats.recv++;
     const by = (id) => (typeof id === 'string' && id.length < 80 ? g.netAuth?.byNet?.get(id) || (g.enemies || []).find((x) => x.netId === id) : null);
-    if (Array.isArray(p.s)) for (const r of p.s.slice(0, 80)) { if (!Array.isArray(r) || !FIELDS[r[1]]) continue; const e = by(r[0]); if (e && alive(e)) recvStatus(e, r[1], +r[2], r[3], from); }
+    if (Array.isArray(p.s)) for (const r of p.s.slice(0, 80)) { if (!Array.isArray(r) || !FIELDS[r[1]]) continue; const e = by(r[0]); if (e && alive(e)) recvStatus(e, r[1], +r[2], r[3], from, r[4] === 1); }
     if (Array.isArray(p.c)) for (const r of p.c.slice(0, 40)) {
       if (!Array.isArray(r)) continue; const e = by(r[0]); if (!e || !alive(e)) continue;
       if (r[1] === 'smoke') smokeLook(e.pos); else if (r[1] === 'frozen' || r[1] === 'stun') clearStatus(e, r[1]);
