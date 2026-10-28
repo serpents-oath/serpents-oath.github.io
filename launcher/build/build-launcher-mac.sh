@@ -81,7 +81,7 @@ done
   '2. Double-click it. The first time macOS says it cannot verify the app (it is not notarized by Apple):' \
   '   click Done, open System Settings > Privacy & Security, scroll down and click "Open Anyway", then confirm.' \
   '   (On older macOS: right-click the app, choose Open, then Open.)' \
-  '3. The launcher installs the game, keeps it up to date and starts it.' '' \
+  '3. In the launcher, press DOWNLOAD to get the game; it keeps it up to date and starts it.' '' \
   'המשגר של The Serpent'"'"'s Oath ל-Mac. בפתיחה הראשונה macOS מבקש אישור: הגדרות המערכת > פרטיות ואבטחה > "פתח בכל זאת".'; } > "$BUILD/x/README.txt"
 rm -f "$BUILD/x/LICENSE" "$BUILD/x/LICENSES.chromium.html" "$BUILD/x/version"
 cp "$BUILD/x/README.txt" "$BUILD/README.txt"

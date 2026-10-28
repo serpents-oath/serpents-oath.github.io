@@ -73,10 +73,10 @@ node -e 'require("fs").writeFileSync(process.argv[2], JSON.stringify({ manifestP
 for f in "$RA"/*.js "$RA"/lib/*.js "$RA"/ui/*.js; do node --check "$f"; done
 { printf '\xEF\xBB\xBF'; printf '%s\r\n' \
   "The Serpent's Oath - launcher $VERSION" '' \
-  "Double-click \"$NAME.exe\". The launcher installs the game, keeps it up to date and starts it." \
+  "Double-click \"$NAME.exe\". In the launcher, press DOWNLOAD to get the game; it keeps it up to date and starts it." \
   'If Windows SmartScreen says "Windows protected your PC": click "More info", then "Run anyway".' \
   'Saves are kept in %APPDATA%\SerpentsOath, so they carry over from the old ZIP version.' '' \
-  "לחיצה כפולה על \"$NAME.exe\". המשגר מתקין את המשחק, מעדכן אותו ומפעיל אותו." \
+  "לחיצה כפולה על \"$NAME.exe\". במשגר לוחצים על הורדה כדי לקבל את המשחק; הוא מעדכן אותו ומפעיל אותו." \
   'אם מופיעה ההודעה "Windows protected your PC": לוחצים "More info" ואז "Run anyway".' \
   'השמירות נשמרות ב-%APPDATA%\SerpentsOath, כך שההתקדמות מהגרסה הקודמת נשמרת.'; } > "$STAGE/README.txt"
 

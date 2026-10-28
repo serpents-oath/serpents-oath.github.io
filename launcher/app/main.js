@@ -49,6 +49,9 @@ function start() {
     game: { running: false, launching: false, error: null, mode: null }, // mode: the open game window's ('campaign' | 'online')
     launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey },
     installPanel: null, // { dir, check, adopt }
+    // Roy 28.10: "only the launcher installs, and then instead of CAMPAIGN, if the game isn't there, there's DOWNLOAD, and if
+    // there's an update, there's UPDATE". A newer release waits for the player's UPDATE press unless they opted in here.
+    settings: { autoUpdate: false },
     notice: null, // { kind: 'error' | 'info' | 'ok', code }
     defaultDir: null,
   };
@@ -212,18 +215,22 @@ function start() {
   }
 
   async function startup() {
+    const st = await mgr.readState().catch(() => ({}));
+    set({ settings: { autoUpdate: st.autoUpdate === true } }); // off unless the player ticked it (state.json, next to installDir)
     await detect();
     await checkRemote();
     await afterCheck();
   }
 
-  // decide what happens after a check: auto-update a ready install, or wait for the player's INSTALL/REPAIR click
+  // Is a newer release than the installed one published? (the page shows UPDATE then; launcher.js derives the same)
+  const updateAvailable = () => !!(manifest && model.install.status === 'ready' && model.remote.state === 'ok' && manifest.serial > (model.install.serial || 0));
+
+  // decide what happens after a check. Nothing is downloaded here unless the player turned on "update automatically"
+  // (Roy 28.10): a missing game waits for DOWNLOAD, a newer release for UPDATE, a damaged one for REPAIR.
   async function afterCheck() {
     const inst = model.install;
     if (inst.status === 'ready' && manifest) {
-      const st = await mgr.readState();
-      const marker = await mgr.readMarker(st.installDir);
-      if (marker && manifest.serial > marker.serial) return runJob('update');
+      if (updateAvailable() && model.settings.autoUpdate) return runJob('update');
       set({ phase: 'ready' });
       return;
     }
@@ -328,12 +335,19 @@ function start() {
     switch (name) {
       case 'primary': {
         const s = model.install.status;
-        if (s === 'ready') return launchGame();
+        if (s === 'ready') return updateAvailable() ? runJob('update') : launchGame(); // UPDATE, else CAMPAIGN
         if (s === 'damaged') return runJob('repair');
         if (s === 'partial') return runJob('install');
         return openInstall(); // not-installed / missing
       }
-      case 'campaign': return launchGame();
+      case 'campaign': return launchGame(); // also "play the installed version" while UPDATE is offered
+      case 'auto-update': { // the "update automatically" box (off by default)
+        const on = arg === 'true'; // (preload.js passes every argument as a string)
+        await mgr.writeState({ autoUpdate: on });
+        set({ settings: { ...model.settings, autoUpdate: on } });
+        if (on && updateAvailable() && !model.job) return runJob('update');
+        return on;
+      }
       case 'online': return model.install.status === 'ready' ? launchGame('online') : null; // BETA ONLINE (v31b)
       case 'install-open': return openInstall();
       case 'install-change': { const d = await chooseFolder('install'); if (d) await openInstall(d); return d; }

@@ -57,6 +57,8 @@
 
   // ---------- the model -> the page ----------
   function versionOf(m) { return m.install.round || m.remote.round || ''; }
+  // a newer release than the installed game (main.js updateAvailable): UPDATE takes CAMPAIGN's place (Roy 28.10)
+  const hasUpdate = (m) => m.install.status === 'ready' && m.remote.state === 'ok' && m.remote.serial > (m.install.serial || 0);
   function render(m) {
     model = m;
     const inst = m.install, job = m.job, remote = m.remote;
@@ -70,11 +72,13 @@
     let kind = 'campaign', label = T.campaign, sub = T.sub_ready, disabled = false;
     if (busyJob) {
       kind = 'busy'; disabled = true;
-      label = busyJob.kind === 'update' ? T.updating : busyJob.kind === 'repair' ? T.repair : T.installing;
+      label = busyJob.kind === 'update' ? T.updating : busyJob.kind === 'repair' ? T.repair : T.downloading;
       sub = busyJob.phase === 'downloading' ? fmtPct(busyJob.done, busyJob.total) || T.sub_wait : busyJob.phase === 'waiting-for-game' ? T.sub_playing : T.sub_wait;
       if (busyJob.phase === 'waiting-for-game' && m.game.running) { kind = 'campaign'; label = T.campaign; disabled = false; }
     } else if (inst.status === 'unknown' || (job && job.kind === 'verify') || (m.phase === 'checking' && inst.status !== 'ready')) {
       kind = 'busy'; label = T.checking; sub = T.sub_wait; disabled = true;
+    } else if (inst.status === 'ready' && hasUpdate(m) && !m.game.launching) {
+      kind = 'update'; label = T.update; sub = fill(T.sub_update, { v: remote.round });
     } else if (inst.status === 'ready') {
       if (m.game.running) sub = m.game.mode === 'online' ? T.sub_ready : T.sub_playing; // BETA ONLINE's window says so on its own button
       else if (m.game.launching) { sub = m.game.mode === 'online' ? T.sub_ready : T.sub_launching; disabled = true; }
@@ -83,7 +87,7 @@
     } else if (inst.status === 'partial') {
       kind = 'resume'; label = T.resume; sub = T.sub_resume; disabled = remote.state !== 'ok';
     } else {
-      kind = 'install'; label = T.install;
+      kind = 'install'; label = T.download; // Roy 28.10: DOWNLOAD, not INSTALL (setting up the launcher is not installing the game)
       if (remote.state === 'ok') sub = fill(T.sub_install, { v: remote.round, mb: fmtBytes(remote.dlSize) });
       else { sub = T.sub_install_off; disabled = remote.state !== 'checking' ? true : true; }
     }
@@ -103,6 +107,7 @@
       const go = el('button', 'chip', T.a_get_launcher); go.type = 'button'; go.onclick = () => api.action('open', 'launcherDownload'); b.append(go);
     } else b.hidden = true;
     const ex = $('#exit span'); ex.textContent = busyJob && ['installing', 'verifying-update', 'rolling-back'].includes(busyJob.phase) ? T.exit_busy : T.exit;
+    $('#auto-upd').checked = !!m.settings?.autoUpdate;
     $('#b-ver').textContent = `Launcher ${info?.version || ''} · ${(T.platform[info?.platform] || info?.platform || '')}${info?.test ? ' · TEST' : ''}`;
   }
 
@@ -148,6 +153,7 @@
     else if (m.notice && m.notice.kind === 'info') { tone = 'busy'; msg = T['n_' + m.notice.code] || ''; indet = true; }
     else if (inst.status === 'ready') {
       if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
+      else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remote.round, cur: inst.round }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); }
       else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); }
       else if (remote.state === 'offline') { tone = 'warn'; msg = fill(T.s_offline, { v }); acts.append(act(T.a_retry, 'retry')); }
       else if (remote.state === 'no-release') { tone = 'warn'; msg = fill(T.s_norelease, { v }); }
@@ -297,6 +303,7 @@
     let sub = T.sub_beta;
     if (!m || !prim || prim.kind === 'busy') sub = prim ? prim.sub : T.sub_wait;
     else if (!ok && m.install.status !== 'ready') sub = T.sub_beta_install;
+    else if (!ok && prim.kind === 'update') sub = T.sub_beta_update;
     else if (m.game.launching) sub = m.game.mode === 'online' ? T.sub_launching : prim.sub;
     else if (m.game.running && m.game.mode === 'online') sub = T.sub_playing;
     os.textContent = sub; O.title = sub; O.disabled = !ok; // the line is the button's description (option 7 shows only the name and the tag)
@@ -344,6 +351,7 @@
   $('#exit').onclick = () => api.win('close');
   $('#learn').onclick = () => api.action('open', 'learnMore');
   $('#primary').onclick = () => api.action('primary');
+  $('#auto-upd').onchange = (e) => api.action('auto-update', e.target.checked ? 'true' : 'false'); // "update automatically", off by default (Roy 28.10)
   $('#ip-change').onclick = () => api.action('install-change');
   $('#ip-locate').onclick = () => api.action('locate');
   $('#ip-cancel').onclick = () => api.action('install-cancel');
