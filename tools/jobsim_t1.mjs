@@ -129,6 +129,6 @@ say('| level | ' + BUILDS.warrior.map((b) => b.id).join(' | ') + ' |'); say('|--
 for (const L of LEVELS) say(`| ${L} | ${builds('warrior', L, { mode: 'game' }).map(([, v]) => f2(v)).join(' | ')} |`);
 say();
 say('Crit chance used (base 10% + DEX x .01%; 75% primary, 20% secondary): ' + LEVELS.map((L) => `L${L} ${JOBS.map((j) => `${j} ${(critOf(j, L) * 100).toFixed(1)}%`).join(', ')}`).join('; '));
-if (args.includes('--tune')) { say(); say(`tuned, knob 1 alone (game single target, the mean of levels ${LEVELS.join('/')}): ${JSON.stringify(tune(false).JOB_MUL)}`); say(`tuned, knobs 1 and 3 (single target and crowd; AOE_MUL held to .4-2.5): ${JSON.stringify(tune())}`); }
+if (args.includes('--tune')) { say(); say('(the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)'); say(`tuned, knob 1 alone (game single target, the mean of levels ${LEVELS.join('/')}): ${JSON.stringify(tune(false).JOB_MUL)}`); say(`tuned, knobs 1 and 3 (single target and crowd; AOE_MUL held to .4-2.5): ${JSON.stringify(tune())}`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 }

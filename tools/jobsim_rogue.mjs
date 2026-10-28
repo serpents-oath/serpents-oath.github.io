@@ -95,7 +95,7 @@ function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = ROG_MUL, u
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const dps = (L, o) => avg(BUILDS.map((b) => fight(b, L, o)));
 // r: what the game makes of tier 1 (39, the last level of tier 1) against 13.3
-const R1 = dps(39, { mode: 'game' }) / dps(39, { mode: 'spec' });
+const R1 = 1; // (balance-all.md 28.10: one convention for the four jobs, the game mode on 13.3's own target; was game / spec at 39)
 const targetOf = (L) => TIER_TARGET[tierAt(L)] * R1;
 
 // --tune: knob 1 by tier, so the game's single target at the tier's representative level (13.3: 60 / 115 / 175 / 250) comes to its target
@@ -149,6 +149,6 @@ for (const L of [60, 115, 175, 250]) {
 say();
 say('Crit chance used (10% + DEX x .01%; DEX 20% of the points): ' + [40, 80, 150, 200, 250, 300].map((L) => `L${L} ${(critOf(L) * 100).toFixed(1)}%`).join(', '));
 if (args.includes('--whatif')) { say(); say('What if the 7.2 level multiplier of the costs stopped at 30 (as tierK does): game single target with ROG_MUL as is'); say(); for (const L of [39, 60, 115, 175, 250, 300]) say(`- L${L}: ${f2(dps(L, { manaCap: 30 }))} (target ${f2(targetOf(L))}, today ${f2(dps(L))})`); }
-if (args.includes('--tune')) { say(); say(`tuned ROG_MUL, the shipped convention (13.3's rules at 60 / 115 / 175 / 250, the whole tier): ${JSON.stringify(tuneSpec())}`); say(`what the game-mode target (13.3 x r under today's mana) would need instead: ${JSON.stringify(tune())}`); }
+if (args.includes('--tune')) { say(); say(`for reference, ROG_MUL under 13.3's rules (spec mode, the whole tier, at 60 / 115 / 175 / 250): ${JSON.stringify(tuneSpec())}`); say(`what the game-mode target needs: ${JSON.stringify(tune())} (the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 }

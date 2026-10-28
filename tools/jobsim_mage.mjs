@@ -96,6 +96,6 @@ for (const mode of ['spec', 'game']) {
   }
   say();
 }
-if (args.includes('--tune')) { const m = tune(); say(`tuned TIER_MUL (game single target on 13.3's target at the representative level): ${JSON.stringify(m)}`); }
+if (args.includes('--tune')) { say('(the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)'); const m = tune(); say(`tuned TIER_MUL (game single target on 13.3's target at the representative level): ${JSON.stringify(m)}`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 }

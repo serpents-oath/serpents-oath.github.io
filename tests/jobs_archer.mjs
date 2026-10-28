@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS, phase 7 (Roy's jobs spec 9 "archer, jobs 2-5", 6.2a, 6.6, 7.1-7.3, 12.1, 12.3, 13, 15.3, 15.7, 15.8; the
 // coordinator's brief 28.10): the archer's tiers 2-5.
-//   sim       tools/jobsim_arc.mjs: under 13.3's rules the single target at 60 / 115 / 175 / 250 lands within 5% of 13.1's target
+//   sim       tools/jobsim_all.mjs (balance-all.md): as the game plays it, the single target at 60 / 115 / 175 / 250 within 5% of 13.3's target
 //   cast      online (the page's stand-in server), at 60 / 115 / 175 / 250 with the tier held: every skill of tiers 2-5 casts, does
 //             its damage (the table's BEU x tierK x the job's knob x TIER_MUL[tier] x her unit, within the blow's spread) and
 //             its effect (marks, root, stun, expose, buffs, the hound, the plague's leap, Break); mana and cooldown by the tables
@@ -25,11 +25,11 @@ const until = (page, fn, arg, ms = 180000) => page.waitForFunction(fn, arg, { ti
 
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
-  const out = execFileSync('node', [path.join(ROOT, 'tools/jobsim_arc.mjs')], { encoding: 'utf8' });
-  const spec = out.slice(out.indexOf('13.3 rules'), out.indexOf('as the game plays it'));
-  const rows = spec.split('\n').filter((l) => /^\| (60|115|175|250) \|/.test(l));
-  const pct = rows.map((l) => +(/\(([+-]?\d+\.\d)%\)/.exec(l)?.[1] ?? 99));
-  ok('sim 13.1: under 13.3\'s rules the archer\'s single target at 60 / 115 / 175 / 250 is within 5% of the target', rows.length === 4 && pct.every((x) => Math.abs(x) <= 5), pct);
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana under MANA_CAP_LVL 30), on 13.3's target at the representative level
+  const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
+  const offs = [60, 115, 175, 250].map((L) => +((at(L).archer.one / at(L).archer.target - 1) * 100).toFixed(1));
+  ok(`sim 13.1: as the game plays it, the archer's single target within 5% of 13.3's target at 60 / 115 / 175 / 250: ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) <= 5), offs);
+  ok('sim 7.2: the mana level multiplier stops at 30 (jobt1data.js MANA_CAP_LVL)', all.knobs.MANA_CAP_LVL === 30, all.knobs.MANA_CAP_LVL);
 }
 
 // ------------------------------------------------------------------------------------------------ the bench (in the page)

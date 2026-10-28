@@ -102,7 +102,7 @@ export const TARGET = { hecate: { 1: 1.89, 2: 2.78, 3: 3.63, 4: 4.59, 5: 5.52 },
 // representative level, the convention of all four jobs since 28.10): x jobt1data JOB_MUL.mage
 export const TIER_MUL = {
   hecate: { 1: 1, 2: 1.17, 3: 1.02, 4: .87, 5: .63 },  // (balance-all.md, 28.10, with JOB_MUL.mage 1.79 and MANA_CAP_LVL: was 1.71 / 1.78 / 1.91 / 1.92 on 1.28)
-  asclepius: { 1: 1, 2: .75, 3: .62, 4: .52, 5: .39 }, // (was 1.23 / 1.26 / 1.41 / 1.4)
+  asclepius: { 1: 1, 2: .75, 3: .63, 4: .53, 5: .40 }, // (was 1.23 / 1.26 / 1.41 / 1.4; a hair over the tuned .62 / .52 / .39, so she stays at 55% of Hecate or more)
 };
 // the masteries (11), cumulative: a key is on from its tier up
 //   beu: a skill's budget x; heal: every heal x (1 + v); shareAllies: Holy Heal's share to allies (else .5); healCd: Holy Heal's cooldown

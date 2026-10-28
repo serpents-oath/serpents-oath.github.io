@@ -13,7 +13,8 @@
 // TIER_K, archer_data TIER_MUL, rogue_data ROG_MUL (by the skill's own tier), magedata TIER_MUL[path].
 // Usage: node tools/jobsim_all.mjs [--root DIR] [--tune] [--json] [--md file]
 //   --root   read the data and simulators from another checkout (the "before" column of balance-all.md)
-//   --tune   print the knobs that put each tier's single target on its target (the least worst-case miss over its test levels)
+//   --tune   print the knobs that put each job's single target on 13.3's target at the tier's representative level (the shipped
+//            convention); AT=test: the least worst miss over 13.1's checks and the representative level; AT=tier: over the whole tier
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -77,7 +78,7 @@ export function report() {
 if (process.argv[1]?.endsWith('jobsim_all.mjs')) {
   const lines = [], say = (s = '') => { lines.push(s); if (!args.includes('--json')) console.log(s); };
   const f2 = (x) => x.toFixed(2), pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
-  if (args.includes('--tune')) { const k = tune({ at: process.env.AT === 'rep' ? REP : process.env.AT === 'tier' ? TIER_LV : TEST_LV }); say('tuned: ' + JSON.stringify(k)); say(); }
+  if (args.includes('--tune')) { const k = tune({ at: process.env.AT === 'test' ? TEST_LV : process.env.AT === 'tier' ? TIER_LV : REP }); say('tuned: ' + JSON.stringify(k)); say(); }
   const rep = report();
   if (args.includes('--json')) console.log(JSON.stringify({ knobs: knobs(), rows: rep }));
   say('knobs: ' + JSON.stringify(knobs())); say();
