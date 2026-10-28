@@ -3562,7 +3562,7 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 /* the map's "plant your own mark" hint (waypoint.js): a dark moss green on the dark frame read at 2.7:1 */
 #worldmap .maphint .wp-hint { color: #a9cf86; }
 /* the quest panel: its count (dark ink on the dark plate read at 1.5:1) and the steps already done (struck through, but readable) */
-#tracker .tk-head em { color: var(--parch-2); }
+#tracker .tk-head em, #tracker .tk-fold { color: var(--parch-2); }
 #tracker .tk-steps li.ok { opacity: 1; color: var(--parch-2); } #tracker .tk-steps li.ok > i { background-color: var(--parch-3); border-color: var(--parch-3); }
 /* the tooltip's few captions that stayed under 12 px at 1.2x */
 #itemtip.tt4 .tt-fam small { font-size: 13px; }
