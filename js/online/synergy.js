@@ -280,6 +280,7 @@ export function installSynergy(g, { ui } = {}) {
     const d = (kind) => Math.max(...(e.dots || []).filter((x) => x.kind === kind).map((x) => x.dps), Math.max(1, (e.level || 1) * .8));
     for (const f of g.enemies || []) {
       if (f === e || !alive(f) || f.peaceful || flat(f.pos, e.pos) > SYN.smoke.r + (f.radius || .5)) continue;
+      syn(f).smokeT = now(); // (a foe the cloud reached makes no cloud of its own: no chain across a crowd)
       f.addDot?.('poison', d('poison'), SYN.smoke.n, 1); f.addDot?.('burn', d('burn'), SYN.smoke.n, 1);
     }
   }
@@ -486,7 +487,7 @@ export function installSynergy(g, { ui } = {}) {
 
   const api = g.synergy = {
     SYN, SYN_SKILLS, FIELDS, stats, apply, addBreak, brkOf, broken, shownPoise, activeOf, has, frozen, burning, poisoned, controlled, attachNet,
-    owns, observe: (e) => observe(e), flush: () => flush(performance.now()), _out: out,
+    owns, observe: (e) => observe(e), flush: () => flush(performance.now()), _out: out, _badges: badges,
   };
   void ui;
   return api;
