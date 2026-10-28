@@ -423,7 +423,7 @@ export function installJobRogue(g, { ui } = {}) {
     const k2 = `${L0}|${H.weapon}|${Math.round(unit * 100)}|${g.jobs?.active}|${tr}`; if (k2 === key && !force) return; key = k2;
     for (const [id, T] of Object.entries(R)) {
       const s = SKILLS[id]; if (!s) continue;
-      const K = tierK(L0) * ROG_MUL[T.tier] * (tr >= 5 && T.tier <= 2 ? 1 + MASTERY[5].lowTier : 1);
+      const K = tierK(L0) * (ROG_MUL[tr] || 1) * (tr >= 5 && T.tier <= 2 ? 1 + MASTERY[5].lowTier : 1); // (13.4 knob 1 by the tier she holds, on every rogue skill, as the other three jobs: balance-all.md)
       s.cd = Math.max(.5, T.cd - (id === 'skill_057' && tr >= 4 ? MASTERY[4].stepCd : 0)); s.mana = T.ult ? ULT_MANA : manaFor(T.cost, L0);
       const e = s.cat;
       if (e) { e.cdS = s.cd; e.mana = s.mana; e.k = K; }
@@ -440,8 +440,8 @@ export function installJobRogue(g, { ui } = {}) {
         if (Mh.dot) { const tm = typeof Mh.dot.time === 'function' ? Mh.dot.time(o) : o[Mh.dot.time] || 4, lvlMul = 1 + (L0 - 1) * .06; s[Mh.dot.field] = +(B * K * share * unit / (tm * lvlMul)).toFixed(3); }
       }
     }
-    // the first tier's skills under the masteries (10): Viper's Bite -1 s from tier 2; tiers 1-2 +15% BEU from tier 5
-    const fcd = T1_0.fangs - (tr >= 2 ? MASTERY[2].fangsCd : 0), mul = T1_0.mul * (tr >= 5 ? 1 + MASTERY[5].lowTier : 1);
+    // the first tier's skills under the masteries (10) and her tier's knob: Viper's Bite -1 s from tier 2; tiers 1-2 +15% BEU from tier 5
+    const fcd = T1_0.fangs - (tr >= 2 ? MASTERY[2].fangsCd : 0), mul = T1_0.mul * (ROG_MUL[tr] || 1) * (tr >= 5 ? 1 + MASTERY[5].lowTier : 1);
     if (T1.fangs.cd !== fcd || JOB_MUL.rogue !== mul) { T1.fangs.cd = fcd; JOB_MUL.rogue = mul; g.jobT1?.refresh?.(true); }
   };
   const T1_0 = { fangs: T1.fangs.cd, mul: JOB_MUL.rogue };
@@ -643,7 +643,7 @@ export function installJobRogue(g, { ui } = {}) {
   };
   g.jobRogueQ = installRogueQuests(g, { ui, RS }); // (its state() and shut() for the tests)
 
-  g.jobRogue = { R, RS, NEW: NEW_BY, refresh, MEETS, ORIG, budgetOf, giveFree, kOf: (id) => tierK(g.hero?.level || 1) * ROG_MUL[R[id]?.tier || 2], ambushK, stealBuff, forget };
+  g.jobRogue = { R, RS, NEW: NEW_BY, refresh, MEETS, ORIG, budgetOf, giveFree, kOf: () => tierK(g.hero?.level || 1) * (ROG_MUL[tierNow()] || 1), ambushK, stealBuff, forget };
   for (const id of Object.keys(NEW_BY)) iconFor(id).catch(() => {});
   return g.jobRogue;
 }

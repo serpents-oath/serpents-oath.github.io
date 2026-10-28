@@ -87,6 +87,9 @@ function tune(mode = 'spec') {
   return mul;
 }
 
+export { fight, mean, BUILDS, tierAt, TARGET, REP, LEVELS };
+// (the report below runs only from the command line: tools/jobsim_all.mjs imports the fights above)
+if (process.argv[1]?.endsWith('jobsim_war.mjs')) {
 const args = process.argv.slice(2), mdAt = args.indexOf('--md'), out = [], say = (s = '') => { out.push(s); console.log(s); };
 const f2 = (x) => x.toFixed(2), pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 say(`TIER_K = ${JSON.stringify(TIER_K)}, JOB_MUL.warrior = ${JOB_MUL.warrior}`); say();
@@ -107,3 +110,4 @@ for (const mode of ['spec', 'game', 'cap30']) {
 if (args.includes('--tune')) { say(`tuned TIER_K (13.3 rules, the whole tier, single target at ${Object.values(REP).join('/')}): ${JSON.stringify(tune())}`); say(`TIER_K the game would need under today's mana: ${JSON.stringify(tune('game'))}; under the cap30 proposal: ${JSON.stringify(tune('cap30'))}`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 void MULTI;
+}

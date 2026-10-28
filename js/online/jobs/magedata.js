@@ -98,10 +98,11 @@ export const PATHS = ['hecate', 'asclepius'];
 // the tiers' representative levels (13.3) and their targets: single target BEU a second, 13.3's table (Asclepius' own column)
 export const REP_LEVEL = { 1: 25, 2: 60, 3: 115, 4: 175, 5: 250 };
 export const TARGET = { hecate: { 1: 1.89, 2: 2.78, 3: 3.63, 4: 4.59, 5: 5.52 }, asclepius: { 1: 1.89, 2: 1.81, 3: 2.00, 4: 2.52, 5: 3.02 } };
-// 13.4 knob 1 by tier and path (the simulator's verdict, tools/jobsim_mage.mjs --tune; balance-mage.md): x jobt1data JOB_MUL.mage
+// 13.4 knob 1 by tier and path (tools/jobsim_all.mjs --tune; balance-all.md: as the game plays it, on 13.3's target at the
+// representative level, the convention of all four jobs since 28.10): x jobt1data JOB_MUL.mage
 export const TIER_MUL = {
-  hecate: { 1: 1, 2: 1.71, 3: 1.78, 4: 1.91, 5: 1.92 },
-  asclepius: { 1: 1, 2: 1.23, 3: 1.26, 4: 1.41, 5: 1.4 },
+  hecate: { 1: 1, 2: 1.17, 3: 1.02, 4: .87, 5: .63 },  // (balance-all.md, 28.10, with JOB_MUL.mage 1.79 and MANA_CAP_LVL: was 1.71 / 1.78 / 1.91 / 1.92 on 1.28)
+  asclepius: { 1: 1, 2: .75, 3: .62, 4: .52, 5: .39 }, // (was 1.23 / 1.26 / 1.41 / 1.4)
 };
 // the masteries (11), cumulative: a key is on from its tier up
 //   beu: a skill's budget x; heal: every heal x (1 + v); shareAllies: Holy Heal's share to allies (else .5); healCd: Holy Heal's cooldown

@@ -78,6 +78,9 @@ function tune() {
   return mul;
 }
 
+export { fight, kit, tierAt };
+// (the report below runs only from the command line: tools/jobsim_all.mjs imports the fights above)
+if (process.argv[1]?.endsWith('jobsim_mage.mjs')) {
 const args = process.argv.slice(2), mdAt = args.indexOf('--md'), out = [];
 const say = (s = '') => { out.push(s); console.log(s); };
 say(`JOB_MUL.mage = ${JOB_MUL.mage}, TIER_MUL = ${JSON.stringify(TIER_MUL)}`); say();
@@ -95,3 +98,4 @@ for (const mode of ['spec', 'game']) {
 }
 if (args.includes('--tune')) { const m = tune(); say(`tuned TIER_MUL (game single target on 13.3's target at the representative level): ${JSON.stringify(m)}`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
+}
