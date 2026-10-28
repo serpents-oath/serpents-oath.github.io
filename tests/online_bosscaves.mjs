@@ -29,7 +29,7 @@ let page = await open('&mode=online&lvl=300');
 await page.evaluate(() => { __g.godmode = true; });
 // 1 the table
 const tb = await page.evaluate(async () => {
-  const M = await import('/js/online/bosscaves.js'), { ETYPES } = await import('/js/entities.js'), R = await import('/js/online/social/rules.js');
+  const M = await import('/js/online/bosscaves.js'), { HP_MUL } = await import('/js/online/mobs.js'), { ETYPES } = await import('/js/entities.js'), R = await import('/js/online/social/rules.js');
   const L = M.BOSS_CAVES;
   return { v: M.validateTable(L, ETYPES), lv: L.map((b) => b.lv), party: L.map((b) => b.party), max: R.PARTY_MAX, steps: L.slice(1).map((b, i) => b.lv - L[i].lv), maxStep: M.MAX_STEP,
     bad: M.validateTable([{ ...L[0], lv: 40 }, ...L.slice(1, -1)], ETYPES), size: [M.sizeOf(30), M.sizeOf(150), M.sizeOf(300)], arena: [M.arenaOf(30), M.arenaOf(300)],
@@ -67,9 +67,9 @@ ok('the entrance offers the boss cave with its level', !!it && /level 30/.test(i
 await page.evaluate((id) => { const c = __g.bossCaves.byId(id); const i = __g.interactables.find((q) => Math.hypot(q.pos.x - c.x, q.pos.z - c.z) < 12 && /boss cave/.test(q.label?.en || '')); i.onUse(); }, LOW);
 ok('the entrance takes her into the cave', await until(page, () => __g.world.realm?.id === 'interior:cave:boss_kithairon' && !!__g.bossCaves.boss() && !__g.interiors.busy, null, 120));
 const lo = await page.evaluate(async () => {
-  const M = await import('/js/online/bosscaves.js'), { ETYPES } = await import('/js/entities.js'), { scaleMonster } = await import('/js/rpg.js');
+  const M = await import('/js/online/bosscaves.js'), { HP_MUL } = await import('/js/online/mobs.js'), { ETYPES } = await import('/js/entities.js'), { scaleMonster } = await import('/js/rpg.js');
   const e = __g.bossCaves.boss(), R = __g.world.realm, B = e.B, base = ETYPES[B.base], rs = base.make().s?.scale || 1;
-  const hp = Math.round(Math.round(scaleMonster(ETYPES[e.type], B.lv, false, true, 0, true).hp) * M.PARTY.hp(B.party));
+  const hp = Math.round(Math.round(Math.round(scaleMonster(ETYPES[e.type], B.lv, false, true, 0, true).hp) * HP_MUL) * M.PARTY.hp(B.party)); // (online monsters x1.5, ol-balance)
   return { type: e.type, lv: e.level, maxHp: e.maxHp, hp, scale: e.baseScale, want: rs * M.sizeOf(B.lv), r: R.layout.deep.r, arena: M.arenaOf(B.lv), theme: R.bc?.TH === M.THEMES[B.theme], boss: !!e.T.boss, sky: R.sky.fog };
 });
 ok('its boss stands at its level', lo.type === 'bc_kithairon' && lo.lv === 30 && lo.boss, lo);
