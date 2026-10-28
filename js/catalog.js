@@ -654,7 +654,7 @@ export function shieldAllowed(weaponId, level, offId = null) {
 // hand with a shield, level 100+), 'pair' (a matched pair)
 export function stanceOf(weaponId, shieldId, level) {
   const c = catOf(weaponId), C = CATS[c];
-  if (!C || C.hands === 1 || C.offs) return 'one'; // (online jobs: a bow with its arrows, a wand with its focus: the off hand counts)
+  if (!C || C.hands === 1 || C.offs?.length) return 'one'; // (online jobs: a bow with its arrows, a wand with its focus: the off hand counts) // (BETA ONLINE JOBS phase 7: offs.length, so the staff's empty list is two hands, like every two-hander: setCounts)
   if (C.hands === 'pair') return 'pair';
   return shieldId && level >= MASTERY_LEVEL ? 'mastery' : 'two';
 }

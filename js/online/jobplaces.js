@@ -315,7 +315,8 @@ class People {
     // a tier of this job (her active one): mage tier 2 by the path of the master she asks (Circe: Hecate, Iaso: Asclepius)
     const nt = J.active === j ? J.nextTier() : null;
     const pathOk = j !== 'mage' || !p.def.path || (J.tier === 1 ? true : J.path === p.def.path);
-    if (nt && pathOk) add(L(`לעלות לעבודה ${nt.tier}`, `Advance to job ${nt.tier}`), async () => {
+    const ownTier = g.jobMasterHooks?.[j]?.({ p, add, say, nt, pathOk, key }) === true; // BETA ONLINE JOBS phase 7: a job's own module adds its master's options (the warrior: tier quests, ultimate trials; jobs/warrior_quests.js); true = it gives "Advance to job N" itself
+    if (nt && pathOk && !ownTier) add(L(`לעלות לעבודה ${nt.tier}`, `Advance to job ${nt.tier}`), async () => {
       if (!nt.ready) { await say(L(`עוד לא. צריך רמה ${nt.level} ו־${nt.primary} ${String(nt.stat).toUpperCase()}.`, `Not yet. You need level ${nt.level} and ${nt.primary} ${String(nt.stat).toUpperCase()}.`)); return; }
       const path = j === 'mage' && nt.tier === 2 ? p.def.path : null;
       const r = await J.chiron.advance(path);
