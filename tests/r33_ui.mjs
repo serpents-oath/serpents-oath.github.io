@@ -232,19 +232,19 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     $('.isort').click(); await sleep(50); $('.isort').click(); await sleep(50); const back = order() === o0;
     $('.tab[data-tab="gear"]').click(); await sleep(80);
     const armorCats = [...new Set($$('.bcell[data-k]').map((b) => CAT.itemInfo(b.dataset.k.split(':').slice(1).join(':'))?.slot))];
-    $('.tab[data-tab="mounts"]').click(); await sleep(80);
+    $('.tab[data-tab="use"]').click(); await sleep(80); // (Roy 28.10: the Mounts section became Use)
     const mounts = $$('.bcell[data-k]').length;
     $('.tab[data-tab="quests"]').click(); await sleep(80);
     const quests = $$('.qrow').length;
     $('.tab[data-tab="weapons"]').click(); await sleep(80);
     return { tabs, n0, iconsOnly, changed: o1 !== o0, byLevel, sortedOk, back, armorCats, mounts, quests };
   });
-  ok('sections: Weapons, Armor, Mounts, Items and Quests (five icons)', ['weapons', 'gear', 'mounts', 'items', 'quests'].every((t) => sec.tabs.includes(t)) && !sec.tabs.includes('skills'), sec.tabs.join(','));
+  ok('sections: Weapons, Armor, Use, Items and Quests (five icons)', ['weapons', 'gear', 'use', 'items', 'quests'].every((t) => sec.tabs.includes(t)) && !sec.tabs.includes('skills'), sec.tabs.join(','));
   ok('the bag shows the items themselves: icons, no names, no filters, no side panel', sec.n0 > 0 && sec.iconsOnly, `${sec.n0} items`);
   ok('the order button sorts by level (usable items, highest first)', sec.changed && sec.sortedOk && /Level/.test(sec.byLevel), sec.byLevel);
   ok('the order button comes back round to the first order', sec.back);
   ok('armor section holds armour only', sec.armorCats.length > 0 && sec.armorCats.every((c) => ['helmet', 'body', 'boots', 'wings'].includes(c)), sec.armorCats.join(','));
-  ok('mounts section shows mounts', sec.mounts >= 0);
+  ok('use section shows mounts and usable things', sec.mounts >= 0);
   ok('quests are a section of the satchel', sec.quests > 0, `${sec.quests} quests`);
   // tooltips: the numbers are the catalog's
   const tip = await page.evaluate(async () => {

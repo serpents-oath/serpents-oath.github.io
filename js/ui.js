@@ -20,7 +20,8 @@ import { createPreview } from './preview.js';
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
-  armor: L('שריון', 'Armor'), mounts: L('רכובים', 'Mounts'),
+  armor: L('שריון', 'Armor'), use: { he: 'שימוש', en: 'Use', es: 'Usar' }, // Roy 28.10: "replace the Mounts category with ... everything you can use, usually called 'Use'"
+  tidy: { he: 'סדר לפי סוג', en: 'Sort by type', es: 'Ordenar por tipo' }, tidyTip: { he: 'לסדר את התיק: לקבץ לפי סוג', en: 'Tidy the satchel: group by type', es: 'Ordenar la bolsa: agrupar por tipo' },
   cat: {
     shield: L('מגן', 'Shield'), sword1: L('חרב ביד אחת', 'One-handed sword'), axe1: L('גרזן ביד אחת', 'One-handed axe'), sword2: L('חרב דו־ידנית', 'Two-handed sword'),
     axe2: L('גרזן דו־ידני', 'Two-handed axe'), spear2: L('חנית דו־ידנית', 'Two-handed spear'), dualSword: L('זוג חרבות', 'Dual swords'), dualAxe: L('זוג גרזנים', 'Dual axes'),
@@ -2227,16 +2228,16 @@ export function createUI(root) {
   let eqD = null, eqCb = {}; // round 33 INV: the last satchel data and callbacks, for the preview's worn slots while the satchel is closed
   ui.invOpen = false;
   // round 33 (Roy's spec §15): the equipment lives in three sections, Weapons (shields among them: a shield is a hand's
-  // equipment), Armor (helmet, full-body armor, boots, wings) and Mounts; Items and Quests stay as they were. The skills
+  // equipment), Armor (helmet, full-body armor, boots, wings) and Use (Roy 28.10: the mounts and the usable things); Items and Quests. The skills
   // left the satchel for a window of their own (K, ui.openSkills); the 3D character preview is a window of its own too (§16).
   const TABS = [
     { id: 'weapons', icon: 'sword', label: UI.tabWeapons },
     { id: 'gear', icon: 'helm', label: IX.armor },
-    { id: 'mounts', icon: 'horse', label: IX.mounts },
-    { id: 'items', icon: 'potion', label: UI.tabItems },
+    { id: 'use', icon: 'potion', label: IX.use }, // Roy 28.10: the Mounts section became Use: the mounts, the potions and everything else she can use
+    { id: 'items', icon: 'amphora', label: UI.tabItems },
     { id: 'quests', icon: 'scroll', label: UI.tabQuests },
   ];
-  const TAB_ALIAS = { equipment: 'weapons', weapon: 'weapons', shield: 'weapons', shields: 'weapons', item: 'items', quest: 'quests', armor: 'gear', armour: 'gear', head: 'gear', neck: 'gear', amulets: 'gear', helmets: 'gear', body: 'gear', feet: 'gear', boots: 'gear', back: 'gear', wings: 'gear', mount: 'mounts', horse: 'mounts' };
+  const TAB_ALIAS = { equipment: 'weapons', weapon: 'weapons', shield: 'weapons', shields: 'weapons', item: 'items', quest: 'quests', armor: 'gear', armour: 'gear', head: 'gear', neck: 'gear', amulets: 'gear', helmets: 'gear', body: 'gear', feet: 'gear', boots: 'gear', back: 'gear', wings: 'gear', mount: 'use', mounts: 'use', horse: 'use', horses: 'use', potion: 'use', potions: 'use', consumable: 'use', consumables: 'use', usable: 'use', scroll: 'use', scrolls: 'use' };
   const copyData = (D = {}) => ({
     ...D,
     weapons: (D.weapons || []).map((w) => ({ ...w })),
@@ -2333,7 +2334,7 @@ export function createUI(root) {
     $('.invstats', inv.el).innerHTML = [[IX.stat.power, L0.power != null ? String(Math.round(L0.power)) : '—'], [IX.stat.defense, fmtStat('defense', sum('defense'), true)], [IX.critShort, fmtStat('crit', sum('crit'), true)], [IX.hpShort, S.maxHp != null ? String(Math.round(S.maxHp)) : '—']]
       .map(([l, v]) => `<span>${tx(l)}<b dir="ltr">${esc(v)}</b></span>`).join('');
     // each section's icon; the open one says its name, the others how many things are in them
-    const cnt = { weapons: () => bagOf('weapons').length, gear: () => bagOf('gear').length, mounts: () => bagOf('mounts').length, items: () => D.items.length, quests: () => D.quests.filter((q) => !q.done).length };
+    const cnt = { weapons: () => bagOf('weapons').length, gear: () => bagOf('gear').length, use: () => useBag().length, items: () => itemsBag().length, quests: () => D.quests.filter((q) => !q.done).length };
     for (const b of $$('.tab', inv.el)) $('.tn', b).textContent = b.dataset.tab === inv.tab ? '' : cnt[b.dataset.tab]();
   }
   function renderInv(keepScroll) {
@@ -2344,7 +2345,7 @@ export function createUI(root) {
     inv.pane.setAttribute('aria-labelledby', 'tab-' + inv.tab);
     inv.el.dataset.tab = inv.tab;
     renderHead();
-    ({ weapons: () => renderEquip('weapons'), gear: () => renderEquip('gear'), mounts: () => renderEquip('mounts'), items: renderItems, quests: renderQuests })[inv.tab]();
+    ({ weapons: () => renderEquip('weapons'), gear: () => renderEquip('gear'), use: renderUse, items: renderItems, quests: renderQuests })[inv.tab]();
     if (ui.tipSeen?.('satchel') && UI.tips['tab_' + inv.tab]) ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]); // each tab explains itself once
     inv.pane.scrollTop = sc;
     pdRender();
@@ -2515,15 +2516,19 @@ export function createUI(root) {
 
   // ---- one equipment section (v31b): a tight grid of what is in the bag; what she wears is on her, in the slots above ----
   const SORTS = ['type', 'level', 'rarity'];
-  const SORTBY = { weapons: 'type', gear: 'type', mounts: 'type' }; // (per section, for this session)
+  // Roy 28.10: "an option in the inventory to tidy up: a button that sorts by type": the order of each section is kept (this
+  // browser); Use and Items start in the order things came (got) until the button groups them
+  const SORTBY = { weapons: 'type', gear: 'type', use: 'got', items: 'got' };
+  try { const v = JSON.parse(localStorage.getItem('so_invsort') || 'null'); if (v) for (const k in SORTBY) if ((SORTBY[k] === 'got' ? ['got', 'type'] : SORTS).includes(v[k])) SORTBY[k] = v[k]; } catch (e) { /* storage blocked */ }
+  const sortSave = () => { try { localStorage.setItem('so_invsort', JSON.stringify(SORTBY)); } catch (e) { /* storage blocked */ } };
   const BAG_WEAPON_ORDER = ['sword1', 'axe1', 'sword2', 'axe2', 'spear2', 'dualSword', 'dualAxe', 'shield']; // (the weapons, then the shields)
   // the bag's order: what she can use first; then by kind (weapons, then shields), the highest level and rarity first; or by
   // level, or by rarity
   function sortBag(L0, sec) {
-    const by = SORTBY[sec] || 'type', cats = sec === 'weapons' ? BAG_WEAPON_ORDER : sec === 'gear' ? ARMOR_CATS : [...new Set(L0.map((e) => e.species))];
+    const by = sec === 'mounts' ? 'type' : SORTBY[sec] || 'type', cats = sec === 'weapons' ? BAG_WEAPON_ORDER : sec === 'gear' ? ARMOR_CATS : [...new Set(L0.map((e) => e.species))];
     const ci = (e) => { const i = cats.indexOf(sec === 'mounts' ? e.species : e.cat); return i < 0 ? 99 : i; }, ri = (e) => RAR3.indexOf(e.rarity);
     return [...L0].sort((a, b) => (+!!(a.locked || a.unowned) - +!!(b.locked || b.unowned))
-      || (by === 'level' ? (b.req - a.req) || (ri(b) - ri(a)) : by === 'rarity' ? (ri(b) - ri(a)) || (b.req - a.req) : (ci(a) - ci(b)) || (b.req - a.req) || (ri(b) - ri(a))));
+      || (by === 'got' ? 0 : by === 'level' ? (b.req - a.req) || (ri(b) - ri(a)) : by === 'rarity' ? (ri(b) - ri(a)) || (b.req - a.req) : (ci(a) - ci(b)) || (b.req - a.req) || (ri(b) - ri(a))));
   }
   const bagOf = (sec) => entriesOf(sec).filter((e) => !e.eq);
   function renderEquip(sec) {
@@ -2535,12 +2540,21 @@ export function createUI(root) {
   const markSel = () => $$('.bcell[data-k]', inv.pane).forEach((b) => b.classList.toggle('sel', b.dataset.k === inv.sel[inv.tab]));
   // the foot: what a hand does here, the order (equipment), how many
   function invFoot(n) {
-    const sec = inv.tab, eqs = sec === 'weapons' || sec === 'gear' || sec === 'mounts';
+    const sec = inv.tab, eqs = sec === 'weapons' || sec === 'gear', bag = sec !== 'quests';
     const f = $('.invfoot', inv.el);
-    f.innerHTML = `<span class="fh">${tx(eqs ? IX.hintDrag : sec === 'items' ? IX.tipUse : IX.hintQuests)}</span>
+    f.innerHTML = `<span class="fh">${tx(eqs ? IX.hintDrag : sec === 'use' ? IX.tipUse : sec === 'items' ? IX.tipKeep : IX.hintQuests)}</span>
+      ${bag ? `<button type="button" class="itidy" title="${tx(IX.tidyTip)}" aria-pressed="${SORTBY[sec] === 'type'}">${tx(IX.tidy)}</button>` : ''}
       ${eqs && n > 1 ? `<button type="button" class="isort" title="${tx(IX.sortTip)}">${tx(IX.sortBy)}: <b>${tx(IX.sortName[SORTBY[sec]])}</b></button>` : ''}
       <span class="cap">${esc(fmt(t(sec === 'quests' ? IX.nQuests : IX.nItems), { n }))}</span>`;
-    const s = $('.isort', f); if (s) s.onclick = () => { SORTBY[sec] = SORTS[(SORTS.indexOf(SORTBY[sec]) + 1) % SORTS.length]; sfx('ui'); renderInv(); $('.isort', inv.el)?.focus({ preventScroll: true }); };
+    const s = $('.isort', f); if (s) s.onclick = () => { SORTBY[sec] = SORTS[(SORTS.indexOf(SORTBY[sec]) + 1) % SORTS.length]; sortSave(); sfx('ui'); renderInv(); $('.isort', inv.el)?.focus({ preventScroll: true }); };
+    const td = $('.itidy', f); if (td) td.onclick = () => { SORTBY[sec] = 'type'; sortSave(); sfx('ui'); renderInv(); $('.itidy', inv.el)?.focus({ preventScroll: true }); };
+    // (the keys: Up from the foot's buttons goes back to the bag, Left / Right walk them)
+    f.onkeydown = (ev) => {
+      const B = $$('button', f), i = B.indexOf(document.activeElement); if (i < 0) return;
+      const rtl = document.documentElement.dir === 'rtl';
+      if (ev.key === 'ArrowUp') { ev.preventDefault(); const c = $$('.bcell[data-k]', inv.pane); (c[c.length - 1] || $(`.tab[data-tab="${inv.tab}"]`, inv.el))?.focus(); }
+      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); B[(i + ((ev.key === 'ArrowRight') !== rtl ? 1 : -1) + B.length) % B.length].focus(); }
+    };
   }
   // the grid's hands: hover / focus a card, click to pick (a touch shows its card), double-click (Enter) to wear or use, drag
   // onto her, right-click (Delete) a found weapon to throw it away; arrow keys walk the grid (mirrored in Hebrew)
@@ -2575,7 +2589,7 @@ export function createUI(root) {
       else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b); return; }
       else if (ev.key === 'Delete' || ev.key === 'Backspace') { const e = ent(b); if (e && canDiscard(e)) { ev.preventDefault(); cfmOpen(b, e); } return; }
       if (n == null) return;
-      ev.preventDefault(); if (n >= 0 && n < cells.length) cells[n].focus();
+      ev.preventDefault(); if (n >= 0 && n < cells.length) cells[n].focus(); else if (ev.key === 'ArrowDown') $('.invfoot button', inv.el)?.focus();
     });
   }
   // wear (or use) what a card holds; the keyboard's focus stays where it was in the grid
@@ -2862,7 +2876,7 @@ export function createUI(root) {
   // a worn slot clicked: its section in the bag (to compare with what is there), and its card
   function pdShow(e, slot) {
     if (!inv) return;
-    const sec = e.src === 'weapon' || e.cat === 'shield' ? 'weapons' : e.cat === 'mount' ? 'mounts' : 'gear';
+    const sec = e.src === 'weapon' || e.cat === 'shield' ? 'weapons' : e.cat === 'mount' ? 'use' : 'gear';
     if (inv.tab !== sec) { inv.tab = sec; renderInv(); }
     const b = pvEl && $(`.pdslot[data-slot="${slot}"]`, pvEl); if (b) itemTipShow(b, pdMap[slot] || e, pdAll);
   }
@@ -2937,12 +2951,26 @@ export function createUI(root) {
   // ---- items (potions, maps, quest things, trophies): the same tight grid, a double-click uses one ----
   const itemRar = (it) => (it.kind === 'quest' || it.kind === 'key' ? 'quest' : rar(it.rarity));
   const itemEntry = (it) => ({ k: 'item:' + it.id, id: it.id, o: it, kind: 'item', src: 'item', name: it.name, count: it.count ?? 1 });
-  function renderItems() {
-    const L0 = inv.data.items.map(itemEntry);
-    inv.cur = { all: L0, byK: new Map(L0.map((e) => [e.k, e])) };
+  // Roy 28.10: Use holds what she can use (a potion, a map, a scroll, the torn chart: an item marked usable) and her mounts;
+  // Items keeps the rest (quest things, keys, trophies, coins, materials)
+  const canUse = (it) => !!(it.usable ?? it.kind === 'potion');
+  const curItems = () => curD().items || [];
+  // by type: the kinds in this order, then the rarest, the highest tier / level, the name
+  const KIND_ORDER = ['potion', 'scroll', 'map', 'craft', 'coin', 'key', 'quest', 'relic', 'trophy'];
+  const RANK = { quest: 0, common: 0, normal: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+  const kindI = (o) => { const i = KIND_ORDER.indexOf(o.kind); return i < 0 ? KIND_ORDER.length : i; };
+  const itemCmp = (a, b) => (kindI(a.o) - kindI(b.o)) || ((RANK[b.o.rarity] ?? 0) - (RANK[a.o.rarity] ?? 0)) || ((b.o.tier ?? b.o.level ?? 0) - (a.o.tier ?? a.o.level ?? 0)) || String(t(a.name)).localeCompare(String(t(b.name)));
+  const sortItems = (L0, sec) => (SORTBY[sec] === 'type' ? [...L0].sort(itemCmp) : L0);
+  const itemsBag = () => sortItems(curItems().filter((it) => !canUse(it)).map(itemEntry), 'items');
+  // the Use bag: the usable things, then the mounts (by kind: horses, chickens, dragons; the ones she has first)
+  const useBag = () => [...sortItems(curItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
+  function renderBag(L0, all) {
+    inv.cur = { all, byK: new Map(L0.map((e) => [e.k, e])) };
     inv.pane.innerHTML = `<div class="igrid">${L0.map((e) => cellHtml(e)).join('')}${voids(L0.length)}${L0.length ? '' : emptyBag()}</div>`;
     markSel(); invFoot(L0.length);
   }
+  function renderItems() { const L0 = itemsBag(); renderBag(L0, L0); }
+  function renderUse() { const L0 = useBag(); renderBag(L0, [...L0.filter((e) => e.kind === 'item'), ...entriesOf('mounts')]); }
   async function useItem(it) {
     const cnt = it.count ?? 1, usable = (it.usable ?? it.kind === 'potion') && cnt > 0;
     if (!usable) { sfx('ui'); return false; }

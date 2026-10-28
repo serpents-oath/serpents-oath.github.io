@@ -224,7 +224,8 @@ export const UI = {
     satchel: { he: 'התיק: כל מה שיש לך. לחיצה כפולה על פריט מצטיידת בו.', en: 'Your satchel holds everything you own. Double-click an item to equip it.' },
     tab_weapons: { he: 'נשק: מעבר עם העכבר על נשק משווה אותו למה שביד. חץ ירוק: חזק יותר.', en: 'Weapons: hover one to compare it with yours. A green arrow means stronger.' },
     tab_gear: { he: 'שריון: קסדה, שריון גוף, מגפיים, וכנפיים או גלימה. כל אחד מוסיף כוח משלו.', en: 'Armor: helmet, body armour, boots, and wings or a cape. Each adds its own bonus.', es: 'Armadura: casco, armadura de cuerpo, botas, y alas o una capa. Cada pieza añade su propia bonificación.' },
-    tab_items: { he: 'חפצים: שיקויים, מפות ודברים למשימות.', en: 'Items: potions, maps and quest things.' },
+    tab_use: { he: 'שימוש: שיקויים, מפות, מגילות והרכובים שלך. לחיצה כפולה משתמשת.', en: 'Use: potions, maps, scrolls and your mounts. Double-click to use.', es: 'Usar: pociones, mapas, pergaminos y tus monturas. Doble clic para usar.' }, // Roy 28.10
+    tab_items: { he: 'חפצים: דברים למשימות, מפתחות, שלל ומטבעות.', en: 'Items: quest things, keys, trophies and coins.' },
     tab_skills: { he: 'כישורים: לחצי על מקש כדי לשים כישור על Q, E, R, X או Z.', en: 'Skills: press a key button to put a skill on Q, E, R, X or Z.' },
     tab_quests: { he: 'משימות: כל מה שלקחת. "לעקוב" מדליק את החץ הצהוב.', en: "Quests: everything you've taken. Track one to light its yellow arrow." },
     map: { he: 'המפה: כוכב הזהב הוא הסיפור, ? זהוב משימה לקחת, ! משימה להחזיר או מישהו לדבר איתו. אבן דרך = מסע מהיר.', en: 'The map: the gold star is the story, a gold ? a quest to take, ! a quest to hand in or someone to talk to. Waystones = fast travel.' },

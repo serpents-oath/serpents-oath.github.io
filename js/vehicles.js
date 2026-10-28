@@ -47,8 +47,8 @@ const TXM = {
   combat: L('באמצע קרב, אחרי שתקפת, אי אפשר לקרוא לרכוב.', "You can't call a mount in a fight once you've struck a blow."),
   found: (n) => L(`מצאת רכוב נדיר: <b>${n.he}</b>! הוא בחריץ הרכוב בתיק.`, `You found a rare mount: <b>${n.en}</b>! It's in your satchel's Mount slot.`),
   helpTitle: L('רכוב חדש!', 'A new mount!'),
-  helpBody: (k) => L(`הרכובים שלך יושבים בתיק, בלשונית הציוד, בחריץ <b>רכוב</b>; רק אחד מצויד בכל פעם.<br><br>הכישור <b>לקרוא לרכוב</b> (המקש <b>${k.he}</b>, ואפשר לקשור אותו למקש אחר בתיק): לחיצה אחת מזמנת את הרכוב ואת עולה עליו מיד, לחיצה נוספת שולחת אותו (ואת יורדת).<br><br>באמצע קרב אי אפשר לזמן אחרי שתקפת, אבל אם כבר רכבת כשהקרב התחיל, את נשארת עליו כדי לברוח.`,
-    `Your mounts live in your satchel, on the Gear tab, in the <b>Mount</b> slot; one is equipped at a time.<br><br>The <b>Call Mount</b> skill (key <b>${k.en}</b>; you can bind it to another key in the satchel): press once and the mount appears and you ride at once; press again to send it away (and you get down).<br><br>In a fight you can't call it once you've struck a blow, but if you were already riding when it began, you stay on to flee.`),
+  helpBody: (k) => L(`הרכובים שלך יושבים בתיק, בלשונית <b>שימוש</b> (ומצוידים בחריץ <b>רכוב</b>); רק אחד מצויד בכל פעם.<br><br>הכישור <b>לקרוא לרכוב</b> (המקש <b>${k.he}</b>, ואפשר לקשור אותו למקש אחר בתיק): לחיצה אחת מזמנת את הרכוב ואת עולה עליו מיד, לחיצה נוספת שולחת אותו (ואת יורדת).<br><br>באמצע קרב אי אפשר לזמן אחרי שתקפת, אבל אם כבר רכבת כשהקרב התחיל, את נשארת עליו כדי לברוח.`,
+    `Your mounts live in your satchel, on the <b>Use</b> tab (worn in the <b>Mount</b> slot); one is equipped at a time.<br><br>The <b>Call Mount</b> skill (key <b>${k.en}</b>; you can bind it to another key in the satchel): press once and the mount appears and you ride at once; press again to send it away (and you get down).<br><br>In a fight you can't call it once you've struck a blow, but if you were already riding when it began, you stay on to flee.`),
   helpOk: L('הבנתי', 'Got it'),
   level: (n, lv) => L(`<b>${n.he}</b> דורש דרגה ${lv}.`, `<b>${n.en}</b> needs level ${lv}.`),
 };
