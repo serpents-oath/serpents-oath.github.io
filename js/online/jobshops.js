@@ -75,6 +75,7 @@ function trainer(g, npc) {
     else if (lvl > H.level) note = lvLine(lvl);
     out.push({ key: 's:' + id, id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(id), rarity: ov.ult ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
       price: [coin(TEMPLE_PRICE(lvl))], owned: own, min: lvl, note, ...(can === false ? { can } : {}), tier: ov.tier || 1 });
+    g.jobExt?.[j]?.trainer?.(id, out[out.length - 1]); // phase 7 hook (Roy 28.10, 7.3): a job's own price or gate on a skill (js/online/jobs/*)
   }
   return out.sort((a, b) => a.tier - b.tier || a.min - b.min);
 }
@@ -112,5 +113,6 @@ function outfitter(shops, npc) {
       add(namedId(aid), { price: [...R.mats.map(([m, n]) => mat(m, n)), coin(R.d)], note: known ? L('טאוקרוס מכין אותם מחומרים', 'Teucer makes them from materials') : L('צריך קודם את המשימה שמלמדת להכין אותם', 'First the quest that teaches how to make them'), ...(known ? {} : { can: false }) });
     }
   }
+  g.jobExt?.[j]?.outfitter?.(add, lv); // phase 7 hook (Roy 28.10, 16.3): a job's own pieces (js/online/jobs/*: the rogue's set)
   return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'weapon' ? -1 : 1) || a.min - b.min);
 }
