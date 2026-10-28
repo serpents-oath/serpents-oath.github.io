@@ -29,6 +29,7 @@ import { installJobs } from './online/jobs.js'; import { installJobsUi } from '.
 import { installJobT1 } from './online/jobt1.js'; // BETA ONLINE JOBS phase 6: the four jobs' first-tier skills (installed below, online only)
 import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7: the mage's tiers 2-5 (installed below, online only)
 import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS phase 7: the rogue's tiers 2-5, her quests and her set (installed below, online only)
+import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
 import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (installed below, online only)
 import { CombatFx } from './fx.js';
@@ -844,6 +845,7 @@ if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Ph
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
+if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
