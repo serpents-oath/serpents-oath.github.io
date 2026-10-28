@@ -3535,3 +3535,33 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 /* Roy 27.10: hovering (or tapping) the EXP bar shows how much EXP of how much the next level needs */
 #hud .bar.exp { pointer-events: auto; cursor: default; }
 #hud .bar.exp:hover .num, #hud .bar.exp.shownum .num { display: block; }
+
+/* =====================================================================================
+   Roy 28.10 (campaign and online): "Make sure everything is readable." A small type scale for the whole game UI, measured in
+   both languages at 1280x720 and 1920x1080 (tests/readability.mjs; the list: readability/audit.md):
+     --fs-cap 12 px   the floor: key chips, counters, captions, tags (nothing is drawn smaller)
+     --fs-sm  14 px   secondary lines, hints, footers      --fs-body 16 px   running text      --fs-h 20 px   card titles
+   Whole pixels only (no half-pixel glyphs). Secondary text that sat under WCAG AA (4.5:1) on its panel is a step lighter.
+   ===================================================================================== */
+:root { --fs-cap: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-h: 20px; }
+/* captions that were 9-11 px */
+.strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: var(--fs-cap); }
+#inventory .ikey, #skillwin .kk kbd { font-size: var(--fs-cap); padding: 4px 6px 3px; }
+#inventory .invstats b { font-size: 13px; }
+#inventory .tab .tn, #skillwin .sktab small { font-size: var(--fs-cap); opacity: .9; }
+#inventory .invfoot, #inventory .invfoot .isort, #inventory .invfoot .itidy { font-size: var(--fs-cap); }
+#inventory .invfoot .isort, #inventory .invfoot .itidy { height: 24px; color: var(--parch-2); }
+#inventory .invfoot .cap { font-size: var(--fs-cap); }
+#skillwin .skload .ls kbd { font-size: var(--fs-cap); min-width: 20px; }
+#skillwin .snode .slv { font-size: var(--fs-cap); }
+#skillwin .skdet .tags span, #skillwin .ulttag, #skillwin .skdet .tags span.ulttag { font-size: var(--fs-cap); }
+#skillwin .skbind .hint { font-size: 13px; }
+/* a piece she already owns in a shop: still quieter than the rest, but readable */
+.offer.owned { opacity: .8; }
+/* the map's "plant your own mark" hint (waypoint.js): a dark moss green on the dark frame read at 2.7:1 */
+#worldmap .maphint .wp-hint { color: #a9cf86; }
+/* the quest panel: its count (dark ink on the dark plate read at 1.5:1) and the steps already done (struck through, but readable) */
+#tracker .tk-head em { color: var(--parch-2); }
+#tracker .tk-steps li.ok { opacity: .9; }
+/* the tooltip's few captions that stayed under 12 px at 1.2x */
+#itemtip.tt4 .tt-fam small { font-size: 13px; }

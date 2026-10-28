@@ -138,6 +138,7 @@ async function run(mode, q, scenes) {
         const dis = await page.evaluate((roots) => roots.flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => [...e.querySelectorAll('button:disabled, [aria-disabled="true"], .owned, .dim')].map((b) => b.textContent.trim().slice(0, 40)))), roots);
         for (const r of rows) { if (dis.includes(r.text)) r.dis = true; audit.push({ mode, lang, vp: `${w}x${h}`, scene: name, ...r }); }
         await shot(page, `${mode}_${name}_${lang}_${w}`);
+        if (AUDIT) fs.writeFileSync(AUDIT, JSON.stringify(audit)); // (after each scene: a stopped run keeps what it measured)
         if (CHECKS && STRICT.has(name)) {
           const tag = `${mode} ${name} ${lang} ${w}x${h}`;
           if (!rows.length) { ok(`${tag}: has text to measure`, false); continue; }
