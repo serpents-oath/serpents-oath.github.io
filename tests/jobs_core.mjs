@@ -125,12 +125,13 @@ if (want('game')) {
     const { page, errors } = await openGame(browser, PORT, { lvl: 40, label: 'core' });
     await quiet(page);
     await freshServer(page);
+    // BETA ONLINE JOBS phase 7 (28.10): p7 = the new skills a job's tiers 2-5 add (the warrior's: js/online/jobs/warrior.js NEW)
     const ov = await page.evaluate(async () => {
       const { SKILLS } = await import('/js/weapons.js'), { JOB_SKILLS } = await import('/js/online/jobskills.js');
       const ex = Object.entries(JOB_SKILLS).filter(([, s]) => s.exists).map(([id]) => id);
-      return { n: Object.keys(SKILLS).length, ex: ex.length, missing: ex.filter((id) => !SKILLS[id]), touched: Object.values(SKILLS).filter((s) => 'job' in s || 'path' in s).length };
+      return { n: Object.keys(SKILLS).length, p7: Object.keys(window.__g.jobWarrior?.NEW || {}).length, ex: ex.length, missing: ex.filter((id) => !SKILLS[id]), touched: Object.values(SKILLS).filter((s) => 'job' in s || 'path' in s).length };
     });
-    ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills, no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
+    ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills + phase 7\'s new ones, no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 + ov.p7 && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
     const pre = await page.evaluate(() => { const g = __g, J = g.jobs, H = g.hero; return { skills: H.skills.slice(), locks: H.skills.filter((s) => J.skillLock(s)).length, drachma: H.items.drachma | 0 }; });
     ok('game 17.4: before a first job nothing is locked', pre.locks === 0 && pre.skills.length > 0, pre);
     // a first job: other jobs' skills grey, a refund for the ones she paid for
