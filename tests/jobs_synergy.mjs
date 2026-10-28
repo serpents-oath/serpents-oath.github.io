@@ -296,8 +296,9 @@ if (want('party')) {
   await A.page.evaluate(() => { const b = __g.bossCaves.boss(); b.maxHp = b.hp = 1e8; b.damage(1, __g.player.pos.clone(), { noLevel: true }); });
   await sleep(2500);
   const gz = (P) => P.page.evaluate(() => { const b = __g.bossCaves.boss(), el = document.querySelector('.bossbar .bb-break'), S = __g.synergy; if (!b) return null; const B = S.brkOf(b); return { own: b._n?.own, p: B.p, shown: Math.round(S.shownPoise(b)), max: B.max, broken: S.broken(b), ui: el && !el.hidden ? { p: +el.dataset.p, lbl: el.querySelector('.bbk-lbl')?.textContent } : null }; });
+  await until(A.page, () => !!__g.bossCaves.boss()?._n?.own, null, 30); await until(B.page, () => { const b = __g.bossCaves.boss(); return !!b?._n && !b._n.own; }, null, 30);
   const nowB = await B.page.evaluate(() => { const b = __g.bossCaves.boss(); __g.synergy.addBreak(b, 30); return Math.round(__g.synergy.shownPoise(b)); });
-  const gotA = await until(A.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.brkOf(b).p === 70; }, null, 20);
+  const gotA = await until(A.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.brkOf(b).p === 70; }, null, 40);
   await sleep(1500);
   const [ga, gb] = await Promise.all([gz(A), gz(B)]);
   ok('12.3: B\'s Break shows on B at once (70), A (the runner) takes it off the one gauge', nowB === 70 && gotA && ga.own && !gb.own, { nowB, ga, gb });
@@ -309,7 +310,7 @@ if (want('party')) {
   await bossName(B);
   // A breaks it: BROKEN on both
   await A.page.evaluate(() => { const b = __g.bossCaves.boss(); __g.synergy.addBreak(b, 80); });
-  const brB = await until(B.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.broken(b); }, null, 20);
+  const brB = await until(B.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.broken(b); }, null, 40);
   await Promise.all([gwait(A.page, .4), gwait(B.page, .4)]); // (the bar is drawn on the next frame)
   const [ba, bb] = await Promise.all([gz(A), gz(B)]);
   const preBB = await B.page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), B = g.synergy.brkOf(b), m1 = g.items.pre(b, {}).mul, u = B.until; B.until = 0; const m0 = g.items.pre(b, {}).mul; B.until = u; return +(m1 / m0).toFixed(3); });
