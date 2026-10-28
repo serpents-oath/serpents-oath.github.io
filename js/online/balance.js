@@ -2,14 +2,17 @@
 // section 2.1). ONLINE ONLY: the campaign never reads this file's numbers (js/online/stats.js installs them in online mode).
 // All values are PROVISIONAL, tuned against the level-only hero (js/pacing.js heroStats) so the monster tables need no change.
 //
-// The model. Today's automatic growth by level stays exactly as it is. Each stat point adds a small PERCENT of what the
-// character already has; a stat's points are summed into one additive bonus per effect, capped per stat, and applied once.
+// The model (JOBS, spec 3.4-3.5, Roy 28.10): the hero's power is StatPower (statPower below), from the primary and secondary
+// stats of her job, in place of the level's power; every stat point also adds a small PERCENT side effect (STR max HP, DEX
+// crit, INT max Mana, LUK evasion, VIT / HP / MP / SPD as before), summed into one additive bonus per effect, uncapped.
 //
 // Calculation order (rpg.js Hero.stats and Hero.W; one stat multiplier, never stacked twice):
 //   1. level base               pacing.js heroStats(level): maxHp, maxMp, power, guard
 //   2. + gear flat              catalog.js heroEquip: hp, mp, power, guard, crit, atkSpeed, speed, ... (and skill blessings)
 //   3. x set packages           power and guard x (1 + package); attack speed and crit added (existing)
-//   4. x (1 + stat bonus)       maxHp, maxMp; physical / magic hits (main.js hitEnemy, skillcore.js dotAmount)
+//   1b. StatPower               in place of the level's power (jobs.js / stats.js: the stat layer's `power`, rpg.js Hero.stats)
+//   4. x (1 + stat bonus)       maxHp, maxMp; the job's corrections on a hit (stats.js statDamage: a mage's basic blow, a
+//                               weapon of another job, a weapon whose secondary-stat need is not met)
 //      + stat bonus             guard, crit, attack speed, move speed (already shares, so the stat's share is added)
 //   5. caps                     the existing ones: catalog.js CAPS (guard .6, atkSpeed .75, move .6), rpg.js STAT_CAP.crit .85
 //
@@ -17,35 +20,83 @@
 // has 0. The server (allocate_stats, server/supabase/migrations/20261028120000_phase_e_stats.sql) checks every allocation
 // with the same keys and the same 8 a level; server/supabase/test/db.test.mjs and tests/online_stats.mjs check they agree.
 // Spending points never heals (current HP/MP stay, clamped to the new maximum: rpg.js Hero.clamp); a level-up still heals to
-// full (an existing rule). No reset in BETA, so spent points never come back (the server refuses a lower value).
+// full (an existing rule). Spent points come back only with the Water of Lethe (spec 3.10: rpc/reset_stats, jobs migration
+// 20261101120000_jobs_core.sql); allocate_stats still refuses a lower value. With jobs, each job has its own page (spec 5.6).
 
 export const POINTS_PER_LEVEL = 8;
 export const MAX_LEVEL = 300;
-// the allocatable stats, in the order the window shows them ("spd": Roy 26.10 18:25, online only)
-export const STAT_KEYS = Object.freeze(['str', 'dex', 'int', 'vit', 'hp', 'mp', 'spd']);
+// the allocatable stats, in the order the window shows them ("spd": Roy 26.10 18:25, online only; "luk": the jobs spec 3.2)
+export const STAT_KEYS = Object.freeze(['str', 'dex', 'int', 'luk', 'vit', 'hp', 'mp', 'spd']);
 
-// per point (a fraction: .001 = +0.1%) and the most the stat can add (cap), for each effect
-//   phys   physical damage: basic attacks, and skills not tagged magic (legacy skills default to physical)
-//   magic  magic damage: skills tagged `magic` (catalog) or cast as magic (legacy: hitEnemy extra.magic)
+// JOBS (Roy's jobs spec, SerpentsOath_Jobs.md 3.4-3.6, 28.10): "like MapleStory, the character's strength comes from the stats,
+// not from the level". Every point is now a side effect with NO cap (3.5); the damage comes from StatPower below, which takes the
+// place of the level's power (pacing.js heroStats power = 1 + .06 (L - 1)). The only cap left is the fight's own: crit 85%
+// (rpg.js STAT_CAP), guard / move speed (catalog.js CAPS).
+// per point (a fraction: .001 = +0.1%) for each effect, cap Infinity (kept in the shape for the window and older tests)
 //   hp/mp  max HP / max Mana, as a share of the level's and gear's own
 //   guard  damage reduction, in absolute points (.00005 = +0.005 percentage points)
-//   atkSpeed, crit, speed: added to the hero's own shares
+//   crit, speed: added to the hero's own shares
+// (Gone, 3.5 "goes away": STR's physical damage and INT's magic damage, now StatPower; DEX's attack speed. LUK has no linear
+// row: its evasion depends on the level gap to the monster, evadeChance below.)
+const NO_CAP = Infinity;
 export const STATS = Object.freeze({
-  str: { phys: { per: .001, cap: 1 } },                                       // +0.10% physical damage, up to +100%
-  dex: { atkSpeed: { per: .0003, cap: .15 }, crit: { per: .0001, cap: .05 } }, // +0.03% attack speed (to +15%), +0.01% crit (to +5%)
-  int: { magic: { per: .001, cap: 1 }, mp: { per: .0003, cap: .3 } },        // +0.10% magic damage (to +100%), +0.03% max Mana (to +30%)
-  vit: { hp: { per: .0006, cap: .6 }, guard: { per: .00005, cap: .05 } },    // +0.06% max HP (to +60%), +0.005 points of guard (to +5)
-  hp: { hp: { per: .001, cap: 1 } },                                          // +0.10% max HP, up to +100%
-  mp: { mp: { per: .001, cap: 1 } },                                          // +0.10% max Mana, up to +100%
-  // SPD: +0.05% move speed a point, up to +35%. The fast-run pose (another branch) starts above +30% over the base speed
-  // (FAST_RUN 1.3): from points alone that is 601 points (all of a level-76 character's, or half of a level-151's), so it is a
-  // real investment; gear's move speed (boots, wings) gets there sooner. The game's own cap on move speed (CAPS.move .6) holds.
-  spd: { speed: { per: .0005, cap: .35 } },
+  str: { hp: { per: .0002, cap: NO_CAP } },                                   // +0.02% max HP a point (500 -> +10%)
+  dex: { crit: { per: .0001, cap: NO_CAP } },                                 // +0.01% crit a point (500 -> +5%)
+  int: { mp: { per: .0006, cap: NO_CAP } },                                   // +0.06% max Mana a point (500 -> +30%)
+  luk: {},                                                                    // evasion (evadeChance)
+  vit: { hp: { per: .0006, cap: NO_CAP }, guard: { per: .00005, cap: NO_CAP } }, // as before, without the caps (3.5)
+  hp: { hp: { per: .001, cap: NO_CAP } },
+  mp: { mp: { per: .001, cap: NO_CAP } },
+  spd: { speed: { per: .0005, cap: NO_CAP } },                                // (the game's own CAPS.move .6 still holds)
 });
 export const FAST_RUN = 1.3; // (for the window's note; entities.js on the run-pose branch holds the real threshold)
 
-// the effects, zero: what the campaign (and a character with nothing spent) gets
+// the effects, zero: what the campaign (and a character with nothing spent) gets. (phys / magic / atkSpeed stay at 0: the
+// stats no longer give them, 3.5; the keys stay for the hero's stat layer, rpg.js)
 export const NO_BONUS = Object.freeze({ phys: 0, magic: 0, hp: 0, mp: 0, guard: 0, atkSpeed: 0, crit: 0, speed: 0 });
+
+// ---- the jobs (spec 0, 3.2): the primary stat and the secondary one (the second is also what the job's weapons ask for, 3.8)
+export const JOB_IDS = Object.freeze(['warrior', 'archer', 'rogue', 'mage']);
+export const JOB_STATS = Object.freeze({
+  warrior: { primary: 'str', secondary: 'dex' }, archer: { primary: 'dex', secondary: 'str' },
+  rogue: { primary: 'luk', secondary: 'dex' }, mage: { primary: 'int', secondary: 'luk' },
+});
+// the tiers (spec 2): job 1 from level 10, 2 from 40, 3 from 80, 4 from 150, 5 from 200; the primary stat each advance asks (3.9)
+export const TIER_LEVEL = Object.freeze([0, 10, 40, 80, 150, 200]);
+export const ADVANCE_PRIMARY = Object.freeze([0, 0, 120, 250, 450, 600]);
+export const SECOND_OATH_LEVEL = 30; // spec 5.2: the second job, at level 30, starts at 30 in job 1
+// the weapon power of a level (pacing.js heroStats): what a mage's basic blow and a weapon of another job keep (3.4)
+export const levelPower = (level) => 1 + .06 * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)) - 1);
+// StatPower (3.4): 1 + (4 x primary + secondary) / 420. With no job (levels 1-9): 1 + 4 x max(STR, DEX, INT, LUK) / 420.
+// 75% of the points in the primary and 15% in the secondary give exactly today's level power at every level.
+export function statPower(alloc, job) {
+  const A = cleanAlloc(alloc), J = JOB_STATS[job];
+  if (!J) return 1 + 4 * Math.max(A.str, A.dex, A.int, A.luk) / 420;
+  return 1 + (4 * A[J.primary] + A[J.secondary]) / 420;
+}
+// LUK's evasion (3.6): r = LUK / (8 (L - 1)) (to 1), D = her level - the monster's. A monster 20 or more levels above her
+// never misses; else 1 - 0.1^(r (D + 20) / 45), to 99%. Elite x.75, boss x.5. A blinded monster (blind: its own miss chance)
+// misses as well: 1 - (1 - evade) (1 - blind), to 99%.
+export function evadeChance(luk, level, monLevel, { elite = false, boss = false, blind = 0 } = {}) {
+  const L = Math.max(1, level | 0), pts = POINTS_PER_LEVEL * (L - 1);
+  const r = pts > 0 ? Math.min(1, Math.max(0, luk || 0) / pts) : 0, D = L - (monLevel || 1);
+  let ev = D <= -20 || r <= 0 ? 0 : Math.min(.99, 1 - Math.pow(.1, r * (D + 20) / 45));
+  ev *= boss ? .5 : elite ? .75 : 1;
+  if (blind > 0) ev = Math.min(.99, 1 - (1 - ev) * (1 - Math.min(1, blind)));
+  return ev;
+}
+// a job weapon's secondary-stat need (3.8): 1.2 x the item's level (Legendary 1.5)
+export const weaponNeed = (itemLevel, legendary = false) => Math.ceil((legendary ? 1.5 : 1.2) * Math.max(1, itemLevel | 0) - 1e-9);
+// the recommended split (3.11): 75% of all the points in the primary, 17% in the secondary (enough for the job's weapons),
+// the rest in VIT. Only adds (spent points stay): returns what to add to each stat
+export function recommendedAdd(level, alloc, job) {
+  const J = JOB_STATS[job]; if (!J) return null;
+  const A = cleanAlloc(alloc), tot = pointsTotal(level), out = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+  let left = tot - spent(A);
+  const give = (k, want) => { const n = Math.max(0, Math.min(left, want - A[k])); out[k] += n; left -= n; };
+  give(J.primary, Math.round(tot * .75)); give(J.secondary, Math.round(tot * .17)); out.vit += Math.max(0, left);
+  return out;
+}
 
 export const pointsTotal = (level) => POINTS_PER_LEVEL * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)) - 1);
 // an allocation as the game holds it: every key, whole numbers >= 0 (anything else is 0; unknown keys dropped)

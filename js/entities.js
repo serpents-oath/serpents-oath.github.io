@@ -529,6 +529,9 @@ export class Player extends Actor {
     // the knights' lethal red); o.tick (the sting of standing in fire, poison or lava) neither waits for it nor starts it, so a
     // burning patch can't buy her a second of safety from a boss
     { const left = (this.hurtUntil ?? -1) - g.time; if (!o.pierce && !o.tick && left > 0 && left <= HURT_GRACE) return false; } // (a clock that was reset can't strand her in it)
+    // BETA ONLINE JOBS (spec 3.6): LUK's evasion by the level gap (js/online/jobs.js evade; g.jobs is never there in the campaign).
+    // Never for a blow that must land (pierce), a sting (tick) or a marked attack on the ground (ground: run from it instead)
+    if (g.jobs && !o.pierce && !o.tick && !o.ground) { const ev = g.jobs.evade(from, o); if (ev) { g.floatAt?.(this.pos, ev, 'miss', 2.4); return false; } } // (false: as a roll through it, nothing lands)
     this.calmT = 0;
     amount *= 1 - this.hero.stats.guard;
     amount *= 1 - Math.min(.9, this.hero.temp?.ward || 0); // round 31: Hera's Blessing halves every blow on top of her guard
@@ -1278,7 +1281,7 @@ export class Enemy extends Actor {
         if (k >= 1) {
           this.hop = 0; this.tele?.kill(); this.tele = null;
           g.fx.spawn(tmp.set(this.pos.x, this.pos.y + .2, this.pos.z), 10, { colors: ['#8a7b62', '#b0a080'], speed: 3.5, life: .45, gravity: 6 });
-          const v = g.player; if (v && !v.dead && Math.hypot(v.pos.x - this.leapTo.x, v.pos.z - this.leapTo.z) < Lp.r + .3) v.damage(this.dmg * 1.15, this.leapFrom, { heavy: !!T.heavy });
+          const v = g.player; if (v && !v.dead && Math.hypot(v.pos.x - this.leapTo.x, v.pos.z - this.leapTo.z) < Lp.r + .3) v.damage(this.dmg * 1.15, this.leapFrom, { heavy: !!T.heavy, ground: true }); // (ground: the leap lands on a marked circle, BETA ONLINE JOBS evasion)
           this.state = 'chase'; this.lcd = Lp.cd * (.8 + Math.random() * .4); this.cd = .7;
         }
         break;

@@ -211,7 +211,7 @@ export class Projectiles {
           sfx(S.land, 'hit', { vol: Math.max(.25, 1 - (p ? P.to.distanceTo(p.pos) : 0) / 30) });
           g.fx.spawn(tmp.copy(P.to).setY(P.to.y + .3), S.heavy ? 22 : 12, { colors: S.glow ? [S.glow, '#ffffff'] : ['#8a7b62', '#b0a080', '#5a4a3a'], speed: S.heavy ? 6 : 4, life: .55, gravity: 10 });
           if (S.heavy && p && P.to.distanceTo(p.pos) < 12) g.shake(.35);
-          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5 && p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true }) === true && S.snare) p.slowBy?.(...S.snare);
+          if (p && !p.dead && Math.hypot(p.pos.x - P.to.x, p.pos.z - P.to.z) < S.aoe + p.radius * .5 && p.damage(P.dmg, P.src, { heavy: P.heavy, ranged: true, ground: true }) === true && S.snare) p.slowBy?.(...S.snare);
           this.kill(i);
         }
         continue;

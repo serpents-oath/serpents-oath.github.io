@@ -2402,7 +2402,7 @@ export function createUI(root) {
     const fam = info?.family ? famName(info.family) : null;
     const hay = [name, setName, IX.cat[cat], info?.cape ? IX.cat.cape : null, info?.flight ? I18N.WING_TEXT.flight : info?.flight === false ? I18N.WING_TEXT.small : null, fam, rarity && IX.rar[rarity], info && !info.setId ? IX.standalone : null, o.species, o.speciesName, mount ? (o.owned === false ? IX.notOwned : IX.owned) : null]
       .filter(Boolean).map((x) => (typeof x === 'string' ? x : `${x.he || ''} ${x.en || ''}`)).join(' ').toLowerCase();
-    return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
+    return { k: src + ':' + o.id, id: o.id, o, src, info, cat, rarity, req, locked: !!o.locked || req > heroLvl(), weak: o.weak || null, eq: !!eq, setId: info?.setId || null, setName, name, hay, species: o.species || null, unowned: mount && o.owned === false };
   }
   const famName = (f) => { const F = CAT.FAMILIES?.[f]; return F?.name || (typeof f === 'string' ? f.replace(/^\w/, (c) => c.toUpperCase()) : f); };
   const gearEqId = (slot, D = curD()) => { const v = D.equippedGear?.[slot]; return (v && typeof v === 'object' ? v.id : v) ?? null; };
@@ -2623,7 +2623,7 @@ export function createUI(root) {
     const o = e.o, item = e.kind === 'item', r = item ? itemRar(o) : rarCls(e.rarity), n = item ? e.count : o.copies || 1;
     const lockLv = !item && e.locked && e.req > lvl ? e.req : 0;
     const lab = `${t(e.name)}${n > 1 ? ` ×${n}` : ''}${lockLv ? ` (${fmt(t(UI.needLevel), { n: lockLv })})` : e.unowned ? ` (${t(IX.notOwned)})` : ''}`;
-    return `<button type="button" class="bcell r-${r}${e.locked || e.unowned ? ' locked' : ''}${item && n === 0 ? ' zero' : ''}" data-k="${esc(e.k)}" aria-label="${esc(lab)}">
+    return `<button type="button" class="bcell r-${r}${e.locked || e.unowned ? ' locked' : ''}${e.weak ? ' weak' : ''}${item && n === 0 ? ' zero' : ''}" data-k="${esc(e.k)}" aria-label="${esc(lab)}">
       <span class="tic" ${iconAttr(o.icon, o.id, fbIcon(o))}></span>${n > 1 ? `<span class="n" dir="ltr">${esc(n)}</span>` : ''}${lockLv ? `<span class="lk" dir="ltr">${ico('lock', 1)}${esc(lockLv)}</span>` : ''}${o.isNew && !e.eq ? `<span class="new" aria-hidden="true"></span>` : ''}</button>`;
   }
   // a category's little picture: the weapon drawn by the skill icons' own pixel weapons (skilltree.js), or the armor sprite
@@ -2656,6 +2656,7 @@ export function createUI(root) {
     const spec = e.src === 'weapon' && !e.info?.familyPassive ? o.specialText ?? (o.special && (o.special.he || o.special.en) ? o.special : null) : null; // (a catalog weapon's special is its family passive, shown above)
     const foot = e.locked ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></p>`
       : e.unowned ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${tx(IX.notOwned)}</span></p>`
+      : e.weak ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.weak)} · 50%</span></p>` // (BETA ONLINE JOBS, spec 3.8: under the job's secondary-stat need)
       : `<p class="tt-foot">${e.eq ? `${ico('check', 1)}<span>${tx(UI.equipped)} · ${tx(slotOfEntry(e) === 'main' ? IX.tipMain : IX.tipOff)}</span>` : `<span>${tx(IX.tipEquip)}</span>`}
         ${o.forged && !e.eq ? `<small>${tx(IX.tipDiscard)}</small>` : ''}${cur ? `<small>${esc(fmt(t(IX.cmpWith), { x: t(cur.name) }))}</small>` : ''}</p>`;
     return `${head}${stats}${ld}
@@ -2868,7 +2869,7 @@ export function createUI(root) {
     const { m, all } = wornMap(); pdMap = m; pdAll = all;
     const cell = (s) => {
       const e = m[s], r = e ? rarCls(e.rarity) : '', lab = t(PD_LAB[s]), nm = e ? (e.both ? t(IX.bothHands) : t(e.name)) : t(UI.emptySlotGear);
-      return `<button type="button" class="pdslot${e ? ' filled r-' + r : ' empty'}${e?.both ? ' both' : ''}" data-slot="${s}"${e ? ` data-k="${esc(e.k)}"` : ''} aria-label="${esc(lab + ': ' + nm)}">
+      return `<button type="button" class="pdslot${e ? ' filled r-' + r : ' empty'}${e?.both ? ' both' : ''}${e?.weak ? ' weak' : ''}" data-slot="${s}"${e ? ` data-k="${esc(e.k)}"` : ''} aria-label="${esc(lab + ': ' + nm)}">
         <span class="tic" ${e ? iconAttr(e.o.icon, e.id, fbIcon(e.o)) : ''}>${e ? '' : catIco(PD_GHOST[s], 'ghost')}</span>${e?.both ? '<i class="pdboth" aria-hidden="true"></i>' : ''}</button>`;
     };
     $('.pdl', pvEl).innerHTML = PD_L.map(cell).join(''); $('.pdr', pvEl).innerHTML = PD_R.map(cell).join('');
