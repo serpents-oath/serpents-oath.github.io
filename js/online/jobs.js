@@ -188,7 +188,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     H.skills = [...new Set([...(H.skills || []), ...(k.skills || []).filter(has)])];
     const slots = Array.isArray(k.slots) ? k.slots : d.slots;
     if (Array.isArray(slots)) { const seen = new Set(); H.slots = slots.map((s, i) => (i !== 3 && s && has(s) && H.skills.includes(s) && !SKILLS[s].ult && !seen.has(s) && seen.add(s) ? s : null)); while (H.slots.length < 6) H.slots.push(null); }
-    const u = k.ult ?? d.ult; H.ult = u && SKILLS[u]?.ult && H.skills.includes(u) ? u : H.skills.find((s) => SKILLS[s]?.ult) || null;
+    const u = k.ult ?? d.ult; H.ult = u && SKILLS[u]?.ult && H.skills.includes(u) ? u : H.skills.find((s) => SKILLS[s]?.ult && !['job', 'tier', 'path'].includes(J.skillLock(s))) || null; // (phase 9a: never a returning skill's ultimate she cannot use yet)
     H.slots[3] = H.ult;
   }
   const snapKit = () => ({ skills: [...H.skills], slots: [...H.slots], ult: H.ult || null });
