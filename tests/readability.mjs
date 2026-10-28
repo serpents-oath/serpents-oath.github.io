@@ -65,10 +65,15 @@ const openSatchel = (page, tab) => page.evaluate(async (tab) => {
   document.querySelector(`#inventory .tab[data-tab="${tab}"]`)?.click(); await sleep(300);
 }, tab);
 async function hoverTip(page, tab, pick) {
-  await openSatchel(page, tab);
-  const c = await cellAt(page, pick);
-  await page.mouse.move(5, 5); await sleep(120);
-  await page.mouse.move(c.x, c.y); await until(page, () => document.getElementById('itemtip').classList.contains('on'), null, 5); await sleep(350);
+  await openSatchel(page, tab); await sleep(500); // (the drawer slides in: its cells move until it stops)
+  let c;
+  for (let i = 0; i < 3; i++) {
+    c = await cellAt(page, pick);
+    await page.mouse.move(5, 5); await sleep(150);
+    await page.mouse.move(c.x - 3, c.y - 3); await page.mouse.move(c.x, c.y, { steps: 3 });
+    if (await until(page, () => document.getElementById('itemtip').classList.contains('on'), null, 5)) break;
+  }
+  await sleep(350);
   return c;
 }
 

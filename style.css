@@ -3556,12 +3556,13 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 #skillwin .snode .slv { font-size: var(--fs-cap); }
 #skillwin .skdet .tags span, #skillwin .ulttag, #skillwin .skdet .tags span.ulttag { font-size: var(--fs-cap); }
 #skillwin .skbind .hint { font-size: 13px; }
-/* a piece she already owns in a shop: still quieter than the rest, but readable */
-.offer.owned { opacity: .8; }
+/* a piece she already owns in a shop: its picture and name quieter, its words readable (the whole row at 60% put them under 3.5:1) */
+.offer.owned { opacity: 1; } .offer.owned .bigic { opacity: .5; } .offer.owned .nm { opacity: .8; }
+.tags .rar.r-common, .shoptags .rar.r-common { color: #fff; background: #5a5242; } /* (cream on the common grey: 4.3:1) */
 /* the map's "plant your own mark" hint (waypoint.js): a dark moss green on the dark frame read at 2.7:1 */
 #worldmap .maphint .wp-hint { color: #a9cf86; }
 /* the quest panel: its count (dark ink on the dark plate read at 1.5:1) and the steps already done (struck through, but readable) */
 #tracker .tk-head em { color: var(--parch-2); }
-#tracker .tk-steps li.ok { opacity: .9; }
+#tracker .tk-steps li.ok { opacity: 1; color: var(--parch-2); } #tracker .tk-steps li.ok > i { background-color: var(--parch-3); border-color: var(--parch-3); }
 /* the tooltip's few captions that stayed under 12 px at 1.2x */
 #itemtip.tt4 .tt-fam small { font-size: 13px; }
