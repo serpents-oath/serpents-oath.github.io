@@ -332,7 +332,7 @@ if (want('campaign')) {
   await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });
   await gwait(page, 1);
-  const c = await page.evaluate(() => ({ syn: !!__g.synergy, jb: typeof __g.jobBreak, items: !!__g.items?._syn, css: !!document.getElementById('syn-css'), hit: __g.hitEnemy.toString().includes('skillHit') }));
+  const c = await page.evaluate(() => ({ syn: !!__g.synergy, jb: typeof __g.jobBreak, items: !!__g.items?._syn, css: !!document.getElementById('syn-css'), hit: __g.hitEnemy.toString().includes('skillHit(e, skillNow()') }));
   ok('campaign: no synergy, no Break, the items and blows untouched', !c.syn && c.jb === 'undefined' && !c.items && !c.css && !c.hit, c);
   await ctx.close();
 }
