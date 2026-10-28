@@ -17,9 +17,9 @@
 //                    leaps to the marked, now any member's marks); mark + Backstab: always a critical; toxic smoke (burning +
 //                    poisoned: a 3 m cloud spreads both); firestorm (a wind skill of the archer on a burning foe spreads the burn)
 //   12.3 Break       every boss has a poise gauge (100, +25% after each break) under its health bar; SYN_SKILLS' brk, the
-//                    archer's brk() (g.jobBreak), a warrior's heavy basic blow, chill layers and the cc spec {k:'break'} take it
-//                    down. At 0: BROKEN 6 s (+20% damage taken by everyone, a stun 1 s / a freeze 1.5 s land; Erebus Strike and
-//                    the Club of Heracles +50%). The foe's runner keeps the gauge (one number for all): another page sends what
+//                    archer's brk(), the warrior's own (warrior.js), chill layers and the cc spec {k:'break'} take it, all through
+//                    g.breakMeter.add (breakmeter.js, hooked here). At 0: BROKEN 6 s (+20% damage taken by everyone, a stun 1 s / a freeze 1.5 s land; Erebus Strike
+//                    +50%, the Club of Heracles +40% in warrior.js). The foe's runner keeps the gauge (one number for all): another page sends what
 //                    its blow took ('sy' b) and shows it at once; the runner sends the gauge ('sy' k)
 //   12.4 caps        +% damage taken: +30% (jobt1.js takenMul, unchanged); allies' damage blessings: +40% together (Hero.temp);
 //                    no self-stacking; control on a normal foe: after 3 in 10 s (any member's) half as long
@@ -51,15 +51,31 @@ export const SYN = {
 
 // ------------------------------------------------------------------------------------------- the table (by skill id)
 export const SYN_SKILLS = {
-  // warrior, tier 1 (spec 8 "Hoplite": the Break column and the combo column)
-  pierce: { brk: 'light', role: 'Break light' },
-  bluearc: { role: 'aoe filler' },
-  war_shield_bash: { brk: 8, role: 'prep: sunder (jobt1.js)' },
-  leap: { brk: 'light', role: 'prep: stun -> rogue ambush' },
-  quake: { brk: 'high', role: 'pay: shatter on the frozen; Break high' },
-  stoneskin: { role: 'defence' },
-  war_challenge: { role: 'prep: taunt -> the boss\'s back free (jobt1.js)' },
-  riposte: { brk: 'mid', role: 'Break medium' },
+  // warrior (spec 8, tiers 1-5): her Break is her own (warrior.js: warrior_data.js BREAK.cast x each skill's brk, her basic blows
+  // BREAK.basic, the Club x1.4 on a broken boss) and goes through g.breakMeter.add, which this file makes the party's one gauge
+  // (hookMeter). Her statuses too are her own (T1S.sunder / taunt / the core's stun): FIELDS sees them and shares them. Here: the
+  // role each skill plays in 12.2 (prep / pay), and heavy (a two-handed blow that shatters the frozen, 12.2)
+  pierce: { role: 'Break light' }, bluearc: { role: 'aoe filler' },
+  war_shield_bash: { role: 'prep: sunder (jobt1.js)' }, leap: { role: 'prep: stun -> rogue ambush' },
+  quake: { heavy: true, role: 'pay: shatter on the frozen; Break high' }, stoneskin: { role: 'defence' },
+  war_challenge: { role: 'prep: taunt -> the boss\'s back free (jobt1.js)' }, riposte: { role: 'Break medium' },
+  cleave: { heavy: true, role: 'pay: shatter (two-handed)' }, crescent: { role: 'Break light' },
+  earthsplit: { heavy: true, role: 'pay: shatter; Break high' }, phalanx: { role: 'defence: the party behind her shields (partybuff)' },
+  skill_085: { heavy: true, role: 'ultimate: Break' }, impale: { role: 'Break light' }, myrmidons: { role: 'Break medium' },
+  warcry: { role: 'party blessing +10% (partybuff, inside the +40% cap)' }, skill_007: { role: 'prep: Break high on one boss' },
+  skill_032: { role: 'pay: the Minotaur Charge knocks a sundered foe down' }, harvest: { heavy: true, role: 'pay: shatter (two-handed)' },
+  titanedge: { role: 'Break medium' }, skill_088: { heavy: true, role: 'ultimate: gathers the foes (prep for the mage\'s area)' },
+  athena: { role: 'Break medium' }, colossus: { heavy: true, role: 'pay: shatter; Break high' }, skill_015: { role: 'Break medium' },
+  skill_028: { role: 'defence' }, war_marathon_spirits: { role: 'prep: sunder all around + party guard' },
+  skill_038: { role: 'prep: Break high on one boss' }, skill_043: { heavy: true, role: 'pay: shatter (two-handed)' },
+  skill_061: { role: 'prep: gathers the foes; Break medium' }, skill_091: { heavy: true, role: 'ultimate: Break' },
+  skill_067: { role: 'Break medium' }, skill_081: { role: 'Break medium' }, skill_036: { role: 'defence' }, skill_053: { role: 'defence' },
+  war_ares_banner: { role: 'prep: sunder zone + party blessing (partybuff)' },
+  skill_014: { role: 'Break light' }, skill_055: { heavy: true, role: 'pay: shatter; Break medium' },
+  skill_066: { heavy: true, role: 'pay: shatter; Break medium' }, skill_049: { role: 'Break light' },
+  war_twelve_labours: { heavy: true, role: 'ultimate: Break' }, war_hydra_cleave: { heavy: true, role: 'pay: sunder (twice on the sundered)' },
+  war_heracles_club: { heavy: true, role: 'pay: Break 5x; +40% on a broken boss (warrior.js)' },
+  war_nemean_hide: { role: 'prep: taunt' }, war_heroes_rally: { role: 'party blessing + heal (partybuff)' },
   // archer: her own Break is in archer.js (brk -> g.jobBreak); here the wind of 12.2's firestorm
   zephyr: { wind: true, role: 'pay: firestorm' },
   storm: { wind: true, role: 'pay: firestorm' },
@@ -69,8 +85,6 @@ export const SYN_SKILLS = {
   // mage of Hecate: medium (and her chill layers, SYN.chillLayer)
   mag_static_bolt: { brk: 4, role: 'prep: shock' },
   skill_002: { brk: 5 }, fireball: { brk: 5 }, skill_008: { role: 'prep: chill (Break by its layers)' },
-  // warrior tier 5 (another branch builds it): known now, so it needs nothing more than its own skill
-  war_heracles_club: { brk: 'high', vsBroken: .5, role: 'pay: +50% against a broken boss (12.3)' },
 };
 const brkOfSkill = (id) => { const v = SYN_SKILLS[id]?.brk; return typeof v === 'number' ? v : SYN.BRK[v] || 0; };
 
@@ -241,7 +255,7 @@ export function installSynergy(g, { ui } = {}) {
       let k = 1; const id = skillNow(); shat = null;
       if (broken(e)) { k *= 1 + (M()?.D?.taken ?? SYN.brokenAdd); const vb = SYN_SKILLS[id]?.vsBroken; if (vb) k *= 1 + vb; } // (12.3: outside the +30% cap, the gauge is its own)
       // 12.2 shatter: a frozen foe, a heavy blow (the warrior's; the mage's own heavy spells too, 12.2's "self combo")
-      if (info.heavy && frozen(e) && (job() === 'warrior' || job() === 'mage')) { k *= 1 + SYN.shatter.add; shat = e; }
+      if ((info.heavy || SYN_SKILLS[id]?.heavy) && frozen(e) && (job() === 'warrior' || job() === 'mage')) { k *= 1 + SYN.shatter.add; shat = e; }
       return k === 1 ? P : { ...P, mul: P.mul * k };
     };
     // 12.2: marked + Backstab: always a critical (any member's mark, the Hunter's, the stars', the Prophecy's)
@@ -346,14 +360,14 @@ export function installSynergy(g, { ui } = {}) {
   g.jobBreak = (e, amt) => addBreak(e, amt); // (an older name for g.breakMeter.add; archer.js now calls the meter)
 
   // ----------------------------------------------------------------------------------------- 12.4 allies' blessings: +40% together
-  // (allies.js gives a member's blessing as bless('jb_...'): Hero.temp sums them; past +40% of her power the rest is cut)
+  // (allies.js gives a member's blessing as bless('jb_...'), partybuff.js as bless('pb:...'): Hero.temp sums them; past +40% of her power the rest is cut)
   const capAllies = () => {
     const H = g.hero; if (!H || H._synTemp) return; Object.defineProperty(H, '_synTemp', { value: true, enumerable: false });
     let tv = H.temp ?? null;
     Object.defineProperty(H, 'temp', { configurable: true, enumerable: false, get: () => tv, set: (v) => {
       if (v && v.power > 0) {
         let ally = 0; const fx = g.skillFx, tn = fx?.now?.() ?? now();
-        for (const b of fx?.buffs || []) if (String(b.id).startsWith('jb_') && b.bonus?.power > 0 && b.until > tn) ally += b.bonus.power * (b.fade ? Math.max(0, (b.until - tn) / b.fade) : 1);
+        for (const b of fx?.buffs || []) if (/^(jb_|pb:)/.test(String(b.id)) && b.bonus?.power > 0 && b.until > tn) ally += b.bonus.power * (b.fade ? Math.max(0, (b.until - tn) / b.fade) : 1);
         if (ally > 0) { const base = Math.max(.01, H.stats.power - (tv?.power || 0)), over = ally - SYN.allyCap * base; if (over > 0) v = { ...v, power: v.power - over }; }
       }
       tv = v;

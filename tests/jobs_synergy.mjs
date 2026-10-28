@@ -128,9 +128,9 @@ if (want('solo')) {
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });
   await quiet(page);
   ok('solo: online: the synergy layer is in (g.synergy, g.jobBreak, the items\' hooks)', await page.evaluate(() => !!__g.synergy && typeof __g.jobBreak === 'function' && !!__g.items._syn));
-  // ---- the table: every warrior tier-1 skill on master has its entry (the spec's Break / combo column)
-  const tab = await page.evaluate(async () => { const { JOB_SKILLS } = await import('/js/online/jobskills.js'), { SYN_SKILLS, SYN } = await import('/js/online/synergy.js'); const w1 = Object.keys(JOB_SKILLS).filter((id) => JOB_SKILLS[id].job === 'warrior' && JOB_SKILLS[id].tier === 1); return { w1, miss: w1.filter((id) => !SYN_SKILLS[id]), brk: Object.fromEntries(w1.map((id) => [id, SYN_SKILLS[id]?.brk ?? null])), BRK: SYN.BRK }; });
-  ok('table: every warrior tier-1 skill has its entry (Break light / medium / high as the spec\'s column)', tab.w1.length === 8 && !tab.miss.length && tab.brk.quake === 'high' && tab.brk.pierce === 'light' && tab.brk.riposte === 'mid', tab);
+  // ---- the table: every warrior skill (tiers 1-5) has its entry (the spec's combo column)
+  const tab = await page.evaluate(async () => { const { JOB_SKILLS } = await import('/js/online/jobskills.js'), { SYN_SKILLS, SYN } = await import('/js/online/synergy.js'); const { WAR } = await import('/js/online/jobs/warrior_data.js'); const w1 = [...new Set([...Object.keys(JOB_SKILLS).filter((id) => JOB_SKILLS[id].job === 'warrior'), ...Object.keys(WAR)])]; return { n: w1.length, miss: w1.filter((id) => !SYN_SKILLS[id]?.role), dup: w1.filter((id) => SYN_SKILLS[id]?.brk != null || SYN_SKILLS[id]?.vsBroken != null), heavy: w1.filter((id) => SYN_SKILLS[id]?.heavy).length, BRK: SYN.BRK }; });
+  ok('table: every warrior skill, tiers 1-5, has its entry (its role; her Break is warrior.js\'s own, never counted twice)', tab.n >= 40 && !tab.miss.length && !tab.dup.length && tab.heavy >= 8, tab);
   ok('warrior at 60 (the stand-in server)', (await asJob(page, 'warrior')).ok);
   await page.evaluate(async () => { const T = await import('/js/terrain.js'), r = T.roads.find((r) => r.hall === 'marathon'), q = r.pts[Math.floor(r.pts.length / 2)]; await __g.teleport(q[0], q[1]); }); // (out of Elaia: no skills in a town's peace)
   await gwait(page, .6); await quiet(page);
@@ -174,15 +174,15 @@ if (want('solo')) {
   ok('12.3: in the boss cave (kithairon)', inBoss);
   await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(); b.maxHp = b.hp = 1e8; b.damage(1, g.player.pos.clone(), { noLevel: true }); b.engage?.(); const a = Math.atan2(g.player.pos.x - b.pos.x, g.player.pos.z - b.pos.z), r = (b.radius || 1) + 1.4; g.player.pos.set(b.pos.x + Math.sin(a) * r, b.pos.y, b.pos.z + Math.cos(a) * r); g.player.facing = a + Math.PI; b.update = () => {}; });
   await gwait(page, .5);
-  const gz = () => page.evaluate(() => { const el = document.querySelector('.bossbar .bb-break'), b = __g.bossCaves.boss(), B = __g.synergy.brkOf(b); return { shown: !!el && !el.hidden && el.getBoundingClientRect().width > 20, p: el ? +el.dataset.p : null, max: el ? +el.dataset.max : null, lbl: el?.querySelector('.bbk-lbl')?.textContent, broken: __g.synergy.broken(b), n: B.n, under: !!el && el.getBoundingClientRect().top > document.querySelector('.bossbar .bb-frame').getBoundingClientRect().bottom - 1 }; });
+  const gz = () => page.evaluate(() => { const el = document.querySelector('.bossbar .bb-poise'), b = __g.bossCaves.boss(), B = __g.synergy.brkOf(b); return { shown: !!el && !el.hidden && el.getBoundingClientRect().width > 20, p: el ? +el.dataset.p : null, max: el ? +el.dataset.max : null, lbl: el?.querySelector('.bbk-lbl')?.textContent, broken: __g.synergy.broken(b), n: B.n, under: !!el && el.getBoundingClientRect().top > document.querySelector('.bossbar .bb-frame').getBoundingClientRect().bottom - 1 }; });
   let G0 = await gz();
   ok('12.3: the poise gauge shows under the boss\'s health bar, full (100)', G0.shown && G0.under && G0.p === 100 && G0.max === 100, G0);
   await page.evaluate(() => { const g = __g, H = g.hero; for (const id of ['war_shield_bash', 'quake']) if (!H.skills.includes(id)) H.skills.push(id); H.cds = {}; H.mp = H.maxMp; g.castSkillId('war_shield_bash'); });
   await gwait(page, 1.6);
   let G1 = await gz(); const sund = await page.evaluate(() => __g.synergy.has(__g.bossCaves.boss(), 'sunder'));
-  ok('12.3: Shield Bash on the boss: its Break off the gauge (8), and the boss Sundered', G1.p === 92 && sund, { G1, sund });
-  const G2 = await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), T = g.jobT1.T1S; g.jobArcher.brk(b, 18); const a = g.synergy.brkOf(b).p; for (let i = 0; i < 3; i++) T.chill(g, b, g.skillCore); return { archer: a, chill: g.synergy.brkOf(b).p, stun: +(b.stunT || 0).toFixed(2) }; });
-  ok('12.3: the archer\'s Break (18, archer.js brk) and three chill layers (3 + 3 + 10; no freeze on a boss)', G2.archer === 74 && G2.chill === 58 && G2.stun === 0, G2);
+  ok('12.3: Shield Bash on the boss: warrior.js\'s Break (22 x her blow, 11-33) off the one gauge, and the boss Sundered', G1.p >= 67 && G1.p <= 89 && sund, { G1, sund });
+  const G2 = await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), T = g.jobT1.T1S; const p0 = g.synergy.brkOf(b).poise; g.jobArcher.brk(b, 18); const a = p0 - g.synergy.brkOf(b).poise; for (let i = 0; i < 3; i++) T.chill(g, b, g.skillCore); return { archer: +a.toFixed(2), chill: +(p0 - a - g.synergy.brkOf(b).poise).toFixed(2), stun: +(b.stunT || 0).toFixed(2) }; });
+  ok('12.3: the archer\'s Break (18, archer.js brk) and three chill layers (3 + 3 + 10; no freeze on a boss)', G2.archer === 18 && G2.chill === 16 && G2.stun === 0, G2);
   const G3 = await page.evaluate(() => {
     const g = __g, S = g.synergy, b = g.bossCaves.boss(), p = g.player, B = S.brkOf(b);
     S.addBreak(b, 60); const broke = S.broken(b), max = B.max;
@@ -195,7 +195,7 @@ if (want('solo')) {
   ok('12.3: at 0 the boss is BROKEN (the bar says so), and the next gauge is 25% bigger (125)', G3.broke && G4.broken && /BROKEN/.test(G4.lbl) && G3.max === 125, { G3, G4 });
   ok('12.3: broken: every blow +20% (outside the +30% cap); Erebus Strike +50% on top', G3.ratio === 1.2 && G3.erebus === 1.8, G3);
   ok('12.3: broken: a stun lands on the boss (1 s at most)', G3.stun === 1, G3);
-  const G5 = await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), S = g.synergy; const n = S.addBreak(b, 10); S.brkOf(b).until = g.time; return { took: n, p: S.brkOf(b).p, broken: S.broken(b) }; });
+  const G5 = await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), S = g.synergy; const n = S.addBreak(b, 10); S.brkOf(b).until = g.time; return { took: n, p: S.brkOf(b).poise, broken: S.broken(b) }; });
   ok('12.3: no Break while broken; after it the gauge is full again at 125', !G5.took && G5.p === 125 && !G5.broken, G5);
   await page.evaluate(() => __g.interiors.leave()); await gwait(page, 1); await quiet(page);
   // ---- the rogue: mark + Backstab = always a critical
@@ -283,8 +283,8 @@ if (want('party')) {
   await A.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id); g.synergy.apply(e, 'expose'); g.synergy.apply(e, 'shock'); e.addDot('burn', 1, 8); }, M);
   await waitAct(B, 'burn', 15); await B.page.evaluate(() => { __g.cam.zoom = .6; }); await gwait(B.page, .8); // (the wheel's nearest: the badges readable)
   const setLang = (P, l) => P.page.evaluate(async (l) => { (await import('/js/i18n.js')).setLang(l); }, l);
-  await shot(B.page, 'synergy-status-from-B-en.png');
-  await setLang(B, 'he'); await gwait(B.page, .3); await shot(B.page, 'synergy-status-from-B-he.png'); await setLang(B, 'en');
+  await shot(B.page, 'synergy-status-from-B-en-v2.png');
+  await setLang(B, 'he'); await gwait(B.page, .3); await shot(B.page, 'synergy-status-from-B-he-v2.png'); await setLang(B, 'en');
 
   // ---- the boss: one Break gauge for both
   for (const P of [A, B]) await P.page.evaluate(() => { __g.netAuth.caveEpoch = () => 4242; for (const e of __g.enemies) if (e.wild) e.dispose(); });
@@ -295,17 +295,17 @@ if (want('party')) {
   await until(B.page, () => { const b = __g.bossCaves.boss(); return !!b?._n && !b._n.own; }, null, 30);
   await A.page.evaluate(() => { const b = __g.bossCaves.boss(); b.maxHp = b.hp = 1e8; b.damage(1, __g.player.pos.clone(), { noLevel: true }); });
   await sleep(2500);
-  const gz = (P) => P.page.evaluate(() => { const b = __g.bossCaves.boss(), el = document.querySelector('.bossbar .bb-break'), S = __g.synergy; if (!b) return null; const B = S.brkOf(b); return { own: b._n?.own, p: B.p, shown: Math.round(S.shownPoise(b)), max: B.max, broken: S.broken(b), ui: el && !el.hidden ? { p: +el.dataset.p, lbl: el.querySelector('.bbk-lbl')?.textContent } : null }; });
+  const gz = (P) => P.page.evaluate(() => { const b = __g.bossCaves.boss(), el = document.querySelector('.bossbar .bb-poise'), S = __g.synergy; if (!b) return null; const B = S.brkOf(b); return { own: b._n?.own, p: B.poise, shown: Math.round(S.shownPoise(b)), max: B.max, broken: S.broken(b), ui: el && !el.hidden ? { p: +el.dataset.p, lbl: el.querySelector('.bbk-lbl')?.textContent } : null }; });
   await until(A.page, () => !!__g.bossCaves.boss()?._n?.own, null, 30); await until(B.page, () => { const b = __g.bossCaves.boss(); return !!b?._n && !b._n.own; }, null, 30);
   const nowB = await B.page.evaluate(() => { const b = __g.bossCaves.boss(); __g.synergy.addBreak(b, 30); return Math.round(__g.synergy.shownPoise(b)); });
-  const gotA = await until(A.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.brkOf(b).p === 70; }, null, 40);
+  const gotA = await until(A.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.brkOf(b).poise === 70; }, null, 40);
   await sleep(1500);
   const [ga, gb] = await Promise.all([gz(A), gz(B)]);
   ok('12.3: B\'s Break shows on B at once (70), A (the runner) takes it off the one gauge', nowB === 70 && gotA && ga.own && !gb.own, { nowB, ga, gb });
   ok('12.3: the same gauge on both pages (70 / 100), under the boss\'s bar on both', ga.p === 70 && gb.p === 70 && gb.shown === 70 && ga.ui?.p === 70 && gb.ui?.p === 70, { ga, gb });
-  await shot(B.page, 'synergy-break-gauge-from-B-en.png');
+  await shot(B.page, 'synergy-break-gauge-from-B-en-v2.png');
   await setLang(B, 'he'); await B.page.evaluate(async () => { const b = __g.bossCaves.boss(), { t } = await import('/js/i18n.js'); if (b?.ui && b.B) { b.ui.querySelector('b').textContent = t(b.B.name); } }); await gwait(B.page, .3);
-  await shot(B.page, 'synergy-break-gauge-from-B-he.png'); await setLang(B, 'en');
+  await shot(B.page, 'synergy-break-gauge-from-B-he-v2.png'); await setLang(B, 'en');
   const bossName = (P) => P.page.evaluate(async () => { const b = __g.bossCaves.boss(), { t } = await import('/js/i18n.js'); if (b?.ui && b.B) b.ui.querySelector('b').textContent = t(b.B.name); });
   await bossName(B);
   // A breaks it: BROKEN on both
@@ -316,8 +316,8 @@ if (want('party')) {
   const preBB = await B.page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), B = g.synergy.brkOf(b), m1 = g.items.pre(b, {}).mul, u = B.until; B.until = 0; const m0 = g.items.pre(b, {}).mul; B.until = u; return +(m1 / m0).toFixed(3); });
   ok('12.3: A breaks it: BROKEN on both pages (B\'s bar says so), the next gauge 125 on both, B\'s blows +20%', brB && ba.broken && bb.broken && /BROKEN/.test(bb.ui?.lbl || '') && ba.max === 125 && bb.max === 125 && preBB === 1.2, { ba, bb, preBB });
   await gwait(B.page, .4);
-  await shot(B.page, 'synergy-broken-from-B-en.png');
-  await setLang(B, 'he'); await bossName(B); await gwait(B.page, .3); await shot(B.page, 'synergy-broken-from-B-he.png'); await setLang(B, 'en'); await bossName(B);
+  await shot(B.page, 'synergy-broken-from-B-en-v2.png');
+  await setLang(B, 'he'); await bossName(B); await gwait(B.page, .3); await shot(B.page, 'synergy-broken-from-B-he-v2.png'); await setLang(B, 'en'); await bossName(B);
   const wire = { sy: counts.ev.sy || 0, bytes: counts.b_sy || 0 };
   ok('party: the synergy messages are few and small (sy)', wire.sy > 0 && wire.bytes / Math.max(1, wire.sy) < 1500, wire);
   ok('party: no page errors', !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 3));
