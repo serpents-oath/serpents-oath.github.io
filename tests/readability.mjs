@@ -125,7 +125,7 @@ const ONLINE = [
   ['cavesign', ['#signzoom'], (page) => page.evaluate(async () => {
     const g = __g, p = g.player.pos, c = window.__rdCave ||= g.caves.filter((q) => !q.den).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], s = g.caveSigns.spot(c); // (the same cave every time: once she stands there, another may be nearer to her)
     if (!g.caveSigns.read(c.id)) { await g.teleport(s.x + 3, s.z + 3); for (let i = 0; i < 150 && !g.caveSigns.read(c.id); i++) await new Promise((r) => setTimeout(r, 200)); }
-    const e = g.caveSigns.list.get(c.id); if (e) g.caveSigns.card(e); await new Promise((r) => setTimeout(r, 1000));
+    for (let i = 0; i < 4; i++) { const e = g.caveSigns.list.get(c.id); if (e) g.caveSigns.card(e); await new Promise((r) => setTimeout(r, 900)); const el = document.getElementById('signzoom'); if (el && !el.classList.contains('out')) break; } // (a card from the scene before may still be easing out: show it again)
   })],
 ];
 // windows whose every text must be >= 12 px and AA (the HUD over the world and the map's names are measured but judged apart)
