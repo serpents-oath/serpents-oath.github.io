@@ -133,6 +133,7 @@ const tx = (o) => esc(t(o));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sfx = (n) => { try { audio.sfxPlay(n); } catch (e) { /* audio not started yet */ } };
 const fmt = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+export const UI_IX = IX; // BETA ONLINE JOBS (js/online/jobarms.js): the jobs' weapon kinds add their names to IX.cat online
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
 const rar = (r) => (RARITIES.includes(r) ? r : 'common');
@@ -1022,6 +1023,7 @@ const MK_ICON = {
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', crafter: 'fire', // the town trades (shops.js; crafter: online only, js/online/craft/)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
+  hall_warrior: 'dual', hall_archer: 'target', hall_rogue: 'shadow', hall_mage: 'star', chiron: 'horseshoe', // BETA ONLINE JOBS: the four halls and Chiron (js/online/jobplaces.js)
   tutshop: 'quest', // a tutorial seller V still has to buy from (npc.tutSign, story.js): a story errand, so the gold '!' (round 33)
 };
 const TRADE_KINDS = ['weaponsmith', 'armourer', 'trader', 'priest', 'alchemist', 'crafter'];

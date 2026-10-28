@@ -98,6 +98,19 @@ export function recommendedAdd(level, alloc, job) {
   return out;
 }
 
+// the normal split of a jobless character (Roy 28.10, via the coordinator: "existing beta characters and any jobless character
+// with unspent points get their stat points auto-allocated in the normal split (the split that reproduces today's level power,
+// per spec 3.7), so they aren't weak; they can still reset with the free Water of Lethe"): STR until StatPower is the level's
+// power (1 + 4 STR / 420 = 1 + .06 (L - 1): STR = 6.3 (L - 1), ~79%), DEX 15% (the warrior's weapons, 3.8), the rest VIT.
+// Only adds (spent points stay); null when nothing is left. The SQL twin: private.normal_split (20261102120000_jobs_places.sql)
+export function normalSplitAdd(level, alloc) {
+  const A = cleanAlloc(alloc), L = Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)), tot = pointsTotal(L), out = Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+  let left = tot - spent(A); if (left <= 0) return null;
+  const give = (k, want) => { const n = Math.max(0, Math.min(left, want - A[k])); out[k] += n; left -= n; };
+  give('str', Math.ceil(63 * (L - 1) / 10)); give('dex', Math.floor(tot * 15 / 100)); out.vit += left;
+  return out;
+}
+
 export const pointsTotal = (level) => POINTS_PER_LEVEL * (Math.max(1, Math.min(MAX_LEVEL, Math.floor(+level) || 1)) - 1);
 // an allocation as the game holds it: every key, whole numbers >= 0 (anything else is 0; unknown keys dropped)
 export function cleanAlloc(a) {

@@ -1,0 +1,116 @@
+// BETA ONLINE JOBS, phase 5 (Roy's jobs spec, SerpentsOath_Jobs.md 16): the halls' shops, and what changes in the towns' online.
+// ONLINE ONLY: jobplaces.js installs it, only online (main.js); the campaign's Shops are never wrapped, so every town sells there
+// exactly as before (spec 16.4, decision 1.8).
+//   job_trainer   (16.2) every skill of the hall's job (the mage: the shared ones and her path's), "from level X" / "needs job N"
+//                 on what cannot be taken yet, at the temples' price rule (skillcat.js TEMPLE_PRICE)
+//   job_outfitter (16.3) the job's weapons and off hands of [level - 10, level + 5], made at her level inside each piece's own
+//                 window (the generator's, so to 300), the starter pieces always; Lykos adds the warrior's catalog weapons and
+//                 shields; Teucer sells bronze arrows and makes the others from materials (6.2a) once their quest is done
+//   priests       (16.4) online they stop teaching the jobs' skills (the shared ones stay: 17.1; potions, Pegasus' Bound stay)
+//   armourers     the off-hand kinds (arrows, charm, focus) are the halls' (never on a town stall)
+//   weaponsmiths  keep the warrior's weapons, and now and then one job weapon on the rack (one at most a day)
+//   townLevel     the halls' shops follow her level to 300 (the towns' stop at 100, as before)
+import { L } from '../text.js';
+import { Shops } from '../shops.js';
+import { SKILLS, ITEMS, GEAR, WEAPONS, iconFor, itemLevel } from '../weapons.js';
+import { drachmaPrice } from '../drops.js';
+import { gradeIndex } from '../progress.js';
+import { TEMPLE_PRICE } from '../skillcat.js';
+import { BASES, BASE_IDS, CATS, makeId, resolve, isWeaponType, catOf } from '../catalog.js';
+import { JOB_SKILLS } from './jobskills.js';
+import { STYLE_JOB } from './jobs.js';
+import { NAMED, JOB_OF_CAT, namedId } from './jobarms.js';
+
+const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
+const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
+const lvLine = (n) => L(`החל מרמה ${n}`, `From level ${n}`);
+const jobOfBase = (d) => d.job || JOB_OF_CAT[d.cat] || (STYLE_JOB[CATS[d.cat]?.style]) || 'warrior';
+const isWarCat = (c) => c === 'shield' || (isWeaponType(c) && !STYLE_JOB[CATS[c]?.style] && !JOB_OF_CAT[c]);
+const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+// Teucer's arrows (6.2a): the quest that teaches each, and what he asks to make a quiver (bronze arrows: bought outright)
+export const ARROW_RECIPES = {
+  arc_scythian_arrows: { quest: 'q_arrows_scythian', mats: [['m_feather', 20], ['m_bronze', 10]], d: 600 },
+  arc_gryphon_arrows: { quest: 'q_arrows_gryphon', mats: [['m_feather', 40], ['m_bronze', 20]], d: 4000 },
+  arc_hydra_arrows: { quest: 'q_arrows_hydra', mats: [['m_feather', 60], ['m_bronze', 30]], d: 12000 },
+  arc_apollo_arrows: { quest: 'q_arrows_apollo', mats: [['m_feather', 80], ['m_bronze', 40]], d: 30000 },
+};
+
+export function installJobShops(g) {
+  const P = Shops.prototype;
+  if (P._jobs) return; P._jobs = true;
+  const townLevel0 = P.townLevel, stock0 = P.stock, state0 = P.state;
+  P.townLevel = function (npc) { return npc?.hall ? Math.max(1, Math.min(300, this.g.hero?.level || 1)) : townLevel0.call(this, npc); };
+  P.stock = function (npc) {
+    const H = this.g.hero;
+    if (npc?.role === 'job_trainer' || npc?.role === 'job_outfitter') {
+      const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : outfitter(this, npc);
+      const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level;
+      for (const o of out) if (o.can !== false) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o);
+      return out;
+    }
+    let out = stock0.call(this, npc);
+    if (npc?.role === 'priest') out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); // 16.4: the jobs' skills are the halls'
+    else if (npc?.role === 'armourer') out = out.filter((o) => !(o.kind === 'gear' && JOB_OF_CAT[catOf(o.id)]));
+    else if (npc?.role === 'weaponsmith') { let n = 0; out = out.filter((o) => { const w = o.kind === 'weapon' && WEAPONS[o.id]; if (!w || !STYLE_JOB[w.style]) return true; return n++ < 1; }); }
+    return out;
+  };
+  P.state = function (npc) {
+    const r = state0.call(this, npc);
+    if (npc?.hall) { r.title = npc.shopTitle || r.title; r.intro = npc.intro || r.intro; if (npc.mats) r.wallet = [...r.wallet, ...npc.mats.map((id) => ({ id, n: this.g.hero.count(id), name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) }))]; }
+    return r;
+  };
+  return { ARROW_RECIPES };
+}
+
+// 16.2: every skill of the hall's job
+function trainer(g, npc) {
+  const H = g.hero, J = g.jobs, j = npc.job, mine = J?.active === j, tier = mine ? J.tier : 0, path = mine ? J.path : null, out = [];
+  for (const [id, ov] of Object.entries(JOB_SKILLS)) {
+    const s = SKILLS[id]; if (ov.job !== j || !s || ov.exists === false) continue;
+    if (j === 'mage' && ov.path && path && ov.path !== path) continue; // her path's and the shared ones (a mage still on job 1 sees both)
+    const own = H.skills.includes(id), lvl = ov.lvl || s.unlock || 1;
+    let note = null, can;
+    if (!mine) { note = J?.active ? L('רק למי שזה המקצוע הפעיל שלה', 'Only while this is your active job') : L('קודם להישבע שבועה ראשונה', 'Swear your first oath first'); can = false; }
+    else if ((ov.tier || 1) > tier) { note = L(`דורש עבודה ${ov.tier}`, `Needs job ${ov.tier}`); can = false; }
+    else if (lvl > H.level) note = lvLine(lvl);
+    out.push({ key: 's:' + id, id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(id), rarity: ov.ult ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
+      price: [coin(TEMPLE_PRICE(lvl))], owned: own, min: lvl, note, ...(can === false ? { can } : {}), tier: ov.tier || 1 });
+  }
+  return out.sort((a, b) => a.tier - b.tier || a.min - b.min);
+}
+
+// 16.3: the job's pieces round her level, the starters always
+function outfitter(shops, npc) {
+  const g = shops.g, H = g.hero, j = npc.job, lv = shops.townLevel(npc), out = [], seen = new Set();
+  const add = (id, o = {}) => {
+    if (!id || seen.has(id)) return; const x = resolve(id); if (!x) return; seen.add(id);
+    const weapon = !!WEAPONS[id], d = x;
+    out.push({ key: (weapon ? 'w:' : 'g:') + id, id, kind: weapon ? 'weapon' : 'gear', name: d.name, desc: d.desc, icon: iconFor(id), rarity: d.rarity || 'common', style: d.style, slot: d.slot,
+      price: o.price || [coin(drachmaPrice(itemLevel(d), { gear: !weapon, grade: gradeIndex(d.rarity) }))], owned: weapon ? H.weapons.includes(id) : H.gearOwned.includes(id), min: d.minLevel || 1,
+      note: o.note || ((d.minLevel || 1) > H.level ? lvLine(d.minLevel) : null), ...(o.can === false ? { can: false } : {}) });
+  };
+  const inJob = (x) => (JOB_OF_CAT[x.cat] || 'warrior') === j;
+  // the named pieces (6.2-6.5) whose window meets [lv - 10, lv + 5], made at her level in it; the starters at their own
+  for (const x of NAMED) {
+    if (!inJob(x) || x.reward || x.cat === 'arrows') continue;
+    const d = BASES['sa_' + x.id]; if (!d) continue;
+    if (x.starter) add(namedId(x.id));
+    if (d.lvl > lv + 5 || d.max < lv - 10) continue;
+    add(makeId(d.id, Math.max(d.lvl, Math.min(d.max, lv)), d.grade | 0));
+  }
+  if (j === 'warrior') { // Lykos (16.2): and the warrior's catalog weapons and shields of her level (a handful, the same all day)
+    const day = shops.day(), pool = [];
+    for (const b of BASE_IDS) { const d = BASES[b]; if (d.signature || d.noRoll || !isWarCat(d.cat) || d.lvl > lv + 4 || d.max < lv - 12 || jobOfBase(d) !== 'warrior') continue; pool.push(d); }
+    pool.sort((a, b) => hash(a.id + day) - hash(b.id + day));
+    for (const d of pool.slice(0, 8)) add(makeId(d.id, Math.max(d.lvl, Math.min(d.max, lv))));
+  }
+  if (j === 'archer') { // Teucer (16.4, 6.2a): bronze arrows for drachmas; the others made from materials once she knows how
+    add(namedId('arc_bronze_arrows'));
+    for (const [aid, R] of Object.entries(ARROW_RECIPES)) {
+      const x = NAMED.find((n) => n.id === aid); if (!x) continue;
+      const known = !!g.quests?.done?.has(R.quest);
+      add(namedId(aid), { price: [...R.mats.map(([m, n]) => mat(m, n)), coin(R.d)], note: known ? L('טאוקרוס מכין אותם מחומרים', 'Teucer makes them from materials') : L('צריך קודם את המשימה שמלמדת להכין אותם', 'First the quest that teaches how to make them'), ...(known ? {} : { can: false }) });
+    }
+  }
+  return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'weapon' ? -1 : 1) || a.min - b.min);
+}

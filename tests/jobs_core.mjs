@@ -164,7 +164,7 @@ if (want('game')) {
     await page.keyboard.press('KeyK'); await sleep(700);
     const bar1 = await page.evaluate(() => ({ bar: !!document.querySelector('#skillwin .jobbar'), sw: !!document.querySelector('#skillwin .jobbar .jsw') }));
     ok('game: the skills window shows the job bar, no Switch Main yet', bar1.bar && !bar1.sw, bar1);
-    await page.keyboard.press('KeyK'); await sleep(300);
+    await page.keyboard.press('KeyK'); await sleep(300); await page.evaluate(() => __g.ui?.closeSkills?.()); // (jobs-places: the K above lands on the focused tree and leaves it open on master too; close it for sure)
     // spend the warrior's page, then the second oath
     const sec = await page.evaluate(async () => {
       const g = __g, J = g.jobs, H = g.hero, S = g.onlineStats;
@@ -182,7 +182,7 @@ if (want('game')) {
     });
     ok(`game 5.4: the archer got exactly floor(0.3 x ${share.sum}) = ${Math.floor(.3 * share.sum)} EXP, the rest carried`, share.lv && share.add === Math.floor(.3 * share.sum) && near(share.frac, .3 * share.sum - Math.floor(.3 * share.sum), 1e-9), share);
     // Switch Main: not in a fight
-    await page.keyboard.press('KeyK'); await sleep(700);
+    await page.keyboard.press('KeyK'); await page.waitForFunction(() => /\|/.test(document.querySelector('#skillwin .jobbar .jsw')?.textContent || ''), null, { timeout: 30000 }).catch(() => {});
     const bar2 = await page.evaluate(() => document.querySelector('#skillwin .jobbar .jsw')?.textContent.replace(/\s+/g, ' ').trim());
     ok('game 5.3: Switch Main at the top of the skills window: "Warrior 40 | Archer 30"', /Warrior 4\d \| Archer 30/.test(bar2 || ''), bar2);
     await shot(page, 'skills-switch-main.png');

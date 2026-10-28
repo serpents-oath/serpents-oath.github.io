@@ -1391,10 +1391,10 @@ export function animateSerpent(r, dt, st) {
 }
 
 // ================================================================== CENTAUR ARCHER (extra)
-export function makeCentaur() {
+export function makeCentaur(o = {}) { // o: another coat (online jobs: Chiron, js/online/chiron.js); none: the wild centaur as always
   const r = rigBase(1.0);
   const { body } = r;
-  const H = '#8a5a34', Hd = '#5e3c22', SK = '#c99068', HR = '#2a1a12', CL = '#2f5f7a', HO = '#1e1612', BZ = '#c39a3c';
+  const H = o.H || '#8a5a34', Hd = o.Hd || '#5e3c22', SK = o.SK || '#c99068', HR = o.HR || '#2a1a12', CL = o.CL || '#2f5f7a', HO = o.HO || '#1e1612', BZ = o.BZ || '#c39a3c';
   ball(body, .36, H, 0, 0, -.15, 1).scale.set(.85, .82, 1.5);
   ball(body, .3, H, 0, .05, .25, 1).scale.set(.95, .95, .9);
   r.legs = [
@@ -1417,7 +1417,7 @@ export function makeCentaur() {
   const head = pivot(waist, 0, .7, 0); r.hHead = head;
   ball(head, .17, SK, 0, .16, 0, 1).scale.set(1, 1.08, 1);
   ball(head, .18, HR, 0, .22, -.04, 1).scale.set(1.05, .8, 1.08);
-  tcyl(head, .19, .19, .04, '#4a8a3a', 0, .26, -.01, 9);
+  tcyl(head, .19, .19, .04, o.wreath || '#4a8a3a', 0, .26, -.01, 9);
   ball(head, .1, HR, 0, .02, .08, 0).scale.set(1.1, 1, .7);
   eyes(r, head, [-.06, .06], .18, PXART ? .166 : .16, .045, .03, PXART ? '#6a4424' : '#2a1a10', '#ffcf4a');
   r.armsC = [];

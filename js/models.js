@@ -3339,6 +3339,9 @@ const BLOCK = {
   twohand: { h: [.3, .7, .24], d: [-.96, .22, .12], g: .45, ty: -.15 },
   dual: { h: [.07, .46, .32], d: [-.55, .8, .2], hl: [-.07, .46, .32], dl: [.55, .8, .2], ty: 0 },
 };
+// BETA ONLINE JOBS (js/online/jobarms.js): the new styles' keyframes are added to these at run time, online only
+export const POSES = { KEYS, GUARD, BLOCK, CARRY, pose, seq };
+export const OFF_MOUNTS = {}; // off hands that are no shield, by model id: { bone, pos, rot } (placeShield)
 // right hand at h (torso space) with the weapon along d; the left hand takes the grip `g` units along the weapon
 function twoHands(r, h, d, g, k) {
   armIK(r, 'R', h, k); aimHand(r, 'R', d, k);
@@ -3856,6 +3859,10 @@ function placeShield(rig) {
     let has = !!sh.userData.outlined; sh.traverse((o) => { if (o.userData.outline) has = true; });
     if (!has) addOutline(sh, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
   }
+  // BETA ONLINE JOBS (js/online/jobarms.js): an off hand that is no shield says where it is worn (a quiver on the back, a charm
+  // at the belt, a focus floating by the left hand); the campaign's shields have no mount
+  const mt = sh.userData.mount || OFF_MOUNTS[sh.userData.shield];
+  if (mt && rig[mt.bone]) { rig[mt.bone].add(sh); sh.position.fromArray(mt.pos); sh.rotation.fromArray(mt.rot || [0, 0, 0]); sh.visible = !rig.unarmed; return; }
   if (shieldy) { // on the arm, where a weapon's own shield went
     if (sh !== base) {
       if (arm) { arm.parent.add(sh); sh.position.copy(arm.pos); sh.quaternion.copy(arm.q); }

@@ -2739,6 +2739,9 @@ export function makeAres() {
   if (PXART) PG.seal(r);
   return done(r);
 }
+// BETA ONLINE JOBS (js/online/jobcast.js): the hall masters and sellers are dressed from the same kit
+export const CASTKIT = { godBody: (o) => godBody(o), serviceBody: (R, f, o) => serviceBody(R, f, o), bow: (h, c) => bow(h, c), quiver: (r, c, f) => quiver(r, c, f), crescent: (...a) => crescent(...a), torch: (h, r) => torch(h, r),
+  flamesTick: (r, dt) => flamesTick(r, dt), done: (r) => done(r), greaves: (r, c) => greaves(r, c), roundShield: (...a) => roundShield(...a), pecs: (...a) => pecs(...a), abs: (r, c) => abs(r, c), lyre: (...a) => lyre(...a) };
 export function makeArtemis() {
   const SK = '#e8bc98', GR = '#4f8a3e', GR2 = '#3a6a2e', HAIR = '#e2c47a', SILVER = '#dfe6ee';
   const r = godBody({ skin: SK, top: GR, bottom: GR, eyes: '#3a6a3e', brow: '#a8843a', liner: '#3a2a1a', lips: '#b45a52', female: true, scale: 1.0 });

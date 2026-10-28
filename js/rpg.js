@@ -80,10 +80,10 @@ export class Hero {
   // it is put away (stowedShield) and comes back by itself when a one-hander (or mastery) frees the left hand. Returns the
   // notes for the player (catalog.js EQUIP_TEXT keys)
   fitHands() {
-    const ok = shieldAllowed(this.weapon, this.level), notes = [];
+    const ok = shieldAllowed(this.weapon, this.level, this.gear.shield), notes = []; // (online jobs: the off hand's own kind, catalog.js)
     if (!ok && this.gear.shield) { this.stowedShield = this.gear.shield; this.gear.shield = null; notes.push('shieldStowed'); }
     else if (ok && !this.gear.shield && this.stowedShield) {
-      if (this.gearOwned.includes(this.stowedShield) && this.canWear(this.stowedShield)) { this.gear.shield = this.stowedShield; notes.push(CATS[catOf(this.weapon)]?.hands === 2 ? 'mastery' : 'shieldBack'); }
+      if (this.gearOwned.includes(this.stowedShield) && this.canWear(this.stowedShield) && shieldAllowed(this.weapon, this.level, this.stowedShield)) { this.gear.shield = this.stowedShield; notes.push(CATS[catOf(this.weapon)]?.hands === 2 ? 'mastery' : 'shieldBack'); }
       this.stowedShield = null;
     }
     return notes;
@@ -160,7 +160,7 @@ export class Hero {
     if (!id) { if (slot && slot in this.gear) { this.gear[slot] = null; if (slot === 'shield') this.stowedShield = null; this.clamp(); return slot; } return null; }
     if (!this.gearOwned.includes(id)) return null;
     if (!this.canWear(id)) { this.lastRefusal = 'needLevel'; return null; }
-    if (GEAR[id].slot === 'shield' && this.gear.shield !== id && !shieldAllowed(this.weapon, this.level)) { this.lastRefusal = CATS[catOf(this.weapon)]?.hands === 'pair' ? 'noShieldPair' : 'noShieldTwo'; return null; }
+    if (GEAR[id].slot === 'shield' && this.gear.shield !== id && !shieldAllowed(this.weapon, this.level, id)) { this.lastRefusal = CATS[catOf(this.weapon)]?.hands === 'pair' ? 'noShieldPair' : 'noShieldTwo'; return null; }
     const k = GEAR[id].slot; this.gear[k] = this.gear[k] === id ? null : id; this.newGear.delete(id); this.clamp(); return k;
   }
   clamp() { this.hp = Math.min(this.hp, this.maxHp); this.mp = Math.min(this.mp, this.maxMp); }

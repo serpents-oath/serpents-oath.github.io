@@ -48,6 +48,9 @@ export const PEAK_H0 = 110, PEAK_H1 = 150, EDGE0 = .92, EDGE1 = .985, HARD = 285
 
 const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 let anchors = null, land = null, start = { ...START };
+// BETA ONLINE JOBS (jobplaces.js): the four halls are places too, each with its anchor (~5, spec 14: "so the place doesn't change
+// the area's levels"); added once their T.PLACES entries are there
+export function addAnchor(id, L) { ANCHORS[id] = L; anchors = null; }
 function prep() {
   if (anchors) return;
   anchors = Object.entries(ANCHORS).map(([id, L]) => { const p = T.PLACES[id]; return p && p.x != null ? { id, x: p.x, z: p.z, L } : null; }).filter(Boolean);
