@@ -3,17 +3,19 @@
 // (monsterdb.js caveConfig: the band of the cave's place and the story's floor). It stands beside the mouth, never in the way in,
 // faces whoever comes up the path, and redraws itself when the band changes (a new chapter lifts the floor) or the language does.
 // Built only near the player and hidden past a short distance (phones).
-// BETA ONLINE (Roy 27.10): a cave that rests after she cleared it (caverest.js) floats a little sand hourglass over its sign that
-// drains as the time runs out; and a sign can be read up close: a click or a tap on it (or the use key beside it, the
-// controller's X) brings the camera in on the board for a moment and shows the recommended level large (and the time left
-// while it rests), then eases back. The campaign's signs stay as they were.
+// BETA ONLINE (Roy 27.10, 28.10): every cave runs on the shared 15-minute cycle (caverest.js): a little sand hourglass floats
+// over its sign and drains to the next cycle ("the sign's hourglass shows time to the next cycle"); when she fell in there
+// this cycle (no way in until the next) a red tag with the time left hangs over it, and a word comes as she nears the mouth.
+// A sign can be read up close: a click or a tap on it (or the use key beside it, the controller's X) brings the camera in on
+// the board for a moment and shows the recommended level large (and the cycle's time, cleared or locked), then eases back.
+// The campaign's signs stay as they were.
 import * as THREE from '../three.module.min.js';
 import { tcyl, box, ball, cone, band, rivets, dress, shade, PI, NS } from './kit.js';
 import { t, LANG } from '../i18n.js';
 import { L } from '../text.js';
 import { isOnline } from '../mode.js';
 import { input } from '../input.js';
-import { restLeft, restFrac, restText, sweep as sweepCaves } from '../caverest.js';
+import { signState, restText, lockText, lockEntrance, sweep as sweepCaves } from '../caverest.js';
 
 const NEAR = 140, SHOW = 95;
 const TXT = { rec: L('רמה מומלצת', 'Recommended Level'), range: L('טווח מפלצות', 'Monster Range'), den: L('מאורה', 'Den') };
@@ -70,6 +72,31 @@ function hourglass() {
   const sand = (f) => { const a = Math.cbrt(Math.max(.001, f)), b = Math.cbrt(Math.max(.001, 1 - f)); top.scale.setScalar(a); top.visible = f > .01; pile.scale.setScalar(b); stream.visible = f > .01; };
   return { hg, own, sand, stream: stm };
 }
+// her lock (online: she fell in there this cycle): a red tag over the hourglass, a padlock and the time left
+export function lockTag() {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mt = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+  const sp = new THREE.Sprite(mt); sp.scale.set(3.4, .64, 1); sp.renderOrder = 3; sp.userData.fx = true;
+  let key = '';
+  const set = (txt) => {
+    if (txt === key) return; key = txt;
+    const x = cv.getContext('2d'), W = cv.width, H = cv.height, he = LANG === 'he';
+    x.clearRect(0, 0, W, H);
+    x.font = he ? '700 40px Rubik, sans-serif' : '700 40px "Pixelify Sans", monospace';
+    x.direction = he ? 'rtl' : 'ltr';
+    const tw = Math.min(W - 124, x.measureText(txt).width), bw = tw + 116, bx = (W - bw) / 2;
+    x.fillStyle = 'rgba(122,20,26,.92)'; x.strokeStyle = '#2a0a0e'; x.lineWidth = 5;
+    x.beginPath(); x.roundRect(bx, 8, bw, H - 16, 18); x.fill(); x.stroke();
+    const lx = he ? bx + bw - 42 : bx + 42; // (the padlock on the reading side)
+    x.strokeStyle = '#ffe2c8'; x.lineWidth = 6; x.beginPath(); x.arc(lx, 40, 11, PI, 0); x.stroke();
+    x.fillStyle = '#ffe2c8'; x.fillRect(lx - 16, 40, 32, 26);
+    x.fillStyle = '#fff4ea'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = he ? 'rtl' : 'ltr';
+    x.fillText(txt, he ? bx + 14 + (bw - 84) / 2 : bx + 70 + (bw - 84) / 2, H / 2 + 2, tw);
+    tex.needsUpdate = true;
+  };
+  return { sp, set, dispose: () => { tex.dispose(); mt.dispose(); } };
+}
 // the read-up-close card's look (once)
 const CSS = `#signzoom{--tf:translateX(-50%);position:fixed;left:50%;top:5%;z-index:60;transform:var(--tf);transform-origin:center top;pointer-events:auto;cursor:pointer;min-width:240px;max-width:min(86vw,360px);
  padding:16px 26px 18px;text-align:center;color:#2a1a2a;background:#d8c09a;border:6px solid #4a3448;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 0 0 2px #e6d2ae;
@@ -81,6 +108,7 @@ const CSS = `#signzoom{--tf:translateX(-50%);position:fixed;left:50%;top:5%;z-in
 #signzoom .rg{font-size:14px;font-weight:600;opacity:.85}
 #signzoom .rest{margin-top:10px;padding-top:9px;border-top:2px dashed #a88a64;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:center}
 #signzoom .rest svg{flex:none}
+#signzoom .rest.lock{color:#8a1a1a;font-size:14px;line-height:1.35;max-width:300px;margin-inline:auto}
 #signtip{position:fixed;z-index:59;pointer-events:none;padding:4px 9px;border-radius:5px;background:#d8c09a;color:#2a1a2a;border:2px solid #4a3448;font:600 13px var(--font-body,Rubik,sans-serif);white-space:nowrap;transform:translate(14px,14px)}
 @media (min-width:760px){#signzoom{--tf:translateY(-50%);left:auto;right:calc(50% + 175px);top:50%;transform-origin:right center}} /* (beside the sign the camera frames, on a wide screen) */
 @keyframes szIn{from{opacity:0;transform:var(--tf) scale(.55)}to{opacity:1;transform:var(--tf) scale(1)}}
@@ -106,6 +134,8 @@ export class CaveSigns {
       if (!s && (out || d > NEAR)) continue;
       if (!s) { s = build(c); const at = this.spot(c); s.g.position.set(at.x, g.world.ground(at.x, at.z), at.z); s.g.rotation.y = c.face || 0; g.scene.add(s.g); this.list.set(c.id, s); s.c = c; if (this.on) this.extras(s, at); }
       s.g.visible = !out && d < SHOW;
+      // online: she fell in there this cycle: a word as she comes up to the mouth (once each time she comes)
+      if (this.on) { if (d < 40) lockEntrance(g, c); const lk = !out && signState(g, c.id)?.lock; if (lk && d < 14 && !s.warned) { s.warned = true; g.ui?.toast?.(t(lockText(lk, L)), 4800); } else if (!lk || d > 26) s.warned = false; }
       if (!s.g.visible) continue;
       const D = this.cfg(c), key = D.recommendedLevel + ':' + D.min + ':' + D.max + ':' + LANG;
       if (key !== s.key) { s.key = key; paint(s.cv, D, c.den); s.tex.needsUpdate = true; s.D = D; }
@@ -114,6 +144,7 @@ export class CaveSigns {
   // online: the hourglass over the board (shown while the cave rests) and the use key beside the sign
   extras(s, at) {
     const g = this.g, H = hourglass(); s.H = H; H.hg.visible = false; H.hg.position.set(0, 2.0, .1); H.hg.scale.setScalar(2.2); s.g.add(H.hg); // (big enough to read from the follow camera)
+    s.lk = lockTag(); s.lk.sp.position.set(0, 3.5, .1); s.lk.sp.visible = false; s.g.add(s.lk.sp); // (her lock: over the hourglass)
     s.it = g.addInteract?.({ pos: { x: at.x, z: at.z }, r: 1.9, h: 2, kind: 'quiet', label: L('לקרוא את השלט', 'Read the sign'), cond: () => !g.world.realm && s.g.visible && !this.Z, onUse: () => this.zoom(s.c.id) });
   }
   // every frame (online): the hourglasses run, the card keeps its time, the zoom ends, the hover word follows the mouse
@@ -121,8 +152,9 @@ export class CaveSigns {
     const g = this.g, T = performance.now() / 1000;
     for (const s of this.list.values()) {
       if (!s.H) continue;
-      const f = s.g.visible ? restFrac(g, s.c.id) : 0; s.H.hg.visible = f > 0;
-      if (f > 0) { s.H.sand(f); s.H.hg.position.y = 2.0 + Math.sin(T * 1.6 + s.g.position.x) * .045; s.H.hg.rotation.y = T * .5; s.H.hg.rotation.z = Math.sin(T * 1.1) * .08; s.H.stream.opacity = .65 + .3 * Math.sin(T * 23); }
+      const st = s.g.visible ? signState(g, s.c.id) : null, f = st ? Math.max(.002, st.frac) : 0; s.H.hg.visible = !!st;
+      if (s.lk) { s.lk.sp.visible = !!st?.lock; if (st?.lock) s.lk.set(t(L('נעולה בשבילך · ', 'Locked for you · ')) + t(restText(st.lock, L))); }
+      if (st) { s.H.sand(f); s.H.hg.position.y = 2.0 + Math.sin(T * 1.6 + s.g.position.x) * .045; s.H.hg.rotation.y = T * .5; s.H.hg.rotation.z = Math.sin(T * 1.1) * .08; s.H.stream.opacity = .65 + .3 * Math.sin(T * 23); }
     }
     if (this.Z) this.zoomTick();
     this.hoverTick();
@@ -140,7 +172,7 @@ export class CaveSigns {
   }
   rect(s, cam) {
     s.g.updateMatrixWorld(true);
-    const W = innerWidth, Hh = innerHeight, top = s.H?.hg.visible ? 1.95 : .36; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const W = innerWidth, Hh = innerHeight, top = s.lk?.sp.visible ? 2.64 : s.H?.hg.visible ? 1.95 : .36; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of [[-.62, -1.18], [.62, -1.18], [-.62, top], [.62, top]]) { // (the board, the post down to its foot, the hourglass)
       _v.set(x, y, .05); s.brd.localToWorld(_v); _v.project(cam); if (_v.z > 1 || _v.z < -1) return null;
       const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * Hh; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
@@ -168,7 +200,7 @@ export class CaveSigns {
     const g = this.g, s = this.list.get(id), C = g.cam;
     if (!s || !s.g.visible || this.Z || g.cutscene || g.world?.realm || !C || C.mode !== 'follow') return false;
     const f = s.c.face || 0, nx = Math.sin(f), nz = Math.cos(f), look = new THREE.Vector3(); s.brd.getWorldPosition(look);
-    const hgOn = !!s.H?.hg.visible, back = hgOn ? 7.5 : 5.5; look.y += hgOn ? .5 : .3; // (the hourglass over it in the shot too, all of it clear of the dock)
+    const hgOn = !!s.H?.hg.visible, lkOn = !!s.lk?.sp.visible, back = lkOn ? 9.5 : hgOn ? 7.5 : 5.5; look.y += lkOn ? 1 : hgOn ? .5 : .3; // (the hourglass over it in the shot too, and her lock's tag, all of it clear of the dock)
     const pos = new THREE.Vector3(look.x + nx * back, look.y + .55, look.z + nz * back), gy = g.world.ground(pos.x, pos.z) + .7; if (pos.y < gy) pos.y = gy;
     C.mode = 'manual'; C.locked = false; C.tPos.copy(pos); C.tLook.copy(look); C.k = 3.2; C.kT = g.time;
     const p = g.player.pos; this.Z = { id, s, t0: g.time, hold: 3.6, px: p.x, pz: p.z, pos };
@@ -201,9 +233,10 @@ export class CaveSigns {
     document.body.appendChild(el); this.el = el;
   }
   restLine(el, s) {
-    const ms = restLeft(this.g, s.c.id); el.style.display = ms > 0 ? '' : 'none'; if (ms <= 0) return;
-    const txt = t(L('המערה נחה · המפלצות חוזרות בעוד ', 'Resting · monsters return in ')) + t(restText(ms, L)), k = txt + '|' + Math.round(restFrac(this.g, s.c.id) * 20);
-    if (el._k !== k) { el._k = k; el.innerHTML = HG_SVG(restFrac(this.g, s.c.id)) + '<span></span>'; el.lastChild.textContent = txt; }
+    const st = signState(this.g, s.c.id); el.style.display = st ? '' : 'none'; if (!st) return;
+    el.classList.toggle('lock', st.lock > 0);
+    const txt = st.lock > 0 ? t(lockText(st.lock, L)) : st.cleared ? t(L('נוקתה במחזור הזה · המפלצות חוזרות בעוד ', 'Cleared this cycle · monsters return in ')) + t(restText(st.left, L)) : t(L('מחזור חדש בעוד ', 'Next cycle in ')) + t(restText(st.left, L)), k = txt + '|' + Math.round(st.frac * 20);
+    if (el._k !== k) { el._k = k; el.innerHTML = HG_SVG(st.frac) + '<span></span>'; el.lastChild.textContent = txt; }
   }
   // the mouse over a sign: a small word by the pointer with its level (and the time left while it rests)
   hoverTick() {
@@ -211,11 +244,11 @@ export class CaveSigns {
     const s = !this.Z && !input.touch && input.mouseMoved && this.free() ? this.hitAt(input.mx, input.my) : null;
     if (!s) { if (this.tip) this.tip.style.display = 'none'; this.hovered = null; return; }
     if (!this.tip) { if (!document.getElementById('signzoomcss')) { const st = document.createElement('style'); st.id = 'signzoomcss'; st.textContent = CSS; document.head.appendChild(st); } this.tip = document.createElement('div'); this.tip.id = 'signtip'; document.body.appendChild(this.tip); }
-    const D = s.D || this.cfg(s.c), ms = restLeft(this.g, s.c.id);
-    this.tip.textContent = t(L('רמה מומלצת ', 'Recommended level ')) + D.recommendedLevel + (ms > 0 ? ' · ⌛ ' + t(restText(ms, L)) : '');
+    const D = s.D || this.cfg(s.c), st = signState(this.g, s.c.id);
+    this.tip.textContent = t(L('רמה מומלצת ', 'Recommended level ')) + D.recommendedLevel + (st ? ' · ⌛ ' + t(restText(st.left, L)) : '') + (st?.lock ? ' · ' + t(L('נעולה בשבילך', 'locked for you')) : '');
     this.tip.style.display = ''; this.tip.style.left = input.mx + 'px'; this.tip.style.top = input.my + 'px'; this.hovered = s.c.id;
   }
   // the numbers on a sign right now (the tests read these against the cave's spawns)
   read(id) { return this.list.get(id)?.D || null; }
-  dispose() { this.unzoom(); for (const s of this.list.values()) { s.g.removeFromParent(); s.tex.dispose(); if (s.H) for (const o of s.H.own) o.dispose(); if (s.it) this.g.removeInteract?.(s.it); } this.list.clear(); this.tip?.remove(); }
+  dispose() { this.unzoom(); for (const s of this.list.values()) { s.g.removeFromParent(); s.tex.dispose(); if (s.H) for (const o of s.H.own) o.dispose(); s.lk?.dispose(); if (s.it) this.g.removeInteract?.(s.it); } this.list.clear(); this.tip?.remove(); }
 }

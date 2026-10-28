@@ -12,8 +12,10 @@
 //   enterTemple({id, name, x, z, face, seed, tint, priest})
 //   update(dt), leave(), active (getter)
 // Built realms are cached by id (the last few), so a second visit is instant. A cave's chest remembers being emptied
-// in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 27.10) a cleared cave rests first (caverest.js:
-// 20 minutes of real time, its chest fills with it) and the rope at its end is the one way out once it is cleared (no auto exit).
+// in g.flags['cave_' + id]; its monsters come back on every visit. Online (Roy 28.10) the caves run on a shared 15-minute cycle
+// of the world clock (caverest.js): the same monsters for everyone in it during a cycle, its kills down for the rest of it, a
+// fresh draw (and a full chest) when the next begins; one who falls in there is kept out until then. The rope at its end is
+// the one way out once it is cleared (no auto exit, Roy 27.10).
 import * as THREE from './three.module.min.js';
 import { L, TX } from './text.js';
 import { t, NAMES } from './i18n.js';
@@ -26,7 +28,7 @@ import { toonRamp } from './render.js';
 import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to kinds that exist)
 import { paintWorld } from './worldpal.js';
 import { isOnline } from './mode.js';
-import { restLeft, startRest, chestTaken, sweep as sweepCaves, restText } from './caverest.js'; // (online: a cleared cave rests before it fills again)
+import { chestTaken, chestLooted, sweep as sweepCaves, restText, cycleLeft, killsOf, noteKills, lockCave, lockLeft, lockText } from './caverest.js'; // (online: the caves' shared 15-minute cycle)
 import { rng as seeded } from './mlevels.js';
 
 const TAU = Math.PI * 2;
@@ -663,8 +665,7 @@ function buildCave(g, I, def) {
       // the way out at the far end: everything that lived here is down
       const clear = !alive && (realm.spawned || []).every((e) => e.hp <= 0) && !g.enemies.some((e) => !e.dead && !e.animal); // (killed, not cleared away by her own fall)
       if (clear && !realm.cleared && p && !p.dead) g.ui?.toast?.(t(L('המערה נוקתה. בקצה המערה מחכה חבל שמוביל החוצה.', 'The cave is clear. At its far end a rope leads up and out.')), 4200);
-      // online (Roy 27.10: "you finish a CAVE, go outside and enter again, and all the monsters are there again"): it rests now
-      if (clear && !realm.cleared && p && !p.dead && realm.spawned?.length && isOnline()) startRest(g, def.id);
+      if (realm.ep != null) cycleTick(p);
       realm.cleared = clear; way.visible = clear;
       if (clear) { const pu = .7 + .3 * Math.sin(tt * 2.2); way.userData.shaft.opacity = .16 * pu; way.userData.pool.opacity = .3 * pu; }
       if (p && !p.dead && !g.cutscene && !I.busy && Math.abs(p.pos.x - M.x) < mouthW && p.pos.z > M.z - .2 && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < mouthW) I.leave();
@@ -679,67 +680,124 @@ function buildCave(g, I, def) {
     },
     // on every visit: the chest's state, the monsters, the interactions
     enter(def2) {
-      const its = []; let lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
-      sweepCaves(g); // (online: the rests that are over end, the chests that are due fill, this one too)
-      const resting = restLeft(g, def2.id) > 0; // online: cleared not long ago, nobody home yet
-      const looted = !!g.flags?.['cave_' + def2.id];
-      realm.openedNow = false; realm.doneT = 0; realm.cleared = false; way.visible = false;
+      const its = [];
+      sweepCaves(g); // (online: the cycles that are over end, the chests that are due fill, this one too)
+      realm.def2 = def2; realm.fell = false; realm.openedNow = false; realm.doneT = 0;
       if (AG) { AG.closed = false; AG.k = 0; AG.bars.visible = false; AG.bars.position.y = -4.6; }
-      if (looted && !chest.opened) { chest.opened = true; chest.lid.rotation.x = chest.openAngle; }
-      else if (!looted && chest.opened) P.resetChest(chest);
-      if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
-      // monsters: a group in each chamber (the deepest one tougher), at most four groups
-      // round 33 (spec 7): a cave's monsters come from its own pool, each at a level drawn (seeded per visit) inside the band its
-      // entrance sign shows (monsterdb.js caveRun); a hall's group rolls its leader once. Without monsterdb: the old pools.
-      // BETA ONLINE (Roy 28.10: "players entering the same cave should be in the same instance and see the same monsters"): the
-      // monsters are drawn from the cave and the world clock's window (online/authority.js caveEpoch), not from her own visits
-      // and Math.random, and each is named by its place in the draw (cv:cave:window:n), so everyone in the cave in one window
-      // has the same ones; one page runs each, the others show it, a kill is a kill for all. The campaign draws as before.
-      const EP = isOnline() && g.netAuth ? g.netAuth.caveEpoch() : null, rnd0 = Math.random;
-      if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP);
-      try {
-      const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage, EP);
-      if (EP != null && !def2.level && RUN) lv = Math.max(1, RUN.D.recommendedLevel | 0); // (online: the cave's own level, not hers, so the keeper is the same for all)
-      let nth = 0; // (online: each monster built on its own seeded stream, so a page that has built that kind before, its caches warm, draws the rest the same)
-      const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
-      const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
-      const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
-      const boss = [];
-      const put = (nd, type, o = {}) => {
-        let s = null;
-        for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * .55, x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
-        if (!s) return null;
-        const level = o.level || (RUN ? RUN.level() : lv), r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++);
-        try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
-      };
-      if (!resting) halls.forEach((nd, hi) => { const t0 = pick(), n = nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
-      // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
-      const lair = resting ? null : def2.keeper?.(def2, { deep, lv, realm, ground, floor: f }) || g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f }); // (a boss cave's own keeper: online/bosscaves.js)
-      if (lair) boss.push(...lair);
-      else if (!resting) {
-        const bt = lv >= 8 ? 'cyclops' : pick();
-        const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
-        for (let i = 0; i < 1 + (Math.random() < .5); i++) { const e = put(deep, pick()); if (e) boss.push(e); }
-      }
-      realm.boss = boss;
-      } finally { Math.random = rnd0; }
-      realm.spawned = g.enemies.filter((e) => !e.dead && !e.animal);
-      if (EP != null) realm.spawned.forEach((e, i) => { if (!e.netId) { e.netId = 'cv:' + def2.id + ':' + EP + ':' + i; e._netSp = [e.type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0), 0]; } }); // (_netSp: a page that meets them without having drawn them, its own visit resting, makes them too)
-      if (resting) { // the rope is down already, and a word on when it fills (the sign outside shows the hourglass)
-        realm.cleared = true; way.visible = true;
-        g.ui?.toast?.(t(L('המערה נחה. המפלצות יחזרו בעוד ', 'The cave is resting. Its monsters return in ')) + t(restText(restLeft(g, def2.id), L)) + '.', 4200);
-      }
-      // the chest
-      if (!looted) its.push(g.addInteract({
+      stock(def2);
+      // the chest (its cond: while it is shut; online it fills again with the next cycle, even while she is in here)
+      its.push(g.addInteract({
         pos: { x: cp.x, z: cp.z }, r: 2.4, h: 1.9, label: TX.open,
         cond: () => g.world.realm === realm && !chest.opened,
-        onUse: () => openCaveChest(g, realm, def2, lv),
+        onUse: () => openCaveChest(g, realm, def2, realm.lv),
       }));
       its.push(g.addInteract({ pos: { x: M.x, z: M.z - 1.4 }, r: 2.2, h: 2.4, kind: 'quiet', label: L('לצאת מהמערה', 'Leave the cave'), cond: () => g.world.realm === realm, onUse: () => I.leave() }));
       its.push(g.addInteract({ pos: { x: exitAt.x, z: exitAt.z }, r: 2.4, h: 2.4, label: L('לטפס החוצה מהמערה', 'Climb out of the cave'), cond: () => g.world.realm === realm && realm.cleared, onUse: () => I.autoLeave({ quiet: true }) }));
       return its;
     },
   };
+  // the chest as it stands for her, and the monsters: on every visit, and online again when a new cycle begins in here
+  function stock(def2) {
+    let lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
+    const looted = chestLooted(g, def2.id);
+    realm.cleared = false; way.visible = false;
+    if (looted && !chest.opened) { chest.opened = true; chest.lid.rotation.x = chest.openAngle; }
+    else if (!looted && chest.opened) P.resetChest(chest);
+    if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
+    // monsters: a group in each chamber (the deepest one tougher), at most four groups
+    // round 33 (spec 7): a cave's monsters come from its own pool, each at a level drawn (seeded per visit) inside the band its
+    // entrance sign shows (monsterdb.js caveRun); a hall's group rolls its leader once. Without monsterdb: the old pools.
+    // BETA ONLINE (Roy 28.10: "players entering the same cave should be in the same instance and see the same monsters"): the
+    // monsters are drawn from the cave and the world clock's cycle (caverest.js, online/authority.js caveEpoch), not from her own
+    // visits and Math.random, and each is named by its place in the draw (cv:cave:cycle:n), so everyone in the cave in one cycle
+    // has the same ones; one page runs each, the others show it, a kill is a kill for all. The campaign draws as before.
+    const EP = isOnline() && g.netAuth ? g.netAuth.caveEpoch() : null, rnd0 = Math.random, n0 = g.enemies.length;
+    if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP);
+    try {
+    const RUN = def2.den || !g.mdb ? null : g.mdb.caveRun(def2, g.stage, EP);
+    if (EP != null && !def2.level && RUN) lv = Math.max(1, RUN.D.recommendedLevel | 0); // (online: the cave's own level, not hers, so the keeper is the same for all)
+    // online, fuller (Roy 28.10: "caves should be fuller: noticeably more monsters per hall, +50-80%, scaled to the cave's level
+    // band"): x1.5 in the lowest band up to x1.8 in the highest (monsterdb.js caveConfig tier; a boss cave by its level)
+    const tier = RUN?.D.tier || (lv < 10 ? 1 : lv < 25 ? 2 : lv < 50 ? 3 : lv < 100 ? 4 : 5), FULL = EP != null ? 1.5 + .075 * (tier - 1) : 1;
+    realm.full = FULL;
+    let nth = 0; // (online: each monster built on its own seeded stream, so a page that has built that kind before, its caches warm, draws the rest the same)
+    const pool = def2.pool?.length ? def2.pool.filter((k) => ETYPES[k]) : RUN ? RUN.D.pool.filter((k) => ETYPES[k]) : lv < 6 ? ['skeleton', 'scorpion', 'hound', 'skeleton'] : lv < 12 ? ['skeleton', 'scorpion', 'shade', 'stoneSoldier', 'hound'] : ['skeleton', 'shade', 'stoneSoldier', 'scorpion', 'serpent', 'hound'];
+    const pick = () => (RUN ? pool[Math.floor(RUN.r() * pool.length)] : pool[Math.floor(Math.random() * pool.length)]);
+    const halls = LY.nodes.filter((q) => q.kind === 'chamber' || q.kind === 'grotto').sort(() => Math.random() - .5).slice(0, 3);
+    const boss = [];
+    const put = (nd, type, o = {}) => {
+      let s = null;
+      for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * (FULL > 1 ? .62 : .55), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
+      if (!s) return null;
+      const level = o.level || (RUN ? RUN.level() : lv), r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++);
+      try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
+    };
+    halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });
+    // the deepest chamber's keeper: a cyclops or a tough one of the pack, unless another story lives here (giants.js: Damalis)
+    const lair = def2.keeper?.(def2, { deep, lv, realm, ground, floor: f }) || g.giants?.caveBoss?.(def2, { deep, lv, realm, ground, floor: f }); // (a boss cave's own keeper: online/bosscaves.js)
+    if (lair) boss.push(...lair);
+    else {
+      const bt = lv >= 8 ? 'cyclops' : pick();
+      const b = put(deep, bt, { elite: true, level: RUN ? RUN.D.max : lv + 1 }); if (b) boss.push(b); // (the keeper: the top of the band the sign shows)
+      for (let i = 0, n = Math.round((1 + (Math.random() < .5)) * FULL); i < n; i++) { const e = put(deep, pick()); if (e) boss.push(e); }
+    }
+    realm.boss = boss;
+    } finally { Math.random = rnd0; }
+    realm.lv = lv;
+    realm.spawned = g.enemies.slice(n0).filter((e) => !e.dead && !e.animal);
+    realm.ep = EP; realm.down = new Set();
+    if (EP == null) return;
+    realm.spawned.forEach((e, i) => { if (!e.netId) { e.netId = 'cv:' + def2.id + ':' + EP + ':' + i; e._netSp = [e.type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0), 0]; } }); // (_netSp: a page that meets them without having drawn them makes them too)
+    // the ones of this cycle already down (Roy 28.10: "kills are shared and stay dead for the rest of the cycle even for someone
+    // entering later"): what she knows (her own kills, ones she saw fall: g.flags), what the server keeps (online/cavecycle.js,
+    // fetched as she came near the mouth), and, a moment later, the server's answer to this visit; a player in here already
+    // tells her too (online/authority.js: a name that fell on their page falls on hers)
+    noteKills(g, def2.id, [], EP, realm.spawned.length);
+    bury(def2, [...killsOf(g, def2.id, EP), ...(g.caveNet?.known(def2.id, EP) || [])], true);
+    g.caveNet?.fetch(def2.id, EP).then((list) => { if (g.world.realm === realm && realm.ep === EP && list?.length) bury(def2, list, false); }).catch(() => {});
+    if (realm.down.size && realm.down.size >= realm.spawned.length) {
+      realm.cleared = true; way.visible = true;
+      g.ui?.toast?.(t(L('המערה כבר נוקתה במחזור הזה. המפלצות יחזרו בעוד ', 'This cave was cleared this cycle. Its monsters return in ')) + t(restText(cycleLeft(g), L)) + '.', 4200);
+    }
+  }
+  // the ones down this cycle: gone from here without a sound (now: at the door, before she sees them)
+  function bury(def2, list, now) {
+    const fresh = [];
+    for (const i of list) {
+      const e = realm.spawned[i]; if (!e || realm.down.has(i)) continue;
+      realm.down.add(i); fresh.push(i);
+      if (e.dead) continue;
+      e.hp = 0; e._rewarded = true; e._netQuiet = true;
+      if (g.netAuth?.bury) g.netAuth.bury(e); else e.dispose();
+    }
+    if (fresh.length) noteKills(g, def2.id, fresh, realm.ep, realm.spawned.length);
+    if (fresh.length) g.enemies = g.enemies.filter((e) => !e.dead || !realm.spawned.includes(e));
+    void now;
+  }
+  // online, every frame in here: her fall locks her out until the next cycle; the kills are kept (and told to the server);
+  // a new cycle fills the cave again (and its chest)
+  function cycleTick(p) {
+    const def2 = realm.def2; if (!def2) return;
+    // Roy 28.10: "If a player dies inside a cave, they cannot re-enter that cave until the next cycle"; she rises outside
+    if (p?.dead && !realm.fell) { realm.fell = true; lockCave(g, def2.id); }
+    else if (realm.fell && p && !p.dead && !I.busy && !g.cutscene) {
+      realm.fell = false; I.leave().then(() => g.ui?.toast?.(t(lockText(lockLeft(g, def2.id), L)), 5200));
+      return;
+    }
+    const fresh = [], tell = [];
+    realm.spawned.forEach((e, i) => { if (e.dead && e.hp <= 0 && !realm.down.has(i)) { realm.down.add(i); fresh.push(i); if (!e._remoteKill || e._n?.own) tell.push(i); } });
+    if (fresh.length) { noteKills(g, def2.id, fresh, realm.ep, realm.spawned.length); if (tell.length) g.caveNet?.report(def2.id, realm.ep, tell); }
+    // a new cycle while she is in here: the cave fills again (not in the middle of a keeper's fight: when it is over; not a
+    // boss cave whose keeper she felled and that is still away for her, online/bosscaves.js respawnMin)
+    if (g.netAuth && g.netAuth.caveEpoch() !== realm.ep && !I.busy && !g.cutscene && !(realm.boss || []).some((e) => !e.dead && e.engaged) && !(def2.bossCave && g.bossCaves?.back?.(def2.id) > 0)) {
+      for (const e of g.enemies) if (!e.dead && !e.animal && !e.story) e.dispose();
+      g.enemies = g.enemies.filter((e) => !e.dead);
+      sweepCaves(g);
+      stock(def2);
+      realm.openedNow = false; realm.doneT = 0;
+      g.ui?.toast?.(t(L('מחזור חדש: המערה התמלאה שוב.', 'A new cycle: the cave has filled again.')), 3600);
+    }
+  }
   return realm;
 }
 function openCaveChest(g, R, def, lv) {
@@ -1092,6 +1150,8 @@ export class Interiors {
   enterTemple(temple) { return this.enter('temple', temple); }
   async enter(kind, def) {
     const g = this.g; if (this.busy || g.world.realm || !def) return false;
+    // online (Roy 28.10): "If a player dies inside a cave, they cannot re-enter that cave until the next cycle" (boss caves too)
+    if (kind === 'cave' && lockLeft(g, def.id) > 0) { g.ui?.toast?.(t(lockText(lockLeft(g, def.id), L)), 4800); audio.sfxPlay('clang'); return false; }
     this.busy = true;
     const wasCut = g.cutscene; g.cutscene = true;
     try {

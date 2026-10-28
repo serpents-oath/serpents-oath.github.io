@@ -35,6 +35,8 @@ import { bossDrops, dropItem } from '../drops.js';
 import { hashStr, rng } from '../mlevels.js';
 import { onlineLevelAt, MAX as LV_MAX } from './levels.js';
 import { PARTY_MAX } from './social/rules.js';
+import { lockLeft, lockText, lockEntrance, restText } from '../caverest.js';
+import { lockTag } from '../species/signs.js';
 
 export const BOSS_CAVES_ON = isOnline();
 const TAU = Math.PI * 2;
@@ -442,7 +444,7 @@ export class CaveBoss extends Enemy {
     if (first) drop.push([dropItem(lv, 1, Math.random, { heroLvl: H?.level }), 1]); // the first kill: a sure Epic of its level
     drop.push(['drachma', Math.round((60 + lv * 14) * (1 + .25 * (B.party - 1)))], ['potion_hp', 2 + Math.floor(lv / 100)], ['relic', 1 + Math.floor(lv / 100)]);
     this.drop = drop.filter((d) => d && d[0]);
-    if (g.flags) { g.flags['bcKill_' + B.id] = (g.flags['bcKill_' + B.id] || 0) + 1; g.flags['bcNext_' + B.id] = Date.now() + respawnMin(lv) * 60000; }
+    if (g.flags) { if (!this._lootless) g.flags['bcKill_' + B.id] = (g.flags['bcKill_' + B.id] || 0) + 1; g.flags['bcNext_' + B.id] = Date.now() + respawnMin(lv) * 60000; } // (another player's kill: her sure first Epic waits for a kill of her own, Roy 28.10: one loot set, the killer's)
     this.disengage(); this.tele?.kill?.(); this.qTele?.kill(); this.qTele = null; for (const r of this.rain || []) r.tele?.kill(); this.rain = null;
     sfx('boss_roar', { vol: 1 }); g.shake(.6);
     g.ui?.toast?.(t(L(`${B.name.he} ${B.f ? 'נפלה' : 'נפל'}!`, `${B.name.en} has fallen!`)), 5000);
@@ -564,6 +566,7 @@ export function installBossCaves(g) {
     enter(id) {
       const c = api.byId(id); if (!c || !g.interiors) return false;
       const B = c.boss, n = api.partySize(), H = g.hero, back = api.back(id);
+      if (lockLeft(g, c.id) > 0) { g.ui?.toast?.(t(lockText(lockLeft(g, c.id), L)), 4800); return false; } // (Roy 28.10: she fell in there this cycle)
       if (back > 0) { g.ui?.toast?.(t(L(`המאורה שקטה. ${B.name.he} ${B.f ? 'תחזור' : 'יחזור'} בעוד ${back} דקות.`, `The lair is quiet. ${B.name.en} returns in ${back} min.`)), 4000); return false; }
       c.level = B.lv;
       const short = [];
@@ -592,6 +595,7 @@ export function installBossCaves(g) {
     back: (id) => { const c = api.byId(id), at = c && +g.flags?.['bcNext_' + c.boss.id]; return at > Date.now() ? Math.ceil((at - Date.now()) / 60000) : 0; },
     seen: (id) => { const c = api.byId(id); return !!(c && g.flags?.['bcSeen_' + c.boss.id]); },
     sign: (id) => signs.get(api.byId(id)?.id)?.read || null,
+    signLock: (id) => { const s = signs.get(api.byId(id)?.id); return !!s?.lk?.sp.visible; },
     // another player's blows on the boss of the cave I am in (rt 'bcd' from my zone: only players in this same cave hear it)
     onRemote(p) {
       const b = api.boss(); if (!b || !p || p.b !== b.B.id || !(+p.d > 0)) return false;
@@ -634,6 +638,11 @@ export function installBossCaves(g) {
       if (!s && (out || d > SIGN_NEAR)) continue;
       if (!s) { s = buildSign(c); const at = signSpot(c); s.g.position.set(at.x, g.world.ground(at.x, at.z), at.z); s.g.rotation.y = c.face || 0; g.scene.add(s.g); signs.set(c.id, s); }
       s.g.visible = !out && d < SIGN_SHOW;
+      // Roy 28.10: one who fell in there waits for the next cycle (caverest.js): a red tag over the stele, a word at the mouth
+      const lk = out ? 0 : lockLeft(g, c.id); if (d < 40) lockEntrance(g, c); // (and its door's prompt says so)
+      if (lk && !s.lk) { s.lk = lockTag(); s.lk.sp.position.set(0, 5.1, .2); s.lk.sp.scale.set(3.4, .64, 1); s.g.add(s.lk.sp); }
+      if (s.lk) { s.lk.sp.visible = lk > 0; if (lk) s.lk.set(t(L('נעולה בשבילך · ', 'Locked for you · ')) + t(restText(lk, L))); }
+      if (lk && d < 18 && !s.warned) { s.warned = true; g.ui?.toast?.(t(lockText(lk, L)), 4800); } else if (!lk || d > 30) s.warned = false;
       if (!s.g.visible) continue;
       const k2 = LANG + ':' + party;
       if (k2 !== s.key) { s.key = k2; paintSign(s.cv, c.boss, party); s.tex.needsUpdate = true; s.read = { name: t(c.boss.name), level: c.boss.lv, party: c.boss.party, label: t(partyLabel(c.boss.party)), mine: party }; }

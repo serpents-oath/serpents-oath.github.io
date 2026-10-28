@@ -6,7 +6,10 @@
 //                                                       and said again every LOOT.again s while they lie (one who comes later)
 //   'lg' {i, t}                                         I picked one up: it is gone for all. Two at once: the earlier claim
 //                                                       (server time, then the lower id) wins on every page alike
-// Only the killer's page makes the drops (one reward per death, online/authority.js); the other pages show them. The
+// Only the killer's page makes the drops (one reward per death, online/authority.js); the other pages show them. A boss
+// several players hurt (Roy 28.10: "ONE loot set drops ... owned by the killer / killer's party for the owner window, then
+// free for all"): the other pages that hurt it settle its death for their EXP and quests only (e._lootless, authority.js),
+// so nothing of its loot is made there (not its spoils, not a rare mount; a quest's own drop still is). The
 // campaign never loads this file (online/layer.js does, in online play only).
 import { ITEMS } from '../weapons.js';
 
@@ -24,20 +27,22 @@ export function installNetLoot(g, rt) {
   const on = () => !!g.netAuth?.on?.();
   const party = () => rt.myState?.()?.party_id || null;
   const nonce = Math.random().toString(36).slice(2, 6);
-  let ctr = 0, kill = 0, quest = 0, cur = null, againT = 0;
+  let ctr = 0, kill = 0, quest = 0, mute = 0, cur = null, againT = 0;
   const live = new Map(); // i -> the Loot (mine and theirs)
   const out = [];         // my drops to say
   const claims = new Map(); // i -> { t, item, n, timer }
-  const stats = { made: 0, shown: 0, picked: 0, lost: 0, sent: 0 };
+  const stats = { made: 0, shown: 0, picked: 0, lost: 0, sent: 0, muted: 0 };
   const personal = (id) => quest > 0 || ['quest', 'key'].includes(ITEMS[id]?.kind);
   const mayPick = (L) => { const N = L.net; if (!N || N.o === me()) return true; if (now() - N.t0 >= LOOT.own * 1000) return true; return !!(N.pt && N.pt === party()); };
 
   // the wrappers: a kill's drops are sent, a quest's are not; a net drop picked up is claimed first
   function hook() {
-    if (g.onEnemyKilled && !g.onEnemyKilled._nl) { const f = g.onEnemyKilled, w = (e) => { kill++; try { return f(e); } finally { kill--; } }; w._nl = true; g.onEnemyKilled = w; }
+    if (g.onEnemyKilled && !g.onEnemyKilled._nl) { const f = g.onEnemyKilled, w = (e) => { const m = !!e?._lootless; kill++; if (m) mute++; try { return f(e); } finally { kill--; if (m) mute--; } }; w._nl = true; g.onEnemyKilled = w; }
+    if (g.vehicles?.bossLoot && !g.vehicles.bossLoot._nl) { const V = g.vehicles, f = V.bossLoot, w = (e) => (mute > 0 ? null : f.call(V, e)); w._nl = true; V.bossLoot = w; } // (a rare mount: the killer's alone)
     if (g.quests?.onKill && !g.quests.onKill._nl) { const f = g.quests.onKill, Q = g.quests, w = (e) => { quest++; try { return f.call(Q, e); } finally { quest--; } }; w._nl = true; Q.onKill = w; }
     if (g.dropLoot && !g.dropLoot._nl) {
       const f = g.dropLoot, w = (id, n, x, z, sp) => {
+        if (mute > 0 && !personal(id)) { stats.muted++; return null; } // (a boss another player felled: the killer's page drops its loot)
         const k0 = g.pickups.length; const r = f(id, n, x, z, sp); const L = g.pickups.length > k0 ? g.pickups[g.pickups.length - 1] : null;
         if (L && kill > 0 && on() && !personal(id) && !L.net) {
           const i = 'L' + me().slice(0, 8) + nonce + (++ctr);

@@ -10,7 +10,12 @@
 //   d. every nearby player's HP over their head (a quiet bar; a party member's keeps its green)
 //   e. hand over: A's tab hidden -> B runs it from where it was; A back -> A runs it again
 //   f. a boss cave: both in it meet the same keeper, its one health bar, its fight shown on both
+//   f2. Roy 28.10 (MapleStory): a boss both hurt drops ONE loot set, the killer's (B's blow: B's page drops it, A's none;
+//      A sees B's; both get the EXP; A's first-kill Epic still waits for a kill of her own)
 //   g. a regular cave: the same monsters (names, kinds) for both; one A kills is gone on B
+//   g2. the caves' 15-minute cycle (Roy 28.10): kills stay down for the cycle for one who comes in later with nobody
+//      inside (the server's list: here a stand-in in this file with the migration's rules, online/cavecycle.js)
+//   g3. ...and with someone inside (their page tells hers: the server silent)
 //   h. the owner leaves (A disconnects): B takes the monsters over at once
 //   i. bandwidth: messages and bytes a second while a fight goes on (printed)
 //   j. the campaign: no authority, no names, the monsters' own update
@@ -24,6 +29,8 @@ import { fileURLToPath } from 'node:url';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { devCaveServer } = await import(path.join(ROOT, 'js/online/cavecycle.js'));
+let CYCLE = 4242, CAVE_OFF = false; const CAVESRV = devCaveServer({ now: () => CYCLE * 900 + 1 }); // (the caves' server: the cycle the pages are told it is)
 const PORT = +(process.env.PORT || 9731);
 const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/online_authority';
 await mkdir(OUT, { recursive: true });
@@ -62,6 +69,7 @@ function rpc(name, fn, a) {
   if (fn === 'rt_hello') { keys[a.p_character] = a.p_key; return { name: NAME[name], level: 40, appearance: {}, now: Date.now() }; }
   if (fn === 'rt_who') return (a.p_ids || []).filter((i) => keys[i]).map((i) => ({ character_id: i, name: NAME[Object.keys(ID).find((x) => ID[x] === i)], level: 40, appearance: {}, pubkey: keys[i] }));
   if (fn === 'rt_guilds') return [];
+  if (fn === 'cave_kills' || fn === 'cave_kills_add') { counts['rpc_' + fn] = (counts['rpc_' + fn] || 0) + 1; return CAVE_OFF ? null : CAVESRV.rpc(fn, a).catch((e) => ({ error: e.code })); }
   return null;
 }
 const STUB = ({ me, name }) => {
@@ -275,6 +283,20 @@ ok('f. B strikes it: A settles it, one bar on both (no "bcd" double count)', ka 
 await sleep(2500);
 [ka, kb] = await Promise.all([boss(A), boss(B)]);
 ok('f. it fights at the same place on both', ka && kb && Math.hypot(ka.x - kb.x, ka.z - kb.z) < 3, { a: [ka?.x, ka?.z], b: [kb?.x, kb?.z], state: [ka?.state, kb?.state] });
+// f2. one loot set: B lands the killing blow (on her copy: A runs it), A hurt it too
+const lootSt = (P) => P.page.evaluate(() => ({ ...__rt.layer.loot.stats, exp: __g.hero.exp, lvl: __g.hero.level, first: __g.flags.bcKill_kithairon || 0, net: __g.pickups.filter((L) => L.net).length }));
+const [la0, lb0k] = await Promise.all([lootSt(A), lootSt(B)]);
+const held = await B.page.evaluate(() => { const b = __g.bossCaves.boss(); b.damage(b.hp + b.maxHp, __g.player.pos.clone(), { noLevel: true }); return { dead: b.dead, hp: b.hp }; });
+ok('f2. B\'s killing blow on her copy does not fell it on her page by itself (its runner settles it)', !held.dead && held.hp >= 1, held);
+const fell = (P) => until(P.page, () => !__g.bossCaves.boss(), null, 30);
+ok('f2. the boss falls on both', (await Promise.all([fell(A), fell(B)])).every(Boolean));
+await sleep(3000);
+const [la1, lb1k] = await Promise.all([lootSt(A), lootSt(B)]);
+const grew = (x, y) => y.lvl > x.lvl || y.exp > x.exp;
+ok('f2. ONE loot set: B (the killer) made the drops, A made none of it', lb1k.made > lb0k.made && la1.made === la0.made && la1.muted > la0.muted, { a: [la0.made, la1.made, la1.muted - la0.muted], b: [lb0k.made, lb1k.made] });
+ok('f2. A sees B\'s drops (owned by B for the owner window)', la1.shown >= la0.shown + (lb1k.made - lb0k.made) && await A.page.evaluate((b) => __g.pickups.some((L) => L.net && L.net.o === b), ID.B), { shown: la1.shown - la0.shown, made: lb1k.made - lb0k.made });
+ok('f2. both got the EXP', grew(la0, la1) && grew(lb0k, lb1k), { a: [la0.lvl, la0.exp, la1.lvl, la1.exp], b: [lb0k.lvl, lb0k.exp, lb1k.lvl, lb1k.exp] });
+ok('f2. the kill is B\'s (her first-kill count); A\'s first-kill Epic still waits', lb1k.first === lb0k.first + 1 && la1.first === la0.first, { a: [la0.first, la1.first], b: [lb0k.first, lb1k.first] });
 for (const P of [A, B]) await P.page.evaluate(() => __g.interiors.leave());
 await Promise.all([A, B].map((P) => until(P.page, () => !__g.world.realm && !__g.interiors.busy, null, 90)));
 
@@ -292,6 +314,33 @@ ok('g. the same monsters in it (names and kinds) for both', ca.length >= 3 && sa
 ok('g. A runs them, B shows them', ca.every((x) => x[2] === 'own') && cb.filter((x) => x[2] === 'copy').length >= cb.length - 1, { a: ca.map((x) => x[2]), b: cb.map((x) => x[2]) });
 const kill = await A.page.evaluate(() => { const e = __g.enemies.find((x) => x.netId && !x.dead); e.damage(9e9, __g.player.pos.clone(), { noLevel: true }); return e.netId; });
 ok('g. one A kills is gone on B too', await until(B.page, (id) => !__g.enemies.some((e) => e.netId === id && !e.dead), kill, 20), kill);
+// g2. B goes; A kills two more and goes too (nobody inside); B, knowing nothing of it (her own record wiped), comes back alone
+const live = (P) => P.page.evaluate(() => __g.enemies.filter((e) => e.netId && !e.dead && !e.animal).map((e) => e.netId).sort());
+const outOf = (P) => P.page.evaluate(() => __g.interiors.leave()).then(() => until(P.page, () => !__g.world.realm && !__g.interiors.busy, null, 90));
+await outOf(B);
+const kill2 = await A.page.evaluate(() => { const L = __g.enemies.filter((x) => x.netId && !x.dead).slice(0, 2); for (const e of L) e.damage(9e9, __g.player.pos.clone(), { noLevel: true }); return L.map((e) => e.netId); });
+let srv = 0; for (let i = 0; i < 40 && srv < 3; i++) { await sleep(500); srv = (await CAVESRV.rpc('cave_kills', { p_cave: CAVE, p_cycle: CYCLE })).length; }
+ok('g2. the cycle\'s kills reach the server (the page that ran them tells it)', srv >= 3, { srv, rpc: counts.rpc_cave_kills_add });
+const aliveA = await live(A);
+await outOf(A);
+await B.page.evaluate((id) => { delete __g.flags.caveKills?.[id]; __g.caveNet.cache.clear(); }, CAVE);
+await enterCave(B); await inCave(B);
+await until(B.page, (n) => __g.enemies.filter((e) => e.netId && !e.dead && !e.animal).length === n, aliveA.length, 20);
+let lbx = await live(B);
+ok('g2. late, with nobody inside: the ones killed this cycle stay down for her (the server\'s list)', lbx.length === aliveA.length && ![kill, ...kill2].some((i) => lbx.includes(i)), { b: lbx.length, a: aliveA.length, killed: [kill, ...kill2] });
+// g3. A comes in too; B goes; A kills two more with the server silent; B (her record wiped again) comes back while A is inside
+CAVE_OFF = true;
+await enterCave(A); await inCave(A); await sleep(2500);
+await outOf(B);
+const kill3 = await A.page.evaluate(() => { const L = __g.enemies.filter((x) => x.netId && !x.dead).slice(0, 2); for (const e of L) e.damage(9e9, __g.player.pos.clone(), { noLevel: true }); return L.map((e) => e.netId); });
+await sleep(1500);
+const aliveA3 = await live(A);
+await B.page.evaluate((id) => { delete __g.flags.caveKills?.[id]; __g.caveNet.cache.clear(); }, CAVE);
+await enterCave(B); await inCave(B);
+const same3 = await until(B.page, (want) => { const l = __g.enemies.filter((e) => e.netId && !e.dead && !e.animal).map((e) => e.netId).sort(); return l.length === want.length && l.every((x, i) => x === want[i]); }, aliveA3, 30);
+lbx = await live(B);
+ok('g3. late, with A inside (the server silent): A\'s page tells hers, the same ones down on both', same3 && !kill3.some((i) => lbx.includes(i)), { b: lbx.length, a: aliveA3.length, kill3 });
+CAVE_OFF = false;
 
 // ======================================================== h. the owner leaves: B takes them over at once
 await A.page.evaluate(() => __rt.disconnect());

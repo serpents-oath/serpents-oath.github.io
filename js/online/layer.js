@@ -15,6 +15,7 @@ import { createPlayerMenu, registerAction } from './playermenu.js';
 import { installShared } from './shared.js';
 import { installAuthority } from './authority.js';
 import { installNetLoot } from './netloot.js';
+import { installCaveCycle } from './cavecycle.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 
@@ -35,6 +36,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   const shared = installShared(g, rt); // one world for everyone: the weather, the sky, the wind, the monsters' deaths (shared.js)
   const auth = installAuthority(g, rt, { avatars }); // Roy 28.10: one page runs each monster, every other page shows the same one (authority.js)
   const loot = installNetLoot(g, rt); // Roy 28.10 (MapleStory): a kill's drops lie for everyone near, the killer's alone for a while (netloot.js)
+  const caves = installCaveCycle(g, rt); // Roy 28.10: a cave's kills of the running cycle, kept for whoever comes in later (cavecycle.js)
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
 
@@ -90,6 +92,7 @@ export function startOnlineLayer(g, { audio } = {}) {
     shared.frame();
     auth.frame();
     loot.frame();
+    caves.frame();
     rt.frame();
     avatars.update(dt);
     overhead.update();
@@ -97,7 +100,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   };
   addEventListener('pagehide', () => { rt.disconnect(); });
   globalThis.__rt = rt; // (tests and the console)
-  started = { rt, avatars, overhead, shared, auth, loot, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  started = { rt, avatars, overhead, shared, auth, loot, caves, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
   rt.layer = started;
   return started;
 }

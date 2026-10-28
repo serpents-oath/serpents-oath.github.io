@@ -349,7 +349,7 @@ g.onEnemyKilled = (e) => {
     rareDrop(e);
   }
   if (e.drop) for (const [id, n] of e.drop) g.dropLoot(id, n, e.pos.x, e.pos.z, true); // a boss's own spoils
-  { const bk = bossKind(e); if (bk) { for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } g.vehicles?.bossLoot?.(e); } } // round 28: Epic / Legendary (drops.js); round 30: a rare mount, now and then
+  { const bk = !e._lootless && bossKind(e); if (bk) { for (const [id, n] of bossDrops(bk, e.level, Math.random, H.level)) { g.dropLoot(id, n, e.pos.x, e.pos.z, true); bossGem(e, id); } g.vehicles?.bossLoot?.(e); } } // round 28: Epic / Legendary (drops.js); round 30: a rare mount, now and then; BETA ONLINE (Roy 28.10): none on a page whose player hurt a boss another felled (_lootless: the killer's loot, online/netloot.js)
   g.quests?.onKill(e);
   g.spawner?.onKilled(e);
   e.onDeath?.(e);

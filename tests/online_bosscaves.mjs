@@ -1,7 +1,8 @@
 // BETA ONLINE: the boss caves (js/online/bosscaves.js). The table is whole and covers levels 30-300; every cave is laid into
 // the world where the area level fits; walking up to one marks it on the maps and its stele reads the level and the party;
 // the entrance takes her into a themed arena whose boss has the right level, size and hit points for its party; the party's
-// shared damage goes out and comes in; the kill pays; a top cave is bigger in every way; the campaign has none of it.
+// shared damage goes out and comes in; the kill pays; a top cave is bigger in every way (and its halls fuller online); one
+// who falls in a boss cave is kept out until the caves' next cycle (Roy 28.10); the campaign has none of it.
 //   PORT=9651 node tests/online_bosscaves.mjs   (a static server serving this folder on PORT)
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
@@ -117,6 +118,22 @@ const hi = await page.evaluate(async () => {
 });
 ok('the top boss: level 275, a party of 8, a crown of shards, a storm cave', hi.lv === 275 && hi.party === 8 && hi.shards > 0 && hi.theme, hi);
 ok('it towers over the low one, with far more hit points, in a far wider arena', hi.scale > lo.scale * 2 && hi.h > 10 && hi.maxHp > lo.maxHp * 1000 && hi.r > lo.r + 8, { hi, lo: { scale: lo.scale, maxHp: lo.maxHp, r: lo.r } });
+// 8 Roy 28.10: fuller halls; she falls in a boss cave: she rises outside and may not go in again until the next cycle
+const full = await page.evaluate(() => { const R = __g.world.realm; return { full: R.full, n: R.spawned.length, ep: R.ep, cycle: __g.netAuth.caveEpoch(), names: R.spawned.every((e, i) => e.netId === 'cv:boss_typhon:' + R.ep + ':' + i) }; });
+ok('its halls are fuller online (x1.8 at its level), its monsters named by the cycle', full.full === 1.8 && full.n >= 8 && full.ep === full.cycle && full.names, full);
+await page.evaluate(() => { window.__toasts = []; const T = __g.ui.toast; __g.ui.toast = (m, ...a) => { __toasts.push(String(m)); return T.call(__g.ui, m, ...a); }; __g.godmode = false; const P = __g.player; P.inv = 0; P.damage(__g.hero.hp + __g.hero.maxHp * 9, P.pos.clone(), { pierce: true }); });
+ok('she falls in the boss cave', await until(page, () => __g.player.dead, null, 20));
+await until(page, () => !!document.querySelector('[data-a=retry]'), null, 20);
+await page.evaluate(() => document.querySelector('[data-a=retry]').click());
+ok('she rises outside it', await until(page, () => !__g.player.dead && !__g.world.realm && !__g.interiors.busy, null, 40));
+await page.evaluate(() => { __g.godmode = true; });
+const lk = await page.evaluate(async (id) => { const C = await import('/js/caverest.js'); const left = C.lockLeft(__g, id), r = await __g.bossCaves.enter(id); return { left, r, realm: !!__g.world.realm, said: __toasts.filter((m) => /You fell in this cave/.test(m)).length }; }, TOP);
+ok('the boss cave keeps her out until the next cycle, and says so', lk.left > 0 && lk.left <= 900e3 && lk.r === false && !lk.realm && lk.said >= 1, lk);
+await page.evaluate(async (id) => { const c = __g.bossCaves.byId(id); await __g.teleport(c.x + Math.sin(c.face) * 16, c.z + Math.cos(c.face) * 16); }, TOP);
+ok('its stele shows her lock (a red tag)', await until(page, (id) => __g.bossCaves.signLock(id), TOP, 30));
+await page.evaluate(() => { const e0 = __g.netAuth.caveEpoch(); __g.netAuth.caveEpoch = () => e0 + 1; });
+ok('the next cycle: the tag is gone and she may go in', await until(page, (id) => !__g.bossCaves.signLock(id), TOP, 15) && await page.evaluate(async (id) => (await __g.bossCaves.enter(id)) === true, TOP));
+await until(page, () => __g.world.realm?.id === 'interior:cave:boss_typhon' && !__g.interiors.busy, null, 120);
 await page.evaluate(() => __g.interiors.leave());
 ok('no page errors online', errors.length === 0, errors.slice(0, 3));
 await page.close();

@@ -19,7 +19,11 @@
 //   * blows on a copy: the striker's game shows the hit at once (its own numbers, flinch, flash) and sends what the blow took
 //     ('ms' d: after the level rule on its side); the runner applies it as a blow from that player, and its next state carries
 //     the hit points everyone shows. A killing blow is the striker's kill (its reward); a death the runner settles goes out
-//     with the striker's name ('mk' by), so that player gets the kill. Bosses pay everyone who hurt them.
+//     with the striker's name ('mk' by), so that player gets the kill. A boss's EXP goes to everyone who hurt it, its loot
+//     once (Roy 28.10, MapleStory-style: "ONE loot set drops, made only by one page, the killer's, owned by the killer / the
+//     killer's party for the owner window, then free for all"): the killer's page drops it (online/netloot.js shares it), every
+//     other page that hurt it settles the death without its loot (e._lootless). A blow on a boss's copy never fells it on the
+//     striker's page: its runner settles the death and names the killer, so two pages never both drop it.
 //   * names: the wild spots (online/mobspots.js: spot, window, place), the roaming giants (gi:), the knights (kn:), the camp
 //     guards (pc:), the caves' monsters and their keepers (cv: cave, window of the world clock, order). Monsters made on one page
 //     only (a road ambush, a vista's guards, the night stalker, a brood or a split) get a name from that page and carry what
@@ -56,8 +60,8 @@ export const AUTH = {
   keep: 95,       // m: ...and keep after while they stay within this
   spawnR: 130,    // m: a monster another page made is made here too within this of me
   dropR: 175,     // m: ...and taken away past this
-  deadTtl: 600,   // s: a death is remembered this long (one that comes back under that name falls again at once)
-  cave: 1200,     // s: a cave's monsters are drawn anew each window of the world clock this long (caverest.js REST_MS)
+  deadTtl: 600,   // s: a death is remembered this long (one that comes back under that name falls again at once); a cave's: its cycle
+  cave: 900,      // s: a cave's monsters are drawn anew each cycle of the world clock this long (caverest.js CYCLE_S; Roy 28.10: 15 minutes)
   snap: 10,       // m: a copy this far off its runner's place jumps there instead of gliding
 };
 const SAFE = new Set(['idle', 'lurk', 'return', 'chase', 'patrol', 'spawn']); // states a monster taken over may stay in
@@ -70,6 +74,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const bossy = (e) => !!(e.boss || e.giant || e.T?.boss || e.T?.bossScale);
+const ttlOf = (id) => (String(id).startsWith('cv:') ? Math.max(AUTH.deadTtl, AUTH.cave + 60) : AUTH.deadTtl) * 1000; // (a cave's dead stay down for its whole cycle)
 
 export function installAuthority(g, rt, { avatars = null } = {}) {
   if (g.netAuth) return g.netAuth;
@@ -163,7 +168,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     e.die = () => died(e);
     e.dispose = () => disposed(e);
     const dt = dead.get(id);
-    if (dt != null && now() - dt < AUTH.deadTtl * 1000) quietKill(e); // (a name that fell here a moment ago: it stays down)
+    if (dt != null && now() - dt < ttlOf(id)) quietKill(e); // (a name that fell here a moment ago: it stays down)
   }
   const copy = (e) => on() && e._n && !e._n.own;
   // its name, when a page made it alone (an ambush, a vista's guards, the stalker, a brood): every page near makes the same one
@@ -316,7 +321,8 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     if (e.dead) return false;
     let raw = amount;
     if (!o.noLevel && g.mdb?.levelGate) { const G = g.mdb.levelGate(e); if (!G.miss) raw = amount * G.mul; }
-    const r = N.orig.D.call(e, amount, from, o); // (here at once: my numbers, its flinch; its runner settles it)
+    if (bossy(e)) N.hold = true; // (a boss's copy: its runner settles the death, and names me if mine was the blow)
+    let r; try { r = N.orig.D.call(e, amount, from, o); } finally { N.hold = false; } // (here at once: my numbers, its flinch; its runner settles it)
     if (r !== 'miss' && raw > 0) {
       const fl = (o.heavy ? 1 : 0) | (o.crit ? 2 : 0) | (o.magic ? 4 : 0) | (o.shade ? 16 : 0) | (o.skill ? 32 : 0) | (o.dot ? 8 : 0);
       out.d.push([N.id, Math.round(raw * 10) / 10, fl, q(from?.x ?? g.player?.pos.x ?? e.pos.x, 10), q(from?.z ?? g.player?.pos.z ?? e.pos.z, 10), r2(o.knock ?? 1), r2(o.stun || 0), r2(o.stagger || 0)]);
@@ -352,8 +358,9 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   // ---------------------------------------------------------------- deaths
   function died(e) {
     const N = e._n; if (e.dead) return;
+    if (N.hold) { e.hp = Math.max(1, e.hp); return; } // (my blow on a boss's copy: not here, its runner's word fells it)
     const by = e._netBy; // (a blow from another player, settled here)
-    if (by && on()) { const mineToo = bossy(e) && now() - N.hurtByMe < 120000; e._remoteKill = true; if (!mineToo) e._rewarded = true; e._netQuiet = true; queueKill(N.id, by); }
+    if (by && on()) { const mineToo = bossy(e) && now() - N.hurtByMe < 120000; e._remoteKill = true; if (!mineToo) e._rewarded = true; else e._lootless = true; e._netQuiet = true; queueKill(N.id, by); } // (mine too: its EXP, not its loot: the killer drops it)
     const n0 = g.enemies.length;
     N.orig.DIE.call(e);
     dead.set(N.id, now()); g.spawner?.spots?.dead?.set?.(N.id, g.spawner.spots.gen());
@@ -362,7 +369,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     for (let i = n0; i < g.enemies.length; i++) { const x = g.enemies[i]; if (x && !x.netId && !x.dead) spawned(x); } // (what splits off it, here: named)
   }
   function queueKill(id, by) { let s = out.k.get(by); if (!s) out.k.set(by, (s = new Set())); s.add(id); }
-  function quietKill(e) { if (e.dead) return; e._remoteKill = true; e._rewarded = true; e.boomed = true; e._netQuiet = true; try { e.die(); } catch { e.dispose?.(); } }
+  function quietKill(e) { if (e.dead) return; e._remoteKill = true; e._rewarded = true; e.boomed = true; e._netQuiet = true; e.hp = Math.min(e.hp, 0); try { e.die(); } catch { e.dispose?.(); } } // (hp 0: a kill, not a monster cleared away: interiors.js counts the cave's kills by it)
   // a death from another page ('mk' {k: names, by}); the legacy message (no `by`) is a quiet death for everyone
   function onKill(p, from) {
     const ids = Array.isArray(p?.k) ? p.k.filter((x) => typeof x === 'string' && x.length < 80).slice(0, 48) : [];
@@ -373,7 +380,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       const e = byNet.get(id) || g.enemies.find((x) => x.netId === id);
       if (!e || e.dead) { quiet.push(id); continue; }
       const mineToo = e._n && bossy(e) && now() - e._n.hurtByMe < 120000;
-      if ((by && by === me()) || mineToo) { e._netQuiet = true; e.boomed = by !== me(); try { e.die(); } catch { e.dispose?.(); } } // (mine: the kill, its reward)
+      if ((by && by === me()) || mineToo) { e._netQuiet = true; e.boomed = by !== me(); if (by !== me()) e._lootless = true; e.hp = Math.min(e.hp, 0); try { e.die(); } catch { e.dispose?.(); } } // (mine: the kill, its reward; a boss I hurt that another felled: its EXP, the killer drops its loot)
       else quiet.push(id);
     }
     if (quiet.length) { const S = g.spawner?.spots; if (S?.remoteKill) S.remoteKill(quiet); else for (const id of quiet) { const e = byNet.get(id); if (e) quietKill(e); } }
@@ -400,7 +407,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   }
   function recvEntry(o, from, t) {
     if (!o || typeof o.i !== 'string' || o.i.length > 80 || !Number.isFinite(o.x) || !Number.isFinite(o.z)) return;
-    if (dead.has(o.i) && now() - dead.get(o.i) < AUTH.deadTtl * 1000) { const w = out.rk.get(o.i) || 0; if (now() - w > 4000) { out.rk.set(o.i, now()); queueKill(o.i, ''); } return; } // (they still run one that fell here: it falls there too)
+    if (dead.has(o.i) && now() - dead.get(o.i) < ttlOf(o.i)) { const w = out.rk.get(o.i) || 0; if (now() - w > 4000) { out.rk.set(o.i, now()); queueKill(o.i, ''); } return; } // (they still run one that fell here: it falls there too)
     let e = byNet.get(o.i); if (e && e.dead) { byNet.delete(o.i); e = null; }
     if (!e) { e = spawnFrom(o, from); if (!e) return; }
     if (o.ty && e.type !== o.ty) return; // (two different monsters under one name: each page keeps its own)
@@ -539,7 +546,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
       if (N.pin && N.pin !== me() && N.pin !== 'me' && (t - N.recv > AUTH.quiet * 2000 || awayIds.has(N.pin))) { N.orig.DSP.call(e); continue; }
       if (e._netSpawned && P && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) > AUTH.dropR) { e.dispose(); continue; }
     }
-    if (frameN % 120 === 0) for (const [id, w] of dead) if (t - w > AUTH.deadTtl * 1000) dead.delete(id);
+    if (frameN % 120 === 0) for (const [id, w] of dead) if (t - w > ttlOf(id)) dead.delete(id);
     flush();
   }
   function onVis() {
@@ -558,6 +565,13 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     on, sec: () => worldSeconds(g),
     // the world clock's window for a cave's monsters (interiors.js): everyone in a cave in one window meets the same ones
     caveEpoch: () => Math.floor(worldSeconds(g) / AUTH.cave),
+    // a cave's monster already down this cycle (interiors.js, from what she or the server knows): gone here without a sound,
+    // and its name stays down (a page that still runs it hears so, as for any death)
+    bury(e) {
+      const id = e?.netId; if (id) dead.set(id, now());
+      e.hp = Math.min(e.hp, 0); e._rewarded = true; e._netQuiet = true;
+      if (e._n) { for (const T of e._n.ptl.values()) T.kill(); e._n.ptl.clear(); e._n.orig.DSP.call(e); } else e.dispose();
+    },
     owns: (e) => !!e?._n && (!on() || e._n.own),
     ownerOf: (e) => (e?._n ? (e._n.own || !on() ? me() : e._n.owner) : null),
     _test: { remotes, proxyOf, focusOf, setAway: (v) => { away = !!v; } },
