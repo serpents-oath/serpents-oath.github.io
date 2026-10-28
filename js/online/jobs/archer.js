@@ -165,8 +165,8 @@ const isArcher = () => J()?.active === 'archer';
 // her archer tier (the server's, while the archer is her active job; else by her level, for a look in the trainer)
 const tierNow = () => { const j = J(); if (j?.active === 'archer') return j.tier || 1; const L0 = ARS.g?.hero?.level || 1; return L0 >= 200 ? 5 : L0 >= 150 ? 4 : L0 >= 80 ? 3 : L0 >= 40 ? 2 : 1; };
 const has = (k) => isArcher() && tierNow() >= MASTERY[k].tier;
-// Break (12.3): the gauge is phase 8's; counted here so the gauge can read what came before it
-export function brk(g, e, amt) { if (!e || !amt || tierOf(e) !== 'boss') return; e._brk = (e._brk || 0) + amt; try { g.jobBreak?.(e, amt); } catch { /* phase 8's */ } g.fx?.spawn?.(V3(e.pos.x, e.pos.y + (e.T?.height || 2) * .8, e.pos.z), 6, { colors: ['#ffffff', '#ffd24a', '#c8a070'], speed: 3, life: .4, gravity: 4, size: .12 }); }
+// Break (12.3): onto the boss's meter (jobs/breakmeter.js, made one for the party by online/synergy.js, phase 8)
+export function brk(g, e, amt) { if (!e || !amt || tierOf(e) !== 'boss') return; try { g.breakMeter?.add?.(e, amt); } catch { /* no meter */ } /* phase 8: the party's one meter (breakmeter.js + online/synergy.js); e._brk is its state, no count of its own here */ g.fx?.spawn?.(V3(e.pos.x, e.pos.y + (e.T?.height || 2) * .8, e.pos.z), 6, { colors: ['#ffffff', '#ffd24a', '#c8a070'], speed: 3, life: .4, gravity: 4, size: .12 }); }
 const marked = (e, t0 = now()) => !!e && ((e._t1?.mark > t0) || (e._arc?.star > t0) || (e._arc?.eagle > t0) || (e.marked > t0));
 // the 12.4 cap with the stronger of the marks (jobt1.js counts the Hunter's alone): the ratio to put on top of jobt1's
 function takenRatio(e) {

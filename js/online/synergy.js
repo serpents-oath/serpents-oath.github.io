@@ -36,9 +36,8 @@ import { STATUS } from './jobt1data.js';
 import { audio } from '../audio.js';
 
 export const SYN = {
-  poise: 100, poiseUp: 1.25, brokenDur: 6, brokenAdd: .20, brokenStun: 1, brokenFreeze: 1.5, // 12.3
+  poise: 100, brokenDur: 6, brokenAdd: .20, brokenStun: 1, brokenFreeze: 1.5, // 12.3
   BRK: { light: 6, mid: 12, high: 20 },          // the spec's "Break light / medium / high" (the archer's table: 6, 12-18, 30)
-  heavyBasic: 3,                                  // a warrior's heavy basic blow (12.3 "especially the warrior's heavy blows")
   chillLayer: 3, chillFreeze: 10,                 // a chill layer on a boss; its third layer (no freeze on a boss: "-20% speed + Break")
   shatter: { add: .60, r: 3, shard: .35 },        // 12.2
   smoke: { r: 3, icd: 4, n: 4 },                  // 12.2 toxic smoke: 3 m, once in 4 s on one foe, 4 ticks
@@ -185,41 +184,50 @@ export function installSynergy(g, { ui } = {}) {
   }
 
   // ----------------------------------------------------------------------------------------- 12.3 the Break gauge
-  const brkOf = (e) => (syn(e).brk ||= { p: SYN.poise, max: SYN.poise, n: 0, until: 0, pred: [] });
-  const broken = (e) => !!e?._syn?.brk && e._syn.brk.until > now();
+  // The gauge itself is jobs/breakmeter.js (the warrior's branch: e._brk = { max, poise, n, until }, g.breakMeter.add, the stun
+  // at the break, the bar grows 25%). Here it is made ONE gauge for the whole party: its add() is wrapped so that on a copy
+  // (another page runs the boss) the points go to the runner ('sy' b) and show here at once; the runner's add() is the real one,
+  // and it sends the gauge ('sy' k) that every copy takes as it is. The bar under the boss's bar is drawn here (drawBreak).
+  const M = () => g.breakMeter;
+  const brkOf = (e) => (e._brk && typeof e._brk === 'object' ? e._brk : (e._brk = { max: SYN.poise, poise: SYN.poise, n: 0, until: -1 }));
+  const broken = (e) => !!M()?.broken?.(e);
+  const pred = (e) => (syn(e).pred ||= []);
+  const meterBoss = (e) => !!e && !e.dead && !!(e.boss || e.T?.boss); // (breakmeter.js's bosses)
+  let addRaw = null; // breakmeter.js's own add (the runner's)
   function addBreak(e, amt, heard = false) {
-    if (!bossy(e) || !(amt > 0) || !alive(e)) return false;
-    const B = brkOf(e); if (B.until > now()) return false; // (broken: the gauge waits to come back full)
-    if (!owns(e)) { // another page runs it: the runner takes it down (one gauge for all); here at once, until its word comes
-      B.pred.push({ a: amt, t: performance.now() }); out.b.push([e.netId, +amt.toFixed(2)]);
+    const m = M(); if (!m || !meterBoss(e) || !(amt > 0) || !alive(e)) return false;
+    if (broken(e)) return false; // (broken: the gauge waits to come back full)
+    if (!owns(e)) { // another page runs it: the runner takes it down; here at once, until its word comes
+      pred(e).push({ a: amt, t: performance.now() }); out.b.push([e.netId, +amt.toFixed(2)]); drawBreak(e);
       return true;
     }
-    B.p -= amt; dirty(e);
-    if (e.netId && on() && !heard) out.b.push([e.netId, +amt.toFixed(2)]); // (sent too: a page that runs it while this one thinks it does, in a hand-over, takes it as well; a copy ignores it)
-    if (B.p <= 0) breakIt(e);
-    return true;
+    const n0 = brkOf(e).n, r = addRaw.call(m, e, amt);
+    if (r) { dirty(e, brkOf(e).n > n0); if (brkOf(e).n > n0) stats.breaks++; }
+    if (r && e.netId && on() && !heard) out.b.push([e.netId, +amt.toFixed(2)]); // (sent too: a page that runs it while this one thinks it does, in a hand-over, takes it as well; a copy ignores it)
+    return r;
   }
-  function breakIt(e) {
-    const B = brkOf(e); B.n++; B.until = now() + SYN.brokenDur; B.max = Math.round(SYN.poise * SYN.poiseUp ** B.n); B.p = B.max; B.pred.length = 0;
-    stats.breaks++; dirty(e, true); brokeFx(e);
-  }
-  function brokeFx(e) {
-    g.floatAt?.(e.pos, t(L('שבור!', 'BROKEN!')), 'crit', (e.T?.height || 3) + .8);
-    try { audio.sfxPlay('ward_break'); } catch { /* audio not started */ }
+  function brokeFx(e) { // (a copy's: the runner's own page had breakmeter.js's)
+    g.floatAt?.(e.pos, t(L('שבור!', 'Broken!')), 'crit', (e.T?.height || 3) + .6);
+    try { audio.sfxPlay('quake_slam', { vol: .8 }); } catch { /* audio not started */ }
     const core = g.skillCore;
-    if (core) { core.kit.shock(e.pos, { color: '#ffd24a', r0: .6, r1: (e.radius || 1) + 3, life: .6 }); core.kit.debris?.({ x: e.pos.x, y: e.pos.y + (e.T?.height || 3) * .6, z: e.pos.z }, { n: 10, colors: ['#ffffff', '#ffd24a', '#c8a070'], size: .16, speed: 4, up: 4, life: .8 }); }
-    g.shake?.(.25);
+    if (core) core.kit.shock(e.pos, { color: '#ffd24a', r0: .6, r1: (e.radius || 1) + 3, life: .6 });
+    g.shake?.(.3);
   }
   const dirty = (e, now_) => { if (e.netId && on() && owns(e)) out.k.set(e.netId, { e, now: !!now_ || out.k.get(e.netId)?.now }); };
-  const gaugeOf = (e) => { const B = brkOf(e); return [e.netId, +Math.max(0, B.p).toFixed(1), B.max, B.n, +Math.max(0, B.until - now()).toFixed(2)]; };
+  const gaugeOf = (e) => { const B = brkOf(e); return [e.netId, +Math.max(0, B.poise).toFixed(1), B.max, B.n, +Math.max(0, B.until - now()).toFixed(2)]; };
   function recvGauge(e, [, p, max, n, bu]) {
-    const B = brkOf(e), was = B.until > now();
-    B.p = Math.max(0, Math.min(+max || SYN.poise, +p || 0)); B.max = Math.max(1, Math.min(1e4, +max || SYN.poise)); B.n = Math.max(0, n | 0);
-    B.until = bu > 0 ? now() + Math.min(+bu, SYN.brokenDur + 1) : 0;
-    const tn = performance.now(); B.pred = B.pred.filter((x) => tn - x.t < 250); // (my blows sent a moment ago: not in its word yet)
-    if (!was && B.until > now()) brokeFx(e);
+    const B = brkOf(e), was = broken(e);
+    B.max = Math.max(1, Math.min(1e4, +max || SYN.poise)); B.poise = Math.max(0, Math.min(B.max, +p || 0)); B.n = Math.max(0, n | 0);
+    B.until = bu > 0 ? now() + Math.min(+bu, SYN.brokenDur + 1) : -1;
+    const tn = performance.now(); syn(e).pred = pred(e).filter((x) => tn - x.t < 250); // (my blows sent a moment ago: not in its word yet)
+    if (!was && broken(e)) brokeFx(e);
+    drawBreak(e);
   }
-  const shownPoise = (e) => { const B = brkOf(e), tn = performance.now(); B.pred = B.pred.filter((x) => tn - x.t < 1500); return Math.max(0, B.p - B.pred.reduce((a, x) => a + x.a, 0)); };
+  const shownPoise = (e) => { const B = brkOf(e), tn = performance.now(), P = (syn(e).pred = pred(e).filter((x) => tn - x.t < 1500)); return Math.max(0, B.poise - P.reduce((a, x) => a + x.a, 0)); };
+  const hookMeter = () => {
+    const m = M(); if (!m || m._syn) return; m._syn = true;
+    addRaw = m.add; m.add = (e, pts, heard) => addBreak(e, pts, heard);
+  };
 
   // ----------------------------------------------------------------------------------------- the blows (items' pre / critAdd / post)
   let cur = null; // the skill whose blow is being dealt (the core's strike, or an old skill's cast)
@@ -231,7 +239,7 @@ export function installSynergy(g, { ui } = {}) {
     v.pre = (e, info = {}) => {
       const P = pre0(e, info); if (!e?._syn && !e?._t1) return P;
       let k = 1; const id = skillNow(); shat = null;
-      if (broken(e)) { k *= 1 + SYN.brokenAdd; const vb = SYN_SKILLS[id]?.vsBroken; if (vb) k *= 1 + vb; } // (12.3: outside the +30% cap, the gauge is its own)
+      if (broken(e)) { k *= 1 + (M()?.D?.taken ?? SYN.brokenAdd); const vb = SYN_SKILLS[id]?.vsBroken; if (vb) k *= 1 + vb; } // (12.3: outside the +30% cap, the gauge is its own)
       // 12.2 shatter: a frozen foe, a heavy blow (the warrior's; the mage's own heavy spells too, 12.2's "self combo")
       if (info.heavy && frozen(e) && (job() === 'warrior' || job() === 'mage')) { k *= 1 + SYN.shatter.add; shat = e; }
       return k === 1 ? P : { ...P, mul: P.mul * k };
@@ -241,7 +249,6 @@ export function installSynergy(g, { ui } = {}) {
     v.post = (e, amount, info = {}) => {
       const r = post0(e, amount, info);
       if (shat === e) { shat = null; shatter(e, amount); }
-      if (info.heavy && !info.skill && job() === 'warrior') addBreak(e, SYN.heavyBasic);
       return r;
     };
   };
@@ -313,7 +320,7 @@ export function installSynergy(g, { ui } = {}) {
       if (spec.k === 'sunder' || spec.k === 'expose' || spec.k === 'taunt') return apply(e, spec.k);
       const hard = ['stun', 'freeze', 'root'].includes(spec.k);
       // 12.3: a broken boss can be stunned (1 s) or frozen (1.5 s)
-      if (hard && bossy(e) && broken(e) && spec.k !== 'root') {
+      if (hard && meterBoss(e) && broken(e) && spec.k !== 'root') {
         const d = Math.min(spec.dur || 1, spec.k === 'freeze' ? SYN.brokenFreeze : SYN.brokenStun);
         if (e.feat && owns(e)) e.endFeat?.(); e.stunT = Math.max(e.stunT || 0, d);
         if (spec.k === 'freeze') { syn(e).frozen = now() + d; core.kit.frost?.(e, d); }
@@ -334,9 +341,9 @@ export function installSynergy(g, { ui } = {}) {
   const hookChill = () => {
     const T = T1S(); if (!T || T._syn) return; T._syn = true;
     const ch0 = T.chill;
-    T.chill = (gg, e, core) => { const n0 = e?._t1?.chill && e._t1.chill.until > now() ? e._t1.chill.n : 0; const r = ch0(gg, e, core); if (bossy(e)) addBreak(e, n0 >= STATUS.chill.n - 1 ? SYN.chillFreeze : SYN.chillLayer); return r; };
+    T.chill = (gg, e, core) => { const n0 = e?._t1?.chill && e._t1.chill.until > now() ? e._t1.chill.n : 0; const r = ch0(gg, e, core); if (meterBoss(e)) addBreak(e, n0 >= STATUS.chill.n - 1 ? SYN.chillFreeze : SYN.chillLayer); return r; };
   };
-  g.jobBreak = (e, amt) => addBreak(e, amt); // (archer.js brk() calls it: her Power Shot, Pinning Volley, Golden Net, Primordial Shot)
+  g.jobBreak = (e, amt) => addBreak(e, amt); // (an older name for g.breakMeter.add; archer.js now calls the meter)
 
   // ----------------------------------------------------------------------------------------- 12.4 allies' blessings: +40% together
   // (allies.js gives a member's blessing as bless('jb_...'): Hero.temp sums them; past +40% of her power the rest is cut)
@@ -407,28 +414,35 @@ export function installSynergy(g, { ui } = {}) {
   }
 
   // ----------------------------------------------------------------------------------------- the gauge under the boss's bar
+  // (breakmeter.js asks g.synergy.drawBreak for its bar when it is here: one bar, with its words, the same on every page)
   let css = false;
-  function gauge() {
-    const bar = typeof document !== 'undefined' ? document.querySelector('.bossbar') : null; if (!bar) return;
-    const e = bar.hidden || bar.classList.contains('gone') ? null : (g.enemies || []).find((x) => x.ui === bar && !x.dead && bossy(x));
-    let el = bar.querySelector('.bb-break');
-    if (!e) { if (el) el.hidden = true; return; }
-    if (!css) { css = true; const s = document.createElement('style'); s.id = 'syn-css'; s.textContent = '.bossbar .bb-break{position:relative;height:13px;margin:5px auto 0;width:62%;border:2px solid #1a120a;background:#2a2016;box-shadow:0 0 0 1px #8a7048}.bossbar .bb-break .bbk-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#fff2c0 0 2px,#c89a30 2px);transition:width .12s linear}html[dir="rtl"] .bossbar .bb-break .bbk-fill{left:auto;right:0}.bossbar .bb-break.broken .bbk-fill{background:linear-gradient(#ffffff 0 2px,#ff7a2a 2px);animation:bbk .5s steps(2) infinite}.bossbar .bb-break .bbk-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 10px/1 var(--font-body,sans-serif);color:#fff6dc;text-shadow:0 1px 0 #000,0 -1px 0 #000,1px 0 0 #000,-1px 0 0 #000;white-space:nowrap;letter-spacing:.03em}html[lang="he"] .bossbar .bb-break .bbk-lbl{font-family:"Rubik",sans-serif;letter-spacing:0}@keyframes bbk{50%{opacity:.65}}'; document.head.appendChild(s); }
-    if (!el) { el = document.createElement('div'); el.className = 'bb-break'; el.innerHTML = '<div class="bbk-fill"></div><span class="bbk-lbl"></span>'; bar.appendChild(el); }
-    el.hidden = false;
-    const B = brkOf(e), br = B.until > now(), fill = el.firstChild, lbl = el.lastChild;
+  const durOf = () => M()?.D?.dur || SYN.brokenDur;
+  function drawBreak(e) {
+    const bar = e?.ui; if (!bar || typeof document === 'undefined' || !e._brk) return;
+    if (!css) { css = true; const s = document.createElement('style'); s.id = 'syn-css'; s.textContent = '.bossbar .bb-poise{position:relative;height:13px;margin:5px auto 0;width:62%;border:2px solid #1a120a;background:#2a2016;box-shadow:0 0 0 1px #8a7048}.bossbar .bb-poise .bbk-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#fff2c0 0 2px,#c89a30 2px);transition:width .12s linear}html[dir="rtl"] .bossbar .bb-poise .bbk-fill{left:auto;right:0}.bossbar .bb-poise.broken .bbk-fill{background:linear-gradient(#ffffff 0 2px,#ff7a2a 2px);animation:bbk .5s steps(2) infinite}.bossbar .bb-poise .bbk-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 10px/1 var(--font-body,sans-serif);color:#fff6dc;text-shadow:0 1px 0 #000,0 -1px 0 #000,1px 0 0 #000,-1px 0 0 #000;white-space:nowrap;letter-spacing:.03em}html[lang="he"] .bossbar .bb-poise .bbk-lbl{font-family:"Rubik",sans-serif;letter-spacing:0}@keyframes bbk{50%{opacity:.65}}'; document.head.appendChild(s); }
+    let el = bar.querySelector('.bb-poise');
+    if (!el) { el = document.createElement('div'); el.className = 'bb-poise'; el.innerHTML = '<div class="bbk-fill"></div><span class="bbk-lbl"></span>'; bar.appendChild(el); }
+    el.hidden = false; el.owner = e;
+    const B = brkOf(e), br = broken(e), fill = el.firstChild, lbl = el.lastChild, left = B.until - now();
     el.classList.toggle('broken', br);
-    const w = br ? (B.until - now()) / SYN.brokenDur : shownPoise(e) / Math.max(1, B.max);
+    const w = br ? left / durOf() : shownPoise(e) / Math.max(1, B.max);
     fill.style.width = (Math.max(0, Math.min(1, w)) * 100).toFixed(1) + '%';
-    const txt = br ? t(L(`שבור! +20% נזק · ${Math.ceil(B.until - now())}`, `BROKEN! +20% damage · ${Math.ceil(B.until - now())}`)) : t(L('יציבות', 'Poise')) + (B.n ? ` ×${B.n}` : '');
+    const txt = br ? t(L(`שבור! +20% נזק · ${Math.ceil(left)}`, `BROKEN! +20% damage · ${Math.ceil(left)}`)) : t(L('יציבות', 'Poise')) + (B.n ? ` ×${B.n}` : '');
     if (lbl.textContent !== txt) lbl.textContent = txt;
-    el.dataset.p = Math.round(shownPoise(e)); el.dataset.max = B.max;
+    el.dataset.p = Math.round(shownPoise(e)); el.dataset.max = Math.round(B.max);
+  }
+  function gauge() { // the boss whose bar is up: its gauge every frame (the timer, a copy's word); another's gone
+    const bar = typeof document !== 'undefined' ? document.querySelector('.bossbar') : null; if (!bar) return;
+    const e = bar.hidden || bar.classList.contains('gone') ? null : (g.enemies || []).find((x) => x.ui === bar && !x.dead && meterBoss(x));
+    const el = bar.querySelector('.bb-poise');
+    if (!e) { if (el) el.hidden = true; return; }
+    brkOf(e); drawBreak(e);
   }
 
   // ----------------------------------------------------------------------------------------- every frame
   let acc = 0, beatT = 0;
   g.updaters?.push({ fn: (dt) => {
-    hookCore(); hookChill(); capAllies();
+    hookCore(); hookChill(); capAllies(); hookMeter();
     const p = g.player; if (!p || !g.enemies) return;
     const t0 = now();
     for (const e of g.enemies) {
@@ -454,7 +468,7 @@ export function installSynergy(g, { ui } = {}) {
       if (tn - (flush.last || 0) >= SYN.send * 1000) flush(tn);
       if ((beatT -= dt) <= 0) {
         beatT = SYN.beat;
-        for (const e of g.enemies) if (e?.netId && !e.dead && e._syn?.brk && bossy(e) && owns(e) && (e._syn.brk.p < e._syn.brk.max || broken(e) || e._syn.brk.n)) dirty(e);
+        for (const e of g.enemies) if (e?.netId && !e.dead && e._brk && meterBoss(e) && owns(e) && (e._brk.poise < e._brk.max || broken(e) || e._brk.n)) dirty(e);
         // a beat of what is on the foes near this page (a word lost on the way, a page that came late): taken only when it is
         // clearly longer than what is there (no fresh expose for a member who used it)
         if (on()) for (const e of g.enemies) {
@@ -488,8 +502,8 @@ export function installSynergy(g, { ui } = {}) {
       if (!Array.isArray(r)) continue; const e = by(r[0]); if (!e || !alive(e)) continue;
       if (r[1] === 'smoke') smokeLook(e.pos); else if (r[1] === 'frozen' || r[1] === 'stun') clearStatus(e, r[1]);
     }
-    if (Array.isArray(p.b)) for (const r of p.b.slice(0, 40)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && owns(e) && bossy(e)) addBreak(e, Math.min(60, Math.max(0, +r[1] || 0)), true); }
-    if (Array.isArray(p.k)) for (const r of p.k.slice(0, 20)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && !owns(e) && bossy(e)) recvGauge(e, r); }
+    if (Array.isArray(p.b)) for (const r of p.b.slice(0, 40)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && owns(e) && meterBoss(e)) addBreak(e, Math.min(60, Math.max(0, +r[1] || 0)), true); }
+    if (Array.isArray(p.k)) for (const r of p.k.slice(0, 20)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && !owns(e) && meterBoss(e)) recvGauge(e, r); }
   }
   function attachNet(r) {
     if (rt === r) return; rt = r;
@@ -497,7 +511,7 @@ export function installSynergy(g, { ui } = {}) {
   }
 
   const api = g.synergy = {
-    SYN, SYN_SKILLS, FIELDS, stats, apply, addBreak, brkOf, broken, shownPoise, activeOf, has, frozen, burning, poisoned, controlled, attachNet,
+    SYN, SYN_SKILLS, FIELDS, stats, apply, addBreak, drawBreak, brkOf, broken, shownPoise, activeOf, has, frozen, burning, poisoned, controlled, attachNet,
     owns, observe: (e) => observe(e), flush: () => flush(performance.now()), _out: out, _badges: badges,
   };
   void ui;

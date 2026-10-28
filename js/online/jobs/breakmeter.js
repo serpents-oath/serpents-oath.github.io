@@ -21,6 +21,7 @@ export function installBreakMeter(g, o = {}) {
   const broken = (e) => !!e?._brk && e._brk.until > now();
   function bar(e) { // under the boss's health bar, while it has one
     const s = e._brk, el = e.ui; if (!s || !el) return;
+    if (g.synergy?.drawBreak) return g.synergy.drawBreak(e); // BETA ONLINE JOBS phase 8 (online/synergy.js): one bar for the party, with its words
     let b = el.querySelector('.bb-break');
     if (!b) { b = document.createElement('div'); b.className = 'bb-break'; b.style.cssText = 'height:4px;margin:3px auto 0;width:100%;background:rgba(0,0,0,.45);border-radius:2px;overflow:hidden'; const f = document.createElement('div'); f.className = 'bb-break-fill'; f.style.cssText = 'height:100%;width:100%;background:#e8c060;transition:width .15s'; b.appendChild(f); el.appendChild(b); }
     const f = b.firstChild, br = broken(e); f.style.width = (br ? (s.until - now()) / D.dur * 100 : s.poise / s.max * 100).toFixed(1) + '%'; f.style.background = br ? '#ff7a3a' : '#e8c060';
@@ -40,7 +41,7 @@ export function installBreakMeter(g, o = {}) {
   }
   // every blow she lands on a broken boss: +20% (12.3)
   const hit0 = g.hitEnemy;
-  g.hitEnemy = (e, mul, heavy, from, extra = {}) => hit0(e, broken(e) ? mul * (1 + D.taken) : mul, heavy, from, extra);
+  g.hitEnemy = (e, mul, heavy, from, extra = {}) => hit0(e, broken(e) && !g.synergy ? mul * (1 + D.taken) : mul, heavy, from, extra); // (phase 8: online/synergy.js puts the +20% on every blow, basic ones too, in the items' pre)
   let acc = 0;
   g.updaters?.push({ fn: (dt) => { if ((acc += dt) < .2) return; acc = 0; for (const e of g.enemies || []) if (e._brk && !e.dead) bar(e); } });
   return (g.breakMeter = { add, broken, state: (e) => e?._brk ? { ...e._brk, broken: broken(e) } : null, D });
