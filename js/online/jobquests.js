@@ -150,8 +150,8 @@ export const STUB_QUESTS = [
 export const JQ_BY = Object.fromEntries(JQ.map((q) => [q.id, q]));
 const FIRST_KEY = { warrior: 'war', archer: 'arc', rogue: 'rog', mage: 'mag' };
 const FIRSTS = JQ.filter((q) => q.first);
-const TRIALS = [['q_oath_warrior', 'spartoi'], ['q_job_war_1', 'line']]; // (quest, step id) of every `trial`
-const SNEAKS = [['q_oath_rogue', 'sphinx'], ['q_job_rog_1', 'den']]; // and of every `sneak`
+export const TRIALS = [['q_oath_warrior', 'spartoi'], ['q_job_war_1', 'line']]; // (quest, step id) of every `trial` (exported, phase 7, Roy 28.10: js/online/jobs/* add their own)
+export const SNEAKS = [['q_oath_rogue', 'sphinx'], ['q_job_rog_1', 'den']]; // and of every `sneak`
 
 // the quests' own items (the herbs, the scroll, the feathers): quest items, never sold
 function addItems() {
@@ -239,6 +239,7 @@ export function installJobQuests(g, ctx) {
     else { Q().act[q.id] && (Q().act[q.id].n = 0); if (why !== '') toast(why || L('הניסיון נכשל. חזרי לסימן כדי לנסות שוב.', 'The trial failed. Go back to the mark to try again.'), 5000); Q().refreshMarks(); }
   }
   // ---- sneak (15: "from point to point with no monster noticing; noticed -> back to the start")
+  // phase 7 hook (Roy 28.10, the rogue's later tiers): s.guardType / guardName / guardSeen / guardDone change the guards and the lines
   // s.guards (phase 6, the den): watchdogs on the way in, off the straight line, that only see her close; one that gives chase
   // sends her back to the start (the dogs go back to their posts)
   let dogs = [];
@@ -249,14 +250,14 @@ export function installJobQuests(g, ctx) {
     const A = startOf(B, s);
     if (!sneak.go) { if (Math.hypot(p.x - A.x, p.z - A.z) < 6) { sneak.go = true; toast(L('מכאן בשקט. אם מפלצת תבחין בך, חוזרים לכאן.', 'Quietly from here. If a monster notices you, you come back here.'), 5000); sfx('magic'); Q().refreshMarks(); } return; }
     if (s.guards) { // the watchdogs: posts along the way, side to side
-      if (!dogs.length || dogs.every((e) => e.dead)) { dropDogs(); for (let i = 0; i < s.guards; i++) { const k = (i + 1) / (s.guards + 1), side = (i % 2 ? 1 : -1) * 6.5, dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, x = A.x + dx * k - dz / d * side, z = A.z + dz * k + dx / d * side; const e = g.spawnEnemy?.('wolf', x, z, { level: Math.max(8, (g.hero?.level || 10) - 1) }); if (!e) continue; e.aggro = 7; e.lairGuard = true; e.watchdog = true; e.noExp = true; e.name = L('כלב שמירה', 'Watchdog'); dogs.push(e); } }
+      if (!dogs.length || dogs.every((e) => e.dead)) { dropDogs(); for (let i = 0; i < s.guards; i++) { const k = (i + 1) / (s.guards + 1), side = (i % 2 ? 1 : -1) * 6.5, dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, x = A.x + dx * k - dz / d * side, z = A.z + dz * k + dx / d * side; const e = g.spawnEnemy?.(s.guardType || 'wolf', x, z, { level: Math.max(8, (g.hero?.level || 10) - 1) }); if (!e) continue; e.aggro = 7; e.lairGuard = true; e.watchdog = true; e.noExp = true; e.name = s.guardName || L('כלב שמירה', 'Watchdog'); dogs.push(e); } }
     } else if (!sphinx || sphinx.dead) { const d = Math.hypot(p.x - B.x, p.z - B.z); if (d < 140) { sphinx = g.spawnEnemy?.('sphinx', B.x + 12, B.z + 10, { level: 33, elite: true }); if (sphinx) { sphinx.aggro = 10; sphinx.lairGuard = true; } } } // the sphinx sleeps by her lair (the elite of Boeotia), 16 m off the chest
     for (const e of g.enemies || []) {
       if (e.dead || e.animal || e.state !== 'chase') continue;
       if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 35) continue;
-      sneak.go = false; if (s.guards) dropDogs(); toast(s.guards ? L('כלב שמירה נבח! חזרי לנקודת ההתחלה.', 'A watchdog barked! Back to the starting point.') : L('ראו אותך! חזרי לנקודת ההתחלה.', 'You were seen! Back to the starting point.'), 4500); sfx('bell'); Q().refreshMarks(); return;
+      sneak.go = false; if (s.guards) dropDogs(); toast(s.guards ? (s.guardSeen || L('כלב שמירה נבח! חזרי לנקודת ההתחלה.', 'A watchdog barked! Back to the starting point.')) : L('ראו אותך! חזרי לנקודת ההתחלה.', 'You were seen! Back to the starting point.'), 4500); sfx('bell'); Q().refreshMarks(); return;
     }
-    if (Math.hypot(p.x - B.x, p.z - B.z) < 5) { sneak = null; dropDogs(); toast(s.guards ? L('הגעת לחדר האוצר בלי שאף כלב שמע.', 'You reached the treasure room without a dog hearing you.') : L('הגעת למאורה בלי שאיש ראה.', 'You reached the lair unseen.'), 4000); Q().advanceExt(q.id, s.id); }
+    if (Math.hypot(p.x - B.x, p.z - B.z) < 5) { sneak = null; dropDogs(); toast(s.guards ? (s.guardDone || L('הגעת לחדר האוצר בלי שאף כלב שמע.', 'You reached the treasure room without a dog hearing you.')) : L('הגעת למאורה בלי שאיש ראה.', 'You reached the lair unseen.'), 4000); Q().advanceExt(q.id, s.id); }
   }
   // ---- scattered finds (phase 6: shield pieces on the plain, moly by the temple): a few glinting on the ground while she is near
   const scat = {};
