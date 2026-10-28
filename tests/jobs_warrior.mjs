@@ -143,10 +143,10 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
       const prep = (id, o = {}) => page.evaluate(async ([id, o]) => {
         const g = __g, H = g.hero, p = g.player, B = window.__B; B.clear(); H.cds = {}; H.mp = H.maxMp = Math.max(H.maxMp, 2000); p.skillT = -1; g.critBonus = -5; g.godmode = true; H.hp = H.maxHp * (o.hp || 1);
         g.skillFx.buffs = []; H.temp = null; g.jobWarrior.W.hideUntil = 0; // (the last one's blessings off)
-        const e = B.foe('skeleton', o.dist || 3.2); if (o.sunder) { e._t1 ||= {}; e._t1.sunder = g.time + 30; }
+        const e = B.foe('skeleton', o.dist || 3.2); await new Promise((r) => { const t0 = g.time; const f = () => (g.time > t0 + .15 ? r() : setTimeout(f, 30)); f(); }); /* (a frame or two: it is up out of the ground) */ if (o.sunder) { e._t1 ||= {}; e._t1.sunder = g.time + 30; }
         window.__fx = { e, pw0: H.stats.power, hp0: H.hp }; return g.castSkillId(id);
       }, [id, o]);
-      const read = () => page.evaluate(() => { const g = __g, H = g.hero, P = window.__fx, e = P.e; return { got: Math.round(e.__log.reduce((a, x) => a + x, 0)), n: e.__log.length, stun: e.__stun > 0, taunt: (e._t1?.taunt || 0) > g.time, guard: +(H.temp?.guard || 0).toFixed(2), power: +(H.stats.power - P.pw0).toFixed(2), hp: H.hp - P.hp0, hide: (g.jobWarrior.W.hideUntil || 0) > g.time }; });
+      const read = () => page.evaluate(() => { const g = __g, H = g.hero, P = window.__fx, e = P.e; return { got: Math.round(e.__log.reduce((a, x) => a + x, 0)), n: e.__log.length, stun: e.__stun > 0, taunt: (e._t1?.taunt || 0) > g.time, t1: e._t1 && JSON.stringify(e._t1), now: +g.time.toFixed(2), d: +Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z).toFixed(1), guard: +(H.temp?.guard || 0).toFixed(2), power: +(H.stats.power - P.pw0).toFixed(2), hp: H.hp - P.hp0, hide: (g.jobWarrior.W.hideUntil || 0) > g.time }; });
       await prep('war_hydra_cleave'); await gwait(page, 2); const h0 = await read();
       await prep('war_hydra_cleave', { sunder: true }); await gwait(page, 2); const h1 = await read();
       ok('fx 8: Hydra Cleave strikes again .5 s later, and the echo is doubled on a sundered foe', h0.n >= 2 && h1.got > h0.got * 1.15, { h0, h1 });
