@@ -226,6 +226,35 @@ export async function extract(o = {}) {
     }
   });
 
+  // ------------------------------------------------ BETA ONLINE bestiary (js/online/bestiary.js, Roy 28.10): online every monster has ONE
+  // level and lives in its home region only, so its page shows that level and region, never a level-scaling table. The table is
+  // read as data; the bodies are built with its own maker (nothing is registered: this page runs the campaign, which stays as it is)
+  const OB = await opt('../../js/online/bestiary.js');
+  if (OB?.ROWS) {
+    D.onlineRegions = OB.BANDS.map((B) => ({ id: B.id, name: nm(B.name), level: B.lv.slice(), anchors: B.at.slice(), wild: B.wild || null, elite: B.elite, species: B.rows.map((r) => r.id) }));
+    D.onlineMonsters = await part('online monsters', () => OB.ROWS.map((R) => {
+      const E = ENT.ETYPES[R.b] || {}, X = dbBy[R.b] || {}, B = OB.BAND_BY_ID[R.band], k = OB.scaleOf(R) * (R.elite ? 1.25 : 1), hum = X.humanoidness ?? 0, hk = OB.humK(hum, R.lv);
+      return { id: R.id, name: nm(R.name), level: R.lv, region: { id: B.id, name: nm(B.name), level: B.lv.slice() }, body: R.b, bodyName: nm(X.name) || nm(BEST?.BESTIARY?.[R.b]?.name),
+        elite: !!R.elite, night: !!R.night, cave: R.hab === 'cave', ground: R.hab && R.hab !== 'cave' ? R.hab : null,
+        size: { scale: Math.round(k * 100) / 100, height: r1((E.height || 1.8) * k) }, humanoid: hum, speedBonus: Math.round(OB.HUM.speed * hum * hk * 100), dmgBonus: Math.round(OB.HUM.dmg * hum * hk * 100),
+        behaviour: { role: X.combatRole || null, aggression: X.aggressionProfile || null, group: X.groupingType || null, size: X.sizeClass || null },
+        skills: (R.sk || []).map((s) => ({ id: s, name: nm(OB.SKILLS[s]?.name) })), info: nm(BEST?.BESTIARY?.[R.b]?.info) };
+    }));
+    if (o.portraits !== false && D.onlineMonsters) await part('online monster portraits', async () => {
+      const SL = await opt('../../js/species/list.js'), K = await opt('../../js/species/kit.js'), SPEC = Object.fromEntries((SL?.SPECIES || []).map((s) => [s.id, s]));
+      let n = 0;
+      for (const m of D.onlineMonsters) {
+        const R = OB.BY_ID[m.id], E = ENT.ETYPES[R.b]; if (!E?.make) continue;
+        try {
+          const rig = OB.makerOf(R, E, SPEC[R.b], K?.PLANS)(); const root = rig.root || rig;
+          idle(rig, E.animate, { fly: !!E.flying }); root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
+          m.img = img('omon-' + m.id, await portrait(root, { size: 96, yaw: -.6, pitch: .3 }));
+        } catch (e) { warn('portrait ' + m.id, e); }
+        if (++n % 8 === 0) await tick();
+      }
+    });
+  }
+
   // ------------------------------------------------ equipment: the catalog (round 33), else the old tables
   const iconOf = async (k, id) => { try { return img(k, await WPN.iconFor(id)); } catch (e) { warn('icon ' + id, e); return null; } };
   if (CAT?.SETS) {
@@ -398,7 +427,7 @@ export async function extract(o = {}) {
   });
 
   D.warnings = W;
-  D.counts = { monsters: D.monsters?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length, flightWings: [...(D.standalone || []), ...(D.sets || []).flatMap((s) => s.pieces)].filter((p) => p.flight).length,
+  D.counts = { monsters: D.monsters?.length || 0, onlineMonsters: D.onlineMonsters?.length || 0, onlineRegions: D.onlineRegions?.length || 0, sets: D.sets?.length || 0, setPieces: (D.sets || []).reduce((n, s) => n + s.pieces.length, 0), standalone: D.standalone?.length || 0, capes: (D.standalone || []).filter((p) => p.cape).length, flightWings: [...(D.standalone || []), ...(D.sets || []).flatMap((s) => s.pieces)].filter((p) => p.flight).length,
     skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
     characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
   return { data: D, images };

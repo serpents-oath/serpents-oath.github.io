@@ -346,6 +346,7 @@ export function biomeList(biome, list, night) {
 }
 // a pack's levels: its base level at the spot, the species' offset, a seeded spread inside the region's band
 export function packLevels(type, x, z, stage, n, seed) {
+  if (META[type]?.fixedLv) { const lv = META[type].fixedLv; return { base: lv, levels: Array(n).fill(lv) }; } // BETA ONLINE bestiary (online/bestiary.js): a species has one level, wherever it is
   const M = META[type], base = baseLevelAt(x, z, stage), r = rng(seed), R = nearestRegion(x, z);
   const off = M?.levelProfile?.offset || 0, [s0, s1] = M?.levelProfile?.spread || [-1, 2];
   const lo = Math.max(1, Math.round(base) + Math.min(0, s0)), hi = Math.max(lo, Math.round(base) + (R ? Math.min(4, R.maxMonsterLevel - R.recommendedLevel) : 3) + Math.max(0, s1 - 2));
@@ -369,7 +370,11 @@ const POOLS = {
   plain: ['kobalos', 'caveOoze', 'troglodyte', 'bloodTick', 'trapdoorSpider', 'olm', 'skeleton', 'scorpion'],
 };
 export const DUNGEON_SPREAD = 3;
+// BETA ONLINE bestiary (online/bestiary.js caveOf): a cave holds its region's own species at their own levels; null in the campaign
+let CAVE_HOOK = null;
+export function setCaveHook(fn) { CAVE_HOOK = fn || null; }
 export function caveConfig(c, stage) {
+  if (CAVE_HOOK) { const O = CAVE_HOOK(c); if (O?.pool?.length) return { id: c.id, name: c.name, region: O.band, recommendedLevel: O.rec, min: O.min, max: O.max, pool: O.pool, keeper: O.keeper, tier: O.rec < 10 ? 1 : O.rec < 25 ? 2 : O.rec < 50 ? 3 : O.rec < 100 ? 4 : 5, seed: c.seed, fixed: true }; }
   const base = Math.max(c.minLv || 0, c.den ? Math.max(c.minLv || 1, baseLevelAt(c.x, c.z, stage)) : baseLevelAt(c.x, c.z, stage) + 1);
   const band = dungeonBand(base, c.den ? 1 : DUNGEON_SPREAD);
   const fire = c.fire ??= zoneAt(c.x, c.z)?.biome === 'volcanic'; // (a cave in Thera's or Lemnos' fire country keeps fire things)

@@ -174,7 +174,7 @@ g.impactFx = (pos, colors, heavy) => {
   g.fx.spawn(pos, heavy ? 16 : 11, { colors: colors || ['#ffffff'], speed: heavy ? 6.5 : 5, life: .38, gravity: 9, size: .12, spread: .2 });
 };
 g.spawnEnemy = (type, x, z, o = {}) => {
-  const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
+  const lvl = o.level || ETYPES[type]?.fixedLv || monsterLevel(x, z, g.stage, o.elite); // (BETA ONLINE bestiary: a species' own level)
   const C = g.enemyClass?.[type] || Enemy;
   const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight, noNight: o.night === false }); // (round 33: night is a layer, monsterdb.js; night: false holds a spawn to the day)
   g.enemies.push(e);
@@ -2350,7 +2350,7 @@ async function startGame(sv) {
     for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
     registerHamadryad(ETYPES, B.BESTIARY); // v31: the Hamadryad Oak (hamadryad.js), before its META is made
     MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
-    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); } // BETA ONLINE: the online world's own levels, 1-300
+    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); const OB = await import('./online/bestiary.js'), AB = await import('./species/abilities.js'), SL = await import('./species/list.js'); OB.install(g, { ETYPES, META: MD.META, BESTIARY: B.BESTIARY, SPECIES: SL.SPECIES, PLANS: K.PLANS, ABIL: AB.ABIL, FEATS: AB.FEATS, MD, levels: OL, terrain: T }); } // BETA ONLINE: the online world's own levels, 1-300; its own bestiary (Roy 28.10: each region its own monsters, each at one level)
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }
