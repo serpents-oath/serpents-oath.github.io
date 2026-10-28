@@ -237,12 +237,14 @@ if (want('game')) {
       }
       H.level = 300; const top = {}; for (const [j, k] of Object.entries(OUT)) { const st = g.shops.stock(npc(k)); top[j] = Math.max(...st.map((o) => parseId(o.id)?.lvl || 0)); }
       H.level = lv0;
-      const arrows = g.shops.stock(npc('teucer')).filter((o) => /arrows/.test(o.id)).map((o) => ({ id: o.id, can: o.can, mats: o.price.map((p) => p.id).join() }));
+      const arrows = g.shops.stock(npc('teucer')).filter((o) => /arrows/.test(o.id) && !/^set_/.test(o.id)) /* phase 7 (archer, 6.6): set_scythian's quiver is a set piece, not one of 6.2a's arrows */.map((o) => ({ id: o.id, can: o.can, mats: o.price.map((p) => p.id).join() }));
       return { miss, top, arrows, n: NAMED.length };
     });
     ok('game 16.3/18.2: every item of chapter 6 is sold at its hall\'s outfitter at its level (quest rewards and the later arrows aside)', !gear.miss.length, gear.miss);
     ok('game 18.2: the halls\' outfitters go to 300', Object.values(gear.top).every((l) => l >= 290), gear.top);
-    ok('game 6.2a: Teucer sells bronze arrows; the others need their quest first, then feathers and bronze', gear.arrows.some((a) => /bronze/.test(a.id) && a.mats === 'drachma') && gear.arrows.filter((a) => !/bronze/.test(a.id)).every((a) => a.can === false && /m_feather/.test(a.mats)), gear.arrows);
+    // phase 7 (archer, Roy's spec 6.2a): each later arrow asks its own materials (gryphon: feathers, claws, iron; hydra: venom,
+    // obsidian; Apollo: embers, souls, a sun shard), no longer feathers and bronze for all
+    ok('game 6.2a: Teucer sells bronze arrows; the others need their quest first, then their materials and drachmas', gear.arrows.some((a) => /bronze/.test(a.id) && a.mats === 'drachma') && gear.arrows.filter((a) => !/bronze/.test(a.id)).every((a) => a.can === false && /m_/.test(a.mats) && /drachma/.test(a.mats)), gear.arrows);
 
     // ---- the training dummy
     const dm = await page.evaluate(async ([x, z]) => {

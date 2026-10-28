@@ -1,0 +1,16 @@
+-- =====================================================================================================================
+-- The Serpent's Oath, BETA ONLINE: JOBS, phase 7, the archer (Roy's jobs spec, SerpentsOath_Jobs.md 9, 15.3, 15.7, 15.8, 6.6;
+-- the coordinator's brief 28.10). Runs after 20261102140000_jobs_t1.sql.
+--
+-- NO SCHEMA OR FUNCTION CHANGE. This file holds the number the brief gave the archer and says why it is empty:
+--   * job_advance (20261101120000_jobs_core.sql) checks the tier's level (spec 2) and primary stat (spec 3.9) only; "the quests
+--     in front of these (spec 15) are the game's". The archer's tier quests (q_job_arc_2..5) gate the master's "Advance" in
+--     the game (js/online/jobs/archer_quests.js, jobplaces.js tierGate), like the first oath's trials in phase 6.
+--   * The ultimates' trials (15.7) gate Iphigenia's stock in the game; buying a skill stays the client's, as in phase 5.
+--   * The arrow quests (15.8) and Teucer's recipes are the game's (jobshops.js ARROW_RECIPES, quests' `done` in the save).
+--   * Quest EXP: every archer quest pays at most expMul .8 (q_job_arc_1's, already live), inside report_progress's bucket
+--     (20261031140000_online_quest_exp_x15.sql: CAP(L) = 4.5 x need(L + 20)).
+--   * The new items (quest items, star / sun shards, set_scythian's five pieces) live in the save like every item.
+-- Nothing to paste. setup.sql needs nothing from this file.
+-- =====================================================================================================================
+select 1 where false; -- (a statement, so a runner that wants one has it; it does nothing)

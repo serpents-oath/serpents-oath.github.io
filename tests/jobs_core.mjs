@@ -129,7 +129,7 @@ if (want('game')) {
     const ov = await page.evaluate(async () => {
       const { SKILLS } = await import('/js/weapons.js'), { JOB_SKILLS } = await import('/js/online/jobskills.js');
       const ex = Object.entries(JOB_SKILLS).filter(([, s]) => s.exists).map(([id]) => id);
-      const later = new Set([...Object.keys(window.__g.mage?.NEW || {}), ...Object.entries(SKILLS).filter(([, s]) => s.phase7).map(([id]) => id)]).size; // phase 7: the mage's NEW and every job's phase7-flagged skills
+      const later = new Set([...Object.keys(window.__g.mage?.NEW || {}), ...Object.entries(SKILLS).filter(([, s]) => s.phase7 || s.jobArc).map(([id]) => id)]).size; // phase 7: the mage's NEW and every job's phase7-flagged skills and the archer's jobArc ones
       return { n: Object.keys(SKILLS).length, later, ex: ex.length, missing: ex.filter((id) => !SKILLS[id]), touched: Object.values(SKILLS).filter((s) => 'job' in s || 'path' in s).length };
     });
     ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills + phase 7\'s new ones; no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 + ov.later && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
