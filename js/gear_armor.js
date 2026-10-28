@@ -809,3 +809,4 @@ for (const def of Object.values(BASES)) {
   const fam = FAM_BY_SET[S.id]; if (fam) PXFAM[def.id] = Object.fromEntries(Object.entries(fam).map(([k, v]) => [S.pal[k], v]));
 }
 export const ARMOR_SETS = Object.keys(ARM);
+KIT.ARM_KITS = ARM; // BETA ONLINE JOBS phase 7 (archer, js/online/jobs/archer.js): the set kits by id, so an online set can reuse a cut in its own palette (read only online)

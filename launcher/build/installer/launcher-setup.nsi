@@ -85,8 +85,8 @@ ShowUninstDetails nevershow
 !insertmacro MUI_LANGUAGE "Hebrew"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 
-LangString WelcomeText ${LANG_ENGLISH} "This installs the ${APPNAME} launcher on this computer. No administrator rights are needed.$\r$\n$\r$\nWhen it opens, the launcher downloads the game, keeps it up to date and starts it.$\r$\n$\r$\nIf an older launcher is installed, it is updated. Your installed game and your saved games are kept."
-LangString WelcomeText ${LANG_HEBREW} "ההתקנה תתקין במחשב את המשגר של ${APPNAME}. אין צורך בהרשאות מנהל.$\r$\n$\r$\nכשהמשגר נפתח, הוא מוריד את המשחק, מעדכן אותו ומפעיל אותו.$\r$\n$\r$\nאם כבר מותקן משגר ישן יותר, הוא יעודכן. המשחק המותקן והמשחקים השמורים נשארים במקומם."
+LangString WelcomeText ${LANG_ENGLISH} "This installs the ${APPNAME} launcher on this computer. No administrator rights are needed.$\r$\n$\r$\nOnly the launcher is installed now. To get the game, open the launcher and press DOWNLOAD; it then keeps the game up to date and starts it.$\r$\n$\r$\nIf an older launcher is installed, it is updated. Your installed game and your saved games are kept."
+LangString WelcomeText ${LANG_HEBREW} "ההתקנה תתקין במחשב את המשגר של ${APPNAME}. אין צורך בהרשאות מנהל.$\r$\n$\r$\nעכשיו מותקן רק המשגר. כדי לקבל את המשחק, פותחים את המשגר ולוחצים על הורדה; מאז הוא מעדכן את המשחק ומפעיל אותו.$\r$\n$\r$\nאם כבר מותקן משגר ישן יותר, הוא יעודכן. המשחק המותקן והמשחקים השמורים נשארים במקומם."
 LangString LaunchNow ${LANG_ENGLISH} "Open ${APPNAME} now"
 LangString LaunchNow ${LANG_HEBREW} "לפתוח את ${APPNAME} עכשיו"
 LangString StillRunning ${LANG_ENGLISH} "${APPNAME} is still open. Close the launcher and the game, then click Retry."

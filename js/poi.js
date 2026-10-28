@@ -479,8 +479,9 @@ function planCity(ctx, S) {
     }
   }
   S.gates = gates; // round 33 (NPC): the watch keeps them (npcs.js guard)
-  // --- a sea gate towards the harbour, where no road gate already looks to the sea
-  if (S.plan.harbour >= 2 && p.seaDir != null && !S.home) {
+  // --- a sea gate towards the harbour, where no road gate already looks to the sea. Elaia too (Roy 28.10: its only way
+  // towards the harbour looked to be the canal's water gate, and that went into the canal; both its gates face inland)
+  if (S.plan.harbour >= 2 && p.seaDir != null) {
     const sx = Math.sin(p.seaDir), sz = Math.cos(p.seaDir), a = Math.atan2(sz, sx), r = rwA(a), x = cx + sx * r, z = cz + sz * r;
     if (!gates.some((q) => Math.hypot(q.x - x, q.z - z) < 40) && dryAt(x, z) != null && !ctx.claimed(x, z, 8)) {
       gates.push({ x, z, ux: sx, uz: sz, ang: a, sea: true, ends: [[x - sz * 8, z + sx * 8], [x + sz * 8, z - sx * 8]] });
@@ -547,7 +548,7 @@ function planCity(ctx, S) {
     if (cr) {
       const L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, X = [A[0] + (B[0] - A[0]) * cr, A[1] + (B[1] - A[1]) * cr];
       const y = Math.min(T.heightAt(X[0] - ux * 7, X[1] - uz * 7), T.heightAt(X[0] + ux * 7, X[1] + uz * 7));
-      addLot(ctx, S, { type: 'cityGate', args: [seed, tint], x: X[0], z: X[1], y, ry: ryAlong(uz, -ux) + (((X[0] - cx) * uz - (X[1] - cz) * ux) < 0 ? Math.PI : 0), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 });
+      addLot(ctx, S, { type: 'cityGate', args: [seed, tint, 1], x: X[0], z: X[1], y, ry: ryAlong(uz, -ux) + (((X[0] - cx) * uz - (X[1] - cz) * ux) < 0 ? Math.PI : 0), rad: 3, noPad: true, noReserve: true, cost: COST.cityGate, lampR: 14 });
       if (L * cr > 10) addWall(A[0], A[1], X[0] - ux * 8, X[1] - uz * 8);
       if (L * (1 - cr) > 10) addWall(X[0] + ux * 8, X[1] + uz * 8, B[0], B[1]);
       towerAt.add(i); towerAt.add((i + 1) % ring.length);
@@ -609,7 +610,8 @@ function planCity(ctx, S) {
   // the lane along the inside of the wall
   { const n = Math.round(TAU * (Rw - 6.5) / 8), pts = []; for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = rwA(a) - 6.5; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } streets.push({ pts, w: 4, wallLane: true }); }
   // the way down to the harbour through the sea gate
-  if (S.seaGate) { const q = S.seaGate, pts = []; for (let d = S.plazaR; d <= Math.hypot(q.x - cx, q.z - cz) + 14; d += 8) pts.push([cx + q.ux * d, cz + q.uz * d]); streets.push({ pts, w: 5.5, road: true, sea: true }); }
+  // (Elaia: only from the ring street inside the wall, so it keeps clear of V's house and its lane, story.js layout)
+  if (S.seaGate) { const q = S.seaGate, pts = []; for (let d = S.home ? rwA(q.ang) - 26 : S.plazaR; d <= Math.hypot(q.x - cx, q.z - cz) + 14; d += 8) pts.push([cx + q.ux * d, cz + q.uz * d]); streets.push({ pts, w: 5.5, road: true, sea: true }); }
   // the main roads through town
   for (const road of T.roads) {
     const P = road.pts; let run = null;
@@ -632,6 +634,9 @@ function planCity(ctx, S) {
     }
   }
   if (canal) canal.paveSegs.forEach((q) => T.addPave(q));
+  // the canal's bridges before the houses (Roy 28.10: streets ran to the canal's edge and stopped, a house could stand
+  // where the street went on), so the rows keep off the bridges and the paving that leads onto them
+  if (canal) planCanalWorks(ctx, S, canal, streets, R);
   // --- houses: rows of attached town houses (insulae, citykit.js) with their fronts on the paving, the inner rings first,
   // then the roads, the grid and the lanes; then the blocks between the streets packed with more rows, back to back.
   // A detailed town house (props.js) takes a single plot now and then. The rows are cheap, so the cap is by area.
@@ -728,8 +733,6 @@ function planCity(ctx, S) {
   });
   if (!S.fountain) put(ctx, S, 'fountain', [seed], 2.8, 4.5, S.plazaR - 3.5, { noPad: true, noGround: true, road: 2.6, gap: 1 });
   for (let i = 0; i < 4; i++) put(ctx, S, 'banner', [tint, seed], .5, S.plazaR + .3, S.plazaR + 1.6, { noPad: true, noGround: true, road: 2, gap: 2, away: true });
-  // --- bridges where the streets cross the canal, quays along it
-  if (canal) planCanalWorks(ctx, S, canal, streets, R);
   S.streets = streets;
   // --- an avenue: the main road from its gate to the agora lined with cypresses and herms
   if (S.plan.avenue) {
@@ -1196,15 +1199,20 @@ function canalCross(c, ax, az, bx, bz) {
 function planCanal(ctx, S, R, kept) {
   const p = S.p, cx = S.cx, cz = S.cz, Rw = S.Rw, w = 6;
   let best = null;
+  // Roy 28.10: a canal that left town through a gatehouse's side (Larisa, Thebai) put the road out of the gate into the
+  // water, and opened the wall beside it. A line passing within 17 m of a gate (its 8 m half width, the canal's, a bank)
+  // is the last choice, though one is still taken when every line does
+  const nearGate = (x, z) => (S.gates || []).some((q) => Math.hypot(x - q.x, z - q.z) < 17);
   const tryLine = (pts) => {
-    let bad = 0, lo = Infinity, hi = -Infinity;
+    let bad = 0, gate = 0, lo = Infinity, hi = -Infinity;
     for (const [x, z] of pts) {
       if (!T.inWorld(x, z)) return;
       if (ctx.claimed(x, z, w / 2 + 2) || kept(x, z, w / 2 + 3) || Math.hypot(x - cx, z - cz) < S.plazaR + 6) bad++;
+      if (nearGate(x, z)) gate++;
       const h = T.heightAt(x, z); if (Math.hypot(x - cx, z - cz) < Rw) { lo = Math.min(lo, h); hi = Math.max(hi, h); }
     }
-    const score = bad * 100 + (hi - lo) * 4;
-    if (!best || score < best.score) best = { score, pts };
+    const score = bad * 100 + gate * 60 + (hi - lo) * 4;
+    if (!best || score < best.score) best = { score, bad, steep: hi - lo >= 25, pts };
   };
   if (S.home) {
     // Elaia: from a basin near the square straight out to the harbour, beside V's house rather than through it
@@ -1225,7 +1233,7 @@ function planCanal(ctx, S, R, kept) {
       }
     }
   }
-  if (!best || best.score >= 100) return null;
+  if (!best || best.bad || best.steep) return null;
   let pts = best.pts;
   // flow downhill: the higher end first; the surface sits a metre and a bit under the lowest bank downstream
   const hs = pts.map(([x, z]) => T.heightAt(x, z));
@@ -1241,19 +1249,39 @@ function planCanal(ctx, S, R, kept) {
 }
 function planCanalWorks(ctx, S, c, streets, R) {
   const g = ctx.g, cx = S.cx, cz = S.cz, bridges = [];
-  // a bridge wherever a paved street crosses
-  for (const st of streets) for (let k = 0; k < st.pts.length - 1; k++) {
-    const [ax, az] = st.pts[k], [bx, bz] = st.pts[k + 1];
-    if (!st.ok[Math.max(0, k - 1)] && !st.ok[Math.min(st.ok.length - 1, k + 1)] && !st.ok[k]) continue;
-    for (let i = 0; i < c.pts.length - 1; i++) {
-      const r = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]); if (!r) continue;
-      const X = [ax + (bx - ax) * r[0], az + (bz - az) * r[0]];
-      if (Math.hypot(X[0] - cx, X[1] - cz) > S.Rw - 3 || bridges.some((b) => Math.hypot(b.x - X[0], b.z - X[1]) < 14)) continue;
-      const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
-      const cdx = c.pts[i + 1][0] - c.pts[i][0], cdz = c.pts[i + 1][1] - c.pts[i][1], cl = Math.hypot(cdx, cdz) || 1;
-      const sin = Math.abs(ux * cdz / cl - uz * cdx / cl), len = Math.min(24, c.w / Math.max(.45, sin) + 7);
-      bridges.push({ x: X[0], z: X[1], ux, uz, len, w: Math.min(st.w, 5.5), level: c.level[i] });
+  // a bridge wherever a paved street crosses. Roy 28.10 ("roads that end at water"): the street's paving stops short of the
+  // water where the bank is low or wet (segOK), and that used to cost the bridge, so the street ran to the canal and
+  // ended there. Now a street paved within two stretches on BOTH sides gets its bridge, and the stretches between are
+  // paved onto it (a ring street or the wall lane wraps round)
+  const bridgeAt = (ax, az, bx, bz, w, level, i) => {
+    const r = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]); if (!r) return null;
+    const X = [ax + (bx - ax) * r[0], az + (bz - az) * r[0]];
+    if (bridges.some((b) => Math.hypot(b.x - X[0], b.z - X[1]) < 14)) return null;
+    const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+    const cdx = c.pts[i + 1][0] - c.pts[i][0], cdz = c.pts[i + 1][1] - c.pts[i][1], cl = Math.hypot(cdx, cdz) || 1;
+    const sin = Math.abs(ux * cdz / cl - uz * cdx / cl), len = Math.min(24, c.w / Math.max(.45, sin) + 7);
+    const b = { x: X[0], z: X[1], ux, uz, len, w: Math.min(w, 5.5), level }; bridges.push(b); return b;
+  };
+  for (const st of streets) {
+    const n = st.ok.length, loop = !!(st.ring || st.wallLane), at = (j) => (loop ? st.ok[((j % n) + n) % n] : j >= 0 && j < n && st.ok[j]);
+    for (let k = 0; k < st.pts.length - 1; k++) {
+      const [ax, az] = st.pts[k], [bx, bz] = st.pts[k + 1];
+      let lo = 0, hi = 0; for (let d = 0; d <= 2 && !lo; d++) if (at(k - d)) lo = d || .5; for (let d = 0; d <= 2 && !hi; d++) if (at(k + d)) hi = d || .5;
+      if (!lo || !hi) continue;
+      for (let i = 0; i < c.pts.length - 1; i++) {
+        const X = segX(ax, az, bx, bz, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1]);
+        if (!X || Math.hypot(ax + (bx - ax) * X[0] - cx, az + (bz - az) * X[0] - cz) > S.Rw - 3) continue;
+        if (!bridgeAt(ax, az, bx, bz, st.w, c.level[i], i)) continue;
+        for (let j = k - Math.floor(lo); j <= k + Math.floor(hi); j++) { const m = loop ? ((j % n) + n) % n : j; if (m < 0 || m >= n || st.ok[m]) continue; const [px, pz] = st.pts[m], [qx, qz] = st.pts[m + 1]; T.addPave({ ax: px, az: pz, bx: qx, bz: qz, w: st.w }); }
+      }
     }
+  }
+  // and where a main road crosses it outside the walls (the canal runs on a little past them; the road bridges of
+  // planRoadBridges are only over the rivers terrain.js knows of, not the towns' canals)
+  for (const road of T.roads) for (let k = 0; k < road.pts.length - 1; k++) {
+    const [ax, az] = road.pts[k], [bx, bz] = road.pts[k + 1];
+    if (Math.min(Math.hypot(ax - cx, az - cz), Math.hypot(bx - cx, bz - cz)) > S.Rw * 1.4) continue;
+    for (let i = 0; i < c.pts.length - 1; i++) bridgeAt(ax, az, bx, bz, 6.5, c.level[i], i);
   }
   for (const b of bridges) {
     const hA = T.heightAt(b.x - b.ux * b.len / 2, b.z - b.uz * b.len / 2), hB = T.heightAt(b.x + b.ux * b.len / 2, b.z + b.uz * b.len / 2);

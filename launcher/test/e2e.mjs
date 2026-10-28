@@ -39,7 +39,7 @@ const frac = (geo.b.width * geo.b.height) / (geo.wa.width * geo.wa.height);
 check('initial window is about 25% of the work area, not maximized/fullscreen, resizable', frac <= 0.255 && !geo.max && !geo.full && geo.resizable, `${geo.b.width}x${geo.b.height} on ${geo.wa.width}x${geo.wa.height} = ${(frac * 100).toFixed(1)}%`);
 await sleep(2500); // let the first clip and the news arrive
 let u = await ui(page);
-check('fresh install shows INSTALL (not CAMPAIGN) with the real version and size', u.primary === 'INSTALL' && /30/.test(u.sub), `${u.primary} / ${u.sub}`);
+check('fresh install shows DOWNLOAD (not CAMPAIGN) with the real version and size', u.primary === 'DOWNLOAD' && /30/.test(u.sub), `${u.primary} / ${u.sub}`);
 check('news from the site source is shown (parsed updates.js)', u.news >= 5, `${u.news} entries`);
 await shot(page, '01-fresh-install-en');
 
@@ -68,7 +68,7 @@ await waitFor(async () => {
 }, { timeout: 120000, every: 200, what: 'install to finish' });
 const mono = samples.every((v, i) => !i || v >= samples[i - 1]);
 check('option 7: the medallion\'s gold ring fills with the download', ringMid != null && Math.abs(ringMid * 100 - samples.find((v) => v > 30)) < 12, `ring ${ringMid == null ? '-' : Math.round(ringMid * 100)}%`);
-check('option 7: a longer name (INSTALLING) is shown whole on CAMPAIGN, not cut', nameMid === 'INSTALLING', String(nameMid));
+check('option 7: a longer name (DOWNLOADING) is shown whole on CAMPAIGN, not cut', nameMid === 'DOWNLOADING', String(nameMid));
 check('install progress is a real, rising percentage (byte-based)', samples.length >= 5 && mono && samples.at(-1) >= 90, samples.join(','));
 check('the launcher UI stays responsive during the download', lag < 1000, `slowest UI round-trip ${lag} ms`);
 u = await ui(page);
@@ -210,7 +210,11 @@ fs.appendFileSync(path.join(v31, 'style.css'), '\n/* round 31 */\n');
 await publish(server, { content: v31, tag: 'v31', round: 31, key: KEY, serial: serial++ });
 server.log.length = 0;
 step('v31 published'); const cssBefore = sha(fs.readFileSync(path.join(root, 'game', 'style.css')));
-await page.evaluate(() => { window.soLauncher.action('retry'); }); // (not awaited: the job only ends after the game closes)
+await page.evaluate(() => { window.soLauncher.action('retry'); });
+// Roy 28.10: a newer release is offered as UPDATE, never downloaded on its own (unless "update automatically" is ticked)
+await waitFor(async () => (await ui(page)).kind === 'update', { what: 'UPDATE offered' });
+check('a newer release while the game runs: UPDATE is offered and nothing is downloaded yet', !server.hits(/content-/).length);
+await page.evaluate(() => { window.soLauncher.action('primary'); }); // UPDATE (not awaited: the job only ends after the game closes)
 await waitFor(async () => /close the game/.test((await ui(page)).status), { what: 'waiting for game' });
 check('update while the game runs: downloaded, then waits for the game to close', sha(fs.readFileSync(path.join(root, 'game', 'style.css'))) === cssBefore);
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/ui/index.html')); w.restore(); });
@@ -336,7 +340,7 @@ check('no launcher release published yet: INSTALL is disabled and the reason is 
 await page.evaluate(() => localStorage.setItem('so-launcher-online', 'beta'));
 await page.reload(); await page.waitForSelector('#primary'); await sleep(1500);
 o = await page.evaluate(() => [document.querySelector('#online-t').textContent, document.querySelector('#online').disabled, document.querySelector('#online-s').textContent].join(','));
-check('BETA ONLINE without an installed game: disabled, like CAMPAIGN (asks to install first)', /^BETA ONLINE,true,Install the game first/.test(o), o);
+check('BETA ONLINE without an installed game: disabled, like CAMPAIGN (asks to install first)', /^BETA ONLINE,true,Download the game first/.test(o), o);
 await page.click('#online', { force: true }); await sleep(300);
 check('BETA ONLINE without an installed game opens nothing', app.windows().length === 1 && !(await ui(page)).modal);
 await shot(page, '23b-beta-online-not-installed');
