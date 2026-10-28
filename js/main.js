@@ -25,6 +25,7 @@ import { createHome, areaOf } from './home.js'; // v31b: the home screen (Roy's 
 import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
 import { installOnlineProgress } from './online/progress.js'; // BETA ONLINE Phase E: level, EXP and time played to the server (online only)
+import { installJobs } from './online/jobs.js'; import { installJobsUi } from './online/jobsui.js'; // BETA ONLINE JOBS (Roy's jobs spec, phases 1-2; installed below, online only)
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
@@ -291,7 +292,8 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   // an old weapon dulls against monsters far above it (see weaponEdge); say so now and then
   const edge = weaponEdge(W, e.level || 1); amount *= edge;
   if (edge < .8 && !e.story && performance.now() > (g.weakHintAt || 0)) { g.weakHintAt = performance.now() + 60000; ui.toast(t(TX.weakWeapon), 5000); }
-  for (const s of W.specials || []) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { amount *= s.mult; audio.sfxPlay('proc_execute'); }
+  const SPECIALS = g.jobs?.specialsOff?.() ? [] : W.specials || []; // BETA ONLINE JOBS (spec 3.8): a weapon over her secondary stat works without its effects
+  for (const s of SPECIALS) if (s.type === 'execute' && e.hp / e.maxHp < s.below) { amount *= s.mult; audio.sfxPlay('proc_execute'); }
   // code 1: her blows kill outright (a ward of the dead still holds: those fights are scripted around it)
   if (cheatOn(g, 'onehit')) { amount = Math.max(amount, e.hp * 4 + 10); if (e.T?.mimic) extra = { ...extra, magic: true }; }
   // round 33: what this blow should be (her level and gear, the move's weight; no roll, no crit, no short blessing): the number's shade
@@ -304,7 +306,7 @@ function hitEnemy(e, mul, heavy, from, extra = {}) {
   if (extra.tick2) return r; // (a skill's second tick: the mana and the weapon's specials came with the first)
   H.mp = Math.min(H.maxMp, H.mp + 2);
   if (!extra.skill) g.skillFx?.chainProc?.(e); // round 31: Chain Lightning, charged into her weapon (skillbook.js chainProc)
-  for (const s of W.specials || []) {
+  for (const s of SPECIALS) {
     const roll = Math.random();
     if (s.type === 'burn' && roll < s.chance) { e.addDot('burn', s.dps * (1 + (H.level - 1) * .05), s.dur); audio.sfxPlay('proc_burn'); }
     else if (s.type === 'poison' && roll < s.chance) { e.addDot('poison', s.dps * (1 + (H.level - 1) * .05), s.dur, s.stacks); audio.sfxPlay('proc_poison'); }
@@ -834,6 +836,7 @@ g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
 if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
+if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js); never in the campaign
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -868,6 +871,7 @@ function castFromSlot(i) { castSkillId(g.hero?.slots[i]); }
 function castSkillId(id) {
   const H = g.hero, p = g.player, s = id && SKILLS[id];
   if (!s || !p || !H.skills.includes(id)) return false;
+  if (g.jobs?.skillLock?.(id)) { ui.toast(g.jobs.lockText(id), 2600); audio.sfxPlay('ui'); return false; } // BETA ONLINE JOBS (spec 7.3): another job's skill, a higher tier, the other path, another job's weapon
   if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return true; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
   if (g.townPeace && !s.peaceOk) { peaceHint(); return false; }
   if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return false;
@@ -1901,16 +1905,17 @@ async function fastTravel(wp) {
   g.cutscene = false; fade(0, .7); autosave();
 }
 g.fastTravel = fastTravel;
+g.invData = () => invData(); // (BETA ONLINE JOBS: jobs.js refreshes the open satchel)
 function invData() {
   const H = g.hero;
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
-    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })),
+    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
     equipped: H.weapon, weaponStyle: H.W.style,
-    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
+    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
-    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id); return { ...s, icon: iconFor(s.id), learned: has, unlocked: has, note: has ? null : s.source, slot: H.slots.indexOf(s.id) }; })
+    skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id); return { ...s, icon: iconFor(s.id), learned: has && !jl, unlocked: has && !jl, note: jl ? g.jobs.lockText(s.id) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)
       .sort((a, b) => (b.learned - a.learned) || ((a.ult ? 1 : 0) - (b.ult ? 1 : 0)) || ((a.rank || 0) - (b.rank || 0)) || ((a.unlock || 1) - (b.unlock || 1))),
     slots: H.slots.slice(),
     keys: input.touch ? undefined : H.slots.map((_, i) => actionKey('skill' + i)), // each skill place's key as the player bound it (keys.js); touch: the arc's I..IV
@@ -2100,6 +2105,7 @@ function togglePause(tab, mode) {
     if (padOn() && !navigator.getGamepads?.().some((p) => p?.connected)) ui.toast(t({ he: 'חברו שלט ולחצו על כפתור כלשהו', en: 'Connect a controller and press any button', es: 'Conecta un mando y pulsa cualquier botón' }), 3200);
   };
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
+  if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
     ui.closeOverlay('pause'); g.leaving = true;
@@ -2280,7 +2286,7 @@ async function startOnline(id) {
   if (!sv.pos) sv.spawn = (gg) => { const at = P.onlineSpawn(gg, T); gg.onlineSpawnAt = at; gg.checkpoint ||= { x: at.x, z: at.z }; return at; };
   g.heroRig = P.heroRigOf(row); // (entities.js Player, deathfx.js: the character's own body)
   g.online = P.onlineSession(g, online, row, { toast: (x) => ui.toast(x, 7000), lang: () => LANG, clock: worldClock });
-  g.onlineChar = { id: row.id, name: row.name, drachma: row.drachma }; // (drachma: the purse the server had, progress.js)
+  g.onlineChar = { id: row.id, name: row.name, drachma: row.drachma, body: row.appearance?.body }; // (drachma: the purse the server had, progress.js; body: the jobs' Hebrew feminine titles)
   UI.fell = { he: `${row.name}: נפילה`, en: `${row.name} is down`, es: `${row.name} ha caído` };
   g.playTime = 0;
   await startGame(sv);
@@ -2359,12 +2365,13 @@ async function startGame(sv) {
   installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
-  await g.onlineStats?.beforeHero?.(); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
+  await g.onlineStats?.beforeHero?.(sv); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
   g.hero = new Hero(sv.hero || {});
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
   if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
+  g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)
   // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
   // seen on the map, the treasure map's cave) would now land on some other cave, so it starts over and an
   // unread treasure map goes back into the satchel
