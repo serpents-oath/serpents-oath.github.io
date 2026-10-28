@@ -14,13 +14,13 @@
 //             the tier; 15.7: the champion, back, and the ultimate learnt from him at the temples' price x1.5
 //   shops     16: Enyo shows the ultimates but does not sell them; Lykos sells the heavy sets' armour of her level
 //   campaign  branch vs master (git archive of BASE_REF on PORT+3/PORT+4): the same skills and numbers, no warrior quests
-//   node tests/jobs_warrior.mjs [sim|cast|mastery|break|party|quests|shops|campaign ...]   Env: PORT (9821), BASE_REF (4689dcf), SHOTS
+//   node tests/jobs_warrior.mjs [sim|cast|mastery|break|party|quests|shops|campaign ...]   Env: PORT (9821), BASE_REF (b083e5c), SHOTS
 import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, masterTree, ROOT } from './jobs_testkit.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
-const PORT = +(process.env.PORT || 9821), BASE_REF = process.env.BASE_REF || '4689dcf';
+const PORT = +(process.env.PORT || 9821), BASE_REF = process.env.BASE_REF || 'b083e5c';
 const OUT = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad';
 const gwait = async (page, secs) => { const t0 = await page.evaluate(() => __g.time); await page.waitForFunction((t) => __g.time >= t, t0 + secs, { timeout: 300000, polling: 100 }).catch(() => {}); };
 const until = (page, fn, arg, ms = 180000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 150 }).catch(() => {});
