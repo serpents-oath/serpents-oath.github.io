@@ -123,7 +123,7 @@ const ONLINE = [
   ['settings', ['#pause'], openSettings],
   // the card a cave's sign shows up close (species/signs.js): she goes to the nearest cave first (so this scene is the last)
   ['cavesign', ['#signzoom'], (page) => page.evaluate(async () => {
-    const g = __g, p = g.player.pos, c = g.caves.filter((q) => !q.den).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], s = g.caveSigns.spot(c);
+    const g = __g, p = g.player.pos, c = window.__rdCave ||= g.caves.filter((q) => !q.den).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], s = g.caveSigns.spot(c); // (the same cave every time: once she stands there, another may be nearer to her)
     if (!g.caveSigns.read(c.id)) { await g.teleport(s.x + 3, s.z + 3); for (let i = 0; i < 150 && !g.caveSigns.read(c.id); i++) await new Promise((r) => setTimeout(r, 200)); }
     const e = g.caveSigns.list.get(c.id); if (e) g.caveSigns.card(e); await new Promise((r) => setTimeout(r, 1000));
   })],
