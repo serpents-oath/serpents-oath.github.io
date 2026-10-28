@@ -1,7 +1,7 @@
 // BETA ONLINE JOBS, phases 3 and 5 (Roy's jobs spec, SerpentsOath_Jobs.md 14-16, 18.2; Roy 28.10): Chiron, the four halls,
 // their people and shops, the quests (15.1, 15.6 with the trial / sneak / job steps), a job replaced at Chiron (5.7), and the
 // campaign exactly as on master.
-//   sql       20261102120000_jobs_places.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): replace_job
+//   sql       20261102130000_jobs_places.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): replace_job
 //             and claim_quest_lethe, every rule, and js/online/jobsdev.js answering the same sequence the same way
 //   game      online (?mode=online&play=1, the page's stand-in server): Chiron at 8 (not at 7), his talk and q_four_paths,
 //             the halls (places, map icons, anchors, music, safe yards, the grove's forest), a first oath at Kallimachos,
@@ -22,7 +22,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'jobs_places' });
-    ok('sql: every migration applies on a fresh database, jobs_places last', pg.files.at(-1) === '20261102120000_jobs_places.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, jobs_places last', pg.files.at(-1) === '20261102130000_jobs_places.sql', pg.files.slice(-2));
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('iphis@x.invalid', '{"username":"iphis"}') returning id`);
     const c = pg.one(`select (public.create_character('Iphis', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const row = (id) => JSON.parse(pg.one(`select row_to_json(x) from (select level, exp, alloc, rev, lethe, jobs, active_job, lethe_claims from public.characters where id = '${id}') x`));
@@ -87,7 +87,7 @@ if (want('sql')) {
     const [b1] = mk2('Kleio'), [b2, u4] = mk2('Thaleia');
     pg2.q(`update public.characters set level = 30, alloc = '{"str":0,"dex":0,"int":0,"luk":0,"vit":40,"hp":0,"mp":0,"spd":0}' where id = '${b1}'`);
     pg2.q(`update public.characters set level = 40 where id = '${b2}'`); pg2.q(`select public.job_advance('${b2}', 'warrior', (select rev from public.characters where id = '${b2}'))`, u4);
-    pg2.migrate('20261102120000_jobs_places.sql');
+    pg2.migrate('20261102130000_jobs_places.sql');
     const a1 = JSON.parse(pg2.one(`select alloc from public.characters where id = '${b1}'`)), a2 = JSON.parse(pg2.one(`select alloc from public.characters where id = '${b2}'`)), want1 = B.normalSplitAdd(30, { vit: 40 });
     ok('sql (Roy 28.10): the migration spends every existing jobless character\'s points once (her 40 VIT kept); a character with a job untouched', a1.str === want1.str && a1.dex === want1.dex && a1.vit === 40 + want1.vit && Object.values(a2).every((v) => v === 0), { a1, a2 });
   }

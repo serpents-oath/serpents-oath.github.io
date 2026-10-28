@@ -215,7 +215,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   // Roy 28.10 (via the coordinator): "existing beta characters and any jobless character with unspent points get their stat
   // points auto-allocated in the normal split (the split that reproduces today's level power, per spec 3.7), so they aren't
   // weak; they can still reset with the free Water of Lethe". The server does the split (rpc auto_allocate_stats, the
-  // migration 20261102120000_jobs_places.sql; balance.js normalSplitAdd is its twin); a dev start spends by hand (tests) unless
+  // migration 20261102130000_jobs_places.sql; balance.js normalSplitAdd is its twin); a dev start spends by hand (tests) unless
   // g.flags.autoAllocDev or force
   let autoBusy = false, autoT = 0, autoSaid = false;
   J.autoAlloc = async ({ force = false } = {}) => {

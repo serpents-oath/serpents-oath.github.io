@@ -60,7 +60,7 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
         if (g.hero) { g.hero.level = row.level; g.hero.exp = row.exp; } // (so the next syncHero keeps them)
         return view();
       }
-      // 20261102120000_jobs_places.sql: replace_job (spec 5.7, the old job archived) and claim_quest_lethe (spec 15.1) (Roy 28.10)
+      // 20261102130000_jobs_places.sql: replace_job (spec 5.7, the old job archived) and claim_quest_lethe (spec 15.1) (Roy 28.10)
       if (name === 'replace_job') {
         const o = a.p_old, n = a.p_new;
         if (!JOB_IDS.includes(o) || !JOB_IDS.includes(n) || o === n) throw err('JOB_INVALID');
