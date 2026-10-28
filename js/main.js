@@ -26,6 +26,7 @@ import { isOnline } from './mode.js'; // v31b: the launcher's BETA ONLINE
 import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: stat points and the O window (installed below, online only)
 import { installOnlineProgress } from './online/progress.js'; // BETA ONLINE Phase E: level, EXP and time played to the server (online only)
 import { installJobs } from './online/jobs.js'; import { installJobsUi } from './online/jobsui.js'; // BETA ONLINE JOBS (Roy's jobs spec, phases 1-2; installed below, online only)
+import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
@@ -326,6 +327,7 @@ g.hitEnemy = (e, mul, heavy, from, extra = {}) => {
   for (let i = 1; i < n; i++) g.skillFx?.after(i * .13, () => { if (!e.dead) hitEnemy(e, part, heavy, at, { ...extra, ticks: 0, skill: true, tick2: true, knock: 0, stun: 0, stagger: 0 }); });
   return hitEnemy(e, part, heavy, from, { ...extra, ticks: 0, skill: true });
 };
+g.basicHit = hitEnemy; // BETA ONLINE JOBS (jobarms.js): an arrow or a wand's orb lands as her basic blow
 // a skill's blow of a set size (Riposte sends back what it swallowed): it still rolls her crit
 g.hitRaw = (e, amount, from, extra = {}) => {
   if (!e || e.dead) return false; const H = g.hero, { crit, mult } = critRoll(H, g.critBonus || 0);
@@ -836,7 +838,7 @@ g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
 if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
-if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js); never in the campaign
+if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -2372,6 +2374,7 @@ async function startGame(sv) {
   if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
   g.stage = sv.stage || 0; g.flags = sv.flags || {};
   g.jobs?.attach?.(g.hero, sv.hero || {}); // BETA ONLINE JOBS: the active job's skills, bar and gear sets from the save (jobs.js)
+  if (isOnline()) { try { await (await import('./online/jobplaces.js')).installJobPlaces(g, { ui }); } catch (e) { console.warn('jobplaces', e); } } // BETA ONLINE JOBS phases 3, 5: Chiron, the four halls, their quests and shops (before the land streams; never in the campaign)
   // round 19 set the caves into hills, and their ids moved with them: what a save keeps by cave id (a looted chest, a cave
   // seen on the map, the treasure map's cave) would now land on some other cave, so it starts over and an
   // unread treasure map goes back into the satchel

@@ -22,7 +22,7 @@ const PI = Math.PI, HP = PI / 2;
 // Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
 // turns an old save's id into the new one, rollItem picks a drop, legacy(id) looks an old id up (set below), shieldAllowed the
 // hands rule. Kept as hooks so this file never imports catalog.js (catalog.js imports this one).
-export const CATALOG = { resolve: null, migrateId: null, legacy: null, rollItem: null, catOf: null, shieldAllowed: null };
+export const CATALOG = { resolve: null, migrateId: null, legacy: null, rollItem: null, catOf: null, shieldAllowed: null, offKind: null }; // (offKind: set online by js/online/jobarms.js)
 // what a builder is building right now (catalog models read the item's grade and identity from it: gearkit.js)
 export const BUILD_CTX = { item: null };
 
@@ -860,7 +860,7 @@ export function meetsNeeds(skill, style, hero) {
 // 'shield'). She has one up when her weapon is one-handed (a sword or a spear) and a shield is worn. A save from before the
 // slot existed (no 'shield' key in hero.gear at all) still counts the shield its weapon came with, as it always did.
 export function hasShield(hero) {
-  if (hero && CATALOG.shieldAllowed && hero.gear && 'shield' in hero.gear) return !!hero.gear.shield && CATALOG.shieldAllowed(hero.weapon, hero.level || 1); // round 33: the hands rule (catalog.js), two-handed mastery included
+  if (hero && CATALOG.shieldAllowed && hero.gear && 'shield' in hero.gear) return !!hero.gear.shield && !CATALOG.offKind?.(hero.gear.shield) && CATALOG.shieldAllowed(hero.weapon, hero.level || 1); // (offKind, online jobs only: arrows, a charm or a focus is no shield) // round 33: the hands rule (catalog.js), two-handed mastery included
   const w = hero && forgedWeapon(hero.weapon); if (!w || (w.style !== 'blade' && w.style !== 'spear')) return false;
   return hero.gear && 'shield' in hero.gear ? !!hero.gear.shield : !!w.shield;
 }

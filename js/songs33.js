@@ -277,6 +277,9 @@ export function townTheme(id, place = {}, biome = '') {
 export function townVariant(id) { const V = [[0, null], [2, 'pulse50'], [-2, 'pulse12'], [3, 'aulos']]; return FIXED[id] || THEMES['town_' + id] ? V[0] : V[hash(id + '#v') % V.length]; }
 // a landmark or a realm with a theme of its own ('lm_heroes', 'rl_underworld' ...)
 export const hasTheme = (k) => !!THEMES[k];
+// BETA ONLINE JOBS (js/online/jobplaces.js): a landmark's theme from a brief at run time, online only (the four halls); answers
+// the songs for audio.addSongs (day, _night, _combat), or null when the id has one already
+export function addTheme(id, B) { if (THEMES[id]) return null; const T = (THEMES[id] = compose(id, B)); return { [id]: T.day, [id + '_night']: T.night, [id + '_combat']: T.combat }; }
 // the lands: biome name -> theme
 export const REGION_OF = { MEADOW: 'reg_meadow', OLIVE: 'reg_meadow', FARM: 'reg_meadow', GARDEN: 'reg_meadow', FOREST: 'reg_grove', PINE: 'reg_grove',
   BEACH: 'reg_coast', SEA: 'reg_coast', SCRUB: 'reg_highland', ROCK: 'reg_highland', SNOW: 'reg_highland', MARSH: 'reg_marsh', DARK: 'reg_barrow', HEROES: 'reg_barrow', VOLCANIC: 'reg_barrow' };

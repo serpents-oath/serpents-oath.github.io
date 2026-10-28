@@ -554,7 +554,7 @@ function register(id) {
     const w = { ...common, style: C.style, tier: tierOf(lvl), dmg: st.power, speed: r4(C.tempo * (1 + st.atkSpeed)), reach: C.reach, crit: r4(CRIT_BASE + st.crit), element: elementOf(def),
       trail: swingOf(def), specials: [], special: F ? { type: 'family', he: `${F.passive.name.he}: ${F.passive.desc.he}`, en: `${F.passive.name.en}: ${F.passive.desc.en}` } : null,
       cleave: C.cleave + (lvl >= 100 ? 1 : 0) + (g === 2 ? 1 : 0), twoHanded: C.hands !== 1, shield: null, dps: r4(st.power * styleRate(C.style, C.tempo * (1 + st.atkSpeed))), suit: def.setId,
-      skill: r4(st.power * styleRate(C.style, C.tempo) / RB) }; // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
+      skill: r4(st.power * styleRate(C.style, C.tempo) / RB * (C.skillK || 1)) }; // (skillK: online jobs' wand and staff, spec 6.1: a light basic blow, a full skill) // skill: the sword-equal blow skills ride (rpg.js skillBase), so a pair's quick light blows don't shrink its skills and a slow heavy one doesn't swell them
     Object.defineProperty(WEAPONS, id, { value: w, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
     return w;
   }
@@ -562,7 +562,7 @@ function register(id) {
   if (st.defense) bonus.guard = st.defense; if (st.hp) bonus.hp = st.hp; if (st.power) bonus.power = st.power; if (st.crit) bonus.crit = st.crit;
   if (st.atkSpeed) bonus.atkSpeed = st.atkSpeed; if (st.move) bonus.speed = st.move; if (st.block) bonus.block = st.block;
   for (const [k, v] of Object.entries(st.extra)) bonus[k] = (bonus[k] || 0) + v;
-  const x = { ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' ? def.id : undefined, flight: cat === 'wings' && !def.cape ? !!def.flight : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || '#8a8070' };
+  const x = { ...common, slot: HERO_SLOT[cat], kind: cat === 'shield' || C.hands === 'off' ? def.id : undefined, flight: cat === 'wings' && !def.cape ? !!def.flight : undefined, bonus, authBonus: {}, affixes: [], color: (SET_BY[def.setId]?.pal.m) || def.color || '#8a8070' }; // (hands 'off' besides the shield: online jobs' arrows, charm, focus)
   Object.defineProperty(GEAR, id, { value: x, enumerable: !id.includes('@') && !g, configurable: true, writable: true });
   return x;
 }
@@ -615,7 +615,7 @@ export function migrateId(id, lookup) {
 // ------------------------------------------------------------------ what drops, what is sold (drops.js, shops.js)
 // bases whose window holds lvl, of a kind: 'weapon' (the 7 weapon categories), 'gear' (armour and shields) or a category
 export function basesAt(lvl, kind) {
-  return BASE_IDS.map((b) => BASES[b]).filter((d) => d.lvl <= lvl && d.max >= lvl)
+  return BASE_IDS.map((b) => BASES[b]).filter((d) => d.lvl <= lvl && d.max >= lvl && !d.noRoll) // (noRoll: online jobs' arrows, never a drop: spec 6.2a)
     .filter((d) => !kind || (kind === 'weapon' ? isWeaponType(d.cat) : kind === 'gear' ? !isWeaponType(d.cat) : d.cat === kind));
 }
 export function rollItem(lvl, rnd = Math.random, { kind, grade = 0 } = {}) {
@@ -638,8 +638,13 @@ export function catOf(id) {
 }
 export const familyOf = (id) => { const P = parseId(id); if (P) return P.def.family; const raw = typeof id === 'string' ? id.replace(/\^[el]$/, '') : ''; return (HEIRLOOMS[raw] || (/^f~keres_scythe~/.test(id) ? HEIRLOOMS.keres_scythe : /^f~tide_trident~/.test(id) ? HEIRLOOMS.tide_trident : null))?.family || null; };
 // may the off-hand hold a shield next to this main-hand weapon, for a hero of this level?
-export function shieldAllowed(weaponId, level) {
-  const c = catOf(weaponId); if (!c) return true;
+// BETA ONLINE JOBS (spec 6.1): the off hand takes one kind per job. A weapon category with `offs` (online/jobarms.js: bow ->
+// arrows, dagger -> charm, wand -> focus) takes only those; an off-hand category other than the shield goes only beside one
+// that lists it. offId (the piece asked about, or none: may the slot be used at all). The campaign has neither: unchanged.
+export function shieldAllowed(weaponId, level, offId = null) {
+  const c = catOf(weaponId), oc = offId ? catOf(offId) : null;
+  if (CATS[c]?.offs || (oc && oc !== 'shield' && CATS[oc]?.hands === 'off')) return !!CATS[c]?.offs && (!oc || CATS[c].offs.includes(oc));
+  if (!c) return true;
   const C = CATS[c]; if (!C) return true;
   if (C.hands === 1) return true;
   if (C.hands === 2) return level >= MASTERY_LEVEL;
@@ -649,7 +654,7 @@ export function shieldAllowed(weaponId, level) {
 // hand with a shield, level 100+), 'pair' (a matched pair)
 export function stanceOf(weaponId, shieldId, level) {
   const c = catOf(weaponId), C = CATS[c];
-  if (!C || C.hands === 1) return 'one';
+  if (!C || C.hands === 1 || C.offs) return 'one'; // (online jobs: a bow with its arrows, a wand with its focus: the off hand counts)
   if (C.hands === 'pair') return 'pair';
   return shieldId && level >= MASTERY_LEVEL ? 'mastery' : 'two';
 }
@@ -722,7 +727,7 @@ export function effectiveWeapon(w, eq, stats) {
   let style = w.style;
   if (eq.stance === 'mastery' && C?.mastery) style = C.mastery;
   const as = Math.min(CAPS.atkSpeed, stats.atkSpeed || 0); // armour, wings, boots and the set package (the weapon's own is in w.speed already)
-  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, C.tempo) / RB) : undefined, speed: r4(w.speed * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
+  return { ...w, style, dmg: Math.round(w.dmg * eq.gripMul * 10) / 10, skill: w.cat && C?.tempo ? r4(w.dmg * eq.gripMul * styleRate(style, C.tempo) / RB * (C.skillK || 1)) : undefined, speed: r4(w.speed * (1 + as)), stance: eq.stance, gripMul: eq.gripMul, baseStyle: w.style };
 }
 
 // ------------------------------------------------------------------ itemInfo (the UI contract)
@@ -731,7 +736,7 @@ export function itemInfo(id) {
   const P = parseId(id);
   if (P) {
     const { def, lvl, rarity } = P, s = def.setId && SET_BY[def.setId], F = FAMILIES[def.family], st = finalStats(def, lvl, rarity), C = CATS[def.cat];
-    const wt = isWeaponType(def.cat) || def.cat === 'shield' ? def.cat : null;
+    const wt = isWeaponType(def.cat) || def.cat === 'shield' || C.hands === 'off' ? def.cat : null;
     return { id, baseId: def.id, name: def.name, desc: def.desc, rarity, reqLevel: lvl, slot: C.armor ? def.cat : 'weapon', weaponType: wt, setId: def.setId || null, setName: s ? s.name : null,
       family: def.family || null, familyName: F ? F.name : null, familyPassive: F ? { name: F.passive.name, desc: F.passive.desc } : null,
       stats: { power: st.power, atkSpeed: st.atkSpeed, crit: st.crit, defense: st.defense, hp: st.hp, move: st.move }, block: st.block, extra: st.extra,

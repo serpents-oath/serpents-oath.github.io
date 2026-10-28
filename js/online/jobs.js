@@ -32,8 +32,12 @@ import { JOB_SKILLS } from './jobskills.js';
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SHARE = .3; // spec 5.4: the job not played gets 30% of the EXP
 export const SWITCH_CD = 10, LOADOUT_CD = 3; // s between Switch Main presses (spec 5.3) and between set changes (5.5)
-// the weapon styles of each job (spec 6.1: the new styles come in phase 4; every weapon in the game today is a warrior's)
-const STYLE_JOB = { dagger: 'rogue', bow: 'archer', greatbow: 'archer', wand: 'mage', staff: 'mage' };
+// the weapon styles of each job (spec 6.1): blade, spear, polearm and twohand are the warrior's; dual and dagger the rogue's
+// (6.3: "all 11 existing pairs move to the rogue's line"); bow and greatbow the archer's; wand and staff the mage's (phase 4,
+// jobarms.js). bowmelee: a bow held with no arrows on (6.2a), still the archer's own weapon
+export const STYLE_JOB = { dual: 'rogue', dagger: 'rogue', bow: 'archer', greatbow: 'archer', bowmelee: 'archer', wand: 'mage', staff: 'mage' };
+// the off hand of each job (spec 6.1): shield / arrows / charm / focus (catalog categories; jobarms.js adds the last three)
+export const OFF_JOB = { shield: 'warrior', arrows: 'archer', charm: 'rogue', focus: 'mage' };
 
 // the job and tier names (spec 2), with the Hebrew feminine forms (the note under the table: by the character's body)
 export const JOB_NAME = {
@@ -58,8 +62,10 @@ export const JX = {
     tier: L('הכישור הזה נפתח בעבודה {n} של המקצוע.', 'This skill opens at job {n} of the class.', 'Esta habilidad se abre en el trabajo {n}.'),
     path: L('הכישור הזה שייך לדרך האחרת של האשף.', "This skill belongs to the mage's other path.", 'Esta habilidad es de la otra senda del mago.'),
     weapon: L('הנשק שבידך שייך למקצוע אחר: בלי כישורים, ומכה רגילה חלשה.', 'The weapon in your hand belongs to another job: no skills, and a weak basic attack.', 'El arma en tu mano es de otra clase: sin habilidades y con un ataque básico débil.'),
+    arrows: L('צריך חצים: שימי חצים ביד השנייה.', 'Needs arrows: put arrows in your off hand.', 'Necesitas flechas: ponlas en la otra mano.'),
   },
   weak: L('הנשק דורש {stat} {n} (יש לך {have}): הוא עובד ב־50% ובלי האפקטים שלו.', 'This weapon needs {stat} {n} (you have {have}): it works at 50% and without its effects.', 'Esta arma requiere {stat} {n} (tienes {have}): funciona al 50% y sin sus efectos.'),
+  autoAlloc: L('הנקודות שלך חולקו כרגיל (STR, DEX, VIT). רוצה אחרת? מי לתה מאפסים אותן (O).', 'Your points were placed the usual way (STR, DEX, VIT). Want them otherwise? The Water of Lethe resets them (O).', 'Tus puntos se repartieron como siempre (STR, DEX, VIT). ¿Los quieres de otra forma? El Agua del Leteo los reinicia (O).'),
   weakShort: L('דורש {stat} {n}', 'Needs {stat} {n}', 'Requiere {stat} {n}'),
   otherLevel: L('ה{job} שלך הגיע לרמה {n} (+{p} נקודות).', 'Your {job} reached level {n} (+{p} points).', 'Tu {job} llegó al nivel {n} (+{p} puntos).'),
   switched: L('עכשיו את {title}, רמה {n}.', 'You are now a {title}, level {n}.', 'Ahora eres {title}, nivel {n}.'),
@@ -92,7 +98,15 @@ export const JX = {
     SWITCH_COOLDOWN: L('עוד רגע: אפשר להחליף מקצוע פעם ב־10 שניות.', 'A moment: jobs can be switched once every 10 seconds.', 'Un momento: se puede cambiar de clase cada 10 segundos.'),
     NO_SECOND_JOB: L('עוד אין לך מקצוע שני.', 'You have no second job yet.', 'Aún no tienes una segunda clase.'),
     NO_LETHE: L('אין לך מי לתה.', 'You have no Water of Lethe.', 'No tienes Agua del Lete.'),
+    NOT_HELD: L('המקצוע הזה לא שלך.', "That job isn't yours.", 'Esa clase no es tuya.'),
+    JOB_INVALID: L('אין מקצוע כזה.', 'There is no such job.', 'No existe esa clase.'),
+    NO_JOB: L('קודם צריך מקצוע.', 'You need a job first.', 'Primero necesitas una clase.'),
+    QUEST_CLAIMED: L('את מי הלתה של המשימה הזו כבר קיבלת.', "You already got this quest's Water of Lethe.", 'Ya recibiste el Agua del Lete de esta misión.'),
+    QUEST_INVALID: L('המשימה הזו לא נותנת מי לתה.', "This quest gives no Water of Lethe.", 'Esta misión no da Agua del Lete.'),
+    NO_DRACHMA: L('אין לך מספיק דרכמות.', "You don't have enough drachmas.", 'No tienes suficientes dracmas.'),
   },
+  replaced: L('{old} נשמר בצד. עכשיו את {title}.', '{old} is set aside. You are now a {title}.', '{old} queda guardada. Ahora eres {title}.'),
+  letheGot: L('קיבלת מי לתה.', 'You received a Water of Lethe.', 'Recibiste un Agua del Lete.'),
 };
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const STAT_AB = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK' };
@@ -101,11 +115,12 @@ export function weaponJob(id) {
   const w = forgedWeapon(id); if (!w) return null;
   return w.job || STYLE_JOB[w.style] || STYLE_JOB[CATS[catOf(id)]?.style] || 'warrior';
 }
-// Until the jobs' own weapons come (spec 18.1 phase 4: dagger, bow, greatbow, wand, staff) an archer, a rogue or a mage has none
-// in the game: then every weapon counts as the job's own (no x.6, no skill lock), and the secondary-stat need (3.8) still holds
-let ARMED = null;
-export const jobHasWeapons = (j) => { if (!ARMED) { ARMED = new Set(['warrior']); for (const w of Object.values(WEAPONS)) if (STYLE_JOB[w.style]) ARMED.add(STYLE_JOB[w.style]); for (const c of Object.values(CATS)) if (STYLE_JOB[c?.style]) ARMED.add(STYLE_JOB[c.style]); } return ARMED.has(j); };
-export const weaponFits = (id, j) => weaponJob(id) === j || (!!forgedWeapon(id) && !jobHasWeapons(j));
+// Phase 4 (jobarms.js) gave every job its own weapons, so the phase-2 stand-in ("until then every weapon counts as an archer's,
+// a rogue's or a mage's own") is gone: a weapon of another job hits x.6 with the level's power and casts no skills (decision
+// 19.7). jobHasWeapons stays for the callers that ask (true for a job with a weapon in the tables)
+export const jobHasWeapons = (j) => j === 'warrior' || Object.values(CATS).some((c) => STYLE_JOB[c?.style] === j) || Object.values(WEAPONS).some((w) => STYLE_JOB[w.style] === j);
+export const weaponFits = (id, j) => weaponJob(id) === j;
+export const offJob = (id) => OFF_JOB[catOf(id)] || (GEAR[id]?.slot === 'shield' ? 'warrior' : null);
 
 // what a learnt skill cost her at a temple (shops.js skillCost / skillcat.js catPrice), or 0: a quest's or a god's gift was free
 function paidPrice(id) {
@@ -197,21 +212,37 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     if (!other || other.job !== sj || tot(x) > tot(other)) other = { job: sj, level: x.level, exp: x.exp, frac: x.frac || 0 };
   };
   J.onRow = () => { if (H) { refreshAll(); } };
+  // Roy 28.10 (via the coordinator): "existing beta characters and any jobless character with unspent points get their stat
+  // points auto-allocated in the normal split (the split that reproduces today's level power, per spec 3.7), so they aren't
+  // weak; they can still reset with the free Water of Lethe". The server does the split (rpc auto_allocate_stats, the
+  // migration 20261102120000_jobs_places.sql; balance.js normalSplitAdd is its twin); a dev start spends by hand (tests) unless
+  // g.flags.autoAllocDev or force
+  let autoBusy = false, autoT = 0, autoSaid = false;
+  J.autoAlloc = async ({ force = false } = {}) => {
+    if (autoBusy || !H || job() || !S?.bound || !S.hasJobs || S.unspent <= 0) return null;
+    if (S.local && !force && !g.flags?.autoAllocDev) return null;
+    autoBusy = true;
+    try {
+      const r = await S.call('auto_allocate_stats', {});
+      if (r.ok) { H.clamp?.(); refreshAll(); if (!autoSaid) { autoSaid = true; toast(t(JX.autoAlloc), 6000); } }
+      return r;
+    } finally { autoBusy = false; }
+  };
+  g.updaters?.push({ fn: (dt) => { if ((autoT += dt) < 2 || g.state !== 'play') return; autoT = 0; J.autoAlloc(); } });
 
   // ---------------------------------------------------------------- hits, weapons, evasion
   J.weaponJob = weaponJob; J.weaponFits = weaponFits; J.jobHasWeapons = jobHasWeapons;
   // the secondary-stat need of a job weapon (spec 3.8), or null when it does not apply (no job; another job's weapon)
   J.weaponNeed = (id = H?.weapon) => {
     const j = job(), w = forgedWeapon(id); if (!j || !w || !weaponFits(id, j)) return null;
-    const k = JOB_STATS[j].secondary; return { stat: k, need: weaponNeed(itemLevel(w), w.rarity === 'legendary'), have: S.alloc[k] | 0 };
+    const k = JOB_STATS[j].secondary; return { stat: k, need: Math.ceil(weaponNeed(itemLevel(w), w.rarity === 'legendary') * (J.needMul?.(id) || 1)), have: (S.alloc[k] | 0) + (J.gearStat?.(k) || 0) }; // (needMul: the Bow of Odysseus asks twice; gearStat: a charm's LUK, jobarms.js)
   };
   J.weaponWeak = (id = H?.weapon) => { const n = J.weaponNeed(id); return !!n && n.have < n.need; };
-  // a shield is a warrior's off hand (spec 3.8: "every weapon and off hand of a job"): marked red in the satchel when unmet
-  J.gearWeak = (id) => {
-    const j = job(), G = GEAR[id]; if (j !== 'warrior' || G?.slot !== 'shield') return false;
-    return (S.alloc.dex | 0) < weaponNeed(itemLevel(G), G.rarity === 'legendary');
-  };
-  J.weakText = (id) => { const n = J.weaponNeed(id) || (J.gearWeak(id) ? { stat: 'dex', need: weaponNeed(itemLevel(GEAR[id]), GEAR[id].rarity === 'legendary'), have: S.alloc.dex | 0 } : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : ''; };
+  // the off hand of the job (spec 3.8: "every weapon and off hand of a job"; 6.1: shield / arrows / charm / focus): marked red in
+  // the satchel when its secondary-stat need is not met
+  const offNeed = (id) => { const j = job(), G = GEAR[id]; if (!j || G?.slot !== 'shield' || offJob(id) !== j) return null; const k = JOB_STATS[j].secondary; return { stat: k, need: weaponNeed(itemLevel(G), G.rarity === 'legendary'), have: (S.alloc[k] | 0) + (J.gearStat?.(k) || 0) }; };
+  J.gearWeak = (id) => { const n = offNeed(id); return !!n && n.have < n.need; };
+  J.weakText = (id) => { const n = J.weaponNeed(id) || (J.gearWeak(id) ? offNeed(id) : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : ''; };
   J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j); };
   // the multiplier on a hit (main.js hitEnemy and skillcore.js's damage over time, through g.statDamage)
   J.hitMul = (x = {}) => {
@@ -231,7 +262,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   // LUK (spec 3.6): does this blow miss her? Answers the floating text, or null. o.src: the attacker when the caller knows
   // it; else the nearest monster to where the blow came from. (Never asked for o.pierce, o.tick, o.ground: entities.js)
   J.evade = (from, o = {}) => {
-    if (!H) return null; const luk = S.alloc.luk | 0; if (!luk) return null;
+    if (!H) return null; const luk = (S.alloc.luk | 0) + (J.gearStat?.('luk') || 0); if (!luk) return null; // (+ a charm's LUK, jobarms.js)
     const e = o.src?.level ? o.src : nearestFoe(from); if (!e) return null;
     const ch = evadeChance(luk, H.level, e.level || 1, { elite: !!e.elite, boss: !!(e.boss || e.T?.boss), blind: e.blind || 0 });
     if (!(Math.random() < ch)) return null;
@@ -253,6 +284,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     const ov = JOB_SKILLS[id];
     if (ov) { if (ov.job !== j) return 'job'; if (ov.tier > tierOf(j)) return 'tier'; if (ov.path && ov.path !== pathOf(j)) return 'path'; }
     if (J.offJob()) return 'weapon';
+    if (ov?.needs === 'bow' && !J.arrowsOn?.()) return 'arrows'; // spec 6.2a: a bow skill needs the bow AND arrows on (jobarms.js)
     return null;
   };
   J.lockText = (id) => { const k = J.skillLock(id); return k ? fmt(t(JX.lock[k]), { n: JOB_SKILLS[id]?.tier }) : ''; };
@@ -387,8 +419,36 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     firstOath: (j) => J.advance(j),
     secondOath: (j) => J.advance(j),
     advance: (path) => J.advance(job(), path),
-    // spec 5.7 (replace a job for Lethe + drachmas, the old one archived): phase 3
-    replace: async () => ({ ok: false, code: 'NOT_YET' }),
+    // spec 5.7: "replace a job: Water of Lethe + drachmas; the old job is archived" (Roy 28.10). The water is the server's
+    // (replace_job takes it); the drachmas are the game's, like every price: 500 + 20 a level of the job that leaves
+    price: (o = job()) => 500 + 20 * ((o === job() ? H?.level : jobsNow()[o]?.level) | 0),
+    replace: async (o, n) => {
+      if (!H) return { ok: false, code: 'NO_HERO' };
+      const d = J.chiron.price(o); if ((H.items.drachma | 0) < d) { toast(JX.err.NO_DRACHMA); return { ok: false, code: 'NO_DRACHMA' }; }
+      const wasActive = o === job(); if (wasActive) await g.onlineProgress?.flush?.();
+      const r = await S.call('replace_job', { p_old: o, p_new: n });
+      if (!r.ok) { toast(JX.err[r.code] || r.code); return r; }
+      H.addItem('drachma', -d);
+      kit[o] = { ...kit[o], ...(wasActive ? snapKit() : {}), archived: true }; // (the archived job's kit stays: it comes back as it was)
+      if (wasActive) {
+        const v = r.view; H.level = v.level; H.exp = v.exp ?? 0; H.cds = {};
+        H.skills = []; H.slots = [null, null, null, null, null, null]; H.ult = null;
+        kit[n] ||= { skills: [], slots: [null, null, null, null, null, null], ult: null, loadout: kit[o]?.loadout ?? 0 };
+        delete kit[n].archived; putKit(kit[n]); S.setActive?.({ job: n, level: v.level, alloc: v.alloc }); H.clamp?.();
+      } else { kit[n] ||= { skills: [], slots: [null, null, null, null, null, null], ult: null, loadout: 1 }; delete kit[n].archived; }
+      const sj = secondId(), x = sj && r.view.jobs[sj]; other = x ? { job: sj, level: x.level, exp: x.exp, frac: x.frac || 0 } : null;
+      g.jobArms?.giveStarters?.(n, { job: o, tier: 1, equip: wasActive }); // (a new job: its starter pieces; an archived one back: a weapon of its tier)
+      sfx('levelup'); toast(fmt(t(JX.replaced), { old: J.jobName(o), title: J.title(n) }), 6000);
+      refreshAll(); g.autosave?.(); g.onlineProgress?.report?.({ now: true });
+      return r;
+    },
+  };
+  // a quest's Water of Lethe (spec 15.1: q_four_paths gives one): the server keeps who claimed what (claim_quest_lethe)
+  J.claimLethe = async (q) => {
+    const r = await S.call('claim_quest_lethe', { p_quest: q });
+    if (!r.ok) { if (r.code !== 'QUEST_CLAIMED') toast(JX.err[r.code] || r.code); return r; }
+    J.showLethe(); toast(JX.letheGot, 4000); refreshAll(); g.autosave?.();
+    return r;
   };
   // the next tier of the active job: {tier, level, primary, ready} (for the stats window and the job masters)
   J.nextTier = (j = job()) => {

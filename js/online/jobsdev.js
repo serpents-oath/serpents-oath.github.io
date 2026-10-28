@@ -3,7 +3,7 @@
 // server/supabase/migrations/20261101120000_jobs_core.sql (allocate_stats with p_job, reset_stats, job_advance, switch_job;
 // tests/jobs_core.mjs runs the SQL on a real Postgres and checks the two agree), on one row kept here. Nothing is saved: a
 // reload starts over (dev starts are ?nosave=1 anyway). The row's level and EXP are the hero's own (no report_progress here).
-import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem } from './balance.js';
+import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem, normalSplitAdd } from './balance.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 const empty = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -58,6 +58,33 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
         Object.assign(row.jobs[a0], { level: row.level, exp: row.exp, alloc: { ...row.alloc } });
         const n = row.jobs[nx]; row.active_job = nx; row.level = n.level; row.exp = n.exp; row.alloc = { ...n.alloc }; row.switchedAt = now();
         if (g.hero) { g.hero.level = row.level; g.hero.exp = row.exp; } // (so the next syncHero keeps them)
+        return view();
+      }
+      // 20261102120000_jobs_places.sql: replace_job (spec 5.7, the old job archived) and claim_quest_lethe (spec 15.1) (Roy 28.10)
+      if (name === 'replace_job') {
+        const o = a.p_old, n = a.p_new;
+        if (!JOB_IDS.includes(o) || !JOB_IDS.includes(n) || o === n) throw err('JOB_INVALID');
+        if (!row.jobs[o] || row.jobs[o].archived) throw err('NOT_HELD');
+        if (row.jobs[n] && !row.jobs[n].archived) throw err('JOB_TAKEN');
+        if (row.lethe < 1) throw err('NO_LETHE');
+        const was = row.active_job === o, jo = row.jobs[o];
+        if (was) Object.assign(jo, { level: row.level, exp: row.exp, alloc: { ...row.alloc } });
+        Object.assign(jo, { archived: true, frac: 0 });
+        const lv = Math.max(1, Math.min(300, jo.level | 0 || 1));
+        const jn = row.jobs[n] ? Object.assign(row.jobs[n], { archived: false, frac: 0 }) : (row.jobs[n] = { level: Math.min(30, lv), exp: 0, tier: 1, path: null, alloc: empty(), frac: 0, archived: false });
+        if (was) { row.active_job = n; row.level = jn.level; row.exp = jn.exp; row.alloc = { ...cleanAlloc(jn.alloc) }; if (g.hero) { g.hero.level = row.level; g.hero.exp = row.exp; } }
+        row.lethe--; return view();
+      }
+      if (name === 'claim_quest_lethe') {
+        if (!['q_four_paths'].includes(a.p_quest)) throw err('QUEST_INVALID');
+        if (!row.active_job) throw err('NO_JOB');
+        row.lethe_claims ||= []; if (row.lethe_claims.includes(a.p_quest)) throw err('QUEST_CLAIMED');
+        row.lethe = Math.min(1000, row.lethe + 1); row.lethe_claims.push(a.p_quest); return view();
+      }
+      // the normal split of a jobless character (Roy 28.10): private.normal_split / auto_allocate_stats
+      if (name === 'auto_allocate_stats') {
+        if (row.active_job) throw err('HAS_JOB');
+        const add = normalSplitAdd(row.level, row.alloc); if (add) for (const k of STAT_KEYS) row.alloc[k] += add[k];
         return view();
       }
       throw err('UNEXPECTED');

@@ -1045,13 +1045,17 @@ const Q = [
 export const ONLINE_QUEST_EXP = 1.5;
 const QUEST_EXP = isOnline() ? ONLINE_QUEST_EXP : 1;
 const BY = Object.fromEntries(Q.map((q) => [q.id, q]));
-for (const q of Q) {
+function settle(q) {
   q.steps = q.steps.slice();
   if (!q.noReturn) q.steps.push({ k: 'return' });
   // an explicit return step may name what the giver takes back
   for (const s of q.steps) if (s.k === 'return' && s.take) q.take = [...(q.take || []), ...s.take];
   q.reward.exp = Math.round(expFor(q.lvl) * (q.expMul || .45) * QUEST_EXP);
 }
+for (const q of Q) settle(q);
+// BETA ONLINE JOBS (js/online/jobquests.js): the jobs' quests join the table at run time, online only, before the Quests are
+// made (a saved quest of an id the table does not know is dropped); never called in the campaign
+export function addQuests(list) { for (const q of list) { if (BY[q.id]) continue; settle(q); Q.push(q); BY[q.id] = q; } }
 
 const TXQ = {
   accepted: (q) => L(`משימה חדשה: <b>${q.title.he}</b>`, `New quest: <b>${q.title.en}</b>`),
@@ -1101,6 +1105,10 @@ function findSpot(seed, cx, cz, r0, r1, o = {}) {
   return null;
 }
 const fromUV = (u, v) => ({ x: u * T.HALF, z: v * T.HALF });
+// the steps another module runs (it says where they are, quests.ext[quest id](step), and moves them on with advanceExt):
+// ext; and BETA ONLINE JOBS' trial (waves at a marked spot, in time), sneak (from mark to mark unseen) and job (an oath sworn),
+// spec 15 (js/online/jobquests.js). No campaign quest uses the last three
+const EXTK = new Set(['ext', 'trial', 'sneak', 'job']);
 // the centre of a step's ground: a raw map point or a named place
 const centreOf = (s) => (s.uv ? fromUV(s.uv[0], s.uv[1]) : s.at && P(s.at) ? { x: P(s.at).x, z: P(s.at).z } : null);
 
@@ -1243,7 +1251,7 @@ export class Quests {
   }
   // an `ext` quest: started, asked about and moved on by the module that runs it (giants.js)
   begin(id, giverName) { const q = BY[id]; if (!q || this.act[id] || this.done.has(id)) return false; this.accept(q, { name: giverName }); return true; }
-  extStep(id) { const q = BY[id], s = q && this.step(q); return s?.k === 'ext' ? s.id : null; }
+  extStep(id) { const q = BY[id], s = q && this.step(q); return EXTK.has(s?.k) ? s.id || s.k : null; } // (BETA ONLINE JOBS: trial / sneak / job are run like ext, by js/online/jobquests.js)
   advanceExt(id, stepId) { const q = BY[id]; if (q && this.extStep(id) === stepId) this.advance(q); }
   advance(q) {
     const st = this.act[q.id]; if (!st) return;
@@ -1505,7 +1513,7 @@ export class Quests {
     if (s.k === 'visit') return this.visitAt(q, s);
     if (s.k === 'talk') { const n = this.npcFor(s.who); return n ? n.pos : pl(s.who.place); }
     if (s.k === 'return') { const n = this.npcFor(q.giver); return n ? n.pos : pl(q.giver.place); }
-    if (s.k === 'ext') return this.ext[q.id]?.(s) || null;
+    if (EXTK.has(s.k)) return this.ext[q.id]?.(s) || null;
     return null;
   }
   // where the one who sent V is waiting: the live villager if he is loaded, otherwise his town
@@ -1526,7 +1534,7 @@ export class Quests {
   }
   progressOf(q) {
     const s = this.step(q), st = this.act[q.id]; if (!s || !st) return null;
-    if (s.k === 'kill') return `${st.n}/${s.n}`;
+    if (s.k === 'kill' || (EXTK.has(s.k) && s.n > 1)) return `${st.n}/${s.n}`;
     if (s.k === 'collect') return `${Math.min(s.n, this.g.hero.count(s.item))}/${s.n}`;
     return null;
   }

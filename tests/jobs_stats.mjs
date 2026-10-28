@@ -100,7 +100,7 @@ if (want('game')) {
     const v0 = await freshServer(page);
     ok('game: the dev start binds the stand-in server (level 80, 632 points, 1 Water)', v0.level === 80 && v0.total === 632 && v0.lethe === 1 && !v0.job, v0);
     // the window: LUK's row
-    await page.keyboard.press('KeyO'); await sleep(700);
+    await page.keyboard.press('KeyO'); await page.waitForFunction(() => !!document.querySelector('#statswin [data-k=luk]'), null, { timeout: 30000 }).catch(() => {});
     const win = await page.evaluate(() => { const el = document.querySelector('#statswin'); return el ? { luk: !!el.querySelector('[data-k=luk]'), text: el.textContent } : null; });
     ok('game: the O window opens with a LUK row and an Evasion line', !!win && win.luk && /Evasion|Evade/i.test(win.text), win && win.text.slice(0, 160));
     // jobless power: the highest of STR/DEX/INT/LUK
@@ -210,21 +210,22 @@ if (want('game')) {
       W.WEAPONS[id].job = prev; return out;
     });
     ok('game 3.4: another job\'s weapon: the level\'s power x.6 and the job\'s skills locked ("weapon")', near(off.mul, off.want, 1e-9) && off.off && (off.lock === 'weapon' || off.lock === 'job'), off);
-    // until phase 4 an archer / rogue / mage has no weapons of its own: any weapon is its own (no x.6, no lock)
+    // phase 4 (jobs-places): a mage's own weapons are the wand and the staff; her first oath hands her the starter wand, held at
+    // once; a spear is another job's (x.6). (Before phase 4 any weapon counted as hers: spec 6.1 "remove 'any weapon counts'")
     await freshServer(page, { lethe: 0 });
     const mage = await page.evaluate(async () => {
       const g = __g, J = g.jobs, H = g.hero, S = g.onlineStats, B = await import('/js/online/balance.js');
       await J.advance('mage'); await S.spend({ int: 400, luk: 120 });
-      g.player.equip('village_spear'); await new Promise((r) => setTimeout(r, 200));
-      const b = H.bonus.power || 0;
-      return { armed: J.jobHasWeapons('mage'), fits: J.weaponFits('village_spear', 'mage'), power: S.power(), basic: J.hitMul({}), spell: J.hitMul({ skill: true }), want: (B.levelPower(H.level) + b) / (S.power() + b), need: J.weaponNeed() };
+      await new Promise((r) => setTimeout(r, 200));
+      const b = H.bonus.power || 0, wand = H.weapon, style = H.W?.style;
+      return { wand, style, armed: J.jobHasWeapons('mage'), fits: J.weaponFits(wand, 'mage'), spearFits: J.weaponFits('village_spear', 'mage'), power: S.power(), basic: J.hitMul({}), spell: J.hitMul({ skill: true }), want: (B.levelPower(H.level) + b) / (S.power() + b), need: J.weaponNeed() };
     });
     await page.keyboard.press('KeyO'); await sleep(700); await shot(page, 'stats-window-mage.png');
     const mw = await page.evaluate(() => { const el = document.querySelector('#statswin'); return { title: el?.querySelector('h2, .title, header')?.textContent || el?.textContent.slice(0, 80), prim: el?.querySelector('.srow.prim')?.dataset.k, sec: el?.querySelector('.srow.sec')?.dataset.k, rec: !!el?.querySelector('[data-a=rec]'), text: el?.textContent || '' }; });
     ok('game: the O window with a job: its title, INT primary (gold), LUK secondary, Recommended, "Spell power"', /Mage|Acolyte/.test(mw.text) && mw.prim === 'int' && mw.sec === 'luk' && mw.rec && /Spell power/.test(mw.text), { title: mw.title, prim: mw.prim, sec: mw.sec, rec: mw.rec });
     await page.keyboard.press('KeyO'); await sleep(300);
     ok('game 3.4: mage: spells at StatPower 1 + (1600+120)/420, the basic blow back to the level\'s power', near(mage.power, 1 + 1720 / 420) && mage.spell === 1 && near(mage.basic, mage.want, 1e-9), mage);
-    ok('game: before phase 4 (no wands yet) a mage\'s spear is its own, and asks LUK (its secondary)', !mage.armed && mage.fits && mage.need?.stat === 'luk', mage.need);
+    ok('game 6.1: the mage holds her starter wand (her own: it asks LUK, her secondary); a spear is not hers', mage.armed && mage.style === 'wand' && mage.fits && !mage.spearFits && mage.need?.stat === 'luk', { wand: mage.wand, style: mage.style, need: mage.need, spear: mage.spearFits });
     ok('game: no page errors', !errors.length, errors.slice(0, 3));
   } finally { await browser.close(); srv.close(); }
 }

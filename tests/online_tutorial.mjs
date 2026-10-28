@@ -50,7 +50,7 @@ for (let i = 0; i < 10 && (await st()).s === 2; i++) await sleep(300);
 for (let i = 0; i < 10 && (await page.evaluate(() => __g.ui.talking)); i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 ok('running ticks the run step; the boars are next', s.s === 3, s);
-await sleep(800);
+await sleep(800); await until(() => __g.tutorial.pack.length >= 4 && !!__g.markTarget, null, 30); // (jobs-places: the Temple of Hecate is built 120 m off the start; a slow software frame must not fail this)
 const pk = await page.evaluate(() => ({ n: __g.tutorial.pack.length, lvl: __g.tutorial.pack.map((e) => e.level), mark: !!__g.markTarget, d: Math.round(Math.hypot(__g.tutorial.field.x - __g.tutorial.elder.pos.x, __g.tutorial.field.z - __g.tutorial.elder.pos.z)) }));
 ok('the boars are out by the village, level 1, with the arrow on them', pk.n >= 4 && pk.lvl.every((l) => l === 1) && pk.mark && pk.d < 40, pk);
 // 3 four boars (her blows)

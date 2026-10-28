@@ -589,6 +589,8 @@ export function zoneAt(x, z) {
   return null;
 }
 export function moistureAt(x, z) { return fbm(x / 1600 + 11, z / 1600 - 7, 3) * .5 + .5 - z / HALF * .08; }
+let BIOME_HOOK = null;
+export const setBiomeHook = (f) => { BIOME_HOOK = f; };
 // biome of a ground point (h = height there, slope = rise per unit)
 export function biomeAt(x, z, h, slope = 0, sd = null) {
   if (h < -.05) return B.SEA;
@@ -598,6 +600,7 @@ export function biomeAt(x, z, h, slope = 0, sd = null) {
   if (sd < 16 + perlin(x / 70, z / 70) * 12 && h < 2.4) return B.BEACH;
   if (h > 112) return B.SNOW;
   if (slope > 1.1 || h > 70) return B.ROCK;
+  if (BIOME_HOOK) { const b = BIOME_HOOK(x, z, h); if (b != null) return b; } // BETA ONLINE JOBS: Artemis' Grove, a new forest (js/online/jobplaces.js); never set in the campaign
   const m = moistureAt(x, z) + perlin(x / 260, z / 260) * .08;
   for (const L of cellOf(idxLakes, x, z)) { const d = Math.hypot(x - L.x, z - L.z) / L.r; if (d < 1.5 && h < L.level + 2.5) return B.MARSH; }
   const farm = farmAt(x, z);
