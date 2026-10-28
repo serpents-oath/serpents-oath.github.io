@@ -455,10 +455,10 @@ export function installSynergy(g, { ui } = {}) {
       if ((beatT -= dt) <= 0) {
         beatT = SYN.beat;
         for (const e of g.enemies) if (e?.netId && !e.dead && e._syn?.brk && bossy(e) && owns(e) && (e._syn.brk.p < e._syn.brk.max || broken(e) || e._syn.brk.n)) dirty(e);
-        // a beat of what is on the foes this page runs (a word lost on the way, a page that came late): taken only when it is
+        // a beat of what is on the foes near this page (a word lost on the way, a page that came late): taken only when it is
         // clearly longer than what is there (no fresh expose for a member who used it)
         if (on()) for (const e of g.enemies) {
-          if (!e?.netId || e.dead || !e._syn || !owns(e) || flat(e.pos, p.pos) > 120) continue;
+          if (!e?.netId || e.dead || !e._syn || flat(e.pos, p.pos) > 120) continue; // (every page: a copy's own word may be the lost one)
           for (const k of KEYS) { const u = until(e, k); if (u > now() + .5 && !FIELDS[k].look) out.s.push([e.netId, k, +(u - now()).toFixed(2), FIELDS[k].x ? FIELDS[k].x(e) : 0, 1]); }
         }
       }
