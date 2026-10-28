@@ -286,6 +286,7 @@ function spawnNamed(g, f, x, z) {
 // ------------------------------------------------------------------------------------------- install
 export function installMageQuests(g, { ui } = {}) {
   if (g.mageQuests) return g.mageQuests;
+  import('../bosscaves.js').then((m) => { BC = m; QuestBoss = makeQuestBoss(m.CaveBoss); }).catch((e) => console.warn('mage quest bosses', e));
   addItems(); addQuests(MQ);
   const MI = installMageItems(g), A = () => g.mageAllies;
   const Q = () => g.quests, jq = () => g.jobQuests, ctx = () => g.jobPlaces?.ctx;
