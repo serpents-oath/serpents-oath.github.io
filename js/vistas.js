@@ -135,6 +135,7 @@ export class Vistas {
     for (const [type, n, elite] of K.foes) for (let k = 0; k < n; k++, i++) {
       const a = v.ry + i * 1.7 + .4, r = 7 + (i % 2) * 3;
       const e = g.spawnEnemy(type, ox + Math.sin(a) * r, oz + Math.cos(a) * r, { level: lvl + (elite ? 1 : 0), elite: !!elite, aggroBonus: 14 });
+      g.netAuth?.spawned(e); // BETA ONLINE (Roy 28.10): the players near see them too (online/authority.js)
       foes.push(e);
     }
     this.stage = { v, npc, name, foes, lvl, cried: false, cleared: false };

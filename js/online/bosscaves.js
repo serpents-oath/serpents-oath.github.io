@@ -12,8 +12,10 @@
 //   * the boss: an existing monster's body (ETYPES[base]) grown to its size (sizeOf: bigger with level), tinted, with an aura
 //     on the ground, a crown of shards from level 190, falling strikes from level 235; hit points and blows for its level
 //     (pacing.js, as a named boss) times its party (PARTY: hp x players, blows a little harder each); enraged at half health
-//   * the party: inside a cave every player's game runs its own copy of the boss, and the damage each one deals is sent to the
-//     others in the same cave (rt.sendZone 'bcd'), so a party wears down one shared health bar and everyone gets the kill
+//   * the party: one page runs the boss (online/authority.js: the lowest character id in the cave) and every other page in the
+//     same cave shows it, its moves and its one health bar; each blow goes to that page and is settled there, and everyone who
+//     hurt it gets the kill. The older way (each page ran its own copy and sent the damage it dealt, rt.sendZone 'bcd') is
+//     kept only for a keeper the authority layer does not run (no name, or no connection)
 //   * the rewards: drops.js bossDrops rolled more often the higher it is (rewardRolls), coin, relics, potions; the first kill
 //     of each boss also leaves a sure Epic of its level
 //   * the map: a boss cave is marked on both maps (g.mapPins, the boss helm) once she has come within DISCOVER_R of its mouth
@@ -472,17 +474,27 @@ export class CaveBoss extends Enemy {
     }
     super.update(dt);
     if (this.dead) return;
-    // the aura and the crown follow it; motes rise from it
-    const y = g.world.ground(this.pos.x, this.pos.z), tt = g.time || 0, pu = .7 + .3 * Math.sin(tt * 2.4);
+    this.ambience(dt);
+    // what my blows (and burns) took off since the last frame goes to the others in the cave (Roy 28.10: online/authority.js
+    // runs the keeper on one page and settles every blow there, so then nothing goes out here)
+    if (this.hp < this.seen && !(this._n && g.netAuth?.on())) { NET.out += this.seen - this.hp; NET.id = this.B.id; }
+    this.seen = this.hp;
+  }
+  // the aura and the crown follow it; motes rise from it (here, and on the copy another page runs: online/authority.js)
+  ambience(dt) {
+    const g = this.g, y = g.world.ground(this.pos.x, this.pos.z), tt = g.time || 0, pu = .7 + .3 * Math.sin(tt * 2.4);
     this.aura.position.set(this.pos.x, y + .07, this.pos.z);
     this.auraRing.material.opacity = .32 * pu + (this.rage ? .2 : 0); this.auraRing.rotation.z = tt * .4; this.auraDisc.material.opacity = .06 * pu;
     const hh = this.T.height * 1.05;
     this.shards.forEach((m, i) => { const a = tt * .9 + i / this.shards.length * TAU, rr = this.T.radius * .9; m.position.set(Math.sin(a) * rr, hh + Math.sin(tt * 2 + i) * .3, Math.cos(a) * rr); m.rotation.y = tt * 2 + i; });
     if ((this.moteT -= dt) <= 0) { this.moteT = .25 - .15 * this.k; g.fx.spawn(new THREE.Vector3(this.pos.x + (Math.random() - .5) * this.T.radius * 2, y + .4, this.pos.z + (Math.random() - .5) * this.T.radius * 2), 1 + (this.k > .5 ? 1 : 0), { colors: [this.TH.light, '#ffffff'], speed: .8, life: 1.4, gravity: -1.6, size: .1 + .06 * this.k }); }
-    // what my blows (and burns) took off since the last frame goes to the others in the cave
-    if (this.hp < this.seen) { NET.out += this.seen - this.hp; NET.id = this.B.id; }
-    this.seen = this.hp;
   }
+  // the copy of a keeper another page runs (online/authority.js): its aura, its quake's pose, its bar and its rage as there
+  netPuppet(dt) {
+    if (this.state === 'quakeWind') this.t = this.anim.windup; else if (this.state === 'quake') this.t = this.anim.attackT;
+    this.ambience(dt); this.seen = this.hp;
+  }
+  onNetHp() { if (this.ui) this.drawHp(); if (!this.rage && !this.dead && this.hp < this.maxHp * .5) this.enrage(); }
   quake(R) {
     const g = this.g, p = g.player;
     this.state = 'quake'; this.t = 0; this.qTele?.kill(); this.qTele = null; this.quakeCd = this.rage ? 4.5 + Math.random() * 1.5 : 7 + Math.random() * 2;
@@ -583,6 +595,7 @@ export function installBossCaves(g) {
     // another player's blows on the boss of the cave I am in (rt 'bcd' from my zone: only players in this same cave hear it)
     onRemote(p) {
       const b = api.boss(); if (!b || !p || p.b !== b.B.id || !(+p.d > 0)) return false;
+      if (b._n && g.netAuth?.on()) return false; // (Roy 28.10: one page runs the keeper and its bar, online/authority.js: an old page's word is not counted twice)
       b.remoteHit(Math.min(+p.d, b.maxHp * .25), Number.isFinite(+p.f) ? +p.f : -1); return true; // (one message never takes more than a quarter)
     },
     _net: NET, // (tests)

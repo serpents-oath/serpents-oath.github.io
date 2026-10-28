@@ -284,6 +284,7 @@ export class Encounters {
       const ang = i / n * TAU + Math.random(), r = i ? rnd(2, 4) : 0, x = at.x + Math.sin(ang) * r, z = at.z + Math.cos(ang) * r;
       const e = g.spawnEnemy(type2 && i >= n - 1 ? type2 : type, g.spawner.dryOk(x, z) ? x : at.x, g.spawner.dryOk(x, z) ? z : at.z, { aggroBonus: 22 });
       e.wild = true; e.pack = id; // the spawner sweeps them up if she rides away
+      g.netAuth?.spawned(e); // BETA ONLINE (Roy 28.10): the players near see her ambush too, the same monsters (online/authority.js)
     }
     g.S.toast(TX.ambush[Math.floor(Math.random() * TX.ambush.length)], 3500); sfx('boss_hiss', { vol: .6 }); g.shake?.(.15);
     return true;
@@ -311,7 +312,7 @@ export class Encounters {
           g.give('drachma', 15 + lv * 3); bowl.root.visible = false;
           g.S.toast(TX.cursed, 3500); sfx('boss_hiss', { vol: .5 });
           const type = night ? 'shade' : 'hound';
-          for (let i = 0; i < 2; i++) { const a = ry + Math.PI + (i ? .8 : -.8), x = at.x + Math.sin(a) * 6, z = at.z + Math.cos(a) * 6; const e = g.spawnEnemy(type, x, z, { aggroBonus: 25, level: lv + 1 }); e.wild = true; c.foes.push(e); }
+          for (let i = 0; i < 2; i++) { const a = ry + Math.PI + (i ? .8 : -.8), x = at.x + Math.sin(a) * 6, z = at.z + Math.cos(a) * 6; const e = g.spawnEnemy(type, x, z, { aggroBonus: 25, level: lv + 1 }); e.wild = true; g.netAuth?.spawned(e); c.foes.push(e); }
         } else { c.done = false; g.addInteract(it); }
         g.autosave?.();
       } });
@@ -355,7 +356,7 @@ export class Encounters {
       S.toast(guards ? TX.cartGuards : TX.cartSeen, 3500);
       if (!guards) return;
       const pick = g.spawner.pick(g.world.biomeAt(at.x, at.z), !!g.world.sky?.isNight); if (!pick) return;
-      for (let i = 0; i < 3; i++) { const a = ry + i * 2.1, x = at.x + Math.sin(a) * 4, z = at.z + Math.cos(a) * 4; const e = g.spawnEnemy(pick[0], x, z, { aggroBonus: stagesFights(monsterLevel(at.x, at.z, g.stage)) ? 18 : 0 }); e.wild = true; c.foes.push(e); } // (BETA ONLINE under 30: guards that wait to be attacked)
+      for (let i = 0; i < 3; i++) { const a = ry + i * 2.1, x = at.x + Math.sin(a) * 4, z = at.z + Math.cos(a) * 4; const e = g.spawnEnemy(pick[0], x, z, { aggroBonus: stagesFights(monsterLevel(at.x, at.z, g.stage)) ? 18 : 0 }); e.wild = true; g.netAuth?.spawned(e); c.foes.push(e); } // (BETA ONLINE under 30: guards that wait to be attacked; seen by the players near: online/authority.js)
     });
     const it = g.addInteract({ pos: { x: at.x + Math.sin(ry - 1.6) * 1.8, z: at.z + Math.cos(ry - 1.6) * 1.8 }, r: 2.8, h: 1.8, kind: 'quest', label: TX.cartLabel,
       cond: () => !c.done && !g.cutscene && !c.foes.some((e) => !e.dead),

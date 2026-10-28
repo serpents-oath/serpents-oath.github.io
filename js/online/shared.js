@@ -7,9 +7,12 @@
 //   * the wild monsters (online/mobspots.js): which spot holds what, how many, where each one stands and its level, from the
 //     spot's id and the clock's window (GEN), never Math.random; the spawner's random ring is off online (online/mobs.js RING_ONLINE)
 //   * their deaths: a monster of a spot that one player kills is taken out of the world for the others near (rt.sendZone 'mk')
-// What is not shared: where a monster walks once it is up and whom it chases (each player's game runs its own), its hit
-// points while it fights, the road director's ambushes and other staged fights, the animals. There is no server that
-// owns the monsters; that would be the next step.
+//   * Roy 28.10 ("no situation where one player sees something and another doesn't"): everything a monster does once it is
+//     up: where it walks, whom it chases, its blows, its shots and red warnings, its hit points, its death, the bosses and
+//     giants, the knights, the night stalker, the road's ambushes, the caves (online/authority.js: one page runs each
+//     monster, the others show it)
+// What is not shared: the animals (each page's herds are its own), the hamadryad oaks, the quest giants' story (giants.js),
+// the lingering clouds a few monsters leave (only on the page that runs the monster).
 // The campaign never loads this file (online/layer.js does, in online play only); the pure functions below are safe anywhere.
 import { WIND } from '../wind.js';
 import { hashStr } from '../mlevels.js';
@@ -51,11 +54,11 @@ export function installShared(g, rt) {
     if (S && !S.net) {
       const out = [];
       S.net = {
-        kill(id) { out.push(id); }, // (sent at the end of the frame: an area blow that fells a pack is one message)
+        kill(id) { if (!g.netAuth) out.push(id); }, // (sent at the end of the frame: an area blow that fells a pack is one message; online/authority.js sends them itself, with who struck the blow)
         others() { const o = []; for (const p of rt?.players?.().values?.() || []) if (Number.isFinite(p.x) && Number.isFinite(p.z)) o.push(p); return o; },
         flush() { if (!out.length) return; const k = out.splice(0, SHARED.killBatch); rt?.sendZone?.('mk', { k }); },
       };
-      rt?.onZone?.('mk', (p) => { if (Array.isArray(p?.k)) S.remoteKill(p.k.filter((x) => typeof x === 'string' && x.length < 64).slice(0, SHARED.killBatch)); });
+      rt?.onZone?.('mk', (p, from) => { if (g.netAuth) return g.netAuth.onKill(p, from); if (Array.isArray(p?.k)) S.remoteKill(p.k.filter((x) => typeof x === 'string' && x.length < 64).slice(0, SHARED.killBatch)); });
     }
   };
   hook();

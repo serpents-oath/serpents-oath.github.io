@@ -3,8 +3,9 @@
 // few seconds. One DOM layer under the HUD (#rt-over, no pointer events), each tag placed on the head's screen point
 // every frame and faded out with distance.
 // The social layer (js/online/social/index.js) says what else a line shows, with rt.setOverhead(character_id, o):
-//   hpBar: true   a member of MY party: a thin HP bar under the name (their hp / maxHp), the name in the party's green
-//                 (Roy 26.10: "in a party you see their life over the head, normally only the name")
+//   hpBar: true   a member of MY party: an HP bar under the name (their hp / maxHp), the name in the party's green
+//                 (Roy 26.10: "in a party you see their life over the head, normally only the name"). Roy 28.10 ("each
+//                 other's HP"): every other player shows one too, thinner and fainter (.rt-tag:not(.party) .rt-hp)
 //   emblem, guild my own guild's emblem and name (for others both come from the server: players() guild_emblem, guild_name)
 // A guild member shows the emblem before the name and the guild's name after it, small. Over me there is no line at
 // all unless I am in a guild (then my emblem and guild, as the others see them). rt.overhead(character_id) is the tag
@@ -64,14 +65,16 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
       T.el.style.opacity = d <= OH.fadeFrom ? '' : String(Math.max(0, 1 - (d - OH.fadeFrom) / (OH.hideAt - OH.fadeFrom)).toFixed(2));
       const o = optsBy.get(id === 'me' ? rt.meId() : id) || {};
       const emblem = okEmblem(o.emblem ?? info.guild_emblem), guild = o.guild || info.guild_name || '';
-      const hpOn = !!o.hpBar && Number.isFinite(info.hp) && info.maxHp > 0;
-      const sig = [info.name, emblem ? emblem.length + emblem.slice(-24) : '', guild, hpOn].join('|');
+      // Roy 28.10 ("each other's HP"): every other player near shows how much life they have, a thinner, quieter bar than
+      // a party member's (which keeps its green name); over me none (my own is on the HUD)
+      const party = !!o.hpBar, hpOn = (party || id !== 'me') && Number.isFinite(info.hp) && info.maxHp > 0;
+      const sig = [info.name, emblem ? emblem.length + emblem.slice(-24) : '', guild, hpOn, party].join('|');
       if (T.sig !== sig) {
         T.sig = sig;
         T.name.textContent = info.name || ''; T.name.dir = 'auto';
         T.emb.hidden = !emblem; T.emb.style.backgroundImage = emblem ? `url("${emblem}")` : '';
         T.guild.hidden = !guild; T.guild.textContent = guild; T.guild.dir = 'auto';
-        T.el.classList.toggle('party', hpOn); T.el.classList.toggle('guilded', !!(emblem || guild));
+        T.el.classList.toggle('party', party && hpOn); T.el.classList.toggle('guilded', !!(emblem || guild));
         T.hp.hidden = !hpOn;
       }
       if (hpOn) { const f = Math.max(0, Math.min(1, info.hp / info.maxHp)); T.fill.style.width = (f * 100).toFixed(1) + '%'; T.hp.classList.toggle('low', f < .3); }
