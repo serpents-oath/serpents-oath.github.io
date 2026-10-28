@@ -24,7 +24,8 @@ export const STAT_CAP = { crit: .85, lifesteal: .55 }; // (the best level-100 le
 
 // BETA ONLINE Phase E: the character's spent stat points (js/online/stats.js sets this in online mode only; balance.js holds the
 // numbers and the calculation order). In the campaign it stays null: a zero bonus adds 0 and multiplies by 1, so every number
-// below is exactly what it was. fn(hero) -> { hp, mp, guard, crit, atkSpeed, speed } (shares; phys / magic: main.js hitEnemy)
+// below is exactly what it was. fn(hero) -> { hp, mp, guard, crit, atkSpeed, speed } (shares), and online JOBS (spec 3.4) power:
+// StatPower, which takes the level's place (absent: the level's own)
 let STAT_LAYER = null;
 export function setStatLayer(fn) { STAT_LAYER = typeof fn === 'function' ? fn : null; }
 const NO_STAT = { hp: 0, mp: 0, guard: 0, crit: 0, atkSpeed: 0, speed: 0 };
@@ -106,7 +107,7 @@ export class Hero {
   get stats() {
     const s = statsFor(this.level), b = this.bonus, eq = this.equip, P = eq.pkg, X = (STAT_LAYER && STAT_LAYER(this)) || NO_STAT; // X: online stat points (step 4, before the caps)
     return {
-      maxHp: (s.maxHp + b.hp) * (1 + X.hp), maxMp: (s.maxMp + b.mp) * (1 + X.mp), power: (s.power + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense) + X.guard),
+      maxHp: (s.maxHp + b.hp) * (1 + X.hp), maxMp: (s.maxMp + b.mp) * (1 + X.mp), power: ((X.power ?? s.power) + b.power) * (1 + P.power), guard: Math.min(CAPS.guard, (s.guard + b.guard) * (1 + P.defense) + X.guard), // (X.power: online JOBS, StatPower in place of the level's, js/online/balance.js statPower)
       // round 30: gear's percentages grow with item level and the ladder now runs to 300, so a stack of them is capped
       crit: Math.min(STAT_CAP.crit, b.crit + P.crit + (eq.famStatic.crit || 0) + X.crit), mpRegen: b.mpRegen, hpRegen: b.hpRegen, exp: b.exp, lifesteal: Math.min(STAT_CAP.lifesteal, b.lifesteal),
       speed: Math.min(CAPS.move, b.speed + X.speed), block: Math.min(CAPS.block, b.block), atkSpeed: Math.min(CAPS.atkSpeed, (b.atkSpeed || 0) + P.atkSpeed + X.atkSpeed), stance: eq.stance,

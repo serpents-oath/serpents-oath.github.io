@@ -1,8 +1,12 @@
 // BETA ONLINE, Phase E: the stats window (ONLINE ONLY; O, the 'stats' action in keys.js, rebindable in the keyboard window).
 // Each stat with its points and what they give now, + and - buttons (shift: 10 at a time), the unspent points, a preview of
 // what changes ("Max HP 1,882 → 1,884"), and Confirm, which spends them on the server (stats.js spend -> rpc/allocate_stats).
-// Points chosen but not confirmed are only a preview: nothing about the hero changes until the server says yes. No reset in
-// BETA, so - only takes back points not yet confirmed. Like the skills window it never pauses the game (Roy: nothing pauses
+// Points chosen but not confirmed are only a preview: nothing about the hero changes until the server says yes. - only takes
+// back points not yet confirmed; confirmed ones come back only with the Water of Lethe (its button here, spec 3.10).
+// JOBS (Roy's jobs spec 3.11): the page shown is the ACTIVE job's ("Stats – Warrior, level 87"); LUK has its row; the job's
+// primary stat is marked gold and its secondary silver; the numbers shown are Power (StatPower; a mage's: spell power) and
+// Evasion (against a monster of her level; the hover shows the level-gap table of spec 3.6); "Recommended" fills 75% primary,
+// 17% secondary, the rest VIT. Like the skills window it never pauses the game (Roy: nothing pauses
 // online), it is dragged by its head (winmgr.js) and opens centred (or where the player last dragged it, within 10 minutes,
 // as every window does); Escape, O or the X close it.
 // Its look is the skills window's (the dark plate, the gold title), from its own style block below.
@@ -10,10 +14,10 @@ import { t, LANG } from '../i18n.js';
 import { audio } from '../audio.js';
 import { actionKey } from '../keys.js';
 import { makeDraggable, frontmost } from '../winmgr.js';
-import { STAT_KEYS, STATS, statEffect, FAST_RUN } from './balance.js';
+import { STAT_KEYS, STATS, statEffect, FAST_RUN, JOB_STATS, evadeChance, recommendedAdd } from './balance.js';
 import { errorText } from './messages.js';
 
-const L = (he, en) => ({ he, en });
+const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SX = {
   title: L('תכונות', 'Stats'),
   unspent: L('נקודות פנויות', 'Unspent points'),
@@ -28,15 +32,29 @@ export const SX = {
   saved: L('הנקודות נשמרו.', 'Points saved.'),
   loading: L('קוראים את הדמות מהשרת…', 'Reading the character from the server…'),
   noChar: L('אין דמות מחוברת: אפשר לראות, אבל הנקודות לא יישמרו.', 'No character connected: the points can be previewed, not saved.'),
-  noReset: L('אין איפוס בגרסת הבטא: נקודות שאושרו נשארות.', 'No reset in the beta: confirmed points stay.'),
+  noReset: L('נקודות שאושרו חוזרות רק עם מי הלתה.', 'Confirmed points come back only with the Water of Lethe.', 'Los puntos confirmados solo vuelven con el Agua del Lete.'),
+  spellPower: L('עוצמת כישופים', 'Spell power', 'Poder de hechizos'),
+  titleJob: L('תכונות – {job}, רמה {n}', 'Stats – {job}, level {n}', 'Atributos – {job}, nivel {n}'),
+  primary: L('ראשי', 'primary', 'principal'), secondary: L('משני', 'secondary', 'secundario'),
+  primaryTip: L('הסטאט הראשי של המקצוע: העוצמה של המכות והכישורים', "The job's primary stat: the power of blows and skills", 'El atributo principal de la clase: el poder de golpes y habilidades'),
+  secondaryTip: L('הסטאט המשני: רבע מזה בעוצמה, והדרישה של הנשקים של המקצוע', "The secondary stat: a quarter of that in power, and what the job's weapons ask for", 'El atributo secundario: un cuarto de eso en poder, y lo que piden las armas de la clase'),
+  now: L('עכשיו', 'Now', 'Ahora'),
+  recommend: L('חלוקה מומלצת', 'Recommended', 'Recomendado'),
+  recommendTip: L('75% לראשי, 17% למשני (מספיק לנשקים), השאר ל־VIT. רק מוסיף: אפשר לשנות לפני האישור.', '75% primary, 17% secondary (enough for weapons), the rest VIT. It only adds: change it before you confirm.', '75% principal, 17% secundario (suficiente para las armas), el resto VIT. Solo añade: puedes cambiarlo antes de confirmar.'),
+  lethe: L('מי הלתה ({n})', 'Water of Lethe ({n})', 'Agua del Lete ({n})'),
+  letheTip: L('לשכוח את כל הנקודות של הדף הזה ולחלק מחדש', 'Forget every point on this page and spend them again', 'Olvidar todos los puntos de esta página y repartirlos de nuevo'),
+  evadeVs: L('התחמקות מול מפלצת: ', 'Evasion against a monster ', 'Esquiva contra un monstruo '),
+  gap: { up20: L('20+ רמות מעלייך', '20+ levels above you', '20+ niveles por encima'), up10: L('10 מעלייך', '10 above', '10 por encima'), same: L('באותה רמה', 'of your level', 'de tu nivel'), d10: L('10 מתחתייך', '10 below', '10 por debajo'), d25: L('25 מתחתייך', '25 below', '25 por debajo'), d40: L('40 מתחתייך', '40 below', '40 por debajo'), d70: L('70 מתחתייך', '70 below', '70 por debajo') },
   max: L('מקסימום', 'max'),
   add: L('להוסיף נקודה', 'Add a point'), sub: L('להוריד נקודה', 'Take a point back'),
   fast: L('מעל 30% מהירות: ריצה עם הנשק מאחור', 'Over +30% speed: she runs with her weapon swept back'),
 };
+// (JOBS, spec 3.5: what each stat does now; spec 3.11 for LUK's line)
 export const STAT_TEXT = {
-  str: { name: L('כוח', 'Strength'), ab: 'STR', what: L('נזק פיזי (מכות וכישורים)', 'Physical damage (blows and skills)') },
-  dex: { name: L('זריזות', 'Dexterity'), ab: 'DEX', what: L('מהירות התקפה ומעט קריטי', 'Attack speed, a little crit') },
-  int: { name: L('תבונה', 'Intelligence'), ab: 'INT', what: L('נזק קסם, ומעט מאנה', 'Magic damage, and a little Mana') },
+  str: { name: L('כוח', 'Strength', 'Fuerza'), ab: 'STR', what: L('עוצמה ללוחם (ומעט לקשת), ועוד חיים', 'Power for the Warrior (a little for the Archer), and more health', 'Poder del Guerrero (algo del Arquero), y más vida') },
+  dex: { name: L('זריזות', 'Dexterity', 'Destreza'), ab: 'DEX', what: L('עוצמה לקשת (ומעט ללוחם ולנוכל), ועוד קריטי', 'Power for the Archer (a little for the Warrior and Rogue), and more crit', 'Poder del Arquero (algo del Guerrero y del Pícaro), y más crítico') },
+  int: { name: L('תבונה', 'Intelligence', 'Inteligencia'), ab: 'INT', what: L('עוצמת הכישופים של האשף, והרבה מאנה', "The Mage's spell power, and a lot of Mana", 'El poder de los hechizos del Mago, y mucho maná') },
+  luk: { name: L('מזל', 'Luck', 'Suerte'), ab: 'LUK', what: L('התחמקות – מפלצות מחטיאות אותך. נזק לנוכל, וקצת לכישופי האשף.', "Evasion – monsters miss you. Damage for the Rogue, and a little for the Mage's spells.", 'Esquiva: los monstruos fallan. Daño del Pícaro, y algo de los hechizos del Mago.') },
   vit: { name: L('חיוניות', 'Vitality'), ab: 'VIT', what: L('חיים והגנה מפני מכות', 'Health and protection from blows') },
   hp: { name: L('חיים', 'Health'), ab: 'HP', what: L('עוד חיים, בלי תוספות', 'More health, nothing else') },
   mp: { name: L('מאנה', 'Mana'), ab: 'MP', what: L('עוד מאנה, בלי תוספות', 'More Mana, nothing else') },
@@ -50,8 +68,8 @@ const EFF = {
 const LINES = [
   ['maxHp', L('חיים מרביים', 'Max HP'), (v) => num(v)],
   ['maxMp', L('מאנה מרבית', 'Max Mana'), (v) => num(v)],
-  ['phys', L('עוצמה פיזית', 'Physical power'), (v) => num(v * 100) + '%'],
-  ['magic', L('עוצמת קסם', 'Magic power'), (v) => num(v * 100) + '%'],
+  ['power', L('עוצמה', 'Power', 'Poder'), (v) => num(v * 100) + '%'],
+  ['evade', L('התחמקות (באותה רמה)', 'Evasion (same level)', 'Esquiva (mismo nivel)'), (v) => pc(v)],
   ['atkSpeed', L('מהירות התקפה', 'Attack speed'), (v) => '+' + pc(v)],
   ['crit', L('סיכוי קריטי', 'Critical chance'), (v) => pc(v)],
   ['guard', L('הגנה', 'Guard'), (v) => pc(v)],
@@ -66,22 +84,30 @@ const STATS_ERR = {
   STALE_REV: L('הדמות השתנתה בחלון אחר. הנתונים נקראו מחדש; אפשר לנסות שוב.', 'The character changed in another window. It was read again; try once more.'),
   NOT_FOUND: L('הדמות לא נמצאה בשרת.', 'The character was not found on the server.'),
   NO_CHARACTER: SX.noChar,
+  JOB_NOT_ACTIVE: L('אפשר לחלק נקודות רק למקצוע הפעיל.', 'Points can only be spent on the active job.', 'Solo se pueden repartir puntos en la clase activa.'),
+  NO_LETHE: L('אין לך מי לתה.', 'You have no Water of Lethe.', 'No tienes Agua del Lete.'),
+  NO_JOBS_SERVER: L('השרת עוד לא מכיר מזל ומקצועות (חסר עדכון).', "The server doesn't know Luck and jobs yet (an update is missing).", 'El servidor aún no conoce Suerte ni clases (falta una actualización).'),
 };
 const errText = (code) => (STATS_ERR[code] ? t(STATS_ERR[code]) : errorText(code, LANG === 'he'));
 const num = (v) => Math.round(v).toLocaleString('en-US');
 const pc = (v) => { const x = Math.round(v * 1000) / 10; return (Number.isInteger(x) ? x : x.toFixed(1)) + '%'; };
+const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sfx = (n) => { try { audio.sfxPlay(n); } catch { /* audio not started */ } };
 
 // one stat's effect now, as a short line: "+3.4% physical damage · +1% crit" (capped parts marked)
-function effLine(k, n) {
+function effLine(k, n, level) {
+  if (k === 'luk') return `<span>${esc(t(SX.evadeVs))}${esc(t(SX.gap.same))}: ${pc(evadeChance(n, level, level))}</span>`;
   return Object.entries(STATS[k]).map(([eff, e]) => {
     const v = statEffect(k, eff, n), capped = n * e.per >= e.cap - 1e-12;
     const val = eff === 'guard' ? '+' + (Math.round(v * 1000) / 10) : '+' + pc(v);
     return `<span class="${capped ? 'cap' : ''}">${val} ${esc(t(EFF[eff]))}${capped ? ` <em>(${esc(t(SX.max))})</em>` : ''}</span>`;
   }).join('<i>·</i>');
 }
-const allCapped = (k, n) => Object.values(STATS[k]).every((e) => n * e.per >= e.cap - 1e-12);
+const allCapped = (k, n) => Object.values(STATS[k]).length > 0 && Object.values(STATS[k]).every((e) => n * e.per >= e.cap - 1e-12); // (JOBS: no caps, so never)
+// the level-gap table of spec 3.6 for this many LUK (the evasion line's hover)
+const GAPS = [['up20', 20], ['up10', 10], ['same', 0], ['d10', -10], ['d25', -25], ['d40', -40], ['d70', -70]];
+const evadeTable = (luk, level) => GAPS.map(([k, d]) => `${t(SX.gap[k])}: ${pc(evadeChance(luk, level, level + d))}`).join('\n');
 
 let styled = false;
 function addStyle() {
@@ -110,6 +136,13 @@ html[lang="he"] #statswin .whead .ribbon > span { font-size: 21px; letter-spacin
 #statswin .srow.pend { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .7), 0 0 10px rgba(246, 214, 122, .18); }
 #statswin .ab { grid-row: span 2; display: grid; place-items: center; height: 36px; border-radius: 8px; font: 700 13px/1 var(--font-num); color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; }
 #statswin .nm { min-width: 0; font: 700 15px/1.2 var(--font-body); color: var(--parch-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#statswin .nm .role { margin-inline-start: 6px; padding: 1px 6px; border-radius: 6px; font: 700 10.5px/1.3 var(--font-body); font-style: normal; letter-spacing: .03em; vertical-align: 1px; }
+#statswin .srow.prim { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .75); }
+#statswin .srow.prim .ab { background: linear-gradient(#fbe7a1, #e2ad48); }
+#statswin .srow.prim .role { color: #1a0f17; background: linear-gradient(#fbe7a1, #e2ad48); }
+#statswin .srow.sec { box-shadow: inset 0 0 0 2px rgba(214, 222, 232, .6); }
+#statswin .srow.sec .ab { background: linear-gradient(#f2f5f8, #a9b4c2); }
+#statswin .srow.sec .role { color: #1a0f17; background: linear-gradient(#f2f5f8, #a9b4c2); }
 #statswin .nm small { font: 500 12px/1.2 var(--font-body); color: var(--parch-3); margin-inline-start: 6px; }
 #statswin .ef { grid-column: 2; font: 500 12.5px/1.3 var(--font-body); color: var(--parch-2); }
 #statswin .ef i { margin: 0 6px; font-style: normal; color: var(--parch-3); }
@@ -182,37 +215,46 @@ export function openStatsWindow(g, S, { ui } = {}) {
   function render() {
     if (!el) return;
     const focus = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.k + '|' + document.activeElement.dataset.a : null;
-    const A = S.alloc, un = left(), key = actionKey('stats');
+    const A = S.alloc, un = left(), key = actionKey('stats'), JS = JOB_STATS[S.job], lv = g.hero?.level ?? S.level;
     const rows = STAT_KEYS.map((k) => {
-      const T = STAT_TEXT[k], n = A[k] + pend[k], p = pend[k];
-      return `<div class="srow${p ? ' pend' : ''}" data-k="${k}">
+      const T = STAT_TEXT[k], n = A[k] + pend[k], p = pend[k], role = JS?.primary === k ? 'prim' : JS?.secondary === k ? 'sec' : '';
+      return `<div class="srow${p ? ' pend' : ''}${role ? ' ' + role : ''}" data-k="${k}"${k === 'luk' ? ` title="${esc(t(SX.evadeVs).trim() + ':\n' + evadeTable(n, lv))}"` : ''}>
         <span class="ab" aria-hidden="true">${T.ab}</span>
-        <span class="nm" title="${esc(t(T.what))}">${esc(t(T.name))}<small>${esc(t(T.what))}</small></span>
-        <span class="ef">${effLine(k, n)}</span>
+        <span class="nm" title="${esc(t(T.what))}">${esc(t(T.name))}${role ? `<em class="role" title="${esc(t(role === 'prim' ? SX.primaryTip : SX.secondaryTip))}">${esc(t(role === 'prim' ? SX.primary : SX.secondary))}</em>` : ''}<small>${esc(t(T.what))}</small></span>
+        <span class="ef">${effLine(k, n, lv)}</span>
         <span class="val" aria-label="${esc(t(T.name))}">${n}${p ? `<small>+${p}</small>` : ''}</span>
         <span class="btns">
           <button type="button" class="pm minus" data-k="${k}" data-a="sub" aria-label="${esc(t(SX.sub))}: ${esc(t(T.name))}" title="${esc(t(SX.sub))}"${p ? '' : ' disabled'}>−</button>
           <button type="button" class="pm plus" data-k="${k}" data-a="add" aria-label="${esc(t(SX.add))}: ${esc(t(T.name))}" title="${esc(t(SX.add))}"${un > 0 && !allCapped(k, n) && !busy ? '' : ' disabled'}>+</button>
         </span></div>`;
     }).join('');
-    el.innerHTML = `<div class="whead"><h2 id="stttl" class="ribbon"><span>${esc(t(SX.title))}</span></h2>
+    const title = S.job && g.jobs ? fmt(t(SX.titleJob), { job: g.jobs.jobName(S.job), n: lv }) : t(SX.title);
+    const recBtn = S.job ? `<button type="button" class="sbtn clr" data-a="rec" title="${esc(t(SX.recommendTip))}"${un > 0 && !busy ? '' : ' disabled'}>${esc(t(SX.recommend))}</button>` : '';
+    const letheBtn = S.lethe > 0 ? `<button type="button" class="sbtn clr" data-a="lethe" title="${esc(t(SX.letheTip))}"${S.total - S.unspent > 0 && !busy ? '' : ' disabled'}>${esc(fmt(t(SX.lethe), { n: S.lethe }))}</button>` : '';
+    el.innerHTML = `<div class="whead"><h2 id="stttl" class="ribbon"><span>${esc(title)}</span></h2>
         <span class="kk">${key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : ''}</span>
         <button type="button" class="mt x" aria-label="${esc(t(SX.close))}" title="${esc(t(SX.close))}"><i class="pi" aria-hidden="true" style="width:24px;height:24px;background-image:var(--pi-close)"></i></button></div>
       <div class="pts${un ? '' : ' zero'}" aria-live="polite"><b class="un">${un}</b><span>${esc(t(SX.unspent))}</span><small>${esc(t(SX.perLevel))}<br>${esc(t(SX.noReset))}</small></div>
       <div class="srows">${rows}</div>
       <div class="prev" aria-live="polite">${previewHtml()}</div>
-      <div class="sfoot"><span class="msg ${msg.kind}">${esc(msg.text || (S.bound ? '' : t(SX.noChar)))}</span>
+      <div class="sfoot"><span class="msg ${msg.kind}">${esc(msg.text || (S.bound ? '' : t(SX.noChar)))}</span>${letheBtn}${recBtn}
         <button type="button" class="sbtn clr" data-a="clear"${pendSum() && !busy ? '' : ' disabled'}>${esc(t(SX.clear))}</button>
         <button type="button" class="sbtn go" data-a="confirm"${pendSum() && !busy && S.bound ? '' : ' disabled'}>${esc(busy ? t(SX.saving) : t(SX.confirm))}</button></div>`;
     el.querySelector('.x').onclick = () => W.close();
     for (const b of el.querySelectorAll('.pm')) b.onclick = (e) => step(b.dataset.k, b.dataset.a === 'add' ? (e.shiftKey ? 10 : 1) : (e.shiftKey ? -10 : -1));
     el.querySelector('[data-a=clear]').onclick = () => { pend = zero(); msg = { text: '', kind: '' }; sfx('ui'); render(); };
     el.querySelector('[data-a=confirm]').onclick = confirm;
+    const rb = el.querySelector('[data-a=rec]'); if (rb) rb.onclick = () => { const add = recommendedAdd(S.level, S.alloc, S.job); if (add) { pend = { ...zero(), ...add }; msg = { text: '', kind: '' }; sfx('ui'); render(); } };
+    const lb = el.querySelector('[data-a=lethe]'); if (lb) lb.onclick = () => { sfx('ui'); g.onUseItem?.('lethe_water'); };
     if (focus) { const [k, a] = focus.split('|'); const f = el.querySelector(`[data-k="${k}"][data-a="${a}"]`) || el.querySelector(`[data-a="${a}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); }
     win?.clamp?.();
   }
   function previewHtml() {
-    if (!pendSum()) return `<h4>${esc(t(SX.preview))}</h4><span class="hint">${esc(t(S.unspent > 0 ? SX.nothing : SX.none))}</span>`;
+    if (!pendSum()) { // her numbers now (JOBS, spec 3.11: Power and Evasion among them), and the hint
+      const now = S.preview(S.alloc), lv = g.hero?.level ?? S.level;
+      const lines = now ? LINES.filter(([k]) => k !== 'speedRatio').map(([k, name, f]) => `<div class="pl" data-l="${k}"${k === 'evade' ? ` title="${esc(t(SX.evadeVs).trim() + ':\n' + evadeTable(S.alloc.luk, lv))}"` : ''}><span>${esc(t(k === 'power' && S.job === 'mage' ? SX.spellPower : name))}</span><b class="to">${esc(f(now[k]))}</b></div>`).join('') : '';
+      return `<h4>${esc(t(SX.now))}</h4>${lines}<span class="hint">${esc(t(S.unspent > 0 ? SX.nothing : SX.none))}</span>`;
+    }
     const now = S.preview(S.alloc), next = S.preview(Object.fromEntries(STAT_KEYS.map((k) => [k, S.alloc[k] + pend[k]])));
     if (!now || !next) return '';
     const lines = LINES.filter(([k, , f]) => f(now[k]) !== f(next[k])).map(([k, name, f]) =>

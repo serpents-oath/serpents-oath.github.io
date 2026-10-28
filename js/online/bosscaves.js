@@ -467,7 +467,7 @@ export class CaveBoss extends Enemy {
       for (let i = 0; i < 3 + (this.rage ? 2 : 0); i++) { const a = Math.random() * TAU, rr = i ? 2 + Math.random() * 5 : 0, x = p.pos.x + Math.sin(a) * rr, z = p.pos.z + Math.cos(a) * rr; this.rain.push({ x, z, t: 1.3 + i * .15, T: 1.3 + i * .15, tele: g.proj.circle(x, z, 2.4) }); }
     }
     if (this.rain) {
-      for (const r of this.rain) { if (r.t <= 0) continue; r.t -= dt; r.tele?.set(1 - r.t / r.T); if (r.t <= 0) { r.tele?.kill(); r.tele = null; g.skillFx?.ring?.({ x: r.x, y: g.world.ground(r.x, r.z), z: r.z }, { r0: .3, r1: 2.4, color: this.TH.light, life: .4 }); g.fx.spawn(new THREE.Vector3(r.x, g.world.ground(r.x, r.z) + .3, r.z), 16, { colors: ['#ffffff', this.TH.light], speed: 6, life: .6, gravity: 5, spread: 1 }); sfx('rock_land', { vol: .6 }); if (p && !p.dead && Math.hypot(p.pos.x - r.x, p.pos.z - r.z) < 2.5) p.damage(this.dmg * .9, new THREE.Vector3(r.x, 0, r.z), { heavy: true }); } }
+      for (const r of this.rain) { if (r.t <= 0) continue; r.t -= dt; r.tele?.set(1 - r.t / r.T); if (r.t <= 0) { r.tele?.kill(); r.tele = null; g.skillFx?.ring?.({ x: r.x, y: g.world.ground(r.x, r.z), z: r.z }, { r0: .3, r1: 2.4, color: this.TH.light, life: .4 }); g.fx.spawn(new THREE.Vector3(r.x, g.world.ground(r.x, r.z) + .3, r.z), 16, { colors: ['#ffffff', this.TH.light], speed: 6, life: .6, gravity: 5, spread: 1 }); sfx('rock_land', { vol: .6 }); if (p && !p.dead && Math.hypot(p.pos.x - r.x, p.pos.z - r.z) < 2.5) p.damage(this.dmg * .9, new THREE.Vector3(r.x, 0, r.z), { heavy: true, ground: true }); } } // (ground: a marked spot; JOBS evasion never takes it)
       if (this.rain.every((r) => r.t <= 0)) this.rain = null;
     }
     super.update(dt);
@@ -489,7 +489,7 @@ export class CaveBoss extends Enemy {
     sfx('quake_slam', { vol: 1 }); sfx('rock_land', { vol: .8 }); g.shake(.5 + .3 * this.k);
     g.skillFx?.ring?.(this.pos, { r0: .6, r1: R, color: this.TH.light, life: .45 });
     g.fx.spawn(new THREE.Vector3(this.pos.x, this.pos.y + .2, this.pos.z), 30 + Math.round(20 * this.k), { colors: ['#8a7b62', this.TH.light, '#6a5e52'], speed: 9, life: .75, gravity: 6, spread: 2 + this.size * .5 });
-    if (p && !p.dead && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < R + .3) p.damage(this.dmg * 1.3, this.pos.clone(), { heavy: true });
+    if (p && !p.dead && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < R + .3) p.damage(this.dmg * 1.3, this.pos.clone(), { heavy: true, ground: true }); // (ground: the stomp's ring is marked first; JOBS evasion never takes it)
   }
   finish(dt) {
     const s = this.state;

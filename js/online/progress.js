@@ -45,7 +45,7 @@ export function installOnlineProgress(g, { client } = {}) {
       const r = await client.rpc('report_progress', a);
       ptSent = s.pt; sentLevel = r?.level ?? a.p_level; sentExp = r?.exp ?? a.p_exp;
       P.last = r; P.refused = null; P.sent++;
-      if (r?.level) g.onlineStats?.serverLevel?.(r.level);
+      if (r?.level) g.onlineStats?.serverLevel?.(r.level, r); // (r.jobs: JOBS, the second job's 30% as the server counted it)
       if (r && Number.isFinite(r.drachma)) {
         // the server's purse is the truth: what it changed itself (or held back for later) is the difference
         const adj = r.drachma + (r.drachma_held || 0) - a.p_drachma, H = g.hero;

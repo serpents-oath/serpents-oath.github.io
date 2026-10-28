@@ -103,7 +103,7 @@ export function step(e, dt, tgt, tp) {
   if (g.cutscene || !p || p.dead) { end(e, true); return; }
   const A = S.A; S.t += dt;
   anim.mab = A.anim || A.kind; anim.mabPh = S.ph; anim.featK = Math.min(1, S.t / Math.max(.01, A.wind));
-  const hurt = (mul, o = {}) => { const r = p.damage(e.dmg * mul, o.from || e.pos.clone(), { heavy: !!o.heavy, tick: !!o.tick }); if (r === true && !o.tick) e.onHitV(p, o); return r; };
+  const hurt = (mul, o = {}) => { const r = p.damage(e.dmg * mul, o.from || e.pos.clone(), { heavy: !!o.heavy, tick: !!o.tick, ground: true }); if (r === true && !o.tick) e.onHitV(p, o); return r; }; // (ground: every move here has its telegraph on the ground; BETA ONLINE JOBS evasion never takes them)
   const inR = (x, z, r) => Math.hypot(p.pos.x - x, p.pos.z - z) < r + p.radius * .5;
   const inLane = (len, w) => { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, fx = Math.sin(S.a), fz = Math.cos(S.a), along = dx * fx + dz * fz, across = Math.abs(dx * fz - dz * fx); return along > -.5 && along < len + .3 && across < w / 2 + p.radius * .5; };
   const wind = () => { anim.windup = Math.max(0, A.wind - S.t); S.tele?.set?.(S.t / A.wind); return S.t >= A.wind; };
