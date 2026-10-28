@@ -45,7 +45,7 @@ export function refundable(id, jobs, level, price) {
 export function installJobsBeta(g, { ui, J, S, paidPrice, JX }) {
   const toast = (x, ms = 4000) => ui?.toast?.(typeof x === 'string' ? x : t(x), ms);
   const H = () => g.hero;
-  const B = {};
+  const B = { price: paidPrice, refundable }; // (jobsdev.js's job_refund reads both)
   const levelTop = () => Math.max(H()?.level | 0, ...Object.values(S?.jobs || {}).map((x) => x?.level | 0));
   // every skill she knows in any job's kit (the page's own list: jobs.js keeps a kit a job)
   const allKnown = () => { const k = J.kit, out = new Set(H()?.skills || []); for (const v of Object.values(k)) for (const s of v?.skills || []) out.add(s); return [...out]; };

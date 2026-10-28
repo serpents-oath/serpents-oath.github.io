@@ -104,11 +104,11 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
 // once a character (REFUND_DONE), with a job (NO_JOB); each skill named is paid when the server's price table has it
 // (paidPrice: what it cost at a temple), it is not above her level, she knows it (the server: her saved world's hero.jobKit,
 // here the page's kits), and it belongs to a job she never took or is a mage path skill while her mage has no path
-// (jobsbeta.js refundable). The answer: the job view, refund (the sum), skills (those paid), drachma (her purse after)
-import { paidPrice } from './jobs.js';
-import { refundable } from './jobsbeta.js';
+// (jobsbeta.js refundable). The answer: the job view, refund (the sum), skills (those paid), drachma (her purse after).
+// (The price and the rule come through g.jobsBeta, not an import: node's tests load this file, and jobs.js needs a browser)
 DEV_RPC.push((name, a, { row, view, err, g }) => {
   if (name !== 'job_refund') return undefined;
+  const paidPrice = g.jobsBeta?.price, refundable = g.jobsBeta?.refundable; if (!paidPrice) throw err('UNEXPECTED');
   if (!row.active_job) throw err('NO_JOB');
   if (row.job_refund_at) throw err('REFUND_DONE');
   if (!Array.isArray(a.p_skills) || a.p_skills.length > 300) throw err('SKILLS_INVALID');

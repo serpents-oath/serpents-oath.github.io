@@ -306,7 +306,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       const locked = H.skills.filter((s) => J.skillLock(s) === 'job' || J.skillLock(s) === 'path');
       // phase 9a: the server pays it (rpc/job_refund, jobsbeta.js), once a character; no longer added to the purse here
       S.setActive({ job: jobId, level: r.view.level, alloc: r.view.alloc });
-      g.jobsBeta?.refund?.(locked);
+      await g.jobsBeta?.refund?.(locked);
       toast(fmt(t(JX.firstOath), { title: J.title() }), 6000);
       setTimeout(oathCheck, 7000); // (a character past 30 when it swears the first oath: the Second Oath window follows, once)
     } else if (second) {
