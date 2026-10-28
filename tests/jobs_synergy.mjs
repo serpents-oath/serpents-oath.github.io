@@ -101,7 +101,7 @@ const STUB = ({ me, name }) => {
   })();
 };
 async function open(name, extra) {
-  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   await ctx.exposeBinding('__bus', (src, m) => bus(name, m));
   await ctx.exposeBinding('__rpc', async (src, fn, a) => rpc(name, fn, a));
@@ -247,7 +247,7 @@ if (want('party')) {
   const runA = M && await A.page.evaluate((id) => { const e = __g.netAuth.byNet.get(id); if (!e) return false; e.maxHp = e.hp = 1e7; return e._n.own; }, M);
   ok('party: a monster both pages have, run by A, a copy on B', !!M && runA, { M, both: both.length });
   const S_ = (P) => P.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id), S = g.synergy; if (!e) return null; return { act: S.activeOf(e), taken: +g.jobT1.takenMul(e).toFixed(3), expose: e._t1?.expose ? { n: e._t1.expose.n, on: e._t1.expose.until > g.time } : null, stun: +(e.stunT || 0).toFixed(2), focus: e._n.focus, own: e._n.own, badge: S._badges.get(e)?.key || '' }; }, M);
-  const waitAct = (P, k, secs = 20) => until(P.page, ([id, k]) => { const e = __g.netAuth.byNet.get(id); return !!e && __g.synergy.activeOf(e).includes(k); }, [M, k], secs);
+  const waitAct = (P, k, secs = 20) => until(P.page, ([id, k]) => { const e = __g.netAuth.byNet.get(id); return !!e && __g.synergy.activeOf(e).includes(k) && (__g.synergy._badges.get(e)?.key || '').includes(k); }, [M, k], secs); // (the badge too: drawn on the next frame)
   // ---- B sunders its copy: A's monster is Sundered, A's blows +10%
   const s0 = await S_(A);
   await B.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id); g.jobT1.T1S.sunder(g, e); }, M);
@@ -281,7 +281,7 @@ if (want('party')) {
   // ---- pictures: B's view of the monster with its statuses (he, en)
   await B.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id), p = g.player, a = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z); const x = e.pos.x - Math.sin(a) * 4.5, z = e.pos.z - Math.cos(a) * 4.5; p.pos.set(x, g.world.ground(x, z), z); p.facing = a; g.synergy.apply(e, 'sunder'); g.synergy.apply(e, 'mark'); }, M);
   await A.page.evaluate((id) => { const g = __g, e = g.netAuth.byNet.get(id); g.synergy.apply(e, 'expose'); g.synergy.apply(e, 'shock'); e.addDot('burn', 1, 8); }, M);
-  await waitAct(B, 'burn', 15); await gwait(B.page, .6);
+  await waitAct(B, 'burn', 15); await B.page.evaluate(() => { __g.cam.zoom = .6; }); await gwait(B.page, .8); // (the wheel's nearest: the badges readable)
   const setLang = (P, l) => P.page.evaluate(async (l) => { (await import('/js/i18n.js')).setLang(l); }, l);
   await shot(B.page, 'synergy-status-from-B-en.png');
   await setLang(B, 'he'); await gwait(B.page, .3); await shot(B.page, 'synergy-status-from-B-he.png'); await setLang(B, 'en');
@@ -305,15 +305,18 @@ if (want('party')) {
   await shot(B.page, 'synergy-break-gauge-from-B-en.png');
   await setLang(B, 'he'); await B.page.evaluate(async () => { const b = __g.bossCaves.boss(), { t } = await import('/js/i18n.js'); if (b?.ui && b.B) { b.ui.querySelector('b').textContent = t(b.B.name); } }); await gwait(B.page, .3);
   await shot(B.page, 'synergy-break-gauge-from-B-he.png'); await setLang(B, 'en');
+  const bossName = (P) => P.page.evaluate(async () => { const b = __g.bossCaves.boss(), { t } = await import('/js/i18n.js'); if (b?.ui && b.B) b.ui.querySelector('b').textContent = t(b.B.name); });
+  await bossName(B);
   // A breaks it: BROKEN on both
   await A.page.evaluate(() => { const b = __g.bossCaves.boss(); __g.synergy.addBreak(b, 80); });
   const brB = await until(B.page, () => { const b = __g.bossCaves.boss(); return b && __g.synergy.broken(b); }, null, 20);
+  await Promise.all([gwait(A.page, .4), gwait(B.page, .4)]); // (the bar is drawn on the next frame)
   const [ba, bb] = await Promise.all([gz(A), gz(B)]);
   const preBB = await B.page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), B = g.synergy.brkOf(b), m1 = g.items.pre(b, {}).mul, u = B.until; B.until = 0; const m0 = g.items.pre(b, {}).mul; B.until = u; return +(m1 / m0).toFixed(3); });
   ok('12.3: A breaks it: BROKEN on both pages (B\'s bar says so), the next gauge 125 on both, B\'s blows +20%', brB && ba.broken && bb.broken && /BROKEN/.test(bb.ui?.lbl || '') && ba.max === 125 && bb.max === 125 && preBB === 1.2, { ba, bb, preBB });
   await gwait(B.page, .4);
   await shot(B.page, 'synergy-broken-from-B-en.png');
-  await setLang(B, 'he'); await gwait(B.page, .3); await shot(B.page, 'synergy-broken-from-B-he.png'); await setLang(B, 'en');
+  await setLang(B, 'he'); await bossName(B); await gwait(B.page, .3); await shot(B.page, 'synergy-broken-from-B-he.png'); await setLang(B, 'en'); await bossName(B);
   const wire = { sy: counts.ev.sy || 0, bytes: counts.b_sy || 0 };
   ok('party: the synergy messages are few and small (sy)', wire.sy > 0 && wire.bytes / Math.max(1, wire.sy) < 1500, wire);
   ok('party: no page errors', !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 3));

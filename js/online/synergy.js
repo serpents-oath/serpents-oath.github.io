@@ -33,6 +33,7 @@ import { t } from '../i18n.js';
 import { tierOf } from '../skillcore.js';
 import { pixTex } from '../skillkit.js';
 import { STATUS } from './jobt1data.js';
+import { audio } from '../audio.js';
 
 export const SYN = {
   poise: 100, poiseUp: 1.25, brokenDur: 6, brokenAdd: .20, brokenStun: 1, brokenFreeze: 1.5, // 12.3
@@ -194,6 +195,7 @@ export function installSynergy(g, { ui } = {}) {
       return true;
     }
     B.p -= amt; dirty(e);
+    if (e.netId && on()) out.b.push([e.netId, +amt.toFixed(2)]); // (sent too: a page that runs it while this one thinks it does, in a hand-over, takes it as well; a copy ignores it)
     if (B.p <= 0) breakIt(e);
     return true;
   }
@@ -203,7 +205,7 @@ export function installSynergy(g, { ui } = {}) {
   }
   function brokeFx(e) {
     g.floatAt?.(e.pos, t(L('שבור!', 'BROKEN!')), 'crit', (e.T?.height || 3) + .8);
-    try { g.sfx?.('ward_break'); } catch { /* */ }
+    try { audio.sfxPlay('ward_break'); } catch { /* audio not started */ }
     const core = g.skillCore;
     if (core) { core.kit.shock(e.pos, { color: '#ffd24a', r0: .6, r1: (e.radius || 1) + 3, life: .6 }); core.kit.debris?.({ x: e.pos.x, y: e.pos.y + (e.T?.height || 3) * .6, z: e.pos.z }, { n: 10, colors: ['#ffffff', '#ffd24a', '#c8a070'], size: .16, speed: 4, up: 4, life: .8 }); }
     g.shake?.(.25);
@@ -399,7 +401,7 @@ export function installSynergy(g, { ui } = {}) {
     if (!list.length) { if (B) { B.spr.removeFromParent(); B.spr.material.dispose(); badges.delete(e); } return; }
     let b = B;
     if (!b) { const m = new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false }); m.userData.own = true; const spr = new THREE.Sprite(m); spr.renderOrder = 999; spr.userData.fx = true; g.scene?.add(spr); b = { spr, key: '' }; badges.set(e, b); }
-    if (b.key !== key) { b.key = key; const tex = pixTex('syn:' + key, 16 * list.length + (list.length - 1) * 2, 16, (x) => list.forEach((k, i) => glyph(x, k, i * 18))); b.spr.material.map = tex; b.spr.material.needsUpdate = true; const s = .34; b.spr.scale.set(s * list.length + (list.length - 1) * s / 8, s, 1); b.n = list.length; }
+    if (b.key !== key) { b.key = key; const tex = pixTex('syn:' + key, 16 * list.length + (list.length - 1) * 2, 16, (x) => list.forEach((k, i) => glyph(x, k, i * 18))); b.spr.material.map = tex; b.spr.material.needsUpdate = true; const s = .46; b.spr.scale.set(s * list.length + (list.length - 1) * s / 8, s, 1); b.n = list.length; }
     const hTop = (e.T?.height || 1.8) * (e.rig?.root?.scale?.y || 1) / (e.baseScale || 1) * (e.baseScale || 1);
     b.spr.position.set(e.pos.x, e.pos.y + (e.hop || 0) + hTop + 1.05, e.pos.z);
   }
@@ -411,7 +413,7 @@ export function installSynergy(g, { ui } = {}) {
     const e = bar.hidden || bar.classList.contains('gone') ? null : (g.enemies || []).find((x) => x.ui === bar && !x.dead && bossy(x));
     let el = bar.querySelector('.bb-break');
     if (!e) { if (el) el.hidden = true; return; }
-    if (!css) { css = true; const s = document.createElement('style'); s.id = 'syn-css'; s.textContent = '.bossbar .bb-break{position:relative;height:9px;margin:4px auto 0;width:70%;border:2px solid #1a120a;background:#2a2016;box-shadow:0 0 0 1px #8a7048}.bossbar .bb-break .bbk-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#fff2c0 0 2px,#e0b040 2px);transition:width .12s linear}.bossbar .bb-break.broken .bbk-fill{background:linear-gradient(#ffffff 0 2px,#ff8a3a 2px);animation:bbk 0.5s steps(2) infinite}.bossbar .bb-break .bbk-lbl{position:absolute;inset:-14px 0 auto auto;font:700 11px/1 var(--font-body,sans-serif);color:#ffe9a0;text-shadow:var(--outline,0 0 2px #000);white-space:nowrap}html[dir="rtl"] .bossbar .bb-break .bbk-lbl{inset:-14px auto auto 0}@keyframes bbk{50%{opacity:.6}}'; document.head.appendChild(s); }
+    if (!css) { css = true; const s = document.createElement('style'); s.id = 'syn-css'; s.textContent = '.bossbar .bb-break{position:relative;height:13px;margin:5px auto 0;width:62%;border:2px solid #1a120a;background:#2a2016;box-shadow:0 0 0 1px #8a7048}.bossbar .bb-break .bbk-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#fff2c0 0 2px,#c89a30 2px);transition:width .12s linear}html[dir="rtl"] .bossbar .bb-break .bbk-fill{left:auto;right:0}.bossbar .bb-break.broken .bbk-fill{background:linear-gradient(#ffffff 0 2px,#ff7a2a 2px);animation:bbk .5s steps(2) infinite}.bossbar .bb-break .bbk-lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 10px/1 var(--font-body,sans-serif);color:#fff6dc;text-shadow:0 1px 0 #000,0 -1px 0 #000,1px 0 0 #000,-1px 0 0 #000;white-space:nowrap;letter-spacing:.03em}html[lang="he"] .bossbar .bb-break .bbk-lbl{font-family:"Rubik",sans-serif;letter-spacing:0}@keyframes bbk{50%{opacity:.65}}'; document.head.appendChild(s); }
     if (!el) { el = document.createElement('div'); el.className = 'bb-break'; el.innerHTML = '<div class="bbk-fill"></div><span class="bbk-lbl"></span>'; bar.appendChild(el); }
     el.hidden = false;
     const B = brkOf(e), br = B.until > now(), fill = el.firstChild, lbl = el.lastChild;
