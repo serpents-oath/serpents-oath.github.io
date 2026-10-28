@@ -34,7 +34,8 @@ import { addQuests } from '../../quests.js';
 import { Enemy, Ally, ETYPES } from '../../entities.js';
 import { animateRig } from '../../models.js';
 import { makeVillager } from '../../cast.js';
-import { CaveBoss, typeOf } from '../bosscaves.js';
+// (bosscaves.js is loaded on install, online only: a static import here would load it in the campaign too)
+let BC = null;
 import { Shops } from '../../shops.js';
 import { catPrice } from '../../skillcat.js';
 import { resolve } from '../../catalog.js';
@@ -246,7 +247,7 @@ class Ward extends Ally {
 // ------------------------------------------------------------------------------------------- the quest bosses
 // A boss of the caves' kind (bosscaves.js CaveBoss: its bar, its rage at half, its quake), without the cave's flags and loot: a
 // purse, draughts and the quest's step
-class QuestBoss extends CaveBoss {
+const makeQuestBoss = (CaveBoss) => class QuestBoss extends CaveBoss {
   constructor(g, type, x, z, opts = {}) { super(g, type, x, z, opts); this.questBoss = true; }
   update(dt) { this.seen = -Infinity; super.update(dt); } // (no cave here: nothing of its health goes out to a cave's party)
   die() {
@@ -260,10 +261,12 @@ class QuestBoss extends CaveBoss {
     if (exp) g.giveExp?.(exp, this.pos);
     this.aura?.removeFromParent();
   }
-}
+};
+let QuestBoss = null;
 function spawnBoss(g, B0, x, z) {
+  if (!BC) return null;
   const lv = g.hero?.level || 100, base = ETYPES[B0.base] ? B0.base : (B0.alt || 'cyclops'), B = { party: 1, f: false, ...B0, base, lv };
-  const key = typeOf(g, B); g.enemyClass[key] = QuestBoss;
+  const key = BC.typeOf(g, B); g.enemyClass[key] = QuestBoss;
   const e = g.spawnEnemy(key, x, z, { level: lv, facing: Math.atan2(g.player.pos.x - x, g.player.pos.z - z) });
   if (e && B0.hp) { e.maxHp = e.hp = Math.round(e.maxHp * B0.hp); e.baseMaxHp = e.maxHp; }
   if (e) { e.lairGuard = true; e.noExp = true; e.engage?.(); }
