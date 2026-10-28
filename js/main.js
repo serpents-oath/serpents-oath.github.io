@@ -27,6 +27,7 @@ import { installOnlineStats } from './online/stats.js'; // BETA ONLINE Phase E: 
 import { installOnlineProgress } from './online/progress.js'; // BETA ONLINE Phase E: level, EXP and time played to the server (online only)
 import { installJobs } from './online/jobs.js'; import { installJobsUi } from './online/jobsui.js'; // BETA ONLINE JOBS (Roy's jobs spec, phases 1-2; installed below, online only)
 import { installJobT1 } from './online/jobt1.js'; // BETA ONLINE JOBS phase 6: the four jobs' first-tier skills (installed below, online only)
+import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7: the mage's tiers 2-5 (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
@@ -839,7 +840,7 @@ g.S = S;
 ui.attachGame(g); // round 33: the preview window draws her rig, the skills window reads her weapon and state
 if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Phase E: g.onlineStats, g.statsWin, g.statDamage (never in the campaign)
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
-if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
+if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 
 // ---------------- HUD sync ----------------
 let hudKey = '';

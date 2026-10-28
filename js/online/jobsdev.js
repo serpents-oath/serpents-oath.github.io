@@ -8,6 +8,9 @@ import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc,
 const err = (code) => Object.assign(new Error(code), { code });
 const empty = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// more stand-in functions from the job modules (phase 7: js/online/jobs/mage_quests.js pushes switch_mage_path): f(name, args,
+// {row, view, err, g}) answers, or gives undefined to pass (the coordinator 28.10: "shared files: small additive hooks")
+export const DEV_RPC = [];
 
 export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs = {}, active = null } = {}) {
   const row = { id: 'local', level, exp, alloc: cleanAlloc(alloc), rev: 0, jobs: clone(jobs), active_job: active, lethe, switchedAt: -1e9 };
@@ -90,6 +93,7 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
         const add = normalSplitAdd(row.level, row.alloc); if (add) for (const k of STAT_KEYS) row.alloc[k] += add[k];
         return view();
       }
+      for (const f of DEV_RPC) { const r = f(name, a, { row, view, err, g }); if (r !== undefined) return r; } // (DEV_RPC, phase 7)
       throw err('UNEXPECTED');
     },
   };
