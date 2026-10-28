@@ -709,6 +709,25 @@ function folkHead(r, o) {
     blob(H, .1, .12, .1, sk, 0, .12, 0); const cap = blob(H, .32, .14, .32, o.capC || '#a83a2a', 0, .26, 0); for (let i = 0; i < 7; i++) blob(H, .04, .02, .04, '#f4efe2', Math.sin(i * 2.4) * .2, .36, Math.cos(i * 2.4) * .2, 0, NS);
     for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; seam(H, .06, shade(o.capC || '#a83a2a', -.3), Math.sin(a) * .25, .17, Math.cos(a) * .25, PI / 2, a, 0, .012); }
     eyes(r, H, [-.04, .04], .12, .09, .025, .025, o.eye || '#1a1418', o.glow || '#c8ff60', 0, 'bead');
+  } else if (k === 'face' || k === 'crested') {
+    // BETA ONLINE bestiary (online/bestiary.js, Roy 28.10: "the more humanoid it is, the stronger"): two heads for the people of the
+    // high lands. face: a plain human head (brow, nose, chin; o.hair adds the hair below), for amazons, priestesses, athletes,
+    // suitors; crested: a Corinthian helmet with cheek guards, a T-slit and a horse-hair crest (o.crest), for hoplites and phalangites
+    if (k === 'face') {
+      blob(H, .145, .16, .145, sk, 0, .16, 0); blob(H, .1, .05, .07, shade(sk, -.06), 0, .065, .07); // the jaw and chin
+      cone(H, .028, .08, shade(sk, -.08), 0, .15, .155, 4).rotation.x = PI / 2 + .25; // the nose
+      for (const s of [-1, 1]) box(H, .06, .016, .02, o.hair || shade(sk, -.35), s * .05, .215, .13, NS); // the brows
+      box(H, .06, .012, .015, shade(sk, -.3), 0, .085, .14, NS); // the mouth
+      face(.18, .135, .048, 'round');
+    } else {
+      const hm = o.metal || '#b4822e', cr = o.crest || '#c83a2a';
+      blob(H, .15, .15, .15, sk, 0, .16, 0); blob(H, .175, .16, .18, hm, 0, .2, -.005);
+      for (const s of [-1, 1]) { const g = box(H, .045, .17, .1, hm, s * .1, .1, .11); g.rotation.y = -s * .35; } // the cheek guards
+      box(H, .04, .12, .03, '#140f18', 0, .14, .175, NS); box(H, .12, .03, .03, '#140f18', 0, .19, .175, NS); // the T-slit
+      band(H, .175, .015, shade(hm, .25), 0, .19, 0, PI / 2); blob(H, .04, .05, .2, shade(hm, -.1), 0, .37, -.02);
+      for (let i = 0; i < 7; i++) cone(H, .035, .2, i % 2 ? cr : shade(cr, -.12), 0, .44 - Math.abs(i - 2) * .015, .17 - i * .065, 4).rotation.x = -.5 - i * .14; // the crest, front to back
+      face(.17, .16, .045);
+    }
   } else if (k === 'helm' || k === 'mask') {
     blob(H, .15, .15, .15, sk, 0, .16, 0); const hm = o.metal || '#b4822e';
     blob(H, .17, .14, .17, hm, 0, .22, 0); for (const s of [-1, 1]) box(H, .05, .16, .12, hm, s * .13, .12, .04); box(H, .05, .1, .05, hm, 0, .14, .16);

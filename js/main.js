@@ -29,6 +29,7 @@ import { installJobs } from './online/jobs.js'; import { installJobsUi } from '.
 import { installJobT1 } from './online/jobt1.js'; // BETA ONLINE JOBS phase 6: the four jobs' first-tier skills (installed below, online only)
 import { installMage } from './online/jobs/mage.js'; // BETA ONLINE JOBS phase 7: the mage's tiers 2-5 (installed below, online only)
 import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS phase 7: the rogue's tiers 2-5, her quests and her set (installed below, online only)
+import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
 import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (installed below, online only)
 import { installSynergy } from './online/synergy.js'; // BETA ONLINE JOBS phase 8: party statuses, reactions, the boss Break gauge, the caps (installed below, online only)
@@ -175,7 +176,7 @@ g.impactFx = (pos, colors, heavy) => {
   g.fx.spawn(pos, heavy ? 16 : 11, { colors: colors || ['#ffffff'], speed: heavy ? 6.5 : 5, life: .38, gravity: 9, size: .12, spread: .2 });
 };
 g.spawnEnemy = (type, x, z, o = {}) => {
-  const lvl = o.level || monsterLevel(x, z, g.stage, o.elite);
+  const lvl = o.level || ETYPES[type]?.fixedLv || monsterLevel(x, z, g.stage, o.elite); // (BETA ONLINE bestiary: a species' own level)
   const C = g.enemyClass?.[type] || Enemy;
   const e = new C(g, type, x, z, { ...o, level: lvl, night: o.night ?? g.world.sky.isNight, noNight: o.night === false }); // (round 33: night is a layer, monsterdb.js; night: false holds a spawn to the day)
   g.enemies.push(e);
@@ -845,6 +846,7 @@ if (isOnline()) installOnlineStats(g, { client: online, ui }); // BETA ONLINE Ph
 if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Phase E: g.onlineProgress, rpc/report_progress (never in the campaign)
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
+if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 
 // ---------------- HUD sync ----------------
@@ -2352,7 +2354,7 @@ async function startGame(sv) {
     for (const [id, M] of Object.entries(MON)) if (!B.BESTIARY[id]) B.BESTIARY[id] = { name: M.name, info: M.info, cls: M.stats.kind, r33: true };
     registerHamadryad(ETYPES, B.BESTIARY); // v31: the Hamadryad Oak (hamadryad.js), before its META is made
     MD.decorateOld(ETYPES, B.BESTIARY); MD.buildRegions(); RP.setRegionLevel?.(MD.regionLevelAt, MD.baseLevelAt);
-    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); } // BETA ONLINE: the online world's own levels, 1-300
+    if (isOnline()) { const OL = await import('./online/levels.js'), PL = await import('./online/play.js'); OL.installOnlineLevels(g, RP, MD, PL.onlineSpawn); const OB = await import('./online/bestiary.js'), AB = await import('./species/abilities.js'), SL = await import('./species/list.js'); OB.install(g, { ETYPES, META: MD.META, BESTIARY: B.BESTIARY, SPECIES: SL.SPECIES, PLANS: K.PLANS, ABIL: AB.ABIL, FEATS: AB.FEATS, MD, levels: OL, terrain: T }); } // BETA ONLINE: the online world's own levels, 1-300; its own bestiary (Roy 28.10: each region its own monsters, each at one level)
     MD.registerItems(W.ITEMS, W.ITEM_BUILD, SH.SELL, K.matIcon);
     g.mdb = MD;
   } catch (e) { console.warn('monsterdb', e); }

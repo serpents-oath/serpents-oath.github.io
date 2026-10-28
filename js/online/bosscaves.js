@@ -205,6 +205,7 @@ function planAll(g, bag, api) {
       label: L(`להיכנס למערת הבוס (רמה ${B.lv})`, `Enter the boss cave (level ${B.lv})`), enter: (cv) => api.enter(cv.id) });
     if (g.caves[g.caves.length - 1] === c) g.caves.pop(); // (made like any cave, kept apart from them)
     Object.assign(c, cave(g, B, api), { siteLevel: s.lv });
+    { const P = g.obest?.bossPool(s.x, s.z, B.lv); if (P?.length) c.pool = P; } // the halls: the region's own species nearest the boss's level (online/bestiary.js, Roy 28.10)
     placed.push(c); api.list.push(c);
   }
   api.list.sort((a, b) => a.boss.lv - b.boss.lv);
