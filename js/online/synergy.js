@@ -187,7 +187,7 @@ export function installSynergy(g, { ui } = {}) {
   // ----------------------------------------------------------------------------------------- 12.3 the Break gauge
   const brkOf = (e) => (syn(e).brk ||= { p: SYN.poise, max: SYN.poise, n: 0, until: 0, pred: [] });
   const broken = (e) => !!e?._syn?.brk && e._syn.brk.until > now();
-  function addBreak(e, amt) {
+  function addBreak(e, amt, heard = false) {
     if (!bossy(e) || !(amt > 0) || !alive(e)) return false;
     const B = brkOf(e); if (B.until > now()) return false; // (broken: the gauge waits to come back full)
     if (!owns(e)) { // another page runs it: the runner takes it down (one gauge for all); here at once, until its word comes
@@ -195,7 +195,7 @@ export function installSynergy(g, { ui } = {}) {
       return true;
     }
     B.p -= amt; dirty(e);
-    if (e.netId && on()) out.b.push([e.netId, +amt.toFixed(2)]); // (sent too: a page that runs it while this one thinks it does, in a hand-over, takes it as well; a copy ignores it)
+    if (e.netId && on() && !heard) out.b.push([e.netId, +amt.toFixed(2)]); // (sent too: a page that runs it while this one thinks it does, in a hand-over, takes it as well; a copy ignores it)
     if (B.p <= 0) breakIt(e);
     return true;
   }
@@ -479,7 +479,7 @@ export function installSynergy(g, { ui } = {}) {
       if (!Array.isArray(r)) continue; const e = by(r[0]); if (!e || !alive(e)) continue;
       if (r[1] === 'smoke') smokeLook(e.pos); else if (r[1] === 'frozen' || r[1] === 'stun') clearStatus(e, r[1]);
     }
-    if (Array.isArray(p.b)) for (const r of p.b.slice(0, 40)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && owns(e) && bossy(e)) addBreak(e, Math.min(60, Math.max(0, +r[1] || 0))); }
+    if (Array.isArray(p.b)) for (const r of p.b.slice(0, 40)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && owns(e) && bossy(e)) addBreak(e, Math.min(60, Math.max(0, +r[1] || 0)), true); }
     if (Array.isArray(p.k)) for (const r of p.k.slice(0, 20)) { if (!Array.isArray(r)) continue; const e = by(r[0]); if (e && !owns(e) && bossy(e)) recvGauge(e, r); }
   }
   function attachNet(r) {
