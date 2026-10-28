@@ -21,10 +21,11 @@
 // rules on a stand-in in the page (jobsdev.js), so everything here can be tried and tested without a server.
 import { t } from '../i18n.js';
 import { audio } from '../audio.js';
-import { SKILLS, forgedWeapon, itemLevel, GEAR } from '../weapons.js';
+import { SKILLS, WEAPONS, forgedWeapon, itemLevel, GEAR } from '../weapons.js';
 import { catOf, CATS } from '../catalog.js';
 import { expFor, MAX_LEVEL } from '../rpg.js';
 import { TEMPLE_PRICE } from '../skillcat.js';
+import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
 
@@ -99,6 +100,17 @@ const STAT_AB = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK' };
 export function weaponJob(id) {
   const w = forgedWeapon(id); if (!w) return null;
   return w.job || STYLE_JOB[w.style] || STYLE_JOB[CATS[catOf(id)]?.style] || 'warrior';
+}
+// Until the jobs' own weapons come (spec 18.1 phase 4: dagger, bow, greatbow, wand, staff) an archer, a rogue or a mage has none
+// in the game: then every weapon counts as the job's own (no x.6, no skill lock), and the secondary-stat need (3.8) still holds
+let ARMED = null;
+export const jobHasWeapons = (j) => { if (!ARMED) { ARMED = new Set(['warrior']); for (const w of Object.values(WEAPONS)) if (STYLE_JOB[w.style]) ARMED.add(STYLE_JOB[w.style]); for (const c of Object.values(CATS)) if (STYLE_JOB[c?.style]) ARMED.add(STYLE_JOB[c.style]); } return ARMED.has(j); };
+export const weaponFits = (id, j) => weaponJob(id) === j || (!!forgedWeapon(id) && !jobHasWeapons(j));
+
+// what a learnt skill cost her at a temple (shops.js skillCost / skillcat.js catPrice), or 0: a quest's or a god's gift was free
+function paidPrice(id) {
+  const s = SKILLS[id]; if (!s || s.mount || s.gift || QUESTS.some((q) => q.reward?.skill === id)) return 0;
+  return s.catalog ? Math.round(TEMPLE_PRICE(s.unlock) * (s.ult ? 1.5 : 1) / 50) * 50 : TEMPLE_PRICE(s.unlock);
 }
 
 export function installJobs(g, { ui, S = g.onlineStats } = {}) {
@@ -187,10 +199,10 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   J.onRow = () => { if (H) { refreshAll(); } };
 
   // ---------------------------------------------------------------- hits, weapons, evasion
-  J.weaponJob = weaponJob;
+  J.weaponJob = weaponJob; J.weaponFits = weaponFits; J.jobHasWeapons = jobHasWeapons;
   // the secondary-stat need of a job weapon (spec 3.8), or null when it does not apply (no job; another job's weapon)
   J.weaponNeed = (id = H?.weapon) => {
-    const j = job(), w = forgedWeapon(id); if (!j || !w || weaponJob(id) !== j) return null;
+    const j = job(), w = forgedWeapon(id); if (!j || !w || !weaponFits(id, j)) return null;
     const k = JOB_STATS[j].secondary; return { stat: k, need: weaponNeed(itemLevel(w), w.rarity === 'legendary'), have: S.alloc[k] | 0 };
   };
   J.weaponWeak = (id = H?.weapon) => { const n = J.weaponNeed(id); return !!n && n.have < n.need; };
@@ -200,13 +212,13 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     return (S.alloc.dex | 0) < weaponNeed(itemLevel(G), G.rarity === 'legendary');
   };
   J.weakText = (id) => { const n = J.weaponNeed(id) || (J.gearWeak(id) ? { stat: 'dex', need: weaponNeed(itemLevel(GEAR[id]), GEAR[id].rarity === 'legendary'), have: S.alloc.dex | 0 } : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : ''; };
-  J.offJob = () => { const j = job(); return !!j && !!H && weaponJob(H.weapon) !== j; };
+  J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j); };
   // the multiplier on a hit (main.js hitEnemy and skillcore.js's damage over time, through g.statDamage)
   J.hitMul = (x = {}) => {
     const j = job(); if (!H || !j) return 1; // (no job yet: StatPower from the highest stat, on everything)
     const b = H.bonus.power || 0, ratio = (levelPower(H.level) + b) / Math.max(.01, S.power() + b);
     let k = 1;
-    if (weaponJob(H.weapon) !== j) k = ratio * .6;                       // another job's weapon: the level's power x .6 (decision 7)
+    if (!weaponFits(H.weapon, j)) k = ratio * .6;                       // another job's weapon: the level's power x .6 (decision 7)
     else if (j === 'mage' && !x.skill) k = ratio;                         // a mage's basic blow: INT does not touch it (3.4)
     if (J.weaponWeak()) {                                                 // a job weapon over her secondary stat: 50% (3.8)
       k *= .5;
@@ -259,7 +271,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       kit = {}; kit[jobId] = { ...snapKit(), loadout: 0 };
       const locked = H.skills.filter((s) => J.skillLock(s) === 'job' || J.skillLock(s) === 'path');
       const paid = (g.flags.jobRefund ||= []);
-      let d = 0; for (const s of locked) if (!paid.includes(s) && SKILLS[s] && !SKILLS[s].source && SKILLS[s].unlock) { d += Math.round(TEMPLE_PRICE(SKILLS[s].unlock) * (SKILLS[s].ult ? 1.5 : 1)); paid.push(s); }
+      let d = 0; for (const s of locked) { const p = paidPrice(s); if (p && !paid.includes(s)) { d += p; paid.push(s); } }
       if (d) { H.addItem('drachma', d); toast(fmt(t(JX.refund), { n: locked.length, job: J.jobName(jobId), d }), 6000); }
       S.setActive({ job: jobId, level: r.view.level, alloc: r.view.alloc });
       toast(fmt(t(JX.firstOath), { title: J.title() }), 6000);
