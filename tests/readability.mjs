@@ -207,7 +207,7 @@ if (process.env.ONLY !== 'online' && CHECKS) {
   await page.touchscreen.tap(c.x, c.y); await until(page, () => document.getElementById('itemtip').classList.contains('on'), null, 5); await sleep(400);
   const b = await page.evaluate(() => { const t = document.getElementById('itemtip'), r = t.getBoundingClientRect(); return { on: t.classList.contains('on'), l: r.left, r: r.right, t: r.top, b: r.bottom, vw: innerWidth, vh: innerHeight, fs: parseFloat(getComputedStyle(t).fontSize) }; });
   ok('phone (390x844, touch, Hebrew): the tooltip opens on a tap, inside the screen', b.on && b.l >= 0 && b.r <= b.vw && b.t >= 0 && b.b <= b.vh, b);
-  const rows = await measure(page, ['#itemtip']);
+  let rows = []; for (let i = 0; i < 6 && !rows.length; i++) { rows = await measure(page, ['#itemtip']); if (!rows.length) await sleep(500); }
   ok('phone: the tooltip text is at least 12 px, AA, not clipped', rows.length && rows.every((r) => r.px >= 12 && r.cr >= 4.5 && !r.clip && !r.off), rows.filter((r) => r.px < 12 || r.cr < 4.5 || r.clip || r.off).map((r) => [r.sel, r.text, r.px, r.cr, r.clip, r.off]));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}_phone_tooltip_he.png` });
   await ctx.close();
