@@ -403,7 +403,7 @@ export function installSynergy(g, { ui } = {}) {
     if (!b) { const m = new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false }); m.userData.own = true; const spr = new THREE.Sprite(m); spr.renderOrder = 999; spr.userData.fx = true; g.scene?.add(spr); b = { spr, key: '' }; badges.set(e, b); }
     if (b.key !== key) { b.key = key; const tex = pixTex('syn:' + key, 16 * list.length + (list.length - 1) * 2, 16, (x) => list.forEach((k, i) => glyph(x, k, i * 18))); b.spr.material.map = tex; b.spr.material.needsUpdate = true; const s = .46; b.spr.scale.set(s * list.length + (list.length - 1) * s / 8, s, 1); b.n = list.length; }
     const hTop = (e.T?.height || 1.8) * (e.rig?.root?.scale?.y || 1) / (e.baseScale || 1) * (e.baseScale || 1);
-    b.spr.position.set(e.pos.x, e.pos.y + (e.hop || 0) + hTop + 1.05, e.pos.z);
+    b.spr.position.set(e.pos.x, e.pos.y + (e.hop || 0) + hTop + 1.75, e.pos.z); // (above its name and level)
   }
 
   // ----------------------------------------------------------------------------------------- the gauge under the boss's bar
