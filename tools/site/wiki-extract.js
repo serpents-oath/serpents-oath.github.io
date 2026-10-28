@@ -256,37 +256,15 @@ export async function extract(o = {}) {
   }
 
   // ------------------------------------------------ equipment: the catalog (round 33), else the old tables
-  const iconOf = async (k, id) => { try { return img(k, await WPN.iconFor(id)); } catch (e) { warn('icon ' + id, e); return null; } };
+  const { iconOf, piece, setOf } = gearKit(CAT, WPN, o, img);
   if (CAT?.SETS) {
     D.rarities = (CAT.RARITIES || []).map((r) => ({ id: r, name: nm(CAT.RARITY_NAME?.[r]), mult: CAT.RARITY_MULT?.[r] || null }));
     D.weaponTypes = await part('weapon types', () => Object.entries(CAT.CATS).map(([id, C]) => ({ id, name: nm(C.name), armor: !!C.armor, hands: C.hands ?? null, unlock: CAT.UNLOCK?.[id] ?? null,
       tempo: C.tempo ?? null, reach: C.reach ?? null, cleave: C.cleave ?? null, handling: nm(CAT.HANDLING?.[id]) })));
     D.families = await part('families', () => Object.entries(CAT.FAMILIES).map(([id, F]) => ({ id, name: nm(F.name), colors: F.colors, passive: F.passive ? { name: nm(F.passive.name), desc: nm(F.passive.desc) } : null })));
-    const statsAt = (base, lvl, gi) => { const id = CAT.makeId(base, lvl, gi), I = id && CAT.itemInfo(id); if (!I) return null;
-      const s = I.stats || {}; return { id, lvl: I.reqLevel, power: I.powerKind === 'percent' ? r3(s.power) : r1(s.power), atkSpeed: r3(s.atkSpeed), crit: r3(s.crit), defense: r3(s.defense), hp: r1(s.hp), move: r3(s.move), block: r3(I.block), dps: r1(I.loadout?.dps) }; };
-    const piece = async (base) => {
-      const B = CAT.BASES[base]; if (!B) return null;
-      const I = CAT.itemInfo(CAT.makeId(base, B.lvl, 0)) || {};
-      const p = { id: base, cat: B.cat, setId: B.setId || null, family: B.family || null, name: nm(B.name), desc: nm(B.desc), lvl: B.lvl, max: B.max, signature: B.signature || null,
-        slot: I.slot || null, stats: {} };
-      for (const [gi, r] of (CAT.RARITIES || ['normal']).entries()) p.stats[r] = [statsAt(base, B.lvl, gi), B.max !== B.lvl ? statsAt(base, B.max, gi) : null].filter(Boolean);
-      if (B.perk) p.perk = Object.fromEntries(Object.entries(B.perk).map(([k, v]) => [k, v]));
-      if (B.cape) p.cape = true; // (v31b: a cape, worn in the wings' place below their levels)
-      if (B.cat === 'wings' && !B.cape) { p.flight = !!B.flight; p.span = [WPN.wingSpan?.(!!B.flight, B.lvl) ?? null, WPN.wingSpan?.(!!B.flight, B.max) ?? null]; } // (capes2: small wings 30-69 for show, flight wings 70+ drawn bigger with their level)
-      if (o.icons !== false) p.img = await iconOf('item-' + base, base);
-      return p;
-    };
     D.sets = await part('sets', async () => {
       const out = [];
-      for (const s of CAT.SETS) {
-        const pieces = [];
-        for (const base of Object.keys(CAT.BASES).filter((b) => CAT.BASES[b].setId === s.id)) { const p = await piece(base); if (p) pieces.push(p); await tick(); }
-        const max = CAT.setMax?.(s) || pieces.length, P = CAT.SET_PASSIVES?.[s.id];
-        const stages = [];
-        for (let k = 2; k <= max; k++) stages.push({ pieces: k, pct: CAT.setPct?.(s, k) ?? null, text: P?.text ? nm(P.text(CAT.setStage(s, k) - 1, P.v)) : null });
-        out.push({ id: s.id, lvl: s.lvl, wings: !!s.wings, name: nm(s.name), theme: nm(s.theme), material: nm(s.mat), family: s.family, colors: s.pal ? [s.pal.m, s.pal.mL, s.pal.a, s.pal.g] : null,
-          pkg: CAT.setPackage?.(s) || null, passive: P ? { name: nm(P.name), stages } : null, max, pieces });
-      }
+      for (const s of CAT.SETS) out.push(await setOf(s));
       return out;
     });
     D.standalone = await part('standalone', async () => {
@@ -431,6 +409,175 @@ export async function extract(o = {}) {
     skills: D.skills?.length || 0, mounts: D.mounts?.length || 0, towns: D.towns?.length || 0, people: (D.towns || []).reduce((n, t) => n + t.people.length, 0),
     characters: D.characters?.length || 0, quests: D.quests?.length || 0, dungeons: D.dungeons?.length || 0, images: Object.keys(images).length };
   return { data: D, images };
+}
+
+// ---------------------------------------------------------------- BETA ONLINE: the jobs (phase 9b, spec 18.1 step 9: "update the wiki: add jobs,
+// tiers and the trainers") and the online bestiary's numbers. Runs in a SECOND page, opened in online mode (index.html?...&mode=online,
+// wiki-gen.mjs), because the jobs exist only there: main.js installs js/online/jobs*.js, the halls, their people, quests, weapons and
+// sets only online (decision 1.8), and the campaign's page above must stay as it is. Everything is read from the running online game:
+// the tables (jobs.js, balance.js, jobskills.js, jobquests.js, jobarms.js, jobcast.js, jobplaces.js) and what the install made of them
+// (SKILLS with the job skills' mana / cooldown / text, the quests as quests.js holds them, the halls where siteSpot put them, the
+// catalog's online sets and named pieces). Returns { data: { online }, images }; every image key here is distinct from the campaign's.
+export async function extractOnline(o = {}) {
+  const g = window.__g, images = {}, img = (k, url) => { if (url) { images[k] = url; return k; } return null; };
+  const MODE = await import('../../js/mode.js');
+  if (!MODE.isOnline?.()) throw new Error('extractOnline needs the game in online mode (?mode=online)');
+  const WPN = await import('../../js/weapons.js'), CAT = await import('../../js/catalog.js'), QS = await import('../../js/quests.js'), T = await import('../../js/terrain.js');
+  const JB = await import('../../js/online/jobs.js'), BAL = await import('../../js/online/balance.js'), JS = await import('../../js/online/jobskills.js');
+  const JQ = await import('../../js/online/jobquests.js'), JA = await import('../../js/online/jobarms.js'), JC = await import('../../js/online/jobcast.js');
+  const JP = await opt('../../js/online/jobplaces.js'), OL = await opt('../../js/online/levels.js'), MOBS = await opt('../../js/online/mobs.js'), RPG = await import('../../js/rpg.js');
+  const ENT = await import('../../js/entities.js'), OB = await opt('../../js/online/bestiary.js'), MD = await import('../../js/models.js'), BE = await opt('../../js/bestiary.js');
+  const { iconOf, piece, setOf } = gearKit(CAT, WPN, o, img);
+  const O = { onlineOnly: true, maxLevel: RPG.MAX_LEVEL ?? 300, secondOathLevel: BAL.SECOND_OATH_LEVEL, share: JB.SHARE, switchCd: JB.SWITCH_CD };
+  const mf = (x) => (x ? { m: nm(x.m), f: nm(x.f) } : null);
+  const placeName = (id) => nm(T.PLACES[id]?.name) || nm(JP?.HALLS?.[id]?.name) || L(id, id);
+  const itemName = (id) => nm(WPN.ITEMS?.[id]?.name) || nm(CAT.itemInfo?.(id)?.name) || nm(WPN.WEAPONS?.[id]?.name) || nm(WPN.GEAR?.[id]?.name) || L(id, id);
+  const HALL_OF = JQ.HALL_OF, MASTER_OF = JQ.MASTER_OF, HALLS = g.jobPlaces?.HALLS || JP?.HALLS || {};
+
+  // ---- the people of the halls and Chiron (jobcast.js PEOPLE), where they stand (jobplaces.js People), their shops' titles
+  const P = g.jobPlaces?.people, at = (key) => (P?.list || []).filter((p) => p.key === key);
+  for (let i = 0; i < 300 && P && !P.elaia; i++) await new Promise((r) => setTimeout(r, 100)); // (Chiron's spot on Elaia's square is found on the people's first tick)
+  const rolesOf = { job_master: L('מדריך: קידום, משימות וניסיון האולטימייט', 'Master: advancement, quests and the ultimate trial'), job_trainer: L('מוכר הכישורים של המקצוע', "Sells the job's skills"),
+    job_outfitter: L('מוכר הציוד: נשקים, יד שנייה וסטים של המקצוע', "Outfitter: the job's weapons, off hands and sets"), chiron: L('מוביל לכל ארבע הדרכים; כאן מחליפים מקצוע שני', 'Guide to all four paths; the second job is replaced with him'),
+    seer: L('הניסיון של השבועה השנייה (אשף)', "The Second Oath's trial (mage)") };
+  O.roles = Object.entries(rolesOf).map(([id, name]) => ({ id, name }));
+  O.people = await part('job people', async () => {
+    const out = [];
+    for (const [key, def] of Object.entries(JC.PEOPLE)) {
+      const spots = at(key), sp = spots[0], hallId = sp?.hall?.id || (def.job ? HALL_OF[def.job] : null);
+      const p = { key, name: nm(def.n), color: def.c || null, title: nm(def.title), role: def.role, job: def.job || null, path: def.path || null, hall: key === 'chiron' ? null : hallId,
+        x: sp ? Math.round(sp.x) : null, z: sp ? Math.round(sp.z) : null, shopTitle: nm(sp?.shop?.shopTitle), intro: nm(sp?.shop?.intro) };
+      if (key === 'chiron') {
+        // he comes to Elaia's square at level 8 and stays there; from the Second Oath he also stands in the first job's hall
+        const E = P?.elaia, hc = P?.hallChiron || {};
+        p.spots = [E && { place: 'elaia', x: Math.round(E.x), z: Math.round(E.z), when: L('מרמה 8, על הכיכר של אליאה', "From level 8, on Elaia's square") },
+          ...Object.entries(HALLS).map(([hid, h]) => { const q = Object.values(hc).find((c) => c?.hall?.id === hid); const [dx, dz] = h.people?.chiron || [0, 0];
+            return { hall: hid, x: Math.round(q?.x ?? h.x + dx), z: Math.round(q?.z ?? h.z + dz), when: L('ברמה 30, בהיכל של המקצוע הראשון (השבועה השנייה)', "At level 30, in the first job's hall (the Second Oath)") }; })].filter(Boolean);
+      }
+      if (o.portraits !== false && def.make) {
+        try { const r = def.make(); if (def.centaur) BE?.animateCentaur?.(r, 1 / 30, { moving: false }); else idle(r, MD.animateRig); p.img = img('jnpc-' + key, await portrait(r.root || r, { size: 96, yaw: -.45, pitch: .12 })); }
+        catch (e) { warn('job portrait ' + key, e); }
+      }
+      out.push(p); await tick();
+    }
+    return out;
+  });
+  const PEOPLE_BY = Object.fromEntries((O.people || []).map((p) => [p.key, p]));
+
+  // ---- the halls (14.2-14.5): where they stand on the map, their level anchor, who works there
+  O.halls = await part('job halls', () => Object.entries(HALLS).map(([id, h]) => ({ id, job: h.job, name: nm(h.name), sub: nm(h.sub), x: Math.round(h.x), z: Math.round(h.z), r: h.r,
+    hidden: !!h.hidden, anchor: OL?.ANCHORS?.[id] ?? null, near: (() => { let b = null, bd = Infinity; for (const [pid, q] of Object.entries(T.PLACES)) { if (q.x == null || q.jobHall || pid === id || q.kind === 'sea') continue; const d = Math.hypot(q.x - h.x, q.z - h.z); if (d < bd) { bd = d; b = pid; } } return b ? { id: b, name: placeName(b), d: Math.round(bd) } : null; })(),
+    people: Object.keys(h.people || {}), dummy: !!h.dummy })));
+
+  // ---- the four jobs and their five tiers (spec 2, 3.2, 3.9)
+  O.jobs = await part('jobs', () => BAL.JOB_IDS.map((id) => {
+    const tiers = [];
+    for (let k = 1; k <= 5; k++) {
+      const lvl = BAL.TIER_LEVEL[k], to = k < 5 ? BAL.TIER_LEVEL[k + 1] - 1 : O.maxLevel, base = { tier: k, level: lvl, to, advancePrimary: BAL.ADVANCE_PRIMARY[k] || 0 };
+      if (id === 'mage' && k >= 2) for (const path of ['hecate', 'asclepius']) tiers.push({ ...base, path, name: mf(JB.TIER_NAME[path]?.[k]) });
+      else tiers.push({ ...base, path: null, name: mf(JB.TIER_NAME[id]?.[k]) });
+    }
+    const hall = HALL_OF[id], staff = (role) => (O.people || []).filter((p) => p.job === id && p.role === role).map((p) => p.key);
+    return { id, name: mf(JB.JOB_NAME[id]), primary: BAL.JOB_STATS[id].primary, secondary: BAL.JOB_STATS[id].secondary, hall, master: MASTER_OF[id], masters: staff('job_master'),
+      trainers: staff('job_trainer'), outfitters: staff('job_outfitter'), tiers, paths: id === 'mage' ? ['hecate', 'asclepius'].map((p) => ({ id: p, master: (O.people || []).find((q) => q.role === 'job_master' && q.path === p)?.key || null })) : null,
+      img: PEOPLE_BY[MASTER_OF[id]]?.img || null };
+  }));
+
+  // ---- every job skill (jobskills.js: job, tier, path, level, weapon need) with what the online game made of it (SKILLS: mana, cooldown, text)
+  const needText = Object.fromEntries(Object.entries(JB.JX?.lock || {}).filter(([k]) => k.startsWith('need_')).map(([k, v]) => [k.slice(5), nm(v)]));
+  O.needs = needText;
+  O.skills = await part('job skills', async () => {
+    const out = [];
+    for (const [id, J] of Object.entries(JS.JOB_SKILLS)) {
+      const s = WPN.SKILLS[id] || {};
+      const k = { id, job: J.job, tier: J.tier, path: J.path || null, lvl: J.lvl, ult: !!J.ult, basic: !!J.basic, needs: J.needs || null, name: nm(s.name) || nm(J.name), specName: nm(J.name), desc: nm(s.desc),
+        mana: s.mana ?? null, cd: s.cd ?? null, color: s.color || null, campaign: !!J.exists, inGame: !!WPN.SKILLS[id] };
+      if (o.icons !== false && WPN.SKILLS[id]) k.img = await iconOf('jskill-' + id, id);
+      out.push(k); if (out.length % 10 === 0) await tick();
+    }
+    return out.sort((a, b) => BAL.JOB_IDS.indexOf(a.job) - BAL.JOB_IDS.indexOf(b.job) || a.tier - b.tier || a.lvl - b.lvl);
+  });
+
+  // ---- the quests of the jobs (jobquests.js and js/online/jobs/*_quests.js, as quests.js holds them after the install)
+  const ABBR = { war: 'warrior', arc: 'archer', rog: 'rogue', mag: 'mage' };
+  O.quests = await part('job quests', () => (QS.QUESTS || []).filter((q) => q.jobs || /^q_(job|ult|oath|arrows)_|^q_(four_paths|second_oath)$/.test(q.id)).map((q) => {
+    const m = /^q_(job|ult)_(war|arc|rog|mag)_(\d)/.exec(q.id), mo = /^q_oath_(\w+)$/.exec(q.id);
+    const kind = q.id === 'q_four_paths' ? 'paths' : q.id === 'q_second_oath' || mo ? 'second' : /^q_arrows_/.test(q.id) ? 'arrows' : m?.[1] === 'ult' ? 'ult' : 'job';
+    const job = q.first || (m && ABBR[m[2]]) || mo?.[1] || (kind === 'arrows' ? 'archer' : null) || (q.giver?.role && PEOPLE_BY[q.giver.role]?.job) || null;
+    const tier = kind === 'paths' ? 0 : kind === 'second' ? 1 : q.tier ?? (q.first ? 1 : m ? +m[3] : null);
+    return { id: q.id, kind, job: kind === 'paths' || q.id === 'q_second_oath' ? null : job, tier, path: q.path || null, ult: q.ult || null, lvl: q.lvl ?? null, title: nm(q.title), offer: nm(q.offer), hint: nm(q.hint),
+      giver: q.giver ? { place: q.giver.place, role: q.giver.role } : null, after: q.after || [], steps: (q.steps || []).map((s) => nm(s.text)).filter(Boolean),
+      reward: { items: (q.reward?.items || []).map(([id, n]) => ({ id, n, name: itemName(id) })), skill: q.reward?.skill || null, exp: q.reward?.exp ?? null, drachma: q.reward?.drachma ?? null } };
+  }).sort((a, b) => (a.lvl || 0) - (b.lvl || 0)));
+  O.stubQuests = (JQ.STUB_QUESTS || []).filter((s) => !(O.quests || []).some((q) => q.id === s.id)).map((s) => ({ id: s.id, lvl: s.lvl, giver: s.giver, title: nm(s.title) }));
+
+  // ---- the jobs' weapons (6.1-6.5): the new kinds, every named piece as the catalog made it ('sa_' + its spec id)
+  O.weaponKinds = await part('job weapon kinds', () => Object.entries(JA.JOB_CATS).map(([id, C]) => ({ id, name: nm(C.name), job: JA.JOB_OF_CAT[id] || null, hands: C.hands ?? null, ranged: !!C.ranged,
+    tempo: C.tempo ?? null, reach: C.reach ?? null, offs: C.offs || [], unlock: CAT.UNLOCK?.[id] ?? null, handling: nm(CAT.HANDLING?.[id]) })).concat(CAT.CATS.rogPair ? [{ id: 'rogPair', name: nm(CAT.CATS.rogPair.name), job: 'rogue', hands: 'pair', unlock: CAT.UNLOCK?.rogPair ?? null, handling: nm(CAT.HANDLING?.rogPair) }] : []));
+  O.weapons = await part('job weapons', async () => {
+    const out = [];
+    for (const x of JA.NAMED) {
+      const base = 'sa_' + x.id, p = await piece(base, 'jitem-'); if (!p) continue;
+      const B = CAT.BASES[base];
+      out.push({ ...p, spec: x.id, job: B.job || JA.JOB_OF_CAT[x.cat] || 'warrior', rar: x.rar, special: nm(x.sp), starter: x.starter || null, reward: !!x.reward, stub: !!x.stub, noRoll: !!B.noRoll });
+    }
+    return out.sort((a, b) => BAL.JOB_IDS.indexOf(a.job) - BAL.JOB_IDS.indexOf(b.job) || a.lvl - b.lvl);
+  });
+  // ---- the jobs' 5-piece sets (6.6): the catalog's sets that carry a job (the warrior wears the campaign's heavy sets)
+  O.sets = await part('job sets', async () => { const out = []; for (const s of CAT.SETS.filter((x) => x.job)) out.push({ ...(await setOf(s, 'jitem-')), job: s.job, path: s.path || null }); return out; });
+
+  // ---- the online bestiary's numbers: each species' hit points, blow and EXP at its one level, as entities.js makes them online
+  // (rpg.js scaleMonster on the registered online type, x HP_MUL, js/online/mobs.js: 1.5 online, Roy 27.10)
+  O.hpMul = MOBS?.HP_MUL ?? null;
+  O.monsterStats = await part('online monster stats', () => {
+    const out = {};
+    for (const R of OB?.ROWS || []) {
+      const E = ENT.ETYPES[R.id]; if (!E) continue;
+      const S = RPG.scaleMonster(E, R.lv, false, !!R.elite, 0, !!(E.boss || E.bossScale)), mul = O.hpMul || 1;
+      out[R.id] = { hp: mul === 1 ? S.hp : Math.round(S.hp * mul), hpBase: S.hp, dmg: S.dmg, exp: S.exp, speed: r1(E.speed), range: r1(E.range), aggro: E.aggro ?? null };
+    }
+    return out;
+  });
+  O.warnings = W.slice();
+  O.counts = { jobs: O.jobs?.length || 0, tiers: (O.jobs || []).reduce((n, j) => n + j.tiers.length, 0), skills: O.skills?.length || 0, people: O.people?.length || 0, halls: O.halls?.length || 0,
+    quests: O.quests?.length || 0, weapons: O.weapons?.length || 0, sets: O.sets?.length || 0, monsterStats: Object.keys(O.monsterStats || {}).length, images: Object.keys(images).length };
+  return { data: { online: O }, images };
+}
+
+// an icon the game drew into a blob (the online jobs' skill icons, js/online/jobt1.js and the job modules) as a data URL, as the generator
+// writes only data URLs; a data URL comes back as it is
+async function asData(u) {
+  if (typeof u !== 'string' || !u.startsWith('blob:')) return u;
+  const b = await (await fetch(u)).blob();
+  return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+}
+// the catalog's pieces and sets as the wiki shows them (shared by the campaign's pass and the online one: extractOnline)
+function gearKit(CAT, WPN, o, img) {
+  const iconOf = async (k, id) => { try { return img(k, await asData(await WPN.iconFor(id))); } catch (e) { warn('icon ' + id, e); return null; } };
+  const statsAt = (base, lvl, gi) => { const id = CAT.makeId(base, lvl, gi), I = id && CAT.itemInfo(id); if (!I) return null;
+    const s = I.stats || {}; return { id, lvl: I.reqLevel, power: I.powerKind === 'percent' ? r3(s.power) : r1(s.power), atkSpeed: r3(s.atkSpeed), crit: r3(s.crit), defense: r3(s.defense), hp: r1(s.hp), move: r3(s.move), block: r3(I.block), dps: r1(I.loadout?.dps) }; };
+  const piece = async (base, pre = 'item-') => {
+    const B = CAT.BASES[base]; if (!B) return null;
+    const I = CAT.itemInfo(CAT.makeId(base, B.lvl, 0)) || {};
+    const p = { id: base, cat: B.cat, setId: B.setId || null, family: B.family || null, name: nm(B.name), desc: nm(B.desc), lvl: B.lvl, max: B.max, signature: B.signature || null,
+      slot: I.slot || null, stats: {} };
+    for (const [gi, r] of (CAT.RARITIES || ['normal']).entries()) p.stats[r] = [statsAt(base, B.lvl, gi), B.max !== B.lvl ? statsAt(base, B.max, gi) : null].filter(Boolean);
+    if (B.perk) p.perk = Object.fromEntries(Object.entries(B.perk).map(([k, v]) => [k, v]));
+    if (B.cape) p.cape = true; // (v31b: a cape, worn in the wings' place below their levels)
+    if (B.cat === 'wings' && !B.cape) { p.flight = !!B.flight; p.span = [WPN.wingSpan?.(!!B.flight, B.lvl) ?? null, WPN.wingSpan?.(!!B.flight, B.max) ?? null]; } // (capes2: small wings 30-69 for show, flight wings 70+ drawn bigger with their level)
+    if (o.icons !== false) p.img = await iconOf(pre + base, base);
+    return p;
+  };
+  const setOf = async (s, pre) => {
+    const pieces = [];
+    for (const base of Object.keys(CAT.BASES).filter((b) => CAT.BASES[b].setId === s.id)) { const p = await piece(base, pre); if (p) pieces.push(p); await tick(); }
+    const max = CAT.setMax?.(s) || pieces.length, P = CAT.SET_PASSIVES?.[s.id];
+    const stages = [];
+    for (let k = 2; k <= max; k++) stages.push({ pieces: k, pct: CAT.setPct?.(s, k) ?? null, text: P?.text ? nm(P.text(CAT.setStage(s, k) - 1, P.v)) : null });
+    return { id: s.id, lvl: s.lvl, wings: !!s.wings, name: nm(s.name), theme: nm(s.theme), material: nm(s.mat), family: s.family, colors: s.pal ? [s.pal.m, s.pal.mL, s.pal.a, s.pal.g] : null,
+      pkg: CAT.setPackage?.(s) || null, passive: P ? { name: nm(P.name), stages } : null, max, pieces };
+  };
+  return { iconOf, statsAt, piece, setOf };
 }
 
 function nearest(T, x, z) {

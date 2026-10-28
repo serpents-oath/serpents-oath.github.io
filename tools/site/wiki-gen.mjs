@@ -1,7 +1,10 @@
 // Builds the website's wiki data from the running game: wiki/data.json and the pictures in wiki/img/ (monster, NPC and
 // mount portraits, item and skill icons, the world map), all drawn by the game's own renderer.
 //
-//   node tools/site/wiki-gen.mjs --site /path/to/serpents-oath.github.io [--port 8976] [--no-portraits] [--no-icons]
+//   node tools/site/wiki-gen.mjs --site /path/to/serpents-oath.github.io [--port 8976] [--no-portraits] [--no-icons] [--no-online]
+//
+// The campaign is read in one page; the BETA ONLINE jobs (and the online bestiary's numbers) in a second page in online mode
+// (wiki-extract.js extractOnline), written to data.online and marked online only on the site.
 //
 // It opens the game headless (index.html?play=1...), imports tools/site/wiki-extract.js into the page and writes what it
 // returns. Modules that do not exist yet (js/monsterdb.js, js/skilltree.js) are simply skipped: re-run after the merges.
@@ -24,6 +27,24 @@ try {
   page.setDefaultTimeout(0);
   res = await page.evaluate(async (o) => { const X = await import('/tools/site/wiki-extract.js'); return X.extract(o); }, { portraits: !A['no-portraits'], icons: !A['no-icons'] });
   if (errors.length) console.log(`page errors: ${errors.length}`);
+  // BETA ONLINE (jobs phase 9b, spec 18.1 step 9): a second page in online mode, where the jobs, their halls, people, quests, weapons and
+  // sets exist (main.js installs them only online), read by extractOnline into data.online; the campaign's data above is not touched.
+  // It also gives each online species its hit points, blow and EXP as the online game makes them (x1.5 HP), merged into onlineMonsters
+  if (!A['no-online']) {
+    const t1 = Date.now(), { page: op, errors: oerr } = await newPage(b, 1280, 720, { vclock: true });
+    await openGame(op, PORT, 'play=1&nohow=1&nosave=1&gfx=high&god=1&lang=en&mode=online&lvl=40&story=ch2&place=elaia&hour=11');
+    console.log(`online game loaded in ${((Date.now() - t1) / 1000) | 0}s; extracting the jobs...`);
+    op.setDefaultTimeout(0);
+    const r2 = await op.evaluate(async (o) => { const X = await import('/tools/site/wiki-extract.js'); return X.extractOnline(o); }, { portraits: !A['no-portraits'], icons: !A['no-icons'] });
+    if (oerr.length) console.log(`online page errors: ${oerr.length}`);
+    const O = r2.data.online, MS = O.monsterStats || {};
+    for (const m of res.data.onlineMonsters || []) if (MS[m.id]) { m.stats = MS[m.id]; m.hpMul = O.hpMul; }
+    delete O.monsterStats;
+    res.data.online = O;
+    Object.assign(res.images, r2.images);
+    res.data.counts.online = O.counts;
+    if (O.warnings?.length) res.data.warnings = [...(res.data.warnings || []), ...O.warnings.map((w) => 'online: ' + w)];
+  }
 } finally { await b.close(); srv?.close(); }
 
 // pictures: data URLs -> files; the data names them by key, the site loads wiki/img/<key>.png
