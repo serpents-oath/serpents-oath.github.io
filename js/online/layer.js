@@ -37,6 +37,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   const auth = installAuthority(g, rt, { avatars }); // Roy 28.10: one page runs each monster, every other page shows the same one (authority.js)
   const loot = installNetLoot(g, rt); // Roy 28.10 (MapleStory): a kill's drops lie for everyone near, the killer's alone for a while (netloot.js)
   const caves = installCaveCycle(g, rt); // Roy 28.10: a cave's kills of the running cycle, kept for whoever comes in later (cavecycle.js)
+  g.synergy?.attachNet?.(rt); // BETA ONLINE JOBS phase 8 (spec 12): the party's statuses and the boss Break gauge ride the zone channel ('sy', online/synergy.js)
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
 
