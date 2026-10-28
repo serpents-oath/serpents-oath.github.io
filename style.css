@@ -3559,6 +3559,7 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 /* a piece she already owns in a shop: its picture and name quieter, its words readable (the whole row at 60% put them under 3.5:1) */
 .offer.owned { opacity: 1; } .offer.owned .bigic { opacity: .5; } .offer.owned .nm { opacity: .8; }
 .tags .rar.r-common, .shoptags .rar.r-common { color: #fff; background: #5a5242; } /* (cream on the common grey: 4.3:1) */
+.offer.owned .slab.buy:disabled { opacity: .88; } /* (its "Owned" is information, not only a dead button: 2:1 at 62%) */
 /* the map's "plant your own mark" hint (waypoint.js): a dark moss green on the dark frame read at 2.7:1 */
 #worldmap .maphint .wp-hint { color: #a9cf86; }
 /* the quest panel: its count (dark ink on the dark plate read at 1.5:1) and the steps already done (struck through, but readable) */
