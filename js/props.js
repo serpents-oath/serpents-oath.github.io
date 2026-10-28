@@ -3142,8 +3142,8 @@ export function makeWallTower(seed = 1, kind = 0, color = '#b42a2a') {
 
 // City gatehouse: the road runs along local z through a round-arched passage (|x| < 2.8); towers at x = ±6, wall runs
 // join at x = ±8. Doors stand open toward -z, the portcullis is raised, banners in `color` hang on both faces.
-export function makeCityGate(seed = 1, color = '#b42a2a') {
-  if (CITY_STYLE < 5) return gGate(seed, color);
+export function makeCityGate(seed = 1, color = '#b42a2a', water = 0) {
+  if (CITY_STYLE < 5) return gGate(seed, color, water);
   const p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), W = CC.wall;
   const PW = 2.8, D = 3, HB = 8.2, YS = 3.0, TX = 6, TZ = 1.8, TR = 2.35;
   sbox(p, 'rub', 16, 4, D * 2 + .7, CC.rub, 0, -2, 0, { skip: 'ny py', k: .9 });
@@ -3158,7 +3158,8 @@ export function makeCityGate(seed = 1, color = '#b42a2a') {
   }
   poly(p, 'ash', [[-PW, HB, D], [PW, HB, D], [PW, HB, -D], [-PW, HB, -D]], CC.walk, { n: [0, 1, 0] });
   archVault(p, 'ash', 0, PW, YS, 0, D, -D, W, { k: .62 });
-  poly(p, 'cob', [[-PW, .04, D + .4], [PW, .04, D + .4], [PW, .04, -D - .4], [-PW, .04, -D - .4]], '#b3aa98', { n: [0, 1, 0] });
+  if (water) waterGrate(p, PW, D, YS + PW * .95); // (a water gate: gPortal)
+  else poly(p, 'cob', [[-PW, .04, D + .4], [PW, .04, D + .4], [PW, .04, -D - .4], [-PW, .04, -D - .4]], '#b3aa98', { n: [0, 1, 0] });
   // flanking round towers, crenellated
   for (const s of [-1, 1]) { const g = frame(p, s * TX, TZ, 0); roundTower(p, g, { r: TR, seg: 14, top: 9.4, R, door: false, ivy: s > 0, color, slits: [[2, 3.4], [4, 6.2], [5, 3.0], [0, 5.4]], merlons: 9 }); }
   unframe(p);
@@ -3169,14 +3170,14 @@ export function makeCityGate(seed = 1, color = '#b42a2a') {
   sbox(p, 'ash', 16, .95, .5, W, 0, HB + .47, -D + .25, { top: CC.cap, jit: .1 });
   for (let i = 0; i < 8; i++) sbox(p, 'ash', .85, .85, .46, W, -7.5 + (i + .5) * 15 / 8, HB + 1.37, -D + .25, { top: CC.cap });
   // doors swung open against the passage walls, iron bands
-  for (const s of [-1, 1]) {
+  for (const s of water ? [] : [-1, 1]) {
     const x = s * (PW - .2);
     sbox(p, 'plank', .16, 3.7, 2.6, CC.wood, x, 1.85, -.3, { skip: 'ny', f: { px: CC.wood2, nx: CC.wood2 } });
     for (const y of [.6, 1.85, 3.1]) sbox(p, 'flat', .05, .14, 2.5, CC.iron, x - s * .1, y, -.3);
     sbox(p, 'flat', .06, .3, .3, CC.iron, x - s * .1, 1.8, -1.2);
   }
   // raised portcullis teeth in the crown of the arch
-  for (let i = 0; i < 7; i++) { const x = -1.5 + i * .5; sbox(p, 'flat', .1, 1.4, .1, CC.iron, x, 5.6, D - .45); cone(r, .07, .28, CC.iron, x, 4.82, D - .45, 4).rotation.x = Math.PI; }
+  for (let i = 0; i < (water ? 0 : 7); i++) { const x = -1.5 + i * .5; sbox(p, 'flat', .1, 1.4, .1, CC.iron, x, 5.6, D - .45); cone(r, .07, .28, CC.iron, x, 4.82, D - .45, 4).rotation.x = Math.PI; }
   for (const y of [5.3, 6.0]) sbox(p, 'flat', 3.3, .09, .09, CC.iron, 0, y, D - .45);
   // coat of arms over the arch, banners on both faces
   sbox(p, 'ash', 1.5, 1.9, .2, CC.cap, 0, 6.95, D + .12, { k: 1.03 }); shield(p, 0, 7.0, D + .3, 0, 1, 1.15, color, seed % 4);
@@ -4220,6 +4221,14 @@ function crenelMerlon(p, S, x, y0, z, ry, w) {
 }
 // gate block between x = ±X (depth ±D, height HB) with the style's passage (half-width PW) through it along z, open doors,
 // the parapets and the outer-face (+z) decoration. Used by the city gate and the citadel's gatehouse.
+// a portcullis let down into a canal across a gate's passage (half width PW, the gate D deep), its top at y top: iron
+// bars from under the water up into the arch, a few cross bars, and a collider across the passage
+function waterGrate(p, PW, D, top) {
+  const z = D - .55, n = Math.round(PW * 2 / .5);
+  for (let i = 0; i <= n; i++) sbox(p, 'flat', .12, top + 2.4, .12, CC.iron, -PW + .1 + i * (PW * 2 - .2) / n, (top - 2.4) / 2, z);
+  for (const y of [-.2, 1.1, 2.4, 3.7].filter((y) => y < top - .3)) sbox(p, 'flat', PW * 2 - .1, .1, .1, CC.iron, 0, y, z);
+  rect(p, 0, z, PW, .35);
+}
 function gPortal(p, S, o) {
   const { PW, D, HB, X, R, color, seed } = o, W = S.W, mk = S.mk, kind = S.gate, r = o.par || p.root, k = PW / 2.8;
   const arch = kind === 'arch' || kind === 'triumph' || kind === 'rustic', YS = HB * .37, YL = HB * (kind === 'lion' ? .55 : .6);
@@ -4236,10 +4245,14 @@ function gPortal(p, S, o) {
     poly(p, mk, [[-PW, YL, D], [PW, YL, D], [PW, YL, -D], [-PW, YL, -D]], W, { n: [0, -1, 0], k: .6 });
     for (const s of [-1, 1]) poly(p, mk, [[s * PW, 0, D], [s * PW, 0, -D], [s * PW, YL, -D], [s * PW, YL, D]], W, { n: [-s, 0, 0], k: .75 });
   }
-  poly(p, 'cob', [[-PW, .04, D + .4], [PW, .04, D + .4], [PW, .04, -D - .4], [-PW, .04, -D - .4]], S.cob, { n: [0, 1, 0] });
+  // a water gate (o.water: where the wall crosses a canal, poi.js) has no paved floor over the water and no doors: its
+  // portcullis is down into the water (Roy 28.10: an open arch with a floor looked like a way out, and she fell into the
+  // canal and swam out under the floor)
+  if (o.water) waterGrate(p, PW, D, arch ? YS + PW * .95 : YL);
+  else poly(p, 'cob', [[-PW, .04, D + .4], [PW, .04, D + .4], [PW, .04, -D - .4], [-PW, .04, -D - .4]], S.cob, { n: [0, 1, 0] });
   // doors swung open against the passage walls
   const DH = arch ? YS + PW * .75 : YL - .15, DC = S.bronzeDoor ? CC.bronze : S.door[0];
-  for (const s of [-1, 1]) {
+  for (const s of o.water ? [] : [-1, 1]) {
     const x = s * (PW - .2);
     sbox(p, S.bronzeDoor ? 'flat' : 'plank', .16, DH, Math.min(2.6, D * .85), DC, x, DH / 2, -.3, { skip: 'ny', f: { px: S.bronzeDoor ? '#8a5424' : CC.wood2, nx: S.bronzeDoor ? '#8a5424' : CC.wood2 } });
     for (const y of [DH * .2, DH * .55, DH * .85]) sbox(p, 'flat', .05, .14, Math.min(2.5, D * .8), S.bronzeDoor ? S.gold : CC.iron, x - s * .1, y, -.3);
@@ -4331,10 +4344,10 @@ export function gWallTower(seed = 1, kind = 0, color = '#b42a2a') {
   else { gTower(p, p.root, S, { r: 3.2, R, color, top: S.tow[0] === 'dome' ? 8.6 : 9.0 }); circ(p, 0, 0, 3.2); }
   return cdone(p);
 }
-export function gGate(seed = 1, color = '#b42a2a') {
+export function gGate(seed = 1, color = '#b42a2a', water = 0) {
   const S = gs(), p = newProp('city_gate'), r = p.root, R = rng(seed * 7 + 3), em = seed % 4;
   const PW = 2.8, D = 3, HB = 8.2, TX = 6, TZ = 1.8, TR = 2.35, [tsq, tcr] = S.gtow, kind = S.gate;
-  gPortal(p, S, { PW, D, HB, X: 8, R, color, seed });
+  gPortal(p, S, { PW, D, HB, X: 8, R, color, seed, water });
   for (const s of [-1, 1]) { const g = frame(p, s * TX, TZ, 0); gTower(p, g, S, { sq: tsq, r: TR, hw: 2.1, seg: 14, top: 9.6, R, door: false, ivy: s > 0, crown: tcr, color: tcr === 'roof' ? null : color, slits: [[2, 3.4], [4, 6.2], [5, 3.0], [0, 5.4]], merlons: 9 }); }
   unframe(p);
   const fz = TZ + (tsq ? 2.1 : TR) + .06;
