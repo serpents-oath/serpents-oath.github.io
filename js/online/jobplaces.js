@@ -91,6 +91,16 @@ export async function installJobPlaces(g, { ui } = {}) {
     try { const songs = addTheme('lm_' + id, h.theme); if (songs) addSongs(songs); } catch (e) { console.warn('jobplaces theme', e); }
     UI.mk[h.mk] ||= L(`${h.sub.he}`, `${h.sub.en}`);
   }
+  // ---- phase 6 (Roy's brief 28.10: "roads from the main roads to the four halls, online only"): a spur from the nearest main
+  // road to each hall's pad (terrain.js addRoad, before the land streams); Hecate's meets the paved arm before her steps; the
+  // den's, a goat track, ends 55 m short (the den stays hidden: the sneak trial starts about there)
+  for (const h of Object.values(HALLS)) {
+    let bd = Infinity, b = null; for (const r of T.roads) if (!r.spur) for (const p of r.pts) { const d = Math.hypot(p[0] - h.x, p[1] - h.z); if (d < bd) { bd = d; b = p; } }
+    if (!b || bd < h.pad + 12) continue;
+    const ux = (b[0] - h.x) / bd, uz = (b[1] - h.z) / bd, stop = h.job === 'mage' ? null : h.hidden ? 55 : h.pad + 2;
+    const end = stop == null ? [h.x, h.z + 2 + 36] : [h.x + ux * stop, h.z + uz * stop];
+    try { h.road = T.addRoad([[b[0], b[1]], end], { hall: h.id }); } catch (e) { console.warn('jobplaces road', e); }
+  }
   UI.mk.chiron ||= L('כירון', 'Chiron');
   // the grove is a new forest (14.3: "biome forest, oaks, pines and cypresses, dense; the rest of the world stays as it is"), with
   // its clearing; Marathon an open plain of grass; the healer garden green
@@ -283,13 +293,24 @@ class People {
       const r = await J.chiron.secondOath(j);
       if (r?.ok) { jq.trialDone(j); this.dust(g.player.pos.x, g.player.pos.z, 50); await say(L(`נשבעת. עכשיו את גם ${name}.`, `You are sworn. Now you are a ${name} too.`)); }
     });
-    // the first oath (level 10)
-    if (!J.active) add(L(`להישבע שבועה ראשונה: ${name}`, `Swear a first oath: ${name}`), async () => {
-      if (H.level < 10) { await say(L('עוד מוקדם. חזרי אליי ברמה 10.', 'It is too early. Come back to me at level 10.')); return; }
+    // the first oath (level 10): phase 6 (spec 15.2-15.5) the master's trial first, the oath when she comes back from it
+    const fq = jq.firstOf(j);
+    if (!J.active && jq.firstBack(j)) add(L('עברתי את הניסיון', 'I passed your trial'), async () => {
       const c = await S.choose(key, L(`השבועה הראשונה קובעת את הדרך שלך. אפשר יהיה להחליף רק אצל כירון, תמורת מי לתה ודרכמות. להישבע בתור ${name}?`, `The first oath sets your path. Only Chiron can change it later, for Water of Lethe and drachmas. Swear as a ${name}?`), [L('להישבע', 'Swear'), L('לא עכשיו', 'Not now')]);
       if (c !== 0) return;
       const r = await J.chiron.firstOath(j);
-      if (r?.ok) { this.dust(g.player.pos.x, g.player.pos.z, 50); await say(OATH_SAID[j]); }
+      if (r?.ok) { jq.firstDone(j); this.dust(g.player.pos.x, g.player.pos.z, 50); await say(OATH_SAID[j]); }
+    });
+    else if (!J.active && jq.act(fq)) add(L('על הניסיון שלי', 'About my trial'), async () => { await say(TRIAL1_HINT[j]); jq.track(fq); });
+    else if (!J.active) add(L(`הניסיון של ה${name}`, `The ${name}'s trial`), async () => {
+      if (H.level < 10) { await say(L('עוד מוקדם. חזרי אליי ברמה 10.', 'It is too early. Come back to me at level 10.')); return; }
+      const other = jq.firstActive();
+      if (other && other !== fq) {
+        const c = await S.choose(key, L('את כבר בניסיון של מדריך אחר. לעזוב אותו ולקחת את שלי?', "You are already on another master's trial. Leave it and take mine?"), [L('לעזוב ולקחת את שלך', 'Leave it, take yours'), L('לא עכשיו', 'Not now')]);
+        if (c !== 0) return; jq.drop(other);
+      }
+      await S.talk(TRIAL1_SAID[j].map((l) => [key, l]));
+      jq.begin(fq, p.def.n); jq.track(fq);
     });
     // a tier of this job (her active one): mage tier 2 by the path of the master she asks (Circe: Hecate, Iaso: Asclepius)
     const nt = J.active === j ? J.nextTier() : null;
@@ -347,6 +368,19 @@ const OATH_SAID = {
   archer: L('ארטמיס רואה אותך עכשיו. אל תחטיאי.', 'Artemis sees you now. Do not miss.'),
   rogue: L('ברוכה הבאה למשפחה. תבדקי שהארנק עוד אצלך.', 'Welcome to the family. Check you still have your purse.'),
   mage: L('הקטה מחזיקה את המפתח. את מחזיקה את הלפיד.', 'Hecate holds the key. You hold the torch.'),
+};
+// the first oath's trials (15.2-15.5)
+const TRIAL1_SAID = {
+  warrior: [L('כל אחד יכול להחזיק חנית. לוחם מחזיק את הקו.', 'Anyone can hold a spear. A warrior holds the line.'), L('שתים־עשרה שוורים מסתובבים בשדה. הפילי אותם. אחר כך אספי חמישה חלקי מגן מהקרב הישן, וחזרי לתל: נראה אם את מחזיקה את הקו.', 'Twelve bulls roam the plain. Bring them down. Then gather five shield pieces from the old battle, and come to the mound: we shall see if you hold the line.')],
+  archer: [L('הקשת לא מתחילה בקשת. היא מתחילה ברגליים.', 'An archer does not begin with the bow. She begins with her legs.'), L('שמונה צבאים בחורשה, שישה ניבים של חזירי בר סביב אליאה, ואז הדלעות שלי: שש, מתנדנדות, תשעים שניות.', 'Eight deer in the grove, six tusks from the wild boars round Elaia, and then my gourds: six, swinging, ninety seconds.')],
+  rogue: [L('כולם רוצים להיות גנבים. מעטים יודעים לא להיתפס.', 'Everyone wants to be a thief. Few know how not to get caught.'), L('החבאתי שלושה מפתחות, באתונה ובפיראוס. מצאי אותם, ואז היכנסי לחדר האוצר שלי בלי שהכלבים ישמעו. מה שתמצאי בתיבה, תחזירי לי.', 'I hid three keys, in Athens and in Piraeus. Find them, then get into my treasure room without the dogs hearing. What you find in the chest, you bring back to me.')],
+  mage: [L('מולי. העשב היחיד שמגן מפניי. מצחיק, נכון?', 'Moly. The one herb that guards against me. Funny, isn\'t it?'), L('שישה עשבים ליד מקדש אתנה. שלושה מבערים בפרשות הדרכים של אליאה. ובלילה, עשר מאינדות. הקטה אוהבת את הלילה.', "Six herbs by Athena's temple. Three braziers at the crossroads of Elaia. And by night, ten maenads. Hecate loves the night.")],
+};
+const TRIAL1_HINT = {
+  warrior: L('שוורים, חלקי מגן, ואז הקו ליד התל. אל תזוזי ממנו.', 'Bulls, shield pieces, then the line by the mound. Do not step back from it.'),
+  archer: L('הצבאים, הניבים, ואז הדלעות. מהר יותר.', 'The deer, the tusks, then the gourds. Faster.'),
+  rogue: L('שלושה מפתחות, ואז חדר האוצר. בשקט.', 'Three keys, then the treasure room. Quietly.'),
+  mage: L('המולי, המבערים, ואז הלילה.', 'The moly, the braziers, then the night.'),
 };
 const TRIAL_SAID = {
   warrior: L('בשדות ליד תבאי, שיני הדרקון של קדמוס עוד בוערות באדמה. שלושה ספרטוי יצמחו כשתתקרבי. יש לך שתי דקות וחצי.', "In the fields near Thebes, the teeth of Cadmus' dragon still smoulder in the earth. Three Spartoi will rise when you come near. You have two and a half minutes."),

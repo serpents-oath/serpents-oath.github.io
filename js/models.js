@@ -3525,6 +3525,14 @@ function skillPose(r, id, t, style, seated) {
       }
       break;
     }
+    case 'bowshot': { // BETA ONLINE JOBS (js/online/jobt1.js, the archer's bow skills): side-on, the bow out in the right hand, the left draws to the chin and lets go
+      const up = win(t, 0, .14, .82, 1), drawn = smooth(clamp((t - .12) / .26, 0, 1)), loose = smooth(clamp((t - .46) / .1, 0, 1));
+      T.rotation.y = -1.0 * up; T.rotation.x = .03 * up;
+      if (legs) stance(r, .06 * up, .22 * up, .2 * up, 1, .1);
+      armIK(r, 'R', _hR.set(.06 * up + .27 * (1 - up), .5 * up + .14 * (1 - up), .52 * up + .2 * (1 - up)), 1); aimHand(r, 'R', _dR.set(.12, .98, .12), 1);
+      armIK(r, 'L', _hL.set(.04 - .16 * drawn - .12 * loose, .5 + .03 * drawn + .03 * loose, .46 - .44 * drawn - .14 * loose), up); aimHand(r, 'L', _dL.set(0, 0, 1), up);
+      break;
+    }
     case 'aegis': { // shield (or weapon guard) rammed forward
       const wind = win(t, 0, .2, .25, .4), hit = win(t, .22, .36, .7, 1);
       T.rotation.y = -.45 * wind + .55 * hit; T.rotation.x = .2 * hit;

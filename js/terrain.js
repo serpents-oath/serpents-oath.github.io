@@ -450,8 +450,9 @@ function roadInfo(x, z) {
 // patches of the land instead, and come right up to the roads (which then run through valleys and gorges), but never onto
 // a road, a settlement, a river or a lake: CLEAR is the distance to the nearest of those (coast grid; built after the roads).
 const CLEAR = new Float32Array(N * N);
+let massifsSet = false;
 function buildClear() {
-  for (const r of MASSIFS) { r.seg = r.pts.map(([u, v]) => [W(u), W(v)]); r.w = W(r.w); let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of r.seg) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } addToIndex(idxMassif, r, x0 - r.w * 1.6, z0 - r.w * 1.6, x1 + r.w * 1.6, z1 + r.w * 1.6); }
+  if (!massifsSet) for (const r of MASSIFS) { r.seg = r.pts.map(([u, v]) => [W(u), W(v)]); r.w = W(r.w); let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of r.seg) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } addToIndex(idxMassif, r, x0 - r.w * 1.6, z0 - r.w * 1.6, x1 + r.w * 1.6, z1 + r.w * 1.6); }
   const m = new Uint8Array(N * N);
   const disc = (x, z, r) => {
     const ci = Math.floor((x + HALF) / CELL), cj = Math.floor((z + HALF) / CELL), rr = Math.ceil(r / CELL);
@@ -464,6 +465,7 @@ function buildClear() {
   for (const p of placeList) if (p.kind !== 'sea') disc(p.x, p.z, p.r + (p.kind === 'landmark' ? 40 : 70));
   const d = edt(m, 1);
   for (let i = 0; i < N * N; i++) CLEAR[i] = Math.sqrt(d[i]) * CELL;
+  massifsSet = true; // (phase 6: addRoad runs this again; the massifs are set up once)
 }
 function clearAt(x, z) {
   const gx = (x + HALF) / CELL - .5, gz = (z + HALF) / CELL - .5;
@@ -653,6 +655,44 @@ function settlePlace(id, p) {
   }
 }
 
+// one road: its way (world points) and which of them it must pass through (hard); the bridges, the levels, the index
+function layRoad(way, hard, extra) {
+  const fine = resample(octiRoad(way, hard), 14); // round 23: straight runs in the 8 directions V walks (octiRoad, below)
+  const raw = fine.map(([x, z]) => riverHeight(x, z));
+  const hs = raw.map((_, i) => { let s = 0, c = 0; for (let k = -6; k <= 6; k++) { const j = Math.min(raw.length - 1, Math.max(0, i + k)); s += raw[j]; c++; } return Math.max(1.1, s / c); });
+  // over rivers the road rises onto a bridge deck
+  const bridges = [];
+  for (let i = 0; i < fine.length; i++) {
+    const [x, z] = fine[i]; const wl = waterLevelAt(x, z);
+    if (wl > .01 || (coastDist(x, z) < 6)) { hs[i] = Math.max(hs[i], (wl || 0) + 1.4); bridges.push(i); }
+  }
+  const road = { pts: fine, h: hs, bridges, spans: [], ...extra };
+  roads.push(road);
+  // short river crossings become real bridges: the segments from the last dry sample to the next one keep the
+  // river bed under them, and poi.js builds a stone bridge whose deck carries the road (a long lake crossing stays
+  // a causeway)
+  const brSeg = new Set();
+  for (let k = 0; k < bridges.length;) {
+    let e = k; while (e + 1 < bridges.length && bridges[e + 1] === bridges[e] + 1) e++;
+    const a = bridges[k], b = bridges[e], mid = fine[(a + b) >> 1];
+    if (b - a < 6 && a > 0 && b < fine.length - 1 && waterLevelAt(mid[0], mid[1]) > .01) {
+      for (let i = a - 1; i <= b; i++) brSeg.add(i);
+      road.spans.push({ a: a - 1, b: b + 1, level: Math.max(...bridges.slice(k, e + 1).map((i) => waterLevelAt(fine[i][0], fine[i][1]))) });
+    }
+    k = e + 1;
+  }
+  // Roy (round 19): a bridged stretch keeps the raw river bank while the bed beside it is smoothed over 170 m, so where
+  // the two met the road broke off in a cliff (4 m by a perched river); the bed now eases into the bank over 4 samples
+  for (const sp of road.spans) for (const [j, dir] of [[sp.a, -1], [sp.b, 1]]) for (let k = 0; k <= 4; k++) {
+    const i = j + dir * k; if (i < 0 || i >= hs.length || (k && road.spans.some((o) => o !== sp && i >= o.a && i <= o.b))) break;
+    hs[i] = Math.max(1.1, lerp(raw[j], hs[i], smooth(0, 4, k)));
+  }
+  for (let i = 0; i < fine.length - 1; i++) {
+    const s = { ax: fine[i][0], az: fine[i][1], bx: fine[i + 1][0], bz: fine[i + 1][1], ha: hs[i], hb: hs[i + 1], road, br: brSeg.has(i) };
+    addToIndex(idxRoads, s, Math.min(s.ax, s.bx) - 20, Math.min(s.az, s.bz) - 20, Math.max(s.ax, s.bx) + 20, Math.max(s.az, s.bz) + 20);
+  }
+  return road;
+}
 let ready = false;
 export const terrainReady = () => ready;
 export function initTerrain(onProgress = () => {}) {
@@ -691,43 +731,7 @@ export function initTerrain(onProgress = () => {}) {
   const ach = rivers.find((r) => r.id === 'acheron'), coc = rivers.find((r) => r.id === 'cocytus');
   if (ach && coc) { const end = coc.pts[coc.pts.length - 1]; let best = 0, bd = Infinity; ach.pts.forEach((p, i) => { const d = Math.hypot(p[0] - end[0], p[1] - end[1]); if (d < bd) { bd = d; best = i; } }); const L = ach.level[best]; for (let i = 0; i < coc.level.length; i++) coc.level[i] = Math.max(coc.level[i], L); coc.level[coc.level.length - 1] = L; }
   onProgress(.65);
-  for (const R0 of ROADS) {
-    const way = R0.map((w) => (typeof w === 'string' ? [PLACES[w].x, PLACES[w].z] : [W(w[0]), W(w[1])]));
-    const fine = resample(octiRoad(way, R0.map((w, i) => typeof w === 'string' || i === R0.length - 1)), 14); // round 23: straight runs in the 8 directions V walks (octiRoad, below)
-    const raw = fine.map(([x, z]) => riverHeight(x, z));
-    const hs = raw.map((_, i) => { let s = 0, c = 0; for (let k = -6; k <= 6; k++) { const j = Math.min(raw.length - 1, Math.max(0, i + k)); s += raw[j]; c++; } return Math.max(1.1, s / c); });
-    // over rivers the road rises onto a bridge deck
-    const bridges = [];
-    for (let i = 0; i < fine.length; i++) {
-      const [x, z] = fine[i]; const wl = waterLevelAt(x, z);
-      if (wl > .01 || (coastDist(x, z) < 6)) { hs[i] = Math.max(hs[i], (wl || 0) + 1.4); bridges.push(i); }
-    }
-    const road = { pts: fine, h: hs, bridges, spans: [] };
-    roads.push(road);
-    // short river crossings become real bridges: the segments from the last dry sample to the next one keep the
-    // river bed under them, and poi.js builds a stone bridge whose deck carries the road (a long lake crossing stays
-    // a causeway)
-    const brSeg = new Set();
-    for (let k = 0; k < bridges.length;) {
-      let e = k; while (e + 1 < bridges.length && bridges[e + 1] === bridges[e] + 1) e++;
-      const a = bridges[k], b = bridges[e], mid = fine[(a + b) >> 1];
-      if (b - a < 6 && a > 0 && b < fine.length - 1 && waterLevelAt(mid[0], mid[1]) > .01) {
-        for (let i = a - 1; i <= b; i++) brSeg.add(i);
-        road.spans.push({ a: a - 1, b: b + 1, level: Math.max(...bridges.slice(k, e + 1).map((i) => waterLevelAt(fine[i][0], fine[i][1]))) });
-      }
-      k = e + 1;
-    }
-    // Roy (round 19): a bridged stretch keeps the raw river bank while the bed beside it is smoothed over 170 m, so where
-    // the two met the road broke off in a cliff (4 m by a perched river); the bed now eases into the bank over 4 samples
-    for (const sp of road.spans) for (const [j, dir] of [[sp.a, -1], [sp.b, 1]]) for (let k = 0; k <= 4; k++) {
-      const i = j + dir * k; if (i < 0 || i >= hs.length || (k && road.spans.some((o) => o !== sp && i >= o.a && i <= o.b))) break;
-      hs[i] = Math.max(1.1, lerp(raw[j], hs[i], smooth(0, 4, k)));
-    }
-    for (let i = 0; i < fine.length - 1; i++) {
-      const s = { ax: fine[i][0], az: fine[i][1], bx: fine[i + 1][0], bz: fine[i + 1][1], ha: hs[i], hb: hs[i + 1], road, br: brSeg.has(i) };
-      addToIndex(idxRoads, s, Math.min(s.ax, s.bx) - 20, Math.min(s.az, s.bz) - 20, Math.max(s.ax, s.bx) + 20, Math.max(s.az, s.bz) + 20);
-    }
-  }
+  for (const R0 of ROADS) layRoad(R0.map((w) => (typeof w === 'string' ? [PLACES[w].x, PLACES[w].z] : [W(w[0]), W(w[1])])), R0.map((w, i) => typeof w === 'string' || i === R0.length - 1));
   buildClear(); // rugged country starts only now: nothing above (road levels, lakes, rivers) ever sees a crag
   onProgress(.8);
   ready = true;
@@ -737,6 +741,14 @@ export function addFlat(x, z, r, fall = 14, h = null) {
   const f = { x, z, r, fall, h: h ?? Math.max(1.4, roadHeight(x, z)) };
   addToIndex(idxFlat, f, x - r - fall, z - r - fall, x + r + fall, z + r + fall);
   return f;
+}
+// BETA ONLINE JOBS, phase 6 (Roy's brief 28.10: "roads from the main roads to the four halls, online only"): a road laid after
+// initTerrain and before the land streams (js/online/jobplaces.js; never called in the campaign). way: world points, the first
+// on a main road; the rugged country keeps off it as off every road (buildClear again). Its `spur` keeps the online spawn
+// (online/play.js) off it.
+export function addRoad(way, extra = {}) {
+  const road = layRoad(way, way.map((_, i) => i === way.length - 1), { spur: true, ...extra });
+  buildClear(); return road;
 }
 export function rawGround(x, z) { return roadHeight(x, z); }
 export function inWorld(x, z) { return Math.abs(x) < HALF - 120 && Math.abs(z) < HALF - 120; }

@@ -66,7 +66,7 @@ export function installJobShops(g) {
 function trainer(g, npc) {
   const H = g.hero, J = g.jobs, j = npc.job, mine = J?.active === j, tier = mine ? J.tier : 0, path = mine ? J.path : null, out = [];
   for (const [id, ov] of Object.entries(JOB_SKILLS)) {
-    const s = SKILLS[id]; if (ov.job !== j || !s || ov.exists === false) continue;
+    const s = SKILLS[id]; if (ov.job !== j || !s) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)
     if (j === 'mage' && ov.path && path && ov.path !== path) continue; // her path's and the shared ones (a mage still on job 1 sees both)
     const own = H.skills.includes(id), lvl = ov.lvl || s.unlock || 1;
     let note = null, can;

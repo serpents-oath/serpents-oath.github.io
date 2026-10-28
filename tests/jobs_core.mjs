@@ -130,7 +130,7 @@ if (want('game')) {
       const ex = Object.entries(JOB_SKILLS).filter(([, s]) => s.exists).map(([id]) => id);
       return { n: Object.keys(SKILLS).length, ex: ex.length, missing: ex.filter((id) => !SKILLS[id]), touched: Object.values(SKILLS).filter((s) => 'job' in s || 'path' in s).length };
     });
-    ok('game: online the skill table is untouched (155, no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
+    ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills, no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
     const pre = await page.evaluate(() => { const g = __g, J = g.jobs, H = g.hero; return { skills: H.skills.slice(), locks: H.skills.filter((s) => J.skillLock(s)).length, drachma: H.items.drachma | 0 }; });
     ok('game 17.4: before a first job nothing is locked', pre.locks === 0 && pre.skills.length > 0, pre);
     // a first job: other jobs' skills grey, a refund for the ones she paid for

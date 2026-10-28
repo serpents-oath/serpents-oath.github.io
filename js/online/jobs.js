@@ -425,10 +425,13 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     replace: async (o, n) => {
       if (!H) return { ok: false, code: 'NO_HERO' };
       const d = J.chiron.price(o); if ((H.items.drachma | 0) < d) { toast(JX.err.NO_DRACHMA); return { ok: false, code: 'NO_DRACHMA' }; }
-      const wasActive = o === job(); if (wasActive) await g.onlineProgress?.flush?.();
+      const wasActive = o === job(); await g.onlineProgress?.flush?.(); // (always: the server's purse must hold what she has)
       const r = await S.call('replace_job', { p_old: o, p_new: n });
       if (!r.ok) { toast(JX.err[r.code] || r.code); return r; }
-      H.addItem('drachma', -d);
+      // phase 6 (Roy's brief 28.10): the server takes the price itself now (20261102140000_jobs_t1.sql); the purse follows it
+      // through a sync (social's guild_create way: never take it here as well); a dev start with no character takes it here
+      const fee = Number.isFinite(+r.r?.fee) ? +r.r.fee : d;
+      if (!S.local && g.onlineChar?.id && g.onlineProgress?.sync) await g.onlineProgress.sync(); else H.takeItem('drachma', Math.min(fee, H.count('drachma')));
       kit[o] = { ...kit[o], ...(wasActive ? snapKit() : {}), archived: true }; // (the archived job's kit stays: it comes back as it was)
       if (wasActive) {
         const v = r.view; H.level = v.level; H.exp = v.exp ?? 0; H.cds = {};

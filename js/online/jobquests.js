@@ -6,6 +6,11 @@
 //   q_oath_<job>   (15.6) the trials: warrior a `trial` (three Spartoi rise by Thebes, in time), archer kill 15 Stymphalian
 //                  birds, rogue a `sneak` to the sphinx's lair and a chest (the riddle scroll), mage Tiresias by Thebes, 5
 //                  herbs by Kirrha, 2 braziers; each ends back with the hall's master, who gives the oath (J.chiron.secondOath)
+//   q_job_<job>_1  (15.2-15.5, level 10, phase 6) the first oath's trials, in place of swearing at once: warrior 12 Marathon
+//                  bulls, 5 broken shield pieces, "hold the line" (3 waves by the mound in 4 min); archer 8 deer in the grove,
+//                  6 boar tusks round Elaia, 6 swinging gourds in 90 s; rogue 3 keys in Athens and Piraeus, a `sneak` into the
+//                  den past the watchdogs, the treasure chest; mage 6 moly by Athena's temple, 3 braziers by Elaia, 10 maenads
+//                  by night. Each ends back with the master, who swears her (J.chiron.firstOath; jobt1.js gives the oath's skills)
 //   q_arrows_scythian (15.8, full) 15 great feathers round Delphi, 10 Stymphalian birds downed from over 10 m -> Scythian
 //                  arrows, and Teucer makes them from then on (jobshops.js). The later arrow quests are stubs (STUB_QUESTS).
 // The step kinds: `trial`, `sneak` and `job` are run here like `ext` (quests.js EXTK): where they are (quests.ext[id]) and when
@@ -32,9 +37,56 @@ export const JQ = [
     steps: [
       { k: 'ext', id: 'chiron', text: L('דברי עם כירון בכיכר של אליאה', "Talk to Chiron on Elaia's square") },
       { k: 'ext', id: 'hall', text: L('בקרי באחד מארבעת ההיכלים (מסומנים במפה)', 'Visit one of the four halls (marked on the map)') },
-      { k: 'job', text: L('ברמה 10: הישבעי שבועה ראשונה אצל אחד המדריכים', 'At level 10: swear a first oath with one of the masters') },
+      { k: 'job', text: L('ברמה 10: עברי את הניסיון של אחד המדריכים, והישבעי שבועה ראשונה', "At level 10: pass one master's trial, and swear a first oath") },
     ],
     reward: { items: [['potion_hp', 2], ['potion_mp', 2], ['drachma', 300]] } },
+  // ---- 15.2-15.5: the first oath's trials (level 10; ~25 min each)
+  { id: 'q_job_war_1', ext: true, giver: { place: 'marathon', role: 'kallimachos' }, lvl: 10, noReturn: true, expMul: .8, jobs: true, first: 'warrior',
+    title: L('מגן מרתון', 'Shield of Marathon'),
+    offer: L('"כל אחד יכול להחזיק חנית. לוחם מחזיק את הקו."', '"Anyone can hold a spear. A warrior holds the line."'),
+    steps: [
+      { k: 'kill', type: ['marathonBull'], n: 12, at: 'marathon', r: 420, text: L('הביסי 12 שורי מרתון סביב השדה', 'Defeat 12 Marathon bulls around the plain') },
+      { k: 'collect', item: 'hoplon_shard', n: 5, at: 'marathon', r: 300, scatter: [70, 260], text: L('מצאי 5 חלקי מגן שבורים בשדה', 'Find 5 broken shield pieces on the plain') },
+      { k: 'trial', id: 'line', at: 'marathon', r0: 30, r1: 44, secs: 240, waves: [['myrmex', 4, -1], ['maenad', 3, 0], ['marathonBull', 2, 1]], foe: L('תוקף', 'Raider'),
+        start: L('קלימכוס: "הם באים! החזיקי את הקו!"', 'Kallimachos: "Here they come! Hold the line!"'), won: L('הקו החזיק. קלימכוס מרים את החנית שלו אלייך.', 'The line held. Kallimachos raises his spear to you.'),
+        text: L('"החזיקי את הקו": שלושה גלים ליד התל, בתוך 4 דקות', '"Hold the line": three waves by the mound, within 4 minutes') },
+      back('warrior'),
+    ],
+    reward: { items: [['potion_hp', 3], ['drachma', 200]] } },
+  { id: 'q_job_arc_1', ext: true, giver: { place: 'grove', role: 'atalanta' }, lvl: 10, noReturn: true, expMul: .8, jobs: true, first: 'archer',
+    title: L('ציד בחורשה', 'A Hunt in the Grove'),
+    offer: L('"נראה אם את יכולה לעמוד בקצב שלי."', '"Let us see if you can keep up with me."'),
+    steps: [
+      { k: 'kill', type: ['deer'], n: 8, at: 'grove', r: 280, text: L('צודי 8 צבאים בחורשה', 'Hunt 8 deer in the grove') },
+      { k: 'collect', item: 'boar_tusk', n: 6, hunt: ['boar'], at: 'elaia', r: 520, text: L('אספי 6 ניבי חזיר בר סביב אליאה', 'Collect 6 boar tusks around Elaia') },
+      { k: 'ext', id: 'gourds', at: 'grove', r0: 16, r1: 30, n: 6, secs: 90, text: L('פגעי ב־6 הדלעות המתנדנדות בתוך 90 שניות', 'Hit the 6 swinging gourds within 90 seconds') },
+      back('archer'),
+    ],
+    reward: { items: [['potion_hp', 3], ['drachma', 200]] } },
+  { id: 'q_job_rog_1', ext: true, giver: { place: 'den', role: 'autolycus' }, lvl: 10, noReturn: true, expMul: .8, jobs: true, first: 'rogue',
+    title: L('שבועת הגנבים', "The Thieves' Oath"),
+    offer: L('"כולם רוצים להיות גנבים. מעטים יודעים לא להיתפס."', '"Everyone wants to be a thief. Few know how not to get caught."'),
+    steps: [
+      { k: 'find', item: 'den_key', at: 'athenai', r0: 120, r1: 260, msg: L('מפתח ברונזה קטן, עם הסימן של אוטוליקוס.', "A small bronze key, with Autolycus' mark."), text: L('מצאי את המפתח הראשון בגבעות סביב אתונה', 'Find the first key in the hills around Athens') },
+      { k: 'find', item: 'den_key', at: 'piraeus', r0: 50, r1: 150, coast: true, msg: L('המפתח השני, קבור בחול.', 'The second key, buried in the sand.'), text: L('מצאי את המפתח השני ליד פיראוס', 'Find the second key near Piraeus') },
+      { k: 'find', item: 'den_key', at: 'athenai', r0: 270, r1: 420, msg: L('המפתח השלישי. אוטוליקוס החביא אותם טוב.', 'The third key. Autolycus hid them well.'), text: L('מצאי את המפתח השלישי, רחוק יותר מאתונה', 'Find the third key, further out from Athens') },
+      { k: 'sneak', id: 'den', at: 'den', r0: 7, r1: 11, toward: 'athenai', startD: 55, guards: 3, text: L('התגנבי אל חדר האוצר במאורה בלי שכלבי השמירה יבחינו בך', "Sneak to the den's treasure room without the watchdogs noticing you") },
+      { k: 'chest', from: 'prev', r0: 0, r1: 2, items: [['drachma', 120]], text: L('פתחי את תיבת האוצר עם המפתחות', 'Open the treasure chest with the keys') },
+      back('rogue'),
+    ],
+    reward: { items: [['potion_hp', 3], ['drachma', 150]] } },
+  { id: 'q_job_mag_1', ext: true, giver: { place: 'hecate', role: 'circe' }, lvl: 10, noReturn: true, expMul: .8, jobs: true, first: 'mage',
+    title: L('השבועה של הקטה', "Hecate's Oath"),
+    offer: L('"מולי. העשב היחיד שמגן מפניי. תביאי לי שישה, ונצחק על זה יחד."', '"Moly. The one herb that guards against me. Bring me six, and we shall laugh about it together."'),
+    steps: [
+      { k: 'collect', item: 'moly', n: 6, at: 'temple', r: 260, scatter: [40, 150], text: L('אספי 6 עשבי מולי סביב מקדש אתנה', "Gather 6 moly herbs around Athena's temple") },
+      { k: 'use', at: 'elaia', r0: 90, r1: 170, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('להבה סגולה עולה מהמבער.', 'A violet flame rises from the brazier.'), text: L('הדליקי את המבער הראשון בפרשת דרכים ליד אליאה', 'Light the first brazier at a crossroads by Elaia') },
+      { k: 'use', at: 'elaia', r0: 180, r1: 260, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('הלהבה השנייה. משהו מקשיב.', 'The second flame. Something is listening.'), text: L('הדליקי את המבער השני', 'Light the second brazier') },
+      { k: 'use', at: 'elaia', r0: 270, r1: 360, shrine: true, label: L('להדליק את המבער', 'Light the brazier'), msg: L('שלוש להבות, שלוש דרכים. הקטה רואה אותך.', 'Three flames, three roads. Hecate sees you.'), text: L('הדליקי את המבער השלישי', 'Light the third brazier') },
+      { k: 'kill', type: ['maenad'], n: 10, at: 'elaia', r: 700, night: true, text: L('הביסי 10 מאינדות בלילה', 'Defeat 10 maenads at night') },
+      back('mage'),
+    ],
+    reward: { items: [['potion_mp', 3], ['drachma', 200]] } },
   { id: 'q_second_oath', ext: true, giver: { place: 'elaia', role: 'chiron' }, lvl: 30, noReturn: true, expMul: .5, jobs: true,
     title: L('השבועה השנייה', 'The Second Oath'),
     offer: L('ברמה 30 האלים מאפשרים שבועה שנייה, לדרך נוספת.', 'At level 30 the gods allow a second oath, for another path.'),
@@ -96,12 +148,19 @@ export const STUB_QUESTS = [
   { id: 'q_arrows_apollo', lvl: 200, giver: 'atalanta', title: L('אש השמש', 'Fire of the Sun') },
 ];
 export const JQ_BY = Object.fromEntries(JQ.map((q) => [q.id, q]));
+const FIRST_KEY = { warrior: 'war', archer: 'arc', rogue: 'rog', mage: 'mag' };
+const FIRSTS = JQ.filter((q) => q.first);
+const TRIALS = [['q_oath_warrior', 'spartoi'], ['q_job_war_1', 'line']]; // (quest, step id) of every `trial`
+const SNEAKS = [['q_oath_rogue', 'sphinx'], ['q_job_rog_1', 'den']]; // and of every `sneak`
 
 // the quests' own items (the herbs, the scroll, the feathers): quest items, never sold
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
   reg('kirrha_herb', { color: '#7ab84a', name: L('עשב מקירה', 'Herb of Kirrha'), desc: L('עשב מר שגדל בין הסלעים ליד קירה. טירסיאס ביקש חמישה.', 'A bitter herb that grows among the rocks by Kirrha. Tiresias asked for five.') });
   reg('riddle_scroll', { color: '#e8d8a8', name: L('מגילת החידות', 'Scroll of Riddles'), desc: L('החידות של הספינקס. אוטוליקוס רוצה אותה.', "The sphinx's riddles. Autolycus wants it.") });
+  reg('hoplon_shard', { color: '#c8902a', name: L('חלק של מגן', 'Shield Piece'), desc: L('שבר של הופלון ארד מהקרב הגדול. קלימכוס ביקש חמישה.', 'A shard of a bronze hoplon from the great battle. Kallimachos asked for five.') });
+  reg('moly', { color: '#e8f0ff', name: L('מולי', 'Moly'), desc: L('עשב עם שורש שחור ופרח לבן כחלב. מגן מפני כישופים.', 'A herb with a black root and a milk-white flower. It guards against spells.') });
+  reg('den_key', { color: '#c8a050', name: L('מפתח המאורה', 'Den Key'), desc: L('אחד משלושת המפתחות שאוטוליקוס החביא.', 'One of the three keys Autolycus hid.') });
   reg('great_feather', { color: '#f2eee4', name: L('נוצה גדולה', 'Great Feather'), desc: L('נוצת כנף ארוכה וחזקה, טובה לחיצים.', 'A long, strong flight feather, good for arrows.') });
 }
 
@@ -125,13 +184,13 @@ export function installJobQuests(g, ctx) {
     if (s.k === 'job') { const p = g.player?.pos; let best = null, bd = Infinity; for (const j of JOBS) { const h = ctx.hall(j); if (!h?.known()) continue; const d = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (d < bd) { bd = d; best = h; } } return best && ctx.npcPos(MASTER_OF[best.job]); }
     if (s.id === 'oath') { for (const j of JOBS) if (act('q_oath_' + j)) return Qs.targetOf(JQ_BY['q_oath_' + j]); const p = g.player?.pos; let best = null, bd = Infinity; for (const j of JOBS) { if (j === J?.active || !ctx.hall(j)?.known()) continue; const h = ctx.hall(j), d = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (d < bd) { bd = d; best = h; } } return best && { x: best.x, z: best.z }; }
     if (s.id === 'back') return ctx.npcPos(MASTER_OF[s.job]) || ctx.hall(s.job);
-    if (s.k === 'trial' || s.id === 'tiresias') return Qs.spotFor(q, s);
-    if (s.k === 'sneak') { const B = Qs.spotFor(q, s); if (!B) return null; return sneak?.go ? B : startOf(B); }
+    if (s.k === 'trial' || s.id === 'tiresias' || s.id === 'gourds') return Qs.spotFor(q, s);
+    if (s.k === 'sneak') { const B = Qs.spotFor(q, s); if (!B) return null; return sneak?.go ? B : startOf(B, s); }
     if (s.id === 'ranged') { const p = T.PLACES[s.at]; return p && { x: p.x, z: p.z }; }
     return null;
   };
-  // the sneak's start: 70 m from the lair, toward Thebes
-  const startOf = (B) => { const c = T.PLACES.thebai, dx = c.x - B.x, dz = c.z - B.z, d = Math.hypot(dx, dz) || 1; return { x: B.x + dx / d * 70, z: B.z + dz / d * 70 }; };
+  // the sneak's start: 70 m from the lair, toward Thebes (the den's: s.startD toward s.toward)
+  const startOf = (B, s = {}) => { const c = T.PLACES[s.toward || 'thebai'], dx = c.x - B.x, dz = c.z - B.z, d = Math.hypot(dx, dz) || 1, D = s.startD || 70; return { x: B.x + dx / d * D, z: B.z + dz / d * D }; };
 
   // g.quests is made after this (main.js startGame): hook it once it is there
   function hook(Qs) {
@@ -143,7 +202,7 @@ export function installJobQuests(g, ctx) {
     Qs.onKill = (e) => {
       kill0(e);
       const p = g.player?.pos;
-      if (trial && e.trialFoe === trial.key) { const st = Qs.act[trial.q.id]; if (st) { st.n++; if (st.n >= trial.s.n) { endTrial(true); } else g.autosave?.(); } }
+      if (trial && e.trialFoe === trial.key) { const st = Qs.act[trial.q.id]; if (st) { st.n++; if (trial.foes.every((f) => f.dead)) { if (trial.wave + 1 < trial.waves.length) nextWave(); else endTrial(true); } else g.autosave?.(); } }
       if (stepOf('q_arrows_scythian') === 'ranged' && e.type === 'stymphalian' && p && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 10) {
         const st = Qs.act.q_arrows_scythian; st.n++; if (st.n >= 10) Qs.advanceExt('q_arrows_scythian', 'ranged'); else { g.autosave?.(); Qs.refreshMarks(); }
       } else if (stepOf('q_arrows_scythian') === 'ranged' && e.type === 'stymphalian') toast(L('קרוב מדי: רק מטווח של יותר מ־10 מ׳ זה נחשב.', 'Too close: it only counts from more than 10 m.'), 2500);
@@ -151,39 +210,102 @@ export function installJobQuests(g, ctx) {
   }
 
   // ---- trial (15: "waves of monsters in a limited time at a marked place; fail -> the step starts over")
+  // s.waves: [[type, n, level offset from hers], ...] one after the other (phase 6, "hold the line"); the Spartoi: one wave of
+  // three stone soldiers at 30
   function startTrial(q, s, at) {
-    const key = q.id + ':' + (g.time | 0), lv = 30;
-    trial = { q, s, at, key, t: s.secs || 150, foes: [] };
+    const key = q.id + ':' + (g.time | 0), waves = s.waves || [['stoneSoldier', s.n, null]];
+    trial = { q, s, at, key, t: s.secs || 150, foes: [], waves, wave: -1 };
     g.trial = true; Q().act[q.id].n = 0;
-    toast(L('האדמה רועדת. שיני הדרקון נובטות!', "The ground shakes. The dragon's teeth sprout!"), 4500); sfx('discover'); g.shake?.(.5);
-    for (let i = 0; i < s.n; i++) {
-      const a = i / s.n * Math.PI * 2 + .4, x = at.x + Math.sin(a) * 9, z = at.z + Math.cos(a) * 9;
-      const e = g.spawnEnemy?.('stoneSoldier', x, z, { level: lv, spawnFx: true }); if (!e) continue;
-      e.trialFoe = key; e.spartos = true; e.name = L('ספרטוס', 'Spartos'); trial.foes.push(e);
+    toast(s.start || L('האדמה רועדת. שיני הדרקון נובטות!', "The ground shakes. The dragon's teeth sprout!"), 4500); sfx('discover'); g.shake?.(.5);
+    nextWave();
+  }
+  function nextWave() {
+    const T0 = trial; if (!T0) return; T0.wave++; T0.foes = T0.foes.filter((f) => !f.dead);
+    const [type, n, dl] = T0.waves[T0.wave], at = T0.at, s = T0.s, lv = dl == null ? 30 : Math.max(1, (g.hero?.level || 10) + dl);
+    if (T0.wave > 0) { toast(L(`גל ${T0.wave + 1} מתוך ${T0.waves.length}!`, `Wave ${T0.wave + 1} of ${T0.waves.length}!`), 2500); sfx('bell'); }
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + .4 + T0.wave, x = at.x + Math.sin(a) * 9, z = at.z + Math.cos(a) * 9;
+      const e = g.spawnEnemy?.(type, x, z, { level: lv, spawnFx: true }); if (!e) continue;
+      e.trialFoe = T0.key; if (type === 'stoneSoldier' && !s.waves) { e.spartos = true; e.name = L('ספרטוס', 'Spartos'); } else if (s.foe) e.name = s.foe;
+      if (e.state === 'idle' || e.state === 'lurk') e.state = 'chase';
+      T0.foes.push(e);
       g.fx?.spawn?.(new THREE.Vector3(x, g.world.ground(x, z) + .3, z), 24, { colors: ['#6a4a2a', '#a8884a', '#e8d9a0'], speed: 4, life: 1, gravity: 6, size: .2, spread: 1 });
     }
   }
   function endTrial(won, why) {
-    if (!trial) return; const { q, foes } = trial; trial = null; g.trial = false;
+    if (!trial) return; const { q, s, foes } = trial; trial = null; g.trial = false;
     for (const e of foes) if (!e.dead) { e.dead = true; e.dispose?.(); g.enemies = g.enemies.filter((x) => x !== e); }
-    if (won) { toast(L('הספרטוי חוזרים לאדמה. עברת את הניסיון.', 'The Spartoi sink back into the earth. You passed the trial.'), 5000); sfx('quest_done'); Q().advanceExt(q.id, 'spartoi'); }
-    else { Q().act[q.id] && (Q().act[q.id].n = 0); toast(why || L('הניסיון נכשל. חזרי לסימן כדי לנסות שוב.', 'The trial failed. Go back to the mark to try again.'), 5000); Q().refreshMarks(); }
+    if (won) { toast(s.won || L('הספרטוי חוזרים לאדמה. עברת את הניסיון.', 'The Spartoi sink back into the earth. You passed the trial.'), 5000); sfx('quest_done'); Q().advanceExt(q.id, s.id); }
+    else { Q().act[q.id] && (Q().act[q.id].n = 0); if (why !== '') toast(why || L('הניסיון נכשל. חזרי לסימן כדי לנסות שוב.', 'The trial failed. Go back to the mark to try again.'), 5000); Q().refreshMarks(); }
   }
   // ---- sneak (15: "from point to point with no monster noticing; noticed -> back to the start")
+  // s.guards (phase 6, the den): watchdogs on the way in, off the straight line, that only see her close; one that gives chase
+  // sends her back to the start (the dogs go back to their posts)
+  let dogs = [];
+  const dropDogs = () => { for (const e of dogs) if (!e.dead) { e.dead = true; e.dispose?.(); g.enemies = g.enemies.filter((x) => x !== e); } dogs = []; };
   function tickSneak(q, s, p) {
     const B = Q().spotFor(q, s); if (!B) return;
     sneak ||= { go: false };
-    const A = startOf(B);
+    const A = startOf(B, s);
     if (!sneak.go) { if (Math.hypot(p.x - A.x, p.z - A.z) < 6) { sneak.go = true; toast(L('מכאן בשקט. אם מפלצת תבחין בך, חוזרים לכאן.', 'Quietly from here. If a monster notices you, you come back here.'), 5000); sfx('magic'); Q().refreshMarks(); } return; }
-    // the sphinx sleeps by her lair (the elite of Boeotia), 16 m off the chest
-    if (!sphinx || sphinx.dead) { const d = Math.hypot(p.x - B.x, p.z - B.z); if (d < 140) { sphinx = g.spawnEnemy?.('sphinx', B.x + 12, B.z + 10, { level: 33, elite: true }); if (sphinx) { sphinx.aggro = 10; sphinx.lairGuard = true; } } }
+    if (s.guards) { // the watchdogs: posts along the way, side to side
+      if (!dogs.length || dogs.every((e) => e.dead)) { dropDogs(); for (let i = 0; i < s.guards; i++) { const k = (i + 1) / (s.guards + 1), side = (i % 2 ? 1 : -1) * 6.5, dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, x = A.x + dx * k - dz / d * side, z = A.z + dz * k + dx / d * side; const e = g.spawnEnemy?.('wolf', x, z, { level: Math.max(8, (g.hero?.level || 10) - 1) }); if (!e) continue; e.aggro = 7; e.lairGuard = true; e.watchdog = true; e.noExp = true; e.name = L('כלב שמירה', 'Watchdog'); dogs.push(e); } }
+    } else if (!sphinx || sphinx.dead) { const d = Math.hypot(p.x - B.x, p.z - B.z); if (d < 140) { sphinx = g.spawnEnemy?.('sphinx', B.x + 12, B.z + 10, { level: 33, elite: true }); if (sphinx) { sphinx.aggro = 10; sphinx.lairGuard = true; } } } // the sphinx sleeps by her lair (the elite of Boeotia), 16 m off the chest
     for (const e of g.enemies || []) {
       if (e.dead || e.animal || e.state !== 'chase') continue;
       if (Math.hypot(e.pos.x - p.x, e.pos.z - p.z) > 35) continue;
-      sneak.go = false; toast(L('ראו אותך! חזרי לנקודת ההתחלה.', 'You were seen! Back to the starting point.'), 4500); sfx('bell'); Q().refreshMarks(); return;
+      sneak.go = false; if (s.guards) dropDogs(); toast(s.guards ? L('כלב שמירה נבח! חזרי לנקודת ההתחלה.', 'A watchdog barked! Back to the starting point.') : L('ראו אותך! חזרי לנקודת ההתחלה.', 'You were seen! Back to the starting point.'), 4500); sfx('bell'); Q().refreshMarks(); return;
     }
-    if (Math.hypot(p.x - B.x, p.z - B.z) < 5) { sneak = null; toast(L('הגעת למאורה בלי שאיש ראה.', 'You reached the lair unseen.'), 4000); Q().advanceExt(q.id, 'sphinx'); }
+    if (Math.hypot(p.x - B.x, p.z - B.z) < 5) { sneak = null; dropDogs(); toast(s.guards ? L('הגעת לחדר האוצר בלי שאף כלב שמע.', 'You reached the treasure room without a dog hearing you.') : L('הגעת למאורה בלי שאיש ראה.', 'You reached the lair unseen.'), 4000); Q().advanceExt(q.id, s.id); }
   }
+  // ---- scattered finds (phase 6: shield pieces on the plain, moly by the temple): a few glinting on the ground while she is near
+  const scat = {};
+  function tickScatter(q, s, p, dt) {
+    const c = T.PLACES[s.at], H = g.hero, need = s.n - H.count(s.item), S0 = (scat[s.item] ||= { list: [] });
+    if (!c || need <= 0 || Math.hypot(p.x - c.x, p.z - c.z) > s.scatter[1] + 120) { S0.list = S0.list.filter((h) => g.pickups?.includes(h.loot)); return; }
+    if (!S0.list.length || S0.list.every((h) => !g.pickups?.includes(h.loot))) {
+      const out = []; for (let k = 0; out.length < need && k < 90; k++) { const a = k * 2.399 + q.id.length, r = s.scatter[0] + (k * 37 % (s.scatter[1] - s.scatter[0])); const x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, h = T.heightAt(x, z); if (h > 1.5 && T.waterAt(x, z, h, T.coastDist(x, z)) == null && !g.world.collide?.blocked?.(x, z, .6)) out.push({ x, z }); }
+      S0.list = out.map((sp) => { g.dropLoot?.(s.item, 1, sp.x, sp.z, true); return { ...sp, loot: g.pickups?.[g.pickups.length - 1], fx: 0 }; });
+    }
+    for (const h of S0.list) if (g.pickups?.includes(h.loot) && (h.fx -= dt) <= 0) { h.fx = .8; const lp = h.loot.pos || h; g.fx?.spawn?.(new THREE.Vector3(lp.x, g.world.ground(lp.x, lp.z) + .6, lp.z), 6, { colors: ['#fff6c0', '#ffffff', '#ffd24a'], speed: 1.4, life: .9, gravity: -1, size: .12, spread: .5 }); }
+  }
+  // ---- the swinging gourds (15.3: "hit the swinging gourds, moving targets, within 90 s"): six on posts round her mark, each a
+  // target her arrows, her blade and her spells can hit (g.dummies, like the halls' dummies); all six in time, or start over
+  let gourds = null;
+  function tickGourds(q, s, p, dt) {
+    const at = Q().spotFor(q, s); if (!at) return;
+    const d = Math.hypot(p.x - at.x, p.z - at.z);
+    if (!gourds) { if (d > 14 || (g.time || 0) < (F().gourdWait || 0)) return; gourds = makeGourds(at, s); toast(L(`שש דלעות מתנדנדות. ${s.secs} שניות!`, `Six swinging gourds. ${s.secs} seconds!`), 4000); sfx('discover'); return; }
+    gourds.t -= dt; const T0 = g.time || 0;
+    for (const x of gourds.list) if (!x.hit) { const sw = Math.sin(T0 * x.sp + x.ph) * .55; x.pv.rotation.z = sw; x.pos.x = x.bx + Math.sin(sw) * 1.1 * Math.cos(x.a); x.pos.z = x.bz - Math.sin(sw) * 1.1 * Math.sin(x.a); x.pos.y = x.by - Math.cos(sw) * 1.1; }
+    const left = gourds.list.filter((x) => !x.hit).length;
+    if (!left) { endGourds(); Q().act[q.id] && (Q().act[q.id].n = s.n); toast(L('כל הדלעות נופצו. אטלנטה מהנהנת.', 'Every gourd is smashed. Atalanta nods.'), 4500); sfx('quest_done'); Q().advanceExt(q.id, 'gourds'); return; }
+    if (gourds.t <= 0 || d > 45 || g.player.dead) { endGourds(); F().gourdWait = (g.time || 0) + 3; Q().act[q.id] && (Q().act[q.id].n = 0); toast(L('הזמן עבר. הדלעות חוזרות למקום: נסי שוב.', 'Time is up. The gourds hang again: try once more.'), 4500); Q().refreshMarks(); return; }
+    if (Math.ceil(gourds.t) % 30 === 0 && Math.ceil(gourds.t) !== gourds.said) { gourds.said = Math.ceil(gourds.t); toast(L(`נשארו ${gourds.said} שניות`, `${gourds.said} seconds left`), 1800); }
+  }
+  function makeGourds(at, s) {
+    const root = new THREE.Group(), list = [], wood = new THREE.MeshLambertMaterial({ color: '#7a5a3a' }), rope = new THREE.MeshLambertMaterial({ color: '#c9ab6e' });
+    for (let i = 0; i < s.n; i++) {
+      const a = i / s.n * Math.PI * 2, R = 7 + (i % 2) * 2.5, bx = at.x + Math.sin(a) * R, bz = at.z + Math.cos(a) * R, gy = g.world.ground(bx, bz);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.16, 3, .16), wood); post.position.set(bx - Math.cos(a) * 1.2, gy + 1.5, bz + Math.sin(a) * 1.2); root.add(post);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(1.4, .12, .12), wood); beam.position.set(bx - Math.cos(a) * .55, gy + 2.95, bz + Math.sin(a) * .55); beam.rotation.y = a + Math.PI / 2; root.add(beam);
+      const pv = new THREE.Group(); pv.position.set(bx, gy + 2.95, bz); pv.rotation.y = a + Math.PI / 2; root.add(pv);
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(.03, 1.1, .03), rope); r1.position.y = -.55; pv.add(r1);
+      const gd = new THREE.Mesh(new THREE.IcosahedronGeometry(.26, 1), new THREE.MeshLambertMaterial({ color: i % 2 ? '#e5b43a' : '#d8902a' })); gd.position.y = -1.25; gd.scale.set(1, 1.25, 1); pv.add(gd);
+      const x = { pv, gd, a, bx, bz, by: gy + 2.95, ph: i * 1.3, sp: 1.3 + (i % 3) * .35, hit: false, dummy: true, gourd: true, radius: .45, level: 1, pos: new THREE.Vector3(bx, gy + 1.7, bz), T: { height: .8 } };
+      x.struck = () => popGourd(x); x.damage = () => { popGourd(x); return true; };
+      list.push(x); (g.dummies ||= []).push(x);
+    }
+    g.scene.add(root);
+    return { root, list, t: s.secs || 90, said: 0 };
+  }
+  function popGourd(x) {
+    if (x.hit || !gourds) return; x.hit = true; x.dead = true; x.gd.visible = false; g.dummies = (g.dummies || []).filter((d) => d !== x);
+    const n = gourds.list.filter((y) => y.hit).length, q = JQ_BY.q_job_arc_1; if (Q().act[q.id]) Q().act[q.id].n = n;
+    g.fx?.spawn?.(x.pos.clone(), 18, { colors: ['#e5b43a', '#d8902a', '#fff2b0', '#6a8a2a'], speed: 4, life: .7, gravity: 8, size: .12 });
+    sfx('hit', { vol: .7 }); g.floatAt?.(x.pos, `${n}/${gourds.list.length}`, 'exp', .2);
+  }
+  function endGourds() { if (!gourds) return; gourds.root.removeFromParent(); for (const x of gourds.list) { x.dead = true; } g.dummies = (g.dummies || []).filter((d) => !d.gourd); gourds = null; }
   // ---- the herbs of Kirrha (q_oath_mage): five glinting on the rocks while she is near
   function herbSpots() {
     const c = T.PLACES.kirrha, out = []; if (!c) return out;
@@ -208,10 +330,10 @@ export function installJobQuests(g, ctx) {
     // job: an oath sworn (also when she already had a job when she met Chiron)
     if (Qs.extStep('q_four_paths') === 'job' && g.jobs?.active) Qs.advanceExt('q_four_paths', 'job');
     if (Qs.extStep('q_four_paths') === 'hall' && ctx.anyHallNear(p)) { toast(L('היכל של אחת הדרכים. המדריך מחכה לך ברמה 10.', 'A hall of one of the paths. Its master waits for you at level 10.'), 5000); Qs.advanceExt('q_four_paths', 'hall'); }
-    // the trial
-    const ts = Qs.extStep('q_oath_warrior') === 'spartoi' ? JQ_BY.q_oath_warrior : null;
+    // the trials (the Spartoi; "hold the line")
+    const ts = TRIALS.map(([id, sid]) => (Qs.extStep(id) === sid ? JQ_BY[id] : null)).find(Boolean) || null;
     if (ts) {
-      const s = ts.steps[0], at = Qs.spotFor(ts, s);
+      const s = Qs.step(ts), at = Qs.spotFor(ts, s);
       if (at && !trial && Math.hypot(p.x - at.x, p.z - at.z) < 14 && !g.cutscene) startTrial(ts, s, at);
       if (trial) {
         trial.t -= step;
@@ -221,7 +343,12 @@ export function installJobQuests(g, ctx) {
         else if (Math.ceil(trial.t) % 30 === 0 && Math.ceil(trial.t) !== trial.said) { trial.said = Math.ceil(trial.t); toast(L(`נשארו ${trial.said} שניות`, `${trial.said} seconds left`), 1800); }
       }
     } else if (trial) endTrial(false);
-    if (Qs.extStep('q_oath_rogue') === 'sphinx') tickSneak(JQ_BY.q_oath_rogue, JQ_BY.q_oath_rogue.steps[0], p); else sneak = null;
+    const sk = SNEAKS.map(([id, sid]) => (Qs.extStep(id) === sid ? JQ_BY[id] : null)).find(Boolean);
+    if (sk) tickSneak(sk, Qs.step(sk), p); else { sneak = null; if (dogs.length) dropDogs(); }
+    // the first oath's own (phase 6): scattered finds, the gourds; a first oath sworn ends the other trials of the first oath
+    for (const q of FIRSTS) { if (!act(q.id)) continue; const s = Qs.step(q); if (s?.k === 'collect' && s.scatter) tickScatter(q, s, p, step); }
+    if (Qs.extStep('q_job_arc_1') === 'gourds') tickGourds(JQ_BY.q_job_arc_1, Qs.step(JQ_BY.q_job_arc_1), p, step); else if (gourds) endGourds();
+    if (g.jobs?.active) for (const q of FIRSTS) if (act(q.id) && Qs.extStep(q.id) !== 'back') api.drop(q.id);
     if (sphinx && (sphinx.dead || (!act('q_oath_rogue') && Math.hypot(p.x - sphinx.pos.x, p.z - sphinx.pos.z) > 150))) { if (!sphinx.dead) { sphinx.dispose?.(); g.enemies = g.enemies.filter((x) => x !== sphinx); } sphinx = null; }
     if (act('q_oath_mage')) { const s = Qs.step(JQ_BY.q_oath_mage); if (s?.k === 'collect') tickHerbs(p, step); if (s?.id === 'tiresias') ctx.placeTiresias(true, Qs.spotFor(JQ_BY.q_oath_mage, s)); else ctx.placeTiresias(false); } else ctx.placeTiresias(false);
   } });
@@ -237,6 +364,19 @@ export function installJobQuests(g, ctx) {
     trialBack: (job) => stepOf('q_oath_' + job) === 'back',
     // the trial passed and the master has sworn her: the sub-quest and the second oath end
     trialDone: (job) => { if (stepOf('q_oath_' + job) === 'back') Q().advanceExt('q_oath_' + job, 'back'); if (stepOf('q_second_oath') === 'oath') Q().advanceExt('q_second_oath', 'oath'); },
+    // the first oath's trials (15.2-15.5): the one of each master, which other is on, back from it, done
+    firstOf: (job) => 'q_job_' + FIRST_KEY[job] + '_1',
+    firstActive: () => FIRSTS.find((q) => act(q.id))?.id || null,
+    firstBack: (job) => stepOf('q_job_' + FIRST_KEY[job] + '_1') === 'back',
+    firstDone: (job) => Q()?.advanceExt('q_job_' + FIRST_KEY[job] + '_1', 'back'),
+    // a quest left (another master's first trial taken instead, or the oath sworn elsewhere): its step's things go, it can be taken again
+    drop: (id) => { const Qs = Q(), q = JQ_BY[id]; if (!Qs?.act[id] || !q) return false; if (trial?.q === q) endTrial(false, ''); if (q.id === 'q_job_arc_1') endGourds(); Qs.leaveStep(q); delete Qs.act[id]; if (Qs.tracked === id) Qs.tracked = null; Qs.refreshMarks(); g.autosave?.(); return true; },
+    // (the tests: where a trial or the gourds stand, and their clocks)
+    trialState: () => trial && { id: trial.q.id, t: trial.t, wave: trial.wave, waves: trial.waves.length, foes: trial.foes.filter((e) => !e.dead).length },
+    trialClock: (t) => { if (trial) trial.t = t; },
+    gourdState: () => gourds && { t: gourds.t, left: gourds.list.filter((x) => !x.hit).length },
+    gourdClock: (t) => { if (gourds) gourds.t = t; },
+    sneakState: () => sneak && { go: !!sneak.go, dogs: dogs.filter((e) => !e.dead).length },
     flags: F, JQ, JQ_BY, STUB_QUESTS,
   };
   g.jobQuests = api;

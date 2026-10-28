@@ -21,8 +21,8 @@ const OUT = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scr
 if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
-    const pg = await startPg({ db: 'jobs_places' });
-    ok('sql: every migration applies on a fresh database, jobs_places last', pg.files.at(-1) === '20261102130000_jobs_places.sql', pg.files.slice(-2));
+    const pg = await startPg({ db: 'jobs_places', upTo: '20261102130000' }); // (phase 6's replace_job charges the drachmas too: tests/jobs_t1.mjs)
+    ok('sql: every migration up to jobs_places applies on a fresh database', pg.files.includes('20261102130000_jobs_places.sql'), pg.files.slice(-2));
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('iphis@x.invalid', '{"username":"iphis"}') returning id`);
     const c = pg.one(`select (public.create_character('Iphis', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const row = (id) => JSON.parse(pg.one(`select row_to_json(x) from (select level, exp, alloc, rev, lethe, jobs, active_job, lethe_claims from public.characters where id = '${id}') x`));
@@ -194,13 +194,17 @@ if (want('game')) {
     await sleep(6000); await shot(page, 'hall-marathon-en.png');
 
     // ---- the first oath at Kallimachos (and the quest's Lethe)
-    const o1 = await talkTo(page, 'kallimachos', ['first oath', 'swear']);
+    // (phase 6, spec 15.2: the master's trial first: tests/jobs_t1.mjs plays it; here its steps are walked through to "back")
+    const o0 = await talkTo(page, 'kallimachos', ['trial']);
+    ok('game 15.2 (phase 6): Kallimachos gives his trial (q_job_war_1) in place of the oath', o0.asked?.some((a) => a.o.some((s) => /trial/i.test(s))) && await page.evaluate(() => !!__g.quests.act.q_job_war_1), o0.asked?.map((a) => a.o));
+    await page.evaluate(() => { const g = __g, jq = g.jobQuests; for (let i = 0; i < 12 && g.quests.act.q_job_war_1 && jq.stepOf('q_job_war_1') !== 'back'; i++) g.quests.advance(jq.JQ_BY.q_job_war_1); });
+    const o1 = await talkTo(page, 'kallimachos', ['passed', 'swear']);
     await until(page, () => __g.quests.done?.has?.('q_four_paths') && window.__dv.row.lethe === 1);
     const sw = await page.evaluate(() => { const g = __g, H = g.hero; return { job: g.jobs.active, fp: !!g.quests.done?.has?.('q_four_paths'), lethe: H.count('lethe_water'), row: window.__dv.row.lethe, weapon: H.weapon, style: H.W?.style }; });
-    ok('game 15.1: Kallimachos swears her a warrior; "The Four Paths" completes', o1.asked?.some((a) => a.o.some((s) => /first oath/i.test(s))) && sw.job === 'warrior' && sw.fp, { asked: o1.asked?.map((a) => a.o), sw });
+    ok('game 15.1: back from the trial, Kallimachos swears her a warrior; "The Four Paths" completes', o1.asked?.some((a) => a.o.some((s) => /passed your trial/i.test(s))) && sw.job === 'warrior' && sw.fp, { asked: o1.asked?.map((a) => a.o), sw });
     ok('game 15.1: and gives one Water of Lethe (server-side, once)', sw.row === 1 && sw.lethe === 1, sw);
     const o1b = await talkTo(page, 'kallimachos', []);
-    ok('game: after it, the master offers no first oath again', o1b.asked?.length && !o1b.asked[0].o.some((s) => /first oath/i.test(s)), o1b.asked?.[0]?.o);
+    ok('game: after it, the master offers no first trial or oath again', o1b.asked?.length && !o1b.asked[0].o.some((s) => /first oath|your trial|'s trial/i.test(s)), o1b.asked?.[0]?.o);
 
     // ---- the hall shops (16.2-16.4)
     const shops = await page.evaluate(async () => {
@@ -208,7 +212,7 @@ if (want('game')) {
       const npc = (k) => P.list.find((p) => p.key === k).shop, out = {};
       for (const [tr, j] of [['enyo', 'warrior'], ['iphigenia', 'archer'], ['agamede', 'rogue'], ['sibyl', 'mage']]) {
         const ids = new Set(g.shops.stock(npc(tr)).filter((o) => o.kind === 'skill').map((o) => o.id));
-        const all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id] && s.exists !== false).map(([id]) => id);
+        const all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id]).map(([id]) => id);
         out[tr] = { n: ids.size, all: all.length, missing: all.filter((id) => !ids.has(id)).slice(0, 5) };
       }
       const S = g.poiTowns.find((s) => s.id === 'elaia'), pr = { role: 'priest', place: 'elaia', S, key: 'priest' };

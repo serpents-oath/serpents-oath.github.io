@@ -67,13 +67,16 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
         if (!row.jobs[o] || row.jobs[o].archived) throw err('NOT_HELD');
         if (row.jobs[n] && !row.jobs[n].archived) throw err('JOB_TAKEN');
         if (row.lethe < 1) throw err('NO_LETHE');
+        // 20261102140000_jobs_t1.sql: the server charges 500 + 20 a level of the job that leaves (the page takes it on a dev start)
+        const fee = 500 + 20 * Math.max(1, Math.min(300, (row.active_job === o ? row.level : row.jobs[o].level) | 0 || 1));
+        if ((g.hero?.count?.('drachma') ?? fee) < fee) throw err('NO_DRACHMA');
         const was = row.active_job === o, jo = row.jobs[o];
         if (was) Object.assign(jo, { level: row.level, exp: row.exp, alloc: { ...row.alloc } });
         Object.assign(jo, { archived: true, frac: 0 });
         const lv = Math.max(1, Math.min(300, jo.level | 0 || 1));
         const jn = row.jobs[n] ? Object.assign(row.jobs[n], { archived: false, frac: 0 }) : (row.jobs[n] = { level: Math.min(30, lv), exp: 0, tier: 1, path: null, alloc: empty(), frac: 0, archived: false });
         if (was) { row.active_job = n; row.level = jn.level; row.exp = jn.exp; row.alloc = { ...cleanAlloc(jn.alloc) }; if (g.hero) { g.hero.level = row.level; g.hero.exp = row.exp; } }
-        row.lethe--; return view();
+        row.lethe--; return { ...view(), fee, drachma: Math.max(0, (g.hero?.count?.('drachma') || 0) - fee) };
       }
       if (name === 'claim_quest_lethe') {
         if (!['q_four_paths'].includes(a.p_quest)) throw err('QUEST_INVALID');
