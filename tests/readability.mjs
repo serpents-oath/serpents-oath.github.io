@@ -6,7 +6,7 @@
 //   PORT=9891 node tests/readability.mjs                 (a static server serving this folder on PORT)
 //   AUDIT=<file.json>   also writes every measured row (the audit's raw data)
 //   SHOTS=<dir> TAG=<prefix>   screenshots of each window (TAG_<scene>_<lang>_<w>.png)
-//   ONLY=campaign|online   one of the two runs;  CHECKS=0   measure only (for a run on the old code: no pass/fail)
+//   ONLY=campaign|online|phone   one of the runs (the phone check goes with the campaign's);  CHECKS=0   measure only (for a run on the old code: no pass/fail)
 // Prints one line per check and "READABILITY: n passed, m failed"; exits 1 on any failure.
 import fs from 'node:fs';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -191,10 +191,11 @@ async function tooltipChecks(page, tag, lang) {
   await page.mouse.move(5, 5);
 }
 
-if (process.env.ONLY !== 'online') await run('campaign', 'play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en', CAMPAIGN);
-if (process.env.ONLY !== 'campaign') await run('online', 'play=1&nohow=1&nosave=1&mode=online&lvl=40&story=ch2&place=elaia&hour=11&lang=en', ONLINE);
+const ONLY = process.env.ONLY;
+if (!ONLY || ONLY === 'campaign') await run('campaign', 'play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en', CAMPAIGN);
+if (!ONLY || ONLY === 'online') await run('online', 'play=1&nohow=1&nosave=1&mode=online&lvl=40&story=ch2&place=elaia&hour=11&lang=en', ONLINE);
 // a phone (touch): the tooltip fits the width
-if (process.env.ONLY !== 'online' && CHECKS) {
+if ((!ONLY || ONLY === 'campaign' || ONLY === 'phone') && CHECKS) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage();
