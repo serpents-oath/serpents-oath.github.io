@@ -115,7 +115,7 @@ if (want('game')) {
 
     // a picture of it: a wolf far below her, a blow, the float
     await page.evaluate(() => { const g = __g, p = g.player; const e = g.spawnEnemy('wolf', p.pos.x + 2.5, p.pos.z + 1, { level: g.hero.level - 70 }); window.__w = e; p.inv = 0; p.hurtUntil = -1; window.__r = p.damage(1, e.pos, { src: e }); });
-    await sleep(250);
+    await sleep(250); await shot(page, 'evade-float.png');
     await page.evaluate(() => { const g = __g, e = window.__w; e.dead = true; g.enemies.splice(g.enemies.indexOf(e), 1); });
 
     // evasion over 1000 blows at each gap (r = 1: every point in LUK)
