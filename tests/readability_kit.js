@@ -43,11 +43,15 @@ export function measure(root = document.body, { viewport = true } = {}) {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const el = n.parentElement; if (!el || seen.has(el) || !n.textContent.trim()) continue;
     seen.add(el);
-    if (/^(SCRIPT|STYLE|TITLE|NOSCRIPT|OPTION)$/.test(el.tagName) || el.closest('.sr-only,.sr,[aria-hidden="true"]:not(#itemtip):not(#sktip),svg')) continue;
+    if (/^(SCRIPT|STYLE|TITLE|NOSCRIPT|OPTION)$/.test(el.tagName) || el.closest('.sr-only,.sr,svg')) continue;
     if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const range = document.createRange(); range.selectNodeContents(n); const r = range.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     if (viewport && (r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh)) continue;
+    // scrolled out of a scrolling box (or out of the map's frame): not on screen, not judged
+    let gone = false;
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) { const c3 = getComputedStyle(e); if (/auto|scroll|hidden|clip/.test(c3.overflowX + c3.overflowY) && /auto|scroll/.test(c3.overflowX + c3.overflowY)) { const er = e.getBoundingClientRect(); if (r.bottom <= er.top + 1 || r.top >= er.bottom - 1 || r.right <= er.left + 1 || r.left >= er.right - 1) { gone = true; break; } } }
+    if (gone) continue;
     const cs = getComputedStyle(el); const fs = num(cs.fontSize), k = scaleOf(el);
     let col = parseColor(cs.color) || [255, 255, 255, 1];
     let op = 1; for (let e = el; e && e !== document.body; e = e.parentElement) op *= num(getComputedStyle(e).opacity);

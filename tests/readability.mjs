@@ -113,7 +113,6 @@ const ONLINE = [
   ['stats', ['#statswin'], (page) => page.evaluate(async () => { __g.statsWin?.toggle(); await new Promise((r) => setTimeout(r, 700)); })],
   ['craft', ['.craftov'], async (page) => { await page.evaluate(() => { __g.hero.addItem('cm_adamant', 3); __g.craft?.open(null); }); await until(page, () => !!document.querySelector('.craftov .cr-list'), null, 15); await sleep(500); }],
   ['shop', ['#shop'], (page) => page.evaluate(async () => { const S = __g.poiTowns.find((s) => s.id === 'elaia'); __g.shops.open({ role: 'weaponsmith', place: 'elaia', S, key: 'weaponsmith' }); await new Promise((r) => setTimeout(r, 900)); })],
-  ['cavesign', ['#signzoom'], (page) => page.evaluate(async () => { const cs = __g.caveSigns; const s = cs && [...cs.list.values()][0]; if (s) cs.card(s); await new Promise((r) => setTimeout(r, 900)); })],
   // other players' names over their heads (overhead.js): a sample tag with the real markup, over the world
   ['overhead', ['.rd-sample'], (page) => page.evaluate(async () => {
     const d = document.createElement('div'); d.className = 'rd-sample'; d.style.cssText = 'position:fixed;left:50%;top:40%;';
@@ -122,11 +121,17 @@ const ONLINE = [
     (document.getElementById('rt-over') || document.getElementById('ui')).appendChild(d); await new Promise((r) => setTimeout(r, 300));
   })],
   ['settings', ['#pause'], openSettings],
+  // the card a cave's sign shows up close (species/signs.js): she goes to the nearest cave first (so this scene is the last)
+  ['cavesign', ['#signzoom'], (page) => page.evaluate(async () => {
+    const g = __g, p = g.player.pos, c = g.caves.filter((q) => !q.den).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], s = g.caveSigns.spot(c);
+    if (!g.caveSigns.read(c.id)) { await g.teleport(s.x + 3, s.z + 3); for (let i = 0; i < 150 && !g.caveSigns.read(c.id); i++) await new Promise((r) => setTimeout(r, 200)); }
+    const e = g.caveSigns.list.get(c.id); if (e) g.caveSigns.card(e); await new Promise((r) => setTimeout(r, 1000));
+  })],
 ];
 // windows whose every text must be >= 12 px and AA (the HUD over the world and the map's names are measured but judged apart)
 const STRICT = new Set(['tooltip', 'tooltip-gear', 'tooltip-use', 'satchel', 'skills', 'skills-jobs', 'shop', 'sell', 'settings', 'stats', 'craft', 'dialogue', 'messages', 'boss', 'cavesign', 'hud', 'map', 'overhead']);
 // what is not judged: disabled controls (WCAG's exemption), names of map places out of the map's view
-const exempt = (r) => /\bdisabled\b|:disabled/.test(r.sel) || r.dis;
+const exempt = (r) => /\bdisabled\b|:disabled/.test(r.sel) || r.dis || /\.more span\.arrow/.test(r.sel); // (the dialogue's blinking ▶ is measured mid-blink)
 
 async function run(mode, q, scenes) {
   const { ctx, page } = await boot(q);

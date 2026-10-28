@@ -3566,3 +3566,12 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 #tracker .tk-steps li.ok { opacity: 1; color: var(--parch-2); } #tracker .tk-steps li.ok > i { background-color: var(--parch-3); border-color: var(--parch-3); }
 /* the tooltip's few captions that stayed under 12 px at 1.2x */
 #itemtip.tt4 .tt-fam small { font-size: 13px; }
+/* more captions under the floor: a locked bag cell's level, the stats window's "Now" heading, a guild under a player's name */
+#inventory .bcell .lk { font-size: var(--fs-cap); }
+#statswin.statswin .prev h4 { font-size: var(--fs-cap); }
+.rt-guild { font-size: var(--fs-cap); }
+/* BETA ONLINE, the artificer's window (craft/craft.css): a recipe above her level and a material she has none of stay quieter,
+   but their words readable (at 62% / 55% they read at 2.7-3.9:1) */
+.craftov .cr-rec.cr-lock { opacity: .88; }
+.craftov .cr-mat.none { opacity: .8; }
+.craftov .cr-chip.lock { color: var(--parch-2); }
