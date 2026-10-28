@@ -70,6 +70,8 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
      everything is re-verified, then the marker is written and the backup deleted.
    - A crash at any point rolls back, or finishes the commit on the next start.
    - The update is applied only while the game window is closed. If the game is running, it downloads and then waits.
+   - An update starts only when the player presses UPDATE, or by itself if they ticked "Update automatically"
+     (off by default; launcher 1.2.0). Before 1.2.0 every newer release was downloaded as soon as the launcher opened.
 5. **The launcher's self-update is separate and notify-only.** The manifest's `launcher.latest` and `launcher.minimum`
    drive a banner that links to the website's launcher download (the setup: running it again upgrades in place). If `minimum` is above the running launcher, the new
    game is not installed and the installed version stays playable. The launcher never replaces its own executable.
@@ -148,7 +150,11 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
 
 ## Players
 
-- **First time**: website > DOWNLOAD LAUNCHER > extract > open > INSTALL > choose a folder (or keep the default) >
-  CAMPAIGN.
-- **Afterwards**: the launcher checks on start, downloads only the changed files, verifies them and applies them, then
-  shows CAMPAIGN. Saves are never touched; they live in userData, outside the install folder.
+- **First time**: website > download `SerpentsOath-Setup.exe` > it installs only the launcher > open it > the main
+  button reads **DOWNLOAD** > press it > choose a folder (or keep the default) > progress in the launcher > CAMPAIGN.
+  Nothing is downloaded before DOWNLOAD is pressed (launcher 1.2.0, Roy 28.10).
+- **Afterwards**: the launcher checks on start. When a newer release is out, the main button reads **UPDATE** (the
+  status line also offers "Play version N" to play the installed one); pressing it downloads only the changed files,
+  verifies and applies them, then shows CAMPAIGN. Up to date: CAMPAIGN (and ONLINE as before). The footer box
+  "Update automatically" (off by default, kept in `launcher/state.json` as `autoUpdate`) makes updates start on their
+  own, as launchers before 1.2.0 always did. Saves are never touched; they live in userData, outside the install folder.
