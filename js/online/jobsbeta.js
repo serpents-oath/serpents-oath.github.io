@@ -61,25 +61,25 @@ export function installJobsBeta(g, { ui, J, S, paidPrice, JX }) {
   // locked: the skills that just locked (for the count in the message); once a character (g.flags.jobRefundSrv, and the
   // server's job_refund_at): a call that fails (no server, an older server without the migration) is tried again at the
   // next login
-  B.refund = (locked = null) => (busy ||= (async () => {
-    try {
-      if (!J.active || g.flags.jobRefundSrv) return null;
-      const ids = B.candidates();
-      if (!ids.length) { g.flags.jobRefundSrv = 1; return { ok: true, d: 0 }; }
-      // the server checks each skill against the world she saved (hero.jobKit): save it first
-      if (!S.local && g.online?.save && g.onlineRecord) { const rec = g.onlineRecord(); if (rec) await g.online.save(rec, { now: true }); }
-      const r = await S.call('job_refund', { p_skills: ids });
-      if (!r.ok) { if (r.code === 'REFUND_DONE') g.flags.jobRefundSrv = 1; else console.warn('job_refund', r.code); return r; }
-      const d = Math.max(0, Math.round(+r.r?.refund || 0)), got = Array.isArray(r.r?.skills) ? r.r.skills : [];
-      g.flags.jobRefundSrv = 1; (g.flags.jobRefund ||= []).push(...got.filter((s) => !g.flags.jobRefund.includes(s)));
-      // the server put the drachmas in the purse: the page follows through a sync (never added here as well); a dev start
-      // with no character adds them here
-      if (d) { if (!S.local && g.onlineChar?.id && g.onlineProgress?.sync) await g.onlineProgress.sync(); else H().addItem('drachma', d); }
-      if (d) toast(fmt(t(JX.refund), { n: (locked || got).length, job: J.jobName(), d }), 6000);
-      J.refresh?.(); g.autosave?.();
-      return { ...r, d };
-    } finally { busy = null; }
-  })());
+  B.refund = (locked = null) => { if (!busy) { busy = run(locked); busy.finally(() => { busy = null; }).catch(() => {}); } return busy; };
+  // (the guard is cleared after the promise is stored: a call that returns at once must not leave it set)
+  async function run(locked) {
+    if (!J.active || g.flags.jobRefundSrv) return null;
+    const ids = B.candidates();
+    if (!ids.length) { g.flags.jobRefundSrv = 1; return { ok: true, d: 0 }; }
+    // the server checks each skill against the world she saved (hero.jobKit): save it first
+    if (!S.local && g.online?.save && g.onlineRecord) { const rec = g.onlineRecord(); if (rec) await g.online.save(rec, { now: true }); }
+    const r = await S.call('job_refund', { p_skills: ids });
+    if (!r.ok) { if (r.code === 'REFUND_DONE') g.flags.jobRefundSrv = 1; else console.warn('job_refund', r.code); return r; }
+    const d = Math.max(0, Math.round(+r.r?.refund || 0)), got = Array.isArray(r.r?.skills) ? r.r.skills : [];
+    g.flags.jobRefundSrv = 1; (g.flags.jobRefund ||= []).push(...got.filter((s) => !g.flags.jobRefund.includes(s)));
+    // the server put the drachmas in the purse: the page follows through a sync (never added here as well); a dev start
+    // with no character adds them here
+    if (d) { if (!S.local && g.onlineChar?.id && g.onlineProgress?.sync) await g.onlineProgress.sync(); else H().addItem('drachma', d); }
+    if (d) toast(fmt(t(JX.refund), { n: (locked || got).length, job: J.jobName(), d }), 6000);
+    J.refresh?.(); g.autosave?.();
+    return { ...r, d };
+  }
 
   // ---------------------------------------------------------------- the skills that come back (17.4)
   // a job taken as the second job (or in place of one, 5.7) gets back what she learnt of it before: every tier (the tier

@@ -160,7 +160,7 @@ if (want('game')) {
         locks: { arc: J.skillLock(pk.arc), hec: J.skillLock(pk.hec), war: J.skillLock(pk.war) }, grey: g.invData().skills.find((s) => s.id === pk.arc)?.learned };
     });
     ok('game 17.4: the first oath keeps her level (60 is the warrior\'s level)', first.ok && first.after === first.lv && first.lv === 60, first);
-    ok('game 17.4: another job\'s skills and the mage path ones lock (grey); her job\'s stay', first.locks.arc === 'job' && first.locks.hec === 'path' && first.locks.war !== 'job' && first.grey === false, first.locks);
+    ok('game 17.4: another job\'s skills lock (grey; a mage path skill too, the mage being another job); her job\'s stay', first.locks.arc === 'job' && first.locks.hec === 'job' && first.locks.war !== 'job' && first.grey === false, first.locks);
     ok('game 17.4: the priest pays back what the locked skills cost (the server\'s sum, in the purse), not the one the page paid before 9a, not one above her level', first.refund === first.expect && first.expect > 0 && first.flag === 1 && first.srv.at, { refund: first.refund, expect: first.expect, srv: first.srv });
     await shot(page, 'beta-refund.png');
     const again = await page.evaluate(async () => { const g = __g, d0 = g.hero.count('drachma'); const r = await g.jobsBeta.refund(); const S = await g.onlineStats.call('job_refund', { p_skills: ['blink'] }); return { r, code: S.code, d: g.hero.count('drachma') - d0 }; });
