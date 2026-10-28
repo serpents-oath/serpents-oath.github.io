@@ -28,6 +28,7 @@ import { TEMPLE_PRICE } from '../skillcat.js';
 import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
+import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back, the quest shortcut)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SHARE = .3; // spec 5.4: the job not played gets 30% of the EXP
@@ -123,7 +124,7 @@ export const weaponFits = (id, j) => weaponJob(id) === j;
 export const offJob = (id) => OFF_JOB[catOf(id)] || (GEAR[id]?.slot === 'shield' ? 'warrior' : null);
 
 // what a learnt skill cost her at a temple (shops.js skillCost / skillcat.js catPrice), or 0: a quest's or a god's gift was free
-function paidPrice(id) {
+export function paidPrice(id) { // (exported: jobsbeta.js and tests/jobs_beta.mjs, the server's price table)
   const s = SKILLS[id]; if (!s || s.mount || s.gift || QUESTS.some((q) => q.reward?.skill === id)) return 0;
   return s.catalog ? Math.round(TEMPLE_PRICE(s.unlock) * (s.ult ? 1.5 : 1) / 50) * 50 : TEMPLE_PRICE(s.unlock);
 }
@@ -303,16 +304,15 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       // (each paid once: a skill that comes back with the second oath is not paid again)
       kit = {}; kit[jobId] = { ...snapKit(), loadout: 0 };
       const locked = H.skills.filter((s) => J.skillLock(s) === 'job' || J.skillLock(s) === 'path');
-      const paid = (g.flags.jobRefund ||= []);
-      let d = 0; for (const s of locked) { const p = paidPrice(s); if (p && !paid.includes(s)) { d += p; paid.push(s); } }
-      if (d) { H.addItem('drachma', d); toast(fmt(t(JX.refund), { n: locked.length, job: J.jobName(jobId), d }), 6000); }
+      // phase 9a: the server pays it (rpc/job_refund, jobsbeta.js), once a character; no longer added to the purse here
       S.setActive({ job: jobId, level: r.view.level, alloc: r.view.alloc });
+      g.jobsBeta?.refund?.(locked);
       toast(fmt(t(JX.firstOath), { title: J.title() }), 6000);
       setTimeout(oathCheck, 7000); // (a character past 30 when it swears the first oath: the Second Oath window follows, once)
     } else if (second) {
       // spec 5.2 / 5.5: the second job starts at 30 with its own page; Set 2 opens as a copy of Set 1. A skill learnt before the
       // first oath that belongs to the new job comes back to it (spec 17.4)
-      const back = H.skills.filter((s) => JOB_SKILLS[s]?.job === jobId && (JOB_SKILLS[s].tier || 1) <= 1);
+      const back = g.jobsBeta?.returning?.(jobId) ?? H.skills.filter((s) => JOB_SKILLS[s]?.job === jobId && (JOB_SKILLS[s].tier || 1) <= 1); // (phase 9a: every tier comes back, from every kit; the tier lock keeps the higher ones grey)
       kit[jobId] = { skills: back, slots: [null, null, null, null, null, null], ult: null, loadout: 1 };
       kit[job()] = { ...kit[job()], ...snapKit(), loadout: kit[job()]?.loadout ?? 0 };
       if (!loadouts) { const s = snapSet(); loadouts = [s, JSON.parse(JSON.stringify(s))]; activeLoadout = 0; }
@@ -437,9 +437,9 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       if (wasActive) {
         const v = r.view; H.level = v.level; H.exp = v.exp ?? 0; H.cds = {};
         H.skills = []; H.slots = [null, null, null, null, null, null]; H.ult = null;
-        kit[n] ||= { skills: [], slots: [null, null, null, null, null, null], ult: null, loadout: kit[o]?.loadout ?? 0 };
+        kit[n] ||= { skills: g.jobsBeta?.returning?.(n) ?? [], slots: [null, null, null, null, null, null], ult: null, loadout: kit[o]?.loadout ?? 0 }; // (returning: phase 9a, 17.4)
         delete kit[n].archived; putKit(kit[n]); S.setActive?.({ job: n, level: v.level, alloc: v.alloc }); H.clamp?.();
-      } else { kit[n] ||= { skills: [], slots: [null, null, null, null, null, null], ult: null, loadout: 1 }; delete kit[n].archived; }
+      } else { kit[n] ||= { skills: g.jobsBeta?.returning?.(n) ?? [], slots: [null, null, null, null, null, null], ult: null, loadout: 1 }; delete kit[n].archived; } // (returning: phase 9a, 17.4)
       const sj = secondId(), x = sj && r.view.jobs[sj]; other = x ? { job: sj, level: x.level, exp: x.exp, frac: x.frac || 0 } : null;
       g.jobArms?.giveStarters?.(n, { job: o, tier: 1, equip: wasActive }); // (a new job: its starter pieces; an archived one back: a weapon of its tier)
       sfx('levelup'); toast(fmt(t(JX.replaced), { old: J.jobName(o), title: J.title(n) }), 6000);
@@ -469,5 +469,6 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   }
   J.refresh = refreshAll;
   g.jobs = J;
+  installJobsBeta(g, { ui, J, S, paidPrice, JX }); // phase 9a (spec 17.4): g.jobsBeta
   return J;
 }
