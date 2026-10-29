@@ -2773,7 +2773,8 @@ function axeRoll(r, dt, st, bare) {
       _kax.m.copy(M).invert(); v.transformDirection(_kax.m);
       let want = wrap(Math.atan2(v.y, v.x) - X.ang - roll);
       if (X.sym && Math.abs(want) > Math.PI / 2) want = wrap(want + Math.PI);
-      U._roll = wrap(roll + want * (1 - Math.exp(-dt * (atk ? 22 : 8))));
+      const mx = .33 * dt * 60; // (Roy 29.10: at most ~20 degrees a frame at 60 fps: into a fast swing the edge turned up to ~110 degrees in one frame)
+      U._roll = wrap(roll + clamp(want * (1 - Math.exp(-dt * (atk ? 22 : 8))), -mx, mx));
     }
     if (Math.abs(U._roll || 0) < 1e-4) continue;
     // her wrist turns the weapon about its own haft: the hand rolls about that line, so the grip on it never changes
@@ -2898,7 +2899,9 @@ function runPose(r, dt, st, style, moving) {
   r.torso.rotation.x = mix(r.torso.rotation.x, .32, q); r.torso.rotation.y = mix(r.torso.rotation.y, -s * .16, q);
   if (r.head) r.head.rotation.x = mix(r.head.rotation.x, -.22, q); // keep the eyes on the road while leaning in
   // long hafts stay steady (a great weapon keeps both hands on; the spear is trailed in the right hand, the left pumps)
-  const aq = q * (style === 'twohand' || style === 'polearm' ? 0 : style === 'spear' ? .3 : 1), aqL = style === 'polearm' ? q : aq;
+  // (Roy 29.10: not over a blow's arms: as she stopped to strike, the fading pump swung the sword arm back down through the
+  // cut's wind-up, the wrist turning ~70 degrees a frame; the blow's keys take the arms from where the run left them, chase)
+  const blow = st.attackT >= 0 && r._pk, aq = blow ? 0 : q * (style === 'twohand' || style === 'polearm' ? 0 : style === 'spear' ? .3 : 1), aqL = blow ? 0 : style === 'polearm' ? q : aq;
   r.armL.rotation.x = mix(r.armL.rotation.x, -s * .95 - .15, aqL); r.armR.rotation.x = mix(r.armR.rotation.x, s * .95 - .15, aq);
   r.armL.rotation.z = mix(r.armL.rotation.z, -.12, aqL); r.armR.rotation.z = mix(r.armR.rotation.z, .12, aq);
   if (r.elbowL) { r.elbowL.rotation.x = mix(r.elbowL.rotation.x, -1.35 - Math.max(0, -s) * .3, aqL); r.elbowR.rotation.x = mix(r.elbowR.rotation.x, -1.35 - Math.max(0, s) * .3, aq); }
@@ -2969,7 +2972,8 @@ function gaitLegs(r, w, ds = 1) {
 //    (the run had it already), and at rest she breathes (V and the online heroes). Read from the root's real motion, so it
 //    works the same for the Player, the online figures and every humanoid that walks; off while she strikes, blocks, rolls,
 //    casts, rides, sits, swims or hovers. Gameplay (positions, facing, hit timing) is untouched.
-const XF_B = ['torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'hip', 'legL', 'legR', 'kneeL', 'kneeR'], XF_UP = 8; // (the first 8: the upper body)
+const XF_B = ['torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'hip', 'legL', 'legR', 'kneeL', 'kneeR'];
+const XF_ALL = XF_B.map((_, i) => i), XF_UP = XF_ALL.slice(0, 8), XF_OFF = [2, 4, 6], XF_ARMS = [2, 3, 4, 5, 6, 7]; // (the upper body; the off arm; both arms)
 const _xq = new THREE.Quaternion(), _xv = new THREE.Vector3();
 function xfMode(r, st) { // before last frame's overlays come off: the bones still hold the pose that was shown
   const sk = st.skill && on(st.skill.t) ? st.skill.id : '', A = on(st.attackT), R = on(st.roll);
@@ -2977,20 +2981,32 @@ function xfMode(r, st) { // before last frame's overlays come off: the bones sti
   const pm = r._xm, ps = r._xs; r._xm = m; r._xs = sk;
   if (pm === undefined || (pm === m && ps === sk)) return;
   const X = r._xf ||= { q: [], p: [], t: 0, d: 0 };
-  if (A && !(pm & 8)) { X.t = X.d; return; } // a blow starts now (its keys take over from the pose shown: chase)
+  if (A && !(pm & 8)) { // a blow starts now: its keys take over the weapon arm from the pose shown (chase); only the off arm of a sword or
+    // hoplite spear (the others' off hand is on the haft), which the guard sets outright (shieldArm: ~60 degrees in one frame), is blended in
+    // over 0.1 s; and a pair's or a great weapon's arms over 0.06 s out of their guard (not one of the keyed poses: the chase began from the arms as
+    // the frame's first lines had already moved them, ~120 degrees in one frame)
+    const sh = (st.style === 'blade' || st.style === 'spear') && !st.ride, du = (st.style === 'dual' || st.style === 'twohand') && !r._pkWas && !st.ride;
+    if (!sh && !du) { X.t = X.d; return; }
+    // (a sword or axe held low (carryV): the blow's keys take over from the hold as shown, which drops at once: faded out
+    // under the keys it pulled the cut back down through its wind-up, ~60 degrees a frame at the wrist)
+    if (st.style === 'blade' && (r._cw || 0) > .005) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = 0; }
+    let held = false; if (du && (r._cw || 0) > .005) { r._cw = 0; held = true; } // (a pair or a great weapon out of its calm hold: dropped at once, the arms' crossfade below takes them from it as shown, a little longer)
+    X.ix = du ? XF_ARMS : XF_OFF; for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
+    X.t = 0; X.d = du ? held ? .1 : .06 : .1; return;
+  }
   const ch = m ^ pm, R0 = R && !(pm & 16);
   const d = R0 ? .1 : sk !== ps ? (sk ? .14 : .2) : ch & (32 | 64 | 128 | 256 | 512) ? .2 : ch & 4 ? .1 : .15;
   // the legs only where their own blends do not reach (a skill, a drink, a cheer, sitting, riding, kneeling): setting off and
   // stopping hand the feet to the stride (gaitPhase) and the stance (applyPose), which keep them planted
-  X.n = R0 || sk !== ps || ch & (32 | 64 | 128 | 256 | 512) ? XF_B.length : XF_UP; // (a roll's tuck sets the legs outright)
-  for (let i = 0; i < X.n; i++) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
+  X.ix = R0 || sk !== ps || ch & (32 | 64 | 128 | 256 | 512) ? XF_ALL : XF_UP; // (a roll's tuck sets the legs outright)
+  for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
   X.t = 0; X.d = d;
 }
 function xfApply(r, dt) {
   const X = r._xf; if (!X || X.t >= X.d) return;
   X.t += dt; const u = smooth(X.t / X.d); if (u >= 1) return;
   const U = r._undo ||= [];
-  for (let i = 0; i < X.n; i++) {
+  for (const i of X.ix) {
     const o = r[XF_B[i]]; if (!o || !X.q[i]) continue;
     if (!U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
     _xq.copy(o.quaternion); o.quaternion.copy(X.q[i]).slerp(_xq, u);
@@ -3109,7 +3125,7 @@ function stance(r, drop, fwd, back, k, splay = .06, lift = 0) {
 // pushed forward, j hop, s body spin, g where the off hand holds a haft (hand-local z; NaN = free), hl/dl the off hand and
 // its dir (dual), sh shield arm (-1 drawn in, 0 carried, 1 rammed out, 2 raised to block), eu elbow up (overhand),
 // gs the haft slid in the hand (1: rear hand near the butt, -1: held at the balance), e easing into the key
-// (0 smooth, 1 strike: fast, settling into the pose, 2 accelerating).
+// (0 smooth, 1 strike: fast, settling into the pose, 2 accelerating, 3 even).
 // ======================================================================================
 const PIX = { h: 1, d: 4, y: 7, p: 8, rz: 9, dr: 10, f: 11, b: 12, l: 13, hz: 14, j: 15, s: 16, g: 17, hl: 18, dl: 21, sh: 24, eu: 25, e: 26, gs: 27 }, PN = 28;
 function pose(t, o, base) { // a key: fields from o, the rest from base (the key before it); e is never inherited
@@ -3125,7 +3141,7 @@ const KS = new Array(PN).fill(0);
 function sampleKeys(keys, t) {
   let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
   const a = keys[i], b = keys[i + 1], v = clamp((t - a[0]) / Math.max(1e-4, b[0] - a[0]), 0, 1);
-  const u = b[26] === 1 ? 1 - (1 - v) ** 3 : b[26] === 2 ? v * v * v : smooth(v);
+  const u = b[26] === 1 ? 1 - (1 - v) ** 3 : b[26] === 2 ? v * v * v : b[26] === 3 ? v : smooth(v); // (3: even, through a blow at full speed)
   for (let j = 1; j < PN; j++) { const x = a[j], y = b[j]; KS[j] = x !== x ? y : y !== y ? x : x + (y - x) * u; }
   return KS;
 }
@@ -3202,10 +3218,14 @@ const KEYS = {
   ],
   // sword and shield: a forehand cut from high right to low left, a rising backhand, the charged overhead chop
   blade: [
-    seq(B_REST, [0, {}],
-      [.14, { h: [.36, .62, -.12], d: [.25, .75, -.6], y: .7, p: -.05, dr: .06, f: .14, b: .16, sh: -.3, eu: .6 }],
-      [.3, { h: [.05, .42, .48], d: [-.45, -.15, .88], y: -.35, p: .18, dr: .12, f: .3, b: .2, hz: .08, sh: .2, eu: 0, e: 1 }],
-      [.42, { h: [-.12, .26, .36], d: [-.8, -.45, .4], y: -.6, p: .2, dr: .13, hz: .1, e: 1 }], [1, B_REST]),
+    seq(B_REST, [0, { h: [.25, .12, .2], d: [-.44, .53, .72], y: .1, p: .04, dr: .04, f: .12, b: .12 }],
+      // Roy 29.10 ("smooth the sword's first cut"): from the low hold (carryV, the first key) the blade swings up and out by
+      // her right shoulder over the first 15% (it was flicked up in one frame and gone again in two, the hand turning ~75-95
+      // degrees a frame), then cuts at an even speed through her front, crossing it at the blow (30%, entities.js STYLE:
+      // unchanged), and slows on through to her left; the axe (style blade) shares these keys
+      [.15, { h: [.4, .56, 0], d: [.62, .5, .05], y: .6, p: -.05, dr: .06, f: .14, b: .15, sh: -.3, eu: .2, e: 1 }],
+      [.3, { h: [.1, .43, .47], d: [-.25, -.1, .96], y: -.25, p: .16, dr: .11, f: .29, b: .2, hz: .07, sh: .15, eu: 0, e: 3 }],
+      [.5, { h: [-.12, .26, .36], d: [-.8, -.45, .4], y: -.6, p: .2, dr: .13, hz: .1, e: 1 }], [1, B_REST]),
     seq(B_REST, [0, {}],
       [.14, { h: [-.14, .34, .32], d: [-.75, .05, .66], y: -.7, p: .1, dr: .1, f: .2, b: .18, sh: -.2 }],
       [.3, { h: [.15, .5, .5], d: [.3, .15, .94], y: .25, p: .12, dr: .1, f: .26, b: .2, hz: .06, sh: .2, e: 1 }],
@@ -3218,8 +3238,13 @@ const KEYS = {
   // great weapons: a diagonal cut from over the right shoulder, the reverse sweep back, then the overhead slam
   twohand: [
     seq(T_REST, [0, {}],
-      [.3, { h: [.3, .8, -.05], d: [.3, .7, -.65], y: .9, p: -.12, dr: .08, f: .2, b: .2, eu: .5 }],
-      [.42, { h: [.05, .32, .55], d: [-.4, -.25, .88], y: -.25, p: .3, dr: .2, f: .4, b: .3, hz: .1, eu: 0, e: 2 }],
+      // (Roy 29.10: the cut speeds up over the right shoulder (not straight over the top, where the hand's turn about the
+      // blade is undefined) and passes the blow (42%, unchanged) at full speed, instead of covering ~150 degrees in 5 frames,
+      // accelerating, ~80 degrees in its last one)
+      [.14, { h: [.3, .62, .2], d: [.6, .75, .2], y: .6, p: -.06, dr: .05, f: .18, b: .18, eu: .3 }], // (lifted out by her right shoulder on the way)
+      [.27, { h: [.3, .8, -.05], d: [.3, .7, -.65], y: .9, p: -.12, dr: .08, f: .2, b: .2, eu: .5 }],
+      [.37, { h: [.3, .62, .25], d: [.55, .62, .56], y: .3, p: .1, dr: .14, f: .3, b: .25, hz: .05, eu: .25, e: 2 }],
+      [.42, { h: [.05, .32, .55], d: [-.4, -.25, .88], y: -.25, p: .3, dr: .2, f: .4, b: .3, hz: .1, eu: 0, e: 3 }],
       [.6, { h: [-.02, .28, .5], d: [-.75, -.3, .58], y: -.55, p: .3, dr: .22, e: 1 }], [1, T_REST]),
     seq(T_REST, [0, {}],
       [.28, { h: [-.12, .4, .4], d: [-.8, .25, .55], y: -.6, p: .1, dr: .12, f: .26, b: .22 }],
@@ -3257,10 +3282,14 @@ const MOVE_KEYS = {
     [1, pose(1, { s: -6.283 }, P_GUARD)]),
   // dual 'cross': the right blade cuts from high right across, then the left from high left across
   cross: seq(D_REST, [0, {}],
-    [.12, { h: [.4, .55, 0], d: [.55, .45, -.7], hl: [-.24, .35, .3], dl: [-.2, .1, .97], y: .5, p: 0, dr: .06, f: .2, b: .16 }],
-    [.28, { h: [-.05, .4, .45], d: [-.7, -.2, .7], hl: [-.32, .3, .08], dl: [-.4, .3, .86], y: -.4, p: .15, dr: .1, f: .26, b: .2, hz: .06, e: 1 }],
-    [.5, { h: [.06, .32, .32], d: [-.4, -.3, .85], hl: [-.42, .55, 0], dl: [-.55, .45, -.7], y: -.5 }],
-    [.78, { h: [.36, .32, .28], d: [.4, .3, .86], hl: [.05, .4, .45], dl: [.7, -.2, .7], y: .4, p: .15, e: 1 }],
+    // (Roy 29.10: each blade raised out to its side and up, not back over the shoulder, then cut at full speed through its
+    // blow (28% and 78%, unchanged): the old ones turned a blade ~130-150 degrees in one frame)
+    [.13, { h: [.4, .52, .12], d: [.6, .6, .5], hl: [-.24, .35, .3], dl: [-.2, .1, .97], y: .45, p: 0, dr: .06, f: .2, b: .16 }],
+    [.28, { h: [.02, .42, .45], d: [-.35, -.15, .92], hl: [-.3, .32, .14], dl: [-.35, .25, .9], y: -.25, p: .14, dr: .1, f: .26, b: .2, hz: .06, e: 3 }],
+    [.4, { h: [-.06, .36, .4], d: [-.7, -.25, .67], hl: [-.36, .4, .1], dl: [-.6, .5, .5], y: -.45, p: .15, e: 1 }],
+    [.6, { h: [.06, .32, .32], d: [-.4, -.3, .85], hl: [-.4, .52, .12], dl: [-.6, .6, .5], y: -.45 }],
+    [.78, { hl: [-.02, .42, .45], dl: [.35, -.15, .92], h: [.3, .32, .14], d: [.35, .25, .9], y: .25, p: .14, e: 3 }],
+    [.9, { hl: [.06, .36, .4], dl: [.7, -.25, .67], h: [.36, .32, .28], d: [.4, .3, .86], y: .4, p: .15, e: 1 }],
     [1, D_REST]),
   // dual 'flurry': three stabs, right, left, right, the chest turning behind each
   flurry: seq(D_REST, [0, {}],
@@ -3292,9 +3321,12 @@ function poseFromRig(r, P) {
   P[1] = _pp.x; P[2] = _pp.y; P[3] = _pp.z; P[4] = _pd.x; P[5] = _pd.y; P[6] = _pd.z;
 }
 // ease the rig's live pose toward K (rate 1 = exactly K); NaN (a free off hand) takes over at once
+const PFR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 16]; // (the fields poseFromRig reads)
 function chase(r, K, rate) {
   let P = r._P;
-  if (!P || !r._pkWas) { P = r._P = K.slice(); poseFromRig(r, P); }
+  if (r._Pon) { P = r._P ||= K.slice(); for (const j of PFR) P[j] = r._Ps[j]; } // (the low hold as shown, xfMode: also over a keyed pose under it, the run's)
+  else if (!P || !r._pkWas) { P = r._P = K.slice(); poseFromRig(r, P); }
+  r._Pon = false;
   for (let j = 1; j < PN; j++) {
     let x = P[j]; const y = K[j];
     if (j === 16) x += Math.round((y - x) / (Math.PI * 2)) * Math.PI * 2; // a finished turn is no turn: never unwind it
@@ -3498,9 +3530,10 @@ function animateExt(r, dt, st, style, k) {
     armsDone = true;
   } else if (atk >= 0 && (keys = st.ride ? style === 'blade' ? null : KEYS[style]?.[combo % KEYS[style].length] : st.move ? MOVE_KEYS[st.move] : KEYS[style]?.[combo % KEYS[style].length])) {
     // every style's steps (blade on horseback keeps the old cut): the live pose takes over from wherever the last move
-    // left her by the first 15% of the move, then follows the keys exactly
+    // left her by the first 20% of the move, then follows the keys exactly (Roy 29.10: per second, not per frame, and gentler
+    // in its first frames: 35% of the way in the first frame moved a hoplite's hand ~120 degrees)
     const E = keys[keys.length - 1], fw = st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
-    applyPose(r, chase(r, sampleKeys(keys, atk), Math.min(1, .35 + 4.5 * atk)), style, !legsDone, dt, st.ride, 0, fw);
+    applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone, dt, st.ride, 0, fw);
     armsDone = legsDone = spun = true;
   } else if (st.block && (style === 'twohand' || dual)) {
     const B = BLOCK[style];

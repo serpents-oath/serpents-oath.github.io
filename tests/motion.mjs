@@ -5,6 +5,10 @@
 //   2. the body answers its motion: the chest leans forward as she sets off and back as she stops, banks into a turn with the
 //      head leading; the same lean at 30 and 60 fps (within 25%); settled again once she stands
 //   3. the stride lifts the feet more at a run than at a walk (gaitPhase G.H)
+//   4. the first cut of the combo (Roy 29.10: "smooth the sword's first combo cut"): the sword's, the axe's, the great
+//      weapon's and the dual cross keep their timing (STYLE: duration, hit frames, combo window) to the digit, no bone turns
+//      more than ~45 degrees in a 1/60 s step through the blow (measured in the body's own frame, fight and calm; the great
+//      weapon's off hand 60, the axe's wrist 65), and the sword's wind-up shows: the blade rises from the low hold before it cuts
 //   node tests/motion.mjs     (starts its own static server on PORT, default: any free port)
 // Prints one line per check and "MOTION: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
@@ -77,6 +81,32 @@ const R = await page.evaluate(async () => {
   // 3. foot lift: walk vs run
   const lift = (v, run) => { const F = scene('village_blade', 120, (t, st, S) => { S.v = v; st.moving = true; st.run = run; st.speed = run ? 1.55 : 1; }); return Math.max(...F.filter((f) => f.t > 1).map((f) => f.fy)); };
   res.liftWalk = lift(5.4, false); res.liftRun = lift(8.91, true);
+  // 4. first cuts: every bone's and the weapon's turn per 1/60 s step in the root's frame, through the blow and 20 frames on
+  const E = await import('/js/entities.js'), C = await import('/js/catalog.js');
+  const RB = ['hip', 'torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR'];
+  const cut = (wpn) => { let bone = { a: 0 }, wdir = { a: 0 }, rise = 0, windup = 0, fbone = 0, fweapon = 0;
+    for (const calm of [false, true]) {
+      const style = W.WEAPONS[wpn].style, r = M.makeV(); M.equipWeapon(r, W.makeWeapon(wpn), style); r.style = style; __g.scene.add(r.root);
+      const mv = E.STYLE[style].steps[0], dur = mv.dur / ((W.WEAPONS[wpn].speed || 1) / C.ATK_SLOW), dt = 1 / 60, hit = mv.h[0][0];
+      const st = { moving: false, speed: 1, calm, style, attackT: -1, combo: 0, roll: -1, ground: () => 0 };
+      for (let i = 0; i < 90; i++) M.animateRig(r, dt, st);
+      const qr = new T.Quaternion(), RQ = (k) => { r.root.getWorldQuaternion(qr).invert(); return qr.clone().multiply(r[k].getWorldQuaternion(new T.Quaternion())); };
+      const WD = () => new T.Vector3(0, 0, 1).transformDirection(r.weaponR.matrixWorld).applyQuaternion(r.root.getWorldQuaternion(qr).invert());
+      r.root.updateMatrixWorld(true); let prev = RB.map(RQ), pd = WD(); const y0 = pd.y;
+      for (let i = 0; i < Math.ceil(dur / dt) + 20; i++) {
+        const u = i * dt / dur; st.attackT = u < 1 ? u : -1; st.combo = mv.pose ?? 0; st.move = u < 1 ? mv.move || null : null;
+        M.animateRig(r, dt, st); r.root.updateMatrixWorld(true);
+        RB.forEach((k, j) => { const q = RQ(k), a = 2 * Math.acos(Math.min(1, Math.abs(q.dot(prev[j])))) * 57.3; if (a > bone.a) bone = { a, k, u, calm }; if (!calm) fbone = Math.max(fbone, a); prev[j] = q; });
+        const d = WD(), a = Math.acos(Math.min(1, d.dot(pd))) * 57.3; if (a > wdir.a) wdir = { a, u, calm }; if (!calm) fweapon = Math.max(fweapon, a); pd = d;
+        if (u < hit && !calm) { rise = Math.max(rise, d.y - y0); if (d.y - y0 > .05) windup++; }
+      }
+      r.root.removeFromParent();
+    }
+    return { bone: +bone.a.toFixed(1), at: bone.k + '@' + bone.u.toFixed(2) + (bone.calm ? ' calm' : ''), weapon: +wdir.a.toFixed(1), rise: +rise.toFixed(2), windup, fbone: +fbone.toFixed(1), fweapon: +fweapon.toFixed(1) };
+  };
+  res.cuts = { sword: cut('village_blade'), axe: cut(Object.keys(W.WEAPONS).find((i) => C.catOf(i) === 'axe1')), great: cut('flamberge'), dual: cut('harbor_daggers') };
+  const s0 = (k) => { const m = E.STYLE[k].steps[0]; return [m.dur, m.h.map((h) => h[0]).join('/'), m.pose ?? '', m.move || ''].join(' '); };
+  res.timing = { blade: s0('blade'), twohand: s0('twohand'), dual: s0('dual'), slow: C.ATK_SLOW, win: /comboWin = fin \? 0 : \.55/.test(await (await fetch('/js/entities.js')).text()) };
   return res;
 });
 const pick = (m) => ({ deg: +m.step.toFixed(1), bone: m.bone, t: +(m.t ?? 0).toFixed(3) });
@@ -91,6 +121,14 @@ ok('the same lean at 30 fps as at 60 (within 25%)', Math.abs(R.lean30.fwd - R.le
 ok('a left turn: the chest banks into it and the head leads it', R.turn.bank < -.02 && R.turn.head > .05, R.turn);
 ok('standing still a while: the lean has settled', R.lean60.still < .005, R.lean60.still);
 ok('the feet lift higher at a run than at a walk', R.liftRun > R.liftWalk + .05, { walk: +R.liftWalk.toFixed(3), run: +R.liftRun.toFixed(3) });
+const K = R.cuts;
+ok("the first cuts keep their timing (STYLE step 0: duration, hit frames, pose, move; ATK_SLOW; the .55 s combo window)", R.timing.blade === '0.25 0.3 0 ' && R.timing.twohand === '0.42 0.42 0 ' && R.timing.dual === '0.42 0.28/0.78 0 cross' && R.timing.slow === 1.3 && R.timing.win, R.timing);
+ok("the sword's first cut: no bone turns 48 degrees in a frame, nor the blade 45 (it snapped ~95 / 53)", K.sword.bone < 48 && K.sword.weapon < 45, K.sword);
+ok("the sword's first cut winds up: the blade rises from the low hold before it cuts down (it stayed under it, or flicked up for a frame)", K.sword.rise > .2 && K.sword.windup >= 3, K.sword);
+ok("the axe's first cut (the same keys): no bone turns 65 degrees in a frame (it snapped ~96-111; its single edge turns half round between the wind-up and the cut)", K.axe.bone < 65 && K.axe.weapon < 45, K.axe);
+ok("the great weapon's first cut: no bone turns 60 degrees in a frame, nor the blade 45 (it snapped 132 / 82)", K.great.bone < 60 && K.great.weapon < 45, K.great);
+ok("the dual cross in a fight: no bone turns 50 degrees in a frame, nor a blade 45 (it snapped ~150 / 127)", K.dual.fbone < 50 && K.dual.fweapon < 45, K.dual);
+ok("the dual cross out of the calm hang: no bone turns 80 degrees in a frame (it snapped ~150-177; the hang sits past aimHand's seam)", K.dual.bone < 80, K.dual);
 ok('no page errors', !errors.length, errors[0]?.slice(0, 160));
 console.log(`MOTION: ${pass} passed, ${fail} failed`);
 await browser.close(); srv.close();
