@@ -50,7 +50,7 @@ function fight(path, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL } 
     for (const s of skills) {
       if ((ready[s.id] || 0) > t + 1e-9) continue;
       if (game && costOf(s) > mp) continue;
-      const v = beuOf(s) * reach(s); if (v > best) { best = v; pick = s; }
+      const v = beuOf(s) * Kof(s) * reach(s); if (v > best) { best = v; pick = s; }
     }
     if (pick) {
       const cast = game ? Math.max(.3, pick.cast || .75) : .75;

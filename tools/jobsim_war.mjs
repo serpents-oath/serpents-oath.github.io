@@ -58,7 +58,7 @@ function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_K } =
     let pick = null, best = -1;
     for (const s of skills) {
       if ((ready[s.id] || 0) > t + 1e-9 || costOf(s) > mp) continue;
-      const v = s.beu > 0 ? s.beu * reach(s) : 99; // (a buff that is ready goes up first)
+      const v = s.beu > 0 ? s.beu * Kof(s) * reach(s) : 99; // (a buff that is ready goes up first; a blow by its damage now: each tier's K is its own)
       if (v > best) { best = v; pick = s; }
     }
     if (pick) {

@@ -63,7 +63,7 @@ export function fight(L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL }
       if ((ready[s.id] || 0) > t + 1e-9) continue;
       const cost = game && !free ? (s.ult ? 250 : manaFor(s.cost, L, s.tier || 1)) : 0; if (cost > mp) continue;
       if (BUFFS.has(s.id) && !BUFFS.get(s.id).want(until, t, L)) continue;
-      const v = s.beu > 0 ? beuOf(s) * reach(s) : 99; // (a buff that is ready and wanted goes up first)
+      const v = s.beu > 0 ? beuOf(s) * Kof(s) * reach(s) : 99; // (by its damage now: each tier's K is its own) // (a buff that is ready and wanted goes up first)
       if (v > best) { best = v; pick = s; }
     }
     if (pick) {

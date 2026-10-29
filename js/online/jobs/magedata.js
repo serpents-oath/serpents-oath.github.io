@@ -101,8 +101,8 @@ export const TARGET = { hecate: { 1: 1.89, 2: 2.78, 3: 3.63, 4: 4.59, 5: 5.52 },
 // 13.4 knob 1 by tier and path (tools/jobsim_all.mjs --tune; balance-all.md: as the game plays it, on 13.3's target at the
 // representative level, the convention of all four jobs since 28.10): x jobt1data JOB_MUL.mage
 export const TIER_MUL = {
-  hecate: { 1: 1, 2: 1.17, 3: 1.02, 4: .87, 5: .63 },  // (balance-all.md, 28.10, with JOB_MUL.mage 1.79 and MANA_CAP_LVL: was 1.71 / 1.78 / 1.91 / 1.92 on 1.28)
-  asclepius: { 1: 1, 2: .75, 3: .63, 4: .53, 5: .40 }, // (was 1.23 / 1.26 / 1.41 / 1.4; a hair over the tuned .62 / .52 / .39, so she stays at 55% of Hecate or more)
+  hecate: { 1: 1, 2: 1.10, 3: .80, 4: .61, 5: .40 },  // (balance-all.md 29.10, growth by the skill's tier: was 1.17 / 1.02 / .87 / .63; 28.10 with JOB_MUL.mage 1.79: 1.71 / 1.78 / 1.91 / 1.92 on 1.28)
+  asclepius: { 1: 1, 2: .74, 3: .63, 4: .48, 5: .31 }, // (29.10: was .75 / .63 / .53 / .40; a hair over the tuned .63 / .47 / .30, so she stays at 55% of Hecate or more; 28.10: 1.23 / 1.26 / 1.41 / 1.4)
 };
 // the masteries (11), cumulative: a key is on from its tier up
 //   beu: a skill's budget x; heal: every heal x (1 + v); shareAllies: Holy Heal's share to allies (else .5); healCd: Holy Heal's cooldown
