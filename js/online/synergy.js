@@ -251,7 +251,7 @@ export function installSynergy(g, { ui } = {}) {
     if (!v || v._syn) return; v._syn = true;
     const pre0 = v.pre.bind(v), crit0 = v.critAdd.bind(v), post0 = v.post.bind(v);
     v.pre = (e, info = {}) => {
-      const P = pre0(e, info); if (!e?._syn && !e?._t1) return P;
+      const P = pre0(e, info); if (!e?._syn && !e?._t1 && !e?._brk) return P; // (_brk: a boss with only a Break gauge, breakmeter.js leaves its +20% to this file)
       let k = 1; const id = skillNow(); shat = null;
       if (broken(e)) { k *= 1 + (M()?.D?.taken ?? SYN.brokenAdd); const vb = SYN_SKILLS[id]?.vsBroken; if (vb) k *= 1 + vb; } // (12.3: outside the +30% cap, the gauge is its own)
       // 12.2 shatter: a frozen foe, a heavy blow (the warrior's; the mage's own heavy spells too, 12.2's "self combo")

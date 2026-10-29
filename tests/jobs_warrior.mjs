@@ -206,7 +206,7 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
         H.cds = {}; H.mp = H.maxMp = 5000; p.skillT = -1; const cast = g.castSkillId('war_heracles_club');
         await new Promise((r) => { const t0 = g.time; const f = () => (g.time > t0 + 2 ? r() : setTimeout(f, 100)); f(); });
         const s1 = { ...BM.state(e), cast };
-        return { s1, s2, common: BM.state(common), ratio: +(brokenHit / plainHit).toFixed(2), bar: !!e.ui?.querySelector?.('.bb-break') };
+        return { s1, s2, common: BM.state(common), ratio: +(brokenHit / plainHit).toFixed(2), bar: !!e.ui?.querySelector?.('.bb-break, .bb-poise') }; // (.bb-poise: online/synergy.js draws the party's gauge in breakmeter.js's place)
       });
       ok('break 12.3: Club of Heracles takes poise off a boss (Break 5 x 22 = 110 on a full blow: broken at once)', b.s1?.cast && b.s1.broken, b.s1);
       ok('break 12.3: at 0: broken 6 s, the bar comes back 25% bigger (125)', b.s2.broken && b.s2.max === 125, b.s2);

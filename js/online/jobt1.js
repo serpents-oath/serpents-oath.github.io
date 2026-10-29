@@ -399,7 +399,7 @@ export function installJobT1(g, { ui } = {}) {
     for (const [id, T] of Object.entries(T1)) {
       const s = SKILLS[id]; if (!s) continue;
       const K = tierK(L0) * (JOB_MUL[T.job] || 1);
-      s.cd = T.cd; s.mana = manaFor(T.cost, L0);
+      s.cd = T.cd; s.mana = T.ult ? 250 : manaFor(T.cost, L0); // (7.2: an ultimate (the warrior's tiers 2-5 join T1) costs a flat 250; manaFor here left it at its cost x the level until warrior.js's next quarter second)
       const e = s.cat;
       if (e) { e.cdS = T.cd || .01; e.mana = s.mana; e.k = K; }
       if (!T.beu) continue;

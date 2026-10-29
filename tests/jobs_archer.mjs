@@ -165,7 +165,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
           B.clear(); const boss = B.foe('skeleton', 5, { boss: true }); T1S.mark(g, boss); out.bossSlow = (boss.__slows || []).length > 0;
           H.cds = {}; g.player.skillT = -1; if (!H.skills.includes('arc_piercing_arrow')) H.skills.push('arc_piercing_arrow'); g.castSkillId('arc_piercing_arrow');
           await new Promise((r) => { const t0 = g.time; const f = () => (g.time >= t0 + 2 ? r() : setTimeout(f, 60)); f(); });
-          out.pierceBrk = boss._brk || 0;
+          out.pierceBrk = boss._brk ? Math.round(boss._brk.max - boss._brk.poise + (boss._brk.n ? boss._brk.max : 0)) : 0; // (phase 8: _brk is breakmeter.js's gauge { max, poise, n, until }: the poise taken off)
           // +6% on a marked foe from tier 4: a plain arrow on a marked and an unmarked foe, the roll held
           B.clear(); const m = B.foe('skeleton', 5), u = B.foe('skeleton', 5, { side: .5 }); T1S.mark(g, m);
           const r0 = Math.random; Math.random = () => .5; g.critBonus = -5;
