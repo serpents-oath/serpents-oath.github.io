@@ -139,13 +139,17 @@ function launch(c, H, h, i, others, lastOne) {
   const pos = { ...from }, R = e.range || 12, sp = e.speed || 20; let went = 0, done = false;
   const stepper = c.kit.add(null, R / sp + .2, (en, k, dt) => {
     if (done) return false;
-    const d = Math.min(sp * dt, R - went); pos.x += dir.x * d; pos.z += dir.z * d; went += d;
+    // a wall stops it where it is; a foe in its way takes it. In steps of .4 m at most: at a low frame rate (dt up to 1/20 s) a
+    // fast arrow (42 m/s: 2.1 m a frame) jumped over a foe's .9 m between two checks and missed it (Backstep Shot, jobs_t1)
+    const D0 = Math.min(sp * dt, R - went), ns = Math.max(1, Math.ceil(D0 / .4)); let wall = false, hitF = null;
+    for (let j = 0; j < ns && !wall && !hitF; j++) {
+      const d = D0 / ns; pos.x += dir.x * d; pos.z += dir.z * d; went += d;
+      wall = went > .8 && blockedAt(g, pos.x, pos.z);
+      hitF = wall ? null : c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: .45, cap: 1, los: false })[0];
+    }
     const gy = c.kit.raw.ground(pos.x, pos.z, from.y - 1.25); pos.y = Math.max(gy + .9, pos.y + (gy + 1.1 - pos.y) * Math.min(1, dt * 4));
     if (ent?.obj) { ent.obj.position.set(pos.x, pos.y, pos.z); ent.obj.lookAt?.(pos.x + dir.x, pos.y, pos.z + dir.z); }
     H.fly?.(c, pos, dir, i);
-    // a wall stops it where it is; a foe in its way takes it
-    const wall = went > .8 && blockedAt(g, pos.x, pos.z);
-    const hitF = wall ? null : c.core.targets({ kind: 'circle', x: pos.x, z: pos.z, r: .45, cap: 1, los: false })[0];
     if (wall || hitF || went >= R - 1e-6) {
       done = true; ent?.kill?.();
       const at = { x: pos.x, y: pos.y, z: pos.z };

@@ -22,7 +22,6 @@ import { t } from '../../i18n.js';
 import { ITEMS, SKILLS, iconFor, itemLevel } from '../../weapons.js';
 import { addQuests } from '../../quests.js';
 import { Enemy } from '../../entities.js';
-import { CaveBoss, typeOf } from '../bosscaves.js';
 import { Shops } from '../../shops.js';
 import { TEMPLE_PRICE } from '../../skillcat.js';
 import { BASES, BASE_IDS, makeId, resolve } from '../../catalog.js';
@@ -30,6 +29,8 @@ import { drachmaPrice } from '../../drops.js';
 import { gradeIndex } from '../../progress.js';
 import { audio } from '../../audio.js';
 import { WAR, ULTS } from './warrior_data.js';
+// (bosscaves.js is loaded on install, online only: a static import here would load it in the campaign too, as in mage_quests.js)
+let BC = null;
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
@@ -139,7 +140,7 @@ function addItems() {
 // A boss of the caves' kind (bosscaves.js CaveBoss: its bar, its rage at half, its quake), without the cave's flags and loot: a
 // purse, draughts and the quest's step. The Hydra's echo: each quarter of its health cut is a head; unless the next blow
 // follows within 1.5 s, or burns, the head grows back (+12% health)
-class QuestBoss extends CaveBoss {
+const makeQuestBoss = (CaveBoss) => class QuestBoss extends CaveBoss {
   constructor(g, type, x, z, opts = {}) { super(g, type, x, z, opts); this.questBoss = true; this.heads = 0; this.cutAt = -1; this.lastHit = -9; }
   damage(amount, from, o = {}) {
     const g = this.g, tt = g.time || 0, before = this.hp;
@@ -168,10 +169,12 @@ class QuestBoss extends CaveBoss {
     if (exp) g.giveExp?.(exp, this.pos);
     this.aura?.removeFromParent();
   }
-}
+};
+let QuestBoss = null;
 function spawnBoss(g, B0, x, z) {
+  if (!BC) return null;
   const lv = B0.lv || g.hero?.level || 100, B = { party: 1, f: false, ...B0, lv };
-  const key = typeOf(g, B); g.enemyClass[key] = QuestBoss;
+  const key = BC.typeOf(g, B); g.enemyClass[key] = QuestBoss;
   const e = g.spawnEnemy(key, x, z, { level: lv, facing: Math.atan2(g.player.pos.x - x, g.player.pos.z - z) });
   if (e && B0.hp) { e.maxHp = e.hp = Math.round(e.maxHp * B0.hp); e.baseMaxHp = e.maxHp; }
   if (e) { e.lairGuard = true; e.noExp = true; }
@@ -202,6 +205,7 @@ function makeArena(g, at, R = 22) {
 // ------------------------------------------------------------------------------------------- install
 export function installWarriorQuests(g, { ui } = {}) {
   if (g.warQuests) return g.warQuests;
+  import('../bosscaves.js').then((m) => { BC = m; QuestBoss = makeQuestBoss(m.CaveBoss); }).catch((e) => console.warn('warrior quest bosses', e));
   addItems(); addQuests(WQ);
   const Q = () => g.quests, jq = () => g.jobQuests, ctx = () => g.jobPlaces?.ctx;
   const act = (id) => !!Q()?.act?.[id], stepOf = (id) => Q()?.extStep(id), done = (id) => !!Q()?.done?.has(id);
@@ -219,7 +223,7 @@ export function installWarriorQuests(g, { ui } = {}) {
     const at = Q().spotFor(q, s); if (!at) return;
     const d = Math.hypot(p.x - at.x, p.z - at.z);
     if (!fight) {
-      if (d > 30 || g.cutscene) return;
+      if (d > 30 || g.cutscene || (s.boss && !BC)) return; // (the boss waits for bosscaves.js, loaded on install)
       fight = { q, s, at, foes: [], arena: s.arena ? makeArena(g, at) : null };
       const x = at.x + 8, z = at.z + 6;
       if (s.boss) fight.foes.push(spawnBoss(g, s.boss, x, z)); else fight.foes.push(spawnNamed(g, s.foe, x, z));
