@@ -31,6 +31,12 @@ fs.mkdirSync(OUT, { recursive: true });
 
 // 1. the game code: exactly the bundle command of the single-file build
 execFileSync(ESBUILD, [path.join(GAME, 'js', 'main.js'), '--bundle', '--format=iife', '--minify', '--log-level=warning', `--outfile=${path.join(OUT, 'game.js')}`], { stdio: 'inherit' });
+// 1b. cores (Roy 29.10): the chunk worker (js/chunkworker.js, js/chunkpool.js), bundled on its own and carried in game.js as
+//     a string (SO_CHUNK_WORKER) the game starts it from as a Blob (a page opened from file:// may not load a worker file)
+const cw = path.join(OUT, 'chunkworker.tmp.js');
+execFileSync(ESBUILD, [path.join(GAME, 'js', 'chunkworker.js'), '--bundle', '--format=iife', '--minify', '--log-level=error', `--outfile=${cw}`], { stdio: 'inherit' });
+fs.writeFileSync(path.join(OUT, 'game.js'), `var SO_CHUNK_WORKER=${JSON.stringify(fs.readFileSync(cw, 'utf8'))};\n` + fs.readFileSync(path.join(OUT, 'game.js'), 'utf8'));
+fs.rmSync(cw);
 
 // 2. fonts: the latin + hebrew faces from the fonts.css the single-file build uses, inlined as data: URIs
 const css = fs.readFileSync(path.join(FONTS, 'fonts.css'), 'utf8');

@@ -796,13 +796,20 @@ export class Crowds {
   drop(T) { for (const im of T.set.M) { im.removeFromParent(); im.dispose(); } T.set.fk?.dispose(); T.set = null; }
   // everyone walks, but only those near the camera's point of interest are drawn: packed to the front of the instance
   // buffers (the carriers on their own) so a big city's crowd costs the few dozen in view, not all of it
-  place(T, dt, t) {
+  place(T, dt0, t) {
     const g = this.g, { M, folk } = T.set, night = g.world.sky?.night > .55, Mx = this._M ||= new THREE.Matrix4(), Q = this._Q ||= new THREE.Quaternion(), V = this._V ||= new THREE.Vector3(), S = this._S ||= new THREE.Vector3(), E = this._E ||= new THREE.Euler();
     const cam = g.cam, fp = cam?.look || g.player.pos, ch = cam?.pos ? Math.max(0, cam.pos.y - fp.y) : 20, rr = 46 + ch * .9;
-    let j = 0, jc = 0; const fk = T.set.fk; fk?.begin();
-    folk.forEach((f) => {
+    let j = 0, jc = 0; const fk = T.set.fk; fk?.begin(); const fr = this.fr = (this.fr || 0) + 1;
+    folk.forEach((f, i) => {
       if (night && !f.night) return;
-      let bob = 0;
+      let bob = 0, dt = dt0;
+      // cores (Roy 29.10, "too heavy"): a walker well out of the drawn square round the point of interest steps a quarter
+      // as often, with the time saved up (the same walk in bigger steps; it is never drawn there, and the square's edge is
+      // 46 m or more away, so it is back on every frame long before anyone could see it)
+      if (!f.idle && dt0) {
+        if (Math.abs(f.x - fp.x) > rr + 8 || Math.abs(f.z - fp.z) > rr + 8) { f.acc = (f.acc || 0) + dt0; if ((fr + i) & 3) return; dt = Math.min(.25, f.acc); f.acc = 0; }
+        else if (f.acc) { dt = Math.min(.25, dt0 + f.acc); f.acc = 0; }
+      }
       if (f.idle) {
         if ((f.chk = (f.chk || 0) - dt) <= 0) { f.chk = 2; const pt = (this._pt ||= { x: 0, z: 0 }); pt.x = f.idle.x; pt.z = f.idle.z; if (this.g.world.collide.resolve(pt, FOLK_R, false)) { f.idle.x = pt.x; f.idle.z = pt.z; } } // (v31: an idler is never left standing inside a stall or a fountain)
         f.x = f.idle.x; f.z = f.idle.z; bob = Math.sin(t * 1.3 + f.ph) * .01;
