@@ -1885,7 +1885,7 @@ export function createUI(root) {
     const use = (code) => {
       if (!String(code).trim()) return;
       const r = enter(code), m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
-      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known || !!r.bad); msg.classList.toggle('list', /<br>/.test(t(m))); if (!r.once) ui.toast(t(m), 2600); else if (r.msg && !r.quiet) ui.toast(t(m), 3200); // a one-off code (MAP) sends its own note
+      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known || !!r.bad); msg.classList.toggle('list', /<div/.test(t(m))); if (!r.once) ui.toast(t(m), 2600); else if (r.msg && !r.quiet) ui.toast(t(m), 3200); // a one-off code (MAP) sends its own note
       sfx(r.known ? 'ui' : 'deflect'); inp.value = ''; draw(); msg.scrollIntoView({ block: 'nearest' });
     };
     open.onclick = () => { const on = box.classList.toggle('hidden') === false; open.setAttribute('aria-expanded', String(on)); if (on) { draw(); setTimeout(() => { box.scrollIntoView({ block: 'nearest' }); inp.focus({ preventScroll: true }); }, 20); } };

@@ -621,7 +621,7 @@ html[lang="he"] #card .act { letter-spacing: .04em; font-family: var(--font-body
 .chip:focus-visible { outline: 3px solid var(--bronze-hi); outline-offset: 2px; }
 .codemsg { margin: 0; min-height: 1.2em; text-align: center; font: 600 18px/1.25 var(--font-body); color: var(--ink-2); }
 .codemsg.bad { color: var(--blood); }
-.codemsg.list { text-align: start; font-size: 15px; line-height: 1.35; unicode-bidi: plaintext; } /* (a /? list or /drop's choices: admindrop.js) */
+.codemsg.list { text-align: start; font-size: 15px; line-height: 1.35; } /* (a /? list or /drop's choices: admindrop.js) */
 .mapview.tp { cursor: crosshair; }
 .maphint.tp { color: var(--bronze-dk); font-weight: 700; }
 /* v31b (Roy): her grave and ghost wait above the card (deathfx.js): the card sits low, the scene stays clear over it */

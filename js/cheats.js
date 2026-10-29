@@ -85,7 +85,7 @@ export function enterCode(g, raw) {
 
 function command(g, line) {
   const m = /^\/(\S*)\s*([\s\S]*)$/.exec(line), cmd = (m?.[1] || '').toLowerCase(), args = m?.[2] || '';
-  const html = (lines) => lines.map((l) => l.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])).join('<br>');
+  const html = (lines) => lines.map((l) => `<div dir="auto">${l.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])}</div>`).join('');
   if (cmd === '?' || cmd === 'help') return { known: true, once: true, quiet: true, msg: html(helpLines({ codes: Object.entries(CODES).map(([code, c]) => ({ code, name: c.name })) })) };
   if (cmd === 'drop') { const r = runDrop(g, args); return { known: true, once: true, bad: !!r.bad, msg: html(r.lines), drop: r }; }
   return { known: false };

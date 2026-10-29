@@ -22,9 +22,11 @@ import { parseId, makeId } from './catalog.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 
+// a command or a code inside a Hebrew line: an isolated left-to-right run (U+2066 .. U+2069), so "/drop" reads as typed
+const C = (s) => `\u2066${s}\u2069`;
 export const DROP = { items: 999, coins: 1000000, pieces: 20, suggest: 8, adminTtl: 60000 };
 export const DROP_TEXT = {
-  usage: L('‎/drop [כמות] שם [כמות] [רגיל|אפי|אגדי] [@רמה]   למשל: ‎/drop exp potion 5', '/drop [count] name [count] [normal|epic|legendary] [@level]   e.g. /drop exp potion 5'),
+  usage: L(`${C('/drop [כמות] שם [כמות] [רגיל|אפי|אגדי] [@רמה]')}   למשל: ${C('/drop exp potion 5')}`, '/drop [count] name [count] [normal|epic|legendary] [@level]   e.g. /drop exp potion 5'),
   none: (q) => L(`אין חפץ בשם "${q}".`, `No item called "${q}".`),
   which: (q, n) => L(`"${q}" מתאים ל-${n} חפצים. איזה מהם?`, `"${q}" fits ${n} items. Which one?`),
   more: (n) => L(`ועוד ${n}…`, `and ${n} more…`),
@@ -32,20 +34,20 @@ export const DROP_TEXT = {
   satchel: (x) => L(`אי אפשר להפיל כאן, אז נכנס לתיק: ${x}`, `Nothing can lie here, so it went into your satchel: ${x}`),
   stable: (x) => L(`נכנס לאורווה: ${x}`, `Into your stable: ${x}`),
   levelAt: (n) => L(`(רמת חפץ ${n})`, `(item level ${n})`),
-  admin: L('הפקודה הזאת לאדמין בלבד. פותחים אותה עם ‎/admin והקוד.', 'That command is for admins only. Unlock it with /admin and the code.'),
+  admin: L(`הפקודה הזאת לאדמין בלבד. פותחים אותה עם ${C('/admin')} והקוד.`, 'That command is for admins only. Unlock it with /admin and the code.'),
   adminNet: L('אין חיבור לשרת, אז אי אפשר לבדוק הרשאת אדמין.', 'No connection to the server, so admin cannot be checked.'),
-  adminOk: L('מצב אדמין פתוח. ‎/? מציג את הפקודות.', 'Admin unlocked. /? lists the commands.'),
+  adminOk: L(`מצב אדמין פתוח. ${C('/?')} מציג את הפקודות.`, 'Admin unlocked. /? lists the commands.'),
   adminAlready: L('מצב אדמין כבר פתוח.', 'Admin is already unlocked.'),
   adminWrong: (n) => L(`קוד שגוי. נותרו ${n} ניסיונות.`, `Wrong code. ${n} tries left.`),
   adminWait: (s) => L(`יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(s / 60)} דקות.`, `Too many tries. Try again in ${Math.ceil(s / 60)} min.`),
   adminOff: L('מצב אדמין נסגר.', 'Admin locked again.'),
-  adminUsage: L('‎/admin קוד   (או ‎/admin off)', '/admin code   (or /admin off)'),
+  adminUsage: L(`${C('/admin')} קוד   (או ${C('/admin off')})`, '/admin code   (or /admin off)'),
   helpHead: L('פקודות:', 'Commands:'),
-  helpDrop: L('‎/drop שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ‎/drop שם [אפי|אגדי] [@רמה]', '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
-  helpHelp: L('‎/?: הרשימה הזאת', '/?: this list'),
+  helpDrop: L(`${C('/drop')} שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ${C('/drop')} שם [אפי|אגדי] [@רמה]`, '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
+  helpHelp: L(`${C('/?')}: הרשימה הזאת`, '/?: this list'),
   helpCodes: L('קודים (בשדה הזה):', 'Codes (in this field):'),
-  helpW: L('‎/w שם הודעה: לחישה · ‎/r הודעה: תשובה ללחישה האחרונה', '/w name message: whisper · /r message: answer the last whisper'),
-  helpAdmin: L('‎/admin קוד: פתיחת מצב אדמין (נבדק בשרת) · ‎/admin off', '/admin code: unlock admin (checked on the server) · /admin off'),
+  helpW: L(`${C('/w')} שם הודעה: לחישה · ${C('/r')} הודעה: תשובה ללחישה האחרונה`, '/w name message: whisper · /r message: answer the last whisper'),
+  helpAdmin: L(`${C('/admin')} קוד: פתיחת מצב אדמין (נבדק בשרת) · ${C('/admin off')}`, '/admin code: unlock admin (checked on the server) · /admin off'),
   adminTag: L('(אדמין)', '(admin)'),
 };
 
@@ -159,7 +161,7 @@ export function helpLines({ online, codes = [] } = {}) {
   const out = [t(DROP_TEXT.helpHead)];
   if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out; }
   out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
-  if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${c.code}: ${t(c.name)}`); }
+  if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
   return out;
 }
 

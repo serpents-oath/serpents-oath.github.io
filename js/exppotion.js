@@ -11,7 +11,7 @@
 //   * online the server bounds the EXP a report may carry (report_progress, a bucket per character); while a potion runs
 //     the game tells the server (rpc exp_potion_boost, server/supabase/migrations/20261105130000_exp_potion.sql), which
 //     doubles the bucket for that window, at most EXPP.serverDay seconds of it a day, so a forged client gains little
-import { ITEMS } from './weapons.js';
+import { ITEMS, iconFor } from './weapons.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 
@@ -94,7 +94,8 @@ export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave
     };
     w._expp = true; C.onTray = w;
   }
-  const hookT = setInterval(() => { hookTray(); if (g.skillCore?.onTray?._expp) clearInterval(hookT); }, 500);
+  const hookT = setInterval(hookTray, 500); // (every new game sets a fresh onTray: main.js startGame)
+  setTimeout(() => iconFor(EXPP.id).catch(() => {}), 3000); // (its tile's icon, drawn ahead: the icon queue is long at boot)
 
   const api = { EXPP, left, drink, tick, mult: () => g.expMult(), hookTray, tellServer, get had() { return had; }, dispose() { clearInterval(timer); clearInterval(hookT); } };
   g.expPotion = api;
