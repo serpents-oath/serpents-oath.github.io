@@ -20,10 +20,13 @@ import { WEAPONS, GEAR, ITEMS, itemOf, withGrade } from './weapons.js';
 import { MOUNTS } from './mounts.js';
 import { parseId, makeId } from './catalog.js';
 import { L } from './text.js';
-import { t } from './i18n.js';
+import { t, LANG } from './i18n.js';
 
-// a command or a code inside a Hebrew line: an isolated left-to-right run (U+2066 .. U+2069), so "/drop" reads as typed
-const C = (s) => `\u2066${s}\u2069`;
+// a command or a code inside a Hebrew line: a left-to-right embedding (U+202A .. U+202C, with a left-to-right mark at each end),
+// so "/drop" reads as typed and not as "drop/"
+const C = (s) => `\u202A\u200E${s}\u200E\u202C`;
+// and a Hebrew line starts with a right-to-left mark, so a line that opens with a command still reads right to left (dir=auto)
+const rtl = (line) => (LANG === 'he' && /[\u0590-\u05FF]/.test(line) && !/^\u200F/.test(line) ? '\u200F' + line : line);
 export const DROP = { items: 999, coins: 1000000, pieces: 20, suggest: 8, adminTtl: 60000 };
 export const DROP_TEXT = {
   usage: L(`${C('/drop [כמות] שם [כמות] [רגיל|אפי|אגדי] [@רמה]')}   למשל: ${C('/drop exp potion 5')}`, '/drop [count] name [count] [normal|epic|legendary] [@level]   e.g. /drop exp potion 5'),
@@ -125,7 +128,8 @@ function finalId(e, grade, level) {
 const nameOf = (id, kind) => (kind === 'mount' ? MOUNTS[id]?.name : kind === 'item' ? ITEMS[id]?.name : itemOf(id)?.name || WEAPONS[id]?.name || GEAR[id]?.name) || { he: id, en: id };
 
 // run "/drop <args>" for her: { ok, lines: [text], bad }   (lines are plain text in the reader's language)
-export function runDrop(g, args) {
+export function runDrop(g, args) { const r = dropRun(g, args); r.lines = r.lines.map(rtl); return r; }
+function dropRun(g, args) {
   const P = parseDrop(args);
   if (!P.name) return { ok: false, bad: true, lines: [t(DROP_TEXT.usage)] };
   const f = findItem(P.name);
@@ -159,10 +163,10 @@ export function runDrop(g, args) {
 // "/?": the codes (campaign) or the chat's commands (online), one line each
 export function helpLines({ online, codes = [] } = {}) {
   const out = [t(DROP_TEXT.helpHead)];
-  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out; }
+  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
   out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
   if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
-  return out;
+  return out.map(rtl);
 }
 
 // BETA ONLINE: the chat's commands (online/layer.js, once the chat is up). rt.rpc reaches the server as the signed-in player.
@@ -174,7 +178,7 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
     if (r === true) { adminAt = Date.now(); return true; }
     return false;
   }
-  const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(l, bad); };
+  const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
   const offs = [
     chat.registerCommand('?', () => { say(helpLines({ online: true })); }),
     chat.registerCommand('help', () => { say(helpLines({ online: true })); }),
