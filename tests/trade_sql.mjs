@@ -63,7 +63,7 @@ step('a quest item she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['
 step('a key she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'bronze_key', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
 step('a key named as a weapon', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['w', 'key_wind', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
 step('the other creation outfit, in the offer I am to get', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 5 }, { i: [['g', 'battle_dress', 1]] }, 3), 'TRADE_UNTRADEABLE');
-step('a quest item among good things', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 5, i: [['i', 'potion_hp', 1], ['i', 'sun_shard', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+step('a quest item among good things', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 5, i: [['i', 'potion_hp', 1], ['i', 'gorgon_blood', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
 ok('the starter weapons and the treasure map pass the offer check', ['village_blade', 'village_spear', 'arc_shepherd_bow', 'rog_harbor_shiv', 'mag_olive_wand'].every((w) => pg.err(`select private.trade_norm('{"i":[["w","${w}",1],["i","treasure_map",1]]}'::jsonb)`) === 'NO_ERROR'));
 step('a negative purse', ua, 'trade_confirm', conf(A, uuid(1), B, { d: -5 }, {}, 3), 'TRADE_INVALID');
 step('13 entries', ua, 'trade_confirm', conf(A, uuid(1), B, { i: Array.from({ length: 13 }, (_, k) => ['i', 'x' + k, 1]) }, {}, 3), 'TRADE_TOO_MANY');

@@ -45,7 +45,8 @@
 -- 1. TRADE: what never changes hands
 -- ---------------------------------------------------------------------------------------------------------------------
 -- (the game's quest items and keys, js/weapons.js, isle.js and the job quests' modules, and the two creation outfits;
--- tests/server_checks.mjs reads the list between the two marks below)
+-- tests/server_checks.mjs reads the list between the two marks below; sun_shard and star_shard, the archer's arrow
+-- materials, are left out on purpose: Roy 29.10, they trade like any material)
 create or replace function private.trade_untradeable() returns text[]
 language sql immutable set search_path = ''
 as $$ select array[
@@ -56,7 +57,7 @@ as $$ select array[
   'hoplon_shard', 'key_memory', 'key_tide', 'key_wind', 'kirrha_herb', 'lost_amphora', 'lost_scroll', 'lyre_string',
   'mastic_resin', 'moly', 'moly_herb', 'muse_note', 'olive_branch', 'rain_ring', 'riddle_scroll', 'rose_oil',
   'sacred_lamp', 'sacred_snakeskin', 'scythian_gorytos', 'sealed_letter', 'shepherd_flute', 'spring_water',
-  'star_shard', 'sun_shard', 'val_dress', 'venom_sac', 'wine_skin'
+  'val_dress', 'venom_sac', 'wine_skin'
   -- untradeable:end
 ]::text[] $$;
 revoke all on function private.trade_untradeable() from public, anon, authenticated;

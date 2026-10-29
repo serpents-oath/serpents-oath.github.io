@@ -110,7 +110,7 @@ if (want('lists')) {
     const { page } = await openGame(browser, PORT, { mode: 'online', lvl: 40 });
     const G = await page.evaluate(async () => {
       const { ITEMS } = await import('/js/weapons.js'), { QUESTS } = await import('/js/quests.js'), { tradeable } = await import('/js/online/trade.js');
-      const untradeable = Object.values(ITEMS).filter((i) => (i.kind === 'quest' || i.kind === 'key') && i.id !== 'lethe_water').map((i) => i.id);
+      const untradeable = Object.values(ITEMS).filter((i) => (i.kind === 'quest' || i.kind === 'key') && i.id !== 'lethe_water' && i.id !== 'sun_shard' && i.id !== 'star_shard').map((i) => i.id);
       const qs = QUESTS.filter((q) => /^q_(job_(war|arc|rog|mag)_\d|oath_)/.test(q.id)).map((q) => ({ id: q.id, last: q.steps.length - 1, back: q.steps.at(-1)?.id }));
       // her satchel with one of each quest item and key, the treasure map, the creation outfit and a starter weapon spare
       const H = __g.hero; for (const id of untradeable) H.items[id] = 1; H.items.treasure_map = 1;

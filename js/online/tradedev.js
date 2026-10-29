@@ -15,7 +15,7 @@ export const UNTRADEABLE = ['achilles_spear', 'arcadian_hide', 'ares_bronze', 'a
   'hoplon_shard', 'key_memory', 'key_tide', 'key_wind', 'kirrha_herb', 'lost_amphora', 'lost_scroll', 'lyre_string',
   'mastic_resin', 'moly', 'moly_herb', 'muse_note', 'olive_branch', 'rain_ring', 'riddle_scroll', 'rose_oil',
   'sacred_lamp', 'sacred_snakeskin', 'scythian_gorytos', 'sealed_letter', 'shepherd_flute', 'spring_water',
-  'star_shard', 'sun_shard', 'val_dress', 'venom_sac', 'wine_skin'];
+  'val_dress', 'venom_sac', 'wine_skin'];
 const err = (code) => Object.assign(new Error(code), { code });
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);

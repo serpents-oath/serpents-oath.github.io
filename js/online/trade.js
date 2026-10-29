@@ -39,6 +39,8 @@ export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dre
 // quest things and keys stay with the one who found them; Roy 29.10: "refused by the SERVER too" (20261106120000_server_checks.sql:
 // trade_confirm answers TRADE_UNTRADEABLE for any of them, the creation outfits too)
 const NO_KIND = new Set(['quest', 'key', 'coin']);
+export const TRADE_OK = new Set(['sun_shard', 'star_shard']); // quest-kind arrow materials Roy lets trade (29.10)
+const noTrade = (id) => NO_KIND.has(ITEMS[id]?.kind) && !TRADE_OK.has(id);
 const ID_RE = /^[A-Za-z0-9_@.:-]{1,80}$/;
 
 export const TX = {
@@ -86,7 +88,7 @@ export function normOffer(o) {
   const L0 = o.i ?? []; if (!Array.isArray(L0) || L0.length > TRADE.max) return null;
   const sum = new Map();
   for (const e of L0) {
-    if (!Array.isArray(e) || e.length !== 3 || !['i', 'w', 'g'].includes(e[0]) || typeof e[1] !== 'string' || !ID_RE.test(e[1]) || NEVER.has(e[1]) || (e[0] === 'i' && NO_KIND.has(ITEMS[e[1]]?.kind)) || !Number.isInteger(e[2]) || e[2] < 1 || e[2] > TRADE.stack) return null;
+    if (!Array.isArray(e) || e.length !== 3 || !['i', 'w', 'g'].includes(e[0]) || typeof e[1] !== 'string' || !ID_RE.test(e[1]) || NEVER.has(e[1]) || (e[0] === 'i' && noTrade(e[1])) || !Number.isInteger(e[2]) || e[2] < 1 || e[2] > TRADE.stack) return null;
     const k = e[0] + '\u0000' + e[1]; sum.set(k, (sum.get(k) || 0) + e[2]);
   }
   const i = [...sum].map(([k, n]) => [...k.split('\u0000'), n]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
@@ -102,7 +104,7 @@ export function tradeable(H) {
   const out = [];
   for (const [id, n] of Object.entries(H.items || {})) {
     const it = ITEMS[id];
-    if (!(n > 0) || !it || NEVER.has(id) || NO_KIND.has(it.kind) || !ID_RE.test(id)) continue;
+    if (!(n > 0) || !it || NEVER.has(id) || noTrade(id) || !ID_RE.test(id)) continue;
     out.push({ k: 'i', id, max: Math.min(TRADE.stack, n | 0) });
   }
   for (const id of H.weapons || []) {
