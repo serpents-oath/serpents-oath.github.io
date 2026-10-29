@@ -77,7 +77,8 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
       for (const [id, lv] of Object.entries(OL.ANCHORS)) { const p = T.PLACES[id]; if (!p || p.x == null) continue; const b = OB.bandAt(p.x, p.z, lv).B; anchorBands[id] = b.id; if (!b.rows.length) noBand.push(id); }
       const gaps = []; for (let L = 1; L <= 300; L++) if (!OB.ROWS.some((r) => Math.abs(r.lv - L) <= 10)) gaps.push(L);
       const unreg = OB.ROWS.filter((r) => !E[r.id] || E[r.id].fixedLv !== r.lv || MD.META[r.id]?.fixedLv !== r.lv).map((r) => r.id);
-      return { bad, problems: g.obest?.problems || ['no g.obest'], rows: OB.ROWS.length, bodies: new Set(OB.ROWS.map((r) => r.b)).size, bands, noBand, anchorBands, gaps, unreg, withKit: OB.ROWS.filter((r) => r.o).length, withSkills: OB.ROWS.filter((r) => r.sk).length };
+      const seas = OB.SEA_BANDS.map((B) => ({ id: B.id, lv: B.lv, n: B.rows.length, aq: B.rows.every((r) => E[r.b]?.aquatic && E[r.id]?.aquatic), at: [1, 7, 30, 55, 150, 300].map((L) => OB.seaBandAt(0, 0, L).B.id) }));
+      return { seas, bad, problems: g.obest?.problems || ['no g.obest'], rows: OB.ROWS.length, bodies: new Set(OB.ROWS.map((r) => r.b)).size, bands, noBand, anchorBands, gaps, unreg, withKit: OB.ROWS.filter((r) => r.o).length, withSkills: OB.ROWS.filter((r) => r.sk).length };
     });
     console.log(`      ${R.rows} species on ${R.bodies} bodies in ${R.bands.length} regions (${R.withKit} with new kit parts, ${R.withSkills} with skills)`);
     ok('1. the table is valid (validate, in the page with the real bodies)', R.bad.length === 0 && R.problems.length === 0, { bad: R.bad, problems: R.problems });
@@ -85,6 +86,10 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
     ok('1. every level anchor (and the jobs halls) has its region', R.noBand.length === 0 && Object.keys(R.anchorBands).length >= 46, { noBand: R.noBand, n: Object.keys(R.anchorBands).length });
     ok('1. every level 1-300 has a species within 10 levels', R.gaps.length === 0, R.gaps);
     ok('1. every species is a monster type of its own with its one level', R.unreg.length === 0, R.unreg);
+    // Roy 29.10: the sea monsters have their own regions by level, like the land's
+    const SE = R.seas;
+    ok('1. (Roy 29.10) the seas: 8 sea regions covering levels 1-300 end to end, 3 sea species each, all on aquatic bodies', SE.length === 8 && SE[0].lv[0] === 1 && SE.at(-1).lv[1] === 300 && SE.every((b, i) => !i || b.lv[0] === SE[i - 1].lv[1] + 1) && SE.every((b) => b.n === 3 && b.aq), SE.map((b) => `${b.id} ${b.lv} ${b.n}${b.aq ? '' : ' NOT AQUATIC'}`));
+    ok('1. (Roy 29.10) the sea at a spot follows the area level (1 -> Bay of Elaia, 30 -> Saronic, 55 -> Ionian, 150 -> Aegean, 300 -> Ocean)', SE[0].at.join() === 'sea_elaia,sea_elaia,sea_saronic,sea_ionian,sea_aegean,sea_ocean', SE[0].at);
   }
   if (want('spawn')) {
     const S = await page.evaluate(async () => {
@@ -124,7 +129,7 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
         for (const e of g.enemies) if (e.wild) e.dispose(); g.enemies = g.enemies.filter((e) => !e.dead); SP.state.clear();
         g.teleport(x, z);
         const gen = SP.gen(), rows = [];
-        for (const S of SP.near(x, z, 160)) { if (!SP.clear(S)) continue; SP.fill(S, SP.st(S), 99, gen); for (const e of SP.st(S).live || []) rows.push({ id: e.type, lv: e.level, band: e.T.obBand, want: OB.bandAt(S.x, S.z).B.id, fixed: e.T.fixedLv, hp: e.maxHp, hpWant: Math.round(RP.scaleMonster(e.T, e.level, false, !!e.elite, g.hero.kills || 0).hp * MB.HP_MUL * (e.leader ? 2.2 : 1)), leader: !!e.leader, elite: !!e.elite, net: !!e.netId }); }
+        for (const S of SP.near(x, z, 160)) { if (!SP.clear(S)) continue; SP.fill(S, SP.st(S), 99, gen); for (const e of SP.st(S).live || []) rows.push({ id: e.type, lv: e.level, band: e.T.obBand, want: (OB.BY_ID[e.type]?.sea ? OB.seaBandAt(S.x, S.z) : OB.bandAt(S.x, S.z)).B.id, fixed: e.T.fixedLv, hp: e.maxHp, hpWant: Math.round(RP.scaleMonster(e.T, e.level, false, !!e.elite, g.hero.kills || 0).hp * MB.HP_MUL * (e.leader ? 2.2 : 1)), leader: !!e.leader, elite: !!e.elite, net: !!e.netId }); }
         out[place] = rows;
       }
       for (const e of g.enemies) if (e.wild) e.dispose(); g.enemies = g.enemies.filter((e) => !e.dead);
@@ -137,6 +142,22 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
       ok(`2. ...their HP is the level's, x1.5 online (${place})`, plain.length > 0 && hpBad.length === 0, hpBad.slice(0, 3));
     }
     { const L = Object.values(LIVE).flat().filter((r) => r.leader); ok('2. (Roy 29.10) a mini-boss leader stands 4 levels over its species (a wolf leader: the wolf + 4)', L.length > 0 && L.every((r) => r.lv === Math.min(300, r.fixed + 4)), L.slice(0, 4).map((r) => [r.id, r.fixed, r.lv])); }
+    // Roy 29.10: sea packs in the water off the shore spots, of the sea there (by the area level), at their own level
+    const SEAS = await page.evaluate(async () => {
+      const g = __g, OB = g.obest, T = await import('/js/terrain.js'), SP = g.spawner.spots, out = {};
+      for (const place of ['piraeus', 'korinthos', 'pylos', 'rhodos', 'naxos', 'elaia']) {
+        const P = T.PLACES[place]; if (!P) continue; const rows = []; let land = 0, shore = 0;
+        for (const e of g.enemies) if (e.wild) e.dispose(); g.enemies = g.enemies.filter((e) => !e.dead); SP.state.clear();
+        await g.teleport(P.x, P.z); const gen = SP.gen();
+        for (const S of SP.near(P.x, P.z, 400)) { if (!SP.clear(S)) continue; SP.fill(S, SP.st(S), 99, gen); for (const e of SP.st(S).live || []) { const R = OB.BY_ID[e.type]; if (R?.sea) rows.push({ id: e.type, lv: e.level, fixed: R.lv + (e.leader ? 4 : 0) /* (a mini-boss leader: +4) */, band: R.band, want: OB.seaBandAt(S.x, S.z).B.id, depth: +g.world.depthAt(e.pos.x, e.pos.z).toFixed(2), aq: !!e.T.aquatic }); else land++; } for (const e of SP.st(S).live || []) e.dispose(); }
+        g.enemies = g.enemies.filter((e) => !e.dead);
+        out[place] = { n: rows.length, land, kinds: [...new Set(rows.map((r) => r.id))], bands: [...new Set(rows.map((r) => r.band))], bad: rows.filter((r) => r.band !== r.want || r.lv !== r.fixed || r.depth < .3 || !r.aq).slice(0, 3) };
+      }
+      return out;
+    });
+    const seaAll = Object.values(SEAS);
+    console.log('      sea packs:', Object.entries(SEAS).map(([k, v]) => `${k} ${v.n} sea / ${v.land} land [${v.bands.join(',')}]`).join('; '));
+    ok('2. (Roy 29.10) the shore spots hold sea packs, in the water, of the sea there, each at its level', seaAll.filter((v) => v.n > 0).length >= 4 && seaAll.every((v) => !v.bad.length) && new Set(seaAll.flatMap((v) => v.bands)).size >= 3, SEAS);
     const CAVE = await page.evaluate(async () => {
       const g = __g, OB = g.obest, out = [];
       for (const c of (g.caves || []).slice(0, 40)) {
