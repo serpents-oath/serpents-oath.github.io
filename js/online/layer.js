@@ -18,6 +18,8 @@ import { installNetLoot } from './netloot.js';
 import { installCaveCycle } from './cavecycle.js';
 import { installInspect } from './inspect.js';
 import { installTrade } from './trade.js';
+import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
+import { online as client } from './client.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 
@@ -59,6 +61,7 @@ export function startOnlineLayer(g, { audio } = {}) {
     chat ||= createChat(g, rt, overhead, { sfx });
     menu ||= createPlayerMenu(g, rt, avatars, { sfx });
     rt.chat = chat;
+    if (!chat._admin) chat._admin = installAdminChat(chat, g, rt, { client });
     if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
     tries = 0;
   }

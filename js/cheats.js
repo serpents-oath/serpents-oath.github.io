@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { WEAPONS, GEAR, SKILLS, withGrade } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
 import { isOnline } from './mode.js';
+import { runDrop, helpLines } from './admindrop.js'; // Roy 29.10: /drop and /? in the Codes field
 // BETA ONLINE (Roy 26.10): no cheat codes online. The pause menu does not offer Codes there (main.js), a code typed anyway
 // is unknown, and no code is ever on (even one carried in a save). Online GM powers come later, through chat, and every
 // one of them is checked on the server against the account's admin flag (server/supabase: admin_unlock, require_admin).
@@ -68,8 +69,10 @@ export const SPEED_K = 10;
 export const cheatOn = (g, id) => !ONLINE && !!g.flags?.cheats?.[id];
 export const activeCheats = (g) => Object.entries(CODES).filter(([, c]) => cheatOn(g, c.id)).map(([code, c]) => ({ code, id: c.id, name: c.name }));
 
-// toggles the code's cheat; returns {known, on, name, code}
+// toggles the code's cheat; returns {known, on, name, code}; a line that starts with "/" is a command (Roy 29.10, admindrop.js):
+// "/?" lists the codes and the commands, "/drop <name> [count]" drops any item at her feet; it returns {known, once, msg, bad}
 export function enterCode(g, raw) {
+  if (!ONLINE && /^\s*\//.test(String(raw))) return command(g, String(raw).trim());
   const code = String(raw).trim().toUpperCase(), c = ONLINE ? null : CODES[code];
   if (!c) return { known: false };
   if (c.once) { c.on?.(g); g.autosave?.(); return { known: true, on: true, once: true, name: c.name, code }; }
@@ -78,6 +81,14 @@ export function enterCode(g, raw) {
   if (!Object.keys(all).length) delete g.flags.cheats;
   g.autosave?.();
   return { known: true, on: cheatOn(g, c.id), name: c.name, code };
+}
+
+function command(g, line) {
+  const m = /^\/(\S*)\s*([\s\S]*)$/.exec(line), cmd = (m?.[1] || '').toLowerCase(), args = m?.[2] || '';
+  const html = (lines) => lines.map((l) => `<div dir="auto">${l.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch])}</div>`).join('');
+  if (cmd === '?' || cmd === 'help') return { known: true, once: true, quiet: true, msg: html(helpLines({ codes: Object.entries(CODES).map(([code, c]) => ({ code, name: c.name })) })) };
+  if (cmd === 'drop') { const r = runDrop(g, args); return { known: true, once: true, bad: !!r.bad, msg: html(r.lines), drop: r }; }
+  return { known: false };
 }
 
 // every frame: V's speed follows the cheat, and the land streams harder so it keeps up with her

@@ -67,6 +67,7 @@ import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
 import { installToss } from './toss.js'; // Roy 29.10: throw an item on the ground by dragging it out of the satchel
+import { installExpPotion } from './exppotion.js'; // Roy 29.10: the EXP potion, double EXP for 30 minutes of play
 import { Portals } from './portals.js';
 import { registerBosses } from './boss.js';
 import { registerUnderfoes } from './underfoes.js';
@@ -208,6 +209,7 @@ g.dropLoot = (id, n, x, z, special) => {
 g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
 g.onLoot = (id, n) => give(id, n);
 installToss(g, { autosave: () => autosave(), refresh: () => { if (ui.invOpen) ui.refreshInventory(invData()); syncHud(true); }, toast: (x, ms) => ui.toast(x, ms), t }); // (g.toss, g.tossLoot: toss.js)
+installExpPotion(g, { toast: (x, ms) => ui.toast(x, ms), sfx: (n) => audio.sfxPlay(n === 'potion' && audio.has?.('potion') === false ? 'pickup' : n), autosave: () => autosave(), syncHud: (f) => syncHud(f) }); // (g.expPotion, g.expMult)
 
 // the player's hit: one blow h = [at, mul, extras] of combo move `combo` (see STYLE in entities.js); the weapon
 // decides reach and how many foes it cuts through, the move its arc, weight and knockback; specials ride on top
@@ -427,7 +429,7 @@ function readScroll() {
 const EXP_RATE = .7; // the owner asked for levels to come 30% slower
 function giveExp(n, pos) {
   const H = g.hero; const before = H.level;
-  n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0))));
+  n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0)) * (g.expMult?.() || 1))); // (x2 while an EXP potion runs: exppotion.js)
   const up = H.gainExp(n);
   if (pos) g.floatAt(pos, n, 'exp', 2.6);
   if (up) {
@@ -1983,6 +1985,7 @@ function invOpts(tab) {
     onUse: (id) => {
       if (g.onUseItem?.(id)) { ui.closeInventory?.(); return false; } // BETA ONLINE: an online module's own readable item (js/online/craft/: the torn chart)
       if (id === 'treasure_map' || id === 'lore_scroll') { ui.closeInventory?.(); (id === 'treasure_map' ? readTreasureMap : readScroll)(); return false; }
+      if (id === 'exp_potion') { const ok = g.expPotion.drink(); ui.refreshInventory(invData()); return ok ? undefined : false; } // Roy 29.10 (exppotion.js)
       if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
     },
     onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } ui.refreshInventory(invData()); syncHud(true); autosave(); },
@@ -2374,7 +2377,7 @@ async function startGame(sv) {
     try { return R.renderer.compileAsync(obj, R.camera, g.scene).catch(() => {}); } catch { return null; }
   };
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
-  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => renderTray(list, iconFor); g.proj = new Projectiles(g); g.weather = new Weather(g);
+  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor)); /* (exppotion.js: its clock and HUD tile ride this beat) */ g.proj = new Projectiles(g); g.weather = new Weather(g);
   g.deathFx = DeathFx(g);
   installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();

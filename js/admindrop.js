@@ -1,0 +1,202 @@
+// Roy 29.10: "I want, in my admin code list, an option to drop any item I want by name ... The command can look like /drop,
+// and then say I want this potion: /drop exp potion". One command, two places:
+//   campaign: the pause menu's Codes field (cheats.js enterCode: a line that starts with "/"), open to the player like every code
+//   online:   the chat (online/layer.js installs installAdminChat), for an account with admin unlocked only: the server says so
+//             (rpc is_admin, profiles.is_admin, set only by rpc admin_unlock with Roy's code: "/admin <code>" here)
+// Syntax:  /drop [count] <name> [count] [normal|epic|legendary] [@level]
+//   name   an item's English or Hebrew name, or its id, in any case; a part of it is enough when only one thing fits
+//          ("/drop exp potion", "/drop שיקוי ניסיון", "/drop potion_hp", "/drop argive sword"); when several fit
+//          equally well, up to DROP.suggest of them are listed and nothing drops
+//   count  a number before or after the name ("/drop 5 exp potion" = "/drop exp potion 5"); items stack (at most DROP.items),
+//          weapons and gear come as that many copies (at most DROP.pieces), a mount once
+//   grade  a weapon's or a piece of gear's rarity: normal (default), epic, legendary (Hebrew: רגיל / אפי / אגדי)
+//   @level a catalog weapon's or piece's item level ("@60", also "lvl 60", "רמה 60"), inside its own level window (made to
+//          fit: the answer says the level it came at); without it, the piece's own first level
+// Where it goes: on the ground at her feet as an ordinary pick-up (toss.js g.tossLoot; online netloot.js makes it a shared
+// drop everyone near sees), which comes to her the moment she is near; when nothing can lie there (no world, a scene) it
+// goes into the satchel instead, and the answer says which. A mount goes to her stable (mounts never lie on the ground).
+// "/?" lists the codes and the commands.
+import { WEAPONS, GEAR, ITEMS, itemOf, withGrade } from './weapons.js';
+import { MOUNTS } from './mounts.js';
+import { parseId, makeId } from './catalog.js';
+import { L } from './text.js';
+import { t, LANG } from './i18n.js';
+
+// a command or a code inside a Hebrew line: a left-to-right embedding (U+202A .. U+202C, with a left-to-right mark at each end),
+// so "/drop" reads as typed and not as "drop/"
+const C = (s) => `\u202A\u200E${s}\u200E\u202C`;
+// and a Hebrew line starts with a right-to-left mark, so a line that opens with a command still reads right to left (dir=auto)
+const rtl = (line) => (LANG === 'he' && /[\u0590-\u05FF]/.test(line) && !/^\u200F/.test(line) ? '\u200F' + line : line);
+export const DROP = { items: 999, coins: 1000000, pieces: 20, suggest: 8, adminTtl: 60000 };
+export const DROP_TEXT = {
+  usage: L(`${C('/drop [כמות] שם [כמות] [רגיל|אפי|אגדי] [@רמה]')}   למשל: ${C('/drop exp potion 5')}`, '/drop [count] name [count] [normal|epic|legendary] [@level]   e.g. /drop exp potion 5'),
+  none: (q) => L(`אין חפץ בשם "${q}".`, `No item called "${q}".`),
+  which: (q, n) => L(`"${q}" מתאים ל-${n} חפצים. איזה מהם?`, `"${q}" fits ${n} items. Which one?`),
+  more: (n) => L(`ועוד ${n}…`, `and ${n} more…`),
+  dropped: (x) => L(`הופל לרגלייך: ${x}`, `Dropped at your feet: ${x}`),
+  satchel: (x) => L(`אי אפשר להפיל כאן, אז נכנס לתיק: ${x}`, `Nothing can lie here, so it went into your satchel: ${x}`),
+  stable: (x) => L(`נכנס לאורווה: ${x}`, `Into your stable: ${x}`),
+  levelAt: (n) => L(`(רמת חפץ ${n})`, `(item level ${n})`),
+  admin: L(`הפקודה הזאת לאדמין בלבד. פותחים אותה עם ${C('/admin')} והקוד.`, 'That command is for admins only. Unlock it with /admin and the code.'),
+  adminNet: L('אין חיבור לשרת, אז אי אפשר לבדוק הרשאת אדמין.', 'No connection to the server, so admin cannot be checked.'),
+  adminOk: L(`מצב אדמין פתוח. ${C('/?')} מציג את הפקודות.`, 'Admin unlocked. /? lists the commands.'),
+  adminAlready: L('מצב אדמין כבר פתוח.', 'Admin is already unlocked.'),
+  adminWrong: (n) => L(`קוד שגוי. נותרו ${n} ניסיונות.`, `Wrong code. ${n} tries left.`),
+  adminWait: (s) => L(`יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(s / 60)} דקות.`, `Too many tries. Try again in ${Math.ceil(s / 60)} min.`),
+  adminOff: L('מצב אדמין נסגר.', 'Admin locked again.'),
+  adminUsage: L(`${C('/admin')} קוד   (או ${C('/admin off')})`, '/admin code   (or /admin off)'),
+  helpHead: L('פקודות:', 'Commands:'),
+  helpDrop: L(`${C('/drop')} שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ${C('/drop')} שם [אפי|אגדי] [@רמה]`, '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
+  helpHelp: L(`${C('/?')}: הרשימה הזאת`, '/?: this list'),
+  helpCodes: L('קודים (בשדה הזה):', 'Codes (in this field):'),
+  helpW: L(`${C('/w')} שם הודעה: לחישה · ${C('/r')} הודעה: תשובה ללחישה האחרונה`, '/w name message: whisper · /r message: answer the last whisper'),
+  helpAdmin: L(`${C('/admin')} קוד: פתיחת מצב אדמין (נבדק בשרת) · ${C('/admin off')}`, '/admin code: unlock admin (checked on the server) · /admin off'),
+  adminTag: L('(אדמין)', '(admin)'),
+};
+
+// ------------------------------------------------------------------ the names
+const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[֑-ׇ̀-ͯ]/g, '').replace(/[׳״'"`’‘]/g, '')
+  .replace(/[_\-–—.,:;!?()[\]/\\]+/g, ' ').replace(/\s+/g, ' ').trim();
+const flat = (s) => s.replace(/ /g, '');
+let INDEX = null;
+// every droppable thing once: { id, kind: item|weapon|gear|mount, name: {he, en}, keys: [normalized id, en, he] }
+export function dropIndex() {
+  if (INDEX) return INDEX;
+  const out = [], seen = new Set();
+  const add = (id, kind, d) => { if (!d || seen.has(id)) return; seen.add(id); const n = d.name || { he: id, en: id }; out.push({ id, kind, name: n, keys: [norm(id), norm(n.en), norm(n.he)].filter(Boolean) }); };
+  for (const id of Object.keys(ITEMS)) add(id, 'item', ITEMS[id]);
+  for (const id of Object.keys(WEAPONS)) add(id, 'weapon', itemOf(id) || WEAPONS[id]);
+  for (const id of Object.keys(GEAR)) add(id, 'gear', itemOf(id) || GEAR[id]);
+  for (const id of Object.keys(MOUNTS)) add(id, 'mount', MOUNTS[id]);
+  INDEX = out;
+  return out;
+}
+function score(keys, q) {
+  const qf = flat(q), qt = q.split(' ');
+  let best = 0;
+  for (const k of keys) {
+    let s = 0;
+    if (k === q) s = 100;
+    else if (flat(k) === qf) s = 95;
+    else if (k.startsWith(q)) s = 85;
+    else { const kw = k.split(' '); if (qt.every((x) => kw.some((w) => w.startsWith(x)))) s = 70 + Math.min(9, qt.filter((x) => kw.includes(x)).length); else if (k.includes(q) || flat(k).includes(qf)) s = 60; else if (qt.every((x) => k.includes(x))) s = 45; } // (whole words typed rank above word beginnings: "argive sword" is the sword, not the twin swords)
+    if (s > best) best = s;
+  }
+  return best;
+}
+// q -> { pick: entry | null, list: [entries] (the best ones, ranked), total }
+export function findItem(query) {
+  const raw = String(query ?? '').trim(), q = norm(raw); if (!q) return { pick: null, list: [], total: 0 };
+  const all = dropIndex();
+  const exact = all.find((e) => e.id === raw) || all.find((e) => e.id.toLowerCase() === raw.toLowerCase());
+  if (exact) return { pick: exact, list: [exact], total: 1 };
+  const ranked = all.map((e) => ({ e, s: score(e.keys, q) })).filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || t(a.e.name).length - t(b.e.name).length || a.e.id.localeCompare(b.e.id));
+  if (!ranked.length) return { pick: null, list: [], total: 0 };
+  const top = ranked[0].s, tied = ranked.filter((x) => x.s === top);
+  if (tied.length === 1) return { pick: ranked[0].e, list: [ranked[0].e], total: 1 };
+  // several fit as well as each other: the reader picks (the answer lists them)
+  return { pick: null, list: tied.map((x) => x.e), total: tied.length };
+}
+
+// ------------------------------------------------------------------ the line
+const GRADE_WORDS = { normal: 0, common: 0, 'רגיל': 0, 'רגילה': 0, epic: 1, 'אפי': 1, 'אפית': 1, 'אפיים': 1, legendary: 2, heroic: 2, 'אגדי': 2, 'אגדית': 2, 'אגדיים': 2 };
+// "/drop" args -> { name, count, grade, level } (count null: not given)
+export function parseDrop(args) {
+  let w = String(args ?? '').trim().split(/\s+/).filter(Boolean), count = null, grade = null, level = null;
+  const num = (s) => (/^\d{1,9}$/.test(s) ? +s : null);
+  for (let i = 0; i < w.length; i++) { // @60, lvl 60, level 60, רמה 60
+    const m = /^@(\d{1,3})$/.exec(w[i]); if (m) { level = +m[1]; w.splice(i--, 1); continue; }
+    if (/^(lvl|lv|level|רמה|ברמה)$/i.test(w[i]) && num(w[i + 1] || '') != null) { level = num(w[i + 1]); w.splice(i--, 2); }
+  }
+  const cnt = (s) => { const m = /^(?:[x×*])?(\d{1,9})(?:[x×*])?$/i.exec(s || ''); return m ? +m[1] : null; };
+  if (w.length > 1 && cnt(w[0]) != null) count = cnt(w.shift());
+  else if (w.length > 1 && cnt(w[w.length - 1]) != null) count = cnt(w.pop());
+  if (w.length > 1 && GRADE_WORDS[w[w.length - 1].toLowerCase()] != null) grade = GRADE_WORDS[w.pop().toLowerCase()];
+  else if (w.length > 1 && GRADE_WORDS[w[0].toLowerCase()] != null) grade = GRADE_WORDS[w.shift().toLowerCase()];
+  if (count == null && w.length > 1 && cnt(w[w.length - 1]) != null) count = cnt(w.pop()); // ("/drop sword epic 3")
+  return { name: w.join(' '), count, grade, level };
+}
+
+// the id that drops: a weapon's or a piece's grade and level, when asked for
+function finalId(e, grade, level) {
+  if (e.kind !== 'weapon' && e.kind !== 'gear') return e.id;
+  const P = parseId(e.id);
+  if (P) { const id = makeId(P.base, level ?? P.lvl, grade ?? P.g) || e.id; itemOf(id); return id; }
+  return grade != null ? withGrade(e.id, grade) : e.id;
+}
+const nameOf = (id, kind) => (kind === 'mount' ? MOUNTS[id]?.name : kind === 'item' ? ITEMS[id]?.name : itemOf(id)?.name || WEAPONS[id]?.name || GEAR[id]?.name) || { he: id, en: id };
+
+// run "/drop <args>" for her: { ok, lines: [text], bad }   (lines are plain text in the reader's language)
+export function runDrop(g, args) { const r = dropRun(g, args); r.lines = r.lines.map(rtl); return r; }
+function dropRun(g, args) {
+  const P = parseDrop(args);
+  if (!P.name) return { ok: false, bad: true, lines: [t(DROP_TEXT.usage)] };
+  const f = findItem(P.name);
+  if (!f.pick) {
+    if (!f.list.length) return { ok: false, bad: true, lines: [t(DROP_TEXT.none(P.name)), t(DROP_TEXT.usage)] };
+    const shown = f.list.slice(0, DROP.suggest).map((e) => `• ${t(e.name)} (${e.id})`);
+    if (f.total > DROP.suggest) shown.push(t(DROP_TEXT.more(f.total - DROP.suggest)));
+    return { ok: false, bad: true, ambiguous: f.list.map((e) => e.id), lines: [t(DROP_TEXT.which(P.name, f.total)), ...shown] };
+  }
+  const e = f.pick, id = finalId(e, P.grade, P.level), piece = e.kind === 'weapon' || e.kind === 'gear';
+  const max = e.kind === 'mount' ? 1 : piece ? DROP.pieces : id === 'drachma' ? DROP.coins : DROP.items;
+  const n = Math.max(1, Math.min(max, P.count ?? 1));
+  const label = `${t(nameOf(id, e.kind))}${n > 1 ? ` ×${n}` : ''}${piece && parseId(id) ? ' ' + t(DROP_TEXT.levelAt(parseId(id).lvl)) : ''}`;
+  if (e.kind === 'mount') { g.vehicles?.giveMount?.(id); return { ok: true, id, n, where: 'stable', lines: [t(DROP_TEXT.stable(label))] }; }
+  const p = g.player, can = !!(g.tossLoot && p?.pos && g.state === 'play' && !g.cutscene && g.pickups);
+  let lay = 0;
+  if (can) {
+    const yaw = p.facing || 0, x = p.pos.x + Math.sin(yaw) * 1.1, z = p.pos.z + Math.cos(yaw) * 1.1;
+    for (let i = 0; i < (piece ? n : 1); i++) {
+      let Lt = null; try { Lt = g.tossLoot(id, piece ? 1 : n, x, z); } catch (err) { console.warn('[drop]', err); }
+      if (!Lt) break;
+      Lt.away = 0; Lt.adminDrop = true; lay++; // (not a throw: it comes to her like any drop the moment she is near)
+    }
+  }
+  if (lay === (piece ? n : 1)) return { ok: true, id, n, where: 'ground', lines: [t(DROP_TEXT.dropped(label))] };
+  const rest = piece ? n - lay : n;
+  if (piece) for (let i = 0; i < rest; i++) g.give?.(id, 1, i > 0); else g.give?.(id, n);
+  return { ok: true, id, n, where: 'satchel', lines: [t(DROP_TEXT.satchel(label))] };
+}
+
+// "/?": the codes (campaign) or the chat's commands (online), one line each
+export function helpLines({ online, codes = [] } = {}) {
+  const out = [t(DROP_TEXT.helpHead)];
+  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
+  if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
+  return out.map(rtl);
+}
+
+// BETA ONLINE: the chat's commands (online/layer.js, once the chat is up). rt.rpc reaches the server as the signed-in player.
+export function installAdminChat(chat, g, rt, { client = null } = {}) {
+  let adminAt = 0;
+  async function isAdmin() {
+    if (Date.now() - adminAt < DROP.adminTtl) return true;
+    const r = await rt.rpc('is_admin', {}); // (the server's own answer: profiles.is_admin of this account)
+    if (r === true) { adminAt = Date.now(); return true; }
+    return false;
+  }
+  const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
+  const offs = [
+    chat.registerCommand('?', () => { say(helpLines({ online: true })); }),
+    chat.registerCommand('help', () => { say(helpLines({ online: true })); }),
+    chat.registerCommand('admin', async ({ args }) => {
+      const code = String(args || '').trim();
+      if (!code) return say(t(DROP_TEXT.adminUsage), true);
+      if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
+      let r; try { r = client?.adminUnlock ? await client.adminUnlock(code) : await rt.rpc('admin_unlock', { p_code: code }); } catch { return say(t(DROP_TEXT.adminNet), true); }
+      if (r?.ok) { adminAt = Date.now(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
+      if (r?.error === 'RATE_LIMITED') return say(t(DROP_TEXT.adminWait(r.retry_after_s || 900)), true);
+      if (r?.error === 'WRONG_CODE') return say(t(DROP_TEXT.adminWrong(r.tries_left ?? 0)), true);
+      return say(t(DROP_TEXT.adminNet), true);
+    }),
+    chat.registerCommand('drop', async ({ args }) => {
+      let ok = false; try { ok = await isAdmin(); } catch { return say(t(DROP_TEXT.adminNet), true); }
+      if (!ok) return say(t(DROP_TEXT.admin), true);
+      const r = runDrop(g, args); say(r.lines, r.bad);
+    }),
+  ];
+  return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };
+}

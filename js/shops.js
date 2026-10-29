@@ -386,7 +386,7 @@ export class Shops {
     for (const id of H.weapons) piece(id, 'weapon');
     for (const id of H.gearOwned) piece(id, 'gear');
     for (const [id, n] of Object.entries(H.items)) {
-      const d = ITEMS[id]; if (!d || n <= 0 || NO_SELL_KINDS.has(d.kind) || keep.has(id)) continue;
+      const d = ITEMS[id]; if (!d || n <= 0 || d.noSell || NO_SELL_KINDS.has(d.kind) || keep.has(id)) continue; // (noSell: the EXP potion, weapons.js)
       const base = d.kind === 'potion' ? Math.round(potionPrice(id, lv) / 2) : SELL[id]; if (!base) continue;
       out.push({ key: 'i:' + id, id, kind: 'item', name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', n, each: coinIncome(base), stack: true });
     }

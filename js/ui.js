@@ -1874,7 +1874,7 @@ export function createUI(root) {
   ui.codesPanel = ({ text: C, list, enter }) => {
     const el = h(`<div class="codes"><button class="slab ghost" type="button" aria-expanded="false">${tx(C.codes)}</button>
       <fieldset class="volbox codebox hidden"><legend>${tx(C.codes)}</legend>
-        <form class="coderow"><input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="${tx(C.enter)}" aria-label="${tx(C.enter)}"><button class="slab" type="submit">${tx(C.ok)}</button></form>
+        <form class="coderow"><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" placeholder="${tx(C.enter)}" aria-label="${tx(C.enter)}"><button class="slab" type="submit">${tx(C.ok)}</button></form>
         <div class="chips"></div><p class="codemsg" role="status" aria-live="polite"></p></fieldset></div>`);
     const box = $('.codebox', el), inp = $('input', el), chips = $('.chips', el), msg = $('.codemsg', el), open = el.firstChild;
     const draw = () => {
@@ -1884,8 +1884,8 @@ export function createUI(root) {
     };
     const use = (code) => {
       if (!String(code).trim()) return;
-      const r = enter(code), m = !r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code);
-      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known); if (!r.once) ui.toast(t(m), 2600); // a one-off code (MAP) sends its own note
+      const r = enter(code), m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
+      msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known || !!r.bad); msg.classList.toggle('list', /<div/.test(t(m))); if (!r.once) ui.toast(t(m), 2600); else if (r.msg && !r.quiet) ui.toast(t(m), 3200); // a one-off code (MAP) sends its own note
       sfx(r.known ? 'ui' : 'deflect'); inp.value = ''; draw(); msg.scrollIntoView({ block: 'nearest' });
     };
     open.onclick = () => { const on = box.classList.toggle('hidden') === false; open.setAttribute('aria-expanded', String(on)); if (on) { draw(); setTimeout(() => { box.scrollIntoView({ block: 'nearest' }); inp.focus({ preventScroll: true }); }, 20); } };

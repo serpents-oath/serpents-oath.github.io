@@ -53,6 +53,21 @@ I.potion_mp = (g) => {
   const st = crystal(g, [0, t - .01, 0], [0, 1, 0], .07, .03, '#9ad8ff', true); // a star-cut stopper
 };
 
+// Roy 29.10: the EXP potion is yellow and shaped like a test tube: a narrow glass vial, round at the bottom, full of yellow
+// light, corked and banded in gold, standing in a small turned-wood foot (a tube cannot stand by itself on the ground)
+I.exp_potion = (g) => {
+  px(C(g, .085, .1, .05, '#5a3a22', 0, .025, 0), 'wood'); px(C(g, .065, .065, .016, GOLD, 0, .056, 0), 'band'); // the foot and its gold rim
+  const r = .052, y0 = .07, h = .34;
+  px(B(g, r, '#ffd23a', 0, y0 + r, 0), 'liquid'); // the round bottom
+  px(C(g, r, r, h * .78, '#ffd23a', 0, y0 + r + h * .39, 0), 'liquid'); // the yellow inside
+  noOL(C(g, r * 1.12, r * 1.12, h * .22, GLASS, 0, y0 + r + h * .78 + h * .11, 0, { noShadow: true })); // the empty glass above it
+  ring(g, r * 1.14, .012, GLASS, 0, y0 + r + h, 0); // the rolled lip
+  px(C(g, r * .95, r * .85, .06, CORK, 0, y0 + r + h + .02, 0), 'wood');
+  px(C(g, r * 1.2, r * 1.2, .022, GOLD, 0, y0 + r + h * .62, 0), 'band'); // a gold band round the tube
+  noOL(B(g, .022, '#ffffff', -.03, y0 + r + h * .45, .04, glow)).scale.set(.5, 3.2, .4); // the glass's long glint
+  for (const [x, y, z, k] of [[.012, .2, .03, 1], [-.015, .28, .02, .8], [.008, .34, -.02, .7]]) noOL(B(g, .01 * k, '#fff6c0', x, y, z, glow)); // bubbles of light
+};
+
 // ------------------------------------------------------------------ keepsakes and quest things
 I.moly_herb = (g) => {
   px(B(g, .085, '#2a1e26', 0, .075, 0), 'wood').scale.set(1.05, 1.15, 1); // the black root
