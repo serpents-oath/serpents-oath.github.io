@@ -42,7 +42,7 @@ const measure = (page, sels) => page.evaluate(async (sels) => {
   const K = await import('/tests/readability_kit.js');
   return sels.flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => K.measure(e).map((r) => ({ ...r, root: s }))));
 }, sels);
-const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${TAG}_${name}.png` }); };
+const shot = async (page, name) => { if (SHOTS) try { await page.screenshot({ path: `${SHOTS}/${TAG}_${name}.png`, timeout: 120000 }); } catch (e) { console.log(`  .. no screenshot ${name}: ${String(e.message || e).slice(0, 80)}`); } }; // (a loaded machine can take long to draw a frame)
 const closeAll = (page) => page.evaluate(async () => {
   const ui = __g.ui, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ui.itemTipHide?.(); ui.closeShop?.(); if (ui.mapOpen) ui.closeMap(); if (ui.invOpen) ui.closeInventory(); if (ui.skillsOpen) ui.closeSkills();
