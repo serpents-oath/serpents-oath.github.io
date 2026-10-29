@@ -13,19 +13,26 @@
 //   ?hands=b  anatomical: three phalanges a finger, tapered, knuckle bulges, a thenar pad, a hint of nails
 //   ?hands=c  heroic: squarer, chunkier fingers (Greek statue / action-figure), a broad palm, and leather hand wraps
 //             (himantes) on fighters' hands in their war kit
+//   ?hands=b1|b2|b3  B's fingers with a wrist instead of a ball (Roy 29.10, second round: see OPT below)
 //   ?hands=old (default) the ball, as before
 import * as THREE from './three.module.min.js';
 import { toonRamp } from './render.js';
 
 const Q = typeof location !== 'undefined' ? location.search : '';
-export const HANDS = (Q.match(/[?&]hands=(a|b|c|old)\b/) || [])[1] || 'old';
+export const HANDS = (Q.match(/[?&]hands=(a|b[123]?|c|old)\b/) || [])[1] || 'old';
 const OPT = {
   // segs: phalanges drawn; sides/cap: a finger's round; fr, fl: finger girth and length; taper: tip/base girth; flat: depth/width;
   // palmW/palmT: palm width/thickness; pSec, sec: cross-section roundness (1 round, lower squarer); bulge: knuckles
   a: { segs: 2, sides: 6, cap: 2, pSides: 8, pRings: 6, taper: .96, flat: .92, fr: 1.2, fl: .88, palmW: 1, palmT: 1.08, pSec: .85, bulge: 0, thenar: false, nails: false, sec: 1, k: 1 },
   b: { segs: 3, sides: 7, cap: 3, pSides: 10, pRings: 8, taper: .7, flat: .8, fr: .94, fl: 1.04, palmW: .98, palmT: .95, pSec: .6, bulge: .2, thenar: true, nails: true, sec: 1, k: 1 },
+  // Roy 29.10 (second round): B's fingers, "a ball isn't necessary to connect the hand and the wrist": three wrists, no ball,
+  // each one bending with the hand (rigbatch.js: the wrist's vertices shared between the forearm and the hand bone)
+  //   b1 taper: the forearm narrows to a wrist (flatter than wide) and flows into the palm, no seam, no bulge
+  //   b2 neck: the forearm as it was, then a short, narrow, flattened wrist before the palm (which starts lower)
+  //   b3 cuff: b1, and where the forearm wears a bracer it reaches down over the joint (bare arms: b1)
   c: { segs: 3, sides: 8, cap: 1, pSides: 8, pRings: 6, taper: .9, flat: .9, fr: 1.3, fl: .98, palmW: 1.1, palmT: 1.2, pSec: .5, bulge: .12, thenar: true, nails: false, sec: .5, k: 1.07, wraps: true },
 };
+for (const [id, wrist] of [['b1', 'taper'], ['b2', 'neck'], ['b3', 'cuff']]) OPT[id] = { ...OPT.b, wrist };
 // one finger: [knuckle w (across the palm, + toward the thumb), knuckle set back from the palm's end, radius, phalanges]
 const FINGERS = [
   [.03, .004, .0105, [.04, .024, .019]], // index
@@ -150,7 +157,7 @@ function palmFrame(Oa, Da) {
   return { O, D, N, W };
 }
 // the geometry of one hand: { skin, nail, wrap } (BufferGeometry or null) for option o, pose p ('grip:<radius>' grips)
-function buildHand(id, pose, k) {
+function buildHand(id, pose, k, M = null, fa = null) {
   const o = OPT[id], S = o.k * k;
   const skin = new Builder(), nail = o.nails ? new Builder() : null, wrap = o.wraps ? new Builder() : null;
   if (pose === 'fist') pose = 'grip:0.008'; // (empty: closed round nothing, the fingertips into the palm)
@@ -167,19 +174,22 @@ function buildHand(id, pose, k) {
   const { O, D, N, W } = F, BK = N.clone().negate(); // BK: the back of the hand
   const at = (d, n, w) => O.clone().addScaledVector(D, d).addScaledVector(N, n).addScaledVector(W, w * S + zc);
   // ---- the palm: a rounded slab, narrower at the wrist, its sides soft (superellipse), capped at both ends
+  let wristW = null;
   {
-    const rings = [], n = o.pRings, sides = o.pSides;
+    const rings = [], n = o.pRings, sides = o.pSides, d0 = (o.wrist === 'neck' ? .022 : -.006) * S; // (b2: the palm starts lower, below its wrist)
     for (let i = 0; i <= n; i++) {
       const t = i / n, e = Math.max(.08, Math.pow(1 - Math.pow(Math.abs(2 * t - 1), 4), .25)); // end rounding
-      const d = -.006 * S + t * (P + .004 * S), w = (PALM.w0 + (PALM.w1 - PALM.w0) * Math.min(1, t * 1.4)) * S * o.palmW;
+      const d = d0 + t * (P + .004 * S - d0 - .006 * S), w = (PALM.w0 + (PALM.w1 - PALM.w0) * Math.min(1, t * 1.4)) * S * o.palmW;
       const c = at(d, (o.thenar ? .002 : 0) * S, -.001);
-      rings.push(ring(c, W, BK, w * e, T / 2 * e, sides, o.pSec));
+      const heel = 1 + (o.heel || 0) * Math.max(0, 1 - t / .55) ** 2; // (b1, b3: the heel of the hand fuller where it meets the wrist)
+      rings.push(ring(c, W, BK, w * e, T / 2 * e * heel, sides, o.pSec));
     }
     skin.grid(rings, sides);
     if (o.thenar) { // the ball of the thumb on the palm side, and the heel of the hand opposite it (pressed flat on a handle)
       const g = grip ? .55 : 1;
-      blob(skin, at(P * .3, T * .3 * g, .024), D, W, N, P * .3, .016 * S * o.palmW, T * .34 * g, 6, 3);
-      blob(skin, at(P * .3, T * .24 * g, -.03), D, W, N, P * .26, .012 * S * o.palmW, T * .26 * g, 5, 3);
+      const nk = o.wrist === 'neck' ? 1 : 0, c0 = P * (.3 + .14 * nk), l0 = 1 - .25 * nk; // (b2: the balls of the hand below the wrist)
+      blob(skin, at(c0, T * .3 * g, .024), D, W, N, P * .3 * l0, .016 * S * o.palmW, T * .34 * g, 6, 3);
+      blob(skin, at(c0, T * .24 * g, -.03), D, W, N, P * .26 * l0, .012 * S * o.palmW, T * .26 * g, 5, 3);
     }
   }
   // ---- the fingers
@@ -240,18 +250,60 @@ function buildHand(id, pose, k) {
     };
     band(P * .5, P * .78, 1.07); band(P * .08, P * .3, 1.1); band(-.022 * S, P * .02, 1.14);
   }
-  return { skin: skin.geometry(), nail: nail && nail.geometry(), wrap: wrap && wrap.geometry() };
+  // turned as a whole (a townsman's upright staff: handGeo 'gripy'), before the wrist is laid from the forearm to it
+  if (M) { const nm = new THREE.Matrix3().getNormalMatrix(M), v = V3(); for (const B of [skin, nail, wrap]) if (B) for (let i = 0; i < B.p.length; i += 3) { v.fromArray(B.p, i).applyMatrix4(M).toArray(B.p, i); v.fromArray(B.n, i).applyMatrix3(nm).normalize().toArray(B.n, i); } }
+  // ---- the wrist (b1-b3): no ball. A sleeve of skin from inside the forearm's end (its own rim, ring for ring, so there is
+  // no step) to the palm a little below it, each line of it a curve leaving the forearm along its side and meeting the palm
+  // along the palm (no crease); b2 pinches it in the middle (a narrow, flattened wrist). Its weights (attribute 'bend')
+  // hand it from the forearm (1) to the hand (0) over its length, so a bent wrist bends (rigbatch.js: two bones).
+  if (o.wrist) {
+    const rim = fa?.rim || DEF_RIM, n = rim.length, ws = n * Math.max(1, Math.ceil(o.pSides / n)), fy = rim[0].y, ax = V3(0, fy, rim.reduce((t, q) => t + q.z, 0) / n), ph = Math.atan2(rim[0].x, rim[0].z - ax.z);
+    const rimAt = (j) => { const u = j / ws * n, s0 = Math.floor(u) % n; return rim[s0].clone().lerp(rim[(s0 + 1) % n], u - Math.floor(u)); }; // (the rim's polygon, resampled)
+    const R0 = Array.from({ length: ws }, (_, j) => rimAt(j)), tp = (q) => (M ? q.applyMatrix4(M) : q), td = (q) => (M ? q.transformDirection(M) : q);
+    const palmAt = (d, sc = 1) => { const t = Math.max(0, d / P), w = (PALM.w0 + (PALM.w1 - PALM.w0) * Math.min(1, t * 1.4)) * S * o.palmW, heel = 1 + (o.heel || 0) * Math.max(0, 1 - t / .55) ** 2; return ring(tp(at(d, (o.thenar ? .002 : 0) * S, -.001)), td(W.clone()), td(BK.clone()), w * sc, T / 2 * sc * heel, ws, o.pSec, ph); }; // (in step with the rim)
+    const drop = o.wrist === 'neck' ? .034 : .03;
+    let dJ = .1 * P; for (let d = 0; d <= P * .6; d += .002) { const q = tp(at(d, 0, 0)); dJ = d; if (q.y < fy - drop) break; }
+    const PJ = palmAt(dJ, 1.1), PI = palmAt(dJ + .014 * S, 1.02), Dd = td(D.clone()).normalize(), cJ = PJ.reduce((t, q) => t.add(q), V3()).divideScalar(ws);
+    const L = cJ.distanceTo(ax) * .42, down = V3(0, -1, 0);
+    const curve = (j, t) => { // a cubic from the rim (straight on down the forearm, its taper drawn in a little) to the palm (along it)
+      const p0 = R0[j], p3 = PJ[j], t0 = down;
+      const p1 = p0.clone().addScaledVector(t0, L), p2 = p3.clone().addScaledVector(Dd, -L), u = 1 - t;
+      return p0.clone().multiplyScalar(u * u * u).addScaledVector(p1, 3 * u * u * t).addScaledVector(p2, 3 * u * t * t).addScaledVector(p3, t * t * t);
+    };
+    const ts = [.16, .33, .5, .67, .84], pinch = (t) => (o.wrist === 'neck' ? 1 - .3 * Math.sin(Math.PI * Math.min(1, t * 1.1)) ** 2 : 1);
+    const body = ts.map((t) => { const pts = R0.map((_, j) => curve(j, t)), c = pts.reduce((q, v) => q.add(v), V3()).divideScalar(ws), k = pinch(t); return pts.map((v) => (o.wrist === 'neck' ? v.sub(c).multiply(V3(k * .85, 1, k)).add(c) : v)); });
+    const inner = (sc, dy) => R0.map((v) => v.clone().sub(ax).multiplyScalar(sc).add(ax).setY(fy + dy));
+    // a fist: its palm already fills the forearm's end (its root sits up inside it), a sleeve over it would only show its
+    // own outline; the open end gets a cap set a little up inside instead
+    if (grip) skin.grid([inner(.1, .016), inner(.6, .011), inner(.93, .004), R0.map((v) => v.clone())], ws);
+    else { skin.grid([inner(.2, .03), inner(.82, .016), R0.map((v) => v.clone())], ws); skin.grid([R0.map((v) => v.clone()), ...body, PJ, PI, PI.map((v) => v.clone().lerp(PI.reduce((t, q) => t.add(q), V3()).divideScalar(ws), .7))], ws); } // (the cap and the wrist apart: the rim's normals from the wrist's side only, along the forearm's, so their outlines meet)
+    wristW = { y0: grip ? tp(at(P, 0, 0)).y : cJ.y, fy, x1: grip ? rh + T * .3 : null }; // (a fist bends over the whole palm: the hand turns about the handle, not the wrist; the fingers round the handle stay on it)
+  }
+  const g = skin.geometry();
+  if (o.wrist) bendWeights(g, wristW);
+  return { skin: g, nail: nail && nail.geometry(), wrap: wrap && wrap.geometry() };
 }
+// b1-b3: each vertex's share of the forearm bone, by its height alone (so what touches moves together, nothing tears): 1 at
+// the forearm's end and above (inside it), easing to 0 where the wrist meets the palm (a fist: at the knuckles)
+const BEND = 'bend';
+function bendWeights(g, W) {
+  const p = g.attributes.position, w = new Float32Array(p.count), { y0, fy, x1 } = W, ss = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < p.count; i++) w[i] = ss((p.getY(i) - y0) / (fy - y0)) * (x1 ? Math.max(ss(p.getX(i) / x1), ss((p.getY(i) - y0) / (fy - y0) * 2 - 1)) : 1);
+  g.setAttribute(BEND, new THREE.BufferAttribute(w, 1));
+}
+const WRIST_R = .048; // the forearm's end (humanoid(): radius .048 at the bone's -.28; the hand bone sits at -.32, z +.02)
+// the forearm's rim in the hand bone's space when the rig's own is not known: humanoid()'s, six sides
+const DEF_RIM = Array.from({ length: 6 }, (_, j) => { const a = j / 6 * Math.PI * 2; return V3(WRIST_R * Math.sin(a), .04, -.02 + WRIST_R * Math.cos(a)); });
 const cache = new Map();
-export function handGeo(id, pose, side, k) {
-  const key = id + pose + side + k;
+export function handGeo(id, pose, side, k, fa = null) {
+  const key = id + pose + side + k + (fa && OPT[id]?.wrist ? fa.key : '');
   let g = cache.get(key);
   if (!g) {
-    if (side === 'L') g = mirror(handGeo(id, pose, 'R', k));
+    if (side === 'L') g = mirror(handGeo(id, pose, 'R', k, fa));
     else if (pose.startsWith('gripy')) { // a pole along the bone's y (the townsfolk's staffs): the fist turned to close round it, wrist up behind
-      const [, rr, cz] = pose.split(':'), g0 = handGeo(id, 'grip:' + rr, 'R', k), M = new THREE.Matrix4().makeTranslation(0, -.004, +cz).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
-      g = {}; for (const key in g0) { g[key] = g0[key] && g0[key].clone().applyMatrix4(M); g[key]?.computeBoundingSphere(); }
-    } else g = buildHand(id, pose, k);
+      const [, rr, cz] = pose.split(':'), M = new THREE.Matrix4().makeTranslation(0, -.004, +cz).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+      g = buildHand(id, 'grip:' + rr, k, M, fa);
+    } else g = buildHand(id, pose, k, null, fa);
     cache.set(key, g);
   }
   return g;
@@ -289,7 +341,9 @@ export function giveHands(r, o = {}, id = HANDS) {
     const ball = E.children.find((c) => c.isMesh && c.geometry.parameters?.radius === .055 && c.position.y < -.25);
     if (!ball) return r;
     const m0 = ball.material, col = m0.color ? '#' + m0.color.getHexString() : r.s?.skin || '#e2b08c';
-    ball.scale.set(.7, .56, .66); ball.position.y = -.29; // (the wrist, under the palm's root)
+    if (opt.wrist) ball.visible = false; // (b1-b3: the hand's own wrist joins the forearm)
+    else { ball.scale.set(.7, .56, .66); ball.position.y = -.29; } // (the wrist, under the palm's root)
+    if (opt.wrist === 'cuff') cuff(r, E, m0);
     const g = handGeo(id, 'relaxed', side, k);
     const skin = new THREE.Mesh(g.skin, m0); skin.castShadow = true; skin.name = 'hand' + side; skin.userData.hand = side; H.add(skin);
     const nail = g.nail ? new THREE.Mesh(g.nail, toon(mix(col, '#ffe9e2', .5))) : null;
@@ -300,7 +354,70 @@ export function giveHands(r, o = {}, id = HANDS) {
   }
   r.hands = { id, k, L: out.L, R: out.R, park: !(r.isV || r.male || r.warParts) }; // (heroes: Val, an online man)
   for (const side of ['L', 'R']) seat(r, side, 'relaxed');
+  fitWrists(r);
   return r;
+}
+// b1-b3: the wrist starts from the forearm's own rim (as built, or as cast.js sculptNpc reshaped it: call again after),
+// and the forearm loses its bottom cap (the wrist closes it; a cap's outline would draw a ring round the joint). The hand's
+// skin knows the forearm bone it bends from (rigbatch.js: userData.bend).
+const _fm = new THREE.Matrix4(), _fv = new THREE.Vector3();
+export function fitWrists(r) {
+  const A = r.hands; if (!A || !OPT[A.id]?.wrist) return r;
+  const H = r.handR, skinMat = A.R.skin.material;
+  const foreOf = (E) => E.children.find((m) => m.isMesh && m.material === skinMat && m.geometry.parameters?.radiusBottom > .03 && m.geometry.parameters.radiusBottom < .07 && m.position.y < -.08 && m.position.y > -.2);
+  for (const E of [r.elbowL, r.elbowR]) { const m = foreOf(E); if (m && !m.geometry.userData.capless) { const cg = wristArm(m.geometry, OPT[A.id].wrist !== 'neck'); m.geometry = cg; for (const c of m.children) if (c.userData.outline) c.geometry = cg; } }
+  const fore = foreOf(r.elbowR);
+  if (fore) {
+    const g = fore.geometry, q = g.parameters, p = g.attributes.position; fore.updateMatrix(); _fm.copy(fore.matrix).premultiply(new THREE.Matrix4().makeTranslation(-H.position.x, -H.position.y, -H.position.z));
+    const pts = []; // the side's bottom row: the first (radialSegments + 1) x (heightSegments + 1) vertices are the side, row by row
+    const row = q.heightSegments * (q.radialSegments + 1);
+    for (let j = 0; j < q.radialSegments; j++) pts.push(_fv.fromBufferAttribute(p, row + j).applyMatrix4(_fm).clone());
+    const cz = pts.reduce((t, v) => t + v.z, 0) / pts.length, ang = (v) => (Math.atan2(v.x, v.z - cz) + 2 * Math.PI) % (2 * Math.PI); pts.sort((a, b) => ang(a) - ang(b)); // (round from the thumb's side, whichever way the part was turned)
+    A.fa = { rim: pts, key: '|' + pts.map((v) => v.toArray().map((x) => x.toFixed(3)).join()).join(';') };
+  }
+  for (const side of ['L', 'R']) {
+    const h = A[side], g = handGeo(A.id, h.pose, side, A.k, A.fa);
+    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail]]) { if (!m || !geo) continue; for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; m.geometry = geo; }
+    h.skin.userData.bend = r['elbow' + side];
+  }
+  return r;
+}
+// the forearm for b1-b3: open at the wrist (the hand's wrist closes it), and a plain one (humanoid(): a straight taper)
+// narrowed over its lower half to a wrist's section, flatter than wide (WX across the palm's thickness, WZ thumb to little
+// finger), so the hand's wrist meets an end its own size. A forearm already shaped (cast.js sculptNpc: rows) keeps its shape.
+const WX = .033, WZ = .04, ARMS = [new WeakMap(), new WeakMap()];
+function wristArm(g, shape) {
+  let c = ARMS[+shape].get(g); if (c) return c;
+  const q = g.parameters;
+  if (q.heightSegments > 1 || !shape) { c = g.clone(); const gr = g.groups, end = gr.length >= 3 ? gr[2].start : g.index.count; c.setIndex(Array.from(g.index.array).slice(0, end)); c.clearGroups(); }
+  else {
+    c = new THREE.CylinderGeometry(q.radiusTop, q.radiusBottom, q.height, q.radialSegments, 6, true); const p = c.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z), t = Math.min(1, Math.max(0, ((q.height / 2 - y) / q.height - .38) / .62)), k = t * t * (3 - 2 * t);
+      const re = 1 / Math.hypot(x / rr / WX, z / rr / WZ), f = 1 + (Math.min(rr, re) / rr - 1) * k; p.setX(i, x * f); p.setZ(i, z * f);
+    }
+    c.computeVertexNormals();
+  }
+  c.userData.capless = true; c.parameters = q; ARMS[+shape].set(g, c); return c;
+}
+// b3: a bracer or sleeve on the forearm reaches down over the wrist: an open, slightly flared band in its own material on the
+// forearm bone (drawn with the bracer: no new draw), shown and hidden with it (r.warParts)
+const _cb = new THREE.Box3();
+function cuff(r, E, skinMat) {
+  let best = null;
+  for (const m of E.children) {
+    if (!m.isMesh || m.userData.outline || m.userData.hand || m.material === skinMat || !m.geometry?.attributes?.position) continue;
+    m.updateMatrix(); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); _cb.copy(m.geometry.boundingBox).applyMatrix4(m.matrix);
+    const rad = (_cb.max.x - _cb.min.x) / 2;
+    if (_cb.min.y > -.15 || _cb.min.y < -.3 || rad < .045 || rad > .09 || (best && _cb.min.y > best.y)) continue;
+    best = { m, y: _cb.min.y, rad };
+  }
+  if (!best) return null;
+  const y0 = best.y + .014, y1 = -.31, h = y0 - y1;
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(best.rad * .97, WRIST_R * 1.13, h, 14, 1, true), best.m.material);
+  c.position.set(0, (y0 + y1) / 2, 0); c.castShadow = true; c.userData.cuff = true; E.add(c);
+  if (r.warParts?.includes(best.m)) r.warParts.push(c);
+  c.visible = best.m.visible; return c;
 }
 // ---- the pose every frame
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _b = new THREE.Box3();
@@ -366,7 +483,7 @@ export function updateHands(r, st) {
     const h = A[side], p = handPose(r, side, st || {});
     if (p === h.pose) continue;
     h.pose = p; seat(r, side, p);
-    const g = handGeo(A.id, p, side, A.k);
+    const g = handGeo(A.id, p, side, A.k, A.fa);
     for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap]]) {
       if (!m || !geo) continue;
       for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo;

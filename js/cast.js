@@ -4,6 +4,7 @@
 import * as THREE from './three.module.min.js';
 import { mat, box, tcyl, ball, cone, pivot, humanoid, finish, sword, makeSteed, animateSteed, armIK, aimHand, legIK, skull, PXFACE, clothFit, capeFlap, refineRig, setFace, hangChain, LOD } from './models.js';
 import { addOutline } from './render.js';
+import { fitWrists } from './hands.js'; // Roy 29.10 ("a ball isn't necessary to connect the hand and the wrist"): ?hands=b1-b3
 import * as PG from './pxgods.js'; // the gods' and heroes' own parts as pixel art (round 16)
 import { PXART, ramp, rivet, kitMat, paFolds, paHem, paStitch, paBand, paLeather, paMetal, paHair, paCurl, paBeard, paWood, paLaces } from './pxart.js';
 import { pxDress, eyeGlow, pxRig } from './pxfoes.js'; // the monsters' pixel art (Cerberus, the Minotaur, Typhon, Scylla, Charybdis)
@@ -671,6 +672,7 @@ function sculptNpc(r) {
 function bake(r) {
   refineRig(r); // round 33: rounder parts before they are merged (models.js)
   sculptNpc(r); // round 33 (NPC): shaped limbs, sloped shoulders, pleated robes for the people V meets
+  fitWrists(r); // (Roy 29.10, ?hands=b1-b3: the wrist from the forearm's rim as it now is)
   const keep = new Set();
   const mark = (v, d = 0) => {
     if (!v || d > 2) return;
