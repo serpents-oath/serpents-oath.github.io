@@ -83,6 +83,7 @@ export async function extract(o = {}) {
   const UPD = await opt('../../js/update.js');
   const I18N = await opt('../../js/i18n.js');
   const BEST = await opt('../../js/bestiary.js');
+  const ML = await opt('../../js/mlevels.js'); // (the mini-boss leaders' +4, Roy 29.10)
   const DB = await opt('../../js/monsterdb.js'); // round 33 (MONSTERS spec): ~170 species; shape not fixed yet, read generically
   const D = { generated: new Date().toISOString(), build: UPD?.BUILD_ROUND ?? null, maxLevel: PROG?.MAX_LEVEL ?? 300 };
   const placeName = (id) => nm(T.PLACES[id]?.name) || L(id, id);
@@ -110,6 +111,13 @@ export async function extract(o = {}) {
     FARM: L('שדות וחוות', 'Farmland'), ROAD: L('צידי הדרכים', 'Roadsides') };
   D.biomes = Object.entries(T.B || {}).map(([k, v]) => ({ id: k.toLowerCase(), n: v, name: BIOME[k] || L(k, k) }));
   const biomeById = Object.fromEntries((D.biomes || []).map((b) => [b.n, b]));
+  // Roy 29.10 (the wiki's level bands): the levels each land is met at (the world sampled every 60 m, the story's floor at its start;
+  // the 5th to 95th in a hundred), so a kind that lives by its land and not a region still has a level range to be banded by
+  await part('biome levels', () => {
+    const H = T.HALF || 2000, acc = {};
+    for (let x = -H; x <= H; x += 60) for (let z = -H; z <= H; z += 60) { const h = T.heightAt(x, z), b = T.biomeAt(x, z, h); (acc[b] ||= []).push(RPG.monsterLevel(x, z, 0)); }
+    for (const b of D.biomes) { const l = (acc[b.n] || []).sort((a, c) => a - c); if (l.length) b.level = [l[Math.floor(l.length * .05)], l[Math.min(l.length - 1, Math.floor(l.length * .95))]]; }
+  });
   // where each kind lives: the spawner's own tables, read through its methods (biome lists by sampling, regions from regionAt)
   const where = {}; // id -> { biomes: {b: {day, night}}, regions: Set, elite: Set(biome/region) }
   const W0 = (id) => (where[id] ||= { biomes: {}, regions: {}, eliteIn: [] });
@@ -196,6 +204,10 @@ export async function extract(o = {}) {
       if (Array.isArray(lr)) m.levelRange = [lr[0], lr[lr.length - 1]];
       else if (lr && typeof lr === 'object' && (lr.min != null)) m.levelRange = [lr.min, lr.max ?? lr.min];
       else if (m.regions?.length && D.regions) { const ls = m.regions.map((r) => D.regions.find((q) => q.id === r.r)?.level).filter(Boolean).flat(); if (ls.length) m.levelRange = [Math.min(...ls), Math.max(...ls)]; }
+      if (!m.levelRange && m.biomes?.length) { const ls = m.biomes.filter((b) => (b.day || 0) + (b.night || 0) >= .01).map((b) => D.biomes.find((q) => q.id === b.b)?.level).filter(Boolean).flat(); if (ls.length) { m.levelRange = [Math.min(...ls), Math.max(...ls)]; m.levelFrom = 'biomes'; } } // (Roy 29.10: by its lands)
+      // Roy 29.10: a mini-boss (a pack's leader, mlevels.js LEADER: 45% of the packs of 2+ from level 15) stands LEADER.lvl (4) over its kind
+      if (ML?.LEADER && m.levelRange && !boss && !m.story && !m.elite && m.levelRange[1] >= ML.LEADER.minLevel && (!m.regions?.length || m.regions.some((r) => (r.pack?.[1] ?? 2) >= ML.LEADER.minGroup)))
+        m.leader = { level: [Math.max(m.levelRange[0], ML.LEADER.minLevel), m.levelRange[1]].map((l) => ML.leaderLevel(l)), plus: ML.LEADER.lvl, chance: ML.LEADER.chance };
       // drops: the spec's table when there is one, else the game's own roll (rpg.js lootFor), tallied over many kills
       m.drops = await part('drops ' + id, () => dropsOf(id, X, m, RPG, WPN, CAT));
       // anything else the monster catalog says about it (shown as-is, labelled by key)
@@ -231,14 +243,15 @@ export async function extract(o = {}) {
   // read as data; the bodies are built with its own maker (nothing is registered: this page runs the campaign, which stays as it is)
   const OB = await opt('../../js/online/bestiary.js');
   if (OB?.ROWS) {
-    D.onlineRegions = OB.BANDS.map((B) => ({ id: B.id, name: nm(B.name), level: B.lv.slice(), anchors: B.at.slice(), wild: B.wild || null, elite: B.elite, species: B.rows.map((r) => r.id) }));
+    D.onlineRegions = [...OB.BANDS, ...(OB.SEA_BANDS || [])].map((B) => ({ id: B.id, name: nm(B.name), level: B.lv.slice(), anchors: (B.at || []).slice(), wild: B.wild || null, elite: B.elite || null, sea: !B.at || undefined, species: (B.rows || OB.ROWS.filter((r) => r.band === B.id)).map((r) => r.id) })); // (the seas too, Roy 29.10)
     D.onlineMonsters = await part('online monsters', () => OB.ROWS.map((R) => {
       const E = ENT.ETYPES[R.b] || {}, X = dbBy[R.b] || {}, B = OB.BAND_BY_ID[R.band], k = OB.scaleOf(R) * (R.elite ? 1.25 : 1), hum = X.humanoidness ?? 0, hk = OB.humK(hum, R.lv);
       return { id: R.id, name: nm(R.name), level: R.lv, region: { id: B.id, name: nm(B.name), level: B.lv.slice() }, body: R.b, bodyName: nm(X.name) || nm(BEST?.BESTIARY?.[R.b]?.name),
         elite: !!R.elite, night: !!R.night, cave: R.hab === 'cave', ground: R.hab && R.hab !== 'cave' ? R.hab : null,
         size: { scale: Math.round(k * 100) / 100, height: r1((E.height || 1.8) * k) }, humanoid: hum, speedBonus: Math.round(OB.HUM.speed * hum * hk * 100), dmgBonus: Math.round(OB.HUM.dmg * hum * hk * 100),
         behaviour: { role: X.combatRole || null, aggression: X.aggressionProfile || null, group: X.groupingType || null, size: X.sizeClass || null },
-        skills: (R.sk || []).map((s) => ({ id: s, name: nm(OB.SKILLS[s]?.name) })), info: nm(BEST?.BESTIARY?.[R.b]?.info) };
+        skills: (R.sk || []).map((s) => ({ id: s, name: nm(OB.SKILLS[s]?.name) })), info: nm(BEST?.BESTIARY?.[R.b]?.info), sea: !!R.sea || undefined,
+        leader: ML?.LEADER && !R.elite && R.lv >= ML.LEADER.minLevel ? { level: ML.leaderLevel(R.lv), plus: ML.LEADER.lvl, chance: ML.LEADER.chance } : undefined }; // (a mini-boss leader: +4, Roy 29.10)
     }));
     if (o.portraits !== false && D.onlineMonsters) await part('online monster portraits', async () => {
       const SL = await opt('../../js/species/list.js'), K = await opt('../../js/species/kit.js'), SPEC = Object.fromEntries((SL?.SPECIES || []).map((s) => [s.id, s]));
@@ -510,6 +523,21 @@ export async function extractOnline(o = {}) {
       giver: q.giver ? { place: q.giver.place, role: q.giver.role } : null, after: q.after || [], steps: (q.steps || []).map((s) => nm(s.text)).filter(Boolean),
       reward: { items: (q.reward?.items || []).map(([id, n]) => ({ id, n, name: itemName(id) })), skill: q.reward?.skill || null, exp: q.reward?.exp ?? null, drachma: q.reward?.drachma ?? null } };
   }).sort((a, b) => (a.lvl || 0) - (b.lvl || 0)));
+  // ---- Roy 29.10: the bosses have their own section on the bestiary page (not in the level bands): the boss caves (bosscaves.js
+  // BOSS_CAVES, each at its one level) and the job quests' bosses (a step's boss: {id, base, name}, the archer's ARC_BOSSES, the
+  // rogue's ROG_BOSSES). A quest boss without a level of its own comes at her level: the quest's level is shown for it
+  O.bosses = await part('bosses', async () => {
+    const out = [], BC = await opt('../../js/online/bosscaves.js'), AQ = await opt('../../js/online/jobs/archer_quests.js'), RQ = await opt('../../js/online/jobs/rogue_quests.js');
+    for (const B of BC?.BOSS_CAVES || []) out.push({ id: 'cave:' + B.id, kind: 'cave', name: nm(B.name), title: nm(B.title), level: B.lv, party: B.party, body: B.base, near: B.near, nearName: nm(T.PLACES[B.near]?.name) });
+    const jq = (QS.QUESTS || []).filter((q) => q.jobs || /^q_(job|ult|oath|arrows)_/.test(q.id)), QB = Object.fromEntries(jq.map((q) => [q.id, q])), seen = new Set();
+    const add = (q, B, lv) => { const id = 'job:' + (B.id || q.id + ':' + (B.base || B.type)); if (seen.has(id)) return; seen.add(id); out.push({ id, kind: 'job', name: nm(B.name), title: nm(B.title), level: Math.round(lv ?? B.lv ?? q.lvl), atHer: B.lv == null && lv == null, body: B.base || B.type || null, quest: q.id, questTitle: nm(q.title) }); };
+    const walk = (q, v, d = 0) => { if (!v || typeof v !== 'object' || d > 6) return; if (Array.isArray(v)) { for (const x of v) walk(q, x, d + 1); return; }
+      for (const [k, x] of Object.entries(v)) { if ((k === 'boss' || k === 'bosses') && x && typeof x === 'object') { for (const B of [].concat(x)) if (B?.name && (B.base || B.type)) add(q, B); } else if (k !== 'name' && k !== 'title') walk(q, x, d + 1); } };
+    for (const q of jq) walk(q, q.steps);
+    for (const [qid, kind] of AQ?.ARC_BOSSES?.at || []) { const q = QB[qid], B = AQ.ARC_BOSSES.kinds[kind]; if (q && B) add(q, { ...B, id: 'arc_' + kind }, q.lvl + (B.dl || 0)); }
+    for (const B of RQ?.ROG_BOSSES || []) { const q = QB[B.q]; if (q) add(q, { ...B, id: 'rog_' + B.q }, q.lvl + (B.dl || 0)); }
+    return out.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'cave' ? -1 : 1) || a.level - b.level);
+  });
   O.stubQuests = (JQ.STUB_QUESTS || []).filter((s) => !(O.quests || []).some((q) => q.id === s.id)).map((s) => ({ id: s.id, lvl: s.lvl, giver: s.giver, title: nm(s.title) }));
 
   // ---- the jobs' weapons (6.1-6.5): the new kinds, every named piece as the catalog made it ('sa_' + its spec id)

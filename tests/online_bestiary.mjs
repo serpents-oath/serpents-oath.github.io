@@ -131,11 +131,12 @@ if (want('table') || want('spawn') || want('size') || want('skills')) {
       return out;
     });
     for (const [place, rows] of Object.entries(LIVE)) {
-      const bad = rows.filter((r) => !r.band || r.band !== r.want || r.lv !== r.fixed || !r.net), kinds = [...new Set(rows.map((r) => r.id))];
+      const bad = rows.filter((r) => !r.band || r.band !== r.want || r.lv !== (r.leader ? Math.min(300, r.fixed + 4) : r.fixed) || !r.net) /* (a mini-boss leader: its species' level + 4, Roy 29.10) */, kinds = [...new Set(rows.map((r) => r.id))];
       ok(`2. live spots round ${place}: only its region's species, each at its level, named`, rows.length >= 4 && bad.length === 0, { n: rows.length, kinds, bands: [...new Set(rows.map((r) => r.band))], bad: bad.slice(0, 4) });
       const plain = rows.filter((r) => !r.leader && !r.elite), hpBad = plain.filter((r) => Math.abs(r.hp - r.hpWant) > 2);
       ok(`2. ...their HP is the level's, x1.5 online (${place})`, plain.length > 0 && hpBad.length === 0, hpBad.slice(0, 3));
     }
+    { const L = Object.values(LIVE).flat().filter((r) => r.leader); ok('2. (Roy 29.10) a mini-boss leader stands 4 levels over its species (a wolf leader: the wolf + 4)', L.length > 0 && L.every((r) => r.lv === Math.min(300, r.fixed + 4)), L.slice(0, 4).map((r) => [r.id, r.fixed, r.lv])); }
     const CAVE = await page.evaluate(async () => {
       const g = __g, OB = g.obest, out = [];
       for (const c of (g.caves || []).slice(0, 40)) {

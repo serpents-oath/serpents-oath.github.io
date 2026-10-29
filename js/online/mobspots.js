@@ -19,7 +19,7 @@
 // closer together, on the ring's own ground rules (not in a town, rarely by a road), the region's density in their numbers.
 import * as T from '../terrain.js';
 import { ETYPES } from '../entities.js';
-import { rng, hashStr } from '../mlevels.js';
+import { rng, hashStr, leaderLevel } from '../mlevels.js';
 import { spawnScale, WILD_CAP } from './mobs.js';
 import { worldSeconds } from './shared.js';
 
@@ -197,7 +197,7 @@ export class MobSpots {
       const id = S.id + ':' + gen + ':' + i, fa = q() * TAU; // (drawn before any skip, so the rest of the pack lands the same)
       if (!ok || this.dead.has(id)) continue; // (one already killed in this window, here or by another player, stays dead)
       { const o = g.netAuth?.byNet?.get(id); if (o && !o.dead) { o.spot = S.id; s.live.push(o); continue; } } // (another player's page woke it first and it is here already, online/authority.js)
-      const e = sp.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
+      const e = sp.make(type, px, pz, PL ? { level: lead && i === 0 ? leaderLevel(PL.levels[i]) : PL.levels[i] /* (a leader: +4, Roy 29.10) */, leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
       if (e) { e.spot = S.id; e.netId = id; e.facing = fa; e._netSp = [type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0) | 4, 0]; s.live.push(e); } // (_netSp: a page near that has not woken this spot makes it from the runner's word)
     }
     if (!s.live.length) { s.live = null; s.restGen = gen + 1; }
