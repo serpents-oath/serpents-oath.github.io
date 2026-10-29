@@ -95,10 +95,11 @@ export const heroRigOf = (row) => () => makeHero(row.appearance, { weapon: false
 // saving to the server: g.onlineSave(record) from main.js autosave; leave() at Back to title; keepalive as the page goes.
 // t: { toast(text), lang() }. Returns the hooks.
 export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
-  let rev = row.rev | 0, last = null, pending = null, stale = false, lastAt = 0, timer = null;
+  let rev = row.rev | 0, last = null, pending = null, stale = false, lastAt = 0, timer = null, held = false, heldDirty = false;
   const MIN_GAP = 15000; // at most one save every 15 s (the game saves often: every discovery, every quest step)
-  async function send(rec) {
+  async function send(rec, force = false) {
     if (stale) return;
+    if (held && !force) { heldDirty = true; return; } // (a trade waits on the server with the rev of the last save: trade.js freeze)
     try { rev = await client.rpc('save_character_world', { p_id: row.id, p_world: rec, p_rev: rev }); lastAt = Date.now(); }
     catch (e) {
       if (e?.code === 'STALE_REV') { stale = true; toast?.(errorText(e, lang?.())); }
@@ -108,6 +109,7 @@ export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
   function save(rec, { now = false } = {}) {
     last = rec;
     if (stale) return Promise.resolve();
+    if (held) { heldDirty = true; return Promise.resolve(); }
     const wait = now ? 0 : Math.max(0, MIN_GAP - (Date.now() - lastAt));
     clearTimeout(timer);
     return new Promise((res) => {
@@ -130,6 +132,23 @@ export function onlineSession(g, client, row, { toast, lang, clock } = {}) {
     get stale() { return stale; },
     // Phase E: rpc/allocate_stats checks the same rev (it does not move it), so stats.js sends the one the saves last got back
     get rev() { return rev; },
+    // a trade (trade.js, Roy 29.10): freeze(rec) saves now and then holds every save, so the server's trade_confirm can check
+    // that the saved world it moves items in is the one this page last sent (the rev it gives back); thaw(newRev) takes the
+    // rev the trade left the row at (the server moved it on when it moved the items) and saves what waited. The window
+    // closing still saves (keepalive): the server then calls the trade off rather than move items from an older world
+    get held() { return held; },
+    async freeze(rec) {
+      held = true; clearTimeout(timer); if (rec) last = rec;
+      if (pending) await pending.catch(() => {});
+      if (last && !stale) await send(last, true);
+      return rev;
+    },
+    thaw(newRev) {
+      if (Number.isInteger(newRev) && newRev >= rev) rev = newRev;
+      const was = held; held = false;
+      if (was && last && !stale) return save(g.onlineRecord?.() || last, { now: true });
+      return Promise.resolve();
+    },
     // Back to title: save now, then paint and store the character's full-body picture with what it wears and holds now
     async leave(rec) {
       if (rec) last = rec;
