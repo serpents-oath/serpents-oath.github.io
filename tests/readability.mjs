@@ -6,7 +6,7 @@
 //   PORT=9891 node tests/readability.mjs                 (a static server serving this folder on PORT)
 //   AUDIT=<file.json>   also writes every measured row (the audit's raw data)
 //   SHOTS=<dir> TAG=<prefix>   screenshots of each window (TAG_<scene>_<lang>_<w>.png)
-//   ONLY=campaign|online|phone   one of the runs (the phone check goes with the campaign's);  CHECKS=0   measure only (for a run on the old code: no pass/fail)
+//   SCENES=tooltip,shop   only those scenes;  ONLY=campaign|online|phone   one of the runs (the phone check goes with the campaign's);  CHECKS=0   measure only (for a run on the old code: no pass/fail)
 // Prints one line per check and "READABILITY: n passed, m failed"; exits 1 on any failure.
 import fs from 'node:fs';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -134,6 +134,7 @@ const STRICT = new Set(['tooltip', 'tooltip-gear', 'tooltip-use', 'satchel', 'sk
 const exempt = (r) => /\bdisabled\b|:disabled/.test(r.sel) || r.dis || /\.more span\.arrow/.test(r.sel); // (the dialogue's blinking ▶ is measured mid-blink)
 
 async function run(mode, q, scenes) {
+  if (process.env.SCENES) scenes = scenes.filter(([n]) => process.env.SCENES.split(',').includes(n)); // (SCENES=a,b: only those)
   const { ctx, page } = await boot(q);
   for (const lang of LANGS) {
     await page.evaluate(async (lang) => { const I = await import('/js/i18n.js'); I.setLang(lang); __g.ui.relabel?.(); }, lang);
