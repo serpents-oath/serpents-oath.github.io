@@ -5,6 +5,7 @@
 //     TOSS.life s (a monster's drop: 120); a drag inside the satchel (onto her figure, a worn piece back) works as before;
 //     two throws at once never make more than she had
 //   online: A throws; B sees it at the same place; B can't take it in the owner window, A can at once; after it B picks it up
+//     (Roy 29.10: B in A's party takes it inside the window too)
 //     and it is gone on A; both reach it at once: exactly one gets it; the save goes out before the drop exists, a failed
 //     save keeps it in the satchel; a quest thing is refused
 //   PORT=9801 node tests/inv_drop.mjs [campaign|online]     SHOTS=/dir/ saves screenshots (he + en)
@@ -307,6 +308,17 @@ if (want('online')) {
   const p1 = await Promise.all([has(A.page, 'potion_hp'), has(B.page, 'potion_hp')]);
   const g2 = await Promise.all([A, B].map((P) => P.page.evaluate((net) => __g.pickups.filter((q) => q.net?.i === net && q.root.parent).length, d2?.net)));
   ok('online: both reach it at once: exactly one of them gets it (no copy)', (p1[0] - p0[0] + 1) + (p1[1] - p0[1]) === 1 && g2.every((x) => x === 0), { before: p0, after: p1, ground: g2 });
+  // Roy 29.10: "the dropper AND their party members can pick it up" in the window: A and B in one party, a long window; B takes it at once
+  for (const P of [A, B]) await P.page.evaluate(() => { __rt.layer.loot.LOOT.own = 600; const f = __rt.__ms0 || (__rt.__ms0 = __rt.myState); __rt.myState = () => ({ ...f(), party_id: 'party-test' }); });
+  const pp0 = await has(B.page, 'potion_hp'), ids1 = (await onGround(A.page, 'potion_hp')).map((d) => d.net);
+  await A.page.evaluate(() => __g.toss.toss('potion_hp', 1));
+  const d3 = (await onGround(A.page, 'potion_hp')).find((d) => !ids1.includes(d.net));
+  await A.page.evaluate(({ x, z }) => { __g.player.pos.set(x + 8, __g.world.ground(x + 8, z), z); }, d3);
+  const seen3 = await until(B.page, (i) => __g.pickups.some((L) => L.net?.i === i && L.net.pt === 'party-test'), d3?.net, 20);
+  await B.page.evaluate(({ x, z, net }) => { const L = __g.pickups.find((q) => q.net?.i === net); if (L) { L.t = Math.max(L.t, 1); } __g.player.pos.set(x, __g.world.ground(x, z), z); }, d3);
+  const gotP = await until(B.page, (n) => __g.hero.count('potion_hp') === n + 1, pp0, 60);
+  ok('online: a party member (B, A\'s party) picks up A\'s throw inside the owner window', seen3 && gotP, { seen3, b: await has(B.page, 'potion_hp'), pp0, d3 });
+  for (const P of [A, B]) await P.page.evaluate(() => { __rt.myState = __rt.__ms0; __rt.layer.loot.LOOT.own = 6; });
   // a failed save: nothing is made, it stays in the satchel
   const fl = await A.page.evaluate(async () => { __g.online = { rev: 5, async save() {} }; const n0 = __g.hero.count('potion_hp'), k0 = __g.pickups.length; const r = await __g.toss.toss('potion_hp', 1); return { r, kept: __g.hero.count('potion_hp') === n0, made: __g.pickups.length - k0 }; });
   ok('online: a save that fails: no drop, the item stays in the satchel', fl.r === false && fl.kept && fl.made === 0, fl);
