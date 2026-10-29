@@ -353,7 +353,8 @@ export async function extract(o = {}) {
     }
     return out;
   });
-  D.quests = await part('quests', () => (QS?.QUESTS || []).map((q) => ({ id: q.id, title: nm(q.title), lvl: q.lvl ?? null, giver: q.giver || null, after: q.after || [],
+  const jobQ = (q) => q.jobs || /^q_(job|ult|oath|arrows)_|^q_(four_paths|second_oath)$/.test(q.id); // Roy 29.10: the job quests have their own section (O.quests), never in the campaign's list
+  D.quests = await part('quests', () => (QS?.QUESTS || []).filter((q) => !jobQ(q)).map((q) => ({ id: q.id, title: nm(q.title), lvl: q.lvl ?? null, giver: q.giver || null, after: q.after || [],
     offer: nm(q.offer), steps: (q.steps || []).map((s) => nm(s.text)).filter(Boolean),
     reward: { items: (q.reward?.items || []).map(([id, n]) => ({ id, n, name: nm(WPN.ITEMS?.[id]?.name) || nm(CAT?.itemInfo?.(id)?.name) || nm(WPN.WEAPONS?.[id]?.name) || nm(WPN.GEAR?.[id]?.name) || L(id, id) })),
       exp: q.reward?.exp ?? null, drachma: q.reward?.drachma ?? q.reward?.money ?? null } })));
