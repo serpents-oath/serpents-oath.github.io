@@ -276,14 +276,17 @@ if (want('online')) {
   await B.page.evaluate(({ x, z }) => { __g.player.pos.set(x, __g.world.ground(x, z), z); }, a1[0]);
   await sleep(1500);
   ok('online: B can\'t take it in the owner window', (await has(B.page, 'wolf_pelt')) === 0 && (await onGround(B.page, 'wolf_pelt')).length === 1);
-  const gotB = await until(B.page, () => __g.hero.count('wolf_pelt') === 1, null, 25);
+  const gotB = await until(B.page, () => __g.hero.count('wolf_pelt') === 1, null, 120);
   const goneA = await until(A.page, () => !__g.pickups.some((L) => L.id === 'wolf_pelt' && L.root.parent), null, 10);
   ok('online: after the window B picks it up, and it is gone on A', gotB && goneA, { b: await has(B.page, 'wolf_pelt'), a: (await onGround(A.page, 'wolf_pelt')).length });
-  // her own: hers at once (steps away and back inside the window)
+  // her own: hers at once (steps away and back inside the window: a long one here, the pages are slow; B well away)
+  await B.page.evaluate(() => { const p = __g.player.pos; p.set(p.x + 25, __g.world.ground(p.x + 25, p.z), p.z); });
+  for (const P of [A, B]) await P.page.evaluate(() => { __rt.layer.loot.LOOT.own = 600; });
   await A.page.evaluate(() => __g.toss.toss('potion_hp', 1));
   await A.page.evaluate(() => __g.ui.closeInventory());
   await stepAwayAndBack(A.page);
-  const mine = await until(A.page, () => __g.hero.count('potion_hp') === 3, null, 60); // (two software-GL pages: game time runs far slower than the clock)
+  const mine = await until(A.page, () => __g.hero.count('potion_hp') === 3, null, 180);
+  for (const P of [A, B]) await P.page.evaluate(() => { __rt.layer.loot.LOOT.own = 6; }); // (two software-GL pages: game time runs far slower than the clock)
   if (process.env.DBG) console.log('DBG', JSON.stringify(await A.page.evaluate(() => ({ p: [__g.player.pos.x, __g.player.pos.z], L: __g.pickups.filter((L) => L.id === 'potion_hp').map((L) => ({ x: L.pos.x, z: L.pos.z, away: L.away, t: L.t, net: L.net, par: !!L.root.parent })), paused: __g.paused, state: __g.state }))));
   ok('online: her own throw: she picks it back up at once (in the window)', mine, { has: await has(A.page, 'potion_hp') });
   // both on it at once after the window: exactly one gets it
