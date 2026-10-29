@@ -190,6 +190,15 @@ if (want('game')) {
     const c1 = await talkTo(page, 'chiron');
     const fp = await page.evaluate(() => ({ act: !!__g.quests.act.q_four_paths, step: __g.jobQuests.stepOf('q_four_paths'), denKnown: !!__g.flags.jp?.denKnown, tracked: __g.quests.tracked }));
     ok('game 15.1: talking to Chiron starts "The Four Paths" and moves it to "visit a hall"; the Den is now known', !c1.none && fp.act && fp.step === 'hall' && fp.denKnown, fp);
+    // Roy 29.10: the giver's name is kept as its key (both languages), so a quest begun in English shows the Hebrew name in Hebrew;
+    // an older save's translated name is put back to the key
+    const gv = await page.evaluate(async () => {
+      const I = await import('/js/i18n.js'), Q = __g.quests, st = Q.act.q_four_paths, row = () => Q.trackerRows().find((r) => r.id === 'q_four_paths');
+      const out = { kind: typeof st.giver, en: I.t(row().giver) }; I.setLang('he'); out.he = I.t(row().giver); out.heList = I.t(Q.list().find((q) => q.id === 'q_four_paths').giver); I.setLang('en');
+      st.giver = 'Chiron'; for (let i = 0; i < 40 && typeof st.giver === 'string'; i++) await new Promise((r) => setTimeout(r, 250));
+      out.fixed = typeof st.giver === 'object' && st.giver.he === out.he; return out;
+    });
+    ok('game (Roy 29.10): a job quest\'s giver is kept as its key: begun in English, the Hebrew UI shows his Hebrew name; an older save\'s English name is mended', gv.kind === 'object' && gv.en === 'Chiron' && gv.he === 'כירון' && gv.heList === 'כירון' && gv.fixed, gv);
     const m = await hallAt(page, 'marathon');
     await page.evaluate(() => { __g.cam.yaw = Math.PI / 4; __g.cam.zoom = 2.2; });
     await goto(page, m.x + 3, m.z + 6, 4000);

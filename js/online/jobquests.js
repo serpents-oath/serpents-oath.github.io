@@ -24,6 +24,7 @@ import { addQuests } from '../quests.js';
 import { namedId } from './jobarms.js';
 import { resolve } from '../catalog.js';
 import { audio } from '../audio.js';
+import { PEOPLE } from './jobcast.js';
 
 export const HALL_OF = { warrior: 'marathon', archer: 'grove', rogue: 'den', mage: 'hecate' };
 export const MASTER_OF = { warrior: 'kallimachos', archer: 'atalanta', rogue: 'autolycus', mage: 'circe' };
@@ -327,6 +328,7 @@ export function installJobQuests(g, ctx) {
     const Qs = Q(); if (!Qs || !g.hero || g.state !== 'play') return;
     hook(Qs);
     acc += dt; if (acc < .25) return; const step = acc; acc = 0;
+    { for (const id of Object.keys(Qs.act)) { const st = Qs.act[id]; if (JQ_BY[id] && typeof st?.giver === 'string') { const P = Object.values(PEOPLE).find((x) => x?.n && (x.n.he === st.giver || x.n.en === st.giver)); if (P) st.giver = P.n; } } } // (an older save: the name as it was stored, translated, back to its key)
     const p = g.player?.pos; if (!p || g.world?.realm) return;
     // job: an oath sworn (also when she already had a job when she met Chiron)
     if (Qs.extStep('q_four_paths') === 'job' && g.jobs?.active) Qs.advanceExt('q_four_paths', 'job');
@@ -357,7 +359,9 @@ export function installJobQuests(g, ctx) {
   // ------------------------------------------------------------------ the API the halls' people call (jobplaces.js)
   const api = {
     act, done, stepOf,
-    begin: (id, who) => Q()?.begin(id, who ? t(who) : null),
+    // the giver's name as its key (L: both languages), translated where it is shown (Roy 29.10: a quest begun in English showed
+    // the English name in the Hebrew UI: it was stored already translated)
+    begin: (id, who) => Q()?.begin(id, who || null),
     advance: (id, stepId) => Q()?.advanceExt(id, stepId),
     track: (id) => { if (Q()?.track(id)) Q().refreshMarks(); },
     // q_second_oath: the trial a hall gives (the one of a job she does not hold)
