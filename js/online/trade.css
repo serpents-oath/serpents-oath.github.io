@@ -1,33 +1,47 @@
 /* BETA ONLINE (Roy 29.10): a player's Info and Equipment windows (js/online/inspect.js) and the trade window and its card
    (js/online/trade.js). The plate is the party / guild windows' (social.css .sowin); the item cells are the satchel's
    (style.css #inventory .bcell), at the same size. Online only. */
-.sowin.trinfo { width: min(470px, calc(100vw - 16px)); }
-.trg-wrap { display: flex; gap: 14px; align-items: stretch; padding: 4px 2px 8px; }
-.trg-fig { flex: none; width: 198px; height: 264px; border-radius: 12px; overflow: hidden; cursor: var(--cur-grab, grab); touch-action: none;
+.sowin.trinfo { width: min(300px, calc(100vw - 16px)); }
+/* (Roy 29.10 (2): compact: a 120 x 160 figure, a tight facts block, 12 px at the least) */
+.sowin.trinfo .whead { padding-block: 9px 7px; padding-inline: 12px 10px; }
+.sowin.trinfo .whead .ribbon > span { font-size: 16px; }
+html[lang="he"] .sowin.trinfo .whead .ribbon > span { font-size: 18px; }
+.sowin.trinfo .whead .x { width: 26px; height: 26px; font-size: 13px; }
+.sowin.trinfo .sobody { min-height: 0; padding-block: 8px; padding-inline: 10px 8px; }
+.trg-wrap { display: flex; gap: 8px; align-items: stretch; }
+.trg-facts { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; padding-top: 2px; }
+.trg-facts p { margin: 0; }
+.trg-figbox { flex: none; display: flex; align-items: center; gap: 2px; }
+.trg-fig { flex: none; width: 120px; height: 160px; border-radius: 9px; overflow: hidden; cursor: var(--cur-grab, grab); touch-action: none;
   background: radial-gradient(ellipse 60% 18% at 50% 88%, rgba(0, 0, 0, .45), transparent 70%), radial-gradient(circle at 50% 35%, rgba(246, 214, 122, .10), transparent 65%), rgba(255, 255, 255, .03);
   box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); }
-.trg-fig canvas { display: block; width: 198px; height: 264px; image-rendering: pixelated; }
-.trg-side { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.trg-facts { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
-.trg-facts p { margin: 0; }
-.trg-name { font: 700 22px/1.15 var(--font-title); color: var(--parch-hi); overflow-wrap: anywhere; text-shadow: 0 2px 0 #000; }
-.trg-lv { font: 500 14px/1.2 var(--font-body); color: var(--parch-2); }
-.trg-lv b { font: 400 13px/1 var(--font-num); color: var(--gold); }
-.trg-job { align-self: flex-start; padding: 5px 10px 4px; border-radius: 999px; font: 700 15px/1.2 var(--font-body); color: #1a0f17; background: linear-gradient(var(--bronze-hi), var(--bronze)); box-shadow: inset 0 0 0 1px #f6d67a; }
+.trg-fig canvas { display: block; width: 120px; height: 160px; image-rendering: pixelated; }
+.trg-name { font: 700 16px/1.15 var(--font-title); color: var(--parch-hi); overflow-wrap: anywhere; text-shadow: 0 2px 0 #000; }
+.trg-lv { font: 500 12px/1.2 var(--font-body); color: var(--parch-2); }
+.trg-lv b { font: 400 12px/1 var(--font-num); color: var(--gold); }
+.trg-job { align-self: flex-start; max-width: 100%; padding: 3px 8px 2px; border-radius: 999px; font: 700 12px/1.25 var(--font-body); color: #1a0f17; background: linear-gradient(var(--bronze-hi), var(--bronze)); box-shadow: inset 0 0 0 1px #f6d67a; }
 .trg-job.none { color: var(--parch-3); font-weight: 500; font-style: italic; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .2); }
-.trg-guild { display: flex; align-items: center; gap: 6px; font: 500 13px/1.3 var(--font-body); color: var(--parch-2); }
-.trg-guild b { color: var(--parch-hi); }
-.trg-guild .em { flex: none; width: 22px; height: 22px; border-radius: 5px; background: center / contain no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1px rgba(226, 173, 72, .4); }
-.trg-gone { margin: 8px 0; font: 500 14px/1.4 var(--font-body); color: var(--parch-3); }
-.trg-eq { align-self: stretch; min-height: 36px; }
-@media (max-width: 440px) { .trg-wrap { flex-direction: column; align-items: center; } .trg-side { align-self: stretch; } }
+.trg-guild { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: 500 12px/1.3 var(--font-body); color: var(--parch-2); }
+.trg-guild b { color: var(--parch-hi); overflow-wrap: anywhere; }
+.trg-guild .em { flex: none; width: 16px; height: 16px; border-radius: 4px; background: center / contain no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1px rgba(226, 173, 72, .4); }
+.trg-gone { margin: 4px 0; font: 500 12px/1.4 var(--font-body); color: var(--parch-3); }
+/* the Equipment arrow: a pixel chevron on the figure's outer side (right; left in Hebrew), turned back while Equipment is open */
+.trg-eq { flex: none; width: 20px; height: 48px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; color: var(--gold); background: rgba(0, 0, 0, .28);
+  box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); cursor: var(--cur-hand, pointer); }
+.trg-eq svg { fill: currentColor; filter: drop-shadow(1px 1px 0 #000); }
+html[dir="rtl"] .trg-eq svg { transform: scaleX(-1); }
+.trg-eq.open svg { transform: scaleX(-1); }
+html[dir="rtl"] .trg-eq.open svg { transform: none; }
+.trg-eq:hover:not(:disabled) { color: var(--parch-hi); background: rgba(226, 173, 72, .16); box-shadow: inset 0 0 0 1px var(--gold); }
+.trg-eq:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.trg-eq:disabled { opacity: .4; cursor: default; }
 
 .sowin.treq { width: min(320px, calc(100vw - 16px)); }
 .treq-list { list-style: none; margin: 0; padding: 2px 0 10px; display: flex; flex-direction: column; gap: 5px; }
 .treq-row { display: grid; grid-template-columns: 52px auto 1fr; align-items: center; gap: 4px 10px; padding: 4px 8px 4px 4px; border-radius: 10px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .14); cursor: help; }
 .treq-row:hover, .treq-row:focus-visible, .treq-row.hov { background: rgba(255, 255, 255, .08); outline: none; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
 .treq-ic { width: 48px; height: 48px; margin: 2px; border-radius: 9px; background: center / 48px 48px no-repeat #33232a; image-rendering: pixelated; box-shadow: inset 0 0 0 2px #5c4a3c, inset 0 0 0 3px #150c11; }
-.treq-sl { font: 500 11.5px/1 var(--font-body); color: var(--parch-3); white-space: nowrap; }
+.treq-sl { font: 500 12px/1 var(--font-body); color: var(--parch-3); white-space: nowrap; }
 .treq-nm { min-width: 0; font: 600 14px/1.25 var(--font-body); color: var(--parch-hi); overflow-wrap: anywhere; }
 
 /* the trade window */
@@ -59,7 +73,7 @@
 .trd-st.on::before, .trd-st.conf::before { content: '✓ '; }
 .trd-bag { margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, .16); }
 .trd-bag h4 { margin: 0 0 6px; font: 600 12.5px/1.2 var(--font-body); color: var(--parch-2); }
-.trd-hint, .trd-none { margin: 6px 0 0; font: 500 11.5px/1.35 var(--font-body); color: var(--parch-3); }
+.trd-hint, .trd-none { margin: 6px 0 0; font: 500 12px/1.35 var(--font-body); color: var(--parch-3); }
 .trd-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 0 0; }
 .trd-foot .sobtn { min-height: 34px; min-width: 92px; }
 .trd-foot .sobtn[aria-pressed="true"] { color: #082a26; background: var(--teal); box-shadow: inset 0 0 0 1px #9ff3e6; }

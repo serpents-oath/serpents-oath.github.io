@@ -25,7 +25,7 @@ import { WEAPON_ITEM } from './appearance.js';
 import { JOB_NAME, TIER_NAME } from './jobs.js';
 
 export const IX = {
-  info: L('מידע', 'Info'), equip: L('ציוד', 'Equipment'), close: L('סגירה', 'Close'),
+  info: L('מידע', 'Info'), equip: L('ציוד', 'Equipment'), eqShow: L('הצגת הציוד', 'Show equipment'), eqHide: L('הסתרת הציוד', 'Hide equipment'), close: L('סגירה', 'Close'),
   level: L('רמה', 'Level'), noJob: L('עוד בלי מקצוע', 'No job yet'), guild: L('גילדה', 'Guild'),
   worn: L('מה שהיא לובשת', 'What she wears'), wornM: L('מה שהוא לובש', 'What he wears'), turn: L('גררו כדי לסובב', 'Drag to turn'),
   gone: L('השחקן כבר לא כאן.', 'That player is not here any more.'), none: L('כלום', 'Nothing'),
@@ -144,12 +144,13 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     closeInfo();
     const p = player(id) || target;
     const W = gameWindow({ id: 'trinfo', title: t(IX.info), cls: 'trinfo', onClose: () => { info = null; closeEq(); sfx('inv_close'); } });
-    W.body.innerHTML = `<div class="trg-wrap"><div class="trg-fig" data-nodrag title="${tx(IX.turn)}"><canvas aria-label="${esc(p.name)}"></canvas></div>
-      <div class="trg-side"><div class="trg-facts"></div><button type="button" class="sobtn go trg-eq" data-a="equip">${tx(IX.equip)}</button></div></div>`;
+    // Roy 29.10 (2): compact; Equipment is a small pixel arrow on the figure's outer side (the side it opens on; mirrored in Hebrew)
+    W.body.innerHTML = `<div class="trg-wrap"><div class="trg-facts"></div><div class="trg-figbox"><div class="trg-fig" data-nodrag title="${tx(IX.turn)}"><canvas aria-label="${esc(p.name)}"></canvas></div>
+      <button type="button" class="trg-eq" data-a="equip" aria-controls="treqwin" aria-expanded="false" title="${tx(IX.eqShow)}" aria-label="${tx(IX.eqShow)}"><svg viewBox="0 0 5 9" width="10" height="18" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0h1v9H0zM1 1h1v7H1zM2 2h1v5H2zM3 3h1v3H3zM4 4h1v1H4z"/></svg></button></div></div>`;
     info = { id, W, sig: '' };
     const cv = W.el.querySelector('canvas'), fig = W.el.querySelector('.trg-fig');
     // one renderer for every Info window: its canvas moves into the new window (a WebGL context is not made per window)
-    try { if (!pv) pv = createPreview(cv, { size: [198, 264] }); else cv.replaceWith(pv.canvas); } catch (e) { console.warn('info preview', e); pv = null; }
+    try { if (!pv) pv = createPreview(cv, { size: [120, 160] }); else cv.replaceWith(pv.canvas); } catch (e) { console.warn('info preview', e); pv = null; }
     if (pv) { pv.state.yaw = 0; pv.state.zoom = 1; }
     // turned by a drag (the camera goes round her), drawn again while it turns
     let drag = null;
@@ -158,9 +159,9 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     const up = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
     fig.addEventListener('pointerup', up); fig.addEventListener('pointercancel', up);
     fig.addEventListener('dblclick', () => { if (pv) { pv.state.yaw = 0; draw(); } });
-    W.el.querySelector('.trg-eq').addEventListener('click', () => { sfx('ui'); openEq(id); });
+    W.el.querySelector('.trg-eq').addEventListener('click', () => { sfx('ui'); if (eq?.id === id) closeEq(); else openEq(id); });
     rigK = ''; renderInfo();
-    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 + (document.documentElement.dir === 'rtl' ? 170 : -170), Math.max(60, (innerHeight - r.height) / 2 - 30)); // (room beside it for Equipment)
+    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 + (document.documentElement.dir === 'rtl' ? 165 : -165), Math.max(60, (innerHeight - r.height) / 2 - 30)); // (room beside it for Equipment)
     sfx('inv_open');
     return info;
   }
@@ -184,8 +185,8 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     if (eq?.id === id) { eq.W.win.front(); return eq; }
     closeEq();
     const p = player(id); if (!p) return null;
-    const W = gameWindow({ id: 'treqwin', title: t(IX.equip), cls: 'treq', onClose: () => { eq = null; ui()?.itemTipHide?.(); } });
-    eq = { id, W, k: '' };
+    const W = gameWindow({ id: 'treqwin', title: t(IX.equip), cls: 'treq', onClose: () => { eq = null; ui()?.itemTipHide?.(); eqArrow(false); } });
+    eq = { id, W, k: '' }; eqArrow(true);
     const tip = (row) => { const x = eq?.list?.[+row.dataset.i]; if (x) ui()?.itemTipFor?.(row, { ...x.o, icon: iconFor(x.id) }, x.src); };
     W.body.addEventListener('mouseover', (e) => { const r = e.target.closest('.treq-row'); if (r) tip(r); });
     W.body.addEventListener('mouseout', (e) => { const r = e.target.closest('.treq-row'); if (r && !r.contains(e.relatedTarget)) ui()?.itemTipHide?.(); });
@@ -200,7 +201,13 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     sfx('inv_open');
     return eq;
   }
-  function closeEq() { eq?.W.close(); eq = null; }
+  function closeEq() { eq?.W.close(); eq = null; eqArrow(false); }
+  // the arrow beside the figure: points out while Equipment is shut, back while it is open
+  function eqArrow(open) {
+    const b = info?.W.el.querySelector('.trg-eq'); if (!b) return;
+    const lab = t(open ? IX.eqHide : IX.eqShow);
+    b.setAttribute('aria-expanded', String(open)); b.classList.toggle('open', open); b.title = lab; b.setAttribute('aria-label', lab);
+  }
 
   rt.onPlayers((list, ev) => { if (info && ev.ids?.includes(info.id)) renderInfo(); if (eq && ev.ids?.includes(eq.id)) renderEq(); });
   // Escape: these close first (the front one), before the settings open

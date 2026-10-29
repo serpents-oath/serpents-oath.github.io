@@ -190,12 +190,22 @@ await B.page.click('#rt-pmenu button[data-a="info"]');
 await until(B.page, () => !!document.querySelector('#trinfo .trg-job'), null, 30);
 await until(B.page, () => !!__g.inspect?.draws?.()?.frameNdc?.(), null, 60);
 const infoB = await B.page.evaluate(() => { const el = document.querySelector('#trinfo'); return el && { name: el.querySelector('.trg-name')?.textContent, lv: el.querySelector('.trg-lv b')?.textContent, job: el.querySelector('.trg-job')?.textContent, data: el.querySelector('.trg-job')?.dataset.job, guild: el.querySelector('.trg-guild b')?.textContent, framed: !!__g.inspect.draws()?.frameNdc?.() }; });
+const infoGeo = (P) => P.page.evaluate(() => {
+  const w = document.querySelector('#trinfo'), f = w.querySelector('.trg-fig').getBoundingClientRect(), a = w.querySelector('.trg-eq').getBoundingClientRect(), r = w.getBoundingClientRect(), b = w.querySelector('.trg-eq');
+  const fonts = [...w.querySelectorAll('.trg-facts *, .trg-facts')].filter((e) => e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
+  const q = document.querySelector('#treqwin')?.getBoundingClientRect();
+  return { w: Math.round(r.width), h: Math.round(r.height), fig: [Math.round(f.width), Math.round(f.height)], arrow: [Math.round(a.width), Math.round(a.height)], side: a.left >= f.right - 1 ? 'right' : a.right <= f.left + 1 ? 'left' : 'over',
+    gap: Math.round(a.left >= f.right - 1 ? a.left - f.right : f.left - a.right), minFont: Math.min(...fonts), points: new DOMMatrix(getComputedStyle(b.querySelector('svg')).transform).a < 0 ? 'left' : 'right', title: b.title, expanded: b.getAttribute('aria-expanded'), eqSide: q ? (q.left >= r.right - 1 ? 'right' : q.right <= r.left + 1 ? 'left' : 'over') : null };
+});
 const TIER = await B.page.evaluate(async () => { const J = await import('/js/online/jobs.js'); return { f2: J.TIER_NAME.archer[2].f, m2: J.TIER_NAME.archer[2].m, f1: J.TIER_NAME.archer[1].f, job: J.JOB_NAME.archer.f }; });
 ok('b. Info (Hebrew): her tier-2 title only, in the female form', infoB?.job === TIER.f2.he && infoB.data === 'archer:2', { infoB, want: TIER.f2.he });
 ok('b. Info: the one title, not the tier-1 one nor "job · title"', infoB.job.trim() === TIER.f2.he && !infoB.job.includes(TIER.f1.he) && !/[·:|]/.test(infoB.job), infoB.job);
 ok('b. Info: name, level, guild', infoB.name === NAME.A && infoB.lv === '40' && infoB.guild === 'Myrmidons', infoB);
 ok('b. Info: her figure is drawn (the preview framed her)', infoB.framed);
-await shot(B, 'he_info.png');
+const gB = await infoGeo(B); console.log('      Info (he):', JSON.stringify(gB));
+ok('b. Info is compact (at most 310 x 250, a 120 x 160 figure, no text under 12 px)', gB.w <= 310 && gB.h <= 250 && gB.fig[0] === 120 && gB.fig[1] === 160 && gB.minFont >= 12, gB);
+ok('b. the Equipment arrow sits right by the figure, on its outer side (left in Hebrew), pointing out, with its tooltip', gB.side === 'left' && gB.points === 'left' && gB.gap <= 6 && gB.title === 'הצגת הציוד' && gB.expanded === 'false', gB);
+await shot(B, 'he_info-v2.png');
 // A's English page on B (no job)
 await openMenu(A, ID.B);
 await A.page.click('#rt-pmenu button[data-a="info"]');
@@ -205,7 +215,18 @@ ok('b. Info (English) on a player with no job: "No job yet"', infoA.name === NAM
 // the English title of a tier-2 archer, from A's own page (her job module)
 ok('b. the same title in English: Scythian Archer', (await A.page.evaluate(async (id) => { const I = await import('/js/online/inspect.js'); return I.jobTitle(I.jobOf({ jb: 'archer:2' }), 'f'); })) === 'Scythian Archer');
 await until(A.page, () => !!__g.inspect?.draws?.()?.frameNdc?.(), null, 60);
-await shot(A, 'en_info.png');
+const gA = await infoGeo(A); console.log('      Info (en):', JSON.stringify(gA));
+ok('b. English: the arrow on the figure\'s right, "Show equipment"', gA.side === 'right' && gA.points === 'right' && gA.gap <= 6 && gA.title === 'Show equipment' && gA.minFont >= 12, gA);
+await shot(A, 'en_info-v2.png');
+// the arrow from the keyboard: Tab-reachable (a button), Enter opens Equipment on the right, Enter again shuts it
+await A.page.focus('#trinfo .trg-eq'); await A.page.keyboard.press('Enter');
+await until(A.page, () => !!document.querySelector('#treqwin') && document.querySelector('#trinfo .trg-eq').getAttribute('aria-expanded') === 'true', null, 30);
+await A.page.waitForTimeout(400); // (the arrow's turn)
+const gA2 = await infoGeo(A);
+ok('b. keyboard: Enter on the arrow opens Equipment to the right, the arrow now "Hide equipment"', gA2.expanded === 'true' && gA2.points === 'left' && gA2.title === 'Hide equipment' && gA2.eqSide === 'right', gA2);
+await shot(A, 'en_equipment-v2.png');
+await A.page.keyboard.press('Enter');
+ok('b. keyboard: Enter again shuts it', await until(A.page, () => !document.querySelector('#treqwin') && document.querySelector('#trinfo .trg-eq').getAttribute('aria-expanded') === 'false', null, 30));
 await A.page.evaluate(() => __g.inspect.closeInfo());
 
 // ======================================================== c. Equipment
@@ -219,11 +240,18 @@ await B.page.hover('#treqwin .treq-row:nth-child(1)');
 await until(B.page, () => document.querySelector('#itemtip')?.classList.contains('on'), null, 10);
 const tipB = await B.page.evaluate(() => ({ on: document.querySelector('#itemtip')?.classList.contains('on'), nm: document.querySelector('#itemtip .tt-nm')?.textContent, foot: !!document.querySelector('#itemtip .tt-foot'), stats: !!document.querySelector('#itemtip .tt-stats, #itemtip .bonus') }));
 ok('c. the satchel\'s hover card over a piece (name, numbers; no satchel moves)', tipB.on && tipB.nm === eqB[0].nm && !tipB.foot, tipB);
-await shot(B, 'he_equipment.png');
+await B.page.mouse.move(5, 5); await until(B.page, () => !document.querySelector('#itemtip')?.classList.contains('on'), null, 10);
+const gB2 = await infoGeo(B);
+ok('c. Hebrew: Equipment opens on the left of Info, the arrow turned back', gB2.eqSide === 'left' && gB2.points === 'right' && gB2.expanded === 'true' && gB2.title === 'הסתרת הציוד', gB2);
+await shot(B, 'he_equipment-v2.png');
 await B.page.mouse.move(5, 5);
+await B.page.click('#trinfo .trg-eq');
+ok('c. the arrow again shuts Equipment', await until(B.page, () => !document.querySelector('#treqwin'), null, 30));
 await B.page.evaluate(() => { __g.inspect.closeEq(); __g.inspect.closeInfo(); });
 
 // ======================================================== d. decline, and the card's own time
+// (the card's 20 s is long enough for a person, not for a slow software-GL page taking a screenshot: 120 s here, 4 s for its own test)
+await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 120; })));
 const ask = async () => { await openMenu(A, ID.B); await A.page.click('#rt-pmenu button[data-a="trade"]'); return until(B.page, () => !!document.querySelector('.trcard'), null, 30); };
 ok('d. A asks: B gets the card', await ask());
 await until(B.page, () => +getComputedStyle(document.querySelector('.trcard')).opacity > .9, null, 20); // the soinvin fade-in, slow on swiftshader
@@ -236,7 +264,7 @@ ok('d. B is free, its card gone', await B.page.evaluate(() => !__g.trade.state &
 await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 4; })));
 await ask();
 ok('d. unanswered, the card declines by itself (and A hears it)', await until(B.page, () => !document.querySelector('.trcard') && !__g.trade.state, null, 20) && await until(A.page, () => !__g.trade.state, null, 20));
-await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 20; })));
+await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 120; })));
 
 // ======================================================== e. a full trade both ways
 const held = (P) => P.page.evaluate((k) => ({ ...__g.hero.items, spare: __g.hero.copies(k.spare), boots: __g.hero.copies(k.boots) }), kitA);
