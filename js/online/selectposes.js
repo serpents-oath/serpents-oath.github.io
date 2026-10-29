@@ -307,3 +307,168 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   return r;
 }
 export const poseOf = (r) => r?._sp ? { kind: r._sp.kind, s: r._sp.s, off: r._sp.off, t: r._sp.t } : null;
+
+// =====================================================================================================================
+// The creator's idle (Roy 29.10: "In character creation, the hero you make shouldn't just stand there. I want her to move a
+// bit, look around in all directions as if she's trying to figure out where she is, and play with the weapon she has and
+// look at it, examining it"). Over the creator's rest (restPose) the hero lives through short acts, drawn one after the
+// other at random with a pause of plain breathing between (never the same act twice running, so it never reads as a loop):
+//   look      glances round in every direction, a little lost: far to one side, back over the other shoulder, up at the
+//             columns, down at the step; the head leads, the chest follows; now and then a hand shading the eyes, a shuffle
+//   shift     the weight from one leg to the other, a step in place with each foot
+//   examine   the weapon lifted before the eyes and turned in the hand (the flat, then the edge), sighted along; the free hand
+//             touches it (a sword's blade, an axe's bit), a spear held in both hands and sighted to its point
+//   practice  a slow practice cut (a sword, an axe: from over the shoulder down across) or a thrust (a spear), then back
+//   play      a sword twirled in the hand, an axe tossed end over end and caught, a spear tossed up spinning and caught
+//             (the select's own play, selectposes twirl / toss)
+// Every act fades in and out of the rest, so a change of weapon or look (a new rig) goes on in the same act at the same
+// moment, never a snap. calm (0..1) is lowered while the hero is turned by hand: the glances and steps fade, no new act
+// starts, so it never fights the drag. soft (prefers-reduced-motion): only small glances and a gentle look at the weapon.
+// The rig's root (its turn) is never touched. ?cidle=look,examine,... forces the acts in order (tests, pictures).
+const ACTS = { look: [6.4, 8.2], shift: [3.2, 3.6], examine: [6.4, 7.4], practice: [3.4, 3.6], play: [3, 3.2] };
+const SOFT_ACTS = ['look', 'examine'];
+const smooth = (a, b, x) => ease((x - a) / (b - a));
+export function idleState(seed = Math.random) {
+  const f = (param('cidle') || '').split(',').filter((k) => ACTS[k]);
+  return { t: 0, rnd: seed, act: null, a: 0, D: 0, wait: f.length ? .4 : 1.2, last: '', forced: f, fi: 0, g: { y: 0, x: 0, z: 0 }, gt: { y: 0, x: 0, z: 0 }, calm: 1, plan: null };
+}
+export const idleOf = (I) => I ? { act: I.act, a: +I.a.toFixed(2), t: +I.t.toFixed(2), calm: +I.calm.toFixed(2), gaze: +I.g.y.toFixed(2) } : null;
+function nextAct(I, soft) {
+  const f = I.forced.filter((k) => !soft || SOFT_ACTS.includes(k));
+  if (f.length) return f[I.fi++ % f.length];
+  const pool = (soft ? SOFT_ACTS : Object.keys(ACTS)).filter((k) => k !== I.last);
+  const w = { look: 3, shift: 1.4, examine: 2.6, practice: 1.3, play: 1.2 }; let s = 0; for (const k of pool) s += w[k];
+  let x = I.rnd() * s; for (const k of pool) { x -= w[k]; if (x <= 0) return k; } return pool[0];
+}
+// a plan for the act just begun: the glances of a look (each a direction and how long it is held), the side of a step
+function planOf(I, kind) {
+  const R = I.rnd, side = R() < .5 ? -1 : 1, P = { side };
+  if (kind === 'look') {
+    const far = [[1, -.05], [1.25, .06], [.55, -.32], [.4, .3], [.85, -.12], [.3, -.38]]; // (yaw, pitch: far, over the shoulder, up at the columns, down at the step)
+    let sd = side; P.gl = []; // (side to side: one way, then the other; the first two far, so both sides are looked at)
+    for (let t = .3, n = 0; n < 4; n++, sd = -sd) { const f = n < 2 ? far[[0, 1, 4][Math.floor(R() * 3)]] : far[Math.floor(R() * far.length)], h = 1.2 + R() * .7; P.gl.push({ t, y: f[0] * sd * (.85 + R() * .2), x: f[1], z: (R() - .5) * .22, h }); t += h; }
+    P.shade = R() < .45 ? Math.floor(R() * 4) : -1; P.step = R() < .5 ? 1 + Math.floor(R() * 2) : -1;
+  }
+  return P;
+}
+// the bones the idle moves besides the arms (restPose sets the arms whole each frame), as animateRig left them: put back
+// before the next animateRig step, so its smoothing never feeds on the idle's own offsets
+function undoIdle(r) { if (r._ciU) for (const [o, q, p] of r._ciU) { o.quaternion.copy(q); o.position.copy(p); } r._ciU = null; }
+function keepIdle(r) { r._ciU = [r.head, r.torso, r.hip, r.body, r.legL, r.legR, r.kneeL, r.kneeR].filter(Boolean).map((o) => [o, o.quaternion.clone(), o.position.clone()]); }
+// sample keyframes [[t, [hand], [dir]], ...] at time a: the hand (torso space) and the weapon's line, eased between keys
+function keys(K, a, h, d) {
+  let i = 0; while (i < K.length - 2 && a > K[i + 1][0]) i++;
+  const [t0, h0, d0] = K[i], [t1, h1, d1] = K[i + 1], u = ease((a - t0) / Math.max(1e-3, t1 - t0));
+  h.set(h0[0] + (h1[0] - h0[0]) * u, h0[1] + (h1[1] - h0[1]) * u, h0[2] + (h1[2] - h0[2]) * u);
+  d.set(d0[0] + (d1[0] - d0[0]) * u, d0[1] + (d1[1] - d0[1]) * u, d0[2] + (d1[2] - d0[2]) * u).normalize();
+}
+// a point of a weapon (weapon-local z) in the torso's space
+const _ti = new THREE.Matrix4();
+function onWeapon(r, W, z, out) { r.root.updateWorldMatrix(true, true); _ti.copy(r.torso.matrixWorld).invert(); return out.set(0, 0, z).applyMatrix4(W.matrixWorld).applyMatrix4(_ti); }
+// the free (left) hand closes on (or touches) a point of the weapon
+function leftTo(r, W, z, k, dir) { if (k < .001) return; onWeapon(r, W, z, _p); armIK(r, 'L', _p, k); aimHand(r, 'L', dir || lineDir(r, W, _z), k); }
+// a hand's up vector turned by roll about the line d (the weapon turned in the hand)
+function rollUp(d, roll, out) { const a = _v.set(0, 1, 0).addScaledVector(d, -d.y).normalize(); if (a.lengthSq() < 1e-6) a.set(1, 0, 0); const b = _v2.crossVectors(d, a); return out.copy(a).multiplyScalar(Math.cos(roll)).addScaledVector(b, Math.sin(roll)); }
+const _ih = new THREE.Vector3(), _id = new THREE.Vector3(), _iu = new THREE.Vector3();
+const ACT = {
+  look(r, I, a, k, P) { // the glances (the gaze itself is laid on in creatorIdle); a hand shading the eyes; a shuffle
+    let gl = null; for (const g of P.gl) if (a >= g.t) gl = g;
+    const end = P.gl.at(-1); if (gl && a < end.t + end.h) { I.gt.y = gl.y; I.gt.x = gl.x; I.gt.z = gl.z; } else { I.gt.y = 0; I.gt.x = 0; I.gt.z = 0; }
+    if (P.shade >= 0) { const g = P.gl[P.shade], w = k * smooth(g.t, g.t + .45, a) * (1 - smooth(g.t + g.h - .35, g.t + g.h, a)); // shading the eyes, looking far
+      if (w > .001) { const yy = I.g.y * .6; armIK(r, 'L', _l.set(-.04 + Math.sin(yy) * .2, .8, .08 + Math.cos(yy) * .14), w, _v.set(-1, -.3, 0)); aimHand(r, 'L', _d.set(Math.cos(yy), .15, -Math.sin(yy)).normalize(), w, _u.set(0, 1, 0)); } }
+    if (P.step >= 0) { const g = P.gl[P.step]; step(r, I, (a - g.t - .2) / .9, g.y > 0 ? 'R' : 'L', k * I.calm); }
+  },
+  shift(r, I, a, k, P) {
+    const s = P.side, u1 = (a - .35) / 1.1, u2 = (a - 1.75) / 1.1;
+    step(r, I, u1, s > 0 ? 'R' : 'L', k * I.calm); step(r, I, u2, s > 0 ? 'L' : 'R', k * I.calm);
+    I.gt.y = Math.sin(a * 1.3) * .2 * s; I.gt.x = .12;
+  },
+  examine(r, I, a, k, P, kind) {
+    const W = r.weaponR, D = I.D; if (!W) return;
+    const g0 = r.gripZ ?? 0, tip = W.userData.tip || 1;
+    if (kind === 'spear') { // in both hands across the body, the point up and ahead; turned about the shaft, sighted to the point
+      W.position.z += (g0 - W.position.z) * k;
+      keys([[0, [.3, .1, .09], [.12, 1, -.1]], [1, [.2, .34, .26], [-.5, .42, .75]], [3, [.17, .38, .27], [-.42, .55, .72]], [4.2, [.2, .33, .25], [-.68, .3, .67]], [D - 1, [.2, .34, .26], [-.5, .42, .75]], [D, [.3, .1, .09], [.12, 1, -.1]]], a, _ih, _id);
+      armIK(r, 'R', _ih, k); aimHand(r, 'R', _id, k, rollUp(_id, Math.sin(a * 1.6) * 1.1 * smooth(1, 2, a), _iu));
+      leftTo(r, W, .5, k * smooth(.6, 1.3, a) * (1 - smooth(D - 1.2, D - .6, a)));
+      const tp = onWeapon(r, W, tip * .9, _p); I.gt.y = Math.atan2(tp.x, tp.z) * .9; I.gt.x = -Math.atan2(tp.y - .75, Math.hypot(tp.x, tp.z)) * .8; I.gt.z = .08;
+      return;
+    }
+    const axe = kind === 'axe';
+    // before the eyes, the point up and to the left; turned in the hand (the flat, then the edge), then sighted along the edge
+    keys(axe
+      ? [[0, [.315, -.01, .13], [.16, -1, .34]], [1.1, [.27, .32, .3], [-.04, .88, .47]], [3.2, [.25, .36, .3], [-.1, .85, .5]], [4.4, [.16, .4, .28], [-.8, .4, .45]], [D - 1, [.27, .32, .3], [-.04, .88, .47]], [D, [.315, -.01, .13], [.16, -1, .34]]]
+      : [[0, [.315, 0, .12], [.16, -1, .2]], [1.1, [.15, .34, .3], [-.42, .75, .5]], [3.2, [.13, .38, .3], [-.35, .82, .45]], [4.4, [.12, .4, .26], [-.85, .32, .42]], [D - 1, [.15, .34, .3], [-.42, .75, .5]], [D, [.315, 0, .12], [.16, -1, .2]]], a, _ih, _id);
+    const roll = smooth(1, 1.8, a) * (Math.sin((a - 1) * 1.9) * 1.25) * (1 - smooth(D - 1.4, D - .8, a));
+    armIK(r, 'R', _ih, k); aimHand(r, 'R', _id, k, rollUp(_id, roll + (axe ? Math.PI / 2 : 0), _iu));
+    // the free hand: a fingertip along the blade, a thumb on the axe's bit
+    leftTo(r, W, tip * (axe ? .86 : .55), k * smooth(2.1, 2.7, a) * (1 - smooth(3.8, 4.3, a)), _d.set(.5, .2, .8).normalize());
+    const m = onWeapon(r, W, tip * .6, _p); I.gt.y = Math.atan2(m.x, m.z) * .85; I.gt.x = -Math.atan2(m.y - .78, Math.hypot(m.x, m.z)) * .85; I.gt.z = -.1 + roll * .05;
+  },
+  practice(r, I, a, k, P, kind) {
+    const W = r.weaponR; if (!W) return;
+    const g0 = r.gripZ ?? 0;
+    if (kind === 'spear') { // drawn back at the hip, a thrust ahead, back
+      W.position.z += (g0 - W.position.z) * k;
+      keys([[0, [.3, .1, .09], [.12, 1, -.1]], [.8, [.28, .18, -.06], [-.06, .2, 1]], [1.25, [.28, .18, -.08], [-.06, .2, 1]], [1.55, [.12, .28, .42], [-.08, .16, 1]], [2.1, [.12, .28, .42], [-.08, .16, 1]], [2.6, [.28, .18, -.04], [-.06, .2, 1]], [3.4, [.3, .1, .09], [.12, 1, -.1]]], a, _ih, _id);
+      armIK(r, 'R', _ih, k); aimHand(r, 'R', _id, k);
+      leftTo(r, W, .55, k * smooth(.4, .9, a) * (1 - smooth(2.6, 3.1, a)));
+      I.tw = (smooth(.6, 1.2, a) * .3 - smooth(1.25, 1.6, a) * .45 + smooth(2.2, 2.9, a) * .15) * k; I.gt.y = -I.tw * .8; I.gt.x = .05;
+      return;
+    }
+    const axe = kind === 'axe';
+    keys(axe
+      ? [[0, [.315, -.01, .13], [.16, -1, .34]], [.9, [.26, .62, -.04], [.1, .55, -.83]], [1.3, [.26, .64, -.06], [.1, .5, -.86]], [1.7, [.06, .22, .42], [-.05, -.3, .95]], [2.2, [.06, .22, .42], [-.05, -.3, .95]], [3.4, [.315, -.01, .13], [.16, -1, .34]]]
+      : [[0, [.315, 0, .12], [.16, -1, .2]], [.9, [.3, .5, .04], [.25, .9, -.3]], [1.3, [.3, .52, .03], [.25, .92, -.3]], [1.75, [-.12, .12, .36], [-.55, -.5, .66]], [2.25, [-.12, .12, .36], [-.55, -.5, .66]], [3.4, [.315, 0, .12], [.16, -1, .2]]], a, _ih, _id);
+    armIK(r, 'R', _ih, k); aimHand(r, 'R', _id, k, axe ? _iu.crossVectors(_id, _v.set(-1, 0, 0)).normalize() : undefined);
+    armIK(r, 'L', _l.set(-.34, .1 + .12 * smooth(1.3, 1.7, a), .14), k * .8); aimHand(r, 'L', _d.set(-.3, -.8, .4).normalize(), k * .8); // the free arm out for balance
+    I.tw = (smooth(.3, 1, a) * .28 - smooth(1.3, 1.75, a) * .55 + smooth(2.3, 3.2, a) * .27) * k; I.gt.y = -I.tw * .6; I.gt.x = .08;
+  },
+  play(r, I, a, k, P, kind) {
+    if (!r.weaponR) return;
+    const br = Math.sin((r.phase || 0) * .6);
+    if (kind === 'sword') twirl(r, k, Math.max(0, a - .55), br, false);
+    else toss(r, k, Math.min(1.9, Math.max(0, a - .3)), br, kind === 'spear');
+    I.gt.y = .1; I.gt.x = 0;
+  },
+};
+// a step in place with one foot (u: 0..1 through the step; the weight goes onto the other leg first)
+function step(r, I, u, side, k) {
+  if (k < .001 || u <= -.4 || u >= 1.4) return;
+  const w = smooth(-.4, 0, u) * (1 - smooth(1, 1.4, u)), lift = Math.sin(Math.PI * clamp01(u)) * .07, s = side === 'R' ? 1 : -1;
+  r.body.position.x -= s * .035 * w * k;
+  const fy = .1 - (r.hip.position.y - .02) - r.body.position.y, hz = r.hip.position.z, dx = r.body.position.x;
+  const L = side === 'L' ? lift : 0, R = side === 'R' ? lift : 0;
+  legIK(r, 'L', fy + L, .02 + L * .5 - hz, -.06 - dx / .85, k); legIK(r, 'R', fy + R, -.02 + R * .5 - hz, .06 - dx / .85, k);
+}
+// one frame of the creator's hero: dt seconds (0: the pose as it is, a new rig put in the same moment); calm 0..1 (lowered
+// while turned by hand); soft: reduced motion
+export function creatorIdle(r, I, dt, { calm = 1, soft = false } = {}) {
+  undoIdle(r);
+  const W = r.weaponR;
+  if (W) { r._ciB ||= { p: W.position.clone(), q: W.quaternion.clone() }; if (W.parent === r.handR) { W.position.copy(r._ciB.p); W.quaternion.copy(r._ciB.q); } }
+  const n = Math.round(dt * 60); for (let i = 0; i < n; i++) animateRig(r, 1 / 60, REST);
+  restPose(r);
+  keepIdle(r);
+  // the clock, the acts
+  I.t += dt; I.calm += (calm - I.calm) * Math.min(1, dt * 4);
+  if (I.act) { I.a += dt * (soft ? .7 : 1); if (I.a >= I.D) { I.last = I.act; I.act = null; I.wait = I.forced.length ? .6 : soft ? 3.5 + I.rnd() * 3 : 1.4 + I.rnd() * 2.6; } }
+  else if ((I.wait -= dt) <= 0 && I.calm > .6) { const kd = nextAct(I, soft); I.act = kd; I.a = 0; const [d0, d1] = ACTS[kd]; I.D = d0 + I.rnd() * (d1 - d0); I.plan = planOf(I, kd); }
+  const kind = !W ? '' : longW(r, W) ? 'spear' : isAxe(r, W) ? 'axe' : 'sword';
+  I.gt.y = Math.sin(I.t * .21) * .14 + Math.sin(I.t * .53 + 1) * .06; I.gt.x = Math.sin(I.t * .3) * .04; I.gt.z = 0; I.tw = 0;
+  if (I.act) {
+    const k = (soft ? .55 : 1) * smooth(0, .6, I.a) * (1 - smooth(I.D - .7, I.D, I.a));
+    ACT[I.act](r, I, I.a, k, I.plan, kind);
+    if (I.act !== 'look' && I.act !== 'shift') { const e = smooth(0, .5, I.a) * (1 - smooth(I.D - .8, I.D, I.a)); I.gt.y *= e; I.gt.x *= e; I.gt.z *= e; } // (the eyes go with the weapon only while it is up)
+  }
+  // the gaze: the head leads, the chest follows; slower in soft, smaller while turned by hand
+  const amp = (soft ? .45 : 1) * (.35 + .65 * I.calm), rate = Math.min(1, dt * (soft ? 1.6 : 3.2));
+  for (const c of ['y', 'x', 'z']) I.g[c] += (I.gt[c] * amp - I.g[c]) * rate;
+  const g = I.g;
+  r.head.rotation.y += g.y * .64; r.head.rotation.x += g.x * .8; r.head.rotation.z += g.z;
+  r.torso.rotation.y += g.y * .3 + (I.tw || 0); r.torso.rotation.x += Math.max(0, g.x) * .12;
+  // a weight shift now and then, the feet where they are
+  const sw = Math.sin(I.t * .37) * Math.sin(I.t * .13 + .6) * .022 * I.calm * (soft ? .5 : 1);
+  r.body.position.x += sw; r.legL.rotation.z -= sw / .85; r.legR.rotation.z -= sw / .85; r.torso.rotation.z -= sw * 1.2;
+  return r;
+}
