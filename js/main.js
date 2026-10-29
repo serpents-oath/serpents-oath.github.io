@@ -66,6 +66,7 @@ import { Interiors } from './interiors.js';
 import { GiantsQuest } from './giants.js';
 import { Vehicles } from './vehicles.js';
 import { MOUNTS, MOUNT_SKILL } from './mounts.js';
+import { installToss } from './toss.js'; // Roy 29.10: throw an item on the ground by dragging it out of the satchel
 import { Portals } from './portals.js';
 import { registerBosses } from './boss.js';
 import { registerUnderfoes } from './underfoes.js';
@@ -206,6 +207,7 @@ g.dropLoot = (id, n, x, z, special) => {
 };
 g.dropLoot.safe = true; // (interiors.js then leaves dropLoot alone)
 g.onLoot = (id, n) => give(id, n);
+installToss(g, { autosave: () => autosave(), refresh: () => { if (ui.invOpen) ui.refreshInventory(invData()); syncHud(true); }, toast: (x, ms) => ui.toast(x, ms), t }); // (g.toss, g.tossLoot: toss.js)
 
 // the player's hit: one blow h = [at, mul, extras] of combo move `combo` (see STYLE in entities.js); the weapon
 // decides reach and how many foes it cuts through, the move its arc, weight and knockback; specials ride on top
@@ -1970,6 +1972,7 @@ function invOpts(tab) {
       H.loseCopies(id, 1);
       ui.refreshInventory(invData()); autosave();
     },
+    onToss: (id, n) => g.toss.toss(id, n), tossInfo: (id) => ({ block: g.toss.tossBlock(id), have: g.toss.have(id), valuable: g.toss.valuable(id) }), // Roy 29.10: dragged out of the satchel onto the world (toss.js)
     onEquipGear: (id, slot) => {
       if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
       if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }

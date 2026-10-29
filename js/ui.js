@@ -111,6 +111,10 @@ const IX = {
   discardQ: L('להשליך את {x}?', 'Discard {x}?'), discard: L('להשליך', 'Discard'), keep: L('להשאיר', 'Keep'),
   restoresHp: L('משיב {p}% מהחיים', 'Restores {p}% health'), restoresMp: L('משיב {p}% מהמאנה', 'Restores {p}% mana'),
   slotEmpty: L('ריק: אפשר לגרור לכאן פריט מהתיק', 'Empty: drag an item here from the bag'),
+  // Roy 29.10: dragged out of the satchel onto the world, it is thrown on the ground (main.js onToss, toss.js)
+  toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
+  tossHow: L('כמה לזרוק? {x}', 'Drop how many? {x}'), tossAll: L('הכול', 'All'), tossDear: L('פריט {r}! הוא יישאר על הקרקע רק זמן מה.', '{r} item! It lies on the ground only for a while.'),
+  tossNo: L('אי אפשר לזרוק', "Can't drop"),
 };
 
 // round 33 INV (Roy: "in the satchel it says V and not VAL"): the hero's name as the character screens show it, in both
@@ -2306,7 +2310,7 @@ export function createUI(root) {
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo });
   ui.refreshInventory = (data, tab) => {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
@@ -2573,7 +2577,7 @@ export function createUI(root) {
       if (dbl) { actOn(e, b); return; }
       sfx('ui'); itemTipShow(b, e, inv.cur.all);
     });
-    P.addEventListener('pointerdown', (ev) => { const b = cellOf(ev), e = b && ent(b); if (e && e.kind !== 'item') dndDown(ev, b, { from: 'bag', e }); });
+    P.addEventListener('pointerdown', (ev) => { const b = cellOf(ev), e = b && ent(b); if (e && (e.kind !== 'item' || inv.cb.onToss)) dndDown(ev, b, { from: 'bag', e }); }); // (an item card drags too: only onto the world, to throw it)
     P.addEventListener('mouseover', (ev) => { const b = cellOf(ev); if (b && b !== tipFor && !dnd?.on) itemTipLater(b, ent(b), inv.cur.all); });
     P.addEventListener('mouseout', (ev) => { const b = cellOf(ev); if (b && !b.contains(ev.relatedTarget)) itemTipHide(); });
     P.addEventListener('focusin', (ev) => { const b = cellOf(ev); if (b && b.matches(':focus-visible')) itemTipShow(b, ent(b), inv.cur.all); });
@@ -2616,6 +2620,32 @@ export function createUI(root) {
     $('.drop', box).onclick = () => { cfmClose(); if (!inv || inv.cb.onDiscard?.(e.o.id) === false) return; sfx('ui'); };
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); back(); } });
     $('.keep', box).focus();
+  }
+  // Roy 29.10: a card let go over the world. A stack (or spare copies) asks how many in a small box in the satchel (all, at
+  // first); an Epic-or-better single asks once (toss.js TOSS.valuable); anything else goes at once. What may not be thrown
+  // (toss.js tossBlock: quest things, coins, heirlooms, what she wears) is said in a toast by main.js and stays.
+  async function tossAsk(b, e) {
+    if (!inv?.cb.onToss) return;
+    const id = e.o.id, I0 = inv.cb.tossInfo?.(id) || { have: e.kind === 'item' ? e.count : 1 };
+    const go = async (n) => { cfmClose(); if (!inv) return; const ok = await inv.cb.onToss(id, n); if (ok) sfx('ui'); };
+    if (I0.block || (I0.have <= 1 && !I0.valuable)) { go(1); return; }
+    cfmClose(); itemTipHide();
+    const N = Math.max(1, I0.have | 0), many = N > 1, name = t(e.name), rr = e.kind === 'item' ? e.o.rarity : e.rarity;
+    const box = h(`<div class="icfm itoss" role="alertdialog" aria-label="${tx(IX.toss)}"><p>${esc(fmt(t(many ? IX.tossHow : IX.tossQ), { x: name }))}</p>
+      ${I0.valuable ? `<p class="dear">${esc(fmt(t(IX.tossDear), { r: t(IX.rar?.[rr] || { he: rr, en: rr }) }))}</p>` : ''}
+      ${many ? `<div class="tn" dir="ltr"><button type="button" class="dec" aria-label="−1">−</button><input type="range" min="1" max="${N}" value="${N}" step="1" aria-label="${tx(IX.toss)}"><output>${N}</output><button type="button" class="inc" aria-label="+1">+</button><button type="button" class="all">${tx(IX.tossAll)}</button></div>` : ''}
+      <div class="cb"><button type="button" class="drop">${tx(IX.toss)}</button><button type="button" class="keep">${tx(IX.keep)}</button></div></div>`);
+    inv.book.appendChild(box);
+    const br = inv.book.getBoundingClientRect(), a = b?.isConnected ? b.getBoundingClientRect() : { bottom: br.top + br.height / 2 };
+    box.style.top = Math.round(Math.max(8, Math.min(a.bottom + 6, br.bottom - box.offsetHeight - 8) - br.top)) + 'px';
+    const r = $('input', box), out = $('output', box), val = () => (r ? Math.max(1, Math.min(N, +r.value | 0)) : 1);
+    const set = (v) => { if (!r) return; r.value = String(Math.max(1, Math.min(N, v))); out.textContent = r.value; };
+    if (r) { r.oninput = () => set(+r.value); $('.dec', box).onclick = () => set(val() - 1); $('.inc', box).onclick = () => set(val() + 1); $('.all', box).onclick = () => set(N); }
+    const back = () => { cfmClose(); if (b?.isConnected) b.focus({ preventScroll: true }); };
+    $('.keep', box).onclick = back;
+    $('.drop', box).onclick = () => go(val());
+    box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); back(); } else if (ev.key === 'Enter' && ev.target === r) { ev.preventDefault(); go(val()); } });
+    (r || $('.keep', box)).focus();
   }
   const GEAR_ORDER = ['head', 'body', 'feet', 'back'];
   const CORE_BONUS = new Set(['power', 'crit', 'guard', 'hp', 'speed']); // shown in the stat table already
@@ -2901,12 +2931,15 @@ export function createUI(root) {
     dnd = { ...info, el, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, ghost: null, over: null };
     addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true);
   }
-  const dndTargets = () => (dnd.from === 'bag' ? $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane'));
+  const dndTargets = () => (dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane'));
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
     if (dnd.from === 'bag') {
-      const s = el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
-      const v = el.closest('#previewwin'); return v ? { el: $('.pvview', v), ok: true } : null; // (anywhere on her figure's panel: its own slot)
+      const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
+      const v = dnd.e.kind !== 'item' && el.closest('#previewwin'); if (v) return { el: $('.pvview', v), ok: true }; // (anywhere on her figure's panel: its own slot)
+      // Roy 29.10: let go over the world (the satchel's own backdrop, or the view under it): thrown on the ground
+      if (inv?.cb.onToss && dnd.ghost && (el.id === 'inventory' || el.tagName === 'CANVAS')) { const why = inv.cb.tossInfo?.(dnd.e.o.id)?.block; return { el: dnd.ghost, ok: !why, ground: true, why }; }
+      return null;
     }
     const b = el.closest('#inventory .invpane'); return b ? { el: b, ok: true } : null; // a worn piece dropped back into the bag
   }
@@ -2927,6 +2960,7 @@ export function createUI(root) {
     const tg = dndTargetAt(ev.clientX, ev.clientY);
     if (dnd.over && dnd.over !== tg?.el) dnd.over.classList.remove('dropover', 'dropno');
     if (tg) tg.el.classList.add(tg.ok ? 'dropover' : 'dropno');
+    if (tg?.ground) dnd.ghost.dataset.l = tg.ok ? t(IX.tossHere) : t(IX.tossNo); // (its label under the ghost, style.css)
     dnd.over = tg?.el || null;
   }
   function dndEnd() {
@@ -2946,6 +2980,7 @@ export function createUI(root) {
     const D0 = dnd, tg = D0.on ? dndTargetAt(ev.clientX, ev.clientY) : null;
     dndEnd();
     if (!D0.on || !tg) return;
+    if (tg.ground) { tossAsk(D0.el, D0.e); return; }
     if (D0.from === 'bag') {
       if (!tg.ok) { ui.toast(esc(fmt(t(PD.wrongSlot), { s: t(PD_LAB[slotOfEntry(D0.e)]) })), 2600); return; }
       equipEntry(D0.e);

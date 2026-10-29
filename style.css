@@ -2277,6 +2277,16 @@ html[lang="he"] #inventory .invhead h2 { font-size: 21px; letter-spacing: 0; }
 #inventory .icfm .cb { display: flex; gap: 8px; }
 #inventory .icfm button { flex: 1; height: 32px; border: 0; border-radius: 9px; font: 600 13px/1 var(--font-body); color: var(--parch-hi); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); }
 #inventory .icfm .drop { color: #fff2e8; background: #8e2a24; box-shadow: inset 0 0 0 1px #e8604f; }
+/* Roy 29.10: throwing an item on the ground (ui.js tossAsk): how many, and a word for an Epic-or-better one */
+#inventory .itoss .dear { margin-top: -4px; font: 500 12.5px/1.3 var(--font-body); color: #ffc46a; }
+#inventory .itoss .tn { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+#inventory .itoss .tn input { flex: 1; min-width: 0; accent-color: var(--gold); }
+#inventory .itoss .tn output { min-width: 34px; text-align: center; font: 400 13px/1 var(--font-num); color: var(--parch-hi); }
+#inventory .itoss .tn button { flex: none; width: 30px; height: 28px; padding: 0; }
+#inventory .itoss .tn .all { width: auto; padding: 0 10px; }
+.dndghost[data-l].dropover::after, .dndghost[data-l].dropno::after { content: attr(data-l); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  padding: 4px 8px; border-radius: 7px; font: 600 12px/1 var(--font-body); color: var(--parch-hi); background: #1f141b; box-shadow: 0 0 0 1px var(--bronze-hi); }
+.dndghost.dropno::after { color: #ffb0a4; }
 /* the quests: one list, a quest opens in place */
 #inventory .qlist4 { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
 #inventory .qh { margin: 6px 4px 2px; font: 600 11px/1 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--parch-3); }
