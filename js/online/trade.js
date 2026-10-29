@@ -47,8 +47,8 @@ export const TX = {
   busy: L('{name} עסוקה כרגע.', '{name} is busy right now.'), busyM: L('{name} עסוק כרגע.', '{name} is busy right now.'),
   noAnswer: L('אין תשובה מ{name}.', 'No answer from {name}.'),
   tooFar: L('צריך לעמוד קרוב יותר כדי לסחור.', 'Stand closer to trade.'), inFight: L('אי אפשר לסחור באמצע קרב.', "You can't trade in the middle of a fight."),
-  already: L('את כבר באמצע מסחר.', "You're already trading."),
-  you: L('את נותנת', 'You give'), they: L('{name} נותנת', '{name} gives'), theyM: L('{name} נותן', '{name} gives'),
+  already: L('את כבר באמצע מסחר.', "You're already trading."), alreadyM: L('אתה כבר באמצע מסחר.', "You're already trading."),
+  you: L('את נותנת', 'You give'), youM: L('אתה נותן', 'You give'), they: L('{name} נותנת', '{name} gives'), theyM: L('{name} נותן', '{name} gives'),
   bag: L('מהתיק שלך', 'From your satchel'), bagHint: L('לחיצה מוסיפה אחד, Shift מוסיף הכול. לחיצה על פריט בצד שלך מחזירה אותו.', 'Click adds one, Shift adds all. Click a thing on your side to take it back.'),
   bagEmpty: L('אין בתיק שלך משהו שאפשר לסחור בו.', 'Nothing in your satchel can be traded.'),
   drachma: L('דרכמות', 'Drachmas'),
@@ -139,6 +139,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   const m = (p) => p?.appearance?.body === 'm';
   const nameOf = (id) => rt.players().get(id)?.name || T?.name || '?';
   const g1 = (f, mf, id) => (m(rt.players().get(id)) ? mf : f); // the player's form (Hebrew: she / he)
+  const iAmM = () => g.onlineChar?.body === 'm'; // (my own Hebrew form: the body chosen at creation)
   const send = (k, o = {}) => (T ? rt.sendZone('tr', { k, id: T.id, to: T.other, ...o }) : null);
   const fighting = () => !!(g.inCombat?.() || g.storyFight || (g.enemies || []).some((e) => e.state === 'chase' && !e.dead && g.player && e.pos.distanceTo(g.player.pos) < 20));
   const distTo = (id) => { const p = rt.players().get(id), P = g.player?.pos; return p && P && Number.isFinite(p.x) ? Math.hypot(p.x - P.x, p.z - P.z) : Infinity; };
@@ -153,7 +154,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
 
   // ---------------------------------------------------------------- 1. asking
   function request(p) {
-    if (T) { toast(t(TX.already)); return false; }
+    if (T) { toast(t(iAmM() ? TX.alreadyM : TX.already)); return false; }
     if (fighting() || g.player?.dead) { toast(t(TX.inFight)); return false; }
     if (distTo(p.character_id) > TRADE.reach) { toast(t(TX.tooFar)); return false; }
     hearServer();
@@ -188,7 +189,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     Object.assign(T, { phase: 'open', mine: { d: 0, i: [] }, theirs: { d: 0, i: [] }, mv: 0, tv: 0, myLock: false, theirLock: null, theirConf: false, at: performance.now() });
     W = gameWindow({ id: 'trwin', title: t(TX.trade), cls: 'trwin', onClose: () => { W = null; ui()?.itemTipHide?.(); if (T && T.phase !== 'end') end('cancel'); } });
     W.sub.textContent = T.name;
-    W.body.innerHTML = `<div class="trd-cols"><section class="trd-side mine"><h3>${tx(TX.you)}</h3><div class="trd-grid" data-side="mine"></div>
+    W.body.innerHTML = `<div class="trd-cols"><section class="trd-side mine"><h3>${tx(iAmM() ? TX.youM : TX.you)}</h3><div class="trd-grid" data-side="mine"></div>
         <label class="trd-dr"><span class="trd-coin" aria-hidden="true"></span><input type="number" min="0" step="1" inputmode="numeric" name="trdrachma" value="0" aria-label="${tx(TX.drachma)}"><small>${tx(TX.drachma)}</small></label><p class="trd-st"></p></section>
       <section class="trd-side theirs"><h3></h3><div class="trd-grid" data-side="theirs"></div><p class="trd-dr them"><span class="trd-coin" aria-hidden="true"></span><b dir="ltr">0</b><small>${tx(TX.drachma)}</small></p><p class="trd-st"></p></section></div>
       <div class="trd-bag"><h4>${tx(TX.bag)}</h4><div class="trd-grid bag" data-side="bag"></div><p class="trd-hint">${tx(TX.bagHint)}</p></div>

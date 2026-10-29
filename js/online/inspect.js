@@ -61,9 +61,18 @@ export function wornOf(p) {
 }
 const lookKey = (p) => [weaponOf(p), ...GEAR_SLOTS.map((s) => gearOf(p)[s] || ''), p?.dress || '', JSON.stringify(p?.appearance || {})].join('|');
 
-// an icon into an element's background (iconFor gives a data URL, or a promise of one)
+// an icon into an element's background (iconFor gives a data URL, or a promise of one); until it comes, the satchel's own
+// small sprite for its kind (ui.js fbIcon: an icon can take a while to be drawn the first time)
+const FB_SLOT = { head: 'helm', body: 'armor', feet: 'boots', shield: 'shield', back: 'chevrons' };
+function fbOf(id) {
+  const w = WEAPONS[id] || forgedWeapon(id); if (w) return w.style === 'dual' ? 'dual' : w.style === 'twohand' || w.style === 'polearm' ? 'axe' : 'sword';
+  let G = null; try { G = GEAR[id] || itemOf(id); } catch { /* */ } if (G?.slot && FB_SLOT[G.slot]) return FB_SLOT[G.slot];
+  return /^potion_mp/.test(id) ? 'potion-mp' : /^potion/.test(id) ? 'potion' : 'diamond';
+}
 export function putIcon(el, id) {
-  try { const u = iconFor(id); if (typeof u === 'string') el.style.backgroundImage = `url('${u}')`; else u?.then?.((x) => { if (x && el.isConnected !== false) el.style.backgroundImage = `url('${x}')`; }).catch(() => {}); } catch { /* no icon */ }
+  if (!el.style.backgroundImage) { el.style.backgroundImage = `var(--pi-${fbOf(id)})`; el.style.backgroundSize = '28px 28px'; }
+  const real = (u) => { el.style.backgroundImage = `url('${u}')`; el.style.backgroundSize = ''; };
+  try { const u = iconFor(id); if (typeof u === 'string') real(u); else u?.then?.((x) => { if (x) real(x); }).catch(() => {}); } catch { /* no icon */ }
 }
 export function onlineCss() {
   for (const [id, href] of [['so-social-css', new URL('./social/social.css', import.meta.url).href], ['so-trade-css', new URL('./trade.css', import.meta.url).href]]) {
@@ -151,7 +160,7 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     fig.addEventListener('dblclick', () => { if (pv) { pv.state.yaw = 0; draw(); } });
     W.el.querySelector('.trg-eq').addEventListener('click', () => { sfx('ui'); openEq(id); });
     rigK = ''; renderInfo();
-    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 - 150, Math.max(60, (innerHeight - r.height) / 2 - 30));
+    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 + (document.documentElement.dir === 'rtl' ? 170 : -170), Math.max(60, (innerHeight - r.height) / 2 - 30)); // (room beside it for Equipment)
     sfx('inv_open');
     return info;
   }
@@ -185,7 +194,9 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     renderEq();
     // beside the Info window (after it: to its right, in Hebrew to its left)
     const a = info?.W.el.getBoundingClientRect(), r = W.el.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
-    if (!W.win.restore()) W.win.place(a ? (rtl ? a.left - r.width - 10 : a.right + 10) : (innerWidth - r.width) / 2, a ? a.top : 80);
+    const after = a && (rtl ? a.left - r.width - 10 : a.right + 10), before = a && (rtl ? a.right + 10 : a.left - r.width - 10);
+    const fits = (x) => x != null && x >= 0 && x + r.width <= innerWidth;
+    if (!W.win.restore()) W.win.place(!a ? (innerWidth - r.width) / 2 : fits(after) ? after : fits(before) ? before : after, a ? a.top : 80);
     sfx('inv_open');
     return eq;
   }

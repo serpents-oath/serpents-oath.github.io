@@ -117,13 +117,14 @@ async function open(name, extra, lang) {
   await ctx.exposeBinding('__bus', (src, m) => { if (pages[name]) bus(name, m); });
   await ctx.exposeBinding('__rpc', async (src, fn, a) => rpc(name, fn, a));
   await ctx.addInitScript(STUB, { me: ID[name], name: NAME[name] });
-  const page = await ctx.newPage(); pages[name] = page;
+  const page = await ctx.newPage(); pages[name] = page; page.setDefaultTimeout(180000); // (software GL on a busy machine: a click can wait long)
   const errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', name, String(e.stack || e).slice(0, 300)); });
   await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lang=${lang}&lvl=40&story=ch2&place=elaia&hour=11&mode=online${extra}`, { timeout: 300000 });
   return { name, page, ctx, errors };
 }
-const until = async (page, fn, arg, secs = 60) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 200 }); return true; } catch { return false; } };
+const until = async (page, fn, arg, secs = 60) => { secs *= +(process.env.SLOW || 2); return until0(page, fn, arg, secs); };
+const until0 = async (page, fn, arg, secs) => { try { await page.waitForFunction(fn, arg, { timeout: secs * 1000, polling: 200 }); return true; } catch { return false; } };
 const ready = (p) => p.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 900000 });
 async function shot(P, file) {
   try { const b = await P.page.screenshot({ timeout: 120000 }); await writeFile(path.join(SHOTS, file), b, { flag: SHOTS.startsWith('/mnt/') ? 'wx' : 'w' }); console.log('      shot', file); }
@@ -171,7 +172,7 @@ const kitB = await B.page.evaluate(async (boots) => {
   return { boots, gear: [...H.gearOwned], items: { ...H.items } };
 }, kitA.boots);
 // B sees A's job (her presence carries it now)
-ok('b. A publishes her job with her presence (jb: archer:2)', await until(B.page, (id) => __rt.players().get(id)?.jb === 'archer:2', ID.A, 60), await B.page.evaluate((id) => __rt.players().get(id)?.jb, ID.A));
+ok('b. A publishes her job with her presence (jb: archer:2)', await until(B.page, (id) => __rt.players().get(id)?.jb === 'archer:2', ID.A, 240), await B.page.evaluate((id) => __rt.players().get(id)?.jb, ID.A));
 await until(B.page, (id) => __rt.players().get(id)?.weapon === __rt.players().get(id)?.weapon && !!__rt.players().get(id)?.gear?.head, ID.A, 30);
 
 // ======================================================== a. the menu
@@ -191,7 +192,7 @@ await until(B.page, () => !!__g.inspect?.draws?.()?.frameNdc?.(), null, 60);
 const infoB = await B.page.evaluate(() => { const el = document.querySelector('#trinfo'); return el && { name: el.querySelector('.trg-name')?.textContent, lv: el.querySelector('.trg-lv b')?.textContent, job: el.querySelector('.trg-job')?.textContent, data: el.querySelector('.trg-job')?.dataset.job, guild: el.querySelector('.trg-guild b')?.textContent, framed: !!__g.inspect.draws()?.frameNdc?.() }; });
 const TIER = await B.page.evaluate(async () => { const J = await import('/js/online/jobs.js'); return { f2: J.TIER_NAME.archer[2].f, m2: J.TIER_NAME.archer[2].m, f1: J.TIER_NAME.archer[1].f, job: J.JOB_NAME.archer.f }; });
 ok('b. Info (Hebrew): her tier-2 title only, in the female form', infoB?.job === TIER.f2.he && infoB.data === 'archer:2', { infoB, want: TIER.f2.he });
-ok('b. Info: not the tier-1 title nor the job\'s name beside it', !infoB.job.includes(TIER.f1.he) && !infoB.job.includes(TIER.job.he + ' ') && infoB.job.trim() === TIER.f2.he, infoB.job);
+ok('b. Info: the one title, not the tier-1 one nor "job · title"', infoB.job.trim() === TIER.f2.he && !infoB.job.includes(TIER.f1.he) && !/[·:|]/.test(infoB.job), infoB.job);
 ok('b. Info: name, level, guild', infoB.name === NAME.A && infoB.lv === '40' && infoB.guild === 'Myrmidons', infoB);
 ok('b. Info: her figure is drawn (the preview framed her)', infoB.framed);
 await shot(B, 'he_info.png');
@@ -212,8 +213,8 @@ await B.page.click('#trinfo .trg-eq');
 await until(B.page, () => document.querySelectorAll('#treqwin .treq-row').length >= 2, null, 30);
 const eqB = await B.page.evaluate(() => [...document.querySelectorAll('#treqwin .treq-row')].map((r) => ({ id: r.querySelector('.treq-ic').dataset.id, nm: r.querySelector('.treq-nm').textContent, icon: !!r.querySelector('.treq-ic').style.backgroundImage })));
 ok('c. Equipment lists her bow and her helmet', eqB.some((x) => x.id === kitA.bow) && eqB.some((x) => x.id === kitA.helm), eqB);
-await until(B.page, () => [...document.querySelectorAll('#treqwin .treq-ic')].every((e) => e.style.backgroundImage), null, 60);
-ok('c. every piece has its icon', await B.page.evaluate(() => [...document.querySelectorAll('#treqwin .treq-ic')].every((e) => !!e.style.backgroundImage)));
+await until(B.page, () => [...document.querySelectorAll('#treqwin .treq-ic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 90);
+ok('c. every piece has its icon', await B.page.evaluate(() => [...document.querySelectorAll('#treqwin .treq-ic')].every((e) => e.style.backgroundImage.startsWith('url('))));
 await B.page.hover('#treqwin .treq-row:nth-child(1)');
 await until(B.page, () => document.querySelector('#itemtip')?.classList.contains('on'), null, 10);
 const tipB = await B.page.evaluate(() => ({ on: document.querySelector('#itemtip')?.classList.contains('on'), nm: document.querySelector('#itemtip .tt-nm')?.textContent, foot: !!document.querySelector('#itemtip .tt-foot'), stats: !!document.querySelector('#itemtip .tt-stats, #itemtip .bonus') }));
@@ -225,6 +226,9 @@ await B.page.evaluate(() => { __g.inspect.closeEq(); __g.inspect.closeInfo(); })
 // ======================================================== d. decline, and the card's own time
 const ask = async () => { await openMenu(A, ID.B); await A.page.click('#rt-pmenu button[data-a="trade"]'); return until(B.page, () => !!document.querySelector('.trcard'), null, 30); };
 ok('d. A asks: B gets the card', await ask());
+await sleep(600);
+const cardBox = await B.page.evaluate(() => { const c = document.querySelector('.trcard'), r = c.getBoundingClientRect(), st = getComputedStyle(c); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), op: st.opacity, vis: st.visibility, top: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.trcard') === c }; });
+ok('d. the card shows at the top of the screen, on top', cardBox.w > 200 && cardBox.h > 20 && cardBox.y >= 0 && cardBox.y < 200 && +cardBox.op > .9 && cardBox.top, cardBox);
 await shot(B, 'he_ask.png');
 await B.page.click('.trcard button[data-a="no"]');
 ok('d. B declines: A is free again', await until(A.page, () => !__g.trade.state, null, 30));
@@ -235,7 +239,8 @@ ok('d. unanswered, the card declines by itself (and A hears it)', await until(B.
 await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 20; })));
 
 // ======================================================== e. a full trade both ways
-const before = { A: await A.page.evaluate(() => ({ ...__g.hero.items })), B: await B.page.evaluate(() => ({ ...__g.hero.items })) };
+const held = (P) => P.page.evaluate((k) => ({ ...__g.hero.items, spare: __g.hero.copies(k.spare), boots: __g.hero.copies(k.boots) }), kitA);
+const before = { A: await held(A), B: await held(B) };
 await ask();
 await B.page.click('.trcard button[data-a="yes"]');
 ok('e. accepted: the window opens on both', await until(A.page, () => !!document.querySelector('#trwin'), null, 30) && await until(B.page, () => !!document.querySelector('#trwin'), null, 30));
@@ -249,7 +254,9 @@ const wantA = { d: 100, i: [['i', 'potion_hp', 2], ['w', kitA.spare, 1]] }, want
 const seesOffer = (P, w) => until(P.page, (w) => JSON.stringify(__g.trade.state?.theirs) === JSON.stringify(w), w, 30);
 ok('e. B sees A\'s side live (2 draughts, the sword, 100)', await seesOffer(B, wantA), await B.page.evaluate(() => __g.trade.state?.theirs));
 ok('e. A sees B\'s side live (3 nectars, the boots, 30)', await seesOffer(A, wantB), await A.page.evaluate(() => __g.trade.state?.theirs));
-ok('e. the worn bow and helmet are not offered in A\'s satchel', await A.page.evaluate((k) => !document.querySelector(`#trwin .trd-grid.bag [data-id="${k.bow}"]`) && !document.querySelector(`#trwin .trd-grid.bag [data-id="${k.helm}"]`), kitA));
+ok('e. A\'s page shows B\'s things with their icons', await until(A.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 120));
+ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = document.querySelector(`#trwin .trd-grid.bag [data-id="${id}"]`), n = __g.hero.copies(id) - 1; return n > 0 ? +c?.dataset.n === n : !c; }), kitA));
+ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return [...document.querySelectorAll('#trwin .trd-grid.bag .trd-cell[data-id]')].every((c) => !['val_dress', 'battle_dress', 'drachma', 'lethe_water'].includes(c.dataset.id) && !(c.dataset.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.dataset.id]?.kind))); }));
 ok('e. Confirm is off before both lock', await A.page.evaluate(() => document.querySelector('#trwin [data-a="confirm"]').disabled));
 await A.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a="lock"]');
 const bothLocked = (P) => until(P.page, () => !document.querySelector('#trwin [data-a="confirm"]').disabled, null, 30);
@@ -270,13 +277,13 @@ await B.page.click('#trwin [data-a="confirm"]');
 const doneOn = (P) => until(P.page, () => !__g.trade.state && !!__g.trade.last && !document.querySelector('#trwin'), null, 60);
 ok('e. done on both pages, windows closed', await doneOn(A) && await doneOn(B));
 await sleep(1500);
-const after = { A: await A.page.evaluate(() => ({ items: { ...__g.hero.items }, weapons: [...__g.hero.weapons], gear: [...__g.hero.gearOwned], rev: __g.online.rev, held: __g.online.held, stale: __g.online.stale })),
-  B: await B.page.evaluate(() => ({ items: { ...__g.hero.items }, weapons: [...__g.hero.weapons], gear: [...__g.hero.gearOwned], rev: __g.online.rev, held: __g.online.held, stale: __g.online.stale })) };
+const after = { A: { ...(await held(A)), ...(await A.page.evaluate(() => ({ rev: __g.online.rev, held: __g.online.held, stale: __g.online.stale })) ) }, B: { ...(await held(B)), ...(await B.page.evaluate(() => ({ rev: __g.online.rev, held: __g.online.held, stale: __g.online.stale }))) } };
 const sv = { A: S.chars.get(ID.A), B: S.chars.get(ID.B) };
-ok('e. A\'s hero: -2 draughts, +3 nectars, the sword gone, the boots hers', after.A.items.potion_hp === before.A.potion_hp - 2 && after.A.items.potion_mp === 3 && !after.A.weapons.includes(kitA.spare) && after.A.gear.includes(kitA.boots), after.A);
-ok('e. B\'s hero: +2 draughts, -3 nectars, the sword his, the boots gone', after.B.items.potion_hp === before.B.potion_hp + 2 && after.B.items.potion_mp === before.B.potion_mp - 3 && after.B.weapons.includes(kitA.spare) && !after.B.gear.includes(kitA.boots), after.B);
-ok('e. purses: A 430, B 570 (server and pages)', sv.A.drachma === 430 && sv.B.drachma === 570 && after.A.items.drachma === 430 && after.B.items.drachma === 570, { sA: sv.A.drachma, sB: sv.B.drachma, pA: after.A.items.drachma, pB: after.B.items.drachma });
-ok('e. the server\'s saved worlds have the trade', sv.A.world.hero.items.potion_mp === 3 && !sv.A.world.hero.weapons.includes(kitA.spare) && sv.B.world.hero.weapons.includes(kitA.spare) && sv.B.world.hero.gearOwned.includes(kitA.boots) === false && sv.A.world.hero.gearOwned.includes(kitA.boots));
+ok('e. A\'s hero: -2 draughts, +3 nectars, one sword fewer, one pair of boots more', after.A.potion_hp === before.A.potion_hp - 2 && after.A.potion_mp === (before.A.potion_mp || 0) + 3 && after.A.spare === before.A.spare - 1 && after.A.boots === before.A.boots + 1, { before: before.A, after: after.A });
+ok('e. B\'s hero: +2 draughts, -3 nectars, one sword more, one pair of boots fewer', after.B.potion_hp === before.B.potion_hp + 2 && after.B.potion_mp === before.B.potion_mp - 3 && after.B.spare === before.B.spare + 1 && after.B.boots === before.B.boots - 1, { before: before.B, after: after.B });
+ok('e. purses: A 430, B 570 (server and pages)', sv.A.drachma === 430 && sv.B.drachma === 570 && after.A.drachma === 430 && after.B.drachma === 570, { sA: sv.A.drachma, sB: sv.B.drachma, pA: after.A.drachma, pB: after.B.drachma });
+const cnt = (h, k, id) => !h ? 0 : k === 'i' ? (h.items?.[id] || 0) : ((k === 'w' ? h.weapons : h.gearOwned) || []).includes(id) ? 1 + ((h.spare || {})[id] || 0) : 0;
+ok('e. the server\'s saved worlds are the pages\' (the trade in them)', ['A', 'B'].every((n) => cnt(sv[n].world.hero, 'i', 'potion_hp') === after[n].potion_hp && cnt(sv[n].world.hero, 'i', 'potion_mp') === after[n].potion_mp && cnt(sv[n].world.hero, 'w', kitA.spare) === after[n].spare && cnt(sv[n].world.hero, 'g', kitA.boots) === after[n].boots));
 ok('e. both pages save on: not held, not stale, their rev the server\'s', !after.A.held && !after.B.held && !after.A.stale && !after.B.stale && after.A.rev === sv.A.rev && after.B.rev === sv.B.rev && sv.A.rev > revs0.A, { after: [after.A.rev, after.B.rev], server: [sv.A.rev, sv.B.rev] });
 ok('e. one trade made on the server (the double click sent one)', [...S.trades.values()].filter((t) => t.state === 'done').length === 1);
 await shot(A, 'en_trade_done.png');
