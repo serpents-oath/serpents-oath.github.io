@@ -193,8 +193,8 @@ await A.page.evaluate(async ({ x, z }) => {
     return { up: +(Math.asin(z.y) * 180 / Math.PI).toFixed(1), fwd: +z.z.toFixed(2), across: +(Math.sign(hand.x) * -z.x).toFixed(2), bitY: +x.y.toFixed(2), handY: +(hand.y - hip.y).toFixed(2), handSide: +hand.x.toFixed(2) };
   };
 }, SPOT);
-await A.page.evaluate(() => { const c = __g.cam; c.pitch = .12; c.zoom = .3; c.yaw = c.yawCur = __g.player.facing + 1.1; __g.fightAt = -99; });
-await sleep(4000);
+await A.page.evaluate(() => { const c = __g.cam; c.pitch = .12; c.zoom = .3; c.yaw = c.yawCur = __g.player.facing + 1.1; __g.fightAt = -99; window.__t2 = __g.time; });
+await sleep(4000); await until(A.page, () => __g.time - __t2 > 1.2, null, 150); // (the hold eases in over frames: on a crowded machine 4 s were one or two of them)
 const holdOk = (h) => h.up > 22 && h.up < 45 && h.fwd > .45 && h.across > .2 && Math.abs(h.handY) < .3;
 let h = await A.page.evaluate(() => __hold());
 ok('2. the axe out of a fight: low in the hand, across her front, forward and up ~33 deg', holdOk(h), h);
