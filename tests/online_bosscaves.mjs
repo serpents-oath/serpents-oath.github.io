@@ -58,7 +58,7 @@ ok('they keep apart, and out of the plain caves\' list', pl.gap > 600 && pl.inCa
 const LOW = 'boss_kithairon', TOP = 'boss_typhon';
 ok('not on the map before she has been there', await page.evaluate((id) => !__g.bossCaves.seen(id) && !__g.mapPins?.get('bc_kithairon'), LOW));
 await page.evaluate(async (id) => { const c = __g.bossCaves.byId(id); await __g.teleport(c.x + Math.sin(c.face) * 14, c.z + Math.cos(c.face) * 14); }, LOW);
-ok('walking up to it marks it on the maps', await until(page, (id) => __g.bossCaves.seen(id) && !!__g.mapPins.get('bc_kithairon'), LOW, 30));
+ok('walking up to it marks it on the maps', await until(page, (id) => __g.bossCaves.seen(id) && !!__g.mapPins.get('bc_kithairon'), LOW, 120)); // (a crowded machine: a frame can take seconds)
 const mk = await page.evaluate(() => { const m = __g.map?.markers?.() || []; const x = m.find((q) => q.id === 'pin_bc_kithairon'); return x ? { kind: x.kind, name: x.name, sub: x.sub } : null; });
 ok('the world map lists it with its level and party', !!mk && mk.kind === 'giant' && /Kithairon/.test(mk.name) && /level 30/.test(mk.sub) && /Solo/.test(mk.sub), mk);
 ok('the stele at its mouth reads the level and the party', await until(page, (id) => { const s = __g.bossCaves.sign(id); return !!s && s.level === 30 && s.party === 1 && s.label === 'Solo: 1 player'; }, LOW, 30), await page.evaluate((id) => __g.bossCaves.sign(id), LOW));
@@ -83,6 +83,7 @@ const net = await page.evaluate(async () => {
   N.rt = { status: 'on', sendZone: (ev, p) => { sent.push([ev, p]); return 'ok'; }, onZone: () => () => {} };
   const h0 = e.hp; e.damage(1000, __g.player.pos.clone(), { noLevel: true });
   const mine = h0 - e.hp;
+  for (let t0 = performance.now(); performance.now() - t0 < 60000 && !sent.length;) await new Promise((r) => setTimeout(r, 250)); // (sent on a frame: at a few frames a second 1.5 s held none)
   await new Promise((r) => setTimeout(r, 1500));
   const h1 = e.hp, took = B.onRemote({ b: e.B.id, d: 500 }), h2 = e.hp, wrong = B.onRemote({ b: 'typhon', d: 500 }), cap = B.onRemote({ b: e.B.id, d: 1e12 }), h3 = e.hp;
   B.onRemote({ b: e.B.id, d: 1, f: .6 }); const h4 = e.hp;
@@ -132,7 +133,7 @@ ok('the boss cave keeps her out until the next cycle, and says so', lk.left > 0 
 await page.evaluate(async (id) => { const c = __g.bossCaves.byId(id); await __g.teleport(c.x + Math.sin(c.face) * 16, c.z + Math.cos(c.face) * 16); }, TOP);
 ok('its stele shows her lock (a red tag)', await until(page, (id) => __g.bossCaves.signLock(id), TOP, 30));
 await page.evaluate(() => { const e0 = __g.netAuth.caveEpoch(); __g.netAuth.caveEpoch = () => e0 + 1; });
-ok('the next cycle: the tag is gone and she may go in', await until(page, (id) => !__g.bossCaves.signLock(id), TOP, 15) && await page.evaluate(async (id) => (await __g.bossCaves.enter(id)) === true, TOP));
+ok('the next cycle: the tag is gone and she may go in', await until(page, (id) => !__g.bossCaves.signLock(id), TOP, 90) && await page.evaluate(async (id) => (await __g.bossCaves.enter(id)) === true, TOP));
 await until(page, () => __g.world.realm?.id === 'interior:cave:boss_typhon' && !__g.interiors.busy, null, 120);
 await page.evaluate(() => __g.interiors.leave());
 ok('no page errors online', errors.length === 0, errors.slice(0, 3));
