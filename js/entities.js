@@ -1228,6 +1228,7 @@ export class Enemy extends Actor {
       case 'aim': {
         const Rg = T.ranged; this.t -= dt; anim.windup = this.t;
         if (g.cutscene || !tgt) { this.state = 'chase'; break; }
+        this.aimP ||= new THREE.Vector3(tp.x, 0, tp.z); // (online: a monster handed over mid-aim never ran the start of its aim)
         // tracks her through the first half of the wind-up, then commits: the lane shows where it will fly
         if (this.t > Rg.windup * .45) { this.aimA = angTo(this.pos, tp); this.aimP.set(tp.x, 0, tp.z); }
         this.facing = lerpAng(this.facing, this.aimA, 1 - Math.pow(.0005, dt));
