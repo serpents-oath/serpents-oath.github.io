@@ -13,7 +13,7 @@
 //             master holds the advancement until her quest is done
 //   campaign  branch vs master (git archive of BASE_REF on PORT+4): the same skills, numbers, sets, quests
 //   node tests/jobs_archer.mjs [sim|cast|mastery|shops|quests|campaign ...]   Env: PORT (default 9831), BASE_REF (4689dcf), SHOTS
-import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, sleep, masterTree, ROOT } from './jobs_testkit.mjs';
+import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, sleep, masterTree, tierGrowthBad, ROOT } from './jobs_testkit.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -25,11 +25,11 @@ const until = (page, fn, arg, ms = 180000) => page.waitForFunction(fn, arg, { ti
 
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
-  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana under MANA_CAP_LVL 30), on 13.3's target at the representative level
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana and damage by the skill's tier window, 29.10), on 13.3's target at the representative level
   const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
   const offs = [60, 115, 175, 250].map((L) => +((at(L).archer.one / at(L).archer.target - 1) * 100).toFixed(1));
   ok(`sim 13.1: as the game plays it, the archer's single target within 5% of 13.3's target at 60 / 115 / 175 / 250: ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) <= 5), offs);
-  ok('sim 7.2: the mana level multiplier stops at 30 (jobt1data.js MANA_CAP_LVL)', all.knobs.MANA_CAP_LVL === 30, all.knobs.MANA_CAP_LVL);
+  const gb = await tierGrowthBad(); ok('sim 7.1 / 7.2 by the skill\'s tier: mana grows 30 levels from its tier\'s start, damage until the next tier (jobt1data.js)', gb.length === 0, gb);
 }
 
 // ------------------------------------------------------------------------------------------------ the bench (in the page)
