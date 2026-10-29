@@ -378,7 +378,7 @@ export function openSanctuary(root, opts) {
     st.screen = 'create'; st.modal = null; st.hover = -1; stage.dataset.screen = 'create'; scene.innerHTML = '';
     const back = (note, id) => { st.creator?.destroy(); st.creator = null; st.screen = 'select'; relight(); st.note = note || null; return id ? load({ select: id, keepNote: true }) : (render(), drawHeroes(), focusAt(slotBtn(st.sel))); };
     st.creator = openCreator(scene, {
-      client: opts.client, sfx: opts.sfx, temple, rtl, still, cssX,
+      client: opts.client, sfx: opts.sfx, temple, rtl, still, frozen: !!opts.still, cssX, // (frozen: ?still=1; still alone: reduced motion, creator.js keeps a soft idle)
       back: () => back(),
       made: (row, note) => back(note, row.id),
     });

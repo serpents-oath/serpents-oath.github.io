@@ -22,7 +22,7 @@ import { ot, ruleText } from './strings.js';
 import { errorText } from './messages.js';
 import { uploadPortrait } from './portrait.js';
 import { heroStage } from './sanctuary.js';
-import { rest } from './selectposes.js'; // (Roy 27.10 09:19: the hero faces the one making it, the weapon lowered, at rest)
+import { rest, idleState, creatorIdle, idleOf } from './selectposes.js'; // (Roy 27.10 09:19: the hero faces the one making it, the weapon lowered, at rest; Roy 29.10: and lives there, selectposes.js creatorIdle)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
@@ -53,17 +53,25 @@ export function openCreator(scene, ctx) {
   const tx = rtl() ? W * ZOOM - (ZOOM - 1) * cam.O[0] : -(ZOOM - 1) * cam.O[0], ty = -(ZOOM - 1) * cam.O[1];
   stageEl?.style.setProperty('--cz', `translate(${tx}px, ${ty}px) scale(${ZOOM})${rtl() ? ' scaleX(-1)' : ''}`);
   let rig = null, rigKey = '';
+  // the idle (Roy 29.10: "she shouldn't just stand there": she looks round, shifts her weight, examines and plays with her
+  // weapon, selectposes.js creatorIdle): its clock lives here, not on the rig, so a new look goes on in the same moment.
+  // ?still=1 (tests, pictures) holds her at rest as before; reduced motion keeps only small glances and a gentle look.
+  const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
-  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st } }); // (tests: tests/select_poses.mjs)
+  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __step: { value: (dt) => { live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
 
   function buildRig() {
     const key = JSON.stringify(st.a); if (key === rigKey && rig) return rig;
+    const ph = rig?.phase;
     if (rig) dropHero(rig);
-    rig = makeHero(st.a); rest(rig, 30); rigKey = key; return rig;
+    rig = makeHero(st.a); rest(rig, 30); rigKey = key; if (ph != null) rig.phase = ph; // (the breath goes on where it was)
+    return rig;
   }
-  function drawPreview() { const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
+  const calm = () => (drag || Math.abs(st.yawTo - st.yaw) > .03 ? 0 : 1); // (turned by hand: the idle steps aside)
+  function live(dt) { const r = buildRig(); creatorIdle(r, idle, dt, { calm: calm(), soft }); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
+  function drawPreview() { if (!frozen) return live(0); const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
 
   // ---- the page
   const valName = (row, v) => ot(v);
@@ -267,13 +275,15 @@ export function openCreator(scene, ctx) {
     focusAt(list[j]); ctx.sfx?.('ui', .3);
   }
 
-  // ---- the frame: the hero turning toward where it is turned, breathing
+  // ---- the frame: the hero turning toward where it is turned, breathing, living through its idle (frozen: at rest)
   let acc = 0;
   function frame(dt) {
+    if (st.hold) return; // (tests: the idle stepped by hand, box.__step)
     acc += dt;
     const before = st.yaw;
     st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8);
-    if (acc < (ctx.still ? 1e9 : .05) && Math.abs(st.yaw - before) < .002) return;
+    if (!frozen) { if (acc >= (soft ? .08 : .05) || Math.abs(st.yaw - before) >= .002) { live(Math.min(.25, acc)); acc = 0; } return; }
+    if (acc < 1e9 && Math.abs(st.yaw - before) < .002) return;
     const r = buildRig(); rest(r, Math.max(1, Math.round(acc * 60))); acc = 0;
     r.root.rotation.y = st.yaw; HS.draw(r, prev);
   }
