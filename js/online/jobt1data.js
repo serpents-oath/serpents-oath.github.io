@@ -50,8 +50,9 @@ export const T1 = {
 };
 export const T1_IDS = Object.keys(T1);
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
-// 13.4 knob 1 (the simulator's verdict at 10-39; balance-t1.md): the spec's K already sits in every BEU of the tables
-export const JOB_MUL = { warrior: .78, archer: .94, rogue: 1.09, mage: 1.28 };
+// 13.4 knob 1 (tools/jobsim_all.mjs --tune; balance-all.md): as the game plays it (casts, mana under MANA_CAP_LVL), each job's
+// single target on 13.3's 1.89 at the representative level 25; the spec's K already sits in every BEU of the tables
+export const JOB_MUL = { warrior: 1.27, archer: 1.45, rogue: 1.91, mage: 1.79 }; // (balance-all.md, 28.10: was .78 / .94 / 1.09 / 1.28)
 // 13.4 knob 3, by shape (the simulator's verdict, balance-t1.md): the BEU of a job's skills that reach more than one foe (line,
 // cone, aoe, splash, multi), so the crowd of 8 comes out even (13.1 +-7%) while knob 1 keeps the single target even
 export const AOE_MUL = { warrior: 1, archer: 1, rogue: 1, mage: 1 };
@@ -62,7 +63,11 @@ export const beuOf = (id) => { const T = T1[id]; return T ? T.beu * (MULTI.has(T
 export const BASIC_BEU = { warrior: 1, archer: 1, rogue: 1.05, mage: .8 / .75 };
 // 7.1: the tier factor by the ACTIVE job's level, capped at 30 (skillcat.js tierK, the same rule)
 export const tierK = (lvl) => 1 + (Math.min(lvl || 1, 30) - 1) * .06;
-export const manaFor = (cost, lvl) => Math.round(cost * (1 + ((lvl || 1) - 1) * .04));
+// 7.2's level multiplier on a skill's mana stops at this job level, as 7.1's tierK stops at 30 (the coordinator 28.10, pending Roy's
+// word, balance-all.md): left to grow, the costs outran the pool and the regen from tier 2 on, and the warrior, the archer and the
+// rogue played 35-69% under 13.1's target. ONLINE ONLY (the campaign's skillcat.js manaFor is its own). Infinity = 7.2 as written
+export const MANA_CAP_LVL = 30;
+export const manaFor = (cost, lvl) => Math.round(cost * (1 + (Math.min(lvl || 1, MANA_CAP_LVL) - 1) * .04));
 // an old skill's blows on one foe (its `power` units) and the share of the budget its damage over time carries
 export const OLD_HITS = {
   pierce: { per: 1, fields: ['power'] }, bluearc: { per: 1, fields: ['power'] }, leap: { per: 1, fields: ['power'] },

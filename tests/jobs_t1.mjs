@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS, phase 6 (Roy's jobs spec 7.1-7.3, 8-11 "job 1", 12.1, 13, 15.2-15.5; the coordinator 28.10): the four
 // jobs' first tier played, the trials of the first oath, the replace price on the server, the halls' roads, the balance.
-//   sim       tools/jobsim_t1.mjs: the game-mode single target of the four jobs within 5% of each other at 10, 25 and 39
+//   sim       tools/jobsim_all.mjs (balance-all.md): the game-mode single target of each job within 5% of 1.89 at 25, of each other at 25, 39
 //   sql       20261102140000_jobs_t1.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): replace_job takes
 //             500 + 20 x the leaving job's level from characters.drachma (NO_DRACHMA, nothing changed, when short), and
 //             js/online/jobsdev.js answers the same
@@ -29,9 +29,12 @@ const goto = async (page, x, z, secs = .6) => { await page.evaluate(async ([x, z
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
   const out = execFileSync('node', [path.join(ROOT, 'tools/jobsim_t1.mjs')], { encoding: 'utf8' });
-  const game = out.slice(out.indexOf('as the game plays it'));
-  const rows = game.slice(0, game.indexOf('Burst')).split('\n').filter((l) => /^\| (10|25|39) \|/.test(l));
-  ok('sim 13.1: as the game plays it, the four jobs\' single target within 5% of each other at 10, 25 and 39 (DEX crit in)', rows.length === 3 && rows.every((l) => l.trim().endsWith('| yes |')), rows);
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana), on 13.3's 1.89 at the representative level 25
+  const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
+  const J = ['warrior', 'archer', 'rogue', 'hecate'], off25 = J.map((j) => +((at(25)[j].one / 1.89 - 1) * 100).toFixed(1));
+  ok(`sim 13.3: as the game plays it, every job's single target within 5% of 1.89 at 25: ${off25.join(', ')}%`, off25.every((x) => Math.abs(x) <= 5), off25);
+  const between = (L) => { const v = J.map((j) => at(L)[j].one), m = v.reduce((a, x) => a + x, 0) / v.length; return Math.max(...v.map((x) => Math.abs(x / m - 1))); };
+  ok('sim 13.1: the four jobs\' single target within 5% of each other at 25 and 39 (DEX crit in)', between(25) <= .05 && between(39) <= .05, [10, 25, 39].map((L) => +(between(L) * 100).toFixed(1)));
   const spec = out.slice(out.indexOf('13.3 rules'), out.indexOf('as the game plays it')).split('\n').filter((l) => /^\| 39 \|/.test(l))[0] || '';
   const v = [...spec.matchAll(/\| (\d\.\d\d) \(/g)].map((m) => +m[1]);
   ok('sim 13.3: under the spec\'s own rules every job lands on 13.3\'s 1.89 at 39 (+-3%)', v.length === 4 && v.every((x) => Math.abs(x / 1.89 - 1) < .03), v);

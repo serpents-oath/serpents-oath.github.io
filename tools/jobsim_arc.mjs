@@ -112,7 +112,7 @@ if (process.argv[1] && process.argv[1].endsWith('jobsim_arc.mjs')) {
   const say = (s = '') => { out.push(s); console.log(s); };
   say(`JOB_MUL.archer = ${JOB_MUL.archer}, TIER_MUL = ${JSON.stringify(TIER_MUL)}`); say();
   const TITLE = { spec: '13.3 rules (cast .75, no mana, no masteries, K in the BEU)', game: 'as the game plays it (casts, mana, tier factor, masteries, statuses)', free: 'as the game plays it, the mana never short', cap30: 'as the game plays it, 7.2\'s cost growth stopped at level 30 (the question for Roy)' };
-  for (const mode of ['spec', 'game', 'free', 'cap30']) {
+  for (const mode of ['spec', 'game', 'free']) { // (cap30 is the game now: jobt1data.js MANA_CAP_LVL)
     const rows = table(mode);
     say(`### ${TITLE[mode]}`); say();
     say('| level | tier | target (13.3) | single, 120 s | vs target | within 5% | burst, 10 s | crowd of 8, 60 s |'); say('|---|---|---|---|---|---|---|---|');
@@ -122,6 +122,6 @@ if (process.argv[1] && process.argv[1].endsWith('jobsim_arc.mjs')) {
     say('Per tier (the mean of its levels): ' + byTier.join('; ')); say();
   }
   say('Crit chance used (base 10% + DEX x .01%, 75% of the points in DEX): ' + LEVELS.map((L) => `L${L} ${(critOf(L) * 100).toFixed(1)}%`).join(', '));
-  if (args.includes('--tune')) { say(); say(`tuned TIER_MUL (spec single target at 60 / 115 / 175 / 250 onto 13.3): ${JSON.stringify(tune())}`); say(`for comparison, the TIER_MUL the game mode would need (same levels): with mana ${JSON.stringify(tune('game'))}; the mana never short ${JSON.stringify(tune('free'))}; the cost growth stopped at 30 ${JSON.stringify(tune('cap30'))}`); }
+  if (args.includes('--tune')) { say(); say(`tuned TIER_MUL (spec single target at 60 / 115 / 175 / 250 onto 13.3): ${JSON.stringify(tune())}`); say(`for comparison, the TIER_MUL the game mode would need (same levels): with mana ${JSON.stringify(tune('game'))}; the mana never short ${JSON.stringify(tune('free'))} (the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)`); }
   if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 }

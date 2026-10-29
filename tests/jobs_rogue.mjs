@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS, phase 7 (Roy's jobs spec 7.1-7.3, 10 "the rogue, jobs 2-5", 6.6, 12.1-12.2, 15.4, 15.7, 16.2-16.3, 18.2;
 // Roy 28.10: "every skill of tiers 2-5, fully playable"): the rogue's later tiers, online.
-//   sim       tools/jobsim_rogue.mjs: under 13.3's rules every tier lands on its target (+-3%) at its representative level
+//   sim       tools/jobsim_all.mjs (balance-all.md): as the game plays it, every tier on its 13.3 target (+-5%) at its representative level
 //   cast      every skill of tiers 2-5 casts at 300 and does its damage (the table's BEU x tierK x the tier's knob x her unit,
 //             within the blow's spread) or its effect; its mana and its cooldown; the weapon each needs (short / pair)
 //   effects   stealth and the ambush (+80% and a sure critical, it breaks), Nyx's dome (hidden in it, the foes blinded),
@@ -27,10 +27,11 @@ const gwait = async (page, secs) => { const t0 = await page.evaluate(() => __g.t
 
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
-  const out = execFileSync('node', [path.join(ROOT, 'tools/jobsim_rogue.mjs')], { encoding: 'utf8' });
-  const spec = out.slice(out.indexOf('13.3 rules'), out.indexOf('as the game plays it'));
-  const rows = spec.split('\n').filter((l) => /^\| (60|115|175|250) \|/.test(l)), offs = rows.map((l) => +l.trim().split('|').filter(Boolean).at(-1).replace('%', ''));
-  ok(`sim 13.3: under the spec's rules the rogue's tiers land on 13.3's targets at 60 / 115 / 175 / 250 (+-3%): ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) < 3), rows);
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana under MANA_CAP_LVL 30), on 13.3's target at the representative level
+  const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
+  const offs = [60, 115, 175, 250].map((L) => +((at(L).rogue.one / at(L).rogue.target - 1) * 100).toFixed(1));
+  ok(`sim 13.1: as the game plays it, the rogue's single target within 5% of 13.3's target at 60 / 115 / 175 / 250: ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) <= 5), offs);
+  ok('sim 7.2: the mana level multiplier stops at 30 (jobt1data.js MANA_CAP_LVL)', all.knobs.MANA_CAP_LVL === 30, all.knobs.MANA_CAP_LVL);
 }
 
 // ------------------------------------------------------------------------------------------------ the bench (in the page)
@@ -111,7 +112,7 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
             const g = __g, H = g.hero, p = g.player, B = window.__B, Rg = g.jobRogue, T = Rg.R[id], { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js'), { tierK } = await import('/js/online/jobt1data.js'), { ROG_MUL } = await import('/js/online/jobs/rogue_data.js');
             B.reset(); const e = B.foe(SKILLS[id].cat?.tgt === 'proj' ? 'cyclops' : 'skeleton', id === 'rog_lethe_poison' ? 6 : id === 'rog_talaria_dash' ? 3 : 2.4);
             const mp0 = H.mp, unit = skillBase(H.W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1);
-            const K = tierK(H.level) * ROG_MUL[T.tier] * (T.tier <= 2 ? 1.15 : 1);
+            const K = tierK(H.level) * ROG_MUL[5] * (T.tier <= 2 ? 1.15 : 1); // (the knob of the tier she holds, on every skill: balance-all.md)
             const want = T.beu * K * unit, ev = { beu: 0, mul: 0, n: 0 };
             const off = g.skillCore?.on?.((x) => { if (x.e !== e || x.id !== id || (x.type !== 'strike' && x.type !== 'dotTick')) return; ev.beu += x.beu; ev.mul += x.mul; ev.n++; });
             const cast = g.castSkillId(id);

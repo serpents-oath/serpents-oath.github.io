@@ -290,7 +290,7 @@ export function installJobWarrior(g, { ui } = {}) {
   // the online names and lines (7.3: "where it says 'was:' only the name, the text and the look change")
   for (const [id, o] of Object.entries(ONLINE_TEXT)) {
     const s = SKILLS[id]; if (!s) continue;
-    if (o.name) { s.name = o.name; if (s.cat) s.cat = { ...s.cat, name: o.name }; }
+    if (o.name) { s.name = o.name; if (s.cat) s.cat.name = o.name; } // (in place: a cast reads CAT[id], the same record jobt1.js scales to the table; a copy left Nemean Rush and Ladon's Descent on their campaign numbers, x1.31 / x0.79 in balance-warrior.md)
     if (o.desc) { s.desc = o.desc; if (s.cat) s.cat.desc = o.desc; }
     if (o.add && s.desc?.en) s.desc = L(`${s.desc.he} ${o.add.he}`, `${s.desc.en} ${o.add.en}`);
   }

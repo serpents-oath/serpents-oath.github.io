@@ -20,7 +20,7 @@ import { T1, JOB_MUL, STATUS, tierK, manaFor, SHAPE_REACH, MULTI } from '../js/o
 import { WAR, TIER_K, MASTERY, ULT_MANA } from '../js/online/jobs/warrior_data.js';
 
 const TARGET = { 1: 1.89, 2: 2.78, 3: 3.63, 4: 4.59, 5: 5.52 }; // 13.3, single target, BEU a second
-const GAME_R = 1.585 / 1.89; // balance-t1.md: the four jobs' game single target at 39 / 13.3's 1.89
+const GAME_R = 1; // (balance-all.md 28.10: one convention for the four jobs, the game mode on 13.3's own target; was 1.585 / 1.89)
 const REP = { 2: 60, 3: 115, 4: 175, 5: 250 }; // 13.3's representative levels
 const LEVELS = [40, 60, 80, 115, 150, 175, 200, 250, 300]; // 13.1's checks (40 80 150 200 250 300) and 13.3's
 const tierAt = (L) => (L >= 200 ? 5 : L >= 150 ? 4 : L >= 80 ? 3 : L >= 40 ? 2 : 1);
@@ -87,10 +87,13 @@ function tune(mode = 'spec') {
   return mul;
 }
 
+export { fight, mean, BUILDS, tierAt, TARGET, REP, LEVELS };
+// (the report below runs only from the command line: tools/jobsim_all.mjs imports the fights above)
+if (process.argv[1]?.endsWith('jobsim_war.mjs')) {
 const args = process.argv.slice(2), mdAt = args.indexOf('--md'), out = [], say = (s = '') => { out.push(s); console.log(s); };
 const f2 = (x) => x.toFixed(2), pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 say(`TIER_K = ${JSON.stringify(TIER_K)}, JOB_MUL.warrior = ${JOB_MUL.warrior}`); say();
-for (const mode of ['spec', 'game', 'cap30']) {
+for (const mode of ['spec', 'game']) { // (cap30 is the game now: jobt1data.js MANA_CAP_LVL)
   say(`### ${{ spec: '13.3 rules (cast .75, no mana, no masteries, the tables\' BEU x TIER_K)', game: 'as the game plays it (casts, mana, tierK x JOB_MUL, TIER_K, masteries, War Cry, sunder)', cap30: 'a proposal: the game, with the 7.2 mana multiplier capped at level 30 like the tier factor (7.1)' }[mode]}`); say();
   say('Single target, 120 s (BEU a second); target = 13.3' + (mode !== 'spec' ? ` x ${GAME_R.toFixed(3)}` : '')); say();
   say(`| level | tier | ${BUILDS.map((b) => b.id).join(' | ')} | mean | target | off | within 5% |`); say(`|---|---|${BUILDS.map(() => '---').join('|')}|---|---|---|---|`);
@@ -104,6 +107,7 @@ for (const mode of ['spec', 'game', 'cap30']) {
   for (const L of LEVELS) say(`| ${L} | ${f2(mean(L, { mode, secs: 10 }))} | ${f2(mean(L, { mode, secs: 60, foes: 8 }))} |`);
   say();
 }
-if (args.includes('--tune')) { say(`tuned TIER_K (13.3 rules, the whole tier, single target at ${Object.values(REP).join('/')}): ${JSON.stringify(tune())}`); say(`TIER_K the game would need under today's mana: ${JSON.stringify(tune('game'))}; under the cap30 proposal: ${JSON.stringify(tune('cap30'))}`); }
+if (args.includes('--tune')) { say(`tuned TIER_K (13.3 rules, the whole tier, single target at ${Object.values(REP).join('/')}): ${JSON.stringify(tune())}`); say(`TIER_K the game mode needs: ${JSON.stringify(tune('game'))} (the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 void MULTI;
+}

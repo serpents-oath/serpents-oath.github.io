@@ -9,10 +9,10 @@
 //   FREE_WAR  the two first skills of each tier, given with the advancement (7.3)
 //   BREAK     12.3: the boss's poise, the broken window and what it adds
 //   PARTY     12.4: the cap on damage blessings that come from allies
-// 13.4 knob 1 by her tier: every warrior skill's BEU x TIER_K[the tier she holds] (her basic blow never), so the 4-build mean
-// under 13.3's rules (the whole tier) lands on 13.3's target at the representative level (tools/jobsim_war.mjs --tune; the four
-// jobs' agents tune the same way, 28.10). The game's own number under 7.2's mana is reported, not tuned: balance-warrior.md
-export const TIER_K = { 1: 1, 2: 1.04, 3: 1.03, 4: 1.01, 5: 1.01 };
+// 13.4 knob 1 by her tier: every warrior skill's BEU x TIER_K[the tier she holds] (her basic blow never), so the 4-build mean as
+// the game plays it (casts, mana under jobt1data.js MANA_CAP_LVL, masteries) lands on 13.3's target at the representative level
+// (tools/jobsim_all.mjs --tune; the one convention of the four jobs, balance-all.md 28.10)
+export const TIER_K = { 1: 1, 2: 1.52, 3: 1.26, 4: 1.11, 5: .94 }; // (balance-all.md, 28.10: was 1.04 / 1.03 / 1.01 / 1.01)
 const W = (tier, lvl, cd, beu, cost, o = {}) => ({ job: 'warrior', tier, lvl, cd, spec: beu, beu, cost, ...o });
 export const WAR = {
   // ---- job 2, Myrmidon (40-79)

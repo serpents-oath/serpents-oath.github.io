@@ -74,9 +74,9 @@ export const ARC_STATUS = {
   moon: { dur: 8 },                                      // Artemis' Moonvolley: a Hunter's Mark of 8 s on all it strikes
   plague: { jump: 6 },                                   // Plague Arrows: on a death, the plague leaps 6 m
 };
-// 13.4 knob 1 by tier (the simulator's verdict, balance-archer.md: the 13.3 rules at the representative levels 60 / 115 / 175 /
-// 250 onto 13.3's 2.78 / 3.63 / 4.59 / 5.52; tier 1 is jobt1data.js JOB_MUL.archer alone)
-export const TIER_MUL = { 2: 1.03, 3: 1.06, 4: 1.01, 5: 1.04 };
+// 13.4 knob 1 by tier (tools/jobsim_all.mjs --tune; balance-all.md: as the game plays it, casts and mana under MANA_CAP_LVL, at the
+// representative levels 60 / 115 / 175 / 250 onto 13.3's 2.78 / 3.63 / 4.59 / 5.52; x jobt1data.js JOB_MUL.archer, tier 1's alone)
+export const TIER_MUL = { 2: 1.13, 3: 1.12, 4: .87, 5: .78 }; // (balance-all.md, 28.10: was 1.03 / 1.06 / 1.01 / 1.04)
 // set_scythian (6.6: "every fifth arrow on a marked target: a critical"): every Nth arrow on a marked foe is a sure critical by the
 // pieces worn, 2 / 3 / 4 / 5; five is the whole set (cap, coat, boots, the bow and the quiver of arrows in the other hand)
 export const SCYTHIAN_EVERY = [8, 7, 6, 5];

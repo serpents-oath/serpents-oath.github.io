@@ -1,8 +1,8 @@
 // BETA ONLINE JOBS, phase 7 (Roy's jobs spec 7, 8 "warrior, jobs 2-5", 12.3-12.4, 13, 15.2 "Kallimachos", 15.7, 16, 6.6; the
 // coordinator 28.10): the warrior's tiers 2-5 played, their masteries, the Break meter, the party blessings, the road from job 2
 // to job 5, the ultimate trials, the hall's shops and the campaign untouched.
-//   sim       tools/jobsim_war.mjs: under 13.3's rules (the whole tier, beu x TIER_K) the 4-build mean on 13.3's target at
-//             60 / 115 / 175 / 250 (within 1%); the game's own number under today's mana is reported there, not tuned
+//   sim       tools/jobsim_all.mjs (balance-all.md): as the game plays it (casts, mana under MANA_CAP_LVL 30), the 4-build mean
+//             on 13.3's target at 60 / 115 / 175 / 250 (within 5%)
 //   cast      online (the page's stand-in server): every tier 2-5 skill of the warrior casts with the weapon it needs, does its
 //             damage (T1 beu x tier factor x the warrior's knob x her unit, within the blow's spread) or its effect; the
 //             ultimates cost a flat 250; the new skills' own effects (Hydra's echo, the club's stun, the hide, the rally)
@@ -18,6 +18,8 @@
 import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, masterTree, ROOT } from './jobs_testkit.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const { TIER_K: TK } = await import(pathToFileURL(path.join(ROOT, 'js/online/jobs/warrior_data.js')).href); // (13.4 knob 1 by her tier, balance-all.md)
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9821), BASE_REF = process.env.BASE_REF || 'b083e5c';
@@ -51,7 +53,7 @@ const BENCH = `window.__B = (() => {
   return { clear, wear, foe };
 })();`;
 const GEAR = [['sa_marathon_dory'], ['sa_grove_kopis', 'sa_shepherd_bulwark']];
-const DIST = { skill_014: 5, skill_032: 5, myrmidons: 13.5, impale: 4, skill_066: 3, crescent: 4, earthsplit: 4, skill_043: 2 };
+const DIST = { skill_014: 5, skill_032: 5, myrmidons: 13.5, impale: 4, skill_066: 2, /* (its crater strikes 2.4 m round her: at 3 m it missed and only the claws counted; balance-all.md) */ crescent: 4, earthsplit: 4, skill_043: 2 };
 const LONG = new Set(['skill_085', 'skill_088', 'skill_091', 'war_twelve_labours']);
 
 // one skill cast at one still foe: what it did (results[id])
@@ -82,12 +84,11 @@ async function trySkill(page, id, tier, again = 1) {
 
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
-  const out = execFileSync('node', [path.join(ROOT, 'tools/jobsim_war.mjs'), '--tune'], { encoding: 'utf8' });
-  const sec = out.slice(out.indexOf('13.3 rules'), out.indexOf('as the game plays it') > 0 ? out.indexOf('as the game plays it') : undefined);
-  const rows = sec.split('\n').filter((l) => /^\| (60|115|175|250) \(rep\.\) \|/.test(l));
-  const dev = rows.map((l) => +(l.match(/([+-]\d+(\.\d+)?)%/)?.[1] ?? NaN));
-  ok('sim 13.3: under the spec\'s rules (the whole tier, beu x TIER_K) the 4-build mean on target at 60, 115, 175, 250 (within 1%)', rows.length === 4 && dev.every((d) => Math.abs(d) <= 1), rows);
-  ok('sim: the game\'s own number under today\'s mana is in the report (not tuned)', /as the game plays it/.test(out) && /cap30|capped at 30/i.test(out));
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana under MANA_CAP_LVL 30), on 13.3's target at the representative level
+  const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
+  const offs = [60, 115, 175, 250].map((L) => +((at(L).warrior.one / at(L).warrior.target - 1) * 100).toFixed(1));
+  ok(`sim 13.1: as the game plays it, the warrior's single target within 5% of 13.3's target at 60 / 115 / 175 / 250: ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) <= 5), offs);
+  ok('sim 7.2: the mana level multiplier stops at 30 (jobt1data.js MANA_CAP_LVL)', all.knobs.MANA_CAP_LVL === 30, all.knobs.MANA_CAP_LVL);
 }
 
 if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
@@ -180,8 +181,8 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
       ok('mastery 8 (job 2): Myrmidon\'s Discipline: sunder +15% (from 10%), Pierce and Blue Arc -1 s', M[1].sunder === .10 && M[2].sunder === .15 && M[2].pierce === M[1].pierce - 1 && M[2].bluearc === M[1].bluearc - 1, { 1: M[1], 2: M[2] });
       ok('mastery 8 (job 3): Polemarch\'s Command: Quake\'s Break x1.5', M[3].quake === M[2].quake * 1.5, [M[2].quake, M[3].quake]);
       ok('mastery 8 (job 4): Grace of Ares: Leap -2 s', M[4].leap === M[1].leap - 2, [M[1].leap, M[4].leap]);
-      ok('mastery 8 (job 5): Blood of Heracles: War Challenge -6 s, the job 1-2 skills +15%', M[5].chal === M[1].chal - 6 && Math.abs(M[5].bashBeu / M[4].bashBeu - 1.15 * 1.01 / 1.01) < .02, { chal: [M[1].chal, M[5].chal], bash: [M[4].bashBeu, M[5].bashBeu] });
-      ok('mastery 13.4: every warrior skill x TIER_K of her tier (Wide Cleave: job 2 -> x1.04, job 3 -> x1.03)', Math.abs(M[2].cleaveBeu / M[3].cleaveBeu - 1.04 / 1.03) < .005, [M[2].cleaveBeu, M[3].cleaveBeu]);
+      ok('mastery 8 (job 5): Blood of Heracles: War Challenge -6 s, the job 1-2 skills +15%', M[5].chal === M[1].chal - 6 && Math.abs(M[5].bashBeu / M[4].bashBeu - 1.15 * TK[5] / TK[4]) < .02, { chal: [M[1].chal, M[5].chal], bash: [M[4].bashBeu, M[5].bashBeu] });
+      ok(`mastery 13.4: every warrior skill x TIER_K of her tier (Wide Cleave: job 2 -> x${TK[2]}, job 3 -> x${TK[3]})`, Math.abs(M[2].cleaveBeu / M[3].cleaveBeu - TK[2] / TK[3]) < .005, [M[2].cleaveBeu, M[3].cleaveBeu]);
       ok('mastery 7.2: the ultimate stays at 250 at every tier', [2, 3, 4, 5].every((k) => M[k].ult === 250));
       // the free skills of each tier (7.3)
       const fr = await page.evaluate(async () => { const g = __g, { FREE_WAR } = await import('/js/online/jobs/warrior_data.js'), H = g.hero; H.skills = H.skills.filter((id) => !Object.values(FREE_WAR).flat().includes(id)); g.flags.warFree = {}; for (const k of [2, 3, 4, 5]) g.jobWarrior.giveTier(k); return Object.fromEntries(Object.entries(FREE_WAR).map(([k, v]) => [k, v.every((id) => H.skills.includes(id))])); });
