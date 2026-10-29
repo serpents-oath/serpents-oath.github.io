@@ -5,9 +5,26 @@ import http from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Roy 29.10 (jobt1data.js tierK / manaFor, balance-all.md "Growth by the skill's tier"): a skill's mana grows the first 30 levels of
+// its tier and then stays, its damage grows until the next tier's start (tier 5: 300) and then stays; a new tier starts where the
+// last one stopped. Returns the rules that fail (empty: all hold)
+export async function tierGrowthBad(root = ROOT) {
+  const G = await import(pathToFileURL(path.join(root, 'js/online/jobt1data.js')).href), B = await import(pathToFileURL(path.join(root, 'js/online/balance.js')).href);
+  const bad = [], need = (c, what) => { if (!c) bad.push(what); };
+  need(JSON.stringify(G.TIER_START) === JSON.stringify([...B.TIER_LEVEL]), 'TIER_START = balance.js TIER_LEVEL');
+  for (let t = 1; t <= 5; t++) {
+    const s = B.TIER_LEVEL[t], m = s + 30, d = B.TIER_LEVEL[t + 1] ?? 300, mana = (L) => G.manaFor(100, L, t), k = (L) => G.tierK(L, t);
+    need(mana(s + 1) > mana(s) && mana(m) > mana(m - 1), `tier ${t}: mana grows ${s}-${m}`);
+    need(mana(m + 1) === mana(m) && mana(300) === mana(m), `tier ${t}: mana stays from ${m}`);
+    need(k(s + 1) > k(s) && k(d) > k(d - 1), `tier ${t}: damage grows ${s}-${d}`);
+    need(k(300) === k(d), `tier ${t}: damage stays from ${d}`);
+    if (t > 1) need(k(s) === G.tierK(s, t - 1), `tier ${t}: starts where tier ${t - 1} stopped`);
+  }
+  return bad;
+}
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 export const SHOTS = process.env.SHOTS || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/jobs-shots'; // (the final pictures: SHOTS=/mnt/project-files/serpents-oath/fixes-2710/jobs)
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

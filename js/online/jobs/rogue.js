@@ -401,7 +401,7 @@ export function installJobRogue(g, { ui } = {}) {
 
   // ---- the new skills: SKILLS records, casts, packs, icons
   for (const d of NEW) {
-    const T = R[d.id], e = { ...d, lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), seg: 0, mana: T.ult ? ULT_MANA : manaFor(T.cost, T.lvl), cdS: T.cd || .01, k: tierK(T.lvl) * ROG_MUL[T.tier], ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
+    const T = R[d.id], e = { ...d, lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), seg: 0, mana: T.ult ? ULT_MANA : manaFor(T.cost, T.lvl, T.tier), cdS: T.cd || .01, k: tierK(T.lvl, T.tier) * ROG_MUL[T.tier], ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
     if (!e.slot) e.slot = 'job'; e.node ||= { req: [] }; // (toSkill's temple line reads an ultimate's tree node)
     const s = toSkill(e); s.source = SRC;
     s.anim = d.anim; s.source = SRC; s.cd = T.cd; s.unlock = T.lvl; s.onMove = !!d.onMove; s.jobRogue = true; s.phase7 = true; s.tags = d.tags; // (phase7: a skill new in jobs 2-5, tests/jobs_core.mjs counts them)
@@ -423,8 +423,8 @@ export function installJobRogue(g, { ui } = {}) {
     const k2 = `${L0}|${H.weapon}|${Math.round(unit * 100)}|${g.jobs?.active}|${tr}`; if (k2 === key && !force) return; key = k2;
     for (const [id, T] of Object.entries(R)) {
       const s = SKILLS[id]; if (!s) continue;
-      const K = tierK(L0) * (ROG_MUL[tr] || 1) * (tr >= 5 && T.tier <= 2 ? 1 + MASTERY[5].lowTier : 1); // (13.4 knob 1 by the tier she holds, on every rogue skill, as the other three jobs: balance-all.md)
-      s.cd = Math.max(.5, T.cd - (id === 'skill_057' && tr >= 4 ? MASTERY[4].stepCd : 0)); s.mana = T.ult ? ULT_MANA : manaFor(T.cost, L0);
+      const K = tierK(L0, T.tier) * (ROG_MUL[tr] || 1) * (tr >= 5 && T.tier <= 2 ? 1 + MASTERY[5].lowTier : 1); // (13.4 knob 1 by the tier she holds, on every rogue skill, as the other three jobs: balance-all.md)
+      s.cd = Math.max(.5, T.cd - (id === 'skill_057' && tr >= 4 ? MASTERY[4].stepCd : 0)); s.mana = T.ult ? ULT_MANA : manaFor(T.cost, L0, T.tier);
       const e = s.cat;
       if (e) { e.cdS = s.cd; e.mana = s.mana; e.k = K; }
       if (!T.beu) continue;
@@ -643,7 +643,7 @@ export function installJobRogue(g, { ui } = {}) {
   };
   g.jobRogueQ = installRogueQuests(g, { ui, RS }); // (its state() and shut() for the tests)
 
-  g.jobRogue = { R, RS, NEW: NEW_BY, refresh, MEETS, ORIG, budgetOf, giveFree, kOf: () => tierK(g.hero?.level || 1) * (ROG_MUL[tierNow()] || 1), ambushK, stealBuff, forget };
+  g.jobRogue = { R, RS, NEW: NEW_BY, refresh, MEETS, ORIG, budgetOf, giveFree, kOf: (id) => tierK(g.hero?.level || 1, R[id]?.tier || tierNow() || 1) * (ROG_MUL[tierNow()] || 1), ambushK, stealBuff, forget };
   for (const id of Object.keys(NEW_BY)) iconFor(id).catch(() => {});
   return g.jobRogue;
 }

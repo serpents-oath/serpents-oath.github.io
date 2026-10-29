@@ -56,8 +56,8 @@ export const R = {
 };
 export const R_IDS = Object.keys(R);
 // 13.4 knob 1 by the tier she holds (tools/jobsim_all.mjs --tune; balance-all.md: as the game plays it, on 13.3's target at the
-// representative level): every rogue skill's BEU x tierK(job level) x this, her tier-1 skills x JOB_MUL.rogue too (rogue.js refresh)
-export const ROG_MUL = { 2: 1.13, 3: 1.06, 4: 1.03, 5: .88 }; // (balance-all.md, 28.10: was 1.17 / 1.04 / 1.10 / 1.13, then by the skill's own tier)
+// representative level): every rogue skill's BEU x tierK(job level, its own tier) x this, her tier-1 skills x JOB_MUL.rogue too (rogue.js refresh)
+export const ROG_MUL = { 2: 1.04, 3: 1, 4: .77, 5: .70 }; // (balance-all.md 29.10, growth by the skill's tier: was 1.13 / 1.06 / 1.03 / .88; 28.10: 1.17 / 1.04 / 1.10 / 1.13)
 // 7.3: at each advancement the tier's two first skills are free; the ultimate is bought from the master after its trial (15.7), x1.5
 export const FREE_T = { 2: ['blink', 'skill_004'], 3: ['hydra', 'skill_047'], 4: ['skill_046', 'rog_erebus_strike'], 5: ['rog_talaria_dash', 'rog_caduceus_cut'] };
 export const ULT_OF = { 2: 'rog_hermes_heist', 3: 'rog_night_of_nyx', 4: 'skill_092', 5: 'skill_095' };

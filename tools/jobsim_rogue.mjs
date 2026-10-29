@@ -41,13 +41,13 @@ function skillsAt(L, build, whole = false) { // (whole: every skill of her tier,
 }
 
 // one fight -> BEU a second (every foe summed); o.use counts the casts of each skill
-function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = ROG_MUL, use = null, whole = false, manaCap = 0 } = {}) {
+function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = ROG_MUL, use = null, whole = false } = {}) {
   const game = mode === 'game', T = tierAt(L), M = (k) => game && T >= k;
   const all = skillsAt(L, build, whole);
   const dmgSkills = all.filter((s) => s.beu > 0), buffs = game ? all.filter((s) => STEALTHERS[s.id] || s.id === 'rog_shadows_of_hermes') : [];
-  const Kof = (s) => (game ? tierK(L) * (s.tier === 1 ? JOB_MUL.rogue : 1) * (T > 1 ? mul[T] || 1 : 1) * (M(5) && s.tier <= 2 ? 1 + MASTERY[5].lowTier : 1) : 1); // (game: ROG_MUL by the tier she holds, on every skill, as rogue.js; spec: the tables as written)
+  const Kof = (s) => (game ? tierK(L, s.tier || 1) * (s.tier === 1 ? JOB_MUL.rogue : 1) * (T > 1 ? mul[T] || 1 : 1) * (M(5) && s.tier <= 2 ? 1 + MASTERY[5].lowTier : 1) : 1); // (game: ROG_MUL by the tier she holds, on every skill, as rogue.js; spec: the tables as written)
   const cdOf = (s) => s.cd - (M(2) && s.id === 'fangs' ? MASTERY[2].fangsCd : 0) - (M(4) && s.id === 'skill_057' ? MASTERY[4].stepCd : 0);
-  const costOf = (s) => (game ? (s.ult ? ULT_MANA : manaFor(s.cost, manaCap ? Math.min(L, manaCap) : L)) : 0); // (manaCap: what-if the 7.2 level multiplier stopped at manaCap, like tierK at 30)
+  const costOf = (s) => (game ? (s.ult ? ULT_MANA : manaFor(s.cost, L, s.tier || 1)) : 0); // (7.2 by the skill's own tier window: jobt1data.js)
   const reach = (s) => (foes > 1 ? SHAPE_REACH[s.shape || 'single'](foes) : 1);
   const amb = STEALTH.ambush + (M(3) ? MASTERY[3].ambush - STEALTH.ambush : 0); // +50%, +80% with the Daughter of Night
   const maxMp = 50 + 8 * (L - 1), regen = .5 * (1.1 + .05 * L), cAvg = critF(critOf(L)), cAmb = (1 + amb) * CRIT_MULT;
@@ -106,10 +106,10 @@ function tuneSpec() {
   for (const tr of [2, 3, 4, 5]) for (let it = 0; it < 30; it++) { const L = REP_LEVEL[tr], m = dps(L, { mode: 'spec', mul, whole: true }) / TIER_TARGET[tr]; mul[tr] *= 1 / m; }
   return Object.fromEntries(Object.entries(mul).map(([k, v]) => [k, Math.round(v * 100) / 100]));
 }
-function tune(manaCap = 0) {
+function tune() {
   const mul = { ...ROG_MUL };
   for (const tr of [2, 3, 4, 5]) for (let it = 0; it < 40; it++) {
-    const L = REP_LEVEL[tr], m = dps(L, { mode: 'game', mul, manaCap }) / targetOf(L); // (13.3's representative level of the tier: its table's number is that level's)
+    const L = REP_LEVEL[tr], m = dps(L, { mode: 'game', mul }) / targetOf(L); // (13.3's representative level of the tier: its table's number is that level's)
     mul[tr] *= Math.pow(1 / m, .8);
   }
   return Object.fromEntries(Object.entries(mul).map(([k, v]) => [k, Math.round(v * 100) / 100]));
@@ -148,7 +148,6 @@ for (const L of [60, 115, 175, 250]) {
 }
 say();
 say('Crit chance used (10% + DEX x .01%; DEX 20% of the points): ' + [40, 80, 150, 200, 250, 300].map((L) => `L${L} ${(critOf(L) * 100).toFixed(1)}%`).join(', '));
-if (args.includes('--whatif')) { say(); say('What if the 7.2 level multiplier of the costs stopped at 30 (as tierK does): game single target with ROG_MUL as is'); say(); for (const L of [39, 60, 115, 175, 250, 300]) say(`- L${L}: ${f2(dps(L, { manaCap: 30 }))} (target ${f2(targetOf(L))}, today ${f2(dps(L))})`); }
 if (args.includes('--tune')) { say(); say(`for reference, ROG_MUL under 13.3's rules (spec mode, the whole tier, at 60 / 115 / 175 / 250): ${JSON.stringify(tuneSpec())}`); say(`what the game-mode target needs: ${JSON.stringify(tune())} (the shipped knobs: tools/jobsim_all.mjs --tune, as the game plays it, balance-all.md)`); }
 if (mdAt >= 0) writeFileSync(args[mdAt + 1], out.join('\n') + '\n');
 }

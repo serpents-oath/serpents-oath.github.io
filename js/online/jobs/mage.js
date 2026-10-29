@@ -75,7 +75,7 @@ export function installMage(g, { ui } = {}) {
 
   // ------------------------------------------------------------------ the new skills: SKILLS records, casts, packs, icons
   for (const d of NEW) {
-    const T = MT[d.id], ult = !!T.ult, e = { ...d, lvl: T.lvl, cost: T.cost, budget: T.beu, slot: ult ? 'ult' : 'job', ult: ult ? d.ult || 2 : undefined, seg: 0, mana: ult ? ULT_MANA : T.basic ? basicMana(T.cost) : manaFor(T.cost, T.lvl), cdS: T.cd || .01, k: tierK(T.lvl), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id, node: { req: [] } }; // (node: toSkill's SOURCE asks an ultimate's prerequisite; ours have none)
+    const T = MT[d.id], ult = !!T.ult, e = { ...d, lvl: T.lvl, cost: T.cost, budget: T.beu, slot: ult ? 'ult' : 'job', ult: ult ? d.ult || 2 : undefined, seg: 0, mana: ult ? ULT_MANA : T.basic ? basicMana(T.cost) : manaFor(T.cost, T.lvl, T.tier), cdS: T.cd || .01, k: tierK(T.lvl, T.tier), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id, node: { req: [] } }; // (node: toSkill's SOURCE asks an ultimate's prerequisite; ours have none)
     e.hits = (d.hits || []).map((h) => ({ ...h, beu: +(h.beu * T.beu).toFixed(4) })); e._b0 = { budget: T.beu, hits: e.hits.map((h) => h.beu) };
     const s = toSkill(e);
     s.anim = d.anim; s.source = SRC; s.cd = T.cd; s.unlock = T.lvl; s.onMove = !!d.onMove; s.carry = !!d.carry; s.jobT1 = true; s.mageT = T.tier; s.tags = d.tags; if (ult) s.ult = true;
@@ -96,7 +96,7 @@ export function installMage(g, { ui } = {}) {
   // ------------------------------------------------------------------ the numbers by her level, tier and path (7.1, 7.2, 13.4)
   let key = '';
   const unit = () => { const H = g.hero, W = H?.W; return W ? skillBase(W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true, tags: ['magic'] }) : 1) : 1; };
-  const kNow = () => tierK(g.hero?.level || 1) * (JOB_MUL.mage || 1);
+  const kNow = (id) => tierK(g.hero?.level || 1, MT[id]?.tier || (T1[id] ? 1 : S.tier)) * (JOB_MUL.mage || 1); // (a skill: its own tier window; a reaction: the tier she holds)
   function refresh(force) {
     const H = g.hero, J = g.jobs; if (!H) return;
     const on = mageOn(), tier = on ? J.tier || 1 : 1, path = on && tier >= 2 ? J.path || 'hecate' : null, L0 = H.level || 1, u = unit();
@@ -108,11 +108,11 @@ export function installMage(g, { ui } = {}) {
     T1.heal.cd = Math.max(4, T1_0.heal.cd + (M.healCd || 0));
     STATUS.chill.dur = ST_0.chill + (M.statusDur || 0); STATUS.shock.dur = ST_0.shock + (M.statusDur || 0);
     J1.refresh(true);
-    const K = tierK(L0) * JOB_MUL.mage;
     for (const [id, T] of Object.entries(MT)) {
       const s = SKILLS[id]; if (!s) continue;
+      const K = tierK(L0, T.tier) * JOB_MUL.mage; // (the skill's own tier window: jobt1data.js)
       let cd = T.cd; if (id === 'heal_asclepius_touch') cd += M.touchCd || 0; if (id === 'prophecy' && heldNamed('mag_sibylline_book')) cd *= .9;
-      s.cd = cd; s.mana = T.ult ? ULT_MANA : T.basic ? basicMana(T.cost) : manaFor(T.cost, L0);
+      s.cd = cd; s.mana = T.ult ? ULT_MANA : T.basic ? basicMana(T.cost) : manaFor(T.cost, L0, T.tier);
       const e = s.cat; if (e) { e.cdS = cd || .01; e.mana = s.mana; e.k = K; }
       const B = MB[id] = T.beu * (M.beu[id] || 1);
       if (!T.beu) continue;
@@ -158,7 +158,7 @@ export function installMage(g, { ui } = {}) {
   const healFx = (h, pct, o = {}) => ({ k: 'heal', pct: pct * healK(h, o), over: S.M.overShield || 0 });
   // a damage skill's heal: share of the damage it dealt (its blows' BEU x her unit now), to whom `who` names
   function leech(c, foes, beu, share, who, r = 8) {
-    const amount = foes.length * beu * (c.k || kNow()) * unit() * share * (1 + (S.M.heal || 0)); if (!(amount > 0)) return;
+    const amount = foes.length * beu * (c.k || kNow(c.id)) * unit() * share * (1 + (S.M.heal || 0)); if (!(amount > 0)) return;
     const at = c.primary?.pos || foes[0]?.pos || g.player.pos;
     let hs = [];
     if (who === 'lowest') { const h = A.lowest({ r }); if (h) hs = [h]; }

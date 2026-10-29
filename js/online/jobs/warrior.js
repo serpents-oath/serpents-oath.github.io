@@ -278,7 +278,7 @@ export function installJobWarrior(g, { ui } = {}) {
   for (const id of Object.keys(OLD_WAR)) { const s = SKILLS[id]; if (s && !X.ORIG[id]) X.ORIG[id] = { ...s, hits: s.hits }; }
   // ---- the new skills: SKILLS records, casts, packs, icons (jobt1.js's pattern)
   for (const d of NEW) {
-    const T = WAR[d.id], e = { ...d, job: 'warrior', lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), slot: d.slot || 'job', seg: 0, mana: T.ult ? ULT_MANA : manaFor(T.cost, T.lvl), cdS: T.cd || .01, k: tierK(T.lvl), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
+    const T = WAR[d.id], e = { ...d, job: 'warrior', lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), slot: d.slot || 'job', seg: 0, mana: T.ult ? ULT_MANA : manaFor(T.cost, T.lvl, T.tier), cdS: T.cd || .01, k: tierK(T.lvl, T.tier), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
     const s = toSkill(T.ult ? { ...e, slot: 'job' } : e); // (skillcat's ult source reads a tree node it has not: the ult's marks set here)
     if (T.ult) { s.ult = true; s.rank = +(T.lvl / 10).toFixed(1); s.ultTier = e.ult || 1; }
     s.anim = d.anim; s.source = T.ult ? SRC_ULT : SRC; s.cd = T.cd; s.unlock = T.lvl; s.onMove = !!d.onMove; s.carry = !!d.carry; s.jobT1 = true; s.tags = d.tags;

@@ -31,7 +31,7 @@ const tierAt = (L) => (L >= 200 ? 5 : L >= 150 ? 4 : L >= 80 ? 3 : L >= 40 ? 2 :
 
 function fight(path, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL } = {}) {
   const game = mode === 'game', tier = tierAt(L), M = masteryOf(path, tier), TM = (mul[path] || {})[tier] || 1;
-  const K = game ? tierK(L) * JOB_MUL.mage * TM : 1, KB = game ? JOB_MUL.mage * TM : 1;
+  const Kof = (s) => (game ? tierK(L, s.tier || 1) * JOB_MUL.mage * TM : 1), KB = game ? JOB_MUL.mage * TM : 1;
   const all = kit(path, L), skills = all.filter((s) => !s.basic && s.beu > 0);
   const basics = all.filter((s) => s.basic);
   // the basic spell: 13.3 "the best she has" (spec); the game plays her path's newest (an Asclepius mage heals with hers)
@@ -40,26 +40,26 @@ function fight(path, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL } 
   const reach = (s) => (foes > 1 ? SHAPE_REACH[s.shape || 'single'](foes) : 1);
   const beuOf = (s) => s.beu * (game ? (M.beu[s.id] || 1) * (M.twoEl && ELEMENTAL.has(s.id) ? 1 + M.twoEl : 1) : 1);
   const maxMp = (50 + 8 * (L - 1)) * (1 + .0006 * intOf(L)), regen = .5 * (1.1 + .05 * L);
-  const costOf = (s) => (s.ult ? ULT_MANA : manaFor(s.cost, L));
+  const costOf = (s) => (s.ult ? ULT_MANA : manaFor(s.cost, L, s.tier || 1));
   let t = 0, mp = maxMp, dmg = 0, overUntil = -1; const ready = {};
   const step = (dt, hits = 0) => { t += dt; if (game) mp = Math.min(maxMp, mp + dt * regen + 2 * hits); };
   const ov = () => (t < overUntil ? 1 + OVERLOAD.per * OVERLOAD.max : 1);
   while (t < secs) {
-    if (over && (ready.ovl || 0) <= t && mp >= manaFor(52, L)) { mp -= manaFor(52, L); ready.ovl = t + 30; overUntil = t + .4 + OVERLOAD.time; step(.4); continue; }
+    if (over && (ready.ovl || 0) <= t && mp >= manaFor(52, L, 3)) { mp -= manaFor(52, L, 3); ready.ovl = t + 30; overUntil = t + .4 + OVERLOAD.time; step(.4); continue; }
     let pick = null, best = -1;
     for (const s of skills) {
       if ((ready[s.id] || 0) > t + 1e-9) continue;
       if (game && costOf(s) > mp) continue;
-      const v = beuOf(s) * reach(s); if (v > best) { best = v; pick = s; }
+      const v = beuOf(s) * Kof(s) * reach(s); if (v > best) { best = v; pick = s; }
     }
     if (pick) {
       const cast = game ? Math.max(.3, pick.cast || .75) : .75;
       if (game) mp -= costOf(pick); ready[pick.id] = t + pick.cd;
-      const n = reach(pick); dmg += beuOf(pick) * K * n * ov(); step(cast, Math.ceil(n));
+      const n = reach(pick); dmg += beuOf(pick) * Kof(pick) * n * ov(); step(cast, Math.ceil(n));
       continue;
     }
     const dt = .25;
-    const bm = basic && (basic.tier > 1 ? basicMana(basic.cost) : manaFor(basic.cost, L));
+    const bm = basic && (basic.tier > 1 ? basicMana(basic.cost) : manaFor(basic.cost, L, 1));
     if (basic && (!game || mp >= bm)) {
       if (game) mp -= bm * dt / .75;
       dmg += basic.beu * (game ? M.beu[basic.id] || 1 : 1) / .75 * dt * KB * ov(); step(dt, dt / .75); // (a twin / triple bolt splits its budget over the foes it reaches: the same in all)

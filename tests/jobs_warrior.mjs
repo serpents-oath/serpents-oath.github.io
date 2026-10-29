@@ -1,7 +1,7 @@
 // BETA ONLINE JOBS, phase 7 (Roy's jobs spec 7, 8 "warrior, jobs 2-5", 12.3-12.4, 13, 15.2 "Kallimachos", 15.7, 16, 6.6; the
 // coordinator 28.10): the warrior's tiers 2-5 played, their masteries, the Break meter, the party blessings, the road from job 2
 // to job 5, the ultimate trials, the hall's shops and the campaign untouched.
-//   sim       tools/jobsim_all.mjs (balance-all.md): as the game plays it (casts, mana under MANA_CAP_LVL 30), the 4-build mean
+//   sim       tools/jobsim_all.mjs (balance-all.md): as the game plays it (casts, mana and damage by the skill's tier window), the 4-build mean
 //             on 13.3's target at 60 / 115 / 175 / 250 (within 5%)
 //   cast      online (the page's stand-in server): every tier 2-5 skill of the warrior casts with the weapon it needs, does its
 //             damage (T1 beu x tier factor x the warrior's knob x her unit, within the blow's spread) or its effect; the
@@ -15,7 +15,7 @@
 //   shops     16: Enyo shows the ultimates but does not sell them; Lykos sells the heavy sets' armour of her level
 //   campaign  branch vs master (git archive of BASE_REF on PORT+3/PORT+4): the same skills and numbers, no warrior quests
 //   node tests/jobs_warrior.mjs [sim|cast|mastery|break|party|quests|shops|campaign ...]   Env: PORT (9821), BASE_REF (b083e5c), SHOTS
-import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, masterTree, ROOT } from './jobs_testkit.mjs';
+import { ok, tally, serve, browserUp, openGame, shot, quiet, freshServer, masterTree, tierGrowthBad, ROOT } from './jobs_testkit.mjs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -84,11 +84,11 @@ async function trySkill(page, id, tier, again = 1) {
 
 // ------------------------------------------------------------------------------------------------ sim
 if (want('sim')) {
-  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana under MANA_CAP_LVL 30), on 13.3's target at the representative level
+  // balance-all.md (28.10): one convention for the four jobs: as the game plays it (casts, mana and damage by the skill's tier window, 29.10), on 13.3's target at the representative level
   const all = JSON.parse(execFileSync('node', [path.join(ROOT, 'tools/jobsim_all.mjs'), '--json'], { encoding: 'utf8' })), at = (L) => all.rows.find((r) => r.L === L);
   const offs = [60, 115, 175, 250].map((L) => +((at(L).warrior.one / at(L).warrior.target - 1) * 100).toFixed(1));
   ok(`sim 13.1: as the game plays it, the warrior's single target within 5% of 13.3's target at 60 / 115 / 175 / 250: ${offs.join(', ')}%`, offs.length === 4 && offs.every((x) => Math.abs(x) <= 5), offs);
-  ok('sim 7.2: the mana level multiplier stops at 30 (jobt1data.js MANA_CAP_LVL)', all.knobs.MANA_CAP_LVL === 30, all.knobs.MANA_CAP_LVL);
+  const gb = await tierGrowthBad(); ok('sim 7.1 / 7.2 by the skill\'s tier: mana grows 30 levels from its tier\'s start, damage until the next tier (jobt1data.js)', gb.length === 0, gb);
 }
 
 if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {

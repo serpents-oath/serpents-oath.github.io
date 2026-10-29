@@ -29,7 +29,7 @@ const critF = (c) => 1 + (CRIT_MULT - 1) * c;
 
 // one fight: { secs, foes } -> damage per second (BEU a second, every foe summed)
 function fight(job, build, L, { mode = 'game', secs = 120, foes = 1, mul = JOB_MUL, aoe = AOE_MUL } = {}) {
-  const game = mode === 'game', K = game ? tierK(L) * (mul[job] || 1) : 1;
+  const game = mode === 'game', K = game ? tierK(L, 1) * (mul[job] || 1) : 1; // (tier 1: its window 10-40, jobt1data.js)
   const skills = Object.entries(T1).filter(([, s]) => s.job === job && s.lvl <= L && !s.basic && s.beu > 0)
     .map(([id, s]) => ({ id, ...s })).filter((s) => !s.needs || build.has.includes(s.needs) || s.id === 'war_shield_bash'); // (Shield Bash: 85% without one)
   // (the two buffs a solo archer keeps up, in game mode)
@@ -47,12 +47,12 @@ function fight(job, build, L, { mode = 'game', secs = 120, foes = 1, mul = JOB_M
     let pick = null, best = -1;
     for (const s of skills) {
       if ((ready[s.id] || 0) > t + 1e-9) continue;
-      const cost = game ? manaFor(s.cost, L) : 0; if (cost > mp) continue;
+      const cost = game ? manaFor(s.cost, L, 1) : 0; if (cost > mp) continue;
       const v = s.beu > 0 ? beuOf(s) * reach(s) : 99; // (a buff that is ready goes up first)
       if (v > best) { best = v; pick = s; }
     }
     if (pick) {
-      const cast = game ? Math.max(.3, pick.cast || .75) : .75, cost = game ? manaFor(pick.cost, L) : 0;
+      const cast = game ? Math.max(.3, pick.cast || .75) : .75, cost = game ? manaFor(pick.cost, L, 1) : 0;
       mp -= cost; ready[pick.id] = t + pick.cd;
       if (pick.id === 'arc_hunters_mark') { until.mark = t + cast + STATUS.mark.dur; step(cast); continue; }
       if (pick.id === 'arc_ember_arrows') { until.ember = t + 8; step(Math.max(.3, cast)); continue; }
@@ -63,8 +63,8 @@ function fight(job, build, L, { mode = 'game', secs = 120, foes = 1, mul = JOB_M
     }
     // a basic blow until the next skill is ready (in steps of a quarter second)
     const dt = .25;
-    if (basicSpark && (!game || mp >= manaFor(spark.cost, L))) {
-      if (game) mp -= manaFor(spark.cost, L) * dt / .75;
+    if (basicSpark && (!game || mp >= manaFor(spark.cost, L, 1))) {
+      if (game) mp -= manaFor(spark.cost, L, 1) * dt / .75;
       dmg += spark.beu / .75 * dt * (game ? mul.mage || 1 : 1) * crit() * taken(); step(dt, dt / .75);
     } else {
       const b = basicSpark ? 1 : BASIC_BEU[job]; // (a mage out of mana: her staff's blow, the level's power)
