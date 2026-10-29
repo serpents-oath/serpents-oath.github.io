@@ -58,7 +58,7 @@ export function openCreator(scene, ctx) {
   // ?still=1 (tests, pictures) holds her at rest as before; reduced motion keeps only small glances and a gentle look.
   const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
-  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __step: { value: (dt) => { live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
+  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
 

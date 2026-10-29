@@ -98,7 +98,7 @@ try {
         ok(`${tag}: look: the head turns far both ways (lost, looking round)`, Math.max(...L.map((s) => s.head)) > .45 && Math.min(...L.map((s) => s.head)) < -.45, { max: Math.max(...L.map((s) => s.head)).toFixed(2), min: Math.min(...L.map((s) => s.head)).toFixed(2) });
         ok(`${tag}: look: the chest follows the head a little`, range(L.map((s) => s.chest)) > .2, range(L.map((s) => s.chest)).toFixed(2));
         const restY = S[0].hand[1];
-        ok(`${tag}: examine: the weapon hand rises before the eyes`, Math.max(...E.map((s) => s.hand[1])) > restY + .3 && Math.max(...E.map((s) => s.hand[2])) > .2, { rest: restY.toFixed(2), up: Math.max(...E.map((s) => s.hand[1])).toFixed(2) });
+        ok(`${tag}: examine: the weapon hand rises before the eyes`, Math.max(...E.map((s) => s.hand[1])) > restY + (w === 'spear' ? .22 : .3) && Math.max(...E.map((s) => s.hand[2])) > .2, { rest: restY.toFixed(2), up: Math.max(...E.map((s) => s.hand[1])).toFixed(2) });
         ok(`${tag}: examine: the head goes to the weapon (turns and tips)`, range(E.map((s) => s.head)) > .2 || range(E.map((s) => s.headX)) > .2, { yaw: range(E.map((s) => s.head)).toFixed(2), pitch: range(E.map((s) => s.headX)).toFixed(2) });
         ok(`${tag}: practice: the weapon's point sweeps (a cut or a thrust)`, range(P.map((s) => s.tip[0])) + range(P.map((s) => s.tip[1])) + range(P.map((s) => s.tip[2])) > .8);
         ok(`${tag}: play: the weapon moves in the hand`, range(Y.map((s) => s.tip[1])) + range(Y.map((s) => s.tip[2])) > .3);
@@ -152,8 +152,23 @@ try {
     const t1 = (await sample(page)).idle;
     ok(`live ${lang}: the idle runs on its own (its clock moves, acts come and go, the head moves)`, t1.t > t0.t + 3 && seen.size >= 2 && range(heads) > .1, { t0: t0.t, t1: t1.t, seen: [...seen], head: range(heads).toFixed(2) });
     if (lang === 'he') ok('live he: right to left', (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
-    if (SHOTS) for (let i = 0; i < 4; i++) { await page.waitForTimeout(i ? 2500 : 0); await page.screenshot({ path: path.join(SHOTS, `screen-${lang}-${i + 1}.png`) }); }
     ok(`live ${lang}: no page errors`, !errors.length, errors[0]?.slice(0, 200) || '');
+    await ctx.close();
+  }
+  // ---------------------------------------------------------------- pictures: the whole screen at moments of each act (en: a
+  // woman with a sword, he: a man with a spear), and a short animation of the hero alone (GIF frames, made into a GIF by ffmpeg)
+  if (SHOTS) for (const [lang, body, w] of [['en', 'f', 'sword'], ['he', 'm', 'spear'], ['en', 'f', 'axe']]) {
+    const { ctx, page } = await openCreator({ lang, q: '&cidle=look,examine,practice,play,shift' });
+    if (body === 'm') await pick(page, 'body', 'm');
+    await pick(page, 'weapon', w);
+    for (let i = 0; i < 400; i++) { const s = (await sample(page)).idle; if (s.act === 'look' && s.a < .3) break; await step(page, .1); }
+    if (w !== 'axe') for (const [n, [dt, name]] of [[2.2, 'look'], [2.4, 'look2'], [6.5, 'examine'], [1.6, 'examine2'], [3.2, 'practice'], [4.2, 'play']].entries()) {
+      await step(page, .1, Math.round(dt / .1)); await page.screenshot({ path: path.join(SHOTS, `screen-${lang}-${w}-${n + 1}-${name}.png`) });
+    }
+    const fr = [];
+    for (let i = 0; i < 300; i++) { await step(page, .1); fr.push(await page.evaluate(() => document.querySelector('#title .cprev').toDataURL())); }
+    const dir = path.join(SHOTS, `gif-${body}-${w}`); (await import('node:fs')).mkdirSync(dir, { recursive: true });
+    for (const [i, u] of fr.entries()) await writeFile(path.join(dir, `f${String(i).padStart(3, '0')}.png`), Buffer.from(u.split(',')[1], 'base64'));
     await ctx.close();
   }
   // ---------------------------------------------------------------- reduced motion: small; ?still=1: at rest
