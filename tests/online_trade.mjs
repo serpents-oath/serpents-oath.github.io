@@ -226,7 +226,7 @@ await B.page.evaluate(() => { __g.inspect.closeEq(); __g.inspect.closeInfo(); })
 // ======================================================== d. decline, and the card's own time
 const ask = async () => { await openMenu(A, ID.B); await A.page.click('#rt-pmenu button[data-a="trade"]'); return until(B.page, () => !!document.querySelector('.trcard'), null, 30); };
 ok('d. A asks: B gets the card', await ask());
-await sleep(600);
+await until(B.page, () => +getComputedStyle(document.querySelector('.trcard')).opacity > .9, null, 20); // the soinvin fade-in, slow on swiftshader
 const cardBox = await B.page.evaluate(() => { const c = document.querySelector('.trcard'), r = c.getBoundingClientRect(), st = getComputedStyle(c); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), op: st.opacity, vis: st.visibility, top: document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.trcard') === c }; });
 ok('d. the card shows at the top of the screen, on top', cardBox.w > 200 && cardBox.h > 20 && cardBox.y >= 0 && cardBox.y < 200 && +cardBox.op > .9 && cardBox.top, cardBox);
 await shot(B, 'he_ask.png');
@@ -254,7 +254,12 @@ const wantA = { d: 100, i: [['i', 'potion_hp', 2], ['w', kitA.spare, 1]] }, want
 const seesOffer = (P, w) => until(P.page, (w) => JSON.stringify(__g.trade.state?.theirs) === JSON.stringify(w), w, 30);
 ok('e. B sees A\'s side live (2 draughts, the sword, 100)', await seesOffer(B, wantA), await B.page.evaluate(() => __g.trade.state?.theirs));
 ok('e. A sees B\'s side live (3 nectars, the boots, 30)', await seesOffer(A, wantB), await A.page.evaluate(() => __g.trade.state?.theirs));
-ok('e. A\'s page shows B\'s things with their icons', await until(A.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 120));
+// (icons: on A's page, the tier-2 archer's, the icon queue is still busy with her skill tiles on swiftshader, the same on
+// master, so A's cells keep the satchel's stand-in sprite there; B's page draws the real ones)
+const cellsBg = (P) => P.page.evaluate(() => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].map((e) => [e.parentElement.dataset.id, e.style.backgroundImage.slice(0, 24)]));
+ok('e. B\'s page shows A\'s things with their icons', await until(B.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 120), await cellsBg(B));
+const bgA = await cellsBg(A);
+ok('e. A\'s page shows B\'s things (an icon, or the stand-in sprite while it is drawn)', bgA.length === 2 && bgA.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgA);
 ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = document.querySelector(`#trwin .trd-grid.bag [data-id="${id}"]`), n = __g.hero.copies(id) - 1; return n > 0 ? +c?.dataset.n === n : !c; }), kitA));
 ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return [...document.querySelectorAll('#trwin .trd-grid.bag .trd-cell[data-id]')].every((c) => !['val_dress', 'battle_dress', 'drachma', 'lethe_water'].includes(c.dataset.id) && !(c.dataset.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.dataset.id]?.kind))); }));
 ok('e. Confirm is off before both lock', await A.page.evaluate(() => document.querySelector('#trwin [data-a="confirm"]').disabled));
