@@ -6,6 +6,9 @@
 //                                                       and said again every LOOT.again s while they lie (one who comes later)
 //   'lg' {i, t}                                         I picked one up: it is gone for all. Two at once: the earlier claim
 //                                                       (server time, then the lower id) wins on every page alike
+// Roy 29.10: an item she throws out of her satchel (toss.js, g.tossLoot) is one of these too: hers at once, anyone's after
+// LOOT.own s (her party waits like the rest), gone after LOOT.life s; it left her satchel and the save before it was made, and
+// a pick-up of it is claimed like any other ('lg'). Quest things are never thrown (toss.js tossBlock).
 // Only the killer's page makes the drops (one reward per death, online/authority.js); the other pages show them. A boss
 // several players hurt (Roy 28.10: "ONE loot set drops ... owned by the killer / killer's party for the owner window, then
 // free for all"): the other pages that hurt it settle its death for their EXP and quests only (e._lootless, authority.js),
@@ -27,7 +30,7 @@ export function installNetLoot(g, rt) {
   const on = () => !!g.netAuth?.on?.();
   const party = () => rt.myState?.()?.party_id || null;
   const nonce = Math.random().toString(36).slice(2, 6);
-  let ctr = 0, kill = 0, quest = 0, mute = 0, cur = null, againT = 0;
+  let ctr = 0, kill = 0, toss = 0, quest = 0, mute = 0, cur = null, againT = 0;
   const live = new Map(); // i -> the Loot (mine and theirs)
   const out = [];         // my drops to say
   const claims = new Map(); // i -> { t, item, n, timer }
@@ -38,15 +41,16 @@ export function installNetLoot(g, rt) {
   // the wrappers: a kill's drops are sent, a quest's are not; a net drop picked up is claimed first
   function hook() {
     if (g.onEnemyKilled && !g.onEnemyKilled._nl) { const f = g.onEnemyKilled, w = (e) => { const m = !!e?._lootless; kill++; if (m) mute++; try { return f(e); } finally { kill--; if (m) mute--; } }; w._nl = true; g.onEnemyKilled = w; }
+    if (g.tossLoot && !g.tossLoot._nl) { const f = g.tossLoot, w = (...a) => { toss++; try { return f(...a); } finally { toss--; } }; w._nl = true; g.tossLoot = w; } // (thrown from her satchel: shared like a kill's)
     if (g.vehicles?.bossLoot && !g.vehicles.bossLoot._nl) { const V = g.vehicles, f = V.bossLoot, w = (e) => (mute > 0 ? null : f.call(V, e)); w._nl = true; V.bossLoot = w; } // (a rare mount: the killer's alone)
     if (g.quests?.onKill && !g.quests.onKill._nl) { const f = g.quests.onKill, Q = g.quests, w = (e) => { quest++; try { return f.call(Q, e); } finally { quest--; } }; w._nl = true; Q.onKill = w; }
     if (g.dropLoot && !g.dropLoot._nl) {
       const f = g.dropLoot, w = (id, n, x, z, sp) => {
         if (mute > 0 && !personal(id)) { stats.muted++; return null; } // (a boss another player felled: the killer's page drops its loot)
         const k0 = g.pickups.length; const r = f(id, n, x, z, sp); const L = g.pickups.length > k0 ? g.pickups[g.pickups.length - 1] : null;
-        if (L && kill > 0 && on() && !personal(id) && !L.net) {
+        if (L && (kill > 0 || toss > 0) && on() && !personal(id) && !L.net) {
           const i = 'L' + me().slice(0, 8) + nonce + (++ctr);
-          L.net = { i, o: me(), pt: party(), t0: now(), mine: true, item: id, n, sp: !!sp }; live.set(i, L); wrapLoot(L); out.push(L); stats.made++;
+          L.net = { i, o: me(), pt: toss > 0 ? null : party(), t0: now(), mine: true, item: id, n, sp: !!sp }; live.set(i, L); wrapLoot(L); out.push(L); stats.made++;
         }
         return r;
       };
