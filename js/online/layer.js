@@ -89,8 +89,11 @@ export function startOnlineLayer(g, { audio } = {}) {
     rt.setMyState(patch);
   };
   g.rtFrame = (dt) => {
-    if ((mineT -= dt) <= 0) {
-      mineT = 1; mine();
+    // (once a second of real time: the frame's dt is capped at 1/20 s, so at a few frames a second a countdown in dt sent a
+    // change of gear only every 20 frames, many seconds late; tests/online_looks.mjs 5 on a crowded machine)
+    const nowR = performance.now();
+    if (nowR >= mineT) {
+      mineT = nowR + 1000; mine();
       const want = g.onlineChar?.id || null;
       if (!busy && rt.status === 'on' && want && want !== rt.meId()) restart();
       else if (!busy && rt.status !== 'on' && rt.status !== 'connecting' && !retryT && (parked || (want && rt.lastError === 'NO_CHARACTER'))) { parked = false; up(); }
