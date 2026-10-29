@@ -113,7 +113,7 @@ const BENCH = `window.__B = (() => {
     const e = g.spawnEnemy(type, p.pos.x + Math.sin(a) * dist, p.pos.z + Math.cos(a) * dist, { level: g.hero.level }); e.maxHp = e.hp = 1e12; e.keepOut = () => {}; e.state = 'stagger'; e.t = 1e9; e.petT = 0;
     e.facing = a + Math.PI; if (e.rig?.root) e.rig.root.rotation.y = e.facing;
     const log = []; const od = e.damage.bind(e); e.damage = (amt, from, op = {}) => { log.raw = (log.raw || 0) + amt; if (op.reaction) log.react = (log.react || 0) + amt; else log.push(op.crit ? amt / ((g.hero.W.specials || []).find((x) => x.type === 'crit')?.mult || 1.75) : amt); return od(amt, from, op); }; e.__log = log; // (a reaction of 12.2 is outside the budget) // (a crit counted as a plain blow: a skill's blows roll crits, and a streak's third is sure)
-    let hpv = e.hp, lost = 0; Object.defineProperty(e, 'hp', { get: () => hpv, set: (v) => { if (v < hpv && hpv - v < 1e11) lost += hpv - v; hpv = v; }, configurable: true }); e.__lost = () => lost;
+    let hpv = e.hp, lost = 0; Object.defineProperty(e, 'hp', { get: () => hpv, set: (v) => { if (v < hpv && hpv - v >= 1e11) return; if (v < hpv) lost += hpv - v; hpv = v; }, configurable: true }); e.__lost = () => lost; // (a drop of 1e11 or more is the mob's own hp being set by level after the spawn, not a blow: ignored, so the foe stays at 1e12; with growth by the skill's tier a tier-5 cast at 260 out-hits a level-260 skeleton's own hp)
     return e; };
   return { clear, wear, foe };
 })();`;
