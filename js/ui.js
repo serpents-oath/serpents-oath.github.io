@@ -2721,6 +2721,9 @@ export function createUI(root) {
   }
   function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); for (const x of $$('.hov')) x.classList.remove('hov'); }
   ui.itemTipHide = itemTipHide; ui.placeItemTip = (a, free) => placeTip(itip, a, free); // (tests/readability.mjs: beside an item at each screen edge)
+  // BETA ONLINE (Roy 29.10: another player's Info and the trade window, online/inspect.js, online/trade.js): the same hover card
+  // for a piece someone else wears or offers (src 'weapon' | 'gear' | 'item'), without the foot that tells her own satchel's moves
+  ui.itemTipFor = (el, o, src) => { itemTipShow(el, src === 'item' ? itemEntry(o) : mkEntry(o, src, !!o.equipped), []); if (tipFor === el) { itip.querySelector('.tt-foot')?.remove(); placeTip(itip, el.getBoundingClientRect()); } };
   // over the world beside the drawer (left of it; right of it in Hebrew), its top level with the item; on a screen too narrow
   // for that, beside / below / above the item, whichever fits without covering it
   function placeTip(tip, a, free) {

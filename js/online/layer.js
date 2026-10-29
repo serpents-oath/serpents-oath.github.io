@@ -16,6 +16,8 @@ import { installShared } from './shared.js';
 import { installAuthority } from './authority.js';
 import { installNetLoot } from './netloot.js';
 import { installCaveCycle } from './cavecycle.js';
+import { installInspect } from './inspect.js';
+import { installTrade } from './trade.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 
@@ -40,6 +42,8 @@ export function startOnlineLayer(g, { audio } = {}) {
   g.synergy?.attachNet?.(rt); // BETA ONLINE JOBS phase 8 (spec 12): the party's statuses and the boss Break gauge ride the zone channel ('sy', online/synergy.js)
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
+  const inspect = installInspect(g, rt, { registerAction, sfx }); // Roy 29.10: Info on a player (her figure, level, job, what she wears)
+  const trade = installTrade(g, rt, { registerAction, sfx }); // Roy 29.10: Trade with a player (the server makes it: trade.js)
 
   let busy = false, parked = false;
   async function up() {
@@ -79,7 +83,8 @@ export function startOnlineLayer(g, { audio } = {}) {
   const mine = () => {
     const H = g.hero, r = g.player?.rig; if (!H) return;
     const G = H.gear || {}, k = GEAR_SLOTS.map((s) => (typeof G[s] === 'string' ? G[s] : '')).join('|');
-    const patch = { weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null };
+    const J = g.jobs, jb = J?.active ? [J.active, J.tier, J.path || ''].join(':').replace(/:$/, '') : null; // (Roy 29.10: her job's tier for Info, inspect.js)
+    const patch = { weapon: H.weapon || null, level: H.level || 1, dress: r?.dressKind || null, jb };
     if (k !== gearK) { gearK = k; patch.gear = Object.fromEntries(GEAR_SLOTS.filter((s) => typeof G[s] === 'string' && G[s]).map((s) => [s, G[s]])); }
     rt.setMyState(patch);
   };
@@ -101,7 +106,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   };
   addEventListener('pagehide', () => { rt.disconnect(); });
   globalThis.__rt = rt; // (tests and the console)
-  started = { rt, avatars, overhead, shared, auth, loot, caves, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  started = { rt, avatars, overhead, shared, auth, loot, caves, inspect, trade, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
   rt.layer = started;
   return started;
 }
