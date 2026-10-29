@@ -2373,6 +2373,8 @@ function animateRig0(r, dt, st0) {
   if (r.quad) return animateQuad(r, dt, st);
   r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
+  r._plWas = r._plOn; r._plOn = false; // and the frames it planted the legs (the stance blends in from elsewhere: motion 29.10)
+  xfMode(r, st); // (motion 29.10: before last frame's overlays come off)
   if (r._undo) { for (const [o, q, p] of r._undo) { o.quaternion.copy(q); o.position.copy(p); } r._undo = null; } // last frame's carry, strain and edge roll (carryV, strainV, axeRoll) off first: they lie over the poses, which ease from their own values
   if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; } // last frame's hover (hoverRig) off first
   const moving = st.moving;
@@ -2475,6 +2477,7 @@ function animateRig0(r, dt, st0) {
   if (on(st.roll) && !st.ride) rollTuck(r, st.roll, style, bare); // arms and weapon in, then clear of the ground
   if (r.snakes) wiggleSnakes(r, dt, st);
   if (r.isV) { carryV(r, dt, st, style, bare); strainV(r, dt, st, style, bare); trailV(r, dt, st, style, bare); axeRoll(r, dt, st, bare); } // round 33 (Roy): how she carries and holds her weapons
+  xfApply(r, dt); bodyDyn(r, dt, st, idle); // motion 29.10: transitions crossfaded, the body answering its own motion
   if (r.wings?.length) hoverRig(r, dt, st0);
   if (r.tick) r.tick(r, dt, st);
   if (r.dress?.visible) { fitDress(r, dt, st); if (on(st.roll) && !st.ride) groundDress(r, st.roll); } // after every pose, story ticks included
@@ -2674,7 +2677,7 @@ function carryV(r, dt, st, style, bare) {
   const W = r.weaponR, armed = !!W && !bare && W.visible !== false;
   const low = style === 'blade' && !r.weaponL; // (a one-handed sword or axe: the low hold in a fight as well)
   const want = !!((st.calm || low) && armed && !busyV(r, st));
-  r._cw = clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1);
+  r._cw = on(st.roll) ? 0 : clamp((r._cw || 0) + (want ? dt * 3.5 : -dt * 5), 0, 1); // (motion 29.10: a dodge drops the carry at once, xfApply blends it out: fading under the tuck, the hand flipped over, ~160 degrees in one frame)
   const w = r._cw * r._cw * (3 - 2 * r._cw); if (w < .005) return;
   keepPose(r);
   const fly = r.wings?.length ? clamp(((r._hw || 0) - .2) / .6, 0, 1) : 0, dual = style === 'dual' && r.weaponL;
@@ -2725,7 +2728,7 @@ function strainV(r, dt, st, style, bare) {
     tiltHand('R', -tilt);
     const pR = handToTorso(r, 'R', _ksp.set(0, 0, 0), new THREE.Vector3()), dir = handToTorso(r, 'R', _ksp.set(0, 0, 1), _ksp).sub(pR);
     const tt = pL.clone().sub(pR).dot(dir);
-    armIK(r, 'L', pR.addScaledVector(dir, tt), 1); aimHand(r, 'L', dir, 1);
+    armIK(r, 'L', pR.addScaledVector(dir, tt), w); aimHand(r, 'L', dir, w); // (motion 29.10: by w, not at once: the elbow swung to another plane in one frame as the stance came in, ~110 degrees)
   } else {
     tiltHand('R', -tilt);
     if (dual) tiltHand('L', tilt);
@@ -2888,7 +2891,7 @@ function runPose(r, dt, st, style, moving) {
   if (r.runK < .01 || !r.kneeL) return;
   const q = r.runK, s = Math.sin(r.phase), c = Math.cos(r.phase), mix = (a, b, w) => a + (b - a) * w;
   const sa = r.dress?.visible ? .62 : 1, ka = r.dress?.visible ? .45 : 1; // the long dress: shorter strides, the heels kept down
-  if (!gait) {
+  if (!gait && on) { // (motion 29.10: not while she stops: once the stride had faded out this threw the legs back into a run, ~40 degrees in one frame)
     r.legL.rotation.x = mix(r.legL.rotation.x, s * 1.05 * sa - .12, q); r.legR.rotation.x = mix(r.legR.rotation.x, -s * 1.05 * sa - .12, q);
     r.kneeL.rotation.x = mix(r.kneeL.rotation.x, .3 + Math.max(0, s) * 1.45 * ka + Math.max(0, -c) * .25, q);
     r.kneeR.rotation.x = mix(r.kneeR.rotation.x, .3 + Math.max(0, -s) * 1.45 * ka + Math.max(0, c) * .25, q);
@@ -2931,7 +2934,8 @@ function gaitPhase(r, dt, st, moving, spd) {
   const v = Math.abs(G.v), run = !!st.run;
   G.run += ((run ? 1 : 0) - G.run) * (1 - Math.exp(-dt * 8));
   // the stride for this speed: the share of the cycle a foot is down, how far it reaches ahead (and behind) of the hip
-  G.D = clamp(.55 - .04 * v, .25, .5); G.X = clamp(.2 + .04 * v, .25, .46) / (1 + 1.4 * Math.min(.8, Math.abs(G.sl))) * (1 + .3 * (r._tw || 0)); // (shorter, quicker steps up or down a slope) G.H = clamp(.04 + .02 * v + .1 * G.run, .06, .3);
+  G.D = clamp(.55 - .04 * v, .25, .5); G.X = clamp(.2 + .04 * v, .25, .46) / (1 + 1.4 * Math.min(.8, Math.abs(G.sl))) * (1 + .3 * (r._tw || 0)); // (shorter, quicker steps up or down a slope)
+  G.H = clamp(.04 + .02 * v + .1 * G.run, .06, .3); // (motion 29.10: this sat inside the comment above, so every gait lifted its feet a fixed 10 cm)
   if (real) r.phase += dt * Math.sign(G.v) * Math.min(24, v * Math.PI * G.D / G.X); // the foot down moves X/(pi D) per radian: exactly her speed
   else r.phase += dt * (moving ? 10 * spd : 2);
   return G.w;
@@ -2956,6 +2960,71 @@ function gaitLegs(r, w, ds = 1) {
   const base = FOOT_Y - (r.hip.position.y - .02) - r.body.position.y;
   legIK(r, 'L', base + L[1] + sl * L[0], L[0] - r.hip.position.z, -.04, w);
   legIK(r, 'R', base + R[1] + sl * R[0], R[0] - r.hip.position.z, .04, w);
+}
+// ---------- motion 29.10 (Roy: "see how you make the character's movements smoother and more human") ----------
+// 1. A change of what she is doing (setting off or stopping, a run, a guard, a skill, a drink, a cheer, sitting, riding, the
+//    end of a blow or a roll) is crossfaded over ~0.1-0.2 s from the pose she showed last (xfMode / xfApply), so no bone jumps:
+//    several poses are set outright (a skill's first frame, a stance's legs), and jumped up to ~130 degrees in one frame.
+//    The start of a blow or a roll is never delayed (it takes over at once and cancels a blend). Laid over the poses like
+//    carryV (put back at the start of the next frame), so the animation underneath runs exactly as before.
+// 2. The body answers its own motion (bodyDyn), on springs (frame-rate independent): the chest leans into a start and rocks
+//    back on a stop, the chest banks into a turn with the head leading it, the shoulders counter-turn over the hips as she walks
+//    (the run had it already), and at rest she breathes (V and the online heroes). Read from the root's real motion, so it
+//    works the same for the Player, the online figures and every humanoid that walks; off while she strikes, blocks, rolls,
+//    casts, rides, sits, swims or hovers. Gameplay (positions, facing, hit timing) is untouched.
+const XF_B = ['torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'hip', 'legL', 'legR', 'kneeL', 'kneeR'], XF_UP = 8; // (the first 8: the upper body)
+const _xq = new THREE.Quaternion(), _xv = new THREE.Vector3();
+function xfMode(r, st) { // before last frame's overlays come off: the bones still hold the pose that was shown
+  const sk = st.skill && on(st.skill.t) ? st.skill.id : '', A = on(st.attackT), R = on(st.roll);
+  const m = (st.moving ? 1 : 0) | (st.run ? 2 : 0) | (st.block ? 4 : 0) | (A ? 8 : 0) | (R ? 16 : 0) | (on(st.drink) ? 32 : 0) | (on(st.cheer) ? 64 : 0) | (st.sit ? 128 : 0) | (st.ride ? 256 : 0) | (st.kneel ? 512 : 0);
+  const pm = r._xm, ps = r._xs; r._xm = m; r._xs = sk;
+  if (pm === undefined || (pm === m && ps === sk)) return;
+  const X = r._xf ||= { q: [], p: [], t: 0, d: 0 };
+  if (A && !(pm & 8)) { X.t = X.d; return; } // a blow starts now (its keys take over from the pose shown: chase)
+  const ch = m ^ pm, R0 = R && !(pm & 16);
+  const d = R0 ? .1 : sk !== ps ? (sk ? .14 : .2) : ch & (32 | 64 | 128 | 256 | 512) ? .2 : ch & 4 ? .1 : .15;
+  // the legs only where their own blends do not reach (a skill, a drink, a cheer, sitting, riding, kneeling): setting off and
+  // stopping hand the feet to the stride (gaitPhase) and the stance (applyPose), which keep them planted
+  X.n = R0 || sk !== ps || ch & (32 | 64 | 128 | 256 | 512) ? XF_B.length : XF_UP; // (a roll's tuck sets the legs outright)
+  for (let i = 0; i < X.n; i++) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
+  X.t = 0; X.d = d;
+}
+function xfApply(r, dt) {
+  const X = r._xf; if (!X || X.t >= X.d) return;
+  X.t += dt; const u = smooth(X.t / X.d); if (u >= 1) return;
+  const U = r._undo ||= [];
+  for (let i = 0; i < X.n; i++) {
+    const o = r[XF_B[i]]; if (!o || !X.q[i]) continue;
+    if (!U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+    _xq.copy(o.quaternion); o.quaternion.copy(X.q[i]).slerp(_xq, u);
+    _xv.copy(o.position); o.position.copy(X.p[i]).lerp(_xv, u);
+  }
+}
+// a damped spring toward target (w: stiffness rad/s, z: damping ratio), stepped in pieces of at most 1/60 s
+function spring(S, k, target, w, z, dt) {
+  for (let n = Math.ceil(dt * 60), h = dt / n; n > 0; n--) { S[k + 'v'] += (w * w * (target - S[k]) - 2 * z * w * S[k + 'v']) * h; S[k] += S[k + 'v'] * h; }
+}
+function bodyDyn(r, dt, st, idle) {
+  const G = r._gait, T = r.torso, Hd = r.head; if (!G || !r.kneeL || !T || !Hd || !(dt > 0)) return;
+  const D = r._bd ||= { v: 0, yaw: r.root.rotation.y, yr: 0, w: 0, wi: 0, t: Math.random() * 9, p: 0, pv: 0, b: 0, bv: 0, h: 0, hv: 0 };
+  const acc = clamp((G.v - D.v) / dt, -90, 90); D.v = G.v;
+  const yaw = r.root.rotation.y, dy = wrap(yaw - D.yaw); D.yaw = yaw;
+  D.yr += (clamp(dy / dt, -12, 12) - D.yr) * (1 - Math.exp(-dt * 12));
+  const free = !st.ride && !st.sit && !st.kneel && !on(st.roll) && !st.skill && !st.dead && !st.drag && !r.hovering && !(st.slip > .05);
+  const want = free && !on(st.attackT) && !st.block && !on(st.windup) && !on(st.drink) && !on(st.cheer) ? 1 : 0;
+  D.w += (want - D.w) * (1 - Math.exp(-dt * 8));
+  D.wi += ((want && idle && r.isV ? 1 : 0) - D.wi) * (1 - Math.exp(-dt * 3));
+  const sp = Math.abs(G.v);
+  spring(D, 'p', clamp(acc * .005, -.1, .12) * (G.w > .01 || sp > .3 ? 1 : 0), 10, .45, dt); // lean into a start, back on a stop (and the rock forward after it)
+  spring(D, 'b', clamp(-D.yr * Math.min(sp, 9) * .008, -.1, .1), 9, .7, dt); // banked into a turn, more the faster she goes
+  spring(D, 'h', clamp(D.yr * .06, -.3, .3), 14, .8, dt); // the head leads a turn
+  const w = D.w, wi = D.wi, gw = (G.w || 0) * (1 - (r.runK || 0)) * w;
+  if (wi < .003 && (w < .003 || (gw < .003 && Math.abs(D.p) + Math.abs(D.b) + Math.abs(D.h) < .002))) return; // (standing still: nothing laid over, so whatever poses a figure after this frame keeps its say)
+  const U = r._undo ||= []; for (const o of [T, Hd]) if (!U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+  const s = Math.sin(r.phase), c = Math.cos(r.phase); // the walk (the run turns hips and shoulders itself: runPose)
+  D.t += dt; const br = Math.sin(D.t * 1.55) * wi, sway = Math.sin(D.t * .73) * wi; // a breath every ~4 s, and a slow shift of her weight
+  T.rotation.x += D.p * w - br * .022; T.rotation.y += D.h * .3 * w - s * .12 * gw; T.rotation.z += D.b * w + c * .03 * gw + sway * .014;
+  Hd.rotation.x += -D.p * .55 * w + br * .012; Hd.rotation.y += D.h * .7 * w + s * .06 * gw; Hd.rotation.z += -D.b * .5 * w - sway * .01;
 }
 function animateQuad(r, dt, st) {
   r.phase += dt * (st.moving ? 14 : 2);
@@ -3302,16 +3371,23 @@ function plantLeg(r, side, lx, lz, y, yaw, pz) {
 // put the rig in pose P. legs: plant the feet (else the walk keeps them); bob: hands' walking bob; o.ride: reins in the left
 // fw: footwork for this frame ({F, fEnd, bEnd, atk}, V's combo steps), else the feet go where the pose puts them
 function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
-  const T = r.torso, H = r.hip, hs = legs ? HIPY : 0;
-  r._pk = true; r._hipSet = hs > 0;
+  const T = r.torso, H = r.hip;
+  // motion 29.10 (Roy: "smoother and more human"): the hips' share of the shoulder turn and the planted stance ease in
+  // (~0.2 s) instead of jumping: a side-on guard put her hips square in one frame as she set off (~25 degrees) and threw her
+  // legs from mid-stride into the stance as she stopped (~45 degrees); the turn as a whole is still P's
+  r._hs ??= legs ? HIPY : 0; r._hs += ((legs ? HIPY : 0) - r._hs) * Math.min(1, dt * 12);
+  const hs = r._hs;
+  r._pk = true; r._hipSet = hs > .01;
   if (!ride) r.body.rotation.y = P[16];
   H.rotation.y = P[7] * hs; T.rotation.set(P[8], P[7] * (1 - hs), P[9]);
   if (legs) {
+    r._plw = r._plWas ? Math.min(1, (r._plw || 0) + dt * 5) : Math.min(1, dt * 5); r._plOn = true; // (legs posed here last frame: carry on blending)
+    const lk = fw ? 1 : smooth(r._plw); // (footwork plants the feet where they already are: nothing to blend)
     if (P[15] > 0) r.body.position.y = P[15];
-    const hy = H.position.y = .9 - P[10]; H.position.z = P[14];
+    const hy = H.position.y += (.9 - P[10] - H.position.y) * lk; H.position.z = P[14];
     const y = FOOT_Y - (hy - .02), W = fw && footwork(r, P, fw.F, fw.E, fw.atk, dt, y);
     if (W) { plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], H.rotation.y, P[14]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], H.rotation.y, P[14]); }
-    else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07, 1); legIK(r, 'R', y, -P[12] - P[14], .07, 1); }
+    else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07, lk); legIK(r, 'R', y, -P[12] - P[14], .07, lk); }
   }
   r.head.rotation.y = -.8 * P[7]; r.head.rotation.x = -.6 * P[8]; // eyes stay on the foe
   // the haft slides in the hand: near the butt for two-handed work, at the balance when trailed in one hand
@@ -3349,9 +3425,12 @@ export const OFF_MOUNTS = {}; // off hands that are no shield, by model id: { bo
 function twoHands(r, h, d, g, k) {
   armIK(r, 'R', h, k); aimHand(r, 'R', d, k);
   if (g === null || g === undefined) return;
-  handToTorso(r, 'R', _gp.set(0, 0, r.grip2 ?? g), _hL);
-  armIK(r, 'L', _hL, 1); aimHand(r, 'L', d, 1);
+  // (motion 29.10: along the haft where the right hand holds it now, by the same weight k: aimed at the final line at once,
+  // the off hand turned up to ~170 degrees in one frame as a roll or a blend began)
+  const g0 = r.grip2 ?? g; handToTorso(r, 'R', _gp.set(0, 0, g0), _hL); handToTorso(r, 'R', _gp.set(0, 0, g0 + 1), _dH).sub(_hL);
+  armIK(r, 'L', _hL, k); aimHand(r, 'L', _dH, k);
 }
+const _dH = new THREE.Vector3();
 function shieldFwd(r, k, lift = 0) { // hoplite carry: shield arm forward across the body
   r.armL.rotation.x += (-.95 - lift - r.armL.rotation.x) * k; r.armL.rotation.y *= 1 - k; r.armL.rotation.z += (.38 - r.armL.rotation.z) * k;
   r.elbowL.rotation.x += (-.55 - r.elbowL.rotation.x) * k;
