@@ -71,6 +71,7 @@ export class Hero {
     for (const [k, v] of Object.entries(d.spare || {})) if ((v | 0) > 0 && (this.weapons.includes(k) || this.gearOwned.includes(k))) this.spare[k] = v | 0;
     this.stowedShield = d.stowedShield && this.gearOwned.includes(d.stowedShield) ? d.stowedShield : null;
     this.amuletRefund = d.amuletRefund || 0; // (main.js tells her once)
+    this.bag = {}; for (const [k, v] of Object.entries(d.bag || {})) if (['weapons', 'gear', 'use', 'items'].includes(k) && (v | 0) > 0) this.bag[k] = Math.min(6, v | 0); // Roy 29.10: the satchel rows bought per tab (satchel.js)
     this.fitHands();
     const st = this.stats;
     this.hp = d.hp != null ? Math.min(d.hp, st.maxHp) : st.maxHp; this.mp = d.mp != null ? Math.min(d.mp, st.maxMp) : st.maxMp;
@@ -126,7 +127,7 @@ export class Hero {
     if (this._wK !== k || this._wBase !== w) { this._wK = k; this._wBase = w; this._W = effectiveWeapon(w, eq, { atkSpeed: as }); }
     return this._W;
   }
-  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null }; }
+  toJSON() { return { kills: this.kills, level: this.level, exp: this.exp, weapon: this.weapon, weapons: this.weapons, items: this.items, skills: this.skills, slots: this.slots, ult: this.ult, ultsEarned: true, hp: Math.round(this.hp), mp: Math.round(this.mp), newWeapons: [...this.newWeapons], gear: this.gear, gearOwned: this.gearOwned, newGear: [...this.newGear], spare: this.spare, stowedShield: this.stowedShield || null, bag: this.bag || {} }; }
   // returns the number of levels gained
   gainExp(n) {
     if (this.level >= MAX_LEVEL) return 0;

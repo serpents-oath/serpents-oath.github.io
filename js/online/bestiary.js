@@ -426,9 +426,50 @@ X('obFrostGigas', 'peaks', 260, 'gegenes', ['גיגאס הכפור', 'Frost Giga
 X('obStormGryphon', 'peaks', 280, 'gryphon', ['גריפון הסערה', 'Storm Gryphon'], { t: '#8a8ab8' });
 X('obTitanThrall', 'peaks', 300, 'laistrygon', ['עבד הטיטאנים', "Titans' Thrall"], { elite: true, sk: ['slam', 'charge'], t: '#a8b8d0' });
 
+// ------------------------------------------------------------------ the sea (Roy 29.10: "give sea monsters their own regions by level,
+// like land monsters"). The sea bodies (the round-33 sea species, aquatic: water only) were never met online: a spot refused
+// them (mobspots.js) and the bestiary's land rows took every spot. Now each sea has its own species at their own fixed level;
+// the sea at a spot is the one whose level range is nearest the area level there (seaBandAt), and a spot on the shore (open
+// water within 30 m) holds a sea pack in the water about half the time (mobspots.js SEA), the land pack the rest.
+export const SEA_BANDS = [
+  { id: 'sea_elaia', lv: [1, 12], name: L('מפרץ אליאה', 'Bay of Elaia') },
+  { id: 'sea_saronic', lv: [13, 30], name: L('המפרץ הסרוני', 'Saronic Gulf') },
+  { id: 'sea_corinth', lv: [31, 50], name: L('מפרץ קורינתוס', 'Gulf of Corinth') },
+  { id: 'sea_ionian', lv: [51, 80], name: L('הים היוני', 'Ionian Sea') },
+  { id: 'sea_cretan', lv: [81, 120], name: L('הים הכרתי', 'Cretan Sea') },
+  { id: 'sea_aegean', lv: [121, 175], name: L('הים האגאי', 'Aegean Sea') },
+  { id: 'sea_thracian', lv: [176, 230], name: L('הים התרקי', 'Thracian Sea') },
+  { id: 'sea_ocean', lv: [231, 300], name: L('האוקיינוס החיצון', 'The Outer Ocean') },
+];
+const XS = (id, band, lv, b, n, ext = {}) => X(id, band, lv, b, n, { sea: true, ...ext });
+XS('osBayPuffer', 'sea_elaia', 3, 'puffer', ['נפחן המפרץ', 'Bay Puffer']);
+XS('osBayJelly', 'sea_elaia', 6, 'medusaJelly', ['מדוזת הנמל', 'Harbour Jelly'], { t: '#c8e0ff' });
+XS('osBayRay', 'sea_elaia', 10, 'stingRay', ['טריגון החול', 'Sand Ray']);
+XS('osSarSquid', 'sea_saronic', 16, 'reefSquid', ['דיונון סלמיס', 'Salamis Squid']);
+XS('osSarKrait', 'sea_saronic', 22, 'seaKrait', ['נחש ים סרוני', 'Saronic Krait']);
+XS('osSarAngler', 'sea_saronic', 28, 'lanternAngler', ['דג הפנס של אגינה', 'Aegina Angler']);
+XS('osCorPuffer', 'sea_corinth', 34, 'puffer', ['נפחן קוצני', 'Thornback Puffer'], { t: '#a8c860' });
+XS('osCorRay', 'sea_corinth', 40, 'stingRay', ['טריגון קירה', 'Kirrha Ray'], { t: '#5a5a7a' });
+XS('osCorJelly', 'sea_corinth', 47, 'medusaJelly', ['מדוזת דלפי', 'Delphic Jelly'], { t: '#ffd88a' });
+XS('osIonSquid', 'sea_ionian', 56, 'reefSquid', ['דיונון יוני', 'Ionian Squid'], { t: '#8a3a5a' });
+XS('osIonKrait', 'sea_ionian', 66, 'seaKrait', ['נחש הים של פילוס', 'Pylian Krait'], { t: '#3a6a5a' });
+XS('osIonAngler', 'sea_ionian', 76, 'lanternAngler', ['פנס המעמקים', 'Deep Lantern'], { t: '#2a2a48' });
+XS('osCreRay', 'sea_cretan', 86, 'stingRay', ['טריגון מינואי', 'Minoan Ray'], { t: '#8a6a3a' });
+XS('osCreJelly', 'sea_cretan', 100, 'medusaJelly', ['מדוזת השור', "Bull's Jelly"], { t: '#ff9a8a' });
+XS('osCrePuffer', 'sea_cretan', 115, 'puffer', ['נפחן הארד', 'Bronze Puffer'], { t: '#c89a40' });
+XS('osAegSquid', 'sea_aegean', 128, 'reefSquid', ['דיונון האגאי', 'Aegean Squid'], { t: '#4a3a8a' });
+XS('osAegKrait', 'sea_aegean', 150, 'seaKrait', ['נחש הים של דלוס', 'Delian Krait'], { t: '#e8e0f0' });
+XS('osAegAngler', 'sea_aegean', 170, 'lanternAngler', ['פנס הנריאידות', "Nereids' Lantern"], { t: '#3a8a9a' });
+XS('osThrRay', 'sea_thracian', 182, 'stingRay', ['טריגון הסערה', 'Storm Ray'], { t: '#3a4a6a' });
+XS('osThrJelly', 'sea_thracian', 205, 'medusaJelly', ['מדוזת הכפור', 'Frost Jelly'], { t: '#a0d0ff' });
+XS('osThrPuffer', 'sea_thracian', 226, 'puffer', ['נפחן סמותרקי', 'Samothracian Puffer'], { t: '#8a5aa8' });
+XS('osOcnSquid', 'sea_ocean', 240, 'reefSquid', ['דיונון האוקיינוס', 'Ocean Squid'], { t: '#1a2a4a' });
+XS('osOcnKrait', 'sea_ocean', 265, 'seaKrait', ['נחש הים של אוקיינוס', "Oceanus' Krait"], { t: '#1a4a6a' });
+XS('osOcnAngler', 'sea_ocean', 295, 'lanternAngler', ['פנס האבדון', 'Lantern of the Abyss'], { t: '#5a1a3a' });
+
 export const BY_ID = Object.fromEntries(ROWS.map((r) => [r.id, r]));
-export const BAND_BY_ID = Object.fromEntries(BANDS.map((b) => [b.id, b]));
-for (const B of BANDS) { B.rows = ROWS.filter((r) => r.band === B.id); B.elite = B.rows.find((r) => r.elite)?.id || null; }
+export const BAND_BY_ID = Object.fromEntries([...BANDS, ...SEA_BANDS].map((b) => [b.id, b]));
+for (const B of [...BANDS, ...SEA_BANDS]) { B.rows = ROWS.filter((r) => r.band === B.id); B.elite = B.rows.find((r) => r.elite)?.id || null; }
 
 // the body's group sizes, by its grouping (a row's pk overrides): [min, max]
 const GROUP = { solo: [1, 1], pair: [1, 2], band: [2, 3], pack: [2, 3], herd: [2, 3], swarm: [3, 4] };
@@ -455,7 +496,7 @@ export function validate(ctx = {}) {
       if (!T || typeof T.make !== 'function') out.push(R.id + ': no body ' + R.b);
       else if (T.boss || T.bossScale || T.mimic || NO_BODY.has(R.b)) out.push(R.id + ': a boss, a managed kind or the Stone Knights as a body');
       if (m && sk.length && (m.humanoidness || 0) < HUM.min) out.push(`${R.id}: skills on a non-humanoid (${R.b} ${m.humanoidness})`);
-      if (T?.aquatic) out.push(R.id + ': an aquatic body cannot stand on a spot');
+      if (!!T?.aquatic !== !!R.sea) out.push(R.id + (R.sea ? ': a sea row on a body that is not aquatic' : ': an aquatic body cannot stand on a spot'));
       if (R.o && !ctx.SPEC?.[R.b]) out.push(R.id + ': kit options on a body that is not a kit species');
     }
   }
@@ -464,7 +505,10 @@ export function validate(ctx = {}) {
     if (land.length < 4 || B.rows.length > 10) out.push(`${B.id}: ${land.length} day species, ${B.rows.length} rows (want 4-8 by day)`);
     if (!B.elite) out.push(B.id + ': no elite');
     if (B.rows.filter((r) => r.elite).length > 1) out.push(B.id + ': more than one elite');
+    if (B.rows.some((r) => r.sea)) out.push(B.id + ': a sea row in a land region');
   }
+  for (const B of SEA_BANDS) { if (B.rows.length < 2 || B.rows.some((r) => !r.sea || r.elite || r.night || r.hab)) out.push(B.id + ': a sea wants 2+ plain sea rows'); }
+  for (let i = 1; i < SEA_BANDS.length; i++) if (SEA_BANDS[i].lv[0] !== SEA_BANDS[i - 1].lv[1] + 1) out.push(SEA_BANDS[i].id + ': the seas\' levels leave a gap or overlap');
   // the same body never shrinks as its level rises
   const byBase = {}; for (const R of ROWS) (byBase[R.b] ||= []).push(R);
   for (const [b, rs] of Object.entries(byBase)) { rs.sort((a, c) => a.lv - c.lv); for (let i = 1; i < rs.length; i++) if (scaleOf(rs[i]) < scaleOf(rs[i - 1]) - 1e-9) out.push(`${rs[i].id}: smaller than ${rs[i - 1].id} at a higher level`); }
@@ -586,6 +630,20 @@ export function pick(biome, night, x, z, rand = Math.random) {
   return list[list.length - 1];
 }
 export const eliteAt = (x, z) => bandAt(x, z).B.elite;
+// the sea at a spot: by the area level, as the land's region is (the sea whose range is nearest it)
+export function seaBandAt(x, z, lvl) {
+  const L = lvl ?? bandAt(x, z).L; let best = SEA_BANDS[0], bg = Infinity;
+  for (const B of SEA_BANDS) { const d = gap(L, B); if (d < bg - 1e-9) { bg = d; best = B; } }
+  return { B: best, L };
+}
+// one of that sea's species for a spot's sea pack ([type, weight, packMin, packMax]), drawn with the spot's own seeded stream
+export function seaPick(x, z, rand = Math.random, lvl) {
+  const { B, L } = seaBandAt(x, z, lvl), c = Math.max(B.lv[0], Math.min(B.lv[1], L)), s = Math.max(3, (B.lv[1] - B.lv[0]) / 3), list = [];
+  for (const R of B.rows) { const M = META_REF?.[R.id]; if (!M) continue; const [a, b] = M.pk || [1, 2]; list.push([R.id, Math.exp(-Math.pow((R.lv - c) / s, 2)) + .1, a, b]); }
+  const tot = list.reduce((q, e) => q + e[1], 0); if (!tot) return null;
+  let r = rand() * tot; for (const e of list) { r -= e[1]; if (r <= 0) return e; }
+  return list[list.length - 1];
+}
 // a cave's own: the band at its mouth (its cave dwellers first), the levels the sign shows, the keeper (the band's elite)
 export function caveOf(c) {
   const { B, L } = bandAt(c.x, c.z);
@@ -606,6 +664,6 @@ export function install(g, { ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS
   const bad = register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS });
   if (bad.length) console.warn('[bestiary]', bad.length, 'problems:', bad.slice(0, 8).join('; '));
   MD.setCaveHook?.((c) => caveOf(c));
-  g.obest = { pick, eliteAt, bandAt, listAt, caveOf, bossPool, ROWS, BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
+  g.obest = { pick, eliteAt, bandAt, listAt, caveOf, bossPool, seaBandAt, seaPick, ROWS, BANDS, SEA_BANDS, BY_ID, HUM, SKILLS, SKILL_LV, problems: bad };
   return g.obest;
 }

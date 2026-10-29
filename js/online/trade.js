@@ -25,6 +25,7 @@ import { t } from '../i18n.js';
 import { L } from '../text.js';
 import { ITEMS, WEAPONS, GEAR, forgedWeapon, itemOf, iconFor } from '../weapons.js';
 import { gameWindow, putIcon, onlineCss } from './inspect.js';
+import { tradeRoom, TX as SATX, TAB_NAME as SAT_TAB } from '../satchel.js'; // Roy 29.10: no trade into a full satchel tab
 
 export const TRADE = {
   reach: 10,     // m: Trade on the menu, and the card, only for a player this near
@@ -32,7 +33,7 @@ export const TRADE = {
   ask: 20,       // s: the card declines by itself after this
   wait: 60,      // s: confirmed, waiting for the other's confirm, at most this long
   max: 12,       // entries a side
-  stack: 9999,   // the most of one thing a satchel takes from a trade (the satchel has no other limit)
+  stack: 9999,   // the most of one thing a satchel takes from a trade (and, Roy 29.10, the tab's free slots: satchel.js tradeRoom)
   poll: 1500,    // ms between asking the server while waiting for the other's confirm
 };
 export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dress']); // (the server refuses these too)
@@ -234,6 +235,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
   function overflow() {
     const h = H(); if (!T || !h) return null;
     for (const [k, id, n] of T.theirs.i) { const have = k === 'i' ? h.count(id) : h.copies(id); if (have + n > TRADE.stack) return fmt(TX.full, { n: TRADE.stack }); }
+    const tab = tradeRoom(h, T.mine, T.theirs); if (tab) return fmt(iAmM() ? SATX.tradeFullM : SATX.tradeFull, { tab: t(SAT_TAB[tab]) }); // Roy 29.10: her satchel's slots (satchel.js): Confirm stays off
     return null;
   }
   function render() {

@@ -29,7 +29,7 @@ import { ETYPES } from './entities.js'; // (round 33: the dungeon pools keep to 
 import { paintWorld } from './worldpal.js';
 import { isOnline } from './mode.js';
 import { chestTaken, chestLooted, sweep as sweepCaves, restText, cycleLeft, killsOf, noteKills, lockCave, lockLeft, lockText } from './caverest.js'; // (online: the caves' shared 15-minute cycle)
-import { rng as seeded } from './mlevels.js';
+import { rng as seeded, leaderLevel } from './mlevels.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -729,7 +729,7 @@ function buildCave(g, I, def) {
       let s = null;
       for (let k = 0; k < 30 && !s; k++) { const a = Math.random() * TAU, d = Math.random() * nd.r * (FULL > 1 ? .62 : .55), x = nd.x + Math.sin(a) * d, z = nd.z + Math.cos(a) * d; if (f(x, z) > 1.2 && Math.hypot(x - cp.x, z - cp.z) > 2) s = { x, z }; }
       if (!s) return null;
-      const level = ETYPES[type]?.fixedLv || o.level || (RUN ? RUN.level() : lv), r0 = Math.random; if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++); // (BETA ONLINE bestiary: a species' own level, online/bestiary.js)
+      const lv0 = ETYPES[type]?.fixedLv || o.level || (RUN ? RUN.level() : lv), level = o.leader && !ETYPES[type]?.fixedLv ? leaderLevel(lv0) : lv0, r0 = Math.random; // (a leader: +4, Roy 29.10) if (EP != null) Math.random = seeded('cave:' + def2.id + ':' + EP + ':m' + nth++); // (BETA ONLINE bestiary: a species' own level, online/bestiary.js)
       try { return g.spawnEnemy(type, s.x, s.z, { level, elite: !!o.elite, leader: !!o.leader }); } catch (e) { console.warn('interiors: spawn', type, e); return null; } finally { Math.random = r0; } // (round 33: the night layer follows the clock in here too)
     };
     halls.forEach((nd, hi) => { const t0 = pick(), n = Math.round((nd.kind === 'grotto' ? 1 + (Math.random() < .5) : 2 + (Math.random() < .5)) * FULL), ld = RUN ? RUN.leader(hi, n) : false; for (let i = 0; i < n; i++) put(nd, i && Math.random() < .5 && !ld ? pick() : t0, { leader: ld && i === 0 }); });

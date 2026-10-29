@@ -6,8 +6,8 @@
 //                                                       and said again every LOOT.again s while they lie (one who comes later)
 //   'lg' {i, t}                                         I picked one up: it is gone for all. Two at once: the earlier claim
 //                                                       (server time, then the lower id) wins on every page alike
-// Roy 29.10: an item she throws out of her satchel (toss.js, g.tossLoot) is one of these too: hers at once, anyone's after
-// LOOT.own s (her party waits like the rest), gone after LOOT.life s; it left her satchel and the save before it was made, and
+// Roy 29.10: an item she throws out of her satchel (toss.js, g.tossLoot) is one of these too: hers (and her party's: Roy 29.10,
+// "the dropper AND their party members can pick it up") at once, anyone's after LOOT.own s, gone after LOOT.life s; it left her satchel and the save before it was made, and
 // a pick-up of it is claimed like any other ('lg'). Quest things are never thrown (toss.js tossBlock).
 // Only the killer's page makes the drops (one reward per death, online/authority.js); the other pages show them. A boss
 // several players hurt (Roy 28.10: "ONE loot set drops ... owned by the killer / killer's party for the owner window, then
@@ -50,7 +50,7 @@ export function installNetLoot(g, rt) {
         const k0 = g.pickups.length; const r = f(id, n, x, z, sp); const L = g.pickups.length > k0 ? g.pickups[g.pickups.length - 1] : null;
         if (L && (kill > 0 || toss > 0) && on() && !personal(id) && !L.net) {
           const i = 'L' + me().slice(0, 8) + nonce + (++ctr);
-          L.net = { i, o: me(), pt: toss > 0 ? null : party(), t0: now(), mine: true, item: id, n, sp: !!sp }; live.set(i, L); wrapLoot(L); out.push(L); stats.made++;
+          L.net = { i, o: me(), pt: party(), t0: now(), mine: true, item: id, n, sp: !!sp }; live.set(i, L); wrapLoot(L); out.push(L); stats.made++;
         }
         return r;
       };

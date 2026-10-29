@@ -5,19 +5,24 @@
 //   broken   at 0: 6 s in which the boss takes 20% more damage (every blow of hers, g.hitEnemy) and can be stunned 1 s; then
 //            the bar comes back full and 25% bigger (12.3: "after each break the meter refills and the threshold rises 25%")
 //   the bar  a thin gold bar under the boss's health bar (boss.js bossBar: CaveBoss and the quest bosses keep it in e.ui)
-// Only bosses have it (e.boss / e.T.boss). It is local, like the monsters (1.7): each player breaks her own copy.
+// Bosses have it (e.boss / e.T.boss), and elites a smaller one (Roy 29.10: "elite foes also get a Break gauge, a smaller one
+// than bosses": BREAK_DEF.elite of the poise, its bar a thin strip under the elite's HP plate, online/synergy.js). The runner
+// of the foe keeps it and the party shares it (online/synergy.js).
 import { L } from '../../text.js';
 import { t } from '../../i18n.js';
 import { audio } from '../../audio.js';
 
-export const BREAK_DEF = { poise: 100, dur: 6, taken: .20, grow: .25, stun: 1 };
-const isBoss = (e) => !!e && !e.dead && !!(e.boss || e.T?.boss);
+export const BREAK_DEF = { poise: 100, dur: 6, taken: .20, grow: .25, stun: 1, elite: .5 }; // elite: an elite's gauge, x the boss's poise
+export const isBossB = (e) => !!e && !!(e.boss || e.T?.boss);
+export const breakable = (e) => !!e && !e.dead && (isBossB(e) || !!e.elite); // (a boss, or an elite: Roy 29.10)
+export const poiseOf = (e, D = BREAK_DEF) => D.poise * (isBossB(e) ? 1 : D.elite);
+const isBoss = breakable;
 const play = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
 
 export function installBreakMeter(g, o = {}) {
   if (g.breakMeter) return g.breakMeter;
   const D = { ...BREAK_DEF, ...o }, now = () => g.time || 0;
-  const st = (e) => (e._brk ||= { max: D.poise, poise: D.poise, n: 0, until: -1 });
+  const st = (e) => (e._brk ||= { max: poiseOf(e, D), poise: poiseOf(e, D), n: 0, until: -1 });
   const broken = (e) => !!e?._brk && e._brk.until > now();
   function bar(e) { // under the boss's health bar, while it has one
     const s = e._brk, el = e.ui; if (!s || !el) return;
@@ -31,7 +36,7 @@ export function installBreakMeter(g, o = {}) {
     const s = st(e); if (broken(e)) return false;
     s.poise -= pts;
     if (s.poise <= 0) { // broken: the window, a short stun, and the bar grows for the next time
-      s.n++; s.until = now() + D.dur; s.max = D.poise * (1 + D.grow * s.n); s.poise = s.max;
+      s.n++; s.until = now() + D.dur; s.max = poiseOf(e, D) * (1 + D.grow * s.n); s.poise = s.max;
       e.stunT = Math.max(e.stunT || 0, D.stun);
       g.floatAt?.(e.pos, t(L('שבור!', 'Broken!')), 'crit', (e.T?.height || 3) + .6);
       g.shake?.(.45); g.flash?.(.12, '#ffd890'); play('quake_slam', { vol: .8 }); play('bell', { vol: .5 });

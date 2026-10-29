@@ -634,7 +634,7 @@ function sculptNpc(r) {
     if (!moved) { g.dispose(); continue; }
     g.computeVertexNormals(); g.computeBoundingSphere(); for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = g; m.geometry = g;
   }
-  for (const E of [r.elbowL, r.elbowR]) { const h = E?.children.find((o) => o.isMesh && o.geometry.parameters?.radius === .055 && o.position.y < -.25); if (h) { h.scale.y *= 1.22; h.scale.z *= .9; h.position.y -= .012; } } // a hand, longer than it is thick
+  if (!r.hands) for (const E of [r.elbowL, r.elbowR]) { const h = E?.children.find((o) => o.isMesh && o.geometry.parameters?.radius === .055 && o.position.y < -.25); if (h) { h.scale.y *= 1.22; h.scale.z *= .9; h.position.y -= .012; } } // a hand, longer than it is thick
   // robes: pleats and a flared, uneven hem on the outermost garment of each height (an inner one stays put under it)
   const robes = (r.robes || []).filter((C) => C.m.parent);
   const span = (C) => { relMatrix(C.m, r.torso, _sm); const y = _sm.elements[13]; return [y - C.h / 2, y + C.h / 2, (C.rt + C.rb) / 2 * Math.max(C.m.scale.x, C.m.scale.z)]; };

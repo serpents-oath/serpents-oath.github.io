@@ -28,7 +28,7 @@ import { TEMPLE_PRICE } from '../skillcat.js';
 import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
-import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back, the quest shortcut)
+import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back; no quest shortcut, Roy 29.10)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const SHARE = .3; // spec 5.4: the job not played gets 30% of the EXP

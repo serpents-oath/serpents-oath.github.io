@@ -40,7 +40,10 @@ export const HALLS = {
   den: { job: 'rogue', x: 760, z: -60, r: 40, pad: 13, clear: 22, sunk: 4.5, mk: 'hall_rogue', hidden: true, name: L('מאורת אוטוליקוס', 'Den of Autolycus'), sub: L('היכל הנוכלים', 'Hall of the rogues'),
     theme: { key: 'E', mode: 'phr', bpm: 84, prog: 'phr', feel: 'liv', lead: 'pulse12', lv: .05, arp: 'chop', bass: 'walk', drum: 'dusk', rev: 1.7 }, // quiet pizzicato, muffled drums
     people: { autolycus: [-1, -7], agamede: [7, 1], sinon: [-7.5, 1.5], chiron: [1, 3] }, dummy: [3.5, 6, 'rog'] },
-  hecate: { job: 'mage', x: 1000, z: -300, r: 55, pad: 24, clear: 30, mk: 'hall_mage', name: L('מקדש הקטה בפרשת הדרכים', 'Temple of Hecate at the Crossroads'), sub: L('היכל האשפים', 'Hall of the mages'),
+  // Roy 29.10: further from the online start (the hamlet by Elaia, play.js onlineSpawn ~(1026, -181): it stood ~120 m off, in view and
+  // built at the first step): out past the camera's 260 m and its own build ring (r 260), ~410 m west-south-west, beyond Athena's
+  // temple; its mark, anchor, safe yard, people and quests follow the hall wherever siteSpot puts it
+  hecate: { job: 'mage', x: 680, z: -400, r: 55, pad: 24, clear: 30, mk: 'hall_mage', name: L('מקדש הקטה בפרשת הדרכים', 'Temple of Hecate at the Crossroads'), sub: L('היכל האשפים', 'Hall of the mages'),
     theme: { key: 'C#', mode: 'hm', bpm: 66, prog: 'drone', feel: 'lyr', lead: 'pulse12', lv: .05, arp: 'bell', bass: 'drone', drum: 'shrine', rev: 1.8, pad: .06 }, // a dark choir, a held tone, bells
     people: { circe: [0, -7.5], sibyl: [-7.5, -1], telchis: [-6.5, 5.5], iaso: [17, 8], chiron: [3, 5] }, dummy: [-1.5, 9, 'mag'] },
 };

@@ -25,6 +25,8 @@ import { R, ULT_OF } from './rogue_data.js';
 
 export const TIER_QUEST = { 2: 'q_job_rog_2', 3: 'q_job_rog_3', 4: 'q_job_rog_4', 5: 'q_job_rog_5' };
 export const ULT_QUEST = { 2: 'q_ult_rog_2', 3: 'q_ult_rog_3', 4: 'q_ult_rog_4', 5: 'q_ult_rog_5' };
+// the quests' bosses (the wiki's Bosses section, Roy 29.10): Argus rises at her own level + 2, a cyclops' body
+export const ROG_BOSSES = [{ q: 'q_job_rog_5', type: 'cyclops', dl: 2, name: L('ארגוס בעל מאה העיניים', 'Argus of the Hundred Eyes') }];
 const back = { k: 'ext', id: 'back', job: 'rogue', text: L('חזרי לאוטוליקוס במאורה', 'Go back to Autolycus in his den') };
 const Q = (o) => ({ ext: true, giver: { place: 'den', role: 'autolycus' }, noReturn: true, jobs: true, rogue: true, ...o });
 export const QUESTS = [
@@ -225,7 +227,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
     if (!argus) {
       if (Math.hypot(p.x - at.x, p.z - at.z) > 60) return;
       const e = g.spawnEnemy?.('cyclops', at.x + 8, at.z + 8, { level: (H()?.level || 200) + 2, boss: true }); if (!e) return;
-      e.boss = true; e.maxHp = e.hp = Math.round(e.maxHp * 2.2); e.name = e.title = L('ארגוס בעל מאה העיניים', 'Argus of the Hundred Eyes'); e.rogQuest = true; e.aggro = 16;
+      e.boss = true; e.maxHp = e.hp = Math.round(e.maxHp * 2.2); e.name = e.title = ROG_BOSSES[0].name; e.rogQuest = true; e.aggro = 16;
       const eyes = makeEyes(e); argus = { e, eyes, sleep: 0, open: 0 };
       const dm = e.damage.bind(e);
       e.damage = (amt, from, o = {}) => { const r = dm(amt, from, o); if (r === true && !o.dot && argus?.sleep <= 0) shut(2); return r; };

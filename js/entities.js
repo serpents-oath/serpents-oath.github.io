@@ -1130,7 +1130,7 @@ export class Enemy extends Actor {
       case 'mab': g.mdb.abilityStep(this, dt, tgt, tp, d); break; // round 33: a monster-only move (species/abilities.js)
       case 'return': {
         if (homeD < 2) { this.state = T.ambush ? 'lurk' : 'idle'; break; }
-        const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, .2);
+        const a = angTo(this.pos, this.home); this.facing = lerpAng(this.facing, a, 1 - Math.pow(.8, dt * 60));
         this.moveBy(Math.sin(a) * T.speed * dt, Math.cos(a) * T.speed * dt); anim.moving = true;
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp * .25 * dt);
         if (tgt && (this.sightD(d) < this.aggro * .6 || d < this.touchR) && !this.townShut(tp)) this.state = 'chase'; // (BETA ONLINE sight: see idle)
@@ -1596,7 +1596,7 @@ export class Ally extends Actor {
     } else if (this.follow && !this.walkTarget && g.player) {
       const p = g.player.pos; const d = Math.hypot(this.pos.x - p.x, this.pos.z - p.z);
       if (d > 40) { this.pos.set(p.x - Math.sin(g.player.facing) * 2, 0, p.z - Math.cos(g.player.facing) * 2); this.snapGround(); }
-      else if (d > 3) { const a = angTo(this.pos, p); const sp = Math.min(this.speed * (d > 6 ? 1.5 : 1), d * 3); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); this.facing = lerpAng(this.facing, a, .2); this.anim.moving = true; this.anim.speed = d > 6 ? 1.4 : 1; }
+      else if (d > 3) { const a = angTo(this.pos, p); const sp = Math.min(this.speed * (d > 6 ? 1.5 : 1), d * 3); this.moveBy(Math.sin(a) * sp * dt, Math.cos(a) * sp * dt); this.facing = lerpAng(this.facing, a, 1 - Math.pow(.8, dt * 60)); this.anim.moving = true; this.anim.speed = d > 6 ? 1.4 : 1; }
     }
     animateRig(this.rig, dt, this.anim); this.sync();
   }
@@ -1616,13 +1616,13 @@ export class Critter extends Actor {
     if (p && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < (this.def.shy || 4.5) && !this.def.tame) this.flee = 1.6;
     if (this.flee > 0) {
       this.flee -= dt; const a = angTo(p.pos, this.pos);
-      this.facing = lerpAng(this.facing, a, .2); this.moveBy(Math.sin(a) * this.speed * 2 * dt, Math.cos(a) * this.speed * 2 * dt); st.moving = true; st.speed = 1.8;
+      this.facing = lerpAng(this.facing, a, 1 - Math.pow(.8, dt * 60)); this.moveBy(Math.sin(a) * this.speed * 2 * dt, Math.cos(a) * this.speed * 2 * dt); st.moving = true; st.speed = 1.8;
       if (this.flying) this.alt = Math.min(4, this.alt + dt * 3);
     } else {
       if (this.t <= 0) { this.t = 2 + Math.random() * 5; const a = Math.random() * 6.28, r = Math.random() * 8; this.to = Math.random() < .5 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
       if (this.to) {
         const d = Math.hypot(this.to.x - this.pos.x, this.to.z - this.pos.z);
-        if (d > .3) { const a = angTo(this.pos, this.to); this.facing = lerpAng(this.facing, a, .1); if (!this.moveBy(Math.sin(a) * this.speed * .5 * dt, Math.cos(a) * this.speed * .5 * dt)) this.to = null; st.moving = true; st.speed = .5; } else this.to = null;
+        if (d > .3) { const a = angTo(this.pos, this.to); this.facing = lerpAng(this.facing, a, 1 - Math.pow(.9, dt * 60)); if (!this.moveBy(Math.sin(a) * this.speed * .5 * dt, Math.cos(a) * this.speed * .5 * dt)) this.to = null; st.moving = true; st.speed = .5; } else this.to = null;
       } else st.graze = !this.flying;
       if (this.flying && !this.def.perch) this.alt = 2 + Math.sin(g.time + this.home.x) * .6;
       else if (this.flying) this.alt = Math.max(0, this.alt - dt * 2);
@@ -1672,8 +1672,10 @@ export class Loot {
     if (!p) return true;
     const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
     if (this.away) { if (d > this.away) this.away = 0; else return this.t <= (this.life || 120) || (this.root.removeFromParent(), false); } // (toss.js: thrown at her feet, it waits until she has stepped away once)
-    if (this.t > .6 && d < 3.5) { this.pos.x += (p.pos.x - this.pos.x) * Math.min(1, dt * 8); this.pos.z += (p.pos.z - this.pos.z) * Math.min(1, dt * 8); this.pos.y = g.world.ground(this.pos.x, this.pos.z); }
-    if (this.t > .6 && d < .9) { g.onLoot?.(this.id, this.n); this.root.removeFromParent(); return false; }
+    const room = !g.satchelFits || g.satchelFits(this.id, this.n); // Roy 29.10: a full satchel tab: it is not drawn in and stays on the ground (satchel.js)
+    if (!room) { if (this.t > .6 && d < 1.2) g.satchelFullHere?.(this.id); }
+    else if (this.t > .6 && d < 3.5) { this.pos.x += (p.pos.x - this.pos.x) * Math.min(1, dt * 8); this.pos.z += (p.pos.z - this.pos.z) * Math.min(1, dt * 8); this.pos.y = g.world.ground(this.pos.x, this.pos.z); }
+    if (room && this.t > .6 && d < .9) { g.onLoot?.(this.id, this.n); this.root.removeFromParent(); return false; }
     if (this.t > (this.life || 120)) { this.root.removeFromParent(); return false; } // (life: toss.js, a thrown item lies longer)
     return true;
   }

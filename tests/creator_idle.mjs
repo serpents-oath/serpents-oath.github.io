@@ -2,8 +2,8 @@
 // direction, a little lost, shifts her weight, examines and plays with her weapon; js/online/selectposes.js creatorIdle,
 // js/online/creator.js). No server needed: the sanctuary is opened in the page with a stand-in client (no characters),
 // its first place clicked, and the creator's hero stepped by hand (creator.js box.__step) through every act:
-//   for each weapon (sword, spear, axe) and both bodies: the head turns far both ways (look), the weapon hand rises before
-//   the eyes (examine), moves through a practice cut / thrust and the play, the weapon stays in the hand, no NaN, no error;
+//   for each weapon (sword, spear, axe) and both bodies: the head turns far both ways (look), the weapon hand lifts it up and
+//   out to her side (examine; Roy 29.10: the weapon and the hands never pass in front of her face, measured), moves through a practice cut / thrust and the play, the weapon stays in the hand, no NaN, no error;
 //   a change of weapon or look mid-act goes on in the same act (no snap back to rest); turned by hand the idle steps aside
 //   (calm falls, the glances shrink, the turn is the player's); reduced motion keeps it small; ?still=1 holds her at rest;
 //   the live loop runs on its own (the clock moves, the act changes); English and Hebrew.
@@ -58,7 +58,12 @@ const sample = (page) => page.evaluate(async () => {
   const yawOf = (o) => { const f = new THREE.Vector3(0, 0, 1).transformDirection(o.matrixWorld); const inv = new THREE.Quaternion().copy(r.root.quaternion).invert(); f.applyQuaternion(inv); return Math.atan2(f.x, f.z); };
   const W = r.weaponR, h = loc(r.handR), tp = W ? loc(W, W.userData.tip || 1) : null;
   const vals = [h.x, h.y, h.z, yawOf(r.head), r.head.rotation.x, ...(tp ? [tp.x, tp.y, tp.z] : [])];
-  return { head: yawOf(r.head), headX: r.head.rotation.x, chest: yawOf(r.torso), hand: [h.x, h.y, h.z], tip: tp && [tp.x, tp.y, tp.z], inHand: !!W && W.parent === r.handR, rootYaw: r.root.rotation.y, finite: vals.every(Number.isFinite), idle: box.__idle(), st: { yaw: box.__st.yaw, weapon: box.__st.a.weapon, body: box.__st.a.body } };
+  // Roy 29.10: nothing before her face: the weapon (pommel to point) and both hands, where they are in front of the face, are at
+  // least `face` m from its centre seen from the front (the head's own box, rig space)
+  const bb = new THREE.Box3(); r.head.traverse((o) => { if (o.isMesh) bb.expandByObject(o); }); const fc = r.root.worldToLocal(bb.getCenter(new THREE.Vector3()));
+  const pts = [loc(r.handR), loc(r.handL)]; if (W) for (let k = -.3; k <= 1.0001; k += .05) pts.push(loc(W, (W.userData.tip || 1) * k));
+  let face = 9; for (const q of pts) if (q.z > fc.z) face = Math.min(face, Math.hypot(q.x - fc.x, q.y - fc.y));
+  return { face, head: yawOf(r.head), headX: r.head.rotation.x, chest: yawOf(r.torso), hand: [h.x, h.y, h.z], tip: tp && [tp.x, tp.y, tp.z], inHand: !!W && W.parent === r.handR, rootYaw: r.root.rotation.y, finite: vals.every(Number.isFinite), idle: box.__idle(), st: { yaw: box.__st.yaw, weapon: box.__st.a.weapon, body: box.__st.a.body } };
 });
 const step = (page, dt, n = 1) => page.evaluate(([dt, n]) => { const b = document.querySelector('#title .creator'); for (let i = 0; i < n; i++) b.__step(dt); }, [dt, n]);
 // run the idle for secs (steps of .1 s), sampling each step
@@ -98,11 +103,13 @@ try {
         ok(`${tag}: look: the head turns far both ways (lost, looking round)`, Math.max(...L.map((s) => s.head)) > .45 && Math.min(...L.map((s) => s.head)) < -.45, { max: Math.max(...L.map((s) => s.head)).toFixed(2), min: Math.min(...L.map((s) => s.head)).toFixed(2) });
         ok(`${tag}: look: the chest follows the head a little`, range(L.map((s) => s.chest)) > .2, range(L.map((s) => s.chest)).toFixed(2));
         const restY = S[0].hand[1];
-        ok(`${tag}: examine: the weapon hand rises before the eyes`, Math.max(...E.map((s) => s.hand[1])) > restY + (w === 'spear' ? .22 : .3) && Math.max(...E.map((s) => s.hand[2])) > .2, { rest: restY.toFixed(2), up: Math.max(...E.map((s) => s.hand[1])).toFixed(2) });
+        ok(`${tag}: examine: the weapon hand lifts it up and out in front (Roy 29.10: out to her side, not before the eyes)`, Math.max(...E.map((s) => s.hand[1])) > restY + (w === 'spear' ? .15 : .22) && Math.max(...E.map((s) => s.hand[2])) > .2, { rest: restY.toFixed(2), up: Math.max(...E.map((s) => s.hand[1])).toFixed(2) });
         ok(`${tag}: examine: the head goes to the weapon (turns and tips)`, range(E.map((s) => s.head)) > .2 || range(E.map((s) => s.headX)) > .2, { yaw: range(E.map((s) => s.head)).toFixed(2), pitch: range(E.map((s) => s.headX)).toFixed(2) });
         ok(`${tag}: practice: the weapon's point sweeps (a cut or a thrust)`, range(P.map((s) => s.tip[0])) + range(P.map((s) => s.tip[1])) + range(P.map((s) => s.tip[2])) > .8);
         ok(`${tag}: play: the weapon moves in the hand`, range(Y.map((s) => s.tip[1])) + range(Y.map((s) => s.tip[2])) > .3);
         ok(`${tag}: the weapon stays in the hand, every number finite, the hero's turn untouched`, S.every((s) => s.inHand && s.finite && s.rootYaw === S[0].rootYaw));
+        const fm = S.reduce((m, s) => (s.face < m.face ? s : m), S[0]);
+        ok(`${tag}: (Roy 29.10) the weapon and the hands never pass in front of her face (>= .19 m from its centre, seen from the front)`, fm.face >= .19, { min: +fm.face.toFixed(3), act: fm.idle.act, a: fm.idle.a });
         // the weapon's point never deep in the ground
         ok(`${tag}: the weapon never deep through the ground`, S.every((s) => s.tip[1] > -.12), Math.min(...S.map((s) => s.tip[1])).toFixed(2));
         // a whole act from rest to rest: the move between two steps is small (no snap)

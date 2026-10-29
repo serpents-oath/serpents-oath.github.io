@@ -764,9 +764,9 @@ export const ITEMS = Object.fromEntries([
   // Roy 29.10: "add an item called exp potion: drinking it gives double EXP for half an hour" (a yellow test tube). Never in a
   // monster's, a cave's or a boss's drops, the random rolls or a shop (those lists name their potions one by one; noSell keeps
   // it off the sell list): a reward of the high-level quests later (reward.items [['exp_potion', 1]]), /drop until then.
-  // The rules (how long, stacking, play time, the server's side): js/exppotion.js
+  // The rules (how long, stacking, real time, the server's side): js/exppotion.js
   I('exp_potion', 'potion', '#ffd23a', { he: 'שיקוי ניסיון', en: 'EXP Potion' },
-    { he: 'מבחנה צרה של אור צהוב, נוזל שזוכר כל קרב. לגימה אחת: ניסיון כפול ל-30 דקות של משחק.', en: 'A narrow vial of yellow light, a draught that remembers every fight. One sip: double EXP for 30 minutes of play.' }, { rarity: 'rare', noSell: true, expBoost: { mult: 2, secs: 1800 } }),
+    { he: 'מבחנה צרה של אור צהוב, נוזל שזוכר כל קרב. לגימה אחת: ניסיון כפול ל-30 דקות.', en: 'A narrow vial of yellow light, a draught that remembers every fight. One sip: double EXP for 30 minutes.' }, { rarity: 'rare', noSell: true, expBoost: { mult: 2, secs: 1800 } }),
   I('moly_herb', 'quest', '#f4f2ea', { he: 'עשב מולי', en: 'Moly Herb' },
     { he: 'שורש שחור ופרח לבן כחלב. הרמס נתן אותו לאודיסאוס נגד כשפי קירקה.', en: "Black root, milk-white flower. Hermes gave it to Odysseus against Circe's spells." }),
   I('lost_amphora', 'quest', '#c46a34', { he: 'האמפורה האבודה', en: 'Lost Amphora' },

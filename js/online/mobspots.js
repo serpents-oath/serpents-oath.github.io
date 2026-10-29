@@ -19,7 +19,7 @@
 // closer together, on the ring's own ground rules (not in a town, rarely by a road), the region's density in their numbers.
 import * as T from '../terrain.js';
 import { ETYPES } from '../entities.js';
-import { rng, hashStr } from '../mlevels.js';
+import { rng, hashStr, leaderLevel } from '../mlevels.js';
 import { spawnScale, WILD_CAP } from './mobs.js';
 import { worldSeconds } from './shared.js';
 
@@ -37,6 +37,9 @@ export const HAMLET_CLEAR = 60, START_CLEAR = 180; // the hamlets by the roads (
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
 export const GEN = 90; // s of the world clock: a spot's pack is drawn anew each window (and a fought one rests until the next)
 // the small spots: one candidate every `cell` m, `keep` of them; they wake between `near` and `wake` m (the ring's 28-80)
+// Roy 29.10 (online/bestiary.js SEA_BANDS): a spot with open water near (.4-4 m deep, 4-60 m off) holds a sea pack, in the water,
+// `share` of its windows; drawn from the spot's own seeded stream, so every page has the same
+export const SEA = { share: .5, near: 4, far: 60, deep: [.4, 4], tries: 16 };
 export const MINOR = { cell: 26, /* (was 30) */ keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
 
 const cache = new Map();
@@ -174,9 +177,16 @@ export class MobSpots {
     for (const c of g.caves || []) if (Math.hypot(S.x - c.x, S.z - c.z) < 30) { s.restGen = 1e12; return 0; } // a cave mouth
     const key = 'spot:' + S.id + ':' + gen, q = rng(key); // (everything of this window's pack: the same draws on every player's side)
     const r = rng(S.seed + (night ? 7 : 0));
-    let pick = null, type, count, elite = false;
+    let pick = null, type, count, elite = false, sea = null;
     const et = S.minor && q() < MINOR.elite ? sp.eliteAt?.(S.x, S.z, S.biome) : null;
+    if (!et && g.obest?.seaPick) { // (its own stream: a spot far from the water draws exactly as before)
+      const qs = rng(key + ':sea'), W = g.world;
+      for (let k = 0; k < SEA.tries && !sea; k++) { const a = qs() * TAU, d = SEA.near + qs() * (SEA.far - SEA.near), x = S.x + Math.cos(a) * d, z = S.z + Math.sin(a) * d, dp = W.depthAt?.(x, z) ?? 0; if (dp > SEA.deep[0] && dp < SEA.deep[1]) sea = { x, z }; }
+      if (sea && qs() < SEA.share) { const e = g.obest.seaPick(S.x, S.z, qs); if (e && ETYPES[e[0]]?.aquatic) { pick = e; const [, , a, b] = e; type = e[0]; count = Math.max(1, Math.min(6, room, a + Math.floor(qs() * (b - a + 1)))); } }
+      if (!pick) sea = null;
+    }
     if (et) { type = et; count = 1; elite = true; }
+    else if (sea) { /* the sea pack above */ }
     else {
       for (let k = 0; k < 4 && !pick; k++) { const e = sp.pick(S.biome, night, S.x, S.z, r); if (e && !ETYPES[e[0]]?.aquatic) pick = e; }
       if (!pick) { s.restGen = gen + 1; return 0; }
@@ -189,15 +199,16 @@ export class MobSpots {
     const swims = !!ETYPES[type]?.swims;
     s.live = []; s.kills = 0; s.gen = gen; s.n++;
     for (let i = 0; i < count; i++) {
-      let px = S.x, pz = S.z, ok = sp.dryOk(px, pz, swims);
+      const cx = sea ? sea.x : S.x, cz = sea ? sea.z : S.z, fits = (x, z) => (sea ? (g.world.depthAt?.(x, z) ?? 0) > .35 : sp.dryOk(x, z, swims)); // (a sea pack: in the water round its spot)
+      let px = cx, pz = cz, ok = fits(px, pz);
       for (let k = 0; k < 6 && (i || !ok); k++) {
-        const ang = q() * TAU, u = q(), rr = i ? 1.8 + u * 3.4 : 2 + u * 8, qx = S.x + Math.cos(ang) * rr, qz = S.z + Math.sin(ang) * rr;
-        if (sp.dryOk(qx, qz, swims)) { px = qx; pz = qz; ok = true; break; }
+        const ang = q() * TAU, u = q(), rr = i ? 1.8 + u * 3.4 : 2 + u * 8, qx = cx + Math.cos(ang) * rr, qz = cz + Math.sin(ang) * rr;
+        if (fits(qx, qz)) { px = qx; pz = qz; ok = true; break; }
       }
       const id = S.id + ':' + gen + ':' + i, fa = q() * TAU; // (drawn before any skip, so the rest of the pack lands the same)
       if (!ok || this.dead.has(id)) continue; // (one already killed in this window, here or by another player, stays dead)
       { const o = g.netAuth?.byNet?.get(id); if (o && !o.dead) { o.spot = S.id; s.live.push(o); continue; } } // (another player's page woke it first and it is here already, online/authority.js)
-      const e = sp.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
+      const e = sp.make(type, px, pz, PL ? { level: lead && i === 0 ? leaderLevel(PL.levels[i]) : PL.levels[i] /* (a leader: +4, Roy 29.10) */, leader: lead && i === 0, ...(elite ? { elite: true } : {}) } : elite ? { elite: true } : {}, 'spot:' + S.id);
       if (e) { e.spot = S.id; e.netId = id; e.facing = fa; e._netSp = [type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0) | 4, 0]; s.live.push(e); } // (_netSp: a page near that has not woken this spot makes it from the runner's word)
     }
     if (!s.live.length) { s.live = null; s.restGen = gen + 1; }

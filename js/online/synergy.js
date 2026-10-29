@@ -16,13 +16,15 @@
 //                    runner to the warrior (authority.js focus) so the back is free; conductor (mage.js / archer.js: lightning
 //                    leaps to the marked, now any member's marks); mark + Backstab: always a critical; toxic smoke (burning +
 //                    poisoned: a 3 m cloud spreads both); firestorm (a wind skill of the archer on a burning foe spreads the burn)
-//   12.3 Break       every boss has a poise gauge (100, +25% after each break) under its health bar; SYN_SKILLS' brk, the
+//   12.3 Break       every boss has a poise gauge (100, +25% after each break) under its health bar, every elite a smaller one
+//                    (Roy 29.10: x BREAK_DEF.elite = 50, a thin gold strip under its HP plate, eliteStrip); SYN_SKILLS' brk, the
 //                    archer's brk(), the warrior's own (warrior.js), chill layers and the cc spec {k:'break'} take it, all through
 //                    g.breakMeter.add (breakmeter.js, hooked here). At 0: BROKEN 6 s (+20% damage taken by everyone, a stun 1 s / a freeze 1.5 s land; Erebus Strike
 //                    +50%, the Club of Heracles +40% in warrior.js). The foe's runner keeps the gauge (one number for all): another page sends what
 //                    its blow took ('sy' b) and shows it at once; the runner sends the gauge ('sy' k)
 //   12.4 caps        +% damage taken: +30% (jobt1.js takenMul, unchanged); allies' damage blessings: +40% together (Hero.temp);
-//                    no self-stacking; control on a normal foe: after 3 in 10 s (any member's) half as long
+//                    no self-stacking; control: after 3 in 10 s (any member's) half as long, on a normal foe, and (Roy 29.10)
+//                    on an elite and a boss too (a boss's: its soft slow, and the stun / freeze of a broken boss)
 // The table SYN_SKILLS is keyed by skill id: brk (Break: a number or light / mid / high), st (statuses the skill leaves, for a
 // skill whose own code does not), vsBroken (extra against a broken boss), wind (firestorm), role (prep / pay: the spec's column).
 // A later skill (the warrior's tiers 2-5) is joined by an entry here; or by the core's cc spec (spec 7.4: {k: 'sunder' | 'expose'
@@ -30,7 +32,8 @@
 import * as THREE from '../three.module.min.js';
 import { L } from '../text.js';
 import { t } from '../i18n.js';
-import { tierOf } from '../skillcore.js';
+import { tierOf, BOSS_SOFT } from '../skillcore.js';
+import { breakable, poiseOf, BREAK_DEF } from './jobs/breakmeter.js';
 import { pixTex } from '../skillkit.js';
 import { STATUS } from './jobt1data.js';
 import { audio } from '../audio.js';
@@ -203,10 +206,10 @@ export function installSynergy(g, { ui } = {}) {
   // (another page runs the boss) the points go to the runner ('sy' b) and show here at once; the runner's add() is the real one,
   // and it sends the gauge ('sy' k) that every copy takes as it is. The bar under the boss's bar is drawn here (drawBreak).
   const M = () => g.breakMeter;
-  const brkOf = (e) => (e._brk && typeof e._brk === 'object' ? e._brk : (e._brk = { max: SYN.poise, poise: SYN.poise, n: 0, until: -1 }));
+  const brkOf = (e) => (e._brk && typeof e._brk === 'object' ? e._brk : (e._brk = { max: poiseOf(e, { ...BREAK_DEF, poise: SYN.poise }), poise: poiseOf(e, { ...BREAK_DEF, poise: SYN.poise }), n: 0, until: -1 }));
   const broken = (e) => !!M()?.broken?.(e);
   const pred = (e) => (syn(e).pred ||= []);
-  const meterBoss = (e) => !!e && !e.dead && !!(e.boss || e.T?.boss); // (breakmeter.js's bosses)
+  const meterBoss = (e) => breakable(e); // (breakmeter.js's: a boss, or an elite (Roy 29.10))
   let addRaw = null; // breakmeter.js's own add (the runner's)
   function addBreak(e, amt, heard = false) {
     const m = M(); if (!m || !meterBoss(e) || !(amt > 0) || !alive(e)) return false;
@@ -335,17 +338,26 @@ export function installSynergy(g, { ui } = {}) {
       if (spec.k === 'break') return addBreak(e, +spec.amt || SYN.BRK.mid);
       if (spec.k === 'sunder' || spec.k === 'expose' || spec.k === 'taunt') return apply(e, spec.k);
       const hard = ['stun', 'freeze', 'root'].includes(spec.k);
-      // 12.3: a broken boss can be stunned (1 s) or frozen (1.5 s)
-      if (hard && meterBoss(e) && broken(e) && spec.k !== 'root') {
-        const d = Math.min(spec.dur || 1, spec.k === 'freeze' ? SYN.brokenFreeze : SYN.brokenStun);
+      // 12.4 (Roy 29.10: "applies to elites as well as bosses"): 3 controls in 10 s (anyone's) on any foe, the next half as long
+      const S = syn(e); if (hard) S.cc = S.cc.filter((x) => now() - x < SYN.ccWin);
+      const ccK = hard && S.cc.length >= SYN.ccN ? SYN.ccHalf : 1;
+      // 12.3: a broken boss can be stunned (1 s) or frozen (1.5 s) (a broken elite: its controls as ever, below)
+      if (hard && bossy(e) && meterBoss(e) && broken(e) && spec.k !== 'root') {
+        const d = Math.min(spec.dur || 1, spec.k === 'freeze' ? SYN.brokenFreeze : SYN.brokenStun) * ccK; S.cc.push(now());
         if (e.feat && owns(e)) e.endFeat?.(); e.stunT = Math.max(e.stunT || 0, d);
         if (spec.k === 'freeze') { syn(e).frozen = now() + d; core.kit.frost?.(e, d); }
         core.emit('cc', { cast: c, e, k: spec.k, f: 1, dur: d }); return true;
       }
-      // 12.4: a normal foe under control 3 times in 10 s (anyone's): half as long (in place of the core's own halving)
-      if (hard && !bossy(e)) {
-        const S = syn(e); S.cc = S.cc.filter((x) => now() - x < SYN.ccWin);
-        const sp = S.cc.length >= SYN.ccN ? { ...spec, dur: (spec.dur || 0) * SYN.ccHalf } : spec;
+      // 12.4: a boss: its soft slow (the core's) half as long after 3 in 10 s
+      if (hard && bossy(e)) {
+        const bs = spec.bossSlow || [BOSS_SOFT.slow, Math.min(BOSS_SOFT.dur, spec.dur || BOSS_SOFT.dur)];
+        e._skDR = null; const r = cc0(c, e, ccK < 1 ? { ...spec, dur: (spec.dur || 0) * ccK, bossSlow: [bs[0], bs[1] * ccK] } : spec, from);
+        if (r) S.cc.push(now());
+        return r;
+      }
+      // 12.4: a normal foe or an elite under control 3 times in 10 s (anyone's): half as long (in place of the core's own halving)
+      if (hard) {
+        const sp = ccK < 1 ? { ...spec, dur: (spec.dur || 0) * ccK } : spec;
         e._skDR = null; const r = cc0(c, e, sp, from);
         if (r === true) { S.cc.push(now()); if (spec.k === 'freeze') syn(e).frozen = now() + (e.stunT || 0); }
         return r;
@@ -447,6 +459,29 @@ export function installSynergy(g, { ui } = {}) {
     if (lbl.textContent !== txt) lbl.textContent = txt;
     el.dataset.p = Math.round(shownPoise(e)); el.dataset.max = Math.round(B.max);
   }
+  // Roy 29.10: an elite's smaller gauge: a thin gold strip under its HP plate (entities.js plate: 48 x 12 px at 1.6 x .4 m), the
+  // same 33 px as its HP fill; orange and shrinking while it is broken. Shown with its plate.
+  const strips = new Map(); // elite -> { sp, c, tex, k }
+  function eliteStrip(e) {
+    let S = strips.get(e);
+    if (e.dead || !g.enemies.includes(e) || !e.bar) { if (S) { S.sp.removeFromParent(); S.tex.dispose(); S.sp.material.dispose(); strips.delete(e); } return; }
+    if (!S) {
+      const c = document.createElement('canvas'); c.width = 48; c.height = 4;
+      const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false })); sp.scale.set(1.6, 4 / 30, 1); sp.renderOrder = 20; sp.name = 'eliteBreak';
+      g.scene.add(sp); strips.set(e, (S = { sp, c, tex, k: '' }));
+    }
+    const B = brkOf(e), br = broken(e), w = br ? (B.until - now()) / durOf() : shownPoise(e) / Math.max(1, B.max), px = Math.round(33 * Math.max(0, Math.min(1, w)));
+    S.sp.visible = !!e.bar.visible; S.sp.position.set(e.bar.position.x, e.bar.position.y - .22, e.bar.position.z);
+    const key = px + (br ? 'b' : '');
+    if (S.k !== key) {
+      S.k = key; const x = S.c.getContext('2d'); x.clearRect(0, 0, 48, 4);
+      x.fillStyle = '#1a120a'; x.fillRect(12, 0, 35, 4); x.fillStyle = '#2a2016'; x.fillRect(13, 1, 33, 2);
+      x.fillStyle = br ? '#ff7a2a' : '#c89a30'; x.fillRect(13, 1, px, 2); x.fillStyle = br ? '#ffffff' : '#fff2c0'; x.fillRect(13, 1, px, 1);
+      S.tex.needsUpdate = true;
+    }
+    S.sp.userData.poise = Math.round(shownPoise(e)); S.sp.userData.max = Math.round(B.max); S.sp.userData.broken = br;
+  }
   function gauge() { // the boss whose bar is up: its gauge every frame (the timer, a copy's word); another's gone
     const bar = typeof document !== 'undefined' ? document.querySelector('.bossbar') : null; if (!bar) return;
     const e = bar.hidden || bar.classList.contains('gone') ? null : (g.enemies || []).find((x) => x.ui === bar && !x.dead && meterBoss(x));
@@ -478,6 +513,8 @@ export function installSynergy(g, { ui } = {}) {
     for (const e of g.enemies) if (e && !e.dead && (badges.has(e) || e._t1 || e._syn || e._arc || e.stunT > 0 || e.slowT > 0)) badge(e);
     for (const e of [...badges.keys()]) if (e.dead || !g.enemies.includes(e)) badge(e);
     gauge();
+    for (const e of g.enemies) if (e && !e.dead && e.elite && !bossy(e) && meterBoss(e) && !strips.has(e) && flat(e.pos, p.pos) < 60) eliteStrip(e);
+    for (const e of [...strips.keys()]) eliteStrip(e);
     // the network: at most every SYN.send s
     if (rt) {
       const tn = performance.now();
@@ -528,7 +565,7 @@ export function installSynergy(g, { ui } = {}) {
 
   const api = g.synergy = {
     SYN, SYN_SKILLS, FIELDS, stats, apply, addBreak, drawBreak, brkOf, broken, shownPoise, activeOf, has, frozen, burning, poisoned, controlled, attachNet,
-    owns, observe: (e) => observe(e), flush: () => flush(performance.now()), _out: out, _badges: badges,
+    owns, observe: (e) => observe(e), flush: () => flush(performance.now()), _out: out, _badges: badges, _strips: strips,
   };
   void ui;
   return api;

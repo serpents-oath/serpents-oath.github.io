@@ -8,6 +8,7 @@ import { CRITTERS, animateCritter } from './bestiary.js';
 import { audio } from './audio.js';
 import { MOB_RULES, spawnScale, WILD_CAP, RING_ONLINE } from './online/mobs.js'; // BETA ONLINE: density x players, the cap (off: as before)
 import { MobSpots } from './online/mobspots.js'; // BETA ONLINE: the fixed monster spots
+import { leaderLevel } from './mlevels.js'; // (a mini-boss leader's +4, Roy 29.10)
 
 const B = T.B, TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -309,7 +310,7 @@ export class Spawner {
         const ang = Math.random() * TAU, r = rnd(1.8, 3.6), qx = x + Math.cos(ang) * r, qz = z + Math.sin(ang) * r;
         if (aq ? this.g.world.depthAt(qx, qz) > .35 : this.dryOk(qx, qz, SWIMS.has(type) || !!ETYPES[type]?.swims)) { px = qx; pz = qz; break; }
       }
-      this.make(type, px, pz, PL ? { level: PL.levels[i], leader: lead && i === 0 } : {}, id);
+      this.make(type, px, pz, PL ? { level: lead && i === 0 ? leaderLevel(PL.levels[i]) : PL.levels[i], leader: lead && i === 0 } : {}, id); // (a leader: +4, Roy 29.10)
     }
   }
   // round 33: open water (.4 m or deeper) within ~30 m of a spot, for the sea kinds
