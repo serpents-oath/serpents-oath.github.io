@@ -295,6 +295,16 @@ await A.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a
 const bothLocked = (P) => until(P.page, () => !document.querySelector('#trwin [data-a="confirm"]').disabled, null, 30);
 ok('e. both locked: Confirm on, on both', await bothLocked(A) && await bothLocked(B));
 await shot(A, 'en_trade_locked.png'); await shot(B, 'he_trade_locked.png');
+// Roy 29.10: "trade refuses to complete when the receiver can't fit the items".
+// Roy 29.10 (cont.): B's Weapons tab full (60 spare copies of the spear in hand): A's sword has no slot: B's Confirm goes off with the reason (Hebrew); room again, it comes back
+const hpB0 = await B.page.evaluate(() => { const H = __g.hero, n = H.spare[H.weapon] | 0; H.devKit = false; H.addSpare(H.weapon, 60); return n; }); // (devKit off: the lvl= start's armoury has no limit, main.js; a player's satchel here)
+await B.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a="lock"]');
+const fullB = await until(B.page, () => !!__g.trade.state?.myLock && document.querySelector('#trwin [data-a="confirm"]').disabled && /מקום/.test(document.querySelector('#trwin .omsg')?.textContent || ''), null, 30);
+const fullMsg = await B.page.evaluate(() => ({ msg: document.querySelector('#trwin .omsg')?.textContent, room: __g.satchel.tradeRoom(__g.hero, __g.trade.state.mine, __g.trade.state.theirs) }));
+await shot(B, 'he_trade_full.png');
+await B.page.evaluate((n) => { const H = __g.hero; if (n) H.spare[H.weapon] = n; else delete H.spare[H.weapon]; H.devKit = true; }, hpB0);
+await B.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a="lock"]');
+ok('e. (Roy 29.10) no room in B\'s satchel for A\'s things: B\'s Confirm off, the reason said; room again: on', fullB && fullMsg.room === 'weapons' && await bothLocked(B), fullMsg);
 // a change unlocks both
 await B.page.click(`#trwin .trd-grid[data-side="mine"] .trd-cell[data-id="potion_mp"]`);
 ok('e. B takes a nectar back: both unlocked, Confirm off on both', await until(A.page, () => !__g.trade.state?.myLock && document.querySelector('#trwin [data-a="confirm"]').disabled, null, 30) && await B.page.evaluate(() => !__g.trade.state.myLock && document.querySelector('#trwin [data-a="confirm"]').disabled));

@@ -234,6 +234,25 @@ if (want('campaign')) {
     return { before, after, ground: k1, r };
   });
   ok('campaign: two throws at once: the satchel and the ground still hold exactly what she had', dbl.after + dbl.ground === dbl.before, dbl);
+  // Roy 29.10: the Weapons tab full (48 copies): a weapon given stays on the ground by her; a monster's weapon drop is not picked up
+  const wf = await C.page.evaluate(async (S) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), g = __g, H = g.hero, Sat = g.satchel, p = g.player.pos;
+    const dk = H.devKit, kept = H.weapons.filter((id) => id !== H.weapon && id !== S.epic).map((id) => [id, H.copies(id)]); H.devKit = false; for (const [id] of kept) H.loseCopies(id, 99); // (the lvl= start's armoury has no limit, main.js devKit: a player's satchel here, the hand's weapon and the Epic)
+    const spare0 = H.spare[S.worn] | 0; H.addSpare(S.worn, 48); const full = Sat.used(H, 'weapons') >= Sat.cap(H, 'weapons');
+    const c0 = H.copies(S.epic), k0 = g.pickups.length; g.give(S.epic, 1); await sleep(100);
+    const given = { kept: H.copies(S.epic) === c0, lies: g.pickups.slice(k0).some((L) => L.id === S.epic) };
+    const k1 = g.pickups.length; g.dropLoot(S.epic, 1, p.x + .2, p.z, true); const L = g.pickups[k1]; if (L) { L.t = 2; L.away = 0; L.pos.x = p.x + .2; L.pos.z = p.z; }
+    await sleep(1200); const walked = { stays: !!L && g.pickups.includes(L), kept: H.copies(S.epic) === c0 };
+    H.spare[S.worn] = spare0; if (!spare0) delete H.spare[S.worn]; // (room again: she takes it)
+    if (L) { L.pos.x = p.x + .2; L.pos.z = p.z; } await sleep(1500);
+    const after = { taken: !!L && !g.pickups.includes(L), copies: H.copies(S.epic) };
+    for (const q of g.pickups.filter((x) => x.id === S.epic)) q.root.removeFromParent(); g.pickups = g.pickups.filter((x) => x.id !== S.epic);
+    while (H.copies(S.epic) > c0) H.loseCopies(S.epic, 1);
+    for (const [id, n] of kept) { H.addWeapon(id); if (n > 1) H.addSpare(id, n - 1); } H.devKit = dk;
+    return { full, given, walked, after, c0 };
+  }, S);
+  ok('campaign: (Roy 29.10) the Weapons tab full: a weapon given stays on the ground by her (not in the satchel)', wf.full && wf.given.kept && wf.given.lies, wf);
+  ok('campaign: (Roy 29.10) a weapon dropped at her feet with the tab full is not picked up; with room again it is', wf.walked.stays && wf.walked.kept && wf.after.taken && wf.after.copies === wf.c0 + 1, wf);
 
   // Hebrew: the picker in the game's own words
   await C.page.evaluate(() => __g.ui.closeInventory());
@@ -318,6 +337,19 @@ if (want('online')) {
   await B.page.evaluate(({ x, z, net }) => { const L = __g.pickups.find((q) => q.net?.i === net); if (L) { L.t = Math.max(L.t, 1); } __g.player.pos.set(x, __g.world.ground(x, z), z); }, d3);
   const gotP = await until(B.page, (n) => __g.hero.count('potion_hp') === n + 1, pp0, 60);
   ok('online: a party member (B, A\'s party) picks up A\'s throw inside the owner window', seen3 && gotP, { seen3, b: await has(B.page, 'potion_hp'), pp0, d3 });
+  // Roy 29.10: B's Items tab full: A's throw (a pelt) lies there and B, standing on it, does not take it; with room again B does
+  await B.page.evaluate(() => { __g.hero.devKit = false; __g.hero.items.wolf_pelt = 9999 * 48; }); // (devKit: the lvl= start's no-limit armoury, off: a player's satchel)
+  const ids4 = (await onGround(A.page, 'wolf_pelt')).map((d) => d.net);
+  await A.page.evaluate(() => __g.toss.toss('wolf_pelt', 1));
+  const d4 = (await onGround(A.page, 'wolf_pelt')).find((d) => !ids4.includes(d.net));
+  await A.page.evaluate(({ x, z }) => { __g.player.pos.set(x + 8, __g.world.ground(x + 8, z), z); }, d4);
+  const seen4 = await until(B.page, (i) => __g.pickups.some((L) => L.net?.i === i), d4?.net, 20);
+  await B.page.evaluate(({ x, z, net }) => { const L = __g.pickups.find((q) => q.net?.i === net); if (L) L.t = Math.max(L.t, 1); __g.player.pos.set(x, __g.world.ground(x, z), z); }, d4);
+  await sleep(4000);
+  const full4 = await B.page.evaluate((net) => ({ n: __g.hero.count('wolf_pelt'), lies: __g.pickups.some((q) => q.net?.i === net && q.root.parent) }), d4?.net);
+  await B.page.evaluate(({ x, z }) => { __g.hero.items.wolf_pelt = 5; __g.hero.devKit = true; __g.player.pos.set(x, __g.world.ground(x, z), z); }, d4);
+  const took4 = await until(B.page, () => __g.hero.count('wolf_pelt') === 6, null, 60);
+  ok('online: (Roy 29.10) B\'s Items tab full: A\'s throw stays on the ground under B; with room again B takes it', seen4 && full4.n === 9999 * 48 && full4.lies && took4, { seen4, full4, took4 });
   for (const P of [A, B]) await P.page.evaluate(() => { __rt.myState = __rt.__ms0; __rt.layer.loot.LOOT.own = 6; });
   // a failed save: nothing is made, it stays in the satchel
   const fl = await A.page.evaluate(async () => { __g.online = { rev: 5, async save() {} }; const n0 = __g.hero.count('potion_hp'), k0 = __g.pickups.length; const r = await __g.toss.toss('potion_hp', 1); return { r, kept: __g.hero.count('potion_hp') === n0, made: __g.pickups.length - k0 }; });

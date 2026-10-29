@@ -236,6 +236,25 @@ const old = await page.evaluate(async () => {
 ok('an old save (amulet slot, no shield key, retired ids) loads', old.ok, old.err || JSON.stringify({ w: old.weapon, h: old.head, s: old.shield }));
 ok("the old save's worn pieces show in the slots", old.ok && old.S.main?.endsWith(':' + old.weapon) && (!old.head || old.S.head?.endsWith(':' + old.head)) && (!old.shield || old.S.shield?.endsWith(':' + old.shield)), JSON.stringify(old.S));
 
+// Roy 29.10: the satchel's slots (satchel.js). The bag is drawn in rows of 8; each bag tab's foot says its slots and its next
+// row; the MAX code's whole armoury is past any limit (as past the level locks), a plain hero's is not; an over-full tab
+// (an old save with more than its slots) keeps every thing and takes nothing new
+await openSatchel('weapons'); await sleep(300);
+const sat = await page.evaluate(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), g = __g, H = g.hero, S = g.satchel, R = await import('/js/rpg.js');
+  const grid = document.querySelector('#inventory .igrid'), cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const row = document.querySelector('#inventory .ibagrow')?.textContent.replace(/\s+/g, ' ').trim() || '';
+  const tabs = []; for (const tb of ['gear', 'use', 'items', 'quests']) { document.querySelector(`#inventory .tab[data-tab="${tb}"]`).click(); await sleep(120); tabs.push([tb, !!document.querySelector('#inventory .ibagrow')]); }
+  const max = { noLocks: !!H.noLocks, used: S.used(H, 'weapons'), fits: S.fits(H, 'village_spear', 1) };
+  const plain = new R.Hero(JSON.parse(JSON.stringify(H.toJSON()))); plain.noLocks = false;
+  const over = { used: S.used(plain, 'weapons'), cap: S.cap(plain, 'weapons'), kept: plain.weapons.length > 48, fits: S.fits(plain, H.weapons[0], 1), quest: S.fits(plain, 'moly_herb', 1) };
+  return { cols, row, tabs, max, over };
+});
+ok('(Roy 29.10) the bag is drawn in rows of 8', sat.cols === 8, sat.cols);
+ok('(Roy 29.10) each bag tab ends with its slots and the next row to buy (the quest log has none)', /\/ 48/.test(sat.row) && /1,000/.test(sat.row) && sat.tabs.every(([tb, has]) => has === (tb !== 'quests')), { row: sat.row, tabs: sat.tabs });
+ok('(Roy 29.10) the MAX code\'s whole armoury: past any limit (as past the level locks)', sat.max.noLocks && sat.max.used > 48 && sat.max.fits, sat.max);
+ok('(Roy 29.10) the same satchel without the code: over-full, every thing kept, nothing new taken but a quest thing', sat.over.used > sat.over.cap && sat.over.kept && !sat.over.fits && sat.over.quest, sat.over);
+
 if (process.env.SHOTS) { // the after screenshots (the run's own state)
   await openSatchel('gear'); await sleep(1500);
   await page.screenshot({ path: process.env.SHOTS + 'test_end.png' });

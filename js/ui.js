@@ -17,6 +17,7 @@ import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, we
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
+import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
 const IX = {
@@ -2310,7 +2311,7 @@ export function createUI(root) {
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
-  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo });
+  const pickCbs = (o) => ({ onDiscard: o.onDiscard, onEquip: o.onEquip, onEquipGear: o.onEquipGear, onUse: o.onUse, onAssignSkill: o.onAssignSkill, onBindSkill: o.onBindSkill, onKeys: o.onKeys, onTrack: o.onTrack, onToss: o.onToss, tossInfo: o.tossInfo, onBuyRow: o.onBuyRow });
   ui.refreshInventory = (data, tab) => {
     if (data) { eqD = copyData(data); if (inv) inv.data = eqD; }
     if (!inv) return;
@@ -2358,8 +2359,34 @@ export function createUI(root) {
   }
   // an empty bag: the grid's places stay drawn, a quiet line over them
   const emptyBag = (lab = UI.nothing) => `<div class="emptybag"><b>${tx(lab)}</b><small>${tx(IX.emptyHint)}</small></div>`;
-  // the bag's empty places: the grid always shows at least four rows (7 x 4), and whole rows
-  const voids = (n) => '<span class="bcell void" aria-hidden="true"></span>'.repeat(Math.max(28, Math.ceil(n / 7) * 7) - n);
+  // the bag's empty places: Roy 29.10, the tab's free slots (rows of 8: 48 at first, up to 96 bought), whole rows; a tab
+  // without slots (none in the data) keeps four rows at least
+  const SAT_ROW = 8;
+  const voids = (n) => { const B = curD().bag?.[inv?.tab]; const want = B ? Math.max(n, n + Math.max(0, B.cap - B.used)) : Math.max(SAT_ROW * 4, n); return '<span class="bcell void" aria-hidden="true"></span>'.repeat(Math.ceil(want / SAT_ROW) * SAT_ROW - n); };
+  // the tab's foot of slots (Roy 29.10): used / all, and the next row to buy (asked first, in place)
+  const satFmt = (s, o) => Object.entries(o).reduce((a, [k, v]) => a.split('{' + k + '}').join(v), t(s));
+  function bagRow() {
+    const B = curD().bag?.[inv?.tab]; if (!B) return '';
+    const full = B.used >= B.cap, num = (x) => Number(x).toLocaleString('en-US');
+    return `<div class="ibagrow${full ? ' full' : ''}"><span class="islots" dir="auto">${esc(satFmt(SATX.slots, { n: num(B.used), c: num(B.cap) }))}</span>${B.next != null ? `<button type="button" class="ibuy" data-tab="${inv.tab}">${esc(satFmt(SATX.buy, { p: num(B.next) + ' ₯' }))}</button>` : `<span class="imax">${esc(satFmt(SATX.maxed, { c: num(B.cap) }))}</span>`}</div>`;
+  }
+  function bindBagRow() {
+    const b = $('.ibuy', inv.pane); if (!b) return;
+    b.onclick = () => {
+      const tab = inv.tab, B = curD().bag?.[tab]; if (!B || B.next == null || !inv.cb.onBuyRow) return;
+      cfmClose(); itemTipHide();
+      const box = h(`<div class="icfm" role="alertdialog" aria-label="${esc(satFmt(SATX.buy, { p: B.next }))}"><p>${esc(satFmt(SATX.buyQ, { tab: t(SAT_TAB[tab]), p: Number(B.next).toLocaleString('en-US') }))}</p>
+        <div class="cb"><button type="button" class="drop">${tx(SATX.buyYes)}</button><button type="button" class="keep">${tx(SATX.buyNo)}</button></div></div>`);
+      inv.book.appendChild(box);
+      const br = inv.book.getBoundingClientRect(), a = b.getBoundingClientRect();
+      box.style.top = Math.round(Math.max(8, Math.min(a.top - box.offsetHeight - 6, br.bottom - box.offsetHeight - 8) - br.top)) + 'px';
+      const back = () => { cfmClose(); if (b.isConnected) b.focus({ preventScroll: true }); };
+      $('.keep', box).onclick = back;
+      $('.drop', box).onclick = async () => { cfmClose(); if (!inv) return; const r = await inv.cb.onBuyRow(tab); if (r?.ok) sfx('ui'); };
+      box.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); back(); } });
+      $('.drop', box).focus();
+    };
+  }
   // round 28 (Roy): every item shows its grade (Masterwork / Heroic, in the rarity's colour) and its minimum level (red above the hero's)
   const gradeTxt = (r) => { const G = GRADES[gradeIndex(r)]; return G.en ? { he: G.he, en: G.en } : UI.rarity.common; };
   const minLvTag = (n, lvl) => (n ? `<span class="minlv${lvl != null && n > lvl ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n }))}</span>` : '');
@@ -2540,8 +2567,8 @@ export function createUI(root) {
   function renderEquip(sec) {
     const all = entriesOf(sec), bag = sortBag(all.filter((e) => !e.eq), sec), lvl = heroLvl();
     inv.cur = { all, byK: new Map(bag.map((e) => [e.k, e])) };
-    inv.pane.innerHTML = `<div class="igrid">${bag.map((e) => cellHtml(e, lvl)).join('')}${voids(bag.length)}${bag.length ? '' : emptyBag()}</div>`;
-    markSel(); invFoot(bag.length);
+    inv.pane.innerHTML = `<div class="igrid">${bag.map((e) => cellHtml(e, lvl)).join('')}${voids(bag.length)}${bag.length ? '' : emptyBag()}</div>${bagRow()}`;
+    bindBagRow(); markSel(); invFoot(bag.length);
   }
   const markSel = () => $$('.bcell[data-k]', inv.pane).forEach((b) => b.classList.toggle('sel', b.dataset.k === inv.sel[inv.tab]));
   // the foot: what a hand does here, the order (equipment), how many
@@ -3007,8 +3034,8 @@ export function createUI(root) {
   const useBag = () => [...sortItems(curItems().filter(canUse).map(itemEntry), 'use'), ...sortBag(bagOf('mounts'), 'mounts')];
   function renderBag(L0, all) {
     inv.cur = { all, byK: new Map(L0.map((e) => [e.k, e])) };
-    inv.pane.innerHTML = `<div class="igrid">${L0.map((e) => cellHtml(e)).join('')}${voids(L0.length)}${L0.length ? '' : emptyBag()}</div>`;
-    markSel(); invFoot(L0.length);
+    inv.pane.innerHTML = `<div class="igrid">${L0.map((e) => cellHtml(e)).join('')}${voids(L0.length)}${L0.length ? '' : emptyBag()}</div>${bagRow()}`;
+    bindBagRow(); markSel(); invFoot(L0.length);
   }
   function renderItems() { const L0 = itemsBag(); renderBag(L0, L0); }
   function renderUse() { const L0 = useBag(); renderBag(L0, [...L0.filter((e) => e.kind === 'item'), ...entriesOf('mounts')]); }
