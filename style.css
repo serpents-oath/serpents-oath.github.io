@@ -2309,55 +2309,64 @@ html[lang="he"] #inventory .qh { letter-spacing: 0; font-size: 12px; }
 }
 
 /* ---- the hover card (v31b): everything about the item, on one card ---- */
-#itemtip.tt4 { width: 300px; max-width: calc(100vw - 16px); padding: 12px 14px 11px; gap: 0; border: 0; border-radius: 12px; font: 500 13.5px/1.35 var(--font-body); color: #f1e6cc;
+/* Roy 28.10 ("the item explanation is too small: enlarge it by 20% and make the text readable and good"): every size on the card
+   is 1.2x what it was, rounded to whole pixels (no half-pixel glyphs: Rubik is drawn on the pixel grid and stays sharp); the item's
+   48 px pixel-art icon stays 1:1 (a 1.2x scale would smear its pixels) in a larger well; more air between the stat rows */
+#itemtip.tt4 { width: 360px; max-width: calc(100vw - 16px); padding: 14px 17px 13px; gap: 0; border: 0; border-radius: 14px; font: 500 16px/1.4 var(--font-body); color: #f1e6cc;
   background: rgba(30, 19, 26, .97); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px var(--bronze), 0 10px 28px rgba(0, 0, 0, .55); -webkit-backdrop-filter: none; backdrop-filter: none; }
-#itemtip.tt4.small { width: 240px; }
-#itemtip.tt4.wide { width: min(620px, calc(100vw - 16px)); }
-#itemtip.tt4 > * { margin: 0 0 8px; }
+#itemtip.tt4.small { width: 288px; }
+#itemtip.tt4.wide { width: min(744px, calc(100vw - 16px)); }
+#itemtip.tt4 > * { margin: 0 0 10px; }
 #itemtip.tt4 > :last-child { margin-bottom: 0; }
-#itemtip .tt-head { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; padding-bottom: 9px; border-bottom: 1px solid rgba(226, 173, 72, .28); }
-#itemtip .tt-ic { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 8px; background: center / 48px 48px no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 28%, transparent), transparent 70%), #140c11; image-rendering: pixelated;
+#itemtip .tt-head { display: grid; grid-template-columns: 60px 1fr auto; gap: 12px; align-items: center; padding-bottom: 11px; border-bottom: 1px solid rgba(226, 173, 72, .28); }
+#itemtip .tt-ic { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 10px; background: center / 48px 48px no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 28%, transparent), transparent 70%), #140c11; image-rendering: pixelated;
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 70%, #000); }
-#itemtip .tt-ti { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-#itemtip .tt-nm { font: 700 16.5px/1.15 var(--font-body); color: var(--rc); }
+#itemtip .tt-ti { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+#itemtip .tt-nm { font: 700 20px/1.15 var(--font-body); color: var(--rc); }
 #itemtip .r-common .tt-nm { color: #f1e6cc; }
-#itemtip .tt-sub { font-size: 12.5px; color: #c9b896; }
+#itemtip .tt-sub { font-size: 15px; line-height: 1.3; color: #d2c3a3; }
 #itemtip .tt-rar { color: var(--rc); font-weight: 600; } #itemtip .r-common .tt-rar { color: #c9b896; }
 #itemtip .tt-lv { white-space: nowrap; } #itemtip .tt-lv.low { color: #ff8a7a; font-weight: 600; }
-#itemtip .tt-set .tt-sst { font-size: 11.5px; opacity: .8; }
-#itemtip .tt-cnt { align-self: start; font: 400 13px/1 var(--font-num); color: var(--gold); padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, .3); }
-#itemtip .tt-stats { display: grid; gap: 1px; }
-#itemtip .tt-row { display: grid; grid-template-columns: 1fr auto 74px; gap: 8px; align-items: baseline; padding: 2px 0; }
-#itemtip .tt-row .sl { color: #c9b896; }
-#itemtip .tt-row .sv { font: 400 13px/1 var(--font-num); color: #f1e6cc; text-align: end; }
-#itemtip .tt-row .sd { font: 400 11px/1 var(--font-num); font-style: normal; text-align: end; }
+#itemtip .tt-set .tt-sst { font-size: 14px; opacity: .9; }
+#itemtip .tt-cnt { align-self: start; font: 600 16px/1 var(--font-num); color: var(--gold); padding: 5px 7px; border-radius: 7px; background: rgba(0, 0, 0, .3); }
+#itemtip .tt-stats { display: grid; gap: 2px; }
+#itemtip .tt-row { display: grid; grid-template-columns: 1fr auto 89px; gap: 10px; align-items: baseline; padding: 3px 0; font-size: 16px; }
+#itemtip .tt-row + .tt-row:not(.hd) { border-top: 1px solid rgba(226, 173, 72, .1); } /* (a hairline between the stats: the eye keeps its row across) */
+#itemtip .tt-row .sl { color: #d2c3a3; }
+#itemtip .tt-row .sv { font: 600 16px/1 var(--font-num); color: #f5ecd6; text-align: end; }
+#itemtip .tt-row .sd { font: 600 14px/1 var(--font-num); font-style: normal; text-align: end; }
 #itemtip .tt-row .up { color: #8fe07a; } #itemtip .tt-row .down { color: #ff8a7a; }
-#itemtip .tt-row.hd i { font: 500 11px/1 var(--font-body); font-style: normal; color: #c9b896; opacity: .8; white-space: nowrap; text-align: end; }
-#itemtip .tt-set { padding: 8px 10px; border-radius: 8px; background: rgba(180, 108, 255, .1); box-shadow: inset 0 0 0 1px rgba(180, 108, 255, .35); }
-#itemtip .tt-seth { display: flex; align-items: center; gap: 8px; }
+#itemtip .tt-row.hd i { font: 500 13px/1 var(--font-body); font-style: normal; color: #c9b896; opacity: .9; white-space: nowrap; text-align: end; }
+#itemtip .tt-set { padding: 10px 12px; border-radius: 10px; background: rgba(180, 108, 255, .1); box-shadow: inset 0 0 0 1px rgba(180, 108, 255, .35); }
+#itemtip .tt-seth { display: flex; align-items: center; gap: 10px; }
 #itemtip .tt-seth b { color: #e2c8ff; font-weight: 700; }
-#itemtip .tt-seth small { margin-inline-start: auto; font: 400 11px/1 var(--font-num); color: #d8c0ff; }
-#itemtip .tt-set .pips { display: inline-flex; gap: 3px; }
-#itemtip .tt-set .pips i { width: 8px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(226, 200, 255, .45); }
+#itemtip .tt-seth small { margin-inline-start: auto; font: 600 13px/1 var(--font-num); color: #d8c0ff; }
+#itemtip .tt-set .pips { display: inline-flex; gap: 4px; }
+#itemtip .tt-set .pips i { width: 10px; height: 10px; border-radius: 2px; background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(226, 200, 255, .45); }
 #itemtip .tt-set .pips i.on { background: #c79bff; box-shadow: 0 0 6px rgba(199, 155, 255, .6); }
-#itemtip .tt-set p { margin: 4px 0 0; font-size: 12.5px; color: #c9b896; }
+#itemtip .tt-set p { margin: 5px 0 0; font-size: 15px; line-height: 1.4; color: #d2c3a3; }
 #itemtip .tt-set .tt-pas { color: #f1e6cc; } #itemtip .tt-set .tt-pas b { color: #e2c8ff; }
-#itemtip .tt-set .tt-next { opacity: .85; } #itemtip .tt-set .tt-next.full { color: #9be07a; opacity: 1; }
-#itemtip .tt-fam, #itemtip .tt-perk, #itemtip .tt-hand { font-size: 12.5px; color: #c9b896; }
-#itemtip .tt-fam b { color: var(--gold); } #itemtip .tt-fam small { opacity: .75; }
-#itemtip .tt-perk, #itemtip .tt-hand { display: flex; gap: 7px; align-items: baseline; }
+#itemtip .tt-set .tt-next { opacity: .92; } #itemtip .tt-set .tt-next.full { color: #9be07a; opacity: 1; }
+#itemtip .tt-fam, #itemtip .tt-perk, #itemtip .tt-hand { font-size: 15px; line-height: 1.4; color: #d2c3a3; }
+#itemtip .tt-fam b { color: var(--gold); } #itemtip .tt-fam small { font-size: 13px; opacity: .85; }
+#itemtip .tt-perk, #itemtip .tt-hand { display: flex; gap: 8px; align-items: baseline; }
 #itemtip .tt-perk .pi, #itemtip .tt-hand .pi { position: relative; top: 2px; flex: none; opacity: .85; }
-#itemtip .tt-eff { display: flex; flex-direction: column; gap: 4px; }
-#itemtip .tt-eff span { display: flex; align-items: center; gap: 7px; color: #8fe07a; font-weight: 600; }
-#itemtip .tt-desc { font-size: 13px; font-style: italic; color: #c9b896; line-height: 1.4; }
+#itemtip .tt-eff { display: flex; flex-direction: column; gap: 5px; }
+#itemtip .tt-eff span { display: flex; align-items: center; gap: 8px; color: #8fe07a; font-weight: 600; }
+#itemtip .tt-desc { font-size: 16px; font-style: italic; color: #d2c3a3; line-height: 1.45; }
 html[lang="he"] #itemtip .tt-desc { font-style: normal; }
-#itemtip .tt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding-top: 8px; border-top: 1px solid rgba(226, 173, 72, .28); font-size: 12px; font-weight: 600; color: var(--gold); }
-#itemtip .tt-foot small { flex-basis: 100%; color: #c9b896; font-size: 11.5px; font-weight: 500; }
+#itemtip .tt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; padding-top: 10px; border-top: 1px solid rgba(226, 173, 72, .28); font-size: 14px; font-weight: 600; color: var(--gold); }
+#itemtip .tt-foot small { flex-basis: 100%; color: #d2c3a3; font-size: 14px; font-weight: 500; }
 #itemtip .tt-foot.warn { color: #ff8a7a; }
 #itemtip.tt4 .hands, #itemtip.tt4 .ldcmp .stbl { border: 0; border-radius: 8px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); }
 #itemtip.tt4 .ldcfg span { border-radius: 6px; }
 #itemtip.tt4 .hands ul { list-style: none; padding: 0; }
 #itemtip.tt4 .pi.ghost { width: 24px; height: 24px; opacity: .45; }
+/* (28.10) the shared blocks inside the card (two hands, a pair's loadout, the stat bonuses): the same 1.2x */
+#itemtip.tt4 .hands { padding: 7px 10px; } #itemtip.tt4 .hands .hh { font-size: 12px; color: #c9b896; } #itemtip.tt4 .hands li, #itemtip.tt4 ul, #itemtip.tt4 .mini2 { font-size: 15px; line-height: 1.4; }
+#itemtip.tt4 .strow > span { font-size: 16px; padding: 3px 7px; } #itemtip.tt4 .strow > .sv, #itemtip.tt4 .strow > .sc, #itemtip.tt4 .strow > .sa { font-size: 13px; } #itemtip.tt4 .strow.hd > span, #itemtip.tt4 .ldcfg small { font-size: 12px; }
+#itemtip.tt4 .ldcmp .ldh { font-size: 16px; } #itemtip.tt4 .ldcfg span { font-size: 14px; } #itemtip.tt4 .bonus li { font-size: 16px; } #itemtip.tt4 .bonus li .bn { font-size: 13px; }
+#itemtip.tt4 .hands .warn, #itemtip.tt4 b.warn { font-size: 15px; }
 
 /* ---- the skills window (K) and its trees (§20-§22) ---- */
 .skwin { width: min(1000px, calc(100vw - 16px)); height: min(700px, calc(100vh - 16px)); }
@@ -3526,3 +3535,44 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 /* Roy 27.10: hovering (or tapping) the EXP bar shows how much EXP of how much the next level needs */
 #hud .bar.exp { pointer-events: auto; cursor: default; }
 #hud .bar.exp:hover .num, #hud .bar.exp.shownum .num { display: block; }
+
+/* =====================================================================================
+   Roy 28.10 (campaign and online): "Make sure everything is readable." A small type scale for the whole game UI, measured in
+   both languages at 1280x720 and 1920x1080 (tests/readability.mjs; the list: readability/audit.md):
+     --fs-cap 12 px   the floor: key chips, counters, captions, tags (nothing is drawn smaller)
+     --fs-sm  14 px   secondary lines, hints, footers      --fs-body 16 px   running text      --fs-h 20 px   card titles
+   Whole pixels only (no half-pixel glyphs). Secondary text that sat under WCAG AA (4.5:1) on its panel is a step lighter.
+   ===================================================================================== */
+:root { --fs-cap: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-h: 20px; }
+/* captions that were 9-11 px */
+.strow.hd > span, .ultband span, .snode .slv, .ldcfg small { font-size: var(--fs-cap); }
+#inventory .ikey, #skillwin .kk kbd { font-size: var(--fs-cap); padding: 4px 6px 3px; }
+#inventory .invstats b { font-size: 13px; }
+#inventory .tab .tn, #skillwin .sktab small { font-size: var(--fs-cap); opacity: .9; }
+#inventory .invfoot, #inventory .invfoot .isort, #inventory .invfoot .itidy { font-size: var(--fs-cap); }
+#inventory .invfoot .isort, #inventory .invfoot .itidy { height: 24px; color: var(--parch-2); }
+#inventory .invfoot .cap { font-size: var(--fs-cap); }
+#skillwin .skload .ls kbd { font-size: var(--fs-cap); min-width: 20px; }
+#skillwin .snode .slv { font-size: var(--fs-cap); }
+#skillwin .skdet .tags span, #skillwin .ulttag, #skillwin .skdet .tags span.ulttag { font-size: var(--fs-cap); }
+#skillwin .skbind .hint { font-size: 13px; }
+/* a piece she already owns in a shop: its picture and name quieter, its words readable (the whole row at 60% put them under 3.5:1) */
+.offer.owned { opacity: 1; } .offer.owned .bigic { opacity: .5; } .offer.owned .nm { opacity: .8; }
+.tags .rar.r-common, .shoptags .rar.r-common { color: #fff; background: #5a5242; } /* (cream on the common grey: 4.3:1) */
+.offer.owned .slab.buy:disabled { opacity: .88; } /* (its "Owned" is information, not only a dead button: 2:1 at 62%) */
+/* the map's "plant your own mark" hint (waypoint.js): a dark moss green on the dark frame read at 2.7:1 */
+#worldmap .maphint .wp-hint { color: #a9cf86; }
+/* the quest panel: its count (dark ink on the dark plate read at 1.5:1) and the steps already done (struck through, but readable) */
+#tracker .tk-head em, #tracker .tk-fold { color: var(--parch-2); }
+#tracker .tk-steps li.ok { opacity: 1; color: var(--parch-2); } #tracker .tk-steps li.ok > i { background-color: var(--parch-3); border-color: var(--parch-3); }
+/* the tooltip's few captions that stayed under 12 px at 1.2x */
+#itemtip.tt4 .tt-fam small { font-size: 13px; }
+/* more captions under the floor: a locked bag cell's level, the stats window's "Now" heading, a guild under a player's name */
+#inventory .bcell .lk { font-size: var(--fs-cap); }
+#statswin.statswin .prev h4 { font-size: var(--fs-cap); }
+.rt-guild { font-size: var(--fs-cap); }
+/* BETA ONLINE, the artificer's window (craft/craft.css): a recipe above her level and a material she has none of stay quieter,
+   but their words readable (at 62% / 55% they read at 2.7-3.9:1) */
+.craftov .cr-rec.cr-lock { opacity: .88; }
+.craftov .cr-mat.none { opacity: .8; }
+.craftov .cr-chip.lock { color: var(--parch-2); }

@@ -2720,12 +2720,12 @@ export function createUI(root) {
     for (const x of $$('.hov')) x.classList.remove('hov'); el.classList.add('hov');
   }
   function itemTipHide() { clearTimeout(tipTimer); tipFor = null; itip.classList.remove('on'); itip.setAttribute('aria-hidden', 'true'); for (const x of $$('.hov')) x.classList.remove('hov'); }
-  ui.itemTipHide = itemTipHide;
+  ui.itemTipHide = itemTipHide; ui.placeItemTip = (a, free) => placeTip(itip, a, free); // (tests/readability.mjs: beside an item at each screen edge)
   // over the world beside the drawer (left of it; right of it in Hebrew), its top level with the item; on a screen too narrow
   // for that, beside / below / above the item, whichever fits without covering it
-  function placeTip(tip, a) {
+  function placeTip(tip, a, free) {
     const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight, rtl = document.documentElement.dir === 'rtl';
-    const book = inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null;
+    const book = !free && inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null;
     const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4));
     if (book) {
       const x = rtl ? book.right + m : book.left - w - m;
