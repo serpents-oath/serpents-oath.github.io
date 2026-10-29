@@ -55,7 +55,9 @@ async function run(online) {
   await page.click(capSel);
   r = await page.evaluate(([s]) => ({ d: __g.hero.count('drachma'), spare: __g.hero.spare.sa_boar_cap | 0, txt: document.querySelector(s)?.textContent }), [capSel]);
   ok(`#4 ${tag}: "Buy another" on a piece she owns takes nothing on the first click (it asks)`, r.d === d1 && r.spare === 0 && /Sure|בטוח/.test(r.txt), r);
-  await page.click(capSel);
+  // (the question stands 8 s of wall time; on a crowded machine the click's wait for a stable button (two frames) took up to
+  // 20 s after a screenshot, the question had gone and the second click asked again: so the button is clicked at once)
+  await page.click(capSel, { force: true });
   r = await page.evaluate(() => ({ d: __g.hero.count('drachma'), spare: __g.hero.spare.sa_boar_cap | 0 }));
   ok(`#4 ${tag}: the second click buys the second copy`, r.d < d1 && r.spare === 1, r);
 

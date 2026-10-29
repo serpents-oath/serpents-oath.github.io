@@ -65,7 +65,9 @@ ok('four boars down: pick up the hide', await until(() => __g.flags.tut?.s === 4
 ok('the hide in the satchel moves on', await until(() => __g.flags.tut?.s === 5, null, 30), await page.evaluate(() => ({ ...__g.flags.tut, hide: __g.hero.items.m_hide, loot: __g.pickups.filter((x) => x.id === 'm_hide').length })));
 // 5 back to him: Dash
 await page.evaluate(() => { const e = __g.tutorial.elder.pos; __g.teleport(e.x + 2.2, e.z + .5); });
-await sleep(600); await page.keyboard.press(useKey);
+// (the use key only talks once a frame has seen her by him: on a slow machine one press 600 ms after the teleport could come first)
+await sleep(600);
+for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.flags.tutDone, null, 6); }
 for (let i = 0; i < 16 && (await st()).s === 5; i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 ok('he teaches Dash and sends her back out', s.s === 6 && s.dash, s);
@@ -82,7 +84,9 @@ ok('three with a skill: back to him', await until(() => __g.flags.tut?.s === 7, 
 // 7 the reward
 const pot0 = await page.evaluate(() => __g.hero.items.potion_hp || 0);
 await page.evaluate(() => { const e = __g.tutorial.elder.pos; __g.teleport(e.x + 2.2, e.z + .5); });
-await sleep(600); await page.keyboard.press(useKey);
+// (the use key only talks once a frame has seen her by him: on a slow machine one press 600 ms after the teleport could come first)
+await sleep(600);
+for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.flags.tutDone, null, 6); }
 for (let i = 0; i < 16 && !(await st()).done; i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 const pot1 = await page.evaluate(() => __g.hero.items.potion_hp || 0);
