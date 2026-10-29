@@ -69,6 +69,7 @@ if (want('sql')) {
     const set = (o) => { pg.q(`update public.characters set ${Object.entries(o).map(([k, v]) => `${k} = ${typeof v === 'object' ? `'${JSON.stringify(v)}'::jsonb` : v}`).join(', ')} where id = '${c}'`); seq.push({ set: o }); };
     set({ level: 40, lethe: 2, drachma: 5000 });
     ok('sql 11: no mage -> NOT_HELD', call({ p_path: 'asclepius' }) === 'NOT_HELD');
+    pg.jobQuestsDone(c); // (the quests in front of the advances: tests/server_checks.mjs)
     pg.q(`select public.job_advance('${c}', 'mage', ${row().rev})`, u); seq.push({ name: 'job_advance', args: { p_job: 'mage' }, code: 'NO_ERROR' });
     ok('sql 11: a mage still on job 1 has no path to change -> TIER_LOW', call({ p_path: 'asclepius' }) === 'TIER_LOW');
     const j2 = { ...row().jobs }; j2.mage = { ...j2.mage, tier: 2, path: 'hecate' }; set({ jobs: j2 });

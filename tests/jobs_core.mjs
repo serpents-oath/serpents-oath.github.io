@@ -39,6 +39,7 @@ if (want('sql')) {
     const row = (id) => JSON.parse(pg.one(`select row_to_json(c) from (select level, exp, alloc, rev, lethe, jobs, active_job from public.characters where id = '${id}') c`));
     const J = (sql, uid) => JSON.parse(pg.one(sql, uid));
     const u = user('hero_one'), c = mk(u, 'Atalanta');
+    pg.jobQuestsDone(c); // (the quests in front of the advances: tests/server_checks.mjs)
     const adv = (j, p = null) => `select public.job_advance('${c}', '${j}', 0${p ? `, '${p}'` : ''})`;
     // a record of every call, run again on the stand-in server below
     const seq = [];
@@ -72,7 +73,7 @@ if (want('sql')) {
     r = row(c);
     ok('sql: back to the warrior: 40, EXP 500, STR 120 / DEX 30; the archer kept DEX 100', r.active_job === 'warrior' && r.level === 40 && r.exp === 500 && r.alloc.str === 120 && r.alloc.dex === 30 && r.jobs.archer.alloc.dex === 100, r);
     // a mage's path
-    const u2 = user('mage_one'), m = mk(u2, 'Medea');
+    const u2 = user('mage_one'), m = mk(u2, 'Medea'); pg.jobQuestsDone(m);
     pg.q(`update public.characters set level = 40 where id = '${m}'`);
     pg.q(`select public.job_advance('${m}', 'mage', 0)`, u2); pg.q(`select public.allocate_stats('${m}', '{"int":120}', 0, 'mage')`, u2);
     ok('sql: mage tier 2 without a path -> PATH_INVALID; a bad one too', pg.err(`select public.job_advance('${m}', 'mage', 0)`, u2) === 'PATH_INVALID' && pg.err(`select public.job_advance('${m}', 'mage', 0, 'ares')`, u2) === 'PATH_INVALID');

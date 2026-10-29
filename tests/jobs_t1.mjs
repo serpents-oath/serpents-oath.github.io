@@ -52,6 +52,7 @@ if (want('sql')) {
     const seq = [], call = (name, args) => { const a = Object.entries(args).map(([k, v]) => `${k} => '${v}'`).join(', '); const e = pg.err(`select public.${name}(p_id => '${c}', p_rev => ${row().rev}, ${a})`, u); seq.push({ name, args, code: e }); return e; };
     const set = (o) => { pg.q(`update public.characters set ${Object.entries(o).map(([k, v]) => `${k} = ${v}`).join(', ')} where id = '${c}'`); seq.push({ set: o }); };
     set({ level: 40, lethe: 3, drachma: 1000 });
+    pg.jobQuestsDone(c); // (the quests in front of the advances: tests/server_checks.mjs)
     pg.q(`select public.job_advance('${c}', 'warrior', ${row().rev})`, u); seq.push({ name: 'job_advance', args: { p_job: 'warrior' }, code: 'NO_ERROR' });
     const a0 = row();
     ok('sql 5.7: 1,000 drachmas, the warrior at 40 (price 1,300) -> NO_DRACHMA, and nothing changed (job, Lethe, purse)', call('replace_job', { p_old: 'warrior', p_new: 'rogue' }) === 'NO_DRACHMA' && (() => { const a = row(); return a.active_job === 'warrior' && a.lethe === a0.lethe && +a.drachma === 1000 && !a.jobs.warrior.archived; })(), row());
