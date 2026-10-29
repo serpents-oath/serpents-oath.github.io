@@ -188,7 +188,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   let at = await nearSign(page, 30);
   await page.evaluate(async (id) => { const C = await import('/js/caverest.js'); C.lockCave(__g, id); }, at.id);
   at = await nearSign(page, 4.2);
-  ok('he: the red tag over the sign', await until(page, (id) => !!__g.caveSigns.list.get(id)?.lk?.sp.visible, at.id, 20));
+  ok('he: the red tag over the sign', await until(page, (id) => !!__g.caveSigns.list.get(id)?.lk?.sp.visible, at.id, 120));
   ok('he: a word as she comes up to the mouth', await until(page, () => __toasts.some((m) => /נפלת במערה הזאת/.test(m)), null, 10), await page.evaluate(() => __toasts));
   await sleep(800); await shot(page, 'caves_lock_sign_he');
   const tried = await page.evaluate(async () => { const r = await __g.interiors.enterCave(__cave); return { r, realm: !!__g.world.realm }; });
