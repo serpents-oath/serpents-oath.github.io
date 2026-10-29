@@ -41,6 +41,6 @@ fix(res.data);
 const json = JSON.stringify(res.data);
 fs.writeFileSync(path.join(OUT, 'data.json'), json);
 console.log(`wiki/data.json ${kb(json.length)}, ${Object.keys(res.images).length} pictures ${kb(bytes)} in wiki/img/`);
-console.log('counts', JSON.stringify(res.data.counts));
+console.log('counts', JSON.stringify(res.data.counts)); // (onlineMonsters / onlineRegions: the online bestiary, each species at its one level in its home region: data.onlineMonsters)
 if (res.data.warnings?.length) console.log(`warnings (${res.data.warnings.length}):\n  ` + res.data.warnings.slice(0, 40).join('\n  '));
 console.log(`done in ${((Date.now() - t0) / 60000).toFixed(1)} min`);

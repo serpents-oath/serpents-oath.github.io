@@ -264,6 +264,7 @@ export class Spawner {
     return best ? { R: best, k: bd < 900 ? 1 : Math.max(0, 1 - (bd - 900) / 900) } : null;
   }
   pick(biome, night, x, z, rand = Math.random) { // (rand: online/mobspots.js gives each spot its own seeded kind)
+    if (this.g.obest) { const p = this.g.player?.pos; return this.g.obest.pick(biome, night, x ?? p?.x ?? 0, z ?? p?.z ?? 0, rand); } // BETA ONLINE (online/bestiary.js, Roy 28.10): each region its own species at their own level
     let list = TABLES[biome];
     if (this.g.mdb) list = this.g.mdb.biomeList(biome, list, night); // round 33: the new species of this biome (monsterdb.js)
     if (!list || !list.length) return null;
@@ -282,6 +283,7 @@ export class Spawner {
   }
   // the elite kind of the land at (x, z), or null (online/mobspots.js asks it too)
   eliteAt(x, z, biome) {
+    if (this.g.obest) return this.g.obest.eliteAt(x, z); // BETA ONLINE: the region's own elite (online/bestiary.js)
     const reg = this.regionAt(x, z), re = reg?.k > .5 && reg.R.elite, t = re && (!SHORE.has(re) || WET.has(biome)) ? re : ELITES[biome];
     return t && ETYPES[t] ? t : null;
   }
