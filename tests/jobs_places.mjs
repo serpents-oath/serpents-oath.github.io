@@ -177,6 +177,14 @@ if (want('game')) {
     ok('game 14.3: the Grove is a forest round its clearing; Hecate\'s crossroads are paved', +land.grove.forest.split('/')[0] >= +land.grove.forest.split('/')[1] * .6 && land.grove.clearing && land.hecate.paved, land.grove);
     const lv = await page.evaluate(async () => { const g = __g, M = await import('/js/online/levels.js'), out = {}; for (const [id, h] of Object.entries(g.jobPlaces.HALLS)) out[id] = M.ANCHORS[id] ?? null; return out; });
     ok('game 14: a level anchor (5) at each hall', Object.values(lv).every((v) => v === 5), lv);
+    // Roy 29.10: the Temple of Hecate out of sight of the online start (the camera sees 260 m; a hall is built within its ring, 260 m)
+    const hs = await page.evaluate(async () => {
+      const g = __g, T = await import('/js/terrain.js'), P = await import('/js/online/play.js'), HK = g.jobPlaces.HALLS.hecate, s = P.onlineSpawn(g, T), W = g.world, f = W.features.find((x) => x.id === 'jobhall_hecate');
+      const p0 = { x: g.player.pos.x, z: g.player.pos.z }; await g.teleport(s.x, s.z); W.updateFeatures(s.x, s.z, true);
+      const out = { d: Math.round(Math.hypot(HK.x - s.x, HK.z - s.z)), far: g.camera?.far ?? 260, ring: f?.r, builtAtStart: !!f?.built, place: T.PLACES.hecate && Math.round(Math.hypot(T.PLACES.hecate.x - HK.x, T.PLACES.hecate.z - HK.z)) };
+      await g.teleport(HK.x + 3, HK.z + 6); W.updateFeatures(HK.x + 3, HK.z + 6, true); out.builtThere = !!f?.built; await g.teleport(p0.x, p0.z); return out;
+    });
+    ok('game (Roy 29.10): the Temple of Hecate is out of view of the online start (farther than the camera\'s reach and its own build ring) and not built there; its map mark is on it, built when she comes', hs.d > Math.max(hs.far, hs.ring) + 40 && !hs.builtAtStart && hs.builtThere && hs.place === 0, hs);
 
     // ---- Chiron's talk: q_four_paths, the Den revealed
     const c1 = await talkTo(page, 'chiron');
