@@ -720,7 +720,7 @@ export function installJobArcher(g, { ui } = {}) {
   ARS.g = g;
   // ---- the new skills: SKILLS records, casts, packs, icons
   for (const d of NEW) {
-    const A = ARC[d.id], e = { ...d, lvl: A.lvl, cost: A.cost, budget: +budgetOf(d).toFixed(3), slot: d.slot || 'job', seg: 0, mana: A.ult ? 250 : manaFor(A.cost, A.lvl), cdS: A.cd, k: tierK(A.lvl), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id, node: d.node || { req: [] } };
+    const A = ARC[d.id], e = { ...d, lvl: A.lvl, cost: A.cost, budget: +budgetOf(d).toFixed(3), slot: d.slot || 'job', seg: 0, mana: A.ult ? 250 : manaFor(A.cost, A.lvl, A.tier), cdS: A.cd, k: tierK(A.lvl, A.tier), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id, node: d.node || { req: [] } };
     const s = toSkill(e);
     s.anim = d.anim; s.source = SRC; s.cd = A.cd; s.unlock = A.lvl; s.onMove = !!d.onMove; s.carry = !!d.carry; s.jobArc = true; s.tags = d.tags;
     SKILLS[d.id] = s;
@@ -731,7 +731,7 @@ export function installJobArcher(g, { ui } = {}) {
   // ---- Rain of Arrows and Tempest Volley: a catalog entry and a cast of their own (their campaign record keeps everything else)
   for (const d of OLD_CAT) {
     const s = SKILLS[d.id]; if (!s) continue;
-    const A = ARC[d.id], e = { ...d, lvl: A.lvl, cost: A.cost, budget: +budgetOf(d).toFixed(3), slot: 'job', seg: 0, mana: manaFor(A.cost, A.lvl), cdS: A.cd, k: tierK(A.lvl), ready: true };
+    const A = ARC[d.id], e = { ...d, lvl: A.lvl, cost: A.cost, budget: +budgetOf(d).toFixed(3), slot: 'job', seg: 0, mana: manaFor(A.cost, A.lvl, A.tier), cdS: A.cd, k: tierK(A.lvl, A.tier), ready: true };
     s.cat = e; s.catalog = true; s.name = d.name; s.desc = d.desc; s.source = SRC; s.anim = d.anim; s.dur = d.dur; s.needs = null; s.tags = d.tags; s.radius = d.radius; s.range = d.range; s.aim = Math.max(8, d.range);
     PACKS[d.id] = { run: RUN[d.id], icon: ICON[d.id] };
     addCast(d.id, (gg, p, sk, tgt) => { const c = castCatalog(gg, sk.id, tgt, true); p.castSerial = c.serial; return null; });
@@ -755,10 +755,10 @@ export function installJobArcher(g, { ui } = {}) {
     const H = g.hero; if (!H) return;
     const L0 = H.level || 1, tier = tierNow(), knob = tier >= 2 ? TIER_MUL[tier] || 1 : 1, W = H.W, unit = W ? skillBase(W) * Math.max(.01, H.stats.power) * (g.statDamage ? g.statDamage({ skill: true }) : 1) : 1;
     const k2 = `${L0}|${tier}|${H.weapon}|${Math.round(unit * 100)}|${g.jobs?.active}`; if (k2 === key && !force) return; key = k2;
-    const K = tierK(L0) * (JOB_MUL.archer || 1) * knob;
     for (const [id, A] of Object.entries(ARC)) {
       const s = SKILLS[id]; if (!s) continue;
-      s.cd = A.cd; s.mana = A.ult ? 250 : manaFor(A.cost, L0);
+      const K = tierK(L0, A.tier) * (JOB_MUL.archer || 1) * knob; // (the skill's own tier window: jobt1data.js)
+      s.cd = A.cd; s.mana = A.ult ? 250 : manaFor(A.cost, L0, A.tier);
       const e = s.cat;
       if (e) { e.cdS = A.cd || .01; e.mana = s.mana; e.k = K; }
       if (id === 'chain') { s.power = +(K * A.beu / 5).toFixed(4); continue; } // (the blows on one foe: five zaps of a fifth, below)

@@ -44,7 +44,7 @@ function kit(build, L, { mode, mul }) {
   });
 }
 function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_K } = {}) {
-  const game = mode !== 'spec', tier = tierAt(L), K = game ? tierK(L) * JOB_MUL.warrior : 1, cr = crit(L), ML = mode === 'cap30' ? Math.min(L, 30) : L;
+  const game = mode !== 'spec', tier = tierAt(L), Kof = (s) => (game ? tierK(L, s.tier || 1) * JOB_MUL.warrior : 1), cr = crit(L); // (each skill by its own tier window: jobt1data.js)
   const skills = kit(build, L, { mode, mul }).filter((s) => s.beu > 0 || (game && s.buff));
   const sunderAdd = game && tier >= 2 ? MASTERY[2].sunder : STATUS.sunder.add, vs = game && tier >= 4 ? 1 + MASTERY[4].vsSunder : 1;
   const reach = (s) => (foes > 1 ? SHAPE_REACH[s.shape || 'single'](foes) : 1);
@@ -52,7 +52,7 @@ function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_K } =
   let t = 0, mp = maxMp, dmg = 0; const ready = {}, until = { sunder: -1, cry: -1 };
   const taken = () => (game && t < until.sunder ? 1 + Math.min(STATUS.cap, sunderAdd) : 1);
   const self = () => (game && t < until.cry ? 1.25 : 1);
-  const costOf = (s) => (!game ? 0 : s.ult ? ULT_MANA : manaFor(s.cost, ML));
+  const costOf = (s) => (!game ? 0 : s.ult ? ULT_MANA : manaFor(s.cost, L, s.tier || 1));
   const step = (dt, hits = 0) => { t += dt; if (game) mp = Math.min(maxMp, mp + dt * regen + 2 * hits); };
   while (t < secs) {
     let pick = null, best = -1;
@@ -64,7 +64,7 @@ function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_K } =
     if (pick) {
       const cast = game ? Math.max(.3, pick.cast ?? .75) : .75; mp -= costOf(pick); ready[pick.id] = t + pick.cd;
       if (pick.buff) { until.cry = t + (pick.buff.dur || 10); step(Math.max(.3, cast)); continue; }
-      const n = reach(pick), d = pick.beu * K * n * cr * taken() * self() * (t < until.sunder ? vs : 1);
+      const n = reach(pick), d = pick.beu * Kof(pick) * n * cr * taken() * self() * (t < until.sunder ? vs : 1);
       if (game && pick.id === 'war_shield_bash') until.sunder = t + cast + STATUS.sunder.dur;
       dmg += d; step(cast, Math.ceil(n));
       continue;
@@ -76,7 +76,7 @@ function fight(build, L, { mode = 'game', secs = 120, foes = 1, mul = TIER_K } =
 const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const mean = (L, o) => avg(BUILDS.map((b) => fight(b, L, o)));
 const targetOf = (L, mode) => TARGET[tierAt(L)] * (mode !== 'spec' ? GAME_R : 1);
-// --tune: TIER_K tier by tier at the representative level (13.4 knob 1 by her tier); mode cap30: what the proposal would need
+// --tune: TIER_K tier by tier at the representative level (13.4 knob 1 by her tier)
 function tune(mode = 'spec') {
   const mul = { ...TIER_K };
   for (const tier of [2, 3, 4, 5]) {
@@ -93,8 +93,8 @@ if (process.argv[1]?.endsWith('jobsim_war.mjs')) {
 const args = process.argv.slice(2), mdAt = args.indexOf('--md'), out = [], say = (s = '') => { out.push(s); console.log(s); };
 const f2 = (x) => x.toFixed(2), pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 say(`TIER_K = ${JSON.stringify(TIER_K)}, JOB_MUL.warrior = ${JOB_MUL.warrior}`); say();
-for (const mode of ['spec', 'game']) { // (cap30 is the game now: jobt1data.js MANA_CAP_LVL)
-  say(`### ${{ spec: '13.3 rules (cast .75, no mana, no masteries, the tables\' BEU x TIER_K)', game: 'as the game plays it (casts, mana, tierK x JOB_MUL, TIER_K, masteries, War Cry, sunder)', cap30: 'a proposal: the game, with the 7.2 mana multiplier capped at level 30 like the tier factor (7.1)' }[mode]}`); say();
+for (const mode of ['spec', 'game']) {
+  say(`### ${{ spec: '13.3 rules (cast .75, no mana, no masteries, the tables\' BEU x TIER_K)', game: 'as the game plays it (casts, mana, tierK x JOB_MUL, TIER_K, masteries, War Cry, sunder)' }[mode]}`); say();
   say('Single target, 120 s (BEU a second); target = 13.3' + (mode !== 'spec' ? ` x ${GAME_R.toFixed(3)}` : '')); say();
   say(`| level | tier | ${BUILDS.map((b) => b.id).join(' | ')} | mean | target | off | within 5% |`); say(`|---|---|${BUILDS.map(() => '---').join('|')}|---|---|---|---|`);
   for (const L of LEVELS) {

@@ -50,7 +50,7 @@ export const T1 = {
 };
 export const T1_IDS = Object.keys(T1);
 export const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
-// 13.4 knob 1 (tools/jobsim_all.mjs --tune; balance-all.md): as the game plays it (casts, mana under MANA_CAP_LVL), each job's
+// 13.4 knob 1 (tools/jobsim_all.mjs --tune; balance-all.md): as the game plays it (casts, mana and damage by the skill's tier window), each job's
 // single target on 13.3's 1.89 at the representative level 25; the spec's K already sits in every BEU of the tables
 export const JOB_MUL = { warrior: 1.27, archer: 1.45, rogue: 1.91, mage: 1.79 }; // (balance-all.md, 28.10: was .78 / .94 / 1.09 / 1.28)
 // 13.4 knob 3, by shape (the simulator's verdict, balance-t1.md): the BEU of a job's skills that reach more than one foe (line,
@@ -61,13 +61,23 @@ export const MULTI = new Set(['line', 'cone', 'aoe', 'splash', 'multi']);
 export const beuOf = (id) => { const T = T1[id]; return T ? T.beu * (MULTI.has(T.shape) ? AOE_MUL[T.job] || 1 : 1) : 0; };
 // the job's own blow (13.3): BEU a second of the basic attack (the mage: her basic spell, .8 per .75 s cast)
 export const BASIC_BEU = { warrior: 1, archer: 1, rogue: 1.05, mage: .8 / .75 };
-// 7.1: the tier factor by the ACTIVE job's level, capped at 30 (skillcat.js tierK, the same rule)
-export const tierK = (lvl) => 1 + (Math.min(lvl || 1, 30) - 1) * .06;
-// 7.2's level multiplier on a skill's mana stops at this job level, as 7.1's tierK stops at 30 (the coordinator 28.10, pending Roy's
-// word, balance-all.md): left to grow, the costs outran the pool and the regen from tier 2 on, and the warrior, the archer and the
-// rogue played 35-69% under 13.1's target. ONLINE ONLY (the campaign's skillcat.js manaFor is its own). Infinity = 7.2 as written
-export const MANA_CAP_LVL = 30;
-export const manaFor = (cost, lvl) => Math.round(cost * (1 + (Math.min(lvl || 1, MANA_CAP_LVL) - 1) * .04));
+// 7.1 / 7.2 by the SKILL's own tier (Roy 29.10, "mana 30 levels, damage until the next job"; balance-all.md "Growth by the skill's
+// tier"): each job has its window from its start level. A skill's damage factor grows .06 a level (the ACTIVE job's level, as
+// before) from its tier's start until the next tier's start (tier 5: until 300), then stays; its mana's level multiplier grows .04 a
+// level for the first 30 levels of its tier, then stays. The rates and the curve are 7.1's / 7.2's as written (1 + rate x (L - 1)),
+// only clamped to the skill's window, so a new tier's skills start where the last tier's stopped and an older tier's fall behind.
+// ONLINE ONLY: the campaign's skillcat.js tierK / manaFor (capped at 30 by level) are their own. Ultimates stay a flat 250.
+export const TIER_START = [0, 10, 40, 80, 150, 200]; // (= js/online/balance.js TIER_LEVEL; this file takes no imports)
+export const TIER_TOP = 300;
+export const MANA_GROW_LVLS = 30;
+export const DMG_RATE = .06, MANA_RATE = .04;
+const tierOf = (t) => Math.min(5, Math.max(1, t | 0 || 1));
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+// the level a skill of this tier counts for its damage / its mana at the job level lvl
+export const dmgLvl = (lvl, tier) => { const t = tierOf(tier); return clamp(lvl || 1, TIER_START[t], TIER_START[t + 1] ?? TIER_TOP); };
+export const manaLvl = (lvl, tier) => { const t = tierOf(tier); return clamp(lvl || 1, TIER_START[t], TIER_START[t] + MANA_GROW_LVLS); };
+export const tierK = (lvl, tier) => 1 + (dmgLvl(lvl, tier) - 1) * DMG_RATE;
+export const manaFor = (cost, lvl, tier) => Math.round(cost * (1 + (manaLvl(lvl, tier) - 1) * MANA_RATE));
 // an old skill's blows on one foe (its `power` units) and the share of the budget its damage over time carries
 export const OLD_HITS = {
   pierce: { per: 1, fields: ['power'] }, bluearc: { per: 1, fields: ['power'] }, leap: { per: 1, fields: ['power'] },

@@ -368,7 +368,7 @@ function takenMul(e) {
 
 // ------------------------------------------------------------------------------------------- the job level's numbers
 const jobOf = (id) => T1[id]?.job;
-function kOf(g, id) { const L0 = g.hero?.level || 1; return tierK(L0) * (JOB_MUL[jobOf(id)] || 1); }
+function kOf(g, id) { const L0 = g.hero?.level || 1; return tierK(L0, T1[id]?.tier || 1) * (JOB_MUL[jobOf(id)] || 1); } // (by the skill's own tier: jobt1data.js)
 const ORIG = {}; // an old skill's numbers as the campaign has them (what the online ones are worked out from)
 function remember(id) { const s = SKILLS[id]; if (!s || ORIG[id]) return; ORIG[id] = { ...s, hits: s.hits }; }
 
@@ -377,7 +377,7 @@ export function installJobT1(g, { ui } = {}) {
   T1S.g = g;
   // ---- the new skills: SKILLS records, casts, packs, icons
   for (const d of NEW) {
-    const T = T1[d.id], e = { ...d, lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), slot: 'job', seg: 0, mana: manaFor(T.cost, T.lvl), cdS: T.cd || .01, k: tierK(T.lvl), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
+    const T = T1[d.id], e = { ...d, lvl: T.lvl, cost: T.cost, budget: +budgetOf(d).toFixed(3), slot: 'job', seg: 0, mana: manaFor(T.cost, T.lvl, 1), cdS: T.cd || .01, k: tierK(T.lvl, 1), ready: true, vfx: 'vfx_' + d.id, sfx: 'sfx_' + d.id, icon: 'icon_' + d.id };
     const s = toSkill(e);
     s.anim = d.anim; s.source = SRC; s.cd = T.cd; s.unlock = T.lvl; s.onMove = !!d.onMove; s.carry = !!d.carry; s.jobT1 = true; s.tags = d.tags;
     if (d.id === 'mag_hecate_spark') s.onCast = (gg) => T1S.spark(gg, null, true) !== false; // (on the bar too: one spark, as the basic blow)
@@ -398,8 +398,8 @@ export function installJobT1(g, { ui } = {}) {
     const k2 = `${L0}|${H.weapon}|${Math.round(unit * 100)}|${g.jobs?.active}`; if (k2 === key && !force) return; key = k2;
     for (const [id, T] of Object.entries(T1)) {
       const s = SKILLS[id]; if (!s) continue;
-      const K = tierK(L0) * (JOB_MUL[T.job] || 1);
-      s.cd = T.cd; s.mana = T.ult ? 250 : manaFor(T.cost, L0); // (7.2: an ultimate (the warrior's tiers 2-5 join T1) costs a flat 250; manaFor here left it at its cost x the level until warrior.js's next quarter second)
+      const K = tierK(L0, T.tier || 1) * (JOB_MUL[T.job] || 1); // (the skill's own tier window: jobt1data.js)
+      s.cd = T.cd; s.mana = T.ult ? 250 : manaFor(T.cost, L0, T.tier || 1); // (7.2: an ultimate (the warrior's tiers 2-5 join T1) costs a flat 250; manaFor here left it at its cost x the level until warrior.js's next quarter second)
       const e = s.cat;
       if (e) { e.cdS = T.cd || .01; e.mana = s.mana; e.k = K; }
       if (!T.beu) continue;

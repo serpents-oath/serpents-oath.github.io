@@ -11,7 +11,6 @@
 //          solo archer keeps up: Hunter's Mark (+8%, +10% crit) or Marked by the Stars (+12%), Steady Aim (+12%), Laurel
 //          Wreath (+10% crit), Ember Arrows, the expose of the Hound and Sirius (+25% crit damage), capped at 12.4's 30%.
 //   free   game mode with the mana never short (what the rotation does when she has the mana: gear's mana regen, draughts)
-//   cap30  game mode with 7.2's cost growth stopped at level 30 (manaFor(cost, min(L, 30))): the question for Roy
 //   three fights: single (a 120 s dummy), burst (its first 10 s) and crowd (8 foes, each skill reaching SHAPE_REACH, 60 s).
 // The 13.1 target of a level is its tier's 13.3 number; 13.3 weighs each tier at a representative level (60 / 115 / 175 / 250).
 // TIER_MUL (13.4 knob 1 by tier) multiplies every skill's BEU while she holds the tier, in every mode.
@@ -37,7 +36,7 @@ const ALL = [
 ];
 
 export function fight(L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL } = {}) {
-  const free = mode === 'free', cap = mode === 'cap30', game = mode === 'game' || free || cap, ML = cap ? Math.min(30, L) : L, tier = tierAt(L), knob = tier > 1 ? mul[tier] || 1 : 1, K = (game ? tierK(L) * JOB_MUL.archer : 1) * knob;
+  const free = mode === 'free', game = mode === 'game' || free, tier = tierAt(L), knob = tier > 1 ? mul[tier] || 1 : 1, Kof = (s) => (game ? tierK(L, s?.tier || 1) * JOB_MUL.archer : 1) * knob; // (each skill by its own tier window: jobt1data.js)
   const has = (m) => game && tier >= MASTERY[m].tier;
   const skills = ALL.filter((s) => s.lvl <= L && s.tier <= tier && (s.beu > 0 || (game && BUFFS.has(s.id))));
   const cdOf = (s) => (s.id === 'arc_snare_arrow' && has('snareCd') ? s.cd - MASTERY.snareCd.less : s.cd);
@@ -62,24 +61,24 @@ export function fight(L, { mode = 'game', secs = 120, foes = 1, mul = TIER_MUL }
     let pick = null, best = -1;
     for (const s of skills) {
       if ((ready[s.id] || 0) > t + 1e-9) continue;
-      const cost = game && !free ? (s.ult ? 250 : manaFor(s.cost, ML)) : 0; if (cost > mp) continue;
+      const cost = game && !free ? (s.ult ? 250 : manaFor(s.cost, L, s.tier || 1)) : 0; if (cost > mp) continue;
       if (BUFFS.has(s.id) && !BUFFS.get(s.id).want(until, t, L)) continue;
       const v = s.beu > 0 ? beuOf(s) * reach(s) : 99; // (a buff that is ready and wanted goes up first)
       if (v > best) { best = v; pick = s; }
     }
     if (pick) {
-      const cast = castOf(pick), cost = game && !free ? (pick.ult ? 250 : manaFor(pick.cost, ML)) : 0;
+      const cast = castOf(pick), cost = game && !free ? (pick.ult ? 250 : manaFor(pick.cost, L, pick.tier || 1)) : 0;
       mp -= cost; ready[pick.id] = t + cdOf(pick);
       if (BUFFS.has(pick.id)) { BUFFS.get(pick.id).put(until, t + cast); step(cast); continue; }
       const n = reach(pick), arrow = pick.needs === 'bow' || /^arc_/.test(pick.id);
-      dmg += beuOf(pick) * K * n * crit() * taken() * power() * vs(arrow);
+      dmg += beuOf(pick) * Kof(pick) * n * crit() * taken() * power() * vs(arrow);
       if (game && (pick.id === 'arc_artemis_hound' || pick.id === 'arc_sirius_strike')) until.expose = t + cast + (pick.id === 'arc_artemis_hound' ? 15 : STATUS.expose.dur);
       if (game && pick.ult) until.mark = Math.max(until.mark, t + cast + 8); // (the ultimates mark all they strike)
       step(cast, Math.ceil(n));
       continue;
     }
     const dt = .25;
-    dmg += BASIC_BEU.archer * dt * crit() * taken() * power() * vs(true) + (game && t < until.ember ? .05 * K * dt : 0); step(dt, dt);
+    dmg += BASIC_BEU.archer * dt * crit() * taken() * power() * vs(true) + (game && t < until.ember ? .05 * Kof(null) * dt : 0); step(dt, dt);
   }
   return dmg / secs;
 }
@@ -111,8 +110,8 @@ if (process.argv[1] && process.argv[1].endsWith('jobsim_arc.mjs')) {
   const args = process.argv.slice(2), mdAt = args.indexOf('--md'), out = [];
   const say = (s = '') => { out.push(s); console.log(s); };
   say(`JOB_MUL.archer = ${JOB_MUL.archer}, TIER_MUL = ${JSON.stringify(TIER_MUL)}`); say();
-  const TITLE = { spec: '13.3 rules (cast .75, no mana, no masteries, K in the BEU)', game: 'as the game plays it (casts, mana, tier factor, masteries, statuses)', free: 'as the game plays it, the mana never short', cap30: 'as the game plays it, 7.2\'s cost growth stopped at level 30 (the question for Roy)' };
-  for (const mode of ['spec', 'game', 'free']) { // (cap30 is the game now: jobt1data.js MANA_CAP_LVL)
+  const TITLE = { spec: '13.3 rules (cast .75, no mana, no masteries, K in the BEU)', game: 'as the game plays it (casts, mana, tier factor, masteries, statuses)', free: 'as the game plays it, the mana never short' };
+  for (const mode of ['spec', 'game', 'free']) {
     const rows = table(mode);
     say(`### ${TITLE[mode]}`); say();
     say('| level | tier | target (13.3) | single, 120 s | vs target | within 5% | burst, 10 s | crowd of 8, 60 s |'); say('|---|---|---|---|---|---|---|---|');

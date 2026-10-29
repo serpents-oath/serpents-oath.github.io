@@ -1,7 +1,7 @@
 // BETA ONLINE JOBS, the unified balance pass of the four jobs (Roy's jobs spec 7.1, 7.2, 13.1-13.4; the coordinator 28.10: "one
 // convention for all: single target within +-5% of the 13.1 target at the test levels of every tier, as the game actually plays,
 // the mage's Asclepius path at 55-65%; check burst and crowd against 13.1"). It plays the jobs' own simulators in game mode (each
-// skill's cast time, the mana of 7.2 with MANA_CAP_LVL, cooldowns, masteries, statuses: tools/jobsim_t1 / _war / _arc / _rogue /
+// skill's cast time, the mana of 7.2 and the damage of 7.1 by the skill's tier window (jobt1data.js), cooldowns, masteries, statuses: tools/jobsim_t1 / _war / _arc / _rogue /
 // _mage.mjs, which read the same data the game plays) and weighs them against one target:
 //   single   a 120 s dummy; the target of a level is 13.3's number for its tier (1.89 / 2.78 / 3.63 / 4.59 / 5.52; Asclepius her
 //            own column, 1.81 / 2.00 / 2.52 / 3.02, 55-65% of Hecate's) at every test level of the tier: 13.1's checks (10, 40, 80,
@@ -47,7 +47,7 @@ export function play(row, L, { secs = 120, foes = 1 } = {}) {
 // the knob of a row's tier, as an object and a key (mutated in place: the simulators read these objects at every call)
 const knob = (row, tier) => tier === 1 ? [D1.JOB_MUL, row === 'hecate' || row === 'asclepius' ? 'mage' : row]
   : row === 'warrior' ? [DW.TIER_K, tier] : row === 'archer' ? [DA.TIER_MUL, tier] : row === 'rogue' ? [DR.ROG_MUL, tier] : [DM.TIER_MUL[row], tier];
-export const knobs = () => ({ MANA_CAP_LVL: D1.MANA_CAP_LVL ?? null, JOB_MUL: { ...D1.JOB_MUL }, AOE_MUL: { ...D1.AOE_MUL }, TIER_K: { ...DW.TIER_K }, TIER_MUL_archer: { ...DA.TIER_MUL }, ROG_MUL: { ...DR.ROG_MUL }, TIER_MUL_mage: JSON.parse(JSON.stringify(DM.TIER_MUL)) });
+export const knobs = () => ({ GROWTH: { TIER_START: D1.TIER_START ? [...D1.TIER_START] : null, MANA_GROW_LVLS: D1.MANA_GROW_LVLS ?? null, DMG_RATE: D1.DMG_RATE ?? null, MANA_RATE: D1.MANA_RATE ?? null }, JOB_MUL: { ...D1.JOB_MUL }, AOE_MUL: { ...D1.AOE_MUL }, TIER_K: { ...DW.TIER_K }, TIER_MUL_archer: { ...DA.TIER_MUL }, ROG_MUL: { ...DR.ROG_MUL }, TIER_MUL_mage: JSON.parse(JSON.stringify(DM.TIER_MUL)) });
 
 // --tune: tier by tier (1 first: the later tiers ride on it), the knob that makes the worst miss over the tier's test levels least
 export function tune({ rows = ROWS, tiers = [1, 2, 3, 4, 5], at = REP } = {}) {
