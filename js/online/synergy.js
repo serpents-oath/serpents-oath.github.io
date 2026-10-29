@@ -255,7 +255,9 @@ export function installSynergy(g, { ui } = {}) {
       let k = 1; const id = skillNow(); shat = null;
       if (broken(e)) { k *= 1 + (M()?.D?.taken ?? SYN.brokenAdd); const vb = SYN_SKILLS[id]?.vsBroken; if (vb) k *= 1 + vb; } // (12.3: outside the +30% cap, the gauge is its own)
       // 12.2 shatter: a frozen foe, a heavy blow (the warrior's; the mage's own heavy spells too, 12.2's "self combo")
-      if ((info.heavy || SYN_SKILLS[id]?.heavy) && frozen(e) && (job() === 'warrior' || job() === 'mage')) { k *= 1 + SYN.shatter.add; shat = e; }
+      // (a mage's blow on a foe her own ice froze: mage.js shatters it itself, +60% x reactK with its shards and thaw; a
+      // second +60% here made her heavy spells x2.56 on her own frozen foes, Three Faces x1.36 of its budget)
+      if ((info.heavy || SYN_SKILLS[id]?.heavy) && frozen(e) && (job() === 'warrior' || (job() === 'mage' && !g.mage?.MG?.frozen?.(e)))) { k *= 1 + SYN.shatter.add; shat = e; }
       return k === 1 ? P : { ...P, mul: P.mul * k };
     };
     // 12.2: marked + Backstab: always a critical (any member's mark, the Hunter's, the stars', the Prophecy's)

@@ -502,7 +502,7 @@ export function installMage(g, { ui } = {}) {
 
   // ------------------------------------------------------------------ the live state the packs read (mage_skills.js MG)
   Object.assign(MG, {
-    g, A, S, B: (id) => MB[id] ?? MT[id]?.beu ?? 0, kNow, unit, M: () => S.M, healK, healFx, leech, party, elOn, elsOn, chill, shock, frozenFor, consume, blind, strip, dot, pseudo,
+    g, A, S, B: (id) => MB[id] ?? MT[id]?.beu ?? 0, kNow, unit, M: () => S.M, healK, healFx, leech, party, elOn, elsOn, chill, shock, frozenFor, frozen, consume, blind, strip, dot, pseudo,
     overload: () => { S.ovUntil = now() + OVERLOAD.time; S.ovEls = new Set(); }, overloadOn: () => S.ovUntil > now(),
     echoArm: () => { S.echo = ECHO.n; }, basic: (id, tg, fromBar) => fireBasic(id, tg, fromBar),
     mark: (e, tm) => { (e._t1 ||= {}).mark = now() + tm; },
