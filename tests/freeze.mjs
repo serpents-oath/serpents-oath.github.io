@@ -2,7 +2,7 @@
 // Elaia, after the towns have been watched and frozen: many nodes are frozen; every node in the scene (frozen or not) has
 // the world matrix three would work out for it from scratch (nothing stale: frozen ones did not move, moving ones still
 // follow); a frozen node moved by hand is handed back and lands where it was put within a few frames; no character
-// rig is frozen; ?nofreeze freezes nothing.
+// rig is frozen; small still props far from the point of interest cast no shadow, near ones do; ?nofreeze freezes nothing.
 //   PORT=9793 node tests/freeze.mjs        Prints "FREEZE: n passed, m failed"; exits 1 on a failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
@@ -34,6 +34,9 @@ const check = (page) => page.evaluate(async () => {
     if (d > 1e-4 && out.stale.length < 8 && o.matrixWorldAutoUpdate) out.stale.push([o.name || o.type, o.parent?.name || o.parent?.type, d.toFixed(4), o.matrixAutoUpdate]);
   });
   for (const r of F.recs) for (const i of r.frozen || []) { let a = r.nodes[i]; for (; a; a = a.parent) if (a.userData.rb) { out.rigFrozen++; break; } }
+  // small still casters: off far from the point of interest, on near it
+  const fp = g.cam.look; out.shadow = { small: 0, off: 0, wrong: 0 };
+  for (const r of F.recs) for (const e of r.small || []) { out.shadow.small++; const d = Math.hypot(e.x - fp.x, e.z - fp.z); if (e.off) out.shadow.off++; if (e.off ? (d < 24 || e.o.castShadow) : (d > 26 || !e.o.castShadow)) out.shadow.wrong++; }
   for (const ch of g.world.chunks.chunks.values()) ch.group.traverse((o) => { out.chunkNodes++; if (o.matrixAutoUpdate) out.chunkAuto++; });
   // a frozen node moved by hand: handed back to three within a few frames, and drawn where it was put
   const r = F.recs.find((q) => q.frozen?.length), i = r?.frozen[0], o = r?.nodes[i];
@@ -53,6 +56,7 @@ for (const [label, q] of [['athens', '&lvl=20&story=ch1&done=c1_card&place=athen
   ok(`${label}: still nodes of the sites and towns frozen (${r.frozen} of ${r.watched} watched, in ${r.roots} sites)`, r.frozen > 100 && r.frozen < r.watched, r);
   ok(`${label}: every node's world matrix is what three would work out from scratch (${r.checked} nodes)`, r.stale.length === 0, r.stale);
   ok(`${label}: the chunks keep their matrices (${r.chunkNodes} nodes)`, r.chunkNodes > 50 && r.chunkAuto === 0, { chunkNodes: r.chunkNodes, auto: r.chunkAuto });
+  ok(`${label}: small still props cast no shadow past 24 m from the point of interest, and do nearer (${r.shadow.off} of ${r.shadow.small} off)`, r.shadow.small > 10 && r.shadow.off > 0 && r.shadow.wrong === 0, r.shadow);
   ok(`${label}: no character rig frozen`, r.rigFrozen === 0, r.rigFrozen);
   ok(`${label}: a frozen node moved by hand is handed back and drawn where it was put`, r.moved?.back && r.moved?.at, r.moved);
   ok(`${label}: no page errors`, !page.errors.length, page.errors.slice(0, 2));

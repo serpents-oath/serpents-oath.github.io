@@ -44,7 +44,7 @@ export class World {
   ground(x, z) { if (this.realm) return this.realm.ground(x, z); const d = T.deckAt(x, z); return d != null ? Math.max(d, this.chunks.ground(x, z)) : this.chunks.ground(x, z); }
   waterLevel(x, z) {
     if (this.realm) return this.realm.waterLevel ? this.realm.waterLevel(x, z) : null;
-    const i = this.chunks.info(x, z); return i.water;
+    return this.chunks.waterAt(x, z);
   }
   depthAt(x, z) { const w = this.waterLevel(x, z); if (w == null) return 0; return Math.max(0, w - this.ground(x, z)); }
   biomeAt(x, z) { return this.realm ? -1 : this.chunks.info(x, z).biome; }
@@ -149,7 +149,7 @@ export class World {
     if (!this.realm) this.chunks.update(focus.x, focus.z, 5);
     this.updateFeatures(focus.x, focus.z);
     for (const f of this.live) f.built.update?.(dt, t);
-    this.freezer.tick();
+    this.freezer.tick(); this.freezer.shadows(focus.x, focus.z);
     this.sky.update(dt, focus, camera);
     this.ice.update(dt, focus, !this.realm);
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);

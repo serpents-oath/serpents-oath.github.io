@@ -1532,6 +1532,10 @@ class Chunk {
     const i = Math.max(0, Math.min(RES, Math.round((x - this.x0) / STEP))), j = Math.max(0, Math.min(RES, Math.round((z - this.z0) / STEP))), k = j * V + i;
     return { biome: this.Bm[k], water: this.W[k] > -999 ? this.W[k] : null };
   }
+  waterAt(x, z) { // info(x, z).water without the object (not "water": that is its water mesh, water.js) (cores: asked twice a frame for every townsperson walking)
+    const i = Math.max(0, Math.min(RES, Math.round((x - this.x0) / STEP))), j = Math.max(0, Math.min(RES, Math.round((z - this.z0) / STEP))), w = this.W[j * V + i];
+    return w > -999 ? w : null;
+  }
   dispose() {
     this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh && o.userData.terrain) o.geometry.dispose(); });
     this.group.removeFromParent(); this.GW = this.GC = null;
@@ -1797,6 +1801,7 @@ export class ChunkManager {
   reserved(x, z) { for (const q of this.reservations) if (Math.abs(x - q.x) < q.r && Math.abs(z - q.z) < q.r && Math.hypot(x - q.x, z - q.z) < q.r) return true; return false; }
   chunkAt(x, z) { return this.chunks.get(this.key(Math.floor(x / CS), Math.floor(z / CS))); }
   ground(x, z) { const c = this.chunkAt(x, z); return c && c.H ? c.ground(x, z) : T.heightAt(x, z); }
+  waterAt(x, z) { const c = this.chunkAt(x, z); return c && c.H ? c.waterAt(x, z) : this.info(x, z).water; }
   info(x, z) { const c = this.chunkAt(x, z); if (c && c.H) return c.info(x, z); const h = T.heightAt(x, z), sd = T.lastCoast; return { biome: T.biomeAt(x, z, h, 0, sd), water: T.waterAt(x, z, h, sd) }; }
   // build missing chunks nearest first, within a time budget; drop far ones
   update(px, pz, budgetMs = 6, force = false) {
