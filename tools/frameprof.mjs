@@ -37,6 +37,9 @@ await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}${process.en
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
 await page.waitForTimeout(8000);
 await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); });
+// SETTLE=1: first wait (up to 4 min) for the town to be done building its people and looks (folk.js bakes one look at a
+// time, poi.js one villager at a time), so the profile is the steady cost of the place, not its first minute
+if (process.env.SETTLE) await page.evaluate(async () => { const F = await import('/js/folk.js'), t0 = performance.now(); let last = -1, same = 0; while (performance.now() - t0 < 240000 && same < 6) { await new Promise((r) => setTimeout(r, 1000)); const n = F.folkStats().baked + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } });
 // the walk: her position moved on a path at a steady real-time pace (software GL draws a few frames a second, so game
 // time crawls; real time keeps the streaming load what a player at that pace would cause)
 if (process.env.WALK !== '0') await page.evaluate(async (name) => {
@@ -55,8 +58,15 @@ const cdp = await page.context().newCDPSession(page);
 await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
 await page.evaluate(() => { window.__ftOn = true; window.__p0 = new Set(__g.R.renderer.info.programs.map((p) => p.id)); });
 await cdp.send('Profiler.start');
+if (process.env.ALLOC) { await cdp.send('HeapProfiler.enable'); await cdp.send('HeapProfiler.startSampling', { samplingInterval: 4096, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true }); }
 await page.waitForTimeout(secs * 1000);
 const { profile } = await cdp.send('Profiler.stop');
+if (process.env.ALLOC) { // ALLOC=1: what allocates (the garbage the collector then spends its time on), by function, self
+  const { profile: hp } = await cdp.send('HeapProfiler.stopSampling'), A = new Map(); let tot = 0;
+  (function walk(n) { const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`; const b = n.selfSize || 0; tot += b; A.set(k, (A.get(k) || 0) + b); for (const c of n.children || []) walk(c); })(hp.head);
+  console.log(`-- allocations sampled (everything allocated in the window, collected or not): ${(tot / 1e6).toFixed(1)} MB`);
+  for (const [k, b] of [...A].sort((x, y) => y[1] - x[1]).slice(0, 25)) console.log(`${(b / tot * 100).toFixed(1).padStart(5)}%  ${k}`);
+}
 const fr = await page.evaluate(() => { window.__ftOn = false; window.__walkOff = true; return { ft: __ft, lt: __lt, calls: __g.R.renderer.info.render.calls, progs: __g.R.renderer.info.programs.filter((p) => !__p0.has(p.id)).map((p) => p.name) }; });
 // --- frames
 const ft = fr.ft.slice().sort((a, b) => a - b), q = (p) => ft[Math.min(ft.length - 1, Math.floor(ft.length * p))] || 0;
@@ -106,5 +116,12 @@ if (process.env.TOP) {
   for (let i = 0; i < samples.length; i++) { const id = samples[i], us = dt[i] || 0, n = byId.get(id); if (fn(n) === '(idle)') continue; S.set(key(n), (S.get(key(n)) || 0) + us); const seen = new Set(); for (let x = id; x; x = parent.get(x)) { const k = key(byId.get(x)); if (seen.has(k)) continue; seen.add(k); Tt.set(k, (Tt.get(k) || 0) + us); } }
   const fmt = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, +(process.env.TOP) > 1 ? +process.env.TOP : 30).map(([k, us]) => `${(us / busy * 100).toFixed(1).padStart(5)}%  ${k}`).join('\n');
   console.log(`-- self\n${fmt(S)}\n-- total\n${fmt(Tt)}`);
+}
+if (process.env.CALLERS) { // CALLERS=heightAt,hypot: who calls these (three frames up), by time
+  for (const name of process.env.CALLERS.split(',')) {
+    const C2 = new Map(); let tot = 0;
+    for (let i = 0; i < samples.length; i++) { for (let x = samples[i]; x; x = parent.get(x)) { const n = byId.get(x); if (fn(n) !== name) continue; const up = []; for (let y = parent.get(x), k = 0; y && k < 3; y = parent.get(y), k++) up.push(`${fn(byId.get(y)) || '(anon)'}:${file(byId.get(y))}:${byId.get(y).callFrame.lineNumber + 1}`); const key = up.join(' < '); C2.set(key, (C2.get(key) || 0) + (dt[i] || 0)); tot += dt[i] || 0; break; } }
+    console.log(`-- callers of ${name} (${(tot / busy * 100).toFixed(1)}% of busy)`); for (const [k, us] of [...C2].sort((a, b) => b[1] - a[1]).slice(0, 10)) console.log(`${(us / tot * 100).toFixed(1).padStart(5)}%  ${k}`);
+  }
 }
 await browser.close(); srv.close();

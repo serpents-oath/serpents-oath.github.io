@@ -1708,7 +1708,7 @@ const _mq = new THREE.Quaternion(), _mm = new THREE.Matrix4(), _ms = new THREE.V
 class Meadow {
   constructor(scene, mgr) {
     this.mgr = mgr; this.cells = new Map(); this.at = null; this.R = 0; this.dirty = true;
-    this.group = new THREE.Group(); this.group.name = 'meadow'; scene.add(this.group);
+    this.group = new THREE.Group(); this.group.name = 'meadow'; this.group.matrixAutoUpdate = false; scene.add(this.group); // (never moves: cores)
     this.meshes = {}; this.cap = 0; this.resVer = -1;
   }
   ensure(cap) { // (re)allocate the instanced meshes for cap instances per kind
@@ -1718,7 +1718,7 @@ class Meadow {
       this.meshes[k]?.removeFromParent(); this.meshes[k]?.dispose();
       const share = k === 'blades' ? 1 : k === 'tall' ? .7 : k === 'flower' ? .35 : .35;
       const im = new THREE.InstancedMesh(VEG_M[k] ||= meadowGeo(k), meadowMaterial(), Math.ceil(cap * share));
-      im.setColorAt(0, _mc.set(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'meadow-' + k;
+      im.setColorAt(0, _mc.set(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.matrixAutoUpdate = false; im.castShadow = false; im.receiveShadow = true; im.userData.kind = 'meadow-' + k;
       this.meshes[k] = im; this.group.add(im);
     }
   }
@@ -1826,6 +1826,9 @@ export class ChunkManager {
       if (wp) wp.then(() => { if (this.chunks.get(this.key(i, j)) === ch) this.scene.add(ch.group); }); else this.scene.add(ch.group);
       this.collide.addAll(ch.colliders); built++; live.ver++;
       this.onBuilt?.(ch);
+      // cores (Roy 29.10): a chunk never moves (everything in it stands at the origin, the plants in their instance frames):
+      // its matrices are worked out once, not every frame (with the scene's own frozen, overworld.js, three skips them)
+      ch.group.updateMatrixWorld(true); ch.group.traverse((o) => { o.matrixAutoUpdate = false; });
     }
     for (const [k, ch] of this.chunks) {
       const cx = ch.x0 + CS / 2, cz = ch.z0 + CS / 2;

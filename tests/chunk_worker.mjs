@@ -5,6 +5,7 @@
 // every number: heights, water, biomes, grass, colours, the terrain's attributes, every instance's frame and tint, the
 // colliders and the grand oaks. Then walks her along a road and checks the streamed chunks came from the worker and stand
 // where the page would have put them, and that ?noworker builds them here as before.
+// The far land (farland.js), sampled in the worker too, is compared the same way.
 //   PORT=9793 node tests/chunk_worker.mjs [campaign|online|walk|noworker]   (a static server serving this folder on PORT)
 // Prints one line per check and "CHUNK WORKER: n passed, m failed"; exits 1 on a failure.
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
@@ -69,6 +70,16 @@ const around = (page, ids, extra = []) => page.evaluate(async ([ids, extra]) => 
 if (want('campaign')) {
   const page = await boot('&lvl=20&story=ch1&done=c1_card&place=athenai');
   await compare(page, 'campaign', await around(page, ['athenai', 'elaia', 'piraeus', 'larisa']));
+  // the far land (farland.js): sampled in the worker; the same as sampling it here
+  const fl = await page.evaluate(async () => {
+    const { FarLand } = await import('/js/farland.js'), T = await import('/js/terrain.js'), F = __g.world.farland, t0 = performance.now();
+    while (!F.done && performance.now() - t0 < 300000) await new Promise((r) => setTimeout(r, 500));
+    if (!F.done) return { err: 'far land not done' };
+    const H = new FarLand(null); H.compute(Infinity);
+    const same = (a, b) => { const x = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), y = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); if (x.length !== y.length) return false; for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false; return true; };
+    return { viaWorker: !!F.asked && !F.lo, pos: same(F.pos, H.pos), col: same(F.col, H.col), journal: T.journal.list.length };
+  });
+  ok('campaign: the far land was sampled in the worker, bit for bit as here', !fl.err && fl.viaWorker && fl.pos && fl.col, fl);
   ok('campaign: no page errors', !page.errors.length, page.errors.slice(0, 2));
   await page.context().close();
 }

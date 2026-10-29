@@ -6,6 +6,7 @@ import './workerenv.js';
 import * as T from './terrain.js';
 import { chunkData, ChunkManager } from './chunks.js';
 import { jobBiomeHook } from './online/jobbiome.js';
+import { FarLand } from './farland.js';
 
 T.journal.off = true; // (its own replays are not news to anyone)
 const HOOKS = { jobbiome: jobBiomeHook }; // the biome hooks a journal may name (terrain.js setBiomeHook's spec.mod)
@@ -19,6 +20,12 @@ self.onmessage = (e) => {
     else if (m.t === 'places') {
       if (T.placeList.length !== m.n) throw new Error(`places differ (${T.placeList.length} here, ${m.n} on the page)`);
       for (const [id, p] of m.list) { const q = T.PLACES[id]; if (q) Object.assign(q, p); else T.PLACES[id] = p; }
+    } else if (m.t === 'far') { // the far land (farland.js), sampled in slices so the chunks asked meanwhile still come first
+      const F = new FarLand(null), step = () => {
+        try { F.compute(30); if (!F.done) return setTimeout(step, 0); self.postMessage({ t: 'far', pos: F.pos, col: F.col }, [F.pos.buffer, F.col.buffer]); }
+        catch (err) { self.postMessage({ t: 'error', msg: String(err?.stack || err) }); }
+      };
+      step();
     } else if (m.t === 'build') {
       const t0 = performance.now(), D = chunkData(m.i, m.j, mgr);
       self.postMessage({ t: 'built', i: m.i, j: m.j, tag: m.tag, D, ms: performance.now() - t0 }, bufs(D));

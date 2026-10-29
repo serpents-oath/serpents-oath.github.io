@@ -32,7 +32,7 @@ export class ChunkPool {
     this.w.onmessage = (e) => this.msg(e.data);
     this.w.onerror = (e) => { e.preventDefault?.(); this.fail('error: ' + (e.message || e)); };
   }
-  fail(why) { if (!this.ok) return; this.ok = false; console.warn('[chunks] worker off, building here:', why); try { this.w.terminate(); } catch (e) { /* gone */ } this.jobs.clear(); }
+  fail(why) { if (!this.ok) return; this.ok = false; this.farCb = null; console.warn('[chunks] worker off, building here:', why); try { this.w.terminate(); } catch (e) { /* gone */ } this.jobs.clear(); }
   tag() { return T.journal.list.length + '|' + this.mgr.resVer + '|' + placesSig(); }
   // the worker kept up to date: the journal's new entries, the reserved yards, the places (in this order, before any ask)
   sync() {
@@ -45,8 +45,11 @@ export class ChunkPool {
     if (this.pSig !== ps) { this.pSig = ps; this.w.postMessage({ t: 'places', list: Object.entries(T.PLACES).filter(([, p]) => p.x != null).map(([id, p]) => [id, { x: p.x, z: p.z, r: p.r, kind: p.kind }]), n: T.placeList.length }); }
     return true;
   }
+  // the far land's samples (farland.js), all at once, in the worker; cb gets {pos, col}. False when it can't be asked
+  far(cb) { if (!this.ok || !this.sync()) return false; this.farCb = cb; this.w.postMessage({ t: 'far' }); return true; }
   msg(m) {
     if (m.t === 'error') return this.fail(m.msg);
+    if (m.t === 'far') { const cb = this.farCb; this.farCb = null; cb?.(m); return; }
     if (m.t !== 'built') return;
     const k = this.mgr.key(m.i, m.j), job = this.jobs.get(k);
     if (!job || job.tag !== m.tag || job.D) return;

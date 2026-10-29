@@ -22,6 +22,9 @@ const FAN = [.26, .52, .79, 1.05, 1.31]; // (World.step: the ways tried round a 
 export class World {
   constructor(scene, opts = {}) {
     this.scene = scene;
+    // cores (Roy 29.10, "too heavy"): the scene itself never moves; left to update its matrix every frame it made three
+    // work out every object's matrices again every frame, the still ones too (chunks.js freezes the chunks)
+    scene.matrixAutoUpdate = false;
     this.collide = new Collide();
     this.chunks = new ChunkManager(scene, this.collide);
     this.water = new Water(scene);

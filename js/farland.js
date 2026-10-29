@@ -45,6 +45,15 @@ export class FarLand {
   update(budgetMs = 3) {
     this.updateMask();
     if (this.done) return;
+    // cores (Roy 29.10, "too heavy"): the chunk worker (chunkpool.js) samples the whole far land at once (its 650 000
+    // height samples were 5 ms of every frame here, and megabytes of garbage a frame, for the first minute or so of play)
+    // and sends it back; only if it can't, it is sampled here a few ms a frame as before
+    const P = live.mgr?.pool;
+    if (P?.ok && !this.srow && !this.row) { if (!this.asked) this.asked = P.far((m) => { if (this.done || this.srow || this.row) return; this.pos = m.pos; this.col = m.col; this.row = N + 1; this.finish(); }); if (this.asked) return; }
+    this.compute(budgetMs);
+    if (this.done) this.finish();
+  }
+  compute(budgetMs) { // (the worker runs this whole: chunkworker.js)
     const cell = T.SIZE / N, ds = cell / SUB, t0 = performance.now(), lo = this.lo;
     while (this.srow < M && performance.now() - t0 < budgetMs) {
       const r = this.srow, z = -T.HALF + r * ds, j1 = Math.floor(r / SUB), j0 = r % SUB === 0 ? j1 - 1 : j1;
@@ -71,7 +80,6 @@ export class FarLand {
       }
       this.row++;
     }
-    if (this.done) this.finish();
   }
   // the chunks standing now, as a texture round them: one texel per chunk, 255 where the real ground is
   updateMask() {
