@@ -35,7 +35,7 @@ export const TX = {
     'WASD תנועה · קליק מכה · קליק ימני מגן · רווח גלגול\nQ E R F כישורים · 1/2 שיקויים · T לדבר / לרכוב / לעלות לסירה\nH לקרוא לסוס · M מפה · I תיק · גלגלת זום · Esc הפסקה',
     'WASD move · click strike · right-click shield · Space roll\nQ E R F skills · 1/2 potions · T talk / ride / board\nH call horse · M map · I satchel · wheel zoom · Esc pause'),
   helpTouch: L('ג׳ויסטיק משמאל לתנועה · כפתורים מימין: מכה, מגן, גלגול\nקשת הכישורים מעל המכה · בקבוקון: שיקוי · פרסה: סוס\nנגיעה במפה הקטנה פותחת את מפת העולם', 'Left stick moves · right buttons: strike, shield, roll\nSkills arc over the strike button · flask: potion · horseshoe: horse\nTap the minimap for the world map'),
-  saveQuit: L('לשמור ולצאת', 'Save and quit'),
+  saveQuit: L('יציאה', 'Quit'), // Roy 29.10: just "Quit" (it still saves)
   touchLabels: () => ({
     attack: t(L('מכה', 'ATK')), dodge: t(L('גלגול', 'ROLL')), block: t(L('מגן', 'SHIELD')), interact: t(L('פעולה', 'USE')),
   }),
