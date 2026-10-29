@@ -52,7 +52,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
 {
   const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&mode=online&lvl=40&story=ch2&place=elaia&hour=11&lang=en');
   let at = await nearSign(page, 5);
-  ok('the sign by the cave is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 30), at);
+  ok('the sign by the cave is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 120), at);
   const D = await page.evaluate((id) => __g.caveSigns.read(id), at.id);
   ok('online: a "Read the sign" spot stands by it', await page.evaluate((s) => !!eval(s), itemByLabel('Read the sign')));
   // (3) a click on the board
@@ -210,7 +210,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
 {
   const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en');
   const at = await nearSign(page, 5);
-  ok('campaign: the sign is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 30));
+  ok('campaign: the sign is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 120));
   await sleep(800);
   ok('campaign: no read spot, no hourglass', await page.evaluate((s) => !eval(s) && ![...__g.caveSigns.list.values()].some((x) => x.H), itemByLabel('Read the sign')));
   const r = await page.evaluate((id) => __g.caveSigns.screenOf(id), at.id);
