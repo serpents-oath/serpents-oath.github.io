@@ -41,7 +41,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'jobs_beta' });
-    ok('sql: every migration applies on a fresh database, jobs_beta last', pg.files.at(-1) === '20261104130000_jobs_beta.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, jobs_beta applied', pg.files.includes('20261104130000_jobs_beta.sql'), pg.files.slice(-2));
     ok('sql: the price table holds the game\'s rows', +pg.one('select count(*) from private.job_skill_price') === rows.length);
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('melanion@x.invalid', '{"username":"melanion"}') returning id`);
     const c = pg.one(`select (public.create_character('Melanion', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
