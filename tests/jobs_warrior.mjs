@@ -53,7 +53,7 @@ const BENCH = `window.__B = (() => {
   return { clear, wear, foe };
 })();`;
 const GEAR = [['sa_marathon_dory'], ['sa_grove_kopis', 'sa_shepherd_bulwark']];
-const DIST = { skill_014: 5, skill_032: 5, myrmidons: 13.5, impale: 4, skill_066: 3, crescent: 4, earthsplit: 4, skill_043: 2 };
+const DIST = { skill_014: 5, skill_032: 5, myrmidons: 13.5, impale: 4, skill_066: 2, /* (its crater strikes 2.4 m round her: at 3 m it missed and only the claws counted; balance-all.md) */ crescent: 4, earthsplit: 4, skill_043: 2 };
 const LONG = new Set(['skill_085', 'skill_088', 'skill_091', 'war_twelve_labours']);
 
 // one skill cast at one still foe: what it did (results[id])
