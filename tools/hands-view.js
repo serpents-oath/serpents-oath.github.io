@@ -20,7 +20,7 @@ scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
 const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8, 6); scene.add(sun);
 const pc = document.getElementById('pc');
 const R = createRenderer(pc, { fixed: [cw, ch], alpha: true, shadows: false, fov: 20 });
-const grid = document.getElementById('grid');
+const grid = document.getElementById('grid'); window.__R = R; window.__scene = scene;
 import { handGeo } from '../js/hands.js';
 function solo(c) { // a lone right hand (with a forearm stub and the handle it grips), seen from the side: who=solo,pose=...,opt=a|b|c
   const root = new THREE.Group(), flip = new THREE.Group(); root.add(flip); const H = new THREE.Group(); flip.add(H); H.position.y = 1;

@@ -188,7 +188,7 @@ function buildHand(id, pose, k) {
   FINGERS.forEach(([w, back, r0, L0], i) => {
     const L = segsOf(L0.map((x) => x * S * o.fl)), r = r0 * fr, K = at(P - back * S, .001 * S, w);
     let pts;
-    if (grip) pts = hugChain(K, V3(0, 0, 0), rh + r, L, -1);
+    if (grip) pts = hugChain(K, V3(0, 0, 0), rh + r * (o.sec < 1 ? 1.22 : 1.1) * (1 + o.bulge), L, -1); // (clear of the handle: a bent joint's ring is a little wider)
     else {
       const sp = ps.spread * (1.5 - i) * (i === 3 ? 1.3 : 1), f0 = D.clone().multiplyScalar(Math.cos(sp)).addScaledVector(W, Math.sin(sp)).normalize();
       const th = ps.th.map((x) => x + (ps.extra * i) / 3);
@@ -207,7 +207,7 @@ function buildHand(id, pose, k) {
     const r = THUMB.r * fr, L = THUMB.l.map((x) => x * S * o.fl), root = at(P * .08, T * .1, .022), mcp = at(P * .36, T * .55, .04);
     let pts;
     if (grip) { // over the top of the handle and down its far side, a little ahead of the index finger
-      const R = rh + r * 1.05, zt = (FINGERS[0][0] + .013) * S + zc, a1 = 62 * Math.PI / 180;
+      const R = rh + r * (o.sec < 1 ? 1.22 : 1.05), zt = (FINGERS[0][0] + .013) * S + zc, a1 = 62 * Math.PI / 180;
       const j1 = V3(Math.cos(a1) * R, Math.sin(a1) * R, zt), rest = hugChain(j1, V3(0, 0, 0), R, L, 1);
       rest.forEach((q, j) => { const t = j / (rest.length - 1); q.z -= .02 * S * t; if (t > .5) q.multiplyScalar(1 + .25 * (t - .5) * FINGERS[0][2] * fr / R).setZ(q.z); }); // (its tip crosses onto the index and middle fingers)
       pts = [root, mcp.lerp(j1, .35), ...rest];
@@ -266,6 +266,8 @@ function mirror(set) { // the left hand: x mirrored, the triangles turned back t
   }
   return out;
 }
+// sizes for the tests: the open hand's length from the forearm's end (y .04) and the knuckles' span across
+export const handSize = (id = HANDS) => { const o = OPT[id]; if (!o) return null; const g = handGeo(id, 'open', 'R', 1).skin; g.computeBoundingBox(); return { len: .04 - g.boundingBox.min.y, knuckles: (FINGERS[0][0] - FINGERS[3][0]) * o.k + (FINGERS[0][2] + FINGERS[3][2]) * o.k * o.fr, palm: 2 * PALM.w1 * o.k * o.palmW }; };
 export const handTris = (id = HANDS, pose = 'relaxed') => { if (!OPT[id]) return 0; const g = handGeo(id, pose, 'R', 1); let n = 0; for (const k in g) if (g[k]) n += g[k].index.count / 3; return n; };
 
 // ---------------------------------------------------------------------------------- on a rig
@@ -292,11 +294,12 @@ export function giveHands(r, o = {}, id = HANDS) {
     const skin = new THREE.Mesh(g.skin, m0); skin.castShadow = true; skin.name = 'hand' + side; skin.userData.hand = side; H.add(skin);
     const nail = g.nail ? new THREE.Mesh(g.nail, toon(mix(col, '#ffe9e2', .5))) : null;
     if (nail) { nail.castShadow = false; nail.userData.hand = side; H.add(nail); }
-    const wrap = g.wrap ? new THREE.Mesh(g.wrap, toon('#6a4a30')) : null;
-    if (wrap) { wrap.castShadow = true; wrap.userData.hand = side; wrap.visible = fighter; H.add(wrap); if (r.warParts && fighter) r.warParts.push(wrap); }
+    const wrap = g.wrap && fighter ? new THREE.Mesh(g.wrap, toon('#6a4a30')) : null; // (the wraps: fighters only)
+    if (wrap) { wrap.castShadow = true; wrap.userData.hand = side; H.add(wrap); r.warParts?.push(wrap); }
     out[side] = { skin, nail, wrap, pose: 'relaxed', ball };
   }
-  r.hands = { id, k, L: out.L, R: out.R };
+  r.hands = { id, k, L: out.L, R: out.R, park: !(r.isV || r.male || r.warParts) }; // (heroes: Val, an online man)
+  for (const side of ['L', 'R']) seat(r, side, 'relaxed');
   return r;
 }
 // ---- the pose every frame
@@ -345,13 +348,24 @@ export function handPose(r, side, st = {}) {
   if (st.moving && st.run) return 'fist';
   return 'relaxed';
 }
+// Where a hand hangs (draw calls): a townsman's empty hand rides the forearm, at the hand bone's own place, so it is drawn
+// with the forearm (rigbatch.js: one draw per moving bone and material); a hand bone that gestures would otherwise be one
+// more draw (and hull and shadow) per hand in a crowd. A hand that holds something, and the heroes' hands, ride the hand
+// bone itself (it turns the fingers with the weapon; a hero's hand bone carries the weapon's draw already).
+function seat(r, side, p) {
+  const h = r.hands[side], H = r['hand' + side], E = r['elbow' + side], park = r.hands.park && !p.startsWith('grip'), P = park ? E : H;
+  for (const m of [h.skin, h.nail, h.wrap]) {
+    if (!m || m.parent === P) continue;
+    P.add(m); if (park) m.position.copy(H.position); else m.position.set(0, 0, 0);
+  }
+}
 // every frame (models.js animateRig): swap a hand's shape when its pose changes (rare: the batch re-merges that bone)
 export function updateHands(r, st) {
   const A = r.hands; if (!A) return;
   for (const side of ['L', 'R']) {
     const h = A[side], p = handPose(r, side, st || {});
     if (p === h.pose) continue;
-    h.pose = p;
+    h.pose = p; seat(r, side, p);
     const g = handGeo(A.id, p, side, A.k);
     for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap]]) {
       if (!m || !geo) continue;
