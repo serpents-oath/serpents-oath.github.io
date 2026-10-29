@@ -149,7 +149,7 @@ export class World {
     if (!this.realm) this.chunks.update(focus.x, focus.z, 5);
     this.updateFeatures(focus.x, focus.z);
     for (const f of this.live) f.built.update?.(dt, t);
-    this.freezer.tick(); this.freezer.shadows(focus.x, focus.z);
+    this.freezer.tick();
     this.sky.update(dt, focus, camera);
     this.ice.update(dt, focus, !this.realm);
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);

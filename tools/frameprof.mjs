@@ -38,8 +38,8 @@ await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.playe
 await page.waitForTimeout(8000);
 await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); });
 // SETTLE=1: first wait (up to 4 min) for the town to be done building its people and looks (folk.js bakes one look at a
-// time, poi.js one villager at a time), so the profile is the steady cost of the place, not its first minute
-if (process.env.SETTLE) await page.evaluate(async () => { const F = await import('/js/folk.js'), t0 = performance.now(); let last = -1, same = 0; while (performance.now() - t0 < 240000 && same < 6) { await new Promise((r) => setTimeout(r, 1000)); const n = F.folkStats().baked + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } });
+// time, poi.js one villager at a time) and, where freeze.js is there, for its watch to end, so the profile is the steady cost of the place, not its first minute
+if (process.env.SETTLE) await page.evaluate(async () => { const F = await import('/js/folk.js'), t0 = performance.now(); let last = -1, same = 0; while (performance.now() - t0 < 240000 && same < 6) { await new Promise((r) => setTimeout(r, 1000)); const n = F.folkStats().baked + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } const Z = __g.world?.freezer; while (Z && performance.now() - t0 < 300000 && Z.recs.some((r) => !r.frozen)) await new Promise((r) => setTimeout(r, 500)); });
 // the walk: her position moved on a path at a steady real-time pace (software GL draws a few frames a second, so game
 // time crawls; real time keeps the streaming load what a player at that pace would cause)
 if (process.env.WALK !== '0') await page.evaluate(async (name) => {
@@ -111,6 +111,13 @@ for (let i = 0; i < samples.length; i++) { const us = dt[i] || 0, c = catOf(samp
 const busy = total - (C.get('idle') || 0), frames = Math.max(1, ft.length);
 console.log(`   profile ${(total / 1e6).toFixed(1)} s, busy ${(busy / 1e6).toFixed(1)} s; per frame (ms) and share of busy time:`);
 for (const [k, us] of [...C].sort((a, b) => b[1] - a[1])) if (k !== 'idle') console.log(`     ${(us / 1000 / frames).toFixed(2).padStart(7)} ms  ${(us / busy * 100).toFixed(1).padStart(5)}%  ${k}`);
+{ // streaming work on the main thread, whole walk: the chunks' terrain sums (worker-able), their meshes, the far land
+  const W = { 'chunk terrain sums (compute/plant)': (s) => file(s) === 'chunks.js' && /^(build|compute|plant|tall|decorate|vegGeometry|grandoakParts)$/.test(fn(s)), 'chunk meshes made (make)': (s) => file(s) === 'chunks.js' && fn(s) === 'make', 'far land sampled (farland compute)': (s) => file(s) === 'farland.js' && /^(compute|update)$/.test(fn(s)) };
+  const sum = {}; for (const k in W) sum[k] = 0;
+  const memo = new Map(); const hit = (id) => { if (memo.has(id)) return memo.get(id); let r = null; for (let x = id; x && !r; x = parent.get(x)) { const s = byId.get(x); for (const k in W) if (W[k](s)) { r = k; break; } } memo.set(id, r); return r; };
+  for (let i = 0; i < samples.length; i++) { const k = hit(samples[i]); if (k) sum[k] += dt[i] || 0; }
+  console.log('   streaming work on the main thread over the walk: ' + Object.entries(sum).map(([k, us]) => `${k} ${(us / 1000).toFixed(0)} ms`).join(', '));
+}
 if (process.env.TOP) {
   const key = (n) => `${fn(n) || '(anon)'} ${file(n)}:${n.callFrame.lineNumber + 1}`, S = new Map(), Tt = new Map();
   for (let i = 0; i < samples.length; i++) { const id = samples[i], us = dt[i] || 0, n = byId.get(id); if (fn(n) === '(idle)') continue; S.set(key(n), (S.get(key(n)) || 0) + us); const seen = new Set(); for (let x = id; x; x = parent.get(x)) { const k = key(byId.get(x)); if (seen.has(k)) continue; seen.add(k); Tt.set(k, (Tt.get(k) || 0) + us); } }
