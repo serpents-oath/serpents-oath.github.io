@@ -126,6 +126,7 @@ const ONLINE = [
     const g = __g, p = g.player.pos, c = window.__rdCave ||= g.caves.filter((q) => !q.den).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], s = g.caveSigns.spot(c); // (the same cave every time: once she stands there, another may be nearer to her)
     if (!g.caveSigns.list.get(c.id) || Math.hypot(p.x - s.x, p.z - s.z) > 8) { await g.teleport(s.x + 3, s.z + 3); for (let i = 0; i < 150 && !g.caveSigns.list.get(c.id); i++) await new Promise((r) => setTimeout(r, 200)); }
     for (let i = 0; i < 4; i++) { const e = g.caveSigns.list.get(c.id); if (e) g.caveSigns.card(e); await new Promise((r) => setTimeout(r, 900)); const el = document.getElementById('signzoom'); if (el && !el.classList.contains('out')) break; } // (a card from the scene before may still be easing out: show it again)
+    if (!document.getElementById('signzoom')) console.log('  .. cave card missing', JSON.stringify({ id: c.id, has: !!g.caveSigns.list.get(c.id), n: g.caveSigns.list.size, d: Math.hypot(g.player.pos.x - s.x, g.player.pos.z - s.z) }));
   })],
 ];
 // windows whose every text must be >= 12 px and AA (the HUD over the world and the map's names are measured but judged apart)
@@ -144,11 +145,13 @@ async function run(mode, q, scenes) {
         await closeAll(page);
         try { if (open) await open(page); } catch (e) { console.log(`  .. ${mode}/${name}: ${String(e.message || e).slice(0, 200)}`); }
         await sleep(300);
+        // the screenshot first: headless Chromium may draw no frame by itself, and a CSS fade-in (the cave card's) stays at
+        // opacity 0 until one is drawn
+        if (SHOTS) await shot(page, `${mode}_${name}_${lang}_${w}`); else await page.screenshot({ timeout: 120000 }).catch(() => {});
         const rows = await measure(page, roots);
         // disabled buttons: mark (exempt from the contrast rule)
         const dis = await page.evaluate((roots) => roots.flatMap((s) => [...document.querySelectorAll(s)].flatMap((e) => [...e.querySelectorAll('button:disabled, [aria-disabled="true"], .owned, .dim')].map((b) => b.textContent.trim().slice(0, 40)))), roots);
         for (const r of rows) { if (dis.includes(r.text)) r.dis = true; audit.push({ mode, lang, vp: `${w}x${h}`, scene: name, ...r }); }
-        await shot(page, `${mode}_${name}_${lang}_${w}`);
         if (AUDIT) fs.writeFileSync(AUDIT, JSON.stringify(audit)); // (after each scene: a stopped run keeps what it measured)
         if (CHECKS && STRICT.has(name)) {
           const tag = `${mode} ${name} ${lang} ${w}x${h}`;
