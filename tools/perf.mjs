@@ -40,18 +40,25 @@ for (const name of pick) {
   try { await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 400000 }); }
   catch (e) { console.log(name, 'did not start'); await ctx.close(); continue; }
   await page.waitForTimeout(8000); // chunks stream in
+  // (29.10) and every character's rig batch is past its first frames (rigbatch.js WATCH): until then a rig draws part by
+  // part, ~830 more calls for Val alone. In software GL a frame can take a second, so on a busy machine the old fixed wait
+  // sampled that window now and then (Athens 1040 / road 1043 on one run, 533 / 136 on the next, the same code)
+  const waited = await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); return ((performance.now() - t0) / 1000).toFixed(0); });
   const r = await page.evaluate(async () => {
-    const g = __g, R = g.R, ren = R.renderer, info = ren.info; info.autoReset = false;
-    // time the world update and the render
-    const T = { upd: 0, ren: 0, n: 0 };
+    const g = __g, R = g.R, ren = R.renderer, info = ren.info;
+    // time the world update and the render; the draw calls and triangles of every render call over the window (info reset
+    // before each one), reported as the median frame with the range (a single read could take one frame's or two frames' sum)
+    const T = { upd: 0, ren: 0, n: 0, calls: [], tris: [] };
     const wu = g.world.update.bind(g.world); g.world.update = (...a) => { const t = performance.now(); const v = wu(...a); T.upd += performance.now() - t; return v; };
-    const rr = R.render; R.render = (s) => { const t = performance.now(); rr(s); T.ren += performance.now() - t; T.n++; };
+    const rr = R.render; R.render = (s) => { info.autoReset = false; info.reset(); const t = performance.now(); try { rr(s); } finally { T.ren += performance.now() - t; T.n++; T.calls.push(info.render.calls); T.tris.push(info.render.triangles); info.autoReset = true; } };
     await new Promise((res) => setTimeout(res, 6000));
-    // one frame's counts: reset, wait a frame, read
-    info.reset(); await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-    const frames = Math.max(1, T.n); // info accumulates over the frame(s) since reset: count per render call
-    const calls = info.render.calls, tris = info.render.triangles;
-    info.autoReset = true;
+    g.world.update = wu; R.render = rr;
+    const frames = Math.max(1, T.n), med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1] || 0;
+    const calls = med(T.calls), tris = med(T.tris), cmin = Math.min(...T.calls), cmax = Math.max(...T.calls);
+    // the scene as the renderer draws it: the rig batches swapped in (render.js renderHooks), so a batched character
+    // counts as its merged meshes, not as the hundreds of parts it is built from
+    const { renderHooks } = await import('/js/render.js'); for (const f of renderHooks.pre) f(R);
+    try {
     // what is in the scene: visible meshes, casters, by geometry
     let meshes = 0, casters = 0, inst = 0, outlines = 0; const geo = new Map();
     const cam = R.camera; cam.updateMatrixWorld(); const fr = new (cam.constructor.prototype.constructor === undefined ? Object : Object)();
@@ -79,7 +86,8 @@ for (const name of pick) {
     const owners = [...own.values()].sort((x, y) => y.n - x.n).slice(0, 16).map((e) => `${e.n}  ${e.key}`);
     const top = [...geo.values()].sort((a, b) => b.tris - a.tris).slice(0, 14).map((e) => `${(e.tris / 1000).toFixed(0)}k tris  x${e.n}  ${e.k}${e.shadow ? '  (casts)' : ''}`);
     const sm = g.world.sky?.sun?.shadow?.mapSize?.x;
-    return { inview, inviewOl, owners, calls, tris, frames, upd: (T.upd / frames).toFixed(1), ren: (T.ren / frames).toFixed(1), meshes, casters, inst, outlines, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, progs: ren.info.programs?.length, sm, rw: R.w, rh: R.h, top };
+    return { inview, inviewOl, owners, calls, cmin, cmax, tris, frames, upd: (T.upd / frames).toFixed(1), ren: (T.ren / frames).toFixed(1), meshes, casters, inst, outlines, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, progs: ren.info.programs?.length, sm, rw: R.w, rh: R.h, top };
+    } finally { for (const f of renderHooks.post) f(R); }
   });
   if (process.env.OWNERS) console.log('   owners', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).drawOwners(__g))));
   if (process.env.VAL) for (const f of (process.env.VAL === '1' ? ['valDraws', 'rbStats', 'why', 'rbST'] : process.env.VAL.split(','))) console.log('   ' + f, JSON.stringify(await page.evaluate(async (f) => (await import('/tools/perf-probe.js'))[f](__g), f)));
@@ -92,7 +100,7 @@ for (const name of pick) {
   }
   await page.screenshot({ path: path.join(OUT, `${name}.jpg`), quality: 80 });
   console.log(`\n== ${name} (start ${((Date.now() - t0) / 1000) | 0}s) grid ${r.rw}x${r.rh}, shadow map ${r.sm}`);
-  console.log(`   draw calls ${r.calls}, triangles ${(r.tris / 1e6).toFixed(2)}M (incl. shadow pass), visible meshes ${r.meshes} (instanced ${r.inst}, outline hulls ${r.outlines}), casters ${r.casters}`);
+  console.log(`   draw calls ${r.calls} (median of ${r.frames} frames, ${r.cmin}..${r.cmax}; rigs batched after ${waited} s more), triangles ${(r.tris / 1e6).toFixed(2)}M (incl. shadow pass), visible meshes ${r.meshes} (instanced ${r.inst}, outline hulls ${r.outlines}), casters ${r.casters}`);
   console.log(`   CPU per frame: world.update ${r.upd} ms, render ${r.ren} ms (swiftshader: render includes software rasterising)`);
   console.log(`   geometries ${r.geos}, textures ${r.tex}, programs ${r.progs}`);
   for (const l of r.top) console.log('   ' + l);

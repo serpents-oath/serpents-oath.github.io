@@ -328,7 +328,7 @@ export function batchRig(r) {
   const root = r?.root; if (OFF || !root || root.userData.rb) return;
   const b = new RigBatch(root); root.userData.rb = b; batches.add(b);
 }
-export const rigBatchStats = () => { let p = 0, s = 0, bn = 0; for (const b of batches) { p += b.proxies.length; s += b.sources.size; bn += b.skeleton?.bones.length || 0; } return { rigs: batches.size, proxies: p, sources: s, bones: bn }; };
+export const rigBatchStats = () => { let p = 0, s = 0, bn = 0, w = 0; for (const b of batches) { p += b.proxies.length; s += b.sources.size; bn += b.skeleton?.bones.length || 0; if (!b.ready && b.root.visible && b.attached()) w++; } return { rigs: batches.size, proxies: p, sources: s, bones: bn, watching: w }; }; // (watching: shown rigs still drawn part by part, tools/perf.mjs waits them out)
 // (tools/perf-probe.js) why a rig's parts are or aren't merged
 export function rigBatchWhy(root) {
   const b = root?.userData.rb; if (!b || typeof b !== 'object') return null;
