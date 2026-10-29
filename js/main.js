@@ -2377,7 +2377,7 @@ async function startGame(sv) {
     try { return R.renderer.compileAsync(obj, R.camera, g.scene).catch(() => {}); } catch { return null; }
   };
   g.world = new World(g.scene, { hour: sv.hour ?? 8.5 });
-  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => renderTray(list, iconFor); g.proj = new Projectiles(g); g.weather = new Weather(g);
+  g.fx = new Particles(g.scene); g.cfx = new CombatFx(g.scene); g.skillFx = new SkillFx(g); g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor)); /* (exppotion.js: its clock and HUD tile ride this beat) */ g.proj = new Projectiles(g); g.weather = new Weather(g);
   g.deathFx = DeathFx(g);
   installHitFx(g); // v31b (hitfx.js): the hit effect, five styles (?hitfx=1..5)
   buildMarkers();

@@ -66,38 +66,35 @@ export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave
       for (let i = 0; i < 3; i++) setTimeout(() => g.fx?.spawn?.(new P.pos.constructor(P.pos.x, P.pos.y + .3 + i * .5, P.pos.z), 10, { colors: ['#ffe27a', '#fff6c0', '#ffd23a'], speed: 1.3, gravity: -4, life: .8, spread: .6 }), i * 120);
     }, 700);
     toast(t(was > 0 ? EXPP_TEXT.more(left()) : EXPP_TEXT.on(left())), 4200);
+    iconFor(EXPP.id).catch(() => {}); // (its tile's icon, asked for now)
     syncHud(true); autosave(); tellServer();
     return true;
   }
 
-  // the clock: real seconds of play, once a second (and the HUD tile with it)
-  let last = performance.now(), had = left() > 0;
+  // the clock and the HUD tile, both from the blessings tray's own beat (main.js onTray: the skill core calls it four times a
+  // second while the world runs, never while the game is paused or out of the world), so it needs no timer of its own and
+  // counts exactly the time the world ran.
+  // Real seconds between beats, at most EXPP.step each (a stall, a hidden tab coming back, the end of a pause count as nothing more).
+  let last = 0, had = left() > 0;
   function tick() {
-    const now = performance.now(), dt = Math.min(EXPP.step, Math.max(0, (now - last) / 1000)); last = now;
+    const now = performance.now(), dt = last ? Math.min(EXPP.step, Math.max(0, (now - last) / 1000)) : 0; last = now;
+    if (g.state !== 'play' || !g.hero) { synced = null; last = 0; return; }
     const s = left();
-    if (g.state !== 'play' || !g.hero) { synced = null; return; }
     if (s > 0 && g.online && synced !== (g.onlineChar?.id || null)) tellServer();
     if (s > 0 && !g.paused) { const n = s - dt; set(n); if (n <= 0) { toast(t(EXPP_TEXT.over), 4200); syncHud(true); autosave(); } }
     had = left() > 0;
   }
-  const timer = setInterval(tick, 1000);
-
-  // the tray: the skill core redraws it four times a second (main.js onTray); the potion's tile goes in after the blessings
-  function hookTray() {
-    const C = g.skillCore; if (!C || !C.onTray || C.onTray._expp) return;
-    const f = C.onTray, w = (list) => {
-      const s = left(); if (!(s > 0)) return f(list);
-      const dur = Math.ceil(s / EXPP.secs) * EXPP.secs;
-      f([...(list || []), { id: EXPP.id, group: 'expp', left: s, dur }]);
-      const b = document.querySelector(`#bufftray .bt[data-id="${EXPP.id}"]`);
-      if (b) { b.classList.add('expp'); const k = b.querySelector('b'); if (k) k.textContent = fmtLeft(s); }
-    };
-    w._expp = true; C.onTray = w;
+  // main.js: g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor))
+  function tray(list, render) {
+    tick();
+    const s = left(); if (!(s > 0)) return render(list);
+    const dur = Math.ceil(s / EXPP.secs) * EXPP.secs;
+    render([...(list || []), { id: EXPP.id, group: 'expp', left: s, dur }]);
+    const b = typeof document !== 'undefined' && document.querySelector(`#bufftray .bt[data-id="${EXPP.id}"]`);
+    if (b) { b.classList.add('expp'); const k = b.querySelector('b'); if (k) k.textContent = fmtLeft(s); }
   }
-  const hookT = setInterval(hookTray, 500); // (every new game sets a fresh onTray: main.js startGame)
-  setTimeout(() => iconFor(EXPP.id).catch(() => {}), 3000); // (its tile's icon, drawn ahead: the icon queue is long at boot)
 
-  const api = { EXPP, left, drink, tick, mult: () => g.expMult(), hookTray, tellServer, get had() { return had; }, dispose() { clearInterval(timer); clearInterval(hookT); } };
+  const api = { EXPP, left, drink, tick, tray, mult: () => g.expMult(), tellServer, get had() { return had; } };
   g.expPotion = api;
   return api;
 }
