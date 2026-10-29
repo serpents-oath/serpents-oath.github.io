@@ -197,7 +197,7 @@ export const MQ = [
   ...[[2, 'larisa', 'centaurBrute', L('זקן הקנטאורים', 'Centaur Elder')], [3, 'olympus', 'gryphon', L('גריפון הפסגה', 'Gryphon of the Peak')], [4, 'samos', 'khalkotauros', L('שור הארד של סאמוס', 'Bronze Bull of Samos')], [5, 'hephaistia', 'typhonling', L('בן טיפון הבכור', 'Eldest Son of Typhon')]]
     .flatMap(([tier, at, type, name]) => [H2, A2].map((path) => ({
       id: `q_ult_mag_${tier}_${path}`, ext: true, giver: giverOf(path), lvl: MT[ULTS[path][tier]].lvl, noReturn: true, expMul: .5, jobs: true, ult: ULTS[path][tier], path, tier,
-      title: L(`ניסיון האולטימייט: ${nm(ULTS[path][tier]).he}`, `The Ultimate Trial: ${nm(ULTS[path][tier]).en}`),
+      get title() { return L(`ניסיון האולטימייט: ${nm(ULTS[path][tier]).he}`, `The Ultimate Trial: ${nm(ULTS[path][tier]).en}`); }, // read when shown: the job skills' names load after this module
       offer: L('"כוח כזה לא מלמדים. מוכיחים שמגיע לך."', '"Power like this is not taught. You prove you deserve it."'),
       hint: L(`האלוף מחכה ליד ${PL(at).he}.`, `The champion waits near ${PL(at).en}.`),
       steps: [
