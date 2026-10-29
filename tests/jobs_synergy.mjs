@@ -155,6 +155,29 @@ if (want('solo')) {
   // ---- 12.4 control on a normal foe: 3 in 10 s full, then half
   const dr = await page.evaluate(() => { const g = __g, core = g.skillCore, e = window.__F(-3, 4), c = { id: 'test', k: 1, s: null, e: {}, g, p: g.player, done: false, hitsOn: new Map() }, out = []; for (let i = 0; i < 5; i++) { e.stunT = 0; core.cc(c, e, { k: 'stun', dur: 2 }); out.push(+e.stunT.toFixed(2)); } e.stunT = 0; return out; });
   ok('12.4: a normal foe under control 3 times in 10 s: the next ones half as long (not the core\'s quarter, eighth...)', dr.join() === '2,2,2,1,1', dr);
+  // ---- Roy 29.10: an elite: the same 12.4 rule (its control is the core's half: 1 s for a 2 s stun), and a smaller Break gauge (50)
+  const el = await page.evaluate(async () => {
+    const g = __g, core = g.skillCore, S = g.synergy, p = g.player, c = { id: 'test', k: 1, s: null, e: {}, g, p, done: false, hitsOn: new Map() }, out = { dr: [] };
+    const mk = (dx, dz, o = {}) => { const e = g.spawnEnemy('skeleton', p.pos.x + dx, p.pos.z + dz, { level: 60, spawnFx: false, ...o }); e.maxHp = e.hp = 1e7; e.update = () => {}; e.state = 'chase'; return e; };
+    const e = mk(1.5, 5, { elite: true }), n = mk(-1.5, 5);
+    for (let i = 0; i < 5; i++) { e.stunT = 0; core.cc(c, e, { k: 'stun', dur: 2 }); out.dr.push(+e.stunT.toFixed(2)); } e.stunT = 0;
+    const B = S.brkOf(e); out.max0 = B.max; out.p0 = B.poise;
+    g.jobArcher.brk(e, 18); out.archer = +(out.p0 - B.poise).toFixed(2);
+    out.normal = S.addBreak(n, 10); out.normalArcher = (g.jobArcher.brk(n, 18), n._brk ? n._brk.poise : null);
+    e.hp = e.maxHp * .9; e.updateBar?.(); await new Promise((r) => setTimeout(r, 900));
+    const St = S._strips.get(e); out.strip = St ? { vis: St.sp.visible, inScene: !!St.sp.parent, p: St.sp.userData.poise, max: St.sp.userData.max, below: St.sp.position.y < e.bar.position.y } : null;
+    out.stripNormal = S._strips.has(n);
+    S.addBreak(e, 40); out.broken = S.broken(e); out.max1 = B.max; out.stunAtBreak = +(e.stunT || 0).toFixed(2);
+    out.mul = +(g.items.pre(e, {}).mul / g.items.pre(n, {}).mul).toFixed(3);
+    for (let i = 0; i < 20 && !S._strips.get(e)?.sp.userData.broken; i++) await new Promise((r) => setTimeout(r, 250)); out.stripBroken = S._strips.get(e)?.sp.userData.broken; // (a frame can take a while on software GL)
+    window.__EL = e; return out;
+  });
+  ok('12.4 (Roy 29.10): an elite under control 3 times in 10 s: the next ones half as long too (1, 1, 1, .5, .5: an elite takes half a control)', el.dr.join() === '1,1,1,0.5,0.5', el.dr);
+  ok('12.3 (Roy 29.10): an elite has a Break gauge, smaller than a boss\'s (50); the archer\'s Break takes 18 off it; a normal foe has none', el.max0 === 50 && el.p0 === 50 && el.archer === 18 && el.normal === false && el.normalArcher === null, el);
+  ok('12.3 (Roy 29.10): the elite\'s gauge shows as a strip under its HP plate (a normal foe: none)', el.strip?.vis && el.strip.inScene && el.strip.below && el.strip.p === 32 && el.strip.max === 50 && !el.stripNormal, el.strip);
+  ok('12.3 (Roy 29.10): at 0 the elite is BROKEN: a 1 s stun, +20% on every blow, the next gauge 25% bigger (62.5), the strip shows it', el.broken && el.stunAtBreak >= 1 && el.mul === 1.2 && el.max1 === 62.5 && el.stripBroken === true, el);
+  await page.evaluate(() => { const e = window.__EL, p = __g.player; __g.camera?.lookAt?.(e.pos); p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z); });
+  await gwait(page, .5); await shot(page, 'elite_break_strip.png');
   // ---- 12.2 shatter: frozen (three chill layers) + a warrior's heavy blow: +60%, shards round it, the ice ends
   const sh = await page.evaluate(async () => {
     const g = __g, S = g.synergy, T = g.jobT1.T1S, e = window.__F(2, 6), f = window.__F(3.4, 6), clean = window.__F(-2, 7);
@@ -197,6 +220,18 @@ if (want('solo')) {
   ok('12.3: broken: a stun lands on the boss (1 s at most)', G3.stun === 1, G3);
   const G5 = await page.evaluate(() => { const g = __g, b = g.bossCaves.boss(), S = g.synergy; const n = S.addBreak(b, 10); S.brkOf(b).until = g.time; return { took: n, p: S.brkOf(b).poise, broken: S.broken(b) }; });
   ok('12.3: no Break while broken; after it the gauge is full again at 125', !G5.took && G5.p === 125 && !G5.broken, G5);
+  // ---- Roy 29.10: the 12.4 rule on a boss too: its soft slow (the core's .6 s) and a broken boss's stun, half as long after 3 in 10 s
+  const BD = await page.evaluate(() => {
+    const g = __g, S = g.synergy, b = g.bossCaves.boss(), p = g.player, c = { id: 'test', k: 1, s: null, e: {}, g, p, done: false, hitsOn: new Map() }, out = { slow: [], stun: [] };
+    S.brkOf(b).until = -1; b._syn.cc = [];
+    for (let i = 0; i < 5; i++) { b.slowT = 0; b.slow = 0; g.skillCore.cc(c, b, { k: 'stun', dur: 3, boss: 0 }); out.slow.push(+b.slowT.toFixed(2)); }
+    b.slowT = 0; b.slow = 0; b._syn.cc = [];
+    S.addBreak(b, 1e3); out.broken = S.broken(b);
+    for (let i = 0; i < 5; i++) { b.stunT = 0; g.skillCore.cc(c, b, { k: 'stun', dur: 3, boss: 0 }); out.stun.push(+b.stunT.toFixed(2)); }
+    b.stunT = 0; S.brkOf(b).until = g.time; return out;
+  });
+  ok('12.4 (Roy 29.10): a boss under control 3 times in 10 s: its soft slow half as long after (.6 x3, then .3)', BD.slow.join() === '0.6,0.6,0.6,0.3,0.3', BD.slow);
+  ok('12.4 (Roy 29.10): a broken boss: its stuns 1 s x3, then .5 s', BD.broken && BD.stun.join() === '1,1,1,0.5,0.5', BD);
   await page.evaluate(() => __g.interiors.leave()); await gwait(page, 1); await quiet(page);
   // ---- the rogue: mark + Backstab = always a critical
   ok('rogue at 60', (await asJob(page, 'rogue')).ok);
