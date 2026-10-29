@@ -21,6 +21,7 @@ import { addTheme } from '../songs33.js';
 import { animateRig, box, cyl, tcyl, ball, cone } from '../models.js';
 import { animateCentaur, animateCritter, makeDeer, makeDog } from '../bestiary.js';
 import { addAnchor } from './levels.js';
+import { jobBiomeHook } from './jobbiome.js';
 import { PEOPLE, makeChiron, makeDummy, recolor, shiftHue } from './jobcast.js';
 import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
@@ -105,16 +106,9 @@ export async function installJobPlaces(g, { ui } = {}) {
   // the grove is a new forest (14.3: "biome forest, oaks, pines and cypresses, dense; the rest of the world stays as it is"), with
   // its clearing; Marathon an open plain of grass; the healer garden green
   const G = HALLS.grove, M = HALLS.marathon, HK = HALLS.hecate, DN = HALLS.den, garden = { x: HK.x + 17, z: HK.z + 9 };
-  T.setBiomeHook((x, z, h) => {
-    let d = Math.hypot(x - G.x, z - G.z);
-    if (d < 260 && h < 60) { const edge = 215 + Math.sin(Math.atan2(z - G.z, x - G.x) * 5 + 1.3) * 22 + Math.sin(x * .05) * 8; if (d < G.clear + 2) return T.B.MEADOW; if (d < edge && T.coastDist(x, z) > 22) return T.B.FOREST; }
-    d = Math.hypot(x - M.x, z - M.z); if (d < 95) return T.B.MEADOW;
-    if (Math.hypot(x - garden.x, z - garden.z) < 9) return T.B.GARDEN;
-    d = Math.hypot(x - DN.x, z - DN.z); if (d < DN.pad + 1.5) return T.B.HEROES; // the den's floor: trodden earth
-    // Hecate's crossroads (Trivia: three roads meet at her door), stone-paved arms from the temple's steps
-    d = Math.hypot(x - HK.x, z - HK.z - 2); if (d > 4 && d < 34) { const a = Math.atan2(x - HK.x, z - HK.z - 2); for (const a0 of [0, 2.1, -2.1]) { let da = Math.abs(a - a0); da = Math.min(da, TAU - da); if (Math.sin(da) * d < 1.7 + Math.sin(d * .7) * .25 && da < 1.5) return T.B.ROCK; } }
-    return null;
-  });
+  // (the hook is jobbiome.js, made from these numbers, which the chunk worker makes it from too: cores, Roy 29.10)
+  const biome = { G: { x: G.x, z: G.z, clear: G.clear }, M: { x: M.x, z: M.z }, garden: { x: garden.x, z: garden.z }, DN: { x: DN.x, z: DN.z, pad: DN.pad }, HK: { x: HK.x, z: HK.z } };
+  T.setBiomeHook(jobBiomeHook(biome), { mod: 'jobbiome', spec: biome });
   // ---- their buildings, people and dummies, built as she comes near (world features)
   for (const h of Object.values(HALLS)) W.addFeature({ id: 'jobhall_' + h.id, x: h.x, z: h.z, r: 260, build: () => buildHall(g, h) });
   const P = new People(g, ui);

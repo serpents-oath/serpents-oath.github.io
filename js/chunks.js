@@ -7,6 +7,7 @@ import { WIND } from './wind.js'; // round 33 (physics): the trees and the grass
 import * as T from './terrain.js';
 import { toonRamp, GFX, onGfx, LOOK } from './render.js';
 import { TONE_GLSL, LEAF_GLSL } from './worldpal.js';
+import { ChunkPool } from './chunkpool.js';
 
 export const CS = 64, RES = 32, STEP = CS / RES; // 2 units between vertices
 const V = RES + 1, G = RES + 3; // vertices per side; sampled grid with a one-vertex ring for normals
@@ -1212,8 +1213,12 @@ export function roadFlights(road) {
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler(), tmpC = new THREE.Color();
 class Chunk {
   constructor(ci, cj) { this.ci = ci; this.cj = cj; this.x0 = ci * CS; this.z0 = cj * CS; this.group = new THREE.Group(); this.colliders = []; }
-  build(mgr) {
-    materials();
+  // cores (Roy 29.10: "can we split the work across the CPU cores?"): a chunk is made in two halves. compute() works out
+  // everything in it as plain numbers (heights, colours, what grows where and each one's frame and tint, the colliders):
+  // pure terrain.js sums, so the chunk worker (chunkworker.js, chunkpool.js) does it off the main thread, bit for bit the
+  // same. make() turns those numbers into the meshes, here. build() is both at once, as it always was (the fallback).
+  build(mgr) { this.make(this.compute(mgr)); }
+  compute(mgr) {
     const { x0, z0 } = this;
     // heights with a ring, for normals
     const H = new Float32Array(G * G), SD = new Float32Array(G * G);
@@ -1276,17 +1281,40 @@ class Chunk {
       if (pv > 0 && wl === null) c.lerp(PAVEC, Math.min(1, pv * 2) * .9);
       mapc[k * 3] = c.r; mapc[k * 3 + 1] = c.g; mapc[k * 3 + 2] = c.b;
     }
+    const { inst, oaks } = this.plant(mgr);
+    this.E = this.CF = this.SDv = null;
+    return { H: this.H, W: this.W, Bm: this.Bm, GW, GC: cl, pos, nor, mat, edge, pave, mapc, colliders: this.colliders, inst, oaks };
+  }
+  make(D) {
+    materials();
+    this.H = D.H; this.W = D.W; this.Bm = D.Bm; this.GW = D.GW; this.GC = D.GC; this.colliders = D.colliders;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
-    geo.setAttribute('aMat', new THREE.BufferAttribute(mat, 4, true)); geo.setAttribute('aEdge', new THREE.BufferAttribute(edge, 3)); geo.setAttribute('aPave', new THREE.BufferAttribute(pave, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(D.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(D.nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(D.GC, 3));
+    geo.setAttribute('aMat', new THREE.BufferAttribute(D.mat, 4, true)); geo.setAttribute('aEdge', new THREE.BufferAttribute(D.edge, 3)); geo.setAttribute('aPave', new THREE.BufferAttribute(D.pave, 1));
     geo.setIndex(idxBuf); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; mesh.castShadow = true; mesh.userData.terrain = true;
     this.group.add(mesh); this.mesh = mesh;
-    this.colors = mapc;
-    this.plant(mgr);
+    this.colors = D.mapc;
+    const veg = vegGeometry(), ims = [];
+    for (const { kind, mats, cols } of D.inst) {
+      const base = kind.replace(/2$/, ''), tall = !!TALL_KIND[base], sway = SWAY.has(base) || tall;
+      const mat = tall ? tallMaterial() : sway ? treeMaterial() : natMaterial();
+      const im = new THREE.InstancedMesh(veg[kind], mat, mats.length / 16);
+      im.instanceMatrix = new THREE.InstancedBufferAttribute(mats, 16); im.instanceColor = new THREE.InstancedBufferAttribute(cols, 3);
+      im.userData.kind = kind;
+      if (sway) im.customDepthMaterial = mat.userData.depth;
+      im.castShadow = casts(kind);
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      this.group.add(im); ims.push(im);
+    }
+    // the grand oaks, for the Hamadryad (hamadryad.js): where each stands, in which mesh, its frame and tint
+    this.oaks = D.oaks.map(([m, i, x, z, y, s, rot, w, hh, v, r, g, b]) => ({ im: ims[m], i, x, z, y, s, rot, w, hh, v, color: new THREE.Color(r, g, b), ch: this }));
     this.stairs();
     this.E = this.CF = this.SDv = null;
   }
+  // what grows where (compute): each kind's instances as frames and tints (the numbers InstancedMesh.setMatrixAt and
+  // setColorAt would write), and the grand oaks
   plant(mgr) {
     const veg = vegGeometry(), R = T.mulberry(this.ci * 7919 + this.cj * 104729 + 13), lists = {};
     const R3 = T.mulberry(this.ci * 5153 + this.cj * 30011 + 29); // the round-23 extras' own stream (three draws per cell, always)
@@ -1349,31 +1377,25 @@ class Chunk {
     // each species grows in two shapes, picked by position (the placement streams stay as they were)
     for (const k of Object.keys(lists)) if (veg[k + '2']) { const b = []; lists[k] = lists[k].filter((e) => T.hash2(e[0] * .37, e[2] * .53) < .5 || !b.push(e)); if (b.length) lists[k + '2'] = b; if (!lists[k].length) delete lists[k]; }
     const R5 = T.mulberry(this.ci * 9001 + this.cj * 4271 + 3); // (v31: the tall trees' own jitter, so the others' stays as it was)
-    this.oaks = [];
+    const inst = [], oaks = [];
     for (const [kind, arr] of Object.entries(lists)) {
       const base = kind.replace(/2$/, ''), tall = !!TALL_KIND[base], tree = TREES.has(base) || tall, sway = SWAY.has(base) || tall, Rk = tall ? R5 : R;
-      const mat = tall ? tallMaterial() : sway ? treeMaterial() : natMaterial();
-      const im = new THREE.InstancedMesh(veg[kind], mat, arr.length);
-      im.userData.kind = kind;
-      if (sway) im.customDepthMaterial = mat.userData.depth;
+      const mats = new Float32Array(arr.length * 16), cols = new Float32Array(arr.length * 3);
       arr.forEach(([x, y, z, s, rot, color], i) => {
         tmpQ.setFromEuler(tmpE.set(kind === 'boulder' || kind === 'rock' || kind === 'ledge' ? (Rk() - .5) * .3 : 0, rot, 0));
         // trees: a little wider or taller each, so no two in a grove match
         const w = sway ? .88 + Rk() * .24 : 1, hh = base === 'cypress' || base === 'cypresses' ? .85 + Rk() * .4 : sway ? .9 + Rk() * .22 : 1;
         tmpM.compose(tmpP.set(x, y - (kind === 'boulder' ? .25 * s : kind === 'ledge' ? .1 * s : .02), z), tmpQ, tmpS.set(s * w, s * hh, s * w));
-        im.setMatrixAt(i, tmpM);
+        tmpM.toArray(mats, i * 16);
         if (color) tmpC.set(color); else if (tree) tmpC.set(LEAF_TINTS[Math.floor((tall ? R5 : R2)() * LEAF_TINTS.length)]); else tmpC.setRGB(1, 1, 1);
         if (kind !== 'flower') tmpC.multiplyScalar(.86 + Rk() * .24);
         if (kind === 'tuft') desat(tmpC, GRASS_DESAT);
-        im.setColorAt(i, tmpC);
-        // the grand oaks, for the Hamadryad (hamadryad.js): where each stands, in which mesh, its frame and tint
-        if (base === 'grandoak') this.oaks.push({ im, i, x, z, y: tmpP.y, s, rot, w, hh, v: kind === base ? 0 : 1, color: tmpC.clone(), ch: this });
+        tmpC.toArray(cols, i * 3);
+        if (base === 'grandoak') oaks.push([inst.length, i, x, z, tmpP.y, s, rot, w, hh, kind === base ? 0 : 1, tmpC.r, tmpC.g, tmpC.b]);
       });
-      im.castShadow = casts(kind);
-      im.receiveShadow = true;
-      im.computeBoundingSphere();
-      this.group.add(im);
+      inst.push({ kind, mats, cols });
     }
+    return { inst, oaks };
   }
   // v31: the tall trees, on a placement pass of their own (one cell of 16 m holds at most one, three draws per cell always,
   // so the rest of the wild is untouched). Old-growth groves come and go with a slow noise; a giant needs firm, dry, open
@@ -1766,6 +1788,7 @@ export class ChunkManager {
     live.mgr = this;
     this.loadR = 112; this.keepR = 170; this.resVer = 0;
     this.meadow = new Meadow(scene, this); // the dense grass and flowers round her (round 33)
+    this.pool = typeof document === 'undefined' ? null : new ChunkPool(this); // cores (Roy 29.10): chunks worked out in a worker (chunkpool.js)
     onGfx(() => { this.meadow.dirty = true; for (const ch of this.chunks.values()) ch.group.traverse((o) => { if (o.isInstancedMesh && o.userData.kind) o.castShadow = casts(o.userData.kind); }); });
   }
   key(i, j) { return i * 100000 + j; }
@@ -1789,9 +1812,16 @@ export class ChunkManager {
     }
     want.sort((a, b) => a[0] - b[0]);
     let built = 0;
-    for (const [, i, j] of want) {
+    // cores (Roy 29.10): with the worker (chunkpool.js) a chunk is asked for before it is needed (the ring just past the
+    // draw distance, below) and here only made into meshes once its numbers are back; one right under the focus that is
+    // not back yet, or one the worker is slow with (still making the land at the start), is built here as before, and so is
+    // everything a preload (force) wants at once
+    const P = this.pool?.ok && this.pool.sync() ? this.pool : null;
+    for (const [d, i, j] of want) {
+      const D = P ? P.take(i, j) : null;
+      if (!D && P && !force && d > 8) { const age = P.ask(i, j); if (age < 0 || age < 2500) continue; }
       if (!force && built > 0 && performance.now() - t0 > budgetMs) break;
-      const ch = new Chunk(i, j); ch.build(this); this.chunks.set(this.key(i, j), ch);
+      const ch = new Chunk(i, j); if (D) ch.make(D); else { ch.build(this); if (P) P.stats.sync++; } this.chunks.set(this.key(i, j), ch);
       const wp = this.scene.userData.warm?.(ch.group); // new materials link in the background first (main.js), then the chunk shows
       if (wp) wp.then(() => { if (this.chunks.get(this.key(i, j)) === ch) this.scene.add(ch.group); }); else this.scene.add(ch.group);
       this.collide.addAll(ch.colliders); built++; live.ver++;
@@ -1801,10 +1831,21 @@ export class ChunkManager {
       const cx = ch.x0 + CS / 2, cz = ch.z0 + CS / 2;
       if (Math.hypot(cx - px, cz - pz) - CS * .71 > this.keepR) { this.collide.removeAll(ch.colliders); ch.dispose(); this.chunks.delete(k); this.onDispose?.(ch); live.ver++; }
     }
+    if (P) { // the ring ahead, asked for while there is time: the worker has them ready when she gets there
+      const far = this.loadR + CS, rf = Math.ceil(far / CS) + 1, ahead = [];
+      for (let j = cj - rf; j <= cj + rf; j++) for (let i = ci - rf; i <= ci + rf; i++) {
+        if (this.chunks.has(this.key(i, j))) continue;
+        const d = Math.max(0, Math.hypot((i + .5) * CS - px, (j + .5) * CS - pz) - CS * .71); if (d >= this.loadR && d < far) ahead.push([d, i, j]);
+      }
+      ahead.sort((a, b) => a[0] - b[0]); for (const [, i, j] of ahead) if (P.ask(i, j) < 0) break;
+      P.prune((i, j) => !this.chunks.has(this.key(i, j)) && Math.max(0, Math.hypot((i + .5) * CS - px, (j + .5) * CS - pz) - CS * .71) < far + CS);
+    }
     _push.set(px, 0, pz); this.meadow.update(px, pz, _push);
     return want.length - built;
   }
   clear() { for (const ch of this.chunks.values()) { this.collide.removeAll(ch.colliders); ch.dispose(); } this.chunks.clear(); this.meadow.clear(); live.ver++; }
 }
+// cores (Roy 29.10): one chunk's numbers, for the chunk worker (chunkworker.js; mgr: the sites' reserved yards)
+export function chunkData(ci, cj, mgr) { return new Chunk(ci, cj).compute(mgr); }
 // the wild's tree and bush shapes and their swaying material, for the planted trees in towns and farms (citykit.js)
 export function vegKit() { return { veg: vegGeometry(), treeMat: treeMaterial(), natMat: natMaterial(), solid: SOLID }; }

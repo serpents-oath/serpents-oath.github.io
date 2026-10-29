@@ -227,7 +227,7 @@ function planOf(p) {
 // the wall's radius towards angle a (atan2(z, x) round the square): an oval with a slow wobble, never past the place
 function wallShape(S) {
   const [e, j] = S.plan.shape || [0, 0], ph = S.plan.ph || 0, base = S.p.r * (S.plan.size ?? .92) / (1 + e + j);
-  S.rwA = (a) => base * (1 + e * Math.cos(2 * (a - ph)) + j * Math.sin(3 * a + ph * 2));
+  S.rwK = { base, e, j, ph }; S.rwA = (a) => T.wallRadius(S.rwK, a); // (the same sum terrain.js wallRadius: the chunk worker draws the town ground's edge from rwK)
   S.rwAt = (x, z) => S.rwA(Math.atan2(z - S.cz, x - S.cx));
   return base * (1 + e * .5);
 }
@@ -573,7 +573,7 @@ function planCity(ctx, S) {
   // --- streets: rings round the square and lanes out to the wall, all paved; the square too
   if (S.ago) T.addPave({ x: cx, z: cz, hw: S.ago.hu + 1, hd: S.ago.hv + 1, rot: S.ago.a }); else T.addPave({ x: cx, z: cz, r: S.plazaR + 1.5 });
   // no lawn inside the walls: trodden earth and courtyard flags everywhere the paving and the houses leave (chunks.js)
-  T.addTownGround({ x: cx, z: cz, R: Rmax + 4, r: (a) => rwA(a) - 2, soft: 3 });
+  T.addTownGround({ x: cx, z: cz, R: Rmax + 4, r: (a) => rwA(a) - 2, wall: { ...S.rwK, inset: 2 }, soft: 3 });
   const inAgo = (x, z, m = 0) => { if (!S.ago) return Math.hypot(x - cx, z - cz) < S.plazaR + m; const [u, v] = S.ago.loc(x, z); return Math.abs(u) < S.ago.hu + m && Math.abs(v) < S.ago.hv + m; };
   const streets = [];
   const roadAngs = gates.map((q) => Math.atan2(q.z - cz, q.x - cx)).sort((a, b) => a - b);

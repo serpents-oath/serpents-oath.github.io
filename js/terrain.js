@@ -543,6 +543,7 @@ function cragAt(x, z, sd) {
 // Added to the land before the roads (their beds cut through) and the pads; planCaves keeps hills off rivers and lots.
 const idxHill = makeIndex();
 export function addCaveHill(x, z, ry, H, R) {
+  jot(['cave', [x, z, ry, H, R]]);
   const q = { x, z, c: Math.cos(ry), s: Math.sin(ry), H, R, back: R * .5, ph: hash2(x, z) * 40 };
   const E = R * 1.3 + q.back + 3; q.E = E; addToIndex(idxHill, q, x - E, z - E, x + E, z + E); return q;
 }
@@ -592,7 +593,7 @@ export function zoneAt(x, z) {
 }
 export function moistureAt(x, z) { return fbm(x / 1600 + 11, z / 1600 - 7, 3) * .5 + .5 - z / HALF * .08; }
 let BIOME_HOOK = null;
-export const setBiomeHook = (f) => { BIOME_HOOK = f; };
+export const setBiomeHook = (f, spec) => { BIOME_HOOK = f; if (spec?.mod) jot(['hook', spec]); else journal.bad = true; }; // (spec: {mod, spec} the worker rebuilds it from, chunkworker.js)
 // biome of a ground point (h = height there, slope = rise per unit)
 export function biomeAt(x, z, h, slope = 0, sd = null) {
   if (h < -.05) return B.SEA;
@@ -695,8 +696,28 @@ function layRoad(way, hard, extra) {
 }
 let ready = false;
 export const terrainReady = () => ready;
+// cores (Roy 29.10: "the game is too heavy for players' PCs, can we split the work across the CPU cores?"): every change
+// made to the land, in order, as plain data (initTerrain and each add* below), so the chunk worker (chunkworker.js) holds
+// the very same land and builds the chunks off the main thread, bit for bit what they are here. A change that can't be put
+// as data (a function: a town ground's edge without its wall numbers, a biome hook without its spec) marks the journal bad
+// and the chunks are built here, as before. (Bridge decks are not in it: no chunk's build reads them.)
+export const journal = { list: [], bad: false, off: false };
+let jDepth = 0; // (a change made inside another, addCanal's cuts, is replayed by that one)
+function jot(e) { if (jDepth || journal.off) return; if (journal.bad) return; try { journal.list.push(structuredClone(e)); } catch (err) { journal.bad = true; journal.list.length = 0; } }
+// the worker's side: one journal entry, done again (hooks: the biome hooks it knows by name, chunkworker.js)
+export function replay(e, hooks = {}) {
+  const [op, a] = e;
+  if (op === 'init') initTerrain(); else if (op === 'flat') addFlat(...a); else if (op === 'road') addRoad(...a); else if (op === 'cut') addCut(...a);
+  else if (op === 'pave') addPave(a); else if (op === 'canal') addCanal(...a); else if (op === 'field') addField(a); else if (op === 'cave') addCaveHill(...a);
+  else if (op === 'town') { if (a.wall) a.r = (ang) => wallRadius(a.wall, ang) - a.wall.inset; addTownGround(a); }
+  else if (op === 'hook') { const f = hooks[a.mod]; if (!f) throw new Error('no biome hook ' + a.mod); setBiomeHook(f(a.spec), a); }
+  else throw new Error('journal: ' + op);
+}
+// a walled town's radius towards angle a (poi.js wallShape: an oval with a slow wobble), here so the worker draws the same edge
+export const wallRadius = (K, a) => K.base * (1 + K.e * Math.cos(2 * (a - K.ph)) + K.j * Math.sin(3 * a + K.ph * 2));
 export function initTerrain(onProgress = () => {}) {
   if (ready) return;
+  jot(['init']);
   buildCoast(); onProgress(.3);
   for (const r of RANGES) {
     r.seg = r.pts.map(([u, v]) => [W(u), W(v)]); r.w = W(r.w);
@@ -738,6 +759,7 @@ export function initTerrain(onProgress = () => {}) {
 }
 // flat building pads: towns, landmarks, camps. h defaults to the ground height there (never below the shore).
 export function addFlat(x, z, r, fall = 14, h = null) {
+  jot(['flat', [x, z, r, fall, h]]);
   const f = { x, z, r, fall, h: h ?? Math.max(1.4, roadHeight(x, z)) };
   addToIndex(idxFlat, f, x - r - fall, z - r - fall, x + r + fall, z + r + fall);
   return f;
@@ -747,6 +769,7 @@ export function addFlat(x, z, r, fall = 14, h = null) {
 // on a main road; the rugged country keeps off it as off every road (buildClear again). Its `spur` keeps the online spawn
 // (online/play.js) off it.
 export function addRoad(way, extra = {}) {
+  jot(['road', [way, extra]]);
   const road = layRoad(way, way.map((_, i) => i === way.length - 1), { spur: true, ...extra });
   buildClear(); return road;
 }
@@ -770,6 +793,7 @@ export function waterAt(x, z, h, sd) {
 }
 // cut a rectangular chasm into the ground (local box rotated by rot), `depth` below the surrounding pad
 export function addCut(x, z, hw, hd, rot, bottom) {
+  jot(['cut', [x, z, hw, hd, rot, bottom]]);
   const c = { x, z, hw, hd, c: Math.cos(rot), s: Math.sin(rot), bottom, cut: true };
   const R = Math.hypot(hw, hd) + 4;
   addToIndex(idxFlat, c, x - R, z - R, x + R, z + R);
@@ -781,6 +805,7 @@ export function addCut(x, z, hw, hd, rot, bottom) {
 // square agora; local x = dx cos + dz sin). paveAt is how far inside the nearest paving a point lies (negative outside),
 // which the ground shader turns into cobbles.
 export function addPave(p) {
+  jot(['pave', p]);
   if (p.r != null) addToIndex(idxPave, p, p.x - p.r, p.z - p.r, p.x + p.r, p.z + p.r);
   else if (p.hw != null) { p.c = Math.cos(p.rot || 0); p.s = Math.sin(p.rot || 0); const R = Math.hypot(p.hw, p.hd) + 1; addToIndex(idxPave, p, p.x - R, p.z - R, p.x + R, p.z + R); }
   else addToIndex(idxPave, p, Math.min(p.ax, p.bx) - p.w, Math.min(p.az, p.bz) - p.w, Math.max(p.ax, p.bx) + p.w, Math.max(p.az, p.bz) + p.w);
@@ -825,6 +850,9 @@ export function deckAt(x, z, noSteps) {
 // A canal: water along a polyline at the given levels (one per point), cut into whatever pad the town flattened, so the
 // water stays even inside a square. It joins the river list, so the water mesh and its flow pick it up.
 export function addCanal(id, pts, w, level) {
+  jot(['canal', [id, pts, w, level]]); jDepth++; try { return addCanal0(id, pts, w, level); } finally { jDepth--; }
+}
+function addCanal0(id, pts, w, level) {
   const r = { id, w, pts, level, canal: true };
   rivers.push(r);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -842,6 +870,7 @@ export function addCanal(id, pts, w, level) {
 const FIELDS = new Map(), FG = 64;
 export const fieldList = [];
 export function addField(f) {
+  jot(['field', f]);
   f.c = Math.cos(f.rot); f.s = Math.sin(f.rot); fieldList.push(f);
   const R = Math.hypot(f.hw, f.hd);
   for (let i = Math.floor((f.x - R) / FG); i <= Math.floor((f.x + R) / FG); i++) for (let j = Math.floor((f.z - R) / FG); j <= Math.floor((f.z + R) / FG); j++) {
@@ -863,7 +892,7 @@ export function fieldAt(x, z) {
 // Inside a town the ground between the houses is trodden earth and courtyard stone, not lawn: {x, z, R, r(a), soft}
 // regions (r: the edge's distance at angle a, at most R; soft: how wide the edge blends into the grass outside).
 const TGROUND = [];
-export function addTownGround(q) { q.soft ??= 4; TGROUND.push(q); return q; }
+export function addTownGround(q) { if (q.r && !q.wall) journal.bad = true; else jot(['town', q.r ? { ...q, r: null } : q]); q.soft ??= 4; TGROUND.push(q); return q; }
 export function townGroundAt(x, z) {
   for (const q of TGROUND) {
     const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz > q.R * q.R) continue;
