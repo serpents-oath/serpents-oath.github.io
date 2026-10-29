@@ -7,7 +7,7 @@
 //             no path, not above her level, known in her saved world or character_skills, priced; once: REFUND_DONE); the
 //             purse; and the page's stand-in (jobsdev.js) answering the same sequence the same way (in the game part)
 //   game      an online dev start at level 60 with no job: the free Water (3.10), Chiron at once (over 10), the quest
-//             shortcut (over 40: a quest whose tier she has passed starts at its last step; 40 and under, or the tier of her
+//             (Roy 29.10: no quest shortcut any more: a job quest is walked whole at any level; the old lines: over 40 a quest whose tier she has passed started at its last step; 40 and under, or the tier of her
 //             level: the whole quest), the first oath (the level stays; other jobs' skills grey; the server pays them back
 //             once, into the purse; the skills the page paid before 9a are not paid again), the second oath (every tier of
 //             the new job comes back; Set 1 is what she wore)
@@ -93,7 +93,7 @@ if (want('game')) {
     await quiet(page);
     await freshServer(page);
     const base = await page.evaluate(() => { const g = __g; return { beta: !!g.jobsBeta, wrapped: !!g.quests?.__jobsBeta, lethe: g.hero.count('lethe_water'), job: g.jobs.active, lv: g.hero.level }; });
-    ok('game: g.jobsBeta is there and the quests are wrapped', base.beta && base.wrapped, base);
+    ok('game: g.jobsBeta is there; the quests are not wrapped any more (Roy 29.10: no shortcut)', base.beta && !base.wrapped, base);
     ok('game 3.10 / 17.4: a character with no job holds the free Water of Lethe', base.lethe >= 1 && !base.job && base.lv === 60, base);
     // Chiron: over 10 with no job, he comes at once (no waiting for 8: she is long past it)
     await page.waitForFunction(() => !!__g.flags.jp?.chironMet, null, { timeout: 180000, polling: 200 }).catch(() => {});
@@ -114,29 +114,14 @@ if (want('game')) {
       ok('game: jobsdev.js answers the SQL\'s job_refund sequence the same way (codes, sum, skills)', dev.every((x) => x.same), dev.filter((x) => !x.same));
     }
 
-    // ---- the quest shortcut (17.4)
+    // ---- no quest shortcut (Roy 29.10: "a character who has passed a job quest's level does NOT skip to the last step; the full
+    // quest stays available and can always be taken, whatever her level")
     const sc = await page.evaluate(async () => {
       const g = __g, B = g.jobsBeta, H = g.hero, Q = g.quests, { QUESTS } = await import('/js/quests.js'), by = (id) => QUESTS.find((q) => q.id === id);
-      const at = (id, lv) => { const l0 = H.level; H.level = lv; const i = B.shortcutStep(by(id)); H.level = l0; return i; };
-      const steps = (id) => by(id)?.steps.map((s) => s.k + (s.id ? ':' + s.id : '')) || null;
-      const take = (id, lv) => { const l0 = H.level; H.level = lv; Q.begin(id, 'Test'); const s = Q.act[id]?.s; const st = Q.stepsOf(by(id)).map((x) => x.done); Q.leaveStep(by(id)); delete Q.act[id]; H.level = l0; return { s, st }; };
-      return {
-        arc1: { steps: steps('q_job_arc_1'), at35: at('q_job_arc_1', 35), at40: at('q_job_arc_1', 40), at41: at('q_job_arc_1', 41), at60: at('q_job_arc_1', 60) },
-        rog1: { steps: steps('q_job_rog_1'), at60: at('q_job_rog_1', 60) },
-        arc2: { steps: steps('q_job_arc_2'), at60: at('q_job_arc_2', 60), at79: at('q_job_arc_2', 79), at80: at('q_job_arc_2', 80) },
-        arc3: { at149: at('q_job_arc_3', 149), at150: at('q_job_arc_3', 150) },
-        arc5: { at300: at('q_job_arc_5', 300) },
-        mag2: { id: QUESTS.find((q) => /^q_job_mag_2_/.test(q.id))?.id, at80: at(QUESTS.find((q) => /^q_job_mag_2_/.test(q.id))?.id, 80) },
-        other: B.shortcutStep(by('q_four_paths')),
-        took60: take('q_job_war_1', 60), took35: take('q_job_mag_1', 35),
-        war1: steps('q_job_war_1'), mag1: steps('q_job_mag_1'),
-      };
+      const take = (id, lv) => { const l0 = H.level; H.level = lv; Q.begin(id, 'Test'); const s = Q.act[id]?.s, short = Q.act[id]?.short; Q.leaveStep(by(id)); delete Q.act[id]; H.level = l0; return { s, short: !!short }; };
+      return { fn: typeof B.shortcutStep, took60: take('q_job_war_1', 60), took35: take('q_job_mag_1', 35), arc2at200: take('q_job_arc_2', 200), arc3at300: take('q_job_arc_3', 300) };
     });
-    const lastBefore = (st) => { let i = st.length - 1; while (i > 0 && /:back$|^return/.test(st[i])) i--; return i; };
-    ok('game 17.4: the first oath\'s trial at 35 or 40: the whole quest; over 40: only the last step (before "go back")', sc.arc1.at35 === -1 && sc.arc1.at40 === -1 && sc.arc1.at41 === lastBefore(sc.arc1.steps) && sc.arc1.at60 === lastBefore(sc.arc1.steps) && sc.rog1.at60 === lastBefore(sc.rog1.steps), sc.arc1);
-    ok('game 17.4: a tier quest only once her level passed its tier (tier 2: from 80; tier 3: from 150); the tier of her level and tier 5: the whole quest', sc.arc2.at60 === -1 && sc.arc2.at79 === -1 && sc.arc2.at80 === lastBefore(sc.arc2.steps) && sc.arc3.at149 === -1 && sc.arc3.at150 > 0 && sc.arc5.at300 === -1, { arc2: sc.arc2, arc3: sc.arc3, arc5: sc.arc5 });
-    ok('game 17.4: the mage\'s path quests too; other quests never', !sc.mag2.id || sc.mag2.at80 > 0, sc.mag2) && ok('game: q_four_paths is never cut', sc.other === -1);
-    ok('game 17.4: taken at 60, the warrior\'s trial starts at its last step, the earlier ones shown done; at 35 the mage\'s starts at its first', sc.took60.s === lastBefore(sc.war1) && sc.took60.st.slice(0, sc.took60.s).every(Boolean) && sc.took35.s === 0, { took60: sc.took60, war1: sc.war1, took35: sc.took35 });
+    ok('game (Roy 29.10): no quest shortcut: a job quest taken past its level (60, 200, 300) starts at its first step, like one taken at its level', sc.fn === 'undefined' && [sc.took60, sc.took35, sc.arc2at200, sc.arc3at300].every((x) => x.s === 0 && !x.short), sc);
 
     // ---- the first oath: level, locks, the refund from the server
     const first = await page.evaluate(async () => {

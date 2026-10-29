@@ -11,7 +11,7 @@
 //   basic     11: each tier's basic spell is her basic blow (it flies, costs its flat mana); the needs (a wand or a staff)
 //   quests    15.5 / 15.7 / 17.4: Circe's and Iaso's roads (the door picks the path), every new step kind played (heal, fight,
 //             guard, escort, Hades, feed, keys, notes), a road walked to its end and the tier raised, an ultimate trial and its
-//             ultimate bought, the shortcut of 17.4, the path changed at the other master (11)
+//             ultimate bought, no shortcut at 160 (Roy 29.10: the road walked whole), the path changed at the other master (11)
 //   shops     16.2 / 16.3 / 6.6: the Sibyl sells her path's spells but not the ultimates; Telchis the sets' pieces of her level
 //   shots     he + en: each tier's ultimate on both paths, and one road of each tier (SHOTS=/mnt/.../fixes-2710/jobs/mage)
 //   campaign  branch vs master (git archive of BASE_REF): the same skills and numbers, no mage module, no new quests
@@ -407,10 +407,10 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
       const u1 = await page.evaluate(() => ({ has: __g.hero.skills.includes('skill_086'), d: __g.hero.count('drachma') }));
       ok(`quests 15.7: the champion beaten, Circe teaches ${'skill_086'} for ${price} (the temples' price x1.5)`, (await st('q_ult_mag_2_hecate')).done && u1.has && d0 - u1.d === price, { u1, d0, price });
 
-      // -- 17.4: a mage already past a road's levels walks only its last step
+      // -- (Roy 29.10: no shortcut any more) a mage already past a road's levels still walks it whole, from its first step
       await mage(page, 160, 2, 'hecate'); await page.evaluate(() => { const Q = __g.quests; Q.done.delete('q_job_mag_3_hecate'); delete Q.act.q_job_mag_3_hecate; }); // (walked above on this page)
       await home('circe'); const r174 = await talk('circe', ['road to job 3']);
-      ok('quests 17.4: at 160 on job 2, the road to job 3 starts at its last step (back to Circe)', (await st('q_job_mag_3_hecate')).step === 'back', r174.asked);
+      { const s3 = await st('q_job_mag_3_hecate'); ok('quests (Roy 29.10): at 160 on job 2, the road to job 3 starts at its first step (no shortcut to the last)', s3.act && s3.step !== 'back' && await page.evaluate(() => __g.quests.act.q_job_mag_3_hecate?.s === 0 && !__g.quests.act.q_job_mag_3_hecate?.short), { s3, asked: r174.asked }); }
 
       // -- 11: the path changed at the other master (a Water of Lethe and 500 + 20 x her level)
       await mage(page, 60, 2, 'hecate', { lethe: 1 }); await page.evaluate(() => __g.give('drachma', 5000));
