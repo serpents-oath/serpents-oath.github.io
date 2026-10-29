@@ -28,7 +28,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const KEYS = { party: 'party', guild: 'guild', friends: 'friends' };
 
 function css() {
-  if (document.getElementById('so-social-css')) return;
+  if (document.getElementById('so-social-css') || !import.meta.url) return; // no url: the launcher's build has it in style.css
   const l = document.createElement('link'); l.id = 'so-social-css'; l.rel = 'stylesheet'; l.href = new URL('./social.css', import.meta.url).href;
   document.head.appendChild(l);
 }

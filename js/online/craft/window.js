@@ -164,7 +164,7 @@ export function openCraft(g, { npc, forge, where = 'town' } = {}) {
 }
 
 export function ensureCss() {
-  if (document.getElementById('so-craft-css')) return;
+  if (document.getElementById('so-craft-css') || !import.meta.url) return; // no url: the launcher's build has it in style.css
   const l = document.createElement('link'); l.id = 'so-craft-css'; l.rel = 'stylesheet'; l.href = new URL('./craft.css', import.meta.url).href;
   document.head.appendChild(l);
 }

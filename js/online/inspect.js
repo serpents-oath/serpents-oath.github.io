@@ -75,6 +75,7 @@ export function putIcon(el, id) {
   try { const u = iconFor(id); if (typeof u === 'string') real(u); else u?.then?.((x) => { if (x) real(x); }).catch(() => {}); } catch { /* no icon */ }
 }
 export function onlineCss() {
+  if (!import.meta.url) return; // the launcher's one-file build: these sheets are in its style.css (launcher/build/build-content.mjs)
   for (const [id, href] of [['so-social-css', new URL('./social/social.css', import.meta.url).href], ['so-trade-css', new URL('./trade.css', import.meta.url).href]]) {
     if (document.getElementById(id)) continue;
     const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
