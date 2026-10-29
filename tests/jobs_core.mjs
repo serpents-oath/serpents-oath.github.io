@@ -163,7 +163,7 @@ if (want('game')) {
     const again = await page.evaluate(async () => { __g.jobs.oathCheck(); __g.hero.gainExp(5); await new Promise((r) => setTimeout(r, 300)); return !!document.querySelector('#secondoath'); });
     ok('game 5.2: only once (another check, a level later: nothing)', !again);
     // the skills window before a second job: the job bar, no switch button
-    await page.keyboard.press('KeyK'); await sleep(700);
+    await page.keyboard.press('KeyK'); await page.waitForSelector('#skillwin .jobbar', { timeout: 15000 }).catch(() => {}); // (a loaded machine is slow to open it)
     const bar1 = await page.evaluate(() => ({ bar: !!document.querySelector('#skillwin .jobbar'), sw: !!document.querySelector('#skillwin .jobbar .jsw') }));
     ok('game: the skills window shows the job bar, no Switch Main yet', bar1.bar && !bar1.sw, bar1);
     await page.keyboard.press('KeyK'); await sleep(300); await page.evaluate(() => __g.ui?.closeSkills?.()); // (jobs-places: the K above lands on the focused tree and leaves it open on master too; close it for sure)
