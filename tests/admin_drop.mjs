@@ -181,7 +181,8 @@ if (want('campaign')) {
   await shot(page, 'campaign_buff_en.png');
   const st = await page.evaluate(() => { const r = []; for (let i = 0; i < 4; i++) r.push(__g.expPotion.drink()); return { r, left: __g.expPotion.left(), mult: __g.expMult() }; });
   ok('stacking: each adds 30 min up to 2 hours, the fifth is refused, still x2', st.r.join() === 'true,true,true,false' && st.left > 7100 && st.left <= 7200 && st.mult === 2, st);
-  const pz = await page.evaluate(async () => { __g.paused = true; const a = __g.expPotion.left(); await new Promise((r) => setTimeout(r, 2600)); const b = __g.expPotion.left(); __g.paused = false; await new Promise((r) => setTimeout(r, 2600)); return { a, b, c: __g.expPotion.left() }; });
+  // (the clock rides the game's frames: on a busy software-GL page a beat can take seconds, so it is polled, not timed)
+  const pz = await page.evaluate(async () => { __g.paused = true; await new Promise((r) => setTimeout(r, 500)); const a = __g.expPotion.left(); await new Promise((r) => setTimeout(r, 3000)); const b = __g.expPotion.left(); __g.paused = false; for (let i = 0; i < 120 && __g.expPotion.left() > b - 1; i++) await new Promise((r) => setTimeout(r, 500)); return { a, b, c: __g.expPotion.left() }; });
   ok('play time: the clock stops while paused and runs in play', pz.a === pz.b && pz.c < pz.b - 1, pz);
   // a real save and reload (a slot, then Continue)
   const sv = await page.evaluate(async () => { const S = await import('/js/save.js'); S.setActiveSlot(1); __g.noSave = false; __g.autosave(); const s = JSON.parse(localStorage.getItem('serpents-oath-save-1') || 'null'); return { boost: s?.flags?.expBoost, n: s?.hero?.items?.exp_potion || 0, left: __g.expPotion.left() }; });
@@ -195,7 +196,7 @@ if (want('campaign')) {
   ok('reloaded: still double EXP, the time left kept', back.mult === 2 && back.left > 7000 && back.left <= sv.boost, { back, saved: sv.boost });
   await page.waitForFunction(() => /^1:59:\d\d$/.test(document.querySelector('#bufftray .bt[data-id="exp_potion"] b')?.textContent || ''), null, { timeout: 60000 }).catch(() => {});
   ok('reloaded: the HUD tile is back (h:mm:ss)', await page.evaluate(() => /^1:59:\d\d$/.test(document.querySelector('#bufftray .bt[data-id="exp_potion"] b')?.textContent || '')));
-  const end = await page.evaluate(async () => { __g.flags.expBoost = 1.5; await new Promise((r) => setTimeout(r, 3200)); return { left: __g.expPotion.left(), mult: __g.expMult(), flag: 'expBoost' in __g.flags }; });
+  const end = await page.evaluate(async () => { __g.flags.expBoost = 1.5; for (let i = 0; i < 120 && __g.expMult() > 1; i++) await new Promise((r) => setTimeout(r, 500)); return { left: __g.expPotion.left(), mult: __g.expMult(), flag: 'expBoost' in __g.flags }; });
   ok('it runs out: EXP back to x1, the flag gone', end.left === 0 && end.mult === 1 && !end.flag, end);
   // Hebrew: the help list and a drop
   await page.evaluate(() => { localStorage.setItem('serpents-oath-lang', 'he'); });
@@ -215,6 +216,10 @@ if (want('campaign')) {
   await he.page.mouse.move(640, 120);
   await he.page.waitForFunction(() => document.querySelector('#bufftray .bt[data-id="exp_potion"]')?.style.backgroundImage, null, { timeout: 120000 }).catch(() => {});
   await sleep(500); await shot(he.page, 'campaign_buff_he.png');
+  // the vial on the ground (its world model): one laid 2.5 m from her, held there a moment for the picture
+  await he.page.evaluate(() => { const p = __g.player.pos, L = __g.tossLoot('exp_potion', 1, p.x + 2.2, p.z + 1.2); if (L) L.away = 99; });
+  await sleep(2500); await shot(he.page, 'campaign_ground_he.png');
+  await he.page.evaluate(() => { for (const L of __g.pickups) if (L.id === 'exp_potion' && L.away === 99) L.away = 0; });
   await openUse(he.page); await sleep(1200);
   const hb = await he.page.$('#inventory .bcell[data-k="item:exp_potion"]'); if (hb) { await hb.hover(); await sleep(900); }
   await shot(he.page, 'campaign_usetab_he.png');

@@ -20,7 +20,7 @@ export const EXPP = {
   mult: 2,        // EXP x2 while one runs (never more, however many were drunk)
   secs: 1800,     // s of play per potion
   max: 7200,      // s waiting at most (four potions); a fifth is refused until the time runs down
-  step: 2,        // s: the longest one tick of the clock may count (a frozen tab, a sleeping laptop count as nothing more)
+  step: 5,        // s: the longest one beat of the clock may count (the end of a pause, a frozen tab, a sleeping laptop count as nothing more)
   serverDay: 4 * 3600, // the server's own cap: boosted seconds a character may claim in 24 hours (the migration's p_budget)
 };
 export const EXPP_TEXT = {
