@@ -42,7 +42,10 @@ async function run(tag, q) {
   ok(`${tag}: in play the pad is not in a window`, !s.padnav && !s.pause, s);
   // walk
   const p0 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
+  // (held for game time, not the wall clock: the first frames after boot can take seconds each on a busy machine, and 1.2 s held
+  // then saw no frame at all, "moved 0", while the stick itself was read; up to 90 s of wall time, until she covered .5 m)
   await axes(page, [1, 0, 0, 0]); await sleep(1200);
+  await page.waitForFunction((p0) => Math.hypot(__g.player.pos.x - p0.x, __g.player.pos.z - p0.z) > .5, p0, { timeout: 90000, polling: 150 }).catch(() => {});
   const p1 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
   await axes(page, [0, 0, 0, 0]); await frames(page, 4);
   const moved = Math.hypot(p1.x - p0.x, p1.z - p0.z);
@@ -78,7 +81,9 @@ async function run(tag, q) {
   ok(`${tag}: B closes the satchel`, !s.inv, s);
   // after the windows she walks again
   const q0 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
-  await axes(page, [0, 1, 0, 0]); await sleep(1000); await axes(page, [0, 0, 0, 0]);
+  await axes(page, [0, 1, 0, 0]); await sleep(1000);
+  await page.waitForFunction((q0) => Math.hypot(__g.player.pos.x - q0.x, __g.player.pos.z - q0.z) > .5, q0, { timeout: 90000, polling: 150 }).catch(() => {});
+  await axes(page, [0, 0, 0, 0]);
   const q1 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
   ok(`${tag}: she walks again after the windows`, Math.hypot(q1.x - q0.x, q1.z - q0.z) > .5);
   ok(`${tag}: no page errors`, errors.length === 0, errors.slice(0, 2));

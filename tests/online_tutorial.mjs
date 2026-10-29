@@ -44,8 +44,11 @@ for (let i = 0; i < 12 && (await st()).s === 1; i++) { await page.keyboard.press
 ok('after his words: run', (await st()).s === 2, await st());
 // 2 run: hold sprint and walk
 const sprint = await page.evaluate(async () => { const { keys } = await import('/js/keys.js'); return [keys.keyOf('sprint'), keys.keyOf('up')]; });
+// (the step counts 1.2 s of running at most .25 s a frame: on a crowded machine (a few frames a second) 2.5 s held was not
+// always enough, so the keys are held until the step ticks, up to 90 s)
 await page.keyboard.down(sprint[0]); await page.keyboard.down(sprint[1]); await sleep(1200);
-await sleep(1300); await page.keyboard.up(sprint[1]); await page.keyboard.up(sprint[0]);
+for (let w0 = Date.now(); Date.now() - w0 < 90000 && (await st()).s === 2;) await sleep(300);
+await page.keyboard.up(sprint[1]); await page.keyboard.up(sprint[0]);
 for (let i = 0; i < 10 && (await st()).s === 2; i++) await sleep(300);
 for (let i = 0; i < 10 && (await page.evaluate(() => __g.ui.talking)); i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();

@@ -356,7 +356,9 @@ try {
     const m = await packsAlong('master'), b = await packsAlong('branch');
     const sum = (r, k) => r.route.reduce((a, x) => a + x[k], 0);
     console.log('      packs within 90 m along the route (master | branch):', m.route.map((x, i) => `${x.at} ${x.packs}/${x.monsters} | ${b.route[i].packs}/${b.route[i].monsters}`).join(', '));
-    ok('spots: master has no fixed monster spots, the branch has many', m.spots === 0 && b.spots > 800, { master: m.spots, branch: b.spots });
+    // (written on the spots' branch, when master had none; since the spots merged master has them too, so only the branch's
+    // count is checked; MASTER_REF of a commit before them still shows 0 there)
+    ok('spots: the branch has many fixed monster spots (master before them had none)', b.spots > 800, { master: m.spots, branch: b.spots });
     // Roy 27.10: online the random ring is off (the same monsters for everyone, online/mobs.js RING_ONLINE): the small spots took
     // its place, at about the ring's density (master here: the ring AND the big spots)
     ok('spots: about as many monsters round her along the route as on master (ring off, small spots instead)', sum(b, 'monsters') > sum(m, 'monsters') * .75, { master: sum(m, 'monsters'), branch: sum(b, 'monsters'), packs: [sum(m, 'packs'), sum(b, 'packs')] });

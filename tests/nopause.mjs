@@ -49,6 +49,12 @@ async function boot(mode) {
   await page.addInitScript(() => { try { for (const k of ['so_winpos_v1', 'so_winpos_v2']) localStorage.removeItem(k); } catch { /* */ } });
   await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=30&story=ch2&lang=en&gfx=low&place=larisa&dx=60&dz=60&mode=${mode}`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene && !__g.paused, null, { timeout: 300000 });
+  // online: a character of 30 with no job meets Chiron at once (jobplaces.js arrive(), since the jobs places merge 61e4e39), and
+  // far from Elaia that is a talk that holds the fight (calm) until it is read; this test is about windows, so he has come already
+  await page.evaluate(async () => {
+    const g = __g; (g.flags.jp ||= {}).chironMet = 1;
+    const w0 = Date.now(); while (g.jobPlaces?.people?.arriving && Date.now() - w0 < 120000) { g.ui?._adv?.(); await new Promise((r) => setTimeout(r, 300)); }
+  });
   await sleep(1500);
   // test hooks: count every 'attack' edge (a blow), and keep a handle on the input module (the game's own instance)
   await page.evaluate(async () => {
