@@ -13,7 +13,7 @@ import { L } from './text.js';
 
 export const TOSS = {
   life: 300,  // s: a thrown item lies this long in the campaign (a monster's drop: 120 s); online netloot's LOOT.life (150 s)
-  away: 3.9,  // m: she must first step this far from it (the pick-up pull reaches 3.5 m), or it would fly back to her at once
+  away: 5.4,  // m: she must first step this far from it (the pick-up pull reaches 5 m, entities.js Loot), or it would fly back to her at once
   ahead: 1.1, // m: it lands this far in front of her
   // an item worth a word before it goes: Epic or better (an Epic / Legendary / Heroic weapon or piece, a set piece, an Epic item)
   valuable: new Set(['epic', 'legendary', 'mythic', 'heroic']),
