@@ -36,6 +36,9 @@ export async function startPg({ db = 'jobs_test', upTo = null } = {}) {
     migrate: (f) => file(path.join(dir, f)),
     q(sql, uid) { const o = psql(['-d', db, '-At', '-F', '|'], withUid(sql, uid)); return o.split('\n').filter((l) => l !== ''); },
     one(sql, uid) { return this.q(sql, uid)[0]; },
+    // every job quest passed in the character's saved world (20261106120000_server_checks.sql: job_advance asks for the quest;
+    // the jobs tests that check other rules start past it). Needs that migration applied.
+    jobQuestsDone(id) { this.q(`update public.characters set world = jsonb_set(case when jsonb_typeof(world) = 'object' then world else '{}'::jsonb end, '{quests}', jsonb_build_object('done', (select coalesce(jsonb_agg(quest_id order by quest_id), '[]'::jsonb) from private.job_quest))) where id = '${id}'`); },
     err(sql, uid) {
       try { this.q(sql, uid); return 'NO_ERROR'; }
       catch (e) { const m = String(e.stderr || e.message).match(/ERROR:\s+([A-Z_]+)/); return m ? m[1] : String(e.stderr || e.message).slice(0, 200); }

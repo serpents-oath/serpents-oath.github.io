@@ -105,6 +105,8 @@ export const JX = {
     QUEST_CLAIMED: L('את מי הלתה של המשימה הזו כבר קיבלת.', "You already got this quest's Water of Lethe.", 'Ya recibiste el Agua del Lete de esta misión.'),
     QUEST_INVALID: L('המשימה הזו לא נותנת מי לתה.', "This quest gives no Water of Lethe.", 'Esta misión no da Agua del Lete.'),
     NO_DRACHMA: L('אין לך מספיק דרכמות.', "You don't have enough drachmas.", 'No tienes suficientes dracmas.'),
+    // Roy 29.10: "the server must require the job quest before a job advance" (20261106120000_server_checks.sql)
+    QUEST_NEEDED: L('קודם צריך לעבור את המשימה של המדריך.', "First pass the master's quest.", 'Primero supera la misión del maestro.'),
   },
   replaced: L('{old} נשמר בצד. עכשיו את {title}.', '{old} is set aside. You are now a {title}.', '{old} queda guardada. Ahora eres {title}.'),
   letheGot: L('קיבלת מי לתה.', 'You received a Water of Lethe.', 'Recibiste un Agua del Lete.'),
@@ -297,6 +299,9 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     if (!H) return { ok: false, code: 'NO_HERO' };
     const first = !job(), second = !first && jobId !== job();
     if (!first && !second) await g.onlineProgress?.flush?.(); // (the tier needs the level the server has)
+    // the server reads the quest in front of the advance from the saved world (QUEST_NEEDED, 20261106120000_server_checks.sql):
+    // save it now (S.call then sends the rev this save got back)
+    { const rec = g.onlineRecord?.(); if (rec && g.online?.save && !g.online.stale) await g.online.save(rec, { now: true }); }
     const r = await S.call('job_advance', { p_job: jobId, p_path: path });
     if (!r.ok) { const e = JX.err[r.code]; if (e) toast(e); return r; }
     if (first) {
@@ -420,8 +425,8 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     firstOath: (j) => J.advance(j),
     secondOath: (j) => J.advance(j),
     advance: (path) => J.advance(job(), path),
-    // spec 5.7: "replace a job: Water of Lethe + drachmas; the old job is archived" (Roy 28.10). The water is the server's
-    // (replace_job takes it); the drachmas are the game's, like every price: 500 + 20 a level of the job that leaves
+    // spec 5.7: "replace a job: Water of Lethe + drachmas; the old job is archived" (Roy 28.10). Both are the server's: replace_job
+    // takes the water and 500 + 20 a level of the job that leaves (20261102140000_jobs_t1.sql); this price is only shown and checked first
     price: (o = job()) => 500 + 20 * ((o === job() ? H?.level : jobsNow()[o]?.level) | 0),
     replace: async (o, n) => {
       if (!H) return { ok: false, code: 'NO_HERO' };

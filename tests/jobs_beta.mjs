@@ -63,6 +63,7 @@ if (want('sql')) {
     const seq = [], call = (name, args, sql) => { const e = pg.err(sql, u); seq.push({ name, args, code: e }); return e; };
     const refund = (skills, rev = row(c).rev) => `select public.job_refund('${c}', ${rev}, ${skills === null ? 'null' : `array[${skills.map((s) => `'${s}'`).join(',')}]::text[]`})`;
     ok('sql 17.4: no refund before a job -> NO_JOB', call('job_refund', { p_skills: named }, refund(named)) === 'NO_JOB');
+    pg.jobQuestsDone(c); // (the quest in front of the oath: tests/server_checks.mjs)
     pg.q(`select public.job_advance('${c}', 'warrior', ${row(c).rev})`, u); seq.push({ name: 'job_advance', args: { p_job: 'warrior' }, code: 'NO_ERROR' });
     ok('sql 17.4: the first job takes her level (60)', row(c).jobs.warrior.level === 60 && row(c).level === 60);
     ok('sql: a stale rev -> STALE_REV', pg.err(refund(named, row(c).rev + 3), u) === 'STALE_REV');

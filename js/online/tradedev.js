@@ -1,11 +1,21 @@
-// BETA ONLINE: the trade's server functions (server/supabase/migrations/20261105120000_trade.sql) in plain JavaScript, for the
+// BETA ONLINE: the trade's server functions (server/supabase/migrations/20261105120000_trade.sql, and trade_norm's
+// TRADE_UNTRADEABLE of 20261106120000_server_checks.sql) in plain JavaScript, for the
 // tests: tests/online_trade.mjs runs it in node as the server between two game pages, and tests/trade_sql.mjs runs the same
 // calls on the SQL on a real Postgres and checks the two agree. The game never loads it (no DOM; nothing here is used live).
 //   const S = tradeServer({ now: () => Date.now(), send: (topic, payload) => ... })
 //   S.addCharacter(id, { account, rev, drachma, world })     S.chars.get(id)
 //   S.rpc(account, name, args)   trade_confirm / trade_withdraw / trade_cancel / trade_state, and (the tests' stand-ins)
 //                                save_character_world and report_progress (the purse only: no bucket)
-export const NEVER = ['drachma', 'lethe_water', 'val_dress', 'battle_dress'];
+export const NEVER = ['drachma', 'lethe_water']; // TRADE_INVALID
+// TRADE_UNTRADEABLE (20261106120000_server_checks.sql private.trade_untradeable, Roy 29.10: "quest items and keys refused by the
+// SERVER too"): every quest item and key of the game, and the two creation outfits (tests/server_checks.mjs checks the list)
+export const UNTRADEABLE = ['achilles_spear', 'arcadian_hide', 'ares_bronze', 'ariadne_thread', 'battle_dress', 'boar_track', 'broken_statuette',
+  'bronze_key', 'canned_meat', 'charon_obol', 'den_key', 'fate_thread', 'fishing_net', 'fleece_thread', 'garum_jar',
+  'gaze_stone', 'gorgon_blood', 'great_feather', 'gryphon_egg', 'gryphon_nest', 'hades_cap', 'hecate_key', 'honey_jar',
+  'hoplon_shard', 'key_memory', 'key_tide', 'key_wind', 'kirrha_herb', 'lost_amphora', 'lost_scroll', 'lyre_string',
+  'mastic_resin', 'moly', 'moly_herb', 'muse_note', 'olive_branch', 'rain_ring', 'riddle_scroll', 'rose_oil',
+  'sacred_lamp', 'sacred_snakeskin', 'scythian_gorytos', 'sealed_letter', 'shepherd_flute', 'spring_water',
+  'star_shard', 'sun_shard', 'val_dress', 'venom_sac', 'wine_skin'];
 const err = (code) => Object.assign(new Error(code), { code });
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -25,6 +35,7 @@ export function tradeNorm(o) {
   for (const e of L) {
     if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'string' || typeof e[1] !== 'string' || typeof e[2] !== 'number'
       || !['i', 'w', 'g'].includes(e[0]) || !ID_RE.test(e[1]) || e[2] !== Math.floor(e[2]) || e[2] < 1 || e[2] > 9999 || NEVER.includes(e[1])) throw err('TRADE_INVALID');
+    if (UNTRADEABLE.includes(e[1])) throw err('TRADE_UNTRADEABLE');
     const k = e[0] + '\u0000' + e[1]; sum.set(k, (sum.get(k) || 0) + e[2]);
   }
   // (sorted as Postgres sorts text under the C collation the tests use: by code point)

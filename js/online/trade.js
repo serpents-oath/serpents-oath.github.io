@@ -36,7 +36,9 @@ export const TRADE = {
   poll: 1500,    // ms between asking the server while waiting for the other's confirm
 };
 export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dress']); // (the server refuses these too)
-const NO_KIND = new Set(['quest', 'key', 'coin']); // quest things and keys stay with the one who found them
+// quest things and keys stay with the one who found them; Roy 29.10: "refused by the SERVER too" (20261106120000_server_checks.sql:
+// trade_confirm answers TRADE_UNTRADEABLE for any of them, the creation outfits too)
+const NO_KIND = new Set(['quest', 'key', 'coin']);
 const ID_RE = /^[A-Za-z0-9_@.:-]{1,80}$/;
 
 export const TX = {
@@ -69,6 +71,7 @@ export const TX = {
   missing: L('חסר משהו ממה שהוצע: המסחר בוטל ושום דבר לא עבר.', 'Something offered is missing: the trade was called off and nothing moved.'),
   noDrachma: L('אין מספיק דרכמות: המסחר בוטל ושום דבר לא עבר.', 'Not enough drachmas: the trade was called off and nothing moved.'),
   failed: L('המסחר לא הצליח ({code}). שום דבר לא עבר.', "The trade didn't go through ({code}). Nothing moved."),
+  untradeable: L('חפצי משימה, מפתחות ובגדי ההתחלה לא עוברים במסחר. שום דבר לא עבר.', "Quest items, keys and starting outfits can't be traded. Nothing moved."),
   full: L('אי אפשר לקבל יותר מ־{n} מאותו דבר.', "You can't take more than {n} of one thing."),
 };
 const fmt = (o, v) => t(o).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -83,7 +86,7 @@ export function normOffer(o) {
   const L0 = o.i ?? []; if (!Array.isArray(L0) || L0.length > TRADE.max) return null;
   const sum = new Map();
   for (const e of L0) {
-    if (!Array.isArray(e) || e.length !== 3 || !['i', 'w', 'g'].includes(e[0]) || typeof e[1] !== 'string' || !ID_RE.test(e[1]) || NEVER.has(e[1]) || !Number.isInteger(e[2]) || e[2] < 1 || e[2] > TRADE.stack) return null;
+    if (!Array.isArray(e) || e.length !== 3 || !['i', 'w', 'g'].includes(e[0]) || typeof e[1] !== 'string' || !ID_RE.test(e[1]) || NEVER.has(e[1]) || (e[0] === 'i' && NO_KIND.has(ITEMS[e[1]]?.kind)) || !Number.isInteger(e[2]) || e[2] < 1 || e[2] > TRADE.stack) return null;
     const k = e[0] + '\u0000' + e[1]; sum.set(k, (sum.get(k) || 0) + e[2]);
   }
   const i = [...sum].map(([k, n]) => [...k.split('\u0000'), n]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
@@ -292,7 +295,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     if (!T || T.id !== id || T.phase !== 'confirm' || !bothLocked()) { sess?.thaw(); if (T?.id === id && T.phase === 'confirm') { T.phase = 'open'; render(); } return; } // (something changed meanwhile)
     let v;
     try { v = await rpc('trade_confirm', { p_trade: id, p_with: T.other, p_mine: T.mine, p_theirs: T.theirs, p_rev: rev }); }
-    catch (e) { sess?.thaw(); if (T?.id === id) { T.phase = 'open'; T.myLock = false; send('lock', { on: false, v: T.mv, tv: T.tv }); T.note = fmt(TX.failed, { code: e?.code || 'NETWORK' }); render(); } return; }
+    catch (e) { sess?.thaw(); if (T?.id === id) { T.phase = 'open'; T.myLock = false; send('lock', { on: false, v: T.mv, tv: T.tv }); T.note = e?.code === 'TRADE_UNTRADEABLE' ? t(TX.untradeable) : fmt(TX.failed, { code: e?.code || 'NETWORK' }); render(); } return; }
     if (T?.id !== id) return;
     waitUntil = performance.now() + TRADE.wait * 1000;
     take(v);

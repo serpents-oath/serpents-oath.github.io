@@ -1,7 +1,8 @@
 // BETA ONLINE trade: the server functions (server/supabase/migrations/20261105120000_trade.sql) on a plain local Postgres
 // (tests/sql/pg.mjs: every migration in order), and the same calls on the browser tests' stand-in (js/online/tradedev.js):
 // each step's answer and both characters' rows (world.hero, drachma, rev) must be the same on the two.
-//   the rules: an offer's shape (no drachma / Water of Lethe / creation outfit as items, at most 12 entries), my own character
+//   the rules: an offer's shape (no drachma / Water of Lethe as items, at most 12 entries; quest items, keys and the creation
+//   outfits: TRADE_UNTRADEABLE, 20261106120000_server_checks.sql; the treasure map and drachmas only still trade), my own character
 //   only, not with myself, the rev of my last save; a trade commits only on the second confirm with the same two offers;
 //   worn pieces stay; spares go first; a piece I give the last copy of leaves my lists; a new piece is marked new; asking
 //   again after it is done moves nothing twice; a save between the two confirms calls it off (STALE); a short purse or a
@@ -24,7 +25,7 @@ const ua = user('tradea'), ub = user('tradeb'), uc = user('tradec');
 const A = pg.one(`select (public.create_character('Alkmene', '${LOOK}'::jsonb)).id`, ua);
 const B = pg.one(`select (public.create_character('Bias', '${LOOK.replace('"f"', '"m"').replace('f_braids', 'm_crop').replace('f_white_dress', 'm_battle_kit')}'::jsonb)).id`, ub);
 const C = pg.one(`select (public.create_character('Kleon', '${LOOK}'::jsonb)).id`, uc);
-const WA = { hero: { weapon: 'village_blade', weapons: ['village_blade', 'set_hoplite_sword@40'], items: { potion_hp: 5, wolf_pelt: 3 }, gear: { body: 'val_dress', head: 'set_hoplite_helm@40', feet: null, back: null, shield: null }, gearOwned: ['val_dress', 'set_hoplite_helm@40', 'set_hoplite_boots@40'], spare: { 'set_hoplite_sword@40': 1, 'set_hoplite_helm@40': 1 }, newWeapons: [], newGear: ['set_hoplite_boots@40'] }, pos: [1, 2] };
+const WA = { hero: { weapon: 'village_blade', weapons: ['village_blade', 'set_hoplite_sword@40'], items: { potion_hp: 5, wolf_pelt: 3, treasure_map: 1, moly_herb: 1, bronze_key: 1 }, gear: { body: 'val_dress', head: 'set_hoplite_helm@40', feet: null, back: null, shield: null }, gearOwned: ['val_dress', 'set_hoplite_helm@40', 'set_hoplite_boots@40'], spare: { 'set_hoplite_sword@40': 1, 'set_hoplite_helm@40': 1 }, newWeapons: [], newGear: ['set_hoplite_boots@40'] }, pos: [1, 2] };
 const WB = { hero: { weapon: 'village_spear', weapons: ['village_spear'], items: { potion_mp: 1 }, gear: { body: 'battle_dress' }, gearOwned: ['battle_dress'], spare: {} } };
 const seed = (id, w, d) => pg.q(`update public.characters set world = '${JSON.stringify(w)}'::jsonb, drachma = ${d}, rev = 3 where id = '${id}'`);
 seed(A, WA, 1000); seed(B, WB, 50); seed(C, {}, 10);
@@ -56,7 +57,14 @@ const conf = (me, id, w, mine, theirs, rev) => ({ p_char: me, p_trade: id, p_wit
 // ---- refusals
 step('an item that is never traded (drachma)', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 0, i: [['i', 'drachma', 5]] }, {}, 3), 'TRADE_INVALID');
 step('the Water of Lethe', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'lethe_water', 1]] }, {}, 3), 'TRADE_INVALID');
-step('the creation outfit', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['g', 'val_dress', 1]] }, {}, 3), 'TRADE_INVALID');
+step('the creation outfit (20261106120000_server_checks.sql: TRADE_UNTRADEABLE)', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['g', 'val_dress', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+// Roy 29.10: quest items and keys refused by the SERVER too (she holds them in her saved world: the rule refuses, not a lack)
+step('a quest item she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'moly_herb', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+step('a key she holds', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['i', 'bronze_key', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+step('a key named as a weapon', ua, 'trade_confirm', conf(A, uuid(1), B, { i: [['w', 'key_wind', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+step('the other creation outfit, in the offer I am to get', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 5 }, { i: [['g', 'battle_dress', 1]] }, 3), 'TRADE_UNTRADEABLE');
+step('a quest item among good things', ua, 'trade_confirm', conf(A, uuid(1), B, { d: 5, i: [['i', 'potion_hp', 1], ['i', 'sun_shard', 1]] }, {}, 3), 'TRADE_UNTRADEABLE');
+ok('the starter weapons and the treasure map pass the offer check', ['village_blade', 'village_spear', 'arc_shepherd_bow', 'rog_harbor_shiv', 'mag_olive_wand'].every((w) => pg.err(`select private.trade_norm('{"i":[["w","${w}",1],["i","treasure_map",1]]}'::jsonb)`) === 'NO_ERROR'));
 step('a negative purse', ua, 'trade_confirm', conf(A, uuid(1), B, { d: -5 }, {}, 3), 'TRADE_INVALID');
 step('13 entries', ua, 'trade_confirm', conf(A, uuid(1), B, { i: Array.from({ length: 13 }, (_, k) => ['i', 'x' + k, 1]) }, {}, 3), 'TRADE_TOO_MANY');
 step('with myself', ua, 'trade_confirm', conf(A, uuid(1), A, {}, {}, 3), 'TRADE_SELF');
@@ -117,6 +125,17 @@ step('T7: A cancels', ua, 'trade_cancel', { p_char: A, p_trade: T7 }, 'cancelled
 step('T7: A confirms after the cancel: still called off', ua, 'trade_confirm', conf(A, T7, B, { i: [['i', 'wolf_pelt', 1]] }, {}, 6), 'cancelled');
 step('T7: C cannot read it', uc, 'trade_state', { p_char: C, p_trade: T7 }, 'none');
 rows('T7');
+
+// ---- what stays tradeable (Roy 29.10): the treasure map; a trade of drachmas only
+const T8 = uuid(18);
+step('T8: B confirms (A gives the treasure map, B 10 drachmas)', ub, 'trade_confirm', conf(B, T8, A, { d: 10 }, { i: [['i', 'treasure_map', 1]] }, 5), 'open');
+step('T8: A confirms: done', ua, 'trade_confirm', conf(A, T8, B, { i: [['i', 'treasure_map', 1]] }, { d: 10 }, 6), 'done');
+rows('T8');
+{ const a = rowOf(A), b = rowOf(B); ok('T8: the map went to B, the quest item and the key stayed with A', b.hero.items.treasure_map === 1 && !('treasure_map' in a.hero.items) && a.hero.items.moly_herb === 1 && a.hero.items.bronze_key === 1, { a: a.hero.items, b: b.hero.items }); }
+const T9 = uuid(19);
+step('T9: A confirms drachmas only (25 to B)', ua, 'trade_confirm', conf(A, T9, B, { d: 25 }, {}, 7), 'open');
+step('T9: B confirms: done', ub, 'trade_confirm', conf(B, T9, A, {}, { d: 25 }, 6), (v) => v.state === 'done' && v.drachma === rowOf(B).drachma);
+rows('T9');
 
 console.log(`TRADE SQL: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
