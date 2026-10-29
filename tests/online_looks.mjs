@@ -193,8 +193,8 @@ await A.page.evaluate(async ({ x, z }) => {
     return { up: +(Math.asin(z.y) * 180 / Math.PI).toFixed(1), fwd: +z.z.toFixed(2), across: +(Math.sign(hand.x) * -z.x).toFixed(2), bitY: +x.y.toFixed(2), handY: +(hand.y - hip.y).toFixed(2), handSide: +hand.x.toFixed(2) };
   };
 }, SPOT);
-await A.page.evaluate(() => { const c = __g.cam; c.pitch = .12; c.zoom = .3; c.yaw = c.yawCur = __g.player.facing + 1.1; __g.fightAt = -99; });
-await sleep(4000);
+await A.page.evaluate(() => { const c = __g.cam; c.pitch = .12; c.zoom = .3; c.yaw = c.yawCur = __g.player.facing + 1.1; __g.fightAt = -99; window.__t2 = __g.time; });
+await sleep(4000); await until(A.page, () => __g.time - __t2 > 1.2, null, 150); // (the hold eases in over frames: on a crowded machine 4 s were one or two of them)
 const holdOk = (h) => h.up > 22 && h.up < 45 && h.fwd > .45 && h.across > .2 && Math.abs(h.handY) < .3;
 let h = await A.page.evaluate(() => __hold());
 ok('2. the axe out of a fight: low in the hand, across her front, forward and up ~33 deg', holdOk(h), h);
@@ -242,8 +242,9 @@ ok('3. the creator\'s axe keeps its bit on one side, frame after frame (400 brea
 // ======================================================== 4. the satchel shows a still picture
 await A.page.mouse.click(480, 60).catch(() => {});
 await A.page.keyboard.press('KeyI');
-await until(A.page, () => __g.ui.invOpen && __g.ui.previewOpen(), null, 30);
-await until(A.page, async () => { const m = await import('/js/online/stillpic.js'); return m.stillState().draws > 0; }, null, 30);
+// (on a crowded machine a frame can take 10 s or more: the satchel opens and draws its picture on a frame)
+await until(A.page, () => __g.ui.invOpen && __g.ui.previewOpen(), null, 120);
+await until(A.page, async () => { const m = await import('/js/online/stillpic.js'); return m.stillState().draws > 0; }, null, 120);
 await sleep(1500);
 const sp = () => A.page.evaluate(async () => { const m = await import('/js/online/stillpic.js'), s = m.stillState(); let live = false; __g.player.rig.root.traverse((o) => { if (o.layers.isEnabled(2)) live = true; }); return { draws: s.draws, live, gear: (() => { const ids = []; s.rig?.root.traverse((o) => { if (/^gear:/.test(o.name)) ids.push(o.name.slice(5)); }); return ids; })() }; });
 const s0 = await sp();
@@ -268,7 +269,7 @@ const GE = await A.page.evaluate(async () => {
   return gear;
 });
 const worn = (want) => B.page.evaluate(([id, want]) => { const a = __rt.layer.avatars.get(id); if (!a) return null; const ids = []; a.rig.root.traverse((o) => { if (/^gear:/.test(o.name)) ids.push(o.name.slice(5)); }); return { worn: a.worn || {}, ids, weapon: a.weapon, dress: a.rig.dressKind, match: Object.entries(want).every(([k, v]) => (a.worn || {})[k] === v) }; }, [ID.A, want]);
-await until(B.page, ([id, want]) => { const a = __rt.layer.avatars.get(id); return !!a && Object.entries(want).every(([k, v]) => (a.worn || {})[k] === v); }, [ID.A, GE], 60);
+await until(B.page, ([id, want]) => { const a = __rt.layer.avatars.get(id); return !!a && Object.entries(want).every(([k, v]) => (a.worn || {})[k] === v); }, [ID.A, GE], 120);
 let w = await worn(GE);
 ok('5. B sees A in A\'s gear: head, body, feet, back and shield, each on its model', w?.match && ['head', 'body', 'feet', 'back'].every((k) => w.ids.includes(GE[k])), { w, GE });
 ok('5. ... and A\'s weapon', w?.weapon === 'village_axe', w?.weapon);
@@ -279,7 +280,7 @@ await sleep(3000);
 await shot(B, 'remote_player_gear.png', await around(B, (id) => __rt.layer.avatars.get(id).rig.root.position, ID.A, 170));
 // taking a piece off: gone from B's view of A as well
 await A.page.evaluate(() => { __g.hero.gear.head = null; __g.player.wearGear(); });
-const off = await until(B.page, (id) => { const a = __rt.layer.avatars.get(id); return !!a && !a.worn?.head; }, ID.A, 30);
+const off = await until(B.page, (id) => { const a = __rt.layer.avatars.get(id); return !!a && !a.worn?.head; }, ID.A, 90);
 w = await worn({}); ok('5. A takes the helmet off: B sees it gone', off && !w.ids.includes(GE.head), w);
 // what is not a real piece of its slot is left off (a made-up id, a helmet sent as the body)
 await A.page.evaluate((GE) => __rt.setMyState({ gear: { head: 'no_such_thing<script>', body: GE.head, feet: 42, back: GE.back } }), GE);

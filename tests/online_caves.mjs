@@ -52,7 +52,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
 {
   const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&mode=online&lvl=40&story=ch2&place=elaia&hour=11&lang=en');
   let at = await nearSign(page, 5);
-  ok('the sign by the cave is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 30), at);
+  ok('the sign by the cave is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 120), at);
   const D = await page.evaluate((id) => __g.caveSigns.read(id), at.id);
   ok('online: a "Read the sign" spot stands by it', await page.evaluate((s) => !!eval(s), itemByLabel('Read the sign')));
   // (3) a click on the board
@@ -66,7 +66,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   let c = await cardState(page);
   ok('a click on the sign zooms the camera in and shows the level large', c.zoom && c.mode === 'manual' && c.card && c.lv === String(D.recommendedLevel), { c, D });
   ok('the click does not swing at the air', await page.evaluate(async () => { const { input } = await import('/js/input.js'); return !input.edges.has('attack'); }), atk0);
-  ok('the camera came in close on the board', await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 8 && Math.abs(__g.R.camera.position.y - __g.world.ground(s.x, s.z)) < 5, at, 30), await page.evaluate(() => __g.R.camera.position.toArray().map(Math.round)));
+  ok('the camera came in close on the board', await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 8 && Math.abs(__g.R.camera.position.y - __g.world.ground(s.x, s.z)) < 5, at, 90), await page.evaluate(() => __g.R.camera.position.toArray().map(Math.round)));
   await shot(page, 'caves_sign_zoom');
   ok('after a moment it eases back by itself', await until(page, () => !__g.caveSigns.Z && __g.cam.mode === 'follow' && !document.getElementById('signzoom'), null, 90), await cardState(page));
   // the use key beside it
@@ -130,14 +130,14 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   await shot(page, 'caves_hourglass');
   r = await page.evaluate((id) => __g.caveSigns.screenOf(id), at.id);
   await page.mouse.click(r.cx, r.cy);
-  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 30);
+  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 90);
   c = await cardState(page);
   ok('the read-up-close card: cleared this cycle, and the time to the next', c.zoom && /Cleared this cycle · monsters return in \d+ (min|s)/.test(c.rest), c);
   await shot(page, 'caves_sign_zoom_resting');
   await page.evaluate(() => __g.caveSigns.unzoom());
   // a new cycle: the cave fills (monsters and chest), the kills of the last are forgotten
   await page.evaluate(() => { const e0 = __g.netAuth.caveEpoch(); window.__ep0 = e0; __g.netAuth.caveEpoch = () => e0 + 1; });
-  ok('next cycle: the old kills and the chest are due', await until(page, (id) => !__g.flags.caveKills?.[id] && !__g.flags['cave_' + id], at.id, 15), await page.evaluate((id) => [__g.flags.caveKills?.[id], __g.flags['cave_' + id]], at.id));
+  ok('next cycle: the old kills and the chest are due', await until(page, (id) => !__g.flags.caveKills?.[id] && !__g.flags['cave_' + id], at.id, 90), await page.evaluate((id) => [__g.flags.caveKills?.[id], __g.flags['cave_' + id]], at.id));
   await page.evaluate(() => __g.interiors.enterCave(__cave));
   ok('in again in the next cycle: the monsters are back (a new draw, new names)', await until(page, () => __g.world.realm?.kind === 'cave' && __g.enemies.some((e) => !e.dead && !e.animal), null, 60) && await page.evaluate(() => __g.world.realm.spawned.every((e) => e.netId.endsWith(':' + (__ep0 + 1) + ':' + __g.world.realm.spawned.indexOf(e)))));
   ok('and the chest is full again', await page.evaluate(() => !__g.world.realm.chest.opened));
@@ -169,13 +169,13 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   await shot(page, 'caves_lock_sign_en');
   r = await page.evaluate((id) => __g.caveSigns.screenOf(id), at.id);
   await page.mouse.click(r.cx, r.cy);
-  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 30);
+  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 90);
   c = await cardState(page);
   ok('the read-up-close card says she fell in there and the time left', /You fell in this cave/.test(c.rest), c);
   await shot(page, 'caves_lock_card_en');
   await page.evaluate(() => __g.caveSigns.unzoom());
   await page.evaluate(() => { __g.netAuth.caveEpoch = () => __ep0 + 3; });
-  ok('the next cycle: the lock is gone, the tag too', await until(page, (id) => !__g.caveSigns.list.get(id)?.lk?.sp.visible && !__g.flags.caveLock?.[id], at.id, 15));
+  ok('the next cycle: the lock is gone, the tag too', await until(page, (id) => !__g.caveSigns.list.get(id)?.lk?.sp.visible && !__g.flags.caveLock?.[id], at.id, 90));
   ok('and she may go in again', await page.evaluate(async () => { const r = await __g.interiors.enterCave(__cave); return r === true; }));
   await until(page, () => __g.world.realm?.kind === 'cave' && !__g.interiors.busy, null, 60);
   ok('online: no page errors', errors.length === 0, errors.slice(0, 3));
@@ -188,14 +188,14 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   let at = await nearSign(page, 30);
   await page.evaluate(async (id) => { const C = await import('/js/caverest.js'); C.lockCave(__g, id); }, at.id);
   at = await nearSign(page, 4.2);
-  ok('he: the red tag over the sign', await until(page, (id) => !!__g.caveSigns.list.get(id)?.lk?.sp.visible, at.id, 20));
+  ok('he: the red tag over the sign', await until(page, (id) => !!__g.caveSigns.list.get(id)?.lk?.sp.visible, at.id, 120));
   ok('he: a word as she comes up to the mouth', await until(page, () => __toasts.some((m) => /נפלת במערה הזאת/.test(m)), null, 10), await page.evaluate(() => __toasts));
   await sleep(800); await shot(page, 'caves_lock_sign_he');
   const tried = await page.evaluate(async () => { const r = await __g.interiors.enterCave(__cave); return { r, realm: !!__g.world.realm }; });
   ok('he: the entrance keeps her out', tried.r === false && !tried.realm, tried);
   const r = await page.evaluate((id) => __g.caveSigns.screenOf(id), at.id);
   await page.mouse.click(r.cx, r.cy);
-  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 30);
+  await until(page, (s) => Math.hypot(__g.R.camera.position.x - s.x, __g.R.camera.position.z - s.z) < 9, at, 90);
   const c = await cardState(page);
   ok('he: the card says she fell in there, and when she may come back', /נפלת במערה הזאת\. אפשר להיכנס שוב במחזור הבא, בעוד \d+/.test(c.rest), c);
   await shot(page, 'caves_lock_card_he');
@@ -210,7 +210,7 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
 {
   const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en');
   const at = await nearSign(page, 5);
-  ok('campaign: the sign is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 30));
+  ok('campaign: the sign is up', await until(page, (id) => !!__g.caveSigns?.read(id), at.id, 120));
   await sleep(800);
   ok('campaign: no read spot, no hourglass', await page.evaluate((s) => !eval(s) && ![...__g.caveSigns.list.values()].some((x) => x.H), itemByLabel('Read the sign')));
   const r = await page.evaluate((id) => __g.caveSigns.screenOf(id), at.id);

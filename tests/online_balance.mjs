@@ -134,7 +134,7 @@ async function measure(G, mode) {
       return { tried: pts.length, spawns, walk, land: pts.length };
     } finally { Math.random = mr; delete g.world.sky.isNight; }
   });
-  if (want('quests')) out.quests = await G.page.evaluate(async () => { const Q = await import('./js/quests.js'); return Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp]); });
+  if (want('quests')) out.quests = await G.page.evaluate(async () => { const Q = await import('./js/quests.js'); return Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp, q.jobs || /^q_(job|ult)_/.test(q.id) ? 1 : 0]); });
   if (want('drops')) out.drops = await G.page.evaluate(async () => {
     const RP = await import('./js/rpg.js'), D = await import('./js/drops.js');
     let s = 777; const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
@@ -197,17 +197,29 @@ if (want('stalker')) {
 // 4. quests (and the server's EXP bucket: report_progress refuses a gain over what the bucket holds)
 if (want('quests')) {
   const P = await import(path.join(ROOT, 'js/pacing.js'));
-  const ratio = bo.quests.map(([id, , e], i) => e / mo.quests[i][2]);
-  log(`quest EXP online x${Math.min(...ratio).toFixed(3)}..x${Math.max(...ratio).toFixed(3)} (${bo.quests.length} quests); e.g. ${bo.quests.slice(0, 3).map(([id, l, e], i) => `${id} (lvl ${l}) ${mo.quests[i][2]} -> ${e}`).join(', ')}`);
-  ok('quests: every quest gives x1.5 EXP online (rounding only)', bo.quests.every(([, , e], i) => Math.abs(e - mo.quests[i][2] * 1.5) <= 1));
-  ok('quests: the campaign gives exactly master\'s EXP', JSON.stringify(bc.quests) === JSON.stringify(mc.quests));
+  // (quests are matched by id: ones added since MASTER_REF are not on it to compare against (the jobs' quests on 88163bb
+  // made it crash reading master's row at the same index); they are named and still go through the EXP bucket check below)
+  const mq = new Map(mo.quests.map((q) => [q[0], q])), mcq = new Map(mc.quests.map((q) => [q[0], q]));
+  const both = bo.quests.filter(([id]) => mq.has(id)), added = bo.quests.filter(([id]) => !mq.has(id)).map(([id]) => id);
+  const ratio = both.map(([id, , e]) => e / mq.get(id)[2]);
+  log(`quest EXP online x${Math.min(...ratio).toFixed(3)}..x${Math.max(...ratio).toFixed(3)} (${both.length} quests also on ${MASTER_REF}; ${added.length} new since: ${added.slice(0, 8).join(', ')}${added.length > 8 ? ', ...' : ''}); e.g. ${both.slice(0, 3).map(([id, l, e]) => `${id} (lvl ${l}) ${mq.get(id)[2]} -> ${e}`).join(', ')}`);
+  ok('quests: every quest gives x1.5 EXP online (rounding only)', both.length > 0 && both.every(([id, , e]) => Math.abs(e - mq.get(id)[2] * 1.5) <= 1));
+  const bcBoth = bc.quests.filter(([id]) => mcq.has(id));
+  ok('quests: the campaign gives exactly master\'s EXP', bcBoth.length === mc.quests.length && bcBoth.every((q) => JSON.stringify(q) === JSON.stringify(mcq.get(q[0]))));
   // what she gets (main.js giveExp: x EXP_RATE .7, + up to 20% from gear), at a level 10 under the quest's, two of the richest at once
   const gain = (e) => Math.round(e * P.EXP_RATE * 1.2), capOld = (L) => 3 * P.expFor(Math.min(299, L + 20)), capNew = (L) => 4.5 * P.expFor(Math.min(299, L + 20));
-  const worst = bo.quests.map(([id, l, e]) => { const L = Math.max(1, l - 10); return { id, L, two: 2 * gain(e), capOld: capOld(L), capNew: capNew(L) }; }).sort((a, b) => b.two / b.capNew - a.two / a.capNew)[0];
-  const overOld = bo.quests.filter(([, l, e]) => 2 * gain(e) > capOld(Math.max(1, l - 10))).length, overNew = bo.quests.filter(([, l, e]) => 2 * gain(e) > capNew(Math.max(1, l - 10))).length;
+  // (a job's road and its ultimate's trial open only at their level (the job's tier), and she walks one job's road on one path
+  // at a time: never 10 under one, never two of them at once. Such a quest is paired with the richest other quest she may hold
+  // there (a plain quest up to 10 levels over her); a plain quest, as before, with itself)
+  const atL = (l, j) => (j ? l : Math.max(1, l - 10));
+  const plain = bo.quests.filter((q) => !q[3]);
+  const two = ([, l, e, j]) => (j ? gain(e) + Math.max(0, ...plain.filter((q) => atL(q[1], 0) <= l).map((q) => gain(q[2]))) : 2 * gain(e));
+  const worst = bo.quests.map((q) => { const L = atL(q[1], q[3]); return { id: q[0], L, two: two(q), capOld: capOld(L), capNew: capNew(L) }; }).sort((a, b) => b.two / b.capNew - a.two / a.capNew)[0];
+  const overOld = bo.quests.filter((q) => two(q) > capOld(atL(q[1], q[3]))).length, overNew = bo.quests.filter((q) => two(q) > capNew(atL(q[1], q[3])));
+  if (overNew.length) log(`over the new cap: ${overNew.map((q) => `${q[0]} (lvl ${q[1]}, at ${atL(q[1], q[3])}: ${two(q)} > ${Math.round(capNew(atL(q[1], q[3])))})`).join(', ')}`);
   const overMaster = mo.quests.filter(([, l, e]) => 2 * gain(e) > capOld(Math.max(1, l - 10))).length;
-  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (4.5 x need(L + 20)) ${overNew}; tightest ${JSON.stringify(worst)}`);
-  ok('quests: with the new cap (migration 20261031140000) an honest double hand-in always fits the bucket', overNew === 0 && overNew <= overMaster, { overOld, overNew, overMaster });
+  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (4.5 x need(L + 20)) ${overNew.length}; tightest ${JSON.stringify(worst)}`);
+  ok('quests: with the new cap (migration 20261031140000) an honest double hand-in always fits the bucket', overNew.length === 0, { overOld, overNew: overNew.length, overMaster });
   ok('quests: the migration sets the new cap', /select 4\.5 \* need::numeric from private\.exp_curve/.test(await readFile(path.join(ROOT, 'server/supabase/migrations/20261031140000_online_quest_exp_x15.sql'), 'utf8')));
 }
 // 5. drops

@@ -39,7 +39,7 @@ ok('walking to him ticks the first step', await until(() => __g.flags.tut?.s ===
 // 1 talk: the use key, then the dialogue with Enter
 const useKey = await page.evaluate(async () => { const { keys } = await import('/js/keys.js'); return keys.keyOf('interact'); });
 await page.keyboard.press(useKey);
-ok('the use key starts the talk', await until(() => __g.ui.talking || __g.flags.tut?.s === 2, null, 10), await st());
+ok('the use key starts the talk', await until(() => __g.ui.talking || !!__g.ui._adv || __g.flags.tut?.s === 2, null, 10), await st());
 for (let i = 0; i < 12 && (await st()).s === 1; i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 ok('after his words: run', (await st()).s === 2, await st());
 // 2 run: hold sprint and walk
@@ -50,11 +50,15 @@ await page.keyboard.down(sprint[0]); await page.keyboard.down(sprint[1]); await 
 for (let w0 = Date.now(); Date.now() - w0 < 90000 && (await st()).s === 2;) await sleep(300);
 await page.keyboard.up(sprint[1]); await page.keyboard.up(sprint[0]);
 for (let i = 0; i < 10 && (await st()).s === 2; i++) await sleep(300);
-for (let i = 0; i < 10 && (await page.evaluate(() => __g.ui.talking)); i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
+for (let i = 0; i < 10 && (await page.evaluate(() => __g.ui.talking || !!__g.ui._adv)); i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 ok('running ticks the run step; the boars are next', s.s === 3, s);
+// (his line about the boars starts a frame or more after the step ticks: on a slow page the Enter presses above could come
+// before it, and the boars only come out once it is read, so Enter is pressed while it shows, until they are out. ui.talking
+// is only the typing: a typed line still waits on the screen for its press, ui._adv)
+for (let w0 = Date.now(); Date.now() - w0 < 90000 && !(await page.evaluate(() => __g.tutorial.pack.length >= 4 && !!__g.markTarget));) { if (await page.evaluate(() => __g.ui.talking || !!__g.ui._adv)) await page.keyboard.press('Enter'); await sleep(600); }
 await sleep(800); await until(() => __g.tutorial.pack.length >= 4 && !!__g.markTarget, null, 30); // (jobs-places: the Temple of Hecate is built 120 m off the start; a slow software frame must not fail this)
-const pk = await page.evaluate(() => ({ n: __g.tutorial.pack.length, lvl: __g.tutorial.pack.map((e) => e.level), mark: !!__g.markTarget, d: Math.round(Math.hypot(__g.tutorial.field.x - __g.tutorial.elder.pos.x, __g.tutorial.field.z - __g.tutorial.elder.pos.z)) }));
+const pk = await page.evaluate(() => ({ t: +__g.time.toFixed(1), talking: !!__g.ui.talking, cut: !!__g.cutscene, s: __g.flags.tut?.s, say: (document.querySelector('#dialogue, .dialogue, #talk')?.textContent || '').slice(0, 80), n: __g.tutorial.pack.length, lvl: __g.tutorial.pack.map((e) => e.level), mark: !!__g.markTarget, d: Math.round(Math.hypot(__g.tutorial.field.x - __g.tutorial.elder.pos.x, __g.tutorial.field.z - __g.tutorial.elder.pos.z)) }));
 ok('the boars are out by the village, level 1, with the arrow on them', pk.n >= 4 && pk.lvl.every((l) => l === 1) && pk.mark && pk.d < 40, pk);
 // 3 four boars (her blows)
 await page.evaluate(() => { const e = __g.tutorial.pack[0]; __g.teleport(e.pos.x + 2, e.pos.z); });
@@ -67,7 +71,7 @@ ok('the hide in the satchel moves on', await until(() => __g.flags.tut?.s === 5,
 await page.evaluate(() => { const e = __g.tutorial.elder.pos; __g.teleport(e.x + 2.2, e.z + .5); });
 // (the use key only talks once a frame has seen her by him: on a slow machine one press 600 ms after the teleport could come first)
 await sleep(600);
-for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.flags.tutDone, null, 6); }
+for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.ui._adv || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.ui._adv || !!__g.flags.tutDone, null, 6); }
 for (let i = 0; i < 16 && (await st()).s === 5; i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 ok('he teaches Dash and sends her back out', s.s === 6 && s.dash, s);
@@ -86,7 +90,7 @@ const pot0 = await page.evaluate(() => __g.hero.items.potion_hp || 0);
 await page.evaluate(() => { const e = __g.tutorial.elder.pos; __g.teleport(e.x + 2.2, e.z + .5); });
 // (the use key only talks once a frame has seen her by him: on a slow machine one press 600 ms after the teleport could come first)
 await sleep(600);
-for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.flags.tutDone, null, 6); }
+for (let i = 0; i < 20 && !(await page.evaluate(() => __g.ui.talking || !!__g.ui._adv || !!__g.flags.tutDone)); i++) { await page.keyboard.press(useKey); await until(() => __g.ui.talking || !!__g.ui._adv || !!__g.flags.tutDone, null, 6); }
 for (let i = 0; i < 16 && !(await st()).done; i++) { await page.keyboard.press('Enter'); await sleep(300); await page.keyboard.press('Enter'); await sleep(200); }
 s = await st();
 const pot1 = await page.evaluate(() => __g.hero.items.potion_hp || 0);

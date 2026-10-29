@@ -143,7 +143,9 @@ async function stock(page, extra = {}) {
     for (const k of Object.keys(H.items)) delete H.items[k];
     Object.assign(H.items, { wolf_pelt: 5, potion_hp: 3, honey_jar: 1, bronze_key: 1, drachma: 50, ...extra });
     let n = null, e = null;
-    for (let i = 0; i < 40 && (!n || !e); i++) { n ||= D.dropItem(30, 0, Math.random, { kind: 'weapon' }); e ||= D.dropItem(30, 1, Math.random, { kind: 'weapon' }); }
+    // (ones she does not own yet: a random Normal she already had, e.g. set_argive_sword1 at ch2, made it 2 copies)
+    const fresh = (id) => id && !H.copies(id) ? id : null;
+    for (let i = 0; i < 200 && (!n || !e); i++) { n ||= fresh(D.dropItem(30, 0, Math.random, { kind: 'weapon' })); e ||= fresh(D.dropItem(30, 1, Math.random, { kind: 'weapon' })); }
     for (const id of [n, e]) __g.give(id, 1, true);
     __g.ui.closeInventory?.();
     return { normal: n, epic: e, worn: H.weapon, has: [H.copies(n), H.copies(e)] };

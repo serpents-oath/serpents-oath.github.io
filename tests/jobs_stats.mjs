@@ -15,6 +15,18 @@ import path from 'node:path';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9743);
 const B = await import(path.join(ROOT, 'js/online/balance.js'));
+// a window key pressed until the window is as wanted (open or shut): on a crowded machine (a frame every few seconds) one press
+// and a short sleep were not enough. A press still waiting for its frame (input.js edges) is not pressed again (it toggles)
+async function keyTo(page, code, act, isOpen, want = true, secs = 60) {
+  for (let t0 = Date.now(), first = true; Date.now() - t0 < secs * 1000;) {
+    const s = await page.evaluate(async ([act, f]) => { const I = await import('/js/input.js'); return { open: !!(0, eval)(f)(), pending: I.input.edges.has(act) }; }, [act, isOpen.toString()]);
+    if (s.open === want) return true;
+    if (first || !s.pending) { await page.keyboard.press(code); first = false; }
+    await sleep(first ? 0 : 1500);
+  }
+  return false;
+}
+const statsOpen = () => !!document.querySelector('#statswin'), invOpen = () => !!__g.ui.invOpen;
 
 // ------------------------------------------------------------------------------------------------ math
 if (want('math')) {
@@ -100,7 +112,7 @@ if (want('game')) {
     const v0 = await freshServer(page);
     ok('game: the dev start binds the stand-in server (level 80, 632 points, 1 Water)', v0.level === 80 && v0.total === 632 && v0.lethe === 1 && !v0.job, v0);
     // the window: LUK's row
-    await page.keyboard.press('KeyO'); await page.waitForFunction(() => !!document.querySelector('#statswin [data-k=luk]'), null, { timeout: 30000 }).catch(() => {});
+    await keyTo(page, 'KeyO', 'stats', statsOpen); await page.waitForFunction(() => !!document.querySelector('#statswin [data-k=luk]'), null, { timeout: 30000 }).catch(() => {});
     const win = await page.evaluate(() => { const el = document.querySelector('#statswin'); return el ? { luk: !!el.querySelector('[data-k=luk]'), text: el.textContent } : null; });
     ok('game: the O window opens with a LUK row and an Evasion line', !!win && win.luk && /Evasion|Evade/i.test(win.text), win && win.text.slice(0, 160));
     // jobless power: the highest of STR/DEX/INT/LUK
@@ -111,7 +123,7 @@ if (want('game')) {
     // hovering LUK: the table of gaps (the row's title)
     const hov = await page.evaluate(() => document.querySelector('#statswin [data-k=luk]')?.getAttribute('title') || '');
     ok('game 3.6: hovering LUK shows the level-gap table with her numbers (90% at 25 below, 99% at 70)', /25/.test(hov) && /90/.test(hov) && /99/.test(hov), hov.replace(/\n/g, ' / '));
-    await page.keyboard.press('KeyO'); await sleep(400);
+    await keyTo(page, 'KeyO', 'stats', statsOpen, false); await sleep(400);
 
     // a picture of it: a wolf far below her, a blow, the float
     await page.evaluate(() => { const g = __g, p = g.player; const e = g.spawnEnemy('wolf', p.pos.x + 2.5, p.pos.z + 1, { level: g.hero.level - 70 }); window.__w = e; p.inv = 0; p.hurtUntil = -1; window.__r = p.damage(1, e.pos, { src: e }); });
@@ -188,8 +200,8 @@ if (want('game')) {
     });
     ok('game 3.8: a warrior weapon over her DEX: weak, 50% (basic and skills), its specials off', !!weak.id && weak.weak && weak.mul === .5 && weak.skillMul === .5 && weak.specialsOff, weak);
     ok('game 3.8: the satchel marks it ("Needs DEX n")', /Needs DEX \d+/.test(weak.inv || ''), weak.inv);
-    await page.keyboard.press('KeyI'); await sleep(900);
-    const red = await page.evaluate((id) => { const c = document.querySelector('.bcell.weak, .pdslot.weak'); return { any: !!c, n: document.querySelectorAll('.bcell.weak, .pdslot.weak').length }; }, weak.id);
+    await keyTo(page, 'KeyI', 'inventory', invOpen); await sleep(900);
+    const red = await page.evaluate((id) => { const c = document.querySelector('.bcell.weak, .pdslot.weak'); return { any: !!c, n: document.querySelectorAll('.bcell.weak, .pdslot.weak').length, inv: !!__g.ui.invOpen, state: __g.state, talking: !!__g.ui.talking, modal: !!__g.ui.modal, cut: !!__g.cutscene, act: document.activeElement?.tagName + '#' + (document.activeElement?.id || '') + '.' + (document.activeElement?.className || '') }; }, weak.id);
     ok('game 3.8: red in the satchel (.weak)', red.any, red);
     await shot(page, 'weak-weapon-satchel.png');
     // its tooltip
@@ -220,10 +232,10 @@ if (want('game')) {
       const b = H.bonus.power || 0, wand = H.weapon, style = H.W?.style;
       return { wand, style, armed: J.jobHasWeapons('mage'), fits: J.weaponFits(wand, 'mage'), spearFits: J.weaponFits('village_spear', 'mage'), power: S.power(), basic: J.hitMul({}), spell: J.hitMul({ skill: true }), want: (B.levelPower(H.level) + b) / (S.power() + b), need: J.weaponNeed() };
     });
-    await page.keyboard.press('KeyO'); await sleep(700); await shot(page, 'stats-window-mage.png');
+    await keyTo(page, 'KeyO', 'stats', statsOpen); await sleep(700); await shot(page, 'stats-window-mage.png');
     const mw = await page.evaluate(() => { const el = document.querySelector('#statswin'); return { title: el?.querySelector('h2, .title, header')?.textContent || el?.textContent.slice(0, 80), prim: el?.querySelector('.srow.prim')?.dataset.k, sec: el?.querySelector('.srow.sec')?.dataset.k, rec: !!el?.querySelector('[data-a=rec]'), text: el?.textContent || '' }; });
     ok('game: the O window with a job: its title, INT primary (gold), LUK secondary, Recommended, "Spell power"', /Mage|Acolyte/.test(mw.text) && mw.prim === 'int' && mw.sec === 'luk' && mw.rec && /Spell power/.test(mw.text), { title: mw.title, prim: mw.prim, sec: mw.sec, rec: mw.rec });
-    await page.keyboard.press('KeyO'); await sleep(300);
+    await keyTo(page, 'KeyO', 'stats', statsOpen, false); await sleep(300);
     ok('game 3.4: mage: spells at StatPower 1 + (1600+120)/420, the basic blow back to the level\'s power', near(mage.power, 1 + 1720 / 420) && mage.spell === 1 && near(mage.basic, mage.want, 1e-9), mage);
     ok('game 6.1: the mage holds her starter wand (her own: it asks LUK, her secondary); a spear is not hers', mage.armed && mage.style === 'wand' && mage.fits && !mage.spearFits && mage.need?.stat === 'luk', { wand: mage.wand, style: mage.style, need: mage.need, spear: mage.spearFits });
     ok('game: no page errors', !errors.length, errors.slice(0, 3));
