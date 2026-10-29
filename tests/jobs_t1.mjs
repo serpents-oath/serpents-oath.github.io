@@ -45,7 +45,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'jobs_t1' });
-    ok('sql: every migration applies on a fresh database, jobs_t1 last (of phase 6; phase 7\'s jobs_<job> come after)', pg.files.filter((f) => !/_jobs_(warrior|archer|rogue|mage)\.sql$/.test(f)).at(-1) === '20261102140000_jobs_t1.sql', pg.files.slice(-2)); // BETA ONLINE JOBS phase 7 (28.10): the jobs' own migrations follow
+    ok('sql: every migration applies on a fresh database, jobs_t1 last (of phase 6; phase 7\'s jobs_<job> come after)', pg.files.filter((f) => !/_jobs_(warrior|archer|rogue|mage|beta)\.sql$/.test(f)).at(-1) === '20261102140000_jobs_t1.sql', pg.files.slice(-2)); // BETA ONLINE JOBS phase 7 (28.10): the jobs' own migrations follow
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('kleio@x.invalid', '{"username":"kleio"}') returning id`);
     const c = pg.one(`select (public.create_character('Kleio', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const row = () => JSON.parse(pg.one(`select row_to_json(x) from (select level, rev, lethe, drachma, jobs, active_job from public.characters where id = '${c}') x`));
