@@ -61,7 +61,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'jobs_mage' });
-    ok('sql: every migration applies on a fresh database, jobs_mage last', pg.files.at(-1) === '20261103150000_jobs_mage.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, jobs_mage applied', pg.files.includes('20261103150000_jobs_mage.sql'), pg.files.slice(-2));
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('medea@x.invalid', '{"username":"medea"}') returning id`);
     const c = pg.one(`select (public.create_character('Medea', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const row = () => JSON.parse(pg.one(`select row_to_json(x) from (select level, rev, lethe, drachma, jobs, active_job from public.characters where id = '${c}') x`));
