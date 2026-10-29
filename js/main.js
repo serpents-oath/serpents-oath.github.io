@@ -80,6 +80,7 @@ import { Waypoint } from './waypoint.js'; // round 33: V's own map mark
 import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
 import { EQUIP_TEXT } from './catalog.js';
+import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
 
 const canvas = document.getElementById('view');
 const R = createRenderer(canvas);
@@ -455,6 +456,7 @@ function give(id, n = 1, quiet = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
   id = heroicOnly(id); // round 30: a winged set's piece comes Heroic only
+  if (H && !SAT.fits(H, id, n)) { satchelFull(id, n); return; } // Roy 29.10: a full tab: it stays on the ground at her feet, with a message
   if (WEAPONS[id]) {
     const got = H.addWeapon(id); if (!got) return;
     if (!quiet) iconFor(id).then((icon) => ui.itemGet({ name: WEAPONS[id].name, icon, rarity: WEAPONS[id].rarity, id })).catch(() => ui.itemGet({ name: WEAPONS[id].name, rarity: WEAPONS[id].rarity, id }));
@@ -474,6 +476,18 @@ function give(id, n = 1, quiet = false) {
   syncHud(true); autosave();
 }
 g.give = give;
+// Roy 29.10: no room in the tab (satchel.js): what she was given lies at her feet (she can make room and pick it up), and she is told
+const satNm = (id) => t((WEAPONS[id] || GEAR[id] || ITEMS[id])?.name || { he: id, en: id });
+const satFmt = (s, o) => Object.entries(o).reduce((a, [k, v]) => a.split('{' + k + '}').join(v), t(s));
+function satchelFull(id, n) {
+  const p = g.player?.pos, tab = SAT.tabOf(id);
+  if (p) { const k0 = g.pickups.length; g.dropLoot(id, n, p.x + .6, p.z + .4, true); const Lt = g.pickups.length > k0 ? g.pickups[g.pickups.length - 1] : null; if (Lt) Lt.away = 1.6; } // (away: it waits until she steps off once, toss.js)
+  ui.toast(satFmt(SAT.TX.fullGround, { tab: t(SAT.TAB_NAME[tab]), x: satNm(id) + (n > 1 ? ' ×' + n : '') }), 4200); audio.sfxPlay('ui');
+}
+g.satchelFits = (id, n) => !g.hero || SAT.fits(g.hero, id, n);
+let satToldT = 0;
+g.satchelFullHere = (id) => { const now = performance.now(); if (now - satToldT < 4000) return; satToldT = now; ui.toast(satFmt(SAT.TX.fullHere, { tab: t(SAT.TAB_NAME[SAT.tabOf(id)]) }), 3800); };
+g.satchel = SAT;
 g.learnSkill = (id, quiet) => {
   if (!g.hero.learn(id)) return;
   // round 30 (Roy: unlimited places): no keyed place free, so the new skill takes a key nothing sits on (keys.js freeKey)
@@ -1938,6 +1952,7 @@ function invData() {
     bindKeys: !input.touch, // round 23: BIND opens the keyboard window; the touch arc keeps the place picker
     quests: g.quests.list(),
     mounts: g.vehicles?.mountCollection?.() || null, // round 33: all nine mounts, owned or not (the satchel's Mounts section)
+    bag: Object.fromEntries(SAT.BAG.tabs.map((k) => [k, { used: SAT.used(H, k), cap: SAT.cap(H, k), next: SAT.rowPrice(SAT.rows(H, k)) }])), // Roy 29.10: each tab's slots
     setStatus: setStatus(H), // round 33: the sets she wears (catalog.js): pieces, bonus %, next threshold, passive
   };
 }
@@ -1973,6 +1988,12 @@ function invOpts(tab) {
       if (!WEAPONS[id]?.forged || id === H.weapon) return false;
       H.loseCopies(id, 1);
       ui.refreshInventory(invData()); autosave();
+    },
+    onBuyRow: (tab) => { // Roy 29.10: another row of 8 slots for a tab, for drachmas (satchel.js rowPrice); online the purse reaches the server with the save (progress.js)
+      const H = g.hero, r = SAT.buyRow(H, tab), num = (x) => Number(x).toLocaleString('en-US');
+      if (!r.ok) { ui.toast(r.why === 'money' ? satFmt(SAT.TX.noMoney, { p: num(r.price) }) : satFmt(SAT.TX.maxed, { c: num(SAT.cap(H, tab)) }), 3500); return r; }
+      ui.toast(satFmt(SAT.TX.bought, { c: num(SAT.cap(H, tab)), tab: t(SAT.TAB_NAME[tab]) }), 3500); audio.sfxPlay('pickup');
+      ui.refreshInventory(invData()); syncHud(true); autosave(); return r;
     },
     onToss: (id, n) => g.toss.toss(id, n), tossInfo: (id) => ({ block: g.toss.tossBlock(id), have: g.toss.have(id), valuable: g.toss.valuable(id) }), // Roy 29.10: dragged out of the satchel onto the world (toss.js)
     onEquipGear: (id, slot) => {
@@ -2384,6 +2405,7 @@ async function startGame(sv) {
   keys.load(sv.keys); // round 23: the bindings this save keeps (none: today's keys); before the hero, who seats new skills on keyed places
   await g.onlineStats?.beforeHero?.(sv); // BETA ONLINE Phase E: the character's spent points first, so HP and Mana start against the right maximum
   g.hero = new Hero(sv.hero || {});
+  if (sv.hero?.devKit) g.hero.devKit = true; // Roy 29.10: the lvl= test start owns every weapon and piece: no satchel slot limit for it (satchel.js free), as the MAX code
   initItems(g); // round 33 (passives.js)
   g.onEquipNotes = (notes) => { for (const k of notes || []) if (EQUIP_TEXT[k]?.he) ui.toast(t(EQUIP_TEXT[k]), 3200); };
   if (g.hero.amuletRefund) { const n = g.hero.amuletRefund; g.hero.amuletRefund = 0; setTimeout(() => ui.toast?.(t(L(`תליוני הצוואר הוסרו מהמשחק: קיבלת ${n} דרכמות תמורתם.`, `Amulets are gone from the game: you were paid ${n} drachmas for yours.`)), 6000), 4000); }
@@ -2480,7 +2502,7 @@ if (qs.get('play')) {
   if (qs.get('hour')) sv.hour = +qs.get('hour');
   if (qs.get('stage')) sv.stage = +qs.get('stage');
   if (qs.get('story')) sv.story = { ch: qs.get('story'), done: (qs.get('done') || '').split(',').filter(Boolean) };
-  if (qs.get('lvl')) sv.hero = { ultsEarned: true, level: +qs.get('lvl'), weapons: Object.keys(WEAPONS), skills: Object.keys(SKILLS), slots: ['whirl', 'fate', 'thunder'], ult: qs.get('ult') || 'oath' };
+  if (qs.get('lvl')) sv.hero = { devKit: true, ultsEarned: true, level: +qs.get('lvl'), weapons: Object.keys(WEAPONS), skills: Object.keys(SKILLS), slots: ['whirl', 'fate', 'thunder'], ult: qs.get('ult') || 'oath' };
   // &gear=id,id,...: wear these pieces (the lvl test hero owns every piece)
   if (sv.hero) { sv.hero.gearOwned = Object.keys(GEAR); if (qs.get('gear')) sv.hero.gear = Object.fromEntries(qs.get('gear').split(',').filter((id) => GEAR[id]).map((id) => [GEAR[id].slot, id])); }
   g.noSave = !!qs.get('nosave');

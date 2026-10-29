@@ -24,7 +24,7 @@
 // The masters: Circe and Iaso take "Advance to job N" over for the mage (jobplaces.js g.jobMasterHooks): the road first; the
 // first step of job 2 is the door she picks (the master she asks). "Change my path" (11): with the other master, for a Water of
 // Lethe and 500 + 20 x her level in drachmas (switch_mage_path, 20261103150000_jobs_mage.sql; js/online/jobsdev.js on a dev start).
-// 17.4: a mage already past a road's levels (her level at the next tier's) walks only its last step.
+// (17.4's shortcut is gone, Roy 29.10: "no shortcut; the full quest can always be taken at any level": every road is walked whole.)
 import * as THREE from '../../three.module.min.js';
 import * as T from '../../terrain.js';
 import { L } from '../../text.js';
@@ -504,11 +504,9 @@ export function installMageQuests(g, { ui } = {}) {
   // ------------------------------------------------------------------ Circe and Iaso (jobplaces.js talkMaster: g.jobMasterHooks)
   const say = (key, x) => g.S.say(key, x);
   const roadFor = (tier, path) => ROAD(tier, path);
-  // 17.4: a mage already past a road's levels walks only its last step (her level at the next tier's; job 5: at 250)
-  const pastRoad = (tier) => (g.hero?.level || 1) >= ({ 2: 80, 3: 150, 4: 200, 5: 250 }[tier] || 999);
+  // Roy 29.10: no shortcut any more (17.4 walked only the last step past a road's levels): every road is walked whole, at any level
   function beginRoad(q, who) {
     const Jq = jq(); if (!Jq) return; Jq.begin(q.id, who); Jq.track(q.id);
-    if (pastRoad(q.tier)) { const Qs = Q(); for (let i = 0; i < q.steps.length && Qs.act[q.id] && Qs.step(q)?.id !== 'back'; i++) Qs.advance(q); toast(L('את כבר מעבר לדרך הזאת: נשאר רק לחזור.', 'You are already past this road: only the way back is left.'), 5000); }
   }
   (g.jobMasterHooks ||= {}).mage = ({ p, add, nt }) => {
     const J = g.jobs, H = g.hero, Jq = jq(); if (J?.active !== 'mage' || !Jq) return false;
@@ -624,7 +622,7 @@ export function installMageQuests(g, { ui } = {}) {
     fightState: () => fight && { id: fight.q.id, step: fight.s.id, foes: fight.foes.filter((e) => !e.dead).length }, fightFoes: () => fight?.foes || [],
     healState: () => heal && { id: heal.q.id, n: heal.list.length, healed: heal.list.filter((w) => w.healed).length }, healFigures: () => heal?.list || [],
     escortState: () => escort && { id: escort.q.id, go: escort.go, t: escort.t, goal: escort.goal, soul: escort.soul && { x: escort.soul.pos.x, z: escort.soul.pos.z, hp: escort.soul.hp, dead: escort.soul.dead } }, escortSoul: () => escort?.soul || null,
-    hadesNear: () => !!hades, pastRoad, items: MI,
+    hadesNear: () => !!hades, items: MI,
   };
   return (g.mageQuests = api);
 }

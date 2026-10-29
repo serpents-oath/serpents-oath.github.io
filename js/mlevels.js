@@ -58,7 +58,10 @@ export function hashStr(s) { let h = 2166136261; s = String(s); for (let i = 0; 
 export function rng(seed) { let a = (typeof seed === 'number' ? seed : hashStr(seed)) || 1; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ------------------------------------------------------------------ mini-boss leaders (spec 9)
-export const LEADER = { chance: .45, minLevel: 15, minGroup: 2, configFrom: 10, hp: 2, dmg: 1.3, armor: .1, exp: 2.6, staggerRes: .5 };
+export const LEADER = { chance: .45, minLevel: 15, minGroup: 2, configFrom: 10, hp: 2, dmg: 1.3, armor: .1, exp: 2.6, staggerRes: .5, lvl: 4 };
+// Roy 29.10: "a mini-boss stands above the plain monster it is built on (a wolf mini-boss 3-4 levels over the wolf)": a leader is its
+// pack's level + LEADER.lvl (4), set where the pack is made (spawner.js spawnPack, online/mobspots.js fill, interiors.js caves), never past 300
+export const leaderLevel = (lv) => Math.max(1, Math.min(300, Math.round(lv) + LEADER.lvl));
 // one roll per group: deterministic from the group's own key, so a reload, a re-render or a second look at the same group can't
 // re-roll it. Returns true when the group gets one leader of its own species.
 export function rollLeader(groupKey, baseLevel, size, o = {}) {

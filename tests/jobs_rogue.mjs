@@ -313,9 +313,6 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
         const list = await page.evaluate(async () => { const { JQ_BY } = await import('/js/online/jobquests.js'), { QUESTS } = await import('/js/online/jobs/rogue_quests.js'); return QUESTS.map((q) => ({ id: q.id, in: JQ_BY[q.id] === q, steps: q.steps.length })); });
         if (lang === 'en') ok('quests 15.4 / 15.7: q_job_rog_2..5 and q_ult_rog_2..5 are in the list', list.length === 8 && list.every((x) => x.in), list);
         // every step has a place on the map
-        // (17.4, jobsbeta.js: a beta character past a tier's level starts its quest at the last step; at 230 that would skip
-        // the steps played below, so the section plays each quest from its start and checks the shortcut on its own at the end)
-        await page.evaluate(() => { const B = __g.jobsBeta; window.__short = B.shortcutStep; B.shortcutStep = () => -1; });
         await page.evaluate(async () => { const { JQ_BY } = await import('/js/online/jobquests.js'); window.__toStep = (qid, i) => { const Q = __g.quests, q = JQ_BY[qid]; if (!Q.act[qid]) Q.begin(qid, 'Autolycus'); let n = 0; while (Q.act[qid] && Q.act[qid].s < i && n++ < 12) Q.advance(q); return Q.act[qid]?.s; }; });
         const spots = await page.evaluate(async () => {
           const g = __g, Qs = g.quests, { QUESTS } = await import('/js/online/jobs/rogue_quests.js'), out = [];
@@ -341,12 +338,11 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
         const hd = await one('q_job_rog_4', 4, `async (g, Qs) => { window.__toStep('q_job_rog_4', 2); }`, `rogue-q4-cerberus-${lang}.png`, '(g, Qs) => ({ step: Qs.extStep("q_job_rog_4"), hound: g.jobRogueQ?.state?.().hound })', 2.5);
         if (lang === 'en') ok('quests 15.4 job 4: Cerberus gives chase from the cap\'s chest', hd.step === 'flee' && hd.hound, hd);
         if (lang === 'en') {
-          // 17.4: with the shortcut back on, at 230 the roads of tiers 2 and 4 start at their last step, and that step is playable
-          await page.evaluate(() => { __g.jobsBeta.shortcutStep = window.__short; for (const q of ['q_job_rog_2', 'q_job_rog_4']) delete __g.quests.act[q]; });
-          const p2 = await one('q_job_rog_2', 2, `async (g, Qs) => { const q = (await import('/js/online/jobquests.js')).JQ_BY.q_job_rog_2, at = Qs.targetOf(q); if (at) await g.teleport(at.x + 4, at.z + 4); }`, `rogue-q2-short-${lang}.png`, '(g, Qs) => ({ step: Qs.act.q_job_rog_2?.s, short: Qs.act.q_job_rog_2?.short, pens: g.jobRogueQ?.state?.().pens })', 2.5);
-          const p4 = await one('q_job_rog_4', 4, `async (g, Qs) => { const q = (await import('/js/online/jobquests.js')).JQ_BY.q_job_rog_4, at = Qs.targetOf(q); if (at) await g.teleport(at.x + 3, at.z + 3); }`, `rogue-q4-short-${lang}.png`, '(g, Qs) => ({ step: Qs.extStep("q_job_rog_4"), short: Qs.act.q_job_rog_4?.short, hound: !!g.jobRogueQ?.state?.().hound, charon: g.jobRogueQ?.state?.().charon })', 2.5);
-          ok('quests 17.4: at 230 job 2 starts at the third pen and job 4 at the flight from Cerberus (the pens by Pylos, the hound and Charon are there)', p2.step === 4 && p2.short && p2.pens > 0 && p4.step === 'flee' && p4.short && p4.hound && p4.charon, { p2, p4 });
-          await page.evaluate(() => { __g.jobsBeta.shortcutStep = () => -1; });
+          // Roy 29.10: no shortcut any more: at 230 the roads of tiers 2 and 4 still start at their first step
+          await page.evaluate(() => { for (const q of ['q_job_rog_2', 'q_job_rog_4']) delete __g.quests.act[q]; });
+          const p2 = await one('q_job_rog_2', 2, 'async () => {}', `rogue-q2-whole-${lang}.png`, '(g, Qs) => ({ step: Qs.act.q_job_rog_2?.s, short: Qs.act.q_job_rog_2?.short })', 1);
+          const p4 = await one('q_job_rog_4', 4, 'async () => {}', `rogue-q4-whole-${lang}.png`, '(g, Qs) => ({ step: Qs.act.q_job_rog_4?.s, short: Qs.act.q_job_rog_4?.short })', 1);
+          ok('quests (Roy 29.10): at 230 jobs 2 and 4 start at their first step (no shortcut to the last)', p2.step === 0 && !p2.short && p4.step === 0 && !p4.short, { p2, p4 });
         }
         // tier 5: Argus' eyes
         const ar = await one('q_job_rog_5', 5, `async (g, Qs) => { window.__toStep('q_job_rog_5', 2); const q = (await import('/js/online/jobquests.js')).JQ_BY.q_job_rog_5, at = Qs.targetOf(q); if (at) await g.teleport(at.x + 8, at.z + 8); }`, `rogue-q5-argus-${lang}.png`, '(g, Qs) => ({ step: Qs.extStep("q_job_rog_5"), argus: g.jobRogueQ?.state?.().argus && { open: g.jobRogueQ.state().argus.open, sleep: g.jobRogueQ.state().argus.sleep } })', 3);

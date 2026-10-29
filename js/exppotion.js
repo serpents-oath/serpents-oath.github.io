@@ -3,9 +3,11 @@
 //   * x2 on every EXP she gets (kills, quests, a party's share, a discovery: main.js giveExp asks g.expMult()), never x4:
 //     a second potion does not double it again, it ADDS 30 minutes, up to EXPP.max (2 hours) waiting; a drink that would go
 //     over the top is refused and the potion stays in the satchel
-//   * 30 minutes of PLAY: the clock runs while she is in the world (state 'play') and the game is not paused (the campaign's
-//     pause menu stops it); signed out, on the title or in the online character select it waits (the usual MMO choice)
-//   * what is left rides in the save (g.flags.expBoost, seconds), so a reload, the campaign's or the online one, keeps it
+//   * 30 minutes of REAL time (Roy 29.10: "switch from a play-time clock to a real-time clock: time runs even when not playing /
+//     logged out"): the save keeps when it ends (g.flags.expBoostEnd, the wall clock in ms), so paused, on the title, signed
+//     out or with the game closed it runs down all the same; a reload, the campaign's or the online one, finds what is left.
+//     An older save's play-time seconds (g.flags.expBoost) become an end from the moment it is read
+//   * the server's window (online) is wall-clock too (now + seconds left: the migration's exp_potion_boost), so the two agree
 //   * the HUD: a tile in the blessings tray over the skill bar (skillui.js renderTray), the potion's icon, its time left
 //     as m:ss and a closing wedge
 //   * online the server bounds the EXP a report may carry (report_progress, a bucket per character); while a potion runs
@@ -20,7 +22,6 @@ export const EXPP = {
   mult: 2,        // EXP x2 while one runs (never more, however many were drunk)
   secs: 1800,     // s of play per potion
   max: 7200,      // s waiting at most (four potions); a fifth is refused until the time runs down
-  step: 5,        // s: the longest one beat of the clock may count (the end of a pause, a frozen tab, a sleeping laptop count as nothing more)
   serverDay: 4 * 3600, // the server's own cap: boosted seconds a character may claim in 24 hours (the migration's p_budget)
 };
 export const EXPP_TEXT = {
@@ -37,8 +38,9 @@ export function fmtLeft(s) {
 
 // main.js calls it once, at boot: g.expMult(), g.expPotion = { left, drink, tick, ... }
 export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave = () => {}, syncHud = () => {} } = {}) {
-  const left = () => Math.max(0, +g.flags?.expBoost || 0);
-  const set = (s) => { if (!g.flags) return; if (s > 0) g.flags.expBoost = Math.round(s * 10) / 10; else delete g.flags.expBoost; };
+  const F = () => { const f = g.flags; if (f && f.expBoost != null) { if (f.expBoostEnd == null && +f.expBoost > 0) f.expBoostEnd = Date.now() + Math.round(+f.expBoost * 1000); delete f.expBoost; } return f; }; // (an older save's play-time seconds: from now on)
+  const left = () => { const f = F(); return f?.expBoostEnd ? Math.max(0, (+f.expBoostEnd - Date.now()) / 1000) : 0; };
+  const set = (s) => { const f = F(); if (!f) return; if (s > 0) f.expBoostEnd = Date.now() + Math.round(s * 1000); else delete f.expBoostEnd; };
   g.expMult = () => (left() > 0 ? EXPP.mult : 1);
 
   // the server's side (online): what is left, each time a potion is drunk and each time she comes into the world with one
@@ -71,17 +73,15 @@ export function installExpPotion(g, { toast = () => {}, sfx = () => {}, autosave
     return true;
   }
 
-  // the clock and the HUD tile, both from the blessings tray's own beat (main.js onTray: the skill core calls it four times a
-  // second while the world runs, never while the game is paused or out of the world), so it needs no timer of its own and
-  // counts exactly the time the world ran.
-  // Real seconds between beats, at most EXPP.step each (a stall, a hidden tab coming back, the end of a pause count as nothing more).
-  let last = 0, had = left() > 0;
+  // the HUD tile and the end, from the blessings tray's own beat (main.js onTray: the skill core calls it four times a second
+  // while the world runs). The clock itself is the wall clock (left()): nothing to count here. Ran out while she played: a word;
+  // ran out while she was away: the flag goes quietly.
+  let had = left() > 0;
   function tick() {
-    const now = performance.now(), dt = last ? Math.min(EXPP.step, Math.max(0, (now - last) / 1000)) : 0; last = now;
-    if (g.state !== 'play' || !g.hero) { synced = null; last = 0; return; }
+    if (g.state !== 'play' || !g.hero) { synced = null; return; }
     const s = left();
     if (s > 0 && g.online && synced !== (g.onlineChar?.id || null)) tellServer();
-    if (s > 0 && !g.paused) { const n = s - dt; set(n); if (n <= 0) { toast(t(EXPP_TEXT.over), 4200); syncHud(true); autosave(); } }
+    if (!(s > 0) && g.flags?.expBoostEnd) { set(0); if (had) toast(t(EXPP_TEXT.over), 4200); syncHud(true); autosave(); }
     had = left() > 0;
   }
   // main.js: g.skillCore.onTray = (list) => g.expPotion.tray(list, (l) => renderTray(l, iconFor))

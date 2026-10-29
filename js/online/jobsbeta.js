@@ -11,23 +11,17 @@
 //   * "the gear worn now becomes Set 1": jobs.js (the sets open with the second job as a copy of what she wears; until then
 //     Set 1 is simply what she wears)
 //   * "a character over 10 with no job: Chiron comes at once on the next login": jobplaces.js (his arrival does not wait for 8)
-//   * "the job quests open at once up to the tier of her level, done in order; a shortcut over 40: only the last step of
-//     each quest whose level she has already passed": the masters offer each tier's quest as soon as the one before is done
-//     and her level allows it (in order); the shortcut is HERE: a job quest she takes while her level is above 40 and past
-//     the quest's tier (her level reached the NEXT tier's level) starts at its last step (the step before "go back to the
-//     master"). Every job's quests are named q_job_<war|arc|rog|mag>_<tier>[_path] (jobquests.js, js/online/jobs/*), so
-//     the warrior's tiers 2-5 get it too without a word here.
+//   * "the job quests open at once up to the tier of her level, done in order": the masters offer each tier's quest as soon as
+//     the one before is done and her level allows it (in order). The spec's shortcut over 40 ("only the last step of each quest
+//     whose level she has already passed") is GONE (Roy 29.10: "a character who has passed a job quest's level does NOT skip to
+//     the last step; the full quest stays available and can always be taken, whatever her level"): every job quest is walked
+//     whole, at any level.
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 import { SKILLS } from '../weapons.js';
-import { TIER_LEVEL } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
 
-const JOBK = { war: 'warrior', arc: 'archer', rog: 'rogue', mag: 'mage' };
-export const QUEST_RE = /^q_job_(war|arc|rog|mag)_(\d)(?:_|$)/;
-export const SHORTCUT_OVER = 40; // spec 17.4: "over level 40"
 export const BX = {
-  short: L('את כבר מעבר לשלב הזה של הדרך: רק השלב האחרון של "{q}".', 'You are already past this part of the road: only the last step of "{q}".'),
   refundNone: L('הכוהן בדק: אין כישורים לשלם עליהם.', 'The priest checked: there are no skills to pay back.'),
 };
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
@@ -85,34 +79,6 @@ export function installJobsBeta(g, { ui, J, S, paidPrice, JX }) {
   // a job taken as the second job (or in place of one, 5.7) gets back what she learnt of it before: every tier (the tier
   // lock keeps a higher one grey until she gets there) and both mage paths (the path lock does the same)
   B.returning = (jobId) => allKnown().filter((s) => JOB_SKILLS[s]?.job === jobId && SKILLS[s]);
-
-  // ---------------------------------------------------------------- the quest shortcut (17.4)
-  // the step a job quest starts at for her now, or -1 (the whole quest)
-  B.shortcutStep = (q) => {
-    const m = QUEST_RE.exec(q?.id || ''); if (!m || !q.steps?.length) return -1;
-    const job = JOBK[m[1]], tier = +m[2], J0 = S?.jobs || {};
-    const lv = job === J.active || !J0[job] ? H()?.level | 0 : J0[job].level | 0; // (the first oath's trial: her level)
-    if (lv <= SHORTCUT_OVER || tier >= 5 || lv < TIER_LEVEL[tier + 1]) return -1;
-    let i = q.steps.length - 1;
-    const isBack = (s) => s.k === 'return' || (s.id === 'back' && (s.k === 'ext' || !s.k));
-    while (i > 0 && isBack(q.steps[i])) i--;
-    return i > 0 ? i : -1;
-  };
-  const wrap = (Q) => {
-    if (!Q || Q.__jobsBeta) return; Q.__jobsBeta = true;
-    const accept = Q.accept.bind(Q);
-    Q.accept = (q, npc) => {
-      accept(q, npc);
-      const i = B.shortcutStep(q), st = Q.act?.[q.id];
-      if (i <= 0 || !st || st.s >= i) return;
-      Q.leaveStep(q); st.s = i; st.n = 0; st.short = 1;
-      Q.enterStep(q); Q.checkCollect?.(q); Q.refreshMarks?.();
-      toast(fmt(t(BX.short), { q: t(q.title) }), 5000);
-      g.autosave?.();
-    };
-  };
-  // (g.quests is made after the hero, main.js startGame: wrapped once it is there)
-  g.updaters?.push({ fn: () => { if (g.quests && !g.quests.__jobsBeta) wrap(g.quests); } });
 
   // ---------------------------------------------------------------- the next login
   // a character that swore before the server paid refunds, or whose call failed: once, after the world is up

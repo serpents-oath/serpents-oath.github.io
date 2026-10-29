@@ -139,6 +139,58 @@ async function run(tag, q) {
   });
   ok(`${tag}: keyboard: Down from the bag reaches the tidy button, Up comes back`, /itidy/.test(kb.down || '') && !!kb.up, kb);
   if (SHOTS) { await sleep(800); await page.screenshot({ path: `${SHOTS}${tag}_items_tidy.png` }); }
+  // Roy 29.10: the satchel's slots (satchel.js): 48 a tab, a stack up to 9,999 a slot, a full tab leaves the new thing on the
+  // ground (said in a toast), quest things always go in, a row of 8 bought for drachmas (asked first) up to 96, kept in her save
+  await openTab(page, 'use');
+  const sl = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), g = __g, H = g.hero, S = g.satchel, toasts = [];
+    const tw = g.ui.toast; g.ui.toast = (x, ms, w) => { toasts.push(String(x)); return tw.call(g.ui, x, ms, w); };
+    const dk = H.devKit; H.devKit = false; // (the lvl= start's armoury has no limit, main.js devKit: a player's satchel here)
+    const out = { base: S.cap(H, 'use'), price: [0, 1, 2, 3, 4, 5, 6].map(S.rowPrice) };
+    H.items.potion_hp = 10000; out.stack = S.used(H, 'use'); // (potion_hp 2 slots, potion_mp, map, scroll: 5)
+    g.ui.refreshInventory(g.invData()); await sleep(150);
+    out.row = document.querySelector('#inventory .ibagrow .islots')?.textContent || ''; out.buy = document.querySelector('#inventory .ibagrow .ibuy')?.textContent || '';
+    out.cells = document.querySelectorAll('#inventory .igrid .bcell').length;
+    // fill Use to its 48: potion_hp takes 45 slots (9,999 each), the other three one each
+    H.items.potion_hp = 45 * 9999; out.full = S.used(H, 'use');
+    const hp0 = H.items.potion_hp, k0 = g.pickups.length; g.give('potion_hp', 1); await sleep(100);
+    const L0 = g.pickups.slice(k0).find((x) => x.id === 'potion_hp');
+    out.ground = { kept: H.items.potion_hp === hp0, lies: !!L0, toast: toasts.find((x) => /room|מקום/.test(x)) || null };
+    out.stackOk = (g.give('potion_mp', 1), H.items.potion_mp); // (a stack with room in its slot: no new slot)
+    // she stands on it: not drawn in, not picked up, the satchel says it is full
+    if (L0) { L0.t = 2; L0.away = 0; L0.pos.x = g.player.pos.x + .3; L0.pos.z = g.player.pos.z; await sleep(900); out.stays = g.pickups.includes(L0) && H.items.potion_hp === hp0; out.here = toasts.some((x) => /full|מלא/.test(x)); }
+    // the Items tab full of pelts: a pelt stays out, a quest thing goes in all the same
+    H.items.wolf_pelt = 9999 * 48; const pe = H.items.wolf_pelt; g.give('wolf_pelt', 2); out.pelt = H.items.wolf_pelt === pe;
+    g.give('moly_herb', 1); out.quest = H.items.moly_herb === 1;
+    // a row bought: asked first, 1,000 drachmas, 56 slots, the next row 2,000; the potion goes in now
+    H.items.drachma = 5000; g.ui.refreshInventory(g.invData()); await sleep(150);
+    document.querySelector('#inventory .ibagrow .ibuy')?.click(); await sleep(150);
+    out.ask = document.querySelector('#inventory .icfm p')?.textContent || '';
+    out.askedFirst = H.items.drachma === 5000;
+    document.querySelector('#inventory .icfm .drop')?.click(); await sleep(250);
+    out.after = { cap: S.cap(H, 'use'), rows: H.bag.use, d: H.items.drachma, next: g.invData().bag.use.next, row: document.querySelector('#inventory .ibagrow .islots')?.textContent || '' };
+    await sleep(900); const took = L0 && !g.pickups.includes(L0) ? 1 : 0; g.give('potion_hp', 1); out.inNow = H.items.potion_hp === hp0 + 1 + took; out.tookGround = !!took; // (the one at her feet is taken now too)
+    // kept: her JSON (a save; online the character's world) carries the rows; an over-full tab keeps every thing
+    const R = await import('/js/rpg.js'), J = JSON.parse(JSON.stringify(H.toJSON())), H2 = new R.Hero(J);
+    out.saved = { bag: J.bag, use: S.cap(H2, 'use'), pelts: H2.items.wolf_pelt === pe, rec: g.onlineRecord?.()?.hero?.bag?.use ?? null };
+    // the most: 6 rows, 96
+    H.items.drachma = 1e6; for (let i = 0; i < 9; i++) S.buyRow(H, 'use'); out.max = { cap: S.cap(H, 'use'), next: S.rowPrice(S.rows(H, 'use')), r: S.buyRow(H, 'use') };
+    for (const L1 of g.pickups.filter((x) => x.id === 'potion_hp')) { L1.root.removeFromParent(); } g.pickups = g.pickups.filter((x) => x.id !== 'potion_hp');
+    delete H.items.wolf_pelt; delete H.items.moly_herb; H.items.potion_hp = 3; H.bag = {}; g.ui.toast = tw; H.devKit = dk;
+    return out;
+  });
+  ok(`${tag}: (Roy 29.10) a tab has 48 slots; the rows cost 1,000 x2 each (1,000 ... 32,000), none past the sixth`, sl.base === 48 && sl.price.join() === '1000,2000,4000,8000,16000,32000,', sl.price);
+  ok(`${tag}: (Roy 29.10) a stack takes a slot per 9,999 (10,000 potions: 2 slots)`, sl.stack === 5, sl.stack);
+  ok(`${tag}: (Roy 29.10) the tab's foot: used / all slots and the next row's price; the grid shows its free places in whole rows of 8`, /5 \/ 48/.test(sl.row) && /1,000/.test(sl.buy) && sl.cells >= 48 && sl.cells % 8 === 0, { row: sl.row, buy: sl.buy, cells: sl.cells });
+  ok(`${tag}: (Roy 29.10) Use full (48): a potion given stays on the ground at her feet, with a message; a stack with room still takes one`, sl.full === 48 && sl.ground.kept && sl.ground.lies && !!sl.ground.toast && sl.stackOk === 3, { full: sl.full, ground: sl.ground, mp: sl.stackOk });
+  ok(`${tag}: (Roy 29.10) standing on it with a full tab: it stays on the ground, the satchel says it is full`, sl.stays && sl.here, { stays: sl.stays, here: sl.here });
+  ok(`${tag}: (Roy 29.10) Items full: a pelt stays out; a quest thing goes in all the same (never lost)`, sl.pelt && sl.quest, { pelt: sl.pelt, quest: sl.quest });
+  ok(`${tag}: (Roy 29.10) buying a row asks first, then 1,000 drachmas: 56 slots, the next 2,000; the potion goes in now`, /1,000/.test(sl.ask) && sl.askedFirst && sl.after.cap === 56 && sl.after.rows === 1 && sl.after.d === 4000 && sl.after.next === 2000 && /\/ 56/.test(sl.after.row) && sl.inNow, { ask: sl.ask, after: sl.after, inNow: sl.inNow, tookGround: sl.tookGround });
+  ok(`${tag}: (Roy 29.10) the rows are in her save (her JSON${tag === 'online' ? ', the character\'s world' : ''}); an over-full tab keeps all it holds`, sl.saved.bag?.use === 1 && sl.saved.use === 56 && sl.saved.pelts && (tag !== 'online' || sl.saved.rec === 1), sl.saved);
+  ok(`${tag}: (Roy 29.10) at most 96 a tab (6 rows), no seventh`, sl.max.cap === 96 && sl.max.next === null && !sl.max.r.ok && sl.max.r.why === 'max', sl.max);
+  if (SHOTS) { await page.evaluate(() => { __g.ui.refreshInventory(__g.invData()); }); await sleep(800); await page.screenshot({ path: `${SHOTS}${tag}_slots.png` });
+    await page.evaluate(() => { document.querySelector('#inventory .ibagrow')?.scrollIntoView({ block: 'end' }); document.querySelector('#inventory .ibagrow .ibuy')?.click(); }); await sleep(500); await page.screenshot({ path: `${SHOTS}${tag}_slots_buy.png` });
+    await page.evaluate(() => document.querySelector('#inventory .icfm .keep')?.click()); } // (the tab's foot: its slots, the next row's price, the question)
   ok(`${tag}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | ').slice(0, 300));
   await page.close();
 }

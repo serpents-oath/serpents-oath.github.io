@@ -141,6 +141,11 @@ const BOSS = {
   hydra: { type: 'hydraling', scale: 2.3, hp: 12, dmg: 1.35, dl: 3, name: L('בן ההידרה', "The Hydra's Spawn"), title: L('דם לרנה', 'Blood of Lerna'), roar: L('המים רותחים. בן ההידרה מרים את ראשיו!', "The water boils. The Hydra's Spawn raises its heads!"), regrow: true },
 };
 
+// which quest's step raises which boss (the step's id is the boss's kind); the Pythian cleft's Python is q_job_arc_4's trial. The wiki
+// lists them (tools/site/wiki-extract.js, the Bosses section: Roy 29.10)
+const BOSS_AT = [['q_job_arc_3', 'boar'], ['q_job_arc_5', 'scorpion'], ['q_arrows_hydra', 'hydra'], ['q_arrows_apollo', 'scorpion2']];
+export const ARC_BOSSES = { kinds: BOSS, at: [...BOSS_AT, ['q_job_arc_4', 'python']] };
+
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
   reg('scythian_gorytos', { color: '#a8743a', name: L('הגוריטוס הסקיתי', 'The Scythian Gorytos'), desc: L('נרתיק קשת וחצים של רוכב סקיתי. אטלנטה תרצה לראות אותו.', "A Scythian rider's case for bow and arrows. Atalanta will want to see it.") });
@@ -394,7 +399,7 @@ export function installArcherQuests(g) {
       if (Math.hypot(p.x - at.x, p.z - at.z) < 12) { if (night()) { toast(msg, 5000); sfx('discover'); Qs.advanceExt(qid, sid); } else if ((F().dayHint || 0) < (g.time || 0)) { F().dayHint = (g.time || 0) + 20; toast(L('לא עכשיו. חזרי לכאן בלילה.', 'Not now. Come back here by night.'), 3500); } }
     }
     // the bosses: they rise within 45 m of their mark; she leaves (or falls), they sink back
-    const bs = [['q_job_arc_3', 'boar'], ['q_job_arc_5', 'scorpion'], ['q_arrows_hydra', 'hydra'], ['q_arrows_apollo', 'scorpion2']].find(([qid, sid]) => stepOf(qid) === sid);
+    const bs = BOSS_AT.find(([qid, sid]) => stepOf(qid) === sid);
     if (bs && !trial) {
       const q = AQ_BY[bs[0]], s = Qs.step(q), at = Qs.spotFor(q, s);
       if (at && !boss && Math.hypot(p.x - at.x, p.z - at.z) < 45 && !g.cutscene) spawnBoss(q, s, bs[1], at);

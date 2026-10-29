@@ -177,11 +177,28 @@ if (want('game')) {
     ok('game 14.3: the Grove is a forest round its clearing; Hecate\'s crossroads are paved', +land.grove.forest.split('/')[0] >= +land.grove.forest.split('/')[1] * .6 && land.grove.clearing && land.hecate.paved, land.grove);
     const lv = await page.evaluate(async () => { const g = __g, M = await import('/js/online/levels.js'), out = {}; for (const [id, h] of Object.entries(g.jobPlaces.HALLS)) out[id] = M.ANCHORS[id] ?? null; return out; });
     ok('game 14: a level anchor (5) at each hall', Object.values(lv).every((v) => v === 5), lv);
+    // Roy 29.10: the Temple of Hecate out of sight of the online start (the camera sees 260 m; a hall is built within its ring, 260 m)
+    const hs = await page.evaluate(async () => {
+      const g = __g, T = await import('/js/terrain.js'), P = await import('/js/online/play.js'), HK = g.jobPlaces.HALLS.hecate, s = P.onlineSpawn(g, T), W = g.world, f = W.features.find((x) => x.id === 'jobhall_hecate');
+      const p0 = { x: g.player.pos.x, z: g.player.pos.z }; await g.teleport(s.x, s.z); W.updateFeatures(s.x, s.z, true);
+      const out = { d: Math.round(Math.hypot(HK.x - s.x, HK.z - s.z)), far: g.camera?.far ?? 260, ring: f?.r, builtAtStart: !!f?.built, place: T.PLACES.hecate && Math.round(Math.hypot(T.PLACES.hecate.x - HK.x, T.PLACES.hecate.z - HK.z)) };
+      await g.teleport(HK.x + 3, HK.z + 6); W.updateFeatures(HK.x + 3, HK.z + 6, true); out.builtThere = !!f?.built; await g.teleport(p0.x, p0.z); return out;
+    });
+    ok('game (Roy 29.10): the Temple of Hecate is out of view of the online start (farther than the camera\'s reach and its own build ring) and not built there; its map mark is on it, built when she comes', hs.d > Math.max(hs.far, hs.ring) + 40 && !hs.builtAtStart && hs.builtThere && hs.place === 0, hs);
 
     // ---- Chiron's talk: q_four_paths, the Den revealed
     const c1 = await talkTo(page, 'chiron');
     const fp = await page.evaluate(() => ({ act: !!__g.quests.act.q_four_paths, step: __g.jobQuests.stepOf('q_four_paths'), denKnown: !!__g.flags.jp?.denKnown, tracked: __g.quests.tracked }));
     ok('game 15.1: talking to Chiron starts "The Four Paths" and moves it to "visit a hall"; the Den is now known', !c1.none && fp.act && fp.step === 'hall' && fp.denKnown, fp);
+    // Roy 29.10: the giver's name is kept as its key (both languages), so a quest begun in English shows the Hebrew name in Hebrew;
+    // an older save's translated name is put back to the key
+    const gv = await page.evaluate(async () => {
+      const I = await import('/js/i18n.js'), Q = __g.quests, st = Q.act.q_four_paths, row = () => Q.trackerRows().find((r) => r.id === 'q_four_paths');
+      const out = { kind: typeof st.giver, en: I.t(row().giver) }; I.setLang('he'); out.he = I.t(row().giver); out.heList = I.t(Q.list().find((q) => q.id === 'q_four_paths').giver); I.setLang('en');
+      st.giver = 'Chiron'; for (let i = 0; i < 40 && typeof st.giver === 'string'; i++) await new Promise((r) => setTimeout(r, 250));
+      out.fixed = typeof st.giver === 'object' && st.giver.he === out.he; return out;
+    });
+    ok('game (Roy 29.10): a job quest\'s giver is kept as its key: begun in English, the Hebrew UI shows his Hebrew name; an older save\'s English name is mended', gv.kind === 'object' && gv.en === 'Chiron' && gv.he === 'כירון' && gv.heList === 'כירון' && gv.fixed, gv);
     const m = await hallAt(page, 'marathon');
     await page.evaluate(() => { __g.cam.yaw = Math.PI / 4; __g.cam.zoom = 2.2; });
     await goto(page, m.x + 3, m.z + 6, 4000);

@@ -2,7 +2,7 @@
 // A card dragged out of the satchel and let go over the world (ui.js dndUp) lands here: the item (or a part of a stack) leaves
 // her satchel, and only then lies on the ground at her feet as an ordinary Loot (main.js dropLoot), picked up again the usual
 // way. It lies TOSS.life s (the campaign; it is not in the save: a reload loses what is still on the ground); online it is a
-// shared drop (online/netloot.js wraps g.tossLoot): everyone in the zone sees it, hers at once, anyone's after LOOT.own s,
+// shared drop (online/netloot.js wraps g.tossLoot): everyone in the zone sees it, hers and her party's at once (Roy 29.10), anyone's after LOOT.own s,
 // gone after LOOT.life s. Online the save goes out first (now, not the usual 15 s later): no copy kept on a reload.
 // What may never be thrown: what the old discard refused and more (tossBlock): quest things and keys (theirs alone),
 // coins (online every coin picked up counts x1.5: a dropped purse would grow), heirlooms and gifts, mounts, what she wears.

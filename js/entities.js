@@ -1672,8 +1672,10 @@ export class Loot {
     if (!p) return true;
     const d = Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z);
     if (this.away) { if (d > this.away) this.away = 0; else return this.t <= (this.life || 120) || (this.root.removeFromParent(), false); } // (toss.js: thrown at her feet, it waits until she has stepped away once)
-    if (this.t > .6 && d < 3.5) { this.pos.x += (p.pos.x - this.pos.x) * Math.min(1, dt * 8); this.pos.z += (p.pos.z - this.pos.z) * Math.min(1, dt * 8); this.pos.y = g.world.ground(this.pos.x, this.pos.z); }
-    if (this.t > .6 && d < .9) { g.onLoot?.(this.id, this.n); this.root.removeFromParent(); return false; }
+    const room = !g.satchelFits || g.satchelFits(this.id, this.n); // Roy 29.10: a full satchel tab: it is not drawn in and stays on the ground (satchel.js)
+    if (!room) { if (this.t > .6 && d < 1.2) g.satchelFullHere?.(this.id); }
+    else if (this.t > .6 && d < 3.5) { this.pos.x += (p.pos.x - this.pos.x) * Math.min(1, dt * 8); this.pos.z += (p.pos.z - this.pos.z) * Math.min(1, dt * 8); this.pos.y = g.world.ground(this.pos.x, this.pos.z); }
+    if (room && this.t > .6 && d < .9) { g.onLoot?.(this.id, this.n); this.root.removeFromParent(); return false; }
     if (this.t > (this.life || 120)) { this.root.removeFromParent(); return false; } // (life: toss.js, a thrown item lies longer)
     return true;
   }
