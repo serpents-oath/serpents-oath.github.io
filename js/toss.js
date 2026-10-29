@@ -57,9 +57,9 @@ export function installToss(g, { autosave, refresh, toast, t }) {
       const back = () => { if (item) H.addItem(id, k); else for (let i = 0; i < k; i++) (WEAPONS[id] ? H.addWeapon(id) : H.addGear(id)); };
       // online: the save goes now, and the drop waits for the server's yes (its rev moves); no yes: it goes back into the satchel
       if (g.online && !g.noSave) {
-        const r0 = g.online.rev;
-        try { await g.online.save(g.onlineRecord?.() || null, { now: true }); } catch { /* */ }
-        if (g.online.rev === r0) { back(); refresh(); toast(t(TOSS_TEXT.failed), 3200); return false; }
+        const r0 = g.online.rev, rec = g.onlineRecord?.();
+        if (rec) try { await g.online.save(rec, { now: true }); } catch { /* */ }
+        if (!rec || g.online.rev === r0) { back(); refresh(); toast(t(TOSS_TEXT.failed), 3200); return false; }
       } else autosave();
       const P = g.player, yaw = P.facing || 0, x = P.pos.x + Math.sin(yaw) * TOSS.ahead, z = P.pos.z + Math.cos(yaw) * TOSS.ahead;
       const Lt = g.tossLoot(id, k, x, z);

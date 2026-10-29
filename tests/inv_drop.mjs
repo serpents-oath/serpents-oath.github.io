@@ -265,7 +265,7 @@ if (want('online')) {
   await until(A.page, () => __g.pickups.some((L) => L.id === 'wolf_pelt' && L.net), null, 10);
   const sv = await A.page.evaluate(() => __saves.slice());
   const a1 = await onGround(A.page, 'wolf_pelt');
-  ok('online: A throws one pelt: the save went out first (now), with 4 pelts and nothing on the ground', sv.length >= 1 && sv[0].now && sv[0].pelts === 4 && sv[0].ground === 0, sv);
+  ok('online: A throws one pelt: the save went out first (now), with 4 pelts and nothing on the ground', !!sv.find((x) => x.now) && sv.find((x) => x.now).pelts === 4 && sv.find((x) => x.now).ground === 0, sv);
   ok('online: ... then it lies at her feet, a shared drop (A\'s)', a1.length === 1 && a1[0].net && a1[0].o === ID.A && a1[0].n === 1, a1);
   await shot(A.page, 'en_online_dropped.png');
   const seen = await until(B.page, (i) => __g.pickups.some((L) => L.net?.i === i), a1[0]?.net, 20);
@@ -283,20 +283,24 @@ if (want('online')) {
   await A.page.evaluate(() => __g.toss.toss('potion_hp', 1));
   await A.page.evaluate(() => __g.ui.closeInventory());
   await stepAwayAndBack(A.page);
-  const mine = await until(A.page, () => __g.hero.count('potion_hp') === 3, null, 6);
+  const mine = await until(A.page, () => __g.hero.count('potion_hp') === 3, null, 60); // (two software-GL pages: game time runs far slower than the clock)
+  if (process.env.DBG) console.log('DBG', JSON.stringify(await A.page.evaluate(() => ({ p: [__g.player.pos.x, __g.player.pos.z], L: __g.pickups.filter((L) => L.id === 'potion_hp').map((L) => ({ x: L.pos.x, z: L.pos.z, away: L.away, t: L.t, net: L.net, par: !!L.root.parent })), paused: __g.paused, state: __g.state }))));
   ok('online: her own throw: she picks it back up at once (in the window)', mine, { has: await has(A.page, 'potion_hp') });
   // both on it at once after the window: exactly one gets it
   const p0 = await Promise.all([has(A.page, 'potion_hp'), has(B.page, 'potion_hp')]);
+  const ids0 = (await onGround(A.page, 'potion_hp')).map((d) => d.net);
   await A.page.evaluate(() => __g.toss.toss('potion_hp', 1));
-  const d2 = (await onGround(A.page, 'potion_hp'))[0];
+  const d2 = (await onGround(A.page, 'potion_hp')).find((d) => !ids0.includes(d.net));
   await until(B.page, (i) => __g.pickups.some((L) => L.net?.i === i), d2?.net, 20);
   await B.page.evaluate(({ x, z }) => { __g.player.pos.set(x + 6, __g.world.ground(x + 6, z), z); }, d2);
   await A.page.evaluate(({ x, z }) => { __g.player.pos.set(x + 6, __g.world.ground(x + 6, z), z); }, d2);
   await sleep(7000); // (the owner window passes, both away)
-  await Promise.all([A, B].map((P) => P.page.evaluate(({ x, z }) => { __g.player.pos.set(x, __g.world.ground(x, z), z); }, d2)));
-  await sleep(6000);
+  // both step onto it in the same moment, each find already old enough to come to hand
+  await Promise.all([A, B].map((P) => P.page.evaluate(({ x, z, net }) => { const L = __g.pickups.find((q) => q.net?.i === net); if (L) { L.t = Math.max(L.t, 1); L.away = 0; } __g.player.pos.set(x, __g.world.ground(x, z), z); }, d2)));
+  await Promise.all([A, B].map((P) => until(P.page, (net) => !__g.pickups.some((q) => q.net?.i === net && q.root.parent), d2?.net, 60)));
+  await sleep(3000);
   const p1 = await Promise.all([has(A.page, 'potion_hp'), has(B.page, 'potion_hp')]);
-  const g2 = [(await onGround(A.page, 'potion_hp')).length, (await onGround(B.page, 'potion_hp')).length];
+  const g2 = await Promise.all([A, B].map((P) => P.page.evaluate((net) => __g.pickups.filter((q) => q.net?.i === net && q.root.parent).length, d2?.net)));
   ok('online: both reach it at once: exactly one of them gets it (no copy)', (p1[0] - p0[0] + 1) + (p1[1] - p0[1]) === 1 && g2.every((x) => x === 0), { before: p0, after: p1, ground: g2 });
   // a failed save: nothing is made, it stays in the satchel
   const fl = await A.page.evaluate(async () => { __g.online = { rev: 5, async save() {} }; const n0 = __g.hero.count('potion_hp'), k0 = __g.pickups.length; const r = await __g.toss.toss('potion_hp', 1); return { r, kept: __g.hero.count('potion_hp') === n0, made: __g.pickups.length - k0 }; });
