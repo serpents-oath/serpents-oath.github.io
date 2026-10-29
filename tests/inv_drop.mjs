@@ -196,7 +196,7 @@ if (want('campaign')) {
   await openTab(C.page, 'weapons');
   await drag(C.page, 'weapon:' + S.epic);
   const B2 = await box(C.page);
-  ok('campaign: an Epic asks first (no range, a word on its worth)', B2 && !B2.range && B2.dear && /Epic/.test(B2.text), B2);
+  ok('campaign: an Epic asks first (no range, a word on its worth)', B2 && !B2.range && B2.dear && /Epic item/.test(B2.text), B2);
   await shot(C.page, 'en_campaign_epic.png');
   await C.page.evaluate(() => document.querySelector('#inventory .itoss .keep').click()); await sleep(300);
   ok('campaign: Keep: the Epic stays', (await has(C.page, S.epic)) === 1 && (await onGround(C.page, S.epic)).length === 0);
@@ -209,7 +209,7 @@ if (want('campaign')) {
   const ref = {};
   for (const id of ['honey_jar', 'bronze_key', 'drachma']) { const gm = await drag(C.page, 'item:' + id); ref[id] = { ghost: gm?.no, toast: await lastToast(C.page), have: await has(C.page, id), ground: (await onGround(C.page, id)).length }; }
   ok('campaign: a quest thing, a key and coins are refused (red ghost, a toast, kept)', Object.values(ref).every((r) => r.ghost && r.have > 0 && r.ground === 0) && /Quest items stay/.test(ref.honey_jar.toast) && /Coins/.test(ref.drachma.toast), ref);
-  const wornT = await C.page.evaluate(() => __g.toss.tossBlock(__g.hero.weapon));
+  const wornT = await C.page.evaluate((id) => { const w0 = __g.hero.weapon; __g.player.equip(id); const r = __g.toss.tossBlock(id); __g.player.equip(w0); return r; }, S.normal);
   ok('campaign: what she wears can\'t be thrown (tossBlock)', wornT === 'worn', wornT);
 
   // its life: TOSS.life (300 s) for a thrown one, a monster's 120 s unchanged; not in the save
@@ -217,7 +217,7 @@ if (want('campaign')) {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), L = __g.pickups.find((x) => x.id === id);
     __g.dropLoot('wool', 1, __g.player.pos.x + 30, __g.player.pos.z); const M = __g.pickups[__g.pickups.length - 1];
     const r = { tossLife: L.life, monsterLife: M.life || 120 };
-    L.t = 299.5; await sleep(1500); r.goneAfter = !__g.pickups.includes(L) && !L.root.parent;
+    L.t = 299.9; for (let i = 0; i < 60 && __g.pickups.includes(L); i++) await sleep(250); r.goneAfter = !__g.pickups.includes(L) && !L.root.parent;
     M.root.removeFromParent(); __g.pickups.splice(__g.pickups.indexOf(M), 1);
     return r;
   }, S.epic);

@@ -113,7 +113,7 @@ const IX = {
   slotEmpty: L('ריק: אפשר לגרור לכאן פריט מהתיק', 'Empty: drag an item here from the bag'),
   // Roy 29.10: dragged out of the satchel onto the world, it is thrown on the ground (main.js onToss, toss.js)
   toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
-  tossHow: L('כמה לזרוק? {x}', 'Drop how many? {x}'), tossAll: L('הכול', 'All'), tossDear: L('פריט {r}: אחרים יוכלו להרים אותו.', 'A {r} item: others may pick it up.'),
+  tossHow: L('כמה לזרוק? {x}', 'Drop how many? {x}'), tossAll: L('הכול', 'All'), tossDear: L('פריט {r}! הוא יישאר על הקרקע רק זמן מה.', '{r} item! It lies on the ground only for a while.'),
   tossNo: L('אי אפשר לזרוק', "Can't drop"),
 };
 
