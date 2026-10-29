@@ -1,0 +1,97 @@
+// Motion (Roy 29.10: "see how you make the character's movements smoother and more human"): a bare V rig stepped at a
+// fixed dt through the Player's own numbers (walk 5.4 m/s, sprint x1.65, turn 1-.0001^dt, a roll .38 s, a blow, a skill):
+//   1. no one-frame jumps where the poses change hands: setting off (the hips), stopping (the legs), a skill's first frame,
+//      the end of a blow: every bone turns less than 40 degrees in a 1/60 s step there (the start of a roll: 50)
+//   2. the body answers its motion: the chest leans forward as she sets off and back as she stops, banks into a turn with the
+//      head leading; the same lean at 30 and 60 fps (within 25%); settled again once she stands
+//   3. the stride lifts the feet more at a run than at a walk (gaitPhase G.H)
+//   node tests/motion.mjs     (starts its own static server on PORT, default: any free port)
+// Prints one line per check and "MOTION: n passed, m failed"; exits 1 on any failure.
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
+const { chromium } = await import(PW);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let pass = 0, fail = 0;
+const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  ' + JSON.stringify(info) : ''}`); };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+const srv = http.createServer(async (req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  try { const b = await readFile(p); res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => srv.listen(+(process.env.PORT || 0), r));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const errors = []; page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
+await page.goto(`http://localhost:${srv.address().port}/index.html?play=1&nohow=1&nosave=1&lvl=40&story=ch2&place=elaia&dx=45&dz=10&hour=11&lang=en&god=1`);
+await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000, polling: 1000 });
+const R = await page.evaluate(async () => {
+  __g.paused = true;
+  const T = await import('/js/three.module.min.js'), M = await import('/js/models.js'), W = await import('/js/weapons.js');
+  const B = ['hip', 'torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR'];
+  const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
+  // drive(i, st, S) per frame sets st and S.v (speed), S.head (heading); returns per frame {step: max bone turn (deg), bone, tx, tz, hy, footY}
+  function scene(wpn, n, drive, dt = 1 / 60) {
+    const r = M.makeV(), style = W.WEAPONS[wpn]?.style || 'blade'; M.equipWeapon(r, W.makeWeapon(wpn), style); r.style = style; __g.scene.add(r.root);
+    const st = { moving: false, speed: 1, run: false, calm: false, style, attackT: -1, combo: 0, roll: -1, ground: () => 0, feet: { x: 0, z: 0, fa: 0, left: 0, hit: 1, rem: 0 } };
+    const S = { v: 0, head: 0, face: 0, x: 0, z: 0 }, out = [];
+    for (let i = 0; i < Math.round(1.5 / dt); i++) M.animateRig(r, dt, st);
+    let prev = B.map((k) => r[k].quaternion.clone());
+    for (let i = 0; i < n; i++) {
+      st.attackT = -1; st.roll = -1; st.skill = null; drive(i * dt, st, S);
+      if (st.moving || on(st.roll)) S.face = on(st.roll) ? S.head : lerpAng(S.face, S.head, 1 - Math.pow(.0001, dt));
+      S.x += Math.sin(S.head) * S.v * dt; S.z += Math.cos(S.head) * S.v * dt;
+      r.root.position.set(S.x, 0, S.z); r.root.rotation.y = S.face; Object.assign(st.feet, { x: S.x, z: S.z, fa: S.face });
+      M.animateRig(r, dt, st); r.root.updateMatrixWorld(true);
+      let step = 0, bone = ''; B.forEach((k, j) => { const a = 2 * Math.acos(Math.min(1, Math.abs(r[k].quaternion.dot(prev[j])))) * 57.3; if (a > step) { step = a; bone = k; } prev[j].copy(r[k].quaternion); });
+      const fy = Math.max(...['kneeL', 'kneeR'].map((k) => r[k].localToWorld(new T.Vector3(0, -.342, 0)).y));
+      out.push({ t: i * dt, step, bone, tx: r.torso.rotation.x, tz: r.torso.rotation.z, hy: r.head.rotation.y, bp: r._bd?.p || 0, fy, undo: !!r._undo?.length });
+    }
+    r.root.removeFromParent(); return out;
+    function on(v) { return typeof v === 'number' && v >= 0; }
+  }
+  const max = (F, a, b) => F.filter((f) => f.t >= a && f.t < b).reduce((m, f) => (f.step > m.step ? f : m), { step: 0 });
+  const res = {};
+  // 1. hand-overs (the village spear: a side-on guard, both hands on the haft)
+  let F = scene('village_spear', 90, (t, st, S) => { S.v = t >= .5 ? 5.4 : 0; st.moving = S.v > 0; });
+  res.setOff = max(F, .48, .8);
+  F = scene('village_spear', 120, (t, st, S) => { const m = t < 1; S.v = m ? 8.91 : 0; st.moving = st.run = m; st.speed = m ? 1.55 : 1; });
+  res.stop = max(F, 1, 2);
+  F = scene('village_spear', 100, (t, st, S) => { const u = (t - .3) / .9; if (u >= 0 && u < 1) st.skill = { id: 'dash', t: u }; });
+  res.skill = max(F, .29, .5); res.skillEnd = max(F, 1.15, 1.6);
+  F = scene('village_spear', 100, (t, st, S) => { const u = (t - .3) / .443; if (u >= 0 && u < 1) { st.attackT = u; st.combo = 0; } });
+  res.blowEnd = max(F, .3 + .443 - .02, 1.6);
+  F = scene('village_spear', 60, (t, st, S) => { const u = (t - .3) / .38; if (t < .3) { S.v = 5.4; st.moving = true; } else if (u < 1) { st.moving = false; st.roll = u; S.v = 13.2 * (1 - u / 2); } else { S.v = 0; st.moving = false; } });
+  res.rollStart = max(F, .3, .36);
+  // 2. the body: lean on setting off and stopping (sword, calm), a turn, 30 vs 60 fps, standing still
+  const lean = (dt) => { const F = scene('village_blade', Math.round(2.4 / dt), (t, st, S) => { st.calm = true; const m = t >= .3 && t < 1.5; S.v = m ? 5.4 : 0; st.moving = m; }, dt);
+    // (the lean bodyDyn lays over the chest, rad)
+    return { fwd: Math.max(...F.filter((f) => f.t >= .3 && f.t < .8).map((f) => f.bp)), back: Math.min(...F.filter((f) => f.t >= 1.5 && f.t < 1.9).map((f) => f.bp)), still: Math.max(...F.filter((f) => f.t > 2.2).map((f) => Math.abs(f.bp))) };
+  };
+  res.lean60 = lean(1 / 60); res.lean30 = lean(1 / 30);
+  F = scene('village_blade', 120, (t, st, S) => { st.calm = true; S.v = 5.4; st.moving = true; S.head = t < .6 ? 0 : 1.6; });
+  res.turn = { bank: Math.min(...F.filter((f) => f.t > .6 && f.t < 1).map((f) => f.tz)), head: Math.max(...F.filter((f) => f.t > .6 && f.t < 1).map((f) => f.hy)) };
+  // 3. foot lift: walk vs run
+  const lift = (v, run) => { const F = scene('village_blade', 120, (t, st, S) => { S.v = v; st.moving = true; st.run = run; st.speed = run ? 1.55 : 1; }); return Math.max(...F.filter((f) => f.t > 1).map((f) => f.fy)); };
+  res.liftWalk = lift(5.4, false); res.liftRun = lift(8.91, true);
+  return res;
+});
+const pick = (m) => ({ deg: +m.step.toFixed(1), bone: m.bone, t: +(m.t ?? 0).toFixed(3) });
+ok('setting off with a side-on guard: no bone turns 40 degrees in a frame (the hips eased square)', R.setOff.step < 40, pick(R.setOff));
+ok('stopping from a run: no bone turns 40 degrees in a frame (the stance blends in)', R.stop.step < 40, pick(R.stop));
+ok("a skill's first frames: no bone turns 40 degrees in a frame (crossfaded)", R.skill.step < 40, pick(R.skill));
+ok("a skill's end: no bone turns 40 degrees in a frame", R.skillEnd.step < 40, pick(R.skillEnd));
+ok("a blow's end: no bone turns 40 degrees in a frame (the off hand stays on the haft's line)", R.blowEnd.step < 40, pick(R.blowEnd));
+ok("a roll's first frames: no bone turns 50 degrees in a frame (the tuck itself is authored over ~0.07 s; it flipped the off hand ~170)", R.rollStart.step < 50, pick(R.rollStart));
+ok('setting off: the chest leans forward (and back on the stop)', R.lean60.fwd > .03 && R.lean60.back < -.02, R.lean60);
+ok('the same lean at 30 fps as at 60 (within 25%)', Math.abs(R.lean30.fwd - R.lean60.fwd) < .25 * R.lean60.fwd && Math.abs(R.lean30.back - R.lean60.back) < .25 * Math.abs(R.lean60.back), { l30: R.lean30, l60: R.lean60 });
+ok('a left turn: the chest banks into it and the head leads it', R.turn.bank < -.02 && R.turn.head > .05, R.turn);
+ok('standing still a while: the lean has settled', R.lean60.still < .005, R.lean60.still);
+ok('the feet lift higher at a run than at a walk', R.liftRun > R.liftWalk + .05, { walk: +R.liftWalk.toFixed(3), run: +R.liftRun.toFixed(3) });
+ok('no page errors', !errors.length, errors[0]?.slice(0, 160));
+console.log(`MOTION: ${pass} passed, ${fail} failed`);
+await browser.close(); srv.close();
+process.exit(fail ? 1 : 0);
