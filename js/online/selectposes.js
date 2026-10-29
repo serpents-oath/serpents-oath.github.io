@@ -345,8 +345,8 @@ function planOf(I, kind) {
   const R = I.rnd, side = R() < .5 ? -1 : 1, P = { side };
   if (kind === 'look') {
     const far = [[1, -.05], [1.25, .06], [.55, -.32], [.4, .3], [.85, -.12], [.3, -.38]]; // (yaw, pitch: far, over the shoulder, up at the columns, down at the step)
-    let sd = side; P.gl = []; // (side to side: one way, then the other)
-    for (let t = .3, n = 0; n < 4; n++, sd = -sd) { const f = far[Math.floor(R() * far.length)], h = 1.2 + R() * .7; P.gl.push({ t, y: f[0] * sd * (.85 + R() * .2), x: f[1], z: (R() - .5) * .22, h }); t += h; }
+    let sd = side; P.gl = []; // (side to side: one way, then the other; the first two far, so both sides are looked at)
+    for (let t = .3, n = 0; n < 4; n++, sd = -sd) { const f = n < 2 ? far[[0, 1, 4][Math.floor(R() * 3)]] : far[Math.floor(R() * far.length)], h = 1.2 + R() * .7; P.gl.push({ t, y: f[0] * sd * (.85 + R() * .2), x: f[1], z: (R() - .5) * .22, h }); t += h; }
     P.shade = R() < .45 ? Math.floor(R() * 4) : -1; P.step = R() < .5 ? 1 + Math.floor(R() * 2) : -1;
   }
   return P;
@@ -397,7 +397,7 @@ const ACT = {
     const axe = kind === 'axe';
     // before the eyes, the point up and to the left; turned in the hand (the flat, then the edge), then sighted along the edge
     keys(axe
-      ? [[0, [.315, -.01, .13], [.16, -1, .34]], [1.1, [.22, .32, .3], [-.18, .85, .48]], [3.2, [.2, .36, .3], [-.25, .82, .5]], [4.4, [.14, .4, .26], [-.8, .4, .45]], [D - 1, [.22, .32, .3], [-.18, .85, .48]], [D, [.315, -.01, .13], [.16, -1, .34]]]
+      ? [[0, [.315, -.01, .13], [.16, -1, .34]], [1.1, [.27, .32, .3], [-.04, .88, .47]], [3.2, [.25, .36, .3], [-.1, .85, .5]], [4.4, [.16, .4, .28], [-.8, .4, .45]], [D - 1, [.27, .32, .3], [-.04, .88, .47]], [D, [.315, -.01, .13], [.16, -1, .34]]]
       : [[0, [.315, 0, .12], [.16, -1, .2]], [1.1, [.15, .34, .3], [-.42, .75, .5]], [3.2, [.13, .38, .3], [-.35, .82, .45]], [4.4, [.12, .4, .26], [-.85, .32, .42]], [D - 1, [.15, .34, .3], [-.42, .75, .5]], [D, [.315, 0, .12], [.16, -1, .2]]], a, _ih, _id);
     const roll = smooth(1, 1.8, a) * (Math.sin((a - 1) * 1.9) * 1.25) * (1 - smooth(D - 1.4, D - .8, a));
     armIK(r, 'R', _ih, k); aimHand(r, 'R', _id, k, rollUp(_id, roll + (axe ? Math.PI / 2 : 0), _iu));
