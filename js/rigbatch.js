@@ -17,6 +17,7 @@
 // ?nobatch turns it off (to compare).
 import * as THREE from './three.module.min.js';
 import { outlineMat, renderHooks } from './render.js';
+import { thawTree } from './freeze.js';
 
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
 const WATCH = 12; // frames a new rig is watched before it is batched
@@ -326,6 +327,7 @@ renderHooks.post.push(() => { for (const b of shown) b.show(false); shown = []; 
 // a rig to batch (models.js animateRig: every character the game animates)
 export function batchRig(r) {
   const root = r?.root; if (OFF || !root || root.userData.rb) return;
+  thawTree(root); // (cores: a rig in a town's subtree that freeze.js froze while it stood still is watched as it really is)
   const b = new RigBatch(root); root.userData.rb = b; batches.add(b);
 }
 export const rigBatchStats = () => { let p = 0, s = 0, bn = 0, w = 0; for (const b of batches) { p += b.proxies.length; s += b.sources.size; bn += b.skeleton?.bones.length || 0; if (!b.ready && b.root.visible && b.attached()) w++; } return { rigs: batches.size, proxies: p, sources: s, bones: bn, watching: w }; }; // (watching: shown rigs still drawn part by part, tools/perf.mjs waits them out)

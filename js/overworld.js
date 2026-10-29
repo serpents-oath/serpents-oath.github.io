@@ -9,6 +9,7 @@ import { Sky } from './sky.js';
 import { Ice } from './ice.js';
 import { FarLand } from './farland.js';
 import { Skyline } from './skyline.js';
+import { Freezer } from './freeze.js';
 
 const SURF = {
   [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'leaves', [T.B.PINE]: 'leaves',
@@ -37,6 +38,7 @@ export class World {
     this.chunks.onDispose = (ch) => this.water.dispose(ch);
     this.features = []; this.live = new Set(); this.realm = null; this.surfaces = [];
     this.buildQueue = 0;
+    this.freezer = new Freezer(); // cores (Roy 29.10): the still parts of the sites and towns keep their matrices (freeze.js)
   }
   // ---------------------------------------------------------------- queries
   ground(x, z) { if (this.realm) return this.realm.ground(x, z); const d = T.deckAt(x, z); return d != null ? Math.max(d, this.chunks.ground(x, z)) : this.chunks.ground(x, z); }
@@ -116,13 +118,14 @@ export class World {
     if (b.root && !b.root.parent) { const wp = this.scene.userData.warm?.(b.root); if (wp) wp.then(() => { if (f.built === b && !b.root.parent) this.scene.add(b.root); }); else this.scene.add(b.root); } // (new materials link first: main.js)
     if (b.colliders) this.collide.addAll(b.colliders);
     for (const l of b.lamps || []) this.sky.addLamp(l);
-    f.built = b; this.live.add(f);
+    f.built = b; this.live.add(f); if (b.root) this.freezer.add(b.root);
     f.onBuilt?.(b);
   }
   unbuild(f) {
     const b = f.built; if (!b) return;
     if (b.colliders) this.collide.removeAll(b.colliders);
     for (const l of b.lamps || []) this.sky.removeLamp(l);
+    if (b.root) this.freezer.remove(b.root);
     b.dispose?.();
     if (b.root) { b.root.removeFromParent(); b.root.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
     f.built = null; this.live.delete(f); f.onUnbuilt?.();
@@ -146,6 +149,7 @@ export class World {
     if (!this.realm) this.chunks.update(focus.x, focus.z, 5);
     this.updateFeatures(focus.x, focus.z);
     for (const f of this.live) f.built.update?.(dt, t);
+    this.freezer.tick();
     this.sky.update(dt, focus, camera);
     this.ice.update(dt, focus, !this.realm);
     this.water.update(dt, camera, this.scene.fog, this.sky.waterLight);
