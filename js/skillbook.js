@@ -329,6 +329,21 @@ function sweepArc(fx, p, o) {
     if (o.follow) grp.position.set(p.pos.x, p.pos.y + y, p.pos.z);
   });
 }
+// Wide Cleave (Roy 30.10: each attack its own look): no light at all. The axe goes low and reaps the ground: a dark furrow of
+// torn earth opens along the arc at her feet and stays a moment, turf and clods fly outward off its edge, dust rolls after
+function furrow(g, p, R, arc) {
+  const fx = g.skillFx, grp = new THREE.Group(), segs = 18, start = -PI / 2 - arc / 2;
+  grp.position.set(p.pos.x, p.pos.y + .06, p.pos.z); grp.rotation.y = p.facing;
+  const mk = (r0, r1, color, op) => { const gm = new THREE.RingGeometry(r0, r1, segs, 1, start, arc); gm.userData.own = true; gm.setDrawRange(0, 0); const m = mesh(gm, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false }), grp); m.material.userData.own = true; m.rotation.x = -PI / 2; return m; };
+  const parts = [[mk(R * .62, R * .98, '#3a2414', .85), .85], [mk(R * .9, R * 1.04, '#8a6038', .9), .9]];
+  fx.add(grp, 1.3, (e, k) => { const n = Math.ceil(segs * Math.min(1, e.t / .12)), f = k < .6 ? 1 : 1 - (k - .6) / .4; for (const [m, op] of parts) { m.geometry.setDrawRange(0, n * 6); m.material.opacity = op * f; } });
+  const f0 = p.facing;
+  for (let i = 0; i < 9; i++) {
+    const a = f0 - arc / 2 + arc * (i + .5) / 9, r = R * (.8 + Math.random() * .2), x = p.pos.x + Math.sin(a) * r, z = p.pos.z + Math.cos(a) * r;
+    g.fx.spawn(V3(x, p.pos.y + .15, z), 2, { colors: ['#5a3a1e', '#7a5a2e', '#4a7a2a'], speed: 3.4, gravity: 9, life: .55, size: .17, spread: .5 });
+    if (i % 2) g.fx.spawn(V3(x, p.pos.y + .3, z), 1, { colors: ['#b8a07a', '#9a8460'], speed: .7, gravity: -.4, life: .9, size: .34 });
+  }
+}
 // a long bright streak from a to b (a thrust, a beam of the eye)
 function streak(fx, a, b, color, w = .1, life = .22) {
   const grp = new THREE.Group(), d = V3().subVectors(b, a), len = d.length() || .01;
@@ -1137,10 +1152,9 @@ export const BOOK_CAST = {
   // Wide Cleave: one huge flat sweep in front
   cleave(g, p, s) {
     return once(.46, () => {
-      sweepArc(g.skillFx, p, { r: s.radius, arc: s.arc, color: '#ffb07a', edge: '#ffffff', life: .35, y: .8, inner: .3 });
+      furrow(g, p, s.radius, s.arc); // Roy 30.10 ("no attack should look like another"): it was Prometheus' Arc's light crescent in orange; now the axe reaps the ground itself
       let any = false;
       for (const e of foes(g, p.pos.x, p.pos.z, s.radius)) if (inCone(p, e, s.radius, s.arc / 2)) { any = true; g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: s.stagger, snd: 'twohand', ticks: 2 }); }
-      g.fx.spawn(V3(p.pos.x, p.pos.y + .1, p.pos.z), 12, { colors: ['#a89874', '#c8b890'], speed: 4, gravity: 3, life: .45, size: .14, spread: 1.6 });
       if (any) { g.shake(.25); g.hitstop(.06); }
     });
   },
@@ -1426,7 +1440,10 @@ export const BOOK_CAST = {
       mesh(arcG, glow('#d8e8ff', .7), grp); const edge = mesh(arcG, glow('#ffffff', .9), grp); edge.scale.set(1.02, 1, .96); edge.position.y = .05;
       missile(g.skillFx, V3(p.pos.x + dir.x * .6, p.pos.y + .9, p.pos.z + dir.z * .6), dir, { speed: s.speed, range: s.range, obj: grp, pierce: true, width: s.width, trail: (q) => g.fx.spawn(q, 1, { colors: ['#d8e8ff', '#ffffff', '#9fb8ff'], speed: .5, gravity: 0, life: .35, size: .1, spread: 2 }) },
         (e, pos) => { g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, magic: true, ticks: 2 }); g.fx.spawn(topOf(e), 8, { colors: ['#ffffff', '#d8e8ff'], speed: 4, life: .35 }); });
-      sweepArc(g.skillFx, p, { r: 2.6, arc: 2.6, color: '#d8e8ff', edge: '#ffffff', life: .3, y: 1 });
+      // Roy 30.10 ("no attack should look like another"): no swept crescent of light round her any more (Prometheus' Arc, Wide
+      // Cleave and Titans' Edge all drew one): Selene's moon is the thing that flies; at her blade only a cold flash and moon motes
+      g.fx.spawn(V3(p.pos.x + dir.x * .8, p.pos.y + 1, p.pos.z + dir.z * .8), 8, { colors: ['#ffffff', '#d8e8ff', '#9fb8ff'], speed: 1.2, gravity: -1.2, life: .6, size: .09, spread: .6 });
+      g.skillFx.ring(V3(p.pos.x + dir.x * .6, p.pos.y + .9, p.pos.z + dir.z * .6), { r0: .2, r1: .9, color: '#d8e8ff', life: .25, flat: false });
     });
   },
   // Boreas' Blizzard (round 31, Roy: "a snowstorm circling round her at a respectable range"): a wide band of driven snow turns
@@ -1899,7 +1916,7 @@ export const BOOK_SND = {
   bluearc: () => [[0, 'charge_start', { vol: .5 }], [.38, 'heavy_swing'], [.4, 'bluearc_flare']],
   pierce: () => [[0, 'dash_start'], [.3, 'spear_thrust'], [.34, 'wh_spear', { vol: 1.2 }]],
   fangs: () => [[.22, 'dual_swing'], [.52, 'dual_swing'], [.56, 'proc_poison']],
-  cleave: () => [[0, 'charge_start', { vol: .6 }], [.4, 'heavy_swing'], [.45, 'wh_twohand', { step: 2 }]],
+  cleave: () => [[0, 'charge_start', { vol: .6 }], [.4, 'heavy_swing'], [.45, 'wh_twohand', { step: 2 }], [.47, 'stone_roll', { vol: .7 }]], // (Roy 30.10: the furrow's earth)
   stoneskin: () => [[0, 'rumble', { vol: .6 }], [.38, 'petrify', { vol: .8 }]],
   zephyr: () => [[0, 'whirl_start'], [.42, 'dash_zip'], [.45, 'wave_rise', { vol: .5 }]],
   shuttle: () => [[0, 'dash_start', { vol: .7 }], [.1, 'shuttle_out'], [.5, 'shuttle_back']],

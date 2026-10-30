@@ -446,6 +446,7 @@ Object.assign(CAST, BOOK_CAST); Object.assign(PHASE_SND, BOOK_SND); // the skill
 for (const s of Object.values(SKILLS)) if (s.catalog) CAST[s.id] = (g, p, sk, tgt) => { const c = castCatalog(g, sk.id, tgt, !sk.onMove); if (!sk.onMove) p.castSerial = c.serial; return null; };
 // BETA ONLINE JOBS, phase 6 (js/online/jobt1.js): a skill a module adds after load gets its cast here (never called in the campaign)
 export const addCast = (id, fn) => { CAST[id] = fn; };
+export const castOf = (id) => CAST[id]; // (tests/attack_looks.mjs: which cast function a skill plays, to check two skills never share one)
 for (const id of ['fate', 'heal', 'warcry', 'keres', 'prophecy', 'sunshield', 'veil', 'venomtrail']) if (SKILLS[id]) SKILLS[id].onMove = true; // (round 31: Hera's Blessing is an ultimate now, with its own pose)
  // round 30 (Roy): every self-blessing (heal, buffs, the weapon's blessing) is cast on the move; // round 30 (Roy): her sword's blessing is cast on the run (Skin of Stone: skillbook.js)
 

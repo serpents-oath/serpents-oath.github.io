@@ -532,7 +532,9 @@ export const RUN = {
   heal_light_of_judgment(c) {
     const p = c.p, H0 = HEAL.heal_light_of_judgment; play('oath_beam', .9);
     runStd(c, {
-      windup(c) { c.at(.25, null, () => { const a = hand(p), o = c.origin, b = { x: o.x + Math.sin(o.f) * 16, y: a.y, z: o.z + Math.cos(o.f) * 16 }; ray(c, a, b, '#fff2c0', .45, .5); ray(c, a, b, '#ffffff', .3, .2); }); },
+      // Roy 30.10 ("no attack should look like another"): it was Apollo's Sun-Dart's ray from her hand, only longer. Judgment falls
+      // from above: five pillars of light strike down one after another along the 16 m line (the line and its blow are the runner's)
+      windup(c) { const o = c.origin; for (let i = 0; i < 5; i++) c.at(.17 + i * .025, null, () => { const d = 2 + i * 3.1, q = { x: o.x + Math.sin(o.f) * d, y: p.pos.y, z: o.z + Math.cos(o.f) * d }; lightColumn(c, q, i % 2 ? '#ffffff' : '#fff2c0', .55, 7, .42); c.kit.shock(q, { color: '#fff2c0', r0: .2, r1: 1.3, life: .3 }); if (i % 2 === 0) play('thunder_bolt', .25); }); },
       impact(c, h, ctr, foes) {
         for (const f of foes) c.kit.flash(topOf(f), { color: '#fff2c0', r: 1.3, life: .22 });
         const o = c.origin, a = { x: o.x, z: o.z }, b = { x: o.x + Math.sin(o.f) * 16, z: o.z + Math.cos(o.f) * 16 };

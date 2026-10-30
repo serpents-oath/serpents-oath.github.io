@@ -99,6 +99,7 @@ function flyArrow(c, from, to, o = {}) { // a quick arrow along a line (a skill'
   const d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), T = Math.max(.06, d / (o.speed || 60));
   const ent = c.kit.add(m, T, (e, k) => { m.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k, from.z + (to.z - from.z) * k); });
   if (o.trail) c.kit.trail(() => (ent.dead ? null : m.position), { color: o.trail, size: .07, life: .22, dur: T + .1, every: .012 });
+  if (o.spiral) c.kit.add(null, T, (e) => { if (ent.dead) return false; const a = e.t * 40, q = m.position; for (const s of [0, PI]) c.g.fx?.spawn?.(V3(q.x + Math.sin(a + s) * .22, q.y + Math.cos(a + s) * .22, q.z + Math.cos(a + s) * .22 * (Math.sin(m.rotation.y))), 1, { colors: [o.spiral, '#ffffff'], speed: .1, gravity: 0, life: .3, size: .07 }); }); // (Piercing Arrow: a drill of wind round the shaft)
   return ent;
 }
 function bolt(c, a, b, color = '#bfe4ff', life = .22, w = .07) { // a jagged bolt of light from a to b (thin glowing boxes)
@@ -145,16 +146,18 @@ const RUN = {
   arc_double_shot(c) {
     const p = c.p; play('bow_draw', { sp: 1.6 });
     runStd(c, {
-      launch(c, from, dir, i) { play('bow_twang', 1); const m = ARROW(c.g.jobArms?.arrowSpec?.()); m.position.set(from.x, from.y + .1, from.z); const ent = c.kit.add(m, 2); c.kit.trail(() => (ent.dead ? null : m.position), { color: '#fff2c0', size: .06, life: .18, dur: 1, every: .012 }); return ent; },
-      contact(c, at, foe) { play('arrow_hit', 1); c.kit.flash({ x: at.x, y: at.y, z: at.z }, { color: '#fff2c0', r: .8, life: .16 }); if (foe) c.kit.debris({ x: at.x, y: at.y, z: at.z }, { n: 3, colors: ['#e8d8b8', '#8a6a4a'], size: .05, speed: 2.5, up: 2, life: .4 }); },
+      // Roy 30.10 ("no attack should look like another"): the pair flies one above the other in cold silver (it shared the pale
+      // gold trail of Piercing Arrow, Scatter Shot and Hunter's Mark), the second string a little higher
+      launch(c, from, dir, i) { play('bow_twang', { vol: 1, sp: i ? 1.25 : 1 }); const m = ARROW(c.g.jobArms?.arrowSpec?.()); m.position.set(from.x, from.y + (i % 2 ? .32 : -.05), from.z); const ent = c.kit.add(m, 2); c.kit.trail(() => (ent.dead ? null : m.position), { color: i % 2 ? '#ffffff' : '#bfd8ff', size: .06, life: .26, dur: 1, every: .012 }); return ent; },
+      contact(c, at, foe) { play('arrow_hit', 1); c.kit.flash({ x: at.x, y: at.y, z: at.z }, { color: '#cfe0ff', r: .8, life: .16 }); if (foe) c.kit.debris({ x: at.x, y: at.y, z: at.z }, { n: 3, colors: ['#e8d8b8', '#8a6a4a'], size: .05, speed: 2.5, up: 2, life: .4 }); },
     });
     void p;
   },
   arc_piercing_arrow(c) {
     const p = c.p; play('bow_draw', { sp: 1.1 });
     runStd(c, {
-      windup(c) { c.at(.3, null, () => { const a = hand(p), o = c.origin, b = { x: o.x + Math.sin(o.f) * 18, y: a.y, z: o.z + Math.cos(o.f) * 18 }; play('bow_twang', 1.2); play('spear_thrust', .6); flyArrow(c, a, b, { speed: 70, trail: '#ffe9a0' }); c.kit.shock({ x: a.x, y: p.pos.y, z: a.z }, { color: '#ffe9a0', r0: .2, r1: 1, life: .25 }); }); },
-      impact(c, h, ctr, foes) { for (const f of foes) { c.kit.flash({ x: f.pos.x, y: f.pos.y + 1.1, z: f.pos.z }, { color: '#ffe9a0', r: 1.1, life: .2 }); play('arrow_hit', .9); } },
+      windup(c) { c.at(.3, null, () => { const a = hand(p), o = c.origin, b = { x: o.x + Math.sin(o.f) * 18, y: a.y, z: o.z + Math.cos(o.f) * 18 }; play('bow_twang', 1.2); play('spear_thrust', .6); play('dash_zip', .45); flyArrow(c, a, b, { speed: 70, trail: '#8af0d0', spiral: '#bff0e0' }); c.kit.shock({ x: a.x, y: p.pos.y, z: a.z }, { color: '#8af0d0', r0: .2, r1: 1, life: .25 }); }); }, // (Roy 30.10: a drill of green-white wind round the shaft, not the pale gold the other shots share)
+      impact(c, h, ctr, foes) { for (const f of foes) { c.kit.flash({ x: f.pos.x, y: f.pos.y + 1.1, z: f.pos.z }, { color: '#bff0e0', r: 1.1, life: .2 }); c.g.fx?.spawn?.(V3(f.pos.x, f.pos.y + 1.1, f.pos.z), 5, { colors: ['#8af0d0', '#ffffff'], speed: 3, gravity: 0, life: .3, size: .08 }); play('arrow_hit', .9); } },
     });
   },
   arc_hunters_mark(c) {
@@ -195,8 +198,10 @@ const RUN = {
   arc_scatter_shot(c) {
     const p = c.p; play('bow_draw', { sp: 1.4 });
     runStd(c, {
-      windup(c) { c.at(.28, null, () => { const a = hand(p); play('bow_twang', 1.2); play('bow_twang', .8); for (let i = 0; i < 5; i++) { const ang = (i - 2) * .14, b = { x: p.pos.x + Math.sin(p.facing + ang) * 8.5, y: a.y - .2, z: p.pos.z + Math.cos(p.facing + ang) * 8.5 }; flyArrow(c, a, b, { speed: 48, trail: i % 2 ? '#fff2c0' : '#e8d8b8' }); } }); },
-      impact(c, h, ctr, foes) { for (const f of foes) { c.kit.flash({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }, { color: '#fff2c0', r: .9, life: .18 }); } if (foes.length) play('arrow_hit', 1.1); },
+      windup(c) { c.at(.28, null, () => { const a = hand(p); play('bow_twang', 1.2); play('bow_twang', .8); for (let i = 0; i < 5; i++) { const ang = (i - 2) * .14, b = { x: p.pos.x + Math.sin(p.facing + ang) * 8.5, y: a.y - .2, z: p.pos.z + Math.cos(p.facing + ang) * 8.5 }; flyArrow(c, a, b, { speed: 48, trail: i % 2 ? '#ffb060' : '#ff8a3a' }); }
+        // Roy 30.10: a burst of amber splinters fanning off the bow (the fan of five had the same pale gold trail as the single shots)
+        for (let i = 0; i < 9; i++) { const ang = p.facing + (i - 4) * .09; c.g.fx?.spawn?.(V3(a.x + Math.sin(ang) * .5, a.y, a.z + Math.cos(ang) * .5), 1, { colors: ['#ffb060', '#ff8a3a', '#fff2c0'], speed: 3.5, gravity: 2, life: .3, size: .07, spread: .2 }); } }); },
+      impact(c, h, ctr, foes) { for (const f of foes) { c.kit.flash({ x: f.pos.x, y: f.pos.y + 1, z: f.pos.z }, { color: '#ffb060', r: .9, life: .18 }); } if (foes.length) play('arrow_hit', 1.1); },
     });
   },
   arc_backstep_shot(c) {

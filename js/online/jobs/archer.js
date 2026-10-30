@@ -197,7 +197,7 @@ const LOOK = {
   moon: { shaft: '#dfe8ff', head: '#ffffff', fl: '#bfd0ff', glow: '#cfe0ff' }, sun: { shaft: '#ffd88a', head: '#fff2c0', fl: '#ffb040', glow: '#ffd24a' },
   star: { shaft: '#e8f0ff', head: '#ffffff', fl: '#9fc8ff', glow: '#bfe4ff' }, plague: { shaft: '#5a7a3a', head: '#8fe05a', fl: '#3a5a2a', glow: '#8fe05a' },
   glass: { shaft: '#e8c070', head: '#fff2c0', fl: '#c89a40', glow: '#ffe9a0' }, rift: { shaft: '#8a6ac8', head: '#e0ccff', fl: '#5a3a8a', glow: '#b08aff' },
-  bolt: { shaft: '#bfe4ff', head: '#ffffff', fl: '#6aa8ff', glow: '#bfe4ff' }, gold: { shaft: '#ffd24a', head: '#ffffff', fl: '#ffe9a0', glow: '#fff2c0' },
+  bolt: { shaft: '#bfe4ff', head: '#ffffff', fl: '#6aa8ff', glow: '#bfe4ff' }, tear: { shaft: '#1a0c24', head: '#ffd8f4', fl: '#ff5ad8', glow: '#ff5ad8' }, gold: { shaft: '#ffd24a', head: '#ffffff', fl: '#ffe9a0', glow: '#fff2c0' },
 };
 // a quick arrow along a line (a look; the damage is the runner's)
 function flyArrow(c, from, to, o = {}) {
@@ -678,18 +678,35 @@ const RESKIN_RUN = {
       },
     });
   },
+  // Roy 30.10 ("no attack should look like another"): Rift Volley opened the same two violet rings Rift Arrow does, with the
+  // same violet arrow. Its rifts are now tears in the world: two tall jagged slits, black inside and burning magenta at the
+  // edge, that split open from the middle and suck motes in; the arrow dives into the near one and a black void-arrow
+  // (LOOK.tear) bursts from the far one in a spray of dark splinters. The hits, their times and the line are the runner's, as before.
   skill_068(c) {
     const p = c.p; play('bow_draw', { sp: 1.1 });
     runStd(c, {
       windup(c) {
         const o = c.origin, R = c.e.range;
-        c.at(.15, null, () => { for (const d of [1.6, R]) { const q = { x: o.x + Math.sin(o.f) * d, y: p.pos.y + 1.25, z: o.z + Math.cos(o.f) * d }; const r = new THREE.Mesh(new THREE.RingGeometry(.3, .8, 18), glow('#b08aff', .9)); r.geometry.userData.own = true; r.material.side = THREE.DoubleSide; r.position.set(q.x, q.y, q.z); r.rotation.y = o.f; c.kit.add(r, 1, (en, k) => { r.material.opacity = .9 * (1 - k * k); r.rotation.z -= .15; r.scale.setScalar(Math.min(1, en.t * 6)); }); } });
-        c.at(.35, null, () => { const a = hand(p), q1 = ahead(p, 1.6, 1.25), q2 = { x: o.x + Math.sin(o.f) * R, y: p.pos.y + 1.25, z: o.z + Math.cos(o.f) * R }; play('bow_twang', 1.1); flyArrow(c, a, q1, { speed: 50, look: LOOK.rift }); c.at(c.t + .1, null, () => { play('magic', .5); flyArrow(c, q2, { x: q2.x + Math.sin(o.f) * 4, y: q2.y, z: q2.z + Math.cos(o.f) * 4 }, { speed: 50, trail: '#b08aff', look: LOOK.rift, launched: true }); }); });
+        c.at(.15, null, () => { play('void_open', .5); for (const d of [1.6, R]) { const q = { x: o.x + Math.sin(o.f) * d, y: p.pos.y + 1.25, z: o.z + Math.cos(o.f) * d }; const t = riftTear(); t.position.set(q.x, q.y, q.z); t.rotation.y = o.f + PI / 2; /* (the slit stands along the line: from her camera it reads as a tear, and the arrow runs through its length) */ c.kit.add(t, 1.05, (en, k) => { t.scale.set(1, Math.min(1, en.t * 7) * (k > .8 ? (1 - k) / .2 : 1), 1); t.children[1].material.opacity = .9 * (.75 + Math.sin(en.t * 30) * .25); if (Math.random() < .5) c.g.fx?.spawn?.(V3(q.x + (Math.random() - .5) * 1.6, q.y + (Math.random() - .5) * 1.8, q.z + (Math.random() - .5) * 1.6), 1, { colors: ['#ff5ad8', '#2a1438'], speed: -1.5, gravity: 0, life: .3, size: .07 }); }); } });
+        c.at(.35, null, () => { const a = hand(p), q1 = ahead(p, 1.6, 1.25), q2 = { x: o.x + Math.sin(o.f) * R, y: p.pos.y + 1.25, z: o.z + Math.cos(o.f) * R }; play('bow_twang', 1.1); flyArrow(c, a, q1, { speed: 50, look: LOOK.tear }); c.at(c.t + .1, null, () => { play('void_collapse', .4); c.g.fx?.spawn?.(V3(q2.x, q2.y, q2.z), 10, { colors: ['#1a0c24', '#ff5ad8', '#ffd8f4'], speed: 3.2, gravity: 2, life: .4, size: .09 }); flyArrow(c, q2, { x: q2.x + Math.sin(o.f) * 4, y: q2.y, z: q2.z + Math.cos(o.f) * 4 }, { speed: 50, trail: '#ff5ad8', look: LOOK.tear, scale: 1.25, launched: true }); }); });
       },
-      impact(c, h, ctr, foes) { for (const f of foes) c.kit.flash(chest(f), { color: '#e0ccff', r: .9, life: .14 }); if (foes.length) play('arrow_hit', .7); },
+      impact(c, h, ctr, foes) { for (const f of foes) c.kit.flash(chest(f), { color: '#ff9ae8', r: .9, life: .14 }); if (foes.length) play('arrow_hit', .7); },
     });
   },
 };
+// Rift Volley's tear (skill_068): a tall jagged slit standing across the line, black core and a magenta rim; its shape is made
+// once and shared (the materials are the cast's own: the kit fades them)
+let TEAR_G = null, TEAR_RIM = null;
+function riftTear() {
+  if (!TEAR_G) {
+    const pts = [[0, 1], [.12, .55], [.06, .3], [.2, 0], [.08, -.35], [.14, -.6], [0, -1], [-.1, -.55], [-.05, -.25], [-.18, .05], [-.07, .4], [-.13, .7]];
+    const sh = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.closePath();
+    TEAR_G = new THREE.ShapeGeometry(sh); TEAR_RIM = new THREE.ShapeGeometry(sh); TEAR_G.scale(1.6, 1.15, 1); TEAR_RIM.scale(3, 1.3, 1);
+  }
+  const g = new THREE.Group(), core = new THREE.Mesh(TEAR_G, new THREE.MeshBasicMaterial({ color: '#0a0410', side: THREE.DoubleSide, transparent: true, opacity: .95, depthWrite: false })), rim = new THREE.Mesh(TEAR_RIM, glow('#ff5ad8', .9));
+  core.material.userData.own = true; rim.material.side = THREE.DoubleSide; rim.position.z = -.01; core.renderOrder = 3; g.add(core, rim); // (children[1]: the rim the update pulses)
+  g.scale.set(1, 0, 1); return g;
+}
 // Primordial Shot (072): its own pack, its full charge a high Break on a boss (12.3)
 // Apollo's Ray, Constellation Lock: their own packs (the core's bonus on a debuffed / marked foe)
 

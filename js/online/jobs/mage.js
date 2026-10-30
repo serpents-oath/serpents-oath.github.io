@@ -32,6 +32,7 @@ import { skillBase } from '../../rpg.js';
 import { setCounts } from '../../catalog.js';
 import { audio } from '../../audio.js';
 import { orbMesh } from '../jobmodels.js';
+import { LOOKS, SHAPE_OF, flyLook, twinOf } from './mage_bolts.js'; // Roy 30.10: each basic spell its own projectile (was one orb in eight colours)
 import { T1, JOB_MUL, STATUS, tierK, manaFor } from '../jobt1data.js';
 import { MT, ULT_MANA, basicMana, TIER_MUL, masteryOf, healMult, HEAL, PARTY, EL_OF, OVERLOAD, ECHO, SET_HECATE, SET_ASCLEPIUS } from './magedata.js';
 import { NEW, NEW_BY, RUN, ICON, MG, BASIC_IDS, segDist, ray } from './mage_skills.js';
@@ -377,10 +378,10 @@ export function installMage(g, { ui } = {}) {
   const near = (e, R, not) => { let b = null, bd = R; for (const f of g.enemies || []) { if (!alive(f) || not.has(f) || f.peaceful) continue; const d = flat(f.pos, e.pos); if (d < bd) { bd = d; b = f; } } return b; };
   // a bolt: an orb that homes on its foe and lands on whatever it meets first
   function launch(o) {
-    const m = orbMesh(o.col, o.size || .15); m.position.copy(o.from); g.scene?.add(m);
+    const look = LOOKS[o.shape], m = look ? look.make() : orbMesh(o.col, o.size || .15); if (look && o.twin) twinOf(m, o.col); m.position.copy(o.from); g.scene?.add(m); // (Roy 30.10: "no attack should look like another": mage_bolts.js)
     const tg = o.tgt, dir = tg ? V3(tg.pos.x - o.from.x, tg.pos.y + 1.1 - o.from.y, tg.pos.z - o.from.z).normalize() : V3(Math.sin(g.player.facing + (o.spread || 0)), 0, Math.cos(g.player.facing + (o.spread || 0)));
     if (o.spread && tg) dir.applyAxisAngle(V3(0, 1, 0), o.spread);
-    bolts.push({ m, pos: o.from.clone(), dir, tgt: tg, left: o.range || 15, speed: o.speed || 24, col: o.col, col2: o.col2 || '#ffffff', land: o.land, t: 0, delay: o.delay || 0 });
+    bolts.push({ m, pos: o.from.clone(), dir, tgt: tg, left: o.range || 15, speed: o.speed || 24, col: o.col, col2: o.col2 || '#ffffff', land: o.land, t: 0, delay: o.delay || 0, shape: look ? o.shape : null, twin: !!o.twin });
     if (o.delay) m.visible = false;
     if (!boltsOn) { boltsOn = true; g.updaters?.push({ fn: tickBolts }); }
   }
@@ -389,14 +390,14 @@ export function installMage(g, { ui } = {}) {
       const b = bolts[i]; if (b.delay > 0) { b.delay -= dt; if (b.delay <= 0) b.m.visible = true; continue; }
       b.t += dt;
       if (alive(b.tgt)) { const want = V3(b.tgt.pos.x - b.pos.x, b.tgt.pos.y + 1.1 - b.pos.y, b.tgt.pos.z - b.pos.z).normalize(); b.dir.lerp(want, Math.min(1, dt * (b.t > .12 ? 10 : 3))).normalize(); }
-      const st = b.speed * dt; b.pos.addScaledVector(b.dir, st); b.left -= st; b.m.position.copy(b.pos); b.m.rotation.z += dt * 9;
-      if (Math.random() < .8) g.fx?.spawn?.(b.pos.clone(), 1, { colors: [b.col, b.col2], speed: .3, life: .25, gravity: 0, size: .07 });
+      const st = b.speed * dt; b.pos.addScaledVector(b.dir, st); b.left -= st;
+      if (!flyLook(g, b, dt)) { b.m.position.copy(b.pos); b.m.rotation.z += dt * 9; if (Math.random() < .8) g.fx?.spawn?.(b.pos.clone(), 1, { colors: [b.col, b.col2], speed: .3, life: .25, gravity: 0, size: .07 }); } // (the path b.pos and the hit test below are the same for every look)
       let done = b.left <= 0;
       if (!done) for (const e of [...(g.enemies || []), ...(g.dummies || [])]) {
         if (!alive(e) || e.peaceful) continue; const r = (e.radius || .5) + .45;
         if (Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z) > r || b.pos.y < e.pos.y - .3 || b.pos.y > e.pos.y + (e.T?.height || 2) + .4) continue;
         try { b.land(e, b.pos.clone()); } catch (err) { console.warn('mage bolt', err); }
-        g.fx?.spawn?.(b.pos.clone(), 12, { colors: [b.col, b.col2, '#ffffff'], speed: 3, life: .35, gravity: 0, size: .1 }); play('orb_hit', .9);
+        const L = LOOKS[b.shape]; if (L) { L.land(g, b, b.pos.clone()); play(L.hit[0], L.hit[1]); } else { g.fx?.spawn?.(b.pos.clone(), 12, { colors: [b.col, b.col2, '#ffffff'], speed: 3, life: .35, gravity: 0, size: .1 }); play('orb_hit', .9); }
         done = true; break;
       }
       if (done) { b.m.removeFromParent(); bolts.splice(i, 1); }
@@ -424,21 +425,22 @@ export function installMage(g, { ui } = {}) {
     const K = JOB_MUL.mage * (S.M.beu[id] || 1) * gap, B = MT[id].beu;
     const e = aimFoe(tgt, id === 'heal_dawn_ray' ? 12 : 15); if (e) p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     const from = hand(p); play('wand_cast', 1.1);
+    { const v = LOOKS[SHAPE_OF[id] || (id === 'mag_twin_bolt' ? S.lastEl || 'void' : id === 'mag_triad_bolt' ? 'lightning' : '')]?.snd; if (v) play(v[0], v[1]); } // (each spell's own voice over the wand's)
     switch (id) {
       case 'mag_twin_bolt': {
         const el = S.lastEl || 'void', [c1, c2] = ELC[el];
-        launch({ from, tgt: e, col: c1, col2: c2, land: (f) => { landOn(f, B * .5 * K, el, id); layer(f, el); } });
+        launch({ from, tgt: e, col: c1, col2: c2, shape: el, twin: true, land: (f) => { landOn(f, B * .5 * K, el, id); layer(f, el); } });
         const e2 = e && !e.dummy ? near(e, 6, new Set([e])) || e : e;
-        launch({ from, tgt: e2, col: c1, col2: c2, delay: .12, land: (f) => { landOn(f, B * .5 * K, el, id); layer(f, el); } });
+        launch({ from, tgt: e2, col: c1, col2: c2, shape: el, twin: true, delay: .12, land: (f) => { landOn(f, B * .5 * K, el, id); layer(f, el); } });
         break;
       }
       case 'mag_triad_bolt': {
         const used = new Set(e ? [e] : []), side = [e && !e.dummy ? near(e, 6, used) : null]; if (side[0]) used.add(side[0]); side.push(e && !e.dummy ? near(e, 6, used) : null);
-        [['fire', side[0] || e, -.35], ['ice', e, 0], ['lightning', side[1] || e, .35]].forEach(([el, f0, sp], i) => { const [c1, c2] = ELC[el]; launch({ from, tgt: f0, col: c1, col2: c2, spread: f0 ? 0 : sp, delay: i * .05, land: (f) => { landOn(f, B / 3 * K, el, id); layer(f, el); } }); });
+        [['fire', side[0] || e, -.35], ['ice', e, 0], ['lightning', side[1] || e, .35]].forEach(([el, f0, sp], i) => { const [c1, c2] = ELC[el]; launch({ from, tgt: f0, col: c1, col2: c2, shape: el, spread: f0 ? 0 : sp, delay: i * .05, land: (f) => { landOn(f, B / 3 * K, el, id); layer(f, el); } }); });
         break;
       }
       case 'mag_moonfire_bolt':
-        launch({ from, tgt: e, col: '#c88aff', col2: '#c9cfdc', size: .17, land: (f, at) => {
+        launch({ from, tgt: e, col: '#c88aff', col2: '#c9cfdc', size: .17, shape: SHAPE_OF[id], land: (f, at) => {
           landOn(f, B * .85 / .99 * K, 'void', id);
           const n = f._mgMoon = ((f._mgMoon || 0) + 1) % 3;
           if (n === 0) { // the third: a ring of moonfire
@@ -448,10 +450,10 @@ export function installMage(g, { ui } = {}) {
         } });
         break;
       case 'mag_chaos_shard':
-        launch({ from, tgt: e, col: '#ff5ad8', col2: '#2a1438', size: .17, land: (f) => { landOn(f, B * K, 'void', id); for (const el of ELS) layer(f, el); } });
+        launch({ from, tgt: e, col: '#ff5ad8', col2: '#2a1438', size: .17, shape: SHAPE_OF[id], land: (f) => { landOn(f, B * K, 'void', id); for (const el of ELS) layer(f, el); } });
         break;
       case 'heal_serpent_dart':
-        launch({ from, tgt: e, col: '#5aff8a', col2: '#2a8a4a', land: (f) => { const dmg = landOn(f, B * K, 'poison', id); leechAmt(dmg, HEAL.heal_serpent_dart.leech, 'lowest', HEAL.heal_serpent_dart.r, f); } });
+        launch({ from, tgt: e, col: '#5aff8a', col2: '#2a8a4a', shape: SHAPE_OF[id], land: (f) => { const dmg = landOn(f, B * K, 'poison', id); leechAmt(dmg, HEAL.heal_serpent_dart.leech, 'lowest', HEAL.heal_serpent_dart.r, f); } });
         break;
       case 'heal_dawn_ray': {
         const to = e ? topOf(e, .55) : { x: p.pos.x + Math.sin(p.facing) * 12, y: from.y, z: p.pos.z + Math.cos(p.facing) * 12 };
@@ -460,10 +462,10 @@ export function installMage(g, { ui } = {}) {
         break;
       }
       case 'heal_laurel_dart':
-        launch({ from, tgt: e, col: '#ffd04a', col2: '#c8a050', land: (f) => { landOn(f, B * K, 'light', id); const h = A.other({ r: HEAL.heal_laurel_dart.r }); if (h) A.apply(h, { k: 'shield', pct: HEAL.heal_laurel_dart.shield * healK(h, { noCrit: true }), cap: HEAL.heal_laurel_dart.cap, time: HEAL.heal_laurel_dart.time }); } });
+        launch({ from, tgt: e, col: '#ffd04a', col2: '#c8a050', shape: SHAPE_OF[id], land: (f) => { landOn(f, B * K, 'light', id); const h = A.other({ r: HEAL.heal_laurel_dart.r }); if (h) A.apply(h, { k: 'shield', pct: HEAL.heal_laurel_dart.shield * healK(h, { noCrit: true }), cap: HEAL.heal_laurel_dart.cap, time: HEAL.heal_laurel_dart.time }); } });
         break;
       case 'heal_elysian_dart':
-        launch({ from, tgt: e, col: '#ffffff', col2: '#fff2c0', land: (f) => { const dmg = landOn(f, B * K, 'light', id); leechAmt(dmg, HEAL.heal_elysian_dart.leech, 'split', HEAL.heal_elysian_dart.r, f); } });
+        launch({ from, tgt: e, col: '#ffffff', col2: '#fff2c0', shape: SHAPE_OF[id], land: (f) => { const dmg = landOn(f, B * K, 'light', id); leechAmt(dmg, HEAL.heal_elysian_dart.leech, 'split', HEAL.heal_elysian_dart.r, f); } });
         break;
       default: return false;
     }
