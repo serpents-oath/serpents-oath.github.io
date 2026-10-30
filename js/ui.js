@@ -17,6 +17,7 @@ import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, we
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
+import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the five HUD options (?hud=1..5; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
@@ -1178,6 +1179,7 @@ export function createUI(root) {
   root.append(hud, floats, objArrow, banner, feed, prompt, toast, catcher, dialog, narr, card, live);
   ui.kit = { root, h, esc, tx, iconAttr, rar, sfx, ico, fbIcon, moveKey, makeDraggable, rewardHtml: (rw) => rewardHtml(rw) }; // (rewardHtml: the quest log, questlog.js) // for fusion.js (round 28) and sellwin.js (27.10)
   Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, qlBtn, dialog, narr, card, prompt, toast, objArrow });
+  ui.setHudOption = (n) => applyHudOption(root, n); ui.setHudOption(hudOption()); // (no flag: HUD_DEFAULT, today's HUD)
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
   ui.sounds = true; // UI plays its own sfx for map/inventory/level-up/items/discoveries/quests

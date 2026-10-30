@@ -53,7 +53,7 @@ fs.writeFileSync(path.join(OUT, 'fonts.css'), faces.join('\n') + '\n');
 
 // 3. the stylesheet, with the online windows' sheets after it (the site links them from the module's own URL, which the
 //    IIFE bundle has none of: js/online/inspect.js, social/index.js, craft/window.js skip the link there)
-const sheets = ['style.css', 'js/online/social/social.css', 'js/online/craft/craft.css', 'js/online/trade.css'];
+const sheets = ['style.css', 'js/online/social/social.css', 'js/online/craft/craft.css', 'js/online/trade.css', 'js/hudopts.css'];
 fs.writeFileSync(path.join(OUT, 'style.css'), sheets.map((f) => fs.readFileSync(path.join(GAME, f), 'utf8')).join('\n'));
 
 // 4. the page shell: the single-file build's <head>/<body>, with the three files linked instead of inlined
