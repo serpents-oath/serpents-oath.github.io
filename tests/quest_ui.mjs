@@ -107,6 +107,17 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     ok('log: "Minimise in tracker" folds it again', await page.evaluate(() => document.querySelector('#tracker .tk[data-id=q_boars]').classList.contains('min')));
     await page.evaluate(() => __g.questLog.close()); await frames(page);
     await snap(page, 'tracker_one_minimised.png');
+    // Roy 30.10: the X at the end corner closes the list, the fold sits just before it; U brings it back
+    const xg = await page.evaluate(() => { const x = document.querySelector('#tracker .tk-x')?.getBoundingClientRect(), f = document.querySelector('#tracker .tk-fold')?.getBoundingClientRect(); return x && f ? { x: x.left, f: f.left, rtl: document.documentElement.dir === 'rtl' } : null; });
+    ok('tracker: an X sits at the end corner with the fold just before it', xg && (xg.rtl ? xg.x < xg.f : xg.x > xg.f), JSON.stringify(xg));
+    await page.click('#tracker .tk-x'); await frames(page);
+    ok('tracker: the X closes the quest list', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden')));
+    await page.keyboard.press('KeyU'); await frames(page, 4);
+    ok('tracker: opening the quest log alone leaves it closed, and the log offers "Show quests"', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden') && !document.querySelector('#questlog [data-a=showtk]').hidden && /Show quests/.test(document.querySelector('#questlog [data-a=showtk]').textContent)));
+    await page.click('#questlog [data-a=showtk]'); await frames(page);
+    ok('tracker: "Show quests" brings it back and the button goes', await page.evaluate(() => !document.getElementById('tracker').classList.contains('hidden') && document.querySelector('#questlog [data-a=showtk]').hidden));
+    await page.evaluate(() => __g.questLog.close()); await frames(page);
+    await snap(page, 'tracker_x.png');
 
     // ---- 4. the banner
     await page.evaluate(async () => { __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 120)); });
@@ -115,7 +126,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     ok('banner: centred left to right (within 2 px)', b1 && Math.abs(b1.cx - b1.vw / 2) <= 2, b1 && `${b1.cx} vs ${b1.vw / 2}`);
     ok('banner: its middle at 25% of the screen height (within 2 px)', b1 && Math.abs(b1.cy - b1.vh * .25) <= 2, b1 && `${b1.cy} vs ${b1.vh * .25}`);
     ok('banner: it never takes a click (pointer-events none)', b1 && b1.pe === 'none');
-    await snap(page, 'banner_midgame.png');
+    await page.waitForTimeout(450); await snap(page, 'banner_midgame.png');
     await page.evaluate(async () => { __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 120)); });
     const b2 = await bannerBox(page);
     ok('banner: the next pickup updates it in place (2/3, the same element)', b2 && b2.n === '2/3' && b2.ident === b1?.ident, JSON.stringify(b2));
