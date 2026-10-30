@@ -140,10 +140,11 @@ async function run(online) {
       const g = __g; g.hero = new Hero(fresh); g.player.hero = g.hero; g.ownDresses(); const after = g.hero.gearOwned.slice();
       return { fresh: fresh.gearOwned, old: old.gearOwned, oldBody: old.gear.body, white: white.gearOwned, after };
     });
-    ok('#5 online: a new battle-dress character owns the battle dress only', JSON.stringify(r.fresh) === '["battle_dress"]', r);
-    ok('#5 online: an older world loses the other dress (worn: the chosen one goes on)', !r.old.includes('val_dress') && r.old.includes('battle_dress') && r.old.includes('sa_boar_cap') && r.oldBody === 'battle_dress', r);
+    // (Roy 29.10: the battle dress is no creation outfit now: a look stored with it wears the dark cloth, dark_chiton)
+    ok('#5 online: a battle-dress character (an older look) owns the dark cloth only', JSON.stringify(r.fresh) === '["dark_chiton"]', r);
+    ok('#5 online: an older world loses the other dress and the battle dress (worn: the chosen one goes on)', !r.old.includes('val_dress') && !r.old.includes('battle_dress') && r.old.includes('dark_chiton') && r.old.includes('sa_boar_cap') && r.oldBody === 'dark_chiton', r);
     ok('#5 online: a white-dress character owns the white dress only', JSON.stringify(r.white) === '["val_dress"]', r);
-    ok('#5 online: the game never adds the other dress', JSON.stringify(r.after) === '["battle_dress"]', r);
+    ok('#5 online: the game never adds the other dress', JSON.stringify(r.after) === '["dark_chiton"]', r);
   } else {
     r = await page.evaluate(() => { const H = __g.hero; H.gearOwned = H.gearOwned.filter((x) => x !== 'val_dress'); __g.ownDresses(); return H.gearOwned.includes('val_dress') && H.gearOwned.includes('battle_dress'); });
     ok('#5 campaign: past the prologue she still owns both dresses (unchanged)', r);

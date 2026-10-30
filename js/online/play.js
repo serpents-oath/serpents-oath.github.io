@@ -17,7 +17,7 @@
 //     Phase E).
 // Not yet (later phases): HP and Mana are not saved from play (the world save strips them; the row keeps the values the
 // character was made with), skill ranks and points (Phase F).
-import { WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, START, safeAppearance } from './appearance.js';
+import { WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, START, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
 import { heroOf, makeHero } from './heroes.js';
 import { uploadPortrait } from './portrait.js';
@@ -48,7 +48,8 @@ export function onlineSave(row, skills, { hour, keys, howSeen, wh } = {}) {
   // Roy 27.10 (#5): "if I chose BATTLE DRESS, there's no reason for the other option to also be in my INVENTORY": the outfit
   // chosen at creation is the only one she owns (the campaign's rule that hands both dresses over, main.js ownDresses, is off
   // online); a world saved before this keeps the chosen one and loses the other (worn: the chosen one goes on in its place)
-  const other = Object.values(OUTFIT_ITEM).filter((x) => x !== outfit);
+  // (Roy 29.10: the battle dress is no creation outfit any more: a world that holds it gets the chosen one in its place)
+  const other = [...Object.values(OUTFIT_ITEM), ...Object.keys(LEGACY_OUTFIT_ITEM)].filter((x) => x !== outfit);
   const owned = (wh0.gearOwned || [outfit]).filter((x) => !other.includes(x));
   if (!owned.includes(outfit)) owned.unshift(outfit);
   const gear0 = wh0.gear ? { ...wh0.gear } : null; if (gear0 && other.includes(gear0.body)) gear0.body = outfit;

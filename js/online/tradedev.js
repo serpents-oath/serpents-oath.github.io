@@ -8,11 +8,12 @@
 //                                save_character_world and report_progress (the purse only: no bucket)
 export const NEVER = ['drachma', 'lethe_water']; // TRADE_INVALID
 // TRADE_UNTRADEABLE (20261106120000_server_checks.sql private.trade_untradeable, Roy 29.10: "quest items and keys refused by the
-// SERVER too"): every quest item and key of the game, and the two creation outfits (tests/server_checks.mjs checks the list)
+// SERVER too"): every quest item and key of the game, and the creation outfits (the old battle_dress among them; Roy 29.10 the
+// two new ones, 20261107150000_creator_looks.sql; tests/server_checks.mjs checks the list)
 export const UNTRADEABLE = ['achilles_spear', 'arcadian_hide', 'ares_bronze', 'ariadne_thread', 'battle_dress', 'boar_track', 'broken_statuette',
-  'bronze_key', 'canned_meat', 'charon_obol', 'den_key', 'fate_thread', 'fishing_net', 'fleece_thread', 'garum_jar',
+  'bronze_key', 'canned_meat', 'charon_obol', 'dark_chiton', 'den_key', 'fate_thread', 'fishing_net', 'fleece_thread', 'garum_jar',
   'gaze_stone', 'gorgon_blood', 'great_feather', 'gryphon_egg', 'gryphon_nest', 'hades_cap', 'hecate_key', 'honey_jar',
-  'hoplon_shard', 'key_memory', 'key_tide', 'key_wind', 'kirrha_herb', 'lost_amphora', 'lost_scroll', 'lyre_string',
+  'hoplon_shard', 'key_memory', 'key_tide', 'key_wind', 'kirrha_herb', 'leather_chiton', 'lost_amphora', 'lost_scroll', 'lyre_string',
   'mastic_resin', 'moly', 'moly_herb', 'muse_note', 'olive_branch', 'rain_ring', 'riddle_scroll', 'rose_oil',
   'sacred_lamp', 'sacred_snakeskin', 'scythian_gorytos', 'sealed_letter', 'shepherd_flute', 'spring_water',
   'val_dress', 'venom_sac', 'wine_skin'];

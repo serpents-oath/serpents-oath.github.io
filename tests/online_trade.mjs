@@ -48,7 +48,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 // ---------------------------------------------------------------- the stand-in server
 const ID = { A: '00000000-0000-4000-8000-00000000000a', B: '00000000-0000-4000-8000-00000000000b' };
 const NAME = { A: 'Alkmene', B: 'Bias' };
-const LOOK = { A: { body: 'f', hair: 'f_bun', skin: 'skin_1', outfit: 'f_battle_dress', weapon: 'spear' }, B: { body: 'm', hair: 'm_crop', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'sword' } };
+const LOOK = { A: { body: 'f', hair: 'f_bun', skin: 'skin_1', outfit: 'f_dark_dress', weapon: 'spear' }, B: { body: 'm', hair: 'm_crop', skin: 'skin_3', outfit: 'm_dark_chiton', weapon: 'sword' } };
 const ACC = { A: 'acct-a', B: 'acct-b' };
 const pages = {}, joined = new Map(), presence = new Map(), keys = {}, queues = {};
 const nameOf = (cid) => Object.keys(ID).find((x) => ID[x] === cid);
@@ -289,7 +289,7 @@ ok('e. B\'s page shows A\'s things with their icons', await until(B.page, () => 
 const bgA = await cellsBg(A);
 ok('e. A\'s page shows B\'s things (an icon, or the stand-in sprite while it is drawn)', bgA.length === 2 && bgA.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgA);
 ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = document.querySelector(`#trwin .trd-grid.bag [data-id="${id}"]`), n = __g.hero.copies(id) - 1; return n > 0 ? +c?.dataset.n === n : !c; }), kitA));
-ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return [...document.querySelectorAll('#trwin .trd-grid.bag .trd-cell[data-id]')].every((c) => !['val_dress', 'battle_dress', 'drachma', 'lethe_water'].includes(c.dataset.id) && !(c.dataset.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.dataset.id]?.kind))); }));
+ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return [...document.querySelectorAll('#trwin .trd-grid.bag .trd-cell[data-id]')].every((c) => !['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton', 'drachma', 'lethe_water'].includes(c.dataset.id) && !(c.dataset.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.dataset.id]?.kind))); }));
 ok('e. Confirm is off before both lock', await A.page.evaluate(() => document.querySelector('#trwin [data-a="confirm"]').disabled));
 await A.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a="lock"]');
 const bothLocked = (P) => until(P.page, () => !document.querySelector('#trwin [data-a="confirm"]').disabled, null, 30);

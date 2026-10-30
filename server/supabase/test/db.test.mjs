@@ -10,7 +10,7 @@ import { SETUP, buildSetup } from '../make-setup.mjs';
 import { createClient } from '../../../js/online/client.js';
 import { SERVER_COPY, TARGET_HOURS, BANDS, hoursToReach, SHOP_TIERS, SHOP_MAX_LEVEL } from '../../../js/online/pacing.js';
 import { usernameProblem, characterNameProblem, usernameLocalPart, normName, usernameEmail } from '../../../js/online/names.js';
-import { BODIES, HAIRS, OUTFITS, SKINS, WEAPONS, HAIR_COLORS, START, VAL_LOOK, validAppearance } from '../../../js/online/appearance.js';
+import { BODIES, HAIRS, OUTFITS, SKINS, WEAPONS, HAIR_COLORS, EYES, EYE_COLORS, START, VAL_LOOK, validAppearance } from '../../../js/online/appearance.js';
 import { createBugReporter, buildReport, QUEUE_KEY } from '../../../js/online/bugreport.js';
 import path from 'node:path';
 import { MIGRATIONS } from './stack.mjs';
@@ -343,9 +343,10 @@ try {
     const looks = [];
     for (const body of [...BODIES, 'x']) for (const hair of [...HAIRS.f, ...HAIRS.m, 'bald']) for (const outfit of [...OUTFITS.f, ...OUTFITS.m]) for (const skin of [...SKINS, 'skin_9']) for (const weapon of [...WEAPONS, 'shield']) looks.push({ body, hair, skin, outfit, weapon });
     for (const hc of [...HAIR_COLORS, 'green', null, 7]) for (const body of BODIES) looks.push({ body, hair: HAIRS[body][1], skin: 'skin_1', outfit: OUTFITS[body][0], weapon: 'spear', hair_color: hc });
+    for (const eyes of [...EYES, 'big', null]) for (const ec of [...EYE_COLORS, 'red']) looks.push({ body: 'm', hair: 'm_crop', skin: 'skin_4', outfit: 'm_dark_chiton', weapon: 'axe', eyes, eye_color: ec }); // (Roy 29.10)
     const verdicts = s.psql(`select string_agg(case when public.valid_appearance(x) then '1' else '0' end, '' order by i) from jsonb_array_elements(${sqlStr(JSON.stringify(looks))}::jsonb) with ordinality t(x, i)`, { user: 'supabase_admin' });
     const js = looks.map((a) => (validAppearance(a) ? '1' : '0')).join(''), diff = looks.filter((a, i) => js[i] !== verdicts[i]);
-    ok(`appearance: the browser and the server agree on all ${looks.length} looks (${[...js].filter((x) => x === '1').length} valid: 2 bodies x 3 hairs x 3 skins x 2 outfits x 3 weapons, and 6 hair colours)`, !diff.length && [...js].filter((x) => x === '1').length === 108 + 12, JSON.stringify(diff.slice(0, 2)));
+    ok(`appearance: the browser and the server agree on all ${looks.length} looks (${[...js].filter((x) => x === '1').length} valid: 2 bodies x 3 hairs x 4 skins x 3 outfits x 3 weapons, 6 hair colours, 3 x 3 eyes)`, !diff.length && [...js].filter((x) => x === '1').length === 216 + 12 + 9, JSON.stringify(diff.slice(0, 2)));
     const kl = await C.rpc('create_character', { p_name: 'Kleio', p_appearance: { body: 'm', hair: 'm_locks', skin: 'skin_1', outfit: 'm_white_chiton', weapon: 'axe' } });
     const skillsOf = (X) => X.select(`character_skills?select=skill_id,rank,source&character_id=eq.${kl.id}`);
     ok('create: a man with the starter axe is made; no hair colour sent: the man\'s default (black)', kl.appearance.body === 'm' && kl.appearance.weapon === 'axe' && kl.appearance.hair_color === 'black' && kl.level === 1);

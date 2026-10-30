@@ -36,7 +36,7 @@ export const TRADE = {
   stack: 9999,   // the most of one thing a satchel takes from a trade (and, Roy 29.10, the tab's free slots: satchel.js tradeRoom)
   poll: 1500,    // ms between asking the server while waiting for the other's confirm
 };
-export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dress']); // (the server refuses these too)
+export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton']); // (the server refuses these too; Roy 29.10: the creator's three outfits)
 // quest things and keys stay with the one who found them; Roy 29.10: "refused by the SERVER too" (20261106120000_server_checks.sql:
 // trade_confirm answers TRADE_UNTRADEABLE for any of them, the creation outfits too)
 const NO_KIND = new Set(['quest', 'key', 'coin']);

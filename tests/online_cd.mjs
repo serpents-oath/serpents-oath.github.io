@@ -103,8 +103,8 @@ const slotsOnServer = (user) => sql(`select string_agg(c.name || ':' || c.slot, 
 
 await player('Hera', 'hera-pass-123', [
   ['Ariadne', VAL],
-  ['Leon', { body: 'm', hair: 'm_curls', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'axe' }],
-  ['Thalia', { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_battle_dress', weapon: 'spear' }],
+  ['Leon', { body: 'm', hair: 'm_curls', skin: 'skin_3', outfit: 'm_dark_chiton', weapon: 'axe' }],
+  ['Thalia', { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_dark_dress', weapon: 'spear' }],
 ]);
 
 try {
@@ -225,8 +225,8 @@ try {
     c = await cr(); ok('keys: Down to the hair colour, Right four times: white, on the hero too', c.focus === 'hair_color' && c.rows.hair_color === 'white' && c.prev > 400, JSON.stringify(c.rows));
     await page.click('#title .chip[data-row=hair_color][data-v=auburn]'); await sleep(200);
     c = await cr(); ok('mouse: a click picks auburn', c.rows.hair_color === 'auburn'); void p0;
-    await page.click('#title .chip[data-row=skin][data-v=skin_3]'); await page.click('#title .chip[data-row=outfit][data-v=m_battle_kit]'); await page.click('#title .chip[data-row=weapon][data-v=axe]'); await sleep(200);
-    c = await cr(); ok('mouse: clicks pick the skin, the battle kit and the axe', c.rows.skin === 'skin_3' && c.rows.outfit === 'm_battle_kit' && c.rows.weapon === 'axe');
+    await page.click('#title .chip[data-row=skin][data-v=skin_3]'); await page.click('#title .chip[data-row=outfit][data-v=m_dark_chiton]'); await page.click('#title .chip[data-row=weapon][data-v=axe]'); await sleep(200);
+    c = await cr(); ok('mouse: clicks pick the skin, the dark chiton and the axe', c.rows.skin === 'skin_3' && c.rows.outfit === 'm_dark_chiton' && c.rows.weapon === 'axe');
     await page.click('#title input[name=cname]'); await page.keyboard.type('Leon'); await page.keyboard.press('Enter');
     await page.waitForFunction(() => /taken/i.test(document.querySelector('#title .nstat')?.textContent || ''), null, { timeout: 15000 });
     ok('name: a taken name (Enter in the field checks it)', (await cr()).create === true);
@@ -249,7 +249,7 @@ try {
     const v = await view(page);
     ok('create: made, back in the sanctuary with Kastor chosen and a word of welcome', v.rows.join() === 'Ariadne,Leon,Kastor,,' && v.sel === 2 && /Kastor waits in the sanctuary/.test(v.note), v.note);
     made = JSON.parse(sql(`select json_build_object('id', id, 'a', appearance, 'p', portrait_png, 'at', portrait_at, 'skills', (select count(*) from public.character_skills k where k.character_id = c.id)) from public.characters c where name = 'Kastor'`));
-    ok('create: on the server with the look chosen', made.a.body === 'm' && made.a.hair === 'm_locks' && made.a.hair_color === 'auburn' && made.a.skin === 'skin_3' && made.a.outfit === 'm_battle_kit' && made.a.weapon === 'axe', JSON.stringify(made.a));
+    ok('create: on the server with the look chosen', made.a.body === 'm' && made.a.hair === 'm_locks' && made.a.hair_color === 'auburn' && made.a.skin === 'skin_3' && made.a.outfit === 'm_dark_chiton' && made.a.weapon === 'axe', JSON.stringify(made.a));
     ok('create: no skills (no Dash): only the basic attack', made.skills === 0);
     const ps = pngSize(made.p);
     ok(`picture: a full-body PNG, 160 x 320 (1:2), ${ps ? Math.round(ps[2] / 102.4) / 10 : '?'} KB, stored for the Hall of Fame`, ps && ps[0] === 160 && ps[1] === 320 && ps[2] <= 61440 && !!made.at, JSON.stringify(ps));
@@ -275,7 +275,7 @@ try {
     const dEl = Math.hypot(w.x - w.elaia[0], w.z - w.elaia[1]);
     ok(`world: a new character starts by ${w.at?.hamlet} (${Math.round(dEl)} m from Elaia: outside the town, near it)`, !!w.at?.hamlet && dEl > w.elaia[2] && dEl < 1500 && Math.hypot(w.x - w.at.x, w.z - w.at.z) < 2, JSON.stringify(w.at));
     ok('world: no skills, no Dash: only the basic attack', w.skills.length === 0 && w.slots === 0);
-    ok('world: with the starter axe and the battle kit, in its own body, past the story\'s prologue', w.weapon === 'village_axe' && w.body === 'battle_dress' && w.own && w.char === 'Kastor' && w.story === 'ch1', JSON.stringify(w));
+    ok('world: with the starter axe and the dark chiton, in its own body, past the story\'s prologue', w.weapon === 'village_axe' && w.body === 'dark_chiton' && w.own && w.char === 'Kastor' && w.story === 'ch1', JSON.stringify(w));
     const hourNow = await page.evaluate(async () => { const WC = await import('./js/online/worldclock.js'); const { online } = await import('./js/online/client.js'); const sec = await online.rpc('world_clock'); return { want: WC.hourAt(sec), sky: __g.world.sky.hour }; });
     const dh = Math.abs(((hourNow.want - hourNow.sky) % 24 + 36) % 24 - 12);
     ok('world: the sky shows the shared world clock\'s hour', dh < 1.5, JSON.stringify(hourNow));
