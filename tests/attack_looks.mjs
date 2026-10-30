@@ -85,8 +85,9 @@ try {
   // numbers: the skills changed here carry the same numbers as on master (only their look moved)
   if (!only.length || only.includes('numbers')) {
     const base = execSync(`git -C "${ROOT}" merge-base HEAD master`, { encoding: 'utf8' }).trim();
+    const LOOK_CALL = /\b(sweepArc|furrow|giantBlade|fx\.\w+|kit\.\w+|spawn|flyArrow|homing|ray|launch|lightColumn|serpentCoil|healGlow|mesh|missile)\(/; // (a look's own call, such as sweepArc({ arc: ... }), is not a gameplay number)
     const files = ['js/skillbook.js', 'js/online/jobs/mage_skills.js', 'js/online/jobs/archer_data.js', 'js/online/jobs/magedata.js', 'js/online/jobt1data.js', 'js/skilldata/seg09.js', 'js/skilldata/seg06.js'];
-    const changed = files.filter((f) => { try { return execSync(`git -C "${ROOT}" diff ${base} -- ${f}`, { encoding: 'utf8' }).split('\n').some((l) => /^[+-][^+-]/.test(l) && /\b(power|beu|cd|mana|dur|range|radius|arc|hits|at|every|speed|width)\s*:/.test(l) && !/^[+-]\s*\/\//.test(l)); } catch { return false; } });
+    const changed = files.filter((f) => { try { return execSync(`git -C "${ROOT}" diff ${base} -- ${f}`, { encoding: 'utf8' }).split('\n').some((l) => /^[+-][^+-]/.test(l) && /\b(power|beu|cd|mana|dur|range|radius|arc|hits|at|every|speed|width)\s*:/.test(l) && !/^[+-]\s*\/\//.test(l) && !LOOK_CALL.test(l)); } catch { return false; } });
     ok('numbers: no gameplay number (power, beu, cd, mana, dur, range, radius, arc, hits, at, every, speed, width) changed in the skills\' data since master', changed.length === 0, changed);
   }
 } finally { await browser.close(); }
