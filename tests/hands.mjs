@@ -1,7 +1,7 @@
 // Hands with fingers (Roy 29.10: "real fingers and everything, proportional to the body / the rest of the arm"; js/hands.js,
-// ?hands=a|b|c, and b1|b2|b3: B with a wrist in place of the ball). For each option, in the hands viewer page (tools/hands-view.html, no game boot):
+// ?hands=a|b|c, b1|b2|b3: B with a wrist in place of the ball, and final: B1 toward Roy's reference, the default). For each option, in the hands viewer page (tools/hands-view.html, no game boot):
 //   1. the hand: a palm, 4 fingers and a thumb on each hand bone of Val, a man (online hero) and townsfolk; faceless rigs keep
-//      the ball; ?hands=old (the default) gives no one hands
+//      the ball; ?hands=old (the ball, as before) gives no one hands; the default is final
 //   2. proportion: the hand (wrist to the middle fingertip, open) is 0.55-0.75 of the forearm, about as wide as the wrist
 //   3. the grip: round a handle of every radius the weapons have (1.6-4.5 cm) no finger vertex is inside the handle (no
 //      clipping) and the fingers reach round its far side (they wrap it)
@@ -11,7 +11,7 @@
 //   5. cost: triangles a hand, and the hand is one part on the hand bone in the skin's own material (rigbatch merges it)
 //   6. b1-b3: no ball; the wrist starts on the forearm's own rim, the forearm open there; weights forearm -> hand; batched,
 //      the hand bends with the forearm bone; b3's cuff only over a bracer
-//   PORT=9806 node tests/hands.mjs
+//   PORT=9806 node tests/hands.mjs   (the default is now final; ?hands=old the ball)
 // Prints one line per check and "HANDS: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -70,11 +70,11 @@ const CHECK = async (opt) => {
     elder: pose(C.CAST.elder()),
   };
   // the hand part: one mesh in the old ball's (skin) material on the bone, outlined, castShadow, no new materials but the nails' and wraps'
-  const r = rigs.V; if (r.hands) { const h = r.hands.R; out.part = { mat: h.skin.material === h.ball.material, hull: h.skin.children.some((c) => c.userData.outline && c.geometry === h.skin.geometry), shadow: h.skin.castShadow }; }
+  const r = rigs.V; if (r.hands) { const h = r.hands.R; out.line = h.line ? { hull: h.line.children.some((c) => c.userData.outline), shadow: h.line.castShadow, bend: !!h.line.geometry.attributes.bend } : null; out.part = { mat: h.skin.material === h.ball.material, hull: h.skin.children.some((c) => c.userData.outline && c.geometry === h.skin.geometry), shadow: h.skin.castShadow }; }
   // b1-b3 (Roy 29.10, second round: "a ball isn't necessary to connect the hand and the wrist"): no ball; the wrist starts on
   // the forearm's own rim (no step, no gap), the forearm is open there (no cap to outline); the wrist's weights run from the
   // forearm (1) to the hand (0); batched, the hand's part bends with the forearm bone as its second bone; b3's cuff on a bracer
-  if (/^b\d/.test(opt)) {
+  if (/^b\d|final/.test(opt)) {
     out.wr = {};
     for (const k of ['V', 'man', 'v3', 'elder']) {
       const r = rigs[k]; if (!r?.hands) { out.wr[k] = null; continue; }
@@ -95,7 +95,7 @@ const CHECK = async (opt) => {
   return out;
 };
 
-for (const opt of ['old', 'a', 'b', 'c', 'b1', 'b2', 'b3']) {
+for (const opt of ['old', 'a', 'b', 'c', 'b1', 'b2', 'b3', 'final']) {
   const ctx = await browser.newContext(); await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
   const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://localhost:${PORT}/tools/hands-view.html?hands=${opt}&cells=who=solo,opt=${opt === 'old' ? 'b' : opt}&w=64&h=64`);
@@ -110,7 +110,7 @@ for (const opt of ['old', 'a', 'b', 'c', 'b1', 'b2', 'b3']) {
   ok(`${T} palm about as wide as the wrist (0.8-1.25)`, o.width / o.wrist > .8 && o.width / o.wrist < 1.25, +(o.width / o.wrist).toFixed(2));
   ok(`${T} no finger inside a handle of 1.6-4.4 cm`, o.grip.every((g) => g.inside === 0), o.grip.map((g) => g.inside));
   ok(`${T} the fingers reach round the handle's far side`, o.grip.every((g) => g.far > 8), o.grip.map((g) => g.far));
-  const tb = /^b\d/.test(opt) ? 1200 : 1100; // (b1-b3: B and its wrist)
+  const tb = /^b\d/.test(opt) ? 1200 : opt === 'final' ? 1300 : 1100; // (b1-b3: B and its wrist; final: and its creases)
   ok(`${T} triangles a hand under ${tb}`, Math.max(...Object.values(o.tris)) < tb, o.tris);
   const P = o.poses, g = (p) => /^grip/.test(p || '');
   ok(`${T} a sword gripped (right), the left hand a fist behind the shield`, g(P.sword[0]) && P.sword[1] === 'fist', P.sword);
@@ -128,6 +128,7 @@ for (const opt of ['old', 'a', 'b', 'c', 'b1', 'b2', 'b3']) {
     ok(`${T} the forearm is open at the wrist (no cap outlined at the joint)`, W.every(([, w]) => w.capless), W.map(([k, w]) => [k, w.capless]));
     ok(`${T} the wrist's weights: the forearm's at its end, the hand's at the fingertips`, W.every(([, w]) => w.wTop > .99 && w.wTip < .01 && w.bendTo), W.map(([k, w]) => [k, w.wTop, w.wTip, w.bendTo]));
     ok(`${T} batched, the hand bends with the forearm as its second bone (no part drawn alone)`, o.batch.ready && o.batch.bend && o.batch.twice === 2, o.batch);
+    if (opt === 'final') ok(`${T} creases (the wrist, each knuckle): a part a shade darker, no outline, no shadow, bending with the wrist`, o.line && !o.line.hull && !o.line.shadow && o.line.bend, o.line);
     if (opt === 'b3') ok(`${T} a cuff over Val's and the man's bracers, none on a bare villager's arm`, o.wr.V.cuff === 1 && o.wr.man.cuff === 1 && o.wr.v3.cuff === 0, W.map(([k, w]) => [k, w.cuff]));
     else ok(`${T} no cuff`, W.every(([, w]) => !w.cuff), W.map(([k, w]) => [k, w.cuff]));
   }

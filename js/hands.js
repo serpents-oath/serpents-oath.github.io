@@ -14,12 +14,13 @@
 //   ?hands=c  heroic: squarer, chunkier fingers (Greek statue / action-figure), a broad palm, and leather hand wraps
 //             (himantes) on fighters' hands in their war kit
 //   ?hands=b1|b2|b3  B's fingers with a wrist instead of a ball (Roy 29.10, second round: see OPT below)
-//   ?hands=old (default) the ball, as before
+//   ?hands=final (default) B1 toward Roy's reference picture (see OPT.final)
+//   ?hands=old  the ball, as before
 import * as THREE from './three.module.min.js';
 import { toonRamp } from './render.js';
 
 const Q = typeof location !== 'undefined' ? location.search : '';
-export const HANDS = (Q.match(/[?&]hands=(a|b[123]?|c|old)\b/) || [])[1] || 'old';
+export const HANDS = (Q.match(/[?&]hands=(a|b[123]?|c|old|final)\b/) || [])[1] || 'final';
 const OPT = {
   // segs: phalanges drawn; sides/cap: a finger's round; fr, fl: finger girth and length; taper: tip/base girth; flat: depth/width;
   // palmW/palmT: palm width/thickness; pSec, sec: cross-section roundness (1 round, lower squarer); bulge: knuckles
@@ -33,6 +34,21 @@ const OPT = {
   c: { segs: 3, sides: 8, cap: 1, pSides: 8, pRings: 6, taper: .9, flat: .9, fr: 1.3, fl: .98, palmW: 1.1, palmT: 1.2, pSec: .5, bulge: .12, thenar: true, nails: false, sec: .5, k: 1.07, wraps: true },
 };
 for (const [id, wrist] of [['b1', 'taper'], ['b2', 'neck'], ['b3', 'cuff']]) OPT[id] = { ...OPT.b, wrist };
+// Roy 29.10 (third round, his reference picture: "this is the vibe, just adapt it to our design language"): B1 toward a
+// natural, slim hand: slimmer palm and fingers, a back domed a little with the tendons hinted (four low ridges from the
+// wrist to the knuckles), a bump at every knuckle (the hand's own and each finger joint), lighter nails, a wrist crease (a
+// shallow groove where the wrist meets the hand). Fingers 6-sided to stay near B1's triangles.
+OPT.final = { ...OPT.b, wrist: 'taper', lines: true, sides: 6, fr: .86, taper: .64, palmW: .93, palmT: .86, pSec: .72, pSides: 14, pRings: 9, wSides: 10, cap: 2, bulge: .3, back: true, crease: true, nailTint: .72 };
+// final: the back of the hand raised along a tendon to each finger (fanning out from the wrist) and at each knuckle, in the
+// palm's own surface (a part of its own would draw its outline round every ridge). d along the palm, w across it (unscaled).
+function backBump(d, w, P) {
+  let h = 0; const t = Math.max(0, Math.min(1, (d - P * .12) / (P * .8)));
+  for (const [fw, back] of FINGERS) {
+    const dk = P - back, wt = fw * (.4 + .6 * t), g = Math.exp(-(((w - wt) / .0048) ** 2));
+    h += g * (.0024 * Math.sin(Math.PI * Math.min(1, t * 1.05)) + .0055 * Math.exp(-(((d - dk) / .007) ** 2)));
+  }
+  return h;
+}
 // one finger: [knuckle w (across the palm, + toward the thumb), knuckle set back from the palm's end, radius, phalanges]
 const FINGERS = [
   [.03, .004, .0105, [.04, .024, .019]], // index
@@ -85,7 +101,7 @@ function ring(c, u, v, ru, rv, sides, e = 1, ph = 0) {
 }
 // a tube swept through points pts (radii rs) with the flat side facing `up` (the back of the hand), a rounded tip; the base
 // is left open (it starts inside the palm). bul: joints bulge (knuckles) by this share, pushed toward the back.
-function sweep(B, pts, rs, up, o, bul = 0) {
+function sweep(B, pts, rs, up, o, bul = 0, marks = null, from = 1) {
   const n = pts.length, T = [], rings = [];
   for (let i = 0; i < n; i++) {
     const a = i > 0 ? pts[i].clone().sub(pts[i - 1]).normalize() : null, b = i < n - 1 ? pts[i + 1].clone().sub(pts[i]).normalize() : null;
@@ -101,6 +117,7 @@ function sweep(B, pts, rs, up, o, bul = 0) {
     const joint = i > 0 && i < n - 1 && pts[i].userData_j;
     const bu = joint ? 1 + bul : 1, c = joint ? pts[i].clone().addScaledVector(U, r * bul * .6) : pts[i];
     rings.push(ring(c, U, L, r * o.flat * bu * (joint ? kb : 1), r * bu, o.sides, o.sec));
+    if (marks && joint && i >= from) crease(marks, c, T[i], U, L, r * o.flat * bu * (joint ? kb : 1) * 1.03, r * bu * 1.03, o.sec); // (final: a crease over the knuckle)
   }
   // the tip: a rounded cap
   const tip = pts[n - 1], t = T[n - 1], rt = rs[n - 1];
@@ -110,6 +127,11 @@ function sweep(B, pts, rs, up, o, bul = 0) {
     rings.push(ring(c, U, L, rt * o.flat * s, rt * s, o.sides, o.sec));
   }
   B.grid(rings, o.sides);
+}
+// a crease: a thin band over the back half of a ring (U the back), a hair proud of the surface; skin tinted darker
+function crease(B, c, t, U, L, ru, rv, e, w = .0011, arc = 1.5, n = 3) {
+  const rs = [-1, 1].map((sd) => { const o = []; for (let j = 0; j <= n; j++) { const a = -arc / 2 + j / n * arc; o.push(c.clone().addScaledVector(t, sd * w).addScaledVector(L, ru * sgnPow(Math.sin(a), e)).addScaledVector(U, rv * sgnPow(Math.cos(a), e))); } return o; });
+  B.grid(rs, n + 1, false);
 }
 // an ellipsoid (radii a along `ax`, ru along u, rv along v), rings x sides
 function blob(B, c, ax, u, v, a, ru, rv, sides = 6, rings = 4, e = 1) {
@@ -159,7 +181,7 @@ function palmFrame(Oa, Da) {
 // the geometry of one hand: { skin, nail, wrap } (BufferGeometry or null) for option o, pose p ('grip:<radius>' grips)
 function buildHand(id, pose, k, M = null, fa = null) {
   const o = OPT[id], S = o.k * k;
-  const skin = new Builder(), nail = o.nails ? new Builder() : null, wrap = o.wraps ? new Builder() : null;
+  const skin = new Builder(), nail = o.nails ? new Builder() : null, wrap = o.wraps ? new Builder() : null, line = o.lines ? new Builder() : null; // (line, final: the creases, drawn a shade darker)
   if (pose === 'fist') pose = 'grip:0.008'; // (empty: closed round nothing, the fingertips into the palm)
   const grip = pose.startsWith('grip'), rh = grip ? +pose.split(':')[1] : 0;
   const P = PALM.len * S, T = PALM.t * S * o.palmT, fr = o.fr * S;
@@ -182,7 +204,9 @@ function buildHand(id, pose, k, M = null, fa = null) {
       const d = d0 + t * (P + .004 * S - d0 - .006 * S), w = (PALM.w0 + (PALM.w1 - PALM.w0) * Math.min(1, t * 1.4)) * S * o.palmW;
       const c = at(d, (o.thenar ? .002 : 0) * S, -.001);
       const heel = 1 + (o.heel || 0) * Math.max(0, 1 - t / .55) ** 2; // (b1, b3: the heel of the hand fuller where it meets the wrist)
-      rings.push(ring(c, W, BK, w * e, T / 2 * e * heel, sides, o.pSec));
+      const rg = ring(c, W, BK, w * e, T / 2 * e * heel, sides, o.pSec);
+      if (o.back) for (const v of rg) { const q = v.clone().sub(c), h = q.dot(BK) / (T / 2 * e); if (h > .2) v.addScaledVector(BK, backBump(d / S, q.dot(W) / S - .001, P / S) * S * Math.min(1, (h - .2) * 2.5) * e); } // (final: tendons, knuckles)
+      rings.push(rg);
     }
     skin.grid(rings, sides);
     if (o.thenar) { // the ball of the thumb on the palm side, and the heel of the hand opposite it (pressed flat on a handle)
@@ -209,7 +233,7 @@ function buildHand(id, pose, k, M = null, fa = null) {
     const base = pts[0].clone().addScaledVector(D, -.014 * S);
     const all = [base, ...pts]; for (let j = 1; j < all.length - 1; j++) all[j].userData_j = true;
     const rs = all.map((_, j) => r * Math.pow(o.taper, Math.max(0, j - 1) / (all.length - 2) * (o.segs === 2 ? 1 : 1.4)));
-    sweep(skin, all, rs, BK, o, o.bulge);
+    sweep(skin, all, rs, BK, o, o.bulge, line);
     tips.push({ pts: all, r: rs[rs.length - 1] });
   });
   // ---- the thumb: from its root in the heel of the palm, two phalanges
@@ -231,7 +255,7 @@ function buildHand(id, pose, k, M = null, fa = null) {
     for (let j = 1; j < pts.length - 1; j++) pts[j].userData_j = true;
     const rs = pts.map((_, j) => r * (j === 0 ? 1.12 : Math.pow(o.taper, (j - 1) / (pts.length - 2))));
     const up = pts[2].clone().sub(pts[1]).cross(W).normalize(); if (up.dot(BK) < 0) up.negate();
-    sweep(skin, pts, rs, grip ? BK : up.lengthSq() ? up : BK, o, o.bulge);
+    sweep(skin, pts, rs, grip ? BK : up.lengthSq() ? up : BK, o, o.bulge, line, 2); // (no crease at its root, in the heel)
     tips.push({ pts, r: rs[rs.length - 1], thumb: true });
   }
   // ---- nails: a thin lighter shell on the back of each fingertip
@@ -251,13 +275,13 @@ function buildHand(id, pose, k, M = null, fa = null) {
     band(P * .5, P * .78, 1.07); band(P * .08, P * .3, 1.1); band(-.022 * S, P * .02, 1.14);
   }
   // turned as a whole (a townsman's upright staff: handGeo 'gripy'), before the wrist is laid from the forearm to it
-  if (M) { const nm = new THREE.Matrix3().getNormalMatrix(M), v = V3(); for (const B of [skin, nail, wrap]) if (B) for (let i = 0; i < B.p.length; i += 3) { v.fromArray(B.p, i).applyMatrix4(M).toArray(B.p, i); v.fromArray(B.n, i).applyMatrix3(nm).normalize().toArray(B.n, i); } }
+  if (M) { const nm = new THREE.Matrix3().getNormalMatrix(M), v = V3(); for (const B of [skin, nail, wrap, line]) if (B) for (let i = 0; i < B.p.length; i += 3) { v.fromArray(B.p, i).applyMatrix4(M).toArray(B.p, i); v.fromArray(B.n, i).applyMatrix3(nm).normalize().toArray(B.n, i); } }
   // ---- the wrist (b1-b3): no ball. A sleeve of skin from inside the forearm's end (its own rim, ring for ring, so there is
   // no step) to the palm a little below it, each line of it a curve leaving the forearm along its side and meeting the palm
   // along the palm (no crease); b2 pinches it in the middle (a narrow, flattened wrist). Its weights (attribute 'bend')
   // hand it from the forearm (1) to the hand (0) over its length, so a bent wrist bends (rigbatch.js: two bones).
   if (o.wrist) {
-    const rim = fa?.rim || DEF_RIM, n = rim.length, ws = n * Math.max(1, Math.ceil(o.pSides / n)), fy = rim[0].y, ax = V3(0, fy, rim.reduce((t, q) => t + q.z, 0) / n), ph = Math.atan2(rim[0].x, rim[0].z - ax.z);
+    const rim = fa?.rim || DEF_RIM, n = rim.length, ws = n * Math.max(1, Math.ceil((o.wSides || o.pSides) / n)), fy = rim[0].y, ax = V3(0, fy, rim.reduce((t, q) => t + q.z, 0) / n), ph = Math.atan2(rim[0].x, rim[0].z - ax.z);
     const rimAt = (j) => { const u = j / ws * n, s0 = Math.floor(u) % n; return rim[s0].clone().lerp(rim[(s0 + 1) % n], u - Math.floor(u)); }; // (the rim's polygon, resampled)
     const R0 = Array.from({ length: ws }, (_, j) => rimAt(j)), tp = (q) => (M ? q.applyMatrix4(M) : q), td = (q) => (M ? q.transformDirection(M) : q);
     const palmAt = (d, sc = 1) => { const t = Math.max(0, d / P), w = (PALM.w0 + (PALM.w1 - PALM.w0) * Math.min(1, t * 1.4)) * S * o.palmW, heel = 1 + (o.heel || 0) * Math.max(0, 1 - t / .55) ** 2; return ring(tp(at(d, (o.thenar ? .002 : 0) * S, -.001)), td(W.clone()), td(BK.clone()), w * sc, T / 2 * sc * heel, ws, o.pSec, ph); }; // (in step with the rim)
@@ -270,9 +294,13 @@ function buildHand(id, pose, k, M = null, fa = null) {
       const p1 = p0.clone().addScaledVector(t0, L), p2 = p3.clone().addScaledVector(Dd, -L), u = 1 - t;
       return p0.clone().multiplyScalar(u * u * u).addScaledVector(p1, 3 * u * u * t).addScaledVector(p2, 3 * u * t * t).addScaledVector(p3, t * t * t);
     };
-    const ts = [.16, .33, .5, .67, .84], pinch = (t) => (o.wrist === 'neck' ? 1 - .3 * Math.sin(Math.PI * Math.min(1, t * 1.1)) ** 2 : 1);
-    const body = ts.map((t) => { const pts = R0.map((_, j) => curve(j, t)), c = pts.reduce((q, v) => q.add(v), V3()).divideScalar(ws), k = pinch(t); return pts.map((v) => (o.wrist === 'neck' ? v.sub(c).multiply(V3(k * .85, 1, k)).add(c) : v)); });
+    const ts = o.crease ? [.16, .3, .34, .38, .56, .74, .88] : [.16, .33, .5, .67, .84], pinch = (t) => (o.wrist === 'neck' ? 1 - .3 * Math.sin(Math.PI * Math.min(1, t * 1.1)) ** 2 : o.crease && t === .34 ? .955 : 1); // (final: the crease, one ring drawn in)
+    const body = ts.map((t) => { const pts = R0.map((_, j) => curve(j, t)), c = pts.reduce((q, v) => q.add(v), V3()).divideScalar(ws), k = pinch(t); return pts.map((v) => (o.wrist === 'neck' ? v.sub(c).multiply(V3(k * .85, 1, k)).add(c) : k !== 1 ? v.sub(c).multiplyScalar(k).add(c) : v)); });
     const inner = (sc, dy) => R0.map((v) => v.clone().sub(ax).multiplyScalar(sc).add(ax).setY(fy + dy));
+    if (line && o.crease && !grip) { // the wrist's crease: a thin ring in the groove, a hair proud of it
+      const band = [.33, .35].map((t) => { const pts = R0.map((_, j) => curve(j, t)), c = pts.reduce((q, v) => q.add(v), V3()).divideScalar(ws); return pts.map((v) => v.sub(c).multiplyScalar(.99).add(c)); });
+      line.grid(band, ws);
+    }
     // a fist: its palm already fills the forearm's end (its root sits up inside it), a sleeve over it would only show its
     // own outline; the open end gets a cap set a little up inside instead
     if (grip) skin.grid([inner(.1, .016), inner(.6, .011), inner(.93, .004), R0.map((v) => v.clone())], ws);
@@ -280,8 +308,9 @@ function buildHand(id, pose, k, M = null, fa = null) {
     wristW = { y0: grip ? tp(at(P, 0, 0)).y : cJ.y, fy, x1: grip ? rh + T * .3 : null }; // (a fist bends over the whole palm: the hand turns about the handle, not the wrist; the fingers round the handle stay on it)
   }
   const g = skin.geometry();
-  if (o.wrist) bendWeights(g, wristW);
-  return { skin: g, nail: nail && nail.geometry(), wrap: wrap && wrap.geometry() };
+  const lg = line && line.p.length ? line.geometry() : null;
+  if (o.wrist) { bendWeights(g, wristW); if (lg) bendWeights(lg, wristW); }
+  return { skin: g, nail: nail && nail.geometry(), wrap: wrap && wrap.geometry(), line: lg };
 }
 // b1-b3: each vertex's share of the forearm bone, by its height alone (so what touches moves together, nothing tears): 1 at
 // the forearm's end and above (inside it), easing to 0 where the wrist meets the palm (a fist: at the knuckles)
@@ -346,11 +375,13 @@ export function giveHands(r, o = {}, id = HANDS) {
     if (opt.wrist === 'cuff') cuff(r, E, m0);
     const g = handGeo(id, 'relaxed', side, k);
     const skin = new THREE.Mesh(g.skin, m0); skin.castShadow = true; skin.name = 'hand' + side; skin.userData.hand = side; H.add(skin);
-    const nail = g.nail ? new THREE.Mesh(g.nail, toon(mix(col, '#ffe9e2', .5))) : null;
+    const nail = g.nail ? new THREE.Mesh(g.nail, toon(mix(col, '#fff0ea', opt.nailTint || .5))) : null;
     if (nail) { nail.castShadow = false; nail.userData.hand = side; H.add(nail); }
+    const line = g.line ? new THREE.Mesh(g.line, toon(mix(col, '#5a2a1c', .3))) : null; // (final: the creases; no outline, no shadow)
+    if (line) { line.castShadow = false; line.userData.hand = side; H.add(line); }
     const wrap = g.wrap && fighter ? new THREE.Mesh(g.wrap, toon('#6a4a30')) : null; // (the wraps: fighters only)
     if (wrap) { wrap.castShadow = true; wrap.userData.hand = side; H.add(wrap); r.warParts?.push(wrap); }
-    out[side] = { skin, nail, wrap, pose: 'relaxed', ball };
+    out[side] = { skin, nail, wrap, line, pose: 'relaxed', ball };
   }
   r.hands = { id, k, L: out.L, R: out.R, park: !(r.isV || r.male || r.warParts) }; // (heroes: Val, an online man)
   for (const side of ['L', 'R']) seat(r, side, 'relaxed');
@@ -377,7 +408,7 @@ export function fitWrists(r) {
   }
   for (const side of ['L', 'R']) {
     const h = A[side], g = handGeo(A.id, h.pose, side, A.k, A.fa);
-    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail]]) { if (!m || !geo) continue; for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; m.geometry = geo; }
+    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.line, g.line]]) { if (!m || !geo) continue; for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo; m.geometry = geo; }
     h.skin.userData.bend = r['elbow' + side];
   }
   return r;
@@ -398,7 +429,7 @@ function wristArm(g, shape) {
     }
     c.computeVertexNormals();
   }
-  c.userData.capless = true; c.parameters = q; ARMS[+shape].set(g, c); return c;
+  c.userData.capless = true; ARMS[+shape].set(g, c); return c;
 }
 // b3: a bracer or sleeve on the forearm reaches down over the wrist: an open, slightly flared band in its own material on the
 // forearm bone (drawn with the bracer: no new draw), shown and hidden with it (r.warParts)
@@ -471,7 +502,7 @@ export function handPose(r, side, st = {}) {
 // bone itself (it turns the fingers with the weapon; a hero's hand bone carries the weapon's draw already).
 function seat(r, side, p) {
   const h = r.hands[side], H = r['hand' + side], E = r['elbow' + side], park = r.hands.park && !p.startsWith('grip'), P = park ? E : H;
-  for (const m of [h.skin, h.nail, h.wrap]) {
+  for (const m of [h.skin, h.nail, h.wrap, h.line]) {
     if (!m || m.parent === P) continue;
     P.add(m); if (park) m.position.copy(H.position); else m.position.set(0, 0, 0);
   }
@@ -484,7 +515,7 @@ export function updateHands(r, st) {
     if (p === h.pose) continue;
     h.pose = p; seat(r, side, p);
     const g = handGeo(A.id, p, side, A.k, A.fa);
-    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap]]) {
+    for (const [m, geo] of [[h.skin, g.skin], [h.nail, g.nail], [h.wrap, g.wrap], [h.line, g.line]]) {
       if (!m || !geo) continue;
       for (const c of m.children) if (c.userData.outline && c.geometry === m.geometry) c.geometry = geo;
       m.geometry = geo;
