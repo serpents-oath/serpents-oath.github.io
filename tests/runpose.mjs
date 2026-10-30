@@ -179,6 +179,9 @@ try {
   // ============================================================== 5. smooth in and out (a bare rig at 60 fps)
   const sm = await page.evaluate(async (ids) => {
     const T = __T, M = __M, W = __W, out = {};
+    // (Roy 29.10: the same rigs every run: the body's breath and sway start at a random phase (bodyDyn), which moved these
+    // steps by ~0.1 m from one run to the next, either side of the bars)
+    const rnd = Math.random; let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (const [k, id, style] of [['sword', ids.sword, 'blade'], ['spear', ids.spear, 'polearm'], ['pair', ids.dual, 'dual']]) {
       const r = M.makeV(); M.equipWeapon(r, W.makeWeapon(id), style);
       const st = { moving: true, run: true, speed: 1.55, style, calm: false, ground: () => 0, attackT: -1, combo: 0 }, dt = 1 / 60, v = new T.Vector3();
@@ -193,6 +196,7 @@ try {
       step('in', 60); step('tblow', 18, atk); st.attackT = -1; step('out', 30); // a blow while trailing
       out[k] = Object.fromEntries(Object.entries(seg).map(([a, b]) => [a, +b.toFixed(3)]));
     }
+    Math.random = rnd;
     return out;
   }, ids);
   // the quickest step of any plain blow (a sword's cut); (Roy 29.10, the first cuts smoothed: the pair's plain blow moved its
