@@ -237,7 +237,7 @@ async function fps(page, tag) {
     //     slice is below the page clock's 0.1 ms grain), against the monsters' own update timed the same way
     const was = g.paused; g.paused = true;
     for (let f = 0; f < 120; f++) { H.pre(foes); for (const e of foes) e.update(1 / 60); H.post(foes, 1 / 60); } // (past their rising; warm)
-    for (const e of foes) { e.hp = e.maxHp; e._hr && (e._hr.at = -99); H.hit(e, e.maxHp * .4, p.pos, {}); }
+    { const r0 = Math.random; Math.random = () => 0; for (const e of foes) { e.hp = e.maxHp; e._hr && (e._hr.at = -99); H.hit(e, e.maxHp * .4, p.pos, {}); } Math.random = r0; } // (all 16 react: the 70% odds off for the cost check)
     H.freeze = .3; const N = 3000, M = 150;
     let t0 = performance.now(); for (let f = 0; f < N; f++) { H.pre(foes); H.post(foes, 1 / 60); } const tR = (performance.now() - t0) / N * 300;
     t0 = performance.now(); for (let f = 0; f < M; f++) for (const e of foes) e.update(1 / 60); const tU = (performance.now() - t0) / M * 300;
