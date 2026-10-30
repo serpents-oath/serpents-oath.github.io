@@ -3742,3 +3742,8 @@ html[dir="rtl"] #qbanner .qb-card { padding: 10px 12px 10px 22px; }
 @media (max-width: 600px), (max-height: 500px) { #qbanner .qb-n { font-size: 21px; } #qbanner .qb-name { font-size: 15px; } }
 #qbanner .qb-q { display: none; }
 #qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 12px rgba(0, 0, 0, .6); }
+/* Roy 30.10: count and name one text, the game's yellow (the OBJECTIVE label's), one size */
+#qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre, #qbanner.done .qb-n, #qbanner.done .qb-name { font: 700 22px/1.2 var(--font-px); color: var(--gold); letter-spacing: .06em; }
+html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he"] #qbanner .qb-pre { font-family: var(--font-body); letter-spacing: 0; }
+#qbanner .qb-card { gap: .4em; }
+@media (max-width: 600px), (max-height: 500px) { #qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre { font-size: 18px; } }
