@@ -182,12 +182,12 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
         await mage(page, 60, tier, pth); await page.evaluate(async () => { const T = await import('/js/terrain.js'), r = T.roads.find((r) => r.hall === 'marathon'), q = r.pts[Math.floor(r.pts.length / 2)]; await __g.teleport(q[0], q[1]); }); await gwait(page, .5); // (out on the road: a fresh start puts her back in town, where spells keep the peace)
         await page.evaluate(async ([w, gear]) => { await window.__B.wear(w); const H = __g.hero, C = await import('/js/catalog.js'); for (const id of gear || []) { C.resolve(id); if (!H.gearOwned.includes(id)) H.gearOwned.push(id); H.wear(id); } __g.player.wearGear(); __g.mage.refresh(true); }, [gear?.staff || 'sa_mag_torch_staff@60', gear?.armour]);
         const r0 = await page.evaluate(async () => {
-          const g = __g, H = g.hero, p = g.player, A = g.mageAllies, { SKILLS } = await import('/js/weapons.js');
+          const g = __g, H = g.hero, p = g.player, A = g.mageAllies, { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js');
           if (!H.skills.includes('heal')) H.skills.push('heal'); g.mage.refresh(true); H.cds = {}; H.mp = H.maxMp; p.skillT = -1; g.critBonus = -5; H.hp = H.maxHp * .3;
           const mk = (dx, id) => A.npcAdd({ id, pos: { x: p.pos.x + dx, y: p.pos.y, z: p.pos.z }, hp: 100, maxHp: 10000, name: { he: 'בדיקה', en: 'Test' } });
           const near = mk(4, 'near'), far = mk(9, 'far'), K = g.mage.healK({ kind: 'npc' }, { t12: true, noCrit: true }), Ks = g.mage.healK({ kind: 'self' }, { t12: true, noCrit: true });
           const cast = g.castSkillId('heal'); window.__h = { near, far, K, hp0: H.hp };
-          return { cast, cd: H.cds.heal, cdRec: SKILLS.heal.cd, share: g.mage.S.M.shareAllies || .5, K, Ks, maxHp: H.maxHp };
+          return { cast, cd: H.cds.heal, cdRec: SKILLS.heal.cd, cdMul: CD_MUL, share: g.mage.S.M.shareAllies || .5, K, Ks, maxHp: H.maxHp };
         });
         await gwait(page, 4);
         const r1 = await page.evaluate(() => { const g = __g, h = window.__h, A = g.mageAllies; const o = { near: h.near.hp - 100, far: h.far.hp - 100, self: g.hero.hp - h.hp0 }; A.npcRemove(h.near); A.npcRemove(h.far); return o; });
@@ -196,7 +196,7 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
       const t1 = await holy(1, null), a2 = await holy(2, 'asclepius'), h2 = await holy(2, 'hecate');
       const exp = (r) => 10000 * .35 * r.share * r.K;
       ok('heal 4.4: Holy Heal on a job-1 mage: half of it (35% x 0.5 x HealMult) to the ally within 6 m, nothing to the one at 9 m', t1.cast && Math.abs(t1.near / exp(t1) - 1) < .05 && t1.share === .5 && t1.far === 0 && t1.self > 0, t1);
-      ok('heal 11: Asclepius\' job 2 ("Healer\'s Hands"): 75% to the ally, and the cooldown 6 s shorter', a2.share === .75 && Math.abs(a2.near / exp(a2) - 1) < .05 && Math.abs(a2.cd - Math.max(4, t1.cd - 6)) < .2, { a2: [a2.near, Math.round(exp(a2)), a2.cd], t1cd: t1.cd });
+      ok('heal 11: Asclepius\' job 2 ("Healer\'s Hands"): 75% to the ally, and the cooldown 6 s shorter', a2.share === .75 && Math.abs(a2.near / exp(a2) - 1) < .05 && Math.abs(a2.cd - Math.max(4, t1.cd / t1.cdMul - 6) * t1.cdMul) < .2, { a2: [a2.near, Math.round(exp(a2)), a2.cd], t1cd: t1.cd });
       ok('heal 11: Hecate\'s job 2 keeps the half and the cooldown', h2.share === .5 && Math.abs(h2.cd - t1.cd) < .2, { share: h2.share, cd: h2.cd });
       const vest = await page.evaluate(async () => { const { makeId } = await import('/js/catalog.js'); return { armour: ['helmet', 'body', 'boots'].map((c) => makeId('set_asclepius_vestments_' + c, 60, 0)), staff: makeId('set_asclepius_vestments_staff', 60, 0) }; });
       const v5 = await holy(2, 'asclepius', vest);
@@ -482,9 +482,9 @@ if (want('campaign')) {
     const look = async (port) => {
       const { page, ctx } = await openGame(browser, port, { mode: 'campaign', lvl: 120, w: 480, h: 270, label: 'campaign' + port });
       const r = await page.evaluate(async () => {
-        const g = __g, { SKILLS, ITEMS } = await import('/js/weapons.js'), { SETS, BASES } = await import('/js/catalog.js'), { STATUS } = await import('/js/online/jobt1data.js');
+        const g = __g, { SKILLS, ITEMS, CD_MUL = 1 } = await import('/js/weapons.js'), { SETS, BASES } = await import('/js/catalog.js'), { STATUS } = await import('/js/online/jobt1data.js');
         const ids = ['blizzard', 'meteor', 'thunder', 'iceprison', 'chimaera', 'skill_026', 'kronos', 'skill_074', 'skill_031', 'skill_029', 'skill_087', 'skill_019', 'skill_033', 'skill_060', 'skill_051', 'skill_048', 'skill_041', 'skill_040', 'skill_052', 'skill_076', 'skill_070', 'skill_071', 'skill_069', 'skill_093', 'skill_086', 'heal', 'hera', 'sunshield', 'prophecy', 'phoenix', 'skill_016', 'skill_017', 'skill_077', 'skill_063', 'skill_065', 'skill_094'];
-        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: s.cd, po: s.poison, b: s.burn, n: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => h.beu), t: s.cat?.tags, r: s.radius, dur: s.dur })]; }));
+        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: +(s.ult ? s.cd : s.cd / CD_MUL).toFixed(6), po: s.poison, b: s.burn, n: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => h.beu), t: s.cat?.tags, r: s.radius, dur: s.dur })]; }));
         return { sk, mage: !!g.mage, allies: !!g.mageAllies, newSkills: Object.keys(SKILLS).filter((id) => /^(mag|heal)_/.test(id)).sort(), sets: SETS.map((s) => s.id).join(), bases: Object.keys(BASES).filter((b) => /hecate_robes|asclepius_vestments/.test(b)).length, items: ['lost_scroll', 'hecate_key', 'muse_note'].filter((i) => ITEMS[i]).length,
           quests: Object.keys(g.quests.act || {}).filter((id) => /^q_(job|ult)_mag_/.test(id)), playerHit: typeof g.playerHit, chill: STATUS?.chill?.dur ?? null, hooks: !!g.jobMasterHooks };
       });
