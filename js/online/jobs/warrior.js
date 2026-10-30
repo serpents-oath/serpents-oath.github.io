@@ -252,7 +252,7 @@ const ICON = {
   war_hydra_cleave(d, c) { d.line(3, 20, 20, 4, '#e8ecf2'); for (const [x, y] of [[8, 6], [14, 12], [18, 18]]) { d.disk(x, y, 2.4, '#5aa03a'); d.p(x + 1, y - 1, '#ffe06a'); } d.line(4, 21, 7, 18, '#6a4a2a'); void c; },
   war_heracles_club(d, c) { d.poly([[4, 21], [7, 22], [17, 7], [13, 4]], '#6a4a2a'); d.disk(15, 6, 4.5, '#7a5a3a'); d.disk(13, 5, 1.2, '#4a3220'); d.disk(17, 8, 1.2, '#4a3220'); d.disk(19, 3, 2, '#6a8a3a'); d.p(4, 21, c); },
   war_nemean_hide(d, c) { d.disk(12, 12, 9, '#c8902a'); d.disk(12, 13, 6, '#e8b040'); d.disk(9, 11, 1.2, '#2a1a0a'); d.disk(15, 11, 1.2, '#2a1a0a'); d.poly([[10, 15], [14, 15], [12, 17]], '#5a3a1a'); d.ring(12, 12, 10, c); },
-  war_heroes_rally(d, c) { d.disk(12, 12, 5, '#ffe9a0'); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; d.line(12 + Math.cos(a) * 6, 12 + Math.sin(a) * 6, 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10, i % 2 ? c : '#ffffff'); } d.rect(11, 9, 2, 6, '#8aff9a'); d.rect(9, 11, 6, 2, '#8aff9a'); },
+  war_heroes_rally(d, c) { d.line(4, 21, 11, 6, '#e8ecf2', 2); d.line(20, 21, 13, 6, '#e8ecf2', 2); d.line(3, 17, 8, 19, '#c8902a', 2); d.line(21, 17, 16, 19, '#c8902a', 2); for (let i = 0; i < 6; i++) { const a = -PI / 2 + (i - 2.5) * .45; d.line(12 + Math.cos(a) * 3, 6 + Math.sin(a) * 3, 12 + Math.cos(a) * 6, 6 + Math.sin(a) * 6, i % 2 ? c : '#ffe9a0'); } d.rect(11, 12, 2, 6, '#8aff9a'); d.rect(9, 14, 6, 2, '#8aff9a'); }, // (Roy 30.10, no look-alikes: two blades raised together, not a sun like Solar Flare's)
 };
 
 // ------------------------------------------------------------------------------------------- the old ones: what changes online

@@ -2266,6 +2266,17 @@ html[lang="he"] #inventory .invhead h2 { font-size: 21px; letter-spacing: 0; }
 #inventory .bcell .lk { position: absolute; inset-inline-start: 3px; bottom: 3px; display: flex; gap: 1px; align-items: center; font: 400 8px/1 var(--font-num); color: #ffb3a6; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
 #inventory .bcell .new { position: absolute; top: 4px; inset-inline-end: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px #150c11, 0 0 6px var(--gold); pointer-events: none; }
 #inventory .bcell.void { background: rgba(255, 255, 255, .02); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .1); cursor: var(--cur-arrow, default); }
+/* Roy 30.10 (the satchel's items, "take an example from MapleStory", 3 options: ?icons=a|b|c, weapons.js ICON_STYLE). Every option
+   shows the 48 px icon pixel for pixel (today it is squeezed to 42 px, which drops every eighth row and column, outline included)
+   and lets it fill the cell. a: today's dark cells. b: light parchment cells (rarity still on the ring). c: a soft glow behind each item */
+html[data-icons] #inventory .bcell .tic { inset: -1px; background-size: 48px 48px; }
+html[data-icons=b] #inventory .bcell[data-k], html[data-icons=b] #inventory .pdslot.filled { --cl: #efe5cf; background: radial-gradient(circle at 50% 38%, #fbf5e6, var(--cl) 55%, #d4c5a6); }
+html[data-icons=b] #inventory .bcell.r-epic, html[data-icons=b] #inventory .bcell.r-legendary, html[data-icons=b] #inventory .bcell.r-quest,
+html[data-icons=b] #inventory .pdslot.filled.r-epic, html[data-icons=b] #inventory .pdslot.filled.r-legendary { background: radial-gradient(circle at 50% 38%, #fbf5e6, color-mix(in srgb, var(--rc) 30%, #efe5cf) 60%, color-mix(in srgb, var(--rc) 45%, #c9b998)); }
+html[data-icons=b] #inventory .bcell.void { background: rgba(239, 229, 207, .07); }
+html[data-icons=b] #inventory .bcell[data-k]:hover, html[data-icons=b] #inventory .bcell.sel { filter: brightness(1.06); }
+html[data-icons=c] #inventory .bcell[data-k], html[data-icons=c] #inventory .pdslot.filled { background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--rc, #6b5040) 55%, #fff4d8 20%) 0, color-mix(in srgb, var(--rc, #6b5040) 30%, transparent) 45%, transparent 75%), #2a1c22; }
+html[data-icons=c] #inventory .bcell.r-common, html[data-icons=c] #inventory .pdslot.filled.r-common { --rc: #8a7058; }
 #inventory .emptybag { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; pointer-events: none; }
 #inventory .emptybag b { font: 600 15px/1.2 var(--font-body); color: var(--parch-2); }
 #inventory .emptybag small { font: 500 12.5px/1.2 var(--font-body); color: var(--parch-3); }

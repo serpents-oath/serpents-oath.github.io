@@ -371,7 +371,7 @@ function dropAnger(g, at, r) {
 // the icons (24 px, the catalog's tile and frame round them)
 const ICON = {
   rog_hermes_heist(d, c) { d.disk(12, 12, 8, '#2a1a44'); d.poly([[4, 10], [9, 6], [7, 12]], '#ffffff'); d.poly([[20, 10], [15, 6], [17, 12]], '#ffffff'); d.disk(12, 14, 4, '#c8902a'); d.disk(12, 14, 2.6, GOLD); d.p(12, 13, '#fff2b0'); for (const [x, y] of [[5, 19], [19, 19], [12, 4]]) d.disk(x, y, 1.6, c); },
-  rog_hamstring(d, c) { d.rect(5, 15, 6, 6, '#5a4a3a'); d.line(4, 21, 20, 21, '#3a3050'); d.line(18, 4, 7, 18, '#e8ecf2'); d.line(19, 3, 21, 1, '#6a4a2a'); d.line(5, 17, 11, 15, '#ff5a8a'); d.p(8, 16, '#ffffff'); void c; },
+  rog_hamstring(d, c) { d.poly([[7, 3], [12, 3], [12, 15], [18, 17], [18, 21], [6, 21]], '#5a4a3a'); d.rect(6, 19, 12, 2, '#3a3050'); d.line(3, 16, 16, 11, '#ff3a5a', 2); d.line(20, 4, 14, 10, '#e8ecf2'); d.line(21, 3, 22, 2, '#6a4a2a'); d.p(15, 9, '#ffffff'); void c; }, // (Roy 30.10, no look-alikes: a leg cut at the ankle)
   rog_night_of_nyx(d, c) { d.disk(12, 15, 10, '#140a24'); d.ring(12, 15, 10, c); for (const [x, y] of [[7, 11], [12, 8], [17, 12], [9, 15], [15, 16]]) d.p(x, y, '#ffffff'); d.disk(17, 8, 2.4, '#e8d8ff'); d.disk(18, 7.4, 2.2, '#140a24'); d.line(2, 22, 22, 22, NYX); },
   rog_night_cloak(d, c) { d.poly([[12, 3], [20, 21], [12, 18], [4, 21]], '#1a1030'); d.poly([[12, 6], [17, 19], [12, 16], [7, 19]], '#3a2a5a'); d.disk(12, 8, 2.5, '#0a0614'); d.p(11, 8, c); d.p(13, 8, c); },
   rog_erebus_strike(d, c) { d.disk(12, 12, 9, '#100c1c'); d.line(19, 4, 6, 17, '#e8ecf2'); d.line(20, 3, 22, 1, '#6a4a2a'); d.line(5, 18, 3, 20, '#ff3a5a'); d.ring(12, 12, 9, c); d.disk(7, 16, 2, '#ff3a5a'); },

@@ -276,9 +276,10 @@ export default {
       });
     },
     icon(d) {
-      d.disk(5, 18, 3.2, '#5a2aa8'); d.disk(19, 6, 3, '#e0b8ff'); for (let i = 0; i <= 10; i++) { const s = i / 10; d.p(5 + 14 * s, 18 - 12 * s + Math.sin(s * PI * 3) * 1.6, i % 2 ? '#c890ff' : '#7a3ad8'); }
-      for (const s of [.3, .6]) d.disk(5 + 14 * s, 18 - 12 * s + Math.sin(s * PI * 3) * 1.6, 1.4, '#ffffff');
-      d.line(19, 3, 19, 9, '#b0ffb0'); d.line(16, 6, 22, 6, '#b0ffb0');
+      // (Roy 30.10, no look-alikes: a soul spiralling up out of a foe, not a diagonal of beads like the Venom Trail's)
+      d.disk(6, 13, 2.6, '#4a3a5a'); d.poly([[2, 23], [10, 23], [9, 16], [3, 16]], '#4a3a5a');
+      for (let i = 0; i <= 18; i++) { const t = i / 18, a = t * PI * 3.2, r = 1.5 + t * 3.5; d.disk(13 + t * 4 + Math.cos(a) * r, 19 - t * 13 + Math.sin(a) * r * .5, 1 + t * .5, i % 3 ? '#c890ff' : '#7a3ad8'); }
+      d.disk(19, 4, 2.4, '#e0b8ff'); d.line(19, 1, 19, 7, '#b0ffb0'); d.line(16, 4, 22, 4, '#b0ffb0');
     },
     sfx: {
       sfx_033_bind: { rv: .5, f(A, t) { A.tone(t, { w: 'triangle', fc: [[0, 220], [1, 180]], a: .1, h: .6, d: .3, v: .07, vib: [5, 30, .1] }); A.tone(t, { w: 'sawtooth', f: 55, a: .1, h: .6, d: .3, v: .05, filt: ['lowpass', 400, 2] }); } },

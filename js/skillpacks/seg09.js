@@ -300,9 +300,10 @@ export default {
       });
     },
     icon(d) {
-      d.disk(12, 12, 10, '#5e4a34'); d.disk(12, 12, 8.5, '#8a7456'); for (const [x, y, r] of [[8, 8, 3], [15, 10, 2.5], [12, 16, 3]]) d.disk(x, y, r, '#bca07a');
-      d.ring(12, 12, 8.5, '#3a2c1c'); d.line(3, 12, 21, 12, '#ffcf5a'); d.ring(12, 12, 4, '#ffcf5a', -PI / 2, PI / 2);
-      d.line(6, 3, 10, 9, '#1a1008', 2); d.line(10, 9, 8, 14, '#1a1008');
+      // (Roy 30.10, no look-alikes: Atlas bracing under the sky-globe, not a stone disc like Titan Knuckle's)
+      d.disk(12, 7, 6.5, '#8a7456'); d.disk(10, 5, 2, '#bca07a'); d.ring(12, 7, 6.5, '#3a2c1c'); d.line(6, 7, 18, 7, '#ffcf5a'); d.ring(12, 7, 3, '#ffcf5a', -PI / 2, PI / 2);
+      d.line(10, 17, 6, 12, '#d8b890', 2); d.line(14, 17, 18, 12, '#d8b890', 2); d.disk(12, 15.5, 1.8, '#d8b890'); d.rect(10, 17, 4, 4, '#5e4a34');
+      d.line(10, 21, 6, 23, '#5e4a34', 2); d.line(14, 21, 18, 23, '#5e4a34', 2);
     },
     sfx: {
       sfx_053_brace: { rv: .5, f(A, t) { A.nz(t, { buf: 'brown', type: 'lowpass', fc: [[0, 300], [.4, 900]], a: .05, d: .35, v: .7 }); A.crk(t, .4, [60, 20], .3, 900, 'bandpass', 1); A.tone(t + .2, { fc: [[0, 90], [.3, 60]], d: .3, v: .4 }); A.metal(t + .25, 233, [1, 2.76], [.4, .2], [.6, .4], .08); } },
