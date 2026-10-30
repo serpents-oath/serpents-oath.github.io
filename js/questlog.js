@@ -169,6 +169,7 @@ export function installQuestLog(g, ui) {
     get isOpen() { return !!el; },
     toggle() { if (el) W.close(); else if (canOpen()) W.open(); },
     open(id) {
+      ui.showTracker?.();
       if (id) { sel = id; phoneDet = true; }
       if (el) { win.front(); render(true); return; }
       el = document.createElement('div');

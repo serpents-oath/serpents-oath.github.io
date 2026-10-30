@@ -107,6 +107,15 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     ok('log: "Minimise in tracker" folds it again', await page.evaluate(() => document.querySelector('#tracker .tk[data-id=q_boars]').classList.contains('min')));
     await page.evaluate(() => __g.questLog.close()); await frames(page);
     await snap(page, 'tracker_one_minimised.png');
+    // Roy 30.10: the X at the end corner closes the list, the fold sits just before it; U brings it back
+    const xg = await page.evaluate(() => { const x = document.querySelector('#tracker .tk-x')?.getBoundingClientRect(), f = document.querySelector('#tracker .tk-fold')?.getBoundingClientRect(); return x && f ? { x: x.left, f: f.left, rtl: document.documentElement.dir === 'rtl' } : null; });
+    ok('tracker: an X sits at the end corner with the fold just before it', xg && (xg.rtl ? xg.x < xg.f : xg.x > xg.f), JSON.stringify(xg));
+    await page.click('#tracker .tk-x'); await frames(page);
+    ok('tracker: the X closes the quest list', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden')));
+    await page.keyboard.press('KeyU'); await frames(page, 4);
+    ok('tracker: opening the quest log (U) brings it back', await page.evaluate(() => !document.getElementById('tracker').classList.contains('hidden')));
+    await page.evaluate(() => __g.questLog.close()); await frames(page);
+    await snap(page, 'tracker_x.png');
 
     // ---- 4. the banner
     await page.evaluate(async () => { __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 120)); });

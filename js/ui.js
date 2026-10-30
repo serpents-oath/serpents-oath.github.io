@@ -1279,6 +1279,8 @@ export function createUI(root) {
     giver: (n, pl) => ({ he: `אל ${n?.he ?? n}${pl ? ', ' + (pl.he ?? pl) : ''}`, en: `To ${n?.en ?? n}${pl ? ', ' + (pl.en ?? pl) : ''}` }),
     min: { he: 'למזער את המשימה', en: 'Minimise this quest', es: 'Minimizar esta misión' },
     unmin: { he: 'להציג את המשימה במלואה', en: 'Show this quest in full', es: 'Mostrar esta misión completa' },
+    close: { he: 'לסגור את רשימת המשימות', en: 'Close the quest list', es: 'Cerrar la lista de misiones' },
+    closed: { he: 'רשימת המשימות נסגרה. U פותח את יומן המשימות ומחזיר אותה.', en: 'Quest list closed. U opens the quest log and brings it back.', es: 'Lista de misiones cerrada. U abre el diario y la recupera.' },
     headed: (n) => ({ he: `החץ מוביל עכשיו אל <b>${n?.he ?? n ?? ''}</b>`, en: `The arrow now leads to <b>${n?.en ?? n ?? ''}</b>` }),
   };
   const tracker = $('#tracker', hud);
@@ -1289,7 +1291,10 @@ export function createUI(root) {
   // with its count, the ones ahead greyed); folded or open is kept in the save (and this browser), so it stays as she left it
   let tkOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches, tkRead = false; // folded on phones until opened
   try { const v = localStorage.getItem('so_tk'); if (v) tkOpen = v === '1'; } catch (e) { /* storage blocked */ }
-  const tkLoad = () => { if (tkRead) return; tkRead = true; const v = localLoad().tkOpen; if (typeof v === 'boolean') tkOpen = v; };
+  // Roy 30.10: the X beside the fold closes the whole list (kept like tkOpen); the quest log (U) or a new quest brings it back
+  let tkShut = false, tkCount = 0;
+  const tkLoad = () => { if (tkRead) return; tkRead = true; const sv = localLoad(), v = sv.tkOpen; if (typeof v === 'boolean') tkOpen = v; tkShut = !!sv.tkShut; };
+  ui.showTracker = () => { if (!tkShut) return; tkShut = false; save({ tkShut }); renderTracker(trackerList, true); };
   // Roy 30.10: each quest folds to its title line on its own (the small button beside its title); which are folded is the
   // character's own, kept in the save with the rest of the world (g.flags.qmin, as the waypoint is), and the quest log
   // (questlog.js) folds and unfolds them too
@@ -1305,10 +1310,12 @@ export function createUI(root) {
     if (list?.length) tkLoad();
     const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, qMin(q.id), (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
     if (!force && key === trackerKey) return; trackerKey = key;
-    if (!list || !list.length) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
+    if (list?.length > tkCount && tkCount && tkShut) { tkShut = false; save({ tkShut }); }
+    tkCount = list?.length || 0;
+    if (!list || !list.length || tkShut) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
     const first = tracker.classList.contains('hidden');
     tracker.classList.remove('hidden'); tracker.classList.toggle('shut', !tkOpen);
-    tracker.innerHTML = `<button class="tk-head" aria-expanded="${tkOpen}" title="${tx(tkOpen ? UI.minimise : UI.expand)}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button>
+    tracker.innerHTML = `<button class="tk-head" aria-expanded="${tkOpen}" title="${tx(tkOpen ? UI.minimise : UI.expand)}">${ico('scroll', 1)}<span>${tx(UI.quests)}</span><em>${list.length}</em><i class="tk-fold" aria-hidden="true">${tkOpen ? '–' : '+'}</i></button><button type="button" class="tk-x" aria-label="${esc(tx(TK.close))}" title="${esc(tx(TK.close))}"><i aria-hidden="true">✕</i></button>
       <div class="tk-list">` + list.map((q) => {
       // compact: the followed quest lists all its steps, the others only the step they are on
       const all = q.steps?.length ? q.steps : [{ text: q.text, cur: true, progress: q.progress }], steps = q.tracked || list.length === 1 ? all : all.filter((x) => x.cur);
@@ -1325,6 +1332,8 @@ export function createUI(root) {
       tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
       save({ tkOpen }); sfx('ui'); renderTracker(trackerList, true);
     };
+    const xb = $('.tk-x', tracker); xb.onmousedown = (e) => e.preventDefault();
+    xb.onclick = (e) => { e.stopPropagation(); tkShut = true; save({ tkShut }); sfx('ui'); renderTracker(trackerList, true); ui.toast(t(TK.closed), 3200); };
     for (const b of tracker.querySelectorAll('.tk-min')) {
       b.onmousedown = (e) => e.preventDefault(); // (a click never leaves the focus here: Enter and Space stay the game's)
       b.onclick = (e) => { e.stopPropagation(); if (ui.setQuestMin(b.dataset.id, !qMin(b.dataset.id))) sfx('ui'); b.blur(); };

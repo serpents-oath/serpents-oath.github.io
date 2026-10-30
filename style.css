@@ -3747,3 +3747,9 @@ html[dir="rtl"] #qbanner .qb-card { padding: 10px 12px 10px 22px; }
 html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he"] #qbanner .qb-pre { font-family: var(--font-body); letter-spacing: 0; }
 #qbanner .qb-card { gap: .4em; }
 @media (max-width: 600px), (max-height: 500px) { #qbanner .qb-n, #qbanner .qb-name, #qbanner .qb-pre { font-size: 18px; } }
+/* Roy 30.10: X at the list's end corner, the fold just before it */
+#tracker { position: relative; }
+#tracker .tk-head { padding-inline-end: 26px; }
+#tracker .tk-x { position: absolute; top: 8px; inset-inline-end: 9px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; }
+#tracker .tk-x i { font: 700 14px/1 var(--font-num); font-style: normal; color: var(--parch-2); }
+#tracker .tk-x:hover i, #tracker .tk-x:focus-visible i { color: var(--gold); }
