@@ -2,7 +2,7 @@
 // skill takes more than 10% of the monster's life, the animation plays. And every monster that is struck needs a sound of
 // its own." Two parts, both here:
 //
-// 1. THE HIT REACTION (a flinch). A blow, or one tick of a skill, that takes MORE than BIG_HIT (10%) of the monster's
+// 1. THE HIT REACTION (a flinch). A blow, or one tick of a skill, that takes MORE than BIG_HIT (30%, Roy 30.10; 10% before) of the monster's
 //    maximum health starts a short recoil (about .26-.4 s) shaped for its body plan (PLAN_OF / planOf): four-legged beasts
 //    rear and jerk back, flyers are knocked up and back, the two-legged snap head and torso back, serpents coil, stone and
 //    bronze give one stiff jolt and a puff of dust (or sparks), oozes squash, plants sway, shades are blown back, fish twist.
@@ -33,7 +33,8 @@ export const HITREACT_IN = { campaign: true, online: true };
 export const hitReactOn = (mode = gameMode()) => !!HITREACT_IN[mode];
 
 // ---------------------------------------------------------------- the rules
-export const BIG_HIT = .10; // a blow (or a skill's tick) that takes MORE than this share of the max health
+export const BIG_HIT = .30; // a blow (or a skill's tick) that takes MORE than this share of the max health (Roy 30.10: 30%, was 10%)
+export const REACT_CHANCE = .7; // Roy 30.10: and then it flinches 70% of the time
 export const REACT_GAP = .6; // seconds from one reaction's start to the next one's, at the soonest
 const SND_GAP = { small: .5, big: .28 }; // a monster's own hurt cry, at the soonest, per monster
 // how loud it plays (sfxPlay vol), and its level inside the sound: a small hit's cry sits well under the weapon's own impact
@@ -257,7 +258,7 @@ export class HitReact {
     this.stats.hits++; if (big) this.stats.big++;
     let react = false;
     if (big) {
-      if (now - H.at >= REACT_GAP) {
+      if (now - H.at >= REACT_GAP && Math.random() < REACT_CHANCE) {
         react = true; H.at = now; H.n++; this.stats.reacts++;
         const plan = planOf(e.type, e.T), Pl = PLANS[plan];
         H.plan = plan; H.dur = Pl.dur; H.t = 0; H.on = true;

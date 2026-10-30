@@ -873,7 +873,18 @@ export function hasShield(hero) {
 // the shield item a weapon used to come with (the old saves' migration, rpg.js): her own, Poseidon's scallop, else the aspis
 export const shieldItemOf = (weaponId) => { const k = forgedWeapon(weaponId)?.shield; return k === 'crescent' ? 'shield_crescent' : k === 'shell' ? 'shield_shell' : k ? 'shield_round' : null; };
 const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source, ...extra });
-export const SKILLS = Object.fromEntries([
+// Roy 30.10: "lower every skill's cooldown that isn't an ULTIMATE by 20%". Every skill's `cd` is kept as written
+// (the tables, the jobs' tiers and masteries all set it as before) and read 20% shorter, unless the skill is an ultimate.
+// The table watches what is put in it, so a skill added later (the paths, the jobs, the mount) is read the same way.
+export const CD_MUL = .8;
+const cdShort = (s) => {
+  if (!s || typeof s !== 'object' || Object.getOwnPropertyDescriptor(s, 'cd')?.get) return s;
+  let base = s.cd;
+  Object.defineProperty(s, 'cd', { get() { return base == null || this.ult ? base : base * CD_MUL; }, set(v) { base = v; }, enumerable: true, configurable: true });
+  return s;
+};
+const skillTable = (t) => { for (const k of Object.keys(t)) cdShort(t[k]); return new Proxy(t, { set(o, k, v) { o[k] = cdShort(v); return true; } }); };
+export const SKILLS = skillTable(Object.fromEntries([
   K('dash', '#7fd8ff', '#1e3a5a', 12, 5, 'light', 'dash', .4, 3,
     { he: 'הצעד של הרמס', en: "Hermes' Stride" },
     { he: 'זינוק של 7 מטרים על עקבים מכונפים, פוגע בכל מי שבדרך.', en: 'Dash 7 m on winged heels, striking everything in your path.' },
@@ -961,7 +972,7 @@ export const SKILLS = Object.fromEntries([
     { he: 'הכוח העליון החזק מכולם. Val מתרוממת, השמיים מחשיכים, ושלושה גלים של ברקים מכים בכל אויב ברדיוס 16 מטרים, ואז רעם אחד שמפיל את כולם. נטען יותר מדקה וחצי.', en: 'The highest ultimate. Val rises, the sky goes dark, and three waves of lightning strike every foe within 16 m, then one thunderclap that floors them all. Recharges in over a minute and a half.' },
     { he: 'הזקן של דיון, החל מרמה 25', en: 'The elder of Dion, from level 25' },
     { ult: true, rank: 3, power: 3.6, radius: 16, waves: 3, stun: .7, final: 4, knock: 2.5 }),
-].map((s) => [s.id, s]));
+].map((s) => [s.id, s])));
 export const ULTS = ['oath', 'rise', 'zeus', 'inferno', 'gaia', 'void', 'hera']; // round 30: fire, earth and the void past Olympus (skillbook.js, quests.js); round 31: Hera's Blessing (temples)
 // round 31 (Roy): every ultimate costs 250 mana
 export const ULT_MANA = 250;

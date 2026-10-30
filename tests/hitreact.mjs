@@ -1,4 +1,5 @@
 // v31b (Roy): "every monster needs a being-hit animation, triggered when a blow or a skill takes more than 10% of its life,
+// (Roy 30.10: now more than 30%, and then 70% of the time)
 // and every monster that is struck needs a sound of its own" (js/hitreact.js).
 // Runs the real game in headless Chromium:
 //   types  every monster type in the game (ETYPES, the isle's too): a hit of 10% or less never starts the reaction, more than
@@ -47,7 +48,7 @@ const gameWait = async (page, s) => { const t0 = await page.evaluate(() => __g.t
 
 // ---- every type, one at a time, everything inside the page (no frame runs in between)
 async function typeChecks(page, tag) {
-  const R = await page.evaluate(async () => {
+  const RR = await page.evaluate(async () => {
     const E = await import('./js/entities.js'), HR = await import('./js/hitreact.js'), A = await import('./js/audio.js');
     const g = __g, p = g.player, H = g.hitReact, out = [];
     g.godmode = true; g.paused = true; // (the game loop stands still: nothing but these calls moves them)
@@ -55,6 +56,8 @@ async function typeChecks(page, tag) {
     const snap = (e) => JSON.stringify([e.state, e.t, e.feat?.kind || null, e.feat?.ph || null, e.mabS?.id || null, e.act?.kind || e.act?.id || e.act?.name || null, e.st?.act || null, e.cd]);
     const rootOf = (e) => { const r = e.rig.root; return [r.position.x, r.position.y, r.position.z, r.rotation.x, r.rotation.y, r.rotation.z, r.scale.x, r.scale.y, r.scale.z]; };
     const prep = (e) => { e.hidden = false; e.wardHp = 0; e.wardDown = 9999; e.shellUntil = 0; e.wallUntil = 0; e.marked = 0; e.vuln = 0; e.exposed = 1; e.asleep = false; if (e.type === 'krakenArm') e.mode = 'lie'; }; // (the Kraken's arm can be struck while it lies across the deck)
+    const rnd0 = Math.random; Math.random = () => 0; // (Roy 30.10: a big hit flinches 70% of the time; here every big hit does, the odds are checked apart)
+    const BIG = HR.BIG_HIT;
     const types = Object.keys(E.ETYPES);
     for (const type of types) {
       const T = E.ETYPES[type], r = { type, plan: HR.planOf(type, T) };
@@ -64,39 +67,44 @@ async function typeChecks(page, tag) {
         if (type === 'krakenArm') { e.base = { x: e.pos.x, z: e.pos.z }; e.yaw = 0; e.sweepA = 0; e.rig.root.visible = true; }
         prep(e);
         const P = HR.hurtProfile(type, T); r.id = P.id; r.sig = P.sig; r.voice = P.voice; r.body = P.body;
-        // 1. through the game's own damage: 5% (small) then 15% (big)
+        // 1. through the game's own damage: just under the line (small) then well over it (big)
         calls.length = 0;
-        let hp0 = e.hp; e.damage(e.maxHp * .05, p.pos, { noLevel: true, magic: true }); r.fracS = (hp0 - e.hp) / e.maxHp; r.reactS = (e._hr?.n || 0) > 0; r.sndS = calls.slice();
+        e.hp = e.maxHp; let hp0 = e.hp; e.damage(e.maxHp * (BIG - .1), p.pos, { noLevel: true, magic: true }); r.fracS = (hp0 - e.hp) / e.maxHp; r.reactS = (e._hr?.n || 0) > 0; r.sndS = calls.slice();
         prep(e); calls.length = 0;
-        hp0 = e.hp; e.damage(e.maxHp * .15, p.pos, { noLevel: true, magic: true }); r.fracB = (hp0 - e.hp) / e.maxHp; r.reactB = (e._hr?.n || 0) === 1 && e._hr.on; r.sndB = calls.slice();
+        e.hp = e.maxHp; hp0 = e.hp; e.damage(e.maxHp * (BIG + .1), p.pos, { noLevel: true, magic: true }); r.fracB = (hp0 - e.hp) / e.maxHp; r.reactB = (e._hr?.n || 0) === 1 && e._hr.on; r.sndB = calls.slice();
         // 2. the rate limit: a second big hit at once is held
-        prep(e); e.damage(e.maxHp * .15, p.pos, { noLevel: true, magic: true }); r.held = e._hr.n === 1;
+        prep(e); e.hp = e.maxHp; e.damage(e.maxHp * (BIG + .1), p.pos, { noLevel: true, magic: true }); r.held = e._hr.n === 1;
         // 3. the reaction plays out: the rig moves, then is left exactly as the animation had it
         e.hp = e.maxHp; H.pre([e]); const base = rootOf(e); let fl = 0;
         for (let i = 0; i < 40; i++) { H.pre([e]); fl = Math.max(fl, e.flinch || 0, e.st?.flinch || 0); H.post([e], 1 / 60); }
         H.pre([e]); const after = rootOf(e);
         r.peak = +(e._hr.peak || 0).toFixed(3); r.flinch = +fl.toFixed(3); r.done = !e._hr.on;
         r.restored = after.every((v, i) => Math.abs(v - base[i]) < 1e-9);
-        // 4. exactly at the line: 10% is not a big hit, a hair over it is (the director's own rule)
-        const line = Math.floor(e.maxHp * .1); e._hr.at = -99; r.atLine = H.hit(e, line, p.pos, {}); e._hr.at = -99; r.overLine = H.hit(e, line + 1, p.pos, {}); // (blows are whole numbers: Enemy.damage rounds them) r.lineDbg = [e.hp, e.maxHp, e.dead];
+        // 4. exactly at the line: BIG_HIT is not a big hit, a hair over it is (the director's own rule)
+        e.hp = e.maxHp; const line = Math.floor(e.maxHp * BIG); e._hr.at = -99; r.atLine = H.hit(e, line, p.pos, {}); e._hr.at = -99; r.overLine = H.hit(e, line + 1, p.pos, {}); // (blows are whole numbers: Enemy.damage rounds them) r.lineDbg = [e.hp, e.maxHp, e.dead];
         // 5. the reaction never touches what it is doing; a boss / noStagger kind keeps its wind-up through a big blow
-        e._hr.at = -99; e._hr.on = false; let s0 = snap(e); H.hit(e, e.maxHp * .3, p.pos, {}); r.untouched = snap(e) === s0; H.pre([e]);
+        e._hr.at = -99; e._hr.on = false; let s0 = snap(e); H.hit(e, e.maxHp * (BIG + .1), p.pos, {}); r.untouched = snap(e) === s0; H.pre([e]);
         r.boss = !!(T.boss || T.bossScale || T.noStagger);
-        if (r.boss) { e.hp = e.maxHp; prep(e); e.state = 'windup'; e.t = .5; e._hr.at = -99; s0 = snap(e); e.damage(e.maxHp * .2, p.pos, { noLevel: true, magic: true }); r.bossKept = snap(e) === s0 && e._hr.on; H.pre([e]); }
+        if (r.boss) { e.hp = e.maxHp; prep(e); e.state = 'windup'; e.t = .5; e._hr.at = -99; s0 = snap(e); e.damage(e.maxHp * (BIG + .1), p.pos, { noLevel: true, magic: true }); r.bossKept = snap(e) === s0 && e._hr.on; H.pre([e]); }
       } catch (err) { r.err = String(err.stack || err).slice(0, 300); }
       try { if (e) { H.pre([e]); e.dispose(); g.enemies = g.enemies.filter((x) => x !== e); } } catch (err) { r.err2 = String(err).slice(0, 200); }
       out.push(r);
     }
-    A.audio.sfxPlay = sp0; g.paused = false;
-    return out;
+    A.audio.sfxPlay = sp0; Math.random = rnd0;
+    // the odds: 2000 big hits on one monster, each past the gap
+    { const e = g.spawnEnemy('wolf', p.pos.x + 30, p.pos.z + 30, { level: g.hero.level, spawnFx: false }); let n = 0; for (let i = 0; i < 2000; i++) { e.hp = e.maxHp; e._hr && (e._hr.at = -99); if (H.hit(e, e.maxHp * (BIG + .1), p.pos, {})) n++; } var odds = n / 2000; H.pre([e]); e.dispose(); g.enemies = g.enemies.filter((x) => x !== e); }
+    g.paused = false;
+    return { rows: out, odds };
   });
+  const R = RR.rows; R.odds = RR.odds;
   ok(`${tag}: all types checked (${R.length})`, R.length >= 195, R.length);
   const bad = (f) => R.filter((r) => !f(r)).map((r) => r.type + (r.err ? ':' + r.err.slice(0, 120) : ''));
   ok(`${tag}: no type throws`, bad((r) => !r.err && !r.err2).length === 0, bad((r) => !r.err && !r.err2).slice(0, 6));
   ok(`${tag}: every type has a body plan`, bad((r) => !!r.plan).length === 0);
-  ok(`${tag}: a hit of <=10% never starts the reaction (all types)`, bad((r) => r.fracS > 0 && r.fracS <= .1 && !r.reactS).length === 0, bad((r) => r.fracS > 0 && r.fracS <= .1 && !r.reactS).slice(0, 8));
-  ok(`${tag}: a hit of >10% starts it (all types)`, bad((r) => r.fracB > .1 && r.reactB).length === 0, bad((r) => r.fracB > .1 && r.reactB).slice(0, 8));
-  ok(`${tag}: exactly 10% is not big, just over is (all types)`, bad((r) => r.atLine === false && r.overLine === true).length === 0, R.filter((r) => !(r.atLine === false && r.overLine === true)).slice(0, 4).map((r) => [r.type, r.atLine, r.overLine, r.lineDbg]));
+  ok(`${tag}: a hit at or under the line never starts the reaction (all types)`, bad((r) => r.fracS > 0 && r.fracS <= .3 && !r.reactS).length === 0, bad((r) => r.fracS > 0 && r.fracS <= .3 && !r.reactS).slice(0, 8));
+  ok(`${tag}: a hit over the line starts it (all types)`, bad((r) => r.fracB > .3 && r.reactB).length === 0, bad((r) => r.fracB > .3 && r.reactB).slice(0, 8));
+  ok(`${tag}: exactly 30% is not big, just over is (all types)`, bad((r) => r.atLine === false && r.overLine === true).length === 0, R.filter((r) => !(r.atLine === false && r.overLine === true)).slice(0, 4).map((r) => [r.type, r.atLine, r.overLine, r.lineDbg]));
+  ok(`${tag}: (Roy 30.10) a big hit starts it about 70% of the time`, R.odds > .65 && R.odds < .75, R.odds);
   ok(`${tag}: a second big hit inside the gap is held (all types)`, bad((r) => r.held).length === 0, bad((r) => r.held).slice(0, 8));
   ok(`${tag}: the reaction visibly moves every rig`, bad((r) => r.peak > .02).length === 0, bad((r) => r.peak > .02).slice(0, 8));
   ok(`${tag}: and drives the animators' own flinch`, bad((r) => r.flinch > .1).length === 0, bad((r) => r.flinch > .1).slice(0, 8));
@@ -155,7 +163,7 @@ async function timeChecks(page, tag) {
     const g = __g, p = g.player; g.godmode = true;
     const e = g.spawnEnemy('lion', p.pos.x + 5, p.pos.z + 3, { level: g.hero.level, spawnFx: false });
     const ticks = []; const t0 = g.time;
-    for (let i = 0; i < 8; i++) { e.hp = e.maxHp; e.damage(e.maxHp * .12, p.pos, { noLevel: true, magic: true, tick: true, skill: true }); ticks.push(+(g.time - t0).toFixed(2)); const t1 = g.time; while (g.time - t1 < .15) await new Promise((r) => setTimeout(r, 20)); }
+    for (let i = 0; i < 8; i++) { e.hp = e.maxHp; const r0 = Math.random; Math.random = () => 0; e.damage(e.maxHp * .4, p.pos, { noLevel: true, magic: true, tick: true, skill: true }); Math.random = r0; ticks.push(+(g.time - t0).toFixed(2)); const t1 = g.time; while (g.time - t1 < .15) await new Promise((r) => setTimeout(r, 20)); }
     const n = e._hr.n; e.dispose(); g.enemies = g.enemies.filter((x) => x !== e);
     const HR = await import('./js/hitreact.js');
     return { n, span: +(g.time - t0).toFixed(2), on: g.hitReact.on, mode: g.hitReact.mode, sw: HR.HITREACT_IN, camp: HR.hitReactOn('campaign'), onl: HR.hitReactOn('online') };
@@ -194,7 +202,7 @@ async function sheet(page) {
     await raf(page); await raf(page); await page.screenshot({ path: `${CELLS}/${type}-rest.png`, clip: box, timeout: 240000 });
     const st = await page.evaluate(() => {
       const g = __g, e = window.__e, H = g.hitReact, from = { x: e.pos.x, y: e.pos.y, z: e.pos.z + 2.5 }; // struck from in front
-      e.damage(e.maxHp * .2, from, { noLevel: true, magic: true });
+      const r0 = Math.random; Math.random = () => 0; e.damage(e.maxHp * .4, from, { noLevel: true, magic: true }); Math.random = r0;
       const dur = e._hr.dur;
       while (e._hr.on && e._hr.t / dur < .3) { H.pre([e]); e.update(1 / 60); e.facing = 0; e.sync(); H.post([e], 1 / 60); g.fx.update(1 / 60); }
       e.restoreMats(); e.flashT = 0; e.bar.visible = false; g.cfx?.clear(); // (the blow's star burst off: it hides the pose; the dust of a stone body stays)
@@ -229,7 +237,7 @@ async function fps(page, tag) {
     //     slice is below the page clock's 0.1 ms grain), against the monsters' own update timed the same way
     const was = g.paused; g.paused = true;
     for (let f = 0; f < 120; f++) { H.pre(foes); for (const e of foes) e.update(1 / 60); H.post(foes, 1 / 60); } // (past their rising; warm)
-    for (const e of foes) { e.hp = e.maxHp; e._hr && (e._hr.at = -99); H.hit(e, e.maxHp * .2, p.pos, {}); }
+    for (const e of foes) { e.hp = e.maxHp; e._hr && (e._hr.at = -99); H.hit(e, e.maxHp * .4, p.pos, {}); }
     H.freeze = .3; const N = 3000, M = 150;
     let t0 = performance.now(); for (let f = 0; f < N; f++) { H.pre(foes); H.post(foes, 1 / 60); } const tR = (performance.now() - t0) / N * 300;
     t0 = performance.now(); for (let f = 0; f < M; f++) for (const e of foes) e.update(1 / 60); const tU = (performance.now() - t0) / M * 300;
@@ -242,7 +250,7 @@ async function fps(page, tag) {
       H.on = on; const r0 = H.stats.reacts;
       let frames = 0, worst = 0, last = performance.now(); const t0 = last; let hitT = 0;
       await new Promise((res) => { const step = (now) => { frames++; worst = Math.max(worst, now - last); last = now;
-        if (now - hitT > 120) { hitT = now; for (let j = 0; j < 3; j++) { const e = foes[(Math.random() * foes.length) | 0]; if (e.dead) continue; if (e.hp < e.maxHp * .4) e.hp = e.maxHp; e.damage(e.maxHp * (Math.random() < .6 ? .13 : .04), p.pos, { noLevel: true, magic: true }); } }
+        if (now - hitT > 120) { hitT = now; for (let j = 0; j < 3; j++) { const e = foes[(Math.random() * foes.length) | 0]; if (e.dead) continue; if (e.hp < e.maxHp * .5) e.hp = e.maxHp; e.damage(e.maxHp * (Math.random() < .6 ? .35 : .04), p.pos, { noLevel: true, magic: true }); } }
         if (now - t0 < ms) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
       return { fps: +(frames / (performance.now() - t0) * 1000).toFixed(1), frames, worst: Math.round(worst), reacts: H.stats.reacts - r0 };
     };
@@ -271,17 +279,18 @@ try {
   }
   if (want('online')) {
     // (online play needs a signed-in session against the backend, which this test has none of: the BETA ONLINE page itself, its
-    //  mode, the switch as that page reads it, and the director made there deciding a 5% and a 15% hit on a monster)
+    //  mode, the switch as that page reads it, and the director made there deciding a 25% and a 40% hit on a monster)
     const { page, errors, ctx } = await boot('mode=online&nohow=1&lang=en', false);
     const R = await page.evaluate(async () => {
       const M = await import('./js/mode.js'), HR = await import('./js/hitreact.js');
       const g = { time: 10 }, H = new HR.HitReact(g), e = { type: 'boar', T: { height: 1.2 }, maxHp: 1000, hp: 1000, pos: { x: 0, y: 0, z: 0 }, facing: 0 };
-      e.hp -= 50; const s = H.hit(e, 50, { x: 0, z: 2 }, {}); e.hp -= 150; const b = H.hit(e, 150, { x: 0, z: 2 }, {});
-      g.time += .2; e.hp -= 150; const held = H.hit(e, 150, { x: 0, z: 2 }, {}); g.time += .7; e.hp -= 150; const again = H.hit(e, 150, { x: 0, z: 2 }, {});
+      const r0 = Math.random; Math.random = () => 0; // (the 70% odds: every big hit reacts here)
+      e.hp = 1000; e.hp -= 250; const s = H.hit(e, 250, { x: 0, z: 2 }, {}); e.hp = 1000; e.hp -= 400; const b = H.hit(e, 400, { x: 0, z: 2 }, {});
+      g.time += .2; e.hp = 1000; e.hp -= 400; const held = H.hit(e, 400, { x: 0, z: 2 }, {}); g.time += .7; e.hp = 1000; e.hp -= 400; const again = H.hit(e, 400, { x: 0, z: 2 }, {}); Math.random = r0;
       return { mode: M.gameMode(), on: HR.hitReactOn(), hmode: H.mode, hon: H.on, s, b, held, again, snd: H.lastSound };
     });
     ok('online: the page is BETA ONLINE and the switch is on there', R.mode === 'online' && R.on === true && R.hmode === 'online' && R.hon === true, R);
-    ok('online: a 5% hit does not react, a 15% hit does, one 0.2s later is held, one 0.9s later reacts', R.s === false && R.b === true && R.held === false && R.again === true, R);
+    ok('online: a 25% hit does not react, a 40% hit does, one 0.2s later is held, one 0.9s later reacts', R.s === false && R.b === true && R.held === false && R.again === true, R);
     ok('online: the hit plays the type\'s own hurt sound', R.snd?.id === 'hurt.boar' && R.snd.big === true, R.snd);
     ok('online: no page errors', !errors.length, errors[0]?.slice(0, 200));
     await ctx.close();

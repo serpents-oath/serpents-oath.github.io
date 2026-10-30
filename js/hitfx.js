@@ -20,7 +20,7 @@
 //               hurtProfile body: blood-red for flesh, grey dust for stone, blue-white for metal and crystal...)
 //      5 rays    an anime hit spark: tapered rays and a one-frame white flash (THE DEFAULT, Roy 27.10: red and blue in it,
 //               denser: RAYS5 / rays5)
-//    A big hit (more than hitreact.js BIG_HIT, 10% of its life) or a crit draws a little bigger. The low tier (phones) throws
+//    A big hit (more than hitreact.js BIG_HIT, 30% of its life) or a crit draws a little bigger. The low tier (phones) throws
 //    fewer sparks, rays and puff (pxfx.js fxCount) and skips the second layers.
 // 3. Everything pooled: a fixed set of sprites (one material each), reused; nothing is made or freed per blow.
 import * as THREE from './three.module.min.js';
