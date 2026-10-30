@@ -123,8 +123,13 @@ export const storySites = () => layout();
 // V rides as a posed stand-in (poseProud: standing tall, weapon planted); Philon, if he came, waves from the bank.
 // a posable stand-in of a rig: the copy shares geometry and materials and keeps the same named joints
 function cloneRig(rig) {
-  const root = rig.root.clone(true), map = new Map();
-  const pair = (a, b) => { map.set(a, b); a.children.forEach((c, i) => { if (b.children[i]) pair(c, b.children[i]); }); };
+  // (three's clone copies userData through JSON, and since the rig batching of 27.10 a rig's userData holds circular
+  // objects (userData.rb, a mesh's userData.bend): the clone threw and the Acheron crossing stalled. Each copy gets a
+  // shallow copy instead, without the batch, which belongs to the original only)
+  const uds = []; rig.root.traverse((o) => { uds.push(o.userData); o.userData = {}; });
+  let root; try { root = rig.root.clone(true); } finally { let i = 0; rig.root.traverse((o) => { o.userData = uds[i++]; }); }
+  const map = new Map();
+  const pair = (a, b) => { map.set(a, b); const { rb, ...ud } = a.userData; b.userData = ud; a.children.forEach((c, i) => { if (b.children[i]) pair(c, b.children[i]); }); };
   pair(rig.root, root);
   const r = { root };
   for (const [k, v] of Object.entries(rig)) {

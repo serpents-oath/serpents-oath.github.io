@@ -212,9 +212,10 @@ async function inventory(o = {}) {
   input.edges.add('inventory'); // as the I key does
   // the plan: [frame, target fn -> element, action]; the cursor glides there over the frames before
   const inv = () => document.querySelector('#inventory');
-  const tiles = () => [...(inv()?.querySelectorAll('.invpane .tile[data-id]') || [])].filter((e) => e.offsetParent);
+  // (site 30.10: the round-33 satchel draws its cards as .bcell[data-k="weapon:<id>"]; a worn piece sits on the paper doll, not in the bag)
+  const tiles = () => [...(inv()?.querySelectorAll('.invpane .bcell[data-k]') || [])].filter((e) => e.offsetParent).map((e) => Object.assign(e, { _id: e.dataset.k.replace(/^[a-z]+:/, '') }));
   const tab = (id) => () => inv()?.querySelector(`.tab[data-tab="${id}"]`);
-  const best = (re) => () => { const t = tiles(); return t.find((e) => re.test(e.dataset.id) && !e.classList.contains('locked') && !e.classList.contains('eq')) || t.find((e) => !e.classList.contains('locked') && !e.classList.contains('eq')); };
+  const best = (re) => () => { const t = tiles(); return t.find((e) => re.test(e._id) && !e.classList.contains('locked')) || t.find((e) => !e.classList.contains('locked')); };
   const fps = o.fps || 30;
   const slot = (id) => () => inv()?.querySelector(`.gslot[data-slot="${id}"]`);
   const equipBtn = () => inv()?.querySelector('.detail .act .go');
@@ -223,8 +224,8 @@ async function inventory(o = {}) {
     [1.0, best(/\^l$/), 'hover'], [2.0, best(/\^l$/), 'dbl'],
     [2.9, best(/\^e$/), 'hover'],
     [3.7, tab('gear'), 'click'],
-    [4.5, slot('head'), 'click'], [5.3, equipBtn, 'click'],
-    [6.1, slot('body'), 'click'], [6.9, equipBtn, 'click'],
+    [4.5, best(/helmet\^l$/), 'hover'], [5.3, best(/helmet\^l$/), 'dbl'],
+    [6.1, best(/body\^l$/), 'hover'], [6.9, best(/body\^l$/), 'dbl'],
   ].map(([s, f, a]) => [Math.round(s * fps), f, a]);
   let from = { ...pos }, fromI = 0, step = 0;
   const target = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width * .5, y: r.top + r.height * .55 }; };
