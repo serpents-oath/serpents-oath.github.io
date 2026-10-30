@@ -13,7 +13,7 @@ import * as THREE from '../three.module.min.js';
 import { makeV, animateRig, equipWeapon, stowWeapons, setDress } from '../models.js';
 import { makeWeapon, forgedWeapon, WEAPONS } from '../weapons.js';
 import { makeHero, wearGear, gearPiece, GEAR_SLOTS } from './heroes.js';
-import { WEAPON_ITEM as STARTER, OUTFIT_DRESS } from './appearance.js';
+import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearance.js';
 import { ACTS } from './realtime.js';
 
 export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 };
@@ -63,7 +63,7 @@ export function createAvatars(g, rt) {
       if ((a.worn?.body ?? null) !== (was.body ?? null)) a.dress = null; // (the dress they say they wear is put on again over it)
       if ((a.worn?.shield ?? null) !== (was.shield ?? null)) a.weapon = null; // (a shield can change how a weapon is held: held anew)
     }
-    const d = OUTFIT_DRESS[p.appearance?.outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d;
+    const d = OUTFIT_DRESS[safeAppearance(p.appearance).outfit] || 'war', want = typeof p.dress === 'string' ? p.dress : d; // (Roy 29.10: 'leather' / 'dark' too; an older look's battle dress: the dark cloth, as makeHero builds it)
     if (a.dress !== want) { a.dress = want; try { setDress(a.rig, want); } catch { /* a rig without the two outfits */ } }
     const w = weaponId(p);
     if (a.weapon !== w) {

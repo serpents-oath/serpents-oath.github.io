@@ -23,7 +23,7 @@ const LOOK = '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dr
 const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
 const ua = user('tradea'), ub = user('tradeb'), uc = user('tradec');
 const A = pg.one(`select (public.create_character('Alkmene', '${LOOK}'::jsonb)).id`, ua);
-const B = pg.one(`select (public.create_character('Bias', '${LOOK.replace('"f"', '"m"').replace('f_braids', 'm_crop').replace('f_white_dress', 'm_battle_kit')}'::jsonb)).id`, ub);
+const B = pg.one(`select (public.create_character('Bias', '${LOOK.replace('"f"', '"m"').replace('f_braids', 'm_crop').replace('f_white_dress', 'm_dark_chiton')}'::jsonb)).id`, ub);
 const C = pg.one(`select (public.create_character('Kleon', '${LOOK}'::jsonb)).id`, uc);
 const WA = { hero: { weapon: 'village_blade', weapons: ['village_blade', 'set_hoplite_sword@40'], items: { potion_hp: 5, wolf_pelt: 3, treasure_map: 1, moly_herb: 1, bronze_key: 1 }, gear: { body: 'val_dress', head: 'set_hoplite_helm@40', feet: null, back: null, shield: null }, gearOwned: ['val_dress', 'set_hoplite_helm@40', 'set_hoplite_boots@40'], spare: { 'set_hoplite_sword@40': 1, 'set_hoplite_helm@40': 1 }, newWeapons: [], newGear: ['set_hoplite_boots@40'] }, pos: [1, 2] };
 const WB = { hero: { weapon: 'village_spear', weapons: ['village_spear'], items: { potion_mp: 1 }, gear: { body: 'battle_dress' }, gearOwned: ['battle_dress'], spare: {} } };

@@ -75,7 +75,7 @@ async function player(username, charName, look = LOOK) {
   if (!c.ok) c = { d: (await api(`/rest/v1/characters?select=*&name_norm=eq.${charName.toLowerCase()}`, undefined, d.access_token, 'GET')).d?.[0] };
   return { username, token: d.access_token, session: { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (d.expires_in || 3600), user: { id: d.user.id, username, isAdmin: false } }, ch: c.d };
 }
-const HERA = await player('hera_h', 'Hera'), ZEUS = await player('zeus_h', 'Kadmos', { body: 'm', hair: 'm_crop', skin: 'skin_1', outfit: 'm_battle_kit', weapon: 'spear' }), ERIS = await player('eris_h', 'Eris');
+const HERA = await player('hera_h', 'Hera'), ZEUS = await player('zeus_h', 'Kadmos', { body: 'm', hair: 'm_crop', skin: 'skin_1', outfit: 'm_dark_chiton', weapon: 'spear' }), ERIS = await player('eris_h', 'Eris');
 console.log('characters', HERA.ch?.id, ZEUS.ch?.id, ERIS.ch?.id);
 
 const configJs = `export const SUPABASE_URL = ${JSON.stringify(s.url)}; export const SUPABASE_KEY = ${JSON.stringify(KEY)}; export const EMAIL_DOMAIN = ${JSON.stringify(DOMAIN)};`;

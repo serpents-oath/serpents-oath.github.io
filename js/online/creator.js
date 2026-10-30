@@ -1,7 +1,7 @@
 // BETA ONLINE, Phase D: character creation (spec 6), on the sanctuary's stage. The harbour and the temple stay; the new
 // hero stands large on the temple's top step, between two columns near where Val stands on the home screen, facing the one making it with its weapon lowered at rest (Roy 27.10 09:19, selectposes.js), turned by hand to show every side
 // (drag it, or the turn buttons and keys). On the reading side: the choices (spec 6.3: body, three hairstyles, a hair colour (Roy 26.10 18:50:
-// six, white among them), three skin tones, two outfits, a
+// six, white among them), four skin tones, the eyes' type and colour, three outfits (Roy 29.10), a
 // sword, spear or axe; switching the body keeps the same place in the hair and outfit lists), then the name: Check Name
 // asks the server (AVAILABLE / NAME TAKEN / INVALID NAME with the rule broken; editing the name clears the answer), and
 // Create stays shut until the name in the field is available. Create asks once more (the name is for good), then the server
@@ -15,8 +15,9 @@
 // The window is on the right in every language (Roy 27.10 07:41), the hero on the left.
 import { LANG } from '../i18n.js';
 import { icon, hint } from '../home.js';
-import { makeHero, dropHero } from './heroes.js';
-import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES } from './appearance.js';
+import { makeHero, dropHero, armHero, setEyes } from './heroes.js';
+import { setDress } from '../models.js';
+import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES, EYE_HEX, OUTFIT_DRESS } from './appearance.js';
 import { characterNameProblem, CHAR_NAME } from './names.js';
 import { ot, ruleText } from './strings.js';
 import { errorText } from './messages.js';
@@ -58,30 +59,73 @@ export function openCreator(scene, ctx) {
   // ?still=1 (tests, pictures) holds her at rest as before; reduced motion keeps only small glances and a gentle look.
   const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
-  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
+  const how = { inPlace: 0, graft: 0, rebuild: 0 }; // (tests/creator_looks.mjs: how each change of look went on)
+  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
 
+  // Roy 29.10: "every time something is changed, the model's animation restarts; it must be static and stable": a change of
+  // look goes on the hero standing there, in the middle of what it is doing (the idle's clock, its act, the breath, the
+  // cloth and the braids as they hang, the turn): the eyes, the outfit and the weapon are changed on the rig itself; a skin
+  // or hair colour takes the materials of a hero built aside with the new look (the same parts, one for one); only a new
+  // body or hairstyle (other parts) is a new rig, and it takes over the pose the old one stood in.
   function buildRig() {
     const key = JSON.stringify(st.a); if (key === rigKey && rig) return rig;
-    const ph = rig?.phase;
-    if (rig) dropHero(rig);
-    rig = makeHero(st.a); rest(rig, 30); rigKey = key; if (ph != null) rig.phase = ph; // (the breath goes on where it was)
-    return rig;
+    if (!rig) { rig = makeHero(st.a); rest(rig, 30); }
+    else restyle(JSON.parse(rigKey));
+    rigKey = key; return rig;
+  }
+  const BONES = ['body', 'hip', 'torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR'];
+  function restyle(was) {
+    const a = st.a, diff = Object.keys(a).filter((k) => a[k] !== was[k]);
+    if (diff.includes('body') || diff.includes('hair')) return rebuild();
+    if (diff.includes('weapon')) { armHero(rig, a.weapon); rig._ciB = null; } // (the idle's hold on the old weapon let go)
+    if (diff.includes('skin') || diff.includes('hair_color')) { if (!graft()) return rebuild(); }
+    else { if (diff.includes('eyes') || diff.includes('eye_color')) setEyes(rig, a); if (diff.includes('outfit')) setDress(rig, OUTFIT_DRESS[a.outfit]); how.inPlace++; }
+    rig.look = { ...a };
+  }
+  // the parts that make the look, in order (not the weapon and the shield it moves about, nor the batch's merged copies,
+  // models.js rigbatch)
+  function parts(r) {
+    const skip = new Set([r.weaponR, r.weaponL, r.shieldL, r.shieldBase, r.shieldBack, r.shield, r.sword].filter(Boolean)), out = [];
+    const walk = (o) => { if (skip.has(o) || o.userData.rbProxy) return; if (o.isMesh) out.push(o); for (const c of o.children) walk(c); };
+    walk(r.root); return out;
+  }
+  function graft() {
+    let fresh = null;
+    try {
+      fresh = makeHero(st.a);
+      const A = parts(rig), B = parts(fresh);
+      if (A.length !== B.length || A.some((m, i) => m.geometry !== B[i].geometry && (m.geometry.attributes.position.count !== B[i].geometry.attributes.position.count || m.parent?.name !== B[i].parent?.name))) return false;
+      A.forEach((m, i) => { m.material = B[i].material; if ('dm0' in B[i].userData) m.userData.dm0 = B[i].userData.dm0; else delete m.userData.dm0; });
+      if (rig.hd && fresh.hd) for (const k of ['eo', 'lo', 'skin', 'fm']) rig.hd[k] = fresh.hd[k];
+      rig.s = fresh.s; rig._toned = fresh._toned;
+      how.graft++; return true;
+    } catch (e) { console.warn('creator look', e); return false; } finally { if (fresh) dropHero(fresh); }
+  }
+  function rebuild() {
+    const old = rig, nr = makeHero(st.a); rest(nr, 30);
+    nr.phase = old.phase; // (the breath goes on where it was)
+    for (const k of BONES) if (old[k] && nr[k]) nr[k].quaternion.copy(old[k].quaternion);
+    if (old.body && nr.body) nr.body.position.copy(old.body.position);
+    if (old._ciU) nr._ciU = old._ciU.map(([o, q]) => { const k = BONES.find((b) => old[b] === o); return k && nr[k] ? [nr[k], q.clone(), nr[k].position.clone()] : null; }).filter(Boolean);
+    nr.root.rotation.y = old.root.rotation.y;
+    dropHero(old); rig = nr; how.rebuild++;
   }
   const calm = () => (drag || Math.abs(st.yawTo - st.yaw) > .03 ? 0 : 1); // (turned by hand: the idle steps aside)
   function live(dt) { const r = buildRig(); creatorIdle(r, idle, dt, { calm: calm(), soft }); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
   function drawPreview() { if (!frozen) return live(0); const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
 
   // ---- the page
-  const valName = (row, v) => ot(v);
+  const valName = (row, v) => ot(row === 'eye_color' ? 'iris_' + v : v);
+  const SWATCH = { hair_color: (v) => HAIR_TONES[v]?.base, skin: (v) => SKIN_HEX[v], eye_color: (v) => EYE_HEX[v] }; // (Roy 29.10: a narrow window: these rows are swatches, the one chosen named after them)
   function rowHTML([key, list], ri) {
     const chips = list.map((v) => {
-      const on = st.a[key] === v, hex = key === 'skin' ? SKIN_HEX[v] : key === 'hair_color' ? HAIR_TONES[v]?.base : null, sw = hex ? `<i class="sw" style="background:${hex}"></i>` : '';
-      // a hair colour is a swatch only (six of them fit on one line), its name said for it and written after the row
-      const swOnly = key === 'hair_color';
+      const on = st.a[key] === v, hex = SWATCH[key]?.(v) || null, sw = hex ? `<i class="sw" style="background:${hex}"></i>` : '';
+      // a colour is a swatch only (six of them fit on one line), its name said for it and written after the row
+      const swOnly = !!SWATCH[key];
       return `<button type="button" class="chip${swOnly ? ' swo' : ''}${on ? ' on' : ''}" role="radio" aria-checked="${on}" tabindex="-1" data-row="${key}" data-v="${v}"${swOnly ? ` aria-label="${valName(key, v)}" title="${valName(key, v)}"` : ''}>${sw}${swOnly ? '' : `<span>${valName(key, v)}</span>`}</button>`;
-    }).join('') + (key === 'hair_color' ? `<span class="cnow">${valName(key, st.a[key])}</span>` : '');
+    }).join('') + (SWATCH[key] ? `<span class="cnow">${valName(key, st.a[key])}</span>` : '');
     const sub = key === 'weapon' ? `<span class="wdesc">${ot('w_' + st.a.weapon)}</span>` : '';
     return `<div class="crow" role="radiogroup" tabindex="0" data-row="${key}" data-ri="${ri}" aria-label="${ot('row_' + key)}: ${valName(key, st.a[key])}">
       <span class="clab">${ot('row_' + key)}</span><span class="chips">${chips}</span>${sub}</div>`;

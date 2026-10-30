@@ -8,6 +8,9 @@
 //          logged). replace_job takes the price itself (500 + 20 x level, one Water of Lethe; NO_DRACHMA when short).
 //          (trade_confirm's TRADE_UNTRADEABLE: tests/trade_sql.mjs, against the stand-in js/online/tradedev.js.)
 //          setup.sql is up to date (make-setup.mjs --check).
+//          (Roy 29.10, 20261107150000_creator_looks.sql) the creator's looks: three outfits a body, four skins, the eyes and
+//          their colour; create_character stores the eyes; an older look's battle dress / kit becomes the dark cloth (look and
+//          world); the new outfits never trade.
 //   lists  the online game booted in a browser: the server's untradeable list (and tradedev.js's) is exactly the game's quest
 //          items and keys and the two creation outfits; private.job_quest is exactly the game's job quests, with their
 //          last step ('back'); the browser's trade window offers none of the untradeable things.
@@ -23,8 +26,11 @@ import path from 'node:path';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9764);
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261106120000_server_checks.sql'), 'utf8');
-const between = (tag) => MIG.slice(MIG.indexOf(`-- ${tag}:begin`), MIG.indexOf(`-- ${tag}:end`));
-const sqlUntradeable = [...between('untradeable').matchAll(/'([A-Za-z0-9_]+)'/g)].map((m) => m[1]);
+const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
+// (the untradeable list as the server has it last: Roy 29.10, 20261107150000_creator_looks.sql adds the creator's two new outfits)
+const LOOKS = readFileSync(path.join(ROOT, 'server/supabase/migrations/20261107150000_creator_looks.sql'), 'utf8');
+const sqlUntradeable = [...between('untradeable', LOOKS).matchAll(/'([A-Za-z0-9_]+)'/g)].map((m) => m[1]);
+const CREATION_OUTFITS = ['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton'];
 const sqlQuests = [...between('job_quest').matchAll(/\('(q_\w+)', '(\w+)', '(\w+)', (\d), (null|'\w+'), (\d+)\)/g)]
   .map((m) => ({ id: m[1], job: m[2], oath: m[3], tier: +m[4], path: m[5] === 'null' ? null : m[5].slice(1, -1), last: +m[6] }));
 const sorted = (a) => [...a].sort();
@@ -36,7 +42,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'server_checks' });
-    ok('sql: every migration applies on a fresh database, server_checks last', pg.files.at(-1) === '20261106120000_server_checks.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, server_checks then creator_looks last', pg.files.at(-2) === '20261106120000_server_checks.sql' && pg.files.at(-1) === '20261107150000_creator_looks.sql', pg.files.slice(-2));
     ok('sql: the job_quest table holds the migration\'s rows', +pg.one('select count(*) from private.job_quest') === sqlQuests.length && sqlQuests.length === 28, sqlQuests.length);
     const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
     const mk = (uid, name) => pg.one(`select (public.create_character('${name}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, uid);
@@ -100,6 +106,35 @@ if (want('sql')) {
     set(c, { drachma: 5000 });
     ok('sql: replace_job takes 500 + 20 x 30 drachmas and one Water of Lethe', rep() === 'NO_ERROR' && row(c).drachma === 5000 - (500 + 20 * 30) && row(c).lethe === 0 && row(c).jobs.archer.archived === true, row(c));
     ok('sql: replace_job with no Water -> NO_LETHE', pg.err(`select public.replace_job('${c}', ${row(c).rev}, 'rogue', 'mage')`, u) === 'NO_LETHE');
+
+    // ---- the creator's looks (20261107150000_creator_looks.sql, Roy 29.10): three outfits a body, four skins, the eyes
+    const va = (o) => pg.one(`select public.valid_appearance('${JSON.stringify(o)}'::jsonb)`) === 't';
+    const F = { body: 'f', hair: 'f_braids', skin: 'skin_2', outfit: 'f_white_dress', weapon: 'sword' }, M = { ...F, body: 'm', hair: 'm_crop', outfit: 'm_white_chiton' };
+    ok('sql looks: the three outfits of each body are valid; the battle dress / kit, or the other body\'s, are not',
+      ['f_white_dress', 'f_leather_dress', 'f_dark_dress'].every((o) => va({ ...F, outfit: o })) && ['m_white_chiton', 'm_leather_chiton', 'm_dark_chiton'].every((o) => va({ ...M, outfit: o }))
+      && !va({ ...F, outfit: 'f_battle_dress' }) && !va({ ...M, outfit: 'm_battle_kit' }) && !va({ ...F, outfit: 'm_dark_chiton' }) && !va({ ...M, outfit: 'f_leather_dress' }));
+    ok('sql looks: exactly four skin tones (skin_4 new)', ['skin_1', 'skin_2', 'skin_3', 'skin_4'].every((k) => va({ ...F, skin: k })) && !va({ ...F, skin: 'skin_5' }) && !va({ ...F, skin: 'skin_0' }));
+    ok('sql looks: the eyes (round / almond / narrow) and their colour (brown / blue / green), both optional',
+      ['round', 'almond', 'narrow'].every((e) => ['brown', 'blue', 'green'].every((k) => va({ ...M, eyes: e, eye_color: k }))) && va(F)
+      && !va({ ...F, eyes: 'big' }) && !va({ ...F, eye_color: 'red' }) && !va({ ...F, eyes: null }) && !va({ ...F, eye_color: 3 }));
+    const ul = user('glaukopis');
+    const made = (name, look) => JSON.parse(pg.one(`select (public.create_character('${name}', '${JSON.stringify(look)}'::jsonb)).appearance`, ul));
+    const g1 = made('Glaukopis', { ...M, skin: 'skin_4', eyes: 'narrow', eye_color: 'green', outfit: 'm_leather_chiton' }), g2 = made('Kyanea', { ...F, outfit: 'f_dark_dress' });
+    ok('sql looks: create_character stores the eyes chosen, and round / blue when none were sent',
+      g1.eyes === 'narrow' && g1.eye_color === 'green' && g1.skin === 'skin_4' && g1.outfit === 'm_leather_chiton' && g2.eyes === 'round' && g2.eye_color === 'blue' && g2.outfit === 'f_dark_dress', [g1, g2]);
+    ok('sql looks: create_character refuses the battle dress now (APPEARANCE_INVALID)', pg.err(`select public.create_character('Polemika', '${JSON.stringify({ ...F, outfit: 'f_battle_dress' })}'::jsonb)`, ul) === 'APPEARANCE_INVALID');
+    // characters made before it, with the battle dress / kit and its item in their world: the migration run again upgrades them
+    const o1 = user('palaios'), old1 = pg.one(`select (public.create_character('Palaia', '${JSON.stringify(F)}'::jsonb)).id`, o1), old2 = pg.one(`select (public.create_character('Palaios', '${JSON.stringify(M)}'::jsonb)).id`, o1);
+    set(old1, { appearance: { ...F, v: 1, hair_color: 'teal', outfit: 'f_battle_dress' }, world: { hero: { gear: { body: 'battle_dress', head: 'sa_boar_cap' }, gearOwned: ['sa_boar_cap', 'battle_dress', 'val_dress'] }, pos: [1, 2] } });
+    set(old2, { appearance: { ...M, v: 1, hair_color: 'black', outfit: 'm_battle_kit' }, world: { hero: { gear: { body: 'set_hoplite_cuirass@40' }, gearOwned: ['battle_dress', 'dark_chiton'] } } });
+    pg.migrate('20261107150000_creator_looks.sql');
+    const look = (id) => JSON.parse(pg.one(`select row_to_json(x) from (select appearance a, world w from public.characters where id = '${id}') x`));
+    const l1 = look(old1), l2 = look(old2);
+    ok('sql looks: an older look with the battle dress / kit wears the dark cloth (the rest of the look kept)', l1.a.outfit === 'f_dark_dress' && l2.a.outfit === 'm_dark_chiton' && l1.a.hair_color === 'teal' && l1.a.skin === 'skin_2' && l2.a.hair === 'm_crop', [l1.a, l2.a]);
+    ok('sql looks: its world: the battle dress worn becomes the dark one; owned, it is taken out and the dark one added once; other gear kept',
+      l1.w.hero.gear.body === 'dark_chiton' && l1.w.hero.gear.head === 'sa_boar_cap' && JSON.stringify(l1.w.hero.gearOwned) === '["sa_boar_cap","val_dress","dark_chiton"]' && JSON.stringify(l1.w.pos) === '[1,2]'
+      && l2.w.hero.gear.body === 'set_hoplite_cuirass@40' && JSON.stringify(l2.w.hero.gearOwned) === '["dark_chiton"]', [l1.w, l2.w]);
+    ok('sql looks: the new outfits never trade (TRADE_UNTRADEABLE)', ['leather_chiton', 'dark_chiton', 'val_dress', 'battle_dress'].every((id) => pg.err(`select private.trade_norm('{"i":[["g","${id}",1]]}'::jsonb)`) === 'TRADE_UNTRADEABLE'));
   }
 }
 
@@ -116,12 +151,16 @@ if (want('lists')) {
       const H = __g.hero; for (const id of untradeable) H.items[id] = 1; H.items.treasure_map = 1;
       if (!H.gearOwned.includes('val_dress')) H.gearOwned.push('val_dress');
       const offered = tradeable(H).map((x) => x.id);
-      return { untradeable, qs, offered };
+      const { GEAR } = await import('/js/weapons.js'), { NEVER } = await import('/js/online/trade.js'), { OUTFIT_ITEM } = await import('/js/online/appearance.js');
+      const outfits = ['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton'].map((id) => ({ id, ok: GEAR[id]?.slot === 'body' && !!GEAR[id]?.outfit }));
+      outfits.push({ id: 'OUTFIT_ITEM', ok: Object.values(OUTFIT_ITEM).every((id) => GEAR[id]?.outfit) });
+      return { untradeable, qs, offered, outfits, never: [...NEVER] };
     });
-    const want0 = [...G.untradeable, 'val_dress', 'battle_dress'];
-    ok('lists: the server\'s untradeable list is the game\'s quest items and keys and the two creation outfits', same(sqlUntradeable, want0),
+    const want0 = [...G.untradeable, ...CREATION_OUTFITS];
+    ok('lists: the server\'s untradeable list is the game\'s quest items and keys and the creation outfits (the battle dress and the three of Roy 29.10)', same(sqlUntradeable, want0),
       { missing: want0.filter((x) => !sqlUntradeable.includes(x)), extra: sqlUntradeable.filter((x) => !want0.includes(x)) });
     ok('lists: the stand-in\'s (tradedev.js UNTRADEABLE) is the same', same(UNTRADEABLE, sqlUntradeable));
+    ok('lists: the creation outfits are body-slot outfits of the game, the browser never trades them (trade.js NEVER)', G.outfits.every((o) => o.ok) && CREATION_OUTFITS.every((id) => G.never.includes(id)), G.outfits);
     ok('lists: the treasure map and the starter weapons are not on it', !sqlUntradeable.some((x) => ['treasure_map', 'village_spear', 'village_blade', 'arc_shepherd_bow', 'rog_harbor_shiv', 'mag_olive_wand', 'war_marathon_hoplon'].includes(x)));
     ok('lists: the trade window offers none of them (the map, yes)', !G.offered.some((x) => sqlUntradeable.includes(x)) && G.offered.includes('treasure_map'), G.offered.filter((x) => sqlUntradeable.includes(x)));
     const gq = Object.fromEntries(G.qs.map((q) => [q.id, q]));

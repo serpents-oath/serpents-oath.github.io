@@ -9,7 +9,8 @@
 //   4. "In the INVENTORY, don't show me my character LIVE; a picture is enough": online, the satchel's figure is drawn once
 //      when it opens and again only when her gear changes (online/stillpic.js), never while she walks
 //   5. "You also can't see other people's ITEMS": B sees A wearing A's gear (presence: ids, checked against the catalogue);
-//      ids that are not real pieces of their slot are left off
+//      ids that are not real pieces of their slot are left off; (Roy 29.10) the creator's three outfits (white, leather,
+//      dark cloth) show on B as on A, an older client's battle dress as the look's own outfit
 // Two game pages (A and B) over the stand-in for Supabase Realtime of tests/online_sync.mjs.
 //   PORT=9681 node tests/online_looks.mjs      (serves this folder itself on PORT)
 //   SHOTS=<folder>  where the pictures go (default: the scratchpad's looks folder)
@@ -282,6 +283,24 @@ await shot(B, 'remote_player_gear.png', await around(B, (id) => __rt.layer.avata
 await A.page.evaluate(() => { __g.hero.gear.head = null; __g.player.wearGear(); });
 const off = await until(B.page, (id) => { const a = __rt.layer.avatars.get(id); return !!a && !a.worn?.head; }, ID.A, 90);
 w = await worn({}); ok('5. A takes the helmet off: B sees it gone', off && !w.ids.includes(GE.head), w);
+// Roy 29.10: the creator's three outfits (white, light-brown leather, dark cloth): what A wears, B sees, toned as A's is
+const DRESS = {};
+// the colour a material shows: its texture's mean (times its colour), or its colour (the white dress's first part: its bodice)
+const TONE_JS = `(m) => { if (!m) return null; const c = m.color || { r: 1, g: 1, b: 1 }, im = m.map?.image; let t = [1, 1, 1];
+  if (im?.width) { const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const x = k.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, k.width, k.height).data; let n = 0; t = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 8) { n++; t[0] += d[i]; t[1] += d[i + 1]; t[2] += d[i + 2]; } t = t.map((v) => v / Math.max(1, n) / 255); }
+  return [c.r * t[0], c.g * t[1], c.b * t[2]].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join(''); }`;
+for (const [id, kind] of [['val_dress', 'home'], ['leather_chiton', 'leather'], ['dark_chiton', 'dark']]) {
+  const mine = await A.page.evaluate(([id, T]) => { const tone = eval(T); __g.hero.gear.body = id; __g.player.wearGear(); const r = __g.player.rig; return { kind: r.dressKind, col: tone(r.homeParts.find((o) => o.isMesh)?.material) }; }, [id, TONE_JS]);
+  const got = await until(B.page, ([cid, kind]) => __rt.layer.avatars.get(cid)?.rig.dressKind === kind, [ID.A, kind], 90);
+  const theirs = await B.page.evaluate(([cid, T]) => { const tone = eval(T), a = __rt.layer.avatars.get(cid), r = a.rig; return { kind: r.dressKind, body: a.worn?.body, col: tone(r.homeParts.find((o) => o.isMesh)?.material), shown: r.homeParts.every((o) => o.visible) && r.warParts.filter((o) => !/^gearSock/.test(o.name || '')).every((o) => !o.visible) }; }, [ID.A, TONE_JS]);
+  DRESS[kind] = { mine, theirs };
+  ok(`5. A in the ${kind} outfit (${id}): B sees it, the same as A's own`, got && mine.kind === kind && theirs.kind === kind && theirs.body === id && theirs.shown && theirs.col === mine.col, { mine, theirs });
+}
+ok('5. ... the three look different (the white, the leather and the dark cloth: not one colour)', new Set(Object.values(DRESS).map((d) => d.theirs.col)).size === 3, DRESS);
+// an older client's battle dress (no creation outfit now): the look's own outfit in its place (Val's look here: the white one)
+await A.page.evaluate(() => __rt.setMyState({ gear: { body: 'battle_dress' }, dress: null }));
+const legacy = await until(B.page, (cid) => __rt.layer.avatars.get(cid)?.worn?.body === 'val_dress', ID.A, 60);
+ok('5. a battle dress sent by an older client: B shows the look\'s own outfit instead', legacy, await worn({}));
 // what is not a real piece of its slot is left off (a made-up id, a helmet sent as the body)
 await A.page.evaluate((GE) => __rt.setMyState({ gear: { head: 'no_such_thing<script>', body: GE.head, feet: 42, back: GE.back } }), GE);
 const bad = await until(B.page, ([id, back]) => { const a = __rt.layer.avatars.get(id); return !!a && a.worn?.back === back && !a.worn?.feet && !a.worn?.body; }, [ID.A, GE.back], 30);

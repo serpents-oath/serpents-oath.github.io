@@ -11,7 +11,7 @@
 // `reach` is the hit distance in metres. `crit` is the crit chance (crit damage = CRIT_MULT unless a
 // 'crit' special raises it). Specials are plain data for the engine, see SPECIAL_TYPES below.
 import * as THREE from './three.module.min.js';
-import { box, tcyl, ball, cone, pivot, mat, GEAR_BONE_REST } from './models.js';
+import { box, tcyl, ball, cone, pivot, mat, GEAR_BONE_REST, DRESS_TONES } from './models.js';
 import { createRenderer, addOutline, outlineMat, toonRamp } from './render.js';
 import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
@@ -1306,12 +1306,21 @@ const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
       for (let xx = 6; xx <= 41; xx++) for (let j = 0; j < 5; j++) if (KEY[j][xx % 6] === '#') R(W[4], xx, y0 + 1 + j);
       for (let xx = 4; xx <= 43; xx++) R('#1a3a4a', xx, 44);
     }
+    if (DRESS_TONES[k]) { // BETA ONLINE (Roy 29.10): the leather and the dark one are the white one in one tone (models.js setDress)
+      const T = parseInt(DRESS_TONES[k].slice(1), 16), tc = [T >> 16, (T >> 8) & 255, T & 255], im = x.getImageData(0, 0, 48, 48), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const f = Math.min(1.15, (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255 / .895), w = Math.max(0, f - 1) * .6; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(tc[j] * Math.min(f, 1) + (255 - tc[j]) * w)); }
+      x.putImageData(im, 0, 0);
+    }
     return c.toDataURL();
   } catch (e) { return null; }
 })();
-const OUTFIT = (id, look, rarity, name, desc) => (GEAR[id] = { id, slot: 'body', outfit: look, rarity: 'common', origin: rarity, grade: 0, baseId: id, minLevel: 1, ilvl: 1, bonus: {}, authBonus: {}, affixes: [], gift: true, color: look === 'war' ? '#1c1a22' : '#efe4cc', name, desc, iconURL: () => outfitIcon(look) });
+const OUTFIT = (id, look, rarity, name, desc) => (GEAR[id] = { id, slot: 'body', outfit: look, rarity: 'common', origin: rarity, grade: 0, baseId: id, minLevel: 1, ilvl: 1, bonus: {}, authBonus: {}, affixes: [], gift: true, color: look === 'war' ? '#1c1a22' : DRESS_TONES[look] || '#efe4cc', name, desc, iconURL: () => outfitIcon(look) });
 OUTFIT('val_dress', 'home', 'rare', { he: 'השמלה של VAL', en: "Val's Dress" }, { he: 'החיטון השמנתי שלה מהבית, עם המפתח הכחול של הים בשוליים. בלי שריון, רק היא.', en: 'Her cream chiton from home, with the sea-blue key at the hem. No armour, just her.' });
 OUTFIT('battle_dress', 'war', 'rare', { he: 'שמלת קרב שחורה', en: 'Black Battle Dress' }, { he: 'עור שחור ומגיני ארד. הבגד שלך לכל הדרך.', en: 'Black leather and bronze guards. Your clothes for the whole road.' });
+// BETA ONLINE (Roy 29.10): the creator's other two outfits, the white dress's cut in light-brown leather and in dark cloth
+// (js/online/appearance.js OUTFIT_ITEM; never the campaign's: OUTFITS below stays her two)
+OUTFIT('leather_chiton', 'leather', 'rare', { he: 'שמלת עור בהירה', en: 'Light Leather Dress', es: 'Vestido de cuero claro' }, { he: 'עור חום בהיר, גזרה פשוטה. מה שבחרת ביום הראשון.', en: 'Light-brown leather, a simple cut. What you chose on the first day.', es: 'Cuero castaño claro, un corte sencillo. Lo que elegiste el primer día.' });
+OUTFIT('dark_chiton', 'dark', 'rare', { he: 'שמלת בד כהה', en: 'Dark Cloth Dress', es: 'Vestido de tela oscura' }, { he: 'בד כהה, גזרה פשוטה. מה שבחרת ביום הראשון.', en: 'Dark cloth, a simple cut. What you chose on the first day.', es: 'Tela oscura, un corte sencillo. Lo que elegiste el primer día.' });
 export const OUTFITS = ['battle_dress', 'val_dress'];
 export const GEAR_BONUS_NAMES = {
   guard: { he: 'הגנה', en: 'Guard' }, hp: { he: 'חיים', en: 'HP' }, mp: { he: 'מאנה', en: 'Mana' }, power: { he: 'עוצמה', en: 'Power' },
@@ -4008,9 +4017,9 @@ export function iconFor(id) {
 // patterns. Those stay defined (old saves, quests and scenes still name their ids, and migrateId turns each into the closest
 // new item), but leave the enumerable tables, so every list (drops, shops, the MAX code, viewers) sees the catalog. The
 // story's own keepsakes stay listed: the village spear, Philon's sword, the Keres' scythe, the tide trident, V's
-// sun-and-moon shield, Poseidon's scallop and her two dresses.
+// sun-and-moon shield, Poseidon's scallop and her two dresses (and BETA ONLINE's two other creation outfits, Roy 29.10).
 // ---------------------------------------------------------------------------------------------
-export const HEIRLOOM_IDS = ['village_spear', 'village_blade', 'keres_scythe', 'tide_trident', 'shield_crescent', 'shield_shell', 'val_dress', 'battle_dress'];
+export const HEIRLOOM_IDS = ['village_spear', 'village_blade', 'keres_scythe', 'tide_trident', 'shield_crescent', 'shield_shell', 'val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton'];
 for (const T of [WEAPONS, GEAR]) for (const id of Object.keys(T)) {
   if (HEIRLOOM_IDS.includes(id)) continue;
   const v = T[id]; v.legacy = true;

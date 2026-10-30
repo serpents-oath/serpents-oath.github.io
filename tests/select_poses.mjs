@@ -85,10 +85,10 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
 await player('Iris', 'iris-pass-123'); // no characters yet: the creator
 const LOOKS = [
   ['Ariadne', { body: 'f', hair: 'f_braids', hair_color: 'teal', skin: 'skin_2', outfit: 'f_white_dress', weapon: 'sword' }],
-  ['Leon', { body: 'm', hair: 'm_curls', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'axe' }],
-  ['Thalia', { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_battle_dress', weapon: 'spear' }],
+  ['Leon', { body: 'm', hair: 'm_curls', skin: 'skin_3', outfit: 'm_dark_chiton', weapon: 'axe' }],
+  ['Thalia', { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_dark_dress', weapon: 'spear' }],
   ['Kastor', { body: 'm', hair: 'm_locks', hair_color: 'auburn', skin: 'skin_2', outfit: 'm_white_chiton', weapon: 'sword' }],
-  ['Melas', { body: 'm', hair: 'm_crop', hair_color: 'black', skin: 'skin_3', outfit: 'm_battle_kit', weapon: 'spear' }],
+  ['Melas', { body: 'm', hair: 'm_crop', hair_color: 'black', skin: 'skin_3', outfit: 'm_dark_chiton', weapon: 'spear' }],
 ];
 await player('Kleio', 'kleio-pass-123', LOOKS);
 s.psql(`update public.characters set updated_at = now() + interval '5 minutes' where name = 'Melas'`, { user: 'supabase_admin' }); // (Melas chosen when it opens)

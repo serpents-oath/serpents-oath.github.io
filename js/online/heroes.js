@@ -3,8 +3,9 @@
 // the same teal), a man is the shared humanoid rig dressed from the townsfolk kit (cast.js) to the same finish. Both
 // carry the two outfits as Val does (warParts / homeParts, models.js setDress): the white one ('home': Val's dress, or a
 // man's white chiton with the same sea-blue key and saffron himation) and the battle one ('war': her black battle dress,
-// or a dark leather kit with the same gold neckline, studs, pteruges and bracers). So the game's gear code (helmets,
-// sockets, the body-slot outfits val_dress / battle_dress) works on both, and Val herself is never changed.
+// or a dark leather kit with the same gold neckline, studs, pteruges and bracers: worn under body armour). So the game's
+// gear code (helmets, sockets, the body-slot outfits) works on both, and Val herself is never changed. Roy 29.10: the
+// creator's three outfits are the white one and the same cut in light-brown leather or dark cloth ('leather' / 'dark').
 // No shield (spec 6.3): the shield slot is given and left empty (models.js equipShield), so no weapon brings one.
 import * as THREE from '../three.module.min.js';
 import { humanoid, makeV, setDress, equipWeapon, equipGear, finish, pivot, box, ball, tcyl, animateRig, armIK, aimHand } from '../models.js';
@@ -12,7 +13,7 @@ import { addOutline } from '../render.js';
 import * as C from '../cast.js';
 import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf } from '../weapons.js';
 import { PAL } from '../pxart.js';
-import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, safeAppearance } from './appearance.js';
+import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, EYE_HEX, eyesOf, eyeColorOf, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
 
 const PI = Math.PI;
@@ -137,6 +138,7 @@ function makeMan(a) {
   });
   r.hair = hair.filter((o) => o.parent === r.head); r.braids = [];
   r.warParts = war; r.homeParts = home;
+  r.toneParts = [r.torso.children[0], r.torso.children[1]]; // (Roy 29.10: the rig's own cream waist and chest are the white chiton's top: the leather and dark ones tone them too, models.js setDress)
   // gear sockets where Val has hers: helmSocket at the skull's centre, neckSocket on the upper chest
   r.helmSocket = pivot(r.head, 0, .19, 0); r.neckSocket = pivot(r.torso, 0, .5, .175);
   r.male = true;
@@ -151,9 +153,19 @@ export function makeHero(appearance, { weapon = true } = {}) {
   registerStarterAxe();
   const r = a.body === 'm' ? makeMan(a) : makeWoman(a);
   r.online = true; r.look = a;
+  setEyes(r, a);
   setDress(r, OUTFIT_DRESS[a.outfit]);
   equipGear(r, 'shield', null); // the shield slot given and empty: no weapon brings its own shield
   if (weapon) armHero(r, a.weapon);
+  return r;
+}
+// the eyes (Roy 29.10: "eye type, 3 kinds, and eye colour, 3 colours"): the pixel eye's shape (models.js PXEYE: a woman's
+// round one is Val's own, a man's the shared rig's; almond and narrow drawn for each) and its iris, on the eyes the rig has
+const EYE_STYLE = { f: { round: { vv: 1 }, almond: { st: 'w' }, narrow: { st: 'wn' } }, m: { round: { st: 'u' }, almond: { st: 'ua' }, narrow: { st: 'un' } } };
+export function setEyes(r, a) {
+  const h = r.hd; if (!h?.eo || !h.reLids) return r; // (only the pixel faces, the game's own; ?face=box / hd keep theirs)
+  const eo = { ...h.eo, iris: EYE_HEX[eyeColorOf(a)] }; delete eo.vv; delete eo.st;
+  h.eo = Object.assign(eo, EYE_STYLE[a.body === 'm' ? 'm' : 'f'][eyesOf(a)]); h.reLids();
   return r;
 }
 export function armHero(r, weapon) {
@@ -178,7 +190,9 @@ export function gearPiece(id, slot) {
 export function wearGear(r, gear, worn = {}) {
   const out = { ...worn };
   for (const slot of GEAR_SLOTS) {
-    const want = gear?.[slot], G = gearPiece(want, slot), id = G ? want : null;
+    let want = gear?.[slot];
+    if (slot === 'body' && r.online && LEGACY_OUTFIT_ITEM[want]) want = OUTFIT_ITEM[OUTFIT_DRESS[r.look?.outfit]] || LEGACY_OUTFIT_ITEM[want]; // (Roy 29.10: an old save's battle dress: the look's own outfit)
+    const G = gearPiece(want, slot), id = G ? want : null;
     if ((out[slot] ?? null) === id) continue;
     const look = slot === 'body' && G?.outfit;
     let m = null; if (id && !look) try { m = makeGearModel(id); } catch (e) { console.warn('gear', id, e); }

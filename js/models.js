@@ -407,12 +407,18 @@ const PXEYE = {
   wox: ['............', '............', '...MMMMMMM..', '..MMMMMMMMML', '..MLLLLLLLL.', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
   uo: ['............', '...MMMMMM...', '..MLLLLLLLM.', '..LLLLLLLLL.', '..WWDCIIDWW.', '..WWDIIIIWW.', '...WIIIIIW..', '....lllll...', '............', '............'],
   uox: ['............', '............', '...MMMMMM...', '..MMMMMMMMM.', '..MMMMMMMMM.', '..LLLLLLLLL.', '...lllllll..', '............', '............', '............'],
+  // BETA ONLINE (Roy 29.10: "eye type, 3 kinds", js/online/heroes.js setEyes): beside the round ones (V's v, a woman's w, a
+  // man's u), almond (ua: longer, the outer corner drawn out to a point) and narrow (wn / un: the lid low over the iris)
+  ua: ['............', '............', '............', '....LLLLLLL.', '..LLWDDDDWLL', '.lWWDCIIDWW.', '..lWDIIIIWl.', '...llllll...', '............', '............'],
+  wn: ['............', '............', '............', '...........L', '..LLLLLLLLLL', '..LWDCIIDWL.', '..lWIIIIIWl.', '...lllllll..', '............', '............'],
+  un: ['............', '............', '............', '............', '..LLLLLLLLL.', '..LWDCIIDWL.', '...lWIIIIWl.', '....llll....', '............', '............'],
 };
+PXEYE.uax = PXEYE.unx = PXEYE.ux; PXEYE.wnx = PXEYE.wx; // (shut, they close as the round ones do)
 function pxEyeTex(o, shut) {
   const big = o.vv || o.st, rows = PXEYE[(o.vv ? 'v' : o.st ? o.st + (o.old ? 'o' : '') : o.smoky ? 'b' : o.fem ? 'f' : 'm') + (shut ? 'x' : '')];
   return pxTex('eye' + JSON.stringify(o) + shut, 12, big ? 10 : 8, (set) => {
     const sk = o.skin, st = o.stone, g = o.glow, sl = o.slit, pc = rows[4].indexOf('C');
-    const lo = o.vv ? mixc('#b05a6a', sk, .35) : o.st === 'w' ? mixc('#b05a6a', sk, .5) : o.st === 'u' ? mixc(o.liner, sk, .62) : mixc(o.liner, sk, .45);
+    const lo = o.vv ? mixc('#b05a6a', sk, .35) : o.st?.[0] === 'w' ? mixc('#b05a6a', sk, .5) : o.st?.[0] === 'u' ? mixc(o.liner, sk, .62) : mixc(o.liner, sk, .45);
     const P = { L: st ? mixc(sk, '#000000', .3) : o.liner, l: st ? null : lo, M: st ? (o.old ? mixc(sk, '#000000', .14) : null) : mixc(o.liner, sk, o.vv ? .72 : o.old ? .66 : .5),
       W: st ? sk : g ? mixc(g, '#000000', .55) : sl ? o.iris : o.white, I: st ? mixc(sk, '#000000', .12) : g || o.iris,
       D: st ? mixc(sk, '#000000', .2) : g || sl || mixc(o.iris, '#000000', .5), C: st ? mixc(sk, '#000000', .12) : g ? mixc(g, '#ffffff', .7) : '#fffaf0' };
@@ -1574,18 +1580,53 @@ export function setOutfit(r, kind) {
   // her own shield: in hand for a sword or spear that brings none of its own, on her back for everything else (see equipWeapon)
   if (r.gearShieldOn) { const s = r.shield || r.shieldBack; if (r.shieldBase) r.shieldBase.visible = false; if (s) s.visible = !home && !(s === r.shieldBack && r.wings?.length); } // (round 23: the worn shield, see placeShield)
   else if (r.shieldBase !== undefined ? r.shieldBase : r.shield) (r.shieldBase ?? r.shield).visible = !home && !r.shieldL && !(r.shieldBack && r.wings?.length);
-  if (!home && r.dressKind === 'home') setDress(r, 'home'); // (round 30: the dress she chose stays on when a scene arms her again)
+  if (!home && r.dressKind && r.dressKind !== 'war') setDress(r, r.dressKind); // (round 30: the dress she chose stays on when a scene arms her again)
 }
 // round 30: which dress she wears on the road (her body-slot outfit, weapons.js OUTFITS): 'war', the black battle dress,
 // or 'home', her own cream chiton. Only the clothes change: weapons, shield and worn gear stay as they are. Under the
 // prologue's home clothes (setOutfit 'home', unarmed) the choice waits for the road
 export function setDress(r, kind) {
   if (!r?.warParts) return;
-  r.dressKind = kind === 'home' ? 'home' : 'war';
+  r.dressKind = kind === 'home' || DRESS_TONES[kind] ? kind : 'war';
   if (r.unarmed) return;
-  const home = r.dressKind === 'home', show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
+  const home = r.dressKind !== 'war', show = (o, v) => { if (!o) return; o.visible = v; if (o.userData?.outlineMesh) o.userData.outlineMesh.visible = v; };
   for (const o of r.warParts) if (!/^gearSock/.test(o.name || '')) show(o, !home); // (the gear sockets carry what she wears over it)
   for (const o of r.homeParts) show(o, home);
+  toneDress(r, r.dressKind); // (the war dress and the white one: the white materials back)
+}
+// BETA ONLINE (Roy 29.10: "no Dress / Battle dress; three outfits, all super simple: the white dress, a dress of light-brown
+// leather, a dress of dark cloth", the same for a man): 'leather' and 'dark' are the white one's own parts (r.homeParts: the
+// dress, the sleeves, the belt, the himation, the brooch) in one tone: each material copied once with every colour taken
+// to the tone at its own brightness (the cream to the tone itself, the key at the hem and the himation a shade or two
+// darker), so the cut, the cloth's physics and the folds stay the white one's. 'home' puts the white materials back.
+export const DRESS_TONES = { leather: '#b4865a', dark: '#3a3646' };
+const DRESS_REF = .895, dressCache = new Map(); // (the brightness of the white dress's cream, #efe4cc)
+const hexRGB = (h) => { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
+function retone(c, T, out, i) { const f = (.299 * c[0] + .587 * c[1] + .114 * c[2]) / 255 / DRESS_REF, w = Math.max(0, f - 1) * .6; for (let k = 0; k < 3; k++) out[i + k] = Math.min(255, Math.round(T[k] * Math.min(f, 1) + (255 - T[k]) * w)); }
+function retoneImage(img, T, tint) {
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0); const im = x.getImageData(0, 0, c.width, c.height), d = im.data, p = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) { p[0] = d[i] * tint[0]; p[1] = d[i + 1] * tint[1]; p[2] = d[i + 2] * tint[2]; retone(p, T, d, i); }
+  x.putImageData(im, 0, 0); return c;
+}
+function dressMat(m, kind) {
+  const key = m.uuid + kind; if (dressCache.has(key)) return dressCache.get(key);
+  const T = hexRGB(DRESS_TONES[kind]), out = m.clone(), img = m.map?.image;
+  if (img?.width && m.color) { // a texture: its texels toned (under the material's own colour), the colour then white
+    try {
+      const tint = [m.color.r, m.color.g, m.color.b], t = m.map.clone(); t.source = new THREE.Source(retoneImage(img, T, tint));
+      t.mipmaps = (m.map.mipmaps || []).map((mm) => (mm?.width ? retoneImage(mm, T, tint) : mm)); if (t.mipmaps.length) t.mipmaps[0] = t.image; t.needsUpdate = true;
+      out.map = t; out.color.set('#ffffff');
+    } catch { out.color.set(DRESS_TONES[kind]); }
+  } else if (m.color) { const c = [m.color.r * 255, m.color.g * 255, m.color.b * 255], o = [0, 0, 0]; retone(c, T, o, 0); out.color.setRGB(o[0] / 255, o[1] / 255, o[2] / 255); }
+  dressCache.set(key, out); return out;
+}
+function toneDress(r, kind) {
+  const tone = !!DRESS_TONES[kind]; if (!tone && !r._toned) return; r._toned = tone; // (Val in the campaign never gets here)
+  for (const p of [...r.homeParts, ...(r.toneParts || [])]) p.traverse((o) => { // (toneParts: a rig's own parts the white one shows as cloth, js/online/heroes.js)
+    if (!o.isMesh || o.userData.outline || o.userData.rbProxy || Array.isArray(o.material)) return;
+    const m0 = (o.userData.dm0 ??= o.material); o.material = tone ? dressMat(m0, kind) : m0;
+  });
 }
 
 // pixel art (round 16): the story makers below wear the story cast's textures from cast.js (storyTex: a story or kit kind
