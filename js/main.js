@@ -13,6 +13,8 @@ import { input, initInput, moveVector, consume, clearEdges, buildTouch, held } f
 import { keys, actionKey, actionKeys, ACTION, skillSlotOf, regSkillActions } from './keys.js';
 import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
+import { installQuestItems } from './questitems.js';
+import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
@@ -113,6 +115,7 @@ const g = {
   // shared registries the world modules fill (see ENGINE.md)
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
+installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
 window.__g = g; g.R = R; g.audio = audio; // (tests read the rendered camera, and the sound: round 33b)
 Object.defineProperty(window, '__S', { get: () => S });
 
@@ -457,6 +460,7 @@ function give(id, n = 1, quiet = false) {
   const H = g.hero;
   if (typeof id === 'string' && id.startsWith('f~')) forgedWeapon(id); // forged and gift weapons exist only once registered
   id = heroicOnly(id); // round 30: a winged set's piece comes Heroic only
+  if (H && g.questItemRoom) { const r = g.questItemRoom(id); if (r < n) { if (r <= 0) { g.questItemRefused?.(id); return; } n = r; } } // Roy 30.10 (questitems.js): never more of a quest's own item than its count, on every path in
   if (H && !SAT.fits(H, id, n)) { satchelFull(id, n); return; } // Roy 29.10: a full tab: it stays on the ground at her feet, with a message
   if (WEAPONS[id]) {
     const got = H.addWeapon(id); if (!got) return;
@@ -489,6 +493,7 @@ g.satchelFits = (id, n) => !g.hero || SAT.fits(g.hero, id, n);
 let satToldT = 0;
 g.satchelFullHere = (id) => { const now = performance.now(); if (now - satToldT < 4000) return; satToldT = now; ui.toast(satFmt(SAT.TX.fullHere, { tab: t(SAT.TAB_NAME[SAT.tabOf(id)]) }), 3800); };
 g.satchel = SAT;
+installQuestItems(g); // Roy 30.10: quest-only items (drops for the quest's holder only, capped at the count, gone at hand-in)
 g.learnSkill = (id, quiet) => {
   if (!g.hero.learn(id)) return;
   // round 30 (Roy: unlimited places): no keyed place free, so the new skill takes a key nothing sits on (keys.js freeKey)
@@ -1141,6 +1146,7 @@ function loop() {
   if (consume('map') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.mapOpen) closeMap(); else openMap(); }
   if (consume('inventory') && g.state === 'play' && !g.cutscene && !document.getElementById('pause')) { if (ui.invOpen) closeInv(); else openInv(); }
   if (consume('fast') && g.state === 'play' && !document.getElementById('pause')) toggleFast();
+  if (consume('quests') && g.state === 'play') g.questLog?.toggle(); // Roy 30.10: U, the quest log (questlog.js; it never pauses)
   if (consume('stats') && g.statsWin) g.statsWin.toggle(); // BETA ONLINE: O, the stats window (js/online/statswin.js; it never pauses)
   g.calm?.tick(); // no fighting while she talks (flow.js): dialogue and scenes only (nopause: a window is not a talk)
   { const menu = g.paused || ui.mapOpen || ui.invOpen || ui.questOpen || keyboardOpen(), P = g.player; // v31b: the cursor over a monster or a person (hover.js)
@@ -2079,8 +2085,8 @@ g.openKeys = openKeys;
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
   return L(
-    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
-    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
+    `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · ${k('quests')} משימות · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
+    `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
 }
 
 // ---------------- pause ----------------

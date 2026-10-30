@@ -42,7 +42,7 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'server_checks' });
-    ok('sql: every migration applies on a fresh database, server_checks then creator_looks last', pg.files.at(-2) === '20261106120000_server_checks.sql' && pg.files.at(-1) === '20261107150000_creator_looks.sql', pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, server_checks, creator_looks, then quest_items last', pg.files.at(-3) === '20261106120000_server_checks.sql' && pg.files.at(-2) === '20261107150000_creator_looks.sql' && pg.files.at(-1) === '20261108120000_quest_items.sql', pg.files.slice(-3));
     ok('sql: the job_quest table holds the migration\'s rows', +pg.one('select count(*) from private.job_quest') === sqlQuests.length && sqlQuests.length === 28, sqlQuests.length);
     const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
     const mk = (uid, name) => pg.one(`select (public.create_character('${name}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, uid);
@@ -135,6 +135,7 @@ if (want('sql')) {
       l1.w.hero.gear.body === 'dark_chiton' && l1.w.hero.gear.head === 'sa_boar_cap' && JSON.stringify(l1.w.hero.gearOwned) === '["sa_boar_cap","val_dress","dark_chiton"]' && JSON.stringify(l1.w.pos) === '[1,2]'
       && l2.w.hero.gear.body === 'set_hoplite_cuirass@40' && JSON.stringify(l2.w.hero.gearOwned) === '["dark_chiton"]', [l1.w, l2.w]);
     ok('sql looks: the new outfits never trade (TRADE_UNTRADEABLE)', ['leather_chiton', 'dark_chiton', 'val_dress', 'battle_dress'].every((id) => pg.err(`select private.trade_norm('{"i":[["g","${id}",1]]}'::jsonb)`) === 'TRADE_UNTRADEABLE'));
+    ok('sql quest items: a quest\'s own item (qi_...) and great_feather never trade; a plain item still does', ['qi_test_plume', 'great_feather'].every((id) => pg.err(`select private.trade_norm('{"i":[["i","${id}",1]]}'::jsonb)`) === 'TRADE_UNTRADEABLE') && pg.err(`select private.trade_norm('{"i":[["i","wolf_pelt",1]]}'::jsonb)`) === 'NO_ERROR');
   }
 }
 
@@ -145,7 +146,7 @@ if (want('lists')) {
     const { page } = await openGame(browser, PORT, { mode: 'online', lvl: 40 });
     const G = await page.evaluate(async () => {
       const { ITEMS } = await import('/js/weapons.js'), { QUESTS } = await import('/js/quests.js'), { tradeable } = await import('/js/online/trade.js');
-      const untradeable = Object.values(ITEMS).filter((i) => (i.kind === 'quest' || i.kind === 'key') && i.id !== 'lethe_water' && i.id !== 'sun_shard' && i.id !== 'star_shard').map((i) => i.id);
+      const untradeable = Object.values(ITEMS).filter((i) => (i.kind === 'quest' || i.kind === 'key') && i.id !== 'lethe_water' && i.id !== 'sun_shard' && i.id !== 'star_shard' && !i.id.startsWith('qi_')).map((i) => i.id);
       const qs = QUESTS.filter((q) => /^q_(job_(war|arc|rog|mag)_\d|oath_)/.test(q.id)).map((q) => ({ id: q.id, last: q.steps.length - 1, back: q.steps.at(-1)?.id }));
       // her satchel with one of each quest item and key, the treasure map, the creation outfit and a starter weapon spare
       const H = __g.hero; for (const id of untradeable) H.items[id] = 1; H.items.treasure_map = 1;
