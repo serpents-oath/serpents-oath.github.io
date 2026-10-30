@@ -264,11 +264,13 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     });
     ok('quest items: not in the sell list, not offered in a trade, an offer with it is refused; the server refuses it and qi_ ids', !T.sell && !T.offer && T.norm === null && T.srv === 'TRADE_UNTRADEABLE' && T.qi === 'TRADE_UNTRADEABLE' && T.plain === 'ok', JSON.stringify(T));
     // over the count somehow (an old save): trimmed back
-    await page.evaluate(() => { __g.hero.addItem('great_feather', 5); }); await sleep(2500);
+    await page.evaluate(() => { __g.hero.addItem('great_feather', 5); });
+    await page.waitForFunction(() => __g.hero.count('great_feather') <= 15, null, { timeout: 15000 }).catch(() => {}); // (the check runs once a second of real time, on a frame: a loaded machine draws few)
     const s20 = await st();
     ok('quest items: more than the count (an old save) is taken back down to it', s20.have === 15, JSON.stringify(s20));
     // left (abandoned): they go
-    await page.evaluate(() => { delete __g.quests.act.q_arrows_scythian; }); await sleep(2500);
+    await page.evaluate(() => { delete __g.quests.act.q_arrows_scythian; });
+    await page.waitForFunction(() => __g.hero.count('great_feather') === 0, null, { timeout: 15000 }).catch(() => {});
     const sA = await st();
     ok('quest items: the quest left, the feathers go (and nothing more drops)', sA.have === 0 && sA.state === null && !(await harpyKill(1)).includes('great_feather'), JSON.stringify(sA));
     // handed in: they go
