@@ -21,6 +21,9 @@ export const PLACE = {
   pylos: [-.49, .34, 52], iolkos: [.137, -.524, 52], larisa: [-.12, -.53, 57], trikka: [-.33, -.55, 62], chania: [-.2, .685, 66],
   knossos: [.115, .651, 68], labyrinth: [.145, .725, 74], dion: [-.115, -.745, 76], zakros: [.385, .740, 78], rhodos: [.748, .478, 92],
   samos: [.712, .061, 150], acheron: [.186, -.288, 16], olympus: [-.22, -.80, 275], ithaca: [-.79, -.21, 160], hephaistia: [.49, -.68, 215], thera: [.555, .395, 235],
+  // (the lessons of jobs 3-5, jobs/lessons_kit.js: the far levels' villages and landmarks)
+  pella: [.002, -.885, 80], dodona: [-.55, -.6, 105], naxos: [.477, .041, 110], kos: [.754, .256, 115], mykonos: [.499, -.038, 120], kastoria: [-.645, -.705, 130],
+  noreturn: [.283, .311, 130], chios: [.628, -.323, 170], kerkyra: [-.775, -.588, 175], mytilene: [.615, -.481, 190], gorgon: [.201, .477, 255], hesperides: [-.9, -.419, 290],
   marathon: [1000 / HALF, 150 / HALF, 5], grove: [1080 / HALF, -640 / HALF, 5], den: [760 / HALF, -60 / HALF, 5], hecate: [680 / HALF, -400 / HALF, 5],
 };
 export const HALL_OF_MASTER = { kallimachos: 'marathon', atalanta: 'grove', teucer: 'grove', autolycus: 'den', circe: 'hecate', iaso: 'hecate' };

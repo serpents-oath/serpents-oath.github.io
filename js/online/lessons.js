@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10; skillecon.js is the table, this the game's side of it). ONLINE ONLY:
 // main.js installs it after the job modules and questskills.js, only online.
-//   the lessons     jobs/lessons_t2.js's 16 quests join the quests' table (quests.js addQuests); the master of her active job
+//   the lessons     jobs/lessons_t2.js's 16 quests (and jobs 3-5's 30: lessons_t345_rog.js, _mag.js) join the quests' table (quests.js addQuests); the master of her active job
 //                   (jobplaces.js talkMaster -> g.lessons.options) gives each once she holds the tier, is on its path, has its
 //                   level and the lesson before it; its two `ext` steps run here: the champion (an elite of the area's kind,
 //                   2 levels over her, x8 health, two at its side: the Herald's Road's Podarge made general) and the way back
@@ -13,11 +13,12 @@
 // A dev start with no character (jobsdev.js): the same rules on the stand-in row (DEV_RPC below), the page takes the fee.
 import * as THREE from '../three.module.min.js';
 import { t } from '../i18n.js';
-import { SKILLS, ITEMS } from '../weapons.js';
+import { SKILLS, ITEMS, ITEM_MODELS, ITEM_BUILD } from '../weapons.js';
 import { addQuests } from '../quests.js';
 import { audio } from '../audio.js';
 import { DEV_RPC } from './jobsdev.js';
 import { LESSON_QUESTS, LESSON_Q_BY, MASTER, LESSON_ITEMS } from './jobs/lessons_t2.js';
+import './jobs/lessons_t345_rog.js'; import './jobs/lessons_t345_mag.js'; // (jobs 3-5: they join lessons_t2.js's tables)
 import { SOURCE, LESSONS, LESSON_BY, learnProblem } from './skillecon.js';
 import { questTeach } from './questskills.js';
 
@@ -34,6 +35,8 @@ for (const s of Object.values(SOURCE)) {
 // the lessons' quest-only items (lessons_t2.js LESSON_ITEMS: 6 of the 16 ask for some): ITEMS entries of kind 'quest', ids qi_...;
 // js/questitems.js does the rest (drops only for her, capped at the count, never sold, traded or stashed; the server refuses qi_ in trades)
 for (const it of Object.values(LESSON_ITEMS)) ITEMS[it.id] ||= { id: it.id, kind: 'quest', stack: true, color: it.color, name: it.name, desc: it.desc, lessonItem: it.quest };
+// its look (the satchel's icon, the drop on the ground): an existing item's model, by `icon` (lessons_kit.js), looked up when drawn
+for (const it of Object.values(LESSON_ITEMS)) if (it.icon) ITEM_MODELS[it.id] ||= (g0) => (ITEM_MODELS[it.icon] || ITEM_BUILD[it.icon])(g0);
 
 // the server's reasons (learn_job_skill), and the page's own (skillecon.js learnProblem: the same codes)
 export const ERR = {
