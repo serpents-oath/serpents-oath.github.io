@@ -1,7 +1,7 @@
 // BETA ONLINE JOBS, phase 5 (Roy's jobs spec, SerpentsOath_Jobs.md 16): the halls' shops, and what changes in the towns' online.
 // ONLINE ONLY: jobplaces.js installs it, only online (main.js); the campaign's Shops are never wrapped, so every town sells there
 // exactly as before (spec 16.4, decision 1.8).
-//   job_trainer   (16.2) every skill of the hall's job (the mage: the shared ones and her path's), "from level X" / "needs job N"
+//   job_trainer   (16.2) every skill of the hall's job but a quest's gift (questskills.js: the mobility skills, Roy 30.10) (the mage: the shared ones and her path's), "from level X" / "needs job N"
 //                 on what cannot be taken yet, at the temples' price rule (skillcat.js TEMPLE_PRICE)
 //   job_outfitter (16.3) the job's weapons and off hands of [level - 10, level + 5], made at her level inside each piece's own
 //                 window (the generator's, so to 300), the starter pieces always; Lykos adds the warrior's catalog weapons and
@@ -20,6 +20,7 @@ import { BASES, BASE_IDS, CATS, makeId, resolve, isWeaponType, catOf } from '../
 import { JOB_SKILLS } from './jobskills.js';
 import { STYLE_JOB } from './jobs.js';
 import { NAMED, JOB_OF_CAT, namedId } from './jobarms.js';
+import { questOnly } from './questskills.js';
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
@@ -67,6 +68,7 @@ function trainer(g, npc) {
   const H = g.hero, J = g.jobs, j = npc.job, mine = J?.active === j, tier = mine ? J.tier : 0, path = mine ? J.path : null, out = [];
   for (const [id, ov] of Object.entries(JOB_SKILLS)) {
     const s = SKILLS[id]; if (ov.job !== j || !s) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)
+    if (questOnly(id)) continue; // a quest's gift, never sold (Roy 30.10: the mobility skills come from the Herald's Road only: questskills.js)
     if (j === 'mage' && ov.path && path && ov.path !== path) continue; // her path's and the shared ones (a mage still on job 1 sees both)
     const own = H.skills.includes(id), lvl = ov.lvl || s.unlock || 1;
     let note = null, can;

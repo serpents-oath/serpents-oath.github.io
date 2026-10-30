@@ -225,11 +225,12 @@ if (want('game')) {
 
     // ---- the hall shops (16.2-16.4)
     const shops = await page.evaluate(async () => {
-      const g = __g, H = g.hero, P = g.jobPlaces.people, { JOB_SKILLS } = await import('/js/online/jobskills.js'), { SKILLS } = await import('/js/weapons.js');
+      const g = __g, H = g.hero, P = g.jobPlaces.people, { JOB_SKILLS } = await import('/js/online/jobskills.js'), { SKILLS } = await import('/js/weapons.js'), { questOnly } = await import('/js/online/questskills.js');
       const npc = (k) => P.list.find((p) => p.key === k).shop, out = {};
       for (const [tr, j] of [['enyo', 'warrior'], ['iphigenia', 'archer'], ['agamede', 'rogue'], ['sibyl', 'mage']]) {
         const ids = new Set(g.shops.stock(npc(tr)).filter((o) => o.kind === 'skill').map((o) => o.id));
-        const all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id]).map(([id]) => id);
+        const all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id] && !questOnly(id)).map(([id]) => id); // (a quest's gift is never sold: the mobility skills, Roy 30.10)
+        out[tr + 'Quest'] = Object.keys(JOB_SKILLS).filter((id) => JOB_SKILLS[id].job === j && questOnly(id) && ids.has(id));
         out[tr] = { n: ids.size, all: all.length, missing: all.filter((id) => !ids.has(id)).slice(0, 5) };
       }
       const S = g.poiTowns.find((s) => s.id === 'elaia'), pr = { role: 'priest', place: 'elaia', S, key: 'priest' };
@@ -237,7 +238,7 @@ if (want('game')) {
       const en = g.shops.state(npc('enyo')); out.enyoState = { title: en.title, can: en.offers.filter((o) => o.can).length, notes: en.offers.filter((o) => o.note).length };
       return out;
     });
-    ok('game 16.2/18.2: every job skill of chapters 8-11 is sold at its hall (Enyo, Iphigenia, Agamede, the Sibyl)', ['enyo', 'iphigenia', 'agamede', 'sibyl'].every((k) => shops[k].n === shops[k].all && !shops[k].missing.length && shops[k].n > 10), shops);
+    ok('game 16.2/18.2: every job skill of chapters 8-11 is sold at its hall (Enyo, Iphigenia, Agamede, the Sibyl), none of the quest-only moves', ['enyo', 'iphigenia', 'agamede', 'sibyl'].every((k) => shops[k].n === shops[k].all && !shops[k].missing.length && shops[k].n > 10 && !shops[k + 'Quest'].length), shops);
     ok('game 16.4/18.2: online the temples\' priests sell no job skill (the shared ones and potions stay)', shops.priest.job.length === 0, shops.priest);
     ok('game 16.2: Enyo\'s shelf: its own title; what is not hers yet says why (a dev start knows every skill already)', /Marathon/.test(shops.enyoState.title?.en || shops.enyoState.title) && shops.enyoState.notes > 0, shops.enyoState);
     await page.evaluate(() => { __g.shops.open(__g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop); }); await sleep(900); await shot(page, 'shop-enyo-en.png');

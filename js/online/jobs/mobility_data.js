@@ -2,8 +2,8 @@
 // מקצוע", and "no attack should look like, or be in the style of, another"): each job's own movement skill, a skill of its
 // tier 2 (job 2), as pure data (no imports: tools/jobskills_gen.mjs reads it into js/online/jobskills.js, the job lock's
 // table; js/online/jobs/mobility.js plays them). ONLINE ONLY: nothing in the campaign reads it.
-//   MOB[id]   job, tier (2), path (null: both of the mage's paths), lvl (the tier's first level: the hall sells it from the
-//             advancement on), cd (s, before weapons.js's 20% off for every skill that is not an ultimate), beu (0: a move,
+//   MOB[id]   job, tier (2), path (null: both of the mage's paths), lvl (the tier's first level: the Herald's Road opens
+//             there; never sold, jobs/mobility_quest.js), cd (s, before weapons.js's 20% off for every skill that is not an ultimate), beu (0: a move,
 //             not a blow), cost (7.2: mana is round(cost x (1 + (job level - 1) x .04)) over the tier's first 30 levels),
 //             cast (s the pose holds her), name {he, en}, and how far it carries her (dist, m)
 // Every job had a move already at job 1 (Perseus' Leap, Backstep Shot, Hermes' Stride, Blink) and some at job 2 inside an attack
