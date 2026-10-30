@@ -113,7 +113,9 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     await page.click('#tracker .tk-x'); await frames(page);
     ok('tracker: the X closes the quest list', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden')));
     await page.keyboard.press('KeyU'); await frames(page, 4);
-    ok('tracker: opening the quest log (U) brings it back', await page.evaluate(() => !document.getElementById('tracker').classList.contains('hidden')));
+    ok('tracker: opening the quest log alone leaves it closed, and the log offers "Show quests"', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden') && !document.querySelector('#questlog [data-a=showtk]').hidden && /Show quests/.test(document.querySelector('#questlog [data-a=showtk]').textContent)));
+    await page.click('#questlog [data-a=showtk]'); await frames(page);
+    ok('tracker: "Show quests" brings it back and the button goes', await page.evaluate(() => !document.getElementById('tracker').classList.contains('hidden') && document.querySelector('#questlog [data-a=showtk]').hidden));
     await page.evaluate(() => __g.questLog.close()); await frames(page);
     await snap(page, 'tracker_x.png');
 

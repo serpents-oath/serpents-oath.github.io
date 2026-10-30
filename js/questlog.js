@@ -28,6 +28,7 @@ import { audio } from './audio.js';
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const QX = {
   title: L('יומן המשימות', 'Quest log', 'Diario de misiones'),
+  showTk: L('הצג משימות', 'Show quests', 'Mostrar misiones'),
   active: L('פעילות', 'Active', 'Activas'),
   avail: L('אפשר להתחיל עכשיו', 'Available now', 'Disponibles ahora'),
   noActive: L('אין משימות פעילות. דברי עם מי שמסומן ב־? מעל הראש.', 'No quests under way. Talk to anyone with a ? over their head.', 'No hay misiones en curso. Habla con quien tenga un ? sobre la cabeza.'),
@@ -169,7 +170,6 @@ export function installQuestLog(g, ui) {
     get isOpen() { return !!el; },
     toggle() { if (el) W.close(); else if (canOpen()) W.open(); },
     open(id) {
-      ui.showTracker?.();
       if (id) { sel = id; phoneDet = true; }
       if (el) { win.front(); render(true); return; }
       el = document.createElement('div');
@@ -177,9 +177,12 @@ export function installQuestLog(g, ui) {
       (document.getElementById('ui') || document.body).appendChild(el);
       // the frame once (its head is the drag handle); render() fills the head's words, the list and the quest picked
       el.innerHTML = `<div class="whead"><h2 id="qlttl" class="ribbon"><span></span></h2><span class="kk"></span>
+          <button type="button" class="qlbtn qlshowtk" data-a="showtk" hidden></button>
           <button type="button" class="mt x" data-a="close">${K.ico('close', 2)}</button></div>
         <div class="qlbody"><div class="qllist scrolly"></div><div class="qldet scrolly" aria-live="polite"></div></div>`;
       el.querySelector('[data-a=close]').onclick = () => W.close();
+      // Roy 30.10: the quest list closed with its X comes back from here
+      el.querySelector('[data-a=showtk]').onclick = () => { ui.showTracker?.(); sfx('ui'); render(true); };
       el.addEventListener('pointerdown', () => { held = true; }, true);
       addEventListener('pointerup', onUp, true); addEventListener('pointercancel', onUp, true);
       render(true);
@@ -233,6 +236,7 @@ export function installQuestLog(g, ui) {
     el.querySelector('.whead h2 span').textContent = t(QX.title);
     el.querySelector('.kk').innerHTML = key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : '';
     const xb = el.querySelector('[data-a=close]'); xb.setAttribute('aria-label', t(QX.close)); xb.title = t(QX.close);
+    const stk = el.querySelector('[data-a=showtk]'); stk.hidden = !ui.trackerShut?.(); stk.textContent = t(QX.showTk);
     el.querySelector('.qllist').innerHTML = `
           ${sg?.name ? `<div class="qlstory">${K.ico('star', 2)}<span><b>${tx(QX.story)}</b> ${tx(sg.name)}</span></div>` : ''}
           <h3 class="qlh">${tx(QX.active)}<span dir="ltr">${act.length}</span></h3>

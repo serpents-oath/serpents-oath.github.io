@@ -1280,7 +1280,7 @@ export function createUI(root) {
     min: { he: 'למזער את המשימה', en: 'Minimise this quest', es: 'Minimizar esta misión' },
     unmin: { he: 'להציג את המשימה במלואה', en: 'Show this quest in full', es: 'Mostrar esta misión completa' },
     close: { he: 'לסגור את רשימת המשימות', en: 'Close the quest list', es: 'Cerrar la lista de misiones' },
-    closed: { he: 'רשימת המשימות נסגרה. U פותח את יומן המשימות ומחזיר אותה.', en: 'Quest list closed. U opens the quest log and brings it back.', es: 'Lista de misiones cerrada. U abre el diario y la recupera.' },
+    closed: { he: 'רשימת המשימות נסגרה. "הצג משימות" ביומן המשימות (U) מחזיר אותה.', en: 'Quest list closed. "Show quests" in the quest log (U) brings it back.', es: 'Lista de misiones cerrada. "Mostrar misiones" en el diario (U) la recupera.' },
     headed: (n) => ({ he: `החץ מוביל עכשיו אל <b>${n?.he ?? n ?? ''}</b>`, en: `The arrow now leads to <b>${n?.en ?? n ?? ''}</b>` }),
   };
   const tracker = $('#tracker', hud);
@@ -1291,9 +1291,10 @@ export function createUI(root) {
   // with its count, the ones ahead greyed); folded or open is kept in the save (and this browser), so it stays as she left it
   let tkOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches, tkRead = false; // folded on phones until opened
   try { const v = localStorage.getItem('so_tk'); if (v) tkOpen = v === '1'; } catch (e) { /* storage blocked */ }
-  // Roy 30.10: the X beside the fold closes the whole list (kept like tkOpen); the quest log (U) or a new quest brings it back
+  // Roy 30.10: the X beside the fold closes the whole list (kept like tkOpen); "Show quests" in the quest log (U) brings it back
   let tkShut = false, tkCount = 0;
   const tkLoad = () => { if (tkRead) return; tkRead = true; const sv = localLoad(), v = sv.tkOpen; if (typeof v === 'boolean') tkOpen = v; tkShut = !!sv.tkShut; };
+  ui.trackerShut = () => tkShut;
   ui.showTracker = () => { if (!tkShut) return; tkShut = false; save({ tkShut }); renderTracker(trackerList, true); };
   // Roy 30.10: each quest folds to its title line on its own (the small button beside its title); which are folded is the
   // character's own, kept in the save with the rest of the world (g.flags.qmin, as the waypoint is), and the quest log
@@ -1310,7 +1311,6 @@ export function createUI(root) {
     if (list?.length) tkLoad();
     const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, qMin(q.id), (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
     if (!force && key === trackerKey) return; trackerKey = key;
-    if (list?.length > tkCount && tkCount && tkShut) { tkShut = false; save({ tkShut }); }
     tkCount = list?.length || 0;
     if (!list || !list.length || tkShut) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
     const first = tracker.classList.contains('hidden');

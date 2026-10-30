@@ -3753,3 +3753,4 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #tracker .tk-x { position: absolute; top: 8px; inset-inline-end: 9px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; }
 #tracker .tk-x i { font: 700 14px/1 var(--font-num); font-style: normal; color: var(--parch-2); }
 #tracker .tk-x:hover i, #tracker .tk-x:focus-visible i { color: var(--gold); }
+#questlog .whead .qlshowtk { margin-inline-start: auto; margin-inline-end: 8px; padding: 4px 10px; font-size: 14px; }
