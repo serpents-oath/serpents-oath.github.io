@@ -13,8 +13,8 @@
 //   arrow    Golden Net / Plague Arrows: Teucer's gryphon / hydra arrow quests teach them      TEMPLE_PRICE x 1.5
 //   lesson   everything else (112 skills): a lesson quest for each pair, then the trainer     TEMPLE_PRICE x 1.5
 // (x1.5, x2, x3: rounded to 500, the proposal's rule.) There is NO play-time learning clock (Roy 30.10): the pace comes from the
-// prices and the quests' length only. Above job 1 the hall sells nothing without its quest; a lesson not built yet (tiers 3-5,
-// later phases: LESSON_BUILT) is sold nowhere.
+// prices and the quests' length only. Above job 1 the hall sells nothing without its quest; a lesson not built yet (the rogue's and
+// mage's tiers 3-5, a later phase: LESSON_BUILT) is sold nowhere.
 import { JOB_SKILLS } from './jobskills.js';
 import { FREE } from './jobt1data.js';
 import { FREE_WAR } from './jobs/warrior_data.js';
@@ -115,8 +115,15 @@ export const ultQuest = (o) => (o.job === 'mage' ? `q_ult_mag_${o.tier}_${o.path
 // is learnt when the quest is done; the second when her level reaches it, from the same trainer (no second quest). A lone
 // skill at the end of a tier is a lesson of its own. Lesson b of a tier asks for lesson a first. The quest opens at the level
 // of its first skill. Ids as the proposal's table: q_lesson_<job>[_<path>]_<tier><a|b|c> (the mage's shared ones without a path).
-// Only the lessons in LESSON_BUILT exist as quests (phase 1: tier 2); the others' skills are sold nowhere until they do.
-export const LESSON_BUILT = new Set([2]); // tiers whose lessons are in the game
+// Only the lessons in LESSON_BUILT exist as quests (jobs/lessons_all.js); the others' skills are sold nowhere until they do.
+// tiers whose lessons are in the game, by job ('*': every job's): job 2 (phase 1, lessons_t2.js); the warrior's and the
+// archer's jobs 3-5 (lessons_t345_war.js, lessons_t345_arc.js)
+export const LESSON_BUILT = {
+  '*': [2],
+  warrior: [3, 4, 5],
+  archer: [3, 4, 5],
+};
+export const lessonBuilt = (job, tier) => [...(LESSON_BUILT['*'] || []), ...(LESSON_BUILT[job] || [])].includes(+tier);
 const RAW = {};
 for (const [id, o] of Object.entries(JOB_SKILLS)) {
   const t = o.tier || 1;
@@ -140,7 +147,7 @@ export const LESSONS = []; // [{ id, job, path, tier, skills: [a, b?], lvl, afte
     for (let i = 0, n = 0; i < a.length; i += 2, n++) {
       const id = `q_lesson_${J3[job]}${path ? '_' + path.slice(0, 3) : ''}_${tier}${'abcdef'[n]}`;
       const L0 = { id, job, path: path || null, tier: +tier, skills: a.slice(i, i + 2).map((r) => r.id), lvl: a[i].lvl, after: prev,
-        master: job === 'warrior' ? 'kallimachos' : job === 'archer' ? 'atalanta' : job === 'rogue' ? 'autolycus' : path === 'asclepius' ? 'iaso' : 'circe', built: LESSON_BUILT.has(+tier) };
+        master: job === 'warrior' ? 'kallimachos' : job === 'archer' ? 'atalanta' : job === 'rogue' ? 'autolycus' : path === 'asclepius' ? 'iaso' : 'circe', built: lessonBuilt(job, tier) };
       LESSONS.push(L0); prev = id;
     }
   }
