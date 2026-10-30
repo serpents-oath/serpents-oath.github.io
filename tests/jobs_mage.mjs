@@ -434,11 +434,11 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
         const r = await page.evaluate(async (pth) => {
           const g = __g, P = g.jobPlaces.people, { MT } = await import('/js/online/jobs/magedata.js');
           const sib = g.shops.stock(P.list.find((p) => p.key === 'sibyl').shop), tel = g.shops.stock(P.list.find((p) => p.key === 'telchis').shop);
-          const mine = Object.keys(MT).filter((id) => MT[id].path === pth), other = Object.keys(MT).filter((id) => MT[id].path && MT[id].path !== pth);
+          const { SOURCE } = await import('/js/online/skillecon.js'), mine = Object.keys(MT).filter((id) => MT[id].path === pth && SOURCE[id]?.sold), other = Object.keys(MT).filter((id) => MT[id].path && MT[id].path !== pth);
           const ults = sib.filter((o) => MT[o.id]?.ult), sets = tel.filter((o) => /^set_(hecate_robes|asclepius_vestments)_/.test(o.id));
           return { missing: mine.filter((id) => !sib.some((o) => o.id === id)), other: sib.filter((o) => other.includes(o.id)).map((o) => o.id), ults: ults.map((o) => ({ id: o.id, can: o.can, note: o.note?.en })), sets: sets.map((o) => o.id), lv: sets.map((o) => o.min) };
         }, pth);
-        ok(`shops 16.2: the Sibyl shows every ${pth} spell, none of the other path's`, !r.missing.length && !r.other.length, r);
+        ok(`shops 16.2 + the skill economy: the Sibyl shows every ${pth} spell that is ever paid for (not the advancements' gifts), none of the other path's`, !r.missing.length && !r.other.length, r);
         ok(`shops 15.7: the Sibyl does not sell the ${pth} ultimates (the master teaches them after the trial)`, r.ults.length === 4 && r.ults.every((u) => u.can === false && /teaches the ultimate/.test(u.note || '')), r.ults);
         const set = pth === 'hecate' ? 'hecate_robes' : 'asclepius_vestments';
         ok(`shops 16.3 / 6.6: Telchis sells the six pieces of ${set} at her level, not the other path's`, r.sets.length === 6 && r.sets.every((id) => id.includes(set)), r.sets);
