@@ -13,9 +13,13 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=40&god=1&story=ch2&hour=11`);
+await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&nosave=1&lvl=40&god=1&story=ch2&hour=11`, { timeout: 300000 }); // (a loaded machine takes a while to serve the page)
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
 await sleep(1500);
+// the game draws a frame a second or less on a loaded machine: after a mouse move or a change, wait for the game's own frames
+// (the hover is read in its loop, hover.js), as well as the wall-clock pause, before reading what it did (bounded: 60 s)
+const frames = (n = 3) => page.evaluate((n) => Promise.race([new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), new Promise((r) => setTimeout(r, 60000))]), n);
+const settle = async (ms) => { await sleep(ms); await frames(); };
 
 // the cursor the browser shows at (x, y): the element there and its computed cursor (image-set url 1x, hotspot)
 const cursorAt = (x, y) => page.evaluate(([x, y]) => {
@@ -49,43 +53,43 @@ await page.evaluate(() => {
   const e = g.spawnEnemy('wolf', x, z, { level: 1, spawnFx: false }); e.maxHp = e.hp = 1e12; e.state = 'idle'; window.__wolf = e;
   g.updaters.push({ fn: () => { if (e.dead) return false; e.pos.x = x; e.pos.z = z; e.state = 'idle'; e.cd = 9; return true; } });
 });
-await sleep(1200);
+await settle(1200);
 let w = await screenOf('__wolf');
-await page.mouse.move(w.x, w.y); await sleep(350);
+await page.mouse.move(w.x, w.y); await settle(350);
 let c = await cursorAt(w.x, w.y);
 ok('wolf: #view takes hot-foe', /hot-foe/.test(c.cls), c.cls);
 ok('wolf: the sword cursor shows (hotspot at its tip, 2x for hi-DPI)', c.url === vars.foe && c.hx === 3 && c.hy === 3 && c.twox, c.raw);
 await shot('monster-day', w.x, w.y);
-await page.mouse.down(); await sleep(120);
+await page.mouse.down(); await settle(120);
 c = await cursorAt(w.x, w.y);
 ok('wolf: pressed shows the darker sword', c.url === vars['foe-hot'], c.raw);
 await shot('monster-day-press', w.x, w.y);
-await page.mouse.up(); await sleep(200);
+await page.mouse.up(); await settle(200);
 // empty ground: well to the side of V and the wolf
 const gx = 200, gy = 560;
-await page.mouse.move(gx, gy); await sleep(350);
+await page.mouse.move(gx, gy); await settle(350);
 c = await cursorAt(gx, gy);
 ok('ground: no hover class, the gold dart', !/hot-/.test(c.cls) && c.url === vars.aim, `${c.cls} ${c.raw}`);
 await shot('ground', gx, gy);
-await page.mouse.down(); await sleep(120);
+await page.mouse.down(); await settle(120);
 c = await cursorAt(gx, gy);
 ok('ground: pressed shows the darker dart', c.url === vars['aim-hot']);
-await page.mouse.up(); await sleep(200);
+await page.mouse.up(); await settle(200);
 // at night
-await page.evaluate(() => { __g.world.sky.hour = 22.5; }); await sleep(1500);
+await page.evaluate(() => { __g.world.sky.hour = 22.5; }); await settle(1500);
 w = await screenOf('__wolf');
-await page.mouse.move(w.x, w.y); await sleep(350);
+await page.mouse.move(w.x, w.y); await settle(350);
 c = await cursorAt(w.x, w.y);
 ok('wolf at night: the sword', c.url === vars.foe);
 await shot('monster-night', w.x, w.y);
-await page.evaluate(() => { __g.world.sky.hour = 11; }); await sleep(800);
+await page.evaluate(() => { __g.world.sky.hour = 11; }); await settle(800);
 // before she is armed (the opening) a click does not swing: no sword (the same rule as g.townPeace, both in main.js loop)
-await page.mouse.move(w.x, w.y); await sleep(300);
-const peace = await page.evaluate(async () => { const r = __g.player.rig, was = r.unarmed; r.unarmed = true; const s = []; for (let i = 0; i < 6; i++) { await new Promise((q) => setTimeout(q, 120)); s.push(__g.hover.state || '-'); } r.unarmed = was; return s; });
+await page.mouse.move(w.x, w.y); await settle(300);
+const peace = await page.evaluate(async () => { const r = __g.player.rig, was = r.unarmed, frame = () => new Promise((q) => requestAnimationFrame(q)); r.unarmed = true; const s = []; for (let i = 0; i < 6; i++) { await new Promise((q) => setTimeout(q, 120)); await frame(); s.push(__g.hover.state || '-'); } r.unarmed = was; return s; }); // (each look after a frame of the game's own)
 ok('wolf while a click would not swing: no sword', peace.slice(2).every((x) => x !== 'foe'), peace.join(','));
 await page.evaluate(() => { __g.storyFight = true; const e = __wolf; e.hp = 0; e.dead = true; __g.enemies = __g.enemies.filter((q) => !q.dead); });
-await sleep(400);
-await page.mouse.move(w.x, w.y); await sleep(350);
+await settle(400);
+await page.mouse.move(w.x, w.y); await settle(350);
 c = await cursorAt(w.x, w.y);
 ok('a dead wolf: the dart again', !/hot-/.test(c.cls), c.cls);
 
@@ -112,29 +116,29 @@ const vil = await page.evaluate(async () => {
 });
 ok('a villager to talk to was found', !!vil, JSON.stringify(vil));
 if (vil) {
-  await sleep(1500);
+  await settle(1500);
   const v = await screenOf('__vil', .9);
-  await page.mouse.move(v.x, v.y); await sleep(400);
+  await page.mouse.move(v.x, v.y); await settle(400);
   c = await cursorAt(v.x, v.y);
   ok('villager: #view takes hot-npc', /hot-npc/.test(c.cls), c.cls);
   ok('villager: the dart with the speech bubble', c.url === vars.talk && c.hx === 1 && c.hy === 1, c.raw);
   await shot('npc', v.x, v.y);
-  await page.mouse.down(); await sleep(120);
+  await page.mouse.down(); await settle(120);
   c = await cursorAt(v.x, v.y);
   ok('villager: pressed shows the darker bubble', c.url === vars['talk-hot']);
-  await page.mouse.up(); await sleep(300);
-  await page.mouse.move(v.x, v.y + 260); await sleep(400);
+  await page.mouse.up(); await settle(300);
+  await page.mouse.move(v.x, v.y + 260); await settle(400);
   c = await cursorAt(v.x, v.y + 260);
   ok('beside her: the dart', !/hot-/.test(c.cls), c.cls);
 }
 
 // ---- over a window: the dart, never the system cursor; and no sword or bubble kept under it
 await page.evaluate(() => { window.__vil = null; });
-await page.evaluate(() => __g.ui.invBtn.click()); await sleep(900); // the satchel
+await page.evaluate(() => __g.ui.invBtn.click()); await settle(900); // the satchel
 const win = await page.evaluate(() => { const el = document.getElementById('inventory'); if (!el || !el.offsetWidth) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.x + r.width * .78), y: Math.round(r.y + 30), id: 'inventory' }; });
 ok('a window opened', !!win, JSON.stringify(win));
 if (win) {
-  await page.mouse.move(win.x, win.y); await sleep(400);
+  await page.mouse.move(win.x, win.y); await settle(400);
   c = await cursorAt(win.x, win.y);
   ok('window: the gold dart (not the system cursor)', c.url === vars.arrow || c.url === vars.aim, `${c.tag} ${c.raw}`);
   ok('window: no hover class left on the view', await page.evaluate(() => !/hot-/.test(document.getElementById('view').className)));
