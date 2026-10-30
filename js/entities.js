@@ -1660,7 +1660,7 @@ export class Loot {
   constructor(g, id, n, x, z, model, color, ring = true) {
     this.g = g; this.id = id; this.n = n; this.t = 0;
     this.root = new THREE.Group(); const y = g.world.ground(x, z); this.base = y;
-    if (model) { model.scale.multiplyScalar(.8 * 1.3); this.root.add(model); this.model = model; } // (v31b, Roy: dropped items 30% bigger)
+    if (model) { model.scale.multiplyScalar(.8 * 1.3 * (id === 'drachma' ? 1.1 : 1)); this.root.add(model); this.model = model; } // (v31b, Roy: dropped items 30% bigger; Roy 30.10: the drachmas 10% more on top)
     this.glow = null;
     if (ring || !model) {
       const glow = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 14), new THREE.MeshBasicMaterial({ color: color || '#ffe08a', transparent: true, opacity: .6, depthWrite: false, fog: false }));

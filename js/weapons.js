@@ -3870,6 +3870,10 @@ const SKILL_DRAW = {
 Object.assign(SKILL_DRAW, BOOK_DRAW); // icons of the skill book (skillbook.js)
 export const addSkillDraw = (id, fn) => { SKILL_DRAW[id] = fn; }; // round 30: a skill painted by another module (mounts.js)
 export const EXTRA_ICONS = {}; // round 30: id -> () => data URL, for things that are not weapons, gear or items (mounts.js)
+// Roy 30.10 ("the coin is a bit weak to look at", option A): the drachma's icon is a drawn Athenian tetradrachm, Athena's
+// owl on warm gold with a glint (32 px pixel art), in place of the rendered heap of coins
+// that came out nearly white at the purse's size. Every place that shows the coin takes it (satchel, shops, selling, fusion)
+EXTRA_ICONS.drachma = () => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACL0lEQVR4nOWXv2sUQRTHPxt068PiBJsEiwTuhIBgl1KusAjYXG2RQrAKWN0fkPZaixTW2xxckWKxsLhCsAokAQOKggRc4UhlcRZrEd45Oz/fgGLht9m7uZn5fua9NzO38L+ryB0w6Jdt7PeLZpU1p7qzGL+f70X7PdpfeEHab6/b4u4zxy8JoDVOgbQ/r9ri9r08gEG/bE3jxfxMZb4z7K0/Pzn8zEWzKrIBQuaj5wedfj+u3nW+S7+dYY/NxxO4M3InX9ZIOrwApvlifsZoUsGydvrZ5iEQgM3xW3wR2Pgb5gB7+w8A+HB+3Zk7CvCnzE2I08sV1ayBZc3JdMuBcCIQU/3qOGluF+qLlw8B+PLmyNt/nRNn9YFiS+0ECb3o+8evAFSzht3tEoDD4+v19rwVnc1jPppU6/b6aAzgtAmEmMfkpMBeoTbftnzmp5erNAD83ush8+F9d2+bbT7z8dO+d65gEcZWfv7J3Rm+No0KcAvQLiRTZookpFJc0D2GbfkKcQNuLgy5PHK0u112zLUyd0HWOaC5jMyTTyMvgMZIwm8/Q6pmjQ4glkNTEnr7qRkTBEgdHGZxhiKgXYCocz0O+mV7Mt0CbnLpO1ZTOfYBhI5hSBShWQt2dLQ1EMq9yPmDYEZBBtunWCgK9uplfGj1XgAthAkSCnvKPAhgQ6RAYsYx8yiACSErTe11kdY8CSAQANODnsrcNIb0m1L2m1EKRGucDWCDhJT7bvjP9QuLnlygNuMENQAAAABJRU5ErkJggg==';
 // round 33 (GEAR, stage 8): the skill tile drawn at the icon's own 48 px instead of 24 px doubled: the carved bronze
 // frame with four gold rivets and the deep field lit from its centre (ordered dither) at full resolution; the 24 px
 // figure smoothed to 48 by EPX (its stair-steps become round curves), inked with a 1 px outline in a dark of its own
@@ -4007,6 +4011,7 @@ function pumpIcons(dl) {
 export function iconFor(id) {
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
+  if (id === 'drachma') { const pr = Promise.resolve(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
   const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
   iconCache.set(id, pr);
   return pr;
