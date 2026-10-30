@@ -428,10 +428,10 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     x.fillStyle = rgb(mix(hi, FIRE[0], .3)); x.fillRect(fromRight ? bxx + 4 : bxx - 9, byy - 29, 5, 1);
     // the fire
     for (let n = 0; n < 6; n++) {
-      const ph = (t * (1.6 + n * .23) + n * .37) % 1, fx = bxx - 7 + n * 3 + Math.sin(t * 6 + n), hgt = 8 + ((n * 7) % 4) * 2 + Math.sin(t * 9 + n * 2) * 2;
-      for (let j = 0; j < hgt; j++) { const q = j / hgt; x.fillStyle = rgb(FIRE[Math.min(3, Math.floor(q * 3 + ph * .9))], q > .8 ? .6 : 1); x.fillRect(Math.round(fx + Math.sin(t * 8 + j * .5 + n) * q * 1.5), byy - 31 - j, Math.max(1, Math.round((1 - q) * 2.4)), 1); }
+      const ph = (((t * (1.6 + n * .23) + n * .37) % 1) + 1) % 1, fx = bxx - 7 + n * 3 + Math.sin(t * 6 + n), hgt = 8 + ((n * 7) % 4) * 2 + Math.sin(t * 9 + n * 2) * 2;
+      for (let j = 0; j < hgt; j++) { const q = j / hgt; x.fillStyle = rgb(FIRE[Math.max(0, Math.min(3, Math.floor(q * 3 + ph * .9)))], q > .8 ? .6 : 1); x.fillRect(Math.round(fx + Math.sin(t * 8 + j * .5 + n) * q * 1.5), byy - 31 - j, Math.max(1, Math.round((1 - q) * 2.4)), 1); }
     }
-    for (let n = 0; n < 4; n++) { const ph = (t * .8 + n / 4) % 1; x.fillStyle = rgb(FIRE[1], 1 - ph); x.fillRect((bxx + Math.sin(n * 3 + t) * 6) | 0, (byy - 40 - ph * 34) | 0, 1, 1); }
+    for (let n = 0; n < 4; n++) { const ph = (((t * .8 + n / 4) % 1) + 1) % 1; x.fillStyle = rgb(FIRE[1], 1 - ph); x.fillRect((bxx + Math.sin(n * 3 + t) * 6) | 0, (byy - 40 - ph * 34) | 0, 1, 1); }
   }
 
   setHour(hour);
