@@ -3586,7 +3586,7 @@ function animateExt(r, dt, st, style, k) {
 
   // ---- actions (highest priority first) ----
   if (sk) {
-    skillPose(r, sk.id, sk.t, style, legsDone || !!sk.walk); // round 31: walking through a skill, her legs keep the walk (sk.walk, entities.js)
+    skillPose(r, sk.id, sk.t, style, legsDone || !!sk.walk, sk.v || 0); // round 31: walking through a skill, her legs keep the walk (sk.walk, entities.js)
     armsDone = true; legsDone = true;
   } else if (st.drag) { // hauling something heavy on a rope over her right shoulder (giants.js): both fists at the shoulder, leaning into it
     const s = Math.sin(r.phase * 2) * .035 * (st.moving ? 1 : .3);
@@ -3708,7 +3708,56 @@ function relaxExt(r, k) {
   if (m < 1e-3 && Math.abs(r.body.rotation.y) < 1e-3) r._ext = false;
 }
 
-function skillPose(r, id, t, style, seated) {
+// Roy 30.10 ("no attack should look like, or be in the style of, another"): skills of one job that share a pose (the mage's
+// cast x32, the archer's bowshot x17, the rogue's dash x10, the warrior's smash x9...) each play it their own way. A variant
+// (js/posevar.js, POSE_VAR[skill]: 1, 2, 3...; 0 = the pose as written) is the base pose with a body laid over it: how she
+// stands (kneeling, crouched low, a hop, a lunge, a wide straddle), the chest's turn (twisted left or right, a side bend, a
+// whole spin) and its pitch (leaning in, arched back), and where the base pose leaves the off hand free, what both hands
+// do (the weapon hand to the sky, at the foe or low at the ground; the free hand up, out at the foe, wide, at the chest or
+// swept back). The first 90 variants differ in stance, turn and pitch alone (the hands only add to it), so two variants
+// never play the same body even where a two-handed weapon or a pair keeps the hands. Timing is the base pose's own: the
+// overlay eases in and out with it (pvW) and leaves the start and the end as they were.
+// The joints it moves are kept as the base pose left them in the rig's undo list (r._undo, put back at the start of its
+// next frame, as carryV and bodyDyn do), so nothing builds up from frame to frame and every easing works on the pose beneath.
+export const PV_LEGS = ['', 'kneel', 'low', 'hop', 'lunge', 'wide'], PV_TURN = ['', 'twistL', 'twistR', 'tilt', 'spin'], PV_PITCH = ['', 'lean', 'arch'];
+const PV_HANDS = ['', 'Rfwd', 'Rlow'], PV_OFF = ['', 'Lup', 'Lfwd', 'Lside', 'Lchest', 'Lback'];
+const PV_ARMFREE = new Set(['cast', 'heal', 'thunder']); // (the base poses whose free hand only hangs: the hands may vary)
+const PV_AIM = new Set(['bowshot', 'throw', 'fireball', 'gaze']); // (a shot or a throw leaves her hand at the foe: no spin, half the twist)
+export function pvFeats(n) { // variant n -> its parts; n < 90: a stance x turn x pitch no other n under 90 has
+  const A = PV_LEGS.length, B = PV_TURN.length, C = PV_PITCH.length;
+  const d0 = n % A, q = Math.floor(n / A), d1 = (q + d0) % B, q2 = Math.floor(q / B), d2 = (q2 + d0 + d1) % C, d3 = (n * 7 + Math.floor(n / 18)) % (PV_HANDS.length * PV_OFF.length); // (the hands step on with every 18th too, so n and n + 18 never hold them alike)
+  return { legs: PV_LEGS[d0], turn: PV_TURN[d1], pitch: PV_PITCH[d2], hand: n ? PV_HANDS[d3 % 3] : '', off: n ? PV_OFF[Math.floor(d3 / 3)] : '' };
+}
+const pvAdd = (r, o, k, d) => { o[k] += d; };
+function poseVar(r, id, n, t, style, legs) {
+  const F = pvFeats(n), T = r.torso, w = win(t, 0, .16, .84, 1), two = style === 'twohand' || style === 'polearm', dual = style === 'dual';
+  const U = r._undo ||= []; for (const o of [T, r.head, r.body, r.hip, r.legL, r.legR, r.kneeL, r.kneeR, r.armL, r.armR, r.elbowL, r.elbowR, r.handL, r.handR]) if (o && !U.some((e) => e[0] === o)) U.push([o, o.quaternion.clone(), o.position.clone()]);
+  if (legs) {
+    const hz = r.hip.position.z;
+    if (F.legs === 'kneel') { const hy = .9 - .36 * w; r.hip.position.y = hy; const y = FOOT_Y - (hy - .02) - r.body.position.y; legIK(r, 'L', y, .3 * w - hz, -.08, 1); legIK(r, 'R', y + .2 * w, -.38 * w - hz, .08, 1); }
+    else if (F.legs === 'low') stance(r, .28 * w, .34 * w, .34 * w, 1, .06 + .14 * w);
+    else if (F.legs === 'lunge') { pvAdd(r, r.hip.position, 'z', .12 * w); stance(r, .2 * w, .58 * w, .5 * w, 1, .08); }
+    else if (F.legs === 'wide') stance(r, .14 * w, .04, .04, 1, .06 + .32 * w);
+    else if (F.legs === 'hop') { const h = Math.sin(PI * clamp((t - .1) / .7, 0, 1)); pvAdd(r, r.hip.position, 'y', .34 * h); pvAdd(r, r.legL.rotation, 'x', -.7 * h); pvAdd(r, r.legR.rotation, 'x', -.2 * h); if (r.kneeL) { pvAdd(r, r.kneeL.rotation, 'x', 1.1 * h); pvAdd(r, r.kneeR.rotation, 'x', .6 * h); } }
+  }
+  const aim = PV_AIM.has(id), tw = aim ? .3 : .62;
+  if (F.turn === 'twistL') pvAdd(r, T.rotation, 'y', tw * w);
+  else if (F.turn === 'twistR') pvAdd(r, T.rotation, 'y', -tw * w);
+  else if (F.turn === 'tilt' || (F.turn === 'spin' && aim)) { const sd = F.turn === 'tilt' ? 1 : -1; pvAdd(r, T.rotation, 'z', .32 * sd * w); pvAdd(r, r.head.rotation, 'z', -.16 * sd * w); } // (a shot's spin: a bend to the other side)
+  else if (F.turn === 'spin') pvAdd(r, r.body.rotation, 'y', -PI2 * smooth(clamp((t - .05) / .6, 0, 1)));
+  if (F.pitch === 'lean') { pvAdd(r, T.rotation, 'x', .36 * w); pvAdd(r, r.head.rotation, 'x', -.2 * w); }
+  else if (F.pitch === 'arch') { pvAdd(r, T.rotation, 'x', -.3 * w); pvAdd(r, r.head.rotation, 'x', -.28 * w); }
+  if (PV_ARMFREE.has(id) && !two && !dual) {
+    if (F.hand === 'Rfwd') { armIK(r, 'R', _hR.set(.2, .58, .52), w); aimHand(r, 'R', _dR.set(0, .25, 1), w); }
+    else if (F.hand === 'Rlow') { armIK(r, 'R', _hR.set(.28, .12, .42), w); aimHand(r, 'R', _dR.set(.1, -.7, .7), w); }
+    if (F.off === 'Lup') armIK(r, 'L', _hL.set(-.28, 1.05, .1), w);
+    else if (F.off === 'Lfwd') { armIK(r, 'L', _hL.set(-.14, .56, .56), w, _a.set(-1, -.4, -.2)); aimHand(r, 'L', _dL.set(0, 1, .15), w); }
+    else if (F.off === 'Lside') armIK(r, 'L', _hL.set(-.62, .55, .02), w);
+    else if (F.off === 'Lchest') armIK(r, 'L', _hL.set(-.02, .45, .24), w);
+    else if (F.off === 'Lback') armIK(r, 'L', _hL.set(-.34, .14, -.36), w);
+  }
+}
+function skillPose(r, id, t, style, seated, v = 0) {
   const T = r.torso, two = style === 'twohand' || style === 'polearm', dual = style === 'dual';
   const legs = !seated;
   switch (id) {
@@ -4005,6 +4054,7 @@ function skillPose(r, id, t, style, seated) {
     }
     default: break;
   }
+  if (v) poseVar(r, id, v, t, style, legs); // (Roy 30.10: this skill's own way of playing the pose, js/posevar.js)
 }
 const PI2 = Math.PI * 2, PI = Math.PI;
 

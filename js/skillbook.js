@@ -556,7 +556,7 @@ function clock(fx, c, r, life) {
   });
 }
 // a giant ghost blade swept round her (Titans' Edge): from +arc/2 to -arc/2 over `sweep` s
-function giantBlade(fx, p, r, arc, sweep, facing) {
+function giantBlade(fx, p, r, arc, sweep, facing, op = 1) { // (op: a fainter ghost of the blade, Titans' Edge)
   const grp = new THREE.Group(), blade = new THREE.Group(); grp.add(blade);
   const out = mesh(boxG(), glow('#9fc8ff', .5), blade), core = mesh(boxG(), glow('#ffffff', .9), blade), hilt = mesh(boxG(), glow('#ffd890', .9), blade);
   out.scale.set(.7, .16, r); out.position.z = r / 2 + .4; core.scale.set(.28, .1, r * .98); core.position.z = r / 2 + .4; hilt.scale.set(1.3, .18, .2); hilt.position.z = .4;
@@ -564,7 +564,7 @@ function giantBlade(fx, p, r, arc, sweep, facing) {
   return fx.add(grp, sweep + .3, (e, k) => {
     const u = Math.min(1, e.t / sweep), s = u * u * (3 - 2 * u); grp.rotation.y = facing + arc / 2 - arc * s;
     const f = e.t > sweep ? 1 - (e.t - sweep) / .3 : Math.min(1, e.t * 10);
-    out.material.opacity = .5 * f; core.material.opacity = .9 * f; hilt.material.opacity = .9 * f;
+    out.material.opacity = .5 * f * op; core.material.opacity = .9 * f * op; hilt.material.opacity = .9 * f * op;
   });
 }
 
@@ -1646,7 +1646,11 @@ export const BOOK_CAST = {
     return once(.44, () => {
       const fx = g.skillFx, f0 = p.facing;
       giantBlade(fx, p, s.radius, s.arc, .26, f0);
-      sweepArc(fx, p, { r: s.radius + .4, arc: s.arc, color: '#9fc8ff', edge: '#ffffff', life: .55, y: 1, inner: .25, flip: true });
+      // Roy 30.10 ("no attack should look like, or be in the style of, another"; Prometheus' Arc swept the same crescent of
+      // light): no crescent here. The titan's sword passes alone, two fainter ghosts of it a beat behind, and its point ploughs
+      // the ground along the arc, stone chips and grit thrown up as it goes (Prometheus' Arc: a crescent of blue fire)
+      for (const [d, op] of [[.05, .45], [.1, .2]]) fx.after(d, () => giantBlade(fx, p, s.radius, s.arc, .26, f0, op));
+      for (let i = 0; i < 7; i++) fx.after(.03 + i * .036, () => { const a = f0 + s.arc / 2 - s.arc * (i + .5) / 7, x = p.pos.x + Math.sin(a) * (s.radius + .3), z = p.pos.z + Math.cos(a) * (s.radius + .3); g.fx.spawn(V3(x, p.pos.y + .2, z), 3, { colors: ['#8a8a96', '#5a5a66', '#cfe4ff'], speed: 3, gravity: 9, life: .5, size: .16, spread: .4 }); });
       const hit = new Set();
       for (let k = 0; k < 5; k++) fx.after(k * .055, () => {
         for (const e of foes(g, p.pos.x, p.pos.z, s.radius + .6)) if (!hit.has(e) && inCone(p, e, s.radius + .6, s.arc / 2, f0)) { hit.add(e); g.hitEnemy(e, s.power, true, p.pos, { knock: s.knock, stagger: .6, magic: true, ticks: 2 }); }

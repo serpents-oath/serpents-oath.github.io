@@ -715,7 +715,7 @@ export class Vehicles {
     if (p.calmT > 6 && !p.dead) H.hp = Math.min(H.maxHp, H.hp + dt * H.maxHp * .0054); // as on foot (entities.js): 70% slower than the old .018
     if (p.skillT >= 0) {
       p.skillT += dt / (p.skillDur || .5);
-      p.anim.skill = { id: p.skillAnim, t: Math.min(1, p.skillT) };
+      p.anim.skill = { id: p.skillAnim, t: Math.min(1, p.skillT), v: p.skillPV || 0 };
       p.skillTick?.(dt, p.skillT);
       if (p.skillT >= 1) { p.skillT = -1; p.anim.skill = null; p.skillTick = null; }
     } else if (p.drinkT >= 0) {

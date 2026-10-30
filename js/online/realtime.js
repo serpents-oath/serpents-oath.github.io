@@ -324,7 +324,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     const atk = p.atk ?? -1, roll = p.roll ?? -1, sk = p.skillT ?? -1, dr = p.drinkT ?? -1, ch = p.cheerT ?? -1;
     if (atk >= 0 && (!(was.atk >= 0) || atk < was.atk || p.move !== was.move)) queueAct('a', p.anim?.combo ?? p.combo ?? 0, round(p.atkDur || .5), typeof p.anim?.move === 'string' ? p.anim.move.slice(0, 16) : 0);
     else if (roll >= 0 && (!(was.roll >= 0) || roll < was.roll)) queueAct('r', .38);
-    else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim) queueAct('s', String(p.skillAnim).slice(0, 24), round(p.skillDur || .5));
+    else if (sk >= 0 && (!(was.sk >= 0) || sk < was.sk || p.skillId !== was.skId) && p.skillAnim) queueAct('s', String(p.skillAnim + (p.skillPV ? '~' + p.skillPV : '')).slice(0, 24), round(p.skillDur || .5)); // ('cast~3': the pose and the skill's way of playing it, js/posevar.js)
     else if (dr >= 0 && !(was.dr >= 0)) queueAct('d', 1.15);
     else if (ch >= 0 && !(was.ch >= 0)) queueAct('c', 1.1);
     was = { atk, roll, sk, dr, ch, move: p.move, skId: p.skillId };

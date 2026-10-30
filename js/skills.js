@@ -22,6 +22,7 @@ import { itemInfo } from './catalog.js';
 import { pxGlow, pxTag, pxify, PX, fxCount, fxLow, sparkTexture } from './pxfx.js';
 import { SkillCore } from './skillcore.js'; // v31: the Path of Ascent's combat core and its packs
 import { castCatalog } from './skillpacks/index.js';
+import { POSE_VAR } from './posevar.js'; // (Roy 30.10: each skill its own way of playing a shared pose)
 // round 33 (Roy's spec §18): every skill works with every weapon. The one adaptation layer (skilltree.js WEAPON_ADAPT) runs here,
 // once: a skill's old weapon requirement becomes an affinity, and the weapon in hand decides pose, reach, trail and icon.
 adaptAllSkills();
@@ -143,7 +144,7 @@ export function castSkill(g, id) {
   p.skillAdapt = adapt; p.skillDual = adapt.dual ? s.dualPattern || null : null; // (addendum §6: how a pair shows this skill's hits; never extra hits)
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
-  p.skillId = id; p.skillAnim = s.anim; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
+  p.skillId = id; p.skillAnim = s.anim; p.skillPV = POSE_VAR[id] || 0; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
   p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id) || !!s.carry; // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
   // the cast's token: the skill's delayed blows (SkillFx.after) made while it runs belong to it, and die with it if cut
   const fx = g.skillFx, tok = p.skillToken = { id, cancelled: false, serial: (p.skillSerial = (p.skillSerial || 0) + 1) };
