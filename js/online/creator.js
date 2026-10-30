@@ -96,7 +96,10 @@ export function openCreator(scene, ctx) {
     try {
       fresh = makeHero(st.a);
       const A = parts(rig), B = parts(fresh);
-      if (A.length !== B.length || A.some((m, i) => m.geometry !== B[i].geometry && (m.geometry.attributes.position.count !== B[i].geometry.attributes.position.count || m.parent?.name !== B[i].parent?.name))) return false;
+      // (a hand's mesh takes the shape of its grip, js/hands.js: the live hand holds the weapon, the one built aside is open;
+      // the same part all the same)
+      const hand = (o) => { for (; o; o = o.parent) if (o.userData?.hand) return true; return false; };
+      if (A.length !== B.length || A.some((m, i) => m.geometry !== B[i].geometry && !(hand(m) && hand(B[i]) && m.name === B[i].name) && (m.geometry.attributes.position.count !== B[i].geometry.attributes.position.count || m.parent?.name !== B[i].parent?.name))) return false;
       A.forEach((m, i) => { m.material = B[i].material; if ('dm0' in B[i].userData) m.userData.dm0 = B[i].userData.dm0; else delete m.userData.dm0; });
       if (rig.hd && fresh.hd) for (const k of ['eo', 'lo', 'skin', 'fm']) rig.hd[k] = fresh.hd[k];
       rig.s = fresh.s; rig._toned = fresh._toned;
