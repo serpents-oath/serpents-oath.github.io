@@ -85,6 +85,7 @@ import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
 import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
+import { translateSettingsRow } from './online/translate.js'; // Roy 30.10: spontaneous translation (online only)
 
 const canvas = document.getElementById('view');
 const R = createRenderer(canvas);
@@ -2153,6 +2154,7 @@ function togglePause(tab, mode) {
     if (padOn() && !navigator.getGamepads?.().some((p) => p?.connected)) ui.toast(t({ he: 'חברו שלט ולחצו על כפתור כלשהו', en: 'Connect a controller and press any button', es: 'Conecta un mando y pulsa cualquier botón' }), 3200);
   };
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
+  if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages
   if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off
   if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
