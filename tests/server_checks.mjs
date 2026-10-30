@@ -42,7 +42,8 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     const pg = await startPg({ db: 'server_checks' });
-    ok('sql: every migration applies on a fresh database, server_checks, creator_looks, then quest_items last', pg.files.at(-3) === '20261106120000_server_checks.sql' && pg.files.at(-2) === '20261107150000_creator_looks.sql' && pg.files.at(-1) === '20261108120000_quest_items.sql', pg.files.slice(-3));
+    { const i = pg.files.indexOf('20261106120000_server_checks.sql'); // (later migrations follow: the skill economy's, 20261108130000)
+      ok('sql: every migration applies on a fresh database, server_checks, creator_looks, then quest_items in order', i >= 0 && pg.files[i + 1] === '20261107150000_creator_looks.sql' && pg.files[i + 2] === '20261108120000_quest_items.sql', pg.files.slice(-4)); }
     ok('sql: the job_quest table holds the migration\'s rows', +pg.one('select count(*) from private.job_quest') === sqlQuests.length && sqlQuests.length === 28, sqlQuests.length);
     const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
     const mk = (uid, name) => pg.one(`select (public.create_character('${name}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, uid);
