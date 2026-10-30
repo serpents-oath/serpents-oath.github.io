@@ -458,9 +458,9 @@ if (want('campaign')) {
     const look = async (port) => {
       const { page, ctx } = await openGame(browser, port, { mode: 'campaign', lvl: 60, w: 640, h: 360, label: 'campaign' + port });
       const r = await page.evaluate(async () => {
-        const g = __g, { SKILLS } = await import('/js/weapons.js'), Q = await import('/js/quests.js'), C = await import('/js/catalog.js');
+        const g = __g, { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), Q = await import('/js/quests.js'), C = await import('/js/catalog.js'); // (CD_MUL: the cooldowns as written; master since 08fa948 reads them 20% shorter, ultimates aside)
         const ids = ['spearrain', 'storm', 'chain', 'skill_011', 'skill_006', 'skill_020', 'skill_018', 'skill_054', 'skill_089', 'skill_080', 'skill_023', 'skill_013', 'skill_044', 'skill_035', 'skill_084', 'skill_039', 'skill_068', 'skill_062', 'skill_083', 'skill_056', 'skill_072', 'zephyr', 'pierce'];
-        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ n: s.name, d: s.desc, p: s.power, m: s.mana, cd: s.cd, nd: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => [h.beu, h.at]), t: s.cat?.tags, tg: s.cat?.tgt })]; }));
+        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ n: s.name, d: s.desc, p: s.power, m: s.mana, cd: +(s.ult ? s.cd : s.cd / CD_MUL).toFixed(6), nd: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => [h.beu, h.at]), t: s.cat?.tags, tg: s.cat?.tgt })]; }));
         return { sk, arc: Object.keys(SKILLS).filter((id) => /^arc_/.test(id)), sets: C.SETS.map((s) => s.id).join(), scy: !!C.BASES.set_scythian_bow, quests: Q.QUESTS.filter((q) => /^q_(job_arc|ult_arc|arrows_)/.test(q.id)).map((q) => q.id), jobExt: !!g.jobExt, ja: !!g.jobArcher, aq: !!g.archerQuests };
       });
       await ctx.close(); return r;
