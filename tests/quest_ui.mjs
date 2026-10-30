@@ -115,7 +115,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     ok('banner: centred left to right (within 2 px)', b1 && Math.abs(b1.cx - b1.vw / 2) <= 2, b1 && `${b1.cx} vs ${b1.vw / 2}`);
     ok('banner: its middle at 25% of the screen height (within 2 px)', b1 && Math.abs(b1.cy - b1.vh * .25) <= 2, b1 && `${b1.cy} vs ${b1.vh * .25}`);
     ok('banner: it never takes a click (pointer-events none)', b1 && b1.pe === 'none');
-    await snap(page, 'banner_midgame.png');
+    await page.waitForTimeout(450); await snap(page, 'banner_midgame.png');
     await page.evaluate(async () => { __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 120)); });
     const b2 = await bannerBox(page);
     ok('banner: the next pickup updates it in place (2/3, the same element)', b2 && b2.n === '2/3' && b2.ident === b1?.ident, JSON.stringify(b2));
