@@ -34,11 +34,11 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const own = (m) => { m.material.userData.own = true; m.geometry.userData.own = true; return m; };
 const glow = (color, op = .6, add = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, fog: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, side: THREE.DoubleSide });
 const hand = (p, side = 'R') => { const h = p.rig?.['hand' + side]; if (h) { const v = V3(); h.getWorldPosition(v); return v; } return V3(p.pos.x + Math.sin(p.facing) * .4, p.pos.y + 1.25, p.pos.z + Math.cos(p.facing) * .4); };
-const SRC = { // (the hall's teacher, from job 2; never a gift of the advancement: each tier gives its first two, 7.3)
-  warrior: L('נלמד אצל אניו, כוהנת ארס, בשדה מרתון, מעבודה 2', 'Taught by Enyo, priestess of Ares, on the Plain of Marathon, from job 2'),
-  archer: L('נלמד אצל איפיגניה, כוהנת ארטמיס, בחורשה, מעבודה 2', "Taught by Iphigenia, Artemis' priestess, in the grove, from job 2"),
-  rogue: L('נלמד אצל אגמדה במאורת אוטוליקוס, מעבודה 2', "Taught by Agamede in Autolycus' den, from job 2"),
-  mage: L('נלמד אצל הסיבילה במקדש הקטה, מעבודה 2 (בשתי הדרכים)', 'Taught by the Sibyl at the Temple of Hecate, from job 2 (both paths)'),
+const SRC = { // (Roy 30.10: never sold; Hermes gives it at the end of the Herald's Road, from job 2: jobs/mobility_quest.js)
+  warrior: L('מתנת הרמס בסוף "דרכו של הכרוז" (כירון, מעבודה 2 ורמה 40)', "Hermes' gift at the end of The Herald's Road (Chiron, from job 2 and level 40)"),
+  archer: L('מתנת הרמס בסוף "דרכו של הכרוז" (כירון, מעבודה 2 ורמה 40)', "Hermes' gift at the end of The Herald's Road (Chiron, from job 2 and level 40)"),
+  rogue: L('מתנת הרמס בסוף "דרכו של הכרוז" (כירון, מעבודה 2 ורמה 40)', "Hermes' gift at the end of The Herald's Road (Chiron, from job 2 and level 40)"),
+  mage: L('מתנת הרמס בסוף "דרכו של הכרוז" (כירון, מעבודה 2 ורמה 40; בשתי הדרכים)', "Hermes' gift at the end of The Herald's Road (Chiron, from job 2 and level 40; both paths)"),
 };
 
 // ------------------------------------------------------------------------------------------- moving her

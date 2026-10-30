@@ -28,6 +28,7 @@ import { TEMPLE_PRICE } from '../skillcat.js';
 import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
+import { questOnly } from './questskills.js'; // (Roy 30.10: a job quest's gift has no price: the mobility skills)
 import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back; no quest shortcut, Roy 29.10)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -127,7 +128,7 @@ export const offJob = (id) => OFF_JOB[catOf(id)] || (GEAR[id]?.slot === 'shield'
 
 // what a learnt skill cost her at a temple (shops.js skillCost / skillcat.js catPrice), or 0: a quest's or a god's gift was free
 export function paidPrice(id) { // (exported: jobsbeta.js and tests/jobs_beta.mjs, the server's price table)
-  const s = SKILLS[id]; if (!s || s.mount || s.gift || QUESTS.some((q) => q.reward?.skill === id)) return 0;
+  const s = SKILLS[id]; if (!s || s.mount || s.gift || questOnly(id) || QUESTS.some((q) => q.reward?.skill === id)) return 0; // (questOnly: a job quest's gift, questskills.js)
   return s.catalog ? Math.round(TEMPLE_PRICE(s.unlock) * (s.ult ? 1.5 : 1) / 50) * 50 : TEMPLE_PRICE(s.unlock);
 }
 

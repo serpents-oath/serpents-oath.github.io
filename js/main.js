@@ -32,7 +32,7 @@ import { installJobRogue } from './online/jobs/rogue.js'; // BETA ONLINE JOBS ph
 import { installJobWarrior } from './online/jobs/warrior.js'; import { installWarriorQuests } from './online/jobs/warrior_quests.js'; // BETA ONLINE JOBS phase 7: the warrior's tiers 2-5, its quests and shops (installed below, online only)
 import { installJobArms } from './online/jobarms.js'; // BETA ONLINE JOBS phase 4: the archer's, rogue's and mage's weapons and off hands (installed below, online only)
 import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (installed below, online only)
-import { installJobMobility } from './online/jobs/mobility.js'; // BETA ONLINE JOBS (Roy 30.10): each job's own move at its tier 2 (installed below, online only)
+import { installJobMobility } from './online/jobs/mobility.js'; import { installMobilityQuest } from './online/jobs/mobility_quest.js'; import { installQuestSkills } from './online/questskills.js'; // BETA ONLINE JOBS (Roy 30.10): each job's own move at its tier 2 (installed below, online only)
 import { installSynergy } from './online/synergy.js'; // BETA ONLINE JOBS phase 8: party statuses, reactions, the boss Break gauge, the caps (installed below, online only)
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
@@ -866,7 +866,7 @@ if (isOnline()) installOnlineProgress(g, { client: online }); // BETA ONLINE Pha
 if (isOnline()) { installJobs(g, { ui }); installJobsUi(g, { ui }); installJobArms(g, { ui }); installJobT1(g, { ui }); installMage(g, { ui }); installJobRogue(g, { ui }); } // BETA ONLINE JOBS: g.jobs (jobs.js), its buttons and windows (jobsui.js), the jobs' weapons (jobarms.js); never in the campaign
 if (isOnline()) installJobArcher(g, { ui }); // BETA ONLINE JOBS phase 7: the archer's tiers 2-5 (js/online/jobs/archer.js; after jobt1.js); never in the campaign
 if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui }); } // BETA ONLINE JOBS phase 7 (warrior): its skills of tiers 2-5 (jobs/warrior.js), quests, trials and shops (jobs/warrior_quests.js); never in the campaign
-if (isOnline()) installJobMobility(g); // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs
+if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); installQuestSkills(g); } // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs; the only way to them is the Herald's Road (jobs/mobility_quest.js, a 4-stage quest; questskills.js grants a quest's skill)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
 
 // ---------------- HUD sync ----------------

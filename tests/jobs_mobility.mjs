@@ -2,14 +2,20 @@
 // מקצוע"): each job's own move at its tier 2 (js/online/jobs/mobility.js, mobility_data.js).
 //   table     each job has exactly one, at tier 2, in the job lock's table (jobskills.js) at its tier's first level; no damage
 //   play      online, one page, the four jobs in turn (the stand-in server, js/online/jobsdev.js): locked before job 2 and for
-//             another job; sold at the hall from job 2; on open ground it carries her its distance (the archer's and the mage's
+//             another job; never sold at the hall (Roy 30.10: the Herald's Road is the only way); on open ground it carries her its distance (the archer's and the mage's
 //             to where they were shown they would land) with its mana and its cooldown (20% off: not an ultimate); against a
 //             wall she stops short of it and never goes through; at the water's edge she stays on the shore; mid-fight (a
 //             swing cut, foes on her) it goes; the warrior ploughs a foe aside, the rogue trips one; the pose is the other
 //             players' too (avatars.js plays the skill's anim on the same animateRig); no page errors
 //   pad       the controller (gamepad.js): the left stick faces her, Y casts skill 1: she goes the way the stick points
 //   media     (only when asked: node tests/jobs_mobility.mjs media) a frame strip and a GIF of each to MEDIA (default the scratchpad)
-//   node tests/jobs_mobility.mjs [table|play|pad|media]   Env: PORT (9761), JOBS (warrior,archer,rogue,mage), MEDIA
+//   quest     (Roy 30.10: "a 4-stage quest combining 4 different cities ... a mini-boss ... all jobs do the same quest") the Herald's
+//             Road (js/online/jobs/mobility_quest.js): the table (4 stages, 4 cities, every place and foe real, the mini-boss, EXP inside
+//             the level-40 road's), its pace (~90 min by the online pacing numbers); then for each job: Chiron offers it at job 2 /
+//             level 40 (not before), all 4 stages walked through the quests' own hooks (the towns' people talked to, the herms and
+//             the tripod used, kills sent to onKill, the Navel visited, the bag's chest opened, Podarge fought and felled), the
+//             record saved mid-way comes back on a new Quests, and at the end she holds her own job's move and no other's
+//   node tests/jobs_mobility.mjs [table|play|pad|quest|media]   Env: PORT (9761), JOBS (warrior,archer,rogue,mage), MEDIA
 import { ok, tally, serve, browserUp, openGame, quiet, freshServer, ROOT } from './jobs_testkit.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile, rm } from 'node:fs/promises';
@@ -134,9 +140,9 @@ if (want('play') || want('pad') || want('media')) {
         const st = await page.evaluate(([id, job]) => { const g = __g, J = g.jobs, others = Object.entries(g.jobMobility.MOB).filter(([, m]) => m.job !== job).map(([k]) => k), H = g.hero;
           for (const k of [id, ...others]) if (!H.skills.includes(k)) H.skills.push(k);
           const P = g.jobPlaces?.people, tr = { warrior: 'enyo', archer: 'iphigenia', rogue: 'agamede', mage: 'sibyl' }[job], npc = P?.list?.find((p) => p.key === tr)?.shop, offer = npc ? g.shops.stock(npc).find((o) => o.id === id) : null;
-          return { tier: J.tier, active: J.active, lock: J.skillLock(id), other: others.map((k) => J.skillLock(k)), offer: offer && { tier: offer.tier, min: offer.min, can: offer.can !== false, note: offer.note?.en || null, name: offer.name?.en } }; }, [id, job]);
+          return { tier: J.tier, active: J.active, lock: J.skillLock(id), other: others.map((k) => J.skillLock(k)), trainerN: npc ? g.shops.stock(npc).length : 0, offer: offer && { tier: offer.tier, min: offer.min, can: offer.can !== false, note: offer.note?.en || null, name: offer.name?.en } }; }, [id, job]);
         ok(`${job}: ${id} is locked for a job-1 ${job} ('tier'), free at job 2, locked for the other three jobs ('job')`, lock1 === 'tier' && st.tier === 2 && st.active === job && st.lock === null && st.other.every((x) => x === 'job'), { lock1, ...st, wear });
-        ok(`${job}: ${id} is sold at the hall from job 2 (level 40; no tier note)`, !!st.offer && st.offer.tier === 2 && st.offer.min === 40 && !st.offer.note, st.offer);
+        ok(`${job}: ${id} is not sold at the hall (the Herald's Road is the only way to it)`, !st.offer && st.trainerN > 0, st);
         // ---- open ground: the whole distance, its mana and cooldown
         const at = await page.evaluate(([x, z, d]) => window.__M.open(x, z, d), [home.x, home.z, M.dist]);
         const c1 = await page.evaluate(([id, at]) => window.__M.cast(id, at), [id, at]);
@@ -209,6 +215,121 @@ if (want('play') || want('pad') || want('media')) {
       }
     }
     ok('no page errors', errors.length === 0, errors.slice(0, 3));
+    await page.context().close();
+  } finally { await browser.close(); srv.close(); }
+}
+// ------------------------------------------------------------------------------------------------ quest (the Herald's Road)
+if (want('quest')) {
+  const srv = await serve(ROOT, PORT + 1), browser = await browserUp();
+  try {
+    const { page, errors } = await openGame(browser, PORT + 1, { lvl: 40, w: 960, h: 540, label: 'herald' });
+    await quiet(page);
+    // ---- the table: 4 stages in 4 different cities, every place and foe real, a mini-boss, the reward follows the job
+    const tbl = await page.evaluate(async () => {
+      const g = __g, { ETYPES } = await import('/js/entities.js'), T = await import('/js/terrain.js'), { expFor } = await import('/js/pacing.js');
+      const HR = g.heraldRoad, q = HR.HQ, bad = [];
+      for (const s of q.steps) {
+        const pl = s.at || s.who?.place; if (pl && !T.PLACES[pl]) bad.push('place ' + pl);
+        for (const t of [...(s.type || []), ...(s.hunt || []), ...(s.guards || []).map((x) => x.type)]) if (!ETYPES[t]) bad.push('type ' + t);
+        for (const k of ['he', 'en', 'es']) if (!s.text?.[k]) bad.push('text ' + k);
+      }
+      const stages = [1, 2, 3, 4].map((n) => { const ss = q.steps.filter((s) => s.stage === n); const c = new Set(ss.map((s) => s.at === 'omphalos' ? 'delphoi' : s.at || s.who?.place)); return { n, steps: ss.length, city: [...c], kinds: ss.map((s) => s.k), kind: T.PLACES[[...c][0]]?.kind }; });
+      const war2 = g.quests && (await import('/js/quests.js')).QUESTS.find((x) => x.id === 'q_job_war_2');
+      return { bad, stages, every: q.steps.every((s) => s.stage >= 1 && s.stage <= 4), boss: q.steps.filter((s) => s.boss).map((s) => s.id), lvl: q.lvl, tier: q.tier, exp: q.reward.exp, war2: war2?.reward?.exp, ext: !!q.ext, title: q.title, offer: ['he', 'en', 'es'].every((k) => q.offer[k] && q.title[k]), inTable: !!(await import('/js/quests.js')).QUESTS.find((x) => x.id === HR.QID) };
+    });
+    ok('quest: the Herald\'s Road is in the quests\' table (ext, from level 40 and job 2), its title and offer in he/en/es', tbl.inTable && tbl.ext && tbl.lvl === 40 && tbl.tier === 2 && tbl.offer, tbl.title);
+    ok('quest: 4 stages, each in its own city (Thebes, Delphi, Naupaktos, Olympia), every step in a stage', tbl.every && tbl.stages.length === 4 && tbl.stages.every((x) => x.city.length === 1) && new Set(tbl.stages.map((x) => x.city[0])).size === 4 && tbl.stages.map((x) => x.city[0]).join() === 'thebai,delphoi,naupaktos,olympia', tbl.stages);
+    ok('quest: each stage opens with a talk to a townsperson there and does something besides', tbl.stages.every((x) => x.kinds[0] === 'talk' && x.steps >= 3), tbl.stages.map((x) => x.kinds.join('/')));
+    ok('quest: one mini-boss (Podarge, stage 4); every place, foe and text is real', tbl.boss.join() === 'podarge' && !tbl.bad.length, tbl.bad);
+    ok(`quest: its EXP (${tbl.exp}) is the level-40 road's (q_job_war_2: ${tbl.war2}), already inside the server's EXP bucket`, tbl.exp > 0 && tbl.exp === tbl.war2);
+    // ---- the pace: ~90 min (20-25 a stage) by the online pacing numbers (README of the estimate: the report / mobility_quest.js)
+    {
+      const P = await page.evaluate(async () => (await import('/js/online/jobs/mobility_quest.js')).PACE_MIN()); ok(`quest: the pace estimate is ${P?.total} min (stages ${P?.stages?.join(' / ')}): 80-100 in all, 17-27 a stage`, P && P.total >= 80 && P.total <= 100 && P.stages.every((m) => m >= 17 && m <= 27), P);
+    }
+    const KIT2 = `window.__H = (() => {
+      const g = __g, Q = () => g.quests, HR = g.heraldRoad, q = HR.HQ;
+      const tw = (secs) => new Promise((res) => { const t0 = g.time; const f = () => (g.time >= t0 + secs ? res() : setTimeout(f, 40)); f(); });
+      const until = async (fn, secs = 60) => { const t0 = performance.now(); while (performance.now() - t0 < secs * 1000) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 150)); } return null; };
+      const quietUi = () => { const keep = { say: g.S.say, talk: g.S.talk, offer: g.ui.questOffer }; g.S.say = async () => {}; g.S.talk = async () => {}; g.ui.questOffer = async () => true; return () => { g.S.say = keep.say; g.S.talk = keep.talk; g.ui.questOffer = keep.offer; }; };
+      const cur = () => { const s = Q().step(q); return s ? { i: Q().act[q.id].s, k: s.k, id: s.id || null, stage: s.stage, at: s.at || s.who?.place } : null; };
+      // one step, played through the quests' own hooks
+      async function play() {
+        const s = Q().step(q), i = Q().act[q.id].s, out = { i, k: s.k, stage: s.stage };
+        const moved = () => !Q().act[q.id] || Q().act[q.id].s !== i;
+        if (s.k === 'talk') {
+          const T = await import('/js/terrain.js'), pl = T.PLACES[s.who.place]; await g.teleport(pl.x + 6, pl.z + 6); await tw(.5);
+          const npc = await until(() => Q().npcFor(s.who), 90); out.npc = !!npc;
+          if (npc) { await g.teleport(npc.pos.x + 1.5, npc.pos.z + 1.5); await tw(.3); const back = quietUi(); try { Q().busy = false; npc.talking = false; await Q().talk(npc); } finally { back(); } }
+        } else if (s.k === 'use') {
+          const sp = Q().spotFor(q, s); await g.teleport(sp.x + 1, sp.z + 1); await tw(.5);
+          const rec = Q().placed.get(q.id + ':' + i); out.shrine = !!rec?.feature; rec?.interact?.onUse?.();
+        } else if (s.k === 'kill') {
+          const c = await import('/js/terrain.js').then((T) => T.PLACES[s.at]); const type = (s.type || s.hunt)[0];
+          await g.teleport(c.x + 40, c.z + 40); await tw(.4); out.n = s.n; out.type = type;
+          for (let k = 0; k < s.n; k++) Q().onKill({ type, pos: { x: c.x + 30, z: c.z + 30 }, animal: false, dead: true });
+        } else if (s.k === 'visit') {
+          const T = await import('/js/terrain.js'), pl = T.PLACES[s.at]; await g.teleport(pl.x + 2, pl.z + 2); await tw(1);
+        } else if (s.k === 'chest') {
+          const sp = Q().spotFor(q, s); await g.teleport(sp.x + 2, sp.z + 2); await tw(.5);
+          const c = Q().placed.get(q.id + ':' + i)?.chest; out.chest = !!c;
+          await until(() => c && (c.foes.length || c.guardsDone), 30); out.guards = c?.foes?.length || 0;
+          for (let k = 0; k < 8 && !moved(); k++) { // (the guards can be called again by the chest's own tick: fell them, then try the lid)
+            for (const e of c?.foes || []) if (!e.dead) { e.hp = 1; e.damage?.(1e9, g.player.pos, {}); if (!e.dead) e.die?.(); }
+            await tw(.6); c?.interact?.onUse?.(); await until(moved, 3);
+          }
+          out.lid = c && { opened: !!c.opened, opening: !!c.opening, guardsDone: !!c.guardsDone, prop: !!c.prop, left: c.foes.filter((e) => !e.dead).length };
+        } else if (s.k === 'ext' && s.id === 'podarge') {
+          const sp = Q().spotFor(q, s); await g.teleport(sp.x + 2, sp.z + 2); await tw(.3);
+          out.fight = await until(() => HR.fightState(), 60); out.hero = g.hero.level;
+          for (const e of HR.fightFoes()) if (!e.dead) { e.hp = 1; e.damage?.(1e9, g.player.pos, {}); if (!e.dead) e.die?.(); }
+        }
+        out.moved = !!(await until(moved, 30));
+        return out;
+      }
+      return { cur, play, quietUi, until, tw };
+    })();`;
+    await page.addScriptTag({ content: KIT2 });
+    for (const job of JOBS) {
+      const id = MOB_OF[job];
+      // ---- job 1 at 40: no offer; job 2 at 40: Chiron offers it
+      await freshServer(page, { level: 40, jobs: { [job]: { level: 40, exp: 0, tier: 1, path: null, alloc: {}, frac: 0 } }, active: job });
+      const pre = await page.evaluate(() => { const g = __g, H = g.hero, Q = g.quests, ids = Object.keys(g.jobMobility.MOB); H.skills = H.skills.filter((s) => !ids.includes(s)); Q.done.delete('q_herald_road'); delete Q.act.q_herald_road; for (const k of [...Q.placed.keys()]) if (k.startsWith('q_herald_road')) Q.placed.delete(k); for (const k of Object.keys(g.flags)) if (/^chestG?_q_q_herald_road/.test(k)) delete g.flags[k]; Q.spots = {}; return { opt: g.heraldRoad.option({ key: 'chiron', def: { n: { en: 'Chiron', he: 'כירון' } } })?.label?.en || null }; });
+      await freshServer(page, { level: 40, jobs: { [job]: { level: 40, exp: 0, tier: 2, path: job === 'mage' ? 'hecate' : null, alloc: {}, frac: 0 } }, active: job });
+      await arm(page, job); // (her job's weapon: the archer's move needs a bow)
+      const st0 = await page.evaluate(async () => { const g = __g, H = window.__H, opt = g.heraldRoad.option({ key: 'chiron', def: { n: { en: 'Chiron', he: 'כירון' } } }); const back = H.quietUi(); try { await opt?.run(); } finally { back(); } return { label: opt?.label?.en, act: !!g.quests.act.q_herald_road, cur: H.cur(), skill: g.heraldRoad.HQ.reward.skill }; });
+      ok(`quest (${job}): no offer at job 1; at job 2, level 40, Chiron gives "The Herald's Road"; its reward shows her own move (${id})`, pre.opt === null && st0.label === "The Herald's Road" && st0.act && st0.cur?.stage === 1 && st0.skill === id, { pre, st0 });
+      // ---- the four stages
+      const log = [], seen = {}; let saved = null, restored = null;
+      for (let k = 0; k < 30; k++) {
+        const c = await page.evaluate(() => window.__H.cur()); if (!c) break;
+        if (c.stage === 2 && c.k === 'talk' && !saved) { // mid-way: the record the game saves (main.js: quests.state() in the world) comes back on a new Quests
+          saved = await page.evaluate(() => JSON.parse(JSON.stringify(__g.quests.state())));
+          restored = await page.evaluate(async (rec) => { const g = __g, Q = new g.quests.constructor({ villagers: new Map(), hero: g.hero, flags: {} }, rec); return { s: Q.act.q_herald_road?.s, ext: Q.extStep('q_herald_road'), step: Q.step(g.heraldRoad.HQ)?.stage }; }, saved);
+        }
+        const r = await page.evaluate(() => window.__H.play()); log.push(r); (seen[r.stage] ||= []).push(r);
+        if (!r.moved) break;
+      }
+      const end = await page.evaluate((job) => { const g = __g, H = g.hero, M = g.jobMobility.MOB; return { done: g.quests.done.has('q_herald_road'), act: !!g.quests.act.q_herald_road, mine: H.skills.filter((s) => M[s]), lock: g.jobs.skillLock(Object.keys(M).find((k) => M[k].job === job)) }; }, job);
+      const fails = log.filter((r) => !r.moved || r.npc === false || r.shrine === false);
+      ok(`quest (${job}): all 4 stages walked (${log.length} steps: ${[1, 2, 3, 4].map((n) => (seen[n] || []).length).join(' + ')}), every townsperson found and talked to, every step moved on`, end.done && !end.act && !fails.length && [1, 2, 3, 4].every((n) => seen[n]?.length >= 3), { fails, n: log.length });
+      const pod = log.find((r) => r.k === 'ext')?.fight;
+      if (job === JOBS[0]) ok(`quest: the mini-boss: Podarge rises at her mark (an elite, level ${pod?.level} = hers + 2, x10 health, ${(pod?.foes || 1) - 1} harpies with her) and her fall ends the step`, pod && pod.boss && pod.elite && /Podarge/.test(pod.name) && pod.foes === 3 && pod.level === 42, pod);
+      const ch = log.find((r) => r.k === 'chest');
+      if (job === JOBS[0]) ok(`quest: Aeolus' bag: its chest on Naupaktos' shore is guarded by harpies (${ch?.guards}) and opens the step`, ch?.chest && ch.guards >= 3 && ch.moved, ch);
+      if (job === JOBS[0]) ok(`quest: progress persists: the saved record (step ${saved?.act?.q_herald_road?.s}) comes back on a new Quests at the same step (stage ${restored?.step})`, !!saved && restored?.s === saved.act.q_herald_road.s && restored.step === 2, { restored, act: saved?.act?.q_herald_road });
+      ok(`quest (${job}): at the end she holds her own job's move (${id}) and no other job's, free to cast (lock ${end.lock})`, end.mine.length === 1 && end.mine[0] === id && end.lock === null, end);
+      // a job she takes up later gets its own move at its job 2, the quest being done (questskills.js)
+      if (job === JOBS[JOBS.length - 1]) {
+        const other = JOBS.find((j) => j !== job) || 'warrior';
+        await freshServer(page, { level: 45, jobs: { [job]: { level: 45, exp: 0, tier: 2, path: job === 'mage' ? 'hecate' : null, alloc: {}, frac: 0 }, [other]: { level: 45, exp: 0, tier: 2, path: other === 'mage' ? 'hecate' : null, alloc: {}, frac: 0 } }, active: other });
+        const later = await page.evaluate(async (other) => { const g = __g, M = g.jobMobility.MOB; g.questSkills.reconcile(true); return { act: g.jobs.active, has: g.hero.skills.filter((s) => M[s]) }; }, other);
+        ok(`quest: done once, it also gives the move of a job she holds at job 2 later (${other}: ${MOB_OF[other]})`, later.act === other && later.has.includes(MOB_OF[other]), later);
+      }
+    }
+    // the hall never sells any of the four (questskills.js), and they have no price to refund (jobs.js paidPrice)
+    const shop = await page.evaluate(async () => { const g = __g, P = g.jobPlaces?.people, M = g.jobMobility.MOB, { paidPrice } = await import('/js/online/jobs.js'); const out = {}; for (const k of ['enyo', 'iphigenia', 'agamede', 'sibyl']) { const n = P?.list?.find((p) => p.key === k)?.shop; out[k] = n ? g.shops.stock(n).filter((o) => M[o.id]).length : -1; } return { out, price: Object.keys(M).map((id) => paidPrice(id)) }; });
+    ok('quest: no hall trainer lists any of the four moves; none has a temple price', Object.values(shop.out).every((n) => n === 0) && shop.price.every((x) => x === 0), shop);
+    ok('quest: no page errors', errors.length === 0, errors.slice(0, 3));
     await page.context().close();
   } finally { await browser.close(); srv.close(); }
 }

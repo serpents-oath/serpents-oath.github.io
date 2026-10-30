@@ -263,8 +263,10 @@ class People {
       jq.begin('q_second_oath', PEOPLE.chiron.n); jq.advance('q_second_oath', 'chiron'); jq.track('q_second_oath');
       return;
     }
-    const opts = [L('על ארבע הדרכים', 'About the four paths'), L('להחליף מקצוע (מי לתה + דרכמות)', 'Replace a job (Water of Lethe + drachmas)'), L('להתראות', 'Goodbye')];
-    const c = await S.choose('chiron', L('מה תרצי לדעת, גיבורה?', 'What would you know, heroine?'), opts);
+    const herald = g.heraldRoad?.option?.(p) || null; // (Roy 30.10: the Herald's Road, the mobility skills' quest: js/online/jobs/mobility_quest.js)
+    const opts = [...(herald ? [herald.label] : []), L('על ארבע הדרכים', 'About the four paths'), L('להחליף מקצוע (מי לתה + דרכמות)', 'Replace a job (Water of Lethe + drachmas)'), L('להתראות', 'Goodbye')];
+    let c = await S.choose('chiron', L('מה תרצי לדעת, גיבורה?', 'What would you know, heroine?'), opts);
+    if (herald) { if (c === 0) { await herald.run(); return; } if (c >= 0) c--; }
     if (c === 0) { await S.talk(CHIRON_LINES.slice(2, 6).map((l) => ['chiron', l])); this.showDen?.(); return; }
     if (c !== 1) return;
     if (!J.active) { await say(L('עוד לא נשבעת לשום דרך. קודם שבועה ראשונה, ברמה 10.', 'You have sworn to no path yet. First a first oath, at level 10.')); return; }
@@ -321,6 +323,8 @@ class People {
       const r = await J.chiron.advance(path);
       if (r?.ok) { this.dust(g.player.pos.x, g.player.pos.z, 50); await say(L('עלית בדרגה. אל תעצרי כאן.', 'You have risen. Do not stop here.')); }
     });
+    // the Herald's Road (Roy 30.10: the mobility skills' quest, the same for every job): the master of her active job gives it too
+    if (J.active === j) { const hr = g.heraldRoad?.option?.(p); if (hr) add(hr.label, hr.run); }
     // the Second Oath's trial, given (15.6)
     if (jq.trialOpen(j)) add(L('ניסיון השבועה השנייה', 'The Second Oath trial'), async () => {
       await say(TRIAL_SAID[j]); jq.begin('q_oath_' + j, p.def.n); jq.track('q_oath_' + j);
