@@ -18,6 +18,7 @@ import { installNetLoot } from './netloot.js';
 import { installCaveCycle } from './cavecycle.js';
 import { installInspect } from './inspect.js';
 import { installTrade } from './trade.js';
+import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
 import { online as client } from './client.js';
 import { t } from '../i18n.js';
@@ -36,7 +37,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   rt.attach(g);
   const avatars = createAvatars(g, rt);
   const overhead = createOverhead(g, rt, avatars);
-  let chat = null, menu = null, tries = 0, retryT = null;
+  let chat = null, menu = null, translate = null, tries = 0, retryT = null;
   const shared = installShared(g, rt); // one world for everyone: the weather, the sky, the wind, the monsters' deaths (shared.js)
   const auth = installAuthority(g, rt, { avatars }); // Roy 28.10: one page runs each monster, every other page shows the same one (authority.js)
   const loot = installNetLoot(g, rt); // Roy 28.10 (MapleStory): a kill's drops lie for everyone near, the killer's alone for a while (netloot.js)
@@ -58,7 +59,8 @@ export function startOnlineLayer(g, { audio } = {}) {
       retryT = setTimeout(up, Math.min(60000, 5000 * tries));
       return;
     }
-    chat ||= createChat(g, rt, overhead, { sfx });
+    translate ||= installTranslate(rt, client, { overhead });
+    chat ||= createChat(g, rt, overhead, { sfx, translate });
     menu ||= createPlayerMenu(g, rt, avatars, { sfx });
     rt.chat = chat;
     if (!chat._admin) chat._admin = installAdminChat(chat, g, rt, { client });
@@ -68,7 +70,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   // another character (Back to title, then another hero entered): everything bound to the old one goes, and the layer
   // connects again as the new one
   async function restart() {
-    chat?.dispose(); chat = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
+    chat?.dispose(); chat = null; translate?.dispose(); translate = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
     await rt.disconnect();
     return up();
   }

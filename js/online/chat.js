@@ -35,7 +35,7 @@ const S = {
 };
 export const CHAT_TEXT = S;
 
-export function createChat(g, rt, overhead, { root = document.getElementById('ui'), sfx = () => {} } = {}) {
+export function createChat(g, rt, overhead, { root = document.getElementById('ui'), sfx = () => {}, translate = null } = {}) {
   const el = document.createElement('div');
   el.id = 'rt-chat';
   el.innerHTML = `<ol class="rt-log" aria-live="polite" aria-relevant="additions"></ol>
@@ -59,14 +59,16 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (!m || typeof m.text !== 'string') return;
     const key = m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     if (seen.size > 400) seen.delete(seen.values().next().value);
-    line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
+    const li = line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
     overhead?.say(m.c, m.text);
+    if (m.c !== rt.meId()) translate?.track(m.id, li.querySelector('.rt-x'), m.text, m.c); // spontaneous translation (translate.js)
   }
   function whisperIn(m) {
     if (!m || typeof m.text !== 'string') return;
     const key = 'w|' + m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     lastFrom = m.n;
-    line('wh in', [['rt-k', t(S.from) + ' '], ['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
+    const li = line('wh in', [['rt-k', t(S.from) + ' '], ['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
+    translate?.track(m.id, li.querySelector('.rt-x'), m.text);
     sfx('ui');
   }
   const whisperOut = (m) => line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', m.to_n], ['rt-sep', ': '], ['rt-x', m.text]]);
@@ -81,13 +83,14 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (rt.status !== 'on') return system(t(S.offline), true);
     try {
       const m = await rt.rpc('chat_send', { p_channel: 'global', p_text: text });
+      translate?.sent(m); // readers who want it in another language (the server says if there are any: m.tr)
       setTimeout(() => said(m), 4000); // (it comes back over the socket; this only covers a line that got lost on the way)
     } catch (e) { system(errText(e), true); }
   }
   async function whisper(to, text) {
     if (!to || !text) return system(t(S.wUsage), true);
     if (rt.status !== 'on') return system(t(S.offline), true);
-    try { whisperOut(await rt.rpc('whisper', { p_to_name: to, p_text: text })); } catch (e) { system(errText(e), true); }
+    try { const m = await rt.rpc('whisper', { p_to_name: to, p_text: text }); whisperOut(m); translate?.sent(m); } catch (e) { system(errText(e), true); }
   }
   async function command(text) {
     const m = /^\/(\S*)\s*([\s\S]*)$/.exec(text), cmd = (m?.[1] || '').toLowerCase(), args = m?.[2] || '';
