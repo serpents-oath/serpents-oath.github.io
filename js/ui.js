@@ -1097,6 +1097,7 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
   else if (icon instanceof HTMLCanvasElement) apply(icon.toDataURL());
   else if (typeof icon.then === 'function') { el.style.removeProperty(prop); icon.then(apply).catch(() => {}); }
 }
+const QLOG_LABEL = { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }; // the HUD's quest log button (Roy 30.10, questlog.js)
 // anything that may be a {he,en} object, a NAMES key, or plain text
 const label = (o) => (o == null ? '' : t(o));
 
@@ -1148,13 +1149,16 @@ export function createUI(root) {
   const mapBtn = hudBtn('mapbtn', 'compass', 'M');
   const invBtn = hudBtn('invbtn', 'bag', 'I');
   const skBtn = hudBtn('skbtn', 'bolt', 'K'); // round 33: the skills window (K)
+  const qlBtn = hudBtn('qlbtn', 'quest', 'U'); // Roy 30.10: the quest log (U; js/questlog.js)
   const pauseBtn = hudBtn('pausebtn', 'pause', 'Esc');
-  $('.hudbtns', hud).append(mapBtn, invBtn, skBtn, pauseBtn);
+  $('.hudbtns', hud).append(mapBtn, invBtn, skBtn, qlBtn, pauseBtn);
   skBtn.onclick = () => ui.toggleSkills?.();
+  qlBtn.onclick = () => ui.onQuestLog?.();
   // round 23: every key cap on the HUD shows the key as the player bound it (keys.js); the skills' come with setSkills
   const keyCaps = () => {
     $('.k', mapBtn).textContent = actionKey('map', true) || '—'; $('.k', invBtn).textContent = actionKey('inventory', true) || '—';
     $('.k', skBtn).textContent = actionKey('skills', true) || '—';
+    $('.k', qlBtn).textContent = actionKey('quests', true) || '—';
     $('.k', pauseBtn).textContent = 'Esc';
     $$('.slot.potion .key', hud).forEach((k, i) => { k.textContent = actionKey('potion' + i, true) || '—'; });
   };
@@ -1172,8 +1176,8 @@ export function createUI(root) {
   const toast = h(`<div id="toast" class="frame hidden"></div>`);
   const objArrow = h(`<div id="objarrow" class="hidden" aria-hidden="true"><i class="disc"></i><i class="tip"></i><span class="d"></span></div>`);
   root.append(hud, floats, objArrow, banner, feed, prompt, toast, catcher, dialog, narr, card, live);
-  ui.kit = { root, h, esc, tx, iconAttr, rar, sfx, ico, fbIcon, moveKey, makeDraggable }; // for fusion.js (round 28) and sellwin.js (27.10)
-  Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, dialog, narr, card, prompt, toast, objArrow });
+  ui.kit = { root, h, esc, tx, iconAttr, rar, sfx, ico, fbIcon, moveKey, makeDraggable, rewardHtml: (rw) => rewardHtml(rw) }; // (rewardHtml: the quest log, questlog.js) // for fusion.js (round 28) and sellwin.js (27.10)
+  Object.assign(ui, { hud, pauseBtn, mapBtn, invBtn, skBtn, qlBtn, dialog, narr, card, prompt, toast, objArrow });
   ui.portrait = $('.portrait', dialog); ui.portraitCanvas = $('.portrait canvas', dialog);
   ui.speaker = null; ui.talking = false; ui.speakerColor = null;
   ui.sounds = true; // UI plays its own sfx for map/inventory/level-up/items/discoveries/quests
@@ -1190,7 +1194,7 @@ export function createUI(root) {
   // static labels follow the language (createUI runs before main.js sets it)
   ui.relabel = () => {
     $('.lvl .lv', hud).textContent = t(UI.lv);
-    for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory], [skBtn, IX.skills]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
+    for (const [b, l] of [[mapBtn, UI.map], [invBtn, UI.inventory], [skBtn, IX.skills], [qlBtn, QLOG_LABEL]]) { b.setAttribute('aria-label', t(l)); b.title = t(l); }
     const PB = isOnline() ? UI.settings : UI.pause; // nopause (Roy 26.10): online the button opens settings that don't pause
     if (!pauseBtn.getAttribute('aria-label')) pauseBtn.setAttribute('aria-label', t(PB));
     pauseBtn.title = t(PB);
@@ -1204,7 +1208,7 @@ export function createUI(root) {
 
   ui.showHud = (on) => {
     hud.classList.toggle('hidden', !on);
-    for (const b of [pauseBtn, mapBtn, invBtn, skBtn]) b.classList.toggle('hidden', !on);
+    for (const b of [pauseBtn, mapBtn, invBtn, skBtn, qlBtn]) b.classList.toggle('hidden', !on);
     if (on) ui.relabel();
   };
   // the dock (stats over skills, bottom centre) steps aside while a scene plays; main.js calls this every frame
@@ -1273,6 +1277,8 @@ export function createUI(root) {
     goStep: { he: 'לסמן את הדרך למשימה', en: 'Guide me to the quest' },
     goGiver: { he: 'לסמן את הדרך אל נותן המשימה', en: 'Guide me back to the quest giver' },
     giver: (n, pl) => ({ he: `אל ${n?.he ?? n}${pl ? ', ' + (pl.he ?? pl) : ''}`, en: `To ${n?.en ?? n}${pl ? ', ' + (pl.en ?? pl) : ''}` }),
+    min: { he: 'למזער את המשימה', en: 'Minimise this quest', es: 'Minimizar esta misión' },
+    unmin: { he: 'להציג את המשימה במלואה', en: 'Show this quest in full', es: 'Mostrar esta misión completa' },
     headed: (n) => ({ he: `החץ מוביל עכשיו אל <b>${n?.he ?? n ?? ''}</b>`, en: `The arrow now leads to <b>${n?.en ?? n ?? ''}</b>` }),
   };
   const tracker = $('#tracker', hud);
@@ -1284,10 +1290,20 @@ export function createUI(root) {
   let tkOpen = !matchMedia('(max-width: 600px), (max-height: 520px)').matches, tkRead = false; // folded on phones until opened
   try { const v = localStorage.getItem('so_tk'); if (v) tkOpen = v === '1'; } catch (e) { /* storage blocked */ }
   const tkLoad = () => { if (tkRead) return; tkRead = true; const v = localLoad().tkOpen; if (typeof v === 'boolean') tkOpen = v; };
+  // Roy 30.10: each quest folds to its title line on its own (the small button beside its title); which are folded is the
+  // character's own, kept in the save with the rest of the world (g.flags.qmin, as the waypoint is), and the quest log
+  // (questlog.js) folds and unfolds them too
+  const qMin = (id) => !!uiG?.flags?.qmin?.[id];
+  ui.questMin = qMin;
+  ui.setQuestMin = (id, on) => {
+    const g = uiG; if (!g?.flags || !id) return false;
+    const m = (g.flags.qmin ||= {}); if (on) m[id] = 1; else delete m[id];
+    renderTracker(trackerList, true); g.autosave?.(); ui.onQuestMinChange?.(id, !!on); return true;
+  };
   const stepHtml = (st) => `<li class="${st.done ? 'ok' : st.cur ? 'cur' : 'next'}"><i aria-hidden="true"></i><span>${tx(st.text)}</span>${st.progress != null && !st.done ? `<em>${esc(st.progress)}</em>` : ''}</li>`;
   function renderTracker(list, force) {
     if (list?.length) tkLoad();
-    const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
+    const key = JSON.stringify([tkOpen, LANGV(), (list || []).map((q) => [label(q.title), label(q.text), q.progress, !!q.done, !!q.main, !!q.tracked, !!q.toGiver, qMin(q.id), (q.steps || []).map((x) => [label(x.text), x.done, x.cur, x.progress])])]);
     if (!force && key === trackerKey) return; trackerKey = key;
     if (!list || !list.length) { tracker.classList.add('hidden'); tracker.innerHTML = ''; return; }
     const first = tracker.classList.contains('hidden');
@@ -1296,17 +1312,23 @@ export function createUI(root) {
       <div class="tk-list">` + list.map((q) => {
       // compact: the followed quest lists all its steps, the others only the step they are on
       const all = q.steps?.length ? q.steps : [{ text: q.text, cur: true, progress: q.progress }], steps = q.tracked || list.length === 1 ? all : all.filter((x) => x.cur);
-      return `<div class="tk${q.main ? ' main' : ''}${q.done ? ' done' : ''}${q.tracked ? ' on' : ''}${q.ready ? ' ready' : ''}">
-        <button class="tk-go" data-id="${esc(q.id)}" aria-pressed="${!!q.tracked && !q.toGiver}" title="${esc(tx(TK.goStep))}">
-          <i class="dot" aria-hidden="true"></i><b>${tx(q.title)}</b></button>
-        <ul class="tk-steps">${steps.map(stepHtml).join('')}</ul>
-        ${q.giver && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico('quest', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
+      const mn = qMin(q.id), cur = all.find((x) => x.cur);
+      return `<div class="tk${q.main ? ' main' : ''}${q.done ? ' done' : ''}${q.tracked ? ' on' : ''}${q.ready ? ' ready' : ''}${mn ? ' min' : ''}" data-id="${esc(q.id)}">
+        <div class="tk-top"><button class="tk-go" data-id="${esc(q.id)}" aria-pressed="${!!q.tracked && !q.toGiver}" title="${esc(tx(TK.goStep))}">
+          <i class="dot" aria-hidden="true"></i><b>${tx(q.title)}</b>${mn && cur?.progress != null ? `<em class="tk-mp">${esc(cur.progress)}</em>` : ''}</button>
+          <button type="button" class="tk-min" data-id="${esc(q.id)}" aria-pressed="${mn}" aria-label="${esc(tx(mn ? TK.unmin : TK.min))}" title="${esc(tx(mn ? TK.unmin : TK.min))}"><i aria-hidden="true"></i></button></div>
+        ${mn ? '' : `<ul class="tk-steps">${steps.map(stepHtml).join('')}</ul>`}
+        ${!mn && q.giver && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico('quest', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
       </div>`;
     }).join('') + '</div>';
     $('.tk-head', tracker).onclick = () => {
       tkOpen = !tkOpen; try { localStorage.setItem('so_tk', tkOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
       save({ tkOpen }); sfx('ui'); renderTracker(trackerList, true);
     };
+    for (const b of tracker.querySelectorAll('.tk-min')) {
+      b.onmousedown = (e) => e.preventDefault(); // (a click never leaves the focus here: Enter and Space stay the game's)
+      b.onclick = (e) => { e.stopPropagation(); if (ui.setQuestMin(b.dataset.id, !qMin(b.dataset.id))) sfx('ui'); b.blur(); };
+    }
     for (const b of tracker.querySelectorAll('.tk-go, .tk-giver')) b.onclick = () => {
       const giver = b.classList.contains('tk-giver');
       if (ui.onTrackPick?.(b.dataset.id, giver ? 'giver' : 'step')) { sfx('ui'); if (giver) ui.toast(t(TK.headed(list.find((q) => q.id === b.dataset.id)?.giver)), 2600); }

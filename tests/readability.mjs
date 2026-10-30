@@ -47,7 +47,7 @@ const closeAll = (page) => page.evaluate(async () => {
   const ui = __g.ui, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ui.itemTipHide?.(); ui.closeShop?.(); if (ui.mapOpen) ui.closeMap(); if (ui.invOpen) ui.closeInventory(); if (ui.skillsOpen) ui.closeSkills();
   if (document.getElementById('pause')) document.querySelector('#pause [data-a=resume], #pause [data-a=back]')?.click();
-  __g.statsWin?.close?.(); document.querySelector('.craftov .close, .craftov [data-a=close]')?.click(); document.querySelector('.craftov')?.remove();
+  __g.statsWin?.close?.(); __g.questLog?.close?.(); document.querySelector('#qbanner')?.classList.add('hidden'); document.querySelector('.craftov .close, .craftov [data-a=close]')?.click(); document.querySelector('.craftov')?.remove();
   for (let i = 0; i < 4 && !document.getElementById('dialog')?.classList.contains('hidden'); i++) { ui._adv?.(); await sleep(100); }
   ui.hideToast?.(); ui.hideNotes?.(); document.getElementById('signzoom')?.remove(); document.querySelector('.rd-sample')?.remove();
   const bb = document.querySelector('.bossbar'); if (bb) bb.hidden = true;
@@ -98,6 +98,12 @@ const CAMPAIGN = [
     await page.evaluate(async () => { document.querySelector('.sellov .sbcell[data-k="i:wool"]')?.click(); await new Promise((r) => setTimeout(r, 300)); document.querySelector('.sellov .qadd')?.click(); await new Promise((r) => setTimeout(r, 400)); });
   }],
   ['settings', ['#pause'], openSettings],
+  // Roy 30.10: the quest log (U) with a running quest picked, and the quest progress banner (questlog.js)
+  ['questlog', ['#questlog', '#qbanner'], (page) => page.evaluate(async () => {
+    const { QUESTS } = await import('/js/quests.js'), Qs = __g.quests, q = QUESTS.find((x) => x.id === 'q_smith');
+    if (!Qs.act.q_smith && !Qs.done.has('q_smith')) { __g.hero.takeItem('wolf_pelt', __g.hero.count('wolf_pelt')); Qs.accept(q, { name: { he: 'הנפח', en: 'the Smith' } }); }
+    __g.questLog.open('q_smith'); __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 700));
+  })],
   ['dialogue', ['#dialog'], async (page) => { await page.evaluate(() => { __g.ui.say({ he: 'פילון', en: 'Philon' }, { he: 'הדרך אל העמק עוברת ליד המקדש הישן. הרימי את המגן, ילדה.', en: 'The road to the valley runs past the old shrine. Keep your shield up, child.' }); }); await sleep(400); await page.evaluate(() => __g.ui._adv?.()); await sleep(400); }],
   ['messages', ['#toast', '#notes', '#banner', '#prompt', '#itemfeed'], async (page) => {
     await page.evaluate(() => { const ui = __g.ui; const he = document.documentElement.lang === 'he'; ui.toast(he ? '<b>השער</b> של תבאי פתוח' : 'The <b>gate</b> of Thebes is open', 30000, 'centre'); ui.note(he ? '<b>3 צמר</b> נמכרו לשריונאי' : '<b>3 wool</b> sold to the armourer', 30000); ui.prompt('<kbd>E</kbd> Talk'); });
@@ -130,7 +136,7 @@ const ONLINE = [
   })],
 ];
 // windows whose every text must be >= 12 px and AA (the HUD over the world and the map's names are measured but judged apart)
-const STRICT = new Set(['tooltip', 'tooltip-gear', 'tooltip-use', 'satchel', 'skills', 'skills-jobs', 'shop', 'sell', 'settings', 'stats', 'craft', 'dialogue', 'messages', 'boss', 'cavesign', 'hud', 'map', 'overhead']);
+const STRICT = new Set(['tooltip', 'tooltip-gear', 'tooltip-use', 'satchel', 'skills', 'skills-jobs', 'shop', 'sell', 'settings', 'stats', 'craft', 'dialogue', 'messages', 'boss', 'cavesign', 'hud', 'map', 'overhead', 'questlog']);
 // what is not judged: disabled controls (WCAG's exemption), names of map places out of the map's view
 const exempt = (r) => /\bdisabled\b|:disabled/.test(r.sel) || r.dis || /\.more span\.arrow/.test(r.sel); // (the dialogue's blinking ▶ is measured mid-blink)
 
