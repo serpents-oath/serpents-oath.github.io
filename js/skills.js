@@ -101,6 +101,7 @@ const lvlMul = (g) => 1 + ((g.hero?.level || 1) - 1) * .06;
 // ---------------------------------------------------------------------------------------------
 export function castSkill(g, id) {
   const s = SKILLS[id], H = g.hero, p = g.player;
+  g.interruptSkill ||= (why) => interruptSkill(g, why); // (entities.js: deep water cuts a skill she is in; it cannot import this file)
   if (s?.mount) return !!g.vehicles?.callMount?.(); // round 30: Call mount (mounts.js) summons or sends off, riding or not (vehicles.js)
   if (!s || !H || !p || !(H.skills || []).includes(id)) return false;
   // round 31 (Roy): a double cast (Achilles' Spear). While its first cast's mark waits (fx.recasts), the key does the second, free
