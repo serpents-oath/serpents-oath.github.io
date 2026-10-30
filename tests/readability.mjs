@@ -47,7 +47,8 @@ const closeAll = (page) => page.evaluate(async () => {
   const ui = __g.ui, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ui.itemTipHide?.(); ui.closeShop?.(); if (ui.mapOpen) ui.closeMap(); if (ui.invOpen) ui.closeInventory(); if (ui.skillsOpen) ui.closeSkills();
   if (document.getElementById('pause')) document.querySelector('#pause [data-a=resume], #pause [data-a=back]')?.click();
-  __g.statsWin?.close?.(); __g.questLog?.close?.(); document.querySelector('#qbanner')?.classList.add('hidden'); document.querySelector('.craftov .close, .craftov [data-a=close]')?.click(); document.querySelector('.craftov')?.remove();
+  __g.statsWin?.close?.(); __g.questLog?.close?.(); document.querySelector('#qbanner')?.classList.add('hidden');
+  if (__g._rdQuest) { __g._rdQuest = false; delete __g.quests.act.q_smith; if (__g.quests.tracked === 'q_smith') __g.quests.tracked = Object.keys(__g.quests.act)[0] || null; __g.hero.takeItem('wolf_pelt', __g.hero.count('wolf_pelt')); ui.setTracker?.(__g.quests.trackerRows()); } // (the questlog scene's quest goes again: the HUD scenes after it see the world as before) document.querySelector('.craftov .close, .craftov [data-a=close]')?.click(); document.querySelector('.craftov')?.remove();
   for (let i = 0; i < 4 && !document.getElementById('dialog')?.classList.contains('hidden'); i++) { ui._adv?.(); await sleep(100); }
   ui.hideToast?.(); ui.hideNotes?.(); document.getElementById('signzoom')?.remove(); document.querySelector('.rd-sample')?.remove();
   const bb = document.querySelector('.bossbar'); if (bb) bb.hidden = true;
@@ -101,7 +102,7 @@ const CAMPAIGN = [
   // Roy 30.10: the quest log (U) with a running quest picked, and the quest progress banner (questlog.js)
   ['questlog', ['#questlog', '#qbanner'], (page) => page.evaluate(async () => {
     const { QUESTS } = await import('/js/quests.js'), Qs = __g.quests, q = QUESTS.find((x) => x.id === 'q_smith');
-    if (!Qs.act.q_smith && !Qs.done.has('q_smith')) { __g.hero.takeItem('wolf_pelt', __g.hero.count('wolf_pelt')); Qs.accept(q, { name: { he: 'הנפח', en: 'the Smith' } }); }
+    if (!Qs.act.q_smith && !Qs.done.has('q_smith')) { __g.hero.takeItem('wolf_pelt', __g.hero.count('wolf_pelt')); Qs.accept(q, { name: { he: 'הנפח', en: 'the Smith' } }); __g._rdQuest = true; }
     __g.questLog.open('q_smith'); __g.give('wolf_pelt', 1); await new Promise((r) => setTimeout(r, 700));
   })],
   ['dialogue', ['#dialog'], async (page) => { await page.evaluate(() => { __g.ui.say({ he: 'פילון', en: 'Philon' }, { he: 'הדרך אל העמק עוברת ליד המקדש הישן. הרימי את המגן, ילדה.', en: 'The road to the valley runs past the old shrine. Keep your shield up, child.' }); }); await sleep(400); await page.evaluate(() => __g.ui._adv?.()); await sleep(400); }],
