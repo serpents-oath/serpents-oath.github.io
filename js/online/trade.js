@@ -41,7 +41,7 @@ export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dre
 // trade_confirm answers TRADE_UNTRADEABLE for any of them, the creation outfits too)
 const NO_KIND = new Set(['quest', 'key', 'coin']);
 export const TRADE_OK = new Set(['sun_shard', 'star_shard']); // quest-kind arrow materials Roy lets trade (29.10)
-const noTrade = (id) => NO_KIND.has(ITEMS[id]?.kind) && !TRADE_OK.has(id);
+const noTrade = (id) => (NO_KIND.has(ITEMS[id]?.kind) || String(id).startsWith('qi_')) && !TRADE_OK.has(id); // (qi_: a quest's own item, js/questitems.js)
 const ID_RE = /^[A-Za-z0-9_@.:-]{1,80}$/;
 
 export const TX = {

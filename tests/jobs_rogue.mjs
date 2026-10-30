@@ -88,7 +88,7 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
         ok(`tiers 7.3: job ${tr} gives its two free skills (${got.want.join(', ')})`, r.tier === tr && got.free.length === 2, { r, got });
         ok(`tiers 18.2: job ${tr} gives the tier's starter piece${tr === 2 ? ' (the Night Thief\'s hood)' : tr === 4 ? ' (a charm)' : ' (a pair of blades)'}`, got.gifts.some((x) => (tr === 2 ? /set_nightthief_helmet/.test(x) : tr === 4 ? /charm|gyges/.test(x) : /pair|keres|twin|blades|rog/.test(x))), got.gifts);
       }
-      const m = await page.evaluate(async () => { const { T1, JOB_MUL } = await import('/js/online/jobt1data.js'); __g.jobRogue.refresh(true); return { fangs: T1.fangs.cd, mul: JOB_MUL.rogue, s057: (await import('/js/weapons.js')).SKILLS.skill_057.cd }; });
+      const m = await page.evaluate(async () => { const { T1, JOB_MUL } = await import('/js/online/jobt1data.js'); __g.jobRogue.refresh(true); const { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'); return { fangs: T1.fangs.cd, mul: JOB_MUL.rogue, s057: +(SKILLS.skill_057.cd / CD_MUL).toFixed(6) }; }); // (weapons.js CD_MUL: the cooldown as written)
       ok('tiers 10: the masteries at job 5: Viper\'s Bite -1 s, the first tiers x1.15 (the job knob), Triple Shadowstep -2 s', m.fangs > 0 && m.s057 === 16 && m.mul > 1, m);
       ok('tiers: no page errors', errors.length === 0, errors.slice(0, 3));
       await page.context().close();

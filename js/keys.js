@@ -30,6 +30,7 @@ export const ACTIONS = [
   { id: 'map', group: 'menu', name: { he: 'מפת העולם', en: 'World map' }, short: { he: 'מפה', en: 'MAP' }, pi: 'compass' },
   { id: 'inventory', group: 'menu', name: { he: 'התיק', en: 'Satchel' }, short: { he: 'תיק', en: 'BAG' }, pi: 'bag' },
   { id: 'skills', group: 'menu', name: { he: 'חלון הכישורים', en: 'Skills window' }, short: { he: 'כישורים', en: 'SKILLS' }, pi: 'bolt' }, // round 33 (Roy's spec §20): K
+  { id: 'quests', group: 'menu', name: { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }, short: { he: 'משימות', en: 'QUESTS', es: 'MISIONES' }, pi: 'quest' }, // Roy 30.10: the quest log (questlog.js): U, beside I, K and O
   ...(ONLINE ? [{ id: 'stats', group: 'menu', name: { he: 'חלון התכונות', en: 'Stats window' }, short: { he: 'תכונות', en: 'STATS' }, pi: 'star' }] : []), // online only: O
   { id: 'pause', group: 'menu', name: { he: 'הפסקה', en: 'Pause' }, short: { he: 'הפסקה', en: 'PAUSE' }, pi: 'pause' },
   { id: 'fast', group: 'menu', name: { he: 'מהירות משחק x1.5 (לא בקרב)', en: 'Game speed x1.5 (not in fights)' }, short: { he: 'x1.5', en: 'x1.5' }, pi: 'chevrons' },
@@ -65,7 +66,7 @@ const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyX', 'KeyZ']; // skill0..
 export const DEFAULTS = Object.freeze({
   KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
   ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'dodge', KeyJ: 'attack', KeyL: 'block', KeyT: 'interact', // round 33: the shield moved K -> L (beside J), K opens the skills
-  KeyK: 'skills',
+  KeyK: 'skills', KeyU: 'quests', // (Roy 30.10: U opens the quest log, questlog.js)
   ...Object.fromEntries(SKILL_KEYS.map((k, i) => [k, 'skill' + i])),
   Digit1: 'potion0', Numpad1: 'potion0', Digit2: 'potion1', Numpad2: 'potion1',
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
@@ -118,7 +119,7 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, map: { ...map } }),
+  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
@@ -127,6 +128,7 @@ export const keys = {
       map = (d.v | 0) < 2 ? migrateV1(m) : m;
       if (ONLINE && (d.v | 0) < 3) map = withStats(map); // (online tables are v 3: one saved since then keeps the player's choice)
       if (ONLINE && (d.v | 0) < 4) map = withSocial(map); // (and v 4 since the social windows)
+      if (!d.q) map = withQuests(map); // (and the quest log, Roy 30.10)
     }
     changed();
   },
@@ -171,6 +173,11 @@ export function withSocial(m) {
   const o = { ...m };
   for (const [c, a] of Object.entries(SOCIAL_KEYS)) if (!Object.values(o).includes(a) && (!o[c] || o[c] === 'pause')) o[c] = a;
   return o;
+}
+// Roy 30.10: a key table saved before the quest log gets it on U when U holds nothing; otherwise it waits in the tray
+export function withQuests(m) {
+  if (Object.values(m).includes('quests')) return m;
+  return m.KeyU ? m : { ...m, KeyU: 'quests' };
 }
 // how a key is written: `label` on the keyboard window and in help text, `short` on the small HUD caps
 const NAMED = {

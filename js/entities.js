@@ -364,7 +364,7 @@ export class Player extends Actor {
     }
     if (swim) { /* handled above */ } else if (this.skillT >= 0) {
       this.skillT += dt / (this.skillDur || .5);
-      this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT) };
+      this.anim.skill = { id: this.skillAnim, t: Math.min(1, this.skillT), v: this.skillPV || 0 }; // (v: the skill's way of playing the pose, js/posevar.js)
       const sx = this.pos.x, sz = this.pos.z;
       this.skillTick?.(dt, this.skillT);
       // she keeps walking through any skill, slower (Roy); one that carries her itself this frame (a dash, a charge, a lunge) keeps its line

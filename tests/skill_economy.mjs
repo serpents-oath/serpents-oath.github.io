@@ -6,7 +6,7 @@
 //             20 ultimates, 110 lesson skills in pairs; the 16 lessons of job 2 are built, the later ones are not (yet)
 //   pace      every tier-2 lesson ~3.5 h (200-220 min), every ultimate's trial ~2 h (110-130 min) by questpace.js; and a
 //             player at job 2 does not get 3 skills above job 1 in two 8-hour days of play from an empty purse
-//   sql       20261108120000_skill_economy.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): the source
+//   sql       20261108130000_skill_economy.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): the source
 //             table is the page's; learn_job_skill's every rule (quest, level, tier, path, fee from the purse under the lock);
 //             the world save's kit filter; the grandfathered beta character; setup.sql runs twice
 //   game      an online dev start: the hall sells job 1 only (job 1 at the new prices; above it nothing without its quest; a
@@ -101,15 +101,15 @@ if (want('sql')) {
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
     // the grandfathering: a beta character's saved kit before the migration
-    const pg = await startPg({ db: 'skill_econ', upTo: '20261107150000' });
+    const pg = await startPg({ db: 'skill_econ', upTo: '20261108120000' });
     const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('atalanta_se@x.invalid', '{"username":"atalanta_se"}') returning id`);
     const mk = (n) => pg.one(`select (public.create_character('${n}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const old = mk('Kyrene');
     pg.q(`update public.characters set world = '${JSON.stringify({ hero: { jobKit: { warrior: { skills: ['earthsplit', 'skill_085', 'cleave', 'bluearc'], slots: [], ult: 'skill_085' } } } })}' where id = '${old}'`);
-    pg.migrate('20261108120000_skill_economy.sql');
+    pg.migrate('20261108130000_skill_economy.sql');
     const learnt = (c) => pg.q(`select skill_id || ':' || source from private.job_skill_learnt where character_id = '${c}' order by skill_id`);
     ok('sql: the beta character keeps what she bought: her saved kit\'s sold skills are recorded (grandfather), the free ones need no record', learnt(old).join() === 'earthsplit:grandfather,skill_085:grandfather', learnt(old));
-    pg.migrate('20261108120000_skill_economy.sql');
+    pg.migrate('20261108130000_skill_economy.sql');
     ok('sql: run again, the table is refilled (217 rows) and the grandfathering does not run twice', +pg.one('select count(*) from private.job_skill_source') === 217 && learnt(old).length === 2 && pg.one(`select count(*) from private.online_config where key = 'skill_economy_grandfathered'`) === '1');
     // a new character: a warrior at job 2, level 50
     const c = mk('Hippomene');

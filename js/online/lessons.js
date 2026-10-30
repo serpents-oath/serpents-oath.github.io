@@ -31,9 +31,8 @@ for (const s of Object.values(SOURCE)) {
   if (s.src === 'arrow') questTeach(s.quest, [s.id], { kind: 'arrow', fee: 1.5 });
 }
 
-// the lessons' quest-only items (lessons_t2.js LESSON_ITEMS: 6 of the 16 ask for some): defined here as quest items, nothing
-// more. That they drop only for her, are not picked up past the count, and are never sold, traded or stashed is the quest-items
-// mechanism's (Roy 30.10; another branch): each lesson's objective is one { k: 'collect', item, n } entry for it to take over.
+// the lessons' quest-only items (lessons_t2.js LESSON_ITEMS: 6 of the 16 ask for some): ITEMS entries of kind 'quest', ids qi_...;
+// js/questitems.js does the rest (drops only for her, capped at the count, never sold, traded or stashed; the server refuses qi_ in trades)
 for (const it of Object.values(LESSON_ITEMS)) ITEMS[it.id] ||= { id: it.id, kind: 'quest', stack: true, color: it.color, name: it.name, desc: it.desc, lessonItem: it.quest };
 
 // the server's reasons (learn_job_skill), and the page's own (skillecon.js learnProblem: the same codes)

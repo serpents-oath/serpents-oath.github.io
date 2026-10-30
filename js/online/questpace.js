@@ -33,7 +33,7 @@ export function stepMin(s) {
   if (s.k === 'talk') return 1;
   if (s.k === 'use') return ring(((s.r0 ?? 0) + (s.r1 ?? 40)) / 2);
   if (s.k === 'kill') return s.n * killSecs(PLACE[s.at][2]) / 60 + 1;
-  if (s.k === 'collect') return s.n / COLLECT_P * killSecs(PLACE[s.at][2]) / 60 + 1; // (quests.js: a hunted foe drops the item 45% of the time)
+  if (s.k === 'collect') return s.n / COLLECT_P * killSecs(PLACE[s.at][2]) / 60 + 1; // (js/questitems.js: a hunted foe drops it at `drop`, the lessons' COLLECT_P)
   if (s.k === 'visit') return ring(170) - 1;
   if (s.k === 'chest') return ring(((s.r0 ?? 0) + (s.r1 ?? 40)) / 2) + 1 + (s.guards || []).reduce((n, x) => n + x.n * (x.elite ? 40 : 15) / 60, 0);
   if (s.k === 'ext' && (s.boss || s.foe || s.fight || s.id === 'elite' || s.id === 'champion')) return ring(((s.r0 ?? 60) + (s.r1 ?? 150)) / 2) - 1.5 + 8;

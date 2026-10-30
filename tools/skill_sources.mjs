@@ -1,5 +1,5 @@
 // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the server's table of where each job skill comes from and what it
-// costs (private.job_skill_source in server/supabase/migrations/20261108120000_skill_economy.sql), printed as SQL from
+// costs (private.job_skill_source in server/supabase/migrations/20261108130000_skill_economy.sql), printed as SQL from
 // js/online/skillecon.js SOURCE (pure: node reads it as it is). Between the migration's job_skill_source:begin / :end lines.
 //   node tools/skill_sources.mjs           print the rows
 //   node tools/skill_sources.mjs --write   write them into the migration (then: node server/supabase/make-setup.mjs)
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { SOURCE } from '../js/online/skillecon.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const MIGRATION = path.join(HERE, '../server/supabase/migrations/20261108120000_skill_economy.sql');
+export const MIGRATION = path.join(HERE, '../server/supabase/migrations/20261108130000_skill_economy.sql');
 const q = (x) => (x == null ? 'null' : `'${String(x).replace(/'/g, "''")}'`);
 export const sourceRows = () => Object.values(SOURCE).sort((a, b) => (a.id < b.id ? -1 : 1));
 export const sourceSql = (rows = sourceRows()) => rows.map((s) => `  (${q(s.id)}, ${q(s.job)}, ${q(s.path)}, ${s.tier}, ${s.lvl}, ${q(s.src)}, ${q(s.quest)}, ${s.price}, ${q(s.city)}, ${s.sold}, ${s.open})`).join(',\n');

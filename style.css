@@ -3603,3 +3603,131 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 .craftov .cr-rec.cr-lock { opacity: .88; }
 .craftov .cr-mat.none { opacity: .8; }
 .craftov .cr-chip.lock { color: var(--parch-2); }
+
+/* =====================================================================================
+   Roy 30.10: the quest log (js/questlog.js; U or the HUD's quest button), the tracker's per-quest fold, and the quest
+   progress banner ("1/20 Harpy Feather": centred, its middle at 25% of the screen's height). The log wears the skills and
+   stats windows' plate (--gw-plate, gold title, quiet dark rows with a gold hairline).
+   ===================================================================================== */
+/* the tracker: a small fold button beside each quest's title; a folded quest is its title line (and its count) */
+#tracker .tk-top { display: flex; align-items: center; gap: 4px; }
+#tracker .tk-top .tk-go { flex: 1; min-width: 0; width: auto; }
+#tracker .tk-min { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-inline-end: -4px; border-radius: 6px !important; opacity: .7; }
+#tracker .tk-min:hover, #tracker .tk-min:focus-visible { opacity: 1; background: rgba(246, 214, 122, .14) !important; }
+#tracker .tk-min i { display: block; width: 10px; height: 2px; background: var(--gold); box-shadow: 0 1px 0 #000; }
+#tracker .tk-min[aria-pressed="true"] i { height: 10px; width: 10px; background: none; border: 2px solid var(--gold); border-radius: 2px; box-shadow: none; } /* folded: an open box, "show it all" */
+#tracker .tk.min { padding-block: 3px 2px; }
+#tracker .tk.min .tk-go b { opacity: .85; }
+#tracker .tk-mp { margin-inline-start: 6px; padding: 0; font: 400 var(--fs-cap)/1.3 var(--font-num); color: var(--gold); direction: ltr; white-space: nowrap; }
+#ui:has(#touch) #tracker .tk-min { width: 34px; height: 34px; } /* (a thumb's size on touch) */
+
+/* the HUD button row: five buttons; on a phone they wrap under the small minimap rather than run off the screen */
+@media (max-width: 600px) { .hudbtns { flex-wrap: wrap; justify-content: center; max-width: calc(var(--mm) + 20px); } }
+
+/* the window */
+#questlog.qlwin { width: min(900px, calc(100vw - 16px)); height: min(640px, calc(100vh - 16px)); border: 0; border-radius: 16px; color: var(--parch); image-rendering: auto;
+  cursor: var(--cur-arrow, default); background: var(--gw-plate); box-shadow: var(--gw-frame), 0 16px 40px rgba(0, 0, 0, .55); }
+#questlog.dragging { box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 22px 48px rgba(0, 0, 0, .6) !important; }
+#questlog .whead { min-height: 0; gap: 10px; padding: 14px 16px 10px; border: 0; border-bottom: 1px solid rgba(226, 173, 72, .18); border-radius: 16px 16px 0 0; background: none; }
+#questlog .whead .ribbon { filter: none; }
+#questlog .whead .ribbon > span { padding: 0; clip-path: none; background: none; box-shadow: none; font: 700 19px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; }
+html[lang="he"] #questlog .whead .ribbon > span { font-size: 21px; letter-spacing: 0; }
+#questlog .kk kbd { display: inline-block; min-width: 22px; padding: 4px 6px 3px; text-align: center; border-radius: 5px; font: 700 var(--fs-cap)/1 var(--font-num); color: var(--parch-2); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#questlog .whead .x { margin-inline-start: auto; flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .06); background-image: none; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+#questlog .whead .x:hover { background: rgba(255, 255, 255, .12); }
+#questlog .qlbody { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+#questlog .qllist, #questlog .qldet { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
+#questlog .qllist { padding: 10px 12px 14px 16px; border-inline-end: 1px solid rgba(226, 173, 72, .18); }
+html[dir="rtl"] #questlog .qllist { padding: 10px 16px 14px 12px; }
+#questlog .qldet { padding: 14px 18px 18px; }
+#questlog .qlh { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font: 700 var(--fs-sm)/1.2 var(--font-body); color: var(--gold); letter-spacing: .04em; text-transform: uppercase; }
+html[lang="he"] #questlog .qlh { letter-spacing: 0; }
+#questlog .qlh span { padding: 2px 7px; border-radius: 999px; font: 700 var(--fs-cap)/1.2 var(--font-num); color: #1a0f17; background: var(--gold); }
+#questlog .qlh:first-child, #questlog .qlstory + .qlh { margin-top: 4px; }
+#questlog .qlstory { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 8px 10px; border-radius: 10px; font: 500 var(--fs-sm)/1.3 var(--font-body); color: var(--parch-2); background: rgba(246, 214, 122, .08); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .3); }
+#questlog .qlstory b { color: var(--gold); }
+#questlog .qlrow { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 6px; padding: 8px 10px; border: 0; border-radius: 10px; text-align: start; color: var(--parch); background: #2c1d24; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); cursor: var(--cur-hand, pointer); }
+#questlog .qlrow:hover { box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .7); }
+#questlog .qlrow.sel { background: radial-gradient(ellipse 80% 140% at 0% 50%, rgba(246, 214, 122, .16), transparent 70%), #2c1d24; box-shadow: inset 0 0 0 2px var(--gold), 0 0 12px rgba(246, 214, 122, .18); }
+#questlog .qlrow .pi { flex: none; }
+#questlog .qlt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+#questlog .qlt b { font: 700 15px/1.25 var(--font-body); color: var(--parch-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#questlog .qlt small { font: 500 var(--fs-sm)/1.3 var(--font-body); color: var(--parch-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#questlog .qlrow em { flex: none; font: 700 var(--fs-sm)/1 var(--font-num); font-style: normal; color: var(--gold); }
+#questlog .qlrow em.lv { padding: 3px 7px; border-radius: 6px; font-size: var(--fs-cap); color: var(--parch-2); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#questlog .qlmin { flex: none; padding: 2px 6px; border-radius: 6px; font: 600 var(--fs-cap)/1.3 var(--font-body); font-style: normal; color: var(--parch-2); background: rgba(255, 255, 255, .07); }
+#questlog .qlnone { margin: 4px 2px 8px; font: 500 var(--fs-sm)/1.4 var(--font-body); color: var(--parch-2); }
+#questlog .qlback { display: none; }
+#questlog .qlkick { font: 700 var(--fs-cap)/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--parch-3); }
+html[lang="he"] #questlog .qlkick { letter-spacing: 0; font-size: 13px; }
+#questlog .qltitle { margin: 4px 0 10px; font: 700 22px/1.2 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #000; }
+#questlog .qlgiver { margin: 0 0 8px; font: 500 15px/1.4 var(--font-body); color: var(--parch-hi); }
+#questlog .qlwhere, #questlog .qllv { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; font: 500 15px/1.4 var(--font-body); color: var(--parch-hi); }
+#questlog .qlwhere { padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#questlog .qlwhere .pi, #questlog .qllv .pi { margin-top: 2px; }
+#questlog .qlwhere b { color: var(--gold); }
+#questlog .qlwhere em { font-style: normal; color: var(--parch-2); white-space: nowrap; unicode-bidi: isolate; }
+#questlog .qlgiver span { color: var(--parch-2); }
+#questlog .qloffer { margin: 4px 0 12px; font: 400 15px/1.5 var(--font-body); color: var(--parch-2); font-style: italic; }
+html[lang="he"] #questlog .qloffer { font-style: normal; }
+#questlog .qldet h4 { margin: 12px 0 6px; font: 700 var(--fs-sm)/1.2 var(--font-body); color: var(--gold); letter-spacing: .04em; text-transform: uppercase; }
+html[lang="he"] #questlog .qldet h4 { letter-spacing: 0; }
+#questlog .qlsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+#questlog .qlsteps li { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 8px; font: 500 15px/1.35 var(--font-body); color: var(--parch-2); }
+#questlog .qlsteps li > i { flex: none; width: 10px; height: 10px; border: 2px solid var(--parch-3); border-radius: 3px; transform: translateY(1px); }
+#questlog .qlsteps li span { flex: 1; min-width: 0; }
+#questlog .qlsteps li em { flex: none; font: 700 var(--fs-sm)/1 var(--font-num); font-style: normal; color: var(--gold); }
+#questlog .qlsteps li.cur { color: var(--parch-hi); font-weight: 600; background: rgba(246, 214, 122, .08); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .35); }
+#questlog .qlsteps li.cur > i { border-color: var(--gold); background: var(--gold); }
+#questlog .qlsteps li.ok { color: var(--parch-3); }
+#questlog .qlsteps li.ok span { text-decoration: line-through; }
+#questlog .qlsteps li.ok > i { border-color: var(--parch-3); background: var(--parch-3) var(--pi-check) center / 8px 8px no-repeat; }
+#questlog .qlrew .chips { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+#questlog .qlrew .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; font: 600 var(--fs-sm)/1.2 var(--font-body); color: var(--parch-hi); background: #2c1d24; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); }
+#questlog .qlrew .chip.xp { color: #1a0f17; background: var(--gold); box-shadow: none; }
+#questlog .qlrew .chip .tic { width: 22px; height: 22px; background: center / contain no-repeat; image-rendering: pixelated; }
+#questlog .qlbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+#questlog .qlbtn, #questlog .qlback { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; font: 600 var(--fs-sm)/1 var(--font-body); color: var(--parch-hi); background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); cursor: var(--cur-hand, pointer); }
+#questlog .qlbtn:hover:not(:disabled), #questlog .qlback:hover { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px var(--gold); }
+#questlog .qlbtn[data-a="track"]:not(:disabled) { color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; }
+#questlog .qlbtn:disabled { opacity: .7; cursor: var(--cur-arrow, default); }
+#questlog .qldet > .qlback { display: none; } /* (Back: phones only, below) */
+/* phones: one column, the list or the quest picked (with Back) */
+@media (max-width: 640px) {
+  #questlog.qlwin { width: calc(100vw - 12px); height: calc(100vh - 12px); }
+  #questlog .qlbody { grid-template-columns: minmax(0, 1fr); }
+  #questlog .qllist { border: 0; }
+  #questlog.det .qllist, #questlog:not(.det) .qldet { display: none; }
+  #questlog .qldet > .qlback { display: inline-flex; margin-bottom: 10px; }
+  #questlog .qltitle { font-size: 20px; }
+}
+@media (max-height: 500px) and (orientation: landscape) { #questlog.qlwin { height: calc(100vh - 12px); } #questlog .whead { padding-block: 8px 6px; } }
+
+/* the banner: centred left to right; its middle at 25% of the screen's height (halfway between the top and the middle) */
+#ui > #qbanner { position: fixed; left: 50%; top: 25%; transform: translate(-50%, -50%); z-index: 26; pointer-events: none; max-width: calc(100vw - 32px); transition: opacity .5s ease; }
+#qbanner.out { opacity: 0; }
+#qbanner .qb-card { display: flex; align-items: center; gap: 12px; padding: 10px 22px 10px 12px; border-radius: 14px; color: var(--parch-hi); background: var(--gw-plate-glass);
+  box-shadow: var(--gw-frame), 0 10px 26px rgba(0, 0, 0, .45); }
+html[dir="rtl"] #qbanner .qb-card { padding: 10px 12px 10px 22px; }
+#qbanner .qb-card.bump { animation: qbbump .32s ease-out; }
+@keyframes qbbump { 0% { transform: scale(.92); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
+#qbanner .qb-ic { flex: none; width: 40px; height: 40px; border-radius: 9px; background: rgba(0, 0, 0, .3) center / 32px 32px no-repeat; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); image-rendering: pixelated; }
+#qbanner .qb-ic.foe { background-image: var(--pi-sword); background-size: 24px 24px; }
+#qbanner .qb-n { flex: none; font: 700 34px/1 var(--font-num); color: var(--gold); letter-spacing: .02em; text-shadow: 0 3px 0 #000; unicode-bidi: isolate; }
+#qbanner .qb-txt { display: grid; gap: 3px; min-width: 0; }
+#qbanner .qb-name { font: 700 22px/1.15 var(--font-title); color: var(--parch-hi); text-shadow: 0 2px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#qbanner .qb-q { font: 500 var(--fs-sm)/1.2 var(--font-body); color: var(--parch-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#qbanner.done .qb-card { box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 2px var(--gold), 0 0 22px rgba(246, 214, 122, .45), 0 10px 26px rgba(0, 0, 0, .45); }
+#qbanner.done .qb-q { color: var(--gold); font-weight: 700; }
+@media (max-width: 600px), (max-height: 500px) {
+  #qbanner .qb-card { gap: 9px; padding: 7px 14px 7px 9px; } html[dir="rtl"] #qbanner .qb-card { padding: 7px 9px 7px 14px; }
+  #qbanner .qb-ic { width: 32px; height: 32px; background-size: 26px 26px; }
+  #qbanner .qb-n { font-size: 26px; } #qbanner .qb-name { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { #qbanner .qb-card.bump { animation: none; } #ui > #qbanner { transition: none; } }
+/* the quest item's cap (questitems.js): "You already have all the quest needs" */
+#qbanner.full .qb-card { box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 2px rgba(226, 173, 72, .55), 0 10px 26px rgba(0, 0, 0, .45); }
+#qbanner.full .qb-q { color: var(--parch-hi); }
+#qbanner .qb-pre { display: none; }
+#qbanner.full .qb-pre { display: block; flex: none; font: 600 18px/1.1 var(--font-title); color: var(--parch-hi); text-shadow: 0 2px 0 #000; white-space: nowrap; }
+@media (max-width: 640px) { #qbanner.full .qb-pre { font-size: 15px; } }

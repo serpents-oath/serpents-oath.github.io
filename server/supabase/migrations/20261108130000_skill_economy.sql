@@ -1,6 +1,6 @@
 -- =====================================================================================================================
 -- The Serpent's Oath, BETA ONLINE: JOBS, the skill economy phase 1 (Roy 30.10, on fixes-3010/skill-economy/proposal.md and
--- its "עדכונים מרועי": the server enforcement goes in now). Runs after 20261107150000_creator_looks.sql. It can be run
+-- its "עדכונים מרועי": the server enforcement goes in now). Runs after 20261108120000_quest_items.sql. It can be run
 -- again: the source table is refilled, the learnt table and its rows stay, the old characters are grandfathered once (a
 -- marker in private.online_config), the functions are replaced.
 --
@@ -29,7 +29,7 @@
 -- Errors (new): SKILL_NOT_SOLD, LESSON_NOT_READY, JOB_NOT_ACTIVE, TIER_LOW, PATH_INVALID, LEVEL_LOW, QUEST_NEEDED,
 -- SKILL_KNOWN, NO_DRACHMA. Also NOT_SIGNED_IN, NOT_FOUND, STALE_REV.
 -- tests/skill_economy.mjs runs this file on a plain Postgres (after the earlier ones) and checks every rule.
--- Paste it after 20261107150000_creator_looks.sql.
+-- Paste it after 20261108120000_quest_items.sql.
 -- =====================================================================================================================
 
 -- ---------------------------------------------------------------------------------------------------------------------

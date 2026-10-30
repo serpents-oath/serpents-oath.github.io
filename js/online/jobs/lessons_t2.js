@@ -9,14 +9,13 @@
 //   stage 3   the lesson's champion (`ext` boss: an elite of the area's kind, 2 levels over her, x8 health, two at her side)
 //   back      to the master who gave it (`ext` back); then the hall's trainer teaches the pair, at x1.5 (skillecon.js)
 // SOMETIMES (Roy 30.10: "some quests need quest-only items that drop only for whoever is on the quest"), 6 of the 16: one more
-// objective in a stage, a single `collect` entry { item, n } (d.collect below; LESSON_ITEMS lists them): n of a quest-only item
-// from the hunted kind round that town. The item rules (drops only for her, not picked up past the count, never sold, traded or
-// stashed) are the quest-items mechanism's (being built in another branch); here they are only defined (lessons.js registers
-// them as kind 'quest'), so switching to it is that one entry.
+// objective in a stage, a single `collect` entry with questItem: true (js/questitems.js: it drops only for her, from the hunted
+// kind within r of the town, is never picked up past the count, never sold, traded or stashed; d.collect below; LESSON_ITEMS
+// lists them, lessons.js registers each as an ITEMS entry of kind 'quest', id qi_...)
 // The pace, Roy's ~3.5 hours (proposal 2.1: "~3-4 h a pair"): PACE_MIN() below, by js/online/questpace.js (the Herald's
 // Road's own estimate, made general): the walk from the hall and between the towns, the hunts at the area's seconds a kill,
 // the marks, the guards, the boss with one failed try, the way back. Every lesson is 200-220 min (tests/skill_economy.mjs).
-import { questMin, HALL_OF_MASTER } from '../questpace.js';
+import { questMin, HALL_OF_MASTER, COLLECT_P } from '../questpace.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const CITY = {
@@ -54,10 +53,10 @@ function lesson(id, d) {
         text: pre(3, C, L(`הביסי את ${d.boss.name.he}, ${d.boss.title.he}`, `Defeat ${d.boss.name.en}, ${d.boss.title.en}`, `Derrota a ${d.boss.name.es}, ${d.boss.title.es}`)) },
       { stage: 4, k: 'ext', id: 'back', master: d.master, text: L(`חזרי ל${M0.n.he} ${M0.at.he}`, `Go back to ${M0.n.en} ${M0.at.en}`, `Vuelve con ${M0.n.es} ${M0.at.es}`) },
   ];
-  if (d.collect) { // the quest-only items (one entry: { k: 'collect', item, n }), right after that stage's hunt
+  if (d.collect) { // the quest-only items (js/questitems.js), right after that stage's hunt
     const c = d.collect, at = d.cities[c.stage - 1], i = steps.findIndex((s) => s.stage === c.stage && s.k === 'kill');
     LESSON_ITEMS[c.item] = { id: c.item, quest: id, n: c.n, name: c.name, desc: c.desc, color: c.color };
-    steps.splice(i + 1, 0, { stage: c.stage, k: 'collect', item: c.item, n: c.n, hunt: c.hunt, at, r: 520, questItem: true, text: pre(c.stage, at, c.text) });
+    steps.splice(i + 1, 0, { stage: c.stage, k: 'collect', item: c.item, n: c.n, questItem: true, hunt: c.hunt, at, r: 520, drop: COLLECT_P, text: pre(c.stage, at, c.text) });
   }
   return {
     id, ext: true, giver: { place: hall, role: d.master }, lvl: d.lvl, noReturn: true, expMul: 1.5, jobs: true, lesson: true, tier: 2,

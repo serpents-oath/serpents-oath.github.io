@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS: the skill economy, phase 1 (Roy 30.10, on the proposal fixes-3010/skill-economy/proposal.md and its last
 // section "עדכונים מרועי"). ONLINE ONLY: read by the halls' trainers and the towns' priests (jobshops.js), the lessons
-// (lessons.js) and the server's source table (tools/skill_sources.mjs -> 20261108120000_skill_economy.sql). Pure data and
+// (lessons.js) and the server's source table (tools/skill_sources.mjs -> 20261108130000_skill_economy.sql). Pure data and
 // arithmetic: node imports it as it is (the tests, the tool), the browser the same file.
 //
 // Where each of the 217 job skills comes from (sourceOf / SOURCE), and what it costs:

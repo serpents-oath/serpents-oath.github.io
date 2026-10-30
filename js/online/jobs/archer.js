@@ -260,6 +260,36 @@ function houndMesh(color, s = 1) {
 }
 const runLegs = (m, t, k = 1) => { m.userData.legs.forEach((l, i) => { l.rotation.x = Math.sin(t * 14 + (i % 2 ? PI : 0) + (i > 1 ? PI / 2 : 0)) * .7 * k; }); m.userData.tail.rotation.y = Math.sin(t * 9) * .4; };
 // a spirit hunter of light (Orion; the Twins): a tall blocky figure drawing a great bow
+// Roy 30.10 ("no attack should look like, or be in the style of, another"): the sky's shapes, made once and shared
+const SKY_G = {};
+const skyG = (k, mk) => SKY_G[k] ||= mk();
+// a sun held up in the bow hand: a disc, its white heart and a crown of rays (Sun Volley)
+function sunMesh() {
+  const grp = new THREE.Group(), disc = new THREE.Mesh(skyG('disc', () => new THREE.CircleGeometry(.3, 20)), glow('#ffb040', .85)), core = new THREE.Mesh(skyG('core', () => new THREE.CircleGeometry(.17, 16)), glow('#fff6d8', .95));
+  core.position.z = .01; grp.add(disc, core); const rm = glow('#ffd24a', .85);
+  for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, m = new THREE.Mesh(i % 2 ? skyG('rayS', () => new THREE.PlaneGeometry(.07, .26)) : skyG('rayL', () => new THREE.PlaneGeometry(.07, .4)), rm); m.position.set(Math.sin(a) * .48, Math.cos(a) * .48, 0); m.rotation.z = -a; grp.add(m); }
+  grp.userData.mats = [disc.material, core.material, rm]; return grp;
+}
+// a four-pointed star (the Pleiades): two thin crossed blades of light and a small heart
+function starMesh(color) {
+  const grp = new THREE.Group(), m = glow(color, .95), w = glow('#ffffff', 1);
+  const bl = skyG('blade', () => new THREE.PlaneGeometry(.07, .62)), a = new THREE.Mesh(bl, m), b = new THREE.Mesh(bl, m), h = new THREE.Mesh(skyG('heart', () => new THREE.CircleGeometry(.08, 10)), w);
+  b.rotation.z = PI / 2; h.position.z = .01; grp.add(a, b, h); grp.userData.mats = [m, w]; return grp;
+}
+// a thread of light from a to b (the Pleiades' constellation between two hits)
+function thread(c, a, b, color, life) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); if (len < .3) return;
+  const m = new THREE.Mesh(skyG('thread', () => new THREE.BoxGeometry(.045, .045, 1)), glow(color, .9));
+  m.scale.z = len; m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); m.lookAt(b.x, b.y, b.z);
+  c.kit.add(m, life, (en, k) => { m.material.opacity = .9 * (1 - k) * (k < .1 ? k / .1 : 1); });
+}
+// a flat disc on the ground, cut to `arc` of a circle from `start` (the Moonvolley's pool and crescent, the Twins' halves)
+function floorDisc(c, ctr, r, color, op, life, o = {}) {
+  const geo = o.ring ? new THREE.RingGeometry(r * o.ring, r, 40, 1, o.start || 0, o.arc || TAU) : new THREE.CircleGeometry(r, 40, o.start || 0, o.arc || TAU); geo.userData.own = true;
+  const m = new THREE.Mesh(geo, glow(color, 0)); m.rotation.x = -PI / 2; const gy = gyAt(c, ctr.x, ctr.z, ctr.y);
+  c.kit.add(m, life, (en, k) => { m.position.set(ctr.x, gy + (o.lift || .06), ctr.z); m.rotation.z = (o.turn || 0) * en.t + (o.rot || 0); m.material.opacity = op * Math.min(1, en.t * 4) * (k > .8 ? (1 - k) / .2 : 1); });
+  return m;
+}
 function spiritMesh(color, bowColor) {
   const grp = new THREE.Group(), m = glow(color, .55), b = glow(bowColor, .8);
   boxM(grp, .7, 1.2, .4, m, 0, 2.1, 0); boxM(grp, .45, .45, .45, m, 0, 2.95, 0); boxM(grp, .28, 1.2, .28, m, -.2, .9, 0); boxM(grp, .28, 1.2, .28, m, .2, .9, 0);
@@ -355,7 +385,14 @@ const RUN = {
     const moon = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), glow('#e8f0ff', .0)); moon.geometry.userData.own = true;
     c.kit.add(moon, hang + .6, (en, k, dt, cam) => { const o = c.origin; moon.position.set(p.pos.x - Math.sin(o.f) * 2.2, p.pos.y + (p.lift || 0) + 3.4, p.pos.z - Math.cos(o.f) * 2.2); if (cam) moon.quaternion.copy(cam.quaternion); moon.material.opacity = Math.min(.75, en.t * 1.5) * (en.t > hang ? Math.max(0, 1 - (en.t - hang) / .6) : 1); });
     runStd(c, {
-      telegraph(c, pt, life) { c.kit.telegraph(pt, { r: e.radius, life: Math.max(.4, life), color: '#dfe8ff' }); c.kit.groundMark(pt, { kind: 'sigil', color: '#dfe8ff', r: e.radius, life: hang + .6, fade: .25, opacity: .6 }); },
+      // Roy 30.10 ("no attack should look like ... another"; the Twins' Hunt rained into the same sigil): no sigil here. A pool of
+      // moonlight lies on the ground, a silver crescent turning in it, and moon dust drifts down through it while she hangs
+      // (The Twins' Hunt: a ground split gold and silver, flames on Apollo's half)
+      telegraph(c, pt, life) {
+        c.kit.telegraph(pt, { r: e.radius, life: Math.max(.4, life), color: '#dfe8ff' });
+        floorDisc(c, pt, e.radius, '#9fb8ff', .2, hang + .6); floorDisc(c, pt, e.radius * .8, '#eef4ff', .45, hang + .6, { ring: .84, arc: PI * 1.25, turn: .6, lift: .08 });
+        c.kit.add(null, hang + .3, () => { if (Math.random() < .6) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.radius; g.fx?.spawn?.(V3(pt.x + Math.sin(a) * r, gyAt(c, pt.x, pt.z, pt.y) + 3 + Math.random() * 2, pt.z + Math.cos(a) * r), 1, { colors: ['#ffffff', '#dfe8ff', '#9fb8ff'], speed: .2, gravity: 1.6, life: 1.6, size: .11 }); } });
+      },
       impact(c, hh, ctr, foes, i) {
         const from = { x: p.pos.x, y: p.pos.y + (p.lift || 0) + 1.6, z: p.pos.z };
         for (let j = 0; j < 3; j++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.radius, x = ctr.x + Math.sin(a) * r, z = ctr.z + Math.cos(a) * r, gy = gyAt(c, x, z, ctr.y); flyArrow(c, from, { x, y: gy + .2, z }, { speed: 55, trail: '#dfe8ff', look: LOOK.moon, launched: true }); c.at(c.t + .12, null, () => c.kit.shock({ x, y: gy, z }, { color: '#dfe8ff', r0: .1, r1: 1.1, life: .25 })); }
@@ -493,15 +530,27 @@ const RUN = {
     const p = c.p, g = c.g, e = c.e, h = e.hits[0];
     c.core.buff(c, { speed: -.45, dur: h.n * h.every + .25, group: 'sunvolley' });
     play('bow_draw', { sp: 1.8 });
-    const glowE = c.kit.core(hand(p), { color: '#ffd24a', r: .1, life: h.n * h.every + .2, upd: () => { const H = hand(p); glowE.obj?.position.copy(H); } });
+    // Roy 30.10 ("no attack should look like ... another"; it and the Pleiades were the same stream of homing arrows): Helios
+    // rises in her bow hand, a blazing disc with a crown of turning rays held out before her; every arrow is loosed out of
+    // the sun with a flare, and lands as a sunburst: a ring of heat on the ground and embers going up (the Pleiades: seven
+    // stars over her head, each loosing its own arrow, threads of starlight joining the hits)
+    const D = h.n * h.every + .25, sun = sunMesh(); let pulse = 0;
+    c.kit.add(sun, D + .25, (en, k, dt, cam) => {
+      const H = hand(p); sun.position.set(H.x + Math.sin(p.facing) * .4, H.y + .08, H.z + Math.cos(p.facing) * .4); if (cam) sun.quaternion.copy(cam.quaternion); sun.rotateZ(-en.t * 2.4);
+      pulse = Math.max(0, pulse - (dt || .016) * 5); sun.scale.setScalar(Math.max(.01, Math.min(1, en.t * 5) * (1 + pulse * .6) * (en.t > D ? Math.max(0, 1 - (en.t - D) / .25) : 1)));
+    });
+    const fromSun = () => V3(sun.position.x, sun.position.y, sun.position.z);
     for (let i = 0; i < h.n; i++) c.at(h.at + i * h.every, 'launch', () => {
       if (p.dead) return;
       let f = alive(c.flags.tg) ? c.flags.tg : null;
       if (!f || flat(f.pos, p.pos) > e.range + 2) { f = (alive(p._shotTgt) && flat(p._shotTgt.pos, p.pos) < e.range ? p._shotTgt : null) || c.core.targets({ kind: 'cone', x: p.pos.x, z: p.pos.z, f: p.facing, r: e.range, arc: 2, cap: 1 })[0] || null; c.flags.tg = f; }
-      play('bow_twang', .8);
-      if (!f) { flyArrow(c, hand(p), ahead(p, e.range, 1.2, (Math.random() - .5) * .15), { speed: 60, trail: '#ffd24a', look: LOOK.sun, launched: true }); return; }
+      play('bow_twang', .8); pulse = 1; c.kit.flash(fromSun(), { color: '#fff2c0', r: .55, life: .08 });
+      if (!f) { flyArrow(c, fromSun(), ahead(p, e.range, 1.2, (Math.random() - .5) * .15), { speed: 60, trail: '#ffb040', look: LOOK.sun, launched: true }); return; }
       p.facing = Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z);
-      homing(c, f, { speed: 55, bend: (Math.random() - .5) * .25, trail: '#ffd24a', look: LOOK.sun, onHit: (foe, at) => { if (strike(c, foe, h.beu)) { c.kit.flash(at, { color: '#ffe9a0', r: .8, life: .12 }); if (i % 2) play('arrow_hit', .6); } } });
+      homing(c, f, { from: fromSun(), speed: 55, bend: (Math.random() - .5) * .25, trail: '#ffb040', look: LOOK.sun, onHit: (foe, at) => { if (strike(c, foe, h.beu)) {
+        c.kit.shock({ x: at.x, y: foe.pos.y + .05, z: at.z }, { color: '#ffb040', r0: .2, r1: 1.3, life: .3 });
+        g.fx?.spawn?.(at, 6, { colors: ['#ffd24a', '#ff8a3a', '#fff2c0'], speed: 2.2, gravity: -2.5, life: .6, size: .12, spread: .4 });
+        if (i % 2) play('arrow_hit', .6); } } });
     });
     c.finish(h.at + h.n * h.every + .6);
   },
@@ -534,12 +583,18 @@ const RUN = {
     const p = c.p, e = c.e, h = e.hits[0], foes = spread(c, 7, e.range);
     if (foes[0]) { p.facing = Math.atan2(foes[0].pos.x - p.pos.x, foes[0].pos.z - p.pos.z); c.origin.f = p.facing; }
     play('bow_draw', { sp: 1.3 }); play('magic', .5);
-    // seven stars kindle round her bow first
-    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; c.kit.flash({ x: p.pos.x + Math.sin(a) * .9, y: p.pos.y + 1.9 + Math.cos(a) * .3, z: p.pos.z + Math.cos(a) * .9 }, { color: '#e8f0ff', r: .45, life: h.at }); }
+    // Roy 30.10 ("no attack should look like ... another"; it and Sun Volley were the same stream of homing arrows): the Seven
+    // Sisters kindle in a ring over her head and stay there, twinkling; each arrow leaves its own star, which flares as it
+    // lets go, and every hit is joined to the one before by a thread of starlight, drawing the constellation across the foes
+    // (Sun Volley: one blazing disc in her bow hand, embers where it lands)
+    const S = [], life = Math.max(e.dur, h.at + h.n * h.every) + .35, starAt = (j) => { const a = j / 7 * TAU + c.origin.f; return V3(p.pos.x + Math.sin(a) * .95, p.pos.y + (p.lift || 0) + 2.45 + Math.cos(j * 2.1) * .14, p.pos.z + Math.cos(a) * .95); };
+    for (let j = 0; j < 7; j++) { const st = starMesh(j % 2 ? '#bfe4ff' : '#e8f0ff'), d = { m: st, fl: 0 }; S.push(d);
+      c.kit.add(st, life, (en, k, dt, cam) => { st.position.copy(starAt(j)); if (cam) st.quaternion.copy(cam.quaternion); d.fl = Math.max(0, d.fl - (dt || .016) * 4); const tw = .8 + .2 * Math.sin(en.t * 9 + j * 1.7); st.scale.setScalar(Math.max(.01, Math.min(1, en.t * 4 - j * .15) * tw * (1 + d.fl * .9) * (k > .85 ? (1 - k) / .15 : 1))); }); }
+    let prev = null;
     for (let i = 0; i < h.n; i++) c.at(h.at + i * h.every, 'launch', () => {
-      const f = foes.length ? foes[i % foes.length] : null; if (i % 2 === 0) play('bow_twang', .8);
-      if (!f) { flyArrow(c, hand(p), ahead(p, e.range, 1.2, (i - 3) * .12), { speed: 55, trail: '#e8f0ff', look: LOOK.star, launched: true }); return; }
-      homing(c, f, { bend: (i - 3) * .22, speed: 46, trail: '#bfe4ff', look: LOOK.star, onHit: (foe, at) => { if (strike(c, foe, h.beu)) { c.kit.flash(at, { color: '#ffffff', r: .9, life: .14 }); if (i % 2) play('arrow_hit', .6); } } });
+      const f = foes.length ? foes[i % foes.length] : null, sj = S[i % 7], from = starAt(i % 7); sj.fl = 1; if (i % 2 === 0) play('bow_twang', .8);
+      if (!f) { flyArrow(c, from, ahead(p, e.range, 1.2, (i - 3) * .12), { speed: 55, trail: '#e8f0ff', look: LOOK.star, launched: true }); return; }
+      homing(c, f, { from, bend: (i - 3) * .22, speed: 46, trail: '#bfe4ff', look: LOOK.star, onHit: (foe, at) => { if (strike(c, foe, h.beu)) { c.kit.flash(at, { color: '#ffffff', r: .7, life: .14 }); if (prev) thread(c, prev, at, '#bfe4ff', .9); prev = at; if (i % 2) play('arrow_hit', .6); } } });
     });
     c.finish(e.dur + .6);
   },
@@ -553,10 +608,21 @@ const RUN = {
       return { x, z, y: gy + 2.6 };
     });
     runStd(c, {
-      telegraph(c, pt, life) { c.kit.telegraph(pt, { r: e.radius, life: Math.max(.4, life), color: '#fff2c0' }); c.kit.groundMark(pt, { kind: 'sigil', color: '#fff2c0', r: e.radius, life: T + .4, fade: .2, opacity: .5 }); },
+      // Roy 30.10 ("no attack should look like ... another"; the Moonvolley rained into the same sigil): the ground is split
+      // between the Twins, a silver half and a gold half turning slowly; Artemis' arrows land in a cold silver ring, Apollo's in
+      // tongues of flame (the Moonvolley: one pool of moonlight, a crescent in it and moon dust falling)
+      telegraph(c, pt, life) {
+        c.kit.telegraph(pt, { r: e.radius, life: Math.max(.4, life), color: '#fff2c0' });
+        floorDisc(c, pt, e.radius, '#dfe8ff', .22, T + .4, { arc: PI, rot: c.origin.f, turn: .35 }); floorDisc(c, pt, e.radius, '#ffb040', .2, T + .4, { arc: PI, start: PI, rot: c.origin.f, turn: .35 });
+        floorDisc(c, pt, e.radius, '#fff2c0', .8, T + .4, { ring: .94, lift: .08 });
+      },
       impact(c, hh, ctr, foes, i) {
         const gold = i % 2 === 1, tw = twins[gold ? 1 : 0];
-        for (let j = 0; j < 2; j++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.radius, x = ctr.x + Math.sin(a) * r, z = ctr.z + Math.cos(a) * r, gy = gyAt(c, x, z, ctr.y); flyArrow(c, tw, { x, y: gy + .2, z }, { speed: 55, arc: 2.5, trail: gold ? '#ffd24a' : '#dfe8ff', look: gold ? LOOK.sun : LOOK.moon, launched: true }); }
+        for (let j = 0; j < 2; j++) {
+          const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.radius, x = ctr.x + Math.sin(a) * r, z = ctr.z + Math.cos(a) * r, gy = gyAt(c, x, z, ctr.y), q = { x, y: gy, z };
+          flyArrow(c, tw, { x, y: gy + .2, z }, { speed: 55, arc: 2.5, trail: gold ? '#ffd24a' : '#dfe8ff', look: gold ? LOOK.sun : LOOK.moon, launched: true });
+          c.at(c.t + Math.max(.06, Math.hypot(x - tw.x, gy - tw.y, z - tw.z) / 55), null, () => { if (gold) g.fx?.spawn?.(V3(x, gy + .2, z), 5, { colors: ['#ffd24a', '#ff8a3a', '#ff5a1a'], speed: 1.2, gravity: -4, life: .5, size: .16, spread: .25 }); else c.kit.shock(q, { color: '#dfe8ff', r0: .1, r1: .9, life: .3 }); });
+        }
         if (i % 3 === 0) play('bow_twang', .9);
         const seen = c.set('gold');
         for (const f of foes) {

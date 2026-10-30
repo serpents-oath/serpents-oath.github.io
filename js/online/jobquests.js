@@ -136,7 +136,7 @@ export const JQ = [
     title: L('חצים סקיתיים', 'Scythian Arrows'),
     offer: L('"חיצי ארד טובים לצבאים. לא למה שמחכה לך."', '"Bronze arrows are fine for deer. Not for what waits for you."'),
     steps: [
-      { k: 'collect', item: 'great_feather', n: 15, hunt: ['harpy'], at: 'delphoi', r: 800, text: L('אספי 15 נוצות גדולות מעופות סביב דלפי', 'Collect 15 great feathers from birds round Delphi') },
+      { k: 'collect', item: 'great_feather', n: 15, questItem: true, hunt: ['harpy'], at: 'delphoi', r: 800, text: L('אספי 15 נוצות גדולות מעופות סביב דלפי', 'Collect 15 great feathers from birds round Delphi') },
       { k: 'ext', id: 'ranged', n: 10, at: 'stymphalos', text: L('הפילי 10 ציפורי סטימפלוס מטווח של יותר מ־10 מ׳', 'Down 10 Stymphalian birds from more than 10 m') },
       back('archer'),
     ],

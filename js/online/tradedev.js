@@ -36,7 +36,7 @@ export function tradeNorm(o) {
   for (const e of L) {
     if (!Array.isArray(e) || e.length !== 3 || typeof e[0] !== 'string' || typeof e[1] !== 'string' || typeof e[2] !== 'number'
       || !['i', 'w', 'g'].includes(e[0]) || !ID_RE.test(e[1]) || e[2] !== Math.floor(e[2]) || e[2] < 1 || e[2] > 9999 || NEVER.includes(e[1])) throw err('TRADE_INVALID');
-    if (UNTRADEABLE.includes(e[1])) throw err('TRADE_UNTRADEABLE');
+    if (UNTRADEABLE.includes(e[1]) || e[1].startsWith('qi_')) throw err('TRADE_UNTRADEABLE'); // (qi_: a quest's own item, 20261108120000_quest_items.sql)
     const k = e[0] + '\u0000' + e[1]; sum.set(k, (sum.get(k) || 0) + e[2]);
   }
   // (sorted as Postgres sorts text under the C collation the tests use: by code point)
