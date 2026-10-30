@@ -120,10 +120,10 @@ if (want('sql')) {
     const mk = (n) => pg.one(`select (public.create_character('${n}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const old = mk('Kyrene');
     pg.q(`update public.characters set world = '${JSON.stringify({ hero: { jobKit: { warrior: { skills: ['earthsplit', 'skill_085', 'cleave', 'bluearc'], slots: [], ult: 'skill_085' } } } })}' where id = '${old}'`);
-    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109120000_lessons_warrior_archer.sql');
+    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109130000_lessons_warrior_archer.sql');
     const learnt = (c) => pg.q(`select skill_id || ':' || source from private.job_skill_learnt where character_id = '${c}' order by skill_id`);
     ok('sql: the beta character keeps what she bought: her saved kit\'s sold skills are recorded (grandfather), the free ones need no record', learnt(old).join() === 'earthsplit:grandfather,skill_085:grandfather', learnt(old));
-    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109120000_lessons_warrior_archer.sql');
+    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109130000_lessons_warrior_archer.sql');
     ok('sql: run again, the table is refilled (217 rows) and the grandfathering does not run twice', +pg.one('select count(*) from private.job_skill_source') === 217 && learnt(old).length === 2 && pg.one(`select count(*) from private.online_config where key = 'skill_economy_grandfathered'`) === '1');
     // a new character: a warrior at job 2, level 50
     const c = mk('Hippomene');
