@@ -36,6 +36,7 @@ const TX = {
   help: L('הודעות של שחקנים אחרים (צ׳אט ולחישות) יופיעו בשפה שנבחרה כאן. מה שכותבים יוצא כמו שהוא, וכל מי שהפעיל תרגום קורא אותו בשפה שלו.',
     'Other players\' messages (chat and whispers) show in the language you pick. What you type goes out as it is; anyone who turned this on reads it in their own language.'),
   from: L('תורגם מ{lang}. ללחוץ לטקסט המקורי.', 'Translated from {lang}. Click for the original.'),
+  fromAny: L('תורגם. ללחוץ לטקסט המקורי.', 'Translated. Click for the original.'),
   orig: L('המקור. ללחוץ לתרגום.', 'Original. Click for the translation.'),
 };
 const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
@@ -108,17 +109,18 @@ export function installTranslate(rt, client, { overhead = null, fetchImpl = (...
     if (!rec || !pref.on) return;
     const text = p?.tr?.[pref.lang];
     if (typeof text !== 'string' || !text.trim() || p.src === pref.lang) return;
-    const from = NAME[p.src] || p.src || '?';
+    const from = NAME[p.src] || p.src || '';
+    const tip = () => (from ? fmt(t(TX.from), { lang: from }) : t(TX.fromAny));
     for (const it of rec.els) {
       const el = it.el; if (!el.isConnected) continue;
       el.textContent = text; el.dir = 'auto'; el.lang = pref.lang;
-      el.classList.add('tr'); el.dataset.tr = '1'; el.title = fmt(t(TX.from), { lang: from });
+      el.classList.add('tr'); el.dataset.tr = '1'; el.title = tip();
       el.onclick = (e) => { // click: the original, click again: the translation
         e.stopPropagation();
         const showing = el.dataset.tr === '1';
         el.textContent = showing ? it.original : text; el.dataset.tr = showing ? '0' : '1';
         el.lang = showing ? (p.src || '') : pref.lang;
-        el.title = showing ? t(TX.orig) : fmt(t(TX.from), { lang: from });
+        el.title = showing ? t(TX.orig) : tip();
       };
     }
     if (rec.speaker && overhead?.say) overhead.say(rec.speaker, text); // the bubble over the speaker too
