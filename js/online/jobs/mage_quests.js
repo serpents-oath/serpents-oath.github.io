@@ -215,11 +215,11 @@ const ROAD = (tier, path) => MQ_BY[`q_job_mag_${tier}_${path}`];
 
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('lost_scroll', { color: '#e8d8a8', name: L('מגילת כישוף אבודה', 'Lost Spell Scroll'), desc: L('מגילה חרוכה מהספרייה הנשכחת. האותיות זזות כשלא מסתכלים.', 'A singed scroll from the Forgotten Library. The letters move when no one is looking.') });
-  reg('sacred_snakeskin', { color: '#c8d890', name: L('עור של נחש קדוש', 'Sacred Snake Skin'), desc: L('עור שנחש של אסקלפיוס השיל. יאסו ביקשה שישה.', 'A skin shed by a snake of Asclepius. Iaso asked for six.') });
-  reg('hecate_key', { color: '#b48aff', name: L('מפתח של הקטה', 'Key of Hecate'), desc: L('מפתח ברונזה שחור, קר כמו מים של השאול.', 'A key of black bronze, cold as the waters of the underworld.') });
-  reg('gorgon_blood', { color: '#8a1a2a', name: L('בקבוקון דם גורגונה', "Vial of Gorgon's Blood"), desc: L('מהצד הימני מרפא, מהשמאלי הורג. אל תתבלבלי.', 'From the right side it heals, from the left it kills. Do not mix them up.') });
-  reg('muse_note', { color: '#fff1b0', name: L('צליל של המוזות', 'Note of the Muses'), desc: L('צליל שנשאר באוויר אחרי שהשיר נגמר. אפשר להחזיק אותו ביד.', 'A note left in the air after the song ended. You can hold it in your hand.') });
+  reg('lost_scroll', { color: '#e8d8a8', name: L('מגילת כישוף אבודה', 'Lost Spell Scroll', 'Pergamino de hechizo perdido'), desc: L('מגילה חרוכה מהספרייה הנשכחת. האותיות זזות כשלא מסתכלים.', 'A singed scroll from the Forgotten Library. The letters move when no one is looking.', 'Un pergamino chamuscado de la Biblioteca Olvidada. Las letras se mueven cuando nadie mira.') });
+  reg('sacred_snakeskin', { color: '#c8d890', name: L('עור של נחש קדוש', 'Sacred Snake Skin', 'Piel de serpiente sagrada'), desc: L('עור שנחש של אסקלפיוס השיל. יאסו ביקשה שישה.', 'A skin shed by a snake of Asclepius. Iaso asked for six.', 'Una piel que mudó una serpiente de Asclepio. Yaso pidió seis.') });
+  reg('hecate_key', { color: '#b48aff', name: L('מפתח של הקטה', 'Key of Hecate', 'Llave de Hécate'), desc: L('מפתח ברונזה שחור, קר כמו מים של השאול.', 'A key of black bronze, cold as the waters of the underworld.', 'Una llave de bronce negro, fría como las aguas del inframundo.') });
+  reg('gorgon_blood', { color: '#8a1a2a', name: L('בקבוקון דם גורגונה', "Vial of Gorgon's Blood", 'Frasco de sangre de gorgona'), desc: L('מהצד הימני מרפא, מהשמאלי הורג. אל תתבלבלי.', 'From the right side it heals, from the left it kills. Do not mix them up.', 'Del lado derecho cura, del izquierdo mata. No los confundas.') });
+  reg('muse_note', { color: '#fff1b0', name: L('צליל של המוזות', 'Note of the Muses', 'Nota de las Musas'), desc: L('צליל שנשאר באוויר אחרי שהשיר נגמר. אפשר להחזיק אותו ביד.', 'A note left in the air after the song ended. You can hold it in your hand.', 'Una nota que quedó en el aire cuando acabó la canción. Puedes tenerla en la mano.') });
 }
 
 // ------------------------------------------------------------------------------------------- the figures she keeps alive

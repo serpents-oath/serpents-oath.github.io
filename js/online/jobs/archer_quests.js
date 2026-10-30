@@ -156,13 +156,13 @@ export const ARC_BOSSES = { kinds: BOSS, at: [...BOSS_AT, ['q_job_arc_4', 'pytho
 
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('scythian_gorytos', { color: '#a8743a', name: L('הגוריטוס הסקיתי', 'The Scythian Gorytos'), desc: L('נרתיק קשת וחצים של רוכב סקיתי. אטלנטה תרצה לראות אותו.', "A Scythian rider's case for bow and arrows. Atalanta will want to see it.") });
-  reg('boar_track', { color: '#6a4a2a', name: L('עקבות החזיר', "The Boar's Tracks"), desc: L('טביעה בבוץ, גדולה ככף יד של ענק.', "A print in the mud, as big as a giant's palm.") });
-  reg('gryphon_nest', { color: '#d8b050', name: L('נוצה מקן גריפון', 'Feather from a Gryphon Nest'), desc: L('נוצת זהב שלא מתכופפת.', 'A golden feather that will not bend.') });
-  reg('gryphon_egg', { color: '#f0c840', name: L('ביצת גריפון זהובה', 'Golden Gryphon Egg'), desc: L('חמה, וכבדה כמו זהב. טאוקרוס ביקש אותה.', 'Warm, and heavy as gold. Teucer asked for it.') });
-  reg('venom_sac', { color: '#7ac040', name: L('שק ארס', 'Venom Sac'), desc: L('ארס של יצור חזק. טאוקרוס ביקש עשרים וחמישה.', 'The venom of a strong creature. Teucer asked for twenty-five.') });
-  reg('star_shard', { color: '#e8f0ff', name: L('רסיס כוכב', 'Star Shard'), desc: L('רסיס מאחת הפליאדות, שבע האחיות. אטלנטה ביקשה שבעה.', 'A shard of one of the Pleiades, the Seven Sisters. Atalanta asked for seven.') });
-  reg('sun_shard', { color: '#ffd24a', name: L('רסיס שמש', 'Sun Shard'), desc: L('רסיס חם של אור השמש. נופל רק מהעקרב של גאיה. טאוקרוס צריך אחד לכל אשפת חיצי שמש.', "A warm shard of sunlight. Only Gaia's Scorpion drops it. Teucer needs one for each quiver of sun arrows.") });
+  reg('scythian_gorytos', { color: '#a8743a', name: L('הגוריטוס הסקיתי', 'The Scythian Gorytos', 'El gorytos escita'), desc: L('נרתיק קשת וחצים של רוכב סקיתי. אטלנטה תרצה לראות אותו.', "A Scythian rider's case for bow and arrows. Atalanta will want to see it.", 'El estuche de arco y flechas de un jinete escita. Atalanta querrá verlo.') });
+  reg('boar_track', { color: '#6a4a2a', name: L('עקבות החזיר', "The Boar's Tracks", 'Las huellas del jabalí'), desc: L('טביעה בבוץ, גדולה ככף יד של ענק.', "A print in the mud, as big as a giant's palm.", 'Una huella en el barro, grande como la palma de un gigante.') });
+  reg('gryphon_nest', { color: '#d8b050', name: L('נוצה מקן גריפון', 'Feather from a Gryphon Nest', 'Pluma de un nido de grifo'), desc: L('נוצת זהב שלא מתכופפת.', 'A golden feather that will not bend.', 'Una pluma dorada que no se dobla.') });
+  reg('gryphon_egg', { color: '#f0c840', name: L('ביצת גריפון זהובה', 'Golden Gryphon Egg', 'Huevo de grifo dorado'), desc: L('חמה, וכבדה כמו זהב. טאוקרוס ביקש אותה.', 'Warm, and heavy as gold. Teucer asked for it.', 'Cálido y pesado como el oro. Teucro lo pidió.') });
+  reg('venom_sac', { color: '#7ac040', name: L('שק ארס', 'Venom Sac', 'Saco de veneno'), desc: L('ארס של יצור חזק. טאוקרוס ביקש עשרים וחמישה.', 'The venom of a strong creature. Teucer asked for twenty-five.', 'El veneno de una criatura fuerte. Teucro pidió veinticinco.') });
+  reg('star_shard', { color: '#e8f0ff', name: L('רסיס כוכב', 'Star Shard', 'Fragmento de estrella'), desc: L('רסיס מאחת הפליאדות, שבע האחיות. אטלנטה ביקשה שבעה.', 'A shard of one of the Pleiades, the Seven Sisters. Atalanta asked for seven.', 'Un fragmento de una de las Pléyades, las Siete Hermanas. Atalanta pidió siete.') });
+  reg('sun_shard', { color: '#ffd24a', name: L('רסיס שמש', 'Sun Shard', 'Fragmento de sol'), desc: L('רסיס חם של אור השמש. נופל רק מהעקרב של גאיה. טאוקרוס צריך אחד לכל אשפת חיצי שמש.', "A warm shard of sunlight. Only Gaia's Scorpion drops it. Teucer needs one for each quiver of sun arrows.", 'Un fragmento cálido de luz del sol. Solo lo deja el Escorpión de Gea. Teucro necesita uno por cada carcaj de flechas de sol.') });
 }
 
 // ------------------------------------------------------------------------------------------- install

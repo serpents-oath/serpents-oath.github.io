@@ -135,9 +135,9 @@ export const WQ_BY = Object.fromEntries(WQ.map((q) => [q.id, q]));
 
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('arcadian_hide', { color: '#7a5a3a', name: L('עור דוב ארקדי', 'Arcadian Bear Hide'), desc: L('עור עבה של דוב מהרי ארקדיה. קלימכוס ביקש שישה.', 'The thick hide of a bear from the Arcadian hills. Kallimachos asked for six.') });
-  reg('achilles_spear', { color: '#e8d8a8', name: L('החנית של אכילס', "Achilles' Spear"), desc: L('חנית אפר מפליון, שרק אכילס יכול היה להניף. עכשיו היא שלך לשמור.', 'An ash spear from Pelion that only Achilles could wield. Now it is yours to keep.') });
-  reg('ares_bronze', { color: '#c8702a', name: L('ארד של ארס', 'Bronze of Ares'), desc: L('ארד אדום וחם, שנופל רק מהחזקים שבלוחמים. אניו ביקשה חמישה.', 'Red, warm bronze that falls only from the strongest fighters. Enyo asked for five.') });
+  reg('arcadian_hide', { color: '#7a5a3a', name: L('עור דוב ארקדי', 'Arcadian Bear Hide', 'Piel de oso arcadio'), desc: L('עור עבה של דוב מהרי ארקדיה. קלימכוס ביקש שישה.', 'The thick hide of a bear from the Arcadian hills. Kallimachos asked for six.', 'La gruesa piel de un oso de los montes de Arcadia. Calímaco pidió seis.') });
+  reg('achilles_spear', { color: '#e8d8a8', name: L('החנית של אכילס', "Achilles' Spear", 'La lanza de Aquiles'), desc: L('חנית אפר מפליון, שרק אכילס יכול היה להניף. עכשיו היא שלך לשמור.', 'An ash spear from Pelion that only Achilles could wield. Now it is yours to keep.', 'Una lanza de fresno del Pelión que solo Aquiles podía blandir. Ahora es tuya.') });
+  reg('ares_bronze', { color: '#c8702a', name: L('ארד של ארס', 'Bronze of Ares', 'Bronce de Ares'), desc: L('ארד אדום וחם, שנופל רק מהחזקים שבלוחמים. אניו ביקשה חמישה.', 'Red, warm bronze that falls only from the strongest fighters. Enyo asked for five.', 'Bronce rojo y cálido que solo dejan caer los guerreros más fuertes. Enío pidió cinco.') });
 }
 
 // ------------------------------------------------------------------------------------------- the quest bosses

@@ -86,8 +86,8 @@ const BY = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 // the quests' own items
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('ariadne_thread', { color: '#ffd24a', name: L('חוט הזהב של אריאדנה', "Ariadne's Golden Thread"), desc: L('סליל של חוט זהב. מי שמחזיקה בו לא הולכת לאיבוד במבוך.', 'A spool of golden thread. Whoever holds it is never lost in the Labyrinth.') });
-  reg('hades_cap', { color: '#3a3448', name: L('הכובע של האדס', 'The Cap of Hades'), desc: L('קסדת עור כהה. כשחובשים אותה, הצל שלך נעלם קודם.', 'A dark leather helm. When you put it on, your shadow goes first.') });
+  reg('ariadne_thread', { color: '#ffd24a', name: L('חוט הזהב של אריאדנה', "Ariadne's Golden Thread", 'El hilo de oro de Ariadna'), desc: L('סליל של חוט זהב. מי שמחזיקה בו לא הולכת לאיבוד במבוך.', 'A spool of golden thread. Whoever holds it is never lost in the Labyrinth.', 'Un carrete de hilo de oro. Quien lo lleva nunca se pierde en el Laberinto.') });
+  reg('hades_cap', { color: '#3a3448', name: L('הכובע של האדס', 'The Cap of Hades', 'El casco de Hades'), desc: L('קסדת עור כהה. כשחובשים אותה, הצל שלך נעלם קודם.', 'A dark leather helm. When you put it on, your shadow goes first.', 'Un casco de cuero oscuro. Al ponértelo, tu sombra se va primero.') });
 }
 // jobquests.js's lists: the quests, the sneaks it runs (rogue.js calls this before jobplaces.js installs jobquests.js)
 let added = false;
