@@ -1972,10 +1972,10 @@ export const BOOK_DRAW = {
     for (const [x, y, h] of [[3.5, 13, 5], [7, 8.5, 6], [12, 7, 6.5], [17, 8.5, 6], [20.5, 13, 5]]) flame(d, x, y, h, '#2a6aff', '#bfe8ff');
     d.line(9, 23, 17, 13, '#d8dce4', 2); d.line(8, 21, 11, 24, '#a87a3a', 2); d.p(18, 12, '#ffffff');
   },
-  pierce(d, c) { // a spear thrust to the right with speed lines
-    for (const [y, x0, x1] of [[8, 1, 7], [12, 2, 8], [16, 1, 6]]) d.line(x0, y, x1, y, shade(c, .8));
-    spearPx(d, 3, 15, 17, 9, '#8a5a30', '#e8ecf2'); d.line(18, 8, 20, 7, '#ffffff');
-    for (const [x, y] of [[21, 4], [22, 9], [20, 12]]) d.p(x, y, '#ffffff');
+  pierce(d, c) { // a hoplite's round shield and the spear thrust out past it (Roy 30.10, no look-alikes: Achilles' Spear and Arachne's Shuttle are lone diagonal spears)
+    for (const [y, x0, x1] of [[5, 1, 7], [20, 2, 7]]) d.line(x0, y, x1, y, shade(c, .8));
+    d.disk(8, 13, 6.5, '#8a5a2a'); d.disk(8, 13, 5.2, '#c8902a'); d.ring(8, 13, 3, '#8a5a2a'); d.p(7, 11, '#ffe9a0');
+    spearPx(d, 4, 9, 18, 9, '#8a5a30', '#e8ecf2'); d.p(22, 9, '#ffffff');
   },
   fangs(d, c) { // two crossed daggers dripping venom
     for (const s of [1, -1]) { const x0 = s > 0 ? 4 : 20, x1 = s > 0 ? 18 : 6; d.line(x0, 20, x1, 5, '#d8dce4', 2); d.line(x0, 20, x0 + s * 3, 17, '#6a4a2a', 2); d.line(x0 + s * 1, 15, x0 + s * 5, 19, '#a87a3a'); d.p(x1, 4, '#ffffff'); }
@@ -1997,8 +1997,8 @@ export const BOOK_DRAW = {
     d.poly([[16, 4], [20, 2], [21, 5], [18, 7]], '#6ab04a'); d.line(16, 4, 21, 3, '#a8d060');
   },
   shuttle(d, c) { // a golden weaver's shuttle flashing out and back along the line of a cut
-    d.line(1, 18, 23, 6, shade(c, .5), 3); d.line(1, 18, 23, 6, c, 1); d.line(3, 17, 21, 7, '#ffffff');
-    d.poly([[23, 6], [18, 5.5], [20.5, 9.5]], '#ffffff'); d.poly([[1, 18], [6, 18.5], [3.5, 14.5]], '#ffffff');
+    for (const r of [4.5, 9]) d.ring(12, 12, r, shade(c, .55)); for (let i = 0; i < 4; i++) { const a = i * PI / 4; d.line(12 - Math.cos(a) * 10, 12 - Math.sin(a) * 10, 12 + Math.cos(a) * 10, 12 + Math.sin(a) * 10, shade(c, .55)); } // (Roy 30.10, no look-alikes: Arachne's web behind the shuttle, not a lone spear like Achilles')
+    d.line(3, 17, 21, 7, '#ffffff');
     d.poly([[6, 15.5], [11, 11], [18, 8], [13, 13.2]], '#8a5428'); d.poly([[8, 14.2], [11.5, 11.6], [15.5, 9.6], [12.5, 12.6]], '#c8884a'); d.p(12, 12, '#3a1e0c');
     for (const [x, y] of [[5, 6], [9, 3], [17, 19], [20, 15]]) d.p(x, y, shade(c, 1.3));
   },
@@ -2088,10 +2088,10 @@ export const BOOK_DRAW = {
     for (const [x0, y0, x1, y1] of [[4, 6, 18, 16], [6, 18, 19, 5]]) d.line(x0, y0, x1, y1, '#ffffff');
     d.disk(12, 12, 1.5, '#ffffff');
   },
-  meteor(d, c) { // a burning rock streaking down
-    d.poly([[21, 2], [15, 9], [11, 13], [14, 15], [18, 11], [23, 4]], '#ff4a1a'); d.poly([[20, 4], [15, 10], [13, 12], [17, 10]], '#ffd04a');
-    d.disk(9, 15, 5, '#5a2a1a'); d.disk(9, 15, 3.8, '#8a4a2a'); d.p(8, 13, '#c87a4a'); d.ring(9, 15, 5, c, PI * 1.6, PI * 2.4, 1);
-    d.rect(1, 21, 22, 2, '#3a2a20');
+  meteor(d, c) { // a burning rock falling straight down onto the ground (Roy 30.10, no look-alikes: Deadly Fireball's comet flies across)
+    d.poly([[9, 0], [15, 0], [14, 9], [10, 9]], '#ff4a1a'); d.poly([[11, 1], [13, 1], [13, 8], [11, 8]], '#ffd04a');
+    d.disk(12, 13, 4.6, '#5a2a1a'); d.disk(12, 13, 3.4, '#8a4a2a'); d.p(11, 12, '#c87a4a');
+    d.rect(1, 20, 22, 3, '#3a2a20'); d.line(7, 19, 3, 15, c); d.line(17, 19, 21, 15, c); d.line(9, 19, 8, 16, '#ffd04a'); d.line(15, 19, 16, 16, '#ffd04a');
   },
   athena(d, c) { // a giant spear of light driven into the ground
     d.rect(10, 1, 4, 18, shade(c, .5)); d.rect(11, 1, 2, 18, c); d.poly([[8, 15], [16, 15], [12, 22]], '#ffffff'); d.line(12, 1, 12, 15, '#ffffff');

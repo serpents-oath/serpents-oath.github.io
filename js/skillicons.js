@@ -6,7 +6,7 @@
 //    chevrons, an arc, a figure, an eye, a chain) in its element's colours, with the element's small motif in a corner;
 //  * an ultimate's tile gets a frame more ornate with its tier: I gold corners, II a gold rim, III + laurel ticks, IV + a
 //    second rim and gems, V a full gold-and-white frame with a crown.
-import { Px, pxShade as shade, skillTile, roundTile, EXTRA_ICONS, SKILL_PX } from './weapons.js';
+import { Px, pxShade as shade, skillTile, roundTile, EXTRA_ICONS, SKILL_PX, buffBadge } from './weapons.js';
 import { CATALOG, EL } from './skillcat.js';
 
 const PI = Math.PI;
@@ -75,6 +75,7 @@ export function catalogTile(e, draw, canvas) {
   let fig; if (draw) { const d = new Px(24, SKILL_PX); draw(d, c); d.hard(); fig = d.c; } else fig = placeholderFigure(e).c;
   const cv = skillTile(bg, [], fig);
   if (e.slot === 'ult') ultFrame(cv, e.ult || 1);
+  buffBadge(cv, e.id); // (Roy 30.10: a weapon buff's "+")
   return canvas ? cv : cv.toDataURL('image/png');
 }
 // register every catalog id (draws: id -> pack figure painter)

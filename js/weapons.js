@@ -1311,7 +1311,7 @@ const outfitIcon = (k) => OUTFIT_ICON[k] ??= (() => {
       for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const f = Math.min(1.15, (.299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]) / 255 / .895), w = Math.max(0, f - 1) * .6; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, Math.round(tc[j] * Math.min(f, 1) + (255 - tc[j]) * w)); }
       x.putImageData(im, 0, 0);
     }
-    return c.toDataURL();
+    return fitTile(c).toDataURL(); // (Roy 30.10: kept clear of the cell's edge, fitTile)
   } catch (e) { return null; }
 })();
 const OUTFIT = (id, look, rarity, name, desc) => (GEAR[id] = { id, slot: 'body', outfit: look, rarity: 'common', origin: rarity, grade: 0, baseId: id, minLevel: 1, ilvl: 1, bonus: {}, authBonus: {}, affixes: [], gift: true, color: look === 'war' ? '#1c1a22' : DRESS_TONES[look] || '#efe4cc', name, desc, iconURL: () => outfitIcon(look) });
@@ -3648,10 +3648,11 @@ export function makeItemModel(id) {
 const ICON = 48;
 // Roy 30.10 (the satchel): "keep the inventory's design language, but the way the items look inside it has to change, it is not good
 // enough. Take an example from MapleStory (not to copy): the weapons (and the skills too) should read much better; give me 3
-// options". ?icons=a|b|c picks one (none: today's look). a "Close-up": the item fills its cell, chunkier, lifted, a light rim
+// options". ?icons=a|b|c picks one (old: the look before). a "Close-up": the item fills its cell, chunkier, lifted, a light rim
 // round its ink on the dark cells; b "Bright slots": the same framing on light parchment cells, black ink and a drop shadow, as
 // MapleStory's; c "Pixel sprite": drawn at 24 px and doubled, its colours stepped into a few flat tones, a rarity glow behind it
-export const ICON_STYLE = (() => { try { const v = new URLSearchParams(location.search).get('icons'); return /^[abc]$/.test(v) ? v : ''; } catch { return ''; } })();
+// Roy 30.10: he picked c, for the items and the skills: it is the default now (?icons=a or b still show the others, ?icons=old today's)
+export const ICON_STYLE = (() => { try { const v = new URLSearchParams(location.search).get('icons'); return /^[abc]$/.test(v) ? v : /^(old|0|off)$/.test(v || '') ? '' : 'c'; } catch { return typeof document !== 'undefined' ? 'c' : ''; } })();
 if (ICON_STYLE && typeof document !== 'undefined') document.documentElement.dataset.icons = ICON_STYLE;
 export const iconPerf = { n: 0, ms: 0, post: 0 }; // (time spent drawing item icons, for measuring the options)
 const RIGS = new Map();
@@ -3695,30 +3696,56 @@ export function renderIcon(obj, crop = -Infinity, margin = 1.06) {
   const cam = I.R.camera;
   const tf = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
   // (today the half-size 1 sat in a view of half-size margin + .175: ~80% of the tile; an option fills ~90% of it)
-  cam.position.set(0, 0, ICON_STYLE ? 1 / (ICON_FILL * tf) : margin / tf + 2); cam.lookAt(0, 0, 0);
-  const ov = outlineMat.visible; outlineMat.visible = false;
-  try { I.R.render(I.scene); } finally { outlineMat.visible = ov; I.holder.remove(content); }
-  const ctx = I.ctx, P = I.px; ctx.clearRect(0, 0, ICON, ICON); ctx.drawImage(I.canvas, 0, 0);
-  { // round 33 (GEAR): hard alpha, then the same ink as the skill tiles: a 1 px outline in a dark of the part's own colour, a cool
-    // drop shadow, a warm lit lip along the tops (so a 48 px icon keeps its pixels crisp on any tile)
-    const tp = performance.now();
-    const img = ctx.getImageData(0, 0, P, P); for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 128 ? 255 : 0;
-    if (!ICON_STYLE) ctx.putImageData(inkFigure(img, .45, .35), 0, 0);
-    else if (ICON_STYLE === 'a') ctx.putImageData(inkBold(img), 0, 0);
-    else if (ICON_STYLE === 'b') ctx.putImageData(inkMaple(img), 0, 0);
-    else { // c: the 24 px sprite, doubled pixel for pixel
-      const t = document.createElement('canvas'); t.width = t.height = P; t.getContext('2d').putImageData(inkSprite(img), 0, 0);
-      ctx.clearRect(0, 0, ICON, ICON); ctx.imageSmoothingEnabled = false; ctx.drawImage(t, 0, 0, ICON, ICON);
+  // Roy 30.10 ("items must not stick out of their squares"): with an option, the drawn sprite, ink and shadow included, is measured
+  // and drawn again smaller until it keeps ICON_EDGE px clear of every side of the 48 px tile (a 46 px cell keeps 3 px round it)
+  let fill = ICON_FILL;
+  const ctx = I.ctx, P = I.px, ov = outlineMat.visible; outlineMat.visible = false;
+  try {
+    for (let pass = 0; pass < 4; pass++) {
+      cam.position.set(0, 0, ICON_STYLE ? 1 / (fill * tf) : margin / tf + 2); cam.lookAt(0, 0, 0);
+      I.R.render(I.scene);
+      ctx.clearRect(0, 0, ICON, ICON); ctx.drawImage(I.canvas, 0, 0);
+      { // round 33 (GEAR): hard alpha, then the same ink as the skill tiles: a 1 px outline in a dark of the part's own colour, a cool
+        // drop shadow, a warm lit lip along the tops (so a 48 px icon keeps its pixels crisp on any tile)
+        const tp = performance.now();
+        const img = ctx.getImageData(0, 0, P, P); for (let i = 3; i < img.data.length; i += 4) img.data[i] = img.data[i] > 128 ? 255 : 0;
+        if (!ICON_STYLE) ctx.putImageData(inkFigure(img, .45, .35), 0, 0);
+        else if (ICON_STYLE === 'a') ctx.putImageData(inkBold(img), 0, 0);
+        else if (ICON_STYLE === 'b') ctx.putImageData(inkMaple(img), 0, 0);
+        else { // c: the 24 px sprite, doubled pixel for pixel
+          const t = document.createElement('canvas'); t.width = t.height = P; t.getContext('2d').putImageData(inkSprite(img), 0, 0);
+          ctx.clearRect(0, 0, ICON, ICON); ctx.imageSmoothingEnabled = false; ctx.drawImage(t, 0, 0, ICON, ICON);
+        }
+        iconPerf.post += performance.now() - tp;
+      }
+      if (!ICON_STYLE) break;
+      const k = overreach(ctx); if (k <= 1) break;
+      fill /= k * 1.02; iconPerf.redraws = (iconPerf.redraws || 0) + 1;
     }
-    iconPerf.post += performance.now() - tp;
-  }
+  } finally { outlineMat.visible = ov; I.holder.remove(content); }
   return I.out.toDataURL('image/png');
 }
 // the options' pixel passes (Roy 30.10). Measured on today's icons (48 px): a one-handed sword covers 14% of its tile, ~5.6 px
 // across (outline included: a 3 px blade), a great sword 17%, an axe 16% (a long haft, a small head); the item spans ~40 px, then
 // the satchel squeezes it to 42/48 (every 8th row and column dropped) = ~35 px of a 46 px cell; 27-47% of its pixels are ink of
 // brightness ~27 on a cell of ~40, so the outline is lost in the cell and only the lit middle of a thin blade is seen
-const ICON_FILL = .9, THICK = { a: 1.45, b: 1.45, c: 1.6 }[ICON_STYLE] || 1;
+const ICON_FILL = ICON_STYLE === 'c' ? .68 : .72, ICON_EDGE = 4, THICK = { a: 1.45, b: 1.45, c: 1.6 }[ICON_STYLE] || 1;
+// Roy 30.10 ("nothing sticks out of its square"): a drawn (not rendered) item picture whose pixels come nearer the edge than
+// ICON_EDGE is redrawn smaller, pixel for pixel (nearest), centred on the 48 px tile; with no option it is left as it was
+function fitTile(src) {
+  if (!ICON_STYLE) return src;
+  const c = document.createElement('canvas'); c.width = c.height = ICON; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = false; x.drawImage(src, 0, 0, ICON, ICON);
+  const k = overreach(x); if (k <= 1) return c;
+  const s = ICON / k, o = (ICON - s) / 2, out = document.createElement('canvas'); out.width = out.height = ICON; const y = out.getContext('2d'); y.imageSmoothingEnabled = false; y.drawImage(c, Math.round(o), Math.round(o), Math.round(s), Math.round(s));
+  return out;
+}
+const fitURL = (u) => (!ICON_STYLE || !u ? Promise.resolve(u) : new Promise((res) => { const im = new Image(); im.onload = () => res(fitTile(im).toDataURL('image/png')); im.onerror = () => res(u); im.src = u; }));
+// how far past the clear edge the drawn pixels reach, as a ratio of the half-tile they may use (1 or less: it fits)
+function overreach(ctx) {
+  const d = ctx.getImageData(0, 0, ICON, ICON).data, h = ICON / 2, lim = h - ICON_EDGE; let r = 0;
+  for (let y = 0; y < ICON; y++) for (let x = 0; x < ICON; x++) if (d[(y * ICON + x) * 4 + 3]) r = Math.max(r, x < h ? h - x : x + 1 - h, y < h ? h - y : y + 1 - h);
+  return r / lim;
+}
 function liftPx(d, i, g) { for (let k = 0; k < 3; k++) d[i + k] = 255 * Math.pow(d[i + k] / 255, g); }
 function ringOf(img, test) { // the clear pixels next to (4-way) a pixel passing test(index) -> [pixel index, neighbour index]
   const N = img.width, d = img.data, out = [];
@@ -3785,8 +3812,8 @@ function weaponIcon(id) {
   const w = WEAPONS[id]; const { right } = makeWeapon(id); const left = w.style === 'dual' ? makeWeapon(id).left : null;
   const grp = new THREE.Group();
   const tip = right.userData.tip;
-  if (THICK !== 1) for (const o of [right, left]) o?.scale.set(THICK, THICK, 1); // (an option: the blade and haft chunkier across, as a sprite's; an axe's haft runs off the corner, so its head reads big)
-  const crop = ICON_STYLE && /^axe/.test(w.weaponType) ? tip * .32 : w.style === 'polearm' ? tip * .42 : w.style === 'twohand' ? -.12 : -Infinity;
+  if (THICK !== 1) for (const o of [right, left]) o?.scale.set(THICK, THICK, 1); // (an option: the blade and haft chunkier across, as a sprite's)
+  const crop = ICON_STYLE ? -Infinity : w.style === 'polearm' ? tip * .42 : w.style === 'twohand' ? -.12 : -Infinity; // (Roy 30.10, "nothing sticks out of its square": with an option the whole weapon is fitted, no haft runs off the corner)
   if (left) { // crossed pair: grips at the bottom corners, crossing a little below the middle
     poseWeapon(right, 1); poseWeapon(left, -1);
     const a = tip * .707 * (w.id === 'erinyes_sickles' ? .16 : .42);
@@ -4037,7 +4064,17 @@ function skillIcon(id) {
   const sk = SKILLS[id]; const c = sk.color, bg0 = sk.bg || shade(c, .3);
   const fg = new Px(24, SKILL_PX);
   SKILL_DRAW[id](fg, c); fg.hard();
-  return skillTile(bg0, [], fg.c).toDataURL('image/png');
+  return buffBadge(skillTile(bg0, [], fg.c), id).toDataURL('image/png');
+}
+// Roy 30.10: a skill that strengthens her own weapon and blows (a timed weapon buff, an imbue) carries a small green "+" in the
+// tile's top-right corner, readable on the HUD bar (the corner the cooldown number and the key cap leave free)
+export const WEAPON_BUFF = new Set(['fate', 'chain', 'keres', 'warcry', 'hera', 'arc_ember_arrows', 'skill_006', 'skill_037', 'skill_071']);
+export function buffBadge(cv, id) {
+  if (!WEAPON_BUFF.has(id)) return cv;
+  const o = cv.getContext('2d'), R = (x, y, w, h, col) => { o.fillStyle = col; o.fillRect(x, y, w, h); };
+  R(32, 3, 13, 13, '#0e0a08'); R(33, 4, 11, 11, '#2f9a3e'); R(33, 4, 11, 1, '#7fe08a'); R(33, 4, 1, 11, '#5ac868'); R(33, 14, 11, 1, '#1a5a24');
+  R(35, 8, 7, 3, '#ffffff'); R(37, 6, 3, 7, '#ffffff');
+  return cv;
 }
 function gearIcon(id) {
   const o = makeGearModel(id), grp = new THREE.Group(); grp.add(o);
@@ -4098,7 +4135,7 @@ function pumpIcons(dl) {
 export function iconFor(id) {
   if (typeof id === 'string' && /^(set|sa)_.*@\d+/.test(id)) id = id.replace(/@\d+/, ''); // round 33: an item level does not change the look
   if (iconCache.has(id)) return iconCache.get(id);
-  if (id === 'drachma') { const pr = Promise.resolve(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
+  if (id === 'drachma') { const pr = fitURL(EXTRA_ICONS.drachma()); iconCache.set(id, pr); return pr; } // (Roy 30.10: a drawn picture, ready at once, not queued behind the renders)
   const pr = new Promise((res) => { iconQ[SKILLS[id] || /^skill_\d{3}$/.test(id) ? 'unshift' : 'push']([id, res]); if (!iconPump) iconPump = idle(pumpIcons); }); // skill tiles are cheap 2D and sit on the HUD: they jump the queue (v31: the Path of Ascent's not-yet-taught ones too)
   iconCache.set(id, pr);
   return pr;

@@ -14,7 +14,7 @@
 //    category); its own painted icon stays for its native weapon. A skill with no weapon in its icon keeps its icon.
 //  * damageProfile(s): hitCount, damagePerHit, tickInterval, duration, totalDamage (in units of the weapon's skill base,
 //    rpg.js skillBase), so a multi-hit skill's budget is explicit and testable.
-import { SKILLS, skillTile, Px as FinePx, SKILL_PX } from './weapons.js';
+import { SKILLS, skillTile, Px as FinePx, SKILL_PX, buffBadge } from './weapons.js';
 import { CATALOG, CAT, PATH_BRANCH, validateCatalog, catDual } from './skillcat.js';
 
 const L = (he, en) => ({ he, en });
@@ -311,7 +311,7 @@ export function skillIconFor(id, cat) {
     const fx = SKILL_PX > 1 ? new FinePx(24, SKILL_PX) : new Px(), fg = SKILL_PX > 1 ? new FinePx(24, SKILL_PX) : new Px(); // (Roy 30.10's icon options: drawn fine, weapons.js Px)
     MOTIF[motif]?.(fx, c);
     weaponGlyph(fg, glyph, pose, c); fg.hard();
-    url = skillTile(bg0, [fx.c], fg.c).toDataURL('image/png'); // (round 33 GEAR: the same 48 px tile as every skill icon, weapons.js skillTile)
+    url = buffBadge(skillTile(bg0, [fx.c], fg.c), id).toDataURL('image/png'); // (round 33 GEAR: the same 48 px tile as every skill icon, weapons.js skillTile)
   } catch (e) { console.warn('skillIconFor', id, cat, e); }
   ICON_CACHE.set(key, url);
   return url;
