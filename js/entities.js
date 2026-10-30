@@ -329,9 +329,14 @@ export class Player extends Actor {
     // a held attack winds up a charged strike
     this.holdT = ctl && ctl.attackHeld ? this.holdT + dt : 0;
 
+    // Roy 29.10: "When you go into the sea with wings, you just get stuck... the wings should fold nicely, and you can still swim".
+    // A skill still running as she came into deep water (any cast on the wing, struck on the move, or a dash out over the
+    // water) was never played on (the swim takes that branch) nor cut, so it ran forever: no strokes, no way out, and on
+    // the wings no swim pose either, she hung there hovering. The water ends it, cleanly (skills.js interruptSkill).
+    if (swim && this.skillT >= 0) { g.interruptSkill?.('swim'); if (this.skillT >= 0) { this.skillT = -1; this.anim.skill = null; this.skillTick = null; this.skillMove = 0; this.skillId = null; this.skillWalk = false; this.lift = 0; } }
     if (swim && this.skillT < 0) {
       // swimming: no blows, no rolls, just strokes
-      this.cancelAttack(); this.roll = -1; this.block = false; this.anim.attackT = -1;
+      this.cancelAttack(); this.cancelCharge(); this.roll = -1; this.block = false; this.anim.attackT = -1;
       if (moving && ctl) {
         const fast = ctl.sprint && !this.tired && this.st > 0;
         if (fast) { this.st -= dt * 14; this.stT = .6; this.sprinting = true; if (this.st <= 0) { this.st = 0; this.tired = true; } }

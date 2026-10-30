@@ -2496,7 +2496,8 @@ function animateRig0(r, dt, st0) {
 const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
-  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && st.skill?.id !== 'swim' && !st.dead; // (capes2: only flight wings lift her)
+  r._swim = st.skill?.id === 'swim'; // (the player's and an online avatar's swim, entities.js / online/avatars.js: the wings fold, wingBeat)
+  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && !r._swim && !st.dead; // (capes2: only flight wings lift her)
   r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
@@ -2542,13 +2543,20 @@ function hoverRig(r, dt, st) {
 }
 // the wings: folded down her back when she isn't flying; hovering, slow full beats; at a walk, quicker; at a run they
 // sweep back into a glide with short strokes
+const WING_SWIM = [.2, -1.45]; // folded in the water: the sweep back off her back, and the turn down along it (radians)
 function wingBeat(r, v, w, dt) {
   const b = v.beat, sp = v.sp, s = v.str || 0; // a strike: deeper, fuller strokes (round 26)
   let sweep = (1.25 * (1 - w) + w * (.45 + sp * .5 - s * .15 + b * (.08 + s * .1))), lift = (-.55 * (1 - w) + w * (.15 + (1 - sp) * .1 + b * (.42 - sp * .25 + s * .3)));
   if (r.wingFlight === false && r.backSock?.visible !== false && !r.unarmed) { // capes2: small wings (for show) never lift her: half open on her back, a slow flutter, quicker as she runs or strikes
     sweep = .78 - sp * .12 - s * .1 + b * (.05 + sp * .05); lift = .02 + b * (.07 + sp * .06 + s * .1);
   }
-  const k = 1 - Math.exp(-dt * 12);
+  // Roy 29.10 ("if you enter the water with wings, the wings should fold nicely, and you can still swim"): swimming, she
+  // lies face down, so the standing fold (back and down) stood the wings straight up out of the sea. In the water they
+  // close flat along her back instead, tips down past her hips, a little off her (clear of her seat and legs), still: no
+  // beat, no flutter. In over ~.3 s (r._wsw, eased), and open again the same way as she comes out (any wings, any rig)
+  const sw = r._wsw = clamp((r._wsw || 0) + (r._swim ? dt : -dt) / .3, 0, 1), e = sw * sw * (3 - 2 * sw);
+  if (e > 0) { sweep += (WING_SWIM[0] - sweep) * e; lift += (WING_SWIM[1] - lift) * e; }
+  const k = 1 - Math.exp(-dt * (sw > 0 ? 24 : 12)); // (in the water the wings follow the fold closely: it is the fold that eases)
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
 }
 // V at rest stands tall: chest up, chin up, weight on the back leg with the front foot turned out, arms close at her
