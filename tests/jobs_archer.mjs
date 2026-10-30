@@ -84,7 +84,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
         await gwait(page, 1); // (the zone's peace and her pose settle after the teleport and the new bow)
         for (const [id] of ids.filter(([x]) => !process.env.ONLY_IDS || process.env.ONLY_IDS.split(',').includes(x))) {
           const r = await page.evaluate(async (id) => {
-            const g = __g, H = g.hero, p = g.player, B = window.__B, { ARC } = await import('/js/online/jobs/archer_data.js'), { SKILLS } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js');
+            const g = __g, H = g.hero, p = g.player, B = window.__B, { ARC } = await import('/js/online/jobs/archer_data.js'), { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { skillBase } = await import('/js/rpg.js');
             for (const c of g.skillCore?.casts || []) c.cancel?.('bench'); // (a pet or a field of the skill before stays out of this one's count)
             B.clear(); H.cds = {}; H.mp = H.maxMp = Math.max(H.maxMp, 400); p.skillT = -1; p.cancelAttack?.(); g.critBonus = -5; p.inv = 0; g.godmode = true; H.hp = H.maxHp;
             for (const b of g.skillFx?.buffs || []) b.until = 0;
@@ -95,7 +95,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             const cast = g.castSkillId(id);
             if (id === 'chain') { window.__chainHits = 0; }
             window.__probe = { id, e, want, mp0, cast, crit0, pow0 };
-            return { cast, want: Math.round(want), mana: s.mana, mpSpent: Math.round(mp0 - H.mp), cd: H.cds[id] || 0, tableCd: A.cd, ult: !!s.ult };
+            return { cast, want: Math.round(want), mana: s.mana, mpSpent: Math.round(mp0 - H.mp), cd: H.cds[id] || 0, tableCd: A.cd, ult: !!s.ult, cdMul: CD_MUL }; // (weapons.js CD_MUL: non-ultimate cooldowns are read 20% shorter than written)
           }, id);
           if (id === 'chain') { // its trigger: her next blows (tiny ones) carry the zaps
             await gwait(page, .7);
@@ -131,7 +131,7 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             default: break;
           }
           const manaOk = r.ult ? r.mana === 250 : r.mana >= A.cost;
-          const pass = r.cast && okDmg && okFx && manaOk && Math.abs(r.cd - A.cd) < .01;
+          const pass = r.cast && okDmg && okFx && manaOk && Math.abs((r.ult ? r.cd : r.cd / r.cdMul) - A.cd) < .01;
           results[id] = { ok: pass, tier, ...r, ...after };
           ok(`cast T${tier} ${id}: casts${A.beu ? `, ${after.got} vs ${r.want} (x${after.ratio})` : ''}${FX[id] ? `, ${FX[id]}` : ''}, ${r.mpSpent} mana, cd ${r.cd}`, pass, pass ? '' : { r, after });
         }
@@ -151,9 +151,9 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
       for (const [tier, L] of [[1, 30], ...TIERS]) {
         await ARCHER(page, L, tier); await gwait(page, 1.2);
         ms[tier] = await page.evaluate(async (tier) => {
-          const g = __g, H = g.hero, { SKILLS } = await import('/js/weapons.js'), { T1 } = await import('/js/online/jobt1data.js'), { TIER_MUL } = await import('/js/online/jobs/archer_data.js'), { T1S } = await import('/js/online/jobt1.js');
+          const g = __g, H = g.hero, { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { T1 } = await import('/js/online/jobt1data.js'), { TIER_MUL } = await import('/js/online/jobs/archer_data.js'), { T1S } = await import('/js/online/jobt1.js');
           const B = window.__B; B.clear();
-          const out = { ds: SKILLS.arc_double_shot?.cat?.hits?.[0]?.n, snare: SKILLS.arc_snare_arrow?.cd, snareT1: T1.arc_snare_arrow.cd, psAt: SKILLS.arc_power_shot?.cat?.hits?.[0]?.at,
+          const out = { ds: SKILLS.arc_double_shot?.cat?.hits?.[0]?.n, snare: SKILLS.arc_snare_arrow && +(SKILLS.arc_snare_arrow.cd / CD_MUL).toFixed(6), snareT1: T1.arc_snare_arrow.cd, psAt: SKILLS.arc_power_shot?.cat?.hits?.[0]?.at,
             oldT1: +g.jobArcher.oldMul('arc_double_shot', tier).toFixed(4), oldT2: +g.jobArcher.oldMul('spearrain', tier).toFixed(4), mul: TIER_MUL[tier] || 1,
             free: ['arc_power_shot', 'spearrain', 'skill_020', 'skill_018', 'skill_013', 'skill_044', 'arc_pleiades', 'skill_068'].filter((id) => H.skills.includes(id)) };
           // Hunter's Mark: one foe or two

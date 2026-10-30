@@ -172,6 +172,28 @@ function dome(c, pos, color, r, life) {
   m.position.set(pos.x, c.kit.raw.ground(pos.x, pos.z, pos.y ?? 0), pos.z);
   return c.kit.raw.add(m, life, (e, k) => { m.material.opacity = .22 * (k < .1 ? k / .1 : k > .8 ? (1 - k) / .2 : 1) * (1 + .2 * Math.sin(e.t * 6)); });
 }
+// Athena's Aegis: a round hoplite shield (aspis) of gold, bronze-rimmed, swinging in before `h` (facing away from the caster,
+// or ahead of her on herself), held a moment, then shrinking into them
+const ASPIS_G = {};
+function aspis(c, h, p) {
+  const G = ASPIS_G; G.d ||= new THREE.CircleGeometry(.62, 24); G.r ||= new THREE.RingGeometry(.58, .74, 24); G.b ||= new THREE.CircleGeometry(.15, 12);
+  const grp = new THREE.Group(), mk = (geo, color, op, z) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.material.userData.own = true; m.position.z = z; grp.add(m); return m; };
+  const parts = [[mk(G.d, '#ffe08a', .7, 0), .7], [mk(G.r, '#c8902a', .95, .01), .95], [mk(G.b, '#fff6d8', 1, .02), 1]];
+  const dx = h.pos.x - p.pos.x, dz = h.pos.z - p.pos.z, f = Math.hypot(dx, dz) > .5 ? Math.atan2(dx, dz) : p.facing;
+  c.kit.raw.add(grp, .95, (e, k, dt, cam) => {
+    const into = k > .7 ? (k - .7) / .3 : 0, out = .85 * (1 - into), sw = Math.max(0, 1 - e.t / .18);
+    grp.position.set(h.pos.x + Math.sin(f) * out, (h.pos.y ?? p.pos.y) + 1.15, h.pos.z + Math.cos(f) * out); if (cam) { grp.quaternion.copy(cam.quaternion); grp.rotateY(sw * 1.6); } else grp.rotation.set(0, f + sw * 1.6, 0); // (its face to the eye: a round shield, not a sliver)
+    grp.scale.setScalar(Math.max(.01, Math.min(1, e.t / .14) * (1 - into * .8)));
+    for (const [m, op] of parts) m.material.opacity = op * (1 - into);
+  });
+}
+// Eternal Aegis: a halo of gold turning over an ally's head while the dome holds
+const HALO_G = {};
+function halo(c, h, p) {
+  HALO_G.g ||= new THREE.RingGeometry(.34, .46, 24);
+  const m = new THREE.Mesh(HALO_G.g, new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: .9, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false })); m.material.userData.own = true; m.rotation.x = -PI / 2; // (the ring is shared: only the material is the cast's)
+  c.kit.raw.add(m, 1.1, (e, k) => { m.position.set(h.pos.x, (h.pos.y ?? p.pos.y) + (h.T?.height || 1.8) + .35 + Math.sin(e.t * 4) * .04, h.pos.z); m.rotation.z = e.t * 3; m.material.opacity = .9 * Math.min(1, e.t * 6) * (k > .75 ? (1 - k) / .25 : 1); });
+}
 function ray(c, a, b, color, life = .25, w = .16) { // a straight beam of light from a to b
   const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), m = glow(new THREE.BoxGeometry(w, w, len), color, .9), core = glow(new THREE.BoxGeometry(w * .4, w * .4, len), '#ffffff', 1);
   const grp = new THREE.Group(); grp.add(m, core); grp.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); grp.lookAt(b.x, b.y, b.z);
@@ -230,8 +252,11 @@ export const RUN = {
     c.at(.12, 'buff', () => {
       const pct = H0.shield + (MG.M().aegis || 0);
       MG.A.apply(h, { k: 'shield', pct: pct * MG.healK(h, { noCrit: true }), time: H0.time });
-      c.kit.raw.groundMark(h.pos, { kind: 'shield', color: '#ffe08a', r: 1.4, life: 1.2 }); c.kit.raw.wall(h.pos, { color: '#ffe08a', r0: 1.6, r1: .9, h: 2, life: .5, layers: 5 });
-      c.kit.raw.flash({ x: h.pos.x, y: (h.pos.y ?? p.pos.y) + 1.3, z: h.pos.z }, { color: '#ffe08a', r: 1.8, life: .3 });
+      // Roy 30.10 ("no attack should look like, or be in the style of, another"; it and Eternal Aegis were the same gold wall
+      // and shield on the ground): one ally, one shield. A hoplite's round aspis of gold swings in and plants itself before the
+      // one she guards, bronze rim and boss catching the light, then sinks into them (Eternal Aegis: a dome over the whole
+      // party, runes rising round its rim, a halo over each head)
+      aspis(c, h, p); c.kit.raw.flash({ x: h.pos.x, y: (h.pos.y ?? p.pos.y) + 1.3, z: h.pos.z }, { color: '#fff2c0', r: .9, life: .2 });
     });
     c.finish(.45);
   },
@@ -559,8 +584,11 @@ export const RUN = {
   },
   heal_eternal_aegis(c) {
     const p = c.p, H0 = HEAL.heal_eternal_aegis; play('aegis_brace', 1); play('oath_beam', .4);
-    dome(c, p.pos, '#ffe08a', H0.r, 1.2); c.kit.wall(p.pos, { color: '#ffe08a', r0: .5, r1: H0.r, h: 2, life: .7, layers: 5 });
-    c.at(.15, 'buff', () => { for (const h of MG.A.list({ r: H0.r })) { MG.A.apply(h, { k: 'shield', pct: H0.shield * MG.healK(h, { noCrit: true }), time: H0.time }); c.kit.raw.groundMark(h.pos, { kind: 'shield', color: '#ffe08a', r: 1.2, life: 1 }); } });
+    // Roy 30.10 ("no attack should look like ... another"; Athena's Aegis had the same gold wall and ground shield): the whole
+    // party under one dome of pale gold, Greek runes rising round its rim, and a halo turning over every head it shields
+    // (Athena's Aegis: one round hoplite shield planted before one ally)
+    dome(c, p.pos, '#ffe08a', H0.r, 1.2); c.kit.runes(p.pos, { n: 10, r: H0.r * .9, color: '#ffe08a', life: 1.1, rise: 1.6 });
+    c.at(.15, 'buff', () => { for (const h of MG.A.list({ r: H0.r })) { MG.A.apply(h, { k: 'shield', pct: H0.shield * MG.healK(h, { noCrit: true }), time: H0.time }); halo(c, h, p); } });
     c.finish(.5);
   },
   heal_elysian_fields(c) {

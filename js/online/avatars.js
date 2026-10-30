@@ -121,7 +121,7 @@ export function createAvatars(g, rt) {
     if (u >= 1) { a.act = null; return; }
     if (X.k === 'a') { A.attackT = u; A.combo = X.combo; A.move = X.move; A.moving = false; }
     else if (X.k === 'r') { A.roll = u; A.moving = false; }
-    else if (X.k === 's') A.skill = { id: X.id, t: u, walk: moving };
+    else if (X.k === 's') { const [id, v] = String(X.id).split('~'); A.skill = { id, t: u, walk: moving, v: +v || 0 }; } // ('cast~3': js/posevar.js)
     else if (X.k === 'd') A.drink = u;
     else if (X.k === 'c') A.cheer = u;
   }
