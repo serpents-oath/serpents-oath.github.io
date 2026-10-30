@@ -388,7 +388,7 @@ const ICON = {
 // ------------------------------------------------------------------------------------------- the job level's numbers
 const ORIG = {}; // an old skill's numbers as the campaign has them (what the online ones are worked out from)
 function remember(id) { const s = SKILLS[id]; if (!s || ORIG[id]) return; ORIG[id] = { ...s, hits: s.hits }; }
-const MOVES = new Set(['dash', 'skill_005', 'blink', 'shuttle', 'skill_027', 'skill_079', 'skill_046', 'skill_057', 'rog_talaria_dash']); // (the Fang of Hermes: "dashes")
+const MOVES = new Set(['dash', 'skill_005', 'blink', 'shuttle', 'skill_027', 'skill_079', 'skill_046', 'skill_057', 'rog_talaria_dash', 'rog_echidna_slide']); // (the Fang of Hermes: "dashes"; Echidna's Slide, the tier-2 move: mobility.js)
 
 export function installJobRogue(g, { ui } = {}) {
   if (g.jobRogue) return g.jobRogue;

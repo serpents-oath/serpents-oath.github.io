@@ -22,9 +22,10 @@ const OUT = '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scr
 if (want('overlay')) {
   const { JOB_SKILLS } = await import(path.join(ROOT, 'js/online/jobskills.js'));
   const c = {}; for (const s of Object.values(JOB_SKILLS)) { const k = `${s.job}${s.path ? '/' + s.path : ''}:${s.tier}`; c[k] = (c[k] || 0) + 1; }
-  const ok3 = ['warrior', 'archer', 'rogue'].every((j) => c[`${j}:1`] === 8 && [2, 3, 4, 5].every((t) => c[`${j}:${t}`] === 9));
-  const okM = c['mage:1'] === 9 && [2, 3, 4, 5].every((t) => c[`mage:${t}`] === 2 && c[`mage/hecate:${t}`] === 8 && c[`mage/asclepius:${t}`] === 8);
-  ok('overlay: 213 skills, 8 + 4x9 for warrior/archer/rogue, mage 9 then 2 shared + 8 a path (spec 8-11)', Object.keys(JOB_SKILLS).length === 213 && ok3 && okM, c);
+  // (Roy 30.10: each job's own move joins its tier 2, js/online/jobs/mobility_data.js: +1 at tier 2 for each job, the mage's shared)
+  const ok3 = ['warrior', 'archer', 'rogue'].every((j) => c[`${j}:1`] === 8 && [2, 3, 4, 5].every((t) => c[`${j}:${t}`] === (t === 2 ? 10 : 9)));
+  const okM = c['mage:1'] === 9 && [2, 3, 4, 5].every((t) => c[`mage:${t}`] === (t === 2 ? 3 : 2) && c[`mage/hecate:${t}`] === 8 && c[`mage/asclepius:${t}`] === 8);
+  ok('overlay: 217 skills, 8 + 10 + 3x9 for warrior/archer/rogue, mage 9 then 3 / 2 shared + 8 a path (spec 8-11 and the four tier-2 moves)', Object.keys(JOB_SKILLS).length === 217 && ok3 && okM, c);
   ok('overlay: every entry has job, tier 1-5, a level; only the mage has paths', Object.values(JOB_SKILLS).every((s) => ['warrior', 'archer', 'rogue', 'mage'].includes(s.job) && s.tier >= 1 && s.tier <= 5 && s.lvl > 0 && (!s.path || s.job === 'mage')));
   ok('overlay: one ultimate a tier a job (a path)', Object.entries(c).every(([k]) => { const [jp, t] = k.split(':'); const [j, p] = jp.split('/'); const n = Object.values(JOB_SKILLS).filter((s) => s.job === j && (s.path || null) === (p || null) && s.tier === +t && s.ult).length; return n <= 1; }));
 }
