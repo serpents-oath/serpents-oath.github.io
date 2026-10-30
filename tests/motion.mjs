@@ -5,6 +5,8 @@
 //   2. the body answers its motion: the chest leans forward as she sets off and back as she stops, banks into a turn with the
 //      head leading; the same lean at 30 and 60 fps (within 25%); settled again once she stands
 //   3. the stride lifts the feet more at a run than at a walk (gaitPhase G.H)
+//   5. (Roy 29.10, the rest of the combos) every combo step chained as played and the charged blow: their timing as on master
+//      and a cap per step on the most any bone turns in one frame (~50 where the weapon allows; see LIM)
 //   4. the first cut of the combo (Roy 29.10: "smooth the sword's first combo cut"): the sword's, the axe's, the great
 //      weapon's and the dual cross keep their timing (STYLE: duration, hit frames, combo window) to the digit, no bone turns
 //      more than ~45 degrees in a 1/60 s step through the blow (measured in the body's own frame, fight and calm; the great
@@ -34,6 +36,8 @@ await page.goto(`http://localhost:${srv.address().port}/index.html?play=1&nohow=
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000, polling: 1000 });
 const R = await page.evaluate(async () => {
   __g.paused = true;
+  // (the same rigs every run: the body's breath and sway start at a random phase, bodyDyn, which moved some peaks by ~15 degrees)
+  const rnd = Math.random; let seed = 11; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const T = await import('/js/three.module.min.js'), M = await import('/js/models.js'), W = await import('/js/weapons.js');
   const B = ['hip', 'torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR'];
   const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
@@ -106,7 +110,31 @@ const R = await page.evaluate(async () => {
   };
   res.cuts = { sword: cut('village_blade'), axe: cut(Object.keys(W.WEAPONS).find((i) => C.catOf(i) === 'axe1')), great: cut('flamberge'), dual: cut('harbor_daggers') };
   const s0 = (k) => { const m = E.STYLE[k].steps[0]; return [m.dur, m.h.map((h) => h[0]).join('/'), m.pose ?? '', m.move || ''].join(' '); };
+  // 5. every step of every combo, chained as the Player plays them (each the moment the last ends), and the charged blow
+  //    from the guard: the most any bone turns in one 1/60 s step (the body's frame), and the whole STYLE table's timing
+  res.table = JSON.stringify(Object.fromEntries(Object.entries(E.STYLE).map(([k, s]) => [k, [...s.steps, s.heavy].map((m) => [m.dur, m.h.map((h) => h[0]), m.pose ?? null, m.move || null, m.step ?? null].join(' ')).join(' | ')])));
+  const ofc = (c) => Object.keys(W.WEAPONS).find((i) => C.catOf(i) === c), CB = RB;
+  const chain = (wpn) => {
+    const style = W.WEAPONS[wpn].style, r = M.makeV(); M.equipWeapon(r, W.makeWeapon(wpn), style); r.style = style; __g.scene.add(r.root);
+    const S = E.STYLE[style], dt = 1 / 60, sp = (W.WEAPONS[wpn].speed || 1) / C.ATK_SLOW, out = [];
+    const st = { moving: false, speed: 1, calm: false, style, attackT: -1, combo: 0, roll: -1, ground: () => 0 };
+    for (let i = 0; i < 90; i++) M.animateRig(r, dt, st);
+    const qr = new T.Quaternion(), RQ = (k) => { r.root.getWorldQuaternion(qr).invert(); return qr.clone().multiply(r[k].getWorldQuaternion(new T.Quaternion())); };
+    r.root.updateMatrixWorld(true); let prev = CB.map(RQ);
+    for (const [mv, ci] of [...S.steps.map((m, i) => [m, i]), [S.heavy, 'heavy']]) {
+      const dur = mv.dur / sp, n = Math.ceil(dur / dt) + (ci === 'heavy' || ci === S.steps.length - 1 ? 20 : 0);
+      if (ci === 'heavy') { st.attackT = -1; st.move = null; for (let i = 0; i < 60; i++) M.animateRig(r, dt, st); r.root.updateMatrixWorld(true); prev = CB.map(RQ); }
+      let w = { a: 0 };
+      for (let i = 0; i < n; i++) { const u = i * dt / dur; st.attackT = u < 1 ? u : -1; st.combo = mv.pose ?? 0; st.move = u < 1 ? mv.move || null : null;
+        M.animateRig(r, dt, st); r.root.updateMatrixWorld(true);
+        CB.forEach((k, j) => { const q = RQ(k), a = 2 * Math.acos(Math.min(1, Math.abs(q.dot(prev[j])))) * 57.3; if (a > w.a) w = { a: +a.toFixed(1), k, u: +u.toFixed(2) }; prev[j] = q; }); }
+      out.push(w);
+    }
+    r.root.removeFromParent(); return out;
+  };
+  res.chains = { sword: chain('village_blade'), axe: chain(ofc('axe1')), great: chain('flamberge'), polearm: chain('village_spear'), spear: chain(Object.keys(W.WEAPONS).find((i) => W.WEAPONS[i].style === 'spear')), dual: chain('harbor_daggers') };
   res.timing = { blade: s0('blade'), twohand: s0('twohand'), dual: s0('dual'), slow: C.ATK_SLOW, win: /comboWin = fin \? 0 : \.55/.test(await (await fetch('/js/entities.js')).text()) };
+  Math.random = rnd;
   return res;
 });
 const pick = (m) => ({ deg: +m.step.toFixed(1), bone: m.bone, t: +(m.t ?? 0).toFixed(3) });
@@ -129,6 +157,12 @@ ok("the axe's first cut (the same keys): no bone turns 65 degrees in a frame (it
 ok("the great weapon's first cut: no bone turns 60 degrees in a frame, nor the blade 45 (it snapped 132 / 82)", K.great.bone < 60 && K.great.weapon < 45, K.great);
 ok("the dual cross in a fight: no bone turns 50 degrees in a frame, nor a blade 45 (it snapped ~150 / 127)", K.dual.fbone < 50 && K.dual.fweapon < 45, K.dual);
 ok("the dual cross out of the calm hang: no bone turns 80 degrees in a frame (it snapped ~150-177; the hang sits past aimHand's seam)", K.dual.bone < 80, K.dual);
+const TABLE = '{"blade":"0.25 0.3 0   | 0.25 0.3 1   | 0.5 0.28,0.6 2 bash 0.55 | 0.44 0.45 2  0.55","twohand":"0.42 0.42 0   | 0.42 0.42 1   | 0.62 0.52 2  0.45 | 0.62 0.5 2  0.5","polearm":"0.3 0.38 0   | 0.3 0.38 1   | 0.6 0.5 2 spin 0.5 | 0.46 0.45 2  0.55","spear":"0.26 0.4 0   | 0.26 0.4 1   | 0.46 0.5 2  1 | 0.44 0.45 2  0.55","dual":"0.42 0.28,0.78 0 cross  | 0.48 0.15,0.45,0.75 0 flurry 0.5 | 0.5 0.5 3  0.45 | 0.5 0.5 3  0.5"}';
+ok('every combo step and charged blow keeps its timing (STYLE: duration, hit frames, pose, move, step; as on master 29.10)', R.table === TABLE, R.table === TABLE ? '' : R.table);
+// the most any bone turns in one frame, per step [c1, c2, c3, charged] (master 29.10, for scale: sword 77/47/94/161, axe 111/43/96/~160,
+// great 132/51/165/165, polearm 40/34/26/88, hoplite 101/~127/69/~60, pair 149/115/172/172)
+const LIM = { sword: [48, 52, 40, 65], axe: [65, 52, 40, 65], great: [58, 40, 58, 58], polearm: [45, 35, 30, 95], spear: [50, 65, 48, 65], dual: [52, 45, 65, 65] };
+for (const [k, L] of Object.entries(LIM)) ok(`${k}: chained combo and charged blow, no bone turns more than ${L.join('/')} degrees in a frame`, R.chains[k].every((w, i) => w.a < L[i]), R.chains[k].map((w) => `${w.a} ${w.k}@${w.u}`).join(' | '));
 ok('no page errors', !errors.length, errors[0]?.slice(0, 160));
 console.log(`MOTION: ${pass} passed, ${fail} failed`);
 await browser.close(); srv.close();

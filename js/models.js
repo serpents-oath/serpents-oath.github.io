@@ -2371,7 +2371,7 @@ function animateRig0(r, dt, st0) {
   let st = st0;
   if (r.wings?.length && r._hw > .05 && st0.moving) { st = r._stAir ||= {}; for (const k in st) delete st[k]; Object.assign(st, st0, { moving: false, run: false }); } // characters wear the pixel shading (render.js)
   if (r.quad) return animateQuad(r, dt, st);
-  r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
+  r._fn = (r._fn || 0) + 1; r._pkWas = r._pk; r._pk = r._hipSet = false; // applyPose marks the frames it posed (models' fighting poses)
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
   r._plWas = r._plOn; r._plOn = false; // and the frames it planted the legs (the stance blends in from elsewhere: motion 29.10)
   xfMode(r, st); // (motion 29.10: before last frame's overlays come off)
@@ -2992,7 +2992,10 @@ function xfMode(r, st) { // before last frame's overlays come off: the bones sti
     if (!sh && !du) { X.t = X.d; return; }
     // (a sword or axe held low (carryV): the blow's keys take over from the hold as shown, which drops at once: faded out
     // under the keys it pulled the cut back down through its wind-up, ~60 degrees a frame at the wrist)
-    if (st.style === 'blade' && (r._cw || 0) > .005) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = 0; }
+    if (sh && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; } // (the hoplite's raised guard, strainV, as well)
+    // (a great weapon held upright (calm) or in its swaying guard (strainV): the same, its off hand follows the haft; crossfaded, the blade wove about the
+    // vertical, ~60 degrees a frame, the hands up to ~150)
+    if (st.style === 'twohand' && !st.ride && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; X.t = X.d; return; }
     let held = false; if (du && (r._cw || 0) > .005) { r._cw = 0; held = true; } // (a pair or a great weapon out of its calm hold: dropped at once, the arms' crossfade below takes them from it as shown, a little longer)
     X.ix = du ? XF_ARMS : XF_OFF; for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
     X.t = 0; X.d = du ? held ? .1 : .06 : .1; return;
@@ -3067,13 +3070,18 @@ const _m4 = new THREE.Matrix4(), _m5 = new THREE.Matrix4(), _q1 = new THREE.Quat
 const ARM1 = .3, ARM2 = Math.hypot(.32, .02), LEG1 = .44, LEG2 = .342, FOOT_Y = .1;
 
 // Two-bone arm IK: puts the hand pivot of side 'L'|'R' at `tgt` (torso space). k blends (1 = snap).
-export function armIK(r, side, tgt, k = 1, pole) {
+const _apo = new THREE.Vector3();
+export function armIK(r, side, tgt, k = 1, pole, lean = false) {
   const L = side === 'L', A = L ? r.armL : r.armR, E = L ? r.elbowL : r.elbowR;
   const d = _a.copy(tgt).sub(A.position);
   const dist = clamp(d.length(), .1, ARM1 + ARM2 - .004); d.normalize();
   const bend = Math.PI - Math.acos(clamp((ARM1 * ARM1 + ARM2 * ARM2 - dist * dist) / (2 * ARM1 * ARM2), -1, 1));
   const a1 = Math.acos(clamp((ARM1 * ARM1 + dist * dist - ARM2 * ARM2) / (2 * ARM1 * dist), -1, 1));
   const p = pole ? _b.copy(pole) : _b.set(L ? -.6 : .6, -.5, -1); // elbows point out, down and back
+  // (Roy 29.10, motion; the keyed poses of a hand on its own: as the reach lines up with the pole (or against it) the elbow's plane is
+  // undefined and the arm turned over in one frame (~100-140 degrees: a pair's overhead chop, the sword's): there the elbow leans out
+  // instead (a pair's finisher (2) from further off: both arms come over the top together))
+  if (lean) { const pc = Math.abs(d.dot(p.normalize())), a0 = lean === 2 ? .6 : .85; if (pc > a0) p.lerp(_apo.set(L ? -1 : 1, 0, 0), smooth((pc - a0) / (.97 - a0))).normalize(); }
   const n = _c.crossVectors(d, p);
   if (n.lengthSq() < 1e-6) n.set(L ? -1 : 1, 0, 0); n.normalize();
   const u = _d.copy(d).applyAxisAngle(n, a1);
@@ -3083,14 +3091,32 @@ export function armIK(r, side, tgt, k = 1, pole) {
   E.rotation.set(E.rotation.x + (-bend - E.rotation.x) * k, E.rotation.y * (1 - k), E.rotation.z * (1 - k));
 }
 // Orient a hand so its +z (where weapons point) runs along `dir` (torso space).
-export function aimHand(r, side, dir, k = 1, up) {
+export function aimHand(r, side, dir, k = 1, up, cont = false) {
   const L = side === 'L', A = L ? r.armL : r.armR, E = L ? r.elbowL : r.elbowR, H = L ? r.handL : r.handR;
   const z = _a.copy(dir).normalize();
   const u = up ? _b.copy(up) : Math.abs(z.y) > .92 ? _b.set(0, 0, -1) : _b.set(0, 1, 0);
-  const x = _c.crossVectors(u, z).normalize(), y = _d.crossVectors(z, x);
+  const x = _c.crossVectors(u, z).normalize();
+  if (cont) handRoll(r, side, z, x);
+  const y = _d.crossVectors(z, x);
   _m4.makeBasis(x, y, z); _q1.setFromRotationMatrix(_m4);
   _q2.copy(A.quaternion).multiply(E.quaternion).invert().multiply(_q1);
   if (k >= 1) H.quaternion.copy(_q2); else H.quaternion.slerp(_q2, k);
+}
+// Roy 29.10 (motion): the keyed poses' hand roll about the weapon kept continuous. The basis above turns the hand half round
+// where the weapon passes aimHand's seam (|y| > .92) or over the top from behind (a great weapon's slam: the hands turned
+// ~130-165 degrees in one frame, three times): a jump of over 90 degrees in a frame is taken as that and turned back by a
+// half turn (phi), which then eases back out at ~5 degrees a frame once the weapon is clear of the vertical
+const _hrx = new THREE.Vector3();
+function handRoll(r, side, z, x) {
+  const C = (r._hrc ||= {})[side] ||= { x: new THREE.Vector3(), f: -9, phi: 0 };
+  if (C.f !== r._fn && C.f !== r._fn - 1) { C.x.copy(x); C.phi = 0; } // fresh: as the basis has it
+  else if (C.f !== r._fn && Math.abs(z.y) < .8 && C.phi !== 0) { // once a frame, clear of the vertical: ease the half turn out
+    C.phi = wrap(C.phi); C.phi -= Math.sign(C.phi || 1) * Math.min(Math.abs(C.phi), .09);
+  }
+  const roll = (a, o) => { const c = Math.cos(a), s = Math.sin(a); _hrx.crossVectors(z, o); return o.multiplyScalar(c).addScaledVector(_hrx, s); };
+  roll(C.phi, x);
+  if (x.dot(C.x) < 0) { C.phi = wrap(C.phi + Math.PI); x.negate(); }
+  C.x.copy(x); C.f = r._fn;
 }
 // Point `p` given in a hand's space, expressed in torso space (from the local matrices, no world update needed).
 function handToTorso(r, side, p, out) {
@@ -3180,8 +3206,13 @@ const B_REST = pose(0, { h: [.3, .12, .14], d: [.1, -.55, .83], y: .1, p: .04, d
 const T_REST = pose(0, { h: [.12, .3, .42], d: [-.18, .68, .71], y: .3, p: .05, dr: .04, f: .15, b: .15, g: -.16 }); // great weapon up (left hand at the weapon's grip2)
 const D_REST = pose(0, { h: [.3, .2, .2], d: [.12, -.3, .94], hl: [-.3, .2, .2], dl: [-.12, -.3, .94], y: 0, p: .05, dr: .04, f: .14, b: .14 });
 const D_FIN = seq(D_REST, [0, {}], // both blades raised high, then driven down together
-  [.3, { h: [.2, .98, .02], d: [.15, .6, -.78], hl: [-.2, .98, .02], dl: [-.15, .6, -.78], y: 0, p: -.2, j: .06, dr: .02, f: .2, b: .16 }],
-  [.5, { h: [.12, .3, .5], d: [-.1, -.6, .8], hl: [-.12, .3, .5], dl: [.1, -.6, .8], p: .42, dr: .3, f: .42, b: .3, hz: .12, j: 0, e: 1 }],
+  // (Roy 29.10: raised a little sooner and brought over the top through a key of its own, then down at an even speed onto
+  // the blow (50%, unchanged): straight from behind her head to the front the blades' line went through zero, and both arms
+  // turned over in one frame, ~170 degrees)
+  [.12, { h: [.24, .66, .3], d: [.12, .9, .4], hl: [-.24, .66, .3], dl: [-.12, .9, .4], y: 0, p: -.1, j: .03, dr: .03, f: .17, b: .15 }], // (up in front of her first)
+  [.24, { h: [.2, .98, .02], d: [.15, .6, -.78], hl: [-.2, .98, .02], dl: [-.15, .6, -.78], y: 0, p: -.2, j: .06, dr: .02, f: .2, b: .16 }],
+  [.38, { h: [.17, .92, .28], d: [.06, .86, .5], hl: [-.17, .92, .28], dl: [-.06, .86, .5], p: 0, j: .04, dr: .1, f: .28, b: .22, e: 3 }],
+  [.5, { h: [.12, .3, .5], d: [-.1, -.6, .8], hl: [-.12, .3, .5], dl: [.1, -.6, .8], p: .42, dr: .3, f: .42, b: .3, hz: .12, j: 0, e: 3 }],
   [.7, { p: .44 }], [1, D_REST]);
 // Steps, by the pose index the Player names (STYLE in entities.js; the hit frames there are where each strike lands)
 const KEYS = {
@@ -3207,15 +3238,20 @@ const KEYS = {
   // hoplite: an overhand thrust over the shield rim, an underhand thrust from the hip, then a leaping overhand lunge
   spear: [
     seq(S_HIGH, [0, {}],
-      [.2, { h: [.34, .82, -.22], d: [0, -.12, 1], y: .45, p: -.02, dr: .08, f: .2, b: .22, sh: .3, eu: 1, l: .04 }],
-      [.4, { h: [.22, .64, .78], d: [-.08, -.2, .98], y: -.5, p: .2, dr: .14, f: .4, b: .28, hz: .12, sh: .1, eu: .7, l: 0, e: 1 }],
+      // (Roy 29.10: raised out by her side, not up through her shoulder (the arm's line undefined there: it turned over in a
+      // frame, ~100 degrees), the elbow kept low and out)
+      [.11, { h: [.45, .68, .06], d: [.02, .12, .99], y: .4, p: 0, dr: .07, f: .19, b: .21, sh: .3, eu: .2 }],
+      [.2, { h: [.38, .82, -.18], d: [0, -.12, 1], y: .45, p: -.02, dr: .08, f: .2, b: .22, sh: .3, eu: .2, l: .04 }],
+      [.4, { h: [.22, .64, .78], d: [-.08, -.2, .98], y: -.5, p: .2, dr: .14, f: .4, b: .28, hz: .12, sh: .1, eu: .2, l: 0, e: 3 }],
       [.55, { h: [.22, .63, .8] }], [1, S_HIGH]),
     seq(S_HIGH, [0, {}],
-      [.2, { h: [.34, .12, -.2], d: [0, .18, .98], y: .5, p: .05, dr: .14, f: .22, b: .24, sh: .4, eu: 0, l: .04 }],
+      [.1, { h: [.5, .46, .1], d: [0, .05, 1], y: .42, p: .04, dr: .11, f: .2, b: .22, sh: .35, eu: .55 }], // (Roy 29.10: down by her side from the overhand hold, not through her shoulder: the arm turned over, ~160 degrees)
+      [.2, { h: [.34, .12, -.2], d: [0, .18, .98], y: .5, p: .05, dr: .14, f: .22, b: .24, sh: .4, eu: .15, l: .04 }],
       [.4, { h: [.22, .3, .72], d: [-.08, .14, .99], y: -.5, p: .24, dr: .2, f: .44, b: .3, hz: .14, sh: .2, l: 0, e: 1 }],
       [.55, { h: [.22, .3, .75] }], [1, S_HIGH]),
     seq(S_HIGH, [0, {}],
-      [.28, { h: [.36, .88, -.3], d: [0, -.08, 1], y: .65, p: -.08, dr: .04, f: .16, b: .26, sh: .6, eu: 1, l: .08, j: .07 }],
+      [.12, { h: [.46, .7, .06], d: [.02, .1, .99], y: .45, p: -.03, dr: .05, f: .17, b: .23, sh: .45, eu: .5 }], // (out by her side, as the thrust)
+      [.28, { h: [.38, .88, -.28], d: [0, -.08, 1], y: .65, p: -.08, dr: .04, f: .16, b: .26, sh: .6, eu: 1, l: .08, j: .07 }],
       [.5, { h: [.2, .58, .86], d: [-.08, -.22, .97], y: -.8, p: .32, dr: .26, f: .55, b: .38, hz: .2, sh: -.2, eu: .6, l: 0, j: 0, e: 1 }],
       [.7, { h: [.2, .57, .88] }], [1, S_HIGH]),
   ],
@@ -3233,9 +3269,13 @@ const KEYS = {
       [.14, { h: [-.14, .34, .32], d: [-.75, .05, .66], y: -.7, p: .1, dr: .1, f: .2, b: .18, sh: -.2 }],
       [.3, { h: [.15, .5, .5], d: [.3, .15, .94], y: .25, p: .12, dr: .1, f: .26, b: .2, hz: .06, sh: .2, e: 1 }],
       [.42, { h: [.38, .62, .25], d: [.85, .35, .35], y: .65, p: .05, e: 1 }], [1, B_REST]),
-    seq(B_REST, [0, { h: [.22, .9, -.1], d: [0, .55, -.85], y: .55, p: -.2, dr: .2, f: .32, b: .25, eu: .6 }],
-      [.3, { h: [.12, 1, .15], d: [0, .9, .4], y: .3, p: -.15 }],
-      [.45, { h: [.05, .38, .55], d: [0, -.4, .92], y: -.2, p: .3, dr: .28, f: .44, b: .32, hz: .15, eu: 0, e: 1 }],
+    // (Roy 29.10: raised out by her right side first (straight up from the low hold the hand went through her shoulder,
+    // the arm turning over, ~90 degrees a frame), and the chop at an even speed onto the blow (45%, unchanged) with the
+    // elbow kept out (~110 degrees in a frame, front-loaded))
+    seq(B_REST, [0, { h: [.42, .62, .18], d: [.3, .8, -.1], y: .5, p: -.15, dr: .15, f: .28, b: .22, eu: .4 }],
+      [.16, { h: [.22, .9, -.1], d: [0, .55, -.85], y: .55, p: -.2, dr: .2, f: .32, b: .25, eu: .4 }],
+      [.3, { h: [.12, 1, .15], d: [0, .9, .4], y: .3, p: -.15, eu: .3 }],
+      [.45, { h: [.05, .38, .55], d: [0, -.4, .92], y: -.2, p: .3, dr: .28, f: .44, b: .32, hz: .15, eu: .15, e: 3 }],
       [.62, { p: .32 }], [1, B_REST]),
   ],
   // great weapons: a diagonal cut from over the right shoulder, the reverse sweep back, then the overhead slam
@@ -3268,11 +3308,11 @@ const KEYS = {
 const MOVE_KEYS = {
   // sword 'bash': the shield drawn in and rammed out, then a stab through the gap it opened
   bash: seq(B_REST, [0, {}],
-    [.12, { h: [.3, .45, -.1], d: [0, .1, 1], y: -.5, p: .02, dr: .1, f: .18, b: .2, sh: -1 }],
+    [.12, { h: [.32, .34, .2], d: [0, .1, 1], y: -.5, p: .02, dr: .1, f: .18, b: .2, sh: -1 }], // (Roy 29.10: the sword hand kept off her shoulder, where the arm turned over)
     [.28, { y: .55, p: .15, f: .36, b: .24, hz: .12, dr: .14, sh: 1, e: 1 }],
     [.4, { sh: .8 }],
-    [.48, { h: [.32, .42, -.18], d: [0, .05, 1], y: .5, sh: 0 }],
-    [.6, { h: [.12, .45, .62], d: [-.05, .02, 1], y: -.6, p: .2, f: .44, b: .3, hz: .16, dr: .16, sh: -.3, e: 1 }],
+    [.48, { h: [.32, .4, .02], d: [0, .05, 1], y: .5, sh: 0 }],
+    [.6, { h: [.12, .45, .62], d: [-.05, .02, 1], y: -.6, p: .2, f: .44, b: .3, hz: .16, dr: .16, sh: -.3, e: 3 }],
     [.75, { h: [.11, .45, .64] }], [1, B_REST]),
   // polearm 'spin': coiled low with the shaft across her front, then a full turn with it held out to her left, a hop
   // through the middle of the turn, and down into a low lunge with the point forward
@@ -3296,12 +3336,14 @@ const MOVE_KEYS = {
     [1, D_REST]),
   // dual 'flurry': three stabs, right, left, right, the chest turning behind each
   flurry: seq(D_REST, [0, {}],
-    [.07, { h: [.25, .4, -.05], d: [0, 0, 1], hl: [-.2, .4, .28], dl: [0, 0, 1], y: .3, p: .1, dr: .08, f: .24, b: .2 }],
-    [.15, { h: [.08, .42, .74], hl: [-.28, .38, .02], y: -.45, p: .25, dr: .12, f: .3, b: .22, hz: .08, e: 1 }],
-    [.3, { h: [.26, .4, .0], hl: [-.24, .4, .1], y: .1 }],
-    [.45, { h: [.28, .38, .02], hl: [-.08, .42, .74], y: .45, e: 1 }],
-    [.6, { h: [.24, .4, .1], hl: [-.26, .4, 0], y: -.1 }],
-    [.75, { h: [.08, .42, .74], hl: [-.28, .38, .02], y: -.45, e: 1 }], [1, D_REST]),
+    // (Roy 29.10: each hand drawn back only to in front of its shoulder (deep down by it, the arm unfolded ~90 degrees in a
+    // frame on every stab) and driven out at an even speed onto each blow (15/45/75%, unchanged))
+    [.07, { h: [.27, .42, .3], d: [0, 0, 1], hl: [-.2, .42, .32], dl: [0, 0, 1], y: .3, p: .1, dr: .08, f: .24, b: .2 }],
+    [.15, { h: [.08, .42, .74], hl: [-.28, .42, .3], y: -.45, p: .25, dr: .12, f: .3, b: .22, hz: .08, e: 3 }],
+    [.3, { h: [.27, .42, .3], hl: [-.24, .42, .32], y: .1 }],
+    [.45, { h: [.28, .42, .3], hl: [-.08, .42, .74], y: .45, e: 3 }],
+    [.6, { h: [.24, .42, .32], hl: [-.27, .42, .3], y: -.1 }],
+    [.75, { h: [.08, .42, .74], hl: [-.28, .42, .3], y: -.45, e: 3 }], [1, D_REST]),
 };
 KEYS.dual[0] = MOVE_KEYS.cross; KEYS.dual[1] = MOVE_KEYS.flurry; // on horseback the moves fall back to these
 const HIPY = .38; // share of the shoulder turn the hips take (the waist twists the rest)
@@ -3429,15 +3471,15 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
   _hR.set(P[1], P[2] + bob, P[3]).applyQuaternion(_iq); _dR.set(P[4], P[5], P[6]).normalize().applyQuaternion(_iq);
   // on a haft held in both hands each elbow bends toward the point that would put its forearm in line with the shaft
   const haft = P[17] === P[17];
-  armIK(r, 'R', _hR, 1, haft ? inline(r.armR, _hR, _dR) : _pl.copy(POLE_DN).lerp(POLE_UP, P[25])); aimHand(r, 'R', _dR, 1);
+  armIK(r, 'R', _hR, 1, haft ? inline(r.armR, _hR, _dR) : _pl.copy(POLE_DN).lerp(POLE_UP, P[25]), haft || !r._blow ? 0 : P[18] === P[18] ? r._blow === 2 ? 2 : 0 : 1); aimHand(r, 'R', _dR, 1, null, true);
   r._gw = haft ? Math.min(1, (r._gw || 0) + dt * 7) : 0;
   if (haft) { // the off hand closes on the haft
     const g = style === 'twohand' ? r.grip2 ?? P[17] : P[17];
     handToTorso(r, 'R', _gp.set(0, 0, g), _hL);
-    armIK(r, 'L', _hL, r._gw, inline(r.armL, _hL, _dR)); aimHand(r, 'L', _dR, r._gw);
+    armIK(r, 'L', _hL, r._gw, inline(r.armL, _hL, _dR)); aimHand(r, 'L', _dR, r._gw, null, true);
   } else if (P[18] === P[18]) {
     _hL.set(P[18], P[19] + bob, P[20]).applyQuaternion(_iq); _dL.set(P[21], P[22], P[23]).normalize().applyQuaternion(_iq);
-    armIK(r, 'L', _hL, 1); aimHand(r, 'L', _dL, 1);
+    armIK(r, 'L', _hL, 1, undefined, r._blow === 2 ? 2 : 0); aimHand(r, 'L', _dL, 1, null, true);
   } else if (ride) armIK(r, 'L', _hL.set(-.1, .28, .36), 1);
   else if (style === 'spear' || style === 'blade') shieldArm(r, P[24]);
 }
@@ -3536,7 +3578,9 @@ function animateExt(r, dt, st, style, k) {
     // left her by the first 20% of the move, then follows the keys exactly (Roy 29.10: per second, not per frame, and gentler
     // in its first frames: 35% of the way in the first frame moved a hoplite's hand ~120 degrees)
     const E = keys[keys.length - 1], fw = st.feet && !st.ride && st.move !== 'spin' ? (_fwc.F = st.feet, _fwc.E = E, _fwc.atk = atk, _fwc) : null; // the spin turns on its own feet
+    r._blow = keys === D_FIN ? 2 : 1; // (a blow's arms: armIK leans an elbow out where its plane is undefined; a pair's only in the overhead finisher)
     applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone, dt, st.ride, 0, fw);
+    r._blow = 0;
     armsDone = legsDone = spun = true;
   } else if (st.block && (style === 'twohand' || dual)) {
     const B = BLOCK[style];
