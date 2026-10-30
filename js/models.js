@@ -1,7 +1,7 @@
 import * as THREE from './three.module.min.js';
 import { toonRamp, faceRamp, addOutline, LOOK, pxRig, GFX } from './render.js';
 import { batchRig } from './rigbatch.js'; // the characters' still parts drawn as one per bone (draw calls)
-import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fingers (?hands=a|b|c)
+import { giveHands, updateHands } from './hands.js'; // Roy 29.10: hands with fingers (?hands=final, the default; a|b|c|b1|b2|b3|old)
 import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
@@ -589,7 +589,7 @@ export function refineRig(r) {
     if (!o.isMesh || o.geometry !== boxGeo() || o.position.y > -.28 || Math.abs(o.position.x) > .03 || o.scale.z < .16 || o.scale.y > .12) continue;
     o.geometry = footGeo(); o.scale.x *= .92; // (outlines come later and share it)
   }
-  giveHands(r); // Roy 29.10 ("real fingers"): ?hands=a|b|c puts a hand with fingers on the hand bone (js/hands.js)
+  giveHands(r); // Roy 29.10 ("real fingers"): ?hands= puts a hand with fingers on the hand bone (js/hands.js)
   return r;
 }
 
@@ -681,7 +681,7 @@ export function makeV(o = {}) {
   r.helmSocket = pivot(head, 0, .19, 0); r.neckSocket = pivot(torso, 0, .5, .175);
   r.isV = true; // her own bearing at rest and while she talks (poiseV)
   refineV(r); // round 33 (Roy, approved): slimmer, rounder body with finishes and physical braids
-  giveHands(r, { fem: true, fighter: true }); // Roy 29.10: ?hands=a|b|c (js/hands.js)
+  giveHands(r, { fem: true, fighter: true }); // Roy 29.10: ?hands= (js/hands.js)
   finish(r);
   return r;
 }

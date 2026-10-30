@@ -2,8 +2,11 @@
 // rig's hands in the poses the game gives them, and full bodies, rendered with the game's own renderer and outline.
 // Cells: ?cells=<cell>;<cell>... each cell a comma list of key=value:
 //   who=V|man|v<seed>|<cast key>  wpn=<weapon id>|job:<jobmodels LOOKS id>  side=R|L  view=hand|body|upper
+//   hx=<rad> hz=<rad>: both wrists held bent so far (to look at the joint)
+//   (&batch=1: drawn through the game's rig batching, as the game draws it, so a b1-b3 wrist bends: slower)
+// window.__bends: each cell's largest wrist bend (rad) over its frames; window.__rigs: the rigs drawn.
 //   skill=<id>@<t>  run=1  talk=1  yaw=<rad, 0 = her front>  pitch=<rad>  dist=<m>  frames=<n>  pose=<forced hand pose>  stow=1
-// The hands option is the page's own ?hands=old|a|b|c (js/hands.js reads it). &w=&h= the cell size.
+// The hands option is the page's own ?hands=old|a|b|c|b1|b2|b3 (js/hands.js reads it). &w=&h= the cell size.
 import * as THREE from '../js/three.module.min.js';
 import { createRenderer, addOutline } from '../js/render.js';
 import * as M from '../js/models.js';
@@ -14,6 +17,7 @@ import { makeHero } from '../js/online/heroes.js';
 import '../js/gear_armor.js'; import '../js/gear_solo.js';
 
 const P = new URLSearchParams(location.search);
+const BATCH = P.get('batch') === '1';
 const cw = +(P.get('w') || 360), ch = +(P.get('h') || 360);
 const scene = new THREE.Scene();
 scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
@@ -21,12 +25,13 @@ const sun = new THREE.DirectionalLight('#fff0d0', 1.35); sun.position.set(-4, 8,
 const pc = document.getElementById('pc');
 const R = createRenderer(pc, { fixed: [cw, ch], alpha: true, shadows: false, fov: 20 });
 const grid = document.getElementById('grid'); window.__R = R; window.__scene = scene;
-import { handGeo } from '../js/hands.js';
+import * as HN from '../js/hands.js';
+const { handGeo } = HN; window.__HN = HN;
 function solo(c) { // a lone right hand (with a forearm stub and the handle it grips), seen from the side: who=solo,pose=...,opt=a|b|c
   const root = new THREE.Group(), flip = new THREE.Group(); root.add(flip); const H = new THREE.Group(); flip.add(H); H.position.y = 1;
   const pose = c.pose || 'relaxed', g = handGeo(c.opt || 'b', pose, 'R', 1), skin = M.mat('#f0cbb4');
   for (const [k, mt] of [['skin', skin], ['nail', M.mat('#f8ddd2')], ['wrap', M.mat('#6a4a30')]]) if (g[k]) H.add(new THREE.Mesh(g[k], mt));
-  M.tcyl(H, .058, .048, .28, '#f0cbb4', 0, .18, -.02, 10); M.ball(H, .055, '#f0cbb4', 0, .02, -.02, 1).scale.set(.78, .62, .72);
+  { const f = M.tcyl(H, .058, .048, .28, '#f0cbb4', 0, .18, -.02, /^b\d/.test(c.opt || '') ? 6 : 10); if (/^b\d/.test(c.opt || '')) f.geometry = new THREE.CylinderGeometry(.058, .048, .28, 6, 1, true); } if (!/^b\d/.test(c.opt || '')) M.ball(H, .055, '#f0cbb4', 0, .02, -.02, 1).scale.set(.7, .56, .66);
   if (pose.startsWith('grip')) M.cyl(H, +pose.split(':')[1], .3, '#5a3a22', 0, 0, .0, 10).rotation.x = Math.PI / 2;
   addOutline(root); root.rotation.y = +(c.ry || 0); return { root, handR: H, torso: H, isSolo: true };
 }
@@ -45,7 +50,7 @@ const STYLE = { bow: 'blade', dagger: 'blade', staff: 'twohand', wand: 'blade' }
 window.weaponIds = () => Object.values(WEAPONS).map((w) => w.id + ':' + w.style);
 window.jobIds = () => Object.keys(LOOKS);
 const cells = (P.get('cells') || 'who=V,view=hand').split(';').map((s) => Object.fromEntries(s.split(',').map((kv) => kv.split('='))));
-const v = new THREE.Vector3(), box3 = new THREE.Box3(), ctr = new THREE.Vector3(), sz = new THREE.Vector3();
+const bends = {}; const v = new THREE.Vector3(), box3 = new THREE.Box3(), ctr = new THREE.Vector3(), sz = new THREE.Vector3();
 for (const c of cells) {
   let rig; try { rig = make(c.who || 'V', c); } catch (e) { console.error(e); continue; }
   scene.add(rig.root);
@@ -62,6 +67,9 @@ for (const c of cells) {
   for (let i = 0; i < frames; i++) {
     if (sk) st.skill = { id: sk, t: Math.min(+skt, (i + 1) / frames * +skt * 1.0 + 0) };
     if (!rig.isSolo) M.animateRig(rig, 1 / 60, st);
+    if (c.hx || c.hz) for (const H of [rig.handL, rig.handR]) H.rotation.set(+(c.hx || 0) + i * 1e-5, 0, +(c.hz || 0));
+    if (BATCH && i >= frames - 18) { await new Promise((f) => requestAnimationFrame(f)); R.render(scene); } // (&batch=1: drawn as the game draws it, merged per bone: rigbatch.js needs frames to learn which bones move)
+    if (rig.handR?.parent === rig.elbowR) for (const sd of ['L', 'R']) { const q = rig['hand' + sd].quaternion, a = Math.acos(Math.min(1, new THREE.Vector3(0, 1, 0).applyQuaternion(q).y)); const k = (c.label || c.who) + sd; bends[k] = Math.max(bends[k] || 0, +a.toFixed(2)); }
   }
   rig.root.updateMatrixWorld(true);
   const yaw = +(c.yaw ?? .5), pitch = +(c.pitch ?? .25);
@@ -80,10 +88,10 @@ for (const c of cells) {
   R.post.uniforms.cNear.value = R.camera.near; R.post.uniforms.cFar.value = R.camera.far;
   R.camera.lookAt(tgt);
   R.render(scene);
-  scene.remove(rig.root);
+  scene.remove(rig.root); (window.__rigs ||= []).push(rig);
   const fig = document.createElement('figure'), cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   cv.getContext('2d').drawImage(pc, 0, 0, cw, ch);
   fig.append(cv, Object.assign(document.createElement('figcaption'), { textContent: c.label || Object.entries(c).map((e) => e.join('=')).join(' ') }));
   grid.append(fig);
 }
-window.done = true;
+window.__bends = bends; window.done = true;

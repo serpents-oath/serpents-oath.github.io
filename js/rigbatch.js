@@ -111,10 +111,11 @@ function pieces(o, M) {
 }
 // one geometry from pieces (all with the same attribute layout), in the anchor's space, as plain triangles
 function mergePieces(list, tint, bare) {
-  const g0 = list[0].g, names = tint || bare ? ['position', 'normal'] : Object.keys(g0.attributes); // (a plain colour reads no uv; a hull, positions and normals)
+  const g0 = list[0].g, names = tint || bare ? ['position', 'normal'] : Object.keys(g0.attributes).filter((k) => k !== 'bend'); // (a plain colour reads no uv; a hull, positions and normals)
   let n = 0; for (const p of list) n += p.count;
   const out = {}; for (const k of names) out[k] = new Float32Array(n * g0.attributes[k].itemSize);
   const cl = tint && !bare ? new Float32Array(n * 3) : null;
+  const bw = list.some((p) => p.g.attributes.bend) ? new Float32Array(n) : null; // (a wrist's share of the bone above: see joinParts)
   let w = 0;
   for (const p of list) {
     const idx = p.g.index, nm = _n.getNormalMatrix(p.M), flip = p.det < 0;
@@ -129,6 +130,7 @@ function mergePieces(list, tint, bare) {
         else { d[o] = a.getX(v); if (s > 1) d[o + 1] = a.getY(v); if (s > 2) d[o + 2] = a.getZ(v); if (s > 3) d[o + 3] = a.getW(v); }
       }
       if (cl) { const c = p.material.color; cl[w * 3] = c.r; cl[w * 3 + 1] = c.g; cl[w * 3 + 2] = c.b; }
+      if (bw && p.g.attributes.bend) bw[w] = p.g.attributes.bend.getX(v);
       w++;
     }
   }
@@ -136,7 +138,7 @@ function mergePieces(list, tint, bare) {
   for (const k of names) geo.setAttribute(k, new THREE.BufferAttribute(out[k], g0.attributes[k].itemSize));
   if (cl) geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
   geo.computeBoundingSphere(); geo.computeBoundingBox();
-  geo.userData.rb = true;
+  geo.userData.rb = true; if (bw) geo.userData.bend = bw;
   return geo;
 }
 
@@ -209,7 +211,7 @@ class RigBatch {
           const g = o.geometry; e.list.push({ material: null, g, start: 0, count: g.index ? g.index.count : g.attributes.position.count, M, det: M.determinant() * sign });
         }
       }
-      const rec = { groups: new Map(), hulls: new Map(), sources: new Set() };
+      const rec = { groups: new Map(), hulls: new Map(), sources: new Set(), bend: bendOf(a, list) };
       for (const [k, e] of groups) { rec.groups.set(k, { meta: e.meta, geo: mergePieces(e.list, e.meta.tint) }); for (const s of e.src) rec.sources.add(s); }
       for (const [k, e] of hulls) rec.hulls.set(k, { meta: e.meta, geo: mergePieces(e.list, false, true) });
       if (rec.sources.size) this.cache.set(a, rec);
@@ -222,16 +224,18 @@ class RigBatch {
   // bones are the anchors themselves, so the GPU puts each piece where its bone is this frame
   assemble() {
     this.dropProxies();
-    const bones = [], by = new Map(), hb = new Map(), root = this.root;
+    const bones = [], inv = [], by = new Map(), hb = new Map(), root = this.root;
     for (const [a, rec] of this.cache) {
       if (!this.shownChain(a)) continue;
-      const bi = bones.push(a) - 1;
+      const bi = bones.push(a) - 1; inv.push(new THREE.Matrix4());
+      // a bending part (a wrist): the bone above once more, its vertices taken there as they lie with the anchor unturned
+      const bj = rec.bend ? (inv.push(rec.bend.rest), bones.push(rec.bend.to) - 1) : -1;
       for (const s of rec.sources) this.sources.add(s);
-      for (const [k, e] of rec.groups) (by.get(k) || by.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo]);
-      for (const [k, e] of rec.hulls) (hb.get(k) || hb.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo]);
+      for (const [k, e] of rec.groups) (by.get(k) || by.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo, bj]);
+      for (const [k, e] of rec.hulls) (hb.get(k) || hb.set(k, { meta: e.meta, parts: [] }).get(k)).parts.push([bi, e.geo, bj]);
     }
     if (!bones.length) return;
-    this.skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+    this.skeleton = new THREE.Skeleton(bones, inv);
     // the bounds, in the root's space, from where each bone stands now (with room for the limbs to swing)
     root.updateWorldMatrix(true, false); _inv.copy(root.matrixWorld).invert();
     const sphere = (parts) => { const S = new THREE.Sphere(); S.makeEmpty(); for (const [bi, g] of parts) { bones[bi].updateWorldMatrix(true, false); _rel.multiplyMatrices(_inv, bones[bi].matrixWorld); _sph.copy(g.boundingSphere).applyMatrix4(_rel); S.union(_sph); } S.radius = S.radius * 1.15 + .5; return S; };
@@ -289,7 +293,20 @@ class RigBatch {
     for (const s of this.sources) s.visible = !on;
   }
 }
-// one skinned geometry from per-bone merged geometries (the same attributes): each vertex on its bone, weight 1
+// a part may bend (hands.js, Roy 29.10: "a ball isn't necessary to connect the hand and the wrist"): a geometry attribute
+// 'bend' (0..1 per vertex) gives each vertex's share of the pivot userData.bend (the forearm), the part's anchor's parent;
+// that share goes where the vertex would be if the anchor (the hand) had not turned. Only a part hung straight on its
+// anchor, the anchor on that pivot; drawn by itself (not merged) such a part is simply rigid.
+function bendOf(a, list) {
+  for (const [o, M] of list) {
+    const to = o.userData.bend; if (!to || !o.geometry.attributes.bend || o.parent !== a || a.parent !== to || !M.equals(I4)) continue;
+    return { to, rest: new THREE.Matrix4().compose(a.position, _q0, a.scale) };
+  }
+  return null;
+}
+const _q0 = new THREE.Quaternion();
+// one skinned geometry from per-bone merged geometries (the same attributes): each vertex on its bone, weight 1 (or shared
+// with the bone above, for a bending part)
 function joinParts(parts) {
   const g0 = parts[0][1], names = Object.keys(g0.attributes); let n = 0;
   for (const [, g] of parts) n += g.attributes.position.count;
@@ -300,7 +317,10 @@ function joinParts(parts) {
     geo.setAttribute(k, new THREE.BufferAttribute(out, a0.itemSize));
   }
   const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4); let w = 0;
-  for (const [bi, g] of parts) for (let i = 0, c = g.attributes.position.count; i < c; i++, w++) { si[w * 4] = bi; sw[w * 4] = 1; }
+  for (const [bi, g, bj] of parts) {
+    const b = bj >= 0 ? g.userData.bend : null;
+    for (let i = 0, c = g.attributes.position.count; i < c; i++, w++) { const t = b ? b[i] : 0; si[w * 4] = bi; sw[w * 4] = 1 - t; if (t) { si[w * 4 + 1] = bj; sw[w * 4 + 1] = t; } }
+  }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
   geo.userData.rb = true;
   return geo;
