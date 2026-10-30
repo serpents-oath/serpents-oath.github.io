@@ -335,9 +335,9 @@ if (want('campaign') || want('roads')) {
     const look = async (port) => {
       const { page, ctx } = await openGame(browser, port, { mode: 'campaign', lvl: 39, w: 640, h: 360, label: 'campaign' + port });
       const r = await page.evaluate(async () => {
-        const g = __g, T = await import('/js/terrain.js'), { SKILLS } = await import('/js/weapons.js'), { CAT } = await import('/js/skillcat.js');
+        const g = __g, T = await import('/js/terrain.js'), { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { CAT } = await import('/js/skillcat.js');
         const ids = ['pierce', 'bluearc', 'leap', 'quake', 'stoneskin', 'riposte', 'zephyr', 'fangs', 'dash', 'skill_005', 'flurry', 'venom', 'fog', 'skill_002', 'fireball', 'skill_008', 'heal', 'skill_073'];
-        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: s.cd, po: s.poison, b: s.burn, n: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => h.beu), t: s.cat?.tags })]; }));
+        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: +(s.ult ? s.cd : s.cd / CD_MUL).toFixed(6), po: s.poison, b: s.burn, n: s.needs, k: s.cat?.k, h: s.cat?.hits?.map((h) => h.beu), t: s.cat?.tags })]; }));
         const t1 = Object.keys(SKILLS).filter((id) => /^(war|arc|rog|mag)_/.test(id));
         let rh = 0; for (const r of T.roads) for (const [x, z] of r.pts) rh = (rh * 31 + Math.round(x * 10) + Math.round(z * 10)) | 0;
         return { sk, t1, roads: T.roads.length, rh, spur: T.roads.some((r) => r.spur), jobT1: !!g.jobT1, quests: Object.keys(g.quests.act || {}).filter((id) => /^q_job_/.test(id)), playerHit: typeof g.playerHit };
