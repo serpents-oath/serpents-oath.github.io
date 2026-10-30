@@ -2052,7 +2052,7 @@ export const BOOK_DRAW = {
   },
   crescent(d, c) { // a moon crescent flying off a sword
     d.disk(14, 10, 7, c);
-    const im = d.x.getImageData(0, 0, 24, 24); for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) if (Math.hypot(x - 17, y - 7.5) < 5.6) im.data[(y * 24 + x) * 4 + 3] = 0; d.x.putImageData(im, 0, 0);
+    const N = d.c.width, k = N / 24, im = d.x.getImageData(0, 0, N, N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot((x + .5) / k - .5 - 17, (y + .5) / k - .5 - 7.5) < 5.6) im.data[(y * N + x) * 4 + 3] = 0; d.x.putImageData(im, 0, 0); // (N: 48 when drawn fine, Roy 30.10's icon options)
     d.line(3, 21, 11, 13, '#d8dce4', 2); d.line(2, 19, 5, 22, '#a87a3a', 2); d.p(12, 12, '#ffffff');
     for (const [x, y] of [[20, 15], [21, 19], [17, 18]]) d.p(x, y, '#ffffff');
   },
