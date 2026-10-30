@@ -27,6 +27,7 @@ import { monsterLevel } from '../../rpg.js';
 import { bossBar } from '../../boss.js';
 import { audio } from '../../audio.js';
 import { ARC, ULTS } from './archer_data.js';
+import { longTrial } from './ult_long.js';
 
 export const ARC_ULT_QUEST = { 2: 'q_ult_arc_2', 3: 'q_ult_arc_3', 4: 'q_ult_arc_4', 5: 'q_ult_arc_5' };
 export const TIER_QUEST = { 2: 'q_job_arc_2', 3: 'q_job_arc_3', 4: 'q_job_arc_4', 5: 'q_job_arc_5' };
@@ -129,7 +130,14 @@ export const AQ = [
     ],
     reward: { items: [['potion_hp', 6]] } },
 ];
+// the skill economy (Roy 30.10): each ultimate's trial ~2 h (ult_long.js); the elite now waits in the trial's area
+for (const q of AQ) if (q.ultTier) longTrial(q, { job: 'archer', tier: q.ultTier, guard: ULT_FOE[q.ultTier][0] });
 export const AQ_BY = Object.fromEntries(AQ.map((q) => [q.id, q]));
+// the skill economy (Roy 30.10, skillecon.js ARROW_QUEST): the two quests also teach a skill, which Iphigenia sells after, x1.5
+const TAUGHT = {
+  q_arrows_gryphon: { he: 'ועוד דבר: מי שהחזיקה ביצת גריפון יודעת לזרוק את רשת הזהב. איפיגניה תלמד אותך, תמורת שכר.', en: 'And one more thing: one who has held a gryphon egg knows how to cast the Golden Net. Iphigenia will teach you, for a fee.', es: 'Y una cosa más: quien ha sostenido un huevo de grifo sabe lanzar la Red Dorada. Ifigenia te la enseñará, a cambio de un pago.' },
+  q_arrows_hydra: { he: 'והארס שאספת: איפיגניה יודעת לעשות ממנו חיצי מגפה. היא תלמד אותך, תמורת שכר.', en: 'And the venom you gathered: Iphigenia knows how to make Plague Arrows of it. She will teach you, for a fee.', es: 'Y el veneno que reuniste: Ifigenia sabe hacer con él Flechas de Plaga. Te las enseñará, a cambio de un pago.' },
+};
 const ARROW_OF = { q_arrows_gryphon: 'arc_gryphon_arrows', q_arrows_hydra: 'arc_hydra_arrows', q_arrows_apollo: 'arc_apollo_arrows' };
 
 // the bosses (15.3 "new, boss"; 15.8): a kind already in the game, grown, named, harder (hp: x its level's boss-scaled hit points)
@@ -519,7 +527,7 @@ export function installArcherQuests(g) {
     } else if (key === 'teucer') {
       for (const id of ['q_arrows_gryphon', 'q_arrows_hydra']) {
         const q = AQ_BY[id];
-        if (stepIs(id, 'back')) { add(id === 'q_arrows_gryphon' ? L('הבאתי את הביצה', 'I brought the egg') : L('בן ההידרה מת', "The Hydra's Spawn is dead"), async () => { finish(id); await say(L('טוב. עכשיו אני יודע להכין אותם. תביאי חומרים.', 'Good. Now I know how to make them. Bring materials.')); }); break; }
+        if (stepIs(id, 'back')) { add(id === 'q_arrows_gryphon' ? L('הבאתי את הביצה', 'I brought the egg') : L('בן ההידרה מת', "The Hydra's Spawn is dead"), async () => { finish(id); await say(L('טוב. עכשיו אני יודע להכין אותם. תביאי חומרים.', 'Good. Now I know how to make them. Bring materials.')); await say(TAUGHT[id]); }); break; }
         if (act(id)) { add(L(`על ${q.title.he}`, `About ${q.title.en}`), async () => { await say(q.offer); Q().track(id); Q().refreshMarks(); }); break; }
         if (!done(id) && H().level >= q.lvl) { add(q.title, async () => { await say(q.offer); begin(id, p.def.n); }); break; }
       }

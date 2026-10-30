@@ -35,6 +35,7 @@ import { T1, JOB_MUL, tierK, manaFor } from '../jobt1data.js';
 import { R, ROG_MUL, FREE_T, ULT_OF, ULT_PRICE_MUL, ULT_MANA, MASTERY, STEALTH, BLIND, CONTROL, OLD_HITS, RENAME } from './rogue_data.js';
 import { installRogueGear, nightthiefStage, NIGHTTHIEF } from './rogue_gear.js';
 import { addRogueQuests, installRogueQuests, ULT_QUEST } from './rogue_quests.js';
+import { priceOf } from '../skillecon.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -634,7 +635,7 @@ export function installJobRogue(g, { ui } = {}) {
   (g.jobExt ||= {}).rogue = {
     trainer(id, o) {
       const tier = Object.entries(ULT_OF).find(([, u]) => u === id)?.[0]; if (!tier) return o;
-      o.price = [{ ...o.price[0], n: Math.round(TEMPLE_PRICE(R[id].lvl) * ULT_PRICE_MUL / 50) * 50 }];
+      o.price = [{ ...o.price[0], n: priceOf(id) }]; // the skill economy (Roy 30.10): an ultimate x2 (skillecon.js; was ULT_PRICE_MUL x1.5)
       if (!o.owned && !g.quests?.done?.has(ULT_QUEST[tier]) && o.can !== false) { o.note = L('קודם הניסיון של אוטוליקוס (האולטימייט)', "First Autolycus' trial (the ultimate)"); o.can = false; }
       return o;
     },

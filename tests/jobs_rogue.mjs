@@ -283,13 +283,13 @@ if (want('cast') || want('effects') || want('tiers') || want('shop') || want('qu
         H.skills = H.skills.filter((id) => !['rog_hermes_heist', 'skill_095'].includes(id)); H.addItem?.('drachma', 1e7);
         const L0 = g.jobPlaces.people.list, npc = (role) => L0.find((p) => p.shop?.role === role && p.shop.job === 'rogue').shop;
         const tr = P.stock(npc('job_trainer')), u = tr.find((o) => o.id === 'rog_hermes_heist');
-        const r0 = { price: u?.price?.[0]?.n, want: Math.round(TEMPLE_PRICE(R.rog_hermes_heist.lvl) * 1.5 / 50) * 50, can: u?.can, note: u?.note && u.note.en };
+        const r0 = { price: u?.price?.[0]?.n, want: Math.round(TEMPLE_PRICE(R.rog_hermes_heist.lvl) * 2 / 500) * 500, can: u?.can, note: u?.note && u.note.en };
         g.quests.done.add('q_ult_rog_2'); const u2 = P.stock(npc('job_trainer')).find((o) => o.id === 'rog_hermes_heist');
         const lv0 = H.level; H.level = 100; const ou = P.stock(npc('job_outfitter')).filter((o) => /set_nightthief/.test(o.id)).map((o) => o.id); H.level = lv0; // (the set's window is 40-149)
-        return { r0, can2: u2?.can, ou, all: tr.filter((o) => R[o.id]).length };
+        const E = await import('/js/online/skillecon.js'); return { r0, can2: u2?.can, ou, all: tr.filter((o) => R[o.id]).length, sold: Object.keys(R).filter((id) => E.SOURCE[id]?.sold).length };
       });
-      ok(`shop 7.3: Agamede's ultimate costs x1.5 (${st.r0.price} = ${st.r0.want}) and waits for Autolycus' trial`, st.r0.price === st.r0.want && st.r0.can === false && st.can2 === true, st.r0);
-      ok(`shop 16.2: the trainer has every skill of the rogue's tiers (${st.all})`, st.all === 36, st.all);
+      ok(`shop 7.3 + the skill economy: Agamede's ultimate costs x2 (${st.r0.price} = ${st.r0.want}) and waits for Autolycus' trial`, st.r0.price === st.r0.want && st.r0.can === false && st.can2 === true, st.r0);
+      ok(`shop 16.2 + the skill economy: the trainer lists every rogue skill of the tiers that is ever paid for (${st.all} of ${st.sold}; the gifts are not sold)`, st.all === st.sold && st.all >= 25, st);
       ok(`shop 16.3: Sinon sells the Night Thief's pieces at her level (100: ${st.ou.length})`, st.ou.length === 6, st.ou);
       const set = await page.evaluate(async () => {
         const g = __g, C = await import('/js/catalog.js'), H = g.hero, RS = g.jobRogue.RS, { nightthiefStage } = await import('/js/online/jobs/rogue_gear.js');

@@ -23,6 +23,20 @@ export function questSkill(questId, byJob, { tier = 1 } = {}) {
 export const questOnly = (id) => !!QUEST_SKILL[id];
 export const skillsOfQuest = (questId) => [...(BY_QUEST[questId] || [])];
 
+// The skill economy (Roy 30.10, js/online/skillecon.js): a quest that TEACHES rather than gives. Done, it grants the right to
+// learn its skills from a trainer for a fee (a lesson x1.5, an ultimate's trial x2, Teucer's arrow quests x1.5): the skill is
+// not handed over, and the hall's trainer DOES list it (with its fee, "after the lesson ..."). skillecon.js's SOURCE is the
+// table; lessons.js registers every lesson, ultimate trial and arrow quest here on install.
+//   questTeach(questId, ids, o)   registers { quest, fee, kind } for each skill id
+//   teachOf(id)                   the record, or null;  teachDone(g, id)  her quest for it is done
+export const QUEST_TEACH = {}; // skill id -> { quest, kind, fee }
+export function questTeach(questId, ids, { kind = 'lesson', fee = 1.5 } = {}) {
+  for (const id of ids || []) if (id) QUEST_TEACH[id] = { quest: questId, kind, fee };
+  return ids;
+}
+export const teachOf = (id) => QUEST_TEACH[id] || null;
+export const teachDone = (g, id) => { const r = QUEST_TEACH[id]; return !!r && !!g?.quests?.done?.has(r.quest); };
+
 // the one of this quest's skills that fits her active job (and path) at the tier she holds in it
 export function rewardSkill(g, questId) {
   const J = g?.jobs, job = J?.active; if (!job) return null;
@@ -57,5 +71,5 @@ export function installQuestSkills(g) {
     return got;
   };
   g.updaters?.push({ fn: (dt) => { if (g.state !== 'play' || !g.quests || !g.hero) return; acc += dt; if (acc < 1) return; acc = 0; reconcile(); } });
-  return (g.questSkills = { QUEST_SKILL, questOnly, skillsOfQuest, rewardSkill: (qid) => rewardSkill(g, qid), reconcile });
+  return (g.questSkills = { QUEST_SKILL, QUEST_TEACH, questOnly, skillsOfQuest, teachOf, teachDone: (id) => teachDone(g, id), rewardSkill: (qid) => rewardSkill(g, qid), reconcile });
 }

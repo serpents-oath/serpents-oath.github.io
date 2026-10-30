@@ -325,6 +325,8 @@ class People {
     });
     // the Herald's Road (Roy 30.10: the mobility skills' quest, the same for every job): the master of her active job gives it too
     if (J.active === j) { const hr = g.heraldRoad?.option?.(p); if (hr) add(hr.label, hr.run); }
+    // the skill economy's lessons (Roy 30.10, lessons.js): the master of her active job gives each, and hears she is back
+    if (J.active === j) for (const o of g.lessons?.options?.(p) || []) add(o.label, o.run);
     // the Second Oath's trial, given (15.6)
     if (jq.trialOpen(j)) add(L('ניסיון השבועה השנייה', 'The Second Oath trial'), async () => {
       await say(TRIAL_SAID[j]); jq.begin('q_oath_' + j, p.def.n); jq.track('q_oath_' + j);

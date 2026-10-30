@@ -44,6 +44,7 @@ import { T1, JOB_MUL, STATUS, tierK, manaFor } from '../jobt1data.js';
 import { JOB_SKILLS } from '../jobskills.js';
 import { ARROW_RECIPES } from '../jobshops.js';
 import { ARC_ULT_QUEST, installArcherQuests } from './archer_quests.js';
+import { priceOf } from '../skillecon.js';
 import { ARC, ULTS, FREE_BY_TIER, MASTERY, ARC_STATUS, TIER_MUL, SCYTHIAN_EVERY } from './archer_data.js';
 
 const PI = Math.PI, TAU = PI * 2;
@@ -990,7 +991,7 @@ function wrapStock(stock0) {
       for (const o of out) {
         const tr = ULT_TIER[o.id]; if (!tr) continue;
         const qid = ARC_ULT_QUEST[tr];
-        o.price = [{ ...o.price[0], n: Math.round(TEMPLE_PRICE(ARC[o.id].lvl) * 1.5) }];
+        o.price = [{ ...o.price[0], n: priceOf(o.id) }]; // the skill economy (Roy 30.10): an ultimate x2 (skillecon.js)
         if (o.can !== false && !o.owned) o.can = H.count('drachma') >= o.price[0].n;
         if (!g.quests?.done?.has(qid) && !o.owned) { o.can = false; o.note = o.note || L('קודם ניסיון האולטימייט אצל אטלנטה', "First the ultimate's trial with Atalanta"); }
       }

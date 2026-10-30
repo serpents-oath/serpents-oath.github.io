@@ -3367,7 +3367,9 @@ export function createUI(root) {
       $$('.buy', sheet).forEach((b) => { b.onclick = (e) => {
         e.stopPropagation(); const f = S.offers.find((x) => x.key === b.dataset.k);
         if (f?.owned && armed !== b.dataset.k) { armed = b.dataset.k; b.classList.add('arm'); b.textContent = t({ he: 'בטוח? עוד עותק', en: 'Sure? Another copy' }); sfx('ui'); setTimeout(() => { if (armed === b.dataset.k && b.isConnected) { armed = null; draw(); } }, 8000); return; }
-        armed = null; const r = onBuy?.(b.dataset.k); if (r) { S = r; play('equip'); draw(b.dataset.k); } else sfx('ui'); }; });
+        armed = null; const k = b.dataset.k, r = onBuy?.(k);
+        const fin = (x) => { if (!sheet.isConnected) return; if (x) { S = x; play('equip'); draw(k); } else { sfx('ui'); draw(k); } };
+        if (r && typeof r.then === 'function') { b.disabled = true; r.then(fin, () => fin(null)); } else if (r) { S = r; play('equip'); draw(k); } else sfx('ui'); }; }); // (the skill economy: a skill paid on the server answers later, online/jobshops.js)
       const sw = $('.sellwin', sheet); if (sw) sw.onclick = (e) => { e.stopPropagation(); done('sell'); };
       const sl = $('.sell', sheet); if (sl) sl.onclick = (e) => { e.stopPropagation(); const r = onSell?.(); if (r) { S = r; play('equip'); draw(); } };
       $('.close', sheet).onclick = (e) => { e.stopPropagation(); done(); };

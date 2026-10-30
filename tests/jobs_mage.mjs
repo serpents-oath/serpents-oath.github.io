@@ -401,12 +401,14 @@ if (['cast', 'heal', 'basic', 'quests', 'shops', 'shots'].some(want)) {
       const u0 = await talk('circe', ['ultimate trial']);
       ok('quests 15.7: at 60 on job 2, Circe gives the ultimate trial of job 2', (await st('q_ult_mag_2_hecate')).act, u0.asked[0]);
       await tp(await spot('q_ult_mag_2_hecate'), 1.5); await kill('fightFoes'); await gwait(page, .8);
+      // the skill economy (Roy 30.10, ult_long.js): the trial goes on after the champion (tests/skill_economy.mjs walks it): on to the way back
+      await page.evaluate(() => { const Q = __g.quests, q = __g.mageQuests.MQ_BY.q_ult_mag_2_hecate; if (Q.act.q_ult_mag_2_hecate) Q.act.q_ult_mag_2_hecate.s = q.steps.length - 1; });
       await home('circe'); await talk('circe', ['beat the champion']);
       const price = await page.evaluate(() => __g.mageQuests.ULT_PRICE('skill_086'));
       await page.evaluate((n) => __g.give('drachma', n + 10), price); const d0 = await page.evaluate(() => __g.hero.count('drachma'));
       await talk('circe', ['Learn']);
       const u1 = await page.evaluate(() => ({ has: __g.hero.skills.includes('skill_086'), d: __g.hero.count('drachma') }));
-      ok(`quests 15.7: the champion beaten, Circe teaches ${'skill_086'} for ${price} (the temples' price x1.5)`, (await st('q_ult_mag_2_hecate')).done && u1.has && d0 - u1.d === price, { u1, d0, price });
+      ok(`quests 15.7: the champion beaten, Circe teaches ${'skill_086'} for ${price} (x2, the skill economy: paid on the server)`, (await st('q_ult_mag_2_hecate')).done && u1.has && d0 - u1.d === price, { u1, d0, price });
 
       // -- (Roy 29.10: no shortcut any more) a mage already past a road's levels still walks it whole, from its first step
       await mage(page, 160, 2, 'hecate'); await page.evaluate(() => { const Q = __g.quests; Q.done.delete('q_job_mag_3_hecate'); delete Q.act.q_job_mag_3_hecate; }); // (walked above on this page)

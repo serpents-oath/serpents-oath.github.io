@@ -229,7 +229,7 @@ if (want('game')) {
       const npc = (k) => P.list.find((p) => p.key === k).shop, out = {};
       for (const [tr, j] of [['enyo', 'warrior'], ['iphigenia', 'archer'], ['agamede', 'rogue'], ['sibyl', 'mage']]) {
         const ids = new Set(g.shops.stock(npc(tr)).filter((o) => o.kind === 'skill').map((o) => o.id));
-        const all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id] && !questOnly(id)).map(([id]) => id); // (a quest's gift is never sold: the mobility skills, Roy 30.10)
+        const { SOURCE } = await import('/js/online/skillecon.js'), all = Object.entries(JOB_SKILLS).filter(([id, s]) => s.job === j && SKILLS[id] && !questOnly(id) && SOURCE[id]?.sold && (j !== 'mage' || !s.path || !g.jobs.path || s.path === g.jobs.path)).map(([id]) => id); // (the skill economy, Roy 30.10: every skill ever paid for is listed: shut until its quest; the gifts never) // (a quest's gift is never sold: the mobility skills, Roy 30.10)
         out[tr + 'Quest'] = Object.keys(JOB_SKILLS).filter((id) => JOB_SKILLS[id].job === j && questOnly(id) && ids.has(id));
         out[tr] = { n: ids.size, all: all.length, missing: all.filter((id) => !ids.has(id)).slice(0, 5) };
       }
@@ -238,7 +238,7 @@ if (want('game')) {
       const en = g.shops.state(npc('enyo')); out.enyoState = { title: en.title, can: en.offers.filter((o) => o.can).length, notes: en.offers.filter((o) => o.note).length };
       return out;
     });
-    ok('game 16.2/18.2: every job skill of chapters 8-11 is sold at its hall (Enyo, Iphigenia, Agamede, the Sibyl), none of the quest-only moves', ['enyo', 'iphigenia', 'agamede', 'sibyl'].every((k) => shops[k].n === shops[k].all && !shops[k].missing.length && shops[k].n > 10 && !shops[k + 'Quest'].length), shops);
+    ok('game 16.2/18.2: every job skill that is ever paid for is listed at its hall (the economy: shut until its quest) (Enyo, Iphigenia, Agamede, the Sibyl), none of the quest-only moves', ['enyo', 'iphigenia', 'agamede', 'sibyl'].every((k) => shops[k].n === shops[k].all && !shops[k].missing.length && shops[k].n > 10 && !shops[k + 'Quest'].length), shops);
     ok('game 16.4/18.2: online the temples\' priests sell no job skill (the shared ones and potions stay)', shops.priest.job.length === 0, shops.priest);
     ok('game 16.2: Enyo\'s shelf: its own title; what is not hers yet says why (a dev start knows every skill already)', /Marathon/.test(shops.enyoState.title?.en || shops.enyoState.title) && shops.enyoState.notes > 0, shops.enyoState);
     await page.evaluate(() => { __g.shops.open(__g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop); }); await sleep(900); await shot(page, 'shop-enyo-en.png');

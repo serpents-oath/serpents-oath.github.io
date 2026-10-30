@@ -44,6 +44,8 @@ import { gradeIndex } from '../../progress.js';
 import { audio } from '../../audio.js';
 import { DEV_RPC } from '../jobsdev.js';
 import { MT } from './magedata.js';
+import { longTrial } from './ult_long.js';
+import { priceOf } from '../skillecon.js';
 import { installMageItems, MAGE_SETS } from './mage_items.js';
 
 const TAU = Math.PI * 2;
@@ -54,7 +56,7 @@ const back = (path) => ({ k: 'ext', id: 'back', path, text: path === 'hecate' ? 
 // the ultimates of each path and tier (magedata.js MT)
 export const ULTS = { hecate: {}, asclepius: {} };
 for (const [id, e] of Object.entries(MT)) if (e.ult && e.path) ULTS[e.path][e.tier] = id;
-export const ULT_PRICE = (id) => catPrice({ lvl: MT[id]?.lvl || SKILLS[id]?.unlock || 1, slot: 'ult' }); // 7.3: "the ultimate: x1.5"
+export const ULT_PRICE = (id) => priceOf(id); // the skill economy (Roy 30.10): an ultimate x2 after its ~2 h trial (skillecon.js; 7.3 was x1.5)
 const nm = (id) => SKILLS[id]?.name || L(id, id);
 const PL = (id) => T.PLACES[id]?.name || L(id, id);
 NAMES.mag_hades ||= { n: L('האדס', 'Hades'), c: '#9a8ad0' };
@@ -206,6 +208,8 @@ export const MQ = [
       ],
       reward: { items: [['potion_mp', 3], ['drachma', 500 * tier]] } }))),
 ];
+// the skill economy (Roy 30.10): each ultimate's trial ~2 h (ult_long.js); the master teaches it after, at x2 (skillecon.js)
+for (const q of MQ) if (/^q_ult_mag_\d_/.test(q.id)) longTrial(q, { job: 'mage', tier: q.tier });
 export const MQ_BY = Object.fromEntries(MQ.map((q) => [q.id, q]));
 const ROAD = (tier, path) => MQ_BY[`q_job_mag_${tier}_${path}`];
 
@@ -552,7 +556,7 @@ export function installMageQuests(g, { ui } = {}) {
       else if (!done(qid)) { if (H.level >= q.lvl) add(L(`ניסיון האולטימייט: ${s.name.he}`, `The ultimate trial: ${s.name.en}`), async () => { await say(key, q.offer); Jq.begin(qid, p.def.n); Jq.track(qid); }); }
       else { const price = ULT_PRICE(uid); add(L(`ללמוד את ${s.name.he} (${price} ₯)`, `Learn ${s.name.en} (${price} ₯)`), async () => {
         if (H.count('drachma') < price) { await say(key, L(`זה עולה ${price} דרכמות. חזרי כשיהיו לך.`, `It costs ${price} drachmas. Come back when you have them.`)); return; }
-        api.learnUlt(uid, price); dust(); await say(key, L('הכוח הזה שלך עכשיו. השתמשי בו בחוכמה.', 'This power is yours now. Use it wisely.'));
+        if (!(await api.learnUlt(uid, price))) return; dust(); await say(key, L('הכוח הזה שלך עכשיו. השתמשי בו בחוכמה.', 'This power is yours now. Use it wisely.'));
       }); }
     }
     return !!nt || tier >= 2;
@@ -615,7 +619,8 @@ export function installMageQuests(g, { ui } = {}) {
       J.refresh?.(); g.mage?.refresh?.(true); sfx('levelup'); toast(p === 'hecate' ? L('הדרך של הקטה פתוחה.', "Hecate's path is open.") : L('הדרך של אסקלפיוס פתוחה.', "Asclepius' path is open."), 5000); g.autosave?.();
       return r;
     },
-    learnUlt(uid, price) { const H = g.hero; H.takeItem('drachma', price); H.learn?.(uid); if (!H.skills.includes(uid)) H.skills.push(uid); H.setUlt?.(uid); H.cds[uid] = 0; g.syncHud?.(true); g.autosave?.(); sfx('quest_done'); },
+    // the skill economy (Roy 30.10): the server takes the fee and records it (learn_job_skill, lessons.js g.skillEcon); true when learnt
+    async learnUlt(uid, price) { if (g.skillEcon) { const r = await g.skillEcon.learn(uid); if (r?.ok) sfx('quest_done'); return !!r?.ok; } const H = g.hero; H.takeItem('drachma', price); H.learn?.(uid); if (!H.skills.includes(uid)) H.skills.push(uid); H.setUlt?.(uid); H.cds[uid] = 0; g.syncHud?.(true); g.autosave?.(); sfx('quest_done'); return true; },
     // (the tests)
     trialState: () => trial && { id: trial.q.id, t: trial.t, wave: trial.wave, waves: trial.s.waves.length, foes: trial.foes.filter((e) => !e.dead).length, guards: trial.guards.filter((w) => !w.dead).length },
     trialClock: (x) => { if (trial) trial.t = x; }, trialFoes: () => trial?.foes || [], trialGuards: () => trial?.guards || [],

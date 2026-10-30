@@ -206,11 +206,11 @@ if (want('cast') || want('trainer') || want('trials') || want('roads')) {
           const g = __g, H = g.hero; await g.jobs.advance(job); await new Promise((r) => setTimeout(r, 50));
           const { T1 } = await import('/js/online/jobt1data.js'), { questOnly } = await import('/js/online/questskills.js'), P = g.jobPlaces.people, shop = P.list.find((p) => p.key === tr).shop;
           H.skills = H.skills.filter((id) => !T1[id]); g.jobT1.refresh(true);
-          const stock = g.shops.stock(shop).filter((o) => o.kind === 'skill').map((o) => o.id), mine = Object.keys(T1).filter((id) => T1[id].job === job && !questOnly(id)); // (the mobility moves sit in T1 but are a quest's gift, never sold: Roy 30.10)
+          const stock0 = g.shops.stock(shop), stock = stock0.filter((o) => o.kind === 'skill').map((o) => o.id), { SOURCE } = await import('/js/online/skillecon.js'), mine = Object.keys(T1).filter((id) => T1[id].job === job && !questOnly(id) && SOURCE[id]?.sold); // (the skill economy, Roy 30.10: the oath's gifts are not sold) // (the mobility moves sit in T1 but are a quest's gift, never sold: Roy 30.10)
           const other = P.list.find((p) => p.shop?.role === 'job_trainer' && p.shop.job !== job).shop, os = g.shops.stock(other).filter((o) => o.kind === 'skill' && o.can !== false).map((o) => o.id); // (shown there, but not for sale to her)
-          return { missing: mine.filter((id) => !stock.includes(id)), extra: stock.filter((id) => T1[id] && T1[id].job !== job), n: stock.length, otherT1: os.filter((id) => T1[id]) };
+          return { prices: stock0.filter((o) => T1[o.id] && o.price[0].n !== SOURCE[o.id].price).map((o) => o.id), missing: mine.filter((id) => !stock.includes(id)), extra: stock.filter((id) => T1[id] && T1[id].job !== job), n: stock.length, otherT1: os.filter((id) => T1[id]) };
         }, [job, tr]);
-        ok(`trainer 16.2: ${tr} sells every job-1 skill of the ${job} (${r.n}), none of another job's; another hall's trainer shows its own but sells her none`, !r.missing.length && !r.extra.length && !r.otherT1.length, r);
+        ok(`trainer 16.2: ${tr} sells every job-1 skill of the ${job} but the oath's gifts (${r.n}), at the economy's job-1 prices (skillecon.js JOB1_PRICE), none of another job's; another hall's trainer shows its own but sells her none`, !r.missing.length && !r.extra.length && !r.otherT1.length && !r.prices.length, r);
       }
       ok('trainer: no page errors', errors.length === 0, errors.slice(0, 3));
       await page.context().close();

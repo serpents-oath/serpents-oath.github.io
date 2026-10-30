@@ -1,12 +1,16 @@
 // BETA ONLINE JOBS, phase 5 (Roy's jobs spec, SerpentsOath_Jobs.md 16): the halls' shops, and what changes in the towns' online.
 // ONLINE ONLY: jobplaces.js installs it, only online (main.js); the campaign's Shops are never wrapped, so every town sells there
 // exactly as before (spec 16.4, decision 1.8).
-//   job_trainer   (16.2) every skill of the hall's job but a quest's gift (questskills.js: the mobility skills, Roy 30.10) (the mage: the shared ones and her path's), "from level X" / "needs job N"
-//                 on what cannot be taken yet, at the temples' price rule (skillcat.js TEMPLE_PRICE)
+//   job_trainer   (16.2; the skill economy, Roy 30.10: skillecon.js) every skill of the hall's job that is ever paid for (the
+//                 mage: the shared ones and her path's): job 1 at JOB1_PRICE (affordable early), above it only once its quest
+//                 is done (a lesson x1.5, an ultimate's trial x2, Teucer's arrows x1.5; through the server: lessons.js
+//                 g.skillEcon, learn_job_skill); a lesson of a later phase "comes later", a priest's skill names its town;
+//                 a gift (the oath's, an advancement's, the Herald's Road's) is never sold
 //   job_outfitter (16.3) the job's weapons and off hands of [level - 10, level + 5], made at her level inside each piece's own
 //                 window (the generator's, so to 300), the starter pieces always; Lykos adds the warrior's catalog weapons and
 //                 shields; Teucer sells bronze arrows and makes the others from materials (6.2a) once their quest is done
-//   priests       (16.4) online they stop teaching the jobs' skills (the shared ones stay: 17.1; potions, Pegasus' Bound stay)
+//   priests       (16.4) online they stop teaching the jobs' skills (the shared ones stay: 17.1; potions, Pegasus' Bound stay), but
+//                 for the skill economy's 8 (skillecon.js PRIESTS): ONE priest, in ONE town, teaches each, x3, to her active job
 //   armourers     the off-hand kinds (arrows, charm, focus) are the halls' (never on a town stall)
 //   weaponsmiths  keep the warrior's weapons, and now and then one job weapon on the rack (one at most a day)
 //   townLevel     the halls' shops follow her level to 300 (the towns' stop at 100, as before)
@@ -15,12 +19,14 @@ import { Shops } from '../shops.js';
 import { SKILLS, ITEMS, GEAR, WEAPONS, iconFor, itemLevel } from '../weapons.js';
 import { drachmaPrice } from '../drops.js';
 import { gradeIndex } from '../progress.js';
-import { TEMPLE_PRICE } from '../skillcat.js';
 import { BASES, BASE_IDS, CATS, makeId, resolve, isWeaponType, catOf } from '../catalog.js';
 import { JOB_SKILLS } from './jobskills.js';
 import { STYLE_JOB } from './jobs.js';
 import { NAMED, JOB_OF_CAT, namedId } from './jobarms.js';
 import { questOnly } from './questskills.js';
+import * as T from '../terrain.js';
+import { SOURCE, PRIESTS } from './skillecon.js';
+import { LESSON_Q_BY, MASTER } from './jobs/lessons_t2.js';
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
@@ -50,10 +56,22 @@ export function installJobShops(g) {
       return out;
     }
     let out = stock0.call(this, npc);
-    if (npc?.role === 'priest') out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); // 16.4: the jobs' skills are the halls'
+    if (npc?.role === 'priest') { out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); out.unshift(...priestOffers(this.g, npc)); } // 16.4: the jobs' skills are the halls' (but the economy's 8: priestOffers)
     else if (npc?.role === 'armourer') out = out.filter((o) => !(o.kind === 'gear' && JOB_OF_CAT[catOf(o.id)]));
     else if (npc?.role === 'weaponsmith') { let n = 0; out = out.filter((o) => { const w = o.kind === 'weapon' && WEAPONS[o.id]; if (!w || !STYLE_JOB[w.style]) return true; return n++ < 1; }); }
     return out;
+  };
+  // the skill economy (Roy 30.10): a skill above job 1 (a lesson's, an ultimate's, an arrow quest's, a priest's) is paid on the
+  // server (lessons.js g.skillEcon.learn -> learn_job_skill, which checks the quest and takes the fee from her purse), so its
+  // buy answers later: a promise of the shop's new state (ui.js openShop waits for it); a job-1 skill is bought as before
+  const buy0 = P.buy;
+  P.buy = function (npc, key) {
+    const g = this.g, econ = g.skillEcon;
+    if (econ && (npc?.role === 'job_trainer' || npc?.role === 'priest') && String(key).startsWith('s:')) {
+      const o = this.stock(npc).find((x) => x.key === key), src = o?.kind === 'skill' && SOURCE[o.id];
+      if (src && src.sold && src.src !== 'hall') { if (!o.can) return false; return econ.learn(o.id).then((r) => (r?.ok ? this.state(npc) : false)); }
+    }
+    return buy0.call(this, npc, key);
   };
   P.state = function (npc) {
     const r = state0.call(this, npc);
@@ -63,23 +81,50 @@ export function installJobShops(g) {
   return { ARROW_RECIPES };
 }
 
-// 16.2: every skill of the hall's job
+// 16.2, and the skill economy (Roy 30.10, skillecon.js SOURCE): every skill of the hall's job that is paid for
+const placeName = (id) => T.PLACES[id]?.name || L(id, id);
+const L3 = (he, en, es) => ({ he, en, es: es ?? en });
+function questNote(src) {
+  if (src.src === 'lesson') { const q = LESSON_Q_BY[src.quest], M = MASTER[q?.giver?.role]; return q ? L3(`אחרי ${q.title.he} (אצל ${M?.n.he || ''})`, `After ${q.title.en} (from ${M?.n.en || ''})`, `Después de ${q.title.es} (con ${M?.n.es || ''})`) : null; }
+  if (src.src === 'arrow') return L3('אחרי המשימה של טאוקרוס שמלמדת אותו', "After Teucer's quest that teaches it", 'Después de la misión de Teucro que la enseña');
+  return L3('קודם ניסיון האולטימייט', "First the ultimate's trial", 'Primero la prueba del definitivo');
+}
 function trainer(g, npc) {
   const H = g.hero, J = g.jobs, j = npc.job, mine = J?.active === j, tier = mine ? J.tier : 0, path = mine ? J.path : null, out = [];
+  const done = (q) => !!g.quests?.done?.has(q);
   for (const [id, ov] of Object.entries(JOB_SKILLS)) {
-    const s = SKILLS[id]; if (ov.job !== j || !s) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)
-    if (questOnly(id)) continue; // a quest's gift, never sold (Roy 30.10: the mobility skills come from the Herald's Road only: questskills.js)
+    const s = SKILLS[id], src = SOURCE[id]; if (ov.job !== j || !s || !src) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)
+    if (!src.sold || questOnly(id)) continue; // a gift (the oath's, an advancement's, a quest's: the Herald's Road's moves, questskills.js) is never sold
     if (j === 'mage' && ov.path && path && ov.path !== path) continue; // her path's and the shared ones (a mage still on job 1 sees both)
-    const own = H.skills.includes(id), lvl = ov.lvl || s.unlock || 1;
+    const own = H.skills.includes(id), lvl = src.lvl;
     let note = null, can;
     if (!mine) { note = J?.active ? L('רק למי שזה המקצוע הפעיל שלה', 'Only while this is your active job') : L('קודם להישבע שבועה ראשונה', 'Swear your first oath first'); can = false; }
-    else if ((ov.tier || 1) > tier) { note = L(`דורש עבודה ${ov.tier}`, `Needs job ${ov.tier}`); can = false; }
+    else if (src.tier > tier) { note = L(`דורש עבודה ${src.tier}`, `Needs job ${src.tier}`); can = false; }
+    else if (src.src === 'priest') { const c = placeName(src.city); note = L3(`מלמד אותו רק הכוהן של ${c.he}`, `Only the priest of ${c.en} teaches it`, `Solo el sacerdote de ${c.es || c.en} la enseña`); can = false; }
+    else if (!src.open) { note = L3('השיעור שלו יגיע בעדכון הבא', 'Its lesson comes in a later update', 'Su lección llegará en una próxima actualización'); can = false; }
+    else if (src.quest && !done(src.quest) && !own) { note = questNote(src); can = false; }
     else if (lvl > H.level) note = lvLine(lvl);
     out.push({ key: 's:' + id, id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(id), rarity: ov.ult ? 'legendary' : 'epic', mana: s.mana, cd: s.cd,
-      price: [coin(TEMPLE_PRICE(lvl))], owned: own, min: lvl, note, ...(can === false ? { can } : {}), tier: ov.tier || 1 });
+      price: [coin(src.price)], owned: own, min: lvl, note, ...(can === false ? { can } : {}), tier: src.tier, src: src.src });
     g.jobExt?.[j]?.trainer?.(id, out[out.length - 1]); // phase 7 hook (Roy 28.10, 7.3): a job's own price or gate on a skill (js/online/jobs/*)
   }
   return out.sort((a, b) => a.tier - b.tier || a.min - b.min);
+}
+// the skill economy (Roy 30.10, proposal 2.2): this town's priest teaches her active job's one skill of skillecon.js PRIESTS, x3
+function priestOffers(g, npc) {
+  const H = g.hero, J = g.jobs, out = [];
+  for (const id of Object.keys(PRIESTS)) {
+    const src = SOURCE[id], s = SKILLS[id]; if (!src || !s || src.city !== npc.place || J?.active !== src.job) continue;
+    if (src.path && J.path && src.path !== J.path) continue;
+    const own = H.skills.includes(id);
+    let note = null, can;
+    if ((J.tier || 1) < src.tier) { note = L(`דורש עבודה ${src.tier}`, `Needs job ${src.tier}`); can = false; }
+    else if (src.lvl > H.level) note = lvLine(src.lvl);
+    const o = { key: 's:' + id, id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(id), rarity: 'epic', mana: s.mana, cd: s.cd, price: [coin(src.price)], owned: own, min: src.lvl, note, tier: src.tier, src: 'priest' };
+    o.can = can !== false && !own && H.count('drachma') >= src.price && (H.noLocks || src.lvl <= H.level);
+    out.push(o);
+  }
+  return out;
 }
 
 // 16.3: the job's pieces round her level, the starters always

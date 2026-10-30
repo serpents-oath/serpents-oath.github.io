@@ -29,6 +29,8 @@ import { drachmaPrice } from '../../drops.js';
 import { gradeIndex } from '../../progress.js';
 import { audio } from '../../audio.js';
 import { WAR, ULTS } from './warrior_data.js';
+import { longTrial } from './ult_long.js';
+import { priceOf } from '../skillecon.js';
 // (bosscaves.js is loaded on install, online only: a static import here would load it in the campaign too, as in mage_quests.js)
 let BC = null;
 
@@ -36,7 +38,7 @@ const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay?.(n, o); } catch { /* audio not started */ } };
 const back = { k: 'ext', id: 'back', text: L('חזרי לקלימכוס בשדה מרתון', 'Go back to Kallimachos on the Plain of Marathon') };
 const giver = { place: 'marathon', role: 'kallimachos' };
-export const ULT_PRICE = (id) => Math.round(TEMPLE_PRICE(WAR[id].lvl) * 1.5 / 50) * 50; // 7.3: "the ultimate: x1.5"
+export const ULT_PRICE = (id) => priceOf(id); // the skill economy (Roy 30.10): an ultimate x2 after its ~2 h trial (skillecon.js; 7.3 was x1.5)
 const HEAVY_SETS = ['cyclops', 'sparta', 'olympian', 'titans', 'athena', 'nemesis'];
 const ARMOUR = new Set(['helmet', 'body', 'boots', 'wings', 'shield']);
 
@@ -127,6 +129,8 @@ export const WQ = [
 ];
 function SKILLS_NAME(id) { const n = { skill_085: L('נפילתו הראשונה של הטיטאן', "Titan's First Fall"), skill_088: L('שער הטרטרוס', 'Gate of Tartarus'), skill_091: L('אטלס המשוחרר', 'Atlas Unbound'), war_twelve_labours: L('שנים עשר האתגרים', 'The Twelve Labours') }; return n[id]; }
 function placeName(id) { const n = { olympia: L('אולימפיה', 'Olympia'), dion: L('דיון', 'Dion'), samos: L('סאמוס', 'Samos'), hephaistia: L('הפייסטיה', 'Hephaistia') }; return n[id] || L(id, id); }
+// the skill economy (Roy 30.10): each ultimate's trial ~2 h (ult_long.js); the master teaches it after, at x2 (skillecon.js)
+for (const q of WQ) if (/^q_ult_war_\d$/.test(q.id)) longTrial(q, { job: 'warrior', tier: +q.id.slice(-1) });
 export const WQ_BY = Object.fromEntries(WQ.map((q) => [q.id, q]));
 
 function addItems() {
@@ -334,7 +338,9 @@ export function installWarriorQuests(g, { ui } = {}) {
       else if (!done(qid)) { if (H.level >= q.lvl) add(L(`ניסיון האולטימייט: ${s.name.he}`, `The ultimate trial: ${s.name.en}`), async () => { await say(key, q.offer); Jq.begin(qid, p.def.n); Jq.track(qid); }); }
       else { const price = ULT_PRICE(uid); add(L(`ללמוד את ${s.name.he} (${price} ₯)`, `Learn ${s.name.en} (${price} ₯)`), async () => {
         if (H.count('drachma') < price) { await say(key, L(`זה עולה ${price} דרכמות. חזרי כשיהיו לך.`, `It costs ${price} drachmas. Come back when you have them.`)); return; }
-        H.takeItem('drachma', price); H.learn?.(uid); if (!H.skills.includes(uid)) H.skills.push(uid); H.setUlt?.(uid); H.cds[uid] = 0; g.syncHud?.(true); g.autosave?.();
+        // the skill economy (Roy 30.10): the server takes the fee and records it (learn_job_skill, lessons.js g.skillEcon)
+        if (g.skillEcon) { const r = await g.skillEcon.learn(uid); if (!r?.ok) return; }
+        else { H.takeItem('drachma', price); H.learn?.(uid); if (!H.skills.includes(uid)) H.skills.push(uid); H.setUlt?.(uid); H.cds[uid] = 0; g.syncHud?.(true); g.autosave?.(); }
         dust(); sfx('quest_done'); await say(key, L('הכוח הזה שלך עכשיו. אל תבזבזי אותו על זאבים.', 'This power is yours now. Do not waste it on wolves.'));
       }); }
     }

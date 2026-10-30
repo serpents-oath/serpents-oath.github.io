@@ -22,6 +22,7 @@ import { audio } from '../../audio.js';
 import { makeCerberus, makeCharon } from '../../cast.js';
 import { JQ, JQ_BY, SNEAKS } from '../jobquests.js';
 import { R, ULT_OF } from './rogue_data.js';
+import { longTrial } from './ult_long.js';
 
 export const TIER_QUEST = { 2: 'q_job_rog_2', 3: 'q_job_rog_3', 4: 'q_job_rog_4', 5: 'q_job_rog_5' };
 export const ULT_QUEST = { 2: 'q_ult_rog_2', 3: 'q_ult_rog_3', 4: 'q_ult_rog_4', 5: 'q_ult_rog_5' };
@@ -78,6 +79,8 @@ export const QUESTS = [
       reward: { items: [['potion_hp', 3], ['potion_mp', 3]] } });
   }),
 ];
+// the skill economy (Roy 30.10): each ultimate's trial ~2 h (ult_long.js; steps[0] stays the elite, which this module reads)
+for (const q of QUESTS) if (/^q_ult_rog_\d$/.test(q.id)) longTrial(q, { job: 'rogue', tier: +q.id.slice(-1) });
 const BY = Object.fromEntries(QUESTS.map((q) => [q.id, q]));
 
 // the quests' own items

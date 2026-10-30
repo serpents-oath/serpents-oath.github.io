@@ -11,7 +11,7 @@
 //   party     12.4: a blessing from an ally (warcry) lands, a second of the same kind does not stack, all together at most +40%
 //   quests    15.2: Kallimachos' road (the hook gives "The road to job N"; the duel, the line of Marathon (5 waves; the clock and
 //             leaving fail it), the Arena of Ares (waves, then Phobos and Deimos), the Hydra's heads, Cerberus) and back ->
-//             the tier; 15.7: the champion, back, and the ultimate learnt from him at the temples' price x1.5
+//             the tier; 15.7: the champion, back, and the ultimate learnt from him at x2 (the skill economy, Roy 30.10; was x1.5)
 //   shops     16: Enyo shows the ultimates but does not sell them; Lykos sells the heavy sets' armour of her level
 //   campaign  branch vs master (git archive of BASE_REF on PORT+3/PORT+4): the same skills and numbers, no warrior quests
 //   node tests/jobs_warrior.mjs [sim|cast|mastery|break|party|quests|shops|campaign ...]   Env: PORT (9821), BASE_REF (b083e5c), SHOTS
@@ -344,13 +344,16 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
           await pick('ultimate trial'); const c0 = await toStep('q_ult_war_2', 'champion'); await goto(page, c0.at.x + 2, c0.at.z + 2); await until(page, () => __g.warQuests.fightState()?.foes > 0, null, 60000);
           const ch = await page.evaluate(() => { const e = __g.warQuests.fightFoes()[0]; return { type: e.type, elite: !!e.elite, lv: e.level }; });
           ok('quests 15.7: the champion of Olympia (a cyclops, elite, her level + 3)', ch.type === 'cyclops' && ch.elite && ch.lv === 63, ch);
-          await kill('fight'); await until(page, () => __g.quests.extStep('q_ult_war_2') === 'back', null, 30000);
+          await kill('fight'); await until(page, () => __g.quests.extStep('q_ult_war_2') !== 'champion', null, 30000);
+          // the skill economy (Roy 30.10, ult_long.js): the trial goes on (a hunt, the hoard, the shrine, a hunt; tests/skill_economy.mjs walks them): here, on to the way back
+          const long = await page.evaluate(() => { const Q = __g.quests, q = __g.warQuests.WQ_BY.q_ult_war_2, n = q.steps.length; Q.act.q_ult_war_2.s = n - 1; return { n, ks: q.steps.map((x) => x.k).join() }; });
+          ok('quests 15.7 + the skill economy: after the champion the trial goes on (6 steps: hunt, hoard, shrine, hunt, then back)', long.n === 6 && long.ks === 'ext,kill,chest,use,kill,ext', long);
           await opts(); await pick('beat the champion');
           const price = await page.evaluate(() => __g.warQuests.ULT_PRICE('skill_085'));
           await page.evaluate((n) => { const H = __g.hero; H.addItem ? H.addItem('drachma', n + 100) : H.give?.('drachma', n + 100); }, price);
           const d0 = await page.evaluate(() => __g.hero.count('drachma')); const u1 = await opts(); await pick('^Learn');
           const u2 = await page.evaluate((d0) => ({ has: __g.hero.skills.includes('skill_085'), paid: d0 - __g.hero.count('drachma'), done: __g.quests.done.has('q_ult_war_2') }), d0);
-          ok(`quests 15.7: champion down -> back -> "Learn Titan's First Fall" for the temples' price x1.5 (${price})`, u1.some((x) => /^Learn/.test(x)) && u2.has && u2.paid === price && u2.done, { u1, u2, price });
+          ok(`quests 15.7: champion down -> back -> "Learn Titan's First Fall" at the economy's x2 (${price}, paid on the server)`, u1.some((x) => /^Learn/.test(x)) && u2.has && u2.paid === price && u2.done, { u1, u2, price });
         }
         ok(`quests (${lang}): no page errors`, errors.length === 0, errors.slice(0, 3));
         await page.context().close();
@@ -367,9 +370,9 @@ if (['cast', 'mastery', 'break', 'party', 'quests', 'shops'].some(want)) {
         H.skills = H.skills.filter((id) => !WAR[id]?.ult);
         const es = enyo ? g.shops.stock(enyo) : [], ult = es.filter((o) => WAR[o.id]?.ult), skills = es.filter((o) => o.kind === 'skill' && WAR[o.id] && !WAR[o.id].ult);
         const ls = lykos ? g.shops.stock(lykos) : [], heavy = ls.filter((o) => o.set);
-        return { enyo: !!enyo, lykos: !!lykos, ult: ult.map((o) => ({ id: o.id, can: o.can, n: o.price?.[0]?.n })), price: g.warQuests.ULT_PRICE('skill_088'), skills: skills.map((o) => o.id), heavy: heavy.map((o) => o.id), sets: [...new Set(heavy.map((o) => o.set))] };
+        return { enyo: !!enyo, lykos: !!lykos, ult: ult.map((o) => ({ id: o.id, can: o.can, n: o.price?.[0]?.n })), price: g.warQuests.ULT_PRICE('skill_088'), locked: skills.filter((o) => o.can === false || o.owned).length, skills: skills.map((o) => o.id), heavy: heavy.map((o) => o.id), sets: [...new Set(heavy.map((o) => o.set))] };
       });
-      ok('shops 16 (Enyo): her job 2-3 skills for sale; the ultimates shown, not for sale (Kallimachos teaches them), at x1.5', r.enyo && r.skills.length >= 10 && r.ult.length >= 2 && r.ult.every((o) => o.can === false) && r.ult.find((o) => o.id === 'skill_088')?.n === r.price, r);
+      ok('shops 16 (Enyo) + the skill economy: her job 2-3 skills listed, none for sale without its lesson; the ultimates shown, not for sale (Kallimachos teaches them), at x2', r.enyo && r.skills.length >= 10 && r.locked === r.skills.length && r.ult.length >= 2 && r.ult.every((o) => o.can === false) && r.ult.find((o) => o.id === 'skill_088')?.n === r.price, r);
       ok('shops 6.6 (Lykos): the heavy sets\' armour of her level (100: Olympian 90)', r.lykos && r.heavy.length >= 3 && r.sets.includes('olympian'), r);
       ok('shops: no page errors', errors.length === 0, errors.slice(0, 3));
       await page.context().close();

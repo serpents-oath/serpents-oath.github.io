@@ -378,13 +378,13 @@ if (['cast', 'mastery', 'shops', 'quests', 'ults'].some(want)) {
             const id = 'q_ult_arc_' + tr, r = { tr };
             r.began = await X.pick('atalanta', /ultimate's trial/i); r.s = X.step(id);
             const at = await X.go(id); r.at = !!at; await X.until(() => !!A.elite(), 12); const e = A.elite(); r.elite = e && { type: e.type, elite: e.elite, level: e.level };
-            X.kill(e); await X.wait(.8); r.s2 = X.step(id);
+            X.kill(e); await X.wait(.8); r.long = g.quests.act[id] && A.AQ_BY[id].steps.length; if (g.quests.act[id]) g.quests.act[id].s = A.AQ_BY[id].steps.length - 1; r.s2 = X.step(id); // (the skill economy, ult_long.js: the trial goes on after the elite; tests/skill_economy.mjs walks it)
             r.back = await X.pick('atalanta', /brought the elite down/i); r.done = g.quests.done.has(id);
             out.push(r);
           }
           return out;
         });
-        ok('quests 15.7: four ultimate trials (one elite of a land of the ultimate\'s level each), done in turn', ul.every((r) => r.began && r.s === 'elite' && r.at && r.elite?.elite && r.s2 === 'back' && r.back && r.done), ul);
+        ok('quests 15.7: four ultimate trials (one elite of a land of the ultimate\'s level each), done in turn', ul.every((r) => r.began && r.s === 'elite' && r.at && r.elite?.elite && r.long === 6 && r.s2 === 'back' && r.back && r.done), ul);
         // ---- 15.8: the arrows
         const ar = await page.evaluate(async () => {
           const g = __g, X = window.__Q, A = g.archerQuests, out = {}, tc = g.jobPlaces.people.list.find((p) => p.key === 'teucer');
