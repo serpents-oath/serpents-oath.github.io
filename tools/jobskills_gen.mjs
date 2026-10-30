@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MOB } from '../js/online/jobs/mobility_data.js';
 const SRC = process.argv[2] || '/mnt/project-files/serpents-oath/jobs/SerpentsOath_Jobs.md';
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../js/online/jobskills.js');
 const JOB = { 8: 'warrior', 9: 'archer', 10: 'rogue', 11: 'mage' };
@@ -25,6 +26,13 @@ for (const line of readFileSync(SRC, 'utf8').split('\n')) {
   const [he, en] = c[1].replace(/⭐\s*/, '').split(' · ').map((s) => s.trim());
   const w = c[4].replace(/\s*\(.*\)\s*/, '').trim(), needs = NEEDS[w] || null;
   rows.push({ id, job, tier, path: pth, lvl: +c[0], ult: /אולטימייט/.test(c[3]) || /⭐/.test(c[1]), basic: /כישוף בסיסי/.test(c[3]), exists: /קיים/.test(c[2]), needs, name: { he, en } });
+}
+// Roy 30.10 ("every job its own MOBILITY skill, a skill of job 2"): the four moves (js/online/jobs/mobility_data.js) are not in the
+// spec's tables; each joins its job's tier 2, after that tier's last row (the mage's: after her two shared ones)
+for (const [id, m] of Object.entries(MOB)) {
+  if (rows.some((r) => r.id === id)) continue;
+  let at = -1; rows.forEach((r, i) => { if (r.job === m.job && r.tier === m.tier && (r.path || null) === (m.path || null)) at = i; });
+  rows.splice(at + 1, 0, { id, job: m.job, tier: m.tier, path: m.path || null, lvl: m.lvl, ult: false, basic: false, exists: false, needs: m.needs || null, name: m.name });
 }
 const dup = rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) !== i);
 if (dup.length) console.warn('skills named twice:', dup.map((r) => `${r.id} (${r.job} ${r.tier})`).join(', '));

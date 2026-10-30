@@ -3955,6 +3955,54 @@ function skillPose(r, id, t, style, seated) {
       aimHand(r, 'L', _dL.set(-.1, .2, 1).normalize(), 1);
       break;
     }
+    // BETA ONLINE JOBS, each job's tier-2 move (js/online/jobs/mobility.js; Roy 30.10: "every job its own MOBILITY skill", none in
+    // another's style): four poses of their own; the other players' figures play them too (avatars.js, by the skill's anim)
+    case 'mob_towerrush': { // Ajax's Tower Rush: crouched behind the shield, both arms bracing it in front, short hard strides; planted at the end
+      const w = win(t, 0, .08, .82, 1), stop = win(t, .7, .8, .9, 1), run = t * PI2 * 4.5, sn = Math.sin(run) * (1 - stop);
+      T.rotation.x = .55 * w - .25 * stop; T.rotation.y = .3 * w; r.head.rotation.x = -.4 * w;
+      if (legs) {
+        r.hip.position.y = .9 - .2 * w; r.hip.position.z = .1 * w;
+        r.legL.rotation.set(sn * .7 * w - .45 * stop, 0, -.06); r.legR.rotation.set(-sn * .7 * w + .55 * stop, 0, .06);
+        if (r.kneeL) { r.kneeL.rotation.x = (.45 + Math.max(0, -Math.cos(run)) * .8 * (1 - stop)) * w; r.kneeR.rotation.x = (.45 + Math.max(0, Math.cos(run)) * .8 * (1 - stop)) * w; }
+      }
+      armIK(r, 'L', _hL.set(-.04, .52, .12 + .34 * w), 1); aimHand(r, 'L', _dL.set(.25, .9, .3).normalize(), 1);
+      armIK(r, 'R', _hR.set(.12, .46, .1 + .26 * w), 1); aimHand(r, 'R', _dR.set(-.45, .6, .45).normalize(), 1);
+      break;
+    }
+    case 'mob_tether': { // the Golden Hind's Tether: the bow flung up and forward to loose, then yanked off her feet along the cord, legs tucked; a light crouched landing
+      const aim = win(t, 0, .12, .3, .4), fly = win(t, .3, .4, .8, .9), land = win(t, .82, .9, .96, 1);
+      T.rotation.y = -.8 * aim; T.rotation.x = -.15 * fly + .25 * land; r.head.rotation.x = -.2 * aim + .15 * fly;
+      if (legs) {
+        if (fly > .01) { r.hip.position.y = .9; r.legL.rotation.set(-1.1 * fly, 0, -.1); r.legR.rotation.set(-.55 * fly, 0, .1); if (r.kneeL) { r.kneeL.rotation.x = 1.6 * fly; r.kneeR.rotation.x = 1.2 * fly; } }
+        else stance(r, .25 * land + .05 * aim, .25 * (aim + land), .25 * (aim + land), 1, .12);
+      }
+      armIK(r, 'R', _hR.set(.1 + .08 * fly, .55 + .42 * fly, .5), 1); aimHand(r, 'R', _dR.set(.1, .95, .2).normalize(), 1);
+      armIK(r, 'L', _hL.set(-.05 - .22 * fly, .5 + .38 * fly - .2 * land, .45), 1); aimHand(r, 'L', _dL.set(0, .3, 1).normalize(), 1);
+      break;
+    }
+    case 'mob_slide': { // Echidna's Slide: dropped low as a serpent, chest over the ground, arms swept back along her sides, legs trailing, the body weaving
+      const w = win(t, 0, .12, .8, 1), wv = Math.sin(t * PI2 * 2) * w;
+      T.rotation.x = 1.0 * w; T.rotation.y = wv * .35; r.head.rotation.x = -.9 * w; r.head.rotation.y = -wv * .3;
+      if (legs) {
+        r.hip.position.y = .9 - .46 * w; r.hip.position.z = -.1 * w;
+        r.legL.rotation.set(1.0 * w, 0, -.15 - wv * .2); r.legR.rotation.set(.85 * w, 0, .15 - wv * .2);
+        if (r.kneeL) { r.kneeL.rotation.x = .3 * w; r.kneeR.rotation.x = .5 * w; }
+      }
+      armIK(r, 'R', _hR.set(.32, .05 - .1 * w, -.25 * w), 1); aimHand(r, 'R', _dR.set(.2, -.3, -1).normalize(), 1);
+      armIK(r, 'L', _hL.set(-.32, .05 - .1 * w, -.25 * w), 1); aimHand(r, 'L', _dL.set(-.2, -.3, -1).normalize(), 1);
+      break;
+    }
+    case 'mob_rainbow': { // Iris' Rainbow Bridge: arms flung up and wide like wings as she rises along the bow, body arched, legs together and trailing; a light landing
+      const up = win(t, 0, .2, .75, .9), land = win(t, .78, .9, .95, 1);
+      T.rotation.x = -.3 * up + .2 * land; r.head.rotation.x = -.4 * up;
+      if (legs) {
+        if (up > .05) { r.hip.position.y = .9; r.legL.rotation.set(.35 * up, 0, .02); r.legR.rotation.set(.45 * up, 0, -.02); if (r.kneeL) { r.kneeL.rotation.x = .5 * up; r.kneeR.rotation.x = .3 * up; } }
+        else stance(r, .2 * land, .15, .15, 1, .12);
+      }
+      armIK(r, 'R', _hR.set(.5 + .25 * up, .25 + .75 * up, .1), 1); aimHand(r, 'R', _dR.set(.7, .7, .1).normalize(), 1);
+      armIK(r, 'L', _hL.set(-.5 - .25 * up, .25 + .75 * up, .1), 1); aimHand(r, 'L', _dL.set(-.7, .7, .1).normalize(), 1);
+      break;
+    }
     default: break;
   }
 }

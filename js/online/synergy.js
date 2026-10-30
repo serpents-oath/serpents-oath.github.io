@@ -66,6 +66,7 @@ export const SYN_SKILLS = {
   earthsplit: { heavy: true, role: 'pay: shatter; Break high' }, phalanx: { role: 'defence: the party behind her shields (partybuff)' },
   skill_085: { heavy: true, role: 'ultimate: Break' }, impale: { role: 'Break light' }, myrmidons: { role: 'Break medium' },
   warcry: { role: 'party blessing +10% (partybuff, inside the +40% cap)' }, skill_007: { role: 'prep: Break high on one boss' },
+  war_ajax_rush: { role: 'move: ploughs the small foes aside, staggered (mobility.js, Roy 30.10)' },
   skill_032: { role: 'pay: the Minotaur Charge knocks a sundered foe down' }, harvest: { heavy: true, role: 'pay: shatter (two-handed)' },
   titanedge: { role: 'Break medium' }, skill_088: { heavy: true, role: 'ultimate: gathers the foes (prep for the mage\'s area)' },
   athena: { role: 'Break medium' }, colossus: { heavy: true, role: 'pay: shatter; Break high' }, skill_015: { role: 'Break medium' },
