@@ -21,7 +21,7 @@
 // The mouse: a character or a "+" (click to choose, double-click to enter or create), and every button.
 // Character creation (Phase D) is creator.js, on the same stage.
 import * as THREE from '../three.module.min.js';
-import { createRenderer } from '../render.js';
+import { createRenderer, pxRig } from '../render.js';
 import { LANG } from '../i18n.js';
 import { icon, ICONS } from '../home.js';
 import { LOOP } from '../homescene.js';
@@ -74,7 +74,9 @@ export const LAYOUT = { geo: { tx: 414, sy: 324, k: 1.8, hill: true }, hk: .96 }
 // size: the canvas in pixels; frame: metres from the feet up that fit its height (the whole figure, an upright spear too)
 export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
   const c = document.createElement('canvas');
-  const R = createRenderer(c, { fixed: size, alpha: true, shadows: false, fov, outlinePx: 1 });
+  // (fixed and the outline's width are kept here and changed in place by setScale: createRenderer reads both on every resize and draw)
+  const ro = { fixed: [...size], alpha: true, shadows: false, fov, outlinePx: 1 };
+  const R = createRenderer(c, ro);
   const scene = new THREE.Scene();
   const hemi = new THREE.HemisphereLight('#ffffff', '#444444', 1); scene.add(hemi);
   const sun = new THREE.DirectionalLight('#ffffff', 1); sun.position.set(-6, 10, 8); scene.add(sun);
@@ -84,22 +86,50 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
   R.camera.position.set(0, cy + .25, d); R.camera.lookAt(0, cy, 0); R.camera.near = 1; R.camera.far = d + 10; R.camera.updateProjectionMatrix(); R.camera.updateMatrixWorld();
   const foot = (1 - (new THREE.Vector3(0, 0, 0).project(R.camera).y + 1) / 2) * size[1]; // where the feet are, in canvas pixels
   const head = (1 - (new THREE.Vector3(0, 1.9, 0).project(R.camera).y + 1) / 2) * size[1]; // the top of the head (and hair)
+  const _w = new THREE.Color('#ffffff');
+  let k = 1, warmScene = null, gone = false;
   return {
     R, scene, size, foot, head,
-    light(P) {
-      const S = P.S;
-      hemi.color.copy(S.sky); hemi.groundColor.copy(S.ground); hemi.intensity = S.hemiI * 1.05 + .15;
-      sun.color.copy(S.sun); sun.intensity = S.sunI * .95 + .1;
-      rim.color.copy(P.night > .5 ? S.moonC : S.glow); rim.intensity = .9 + S.glowK;
-      fire.intensity = .15 + P.night * .65;
+    get scale() { return k; },
+    // (the creator, Roy 31.10 "sharper, more 4K") draw at k times `size` (render pixels per pixel of `size`); line: the
+    // outline's width in those render pixels (the hulls' and the post pass's), so the lines keep their width on screen
+    setScale(nk, line = nk) {
+      nk = Math.max(1, nk); if (Math.abs(nk - k) < 1e-6 && ro.outlinePx === line) return false;
+      k = nk; ro.fixed[0] = Math.max(1, Math.round(size[0] * k)); ro.fixed[1] = Math.max(1, Math.round(size[1] * k));
+      ro.outlinePx = line; R.post.uniforms.olw.value = Math.max(1, line); R.resize(); return true;
     },
-    // draw rig r (alone) into the 2D canvas `out`
+    // the hour's light (P: the temple's palette). neutral (0..1, the creator): that share of the warm or cold cast of the
+    // hour taken off and the light held at a working brightness, so a skin, a hair colour or a cloth reads as itself at
+    // dusk and at night (Roy 31.10: "the character becomes darker / more red")
+    light(P, { neutral = 0 } = {}) {
+      const S = P.S, n = neutral;
+      hemi.color.copy(S.sky).lerp(_w, n); hemi.groundColor.copy(S.ground).lerp(_w.setScalar(.5), n); _w.setScalar(1);
+      hemi.intensity = Math.max(S.hemiI * 1.05 + .15, n * 1.05);
+      sun.color.copy(S.sun).lerp(_w, n); sun.intensity = Math.max(S.sunI * .95 + .1, n * .95);
+      rim.color.copy(P.night > .5 ? S.moonC : S.glow).lerp(_w, n * .6); rim.intensity = .9 + S.glowK;
+      fire.intensity = (.15 + P.night * .65) * (1 - n * .7);
+    },
+    // draw rig r (alone) into the 2D canvas `out` (scaled to its size: a render larger than `out` is filtered down)
     draw(r, out) {
+      pxRig(r.root); // (materials put on since the rig was last animated, a look changed in place: drawn pixel-shaded at once, never one frame plain)
       scene.add(r.root);
-      try { R.render(scene); const x = out.getContext('2d'); x.clearRect(0, 0, out.width, out.height); x.drawImage(R.renderer.domElement, 0, 0, out.width, out.height); }
-      finally { scene.remove(r.root); }
+      try {
+        R.render(scene); const x = out.getContext('2d');
+        const down = R.renderer.domElement.width > out.width; x.imageSmoothingEnabled = down; if (down) x.imageSmoothingQuality = 'high';
+        x.clearRect(0, 0, out.width, out.height); x.drawImage(R.renderer.domElement, 0, 0, out.width, out.height);
+      } finally { scene.remove(r.root); }
     },
-    dispose() { try { R.renderer.dispose(); R.renderer.forceContextLoss?.(); } catch { /* */ } },
+    // render rig r once without showing it (the creator's warm-up: its shaders compiled and its textures sent to the GPU
+    // before the look is chosen, so the change itself costs a frame, not a stall). The shaders compile off the main thread
+    // where the browser can (three's compileAsync, KHR_parallel_shader_compile), then one draw sends the textures; in a scene
+    // of its own with the same lights (the shaders depend on them), so the hero drawn meanwhile never shows it.
+    async warm(r) {
+      const ws = warmScene ||= new THREE.Scene().add(hemi.clone(), sun.clone(), rim.clone(), fire.clone());
+      pxRig(r.root); ws.add(r.root);
+      try { if (R.renderer.compileAsync) await R.renderer.compileAsync(ws, R.camera); } catch { /* drawn below all the same */ }
+      try { if (!gone) R.render(ws); } finally { ws.remove(r.root); }
+    },
+    dispose() { gone = true; try { R.renderer.dispose(); R.renderer.forceContextLoss?.(); } catch { /* */ } },
   };
 }
 
@@ -375,7 +405,7 @@ export function openSanctuary(root, opts) {
     if (count() >= SLOTS) { setNote(ot('full'), 'err'); opts.sfx?.('ui', .4); return; }
     opts.sfx?.('ui');
     st.screen = 'create'; st.modal = null; st.hover = -1; stage.dataset.screen = 'create'; scene.innerHTML = '';
-    const back = (note, id) => { st.creator?.destroy(); st.creator = null; st.screen = 'select'; relight(); st.note = note || null; return id ? load({ select: id, keepNote: true }) : (render(), drawHeroes(), focusAt(slotBtn(st.sel))); };
+    const back = (note, id) => { st.creator?.destroy(); st.creator = null; st.screen = 'select'; lastHour = 0; relight(); st.note = note || null; return id ? load({ select: id, keepNote: true }) : (render(), drawHeroes(), focusAt(slotBtn(st.sel))); };
     st.creator = openCreator(scene, {
       client: opts.client, sfx: opts.sfx, temple, still, frozen: !!opts.still, cssX, // (frozen: ?still=1; still alone: reduced motion, creator.js keeps a soft idle)
       back: () => back(),
@@ -500,7 +530,10 @@ export function openSanctuary(root, opts) {
     requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
     const dt = Math.min(.1, (now - last) / 1000); last = now;
-    if (forced == null && now - lastHour > 30000) { lastHour = now; const h = hourNow(); if (Math.floor(h * 4) !== Math.floor(hour * 4)) setHour(h); else { hour = h; const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); } }
+    // (creating: the stage keeps the hour it opened at. Roy 31.10, "switch to male and the character and the screen become darker /
+    // more red, and it stays": the world's hour moves ~2.8 game hours every 30 s and the stage jumped with it, at dusk all at once
+    // darker and redder, and it stayed so until the next jump; the hour catches up on the way back to the select)
+    if (forced == null && st.screen !== 'create' && now - lastHour > 30000) { lastHour = now; const h = hourNow(); if (Math.floor(h * 4) !== Math.floor(hour * 4)) setHour(h); else { hour = h; const c = scene.querySelector('.wclock .num'); if (c) c.textContent = fmtHour(h); } }
     // (creating: the new hero's plinth is lit, creator.js bay)
     const on = st.screen === 'select' && st.loaded, selNow = on && !st.modal ? st.sel : st.screen === 'create' ? st.creator?.bay ?? -1 : -1, hov = on ? st.hover : -1, marks = on && st.del ? [...st.del.marks] : null;
     const still1 = still ? `${hour}|${selNow}|${hov}|${marks}` : null; // (still: drawn again only when something it shows changes)

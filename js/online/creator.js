@@ -17,7 +17,7 @@ import { LANG } from '../i18n.js';
 import { icon, hint } from '../home.js';
 import { makeHero, dropHero, armHero, setEyes } from './heroes.js';
 import { setDress } from '../models.js';
-import { VAL_LOOK, ROWS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES, EYE_HEX, OUTFIT_DRESS } from './appearance.js';
+import { VAL_LOOK, ROWS, BODIES, HAIRS, HAIR_COLORS, SKINS, OUTFITS, step, withBody, validAppearance, cleanAppearance, SKIN_HEX, HAIR_TONES, EYE_HEX, OUTFIT_DRESS } from './appearance.js';
 import { characterNameProblem, CHAR_NAME } from './names.js';
 import { ot, ruleText } from './strings.js';
 import { errorText } from './messages.js';
@@ -35,7 +35,10 @@ const HERO_AT = [330, 600]; // where the hero's feet go on the 1280 x 720 stage:
 export function openCreator(scene, ctx) {
   const st = { a: { ...VAL_LOOK }, name: '', status: '', rule: '', err: '', checkedFor: null, busy: false, modal: false, yaw: 0, yawTo: 0, focusRow: 0, phase: '' };
   const HS = heroStage({ size: PREV, frame: FRAME });
-  HS.light(ctx.temple.palette);
+  // Roy 31.10 ("the character becomes darker / more red"): the hero is lit by the stage's hour with most of its colour cast
+  // taken off, so a skin, a hair colour or a cloth reads as itself at dusk and at night too
+  const NEUTRAL = .65, light = () => HS.light(ctx.temple.palette, { neutral: NEUTRAL });
+  light();
   // the camera: the stage (the harbour and the temple canvases) scaled by ZOOM about a point chosen so that one bay's plinth lands at
   // HERO_AT; of the five bays, the one that lands nearest (the zoom must still cover the whole stage, so the point is held inside it).
   // The hero stands on that plinth (temple.js box.stand), between its two columns.
@@ -59,9 +62,29 @@ export function openCreator(scene, ctx) {
   const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
   const how = { inPlace: 0, graft: 0, rebuild: 0 }; // (tests/creator_looks.mjs: how each change of look went on)
-  Object.defineProperties(box, { __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
+  Object.defineProperties(box, { __hs: { value: HS }, __warm: { value: () => warmQ.length }, __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
+  // Roy 31.10 ("sharpen the character's look, even a bit more 4K"): the preview's canvas holds as many pixels as it covers on
+  // the screen (its css size times the stage's scale times devicePixelRatio), and the hero is drawn at up to twice that and
+  // filtered down (supersampled), within a budget of render pixels; the outlines keep a firm width on screen (about three and a half
+  // device pixels at 1080p). It was 80 x 144 pixels blown up 4.5 times at 1920 x 1080. ?creatorpx=1 draws it the old way.
+  const OLD_PX = /[?&]creatorpx=1\b/.test(location.search), SS_MAX = 2, BUDGET = 2.4e6;
+  let sharpKey = '';
+  function sharpen() {
+    if (OLD_PX) return false;
+    const fit = scene.closest('.hstage')?.getBoundingClientRect().width / 1280 || 1, dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dev = PX * fit * dpr; // device pixels per pixel of PREV
+    const ow = Math.max(PREV[0], Math.round(PREV[0] * dev)), oh = Math.max(PREV[1], Math.round(PREV[1] * dev));
+    const ss = Math.max(1, Math.min(SS_MAX, Math.sqrt(BUDGET / (ow * oh)))), k = (ow / PREV[0]) * ss;
+    const key = `${ow}x${oh}@${k.toFixed(3)}`; if (key === sharpKey) return false;
+    sharpKey = key;
+    HS.setScale(k, Math.max(1, Math.max(1.5, dev * .8) * ss)); // (the lines: ~3.5 device pixels at 1080p, 5 at 1440p)
+    // (a canvas's size set clears it: the caller draws the hero again in the same task, so no empty frame is ever shown)
+    if (prev.width !== ow) prev.width = ow; if (prev.height !== oh) prev.height = oh;
+    prev.classList.add('hd');
+    return true;
+  }
 
   // Roy 29.10: "every time something is changed, the model's animation restarts; it must be static and stable": a change of
   // look goes on the hero standing there, in the middle of what it is doing (the idle's clock, its act, the breath, the
@@ -70,10 +93,14 @@ export function openCreator(scene, ctx) {
   // body or hairstyle (other parts) is a new rig, and it takes over the pose the old one stood in.
   function buildRig() {
     const key = JSON.stringify(st.a); if (key === rigKey && rig) return rig;
-    if (!rig) { rig = makeHero(st.a); rest(rig, 30); }
+    if (!rig) { rig = solo(makeHero(st.a)); rest(rig, 30); }
     else restyle(JSON.parse(rigKey));
     rigKey = key; return rig;
   }
+  // the hero here is drawn part by part, never batched (rigbatch.js: merged per bone into skinned copies, which pays off for a
+  // crowd, not for one figure): a batched rig merged again on every change of material (a skin, a hair colour, a cloth tone),
+  // each time new skinned shaders to compile and new buffers to upload in the frame of the click (Roy 31.10, the flicker)
+  const solo = (r) => { r.root.userData.rb = 'off'; return r; };
   const BONES = ['body', 'hip', 'torso', 'head', 'armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR', 'legL', 'legR', 'kneeL', 'kneeR'];
   function restyle(was) {
     const a = st.a, diff = Object.keys(a).filter((k) => a[k] !== was[k]);
@@ -106,7 +133,7 @@ export function openCreator(scene, ctx) {
     } catch (e) { console.warn('creator look', e); return false; } finally { if (fresh) dropHero(fresh); }
   }
   function rebuild() {
-    const old = rig, nr = makeHero(st.a); rest(nr, 30);
+    const old = rig, nr = solo(makeHero(st.a)); rest(nr, 30);
     nr.phase = old.phase; // (the breath goes on where it was)
     for (const k of BONES) if (old[k] && nr[k]) nr[k].quaternion.copy(old[k].quaternion);
     if (old.body && nr.body) nr.body.position.copy(old.body.position);
@@ -117,8 +144,31 @@ export function openCreator(scene, ctx) {
   const calm = () => (drag || Math.abs(st.yawTo - st.yaw) > .03 ? 0 : 1); // (turned by hand: the idle steps aside)
   function live(dt) { const r = buildRig(); creatorIdle(r, idle, dt, { calm: calm(), soft }); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
   function drawPreview() { if (!frozen) return live(0); const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
+  // the window resized or moved to another screen: the canvas follows (checked a few times a second), drawn again at once
+  let sharpT = 0;
+  function resharp(dt) { sharpT += dt; if (sharpT < .25) return false; sharpT = 0; if (!box.querySelector('.cstage')) return false; return sharpen(); }
 
   // ---- the page
+  // the window brought to `to` in place: the same elements kept wherever they are the same kind (and, for a chip, the same
+  // choice), their attributes and text changed; only what is new is added, only what is gone removed. The hero's stage
+  // (data-keep) keeps its canvas; a field keeps what is typed in it while it has the focus; .focus stays where it is.
+  const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || (a.dataset.row === b.dataset.row && a.dataset.v === b.dataset.v && a.dataset.a === b.dataset.a && (a.classList[0] || '') === (b.classList[0] || '')));
+  function morph(a, b) {
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of b.attributes) {
+      let v = at.value; if (at.name === 'class' && a.classList.contains('focus') && !b.classList.contains('focus')) v += ' focus';
+      if (a.getAttribute(at.name) !== v) a.setAttribute(at.name, v);
+    }
+    if (a.tagName === 'INPUT') { const v = b.getAttribute('value') ?? ''; if (document.activeElement !== a && a.value !== v) a.value = v; a.disabled = b.hasAttribute('disabled'); return; }
+    if (a.hasAttribute('data-keep')) return;
+    morphKids(a, b);
+  }
+  function morphKids(a, b) {
+    const A = [...a.childNodes], B = [...b.childNodes];
+    B.forEach((y, i) => { const x = A[i]; if (x && sameNode(x, y)) morph(x, y); else if (x) a.replaceChild(y, x); else a.appendChild(y); });
+    for (let i = B.length; i < A.length; i++) A[i].remove();
+  }
   const valName = (row, v) => ot(row === 'eye_color' ? 'iris_' + v : v);
   const SWATCH = { hair_color: (v) => HAIR_TONES[v]?.base, skin: (v) => SKIN_HEX[v], eye_color: (v) => EYE_HEX[v] }; // (Roy 29.10: a narrow window: these rows are swatches, the one chosen named after them)
   function rowHTML([key, list], ri) {
@@ -140,11 +190,12 @@ export function openCreator(scene, ctx) {
     const sub = s === 'INVALID' ? ruleText(st.rule) : s === 'TAKEN' ? ot('st_TAKEN_sub') : s === 'ERROR' ? st.err : s === 'NEED' ? '' : '';
     return `<p class="nstat ${cls}" role="status" aria-live="polite">${ic}<b>${ot('st_' + s)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</p>`;
   }
+  // (the key hints: Esc is on the Back button at the top, so the narrower window keeps them on one line, Roy 31.10)
   const canCreate = () => st.status === 'AVAILABLE' && st.checkedFor === st.name.trim() && !st.busy;
   function render() {
     const P = ctx.temple.palette, ae = document.activeElement, keepRow = ae?.dataset?.row, keepA = ae?.dataset?.a, inName = ae?.name === 'cname', sel = inName ? [ae.selectionStart, ae.selectionEnd] : null;
     const rows = ROWS(st.a).map(rowHTML).join('');
-    box.innerHTML = `<div class="cpanel gw" role="group" aria-labelledby="cr-t">
+    const html = `<div class="cpanel gw" role="group" aria-labelledby="cr-t">
         <div class="chead"><div class="ctl"><h2 id="cr-t" class="gw-title">${ot('crTitle')}</h2><p class="csub">${ot('crSub')}</p></div>
           <button type="button" class="cbk" data-a="back">${icon('back')}<span>${ot('back')}</span><kbd>Esc</kbd></button></div>
         <div class="cbody"><div class="crows">${rows}</div>
@@ -154,17 +205,26 @@ export function openCreator(scene, ctx) {
           ${statusHTML()}</div></div>
         <div class="cfoot"><button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
         ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
-        <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint('← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div></div>
+        <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint('← →', ot('keysPick'))}${hint('Enter', ot('check'))}</div></div>
       </div>
-      <div class="cstage" style="left:${cam.at[0] - PREV[0] * PX / 2}px;top:${cam.at[1] - HS.foot * PX}px;width:${PREV[0] * PX}px;height:${PREV[1] * PX}px"></div>
+      <div class="cstage" data-keep style="left:${cam.at[0] - PREV[0] * PX / 2}px;top:${cam.at[1] - HS.foot * PX}px;width:${PREV[0] * PX}px;height:${PREV[1] * PX}px"></div>
       <div class="cturn" style="left:${cam.at[0] - 110}px;top:${Math.min(H - 50, cam.at[1] + 44)}px">
         <button type="button" class="cbtn tb" data-a="turnL" aria-label="${ot('turnL')}" title="${ot('turnL')}">${icon('turnL')}</button>
         <span class="tlab">${ot('turn')}</span>
         <button type="button" class="cbtn tb" data-a="turnR" aria-label="${ot('turnR')}" title="${ot('turnR')}">${icon('turnR')}</button></div>
       ${st.modal ? confirmHTML() : ''}`;
-    box.querySelector('.cstage').appendChild(prev);
-    prev.setAttribute('aria-hidden', 'true');
+    // Roy 31.10 ("it still flickers and blinks every time you click any option"): the window was written anew on every
+    // change, so the new window played its opening (cwin: from transparent, 12 px lower) on every click, and the hero's
+    // stage and the turn buttons were made again around the canvas. Now it is written once; after that only what differs
+    // is changed on the elements that are there (a chip's mark, a name, a status line), nothing is taken off the page.
+    if (!box.firstElementChild) {
+      box.innerHTML = html;
+      box.querySelector('.cstage').appendChild(prev);
+      prev.setAttribute('aria-hidden', 'true');
+      sharpen();
+    } else { const t = document.createElement('template'); t.innerHTML = html; morphKids(box, t.content); }
     void P;
+    if (ae && box.contains(ae)) return; // (the focus is where it was: the same element)
     // the focus goes back where it was (a row, a button, the name field with its caret)
     if (st.modal) return;
     if (inName) { const i = box.querySelector('input[name=cname]'); if (i && !i.disabled) { i.focus({ preventScroll: true }); try { i.setSelectionRange(...sel); } catch { /* */ } } }
@@ -325,6 +385,7 @@ export function openCreator(scene, ctx) {
   let acc = 0;
   function frame(dt) {
     if (st.hold) return; // (tests: the idle stepped by hand, box.__step)
+    if (resharp(dt)) { const r = buildRig(); r.root.rotation.y = st.yaw; HS.draw(r, prev); }
     acc += dt;
     const before = st.yaw;
     st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8);
@@ -334,11 +395,39 @@ export function openCreator(scene, ctx) {
     r.root.rotation.y = st.yaw; HS.draw(r, prev);
   }
 
+  // ---- the warm-up (Roy 31.10, the flicker): the first time a look is shown, the browser built its materials (a skin's face,
+  // a hair colour's and a cloth tone's recoloured textures), compiled their shaders and sent the textures to the GPU, all in
+  // the frame of the click: a stall of a few hundred milliseconds where the hero froze. While the window waits for the
+  // first clicks, each look one click away (the other body; this body's cloth tones, skins, hair colours and hairstyles;
+  // then the other body's) is built aside and drawn once unseen, one per idle moment; the caches keep what they made.
+  const warmQ = [], warmed = new Set();
+  for (const body of [st.a.body, ...BODIES.filter((b) => b !== st.a.body)]) {
+    const a0 = withBody(st.a, body), add = (a, tone) => warmQ.push([cleanAppearance(a), tone]);
+    if (body !== st.a.body) add(a0);
+    add(a0, 'leather'); add(a0, 'dark');
+    for (const v of SKINS) add({ ...a0, skin: v });
+    for (const v of HAIR_COLORS) add({ ...a0, hair_color: v });
+    for (const v of HAIRS[body]) add({ ...a0, hair: v });
+    for (const v of OUTFITS[body]) add({ ...a0, outfit: v });
+  }
+  let warmT = 0;
+  const idleCb = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 60));
+  function warmNext() {
+    warmT = 0; if (!box.isConnected || st.busy) return;
+    let job; while ((job = warmQ.shift())) { const k = JSON.stringify(job); if (!warmed.has(k) && k !== JSON.stringify([st.a, undefined])) { warmed.add(k); break; } }
+    if (!job) return;
+    let r = null;
+    const next = () => { if (r) dropHero(r); if (box.isConnected) warmT = idleCb(warmNext); };
+    try { r = makeHero(job[0]); if (job[1]) setDress(r, job[1]); HS.warm(r).catch((e) => console.warn('creator warm-up', e)).finally(next); }
+    catch (e) { console.warn('creator warm-up', e); next(); }
+  }
+  const warmStart = frozen ? 0 : setTimeout(() => { warmT = idleCb(warmNext); }, 400); // (held still, ?still=1: no warm-up; tests and pictures)
+
   render(); drawPreview();
   focusAt(box.querySelector('.crow'));
   return {
     onKey, frame, state: st, bay: cam.i, // (the sanctuary lights this plinth)
-    relight() { HS.light(ctx.temple.palette); drawPreview(); },
-    destroy() { if (rig) dropHero(rig); rig = null; HS.dispose(); box.remove(); stageEl?.style.removeProperty('--cz'); },
+    relight() { light(); drawPreview(); },
+    destroy() { clearTimeout(warmStart); if (warmT) { (window.cancelIdleCallback || clearTimeout)(warmT); } warmQ.length = 0; if (rig) dropHero(rig); rig = null; HS.dispose(); box.remove(); stageEl?.style.removeProperty('--cz'); },
   };
 }
