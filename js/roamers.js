@@ -108,7 +108,7 @@ export class Giant extends Enemy {
     super(g, type, x, z, { ...opts, boss: true, spawnFx: false });
     this.G = this.T.giant; this.mgr = opts.mgr; this.giant = true; this.elite = true;
     this.baseScale *= this.G.scale; this.rig.root.scale.setScalar(this.baseScale);
-    if (this.G.tint) tintRig(this.rig, this.G.tint);
+    if (this.G.tint) { tintRig(this.rig, this.G.tint); this.mats = this.mats.map(([o]) => [o, o.material]); } // (the hit flash puts back what Enemy kept: the tinted copies, not the stone soldier's grey)
     this.state = 'patrol'; this.engaged = false; this.stepT = 0; this.ui = null;
     this.facing = opts.facing ?? 0;
   }

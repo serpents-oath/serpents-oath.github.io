@@ -66,6 +66,7 @@ async function typeChecks(page, tag) {
         e = g.spawnEnemy(type, p.pos.x + 30, p.pos.z + 30, { level: g.hero.level, spawnFx: false, mgr: { warned: new Set() }, kraken: { drawBar() {} } }); // (a roaming giant's manager, the Kraken's body: what their own spawners hand them)
         if (type === 'krakenArm') { e.base = { x: e.pos.x, z: e.pos.z }; e.yaw = 0; e.sweepA = 0; e.rig.root.visible = true; }
         prep(e);
+        const cols = () => e.mats.map(([o]) => o.material?.color?.getHexString?.() || '-').join(' '); r.col0 = cols(); // (its own colours, a tint laid on after Enemy's constructor too: the roaming giants)
         const P = HR.hurtProfile(type, T); r.id = P.id; r.sig = P.sig; r.voice = P.voice; r.body = P.body;
         // 1. through the game's own damage: just under the line (small) then well over it (big)
         calls.length = 0;
@@ -86,6 +87,8 @@ async function typeChecks(page, tag) {
         e._hr.at = -99; e._hr.on = false; let s0 = snap(e); H.hit(e, e.maxHp * (BIG + .1), p.pos, {}); r.untouched = snap(e) === s0; H.pre([e]);
         r.boss = !!(T.boss || T.bossScale || T.noStagger);
         if (r.boss) { e.hp = e.maxHp; prep(e); e.state = 'windup'; e.t = .5; e._hr.at = -99; s0 = snap(e); e.damage(e.maxHp * (BIG + .1), p.pos, { noLevel: true, magic: true }); r.bossKept = snap(e) === s0 && e._hr.on; H.pre([e]); }
+        // 6. the white hit flash (Enemy.damage) ends and puts back its own materials (entities.js restoreMats, as its update does)
+        r.flashed = e.flashT > 0 || e.petT > 0; e.flashT = 0; e.restoreMats(); r.col1 = cols();
       } catch (err) { r.err = String(err.stack || err).slice(0, 300); }
       try { if (e) { H.pre([e]); e.dispose(); g.enemies = g.enemies.filter((x) => x !== e); } } catch (err) { r.err2 = String(err).slice(0, 200); }
       out.push(r);
@@ -110,6 +113,9 @@ async function typeChecks(page, tag) {
   ok(`${tag}: and drives the animators' own flinch`, bad((r) => r.flinch > .1).length === 0, bad((r) => r.flinch > .1).slice(0, 8));
   ok(`${tag}: it ends inside half a second and leaves the rig exactly as it was`, bad((r) => r.done && r.restored).length === 0, bad((r) => r.done && r.restored).slice(0, 8));
   ok(`${tag}: the reaction never changes state, wind-up or move (all types)`, bad((r) => r.untouched).length === 0, bad((r) => r.untouched).slice(0, 8));
+  ok(`${tag}: after the hit flash every type has its own colours back (all types)`, bad((r) => r.col1 === r.col0).length === 0, R.filter((r) => r.col1 !== r.col0).slice(0, 4).map((r) => [r.type, r.col0?.slice(0, 60), r.col1?.slice(0, 60)]));
+  { const ta = R.find((r) => r.type === 'giant_talos'), so = R.find((r) => r.type === 'stoneSoldier');
+    ok(`${tag}: the Talos, struck, stays bronze (not the stone soldier's grey it is built from)`, !!ta && !!so && ta.flashed && ta.col1 === ta.col0 && ta.col1 !== so.col0, { talos: [ta?.col0?.slice(0, 40), ta?.col1?.slice(0, 40)], stone: so?.col0?.slice(0, 40) }); }
   const bosses = R.filter((r) => r.boss);
   ok(`${tag}: bosses / noStagger kinds keep their wind-up through a big hit and still flinch (${bosses.length})`, bosses.length > 20 && bosses.every((r) => r.bossKept), bosses.filter((r) => !r.bossKept).map((r) => r.type).slice(0, 8));
   ok(`${tag}: a small hit plays the type's own hurt sound (small)`, bad((r) => r.sndS?.length === 1 && r.sndS[0].id === r.id && !r.sndS[0].big).length === 0, bad((r) => r.sndS?.length === 1 && r.sndS[0].id === r.id && !r.sndS[0].big).slice(0, 8));
