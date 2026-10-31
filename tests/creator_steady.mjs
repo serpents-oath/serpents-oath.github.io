@@ -33,7 +33,7 @@ async function open({ lang = 'en', w = 1920, h = 1080, dpr = 1, hour = 10, clock
   const page = await ctx.newPage(), errors = [];
   page.setDefaultTimeout(180000); // (software GL on a busy machine: a click can wait on a long frame)
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?mode=online&lang=${lang}&hour=${hour}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/index.html?mode=online&lang=${lang}&hour=${hour}&warm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => document.querySelector('#title'), null, { timeout: 120000 });
   await page.evaluate(async ({ hour, clock, live }) => {
     const S = await import('/js/online/sanctuary.js'), ui = document.getElementById('ui');

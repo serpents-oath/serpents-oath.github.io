@@ -62,7 +62,7 @@ export function openCreator(scene, ctx) {
   const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
   const how = { inPlace: 0, graft: 0, rebuild: 0 }; // (tests/creator_looks.mjs: how each change of look went on)
-  Object.defineProperties(box, { __hs: { value: HS }, __warm: { value: () => warmQ.length + warmBusy }, __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
+  Object.defineProperties(box, { __hs: { value: HS }, __warm: { value: () => (warmStart ? warmQ.length + warmBusy : -1) }, __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
   // Roy 31.10 ("sharpen the character's look, even a bit more 4K"): the preview's canvas holds as many pixels as it covers on
@@ -427,7 +427,10 @@ export function openCreator(scene, ctx) {
     const draw = (dl2) => { warmT = 0; if (!box.isConnected) return next(); if (!calmNow(dl2)) { warmT = idleCb(draw); return; } HS.warm(r).catch((e) => console.warn('creator warm-up', e)).finally(next); };
     warmT = idleCb(draw);
   }
-  const warmStart = frozen ? 0 : setTimeout(() => { warmT = idleCb(warmNext); }, 1200); // (held still, ?still=1: no warm-up; tests and pictures)
+  // (held still, ?still=1: no warm-up, tests and pictures; nor on a software renderer, where a compile takes seconds of the
+  // processor the page needs, unless ?warm=1, tests/creator_steady.mjs)
+  const softGL = () => { try { const gl = HS.R.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return /SwiftShader|llvmpipe|Software/i.test(String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); } catch { return false; } };
+  const warmStart = frozen || (softGL() && !/[?&]warm=1\b/.test(location.search)) ? 0 : setTimeout(() => { warmT = idleCb(warmNext); }, 1200);
 
   render(); drawPreview();
   focusAt(box.querySelector('.crow'));
