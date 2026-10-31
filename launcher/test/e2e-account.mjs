@@ -92,11 +92,11 @@ const genderRow = (page) => page.evaluate(() => {
 // else its poster; as it is: no blur, nothing laid over it but a faint shade at the top and the foot), the sign-in card
 // (80% opaque, the video showing through), and top right the crest and the name only (no tagline, no panel, no frame)
 const brand = (page) => page.evaluate(() => {
-  const bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect(), bs = getComputedStyle(bp), h = document.querySelector('.g-crest').getBoundingClientRect();
+  const bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect(), bs = getComputedStyle(bp), h = document.querySelector('.g-logotype').getBoundingClientRect();
   const g = document.querySelector('#g-bg'), gv = document.querySelector('#g-bg-v'), gs = getComputedStyle(g), vs = getComputedStyle(gv), r = gv.getBoundingClientRect();
   const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, card = getComputedStyle(document.querySelector('#g-card'));
   const alpha = +(/rgba\([^)]*,\s*([\d.]+)\)/.exec(card.backgroundColor) || [])[1] || 1;
-  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent), panel: !!document.querySelector('#g-cine, .g-cine'),
+  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent), logo: (() => { const i = document.querySelector('.g-brand img.g-logotype'); return !!i && i.complete && i.naturalWidth > 0 && /logotype\.png/.test(i.src); })(), tbarTxt: document.querySelector('#tbar').innerText.replace(/\s+/g, ' ').trim(), tbarBg: getComputedStyle(document.querySelector('#tbar')).backgroundImage, panel: !!document.querySelector('#g-cine, .g-cine'),
     frameless: bs.boxShadow === 'none' && bs.backgroundImage === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor), crestW: h.width, crestTop: h.top - b.top,
     bg: { fixed: gs.position === 'fixed', poster: /val-cinematic\.jpg/.test(gs.backgroundImage), paused: gv.paused, t: gv.currentTime, src: gv.currentSrc, still: g.classList.contains('still'), shown: vs.display !== 'none',
       sources: [...gv.querySelectorAll('source')].map((s) => s.getAttribute('src')).join(), muted: gv.muted, loop: gv.loop, fit: vs.objectFit, filter: vs.filter, covers: r.left <= 0 && r.top <= 0 && r.right >= W && r.bottom >= H,
@@ -109,7 +109,7 @@ const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.web
 // the same everywhere (the launcher's --g, 16 px)
 const grid = (page) => page.evaluate(() => {
   const R = (q) => document.querySelector(q).getBoundingClientRect();
-  const c = R('#g-card'), b = R('.g-brand'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const c = R('#g-card'), b = R('.g-brand'), h = R('.g-logotype'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
   const m = [c.left, c.top - t.bottom, f.top - c.bottom, b.top - t.bottom, W - b.right].map((x) => Math.round(x * 10) / 10);
   const near = (a, b) => Math.abs(a - b) <= 1;
   return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && b.left - c.right > 8 && near(h.top, b.top) && b.height < (f.top - t.bottom) * .7, m, cw: c.width | 0, brand: [b.left | 0, b.top | 0, b.width | 0, b.height | 0] };
@@ -173,7 +173,7 @@ try {
   check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
   let br = await brand(page);
-  check('brand: top right the crest and the name only (no tagline), no panel, no frame; no video panel anywhere', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.frameless && !br.panel && br.crestW >= 88 && br.crestTop <= 1, JSON.stringify({ texts: br.texts, frameless: br.frameless, panel: br.panel, crestW: br.crestW | 0 }));
+  check('brand: top right only Roy\'s logotype image (no text, no crest), no panel, no frame; the title bar empty and see-through over the video', !br.tag && br.texts.length === 0 && br.logo && br.frameless && !br.panel && br.crestW >= 200 && br.crestTop <= 1 && br.tbarBg === 'none' && !/Serpent|Launcher/i.test(br.tbarTxt), JSON.stringify({ texts: br.texts, logo: br.logo, frameless: br.frameless, panel: br.panel, w: br.crestW | 0, tbar: br.tbarTxt, tbg: br.tbarBg }));
   check('cinematic: behind the whole window (fixed, covering it, object-fit cover, as it is: no blur), muted, looping, the .webm then the .mp4, the poster under it', br.bg.fixed && br.bg.covers && br.bg.fit === 'cover' && br.bg.filter === 'none' && br.bg.poster && br.bg.muted && br.bg.loop && br.bg.sources === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.bg));
   check('card: a dark glass, 80% opaque (Roy: "a bit transparent, about 20%, no more"), the video softened behind it', Math.abs(br.card.alpha - 0.8) < 0.011 && br.card.glass, JSON.stringify(br.card));
   if (HAS_CLIP) {
@@ -423,7 +423,7 @@ try {
   check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
   const brh = await brand(page);
-  check('Hebrew: the crest and the name top right, no tagline, the cinematic behind the whole window', !brh.tag && brh.texts.length === 1 && brh.frameless && !brh.panel && brh.bg.fixed && brh.bg.covers, JSON.stringify({ texts: brh.texts, panel: brh.panel }));
+  check('Hebrew: the logotype top right, no tagline, the cinematic behind the whole window', !brh.tag && brh.texts.length === 0 && brh.logo && brh.frameless && !brh.panel && brh.bg.fixed && brh.bg.covers, JSON.stringify({ texts: brh.texts, panel: brh.panel }));
   await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);
