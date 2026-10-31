@@ -72,13 +72,12 @@ if (DRAFT) {
 // ---------------------------------------------------------------- the three cuts, straight from the frames (no lossless master: it
 // runs to gigabytes at this size)
 fs.mkdirSync(OUT, { recursive: true });
-const sec = total / FPS;
 const CUTS = [
   { out: 'val-cinematic', vf: `crop=720:960:${(W - 720) / 2}:0`, kbps: 1250 },
   { out: 'val-cinematic-540x720', vf: `crop=720:960:${(W - 720) / 2}:0,scale=540:720:flags=area`, kbps: 900 },
   { out: 'val-cinematic-1280x720', vf: `crop=1280:720:0:${(H - 720) / 2}`, kbps: 1400 },
 ];
-const poster = +(A.poster ?? Math.round(sec * .8 * FPS)); // (a frame of the last fight, unless told)
+const poster = +(A.poster ?? (marks.length ? marks[marks.length - 1][1] + Math.round(1.4 * FPS) : 0)); // (Polyphemus against the setting sun, unless told)
 const res = [];
 for (const C of CUTS) {
   const o = path.join(OUT, C.out), vf = `${C.vf},format=yuv420p`;
