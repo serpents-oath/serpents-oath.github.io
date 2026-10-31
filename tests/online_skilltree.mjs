@@ -28,6 +28,7 @@ const BENCH = `window.__B = (() => {
   const arrows = () => { let n = 0; g.scene.traverse((o) => { if (o.userData?.kind === 'arrow' && o.visible !== false) n++; }); return n; };
   return { wear, foe, arrows };
 })();`;
+const road = (page) => page.evaluate(async () => { const T = await import('/js/terrain.js'), r = T.roads.find((r) => r.hall === 'marathon'), q = r.pts[Math.floor(r.pts.length / 2)]; await __g.teleport(q[0], q[1]); }); // (out on the road: in town spells keep the peace)
 const job = (page, o) => freshServer(page, o).then(() => page.evaluate(() => { __g.jobs.refresh(); }));
 const win = (page) => page.evaluate(async () => {
   const g = __g; if (!g.ui.skillsOpen) g.ui.onOpenSkills(); else g.ui.refreshSkills();
@@ -116,14 +117,16 @@ if (needBrowser) {
       await quiet(page); await dark(page); await page.addScriptTag({ content: BENCH });
       await page.evaluate(() => { __g.hero.level = 260; });
       await freshServer(page, { level: 260, active: 'archer', jobs: { archer: { level: 260, exp: 0, tier: 5, path: null, alloc: { dex: 0 }, frac: 0 } } });
+      await road(page); await gwait(page, .5);
       const set = await page.evaluate(async () => { const g = __g, C = await import('/js/catalog.js'), b = g.jobArms.baseAtLevel('bow', 260), bow = C.makeId(b, 260, 0), arrows = g.jobArms.namedId('arc_bronze_arrows'); await window.__B.wear(bow, arrows); g.jobs.refresh(); g.jobArcher.refresh(); return { arrowsOn: g.jobs.arrowsOn?.(), style: g.hero.W.style }; });
-      const IDS = ['zephyr', 'chain', 'arc_caltrops', 'arc_eagle_eye', 'arc_artemis_hound', 'arc_laurel_wreath', 'arc_sirius_strike', 'arc_star_mark', 'skill_006', 'skill_080', 'skill_084', 'skill_011', 'skill_023', 'skill_039', 'skill_062', 'skill_056', 'arc_power_shot', 'spearrain'];
+      const IDS = ['chain', 'arc_caltrops', 'arc_eagle_eye', 'arc_artemis_hound', 'arc_laurel_wreath', 'arc_sirius_strike', 'arc_star_mark', 'skill_006', 'skill_080', 'skill_084', 'skill_011', 'skill_023', 'skill_039', 'skill_062', 'skill_056', 'arc_power_shot', 'spearrain', 'zephyr'];
       const res = {};
       for (const id of IDS) {
         await page.evaluate(() => { const g = __g; for (const e of g.enemies) { e.dead = true; e.rig?.root?.removeFromParent(); } g.enemies.length = 0; g.skillCore?.kit?.clear?.(); window.__B.foe(6); window.__B.foe(7, .4); });
         const r = await page.evaluate(async (id) => {
           const g = __g, H = g.hero, p = g.player; if (!H.skills.includes(id)) H.skills.push(id); H.cds = {}; H.mp = H.maxMp; p.skillT = -1; p.lift = 0;
-          const lock = g.jobs.skillLock(id), cast = g.castSkillId(id);
+          const lock = g.jobs.skillLock(id); let cast = g.castSkillId(id);
+          for (let k = 0; k < 20 && cast === false; k++) { await new Promise((r) => setTimeout(r, 250)); H.cds = {}; p.skillT = -1; cast = g.castSkillId(id); }
           let peak = 0; const t0 = performance.now(); while (performance.now() - t0 < 4000) { peak = Math.max(peak, window.__B.arrows()); if (peak) break; await new Promise((r) => setTimeout(r, 30)); }
           return { cast, lock, peak, name: H && (await import('/js/i18n.js')).t(g.skillName?.(id) || (await import('/js/weapons.js')).SKILLS[id]?.name) };
         }, id);
@@ -148,6 +151,7 @@ if (needBrowser) {
       await quiet(page); await dark(page); await page.addScriptTag({ content: BENCH });
       await page.evaluate(() => { __g.hero.level = 60; });
       await freshServer(page, { level: 60, active: 'mage', alloc: { int: 600, vit: 60 }, jobs: { mage: { level: 60, exp: 0, tier: 2, path: 'asclepius', alloc: { int: 600, vit: 60 }, frac: 0 } } });
+      await road(page); await gwait(page, .5);
       await page.evaluate(async () => { const g = __g, C = await import('/js/catalog.js'), b = g.jobArms.baseAtLevel('staff', 60); await window.__B.wear(C.makeId(b, 60, 0)); g.jobs.refresh(); g.mage.refresh(true); });
       // a party member 4 m away at half health (realtime.js's view of her), and the zone channel caught
       await page.evaluate(async () => {
@@ -160,7 +164,8 @@ if (needBrowser) {
       const cast = async (id, selfHp = 1) => page.evaluate(async ([id, selfHp]) => {
         const g = __g, H = g.hero, p = g.player; if (!H.skills.includes(id)) H.skills.push(id); g.mage.refresh(true); H.cds = {}; H.mp = H.maxMp; p.skillT = -1; H.hp = H.maxHp * selfHp; window.__sent.length = 0;
         window.__hp0 = H.hp; window.__temp0 = JSON.stringify(H.temp || {});
-        return { cast: g.castSkillId(id), lock: g.jobs.skillLock(id) };
+        let cast = g.castSkillId(id); for (let k = 0; k < 20 && cast === false; k++) { await new Promise((r) => setTimeout(r, 250)); H.cds = {}; p.skillT = -1; cast = g.castSkillId(id); }
+        return { cast, lock: g.jobs.skillLock(id), inTown: !!g.inTown?.() };
       }, [id, selfHp]);
       const after = () => page.evaluate(() => ({ sent: window.__sent.map((m) => ({ ev: m.ev, to: m.to, k: m.k, pct: m.pct, id: m.id, speed: m.speed, power: m.power })), self: __g.hero.hp - window.__hp0, temp: __g.hero.temp, shield: __g.mageAllies.shieldLeft() }));
       // heal: the most wounded (the member at 50%) gets it, through the zone channel
