@@ -1598,7 +1598,7 @@ export function createUI(root) {
       html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>`
         + `<div class="tt-t${n && wrong ? ' bad' : ''}">${esc(s.ult ? t(UI.skTipUlt) : n ? fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }) : t(UI.skTipAny))}</div>`
         + (s.desc ? `<p>${esc(label(s.desc))}</p>` : '')
-        + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}<span>${esc(t(UI.cooldown))} ${esc(s.cdTotal ?? '—')}${esc(t(UI.sec))}</span>${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
+        + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}<span>${esc(t(UI.cooldown))} ${esc(s.cdTotal != null ? +(+s.cdTotal).toFixed(1) : '—')}${esc(t(UI.sec))}</span>${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
         + `<div class="tt-s ${state[0]}">${esc(state[1])}</div>`;
     }
     skTip.style.setProperty('--sk', s?.color || '#d29a3a');
