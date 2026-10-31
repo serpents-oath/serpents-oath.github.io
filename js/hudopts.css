@@ -361,7 +361,7 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 
 /* 7  MEANDER TIERS: two lacquer rails, a narrower stats rail standing on the wider skill rail (a stepped base); the key
    crowns the top rail and runs under the bottom one, rivets on both; labels and figures inside thicker bars */
-#ui.hud-o7 .dock { align-items: center; background: none; box-shadow: none; }
+#ui.hud-o7 .hud-bottom .dock { align-items: center; background: none; box-shadow: none; } /* (.hud-bottom: above the shared plate rule's :is(.bar.ally) weight) */
 #ui.hud-o7 .dock::before, #ui.hud-o7 .dock::after { display: none; }
 #ui.hud-o7 :is(#stats, #skillbar) { position: relative; background: var(--o1-plate); box-shadow: var(--o1-frame); border-radius: 2px; }
 #ui.hud-o7 #stats { z-index: 1; gap: 8px; margin-bottom: -1px; padding: 14px 12px 7px; }
