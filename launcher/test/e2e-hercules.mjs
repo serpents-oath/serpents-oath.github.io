@@ -169,10 +169,13 @@ try {
   check('during the launch both CAMPAIGN and ONLINE are disabled', busy.campaign && busy.online, JSON.stringify(busy));
   const sp = await waitFor(() => splashWin(app), { what: 'splash window' });
   await waitFor(async () => (await M(app)).splash.current?.visibleAt, { what: 'splash visible' });
-  const spPage = await sp.evaluate(() => { const img = document.querySelector('img'); return { imgs: document.images.length, text: document.body.innerText.trim(), tags: [...document.body.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()).filter((t) => t !== 'script'), complete: img && img.complete && img.naturalWidth, src: img && img.currentSrc.split('/').pop(), alt: img && img.alt, ratio: img && img.getBoundingClientRect().width / img.getBoundingClientRect().height }; });
-  const spWin = await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/splash.html')); return w && { resizable: w.isResizable(), top: w.isAlwaysOnTop(), focusable: w.isFocusable(), b: w.getBounds(), menu: w.isMenuBarVisible(), title: w.getTitle() }; });
+  const spPage = await sp.evaluate(() => { const img = document.querySelector('img'); return { imgs: document.images.length, text: document.body.innerText.trim(), tags: [...document.body.querySelectorAll('*')].map((e) => e.tagName.toLowerCase()).filter((t) => t !== 'script'), complete: img && img.complete && img.naturalWidth, src: img && img.currentSrc.split('/').pop(), alt: img && img.alt, ratio: img && img.getBoundingClientRect().width / img.getBoundingClientRect().height, w: img && img.getBoundingClientRect().width, h: img && img.getBoundingClientRect().height }; });
+  const spWin = await app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/splash.html')); return w && { wa: screen.getDisplayMatching(w.getBounds()).workArea, resizable: w.isResizable(), top: w.isAlwaysOnTop(), focusable: w.isFocusable(), b: w.getBounds(), menu: w.isMenuBarVisible(), title: w.getTitle() }; });
   check('splash: the logo alone (one image, no text, no buttons, no progress), fully decoded, not stretched (3:2)', spPage.imgs === 1 && spPage.text === '' && spPage.tags.join() === 'img' && spPage.complete > 0 && Math.abs(spPage.ratio - 1.5) < 0.02, JSON.stringify(spPage));
-  check('splash window: frameless picture, not resizable, on top, not focusable, 3:2, centred on the launcher\'s screen', spWin && !spWin.resizable && spWin.top && !spWin.focusable && Math.abs(spWin.b.width / spWin.b.height - 1.5) < 0.01 && !spWin.menu, JSON.stringify(spWin));
+  check('splash window: frameless picture, not resizable, on top, not focusable, 3:2, centred on the launcher\'s screen', spWin && !spWin.resizable && spWin.top && !spWin.focusable && Math.abs(spWin.b.width / spWin.b.height - 1.5) < 0.01 && !spWin.menu && Math.abs(spWin.b.x + spWin.b.width / 2 - (spWin.wa.x + spWin.wa.width / 2)) <= 1 && Math.abs(spWin.b.y + spWin.b.height / 2 - (spWin.wa.y + spWin.wa.height / 2)) <= 1, JSON.stringify(spWin));
+  // owner 31.10: the logo 30% smaller: the window (the logo fills it) is 0.7 x round 34's (about 42% of the shorter fit, at most 768x512)
+  { const wa = spWin.wa; let h0 = Math.round(Math.min(wa.height * 0.42, (wa.width * 0.42) / 1.5, 512)); h0 = Math.max(160, h0 - (h0 % 2));
+    check(`splash: 70% of its first size (${spWin.b.width}x${spWin.b.height}, was ${Math.round(h0 * 1.5)}x${h0}), the logo filling it`, Math.abs(spWin.b.height / h0 - 0.7) < 0.01 && Math.abs(spWin.b.width / (h0 * 1.5) - 0.7) < 0.01 && Math.abs(spPage.w - spWin.b.width) <= 1 && Math.abs(spPage.h - spWin.b.height) <= 1, JSON.stringify({ b: spWin.b, wa, img: [spPage.w, spPage.h] })); }
   await shot(sp, 'h4-splash-linux-dark-backing');
   const g = await waitFor(() => gameWin(app), { what: 'game window' });
   const gameAt = Date.now();
@@ -199,7 +202,7 @@ try {
   const bd = await g.evaluate(() => {
     const b = document.getElementById('hercules-badge'), r = b.getBoundingClientRect(), cs = getComputedStyle(b);
     const x = r.left + r.width / 2, y = r.top + r.height / 2, under = document.elementFromPoint(x, y);
-    return { text: b.textContent, pe: cs.pointerEvents, z: cs.zIndex, op: +cs.opacity, x, y, under: under && under.id, r: { l: r.left, t: r.top, w: r.width, h: r.height }, vw: innerWidth, vh: innerHeight, img: b.querySelector('img').naturalWidth, uiAt: window.__uiReadyAt, first: window.__first, second: window.__second };
+    return { text: b.textContent, pe: cs.pointerEvents, z: cs.zIndex, op: +cs.opacity, x, y, under: under && under.id, r: { l: r.left, t: r.top, w: r.width, h: r.height }, vw: innerWidth, vh: innerHeight, img: b.querySelector('img').naturalWidth, logo: (() => { const q = b.querySelector('img').getBoundingClientRect(); return { w: q.width, h: q.height }; })(), right: innerWidth - r.right, scale: b.style.transform, uiAt: window.__uiReadyAt, first: window.__first, second: window.__second };
   });
   check('badge: the logo and exactly "מוגן על ידי הרקולס ANTICHEAT"', bd.text === 'מוגן על ידי הרקולס ANTICHEAT' && bd.img > 0, JSON.stringify(bd.text));
   check('badge: pointer-events none (what is under it gets the pointer)', bd.pe === 'none' && bd.under === 'hit', `${bd.pe} / under: ${bd.under}`);
@@ -207,6 +210,9 @@ try {
   await g.mouse.click(bd.x, bd.y); await sleep(300);
   check('badge: a real click on it reaches the game', (await g.evaluate(() => window.__clicks)) === c0 + 1);
   check('badge: bottom-right, inside the window, clear of the dock', bd.r.l + bd.r.w <= bd.vw && bd.r.t + bd.r.h <= bd.vh && bd.r.l > bd.vw / 2 && bd.r.t > bd.vh / 2, JSON.stringify(bd.r));
+  // owner 31.10: the logo 30% smaller: 96x64 -> 67x45 (50x34 on a small window), anchored where it was (bottom-right)
+  const small = bd.vh <= 640 || bd.vw <= 900, want = small ? [50, 34] : [67, 45], k = /scale\(([\d.]+)\)/.test(bd.scale) ? +RegExp.$1 : 1;
+  check(`badge: the logo 70% of its first size (${want.join('x')}${k !== 1 ? ' x' + k : ''}), the badge still anchored 14 px from the right`, Math.abs(bd.logo.w - want[0] * k) < 0.6 && Math.abs(bd.logo.h - want[1] * k) < 0.6 && Math.abs(bd.right - 14) < 0.6, JSON.stringify({ logo: bd.logo, right: bd.right, scale: bd.scale, vw: bd.vw, vh: bd.vh }));
   check('badge: only after the game said its UI is ready; a second "ready" is ignored', bd.uiAt > 0 && bd.first === true && bd.second === false);
   await shot(g, 'h5-badge-fake-game');
   await waitFor(() => g.evaluate(() => window.HERCULES.status().badge.state === 'done'), { what: 'badge done', timeout: 30000 });

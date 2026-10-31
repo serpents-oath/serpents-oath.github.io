@@ -179,7 +179,8 @@ in `hercules/README.md`. Its parts in the launcher:
   - HERCULES intact and compatible
   - the runtime initialised
   - for ONLINE, the server told through `hercules_attest`
-- **The splash.** 5 s, logo only (`lib/splash.js`).
+- **The splash.** 5 s, logo only (`lib/splash.js`). Since 31.10 at 70% of its first size (about 29% of the screen's
+  shorter fit, at most 537x358), still 3:2 and centred.
 - **The handshake.** The game confirms a one-time token (`game-preload.js` `soShell.hercules` / `herculesReady`).
 - **Hardening.** The shipped launchers are hardened by `build/harden.mjs`:
   - The app is packed as `resources/app.asar` with per-file SHA-256. Its header hash is embedded in the exe (Windows)
@@ -189,6 +190,29 @@ in `hercules/README.md`. Its parts in the launcher:
     matches the one inside the asar.
   - These builds were checked on Linux (the same fuses and asar loading), not on Windows or macOS.
 - **Developer tools.** The game window's developer tools exist only in a development run.
+
+## Sticky Keys and the other accessibility hotkeys (Windows, 31.10)
+
+Shift is sprint. On Windows, five Shift presses open the "Turn on Sticky Keys?" prompt over the game (holding
+Right-Shift 8 s does the same for Filter Keys; Num Lock 5 s for Toggle Keys). `lib/stickykeys.js` turns those
+**hotkeys** off while the game window is open:
+
+- **Only the hotkeys.** `SKF/FKF/TKF_HOTKEYACTIVE` and `_CONFIRMHOTKEY` are cleared in the `STICKYKEYS`,
+  `FILTERKEYS` and `TOGGLEKEYS` flags. A feature that is switched **on** (the player uses it) is left exactly as it is.
+- **Never persisted.** `SystemParametersInfoW(SPI_SET..., fWinIni = 0)`: nothing is written to the registry or the
+  Settings app, and the change cannot outlive the Windows session.
+- **Put back exactly.** The original flags return when the game window closes, and synchronously when the launcher
+  quits (`will-quit`, process `exit`). They are kept in `state.json` (`accessKeys`: original and applied flags per
+  feature), so a launcher that was killed or crashed puts them back at its next start. A restore writes only if the
+  flags are still exactly what the launcher applied; if the player (or a Windows restart) changed them meanwhile,
+  their value wins.
+- **No native module.** One hidden `powershell.exe` (from `%SystemRoot%\System32`, `-NoProfile -NonInteractive
+  -WindowStyle Hidden -EncodedCommand`) with a small `Add-Type` P/Invoke. If PowerShell is missing, blocked by
+  policy or in Constrained Language mode, it fails silently: logged with `--verbose`, the game unaffected.
+- **macOS and Linux:** nothing to do. The browser game cannot change system settings; it uses Shift only as a held
+  key (sprint) and never relies on repeated Shift presses.
+- Tests: `launcher/test/stickykeys.test.mjs` (the flag rule, the generated command and script, the life cycle
+  against a fake Windows). **Not run on real Windows here.**
 
 ## Release steps (summary; the full beginner steps are in the round report)
 

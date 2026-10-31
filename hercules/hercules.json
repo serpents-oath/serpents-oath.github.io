@@ -12,8 +12,8 @@
  "files": [
   {
    "path": "hercules-runtime.js",
-   "size": 14522,
-   "sha256": "e82b49614646ff457287d0ddf94aab205bc9b01463adf61c4233c154e97124da"
+   "size": 14783,
+   "sha256": "e694cf336397c0d42080e60b8e080002465fe8c604335fd9f7f1a7f17e7f51fb"
   },
   {
    "path": "hercules-badge.png",
