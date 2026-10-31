@@ -23,6 +23,10 @@ const OFFICIAL = Object.freeze({
   assetPrefix: `https://github.com/${REPO}/releases/download/`,
   // hosts a request may end up on after GitHub's redirects (release files are served from these)
   allowedHosts: ['github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'serpents-oath.github.io'],
+  // the account (Roy 30.10: the sign-in is the launcher's first page): the game's own Supabase project, the same two public
+  // values as js/online/config.js (launcher/test/account.test.mjs checks they agree). Never the service_role key here.
+  supabaseUrl: 'https://exyixhjorhrzunnrxqjs.supabase.co',
+  supabaseKey: 'sb_publishable_aR8BdNa0VGdx3DL6hlOKfA_kso_gZV_',
 });
 
 // The real gameplay clips shown in the launcher's showcase: the same four the site shows under "About".
@@ -38,7 +42,9 @@ const CLIPS = Object.freeze([
 // launcher always talks to the official addresses over HTTPS.
 function makeConfig(opts = {}) {
   const base = opts.testBase ? String(opts.testBase).replace(/\/?$/, '/') : null;
-  if (!base) return { ...OFFICIAL, test: false, clips: CLIPS };
+  // testAuth: a fake Supabase on loopback (launcher/test/fake-auth.mjs); development runs only, like testBase
+  const auth = opts.testAuth && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(opts.testAuth) ? { supabaseUrl: String(opts.testAuth).replace(/\/$/, ''), supabaseKey: 'test-publishable-key' } : {};
+  if (!base) return { ...OFFICIAL, ...auth, test: !!auth.supabaseUrl, clips: CLIPS };
   const u = new URL(base);
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad test base');
   if (u.protocol === 'http:' && !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) throw new Error('http test base must be loopback');
@@ -53,6 +59,7 @@ function makeConfig(opts = {}) {
     assetPrefix: base + 'releases/download/',
     allowedHosts: [u.host],
     allowHttp: u.protocol === 'http:',
+    ...auth,
   };
 }
 

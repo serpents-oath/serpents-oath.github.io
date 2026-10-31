@@ -6,6 +6,9 @@
 //   pg.migrate('20261101120000_jobs_core.sql');             // one more, by file name
 //   pg.q(sql, uid)  -> the rows as arrays of strings ('|' separated by psql -At), uid sets auth.uid() for that call
 //   pg.err(sql, uid) -> the error code our functions raise (P0001 message), or 'NO_ERROR'
+// Every test user has finished their account (20261109160000_account_profile.sql: birth date, gender, the current terms;
+// without them the online game refuses the account): a test-only trigger fills those in for each new profile, unless
+// startPg({ completeProfiles: false }) or a call runs `set test.incomplete = 'on'` first (tests/account_sql.mjs).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -15,9 +18,28 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BIN = process.env.PG_BIN || '/usr/lib/postgresql/16/bin', USER = process.env.PG_USER || 'pgt';
 const PORT = +(process.env.PG_PORT || 9749), HOME = `/home/${USER}`, DATA = `${HOME}/pgd`;
 
+// the test fixture: a new profile without the account's details gets them (an adult, 'other', the current terms), so the
+// tests of the game's rules start from players who may play; it waits for the columns (a test may migrate step by step)
+export const TEST_COMPLETE_PROFILES = `
+create or replace function public.__test_complete_profile() returns trigger language plpgsql as $f$
+declare tv text;
+begin
+  if not (to_jsonb(new) ? 'birth_date') or (to_jsonb(new) ->> 'birth_date') is not null or coalesce(current_setting('test.incomplete', true), '') = 'on' then return new; end if;
+  execute 'select private.legal() ->> ''terms_version''' into tv;
+  new := jsonb_populate_record(new, jsonb_build_object('birth_date', '2000-01-01', 'gender', 'other', 'terms_version', tv, 'terms_accepted_at', now()));
+  return new;
+end $f$;
+do $d$ begin
+  if to_regclass('public.profiles') is not null then
+    drop trigger if exists __test_complete_profile on public.profiles;
+    create trigger __test_complete_profile before insert on public.profiles for each row execute function public.__test_complete_profile();
+  end if;
+end $d$;
+`;
+
 export const pgAvailable = () => existsSync(`${BIN}/postgres`) && existsSync(`${BIN}/initdb`) && process.getuid?.() === 0;
 
-export async function startPg({ db = 'jobs_test', upTo = null } = {}) {
+export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles = true } = {}) {
   const su = (cmd) => execFileSync('su', [USER, '-c', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (spawnSync('id', [USER]).status !== 0) execFileSync('useradd', ['-m', USER]);
   if (!existsSync(`${DATA}/PG_VERSION`)) su(`${BIN}/initdb -D ${DATA} -U postgres -A trust >/dev/null`);
@@ -30,6 +52,7 @@ export async function startPg({ db = 'jobs_test', upTo = null } = {}) {
   const dir = path.join(ROOT, 'server/supabase/migrations');
   const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   for (const f of all) if (!upTo || f.slice(0, upTo.length) <= upTo) file(path.join(dir, f));
+  if (completeProfiles) psql(['-d', db], TEST_COMPLETE_PROFILES);
   const withUid = (sql, uid) => (uid ? `set test.uid = '${uid}';\n` : `set test.uid = '';\n`) + sql;
   return {
     db, files: all,

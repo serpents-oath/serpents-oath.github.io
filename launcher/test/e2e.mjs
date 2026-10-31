@@ -108,7 +108,7 @@ await page.click('#w-max'); await waitFor(async () => (await winq()).max, { what
 check('custom maximize button maximizes', (await winq()).max);
 await shot(page, '07-maximized-en');
 await page.click('#lang'); await sleep(200);
-check('the globe opens the language menu (Hebrew, English)', await page.evaluate(() => !document.querySelector('#lang-menu').hidden && document.querySelectorAll('#lang-menu .lopt').length === 2));
+check('the globe opens the language menu (Hebrew, English, Spanish)', await page.evaluate(() => !document.querySelector('#lang-menu').hidden && document.querySelectorAll('#lang-menu .lopt').length === 3));
 await page.click('#lang-menu [data-l=he]'); await sleep(400);
 check('language switch: Hebrew, right-to-left, kept for the game', (await ui(page)).dir === 'rtl' && (await page.evaluate(() => localStorage.getItem('serpents-oath-lang') + localStorage.getItem('so-launcher-lang'))) === 'hehe');
 await shot(page, '08-maximized-he');

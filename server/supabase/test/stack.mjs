@@ -23,6 +23,7 @@ import net from 'node:net';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { TEST_COMPLETE_PROFILES } from '../../../tests/sql/pg.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const MIGRATIONS = path.join(HERE, '..', 'migrations');
@@ -41,7 +42,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const rm = (name) => spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
 
-export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, realtime = false, privateOnly = true, tag = process.env.OB_TAG || `ob${base}`, log = () => {} } = {}) {
+export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, completeProfiles = true, realtime = false, privateOnly = true, tag = process.env.OB_TAG || `ob${base}`, log = () => {} } = {}) {
   const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3, rt: base + 4, epmd: base + 5, dist: base + 6, rpc: base + 7 };
   const names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest`, rt: `${tag}-rt` };
   for (const n of Object.values(names)) rm(n);
@@ -120,6 +121,10 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
 
   if (migrations) {
     for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) { log('migration ' + f); psql(null, { file: path.join(MIGRATIONS, f) }); }
+    // test fixture (tests/sql/pg.mjs TEST_COMPLETE_PROFILES): every new account has finished its details (birth date,
+    // gender, the current terms), so the tests of the game start from players who may play. completeProfiles: false
+    // leaves them as a real sign-up makes them (tests/launcher_session.mjs tests the "finish your account" step)
+    if (completeProfiles) psql(TEST_COMPLETE_PROFILES);
   }
 
   log('rest: starting');

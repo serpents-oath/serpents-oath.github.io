@@ -5,7 +5,7 @@
 //   - the game window: the installed game's index.html, exactly as the old standalone build ran it (same user-data
 //     folder, same file:// origin, so every existing save in %APPDATA%\SerpentsOath carries over)
 // All file, network and process work happens here, never in the pages (they get a narrow IPC API from the preloads).
-const { app, BrowserWindow, ipcMain, shell, screen, dialog, net, session, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, screen, dialog, net, session, Menu, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -22,11 +22,16 @@ const { GameManager } = require('./lib/install');
 const { loadNews, cachePath } = require('./lib/news');
 const { cmpSemver } = require('./lib/manifest');
 const { defaultInstallDir } = require('./lib/paths');
+const { createAuth } = require('./lib/auth');
+const { createVault } = require('./lib/vault');
+const { Account } = require('./lib/account');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
 const trust = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'trust.json'), 'utf8')); } catch { return {}; } })();
-const cfg = makeConfig({ testBase: env('SO_LAUNCHER_TEST_BASE') });
+const cfg = makeConfig({ testBase: env('SO_LAUNCHER_TEST_BASE'), testAuth: env('SO_LAUNCHER_TEST_AUTH') });
+// the Terms / Privacy version the player accepts (ui/legal.js, made from the game's js/online/legal.js)
+const LEGAL = (() => { try { const t = fs.readFileSync(path.join(__dirname, 'ui', 'legal.js'), 'utf8'); const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return { version: j.version, minAge: j.minAge }; } catch { return { version: null, minAge: 13 }; } })();
 const PLATFORM = env('SO_LAUNCHER_PLATFORM') || `${process.platform}-${process.arch}`;
 const STATE_DIR = path.join(app.getPath('userData'), 'launcher');
 const ICON = path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png');
@@ -38,7 +43,8 @@ function start() {
   let launcherWin = null, gameWin = null, mgr = null;
   let jobAbort = null, applyRelease = null, closeWhenDone = false, quitting = false;
   let manifest = null;
-  let gameMode = 'campaign'; // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
+  let gameMode = 'campaign';
+  let gameSession = null; // the session handed to the BETA ONLINE window (null: the game shows its own sign-in) // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
 
   // ---------- the model the launcher page renders (main is the only writer) ----------
   const model = {
@@ -54,7 +60,26 @@ function start() {
     settings: { autoUpdate: false },
     notice: null, // { kind: 'error' | 'info' | 'ok', code }
     defaultDir: null,
+    account: null, // lib/account.js view(): who is signed in, what is missing (never a token)
   };
+  // ---------- the account (Roy 30.10: the sign-in is the launcher's first page; BETA ONLINE then skips the game's own) ----------
+  const LOOP_TEXT = {
+    en: { okH: 'Signed in', okP: 'You can close this tab and go back to the launcher.', badH: 'Sign-in did not finish', badP: 'Go back to the launcher and try again.' },
+    he: { okH: 'נכנסתם', okP: 'אפשר לסגור את הלשונית ולחזור למשגר.', badH: 'הכניסה לא הושלמה', badP: 'חזרו למשגר ונסו שוב.' },
+    es: { okH: 'Sesión iniciada', okP: 'Puedes cerrar esta pestaña y volver al lanzador.', badH: 'No se completó el inicio de sesión', badP: 'Vuelve al lanzador e inténtalo de nuevo.' },
+  };
+  const account = new Account({
+    auth: createAuth({ url: cfg.supabaseUrl, key: cfg.supabaseKey, fetch: (...a) => net.fetch(...a) }),
+    vault: createVault({ file: path.join(STATE_DIR, 'account.dat'), safeStorage }),
+    // Google / Facebook open in the player's own browser (never inside the launcher); a test run "clicks through" instead
+    openUrl: (u) => (env('SO_LAUNCHER_FAKE_BROWSER') ? net.fetch(u).then((r) => r.text()) : shell.openExternal(u)),
+    legal: LEGAL,
+    loopTexts: () => ({ lang: model.lang || 'en', ...(LOOP_TEXT[model.lang] || LOOP_TEXT.en) }),
+    log: (...a) => log('account', ...a),
+  });
+  model.account = account.view();
+  account.on('change', (v) => { model.account = v; push(); });
+
   const push = () => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('model', model); };
   const set = (patch) => { Object.assign(model, patch); push(); };
 
@@ -122,6 +147,14 @@ function start() {
       return;
     }
     gameMode = mode === 'online' ? 'online' : 'campaign';
+    // BETA ONLINE: the signed-in session goes to the game window (game-preload.js soShell.session), fresh. If it cannot be
+    // renewed the player is signed out here and the sign-in page comes back (nothing starts).
+    gameSession = null;
+    if (gameMode === 'online' && account.status !== 'skipped') {
+      set({ game: { ...model.game, launching: true, error: null, mode: gameMode } });
+      gameSession = await account.sessionForGame();
+      if (!gameSession && account.status === 'signed-out') { set({ game: { running: false, launching: false, error: null } }); return; }
+    }
     set({ game: { running: false, launching: true, error: null, mode: gameMode }, notice: null });
     const GAME_URL = pathToFileURL(entry).href;
     const sameDoc = (url) => url.split('#')[0].split('?')[0] === GAME_URL;
@@ -322,7 +355,41 @@ function start() {
     };
   });
   ipcMain.handle('launcher:news', async (e) => (fromLauncher(e) ? loadNews({ cfg, fetch: net.fetch.bind(net) }, cachePath(STATE_DIR)) : null));
-  ipcMain.on('launcher:lang', (e, l) => { if (fromLauncher(e) && (l === 'he' || l === 'en')) model.lang = l; });
+  ipcMain.on('launcher:lang', (e, l) => { if (fromLauncher(e) && (l === 'he' || l === 'en' || l === 'es')) model.lang = l; });
+  // the account's actions: a fixed list, each with a small form of known fields (strings / booleans, length-capped)
+  const FORM = { identifier: 254, password: 200, password2: 200, username: 32, email: 254, birthDate: 10, gender: 8, code: 12, provider: 10, acceptTerms: 0, remember: 0 };
+  const clean = (f) => {
+    const o = {};
+    if (!f || typeof f !== 'object') return o;
+    for (const [k, max] of Object.entries(FORM)) {
+      const v = f[k];
+      if (max === 0) { if (v === true || v === false) o[k] = v; }
+      else if (typeof v === 'string') o[k] = v.slice(0, max);
+    }
+    return o;
+  };
+  ipcMain.handle('launcher:auth', async (e, name, form) => {
+    if (!fromLauncher(e)) return null;
+    const f = clean(form);
+    switch (name) {
+      case 'signin': return account.signIn(f);
+      case 'register': return account.register(f);
+      case 'oauth': return account.oauth(f.provider, { remember: f.remember === true });
+      case 'cancel': return account.cancel();
+      case 'finish': return account.finish(f);
+      case 'forgot': return account.forgot(f);
+      case 'reset': return account.resetPassword(f);
+      case 'end-reset': return account.endRecovery();
+      case 'confirm-back': account.backFromConfirm(); return { ok: true };
+      case 'resend': return account.resendConfirm();
+      case 'retry': await account.retry(); return { ok: true };
+      case 'to-signin': account.backFromConfirm(); return { ok: true };
+      case 'signout':
+        if (gameWin && !gameWin.isDestroyed() && gameMode === 'online') gameWin.close(); // the online game cannot outlive its account
+        return account.signOut();
+      default: return null;
+    }
+  });
   ipcMain.on('launcher:win', (e, what) => {
     if (!fromLauncher(e) || !launcherWin) return;
     if (what === 'minimize') launcherWin.minimize();
@@ -373,7 +440,12 @@ function start() {
   ipcMain.handle('game:setFullScreen', (e, on) => { if (!fromGame(e)) return false; gameWin.setFullScreen(!!on); return gameWin.isFullScreen(); });
   ipcMain.handle('game:isFullScreen', (e) => (fromGame(e) ? gameWin.isFullScreen() : false));
   // v31b: the game's language is the launcher's (game-preload.js asks once, as the page starts; js/i18n.js resolveLang)
-  ipcMain.on('game:lang', (e) => { e.returnValue = fromGame(e) && (model.lang === 'he' || model.lang === 'en') ? model.lang : null; });
+  ipcMain.on('game:lang', (e) => { e.returnValue = fromGame(e) && (model.lang === 'he' || model.lang === 'en' || model.lang === 'es') ? model.lang : null; });
+  // the account's session for BETA ONLINE (Roy 30.10: "the moment you press BETA ONLINE and enter, it goes straight to the
+  // characters area"): only to the game window, only in online mode; the game sends renewed tokens back (Supabase retires
+  // the old refresh token each time) and null when it signs out (js/online/client.js)
+  ipcMain.on('game:session', (e) => { e.returnValue = fromGame(e) && gameMode === 'online' ? (account.gameSession() || gameSession) : null; });
+  ipcMain.on('game:session-update', (e, s) => { if (fromGame(e) && gameMode === 'online') account.fromGame(s); });
   // v31b: which game this window is ('online' from BETA ONLINE, else 'campaign'; game-preload.js soShell.mode, js/mode.js)
   ipcMain.on('game:mode', (e) => { e.returnValue = fromGame(e) ? gameMode : null; });
   // the launcher's version, for the game's bug reports (game-preload.js soShell.version)
@@ -402,6 +474,8 @@ function start() {
       protectedDirs: [app.getPath('userData')],
     });
     createLauncherWindow();
+    // the account first (the sign-in page is up at once); the updater runs beside it
+    account.start({ skip: !!env('SO_LAUNCHER_NO_ACCOUNT') }).catch((e) => log('account start', e));
     launcherWin.webContents.once('did-finish-load', () => { push(); startup().catch((e) => { log('startup', e); set({ phase: 'error', notice: { kind: 'error', code: 'ERROR' } }); }); });
   });
 

@@ -1,0 +1,353 @@
+// The launcher's account (app/lib/account.js + auth.js + vault.js + loopback.js + ui/rules.js) against a fake Supabase
+// (test/fake-auth.mjs, real HTTP): the form rules (username, email, password strength, the age gate of 13, the terms),
+// sign in by username or email, register, remember me (kept, restored, forgotten), log out, Google / Facebook through the
+// loopback redirect with PKCE and the "finish your account" step, forgot password (code and link), the session handed to
+// the game (refresh, rotation, sign-out from the game), offline start, and the legal texts / Supabase settings in sync.
+//   node --test launcher/test/account.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { require, tmpdir } from './helpers.mjs';
+import { FakeAuth } from './fake-auth.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const APP = path.join(here, '..', 'app');
+const R = require(path.join(APP, 'ui', 'rules.js'));
+const { createAuth } = require(path.join(APP, 'lib', 'auth.js'));
+const { createVault } = require(path.join(APP, 'lib', 'vault.js'));
+const { Account } = require(path.join(APP, 'lib', 'account.js'));
+const { OFFICIAL } = require(path.join(APP, 'lib', 'config.js'));
+const { LEGAL } = await import(pathToFileURL(path.join(here, '..', '..', 'js', 'online', 'legal.js')).href);
+
+const TODAY = new Date(2026, 9, 30); // 30 Oct 2026
+const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const ADULT = iso(1995, 5, 17);
+
+async function setup(t, { fa: faOpts = {}, vaultFile = null, safeStorage = null, openUrl = null } = {}) {
+  const fa = await new FakeAuth({ today: () => TODAY, ...faOpts }).start();
+  t.after(() => fa.stop());
+  const dir = await tmpdir('so-acct');
+  const file = vaultFile || path.join(dir, 'launcher', 'account.dat');
+  const mk = () => new Account({
+    auth: createAuth({ url: fa.url, key: 'test-publishable-key', fetch: (...a) => fetch(...a) }),
+    vault: createVault({ file, safeStorage }),
+    // the "system browser": follows the redirects (the fake /authorize -> the launcher's loopback address)
+    openUrl: openUrl || ((u) => fetch(u, { redirect: 'follow' }).then((r) => r.text())),
+    legal: { version: LEGAL.version, minAge: LEGAL.minAge },
+    today: () => TODAY,
+  });
+  return { fa, file, mk, acct: mk() };
+}
+const regForm = (o = {}) => ({ username: 'Perseus', email: 'perseus@example.com', password: 'Gorgon-slayer9', password2: 'Gorgon-slayer9', birthDate: ADULT, gender: 'male', acceptTerms: true, remember: false, ...o });
+
+// ---------------------------------------------------------------------------------------------------- the rules
+test('rules: usernames as the server (3-16, letters/digits/_, a letter first, reserved names)', () => {
+  assert.equal(R.usernameProblem('Val'), null);
+  assert.equal(R.usernameProblem('ולרי_2'), null);
+  assert.equal(R.usernameProblem(''), 'EMPTY');
+  assert.equal(R.usernameProblem('ab'), 'LENGTH');
+  assert.equal(R.usernameProblem('a'.repeat(17)), 'LENGTH');
+  assert.equal(R.usernameProblem('9lives'), 'START');
+  assert.equal(R.usernameProblem('bad name'), 'CHARS');
+  assert.equal(R.usernameProblem('Admin'), 'RESERVED');
+});
+test('rules: email addresses', () => {
+  assert.equal(R.emailProblem('a@b.co'), null);
+  assert.equal(R.emailProblem(''), 'EMPTY');
+  for (const bad of ['a@b', 'a b@c.de', '@c.de', 'a@.de', 'a@b..c']) assert.equal(R.emailProblem(bad), 'FORMAT', bad);
+});
+test('rules: password strength (8+, a letter and a digit/symbol, not the username, not one repeated character, at most 72 bytes)', () => {
+  assert.equal(R.passwordProblem('Gorgon-slayer9'), null);
+  assert.equal(R.passwordProblem(''), 'EMPTY');
+  assert.equal(R.passwordProblem('Ab1'), 'SHORT');
+  assert.equal(R.passwordProblem('abcdefghij'), 'WEAK');
+  assert.equal(R.passwordProblem('1234567890'), 'WEAK');
+  assert.equal(R.passwordProblem('aaaaaaaaaa'), 'REPEAT');
+  assert.equal(R.passwordProblem('perseus123', { username: 'Perseus' }), 'SAME');
+  assert.equal(R.passwordProblem('x1' + 'ש'.repeat(40)), 'LONG'); // 82 bytes
+  assert.ok(R.passwordScore('Gorgon-slayer9!') > R.passwordScore('gorgon12'));
+});
+test('rules: the age gate is 13 (a 13th birthday today passes, tomorrow does not), no future or pre-1900 dates', () => {
+  assert.equal(R.MIN_AGE, 13);
+  assert.equal(R.birthProblem(iso(2013, 10, 30), TODAY), null);
+  assert.equal(R.birthProblem(iso(2013, 10, 31), TODAY), 'TOO_YOUNG');
+  assert.equal(R.birthProblem(iso(2020, 1, 1), TODAY), 'TOO_YOUNG');
+  assert.equal(R.birthProblem(iso(2027, 1, 1), TODAY), 'FUTURE');
+  assert.equal(R.birthProblem(iso(1899, 12, 31), TODAY), 'TOO_OLD');
+  assert.equal(R.birthProblem('2001-02-29', TODAY), 'INVALID');
+  assert.equal(R.birthProblem('', TODAY), 'EMPTY');
+  assert.equal(R.ageOn(iso(2000, 10, 31), TODAY), 25);
+});
+test('rules: the registration form needs everything, matching passwords, a gender and the terms', () => {
+  assert.deepEqual(R.registerProblems(regForm(), TODAY), {});
+  const p = R.registerProblems({ username: '', email: 'x', password: 'abcdefgh1', password2: 'abcdefgh2', birthDate: '', gender: '', acceptTerms: false }, TODAY);
+  assert.deepEqual(p, { username: 'EMPTY', email: 'FORMAT', password2: 'MISMATCH', birthDate: 'EMPTY', gender: 'EMPTY', acceptTerms: 'REQUIRED' });
+  assert.equal(R.registerProblems(regForm({ acceptTerms: 'yes' }), TODAY).acceptTerms, 'REQUIRED');
+});
+
+// ---------------------------------------------------------------------------------------------------- sign in, remember, log out
+test('sign in with a username or an email; a wrong password; remember me off keeps nothing on disk', async (t) => {
+  const { fa, file, acct } = await setup(t);
+  fa.addUser({ username: 'Ariadne', email: 'ari@example.com', password: 'Thread-0f-gold', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  assert.equal(acct.status, 'signed-out');
+  let r = await acct.signIn({ identifier: 'ariadne', password: 'nope-nope-1', remember: false });
+  assert.equal(r.ok, false); assert.equal(r.error, 'BAD_CREDENTIALS'); assert.equal(r.fields.password, 'BAD_CREDENTIALS');
+  r = await acct.signIn({ identifier: '', password: '' });
+  assert.deepEqual(r.fields, { identifier: 'EMPTY', password: 'EMPTY' });
+  r = await acct.signIn({ identifier: 'ariadne', password: 'Thread-0f-gold', remember: false });
+  assert.equal(r.ok, true); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Ariadne');
+  assert.ok(!fs.existsSync(file), 'nothing remembered');
+  assert.ok(fa.log.some((l) => l.path === '/rest/v1/rpc/login_email'), 'the username was turned into the address by the server');
+  await acct.signOut();
+  r = await acct.signIn({ identifier: 'ARI@example.com', password: 'Thread-0f-gold' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(!JSON.stringify(acct.view()).includes(acct.session.access_token), 'the page never sees a token');
+});
+
+test('remember me: the session survives a restart (skips the sign-in page); log out forgets it and revokes it', async (t) => {
+  const { fa, file, mk, acct } = await setup(t);
+  fa.addUser({ username: 'Theseus', email: 'theseus@example.com', password: 'Labyrinth-77', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  await acct.start();
+  assert.equal((await acct.signIn({ identifier: 'Theseus', password: 'Labyrinth-77', remember: true })).ok, true);
+  assert.ok(fs.existsSync(file), 'kept on disk');
+  const raw = fs.readFileSync(file, 'utf8');
+  assert.ok(!raw.includes('Labyrinth-77'), 'never the password');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600, 'readable by the user only');
+  assert.equal(acct.view().storage, 'file'); // (no OS secure storage in this test: see the vault test below)
+  // a new launcher run
+  const second = mk();
+  await second.start();
+  assert.equal(second.status, 'signed-in'); assert.equal(second.view().username, 'Theseus'); assert.equal(second.remember, true);
+  // the refresh token rotated: the file holds the new one, the old one is spent
+  assert.notEqual(JSON.parse(JSON.parse(fs.readFileSync(file, 'utf8')).data).refresh_token, JSON.parse(JSON.parse(raw).data).refresh_token);
+  const rtBefore = second.session.refresh_token;
+  await second.signOut();
+  assert.equal(second.status, 'signed-out');
+  assert.ok(!fs.existsSync(file), 'forgotten');
+  assert.ok(!fa.refresh.has(rtBefore), 'revoked on the server');
+  const third = mk(); await third.start();
+  assert.equal(third.status, 'signed-out');
+});
+
+test('remember me: a remembered session the server no longer knows -> the sign-in page, and the file is deleted', async (t) => {
+  const { fa, file, mk, acct } = await setup(t);
+  fa.addUser({ username: 'Icarus', email: 'icarus@example.com', password: 'Wax-wings-1', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  await acct.signIn({ identifier: 'icarus', password: 'Wax-wings-1', remember: true });
+  fa.refresh.clear();
+  const again = mk(); await again.start();
+  assert.equal(again.status, 'signed-out'); assert.equal(again.notice, 'SESSION_EXPIRED'); assert.ok(!fs.existsSync(file));
+});
+
+test('remember me while offline: the launcher opens (status offline), keeps the file, and tries again later', async (t) => {
+  const { fa, file, mk, acct } = await setup(t);
+  fa.addUser({ username: 'Daedalus', email: 'dae@example.com', password: 'Maze-maker-2', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  await acct.signIn({ identifier: 'daedalus', password: 'Maze-maker-2', remember: true });
+  fa.down = true;
+  const off = mk(); await off.start();
+  assert.equal(off.status, 'offline'); assert.equal(off.view().username, 'Daedalus'); assert.ok(fs.existsSync(file));
+  assert.equal(await off.sessionForGame(), null, 'nothing to hand over while offline');
+  fa.down = false;
+  const s = await off.sessionForGame();
+  assert.equal(off.status, 'signed-in'); assert.ok(s && s.access_token && s.user.username === 'Daedalus');
+});
+
+test('the vault uses the OS secure storage when there is one (and says when there is none)', async () => {
+  const dir = await tmpdir('so-vault');
+  const fake = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from('ENC:' + Buffer.from(s).toString('hex')), decryptString: (b) => Buffer.from(String(b).slice(4), 'hex').toString(), getSelectedStorageBackend: () => 'gnome_libsecret' };
+  const v = createVault({ file: path.join(dir, 'a.dat'), safeStorage: fake, platform: 'linux' });
+  assert.equal(v.mode(), 'os');
+  v.save({ refresh_token: 'rt_secret' });
+  assert.ok(!fs.readFileSync(path.join(dir, 'a.dat'), 'utf8').includes('rt_secret'), 'encrypted on disk');
+  assert.deepEqual(v.load(), { refresh_token: 'rt_secret' });
+  assert.equal(createVault({ file: path.join(dir, 'b.dat'), safeStorage: { ...fake, getSelectedStorageBackend: () => 'basic_text' }, platform: 'linux' }).mode(), 'file');
+  assert.equal(createVault({ file: path.join(dir, 'c.dat'), safeStorage: fake, platform: 'win32' }).mode(), 'os');
+  // another machine's file (cannot be decrypted): forgotten, not an error
+  const broken = createVault({ file: path.join(dir, 'a.dat'), safeStorage: { ...fake, decryptString: () => { throw new Error('bad key'); } }, platform: 'win32' });
+  assert.equal(broken.load(), null); assert.ok(!fs.existsSync(path.join(dir, 'a.dat')));
+});
+
+// ---------------------------------------------------------------------------------------------------- register
+test('register: every field checked first (age gate 13, terms required, passwords, gender); a taken username; success signs in', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Medusa', email: 'medusa@example.com', password: 'Stone-gaze-1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  let r = await acct.register(regForm({ birthDate: iso(2014, 1, 1) }));
+  assert.equal(r.ok, false); assert.equal(r.fields.birthDate, 'TOO_YOUNG');
+  r = await acct.register(regForm({ acceptTerms: false }));
+  assert.equal(r.fields.acceptTerms, 'REQUIRED');
+  r = await acct.register(regForm({ password2: 'something-else1' }));
+  assert.equal(r.fields.password2, 'MISMATCH');
+  r = await acct.register(regForm({ password: 'short1', password2: 'short1' }));
+  assert.equal(r.fields.password, 'SHORT');
+  r = await acct.register(regForm({ gender: 'robot' }));
+  assert.equal(r.fields.gender, 'EMPTY');
+  assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').length, 0, 'nothing sent while the form is wrong');
+  r = await acct.register(regForm({ username: 'medusa' }));
+  assert.equal(r.error, 'USERNAME_TAKEN'); assert.equal(r.fields.username, 'TAKEN');
+  r = await acct.register(regForm({ email: 'medusa@example.com' }));
+  assert.equal(r.error, 'EMAIL_TAKEN'); assert.equal(r.fields.email, 'EMAIL_TAKEN');
+  r = await acct.register(regForm());
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  const sent = fa.log.find((l) => l.path === '/auth/v1/signup' && l.body.email === 'perseus@example.com').body.data;
+  assert.deepEqual(sent, { username: 'Perseus', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version }, 'the accepted terms version goes along');
+  const u = fa.byName('perseus');
+  assert.equal(u.profile.terms_version, LEGAL.version); assert.ok(u.profile.terms_accepted_at);
+});
+
+test('register: a project that confirms addresses -> "check your inbox", then sign in after confirming', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { confirmEmail: true } });
+  await acct.start();
+  const r = await acct.register(regForm());
+  assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(acct.status, 'confirm'); assert.equal(acct.view().confirmEmail, 'perseus@example.com');
+  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).error, 'EMAIL_NOT_CONFIRMED');
+  fa.byEmail('perseus@example.com').unconfirmed = false;
+  assert.equal((await acct.signIn({ identifier: 'Perseus', password: 'Gorgon-slayer9' })).ok, true);
+});
+
+// ---------------------------------------------------------------------------------------------------- Google / Facebook + finish
+test('Google: system browser + loopback + PKCE; no profile yet -> "finish your account" (username, age, gender, terms)', async (t) => {
+  let opened = null;
+  const { fa, mk, file } = await setup(t, { openUrl: (u) => { opened = new URL(u); return fetch(u, { redirect: 'follow' }).then((x) => x.text()); } });
+  const acct = mk();
+  await acct.start();
+  fa.addUser({ username: 'Taken_one', email: 't@example.com', password: 'whatever-1', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  const r = await acct.oauth('google', { remember: true });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(opened.pathname, '/auth/v1/authorize'); assert.equal(opened.searchParams.get('provider'), 'google');
+  assert.equal(opened.searchParams.get('code_challenge_method'), 's256'); assert.ok(opened.searchParams.get('code_challenge').length >= 43);
+  assert.match(opened.searchParams.get('redirect_to'), /^http:\/\/127\.0\.0\.1:4761[5-7]\/auth\/callback\?s=/);
+  assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.username, true);
+  assert.equal(acct.gameSession(), null, 'the game gets no session before the account is finished');
+  // the finish step's checks
+  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: iso(2015, 3, 3), gender: 'other', acceptTerms: true })).fields.birthDate, 'TOO_YOUNG');
+  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: false })).fields.acceptTerms, 'REQUIRED');
+  assert.equal((await acct.finish({ username: '', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.username, 'EMPTY');
+  assert.equal((await acct.finish({ username: 'taken_ONE', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.username, 'TAKEN');
+  const f = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true });
+  assert.equal(f.ok, true, JSON.stringify(f)); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Gamer_g');
+  assert.equal(fa.byName('gamer_g').profile.terms_version, LEGAL.version);
+  // remembered: the next start goes straight in
+  assert.ok(fs.existsSync(file));
+  const again = mk(); await again.start(); assert.equal(again.status, 'signed-in');
+});
+
+test('Facebook: a second sign-in with a finished account goes straight in; the loopback refuses a wrong nonce; cancel', async (t) => {
+  const { fa, acct } = await setup(t);
+  const fb = fa.addUser({ username: 'Fbhero', email: 'f.player@example.com', provider: 'facebook', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  assert.ok(fb);
+  await acct.start();
+  assert.equal((await acct.oauth('facebook')).ok, true); assert.equal(acct.status, 'signed-in');
+  await acct.signOut();
+  // a page that never comes back: cancel
+  const stuck = await setup(t, { openUrl: async (u) => { const red = new URL(new URL(u).searchParams.get('redirect_to')); const bad = await fetch(`http://127.0.0.1:${red.port}/auth/callback?s=wrong&code=x`); assert.equal(bad.status, 400); } });
+  const p = stuck.acct.oauth('google');
+  await new Promise((r) => setTimeout(r, 300));
+  stuck.acct.cancel();
+  const r = await p;
+  assert.equal(r.ok, false); assert.equal(r.error, 'CANCELLED'); assert.equal(stuck.acct.status, 'unknown');
+  assert.equal((await acct.oauth('myspace')).error, 'PROVIDER_OFF');
+});
+
+test('an old in-game account (no birth date / terms) and new terms: both are asked to finish, the username is not asked', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Oldie', email: 'oldie@players.serpents-oath.invalid', password: 'old-pass-12' });
+  await acct.start();
+  assert.equal((await acct.signIn({ identifier: 'oldie', password: 'old-pass-12' })).ok, true);
+  assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.username, false);
+  assert.equal((await acct.finish({ birthDate: ADULT, gender: 'male', acceptTerms: true })).ok, true);
+  await acct.signOut();
+  fa.addUser({ username: 'Stale', email: 'stale@example.com', password: 'stale-pass-1', birth_date: ADULT, gender: 'male', terms_version: '2020-01-01' });
+  await acct.signIn({ identifier: 'stale', password: 'stale-pass-1' });
+  assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.problem, 'TERMS_OUTDATED'); assert.equal(acct.view().need.birthDate, ADULT);
+  // the stored birth date is sent as it is, whatever the form says
+  assert.equal((await acct.finish({ birthDate: iso(1980, 1, 1), gender: 'male', acceptTerms: true })).ok, true);
+  assert.equal(fa.byName('stale').profile.birth_date, ADULT);
+});
+
+// ---------------------------------------------------------------------------------------------------- forgot password
+test('forgot password: Supabase\'s reset mail; the code from it and a new password sign in', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Penelope', email: 'pen@example.com', password: 'Weave-unweave1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.start();
+  assert.equal((await acct.forgot({ email: 'not-an-address' })).fields.email, 'FORMAT');
+  assert.equal((await acct.forgot({ email: 'pen@example.com' })).ok, true);
+  const mail = fa.mail.find((m) => m.kind === 'recovery');
+  assert.ok(mail && mail.link, 'a mail with a code and a link back to the launcher');
+  const rec = fa.log.find((l) => l.path === '/auth/v1/recover');
+  assert.match(rec.query.redirect_to, /^http:\/\/127\.0\.0\.1:4761[5-7]\/auth\/callback/); assert.ok(rec.body.code_challenge);
+  assert.equal((await acct.resetPassword({ code: '000000', password: 'Ithaca-home-2', password2: 'Ithaca-home-2' })).error, 'CODE_INVALID');
+  assert.equal((await acct.resetPassword({ code: mail.code, password: 'short', password2: 'short' })).fields.password, 'SHORT');
+  const r = await acct.resetPassword({ code: mail.code, password: 'Ithaca-home-2', password2: 'Ithaca-home-2' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
+  await acct.signOut();
+  assert.equal((await acct.signIn({ identifier: 'penelope', password: 'Ithaca-home-2' })).ok, true);
+});
+
+test('forgot password: the mail\'s link comes back to the launcher (no code to type)', async (t) => {
+  const { fa, acct } = await setup(t);
+  fa.addUser({ username: 'Odysseus', email: 'ody@example.com', password: 'Trojan-horse1', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  await acct.start();
+  await acct.forgot({ email: 'ody@example.com' });
+  const rec = fa.recoveries.get('ody@example.com');
+  const changed = new Promise((r) => acct.on('change', (v) => { if (v.recovery && v.recovery.link) r(); }));
+  await fetch(rec.link); // the player clicks the link in the mail
+  await changed;
+  const r = await acct.resetPassword({ password: 'Calypso-isle3', password2: 'Calypso-isle3' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fa.byName('odysseus').password, 'Calypso-isle3');
+});
+
+// ---------------------------------------------------------------------------------------------------- the game hand-over
+test('the session for the game: refreshed when it is about to end; rotated tokens from the game kept; sign-out from the game', async (t) => {
+  const { fa, file, mk, acct } = await setup(t, { fa: { accessTtl: 200 } }); // < 5 minutes: refreshed before the hand-over
+  fa.addUser({ username: 'Atalanta', email: 'ata@example.com', password: 'Golden-apple1', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
+  await acct.signIn({ identifier: 'atalanta', password: 'Golden-apple1', remember: true });
+  const before = acct.session.refresh_token;
+  const s = await acct.sessionForGame();
+  assert.ok(s.access_token && s.refresh_token && s.user.id && s.user.username === 'Atalanta');
+  assert.notEqual(s.refresh_token, before, 'refreshed before it was handed over');
+  // the game refreshed it itself (rotation): the launcher keeps the newest, also on disk
+  const d = await (await fetch(fa.url + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: 'test-publishable-key', 'content-type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) })).json();
+  assert.equal(acct.fromGame({ access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at, user: { id: s.user.id } }), true);
+  assert.equal(acct.fromGame({ access_token: 'x', refresh_token: 'y', user: { id: 'someone-else' } }), false, 'another account\'s session is not taken');
+  const next = mk(); await next.start();
+  assert.equal(next.status, 'signed-in', 'the next launch uses the game\'s newest token');
+  // the game signed out: the launcher does too
+  next.fromGame(null);
+  assert.equal(next.status, 'signed-out'); assert.ok(!fs.existsSync(file));
+});
+
+test('the session for the game: a session that cannot be renewed -> none (the game shows its own sign-in), signed out', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { accessTtl: 100 } });
+  fa.addUser({ username: 'Orpheus', email: 'orph@example.com', password: 'Lyre-strings4', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version });
+  await acct.signIn({ identifier: 'orpheus', password: 'Lyre-strings4' });
+  fa.refresh.clear();
+  assert.equal(await acct.sessionForGame(), null);
+  assert.equal(acct.status, 'signed-out');
+});
+
+// ---------------------------------------------------------------------------------------------------- in sync
+test('the launcher\'s legal texts are the game\'s (tools/sync-legal.mjs) and complete in he / en / es', () => {
+  execFileSync(process.execPath, [path.join(here, '..', 'tools', 'sync-legal.mjs'), '--check']);
+  for (const doc of ['terms', 'privacy']) for (const l of ['he', 'en', 'es']) {
+    const d = LEGAL.docs[doc][l];
+    assert.ok(d.title && d.intro && d.sections.length === LEGAL.docs[doc].en.sections.length, `${doc} ${l}`);
+  }
+  const terms = JSON.stringify(LEGAL.docs.terms.en), priv = JSON.stringify(LEGAL.docs.privacy.en);
+  for (const w of ['minimum age', 'parent', 'password', 'Chat', 'no real-world', 'beta', 'Termination', 'intellectual property', 'liability', 'Changes to these Terms']) assert.ok(terms.toLowerCase().includes(w.toLowerCase()), 'terms: ' + w);
+  for (const w of ['translation service', 'Retention', 'right', 'Children', '{CONTACT_EMAIL}']) assert.ok(priv.toLowerCase().includes(w.toLowerCase()), 'privacy: ' + w);
+  assert.match(LEGAL.FILL.CONTACT_EMAIL, /TO BE FILLED IN/); assert.match(LEGAL.FILL.GOVERNING_LAW, /TO BE FILLED IN/);
+  assert.equal(LEGAL.minAge, 13);
+  // the server's version (private.legal()) is the same
+  const mig = fs.readFileSync(path.join(here, '..', '..', 'server', 'supabase', 'migrations', '20261109160000_account_profile.sql'), 'utf8');
+  assert.ok(mig.includes(`"terms_version": "${LEGAL.version}", "min_age": ${LEGAL.minAge}`));
+});
+test('the launcher talks to the game\'s own Supabase project (the same public URL and key as js/online/config.js)', () => {
+  const cfg = fs.readFileSync(path.join(here, '..', '..', 'js', 'online', 'config.js'), 'utf8');
+  assert.ok(cfg.includes(`'${OFFICIAL.supabaseUrl}'`)); assert.ok(cfg.includes(`'${OFFICIAL.supabaseKey}'`));
+  assert.ok(!/service_role|secret/i.test(OFFICIAL.supabaseKey));
+});

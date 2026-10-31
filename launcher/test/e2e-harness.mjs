@@ -38,7 +38,9 @@ export async function publish(server, { content, tag, round, key, serial, launch
   return out;
 }
 
-export async function launch({ server, userData, defaultDir, pick, env = {}, askLang = false }) {
+// account: false (the default) starts with the account page skipped (SO_LAUNCHER_NO_ACCOUNT), as the older runs expect;
+// e2e-account.mjs passes true and its own fake Supabase Auth (SO_LAUNCHER_TEST_AUTH)
+export async function launch({ server, userData, defaultDir, pick, env = {}, askLang = false, account = false }) {
   const app = await _electron.launch({
     executablePath: ELECTRON,
     args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', APP],
@@ -48,12 +50,13 @@ export async function launch({ server, userData, defaultDir, pick, env = {}, ask
       SO_LAUNCHER_USERDATA: userData,
       SO_LAUNCHER_DEFAULT_DIR: defaultDir,
       ...(pick ? { SO_LAUNCHER_PICK: pick } : {}),
+      ...(account ? {} : { SO_LAUNCHER_NO_ACCOUNT: '1' }),
       ...env,
     },
     timeout: 60000,
   });
   const page = await app.firstWindow({ timeout: 60000 });
-  await page.waitForSelector('#primary', { timeout: 30000 });
+  await page.waitForSelector('#primary', { timeout: 30000, state: account ? 'attached' : 'visible' }); // (the account page hides the main view)
   // v31b: a launcher with no language yet asks once (a dialog over everything); the runs answer English unless told not to
   if (!askLang) { await page.waitForFunction(() => document.querySelector('#lang-cur')?.textContent, null, { timeout: 30000 }); if (await page.isVisible('#lmodal')) await page.click('#lmodal [data-l=en]'); }
   return { app, page };
