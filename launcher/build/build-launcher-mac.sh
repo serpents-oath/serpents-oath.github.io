@@ -47,6 +47,13 @@ cp "$APP/main.js" "$APP/preload.js" "$APP/game-preload.js" "$APP/package.json" "
 cp -r "$APP/lib" "$APP/ui" "$R/app/"
 node -e 'require("fs").writeFileSync(process.argv[2], JSON.stringify({ manifestPublicKey: process.argv[1], keySource: process.argv[3] }, null, 1) + "\n")' -- "$PUB" "$R/app/trust.json" "$KEYSRC"
 for f in "$R"/app/*.js "$R"/app/lib/*.js "$R"/app/ui/*.js; do node --check "$f"; done
+# hardening (harden.mjs, as build-launcher-win.sh): Resources/app.asar, its hash in Info.plist (ElectronAsarIntegrity,
+# below), the fuses in the Electron framework; Resources/app/ keeps only a copy of trust.json (the release check's)
+ASAR_HASH="$(node "$HERE/harden.mjs" asar "$R/app" "$R/app.asar")"
+cp "$R/app/trust.json" "$BUILD/trust.json"; rm -rf "$R/app"; mkdir -p "$R/app"; cp "$BUILD/trust.json" "$R/app/trust.json"
+FW="$BUNDLE/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework"
+[ -f "$FW" ] || { echo "Electron Framework binary not found" >&2; exit 1; }
+node "$HERE/harden.mjs" fuses "$FW"
 node "$HERE/make-icns.mjs" "$R/electron.icns" "$APP/ui/assets/icon-128.png" "$APP/ui/assets/icon-256.png"
 # Info.plist: name, id, version (the executable keeps its name, "Electron", as the helper apps expect)
 node - "$BUNDLE/Contents/Info.plist" "$NAME" "$VERSION" <<'JS'
@@ -58,6 +65,7 @@ set('CFBundleDisplayName', esc(name)); set('CFBundleName', esc(name)); set('CFBu
 set('CFBundleShortVersionString', ver); set('CFBundleVersion', ver);
 fs.writeFileSync(p, s);
 JS
+node "$HERE/harden.mjs" mac-integrity "$BUNDLE/Contents/Info.plist" "$ASAR_HASH"
 # Electron's helper apps leave out CFBundleExecutable (macOS falls back to the bundle name). Name it, so the signer treats
 # the helper's binary as the bundle's main executable and binds its Info.plist and resources to the signature.
 for h in "$BUNDLE"/Contents/Frameworks/*.app; do
@@ -90,6 +98,12 @@ TMP="$BUILD/mac.zip"; rm -f "$TMP"
 mkdir -p "$(dirname "$OUT")"; cp "$TMP" "$OUT"
 unzip -Z1 "$OUT" > "$BUILD/list.txt"   # (not piped into grep -q: with pipefail an early grep exit fails the pipe)
 grep -qxF "$NAME.app/Contents/Resources/app/trust.json" "$BUILD/list.txt" || { echo "trust.json missing" >&2; exit 1; }
+node "$HERE/harden.mjs" list "$R/app.asar" | sed "s|^|$NAME.app/Contents/Resources/app/|" >> "$BUILD/list.txt"
+node "$HERE/harden.mjs" check-asar "$R/app.asar"
+grep -q "<string>$ASAR_HASH</string>" "$BUNDLE/Contents/Info.plist" || { echo "ElectronAsarIntegrity missing in Info.plist" >&2; exit 1; }
+for f in app.asar app/ui/splash.html app/lib/hercules.js app/lib/launch.js app/ui/assets/hercules/hercules-logo.png app/ui/assets/hercules/hercules-badge.png; do
+  grep -qxF "$NAME.app/Contents/Resources/$f" "$BUILD/list.txt" || { echo "MISSING in zip: $f" >&2; exit 1; }
+done
 # the account page's cinematic (ui/assets/val-cinematic.*): the poster always, the clips whenever the app has them
 for f in "$APP"/ui/assets/val-cinematic.jpg "$APP"/ui/assets/val-cinematic.webm "$APP"/ui/assets/val-cinematic.mp4; do
   if [ -f "$f" ]; then grep -qxF "$NAME.app/Contents/Resources/app/ui/assets/$(basename "$f")" "$BUILD/list.txt" || { echo "ui/assets/$(basename "$f") missing" >&2; exit 1; }
@@ -97,6 +111,6 @@ for f in "$APP"/ui/assets/val-cinematic.jpg "$APP"/ui/assets/val-cinematic.webm 
   else echo "!! no $(basename "$f") yet: the account page shows the cinematic's poster only" >&2; fi
 done
 unzip -tq "$OUT"
-if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME.app/Contents/Resources/app/*" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
+if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME.app/Contents/Resources/app/*" "$NAME.app/Contents/Resources/app.asar" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
 [ -z "${STAGE_DIR:-}" ] && rm -rf "$BUILD"
 echo "Done: $OUT ($(du -h "$OUT" | cut -f1)), launcher $VERSION, darwin-$ARCH, key: $KEYSRC"
