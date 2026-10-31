@@ -2,7 +2,10 @@
 // choose"). Five looks for the HUD (the stats plate, the skill bar, the objective and quest panels, the minimap's clock,
 // the centre note and the "Received" cards), each one class on #ui (hud-o1 ... hud-o5) and rules scoped to it in
 // js/hudopts.css. No markup changes: the ornaments are pseudo-elements painted with the small pixel sprites drawn here.
-//   ?hud=1 ... ?hud=5   one option;  ?hud=0 or no flag: HUD_DEFAULT (today's HUD while it is 0)
+// Options 6 and 7 (Roy 31.10: "option 2's arrangement, option 1's design, the HP / MP / EXP numbers inside the bars like
+// today; make 2 options of this"): option 2's layout (the level at the start of the stats, HP | MP over ST | EXP, the
+// stats over the skill row) in option 1's lacquer, Greek key and bronze rivets, the figures inside the bars.
+//   ?hud=1 ... ?hud=7   one option;  ?hud=0 or no flag: HUD_DEFAULT (today's HUD while it is 0)
 // To make an option the HUD everyone sees, set HUD_DEFAULT to its number (one line).
 export const HUD_DEFAULT = 0;
 
@@ -12,18 +15,21 @@ export const HUD_OPTIONS = {
   3: { name: 'Ionic Stoa', motif: 'Ionic capitals, dentils, fluting', desc: 'A dark basalt stoa: two Ionic capitals crown the plate, a dentil cornice runs over it and the HP and MP figures sit in stone tablets at the ends of the bars.' },
   4: { name: 'Serpent Coil', motif: 'serpent heads, scales, coiled ring', desc: 'The bars flank the skill row like two serpents, HP to the left and MP to the right, the level coiled in a verdigris ring above and the EXP a thin line underneath.' },
   5: { name: 'Black-Figure', motif: 'amphora, owl, running wave', desc: 'Painted-vase colours: black glaze with terracotta bands, a narrow neck of bars over a wide body of skills, the level in an amphora and a running-wave border.' },
+  6: { name: 'Meander Plate', motif: 'Greek key, bronze rivets', desc: "Option 2's arrangement on one lacquer plate: the level square and the HP | MP over ST | EXP bars above the skill row, the gold labels beside the bars, the figures inside them, a Greek-key edge along the top and a rivet at each corner." },
+  7: { name: 'Meander Tiers', motif: 'Greek key, bronze rivets, stepped base', desc: "Option 2's arrangement as two stacked lacquer rails: a narrower stats rail stands on the wider skill rail like a stepped base, labels and figures both inside thicker bars, the Greek key on the top rail's crown and under the bottom rail." },
 };
 
-const CLASSES = [1, 2, 3, 4, 5].map((n) => 'hud-o' + n);
+const MAX = 7;
+const CLASSES = [1, 2, 3, 4, 5, 6, 7].map((n) => 'hud-o' + n);
 export function hudOption() {
   let n = HUD_DEFAULT;
   try { const q = new URLSearchParams(location.search).get('hud'); if (q != null && q !== '') n = +q; } catch { /* no location */ }
-  return Number.isInteger(n) && n >= 0 && n <= 5 ? n : HUD_DEFAULT;
+  return Number.isInteger(n) && n >= 0 && n <= MAX ? n : HUD_DEFAULT;
 }
 // put option n (0 = today's) on the HUD root; the sprites are drawn the first time an option is used
 export function applyHudOption(root, n) {
   if (!root) return 0;
-  n = Number.isInteger(+n) && +n >= 0 && +n <= 5 ? +n : 0;
+  n = Number.isInteger(+n) && +n >= 0 && +n <= MAX ? +n : 0;
   root.classList.remove(...CLASSES);
   if (n) { installHudArt(); loadCss(); root.classList.add('hud-o' + n); }
   root.dataset.hud = String(n);

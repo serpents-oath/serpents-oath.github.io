@@ -17,7 +17,7 @@ import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, we
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
 import { createPreview } from './preview.js';
-import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the five HUD options (?hud=1..5; hudopts.css)
+import { hudOption, applyHudOption } from './hudopts.js'; // Roy 30.10: the HUD options (?hud=1..7; hudopts.css)
 import { TX as SATX, TAB_NAME as SAT_TAB } from './satchel.js'; // Roy 29.10: the satchel's slots, its rows bought
 // round 33: the strings of the new satchel sections, the preview window and the skills window (Hebrew + English)
 const L = (he, en) => ({ he, en });
