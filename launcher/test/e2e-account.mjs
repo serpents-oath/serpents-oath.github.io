@@ -105,6 +105,14 @@ try {
   a = await onPage(page, 'signin');
   check('first page: a fresh launcher opens on the sign-in page, the launcher itself hidden', a.gate && !a.main && !a.logout);
   check('first page: Google and Facebook, Forgot password, Remember me (on by default)', await page.evaluate(() => !!document.querySelector('#g-alt .g-soc.google') && !!document.querySelector('#g-alt .g-soc.facebook') && !!document.querySelector('#g-form .g-forgot') && document.querySelector('#gf-remember').checked));
+  const lay = () => page.evaluate(() => {
+    const c = document.querySelector('#g-card').getBoundingClientRect(), b = document.querySelector('.g-brand').getBoundingClientRect();
+    const f = document.querySelector('#g-form .g-forgot')?.getBoundingClientRect(), r = document.querySelector('#g-form .g-toreg')?.getBoundingClientRect();
+    return { left: c.right <= b.left, tabs: !!document.querySelector('#g-tabs, .g-tab[data-v]'), formDir: getComputedStyle(document.querySelector('#g-form')).direction,
+      reg: !!r && !!f && r.top >= f.bottom - 1 && Math.abs((document.documentElement.dir === 'rtl' ? r.left - f.left : r.right - f.right)) <= 1, regText: document.querySelector('#g-form .g-switch')?.textContent || '' };
+  });
+  let L0 = await lay();
+  check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
   let br = await brand(page);
   check('brand panel: the crest and the name only (no tagline), then the cinematic, inside the panel', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.inside && br.h > 150 && Math.abs(br.w / br.h - 0.75) < 0.08, JSON.stringify({ texts: br.texts, w: br.w | 0, h: br.h | 0, inside: br.inside }));
@@ -115,11 +123,11 @@ try {
     check('cinematic: plays by itself (the clip is in the app)', !br.paused && br.t > 0.2 && /val-cinematic\.(webm|mp4)$/.test(br.src), `${br.paused} ${br.t} ${br.src}`);
   } else check('cinematic: no clip in the app yet, the poster shows (no broken frame)', br.bg && br.shown, br.src || 'no source');
   await page.emulateMedia({ reducedMotion: 'reduce' }); await sleep(300);
-  await page.click('#g-tab-register'); await onPage(page, 'register'); await page.click('#g-tab-signin'); await onPage(page, 'signin'); // (a redraw)
+  await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin'); // (a redraw)
   br = await brand(page);
   check('cinematic: reduced motion -> the still (poster), no playback', br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await sleep(200);
-  await page.click('#g-tab-register'); await onPage(page, 'register'); await page.click('#g-tab-signin'); await onPage(page, 'signin');
+  await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin');
   await shot(page, 'signin-en');
   a = await submit(page);
   check('sign in: empty fields are marked before anything is sent', a.page === 'signin' && /identifier/.test(a.bad) && /password/.test(a.bad) && /err/.test(a.kind), a.bad);
@@ -127,7 +135,8 @@ try {
   a = await submit(page);
   check('sign in: a wrong password is refused with a message', a.page === 'signin' && /err/.test(a.kind) && a.msg.length > 5, a.msg);
 
-  await page.click('#g-tab-register'); a = await onPage(page, 'register');
+  await page.click('#g-form .g-toreg'); a = await onPage(page, 'register');
+  check('register: "Already have an account? Sign in" at the top, the form still on the left', await page.evaluate(() => /Already have an account\?\s*Sign in/.test(document.querySelector('#g-form .g-switch-top')?.textContent || '') && document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left));
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   let g = await genderRow(page);
   check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
@@ -263,7 +272,7 @@ try {
   ({ app, page } = await launch(ud));
   await onPage(page, 'signin');
   // Spanish first: the gender row there too
-  await setLang(page, 'es'); await page.click('#g-tab-register'); await onPage(page, 'register');
+  await setLang(page, 'es'); await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   let g = await genderRow(page);
   check('register (es): Hombre | Mujer exactly as wide as "Otro / prefiero no decirlo"', g.ok, g.detail);
   await setLang(page, 'en'); await onPage(page, 'register');
@@ -272,7 +281,7 @@ try {
   a = await onPage(page, 'confirm');
   const cp = () => page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, sub: document.querySelector('#g-sub').textContent, code: !!document.querySelector('#g-form input.g-code[autocomplete=one-time-code][inputmode=numeric]'),
     focus: document.activeElement && document.activeElement.name, rs: document.querySelector('#g-alt .g-resend')?.textContent || '', rdis: !!document.querySelector('#g-alt .g-resend')?.disabled, back: !!document.querySelector('#g-alt .g-back'),
-    tabs: !document.querySelector('#g-tabs').hidden }));
+    tabs: !!document.querySelector('#g-tabs, #g-form .g-toreg, #g-form .g-tosignin') }));
   let c = await cp();
   check('confirm: register -> "Check your email": the address, a code field (focused), no tabs, no session yet', /Check your email/.test(c.h) && c.sub.includes('ariadne@example.com') && c.code && c.focus === 'code' && !c.tabs && !a.main && !a.logout && fa.byEmail('ariadne@example.com').unconfirmed, JSON.stringify(c));
   check('confirm: "Send a new code" waits, counting down; "Back to sign in" is there', c.rdis && /\d:\d\d/.test(c.rs) && c.back, c.rs);
@@ -301,7 +310,7 @@ try {
   await page.click('#logout'); await onPage(page, 'signin');
 
   // an account that never confirmed: back to sign in, then signing in leads to the same code page (with a new code)
-  await page.click('#g-tab-register'); await onPage(page, 'register');
+  await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await fillReg(page, { username: 'Theseus_8', email: 'theseus@example.com', password: 'Minotaur-maze-21', password2: 'Minotaur-maze-21', birth: iso(yearsAgo(31)), gender: 'other', terms: true });
   await page.click('#g-form .g-go'); await onPage(page, 'confirm');
   await page.click('#g-alt .g-back');
@@ -331,10 +340,13 @@ try {
   ({ app, page } = await launch(ud, { lang: 'he', env: { SO_LAUNCHER_TEST_RESEND_MS: '' } })); // (the real minute: the code page's shots show it)
   a = await onPage(page, 'signin');
   check('Hebrew: the sign-in page, right to left, in Hebrew', a.dir === 'rtl' && /[֐-׿]/.test(await page.textContent('#g-h')));
+  const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left,
+    formDir: getComputedStyle(document.querySelector('#g-form')).direction, reg: document.querySelector('#g-form .g-switch')?.textContent || '' }));
+  check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'rtl' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
   await shot(page, 'signin-he');
   const brh = await brand(page);
   check('Hebrew: the brand panel has the name and the cinematic, no tagline', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150);
-  await page.click('#g-tab-register'); await onPage(page, 'register');
+  await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);
   check('register (he): זכר | נקבה exactly as wide as "אחר / מעדיפים לא לומר"', gh.ok, gh.detail);
@@ -357,7 +369,6 @@ try {
   await page.fill('#g-form .g-code', '000000'); a = await submit(page);
   check('Hebrew: a wrong code, in Hebrew', a.bad === 'code' && /[֐-׿]/.test(a.msg), a.msg);
   await page.click('#g-alt .g-back'); await onPage(page, 'signin');
-  await page.click('#g-tab-signin'); await onPage(page, 'signin');
   await page.click('#g-form .g-forgot'); await onPage(page, 'forgot');
   await shot(page, 'forgot-he');
   await page.click('#g-alt .g-back'); await onPage(page, 'signin');

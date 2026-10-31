@@ -219,7 +219,7 @@ window.SO_TEXT.es = {
 // ---------- the account (Roy 30.10): the sign-in page, register, Google / Facebook, finish your account, forgot password,
 // the terms reader, the footer's Log out. ae_<CODE>: an action's error; fe_<CODE>: a field's problem (account.js). ----------
 Object.assign(window.SO_TEXT.en, {
-  g_signin_tab: 'Sign in', g_register_tab: 'Create account',
+  g_new_here: 'New here?', g_register_link: 'Create an account', g_have_account: 'Already have an account?', g_signin_link: 'Sign in',
   g_title_signin: 'Welcome back, hero', g_sub_signin: 'Sign in to your Serpent\'s Oath account.',
   g_title_register: 'Create your account', g_sub_register: 'One account for BETA ONLINE and everything that comes next.',
   g_identifier: 'Username or email', g_password: 'Password', g_remember: 'Remember me',
@@ -266,7 +266,7 @@ Object.assign(window.SO_TEXT.en, {
   fe_CODE_DIGITS: 'The code is 6–8 digits.', fe_CODE_WRONG: 'Wrong code.', fe_CODE_EXPIRED: 'Expired code.', fe_CODE_INVALID: 'Wrong or expired code.',
 });
 Object.assign(window.SO_TEXT.he, {
-  g_signin_tab: 'כניסה', g_register_tab: 'יצירת חשבון',
+  g_new_here: 'חדשים כאן?', g_register_link: 'יצירת חשבון', g_have_account: 'כבר יש לכם חשבון?', g_signin_link: 'כניסה',
   g_title_signin: 'ברוכים השבים, גיבורים', g_sub_signin: 'כניסה לחשבון The Serpent\'s Oath שלכם.',
   g_title_register: 'יצירת חשבון', g_sub_register: 'חשבון אחד ל-BETA ONLINE ולכל מה שיבוא אחריו.',
   g_identifier: 'שם משתמש או אימייל', g_password: 'סיסמה', g_remember: 'זכור אותי',
@@ -313,7 +313,7 @@ Object.assign(window.SO_TEXT.he, {
   fe_CODE_DIGITS: 'הקוד הוא בין 6 ל-8 ספרות.', fe_CODE_WRONG: 'קוד שגוי.', fe_CODE_EXPIRED: 'פג תוקף הקוד.', fe_CODE_INVALID: 'קוד שגוי או שפג תוקפו.',
 });
 Object.assign(window.SO_TEXT.es, {
-  g_signin_tab: 'Iniciar sesión', g_register_tab: 'Crear cuenta',
+  g_new_here: '¿Nuevo aquí?', g_register_link: 'Crear una cuenta', g_have_account: '¿Ya tienes una cuenta?', g_signin_link: 'Iniciar sesión',
   g_title_signin: 'Bienvenido de nuevo, héroe', g_sub_signin: 'Inicia sesión en tu cuenta de The Serpent\'s Oath.',
   g_title_register: 'Crea tu cuenta', g_sub_register: 'Una cuenta para BETA ONLINE y todo lo que venga después.',
   g_identifier: 'Usuario o correo', g_password: 'Contraseña', g_remember: 'Recordarme',

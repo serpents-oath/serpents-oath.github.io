@@ -92,8 +92,6 @@
   function build(p) {
     const form = $('#g-form'), alt = $('#g-alt'), h = $('#g-h'), sub = $('#g-sub');
     form.textContent = ''; alt.textContent = ''; form.className = 'g-form g-' + p; form.dataset.page = p;
-    $('#g-tabs').hidden = !(p === 'signin' || p === 'register');
-    for (const b of document.querySelectorAll('#g-tabs .g-tab')) { const on = b.dataset.v === p; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     const a = acc || {};
     const social = () => alt.append(el('div', { class: 'g-or' }, el('span', { text: T.g_or })),
       el('div', { class: 'g-social' },
@@ -107,11 +105,15 @@
       form.append(
         field('identifier', T.g_identifier, text('identifier', 'text', 'username', { max: 254 }), { wide: true }),
         field('password', T.g_password, text('password', 'password', 'current-password', { max: 200 }), { wide: true }),
-        el('div', { class: 'g-row wide' }, remember(), link(T.g_forgot_link, () => go('forgot'), 'g-forgot')),
+        // (Roy 31.10: no Sign in / Register switch; sign in first, "Create an account" under "Forgot password?")
+        el('div', { class: 'g-row wide' }, remember(), el('div', { class: 'g-links' },
+          link(T.g_forgot_link, () => go('forgot'), 'g-forgot'),
+          el('p', { class: 'g-switch' }, T.g_new_here + ' ', link(T.g_register_link, () => { keepDraft(); go('register'); }, 'g-toreg')))),
         submit(T.g_signin_btn));
       social();
     } else if (p === 'register') {
       h.textContent = T.g_title_register; sub.textContent = T.g_sub_register;
+      form.append(el('p', { class: 'g-switch wide g-switch-top' }, T.g_have_account + ' ', link(T.g_signin_link, () => { keepDraft(); go('signin'); }, 'g-tosignin')));
       const pw = text('password', 'password', 'new-password', { max: 200 });
       form.append(
         field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint }),
@@ -294,8 +296,6 @@
     keepDraft();
   });
   $('#g-form').addEventListener('change', () => keepDraft());
-  for (const b of document.querySelectorAll('#g-tabs .g-tab')) b.onclick = () => { keepDraft(); go(b.dataset.v); };
-  $('#g-tabs').addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(cur() === 'signin' ? 'register' : 'signin'); $(`#g-tab-${cur()}`).focus(); } });
   $('#g-wait-cancel').onclick = () => api.auth('cancel');
 
   // ---------- the cinematic under the name (Val in battle): muted, looping, only while the page is up; a still with reduced motion ----------
