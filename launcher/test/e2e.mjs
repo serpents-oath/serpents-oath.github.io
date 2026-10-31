@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { startWorld, publish, launch, waitFor, ui, ELECTRON, APP } from './e2e-harness.mjs';
+import { startWorld, publish, launch, waitFor, ui, ELECTRON, APP, passHerculesNotice } from './e2e-harness.mjs';
 import { tmpdir, sha } from './helpers.mjs';
 
-const CONTENT = process.env.CONTENT, KEY = process.env.KEY, SHOTS = process.env.SHOTS;
+const CONTENT0 = process.env.CONTENT, KEY = process.env.KEY, SHOTS = process.env.SHOTS;
 fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -- ' + detail : ''}`); };
@@ -16,6 +16,12 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + '.p
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const step = (s) => console.log(`---- ${new Date().toISOString().slice(11, 19)} ${s}`);
 
+// the built content carries HERCULES Anti-Cheat (hercules/, from launcher/build/build-content.mjs), which asks for game
+// round 33 or newer; these releases are numbered from 30, so a copy says 30
+const CONTENT = await tmpdir('so-content30');
+fs.cpSync(CONTENT0, CONTENT, { recursive: true });
+{ const hp = path.join(CONTENT, 'hercules', 'hercules.json'), h = JSON.parse(fs.readFileSync(hp, 'utf8')); h.requires.gameRound = 30; fs.writeFileSync(hp, JSON.stringify(h, null, 1) + '\n'); }
+const NFILES = (function count(d) { return fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? count(path.join(d, e.name)) : 1), 0); })(CONTENT);
 const server = await startWorld();
 let serial = 1000;
 await publish(server, { content: CONTENT, tag: 'v30', round: 30, key: KEY, serial: serial++ });
@@ -77,25 +83,17 @@ await shot(page, '05-installed-ready');
 const medal = await page.evaluate(() => { const c = document.querySelector('#gorgon'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { px: n, ready: document.querySelector('#primary').classList.contains('ready') }; });
 check('option 7: Medusa is drawn on CAMPAIGN and CAMPAIGN calls (ready)', medal.px > 3000 && medal.ready, JSON.stringify(medal));
 const listing = fs.readdirSync(root).sort();
-check('install folder holds only the marker and the game files (no setup leftovers)', JSON.stringify(listing) === JSON.stringify(['.serpents-oath-install.json', 'game']), listing.join(','));
+check('install folder holds only the markers (game, HERCULES, the signed release it came from) and the game files (no setup leftovers)', JSON.stringify(listing) === JSON.stringify(['.hercules-install.json', '.serpents-oath-install.json', '.so-release.json', '.so-release.json.sig', 'game']), listing.join(','));
 check('unrelated files next to the chosen folder are untouched', fs.readFileSync(path.join(myGames, 'notes.txt'), 'utf8') === 'not the game');
-check('each content file was downloaded exactly once', server.hits(/content-/).length === 4, server.hits(/content-/).map((h) => h.path).join(' '));
+check('each content file (the game and HERCULES) was downloaded exactly once', server.hits(/content-/).length === NFILES, server.hits(/content-/).map((h) => h.path).join(' '));
 server.faults.delete('/releases/download/v30/content-game.js.gz');
+check('after the installation: the mandatory HERCULES notice, passed by verifying HERCULES', await passHerculesNotice(page));
 
-// ---------- 2. ONLINE, LEARN MORE, window controls, Hebrew ----------
+// ---------- 2. ONLINE (one button: the online beta, through the HERCULES gate), LEARN MORE, window controls, Hebrew ----------
 step('2.');
-await page.click('#online');
-u = await ui(page);
-const mtext = await page.textContent('#m-h') + ' ' + await page.textContent('#m-p');
-check('ONLINE opens the coming-soon notice in the launcher', u.modal && /COMING SOON/.test(mtext) && /under development/.test(mtext), mtext);
-await shot(page, '06-online-coming-soon');
-await page.keyboard.press('Escape');
-u = await ui(page);
-check('the ONLINE notice closes with Esc and focus returns to ONLINE', !u.modal && (await page.evaluate(() => document.activeElement.id)) === 'online');
-await page.click('#online'); await page.click('#m-ok');
-check('the ONLINE notice closes with its button', !(await ui(page)).modal);
-const netBefore = server.log.length;
-check('ONLINE makes no network request', server.log.length === netBefore);
+const on = () => page.evaluate(() => { const o = document.querySelector('#online'); return { t: document.querySelector('#online-t').textContent, s: document.querySelector('#online-s').textContent, tag: document.querySelector('#online-tag').textContent, beta: o.classList.contains('beta'), disabled: o.disabled, menu: !!document.querySelector('#online-more, #online-menu') }; });
+let o = await on();
+check('ONLINE is one button with a BETA tag, enabled once the game is installed, no menu', o.t === 'ONLINE' && o.tag === 'BETA' && o.beta && !o.disabled && !o.menu && /online/i.test(o.s), JSON.stringify(o));
 
 await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async (url) => { globalThis.__opened.push(url); }; });
 await page.click('#learn');
@@ -115,7 +113,7 @@ await shot(page, '08-maximized-he');
 await page.click('#w-max'); await waitFor(async () => !(await winq()).max, { what: 'restore' }); await sleep(400);
 check('custom restore button restores the compact size', !(await winq()).max);
 await shot(page, '09-compact-he');
-await page.click('#online'); await sleep(200); await shot(page, '10-online-he'); await page.keyboard.press('Escape');
+await shot(page, '10-online-he');
 await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(200);
 await page.click('#w-min'); await waitFor(async () => (await winq()).min, { what: 'minimize' });
 check('custom minimize button minimizes', (await winq()).min);
@@ -131,53 +129,27 @@ check('at the minimum size EXIT is still visible at the bottom', exitVisible);
 await shot(page, '12-minimum-560x380');
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setBounds(globalThis.__b || { width: 882, height: 588 }); w.center(); });
 
-// ---------- 2b. BETA ONLINE (v31b): the arrow beside ONLINE, a menu, the choice kept ----------
+// ---------- 2b. ONLINE launches the online game through the HERCULES gate (splash, then the game in online mode) ----------
 step('2b.');
 await sleep(400);
-const on = () => page.evaluate(() => { const o = document.querySelector('#online'); return { t: document.querySelector('#online-t').textContent, s: document.querySelector('#online-s').hidden ? '' : document.querySelector('#online-s').textContent, beta: o.classList.contains('beta'), disabled: o.disabled, menu: !document.querySelector('#online-menu').hidden, opts: [...document.querySelectorAll('#online-menu .lopt')].map((b) => b.dataset.m + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join(','), stored: localStorage.getItem('so-launcher-online') }; });
-let o = await on();
-check('ONLINE starts as today: ONLINE, menu closed, nothing stored', o.t === 'ONLINE' && !o.beta && !o.menu && o.stored === null, JSON.stringify(o));
-await page.click('#online-more'); await sleep(250);
-o = await on();
-check('the arrow beside ONLINE opens a small menu: ONLINE (chosen) and BETA ONLINE', o.menu && o.opts === 'online*,beta' && (await page.getAttribute('#online-more', 'aria-expanded')) === 'true', o.opts);
-await shot(page, '06b-online-menu-en');
-const up = await page.evaluate(() => document.querySelector('#online-menu').getBoundingClientRect().bottom <= document.querySelector('#online').getBoundingClientRect().top);
-check('option 7: the online menu opens upward, above the ONLINE split button', up);
-await page.keyboard.press('Escape'); await sleep(150);
-check('the online menu closes with Esc and focus returns to the arrow', !(await on()).menu && (await page.evaluate(() => document.activeElement.id)) === 'online-more');
-await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(250);
-o = await on();
-check('choosing BETA ONLINE turns ONLINE into BETA ONLINE, enabled, and remembers it', o.t === 'BETA ONLINE' && o.beta && !o.disabled && !o.menu && o.stored === 'beta' && /online play/i.test(o.s), JSON.stringify(o));
-await shot(page, '06c-beta-online-selected-en');
 const fits = await page.evaluate(() => { const t = document.querySelector('#primary-t'); return t.scrollWidth <= t.clientWidth + 1; });
-check('option 7: with BETA ONLINE beside it, CAMPAIGN keeps its whole name', fits);
-await page.click('#online'); await sleep(300);
-check('BETA ONLINE does not open the coming-soon notice', !(await ui(page)).modal);
-const gw0 = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { what: 'online game window' });
+check('option 7: with ONLINE beside it, CAMPAIGN keeps its whole name', fits);
+await shot(page, '06-online-beta-en');
+await page.click('#online');
+const gw0 = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { timeout: 120000, what: 'online game window' });
 const mode0 = await waitFor(() => gw0.evaluate(() => window.soShell && window.soShell.mode).catch(() => null), { timeout: 60000, what: 'soShell.mode' });
-check('BETA ONLINE launches the installed game with soShell.mode === "online"', mode0 === 'online', String(mode0));
+check('ONLINE launches the installed game with soShell.mode === "online"', mode0 === 'online', String(mode0));
 await waitFor(async () => /running/.test((await ui(page)).status), { what: 'online game running' });
 o = await on();
-check('while the online game runs, BETA ONLINE says so and CAMPAIGN does not', /Playing/.test(o.s) && !/Playing/.test((await ui(page)).sub), `${o.s} / ${(await ui(page)).sub}`);
+check('while the online game runs, ONLINE says so and CAMPAIGN does not', /Playing/.test(o.s) && !/Playing/.test((await ui(page)).sub), `${o.s} / ${(await ui(page)).sub}`);
 await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')).destroy(); });
 await waitFor(async () => !(await ui(page)).status.match(/running/) && app.windows().length === 1, { what: 'online game closed' });
 await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w.isMinimized()) w.restore(); });
 await page.click('#lang'); await page.click('#lang-menu [data-l=he]'); await sleep(300);
 o = await on();
-check('Hebrew: BETA ONLINE keeps its Latin name, Hebrew sub-line', o.t === 'BETA ONLINE' && /ניסיון/.test(o.s), JSON.stringify(o));
-await shot(page, '06d-beta-online-selected-he');
-await page.click('#online-more'); await sleep(250);
-check('Hebrew: the online menu, BETA ONLINE chosen', (await on()).opts === 'online,beta*');
-await shot(page, '06e-online-menu-he');
-await page.keyboard.press('Escape');
+check('Hebrew: ONLINE in Hebrew with its BETA tag and a Hebrew sub-line', o.t === 'אונליין' && o.tag === 'בטא' && /בטא/.test(o.s), JSON.stringify(o));
+await shot(page, '06d-online-beta-he');
 await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(300);
-await page.click('#online-more'); await page.click('#online-menu [data-m=online]'); await sleep(250);
-o = await on();
-check('choosing ONLINE again restores today\'s ONLINE (SOON tag, coming-soon notice) and forgets BETA', o.t === 'ONLINE' && !o.beta && !o.disabled && o.stored === null && (await page.isVisible('#online-tag')), JSON.stringify(o));
-await page.click('#online'); await sleep(200);
-check('ONLINE again opens the coming-soon notice', (await ui(page)).modal);
-await page.keyboard.press('Escape');
-await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(200); // kept for the next start (section 4)
 
 // ---------- 3. CAMPAIGN: the installed game runs, with the same save storage ----------
 step('3.');
@@ -205,7 +177,7 @@ await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((
 
 // an update arrives while the game is open: it downloads, waits, and installs only after the game closes
 const v31 = await tmpdir('so-v31');
-for (const f of fs.readdirSync(CONTENT)) fs.copyFileSync(path.join(CONTENT, f), path.join(v31, f));
+fs.cpSync(CONTENT, v31, { recursive: true });
 fs.appendFileSync(path.join(v31, 'style.css'), '\n/* round 31 */\n');
 await publish(server, { content: v31, tag: 'v31', round: 31, key: KEY, serial: serial++ });
 server.log.length = 0;
@@ -248,8 +220,8 @@ step('4.');
 await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'up to date' });
 u = await ui(page);
 check('next start: install location recognised, files verified, "Up to date" only after a successful check', u.primary === 'CAMPAIGN' && !u.disabled, u.status);
-o = await page.evaluate(() => [document.querySelector('#online-t').textContent, document.querySelector('#online').disabled, document.querySelector('#online').classList.contains('beta')].join(','));
-check('next start: BETA ONLINE is remembered across launches (enabled)', o === 'BETA ONLINE,false,true', o);
+o = await on();
+check('next start: ONLINE (beta) enabled', o.t === 'ONLINE' && !o.disabled && o.beta, JSON.stringify(o));
 await sleep(1500); await shot(page, '16-up-to-date');
 await app.close();
 
@@ -276,11 +248,11 @@ await waitFor(async () => /Repaired/.test((await ui(page)).status), { what: 'rep
 check('REPAIR downloads only the missing file', JSON.stringify(server.hits(/content-/).map((h) => path.basename(h.path))) === JSON.stringify(['content-fonts.css.gz']));
 fs.rmSync(path.join(root, 'game', 'index.html'));
 await page.click('#primary');
-await waitFor(async () => (await ui(page)).kind === 'repair', { what: 'launch failure -> repair' });
+await waitFor(async () => (await ui(page)).kind === 'repair' && (await page.isVisible('#hmodal[data-code=GAME_DAMAGED]')), { what: 'launch failure -> repair' });
 u = await ui(page);
-check('CAMPAIGN with a missing start file: no fake launch, the error is shown and REPAIR offered', app.windows().length === 1, u.status);
+check('CAMPAIGN with a missing start file: no fake launch, the launch gate says so and offers REPAIR', app.windows().length === 1 && (await page.isVisible('#hm-acts [data-a=hercules-repair]')), u.status);
 await shot(page, '19-launch-failed');
-await page.click('#primary');
+await page.click('#hm-acts [data-a=launch-dismiss]');
 await waitFor(async () => (await ui(page)).kind === 'campaign', { what: 'repaired again' });
 await app.close();
 
@@ -337,13 +309,11 @@ const ud3 = await tmpdir('so-ud3');
 ({ app, page } = await launch({ server, userData: ud3, defaultDir: path.join(games, 'third') }));
 await waitFor(async () => /no launcher release/i.test((await ui(page)).status), { what: 'no release' });
 check('no launcher release published yet: INSTALL is disabled and the reason is shown', (await ui(page)).disabled);
-await page.evaluate(() => localStorage.setItem('so-launcher-online', 'beta'));
-await page.reload(); await page.waitForSelector('#primary'); await sleep(1500);
-o = await page.evaluate(() => [document.querySelector('#online-t').textContent, document.querySelector('#online').disabled, document.querySelector('#online-s').textContent].join(','));
-check('BETA ONLINE without an installed game: disabled, like CAMPAIGN (asks to install first)', /^BETA ONLINE,true,Download the game first/.test(o), o);
+o = await on();
+check('ONLINE without an installed game: disabled, like CAMPAIGN (asks to install first)', o.disabled && /Download the game first/.test(o.s), JSON.stringify(o));
 await page.click('#online', { force: true }); await sleep(300);
-check('BETA ONLINE without an installed game opens nothing', app.windows().length === 1 && !(await ui(page)).modal);
-await shot(page, '23b-beta-online-not-installed');
+check('ONLINE without an installed game opens nothing', app.windows().length === 1 && !(await ui(page)).modal);
+await shot(page, '23b-online-not-installed');
 await page.evaluate(() => { localStorage.setItem('serpents-oath-save', JSON.stringify({ lang: 'he', t: 1 })); localStorage.removeItem('so-launcher-lang'); localStorage.removeItem('serpents-oath-lang'); });
 await shot(page, '23-no-release-yet');
 await app.close();

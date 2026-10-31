@@ -39,6 +39,21 @@ export async function publish(server, { content, tag, round, key, serial, launch
   return out;
 }
 
+// The HERCULES Anti-Cheat package (the repo's hercules/: hercules.json and the files it lists) into a content folder's
+// hercules/, as launcher/build/build-content.mjs ships it. Every release a launcher 1.3+ installs carries it: without it
+// the install's second phase (and so the launch gate) fails. tag: true also loads the runtime in the page's index.html.
+export const HERCULES_PKG = path.join(here, '..', '..', 'hercules');
+export function addHercules(content, { tag = false, edit } = {}) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(HERCULES_PKG, 'hercules.json'), 'utf8'));
+  const out = path.join(content, 'hercules');
+  fs.mkdirSync(out, { recursive: true });
+  for (const f of pkg.files) fs.copyFileSync(path.join(HERCULES_PKG, f.path), path.join(out, f.path));
+  fs.writeFileSync(path.join(out, 'hercules.json'), JSON.stringify(edit ? edit(pkg) || pkg : pkg, null, 1) + '\n');
+  const idx = path.join(content, 'index.html');
+  if (tag && fs.existsSync(idx)) { const h = fs.readFileSync(idx, 'utf8'); if (!h.includes('hercules-runtime.js')) fs.writeFileSync(idx, h.replace(/<script/, '<script src="hercules/hercules-runtime.js"></script><script')); }
+  return pkg;
+}
+
 // account: false (the default) starts with the account page skipped (SO_LAUNCHER_NO_ACCOUNT), as the older runs expect;
 // e2e-account.mjs passes true and its own fake Supabase Auth (SO_LAUNCHER_TEST_AUTH)
 export async function launch({ server, userData, defaultDir, pick, env = {}, askLang = false, account = false }) {
@@ -78,6 +93,17 @@ export const ui = (page) => page.evaluate(() => ({
   kind: document.querySelector('#primary').dataset.kind, disabled: document.querySelector('#primary').disabled,
   status: document.querySelector('#status-text').textContent, tone: document.querySelector('#status').dataset.tone,
   meta: document.querySelector('#st-meta').textContent, panel: !document.querySelector('#ipanel').hidden,
-  modal: !document.querySelector('#modal').hidden, dir: document.documentElement.dir,
+  modal: !document.querySelector('#hmodal').hidden, notice: !document.querySelector('#hnotice').hidden, dir: document.documentElement.dir,
   bar: document.querySelector('#pbar-fill').style.width, news: document.querySelectorAll('.n-item .n-title').length,
 }));
+
+// The mandatory HERCULES notice after an installation (or a HERCULES reinstall): "Continue to HERCULES verification",
+// then OK. Returns false when no notice was up.
+export async function passHerculesNotice(page, { timeout = 180000 } = {}) {
+  if (!(await page.isVisible('#hnotice'))) return false;
+  await page.click('#hn-acts [data-a=hercules-verify]');
+  await page.waitForSelector('#hnotice[data-stage=verified] #hn-acts [data-a=hercules-notice-close]', { timeout });
+  await page.click('#hn-acts [data-a=hercules-notice-close]');
+  await page.waitForSelector('#hnotice', { state: 'hidden', timeout });
+  return true;
+}

@@ -1,7 +1,7 @@
 // The launcher's first page, the account (Roy 30.10), in the real launcher (Electron) against a fake Supabase Auth
 // (fake-auth.mjs, real HTTP; SO_LAUNCHER_TEST_AUTH) and the "system browser" stood in by main's net.fetch
 // (SO_LAUNCHER_FAKE_BROWSER): the form checks (empty fields, the age gate, the terms required), the Terms reader, register,
-// log out, remember me across a restart (and off), Google with "finish your account", forgot password, and BETA ONLINE
+// log out, remember me across a restart (and off), Google with "finish your account", forgot password, and ONLINE
 // handing the session to the game window (a small fake game reads window.soShell.session); and (Roy 31.10) the brand panel
 // (the name and Val's cinematic, no tagline), the gender row (Male | Female exactly as wide as "Other"), and a project
 // with "Confirm email" on: the code page after register and after signing in unconfirmed (wrong code, a new code after
@@ -12,7 +12,7 @@
 // Each check prints PASS/FAIL; exit code = failures. SHOTS: sign-in, register, terms, finish, forgot, confirm in en and he.
 import fs from 'node:fs';
 import path from 'node:path';
-import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP } from './e2e-harness.mjs';
+import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP, addHercules, passHerculesNotice } from './e2e-harness.mjs';
 import { tmpdir, testKeys } from './helpers.mjs';
 import { FakeAuth } from './fake-auth.mjs';
 
@@ -42,6 +42,7 @@ fs.writeFileSync(path.join(content, 'index.html'), `<!doctype html><meta charset
 fs.writeFileSync(path.join(content, 'game.js'), `window.__handed = JSON.stringify({ mode: window.soShell && soShell.mode, session: window.soShell && soShell.session });`);
 fs.writeFileSync(path.join(content, 'style.css'), 'body{background:#000}');
 fs.writeFileSync(path.join(content, 'fonts.css'), '/* fonts */');
+addHercules(content); // every release carries HERCULES Anti-Cheat
 const server = await startWorld({ withClips: false, port: P0 });
 await publish(server, { content, tag: 'v40', round: 40, key: keys.priv, serial: 4000, launcherLatest: '1.2.0' });
 const games = await tmpdir('so-acct-games');
@@ -242,22 +243,21 @@ try {
   a = await signedIn(page);
   check('forgot: the code and a new password sign in', a.name === 'Selene' && fa.byName('selene').password === 'Fresh-gorgon-41');
 
-  // ============================================================== 6. BETA ONLINE hands the session to the game
-  await page.evaluate(() => { localStorage.setItem('so-launcher-online', 'beta'); });
+  // ============================================================== 6. ONLINE (the beta) hands the session to the game
   await page.reload(); await page.waitForSelector('#primary', { state: 'attached' }); await sleep(800);
   // install the small game first (DOWNLOAD)
   await waitFor(async () => (await page.evaluate(() => document.querySelector('#primary').dataset.kind)) === 'install', { what: 'download button' });
   await page.click('#primary'); await page.waitForSelector('#ip-go', { state: 'visible' }); await page.click('#ip-go');
   await waitFor(async () => (await page.evaluate(() => document.querySelector('#primary').dataset.kind)) === 'campaign', { timeout: 90000, what: 'installed' });
-  const online = await page.evaluate(() => document.querySelector('#online-t').textContent);
-  if (online !== 'BETA ONLINE') { await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(200); }
-  const winP = app.waitForEvent('window', { timeout: 60000 });
+  await passHerculesNotice(page);
   await page.click('#online');
-  const game = await winP;
+  const game = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { timeout: 120000, what: 'online game window' });
   await game.waitForFunction(() => window.__handed, null, { timeout: 30000 });
   const h = JSON.parse(await game.evaluate(() => window.__handed));
   const sel = fa.byName('selene');
-  check('BETA ONLINE: the game window gets the signed-in session (online mode, the account\'s id, live tokens)', h.mode === 'online' && h.session && h.session.user.id === sel.id && fa.access.has(h.session.access_token) && fa.refresh.has(h.session.refresh_token), JSON.stringify(h).slice(0, 160));
+  check('ONLINE: the game window gets the signed-in session (online mode, the account\'s id, live tokens)', h.mode === 'online' && h.session && h.session.user.id === sel.id && fa.access.has(h.session.access_token) && fa.refresh.has(h.session.refresh_token), JSON.stringify(h).slice(0, 160));
+  const att = fa.attests.at(-1);
+  check('ONLINE: the launch gate told the server about HERCULES (hercules_attest: version, protocol, mode online)', att && att.user === sel.id && att.info.mode === 'online' && att.info.protocol === 1 && /^\d+\.\d+\.\d+$/.test(att.info.version), JSON.stringify(att || null).slice(0, 200));
   await app.close();
 } catch (e) {
   check('crashed', false, String(e.stack || e).slice(0, 600));

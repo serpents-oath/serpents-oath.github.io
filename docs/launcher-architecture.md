@@ -137,6 +137,30 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
   - The Windows and Mac packages are built and their contents checked, but not run on those operating systems.
 - **Linux** has no launcher package. Linux is only the development and test platform.
 
+## HERCULES Anti-Cheat (round 34)
+
+Every release carries the HERCULES package as `game/hercules/`, from the repo's `hercules/` folder. The full design is
+in `hercules/README.md`. Its parts in the launcher:
+
+- **The install.** The game's files come first, then HERCULES as its own phase with real progress. The installer keeps
+  the signed release manifest as `<install>/.so-release.json`.
+- **The completion notice.** It is mandatory after an install.
+- **One launch gate for CAMPAIGN and ONLINE.** `lib/launch.js` and `herculesGate` in `main.js` run the checks:
+  - the game files hashed again
+  - HERCULES intact and compatible
+  - the runtime initialised
+  - for ONLINE, the server told through `hercules_attest`
+- **The splash.** 5 s, logo only (`lib/splash.js`).
+- **The handshake.** The game confirms a one-time token (`game-preload.js` `soShell.hercules` / `herculesReady`).
+- **Hardening.** The shipped launchers are hardened by `build/harden.mjs`:
+  - The app is packed as `resources/app.asar` with per-file SHA-256. Its header hash is embedded in the exe (Windows)
+    or `Info.plist` (macOS).
+  - Fuses: RunAsNode, NODE_OPTIONS and `--inspect` off; OnlyLoadAppFromAsar and asar integrity on.
+  - `resources/app/` keeps only a copy of `trust.json`, for `release.mjs launcher-key`. The build checks that the copy
+    matches the one inside the asar.
+  - These builds were checked on Linux (the same fuses and asar loading), not on Windows or macOS.
+- **Developer tools.** The game window's developer tools exist only in a development run.
+
 ## Release steps (summary; the full beginner steps are in the round report)
 
 1. Done once (round 33): the key pair exists; `launcher/keys/release-public.pem` is committed and the private key is
