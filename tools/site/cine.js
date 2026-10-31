@@ -134,24 +134,26 @@ export async function probe(s) {
 // cam: a (the camera's bearing from her, relative to her heading, or for a fight to the foe), d (distance), h (height
 // over her feet), look (height looked at), fov; each a value or [from, to] eased over the shot. fade: [in, out] seconds
 // through black. fight: {type, d, hpK} a giant set before her; casts: [[seconds, skill id], ...]
-const P_SNOW = [-1126, -4034], P_SAND = [2546, 1658], P_FOREST = [-858, -3218], P_ASH = [2622, 1702], P_SNOW2 = [-1150, -4062];
+const P_SNOW = [-1126, -4034], P_SAND = [2546, 1658], P_FOREST = [-858, -4258], P_ASH = [2622, 1702], P_SNOW2 = [-1150, -4062];
+// Roy 31.10, the re-cut: the camera stands about halfway between the first cut's close shots and the play camera (which
+// is ~29 m from her at a 56 degree pitch at 4:3), so ~15-20 m out and 5-9 m up; quicker fades, shorter walks, longer fights
 export const SHOTS = [
-  { id: 'snow_a', sec: 4.6, at: P_SNOW, head: Math.PI, hour: 9.6, walk: 2.5, snow: true, fog: [30, 140], fade: [.7, 0],
-    cam: { a: [.42, .16], d: [10, 6.8], h: [.45, .9], look: 1.45, fov: [34, 28] } },
-  { id: 'snow_b', sec: 3.4, cont: true, walk: 2.5, snow: true, fog: [30, 140], fade: [0, .3],
-    cam: { a: [-1.3, -1.85], d: 5, h: [1.6, 1.2], look: 1.45, fov: 24 } },
-  { id: 'sand_a', sec: 4, at: P_SAND, head: -.55, hour: 17.1, walk: 2.5, fog: [34, 150], fade: [.3, 0],
-    cam: { a: [1.9, 1.45], d: [10, 8.5], h: [.9, 1.3], look: 1.3, fov: 30 } },
-  { id: 'sand_b', sec: 3.4, cont: true, walk: 2.5, fog: [34, 150], fade: [0, .3],
-    cam: { a: [-.65, -.3], d: [6.2, 5.2], h: .35, look: 1.65, fov: 27 } },
-  { id: 'forest_a', sec: 4.2, at: P_FOREST, head: .8, hour: 8.4, walk: 2.4, fade: [.3, 0],
-    cam: { a: [1.5, 1.2], d: 11, h: 1.3, look: 1.3, fov: 30 } },
-  { id: 'boar', sec: 6, cont: true, fade: [0, .3], fight: { type: 'giant_erymanthos', d: 15, hpK: 40 }, casts: [[1.3, 'thunder'], [3.7, 'quake']],
-    cam: { a: [Math.PI + .38, Math.PI + .12], d: [11.5, 10], h: [.7, 1.4], look: 1.9, lookK: .55, fov: 32 } },
-  { id: 'lykaon', sec: 6, at: P_SNOW2, head: 0, hour: 12.5, snow: true, fog: [30, 140], fade: [.3, .3], fight: { type: 'giant_lykaon', d: 14, hpK: 40 }, casts: [[1.0, 'fireball'], [3.2, 'meteor']],
-    cam: { a: [Math.PI + .4, Math.PI + .12], d: [10.5, 9], h: [.5, 1.1], look: 2.2, lookK: .5, fov: 34 } },
-  { id: 'cyclops', sec: 7.6, at: P_ASH, head: -.4, hour: 18.25, fog: [34, 150], fade: [.3, .9], fight: { type: 'giant_polyphemos', d: 15, hpK: 40 }, casts: [[.9, 'hellfire'], [3.0, 'oath']],
-    cam: { a: [Math.PI - .5, Math.PI + .25], d: [8.5, 12], h: [.5, 2.2], look: 3, lookK: .45, fov: 33 } },
+  { id: 'snow_a', sec: 3.4, at: P_SNOW, head: Math.PI, hour: 9.6, walk: 2.5, snow: true, fog: [34, 150], fade: [.4, 0],
+    cam: { a: [.5, .2], d: [19, 16], h: [8, 6.5], look: 1.2, fov: 30 } },
+  { id: 'snow_b', sec: 2.6, cont: true, walk: 2.5, snow: true, fog: [34, 150], fade: [0, .15],
+    cam: { a: [-1.2, -1.6], d: 15, h: [6, 5], look: 1.3, fov: 28 } },
+  { id: 'sand_a', sec: 3, at: P_SAND, head: -.55, hour: 17.1, walk: 2.5, fog: [38, 160], fade: [.15, 0],
+    cam: { a: [1.9, 1.5], d: [18, 15.5], h: [7, 5.5], look: 1.2, fov: 30 } },
+  { id: 'sand_b', sec: 2.6, cont: true, walk: 2.5, fog: [38, 160], fade: [0, .15],
+    cam: { a: [-.7, -.35], d: [15, 13.5], h: [4.5, 3.5], look: 1.5, fov: 28 } },
+  { id: 'forest_a', sec: 3.2, at: P_FOREST, head: .8, hour: 8.4, walk: 2.4, fade: [.15, 0],
+    cam: { a: [1.5, 1.2], d: 17, h: [7, 6], look: 1.2, fov: 30 } },
+  { id: 'boar', sec: 8.5, cont: true, fade: [0, .15], fight: { type: 'giant_erymanthos', d: 15, hpK: 60 }, casts: [[1.0, 'thunder'], [3.6, 'crescent'], [6.1, 'quake']],
+    cam: { a: [Math.PI + .4, Math.PI + .1], d: [19, 17], h: [8, 7], look: 2, lookK: .5, fov: 32 } },
+  { id: 'lykaon', sec: 8.5, at: P_SNOW2, head: 0, hour: 12.5, snow: true, fog: [34, 150], fade: [.15, .15], fight: { type: 'giant_lykaon', d: 14, hpK: 60 }, casts: [[.9, 'fireball'], [3.4, 'chain'], [5.9, 'meteor']],
+    cam: { a: [Math.PI + .4, Math.PI + .12], d: [18, 16.5], h: [8, 6.5], look: 2.2, lookK: .5, fov: 32 } },
+  { id: 'cyclops', sec: 10, at: P_ASH, head: -.4, hour: 18.25, fog: [38, 160], fade: [.15, .8], fight: { type: 'giant_polyphemos', d: 15, hpK: 60 }, casts: [[.9, 'hellfire'], [3.1, 'wave'], [5.3, 'oath']],
+    cam: { a: [Math.PI - .5, Math.PI + .3], d: [16, 20], h: [6, 9.5], look: 3, lookK: .45, fov: 32 } },
 ];
 const val = (v, k) => (Array.isArray(v) ? lerp(v[0], v[1], k) : v);
 
@@ -170,6 +172,30 @@ async function wearSet(setId, rarity = 'l', weaponCat = 'sword1', armour = true)
   for (const cat of ['helmet', 'body', 'boots', 'wings', 'shield']) { const id = C.makeId(`set_${setId}_${cat}`, null, suf); if (!id) continue; H.addGear(id); H.wear(id); }
   G.player.wearGear?.();
   return { weapon: H.weapon, gear: { ...H.gear } };
+}
+
+// the re-cut stands the camera 15-20 m out, where a tree or a bush can come between it and her: turn the shot's bearing by
+// the smallest step that keeps the line from the camera to what it looks at clear (main.js camPathHit) at its start,
+// middle and end (her walk, or the giant ahead of her, taken into account)
+function clearBearing(s) {
+  const G = g(), p = G.player, c = s.cam; if (!G.camPathHit) return 0;
+  const head = film.head, foeD = s.fight ? s.fight.d * (c.lookK ?? .45) : 0;
+  for (const dl of [0, .2, -.2, .4, -.4, .6, -.6, .85, -.85, 1.1, -1.1, 1.4, -1.4]) {
+    let clear = true;
+    for (const k of [0, .35, .7, 1]) {
+      const q = ease2(k), walk = (s.walk || 0) * s.sec * k;
+      const ax = p.pos.x + Math.sin(head) * walk, az = p.pos.z + Math.cos(head) * walk;
+      const lx = ax + Math.sin(head) * foeD, lz = az + Math.cos(head) * foeD;
+      const a = head + val(c.a, q) + dl, d = val(c.d, q), x = ax + Math.sin(a) * d, z = az + Math.cos(a) * d;
+      const gy = p.pos.y, y = Math.max(ground(x, z) + .35, gy + val(c.h, q));
+      const look = new THREE.Vector3(lx, Math.max(ground(lx, lz), gy) + val(c.look, q), lz);
+      const her = new THREE.Vector3(ax, ground(ax, az) + 1.2, az);
+      const cp = new THREE.Vector3(x, y, z);
+      if (G.camPathHit(cp, look) || G.camPathHit(cp, her)) { clear = false; break; }
+    }
+    if (clear) { log('bearing', s.id, dl); return dl; }
+  }
+  log('bearing', s.id, 'none clear'); return 0;
 }
 
 // once, before the first shot
@@ -223,7 +249,7 @@ export async function shot(j) {
     } else {
       base = film.head; ax = p.pos.x; az = p.pos.z; look = new THREE.Vector3(ax, 0, az);
     }
-    const a = base + val(c.a, q), d = val(c.d, q), x = ax + Math.sin(a) * d, z = az + Math.cos(a) * d;
+    const a = base + val(c.a, q) + (film.delta || 0), d = val(c.d, q), x = ax + Math.sin(a) * d, z = az + Math.cos(a) * d;
     const gy = p.pos.y, y = Math.max(ground(x, z) + .35, gy + val(c.h, q));
     look.y = Math.max(ground(look.x, look.z), gy) + val(c.look, q);
     camSet(new THREE.Vector3(x, y, z), look, val(c.fov, q));
@@ -257,6 +283,7 @@ export async function shot(j) {
   // the place comes in (drawn nothing, so quick), then a few drawn frames for the shaders and the camera to settle
   camAt(0); cut();
   if (!s.cont) await steps(s.warm ?? 150, true);
+  film.delta = clearBearing(s);
   spawnFoe();
   for (let i = 0; i < 3; i++) { tick(0); await V().step(1 / fps); }
   window.__tick = tick;
