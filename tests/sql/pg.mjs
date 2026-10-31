@@ -62,6 +62,27 @@ export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles 
     // every job quest passed in the character's saved world (20261106120000_server_checks.sql: job_advance asks for the quest;
     // the jobs tests that check other rules start past it). Needs that migration applied.
     jobQuestsDone(id) { this.q(`update public.characters set world = jsonb_set(case when jsonb_typeof(world) = 'object' then world else '{}'::jsonb end, '{quests}', jsonb_build_object('done', (select coalesce(jsonb_agg(quest_id order by quest_id), '[]'::jsonb) from private.job_quest))) where id = '${id}'`); },
+    // an unlocked ADMIN playing this character (20261113120000_character_roles.sql: admin is the character's role, while it is
+    // the one played, plus the code typed): role 'admin', the account's character played now, profiles.is_admin. Before that
+    // migration only the flag is set. unAdmin(uid, id): the role back to 'normal' (which ends the unlock).
+    makeAdmin(uid, id) {
+      this.q(`do $m$ begin
+        if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'characters' and column_name = 'role') then
+          update public.characters set role = 'admin' where id = '${id}';
+          insert into private.rt_active (account_id, character_id, at) values ('${uid}', '${id}', now())
+            on conflict (account_id) do update set character_id = excluded.character_id, at = excluded.at;
+        end if;
+        update public.profiles set is_admin = true where id = '${uid}';
+      end $m$`);
+    },
+    unAdmin(uid, id) {
+      this.q(`do $m$ begin
+        if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'characters' and column_name = 'role') then
+          update public.characters set role = 'normal' where id = '${id}';
+        end if;
+        update public.profiles set is_admin = false where id = '${uid}';
+      end $m$`);
+    },
     err(sql, uid) {
       try { this.q(sql, uid); return 'NO_ERROR'; }
       catch (e) { const m = String(e.stderr || e.message).match(/ERROR:\s+([A-Z_]+)/); return m ? m[1] : String(e.stderr || e.message).slice(0, 200); }

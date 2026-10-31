@@ -49,6 +49,10 @@ let browser = null;
 
 const client = (store = memStore()) => Object.assign(createClient({ url: s.url, key: s.keys.publishable, emailDomain: DOMAIN, storage: store }), { store });
 const q = (sql) => s.psql(sql, { user: 'supabase_admin' });
+// an unlocked ADMIN playing this character (20261113120000_character_roles.sql): role 'admin', played now, the code typed;
+// and back (role 'normal', which ends the unlock)
+const adminOn = (uid, cid) => q(`update public.characters set role = 'admin' where id = '${cid}'; insert into private.rt_active (account_id, character_id, at) values ('${uid}', '${cid}', now()) on conflict (account_id) do update set character_id = excluded.character_id, at = excluded.at; update public.profiles set is_admin = true where id = '${uid}'`);
+const adminOff = (uid, cid) => q(`update public.characters set role = 'normal' where id = '${cid}'; update public.profiles set is_admin = false where id = '${uid}'`);
 const rowOf = (id) => JSON.parse(q(`select row_to_json(x) from (select level, exp, play_seconds, level_reached_at, rev, extract(epoch from level_reached_at) as lra from public.characters where id = '${id}') x`));
 const report = (c, id, level, exp, secs = 0) => c.rpc('report_progress', { p_id: id, p_level: level, p_exp: exp, p_play_seconds: secs });
 const bucket = (id, credit, agoSec) => q(`update private.character_progress set credit = ${credit}, at = now() - interval '${agoSec} seconds' where character_id = '${id}'`);
@@ -146,10 +150,10 @@ try {
     ok('leaderboard_top shows the recorded level', top[0]?.name === 'Arete' && top[0].level === rowOf(cA.id).level, JSON.stringify(top.map((x) => [x.name, x.level])));
   }
 
-  // GM: report_progress's bypass (admin unlocked: profiles.is_admin, set here directly) and admin_set_level
+  // GM: report_progress's bypass (an unlocked ADMIN character played now: set here directly) and admin_set_level
   {
     ok('a player: admin_set_level is NOT_ADMIN', (await errCode(A.rpc('admin_set_level', { p_id: cB.id, p_level: 50 }))) === 'NOT_ADMIN' && rowOf(cB.id).level === 1);
-    q(`update public.profiles set is_admin = true where id = '${Bp.user.id}'`);
+    adminOn(Bp.user.id, cB.id);
     ok('a GM: a jump to 250 on their own character is not held to the rate', (await report(Bp, cB.id, 250, 7)).level === 250 && rowOf(cB.id).level === 250);
     ok('a GM: a lower level on their own character is allowed', (await report(Bp, cB.id, 200, 0)).level === 200 && rowOf(cB.id).level === 200);
     ok('a GM: the curve still holds (EXP_INVALID)', (await errCode(report(Bp, cB.id, 200, expFor(200)))) === 'EXP_INVALID');
@@ -166,7 +170,7 @@ try {
     const logged = q(`select string_agg(action, ',' order by at) from private.admin_log where user_id = '${Bp.user.id}'`);
     ok('the GM\'s level changes are logged (private.admin_log)', (logged.match(/set_level/g) || []).length === 2 && (logged.match(/report_progress/g) || []).length === 2, logged);
     ok('the player is back to their own rules after admin_set_level (5 -> 4 is LEVEL_DOWN)', (await errCode(report(A, cA.id, 4, 0))) === 'LEVEL_DOWN');
-    q(`update public.profiles set is_admin = false where id = '${Bp.user.id}'`);
+    adminOff(Bp.user.id, cB.id);
     ok('a GM who locks admin again is held to the rules (200 -> 100: LEVEL_DOWN)', (await errCode(report(Bp, cB.id, 100, 0))) === 'LEVEL_DOWN');
   }
   // drachmas: the purse goes with the reports (differences, so the server's own charges stay), through a bucket of its own
@@ -218,7 +222,7 @@ try {
     ok('drachmas: spending is never held back (an empty bucket, 5,000 -> 1,000)', r.drachma === 1000 && r.drachma_held === 0);
     // GM
     ok('drachmas: a player cannot use admin_set_drachma (NOT_ADMIN)', (await errCode(C.rpc('admin_set_drachma', { p_id: cA.id, p_drachma: 99999 }))) === 'NOT_ADMIN');
-    q(`update public.profiles set is_admin = true where id = '${C.user.id}'`);
+    adminOn(C.user.id, cC.id);
     r = await rd(1000 + 200000, 1000, S2);
     ok('drachmas: a GM is not held to the bucket (+200,000 at once)', r.drachma === 201000 && r.drachma_held === 0);
     r = await C.rpc('admin_set_drachma', { p_id: cA.id, p_drachma: 777 });
@@ -227,7 +231,7 @@ try {
       && (await errCode(C.rpc('admin_set_drachma', { p_id: '00000000-0000-4000-8000-000000000000', p_drachma: 5 }))) === 'NOT_FOUND');
     const logged = q(`select string_agg(action, ',' order by id) from private.admin_log where user_id = '${C.user.id}'`);
     ok('drachmas: the GM\'s changes are logged', logged === 'report_progress,set_drachma', logged);
-    q(`update public.profiles set is_admin = false where id = '${C.user.id}'`);
+    adminOff(C.user.id, cC.id);
     ok('drachmas: the owner\'s next report (no drachmas in it) keeps the GM\'s 777', (await report(A, cA.id, 5, 0)).drachma === 777);
   }
   ok('the tables are not reachable through the API', (await errCode(A.select('character_progress?select=*'))) !== 'NO_ERROR' && (await errCode(A.rpc('progress_rate', { p_level: 1 }))) !== 'NO_ERROR');
