@@ -24,6 +24,7 @@ export const PLACE = {
   // the lessons of jobs 3-5 (jobs/lessons_kit.js): the far mainland, the islands and the hardest places
   pella: [0, -.865, 80], dodona: [-.55, -.6, 105], naxos: [.469, .07, 110], kos: [.75, .24, 115], mykonos: [.5, -.04, 120], kastoria: [-.645, -.705, 130],
   chios: [.628, -.323, 170], kerkyra: [-.789, -.6, 175], mytilene: [.615, -.481, 190], gorgon: [.205, .505, 255], hesperides: [-.914, -.4, 290],
+  noreturn: [.283, .311, 130], // (the Island of No Return: the rogue's and the mage's job-3 lessons, jobs/lessons_kit_rm.js)
   marathon: [1000 / HALF, 150 / HALF, 5], grove: [1080 / HALF, -640 / HALF, 5], den: [760 / HALF, -60 / HALF, 5], hecate: [680 / HALF, -400 / HALF, 5],
 };
 export const HALL_OF_MASTER = { kallimachos: 'marathon', atalanta: 'grove', teucer: 'grove', autolycus: 'den', circe: 'hecate', iaso: 'hecate' };

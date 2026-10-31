@@ -1,6 +1,6 @@
 // BETA ONLINE JOBS: the skill economy, phase 1 (Roy 30.10, on the proposal fixes-3010/skill-economy/proposal.md and its last
 // section "עדכונים מרועי"). ONLINE ONLY: read by the halls' trainers and the towns' priests (jobshops.js), the lessons
-// (lessons.js) and the server's source table (tools/skill_sources.mjs -> 20261108130000_skill_economy.sql). Pure data and
+// (lessons.js) and the server's source table (tools/skill_sources.mjs -> the latest migration that refills it). Pure data and
 // arithmetic: node imports it as it is (the tests, the tool), the browser the same file.
 //
 // Where each of the 217 job skills comes from (sourceOf / SOURCE), and what it costs:
@@ -13,8 +13,8 @@
 //   arrow    Golden Net / Plague Arrows: Teucer's gryphon / hydra arrow quests teach them      TEMPLE_PRICE x 1.5
 //   lesson   everything else (112 skills): a lesson quest for each pair, then the trainer     TEMPLE_PRICE x 1.5
 // (x1.5, x2, x3: rounded to 500, the proposal's rule.) There is NO play-time learning clock (Roy 30.10): the pace comes from the
-// prices and the quests' length only. Above job 1 the hall sells nothing without its quest; a lesson not built yet (the rogue's and
-// mage's tiers 3-5, a later phase: LESSON_BUILT) is sold nowhere.
+// prices and the quests' length only. Above job 1 the hall sells nothing without its quest; a lesson not built yet (one not in
+// LESSON_BUILT) is sold nowhere.
 import { JOB_SKILLS } from './jobskills.js';
 import { FREE } from './jobt1data.js';
 import { FREE_WAR } from './jobs/warrior_data.js';
@@ -116,12 +116,14 @@ export const ultQuest = (o) => (o.job === 'mage' ? `q_ult_mag_${o.tier}_${o.path
 // skill at the end of a tier is a lesson of its own. Lesson b of a tier asks for lesson a first. The quest opens at the level
 // of its first skill. Ids as the proposal's table: q_lesson_<job>[_<path>]_<tier><a|b|c> (the mage's shared ones without a path).
 // Only the lessons in LESSON_BUILT exist as quests (jobs/lessons_all.js); the others' skills are sold nowhere until they do.
-// tiers whose lessons are in the game, by job ('*': every job's): job 2 (phase 1, lessons_t2.js); the warrior's and the
-// archer's jobs 3-5 (lessons_t345_war.js, lessons_t345_arc.js)
+// tiers whose lessons are in the game, by job ('*': every job's): job 2 (phase 1, lessons_t2.js); jobs 3-5 of every job (the
+// warrior's and the archer's: lessons_t345_war.js, _arc.js; the rogue's and the mage's: lessons_t345_rog.js, _mag.js)
 export const LESSON_BUILT = {
   '*': [2],
   warrior: [3, 4, 5],
   archer: [3, 4, 5],
+  rogue: [3, 4, 5],
+  mage: [3, 4, 5],
 };
 export const lessonBuilt = (job, tier) => [...(LESSON_BUILT['*'] || []), ...(LESSON_BUILT[job] || [])].includes(+tier);
 const RAW = {};
