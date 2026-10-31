@@ -111,6 +111,8 @@ class GameManager extends EventEmitter {
     const manifest = openManifest(m.bytes, s.bytes.toString('utf8'), this.o.publicKey, {
       assetPrefix: cfg.assetPrefix, platform: this.o.platform, launcherVersion: this.o.launcherVersion,
     });
+    // the exact signed bytes, kept by the HERCULES phase next to the game (lib/hercules.js re-checks them offline)
+    Object.defineProperty(manifest, 'signed', { value: { bytes: m.bytes, sig: s.bytes.toString('utf8') }, enumerable: false });
     await this.writeState({ lastCheck: { at: new Date().toISOString(), serial: manifest.serial, round: manifest.game.round, tag: manifest.game.tag } }).catch(() => {});
     return manifest;
   }

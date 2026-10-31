@@ -50,7 +50,6 @@
     $('#lm-p').textContent = T.lang_first;
     for (const [id, k] of [['#w-min', 'w_min'], ['#w-close', 'w_close']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
     winState(document.body.classList.contains('maxed'));
-    $('#online-more').setAttribute('aria-label', T.online_more); $('#online-more').title = T.online_more;
     caption();
     window.SO_ACCOUNT?.lang(T, L);
     if (model) render(model); else renderOnline(null);
@@ -86,8 +85,10 @@
     } else if (inst.status === 'ready' && hasUpdate(m) && !m.game.launching) {
       kind = 'update'; label = T.update; sub = fill(T.sub_update, { v: remote.round });
     } else if (inst.status === 'ready') {
-      if (m.game.running) sub = m.game.mode === 'online' ? T.sub_ready : T.sub_playing; // BETA ONLINE's window says so on its own button
-      else if (m.game.launching) { sub = m.game.mode === 'online' ? T.sub_ready : T.sub_launching; disabled = true; }
+      // a launch in progress (HERCULES checks, the splash, the game starting): both buttons wait, whichever was pressed
+      const launching = !!(m.launch && m.launch.busy) || (m.game.launching && !m.game.running);
+      if (m.game.running) sub = m.game.mode === 'online' ? T.sub_ready : T.sub_playing; // ONLINE's window says so on its own button
+      else if (launching) { sub = m.launch && m.launch.mode === 'online' ? T.sub_ready : T.sub_launching; disabled = true; }
     } else if (inst.status === 'damaged') {
       kind = 'repair'; label = T.repair; sub = fill(T.sub_repair, { n: inst.problems });
     } else if (inst.status === 'partial') {
@@ -100,6 +101,7 @@
     P.dataset.kind = kind; pt.textContent = label; ps.textContent = sub; P.disabled = disabled;
     P.classList.toggle('ready', kind === 'campaign' && !disabled && !m.game.running && !m.game.launching);
     renderOnline(m, { kind, disabled, sub });
+    renderHercules(m);
     // the install panel takes the place of the mode buttons while it is open
     const panelOpen = !!m.installPanel && !busyJob;
     $('#ipanel').hidden = !panelOpen; $('#modes').hidden = panelOpen; $('#status').hidden = panelOpen;
@@ -131,14 +133,22 @@
   }
   $('#logout').onclick = () => api.auth(model?.account?.username ? 'signout' : 'to-signin');
 
-  function act(label, name, arg, cls = 'chip') { const b = el('button', cls, label); b.type = 'button'; b.onclick = () => api.action(name, arg); return b; }
+  function act(label, name, arg, cls = 'chip') { const b = el('button', cls, label); b.type = 'button'; b.dataset.a = name; b.onclick = () => api.action(name, arg); return b; }
 
   function renderStatus(m) {
     const inst = m.install, job = m.job, remote = m.remote, v = versionOf(m);
     const st = $('#status'), text = $('#status-text'), bar = $('#pbar'), fillEl = $('#pbar-fill'), meta = $('#st-meta'), acts = $('#st-acts');
     let tone = 'idle', msg = '', prog = null, indet = false; meta.textContent = ''; acts.textContent = '';
     const metaBit = (s) => { const sp = el('span'); sp.textContent = s; meta.append(sp); };
-    if (job) {
+    const lch = m.launch || {};
+    renderPhases(m);
+    if (lch.busy) {
+      // the launch gate (lib/launch.js): HERCULES' checks with their real progress (bytes hashed), then the splash and the game
+      tone = 'busy';
+      if (lch.state === 'HERCULES_CHECKING') { msg = T.s_l_check; if (lch.progress && lch.progress.total > 0) { prog = [lch.progress.done, lch.progress.total]; metaBit(fmtPct(lch.progress.done, lch.progress.total)); } else indet = true; }
+      else if (lch.state === 'HERCULES_READY' || lch.state === 'SPLASH_VISIBLE') { msg = T.s_l_ready; indet = true; }
+      else { msg = T.s_l_starting; indet = true; }
+    } else if (job) {
       tone = 'busy';
       const ph = job.phase;
       if (job.kind === 'verify') { msg = T.s_verify; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
@@ -156,6 +166,16 @@
       else if (ph === 'installing') { msg = T.s_installing; if (job.total > 0) { prog = [job.done, job.total]; metaBit(fill(T.m_files, { done: job.done, total: job.total })); } else indet = true; }
       else if (ph === 'verifying-update') { msg = T.s_verifying_update; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
       else if (ph === 'rolling-back') { msg = T.s_rollback; indet = true; tone = 'warn'; }
+      else if (/^hercules-/.test(ph)) {
+        // phase 2, HERCULES Anti-Cheat: real numbers (bytes hashed / downloaded, files moved)
+        msg = { 'hercules-verify': T.s_h_verify, 'hercules-download': T.s_h_download, 'hercules-install': T.s_h_install, 'hercules-check': T.s_h_check, 'hercules-done': T.s_h_check }[ph] || T.s_h_check;
+        if (job.total > 0) {
+          prog = [job.done, job.total]; metaBit(fmtPct(job.done, job.total));
+          if (ph === 'hercules-install') metaBit(fill(T.m_files, { done: job.done, total: job.total })); else metaBit(fill(T.m_bytes, { done: fmtBytes(job.done), total: fmtBytes(job.total) }));
+        } else indet = true;
+        if (job.retry) msg = fill(T.s_retry, { n: job.retry + 1 });
+        if (ph === 'hercules-download') acts.append(act(T.a_cancel, 'cancel', null, 'chip ghost'));
+      }
       else { msg = T.s_plan; indet = true; }
     } else if (m.phase === 'initializing') { tone = 'busy'; msg = T.s_init; indet = true; }
     else if (m.phase === 'checking') { tone = 'busy'; msg = T.s_check; indet = true; }
@@ -163,7 +183,8 @@
     else if (m.game.running) { tone = 'ok'; msg = T.s_playing; }
     else if (m.notice && m.notice.kind === 'error') {
       tone = 'error'; msg = T['e_' + m.notice.code] || T.e_ERROR;
-      if (['OFFLINE', 'SERVER', 'STALLED', 'INCOMPLETE', 'HTTP', 'HASH_MISMATCH', 'BUSY', 'NO_SPACE'].includes(m.notice.code)) acts.append(act(T.a_retry, 'retry', 'job'));
+      if (['OFFLINE', 'SERVER', 'STALLED', 'INCOMPLETE', 'HTTP', 'HASH_MISMATCH', 'BUSY', 'NO_SPACE', 'H_NETWORK', 'H_DAMAGED', 'H_BUSY', 'H_ERROR'].includes(m.notice.code)) acts.append(act(T.a_retry, 'retry', 'job'));
+      if (m.notice.code === 'H_VERSION_MISMATCH' && inst.status === 'ready') acts.append(act(T.a_h_update, 'hercules-repair'));
       if (['LAUNCH_FAILED', 'ENTRY_MISSING'].includes(m.notice.code) && inst.status === 'ready') acts.append(act(T.a_repair, 'repair'));
       acts.append(act(T.a_dismiss, 'dismiss', null, 'chip ghost'));
     } else if (m.game.error) {
@@ -171,7 +192,14 @@
       if (inst.status === 'ready') acts.append(act(T.a_repair, 'repair', null, 'chip ghost'));
     } else if (m.notice && m.notice.kind === 'ok') { tone = 'ok'; msg = T['n_' + m.notice.code] || ''; }
     else if (m.notice && m.notice.kind === 'info') { tone = 'busy'; msg = T['n_' + m.notice.code] || ''; indet = true; }
-    else if (inst.status === 'ready') {
+    else if (inst.status === 'ready' && m.hercules && ['missing', 'damaged', 'incompatible'].includes(m.hercules.status)) {
+      // the game is there but HERCULES is not ready: say so before anything else (CAMPAIGN / ONLINE would stop at the gate)
+      tone = 'warn';
+      const hs = m.hercules.status;
+      msg = hs === 'missing' ? T.s_h_missing : hs === 'damaged' ? T.s_h_damaged : T.s_h_mismatch;
+      if (hasUpdate(m)) acts.append(act(T.update, 'primary'));
+      else acts.append(act(hs === 'missing' ? T.a_h_install : hs === 'damaged' ? T.a_h_repair : T.a_h_update, hs === 'missing' ? 'hercules-install' : 'hercules-repair'));
+    } else if (inst.status === 'ready') {
       if (remote.state === 'ok' && remote.serial <= (inst.serial || 0)) { tone = 'ok'; msg = fill(T.s_uptodate, { v }); }
       else if (hasUpdate(m)) { tone = 'warn'; msg = fill(T.s_update, { v: remote.round, cur: inst.round }); acts.append(act(fill(T.a_play_old, { v: inst.round }), 'campaign', null, 'chip ghost')); }
       else if (m.launcher.tooOld) { tone = 'warn'; msg = fill(T.s_too_old, { v }); }
@@ -298,64 +326,130 @@
     document.addEventListener('visibilitychange', () => { if (!show.cur) return; if (document.hidden) show.cur.pause(); else if (!show.held) show.cur.play().catch(() => {}); });
   }
 
-  // ---------- ONLINE notice (in-launcher dialog, focus kept inside, Esc closes) ----------
-  let lastFocus = null;
-  function openModal() { lastFocus = document.activeElement; $('#modal').hidden = false; $('#m-ok').focus(); }
-  function closeModal() { $('#modal').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-  // ---------- BETA ONLINE (v31b, Roy): the arrow next to ONLINE opens a small menu, ONLINE / BETA ONLINE ----------
-  // Choosing BETA ONLINE turns the ONLINE button into BETA ONLINE, which starts the installed game in online mode
-  // (main.js 'online' -> soShell.mode 'online' -> js/mode.js gameMode()). It is remembered here ('so-launcher-online');
-  // choosing ONLINE again brings back the coming-soon notice. Like CAMPAIGN, it only starts an installed, ready game.
-  const OKEY = 'so-launcher-online';
-  let beta = false;
-  try { beta = localStorage.getItem(OKEY) === 'beta'; } catch { beta = false; }
+  // ---------- ONLINE (HERCULES brief, Roy 31.10): the online game (the beta, as its tag says), through the same launch
+  // gate as CAMPAIGN (main.js 'online' -> LaunchCoordinator -> soShell.mode 'online' -> js/mode.js). Enabled exactly when
+  // CAMPAIGN is: the game installed and ready, nothing being installed over it, no launch in progress. ----------
   let primaryNow = null;
   function renderOnline(m, prim = primaryNow) {
     primaryNow = prim;
     const O = $('#online'), ot = $('#online-t'), os = $('#online-s'), tag = $('#online-tag');
-    O.classList.toggle('beta', beta); $('#online-more').classList.toggle('beta', beta);
-    for (const b of document.querySelectorAll('#online-menu .lopt')) b.setAttribute('aria-checked', String((b.dataset.m === 'beta') === beta));
-    tag.textContent = beta ? T.beta_tag : T.soon; tag.classList.toggle('is-beta', beta); os.hidden = !beta;
-    if (!beta) { ot.textContent = T.online; ot.removeAttribute('lang'); O.setAttribute('aria-haspopup', 'dialog'); O.disabled = false; O.title = ''; return; }
-    ot.textContent = T.beta_online; ot.lang = 'en'; O.removeAttribute('aria-haspopup'); // Latin in both languages (no dir: it lines up with the sub-line)
-    // enabled exactly when CAMPAIGN is (the game installed and ready, nothing being installed over it)
-    const ok = !!(m && prim && prim.kind === 'campaign' && !prim.disabled);
-    let sub = T.sub_beta;
+    ot.textContent = T.online; ot.lang = L === 'he' ? 'he' : L === 'es' ? 'es' : 'en';
+    tag.textContent = T.beta_tag;
+    const ok = !!(m && prim && prim.kind === 'campaign' && !prim.disabled && !(m.launch && m.launch.busy));
+    let sub = T.sub_online;
     if (!m || !prim || prim.kind === 'busy') sub = prim ? prim.sub : T.sub_wait;
     else if (!ok && m.install.status !== 'ready') sub = T.sub_beta_install;
     else if (!ok && prim.kind === 'update') sub = T.sub_beta_update;
-    else if (m.game.launching) sub = m.game.mode === 'online' ? T.sub_launching : prim.sub;
+    else if (m.launch && m.launch.busy) sub = m.launch.mode === 'online' ? T.sub_launching : prim.sub;
     else if (m.game.running && m.game.mode === 'online') sub = T.sub_playing;
-    os.textContent = sub; O.title = sub; O.disabled = !ok; // the line is the button's description (option 7 shows only the name and the tag)
+    os.textContent = sub; O.title = sub; O.disabled = !ok;
   }
-  function chooseOnline(v) {
-    beta = v === 'beta';
-    try { if (beta) localStorage.setItem(OKEY, 'beta'); else localStorage.removeItem(OKEY); } catch { /* kept for this session only */ }
-    renderOnline(model);
+  $('#online').onclick = () => api.action('online');
+
+  // ---------- HERCULES Anti-Cheat: the gate's error dialog, the completion notice, the footer line ----------
+  function renderPhases(m) {
+    // the two phases of an install / update / repair: the game's files, then HERCULES (its own, real work)
+    const job = m.job && m.job.kind !== 'verify' ? m.job : null, box = $('#phases');
+    box.hidden = !job;
+    if (!job) return;
+    const herc = job.step === 'hercules';
+    $('#ph-game').dataset.st = job.kind === 'hercules' ? 'skip' : herc ? 'done' : 'active';
+    $('#ph-herc').dataset.st = herc ? 'active' : 'todo';
+    $('#ph-game').setAttribute('aria-current', String(!herc)); $('#ph-herc').setAttribute('aria-current', String(herc));
   }
-  $('#online').onclick = () => { if (beta) api.action('online'); else openModal(); };
-  const omenu = $('#online-menu'), obtn = $('#online-more');
-  const omenuOpen = (on, focus) => {
-    omenu.hidden = !on; obtn.setAttribute('aria-expanded', String(on));
-    if (on) (omenu.querySelector('[aria-checked="true"]') || omenu.querySelector('.lopt')).focus();
-    else if (focus) obtn.focus();
-  };
-  obtn.onclick = () => omenuOpen(omenu.hidden);
-  for (const b of omenu.querySelectorAll('.lopt')) b.onclick = () => { chooseOnline(b.dataset.m); omenuOpen(false); $('#online').focus(); };
-  omenu.addEventListener('keydown', (e) => {
-    const it = [...omenu.querySelectorAll('.lopt')], i = it.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); omenuOpen(false, true); }
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length].focus(); }
-    else if (e.key === 'Tab') omenuOpen(false);
-  });
-  document.addEventListener('pointerdown', (e) => { if (!omenu.hidden && !e.target.closest('#online-w')) omenuOpen(false); });
-  window.addEventListener('blur', () => { if (!omenu.hidden) omenuOpen(false); });
-  $('#m-ok').onclick = closeModal;
-  $('#modal').addEventListener('click', (e) => { if (e.target === $('#modal')) closeModal(); });
+  const probText = (p) => `${p.path} — ${(T.prob && T.prob[p.problem]) || p.problem}`;
+  function details(listEl, wrap, items, detail) {
+    listEl.textContent = '';
+    for (const p of (items || []).slice(0, 12)) listEl.append(el('li', '', probText(p)));
+    if (detail) listEl.append(el('li', '', String(detail)));
+    return !!listEl.children.length;
+  }
+  let hmOpen = false, hnOpen = false, hmDet = false;
+  // the dialogs' buttons are drawn again on every update: the one that had the focus gets it back
+  const keptFocus = (box) => { const a = document.activeElement; return a && box.contains(a) && a.dataset.a ? a.dataset.a : null; };
+  const refocus = (acts, name) => { if (!name) return; const b = acts.querySelector(`button[data-a="${name}"]:not(:disabled)`); if (b) b.focus(); };
+  function trapFocus(box) { const b = box.querySelector('.h-acts button:not(:disabled)'); if (b) b.focus(); }
+  function renderHercules(m) {
+    // the footer: the installed HERCULES and its state (only once the game is installed)
+    const hb = $('#b-herc'), h = m.hercules || {};
+    hb.hidden = m.install.status !== 'ready' || !h.status || h.status === 'unknown';
+    if (!hb.hidden) {
+      $('#b-herc-t').textContent = h.status === 'ready' ? fill(T.b_herc_ok, { v: h.version }) : h.status === 'missing' ? T.b_herc_missing : h.status === 'damaged' ? T.b_herc_damaged : T.b_herc_mismatch;
+      hb.dataset.st = h.status;
+    }
+    // the launch gate's error: nothing started; only what can really be done is offered
+    const err = m.launch && m.launch.error, box = $('#hmodal');
+    const showErr = !!err && !m.job;
+    if (showErr) {
+      const code = err.code;
+      $('#hm-h').textContent = T.hm_title;
+      const canFix = m.remote.state === 'ok';
+      let p = T['he_' + code] || T.he_ERROR;
+      const fixable = ['MISSING', 'DAMAGED', 'VERSION_MISMATCH', 'INIT_FAILED', 'GAME_DAMAGED'].includes(code);
+      if (fixable && !canFix) p += ' ' + T.he_NETWORK;
+      $('#hm-p').textContent = p;
+      const has = details($('#hm-list'), $('#hm-det'), err.details, err.detail);
+      $('#hm-det').hidden = !(has && hmDet);
+      const acts = $('#hm-acts'), had = keptFocus(box); acts.textContent = '';
+      if (fixable && canFix) {
+        const lab = code === 'MISSING' ? T.a_h_install : code === 'VERSION_MISMATCH' ? T.a_h_update : code === 'GAME_DAMAGED' ? T.a_g_repair : T.a_h_repair;
+        acts.append(act(lab, 'hercules-repair', null, 'slab'));
+      }
+      if (code !== 'NO_KEY' && code !== 'MODE_INVALID') acts.append(act(T.h_retry, 'launch-retry', null, fixable && canFix ? 'chip' : 'slab'));
+      if (has) { const d = el('button', 'chip ghost', hmDet ? T.h_hide : T.h_details); d.type = 'button'; d.dataset.a = 'details'; d.setAttribute('aria-expanded', String(hmDet)); d.onclick = () => { hmDet = !hmDet; renderHercules(model); }; acts.append(d); }
+      acts.append(act(T.h_close, 'launch-dismiss', null, 'chip ghost'));
+      const ex = el('button', 'chip ghost', T.h_exit); ex.type = 'button'; ex.dataset.a = 'exit'; ex.onclick = () => api.win('close'); acts.append(ex);
+      box.dataset.code = code;
+      refocus(acts, had);
+    }
+    box.hidden = !showErr;
+    if (showErr && !hmOpen) trapFocus(box);
+    if (!showErr) hmDet = false;
+    hmOpen = showErr;
+    // the mandatory notice after an installation: verify HERCULES before playing
+    const n = m.herculesNotice, nb = $('#hnotice');
+    const showN = !!n && !m.job && !showErr;
+    if (showN) {
+      const acts = $('#hn-acts'), had = keptFocus(nb); acts.textContent = '';
+      const bar = $('#hn-bar');
+      bar.hidden = n.stage !== 'verifying';
+      $('#hn-det').hidden = true;
+      if (n.stage === 'verified') {
+        $('#hn-h').textContent = T.hn_verified_h; $('#hn-p').textContent = fill(T.hn_verified, { v: n.version || '' });
+        acts.append(act(T.hn_ok, 'hercules-notice-close', null, 'slab'));
+      } else if (n.stage === 'failed') {
+        $('#hn-h').textContent = T.hn_failed_h; $('#hn-p').textContent = T['he_' + n.code] || T.he_ERROR;
+        $('#hn-det').hidden = !details($('#hn-list'), $('#hn-det'), n.problems, n.detail);
+        acts.append(act(T.hn_go, 'hercules-verify', null, 'chip'));
+        if (m.remote.state === 'ok') acts.append(act(T.hn_repair, 'hercules-repair', null, 'slab'));
+      } else {
+        $('#hn-h').textContent = T.hn_title;
+        $('#hn-p').textContent = n.stage === 'verifying' ? T.hn_verifying : T.hn_p + (n.upToDate ? ' ' + fill(T.hn_uptodate, { v: n.version || '' }) : '');
+        const go = act(T.hn_go, 'hercules-verify', null, 'slab'); go.disabled = n.stage === 'verifying'; acts.append(go);
+        if (n.stage === 'verifying') {
+          const pr = n.progress || {}, pct = pr.total > 0 ? Math.min(100, (pr.done / pr.total) * 100) : 0;
+          $('#hn-fill').style.width = `${pct}%`; bar.setAttribute('aria-valuenow', String(Math.floor(pct)));
+        }
+      }
+      nb.dataset.stage = n.stage;
+      refocus(acts, had);
+    }
+    nb.hidden = !showN;
+    if (showN && (!hnOpen || nb.dataset.focused !== n.stage)) { nb.dataset.focused = n.stage; trapFocus(nb); }
+    hnOpen = showN;
+  }
+  // Tab stays inside an open HERCULES dialog; Esc closes the error (the notice stays until HERCULES is verified)
   document.addEventListener('keydown', (e) => {
-    if ($('#modal').hidden) return;
-    if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
-    if (e.key === 'Tab') { e.preventDefault(); $('#m-ok').focus(); }
+    const box = !$('#hmodal').hidden ? $('#hmodal') : !$('#hnotice').hidden ? $('#hnotice') : null;
+    if (!box) return;
+    if (e.key === 'Escape') { e.preventDefault(); if (box.id === 'hmodal') api.action('launch-dismiss'); else if (model?.herculesNotice?.stage === 'verified') api.action('hercules-notice-close'); }
+    if (e.key === 'Tab') {
+      const bs = [...box.querySelectorAll('button:not(:disabled)')];
+      if (!bs.length) return;
+      e.preventDefault();
+      const i = bs.indexOf(document.activeElement);
+      bs[(i + (e.shiftKey ? bs.length - 1 : 1) + bs.length) % bs.length].focus();
+    }
   });
 
   // ---------- wiring ----------
