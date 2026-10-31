@@ -1,8 +1,9 @@
 /* =====================================================================================
    HUD options (Roy 30.10: "more options for a new HUD ... denser, while everything reads better ... 5 options"; 31.10: 6 and 7).
-   js/hudopts.js puts one class on #ui: hud-o1 ... hud-o7 (?hud=1 ... ?hud=7); without it nothing here applies and the HUD
-   is today's. Every option: the HP / MP figures and the bar labels are one text, the OBJECTIVE gold in the pixel caps
-   (var(--gold), var(--font-num), 700), nothing under 12 px; the skill and potion icons keep their 48 px inside their squares.
+   js/hudopts.js puts one class on #ui: hud-o1 ... hud-o8 (?hud=1 ... ?hud=8; with no flag HUD_DEFAULT, now 8); ?hud=0
+   leaves it off, and nothing here applies: the HUD before 31.10. Options 1-7: the HP / MP figures and the bar labels are
+   one text, the OBJECTIVE gold in the pixel caps (var(--gold), var(--font-num), 700), nothing under 12 px; the skill and
+   potion icons keep their 48 px inside their squares.
    The ornaments are js/hudopts.js's pixel sprites (--ho-*), on pseudo-elements: no markup changes.
    ===================================================================================== */
 
@@ -385,7 +386,7 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o8:not(:has(#touch)) .hud-bottom { width: max-content; }
 #ui.hud-o8:not(:has(#touch)) .dock { flex-direction: row; align-items: stretch; direction: ltr; }
 #ui.hud-o8:not(:has(#touch)) #stats { flex: none; gap: 8px; padding: 7px 14px 7px 10px; }
-#ui.hud-o8:not(:has(#touch)) #stats::after { left: auto; right: -1px; top: 12px; bottom: 12px; width: 2px; height: auto; box-shadow: 2px 0 0 rgba(255, 246, 223, .75); }
+#ui.hud-o8:not(:has(#touch)) #stats::after { left: auto; right: -1px; top: 12px; bottom: 12px; width: 1px; height: auto; } /* (today's rule, 1 px of faint gold, turned upright) */
 #ui.hud-o8:not(:has(#touch)) .bars { flex: none; width: var(--o8-bars, 262px); grid-template-columns: minmax(0, 1fr); gap: 3px; }
 #ui.hud-o8:not(:has(#touch)) .bar.hp { grid-area: 1 / 1; }
 #ui.hud-o8:not(:has(#touch)) .bar.mp { grid-area: 2 / 1; }
@@ -397,5 +398,11 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o8:not(:has(#touch)) #skillbar.many .skslots { gap: 5px; }
 #ui.hud-o8:not(:has(#touch)) #skillbar.lots .skslots { gap: 4px; row-gap: 10px; }
 #ui.hud-o8:not(:has(#touch)) .slot.skill.ult { margin-inline: 4px; }
+/* Roy 31.10 ("round the skill squares' corners very slightly, so they aren't totally square"): the skill and potion slots'
+   frame rounds 8 px (the coloured ring inside today's 3 px dark edge comes out about 4 px round); the icon (inset 2 px)
+   and the cooldown and no-mana / wrong-weapon covers (inset 4 px) round with it, so no square corner pokes out */
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot, #ui.hud-o8:not(:has(#touch)) #skillbar .slot.recast { border-radius: 8px; }
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot .ic { border-radius: 3px; }
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot .cd, #ui.hud-o8:not(:has(#touch)) #skillbar .slot:is(.nomana, .wrong)::after { border-radius: 2px; }
 /* the "Received" cards stand just above the strip (it is wider than today's plate and would run under them at 1280) */
 #ui.hud-o8:not(:has(#touch)) #itemfeed { bottom: calc(max(108px, var(--dock, 100px) + 22px) + var(--saB)); }
