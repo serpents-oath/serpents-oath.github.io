@@ -6,7 +6,7 @@
 //   4. folded is the character's (g.flags.hudmin): it comes back after a real save and Continue (campaign slot 1)
 //   5. Hebrew (right to left) and Spanish online; no page errors
 //   PORT=12800 node tests/hudbar.mjs        (serves this folder itself on PORT)
-//   HUD=1..7   with that HUD option (?hud=N, js/hudopts.js)
+//   HUD=1..8   with that HUD option (?hud=N, js/hudopts.js)
 //   HSHOTS=<dir> the screenshots (default /mnt/project-files/serpents-oath/fixes-3010/hud-bar; HSHOTS=0: none)
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';

@@ -5,7 +5,11 @@
 // Options 6 and 7 (Roy 31.10: "option 2's arrangement, option 1's design, the HP / MP / EXP numbers inside the bars like
 // today; make 2 options of this"): option 2's layout (the level at the start of the stats, HP | MP over ST | EXP, the
 // stats over the skill row) in option 1's lacquer, Greek key and bronze rivets, the figures inside the bars.
-//   ?hud=1 ... ?hud=7   one option;  ?hud=0 or no flag: HUD_DEFAULT (today's HUD while it is 0)
+// Option 8 (Roy 31.10, replaces 1-7: "the design one to one as today, change nothing; the bars (mana, health, stamina,
+// EXP) and the level move to the left side, the gaps between the skill squares and between the bars tighter, so the whole
+// HUD comes out a bit smaller although nothing shrinks"): today's plate, colours, fonts, bars and slots at today's sizes,
+// laid out as one low strip, the level and the four bars stacked on the left of the skill row. Layout and spacing only.
+//   ?hud=1 ... ?hud=8   one option;  ?hud=0 or no flag: HUD_DEFAULT (today's HUD while it is 0)
 // To make an option the HUD everyone sees, set HUD_DEFAULT to its number (one line).
 export const HUD_DEFAULT = 0;
 
@@ -17,10 +21,11 @@ export const HUD_OPTIONS = {
   5: { name: 'Black-Figure', motif: 'amphora, owl, running wave', desc: 'Painted-vase colours: black glaze with terracotta bands, a narrow neck of bars over a wide body of skills, the level in an amphora and a running-wave border.' },
   6: { name: 'Meander Plate', motif: 'Greek key, bronze rivets', desc: "Option 2's arrangement on one lacquer plate: the level square and the HP | MP over ST | EXP bars above the skill row, the gold labels beside the bars, the figures inside them, a Greek-key edge along the top and a rivet at each corner." },
   7: { name: 'Meander Tiers', motif: 'Greek key, bronze rivets, stepped base', desc: "Option 2's arrangement as two stacked lacquer rails: a narrower stats rail stands on the wider skill rail like a stepped base, labels and figures both inside thicker bars, the Greek key on the top rail's crown and under the bottom rail." },
+  8: { name: 'Today, One Strip', motif: "today's plate", desc: "Today's HUD as it is, one low strip instead of two rows: the level medallion and the HP, MP, ST and EXP bars stacked on the left of the skill row, the gaps between the bars and between the skill squares tighter; nothing smaller." },
 };
 
-const MAX = 7;
-const CLASSES = [1, 2, 3, 4, 5, 6, 7].map((n) => 'hud-o' + n);
+const MAX = 8;
+const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => 'hud-o' + n);
 export function hudOption() {
   let n = HUD_DEFAULT;
   try { const q = new URLSearchParams(location.search).get('hud'); if (q != null && q !== '') n = +q; } catch { /* no location */ }
