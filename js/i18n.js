@@ -4,7 +4,10 @@ export let LANG = 'en';
 export function setLang(l) {
   LANG = l;
   document.documentElement.lang = l;
-  document.documentElement.dir = l === 'he' ? 'rtl' : 'ltr';
+  // Roy 31.10: "nothing in the game changes position according to the game's language, only the language changes": the
+  // page is left-to-right in every language (the minimap on the right, the chat on the left, rows and windows as in
+  // English). Hebrew text still reads right to left inside its own line (style.css, "Hebrew in a left-to-right page").
+  document.documentElement.dir = 'ltr';
 }
 // The language is the launcher's (Roy, v31b: it is chosen there only, never in the game). In order: ?lang= (tests, dev),
 // the launcher's choice (window.soShell.lang from launcher/app/game-preload.js), the player-wide stored language

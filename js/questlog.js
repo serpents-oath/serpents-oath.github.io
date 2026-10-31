@@ -253,7 +253,7 @@ export function installQuestLog(g, ui) {
     win?.clamp?.();
   }
   function detail(a, v) {
-    const backBtn = `<button type="button" class="qlback" data-a="back">${esc(LANG === 'he' ? '→' : '←')} ${tx(QX.back)}</button>`;
+    const backBtn = `<button type="button" class="qlback" data-a="back"><span aria-hidden="true">←</span><span>${tx(QX.back)}</span></button>`; // (← at the left in every language, Roy 31.10)
     if (!a && !v) return `${backBtn}<p class="qlnone">${tx(QX.pick)}</p>`;
     const Qs = g.quests, q = (a || v).q;
     const rv = withIcons(Qs.rewardView(q));

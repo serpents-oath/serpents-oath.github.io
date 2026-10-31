@@ -10,7 +10,7 @@
 //      language, the hero on the left in the temple brought closer (uilang, Roy 27.10)
 //   4. entering the world: a hamlet near Elaia, no skills, the chosen weapon, the world clock's hour; leaving saves and
 //      paints the picture again
-//   5. Hebrew (right to left, mirrored keys) and Spanish; the campaign's saves untouched throughout
+//   5. Hebrew (laid out as in English, Roy 31.10) and Spanish; the campaign's saves untouched throughout
 //   node tests/online_cd.mjs        (starts its own static server on PORT, default 8996, and the docker stack)
 // Prints one line per check and "ONLINE CD: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
@@ -301,11 +301,11 @@ try {
   {
     const { page, errors } = await signIn(ctx, 'Hera', 'hera-pass-123', 'lang=he&hour=10&still=1');
     let v = await view(page);
-    ok('Hebrew: the sanctuary in Hebrew, right to left (no "מחוברים בתור"), the last played (Kastor) chosen', /הדמויות שלך/.test(v.text) && !/מחוברים בתור/.test(v.text) && /כניסה לעולם/.test(v.text) && v.sel === 2 && (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
-    await page.keyboard.press('ArrowLeft'); await sleep(150);
-    v = await view(page); ok('Hebrew: Left is the next place (the temple is mirrored)', v.sel === 3);
+    ok('Hebrew: the sanctuary in Hebrew, laid out as in English, its lines right to left (no "מחוברים בתור"), the last played (Kastor) chosen', /הדמויות שלך/.test(v.text) && !/מחוברים בתור/.test(v.text) && /כניסה לעולם/.test(v.text) && v.sel === 2 && (await page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext')));
+    await page.keyboard.press('ArrowRight'); await sleep(150);
+    v = await view(page); ok('Hebrew: Right is the next place, as in English (the temple is not mirrored, Roy 31.10)', v.sel === 3);
     const bx = [(await rect(page, place(0))).x, (await rect(page, place(1))).x];
-    ok('Hebrew: the first place is on the right', bx[0] > bx[1], bx.join());
+    ok('Hebrew: the first place is on the left, as in English', bx[0] < bx[1], bx.join());
     await page.click(place(3)); await page.keyboard.press('Enter'); await page.waitForSelector('#title .cpanel', { timeout: 15000 }); await sleep(200);
     ok('Hebrew: the creator in Hebrew (gender-neutral: "המסע מתחיל")', /דמות חדשה/.test(await page.$eval('#title .cpanel', (e) => e.innerText)) && /המסע מתחיל/.test(await page.$eval('#title .cpanel', (e) => e.innerText)));
     { const L = await creatorLayout(page); ok('Hebrew: the creator\'s window stays on the right, the hero on the left (Roy 27.10 07:41)', layOk(L), JSON.stringify(L)); }

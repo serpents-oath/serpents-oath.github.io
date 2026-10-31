@@ -7,7 +7,7 @@
 //      character's (g.flags.qmin): it comes back after a real save and load (a campaign slot, Continue on the home screen)
 //   4. an item or a kill that counts toward a step shows "n/N name" centred, its middle at 25% of the screen's height;
 //      the next one updates it in place (1/3 -> 2/3); the last shows the step complete; it never takes a click
-//   5. Hebrew (right to left), Spanish online, a phone-size screen with the touch controls; no page errors
+//   5. Hebrew (the English layout, Hebrew lines right to left), Spanish online, a phone-size screen with the touch controls; no page errors
 //   6. quest-only items (js/questitems.js; online, Scythian Arrows' great feathers): a drop only for the quest's holder; at
 //      the count no more is taken (a pick-up, loot-all, a gift), "You already have 15/15 Great Feather"; never sold or
 //      traded (the game and the server's stand-in, qi_ ids too); gone when the quest is left or handed in
@@ -108,8 +108,8 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     await page.evaluate(() => __g.questLog.close()); await frames(page);
     await snap(page, 'tracker_one_minimised.png');
     // Roy 30.10: the X at the end corner closes the list, the fold sits just before it; U brings it back
-    const xg = await page.evaluate(() => { const x = document.querySelector('#tracker .tk-x')?.getBoundingClientRect(), f = document.querySelector('#tracker .tk-fold')?.getBoundingClientRect(); return x && f ? { x: x.left, f: f.left, rtl: document.documentElement.dir === 'rtl' } : null; });
-    ok('tracker: an X sits at the end corner with the fold just before it', xg && (xg.rtl ? xg.x < xg.f : xg.x > xg.f), JSON.stringify(xg));
+    const xg = await page.evaluate(() => { const x = document.querySelector('#tracker .tk-x')?.getBoundingClientRect(), f = document.querySelector('#tracker .tk-fold')?.getBoundingClientRect(); return x && f ? { x: x.left, f: f.left } : null; });
+    ok('tracker: an X sits at the end corner with the fold just before it', xg && xg.x > xg.f, JSON.stringify(xg));
     await page.click('#tracker .tk-x'); await frames(page);
     ok('tracker: the X closes the quest list', await page.evaluate(() => document.getElementById('tracker').classList.contains('hidden')));
     await page.keyboard.press('KeyU'); await frames(page, 4);
@@ -142,8 +142,8 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
 
     // ---- 5. Hebrew, phone size, touch
     await page.evaluate(async () => { const I = await import('/js/i18n.js'); I.setLang('he'); __g.ui.setTracker(__g.quests.trackerRows()); __g.questLog.open('q_boars'); await new Promise((r) => setTimeout(r, 300)); });
-    const he = await page.evaluate(() => ({ dir: document.documentElement.dir, title: document.querySelector('#questlog .whead h2')?.textContent.trim(), act: document.querySelector('#questlog .qlh')?.textContent, row: document.querySelector('#questlog .qlrow[data-q=q_boars] b')?.textContent, rect: (() => { const r = document.getElementById('questlog').getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; })() }));
-    ok('Hebrew: the log reads right to left, in Hebrew', he.dir === 'rtl' && he.title === 'יומן המשימות' && /פעילות/.test(he.act) && /חזירי בר/.test(he.row), JSON.stringify(he));
+    const he = await page.evaluate(() => ({ dir: document.documentElement.dir, ub: getComputedStyle(document.querySelector('#questlog .qlrow[data-q=q_boars] b')).unicodeBidi, listLeft: document.querySelector('#questlog .qllist')?.getBoundingClientRect().left < document.querySelector('#questlog .qldet')?.getBoundingClientRect().left, title: document.querySelector('#questlog .whead h2')?.textContent.trim(), act: document.querySelector('#questlog .qlh')?.textContent, row: document.querySelector('#questlog .qlrow[data-q=q_boars] b')?.textContent, rect: (() => { const r = document.getElementById('questlog').getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; })() }));
+    ok('Hebrew: the log laid out as in English (the list on the left), its Hebrew lines read right to left', he.dir === 'ltr' && he.ub === 'plaintext' && he.listLeft && he.title === 'יומן המשימות' && /פעילות/.test(he.act) && /חזירי בר/.test(he.row), JSON.stringify(he));
     ok('Hebrew: the window is on the screen', he.rect[0] >= 0 && he.rect[1] >= 0 && he.rect[2] <= 1280 && he.rect[3] <= 720, JSON.stringify(he.rect));
     await snap(page, 'questlog_he_desktop.png');
     await page.evaluate(() => __g.questLog.close());

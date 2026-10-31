@@ -158,7 +158,7 @@ try {
     while (Date.now() - T0 < 40000) { await page.waitForTimeout(700); const s = await sample(page); seen.add(s.idle.act || 'rest'); heads.push(s.head); }
     const t1 = (await sample(page)).idle;
     ok(`live ${lang}: the idle runs on its own (its clock moves, acts come and go, the head moves)`, t1.t > t0.t + 3 && seen.size >= 2 && range(heads) > .1, { t0: t0.t, t1: t1.t, seen: [...seen], head: range(heads).toFixed(2) });
-    if (lang === 'he') ok('live he: right to left', (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
+    if (lang === 'he') ok('live he: laid out as in English, Hebrew lines right to left (Roy 31.10)', await page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext'));
     ok(`live ${lang}: no page errors`, !errors.length, errors[0]?.slice(0, 200) || '');
     await ctx.close();
   }

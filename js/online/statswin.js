@@ -130,7 +130,7 @@ html[lang="he"] #statswin .whead .ribbon > span { font-size: 21px; letter-spacin
 #statswin .pts b { font: 700 30px/1 var(--font-num); color: var(--gold); text-shadow: 0 2px 0 #000; min-width: 2ch; }
 #statswin .pts.zero b { color: var(--parch-3); }
 #statswin .pts span { font: 600 15px/1.2 var(--font-body); color: var(--parch-hi); }
-#statswin .pts small { margin-inline-start: auto; font: 500 12px/1.2 var(--font-body); color: var(--parch-3); text-align: end; }
+#statswin .pts small { margin-inline-start: auto; font: 500 12px/1.2 var(--font-body); color: var(--parch-3); text-align: right; }
 #statswin .srows { flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 5px; padding: 6px 16px 4px; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
 #statswin .srow { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; align-items: center; gap: 1px 10px; padding: 4px 10px; border-radius: 10px; background: #2c1d24; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .22); }
 #statswin .srow.pend { box-shadow: inset 0 0 0 2px rgba(246, 214, 122, .7), 0 0 10px rgba(246, 214, 122, .18); }
@@ -144,11 +144,12 @@ html[lang="he"] #statswin .whead .ribbon > span { font-size: 21px; letter-spacin
 #statswin .srow.sec .ab { background: linear-gradient(#f2f5f8, #a9b4c2); }
 #statswin .srow.sec .role { color: #1a0f17; background: linear-gradient(#f2f5f8, #a9b4c2); }
 #statswin .nm small { font: 500 12px/1.2 var(--font-body); color: var(--parch-3); margin-inline-start: 6px; }
+html[lang="he"] #statswin .nm :is(small, .role) { margin-inline: 0 6px; } /* (a Hebrew line runs right to left: the badge and the line after the name sit to its left) */
 #statswin .ef { grid-column: 2; font: 500 12.5px/1.3 var(--font-body); color: var(--parch-2); }
 #statswin .ef i { margin: 0 6px; font-style: normal; color: var(--parch-3); }
 #statswin .ef .cap { color: var(--gold); }
 #statswin .ef em { font-style: normal; font-size: 11px; }
-#statswin .val { grid-row: span 2; min-width: 4.5ch; text-align: end; font: 700 18px/1 var(--font-num); color: var(--parch-hi); }
+#statswin .val { grid-row: span 2; min-width: 4.5ch; text-align: right; font: 700 18px/1 var(--font-num); color: var(--parch-hi); }
 #statswin .val small { display: block; margin-top: 3px; font: 700 12px/1 var(--font-num); color: var(--gold); }
 #statswin .btns { grid-row: span 2; display: flex; gap: 6px; }
 #statswin .pm { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; font: 700 20px/1 var(--font-num); color: #1a0f17; background: linear-gradient(var(--parch-hi), var(--parch-2)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .45), 0 0 0 2px #150c11; cursor: var(--cur-pointer, pointer); }
@@ -258,7 +259,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
     const now = S.preview(S.alloc), next = S.preview(Object.fromEntries(STAT_KEYS.map((k) => [k, S.alloc[k] + pend[k]])));
     if (!now || !next) return '';
     const lines = LINES.filter(([k, , f]) => f(now[k]) !== f(next[k])).map(([k, name, f]) =>
-      `<div class="pl" data-l="${k}"><span>${esc(t(name))}</span><b>${esc(f(now[k]))}</b><span class="ar">${LANG === 'he' ? '←' : '→'}</span><b class="to">${esc(f(next[k]))}</b></div>`);
+      `<div class="pl" data-l="${k}"><span>${esc(t(name))}</span><b>${esc(f(now[k]))}</b><span class="ar">→</span><b class="to">${esc(f(next[k]))}</b></div>`);
     if (next.speedRatio > FAST_RUN && now.speedRatio <= FAST_RUN) lines.push(`<div class="pl fastnote">${esc(t(SX.fast))}</div>`);
     return `<h4>${esc(t(SX.preview))}</h4>${lines.join('')}`;
   }

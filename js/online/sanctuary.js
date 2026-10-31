@@ -16,7 +16,7 @@
 //      each), Continue then asks for each in turn: the window that says it cannot be undone, the name typed, the delete
 //      button held for two seconds; the server compares the name again (delete_character);
 //   8. one key hint only: Enter enters the world.
-// Keys: left / right choose a place in the temple (mirrored in Hebrew), Enter enters the world or creates (in delete mode:
+// Keys: left / right choose a place in the temple (as seen, in every language), Enter enters the world or creates (in delete mode:
 // marks), down goes to Enter world and on to the bottom bar, up comes back; Delete starts delete mode; Esc leaves it.
 // The mouse: a character or a "+" (click to choose, double-click to enter or create), and every button.
 // Character creation (Phase D) is creator.js, on the same stage.
@@ -115,9 +115,8 @@ export function openSanctuary(root, opts) {
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
   const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
   addEventListener('resize', fit); fit();
-  const rtl = () => document.documentElement.dir === 'rtl';
   const still = opts.still || matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const cssX = (sx) => (rtl() ? STAGE_W - sx * 2 : sx * 2); // a scene x on the stage (in Hebrew the harbour and the temple are mirrored, as on the home screen)
+  const cssX = (sx) => sx * 2; // a scene x on the stage
 
   // ---- the harbour at the world's hour, the temple on the cliff
   const forced = Number.isFinite(opts.hour) ? opts.hour : null;
@@ -267,7 +266,7 @@ export function openSanctuary(root, opts) {
   // arrow: no button for it since round 2, Roy 27.10 item 5)
   async function move(screenDir) {
     const ch = cur(); if (!ch || st.busy || st.del) return;
-    const d = rtl() ? -screenDir : screenDir, j = st.sel + d; if (j < 0 || j >= SLOTS) { opts.sfx?.('ui', .3); return; }
+    const d = screenDir, j = st.sel + d; if (j < 0 || j >= SLOTS) { opts.sfx?.('ui', .3); return; }
     const before = st.chars.slice(), beforeR = st.rigs.slice();
     [st.chars[st.sel], st.chars[j]] = [st.chars[j], st.chars[st.sel]]; [st.rigs[st.sel], st.rigs[j]] = [st.rigs[j], st.rigs[st.sel]];
     const from = st.sel; st.sel = j; opts.sfx?.('equip', .6);
@@ -378,7 +377,7 @@ export function openSanctuary(root, opts) {
     st.screen = 'create'; st.modal = null; st.hover = -1; stage.dataset.screen = 'create'; scene.innerHTML = '';
     const back = (note, id) => { st.creator?.destroy(); st.creator = null; st.screen = 'select'; relight(); st.note = note || null; return id ? load({ select: id, keepNote: true }) : (render(), drawHeroes(), focusAt(slotBtn(st.sel))); };
     st.creator = openCreator(scene, {
-      client: opts.client, sfx: opts.sfx, temple, rtl, still, frozen: !!opts.still, cssX, // (frozen: ?still=1; still alone: reduced motion, creator.js keeps a soft idle)
+      client: opts.client, sfx: opts.sfx, temple, still, frozen: !!opts.still, cssX, // (frozen: ?still=1; still alone: reduced motion, creator.js keeps a soft idle)
       back: () => back(),
       made: (row, note) => back(note, row.id),
     });
@@ -432,8 +431,8 @@ export function openSanctuary(root, opts) {
     if (e.shiftKey && side) { stop(); move(side); return; }
     if (side) {
       stop();
-      if (onSlot) return choose(st.sel + (rtl() ? -side : side)); // the temple's places, as seen
-      const row = footBtns(), i = row.indexOf(a), d = rtl() ? -side : side;
+      if (onSlot) return choose(st.sel + side); // the temple's places, as seen
+      const row = footBtns(), i = row.indexOf(a), d = side;
       if (i >= 0) { focusAt(row[Math.max(0, Math.min(row.length - 1, i + d))]); opts.sfx?.('ui', .3); }
       return;
     }

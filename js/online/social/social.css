@@ -38,7 +38,6 @@ html[lang="he"] .sowin .whead .ribbon > span { font-size: 21px; letter-spacing: 
 .crown { flex: none; width: 14px; height: 10px; background: var(--gold); clip-path: polygon(0 100%, 0 20%, 25% 55%, 50% 0, 75% 55%, 100% 20%, 100% 100%); filter: drop-shadow(0 1px 0 #000); }
 .hpb { flex: none; position: relative; width: 96px; height: 9px; border-radius: 5px; overflow: hidden; background: #3a1418; box-shadow: inset 0 0 0 1px #150c11; }
 .hpb i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(var(--hp-hi), var(--hp)); transition: width .25s ease-out; }
-html[dir="rtl"] .hpb i { inset: 0 0 0 auto; }
 .hpb.none { opacity: .35; }
 .hpb.low i { animation: sohplow 1s steps(2) infinite; }
 @keyframes sohplow { 50% { filter: brightness(1.5); } }

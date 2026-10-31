@@ -7,7 +7,7 @@
 //   4. no frame round the chosen hero: the light is on its plinth (the temple canvas), a hovered plinth glows fainter
 //   5. deleting from the bottom bar: Delete character (or the Delete key) marks heroes (click, Enter), Continue asks for
 //      each in turn ("1 of 2"), the typed name and the held button still required; Keep leaves the marks; Esc leaves the mode
-//   6. Enter enters the world; Hebrew mirrored, the same turn, the hint and the bar in Hebrew; the campaign untouched
+//   6. Enter enters the world; Hebrew laid out as in English (Roy 31.10), the same turn, the hint and the bar in Hebrew; the campaign untouched
 //   node tests/select_v2.mjs     (PORT default 8997, the stack's ports from OB_PORT_BASE; SHOTS=<dir> saves screenshots)
 // Prints one line per check and "SELECT V2: n passed, m failed"; exits 1 on any failure.
 import http from 'node:http';
@@ -246,11 +246,11 @@ try {
     // Hebrew
     const he = await signIn(ctx, 'Selene', 'selene-pass-123', 'lang=he&hour=10&still=1');
     const v = await view(he.page);
-    ok('Hebrew: right to left, the same hero chosen, the hint and the bar in Hebrew, no "מחוברים בתור"', (await he.page.evaluate(() => document.documentElement.dir)) === 'rtl' && v.sel === 3 && /כניסה לעולם/.test(v.hint) && /מחיקת דמות/.test(v.text) && !/מחוברים בתור/.test(v.text), v.hint);
+    ok('Hebrew: laid out as in English (Hebrew lines right to left), the same hero chosen, the hint and the bar in Hebrew, no "מחוברים בתור"', (await he.page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext')) && v.sel === 3 && /כניסה לעולם/.test(v.hint) && /מחיקת דמות/.test(v.text) && !/מחוברים בתור/.test(v.text), v.hint);
     const yaws = v.yaws.filter((y) => y != null).map(Number);
     ok('Hebrew: every hero turned the same way as in English', yaws.length === 2 && yaws.every((y) => Math.abs(y + .1) < .02), v.yaws.join());
     const bx = [(await he.page.$eval(place(2), (e) => e.getBoundingClientRect().x)), (await he.page.$eval(place(3), (e) => e.getBoundingClientRect().x))];
-    ok('Hebrew: the temple mirrored (the first place on the right)', bx[0] > bx[1], bx.join());
+    ok('Hebrew: the temple as in English (the first place on the left, Roy 31.10)', bx[0] < bx[1], bx.join());
     await shot(he.page, 'he-day');
     await he.page.click('#title [data-a=delmode]'); await sleep(200); await he.page.click(place(2)); await sleep(200);
     ok('Hebrew: delete mode in Hebrew', /מסומנות למחיקה/.test((await view(he.page)).text) && /המשך/.test((await view(he.page)).text));

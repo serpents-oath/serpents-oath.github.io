@@ -1602,7 +1602,7 @@ export function createUI(root) {
         + `<div class="tt-s ${state[0]}">${esc(state[1])}</div>`;
     }
     skTip.style.setProperty('--sk', s?.color || '#d29a3a');
-    if (html !== tipHtml) { tipHtml = html; skTip.innerHTML = html; skTip.dir = document.documentElement.lang === 'he' ? 'rtl' : 'ltr'; }
+    if (html !== tipHtml) { tipHtml = html; skTip.innerHTML = html; } // (laid out as in English in every language; Hebrew reads RTL in its own lines, style.css)
     skTip.classList.add('on'); skTip.setAttribute('aria-hidden', 'false');
     const r = el.getBoundingClientRect(), w = skTip.offsetWidth, hh = skTip.offsetHeight;
     const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
@@ -1734,7 +1734,7 @@ export function createUI(root) {
     const txt = $('.text', dialog); const full = t(line); txt.textContent = '';
     $('.choices', dialog).innerHTML = ''; dialog.classList.remove('choice');
     dialog.classList.remove('hidden'); catcher.classList.remove('hidden');
-    $('.more', dialog).innerHTML = `<span>${tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">${LANGV() === 'he' ? '◀' : '▶'}</span>`;
+    $('.more', dialog).innerHTML = `<span>${tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">▶</span>`; // (▶ at the right in every language: the layout is English's, Roy 31.10)
     let i = 0; let done = false;
     const step = () => {
       if (i < full.length) {
@@ -2350,9 +2350,8 @@ export function createUI(root) {
     tabs.forEach((b) => b.addEventListener('click', () => { if (inv.tab !== b.dataset.tab) { inv.tab = b.dataset.tab; sfx('ui'); renderInv(); } }));
     $('.tabs', el).addEventListener('keydown', (e) => {
       const i = tabs.indexOf(document.activeElement); if (i < 0) return;
-      const rtl = document.documentElement.dir === 'rtl';
       let n = null;
-      if (e.key === 'ArrowRight') n = i + (rtl ? -1 : 1); else if (e.key === 'ArrowLeft') n = i + (rtl ? 1 : -1);
+      if (e.key === 'ArrowRight') n = i + 1; else if (e.key === 'ArrowLeft') n = i - 1;
       else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = tabs.length - 1;
       else if (e.key === 'ArrowDown') { const c = $('.bcell[data-k], .qrow', inv.pane); if (c) { e.preventDefault(); c.focus(); } return; }
       if (n == null) return;
@@ -2642,13 +2641,12 @@ export function createUI(root) {
     // (the keys: Up from the foot's buttons goes back to the bag, Left / Right walk them)
     f.onkeydown = (ev) => {
       const B = $$('button', f), i = B.indexOf(document.activeElement); if (i < 0) return;
-      const rtl = document.documentElement.dir === 'rtl';
       if (ev.key === 'ArrowUp') { ev.preventDefault(); const c = $$('.bcell[data-k]', inv.pane); (c[c.length - 1] || $(`.tab[data-tab="${inv.tab}"]`, inv.el))?.focus(); }
-      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); B[(i + ((ev.key === 'ArrowRight') !== rtl ? 1 : -1) + B.length) % B.length].focus(); }
+      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); B[(i + (ev.key === 'ArrowRight' ? 1 : -1) + B.length) % B.length].focus(); }
     };
   }
   // the grid's hands: hover / focus a card, click to pick (a touch shows its card), double-click (Enter) to wear or use, drag
-  // onto her, right-click (Delete) a found weapon to throw it away; arrow keys walk the grid (mirrored in Hebrew)
+  // onto her, right-click (Delete) a found weapon to throw it away; arrow keys walk the grid
   function wireGrid() {
     const P = inv.pane, ent = (b) => inv?.cur?.byK.get(b.dataset.k) || null, cellOf = (ev) => ev.target.closest?.('.bcell[data-k]');
     P.addEventListener('click', (ev) => {
@@ -2671,10 +2669,10 @@ export function createUI(root) {
     P.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const b = cellOf(ev), e = b && ent(b); if (e && canDiscard(e)) cfmOpen(b, e); });
     P.addEventListener('keydown', (ev) => {
       const b = cellOf(ev); if (!b) return;
-      const cells = $$('.bcell[data-k]', P), i = cells.indexOf(b), rtl = document.documentElement.dir === 'rtl';
+      const cells = $$('.bcell[data-k]', P), i = cells.indexOf(b);
       const cols = Math.max(1, getComputedStyle($('.igrid', P)).gridTemplateColumns.split(' ').length);
       let n = null;
-      if (ev.key === 'ArrowRight') n = i + (rtl ? -1 : 1); else if (ev.key === 'ArrowLeft') n = i + (rtl ? 1 : -1);
+      if (ev.key === 'ArrowRight') n = i + 1; else if (ev.key === 'ArrowLeft') n = i - 1;
       else if (ev.key === 'ArrowDown') n = i + cols; else if (ev.key === 'ArrowUp') n = i - cols;
       else if (ev.key === 'Home') n = 0; else if (ev.key === 'End') n = cells.length - 1;
       else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b); return; }
@@ -2856,15 +2854,15 @@ export function createUI(root) {
   // over the world beside the drawer (left of it; right of it in Hebrew; the other side when that one has no room), its top
   // level with the item; on a screen too narrow for that, beside / below / above the item, whichever fits without covering it
   function placeTip(tip, a, free) {
-    const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight, rtl = document.documentElement.dir === 'rtl';
+    const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight;
     const book = !free && inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null;
     const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4));
     if (book) { // its own side first, else the other side: never over the bag while there is room beside it
-      for (const x of rtl ? [book.right + m, book.left - w - m] : [book.left - w - m, book.right + m]) {
+      for (const x of [book.left - w - m, book.right + m]) {
         if (x >= 4 && x + w <= vw - 4) { tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(yAt(a.top - 8)) + 'px'; return; }
       }
     }
-    const cands = [[rtl ? a.left - w - m : a.right + m, a.top], [rtl ? a.right + m : a.left - w - m, a.top], [a.left, a.bottom + m], [a.left, a.top - hh - m]];
+    const cands = [[a.right + m, a.top], [a.left - w - m, a.top], [a.left, a.bottom + m], [a.left, a.top - hh - m]];
     const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= vw - 4 && y + hh <= vh - 4;
     const fix = ([x, y]) => [clamp(x, 4, Math.max(4, vw - w - 4)), yAt(y)];
     const p = cands.find(fits) || cands.map(fix).find((c) => !(c[0] < a.right && c[0] + w > a.left && c[1] < a.bottom && c[1] + hh > a.top)) || fix(cands[0]);
