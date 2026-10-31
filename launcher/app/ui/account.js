@@ -1,0 +1,307 @@
+// The launcher's first page (Roy 30.10): sign in, create an account, Google / Facebook, forgot password, finish your
+// account, and the Terms / Privacy reader. It draws what main.js reports in model.account (lib/account.js view()) and
+// sends named actions (window.soLauncher.auth). Every rule is checked here for quick messages (rules.js) and again in
+// main.js and on the server. Nothing from the network goes in as markup (textContent only).
+(() => {
+  'use strict';
+  const api = window.soLauncher, R = window.SO_RULES, LG = window.SO_LEGAL;
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c != null) e.append(c);
+    return e;
+  };
+  const fill = (s, v = {}) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => (v[k] == null ? '' : String(v[k])));
+  let T = window.SO_TEXT.en, L = 'en', acc = null, local = 'signin', key = '', errs = {}, msg = null;
+  const drafts = { signin: { remember: true }, register: { remember: true }, forgot: {}, reset: {}, finish: {} };
+
+  // which page: null = the launcher itself (signed in, offline, or the development runs that skip the account)
+  function page(a) {
+    if (!a || a.status === 'skipped' || a.status === 'signed-in' || a.status === 'offline') return null;
+    if (a.status === 'unknown' || a.status === 'checking') return 'checking';
+    if (a.status === 'confirm') return 'confirm';
+    if (a.status === 'incomplete') return 'finish';
+    if (a.recovery && (local === 'forgot' || local === 'reset')) return 'reset';
+    if (local === 'reset') local = 'forgot';
+    return local;
+  }
+
+  // ---------- the fields ----------
+  const fid = (n) => 'gf-' + n;
+  function errText(code) {
+    if (!code) return '';
+    const c = String(code).replace(/^USER_/, '');
+    return T['fe_' + c] || T['ae_' + c] || T.fe_EMPTY;
+  }
+  function field(name, label, input, { hint, wide } = {}) {
+    input.id = input.id || fid(name); input.name = name;
+    const err = el('p', { class: 'g-err', id: fid(name) + '-e', role: 'status' });
+    input.setAttribute('aria-describedby', err.id + (hint ? ' ' + fid(name) + '-h' : ''));
+    return el('div', { class: 'g-fld' + (wide ? ' wide' : ''), 'data-f': name },
+      el('label', { for: input.id, text: label }), input, hint ? el('p', { class: 'g-hint', id: fid(name) + '-h', text: hint }) : null, err);
+  }
+  const text = (name, type, ac, extra = {}) => {
+    const d = drafts[cur()] || {};
+    return el('input', { class: 'g-in', type, autocomplete: ac, spellcheck: 'false', autocapitalize: 'off', dir: type === 'email' || name === 'identifier' || name === 'code' ? 'ltr' : 'auto', maxlength: extra.max || 254, value: type === 'password' ? null : d[name] || '', inputmode: extra.mode, ...extra.attrs });
+  };
+  function birth(name, { value = null, locked = false } = {}) {
+    const d = drafts[cur()] || {};
+    const [y0, m0, d0] = String(value || d[name] || '').split('-');
+    const now = new Date().getFullYear();
+    const sel = (part, label, opts, v) => el('select', { class: 'g-in g-sel', 'data-part': part, 'aria-label': label, disabled: locked || null },
+      el('option', { value: '', text: label }), opts.map(([val, t]) => el('option', { value: val, text: t, selected: val === v || null })));
+    const months = Array.from({ length: 12 }, (_, i) => [String(i + 1).padStart(2, '0'), new Intl.DateTimeFormat(L === 'he' ? 'he-IL' : L === 'es' ? 'es-ES' : 'en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, i, 1)))]);
+    const days = Array.from({ length: 31 }, (_, i) => [String(i + 1).padStart(2, '0'), String(i + 1)]);
+    const years = Array.from({ length: now - 1900 + 1 }, (_, i) => [String(now - i), String(now - i)]);
+    const box = el('div', { class: 'g-birth', role: 'group', id: fid(name), 'aria-label': T.g_birth },
+      sel('d', T.g_day, days, d0), sel('m', T.g_month, months, m0), sel('y', T.g_year, years, y0));
+    return box;
+  }
+  function gender(name, value) {
+    const d = drafts[cur()] || {}, v = value || d[name] || '';
+    return el('div', { class: 'g-pills', role: 'radiogroup', id: fid(name), 'aria-label': T.g_gender },
+      [['male', T.g_g_male], ['female', T.g_g_female], ['other', T.g_g_other]].map(([val, t]) =>
+        el('label', { class: 'g-pill' }, el('input', { type: 'radio', name, value: val, checked: v === val || null }), el('span', { text: t }))));
+  }
+  function check(name, labelNodes, { cls = '' } = {}) {
+    const d = drafts[cur()] || {};
+    const box = el('input', { type: 'checkbox', id: fid(name), name, checked: d[name] ? true : null });
+    const err = el('p', { class: 'g-err', id: fid(name) + '-e', role: 'status' });
+    box.setAttribute('aria-describedby', err.id);
+    return el('div', { class: 'g-fld wide g-check ' + cls, 'data-f': name }, el('label', { class: 'g-cb' }, box, el('span', {}, labelNodes)), err);
+  }
+  function termsLabel() {
+    const parts = fill(T.g_accept, { age: R.MIN_AGE, terms: '\u0001', privacy: '\u0002' }).split(/(\u0001|\u0002)/);
+    return parts.map((p) => (p === '\u0001' ? docLink('terms', T.g_terms_link) : p === '\u0002' ? docLink('privacy', T.g_privacy_link) : p));
+  }
+  const docLink = (doc, label) => el('button', { type: 'button', class: 'g-link', 'data-doc': doc, text: label, onclick: (e) => { e.preventDefault(); e.stopPropagation(); openLegal(doc); } });
+  const remember = () => check('remember', [T.g_remember, el('small', { class: 'g-store', text: acc && acc.storage === 'os' ? T.g_store_os : T.g_store_file })], { cls: 'g-rem' });
+  const submit = (label) => el('button', { type: 'submit', class: 'slab g-go', text: label });
+  const link = (label, fn, cls = '') => el('button', { type: 'button', class: 'g-link ' + cls, text: label, onclick: fn });
+  function meter() {
+    return el('div', { class: 'g-meter', 'aria-live': 'polite' }, el('i'), el('i'), el('i'), el('i'), el('span', { class: 'g-meter-t' }));
+  }
+
+  // ---------- the pages ----------
+  let curPage = null;
+  const cur = () => curPage;
+  function build(p) {
+    const form = $('#g-form'), alt = $('#g-alt'), h = $('#g-h'), sub = $('#g-sub');
+    form.textContent = ''; alt.textContent = ''; form.className = 'g-form g-' + p; form.dataset.page = p;
+    $('#g-tabs').hidden = !(p === 'signin' || p === 'register');
+    for (const b of document.querySelectorAll('#g-tabs .g-tab')) { const on = b.dataset.v === p; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+    const a = acc || {};
+    const social = () => alt.append(el('div', { class: 'g-or' }, el('span', { text: T.g_or })),
+      el('div', { class: 'g-social' },
+        el('button', { type: 'button', class: 'g-soc google', 'data-p': 'google', onclick: () => oauth('google') }, el('i', { class: 'g-soc-ico', 'aria-hidden': 'true' }), el('span', { text: T.g_google })),
+        el('button', { type: 'button', class: 'g-soc facebook', 'data-p': 'facebook', onclick: () => oauth('facebook') }, el('i', { class: 'g-soc-ico', 'aria-hidden': 'true' }), el('span', { text: T.g_facebook }))));
+    if (p === 'checking') {
+      h.textContent = T.g_checking; sub.textContent = a.username ? fill(T.g_finish_who, { who: a.username }) : '';
+      form.append(el('div', { class: 'g-spin', 'aria-hidden': 'true' }));
+    } else if (p === 'signin') {
+      h.textContent = T.g_title_signin; sub.textContent = T.g_sub_signin;
+      form.append(
+        field('identifier', T.g_identifier, text('identifier', 'text', 'username', { max: 254 }), { wide: true }),
+        field('password', T.g_password, text('password', 'password', 'current-password', { max: 200 }), { wide: true }),
+        el('div', { class: 'g-row wide' }, remember(), link(T.g_forgot_link, () => go('forgot'), 'g-forgot')),
+        submit(T.g_signin_btn));
+      social();
+    } else if (p === 'register') {
+      h.textContent = T.g_title_register; sub.textContent = T.g_sub_register;
+      const pw = text('password', 'password', 'new-password', { max: 200 });
+      form.append(
+        field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint }),
+        field('email', T.g_email, text('email', 'email', 'email')),
+        field('password', T.g_password, pw),
+        field('password2', T.g_password2, text('password2', 'password', 'new-password', { max: 200 })),
+        field('birthDate', T.g_birth, birth('birthDate')),
+        field('gender', T.g_gender, gender('gender')),
+        check('acceptTerms', termsLabel()),
+        el('p', { class: 'g-note wide', text: T.g_parent }),
+        el('div', { class: 'g-row wide' }, remember()),
+        submit(T.g_register_btn));
+      pw.closest('.g-fld').append(meter());
+      social();
+    } else if (p === 'forgot') {
+      h.textContent = T.g_forgot_title; sub.textContent = T.g_forgot_sub;
+      form.append(field('email', T.g_email, text('email', 'email', 'email'), { wide: true }), submit(T.g_send));
+      alt.append(link(T.g_back, () => go('signin'), 'g-back'));
+    } else if (p === 'reset') {
+      const viaLink = !!(a.recovery && a.recovery.link);
+      h.textContent = T.g_reset_title; sub.textContent = viaLink ? T.g_reset_sub_link : fill(T.g_reset_sub, { email: a.recovery ? a.recovery.email : '' });
+      if (!viaLink) form.append(field('code', T.g_code, text('code', 'text', 'one-time-code', { max: 10, mode: 'numeric' }), { wide: true }));
+      const pw = text('password', 'password', 'new-password', { max: 200 });
+      form.append(field('password', T.g_new_password, pw), field('password2', T.g_password2, text('password2', 'password', 'new-password', { max: 200 })),
+        el('div', { class: 'g-row wide' }, remember()), submit(T.g_reset_btn));
+      pw.closest('.g-fld').append(meter());
+      alt.append(link(T.g_resend, () => send('forgot', { email: a.recovery && a.recovery.email }), 'g-resend'), link(T.g_back, () => { api.auth('end-reset'); go('signin'); }, 'g-back'));
+    } else if (p === 'finish') {
+      const need = a.need || {};
+      h.textContent = T.g_finish_title;
+      sub.textContent = need.problem === 'TERMS_OUTDATED' ? T.g_finish_sub_terms : T.g_finish_sub;
+      if (need.username) form.append(field('username', T.g_username, text('username', 'text', 'username', { max: 32 }), { hint: T.g_username_hint, wide: true }));
+      form.append(field('birthDate', T.g_birth, birth('birthDate', { value: need.birthDate, locked: !!need.birthDate })),
+        field('gender', T.g_gender, gender('gender', need.gender)), check('acceptTerms', termsLabel()), el('p', { class: 'g-note wide', text: T.g_parent }), submit(T.g_finish_btn));
+      alt.append(el('p', { class: 'g-who', text: a.username || a.email ? fill(T.g_finish_who, { who: a.username || a.email }) : '' }), link(T.g_not_you, () => api.auth('signout'), 'g-notyou'));
+    } else if (p === 'confirm') {
+      h.textContent = T.g_confirm_title; sub.textContent = fill(T.g_confirm_sub, { email: a.confirmEmail || '' });
+      form.append(submit(T.g_confirm_btn));
+      alt.append(link(T.g_resend, () => send('resend'), 'g-resend'));
+    }
+    if (msg && msg.page === p) showMsg(msg.text, msg.kind); else showMsg('', '');
+    showErrs();
+    updMeter();
+  }
+
+  function go(p) { local = p; errs = {}; msg = null; key = ''; if (acc) renderGate(); const f = $('#g-form .g-in'); if (f) f.focus(); }
+
+  // ---------- reading the form ----------
+  function read() {
+    const f = $('#g-form'), out = {};
+    for (const i of f.querySelectorAll('input.g-in')) if (i.name) out[i.name] = i.type === 'password' ? i.value : i.value.trim();
+    for (const c of f.querySelectorAll('input[type=checkbox]')) out[c.name] = c.checked;
+    const r = f.querySelector('input[type=radio]:checked'); if (r) out[r.name] = r.value; else if (f.querySelector('input[type=radio]')) out.gender = '';
+    const b = f.querySelector('.g-birth');
+    if (b) { const v = (k) => b.querySelector(`[data-part=${k}]`).value; out.birthDate = v('y') && v('m') && v('d') ? `${v('y')}-${v('m')}-${v('d')}` : ''; }
+    return out;
+  }
+  function keepDraft() {
+    const p = cur(); if (!p || !drafts[p]) return;
+    const v = read(); delete v.password; delete v.password2; delete v.code;
+    Object.assign(drafts[p], v);
+  }
+  function showErrs() {
+    for (const f of document.querySelectorAll('#g-form .g-fld')) {
+      const n = f.dataset.f, code = errs[n];
+      f.classList.toggle('bad', !!code);
+      const e = f.querySelector('.g-err'); if (e) e.textContent = errText(code);
+      for (const i of f.querySelectorAll('input, select')) { if (code) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid'); }
+    }
+  }
+  function showMsg(text, kind) { const m = $('#g-msg'); m.textContent = text || ''; m.className = 'g-msg' + (kind ? ' ' + kind : ''); msg = text ? { text, kind, page: cur() } : null; }
+  function updMeter() {
+    const m = $('#g-form .g-meter'); if (!m) return;
+    const p = $('#g-form input[name=password]').value, s = p ? R.passwordScore(p) : 0;
+    m.dataset.s = String(s);
+    m.querySelector('.g-meter-t').textContent = s ? fill(T.g_strength_l, { s: T.g_strength[s] }) : '';
+  }
+  function problems(p, v) {
+    const today = new Date();
+    if (p === 'signin') return R.signInProblems(v);
+    if (p === 'register') return R.registerProblems(v, today);
+    if (p === 'forgot') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
+    if (p === 'reset') return R.resetProblems({ ...v, code: acc && acc.recovery && acc.recovery.link ? '000000' : v.code, email: acc && acc.recovery && acc.recovery.email });
+    if (p === 'finish') return R.finishProblems({ ...v, birthDate: (acc.need && acc.need.birthDate) || v.birthDate }, { needUsername: !!(acc.need && acc.need.username) }, today);
+    return {};
+  }
+  const ACTION = { signin: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'confirm-back' };
+
+  async function send(name, form) {
+    const p = cur();
+    showMsg('', '');
+    const r = await api.auth(name, form || null);
+    if (!r) return r;
+    if (r.ok) { errs = {}; if (name === 'forgot') { local = 'reset'; key = ''; renderGate(); showMsg(T.g_sent, 'ok'); } else if (name === 'resend') showMsg(T.g_sent, 'ok'); return r; }
+    if (cur() !== p) return r;
+    errs = r.fields || {};
+    if (r.error && r.error !== 'CANCELLED') showMsg(T['ae_' + r.error] || T.ae_ERROR, 'err');
+    showErrs();
+    const first = document.querySelector('#g-form .g-fld.bad input, #g-form .g-fld.bad select');
+    if (first) first.focus();
+    return r;
+  }
+  async function onSubmit(e) {
+    e.preventDefault();
+    const p = cur(); if (!p || (acc && acc.busy)) return;
+    const v = read();
+    keepDraft();
+    errs = problems(p, v);
+    if (Object.keys(errs).length) {
+      showErrs(); showMsg(T.ae_FORM, 'err');
+      const first = document.querySelector('#g-form .g-fld.bad input, #g-form .g-fld.bad select'); if (first) first.focus();
+      return;
+    }
+    showErrs();
+    await send(ACTION[p], p === 'confirm' ? null : v);
+  }
+  function oauth(provider) {
+    const rem = $('#g-form input[name=remember]');
+    send('oauth', { provider, remember: rem ? rem.checked : false });
+  }
+
+  // ---------- the Terms / Privacy reader ----------
+  let legalDoc = 'terms', legalBack = null;
+  function legalFill(s) { return String(s).replace(/\{([A-Z_]+)\}/g, (m, k) => (k === 'MIN_AGE' ? String(LG.minAge) : LG.FILL[k] || m)); }
+  function drawLegal() {
+    const d = LG.docs[legalDoc][L] || LG.docs[legalDoc].en;
+    $('#legal-h').textContent = d.title;
+    $('#legal-meta').textContent = fill(T.l_version, { v: LG.version }) + (LG.reviewed ? '' : ' · ' + T.l_draft);
+    const body = $('#legal-body'); body.textContent = '';
+    body.append(el('p', { class: 'l-intro', text: legalFill(d.intro) }));
+    for (const [hh, ps] of d.sections) { body.append(el('h3', { text: hh })); for (const p of ps) body.append(el('p', { text: legalFill(p) })); }
+    body.scrollTop = 0;
+    for (const b of document.querySelectorAll('#legal .g-tab')) { const on = b.dataset.doc === legalDoc; b.setAttribute('aria-selected', String(on)); }
+  }
+  function openLegal(doc) { legalBack = document.activeElement; legalDoc = doc; $('#legal').hidden = false; drawLegal(); $('#legal-body').focus(); }
+  function closeLegal() { $('#legal').hidden = true; if (legalBack && legalBack.focus) legalBack.focus(); }
+  for (const b of document.querySelectorAll('#legal .g-tab')) b.onclick = () => { legalDoc = b.dataset.doc; drawLegal(); };
+  $('#legal-x').onclick = closeLegal; $('#legal-ok').onclick = closeLegal;
+  $('#legal').addEventListener('click', (e) => { if (e.target === $('#legal')) closeLegal(); });
+  document.addEventListener('keydown', (e) => {
+    if ($('#legal').hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeLegal(); }
+    if (e.key === 'Tab') { const f = [...document.querySelectorAll('#legal button, #legal-body')]; const i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+  });
+
+  // ---------- wiring ----------
+  $('#g-form').addEventListener('submit', onSubmit);
+  $('#g-form').addEventListener('input', (e) => {
+    if (e.target.name === 'password') updMeter();
+    const f = e.target.closest('.g-fld'); if (f && errs[f.dataset.f]) { delete errs[f.dataset.f]; showErrs(); }
+    keepDraft();
+  });
+  $('#g-form').addEventListener('change', () => keepDraft());
+  for (const b of document.querySelectorAll('#g-tabs .g-tab')) b.onclick = () => { keepDraft(); go(b.dataset.v); };
+  $('#g-tabs').addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(cur() === 'signin' ? 'register' : 'signin'); $(`#g-tab-${cur()}`).focus(); } });
+  $('#g-wait-cancel').onclick = () => api.auth('cancel');
+
+  let crestDrawn = false, lastStatus = null;
+  function renderGate() {
+    const a = acc, p = page(a);
+    // once an account is in, what was typed for it is forgotten (the next account's forms start empty)
+    if (a && a.status !== lastStatus) { if (a.status === 'signed-in') { drafts.register = { remember: true }; drafts.forgot = {}; drafts.reset = {}; drafts.finish = {}; drafts.signin = { remember: drafts.signin.remember }; } lastStatus = a.status; }
+    $('#gate').hidden = !p;
+    if (!p) { curPage = null; return false; }
+    if (!crestDrawn && window.SO_GORGON) { try { window.SO_GORGON.draw($('#g-gorgon'), { glow: 1, shield: true }); crestDrawn = true; } catch { /* */ } }
+    const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.storage].join('|');
+    if (k !== key) {
+      const wasIn = $('#gate').contains(document.activeElement);
+      key = k; curPage = p; build(p);
+      if (wasIn || p !== 'checking') { const f = $('#g-form .g-fld.bad input, #g-form .g-in:not([disabled]), #g-form .g-go'); if (f && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) f.focus(); }
+    }
+    // busy: every control waits; Google / Facebook: the browser is open
+    const busy = !!(a && a.busy);
+    for (const c of document.querySelectorAll('#g-card button, #g-card input, #g-card select')) c.disabled = busy || (c.closest('.g-birth') && !!(a.need && a.need.birthDate));
+    const goBtn = $('#g-form .g-go'); if (goBtn) goBtn.setAttribute('aria-busy', String(busy));
+    $('#g-card').classList.toggle('busy', busy);
+    const waiting = !!(a && a.oauth);
+    $('#g-wait').hidden = !waiting;
+    if (waiting) {
+      $('#g-wait-h').textContent = T.g_oauth_wait;
+      $('#g-wait-p').textContent = fill(T.g_oauth_wait_p, { provider: a.oauth === 'google' ? 'Google' : 'Facebook' });
+      $('#g-wait-cancel').disabled = false; $('#g-wait-cancel').textContent = T.g_cancel;
+    }
+    if (a && a.notice && !msg && (p === 'signin') && T['ae_' + a.notice]) showMsg(T['ae_' + a.notice], a.notice === 'SIGNED_OUT' ? 'ok' : 'err');
+    return true;
+  }
+
+  window.SO_ACCOUNT = {
+    render(m, T_, L_) { T = T_; L = L_; acc = m.account || null; return renderGate(); },
+    lang(T_, L_) { T = T_; L = L_; key = ''; if (acc) renderGate(); if (!$('#legal').hidden) drawLegal(); },
+    open: openLegal,
+  };
+})();

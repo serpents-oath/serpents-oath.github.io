@@ -19,6 +19,7 @@
     <div class="lmenu" id="lang-menu" role="menu" hidden>
       <button type="button" role="menuitemradio" class="lopt" data-l="he" lang="he">עברית</button>
       <button type="button" role="menuitemradio" class="lopt" data-l="en" lang="en">English</button>
+      <button type="button" role="menuitemradio" class="lopt" data-l="es" lang="es">Español</button>
     </div>
   </div>
   <div class="wctl nodrag" role="group" id="wctl">
@@ -94,10 +95,54 @@
   </section>
 </main>
 
+
+<!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
+     finish your account. account.js draws it from main.js's model.account; it hides #main while it is up. -->
+<section class="gate" id="gate" aria-labelledby="g-h" hidden>
+  <div class="g-brand" aria-hidden="true">
+    <div class="g-crest"><canvas id="g-gorgon" width="84" height="84"></canvas></div>
+    <p class="g-logo" lang="en" dir="ltr">The Serpent's Oath</p>
+    <p class="g-tag" data-t="g_tagline"></p>
+  </div>
+  <div class="g-card" id="g-card">
+    <div class="g-tabs" id="g-tabs" role="tablist">
+      <button type="button" role="tab" class="g-tab" id="g-tab-signin" data-v="signin" data-t="g_signin_tab"></button>
+      <button type="button" role="tab" class="g-tab" id="g-tab-register" data-v="register" data-t="g_register_tab"></button>
+    </div>
+    <h2 class="g-h" id="g-h"></h2>
+    <p class="g-sub" id="g-sub"></p>
+    <form class="g-form" id="g-form" novalidate autocomplete="on"></form>
+    <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
+    <div class="g-alt" id="g-alt"></div>
+  </div>
+  <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
+    <div class="m-card"><div class="g-spin" aria-hidden="true"></div><h2 id="g-wait-h"></h2><p id="g-wait-p"></p>
+    <button type="button" class="chip ghost" id="g-wait-cancel" data-t="g_cancel"></button></div>
+  </div>
+</section>
+<!-- the Terms of Service / Privacy Policy reader (legal.js, he / en / es) -->
+<div class="modal" id="legal" hidden>
+  <div class="m-card legal-card" role="dialog" aria-modal="true" aria-labelledby="legal-h">
+    <div class="legal-top">
+      <div class="g-tabs" role="tablist">
+        <button type="button" role="tab" class="g-tab" data-doc="terms" data-t="l_terms_tab"></button>
+        <button type="button" role="tab" class="g-tab" data-doc="privacy" data-t="l_privacy_tab"></button>
+      </div>
+      <button type="button" class="wbtn legal-x" id="legal-x"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2h2v2H2zM4 4h2v2H4zM6 6h2v2H6zM8 8h2v2H8zM8 2h2v2H8zM6 4h2v2H6zM4 6h2v2H4zM2 8h2v2H2z"/></svg></button>
+    </div>
+    <h2 id="legal-h"></h2>
+    <p class="legal-meta" id="legal-meta"></p>
+    <div class="legal-body" id="legal-body" tabindex="0"></div>
+    <div class="legal-foot"><button type="button" class="slab" id="legal-ok" data-t="l_close"></button></div>
+  </div>
+</div>
+
 <footer class="bbar">
   <button type="button" class="chip learn" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
   <label class="b-auto"><input type="checkbox" id="auto-upd"><span data-t="auto_update"></span></label>
   <span class="b-ver" id="b-ver" dir="ltr"></span>
+  <span class="b-acct" id="b-acct" hidden><i class="b-acct-ico" aria-hidden="true"></i><span id="b-acct-name"></span></span>
+  <button type="button" class="chip ghost" id="logout" hidden><span data-t="acct_logout"></span></button>
   <button type="button" class="chip ghost exit" id="exit"><span data-t="exit"></span></button>
 </footer>
 
@@ -113,15 +158,19 @@
   <div class="m-card lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
     <div class="m-crest" aria-hidden="true"></div>
     <svg class="globe lg" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg>
-    <h2 id="lm-h"><span lang="he" dir="rtl">בחירת שפה</span> · <span lang="en" dir="ltr">Choose a language</span></h2>
+    <h2 id="lm-h"><span lang="he" dir="rtl">בחירת שפה</span> · <span lang="en" dir="ltr">Choose a language</span> · <span lang="es" dir="ltr">Elige un idioma</span></h2>
     <div class="lm-row">
       <button type="button" class="slab" data-l="he" lang="he" dir="rtl">עברית</button>
       <button type="button" class="slab" data-l="en" lang="en" dir="ltr">English</button>
+      <button type="button" class="slab" data-l="es" lang="es" dir="ltr">Español</button>
     </div>
     <p class="lm-p" id="lm-p"></p>
   </div>
 </div>
 <script src="i18n.js"></script>
+<script src="rules.js"></script>
+<script src="legal.js"></script>
+<script src="account.js"></script>
 <script src="launcher.js"></script>
 <script src="gorgon.js"></script>
 <script src="medal.js"></script>

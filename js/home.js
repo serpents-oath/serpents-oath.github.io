@@ -14,6 +14,7 @@ import { LANG } from './i18n.js';
 import { createScene, renderV, LOOP } from './homescene.js';
 import { errorText } from './online/messages.js';
 import { USERNAME } from './online/names.js';
+import { LEGAL, legalFill } from './online/legal.js';
 
 const STAGE_W = 1280, STAGE_H = 720, HOLD_MS = 2000;
 const S = {
@@ -68,6 +69,15 @@ const S = {
   onCharsSoon: ['בחירת דמויות ויצירת דמות חדשה יגיעו בשלב הבא של הבטא.', 'Choosing and creating characters comes in the next step of the beta.'],
   onOut: ['יציאה מהחשבון', 'Sign out', 'Cerrar sesión'],
   onOutDone: ['היציאה מהחשבון הושלמה.', 'Signed out.', 'Sesión cerrada.'],
+  // "finish your account" (Roy 30.10: age and the terms, for every account; the launcher asks the same on its first page)
+  onFinTitle: ['השלמת החשבון', 'Finish your account', 'Completa tu cuenta'],
+  onFinSub: ['כמה פרטים לפני שמשחקים: תאריך לידה, מגדר ואישור התנאים.', 'A few details before you play: your date of birth, gender and the terms.', 'Unos datos antes de jugar: fecha de nacimiento, género y los términos.'],
+  onFinTerms: ['התנאים התעדכנו. צריך לקרוא ולאשר את הגרסה החדשה.', 'The terms were updated. Please read and accept the new version.', 'Los términos se actualizaron. Léelos y acepta la nueva versión.'],
+  onBirth: ['תאריך לידה', 'Date of birth', 'Fecha de nacimiento'], onDay: ['יום', 'Day', 'Día'], onMonth: ['חודש', 'Month', 'Mes'], onYear: ['שנה', 'Year', 'Año'],
+  onGender: ['מגדר', 'Gender', 'Género'], onGMale: ['זכר', 'Male', 'Hombre'], onGFemale: ['נקבה', 'Female', 'Mujer'], onGOther: ['אחר / מעדיפים לא לומר', 'Other / prefer not to say', 'Otro / prefiero no decirlo'],
+  onAccept: [`אני בן/בת ${LEGAL.minAge} לפחות ומאשר/ת את תנאי השימוש ואת מדיניות הפרטיות`, `I am at least ${LEGAL.minAge} and I accept the Terms of Service and the Privacy Policy`, `Tengo al menos ${LEGAL.minAge} años y acepto los Términos del Servicio y la Política de Privacidad`],
+  onRead: ['לקריאת התנאים', 'Read the terms', 'Leer los términos'], onHide: ['להסתיר את התנאים', 'Hide the terms', 'Ocultar los términos'],
+  onFinGo: ['המשך', 'Continue', 'Continuar'], onBusyFin: ['שומרים…', 'Saving…', 'Guardando…'],
 };
 // (online mode, the launcher's BETA ONLINE: main.js passes opts.online from js/mode.js isOnline())
 const tx = (k) => { const s = S[k] || [k, k]; return LANG === 'he' ? s[0] : (LANG === 'es' && s[2]) || s[1]; }; // ([he, en, es]: Spanish in online mode only)
@@ -174,7 +184,7 @@ export function createHome(root, opts) {
   };
 
   const st = { screen: 'loading', slots: [], del: null, cloud: false,
-    on: { view: 'signin', busy: false, msg: '', kind: '', u: '' } }; // online: signin | register | restoring | in
+    on: { view: 'signin', busy: false, msg: '', kind: '', u: '', fin: null, terms: false } }; // online: signin | register | restoring | finish | in
   const saves = () => st.slots.filter((s) => s.data).sort((a, b) => (b.data.t || 0) - (a.data.t || 0)); // newest first
   const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
   const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
@@ -231,6 +241,7 @@ export function createHome(root, opts) {
         ${opts.canQuit ? `<button type="button" class="li" data-a="quit">${icon('door')}${tx('quit')}</button>` : ''}</div>`;
     const foot = `<div class="foot"><i></i>${tx('onFoot')}</div>`;
     let card;
+    if (o.view === 'finish') return `<div class="rail online">${finishCard(msg, badge)}${foot}</div>`;
     if (o.view === 'restoring') card = `<div class="login"><div class="ohead">${badge}<b>${tx('onTitle')}</b></div><p class="omsg">${tx('onRestoring')}</p></div>`;
     else if (o.view === 'in') {
       const u = opts.auth?.user?.username || '';
@@ -249,15 +260,74 @@ export function createHome(root, opts) {
     }
     return `<div class="rail online">${card}${list}${foot}</div>`;
   }
+  // "finish your account": the account may not play online until it has these (the server refuses it otherwise)
+  function finishCard(msg, badge) {
+    const u = opts.auth?.user || {}, d = st.on.fin || {};
+    const L3 = LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en';
+    const [by, bm, bd] = String(u.birthDate || d.birth || '').split('-');
+    const now = new Date().getFullYear(), lock = u.birthDate ? ' disabled' : '';
+    const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
+    const months = Array.from({ length: 12 }, (_, i) => opt(String(i + 1).padStart(2, '0'), new Intl.DateTimeFormat(L3 === 'he' ? 'he-IL' : L3 === 'es' ? 'es-ES' : 'en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, i, 1))), bm)).join('');
+    const days = Array.from({ length: 31 }, (_, i) => opt(String(i + 1).padStart(2, '0'), String(i + 1), bd)).join('');
+    const years = Array.from({ length: now - 1899 }, (_, i) => opt(String(now - i), String(now - i), by)).join('');
+    const g = u.gender || d.gender || '';
+    const docs = st.on.terms ? `<div class="oterms" tabindex="0">${['terms', 'privacy'].map((k) => { const x = LEGAL.docs[k][L3]; return `<h4>${esc(x.title)}</h4><p>${esc(legalFill(x.intro))}</p>${x.sections.map(([h, ps]) => `<h5>${esc(h)}</h5>${ps.map((q) => `<p>${esc(legalFill(q))}</p>`).join('')}`).join('')}`; }).join('')}</div>` : '';
+    return `<form class="login fin" novalidate autocomplete="off">
+      <div class="ohead">${badge}<b>${tx('onFinTitle')}</b></div><p class="osoon">${tx(u.problem === 'TERMS_OUTDATED' ? 'onFinTerms' : 'onFinSub')}</p>
+      ${u.needUsername ? `<label class="fld"><span>${tx('onUser')} <i class="ohint">· ${tx('onUserHint')}</i></span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" maxlength="32" dir="auto" value="${esc(d.username || '')}"></label>` : ''}
+      <div class="fld" data-f="birth"><span>${tx('onBirth')}</span><div class="obirth">
+        <select class="in" name="bd" aria-label="${tx('onDay')}"${lock}><option value="">${tx('onDay')}</option>${days}</select>
+        <select class="in" name="bm" aria-label="${tx('onMonth')}"${lock}><option value="">${tx('onMonth')}</option>${months}</select>
+        <select class="in" name="by" aria-label="${tx('onYear')}"${lock}><option value="">${tx('onYear')}</option>${years}</select></div></div>
+      <label class="fld"><span>${tx('onGender')}</span><select class="in" name="gender"><option value=""></option>${opt('male', tx('onGMale'), g)}${opt('female', tx('onGFemale'), g)}${opt('other', tx('onGOther'), g)}</select></label>
+      <div class="fld ocheck" data-f="terms"><label><input type="checkbox" name="terms"${d.terms ? ' checked' : ''}><span>${tx('onAccept')}</span></label>
+        <button type="button" class="olink" data-a="terms">${tx(st.on.terms ? 'onHide' : 'onRead')}</button></div>${docs}
+      <button type="submit" class="li enter" data-a="login">${icon('play')}${tx('onFinGo')}</button>${msg}
+      <button type="button" class="olink oout" data-a="signout">${tx('onOut')}</button></form>`;
+  }
+  function finRead(f) {
+    const v = (n) => f.elements[n]?.value || '';
+    const u = opts.auth?.user || {};
+    return { username: v('username').trim(), birth: u.birthDate || (v('by') && v('bm') && v('bd') ? `${v('by')}-${v('bm')}-${v('bd')}` : ''), gender: v('gender'), terms: !!f.elements.terms?.checked };
+  }
+  async function submitFinish(f) {
+    const d = st.on.fin = finRead(f);
+    const bad = (sel) => f.querySelector(sel)?.closest('.fld')?.classList.add('bad');
+    for (const x of f.querySelectorAll('.fld.bad')) x.classList.remove('bad');
+    let code = null;
+    if (opts.auth?.user?.needUsername && !d.username) { code = 'USERNAME_INVALID:EMPTY'; bad('[name=username]'); }
+    else if (!d.birth) { code = 'BIRTH_DATE_INVALID'; bad('[name=bd]'); }
+    else if (!d.gender) { code = 'GENDER_INVALID'; bad('[name=gender]'); }
+    else if (!d.terms) { code = 'TERMS_REQUIRED'; bad('[name=terms]'); }
+    if (code) { onlineMsg(errorText(code, LANG), 'err'); opts.sfx?.('ui', .5); return; }
+    opts.sfx?.('ui'); st.on.busy = true;
+    const btn = f.querySelector('[data-a=login]'); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+    onlineMsg(tx('onBusyFin'), '');
+    try {
+      const user = await opts.auth.completeProfile({ username: d.username, birthDate: d.birth, gender: d.gender, acceptTerms: d.terms });
+      if (!el.isConnected) return;
+      if (user?.complete) onlineView('in'); else { st.on.busy = false; btn.disabled = false; onlineMsg(errorText(user?.problem || 'PROFILE_INCOMPLETE', LANG), 'err'); }
+    } catch (e) {
+      if (!el.isConnected) return;
+      st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
+      const c = e?.code || '';
+      if (/^USERNAME/.test(c)) bad('[name=username]'); else if (/BIRTH|TOO_YOUNG/.test(c)) bad('[name=bd]'); else if (/GENDER/.test(c)) bad('[name=gender]'); else if (/TERMS/.test(c)) bad('[name=terms]');
+      onlineMsg(errorText(e, LANG), 'err'); opts.sfx?.('ui', .5);
+    }
+  }
+  // signed in: straight on (the sanctuary: the character select), unless the account must be finished first
+  const nextView = () => (opts.auth?.user && opts.auth.user.complete === false ? 'finish' : 'in');
+
   function onlineView(view, { msg = '', kind = '', focus } = {}) {
     if (view === 'in' && opts.onSignedIn) return finish(() => opts.onSignedIn({ msg, kind })); // Phase C: the sanctuary (js/online/sanctuary.js, via main.js)
     const f = scene.querySelector('form.login'); if (f?.username) st.on.u = f.username.value.trim();
     Object.assign(st.on, { view, msg, kind, busy: false }); render();
-    focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in')));
+    focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in:not([disabled])')));
   }
   function onlineMsg(text, kind) { st.on.msg = text; st.on.kind = kind; const m = scene.querySelector('.omsg'); if (m) { m.className = 'omsg' + (kind ? ' ' + kind : ''); m.textContent = text; } }
   async function submit() {
     const f = scene.querySelector('form.login'); if (!f || st.on.busy) return;
+    if (st.on.view === 'finish') return submitFinish(f);
     const reg = st.on.view === 'register', u = f.username, p = f.password, p2 = f.password2 || null;
     const fields = [u, p, p2].filter(Boolean), empty = fields.filter((i) => (i === u ? !i.value.trim() : !i.value));
     for (const i of fields) i.closest('.fld').classList.toggle('bad', empty.includes(i));
@@ -271,7 +341,7 @@ export function createHome(root, opts) {
       if (!opts.auth) throw Object.assign(new Error('NOT_CONFIGURED'), { code: 'NOT_CONFIGURED' });
       if (reg) await opts.auth.register(u.value, p.value); else await opts.auth.signIn(u.value, p.value);
       if (!el.isConnected) return;
-      onlineView('in', reg ? { msg: tx('onMade'), kind: 'ok' } : {});
+      onlineView(nextView(), reg ? { msg: tx('onMade'), kind: 'ok' } : {});
     } catch (e) {
       if (!el.isConnected) return;
       st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
@@ -291,7 +361,7 @@ export function createHome(root, opts) {
     try {
       const user = await opts.auth.restore();
       if (!el.isConnected) return;
-      if (user) onlineView('in'); else onlineView('signin', { msg: errorText('SESSION_EXPIRED', LANG), kind: 'err' });
+      if (user) onlineView(nextView()); else onlineView('signin', { msg: errorText('SESSION_EXPIRED', LANG), kind: 'err' });
     } catch (e) { if (el.isConnected) onlineView('signin', { msg: errorText(e, LANG), kind: 'err' }); }
   }
 
@@ -307,6 +377,7 @@ export function createHome(root, opts) {
     if (a === 'hold' || a === 'login') return; // (held, not clicked: see below; login: the form's submit)
     if (a === 'toreg' || a === 'tosignin') { opts.sfx?.('ui'); return onlineView(a === 'toreg' ? 'register' : 'signin'); }
     if (a === 'signout') { opts.sfx?.('ui'); return signOut(); }
+    if (a === 'terms') { opts.sfx?.('ui'); const f = scene.querySelector('form.login.fin'); if (f) st.on.fin = finRead(f); st.on.terms = !st.on.terms; render(); return focusAt(scene.querySelector(st.on.terms ? '.oterms' : '[data-a=terms]')); }
     opts.sfx?.('ui');
     if (a === 'continue') return go('continue', '.row');
     if (a === 'new') {
@@ -353,7 +424,7 @@ export function createHome(root, opts) {
     const list = focusables(); if (!list.length) return;
     const i = list.indexOf(document.activeElement), k = e.key, rtl = document.documentElement.dir === 'rtl';
     // a text field keeps its keys (letters, Space, Backspace, the side arrows); Enter signs in, up / down move, Esc leaves the field
-    if (e.target.matches?.('input')) {
+    if (e.target.matches?.('input, select')) {
       e.stopPropagation();
       if (k === 'Enter') { e.preventDefault(); submit(); }
       else if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); focusAt(list[(i + (k === 'ArrowDown' ? 1 : -1) + list.length) % list.length]); }

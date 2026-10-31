@@ -12,7 +12,8 @@ create schema if not exists auth;
 create schema if not exists extensions;
 create schema if not exists realtime;
 create extension if not exists pgcrypto with schema extensions;
-create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb, raw_app_meta_data jsonb default '{}'::jsonb, created_at timestamptz default now());
+create table if not exists auth.users (id uuid primary key default gen_random_uuid(), email text, raw_user_meta_data jsonb default '{}'::jsonb, raw_app_meta_data jsonb default '{}'::jsonb, encrypted_password text, created_at timestamptz default now());
+alter table auth.users add column if not exists encrypted_password text; -- (Supabase Auth's bcrypt hash; public.login_email checks it)
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
 create or replace function auth.role() returns text language sql stable as $$ select 'authenticated' $$;
 create or replace function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('sub', auth.uid()) $$;

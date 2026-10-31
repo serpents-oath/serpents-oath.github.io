@@ -19,8 +19,9 @@
   const fmtPct = (d, t) => (t > 0 ? Math.floor((Math.min(d, t) / t) * 100) + '%' : '');
   const fmtTime = (s) => (s < 60 ? `${Math.max(1, Math.round(s))}s` : `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s`);
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const fmtDate = (d) => { const [y, m, dd] = d.split('-').map(Number); return L === 'he' ? `${dd}.${m}.${y}` : `${dd} ${MON[m - 1]} ${y}`; };
-  const fmtWhen = (iso) => { try { return new Intl.DateTimeFormat(L === 'he' ? 'he-IL' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return ''; } };
+  const MON_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fmtDate = (d) => { const [y, m, dd] = d.split('-').map(Number); return L === 'he' ? `${dd}.${m}.${y}` : L === 'es' ? `${dd} ${MON_ES[m - 1]} ${y}` : `${dd} ${MON[m - 1]} ${y}`; };
+  const fmtWhen = (iso) => { try { return new Intl.DateTimeFormat(L === 'he' ? 'he-IL' : L === 'es' ? 'es-ES' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return ''; } };
 
   // ---------- language (v31b, Roy: chosen here only; the game reads the same choice when it starts) ----------
   // Kept in the file:// localStorage the game shares (and handed to the game window by main.js): written to the
@@ -28,7 +29,7 @@
   // and to the legacy 'lang' field of an existing 'serpents-oath-save'. None stored yet: the first launch asks once,
   // offering the game's old saved language, else the system's.
   const LKEY = 'so-launcher-lang', GKEY = 'serpents-oath-lang', SKEY = 'serpents-oath-save';
-  const okL = (v) => (v === 'he' || v === 'en' ? v : null);
+  const okL = (v) => (v === 'he' || v === 'en' || v === 'es' ? v : null); // (es: Roy 30.10, the launcher and BETA ONLINE; the campaign shows English)
   function storedLang() { try { return okL(localStorage.getItem(GKEY)) || okL(localStorage.getItem(LKEY)); } catch { return null; } }
   function storeLang(l) {
     try { localStorage.setItem(GKEY, l); localStorage.setItem(LKEY, l); } catch { return; }
@@ -36,11 +37,11 @@
   }
   function pickLang() {
     const v = storedLang(); if (v) return v;
-    try { const s = JSON.parse(localStorage.getItem('serpents-oath-save') || 'null'); if (s && (s.lang === 'he' || s.lang === 'en')) return s.lang; } catch {}
+    try { const s = JSON.parse(localStorage.getItem('serpents-oath-save') || 'null'); if (s && okL(s.lang)) return s.lang; } catch {}
     return 'en'; // English by default, whatever the system language (Roy, 27.10)
   }
   function setLang(l) {
-    L = l; T = TXT[l];
+    L = l; T = { ...TXT.en, ...TXT[l] };
     const h = document.documentElement; h.lang = l; h.dir = l === 'he' ? 'rtl' : 'ltr';
     api.setLang(l);
     document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = T[e.dataset.t]; });
@@ -51,6 +52,7 @@
     winState(document.body.classList.contains('maxed'));
     $('#online-more').setAttribute('aria-label', T.online_more); $('#online-more').title = T.online_more;
     caption();
+    window.SO_ACCOUNT?.lang(T, L);
     if (model) render(model); else renderOnline(null);
     renderNews();
   }
@@ -61,6 +63,10 @@
   const hasUpdate = (m) => m.install.status === 'ready' && m.remote.state === 'ok' && m.remote.serial > (m.install.serial || 0);
   function render(m) {
     model = m;
+    // the account (Roy 30.10): the sign-in page comes first and covers the launcher until the player is signed in
+    const gate = window.SO_ACCOUNT ? window.SO_ACCOUNT.render(m, T, L) : false;
+    $('#main').hidden = gate;
+    renderAccountBar(m, gate);
     const inst = m.install, job = m.job, remote = m.remote;
     const busyJob = job && job.kind !== 'verify' ? job : null;
     // version line under the logo
@@ -110,6 +116,20 @@
     $('#auto-upd').checked = !!m.settings?.autoUpdate;
     $('#b-ver').textContent = `Launcher ${info?.version || ''} · ${(T.platform[info?.platform] || info?.platform || '')}${info?.test ? ' · TEST' : ''}`;
   }
+
+  // the footer: who is signed in, and Log out (or Sign in when the player went on offline)
+  function renderAccountBar(m, gate) {
+    const a = m.account || {}, bar = $('#b-acct'), out = $('#logout');
+    const on = !gate && (a.status === 'signed-in' || a.status === 'offline');
+    bar.hidden = !on || !a.username; out.hidden = !on;
+    if (on) {
+      const who = a.username || '';
+      $('#b-acct-name').textContent = a.status === 'offline' ? fill(T.acct_offline, { who }) : who;
+      bar.title = fill(T.acct_aria, { who });
+      out.querySelector('span').textContent = a.username ? T.acct_logout : T.acct_signin;
+    }
+  }
+  $('#logout').onclick = () => api.auth(model?.account?.username ? 'signout' : 'to-signin');
 
   function act(label, name, arg, cls = 'chip') { const b = el('button', cls, label); b.type = 'button'; b.onclick = () => api.action(name, arg); return b; }
 

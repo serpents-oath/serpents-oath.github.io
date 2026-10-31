@@ -3763,3 +3763,17 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #tracker .tk-x i { font: 700 14px/1 var(--font-num); font-style: normal; color: var(--parch-2); }
 #tracker .tk-x:hover i, #tracker .tk-x:focus-visible i { color: var(--gold); }
 #questlog .whead .qlshowtk { margin-inline-start: auto; margin-inline-end: 8px; padding: 4px 10px; font-size: 14px; }
+/* online: "finish your account" (birth date, gender, the terms; js/home.js finishCard) */
+#title.home .login.fin { max-height: 640px; overflow-y: auto; }
+#title.home .login.fin .in { height: 46px; font-size: 18px; }
+#title.home .obirth { display: grid; grid-template-columns: .8fr 1.6fr 1fr; gap: 8px; }
+#title.home .login.fin select.in { padding: 0 10px; }
+#title.home .ocheck label { display: flex; align-items: flex-start; gap: 10px; font: 500 16px/1.35 var(--font-body); color: var(--rail-ink); cursor: pointer; }
+#title.home .ocheck input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--teal); }
+#title.home .ocheck .olink { justify-self: start; margin: 0; }
+#title.home .fld.ocheck.bad label { color: #f0907a; }
+#title.home .oterms { max-height: 220px; overflow-y: auto; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(6, 8, 20, .7); box-shadow: inset 0 0 0 2px var(--rail-line); }
+#title.home .oterms h4 { margin: 4px 0 6px; font: 700 18px/1.2 var(--font-body); color: var(--gold); }
+#title.home .oterms h5 { margin: 10px 0 4px; font: 700 15px/1.2 var(--font-body); color: var(--rail-ink); }
+#title.home .oterms p { margin: 0 0 6px; font: 400 14px/1.45 var(--font-body); color: var(--rail-dim); }
+#title.home .olink.oout { display: block; margin: 10px 0 0; }
