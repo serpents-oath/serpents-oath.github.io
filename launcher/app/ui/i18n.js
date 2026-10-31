@@ -238,7 +238,7 @@ Object.assign(window.SO_TEXT.en, {
   g_code: 'Code from the email', g_new_password: 'New password', g_reset_btn: 'SAVE AND SIGN IN', g_resend: 'Send again',
   g_confirm_title: 'Check your email', g_confirm_sub: 'We sent a confirmation code to {email}. Enter it here to activate your account.',
   g_confirm_sub_signin: 'This account\'s email isn\'t confirmed yet. We sent a new code to {email}.', g_confirm_sub_old: 'This account\'s email isn\'t confirmed yet. Enter the code we sent to {email}, or ask for a new one.',
-  g_confirm_code: 'Confirmation code', g_confirm_hint: '6–8 digits. Not there? Check your spam folder.', g_confirm_btn: 'CONFIRM',
+  g_confirm_code: 'Confirmation code', g_confirm_hint: 'The 6-digit code from the email. Not there? Check your spam folder.', g_digit: 'Digit {n} of {m}', g_confirm_btn: 'CONFIRM',
   g_confirm_resend: 'Send a new code', g_confirm_resend_in: 'Send a new code in {s}', g_confirm_sent: 'A new code is on its way. Only the newest code works.',
   g_checking: 'Signing you in…', g_oauth_wait: 'Continue in your browser', g_oauth_wait_p: 'Finish signing in with {provider} in the browser window that opened, then come back here.', g_cancel: 'Cancel',
   g_offline: 'Continue offline (campaign only)', g_sent: 'Email sent.',
@@ -263,7 +263,7 @@ Object.assign(window.SO_TEXT.en, {
   fe_WEAK: 'Use letters and at least one digit or symbol.', fe_SAME: 'Must not contain your username or email.', fe_REPEAT: 'Too simple.', fe_MISMATCH: 'The passwords do not match.',
   fe_INVALID: 'Not a real date.', fe_FUTURE: 'That date is in the future.', fe_TOO_OLD: 'Check the year.', fe_TOO_YOUNG: 'You must be at least 13 to play.',
   fe_REQUIRED: 'You must accept the terms to continue.', fe_BAD_CREDENTIALS: 'Wrong username / email or password.', fe_EMAIL_TAKEN: 'Already registered.', fe_CODE: 'Enter the code from the email.',
-  fe_CODE_DIGITS: 'The code is 6–8 digits.', fe_CODE_WRONG: 'Wrong code.', fe_CODE_EXPIRED: 'Expired code.', fe_CODE_INVALID: 'Wrong or expired code.',
+  fe_CODE_DIGITS: 'The code is 6 digits.', fe_CODE_WRONG: 'Wrong code.', fe_CODE_EXPIRED: 'Expired code.', fe_CODE_INVALID: 'Wrong or expired code.',
 });
 Object.assign(window.SO_TEXT.he, {
   g_new_here: 'חדשים כאן?', g_register_link: 'יצירת חשבון', g_have_account: 'כבר יש לכם חשבון?', g_signin_link: 'כניסה',
@@ -285,7 +285,7 @@ Object.assign(window.SO_TEXT.he, {
   g_code: 'הקוד מהאימייל', g_new_password: 'סיסמה חדשה', g_reset_btn: 'שמירה וכניסה', g_resend: 'לשלוח שוב',
   g_confirm_title: 'בדקו את האימייל', g_confirm_sub: 'שלחנו קוד אימות אל {email}. הקלידו אותו כאן כדי להפעיל את החשבון.',
   g_confirm_sub_signin: 'האימייל של החשבון הזה עוד לא אומת. שלחנו קוד חדש אל {email}.', g_confirm_sub_old: 'האימייל של החשבון הזה עוד לא אומת. הקלידו את הקוד ששלחנו אל {email}, או בקשו קוד חדש.',
-  g_confirm_code: 'קוד אימות', g_confirm_hint: 'בין 6 ל-8 ספרות. לא הגיע? בדקו בתיקיית הספאם.', g_confirm_btn: 'אימות',
+  g_confirm_code: 'קוד אימות', g_confirm_hint: 'הקוד בן 6 הספרות מהאימייל. לא הגיע? בדקו בתיקיית הספאם.', g_digit: 'ספרה {n} מתוך {m}', g_confirm_btn: 'אימות',
   g_confirm_resend: 'שליחת קוד חדש', g_confirm_resend_in: 'שליחת קוד חדש בעוד {s}', g_confirm_sent: 'קוד חדש בדרך. רק הקוד האחרון תקף.',
   g_checking: 'מחברים אתכם…', g_oauth_wait: 'ממשיכים בדפדפן', g_oauth_wait_p: 'סיימו את הכניסה עם {provider} בחלון הדפדפן שנפתח, ואז חזרו לכאן.', g_cancel: 'ביטול',
   g_offline: 'להמשיך בלי חיבור (קמפיין בלבד)', g_sent: 'האימייל נשלח.',
@@ -310,7 +310,7 @@ Object.assign(window.SO_TEXT.he, {
   fe_WEAK: 'השתמשו באותיות ובספרה או סימן אחד לפחות.', fe_SAME: 'אסור שתכיל את שם המשתמש או את האימייל.', fe_REPEAT: 'פשוטה מדי.', fe_MISMATCH: 'הסיסמאות לא תואמות.',
   fe_INVALID: 'תאריך לא קיים.', fe_FUTURE: 'התאריך הזה בעתיד.', fe_TOO_OLD: 'בדקו את השנה.', fe_TOO_YOUNG: 'כדי לשחק צריך להיות בני 13 לפחות.',
   fe_REQUIRED: 'כדי להמשיך צריך לאשר את התנאים.', fe_BAD_CREDENTIALS: 'שם המשתמש / האימייל או הסיסמה שגויים.', fe_EMAIL_TAKEN: 'כבר רשום.', fe_CODE: 'הקלידו את הקוד מהאימייל.',
-  fe_CODE_DIGITS: 'הקוד הוא בין 6 ל-8 ספרות.', fe_CODE_WRONG: 'קוד שגוי.', fe_CODE_EXPIRED: 'פג תוקף הקוד.', fe_CODE_INVALID: 'קוד שגוי או שפג תוקפו.',
+  fe_CODE_DIGITS: 'הקוד הוא 6 ספרות.', fe_CODE_WRONG: 'קוד שגוי.', fe_CODE_EXPIRED: 'פג תוקף הקוד.', fe_CODE_INVALID: 'קוד שגוי או שפג תוקפו.',
 });
 Object.assign(window.SO_TEXT.es, {
   g_new_here: '¿Nuevo aquí?', g_register_link: 'Crear una cuenta', g_have_account: '¿Ya tienes una cuenta?', g_signin_link: 'Iniciar sesión',
@@ -332,7 +332,7 @@ Object.assign(window.SO_TEXT.es, {
   g_code: 'Código del correo', g_new_password: 'Nueva contraseña', g_reset_btn: 'GUARDAR Y ENTRAR', g_resend: 'Enviar de nuevo',
   g_confirm_title: 'Revisa tu correo', g_confirm_sub: 'Enviamos un código de confirmación a {email}. Escríbelo aquí para activar tu cuenta.',
   g_confirm_sub_signin: 'El correo de esta cuenta aún no está confirmado. Enviamos un código nuevo a {email}.', g_confirm_sub_old: 'El correo de esta cuenta aún no está confirmado. Escribe el código que enviamos a {email} o pide uno nuevo.',
-  g_confirm_code: 'Código de confirmación', g_confirm_hint: '6–8 cifras. ¿No llegó? Mira en la carpeta de spam.', g_confirm_btn: 'CONFIRMAR',
+  g_confirm_code: 'Código de confirmación', g_confirm_hint: 'El código de 6 cifras del correo. ¿No llegó? Mira en la carpeta de spam.', g_digit: 'Cifra {n} de {m}', g_confirm_btn: 'CONFIRMAR',
   g_confirm_resend: 'Enviar un código nuevo', g_confirm_resend_in: 'Enviar un código nuevo en {s}', g_confirm_sent: 'Un código nuevo va en camino. Solo vale el más reciente.',
   g_checking: 'Iniciando sesión…', g_oauth_wait: 'Continúa en tu navegador', g_oauth_wait_p: 'Termina de iniciar sesión con {provider} en la ventana del navegador que se abrió y vuelve aquí.', g_cancel: 'Cancelar',
   g_offline: 'Continuar sin conexión (solo campaña)', g_sent: 'Correo enviado.',
@@ -357,5 +357,5 @@ Object.assign(window.SO_TEXT.es, {
   fe_WEAK: 'Usa letras y al menos una cifra o símbolo.', fe_SAME: 'No debe contener tu usuario ni tu correo.', fe_REPEAT: 'Demasiado simple.', fe_MISMATCH: 'Las contraseñas no coinciden.',
   fe_INVALID: 'No es una fecha real.', fe_FUTURE: 'Esa fecha está en el futuro.', fe_TOO_OLD: 'Revisa el año.', fe_TOO_YOUNG: 'Debes tener al menos 13 años para jugar.',
   fe_REQUIRED: 'Debes aceptar los términos para continuar.', fe_BAD_CREDENTIALS: 'Usuario / correo o contraseña incorrectos.', fe_EMAIL_TAKEN: 'Ya registrado.', fe_CODE: 'Escribe el código del correo.',
-  fe_CODE_DIGITS: 'El código tiene 6–8 cifras.', fe_CODE_WRONG: 'Código incorrecto.', fe_CODE_EXPIRED: 'Código caducado.', fe_CODE_INVALID: 'Código incorrecto o caducado.',
+  fe_CODE_DIGITS: 'El código tiene 6 cifras.', fe_CODE_WRONG: 'Código incorrecto.', fe_CODE_EXPIRED: 'Código caducado.', fe_CODE_INVALID: 'Código incorrecto o caducado.',
 });

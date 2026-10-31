@@ -90,11 +90,11 @@ TMP="$BUILD/mac.zip"; rm -f "$TMP"
 mkdir -p "$(dirname "$OUT")"; cp "$TMP" "$OUT"
 unzip -Z1 "$OUT" > "$BUILD/list.txt"   # (not piped into grep -q: with pipefail an early grep exit fails the pipe)
 grep -qxF "$NAME.app/Contents/Resources/app/trust.json" "$BUILD/list.txt" || { echo "trust.json missing" >&2; exit 1; }
-# the account page's cinematic (ui/assets/val-cinematic.*): the poster always, the clips whenever the app has them
-for f in "$APP"/ui/assets/val-cinematic.jpg "$APP"/ui/assets/val-cinematic.webm "$APP"/ui/assets/val-cinematic.mp4; do
+# the account page's videos (ui/assets/val-cinematic.*, city-loop.*): the posters always, the clips whenever the app has them
+for f in "$APP"/ui/assets/{val-cinematic,city-loop}.{jpg,webm,mp4}; do
   if [ -f "$f" ]; then grep -qxF "$NAME.app/Contents/Resources/app/ui/assets/$(basename "$f")" "$BUILD/list.txt" || { echo "ui/assets/$(basename "$f") missing" >&2; exit 1; }
   elif [ "${f##*.}" = jpg ]; then echo "MISSING: $f (the cinematic's poster)" >&2; exit 1
-  else echo "!! no $(basename "$f") yet: the account page shows the cinematic's poster only" >&2; fi
+  else echo "!! no $(basename "$f") yet: the account page shows its poster only" >&2; fi
 done
 unzip -tq "$OUT"
 if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME.app/Contents/Resources/app/*" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi

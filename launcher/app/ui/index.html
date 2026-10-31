@@ -99,6 +99,13 @@
 <!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
      finish your account. account.js draws it from main.js's model.account; it hides #main while it is up. -->
 <section class="gate" id="gate" aria-labelledby="g-h" hidden>
+  <!-- the background while the account page is up (Roy 31.10): the city, looping, darkened under the page -->
+  <div class="g-bg" id="g-bg" aria-hidden="true">
+    <video id="g-bg-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/city-loop.jpg">
+      <source src="assets/city-loop.webm" type="video/webm">
+      <source src="assets/city-loop.mp4" type="video/mp4">
+    </video>
+  </div>
   <div class="g-card" id="g-card">
     <h2 class="g-h" id="g-h"></h2>
     <p class="g-sub" id="g-sub"></p>
