@@ -21,6 +21,7 @@ import { installTrade } from './trade.js';
 import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
 import { installAcNotice } from './acnotice.js'; // Roy 31.10: the anticheat's ban line to everyone, GM alerts, my own ban
+import { installVacWatch } from './vacwatch.js'; // Roy 31.10: a player who pulls all the monsters to them, as the other pages see it (anticheat)
 import { errorText } from './messages.js';
 import { online as client } from './client.js';
 import { t, LANG } from '../i18n.js';
@@ -44,6 +45,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   const auth = installAuthority(g, rt, { avatars }); // Roy 28.10: one page runs each monster, every other page shows the same one (authority.js)
   const loot = installNetLoot(g, rt); // Roy 28.10 (MapleStory): a kill's drops lie for everyone near, the killer's alone for a while (netloot.js)
   const caves = installCaveCycle(g, rt); // Roy 28.10: a cave's kills of the running cycle, kept for whoever comes in later (cavecycle.js)
+  const vac = installVacWatch(rt); // ANTICHEAT: monsters a runner pulls to itself, reported as a witness (vacwatch.js)
   g.synergy?.attachNet?.(rt); // BETA ONLINE JOBS phase 8 (spec 12): the party's statuses and the boss Break gauge ride the zone channel ('sy', online/synergy.js)
 
   registerAction({ id: 'whisper', label: S.whisper, order: 10, run: (p) => chat?.open(`/w ${p.name} `) });
@@ -123,7 +125,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   };
   addEventListener('pagehide', () => { rt.disconnect(); });
   globalThis.__rt = rt; // (tests and the console)
-  started = { rt, avatars, overhead, shared, auth, loot, caves, inspect, trade, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  started = { rt, avatars, overhead, shared, auth, loot, caves, vac, inspect, trade, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
   rt.layer = started;
   return started;
 }

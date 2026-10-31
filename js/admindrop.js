@@ -2,7 +2,8 @@
 // and then say I want this potion: /drop exp potion". One command, two places:
 //   campaign: the pause menu's Codes field (cheats.js enterCode: a line that starts with "/"), open to the player like every code
 //   online:   the chat (online/layer.js installs installAdminChat), for an account with admin unlocked only: the server says so
-//             (rpc is_admin, profiles.is_admin, set only by rpc admin_unlock with Roy's code: "/admin <code>" here)
+//             (rpc is_admin, profiles.is_admin, set only by rpc admin_unlock with Roy's code: "/admin <code>" here, and only
+//             for an account Roy put on the list in the database: private.admin_accounts, 20261110180000_anticheat_rules.sql)
 // Syntax:  /drop [count] <name> [count] [normal|epic|legendary] [@level]
 //   name   an item's English or Hebrew name, or its id, in any case; a part of it is enough when only one thing fits
 //          ("/drop exp potion", "/drop שיקוי ניסיון", "/drop potion_hp", "/drop argive sword"); when several fit
@@ -44,6 +45,8 @@ export const DROP_TEXT = {
   adminWrong: (n) => L(`קוד שגוי. נותרו ${n} ניסיונות.`, `Wrong code. ${n} tries left.`),
   adminWait: (s) => L(`יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(s / 60)} דקות.`, `Too many tries. Try again in ${Math.ceil(s / 60)} min.`),
   adminOff: L('מצב אדמין נסגר.', 'Admin locked again.'),
+  // Roy 31.10: who may unlock admin is set in the database only (private.admin_accounts, SQL: admin_allow_add)
+  adminNotAllowed: L('החשבון הזה לא מורשה לפתוח מצב אדמין. ההרשאה נקבעת רק בבסיס הנתונים.', 'This account may not unlock admin. That is set in the database only.'),
   adminUsage: L(`${C('/admin')} קוד   (או ${C('/admin off')})`, '/admin code   (or /admin off)'),
   helpHead: L('פקודות:', 'Commands:'),
   helpDrop: L(`${C('/drop')} שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ${C('/drop')} שם [אפי|אגדי] [@רמה]`, '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
@@ -52,18 +55,13 @@ export const DROP_TEXT = {
   helpW: L(`${C('/w')} שם הודעה: לחישה · ${C('/r')} הודעה: תשובה ללחישה האחרונה`, '/w name message: whisper · /r message: answer the last whisper'),
   helpAdmin: L(`${C('/admin')} קוד: פתיחת מצב אדמין (נבדק בשרת) · ${C('/admin off')}`, '/admin code: unlock admin (checked on the server) · /admin off'),
   adminTag: L('(אדמין)', '(admin)'),
-  // the anticheat (GMs): /unban, /bans, /gm
+  // the anticheat (GMs): /unban, /bans, /flags. Who is a GM is set in the database only (SQL: admin_gm_add), never in the game.
   unbanUsage: L(`${C('/unban')} שם   (שם דמות או שם משתמש)`, '/unban name   (a character\'s name or a username)'),
   unbanned: (n) => L(`ההרחקה של "${n}" הוסרה.`, `"${n}" is no longer banned.`),
   notBanned: (n) => L(`"${n}" לא מורחק כרגע.`, `"${n}" is not banned right now.`),
   noBans: L('אין מורחקים כרגע.', 'No one is banned right now.'),
   noPlayer: L('אין שחקן בשם הזה.', 'There is no player by that name.'),
-  gmUsage: L(`${C('/gm add')} שם · ${C('/gm remove')} שם · ${C('/gm list')}`, '/gm add name · /gm remove name · /gm list'),
-  gmAdded: (n) => L(`"${n}" סומן כ-GM (פטור מהאנטי-צ'יט, מקבל התראות).`, `"${n}" is now a GM (exempt from the anticheat, gets its alerts).`),
-  gmRemoved: (n) => L(`"${n}" כבר לא GM.`, `"${n}" is no longer a GM.`),
-  gmNot: (n) => L(`"${n}" לא היה GM.`, `"${n}" was not a GM.`),
-  noGms: L('אין חשבונות GM מסומנים (רק אדמינים פתוחים).', 'No accounts are marked GM (only unlocked admins).'),
-  helpAc: L(`${C('/flags')} [low|medium|high] · ${C('/bans')} · ${C('/unban')} שם · ${C('/gm add|remove|list')} שם`, '/flags [low|medium|high] · /bans · /unban name · /gm add|remove|list name'),
+  helpAc: L(`${C('/flags')} [low|medium|high] · ${C('/bans')} · ${C('/unban')} שם`, '/flags [low|medium|high] · /bans · /unban name'),
 };
 
 // ------------------------------------------------------------------ the names
@@ -203,12 +201,16 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       if (r?.ok) { adminAt = Date.now(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
       if (r?.error === 'RATE_LIMITED') return say(t(DROP_TEXT.adminWait(r.retry_after_s || 900)), true);
       if (r?.error === 'WRONG_CODE') return say(t(DROP_TEXT.adminWrong(r.tries_left ?? 0)), true);
+      if (r?.error === 'NOT_ALLOWED') return say(t(DROP_TEXT.adminNotAllowed), true);
       return say(t(DROP_TEXT.adminNet), true);
     }),
     chat.registerCommand('drop', async ({ args }) => {
       let ok = false; try { ok = await isAdmin(); } catch { return say(t(DROP_TEXT.adminNet), true); }
       if (!ok) return say(t(DROP_TEXT.admin), true);
       const r = runDrop(g, args); say(r.lines, r.bad);
+      // ANTICHEAT (20261110180000_anticheat_rules.sql): the server records what /drop gave, so whoever ends up with it (she, or
+      // a player who picks it up or is given it) is never flagged for it
+      if (r.ok && r.id && rt.meId?.()) { try { rt.rpc('admin_grant_record', { p_character: rt.meId(), p_item: r.id, p_count: r.n, p_where: r.where || 'ground' })?.catch?.(() => {}); } catch { /* no server: nothing to record */ } }
     }),
     // ANTICHEAT (20261110140000_anticheat.sql): "/flags [low|medium|high|critical]", the latest flags the server wrote (GMs only)
     chat.registerCommand('flags', async ({ args }) => {
@@ -218,7 +220,8 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       if (!Array.isArray(r) || !r.length) return say('anticheat: -');
       say(r.map((f) => `${String(f.at || '').slice(5, 16).replace('T', ' ')} ${f.severity} ${f.kind} ${f.name || f.username || '?'}${f.kicked ? ' [kicked]' : ''} ${JSON.stringify(f.detail || {}).slice(0, 80)}`));
     }),
-    // ANTICHEAT ban policy (20261110160000_anticheat_ban_policy.sql): "/unban name", "/bans" (GMs), "/gm add|remove|list name" (admins)
+    // ANTICHEAT ban policy (20261110160000_anticheat_ban_policy.sql): "/unban name", "/bans" (GMs). Roy 31.10: marking GMs is a
+    // database setting (SQL editor: select public.admin_gm_add('name');), so there is no /gm here (20261110180000_anticheat_rules.sql)
     chat.registerCommand('unban', async ({ args }) => {
       const name = String(args || '').trim();
       if (!name) return say(t(DROP_TEXT.unbanUsage), true);
@@ -229,16 +232,6 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       let r; try { r = await rt.rpc('admin_anticheat_bans', {}); } catch (e) { return say(acErr(e), true); }
       if (!Array.isArray(r) || !r.length) return say(t(DROP_TEXT.noBans));
       say(r.map((b) => `${String(b.at || '').slice(5, 16).replace('T', ' ')} ${b.names || b.username || '?'} (${b.username || ''}) ${b.reason || ''} ${b.until ? '-> ' + String(b.until).slice(5, 16).replace('T', ' ') : '∞'}`));
-    }),
-    chat.registerCommand('gm', async ({ args }) => {
-      const [sub = '', ...rest] = String(args || '').trim().split(/\s+/), name = rest.join(' ');
-      const op = sub.toLowerCase();
-      if (!['add', 'remove', 'list'].includes(op) || (op !== 'list' && !name)) return say(t(DROP_TEXT.gmUsage), true);
-      try {
-        if (op === 'list') { const r = await rt.rpc('admin_gm_list', {}); return say(Array.isArray(r) && r.length ? r.map((g) => `GM: ${g.username || '?'}${g.names ? ' (' + g.names + ')' : ''}`) : [t(DROP_TEXT.noGms)]); }
-        if (op === 'add') { await rt.rpc('admin_gm_add', { p_name: name }); return say(t(DROP_TEXT.gmAdded(name))); }
-        const r = await rt.rpc('admin_gm_remove', { p_name: name }); return say(t(r ? DROP_TEXT.gmRemoved(name) : DROP_TEXT.gmNot(name)));
-      } catch (e) { return say(acErr(e), true); }
     }),
   ];
   return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };

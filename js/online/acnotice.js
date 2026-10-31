@@ -1,4 +1,5 @@
-// BETA ONLINE: ANTICHEAT, what the pages show of the ban policy (server/supabase/migrations/20261110160000_anticheat_ban_policy.sql).
+// BETA ONLINE: ANTICHEAT, what the pages show of the ban policy (server/supabase/migrations/20261110160000_anticheat_ban_policy.sql;
+// which flag kinds ban, alert or are only logged: 20261110180000_anticheat_rules.sql, online_config 'anticheat' -> 'rules').
 // The server sends three events (realtime.send; no player can write these topics):
 //   chat:global          'ac_ban'   {n: name, k: offence kind, min: null | minutes}   every page: the game-wide line
 //   player:<me>          'ac_ban'   {k, min}                                          my own account was banned: out of the world
@@ -17,6 +18,13 @@ export const OFFENCE = {
   equip_level: L('ציוד מעל הרמה', 'wearing gear above their level', 'usar equipo por encima de su nivel'),
   exp_blatant: L('ניסיון (EXP) מזויף', 'forged experience (EXP)', 'experiencia (EXP) falsificada'),
   drachma_held: L('דרכמות מזויפות', 'forged drachmas', 'dracmas falsificadas'),
+  vacuum: L('משיכת כל המפלצות אליו (כמה שחקנים ראו)', 'pulling all the monsters to themselves (seen by several players)', 'atraer a todos los monstruos hacia sí (visto por varios jugadores)'),
+  witness_vacuum: L('משיכת מפלצות (דיווח שחקן)', 'pulling monsters (a player\'s report)', 'atraer monstruos (aviso de un jugador)'),
+  witness_vacuum_confirmed: L('משיכת מפלצות (כמה שחקנים)', 'pulling monsters (several players)', 'atraer monstruos (varios jugadores)'),
+  exp_rate: L('קצב ניסיון (EXP) חריג', 'an abnormal experience (EXP) rate', 'un ritmo de experiencia (EXP) anómalo'),
+  carry_level: L('נשק או ציוד מעל הרמה בתיק', 'a weapon or gear above their level in the satchel', 'un arma o equipo por encima de su nivel en la bolsa'),
+  pos_jump: L('קפיצת מיקום בין שמירות', 'a position jump between saves', 'un salto de posición entre guardados'),
+  pos_jump_many: L('הרבה קפיצות מיקום', 'many position jumps', 'muchos saltos de posición'),
   witness_speed: L('מהירות תנועה חריגה (דיווח שחקן)', 'abnormal movement speed (a player\'s report)', 'velocidad de movimiento anómala (aviso de un jugador)'),
   witness_speed_confirmed: L('מהירות תנועה חריגה (כמה שחקנים)', 'abnormal movement speed (several players)', 'velocidad de movimiento anómala (varios jugadores)'),
   client_integrity: L('קובצי משחק ששונו', 'modified game files', 'archivos del juego modificados'),
