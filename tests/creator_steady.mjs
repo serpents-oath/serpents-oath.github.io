@@ -31,6 +31,7 @@ async function open({ lang = 'en', w = 1920, h = 1080, dpr = 1, hour = 10, clock
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
   const page = await ctx.newPage(), errors = [];
+  page.setDefaultTimeout(180000); // (software GL on a busy machine: a click can wait on a long frame)
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
   await page.goto(`http://localhost:${PORT}/index.html?mode=online&lang=${lang}&hour=${hour}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => document.querySelector('#title'), null, { timeout: 120000 });
@@ -75,7 +76,7 @@ const pick = (page, row, v) => page.click(`#title .chip[data-row=${row}][data-v=
     await page.evaluate(() => { window.__rec = []; });
     await sleep(200);
     const t0 = Date.now(); await pick(page, row, v); const ms = Date.now() - t0;
-    await sleep(900);
+    await sleep(900); await page.waitForFunction(() => __rec.length >= 6, null, { timeout: 120000 }); // (at least a few frames after it, however slow the machine)
     const rec = await page.evaluate(() => { const r = __rec; window.__rec = null; return r; });
     const after = await page.evaluate(HERO);
     const lo = Math.min(before.lum, after.lum) - 10, hi = Math.max(before.lum, after.lum) + 10, nMin = Math.min(before.n, after.n) * .85;
@@ -94,6 +95,7 @@ const pick = (page, row, v) => page.click(`#title .chip[data-row=${row}][data-v=
   await page.evaluate(() => document.querySelector('#title .crow[data-row=hair_color]').focus());
   await page.evaluate(() => { window.__rec = []; });
   for (let i = 0; i < 3; i++) { await page.keyboard.press('ArrowRight'); await sleep(250); }
+  await page.waitForFunction(() => __rec.length >= 4, null, { timeout: 120000 });
   const rk = await page.evaluate(() => { const r = __rec; window.__rec = null; return r; });
   ok('1. the arrow keys on a row: the same, the hero whole in every frame, the window steady', rk.length >= 3 && rk.every((f) => f.n > 0 && f.op === 1 && !f.anim), rk.length);
   ok('1. no page errors', !errors.length, errors.slice(0, 2));

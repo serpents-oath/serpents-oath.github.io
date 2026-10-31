@@ -62,7 +62,7 @@ export function openCreator(scene, ctx) {
   const frozen = ctx.frozen ?? ctx.still, soft = !!ctx.still && !frozen, idle = idleState();
   const box = document.createElement('div'); box.className = 'creator';
   const how = { inPlace: 0, graft: 0, rebuild: 0 }; // (tests/creator_looks.mjs: how each change of look went on)
-  Object.defineProperties(box, { __hs: { value: HS }, __warm: { value: () => warmQ.length }, __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
+  Object.defineProperties(box, { __hs: { value: HS }, __warm: { value: () => warmQ.length + warmBusy }, __rig: { value: () => rig }, __st: { value: st }, __idle: { value: () => idleOf(idle) }, __how: { value: how }, __step: { value: (dt) => { st.yaw += (st.yawTo - st.yaw) * Math.min(1, dt * 8); live(dt); } } }); // (tests: tests/select_poses.mjs, tests/creator_idle.mjs)
   scene.appendChild(box);
   const prev = document.createElement('canvas'); prev.width = PREV[0]; prev.height = PREV[1]; prev.className = 'cprev';
   // Roy 31.10 ("sharpen the character's look, even a bit more 4K"): the preview's canvas holds as many pixels as it covers on
@@ -410,18 +410,24 @@ export function openCreator(scene, ctx) {
     for (const v of HAIRS[body]) add({ ...a0, hair: v });
     for (const v of OUTFITS[body]) add({ ...a0, outfit: v });
   }
-  let warmT = 0;
-  const idleCb = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 60));
-  function warmNext() {
+  // (gently: only in the browser's idle time, the building and the drawing of a look in two separate moments, and never
+  // within a moment of a click or a key; on a slow machine it simply takes longer)
+  let warmT = 0, touched = 0, warmBusy = 0;
+  const idleCb = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(() => f({ timeRemaining: () => 50 }), 120));
+  const calmNow = (dl) => performance.now() - touched > 600 && (dl?.didTimeout || (dl?.timeRemaining?.() ?? 50) >= 10);
+  box.addEventListener('pointerdown', () => { touched = performance.now(); }, true); box.addEventListener('keydown', () => { touched = performance.now(); }, true);
+  function warmNext(dl) {
     warmT = 0; if (!box.isConnected || st.busy) return;
+    if (!calmNow(dl)) { warmT = idleCb(warmNext); return; }
     let job; while ((job = warmQ.shift())) { const k = JSON.stringify(job); if (!warmed.has(k) && k !== JSON.stringify([st.a, undefined])) { warmed.add(k); break; } }
     if (!job) return;
-    let r = null;
-    const next = () => { if (r) dropHero(r); if (box.isConnected) warmT = idleCb(warmNext); };
-    try { r = makeHero(job[0]); if (job[1]) setDress(r, job[1]); HS.warm(r).catch((e) => console.warn('creator warm-up', e)).finally(next); }
-    catch (e) { console.warn('creator warm-up', e); next(); }
+    let r = null; warmBusy = 1;
+    const next = () => { if (r) dropHero(r); r = null; warmBusy = 0; if (box.isConnected) warmT = idleCb(warmNext); };
+    try { r = makeHero(job[0]); if (job[1]) setDress(r, job[1]); } catch (e) { console.warn('creator warm-up', e); return next(); }
+    const draw = (dl2) => { warmT = 0; if (!box.isConnected) return next(); if (!calmNow(dl2)) { warmT = idleCb(draw); return; } HS.warm(r).catch((e) => console.warn('creator warm-up', e)).finally(next); };
+    warmT = idleCb(draw);
   }
-  const warmStart = frozen ? 0 : setTimeout(() => { warmT = idleCb(warmNext); }, 400); // (held still, ?still=1: no warm-up; tests and pictures)
+  const warmStart = frozen ? 0 : setTimeout(() => { warmT = idleCb(warmNext); }, 1200); // (held still, ?still=1: no warm-up; tests and pictures)
 
   render(); drawPreview();
   focusAt(box.querySelector('.crow'));
