@@ -99,6 +99,13 @@
 <!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
      finish your account. account.js draws it from main.js's model.account; it hides #main while it is up. -->
 <section class="gate" id="gate" aria-labelledby="g-h" hidden>
+  <div class="g-card" id="g-card">
+    <h2 class="g-h" id="g-h"></h2>
+    <p class="g-sub" id="g-sub"></p>
+    <form class="g-form" id="g-form" novalidate autocomplete="on"></form>
+    <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
+    <div class="g-alt" id="g-alt"></div>
+  </div>
   <!-- the crest, the name, and under them a cinematic of Val in battle (Roy 31.10). account.js plays it (muted, looping) only
        while this page is up, and shows the still (the poster) when the system asks for reduced motion. -->
   <div class="g-brand" aria-hidden="true">
@@ -110,17 +117,6 @@
         <source src="assets/val-cinematic.mp4" type="video/mp4">
       </video>
     </div>
-  </div>
-  <div class="g-card" id="g-card">
-    <div class="g-tabs" id="g-tabs" role="tablist">
-      <button type="button" role="tab" class="g-tab" id="g-tab-signin" data-v="signin" data-t="g_signin_tab"></button>
-      <button type="button" role="tab" class="g-tab" id="g-tab-register" data-v="register" data-t="g_register_tab"></button>
-    </div>
-    <h2 class="g-h" id="g-h"></h2>
-    <p class="g-sub" id="g-sub"></p>
-    <form class="g-form" id="g-form" novalidate autocomplete="on"></form>
-    <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
-    <div class="g-alt" id="g-alt"></div>
   </div>
   <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
     <div class="m-card"><div class="g-spin" aria-hidden="true"></div><h2 id="g-wait-h"></h2><p id="g-wait-p"></p>

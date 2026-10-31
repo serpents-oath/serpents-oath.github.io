@@ -301,7 +301,11 @@ html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
    The same plum panels, gold titles and gold "do this" slab as the launcher. Inline-start: the crest and the name;
    inline-end: one soft card with the form (it scrolls inside on a small window, the page never does). */
 body:has(#gate:not([hidden])) .main { display: none; }
-.gate { min-height: 0; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: var(--g); padding: var(--g); position: relative; }
+/* Roy 31.10: the form on the left and the brand on the right in every language (the panels never mirror; inside them
+   Hebrew still reads right to left) */
+.gate { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
+.gate > .g-card { grid-column: 1; grid-row: 1; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
+html[dir="rtl"] .gate > * { direction: rtl; }
 .g-brand { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 16px 18px; text-align: center; border-radius: var(--rad-panel);
   background: radial-gradient(ellipse 80% 60% at 50% 40%, rgba(246, 214, 122, .1), transparent 70%), linear-gradient(180deg, var(--panel-a), var(--panel-b)); box-shadow: var(--sh-soft); }
 .g-crest { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
@@ -361,6 +365,9 @@ body:has(#gate:not([hidden])) .main { display: none; }
 .g-link { display: inline; font: 600 12.5px/1.3 var(--font-body); color: var(--gold); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .g-link:hover { color: #ffe9a8; }
 .g-forgot { flex: none; padding-top: 1px; }
+.g-links { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.g-switch { margin: 0; font: 500 12.5px/1.3 var(--font-body); color: var(--tx-2); }
+.g-switch-top { grid-column: 1 / -1; margin-top: -2px; }
 .g-note { margin: 0; font-size: 11.5px; color: var(--tx-3); }
 .g-go { min-height: 40px; margin-top: 4px; border-radius: var(--rad-box); font: 700 15px/1 var(--font-body); letter-spacing: .03em; color: #1a0f17; background: linear-gradient(180deg, #f8dd8c 0%, var(--bronze-hi) 52%, #c28a38 100%);
   box-shadow: 0 0 0 1px var(--edge), inset 0 -3px 0 rgba(107, 64, 36, .32), 0 8px 18px rgba(0, 0, 0, .4); transition: transform .12s ease-out, filter .12s; }
