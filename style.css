@@ -1496,11 +1496,12 @@ html[lang="he"] #title.sanct .shead .obadge { font: 700 11px/1 var(--font-body);
 #title.sanct .splace.focus { box-shadow: none; }
 #title.sanct .splace:focus-visible { outline: none; }
 #title.sanct .splace.empty { display: grid; place-items: center; }
-#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 54px; height: 54px; margin-top: 24px; border-radius: 50%; color: rgba(246, 214, 122, .8);
-  background: var(--gw-plate); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .5), 0 6px 16px rgba(0, 0, 0, .4); transition: transform .15s, box-shadow .15s; }
-#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 27px; height: 27px; background: none; }
-#title.sanct .splace.empty:hover .splus { color: var(--gold); box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px var(--gold), 0 0 16px rgba(246, 214, 122, .35); }
-#title.sanct .splace.empty.sel .splus { color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11, 0 0 18px rgba(246, 214, 122, .4); }
+/* the empty place's "+": a quiet thin ring and a fine cross (Roy 31.10: only the "+", a little more delicate) */
+#title.sanct .splace.empty .splus { display: grid; place-items: center; width: 40px; height: 40px; margin-top: 24px; border-radius: 50%; color: rgba(246, 214, 122, .62);
+  background: rgba(27, 17, 23, .38); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .38); transition: color .15s, box-shadow .15s, background .15s; }
+#title.sanct .splace.empty .splus .ic { position: static; inset: auto; width: 18px; height: 18px; background: none; }
+#title.sanct .splace.empty:hover .splus { color: var(--gold); background: rgba(27, 17, 23, .55); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .75), 0 0 12px rgba(246, 214, 122, .22); }
+#title.sanct .splace.empty.sel .splus { color: var(--gold); background: rgba(27, 17, 23, .6); box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px rgba(246, 214, 122, .3); }
 #title.sanct .delmode .splace.empty { cursor: var(--cur-arrow, default); }
 #title.sanct .delmode .splace.empty .splus { opacity: .35; }
 /* the window over each place: name, level and weapon; the chosen one's holds Enter world */
@@ -1515,10 +1516,6 @@ html[lang="he"] #title.sanct .shead .obadge { font: 700 11px/1 var(--font-body);
 #title.sanct .swin.sel { width: 156px; max-width: none; padding: 10px 10px 10px; cursor: var(--cur-arrow, default); background: var(--gw-plate);
   box-shadow: 0 0 0 2px #0d070b, inset 0 0 0 1px rgba(226, 173, 72, .6), inset 0 1px 0 1px rgba(255, 228, 160, .12), 0 12px 28px rgba(0, 0, 0, .5); }
 #title.sanct .swin.sel b { font-size: 19px; color: var(--gold); text-shadow: 0 2px 0 #000; }
-#title.sanct .swin.empty { flex-direction: row; gap: 6px; padding: 8px 12px; font: 600 14px/1 var(--font-body); color: var(--parch-2); }
-#title.sanct .swin.empty .ic { width: 12px; height: 12px; color: var(--gold); }
-#title.sanct .swin.empty.sel { width: auto; color: var(--gold); cursor: var(--cur-hand, pointer); }
-#title.sanct .swin.empty.off { opacity: .4; pointer-events: none; }
 #title.sanct .swin .hacts { display: flex; width: 100%; margin-top: 8px; padding-top: 9px; border-top: 1px solid rgba(226, 173, 72, .2); }
 #title.sanct .act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 10px; border-radius: 10px; white-space: nowrap;
   font: 700 16px/1 var(--font-body); color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; }
