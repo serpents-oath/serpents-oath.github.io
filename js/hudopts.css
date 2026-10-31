@@ -400,9 +400,11 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o8:not(:has(#touch)) .slot.skill.ult { margin-inline: 4px; }
 /* Roy 31.10 ("round the skill squares' corners very slightly, so they aren't totally square"): the skill and potion slots'
    frame rounds 8 px (the coloured ring inside today's 3 px dark edge comes out about 4 px round); the icon (inset 2 px)
-   and the cooldown and no-mana / wrong-weapon covers (inset 4 px) round with it, so no square corner pokes out */
-#ui.hud-o8:not(:has(#touch)) #skillbar .slot, #ui.hud-o8:not(:has(#touch)) #skillbar .slot.recast { border-radius: 8px; }
-#ui.hud-o8:not(:has(#touch)) #skillbar .slot .ic { border-radius: 3px; }
-#ui.hud-o8:not(:has(#touch)) #skillbar .slot .cd, #ui.hud-o8:not(:has(#touch)) #skillbar .slot:is(.nomana, .wrong)::after { border-radius: 2px; }
+   and the cooldown and no-mana / wrong-weapon covers (inset 4 px) round with it, so no square corner pokes out.
+   Roy 31.10, later: the slots round as much as the HUD's own plate (--gw-rad), so --o8-slot-rad */
+#ui.hud-o8 { --o8-slot-rad: 19px; }
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot, #ui.hud-o8:not(:has(#touch)) #skillbar .slot.recast { border-radius: var(--o8-slot-rad); }
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot .ic { border-radius: calc(var(--o8-slot-rad) - 2px); }
+#ui.hud-o8:not(:has(#touch)) #skillbar .slot .cd, #ui.hud-o8:not(:has(#touch)) #skillbar .slot:is(.nomana, .wrong)::after { border-radius: calc(var(--o8-slot-rad) - 4px); }
 /* the "Received" cards stand just above the strip (it is wider than today's plate and would run under them at 1280) */
 #ui.hud-o8:not(:has(#touch)) #itemfeed { bottom: calc(max(108px, var(--dock, 100px) + 22px) + var(--saB)); }

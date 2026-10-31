@@ -3464,12 +3464,12 @@ html[lang="he"] #title.home .modal .top { font: 700 20px/1 var(--font-title); }
 
 /* ---- online in the world (js/online/chat.js, overhead.js, playermenu.js): the chat's field and log, the speech bubbles,
    the right-click menu ---- */
-.rt-entry { color: var(--gw-text-hi); background: var(--gw-plate-glass); border: 0; border-radius: var(--gw-rad-btn); box-shadow: var(--gw-frame), var(--gw-drop-sm); image-rendering: auto; }
+.rt-entry { color: var(--gw-text-hi); background: var(--gw-plate-glass); border: 0; border-radius: var(--gw-rad-md); box-shadow: var(--gw-frame), var(--gw-drop-sm); image-rendering: auto; }
 .rt-entry input { color: var(--gw-text-hi); }
 .rt-entry input::placeholder { color: var(--gw-text-3); }
 .rt-chan { color: var(--gold); }
 .rt-entry.wh .rt-chan { color: #d7a8ff; }
-#rt-chat.open .rt-log { background: var(--gw-plate-hud); box-shadow: var(--gw-frame); border-radius: var(--gw-rad-md); }
+#rt-chat.open .rt-log { background: var(--gw-plate-hud); box-shadow: var(--gw-frame); border-radius: var(--gw-rad); } /* rounded as the HUD's plate (Roy 31.10) */
 .rt-bub { color: var(--gw-text-hi); background: rgba(34, 22, 28, .94); border: 0; border-radius: var(--gw-rad-sm); box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gw-gold-line), 0 2px 6px rgba(0, 0, 0, .3); }
 .rt-bub::after { bottom: -5px; background: rgba(28, 18, 23, .98); border-right: 1px solid var(--gw-gold-line); border-bottom: 1px solid var(--gw-gold-line); box-shadow: 2px 2px 0 0 var(--gw-edge); }
 #rt-pmenu { color: var(--gw-text); background: var(--gw-plate-glass); border: 0; border-radius: var(--gw-rad-md); box-shadow: var(--gw-frame), var(--gw-drop-sm); image-rendering: auto; }
