@@ -105,14 +105,14 @@ const brand = (page) => page.evaluate(() => {
 });
 const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.webm'));
 // one grid (Roy 31.10): the card stands on the left, 440-620 px wide (the video's left part is behind it, where nothing happens),
-// the crest and the name in the top right corner, and the margins to the window's sides and to the title / footer bars are
+// the emblem and the name big across the space right of the card (Roy 31.10: bigger, between the card and the right edge), and the margins to the window's sides and to the title / footer bars are
 // the same everywhere (the launcher's --g, 16 px)
 const grid = (page) => page.evaluate(() => {
   const R = (q) => document.querySelector(q).getBoundingClientRect();
   const c = R('#g-card'), b = R('.g-brand'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
   const m = [c.left, c.top - t.bottom, f.top - c.bottom, b.top - t.bottom, W - b.right].map((x) => Math.round(x * 10) / 10);
   const near = (a, b) => Math.abs(a - b) <= 1;
-  return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && b.left - c.right > 8 && near(h.top, b.top) && b.height < (f.top - t.bottom) * .5, m, cw: c.width | 0, brand: [b.left | 0, b.top | 0, b.width | 0, b.height | 0] };
+  return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && b.left - c.right > 8 && near(h.top, b.top) && b.height < (f.top - t.bottom) * .7, m, cw: c.width | 0, brand: [b.left | 0, b.top | 0, b.width | 0, b.height | 0] };
 });
 // the launcher's own screen after sign-in: the same outer margins
 const mainGrid = (page) => page.evaluate(() => {
