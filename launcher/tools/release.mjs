@@ -11,6 +11,9 @@
 //   node release.mjs finalize --dir DIR (--key FILE | --key-env VAR) [--serial N] [--asset-base URL] [--platforms ...]
 //        CI step: recompute every size/SHA-256 from the actual asset bytes in DIR (never trusting the uploaded
 //        manifest's numbers), check each unpacks to the exact file, set a fresh serial, write + sign the manifest
+//        The launcher packages found in DIR (LAUNCHER_ASSETS below: the setup, the portable ZIP, the two Mac ZIPs) go
+//        into launcher.assets with their size + SHA-256, so launcher 1.4.0+ can update itself from this signed manifest
+//        (older launchers ignore the block). --no-launcher-assets leaves them out.
 //   node release.mjs verify --dir DIR --pub FILE        check the signature and every referenced asset in DIR
 //   node release.mjs verify-remote --url MANIFEST_URL --pub FILE [--tries N]
 //        download the published manifest + .sig + every asset over HTTPS and check them all
@@ -60,6 +63,14 @@ async function listFiles(dir, base = dir) {
   }
   return out.sort();
 }
+// the launcher packages make-release.sh builds, by their fixed release file names: platform + kind (manifest.js)
+const LAUNCHER_ASSETS = [
+  { name: 'SerpentsOath-Setup.exe', platform: 'win32-x64', kind: 'setup' },
+  { name: 'SerpentsOath-Launcher.zip', platform: 'win32-x64', kind: 'zip' },
+  { name: 'SerpentsOath-Launcher-Mac.zip', platform: 'darwin-arm64', kind: 'zip' },
+  { name: 'SerpentsOath-Launcher-Mac-Intel.zip', platform: 'darwin-x64', kind: 'zip' },
+];
+const launcherAssetList = (m) => Object.values(m.launcher?.assets || {}).flatMap((k) => Object.values(k));
 const assetName = (rel) => 'content-' + rel.replace(/\//g, '__') + '.gz';
 
 async function cmdPack() {
@@ -111,12 +122,36 @@ async function cmdFinalize() {
     const raw = f.encoding === 'gzip' ? zlib.gunzipSync(dl) : dl;
     Object.assign(f, { size: raw.length, sha256: sha(raw), dlSize: dl.length, dlSha256: sha(dl), url: base + tag + '/' + name });
   }
+  // the launcher packages of this release (always recomputed from the files in DIR; none there: no block)
+  delete m.launcher.assets;
+  if (!args.includes('--no-launcher-assets')) {
+    const assets = {};
+    for (const a of LAUNCHER_ASSETS) {
+      const file = path.join(dir, a.name);
+      if (!fs.existsSync(file)) continue;
+      const { size, sha256 } = await hashOnDisk(file);
+      (assets[a.platform] = assets[a.platform] || {})[a.kind] = { name: a.name, size, sha256, url: base + tag + '/' + a.name };
+    }
+    if (Object.keys(assets).length) m.launcher.assets = assets;
+  }
   m.serial = Number(opt('serial', Math.floor(Date.now() / 1000)));
   m.created = new Date().toISOString();
   const bytes = Buffer.from(JSON.stringify(m, null, 1) + '\n');
   await fsp.writeFile(mPath, bytes);
   await fsp.writeFile(mPath + '.sig', crypto.sign(null, bytes, key).toString('base64') + '\n');
+  const la = launcherAssetList(m);
+  if (la.length) console.log(`launcher ${m.launcher.latest} packages: ${la.map((a) => a.name).join(', ')}`);
   console.log(`finalized ${m.files.length} files, serial ${m.serial}, tag ${tag}; signed with key\n${pubPem(key)}`);
+}
+
+async function hashOnDisk(file) {
+  const h = crypto.createHash('sha256');
+  let size = 0;
+  for await (const b of fs.createReadStream(file)) { h.update(b); size += b.length; }
+  return { size, sha256: h.digest('hex') };
+}
+function checkLauncherAsset(a, size, sha256) {
+  if (size !== a.size || sha256 !== a.sha256) die(`launcher package does not match the manifest: ${a.name}`);
 }
 
 function verifyBytes(bytes, sig, pub) {
@@ -135,7 +170,9 @@ async function cmdVerify() {
   verifyBytes(bytes, await fsp.readFile(path.join(dir, 'game-manifest.json.sig'), 'utf8'), pub);
   const m = JSON.parse(bytes);
   for (const f of m.files) checkAsset(f, await fsp.readFile(path.join(dir, decodeURIComponent(new URL(f.url).pathname.split('/').pop()))));
-  console.log(`OK: signature valid, ${m.files.length} assets match (tag ${m.game.tag}, serial ${m.serial})`);
+  const la = launcherAssetList(m);
+  for (const a of la) { const h = await hashOnDisk(path.join(dir, a.name)); checkLauncherAsset(a, h.size, h.sha256); }
+  console.log(`OK: signature valid, ${m.files.length} assets match${la.length ? `, ${la.length} launcher packages match` : ''} (tag ${m.game.tag}, serial ${m.serial})`);
 }
 
 async function get(url) {
@@ -152,7 +189,9 @@ async function cmdVerifyRemote() {
       const m = JSON.parse(bytes);
       if (opt('tag') && m.game.tag !== opt('tag')) throw new Error(`published manifest is for ${m.game.tag}, not ${opt('tag')}`);
       for (const f of m.files) checkAsset(f, await get(f.url));
-      console.log(`OK (remote): ${url} signature valid, ${m.files.length} assets downloaded and verified (tag ${m.game.tag})`);
+      const la = launcherAssetList(m);
+      for (const a of la) { const b = await get(a.url); checkLauncherAsset(a, b.length, sha(b)); }
+      console.log(`OK (remote): ${url} signature valid, ${m.files.length} assets${la.length ? ` and ${la.length} launcher packages` : ''} downloaded and verified (tag ${m.game.tag})`);
       return;
     } catch (e) {
       if (k >= tries) die(e.message);

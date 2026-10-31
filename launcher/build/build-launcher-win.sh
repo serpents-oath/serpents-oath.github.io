@@ -101,6 +101,7 @@ node "$HERE/harden.mjs" check-asar "$STAGE/resources/app.asar"
 node "$HERE/harden.mjs" read-fuses "$EXE" | grep -q 'RunAsNode=off EnableCookieEncryption=off EnableNodeOptionsEnvironmentVariable=off EnableNodeCliInspectArguments=off EnableEmbeddedAsarIntegrityValidation=on OnlyLoadAppFromAsar=on' || { echo "fuses not set in the exe" >&2; exit 1; }
 cmp -s <(unzip -p "$OUT" "$NAME/resources/app/trust.json") <(node "$HERE/harden.mjs" cat "$STAGE/resources/app.asar" trust.json) || { echo "resources/app/trust.json differs from the one in app.asar" >&2; exit 1; }
 for f in resources/app.asar resources/app/ui/splash.html resources/app/ui/splash.js resources/app/lib/hercules.js resources/app/lib/launch.js resources/app/lib/splash.js \
+         resources/app/lib/selfupdate.js resources/app/lib/unzip.js \
          resources/app/ui/assets/hercules/hercules-logo.png resources/app/ui/assets/hercules/hercules-logo-2x.png resources/app/ui/assets/hercules/hercules-badge.png resources/app/ui/assets/hercules/hercules-badge-2x.png; do
   grep -qxF "$NAME/$f" <<<"$listing" || { echo "MISSING in zip: $f" >&2; exit 1; }
 done

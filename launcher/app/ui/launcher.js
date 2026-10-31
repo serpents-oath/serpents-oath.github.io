@@ -80,7 +80,7 @@
     let kind = 'campaign', label = T.campaign, sub = T.sub_ready, disabled = false;
     if (busyJob) {
       kind = 'busy'; disabled = true;
-      label = busyJob.kind === 'update' ? T.updating : busyJob.kind === 'repair' ? T.repair : T.downloading;
+      label = busyJob.kind === 'update' || busyJob.kind === 'launcher' ? T.updating : busyJob.kind === 'repair' ? T.repair : T.downloading;
       sub = busyJob.phase === 'downloading' ? fmtPct(busyJob.done, busyJob.total) || T.sub_wait : busyJob.phase === 'waiting-for-game' ? T.sub_playing : T.sub_wait;
       if (busyJob.phase === 'waiting-for-game' && m.game.running) { kind = 'campaign'; label = T.campaign; disabled = false; }
     } else if (inst.status === 'unknown' || (job && job.kind === 'verify') || (m.phase === 'checking' && inst.status !== 'ready')) {
@@ -110,16 +110,52 @@
     $('#ipanel').hidden = !panelOpen; $('#modes').hidden = panelOpen; $('#status').hidden = panelOpen;
     if (panelOpen) renderPanel(m);
     renderStatus(m);
-    // banner: a newer launcher on the website
-    const b = $('#banner'); b.textContent = '';
-    if (m.launcher.updateAvailable || m.launcher.tooOld) {
-      b.hidden = false;
-      b.append(el('span', '', m.launcher.latest ? fill(T.b_launcher, { v: m.launcher.latest }) : T.b_launcher_needed));
-      const go = el('button', 'chip', T.a_get_launcher); go.type = 'button'; go.onclick = () => api.action('open', 'launcherDownload'); b.append(go);
-    } else b.hidden = true;
+    renderBanner(m, busyJob);
     const ex = $('#exit span'); ex.textContent = busyJob && ['installing', 'verifying-update', 'rolling-back'].includes(busyJob.phase) ? T.exit_busy : T.exit;
     $('#auto-upd').checked = !!m.settings?.autoUpdate;
     $('#b-ver').textContent = `Launcher ${info?.version || ''} · ${(T.platform[info?.platform] || info?.platform || '')}${info?.test ? ' · TEST' : ''}`;
+  }
+
+  // the banner: a newer launcher. Launcher 1.4.0+ updates itself (main.js updateLauncher, lib/selfupdate.js): "Update
+  // launcher" downloads, checks and installs it and the launcher restarts by itself. Where it cannot (no package for this
+  // system, a read-only location, a failed try) the website's download stays offered. Too old for the latest release:
+  // the same banner, marked as required.
+  function renderBanner(m, busyJob) {
+    const b = $('#banner'), L8 = m.launcher || {}; b.textContent = '';
+    const need = L8.updateAvailable || L8.tooOld, self = L8.self, v = L8.latest;
+    const mine = busyJob && busyJob.kind === 'launcher';
+    b.classList.toggle('must', !!L8.tooOld); b.classList.toggle('bad', !!L8.error && !mine);
+    b.dataset.state = mine ? 'busy' : L8.error ? 'error' : L8.result === 'updated' ? 'done' : need ? (self && self.ok ? 'self' : 'site') : '';
+    const site = (label = T.a_get_launcher) => { const go = el('button', 'chip ghost', label); go.type = 'button'; go.dataset.a = 'launcher-site'; go.onclick = () => api.action('open', 'launcherDownload'); return go; };
+    if (L8.result === 'updated' && !need && !L8.error) {
+      b.hidden = false; b.append(el('span', '', fill(T.b_su_done, { v: L8.version })));
+      const x = el('button', 'chip ghost', T.a_dismiss); x.type = 'button'; x.onclick = () => api.action('launcher-dismiss'); b.append(x);
+      return;
+    }
+    if (!need && !L8.error) { b.hidden = true; return; }
+    b.hidden = false;
+    if (mine) { b.append(el('span', '', fill(T.b_su_busy, { v: v || '' }))); return; } // (the progress is in the status line below)
+    if (L8.error) {
+      // a failed try: why, the website's download, and (when worth it) try again
+      b.append(el('span', '', T['e_' + (/^SU_/.test(L8.error) ? L8.error : 'SU_' + L8.error)] || T['e_' + L8.error] || T.e_SU_ERROR));
+      if (need && self && self.ok && !['SU_GAME_INSIDE', 'SU_READONLY', 'SU_NO_PACKAGE', 'SU_UNSUPPORTED'].includes(L8.error)) {
+        const r = el('button', 'chip', T.a_su_retry); r.type = 'button'; r.dataset.a = 'launcher-update'; r.disabled = !!busyJob || m.game.running; r.onclick = () => api.action('launcher-update'); b.append(r);
+      }
+      b.append(site());
+      if (!need) { const x = el('button', 'chip ghost', T.a_dismiss); x.type = 'button'; x.onclick = () => api.action('launcher-dismiss'); b.append(x); }
+      return;
+    }
+    if (self && self.ok) {
+      const playing = m.game.running || (m.launch && m.launch.busy);
+      b.append(el('span', '', playing ? fill(T.b_su_close_game, { v }) : fill(L8.tooOld ? T.b_su_needed : T.b_su_ready, { v })));
+      const go = el('button', 'chip', T.a_update_launcher); go.type = 'button'; go.dataset.a = 'launcher-update';
+      go.disabled = !!busyJob || !!playing; go.onclick = () => api.action('launcher-update'); b.append(go);
+      return;
+    }
+    // no automatic update possible here: say why when it is something the player can act on, and link the website
+    const why = self && self.code === 'SU_READONLY' ? T.e_SU_READONLY : null;
+    b.append(el('span', '', why || (v ? fill(L8.tooOld ? T.b_launcher_needed_v : T.b_launcher, { v }) : T.b_launcher_needed)));
+    b.append(site());
   }
 
   // the footer: who is signed in, and Log out (or Sign in when the player went on offline)
@@ -154,7 +190,20 @@
     } else if (job) {
       tone = 'busy';
       const ph = job.phase;
-      if (job.kind === 'verify') { msg = T.s_verify; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
+      if (job.kind === 'launcher') {
+        // the launcher's own update: its download (real bytes), unpacking, then the restart
+        if (ph === 'downloading') {
+          msg = fill(T.s_su_download, { v: job.version || '' });
+          if (job.total > 0) {
+            prog = [job.done, job.total];
+            metaBit(fmtPct(job.done, job.total)); metaBit(ratio(T.m_bytes, fmtBytes(job.done), fmtBytes(job.total)));
+            if (job.speed > 0) { metaBit(fill(T.m_speed, { speed: fmtBytes(job.speed) })); const left = (job.total - job.done) / job.speed; if (left > 2) metaBit(fill(T.m_eta, { eta: fmtTime(left) })); }
+          } else indet = true;
+          if (job.retry) msg = fill(T.s_retry, { n: job.retry + 1 });
+          acts.append(act(T.a_cancel, 'cancel', null, 'chip ghost'));
+        } else if (ph === 'preparing') { msg = fill(T.s_su_prepare, { v: job.version || '' }); indet = true; }
+        else { msg = T.s_su_restart; indet = true; }
+      } else if (job.kind === 'verify') { msg = T.s_verify; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
       else if (ph === 'planning') { msg = T.s_plan; indet = true; }
       else if (ph === 'downloading') {
         msg = job.kind === 'update' ? fill(T.s_dl_update, { v: remote.round }) : job.kind === 'repair' ? T.s_dl_repair : T.s_dl_install;
@@ -352,7 +401,8 @@
   // ---------- HERCULES Anti-Cheat: the gate's error dialog, the completion notice, the footer line ----------
   function renderPhases(m) {
     // the two phases of an install / update / repair: the game's files, then HERCULES (its own, real work)
-    const job = m.job && m.job.kind !== 'verify' ? m.job : null, box = $('#phases');
+    // (the launcher's own update is neither: no phase strip for it)
+    const job = m.job && m.job.kind !== 'verify' && m.job.kind !== 'launcher' ? m.job : null, box = $('#phases');
     box.hidden = !job;
     if (!job) return;
     const herc = job.step === 'hercules';

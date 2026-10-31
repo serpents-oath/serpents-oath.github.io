@@ -30,6 +30,7 @@ const { startLoopback } = require('./lib/loopback');
 const { Hercules, splitManifest } = require('./lib/hercules');
 const { LaunchCoordinator } = require('./lib/launch');
 const { createSplash } = require('./lib/splash');
+const { SelfUpdater } = require('./lib/selfupdate');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -48,6 +49,8 @@ function start() {
   let launcherWin = null, gameWin = null, mgr = null;
   let jobAbort = null, applyRelease = null, closeWhenDone = false, quitting = false;
   let manifest = null;
+  let launcherInfo = null; // the signed manifest's launcher block (also when this launcher is too old for the release)
+  let selfUpdater = null;
   let gameMode = 'campaign';
   let gameSession = null; // the session handed to the BETA ONLINE window (null: the game shows its own sign-in) // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
 
@@ -63,7 +66,10 @@ function start() {
     hercules: { status: 'unknown', code: null, version: null, problems: [], detail: null },
     launch: { state: 'IDLE', mode: null, error: null, progress: null, busy: false },
     herculesNotice: null, // { stage: 'notice' | 'verifying' | 'verified' | 'failed', code, progress, repair }
-    launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey },
+    // the launcher's own update (lib/selfupdate.js, launcher 1.4.0+): self = can it update itself from this release
+    // ({ ok, code }), error = why the last try failed (the page then offers the website's download), result = what the
+    // update before this start did ('updated' | 'failed')
+    launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey, self: null, error: null, result: null },
     installPanel: null, // { dir, check, adopt }
     // Roy 28.10: "only the launcher installs, and then instead of CAMPAIGN, if the game isn't there, there's DOWNLOAD, and if
     // there's an update, there's UPDATE". A newer release waits for the player's UPDATE press unless they opted in here.
@@ -376,21 +382,26 @@ function start() {
     set({ phase: 'checking', remote: { ...model.remote, state: 'checking', error: null } });
     try {
       manifest = await mgr.fetchManifest();
+      launcherInfo = manifest.launcher;
       const latest = manifest.launcher.latest;
       set({
         remote: { state: 'ok', round: manifest.game.round, tag: manifest.game.tag, serial: manifest.serial, dlSize: manifest.files.reduce((s, f) => s + f.dlSize, 0), size: manifest.totalSize, error: null, checkedAt: new Date().toISOString() },
         launcher: { ...model.launcher, latest, updateAvailable: cmpSemver(LAUNCHER_VERSION, latest) < 0, tooOld: false },
       });
+      await checkSelf();
       return manifest;
     } catch (e) {
       manifest = null;
       log('manifest', e.code, e.message);
       const st = await mgr.readState().catch(() => ({}));
       const state = e.code === 'OFFLINE' || e.code === 'SERVER' ? 'offline' : e.code === 'NO_RELEASE' ? 'no-release' : 'error';
+      // too old for this release: the error carries the release's signed launcher block, so the update can still run
+      launcherInfo = e.code === 'LAUNCHER_TOO_OLD' && e.launcher ? e.launcher : null;
       set({
         remote: { ...model.remote, state, error: e.code || 'ERROR', lastOk: st.lastCheck || null },
-        launcher: { ...model.launcher, tooOld: e.code === 'LAUNCHER_TOO_OLD' || e.code === 'UNSUPPORTED' },
+        launcher: { ...model.launcher, tooOld: e.code === 'LAUNCHER_TOO_OLD' || e.code === 'UNSUPPORTED', ...(launcherInfo ? { latest: launcherInfo.latest } : {}) },
       });
+      await checkSelf();
       return null;
     }
   }
@@ -398,6 +409,7 @@ function start() {
   async function startup() {
     const st = await mgr.readState().catch(() => ({}));
     set({ settings: { autoUpdate: st.autoUpdate === true } }); // off unless the player ticked it (state.json, next to installDir)
+    await selfUpdateOutcome(st).catch((e) => log('self-update outcome', e.message));
     await detect();
     await inspectHercules().catch((e) => log('hercules inspect', e.message));
     // the "installation complete" notice is mandatory: closed without verifying, it comes back
@@ -471,6 +483,66 @@ function start() {
     await inspectHercules().catch((e) => log('hercules inspect', e.message));
     set({ phase: 'ready' });
     if (closeWhenDone && launcherWin && !launcherWin.isDestroyed()) launcherWin.close();
+  }
+
+  // ---------- the launcher's own update (lib/selfupdate.js) ----------
+  // Can this launcher update itself from the release's launcher block? (the banner's button: "Update launcher", or the
+  // website's download when it cannot)
+  async function checkSelf() {
+    const need = launcherInfo && cmpSemver(LAUNCHER_VERSION, launcherInfo.latest) < 0;
+    let self = null;
+    if (need) { try { const c = await selfUpdater.check(launcherInfo); self = { ok: c.ok, code: c.code || null, kind: c.install.kind }; } catch (e) { self = { ok: false, code: 'SU_ERROR' }; } }
+    model.launcher = { ...model.launcher, self }; push();
+  }
+
+  // "Update launcher": download the package for this platform, check it against the signed manifest, get it ready, hand
+  // over to the setup / a small script that outlives this process, and quit. One click always (also with "update
+  // automatically" on), and never while the game window is open, a game update runs or a launch is in progress.
+  async function updateLauncher() {
+    if (!launcherInfo || !(model.launcher.self && model.launcher.self.ok)) return { ok: false, code: model.launcher.self ? model.launcher.self.code : 'SU_NO_PACKAGE' };
+    if (gameWin && !gameWin.isDestroyed()) { set({ launcher: { ...model.launcher, error: 'SU_GAME_OPEN' } }); return { ok: false, code: 'SU_GAME_OPEN' }; }
+    if ((model.job && model.job.kind !== 'verify') || coordinator.busy) return { ok: false, code: 'BUSY' };
+    jobAbort = new AbortController();
+    const to = launcherInfo.latest;
+    set({ job: { kind: 'launcher', phase: 'downloading', done: 0, total: 0, version: to }, launcher: { ...model.launcher, error: null, result: null }, notice: null });
+    const onPhase = (p) => { model.job = { ...model.job, phase: p.phase, done: 0, total: p.total || 0, speed: null }; push(); };
+    const onProgress = (p) => { model.job = { ...model.job, ...p }; push(); };
+    const onRetry = (r) => { model.job = { ...model.job, retry: r.attempt }; push(); };
+    selfUpdater.on('phase', onPhase); selfUpdater.on('progress', onProgress); selfUpdater.on('retry', onRetry);
+    try {
+      const h = await selfUpdater.prepare(launcherInfo, { signal: jobAbort.signal });
+      if (gameWin && !gameWin.isDestroyed()) throw Object.assign(new Error('the game was opened'), { code: 'SU_GAME_OPEN' }); // (ONLINE pressed meanwhile)
+      model.job = { ...model.job, phase: 'restarting', done: 0, total: 0, speed: null }; push();
+      await mgr.writeState({ selfUpdate: { from: LAUNCHER_VERSION, to, kind: h.install.kind, at: new Date().toISOString() } });
+      selfUpdater.handover(h);
+      log('self-update: handed over to', h.type, h.spawn.file, '; quitting');
+      jobAbort = null;
+      // the new launcher comes up by itself (the setup's /RELAUNCH, or the script); this one goes now
+      setTimeout(() => { quitting = true; app.quit(); }, env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? 1500 : 300);
+      return { ok: true };
+    } catch (e) {
+      log('self-update failed', e.code, e.message);
+      await mgr.writeState({ selfUpdate: null }).catch(() => {});
+      set({ job: null, launcher: { ...model.launcher, error: e.code === 'ABORTED' ? null : e.code || 'SU_ERROR' } });
+      return { ok: false, code: e.code };
+    } finally {
+      selfUpdater.off('phase', onPhase); selfUpdater.off('progress', onProgress); selfUpdater.off('retry', onRetry);
+      if (!(model.job && model.job.kind === 'launcher' && model.job.phase === 'restarting')) jobAbort = null;
+    }
+  }
+
+  // After a restart: did the update before it work? (the record is written just before the hand-over)
+  async function selfUpdateOutcome(st) {
+    const rec = st.selfUpdate;
+    if (rec && rec.to) {
+      const res = await selfUpdater.lastResult();
+      const fresh = Date.now() - Date.parse(rec.at || 0) < 24 * 3600 * 1000;
+      if (cmpSemver(LAUNCHER_VERSION, rec.to) >= 0) set({ launcher: { ...model.launcher, result: 'updated' } });
+      else if (fresh) set({ launcher: { ...model.launcher, result: 'failed', error: 'SU_NOT_APPLIED', detail: res } });
+      await mgr.writeState({ selfUpdate: null });
+    }
+    // what the update left behind (the downloaded package, an unpacked copy), once its setup / script is surely done
+    setTimeout(() => { if (!(model.job && model.job.kind === 'launcher')) selfUpdater.cleanup().catch(() => {}); }, rec ? 60000 : 5000);
   }
 
   // the completion notice's "Continue to HERCULES verification": the gate's own checks, without launching anything
@@ -641,6 +713,8 @@ function start() {
       case 'hercules-install': return model.install.status === 'ready' ? runJob(updateAvailable() ? 'update' : 'hercules') : null;
       case 'launch-retry': { const m = (model.launch.error && model.launch.error.mode) || 'campaign'; coordinator.clearError(); if (model.remote.state !== 'ok') await checkRemote(); return launchGame(m); }
       case 'launch-dismiss': coordinator.clearError(); return null;
+      case 'launcher-update': return updateLauncher();
+      case 'launcher-dismiss': set({ launcher: { ...model.launcher, error: null, result: null } }); return null;
       case 'open': if (LINKS[arg]) await shell.openExternal(LINKS[arg]); return !!LINKS[arg];
       default: return null;
     }
@@ -712,6 +786,15 @@ function start() {
     herc = new Hercules({
       cfg, fetch: net.fetch.bind(net), publicKey: trust.manifestPublicKey || null, platform: PLATFORM, launcherVersion: LAUNCHER_VERSION,
       lock: (root) => mgr.lock(root, false),
+    });
+    selfUpdater = new SelfUpdater({
+      cfg, fetch: net.fetch.bind(net), stateDir: STATE_DIR, platform: PLATFORM, version: LAUNCHER_VERSION,
+      execPath: process.execPath, isPackaged: app.isPackaged, log: (...a) => log(...a),
+      protect: () => [model.install.dir], // never move a folder that holds the installed game
+      // test runs only (a development run against the mock release server): which kind of installation to act as, and
+      // the hand-over recorded to a file instead of started (the launcher still quits)
+      ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_INSTALL') ? { install: JSON.parse(env('SO_LAUNCHER_TEST_INSTALL')) } : {}),
+      ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? { spawn: (file, args, options) => { fs.writeFileSync(env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN'), JSON.stringify({ file, args, options })); return null; } } : {}),
     });
     splash = createSplash({
       BrowserWindow, screen, uiDir: path.join(__dirname, 'ui'), log: (...a) => log(...a),

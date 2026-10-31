@@ -72,9 +72,37 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
    - The update is applied only while the game window is closed. If the game is running, it downloads and then waits.
    - An update starts only when the player presses UPDATE, or by itself if they ticked "Update automatically"
      (off by default; launcher 1.2.0). Before 1.2.0 every newer release was downloaded as soon as the launcher opened.
-5. **The launcher's self-update is separate and notify-only.** The manifest's `launcher.latest` and `launcher.minimum`
-   drive a banner that links to the website's launcher download (the setup: running it again upgrades in place). If `minimum` is above the running launcher, the new
-   game is not installed and the installed version stays playable. The launcher never replaces its own executable.
+5. **The launcher updates itself in place (launcher 1.4.0+).** The manifest's `launcher.latest` and `launcher.minimum`
+   drive a banner. `release.mjs finalize` also writes `launcher.assets`: the launcher packages found in the release
+   folder (`SerpentsOath-Setup.exe`, `SerpentsOath-Launcher.zip`, `SerpentsOath-Launcher-Mac.zip`,
+   `SerpentsOath-Launcher-Mac-Intel.zip`), per platform and kind, each with its size, SHA-256 and URL inside this release,
+   all covered by the manifest signature. Older launchers read only `latest`/`minimum` and ignore the block.
+   - The banner's button is "Update launcher" (he/en/es). One click, always: also with "Update automatically" on, and
+     never while the game window is open, a game update runs or a launch is in progress.
+   - `lib/selfupdate.js` picks the package for this platform and this kind of installation, downloads it into
+     `userData/launcher/update/` with the launcher's normal progress line (resumable, cancellable), checks size + SHA-256
+     against the signed manifest, gets it ready, hands over to something that outlives the launcher, and quits:
+     - **Windows, installed by the setup** (`Uninstall.exe` next to the exe): the new setup runs silently,
+       `/S /RELAUNCH /D=<the running launcher's folder>`. It waits up to 2 minutes for the launcher's exe to be free,
+       upgrades in place, refreshes only the shortcuts the player still has, and starts the new launcher. Still
+       per-user (`RequestExecutionLevel user`, HKCU), so no UAC prompt. The download has no Mark-of-the-Web, so no
+       SmartScreen prompt either.
+     - **Windows, portable** (the unpacked ZIP): the ZIP is unpacked (`lib/unzip.js`: names, sizes and CRC-32 checked)
+       into `.so-update-new` inside the launcher folder. A PowerShell script then waits for the exit, moves each
+       top-level item of the new launcher in (the old one into `.so-update-old` first), restores everything if any
+       move fails, starts the launcher, and cleans up. Files the player put in that folder stay. If the game is
+       installed inside the launcher folder the update refuses and offers the website.
+     - **macOS**: the Mac ZIP for this CPU is unpacked with `ditto` next to the `.app`, and a `sh` script swaps the
+       bundle after the exit (with rollback), clears `com.apple.quarantine`, and `open`s it. Run from the DMG,
+       `/Volumes` or App Translocation, or from a folder the player cannot write to: the website download instead.
+   - Any failure leaves the old launcher as it was. The banner shows why, offers "Try again" where that can help, and
+     always the website's download. The next start reads the record written before the hand-over: "The launcher was
+     updated to x", or "the last update did not finish" if the version did not change.
+   - If `minimum` is above the running launcher, the new game is not installed, the installed version stays playable,
+     and the banner is marked as required. The same one-click update runs from the signed launcher block that comes
+     with the refusal.
+   - Launchers 1.3.0 and older do not have this code. Their players get the new launcher from the website once; from
+     1.4.0 on it updates itself.
 6. **Install detection**: a marker file, `.serpents-oath-install.json`, in the install root, plus the location saved in
    userData (`launcher/state.json`).
    - The launcher adopts a folder only if it holds the marker. It never claims an arbitrary folder.
@@ -98,7 +126,8 @@ Status: accepted, implemented in `launcher/`. Not yet live: the first signed rel
   - On Windows it needs an installer-based package (NSIS or Squirrel), not a portable ZIP.
   - On macOS it needs a Developer ID-signed app; Squirrel.Mac validates the code signature.
   - There is no signing identity (the v31b NSIS setup is unsigned and not a Squirrel/electron-updater package). So the
-    launcher self-update is notify-only: the banner sends the player to the site, and the new setup upgrades in place. If a signing identity is obtained later, electron-updater is the right upgrade path.
+    launcher updates itself with its own small updater (point 5): the package is trusted through the signed release
+    manifest's SHA-256, not a code signature. If a signing identity is obtained later, electron-updater is an option.
 - **Keep shipping the whole game as one HTML/ZIP and have the launcher swap it.** Simpler, but every update would be the
   full package (4.8 MB of game plus the whole Electron runtime). Splitting the content costs nothing at runtime and
   makes updates file-level.

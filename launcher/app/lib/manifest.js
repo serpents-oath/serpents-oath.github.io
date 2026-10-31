@@ -66,10 +66,12 @@ function validateManifest(m, ctx) {
   need(typeof m.launcher.latest === 'string' && SEMVER.test(m.launcher.latest), 'bad launcher.latest');
   need(typeof m.launcher.minimum === 'string' && SEMVER.test(m.launcher.minimum), 'bad launcher.minimum');
   need(cmpSemver(m.launcher.minimum, m.launcher.latest) <= 0, 'launcher.minimum is above launcher.latest');
+  const launcher = { latest: m.launcher.latest, minimum: m.launcher.minimum, assets: launcherAssets(m.launcher.assets, ctx.assetPrefix == null ? null : ctx.assetPrefix + m.game.tag + '/') };
   need(Array.isArray(m.platforms) && m.platforms.length && m.platforms.every((p) => typeof p === 'string' && /^[a-z0-9]+-[a-z0-9]+$/.test(p)), 'bad platforms');
   if (ctx.platform && !m.platforms.includes(ctx.platform)) throw new ManifestError(`this release has no build for ${ctx.platform}`, 'WRONG_PLATFORM');
   if (ctx.launcherVersion && cmpSemver(ctx.launcherVersion, m.launcher.minimum) < 0) {
-    throw new ManifestError(`this release needs launcher ${m.launcher.minimum} or newer`, 'LAUNCHER_TOO_OLD');
+    // (the signed launcher block goes with the error: a launcher this old can still update itself from it)
+    throw Object.assign(new ManifestError(`this release needs launcher ${m.launcher.minimum} or newer`, 'LAUNCHER_TOO_OLD'), { launcher });
   }
   need(Array.isArray(m.files) && m.files.length > 0 && m.files.length <= MAX_FILES, 'bad file list');
   const seen = new Set();
@@ -109,10 +111,36 @@ function validateManifest(m, ctx) {
   return {
     schema: SCHEMA, product: PRODUCT, channel: 'stable', serial: m.serial,
     game: { round: m.game.round, tag: m.game.tag, date: m.game.date, version: String(m.game.version || m.game.round) },
-    launcher: { latest: m.launcher.latest, minimum: m.launcher.minimum },
+    launcher,
     platforms: m.platforms.slice(), entry, files, delete: deletes,
     totalSize: total,
   };
+}
+
+// launcher.assets (launcher 1.4.0+; optional, and ignored by older launchers, which read only latest/minimum): the
+// launcher packages of launcher.latest in this release, per platform and kind, with their size and SHA-256, so a launcher
+// can download its own update and check it against this signed manifest before running anything.
+//   { "win32-x64": { "setup": { name, size, sha256, url }, "zip": {...} }, "darwin-arm64": { "zip": {...} }, ... }
+// Kinds this launcher does not know are skipped (a later release may add some); a malformed known entry fails closed.
+const LAUNCHER_KINDS = ['setup', 'zip'];
+function launcherAssets(a, prefix) {
+  if (a == null) return {};
+  need(isObj(a), 'bad launcher.assets');
+  const out = {};
+  for (const [plat, kinds] of Object.entries(a)) {
+    need(/^[a-z0-9]+-[a-z0-9]+$/.test(plat) && isObj(kinds), 'bad launcher.assets platform');
+    for (const kind of LAUNCHER_KINDS) {
+      const e = kinds[kind];
+      if (e == null) continue;
+      need(isObj(e), 'bad launcher asset');
+      need(typeof e.name === 'string' && ASSET.test(e.name), 'bad launcher asset name');
+      need(int(e.size) && e.size > 0 && e.size <= MAX_FILE, 'bad launcher asset size');
+      need(typeof e.sha256 === 'string' && HEX64.test(e.sha256), 'bad launcher asset sha256');
+      need(typeof e.url === 'string' && (prefix ? e.url === prefix + e.name : /^https?:\/\/[^/]+\//.test(e.url) && e.url.endsWith('/' + e.name)), 'launcher asset URL is not in this release');
+      (out[plat] = out[plat] || {})[kind] = { name: e.name, size: e.size, sha256: e.sha256, url: e.url };
+    }
+  }
+  return out;
 }
 
 // Parse + verify + validate the raw manifest bytes and signature text in one go.
