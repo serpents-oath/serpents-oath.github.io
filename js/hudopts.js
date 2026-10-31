@@ -9,9 +9,11 @@
 // EXP) and the level move to the left side, the gaps between the skill squares and between the bars tighter, so the whole
 // HUD comes out a bit smaller although nothing shrinks"): today's plate, colours, fonts, bars and slots at today's sizes,
 // laid out as one low strip, the level and the four bars stacked on the left of the skill row. Layout and spacing only.
-//   ?hud=1 ... ?hud=8   one option;  ?hud=0 or no flag: HUD_DEFAULT (today's HUD while it is 0)
-// To make an option the HUD everyone sees, set HUD_DEFAULT to its number (one line).
-export const HUD_DEFAULT = 0;
+// Roy 31.10 picked option 8 ("option 8 is the right one; make sure its design is identical to the current state, and round
+// the skill squares' corners very slightly"): it is the HUD everyone sees (HUD_DEFAULT = 8), with slightly rounded slots.
+//   ?hud=1 ... ?hud=8   one option;  no flag: HUD_DEFAULT;  ?hud=0: the HUD before 31.10 (two rows)
+// To change the HUD everyone sees, set HUD_DEFAULT to its number (one line).
+export const HUD_DEFAULT = 8;
 
 export const HUD_OPTIONS = {
   1: { name: 'Meander Rail', motif: 'Greek key, bronze rivets', desc: 'One low lacquer rail: level, bars and skills in a single row, the numbers in gold beside each bar, a gold Greek-key edge and four bronze rivets.' },
