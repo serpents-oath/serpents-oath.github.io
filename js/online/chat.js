@@ -167,8 +167,24 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   const onDown = (e) => { if (open && !el.contains(e.target)) { const keep = field.value; closeChat(); field.value = keep; } };
   window.addEventListener('pointerdown', onDown, true);
 
+  // its place (Roy 31.10: 20% larger): bottom left as the CSS puts it; just above the HUD when the two would touch (HUD 8 is
+  // one wide strip); --chat-room is the height it may take without reaching the minimap's column above it
+  let placedAt = 0;
+  const shown = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' ? r : null; };
+  function place() {
+    const now = performance.now(); if (now - placedAt < 250) return; placedAt = now;
+    el.style.bottom = '';
+    const cr = el.getBoundingClientRect(), hr = shown(document.querySelector('#hud .hud-bottom .dock'));
+    let floor = cr.bottom;
+    if (hr && hr.left < cr.right + 12 && hr.right > cr.left && hr.top < cr.bottom) { floor = hr.top - 10; el.style.bottom = Math.round(innerHeight - floor) + 'px'; }
+    let ceil = 0;
+    for (const s of ['#minimap', '#hud .hudbtns', '#hudfold', '#objective']) { const r = shown(document.querySelector(s)); if (r && r.left < cr.right && r.top < floor && r.bottom > ceil) ceil = r.bottom; }
+    el.style.setProperty('--chat-room', Math.max(72, Math.round(floor - ceil - 10)) + 'px');
+  }
+
   // the log fades out line by line when the field is closed
   function update() {
+    place();
     if (open) return;
     const cut = Date.now() - CHAT.fadeAfter;
     for (const li of logEl.children) li.classList.toggle('old', +li.dataset.at < cut);

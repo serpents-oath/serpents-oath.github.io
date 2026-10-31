@@ -2983,18 +2983,20 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-bub.out { opacity: 0; transition: opacity .5s linear; }
 @keyframes rtbub { from { opacity: 0; transform: translateY(4px) scale(.85); } to { opacity: 1; transform: none; } }
 
-/* the chat: the field and its log on the LEFT of the screen (Roy 26.10), in both languages */
+/* the chat: the field and its log on the LEFT of the screen (Roy 26.10), in both languages; 20% larger (Roy 31.10), same
+   text size. js/online/chat.js place(): beside the HUD when there is room, else just above it, and --chat-room keeps it
+   under the minimap's column (its buttons, the story notice) */
 #rt-chat {
-  position: absolute; left: calc(12px + var(--saL)); bottom: calc(14px + var(--saB)); width: clamp(240px, calc(50vw - 384px), 400px);
+  position: absolute; left: calc(12px + var(--saL)); bottom: calc(14px + var(--saB)); width: clamp(288px, calc(60vw - 461px), 480px);
   display: flex; flex-direction: column; pointer-events: none !important; z-index: 6;
 }
 #rt-chat.open { pointer-events: auto !important; }
-@media (max-width: 1259px) { #rt-chat { bottom: calc(var(--saB) + 214px); width: min(340px, calc(100vw - 24px)); } }
+@media (max-width: 1259px) { #rt-chat { bottom: calc(var(--saB) + 214px); width: min(408px, calc(100vw - 24px)); } }
 .rt-log {
-  list-style: none; margin: 0; padding: 4px 6px; max-height: calc(9 * 1.4em + 8px); overflow: hidden; display: flex; flex-direction: column;
+  list-style: none; margin: 0; padding: 4px 6px; max-height: min(calc(11 * 1.4em + 8px), var(--chat-room, 100vh)); overflow: hidden; display: flex; flex-direction: column;
   font: 500 14px/1.4 var(--font-body); border-radius: var(--rad-panel, 8px); transition: background-color .2s;
 }
-#rt-chat.open .rt-log { overflow-y: auto; max-height: calc(12 * 1.4em + 8px); background: rgba(26, 15, 23, .62); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); scrollbar-width: thin; }
+#rt-chat.open .rt-log { overflow-y: auto; max-height: min(calc(14 * 1.4em + 8px), calc(var(--chat-room, 100vh) - 48px)); background: rgba(26, 15, 23, .62); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); scrollbar-width: thin; }
 .rt-l { color: var(--parch-hi); text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018; overflow-wrap: anywhere; transition: opacity 1.2s linear; }
 .rt-l.old { opacity: 0; }
 #rt-chat.open .rt-l.old { opacity: .85; }
