@@ -63,19 +63,21 @@ await shot(page, '03-install-changed-location');
 server.faults.set('/releases/download/v30/content-game.js.gz', { slowChunk: 64 * 1024, slowMs: 300 });
 server.log.length = 0;
 await page.click('#ip-go');
-const samples = [];
+const samples = [], hsamples = []; // the game's download, then HERCULES' own phase (its own percentage, from 0)
 let lag = 0, midShot = false, ringMid = null, nameMid = null;
 // option 7: Medusa's medallion on CAMPAIGN; its gold ring is the download's progress (0..1 filled)
 const ringFill = () => page.evaluate(() => { const r = document.querySelector('#ring'), C = 2 * Math.PI * 54; return 1 - parseFloat(r.style.strokeDashoffset) / C; });
 await waitFor(async () => {
   const t0 = Date.now(); const s = await ui(page); lag = Math.max(lag, Date.now() - t0);
-  if (s.kind === 'busy' && /%/.test(s.meta)) { samples.push(Number(/(\d+)%/.exec(s.meta)[1])); if (!midShot && samples.at(-1) > 30) { midShot = true; ringMid = await ringFill(); nameMid = await page.evaluate(() => { const t = document.querySelector('#primary-t'); return t.scrollWidth <= t.clientWidth + 1 ? t.textContent : ''; }); await shot(page, '04-installing-progress'); } }
+  if (s.kind === 'busy' && /%/.test(s.meta) && s.herc === 'active') hsamples.push(Number(/(\d+)%/.exec(s.meta)[1]));
+  else if (s.kind === 'busy' && /%/.test(s.meta)) { samples.push(Number(/(\d+)%/.exec(s.meta)[1])); if (!midShot && samples.at(-1) > 30) { midShot = true; ringMid = await ringFill(); nameMid = await page.evaluate(() => { const t = document.querySelector('#primary-t'); return t.scrollWidth <= t.clientWidth + 1 ? t.textContent : ''; }); await shot(page, '04-installing-progress'); } }
   return s.kind === 'campaign';
 }, { timeout: 120000, every: 200, what: 'install to finish' });
 const mono = samples.every((v, i) => !i || v >= samples[i - 1]);
 check('option 7: the medallion\'s gold ring fills with the download', ringMid != null && Math.abs(ringMid * 100 - samples.find((v) => v > 30)) < 12, `ring ${ringMid == null ? '-' : Math.round(ringMid * 100)}%`);
 check('option 7: a longer name (DOWNLOADING) is shown whole on CAMPAIGN, not cut', nameMid === 'DOWNLOADING', String(nameMid));
 check('install progress is a real, rising percentage (byte-based)', samples.length >= 5 && mono && samples.at(-1) >= 90, samples.join(','));
+check('then the HERCULES phase, with its own real percentage (never above 100)', hsamples.every((v) => v >= 0 && v <= 100), hsamples.join(',') || '(too quick to sample)');
 check('the launcher UI stays responsive during the download', lag < 1000, `slowest UI round-trip ${lag} ms`);
 u = await ui(page);
 check('after install: CAMPAIGN is the primary action, status says installed and verified', u.primary === 'CAMPAIGN' && /verified/i.test(u.status), u.status);
@@ -252,8 +254,10 @@ await waitFor(async () => (await ui(page)).kind === 'repair' && (await page.isVi
 u = await ui(page);
 check('CAMPAIGN with a missing start file: no fake launch, the launch gate says so and offers REPAIR', app.windows().length === 1 && (await page.isVisible('#hm-acts [data-a=hercules-repair]')), u.status);
 await shot(page, '19-launch-failed');
-await page.click('#hm-acts [data-a=launch-dismiss]');
-await waitFor(async () => (await ui(page)).kind === 'campaign', { what: 'repaired again' });
+// the dialog's own REPAIR (the game's files, then HERCULES) puts it right
+await page.click('#hm-acts [data-a=hercules-repair]');
+await waitFor(async () => (await ui(page)).kind === 'campaign' && !(await ui(page)).modal, { what: 'repaired again' });
+check('the dialog\'s REPAIR restores the start file: CAMPAIGN again', fs.existsSync(path.join(root, 'game', 'index.html')));
 await app.close();
 
 // ---------- 5. security and release problems ----------

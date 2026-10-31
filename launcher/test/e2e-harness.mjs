@@ -93,7 +93,7 @@ export const ui = (page) => page.evaluate(() => ({
   kind: document.querySelector('#primary').dataset.kind, disabled: document.querySelector('#primary').disabled,
   status: document.querySelector('#status-text').textContent, tone: document.querySelector('#status').dataset.tone,
   meta: document.querySelector('#st-meta').textContent, panel: !document.querySelector('#ipanel').hidden,
-  modal: !document.querySelector('#hmodal').hidden, notice: !document.querySelector('#hnotice').hidden, dir: document.documentElement.dir,
+  herc: document.querySelector('#ph-herc') ? document.querySelector('#ph-herc').dataset.st : '', modal: !document.querySelector('#hmodal').hidden, notice: !document.querySelector('#hnotice').hidden, dir: document.documentElement.dir,
   bar: document.querySelector('#pbar-fill').style.width, news: document.querySelectorAll('.n-item .n-title').length,
 }));
 

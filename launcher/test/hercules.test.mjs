@@ -58,6 +58,12 @@ test('fresh install: the game phase leaves HERCULES out, the HERCULES phase inst
   const h = await s.herc.inspect(s.root, { gameMarker: marker });
   assert.equal(h.status, 'ready'); assert.equal(h.version, '1.0.0');
   assert.ok(fs.existsSync(path.join(s.root, SIGNED)) && fs.existsSync(path.join(s.root, SIGNED + '.sig')));
+  // the install folder: only the markers, the kept release and the game (no staging leftovers)
+  assert.deepEqual(fs.readdirSync(s.root).sort(), ['.hercules-install.json', '.serpents-oath-install.json', SIGNED, SIGNED + '.sig', 'game']);
+  // offline, or against another release location: the kept manifest is only read for its hashes, so it still checks out
+  const k = await testKeys();
+  const away = new Hercules({ cfg: makeConfig({ testBase: 'http://127.0.0.1:9/' }), fetch: null, publicKey: k.pubPem, platform: `${process.platform}-${process.arch}`, launcherVersion: '1.3.0' });
+  assert.equal((await away.inspect(s.root, { gameMarker: marker })).status, 'ready');
 });
 
 test('second run: HERCULES already valid is verified, not downloaded again (idempotent, no duplicates)', async (t) => {

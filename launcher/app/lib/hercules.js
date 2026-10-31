@@ -86,7 +86,9 @@ class Hercules extends EventEmitter {
     try { verifySignature(bytes, sig, this.o.publicKey); }
     catch (e) { throw new HerculesError(e.code === 'NO_KEY' ? 'NO_KEY' : 'DAMAGED', 'the kept release manifest failed its signature check', { problems: [{ path: SIGNED, problem: 'signature' }] }); }
     let m;
-    try { m = validateManifest(JSON.parse(bytes.toString('utf8')), { assetPrefix: this.o.cfg.assetPrefix, platform: this.o.platform }); }
+    // only its hashes are used here (nothing is downloaded from it), so its URLs are not tied to today's download location:
+    // a launcher started against another release location (or offline) still checks the files it installed
+    try { m = validateManifest(JSON.parse(bytes.toString('utf8')), { assetPrefix: null, platform: this.o.platform }); }
     catch (e) { throw new HerculesError('DAMAGED', 'the kept release manifest is not valid: ' + e.message, { problems: [{ path: SIGNED, problem: 'invalid' }] }); }
     return m;
   }
@@ -214,6 +216,8 @@ class Hercules extends EventEmitter {
         }
       }
       await rmrf(stage);
+      // the game's install removes its own .so-staging; this phase runs after it, so leave no empty parent behind
+      await fsp.rmdir(path.dirname(stage)).catch(() => {});
       // files of an older package that this release no longer ships (only inside game/hercules, only regular files)
       await this.prune(gameDir, files);
       // 4. keep the signed manifest the package came from (the launch gate checks its signature again, offline)
