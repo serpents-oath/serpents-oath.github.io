@@ -7,7 +7,7 @@
 // Mouse: click the buttons, click a bone to pick it for the second throw. Keys: Space or Enter throws (and keeps her
 // bones after the first throw), 1-4 pick bones, R throws the picked ones again, Esc leaves at any moment.
 import { L } from './text.js';
-import { t, LANG } from './i18n.js';
+import { t } from './i18n.js';
 
 const FACES = [1, 3, 4, 6];
 const FACE_NAME = { 1: L('כלב', 'Dog'), 3: L('שלוש', 'Three'), 4: L('ארבע', 'Four'), 6: L('שש', 'Six') };
@@ -65,7 +65,7 @@ export function openKnucklebones(o) {
   if (open) return open.done;
   if (!document.getElementById('kbgcss')) { const st = document.createElement('style'); st.id = 'kbgcss'; st.textContent = CSS; document.head.appendChild(st); }
   const N = o.name, sfx = o.sfx || (() => {});
-  const el = document.createElement('div'); el.id = 'kbg'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.dir = LANG === 'he' ? 'rtl' : 'ltr';
+  const el = document.createElement('div'); el.id = 'kbg'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); // (laid out as in English in every language, Roy 31.10)
   el.innerHTML = `<div class="kb"><span class="score"></span><h2></h2><p class="rules"></p>
     <div class="side me"><span class="who"></span><div class="bones"></div><span class="sum"></span></div>
     <div class="side op"><span class="who"></span><div class="bones"></div><span class="sum"></span></div>

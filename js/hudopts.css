@@ -74,7 +74,6 @@ html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hu
 /* the objective and the quest panel: tighter */
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .hud-start { gap: 6px; }
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective { padding: 7px 12px 8px 28px; font-size: 17px; line-height: 1.3; border-radius: 2px; }
-html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective { padding: 7px 28px 8px 12px; }
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective b, #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .tk-head { font: 700 13px/1.2 var(--font-px); color: var(--gold); letter-spacing: .08em; }
 html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) :is(#objective b, .tk-head) { font-family: var(--font-body); letter-spacing: 0; font-size: 14px; }
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #tracker { padding: 6px 10px 6px; border-radius: 2px; }
@@ -84,7 +83,6 @@ html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hu
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .tk.on { border-radius: 0; }
 /* the "Received" card and the centre note */
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget { min-width: 220px; gap: 9px; padding: 4px 12px 4px 4px; border: 0; border-radius: 2px; }
-html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget { padding: 4px 4px 4px 12px; }
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget .slotic { width: 52px; height: 52px; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--rc), inset 0 0 0 3px #000; }
 #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget small { font: 700 12px/1.2 var(--font-num); letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
 html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget small { font: 700 13px/1.2 var(--font-body); }
@@ -107,10 +105,8 @@ html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hu
 #ui:is(.hud-o1, .hud-o6, .hud-o7) .dock::before { content: ""; position: absolute; left: 12px; right: 12px; top: 3px; height: 9px; background: var(--o1-key); opacity: .9; pointer-events: none; }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) .dock::after { content: ""; position: absolute; inset: 0; background: var(--o1-rivets); pointer-events: none; }
 #ui.hud-o1 #stats { gap: 8px; padding: 4px 12px 8px 6px; }
-html[dir="rtl"] #ui.hud-o1 #stats { padding: 4px 6px 8px 12px; }
 #ui.hud-o1 #stats::after { display: block; content: ""; position: absolute; left: auto; inset-inline-end: 0; right: auto; top: 2px; bottom: 6px; width: 1px; height: auto; background: rgba(226, 173, 72, .4); box-shadow: none; }
 html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
-html[dir="rtl"] #ui.hud-o1 #stats::after { right: auto; left: 0; }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) .lvl { width: 42px; height: 42px; background: #0f080d; border-radius: 0; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--bronze-hi), inset 0 0 0 2px #000, inset 0 0 0 3px rgba(226, 173, 72, .35); }
 #ui.hud-o1 .bars { width: 288px; flex: none; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
 #ui.hud-o1 .bar.hp { grid-area: 1 / 1 / 2 / 3; } #ui.hud-o1 .bar.mp { grid-area: 2 / 1 / 3 / 3; }
@@ -136,7 +132,6 @@ html[dir="rtl"] #ui.hud-o1 #stats::after { right: auto; left: 0; }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) #toast { padding: 16px 20px 12px; }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) #toast::after { content: ""; position: absolute; left: 10px; right: 10px; top: 3px; height: 9px; background: var(--o1-key); opacity: .7; }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
-html[dir="rtl"] #ui:is(.hud-o1, .hud-o6, .hud-o7) .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset -3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
 #ui:is(.hud-o1, .hud-o6, .hud-o7) #minimap .time { background: #140c12; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55); }
 
 /* =====================================================================================
@@ -169,9 +164,7 @@ html[dir="rtl"] #ui:is(.hud-o1, .hud-o6, .hud-o7) .itemget { box-shadow: 0 0 0 1
 #ui.hud-o2 .slot.skill:not(.empty):not(.cooling):not(.nomana):not(.wrong) { box-shadow: inset 0 0 0 1px var(--sk, var(--gold)), 0 0 0 1px #000, 0 3px 8px rgba(0, 0, 0, .45); }
 /* top left: text only, the gold label after a laurel sprig */
 #ui.hud-o2 #objective { padding: 2px 4px 2px 40px; color: var(--parch-hi); text-shadow: var(--o2-sh); }
-html[dir="rtl"] #ui.hud-o2 #objective { padding: 2px 40px 2px 4px; }
 #ui.hud-o2 #objective::before { top: 5px; width: 32px; height: 16px; inset-inline-start: 0; background: var(--ho-laurel-r) center / 32px 16px no-repeat; image-rendering: pixelated; filter: drop-shadow(0 1px 1px #000); }
-html[dir="rtl"] #ui.hud-o2 #objective::before { background-image: var(--ho-laurel-l); }
 #ui.hud-o2 #objective b, #ui.hud-o2 .tk-head, #ui.hud-o2 :is(#objective, #tracker, #toast, .itemget, #prompt) :not(kbd) { text-shadow: var(--o2-sh); }
 #ui.hud-o2 #objective.new { animation: none; }
 #ui.hud-o2 #tracker { padding: 2px 4px; text-shadow: var(--o2-sh); }
@@ -182,7 +175,6 @@ html[dir="rtl"] #ui.hud-o2 #objective::before { background-image: var(--ho-laure
 #ui.hud-o2 #tracker .tk-steps li.ok { color: #d9caa8; }
 #ui.hud-o2 #tracker .tk-steps li > i { box-shadow: 0 0 0 1px #000; }
 #ui.hud-o2 .tk.on { background: linear-gradient(90deg, rgba(14, 8, 12, .5), rgba(14, 8, 12, 0)); }
-html[dir="rtl"] #ui.hud-o2 .tk.on { background: linear-gradient(270deg, rgba(14, 8, 12, .5), rgba(14, 8, 12, 0)); }
 #ui.hud-o2 #toast { color: var(--parch-hi); text-shadow: var(--o2-sh); }
 #ui.hud-o2 #toast b { color: var(--gold); }
 #ui.hud-o2 .itemget { padding: 0; min-width: 0; text-shadow: var(--o2-sh); }
@@ -277,9 +269,8 @@ html[dir="rtl"] #ui.hud-o2 .tk.on { background: linear-gradient(270deg, rgba(14,
 #ui.hud-o4 .slot { background: linear-gradient(135deg, #1f3329, #0e1813); box-shadow: inset 0 0 0 1px var(--ring, #4f8f6c), inset 0 0 0 2px #000, 0 0 0 1px #000; }
 #ui.hud-o4 .slot.skill:not(.empty):not(.cooling):not(.nomana):not(.wrong) { box-shadow: inset 0 0 0 1px var(--sk, #7fd6a0), inset 0 0 0 2px #000, 0 0 0 1px #000; }
 /* top left: the serpent's head leads the objective */
-#ui.hud-o4 #objective, html[dir="rtl"] #ui.hud-o4 #objective { padding-inline-start: 36px; }
+#ui.hud-o4 #objective { padding-inline-start: 36px; }
 #ui.hud-o4 #objective::before { top: 9px; inset-inline-start: 7px; width: 22px; height: 14px; background: var(--ho-snake-r) center / 22px 14px no-repeat; image-rendering: pixelated; }
-html[dir="rtl"] #ui.hud-o4 #objective::before { background-image: var(--ho-snake-l); }
 #ui.hud-o4 .tk { border-top: 1px solid rgba(95, 190, 140, .25); }
 #ui.hud-o4 .itemget { box-shadow: var(--o4-frame), inset 0 2px 0 var(--rc); }
 #ui.hud-o4 #minimap .ring, #ui.hud-o4 #minimap .dome { filter: hue-rotate(100deg) saturate(.55) brightness(1.05); }
@@ -297,7 +288,6 @@ html[dir="rtl"] #ui.hud-o4 #objective::before { background-image: var(--ho-snake
 #ui.hud-o5 .hud-bottom { align-items: center; }
 #ui.hud-o5 #hud .dock { align-items: center; background: none; box-shadow: none; }
 #ui.hud-o5 #stats { gap: 10px; padding: 7px 14px 7px 10px; margin-bottom: -1px; background: var(--o5-glaze); box-shadow: 0 0 0 1px #000, inset 0 2px 0 #c8642e, inset 0 3px 0 #000, inset 2px 0 0 #c8642e, inset -2px 0 0 #c8642e; z-index: 1; }
-html[dir="rtl"] #ui.hud-o5 #stats { padding: 7px 10px 7px 14px; }
 #ui.hud-o5 #skillbar { position: relative; padding: 11px 14px 15px; background: var(--o5-glaze); box-shadow: var(--o5-frame); }
 #ui.hud-o5 #skillbar::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 4px; height: 8px; background: var(--ho-wave) 0 0 / 8px 8px repeat-x; opacity: .8; pointer-events: none; }
 #ui.hud-o5 .lvl { width: 36px; height: 40px; justify-content: flex-end; padding-bottom: 7px; background: var(--ho-amphora) center 2px / 36px 36px no-repeat; image-rendering: pixelated; border-radius: 0; }
@@ -319,7 +309,7 @@ html[dir="rtl"] #ui.hud-o5 #stats { padding: 7px 10px 7px 14px; }
 #ui.hud-o5 .slot { background: linear-gradient(160deg, #2a1812, #120a08); box-shadow: inset 0 0 0 1px var(--ring, #9a4a22), inset 0 0 0 2px #000, 0 0 0 1px #000; }
 #ui.hud-o5 .slot.skill:not(.empty):not(.cooling):not(.nomana):not(.wrong) { box-shadow: inset 0 0 0 1px var(--sk, #d8743c), inset 0 0 0 2px #000, 0 0 0 1px #000; }
 /* top left: black glaze between the bands, the owl before the objective, the wave under the quest head */
-#ui.hud-o5 #objective, html[dir="rtl"] #ui.hud-o5 #objective { padding-block: 9px 10px; padding-inline-start: 32px; }
+#ui.hud-o5 #objective { padding-block: 9px 10px; padding-inline-start: 32px; }
 #ui.hud-o5 #objective::before { top: 11px; inset-inline-start: 9px; width: 18px; height: 20px; background: var(--ho-owl) center / 18px 20px no-repeat; image-rendering: pixelated; }
 #ui.hud-o5 #tracker { padding-block: 8px 8px; }
 #ui.hud-o5 #tracker .tk-head { padding-bottom: 10px; margin-bottom: 2px; background: var(--ho-wave) 0 100% / 8px 8px repeat-x; }
@@ -350,7 +340,6 @@ html[dir="rtl"] #ui.hud-o5 #stats { padding: 7px 10px 7px 14px; }
    rule between the stats and the skills; the gold labels beside the bars, slim bars */
 #ui.hud-o6 .dock { padding: 13px 8px 3px; }
 #ui.hud-o6 #stats { gap: 8px; padding: 2px 8px 7px 6px; }
-html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o6 #stats::after { display: block; content: ""; position: absolute; left: 6px; right: 6px; top: auto; bottom: 0; width: auto; height: 1px; background: rgba(226, 173, 72, .4); box-shadow: none; }
 #ui.hud-o6 .bars { flex: 1; gap: 5px 14px; }
 #ui.hud-o6 #stats .bar { gap: 6px; }

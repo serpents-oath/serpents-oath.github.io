@@ -222,7 +222,7 @@ export class CaveSigns {
   card(s) {
     if (!document.getElementById('signzoomcss')) { const st = document.createElement('style'); st.id = 'signzoomcss'; st.textContent = CSS; document.head.appendChild(st); }
     this.el?.remove();
-    const D = s.D || this.cfg(s.c), el = document.createElement('div'); el.id = 'signzoom'; el.dir = LANG === 'he' ? 'rtl' : 'ltr'; el.setAttribute('role', 'status');
+    const D = s.D || this.cfg(s.c), el = document.createElement('div'); el.id = 'signzoom'; el.setAttribute('role', 'status');
     el.innerHTML = `<div class="nm"></div><div class="rl"></div><div class="lv"></div><div class="rg"></div><div class="rest"></div>`;
     el.querySelector('.nm').textContent = t(s.c.name || L('מערה', 'Cave'));
     el.querySelector('.rl').textContent = t(TXT.rec);

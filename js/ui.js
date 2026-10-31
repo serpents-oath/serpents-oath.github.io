@@ -1602,7 +1602,7 @@ export function createUI(root) {
         + `<div class="tt-s ${state[0]}">${esc(state[1])}</div>`;
     }
     skTip.style.setProperty('--sk', s?.color || '#d29a3a');
-    if (html !== tipHtml) { tipHtml = html; skTip.innerHTML = html; skTip.dir = document.documentElement.lang === 'he' ? 'rtl' : 'ltr'; }
+    if (html !== tipHtml) { tipHtml = html; skTip.innerHTML = html; } // (laid out as in English in every language; Hebrew reads RTL in its own lines, style.css)
     skTip.classList.add('on'); skTip.setAttribute('aria-hidden', 'false');
     const r = el.getBoundingClientRect(), w = skTip.offsetWidth, hh = skTip.offsetHeight;
     const x = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
@@ -1734,7 +1734,7 @@ export function createUI(root) {
     const txt = $('.text', dialog); const full = t(line); txt.textContent = '';
     $('.choices', dialog).innerHTML = ''; dialog.classList.remove('choice');
     dialog.classList.remove('hidden'); catcher.classList.remove('hidden');
-    $('.more', dialog).innerHTML = `<span>${tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">${LANGV() === 'he' ? '◀' : '▶'}</span>`;
+    $('.more', dialog).innerHTML = `<span>${tx(input.touch ? UI.contTouch : UI.contDesk)}</span><span class="arrow">▶</span>`; // (▶ at the right in every language: the layout is English's, Roy 31.10)
     let i = 0; let done = false;
     const step = () => {
       if (i < full.length) {
