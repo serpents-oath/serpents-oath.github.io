@@ -17,6 +17,12 @@ import { WEAPON_ITEM as STARTER, OUTFIT_DRESS, safeAppearance } from './appearan
 import { ACTS } from './realtime.js';
 
 export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 };
+// ANTICHEAT (server/supabase/migrations/20261110140000_anticheat.sql ac_witness): the server never sees a position, so the
+// pages that do tell it when another player keeps moving faster than anything in the game can (a gallop is <= 21 m/s, a
+// dragon's dash a few times that): over `speed` m/s across the ground for `run` signed positions in a row, spanning `span` ms
+// or more (a teleport, a fall back to the village, a new zone is one jump, never four). Once per `gap` ms for a player.
+// The server only flags it (low; medium when two accounts saw it), never acts on it.
+export const WITNESS = { speed: 120, run: 4, span: 1000, gap: 300000, minDt: 100 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const weaponId = (p) => {
   const id = p.weapon && forgedWeapon(p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
@@ -36,6 +42,19 @@ export function createAvatars(g, rt) {
   const av = new Map(); // character_id -> avatar
   const bufs = new Map(); // character_id -> recent positions [{t, x, y, z, ry, anim, stow, block}]
   const acts = new Map(); // character_id -> { e: [n, kind, ...], at } (the last action they sent)
+  const fastRun = new Map(); // character_id -> { n, t0, top, said } (ANTICHEAT: positions in a row over WITNESS.speed)
+  function witness(cid, a, s) {
+    const dt = s.t - a.t; if (!(dt >= WITNESS.minDt)) return;
+    const v = Math.hypot(s.x - a.x, s.z - a.z) / (dt / 1000);
+    let w = fastRun.get(cid); if (!w) fastRun.set(cid, (w = { n: 0, t0: 0, top: 0, said: -Infinity }));
+    if (!(v > WITNESS.speed)) { w.n = 0; w.top = 0; return; }
+    if (!w.n) w.t0 = a.t;
+    w.n++; w.top = Math.max(w.top, v);
+    if (w.n >= WITNESS.run && s.t - w.t0 >= WITNESS.span && performance.now() - w.said > WITNESS.gap) {
+      w.said = performance.now();
+      try { rt?.rpc?.('ac_witness', { p_target: cid, p_kind: 'speed', p_detail: { v: Math.round(w.top), n: w.n } })?.catch?.(() => {}); } catch { /* no server: nothing to tell */ }
+    }
+  }
 
   function build(p) {
     let rig;
@@ -82,6 +101,7 @@ export function createAvatars(g, rt) {
     let b = bufs.get(cid); if (!b) bufs.set(cid, (b = []));
     if (b.length && s.t <= b[b.length - 1].t) return;
     if (s.act) acts.set(cid, { e: s.act, at: performance.now() });
+    if (b.length && Number.isFinite(s.t)) witness(cid, b[b.length - 1], s);
     b.push({ t: s.t, x: s.x, y: s.y, z: s.z, ry: s.ry, anim: s.anim, stow: s.stow, block: !!s.block });
     if (b.length > 12) b.shift();
   }
