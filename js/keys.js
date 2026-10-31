@@ -202,7 +202,11 @@ export function keyLabel(code, short = false) {
   return code.replace(/(Left|Right)$/, '').slice(0, short ? 3 : 8);
 }
 // the key an action sits on, written for text ("—" when it has none)
-export const actionKey = (action, short = false) => keyLabel(keys.keyOf(action), short);
+// (Roy 31.10, the control modes, controls.js): in Controller mode the HUD and the hints name the controller's buttons instead
+// of keys: setPadLabels({ action: 'A', ... }) or null for the keys again
+let padLabels = null;
+export function setPadLabels(m) { padLabels = m || null; changed(); }
+export const actionKey = (action, short = false) => padLabels?.[action] || keyLabel(keys.keyOf(action), short);
 // a few actions' keys for help lines: "W A S D", "Q E R X Z"
 // the regular skills' keys in place order ("Q E R X Z C ...")
 export const regSkillActions = () => keys.skillActions(false);

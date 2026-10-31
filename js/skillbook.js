@@ -28,11 +28,14 @@ const SHOP = { he: 'כוהני המקדשים מלמדים אותו, תמורת 
 // ---------------------------------------------------------------------------------------------
 // data (the same order of fields as K() in weapons.js)
 // ---------------------------------------------------------------------------------------------
+// Charge/Dash (Roy 31.10: "the first skill's animation twice as fast so it feels better"): the rush plays in half the time it
+// did (.55 s) and covers the same 4 m (BOOK_CAST.charge steps range / (dur x .68) a second, over the same part of the play)
+export const CHARGE_DUR = .275;
 const K = (id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, extra) => ({ id, color, bg, mana, cd, needs, anim, dur, unlock, name, desc, source: SHOP, ...extra });
 export const BOOK = [
   // ---- tier I (levels 1-5)
   // round 22 (Roy): the weak first skill V buys with her own money in the town before the journey (story/shops tutorial)
-  K('charge', '#e8c890', '#3a2a18', 8, 6, null, 'charge', .55, 1,
+  K('charge', '#e8c890', '#3a2a18', 8, 6, null, 'charge', CHARGE_DUR, 1, // (Roy 31.10: twice as quick, .55 -> .275 s; the same 4 m)
     { he: 'הסתערות', en: 'Charge' },
     { he: 'ריצה קצרה של 4 מטרים קדימה. עם מגן, את מסתערת מאחוריו ודוחפת לאחור את מי שבדרך. בלי מגן, הנשק שבידך מוביל, החוד קודם, ופוגע חזק יותר.', en: 'A short 4 m rush. With a shield you charge behind it and shove back whoever is in the way. Without one, the weapon in your hand leads, point first, and hits harder.' },
     { power: .7, range: 4, width: 1.2, knock: 1.6, stagger: .4, pointPower: 1, pointKnock: .3, pointStagger: .2 }), // round 23: knock/stagger behind a shield (a hard shove), point* when the weapon leads
@@ -1914,7 +1917,7 @@ export function cheatDeath(g) {
 // phase sounds: [t (0..1 of the cast), sfx name, opts] (see PHASE_SND in skills.js)
 const each = (n, at, name) => Array.from({ length: n }, (_, i) => [at(i), name, { n: i + 1 }]);
 export const BOOK_SND = {
-  charge: () => [[0, 'dash_start', { vol: .8 }], [.12, 'aegis_rush', { vol: .6 }]],
+  charge: () => [[0, 'dash_start', { vol: .8 }], [.06, 'aegis_rush', { vol: .6 }]], // (Roy 31.10: the rush twice as quick)
   bound: () => [[0, 'dash_start', { vol: .6 }], [.08, 'dash_zip', { vol: .8 }], [.74, 'dash_stop', { vol: .7 }]],
   veil: () => [[0, 'fog_gather', { vol: .7 }], [.28, 'ward_drain', { vol: .6 }], [.3, 'fog_burst', { vol: .5 }]],
   bluearc: () => [[0, 'charge_start', { vol: .5 }], [.38, 'heavy_swing'], [.4, 'bluearc_flare']],

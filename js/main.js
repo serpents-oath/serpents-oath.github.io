@@ -6,6 +6,7 @@ import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
 import { fpsOn, setFps } from './fpsmeter.js';
 import { padOn, setPad, pollPad, PAD_HELP } from './gamepad.js';
+import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
@@ -92,6 +93,7 @@ const canvas = document.getElementById('view');
 const R = createRenderer(canvas);
 R.camera.far = 260; R.camera.updateProjectionMatrix(); R.post.uniforms.cFar.value = 260;
 initInput(canvas);
+initCtl(); // the control mode kept in this browser (controls.js)
 initDisplay();
 display.onChange((on) => { const b = document.querySelector('#pause [data-a=disp]'); if (b) b.textContent = t(on ? UI.dispFull : UI.dispWin); });
 const ui = createUI(document.getElementById('ui'));
@@ -551,6 +553,7 @@ function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.
 g.snapCam = snapCam;
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
 function cameraInput(dt) {
+  { const z = ctlZoom(); if (z) input.wheel += z * Math.min(1, dt * 8); } // keyboard only: - and = zoom (controls.js)
   if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, ZOOM_OUT); input.wheel = 0; } // the wheel comes in to .6 and back out to the default, as far as it goes
   const want = (g.player?.boat ? BOAT_ZOOM : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
@@ -947,7 +950,7 @@ g.onPlayerDeath = async () => {
     if (!g.storyFight) {
       for (const e of g.enemies) if (!e.story) e.dispose();
       g.enemies = g.enemies.filter((e) => !e.dead);
-      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : nearestHaven(p.pos);
+      const c = g.world.realm ? g.realmCheckpoint || g.world.realm.points.shore : g.confine?.haven?.() || nearestHaven(p.pos); // (a fall in the tutorial wakes her inside its bounds)
       await teleport(c.x, c.z);
       if (!g.world.realm) { g.world.resolve?.(p.pos, p.radius || .4); p.snapGround(); snapCam(); autosave(); } // (out of any house wall at the town's heart)
     }
@@ -1075,7 +1078,9 @@ const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
-  if (input.padUsed && padOn()) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
+  const cm = ctlMode();
+  if (cm === 'keyboard') return null; // keyboard only (controls.js): every blow goes where she faces
+  if ((input.padUsed || cm === 'pad') && padOn()) { // the controller (gamepad.js): the right stick's way, else the nearest foe as on touch
     const a = input.padAim; if (!a) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
     const y = g.cam.yawCur, p = g.player.pos;
     return aimPt.set(p.x + (Math.cos(y) * a.x + Math.sin(y) * a.y) * 4, p.y, p.z + (-Math.sin(y) * a.x + Math.cos(y) * a.y) * 4);
@@ -1210,7 +1215,7 @@ function loop() {
     ui.setCutscene(g.cutscene); // the bottom dock (stats + skills) clears the screen for scenes
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
-    else { p.update(dt, ctl); unstick(dt, ctl); }
+    else { p.update(dt, ctl); unstick(dt, ctl); g.confine?.(p); } // g.confine: the tutorial's bounds (online/tutorial.js)
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
@@ -2088,6 +2093,11 @@ g.openKeys = openKeys;
 // help lines written from the keys as they are bound now
 function deskHelp() {
   const k = (a) => actionKey(a), sk = actionKeys(regSkillActions());
+  if (ctlMode() === 'keyboard') return { // keyboard only: the strike and shield keys, - / = zoom
+    he: `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · ${k('attack')} מכה (לכיוון שהדמות פונה) · ${k('block')} מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · ${k('quests')} משימות · - / = זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
+    en: `${actionKeys(['up', 'left', 'down', 'right'])} move · ${k('attack')} strike (where you face) · ${k('block')} shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · - / = zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`,
+    es: `${actionKeys(['up', 'left', 'down', 'right'])} mover · ${k('attack')} golpe (hacia donde miras) · ${k('block')} escudo · ${k('dodge')} rodar\n${sk} habilidades · ${k('skill3')} definitiva · ${k('potion0')}/${k('potion1')} pociones · ${k('interact')} hablar / montar / embarcar\n${k('whistle')} montura · ${k('map')} mapa · ${k('inventory')} morral · ${k('skills')} habilidades · ${k('quests')} misiones · - / = zoom · ${k('pause')} / Esc ${isOnline() ? 'ajustes' : 'pausa'}`,
+  };
   return L(
     `${actionKeys(['up', 'left', 'down', 'right'])} תנועה · קליק מכה · קליק ימני מגן · ${k('dodge')} גלגול\n${sk} כישורים · ${k('skill3')} כוח עליון · ${k('potion0')}/${k('potion1')} שיקויים · ${k('interact')} לדבר / לרכוב / לעלות לסירה\n${k('whistle')} לקרוא לרכוב · ${k('map')} מפה · ${k('inventory')} תיק · ${k('skills')} כישורים · ${k('quests')} משימות · גלגלת זום · ${k('pause')} / Esc ${isOnline() ? 'הגדרות' : 'הפסקה'}`,
     `${actionKeys(['up', 'left', 'down', 'right'])} move · click strike · right-click shield · ${k('dodge')} roll\n${sk} skills · ${k('skill3')} ultimate · ${k('potion0')}/${k('potion1')} potions · ${k('interact')} talk / ride / board\n${k('whistle')} call mount · ${k('map')} map · ${k('inventory')} satchel · ${k('skills')} skills · ${k('quests')} quest log · wheel zoom · ${k('pause')} / Esc ${isOnline() ? 'settings' : 'pause'}`); // (nopause: online the settings don't pause)
@@ -2130,7 +2140,7 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>`)}
-    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<button class="slab ghost" data-a="pad">${t(padLabel())}</button><p class="help padhelp"${padOn() ? '' : ' hidden'}>${t(PAD_HELP)}</p><p class="help keyhelp">${help}</p>`)}
+    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div><button class="slab ghost" data-a="pad">${t(padLabel())}</button><p class="help padhelp"${padOn() ? '' : ' hidden'}>${t(PAD_HELP)}</p><p class="help keyhelp">${help}</p>`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
@@ -2152,8 +2162,16 @@ function togglePause(tab, mode) {
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
   o.querySelector('[data-a=pad]').onclick = (e) => { // the controller (gamepad.js), Roy 27.10
     setPad(!padOn()); e.target.textContent = t(padLabel()); o.querySelector('.padhelp').hidden = !padOn();
+    syncFromPad(); drawCtl(); if (g.state === 'play' && g.flags) g.flags.ctl = ctlMode();
     if (padOn() && !navigator.getGamepads?.().some((p) => p?.connected)) ui.toast(t({ he: 'חברו שלט ולחצו על כפתור כלשהו', en: 'Connect a controller and press any button', es: 'Conecta un mando y pulsa cualquier botón' }), 3200);
   };
+  // Roy 31.10: the control mode (controls.js), three to pick from; online the character keeps it too (g.flags.ctl)
+  const drawCtl = () => { const slot = o.querySelector('.ctlslot'); if (!slot) return; slot.replaceChildren(ctlRow(t, (m) => {
+    if (g.state === 'play' && g.flags) { g.flags.ctl = m; autosave(); }
+    o.querySelector('[data-a=pad]').textContent = t(padLabel()); o.querySelector('.padhelp').hidden = !padOn();
+    const kh = o.querySelector('.keyhelp'); if (kh) kh.innerHTML = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
+  })); };
+  drawCtl();
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages
   if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off
@@ -2493,6 +2511,7 @@ async function startGame(sv) {
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
   herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
   g.fadeV = 1; fade(0, 1.2);
+  if (sv.online && g.flags?.ctl) initCtl(g.flags.ctl); // the character's own control mode (controls.js)
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
   else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => (held('sprint') || input.sprintHeld) && Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)
 }
