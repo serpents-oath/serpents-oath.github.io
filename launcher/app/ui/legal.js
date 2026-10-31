@@ -280,7 +280,7 @@ window.SO_LEGAL = {
      [
       "3. Chat translation by a third party",
       [
-       "If you turn on chat translation, the chat messages that are translated for you, or that you send while it is on, are sent to a third-party translation service (such as Microsoft Azure AI Translator, Google Cloud Translation or DeepL) to be translated, together with the languages involved. Only the text of the message is sent, not your account details. The translation service processes the text under its own terms and privacy policy. If you do not want your messages processed this way, leave translation off."
+       "If you turn on chat translation, the chat messages that are translated for you, or that you send while it is on, are sent to a third-party translation service (such as MyMemory, Google Cloud Translation or DeepL) to be translated, together with the languages involved. Only the text of the message is sent, not your account details. The translation service processes the text under its own terms and privacy policy. If you do not want your messages processed this way, leave translation off."
       ]
      ],
      [
@@ -351,7 +351,7 @@ window.SO_LEGAL = {
      [
       "3. תרגום הצ'אט על ידי צד שלישי",
       [
-       "אם הפעלת את תרגום הצ'אט, הודעות הצ'אט שמתורגמות עבורך, או שאת/ה שולח/ת כשהתרגום פועל, נשלחות לשירות תרגום של צד שלישי (כמו Microsoft Azure AI Translator,‏ Google Cloud Translation או DeepL) לצורך תרגום, יחד עם השפות הרלוונטיות. נשלח רק טקסט ההודעה, לא פרטי החשבון שלך. שירות התרגום מעבד את הטקסט לפי התנאים ומדיניות הפרטיות שלו. אם אינך רוצה שההודעות שלך יעובדו כך, השאר/י את התרגום כבוי."
+       "אם הפעלת את תרגום הצ'אט, הודעות הצ'אט שמתורגמות עבורך, או שאת/ה שולח/ת כשהתרגום פועל, נשלחות לשירות תרגום של צד שלישי (כמו MyMemory,‏ Google Cloud Translation או DeepL) לצורך תרגום, יחד עם השפות הרלוונטיות. נשלח רק טקסט ההודעה, לא פרטי החשבון שלך. שירות התרגום מעבד את הטקסט לפי התנאים ומדיניות הפרטיות שלו. אם אינך רוצה שההודעות שלך יעובדו כך, השאר/י את התרגום כבוי."
       ]
      ],
      [
@@ -422,7 +422,7 @@ window.SO_LEGAL = {
      [
       "3. Traducción del chat por un tercero",
       [
-       "Si activas la traducción del chat, los mensajes que se traducen para ti, o que envías mientras está activada, se envían a un servicio de traducción de terceros (como Microsoft Azure AI Translator, Google Cloud Translation o DeepL) para traducirlos, junto con los idiomas implicados. Solo se envía el texto del mensaje, no los datos de tu cuenta. El servicio de traducción trata el texto según sus propios términos y política de privacidad. Si no quieres que tus mensajes se traten así, deja la traducción desactivada."
+       "Si activas la traducción del chat, los mensajes que se traducen para ti, o que envías mientras está activada, se envían a un servicio de traducción de terceros (como MyMemory, Google Cloud Translation o DeepL) para traducirlos, junto con los idiomas implicados. Solo se envía el texto del mensaje, no los datos de tu cuenta. El servicio de traducción trata el texto según sus propios términos y política de privacidad. Si no quieres que tus mensajes se traten así, deja la traducción desactivada."
       ]
      ],
      [
