@@ -46,7 +46,7 @@ export const UI = {
     [() => actionKeys(['potion0']) + ' / ' + actionKeys(['potion1']), { he: 'שיקוי חיים / שיקוי מאנה', en: 'Health potion / mana potion' }],
     [() => actionKeys(['interact']), { he: 'לדבר, להרים, לרכוב, לעלות לסירה', en: 'Talk, pick up, mount, board' }],
     [() => actionKeys(['whistle']), { he: 'לקרוא לרכוב (ושוב: לשלוח אותו)', en: 'Call your mount (again: send it off)' }],
-    [() => actionKeys(['fast']), { he: 'מהירות משחק x1.5 (לא בזמן קרב)', en: 'Game speed x1.5 (not during fights)' }],
+    ...(isOnline() ? [] : [[() => actionKeys(['fast']), { he: 'מהירות משחק x1.5 (לא בזמן קרב)', en: 'Game speed x1.5 (not during fights)' }]]), // (campaign only, Roy 31.10)
     [() => actionKeys(['map']), { he: 'מפת העולם (מסע מהיר מאבני דרך)', en: 'World map (fast travel from waystones)' }],
     [() => actionKeys(['inventory']), { he: 'התיק: ציוד, כישורים ומשימות. ליד כל כישור: BIND לבחירת מקש', en: 'Inventory, skills and quests. Next to each skill: BIND to choose its key' }],
     ['Wheel', { he: 'זום', en: 'Zoom' }],
