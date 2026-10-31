@@ -1164,6 +1164,7 @@ function startHamlet(ctx, towns, places, out) {
   const dry = (ax, az, bx, bz) => { for (let k = 0; k <= 12; k++) { const x = ax + (bx - ax) * k / 12, z = az + (bz - az) * k / 12, h = T.heightAt(x, z); if (T.waterAt(x, z, h, T.coastDist(x, z)) != null) return false; } return true; };
   let best = null;
   for (const road of T.roads) {
+    if (road.spur) continue; // (a main road only: beside a hall's spur, terrain.js addRoad, the start, online/play.js onlineSpawn, which keeps off spurs, lands far from the hamlet)
     const P = road.pts;
     for (let i = 1; i < P.length; i++) {
       const d = Math.hypot(P[i][0] - cx, P[i][1] - cz), gap = d - wall; if (gap < START_GAP[0] || gap > START_GAP[1]) continue;

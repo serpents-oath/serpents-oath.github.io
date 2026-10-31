@@ -202,8 +202,13 @@ else console.log('      (A\'s weapon does not block: block check skipped)', JSON
 const sk0 = await A.page.evaluate(async () => { const W = await import('/js/weapons.js'), { keys } = await import('/js/keys.js'), H = __g.hero; H.mp = H.maxMp; H.cds = {}; __g.player.st = __g.player.stMax;
   const i = H.slots.findIndex((id) => id && W.SKILLS[id] && W.meetsNeeds(W.SKILLS[id], H.W.style, H) && !W.SKILLS[id].ult); return i < 0 ? null : { i, id: H.slots[i], key: keys.keyOf('skill' + i) }; });
 if (sk0?.key) {
-  await A.page.keyboard.press(sk0.key, { delay: 60 });
-  await A.page.waitForFunction(() => __g.player.skillT >= 0, null, { timeout: 15000 }).catch(() => {});
+  // (on a busy machine the roll above can still be on when the key goes down, and the press is dropped: pressed again, up to 5 times)
+  for (let i = 0; i < 5; i++) {
+    await A.page.waitForFunction(() => __g.player.roll < 0 && __g.player.atk < 0, null, { timeout: 15000 }).catch(() => {});
+    await A.page.evaluate(() => { __g.hero.mp = __g.hero.maxMp; __g.hero.cds = {}; });
+    await A.page.keyboard.press(sk0.key, { delay: 60 });
+    if (await A.page.waitForFunction(() => __g.player.skillT >= 0, null, { timeout: 5000 }).then(() => true, () => false)) break;
+  }
   await A.page.waitForFunction(() => __g.player.skillT < 0, null, { timeout: 20000 }).catch(() => {}); await sleep(1500);
   const sk = await rec(), skSelf = await self(), anim = await A.page.evaluate(() => __g.player.skillAnim || null);
   ok('b. B sees A use a skill (the same skill pose)', skSelf.skill > 0 && sk.skill > 0 && sk.skills.includes(anim), { b: sk, aOwn: skSelf, skill: sk0.id, anim });

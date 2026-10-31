@@ -81,7 +81,10 @@ export function onlineSpawn(g, T) {
   if (START.at === 'hamlet' && !H) for (const h of g.poiHamlets || []) { const d = Math.hypot(h.cx - town.x, h.cz - town.z); if (d < hd && d <= START.within) { hd = d; H = h; } }
   const target = H ? { x: H.cx, z: H.cz } : null;
   let best = null, bd = Infinity;
-  for (const r of T.roads || []) if (!r.spur) for (const [x, z] of r.pts) { // (phase 6: never on a hall's spur road)
+  // (phase 6: never on a hall's spur road, nor where one leaves the main road: a spur starts on a main road's point)
+  const spurs = (T.roads || []).filter((r) => r.spur).flatMap((r) => r.pts), offSpur = (x, z) => !spurs.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 6);
+  for (const r of T.roads || []) if (!r.spur) for (const [x, z] of r.pts) {
+    if (!offSpur(x, z)) continue;
     const d = target ? Math.hypot(x - target.x, z - target.z) : Math.abs(Math.hypot(x - town.x, z - town.z) - START.fallback);
     if (d < bd) { bd = d; best = { x, z }; }
   }

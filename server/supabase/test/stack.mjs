@@ -107,7 +107,14 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     }
     // private channels only (the dashboard's Realtime setting "Allow public access" OFF, as Roy sets it): a channel joined
     // without `private: true` is refused, so the policies on realtime.messages always apply
-    if (privateOnly) psql(`update _realtime.tenants set private_only = true where external_id = 'realtime-dev'`, { user: 'supabase_admin' });
+    // (the tenant row is seeded a little after the ping answers: on a busy machine the update found no row yet and every
+    // channel stayed public, tests/online_h "channels"; so it is asked again until it takes)
+    if (privateOnly) for (let i = 0; ; i++) {
+      let r = ''; try { r = psql(`update _realtime.tenants set private_only = true where external_id = 'realtime-dev' returning 1`, { user: 'supabase_admin' }); } catch { /* not yet */ }
+      if (r === '1') break;
+      if (i > 90) throw new Error('realtime: no tenant realtime-dev to make private');
+      await sleep(1000);
+    }
     // the tenant's own migrations run when it is first used: ask for its health once, then wait for realtime.messages
     const svc = jwt({ role: 'service_role', iss: 'supabase-local', iat: now(), exp: now() + 3600 });
     for (let i = 0; ; i++) {

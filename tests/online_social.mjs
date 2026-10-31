@@ -343,11 +343,12 @@ try {
     ok('invites: accepting the friend card -> Chloris is a friend', st.friends.some((f) => f.name === 'Chloris'));
     await tap(page, '.soinvcard[data-kind=guild] [data-a=no]'); await until(page, () => !__social.state()?.invites_in?.length);
     ok('invites: declining the guild card', !(await page.evaluate(() => __social.state().invites_in.length)) && (await state(H)).guild === null);
-    // the line over heads: Bion (party) shows his HP, Chloris (not) only her name
+    // the line over heads: Bion (party) shows his HP in the party's look, Chloris (not) her name and only the quiet bar
+    // (Roy 28.10 "each other's HP", js/online/overhead.js: every other player's life shows, thinner, without the green)
     await page.evaluate(() => __social.refresh()); await frames(page, 3);
-    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, shown: !e.hidden }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
-    ok('overhead: a party member shows the name and an HP bar (70/140 = 50%)', plates[0]?.name === 'Bion' && plates[0].hp && parseFloat(plates[0].w) === 50 && plates[0].shown, JSON.stringify(plates[0]));
-    ok('overhead: a non-member shows only the name', plates[1]?.name === 'Chloris' && !plates[1].hp, JSON.stringify(plates[1]));
+    const plates = await page.evaluate(([b, c]) => { const P = __rtStub.plates(); const f = (id) => { const e = P.get(id)?.el; return e && { name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, party: e.classList.contains('party'), shown: !e.hidden }; }; return [f(b), f(c)]; }, [B0.id, C0.id]);
+    ok('overhead: a party member shows the name and an HP bar (70/140 = 50%)', plates[0]?.name === 'Bion' && plates[0].hp && plates[0].party && parseFloat(plates[0].w) === 50 && plates[0].shown, JSON.stringify(plates[0]));
+    ok('overhead: a non-member shows the name and only the quiet bar (no party look)', plates[1]?.name === 'Chloris' && plates[1].hp && !plates[1].party, JSON.stringify(plates[1]));
     await shot(page, 'overhead_party_hp.png');
   }
   {

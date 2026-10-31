@@ -23,7 +23,7 @@ import { ot, ruleText } from './strings.js';
 import { errorText } from './messages.js';
 import { uploadPortrait } from './portrait.js';
 import { heroStage } from './sanctuary.js';
-import { rest, idleState, creatorIdle, idleOf } from './selectposes.js'; // (Roy 27.10 09:19: the hero faces the one making it, the weapon lowered, at rest; Roy 29.10: and lives there, selectposes.js creatorIdle)
+import { rest, restPose, idleState, creatorIdle, idleOf } from './selectposes.js'; // (Roy 27.10 09:19: the hero faces the one making it, the weapon lowered, at rest; Roy 29.10: and lives there, selectposes.js creatorIdle)
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
@@ -79,7 +79,7 @@ export function openCreator(scene, ctx) {
   function restyle(was) {
     const a = st.a, diff = Object.keys(a).filter((k) => a[k] !== was[k]);
     if (diff.includes('body') || diff.includes('hair')) return rebuild();
-    if (diff.includes('weapon')) { armHero(rig, a.weapon); rig._ciB = null; } // (the idle's hold on the old weapon let go)
+    if (diff.includes('weapon')) { armHero(rig, a.weapon); rig._ciB = null; if (frozen) restPose(rig); } // (the idle's hold on the old weapon let go; held still, the new one lowered at rest at once: a spear on its butt, not a sword's point-down hold)
     if (diff.includes('skin') || diff.includes('hair_color')) { if (!graft()) return rebuild(); }
     else { if (diff.includes('eyes') || diff.includes('eye_color')) setEyes(rig, a); if (diff.includes('outfit')) setDress(rig, OUTFIT_DRESS[a.outfit]); how.inPlace++; }
     rig.look = { ...a };

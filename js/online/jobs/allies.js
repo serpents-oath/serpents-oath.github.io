@@ -25,7 +25,12 @@ import { t } from '../../i18n.js';
 import { SKILLS } from '../../weapons.js';
 import { bless } from '../../skillbook.js';
 import { audio } from '../../audio.js';
-import { rt } from '../realtime.js';
+import { isOnline } from '../../mode.js';
+
+// realtime.js only online, and only once she has allies: the campaign never loads the realtime layer (mage.js, which imports
+// this file, is in every build; tests/online_h.mjs 7a)
+let rt = null;
+const rtReady = isOnline() ? import('../realtime.js').then((m) => { rt = m.rt; return rt; }).catch(() => null) : Promise.resolve(null);
 
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const play = (n, o) => { try { audio.sfxPlay(n, typeof o === 'number' ? { vol: o } : o); } catch { /* audio not started */ } };
@@ -254,14 +259,14 @@ export function installAllies(g) {
   } });
 
   // ---------------------------------------------------------------- the network: a party member's effect on her
-  try {
+  rtReady.then((rt) => { if (rt) try {
     rt.onZone?.('jb', (msg, from) => {
       if (!msg || msg.to !== rt.meId?.() || typeof msg.k !== 'string') return;
       const P = myParty(), x = rt.players?.()?.get?.(from), p = g.player;
       if (!P || !x || x.party_id !== P || !p || flat({ x: x.x, z: x.z }, p.pos) > RECV_R) return; // (only her own party, near her)
       const fx = sane(msg); if (fx) applySelf(fx, from);
     });
-  } catch { /* offline */ }
+  } catch { /* offline */ } });
   // what a message may ask (numbers clamped: a party member's page cannot make her a god)
   function sane(m) {
     const cl = (v, a, b) => Math.max(a, Math.min(b, +v || 0));

@@ -186,7 +186,8 @@ const itemByLabel = (en) => `__g.interactables.find((it) => (typeof it.label ===
   const { page, errors, ctx } = await boot('play=1&nohow=1&nosave=1&mode=online&lvl=40&story=ch2&place=elaia&hour=11&lang=he');
   await page.evaluate(() => { window.__toasts = []; const T = __g.ui.toast; __g.ui.toast = (m, ...a) => { __toasts.push(String(m)); return T.call(__g.ui, m, ...a); }; });
   let at = await nearSign(page, 30);
-  await page.evaluate(async (id) => { const C = await import('/js/caverest.js'); C.lockCave(__g, id); }, at.id);
+  // (the cycle held where it is: a lock lasts to the cycle's end, and the world clock's cycle could end mid-check)
+  await page.evaluate(async (id) => { const C = await import('/js/caverest.js'), e0 = __g.netAuth.caveEpoch(); __g.netAuth.caveEpoch = () => e0; C.lockCave(__g, id); }, at.id);
   at = await nearSign(page, 4.2);
   ok('he: the red tag over the sign', await until(page, (id) => !!__g.caveSigns.list.get(id)?.lk?.sp.visible, at.id, 120));
   ok('he: a word as she comes up to the mouth', await until(page, () => __toasts.some((m) => /נפלת במערה הזאת/.test(m)), null, 10), await page.evaluate(() => __toasts));
