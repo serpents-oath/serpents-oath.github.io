@@ -268,13 +268,12 @@ try {
     await page.waitForFunction(() => __g.onlineStats.view().level === 3, null, { timeout: 60000 }).catch(() => {});
     const v = await page.evaluate(() => __g.onlineStats.view());
     ok('the stat points follow at once, no reload (level 3: ' + B.pointsTotal(3) + ' to spend)', v.level === 3 && v.unspent === B.pointsTotal(3), JSON.stringify(v));
-    // spend one right away: the server's level is the one the points come from now
+    // a jobless character's new points are placed for her at once, in the normal split (Roy 28.10, js/online/jobs.js autoAlloc:
+    // rpc auto_allocate_stats, balance.js normalSplitAdd its twin); the window opens on them all the same
+    const want = B.normalSplitAdd(3, {});
+    let al = null; for (let k = 0; k < 60; k++) { al = JSON.parse(q(`select alloc from public.characters where id = '${cD.id}'`)); if (B.spent(al) === B.pointsTotal(3)) break; await sleep(500); }
+    ok('the new points are placed at once (jobless: the normal split, on the server)', B.spent(al) === B.pointsTotal(3) && ['str', 'dex', 'vit'].every((k) => al[k] === want[k]), `${JSON.stringify(al)} want ${JSON.stringify(want)}`);
     await page.keyboard.press('KeyO'); await frames(page, 3);
-    await page.evaluate(() => { for (const k of ['str', 'vit']) document.querySelector(`#statswin .srow[data-k=${k}] .plus`)?.dispatchEvent(new MouseEvent('click', { bubbles: true })); document.querySelector('#statswin [data-a=confirm]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    await page.waitForFunction(() => /saved|went wrong|changed/i.test(document.querySelector('#statswin .msg')?.textContent || ''), null, { timeout: 60000 }).catch(() => {});
-    const msg = await page.evaluate(() => document.querySelector('#statswin .msg')?.textContent);
-    const al = JSON.parse(q(`select alloc from public.characters where id = '${cD.id}'`));
-    ok('the new points can be spent at once (allocate_stats takes them)', /saved/i.test(msg || '') && al.str === 1 && al.vit === 1, `${msg} ${JSON.stringify(al)}`);
     await frames(page, 2);
     await page.screenshot({ path: path.join(SHOTS, 'progress-levelup-stats.png'), timeout: 240000 });
     await page.keyboard.press('KeyO'); await frames(page, 3);

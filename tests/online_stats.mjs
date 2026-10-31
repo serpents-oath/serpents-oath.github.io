@@ -96,7 +96,7 @@ try {
     ok('a character that does not exist: NOT_FOUND', await errCode(alloc(A, '00000000-0000-0000-0000-000000000000', { str: 1 }, 0)) === 'NOT_FOUND');
     const r1 = await alloc(A, cA.id, { str: 3, vit: 2, spd: 1 }, rev);
     ok('a good allocation is saved; the rev (unchanged: the world saves own it), the points and the full allocation come back',
-      r1.rev === rev && r1.total === 80 && r1.spent === 6 && r1.unspent === 74 && r1.alloc.str === 3 && r1.alloc.spd === 1 && r1.alloc.dex === 0 && Object.keys(r1.alloc).length === 7, JSON.stringify(r1));
+      r1.rev === rev && r1.total === 80 && r1.spent === 6 && r1.unspent === 74 && r1.alloc.str === 3 && r1.alloc.spd === 1 && r1.alloc.dex === 0 && Object.keys(r1.alloc).length === B.STAT_KEYS.length, JSON.stringify(r1)); // (eight with LUK since 0d060a6, jobs_core)
     ok('a rev that is not the current one is refused (older)', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev - 1)) === 'STALE_REV');
     ok('a rev from the future is refused too', await errCode(alloc(A, cA.id, { str: 4, vit: 2, spd: 1 }, rev + 5)) === 'STALE_REV');
     const w = await A.rpc('save_character_world', { p_id: cA.id, p_world: { pos: [1, 2], alloc: { str: 80 }, hero: { alloc: { hp: 80 }, level: 300 } }, p_rev: rev });
