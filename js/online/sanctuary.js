@@ -191,11 +191,11 @@ export function openSanctuary(root, opts) {
       style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 3)}</span>`}</button>`;
   }
   // the window over a place, clear of the head: the name and level; the chosen one's also holds Enter world (a click on a
-  // window chooses its place, as the place itself does); an empty place's says "+ New hero"; in delete mode each hero's
+  // window chooses its place, as the place itself does); an empty place has none, only the "+" on the place itself; in delete mode each hero's
   // window has a box to mark it
   function winHTML(i) {
     const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 12)}`;
-    if (!ch) return `<div class="swin empty${sel}${st.del ? ' off' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true">${icon('plus')}<span>${ot('newHere')}</span></div>`;
+    if (!ch) return ''; // an empty place shows only its "+" (Roy 31.10: no "New hero" window over it)
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
     if (st.del) { const mk = marked(i); return `<div class="swin dmode${sel}${mk ? ' marked' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true"><span class="mbox">${mk ? icon('check') : ''}</span>${inner}</div>`; }
     if (!sel) return `<div class="swin" data-slot="${i}" style="${pos}" aria-hidden="true">${inner}</div>`;
