@@ -22,6 +22,9 @@ const PORT = +(process.env.PORT || 8996);
 const URL = `http://localhost:${PORT}/index.html`;
 const SHOTS = process.env.SHOTS || ''; // a folder: the drawer and an icon are saved there for a look
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// game time, not the wall clock: on a loaded machine a software-rendered page draws a frame or two a second, and a fixed real
+// wait can hold no frame at all (the cloth then cannot have moved, whatever it does)
+const gameWait = (s) => page.evaluate((s) => new Promise((res) => { const t0 = __g.time; const f = () => (__g.time - t0 >= s ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); }), s);
 let pass = 0, fail = 0;
 const ok = (name, cond, info = '') => { if (cond) pass++; else fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -108,7 +111,7 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   const e0 = errors.length;
   const cloth = () => page.evaluate(() => { const C = __g.player.rig.cape, a = C.geo.attributes.position.array; let fin = true, s = 0; for (const v of a) { if (!Number.isFinite(v)) fin = false; s += v; } const col = C.cols[C.nc >> 1]; const t = col[0].getWorldPosition(col[0].position.clone()), b = col[col.length - 1].localToWorld(col[0].position.clone().set(0, -C.seg, 0)); return { fin, s, ang: Math.atan2(Math.hypot(b.x - t.x, b.z - t.z), t.y - b.y) }; });
   let idle = null; for (let i = 0; i < 24; i++) { await sleep(500); idle = await cloth(); if (i >= 5 && idle.ang < .45) break; } // (it settles after the teleport's landing: up to 12 s on a slow machine)
-  await sleep(400); const idle2 = await cloth();
+  await sleep(400); await gameWait(.3); const idle2 = await cloth();
   ok('at rest: the cloth hangs down her back (under 30 degrees off plumb)', idle.fin && idle.ang < .52, `${(idle.ang * 57.3).toFixed(0)} deg`);
   ok('at rest it still breathes (the cloth moves a little)', idle.s !== idle2.s);
   let maxRun = 0;
@@ -117,8 +120,11 @@ const wear = (id) => page.evaluate((id) => { const H = __g.hero; __CAT.resolve(i
   await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD');
   ok('running: it trails behind her, never flat out (between 20 and 80 degrees)', maxRun > .35 && maxRun < 1.4, `${(maxRun * 57.3).toFixed(0)} deg`);
   await page.evaluate(() => { __g.fightAt = 1e9; });
-  let atk = 0;
-  for (let k = 0; k < 3; k++) { await page.keyboard.down('KeyJ'); await sleep(40); await page.keyboard.up('KeyJ'); await sleep(200); atk = Math.max(atk, await page.evaluate(() => __g.player.rig.cape.atk)); }
+  // three blows a beat apart in game time, the cape's swell read every frame drawn (its peak, not a moment the wall clock picks)
+  await page.evaluate(() => { window.__atk = 0; const f = () => { if (window.__atk == null) return; __atk = Math.max(__atk, __g.player.rig.cape?.atk || 0); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  for (let k = 0; k < 3; k++) { await page.keyboard.down('KeyJ'); await sleep(40); await page.keyboard.up('KeyJ'); await gameWait(.24); }
+  await gameWait(.3);
+  const atk = await page.evaluate(() => { const a = window.__atk; window.__atk = null; return a; });
   await page.evaluate(() => { __g.fightAt = -99; });
   ok('a blow makes it billow (the cape feels the swing)', atk > .3, atk.toFixed(2));
   const fin = await cloth();

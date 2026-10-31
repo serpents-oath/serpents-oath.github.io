@@ -199,6 +199,7 @@ if (want('mount')) {
     for (let k = 0; k < 5; k++) {
       H.place(Z.x, Z.z - 4, 0); g.hero.cds && (g.hero.cds.mount_call = 0);
       for (const c in g.hero.cds) g.hero.cds[c] = 0;
+      g.cutscene = null; // (the harness clears it every frame, but frames stop while paused: a story line that began just before the pause would hold it)
       const ok = V.callMount(); if (!ok) { out.cycles.push({ called: false }); continue; }
       let seatErr = 0, nan = false, inWall = false, minWall = 9;
       for (let i = 0; i < 240; i++) {
