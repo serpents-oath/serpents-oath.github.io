@@ -133,14 +133,17 @@ if (want('campaign')) {
       const r = await page.evaluate(async () => {
         const g = __g, H = g.hero, C = await import('/js/catalog.js'), W = await import('/js/weapons.js'), R = await import('/js/rpg.js');
         let seq = ''; let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 60; i++) seq += C.rollItem(5 + i * 3, rnd) + ',';
-        return { cats: Object.keys(C.CATS).sort().join(), bases: C.BASE_IDS.length, weapons: Object.keys(W.WEAPONS).length, gear: Object.keys(W.GEAR).length, skills: Object.keys(W.SKILLS).length, arms: !!g.jobArms,
+        return { cats: Object.keys(C.CATS).sort().join(), bases: C.BASE_IDS.length, weapons: Object.keys(W.WEAPONS).length, gear: Object.keys(W.GEAR).length, gearIds: Object.keys(W.GEAR).sort().join(), skills: Object.keys(W.SKILLS).length, arms: !!g.jobArms,
           W: JSON.stringify({ ...H.W, specials: undefined }), swing: JSON.stringify([1, 1.6].map((k) => R.swingDamage(H, k, () => .5))), seq };
       });
       r.errors = errors.length; await ctx.close(); return r;
     };
     const b = await probe(PORT, 'campaign-branch'), m = await probe(PORT + 1, 'campaign-master');
     ok('campaign: no job weapons (the same weapon kinds as master, no jobArms)', b.cats === m.cats && !b.arms && !/bow|wand|dagger|staff/.test(b.cats), b.cats);
-    ok('campaign: the same catalog, weapons, gear and 155 skills as master', b.bases === m.bases && b.weapons === m.weapons && b.gear === m.gear && b.skills === 155 && m.skills === 155, { b: [b.bases, b.weapons, b.gear], m: [m.bases, m.weapons, m.gear] });
+    // (GEAR also holds the online creator's two outfits since 55313c6, Roy 29.10: defined in weapons.js, never the campaign's;
+    // OUTFITS, the catalog and the rolls below stay master's)
+    const ONLINE_OUTFITS = ['dark_chiton', 'leather_chiton'], bGear = b.gearIds.split(',').filter((k) => !ONLINE_OUTFITS.includes(k)).join();
+    ok('campaign: the same catalog, weapons, gear and 155 skills as master', b.bases === m.bases && b.weapons === m.weapons && bGear === m.gearIds && b.skills === 155 && m.skills === 155, { b: [b.bases, b.weapons, b.gear], m: [m.bases, m.weapons, m.gear] });
     ok('campaign: the generator rolls exactly what master rolls (60 seeded rolls)', b.seq === m.seq);
     ok('campaign: her weapon and a swing exactly as on master', b.W === m.W && b.swing === m.swing, b.W === m.W ? b.swing : { b: b.W, m: m.W });
     ok('campaign: no page errors (branch)', !b.errors);
