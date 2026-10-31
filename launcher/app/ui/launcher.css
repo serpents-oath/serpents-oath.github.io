@@ -304,18 +304,21 @@ body:has(#gate:not([hidden])) .main { display: none; }
 /* Roy 31.10: the form on the left and the brand on the right in every language (the panels never mirror; inside them
    Hebrew still reads right to left) */
 .gate { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
-.gate > .g-card { grid-column: 1; grid-row: 1; align-self: center; max-height: 100%; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
+/* one grid (Roy 31.10): the same outer margin (--g) as the launcher's other screens on every side, one gutter; the form card
+   and the cinematic share their top and bottom lines, and the crest sits on that top line */
+.gate > .g-card { grid-column: 1; grid-row: 1; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
 html[dir="rtl"] .gate > * { direction: rtl; }
-.g-brand { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; padding: 6px 0 0; text-align: center; }
+.g-brand { position: relative; min-height: 0; text-align: center; }
+.g-head { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .g-crest { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
 .g-crest canvas { width: 92px; height: 92px; image-rendering: pixelated; border-radius: 50%; }
 .g-logo { margin: 0; font: 700 26px/1.05 "Pixelify Sans", sans-serif; letter-spacing: .03em;
   background: linear-gradient(180deg, #fff1b8 0 30%, #f6d67a 30% 55%, #e2ad48 55% 80%, #c28a38 80%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #000); }
 /* the cinematic (Val in battle): the whole width of its side, no frame (Roy 31.10: lighter, no boxes in boxes); its
    edges fade into the city behind */
-.g-cine { position: relative; flex: 1 1 0; width: 100%; min-height: 140px; background: url(assets/val-cinematic.jpg) center / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 84%, transparent 100%), linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
-  -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent 0, #000 9%, #000 84%, transparent 100%), linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%); mask-composite: intersect; }
+.g-cine { position: absolute; inset: 0; background: url(assets/val-cinematic.jpg) center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-composite: intersect; border-radius: var(--rad-panel); }
 .g-cine video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .g-cine.still video { display: none; }
 /* the city behind the whole window while the account page is up (Roy 31.10): darkened (most under the form, which is
@@ -330,6 +333,8 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 .g-card { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px; border-radius: var(--rad-panel);
   background: rgba(20, 12, 17, .74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
 .g-card.busy { cursor: progress; }
+/* (the card is as tall as its row; a short page sits in its middle, a long one scrolls from the top) */
+.g-card::before, .g-card::after { content: ""; flex: 1 1 0; min-height: 0; margin-block: -4px; }
 .g-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: var(--well); align-self: flex-start; }
 .g-tab { min-height: 28px; padding: 4px 14px; border-radius: 8px; font: 600 13px/1 var(--font-body); color: var(--tx-2); }
 .g-tab[aria-selected="true"] { color: #1a0f17; background: linear-gradient(180deg, #f8dd8c, var(--bronze-hi) 55%, #c28a38); box-shadow: 0 0 0 1px var(--edge); }

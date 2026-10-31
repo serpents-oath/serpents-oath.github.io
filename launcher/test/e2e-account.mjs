@@ -101,6 +101,23 @@ const brand = (page) => page.evaluate(() => {
     fit: getComputedStyle(v).objectFit, shown: getComputedStyle(v).display !== 'none' };
 });
 const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.webm'));
+// one grid (Roy 31.10): the form card and the cinematic share top and bottom, the crest sits on that top line, and the
+// margins to the window's sides and to the title / footer bars are the same everywhere (the launcher's --g, 16 px)
+const grid = (page) => page.evaluate(() => {
+  const R = (q) => document.querySelector(q).getBoundingClientRect();
+  const c = R('#g-card'), v = R('#g-cine'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const m = [c.left, W - v.right, c.top - t.bottom, f.top - c.bottom, v.top - t.bottom, f.top - v.bottom].map((x) => Math.round(x * 10) / 10);
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  return { ok: near(c.top, v.top) && near(c.bottom, v.bottom) && near(h.top, c.top) && m.every((x) => near(x, m[0])) && near(m[0], 16) && v.left - c.right > 8, m, top: [c.top, v.top, h.top], bottom: [c.bottom, v.bottom] };
+});
+// the launcher's own screen after sign-in: the same outer margins
+const mainGrid = (page) => page.evaluate(() => {
+  const R = (q) => document.querySelector(q).getBoundingClientRect();
+  const a = R('.main > .act'), n = R('.main > .news'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const l = Math.min(a.left, n.left), r = W - Math.max(a.right, n.right);
+  const m = [l, r, Math.min(a.top, n.top) - t.bottom, f.top - Math.max(a.bottom, n.bottom)].map((x) => Math.round(x * 10) / 10);
+  return { ok: m.every((x) => Math.abs(x - 16) <= 1), m };
+});
 // the six code boxes
 const otp = (page) => page.evaluate(() => {
   const b = [...document.querySelectorAll('#g-form .g-otp-d')], r = b.map((x) => x.getBoundingClientRect());
@@ -170,6 +187,8 @@ try {
   check('reduced motion: the city and the cinematic show their stills, nothing plays', br.city.still && br.city.paused && !br.city.shown && br.city.poster && br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await sleep(200);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin');
+  let gr = await grid(page);
+  check('grid (en, sign in): the card and the cinematic share top and bottom, the crest on the top line, 16 px margins all round', gr.ok, JSON.stringify(gr));
   await shot(page, 'signin-en');
   a = await submit(page);
   check('sign in: empty fields are marked before anything is sent', a.page === 'signin' && /identifier/.test(a.bad) && /password/.test(a.bad) && /err/.test(a.kind), a.bad);
@@ -182,6 +201,8 @@ try {
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   let g = await genderRow(page);
   check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
+  gr = await grid(page);
+  check('grid (en, register): the taller form scrolls inside the same card, its edges still on the grid', gr.ok && await page.evaluate(() => { const c = document.querySelector('#g-card'); return c.scrollHeight > c.clientHeight; }), JSON.stringify(gr));
   await shot(page, 'register-en');
   a = await submit(page);
   check('register: an empty form marks every field (username, email, password, date, gender, terms)', ['username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
@@ -211,6 +232,8 @@ try {
   await page.click('#g-form .g-go');
   a = await signedIn(page);
   check('register: success -> the launcher, the account name and Log out in the footer', a.main && a.name === 'Perseus_7' && a.logout, a.name);
+  const mg = await mainGrid(page);
+  check('grid: the launcher\'s own screen after sign-in has the same 16 px outer margins', mg.ok, JSON.stringify(mg));
   const per = fa.byName('perseus_7');
   check('register: the server got the date of birth, the gender and the accepted terms version', per && per.profile.gender === 'male' && per.profile.terms_version === TERMS && !!per.profile.terms_accepted_at && per.email === 'perseus@example.com');
   const rec = fs.existsSync(vault(ud)) ? JSON.parse(fs.readFileSync(vault(ud), 'utf8')) : null;
@@ -327,6 +350,8 @@ try {
   let c = await cp();
   check('confirm: register -> "Check your email": the address, a code field (focused), no tabs, no session yet', /Check your email/.test(c.h) && c.sub.includes('ariadne@example.com') && c.code && c.focus === 'g-otp-0' && !c.tabs && !a.main && !a.logout && fa.byEmail('ariadne@example.com').unconfirmed, JSON.stringify(c));
   check('confirm: "Send a new code" waits, counting down; "Back to sign in" is there', c.rdis && /\d:\d\d/.test(c.rs) && c.back, c.rs);
+  const grc = await grid(page);
+  check('grid (en, code page): on the same grid', grc.ok, JSON.stringify(grc));
   let o = await otp(page);
   const even = (g) => g.length === 5 && [g[0], g[1], g[3], g[4]].every((x) => Math.abs(x - g[0]) <= 1) && g[2] > g[0] + 4;
   check('code: six boxes, left to right, the same size, evenly spaced (a wider gap in the middle); numeric, one-time-code', o.n === 6 && o.dir === 'ltr' && o.xs.every((x, i) => !i || x > o.xs[i - 1]) && o.ws.every((w) => w === o.ws[0] && w >= 40) && even(o.gaps) && o.numeric && o.ac === 'one-time-code', JSON.stringify(o));
@@ -393,6 +418,8 @@ try {
   const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left,
     formDir: getComputedStyle(document.querySelector('#g-form')).direction, reg: document.querySelector('#g-form .g-switch')?.textContent || '' }));
   check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'rtl' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
+  const grs = await grid(page);
+  check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
   const brh = await brand(page);
   check('Hebrew: the brand side has the name and the cinematic (as wide as its side), no tagline, the city behind', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150 && brh.w >= brh.bw - 1 && brh.city.fixed);
@@ -400,6 +427,8 @@ try {
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);
   check('register (he): זכר | נקבה exactly as wide as "אחר / מעדיפים לא לומר"', gh.ok, gh.detail);
+  const grr = await grid(page);
+  check('grid (he, register): the same grid, not mirrored', grr.ok, JSON.stringify(grr));
   await shot(page, 'register-he');
   await page.click('#g-form .g-go'); await settle(page);
   await shot(page, 'register-he-errors');
@@ -413,6 +442,8 @@ try {
   await onPage(page, 'confirm');
   const ch = await page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, addr: document.querySelector('#g-sub bdi')?.textContent, dir: document.querySelector('#g-sub bdi')?.dir, codeDir: document.querySelector('#g-form .g-otp')?.dir, xs: [...document.querySelectorAll('#g-form .g-otp-d')].map((b) => b.getBoundingClientRect().left) }));
   check('Hebrew: the code page in Hebrew, the address and the code left to right', /אימייל/.test(ch.h) && ch.addr === 'hermia@example.com' && ch.dir === 'ltr' && ch.codeDir === 'ltr' && ch.xs.length === 6 && ch.xs.every((x, i) => !i || x > ch.xs[i - 1]), JSON.stringify(ch));
+  const grh = await grid(page);
+  check('grid (he, code page): the same grid, not mirrored', grh.ok, JSON.stringify(grh));
   await shot(page, 'confirm-he');
   await setLang(page, 'en'); await onPage(page, 'confirm'); await shot(page, 'confirm-en');
   await setLang(page, 'he'); await onPage(page, 'confirm');
