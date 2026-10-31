@@ -343,12 +343,11 @@
   $('#g-form').addEventListener('change', () => keepDraft());
   $('#g-wait-cancel').onclick = () => api.auth('cancel');
 
-  // ---------- the cinematic under the name (Val in battle): muted, looping, only while the page is up; a still with reduced motion ----------
+  // ---------- the cinematic behind the whole page (Val in the regions and against the bosses): muted, looping, only while the page is up; a still with reduced motion ----------
   const STILL = matchMedia('(prefers-reduced-motion: reduce)');
-  // (the same for the city behind the whole page)
   function cine(on) {
     const still = STILL.matches;
-    for (const [frId, vId] of [['#g-cine', '#g-cine-v'], ['#g-bg', '#g-bg-v']]) {
+    for (const [frId, vId] of [['#g-bg', '#g-bg-v']]) {
       const fr = $(frId), v = $(vId); if (!fr || !v) continue;
       fr.classList.toggle('still', still);
       if (on && !still) {

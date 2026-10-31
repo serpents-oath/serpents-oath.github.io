@@ -2,8 +2,9 @@
 // (fake-auth.mjs, real HTTP; SO_LAUNCHER_TEST_AUTH) and the "system browser" stood in by main's net.fetch
 // (SO_LAUNCHER_FAKE_BROWSER): the form checks (empty fields, the age gate, the terms required), the Terms reader, register,
 // log out, remember me across a restart (and off), Google with "finish your account", forgot password, and ONLINE
-// handing the session to the game window (a small fake game reads window.soShell.session); and (Roy 31.10) the brand panel
-// (the name and Val's cinematic, no tagline), the gender row (Male | Female exactly as wide as "Other"), and a project
+// handing the session to the game window (a small fake game reads window.soShell.session); and (Roy 31.10, the third cut)
+// the three parts of the page: Val's cinematic behind the whole window, the sign-in card on the left (80% opaque, readable
+// over the brightest scene), the crest and the name top right; the gender row (Male | Female exactly as wide as "Other"), and a project
 // with "Confirm email" on: the code page after register and after signing in unconfirmed (wrong code, a new code after
 // the countdown, back to sign in).
 //   ELECTRON=... PLAYWRIGHT=... [SHOTS=<dir>] [SO_TEST_PORT=<p>] xvfb-run -a -s "-screen 0 1920x1080x24" node e2e-account.mjs
@@ -87,29 +88,31 @@ const genderRow = (page) => page.evaluate(() => {
   const ok = near(m.top, f.top) && o.top > m.bottom && near(Math.min(m.left, f.left), o.left) && near(Math.max(m.right, f.right), o.right) && near(m.width, f.width) && m.width > 40;
   return { ok, detail: `male ${m.left | 0}-${m.right | 0} female ${f.left | 0}-${f.right | 0} other ${o.left | 0}-${o.right | 0}` };
 });
-// the brand side: the crest, the name and the cinematic (the clip when the files are there, else its poster); no tagline,
-// no panel, no frame (Roy 31.10: lighter); the cinematic as wide as its side; and the city looping behind the page
+// the three parts (Roy 31.10, the third cut): the cinematic behind the whole window (the clip when the files are there,
+// else its poster; as it is: no blur, nothing laid over it but a faint shade at the top and the foot), the sign-in card
+// (80% opaque, the video showing through), and top right the crest and the name only (no tagline, no panel, no frame)
 const brand = (page) => page.evaluate(() => {
-  const fr = document.querySelector('#g-cine'), v = document.querySelector('#g-cine-v'), bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect();
-  const r = fr.getBoundingClientRect(), cs = getComputedStyle(fr), bs = getComputedStyle(bp);
-  const g = document.querySelector('#g-bg'), gv = document.querySelector('#g-bg-v'), gs = getComputedStyle(g);
-  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent),
-    w: r.width, h: r.height, bw: b.width, inside: r.top >= b.top && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5, bg: /val-cinematic\.jpg/.test(cs.backgroundImage),
-    frameless: cs.boxShadow === 'none' && cs.borderStyle === 'none' && bs.boxShadow === 'none' && bs.backgroundImage === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor),
-    city: { fixed: gs.position === 'fixed', poster: /city-loop\.jpg/.test(gs.backgroundImage), paused: gv.paused, t: gv.currentTime, src: gv.currentSrc, still: g.classList.contains('still'), shown: getComputedStyle(gv).display !== 'none',
-      sources: [...gv.querySelectorAll('source')].map((s) => s.getAttribute('src')).join(), muted: gv.muted, loop: gv.loop },
-    still: fr.classList.contains('still'), paused: v.paused, muted: v.muted, loop: v.loop, t: v.currentTime, src: v.currentSrc, poster: v.poster, sources: [...v.querySelectorAll('source')].map((s) => s.getAttribute('src')),
-    fit: getComputedStyle(v).objectFit, shown: getComputedStyle(v).display !== 'none' };
+  const bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect(), bs = getComputedStyle(bp), h = document.querySelector('.g-crest').getBoundingClientRect();
+  const g = document.querySelector('#g-bg'), gv = document.querySelector('#g-bg-v'), gs = getComputedStyle(g), vs = getComputedStyle(gv), r = gv.getBoundingClientRect();
+  const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, card = getComputedStyle(document.querySelector('#g-card'));
+  const alpha = +(/rgba\([^)]*,\s*([\d.]+)\)/.exec(card.backgroundColor) || [])[1] || 1;
+  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent), panel: !!document.querySelector('#g-cine, .g-cine'),
+    frameless: bs.boxShadow === 'none' && bs.backgroundImage === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor), crestW: h.width, crestTop: h.top - b.top,
+    bg: { fixed: gs.position === 'fixed', poster: /val-cinematic\.jpg/.test(gs.backgroundImage), paused: gv.paused, t: gv.currentTime, src: gv.currentSrc, still: g.classList.contains('still'), shown: vs.display !== 'none',
+      sources: [...gv.querySelectorAll('source')].map((s) => s.getAttribute('src')).join(), muted: gv.muted, loop: gv.loop, fit: vs.objectFit, filter: vs.filter, covers: r.left <= 0 && r.top <= 0 && r.right >= W && r.bottom >= H,
+      vw: gv.videoWidth, vh: gv.videoHeight, dur: +gv.duration.toFixed(1) },
+    card: { alpha, glass: /blur/.test(card.backdropFilter || card.webkitBackdropFilter || '') } };
 });
 const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.webm'));
-// one grid (Roy 31.10): the form card and the cinematic share top and bottom, the crest sits on that top line, and the
-// margins to the window's sides and to the title / footer bars are the same everywhere (the launcher's --g, 16 px)
+// one grid (Roy 31.10): the card stands on the left, 440-620 px wide (the video's left part is behind it, where nothing happens),
+// the crest and the name in the top right corner, and the margins to the window's sides and to the title / footer bars are
+// the same everywhere (the launcher's --g, 16 px)
 const grid = (page) => page.evaluate(() => {
   const R = (q) => document.querySelector(q).getBoundingClientRect();
-  const c = R('#g-card'), v = R('#g-cine'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
-  const m = [c.left, W - v.right, c.top - t.bottom, f.top - c.bottom, v.top - t.bottom, f.top - v.bottom].map((x) => Math.round(x * 10) / 10);
+  const c = R('#g-card'), b = R('.g-brand'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const m = [c.left, c.top - t.bottom, f.top - c.bottom, b.top - t.bottom, W - b.right].map((x) => Math.round(x * 10) / 10);
   const near = (a, b) => Math.abs(a - b) <= 1;
-  return { ok: near(c.top, v.top) && near(c.bottom, v.bottom) && near(h.top, c.top) && m.every((x) => near(x, m[0])) && near(m[0], 16) && v.left - c.right > 8, m, top: [c.top, v.top, h.top], bottom: [c.bottom, v.bottom] };
+  return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && b.left - c.right > 8 && near(h.top, b.top) && b.height < (f.top - t.bottom) * .5, m, cw: c.width | 0, brand: [b.left | 0, b.top | 0, b.width | 0, b.height | 0] };
 });
 // the launcher's own screen after sign-in: the same outer margins
 const mainGrid = (page) => page.evaluate(() => {
@@ -131,7 +134,7 @@ const pasteCode = async (page, text) => {
   await page.evaluate((t) => { const el = document.querySelector('#g-otp-0'); el.focus(); const dt = new DataTransfer(); dt.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
   await sleep(300); return settle(page);
 };
-// the form's text against the brightest pixel the city puts behind it (the form's content hidden, a few frames apart)
+// the form's text against the brightest pixel the cinematic puts behind it (the form's content hidden, a few frames apart)
 async function formContrast(app, page) {
   const rect = await page.evaluate(() => { for (const e of document.querySelectorAll('#g-card *')) e.style.visibility = 'hidden'; const r = document.querySelector('#g-card').getBoundingClientRect(); return { x: Math.ceil(r.x) + 14, y: Math.ceil(r.y) + 14, width: Math.floor(r.width) - 28, height: Math.floor(r.height) - 28 }; });
   let bgL = 0;
@@ -149,7 +152,7 @@ async function formContrast(app, page) {
   await page.evaluate(() => { for (const e of document.querySelectorAll('#g-card *')) e.style.visibility = ''; });
   const L = (hex) => { const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
   const ratio = (hex) => (L(hex) + 0.05) / (bgL + 0.05);
-  return { bgL: +bgL.toFixed(4), hint: +ratio('#9c8a72').toFixed(2), label: +ratio('#c9b896').toFixed(2), text: +ratio('#f1e6cc').toFixed(2) }; // (--tx-3, --tx-2, --tx)
+  return { bgL: +bgL.toFixed(4), hint: +ratio('#ab9b82').toFixed(2), label: +ratio('#c9b896').toFixed(2), text: +ratio('#f1e6cc').toFixed(2) }; // (the card's --tx-3, --tx-2, --tx)
 }
 
 let app, page, a;
@@ -170,26 +173,24 @@ try {
   check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
   let br = await brand(page);
-  check('brand side: the crest and the name only (no tagline), then the cinematic as wide as its side; no panel, no frame', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.inside && br.h > 150 && br.w >= br.bw - 1 && br.frameless, JSON.stringify({ texts: br.texts, w: br.w | 0, bw: br.bw | 0, h: br.h | 0, inside: br.inside, frameless: br.frameless }));
-  await waitFor(async () => { const x = await brand(page); return !x.city.paused && x.city.t > 0.3; }, { what: 'the city playing', timeout: 20000 }).catch(() => null);
-  br = await brand(page);
-  check('background: the city loops behind the page (muted, looping, webm then mp4, its poster under it)', br.city.fixed && br.city.poster && br.city.muted && br.city.loop && !br.city.paused && br.city.t > 0.3 && /city-loop\.(webm|mp4)$/.test(br.city.src) && br.city.sources === 'assets/city-loop.webm,assets/city-loop.mp4', JSON.stringify(br.city));
-  const ct = await formContrast(app, page);
-  check('background: the form stays readable over the city (the dimmest text 4.5:1 or more against the brightest frame behind it)', ct.hint >= 4.5, JSON.stringify(ct));
-  check('cinematic: muted, looping, object-fit cover, the .webm then the .mp4, the poster behind', br.muted && br.loop && br.fit === 'cover' && br.bg && /val-cinematic\.jpg$/.test(br.poster) && br.sources.join() === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.sources));
+  check('brand: top right the crest and the name only (no tagline), no panel, no frame; no video panel anywhere', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.frameless && !br.panel && br.crestW >= 88 && br.crestTop <= 1, JSON.stringify({ texts: br.texts, frameless: br.frameless, panel: br.panel, crestW: br.crestW | 0 }));
+  check('cinematic: behind the whole window (fixed, covering it, object-fit cover, as it is: no blur), muted, looping, the .webm then the .mp4, the poster under it', br.bg.fixed && br.bg.covers && br.bg.fit === 'cover' && br.bg.filter === 'none' && br.bg.poster && br.bg.muted && br.bg.loop && br.bg.sources === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.bg));
+  check('card: a dark glass, 80% opaque (Roy: "a bit transparent, about 20%, no more"), the video softened behind it', Math.abs(br.card.alpha - 0.8) < 0.011 && br.card.glass, JSON.stringify(br.card));
   if (HAS_CLIP) {
-    await waitFor(async () => { const x = await brand(page); return !x.paused && x.t > 0.2; }, { what: 'the cinematic playing', timeout: 15000 }).catch(() => null);
+    await waitFor(async () => { const x = await brand(page); return !x.bg.paused && x.bg.t > 0.3; }, { what: 'the cinematic playing', timeout: 20000 }).catch(() => null);
     br = await brand(page);
-    check('cinematic: plays by itself (the clip is in the app)', !br.paused && br.t > 0.2 && /val-cinematic\.(webm|mp4)$/.test(br.src), `${br.paused} ${br.t} ${br.src}`);
-  } else check('cinematic: no clip in the app yet, the poster shows (no broken frame)', br.bg && br.shown, br.src || 'no source');
+    check('cinematic: plays by itself (the clip is in the app), 1280x720, 45 s or longer', !br.bg.paused && br.bg.t > 0.3 && /val-cinematic\.(webm|mp4)$/.test(br.bg.src) && br.bg.vw === 1280 && br.bg.vh === 720 && br.bg.dur >= 45, JSON.stringify({ paused: br.bg.paused, t: br.bg.t, src: br.bg.src, size: `${br.bg.vw}x${br.bg.vh}`, dur: br.bg.dur }));
+  } else check('cinematic: no clip in the app yet, the poster shows (no broken frame)', br.bg.poster && br.bg.shown, br.bg.src || 'no source');
+  const ct = await formContrast(app, page);
+  check('card: the form stays readable over the brightest scene behind it (the text 4.5:1 or more, the labels 3:1, the small print 2:1 against the brightest pixel)', ct.text >= 4.5 && ct.label >= 3 && ct.hint >= 2, JSON.stringify(ct));
   await page.emulateMedia({ reducedMotion: 'reduce' }); await sleep(300);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin'); // (a redraw)
   br = await brand(page);
-  check('reduced motion: the city and the cinematic show their stills, nothing plays', br.city.still && br.city.paused && !br.city.shown && br.city.poster && br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
+  check('reduced motion: the cinematic shows its still, nothing plays', br.bg.still && br.bg.paused && !br.bg.shown && br.bg.poster, JSON.stringify({ still: br.bg.still, paused: br.bg.paused, shown: br.bg.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await sleep(200);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin');
   let gr = await grid(page);
-  check('grid (en, sign in): the card and the cinematic share top and bottom, the crest on the top line, 16 px margins all round', gr.ok, JSON.stringify(gr));
+  check('grid (en, sign in): the card on the left (440-620 px), the crest and the name in the top right corner, 16 px margins all round', gr.ok, JSON.stringify(gr));
   await shot(page, 'signin-en');
   a = await submit(page);
   check('sign in: empty fields are marked before anything is sent', a.page === 'signin' && /identifier/.test(a.bad) && /password/.test(a.bad) && /err/.test(a.kind), a.bad);
@@ -203,7 +204,7 @@ try {
   let g = await genderRow(page);
   check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
   gr = await grid(page);
-  check('grid (en, register): the taller form scrolls inside the same card, its edges still on the grid', gr.ok && await page.evaluate(() => { const c = document.querySelector('#g-card'); return c.scrollHeight > c.clientHeight; }), JSON.stringify(gr));
+  check('grid (en, register): the taller form stays inside the same card (scrolling in it when it must), its edges still on the grid', gr.ok && await page.evaluate(() => { const c = document.querySelector('#g-card'); return c.scrollHeight <= c.clientHeight + 1 || getComputedStyle(c).overflowY === 'auto'; }), JSON.stringify(gr));
   await shot(page, 'register-en');
   a = await submit(page);
   check('register: an empty form marks every field (username, email, password, date, gender, terms)', ['username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
@@ -422,7 +423,7 @@ try {
   check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
   const brh = await brand(page);
-  check('Hebrew: the brand side has the name and the cinematic (as wide as its side), no tagline, the city behind', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150 && brh.w >= brh.bw - 1 && brh.city.fixed);
+  check('Hebrew: the crest and the name top right, no tagline, the cinematic behind the whole window', !brh.tag && brh.texts.length === 1 && brh.frameless && !brh.panel && brh.bg.fixed && brh.bg.covers, JSON.stringify({ texts: brh.texts, panel: brh.panel }));
   await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);

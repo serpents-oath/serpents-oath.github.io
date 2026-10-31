@@ -104,8 +104,8 @@ grep -q "<string>$ASAR_HASH</string>" "$BUNDLE/Contents/Info.plist" || { echo "E
 for f in app.asar app/ui/splash.html app/lib/hercules.js app/lib/launch.js app/ui/assets/hercules/hercules-logo.png app/ui/assets/hercules/hercules-badge.png; do
   grep -qxF "$NAME.app/Contents/Resources/$f" "$BUILD/list.txt" || { echo "MISSING in zip: $f" >&2; exit 1; }
 done
-# the account page's videos (ui/assets/val-cinematic.*, city-loop.*): the posters always, the clips whenever the app has them
-for f in "$APP"/ui/assets/{val-cinematic,city-loop}.{jpg,webm,mp4}; do
+# the account page's cinematic (ui/assets/val-cinematic.*): the poster always, the clips whenever the app has them
+for f in "$APP"/ui/assets/val-cinematic.{jpg,webm,mp4}; do
   if [ -f "$f" ]; then grep -qxF "$NAME.app/Contents/Resources/app/ui/assets/$(basename "$f")" "$BUILD/list.txt" || { echo "ui/assets/$(basename "$f") missing" >&2; exit 1; }
   elif [ "${f##*.}" = jpg ]; then echo "MISSING: $f (the cinematic's poster)" >&2; exit 1
   else echo "!! no $(basename "$f") yet: the account page shows its poster only" >&2; fi
