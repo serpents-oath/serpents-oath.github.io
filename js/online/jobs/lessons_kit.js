@@ -1,84 +1,80 @@
-// BETA ONLINE JOBS, the skill economy phase 2 (Roy 30.10): the lessons of jobs 3, 4 and 5 are built from this kit
-// (lessons_t345_rog.js, lessons_t345_mag.js). Pure data and arithmetic (node reads it for the tests). The same shape as job 2's
-// lessons (lessons_t2.js lesson(): three stages, each a talk with a townsperson, a hunt, then a shrine / a guarded chest / the
-// champion; then back to the master), with three differences:
-//   * a stage may be fought on a place with no townspeople (the Last Island, Mount Olympus, the Garden of the Hesperides, the
-//     Island of No Return: landmarks of the far levels): its talk is then in the nearest village (`town`), its hunt, mark,
-//     chest or champion at the landmark (`at`)
-//   * the hunts are SIZED here, not by hand (as ult_long.js sizes the trials): what is left of LESSON_MIN after the walks,
-//     the talks, the marks, the chest, the champion, the quest-only items and the way home, in kills of the area's seconds
-//     (questpace.js killSecs), spread so the three stages come out as even as the walks allow
-//   * the guards, the champion and the quest-only items' quarry are the area's own species (online/bestiary.js ROWS: each
-//     region its own kinds at its own level), so every foe of the lesson fits the land's level band
-// A built lesson joins lessons_t2.js's tables (LESSON_QUESTS, LESSON_Q_BY, LESSON_ITEMS) when its module is imported (lessons.js
-// imports both), so lessons.js, jobshops.js and lessons_t2.js PACE_MIN see every lesson the same way.
-import { questMin, HALL_OF_MASTER, COLLECT_P, killSecs, PLACE } from '../questpace.js';
-import { MASTER, LESSON_QUESTS, LESSON_Q_BY, LESSON_ITEMS } from './lessons_t2.js';
+// BETA ONLINE JOBS, the skill economy (Roy 30.10): the lessons of jobs 3-5, built from a short spec. Pure (node reads it for
+// the tests). The same shape as lessons_t2.js's lessons (the Herald's Road's): three stages, each opened by a talk with a
+// townsperson (the priest or the weaponsmith: every town and village has both, poi.js tradesOf), then a hunt, then
+//   stage 1   a shrine to raise (`use`)
+//   stage 2   a guarded chest (`chest`)
+//   stage 3   the lesson's champion (`ext` boss: an elite of the kind given, 2 levels over her, x8 health, two at its side)
+//   back      to the master (`ext` back); then the hall's trainer teaches the pair, at x1.5 (skillecon.js)
+// What is new here: a stage's talk is in a town, its hunt, shrine, chest or champion may be out in a `field` (a landmark of
+// the right level: job 5's lands past 250 have no village, so its lessons talk in Hephaistia or Thera and fight on the Last
+// Island, on Olympus or in the Hesperides' garden); and the hunts are SIZED here, not by hand, so that the whole lesson
+// (js/online/questpace.js: from the master's hall, the walk, the marks, the guards, the champion with a failed try, home)
+// comes to PACE_TARGET minutes, each stage about a third (ult_long.js's way).
+// Spec: d = { master, lvl, tier, stages: [{ town, field?, who: 'priest'|'weaponsmith' } x3], title, offer, said [2], won,
+//   lines [3], use { label, msg, text }, chest { text, guards }, boss { type, tint, name, title, start },
+//   collect? { stage, item, n, hunt [types], name, desc, color, text }, reward? }
+// collect: quest-only items (js/questitems.js): one entry right after that stage's hunt, questItem: true; the item is listed in
+// the module's ITEMS (lessons.js registers it as an ITEMS entry of kind 'quest', id qi_..., its icon drawn in its colour).
+import { questMin, killSecs, PLACE, HALL_OF_MASTER, COLLECT_P } from '../questpace.js';
+import { MASTER, CITY } from './lessons_t2.js';
 
-export const LESSON_MIN = 210; // Roy's ~3.5 h (tests/skill_economy.mjs: 200-220)
-export const L = (he, en, es) => ({ he, en, es: es ?? en });
+export const PACE_TARGET = 210; // minutes (Roy: ~3.5 h a lesson; tests/skill_economy.mjs: 200-220)
+const L = (he, en, es) => ({ he, en, es: es ?? en });
+// the places of jobs 3-5 (and the job-2 towns' names, lessons_t2.js CITY)
 export const PLACE_NAME = {
-  pella: L('פלה', 'Pella', 'Pela'), dion: L('דיון', 'Dion', 'Dion'), dodona: L('דודונה', 'Dodona', 'Dodona'), rhodos: L('רודוס', 'Rhodes', 'Rodas'),
-  naxos: L('נקסוס', 'Naxos', 'Naxos'), mykonos: L('מיקונוס', 'Mykonos', 'Míconos'), kos: L('קוס', 'Kos', 'Cos'), kastoria: L('קסטוריה', 'Kastoria', 'Kastoriá'),
-  noreturn: L('האי שאין ממנו חזרה', 'the Island of No Return', 'la Isla sin Retorno'), samos: L('סאמוס', 'Samos', 'Samos'), ithaca: L('איתקה', 'Ithaca', 'Ítaca'),
-  chios: L('כיוס', 'Chios', 'Quíos'), kerkyra: L('קרקירה', 'Kerkyra', 'Corcira'), mytilene: L('מיטילנה', 'Mytilene', 'Mitilene'), hephaistia: L('הפאיסטיה', 'Hephaistia', 'Hefestia'),
-  thera: L('תרה', 'Thera', 'Tera'), gorgon: L('האי האחרון', 'the Last Island', 'la Última Isla'), olympus: L('האולימפוס', 'Mount Olympus', 'el Olimpo'),
-  hesperides: L('גן ההספרידות', 'the Garden of the Hesperides', 'el Jardín de las Hespérides'),
+  ...CITY,
+  pella: L('פלה', 'Pella', 'Pela'), dodona: L('דודונה', 'Dodona', 'Dodona'), rhodos: L('רודוס', 'Rhodes', 'Rodas'), naxos: L('נקסוס', 'Naxos', 'Naxos'),
+  kos: L('קוס', 'Kos', 'Cos'), mykonos: L('מיקונוס', 'Mykonos', 'Míconos'), kastoria: L('קסטוריה', 'Kastoria', 'Kastoriá'), samos: L('סאמוס', 'Samos', 'Samos'),
+  ithaca: L('איתקה', 'Ithaca', 'Ítaca'), chios: L('כיוס', 'Chios', 'Quíos'), kerkyra: L('קרקירה', 'Kerkyra', 'Corcira'), mytilene: L('מיטילנה', 'Mytilene', 'Mitilene'),
+  hephaistia: L('הפייסטיה', 'Hephaistia', 'Hefestia'), thera: L('תרה', 'Thera', 'Tera'),
+  gorgon: L('האי האחרון', 'the Last Island', 'la Última Isla'), olympus: L('הר האולימפוס', 'Mount Olympus', 'el monte Olimpo'),
+  hesperides: L('גני ההספרידות', 'the Garden of the Hesperides', 'el jardín de las Hespérides'),
 };
 const ROLE = { priest: L('הכוהן', 'the priest', 'el sacerdote'), weaponsmith: L('מוכר הנשק', 'the weaponsmith', 'el armero') };
-const N = (c) => PLACE_NAME[c];
+const N = (p) => PLACE_NAME[p] || L(p, p, p);
 const pre = (n, c, x) => L(`${n}/3 · ${N(c).he}: ${x.he}`, `${n}/3 · ${N(c).en}: ${x.en}`, `${n}/3 · ${N(c).es}: ${x.es}`);
-const r5 = (x) => Math.max(40, Math.round(x / 5) * 5);
+const r5 = (x) => Math.max(25, Math.round(x / 5) * 5);
+const REWARD = { 3: 2500, 4: 4000, 5: 6000 }; // drachmas (quests give little: the proposal's 1.5)
 
-// a lesson from its spec: d = { master, lvl, tier, stages: [{ at, town?, who }] x3 (town: the talk's village when `at` has no
-// townspeople), title, offer, said [2], won, lines [3], use { label, msg, text }, chest { text, guard }, boss { type, tint?, name,
-// title, start }, collect? { stage, item, n, hunt: [species], icon, color, name, desc, text } }
-export function lesson(id, d) {
-  const M0 = MASTER[d.master], hall = HALL_OF_MASTER[d.master], S = d.stages, at = S.map((s) => s.at);
-  const build = (kills) => {
-    const steps = [];
-    S.forEach((s, i) => {
-      const n = i + 1, town = s.town || s.at, who = s.who || (i === 1 ? 'weaponsmith' : 'priest');
-      steps.push({ stage: n, k: 'talk', who: { place: town, role: who }, line: d.lines[i],
-        text: pre(n, town, L(`דברי עם ${ROLE[who].he} של ${N(town).he}`, `Talk to ${ROLE[who].en} of ${N(town).en}`, `Habla con ${ROLE[who].es} de ${N(town).es}`)) });
-      steps.push({ stage: n, k: 'kill', type: null, n: kills[i], at: s.at, r: 520,
-        text: pre(n, s.at, L(`הביסי ${kills[i]} יצורים סביב ${N(s.at).he}`, `Defeat ${kills[i]} creatures round ${N(s.at).en}`, `Derrota a ${kills[i]} criaturas alrededor de ${N(s.at).es}`)) });
-      if (d.collect?.stage === n) {
-        const c = d.collect;
-        steps.push({ stage: n, k: 'collect', item: c.item, n: c.n, questItem: true, hunt: c.hunt, at: s.at, r: 520, drop: COLLECT_P, text: pre(n, s.at, c.text) });
-      }
-      if (n === 1) steps.push({ stage: 1, k: 'use', at: s.at, r0: 110, r1: 240, shrine: true, label: d.use.label, msg: d.use.msg, text: pre(1, s.at, d.use.text) });
-      if (n === 2) steps.push({ stage: 2, k: 'chest', at: s.at, r0: 120, r1: 260, rarity: 'rare', guards: [{ type: d.chest.guard, n: 3 }, { type: d.chest.guard, n: 1, elite: true }], items: [['potion_hp', 3], ['potion_mp', 3]], text: pre(2, s.at, d.chest.text) });
-      if (n === 3) steps.push({ stage: 3, k: 'ext', id: 'boss', at: s.at, r0: 110, r1: 230, boss: { dl: 2, hp: 8, escorts: 2, ...d.boss }, start: d.boss.start,
-        text: pre(3, s.at, L(`הביסי את ${d.boss.name.he}, ${d.boss.title.he}`, `Defeat ${d.boss.name.en}, ${d.boss.title.en}`, `Derrota a ${d.boss.name.es}, ${d.boss.title.es}`)) });
-    });
-    steps.push({ stage: 4, k: 'ext', id: 'back', master: d.master, text: L(`חזרי ל${M0.n.he} ${M0.at.he}`, `Go back to ${M0.n.en} ${M0.at.en}`, `Vuelve con ${M0.n.es} ${M0.at.es}`) });
-    return steps;
-  };
-  // the hunts: every stage's minutes without its hunt, then the hunts' share of LESSON_MIN, evened out over the stages
-  const ks = at.map((a) => killSecs(PLACE[a][2]) / 60), probe = build([0, 0, 0]), m0 = questMin(probe, hall);
-  const base = m0.stages.slice(0, 3).map((m) => m - 1); // (a hunt of n: n x secs + 1 min; the probe's n is 0)
-  const home = m0.total - m0.stages.slice(0, 3).reduce((a, b) => a + b, 0);
-  let left = [0, 1, 2], target = 0;
-  for (;;) { // water-filling: a stage whose walk alone is past the even share keeps the least hunt, the others share the rest
-    target = (LESSON_MIN - home - [0, 1, 2].filter((i) => !left.includes(i)).reduce((a, i) => a + base[i] + 1 + 40 * ks[i], 0)) / left.length;
-    const over = left.filter((i) => base[i] + 1 + 40 * ks[i] > target); if (!over.length) break;
-    left = left.filter((i) => !over.includes(i)); if (!left.length) break;
+// the steps, with the hunts of n[0..2]
+function stepsOf(id, d, n, items) {
+  const S = d.stages, M0 = MASTER[d.master], fld = (i) => S[i].field || S[i].town;
+  const talk = (i) => { const c = S[i].town, w = S[i].who || (i === 1 ? 'weaponsmith' : 'priest');
+    return { stage: i + 1, k: 'talk', who: { place: c, role: w }, line: d.lines[i],
+      text: pre(i + 1, c, L(`דברי עם ${ROLE[w].he} של ${N(c).he}`, `Talk to ${ROLE[w].en} of ${N(c).en}`, `Habla con ${ROLE[w].es} de ${N(c).es}`)) }; };
+  const kill = (i) => { const f = fld(i), k = n[i];
+    return { stage: i + 1, k: 'kill', type: null, n: k, at: f, r: 520,
+      text: pre(i + 1, S[i].town, L(`הביסי ${k} יצורים סביב ${N(f).he}`, `Defeat ${k} creatures round ${N(f).en}`, `Derrota a ${k} criaturas alrededor de ${N(f).es}`)) }; };
+  const steps = [
+    talk(0), kill(0), { stage: 1, k: 'use', at: fld(0), r0: 120, r1: 260, shrine: true, label: d.use.label, msg: d.use.msg, text: pre(1, S[0].town, d.use.text) },
+    talk(1), kill(1), { stage: 2, k: 'chest', at: fld(1), r0: 130, r1: 280, rarity: 'rare', guards: d.chest.guards, items: [['potion_hp', 3], ['potion_mp', 3]], text: pre(2, S[1].town, d.chest.text) },
+    talk(2), kill(2), { stage: 3, k: 'ext', id: 'boss', at: fld(2), r0: 130, r1: 250, boss: { dl: 2, hp: 8, escorts: 2, ...d.boss }, start: d.boss.start,
+      text: pre(3, S[2].town, L(`הביסי את ${d.boss.name.he}, ${d.boss.title.he}`, `Defeat ${d.boss.name.en}, ${d.boss.title.en}`, `Derrota a ${d.boss.name.es}, ${d.boss.title.es}`)) },
+    { stage: 4, k: 'ext', id: 'back', master: d.master, text: L(`חזרי ל${M0.n.he} ${M0.at.he}`, `Go back to ${M0.n.en} ${M0.at.en}`, `Vuelve con ${M0.n.es} ${M0.at.es}`) },
+  ];
+  if (d.collect) { // the quest-only items, right after that stage's hunt
+    const c = d.collect, i = c.stage - 1, at = fld(i), j = steps.findIndex((s) => s.stage === c.stage && s.k === 'kill');
+    if (items) items[c.item] = { id: c.item, quest: id, n: c.n, name: c.name, desc: c.desc, color: c.color };
+    steps.splice(j + 1, 0, { stage: c.stage, k: 'collect', item: c.item, n: c.n, questItem: true, hunt: c.hunt, at, r: 520, drop: COLLECT_P, text: pre(c.stage, S[i].town, c.text) });
   }
-  const kills = [0, 1, 2].map((i) => (left.includes(i) ? r5((target - base[i] - 1) / ks[i]) : 40));
-  const steps = build(kills);
-  if (d.collect) LESSON_ITEMS[d.collect.item] = { id: d.collect.item, quest: id, n: d.collect.n, name: d.collect.name, desc: d.collect.desc, color: d.collect.color, icon: d.collect.icon };
+  return steps;
+}
+
+// a lesson quest from its spec; items: the module's table of quest-only items (filled here)
+export function lessonQuest(id, d, items) {
+  const hall = HALL_OF_MASTER[d.master], S = d.stages;
+  // the hunts: each stage gets a third of what is left of PACE_TARGET once the walk, the talks, the marks, the guards, the
+  // champion and the way home are counted, at its land's seconds a kill (a stage with a long walk in gets fewer)
+  const probe = stepsOf(id, d, [0, 0, 0], null), m0 = questMin(probe, hall);
+  const back = m0.stages[3] || 0, each = (PACE_TARGET - back) / 3;
+  const n = d.kills || S.map((s, i) => r5(Math.max(0, each - (m0.stages[i] || 0)) * 60 / killSecs(PLACE[s.field || s.town][2])));
+  const names = [...new Set(S.map((s) => s.field || s.town))].map(N);
+  const list = (k, and) => (names.length === 1 ? names[0][k] : names.slice(0, -1).map((x) => x[k]).join(', ') + and + names.at(-1)[k]);
   return {
     id, ext: true, giver: { place: hall, role: d.master }, lvl: d.lvl, noReturn: true, expMul: 1.5, jobs: true, lesson: true, tier: d.tier,
     title: d.title, offer: d.offer, said: d.said, won: d.won,
-    hint: L(`שלוש תחנות: ${N(at[0]).he}, ${N(at[1]).he} ו${N(at[2]).he}. אחר כך אליי.`, `Three stops: ${N(at[0]).en}, ${N(at[1]).en} and ${N(at[2]).en}. Then back to me.`, `Tres paradas: ${N(at[0]).es}, ${N(at[1]).es} y ${N(at[2]).es}. Luego vuelve conmigo.`),
-    steps,
-    reward: { items: [['potion_hp', 6], ['potion_mp', 6], ['drachma', 1500 * (d.tier - 1)]] },
+    hint: L(`${list('he', ' ו')}. אחר כך אליי.`, `${list('en', ' and ')}. Then back to me.`, `${list('es', ' y ')}. Luego vuelve conmigo.`),
+    steps: stepsOf(id, d, n, items),
+    reward: d.reward || { items: [['potion_hp', 5], ['potion_mp', 5], ['drachma', REWARD[d.tier] || 1500]] },
   };
-}
-
-// a built tier's lessons join lessons_t2.js's tables (once)
-export function addLessons(list) {
-  for (const q of list) if (!LESSON_Q_BY[q.id]) { LESSON_QUESTS.push(q); LESSON_Q_BY[q.id] = q; }
-  return list;
 }

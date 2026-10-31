@@ -1,6 +1,7 @@
 // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10; skillecon.js is the table, this the game's side of it). ONLINE ONLY:
 // main.js installs it after the job modules and questskills.js, only online.
-//   the lessons     jobs/lessons_t2.js's 16 quests (and jobs 3-5's 30: lessons_t345_rog.js, _mag.js) join the quests' table (quests.js addQuests); the master of her active job
+//   the lessons     every built lesson (jobs/lessons_all.js: job 2's 16, and jobs 3-5 of all four jobs) joins the
+//                   quests' table (quests.js addQuests); the master of her active job
 //                   (jobplaces.js talkMaster -> g.lessons.options) gives each once she holds the tier, is on its path, has its
 //                   level and the lesson before it; its two `ext` steps run here: the champion (an elite of the area's kind,
 //                   2 levels over her, x8 health, two at its side: the Herald's Road's Podarge made general) and the way back
@@ -17,8 +18,7 @@ import { SKILLS, ITEMS, ITEM_MODELS, ITEM_BUILD } from '../weapons.js';
 import { addQuests } from '../quests.js';
 import { audio } from '../audio.js';
 import { DEV_RPC } from './jobsdev.js';
-import { LESSON_QUESTS, LESSON_Q_BY, MASTER, LESSON_ITEMS } from './jobs/lessons_t2.js';
-import './jobs/lessons_t345_rog.js'; import './jobs/lessons_t345_mag.js'; // (jobs 3-5: they join lessons_t2.js's tables)
+import { LESSON_QUESTS, LESSON_Q_BY, MASTER, LESSON_ITEMS } from './jobs/lessons_all.js';
 import { SOURCE, LESSONS, LESSON_BY, learnProblem } from './skillecon.js';
 import { questTeach } from './questskills.js';
 
@@ -32,7 +32,7 @@ for (const s of Object.values(SOURCE)) {
   if (s.src === 'arrow') questTeach(s.quest, [s.id], { kind: 'arrow', fee: 1.5 });
 }
 
-// the lessons' quest-only items (lessons_t2.js LESSON_ITEMS: 6 of the 16 ask for some): ITEMS entries of kind 'quest', ids qi_...;
+// the lessons' quest-only items (lessons_all.js LESSON_ITEMS: some lessons ask for some): ITEMS entries of kind 'quest', ids qi_...;
 // js/questitems.js does the rest (drops only for her, capped at the count, never sold, traded or stashed; the server refuses qi_ in trades)
 for (const it of Object.values(LESSON_ITEMS)) ITEMS[it.id] ||= { id: it.id, kind: 'quest', stack: true, color: it.color, name: it.name, desc: it.desc, lessonItem: it.quest };
 // its look (the satchel's icon, the drop on the ground): an existing item's model, by `icon` (lessons_kit.js), looked up when drawn

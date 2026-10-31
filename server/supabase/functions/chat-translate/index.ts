@@ -6,10 +6,12 @@
 //   3. sends ONE request to the translation service for all the languages the readers want,
 //   4. publishes the result (public.tr_publish -> a 'tr' event on the line's own topic).
 // Secrets (Supabase dashboard > Edge Functions > Secrets), never in the game:
-//   TRANSLATE_PROVIDER   azure (default) | google | deepl
+//   TRANSLATE_PROVIDER   azure | google | deepl | mymemory. Left out: the first service that has a key below, else mymemory.
 //   AZURE_TRANSLATOR_KEY, AZURE_TRANSLATOR_REGION   (Azure AI Translator; the F0 tier is free up to 2M characters a month)
 //   GOOGLE_TRANSLATE_KEY                            (Cloud Translation Basic v2)
 //   DEEPL_KEY                                       (a key ending in ":fx" is the free API)
+//   MYMEMORY_EMAIL       optional, any real address (MyMemory: no sign-up and no key; 5,000 characters a day without it,
+//                        50,000 with it). Lower quality than the others; the fallback when no service has a key.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are given to every edge function by Supabase itself.
 // Deploy: supabase functions deploy chat-translate --no-verify-jwt   (the token is checked here, see config.toml)
 
@@ -85,10 +87,30 @@ async function deepl(text: string, langs: string[], fetchImpl = fetch): Promise<
   return { src, tr };
 }
 
-export const PROVIDERS: Record<string, typeof azure> = { azure, google, deepl };
+// MyMemory (api.mymemory.translated.net): free, no account. One GET per language; at most 500 bytes per text. The source
+// is the script's language when the script tells it, else MyMemory's "Autodetect". Its warnings come back as the
+// "translation" with a status other than 200 (or in capitals): those are dropped.
+async function mymemory(text: string, langs: string[], fetchImpl = fetch, known: string | null = null): Promise<Result> {
+  if (new TextEncoder().encode(text).length > 500) return { src: known || '', tr: {} };
+  const email = env('MYMEMORY_EMAIL'), MM: Record<string, string> = { zh: 'zh-CN' };
+  const tr: Record<string, string> = {};
+  await Promise.all(langs.map(async (l) => {
+    const u = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=' + encodeURIComponent((known || 'Autodetect') + '|' + (MM[l] || l)) + (email ? '&de=' + encodeURIComponent(email) : '');
+    const res = await fetchImpl(u);
+    if (!res.ok) return;
+    const d = await res.json().catch(() => null);
+    const t = d?.responseData?.translatedText;
+    if (+d?.responseStatus !== 200 || typeof t !== 'string' || !t.trim() || /MYMEMORY WARNING|PLEASE SELECT|INVALID (SOURCE|TARGET)|QUERY LENGTH LIMIT/i.test(t)) return;
+    tr[l] = t;
+  }));
+  return { src: known || '', tr };
+}
+
+export const PROVIDERS: Record<string, (text: string, langs: string[], fetchImpl?: typeof fetch, known?: string | null) => Promise<Result>> = { azure, google, deepl, mymemory };
+export const pickProvider = () => env('TRANSLATE_PROVIDER') || (env('AZURE_TRANSLATOR_KEY') ? 'azure' : env('GOOGLE_TRANSLATE_KEY') ? 'google' : env('DEEPL_KEY') ? 'deepl' : 'mymemory');
 
 // the whole job, with the outside world passed in (so it can be tested without Supabase or a translation service)
-export async function handle(req: Request, { fetchImpl = fetch, provider = env('TRANSLATE_PROVIDER') || 'azure' } = {}): Promise<Response> {
+export async function handle(req: Request, { fetchImpl = fetch, provider = pickProvider() } = {}): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'METHOD' }, 405);
   const url = env('SUPABASE_URL').replace(/\/+$/, ''), service = env('SUPABASE_SERVICE_ROLE_KEY');
@@ -119,9 +141,9 @@ export async function handle(req: Request, { fetchImpl = fetch, provider = env('
   if (!langs.length) return json({ done: false });
 
   // the translation, then the readers
-  const run = PROVIDERS[provider] || azure;
+  const run = PROVIDERS[provider] || mymemory;
   let out: Result;
-  try { out = await run(text, langs, fetchImpl); } catch (e) { console.error('translate', String(e)); return json({ done: false, error: 'PROVIDER' }, 502); }
+  try { out = await run(text, langs, fetchImpl, known); } catch (e) { console.error('translate', String(e)); return json({ done: false, error: 'PROVIDER' }, 502); }
   const src = known || out.src;
   for (const l of Object.keys(out.tr)) if (l === src || out.tr[l] === text) delete out.tr[l]; // already in that language
   if (!Object.keys(out.tr).length) return json({ done: false, src });

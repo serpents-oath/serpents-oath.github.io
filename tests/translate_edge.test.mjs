@@ -1,3 +1,4 @@
+process.env.AZURE_TRANSLATOR_KEY='k';
 process.env.SUPABASE_URL='https://x.supabase.co'; process.env.SUPABASE_SERVICE_ROLE_KEY='sb_secret_abc';
 const { handle, plainScriptLang } = await import(process.argv[2]);
 const calls = [];
@@ -28,3 +29,27 @@ job = null; r = await (await handle(req('Bearer good', { id }), { fetchImpl: fak
 job = { over: true, langs: [] }; r = await (await handle(req('Bearer good', { id }), { fetchImpl: fake })).json(); ok(r.over, 'over budget');
 ok(plainScriptLang('שלום world') === null && plainScriptLang('γεια σου') === 'el', 'script detection');
 r = await handle(new Request('https://f', { method: 'OPTIONS' })); ok(r.headers.get('access-control-allow-origin') === '*', 'cors');
+// ---- MyMemory (no key at all): the default when no service has a key
+{
+  delete process.env.AZURE_TRANSLATOR_KEY; const { pickProvider } = await import(process.argv[2]);
+  ok(pickProvider() === 'mymemory', 'no keys -> mymemory');
+  process.env.MYMEMORY_EMAIL = 'x@y.z';
+  const mm = [];
+  job = { text: 'שלום לכולם', topic: 'chat:global', langs: ['es', 'he', 'en'], over: false };
+  const f2 = async (url, o = {}) => {
+    if (url.includes('mymemory')) {
+      const u = new URL(url); mm.push(u.searchParams.get('langpair') + '|' + u.searchParams.get('de'));
+      const to = u.searchParams.get('langpair').split('|')[1];
+      if (to === 'en') return new Response(JSON.stringify({ responseStatus: 403, responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS' } }));
+      return new Response(JSON.stringify({ responseStatus: 200, responseData: { translatedText: 'Hola a todos' } }));
+    }
+    return fake(url, o);
+  };
+  calls.length = 0;
+  const r = await (await handle(req('Bearer good', { id }), { fetchImpl: f2, provider: 'mymemory' })).json();
+  ok(r.done && r.src === 'he' && r.langs.join() === 'es', 'mymemory: es only, warning dropped ' + JSON.stringify(r));
+  ok(mm.length === 2 && mm.every((x) => x.startsWith('he|') && x.endsWith('|x@y.z')), 'mymemory: source from script, email sent ' + mm.join(' '));
+  mm.length = 0; job = { text: 'hello everyone', topic: 'chat:global', langs: ['he'], over: false };
+  const r2 = await (await handle(req('Bearer good', { id }), { fetchImpl: f2, provider: 'mymemory' })).json();
+  ok(r2.done && mm[0].startsWith('Autodetect|he'), 'mymemory: latin text -> Autodetect ' + mm[0]);
+}

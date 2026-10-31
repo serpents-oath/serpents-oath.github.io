@@ -3,17 +3,18 @@
 //   curve     job 1's price curve: 4 h of a regular player's play from level 1 buys the first 3 hall skills of every job;
 //             the prices rise with the level after that
 //   sources   every one of the 217 job skills has one source; 8 priests' (2 a job, each one town), 2 of Teucer's arrow quests,
-//             20 ultimates, 110 lesson skills in pairs; the 16 lessons of job 2 are built, the later ones are not (yet)
-//   pace      every tier-2 lesson ~3.5 h (200-220 min), every ultimate's trial ~2 h (110-130 min) by questpace.js; and a
+//             20 ultimates, 110 lesson skills in pairs; every lesson is built: the 16 of job 2, the warrior's and archer's
+//             of jobs 3-5 (17: lessons_t345_war.js, lessons_t345_arc.js), the rogue's and mage's (30: lessons_t345_rog.js, _mag.js)
+//   pace      every built lesson ~3.5 h (200-220 min), its lands of its tier's levels, every ultimate's trial ~2 h (110-130 min) by questpace.js; and a
 //             player at job 2 does not get 3 skills above job 1 in two 8-hour days of play from an empty purse
 //   sql       20261108130000_skill_economy.sql on a real Postgres (tests/sql/pg.mjs; skipped when there is none): the source
 //             table is the page's; learn_job_skill's every rule (quest, level, tier, path, fee from the purse under the lock);
 //             the world save's kit filter; the grandfathered beta character; setup.sql runs twice
 //   game      an online dev start: the hall sells job 1 only (job 1 at the new prices; above it nothing without its quest; a
-//             later lesson nowhere); each priest sells only his skill, in his town, x3; one tier-2 lesson per job walked end to
-//             end and its skill learnt at x1.5; an ultimate at x2; the trials made long; a quest-locked skill can't be bought
+//             later lesson nowhere, when one is not built); each priest sells only his skill, in his town, x3; one tier-2 lesson per job walked end to
+//             end and its skill learnt at x1.5 (and the warrior's and archer's of jobs 3, 4 and 5, one each); an ultimate at x2; the trials made long; a quest-locked skill can't be bought
 //   t345      phase 2: the rogue's and the mage's 30 lessons of jobs 3-5 (lessons_t345_rog.js, _mag.js): every one built, its
-//             skills open (not "a later update") on the page and on the server (20261109140000_lessons_rm.sql), ~3.5 h, its
+//             skills open (not "a later update") on the page and on the server (20261109140000_lessons_rogue_mage.sql), ~3.5 h, its
 //             places, foes and champion in the tier's level band, its text in he/en/es, quest-only items in some (each with
 //             an ITEMS entry and an icon); one lesson of each tier walked end to end for the rogue, Hecate and Asclepius
 //   node tests/skill_economy.mjs [model|curve|sources|pace|sql|game|t345 ...]      Env: PORT (default 10300)
@@ -26,7 +27,8 @@ import { pathToFileURL } from 'node:url';
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 10300);
 const imp = (f) => import(pathToFileURL(path.join(ROOT, f)).href);
-const E = await imp('js/online/skillecon.js'), LT = await imp('js/online/jobs/lessons_t2.js'), R3 = await imp('js/online/jobs/lessons_t345_rog.js'), M3 = await imp('js/online/jobs/lessons_t345_mag.js'), UL = await imp('js/online/jobs/ult_long.js'), QP = await imp('js/online/questpace.js');
+const E = await imp('js/online/skillecon.js'), LT = await imp('js/online/jobs/lessons_all.js'), LT2 = await imp('js/online/jobs/lessons_t2.js'), UL = await imp('js/online/jobs/ult_long.js'), QP = await imp('js/online/questpace.js');
+const R3 = await imp('js/online/jobs/lessons_t345_rog.js'), M3 = await imp('js/online/jobs/lessons_t345_mag.js');
 const { TEMPLE_PRICE } = await imp('js/skillcat.js'), { expFor, killExp, EXP_RATE } = await imp('js/pacing.js');
 const JOBS = ['warrior', 'archer', 'rogue', 'mage'];
 const SRC = Object.values(E.SOURCE);
@@ -52,17 +54,21 @@ if (want('sources')) {
   ok('sources: the archer\'s arrow quests teach Golden Net (q_arrows_gryphon) and Plague Arrows (q_arrows_hydra)', E.SOURCE.arc_golden_net.quest === 'q_arrows_gryphon' && E.SOURCE.arc_plague_arrows.quest === 'q_arrows_hydra');
   ok('sources: gifts (the oath\'s, the advancements\', the Herald\'s Road\'s) are never sold and cost nothing', SRC.filter((s) => ['oath', 'gift', 'mobility'].includes(s.src)).every((s) => !s.sold && !s.price));
   const t2 = E.LESSONS.filter((l) => l.tier === 2);
-  ok(`sources: ${E.LESSONS.length} lessons (pairs of a job's and path's skills in level order, b after a); the 16 of job 2 are built, a later one exactly when its quest is in the game (${E.LESSONS.filter((l) => l.built).length} built)`, t2.length === 16 && t2.every((l) => l.built) && E.LESSONS.every((l) => l.built === !!LT.LESSON_Q_BY[l.id]) && E.LESSONS.every((l) => l.skills.length >= 1 && l.skills.length <= 2) && E.LESSONS.every((l) => !l.after || E.LESSON_BY[l.after].tier === l.tier));
-  ok('sources: a lesson of a later phase is sold nowhere (open false), a built one is open after its quest', SRC.filter((s) => s.src === 'lesson').every((s) => s.open === !!LT.LESSON_Q_BY[s.quest]) && SRC.filter((s) => s.src === 'lesson' && s.tier === 2).every((s) => s.open));
-  const withItems = LT.LESSON_QUESTS.filter((q) => q.tier === 2 && q.steps.some((s) => s.k === 'collect'));
-  ok(`sources: SOMETIMES (Roy) a lesson asks for quest-only items: ${withItems.length} of 16, each one collect entry { item, n } of an item of its own (lessons_t2.js LESSON_ITEMS)`, withItems.length >= 4 && withItems.length <= 8 && withItems.every((q) => { const c = q.steps.filter((s) => s.k === 'collect'); return c.length === 1 && c[0].n > 0 && LT.LESSON_ITEMS[c[0].item]?.quest === q.id; }) && Object.values(LT.LESSON_ITEMS).filter((it) => LT.LESSON_Q_BY[it.quest].tier === 2).length === withItems.length, withItems.map((q) => q.id));
-  ok('sources: the 16 built lessons are the 16 quests of lessons_t2.js (same ids, masters, opening levels)', t2.every((l) => LT.LESSON_Q_BY[l.id] && LT.LESSON_Q_BY[l.id].giver.role === l.master && LT.LESSON_Q_BY[l.id].lvl === l.lvl) && LT.LESSON_QUESTS.filter((q) => q.tier === 2).length === 16);
+  const wa = E.LESSONS.filter((l) => l.tier > 2), built = E.LESSONS.filter((l) => l.built);
+  ok(`sources: ${E.LESSONS.length} lessons (pairs of a job's and path's skills in level order, b after a); the 16 of job 2 and the ${wa.length} of jobs 3-5 (the warrior's and archer's 17, the rogue's and mage's 30) are built (${built.length} in all)`, t2.length === 16 && t2.every((l) => l.built) && wa.length === 47 && wa.every((l) => l.built) && E.LESSONS.every((l) => l.built) && E.LESSONS.every((l) => l.skills.length >= 1 && l.skills.length <= 2) && E.LESSONS.every((l) => !l.after || E.LESSON_BY[l.after].tier === l.tier));
+  const t345 = SRC.filter((s) => s.src === 'lesson' && s.tier > 2);
+  ok(`sources: the ${t345.length} lesson skills of jobs 3-5 (the warrior's and archer's 31, the rogue's and mage's 52) are no longer "not ready" (open), at x1.5 after their lesson; a lesson not built yet is sold nowhere (open false)`, t345.length === 83 && t345.every((s) => s.open && s.sold && s.quest === E.LESSON_OF[s.id] && s.price === E.feePrice('lesson', s.lvl)) && SRC.filter((s) => s.src === 'lesson').every((s) => s.open === E.LESSON_BY[s.quest].built));
+  const withItems = LT.LESSON_QUESTS.filter((q) => q.steps.some((s) => s.k === 'collect')), items345 = withItems.filter((q) => q.tier > 2);
+  ok(`sources: SOMETIMES (Roy) a lesson asks for quest-only items: ${withItems.length} of ${LT.LESSON_QUESTS.length} (${items345.length} of the 47 of jobs 3-5), each one collect entry { item, n, questItem } of a qi_ item of its own (lessons_all.js LESSON_ITEMS: he/en/es name and text, a colour for its icon)`,
+    withItems.filter((q) => q.tier === 2).length >= 4 && items345.length >= 8 && items345.length <= 20 && withItems.every((q) => { const c = q.steps.filter((s) => s.k === 'collect'); const it = LT.LESSON_ITEMS[c[0]?.item]; return c.length === 1 && c[0].n > 0 && c[0].questItem && /^qi_/.test(c[0].item) && it?.quest === q.id && /^#[0-9a-f]{6}$/i.test(it.color) && ['he', 'en', 'es'].every((k) => it.name[k] && it.desc[k] && c[0].text[k]); }) && new Set(Object.keys(LT.LESSON_ITEMS)).size === withItems.length, withItems.map((q) => q.id));
+  ok(`sources: the ${built.length} built lessons are the ${LT.LESSON_QUESTS.length} quests of lessons_all.js (same ids, masters, tiers, opening levels); job 2's are lessons_t2.js's 16`, built.every((l) => LT.LESSON_Q_BY[l.id] && LT.LESSON_Q_BY[l.id].giver.role === l.master && LT.LESSON_Q_BY[l.id].lvl === l.lvl && LT.LESSON_Q_BY[l.id].tier === l.tier) && LT.LESSON_QUESTS.length === built.length && LT2.LESSON_QUESTS.length === 16);
   // learnProblem: the reasons in order
   const base = { job: 'warrior', tier: 2, path: null, level: 60, done: () => true, known: false, drachma: 1e9 };
   const P = (id, o = {}) => E.learnProblem(id, { ...base, ...o });
   ok('sources: learnProblem: a gift / a hall skill -> SKILL_NOT_SOLD? (hall: sold, page-side); later lesson -> LESSON_NOT_READY; another job -> JOB_NOT_ACTIVE; tier, level, quest, known, purse',
     P('fury_warrior_never') === 'SKILL_NOT_SOLD' && P(SRC.find((s) => s.src === 'gift' && s.job === 'warrior').id) === 'SKILL_NOT_SOLD'
-    && P(SRC.find((s) => s.src === 'lesson' && s.tier === 3 && s.job === 'warrior').id, { tier: 3, level: 300 }) === 'LESSON_NOT_READY'
+    && (() => { const u = SRC.find((s) => s.src === 'lesson' && !s.open); return !u || P(u.id, { job: u.job, path: u.path, tier: u.tier, level: 300 }) === 'LESSON_NOT_READY'; })()
+    && P('titanedge', { tier: 3, level: 300, done: () => false }) === 'QUEST_NEEDED' && P('war_heroes_rally', { tier: 5, level: 300 }) === null && E.learnProblem('skill_072', { ...base, job: 'archer', tier: 5, level: 300 }) === null
     && P('chain') === 'JOB_NOT_ACTIVE' && P('earthsplit', { tier: 1 }) === 'TIER_LOW' && P('earthsplit', { level: 43 }) === 'LEVEL_LOW'
     && P('earthsplit', { done: () => false }) === 'QUEST_NEEDED' && P('earthsplit', { known: true }) === 'SKILL_KNOWN' && P('earthsplit', { drachma: 45499 }) === 'NO_DRACHMA' && P('earthsplit') === null
     && E.learnProblem('meteor', { ...base, job: 'mage', path: 'asclepius' }) === 'PATH_INVALID');
@@ -70,8 +76,17 @@ if (want('sources')) {
 
 // ------------------------------------------------------------------------------------------------ pace
 if (want('pace')) {
-  const P = LT.LESSON_QUESTS.filter((q) => q.tier === 2).map((q) => ({ id: q.id, ...LT.PACE_MIN(q.id) }));
-  ok(`pace: every tier-2 lesson is ~3.5 h: ${P.map((p) => p.total).join(' / ')} min (200-220)`, P.every((p) => p.total >= 200 && p.total <= 220), P.map((p) => [p.id, p.total, p.stages]));
+  const P = LT.LESSON_QUESTS.map((q) => ({ id: q.id, ...LT.PACE_MIN(q.id) }));
+  ok(`pace: every built lesson (${P.length}) is ~3.5 h: ${P.map((p) => p.total).join(' / ')} min (200-220)`, P.length === E.LESSONS.filter((l) => l.built).length && P.every((p) => p.total >= 200 && p.total <= 220), P.map((p) => [p.id, p.total, p.stages]));
+  // the lands of jobs 3-5: every place a hunt, shrine, chest, champion or collect is in is of the tier's band (online/levels.js
+  // ANCHORS: job 3 80-150, job 4 150-200, job 5 200-300) and near the lesson's level (-40 .. +25: job 5's two villages are 215 and 235); a talk is in a village or town
+  const BAND = { 3: [80, 150], 4: [150, 200], 5: [200, 300] }, landBad = [];
+  for (const q of LT.LESSON_QUESTS.filter((x) => x.tier > 2)) for (const s of q.steps) {
+    if (s.k === 'talk') { if (!QP.PLACE[s.who.place]) landBad.push(q.id + ' talk ' + s.who.place); continue; }
+    if (!s.at) continue; const Lv = QP.PLACE[s.at]?.[2], [a, b] = BAND[q.tier];
+    if (Lv == null || Lv < a || Lv > b || Lv < q.lvl - 40 || Lv > q.lvl + 25) landBad.push(`${q.id} ${s.k} ${s.at} ${Lv}`);
+  }
+  ok('pace: the lessons of jobs 3-5 hunt and fight in lands of their tier\'s level band, near the lesson\'s own level', !landBad.length, landBad);
   ok('pace: each lesson\'s three stages are 50-80 min each (none a walk-through)', P.every((p) => p.stages.slice(0, 3).every((m) => m >= 50 && m <= 80)), P.map((p) => p.stages.join('/')));
   // the trials, as the job modules make them (mock champions at each module's own places: the modules need a browser)
   const C = { warrior: ['olympia', 'dion', 'samos', 'hephaistia'], rogue: ['olympia', 'knossos', 'acheron', 'olympus'], mage: ['larisa', 'olympus', 'samos', 'hephaistia'], archer: [null, null, null, null] };
@@ -109,14 +124,14 @@ if (want('t345')) {
     want3.length === 30 && T345.length === 30 && want3.every((l) => { const q = LT.LESSON_Q_BY[l.id]; return q && q.giver.role === l.master && q.lvl === l.lvl && q.tier === l.tier && l.built; })
     && want3.filter((l) => l.job === 'rogue').length === 9 && want3.filter((l) => l.job === 'mage' && !l.path).length === 3 && want3.filter((l) => l.path === 'hecate').length === 9 && want3.filter((l) => l.path === 'asclepius').length === 9,
     want3.filter((l) => !LT.LESSON_Q_BY[l.id]).map((l) => l.id));
-  ok('t345: the warrior\'s and the archer\'s lessons of jobs 3-5 are not built yet (their own phase)', E.LESSONS.filter((l) => l.tier > 2 && (l.job === 'warrior' || l.job === 'archer')).every((l) => !l.built));
+  ok('t345: with the warrior\'s and the archer\'s (lessons_t345_war.js, _arc.js) every lesson of every job is built: lessons_all.js has them all, each once', E.LESSONS.every((l) => l.built) && LT.LESSON_QUESTS.length === E.LESSONS.length && new Set(LT.LESSON_QUESTS.map((q) => q.id)).size === E.LESSONS.length);
   const S3 = SRC.filter((s) => s.src === 'lesson' && T345_JOBS(s));
   ok(`t345: their ${S3.length} skills are open now (no "comes in a later update"), sold after their lesson at x1.5 of TEMPLE_PRICE (rounded to 500)`, S3.length === 52 && S3.every((s) => s.open && s.sold && E.LESSON_BY[s.quest].built && s.price === Math.round(TEMPLE_PRICE(s.lvl) * 1.5 / 500) * 500));
   const P = (id, o) => E.learnProblem(id, { job: E.SOURCE[id].job, tier: E.SOURCE[id].tier, path: E.SOURCE[id].path, level: 300, done: () => true, known: false, drachma: 1e9, ...o });
-  ok('t345: learnProblem: never LESSON_NOT_READY for them; QUEST_NEEDED until the lesson, then learnt; another path -> PATH_INVALID; the warrior\'s tier 3 still LESSON_NOT_READY',
+  ok('t345: learnProblem: never LESSON_NOT_READY for them; QUEST_NEEDED until the lesson, then learnt; another path -> PATH_INVALID; no lesson skill of any job is LESSON_NOT_READY',
     S3.every((s) => P(s.id) === null && P(s.id, { done: () => false }) === 'QUEST_NEEDED' && P(s.id, { tier: s.tier - 1 }) === 'TIER_LOW')
     && P('skill_029', { path: 'asclepius' }) === 'PATH_INVALID' && P('phoenix', { path: 'hecate' }) === 'PATH_INVALID' && P('kronos', { path: 'asclepius' }) === null
-    && E.learnProblem(SRC.find((s) => s.src === 'lesson' && s.tier === 3 && s.job === 'warrior').id, { job: 'warrior', tier: 3, level: 300, done: () => true, drachma: 1e9 }) === 'LESSON_NOT_READY');
+    && SRC.filter((s) => s.src === 'lesson').every((s) => P(s.id) !== 'LESSON_NOT_READY'));
   // the pace: Roy's ~3.5 h (PACE_MIN, questpace.js), three stages of 50-80 min each
   const PM = T345.map((q) => ({ id: q.id, ...LT.PACE_MIN(q.id) }));
   ok(`t345: every lesson is ~3.5 h by PACE_MIN: ${Math.min(...PM.map((p) => p.total))}-${Math.max(...PM.map((p) => p.total))} min (200-220); each stage 50-80 min`, PM.every((p) => p.total >= 200 && p.total <= 220 && p.stages.slice(0, 3).every((m) => m >= 50 && m <= 80)), PM.filter((p) => p.total < 200 || p.total > 220 || p.stages.slice(0, 3).some((m) => m < 50 || m > 80)));
@@ -138,7 +153,7 @@ if (want('t345')) {
   }
   ok('t345: every title, offer, line, step, shrine and champion is in he, en and es', !txt.length, txt.slice(0, 8));
   // SOME (not all) ask for quest-only items: one collect step each, questItem, an item of its own (qi_, he/en/es, an icon)
-  const wi = T345.filter((q) => q.steps.some((s) => s.k === 'collect')), items = Object.values(LT.LESSON_ITEMS).filter((it) => LT.LESSON_Q_BY[it.quest].tier > 2);
+  const wi = T345.filter((q) => q.steps.some((s) => s.k === 'collect')), T345_ID = new Set(T345.map((q) => q.id)), items = Object.values(LT.LESSON_ITEMS).filter((it) => T345_ID.has(it.quest));
   ok(`t345: some lessons ask for quest-only items (${wi.length} of 30: ${items.map((it) => it.id).join(', ')}), each one questItem collect step of a qi_ item of its own, named in he/en/es, with an icon`,
     wi.length >= 5 && wi.length <= 12 && items.length === wi.length && new Set(items.map((it) => it.id)).size === items.length
     && wi.every((q) => { const c = q.steps.filter((s) => s.k === 'collect'); return c.length === 1 && c[0].questItem === true && c[0].n > 0 && /^qi_/.test(c[0].item) && LT.LESSON_ITEMS[c[0].item].quest === q.id && c[0].hunt.length; })
@@ -174,10 +189,10 @@ if (want('sql')) {
     const mk = (n) => pg.one(`select (public.create_character('${n}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
     const old = mk('Kyrene');
     pg.q(`update public.characters set world = '${JSON.stringify({ hero: { jobKit: { warrior: { skills: ['earthsplit', 'skill_085', 'cleave', 'bluearc'], slots: [], ult: 'skill_085' } } } })}' where id = '${old}'`);
-    pg.migrate('20261108130000_skill_economy.sql');
+    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109130000_lessons_warrior_archer.sql'); pg.migrate('20261109140000_lessons_rogue_mage.sql');
     const learnt = (c) => pg.q(`select skill_id || ':' || source from private.job_skill_learnt where character_id = '${c}' order by skill_id`);
     ok('sql: the beta character keeps what she bought: her saved kit\'s sold skills are recorded (grandfather), the free ones need no record', learnt(old).join() === 'earthsplit:grandfather,skill_085:grandfather', learnt(old));
-    pg.migrate('20261108130000_skill_economy.sql');
+    pg.migrate('20261108130000_skill_economy.sql'); pg.migrate('20261109130000_lessons_warrior_archer.sql'); pg.migrate('20261109140000_lessons_rogue_mage.sql');
     ok('sql: run again, the table is refilled (217 rows) and the grandfathering does not run twice', +pg.one('select count(*) from private.job_skill_source') === 217 && learnt(old).length === 2 && pg.one(`select count(*) from private.online_config where key = 'skill_economy_grandfathered'`) === '1');
     // a new character: a warrior at job 2, level 50
     const c = mk('Hippomene');
@@ -187,7 +202,8 @@ if (want('sql')) {
     const setDone = (qs) => pg.q(`update public.characters set world = jsonb_set(case when jsonb_typeof(world) = 'object' then world else '{}'::jsonb end, '{quests}', '${JSON.stringify({ done: qs, act: {} })}') where id = '${c}'`);
     ok('sql: a hall skill is the page\'s, a gift is never sold -> SKILL_NOT_SOLD', learn('cleave') === 'SKILL_NOT_SOLD' && learn(SRC.find((s) => s.src === 'gift' && s.job === 'warrior').id) === 'SKILL_NOT_SOLD' && learn('no_such') === 'SKILL_NOT_SOLD');
     ok('sql: a stale rev -> STALE_REV; another account -> NOT_FOUND', learn('earthsplit', row().rev + 2) === 'STALE_REV' && learn('earthsplit', row().rev, pg.one(`insert into auth.users (email, raw_user_meta_data) values ('other_se@x.invalid', '{"username":"other_se"}') returning id`)) === 'NOT_FOUND');
-    ok('sql: another job\'s skill -> JOB_NOT_ACTIVE; tier 3\'s -> LESSON_NOT_READY (not built) or TIER_LOW', learn('chain') === 'JOB_NOT_ACTIVE' && learn(SRC.find((s) => s.src === 'lesson' && s.tier === 3 && s.job === 'warrior').id) === 'LESSON_NOT_READY' && learn('skill_088') === 'TIER_LOW');
+    const unbuilt = SRC.find((s) => s.src === 'lesson' && !s.open);
+    ok('sql: another job\'s skill -> JOB_NOT_ACTIVE; a lesson not built yet -> LESSON_NOT_READY; the warrior\'s tier 3 (built now) -> TIER_LOW', learn('chain') === 'JOB_NOT_ACTIVE' && (!unbuilt || learn(unbuilt.id) === 'LESSON_NOT_READY') && learn('titanedge') === 'TIER_LOW' && learn('skill_088') === 'TIER_LOW');
     ok('sql: a lesson skill above her level -> LEVEL_LOW; without its quest done -> QUEST_NEEDED', learn('warcry') === 'LEVEL_LOW' && learn('earthsplit') === 'QUEST_NEEDED');
     setDone(['q_lesson_war_2a']);
     const d0 = row().drachma, ans = JSON.parse(pg.one(`select public.learn_job_skill('${c}', ${row().rev}, 'earthsplit')`, u));
@@ -210,8 +226,20 @@ if (want('sql')) {
     const k = row().world.hero.jobKit, g2 = SRC.find((s) => s.src === 'gift' && s.job === 'warrior' && s.tier === 2).id;
     ok('sql: the world save keeps what she paid for, the free ones and the campaign\'s, and drops the forged ones (a lesson skill not learnt, a priest\'s, a gift above her tier, another job\'s quest skill); the bar loses them too',
       JSON.stringify(k.warrior.skills) === JSON.stringify(['earthsplit', 'skill_085', hw, 'charge', g2]) && JSON.stringify(k.warrior.slots) === JSON.stringify([null, 'earthsplit', null, 'skill_085', null, null]) && k.warrior.ult === 'skill_085' && JSON.stringify(k.archer.skills) === JSON.stringify([ha]) && row().world.hero.items?.drachma === undefined, k);
+    // the lessons of jobs 3-5 (warrior, archer): open on the server now, each skill after its own lesson quest, at x1.5
+    const t345 = [];
+    for (const [job, ids] of [['warrior', ['titanedge', 'athena', 'skill_061', 'skill_066', 'war_heroes_rally']], ['archer', ['skill_054', 'skill_035', 'skill_062', 'skill_072']]]) {
+      pg.q(`update public.characters set level = 300, drachma = 5000000, active_job = '${job}', jobs = '{"${job}":{"level":300,"exp":0,"tier":5,"path":null}}', world = '{"quests":{"done":[]}}' where id = '${c}'`);
+      for (const id of ids) {
+        setDone([]); const q = E.SOURCE[id].quest, no = learn(id);
+        setDone([q]); const d0 = row().drachma, a = JSON.parse(pg.one(`select public.learn_job_skill('${c}', ${row().rev}, '${id}')`, u));
+        t345.push({ id, tier: E.SOURCE[id].tier, q, no, fee: a.fee, paid: d0 - row().drachma, want: E.priceOf(id) });
+      }
+    }
+    ok(`sql: the warrior's and archer's lesson skills of jobs 3, 4 and 5 are sold now: QUEST_NEEDED before their lesson, learnt at x1.5 after it (${t345.map((x) => x.id + ' ' + x.fee).join(', ')})`, t345.every((x) => x.no === 'QUEST_NEEDED' && x.fee === x.want && x.paid === x.want && x.want === E.feePrice('lesson', E.SOURCE[x.id].lvl)) && [3, 4, 5].every((t) => t345.some((x) => x.tier === t)), t345);
+    ok('sql: the server\'s table opens exactly the page\'s lessons (open = built), 83 more skills than phase 1 (the warrior\'s and archer\'s 31, the rogue\'s and mage\'s 52)', pg.q(`select skill_id from private.job_skill_source where src = 'lesson' and open`).sort().join() === SRC.filter((s) => s.src === 'lesson' && s.open).map((s) => s.id).sort().join() && SRC.filter((s) => s.src === 'lesson' && s.open && s.tier > 2).length === 83);
     // setup.sql, whole, twice, in one transaction each
-    const PGH = { h: '/home/pgt', p: String(process.env.PG_PORT || 9749) };
+    const PGH = { h: `/home/${process.env.PG_USER || 'pgt'}`, p: String(process.env.PG_PORT || 9749) };
     const psql = (args) => execFileSync('psql', ['-h', PGH.h, '-p', PGH.p, '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-q', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     let twice = false;
     try {
@@ -224,7 +252,7 @@ if (want('sql')) {
   }
 }
 
-// the server, phase 2: 20261109140000_lessons_rm.sql refills the source table; the rogue's and the mage's jobs 3-5 lesson skills open
+// the server, phase 2: 20261109140000_lessons_rogue_mage.sql refills the source table; the rogue's and the mage's jobs 3-5 lesson skills open
 if (want('t345') && pgAvailable()) {
   const pg = await startPg({ db: 'skill_econ_rm', upTo: '20261109140000' });
   const u = pg.one(`insert into auth.users (email, raw_user_meta_data) values ('autolycus_rm@x.invalid', '{"username":"autolycus_rm"}') returning id`);
@@ -233,7 +261,7 @@ if (want('t345') && pgAvailable()) {
   const learn = (s) => pg.err(`select public.learn_job_skill('${c}', ${rev()}, '${s}')`, u);
   const set = (job, tier, path, done) => pg.q(`update public.characters set level = 300, drachma = 5000000, active_job = '${job}', jobs = '${JSON.stringify({ [job]: { level: 300, exp: 0, tier, path } })}', world = '${JSON.stringify({ quests: { done, act: {} } })}' where id = '${c}'`);
   const open = pg.q(`select skill_id from private.job_skill_source where src = 'lesson' and open order by skill_id`);
-  ok(`t345 sql: after 20261109140000_lessons_rm.sql the source table is the page's: ${open.length} open lesson skills (job 2's + the rogue's and the mage's jobs 3-5's 52)`, +pg.one('select count(*) from private.job_skill_source') === 217 && open.length === SRC.filter((s) => s.src === 'lesson' && s.tier === 2).length + 52 && open.join() === SRC.filter((s) => s.src === 'lesson' && s.open).map((s) => s.id).sort().join(), { open: open.length });
+  ok(`t345 sql: after 20261109140000_lessons_rogue_mage.sql the source table is the page's: ${open.length} open lesson skills (job 2's + the warrior's and archer's jobs 3-5's 31 + the rogue's and the mage's 52)`, +pg.one('select count(*) from private.job_skill_source') === 217 && open.length === SRC.filter((s) => s.src === 'lesson' && s.tier === 2).length + 83 && open.join() === SRC.filter((s) => s.src === 'lesson' && s.open).map((s) => s.id).sort().join(), { open: open.length });
   set('rogue', 5, null, []);
   const r1 = learn('skill_034'), r2 = learn('rog_theft_from_gods');
   set('rogue', 5, null, ['q_lesson_rog_3a']);
@@ -245,7 +273,7 @@ if (want('t345') && pgAvailable()) {
   const m3 = learn('heal_elysian_fields'), m4 = learn('skill_051');
   set('warrior', 5, null, ['q_lesson_war_3a']);
   const w = learn(SRC.find((s) => s.src === 'lesson' && s.tier === 3 && s.job === 'warrior').id);
-  ok(`t345 sql: the mage's: another path's -> PATH_INVALID (${m1}), no lesson -> QUEST_NEEDED (${m2}); Asclepius' job-5 and the shared job-4 ones learnt after theirs (${m3}, ${m4}); the warrior's job 3 still LESSON_NOT_READY (${w})`, m1 === 'PATH_INVALID' && m2 === 'QUEST_NEEDED' && m3 === 'NO_ERROR' && m4 === 'NO_ERROR' && w === 'LESSON_NOT_READY');
+  ok(`t345 sql: the mage's: another path's -> PATH_INVALID (${m1}), no lesson -> QUEST_NEEDED (${m2}); Asclepius' job-5 and the shared job-4 ones learnt after theirs (${m3}, ${m4}); and no lesson skill of any job is LESSON_NOT_READY any more (a warrior's job 3 after its lesson: ${w})`, m1 === 'PATH_INVALID' && m2 === 'QUEST_NEEDED' && m3 === 'NO_ERROR' && m4 === 'NO_ERROR' && w === 'NO_ERROR' && !SRC.some((s) => s.src === 'lesson' && !s.open));
 }
 if (want('t345') && !pgAvailable()) ok('t345 sql: (skipped: no local Postgres server binaries or not root)', true);
 
@@ -316,7 +344,7 @@ if (want('model') || want('game') || want('t345')) {
         const bad = [];
         for (const q of __g.lessons.QUESTS) {
           if (!QUESTS.find((x) => x.id === q.id)) bad.push('not in table ' + q.id);
-          for (const it of Object.values((await import('/js/online/jobs/lessons_t2.js')).LESSON_ITEMS)) { const I = (await import('/js/weapons.js')).ITEMS[it.id]; if (!I || I.kind !== 'quest') bad.push('item ' + it.id); }
+          for (const it of Object.values((await import('/js/online/jobs/lessons_all.js')).LESSON_ITEMS)) { const W = await import('/js/weapons.js'), I = W.ITEMS[it.id]; if (!I || I.kind !== 'quest' || !['he', 'en', 'es'].every((k) => I.name?.[k] && I.desc?.[k]) || !I.color || !(W.iconFor(it.id) instanceof Promise)) bad.push('item ' + it.id); }
           for (const k of ['he', 'en', 'es']) for (const x of [q.title, q.offer, q.won, q.hint, ...q.said]) if (!x?.[k]) bad.push(q.id + ' text ' + k);
           for (const s of q.steps) {
             const pl = s.at || s.who?.place; if (pl && !T.PLACES[pl]) bad.push('place ' + pl);
@@ -329,7 +357,7 @@ if (want('model') || want('game') || want('t345')) {
         const ults = QUESTS.filter((q) => /^q_ult_/.test(q.id)).map((q) => ({ id: q.id, n: q.steps.length, exp: q.expMul, last: q.steps.at(-1).id, first: q.steps[0].k, types: q.steps.flatMap((s) => (s.guards || []).map((x) => x.type)).filter((t) => !ETYPES[t]) }));
         return { bad, ults };
       });
-      ok('game: the 16 lessons are in the quests\' table; every place, foe and text (he/en/es) is real; the pace\'s places are the terrain\'s and levels.js\'s', !tbl.bad.length, tbl.bad.slice(0, 12));
+      ok(`game: the ${E.LESSONS.filter((l) => l.built).length} built lessons are in the quests' table, their quest-only items in ITEMS (he/en/es, an icon);` + ' every place, foe and text (he/en/es) is real; the pace\'s places are the terrain\'s and levels.js\'s', !tbl.bad.length, tbl.bad.slice(0, 12));
       ok(`game: the ${tbl.ults.length} ultimate trials are long now (6 steps: champion, hunt, hoard, shrine, hunt, back; EXP x1; guards real)`, tbl.ults.length === 20 && tbl.ults.every((u) => u.n === 6 && u.exp === 1 && u.last === 'back' && u.first === 'ext' && !u.types.length), tbl.ults.filter((u) => u.n !== 6 || u.types.length));
       // ---- the hall: job 1 only
       const W = (o) => ({ level: 70, jobs: { warrior: { level: 70, exp: 0, tier: 1, path: null, alloc: {}, frac: 0 } }, active: 'warrior', ...o });
@@ -357,7 +385,7 @@ if (want('model') || want('game') || want('t345')) {
       });
       ok('game: above job 1 the hall sells nothing without its quest (a lesson\'s, an ultimate\'s): every tier-2+ offer is shut', !up.sold.length, up.sold);
       ok(`game: a lesson skill shows its fee (${up.lock.price}) and "${up.lock.note}"; buying it fails at the shop, in the page and on the server (QUEST_NEEDED)`, up.lock.can === false && up.lock.price === E.priceOf('earthsplit') && /After The Lesson/.test(up.lock.note) && up.buy === false && up.direct === 'QUEST_NEEDED' && up.rpc === 'QUEST_NEEDED' && !up.has, up);
-      ok('game: a tier-3 lesson (a later phase) is sold nowhere: "comes in a later update", the server says LESSON_NOT_READY', up.t3.length > 0 && up.t3.every((o) => o.can === false && /later update/.test(o.note)) && up.rpc3 === 'LESSON_NOT_READY', up.t3.slice(0, 2));
+      ok(`game: the warrior's tier-3 lessons are built now: no longer "comes in a later update" but "${up.t3[0]?.note}", shut until the lesson; the server no longer says LESSON_NOT_READY (${up.rpc3})`, up.t3.length === 5 && up.t3.every((o) => o.can === false && /^After The Lesson/.test(o.note) && !/later update/.test(o.note)) && ['LEVEL_LOW', 'QUEST_NEEDED'].includes(up.rpc3), up.t3.slice(0, 2));
       // ---- the priests: each only his skill, in his town, to her active job, x3
       const pr = [];
       for (const job of JOBS) {
@@ -383,19 +411,24 @@ if (want('model') || want('game') || want('t345')) {
       }
       // ---- one tier-2 lesson per job, end to end
       await page.addScriptTag({ content: KIT });
-      const WALK = [['warrior', 'q_lesson_war_2a', null], ['archer', 'q_lesson_arc_2a', null], ['rogue', 'q_lesson_rog_2a', null], ['mage', 'q_lesson_mag_hec_2a', 'hecate']];
+      // job 2's lesson of each job, and the warrior's and archer's of jobs 3, 4 and 5 (one each; a lesson b too: it waits for its a)
+      const WALK = [['warrior', 'q_lesson_war_2a', null], ['archer', 'q_lesson_arc_2a', null], ['rogue', 'q_lesson_rog_2a', null], ['mage', 'q_lesson_mag_hec_2a', 'hecate'],
+        ['warrior', 'q_lesson_war_3a', null], ['warrior', 'q_lesson_war_4b', null], ['warrior', 'q_lesson_war_5b', null],
+        ['archer', 'q_lesson_arc_3a', null], ['archer', 'q_lesson_arc_4b', null], ['archer', 'q_lesson_arc_5c', null]].filter(([, q]) => !process.env.LESSONS || process.env.LESSONS.split(',').includes(q));
       for (const [job, qid, path] of WALK) {
-        const l = E.LESSON_BY[qid], first = l.skills[0];
-        await freshServer(page, { level: 46, jobs: { [job]: { level: 46, exp: 0, tier: 1, path: null, alloc: {}, frac: 0 } }, active: job });
-        const pre = await page.evaluate(({ qid, key }) => { const g = __g; g.hero.level = 46; g.quests.done.delete(qid); delete g.quests.act[qid]; return g.lessons.options({ key, def: { n: { en: key } } }).map((o) => o.label.en); }, { qid, key: l.master });
-        await freshServer(page, { level: 46, jobs: { [job]: { level: 46, exp: 0, tier: 2, path, alloc: {}, frac: 0 } }, active: job });
-        const st = await page.evaluate(async ({ qid, key, first }) => {
-          const g = __g, L = window.__L; g.hero.level = 46; g.hero.skills = g.hero.skills.filter((s) => s !== first);
-          const opts = g.lessons.options(L.master(key)), o = opts.find((x) => x.label.en === g.lessons.BY[qid].title.en);
+        const l = E.LESSON_BY[qid], first = l.skills[0], LV = Math.max(46, l.lvl + 2), tag = `${job} ${qid}`, title = LT.LESSON_Q_BY[qid].title.en;
+        await freshServer(page, { level: LV, jobs: { [job]: { level: LV, exp: 0, tier: l.tier - 1, path: l.tier > 2 ? path : null, alloc: {}, frac: 0 } }, active: job });
+        const pre = await page.evaluate(({ qid, key, LV, after }) => { const g = __g; g.hero.level = LV; g.quests.done.delete(qid); delete g.quests.act[qid]; if (after) g.quests.done.add(after); return g.lessons.options({ key, def: { n: { en: key } } }).map((o) => o.label.en); }, { qid, key: l.master, LV, after: l.after });
+        await freshServer(page, { level: LV, jobs: { [job]: { level: LV, exp: 0, tier: l.tier, path, alloc: {}, frac: 0 } }, active: job });
+        const st = await page.evaluate(async ({ qid, key, first, LV, after }) => {
+          const g = __g, L = window.__L; g.hero.level = LV; g.hero.skills = g.hero.skills.filter((s) => s !== first);
+          const T = g.lessons.BY[qid].title.en, label = () => g.lessons.options(L.master(key)).map((x) => x.label.en);
+          let waits = null; if (after) { g.quests.done.delete(after); waits = !label().includes(T); g.quests.done.add(after); }
+          const opts = g.lessons.options(L.master(key)), o = opts.find((x) => x.label.en === T);
           const back = L.quietUi(); try { await o?.run(); } finally { back(); }
-          return { opts: opts.map((x) => x.label.en), act: !!g.quests.act[qid] };
-        }, { qid, key: l.master, first });
-        ok(`lesson (${job}): no offer at job 1; at job 2 and its level, ${l.master} gives "${LT.LESSON_Q_BY[qid].title.en}"`, !pre.some((x) => /Lesson/.test(x)) && st.act, { pre, st });
+          return { opts: opts.map((x) => x.label.en), act: !!g.quests.act[qid], waits };
+        }, { qid, key: l.master, first, LV, after: l.after });
+        ok(`lesson (${tag}): no offer at job ${l.tier - 1}${l.after ? ', nor before ' + l.after : ''}; at job ${l.tier} and its level (${LV}), ${l.master} gives "${title}"`, !pre.includes(title) && st.act && st.waits !== false, { pre, st });
         const log = [];
         for (let k = 0; k < 20; k++) {
           const on = await page.evaluate((qid) => !!__g.quests.act[qid], qid); if (!on) break;
@@ -403,16 +436,16 @@ if (want('model') || want('game') || want('t345')) {
         }
         const fails = log.filter((r) => !r.moved || r.npc === false || r.shrine === false || r.back === false);
         const col = log.find((r) => r.k === 'collect');
-        if (col) { const it = await page.evaluate((id) => { const x = (window.__g && __g.hero) ? __g.hero.count(id) : -1; return { left: x }; }, col.item); ok(`lesson (${job}): its quest-only items (${col.n} ${col.item}) are asked for, and handed over at the end (${it.left} left)`, col.moved && it.left === 0, { col, it }); }
+        if (col) { const it = await page.evaluate((id) => { const x = (window.__g && __g.hero) ? __g.hero.count(id) : -1; return { left: x }; }, col.item); ok(`lesson (${tag}): its quest-only items (${col.n} ${col.item}) are asked for, and handed over at the end (${it.left} left)`, col.moved && it.left === 0, { col, it }); }
         const boss = log.find((r) => r.id === 'boss')?.fight, chest = log.find((r) => r.k === 'chest');
-        ok(`lesson (${job}): all 3 stages and the way back walked (${log.length} steps: ${log.map((r) => r.k[0]).join('')}), every townsperson found, the champion (level ${boss?.level}, ${boss?.foes} foes) and the guarded chest (${chest?.guards} guards) end their steps`, !fails.length && log.length === LT.LESSON_Q_BY[qid].steps.length && boss?.boss && boss.elite && boss.level === 48 && boss.foes === 3 && chest?.guards >= 3, { fails, boss, chest });
+        ok(`lesson (${tag}): all 3 stages and the way back walked (${log.length} steps: ${log.map((r) => r.k[0]).join('')}), every townsperson found, the champion (level ${boss?.level}, ${boss?.foes} foes) and the guarded chest (${chest?.guards} guards) end their steps`, !fails.length && log.length === LT.LESSON_Q_BY[qid].steps.length && boss?.boss && boss.elite && boss.level === LV + 2 && boss.foes === 3 && chest?.guards >= 3, { fails, boss, chest });
         const after = await page.evaluate(async ({ qid, first, job }) => {
           const g = __g, H = g.hero, n = g.jobPlaces.people.list.find((p) => p.key === { warrior: 'enyo', archer: 'iphigenia', rogue: 'agamede', mage: 'sibyl' }[job]).shop;
-          H.items.drachma = 1e6; const o = g.shops.stock(n).find((x) => x.id === first), before = H.count('drachma');
+          H.items.drachma = 1e7; const o = g.shops.stock(n).find((x) => x.id === first), before = H.count('drachma');
           const r = g.shops.buy(n, 's:' + first), st = await r;
           return { done: g.quests.done.has(qid), offer: o && { can: o.can, price: o.price[0].n }, ok: !!st, paid: before - H.count('drachma'), has: H.skills.includes(first) };
         }, { qid, first, job });
-        ok(`lesson (${job}): done, its trainer teaches ${first} at x1.5 (${after.offer?.price} = ${E.priceOf(first)}), paid on the server`, after.done && after.offer?.can && after.offer.price === E.priceOf(first) && after.ok && after.has && after.paid === E.priceOf(first) && E.priceOf(first) === Math.round(TEMPLE_PRICE(E.SOURCE[first].lvl) * 1.5 / 500) * 500, after);
+        ok(`lesson (${tag}): done, its trainer teaches ${first} at x1.5 (${after.offer?.price} = ${E.priceOf(first)}), paid on the server`, after.done && after.offer?.can && after.offer.price === E.priceOf(first) && after.ok && after.has && after.paid === E.priceOf(first) && E.priceOf(first) === Math.round(TEMPLE_PRICE(E.SOURCE[first].lvl) * 1.5 / 500) * 500, after);
       }
       // ---- an ultimate at x2 (the warrior's master; the archer's trainer)
       await freshServer(page, W({ jobs: { warrior: { level: 70, exp: 0, tier: 2, path: null, alloc: {}, frac: 0 } } }));
@@ -449,7 +482,7 @@ if (want('model') || want('game') || want('t345')) {
       }
       // ---- every lesson's marks are found in the world; its quest-only items are items with a look of their own
       const wd = await page.evaluate(async (ids) => {
-        const g = __g, W = await import('/js/weapons.js'), LTb = await import('/js/online/jobs/lessons_t2.js'), bad = [], items = [];
+        const g = __g, W = await import('/js/weapons.js'), LTb = await import('/js/online/jobs/lessons_all.js'), bad = [], items = [];
         for (const id of ids) { const q = g.lessons.BY[id]; if (!q) { bad.push('no quest ' + id); continue; } for (const s of q.steps) if (['use', 'chest'].includes(s.k) || s.id === 'boss') { if (!g.quests.spotFor(q, s)) bad.push(id + ' ' + (s.id || s.k)); } }
         for (const it of Object.values(LTb.LESSON_ITEMS)) {
           if (!ids.includes(it.quest)) continue;

@@ -1163,6 +1163,29 @@ export function createUI(root) {
     $$('.slot.potion .key', hud).forEach((k, i) => { k.textContent = actionKey('potion' + i, true) || '—'; });
   };
   keyCaps(); KEYS.onChange(keyCaps);
+  // Roy 30.10: from level 10 the button row folds away under a small gold arrow (by then the keys are known). Folded or
+  // open is the character's own, kept in the save (g.flags.hudmin, as the tracker's g.flags.qmin); the keys work either
+  // way. The row and the arrow share a wrapper made here, so the HUD's markup above stays as it was.
+  const HUDFOLD = { min: { he: 'להסתיר את שורת הכפתורים', en: 'Hide the button row', es: 'Ocultar la fila de botones' },
+    show: { he: 'להציג את שורת הכפתורים', en: 'Show the button row', es: 'Mostrar la fila de botones' } };
+  const hudRow = h(`<div class="hudrow"></div>`), hudFold = h(`<button type="button" id="hudfold" class="hidden" tabindex="-1" aria-expanded="true"><i aria-hidden="true"></i></button>`);
+  { const b = $('.hudbtns', hud); b.replaceWith(hudRow); hudRow.append(b, hudFold); }
+  let hudFoldKey = '';
+  const hudFoldSync = (force) => {
+    const on = (+st.level || 0) >= 10, min = on && !!uiG?.flags?.hudmin, key = `${on}|${min}|${LANGV()}`;
+    if (!force && key === hudFoldKey) return; hudFoldKey = key;
+    hudFold.classList.toggle('hidden', !on); hudRow.classList.toggle('min', min);
+    hudFold.setAttribute('aria-expanded', String(!min));
+    const l = t(min ? HUDFOLD.show : HUDFOLD.min); hudFold.setAttribute('aria-label', l); hudFold.title = l;
+  };
+  hudFold.onmousedown = (e) => e.preventDefault(); // (a click never leaves the focus here: Enter and Space stay the game's)
+  hudFold.onclick = (e) => {
+    e.stopPropagation(); const g = uiG; hudFold.blur(); if (!g?.flags || hudFold.classList.contains('hidden')) return;
+    if (g.flags.hudmin) delete g.flags.hudmin; else g.flags.hudmin = 1;
+    hudRow.classList.add('anim'); clearTimeout(hudFold._t); hudFold._t = setTimeout(() => hudRow.classList.remove('anim'), 450);
+    hudFoldSync(true); sfx('ui'); g.autosave?.();
+  };
+  ui.hudFold = hudFold; ui.hudRowMin = () => hudRow.classList.contains('min');
 
   const floats = h(`<div id="floats" aria-hidden="true"></div>`);
   const banner = h(`<div id="banner"></div>`);
@@ -1203,6 +1226,7 @@ export function createUI(root) {
     $('.slot.pmp', hud).setAttribute('aria-label', t(UI.potionMp));
     if (trackerList) renderTracker(trackerList, true);
     if (objTxt) ui.objective(objTxt, true);
+    hudFoldSync(true);
   };
   new MutationObserver(() => ui.relabel()).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 
@@ -1244,6 +1268,7 @@ export function createUI(root) {
   ui.setStats = (s = {}) => {
     for (const k of Object.keys(st)) if (s[k] != null && Number.isFinite(+s[k])) st[k] = +s[k];
     const key = `${st.hp}|${st.maxHp}|${st.mp}|${st.maxMp}|${st.exp}|${st.expNext}|${st.level}`;
+    hudFoldSync(); // (level 10: the row's fold arrow)
     if (key === statKey) return; statKey = key;
     const hpF = st.hp / (st.maxHp || 1);
     if (lastHp != null && st.hp < lastHp - .01) hpHit(); lastHp = st.hp; lastHpF = hpF;
@@ -1864,7 +1889,7 @@ export function createUI(root) {
   // advance via keyboard / touch buttons
   // round 33: the game, for the windows that look at it (the preview draws her rig; the skills window her weapon and state)
   let uiG = null;
-  ui.attachGame = (g) => { uiG = g; };
+  ui.attachGame = (g) => { uiG = g; hudFoldSync(true); };
   ui.update = () => {
     if (consume('advance') && ui._adv) ui._adv();
     if (consume('skills')) ui.toggleSkills?.();
