@@ -44,7 +44,8 @@ export function installOnlineProgress(g, { client } = {}) {
     try {
       const r = await client.rpc('report_progress', a);
       ptSent = s.pt; sentLevel = r?.level ?? a.p_level; sentExp = r?.exp ?? a.p_exp;
-      P.last = r; P.refused = null; P.sent++;
+      P.last = r; P.refused = r?.refused || null; P.sent++; // (ANTICHEAT: a gain far past any bucket is answered {refused}, not an error: the server's level stands)
+      if (r?.refused) console.warn('online progress', r.refused);
       if (r?.level) g.onlineStats?.serverLevel?.(r.level, r); // (r.jobs: JOBS, the second job's 30% as the server counted it)
       if (r && Number.isFinite(r.drachma)) {
         // the server's purse is the truth: what it changed itself (or held back for later) is the difference

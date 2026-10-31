@@ -197,6 +197,14 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       if (!ok) return say(t(DROP_TEXT.admin), true);
       const r = runDrop(g, args); say(r.lines, r.bad);
     }),
+    // ANTICHEAT (20261110140000_anticheat.sql): "/flags [low|medium|high|critical]", the latest flags the server wrote (GMs only)
+    chat.registerCommand('flags', async ({ args }) => {
+      const min = String(args || '').trim().toLowerCase() || 'medium';
+      let r; try { r = await rt.rpc('admin_anticheat_flags', { p_min: ['info', 'low', 'medium', 'high', 'critical'].includes(min) ? min : 'medium', p_limit: 10 }); }
+      catch (e) { return say(e?.code === 'NOT_ADMIN' ? t(DROP_TEXT.admin) : t(DROP_TEXT.adminNet), true); }
+      if (!Array.isArray(r) || !r.length) return say('anticheat: -');
+      say(r.map((f) => `${String(f.at || '').slice(5, 16).replace('T', ' ')} ${f.severity} ${f.kind} ${f.name || f.username || '?'}${f.kicked ? ' [kicked]' : ''} ${JSON.stringify(f.detail || {}).slice(0, 80)}`));
+    }),
   ];
   return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };
 }

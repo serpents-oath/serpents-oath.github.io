@@ -104,7 +104,9 @@ try {
   // the bound: a new character's bucket is full (CAP(1) = 4.5 x need(21) = 58473; was 3 x = 38982): level 16 fits, level 20 does not
   {
     ok('a jump from 1 to 20 (69,865 EXP at once): PROGRESS_TOO_FAST', (await errCode(report(A, cA.id, 20, 0))) === 'PROGRESS_TOO_FAST' && rowOf(cA.id).level === 1, `cap ${cap(1)}, needed ${cum(20)}`);
-    ok('a jump to 300: PROGRESS_TOO_FAST', (await errCode(report(A, cA.id, 300, 0))) === 'PROGRESS_TOO_FAST');
+    // (ANTICHEAT, 20261110140000_anticheat.sql: a gain over 10 x the bucket is answered {refused} without an error, so it can be logged)
+    { const r = await report(A, cA.id, 300, 0).catch((e) => ({ err: e.code }));
+      ok('a jump to 300: refused (PROGRESS_TOO_FAST), the level kept', r?.refused === 'PROGRESS_TOO_FAST' && r.level === 1 && rowOf(cA.id).level === 1, JSON.stringify(r)); }
     const before = rowOf(cA.id);
     await sleep(1100);
     const r = await report(A, cA.id, 16, 100, 30);
