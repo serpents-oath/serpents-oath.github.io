@@ -2,9 +2,14 @@
 // (fake-auth.mjs, real HTTP; SO_LAUNCHER_TEST_AUTH) and the "system browser" stood in by main's net.fetch
 // (SO_LAUNCHER_FAKE_BROWSER): the form checks (empty fields, the age gate, the terms required), the Terms reader, register,
 // log out, remember me across a restart (and off), Google with "finish your account", forgot password, and BETA ONLINE
-// handing the session to the game window (a small fake game reads window.soShell.session).
-//   ELECTRON=... PLAYWRIGHT=... [SHOTS=<dir>] xvfb-run -a -s "-screen 0 1920x1080x24" node e2e-account.mjs
-// Each check prints PASS/FAIL; exit code = failures. SHOTS: sign-in, register, terms, finish, forgot in en and he.
+// handing the session to the game window (a small fake game reads window.soShell.session); and (Roy 31.10) the brand panel
+// (the name and Val's cinematic, no tagline), the gender row (Male | Female exactly as wide as "Other"), and a project
+// with "Confirm email" on: the code page after register and after signing in unconfirmed (wrong code, a new code after
+// the countdown, back to sign in).
+//   ELECTRON=... PLAYWRIGHT=... [SHOTS=<dir>] [SO_TEST_PORT=<p>] xvfb-run -a -s "-screen 0 1920x1080x24" node e2e-account.mjs
+// SO_TEST_PORT: the mock release server listens on p, the fake Supabase on p+1, the sign-in return path on p+2..p+4
+// (default: any free ports, and the launcher's own 47615-47617).
+// Each check prints PASS/FAIL; exit code = failures. SHOTS: sign-in, register, terms, finish, forgot, confirm in en and he.
 import fs from 'node:fs';
 import path from 'node:path';
 import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP } from './e2e-harness.mjs';
@@ -21,7 +26,8 @@ const waitFor = (fn, o = {}) => waitFor0(fn, { ...o, timeout: Math.max(o.timeout
 const iso = (d) => d.toISOString().slice(0, 10);
 const yearsAgo = (n) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - n); return d; };
 
-const fa = await new FakeAuth().start();
+const P0 = +(process.env.SO_TEST_PORT || 0);
+const fa = await new FakeAuth().start(P0 ? P0 + 1 : 0);
 const TERMS = fa.termsVersion;
 fa.addUser({ username: 'Selene', email: 'selene@example.com', password: 'selene-pass-7', birth_date: '1994-03-02', gender: 'female', terms_version: TERMS });
 fa.addUser({ username: 'Old_Timer', email: 'old_timer@players.serpents-oath.invalid', password: 'old-timer-pass1' }); // made in the game before: no age / terms
@@ -36,14 +42,15 @@ fs.writeFileSync(path.join(content, 'index.html'), `<!doctype html><meta charset
 fs.writeFileSync(path.join(content, 'game.js'), `window.__handed = JSON.stringify({ mode: window.soShell && soShell.mode, session: window.soShell && soShell.session });`);
 fs.writeFileSync(path.join(content, 'style.css'), 'body{background:#000}');
 fs.writeFileSync(path.join(content, 'fonts.css'), '/* fonts */');
-const server = await startWorld({ withClips: false });
+const server = await startWorld({ withClips: false, port: P0 });
 await publish(server, { content, tag: 'v40', round: 40, key: keys.priv, serial: 4000, launcherLatest: '1.2.0' });
 const games = await tmpdir('so-acct-games');
 const defaultDir = path.join(games, 'The Serpent\'s Oath');
 
-const ENV = { SO_LAUNCHER_TEST_AUTH: fa.url, SO_LAUNCHER_FAKE_BROWSER: '1' };
-async function launch(userData, { lang = 'en' } = {}) {
-  const r = await launch0({ server, userData, defaultDir, env: ENV, account: true, askLang: lang !== 'en' });
+const RESEND_MS = 4000; // the launcher's "send a new code" wait in this run (a minute in the real one)
+const ENV = { SO_LAUNCHER_TEST_AUTH: fa.url, SO_LAUNCHER_FAKE_BROWSER: '1', SO_LAUNCHER_TEST_RESEND_MS: String(RESEND_MS), ...(P0 ? { SO_LAUNCHER_TEST_LOOPBACK_PORTS: [P0 + 2, P0 + 3, P0 + 4].join() } : {}) };
+async function launch(userData, { lang = 'en', env = {} } = {}) {
+  const r = await launch0({ server, userData, defaultDir, env: { ...ENV, ...env }, account: true, askLang: lang !== 'en' });
   r.page.setDefaultTimeout(60000);
   if (lang !== 'en') { await r.page.waitForSelector('#lmodal', { state: 'visible' }); await r.page.click(`#lmodal [data-l=${lang}]`); await sleep(300); }
   return r;
@@ -70,6 +77,25 @@ async function fillReg(page, v) {
   if (v.terms != null) await page.setChecked('#gf-acceptTerms', v.terms);
 }
 const vault = (ud) => path.join(ud, 'launcher', 'account.dat');
+const setLang = async (page, l) => { await page.click('#lang'); await page.click(`#lang-menu [data-l=${l}]`); await sleep(300); };
+// the gender row: Male and Female side by side, together exactly as wide as "Other / prefer not to say" under them
+const genderRow = (page) => page.evaluate(() => {
+  const r = [...document.querySelectorAll('#g-form .g-pill span')].map((s) => s.getBoundingClientRect());
+  if (r.length !== 3) return { ok: false, detail: 'pills: ' + r.length };
+  const [m, f, o] = r, near = (x, y) => Math.abs(x - y) <= 1;
+  const ok = near(m.top, f.top) && o.top > m.bottom && near(Math.min(m.left, f.left), o.left) && near(Math.max(m.right, f.right), o.right) && near(m.width, f.width) && m.width > 40;
+  return { ok, detail: `male ${m.left | 0}-${m.right | 0} female ${f.left | 0}-${f.right | 0} other ${o.left | 0}-${o.right | 0}` };
+});
+// the brand panel: the crest, the name and the cinematic (the clip when the files are there, else its poster); no tagline
+const brand = (page) => page.evaluate(() => {
+  const fr = document.querySelector('#g-cine'), v = document.querySelector('#g-cine-v'), b = document.querySelector('.g-brand').getBoundingClientRect();
+  const r = fr.getBoundingClientRect(), cs = getComputedStyle(fr);
+  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent),
+    w: r.width, h: r.height, inside: r.top >= b.top && r.bottom <= b.bottom + 0.5 && r.left >= b.left && r.right <= b.right, bg: /val-cinematic\.jpg/.test(cs.backgroundImage),
+    still: fr.classList.contains('still'), paused: v.paused, muted: v.muted, loop: v.loop, t: v.currentTime, src: v.currentSrc, poster: v.poster, sources: [...v.querySelectorAll('source')].map((s) => s.getAttribute('src')),
+    fit: getComputedStyle(v).objectFit, shown: getComputedStyle(v).display !== 'none' };
+});
+const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.webm'));
 
 let app, page, a;
 try {
@@ -80,6 +106,20 @@ try {
   check('first page: a fresh launcher opens on the sign-in page, the launcher itself hidden', a.gate && !a.main && !a.logout);
   check('first page: Google and Facebook, Forgot password, Remember me (on by default)', await page.evaluate(() => !!document.querySelector('#g-alt .g-soc.google') && !!document.querySelector('#g-alt .g-soc.facebook') && !!document.querySelector('#g-form .g-forgot') && document.querySelector('#gf-remember').checked));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
+  let br = await brand(page);
+  check('brand panel: the crest and the name only (no tagline), then the cinematic, inside the panel', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.inside && br.h > 150 && Math.abs(br.w / br.h - 0.75) < 0.08, JSON.stringify({ texts: br.texts, w: br.w | 0, h: br.h | 0, inside: br.inside }));
+  check('cinematic: muted, looping, object-fit cover, the .webm then the .mp4, the poster behind', br.muted && br.loop && br.fit === 'cover' && br.bg && /val-cinematic\.jpg$/.test(br.poster) && br.sources.join() === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.sources));
+  if (HAS_CLIP) {
+    await waitFor(async () => { const x = await brand(page); return !x.paused && x.t > 0.2; }, { what: 'the cinematic playing', timeout: 15000 }).catch(() => null);
+    br = await brand(page);
+    check('cinematic: plays by itself (the clip is in the app)', !br.paused && br.t > 0.2 && /val-cinematic\.(webm|mp4)$/.test(br.src), `${br.paused} ${br.t} ${br.src}`);
+  } else check('cinematic: no clip in the app yet, the poster shows (no broken frame)', br.bg && br.shown, br.src || 'no source');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await sleep(300);
+  await page.click('#g-tab-register'); await onPage(page, 'register'); await page.click('#g-tab-signin'); await onPage(page, 'signin'); // (a redraw)
+  br = await brand(page);
+  check('cinematic: reduced motion -> the still (poster), no playback', br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await sleep(200);
+  await page.click('#g-tab-register'); await onPage(page, 'register'); await page.click('#g-tab-signin'); await onPage(page, 'signin');
   await shot(page, 'signin-en');
   a = await submit(page);
   check('sign in: empty fields are marked before anything is sent', a.page === 'signin' && /identifier/.test(a.bad) && /password/.test(a.bad) && /err/.test(a.kind), a.bad);
@@ -89,6 +129,8 @@ try {
 
   await page.click('#g-tab-register'); a = await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
+  let g = await genderRow(page);
+  check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
   await shot(page, 'register-en');
   a = await submit(page);
   check('register: an empty form marks every field (username, email, password, date, gender, terms)', ['username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
@@ -214,22 +256,107 @@ try {
   try { await app?.close(); } catch { /* */ }
 }
 
-// ============================================================== 7. Hebrew (right to left): the same pages
+// ============================================================== 7. "Confirm email" on: the code from the mail (Roy 31.10)
+fa.confirmEmail = true;
+try {
+  const ud = await tmpdir('so-acct-confirm');
+  ({ app, page } = await launch(ud));
+  await onPage(page, 'signin');
+  // Spanish first: the gender row there too
+  await setLang(page, 'es'); await page.click('#g-tab-register'); await onPage(page, 'register');
+  let g = await genderRow(page);
+  check('register (es): Hombre | Mujer exactly as wide as "Otro / prefiero no decirlo"', g.ok, g.detail);
+  await setLang(page, 'en'); await onPage(page, 'register');
+  await fillReg(page, { username: 'Ariadne_3', email: 'ariadne@example.com', password: 'Labyrinth-thread-5', password2: 'Labyrinth-thread-5', birth: iso(yearsAgo(22)), gender: 'female', terms: true });
+  await page.click('#g-form .g-go');
+  a = await onPage(page, 'confirm');
+  const cp = () => page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, sub: document.querySelector('#g-sub').textContent, code: !!document.querySelector('#g-form input.g-code[autocomplete=one-time-code][inputmode=numeric]'),
+    focus: document.activeElement && document.activeElement.name, rs: document.querySelector('#g-alt .g-resend')?.textContent || '', rdis: !!document.querySelector('#g-alt .g-resend')?.disabled, back: !!document.querySelector('#g-alt .g-back'),
+    tabs: !document.querySelector('#g-tabs').hidden }));
+  let c = await cp();
+  check('confirm: register -> "Check your email": the address, a code field (focused), no tabs, no session yet', /Check your email/.test(c.h) && c.sub.includes('ariadne@example.com') && c.code && c.focus === 'code' && !c.tabs && !a.main && !a.logout && fa.byEmail('ariadne@example.com').unconfirmed, JSON.stringify(c));
+  check('confirm: "Send a new code" waits, counting down; "Back to sign in" is there', c.rdis && /\d:\d\d/.test(c.rs) && c.back, c.rs);
+  await page.fill('#g-form .g-code', '12ab');
+  a = await submit(page);
+  check('confirm: a code that is not 6-8 digits is caught before anything is sent', a.bad === 'code' && /6–8 digits/.test(a.errs.code) && !fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup'), JSON.stringify(a.errs));
+  const first = fa.lastCode('ariadne@example.com');
+  await page.fill('#g-form .g-code', first === '000000' ? '111111' : '000000');
+  a = await submit(page);
+  check('confirm: a wrong code is refused with a clear message, the field marked', a.page === 'confirm' && a.bad === 'code' && /isn't right/.test(a.msg) && /err/.test(a.kind), a.msg);
+  await waitFor(() => page.evaluate(() => !document.querySelector('#g-alt .g-resend').disabled), { what: '"send a new code" ready', timeout: RESEND_MS + 5000 });
+  c = await cp();
+  check('confirm: after the countdown the button says "Send a new code"', c.rs === 'Send a new code', c.rs);
+  await page.click('#g-alt .g-resend'); await settle(page); await sleep(200);
+  a = await acct(page); c = await cp();
+  const second = fa.lastCode('ariadne@example.com');
+  check('confirm: "Send a new code" mails a new code, says so, and waits again', second !== first && /ok/.test(a.kind) && /new code/i.test(a.msg) && c.rdis && /\d:\d\d/.test(c.rs), a.msg + ' | ' + c.rs);
+  await page.fill('#g-form .g-code', first);
+  a = await submit(page);
+  check('confirm: the older code no longer works', a.page === 'confirm' && a.bad === 'code');
+  await page.fill('#g-form .g-code', second.slice(0, 3) + ' ' + second.slice(3)); // (as pasted from some mail apps)
+  await page.click('#g-form .g-go');
+  a = await signedIn(page);
+  check('confirm: the right code -> signed in, the launcher, the account name in the footer', a.name === 'Ariadne_3' && !fa.byEmail('ariadne@example.com').unconfirmed, a.name);
+  check('confirm: remember me (from the register form) kept the session', fs.existsSync(vault(ud)));
+  await page.click('#logout'); await onPage(page, 'signin');
+
+  // an account that never confirmed: back to sign in, then signing in leads to the same code page (with a new code)
+  await page.click('#g-tab-register'); await onPage(page, 'register');
+  await fillReg(page, { username: 'Theseus_8', email: 'theseus@example.com', password: 'Minotaur-maze-21', password2: 'Minotaur-maze-21', birth: iso(yearsAgo(31)), gender: 'other', terms: true });
+  await page.click('#g-form .g-go'); await onPage(page, 'confirm');
+  await page.click('#g-alt .g-back');
+  a = await onPage(page, 'signin');
+  check('confirm: "Back to sign in" -> the sign-in page with the address filled in', (await page.inputValue('#g-form input[name=identifier]')) === 'theseus@example.com');
+  const mails = fa.mail.filter((m) => m.kind === 'confirm').length;
+  await page.fill('#g-form input[name=identifier]', 'Theseus_8'); await page.fill('#g-form input[name=password]', 'Minotaur-maze-21');
+  await page.click('#g-form .g-go');
+  a = await onPage(page, 'confirm');
+  c = await cp();
+  check('confirm: signing in (by username) with an unconfirmed address -> the code page, a new code mailed', /isn't confirmed yet/.test(c.sub) && c.sub.includes('theseus@example.com') && fa.mail.filter((m) => m.kind === 'confirm').length === mails + 1, c.sub);
+  await page.fill('#g-form .g-code', fa.lastCode('theseus@example.com'));
+  await page.click('#g-form .g-go');
+  a = await signedIn(page);
+  check('confirm: its code -> signed in', a.name === 'Theseus_8');
+  await app.close();
+} catch (e) {
+  check('confirm crashed', false, String(e.stack || e).slice(0, 600));
+  try { if (page) await page.screenshot({ path: path.join(SHOTS || '/tmp', 'e2e-account-confirm-crash.png') }); } catch { /* */ }
+  try { await app?.close(); } catch { /* */ }
+}
+
+// ============================================================== 8. Hebrew (right to left): the same pages
 try {
   const ud = await tmpdir('so-acct-he');
   fa.oauthIdentity.google = { email: 'he.player@gmail.com', name: 'He Player' };
-  ({ app, page } = await launch(ud, { lang: 'he' }));
+  ({ app, page } = await launch(ud, { lang: 'he', env: { SO_LAUNCHER_TEST_RESEND_MS: '' } })); // (the real minute: the code page's shots show it)
   a = await onPage(page, 'signin');
   check('Hebrew: the sign-in page, right to left, in Hebrew', a.dir === 'rtl' && /[֐-׿]/.test(await page.textContent('#g-h')));
   await shot(page, 'signin-he');
+  const brh = await brand(page);
+  check('Hebrew: the brand panel has the name and the cinematic, no tagline', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150);
   await page.click('#g-tab-register'); await onPage(page, 'register');
-  await page.fill('#g-form input[name=password]', 'Gorgon-shield-77');
-  await page.click('#g-form .g-go'); await settle(page);
+  await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
+  const gh = await genderRow(page);
+  check('register (he): זכר | נקבה exactly as wide as "אחר / מעדיפים לא לומר"', gh.ok, gh.detail);
   await shot(page, 'register-he');
+  await page.click('#g-form .g-go'); await settle(page);
+  await shot(page, 'register-he-errors');
   await page.click('#g-form [data-doc=terms]'); await page.waitForSelector('#legal', { state: 'visible' });
   check('Hebrew: the terms in Hebrew', /תנאי/.test(await page.textContent('#legal-h')));
   await shot(page, 'terms-he');
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); await sleep(200);
+  // the code page in Hebrew (the address stays left to right)
+  await fillReg(page, { username: 'Hermia_5', email: 'hermia@example.com', password: 'Olive-grove-88', password2: 'Olive-grove-88', birth: iso(yearsAgo(19)), gender: 'female', terms: true });
+  await page.click('#g-form .g-go');
+  await onPage(page, 'confirm');
+  const ch = await page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, addr: document.querySelector('#g-sub bdi')?.textContent, dir: document.querySelector('#g-sub bdi')?.dir, codeDir: document.querySelector('#g-form .g-code')?.dir }));
+  check('Hebrew: the code page in Hebrew, the address and the code left to right', /אימייל/.test(ch.h) && ch.addr === 'hermia@example.com' && ch.dir === 'ltr' && ch.codeDir === 'ltr', JSON.stringify(ch));
+  await shot(page, 'confirm-he');
+  await setLang(page, 'en'); await onPage(page, 'confirm'); await shot(page, 'confirm-en');
+  await setLang(page, 'he'); await onPage(page, 'confirm');
+  await page.fill('#g-form .g-code', '000000'); a = await submit(page);
+  check('Hebrew: a wrong code, in Hebrew', a.bad === 'code' && /[֐-׿]/.test(a.msg), a.msg);
+  await page.click('#g-alt .g-back'); await onPage(page, 'signin');
   await page.click('#g-tab-signin'); await onPage(page, 'signin');
   await page.click('#g-form .g-forgot'); await onPage(page, 'forgot');
   await shot(page, 'forgot-he');

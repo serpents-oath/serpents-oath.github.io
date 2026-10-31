@@ -19,9 +19,10 @@ export const SITE = process.env.SITE_DIR || '/home/claude/wt/site-r33';
 export const PLATFORMS = 'win32-x64,darwin-arm64,darwin-x64,linux-x64';
 
 // A mock "GitHub + site": releases/download/<tag>/..., releases/latest/download/... (302), site/updates.js, site/assets/clip-*
-export async function startWorld({ withClips = true } = {}) {
+// port: a fixed one (default SO_TEST_PORT, else any free port), for a shared box that keeps each run to its own ports
+export async function startWorld({ withClips = true, port = +(process.env.SO_TEST_PORT || 0) } = {}) {
   const root = await tmpdir('so-world');
-  const server = await new MockServer(root).start();
+  const server = await new MockServer(root).start(port);
   await fsp.mkdir(path.join(root, 'site', 'assets'), { recursive: true });
   await fsp.copyFile(path.join(SITE, 'updates.js'), path.join(root, 'site', 'updates.js'));
   if (withClips) for (const f of fs.readdirSync(path.join(SITE, 'assets')).filter((n) => /^clip-.*\.(webm|jpg)$/.test(n))) await fsp.copyFile(path.join(SITE, 'assets', f), path.join(root, 'site', 'assets', f));

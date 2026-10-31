@@ -17,7 +17,7 @@ const FIELD = {
   USERNAME_TAKEN: 'username', USERNAME_INVALID: 'username', EMAIL_TAKEN: 'email', EMAIL_INVALID: 'email',
   TOO_YOUNG: 'birthDate', BIRTH_DATE_INVALID: 'birthDate', BIRTH_DATE_LOCKED: 'birthDate', GENDER_INVALID: 'gender',
   TERMS_REQUIRED: 'acceptTerms', TERMS_OUTDATED: 'acceptTerms', BAD_CREDENTIALS: 'password', PASSWORD_WEAK: 'password',
-  SAME_PASSWORD: 'password', CODE_INVALID: 'code',
+  SAME_PASSWORD: 'password', CODE_INVALID: 'code', CODE_WRONG: 'code', CODE_EXPIRED: 'code',
 };
 const fail = (e) => {
   const code = e instanceof AuthError || (e && typeof e.code === 'string') ? String(e.code) : 'ERROR';
@@ -27,14 +27,18 @@ const fail = (e) => {
 const nfkc = (s) => String(s == null ? '' : s).trim().normalize('NFKC');
 
 class Account extends EventEmitter {
-  constructor({ auth, vault, openUrl, legal, loopback = startLoopback, today = () => new Date(), loopTexts = () => ({}), log = () => {} }) {
+  // resendCooldownMs: how long "Send a new code" waits (Supabase sends one mail a minute per address); codeTtlMs: how long a
+  // confirmation code lives (the project's "Email OTP Expiration", 1 hour by default): a refused code older than that is
+  // "expired", a younger one "wrong" (Supabase answers the same for both)
+  constructor({ auth, vault, openUrl, legal, loopback = startLoopback, today = () => new Date(), now = () => Date.now(), resendCooldownMs = 60000, codeTtlMs = 3600000, loopTexts = () => ({}), log = () => {} }) {
     super();
-    Object.assign(this, { auth, vault, openUrl, legal, loopback, today, loopTexts, log });
+    Object.assign(this, { auth, vault, openUrl, legal, loopback, today, now, resendCooldownMs, codeTtlMs, loopTexts, log });
     this.session = null; this.profile = null; this.remember = false; this.saved = null;
     this.status = 'unknown'; // unknown | checking | signed-out | incomplete | signed-in | offline | confirm | skipped
     this.pending = null; // { kind: 'oauth' | 'recovery', close() }
     this.recovery = null; // { email, link: false | true, session }
     this.confirmEmail = null; this.notice = null; this.busy = null; this.refreshing = null;
+    this.confirm = null; // { email, remember, from: 'register' | 'signin', sentAt (ms | null), resendAt (ms) }
   }
 
   // what the page may know (never a token)
@@ -54,6 +58,7 @@ class Account extends EventEmitter {
       oauth: this.pending && this.pending.kind === 'oauth' ? this.pending.provider : null,
       recovery: this.recovery ? { email: this.recovery.email, link: !!this.recovery.session } : null,
       confirmEmail: this.confirmEmail,
+      confirm: this.confirm ? { email: this.confirm.email, from: this.confirm.from, resendAt: this.confirm.resendAt, sent: !!this.confirm.sentAt } : null,
     };
   }
   _set(patch) { Object.assign(this, patch); this.emit('change', this.view()); }
@@ -65,7 +70,7 @@ class Account extends EventEmitter {
     catch (e) { this.log('vault save', e.message); }
   }
   async _adopt(session, remember) {
-    this.session = session; this.remember = !!remember; this.saved = null; this.confirmEmail = null; this.notice = null;
+    this.session = session; this.remember = !!remember; this.saved = null; this.confirmEmail = null; this.confirm = null; this.notice = null;
     if (!this.remember) this.vault.clear();
     await this._loadStatus();
   }
@@ -140,7 +145,14 @@ class Account extends EventEmitter {
         email = await this.auth.loginEmail(nfkc(id), f.password);
         if (!email) return { ok: false, error: 'BAD_CREDENTIALS', fields: { password: 'BAD_CREDENTIALS' } };
       }
-      await this._adopt(await this.auth.signInPassword(email, f.password), f.remember === true);
+      let s;
+      try { s = await this.auth.signInPassword(email, f.password); }
+      catch (e) {
+        // the right password, but the address was never confirmed: the code page (with a fresh code: the first may be gone)
+        if (e instanceof AuthError && e.code === 'EMAIL_NOT_CONFIRMED') return this._toConfirm(email, f.remember === true, 'signin');
+        throw e;
+      }
+      await this._adopt(s, f.remember === true);
       return { ok: true, status: this.status };
     });
   }
@@ -159,14 +171,68 @@ class Account extends EventEmitter {
         email: String(f.email).trim(), password: f.password,
         data: { username, birth_date: f.birthDate, gender: f.gender, terms_version: this.legal.version },
       });
-      if (!r.session) { this._set({ status: 'confirm', confirmEmail: String(f.email).trim() }); return { ok: true, confirm: true }; }
+      if (!r.session) return this._toConfirm(String(f.email).trim(), f.remember === true, 'register');
       await this._adopt(r.session, f.remember === true);
       return { ok: true, status: this.status };
     });
   }
-  // the project asks to confirm the address: back to sign in (with the address filled in), or send the mail again
-  backFromConfirm() { this._set({ status: 'signed-out' }); }
-  resendConfirm() { return this._run('resend', async () => { if (this.confirmEmail) await this.auth.resend(this.confirmEmail); return { ok: true }; }); }
+
+  // ---------- confirm the address: the code from Supabase's "Confirm signup" mail (Roy 31.10) ----------
+  // Register (the project has "Confirm email" on: no session yet) and sign-in with an unconfirmed address both land here.
+  // From sign-in a new mail is asked for first (the first code may have expired, or the mail been lost).
+  async _toConfirm(email, remember, from) {
+    const now = this.now();
+    this.confirm = { email, remember: !!remember, from, sentAt: from === 'register' ? now : null, resendAt: from === 'register' ? now + this.resendCooldownMs : 0 };
+    if (from === 'signin') {
+      try { await this.auth.resend(email); this.confirm.sentAt = now; this.confirm.resendAt = now + this.resendCooldownMs; }
+      catch (e) {
+        this.log('confirm: resend', e && e.code);
+        // Supabase sent one moments ago (and says how long to wait): that one is fresh
+        if (e instanceof AuthError && e.code === 'RATE_LIMITED') { this.confirm.sentAt = now; this.confirm.resendAt = now + (e.wait ? e.wait * 1000 : this.resendCooldownMs); }
+      }
+    }
+    this.session = null;
+    this._set({ status: 'confirm', confirmEmail: email });
+    return { ok: true, confirm: true, sent: !!this.confirm.sentAt };
+  }
+  verifyConfirm(f) {
+    return this._run('verify', async () => {
+      const c = this.confirm;
+      if (!c || this.status !== 'confirm') return { ok: false, error: 'NO_CONFIRM' };
+      const p = R.codeProblem(f && f.code);
+      if (p) return { ok: false, error: 'FORM', fields: { code: p } };
+      let s;
+      try { s = await this.auth.verifySignup(c.email, R.cleanCode(f.code)); }
+      catch (e) {
+        if (!(e instanceof AuthError) || e.code !== 'CODE_INVALID') throw e;
+        const code = !c.sentAt ? 'CODE_INVALID' : this.now() - c.sentAt > this.codeTtlMs ? 'CODE_EXPIRED' : 'CODE_WRONG';
+        return { ok: false, error: code, fields: { code } };
+      }
+      // (the address is confirmed now: if the account cannot be read just yet, a plain sign-in works next)
+      try { await this._adopt(s, c.remember); }
+      catch (e) { this.confirm = null; this.session = null; this._set({ status: 'signed-out', confirmEmail: null }); throw e; }
+      return { ok: true, status: this.status };
+    });
+  }
+  // a new code (not before the cooldown: Supabase refuses it anyway, and says how long is left)
+  resendConfirm() {
+    return this._run('resend', async () => {
+      const c = this.confirm;
+      if (!c || this.status !== 'confirm') return { ok: false, error: 'NO_CONFIRM' };
+      const now = this.now();
+      if (c.resendAt > now) return { ok: false, error: 'RESEND_WAIT', wait: Math.ceil((c.resendAt - now) / 1000) };
+      try { await this.auth.resend(c.email); }
+      catch (e) {
+        if (e instanceof AuthError && e.code === 'RATE_LIMITED' && e.wait) { c.resendAt = now + e.wait * 1000; this.emit('change', this.view()); return { ok: false, error: 'RESEND_WAIT', wait: e.wait }; }
+        throw e;
+      }
+      c.sentAt = now; c.resendAt = now + this.resendCooldownMs;
+      this.emit('change', this.view());
+      return { ok: true };
+    });
+  }
+  // back to sign in (the page fills in the address); the account stays as it is, waiting for its code
+  backFromConfirm() { this.confirm = null; this._set({ status: 'signed-out', confirmEmail: null }); }
 
   // ---------- Google / Facebook: the system browser, PKCE, a loopback redirect ----------
   oauth(provider, { remember = false } = {}) {
@@ -245,7 +311,7 @@ class Account extends EventEmitter {
       const viaLink = !!this.recovery.session;
       const fields = R.resetProblems({ ...f, email: this.recovery.email, code: viaLink ? '000000' : f.code });
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
-      const s = viaLink ? this.recovery.session : await this.auth.verifyRecovery(this.recovery.email, String(f.code).trim());
+      const s = viaLink ? this.recovery.session : await this.auth.verifyRecovery(this.recovery.email, R.cleanCode(f.code));
       await this.auth.updatePassword(s.access_token, f.password);
       this._cancelPending(); this.recovery = null;
       await this._adopt(s, f.remember === true);
@@ -259,8 +325,8 @@ class Account extends EventEmitter {
     const s = this.session;
     this._cancelPending();
     this.vault.clear();
-    this.session = null; this.profile = null; this.saved = null; this.remember = false; this.recovery = null;
-    this._set({ status: 'signed-out', notice: 'SIGNED_OUT' });
+    this.session = null; this.profile = null; this.saved = null; this.remember = false; this.recovery = null; this.confirm = null;
+    this._set({ status: 'signed-out', notice: 'SIGNED_OUT', confirmEmail: null });
     if (s && server) { try { await this.auth.logout(s.access_token); } catch { /* offline, or already gone */ } }
     return { ok: true };
   }

@@ -25,6 +25,7 @@ const { defaultInstallDir } = require('./lib/paths');
 const { createAuth } = require('./lib/auth');
 const { createVault } = require('./lib/vault');
 const { Account } = require('./lib/account');
+const { startLoopback } = require('./lib/loopback');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -74,6 +75,9 @@ function start() {
     // Google / Facebook open in the player's own browser (never inside the launcher); a test run "clicks through" instead
     openUrl: (u) => (env('SO_LAUNCHER_FAKE_BROWSER') ? net.fetch(u).then((r) => r.text()) : shell.openExternal(u)),
     legal: LEGAL,
+    // test runs only (with the fake Supabase): a short "send a new code" wait, and the return ports the test may use
+    ...(env('SO_LAUNCHER_TEST_AUTH') && env('SO_LAUNCHER_TEST_RESEND_MS') ? { resendCooldownMs: +env('SO_LAUNCHER_TEST_RESEND_MS') } : {}),
+    ...(env('SO_LAUNCHER_TEST_AUTH') && env('SO_LAUNCHER_TEST_LOOPBACK_PORTS') ? { loopback: (o) => startLoopback({ ...o, ports: env('SO_LAUNCHER_TEST_LOOPBACK_PORTS').split(',').map(Number) }) } : {}),
     loopTexts: () => ({ lang: model.lang || 'en', ...(LOOP_TEXT[model.lang] || LOOP_TEXT.en) }),
     log: (...a) => log('account', ...a),
   });
@@ -382,6 +386,7 @@ function start() {
       case 'end-reset': return account.endRecovery();
       case 'confirm-back': account.backFromConfirm(); return { ok: true };
       case 'resend': return account.resendConfirm();
+      case 'verify': return account.verifyConfirm(f);
       case 'retry': await account.retry(); return { ok: true };
       case 'to-signin': account.backFromConfirm(); return { ok: true };
       case 'signout':
