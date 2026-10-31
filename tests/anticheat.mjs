@@ -11,7 +11,8 @@
 //          world are alerted, the whole game gets the 'ac_ban' line, the email goes to pg_net (a stub records it); a
 //          witness never bans or broadcasts (GMs alerted only); a GM (unlocked or private.gm_accounts) is exempt; /unban.
 //          The first checks above run with ban_on 'critical' (the first policy) so their counts stay meaningful.
-//   node tests/anticheat.mjs [sql|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
+//   notice js/online/acnotice.js in node: the he/en/es lines, a friendly name per server kind, the listeners.
+//   node tests/anticheat.mjs [sql|notice|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
 // Prints one line per check and "ANTICHEAT: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 import { startPg, pgAvailable } from './sql/pg.mjs';
@@ -279,6 +280,41 @@ if (want('sql')) {
   }
 }
 
+// ------------------------------------------------------------------------------------------------ notice
+// js/online/acnotice.js in node (no browser): the three languages, the friendly names, the listeners
+if (want('notice')) {
+  globalThis.document ||= { documentElement: {} };
+  const { setLang } = await import(path.join(ROOT, 'js/i18n.js'));
+  const N = await import(path.join(ROOT, 'js/online/acnotice.js'));
+  const POL = readFileSync(path.join(ROOT, 'server/supabase/migrations', POLICY), 'utf8');
+  const serverKinds = [...new Set([...MIG.matchAll(/ac_flag\([^;]*?'([a-z_]+)',\s*(?:'[a-z]+'|case[^;]*?end),[^;]*?'(save|progress)'\)/gs)].map((m) => m[1]))];
+  ok('notice: every kind the server flags itself (that bans) has a friendly name', serverKinds.length >= 8 && serverKinds.every((k) => N.OFFENCE[k]), serverKinds);
+  const line = { n: 'Sinon', k: 'item_rate', min: null };
+  setLang('he'); const he = N.banLine(line);
+  setLang('es'); const es = N.banLine(line);
+  setLang('en'); const en = N.banLine(line);
+  ok('notice: the game-wide line in Hebrew, Spanish and English (Roy\'s words: offence, the suspicions, until further notice)',
+    he === 'השחקן "Sinon" ביצע עבירה "צבירת חפצים מהירה מדי" לפי החשדות, ויורחק עד להודעה חדשה.'
+    && es === 'El jugador "Sinon" cometió la infracción "obtener objetos demasiado rápido", según las sospechas, y queda expulsado hasta nuevo aviso.'
+    && en === 'Player "Sinon" committed the offence "gaining items impossibly fast", according to the suspicions, and is banned until further notice.', { he, es, en });
+  ok('notice: a timed ban says how long; an unknown kind reads "abnormal activity"; a name cannot reorder the line', /banned for 5 minutes/.test(N.banLine({ ...line, min: 5 }))
+    && /abnormal activity/.test(N.banLine({ n: 'x', k: 'zzz' })) && !/‮/.test(N.banLine({ n: 'a‮b', k: 'item_rate' })));
+  const subs = new Map(), lines = [], banned = [];
+  const rt = { meId: () => 'me1', on: (topic, fn) => { subs.set(topic, fn); return () => subs.delete(topic); } };
+  const h = N.installAcNotice({ system: (t, bad) => lines.push([t, !!bad]) }, rt, { onBanned: (t) => banned.push(t) });
+  subs.get('chat:global')(line, { event: 'ac_ban', signed: false });
+  subs.get('chat:global')(line, { event: 'ac_ban', signed: true }); // (a player's signed message: never)
+  subs.get('chat:global')({ text: 'hi' }, { event: 'msg', signed: false });
+  ok('notice: chat:global ac_ban -> one red system line; signed or other events ignored', lines.length === 1 && lines[0][0] === en && lines[0][1] === true, lines);
+  subs.get('player:me1')({ n: 'Kapaneus', k: 'witness_speed', sev: 'low', src: 'witness', ban: false }, { event: 'ac_alert', signed: false });
+  ok('notice: a GM alert (witness: alert only, no ban)', lines.length === 2 && /alert only/.test(lines[1][0]) && /Kapaneus/.test(lines[1][0]));
+  subs.get('player:me1')({ k: 'exp_blatant', min: null }, { event: 'ac_ban', signed: false });
+  ok('notice: my own ban -> the line and onBanned (the layer leaves the world)', banned.length === 1 && /banned from the online world until further notice/.test(banned[0]) && /forged experience/.test(banned[0]));
+  h.dispose();
+  ok('notice: dispose removes the listeners', subs.size === 0);
+  ok('notice: the server sends exactly these events', /'ac_ban', 'chat:global'/.test(POL) && /'ac_ban', 'player:'/.test(POL) && /'ac_alert', 'player:'/.test(POL));
+}
+
 // ------------------------------------------------------------------------------------------------ lists
 if (want('lists')) {
   const srv = await serve(ROOT, PORT), browser = await browserUp();
@@ -286,13 +322,16 @@ if (want('lists')) {
     const { page } = await openGame(browser, PORT, { mode: 'online', lvl: 40 });
     const G = await page.evaluate(async () => {
       const { ITEMS } = await import('/js/weapons.js'), { WITNESS } = await import('/js/online/avatars.js');
-      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS };
+      const layer = await import('/js/online/layer.js'), { helpLines } = await import('/js/admindrop.js'), N = await import('/js/online/acnotice.js');
+      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS, layer: typeof layer.startOnlineLayer === 'function',
+        help: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
     const sql = sqlItems.map(([i, k]) => `${i}:${k}`).sort();
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));
+    ok('lists: the online layer loads with the ban notices; /? lists /unban, /bans and /gm; a ban line renders in the page', G.layer && /\/unban/.test(G.help) && /\/bans/.test(G.help) && /\/gm/.test(G.help) && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
     ok('lists: the witness rule is the documented one (120 m/s, 4 in a row, over 1 s, once per 300 s a player)', G.witness?.speed === 120 && G.witness.run === 4 && G.witness.span === 1000 && G.witness.gap === 300000, G.witness);
   } finally { await browser.close(); srv.close(); }
 }

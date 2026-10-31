@@ -52,6 +52,18 @@ export const DROP_TEXT = {
   helpW: L(`${C('/w')} שם הודעה: לחישה · ${C('/r')} הודעה: תשובה ללחישה האחרונה`, '/w name message: whisper · /r message: answer the last whisper'),
   helpAdmin: L(`${C('/admin')} קוד: פתיחת מצב אדמין (נבדק בשרת) · ${C('/admin off')}`, '/admin code: unlock admin (checked on the server) · /admin off'),
   adminTag: L('(אדמין)', '(admin)'),
+  // the anticheat (GMs): /unban, /bans, /gm
+  unbanUsage: L(`${C('/unban')} שם   (שם דמות או שם משתמש)`, '/unban name   (a character\'s name or a username)'),
+  unbanned: (n) => L(`ההרחקה של "${n}" הוסרה.`, `"${n}" is no longer banned.`),
+  notBanned: (n) => L(`"${n}" לא מורחק כרגע.`, `"${n}" is not banned right now.`),
+  noBans: L('אין מורחקים כרגע.', 'No one is banned right now.'),
+  noPlayer: L('אין שחקן בשם הזה.', 'There is no player by that name.'),
+  gmUsage: L(`${C('/gm add')} שם · ${C('/gm remove')} שם · ${C('/gm list')}`, '/gm add name · /gm remove name · /gm list'),
+  gmAdded: (n) => L(`"${n}" סומן כ-GM (פטור מהאנטי-צ'יט, מקבל התראות).`, `"${n}" is now a GM (exempt from the anticheat, gets its alerts).`),
+  gmRemoved: (n) => L(`"${n}" כבר לא GM.`, `"${n}" is no longer a GM.`),
+  gmNot: (n) => L(`"${n}" לא היה GM.`, `"${n}" was not a GM.`),
+  noGms: L('אין חשבונות GM מסומנים (רק אדמינים פתוחים).', 'No accounts are marked GM (only unlocked admins).'),
+  helpAc: L(`${C('/flags')} [low|medium|high] · ${C('/bans')} · ${C('/unban')} שם · ${C('/gm add|remove|list')} שם`, '/flags [low|medium|high] · /bans · /unban name · /gm add|remove|list name'),
 };
 
 // ------------------------------------------------------------------ the names
@@ -163,7 +175,7 @@ function dropRun(g, args) {
 // "/?": the codes (campaign) or the chat's commands (online), one line each
 export function helpLines({ online, codes = [] } = {}) {
   const out = [t(DROP_TEXT.helpHead)];
-  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, `${t(DROP_TEXT.helpAc)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
   out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
   if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
   return out.map(rtl);
@@ -179,6 +191,7 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
     return false;
   }
   const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
+  const acErr = (e) => t(e?.code === 'NOT_ADMIN' ? DROP_TEXT.admin : e?.code === 'NO_SUCH_PLAYER' ? DROP_TEXT.noPlayer : DROP_TEXT.adminNet);
   const offs = [
     chat.registerCommand('?', () => { say(helpLines({ online: true })); }),
     chat.registerCommand('help', () => { say(helpLines({ online: true })); }),
@@ -204,6 +217,28 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       catch (e) { return say(e?.code === 'NOT_ADMIN' ? t(DROP_TEXT.admin) : t(DROP_TEXT.adminNet), true); }
       if (!Array.isArray(r) || !r.length) return say('anticheat: -');
       say(r.map((f) => `${String(f.at || '').slice(5, 16).replace('T', ' ')} ${f.severity} ${f.kind} ${f.name || f.username || '?'}${f.kicked ? ' [kicked]' : ''} ${JSON.stringify(f.detail || {}).slice(0, 80)}`));
+    }),
+    // ANTICHEAT ban policy (20261110160000_anticheat_ban_policy.sql): "/unban name", "/bans" (GMs), "/gm add|remove|list name" (admins)
+    chat.registerCommand('unban', async ({ args }) => {
+      const name = String(args || '').trim();
+      if (!name) return say(t(DROP_TEXT.unbanUsage), true);
+      let r; try { r = await rt.rpc('admin_anticheat_unban', { p_name: name }); } catch (e) { return say(acErr(e), true); }
+      say(t(r?.lifted ? DROP_TEXT.unbanned(name) : DROP_TEXT.notBanned(name)));
+    }),
+    chat.registerCommand('bans', async () => {
+      let r; try { r = await rt.rpc('admin_anticheat_bans', {}); } catch (e) { return say(acErr(e), true); }
+      if (!Array.isArray(r) || !r.length) return say(t(DROP_TEXT.noBans));
+      say(r.map((b) => `${String(b.at || '').slice(5, 16).replace('T', ' ')} ${b.names || b.username || '?'} (${b.username || ''}) ${b.reason || ''} ${b.until ? '-> ' + String(b.until).slice(5, 16).replace('T', ' ') : '∞'}`));
+    }),
+    chat.registerCommand('gm', async ({ args }) => {
+      const [sub = '', ...rest] = String(args || '').trim().split(/\s+/), name = rest.join(' ');
+      const op = sub.toLowerCase();
+      if (!['add', 'remove', 'list'].includes(op) || (op !== 'list' && !name)) return say(t(DROP_TEXT.gmUsage), true);
+      try {
+        if (op === 'list') { const r = await rt.rpc('admin_gm_list', {}); return say(Array.isArray(r) && r.length ? r.map((g) => `GM: ${g.username || '?'}${g.names ? ' (' + g.names + ')' : ''}`) : [t(DROP_TEXT.noGms)]); }
+        if (op === 'add') { await rt.rpc('admin_gm_add', { p_name: name }); return say(t(DROP_TEXT.gmAdded(name))); }
+        const r = await rt.rpc('admin_gm_remove', { p_name: name }); return say(t(r ? DROP_TEXT.gmRemoved(name) : DROP_TEXT.gmNot(name)));
+      } catch (e) { return say(acErr(e), true); }
     }),
   ];
   return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };

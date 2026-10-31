@@ -20,8 +20,10 @@ import { installInspect } from './inspect.js';
 import { installTrade } from './trade.js';
 import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
+import { installAcNotice } from './acnotice.js'; // Roy 31.10: the anticheat's ban line to everyone, GM alerts, my own ban
+import { errorText } from './messages.js';
 import { online as client } from './client.js';
-import { t } from '../i18n.js';
+import { t, LANG } from '../i18n.js';
 import { L } from '../text.js';
 
 const S = {
@@ -48,13 +50,18 @@ export function startOnlineLayer(g, { audio } = {}) {
   const inspect = installInspect(g, rt, { registerAction, sfx }); // Roy 29.10: Info on a player (her figure, level, job, what she wears)
   const trade = installTrade(g, rt, { registerAction, sfx }); // Roy 29.10: Trade with a player (the server makes it: trade.js)
 
-  let busy = false, parked = false;
+  let busy = false, parked = false, kickedSaid = false;
   async function up() {
     clearTimeout(retryT); retryT = null;
     if (busy) return; busy = true;
     const ok = await rt.connect({ g }).finally(() => { busy = false; });
     if (!ok) {
       if (['SIGNED_OUT', 'NOT_CONFIGURED', 'NO_CHARACTER', 'NO_CRYPTO'].includes(rt.lastError)) return; // (a dev start with no account or character: nothing to join)
+      if (rt.lastError === 'KICKED') { // (the anticheat: banned until a GM lifts it; asked again every few minutes, quietly)
+        if (!kickedSaid) { kickedSaid = true; g.ui?.toast?.(errorText('KICKED', LANG), 10000); }
+        retryT = setTimeout(up, 5 * 60000);
+        return;
+      }
       if (tries++ === 0) g.ui?.toast?.(t(S.down), 4000);
       retryT = setTimeout(up, Math.min(60000, 5000 * tries));
       return;
@@ -64,13 +71,15 @@ export function startOnlineLayer(g, { audio } = {}) {
     menu ||= createPlayerMenu(g, rt, avatars, { sfx });
     rt.chat = chat;
     if (!chat._admin) chat._admin = installAdminChat(chat, g, rt, { client });
+    if (!chat._ac) chat._ac = installAcNotice(chat, rt, { sfx, onBanned: (text) => { kickedSaid = true; g.ui?.toast?.(text, 10000); rt.disconnect(); retryT = setTimeout(up, 5 * 60000); } });
+    kickedSaid = false;
     if (tries) chat.system(t(S.back)); else chat.system(t(CHAT_TEXT.joined));
     tries = 0;
   }
   // another character (Back to title, then another hero entered): everything bound to the old one goes, and the layer
   // connects again as the new one
   async function restart() {
-    chat?.dispose(); chat = null; translate?.dispose(); translate = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
+    chat?._ac?.dispose(); chat?.dispose(); chat = null; translate?.dispose(); translate = null; menu?.dispose(); menu = null; rt.chat = null; tries = 0;
     await rt.disconnect();
     return up();
   }
