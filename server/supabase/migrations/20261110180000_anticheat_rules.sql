@@ -13,7 +13,14 @@
 --      by players, not by unlocked admins): they are granted to service_role only and refuse any call that carries a
 --      player's JWT (FORBIDDEN). Roy runs them in the SQL editor:  select public.admin_gm_add('name', 'note');
 --      The chat's /gm is gone (js/admindrop.js). The admin code was already SQL-only (admin_set_code: service_role, and it
---      refuses a player's JWT); "/admin <code>" still unlocks the admin commands (/drop) for the one who types it.
+--      refuses a player's JWT).
+--      WHO MAY UNLOCK ADMIN is SQL-only too (the coordinator, for Roy, 31.10): private.admin_accounts lists the accounts
+--      allowed; "/admin <code>" (admin_unlock) works only for an account on the list AND with the right code. An account
+--      not on the list gets {ok: false, error: 'NOT_ALLOWED'} (the code is not even compared, no try is counted). AN EMPTY
+--      LIST MEANS NOBODY CAN UNLOCK, and this file takes admin away from every unlocked account not on the list (also on
+--      a re-run). Roy adds himself in the SQL editor, then types /admin <code> in the game again:
+--        select public.admin_allow_add('his username or character name', 'Roy');
+--      admin_allow_remove(name) takes it away (and the admin it unlocked); admin_allow_list() lists them.
 --      The GM ACTIONS stay in the chat: /flags, /bans, /unban (admin_anticheat_*).
 --   2. /drop IS RECORDED AND NEVER BANS. The admin's page calls admin_grant_record(character, item, count, where) for each
 --      /drop (js/admindrop.js); admins only. private.admin_grants keeps {who, which character, item, count, left, where}.
@@ -257,6 +264,106 @@ end $$;
 
 revoke all on function public.admin_gm_add(text, text), public.admin_gm_remove(text), public.admin_gm_list() from public, anon, authenticated;
 grant execute on function public.admin_gm_add(text, text), public.admin_gm_remove(text), public.admin_gm_list() to service_role;
+
+-- who may unlock admin with the code (SQL editor / service_role only)
+create table if not exists private.admin_accounts (
+  account_id uuid primary key,
+  note       text check (char_length(note) <= 200),
+  at         timestamptz not null default now()
+);
+alter table private.admin_accounts enable row level security;
+revoke all on private.admin_accounts from public, anon, authenticated;
+
+-- an admin unlocked before the list existed, or since taken off it, is admin no more
+update public.profiles set is_admin = false
+ where is_admin and not exists (select 1 from private.admin_accounts a where a.account_id = profiles.id);
+
+-- allow / disallow an account to unlock admin, by a character's name, a username or the account's id. Errors: FORBIDDEN
+-- (from the API), NO_SUCH_PLAYER.
+create or replace function public.admin_allow_add(p_name text, p_note text default null) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare a uuid;
+begin
+  perform private.ac_sql_only();
+  a := private.ac_account_of(p_name);
+  if a is null then raise exception 'NO_SUCH_PLAYER' using errcode = 'P0001'; end if;
+  insert into private.admin_accounts (account_id, note) values (a, left(p_note, 200))
+    on conflict (account_id) do update set note = coalesce(excluded.note, admin_accounts.note);
+  insert into private.admin_log (user_id, action, detail) values (null, 'admin_allow', jsonb_build_object('account', a, 'by', 'sql'));
+  return jsonb_build_object('account_id', a, 'username', (select username from public.profiles where id = a));
+end $$;
+
+create or replace function public.admin_allow_remove(p_name text) returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare a uuid; n int;
+begin
+  perform private.ac_sql_only();
+  a := private.ac_account_of(p_name);
+  if a is null then raise exception 'NO_SUCH_PLAYER' using errcode = 'P0001'; end if;
+  delete from private.admin_accounts where account_id = a;
+  get diagnostics n = row_count;
+  update public.profiles set is_admin = false where id = a and is_admin; -- (the admin it unlocked goes with it)
+  insert into private.admin_log (user_id, action, detail) values (null, 'admin_disallow', jsonb_build_object('account', a, 'by', 'sql'));
+  return n > 0;
+end $$;
+
+create or replace function public.admin_allow_list() returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+begin
+  perform private.ac_sql_only();
+  return coalesce((select jsonb_agg(jsonb_build_object('account_id', x.account_id, 'username', p.username, 'note', x.note, 'at', x.at,
+           'unlocked', coalesce(p.is_admin, false),
+           'names', (select string_agg(c.name, ', ' order by c.slot) from public.characters c where c.account_id = x.account_id)) order by x.at)
+      from private.admin_accounts x left join public.profiles p on p.id = x.account_id), '[]'::jsonb);
+end $$;
+
+revoke all on function public.admin_allow_add(text, text), public.admin_allow_remove(text), public.admin_allow_list() from public, anon, authenticated;
+grant execute on function public.admin_allow_add(text, text), public.admin_allow_remove(text), public.admin_allow_list() to service_role;
+
+-- the unlock (20261026120000_phase_b.sql's, with the list first): {ok:true} | {ok:false, error:'NOT_ALLOWED'} (not on the
+-- list: the code is not compared, no try counted) | {ok:false, error:'WRONG_CODE', tries_left} | {ok:false, error:'RATE_LIMITED',
+-- retry_after_s} | {ok:false, error:'NOT_CONFIGURED' | 'NOT_SIGNED_IN'}
+create or replace function public.admin_unlock(p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  lim jsonb := private.admin_limits();
+  win interval := make_interval(mins => (lim ->> 'window_min')::int);
+  h text; mine int; everyone int; oldest timestamptz;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'error', 'NOT_SIGNED_IN'); end if;
+  if not exists (select 1 from public.profiles where id = uid) then return jsonb_build_object('ok', false, 'error', 'NOT_SIGNED_IN'); end if;
+  if not exists (select 1 from private.admin_accounts a where a.account_id = uid) then
+    update public.profiles set is_admin = false where id = uid and is_admin;
+    return jsonb_build_object('ok', false, 'error', 'NOT_ALLOWED');
+  end if;
+  perform pg_advisory_xact_lock(hashtext('serpents-oath:admin_unlock')); -- one try at a time, so the counts hold
+  if exists (select 1 from public.profiles where id = uid and is_admin) then return jsonb_build_object('ok', true, 'already', true); end if;
+  select count(*) into mine from private.admin_attempts where user_id = uid and not ok and at > now() - win;
+  select count(*) into everyone from private.admin_attempts where not ok and at > now() - win;
+  if mine >= (lim ->> 'per_user')::int or everyone >= (lim ->> 'global')::int then
+    select min(at) into oldest from private.admin_attempts
+      where not ok and at > now() - win and (user_id = uid or everyone >= (lim ->> 'global')::int);
+    return jsonb_build_object('ok', false, 'error', 'RATE_LIMITED',
+      'retry_after_s', greatest(1, ceil(extract(epoch from (oldest + win - now())))::int));
+  end if;
+  select code_hash into h from private.admin_secret where id;
+  if h is null then return jsonb_build_object('ok', false, 'error', 'NOT_CONFIGURED'); end if;
+  if p_code is not null and char_length(p_code) between 1 and 200 and extensions.crypt(p_code, h) = h then
+    update public.profiles set is_admin = true where id = uid;
+    insert into private.admin_attempts (user_id, ok) values (uid, true);
+    insert into private.admin_log (user_id, action) values (uid, 'unlock');
+    return jsonb_build_object('ok', true);
+  end if;
+  insert into private.admin_attempts (user_id, ok) values (uid, false);
+  return jsonb_build_object('ok', false, 'error', 'WRONG_CODE', 'tries_left', greatest(0, (lim ->> 'per_user')::int - mine - 1));
+end $$;
+revoke all on function public.admin_unlock(text) from public, anon;
+grant execute on function public.admin_unlock(text) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
 -- 2. /drop grants

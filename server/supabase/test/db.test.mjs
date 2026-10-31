@@ -146,7 +146,14 @@ try {
 
   // ============================================================== admin unlock
   {
+    // who may unlock: a list in the database (20261110180000_anticheat_rules.sql), set from SQL only; an account not on it is
+    // refused whatever code it types
     let r = await A.adminUnlock('anything');
+    ok('admin: an account not on the list -> NOT_ALLOWED', r?.ok === false && r.error === 'NOT_ALLOWED', JSON.stringify(r));
+    r = await raw('POST', '/rest/v1/rpc/admin_allow_add', { token: aTok, body: { p_name: 'alice' } });
+    ok('admin: a player cannot put herself on the list through the API', r.status >= 400, `${r.status} ${r.body?.message}`);
+    s.psql(`select public.admin_allow_add('alice'), public.admin_allow_add(${sqlStr(B.user.id)})`);
+    r = await A.adminUnlock('anything');
     ok('admin: before Roy sets a code, unlock says NOT_CONFIGURED', r?.ok === false && r.error === 'NOT_CONFIGURED', JSON.stringify(r));
     r = await raw('POST', '/rest/v1/rpc/admin_set_code', { token: aTok, body: { p_plain: 'player-chosen-code' } });
     ok('admin: a player cannot set the code', r.status >= 400, `${r.status} ${r.body?.message}`);
@@ -177,6 +184,7 @@ try {
     // many accounts together cannot keep guessing: the global limit
     s.psql(`insert into private.admin_attempts (user_id, ok) select gen_random_uuid(), false from generate_series(1, 30)`, { user: 'supabase_admin' });
     const C = client(); await C.register('Carol', 'carol-pass-1');
+    s.psql(`select public.admin_allow_add('carol')`);
     r = await C.adminUnlock(DUMMY_CODE);
     ok('admin: after 30 wrong codes from anyone in 15 minutes, everyone waits', r.error === 'RATE_LIMITED', JSON.stringify(r));
     s.psql('delete from private.admin_attempts', { user: 'supabase_admin' });

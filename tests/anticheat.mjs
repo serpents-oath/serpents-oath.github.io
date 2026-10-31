@@ -392,6 +392,27 @@ if (want('sql')) {
     ago(pj, 600);
     ok('sql rules pos: 2 km in 10 minutes -> nothing', save(pj, uj, { ...hero({}), pos: [0, 0] }) === 'NO_ERROR' && flags(pj, 'pos_jump').length === 1);
 
+    // who may unlock admin: a list in the database (private.admin_accounts), managed from SQL only; /admin needs the code AND the list
+    pg.q(`select public.admin_set_code('acrules-code-1')`);
+    const ua1 = user('alkinoos'), ua2 = user('arete');
+    const unlock = (uid, code) => JSON.parse(pg.one(`select public.admin_unlock('${code}')`, uid));
+    const isAdm = (uid) => pg.one(`select is_admin from public.profiles where id = '${uid}'`) === 't';
+    const tries = (uid) => +pg.one(`select count(*) from private.admin_attempts where user_id = '${uid}'`);
+    ok('sql rules admin: the right code from an account not on the list -> NOT_ALLOWED, not admin, no try counted', unlock(ua1, 'acrules-code-1').error === 'NOT_ALLOWED' && !isAdm(ua1) && tries(ua1) === 0);
+    const afns = ['admin_allow_add(text, text)', 'admin_allow_remove(text)', 'admin_allow_list()'];
+    ok('sql rules admin: the list\'s functions refuse the API (not granted to anon / authenticated; FORBIDDEN with a player\'s JWT), even for an unlocked admin',
+      afns.every((f) => pg.one(`select has_function_privilege('authenticated', 'public.${f}', 'execute')`) === 'f' && pg.one(`select has_function_privilege('service_role', 'public.${f}', 'execute')`) === 't')
+      && /permission denied/.test(asApi(`select public.admin_allow_add('alkinoos')`, ug)) && pg.err(`select public.admin_allow_add('alkinoos')`, ug) === 'FORBIDDEN'
+      && +pg.one('select count(*) from private.admin_accounts') === 0);
+    ok('sql rules admin: in the SQL editor -> on the list (by username), listed, logged', JSON.parse(pg.one(`select public.admin_allow_add('alkinoos', 'Roy')`)).username === 'alkinoos'
+      && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === false) && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
+    ok('sql rules admin: on the list: a wrong code -> WRONG_CODE; the right one -> unlocked', unlock(ua1, 'nope').error === 'WRONG_CODE' && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1)
+      && pg.one('select public.is_admin()', ua1) === 't');
+    ok('sql rules admin: another account with the right code, not on the list -> still NOT_ALLOWED', unlock(ua2, 'acrules-code-1').error === 'NOT_ALLOWED' && !isAdm(ua2));
+    ok('sql rules admin: taken off the list (SQL) -> admin gone at once, and /admin refused again', pg.one(`select public.admin_allow_remove('alkinoos')`) === 't' && !isAdm(ua1)
+      && unlock(ua1, 'acrules-code-1').error === 'NOT_ALLOWED');
+    pg.q(`select public.admin_allow_add('arete')`); unlock(ua2, 'acrules-code-1');
+
     // the table is the config: a client flag never bans even when the table says so; a kind can be made to ban
     pg.q(`update private.online_config set value = jsonb_set(jsonb_set(value, '{rules,client_devtools}', '"ban"'), '{rules,item_unknown}', '"ban"') where key = 'anticheat'`);
     const uc = user('kebriones'), kc = mk(uc, 'Kebriones'); pg.q(`select public.rt_hello('${kc}', '${key(22)}')`, uc);
@@ -432,6 +453,9 @@ if (want('sql')) {
       && pg.one(`select value -> 'rules' ->> 'item_unknown' from private.online_config where key = 'anticheat'`) === 'ban'
       && pg.one(`select prosrc like '%ac_grant_claim%' from pg_proc where proname = 'ac_check_save'`) === 't'
       && pg.one(`select prosrc like '%ac_exp_log%' from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and proname = 'report_progress'`) === 't');
+    ok('sql again: ... and an admin not on the list (Nestor, unlocked by hand) is admin no more; the listed one (Arete) still is',
+      pg.one(`select is_admin from public.profiles where id = '${ug}'`) === 'f' && pg.one(`select is_admin from public.profiles where id = '${ua2}'`) === 't'
+      && pg.one(`select prosrc like '%admin_accounts%' from pg_proc where proname = 'admin_unlock'`) === 't');
   }
 }
 
