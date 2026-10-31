@@ -296,7 +296,7 @@ export function registerJobModels(kindOf) {
 }
 // the arrow and the orb in flight (jobarms.js shots): built once, cloned
 export function arrowMesh(o = {}) {
-  const g = new THREE.Group();
+  const g = new THREE.Group(); g.userData.kind = 'arrow'; // (Roy 31.10: every archer skill looses arrows; the tests look for this tag)
   noOL(box(g, .022, .022, .78, o.shaft || '#c8a878', 0, 0, -.2, { noShadow: true }));
   cone(g, .04, .13, o.head || '#d8d8d8', 0, 0, .25, 4, o.glow ? GLOW : { noShadow: true }).rotation.x = HP;
   for (let i = 0; i < 3; i++) { const f = flat(g, featherPts(.05, .14), .006, o.fl || '#efe8d6'); f.position.set(0, 0, -.6); f.rotation.set(-HP, i / 3 * PI * 2, 0); f.rotateX(PI); }
