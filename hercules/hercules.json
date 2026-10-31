@@ -1,0 +1,29 @@
+{
+ "product": "hercules-anticheat",
+ "name": "HERCULES Anti-Cheat",
+ "format": 1,
+ "version": "1.0.0",
+ "protocol": 1,
+ "requires": {
+  "gameRound": 33,
+  "launcher": "1.3.0"
+ },
+ "runtime": "hercules-runtime.js",
+ "files": [
+  {
+   "path": "hercules-runtime.js",
+   "size": 14522,
+   "sha256": "e82b49614646ff457287d0ddf94aab205bc9b01463adf61c4233c154e97124da"
+  },
+  {
+   "path": "hercules-badge.png",
+   "size": 12015,
+   "sha256": "09c4c8f3ce0c0be0a19580ed65d2e1a519d890143dd31ff747e05047747d110b"
+  },
+  {
+   "path": "hercules-badge-2x.png",
+   "size": 42511,
+   "sha256": "50bca0195221447e7d6d56d6baf48e2b3d885d10b2503fa57b122a08a773bda7"
+  }
+ ]
+}
