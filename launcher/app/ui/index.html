@@ -99,13 +99,17 @@
 
 
 <!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
-     finish your account. account.js draws it from main.js's model.account; it hides #main while it is up. -->
+     finish your account. account.js draws it from main.js's model.account; it hides #main while it is up.
+     Three parts (Roy 31.10, the third cut): the whole window is Val's cinematic (wide views of the regions, Val fighting in
+     the lower right, a word with the villagers, then the bosses), looping; the sign-in card on the left, a little
+     transparent; the emblem and the name top right, above where she fights. -->
 <section class="gate" id="gate" aria-labelledby="g-h" hidden>
-  <!-- the background while the account page is up (Roy 31.10): the city, looping, darkened under the page -->
+  <!-- the cinematic, behind the whole window. account.js plays it (muted, looping) only while this page is up, and shows
+       the still (the poster) when the system asks for reduced motion. -->
   <div class="g-bg" id="g-bg" aria-hidden="true">
-    <video id="g-bg-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/city-loop.jpg">
-      <source src="assets/city-loop.webm" type="video/webm">
-      <source src="assets/city-loop.mp4" type="video/mp4">
+    <video id="g-bg-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/val-cinematic.jpg">
+      <source src="assets/val-cinematic.webm" type="video/webm">
+      <source src="assets/val-cinematic.mp4" type="video/mp4">
     </video>
   </div>
   <div class="g-card" id="g-card">
@@ -115,17 +119,10 @@
     <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
     <div class="g-alt" id="g-alt"></div>
   </div>
-  <!-- the crest, the name, and under them a cinematic of Val in battle (Roy 31.10). account.js plays it (muted, looping) only
-       while this page is up, and shows the still (the poster) when the system asks for reduced motion. -->
+  <!-- the crest and the name, top right -->
   <div class="g-brand" aria-hidden="true">
     <div class="g-head"><div class="g-crest"><canvas id="g-gorgon" width="84" height="84"></canvas></div>
     <p class="g-logo" lang="en" dir="ltr">The Serpent's Oath</p></div>
-    <div class="g-cine" id="g-cine">
-      <video id="g-cine-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/val-cinematic.jpg">
-        <source src="assets/val-cinematic.webm" type="video/webm">
-        <source src="assets/val-cinematic.mp4" type="video/mp4">
-      </video>
-    </div>
   </div>
   <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
     <div class="m-card"><div class="g-spin" aria-hidden="true"></div><h2 id="g-wait-h"></h2><p id="g-wait-p"></p>

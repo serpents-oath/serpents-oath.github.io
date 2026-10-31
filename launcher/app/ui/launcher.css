@@ -298,40 +298,34 @@ html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
 }
 
 /* ================= the account (Roy 30.10): the launcher's first page =================
-   The same plum panels, gold titles and gold "do this" slab as the launcher. Inline-start: the crest and the name;
-   inline-end: one soft card with the form (it scrolls inside on a small window, the page never does). */
+   The same plum panels, gold titles and gold "do this" slab as the launcher. Three parts (Roy 31.10, the third cut):
+   1. the whole window is Val's cinematic (wide views of the regions, Val fighting in the frame's lower right, a word with
+      the villagers, then the bosses), looping; 2. the sign-in card on the left, a little transparent (about 20%), the
+      video showing through it; 3. the emblem and the name top right, above where she fights. */
 body:has(#gate:not([hidden])) .main { display: none; }
-/* Roy 31.10: the form on the left and the brand on the right in every language (the panels never mirror; inside them
-   Hebrew still reads right to left) */
-.gate { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
-/* one grid (Roy 31.10): the same outer margin (--g) as the launcher's other screens on every side, one gutter; the form card
-   and the cinematic share their top and bottom lines, and the crest sits on that top line */
+/* the form on the left and the brand on the right in every language (the panels never mirror; inside them Hebrew still
+   reads right to left); the same outer margin (--g) as the launcher's other screens on every side */
+.gate { min-height: 0; display: grid; grid-template-columns: minmax(0, clamp(440px, 42%, 620px)) minmax(0, 1fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
 .gate > .g-card { grid-column: 1; grid-row: 1; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
 html[dir="rtl"] .gate > * { direction: rtl; }
-.g-brand { position: relative; min-height: 0; text-align: center; }
-.g-head { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* the crest and the name, top right, over the video (no panel, no frame) */
+.g-brand { position: relative; min-height: 0; justify-self: end; align-self: start; text-align: center; padding-inline-end: 6px; }
+.g-head { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .g-crest { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
 .g-crest canvas { width: 92px; height: 92px; image-rendering: pixelated; border-radius: 50%; }
 .g-logo { margin: 0; font: 700 26px/1.05 "Pixelify Sans", sans-serif; letter-spacing: .03em;
-  background: linear-gradient(180deg, #fff1b8 0 30%, #f6d67a 30% 55%, #e2ad48 55% 80%, #c28a38 80%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #000); }
-/* the cinematic (Val in battle): the whole width of its side, no frame (Roy 31.10: lighter, no boxes in boxes); its
-   edges fade into the city behind */
-.g-cine { position: absolute; inset: 0; background: url(assets/val-cinematic.jpg) center / cover no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
-  -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-composite: intersect; border-radius: var(--rad-panel); }
-.g-cine video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.g-cine.still video { display: none; }
-/* the city behind the whole window while the account page is up (Roy 31.10): darkened (most under the form, which is
-   always on the left), softened, muted, looping; the still with reduced motion */
-.g-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #120a0f url(assets/city-loop.jpg) center / cover no-repeat; }
-.g-bg video { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); object-fit: cover; filter: blur(2px) saturate(.9); }
+  background: linear-gradient(180deg, #fff1b8 0 30%, #f6d67a 30% 55%, #e2ad48 55% 80%, #c28a38 80%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 12px rgba(0, 0, 0, .7)); }
+/* the cinematic behind the whole window while the account page is up: as it is, muted, looping; the still (its poster) with
+   reduced motion. A faint shade at the top and the foot only, so the name, the title bar and the footer stay readable. */
+.g-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #120a0f url(assets/val-cinematic.jpg) center / cover no-repeat; }
+.g-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .g-bg.still video { display: none; }
-.g-bg::after { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(14, 8, 12, .84) 0%, rgba(14, 8, 12, .78) 50%, rgba(14, 8, 12, .5) 72%, rgba(14, 8, 12, .42) 100%), linear-gradient(180deg, rgba(14, 8, 12, .55), transparent 18%, transparent 80%, rgba(14, 8, 12, .65)); }
+.g-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(14, 8, 12, .42), transparent 22%, transparent 84%, rgba(14, 8, 12, .5)); }
 @media (max-height: 620px) { .g-crest { width: 88px; height: 88px; } .g-crest canvas { width: 72px; height: 72px; } .g-logo { font-size: 22px; } }
-/* the form: a soft dark glass over the city, no edge (it stays easy to read: text contrast 4.5:1 or more) */
-.g-card { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px; border-radius: var(--rad-panel);
-  background: rgba(20, 12, 17, .74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
+/* the form: a dark glass over the video, 80% opaque (Roy 31.10: "a bit transparent, about 20%, no more"), no edge; what
+   shows through is softened and dimmed, so the text stays easy to read over the brightest scene */
+.g-card { --tx-3: #ab9b82; position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px; border-radius: var(--rad-panel);
+  background: rgba(20, 12, 17, .8); -webkit-backdrop-filter: blur(14px) brightness(.55) saturate(.85); backdrop-filter: blur(14px) brightness(.55) saturate(.85); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
 .g-card.busy { cursor: progress; }
 /* (the card is as tall as its row; a short page sits in its middle, a long one scrolls from the top) */
 .g-card::before, .g-card::after { content: ""; flex: 1 1 0; min-height: 0; margin-block: -4px; }
@@ -448,7 +442,7 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 #lang-menu .lopt[lang="es"] { font-family: "Rubik", sans-serif; }
 .lm-row .slab[lang="es"] { font-family: "Rubik", sans-serif; font-weight: 700; }
 @media (max-width: 760px) { .gate { grid-template-columns: 1fr; } .g-brand { display: none; } }
-@media (min-width: 1300px) and (min-height: 760px) { .g-card { padding: 20px 26px; gap: 10px; } .g-h { font-size: 23px; } .g-in, .g-pill span { min-height: 36px; } }
+@media (min-width: 1300px) and (min-height: 760px) { .g-card { padding: 20px 26px; gap: 10px; } .g-h { font-size: 23px; } .g-in, .g-pill span { min-height: 36px; } .g-crest { width: 136px; height: 136px; } .g-crest canvas { width: 112px; height: 112px; } .g-logo { font-size: 32px; } }
 
 /* ---------- HERCULES Anti-Cheat ---------- */
 /* ONLINE stands alone now (no arrow menu): a whole rounded button */
