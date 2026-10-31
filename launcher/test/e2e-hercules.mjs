@@ -84,6 +84,20 @@ const gameWin = (app) => app.windows().find((w) => w.url().includes('/game/index
 const splashWin = (app) => app.windows().find((w) => w.url().includes('/splash.html'));
 const buttons = (page) => page.evaluate(() => ({ campaign: document.querySelector('#primary').disabled, online: document.querySelector('#online').disabled, kind: document.querySelector('#primary').dataset.kind }));
 const herr = (page) => page.evaluate(() => { const b = document.querySelector('#hmodal'); return { open: !b.hidden, code: b.dataset.code || '', h: document.querySelector('#hm-h').textContent, p: document.querySelector('#hm-p').textContent, acts: [...document.querySelectorAll('#hm-acts button')].map((x) => x.dataset.a || 'details'), list: [...document.querySelectorAll('#hm-list li')].map((li) => li.textContent) }; });
+// the status line's figures while HERCULES downloads, as the player reads them: the percentage, "done / total" (parsed back
+// to bytes), and where each figure sits on screen (done must be left of total, in Hebrew too: a ratio reads left to right)
+const metaNums = (page) => page.evaluate(() => {
+  const spans = [...document.querySelectorAll('#st-meta span')];
+  const pctS = spans.find((x) => /^\d+%$/.test(x.textContent.trim())), bS = spans.find((x) => /B \/ [\d.]/.test(x.textContent.replace(/[\u2066-\u2069]/g, '')));
+  if (!pctS || !bS) return null;
+  const U = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 }, tn = bS.firstChild, txt = tn.textContent;
+  const m = /([\d.]+) (B|KB|MB|GB) \/ ([\d.]+) (B|KB|MB|GB)/.exec(txt.replace(/[\u2066-\u2069]/g, ''));
+  if (!m) return { text: txt };
+  const at = (needle, from) => { const i = from ? txt.lastIndexOf(needle) : txt.indexOf(needle); const g = document.createRange(); g.setStart(tn, i); g.setEnd(tn, i + needle.length); return g.getBoundingClientRect().left; };
+  return { text: txt.replace(/[\u2066-\u2069]/g, ''), pct: parseInt(pctS.textContent, 10), done: +m[1] * U[m[2]], total: +m[3] * U[m[4]], doneX: at(m[1] + ' ' + m[2], false), totalX: at(m[3] + ' ' + m[4], true), dir: document.documentElement.dir };
+});
+// done never above total; the percentage agrees with the figures (they are rounded to 3 digits); done left of total
+const metaOk = (n) => !!n && n.done <= n.total && Math.abs(n.pct - (n.done / n.total) * 100) <= 2 && n.doneX < n.totalX;
 const closeGame = async (app, page) => {
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/game/index.html')); if (w) w.destroy(); });
   let last = null;
@@ -109,6 +123,8 @@ try {
   await waitFor(async () => { const r = await page.evaluate(() => window.__rec.filter((x) => x.phase === 'hercules-download' && x.done > 0).length); return r >= 3; }, { what: 'HERCULES downloading' });
   const ph = await page.evaluate(() => ({ game: document.querySelector('#ph-game').dataset.st, herc: document.querySelector('#ph-herc').dataset.st, status: document.querySelector('#status-text').textContent, meta: document.querySelector('#st-meta').textContent, bar: document.querySelector('#pbar-fill').style.width }));
   check('install, phase 2: "Game installation" done, "HERCULES Anti-Cheat" active, its own status line', ph.game === 'done' && ph.herc === 'active' && /HERCULES/.test(ph.status), JSON.stringify(ph));
+  const mn = await metaNums(page);
+  check('the download figures (en): done ≤ total, the percentage matches them, done reads first', metaOk(mn), JSON.stringify(mn));
   await shot(page, 'h1-installer-hercules-phase-en');
   await waitFor(async () => page.isVisible('#hnotice'), { what: 'completion notice' });
   slowHercules('v40', false);
@@ -287,6 +303,8 @@ try {
   await waitFor(async () => (await page.evaluate(() => window.__rec.filter((x) => x.phase === 'hercules-download' && x.done > 0).length)) >= 2, { what: 'HERCULES re-downloading' });
   const ph2 = await page.evaluate(() => ({ game: document.querySelector('#ph-game').dataset.st, herc: document.querySelector('#ph-herc').dataset.st }));
   check('repair of HERCULES alone: the game phase is skipped, HERCULES active', ph2.game === 'skip' && ph2.herc === 'active', JSON.stringify(ph2));
+  const mnh = await metaNums(page);
+  check('the download figures (he, right-to-left page): done ≤ total, the percentage matches, still "done / total" left to right', metaOk(mnh) && mnh.dir === 'rtl', JSON.stringify(mnh));
   await shot(page, 'h1-installer-hercules-phase-he');
   await waitFor(async () => { const x = await M(app); return !x.job && x.notice && x.notice.kind === 'ok' && x.hercules.status === 'ready'; }, { what: 'HERCULES reinstalled' });
   slowHercules('v40', false);

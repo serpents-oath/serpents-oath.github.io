@@ -55,6 +55,7 @@ test('fresh install: the game phase leaves HERCULES out, the HERCULES phase inst
   assert.deepEqual(phases, ['hercules-verify', 'hercules-download', 'hercules-install', 'hercules-check', 'hercules-done']);
   const dl = ev.filter((e) => e.phase === 'hercules-download' && e.done !== undefined);
   assert.ok(dl.length >= 4 && dl.at(-1).done === dl.at(-1).total && dl.every((e, i) => i === 0 || e.done >= dl[i - 1].done), 'download progress is real and monotonic');
+  assert.ok(ev.filter((e) => e.done !== undefined).every((e) => e.total > 0 && e.done >= 0 && e.done <= e.total), 'done never above total, in every HERCULES phase');
   const h = await s.herc.inspect(s.root, { gameMarker: marker });
   assert.equal(h.status, 'ready'); assert.equal(h.version, '1.0.0');
   assert.ok(fs.existsSync(path.join(s.root, SIGNED)) && fs.existsSync(path.join(s.root, SIGNED + '.sig')));

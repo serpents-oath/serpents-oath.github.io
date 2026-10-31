@@ -149,7 +149,8 @@ Changed files are reported with `ac_client_report('integrity', …)`. A client r
 | `launcher/test/hercules.test.mjs` | Unit tests: install, idempotence, repair, inspect (missing / damaged / mismatch / signature), bootstrap, the coordinator. |
 | `launcher/test/e2e-hercules.mjs` | The real launcher: install phases, notice, gate for both modes, splash, badge, missing / damaged / mismatch with repair, server calls, no duplicate launch. |
 | `tests/hercules_sql.mjs` | `hercules_attest` on a local Postgres. |
-| `tests/hercules_badge.mjs` | The badge in the real game, in Hebrew and English, with every HUD layout (`?hud=1..7`), checked against the HUD's own rectangles. |
+| `tests/hercules_badge.mjs` | The badge in the real game, in Hebrew and English, with every HUD layout (`?hud=1..8`) at 1280x720 and 1920x1080 in both page directions, checked against the HUD's own rectangles. |
+| `launcher/test/e2e-asar.mjs` | The launcher packed as `app.asar` the way the builds pack it: it runs from the archive, and the account page's videos and posters load and play from it under the page's CSP. |
 
 ## What it cannot do
 

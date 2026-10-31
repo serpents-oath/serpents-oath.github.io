@@ -16,6 +16,9 @@
     const s = i === 0 ? String(Math.round(x)) : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
     return '⁦' + s + ' ' + u[i] + '⁩';
   };
+  // "done / total" as one left-to-right unit (each figure is isolated already, but in a right-to-left line the two would
+  // otherwise swap places: Hebrew showed "58.9 KB / 6.00 KB" for 6.00 of 58.9 KB)
+  const ratio = (tpl, done, total) => fill(String(tpl).replace('{done} / {total}', '\u2066{done} / {total}\u2069'), { done, total });
   const fmtPct = (d, t) => (t > 0 ? Math.floor((Math.min(d, t) / t) * 100) + '%' : '');
   const fmtTime = (s) => (s < 60 ? `${Math.max(1, Math.round(s))}s` : `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s`);
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -157,13 +160,13 @@
         msg = job.kind === 'update' ? fill(T.s_dl_update, { v: remote.round }) : job.kind === 'repair' ? T.s_dl_repair : T.s_dl_install;
         if (job.total > 0) {
           prog = [job.done, job.total];
-          metaBit(fmtPct(job.done, job.total)); metaBit(fill(T.m_bytes, { done: fmtBytes(job.done), total: fmtBytes(job.total) }));
+          metaBit(fmtPct(job.done, job.total)); metaBit(ratio(T.m_bytes, fmtBytes(job.done), fmtBytes(job.total)));
           if (job.speed > 0) { metaBit(fill(T.m_speed, { speed: fmtBytes(job.speed) })); const left = (job.total - job.done) / job.speed; if (left > 2) metaBit(fill(T.m_eta, { eta: fmtTime(left) })); }
         } else indet = true;
         if (job.retry) msg = fill(T.s_retry, { n: job.retry + 1 });
         acts.append(act(T.a_cancel, 'cancel', null, 'chip ghost'));
       } else if (ph === 'waiting-for-game') { msg = T.s_wait_game; tone = 'warn'; }
-      else if (ph === 'installing') { msg = T.s_installing; if (job.total > 0) { prog = [job.done, job.total]; metaBit(fill(T.m_files, { done: job.done, total: job.total })); } else indet = true; }
+      else if (ph === 'installing') { msg = T.s_installing; if (job.total > 0) { prog = [job.done, job.total]; metaBit(ratio(T.m_files, job.done, job.total)); } else indet = true; }
       else if (ph === 'verifying-update') { msg = T.s_verifying_update; if (job.total > 0) prog = [job.done, job.total]; else indet = true; }
       else if (ph === 'rolling-back') { msg = T.s_rollback; indet = true; tone = 'warn'; }
       else if (/^hercules-/.test(ph)) {
@@ -171,7 +174,7 @@
         msg = { 'hercules-verify': T.s_h_verify, 'hercules-download': T.s_h_download, 'hercules-install': T.s_h_install, 'hercules-check': T.s_h_check, 'hercules-done': T.s_h_check }[ph] || T.s_h_check;
         if (job.total > 0) {
           prog = [job.done, job.total]; metaBit(fmtPct(job.done, job.total));
-          if (ph === 'hercules-install') metaBit(fill(T.m_files, { done: job.done, total: job.total })); else metaBit(fill(T.m_bytes, { done: fmtBytes(job.done), total: fmtBytes(job.total) }));
+          if (ph === 'hercules-install') metaBit(ratio(T.m_files, job.done, job.total)); else metaBit(ratio(T.m_bytes, fmtBytes(job.done), fmtBytes(job.total)));
         } else indet = true;
         if (job.retry) msg = fill(T.s_retry, { n: job.retry + 1 });
         if (ph === 'hercules-download') acts.append(act(T.a_cancel, 'cancel', null, 'chip ghost'));
