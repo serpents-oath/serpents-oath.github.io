@@ -406,5 +406,8 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o8:not(:has(#touch)) #skillbar .slot, #ui.hud-o8:not(:has(#touch)) #skillbar .slot.recast { border-radius: var(--o8-slot-rad); }
 #ui.hud-o8:not(:has(#touch)) #skillbar .slot .ic { border-radius: calc(var(--o8-slot-rad) - 2px); }
 #ui.hud-o8:not(:has(#touch)) #skillbar .slot .cd, #ui.hud-o8:not(:has(#touch)) #skillbar .slot:is(.nomana, .wrong)::after { border-radius: calc(var(--o8-slot-rad) - 4px); }
+/* online, the chat stands at the bottom left: the strip moves right of it and, when the screen is narrow, gets a little
+   smaller (js/online/chat.js place() sets --o8-push and --o8-fit; both are neutral without the chat) */
+#ui.hud-o8:not(:has(#touch)) .hud-bottom { transform: translateX(calc(-50% + var(--o8-push, 0px))) scale(calc(var(--hudk) * var(--o8-fit, 1))); }
 /* the "Received" cards stand just above the strip (it is wider than today's plate and would run under them at 1280) */
 #ui.hud-o8:not(:has(#touch)) #itemfeed { bottom: calc(max(108px, var(--dock, 100px) + 22px) + var(--saB)); }

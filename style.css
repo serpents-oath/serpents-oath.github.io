@@ -2984,14 +2984,15 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 @keyframes rtbub { from { opacity: 0; transform: translateY(4px) scale(.85); } to { opacity: 1; transform: none; } }
 
 /* the chat: the field and its log on the LEFT of the screen (Roy 26.10), in both languages; 20% larger (Roy 31.10), same
-   text size. js/online/chat.js place(): beside the HUD when there is room, else just above it, and --chat-room keeps it
-   under the minimap's column (its buttons, the story notice) */
+   text size. Always at the bottom left, between the screen's edge and the HUD (Roy 31.10): js/online/chat.js place() moves
+   the HUD's strip right (--o8-push) and, on a narrow screen, makes it a little smaller (--o8-fit) so the two never touch;
+   --chat-room keeps the log under whatever stands in the left column above it */
 #rt-chat {
   position: absolute; left: calc(12px + var(--saL)); bottom: calc(14px + var(--saB)); width: clamp(288px, calc(60vw - 461px), 480px);
   display: flex; flex-direction: column; pointer-events: none !important; z-index: 6;
 }
 #rt-chat.open { pointer-events: auto !important; }
-@media (max-width: 1259px) { #rt-chat { bottom: calc(var(--saB) + 214px); width: min(408px, calc(100vw - 24px)); } }
+@media (max-width: 1259px) { #rt-chat { width: min(300px, calc(100vw - 24px)); } }
 .rt-log {
   list-style: none; margin: 0; padding: 4px 6px; max-height: min(calc(11 * 1.4em + 8px), var(--chat-room, 100vh)); overflow: hidden; display: flex; flex-direction: column;
   font: 500 14px/1.4 var(--font-body); border-radius: var(--rad-panel, 8px); transition: background-color .2s;
@@ -3469,7 +3470,7 @@ html[lang="he"] #title.home .modal .top { font: 700 20px/1 var(--font-title); }
 .rt-entry input::placeholder { color: var(--gw-text-3); }
 .rt-chan { color: var(--gold); }
 .rt-entry.wh .rt-chan { color: #d7a8ff; }
-#rt-chat.open .rt-log { background: var(--gw-plate-hud); box-shadow: var(--gw-frame); border-radius: var(--gw-rad); } /* rounded as the HUD's plate (Roy 31.10) */
+#rt-chat.open .rt-log { background: linear-gradient(180deg, rgba(42, 27, 34, .34), rgba(27, 17, 23, .42)); box-shadow: var(--gw-frame); border-radius: var(--gw-rad); } /* rounded as the HUD's plate, and much more see-through: the lines carry their own outline (Roy 31.10) */
 .rt-bub { color: var(--gw-text-hi); background: rgba(34, 22, 28, .94); border: 0; border-radius: var(--gw-rad-sm); box-shadow: 0 0 0 2px var(--gw-edge), inset 0 0 0 1px var(--gw-gold-line), 0 2px 6px rgba(0, 0, 0, .3); }
 .rt-bub::after { bottom: -5px; background: rgba(28, 18, 23, .98); border-right: 1px solid var(--gw-gold-line); border-bottom: 1px solid var(--gw-gold-line); box-shadow: 2px 2px 0 0 var(--gw-edge); }
 #rt-pmenu { color: var(--gw-text); background: var(--gw-plate-glass); border: 0; border-radius: var(--gw-rad-md); box-shadow: var(--gw-frame), var(--gw-drop-sm); image-rendering: auto; }

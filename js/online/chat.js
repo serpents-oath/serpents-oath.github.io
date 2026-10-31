@@ -49,7 +49,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   function line(kind, parts) {
     const li = document.createElement('li'); li.className = 'rt-l ' + kind; li.dataset.at = String(Date.now());
     for (const [cls, text] of parts) { const s = document.createElement('span'); s.className = cls; s.textContent = text; if (cls === 'rt-n' || cls === 'rt-x') s.dir = 'auto'; li.appendChild(s); }
-    logEl.appendChild(li);
+    logEl.appendChild(li); touch();
     while (logEl.children.length > CHAT.keep) logEl.firstElementChild.remove();
     if (open) logEl.scrollTop = logEl.scrollHeight;
     return li;
@@ -119,7 +119,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   }
   function openChat(prefill = '') {
     if (open) { if (prefill) { field.value = prefill; label(); } field.focus(); return true; }
-    open = true; histI = -1;
+    open = true; histI = -1; touch();
     input.keys.clear(); input.blockHeld = false; input.attackHeld = false; // she stops where she is
     el.classList.add('open'); form.hidden = false;
     field.value = prefill; field.placeholder = t(S.hint); field.dir = 'auto'; label();
@@ -161,30 +161,39 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('keypress', onPress, true);
-  field.addEventListener('input', label);
+  field.addEventListener('input', () => { label(); touch(); });
   form.addEventListener('submit', (e) => e.preventDefault());
   // a click back into the world while typing: the field closes (what was typed stays for the next Enter)
   const onDown = (e) => { if (open && !el.contains(e.target)) { const keep = field.value; closeChat(); field.value = keep; } };
   window.addEventListener('pointerdown', onDown, true);
 
-  // its place (Roy 31.10: 20% larger): bottom left as the CSS puts it; just above the HUD when the two would touch (HUD 8 is
-  // one wide strip); --chat-room is the height it may take without reaching the minimap's column above it
-  let placedAt = 0;
+  // its place (Roy 31.10): 20% larger, always at the bottom left between the screen's edge and the HUD. With HUD 8 (one wide
+  // strip) the strip moves right of the chat and, on a narrow screen, gets a little smaller: --o8-push, --o8-fit on #ui.
+  // --chat-room is the height the chat may take without reaching what stands in the left column above it.
+  let placedAt = 0, push = 0, fit = 1;
   const shown = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility !== 'hidden' ? r : null; };
   function place() {
     const now = performance.now(); if (now - placedAt < 250) return; placedAt = now;
-    el.style.bottom = '';
-    const cr = el.getBoundingClientRect(), hr = shown(document.querySelector('#hud .hud-bottom .dock'));
-    let floor = cr.bottom;
-    if (hr && hr.left < cr.right + 12 && hr.right > cr.left && hr.top < cr.bottom) { floor = hr.top - 10; el.style.bottom = Math.round(innerHeight - floor) + 'px'; }
+    const ui = el.parentElement, cr = el.getBoundingClientRect(), dock = document.querySelector('#hud .hud-bottom .dock');
+    const o8 = ui?.classList.contains('hud-o8') && !document.getElementById('touch'), hr = shown(dock);
+    let p = 0, f = 1;
+    if (o8 && hr) {
+      const w = hr.width / fit, need = cr.right + 14, room = innerWidth - 12 - need; // the strip as it would stand unmoved
+      if (innerWidth / 2 - w / 2 < need) { f = Math.max(.5, Math.min(1, room / w)); p = need + (w * f) / 2 - innerWidth / 2; }
+    }
+    if (Math.abs(p - push) > .5 || Math.abs(f - fit) > .001) { push = p; fit = f; ui.style.setProperty('--o8-push', Math.round(p) + 'px'); ui.style.setProperty('--o8-fit', f.toFixed(3)); }
     let ceil = 0;
-    for (const s of ['#minimap', '#hud .hudbtns', '#hudfold', '#objective']) { const r = shown(document.querySelector(s)); if (r && r.left < cr.right && r.top < floor && r.bottom > ceil) ceil = r.bottom; }
-    el.style.setProperty('--chat-room', Math.max(72, Math.round(floor - ceil - 10)) + 'px');
+    for (const s of ['#minimap', '#hud .hudbtns', '#hudfold', '#objective', '#tracker']) { const r = shown(document.querySelector(s)); if (r && r.left < cr.right && r.right > cr.left && r.top < cr.bottom && r.bottom > ceil) ceil = r.bottom; }
+    el.style.setProperty('--chat-room', Math.max(72, Math.round(cr.bottom - ceil - 10)) + 'px');
   }
+  // Roy 31.10: the field open but empty and nothing said or typed for half a minute: the whole chat goes away
+  let lastAct = Date.now();
+  const touch = () => { lastAct = Date.now(); };
 
   // the log fades out line by line when the field is closed
   function update() {
     place();
+    if (open && !field.value && Date.now() - lastAct > CHAT.fadeAfter) { closeChat(); for (const li of logEl.children) { li.dataset.at = '0'; li.classList.add('old'); } }
     if (open) return;
     const cut = Date.now() - CHAT.fadeAfter;
     for (const li of logEl.children) li.classList.toggle('old', +li.dataset.at < cut);
@@ -201,6 +210,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     lines: () => [...logEl.children].map((li) => ({ kind: li.className, text: li.textContent })),
     dispose() {
       for (const f of offs) f?.();
+      el.parentElement?.style.removeProperty('--o8-push'); el.parentElement?.style.removeProperty('--o8-fit');
       window.removeEventListener('keydown', onKeyDown, true); window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('keypress', onPress, true); window.removeEventListener('pointerdown', onDown, true);
       el.remove();
