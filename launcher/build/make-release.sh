@@ -12,7 +12,9 @@
 #   SerpentsOath-Launcher-Mac.zip        macOS Apple silicon launcher (if RCODESIGN is available)
 #   SerpentsOath-Launcher-Mac-Intel.zip  macOS Intel launcher (if RCODESIGN is available)
 #   content-*.gz                         the game files, gzipped (what the launcher downloads)
-#   game-manifest.json (+ .sig)          signed here with SIGN_KEY (default: the owner's private project storage,
+#   game-manifest.json (+ .sig)          its launcher.assets lists the launcher packages above (size + SHA-256; added by
+#                                        release.mjs finalize from the files in the folder), so launcher 1.4.0+ updates
+#                                        itself in place from them ("Update launcher"); signed here with SIGN_KEY (default: the owner's private project storage,
 #                                        /mnt/project-files/.keys/serpents-oath/private.pem); without that key it is
 #                                        left UNSIGNED for the optional "Publish game release" workflow (GitHub secret)
 # The launchers trust launcher/keys/release-public.pem. Without that file (no release key yet) the launchers are

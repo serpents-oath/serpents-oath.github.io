@@ -11,6 +11,11 @@
 ;   - Start-menu and desktop shortcuts, an "Apps & features" entry (HKCU), "Launch now" on the last page;
 ;   - running it again over an older install upgrades the launcher in place. The game files (wherever the player
 ;     installed them) and the saves (%APPDATA%\SerpentsOath) are never touched by install or upgrade;
+;   - silent mode for the launcher's own self-update (launcher 1.4.0+, lib/selfupdate.js):
+;       SerpentsOath-Setup.exe /S /RELAUNCH /D=<the running launcher's folder>
+;     no pages and no questions; it waits (up to 2 minutes) for the launcher that started it to quit and free its exe,
+;     upgrades in place, refreshes only the shortcuts the player still has (none are added back), and with /RELAUNCH
+;     starts the new launcher when it is done. Still per-user (RequestExecutionLevel user, HKCU): no UAC prompt;
 ;   - uninstall removes exactly the launcher files this setup put there. Game files and saves are removed only if the
 ;     player ticks the extra box on the uninstaller's components page (off by default, and off in a silent uninstall).
 
@@ -110,6 +115,8 @@ VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" ""
 ; ---- helpers ----
 ; The launcher (and the game window, which runs inside the launcher's process) must be closed before its files are
 ; replaced or removed. A running .exe cannot be opened for writing on Windows, so that is the test.
+Var WaitTries
+Var Upgrade
 !macro WAIT_CLOSED UN
 Function ${UN}WaitClosed
   retry:
@@ -122,6 +129,17 @@ Function ${UN}WaitClosed
       FileClose $0
       Return
     ${EndIf}
+    ; silent (the launcher's self-update): the launcher quits right after starting this setup, and its helper
+    ; processes a moment later. Wait for that (0.5 s steps, 2 minutes) instead of asking; then give up unchanged.
+    ${If} ${Silent}
+      IntOp $WaitTries $WaitTries + 1
+      ${If} $WaitTries < 240
+        Sleep 500
+        Goto retry
+      ${EndIf}
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(StillRunning)" /SD IDCANCEL IDRETRY retry
     Quit
 FunctionEnd
@@ -131,6 +149,18 @@ FunctionEnd
 
 Function LaunchLauncher
   Exec `"$INSTDIR\${EXE}"`
+FunctionEnd
+
+; /RELAUNCH (with /S, from the launcher's self-update): start the new launcher once the files are in place
+Function .onInstSuccess
+  ${If} ${Silent}
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/RELAUNCH" $R1
+    ${IfNot} ${Errors}
+      Exec `"$INSTDIR\${EXE}"`
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Function .onInit
@@ -145,6 +175,10 @@ FunctionEnd
 ; ---- install / upgrade ----
 Section "Install"
   SetShellVarContext current
+  StrCpy $Upgrade 0
+  ${If} ${FileExists} "$INSTDIR\${EXE}"
+    StrCpy $Upgrade 1
+  ${EndIf}
   Call WaitClosed
   SetOutPath "$INSTDIR"
   ; an upgrade replaces the launcher's own app folder and runtime language packs (nothing of the game or the saves
@@ -154,8 +188,17 @@ Section "Install"
   File /r "${STAGE}/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
-  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  ; shortcuts: always on a normal install; a silent upgrade (the self-update) only refreshes the ones still there
+  ${If} $Upgrade == 0
+  ${OrIfNot} ${Silent}
+  ${OrIf} ${FileExists} "$SMPROGRAMS\${APPNAME}.lnk"
+    CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  ${EndIf}
+  ${If} $Upgrade == 0
+  ${OrIfNot} ${Silent}
+  ${OrIf} ${FileExists} "$DESKTOP\${APPNAME}.lnk"
+    CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
+  ${EndIf}
 
   WriteRegStr HKCU "${APPKEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${APPKEY}" "Version" "${VERSION}"

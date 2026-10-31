@@ -101,7 +101,7 @@ grep -qxF "$NAME.app/Contents/Resources/app/trust.json" "$BUILD/list.txt" || { e
 node "$HERE/harden.mjs" list "$R/app.asar" | sed "s|^|$NAME.app/Contents/Resources/app/|" >> "$BUILD/list.txt"
 node "$HERE/harden.mjs" check-asar "$R/app.asar"
 grep -q "<string>$ASAR_HASH</string>" "$BUNDLE/Contents/Info.plist" || { echo "ElectronAsarIntegrity missing in Info.plist" >&2; exit 1; }
-for f in app.asar app/ui/splash.html app/lib/hercules.js app/lib/launch.js app/ui/assets/hercules/hercules-logo.png app/ui/assets/hercules/hercules-badge.png; do
+for f in app.asar app/ui/splash.html app/lib/hercules.js app/lib/launch.js app/lib/selfupdate.js app/lib/unzip.js app/ui/assets/hercules/hercules-logo.png app/ui/assets/hercules/hercules-badge.png; do
   grep -qxF "$NAME.app/Contents/Resources/$f" "$BUILD/list.txt" || { echo "MISSING in zip: $f" >&2; exit 1; }
 done
 # the account page's cinematic (ui/assets/val-cinematic.*): the poster always, the clips whenever the app has them
