@@ -48,7 +48,7 @@ export function stepRope(R, dt, st = {}) {
   if (!R.live || R.p[0].distanceTo(a) > 1.5) { // first frame, or a jump (teleport, cut): laid out at rest (along hang, or on its rest line)
     const hang = R.hang ? R.hang(_D) : _D.copy(_DOWN);
     for (let i = 0; i < N; i++) { R.p[i] = R.initRest && i ? R.rest(i, new THREE.Vector3()) : a.clone().addScaledVector(hang, i * L); R.q[i] = R.p[i].clone(); R.v[i] = new THREE.Vector3(); }
-    R.live = true;
+    R.live = true; R.vs = null;
   }
   const va = _A.subVectors(a, R.p[0]).divideScalar(dtv).clone(); // how fast the rope's root is moving (over the whole frame: at 20 fps a run read as a gallop)
   if (va.lengthSq() > 400) va.set(0, 0, 0);
@@ -60,7 +60,10 @@ export function stepRope(R, dt, st = {}) {
     const fr = 1 - Math.exp(-40 * dt); for (let i = 1; i < N; i++) { R.p[i].lerp(R1[i], fr); R.q[i].copy(R.p[i]); R.v[i].copy(va); }
   } else if (run) {
     // position-based steps, several per frame (stable at any frame rate), every point with its own velocity (m/s)
-    const vs = va.length(), k = R.k * (1 - .9 * Math.min(1, Math.max(0, (vs - 11) / 5))); // in a rush of wind the line gives way
+    // in a rush of wind the line gives way: a speed kept up for a moment (a gallop, a flight), not one frame's swing of the
+    // head round a sharp turn (Motion 49b0961: the head leads a turn, and a sprint's reversal read as a rush for a frame)
+    const vs = va.length(); R.vs = R.vs == null ? vs : R.vs + (vs - R.vs) * (1 - Math.exp(-dtv / .1));
+    const k = R.k * (1 - .9 * Math.min(1, Math.max(0, (R.vs - 11) / 5)));
     const n = Math.max(1, Math.ceil(dt / (R.sub || .006))), h = dt / n; // (R.sub: the longest substep; a soft cloth takes longer ones)
     const wk = R.wind ?? 1, calm = WIND.s * wk < .55; // (in a strong wind a rope never lies still)
     for (let sub = 1; sub <= n; sub++) {
