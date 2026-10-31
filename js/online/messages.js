@@ -36,7 +36,6 @@ const M = {
   SIGNUP_CLOSED: ['ההרשמה סגורה כרגע.', 'Registration is closed right now.', 'El registro está cerrado ahora.'],
   EMAIL_CONFIRM_ON: ['השרת עוד מבקש אישור במייל. צריך לכבות את Confirm email בהגדרות של Supabase.', 'The server still asks for email confirmation. "Confirm email" must be turned off in the Supabase settings.', 'El servidor todavía pide confirmación por correo. Hay que desactivar "Confirm email" en los ajustes de Supabase.'],
   ACCOUNT_ADDRESS_REJECTED: ['השרת לא קיבל את הכתובת הפנימית של החשבון. צריך לעדכן את המפתחים.', 'The server rejected the account\'s internal address. Please tell the developers.', 'El servidor rechazó la dirección interna de la cuenta. Avisa a los desarrolladores.'],
-  NO_PROFILE: ['החשבון לא הושלם בשרת. צריך לעדכן את המפתחים.', 'The account is not complete on the server. Please tell the developers.', 'La cuenta no está completa en el servidor. Avisa a los desarrolladores.'],
   FORBIDDEN: ['אין הרשאה לפעולה הזאת.', 'That is not allowed.', 'Eso no está permitido.'],
   // Phases C and D: the sanctuary and the creator
   NAME_TAKEN: ['כבר יש דמות בשם הזה. אפשר לבחור שם אחר.', 'A character already has this name. Choose another.', 'Ya hay un personaje con ese nombre. Elige otro.'],
