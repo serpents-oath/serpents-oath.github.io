@@ -26,7 +26,7 @@ import { NAMED, JOB_OF_CAT, namedId } from './jobarms.js';
 import { questOnly } from './questskills.js';
 import * as T from '../terrain.js';
 import { SOURCE, PRIESTS } from './skillecon.js';
-import { LESSON_Q_BY, MASTER } from './jobs/lessons_t2.js';
+import { LESSON_Q_BY, MASTER } from './jobs/lessons_all.js';
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
