@@ -799,7 +799,7 @@ export class Crowds {
   place(T, dt0, t) {
     const g = this.g, { M, folk } = T.set, night = g.world.sky?.night > .55, Mx = this._M ||= new THREE.Matrix4(), Q = this._Q ||= new THREE.Quaternion(), V = this._V ||= new THREE.Vector3(), S = this._S ||= new THREE.Vector3(), E = this._E ||= new THREE.Euler();
     const cam = g.cam, fp = cam?.look || g.player.pos, ch = cam?.pos ? Math.max(0, cam.pos.y - fp.y) : 20, rr = 46 + ch * .9;
-    let j = 0, jc = 0; const fk = T.set.fk; fk?.begin(); const fr = this.fr = (this.fr || 0) + 1;
+    let j = 0, jc = 0; const fk = T.set.fk; fk?.begin(); const fr = T.fr = (T.fr || 0) + 1; // (each town its own count: one shared by every live town moved by their number a frame, and with 2 or 4 of them some walkers' turn never came)
     folk.forEach((f, i) => {
       if (night && !f.night) return;
       let bob = 0, dt = dt0;
