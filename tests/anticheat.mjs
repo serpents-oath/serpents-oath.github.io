@@ -12,7 +12,10 @@
 //          witness never bans or broadcasts (GMs alerted only); a GM (unlocked or private.gm_accounts) is exempt; /unban.
 //          The first checks above run with ban_on 'critical' (the first policy) so their counts stay meaningful.
 //   notice js/online/acnotice.js in node: the he/en/es lines, a friendly name per server kind, the listeners.
-//   node tests/anticheat.mjs [sql|notice|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
+//   vac    js/online/vacwatch.js in node: the watching page's mob-vacuum rule (reports a runner pulling, never a bystander).
+//   rules  (in sql; 20261110180000_anticheat_rules.sql) /drop grants never ban, carried over-level never, worn over-level bans,
+//          the vacuum bans at 3 independent witnesses + the EXP bar and not below, GM settings refuse the API, the rules table.
+//   node tests/anticheat.mjs [sql|notice|vac|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
 // Prints one line per check and "ANTICHEAT: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 import { startPg, pgAvailable } from './sql/pg.mjs';
@@ -22,7 +25,7 @@ import path from 'node:path';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9766);
-const FILE = '20261110140000_anticheat.sql', POLICY = '20261110160000_anticheat_ban_policy.sql';
+const FILE = '20261110140000_anticheat.sql', POLICY = '20261110160000_anticheat_ban_policy.sql', RULES = '20261110180000_anticheat_rules.sql';
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'utf8');
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
@@ -34,9 +37,10 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat and then its ban policy last', pg.files.at(-2) === FILE && pg.files.at(-1) === POLICY, pg.files.slice(-2));
-    ok('sql policy: the config holds the new policy\'s defaults (ban_on server_any, no time limit, broadcast, email to the game\'s address)',
-      pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any'
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules last', pg.files.at(-3) === FILE && pg.files.at(-2) === POLICY && pg.files.at(-1) === RULES, pg.files.slice(-3));
+    ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
+      pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
+      && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
       && pg.one(`select jsonb_typeof(value -> 'ban_minutes') from private.online_config where key = 'anticheat'`) === 'null'
       && pg.one(`select (value ->> 'broadcast') || (value ->> 'email') || (value -> 'gm_emails' ->> 0) from private.online_config where key = 'anticheat'`) === 'truetrueserpents-oath@proton.me');
     // (the first checks below were written for the first policy: run them under it, the new one is checked further down)
@@ -57,6 +61,7 @@ if (want('sql')) {
     const ago = (id, s) => pg.q(`insert into private.ac_save_state (character_id, at) values ('${id}', now() - interval '${s} seconds') on conflict (character_id) do update set at = excluded.at`);
     const hero = (items, o = {}) => ({ pos: [10, 20], hero: { weapon: 'village_blade', weapons: ['village_blade'], gear: { body: 'val_dress' }, gearOwned: ['val_dress'], spare: {}, items, ...o } });
     const key = (c) => 'k'.repeat(86 + (c % 3));
+    const worn60 = (id, piece, s = 61) => pg.q(`update private.ac_save_state set over_worn = jsonb_set(over_worn, '{${piece}}', to_jsonb(extract(epoch from now()) - ${s})) where character_id = '${id}'`);
 
     // ---- the world save: honest play
     const u = user('nausikaa'), c = mk(u, 'Nausikaa');
@@ -79,7 +84,10 @@ if (want('sql')) {
     ok('sql save: quest item 150 times -> quest_item_excess (low); not counted as units', (save(d, u2, hero({ potion_hp: 2, sword_of_god: 1, wolf_pelt: 5000, moly_herb: 150 })), JSON.stringify(flags(d, 'quest_item_excess')) === '["low"]' && flags(d, 'item_rate').length === 1));
     const many = Array.from({ length: 120 }, (_, i) => `f~gladius~${i % 9 + 1}~0~${i}`);
     ok('sql save: 120 weapons at once -> kit_rate (medium)', save(d, u2, hero({ potion_hp: 2 }, { weapons: ['village_blade', ...many] })) === 'NO_ERROR' && JSON.stringify(flags(d, 'kit_rate')) === '["medium"]');
-    ok('sql save: putting on a level-80 weapon at level 1 -> equip_level (medium)', save(d, u2, hero({ potion_hp: 2 }, { weapon: 'f~gladius~80~0~7', weapons: ['f~gladius~80~0~7'] })) === 'NO_ERROR' && JSON.stringify(flags(d, 'equip_level')) === '["medium"]');
+    ok('sql save: putting on a level-80 weapon at level 1 -> remembered, no flag yet (a level-up report may still be on its way)', save(d, u2, hero({ potion_hp: 2 }, { weapon: 'f~gladius~80~0~7', weapons: ['f~gladius~80~0~7'] })) === 'NO_ERROR'
+      && flags(d, 'equip_level').length === 0 && pg.one(`select over_worn ? 'f~gladius~80~0~7' from private.ac_save_state where character_id = '${d}'`) === 't');
+    worn60(d, 'f~gladius~80~0~7');
+    ok('sql save: ... still worn 60 s later, still over the server\'s level -> equip_level (high)', save(d, u2, hero({ potion_hp: 2 }, { weapon: 'f~gladius~80~0~7', weapons: ['f~gladius~80~0~7'] })) === 'NO_ERROR' && JSON.stringify(flags(d, 'equip_level')) === '["high"]');
     ok('sql save: ... a level-5 one (within the margin) or a named one -> nothing more', save(d, u2, hero({ potion_hp: 2 }, { weapon: 'f~gladius~5~0~7', gear: { body: 'set_x_body@6', head: 'sa_boar_cap' } })) === 'NO_ERROR' && flags(d, 'equip_level').length === 1);
     ok('sql save: no flag kicked anyone so far', pg.one(`select private.ac_kicked_uid('${u2}')`) === 'f');
 
@@ -180,11 +188,22 @@ if (want('sql')) {
     // the GMs: Nestor (admin unlocked, above) and Mentor, marked in private.gm_accounts by Nestor; both in the world
     const um = user('mentor_gm'), mc = mk(um, 'Mentor');
     pg.q(`select public.rt_hello('${gm}', '${key(4)}')`, ug);
-    ok('sql policy gm: a player may not mark a GM (NOT_ADMIN); an unlocked admin may (/gm add)', pg.err(`select public.admin_gm_add('Mentor')`, u) === 'NOT_ADMIN'
-      && JSON.parse(pg.one(`select public.admin_gm_add('Mentor', 'helps')`, ug)).username === 'mentor_gm' && +pg.one(`select count(*) from private.gm_accounts where account_id = '${um}'`) === 1
-      && JSON.parse(pg.one(`select public.admin_gm_list()`, ug)).some((g) => g.names === 'Mentor'));
+    // Roy 31.10 (20261110180000_anticheat_rules.sql): GMs are a database setting: the SQL editor / service_role only
+    const fns = ['admin_gm_add(text, text)', 'admin_gm_remove(text)', 'admin_gm_list()'];
+    ok('sql rules gm: admin_gm_add / remove / list are not executable by anon or authenticated (granted to service_role only)',
+      fns.every((f) => pg.one(`select has_function_privilege('authenticated', 'public.${f}', 'execute')`) === 'f' && pg.one(`select has_function_privilege('anon', 'public.${f}', 'execute')`) === 'f'
+        && pg.one(`select has_function_privilege('service_role', 'public.${f}', 'execute')`) === 't'));
+    const asApi = (sql, uid, role = 'authenticated') => pg.err(`set request.jwt.claims = '{"role":"${role}","sub":"${uid}"}'; set role ${role}; ${sql}`, uid);
+    ok('sql rules gm: through the API, a player AND an unlocked admin are refused (permission denied)', /permission denied/.test(asApi(`select public.admin_gm_add('Mentor')`, u))
+      && /permission denied/.test(asApi(`select public.admin_gm_add('Mentor')`, ug)) && /permission denied/.test(asApi(`select public.admin_gm_list()`, ug)));
+    ok('sql rules gm: a signed-in call that gets past the grant (a player\'s JWT) -> FORBIDDEN; nothing marked', pg.err(`select public.admin_gm_add('Mentor')`, ug) === 'FORBIDDEN'
+      && pg.err(`set request.jwt.claims = '{"role":"authenticated"}'; select public.admin_gm_add('Mentor')`) === 'FORBIDDEN' && +pg.one('select count(*) from private.gm_accounts') === 0);
+    ok('sql rules gm: in the SQL editor (no JWT) -> marked, listed, logged', JSON.parse(pg.one(`select public.admin_gm_add('Mentor', 'helps')`)).username === 'mentor_gm'
+      && +pg.one(`select count(*) from private.gm_accounts where account_id = '${um}'`) === 1 && JSON.parse(pg.one(`select public.admin_gm_list()`)).some((g) => g.names === 'Mentor')
+      && +pg.one(`select count(*) from private.admin_log where action = 'gm_add'`) === 1);
+    ok('sql rules gm: ... and as service_role (a script with the secret key)', pg.err(`set request.jwt.claims = '{"role":"service_role"}'; set role service_role; select public.admin_gm_list()`) === 'NO_ERROR');
     ok('sql policy gm: a marked GM (not unlocked) may use the anticheat tools but not mark GMs', pg.one(`select public.ac_is_gm()`, um) === 't'
-      && pg.err(`select public.admin_anticheat_flags()`, um) === 'NO_ERROR' && pg.err(`select public.admin_gm_add('Dolon')`, um) === 'NOT_ADMIN' && pg.one(`select public.ac_is_gm()`, u) === 'f');
+      && pg.err(`select public.admin_anticheat_flags()`, um) === 'NO_ERROR' && pg.err(`select public.admin_gm_add('Dolon')`, um) === 'FORBIDDEN' && pg.one(`select public.ac_is_gm()`, u) === 'f');
     pg.q(`select public.rt_hello('${mc}', '${key(5)}')`, um);
     pg.q(`select private.ac_set_notify('https://ref.supabase.co/functions/v1/ac-notify', 's3cret')`);
 
@@ -263,6 +282,133 @@ if (want('sql')) {
     ok('sql policy knobs: ban_on off -> flagged and the GMs told, nobody banned', (save(an, u13, hero({ odd_thing: 1 })), flags(an, 'item_unknown').length === 1 && !banned(u13) && notices(u13)[0]?.kind === 'alert'));
     pg.q(`update private.online_config set value = value || '{"ban_on": "server_any"}' where key = 'anticheat'`);
 
+    // ---- THE RULES (20261110180000_anticheat_rules.sql, Roy 31.10): the response by a table; /drop never bans; worn over-level
+    //      bans, carried does not; the mob vacuum bans only on strong evidence
+    pg.q(`update private.online_config set value = value || '{"ban_on": "rules"}' where key = 'anticheat'`);
+    const nalerts = (uid) => notices(uid).filter((n) => n.kind === 'alert').length;
+    const grant = (uid, ch, item, n, where = 'ground') => pg.err(`select public.admin_grant_record('${ch}', '${item}', ${n}, '${where}')`, uid);
+    // /drop: the admin (Nestor) drops; another player picks it up
+    const ur = user('rhexenor'), rx = mk(ur, 'Rhexenor');
+    pg.q(`select public.rt_hello('${rx}', '${key(8)}')`, ur);
+    save(rx, ur, hero({ potion_hp: 1 }));
+    ok('sql rules drop: a player may not record a grant (NOT_ADMIN); an admin only for her own character (NOT_FOUND); a bad count -> GRANT_INVALID',
+      grant(ur, rx, 'wolf_pelt', 5) === 'NOT_ADMIN' && grant(ug, rx, 'wolf_pelt', 5) === 'NOT_FOUND' && grant(ug, gm, 'wolf_pelt', 0) === 'GRANT_INVALID');
+    ok('sql rules drop: the admin\'s /drop is recorded (private.admin_grants, admin_log)', grant(ug, gm, 'wolf_pelt', 999) === 'NO_ERROR' && grant(ug, gm, 'wolf_pelt', 999) === 'NO_ERROR'
+      && grant(ug, gm, 'wolf_pelt', 999) === 'NO_ERROR' && grant(ug, gm, 'wolf_pelt', 999) === 'NO_ERROR' && grant(ug, gm, 'wolf_pelt', 999) === 'NO_ERROR'
+      && +pg.one(`select sum(left_n) from private.admin_grants where item = 'wolf_pelt'`) === 4995 && +pg.one(`select count(*) from private.admin_log where action = 'drop'`) === 5);
+    ago(rx, 1);
+    ok('sql rules drop: a player who picked up 4,995 dropped pelts a second after his last save -> no flag, not banned; the grants are taken',
+      save(rx, ur, hero({ potion_hp: 1, wolf_pelt: 4995 })) === 'NO_ERROR' && nflags(rx) === 0 && !banned(ur)
+      && +pg.one(`select sum(left_n) from private.admin_grants where item = 'wolf_pelt'`) === 0 && +pg.one(`select sum(n) from private.admin_grant_claims where character_id = '${rx}'`) === 4995);
+    ago(rx, 1);
+    ok('sql rules: the same gain again with no grant left -> item_rate (medium) -> an alert to the GMs, not a ban', save(rx, ur, hero({ potion_hp: 1, wolf_pelt: 9990 })) === 'NO_ERROR'
+      && JSON.stringify(flags(rx, 'item_rate')) === '["medium"]' && !banned(ur) && nalerts(ur) === 1);
+    const pieces = Array.from({ length: 100 }, (_, i) => `f~gladius~${i % 9 + 1}~0~${i}`);
+    for (const pc of pieces) grant(ug, gm, pc, 1);
+    pg.q(`insert into private.admin_grants (by_account, character_id, item, count, left_n, "where") values ('${ug}', '${gm}', 'qi_pelion_ash', 200, 200, 'satchel'), ('${ug}', '${gm}', 'sword_of_god', 1, 1, 'ground')`);
+    ago(rx, 1);
+    ok('sql rules drop: 100 dropped weapons, 200 dropped quest items and an id the list lacks, all granted -> no kit_rate, no quest_item_excess, no item_unknown',
+      save(rx, ur, hero({ potion_hp: 1, wolf_pelt: 9990, qi_pelion_ash: 200, sword_of_god: 1 }, { weapons: ['village_blade', ...pieces] })) === 'NO_ERROR'
+      && flags(rx, 'kit_rate').length === 0 && flags(rx, 'quest_item_excess').length === 0 && flags(rx, 'item_unknown').length === 0 && !banned(ur));
+    pg.q(`select public.admin_grant_record('${gm}', 'drachma', 1000000, 'ground')`, ug);
+    const s2 = '22222222-2222-4222-8222-222222222222';
+    const rp = JSON.parse(pg.one(`select public.report_progress('${rx}', 1, 10, 5, 1000000, 0, '${s2}')`, ur));
+    ok('sql rules drop: 1,000,000 dropped drachmas -> into the purse at once (nothing held), no drachma_held',
+      rp.drachma === 1000000 && rp.drachma_held === 0 && rp.drachma_granted > 990000 && +pg.one(`select drachma from public.characters where id = '${rx}'`) === 1000000 && flags(rx, 'drachma_held').length === 0, rp);
+    const rp2 = JSON.parse(pg.one(`select public.report_progress('${rx}', 1, 10, 5, 1000000, ${rp.drachma}, '${s2}')`, ur));
+    ok('sql rules drop: ... and the next report counts it once (no double)', rp2.drachma === 1000000 && rp2.drachma_held === 0, rp2);
+
+    // over-level: carried is fine, worn bans
+    const uo = user('orsilochos'), os = mk(uo, 'Orsilochos');
+    pg.q(`select public.rt_hello('${os}', '${key(9)}')`, uo);
+    save(os, uo, hero({}));
+    const hiBlade = 'f~gladius~80~0~9';
+    ok('sql rules level: a level-80 weapon in the satchel at level 1 -> carry_level (info) only: not banned, no alert', save(os, uo, hero({}, { weapons: ['village_blade', hiBlade] })) === 'NO_ERROR'
+      && JSON.stringify(flags(os, 'carry_level')) === '["info"]' && !banned(uo) && notices(uo).length === 0);
+    ok('sql rules level: putting it on -> nothing yet (remembered)', save(os, uo, hero({}, { weapon: hiBlade, weapons: ['village_blade', hiBlade] })) === 'NO_ERROR' && flags(os, 'equip_level').length === 0 && !banned(uo));
+    ok('sql rules level: ... 30 s later still worn -> still nothing', (worn60(os, hiBlade, 30), save(os, uo, hero({}, { weapon: hiBlade, weapons: ['village_blade', hiBlade] }))) === 'NO_ERROR' && flags(os, 'equip_level').length === 0);
+    worn60(os, hiBlade, 61);
+    ok('sql rules level: ... 61 s later, still worn and still over the server\'s level -> equip_level (high) -> BANNED, broadcast',
+      save(os, uo, hero({}, { weapon: hiBlade, weapons: ['village_blade', hiBlade] })) === 'NO_ERROR' && JSON.stringify(flags(os, 'equip_level')) === '["high"]' && banned(uo)
+      && sent('chat:global', 'ac_ban').some((m) => m.n === 'Orsilochos' && m.k === 'equip_level'));
+    const ul = user('leiodes'), lo = mk(ul, 'Leiodes');
+    save(lo, ul, hero({}));
+    const mid = 'f~gladius~12~0~3';
+    save(lo, ul, hero({}, { weapon: mid, weapons: ['village_blade', mid] }));
+    pg.q(`update public.characters set level = 10 where id = '${lo}'`); // (her level-up report arrives after the save that put the new blade on)
+    worn60(lo, mid, 61);
+    ok('sql rules level: an honest level-up whose report came after the save -> no flag, and forgotten', save(lo, ul, hero({}, { weapon: mid, weapons: ['village_blade', mid] })) === 'NO_ERROR'
+      && flags(lo, 'equip_level').length === 0 && !banned(ul) && pg.one(`select over_worn::text from private.ac_save_state where character_id = '${lo}'`) === '{}');
+
+    // the mob vacuum: Thoas pulls; the witnesses are aged accounts with level-10+ characters, in the world
+    const ut = user('thoas'), th = mk(ut, 'Thoas');
+    pg.q(`select public.rt_hello('${th}', '${key(10)}')`, ut);
+    pg.q(`update public.characters set level = 20 where id = '${th}'`);
+    const W = ['peiros', 'akamas', 'mentes', 'iphitos', 'polites', 'deiphobos', 'helenos'].map((n, i) => {
+      const uid = user(n), ch = mk(uid, n[0].toUpperCase() + n.slice(1));
+      pg.q(`update public.profiles set created_at = now() - interval '5 days' where id = '${uid}'; update public.characters set level = 15 where id = '${ch}'`);
+      pg.q(`select public.rt_hello('${ch}', '${key(11 + i)}')`, uid);
+      return { uid, ch };
+    });
+    const vac = (w, mobs = 12, spots = 4, ip = null) => pg.one(`${ip ? `set request.headers = '{"x-forwarded-for":"${ip}, 10.0.0.1"}'; ` : ''}select public.ac_witness('${th}', 'vacuum', '{"mobs": ${mobs}, "spots": ${spots}, "jump": 60, "v": 300}'::jsonb)`, w.uid);
+    ok('sql rules vacuum: a report under 8 monsters or 3 spots -> ignored, nothing written', vac(W[0], 7, 4) === 'ignored' && vac(W[0], 12, 2) === 'ignored' && nflags(th) === 0);
+    ok('sql rules vacuum: one witness -> witness_vacuum (low): an alert, no ban', vac(W[0], 12, 4, '1.1.1.1') === 'noted' && JSON.stringify(flags(th, 'witness_vacuum')) === '["low"]' && !banned(ut) && nalerts(ut) === 1);
+    // a second report from the same address (another account) and a party mate of the first count once
+    pg.q(`insert into public.parties (id, leader_id) values ('33333333-3333-4333-8333-333333333333', '${W[0].ch}');
+          insert into public.party_members (party_id, character_id) values ('33333333-3333-4333-8333-333333333333', '${W[0].ch}'), ('33333333-3333-4333-8333-333333333333', '${W[1].ch}')`);
+    pg.q(`update private.ac_witness_log set party_id = '33333333-3333-4333-8333-333333333333' where reporter = '${W[0].uid}'`);
+    ok('sql rules vacuum: a party mate of the first, and another account from the first\'s address -> still one witness (no confirmed flag)',
+      vac(W[1], 12, 4, '2.2.2.2') === 'noted' && vac(W[2], 12, 4, '1.1.1.1') === 'noted' && flags(th, 'witness_vacuum_confirmed').length === 0, flags(th));
+    // a young account, and a level-3 character, do not count
+    const uy = user('neos'), ny = mk(uy, 'Neos'); pg.q(`update public.characters set level = 15 where id = '${ny}'`); pg.q(`select public.rt_hello('${ny}', '${key(20)}')`, uy);
+    const uz = user('mikros'), mz = mk(uz, 'Mikros'); pg.q(`update public.profiles set created_at = now() - interval '5 days' where id = '${uz}'`); pg.q(`select public.rt_hello('${mz}', '${key(21)}')`, uz);
+    ok('sql rules vacuum: a two-hour-old account and a level-1 character -> not counted', vac({ uid: uy }, 12, 4, '5.5.5.5') === 'noted' && vac({ uid: uz }, 12, 4, '6.6.6.6') === 'noted'
+      && flags(th, 'witness_vacuum_confirmed').length === 0);
+    ok('sql rules vacuum: a second independent witness -> witness_vacuum_confirmed (medium): alert, no ban', vac(W[3], 12, 4, '3.3.3.3') === 'noted'
+      && JSON.stringify(flags(th, 'witness_vacuum_confirmed')) === '["medium"]' && !banned(ut));
+    ok('sql rules vacuum: a third independent witness, but Thoas\'s EXP is ordinary -> still no ban (below the threshold)', vac(W[4], 12, 4, '4.4.4.4') === 'noted'
+      && flags(th, 'vacuum').length === 0 && !banned(ut));
+    // his EXP in the last 10 minutes: 300 kills at level 20 = 300 x 130 = 39,000 is the bar
+    pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${th}', 38000)`);
+    ok('sql rules vacuum: 3 witnesses and EXP just under the bar (38,000 of 39,000) -> no ban', vac(W[5], 12, 4, '7.7.7.7') === 'noted' && flags(th, 'vacuum').length === 0 && !banned(ut));
+    pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${th}', 4000)`);
+    ok('sql rules vacuum: 3+ independent witnesses AND EXP over the bar -> vacuum (high) -> BANNED, broadcast', vac(W[6], 12, 4, '8.8.8.8') === 'noted'
+      && JSON.stringify(flags(th, 'vacuum')) === '["high"]' && banned(ut) && sent('chat:global', 'ac_ban').some((m) => m.n === 'Thoas' && m.k === 'vacuum')
+      && JSON.parse(pg.one(`select detail::text from private.anticheat_flags where character_id = '${th}' and kind = 'vacuum'`)).witnesses >= 3);
+
+    // the EXP log and exp_rate (an alert only)
+    const ue = user('euryalos'), eu = mk(ue, 'Euryalos');
+    ok('sql rules exp: an accepted report writes its gain to the EXP log', pg.err(`select public.report_progress('${eu}', 2, 10, 60)`, ue) === 'NO_ERROR'
+      && +pg.one(`select sum(gain) from private.ac_exp_log where character_id = '${eu}'`) === 71);
+    pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${eu}', 10000000)`);
+    ok('sql rules exp: EXP far over the half-hour rate -> exp_rate (medium): an alert, no ban', pg.err(`select public.report_progress('${eu}', 2, 20, 60)`, ue) === 'NO_ERROR'
+      && JSON.stringify(flags(eu, 'exp_rate')) === '["medium"]' && !banned(ue) && nalerts(ue) === 1);
+
+    // position jumps: a line in the log only
+    const uj = user('pheres'), pj = mk(uj, 'Pheres');
+    save(pj, uj, { ...hero({}), pos: [0, 0] }); ago(pj, 5);
+    ok('sql rules pos: 2 km in 5 s between two saves -> pos_jump (low), logged only (no alert, no ban)', save(pj, uj, { ...hero({}), pos: [2000, 0] }) === 'NO_ERROR'
+      && JSON.stringify(flags(pj, 'pos_jump')) === '["low"]' && notices(uj).length === 0 && !banned(uj));
+    ago(pj, 600);
+    ok('sql rules pos: 2 km in 10 minutes -> nothing', save(pj, uj, { ...hero({}), pos: [0, 0] }) === 'NO_ERROR' && flags(pj, 'pos_jump').length === 1);
+
+    // the table is the config: a client flag never bans even when the table says so; a kind can be made to ban
+    pg.q(`update private.online_config set value = jsonb_set(jsonb_set(value, '{rules,client_devtools}', '"ban"'), '{rules,item_unknown}', '"ban"') where key = 'anticheat'`);
+    const uc = user('kebriones'), kc = mk(uc, 'Kebriones'); pg.q(`select public.rt_hello('${kc}', '${key(22)}')`, uc);
+    ok('sql rules table: client_devtools set to "ban" -> still only an alert (a client report never bans)', (pg.q(`select public.ac_client_report('devtools')`, uc), !banned(uc) && nalerts(uc) === 1));
+    save(kc, uc, hero({}));
+    ok('sql rules table: item_unknown set to "ban" -> an unknown item bans', save(kc, uc, hero({ odd_new: 1 })) === 'NO_ERROR' && banned(uc));
+    ok('sql rules table: a witness kind set to "ban" (not in witness_ban_kinds) -> still an alert', (() => {
+      pg.q(`update private.online_config set value = jsonb_set(value, '{rules,witness_speed}', '"ban"') where key = 'anticheat'`);
+      const r = pg.one(`select private.ac_action('witness_speed', 'low', 'witness')`) === 'alert' && pg.one(`select private.ac_action('vacuum', 'high', 'witness')`) === 'ban'
+        && pg.one(`select private.ac_action('item_rate', 'critical', 'save')`) === 'ban' && pg.one(`select private.ac_action('item_rate', 'medium', 'save')`) === 'alert'
+        && pg.one(`select private.ac_action('carry_level', 'info', 'save')`) === 'log' && pg.one(`select private.ac_action('pos_jump', 'low', 'save')`) === 'log'
+        && pg.one(`select private.ac_action('something_new', 'medium', 'save')`) === 'alert';
+      pg.q(`update private.online_config set value = jsonb_set(value, '{rules,witness_speed}', '"alert"') where key = 'anticheat'`);
+      return r;
+    })());
+    pg.q(`update private.online_config set value = value || '{"ban_on": "server_any"}' where key = 'anticheat'`);
+
     // ---- running earlier migrations again (setup.sql pasted twice) keeps the wrapping
     pg.migrate('20261101120000_jobs_core.sql'); pg.migrate('20261108130000_skill_economy.sql');
     ok('sql again: after jobs_core and skill_economy ran again, the plain functions are back (unwrapped)', !wrapped());
@@ -277,6 +423,15 @@ if (want('sql')) {
     ok('sql again: running the ban policy again puts its response back and keeps the tuned config (ban_on, the GMs)', pg.one(`select prosrc like '%ac_respond%' from pg_proc where proname = 'ac_flag'`) === 't'
       && pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any' && +pg.one('select count(*) from private.gm_accounts') === 1
       && (ago(d, 1), save(d, u2, hero({ potion_hp: 2, wolf_pelt: 99000, odd2: 1 }))) === 'NO_ERROR' && pg.one(`select private.ac_kicked_uid('${u2}')`) === 't');
+    ok('sql again: ... which also gave the API back admin_gm_add (the policy\'s grant)', pg.one(`select has_function_privilege('authenticated', 'public.admin_gm_add(text, text)', 'execute')`) === 't');
+    pg.migrate(RULES);
+    ok('sql again: running the rules again: the rules response is back, GM settings SQL-only again, the tuned config kept (ban_on, the rules table)',
+      pg.one(`select prosrc like '%ac_action%' from pg_proc where proname = 'ac_respond'`) === 't'
+      && pg.one(`select has_function_privilege('authenticated', 'public.admin_gm_add(text, text)', 'execute')`) === 'f'
+      && pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any'
+      && pg.one(`select value -> 'rules' ->> 'item_unknown' from private.online_config where key = 'anticheat'`) === 'ban'
+      && pg.one(`select prosrc like '%ac_grant_claim%' from pg_proc where proname = 'ac_check_save'`) === 't'
+      && pg.one(`select prosrc like '%ac_exp_log%' from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and proname = 'report_progress'`) === 't');
   }
 }
 
@@ -289,6 +444,12 @@ if (want('notice')) {
   const POL = readFileSync(path.join(ROOT, 'server/supabase/migrations', POLICY), 'utf8');
   const serverKinds = [...new Set([...MIG.matchAll(/ac_flag\([^;]*?'([a-z_]+)',\s*(?:'[a-z]+'|case[^;]*?end),[^;]*?'(save|progress)'\)/gs)].map((m) => m[1]))];
   ok('notice: every kind the server flags itself (that bans) has a friendly name', serverKinds.length >= 8 && serverKinds.every((k) => N.OFFENCE[k]), serverKinds);
+  const RUL = readFileSync(path.join(ROOT, 'server/supabase/migrations', RULES), 'utf8');
+  const ruleKinds = [...new Set([...RUL.matchAll(/ac_flag\([^;]*?'([a-z_]+)',\s*(?:'[a-z]+'|case[^;]*?end),[^;]*?'(save|progress|witness)'\)/gs)].map((m) => m[1]))];
+  const tableKinds = Object.keys(JSON.parse(RUL.match(/"rules": (\{[\s\S]*?\n  \})/)[1])).filter((k) => k !== 'default');
+  const { OFFENCE: MAIL } = await import(path.join(ROOT, 'server/supabase/functions/ac-notify/index.ts')).catch(() => ({ OFFENCE: null }));
+  ok('notice: every kind the rules migration flags, and every kind in its rules table, has a friendly name (game and email)', ruleKinds.includes('vacuum') && ruleKinds.includes('equip_level')
+    && [...ruleKinds, ...tableKinds].every((k) => N.OFFENCE[k] && (!MAIL || MAIL[k])), { ruleKinds, tableKinds, missing: [...ruleKinds, ...tableKinds].filter((k) => !N.OFFENCE[k] || (MAIL && !MAIL[k])) });
   const line = { n: 'Sinon', k: 'item_rate', min: null };
   setLang('he'); const he = N.banLine(line);
   setLang('es'); const es = N.banLine(line);
@@ -315,6 +476,43 @@ if (want('notice')) {
   ok('notice: the server sends exactly these events', /'ac_ban', 'chat:global'/.test(POL) && /'ac_ban', 'player:'/.test(POL) && /'ac_alert', 'player:'/.test(POL));
 }
 
+// ------------------------------------------------------------------------------------------------ vac
+// js/online/vacwatch.js in node: what a watching page reports as a mob vacuum, and what it does not
+if (want('vac') || want('notice')) {
+  const { createVacWatch, spotOf, VAC } = await import(path.join(ROOT, 'js/online/vacwatch.js'));
+  ok('vac: a monster\'s spot from its name', spotOf('sp12:3:4') === 'sp12' && spotOf('cv:den:7:2') === 'cv:den' && spotOf('gi:7') === 'gi' && spotOf('x') === 'x');
+  const run = ({ pull = true, mobs = 8, spots = 3, speed = 'jump', to = 'R', rounds = 2, gapMs = 20000 } = {}) => {
+    let T = 0; const reps = [];
+    const pos = { R: { x: 0, z: 0 }, B: { x: 200, z: 200 } };
+    const W = createVacWatch({ posOf: (c) => pos[c] || null, report: (c, d) => reps.push([c, d]), now: () => T });
+    for (let r = 0; r < rounds; r++) {
+      const ids = Array.from({ length: mobs }, (_, i) => `s${i % spots}:${r}:${i}`);
+      // where they stand (first heard): 40-60 m out round their spots
+      W.onMs({ t: T, m: ids.map((id, i) => ({ i: id, x: 40 + i, z: 20 })) }, 'R');
+      T += speed === 'jump' ? 300 : 6000; // (a jump: 40 m in 0.3 s; a chase: 40 m in 6 s)
+      const tgt = to === 'R' ? pos.R : pos.B;
+      W.onMs({ t: T, m: ids.map((id, i) => ({ i: id, x: pull ? tgt.x + (i % 3) : 40 + i, z: pull ? tgt.z + 1 : 20 })) }, 'R');
+      T += gapMs;
+    }
+    return reps;
+  };
+  const r1 = run();
+  ok('vac: 8 monsters of 3 spots jumping 40 m in 0.3 s onto their runner, twice within a minute -> one report naming the runner', r1.length === 1 && r1[0][0] === 'R' && r1[0][1].mobs === 8 && r1[0][1].spots === 3 && r1[0][1].v > VAC.speed, r1);
+  ok('vac: only once (one round) -> nothing', run({ rounds: 1 }).length === 0);
+  ok('vac: 7 monsters -> nothing; 8 of 2 spots -> nothing', run({ mobs: 7 }).length === 0 && run({ spots: 2 }).length === 0);
+  ok('vac: monsters chasing her at a run (40 m in 6 s) -> nothing', run({ speed: 'chase' }).length === 0);
+  ok('vac: monsters jumping onto ANOTHER player (not their runner) -> nothing (nobody is framed by monsters round them)', run({ to: 'B' }).length === 0);
+  ok('vac: two pulls ten minutes apart -> nothing (twice within a minute)', run({ gapMs: 600000 }).length === 0);
+  // far from where they were first heard, without a jump (a slow drag over many states)
+  let T = 0; const reps = []; const W = createVacWatch({ posOf: () => ({ x: 0, z: 0 }), report: (c, d) => reps.push(d), now: () => T });
+  for (let round = 0; round < 2; round++) {
+    const ids = Array.from({ length: 9 }, (_, i) => `d${i % 3}:${round}:${i}`);
+    for (let k = 0; k <= 10; k++) { W.onMs({ m: ids.map((id, i) => ({ i: id, x: 120 - k * 12 + (i % 2), z: 0 })) }, 'R'); T += 1000; }
+    T += 10000;
+  }
+  ok('vac: monsters dragged 120 m from where they stood onto their runner (past any leash) -> reported', reps.length === 1 && reps[0].mobs === 9, reps);
+}
+
 // ------------------------------------------------------------------------------------------------ lists
 if (want('lists')) {
   const srv = await serve(ROOT, PORT), browser = await browserUp();
@@ -322,8 +520,8 @@ if (want('lists')) {
     const { page } = await openGame(browser, PORT, { mode: 'online', lvl: 40 });
     const G = await page.evaluate(async () => {
       const { ITEMS } = await import('/js/weapons.js'), { WITNESS } = await import('/js/online/avatars.js');
-      const layer = await import('/js/online/layer.js'), { helpLines } = await import('/js/admindrop.js'), N = await import('/js/online/acnotice.js');
-      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS, layer: typeof layer.startOnlineLayer === 'function',
+      const layer = await import('/js/online/layer.js'), { helpLines } = await import('/js/admindrop.js'), N = await import('/js/online/acnotice.js'), VW = await import('/js/online/vacwatch.js');
+      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS, layer: typeof layer.startOnlineLayer === 'function', vac: typeof VW.installVacWatch === 'function' && VW.VAC.mobs === 8,
         help: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
@@ -331,7 +529,7 @@ if (want('lists')) {
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));
-    ok('lists: the online layer loads with the ban notices; /? lists /unban, /bans and /gm; a ban line renders in the page', G.layer && /\/unban/.test(G.help) && /\/bans/.test(G.help) && /\/gm/.test(G.help) && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
+    ok('lists: the online layer loads with the ban notices; /? lists /unban and /bans, and no /gm (GMs are set in the database); a ban line renders in the page', G.layer && /\/unban/.test(G.help) && /\/bans/.test(G.help) && !/\/gm/.test(G.help) && G.vac && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
     ok('lists: the witness rule is the documented one (120 m/s, 4 in a row, over 1 s, once per 300 s a player)', G.witness?.speed === 120 && G.witness.run === 4 && G.witness.span === 1000 && G.witness.gap === 300000, G.witness);
   } finally { await browser.close(); srv.close(); }
 }
