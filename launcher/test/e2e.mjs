@@ -1,5 +1,7 @@
 // End-to-end run of the real launcher (Electron) against the local mock GitHub/site, with screenshots.
 //   ELECTRON=... PLAYWRIGHT=... CONTENT=<built content dir> KEY=<test private key> SHOTS=<dir> xvfb-run -a -s "-screen 0 1920x1080x24" node e2e.mjs
+//   The maximize / restore checks need a window manager on that display (a bare Xvfb never maximizes), e.g.
+//   xvfb-run ... sh -c 'openbox & sleep 2; node e2e.mjs'. app/trust.json must hold KEY's public key for the run.
 // Each check prints PASS/FAIL; the exit code is the number of failures.
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
