@@ -7,7 +7,12 @@
 //          migrations again; setup.sql is up to date.
 //   lists  the online game booted in a browser: private.ac_items is exactly the game's ITEMS (but drachma, lethe_water
 //          and the quest-only qi_...), each with its kind; the witness rule in js/online/avatars.js is wired.
-//   node tests/anticheat.mjs [sql|lists]     Env: PORT (default 9766), PG_USER / PG_PORT (tests/sql/pg.mjs)
+//   policy (20261110160000_anticheat_ban_policy.sql, Roy 31.10): any server flag bans until a GM lifts it; the GMs in the
+//          world are alerted, the whole game gets the 'ac_ban' line, the email goes to pg_net (a stub records it); a
+//          witness never bans or broadcasts (GMs alerted only); a GM (unlocked or private.gm_accounts) is exempt; /unban.
+//          The first checks above run with ban_on 'critical' (the first policy) so their counts stay meaningful.
+//   notice js/online/acnotice.js in node: the he/en/es lines, a friendly name per server kind, the listeners.
+//   node tests/anticheat.mjs [sql|notice|lists]     Env: PORT (default 9766), PG_DB (default anticheat), PG_USER / PG_PORT (tests/sql/pg.mjs)
 // Prints one line per check and "ANTICHEAT: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, ROOT } from './jobs_testkit.mjs';
 import { startPg, pgAvailable } from './sql/pg.mjs';
@@ -17,7 +22,7 @@ import path from 'node:path';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9766);
-const FILE = '20261110140000_anticheat.sql';
+const FILE = '20261110140000_anticheat.sql', POLICY = '20261110160000_anticheat_ban_policy.sql';
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'utf8');
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
 const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
@@ -27,9 +32,15 @@ if (want('sql')) {
   ok('setup.sql is up to date', (() => { try { execFileSync('node', [path.join(ROOT, 'server/supabase/make-setup.mjs'), '--check'], { stdio: 'pipe' }); return true; } catch { return false; } })());
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
-    const pg = await startPg({ db: 'anticheat' });
+    const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat last', pg.files.at(-1) === FILE, pg.files.slice(-2));
+    ok('sql: every migration applies on a fresh database, the anticheat and then its ban policy last', pg.files.at(-2) === FILE && pg.files.at(-1) === POLICY, pg.files.slice(-2));
+    ok('sql policy: the config holds the new policy\'s defaults (ban_on server_any, no time limit, broadcast, email to the game\'s address)',
+      pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any'
+      && pg.one(`select jsonb_typeof(value -> 'ban_minutes') from private.online_config where key = 'anticheat'`) === 'null'
+      && pg.one(`select (value ->> 'broadcast') || (value ->> 'email') || (value -> 'gm_emails' ->> 0) from private.online_config where key = 'anticheat'`) === 'truetrueserpents-oath@proton.me');
+    // (the first checks below were written for the first policy: run them under it, the new one is checked further down)
+    pg.q(`update private.online_config set value = value || '{"ban_on": "critical"}' where key = 'anticheat'`);
     ok('sql: the item list holds the migration\'s rows', +pg.one('select count(*) from private.ac_items') === sqlItems.length && sqlItems.length > 500, sqlItems.length);
     const wrapped = () => pg.one(`select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace s on s.oid = p.pronamespace
       where s.nspname = 'public' and ((p.proname = 'save_character_world' and p.prosrc like '%ac_save_world_inner%') or (p.proname = 'report_progress' and p.prosrc like '%ac_report_progress_inner%'))`);
@@ -155,6 +166,103 @@ if (want('sql')) {
       pg.one(`select public.ac_client_report('integrity', '{"file":"js/main.js"}'::jsonb)`, u6) === 't' && JSON.stringify(flags(w1, 'client_integrity')) === '["low"]'
       && pg.err(`select public.ac_client_report('hack')`, u6) === 'KIND_INVALID');
 
+    // ---- THE BAN POLICY (20261110160000_anticheat_ban_policy.sql): Realtime and pg_net stand-ins that record what is sent
+    pg.q(`create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql
+            as $f$ insert into realtime.messages (topic, extension, payload, event, private) values ($3, 'broadcast', $1, $2, $4) $f$;
+          create schema if not exists net;
+          create table if not exists net.calls (id bigserial primary key, url text, body jsonb, headers jsonb);
+          create or replace function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds int default 5000)
+            returns bigint language sql as $f$ insert into net.calls (url, body, headers) values ($1, $2, $4) returning id $f$;`);
+    pg.q(`update private.online_config set value = value || '{"ban_on": "server_any"}' where key = 'anticheat'`);
+    const sent = (topic, event) => pg.q(`select payload from realtime.messages where topic = '${topic}'${event ? ` and event = '${event}'` : ''} order by id`).map((x) => JSON.parse(x));
+    const banned = (uid) => pg.one(`select private.ac_kicked_uid('${uid}')`) === 't';
+    const notices = (uid) => pg.q(`select row_to_json(n) from private.ac_notices n where account_id = '${uid}' order by id`).map((x) => JSON.parse(x));
+    // the GMs: Nestor (admin unlocked, above) and Mentor, marked in private.gm_accounts by Nestor; both in the world
+    const um = user('mentor_gm'), mc = mk(um, 'Mentor');
+    pg.q(`select public.rt_hello('${gm}', '${key(4)}')`, ug);
+    ok('sql policy gm: a player may not mark a GM (NOT_ADMIN); an unlocked admin may (/gm add)', pg.err(`select public.admin_gm_add('Mentor')`, u) === 'NOT_ADMIN'
+      && JSON.parse(pg.one(`select public.admin_gm_add('Mentor', 'helps')`, ug)).username === 'mentor_gm' && +pg.one(`select count(*) from private.gm_accounts where account_id = '${um}'`) === 1
+      && JSON.parse(pg.one(`select public.admin_gm_list()`, ug)).some((g) => g.names === 'Mentor'));
+    ok('sql policy gm: a marked GM (not unlocked) may use the anticheat tools but not mark GMs', pg.one(`select public.ac_is_gm()`, um) === 't'
+      && pg.err(`select public.admin_anticheat_flags()`, um) === 'NO_ERROR' && pg.err(`select public.admin_gm_add('Dolon')`, um) === 'NOT_ADMIN' && pg.one(`select public.ac_is_gm()`, u) === 'f');
+    pg.q(`select public.rt_hello('${mc}', '${key(5)}')`, um);
+    pg.q(`select private.ac_set_notify('https://ref.supabase.co/functions/v1/ac-notify', 's3cret')`);
+
+    // any server flag (here a medium one) -> banned until further notice
+    const u8 = user('sinon'), sn = mk(u8, 'Sinon');
+    pg.q(`select public.rt_hello('${sn}', '${key(6)}')`, u8);
+    save(sn, u8, hero({ potion_hp: 2 }));
+    ok('sql policy: an honest save -> no flag, not banned, nothing sent', nflags(sn) === 0 && !banned(u8) && sent('chat:global', 'ac_ban').length === 0);
+    ok('sql policy: one medium server flag (item_unknown) -> banned at once, with no end (until = infinity)', save(sn, u8, hero({ potion_hp: 2, sword_of_god: 1 })) === 'NO_ERROR'
+      && banned(u8) && pg.one(`select until = 'infinity' from private.anticheat_kicks where account_id = '${u8}' and lifted_at is null`) === 't'
+      && JSON.stringify(flags(sn, 'auto_ban')) === '["info"]');
+    ok('sql policy: banned -> rt_hello KICKED, out of the world, chat muted with no end', pg.err(`select public.rt_hello('${sn}', '${key(6)}')`, u8) === 'KICKED'
+      && +pg.one(`select count(*) from private.rt_active where account_id = '${u8}'`) === 0
+      && pg.one(`select until = 'infinity' from private.chat_mutes where account_id = '${u8}'`) === 't');
+    const bc = sent('chat:global', 'ac_ban');
+    ok('sql policy broadcast: the whole game gets one ac_ban line on chat:global {n: Sinon, k: item_unknown, min: null}', bc.length === 1 && bc[0].n === 'Sinon' && bc[0].k === 'item_unknown' && bc[0].min === null, bc);
+    ok('sql policy broadcast: the banned page gets ac_ban on its own player: topic (it leaves the world)', sent('player:' + sn, 'ac_ban').length === 1);
+    const al = sent('player:' + gm, 'ac_alert'), al2 = sent('player:' + mc, 'ac_alert');
+    ok('sql policy alert: both GMs in the world (unlocked and marked) get an ac_alert {ban: true, the offence, the severity}', al.length === 1 && al2.length === 1
+      && al[0].n === 'Sinon' && al[0].k === 'item_unknown' && al[0].sev === 'medium' && al[0].ban === true && al[0].src === 'save', { al, al2 });
+    const nt = notices(u8);
+    ok('sql policy: one notice row (ban, broadcast, 2 GMs alerted, to be mailed to serpents-oath@proton.me)', nt.length === 1 && nt[0].kind === 'ban' && nt[0].broadcast === true
+      && nt[0].gms_alerted === 2 && nt[0].email === true && JSON.stringify(nt[0].emails) === '["serpents-oath@proton.me"]' && nt[0].mail_queued === true, nt);
+    const call = JSON.parse(pg.one(`select row_to_json(c) from net.calls c order by id desc limit 1`) || 'null');
+    ok('sql policy email: pg_net is called with the function\'s URL, the secret header and {type, notice, to}', call?.url === 'https://ref.supabase.co/functions/v1/ac-notify'
+      && call.headers['x-ac-secret'] === 's3cret' && call.body.type === 'ac_notice' && call.body.notice.name === 'Sinon' && call.body.notice.offence === 'item_unknown'
+      && call.body.notice.kind === 'ban' && JSON.stringify(call.body.to) === '["serpents-oath@proton.me"]' && !('emails' in call.body.notice), call);
+    ok('sql policy: more flags while banned -> logged, no second broadcast / alert / notice', (ago(sn, 1), save(sn, u8, hero({ potion_hp: 2, sword_of_god: 1, wolf_pelt: 9000 }))) === 'NO_ERROR'
+      && flags(sn, 'item_rate').length === 1 && sent('chat:global', 'ac_ban').length === 1 && notices(u8).length === 1);
+    ok('sql policy: saves and reports still work while banned', save(sn, u8, hero({ potion_hp: 3 })) === 'NO_ERROR' && pg.err(`select public.report_progress('${sn}', 1, 10, 30)`, u8) === 'NO_ERROR');
+
+    // a low one, and EXP: any severity bans
+    const u9 = user('elpenor'), el = mk(u9, 'Elpenor'); save(el, u9, hero({}));
+    ok('sql policy: a LOW server flag (quest_item_excess) bans too', (save(el, u9, hero({ moly_herb: 150 })), JSON.stringify(flags(el, 'quest_item_excess')) === '["low"]' && banned(u9)));
+    const u10 = user('phaethon'), ph = mk(u10, 'Phaethon');
+    ok('sql policy: a forged EXP report (exp_blatant) bans; the broadcast names it', JSON.parse(pg.one(`select public.report_progress('${ph}', 150, 0, 60)`, u10)).refused === 'PROGRESS_TOO_FAST'
+      && banned(u10) && sent('chat:global', 'ac_ban').some((m) => m.n === 'Phaethon' && m.k === 'exp_blatant'));
+
+    // witnesses never ban, never broadcast: the GMs are told
+    const u11 = user('kapaneus'), kp = mk(u11, 'Kapaneus');
+    pg.q(`select public.rt_hello('${kp}', '${key(7)}')`, u11);
+    const nb = sent('chat:global', 'ac_ban').length, na = sent('player:' + gm, 'ac_alert').length, nc = +pg.one('select count(*) from net.calls');
+    wit(u6, kp); wit(u7, kp);
+    ok('sql policy witness: two players report Kapaneus (low, then confirmed medium) -> not banned, still in the world', JSON.stringify(flags(kp)) === '["low","medium"]' && !banned(u11)
+      && +pg.one(`select count(*) from private.rt_active where account_id = '${u11}'`) === 1 && pg.err(`select public.rt_hello('${kp}', '${key(7)}')`, u11) === 'NO_ERROR');
+    ok('sql policy witness: nothing on chat:global, nothing to his page, no email', sent('chat:global', 'ac_ban').length === nb && sent('player:' + kp).length === 0
+      && +pg.one('select count(*) from net.calls') === nc && notices(u11).every((n) => n.kind === 'alert' && !n.broadcast && !n.email));
+    const wa = sent('player:' + gm, 'ac_alert').slice(na);
+    ok('sql policy witness: the GMs get an alert for each (ban: false, source witness)', wa.length === 2 && wa.every((a) => a.n === 'Kapaneus' && a.ban === false && a.src === 'witness'), wa);
+    ok('sql policy client: ac_client_report never bans either', (pg.q(`select public.ac_client_report('devtools')`, u11), !banned(u11) && flags(kp, 'client_devtools').length === 1));
+
+    // a GM is exempt
+    save(mc, um, hero({ potion_hp: 2 }));
+    ok('sql policy gm: a marked GM\'s forged save -> no flag, no ban', save(mc, um, hero({ potion_hp: 2, made_up: 1, wolf_pelt: 2000000 })) === 'NO_ERROR' && nflags(mc) === 0 && !banned(um));
+    ok('sql policy gm: a witness report on a GM writes nothing', (pg.q(`select public.ac_witness('${mc}', 'speed', '{"v": 400}'::jsonb)`, u6), nflags(mc) === 0));
+
+    // lifting: /unban name
+    ok('sql policy lift: a player may not unban (NOT_ADMIN); an unknown name -> NO_SUCH_PLAYER', pg.err(`select public.admin_anticheat_unban('Sinon')`, u11) === 'NOT_ADMIN'
+      && pg.err(`select public.admin_anticheat_unban('Nobody_here')`, um) === 'NO_SUCH_PLAYER');
+    ok('sql policy lift: /bans lists the banned (Sinon, no end)', JSON.parse(pg.one(`select public.admin_anticheat_bans()`, um)).some((b) => b.names === 'Sinon' && b.until === null));
+    ok('sql policy lift: the marked GM unbans Sinon by name -> back in the world, chat open, logged', JSON.parse(pg.one(`select public.admin_anticheat_unban('sinon')`, um)).lifted === 1
+      && !banned(u8) && pg.err(`select public.rt_hello('${sn}', '${key(6)}')`, u8) === 'NO_ERROR'
+      && +pg.one(`select count(*) from private.chat_mutes where account_id = '${u8}' and until > now()`) === 0
+      && +pg.one(`select count(*) from private.anticheat_flags where account_id = '${u8}' and kind = 'kick_lifted'`) === 1);
+    ok('sql policy lift: admin_anticheat_lift(account) still works (Elpenor)', pg.one(`select public.admin_anticheat_lift('${u9}')`, ug) === '1' && !banned(u9));
+
+    // the knobs
+    pg.q(`update private.online_config set value = value || '{"ban_minutes": 5, "broadcast": false}' where key = 'anticheat'`);
+    const u12 = user('melanthios'), ml = mk(u12, 'Melanthios'); save(ml, u12, hero({}));
+    save(ml, u12, hero({ odd_thing: 1 }));
+    ok('sql policy knobs: ban_minutes 5 -> a 5-minute ban; broadcast false -> no chat:global line (the GMs still told)', banned(u12)
+      && pg.one(`select until < now() + interval '6 minutes' from private.anticheat_kicks where account_id = '${u12}' and lifted_at is null`) === 't'
+      && !sent('chat:global', 'ac_ban').some((m) => m.n === 'Melanthios') && sent('player:' + gm, 'ac_alert').some((m) => m.n === 'Melanthios' && m.min === 5));
+    pg.q(`update private.online_config set value = value || '{"ban_on": "off", "ban_minutes": null, "broadcast": true}' where key = 'anticheat'`);
+    const u13 = user('antinoos'), an = mk(u13, 'Antinoos'); save(an, u13, hero({}));
+    ok('sql policy knobs: ban_on off -> flagged and the GMs told, nobody banned', (save(an, u13, hero({ odd_thing: 1 })), flags(an, 'item_unknown').length === 1 && !banned(u13) && notices(u13)[0]?.kind === 'alert'));
+    pg.q(`update private.online_config set value = value || '{"ban_on": "server_any"}' where key = 'anticheat'`);
+
     // ---- running earlier migrations again (setup.sql pasted twice) keeps the wrapping
     pg.migrate('20261101120000_jobs_core.sql'); pg.migrate('20261108130000_skill_economy.sql');
     ok('sql again: after jobs_core and skill_economy ran again, the plain functions are back (unwrapped)', !wrapped());
@@ -165,7 +273,46 @@ if (want('sql')) {
     ok('sql again: and a third time changes nothing; a save still checks', wrapped() === 'report_progress,save_character_world'
       && (ago(d, 1), save(d, u2, hero({ potion_hp: 2, wolf_pelt: 9000 }))) === 'NO_ERROR' && pg.one(`select count(*) from private.anticheat_flags where character_id = '${d}' and kind = 'item_rate'`) === '1');
     ok('sql again: the config keeps its tuned values (on conflict do nothing)', pg.one(`select value ->> 'kick_after' from private.online_config where key = 'anticheat'`) === '2');
+    pg.migrate(POLICY);
+    ok('sql again: running the ban policy again puts its response back and keeps the tuned config (ban_on, the GMs)', pg.one(`select prosrc like '%ac_respond%' from pg_proc where proname = 'ac_flag'`) === 't'
+      && pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any' && +pg.one('select count(*) from private.gm_accounts') === 1
+      && (ago(d, 1), save(d, u2, hero({ potion_hp: 2, wolf_pelt: 99000, odd2: 1 }))) === 'NO_ERROR' && pg.one(`select private.ac_kicked_uid('${u2}')`) === 't');
   }
+}
+
+// ------------------------------------------------------------------------------------------------ notice
+// js/online/acnotice.js in node (no browser): the three languages, the friendly names, the listeners
+if (want('notice')) {
+  globalThis.document ||= { documentElement: {} };
+  const { setLang } = await import(path.join(ROOT, 'js/i18n.js'));
+  const N = await import(path.join(ROOT, 'js/online/acnotice.js'));
+  const POL = readFileSync(path.join(ROOT, 'server/supabase/migrations', POLICY), 'utf8');
+  const serverKinds = [...new Set([...MIG.matchAll(/ac_flag\([^;]*?'([a-z_]+)',\s*(?:'[a-z]+'|case[^;]*?end),[^;]*?'(save|progress)'\)/gs)].map((m) => m[1]))];
+  ok('notice: every kind the server flags itself (that bans) has a friendly name', serverKinds.length >= 8 && serverKinds.every((k) => N.OFFENCE[k]), serverKinds);
+  const line = { n: 'Sinon', k: 'item_rate', min: null };
+  setLang('he'); const he = N.banLine(line);
+  setLang('es'); const es = N.banLine(line);
+  setLang('en'); const en = N.banLine(line);
+  ok('notice: the game-wide line in Hebrew, Spanish and English (Roy\'s words: offence, the suspicions, until further notice)',
+    he === 'השחקן "Sinon" ביצע עבירה "צבירת חפצים מהירה מדי" לפי החשדות, ויורחק עד להודעה חדשה.'
+    && es === 'El jugador "Sinon" cometió la infracción "obtener objetos demasiado rápido", según las sospechas, y queda expulsado hasta nuevo aviso.'
+    && en === 'Player "Sinon" committed the offence "gaining items impossibly fast", according to the suspicions, and is banned until further notice.', { he, es, en });
+  ok('notice: a timed ban says how long; an unknown kind reads "abnormal activity"; a name cannot reorder the line', /banned for 5 minutes/.test(N.banLine({ ...line, min: 5 }))
+    && /abnormal activity/.test(N.banLine({ n: 'x', k: 'zzz' })) && !/‮/.test(N.banLine({ n: 'a‮b', k: 'item_rate' })));
+  const subs = new Map(), lines = [], banned = [];
+  const rt = { meId: () => 'me1', on: (topic, fn) => { subs.set(topic, fn); return () => subs.delete(topic); } };
+  const h = N.installAcNotice({ system: (t, bad) => lines.push([t, !!bad]) }, rt, { onBanned: (t) => banned.push(t) });
+  subs.get('chat:global')(line, { event: 'ac_ban', signed: false });
+  subs.get('chat:global')(line, { event: 'ac_ban', signed: true }); // (a player's signed message: never)
+  subs.get('chat:global')({ text: 'hi' }, { event: 'msg', signed: false });
+  ok('notice: chat:global ac_ban -> one red system line; signed or other events ignored', lines.length === 1 && lines[0][0] === en && lines[0][1] === true, lines);
+  subs.get('player:me1')({ n: 'Kapaneus', k: 'witness_speed', sev: 'low', src: 'witness', ban: false }, { event: 'ac_alert', signed: false });
+  ok('notice: a GM alert (witness: alert only, no ban)', lines.length === 2 && /alert only/.test(lines[1][0]) && /Kapaneus/.test(lines[1][0]));
+  subs.get('player:me1')({ k: 'exp_blatant', min: null }, { event: 'ac_ban', signed: false });
+  ok('notice: my own ban -> the line and onBanned (the layer leaves the world)', banned.length === 1 && /banned from the online world until further notice/.test(banned[0]) && /forged experience/.test(banned[0]));
+  h.dispose();
+  ok('notice: dispose removes the listeners', subs.size === 0);
+  ok('notice: the server sends exactly these events', /'ac_ban', 'chat:global'/.test(POL) && /'ac_ban', 'player:'/.test(POL) && /'ac_alert', 'player:'/.test(POL));
 }
 
 // ------------------------------------------------------------------------------------------------ lists
@@ -175,13 +322,16 @@ if (want('lists')) {
     const { page } = await openGame(browser, PORT, { mode: 'online', lvl: 40 });
     const G = await page.evaluate(async () => {
       const { ITEMS } = await import('/js/weapons.js'), { WITNESS } = await import('/js/online/avatars.js');
-      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS };
+      const layer = await import('/js/online/layer.js'), { helpLines } = await import('/js/admindrop.js'), N = await import('/js/online/acnotice.js');
+      return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS, layer: typeof layer.startOnlineLayer === 'function',
+        help: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
     const sql = sqlItems.map(([i, k]) => `${i}:${k}`).sort();
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));
+    ok('lists: the online layer loads with the ban notices; /? lists /unban, /bans and /gm; a ban line renders in the page', G.layer && /\/unban/.test(G.help) && /\/bans/.test(G.help) && /\/gm/.test(G.help) && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
     ok('lists: the witness rule is the documented one (120 m/s, 4 in a row, over 1 s, once per 300 s a player)', G.witness?.speed === 120 && G.witness.run === 4 && G.witness.span === 1000 && G.witness.gap === 300000, G.witness);
   } finally { await browser.close(); srv.close(); }
 }
