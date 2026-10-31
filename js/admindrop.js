@@ -3,7 +3,8 @@
 //   campaign: the pause menu's Codes field (cheats.js enterCode: a line that starts with "/"), open to the player like every code
 //   online:   the chat (online/layer.js installs installAdminChat), for an account with admin unlocked only: the server says so
 //             (rpc is_admin, profiles.is_admin, set only by rpc admin_unlock with Roy's code: "/admin <code>" here, and only
-//             for an account Roy put on the list in the database: private.admin_accounts, 20261110180000_anticheat_rules.sql)
+//             while playing a character whose role Roy set to admin in the database: public.characters.role,
+//             20261113120000_character_roles.sql; the unlock ends when she plays another character)
 // Syntax:  /drop [count] <name> [count] [normal|epic|legendary] [@level]
 //   name   an item's English or Hebrew name, or its id, in any case; a part of it is enough when only one thing fits
 //          ("/drop exp potion", "/drop שיקוי ניסיון", "/drop potion_hp", "/drop argive sword"); when several fit
@@ -45,8 +46,8 @@ export const DROP_TEXT = {
   adminWrong: (n) => L(`קוד שגוי. נותרו ${n} ניסיונות.`, `Wrong code. ${n} tries left.`),
   adminWait: (s) => L(`יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(s / 60)} דקות.`, `Too many tries. Try again in ${Math.ceil(s / 60)} min.`),
   adminOff: L('מצב אדמין נסגר.', 'Admin locked again.'),
-  // Roy 31.10: who may unlock admin is set in the database only (private.admin_accounts, SQL: admin_allow_add)
-  adminNotAllowed: L('החשבון הזה לא מורשה לפתוח מצב אדמין. ההרשאה נקבעת רק בבסיס הנתונים.', 'This account may not unlock admin. That is set in the database only.'),
+  // Roy 31.10: who may unlock admin is set in the database only: the character's role (public.characters.role: normal | gm | admin)
+  adminNotAllowed: L('הדמות הזאת לא מורשה לפתוח מצב אדמין. התפקיד של כל דמות (רגיל / GM / אדמין) נקבע רק בבסיס הנתונים.', 'This character may not unlock admin. Each character\'s role (normal / GM / admin) is set in the database only.'),
   adminUsage: L(`${C('/admin')} קוד   (או ${C('/admin off')})`, '/admin code   (or /admin off)'),
   helpHead: L('פקודות:', 'Commands:'),
   helpDrop: L(`${C('/drop')} שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ${C('/drop')} שם [אפי|אגדי] [@רמה]`, '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
@@ -181,11 +182,15 @@ export function helpLines({ online, codes = [] } = {}) {
 
 // BETA ONLINE: the chat's commands (online/layer.js, once the chat is up). rt.rpc reaches the server as the signed-in player.
 export function installAdminChat(chat, g, rt, { client = null } = {}) {
-  let adminAt = 0;
+  // the server's answer is kept for DROP.adminTtl, and only for the character it was given for: admin is a character's role,
+  // so after a switch to another character the server is asked again (20261113120000_character_roles.sql)
+  let adminAt = 0, adminFor = null;
+  const me = () => rt.meId?.() ?? null;
   async function isAdmin() {
-    if (Date.now() - adminAt < DROP.adminTtl) return true;
-    const r = await rt.rpc('is_admin', {}); // (the server's own answer: profiles.is_admin of this account)
-    if (r === true) { adminAt = Date.now(); return true; }
+    if (Date.now() - adminAt < DROP.adminTtl && adminFor === me()) return true;
+    const r = await rt.rpc('is_admin', {}); // (the server's own answer: unlocked, and the character played now is an admin)
+    if (r === true) { adminAt = Date.now(); adminFor = me(); return true; }
+    adminAt = 0;
     return false;
   }
   const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
@@ -198,7 +203,7 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       if (!code) return say(t(DROP_TEXT.adminUsage), true);
       if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
       let r; try { r = client?.adminUnlock ? await client.adminUnlock(code) : await rt.rpc('admin_unlock', { p_code: code }); } catch { return say(t(DROP_TEXT.adminNet), true); }
-      if (r?.ok) { adminAt = Date.now(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
+      if (r?.ok) { adminAt = Date.now(); adminFor = me(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
       if (r?.error === 'RATE_LIMITED') return say(t(DROP_TEXT.adminWait(r.retry_after_s || 900)), true);
       if (r?.error === 'WRONG_CODE') return say(t(DROP_TEXT.adminWrong(r.tries_left ?? 0)), true);
       if (r?.error === 'NOT_ALLOWED') return say(t(DROP_TEXT.adminNotAllowed), true);

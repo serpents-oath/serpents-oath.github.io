@@ -164,9 +164,10 @@ try {
   // first-oath trial is a world quest, and an admin's advance is logged) and comes to the window with her 792 points unspent.
   const swear = async (c, id, job) => {
     const acct = `(select account_id from public.characters where id = '${id}')`;
-    s.psql(`update public.profiles set is_admin = true where id = ${acct}`, { user: 'supabase_admin' });
+    // (20261113120000_character_roles.sql: an unlocked ADMIN character, played now, for that one call; normal again after)
+    s.psql(`update public.characters set role = 'admin' where id = '${id}'; insert into private.rt_active (account_id, character_id, at) values (${acct}, '${id}', now()) on conflict (account_id) do update set character_id = excluded.character_id, at = excluded.at; update public.profiles set is_admin = true where id = ${acct}`, { user: 'supabase_admin' });
     try { return await c.rpc('job_advance', { p_id: id, p_job: job, p_rev: (await rowOf(c, id)).rev }); }
-    finally { s.psql(`update public.profiles set is_admin = false where id = ${acct}`, { user: 'supabase_admin' }); }
+    finally { s.psql(`update public.characters set role = 'normal' where id = '${id}'; update public.profiles set is_admin = false where id = ${acct}`, { user: 'supabase_admin' }); }
   };
   const C = client(); await C.register('stat_cara', 'carac-pass-1');
   cC = await C.rpc('create_character', { p_name: 'Cassandra', p_appearance: VAL });

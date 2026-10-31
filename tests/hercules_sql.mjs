@@ -15,7 +15,7 @@ const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
 if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
 else {
   const pg = await startPg({ db: process.env.PG_DB || 'hercules_test' });
-  ok('the HERCULES migration is the last one and applies on a fresh database', /_hercules\.sql$/.test(pg.files.at(-1)), pg.files.at(-1));
+  ok('the HERCULES migration applies on a fresh database, after the anticheat (only later files, e.g. the character roles, follow it)', pg.files.indexOf(pg.files.find((f) => /_hercules\.sql$/.test(f))) > pg.files.indexOf('20261110180000_anticheat_rules.sql') && pg.files.slice(pg.files.findIndex((f) => /_hercules\.sql$/.test(f)) + 1).every((f) => /_character_roles\.sql$/.test(f)), pg.files.slice(-3));
   const user = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
   const info = (o = {}) => ({ version: '1.0.0', protocol: 1, launcher: '1.3.0', platform: 'win32-x64', mode: 'online', game_round: 40, serial: 7000, checks: [{ name: 'files', ok: true }, { name: 'runtime', ok: true }], ...o });
   const attest = (uid, o) => JSON.parse(pg.one(`select public.hercules_attest(${J(o)})`, uid));

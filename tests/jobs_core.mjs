@@ -80,7 +80,7 @@ if (want('sql')) {
     ok('sql: mage tier 2 without a path -> PATH_INVALID; a bad one too', pg.err(`select public.job_advance('${m}', 'mage', 0)`, u2) === 'PATH_INVALID' && pg.err(`select public.job_advance('${m}', 'mage', 0, 'ares')`, u2) === 'PATH_INVALID');
     ok('sql: mage tier 2 on the path of Hecate', pg.err(`select public.job_advance('${m}', 'mage', 0, 'hecate')`, u2) === 'NO_ERROR' && row(m).jobs.mage.path === 'hecate' && row(m).jobs.mage.tier === 2);
     // the 30%: many reports of odd sizes; the archer gets floor(0.3 x the sum), the fraction carried, levels on the curve
-    pg.q(`update public.profiles set is_admin = true where id = '${u}'`); // (an admin's reports skip the pace limit; the 30% is the same)
+    pg.makeAdmin(u, c); // (an admin's reports skip the pace limit; the 30% is the same)
     const before = row(c).jobs.archer, need = (L) => +pg.one(`select need from private.exp_curve where level = ${L}`);
     let lvl = 40, exp = 500, gained = 0;
     const report = (add) => { exp += add; while (exp >= need(lvl)) { exp -= need(lvl); lvl++; } gained += add; return pg.one(`select public.report_progress('${c}', ${lvl}, ${exp}, 0)`, u); };
@@ -97,7 +97,7 @@ if (want('sql')) {
     pg.one(`select public.save_character_world('${c}', '{"jobs":{"x":1},"active_job":"mage","hero":{"jobs":{"x":1},"activeJob":"mage","jobKit":{"warrior":{"skills":["a"]}},"loadouts":[{},{}]}}', ${row(c).rev})`, u);
     const w = JSON.parse(pg.one(`select world from public.characters where id = '${c}'`));
     ok('sql: the world save drops jobs / active_job / hero.jobs / hero.activeJob, keeps jobKit and loadouts', !('jobs' in w) && !('active_job' in w) && !('jobs' in w.hero) && !('activeJob' in w.hero) && w.hero.jobKit?.warrior && Array.isArray(w.hero.loadouts) && row(c).active_job === 'warrior');
-    pg.q(`update public.profiles set is_admin = false where id = '${u}'`);
+    pg.unAdmin(u, c);
     pg.q(`update public.characters set job_switched_at = now() - interval '11 seconds' where id = '${c}'`);
     pg.q(`select public.switch_job('${c}', ${row(c).rev})`, u); // now the archer is active (its level is lower)
     const top = pg.q(`select name || ':' || level from public.leaderboard_top(5)`);
