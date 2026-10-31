@@ -79,6 +79,19 @@ async function run(tag, q) {
   ok(`${tag}: View opens the satchel`, s.inv, s);
   await tap(page, 1); await sleep(400); s = await state(page);
   ok(`${tag}: B closes the satchel`, !s.inv, s);
+  // View held is a shift: View + Y the skills window, View + X the quest log (each closed by B); neither casts, uses or opens the satchel
+  const chord = async (i) => { await btn(page, 8, true); await frames(page, 2); await btn(page, i, true); await frames(page, 3); await btn(page, i, false); await frames(page, 2); await btn(page, 8, false); await frames(page, 3); };
+  const win = () => page.evaluate(() => ({ skills: !!__g.ui.skillsOpen, quests: !!__g.questLog?.isOpen, inv: !!__g.ui.invOpen, cast: __g.player.skillT >= 0 }));
+  await chord(3); await page.waitForFunction(() => __g.ui.skillsOpen, null, { timeout: 30000, polling: 150 }).catch(() => {}); let w = await win();
+  ok(`${tag}: View + Y opens the skills window (no skill cast, no satchel)`, w.skills && !w.inv && !w.cast, w);
+  await tap(page, 1); await page.waitForFunction(() => !__g.ui.skillsOpen, null, { timeout: 30000, polling: 150 }).catch(() => {}); w = await win();
+  ok(`${tag}: B closes the skills window`, !w.skills && !w.inv, w);
+  await chord(2); await page.waitForFunction(() => __g.questLog?.isOpen, null, { timeout: 30000, polling: 150 }).catch(() => {}); w = await win();
+  ok(`${tag}: View + X opens the quest log (no satchel)`, w.quests && !w.inv, w);
+  await tap(page, 1); await page.waitForFunction(() => !__g.questLog?.isOpen, null, { timeout: 30000, polling: 150 }).catch(() => {}); w = await win();
+  ok(`${tag}: B closes the quest log`, !w.quests && !w.inv, w);
+  const help = await page.evaluate(async () => (await import('/js/gamepad.js')).PAD_HELP.en);
+  ok(`${tag}: the controller help names both`, /View \+ Y skills window/.test(help) && /View \+ X quest log/.test(help), help);
   // after the windows she walks again
   const q0 = await page.evaluate(() => ({ x: __g.player.pos.x, z: __g.player.pos.z }));
   await axes(page, [0, 1, 0, 0]); await sleep(1000);

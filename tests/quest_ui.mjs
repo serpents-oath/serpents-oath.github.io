@@ -265,8 +265,8 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
     });
     ok('quest items: past the count it still drops; the satchel check says no, loot-all and walking over it take nothing', d2.includes('great_feather') && P2.fits === false && P2.have === 15 && P2.left >= 1, JSON.stringify({ d2, P2 }));
     // a Hebrew and a Spanish cap
-    const lang = await page.evaluate(async () => { const I = await import('/js/i18n.js'), out = {}; for (const l of ['he', 'es']) { I.setLang(l); __g.questItemRefused('great_feather'); await new Promise((r) => setTimeout(r, 2600)); __g.give('great_feather', 1); out[l] = document.querySelector('#qbanner .qb-pre')?.textContent + ' ' + document.querySelector('#qbanner .qb-n')?.textContent + ' ' + document.querySelector('#qbanner .qb-name')?.textContent; } I.setLang('en'); return out; });
-    ok('quest items: the cap speaks Hebrew and Spanish', /^כבר יש לך 15\/15 /.test(lang.he) && /^Ya tienes 15\/15 /.test(lang.es), JSON.stringify(lang));
+    const lang = await page.evaluate(async () => { const I = await import('/js/i18n.js'), out = {}; for (const l of ['he', 'es']) { I.setLang(l); __g.questItemRefused('great_feather'); await new Promise((r) => setTimeout(r, 2600)); __g.give('great_feather', 1); out[l] = document.querySelector('#qbanner .qb-pre')?.textContent + ' ' + document.querySelector('#qbanner .qb-n')?.textContent + ' ' + document.querySelector('#qbanner .qb-name')?.textContent; } out.ic = getComputedStyle(document.querySelector('#qbanner .qb-ic')).display; I.setLang('en'); return out; });
+    ok('quest items: the cap speaks Hebrew and Spanish', /^כבר יש לך 15\/15 /.test(lang.he) && /^Ya tienes 15\/15 Pluma grande$/.test(lang.es) && lang.ic === 'none', JSON.stringify(lang)); // (the feather's own Spanish name; the banner shows no icon box, empty or not)
     // never sold, traded or offered; the server's stand-in refuses it and any qi_ id
     const T = await page.evaluate(async () => {
       const { tradeable, normOffer } = await import('/js/online/trade.js'), { tradeNorm } = await import('/js/online/tradedev.js');

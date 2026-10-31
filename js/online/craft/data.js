@@ -12,7 +12,7 @@
 //   CAT_COST  how much more a big piece takes (full-body armour, two-handers, pairs) in the common material
 //   FORGES    the hidden forges and altars (not on the map until found), their riddles, rumours and map pieces
 //   HINTS     who drops the torn chart pieces that lead to them, and from what level
-const L = (he, en) => ({ he, en });
+const L = (he, en, es) => (es == null ? { he, en } : { he, en, es }); // (es: BETA ONLINE's Spanish)
 
 // ------------------------------------------------------------------ materials
 // min: the lowest monster level that drops the tier (its own tier: the highest whose min it reaches). p: the chance per kill
@@ -20,25 +20,25 @@ const L = (he, en) => ({ he, en });
 // A monster also rolls the tier under its own at `lower` of those odds (a level-200 beast now and then leaves Ichor too).
 export const TIERS = [
   { id: 1, min: 40, p: .03, core: .002, mat: 'cm_orichalcum', coreId: 'cm_talos', color: '#e0a040', coreColor: '#ffcf6a', shape: 'shard', coreShape: 'orb',
-    name: L('שבב אוריכלקום', 'Orichalcum Shard'), coreName: L('לב הארד של טאלוס', "Talos' Bronze Heart"),
-    desc: L('מתכת אדמדמה ונדירה, נמצאת רק אצל מפלצות מרמה 40. האומנית בכל עיר יודעת לעבוד איתה.', 'A rare reddish metal, found only on monsters of level 40 and up. The artificer in every town knows how to work it.'),
-    coreDesc: L('ליבה של ארד חי שעוד פועמת. מפלצות חזקות מרמה 40 משאירות אותה לעיתים רחוקות.', 'A core of living bronze that still beats. Strong monsters of level 40 and up leave one, rarely.') },
+    name: L('שבב אוריכלקום', 'Orichalcum Shard', 'Fragmento de oricalco'), coreName: L('לב הארד של טאלוס', "Talos' Bronze Heart", 'Corazón de bronce de Talos'),
+    desc: L('מתכת אדמדמה ונדירה, נמצאת רק אצל מפלצות מרמה 40. האומנית בכל עיר יודעת לעבוד איתה.', 'A rare reddish metal, found only on monsters of level 40 and up. The artificer in every town knows how to work it.', 'Un metal rojizo y raro que solo llevan los monstruos de nivel 40 o más. El artífice de cada ciudad sabe trabajarlo.'),
+    coreDesc: L('ליבה של ארד חי שעוד פועמת. מפלצות חזקות מרמה 40 משאירות אותה לעיתים רחוקות.', 'A core of living bronze that still beats. Strong monsters of level 40 and up leave one, rarely.', 'Un núcleo de bronce vivo que aún late. Los monstruos fuertes de nivel 40 o más lo dejan, rara vez.') },
   { id: 2, min: 80, p: .025, core: .0018, mat: 'cm_moonsilver', coreId: 'cm_selene', color: '#c8d8f0', coreColor: '#9ad0ff', shape: 'pile', coreShape: 'orb',
-    name: L('אבקת כסף־ירח', 'Moonsilver Dust'), coreName: L('דמעת סלנה', "Selene's Tear"),
-    desc: L('אבקה כסופה שזוהרת בחושך. רק מפלצות מרמה 80 נושאות אותה.', 'A silver dust that glows in the dark. Only monsters of level 80 and up carry it.'),
-    coreDesc: L('טיפה קפואה של אור ירח. נדירה מאוד, ממפלצות מרמה 80.', 'A frozen drop of moonlight. Very rare, from monsters of level 80 and up.') },
+    name: L('אבקת כסף־ירח', 'Moonsilver Dust', 'Polvo de plata lunar'), coreName: L('דמעת סלנה', "Selene's Tear", 'Lágrima de Selene'),
+    desc: L('אבקה כסופה שזוהרת בחושך. רק מפלצות מרמה 80 נושאות אותה.', 'A silver dust that glows in the dark. Only monsters of level 80 and up carry it.', 'Un polvo plateado que brilla en la oscuridad. Solo lo llevan los monstruos de nivel 80 o más.'),
+    coreDesc: L('טיפה קפואה של אור ירח. נדירה מאוד, ממפלצות מרמה 80.', 'A frozen drop of moonlight. Very rare, from monsters of level 80 and up.', 'Una gota helada de luz de luna. Muy rara, de monstruos de nivel 80 o más.') },
   { id: 3, min: 130, p: .02, core: .0015, mat: 'cm_ichor', coreId: 'cm_phoenix', color: '#ffd84a', coreColor: '#ff7a2a', shape: 'sac', coreShape: 'feather',
-    name: L('טיפת איכור', 'Drop of Ichor'), coreName: L('נוצת עוף החול', 'Phoenix Plume'),
-    desc: L('הדם הזהוב של האלים. זורם רק בעורקי מפלצות מרמה 130.', 'The golden blood of the gods. It runs only in the veins of monsters of level 130 and up.'),
-    coreDesc: L('נוצה שבוערת ואינה נשרפת. ממפלצות מרמה 130, לעיתים רחוקות מאוד.', 'A feather that burns and is never consumed. From monsters of level 130 and up, very rarely.') },
+    name: L('טיפת איכור', 'Drop of Ichor', 'Gota de icor'), coreName: L('נוצת עוף החול', 'Phoenix Plume', 'Pluma de fénix'),
+    desc: L('הדם הזהוב של האלים. זורם רק בעורקי מפלצות מרמה 130.', 'The golden blood of the gods. It runs only in the veins of monsters of level 130 and up.', 'La sangre dorada de los dioses. Solo corre por las venas de los monstruos de nivel 130 o más.'),
+    coreDesc: L('נוצה שבוערת ואינה נשרפת. ממפלצות מרמה 130, לעיתים רחוקות מאוד.', 'A feather that burns and is never consumed. From monsters of level 130 and up, very rarely.', 'Una pluma que arde y nunca se consume. De monstruos de nivel 130 o más, muy rara vez.') },
   { id: 4, min: 180, p: .016, core: .0012, mat: 'cm_adamant', coreId: 'cm_titan_ember', color: '#8a94a8', coreColor: '#ff5a2a', shape: 'shard', coreShape: 'orb',
-    name: L('רסיס אדמנט', 'Adamant Splinter'), coreName: L('גחלת טיטאנית', 'Titan Ember'),
-    desc: L('המתכת שאינה נשברת, ממנה נחשלה החרמש של קרונוס. רק ממפלצות מרמה 180.', 'The unbreakable metal Kronos\' sickle was forged from. Only from monsters of level 180 and up.'),
-    coreDesc: L('גחלת מהאש שבה נכבלו הטיטאנים. ממפלצות מרמה 180, נדירה מאוד.', 'An ember of the fire the Titans were chained in. From monsters of level 180 and up, very rare.') },
+    name: L('רסיס אדמנט', 'Adamant Splinter', 'Astilla de adamante'), coreName: L('גחלת טיטאנית', 'Titan Ember', 'Ascua titánica'),
+    desc: L('המתכת שאינה נשברת, ממנה נחשלה החרמש של קרונוס. רק ממפלצות מרמה 180.', 'The unbreakable metal Kronos\' sickle was forged from. Only from monsters of level 180 and up.', 'El metal irrompible con el que se forjó la hoz de Crono. Solo de monstruos de nivel 180 o más.'),
+    coreDesc: L('גחלת מהאש שבה נכבלו הטיטאנים. ממפלצות מרמה 180, נדירה מאוד.', 'An ember of the fire the Titans were chained in. From monsters of level 180 and up, very rare.', 'Una brasa del fuego en el que encadenaron a los Titanes. De monstruos de nivel 180 o más, muy rara.') },
   { id: 5, min: 230, p: .012, core: .001, mat: 'cm_void', coreId: 'cm_spark', color: '#6a4aa8', coreColor: '#e8d0ff', shape: 'shard', coreShape: 'orb',
-    name: L('זכוכית התהום', 'Void Glass'), coreName: L('ניצוץ קדמון', 'Primordial Spark'),
-    desc: L('זכוכית שחורה מהשוליים של הכאוס. רק ממפלצות מרמה 230.', 'Black glass from the edges of Chaos. Only from monsters of level 230 and up.'),
-    coreDesc: L('ניצוץ מהרגע שבו העולם נברא. ממפלצות מרמה 230, כמעט אף פעם.', 'A spark of the moment the world was made. From monsters of level 230 and up, almost never.') },
+    name: L('זכוכית התהום', 'Void Glass', 'Vidrio del vacío'), coreName: L('ניצוץ קדמון', 'Primordial Spark', 'Chispa primordial'),
+    desc: L('זכוכית שחורה מהשוליים של הכאוס. רק ממפלצות מרמה 230.', 'Black glass from the edges of Chaos. Only from monsters of level 230 and up.', 'Vidrio negro de los bordes del Caos. Solo de monstruos de nivel 230 o más.'),
+    coreDesc: L('ניצוץ מהרגע שבו העולם נברא. ממפלצות מרמה 230, כמעט אף פעם.', 'A spark of the moment the world was made. From monsters of level 230 and up, almost never.', 'Una chispa del momento en que se hizo el mundo. De monstruos de nivel 230 o más, casi nunca.') },
 ];
 export const DROP = {
   elite: 3, leader: 5, // x the odds for an elite and for a pack leader

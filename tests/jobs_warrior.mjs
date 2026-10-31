@@ -388,9 +388,9 @@ if (want('campaign')) {
     const look = async (port) => {
       const { page, ctx, errors } = await openGame(browser, port, { mode: 'campaign', lvl: 200, w: 640, h: 360, label: 'campaign' + port });
       const r = await page.evaluate(async () => {
-        const g = __g, { SKILLS } = await import('/js/weapons.js'), { QUESTS } = await import('/js/quests.js');
+        const g = __g, { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), { QUESTS } = await import('/js/quests.js'); // (CD_MUL: the cooldowns as written; master since 08fa948 reads them 20% shorter, ultimates aside)
         const ids = ['cleave', 'crescent', 'earthsplit', 'phalanx', 'impale', 'myrmidons', 'warcry', 'harvest', 'titanedge', 'athena', 'colossus', 'skill_085', 'skill_088', 'skill_091', 'skill_007', 'skill_014', 'skill_032', 'skill_038', 'skill_043', 'skill_049', 'skill_055', 'skill_066', 'skill_067', 'skill_081', 'pierce', 'leap', 'quake'];
-        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: s.cd, n: s.needs, h: s.cat?.hits?.map((h) => h.beu), nm: s.name?.en })]; }));
+        const sk = Object.fromEntries(ids.map((id) => { const s = SKILLS[id]; return [id, s && JSON.stringify({ p: s.power, w: s.wavePower, m: s.mana, cd: +(s.ult ? s.cd : s.cd / CD_MUL).toFixed(6), n: s.needs, h: s.cat?.hits?.map((h) => h.beu), nm: s.name?.en })]; }));
         return { sk, war: Object.keys(SKILLS).filter((id) => /^war_(marathon|ares|twelve|hydra|heracles|nemean|heroes)/.test(id)), jw: !!g.jobWarrior, bm: !!g.breakMeter, q: QUESTS.filter((q) => /^q_(job|ult)_war_[2-5]/.test(q.id)).map((q) => q.id), items: ['arcadian_hide', 'ares_bronze'].filter((i) => (g.hero && false) || false) };
       });
       await ctx.close(); return { ...r, errors };

@@ -2819,7 +2819,7 @@ export function createUI(root) {
   }
   // an empty worn place: what goes there
   function slotTipShow(el, s) {
-    tipFor = el; itip.dir = document.documentElement.dir || 'ltr'; itip.classList.remove('wide');
+    tipFor = el; itip.dir = document.documentElement.dir || 'ltr'; itip.classList.remove('wide'); itip.style.width = '';
     itip.innerHTML = `<div class="tt-head r-common"><span class="tt-ic tic">${catIco(PD_GHOST[s], 'ghost')}</span><div class="tt-ti"><b class="tt-nm">${tx(PD_LAB[s])}</b><span class="tt-sub">${tx(UI.emptySlotGear)}</span></div></div><p class="tt-foot"><span>${tx(IX.slotEmpty)}</span></p>`;
     itip.classList.add('on', 'small'); itip.setAttribute('aria-hidden', 'false');
     placeTip(itip, el.getBoundingClientRect());
@@ -2830,7 +2830,14 @@ export function createUI(root) {
     clearTimeout(tipTimer);
     tipFor = el; itip.innerHTML = itemTipHtml(e, all || []); itip.dir = document.documentElement.dir || 'ltr';
     itip.classList.remove('small'); itip.classList.add('on'); itip.setAttribute('aria-hidden', 'false');
-    itip.classList.remove('wide'); if (itip.scrollHeight > innerHeight - 12 && innerWidth >= 680) itip.classList.add('wide'); // taller than the screen: two columns, nothing cut off
+    itip.classList.remove('wide'); itip.style.width = '';
+    if (itip.scrollHeight > innerHeight - 12 && innerWidth >= 680) { // taller than the screen: nothing may be cut off
+      // beside the satchel first: one column as wide as the room beside the drawer (the centred drawer leaves too little
+      // room for the two-column card, which then had to lie over the bag); two columns only when that is still too tall
+      const room = Math.min(TIP_ROOM_MAX, tipRoom());
+      if (room > itip.offsetWidth) itip.style.width = room + 'px';
+      if (itip.scrollHeight > innerHeight - 12) { itip.style.width = ''; itip.classList.add('wide'); }
+    }
     placeTip(itip, el.getBoundingClientRect());
     for (const x of $$('.hov')) x.classList.remove('hov'); el.classList.add('hov');
   }
@@ -2839,15 +2846,23 @@ export function createUI(root) {
   // BETA ONLINE (Roy 29.10: another player's Info and the trade window, online/inspect.js, online/trade.js): the same hover card
   // for a piece someone else wears or offers (src 'weapon' | 'gear' | 'item'), without the foot that tells her own satchel's moves
   ui.itemTipFor = (el, o, src) => { itemTipShow(el, src === 'item' ? itemEntry(o) : mkEntry(o, src, !!o.equipped), []); if (tipFor === el) { itip.querySelector('.tt-foot')?.remove(); placeTip(itip, el.getBoundingClientRect()); } };
-  // over the world beside the drawer (left of it; right of it in Hebrew), its top level with the item; on a screen too narrow
-  // for that, beside / below / above the item, whichever fits without covering it
+  // the widest card that fits beside the open drawer, on its wider side (0: no drawer open)
+  const TIP_ROOM_MAX = 440;
+  function tipRoom() {
+    const book = inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null; if (!book) return 0;
+    const m = 12;
+    return Math.max(0, Math.floor(Math.max(book.left - m - 4, innerWidth - 4 - book.right - m)));
+  }
+  // over the world beside the drawer (left of it; right of it in Hebrew; the other side when that one has no room), its top
+  // level with the item; on a screen too narrow for that, beside / below / above the item, whichever fits without covering it
   function placeTip(tip, a, free) {
     const vw = innerWidth, vh = innerHeight, m = 12, w = tip.offsetWidth, hh = tip.offsetHeight, rtl = document.documentElement.dir === 'rtl';
     const book = !free && inv?.book?.isConnected ? inv.book.getBoundingClientRect() : null;
     const yAt = (y) => clamp(y, 4, Math.max(4, vh - hh - 4));
-    if (book) {
-      const x = rtl ? book.right + m : book.left - w - m;
-      if (x >= 4 && x + w <= vw - 4) { tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(yAt(a.top - 8)) + 'px'; return; }
+    if (book) { // its own side first, else the other side: never over the bag while there is room beside it
+      for (const x of rtl ? [book.right + m, book.left - w - m] : [book.left - w - m, book.right + m]) {
+        if (x >= 4 && x + w <= vw - 4) { tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(yAt(a.top - 8)) + 'px'; return; }
+      }
     }
     const cands = [[rtl ? a.left - w - m : a.right + m, a.top], [rtl ? a.right + m : a.left - w - m, a.top], [a.left, a.bottom + m], [a.left, a.top - hh - m]];
     const fits = ([x, y]) => x >= 4 && y >= 4 && x + w <= vw - 4 && y + hh <= vh - 4;

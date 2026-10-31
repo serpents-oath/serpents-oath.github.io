@@ -3,7 +3,9 @@
 // first connected pad (the browser's standard mapping: Xbox / PlayStation layouts) is read once a frame (main.js loop):
 //   in play   left stick walks, right stick aims (else the nearest foe, as on touch), the buttons press the same
 //             actions as the keys (input.js): A strike (hold: charged), B roll, X use, Y / LB / RB skills 1-3,
-//             RT the ultimate, LT shield, D-pad potions, mount and skill 4, L3 run on/off, R3 map, View satchel, Menu pause
+//             RT the ultimate, LT shield, D-pad potions, mount and skill 4, L3 run on/off, R3 map, View satchel, Menu pause;
+//             View held is a shift (every button is taken alone): View + Y the skills window, View + X the quest log (a tap
+//             of View alone, let go with nothing else pressed, still opens the satchel)
 //   in a window (any open dialog, overlay or the home screen) the D-pad or left stick moves the focus between its
 //             buttons, A presses the focused one, B closes (Escape), LB / RB switch tabs, the right stick scrolls
 import { input, pressEdge } from './input.js';
@@ -21,11 +23,14 @@ export const padConnected = () => !!firstPad();
 // standard mapping button numbers
 const A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, MENU = 9, L3 = 10, R3 = 11, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
 // the one-press actions of play
-const PLAY = { [B]: 'dodge', [X]: 'interact', [Y]: 'skill0', [LB]: 'skill1', [RB]: 'skill2', [RT]: 'skill3', [UP]: 'potion0', [DOWN]: 'potion1', [LEFT]: 'whistle', [RIGHT]: 'skill4', [R3]: 'map', [VIEW]: 'inventory', [MENU]: 'pause' };
+const PLAY = { [B]: 'dodge', [X]: 'interact', [Y]: 'skill0', [LB]: 'skill1', [RB]: 'skill2', [RT]: 'skill3', [UP]: 'potion0', [DOWN]: 'potion1', [LEFT]: 'whistle', [RIGHT]: 'skill4', [R3]: 'map', [MENU]: 'pause' };
+// with View held: the windows that have no button of their own (the keys K and U)
+const SHIFT = { [Y]: 'skills', [X]: 'quests' };
 const ADV = new Set([B, X]); // these move dialogue on too, like their keys
 
 let prev = [];
 let attack = false, block = false, menuWas = false;
+let view = 0; // View: 1 held in play, 2 held and used as a shift (its release opens nothing)
 let navDir = null, navNext = 0;
 
 function firstPad() {
@@ -118,7 +123,7 @@ export function pollPad(state) {
   document.body.classList.toggle('padnav', !!root && input.padUsed);
   if (root) {
     if (!menuWas) release();
-    menuWas = true;
+    menuWas = true; view = 0; // (a View held into a window opens nothing when it is let go)
     const ls = stickOf(p, 0, 1);
     let dir = down[UP] ? [0, -1] : down[DOWN] ? [0, 1] : down[LEFT] ? [-1, 0] : down[RIGHT] ? [1, 0] : null;
     if (!dir && ls.l > .55) dir = Math.abs(ls.x) > Math.abs(ls.y) ? [Math.sign(ls.x), 0] : [0, Math.sign(ls.y)];
@@ -138,7 +143,7 @@ export function pollPad(state) {
     prev = down; return;
   }
   menuWas = false; navDir = null;
-  if (state !== 'play') { prev = down; return; }
+  if (state !== 'play') { prev = down; view = 0; return; }
   // play
   const ls = stickOf(p, 0, 1); input.padStick.x = ls.x; input.padStick.y = ls.y;
   const rs = stickOf(p, 2, 3); input.padAim = rs.l > .3 ? { x: rs.x, y: rs.y } : null;
@@ -147,13 +152,17 @@ export function pollPad(state) {
   if (down[LT] && !block) { block = true; input.blockHeld = true; }
   if (!down[LT] && block) { block = false; input.blockHeld = false; }
   if (hit(L3)) input.sprintHeld = !input.sprintHeld;
-  for (const i in PLAY) if (hit(+i)) { pressEdge(PLAY[i]); if (ADV.has(+i)) pressEdge('advance'); }
+  // View: the satchel on its release, unless it was held as a shift for another button meanwhile
+  if (hit(VIEW)) view = 1;
+  if (view && down[VIEW]) for (const i in SHIFT) if (hit(+i)) { pressEdge(SHIFT[i]); view = 2; down[i] = 'shift'; }
+  if (view && !down[VIEW]) { if (view === 1) pressEdge('inventory'); view = 0; }
+  for (const i in PLAY) if (hit(+i) && down[i] !== 'shift') { pressEdge(PLAY[i]); if (ADV.has(+i)) pressEdge('advance'); }
   prev = down;
 }
 
 // the help line in Settings > Controls
 export const PAD_HELP = {
-  he: 'שלט: סטיק שמאלי תנועה, סטיק ימני כיוון · A מכה (החזקה: טעונה) · B גלגול · X פעולה · Y / LB / RB כישורים 1-3 · RT כוח עליון · LT מגן · חיצים: שיקוי חיים, שיקוי מאנה, רכוב, כישור 4 · L3 ריצה · R3 מפה · View תיק · Menu הפסקה. בחלונות: חיצים או סטיק לבחירה, A לחיצה, B סגירה, LB / RB לשוניות.',
-  en: 'Controller: left stick moves, right stick aims · A strike (hold: charged) · B roll · X use · Y / LB / RB skills 1-3 · RT ultimate · LT shield · D-pad: health potion, mana potion, mount, skill 4 · L3 run · R3 map · View satchel · Menu pause. In windows: D-pad or stick to choose, A to press, B to close, LB / RB for tabs.',
-  es: 'Mando: stick izquierdo mueve, stick derecho apunta · A golpe (mantener: cargado) · B rodar · X usar · Y / LB / RB habilidades 1-3 · RT definitiva · LT escudo · cruceta: poción de vida, de maná, montura, habilidad 4 · L3 correr · R3 mapa · View morral · Menu pausa. En ventanas: cruceta o stick para elegir, A pulsar, B cerrar, LB / RB pestañas.',
+  he: 'שלט: סטיק שמאלי תנועה, סטיק ימני כיוון · A מכה (החזקה: טעונה) · B גלגול · X פעולה · Y / LB / RB כישורים 1-3 · RT כוח עליון · LT מגן · חיצים: שיקוי חיים, שיקוי מאנה, רכוב, כישור 4 · L3 ריצה · R3 מפה · View תיק · View + Y חלון הכישורים · View + X יומן המשימות · Menu הפסקה. בחלונות: חיצים או סטיק לבחירה, A לחיצה, B סגירה, LB / RB לשוניות.',
+  en: 'Controller: left stick moves, right stick aims · A strike (hold: charged) · B roll · X use · Y / LB / RB skills 1-3 · RT ultimate · LT shield · D-pad: health potion, mana potion, mount, skill 4 · L3 run · R3 map · View satchel · View + Y skills window · View + X quest log · Menu pause. In windows: D-pad or stick to choose, A to press, B to close, LB / RB for tabs.',
+  es: 'Mando: stick izquierdo mueve, stick derecho apunta · A golpe (mantener: cargado) · B rodar · X usar · Y / LB / RB habilidades 1-3 · RT definitiva · LT escudo · cruceta: poción de vida, de maná, montura, habilidad 4 · L3 correr · R3 mapa · View morral · View + Y ventana de habilidades · View + X diario de misiones · Menu pausa. En ventanas: cruceta o stick para elegir, A pulsar, B cerrar, LB / RB pestañas.',
 };

@@ -380,10 +380,10 @@ if (want('campaign')) {
     const grab = async (port) => {
       const { page, errors, ctx } = await openGame(browser, port, { mode: 'campaign', lvl: 120, w: 800, h: 450, label: 'campaign' + port });
       const r = await page.evaluate(async () => {
-        const g = __g, { SKILLS } = await import('/js/weapons.js'), C = await import('/js/catalog.js');
+        const g = __g, { SKILLS, CD_MUL = 1 } = await import('/js/weapons.js'), C = await import('/js/catalog.js'); // (CD_MUL: the cooldowns as written; master since 08fa948 reads them 20% shorter, ultimates aside)
         const ids = ['blink', 'skill_004', 'shuttle', 'skill_024', 'thousand', 'veil', 'skill_010', 'hydra', 'skill_047', 'skill_034', 'skill_027', 'skill_079', 'skill_042', 'skill_022', 'skill_046', 'skill_058', 'skill_092', 'skill_057', 'skill_064', 'skill_078', 'skill_082', 'skill_095', 'skill_045', 'backstab', 'dash'];
         return { rogue: !!g.jobRogue, ext: !!g.jobExt, newSkills: Object.keys(SKILLS).filter((id) => /^rog_(hermes_heist|night_of_nyx|erebus|talaria|lethe|theft)/.test(id)).length,
-          nums: ids.map((id) => { const s = SKILLS[id]; return s ? [id, s.name?.en, s.mana, s.cd, s.power, s.needs, s.poison ?? null] : [id, null]; }), set: !!C.SET_BY.nightthief, bases: C.BASE_IDS.length, veiled: !!g.playerVeiled };
+          nums: ids.map((id) => { const s = SKILLS[id]; return s ? [id, s.name?.en, s.mana, s.cd == null ? s.cd : +(s.ult ? s.cd : s.cd / CD_MUL).toFixed(6), s.power, s.needs, s.poison ?? null] : [id, null]; }), set: !!C.SET_BY.nightthief, bases: C.BASE_IDS.length, veiled: !!g.playerVeiled };
       });
       await ctx.close(); return { r, errors };
     };

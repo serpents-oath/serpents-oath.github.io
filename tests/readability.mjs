@@ -85,7 +85,7 @@ async function openSettings(page) { for (let i = 0; i < 3 && !(await page.evalua
 const CAMPAIGN = [
   ['hud', ['#hud'], async (page) => {
     await page.evaluate(() => __g.ui.setTracker([
-      { id: 'rd1', title: { he: 'דרך הגיבורים', en: 'Road of Heroes' }, text: { he: 'לכי אל העמק', en: 'Walk to the valley' }, main: true, tracked: true, steps: [{ text: { he: 'דברי עם פילון', en: 'Talk to Philon' }, done: true }, { text: { he: 'הביסי 5 חזירי בר', en: 'Beat 5 wild boars' }, cur: true, progress: '2/5' }] },
+      { id: 'rd1', title: { he: 'דרך הגיבורים', en: 'Road of Heroes' }, text: { he: 'לכי אל העמק', en: 'Walk to the valley' }, main: true, tracked: true, steps: [{ text: { he: 'דברי עם פילון', en: 'Talk to Philon' }, done: true }, { text: { he: 'הביסי 5 חזירי בר', en: 'Beat 5 wild boars' }, cur: true, progress: '2/5' }, { text: { he: 'חזרי אל פילון', en: 'Go back to Philon' } }], giver: { he: 'פילון', en: 'Philon' }, giverPlace: { he: 'אלאיה', en: 'Elaia' } }, // (a step still to come, faded, and the giver chip: both judged too)
       { id: 'rd2', title: { he: 'הצמר של לידיה', en: "Lydia's wool" }, text: { he: 'אספי 3 צמר', en: 'Gather 3 wool' }, progress: '1/3' }]));
   }],
   ['tooltip', ['#itemtip'], (page) => hoverTip(page, 'weapons', 'set_')],

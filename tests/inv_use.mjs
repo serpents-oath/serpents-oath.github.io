@@ -158,7 +158,7 @@ async function run(tag, q) {
     out.ground = { kept: H.items.potion_hp === hp0, lies: !!L0, toast: toasts.find((x) => /room|מקום/.test(x)) || null };
     out.stackOk = (g.give('potion_mp', 1), H.items.potion_mp); // (a stack with room in its slot: no new slot)
     // she stands on it: not drawn in, not picked up, the satchel says it is full
-    if (L0) { L0.t = 2; L0.away = 0; L0.pos.x = g.player.pos.x + .3; L0.pos.z = g.player.pos.z; await sleep(900); out.stays = g.pickups.includes(L0) && H.items.potion_hp === hp0; out.here = toasts.some((x) => /full|מלא/.test(x)); }
+    if (L0) { L0.t = 2; L0.away = 0; L0.pos.x = g.player.pos.x + .3; L0.pos.z = g.player.pos.z; const told = () => toasts.some((x) => /full|מלא/.test(x)); for (let w = Date.now(); !told() && Date.now() - w < 20000;) await sleep(100); /* (the pickup speaks on its own frame: a loaded machine draws a frame a second or less, so wait for the word, up to 20 s) */ out.stays = g.pickups.includes(L0) && H.items.potion_hp === hp0; out.here = toasts.some((x) => /full|מלא/.test(x)); }
     // the Items tab full of pelts: a pelt stays out, a quest thing goes in all the same
     H.items.wolf_pelt = 9999 * 48; const pe = H.items.wolf_pelt; g.give('wolf_pelt', 2); out.pelt = H.items.wolf_pelt === pe;
     g.give('moly_herb', 1); out.quest = H.items.moly_herb === 1;

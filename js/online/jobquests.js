@@ -157,12 +157,12 @@ export const SNEAKS = [['q_oath_rogue', 'sphinx'], ['q_job_rog_1', 'den']]; // a
 // the quests' own items (the herbs, the scroll, the feathers): quest items, never sold
 function addItems() {
   const reg = (id, o) => { ITEMS[id] ||= { id, kind: 'quest', stack: true, ...o }; };
-  reg('kirrha_herb', { color: '#7ab84a', name: L('עשב מקירה', 'Herb of Kirrha'), desc: L('עשב מר שגדל בין הסלעים ליד קירה. טירסיאס ביקש חמישה.', 'A bitter herb that grows among the rocks by Kirrha. Tiresias asked for five.') });
-  reg('riddle_scroll', { color: '#e8d8a8', name: L('מגילת החידות', 'Scroll of Riddles'), desc: L('החידות של הספינקס. אוטוליקוס רוצה אותה.', "The sphinx's riddles. Autolycus wants it.") });
-  reg('hoplon_shard', { color: '#c8902a', name: L('חלק של מגן', 'Shield Piece'), desc: L('שבר של הופלון ארד מהקרב הגדול. קלימכוס ביקש חמישה.', 'A shard of a bronze hoplon from the great battle. Kallimachos asked for five.') });
-  reg('moly', { color: '#e8f0ff', name: L('מולי', 'Moly'), desc: L('עשב עם שורש שחור ופרח לבן כחלב. מגן מפני כישופים.', 'A herb with a black root and a milk-white flower. It guards against spells.') });
-  reg('den_key', { color: '#c8a050', name: L('מפתח המאורה', 'Den Key'), desc: L('אחד משלושת המפתחות שאוטוליקוס החביא.', 'One of the three keys Autolycus hid.') });
-  reg('great_feather', { color: '#f2eee4', name: L('נוצה גדולה', 'Great Feather'), desc: L('נוצת כנף ארוכה וחזקה, טובה לחיצים.', 'A long, strong flight feather, good for arrows.') });
+  reg('kirrha_herb', { color: '#7ab84a', name: L('עשב מקירה', 'Herb of Kirrha', 'Hierba de Cirra'), desc: L('עשב מר שגדל בין הסלעים ליד קירה. טירסיאס ביקש חמישה.', 'A bitter herb that grows among the rocks by Kirrha. Tiresias asked for five.', 'Una hierba amarga que crece entre las rocas junto a Cirra. Tiresias pidió cinco.') });
+  reg('riddle_scroll', { color: '#e8d8a8', name: L('מגילת החידות', 'Scroll of Riddles', 'Pergamino de los enigmas'), desc: L('החידות של הספינקס. אוטוליקוס רוצה אותה.', "The sphinx's riddles. Autolycus wants it.", 'Los enigmas de la esfinge. Autólico lo quiere.') });
+  reg('hoplon_shard', { color: '#c8902a', name: L('חלק של מגן', 'Shield Piece', 'Trozo de escudo'), desc: L('שבר של הופלון ארד מהקרב הגדול. קלימכוס ביקש חמישה.', 'A shard of a bronze hoplon from the great battle. Kallimachos asked for five.', 'Un fragmento de un hoplon de bronce de la gran batalla. Calímaco pidió cinco.') });
+  reg('moly', { color: '#e8f0ff', name: L('מולי', 'Moly', 'Moly'), desc: L('עשב עם שורש שחור ופרח לבן כחלב. מגן מפני כישופים.', 'A herb with a black root and a milk-white flower. It guards against spells.', 'Una hierba de raíz negra y flor blanca como la leche. Protege de los hechizos.') });
+  reg('den_key', { color: '#c8a050', name: L('מפתח המאורה', 'Den Key', 'Llave de la guarida'), desc: L('אחד משלושת המפתחות שאוטוליקוס החביא.', 'One of the three keys Autolycus hid.', 'Una de las tres llaves que escondió Autólico.') });
+  reg('great_feather', { color: '#f2eee4', name: L('נוצה גדולה', 'Great Feather', 'Pluma grande'), desc: L('נוצת כנף ארוכה וחזקה, טובה לחיצים.', 'A long, strong flight feather, good for arrows.', 'Una pluma de vuelo larga y fuerte, buena para flechas.') });
 }
 
 // ------------------------------------------------------------------------------------------- install

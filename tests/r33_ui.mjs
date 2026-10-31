@@ -16,7 +16,7 @@ async function boot(q) {
   const errors = [];
   page.on('console', (m) => { const x = m.text(); if (x.startsWith('R33|')) console.log('  ..', x.slice(4)); });
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?${q}`);
+  await page.goto(`http://localhost:${PORT}/index.html?${q}`, { timeout: 300000 }); // (a loaded machine takes a while to serve the page)
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 180000 });
   await sleep(1500);
   return { page, errors };
@@ -47,6 +47,9 @@ const key = async (page, code) => { await page.keyboard.down(code); await sleep(
     const g = __g, H = g.hero, p = g.player, CAT = await import('/js/catalog.js'), T = await import('/js/skilltree.js'), W = await import('/js/weapons.js');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     g.storyFight = true; // (out of town peace: a test arena)
+    // (the game reads storyFight on its next frame (main.js combatTick sets g.townPeace): until then every cast is refused as
+    // "in town"; a starved machine may take seconds to draw that frame, so wait for it rather than cast into the peace)
+    for (let w = Date.now(); g.townPeace && Date.now() - w < 120000;) await sleep(100);
     const cats = ['sword1', 'axe1', 'sword2', 'axe2', 'spear2', 'dualSword', 'dualAxe'], res = {};
     const all = Object.keys(W.SKILLS).filter((id) => !W.SKILLS[id].mount);
     for (const id of all) H.learn?.(id);

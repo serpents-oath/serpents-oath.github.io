@@ -2,7 +2,7 @@
 import { actionKey } from './keys.js';
 import { t, UI, NAMES } from './i18n.js';
 
-export const L = (he, en) => ({ he, en });
+export const L = (he, en, es) => (es == null ? { he, en } : { he, en, es }); // (es: BETA ONLINE's Spanish, where a line has one; without it t() falls back to English)
 const pct = (v) => Math.round(v * 100);
 
 export const TX = {
