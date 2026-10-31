@@ -210,3 +210,22 @@ test('coordinator: a failed check never shows the splash or opens the game, and 
   assert.equal((await c2.launch('online')).code, 'NOT_AUTHENTICATED');
   assert.equal(c2.state, 'IDLE'); assert.equal(c2.error, null); assert.ok(!k2.includes('check:online'));
 });
+
+// the pre-launch splash (lib/splash.js splashBounds): owner 31.10 "make the anti-cheat logo 30% smaller" -> x0.7 of the
+// round-34 size (about 42% of the shorter fit, at most 768 x 512), same 3:2, centred on the work area
+test('splash: the window (the logo fills it) is 70% of its old size, 3:2, centred', () => {
+  const { splashBounds, LOGO_SCALE } = require(path.join(LIB, 'splash.js'));
+  assert.equal(LOGO_SCALE, 0.7);
+  const scr = (wa) => ({ getPrimaryDisplay: () => ({ workArea: wa }), getDisplayMatching: () => ({ workArea: wa }) });
+  const old = (wa) => { let h = Math.round(Math.min(wa.height * 0.42, (wa.width * 0.42) / 1.5, 512)); h = Math.max(160, h - (h % 2)); return { w: Math.round(h * 1.5), h }; };
+  for (const wa of [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 0, y: 0, width: 1280, height: 680 }, { x: -1920, y: 0, width: 1920, height: 1050 }, { x: 0, y: 30, width: 3840, height: 2100 }, { x: 0, y: 0, width: 2560, height: 1400 }]) {
+    const b = splashBounds(scr(wa)), o = old(wa);
+    assert.equal(b.width / b.height, 1.5, JSON.stringify(b));
+    assert.ok(Math.abs(b.height / o.h - 0.7) < 0.01 && Math.abs(b.width / o.w - 0.7) < 0.01, `${b.width}x${b.height} vs old ${o.w}x${o.h}`);
+    assert.ok(Math.abs(b.x + b.width / 2 - (wa.x + wa.width / 2)) <= 1 && Math.abs(b.y + b.height / 2 - (wa.y + wa.height / 2)) <= 1, 'centred');
+  }
+  assert.deepEqual(splashBounds(scr({ x: 0, y: 0, width: 1920, height: 1040 })), { x: 731, y: 367, width: 459, height: 306 }); // was 654 x 436
+  assert.deepEqual(splashBounds(scr({ x: 0, y: 0, width: 3840, height: 2120 })), { x: 1652, y: 881, width: 537, height: 358 }); // was 768 x 512 (the cap)
+  const near = splashBounds({ getPrimaryDisplay: () => { throw new Error('not this one'); }, getDisplayMatching: () => ({ workArea: { x: 1920, y: 0, width: 1920, height: 1040 } }) }, { x: 2000, y: 10, width: 10, height: 10 });
+  assert.equal(near.x, 1920 + 731); // on the launcher's screen
+});

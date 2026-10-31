@@ -31,6 +31,7 @@ const { Hercules, splitManifest } = require('./lib/hercules');
 const { LaunchCoordinator } = require('./lib/launch');
 const { createSplash } = require('./lib/splash');
 const { SelfUpdater } = require('./lib/selfupdate');
+const { createAccessKeys } = require('./lib/stickykeys');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -51,6 +52,7 @@ function start() {
   let manifest = null;
   let launcherInfo = null; // the signed manifest's launcher block (also when this launcher is too old for the release)
   let selfUpdater = null;
+  let accessKeys = null; // Windows: the Sticky / Filter / Toggle Keys hotkeys off while the game window is open (lib/stickykeys.js)
   let gameMode = 'campaign';
   let gameSession = null; // the session handed to the BETA ONLINE window (null: the game shows its own sign-in) // which game the open game window is: 'campaign' or 'online' (BETA ONLINE); game-preload.js asks
 
@@ -292,6 +294,9 @@ function start() {
     });
     const gw = gameWin;
     launchRec.wcId = gw.webContents.id;
+    // Shift is sprint: five Shift presses must not open the "Turn on Sticky Keys?" prompt over the game (Windows only,
+    // never persisted, put back when this window closes; fails silently)
+    accessKeys.disable().catch((e) => log('accesskeys', e && e.message));
     gw.setMenuBarVisibility(false);
     let shown = false;
     gw.once('ready-to-show', () => { shown = true; if (!env('SO_LAUNCHER_GAME_NOMAX')) gw.maximize(); gw.show(); gw.focus(); });
@@ -331,6 +336,7 @@ function start() {
     gw.on('closed', () => {
       log('game window closed');
       gameWin = null; launchRec = null;
+      accessKeys.restore('game-closed').catch((e) => log('accesskeys', e && e.message));
       clearInterval(watchTimer); watchTimer = null;
       set({ game: { running: false, launching: false, error: model.game.error === 'CRASHED' ? 'CRASHED' : null } });
       coordinator.gameClosed(null);
@@ -796,6 +802,11 @@ function start() {
       ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_INSTALL') ? { install: JSON.parse(env('SO_LAUNCHER_TEST_INSTALL')) } : {}),
       ...(env('SO_LAUNCHER_TEST_BASE') && env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN') ? { spawn: (file, args, options) => { fs.writeFileSync(env('SO_LAUNCHER_TEST_SELFUPDATE_SPAWN'), JSON.stringify({ file, args, options })); return null; } } : {}),
     });
+    accessKeys = createAccessKeys({
+      store: { read: async () => (await mgr.readState()).accessKeys || null, write: (v) => mgr.writeState({ accessKeys: v }) },
+      log: (...a) => log(...a),
+    });
+    accessKeys.recover().catch((e) => log('accesskeys recover', e && e.message)); // a run that died with them off
     splash = createSplash({
       BrowserWindow, screen, uiDir: path.join(__dirname, 'ui'), log: (...a) => log(...a),
       opaque: env('SO_SPLASH_OPAQUE') != null ? env('SO_SPLASH_OPAQUE') === '1' : null,
@@ -809,4 +820,8 @@ function start() {
   });
 
   app.on('window-all-closed', () => { quitting = true; app.quit(); });
+  // the accessibility hotkeys back before the process goes (also after an uncaught error); a hard kill is undone at
+  // the next start (accessKeys.recover)
+  app.on('will-quit', () => { if (accessKeys) accessKeys.restoreSync('quit'); });
+  process.on('exit', () => { if (accessKeys) accessKeys.restoreSync('exit'); });
 }
