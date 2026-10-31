@@ -93,11 +93,11 @@ for f in "$NAME.exe" README.txt resources/app/main.js resources/app/preload.js r
          resources/app/lib/install.js resources/app/ui/index.html resources/app/ui/fonts/rubik-hebrew.woff2 resources.pak icudtl.dat ffmpeg.dll v8_context_snapshot.bin locales/he.pak; do
   grep -qxF "$NAME/$f" <<<"$listing" || { echo "MISSING in zip: $f" >&2; exit 1; }
 done
-# the account page's cinematic (ui/assets/val-cinematic.*): the poster always, the clips whenever the app has them
-for f in "$APP"/ui/assets/val-cinematic.jpg "$APP"/ui/assets/val-cinematic.webm "$APP"/ui/assets/val-cinematic.mp4; do
+# the account page's videos (ui/assets/val-cinematic.*, city-loop.*): the posters always, the clips whenever the app has them
+for f in "$APP"/ui/assets/{val-cinematic,city-loop}.{jpg,webm,mp4}; do
   if [ -f "$f" ]; then grep -qxF "$NAME/resources/app/ui/assets/$(basename "$f")" <<<"$listing" || { echo "MISSING in zip: ui/assets/$(basename "$f")" >&2; exit 1; }
   elif [ "${f##*.}" = jpg ]; then echo "MISSING: $f (the cinematic's poster)" >&2; exit 1
-  else echo "!! no $(basename "$f") yet: the account page shows the cinematic's poster only" >&2; fi
+  else echo "!! no $(basename "$f") yet: the account page shows its poster only" >&2; fi
 done
 [ "$(cut -d/ -f1 <<<"$listing" | sort -u)" = "$NAME" ] || { echo "zip must hold exactly one top folder" >&2; exit 1; }
 if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME/resources/app/*" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
