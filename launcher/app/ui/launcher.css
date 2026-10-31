@@ -304,25 +304,37 @@ body:has(#gate:not([hidden])) .main { display: none; }
 /* Roy 31.10: the form on the left and the brand on the right in every language (the panels never mirror; inside them
    Hebrew still reads right to left) */
 .gate { min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
+/* one grid (Roy 31.10): the same outer margin (--g) as the launcher's other screens on every side, one gutter; the form card
+   and the cinematic share their top and bottom lines, and the crest sits on that top line */
 .gate > .g-card { grid-column: 1; grid-row: 1; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
 html[dir="rtl"] .gate > * { direction: rtl; }
-.g-brand { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 16px 18px; text-align: center; border-radius: var(--rad-panel);
-  background: radial-gradient(ellipse 80% 60% at 50% 40%, rgba(246, 214, 122, .1), transparent 70%), linear-gradient(180deg, var(--panel-a), var(--panel-b)); box-shadow: var(--sh-soft); }
+.g-brand { position: relative; min-height: 0; text-align: center; }
+.g-head { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .g-crest { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
 .g-crest canvas { width: 92px; height: 92px; image-rendering: pixelated; border-radius: 50%; }
 .g-logo { margin: 0; font: 700 26px/1.05 "Pixelify Sans", sans-serif; letter-spacing: .03em;
   background: linear-gradient(180deg, #fff1b8 0 30%, #f6d67a 30% 55%, #e2ad48 55% 80%, #c28a38 80%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #000); }
-/* the cinematic (Val in battle, 540x720 portrait): as tall as the panel allows, in the launcher's framed-clip look */
-.g-cine { position: relative; flex: 1 1 0; min-height: 120px; max-height: 560px; aspect-ratio: 3 / 4; max-width: 100%; margin-top: 4px; border-radius: var(--rad-box); overflow: hidden;
-  background: var(--well) url(assets/val-cinematic.jpg) center / cover no-repeat; box-shadow: 0 0 0 1px var(--edge), 0 0 0 3px rgba(226, 173, 72, .28), 0 14px 30px rgba(0, 0, 0, .5); }
+/* the cinematic (Val in battle): the whole width of its side, no frame (Roy 31.10: lighter, no boxes in boxes); its
+   edges fade into the city behind */
+.g-cine { position: absolute; inset: 0; background: url(assets/val-cinematic.jpg) center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, #000 34%, #000 90%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-composite: intersect; border-radius: var(--rad-panel); }
 .g-cine video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .g-cine.still video { display: none; }
-.g-cine::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 228, 160, .16), inset 0 0 38px rgba(10, 6, 9, .55); background: linear-gradient(180deg, rgba(20, 12, 17, .25), transparent 18%, transparent 72%, rgba(20, 12, 17, .7)); }
+/* the city behind the whole window while the account page is up (Roy 31.10): darkened (most under the form, which is
+   always on the left), softened, muted, looping; the still with reduced motion */
+.g-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #120a0f url(assets/city-loop.jpg) center / cover no-repeat; }
+.g-bg video { position: absolute; inset: -12px; width: calc(100% + 24px); height: calc(100% + 24px); object-fit: cover; filter: blur(2px) saturate(.9); }
+.g-bg.still video { display: none; }
+.g-bg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(14, 8, 12, .84) 0%, rgba(14, 8, 12, .78) 50%, rgba(14, 8, 12, .5) 72%, rgba(14, 8, 12, .42) 100%), linear-gradient(180deg, rgba(14, 8, 12, .55), transparent 18%, transparent 80%, rgba(14, 8, 12, .65)); }
 @media (max-height: 620px) { .g-crest { width: 88px; height: 88px; } .g-crest canvas { width: 72px; height: 72px; } .g-logo { font-size: 22px; } }
+/* the form: a soft dark glass over the city, no edge (it stays easy to read: text contrast 4.5:1 or more) */
 .g-card { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px; border-radius: var(--rad-panel);
-  background: linear-gradient(180deg, var(--panel-a), var(--panel-b)); box-shadow: var(--sh-soft), inset 0 1px 0 rgba(255, 228, 160, .07); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
+  background: rgba(20, 12, 17, .74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
 .g-card.busy { cursor: progress; }
+/* (the card is as tall as its row; a short page sits in its middle, a long one scrolls from the top) */
+.g-card::before, .g-card::after { content: ""; flex: 1 1 0; min-height: 0; margin-block: -4px; }
 .g-tabs { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: var(--well); align-self: flex-start; }
 .g-tab { min-height: 28px; padding: 4px 14px; border-radius: 8px; font: 600 13px/1 var(--font-body); color: var(--tx-2); }
 .g-tab[aria-selected="true"] { color: #1a0f17; background: linear-gradient(180deg, #f8dd8c, var(--bronze-hi) 55%, #c28a38); box-shadow: 0 0 0 1px var(--edge); }
@@ -390,6 +402,18 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 .facebook .g-soc-ico { background: #1877f2; border-radius: 50%; } .facebook .g-soc-ico::after { content: "f"; color: #fff; font-size: 14px; }
 .g-who { margin: 0; font-size: 12px; color: var(--tx-2); }
 .g-notyou, .g-back, .g-resend { justify-self: start; }
+/* the confirmation code: six boxes, evenly spaced (a wider gap in the middle), left to right in every language */
+.g-otp-f > label { text-align: center; }
+.g-otp { display: flex; justify-content: center; gap: 10px; direction: ltr; margin: 4px 0 2px; }
+.g-otp-d { width: 48px; height: 58px; padding: 0; border: 0; border-radius: 11px; text-align: center; font: 700 28px/1 var(--font-body); font-variant-numeric: tabular-nums; color: var(--parch-hi);
+  caret-color: var(--gold); background: rgba(14, 8, 12, .82); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); outline: none; transition: box-shadow .12s, transform .12s, background .12s; }
+.g-otp-d:nth-child(3) { margin-inline-end: 10px; }
+.g-otp-d.on { background: rgba(42, 27, 34, .9); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .6); }
+.g-otp-d:focus { box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 3px rgba(246, 214, 122, .2), 0 0 16px rgba(246, 214, 122, .28); transform: translateY(-1px); }
+.g-fld.bad .g-otp-d { box-shadow: inset 0 0 0 1.5px var(--red), 0 0 0 2px rgba(232, 96, 79, .18); }
+.g-fld.bad .g-otp-d:focus { box-shadow: inset 0 0 0 2px var(--red), 0 0 0 3px rgba(232, 96, 79, .25); }
+.g-otp-d:disabled { opacity: .6; }
+.g-otp-f .g-hint, .g-otp-f .g-err { text-align: center; }
 /* the code page: one big code field; "Send a new code" (counting down) and "Back to sign in" under it */
 .g-code { min-height: 46px; font: 700 22px/1 var(--font-body); letter-spacing: .32em; text-align: center; font-variant-numeric: tabular-nums; }
 .g-crow { align-items: center; flex-wrap: wrap; }
@@ -425,3 +449,38 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 .lm-row .slab[lang="es"] { font-family: "Rubik", sans-serif; font-weight: 700; }
 @media (max-width: 760px) { .gate { grid-template-columns: 1fr; } .g-brand { display: none; } }
 @media (min-width: 1300px) and (min-height: 760px) { .g-card { padding: 20px 26px; gap: 10px; } .g-h { font-size: 23px; } .g-in, .g-pill span { min-height: 36px; } }
+
+/* ---------- HERCULES Anti-Cheat ---------- */
+/* ONLINE stands alone now (no arrow menu): a whole rounded button */
+.online.solo, html[dir="rtl"] .online.solo { border-radius: var(--rad-box); }
+/* the two install phases above the status line: the game's files, then HERCULES */
+.phases { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font: 600 12px/1 var(--font-body); color: var(--tx-3); }
+.phases li { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; padding: 4px 11px 4px 8px; border-radius: 99px; background: var(--well); box-shadow: inset 0 0 0 1px rgba(255, 228, 160, .08); }
+.phases .ph-n { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font: 700 10px/1 var(--font-num); font-style: normal; color: var(--night); background: var(--tx-3); }
+.phases img { width: 24px; height: 16px; image-rendering: auto; }
+.phases li[data-st="active"] { color: var(--gold); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .55), 0 0 10px rgba(246, 214, 122, .18); }
+.phases li[data-st="active"] .ph-n { background: var(--gold); }
+.phases li[data-st="done"] { color: var(--up); }
+.phases li[data-st="done"] .ph-n { background: var(--up); }
+.phases li[data-st="done"] .ph-n::before { content: "✓"; font: 700 10px/1 var(--font-body); }
+.phases li[data-st="done"] .ph-n { font-size: 0; }
+.phases li[data-st="skip"] { opacity: .55; }
+.phases li[data-st="todo"] img { filter: grayscale(.7) brightness(.8); }
+/* the gate's error and the completion notice: the launcher's own modal card, the small HERCULES logo on top */
+.hmodal { z-index: 35; }
+/* the title bar stays usable over a HERCULES dialog (its language menu opens over the dialog, not under it) */
+body:has(.hmodal:not([hidden])) .tbar { z-index: 40; }
+.h-card { width: min(470px, 100%); gap: 12px; padding: 22px 26px 20px; box-shadow: var(--sh-soft), 0 0 0 1px rgba(246, 214, 122, .18); }
+.h-logo { width: 96px; height: 64px; margin-top: -4px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .5)); }
+.h-card p { font: 500 14px/1.5 var(--font-body); color: var(--tx); }
+.h-card .pbar { width: 100%; }
+.h-det { width: 100%; max-height: 120px; overflow: auto; border-radius: var(--rad-chip); background: var(--well); text-align: start; }
+.h-det ul { margin: 0; padding: 8px 12px 8px 26px; font: 500 12px/1.45 var(--font-body); color: var(--tx-2); }
+.h-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+.h-acts .slab { min-width: 0; }
+.h-acts .chip { min-height: 40px; }
+/* the footer: which HERCULES is installed, and its state */
+.b-herc { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/1 var(--font-body); color: var(--tx-3); white-space: nowrap; }
+.b-herc img { width: 24px; height: 16px; }
+.b-herc[data-st="ready"] { color: var(--tx-2); }
+.b-herc[data-st="missing"], .b-herc[data-st="damaged"], .b-herc[data-st="incompatible"] { color: var(--gold); }

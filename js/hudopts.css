@@ -375,3 +375,27 @@ html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
 #ui.hud-o7 #skillbar { padding: 9px 12px 15px; gap: 8px; }
 #ui.hud-o7 #skillbar::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 3px; height: 9px; background: var(--o1-key); transform: scaleY(-1); opacity: .9; pointer-events: none; }
 #ui.hud-o7 #skillbar::after { content: ""; position: absolute; inset: 0; background: var(--o1-rivets); pointer-events: none; }
+
+/* 8  TODAY, ONE STRIP (Roy 31.10: "the design one to one as today, change nothing; the bars and the level move to the left
+   side, the gaps between the skill squares and between the bars tighter: nothing shrinks, the whole HUD a bit smaller").
+   Today's plate, colours, fonts, medallion, bars and slots at today's sizes; only the layout and the spacing change: one
+   low strip, the level and HP / MP / ST / EXP stacked (bar ends in line) on the left of the skill row, today's bronze rule
+   standing upright between them. The same left-to-right order in Hebrew (the skill row is left to right already).
+   Desktop only (a touch screen keeps its own HUD). */
+#ui.hud-o8:not(:has(#touch)) .hud-bottom { width: max-content; }
+#ui.hud-o8:not(:has(#touch)) .dock { flex-direction: row; align-items: stretch; direction: ltr; }
+#ui.hud-o8:not(:has(#touch)) #stats { flex: none; gap: 8px; padding: 7px 14px 7px 10px; }
+#ui.hud-o8:not(:has(#touch)) #stats::after { left: auto; right: -1px; top: 12px; bottom: 12px; width: 2px; height: auto; box-shadow: 2px 0 0 rgba(255, 246, 223, .75); }
+#ui.hud-o8:not(:has(#touch)) .bars { flex: none; width: var(--o8-bars, 262px); grid-template-columns: minmax(0, 1fr); gap: 3px; }
+#ui.hud-o8:not(:has(#touch)) .bar.hp { grid-area: 1 / 1; }
+#ui.hud-o8:not(:has(#touch)) .bar.mp { grid-area: 2 / 1; }
+#ui.hud-o8:not(:has(#touch)) .bar.sp { grid-area: 3 / 1; }
+#ui.hud-o8:not(:has(#touch)) .bar.exp { grid-area: 4 / 1; }
+#ui.hud-o8:not(:has(#touch)) #stats.nomp .bar:is(.sp, .exp) { grid-row: auto; }
+#ui.hud-o8:not(:has(#touch)) #skillbar { gap: 6px; padding: 15px 12px 12px 14px; }
+#ui.hud-o8:not(:has(#touch)) #skillbar .skslots { max-width: min(1100px, calc((100vw - 24px) / var(--hudk) - var(--o8-bars, 262px) - 280px)); }
+#ui.hud-o8:not(:has(#touch)) #skillbar.many .skslots { gap: 5px; }
+#ui.hud-o8:not(:has(#touch)) #skillbar.lots .skslots { gap: 4px; row-gap: 10px; }
+#ui.hud-o8:not(:has(#touch)) .slot.skill.ult { margin-inline: 4px; }
+/* the "Received" cards stand just above the strip (it is wider than today's plate and would run under them at 1280) */
+#ui.hud-o8:not(:has(#touch)) #itemfeed { bottom: calc(max(108px, var(--dock, 100px) + 22px) + var(--saB)); }

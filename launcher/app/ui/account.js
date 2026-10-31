@@ -154,8 +154,7 @@
       const c = a.confirm || { email: a.confirmEmail || '', from: 'register', sent: true };
       h.textContent = T.g_confirm_title;
       withEmail(sub, c.from !== 'signin' ? T.g_confirm_sub : c.sent ? T.g_confirm_sub_signin : T.g_confirm_sub_old, c.email);
-      form.append(field('code', T.g_confirm_code, text('code', 'text', 'one-time-code', { max: 12, mode: 'numeric', attrs: { class: 'g-in g-code', 'aria-required': 'true' } }), { hint: T.g_confirm_hint, wide: true }),
-        submit(T.g_confirm_btn));
+      form.append(otpField(), submit(T.g_confirm_btn));
       alt.append(el('div', { class: 'g-row g-crow' },
         el('button', { type: 'button', class: 'chip ghost g-resend', onclick: () => send('resend') }),
         link(T.g_back, backFromConfirm, 'g-back')));
@@ -165,6 +164,49 @@
     showErrs();
     updMeter();
   }
+
+  // ---------- the confirmation code: six boxes (Roy 31.10), left to right in every language ----------
+  // Typing moves on, Backspace goes back, the arrows / Home / End move, a paste (or the system's one-time-code fill) spreads
+  // over the boxes; the sixth digit sends the form. read() joins the boxes into `code`.
+  const otpBoxes = () => [...document.querySelectorAll('#g-form .g-otp-d')];
+  function otpField() {
+    const n = R.CODE_LENGTH, err = el('p', { class: 'g-err', id: fid('code') + '-e', role: 'status' });
+    const boxes = Array.from({ length: n }, (_, i) => el('input', { class: 'g-otp-d', id: 'g-otp-' + i, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: n,
+      autocomplete: i === 0 ? 'one-time-code' : 'off', spellcheck: 'false', 'aria-label': fill(T.g_digit, { n: i + 1, m: n }), 'aria-describedby': err.id + ' ' + fid('code') + '-h' }));
+    const group = el('div', { class: 'g-otp', id: fid('code'), role: 'group', dir: 'ltr', 'aria-labelledby': fid('code') + '-l' }, boxes);
+    group.addEventListener('input', (e) => {
+      const i = boxes.indexOf(e.target); if (i < 0) return;
+      // one key typed into a box that had a digit: that key; a paste / the system's code fill: every digit
+      spread(i, e.inputType === 'insertText' && e.data ? e.data : e.target.value);
+    });
+    group.addEventListener('paste', (e) => {
+      const i = boxes.indexOf(e.target); if (i < 0) return;
+      e.preventDefault();
+      spread(R.cleanCode((e.clipboardData || window.clipboardData).getData('text')).length >= n ? 0 : i, (e.clipboardData || window.clipboardData).getData('text'));
+    });
+    group.addEventListener('keydown', (e) => {
+      const i = boxes.indexOf(e.target); if (i < 0) return;
+      const to = (j) => { e.preventDefault(); const b = boxes[Math.max(0, Math.min(n - 1, j))]; b.focus(); b.select(); };
+      if (e.key === 'Backspace' && !e.target.value && i > 0) { e.preventDefault(); boxes[i - 1].value = ''; mark(); to(i - 1); }
+      else if (e.key === 'ArrowLeft') to(i - 1); else if (e.key === 'ArrowRight') to(i + 1);
+      else if (e.key === 'Home') to(0); else if (e.key === 'End') to(n - 1);
+    });
+    group.addEventListener('focusin', (e) => { if (e.target.select) e.target.select(); });
+    return el('div', { class: 'g-fld wide g-otp-f', 'data-f': 'code' },
+      el('label', { id: fid('code') + '-l', for: boxes[0].id, text: T.g_confirm_code }), group, el('p', { class: 'g-hint', id: fid('code') + '-h', text: T.g_confirm_hint }), err);
+  }
+  // digits typed / pasted into box i fill it and the boxes after it; the last one filled gets the focus
+  function spread(i, raw) {
+    const boxes = otpBoxes(), d = String(raw || '').replace(/\D/g, '');
+    if (!d) { boxes[i].value = ''; mark(); return; }
+    let j = i;
+    for (const c of d) { if (j >= boxes.length) break; boxes[j].value = c; j++; }
+    mark();
+    const next = boxes[Math.min(j, boxes.length - 1)]; next.focus(); next.select();
+    if (boxes.every((b) => b.value) && !(acc && acc.busy)) $('#g-form').requestSubmit();
+  }
+  function mark() { for (const b of otpBoxes()) b.classList.toggle('on', !!b.value); }
+  function clearOtp() { const boxes = otpBoxes(); for (const b of boxes) b.value = ''; mark(); if (boxes[0]) boxes[0].focus(); }
 
   // a text with the address in it, the address kept left to right inside Hebrew (<bdi>)
   function withEmail(node, s, email) {
@@ -194,6 +236,7 @@
     const f = $('#g-form'), out = {};
     for (const i of f.querySelectorAll('input.g-in')) if (i.name) out[i.name] = i.type === 'password' ? i.value : i.value.trim();
     for (const c of f.querySelectorAll('input[type=checkbox]')) out[c.name] = c.checked;
+    const o = f.querySelector('.g-otp'); if (o) out.code = [...o.querySelectorAll('input')].map((i) => i.value).join('');
     const r = f.querySelector('input[type=radio]:checked'); if (r) out[r.name] = r.value; else if (f.querySelector('input[type=radio]')) out.gender = '';
     const b = f.querySelector('.g-birth');
     if (b) { const v = (k) => b.querySelector(`[data-part=${k}]`).value; out.birthDate = v('y') && v('m') && v('d') ? `${v('y')}-${v('m')}-${v('d')}` : ''; }
@@ -236,13 +279,15 @@
     showMsg('', '');
     const r = await api.auth(name, form || null);
     if (!r) return r;
-    if (r.ok) { errs = {}; if (name === 'forgot') { local = 'reset'; key = ''; renderGate(); showMsg(T.g_sent, 'ok'); } else if (name === 'resend') { showMsg(T.g_confirm_sent, 'ok'); const i = $('#g-form .g-code'); if (i) { i.value = ''; i.focus(); } } return r; }
+    if (r.ok) { errs = {}; if (name === 'forgot') { local = 'reset'; key = ''; renderGate(); showMsg(T.g_sent, 'ok'); } else if (name === 'resend') { showMsg(T.g_confirm_sent, 'ok'); clearOtp(); } return r; }
     if (cur() !== p) return r;
     errs = r.fields || {};
     if (r.error && r.error !== 'CANCELLED') showMsg(T['ae_' + r.error] || T.ae_ERROR, 'err');
     showErrs();
+    // a refused confirmation code: the boxes empty again for the next try
+    if (p === 'confirm' && /^CODE_(WRONG|EXPIRED|INVALID)$/.test(r.error || '')) { clearOtp(); return r; }
     const first = document.querySelector('#g-form .g-fld.bad input, #g-form .g-fld.bad select');
-    if (first) { first.focus(); if (first.classList.contains('g-code')) first.select(); }
+    if (first) first.focus();
     return r;
   }
   async function onSubmit(e) {
@@ -300,14 +345,17 @@
 
   // ---------- the cinematic under the name (Val in battle): muted, looping, only while the page is up; a still with reduced motion ----------
   const STILL = matchMedia('(prefers-reduced-motion: reduce)');
+  // (the same for the city behind the whole page)
   function cine(on) {
-    const fr = $('#g-cine'), v = $('#g-cine-v'); if (!fr || !v) return;
     const still = STILL.matches;
-    fr.classList.toggle('still', still);
-    if (on && !still) {
-      if (v.preload !== 'auto') { v.preload = 'auto'; v.autoplay = true; v.load(); }
-      if (v.paused) v.play().catch(() => { /* no file yet, or no codec: the poster stays */ });
-    } else if (!v.paused) v.pause();
+    for (const [frId, vId] of [['#g-cine', '#g-cine-v'], ['#g-bg', '#g-bg-v']]) {
+      const fr = $(frId), v = $(vId); if (!fr || !v) continue;
+      fr.classList.toggle('still', still);
+      if (on && !still) {
+        if (v.preload !== 'auto') { v.preload = 'auto'; v.autoplay = true; v.load(); }
+        if (v.paused) v.play().catch(() => { /* no file yet, or no codec: the poster stays */ });
+      } else if (!v.paused) v.pause();
+    }
   }
   STILL.addEventListener('change', () => cine(!$('#gate').hidden));
 
@@ -324,14 +372,14 @@
     if (k !== key) {
       const wasIn = $('#gate').contains(document.activeElement);
       key = k; curPage = p; build(p);
-      if (wasIn || p !== 'checking') { const f = $('#g-form .g-fld.bad input, #g-form .g-in:not([disabled]), #g-form .g-go'); if (f && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) f.focus(); }
+      if (wasIn || p !== 'checking') { const f = $('#g-form .g-fld.bad input, #g-form .g-otp-d:not([disabled]), #g-form .g-in:not([disabled]), #g-form .g-go'); if (f && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) f.focus(); }
     }
     // busy: every control waits; Google / Facebook: the browser is open
     const busy = !!(a && a.busy);
     for (const c of document.querySelectorAll('#g-card button, #g-card input, #g-card select')) c.disabled = busy || (c.closest('.g-birth') && !!(a.need && a.need.birthDate));
     // a page drawn while busy (its fields disabled) gets its focus once the wait is over
     if (!busy && wasBusy && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) {
-      const f = $('#g-form .g-fld.bad input, #g-form .g-in:not([disabled]), #g-form .g-go'); if (f) f.focus();
+      const f = $('#g-form .g-fld.bad input, #g-form .g-otp-d:not([disabled]), #g-form .g-in:not([disabled]), #g-form .g-go'); if (f) f.focus();
     }
     wasBusy = busy;
     const goBtn = $('#g-form .g-go'); if (goBtn) goBtn.setAttribute('aria-busy', String(busy));

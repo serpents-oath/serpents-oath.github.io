@@ -206,7 +206,7 @@ test('register: a project that confirms addresses -> the code page; a wrong code
   const v = acct.view();
   assert.equal(v.confirmEmail, 'perseus@example.com'); assert.equal(v.confirm.from, 'register'); assert.ok(v.confirm.resendAt > Date.now() + 50000, 'a minute before "send a new code"');
   assert.equal(acct.gameSession(), null);
-  // the code's shape is checked first (6-10 digits; spaces from a paste are fine)
+  // the code's shape is checked first (6 digits; spaces from a paste are fine)
   assert.deepEqual((await acct.verifyConfirm({ code: '12ab' })).fields, { code: 'CODE_DIGITS' });
   assert.deepEqual((await acct.verifyConfirm({ code: '' })).fields, { code: 'CODE' });
   const wrong = await acct.verifyConfirm({ code: fa.lastCode('perseus@example.com') === '000000' ? '111111' : '000000' });
@@ -221,13 +221,14 @@ test('register: a project that confirms addresses -> the code page; a wrong code
   assert.ok(fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup' && l.body.email === 'perseus@example.com'));
 });
 
-test('confirm: "send a new code" after the cooldown (the old code stops working); 8-digit codes; Supabase\'s own wait is respected', async (t) => {
-  const { fa, mk } = await setup(t, { fa: { confirmEmail: true, codeLength: 8, resendEvery: 30 } });
+test('confirm: "send a new code" after the cooldown (the old code stops working); 6 digits exactly; Supabase\'s own wait is respected', async (t) => {
+  const { fa, mk } = await setup(t, { fa: { confirmEmail: true, resendEvery: 30 } });
   const acct = mk(); acct.resendCooldownMs = 0;
   await acct.start();
   await acct.register(regForm());
   const first = fa.lastCode('perseus@example.com');
-  assert.equal(first.length, 8);
+  assert.equal(first.length, 6);
+  assert.deepEqual((await acct.verifyConfirm({ code: first + '00' })).fields, { code: 'CODE_DIGITS' }); // (the project's OTP length is 6)
   // the launcher's own wait is over, Supabase's is not: it says how long is left, and the page counts that down
   const w = await acct.resendConfirm();
   assert.equal(w.error, 'RESEND_WAIT'); assert.ok(w.wait > 20 && w.wait <= 30, String(w.wait)); assert.ok(acct.view().confirm.resendAt > Date.now() + 20000);

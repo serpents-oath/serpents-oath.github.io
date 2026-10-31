@@ -6,13 +6,13 @@
 //   PORT=9891 node tests/readability.mjs                 (a static server serving this folder on PORT)
 //   AUDIT=<file.json>   also writes every measured row (the audit's raw data)
 //   SHOTS=<dir> TAG=<prefix>   screenshots of each window (TAG_<scene>_<lang>_<w>.png)
-//   HUD=1..7   with that HUD option (?hud=N, js/hudopts.js);  PHONE=0   no phone check
+//   HUD=1..8   with that HUD option (?hud=N, js/hudopts.js);  PHONE=0   no phone check
 //   SCENES=tooltip,shop   only those scenes;  ONLY=campaign|online|phone   one of the runs (the phone check goes with the campaign's);  CHECKS=0   measure only (for a run on the old code: no pass/fail)
 // Prints one line per check and "READABILITY: n passed, m failed"; exits 1 on any failure.
 import fs from 'node:fs';
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
-const HUD = process.env.HUD || ''; // HUD=1..7: one of the HUD options (js/hudopts.js, ?hud=N)
+const HUD = process.env.HUD || ''; // HUD=1..8: one of the HUD options (js/hudopts.js, ?hud=N)
 const PORT = +(process.env.PORT || 9891), SHOTS = process.env.SHOTS, TAG = process.env.TAG || 'shot', AUDIT = process.env.AUDIT, CHECKS = process.env.CHECKS !== '0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;

@@ -45,6 +45,7 @@ import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, 
 import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
+import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
@@ -2491,6 +2492,7 @@ async function startGame(sv) {
   ld.done();
   g.state = 'play'; g.paused = false; g.musicAuto = true; idleWarm();
   ui.showHud(true); ui.showMinimap(true); syncHud(true); ui.setClock(W.sky.hour);
+  herculesUiReady({ round: BUILD_ROUND, mode: isOnline() ? 'online' : 'campaign' }); // the HUD is up: the HERCULES badge, once per launch (js/hercules.js)
   g.fadeV = 1; fade(0, 1.2);
   if (!sv.online) g.story.run(); // (BETA ONLINE: online characters do not play the main story, Roy 26.10)
   else import('./online/tutorial.js').then((m) => { g.tutorial = m.runTutorial(g, S, { input, running: () => (held('sprint') || input.sprintHeld) && Math.hypot(moveVector().x, moveVector().y) > .3 }); }).catch((e) => console.warn('[tutorial]', e)); // BETA ONLINE: Elder Kleon's first steps (Roy 26.10)

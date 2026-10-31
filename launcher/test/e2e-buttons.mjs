@@ -4,7 +4,7 @@
 // A small fake game (the button states do not need the real one). Each check prints PASS/FAIL; exit code = failures.
 import fs from 'node:fs';
 import path from 'node:path';
-import { startWorld, publish, launch as launch0, waitFor as waitFor0, ui, APP } from './e2e-harness.mjs';
+import { startWorld, publish, launch as launch0, waitFor as waitFor0, ui, APP, addHercules, passHerculesNotice } from './e2e-harness.mjs';
 // generous timeouts: the shared test box can be very busy
 const launch = async (o) => { const r = await launch0(o); r.page.setDefaultTimeout(120000); return r; };
 const waitFor = (fn, o = {}) => waitFor0(fn, { ...o, timeout: Math.max(o.timeout || 0, 180000) });
@@ -30,6 +30,7 @@ const mk = (round) => {
   fs.writeFileSync(path.join(d, 'game.js'), `window.ROUND=${round};` + 'x'.repeat(400000));
   fs.writeFileSync(path.join(d, 'style.css'), `/* round ${round} */ body{background:#000}`);
   fs.writeFileSync(path.join(d, 'fonts.css'), '/* fonts */');
+  addHercules(d, { edit: (p) => { p.requires.gameRound = 30; } }); // every release carries HERCULES Anti-Cheat (these rounds are older than 33)
   return d;
 };
 const server = await startWorld();
@@ -52,7 +53,7 @@ check('no download happens before DOWNLOAD is pressed (no game file requested, n
 check('the manifest was checked (so the version and size can be shown)', server.hits(/game-manifest\.json$/).length >= 1);
 const auto0 = await page.evaluate(() => document.querySelector('#auto-upd').checked);
 check('"Update automatically" is off by default', auto0 === false);
-check('ONLINE is as today (the coming-soon button)', (await page.textContent('#online-t')) === 'ONLINE');
+check('ONLINE is one button (the online beta, no menu)', (await page.textContent('#online-t')) === 'ONLINE' && !(await page.$('#online-more')));
 await shot(page, 'launcher-1-download-en');
 await lang(page, 'he');
 u = await ui(page);
@@ -65,15 +66,17 @@ check('DOWNLOAD asks for the location as before (panel, default folder), still n
 await page.click('#ip-go');
 await waitFor(async () => (await ui(page)).kind === 'campaign', { timeout: 90000, what: 'downloaded' });
 u = await ui(page);
-check('after the download: CAMPAIGN, progress was inside the launcher, the game folder holds round 30', u.primary === 'CAMPAIGN' && marker()?.round === 30 && contentHits() === 4, `${u.primary} / ${u.status}`);
+check('after the download: CAMPAIGN, progress was inside the launcher, the game folder holds round 30 (4 game files + the 4 HERCULES files)', u.primary === 'CAMPAIGN' && marker()?.round === 30 && contentHits() === 8, `${u.primary} / ${u.status} / ${contentHits()}`);
+check('after the download: the HERCULES completion notice is up', await page.isVisible('#hnotice'));
 await app.close();
 
-// ---------- 2. up to date: CAMPAIGN (and ONLINE as today) ----------
+// ---------- 2. up to date: CAMPAIGN (and ONLINE) ----------
 ({ app, page } = await launch({ server, userData: ud, defaultDir }));
 await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'up to date' });
+check('the HERCULES notice not yet verified comes back at the next start, and verifying closes it', await passHerculesNotice(page));
 u = await ui(page);
 check('up to date: CAMPAIGN, enabled, ready', u.primary === 'CAMPAIGN' && !u.disabled && u.kind === 'campaign', u.status);
-check('up to date: ONLINE is as today', (await page.textContent('#online-t')) === 'ONLINE' && !(await page.evaluate(() => document.querySelector('#online').disabled)));
+check('up to date: ONLINE is enabled', (await page.textContent('#online-t')) === 'ONLINE' && !(await page.evaluate(() => document.querySelector('#online').disabled)));
 await shot(page, 'launcher-3-campaign-en');
 await app.close();
 

@@ -1,7 +1,7 @@
 // The launcher's first page, the account (Roy 30.10), in the real launcher (Electron) against a fake Supabase Auth
 // (fake-auth.mjs, real HTTP; SO_LAUNCHER_TEST_AUTH) and the "system browser" stood in by main's net.fetch
 // (SO_LAUNCHER_FAKE_BROWSER): the form checks (empty fields, the age gate, the terms required), the Terms reader, register,
-// log out, remember me across a restart (and off), Google with "finish your account", forgot password, and BETA ONLINE
+// log out, remember me across a restart (and off), Google with "finish your account", forgot password, and ONLINE
 // handing the session to the game window (a small fake game reads window.soShell.session); and (Roy 31.10) the brand panel
 // (the name and Val's cinematic, no tagline), the gender row (Male | Female exactly as wide as "Other"), and a project
 // with "Confirm email" on: the code page after register and after signing in unconfirmed (wrong code, a new code after
@@ -12,7 +12,7 @@
 // Each check prints PASS/FAIL; exit code = failures. SHOTS: sign-in, register, terms, finish, forgot, confirm in en and he.
 import fs from 'node:fs';
 import path from 'node:path';
-import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP } from './e2e-harness.mjs';
+import { startWorld, publish, launch as launch0, waitFor as waitFor0, APP, addHercules, passHerculesNotice } from './e2e-harness.mjs';
 import { tmpdir, testKeys } from './helpers.mjs';
 import { FakeAuth } from './fake-auth.mjs';
 
@@ -42,6 +42,7 @@ fs.writeFileSync(path.join(content, 'index.html'), `<!doctype html><meta charset
 fs.writeFileSync(path.join(content, 'game.js'), `window.__handed = JSON.stringify({ mode: window.soShell && soShell.mode, session: window.soShell && soShell.session });`);
 fs.writeFileSync(path.join(content, 'style.css'), 'body{background:#000}');
 fs.writeFileSync(path.join(content, 'fonts.css'), '/* fonts */');
+addHercules(content); // every release carries HERCULES Anti-Cheat
 const server = await startWorld({ withClips: false, port: P0 });
 await publish(server, { content, tag: 'v40', round: 40, key: keys.priv, serial: 4000, launcherLatest: '1.2.0' });
 const games = await tmpdir('so-acct-games');
@@ -68,7 +69,7 @@ const acct = (page) => page.evaluate(() => ({
 }));
 const onPage = (page, p) => waitFor(async () => { const a = await acct(page); return a.gate && a.page === p && !a.busy ? a : null; }, { what: 'page ' + p });
 const signedIn = (page) => waitFor(async () => { const a = await acct(page); return !a.gate && a.logout ? a : null; }, { what: 'signed in' });
-const settle = (page) => waitFor(async () => { const a = await acct(page); return !a.busy ? a : null; }, { what: 'not busy' });
+const settle = (page) => waitFor(async () => { const a = await acct(page); return !a.busy || !a.gate ? a : null; }, { what: 'not busy' });
 const submit = async (page) => { await page.click('#g-form .g-go'); await sleep(250); return settle(page); };
 async function fillReg(page, v) {
   for (const k of ['username', 'email', 'password', 'password2']) if (v[k] != null) await page.fill(`#g-form input[name=${k}]`, v[k]);
@@ -86,16 +87,70 @@ const genderRow = (page) => page.evaluate(() => {
   const ok = near(m.top, f.top) && o.top > m.bottom && near(Math.min(m.left, f.left), o.left) && near(Math.max(m.right, f.right), o.right) && near(m.width, f.width) && m.width > 40;
   return { ok, detail: `male ${m.left | 0}-${m.right | 0} female ${f.left | 0}-${f.right | 0} other ${o.left | 0}-${o.right | 0}` };
 });
-// the brand panel: the crest, the name and the cinematic (the clip when the files are there, else its poster); no tagline
+// the brand side: the crest, the name and the cinematic (the clip when the files are there, else its poster); no tagline,
+// no panel, no frame (Roy 31.10: lighter); the cinematic as wide as its side; and the city looping behind the page
 const brand = (page) => page.evaluate(() => {
-  const fr = document.querySelector('#g-cine'), v = document.querySelector('#g-cine-v'), b = document.querySelector('.g-brand').getBoundingClientRect();
-  const r = fr.getBoundingClientRect(), cs = getComputedStyle(fr);
+  const fr = document.querySelector('#g-cine'), v = document.querySelector('#g-cine-v'), bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect();
+  const r = fr.getBoundingClientRect(), cs = getComputedStyle(fr), bs = getComputedStyle(bp);
+  const g = document.querySelector('#g-bg'), gv = document.querySelector('#g-bg-v'), gs = getComputedStyle(g);
   return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent),
-    w: r.width, h: r.height, inside: r.top >= b.top && r.bottom <= b.bottom + 0.5 && r.left >= b.left && r.right <= b.right, bg: /val-cinematic\.jpg/.test(cs.backgroundImage),
+    w: r.width, h: r.height, bw: b.width, inside: r.top >= b.top && r.bottom <= b.bottom + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5, bg: /val-cinematic\.jpg/.test(cs.backgroundImage),
+    frameless: cs.boxShadow === 'none' && cs.borderStyle === 'none' && bs.boxShadow === 'none' && bs.backgroundImage === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor),
+    city: { fixed: gs.position === 'fixed', poster: /city-loop\.jpg/.test(gs.backgroundImage), paused: gv.paused, t: gv.currentTime, src: gv.currentSrc, still: g.classList.contains('still'), shown: getComputedStyle(gv).display !== 'none',
+      sources: [...gv.querySelectorAll('source')].map((s) => s.getAttribute('src')).join(), muted: gv.muted, loop: gv.loop },
     still: fr.classList.contains('still'), paused: v.paused, muted: v.muted, loop: v.loop, t: v.currentTime, src: v.currentSrc, poster: v.poster, sources: [...v.querySelectorAll('source')].map((s) => s.getAttribute('src')),
     fit: getComputedStyle(v).objectFit, shown: getComputedStyle(v).display !== 'none' };
 });
 const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.webm'));
+// one grid (Roy 31.10): the form card and the cinematic share top and bottom, the crest sits on that top line, and the
+// margins to the window's sides and to the title / footer bars are the same everywhere (the launcher's --g, 16 px)
+const grid = (page) => page.evaluate(() => {
+  const R = (q) => document.querySelector(q).getBoundingClientRect();
+  const c = R('#g-card'), v = R('#g-cine'), h = R('.g-crest'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const m = [c.left, W - v.right, c.top - t.bottom, f.top - c.bottom, v.top - t.bottom, f.top - v.bottom].map((x) => Math.round(x * 10) / 10);
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  return { ok: near(c.top, v.top) && near(c.bottom, v.bottom) && near(h.top, c.top) && m.every((x) => near(x, m[0])) && near(m[0], 16) && v.left - c.right > 8, m, top: [c.top, v.top, h.top], bottom: [c.bottom, v.bottom] };
+});
+// the launcher's own screen after sign-in: the same outer margins
+const mainGrid = (page) => page.evaluate(() => {
+  const R = (q) => document.querySelector(q).getBoundingClientRect();
+  const a = R('.main > .act'), n = R('.main > .news'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const l = Math.min(a.left, n.left), r = W - Math.max(a.right, n.right);
+  const m = [l, r, Math.min(a.top, n.top) - t.bottom, f.top - Math.max(a.bottom, n.bottom)].map((x) => Math.round(x * 10) / 10);
+  return { ok: m.every((x) => Math.abs(x - 16) <= 1), m };
+});
+// the six code boxes
+const otp = (page) => page.evaluate(() => {
+  const b = [...document.querySelectorAll('#g-form .g-otp-d')], r = b.map((x) => x.getBoundingClientRect());
+  return { n: b.length, v: b.map((x) => x.value).join(''), focus: b.indexOf(document.activeElement), dir: document.querySelector('#g-form .g-otp')?.dir,
+    ac: b[0] && b[0].autocomplete, numeric: b.every((x) => x.inputMode === 'numeric'), xs: r.map((q) => Math.round(q.left)), ws: r.map((q) => Math.round(q.width)),
+    gaps: r.slice(1).map((q, i) => Math.round(q.left - r[i].right)) };
+});
+const typeCode = async (page, code) => { await page.click('#g-otp-0'); await page.keyboard.type(code, { delay: 40 }); await sleep(300); return settle(page); };
+const pasteCode = async (page, text) => {
+  await page.evaluate((t) => { const el = document.querySelector('#g-otp-0'); el.focus(); const dt = new DataTransfer(); dt.setData('text/plain', t); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }, text);
+  await sleep(300); return settle(page);
+};
+// the form's text against the brightest pixel the city puts behind it (the form's content hidden, a few frames apart)
+async function formContrast(app, page) {
+  const rect = await page.evaluate(() => { for (const e of document.querySelectorAll('#g-card *')) e.style.visibility = 'hidden'; const r = document.querySelector('#g-card').getBoundingClientRect(); return { x: Math.ceil(r.x) + 14, y: Math.ceil(r.y) + 14, width: Math.floor(r.width) - 28, height: Math.floor(r.height) - 28 }; });
+  let bgL = 0;
+  // (the first capture can still be the frame from before the content was hidden: it only warms up)
+  for (let k = 0; k < 6; k++) {
+    await sleep(600);
+    const m = await app.evaluate(async ({ BrowserWindow }, r) => {
+      const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.isVisible()); const b = (await w.webContents.capturePage(r)).toBitmap(); // (BGRA)
+      const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      let m = 0; for (let i = 0; i < b.length; i += 4) { const l = 0.2126 * lin(b[i + 2]) + 0.7152 * lin(b[i + 1]) + 0.0722 * lin(b[i]); if (l > m) m = l; }
+      return m;
+    }, rect);
+    if (k) bgL = Math.max(bgL, m);
+  }
+  await page.evaluate(() => { for (const e of document.querySelectorAll('#g-card *')) e.style.visibility = ''; });
+  const L = (hex) => { const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255); };
+  const ratio = (hex) => (L(hex) + 0.05) / (bgL + 0.05);
+  return { bgL: +bgL.toFixed(4), hint: +ratio('#9c8a72').toFixed(2), label: +ratio('#c9b896').toFixed(2), text: +ratio('#f1e6cc').toFixed(2) }; // (--tx-3, --tx-2, --tx)
+}
 
 let app, page, a;
 try {
@@ -115,7 +170,12 @@ try {
   check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
   let br = await brand(page);
-  check('brand panel: the crest and the name only (no tagline), then the cinematic, inside the panel', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.inside && br.h > 150 && Math.abs(br.w / br.h - 0.75) < 0.08, JSON.stringify({ texts: br.texts, w: br.w | 0, h: br.h | 0, inside: br.inside }));
+  check('brand side: the crest and the name only (no tagline), then the cinematic as wide as its side; no panel, no frame', !br.tag && br.texts.length === 1 && /Serpent/.test(br.texts[0]) && br.inside && br.h > 150 && br.w >= br.bw - 1 && br.frameless, JSON.stringify({ texts: br.texts, w: br.w | 0, bw: br.bw | 0, h: br.h | 0, inside: br.inside, frameless: br.frameless }));
+  await waitFor(async () => { const x = await brand(page); return !x.city.paused && x.city.t > 0.3; }, { what: 'the city playing', timeout: 20000 }).catch(() => null);
+  br = await brand(page);
+  check('background: the city loops behind the page (muted, looping, webm then mp4, its poster under it)', br.city.fixed && br.city.poster && br.city.muted && br.city.loop && !br.city.paused && br.city.t > 0.3 && /city-loop\.(webm|mp4)$/.test(br.city.src) && br.city.sources === 'assets/city-loop.webm,assets/city-loop.mp4', JSON.stringify(br.city));
+  const ct = await formContrast(app, page);
+  check('background: the form stays readable over the city (the dimmest text 4.5:1 or more against the brightest frame behind it)', ct.hint >= 4.5, JSON.stringify(ct));
   check('cinematic: muted, looping, object-fit cover, the .webm then the .mp4, the poster behind', br.muted && br.loop && br.fit === 'cover' && br.bg && /val-cinematic\.jpg$/.test(br.poster) && br.sources.join() === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.sources));
   if (HAS_CLIP) {
     await waitFor(async () => { const x = await brand(page); return !x.paused && x.t > 0.2; }, { what: 'the cinematic playing', timeout: 15000 }).catch(() => null);
@@ -125,9 +185,11 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' }); await sleep(300);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin'); // (a redraw)
   br = await brand(page);
-  check('cinematic: reduced motion -> the still (poster), no playback', br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
+  check('reduced motion: the city and the cinematic show their stills, nothing plays', br.city.still && br.city.paused && !br.city.shown && br.city.poster && br.still && br.paused && !br.shown && br.bg, JSON.stringify({ still: br.still, paused: br.paused, shown: br.shown, mm: await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches) }));
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await sleep(200);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register'); await page.click('#g-form .g-tosignin'); await onPage(page, 'signin');
+  let gr = await grid(page);
+  check('grid (en, sign in): the card and the cinematic share top and bottom, the crest on the top line, 16 px margins all round', gr.ok, JSON.stringify(gr));
   await shot(page, 'signin-en');
   a = await submit(page);
   check('sign in: empty fields are marked before anything is sent', a.page === 'signin' && /identifier/.test(a.bad) && /password/.test(a.bad) && /err/.test(a.kind), a.bad);
@@ -140,6 +202,8 @@ try {
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   let g = await genderRow(page);
   check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
+  gr = await grid(page);
+  check('grid (en, register): the taller form scrolls inside the same card, its edges still on the grid', gr.ok && await page.evaluate(() => { const c = document.querySelector('#g-card'); return c.scrollHeight > c.clientHeight; }), JSON.stringify(gr));
   await shot(page, 'register-en');
   a = await submit(page);
   check('register: an empty form marks every field (username, email, password, date, gender, terms)', ['username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
@@ -169,6 +233,8 @@ try {
   await page.click('#g-form .g-go');
   a = await signedIn(page);
   check('register: success -> the launcher, the account name and Log out in the footer', a.main && a.name === 'Perseus_7' && a.logout, a.name);
+  const mg = await mainGrid(page);
+  check('grid: the launcher\'s own screen after sign-in has the same 16 px outer margins', mg.ok, JSON.stringify(mg));
   const per = fa.byName('perseus_7');
   check('register: the server got the date of birth, the gender and the accepted terms version', per && per.profile.gender === 'male' && per.profile.terms_version === TERMS && !!per.profile.terms_accepted_at && per.email === 'perseus@example.com');
   const rec = fs.existsSync(vault(ud)) ? JSON.parse(fs.readFileSync(vault(ud), 'utf8')) : null;
@@ -242,22 +308,21 @@ try {
   a = await signedIn(page);
   check('forgot: the code and a new password sign in', a.name === 'Selene' && fa.byName('selene').password === 'Fresh-gorgon-41');
 
-  // ============================================================== 6. BETA ONLINE hands the session to the game
-  await page.evaluate(() => { localStorage.setItem('so-launcher-online', 'beta'); });
+  // ============================================================== 6. ONLINE (the beta) hands the session to the game
   await page.reload(); await page.waitForSelector('#primary', { state: 'attached' }); await sleep(800);
   // install the small game first (DOWNLOAD)
   await waitFor(async () => (await page.evaluate(() => document.querySelector('#primary').dataset.kind)) === 'install', { what: 'download button' });
   await page.click('#primary'); await page.waitForSelector('#ip-go', { state: 'visible' }); await page.click('#ip-go');
   await waitFor(async () => (await page.evaluate(() => document.querySelector('#primary').dataset.kind)) === 'campaign', { timeout: 90000, what: 'installed' });
-  const online = await page.evaluate(() => document.querySelector('#online-t').textContent);
-  if (online !== 'BETA ONLINE') { await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(200); }
-  const winP = app.waitForEvent('window', { timeout: 60000 });
+  await passHerculesNotice(page);
   await page.click('#online');
-  const game = await winP;
+  const game = await waitFor(async () => app.windows().find((w) => w.url().includes('/game/index.html')), { timeout: 120000, what: 'online game window' });
   await game.waitForFunction(() => window.__handed, null, { timeout: 30000 });
   const h = JSON.parse(await game.evaluate(() => window.__handed));
   const sel = fa.byName('selene');
-  check('BETA ONLINE: the game window gets the signed-in session (online mode, the account\'s id, live tokens)', h.mode === 'online' && h.session && h.session.user.id === sel.id && fa.access.has(h.session.access_token) && fa.refresh.has(h.session.refresh_token), JSON.stringify(h).slice(0, 160));
+  check('ONLINE: the game window gets the signed-in session (online mode, the account\'s id, live tokens)', h.mode === 'online' && h.session && h.session.user.id === sel.id && fa.access.has(h.session.access_token) && fa.refresh.has(h.session.refresh_token), JSON.stringify(h).slice(0, 160));
+  const att = fa.attests.at(-1);
+  check('ONLINE: the launch gate told the server about HERCULES (hercules_attest: version, protocol, mode online)', att && att.user === sel.id && att.info.mode === 'online' && att.info.protocol === 1 && /^\d+\.\d+\.\d+$/.test(att.info.version), JSON.stringify(att || null).slice(0, 200));
   await app.close();
 } catch (e) {
   check('crashed', false, String(e.stack || e).slice(0, 600));
@@ -279,19 +344,32 @@ try {
   await fillReg(page, { username: 'Ariadne_3', email: 'ariadne@example.com', password: 'Labyrinth-thread-5', password2: 'Labyrinth-thread-5', birth: iso(yearsAgo(22)), gender: 'female', terms: true });
   await page.click('#g-form .g-go');
   a = await onPage(page, 'confirm');
-  const cp = () => page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, sub: document.querySelector('#g-sub').textContent, code: !!document.querySelector('#g-form input.g-code[autocomplete=one-time-code][inputmode=numeric]'),
-    focus: document.activeElement && document.activeElement.name, rs: document.querySelector('#g-alt .g-resend')?.textContent || '', rdis: !!document.querySelector('#g-alt .g-resend')?.disabled, back: !!document.querySelector('#g-alt .g-back'),
+  const cp = () => page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, sub: document.querySelector('#g-sub').textContent, code: document.querySelectorAll('#g-form .g-otp-d').length === 6,
+    focus: document.activeElement && document.activeElement.id, rs: document.querySelector('#g-alt .g-resend')?.textContent || '', rdis: !!document.querySelector('#g-alt .g-resend')?.disabled, back: !!document.querySelector('#g-alt .g-back'),
     tabs: !!document.querySelector('#g-tabs, #g-form .g-toreg, #g-form .g-tosignin') }));
   let c = await cp();
-  check('confirm: register -> "Check your email": the address, a code field (focused), no tabs, no session yet', /Check your email/.test(c.h) && c.sub.includes('ariadne@example.com') && c.code && c.focus === 'code' && !c.tabs && !a.main && !a.logout && fa.byEmail('ariadne@example.com').unconfirmed, JSON.stringify(c));
+  check('confirm: register -> "Check your email": the address, a code field (focused), no tabs, no session yet', /Check your email/.test(c.h) && c.sub.includes('ariadne@example.com') && c.code && c.focus === 'g-otp-0' && !c.tabs && !a.main && !a.logout && fa.byEmail('ariadne@example.com').unconfirmed, JSON.stringify(c));
   check('confirm: "Send a new code" waits, counting down; "Back to sign in" is there', c.rdis && /\d:\d\d/.test(c.rs) && c.back, c.rs);
-  await page.fill('#g-form .g-code', '12ab');
+  const grc = await grid(page);
+  check('grid (en, code page): on the same grid', grc.ok, JSON.stringify(grc));
+  let o = await otp(page);
+  const even = (g) => g.length === 5 && [g[0], g[1], g[3], g[4]].every((x) => Math.abs(x - g[0]) <= 1) && g[2] > g[0] + 4;
+  check('code: six boxes, left to right, the same size, evenly spaced (a wider gap in the middle); numeric, one-time-code', o.n === 6 && o.dir === 'ltr' && o.xs.every((x, i) => !i || x > o.xs[i - 1]) && o.ws.every((w) => w === o.ws[0] && w >= 40) && even(o.gaps) && o.numeric && o.ac === 'one-time-code', JSON.stringify(o));
+  await page.click('#g-otp-0'); await page.keyboard.type('12', { delay: 40 }); o = await otp(page);
+  const typed = o.v === '12' && o.focus === 2;
+  await page.keyboard.press('Backspace'); o = await otp(page);
+  const back = o.v === '1' && o.focus === 1;
+  await page.keyboard.press('ArrowLeft'); const left = (await otp(page)).focus === 0;
+  await page.keyboard.press('ArrowRight'); const right = (await otp(page)).focus === 1;
+  await page.keyboard.type('x'); o = await otp(page);
+  check('code: typing moves on, Backspace goes back, the arrows move, a letter is not taken', typed && back && left && right && o.v === '1' && o.focus === 1, JSON.stringify({ typed, back, left, right, o: o.v }));
   a = await submit(page);
-  check('confirm: a code that is not 6-8 digits is caught before anything is sent', a.bad === 'code' && /6–8 digits/.test(a.errs.code) && !fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup'), JSON.stringify(a.errs));
+  check('confirm: a code that is not 6 digits is caught before anything is sent', a.bad === 'code' && /6 digits/.test(a.errs.code) && !fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup'), JSON.stringify(a.errs));
   const first = fa.lastCode('ariadne@example.com');
-  await page.fill('#g-form .g-code', first === '000000' ? '111111' : '000000');
-  a = await submit(page);
-  check('confirm: a wrong code is refused with a clear message, the field marked', a.page === 'confirm' && a.bad === 'code' && /isn't right/.test(a.msg) && /err/.test(a.kind), a.msg);
+  a = await typeCode(page, first === '000000' ? '111111' : '000000');
+  o = await otp(page);
+  check('confirm: the sixth digit sends it; a wrong code is refused with a clear message, the boxes marked and emptied for the next try', a.page === 'confirm' && a.bad === 'code' && /isn't right/.test(a.msg) && /err/.test(a.kind) && o.v === '' && o.focus === 0, a.msg + ' | ' + JSON.stringify(o));
+  await shot(page, 'confirm-error-en');
   await waitFor(() => page.evaluate(() => !document.querySelector('#g-alt .g-resend').disabled), { what: '"send a new code" ready', timeout: RESEND_MS + 5000 });
   c = await cp();
   check('confirm: after the countdown the button says "Send a new code"', c.rs === 'Send a new code', c.rs);
@@ -299,11 +377,9 @@ try {
   a = await acct(page); c = await cp();
   const second = fa.lastCode('ariadne@example.com');
   check('confirm: "Send a new code" mails a new code, says so, and waits again', second !== first && /ok/.test(a.kind) && /new code/i.test(a.msg) && c.rdis && /\d:\d\d/.test(c.rs), a.msg + ' | ' + c.rs);
-  await page.fill('#g-form .g-code', first);
-  a = await submit(page);
+  a = await typeCode(page, first);
   check('confirm: the older code no longer works', a.page === 'confirm' && a.bad === 'code');
-  await page.fill('#g-form .g-code', second.slice(0, 3) + ' ' + second.slice(3)); // (as pasted from some mail apps)
-  await page.click('#g-form .g-go');
+  await pasteCode(page, second.slice(0, 3) + ' ' + second.slice(3)); // (a paste fills every box, as some mail apps space it, and sends it)
   a = await signedIn(page);
   check('confirm: the right code -> signed in, the launcher, the account name in the footer', a.name === 'Ariadne_3' && !fa.byEmail('ariadne@example.com').unconfirmed, a.name);
   check('confirm: remember me (from the register form) kept the session', fs.existsSync(vault(ud)));
@@ -322,8 +398,7 @@ try {
   a = await onPage(page, 'confirm');
   c = await cp();
   check('confirm: signing in (by username) with an unconfirmed address -> the code page, a new code mailed', /isn't confirmed yet/.test(c.sub) && c.sub.includes('theseus@example.com') && fa.mail.filter((m) => m.kind === 'confirm').length === mails + 1, c.sub);
-  await page.fill('#g-form .g-code', fa.lastCode('theseus@example.com'));
-  await page.click('#g-form .g-go');
+  await typeCode(page, fa.lastCode('theseus@example.com'));
   a = await signedIn(page);
   check('confirm: its code -> signed in', a.name === 'Theseus_8');
   await app.close();
@@ -343,13 +418,17 @@ try {
   const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left,
     formDir: getComputedStyle(document.querySelector('#g-form')).direction, reg: document.querySelector('#g-form .g-switch')?.textContent || '' }));
   check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'rtl' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
+  const grs = await grid(page);
+  check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
   const brh = await brand(page);
-  check('Hebrew: the brand panel has the name and the cinematic, no tagline', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150);
+  check('Hebrew: the brand side has the name and the cinematic (as wide as its side), no tagline, the city behind', !brh.tag && brh.texts.length === 1 && brh.inside && brh.h > 150 && brh.w >= brh.bw - 1 && brh.city.fixed);
   await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);
   check('register (he): זכר | נקבה exactly as wide as "אחר / מעדיפים לא לומר"', gh.ok, gh.detail);
+  const grr = await grid(page);
+  check('grid (he, register): the same grid, not mirrored', grr.ok, JSON.stringify(grr));
   await shot(page, 'register-he');
   await page.click('#g-form .g-go'); await settle(page);
   await shot(page, 'register-he-errors');
@@ -361,12 +440,14 @@ try {
   await fillReg(page, { username: 'Hermia_5', email: 'hermia@example.com', password: 'Olive-grove-88', password2: 'Olive-grove-88', birth: iso(yearsAgo(19)), gender: 'female', terms: true });
   await page.click('#g-form .g-go');
   await onPage(page, 'confirm');
-  const ch = await page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, addr: document.querySelector('#g-sub bdi')?.textContent, dir: document.querySelector('#g-sub bdi')?.dir, codeDir: document.querySelector('#g-form .g-code')?.dir }));
-  check('Hebrew: the code page in Hebrew, the address and the code left to right', /אימייל/.test(ch.h) && ch.addr === 'hermia@example.com' && ch.dir === 'ltr' && ch.codeDir === 'ltr', JSON.stringify(ch));
+  const ch = await page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, addr: document.querySelector('#g-sub bdi')?.textContent, dir: document.querySelector('#g-sub bdi')?.dir, codeDir: document.querySelector('#g-form .g-otp')?.dir, xs: [...document.querySelectorAll('#g-form .g-otp-d')].map((b) => b.getBoundingClientRect().left) }));
+  check('Hebrew: the code page in Hebrew, the address and the code left to right', /אימייל/.test(ch.h) && ch.addr === 'hermia@example.com' && ch.dir === 'ltr' && ch.codeDir === 'ltr' && ch.xs.length === 6 && ch.xs.every((x, i) => !i || x > ch.xs[i - 1]), JSON.stringify(ch));
+  const grh = await grid(page);
+  check('grid (he, code page): the same grid, not mirrored', grh.ok, JSON.stringify(grh));
   await shot(page, 'confirm-he');
   await setLang(page, 'en'); await onPage(page, 'confirm'); await shot(page, 'confirm-en');
   await setLang(page, 'he'); await onPage(page, 'confirm');
-  await page.fill('#g-form .g-code', '000000'); a = await submit(page);
+  a = await typeCode(page, '000000');
   check('Hebrew: a wrong code, in Hebrew', a.bad === 'code' && /[֐-׿]/.test(a.msg), a.msg);
   await page.click('#g-alt .g-back'); await onPage(page, 'signin');
   await page.click('#g-form .g-forgot'); await onPage(page, 'forgot');

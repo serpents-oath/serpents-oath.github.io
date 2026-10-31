@@ -20,7 +20,7 @@ export class FakeAuth {
   constructor({ termsVersion = '2026-10-30', confirmEmail = false, accessTtl = 3600, codeLength = 6, otpTtl = 3600, resendEvery = 0, today = () => new Date() } = {}) {
     Object.assign(this, { termsVersion, confirmEmail, accessTtl, codeLength, otpTtl, resendEvery, today });
     this.users = new Map(); this.refresh = new Map(); this.access = new Map(); this.flows = new Map(); this.recoveries = new Map();
-    this.log = []; this.down = false; this.mail = [];
+    this.log = []; this.down = false; this.mail = []; this.reports = []; this.attests = []; this.hercules = 'ok';
     this.oauthIdentity = { google: { email: 'g.player@gmail.com', name: 'G Player' }, facebook: { email: 'f.player@example.com', name: 'F Player' } };
   }
   async start(port = 0) { // (0: any free port)
@@ -194,6 +194,17 @@ export class FakeAuth {
         w.profile = { username: j.p_username, username_norm: j.p_username.toLowerCase(), birth_date: j.p_birth_date, gender: j.p_gender, terms_version: j.p_terms_version, terms_accepted_at: new Date().toISOString(), is_admin: false };
       }
       return send(200, this.status(w));
+    }
+    // ---- HERCULES Anti-Cheat (server/supabase/migrations/20261110200000_hercules.sql) and ac_client_report (..._anticheat.sql):
+    // recorded for the tests. hercules: 'ok' (the default), 'absent' (the migration not applied: PostgREST's 404 PGRST202)
+    // or { min_version } (the server asks for a newer HERCULES)
+    if (fn === 'ac_client_report') { const w = this.who(req); if (!w) return send(401, { code: 'PGRST301', message: 'JWT expired' }); this.reports.push({ user: w.id, kind: j.p_kind, detail: j.p_detail }); return send(200, null); }
+    if (fn === 'hercules_attest') {
+      if (this.hercules === 'absent') return send(404, { code: 'PGRST202', message: 'Could not find the function public.hercules_attest(p_info) in the schema cache' });
+      const w = this.who(req); if (!w) return send(401, { code: 'PGRST301', message: 'JWT expired' });
+      this.attests.push({ user: w.id, info: j.p_info });
+      const min = (this.hercules && this.hercules.min_version) || '1.0.0';
+      return send(200, { ok: true, min_version: min, server_time: new Date().toISOString() });
     }
     return send(404, { message: 'not here: ' + P });
   }
