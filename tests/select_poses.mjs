@@ -128,9 +128,11 @@ try {
       await page.click('#title .chip[data-row=body][data-v=m]'); await sleep(150);
       await page.click('#title .chip[data-row=weapon][data-v=spear]'); await sleep(250);
     } else { await page.click('#title .chip[data-row=weapon][data-v=sword]'); await sleep(250); }
-    await page.click('#title [data-a=turnR]'); await sleep(900);
+    // (the turn eases in frame by frame: on a busy machine 900 ms is a few frames, so the yaw is given up to 15 s to settle)
+    const settled = () => page.waitForFunction(() => { const st = document.querySelector('#title .creator')?.__st; return st && Math.abs(st.yawTo - st.yaw) < .005; }, null, { timeout: 15000, polling: 100 }).catch(() => {});
+    await page.click('#title [data-a=turnR]'); await sleep(900); await settled();
     const t = await creatorHero(page);
-    await page.click('#title [data-a=turnL]'); await sleep(900);
+    await page.click('#title [data-a=turnL]'); await sleep(900); await settled();
     const back = await creatorHero(page);
     ok(`creator ${lang}: turning the hero by hand still works, and turns back to face the camera`, t && Math.abs(t.yawTo) > .7 && back && Math.abs(back.yaw) < .01 && back.chest > .97, JSON.stringify({ t: t?.yawTo, back: back?.yaw }));
     if (lang === 'he') ok('creator he: right to left', (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
@@ -219,6 +221,8 @@ try {
     }));
     const mids = [...new Set(seen.filter((v) => v > 0 && v < 1))];
     ok('select (motion): chosen, the hero goes into its stance over time, not at once (several steps between)', before.s === 0 && mids.length >= 3 && seen[seen.length - 1] === 1, `${mids.length} steps: ${seen.map((v) => v.toFixed(2)).join(' ')}`);
+    // (its clock moves by the frames drawn: on a busy machine a second of the page's time can be fewer frames, so it is given up to 15 s)
+    await m.page.waitForFunction((t0) => document.querySelector('#title .heroes').__sp.pose(2).t > t0 + 1, t2.t, { timeout: 15000, polling: 200 }).catch(() => {});
     const last = await sp(m.page, 2);
     ok('select (motion): the pose\'s own clock runs (breathing, the play)', last.t > t2.t + 1, [t2.t, last.t].join());
     ok('select (motion): no page errors', !m.errors.length, m.errors[0]?.slice(0, 200));
