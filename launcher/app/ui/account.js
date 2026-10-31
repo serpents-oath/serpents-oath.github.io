@@ -358,7 +358,7 @@
   }
   STILL.addEventListener('change', () => cine(!$('#gate').hidden));
 
-  let crestDrawn = false, lastStatus = null, wasBusy = false;
+  let lastStatus = null, wasBusy = false;
   function renderGate() {
     const a = acc, p = page(a);
     // once an account is in, what was typed for it is forgotten (the next account's forms start empty)
@@ -366,7 +366,6 @@
     $('#gate').hidden = !p;
     cine(!!p);
     if (!p) { curPage = null; return false; }
-    if (!crestDrawn && window.SO_GORGON) { try { window.SO_GORGON.draw($('#g-gorgon'), { glow: 1, shield: true }); crestDrawn = true; } catch { /* */ } }
     const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.confirm ? a.confirm.from + a.confirm.sent : '', a.storage].join('|');
     if (k !== key) {
       const wasIn = $('#gate').contains(document.activeElement);
