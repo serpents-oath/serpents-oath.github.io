@@ -9,6 +9,7 @@ const { app, BrowserWindow, ipcMain, shell, screen, dialog, net, session, Menu, 
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const crypto = require('crypto');
 
 const DEV = !app.isPackaged; // test hooks below exist only in a development run, never in the shipped launcher
 const env = (k) => (DEV ? process.env[k] || null : null);
@@ -26,6 +27,9 @@ const { createAuth } = require('./lib/auth');
 const { createVault } = require('./lib/vault');
 const { Account } = require('./lib/account');
 const { startLoopback } = require('./lib/loopback');
+const { Hercules, splitManifest } = require('./lib/hercules');
+const { LaunchCoordinator } = require('./lib/launch');
+const { createSplash } = require('./lib/splash');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -54,6 +58,11 @@ function start() {
     remote: { state: 'unknown', round: null, tag: null, dlSize: null, size: null, error: null, checkedAt: null },
     job: null, // { kind, phase, done, total, speed, file, retry }
     game: { running: false, launching: false, error: null, mode: null }, // mode: the open game window's ('campaign' | 'online')
+    // HERCULES Anti-Cheat (lib/hercules.js): the installed package as last inspected, the launch state machine (lib/launch.js),
+    // and the mandatory "installation complete" notice after an install / update / repair (stays until HERCULES is verified)
+    hercules: { status: 'unknown', code: null, version: null, problems: [], detail: null },
+    launch: { state: 'IDLE', mode: null, error: null, progress: null, busy: false },
+    herculesNotice: null, // { stage: 'notice' | 'verifying' | 'verified' | 'failed', code, progress, repair }
     launcher: { version: LAUNCHER_VERSION, latest: null, updateAvailable: false, tooOld: false, keyMissing: !trust.manifestPublicKey },
     installPanel: null, // { dir, check, adopt }
     // Roy 28.10: "only the launcher installs, and then instead of CAMPAIGN, if the game isn't there, there's DOWNLOAD, and if
@@ -69,8 +78,9 @@ function start() {
     he: { okH: 'נכנסתם', okP: 'אפשר לסגור את הלשונית ולחזור למשגר.', badH: 'הכניסה לא הושלמה', badP: 'חזרו למשגר ונסו שוב.' },
     es: { okH: 'Sesión iniciada', okP: 'Puedes cerrar esta pestaña y volver al lanzador.', badH: 'No se completó el inicio de sesión', badP: 'Vuelve al lanzador e inténtalo de nuevo.' },
   };
+  const auth = createAuth({ url: cfg.supabaseUrl, key: cfg.supabaseKey, fetch: (...a) => net.fetch(...a) });
   const account = new Account({
-    auth: createAuth({ url: cfg.supabaseUrl, key: cfg.supabaseKey, fetch: (...a) => net.fetch(...a) }),
+    auth,
     vault: createVault({ file: path.join(STATE_DIR, 'account.dat'), safeStorage }),
     // Google / Facebook open in the player's own browser (never inside the launcher); a test run "clicks through" instead
     openUrl: (u) => (env('SO_LAUNCHER_FAKE_BROWSER') ? net.fetch(u).then((r) => r.text()) : shell.openExternal(u)),
@@ -134,31 +144,132 @@ function start() {
 
   const fromLauncher = (e) => launcherWin && e.sender === launcherWin.webContents;
 
-  // ---------- the game ----------
-  // mode: 'campaign' (CAMPAIGN) or 'online' (BETA ONLINE): the same installed game, told which one it is (soShell.mode).
+  // ---------- the game: CAMPAIGN and ONLINE both go through one LaunchCoordinator (lib/launch.js) ----------
+  // mode: 'campaign' (CAMPAIGN) or 'online' (ONLINE): the same installed game, told which one it is (soShell.mode).
+  // IDLE -> AUTHENTICATED -> MODE_SELECTED -> HERCULES_CHECKING -> HERCULES_READY -> SPLASH_VISIBLE -> GAME_STARTING -> GAME_READY.
   // A game window already open is brought forward as it is, whichever mode it was started in.
+  let launchRec = null; // this launch's HERCULES attestation and handshake: { att, wcId, confirmed, badge: {...} }
+  let herc = null, splash = null, watchTimer = null;
+  const signedIn = () => ['signed-in', 'offline', 'skipped'].includes(account.status);
+  const coordinator = new LaunchCoordinator({
+    log: (...a) => log(...a),
+    steps: {
+      signedIn,
+      // 1. the player is signed in (or went on offline: CAMPAIGN only needs the local checks) and the game is installed
+      async auth(mode) {
+        if (model.install.status !== 'ready' || (model.job && model.job.kind !== 'verify')) return { ok: false, code: 'GAME_NOT_READY' };
+        if (!signedIn()) return { ok: false, code: 'NOT_AUTHENTICATED', silent: true, signedOut: true };
+        gameSession = null;
+        if (mode === 'online' && account.status !== 'skipped') {
+          // ONLINE: the signed-in session goes to the game window (game-preload.js soShell.session), fresh. If it cannot be
+          // renewed the player is signed out here and the sign-in page comes back (nothing starts).
+          gameSession = await account.sessionForGame();
+          if (!gameSession && account.status === 'signed-out') return { ok: false, code: 'NOT_AUTHENTICATED', silent: true, signedOut: true };
+        }
+        return { ok: true };
+      },
+      // 2-5. HERCULES: installed, compatible, every file intact (and the game's own files again, right before launch),
+      //      the runtime initialised; ONLINE also tells the server (hercules_attest)
+      check: (mode, progress) => herculesGate(mode, progress),
+      // 7. the logo alone for 5 s, once the gate said ready
+      splash: async () => { const r = await splash.show({ near: launcherWin && !launcherWin.isDestroyed() ? launcherWin.getBounds() : null }); model.launch.splash = r; },
+      open: (mode, att) => openGameWindow(mode, att),
+    },
+  });
+  coordinator.on('change', (v) => {
+    model.launch = { ...v, splash: model.launch.splash || null, badge: launchRec ? launchRec.badge : null, handshake: launchRec ? launchRec.confirmed : null };
+    model.game = { ...model.game, launching: v.busy };
+    push();
+  });
+  account.on('change', () => coordinator.authenticated(signedIn()));
+  // CAMPAIGN / ONLINE (and "play the installed version"): a game already open comes forward; otherwise the coordinator
   async function launchGame(mode = 'campaign') {
-    if (gameWin && !gameWin.isDestroyed()) { if (gameWin.isMinimized()) gameWin.restore(); gameWin.show(); gameWin.focus(); return; }
-    if (model.install.status !== 'ready' || model.game.launching) return;
-    if (model.job && ['installing', 'verifying-update'].includes(model.job.phase)) return;
+    if (gameWin && !gameWin.isDestroyed()) { if (gameWin.isMinimized()) gameWin.restore(); gameWin.show(); gameWin.focus(); return { ok: true, code: 'FOCUSED' }; }
+    if (model.job && model.job.kind !== 'verify') return { ok: false, code: 'BUSY' };
+    return coordinator.launch(mode === 'online' ? 'online' : mode === 'campaign' ? 'campaign' : String(mode));
+  }
+
+  // the launch gate's HERCULES part. Returns { ok, code, details, attestation }; never opens anything.
+  async function herculesGate(mode, progress) {
+    const st = await mgr.readState();
+    const root = st.installDir;
+    const marker = root ? await mgr.readMarker(root) : null;
+    let entry = null;
+    try { entry = marker && marker.complete ? mgr.entryPath(root, marker) : null; } catch { entry = null; }
+    if (!entry || !fs.existsSync(entry)) { detect().catch(() => {}); return { ok: false, code: 'GAME_DAMAGED', details: [{ path: marker?.entry || 'index.html', problem: 'missing' }] }; }
+    // the game files once more, right before the launch (not only when the launcher opened; anticheat.md, launcher follow-up)
+    const gameTotal = marker.files.reduce((s, f) => s + f.size, 0);
+    const g = await mgr.inspect(root, { onProgress: (d) => progress(d, gameTotal) });
+    if (g.status !== 'ready') {
+      reportClient('integrity', { when: 'pre-launch', mode, part: 'game', files: g.problems.slice(0, 20) });
+      set({ install: { ...model.install, status: g.status, problems: g.problems.length } });
+      return { ok: false, code: 'GAME_DAMAGED', details: g.problems };
+    }
+    // HERCULES: the signed release manifest kept with it (signature re-checked offline), every file, compatibility
+    const h = await herc.inspect(root, { gameMarker: marker, onProgress: (d, t) => progress(gameTotal + d, gameTotal + t) });
+    setHercules(h);
+    if (!h.ok) {
+      if (h.status === 'damaged') reportClient('integrity', { when: 'pre-launch', mode, part: 'hercules', files: h.problems.slice(0, 20) });
+      return { ok: false, code: h.code || 'DAMAGED', details: h.problems, detail: h.detail };
+    }
+    // the runtime, initialised for this one launch (the attestation and the one-time token the game window confirms)
+    let att;
+    try { att = await herc.bootstrap(root, h, { mode }); } catch (e) { log('hercules bootstrap', e.code, e.message); return { ok: false, code: e.code === 'DAMAGED' ? 'DAMAGED' : 'INIT_FAILED', details: e.problems || [], detail: e.message }; }
+    // ONLINE: the server hears about it (best effort: a server without hercules_attest yet, or no session, is noted, not fatal;
+    // a server that asks for a newer HERCULES is a version mismatch)
+    att.server = 'not-asked';
+    if (mode === 'online') {
+      const r = await attestOnline(att);
+      att.server = r.state;
+      if (r.state === 'refused') return { ok: false, code: 'VERSION_MISMATCH', detail: r.detail };
+    }
+    return { ok: true, attestation: att };
+  }
+
+  // ac_client_report (server/supabase/migrations/20261110140000_anticheat.sql): the launcher about the game's own files.
+  // Only when signed in; only what is needed (which files, which check), never a token or a path outside the game.
+  async function reportClient(kind, detail) {
+    const s = account.gameSession();
+    if (!s) return false;
+    try { await auth.rpc('ac_client_report', { p_kind: kind, p_detail: { source: 'hercules', launcher: LAUNCHER_VERSION, hercules: model.hercules.version || knownHercules, platform: PLATFORM, ...detail } }, s.access_token); log('reported', kind); return true; }
+    catch (e) { log('ac_client_report', e.code, e.status); return false; }
+  }
+  async function attestOnline(att) {
+    const s = gameSession || account.gameSession();
+    if (!s) return { state: 'no-session' };
+    try {
+      const r = await auth.rpc('hercules_attest', { p_info: { version: att.version, protocol: att.protocol, launcher: LAUNCHER_VERSION, platform: PLATFORM, mode: att.mode, game_round: att.gameRound, serial: att.serial, checks: att.checks } }, s.access_token);
+      if (r && r.min_version && cmpSemver(att.version, r.min_version) < 0) return { state: 'refused', detail: `the server needs HERCULES ${r.min_version}` };
+      return { state: r && r.ok === false ? 'refused' : 'attested' };
+    } catch (e) {
+      if (e.status === 404 || /PGRST202|Could not find the function/i.test(String(e.detail || ''))) return { state: 'unavailable' }; // (migration not applied yet)
+      if (e.code === 'NETWORK' || e.code === 'TIMEOUT') return { state: 'offline' };
+      log('hercules_attest', e.code, e.status);
+      return { state: 'error' };
+    }
+  }
+
+  let knownHercules = null; // the last version seen intact (a damaged package's own version is unknown)
+  function setHercules(h) {
+    if (h.version) knownHercules = h.version;
+    model.hercules = { status: h.status, code: h.code || null, version: h.version || null, problems: (h.problems || []).slice(0, 20), detail: h.detail || null };
+    push();
+  }
+  async function inspectHercules() {
+    const st = await mgr.readState().catch(() => ({}));
+    if (!st.installDir || model.install.status !== 'ready') { setHercules({ status: model.install.status === 'ready' ? 'missing' : 'unknown', code: null }); return model.hercules; }
+    const marker = await mgr.readMarker(st.installDir);
+    setHercules(await herc.inspect(st.installDir, { gameMarker: marker }));
+    return model.hercules;
+  }
+
+  async function openGameWindow(mode, att) {
+    if (model.install.status !== 'ready') throw Object.assign(new Error('not installed'), { code: 'GAME_NOT_READY' });
     const st = await mgr.readState();
     const marker = st.installDir ? await mgr.readMarker(st.installDir) : null;
-    let entry = null;
-    try { entry = marker && marker.complete ? mgr.entryPath(st.installDir, marker) : null; } catch { entry = null; }
-    if (!entry || !fs.existsSync(entry)) {
-      set({ game: { running: false, launching: false, error: 'ENTRY_MISSING' } });
-      await detect();
-      return;
-    }
+    const entry = mgr.entryPath(st.installDir, marker);
     gameMode = mode === 'online' ? 'online' : 'campaign';
-    // BETA ONLINE: the signed-in session goes to the game window (game-preload.js soShell.session), fresh. If it cannot be
-    // renewed the player is signed out here and the sign-in page comes back (nothing starts).
-    gameSession = null;
-    if (gameMode === 'online' && account.status !== 'skipped') {
-      set({ game: { ...model.game, launching: true, error: null, mode: gameMode } });
-      gameSession = await account.sessionForGame();
-      if (!gameSession && account.status === 'signed-out') { set({ game: { running: false, launching: false, error: null } }); return; }
-    }
+    launchRec = { att, wcId: null, confirmed: false, badge: { shown: false, shownAt: null, doneAt: null } };
     set({ game: { running: false, launching: true, error: null, mode: gameMode }, notice: null });
     const GAME_URL = pathToFileURL(entry).href;
     const sameDoc = (url) => url.split('#')[0].split('?')[0] === GAME_URL;
@@ -168,18 +279,21 @@ function start() {
       title: "The Serpent's Oath", width: minW, height: minH, minWidth: Math.min(960, wa.width), minHeight: Math.min(540, wa.height),
       center: true, show: false, backgroundColor: '#141a33', autoHideMenuBar: true, icon: ICON,
       webPreferences: {
+        // no --devtools switch in a shipped launcher (anticheat.md): the game's developer tools exist only in a development run
         preload: path.join(__dirname, 'game-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
-        webSecurity: true, spellcheck: false, devTools: DEV || process.argv.includes('--devtools'), autoplayPolicy: 'no-user-gesture-required',
+        webSecurity: true, spellcheck: false, devTools: DEV, autoplayPolicy: 'no-user-gesture-required',
       },
     });
     const gw = gameWin;
+    launchRec.wcId = gw.webContents.id;
     gw.setMenuBarVisibility(false);
     let shown = false;
-    gw.once('ready-to-show', () => { shown = true; gw.maximize(); gw.show(); gw.focus(); });
+    gw.once('ready-to-show', () => { shown = true; if (!env('SO_LAUNCHER_GAME_NOMAX')) gw.maximize(); gw.show(); gw.focus(); });
     gw.webContents.on('before-input-event', (e, input) => {
       if (input.type !== 'keyDown') return;
       if (input.key === 'F11' || (input.key === 'Enter' && input.alt && !input.control && !input.shift)) { e.preventDefault(); gw.setFullScreen(!gw.isFullScreen()); }
     });
+    gw.webContents.on('devtools-opened', () => reportClient('devtools', { when: 'running', mode: gameMode })); // (development runs only)
     const tellFs = () => !gw.isDestroyed() && gw.webContents.send('game:fullscreen', gw.isFullScreen());
     gw.on('enter-full-screen', tellFs); gw.on('leave-full-screen', tellFs);
     gw.webContents.setVisualZoomLevelLimits(1, 1);
@@ -189,6 +303,7 @@ function start() {
     gw.webContents.setWindowOpenHandler(({ url }) => { if (isExternal(url)) shell.openExternal(url); return { action: 'deny' }; });
     let crashes = 0;
     gw.webContents.on('render-process-gone', (_e, d) => {
+      log('game renderer gone', d.reason, d.exitCode);
       if (d.reason === 'clean-exit' || gw.isDestroyed()) return;
       if (++crashes <= 2) gw.reload(); // a GPU-driver hiccup: reload, as the old shell did
       else { set({ game: { ...model.game, error: 'CRASHED' } }); gw.destroy(); }
@@ -203,14 +318,43 @@ function start() {
       set({ game: { running: true, launching: false, error: null, mode: gameMode } });
       if (launcherWin && !launcherWin.isDestroyed() && !env('SO_LAUNCHER_KEEP_LAUNCHER')) launcherWin.minimize();
       setTimeout(() => { if (!shown && !gw.isDestroyed()) { shown = true; gw.maximize(); gw.show(); } }, 3000);
+      // the page's HERCULES runtime confirms the launch token (game:hercules-ready); a page that never does (no runtime)
+      // still counts as started after a while, but it was never confirmed (model.launch.handshake false, no badge)
+      setTimeout(() => { if (!gw.isDestroyed() && coordinator.state === 'GAME_STARTING') { log('no HERCULES handshake from the game page'); coordinator.gameReady(); } }, 20000);
     });
     gw.on('closed', () => {
-      gameWin = null;
+      log('game window closed');
+      gameWin = null; launchRec = null;
+      clearInterval(watchTimer); watchTimer = null;
       set({ game: { running: false, launching: false, error: model.game.error === 'CRASHED' ? 'CRASHED' : null } });
+      coordinator.gameClosed(null);
       if (launcherWin && !launcherWin.isDestroyed()) { if (launcherWin.isMinimized()) launcherWin.restore(); launcherWin.show(); }
       if (applyRelease) { const r = applyRelease; applyRelease = null; r(); }
     });
+    watchHercules(st.installDir, marker, gameMode);
     try { await gw.loadURL(GAME_URL); } catch (e) { log('loadURL', e.message); /* did-fail-load reports it */ }
+  }
+
+  // while the game runs: the HERCULES package and the game files are hashed again every few minutes; a change is reported
+  // (ac_client_report 'integrity', when signed in) and HERCULES shows as damaged in the launcher. It never stops the game.
+  function watchHercules(root, marker, mode) {
+    clearInterval(watchTimer);
+    const every = +(env('SO_LAUNCHER_TEST_WATCH_MS') || 0) || 5 * 60 * 1000;
+    let running = false, reported = false;
+    watchTimer = setInterval(async () => {
+      if (running || reported || !gameWin) return;
+      running = true;
+      try {
+        const g = await mgr.inspect(root);
+        const h = await herc.inspect(root, { gameMarker: marker });
+        if (g.status !== 'ready' || !h.ok) {
+          reported = true;
+          if (!h.ok) setHercules(h);
+          if (g.status !== 'ready') set({ install: { ...model.install, status: g.status, problems: g.problems.length } });
+          await reportClient('integrity', { when: 'running', mode, files: [...g.problems, ...h.problems].slice(0, 20) });
+        }
+      } catch (e) { log('watch', e.message); } finally { running = false; }
+    }, every);
   }
 
   // ---------- startup: verify what is installed, then check the release, then update ----------
@@ -255,6 +399,9 @@ function start() {
     const st = await mgr.readState().catch(() => ({}));
     set({ settings: { autoUpdate: st.autoUpdate === true } }); // off unless the player ticked it (state.json, next to installDir)
     await detect();
+    await inspectHercules().catch((e) => log('hercules inspect', e.message));
+    // the "installation complete" notice is mandatory: closed without verifying, it comes back
+    if (st.herculesNotice === true && model.install.status === 'ready') set({ herculesNotice: { stage: 'notice', version: model.hercules.version } });
     await checkRemote();
     await afterCheck();
   }
@@ -274,36 +421,83 @@ function start() {
     set({ phase: manifest ? 'ready' : model.remote.state === 'offline' ? 'offline' : 'ready' });
   }
 
+  // install / update / repair: phase 1 the game files (lib/install.js, as before), phase 2 HERCULES Anti-Cheat
+  // (lib/hercules.js: its own real work, its own progress). kind 'hercules': phase 2 alone (install or repair HERCULES).
+  // A job that finished phase 1 but not phase 2 never reports success: the error says HERCULES, and the gate stays shut.
   async function runJob(kind, rootOverride) {
     if (model.job && model.job.kind !== 'verify') return;
+    if (coordinator.busy) return; // never while a launch is in progress
     if (!manifest) await checkRemote();
-    if (!manifest) { set({ notice: { kind: 'error', code: model.remote.error || 'OFFLINE' } }); return; }
+    if (!manifest) { set({ notice: { kind: 'error', code: kind === 'hercules' ? 'H_NETWORK' : model.remote.error || 'OFFLINE', job: kind } }); return; }
     const st = await mgr.readState();
     const root = rootOverride || st.installDir;
     if (!root) return;
     jobAbort = new AbortController();
-    set({ phase: kind === 'update' ? 'updating' : kind === 'repair' ? 'repairing' : 'installing', job: { kind, phase: 'planning', done: 0, total: 0 }, notice: null, installPanel: null, game: { ...model.game, error: null } });
+    const first = kind === 'hercules' ? { step: 'hercules', phase: 'hercules-verify' } : { step: 'game', phase: 'planning' };
+    set({ phase: kind === 'update' ? 'updating' : kind === 'repair' || kind === 'hercules' ? 'repairing' : 'installing', job: { kind, ...first, done: 0, total: 0 }, notice: null, installPanel: null, herculesNotice: null, game: { ...model.game, error: null } });
+    coordinator.clearError();
     const onPhase = (p) => { model.job = { ...model.job, phase: p.phase, done: 0, total: p.total || 0, file: null, speed: null }; push(); };
     const onProgress = (p) => { model.job = { ...model.job, ...p }; push(); };
     const onRetry = (r) => { model.job = { ...model.job, retry: r.attempt }; push(); };
-    mgr.on('phase', onPhase); mgr.on('progress', onProgress); mgr.on('retry', onRetry);
+    for (const em of [mgr, herc]) { em.on('phase', onPhase); em.on('progress', onProgress); em.on('retry', onRetry); }
+    let inHercules = kind === 'hercules';
     try {
-      await mgr.run({
-        root, manifest, mode: kind, signal: jobAbort.signal,
-        mayApply: () => !(gameWin && !gameWin.isDestroyed()),
-        waitApply: () => new Promise((r) => { applyRelease = r; }),
-      });
-      set({ job: null, notice: { kind: 'ok', code: kind === 'install' ? 'INSTALLED' : kind === 'repair' ? 'REPAIRED' : 'UPDATED' } });
+      if (kind !== 'hercules') {
+        await mgr.run({
+          root, manifest: splitManifest(manifest).game, mode: kind, signal: jobAbort.signal,
+          mayApply: () => !(gameWin && !gameWin.isDestroyed()),
+          waitApply: () => new Promise((r) => { applyRelease = r; }),
+        });
+      }
+      // phase 2: HERCULES Anti-Cheat
+      inHercules = true;
+      model.job = { ...model.job, step: 'hercules', phase: 'hercules-verify', done: 0, total: 0, file: null, speed: null, retry: null }; push();
+      const r = await herc.install(root, manifest, { signal: jobAbort.signal, gameMarker: await mgr.readMarker(root) });
+      log('hercules', r.upToDate ? 'up to date' : 'installed', r.version, r.downloaded.join(','));
+      const code = kind === 'hercules' ? (r.upToDate ? 'H_UPTODATE' : 'H_REPAIRED') : kind === 'install' ? 'INSTALLED' : kind === 'repair' ? 'REPAIRED' : 'UPDATED';
+      // the mandatory "installation complete" notice: after an installation, and whenever HERCULES itself was (re)installed
+      const notice = kind === 'install' || (kind !== 'hercules' && !r.upToDate);
+      set({ job: null, notice: { kind: 'ok', code, hercules: { version: r.version, upToDate: r.upToDate } }, herculesNotice: notice ? { stage: 'notice', version: r.version, upToDate: r.upToDate } : null });
+      if (notice) await mgr.writeState({ herculesNotice: true });
     } catch (e) {
-      log('job failed', kind, e.code, e.message);
-      set({ job: null, notice: e.code === 'ABORTED' ? null : { kind: 'error', code: e.code || 'ERROR', job: kind } });
+      log('job failed', kind, inHercules ? 'hercules' : 'game', e.code, e.message);
+      const code = e.code === 'ABORTED' ? null : inHercules ? 'H_' + (['NETWORK', 'DAMAGED', 'NOT_IN_RELEASE', 'VERSION_MISMATCH', 'BUSY', 'NO_KEY'].includes(e.code) ? e.code : ['OFFLINE', 'SERVER', 'HTTP', 'STALLED', 'INCOMPLETE'].includes(e.code) ? 'NETWORK' : 'ERROR') : e.code || 'ERROR';
+      set({ job: null, notice: code ? { kind: 'error', code, job: kind, step: inHercules ? 'hercules' : 'game', detail: e.problems || null } : null });
     } finally {
-      mgr.off('phase', onPhase); mgr.off('progress', onProgress); mgr.off('retry', onRetry);
+      for (const em of [mgr, herc]) { em.off('phase', onPhase); em.off('progress', onProgress); em.off('retry', onRetry); }
       jobAbort = null; applyRelease = null;
     }
     await detect();
-    set({ phase: model.install.status === 'ready' ? 'ready' : 'ready' });
+    await inspectHercules().catch((e) => log('hercules inspect', e.message));
+    set({ phase: 'ready' });
     if (closeWhenDone && launcherWin && !launcherWin.isDestroyed()) launcherWin.close();
+  }
+
+  // the completion notice's "Continue to HERCULES verification": the gate's own checks, without launching anything
+  async function verifyHercules() {
+    if (!model.herculesNotice || model.herculesNotice.stage === 'verifying' || coordinator.busy) return;
+    set({ herculesNotice: { ...model.herculesNotice, stage: 'verifying', progress: { done: 0, total: 0 }, code: null } });
+    let r;
+    try {
+      const st = await mgr.readState();
+      const marker = st.installDir ? await mgr.readMarker(st.installDir) : null;
+      r = await herc.inspect(st.installDir, { gameMarker: marker, onProgress: (done, total) => { model.herculesNotice = { ...model.herculesNotice, progress: { done, total } }; push(); } });
+      setHercules(r);
+      if (r.ok) await herc.bootstrap(st.installDir, r, { mode: 'campaign' }); // the runtime initialises (no token is kept)
+    } catch (e) { r = { ok: false, code: e.code === 'DAMAGED' ? 'DAMAGED' : 'INIT_FAILED', detail: e.message }; }
+    if (r.ok) {
+      await mgr.writeState({ herculesNotice: false });
+      set({ herculesNotice: { ...model.herculesNotice, stage: 'verified', progress: null, version: r.version } });
+    } else set({ herculesNotice: { ...model.herculesNotice, stage: 'failed', progress: null, code: r.code || 'DAMAGED', detail: r.detail || null, problems: (r.problems || []).slice(0, 20) } });
+  }
+
+  // "Repair HERCULES" (the gate's error, the notice): whatever brings it back. A newer release: the whole update (the
+  // package belongs to the release); damaged game files: the repair (both phases); otherwise HERCULES alone.
+  function repairHercules(code) {
+    if (model.install.status === 'damaged' || code === 'GAME_DAMAGED') return runJob('repair');
+    if (model.install.status !== 'ready') return null;
+    if (updateAvailable()) return runJob('update');
+    return runJob('hercules');
   }
 
   // ---------- the INSTALL flow (all inside the launcher page) ----------
@@ -407,12 +601,12 @@ function start() {
     switch (name) {
       case 'primary': {
         const s = model.install.status;
-        if (s === 'ready') return updateAvailable() ? runJob('update') : launchGame(); // UPDATE, else CAMPAIGN
+        if (s === 'ready') return updateAvailable() ? runJob('update') : launchGame('campaign'); // UPDATE, else CAMPAIGN
         if (s === 'damaged') return runJob('repair');
         if (s === 'partial') return runJob('install');
         return openInstall(); // not-installed / missing
       }
-      case 'campaign': return launchGame(); // also "play the installed version" while UPDATE is offered
+      case 'campaign': return launchGame('campaign'); // also "play the installed version" while UPDATE is offered
       case 'auto-update': { // the "update automatically" box (off by default)
         const on = arg === 'true'; // (preload.js passes every argument as a string)
         await mgr.writeState({ autoUpdate: on });
@@ -420,7 +614,7 @@ function start() {
         if (on && updateAvailable() && !model.job) return runJob('update');
         return on;
       }
-      case 'online': return model.install.status === 'ready' ? launchGame('online') : null; // BETA ONLINE (v31b)
+      case 'online': return model.install.status === 'ready' ? launchGame('online') : null; // ONLINE (the online beta), through the same gate
       case 'install-open': return openInstall();
       case 'install-change': { const d = await chooseFolder('install'); if (d) await openInstall(d); return d; }
       case 'install-confirm': return confirmInstall();
@@ -428,13 +622,25 @@ function start() {
       case 'locate': return locate();
       case 'repair': return runJob('repair');
       case 'cancel': if (jobAbort && model.job && model.job.phase === 'downloading') jobAbort.abort(); return null;
-      case 'retry': { set({ notice: null }); await checkRemote(); if (['partial', 'damaged'].includes(model.install.status) && arg === 'job') return runJob(model.install.status === 'partial' ? 'install' : 'repair'); return afterCheck(); }
+      case 'retry': {
+        const was = model.notice; set({ notice: null }); await checkRemote();
+        if (was && was.step === 'hercules' && arg === 'job') return runJob(was.job === 'install' || was.job === 'hercules' ? 'hercules' : was.job); // HERCULES' phase again
+        if (['partial', 'damaged'].includes(model.install.status) && arg === 'job') return runJob(model.install.status === 'partial' ? 'install' : 'repair');
+        return afterCheck();
+      }
       case 'discard-partial': {
         const st = await mgr.readState();
         if (st.installDir && model.install.status === 'partial') await mgr.cleanupPartial(st.installDir);
         await detect(); return afterCheck();
       }
       case 'dismiss': set({ notice: null }); return null;
+      // HERCULES: the completion notice, the launch gate's error dialog
+      case 'hercules-verify': return verifyHercules();
+      case 'hercules-notice-close': if (model.herculesNotice && model.herculesNotice.stage === 'verified') set({ herculesNotice: null }); return null;
+      case 'hercules-repair': { const code = model.launch.error && model.launch.error.code; coordinator.clearError(); return repairHercules(code || (model.herculesNotice && model.herculesNotice.code)); }
+      case 'hercules-install': return model.install.status === 'ready' ? runJob(updateAvailable() ? 'update' : 'hercules') : null;
+      case 'launch-retry': { const m = (model.launch.error && model.launch.error.mode) || 'campaign'; coordinator.clearError(); if (model.remote.state !== 'ok') await checkRemote(); return launchGame(m); }
+      case 'launch-dismiss': coordinator.clearError(); return null;
       case 'open': if (LINKS[arg]) await shell.openExternal(LINKS[arg]); return !!LINKS[arg];
       default: return null;
     }
@@ -455,6 +661,31 @@ function start() {
   ipcMain.on('game:mode', (e) => { e.returnValue = fromGame(e) ? gameMode : null; });
   // the launcher's version, for the game's bug reports (game-preload.js soShell.version)
   ipcMain.on('game:version', (e) => { e.returnValue = fromGame(e) ? app.getVersion() : null; });
+  // HERCULES (game-preload.js soShell.hercules): this launch's attestation, only to the game window this launch opened and
+  // only after the gate passed; the page's runtime confirms it with the one-time token (-> GAME_READY), and tells when the
+  // badge was shown (so a reload of the same launch never shows it twice). A game page without an attestation is not protected.
+  const ourGame = (e) => fromGame(e) && launchRec && launchRec.att && launchRec.wcId === e.sender.id;
+  ipcMain.on('game:hercules', (e) => {
+    if (!ourGame(e)) { e.returnValue = null; return; }
+    const a = launchRec.att;
+    e.returnValue = { ok: true, protocol: a.protocol, version: a.version, mode: a.mode, token: a.token, gameRound: a.gameRound, checks: a.checks, server: a.server || null };
+  });
+  ipcMain.handle('game:hercules-ready', (e, token) => {
+    if (!ourGame(e)) return { ok: false, code: 'NO_LAUNCH' };
+    if (typeof token !== 'string' || token !== launchRec.att.token) return { ok: false, code: 'BAD_TOKEN' };
+    launchRec.confirmed = true;
+    // one-time: the token is used up; a reload of this same game window (after a renderer crash) gets a fresh one
+    launchRec.att = { ...launchRec.att, token: crypto.randomBytes(24).toString('base64url') };
+    coordinator.gameReady();
+    model.launch = { ...model.launch, handshake: true }; push();
+    return { ok: true, badgeShown: !!launchRec.badge.shown };
+  });
+  ipcMain.on('game:hercules-badge', (e, what) => {
+    if (!ourGame(e) || !launchRec.confirmed) return;
+    if (what === 'shown' && !launchRec.badge.shown) launchRec.badge = { ...launchRec.badge, shown: true, shownAt: Date.now() };
+    else if (what === 'done') launchRec.badge = { ...launchRec.badge, doneAt: Date.now() };
+    model.launch = { ...model.launch, badge: launchRec.badge }; push();
+  });
   ipcMain.on('game:initialDisplay', (e, full) => { if (fromGame(e) && full) gameWin.setFullScreen(true); });
 
   app.on('second-instance', () => {
@@ -478,6 +709,16 @@ function start() {
       platform: PLATFORM, launcherVersion: LAUNCHER_VERSION, defaultDir: model.defaultDir,
       protectedDirs: [app.getPath('userData')],
     });
+    herc = new Hercules({
+      cfg, fetch: net.fetch.bind(net), publicKey: trust.manifestPublicKey || null, platform: PLATFORM, launcherVersion: LAUNCHER_VERSION,
+      lock: (root) => mgr.lock(root, false),
+    });
+    splash = createSplash({
+      BrowserWindow, screen, uiDir: path.join(__dirname, 'ui'), log: (...a) => log(...a),
+      opaque: env('SO_SPLASH_OPAQUE') != null ? env('SO_SPLASH_OPAQUE') === '1' : null,
+    });
+    // the tests (a development run against the local mock release server only) look at the launch from the main process
+    if (DEV && env('SO_LAUNCHER_TEST_BASE')) globalThis.__soTest = { coordinator, splash, herc, launchRec: () => launchRec, model: () => model };
     createLauncherWindow();
     // the account first (the sign-in page is up at once); the updater runs beside it
     account.start({ skip: !!env('SO_LAUNCHER_NO_ACCOUNT') }).catch((e) => log('account start', e));

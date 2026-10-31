@@ -6,6 +6,10 @@
 //   style.css   the game's stylesheet            game.js    the bundled game code (changes most rounds)
 // Classic <script src> and <link rel=stylesheet> load fine from file:// (the launcher opens index.html from disk);
 // fonts stay inlined because Chromium refuses @font-face files over file://.
+// Plus the HERCULES Anti-Cheat package (the game repo's hercules/: hercules.json, the runtime, the badge renditions) as
+// hercules/*: the release manifest signs every one of its files, the launcher installs them in their own phase
+// (lib/hercules.js), and the page loads hercules/hercules-runtime.js before game.js. The build stops if hercules.json
+// does not match its files (hercules/tools/package.mjs --check).
 //
 //   node build-content.mjs --game /path/to/game --out DIR [--esbuild PATH] [--fonts DIR]
 // Prints the round (from js/update.js BUILD_ROUND) on the last line as ROUND=<n>.
@@ -56,6 +60,13 @@ fs.writeFileSync(path.join(OUT, 'fonts.css'), faces.join('\n') + '\n');
 const sheets = ['style.css', 'js/online/social/social.css', 'js/online/craft/craft.css', 'js/online/trade.css', 'js/hudopts.css'];
 fs.writeFileSync(path.join(OUT, 'style.css'), sheets.map((f) => fs.readFileSync(path.join(GAME, f), 'utf8')).join('\n'));
 
+// 3b. HERCULES Anti-Cheat: its package, exactly the files hercules.json lists (+ hercules.json); checked first
+const HPKG = path.join(GAME, 'hercules');
+try { execFileSync(process.execPath, [path.join(HPKG, 'tools', 'package.mjs'), '--check'], { stdio: 'inherit' }); } catch { die('the HERCULES package (hercules/hercules.json) is out of date: run node hercules/tools/package.mjs'); }
+const hpkg = JSON.parse(fs.readFileSync(path.join(HPKG, 'hercules.json'), 'utf8'));
+fs.mkdirSync(path.join(OUT, 'hercules'));
+for (const f of ['hercules.json', ...hpkg.files.map((x) => x.path)]) fs.copyFileSync(path.join(HPKG, f), path.join(OUT, 'hercules', f));
+
 // 4. the page shell: the single-file build's <head>/<body>, with the three files linked instead of inlined
 fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html>
 <html lang="en">
@@ -70,6 +81,7 @@ fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html>
 <body>
 <canvas id="view"></canvas>
 <div id="ui"></div>
+<script src="hercules/hercules-runtime.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
@@ -77,5 +89,7 @@ fs.writeFileSync(path.join(OUT, 'index.html'), `<!doctype html>
 
 const round = Number((/BUILD_ROUND\s*=\s*(\d+)/.exec(fs.readFileSync(path.join(GAME, 'js', 'update.js'), 'utf8')) || [])[1]);
 if (!round) die('BUILD_ROUND not found in js/update.js');
-for (const f of fs.readdirSync(OUT)) console.log(`${f.padEnd(12)} ${fs.statSync(path.join(OUT, f)).size} bytes`);
+for (const f of fs.readdirSync(OUT)) if (fs.statSync(path.join(OUT, f)).isFile()) console.log(`${f.padEnd(12)} ${fs.statSync(path.join(OUT, f)).size} bytes`);
+for (const f of fs.readdirSync(path.join(OUT, 'hercules'))) console.log(`hercules/${f.padEnd(22)} ${fs.statSync(path.join(OUT, 'hercules', f)).size} bytes`);
+console.log(`HERCULES=${hpkg.version}`);
 console.log(`ROUND=${round}`);

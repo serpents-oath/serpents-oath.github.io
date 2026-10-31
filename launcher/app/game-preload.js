@@ -25,7 +25,21 @@ if (mode === 'online') {
 }
 let version = null;
 try { const v = ipcRenderer.sendSync('game:version'); version = typeof v === 'string' ? v.slice(0, 40) : null; } catch { /* an older launcher */ }
+// `hercules`: this launch's HERCULES Anti-Cheat attestation (lib/hercules.js bootstrap), given by main.js only to the game
+// window a passed launch gate opened; null otherwise (then the runtime, hercules/hercules-runtime.js, is 'unprotected' and
+// shows no badge). The runtime confirms it back with herculesReady(token), once per page.
+let hercules = null;
+try {
+  const h = ipcRenderer.sendSync('game:hercules');
+  if (h && h.ok === true && typeof h.token === 'string') {
+    hercules = Object.freeze({ ok: true, protocol: Number(h.protocol) || 0, version: String(h.version || ''), mode: h.mode === 'online' ? 'online' : 'campaign', token: h.token,
+      gameRound: Number(h.gameRound) || null, checks: Object.freeze((Array.isArray(h.checks) ? h.checks : []).map(String)), server: h.server ? String(h.server) : null });
+  }
+} catch { /* an older launcher */ }
 contextBridge.exposeInMainWorld('soShell', {
+  hercules,
+  herculesReady: (token) => ipcRenderer.invoke('game:hercules-ready', String(token)),
+  herculesBadge: (what) => ipcRenderer.send('game:hercules-badge', what === 'shown' ? 'shown' : 'done'),
   launcher: true,
   lang: lang === 'he' || lang === 'en' || lang === 'es' ? lang : null,
   mode,

@@ -49,6 +49,8 @@ const need = (c, msg) => { if (!c) throw new ManifestError(msg); };
 const int = (v) => Number.isSafeInteger(v) && v >= 0;
 
 // Validate a parsed manifest. ctx: { assetPrefix, platform ("win32-x64"), launcherVersion ("1.0.0") }.
+// assetPrefix null: the file URLs are not checked against a download location (a kept, already signed manifest that is
+// only read for its hashes, never downloaded from: HERCULES' offline check).
 // Returns a normalized copy. Throws ManifestError (code UNSUPPORTED / WRONG_PLATFORM / LAUNCHER_TOO_OLD / BAD_MANIFEST).
 function validateManifest(m, ctx) {
   need(isObj(m), 'manifest is not an object');
@@ -71,7 +73,7 @@ function validateManifest(m, ctx) {
   }
   need(Array.isArray(m.files) && m.files.length > 0 && m.files.length <= MAX_FILES, 'bad file list');
   const seen = new Set();
-  const prefix = ctx.assetPrefix + m.game.tag + '/'; // (TAG allows only URL-safe characters)
+  const prefix = ctx.assetPrefix == null ? null : ctx.assetPrefix + m.game.tag + '/'; // (TAG allows only URL-safe characters)
   let total = 0;
   const files = m.files.map((f) => {
     need(isObj(f), 'file entry is not an object');
@@ -87,8 +89,8 @@ function validateManifest(m, ctx) {
     need(int(f.dlSize) && f.dlSize <= MAX_FILE, 'bad dlSize');
     need(typeof f.dlSha256 === 'string' && HEX64.test(f.dlSha256), 'bad dlSha256');
     if (enc === 'identity') need(f.dlSize === f.size && f.dlSha256 === f.sha256, 'identity file with different download hash');
-    need(typeof f.url === 'string' && f.url.startsWith(prefix), 'file URL is not in this release');
-    const asset = f.url.slice(prefix.length);
+    need(typeof f.url === 'string' && (prefix ? f.url.startsWith(prefix) : /^https?:\/\/[^/]+\//.test(f.url)), 'file URL is not in this release');
+    const asset = prefix ? f.url.slice(prefix.length) : f.url.slice(f.url.lastIndexOf('/') + 1);
     need(ASSET.test(asset), 'bad asset name');
     total += f.size;
     return { path: p, size: f.size, sha256: f.sha256, encoding: enc, dlSize: f.dlSize, dlSha256: f.dlSha256, url: f.url };

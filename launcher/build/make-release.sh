@@ -18,6 +18,7 @@
 # The launchers trust launcher/keys/release-public.pem. Without that file (no release key yet) the launchers are
 # built with the development test key instead, named *-TESTKEY.zip and put in OUT_DIR/test-builds/ (never upload those).
 # Needs makensis (NSIS 3) and 7z for the setup program.
+# The release must carry HERCULES Anti-Cheat (hercules/): the build stops when its files are not all in the manifest.
 # Env: GAME (game repo, default this checkout), ESBUILD, FONTS (as build-content.mjs), RCODESIGN, EXE_BUILD, DL.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,6 +36,15 @@ rm -rf "$REL"; mkdir -p "$REL"
 LVER="$(node -p "require('$LAUNCHER/app/package.json').version")"
 node "$LAUNCHER/tools/release.mjs" pack --content "$TMP/content" --out "$REL" --tag "$TAG" --round "$ROUND" \
   --platforms win32-x64,darwin-arm64,darwin-x64 --launcher-latest "$LVER" --launcher-min "${LAUNCHER_MIN:-1.0.0}"
+# HERCULES Anti-Cheat must be in the release: hercules.json and every file it lists, with the same SHA-256, in the manifest
+node - "$REL/game-manifest.json" "$TMP/content/hercules/hercules.json" <<'JS'
+const fs = require('fs'); const [mf, hf] = process.argv.slice(2);
+const m = JSON.parse(fs.readFileSync(mf, 'utf8')), h = JSON.parse(fs.readFileSync(hf, 'utf8'));
+const by = new Map(m.files.map((f) => [f.path, f]));
+const bad = h.files.filter((f) => { const x = by.get('hercules/' + f.path); return !x || x.sha256 !== f.sha256 || x.size !== f.size; }).map((f) => f.path);
+if (!by.has('hercules/hercules.json') || bad.length) { console.error('HERCULES is not complete in the release manifest: ' + (bad.join(', ') || 'hercules.json')); process.exit(1); }
+console.log(`HERCULES ${h.version} in the release: hercules.json + ${h.files.length} files`);
+JS
 
 if [ -f "${TRUST_PUBKEY:-$LAUNCHER/keys/release-public.pem}" ]; then
   LDIR="$REL"; SUFFIX=""; export TEST_KEY=

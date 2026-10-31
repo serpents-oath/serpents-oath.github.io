@@ -71,6 +71,11 @@ cp "$APP/main.js" "$APP/preload.js" "$APP/game-preload.js" "$APP/package.json" "
 cp -r "$APP/lib" "$APP/ui" "$RA/"
 node -e 'require("fs").writeFileSync(process.argv[2], JSON.stringify({ manifestPublicKey: process.argv[1], keySource: process.argv[3] }, null, 1) + "\n")' -- "$PUB" "$RA/trust.json" "$KEYSRC"
 for f in "$RA"/*.js "$RA"/lib/*.js "$RA"/ui/*.js; do node --check "$f"; done
+# hardening (harden.mjs): the app as resources/app.asar (per-file SHA-256), its header hash embedded in the exe (below), and
+# the fuses: no run-as-Node, no NODE_OPTIONS, no --inspect, only app.asar, asar integrity checked. resources/app/ keeps only
+# a copy of trust.json for the release workflow's launcher-key check (release.mjs); the launcher never reads that copy.
+ASAR_HASH="$(node "$HERE/harden.mjs" asar "$RA" "$STAGE/resources/app.asar")"
+cp "$RA/trust.json" "$BUILD/trust.json"; rm -rf "$RA"; mkdir -p "$RA"; cp "$BUILD/trust.json" "$RA/trust.json"
 { printf '\xEF\xBB\xBF'; printf '%s\r\n' \
   "The Serpent's Oath - launcher $VERSION" '' \
   "Double-click \"$NAME.exe\". In the launcher, press DOWNLOAD to get the game; it keeps it up to date and starts it." \
@@ -82,13 +87,23 @@ for f in "$RA"/*.js "$RA"/lib/*.js "$RA"/ui/*.js; do node --check "$f"; done
 
 # 3. exe icon + version info (pure JS, the exe-build tool)
 node "$EXE_BUILD/src/patch_exe.js" "$EXE_BUILD/tools/node_modules" "$EXE" "$APP/icon.ico" "$VERSION.0"
+node "$HERE/harden.mjs" win-integrity "$EXE" "$EXE_BUILD/tools/node_modules" "$ASAR_HASH"
+node "$HERE/harden.mjs" fuses "$EXE"
 
 # 4. zip (one top folder) and checks
 say "zipping"
 TMP_OUT="$BUILD/launcher.zip"; rm -f "$TMP_OUT"
 (cd "$BUILD" && zip -q -r -9 -X "$TMP_OUT" "$NAME")
 mkdir -p "$(dirname "$OUT")"; cp "$TMP_OUT" "$OUT"
-listing="$(unzip -Z1 "$OUT")"
+# (the app's own files are inside resources/app.asar: listed as resources/app/<path> for the checks below)
+listing="$(unzip -Z1 "$OUT"; node "$HERE/harden.mjs" list "$STAGE/resources/app.asar" | sed "s|^|$NAME/resources/app/|")"
+node "$HERE/harden.mjs" check-asar "$STAGE/resources/app.asar"
+node "$HERE/harden.mjs" read-fuses "$EXE" | grep -q 'RunAsNode=off EnableCookieEncryption=off EnableNodeOptionsEnvironmentVariable=off EnableNodeCliInspectArguments=off EnableEmbeddedAsarIntegrityValidation=on OnlyLoadAppFromAsar=on' || { echo "fuses not set in the exe" >&2; exit 1; }
+cmp -s <(unzip -p "$OUT" "$NAME/resources/app/trust.json") <(node "$HERE/harden.mjs" cat "$STAGE/resources/app.asar" trust.json) || { echo "resources/app/trust.json differs from the one in app.asar" >&2; exit 1; }
+for f in resources/app.asar resources/app/ui/splash.html resources/app/ui/splash.js resources/app/lib/hercules.js resources/app/lib/launch.js resources/app/lib/splash.js \
+         resources/app/ui/assets/hercules/hercules-logo.png resources/app/ui/assets/hercules/hercules-logo-2x.png resources/app/ui/assets/hercules/hercules-badge.png resources/app/ui/assets/hercules/hercules-badge-2x.png; do
+  grep -qxF "$NAME/$f" <<<"$listing" || { echo "MISSING in zip: $f" >&2; exit 1; }
+done
 for f in "$NAME.exe" README.txt resources/app/main.js resources/app/preload.js resources/app/game-preload.js resources/app/trust.json \
          resources/app/lib/install.js resources/app/ui/index.html resources/app/ui/fonts/rubik-hebrew.woff2 resources.pak icudtl.dat ffmpeg.dll v8_context_snapshot.bin locales/he.pak; do
   grep -qxF "$NAME/$f" <<<"$listing" || { echo "MISSING in zip: $f" >&2; exit 1; }
@@ -100,7 +115,7 @@ for f in "$APP"/ui/assets/{val-cinematic,city-loop}.{jpg,webm,mp4}; do
   else echo "!! no $(basename "$f") yet: the account page shows its poster only" >&2; fi
 done
 [ "$(cut -d/ -f1 <<<"$listing" | sort -u)" = "$NAME" ] || { echo "zip must hold exactly one top folder" >&2; exit 1; }
-if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME/resources/app/*" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
+if grep -q 'PRIVATE KEY' <(unzip -p "$OUT" "$NAME/resources/app/*" "$NAME/resources/app.asar" 2>/dev/null); then echo "a private key ended up in the zip" >&2; exit 1; fi
 unzip -tq "$OUT"
 echo "Done: $OUT ($(du -h "$OUT" | cut -f1)), launcher $VERSION, Electron $ELECTRON_VERSION, key: $KEYSRC"
 
@@ -128,7 +143,7 @@ if [ -n "$SETUP" ]; then
   [ "$want_list" = "$have_list" ] || { echo "setup payload differs from the ZIP's files:" >&2; diff <(echo "$want_list") <(echo "$have_list") >&2 || true; exit 1; }
   (cd "$STAGE" && find . -type f -print0 | xargs -0 sha256sum) > "$BUILD/stage.sha"
   (cd "$CHK" && sha256sum -c --quiet "$BUILD/stage.sha") || { echo "setup payload bytes differ from the ZIP's" >&2; exit 1; }
-  if grep -rq 'PRIVATE KEY' "$CHK/resources/app"; then echo "a private key ended up in the setup" >&2; exit 1; fi
+  if grep -rq 'PRIVATE KEY' "$CHK/resources/app" "$CHK/resources/app.asar"; then echo "a private key ended up in the setup" >&2; exit 1; fi
   mkdir -p "$(dirname "$SETUP")"; cp "$TMP_SETUP" "$SETUP"
   echo "Done: $SETUP ($(du -h "$SETUP" | cut -f1)), $(wc -l < "$UNLIST") uninstall entries, payload = ZIP files"
 fi

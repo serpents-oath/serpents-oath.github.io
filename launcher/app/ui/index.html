@@ -64,6 +64,11 @@
 
     <div class="dock" id="dock">
       <div class="status" id="status" role="status" aria-live="polite">
+        <!-- install / update / repair: the two phases, the game's files and then HERCULES Anti-Cheat (real progress for each) -->
+        <ol class="phases" id="phases" hidden>
+          <li id="ph-game"><i class="ph-n" aria-hidden="true">1</i><span data-t="ph_game"></span></li>
+          <li id="ph-herc"><img src="assets/hercules/hercules-badge.png" srcset="assets/hercules/hercules-badge.png 1x, assets/hercules/hercules-badge-2x.png 2x" width="24" height="16" alt=""><span lang="en" dir="ltr">HERCULES Anti-Cheat</span></li>
+        </ol>
         <div class="st-line"><i class="st-dot" id="st-dot" aria-hidden="true"></i><span id="status-text"></span></div>
         <div class="pbar" id="pbar" role="progressbar" aria-labelledby="status-text" aria-valuemin="0" aria-valuemax="100"><i id="pbar-fill"></i></div>
         <div class="st-meta" id="st-meta"></div>
@@ -74,15 +79,12 @@
           <span class="medal" aria-hidden="true"><svg class="ring" viewBox="0 0 116 116"><circle class="trk" cx="58" cy="58" r="54"/><circle class="val" id="ring" cx="58" cy="58" r="54"/></svg><canvas id="gorgon" width="84" height="84"></canvas></span>
           <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
         </button>
+        <!-- ONLINE (HERCULES brief): starts the online game (the beta) through the same launch gate as CAMPAIGN; the BETA tag
+             says what it really is today -->
         <div class="onl" id="online-w">
-          <button class="online" id="online" type="button" aria-haspopup="dialog" aria-describedby="online-s">
-            <span id="online-t" data-t="online"></span><span class="soon" id="online-tag" data-t="soon"></span><small id="online-s" class="vh" hidden></small>
+          <button class="online beta solo" id="online" type="button" aria-describedby="online-s">
+            <span id="online-t" data-t="online"></span><span class="soon is-beta" id="online-tag" data-t="beta_tag"></span><small id="online-s" class="vh"></small>
           </button>
-          <button class="onl-more" id="online-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="online-menu"><i aria-hidden="true"></i></button>
-          <div class="onl-menu" id="online-menu" role="menu" hidden>
-            <button type="button" role="menuitemradio" class="lopt om-item" data-m="online"><span class="om-l"><span class="o-name" data-t="online"></span><small class="o-hint" data-t="om_online"></small></span><i class="om-tag" data-t="soon"></i></button>
-            <button type="button" role="menuitemradio" class="lopt om-item is-beta" data-m="beta"><span class="om-l"><span class="o-name" lang="en">BETA ONLINE</span><small class="o-hint" data-t="om_beta"></small></span><i class="om-tag" data-t="beta_tag"></i></button>
-          </div>
         </div>
       </div>
     </div>
@@ -151,17 +153,31 @@
   <button type="button" class="chip learn" id="learn"><span data-t="learn"></span><i class="ext" aria-hidden="true"></i></button>
   <label class="b-auto"><input type="checkbox" id="auto-upd"><span data-t="auto_update"></span></label>
   <span class="b-ver" id="b-ver" dir="ltr"></span>
+  <span class="b-herc" id="b-herc" hidden><img src="assets/hercules/hercules-badge.png" srcset="assets/hercules/hercules-badge.png 1x, assets/hercules/hercules-badge-2x.png 2x" width="24" height="16" alt=""><span id="b-herc-t"></span></span>
   <span class="b-acct" id="b-acct" hidden><i class="b-acct-ico" aria-hidden="true"></i><span id="b-acct-name"></span></span>
   <button type="button" class="chip ghost" id="logout" hidden><span data-t="acct_logout"></span></button>
   <button type="button" class="chip ghost exit" id="exit"><span data-t="exit"></span></button>
 </footer>
 
-<div class="modal" id="modal" hidden>
-  <div class="m-card" role="dialog" aria-modal="true" aria-labelledby="m-h" aria-describedby="m-p">
-    <div class="m-crest" aria-hidden="true"></div>
-    <h2 id="m-h" data-t="online_h"></h2>
-    <p id="m-p" data-t="online_p"></p>
-    <button type="button" class="slab" id="m-ok" data-t="online_ok"></button>
+<!-- HERCULES Anti-Cheat: the launch gate's error (nothing starts until it is solved), and the mandatory notice after an
+     installation (main.js verifyHercules). Only actions that can really be done are offered. -->
+<div class="modal hmodal" id="hmodal" hidden>
+  <div class="m-card h-card" role="alertdialog" aria-modal="true" aria-labelledby="hm-h" aria-describedby="hm-p">
+    <img class="h-logo" src="assets/hercules/hercules-badge-2x.png" width="96" height="64" alt="HERCULES Anti-Cheat logo">
+    <h2 id="hm-h"></h2>
+    <p id="hm-p"></p>
+    <div class="h-det" id="hm-det" hidden><ul id="hm-list" dir="ltr"></ul></div>
+    <div class="h-acts" id="hm-acts"></div>
+  </div>
+</div>
+<div class="modal hmodal" id="hnotice" hidden>
+  <div class="m-card h-card" role="dialog" aria-modal="true" aria-labelledby="hn-h" aria-describedby="hn-p">
+    <img class="h-logo" src="assets/hercules/hercules-badge-2x.png" width="96" height="64" alt="HERCULES Anti-Cheat logo">
+    <h2 id="hn-h"></h2>
+    <p id="hn-p"></p>
+    <div class="pbar" id="hn-bar" role="progressbar" aria-labelledby="hn-p" aria-valuemin="0" aria-valuemax="100" hidden><i id="hn-fill"></i></div>
+    <div class="h-det" id="hn-det" hidden><ul id="hn-list" dir="ltr"></ul></div>
+    <div class="h-acts" id="hn-acts"></div>
   </div>
 </div>
 <div class="modal" id="lmodal" hidden>

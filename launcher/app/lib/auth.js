@@ -103,6 +103,8 @@ function createAuth({ url, key, fetch, timeoutMs = 20000 }) {
     usernameStatus: (username) => rpc('username_status', { p_username: username }),
     legalInfo: () => rpc('legal_info'),
     accountStatus: (token) => rpc('account_status', {}, token),
+    // any of the game's player functions as the signed-in player (HERCULES: ac_client_report, hercules_attest)
+    rpc: (fn, args, token) => rpc(fn, args, token),
     completeProfile: (token, { username, birthDate, gender, termsVersion }) => rpc('complete_profile', { p_username: username || null, p_birth_date: birthDate, p_gender: gender, p_terms_version: termsVersion }, token),
   };
 }
