@@ -3648,7 +3648,7 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 .hudrow.anim .hudbtns { transition: max-height .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease-out, transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s; }
 .hudrow.anim:not(.min) .hudbtns { transition-delay: 0s; }
 #hud #hudfold { pointer-events: auto; position: relative; display: grid; place-items: center; width: 44px; height: 20px; padding: 0; margin: 0; border: 0;
-  background: none; box-shadow: none; cursor: pointer; opacity: .8; transition: opacity .15s; }
+  background: none; box-shadow: none; cursor: var(--cur-hand, pointer); opacity: .8; transition: opacity .15s; }
 #hud #hudfold.hidden { display: none; }
 /* a small dark chip under the chevron, as the clock's time chip, so it reads on bright ground too */
 #hudfold::before { content: ''; position: absolute; left: 50%; top: 50%; width: 30px; height: 14px; transform: translate(-50%, -50%); border-radius: 7px;
@@ -3796,7 +3796,7 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #title.home .login.fin .in { height: 46px; font-size: 18px; }
 #title.home .obirth { display: grid; grid-template-columns: .8fr 1.6fr 1fr; gap: 8px; }
 #title.home .login.fin select.in { padding: 0 10px; }
-#title.home .ocheck label { display: flex; align-items: flex-start; gap: 10px; font: 500 16px/1.35 var(--font-body); color: var(--rail-ink); cursor: pointer; }
+#title.home .ocheck label { display: flex; align-items: flex-start; gap: 10px; font: 500 16px/1.35 var(--font-body); color: var(--rail-ink); cursor: var(--cur-hand, pointer); }
 #title.home .ocheck input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--teal); }
 #title.home .ocheck .olink { justify-self: start; margin: 0; }
 #title.home .fld.ocheck.bad label { color: #f0907a; }
