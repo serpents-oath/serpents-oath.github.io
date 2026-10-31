@@ -15,15 +15,17 @@ const R = require(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 const rid = () => crypto.randomBytes(12).toString('hex');
 
 export class FakeAuth {
-  constructor({ termsVersion = '2026-10-30', confirmEmail = false, accessTtl = 3600, today = () => new Date() } = {}) {
-    Object.assign(this, { termsVersion, confirmEmail, accessTtl, today });
+  // confirmEmail: the project's "Confirm email" (sign-up gives no session; the "Confirm signup" mail carries a code, codeLength
+  // digits, valid otpTtl seconds; /resend sends a new one, not twice within resendEvery seconds, and the older code dies)
+  constructor({ termsVersion = '2026-10-30', confirmEmail = false, accessTtl = 3600, codeLength = 6, otpTtl = 3600, resendEvery = 0, today = () => new Date() } = {}) {
+    Object.assign(this, { termsVersion, confirmEmail, accessTtl, codeLength, otpTtl, resendEvery, today });
     this.users = new Map(); this.refresh = new Map(); this.access = new Map(); this.flows = new Map(); this.recoveries = new Map();
     this.log = []; this.down = false; this.mail = [];
     this.oauthIdentity = { google: { email: 'g.player@gmail.com', name: 'G Player' }, facebook: { email: 'f.player@example.com', name: 'F Player' } };
   }
-  async start() {
+  async start(port = 0) { // (0: any free port)
     this.server = http.createServer((q, s) => this.handle(q, s).catch((e) => { s.writeHead(500); s.end(JSON.stringify({ msg: String(e) })); }));
-    await new Promise((r) => this.server.listen(0, '127.0.0.1', r));
+    await new Promise((r, j) => { this.server.once('error', j); this.server.listen(port, '127.0.0.1', r); });
     this.url = `http://127.0.0.1:${this.server.address().port}`;
     return this;
   }
@@ -37,6 +39,14 @@ export class FakeAuth {
     this.users.set(id, user);
     return user;
   }
+  // the "Confirm signup" mail: a fresh code ({{ .Token }}), the older one void
+  mailConfirm(usr) {
+    const code = String(crypto.randomInt(10 ** (this.codeLength - 1), 10 ** this.codeLength));
+    usr.confirmCode = code; usr.confirmSentAt = Date.now();
+    this.mail.push({ to: usr.email, kind: 'confirm', code });
+    return code;
+  }
+  lastCode(email) { const m = this.mail.filter((x) => x.kind === 'confirm' && x.to.toLowerCase() === String(email).toLowerCase()).pop(); return m ? m.code : null; }
   byEmail(e) { for (const u of this.users.values()) if (u.email && u.email.toLowerCase() === String(e).toLowerCase()) return u; return null; }
   byName(n) { for (const u of this.users.values()) if (u.profile && u.profile.username_norm === String(n).normalize('NFKC').toLowerCase()) return u; return null; }
   problem(p) {
@@ -108,7 +118,7 @@ export class FakeAuth {
       const bad = R.usernameProblem(d.username) || this.byName(d.username) || this.problem({ birth_date: d.birth_date, gender: d.gender, terms_version: d.terms_version });
       if (bad) return send(500, { msg: 'Database error saving new user' });
       const usr = this.addUser({ username: R.usernameProblem(d.username) ? null : String(d.username).normalize('NFKC'), email: j.email, password: j.password, birth_date: d.birth_date, gender: d.gender, terms_version: d.terms_version });
-      if (this.confirmEmail) { usr.unconfirmed = true; this.mail.push({ to: j.email, kind: 'confirm' }); return send(200, { id: usr.id, email: usr.email }); }
+      if (this.confirmEmail) { usr.unconfirmed = true; this.mailConfirm(usr); return send(200, { id: usr.id, email: usr.email }); }
       return send(200, this.session(usr));
     }
     if (P === '/auth/v1/logout') { const t = String(req.headers.authorization || '').replace(/^Bearer /, ''); const a = this.access.get(t); if (a) for (const [k, v] of this.refresh) if (v === a.id) this.refresh.delete(k); return send(204); }
@@ -130,13 +140,29 @@ export class FakeAuth {
       this.mail.push({ to: j.email, kind: 'recovery', code, link: !!rec.redirect });
       return send(200, {});
     }
+    if (P === '/auth/v1/verify' && (j.type === 'signup' || j.type === 'email')) {
+      const usr = this.byEmail(j.email);
+      const bad = () => send(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
+      if (!usr || !usr.unconfirmed || !usr.confirmCode || usr.confirmCode !== String(j.token)) return bad();
+      if (Date.now() - usr.confirmSentAt > this.otpTtl * 1000) return bad();
+      usr.unconfirmed = false; usr.confirmCode = null;
+      return send(200, this.session(usr));
+    }
     if (P === '/auth/v1/verify') {
       const rec = this.recoveries.get(String(j.email).toLowerCase());
       if (j.type !== 'recovery' || !rec || !rec.userId || rec.code !== String(j.token)) return send(403, { error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
       this.recoveries.delete(String(j.email).toLowerCase());
       return send(200, this.session(this.users.get(rec.userId)));
     }
-    if (P === '/auth/v1/resend') { this.mail.push({ to: j.email, kind: 'confirm' }); return send(200, {}); }
+    if (P === '/auth/v1/resend') {
+      if (j.type !== 'signup') return send(400, { error_code: 'validation_failed', msg: 'bad type' });
+      const usr = this.byEmail(j.email);
+      if (!usr || !usr.unconfirmed) return send(200, {}); // (says nothing about the address)
+      const left = Math.ceil(this.resendEvery - (Date.now() - usr.confirmSentAt) / 1000);
+      if (left > 0) return send(429, { code: 429, error_code: 'over_email_send_rate_limit', msg: `For security purposes, you can only request this after ${left} seconds.` });
+      this.mailConfirm(usr);
+      return send(200, {});
+    }
     if (P === '/auth/v1/authorize') {
       const provider = u.searchParams.get('provider'), redirect = u.searchParams.get('redirect_to'), challenge = u.searchParams.get('code_challenge');
       if (!this.oauthIdentity[provider]) return send(400, { error_code: 'validation_failed', msg: 'Unsupported provider: provider is not enabled' });

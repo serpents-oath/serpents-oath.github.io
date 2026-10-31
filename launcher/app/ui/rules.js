@@ -123,14 +123,22 @@
     if (!f.password) out.password = 'EMPTY';
     return out;
   }
+  // the one-time codes in Supabase's mails (sign-up confirmation, password reset): 6 digits, 8 on newer projects (the
+  // project's "Email OTP Length" allows 6-10). Spaces and dashes that come with a paste are dropped.
+  const cleanCode = (raw) => String(raw == null ? '' : raw).replace(/[\s\u00a0-]/g, '');
+  function codeProblem(raw) {
+    const c = cleanCode(raw);
+    if (!c) return 'CODE';
+    return /^\d{6,10}$/.test(c) ? '' : 'CODE_DIGITS';
+  }
   function resetProblems(f) {
     const out = {};
-    if (!/^\d{6,10}$/.test(String(f.code || '').trim())) out.code = 'FORMAT';
+    const c = codeProblem(f.code); if (c) out.code = c;
     const p = passwordProblem(f.password, { email: f.email });
     if (p) out.password = p; else if (f.password !== f.password2) out.password2 = 'MISMATCH';
     return out;
   }
 
   return { USERNAME, PASSWORD, MIN_AGE, GENDERS, usernameProblem, emailProblem, looksLikeEmail, passwordScore, passwordProblem,
-    parseDate, ageOn, birthProblem, genderProblem, registerProblems, finishProblems, signInProblems, resetProblems };
+    parseDate, ageOn, birthProblem, genderProblem, registerProblems, finishProblems, signInProblems, resetProblems, cleanCode, codeProblem };
 }));

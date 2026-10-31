@@ -148,13 +148,41 @@
         field('gender', T.g_gender, gender('gender', need.gender)), check('acceptTerms', termsLabel()), el('p', { class: 'g-note wide', text: T.g_parent }), submit(T.g_finish_btn));
       alt.append(el('p', { class: 'g-who', text: a.username || a.email ? fill(T.g_finish_who, { who: a.username || a.email }) : '' }), link(T.g_not_you, () => api.auth('signout'), 'g-notyou'));
     } else if (p === 'confirm') {
-      h.textContent = T.g_confirm_title; sub.textContent = fill(T.g_confirm_sub, { email: a.confirmEmail || '' });
-      form.append(submit(T.g_confirm_btn));
-      alt.append(link(T.g_resend, () => send('resend'), 'g-resend'));
+      // the code from the "Confirm signup" mail (Roy 31.10): after register, and after a sign-in with an unconfirmed address
+      const c = a.confirm || { email: a.confirmEmail || '', from: 'register', sent: true };
+      h.textContent = T.g_confirm_title;
+      withEmail(sub, c.from !== 'signin' ? T.g_confirm_sub : c.sent ? T.g_confirm_sub_signin : T.g_confirm_sub_old, c.email);
+      form.append(field('code', T.g_confirm_code, text('code', 'text', 'one-time-code', { max: 12, mode: 'numeric', attrs: { class: 'g-in g-code', 'aria-required': 'true' } }), { hint: T.g_confirm_hint, wide: true }),
+        submit(T.g_confirm_btn));
+      alt.append(el('div', { class: 'g-row g-crow' },
+        el('button', { type: 'button', class: 'chip ghost g-resend', onclick: () => send('resend') }),
+        link(T.g_back, backFromConfirm, 'g-back')));
+      if (!tick) tick = setInterval(updResend, 1000);
     }
     if (msg && msg.page === p) showMsg(msg.text, msg.kind); else showMsg('', '');
     showErrs();
     updMeter();
+  }
+
+  // a text with the address in it, the address kept left to right inside Hebrew (<bdi>)
+  function withEmail(node, s, email) {
+    node.textContent = '';
+    for (const part of String(s).split(/(\{email\})/)) node.append(part === '{email}' ? el('bdi', { dir: 'ltr', class: 'g-addr', text: email }) : part);
+  }
+  // "Send a new code": waits out the cooldown (main.js / Supabase refuse it before), counting down
+  let tick = null;
+  function updResend() {
+    const b = $('#g-alt .g-resend');
+    if (!b) { clearInterval(tick); tick = null; return; }
+    const left = Math.ceil((((acc && acc.confirm && acc.confirm.resendAt) || 0) - Date.now()) / 1000);
+    if (left > 0) { b.disabled = true; b.textContent = fill(T.g_confirm_resend_in, { s: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` }); }
+    else { b.disabled = !!(acc && acc.busy); b.textContent = T.g_confirm_resend; }
+  }
+  function backFromConfirm() {
+    const e = (acc && acc.confirm && acc.confirm.email) || (acc && acc.confirmEmail) || '';
+    if (e) drafts.signin.identifier = e;
+    local = 'signin'; key = '';
+    send('confirm-back');
   }
 
   function go(p) { local = p; errs = {}; msg = null; key = ''; if (acc) renderGate(); const f = $('#g-form .g-in'); if (f) f.focus(); }
@@ -195,23 +223,24 @@
     if (p === 'register') return R.registerProblems(v, today);
     if (p === 'forgot') { const e = R.emailProblem(v.email); return e ? { email: e } : {}; }
     if (p === 'reset') return R.resetProblems({ ...v, code: acc && acc.recovery && acc.recovery.link ? '000000' : v.code, email: acc && acc.recovery && acc.recovery.email });
+    if (p === 'confirm') { const c = R.codeProblem(v.code); return c ? { code: c } : {}; }
     if (p === 'finish') return R.finishProblems({ ...v, birthDate: (acc.need && acc.need.birthDate) || v.birthDate }, { needUsername: !!(acc.need && acc.need.username) }, today);
     return {};
   }
-  const ACTION = { signin: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'confirm-back' };
+  const ACTION = { signin: 'signin', register: 'register', forgot: 'forgot', reset: 'reset', finish: 'finish', confirm: 'verify' };
 
   async function send(name, form) {
     const p = cur();
     showMsg('', '');
     const r = await api.auth(name, form || null);
     if (!r) return r;
-    if (r.ok) { errs = {}; if (name === 'forgot') { local = 'reset'; key = ''; renderGate(); showMsg(T.g_sent, 'ok'); } else if (name === 'resend') showMsg(T.g_sent, 'ok'); return r; }
+    if (r.ok) { errs = {}; if (name === 'forgot') { local = 'reset'; key = ''; renderGate(); showMsg(T.g_sent, 'ok'); } else if (name === 'resend') { showMsg(T.g_confirm_sent, 'ok'); const i = $('#g-form .g-code'); if (i) { i.value = ''; i.focus(); } } return r; }
     if (cur() !== p) return r;
     errs = r.fields || {};
     if (r.error && r.error !== 'CANCELLED') showMsg(T['ae_' + r.error] || T.ae_ERROR, 'err');
     showErrs();
     const first = document.querySelector('#g-form .g-fld.bad input, #g-form .g-fld.bad select');
-    if (first) first.focus();
+    if (first) { first.focus(); if (first.classList.contains('g-code')) first.select(); }
     return r;
   }
   async function onSubmit(e) {
@@ -226,7 +255,7 @@
       return;
     }
     showErrs();
-    await send(ACTION[p], p === 'confirm' ? null : v);
+    await send(ACTION[p], v);
   }
   function oauth(provider) {
     const rem = $('#g-form input[name=remember]');
@@ -269,15 +298,29 @@
   $('#g-tabs').addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(cur() === 'signin' ? 'register' : 'signin'); $(`#g-tab-${cur()}`).focus(); } });
   $('#g-wait-cancel').onclick = () => api.auth('cancel');
 
-  let crestDrawn = false, lastStatus = null;
+  // ---------- the cinematic under the name (Val in battle): muted, looping, only while the page is up; a still with reduced motion ----------
+  const STILL = matchMedia('(prefers-reduced-motion: reduce)');
+  function cine(on) {
+    const fr = $('#g-cine'), v = $('#g-cine-v'); if (!fr || !v) return;
+    const still = STILL.matches;
+    fr.classList.toggle('still', still);
+    if (on && !still) {
+      if (v.preload !== 'auto') { v.preload = 'auto'; v.autoplay = true; v.load(); }
+      if (v.paused) v.play().catch(() => { /* no file yet, or no codec: the poster stays */ });
+    } else if (!v.paused) v.pause();
+  }
+  STILL.addEventListener('change', () => cine(!$('#gate').hidden));
+
+  let crestDrawn = false, lastStatus = null, wasBusy = false;
   function renderGate() {
     const a = acc, p = page(a);
     // once an account is in, what was typed for it is forgotten (the next account's forms start empty)
-    if (a && a.status !== lastStatus) { if (a.status === 'signed-in') { drafts.register = { remember: true }; drafts.forgot = {}; drafts.reset = {}; drafts.finish = {}; drafts.signin = { remember: drafts.signin.remember }; } lastStatus = a.status; }
+    if (a && a.status !== lastStatus) { if (a.status === 'signed-in') { local = 'signin'; drafts.register = { remember: true }; drafts.forgot = {}; drafts.reset = {}; drafts.finish = {}; drafts.signin = { remember: drafts.signin.remember }; } lastStatus = a.status; }
     $('#gate').hidden = !p;
+    cine(!!p);
     if (!p) { curPage = null; return false; }
     if (!crestDrawn && window.SO_GORGON) { try { window.SO_GORGON.draw($('#g-gorgon'), { glow: 1, shield: true }); crestDrawn = true; } catch { /* */ } }
-    const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.storage].join('|');
+    const k = [p, L, a.status, a.need ? JSON.stringify(a.need) : '', a.recovery ? a.recovery.link : '', a.confirmEmail || '', a.confirm ? a.confirm.from + a.confirm.sent : '', a.storage].join('|');
     if (k !== key) {
       const wasIn = $('#gate').contains(document.activeElement);
       key = k; curPage = p; build(p);
@@ -286,8 +329,14 @@
     // busy: every control waits; Google / Facebook: the browser is open
     const busy = !!(a && a.busy);
     for (const c of document.querySelectorAll('#g-card button, #g-card input, #g-card select')) c.disabled = busy || (c.closest('.g-birth') && !!(a.need && a.need.birthDate));
+    // a page drawn while busy (its fields disabled) gets its focus once the wait is over
+    if (!busy && wasBusy && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) {
+      const f = $('#g-form .g-fld.bad input, #g-form .g-in:not([disabled]), #g-form .g-go'); if (f) f.focus();
+    }
+    wasBusy = busy;
     const goBtn = $('#g-form .g-go'); if (goBtn) goBtn.setAttribute('aria-busy', String(busy));
     $('#g-card').classList.toggle('busy', busy);
+    updResend();
     const waiting = !!(a && a.oauth);
     $('#g-wait').hidden = !waiting;
     if (waiting) {

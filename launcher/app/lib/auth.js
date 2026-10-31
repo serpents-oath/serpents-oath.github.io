@@ -1,7 +1,7 @@
 'use strict';
 // The launcher's link to Supabase Auth and the account functions (main process only; the page never sees a token).
 // Plain HTTPS calls, as the game's js/online/client.js makes them:
-//   Auth  <url>/auth/v1/token?grant_type=password|refresh_token|pkce, /signup, /logout, /user, /recover, /verify, /authorize
+//   Auth  <url>/auth/v1/token?grant_type=password|refresh_token|pkce, /signup, /logout, /user, /recover, /verify, /resend, /authorize
 //   REST  <url>/rest/v1/rpc/<fn>  (login_email, username_status, account_status, complete_profile, legal_info)
 // The key is the project's publishable key (public by design, sent as `apikey` only; a legacy anon JWT also as Bearer).
 const crypto = require('crypto');
@@ -27,7 +27,12 @@ function toError(status, d) {
   if (code === 'flow_state_not_found' || code === 'flow_state_expired' || code === 'bad_code_verifier') return new AuthError('OAUTH_EXPIRED', msg, status);
   if (code === 'same_password') return new AuthError('SAME_PASSWORD', msg, status);
   if (code === 'refresh_token_not_found' || code === 'refresh_token_already_used' || code === 'session_not_found' || code === 'session_expired' || code === 'bad_jwt' || o.code === 'PGRST301' || o.code === 'PGRST303') return new AuthError('SESSION_EXPIRED', msg, status);
-  if (status === 429 || /rate limit/i.test(code + msg)) return new AuthError('RATE_LIMITED', msg, status);
+  if (status === 429 || /rate limit/i.test(code + msg) || code === 'over_email_send_rate_limit') {
+    // "For security purposes, you can only request this after 42 seconds." (a mail asked for again too soon)
+    const e = new AuthError('RATE_LIMITED', msg, status);
+    const m = /after (\d+) seconds?/i.exec(msg); if (m) e.wait = +m[1];
+    return e;
+  }
   if (status === 500 && /saving new user/i.test(msg)) return new AuthError('SIGNUP_REJECTED', msg, status); // the sign-up trigger said no
   if (o.code === '42501' || status === 403) return new AuthError('FORBIDDEN', msg, status);
   if (status >= 500) return new AuthError('SERVICE', msg, status);
@@ -89,7 +94,10 @@ function createAuth({ url, key, fetch, timeoutMs = 20000 }) {
     // the reset mail: a link (to redirectTo, with ?code= for PKCE) and, when the template has {{ .Token }}, a code
     recover: (email, { redirectTo, challenge } = {}) => call('/auth/v1/recover', { query: redirectTo ? { redirect_to: redirectTo } : undefined, body: { email, ...(challenge ? { code_challenge: challenge, code_challenge_method: 's256' } : {}) } }),
     verifyRecovery: async (email, token) => toSession(await call('/auth/v1/verify', { body: { type: 'recovery', email, token } })),
+    // the "Confirm signup" mail again (a new code; the older one stops working)
     resend: (email) => call('/auth/v1/resend', { body: { type: 'signup', email } }),
+    // the code from the "Confirm signup" mail ({{ .Token }} in the template): confirms the address and starts the session
+    verifySignup: async (email, token) => toSession(await call('/auth/v1/verify', { body: { type: 'signup', email, token } })),
     authorizeUrl: (provider, redirectTo, challenge) => `${base}/auth/v1/authorize?${new URLSearchParams({ provider, redirect_to: redirectTo, code_challenge: challenge, code_challenge_method: 's256' })}`,
     loginEmail: (username, password) => rpc('login_email', { p_username: username, p_password: password }),
     usernameStatus: (username) => rpc('username_status', { p_username: username }),

@@ -29,9 +29,9 @@ export async function testKeys() {
 
 export class MockServer {
   constructor(root) { this.root = root; this.log = []; this.faults = new Map(); this.latestTag = null; this.redirects = new Map(); }
-  async start() {
+  async start(port = 0) { // (0: any free port)
     this.server = http.createServer((req, res) => this.handle(req, res).catch((e) => { res.statusCode = 500; res.end(String(e)); }));
-    await new Promise((r) => this.server.listen(0, '127.0.0.1', r));
+    await new Promise((r, j) => { this.server.once('error', j); this.server.listen(port, '127.0.0.1', r); });
     this.port = this.server.address().port;
     this.base = `http://127.0.0.1:${this.port}/`;
     return this;

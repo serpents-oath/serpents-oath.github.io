@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://serpents-oath.github.io http://127.0.0.1:*; media-src https://serpents-oath.github.io http://127.0.0.1:*; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://serpents-oath.github.io http://127.0.0.1:*; media-src 'self' https://serpents-oath.github.io http://127.0.0.1:*; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Serpent's Oath</title>
 <link rel="stylesheet" href="fonts/fonts.css">
@@ -99,10 +99,17 @@
 <!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
      finish your account. account.js draws it from main.js's model.account; it hides #main while it is up. -->
 <section class="gate" id="gate" aria-labelledby="g-h" hidden>
+  <!-- the crest, the name, and under them a cinematic of Val in battle (Roy 31.10). account.js plays it (muted, looping) only
+       while this page is up, and shows the still (the poster) when the system asks for reduced motion. -->
   <div class="g-brand" aria-hidden="true">
     <div class="g-crest"><canvas id="g-gorgon" width="84" height="84"></canvas></div>
     <p class="g-logo" lang="en" dir="ltr">The Serpent's Oath</p>
-    <p class="g-tag" data-t="g_tagline"></p>
+    <div class="g-cine" id="g-cine">
+      <video id="g-cine-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/val-cinematic.jpg">
+        <source src="assets/val-cinematic.webm" type="video/webm">
+        <source src="assets/val-cinematic.mp4" type="video/mp4">
+      </video>
+    </div>
   </div>
   <div class="g-card" id="g-card">
     <div class="g-tabs" id="g-tabs" role="tablist">

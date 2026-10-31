@@ -302,13 +302,20 @@ html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
    inline-end: one soft card with the form (it scrolls inside on a small window, the page never does). */
 body:has(#gate:not([hidden])) .main { display: none; }
 .gate { min-height: 0; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: var(--g); padding: var(--g); position: relative; }
-.g-brand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; border-radius: var(--rad-panel);
+.g-brand { min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 16px 18px; text-align: center; border-radius: var(--rad-panel);
   background: radial-gradient(ellipse 80% 60% at 50% 40%, rgba(246, 214, 122, .1), transparent 70%), linear-gradient(180deg, var(--panel-a), var(--panel-b)); box-shadow: var(--sh-soft); }
-.g-crest { width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
+.g-crest { flex: none; width: 112px; height: 112px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle, rgba(26, 15, 23, .92) 0 58%, rgba(26, 15, 23, .5) 66%, transparent 71%); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .5)); }
 .g-crest canvas { width: 92px; height: 92px; image-rendering: pixelated; border-radius: 50%; }
 .g-logo { margin: 0; font: 700 26px/1.05 "Pixelify Sans", sans-serif; letter-spacing: .03em;
   background: linear-gradient(180deg, #fff1b8 0 30%, #f6d67a 30% 55%, #e2ad48 55% 80%, #c28a38 80%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 0 #000); }
-.g-tag { margin: 0; max-width: 30ch; font: 500 13px/1.45 var(--font-body); color: var(--tx-2); }
+/* the cinematic (Val in battle, 540x720 portrait): as tall as the panel allows, in the launcher's framed-clip look */
+.g-cine { position: relative; flex: 1 1 0; min-height: 120px; max-height: 560px; aspect-ratio: 3 / 4; max-width: 100%; margin-top: 4px; border-radius: var(--rad-box); overflow: hidden;
+  background: var(--well) url(assets/val-cinematic.jpg) center / cover no-repeat; box-shadow: 0 0 0 1px var(--edge), 0 0 0 3px rgba(226, 173, 72, .28), 0 14px 30px rgba(0, 0, 0, .5); }
+.g-cine video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.g-cine.still video { display: none; }
+.g-cine::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 228, 160, .16), inset 0 0 38px rgba(10, 6, 9, .55); background: linear-gradient(180deg, rgba(20, 12, 17, .25), transparent 18%, transparent 72%, rgba(20, 12, 17, .7)); }
+@media (max-height: 620px) { .g-crest { width: 88px; height: 88px; } .g-crest canvas { width: 72px; height: 72px; } .g-logo { font-size: 22px; } }
 .g-card { position: relative; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 14px; border-radius: var(--rad-panel);
   background: linear-gradient(180deg, var(--panel-a), var(--panel-b)); box-shadow: var(--sh-soft), inset 0 1px 0 rgba(255, 228, 160, .07); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
 .g-card.busy { cursor: progress; }
@@ -334,8 +341,11 @@ body:has(#gate:not([hidden])) .main { display: none; }
 .g-hint { margin: 0; font-size: 11px; color: var(--tx-3); }
 .g-err { margin: 0; min-height: 0; font: 500 11.5px/1.25 var(--font-body); color: #ffb4a0; }
 .g-err:empty { display: none; }
-.g-pills { display: flex; flex-wrap: wrap; gap: 5px; }
-.g-pill { position: relative; display: inline-flex; cursor: url(assets/cur-hand.png) 1 1, pointer; }
+/* gender (Roy 31.10): Male | Female on one line, together exactly as wide as "Other / prefer not to say" under them */
+.g-pills { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 5px; justify-self: start; max-width: 100%; }
+.g-pill { position: relative; display: flex; min-width: 0; cursor: url(assets/cur-hand.png) 1 1, pointer; }
+.g-pill:nth-child(3) { grid-column: 1 / -1; }
+.g-pill span { flex: 1; justify-content: center; text-align: center; }
 .g-pill input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: inherit; }
 .g-pill span { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 11px; border-radius: var(--rad-btn); font: 600 12.5px/1.15 var(--font-body); color: var(--tx-2); background: var(--well); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); }
 .g-pill input:checked + span { color: #1a0f17; background: linear-gradient(180deg, #f8dd8c, var(--bronze-hi) 55%, #c28a38); box-shadow: 0 0 0 1px var(--edge); }
@@ -373,6 +383,12 @@ body:has(#gate:not([hidden])) .main { display: none; }
 .facebook .g-soc-ico { background: #1877f2; border-radius: 50%; } .facebook .g-soc-ico::after { content: "f"; color: #fff; font-size: 14px; }
 .g-who { margin: 0; font-size: 12px; color: var(--tx-2); }
 .g-notyou, .g-back, .g-resend { justify-self: start; }
+/* the code page: one big code field; "Send a new code" (counting down) and "Back to sign in" under it */
+.g-code { min-height: 46px; font: 700 22px/1 var(--font-body); letter-spacing: .32em; text-align: center; font-variant-numeric: tabular-nums; }
+.g-crow { align-items: center; flex-wrap: wrap; }
+.g-crow .g-resend { font-variant-numeric: tabular-nums; }
+.g-crow .g-resend:disabled { opacity: .75; cursor: default; }
+.g-addr { font-weight: 600; color: var(--parch-hi); }
 .g-meter { display: grid; grid-template-columns: repeat(4, 1fr) auto; align-items: center; gap: 3px; }
 .g-meter i { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .08); }
 .g-meter-t { padding-inline-start: 6px; font-size: 10.5px; color: var(--tx-3); white-space: nowrap; }

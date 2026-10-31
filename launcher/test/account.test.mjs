@@ -198,14 +198,84 @@ test('register: every field checked first (age gate 13, terms required, password
   assert.equal(u.profile.terms_version, LEGAL.version); assert.ok(u.profile.terms_accepted_at);
 });
 
-test('register: a project that confirms addresses -> "check your inbox", then sign in after confirming', async (t) => {
-  const { fa, acct } = await setup(t, { fa: { confirmEmail: true } });
+test('register: a project that confirms addresses -> the code page; a wrong code, then the code from the mail signs in', async (t) => {
+  const { fa, acct, file } = await setup(t, { fa: { confirmEmail: true } });
   await acct.start();
-  const r = await acct.register(regForm());
-  assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(acct.status, 'confirm'); assert.equal(acct.view().confirmEmail, 'perseus@example.com');
-  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).error, 'EMAIL_NOT_CONFIRMED');
-  fa.byEmail('perseus@example.com').unconfirmed = false;
-  assert.equal((await acct.signIn({ identifier: 'Perseus', password: 'Gorgon-slayer9' })).ok, true);
+  const r = await acct.register(regForm({ remember: true }));
+  assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(acct.status, 'confirm');
+  const v = acct.view();
+  assert.equal(v.confirmEmail, 'perseus@example.com'); assert.equal(v.confirm.from, 'register'); assert.ok(v.confirm.resendAt > Date.now() + 50000, 'a minute before "send a new code"');
+  assert.equal(acct.gameSession(), null);
+  // the code's shape is checked first (6-10 digits; spaces from a paste are fine)
+  assert.deepEqual((await acct.verifyConfirm({ code: '12ab' })).fields, { code: 'CODE_DIGITS' });
+  assert.deepEqual((await acct.verifyConfirm({ code: '' })).fields, { code: 'CODE' });
+  const wrong = await acct.verifyConfirm({ code: fa.lastCode('perseus@example.com') === '000000' ? '111111' : '000000' });
+  assert.equal(wrong.error, 'CODE_WRONG'); assert.deepEqual(wrong.fields, { code: 'CODE_WRONG' }); assert.equal(acct.status, 'confirm');
+  // too soon for a new mail
+  assert.equal((await acct.resendConfirm()).error, 'RESEND_WAIT');
+  const code = fa.lastCode('perseus@example.com');
+  const ok = await acct.verifyConfirm({ code: code.slice(0, 3) + ' ' + code.slice(3) });
+  assert.equal(ok.ok, true); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Perseus'); assert.equal(acct.view().confirm, null);
+  assert.equal(fa.byEmail('perseus@example.com').unconfirmed, false);
+  assert.ok(fs.existsSync(file), 'remember me (chosen on the register form) is kept');
+  assert.ok(fa.log.some((l) => l.path === '/auth/v1/verify' && l.body.type === 'signup' && l.body.email === 'perseus@example.com'));
+});
+
+test('confirm: "send a new code" after the cooldown (the old code stops working); 8-digit codes; Supabase\'s own wait is respected', async (t) => {
+  const { fa, mk } = await setup(t, { fa: { confirmEmail: true, codeLength: 8, resendEvery: 30 } });
+  const acct = mk(); acct.resendCooldownMs = 0;
+  await acct.start();
+  await acct.register(regForm());
+  const first = fa.lastCode('perseus@example.com');
+  assert.equal(first.length, 8);
+  // the launcher's own wait is over, Supabase's is not: it says how long is left, and the page counts that down
+  const w = await acct.resendConfirm();
+  assert.equal(w.error, 'RESEND_WAIT'); assert.ok(w.wait > 20 && w.wait <= 30, String(w.wait)); assert.ok(acct.view().confirm.resendAt > Date.now() + 20000);
+  fa.byEmail('perseus@example.com').confirmSentAt -= 31000; acct.confirm.resendAt = 0;
+  assert.equal((await acct.resendConfirm()).ok, true);
+  const second = fa.lastCode('perseus@example.com');
+  assert.notEqual(second, first);
+  assert.equal((await acct.verifyConfirm({ code: first })).error, 'CODE_WRONG');
+  assert.equal((await acct.verifyConfirm({ code: second })).ok, true);
+});
+
+test('confirm: an expired code says so; back to sign in; signing in unconfirmed -> the code page with a fresh code', async (t) => {
+  const { fa, mk } = await setup(t, { fa: { confirmEmail: true, otpTtl: 0.05 } });
+  let clock = Date.now();
+  const acct = mk(); acct.now = () => clock; acct.codeTtlMs = 50;
+  await acct.start();
+  await acct.register(regForm());
+  const code = fa.lastCode('perseus@example.com');
+  await new Promise((r) => setTimeout(r, 80)); clock += 80;
+  const late = await acct.verifyConfirm({ code });
+  assert.equal(late.error, 'CODE_EXPIRED'); assert.deepEqual(late.fields, { code: 'CODE_EXPIRED' });
+  acct.backFromConfirm();
+  assert.equal(acct.status, 'signed-out'); assert.equal(acct.view().confirm, null);
+  // a wrong password says nothing about the address; the right one (by username) leads to the code page and a new mail
+  assert.equal((await acct.signIn({ identifier: 'Perseus', password: 'Wrong-pass-11' })).error, 'BAD_CREDENTIALS');
+  fa.otpTtl = 3600; acct.codeTtlMs = 3600000;
+  const mails = fa.mail.length;
+  const r = await acct.signIn({ identifier: 'Perseus', password: 'Gorgon-slayer9', remember: false });
+  assert.equal(r.ok, true); assert.equal(r.confirm, true); assert.equal(r.sent, true);
+  assert.equal(acct.status, 'confirm'); assert.equal(acct.view().confirm.from, 'signin'); assert.equal(acct.view().confirm.email, 'perseus@example.com');
+  assert.equal(fa.mail.length, mails + 1);
+  assert.equal((await acct.verifyConfirm({ code: fa.lastCode('perseus@example.com') })).ok, true);
+  assert.equal(acct.status, 'signed-in');
+  // once confirmed, a plain sign-in
+  await acct.signOut();
+  assert.equal((await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' })).status, 'signed-in');
+});
+
+test('confirm: signing in unconfirmed right after registering (Supabase refuses a second mail so soon): the code page still, counting down', async (t) => {
+  const { fa, acct } = await setup(t, { fa: { confirmEmail: true, resendEvery: 60 } });
+  await acct.start();
+  await acct.register(regForm());
+  acct.backFromConfirm();
+  const r = await acct.signIn({ identifier: 'perseus@example.com', password: 'Gorgon-slayer9' });
+  assert.equal(r.confirm, true); assert.equal(r.sent, true);
+  assert.ok(acct.view().confirm.resendAt > Date.now() + 50000);
+  assert.equal(fa.mail.filter((m) => m.kind === 'confirm').length, 1);
+  assert.equal((await acct.verifyConfirm({ code: fa.lastCode('perseus@example.com') })).ok, true);
 });
 
 // ---------------------------------------------------------------------------------------------------- Google / Facebook + finish
@@ -340,7 +410,7 @@ test('the launcher\'s legal texts are the game\'s (tools/sync-legal.mjs) and com
   const terms = JSON.stringify(LEGAL.docs.terms.en), priv = JSON.stringify(LEGAL.docs.privacy.en);
   for (const w of ['minimum age', 'parent', 'password', 'Chat', 'no real-world', 'beta', 'Termination', 'intellectual property', 'liability', 'Changes to these Terms']) assert.ok(terms.toLowerCase().includes(w.toLowerCase()), 'terms: ' + w);
   for (const w of ['translation service', 'Retention', 'right', 'Children', '{CONTACT_EMAIL}']) assert.ok(priv.toLowerCase().includes(w.toLowerCase()), 'privacy: ' + w);
-  assert.match(LEGAL.FILL.CONTACT_EMAIL, /TO BE FILLED IN/); assert.match(LEGAL.FILL.GOVERNING_LAW, /TO BE FILLED IN/);
+  assert.equal(LEGAL.FILL.CONTACT_EMAIL, 'serpents-oath@proton.me'); assert.match(LEGAL.FILL.GOVERNING_LAW, /TO BE FILLED IN/); // (Roy 31.10: the game's address)
   assert.equal(LEGAL.minAge, 13);
   // the server's version (private.legal()) is the same
   const mig = fs.readFileSync(path.join(here, '..', '..', 'server', 'supabase', 'migrations', '20261109160000_account_profile.sql'), 'utf8');
