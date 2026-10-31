@@ -20,13 +20,14 @@ await page.evaluate(() => { __g.storyFight = true; });
 
 const zoom = () => page.evaluate(() => __g.cam.zoom);
 const setZoom = (z) => page.evaluate((z) => { __g.cam.zoom = z; }, z);
+const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))); // the game's own frames (it reads the wheel once a frame)
 // a real wheel turn with the pointer at the centre of `sel` (or at x, y): did the game's zoom change?
 async function wheelAt(where, dy = 240) {
   let x, y;
   if (typeof where === 'string') { const b = await page.locator(where).first().boundingBox(); if (!b) return { missing: true }; x = b.x + b.width / 2; y = b.y + b.height / 2; } else [x, y] = where;
-  await setZoom(.7); const z0 = await zoom();
+  await frames(); await setZoom(.7); const z0 = await zoom(); // (frames first: a turn from the last call still waiting for a frame would land on this one)
   const tgt = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? (e.id || e.className || e.tagName).toString().slice(0, 40) : null; }, [x, y]);
-  await page.mouse.move(x, y); await page.mouse.wheel(0, dy); await sleep(250); await page.mouse.wheel(0, -dy / 2); await sleep(250);
+  await page.mouse.move(x, y); await page.mouse.wheel(0, dy); await sleep(250); await page.mouse.wheel(0, -dy / 2); await sleep(250); await frames();
   return { changed: Math.abs((await zoom()) - z0) > 1e-6, tgt };
 }
 const free = async () => { // an empty spot of the game view (no HUD there)
