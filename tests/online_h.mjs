@@ -153,7 +153,8 @@ try {
   const pB = await st(B.page), pA = await st(A.page);
   ok('see: each lists the other with the server\'s name and level', a?.name === 'Kadmos' && b?.name === 'Hera' && a.level === 1, JSON.stringify({ a, b }));
   ok('see: the other stands in my world where they really are (< 1 m)', bothSee && Math.hypot(a.ex - pB.x, a.ez - pB.z) < 1 && Math.hypot(b.ex - pA.x, b.ez - pA.z) < 1, JSON.stringify({ a, pB }));
-  ok('see: only the name over the other\'s head (no bar, no level)', a.tag === 'Kadmos' && b.tag === 'Hera' && await A.page.evaluate((id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp`).hidden, ZEUS.ch.id));
+  // (Roy 28.10 "each other's HP", js/online/overhead.js: a non-member shows a quiet HP bar too, without the party's green)
+  ok('see: the name and a quiet HP bar over the other\'s head (no party look, no level)', a.tag === 'Kadmos' && b.tag === 'Hera' && await A.page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return !e.querySelector('.rt-hp').hidden && !e.classList.contains('party') && !/\d/.test(e.querySelector('.rt-line').textContent); }, ZEUS.ch.id));
   ok('see: the zone is the overworld cell, the same for both', /^w\.\d+\.\d+$/.test(a.zone) && a.zone === b.zone, a.zone);
   const api1 = await A.page.evaluate((id) => { const p = __rt.players().get(id); return Object.keys(p).filter((k) => ['character_id', 'name', 'level', 'weapon', 'appearance', 'zone', 'x', 'z', 'ry', 'anim', 'hp', 'maxHp', 'party_id', 'guild_id', 'guild_emblem'].includes(k)).length; }, ZEUS.ch.id);
   ok('api: players() entries carry every field of the contract', api1 === 15, String(api1));
@@ -264,7 +265,8 @@ try {
     await A.page.evaluate(() => { window.__cmd = null; __rt.chat.registerCommand('roll', (c) => { window.__cmd = c.args; }); });
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/roll 1d20'); await A.page.keyboard.press('Enter'); await sleep(200);
     ok('commands: a "/" line reaches the registered handler, and is not sent as chat', (await A.page.evaluate(() => window.__cmd)) === '1d20' && !(await log(B.page)).some((l) => /roll/.test(l)));
-    await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/?'); await A.page.keyboard.press('Enter');
+    // ("/?" itself is a command now: js/admindrop.js lists the codes and commands with it, Roy 29.10)
+    await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/nosuchthing'); await A.page.keyboard.press('Enter');
     ok('commands: an unknown one is answered in the log', await until(A.page, () => [...document.querySelectorAll('#rt-chat .rt-l.sys.bad')].some((li) => /No such command/.test(li.textContent)), null, 4000));
     // the picture: the chat open (the whole log shows while it is; closed, lines fade after 30 s), a whisper half typed
     await A.page.keyboard.press('Enter'); await A.page.keyboard.type('/w Kadmos see you at the well');
@@ -274,10 +276,10 @@ try {
 
   // ============================================================== 4b. party HP bars and the guild emblem over heads (social)
   {
-    const tagOf = (page, id) => page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && { shown: !e.hidden, name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, w: e.querySelector('.rt-hp i').style.width, emb: !e.querySelector('.rt-emb').hidden && /^url\("data:image\/png/.test(e.querySelector('.rt-emb').style.backgroundImage), guild: e.querySelector('.rt-guild').hidden ? '' : e.querySelector('.rt-guild').textContent }; }, id);
+    const tagOf = (page, id) => page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && { shown: !e.hidden, name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, party: e.classList.contains('party'), w: e.querySelector('.rt-hp i').style.width, emb: !e.querySelector('.rt-emb').hidden && /^url\("data:image\/png/.test(e.querySelector('.rt-emb').style.backgroundImage), guild: e.querySelector('.rt-guild').hidden ? '' : e.querySelector('.rt-guild').textContent }; }, id);
     const refresh = (page) => page.evaluate(() => window.__social?.refresh());
     let a0 = await tagOf(A.page, ZEUS.ch.id), b0 = await tagOf(B.page, HERA.ch.id);
-    ok('party: not in a party, only the name over the other (no HP bar)', a0 && !a0.hp && b0 && !b0.hp, JSON.stringify({ a0, b0 }));
+    ok('party: not in a party, the other\'s quiet HP bar only (no party look)', a0 && a0.hp && !a0.party && b0 && b0.hp && !b0.party, JSON.stringify({ a0, b0 }));
     // Hera asks Kadmos to her party; he accepts (the social RPCs, as the windows send them)
     const inv = await api('/rest/v1/rpc/party_invite', { p_char: HERA.ch.id, p_name: 'Kadmos' }, HERA.token);
     const acc = await api('/rest/v1/rpc/invite_answer', { p_char: ZEUS.ch.id, p_invite: inv.d?.invite_id, p_accept: true }, ZEUS.token);
@@ -308,7 +310,7 @@ try {
     // she leaves the party: the bar goes, the name (and emblem) stay
     await api('/rest/v1/rpc/party_leave', { p_char: HERA.ch.id }, HERA.token);
     await refresh(A.page); await refresh(B.page);
-    ok('party: out of the party again, no HP bar (a non-member shows only the name)', await until(B.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp`)?.hidden, HERA.ch.id, 20000) && await until(A.page, (id) => document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp`)?.hidden, ZEUS.ch.id, 20000));
+    ok('party: out of the party again, the party look goes (a non-member keeps only the quiet bar)', await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp').hidden; }, HERA.ch.id, 20000) && await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp').hidden; }, ZEUS.ch.id, 20000));
     await A.page.evaluate(() => { __g.hero.hp = __g.hero.maxHp; });
   }
 
