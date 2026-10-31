@@ -4,7 +4,7 @@
 //   2. a click folds the row (the arrow turns, takes no focus); a second click brings it back
 //   3. the keys M, I, K, U and Esc still work while the row is folded
 //   4. folded is the character's (g.flags.hudmin): it comes back after a real save and Continue (campaign slot 1)
-//   5. Hebrew (right to left) and Spanish online; no page errors
+//   5. Hebrew (laid out as in English: the minimap and the row on the right, Roy 31.10) and Spanish online; no page errors
 //   PORT=12800 node tests/hudbar.mjs        (serves this folder itself on PORT)
 //   HUD=1..8   with that HUD option (?hud=N, js/hudopts.js)
 //   HSHOTS=<dir> the screenshots (default /mnt/project-files/serpents-oath/fixes-3010/hud-bar; HSHOTS=0: none)
@@ -78,7 +78,7 @@ await section('campaign', async () => {
   await ctx.close();
 });
 
-// ============================================================== Hebrew (right to left), online
+// ============================================================== Hebrew (the English layout), online
 await section('hebrew', async () => {
   const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'online', lvl: 9, lang: 'he', label: 'he', q: HQ }));
   await quietWorld(page); await settle(page);
@@ -88,7 +88,7 @@ await section('hebrew', async () => {
   const o = slow(await openGame(browser, PORT, { mode: 'online', lvl: 12, lang: 'he', label: 'he12', q: HQ }));
   await quietWorld(o.page); await settle(o.page);
   const L1 = await look(o.page);
-  ok('online he, level 12: the arrow, centred under the minimap on the left, labelled in Hebrew', L1.arrow && L1.ax < 640 && Math.abs(L1.ax - L1.mmx) < 3 && /שורת הכפתורים/.test(L1.label), JSON.stringify(L1));
+  ok('online he, level 12: the arrow, centred under the minimap on the right as in English, labelled in Hebrew', L1.arrow && L1.ax > 640 && Math.abs(L1.ax - L1.mmx) < 3 && /שורת הכפתורים/.test(L1.label), JSON.stringify(L1));
   await snap(o.page, 'he_desktop_open.png');
   await o.page.click('#hudfold'); await settle(o.page);
   const L2 = await look(o.page);

@@ -50,7 +50,7 @@ const PLACE = async (n) => {
   el.style.right = p.right + 'px'; el.style.bottom = p.bottom + 'px'; el.classList.toggle('stack', p.layout === 'stack'); el.style.transform = k !== 1 ? `scale(${k})` : '';
   return { p, rect, vw: innerWidth, vh: innerHeight };
 };
-// every HUD option (?hud=0..8) at two screen sizes, in the page's own language (the Hebrew page is right-to-left)
+// every HUD option (?hud=0..8) at two screen sizes, in the page's own language (the Hebrew page is laid out as the English one)
 async function placements(page, lang) {
   for (const [w, h] of [[1280, 720], [1920, 1080]]) {
     await page.setViewportSize({ width: w, height: h }); await sleep(800);

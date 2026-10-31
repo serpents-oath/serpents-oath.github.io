@@ -135,7 +135,7 @@ try {
     await page.click('#title [data-a=turnL]'); await sleep(900); await settled();
     const back = await creatorHero(page);
     ok(`creator ${lang}: turning the hero by hand still works, and turns back to face the camera`, t && Math.abs(t.yawTo) > .7 && back && Math.abs(back.yaw) < .01 && back.chest > .97, JSON.stringify({ t: t?.yawTo, back: back?.yaw }));
-    if (lang === 'he') ok('creator he: right to left', (await page.evaluate(() => document.documentElement.dir)) === 'rtl');
+    if (lang === 'he') ok('creator he: laid out as in English, Hebrew lines right to left (Roy 31.10)', await page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext'));
     await shot(page, `creator-forward-${lang}.png`);
     ok(`creator ${lang}: no page errors`, !errors.length, errors[0]?.slice(0, 200));
     ok(`creator ${lang}: the campaign's saves are untouched`, await sameCampaign(page));

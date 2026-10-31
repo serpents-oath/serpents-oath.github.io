@@ -51,9 +51,10 @@ html:not([lang="he"]) body { letter-spacing: .01em; } /* a touch of air for the 
    the direction property, and with it the order of flex and grid items and the inline-start/end sides, stays ltr. An
    element with its own dir (numbers: dir="ltr") keeps it. Zero specificity: a rule of the game's own that sets unicode-bidi
    wins. Text that runs to several lines (dialogue, descriptions, hints) sits at the right of its box, as Hebrew prose
-   does: the "Hebrew prose" rules further down. */
+   does (the "Hebrew prose" rule just below). */
 html:lang(he) { text-align: left; }
 :where(html:lang(he) :not([dir], svg, svg *)) { unicode-bidi: plaintext; }
+:where(html:lang(he) :is(input, textarea)) { text-align: start; } /* (what is typed lines up by its own first letter: Hebrew from the right) */
 html:lang(he) #rt-pmenu button { text-align: left; } /* (its own rule says start, which would follow the Hebrew line) */
 /* Hebrew prose: what runs to several lines reads from the right edge of its box (the box itself stays where it is) */
 html:lang(he) :is(#dialog .text, #notes .note p, #notes #tip p, #tip p, #sktip p, .skdet .desc, #itemtip p:not(.tt-foot), #itemtip .hands li, #questlog .qloffer) { text-align: right; }

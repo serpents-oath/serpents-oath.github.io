@@ -143,7 +143,7 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   const rs = await page.evaluate(() => [...document.querySelectorAll('#title .row')].map((r) => r.getBoundingClientRect()).concat([document.querySelector('#title .dfoot').getBoundingClientRect()]));
   ok('full: the larger rows still fit above the key hints', rs.slice(0, -1).every((r) => r.bottom <= rs.at(-1).top - 8), rs.map((r) => Math.round(r.bottom)).join());
   ok('full: New Game asks which save to delete', v.screen === 'new' && v.cards.length === 3 && /כל שלוש השמירות תפוסות/.test(v.text));
-  ok('full: Hebrew is right-to-left', await page.evaluate(() => document.documentElement.dir === 'rtl'));
+  ok('full: Hebrew laid out as in English, its lines right to left (Roy 31.10)', await page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext'));
   await page.keyboard.press('ArrowDown'); await sleep(150);
   const target = +(await view(page)).focus;
   ok('full: the arrow moves to the next save', target === 3, String(target));

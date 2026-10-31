@@ -72,7 +72,7 @@ const dlg = (page) => page.evaluate(() => {
     text: el?.querySelector('textarea')?.value ?? null, cat: el?.querySelector('select')?.value ?? null,
     msg: el?.querySelector('.bugmsg')?.textContent || '', bad: !!el?.querySelector('.bugmsg.bad'),
     done: el?.querySelector('.bugdone:not([hidden])')?.className || '', doneText: el?.querySelector('.bugdone:not([hidden])')?.textContent || '',
-    title: el?.querySelector('h2')?.textContent || '', dir: document.documentElement.dir, auto: el?.querySelector('.bugauto')?.textContent || '',
+    title: el?.querySelector('h2')?.textContent || '', dir: document.documentElement.dir, ub: el ? getComputedStyle(el.querySelector('h2')).unicodeBidi : '', auto: el?.querySelector('.bugauto')?.textContent || '',
     queue: JSON.parse(localStorage.getItem('so-bug-queue') || '[]').length,
   };
 });
@@ -169,7 +169,7 @@ try {
     await page.fill('#bugrep textarea', 'הדמות נתקעת בתוך הסלע ליד המקדש של אתנה, ואי אפשר לזוז.');
     await page.selectOption('#bugrep select', 'gameplay');
     const d = await dlg(page);
-    ok('Hebrew: the window in Hebrew, right to left', d.title === 'דיווח על באג' && d.dir === 'rtl' && /נשלח אוטומטית/.test(d.auto) && /בלי שם, בלי סיסמה/.test(d.auto), d.title);
+    ok('Hebrew: the window in Hebrew, laid out as in English, its lines read right to left', d.title === 'דיווח על באג' && d.dir === 'ltr' && d.ub === 'plaintext' && /נשלח אוטומטית/.test(d.auto) && /בלי שם, בלי סיסמה/.test(d.auto), d.title);
     ok('Hebrew: the button in the settings is "דיווח על באג"', (await page.$eval('#pause [data-a=bug]', (b) => b.textContent)) === 'דיווח על באג');
     await page.screenshot({ path: path.join(SHOTS, 'bugreport-he.png') });
     await page.click('#bugrep [data-a=send]');

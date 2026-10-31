@@ -496,13 +496,13 @@ try {
     ok('emblem: saved again (version 2)', sql(`select emblem_v from public.guilds where name = 'Golden Fleece'`) === '2' && !(await page.$('#soemblem')));
   }
   {
-    // Hebrew: the windows in Hebrew, right to left (the language switched in this same game: a second swiftshader game
+    // Hebrew: the windows in Hebrew, laid out as in English (the language switched in this same game: a second swiftshader game
     // beside it is more than a busy machine gives)
     await page.evaluate(async () => { (await import('./js/i18n.js')).setLang('he'); __social.wins.closeAll(); });
     await winsAre(page, '');
     await page.keyboard.press('KeyB'); await winsAre(page, 'sofriends'); await page.keyboard.press('KeyG'); await winsAre(page, 'sofriends,soguild'); await page.keyboard.press('KeyP'); await winsAre(page, 'sofriends,soguild,soparty');
-    const t = await page.evaluate(() => [document.querySelector('#soparty h2')?.textContent, document.querySelector('#soguild h2')?.textContent, document.querySelector('#sofriends h2')?.textContent, document.documentElement.dir, document.querySelector('#soguild .sorow .rk')?.textContent]);
-    ok('Hebrew: פארטי, גילד, חברים, ranks in Hebrew, right to left', t[0] === 'פארטי' && t[1] === 'גילד' && t[2] === 'חברים' && t[3] === 'rtl' && t[4] === 'מוביל', t.join());
+    const t = await page.evaluate(() => [document.querySelector('#soparty h2')?.textContent, document.querySelector('#soguild h2')?.textContent, document.querySelector('#sofriends h2')?.textContent, document.documentElement.dir + '/' + getComputedStyle(document.querySelector('#soguild h2')).unicodeBidi, document.querySelector('#soguild .sorow .rk')?.textContent]);
+    ok('Hebrew: פארטי, גילד, חברים, ranks in Hebrew, laid out as in English with Hebrew lines right to left', t[0] === 'פארטי' && t[1] === 'גילד' && t[2] === 'חברים' && t[3] === 'ltr/plaintext' && t[4] === 'מוביל', t.join());
     await shot(page, 'windows_hebrew.png');
   }
   ok('game: no page errors', !errors.length, errors[0]?.slice(0, 200));
