@@ -1,116 +1,116 @@
 /* =====================================================================================
-   HUD options (Roy 30.10: "more options for a new HUD ... denser, while everything reads better ... 5 options").
-   js/hudopts.js puts one class on #ui: hud-o1 ... hud-o5 (?hud=1 ... ?hud=5); without it nothing here applies and the HUD
+   HUD options (Roy 30.10: "more options for a new HUD ... denser, while everything reads better ... 5 options"; 31.10: 6 and 7).
+   js/hudopts.js puts one class on #ui: hud-o1 ... hud-o7 (?hud=1 ... ?hud=7); without it nothing here applies and the HUD
    is today's. Every option: the HP / MP figures and the bar labels are one text, the OBJECTIVE gold in the pixel caps
    (var(--gold), var(--font-num), 700), nothing under 12 px; the skill and potion icons keep their 48 px inside their squares.
    The ornaments are js/hudopts.js's pixel sprites (--ho-*), on pseudo-elements: no markup changes.
    ===================================================================================== */
 
-/* ---------- shared by the five: the tighter metrics ---------- */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) {
+/* ---------- shared by all the options: the tighter metrics ---------- */
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) {
   --ho-num: 700 13px/1 var(--font-num);
   --ho-lab: 700 12px/1 var(--font-num);
   --ho-sh: 1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000;
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .hud-bottom { gap: 4px; width: max-content; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #stats::after { display: none; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar .lab {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .hud-bottom { gap: 4px; width: max-content; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #stats::after { display: none; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar .lab {
   width: auto; min-width: 0; height: auto; padding: 0; display: flex; align-items: center; justify-content: flex-start;
   font: var(--ho-lab); color: var(--gold); letter-spacing: .02em; background: none; border: 0; border-radius: 0; clip-path: none; text-shadow: var(--ho-sh);
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar .track {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar .track {
   height: 12px; overflow: visible; border: 0; border-radius: 0; clip-path: none;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(0, 0, 0, .45);
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar.hp .fill { background: linear-gradient(var(--hp-hi) 0 2px, var(--hp) 2px calc(100% - 2px), #8e1d1d calc(100% - 2px)); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar.mp .fill { background: linear-gradient(var(--mp-hi) 0 2px, var(--mp) 2px calc(100% - 2px), #1b4a9a calc(100% - 2px)); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar .num {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar.hp .fill { background: linear-gradient(var(--hp-hi) 0 2px, var(--hp) 2px calc(100% - 2px), #8e1d1d calc(100% - 2px)); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar.mp .fill { background: linear-gradient(var(--mp-hi) 0 2px, var(--mp) 2px calc(100% - 2px), #1b4a9a calc(100% - 2px)); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar .num {
   left: calc(100% + 8px); right: auto; top: 50%; transform: translateY(-50%); white-space: nowrap;
   font: var(--ho-num); color: var(--gold); letter-spacing: 0; text-shadow: var(--ho-sh);
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar:is(.sp, .exp) .track { height: 6px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar.exp .num { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); transform: none; padding: 3px 5px; background: #120b10; box-shadow: 0 0 0 1px rgba(246, 214, 122, .6); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #stats.low .bar.hp .lab { animation: holowlab .9s steps(1) infinite; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar:is(.sp, .exp) .track { height: 6px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar.exp .num { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); transform: none; padding: 3px 5px; background: #120b10; box-shadow: 0 0 0 1px rgba(246, 214, 122, .6); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #stats.low .bar.hp .lab { animation: holowlab .9s steps(1) infinite; }
 @keyframes holowlab { 50% { color: #ff8a7a; } }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .bar.hp.hit .lab { animation: none; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #stats.low .bar.hp .track { animation: holowtrack .9s steps(1) infinite; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .bar.hp.hit .lab { animation: none; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #stats.low .bar.hp .track { animation: holowtrack .9s steps(1) infinite; }
 @keyframes holowtrack { 50% { box-shadow: 0 0 0 1px var(--hp-hi), 0 0 6px rgba(232, 96, 79, .7); } }
 /* the level */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .lvl .lv { font: 700 12px/1 var(--font-num); color: var(--parch-2); margin: 0 0 2px; text-shadow: var(--ho-sh); }
-html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .lvl .lv { font-family: "Rubik", sans-serif; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .lvl .n { font: 700 17px/1 var(--font-num); color: var(--gold); text-shadow: var(--ho-sh), 0 2px 0 #000; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .lvl .lv { font: 700 12px/1 var(--font-num); color: var(--parch-2); margin: 0 0 2px; text-shadow: var(--ho-sh); }
+html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .lvl .lv { font-family: "Rubik", sans-serif; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .lvl .n { font: 700 17px/1 var(--font-num); color: var(--gold); text-shadow: var(--ho-sh), 0 2px 0 #000; }
 /* the skill bar: 52 px squares, the 48 px icon inside the ring; small key / count chips on the corners */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar { gap: 8px; padding: 10px 10px 8px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar .skslots { gap: 8px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot { width: 52px; height: 52px; border: 0; border-radius: 2px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot .ic { inset: 2px; border-radius: 0; background-size: 48px 48px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot.potion .ic { background-size: 36px 36px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot.skill.empty .ic { background-size: 27px 11px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot .cd, #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot:is(.nomana, .wrong)::after { inset: 2px; border-radius: 0; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar.many .slot.skill { width: 48px; height: 48px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar.many .slot.skill .ic { background-size: 40px 40px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar.lots .slot.skill { width: 44px; height: 44px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar.lots .slot.skill .ic { background-size: 36px 36px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot .key {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar { gap: 8px; padding: 10px 10px 8px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar .skslots { gap: 8px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot { width: 52px; height: 52px; border: 0; border-radius: 2px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot .ic { inset: 2px; border-radius: 0; background-size: 48px 48px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot.potion .ic { background-size: 36px 36px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot.skill.empty .ic { background-size: 27px 11px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot .cd, #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot:is(.nomana, .wrong)::after { inset: 2px; border-radius: 0; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar.many .slot.skill { width: 48px; height: 48px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar.many .slot.skill .ic { background-size: 40px 40px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar.lots .slot.skill { width: 44px; height: 44px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar.lots .slot.skill .ic { background-size: 36px 36px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot .key {
   top: -6px; left: -6px; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 0;
   font: 700 12px/18px var(--font-num); color: var(--gold); background: #120b10; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(246, 214, 122, .55);
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot .cnt {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot .cnt {
   right: -5px; bottom: -5px; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 0;
   font: 700 12px/18px var(--font-num); color: var(--gold); background: #120b10; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(246, 214, 122, .55);
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot.potion.empty .cnt { color: #ff9a8a; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot .mana { right: 4px; bottom: 3px; font: 700 12px/1 var(--font-num); color: #b8d6ff; text-shadow: var(--ho-sh); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot.skill.ult { transform: none; margin-inline-start: 0; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .slot.skill.ult::before {
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot.potion.empty .cnt { color: #ff9a8a; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot .mana { right: 4px; bottom: 3px; font: 700 12px/1 var(--font-num); color: #b8d6ff; text-shadow: var(--ho-sh); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot.skill.ult { transform: none; margin-inline-start: 0; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .slot.skill.ult::before {
   top: -6px; bottom: auto; left: auto; right: -5px; transform: none; padding: 1px 3px 0; border: 0; border-radius: 0;
   font: 700 10px/1.1 var(--font-num); color: #1a0f17; background: var(--gold); box-shadow: 0 0 0 1px #000;
 }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #skillbar .sep { height: 34px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #skillbar .sep { height: 34px; }
 /* the minimap's clock: the figures in the same gold */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #minimap .time { font: 700 12px/1 var(--font-num); color: var(--gold); padding: 3px 6px 2px; border-radius: 0; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #minimap.night .time { color: #c9d4ff; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #minimap .time { font: 700 12px/1 var(--font-num); color: var(--gold); padding: 3px 6px 2px; border-radius: 0; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #minimap.night .time { color: #c9d4ff; }
 /* the objective and the quest panel: tighter */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .hud-start { gap: 6px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #objective { padding: 7px 12px 8px 28px; font-size: 17px; line-height: 1.3; border-radius: 2px; }
-html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #objective { padding: 7px 28px 8px 12px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #objective b, #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .tk-head { font: 700 13px/1.2 var(--font-px); color: var(--gold); letter-spacing: .08em; }
-html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) :is(#objective b, .tk-head) { font-family: var(--font-body); letter-spacing: 0; font-size: 14px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #tracker { padding: 6px 10px 6px; border-radius: 2px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #tracker .tk-go b { font-size: 15px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #tracker .tk-steps li { font-size: 14px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) :is(.tk em, #tracker .tk-steps li em, #tracker .tk-mp, #tracker .tk-head em) { font-family: var(--font-num); font-weight: 700; font-size: 12px; color: var(--gold); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .tk.on { border-radius: 0; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .hud-start { gap: 6px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective { padding: 7px 12px 8px 28px; font-size: 17px; line-height: 1.3; border-radius: 2px; }
+html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective { padding: 7px 28px 8px 12px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #objective b, #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .tk-head { font: 700 13px/1.2 var(--font-px); color: var(--gold); letter-spacing: .08em; }
+html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) :is(#objective b, .tk-head) { font-family: var(--font-body); letter-spacing: 0; font-size: 14px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #tracker { padding: 6px 10px 6px; border-radius: 2px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #tracker .tk-go b { font-size: 15px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #tracker .tk-steps li { font-size: 14px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) :is(.tk em, #tracker .tk-steps li em, #tracker .tk-mp, #tracker .tk-head em) { font-family: var(--font-num); font-weight: 700; font-size: 12px; color: var(--gold); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .tk.on { border-radius: 0; }
 /* the "Received" card and the centre note */
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget { min-width: 220px; gap: 9px; padding: 4px 12px 4px 4px; border: 0; border-radius: 2px; }
-html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget { padding: 4px 4px 4px 12px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget .slotic { width: 52px; height: 52px; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--rc), inset 0 0 0 3px #000; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget small { font: 700 12px/1.2 var(--font-num); letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
-html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget small { font: 700 13px/1.2 var(--font-body); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget b { font-size: 18px; }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) .itemget .x { font: 700 16px/1 var(--font-num); color: var(--gold); }
-#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5) #toast { border-radius: 2px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget { min-width: 220px; gap: 9px; padding: 4px 12px 4px 4px; border: 0; border-radius: 2px; }
+html[dir="rtl"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget { padding: 4px 4px 4px 12px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget .slotic { width: 52px; height: 52px; border: 0; border-radius: 0; box-shadow: inset 0 0 0 2px var(--rc), inset 0 0 0 3px #000; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget small { font: 700 12px/1.2 var(--font-num); letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
+html[lang="he"] #ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget small { font: 700 13px/1.2 var(--font-body); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget b { font-size: 18px; }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) .itemget .x { font: 700 16px/1 var(--font-num); color: var(--gold); }
+#ui:is(.hud-o1, .hud-o2, .hud-o3, .hud-o4, .hud-o5, .hud-o6, .hud-o7) #toast { border-radius: 2px; }
 
 /* =====================================================================================
    1  MEANDER RAIL: one low lacquer rail, everything in a single row; a gold Greek-key edge, a bronze rivet at each corner
    ===================================================================================== */
-#ui.hud-o1 {
+#ui:is(.hud-o1, .hud-o6, .hud-o7) {
   --o1-plate: linear-gradient(180deg, rgba(30, 19, 26, .95), rgba(18, 11, 16, .95));
   --o1-frame: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), 0 4px 10px rgba(0, 0, 0, .4);
   --o1-key: var(--ho-key-b) 0 0 / 8px 9px repeat-x;
   --o1-rivets: var(--ho-rivet) left 3px top 3px / 5px 5px no-repeat, var(--ho-rivet) right 3px top 3px / 5px 5px no-repeat, var(--ho-rivet) left 3px bottom 3px / 5px 5px no-repeat, var(--ho-rivet) right 3px bottom 3px / 5px 5px no-repeat;
 }
-#ui.hud-o1 :is(.dock, .itemget, .bar.ally), #ui.hud-o1 :is(#objective, #tracker, #toast, #prompt) { color: var(--parch-hi); background: var(--o1-plate); box-shadow: var(--o1-frame); border: 0; border-radius: 2px; }
-#ui.hud-o1 .hud-bottom { align-items: center; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) :is(.dock, .itemget, .bar.ally), #ui:is(.hud-o1, .hud-o6, .hud-o7) :is(#objective, #tracker, #toast, #prompt) { color: var(--parch-hi); background: var(--o1-plate); box-shadow: var(--o1-frame); border: 0; border-radius: 2px; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .hud-bottom { align-items: center; }
 #ui.hud-o1 .dock { position: relative; flex-direction: row; align-items: center; padding: 12px 8px 2px; }
-#ui.hud-o1 .dock::before { content: ""; position: absolute; left: 12px; right: 12px; top: 3px; height: 9px; background: var(--o1-key); opacity: .9; pointer-events: none; }
-#ui.hud-o1 .dock::after { content: ""; position: absolute; inset: 0; background: var(--o1-rivets); pointer-events: none; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .dock::before { content: ""; position: absolute; left: 12px; right: 12px; top: 3px; height: 9px; background: var(--o1-key); opacity: .9; pointer-events: none; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .dock::after { content: ""; position: absolute; inset: 0; background: var(--o1-rivets); pointer-events: none; }
 #ui.hud-o1 #stats { gap: 8px; padding: 4px 12px 8px 6px; }
 html[dir="rtl"] #ui.hud-o1 #stats { padding: 4px 6px 8px 12px; }
 #ui.hud-o1 #stats::after { display: block; content: ""; position: absolute; left: auto; inset-inline-end: 0; right: auto; top: 2px; bottom: 6px; width: 1px; height: auto; background: rgba(226, 173, 72, .4); box-shadow: none; }
 html[dir="ltr"] #ui.hud-o1 #stats::after, #ui.hud-o1 #stats::after { right: 0; }
 html[dir="rtl"] #ui.hud-o1 #stats::after { right: auto; left: 0; }
-#ui.hud-o1 .lvl { width: 42px; height: 42px; background: #0f080d; border-radius: 0; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--bronze-hi), inset 0 0 0 2px #000, inset 0 0 0 3px rgba(226, 173, 72, .35); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .lvl { width: 42px; height: 42px; background: #0f080d; border-radius: 0; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--bronze-hi), inset 0 0 0 2px #000, inset 0 0 0 3px rgba(226, 173, 72, .35); }
 #ui.hud-o1 .bars { width: 288px; flex: none; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
 #ui.hud-o1 .bar.hp { grid-area: 1 / 1 / 2 / 3; } #ui.hud-o1 .bar.mp { grid-area: 2 / 1 / 3 / 3; }
 #ui.hud-o1 .bar.sp { grid-area: 3 / 1; } #ui.hud-o1 .bar.exp { grid-area: 3 / 2; }
@@ -121,22 +121,22 @@ html[dir="rtl"] #ui.hud-o1 #stats::after { right: auto; left: 0; }
 #ui.hud-o1 .bar:is(.hp, .mp) .track { margin-right: 92px; height: 11px; }
 #ui.hud-o1 .bar.mp .track { height: 9px; }
 #ui.hud-o1 #skillbar { padding: 4px 6px 8px 12px; gap: 8px; }
-#ui.hud-o1 #skillbar .sep { width: 1px; height: 30px; background: rgba(226, 173, 72, .4); box-shadow: none; }
-#ui.hud-o1 .slot { box-shadow: inset 0 0 0 1px var(--ring, var(--bronze)), inset 0 0 0 2px #000, 0 0 0 1px #000; background: linear-gradient(135deg, #2c1b24, #170e14); }
-#ui.hud-o1 .slot.skill:not(.empty):not(.cooling):not(.nomana):not(.wrong) { box-shadow: inset 0 0 0 1px var(--sk, var(--bronze-hi)), inset 0 0 0 2px #000, 0 0 0 1px #000; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #skillbar .sep { width: 1px; height: 30px; background: rgba(226, 173, 72, .4); box-shadow: none; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .slot { box-shadow: inset 0 0 0 1px var(--ring, var(--bronze)), inset 0 0 0 2px #000, 0 0 0 1px #000; background: linear-gradient(135deg, #2c1b24, #170e14); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .slot.skill:not(.empty):not(.cooling):not(.nomana):not(.wrong) { box-shadow: inset 0 0 0 1px var(--sk, var(--bronze-hi)), inset 0 0 0 2px #000, 0 0 0 1px #000; }
 /* top left: the same lacquer, the key along the top */
-#ui.hud-o1 #objective { padding-top: 13px; }
-#ui.hud-o1 #objective::after, #ui.hud-o1 #tracker::before { content: ""; position: absolute; left: 8px; right: 8px; top: 2px; height: 9px; background: var(--o1-key); opacity: .7; pointer-events: none; }
-#ui.hud-o1 #objective::before { top: 15px; }
-#ui.hud-o1 #objective, #ui.hud-o1 #tracker { position: relative; }
-#ui.hud-o1 #tracker { padding-top: 13px; background-color: transparent; }
-#ui.hud-o1 #objective { color: var(--parch-hi); }
-#ui.hud-o1 .tk { border-top: 1px solid rgba(226, 173, 72, .22); }
-#ui.hud-o1 #toast { padding: 16px 20px 12px; }
-#ui.hud-o1 #toast::after { content: ""; position: absolute; left: 10px; right: 10px; top: 3px; height: 9px; background: var(--o1-key); opacity: .7; }
-#ui.hud-o1 .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
-html[dir="rtl"] #ui.hud-o1 .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset -3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
-#ui.hud-o1 #minimap .time { background: #140c12; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #objective { padding-top: 13px; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #objective::after, #ui:is(.hud-o1, .hud-o6, .hud-o7) #tracker::before { content: ""; position: absolute; left: 8px; right: 8px; top: 2px; height: 9px; background: var(--o1-key); opacity: .7; pointer-events: none; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #objective::before { top: 15px; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #objective, #ui:is(.hud-o1, .hud-o6, .hud-o7) #tracker { position: relative; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #tracker { padding-top: 13px; background-color: transparent; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #objective { color: var(--parch-hi); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .tk { border-top: 1px solid rgba(226, 173, 72, .22); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #toast { padding: 16px 20px 12px; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #toast::after { content: ""; position: absolute; left: 10px; right: 10px; top: 3px; height: 9px; background: var(--o1-key); opacity: .7; }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset 3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
+html[dir="rtl"] #ui:is(.hud-o1, .hud-o6, .hud-o7) .itemget { box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55), inset -3px 0 0 var(--rc), 0 4px 10px rgba(0, 0, 0, .4); }
+#ui:is(.hud-o1, .hud-o6, .hud-o7) #minimap .time { background: #140c12; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(226, 173, 72, .55); }
 
 /* =====================================================================================
    2  LAUREL CREST: no plates; the bars and the panels float over the world as quiet gold text (as the quest banner does),
@@ -328,3 +328,50 @@ html[dir="rtl"] #ui.hud-o5 #stats { padding: 7px 10px 7px 14px; }
 #ui.hud-o5 .itemget { box-shadow: var(--o5-frame), inset 3px 0 0 var(--rc); }
 #ui.hud-o5 #minimap .ring, #ui.hud-o5 #minimap .dome { filter: hue-rotate(-12deg) saturate(1.25); }
 #ui.hud-o5 #minimap .time { background: #140c0a; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #c8642e; }
+
+/* =====================================================================================
+   6 and 7 (Roy 31.10): option 2's arrangement (the level at the start of the stats, HP | MP over ST | EXP, the stats over
+   the skill row) in option 1's look (the lacquer, the gold Greek key, the bronze rivets and level square, shared above
+   with .hud-o1), and the HP / MP / EXP figures inside the bars as in today's HUD.
+   ===================================================================================== */
+#ui:is(.hud-o6, .hud-o7) .dock { position: relative; flex-direction: column; }
+/* (HP over ST and MP over EXP share a grid column, and the labels one width: the bars end on one line, in RTL too) */
+#ui:is(.hud-o6, .hud-o7) .bars { flex: none; grid-template-columns: 1fr 1fr; }
+#ui:is(.hud-o6, .hud-o7) #stats .bar { position: relative; align-items: center; }
+#ui:is(.hud-o6, .hud-o7) #stats .bar .num {
+  left: auto; right: 5px; top: 50%; bottom: auto; transform: translateY(-50%); z-index: 1; padding: 0; background: none; box-shadow: none;
+  font: 700 12px/1 var(--font-num); color: #fff4dc; text-shadow: var(--ho-sh);
+}
+#ui:is(.hud-o6, .hud-o7) #stats .bar.exp .num { display: block; }
+#ui:is(.hud-o6, .hud-o7) #stats .bar.exp .track { background: #3a280c; }
+
+/* 6  MEANDER PLATE: one lacquer plate round both rows; the Greek key along its top, a rivet at each corner, a thin gold
+   rule between the stats and the skills; the gold labels beside the bars, slim bars */
+#ui.hud-o6 .dock { padding: 13px 8px 3px; }
+#ui.hud-o6 #stats { gap: 8px; padding: 2px 8px 7px 6px; }
+html[dir="rtl"] #ui.hud-o6 #stats { padding: 2px 6px 7px 8px; }
+#ui.hud-o6 #stats::after { display: block; content: ""; position: absolute; left: 6px; right: 6px; top: auto; bottom: 0; width: auto; height: 1px; background: rgba(226, 173, 72, .4); box-shadow: none; }
+#ui.hud-o6 .bars { flex: 1; gap: 5px 14px; }
+#ui.hud-o6 #stats .bar { gap: 6px; }
+#ui.hud-o6 #stats .bar .lab { flex: none; width: 28px; }
+#ui.hud-o6 #stats .bar:is(.hp, .mp) .track { height: 16px; }
+#ui.hud-o6 #stats .bar.exp .track { height: 14px; }
+#ui.hud-o6 #stats .bar.sp .track { height: 6px; }
+#ui.hud-o6 #skillbar { padding: 8px 6px 6px; gap: 8px; }
+
+/* 7  MEANDER TIERS: two lacquer rails, a narrower stats rail standing on the wider skill rail (a stepped base); the key
+   crowns the top rail and runs under the bottom one, rivets on both; labels and figures inside thicker bars */
+#ui.hud-o7 .dock { align-items: center; background: none; box-shadow: none; }
+#ui.hud-o7 .dock::before, #ui.hud-o7 .dock::after { display: none; }
+#ui.hud-o7 :is(#stats, #skillbar) { position: relative; background: var(--o1-plate); box-shadow: var(--o1-frame); border-radius: 2px; }
+#ui.hud-o7 #stats { z-index: 1; gap: 8px; margin-bottom: -1px; padding: 14px 12px 7px; }
+#ui.hud-o7 #stats::before { content: ""; position: absolute; left: 10px; right: 10px; top: 3px; height: 9px; background: var(--o1-key); opacity: .9; pointer-events: none; }
+#ui.hud-o7 #stats::after { display: block; content: ""; position: absolute; inset: 0; width: auto; height: auto; background: var(--o1-rivets); box-shadow: none; pointer-events: none; }
+#ui.hud-o7 .bars { width: 304px; gap: 4px 10px; }
+#ui.hud-o7 #stats .bar .lab { position: absolute; left: 5px; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; }
+#ui.hud-o7 #stats .bar .track { flex: 1 1 0; }
+#ui.hud-o7 #stats .bar:is(.hp, .mp) .track { height: 18px; }
+#ui.hud-o7 #stats .bar:is(.sp, .exp) .track { height: 14px; }
+#ui.hud-o7 #skillbar { padding: 9px 12px 15px; gap: 8px; }
+#ui.hud-o7 #skillbar::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 3px; height: 9px; background: var(--o1-key); transform: scaleY(-1); opacity: .9; pointer-events: none; }
+#ui.hud-o7 #skillbar::after { content: ""; position: absolute; inset: 0; background: var(--o1-rivets); pointer-events: none; }

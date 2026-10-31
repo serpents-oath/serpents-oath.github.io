@@ -6,12 +6,14 @@
 //   4. folded is the character's (g.flags.hudmin): it comes back after a real save and Continue (campaign slot 1)
 //   5. Hebrew (right to left) and Spanish online; no page errors
 //   PORT=12800 node tests/hudbar.mjs        (serves this folder itself on PORT)
+//   HUD=1..7   with that HUD option (?hud=N, js/hudopts.js)
 //   HSHOTS=<dir> the screenshots (default /mnt/project-files/serpents-oath/fixes-3010/hud-bar; HSHOTS=0: none)
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { ROOT, serve, browserUp, openGame, ok, tally, sleep } from './jobs_testkit.mjs';
 
 const PORT = +(process.env.PORT || 12800);
+const HQ = process.env.HUD ? '&hud=' + process.env.HUD : ''; // (HUD=N: with that HUD option)
 const HSHOTS = process.env.HSHOTS ?? '/mnt/project-files/serpents-oath/fixes-3010/hud-bar';
 const srv = await serve(ROOT, PORT);
 const browser = await browserUp();
@@ -38,7 +40,7 @@ const section = async (name, fn) => { if (ONLY.length && !ONLY.includes(name)) r
 
 // ============================================================== campaign, English: level 9 -> 10, fold, keys
 await section('campaign', async () => {
-  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'campaign', lvl: 9, lang: 'en', label: 'campaign' }));
+  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'campaign', lvl: 9, lang: 'en', label: 'campaign', q: HQ }));
   await quietWorld(page); await settle(page);
   const L0 = await look(page);
   ok('level 9: no arrow, the row shows', L0.level === 9 && !L0.arrow && L0.rowShown && !L0.min, JSON.stringify(L0));
@@ -78,12 +80,12 @@ await section('campaign', async () => {
 
 // ============================================================== Hebrew (right to left), online
 await section('hebrew', async () => {
-  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'online', lvl: 9, lang: 'he', label: 'he' }));
+  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'online', lvl: 9, lang: 'he', label: 'he', q: HQ }));
   await quietWorld(page); await settle(page);
   const L0 = await look(page);
   ok('online he, level 9: no arrow', !L0.arrow && L0.rowShown, JSON.stringify(L0));
   await ctx.close();
-  const o = slow(await openGame(browser, PORT, { mode: 'online', lvl: 12, lang: 'he', label: 'he12' }));
+  const o = slow(await openGame(browser, PORT, { mode: 'online', lvl: 12, lang: 'he', label: 'he12', q: HQ }));
   await quietWorld(o.page); await settle(o.page);
   const L1 = await look(o.page);
   ok('online he, level 12: the arrow, centred under the minimap on the left, labelled in Hebrew', L1.arrow && L1.ax < 640 && Math.abs(L1.ax - L1.mmx) < 3 && /שורת הכפתורים/.test(L1.label), JSON.stringify(L1));
@@ -103,7 +105,7 @@ await section('hebrew', async () => {
 
 // ============================================================== Spanish online
 await section('spanish', async () => {
-  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'online', lvl: 40, lang: 'es', label: 'es' }));
+  const { page, ctx, errors } = slow(await openGame(browser, PORT, { mode: 'online', lvl: 40, lang: 'es', label: 'es', q: HQ }));
   await quietWorld(page); await settle(page);
   const L1 = await look(page);
   ok('online es: the arrow, labelled in Spanish', L1.arrow && /Ocultar/.test(L1.label), JSON.stringify(L1));
@@ -123,16 +125,16 @@ await section('save/load', async () => {
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (route) => route.abort());
   const page = await ctx.newPage(), errors = []; page.setDefaultTimeout(120000);
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR save', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/index.html?lang=en`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/index.html?lang=en${HQ}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-slots', '1'); localStorage.setItem('serpents-oath-active', '1'); localStorage.setItem('serpents-oath-lang', 'en'); });
-  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/index.html?play=1&nohow=1&lang=en&mode=campaign&lvl=12&story=ch2&place=elaia&hour=11${HQ}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
   await sleep(1200); await quietWorld(page); await settle(page);
   await page.click('#hudfold'); await settle(page);
   await page.evaluate(() => __g.autosave()); await sleep(300);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('serpents-oath-save-1') || 'null')?.flags?.hudmin ?? null);
   ok('save: folded is written into the slot with the world (flags.hudmin)', saved === 1, JSON.stringify(saved));
-  await page.goto(`http://localhost:${PORT}/index.html?lang=en`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/index.html?lang=en${HQ}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForSelector('#title [data-a=continue]', { timeout: 120000 }); await sleep(500);
   await page.click('#title [data-a=continue]'); await sleep(400);
   await page.keyboard.press('Enter');
