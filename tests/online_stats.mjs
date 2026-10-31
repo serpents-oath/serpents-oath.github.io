@@ -1,10 +1,12 @@
-// BETA ONLINE Phase E: the stat points (STR DEX INT VIT HP MP SPD), online only.
+// BETA ONLINE Phase E: the stat points (STR DEX INT LUK VIT HP MP SPD), online only.
 //   1. the server's rules (rpc/allocate_stats on a local Supabase stand-in, server/supabase/test/stack.mjs): over-allocation,
 //      negatives, unknown keys, fractions, lowering a stat, another player's character, a stale rev, a replay, no table writes,
 //      the world save cannot carry an allocation; the browser's copy of the rules and numbers (js/online/balance.js) agrees
-//   2. in the real game (online): O opens the stats window (centred, the game keeps running), +/- and the preview line,
-//      Confirm saves through the RPC, and the hero's real numbers follow (max HP / Mana, guard, crit, attack speed, move
-//      speed and its ratio for the fast-run pose, STR on a physical hit, INT on a magic one); spending never heals
+//   2. in the real game (online), jobs era: a warrior (her first oath sworn on the server) keeps her points for the window.
+//      O opens it (centred, the game keeps running): the 8 stats with her primary / secondary marked, the "Now" panel,
+//      +/- (Shift for ten) and the points left, the preview of what changes (max HP / Mana, Power from StatPower, evasion,
+//      crit, guard, move speed and the fast-run note), Recommended and Clear; Confirm saves through the RPC and the hero's
+//      real numbers follow (power on both a physical and a magic hit, LUK's evasion); spending never heals
 //   3. keys: 'stats' is a rebindable action on O (shown in the keyboard window), O is never auto-bound to a new skill online,
 //      and typing an O into a text field opens nothing
 //   4. the campaign is unchanged: the same hero numbers, weapon and hit as the base commit's own code (served side by side),
@@ -157,78 +159,123 @@ try {
   const press = async (page, key) => { await page.keyboard.press(key); await frames(page, 3); };
   const tap = (page, sel, shift = false) => page.evaluate(([q, sh]) => { const b = document.querySelector(q); if (!b) throw new Error('no ' + q); if (!b.disabled) b.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: sh })); }, [sel, shift]);
   const shot = (page, f) => page.screenshot({ path: path.join(SHOTS, f), timeout: 240000 });
+  // A character with a job keeps her points to spend by hand (a jobless one has hers placed in the normal split, Roy 28.10:
+  // jobs.js autoAlloc). Cassandra takes the warrior's first oath on the server (job_advance; an admin for that one call, as the
+  // first-oath trial is a world quest, and an admin's advance is logged) and comes to the window with her 792 points unspent.
+  const swear = async (c, id, job) => {
+    const acct = `(select account_id from public.characters where id = '${id}')`;
+    s.psql(`update public.profiles set is_admin = true where id = ${acct}`, { user: 'supabase_admin' });
+    try { return await c.rpc('job_advance', { p_id: id, p_job: job, p_rev: (await rowOf(c, id)).rev }); }
+    finally { s.psql(`update public.profiles set is_admin = false where id = ${acct}`, { user: 'supabase_admin' }); }
+  };
   const C = client(); await C.register('stat_cara', 'carac-pass-1');
   cC = await C.rpc('create_character', { p_name: 'Cassandra', p_appearance: VAL });
   setLevel(cC.id, 100); // 792 points
+  const jv = await swear(C, cC.id, 'warrior');
+  ok('Cassandra swears the warrior\'s first oath on the server (level 100, her page empty)', jv?.active_job === 'warrior' && B.spent((await rowOf(C, cC.id)).alloc) === 0, JSON.stringify(jv)?.slice(0, 200));
   const ctx = await newContext(C.store.getItem('so-online-session'));
   const { page, errors } = await play(ctx, `${GAME}?play=1&mode=online&nohow=1&lang=en&lvl=100&nosave=1&hour=12&story=ch2`);
-  const snap = () => page.evaluate(() => { const H = __g.hero, st = H.stats; return { maxHp: st.maxHp, maxMp: st.maxMp, guard: st.guard, crit: st.crit, atkSpeed: st.atkSpeed, speed: st.speed, power: st.power, wspeed: H.W.speed, ratio: H.speedRatio, hp: H.hp, mp: H.mp, phys: __g.statDamage({}), magic: __g.statDamage({ magic: true }), magicTag: __g.statDamage({ skill: true, tags: ['magic', 'projectile'] }), physTag: __g.statDamage({ skill: true, tags: ['physical'] }) }; });
+  const snap = () => page.evaluate(() => { const H = __g.hero, st = H.stats; return { maxHp: st.maxHp, maxMp: st.maxMp, guard: st.guard, crit: st.crit, atkSpeed: st.atkSpeed, speed: st.speed, power: st.power, wspeed: H.W.speed, ratio: H.speedRatio, hp: H.hp, mp: H.mp, k: __g.statDamage({}), kMagic: __g.statDamage({ magic: true }), bp: H.bonus.power || 0, pkg: H.equip.pkg.power || 0, evade: __g.onlineStats.evade() }; });
   // one real blow through the game's own hit (main.js hitEnemy via g.hitEnemy), on a stand-in foe that records what it takes
   const blow = (extra) => page.evaluate((x) => {
     const r = Math.random; Math.random = () => .5; const got = [];
     const foe = { T: {}, level: 1, hp: 1e9, maxHp: 1e9, pos: { x: 0, y: 0, z: 0, clone() { return { ...this }; } }, damage(a) { got.push(a); return false; }, addDot() {}, slowBy() {} };
-    try { __g.hitEnemy(foe, 1, false, null, x); } finally { Math.random = r; }
-    return import('/js/rpg.js').then((m) => ({ amt: got[0], sb: m.skillBase(__g.hero.W) })); // (the skill base moves with the weapon's pace: DEX)
+    try { __g.hitEnemy(foe, 1000, false, null, x); } finally { Math.random = r; } // (x1000: big enough that rounding to whole points doesn't hide the ratio)
+    return import('/js/rpg.js').then((m) => ({ amt: got[0], sb: m.skillBase(__g.hero.W) }));
   }, extra);
+  // the hero's power with an allocation (rpg.js Hero.stats: StatPower in place of the level's, plus the gear's, times the set's)
+  const powerOf = (o, a) => (B.statPower(a, 'warrior') + o.bp) * (1 + o.pkg);
+  const fmt = (x) => Math.round(x).toLocaleString('en-US');
+  const pc = (v) => { const x = Math.round(v * 1000) / 10; return (Number.isInteger(x) ? x : x.toFixed(1)) + '%'; };
   {
-    const s0 = await snap();
-    ok('online, nothing spent: no bonus (STR and INT x1)', s0.phys === 1 && s0.magic === 1);
-    const b0 = { phys: await blow({}), magic: await blow({ magic: true }) };
     await page.evaluate((id) => __g.onlineStats.bind(id), cC.id);
     const v = await page.evaluate(() => __g.onlineStats.view());
-    ok('the character is read from the server: level 100, 792 points, nothing spent', v.level === 100 && v.total === 792 && v.unspent === 792, JSON.stringify(v));
+    ok('the character is read from the server: level 100, a warrior, 792 points, nothing spent', v.level === 100 && v.job === 'warrior' && v.total === 792 && v.unspent === 792, JSON.stringify(v).slice(0, 200));
+    await sleep(5000); // (autoAlloc asks every 2 s: with a job it never does)
+    ok('with a job the points wait for her: none placed for her (on the server, 5 s on)', B.spent((await rowOf(C, cC.id)).alloc) === 0 && await page.evaluate(() => __g.onlineStats.unspent) === 792);
+    const s0 = await snap();
+    ok('online, nothing spent: StatPower 1 (the gear\'s on top), no side effects, no evasion', near(s0.power, powerOf(s0, {})) && s0.evade === 0, JSON.stringify({ p: s0.power, bp: s0.bp, pkg: s0.pkg }));
+    const b0 = { phys: await blow({}), magic: await blow({ magic: true }) };
     ok('online: O is the stats action (keys.js)', await page.evaluate(async () => (await import('/js/keys.js')).keys.actionOf('KeyO')) === 'stats');
     const t0 = await page.evaluate(() => __g.time);
     await press(page, 'KeyO');
-    const w = await page.evaluate(() => { const e = document.getElementById('statswin'); if (!e) return null; const r = e.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, text: e.innerText, un: e.querySelector('.un')?.textContent, rows: e.querySelectorAll('.srow').length, paused: __g.paused, pauseMenu: !!document.getElementById('pause') }; });
+    const w = await page.evaluate(() => { const e = document.getElementById('statswin'); if (!e) return null; const r = e.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, title: e.querySelector('#stttl').textContent, un: e.querySelector('.un').textContent,
+      rows: [...e.querySelectorAll('.srow')].map((r) => [r.dataset.k, r.querySelector('.ab').textContent, r.className.includes('prim') ? 'prim' : r.className.includes('sec') ? 'sec' : '', r.querySelector('.role')?.textContent || '', +r.querySelector('.val').textContent]),
+      now: e.querySelector('.prev h4')?.textContent, lines: [...e.querySelectorAll('.prev .pl')].map((p) => [p.dataset.l, p.innerText.replace(/\s+/g, ' ')]), rec: !!e.querySelector('[data-a=rec]') && !e.querySelector('[data-a=rec]').disabled, conf: e.querySelector('[data-a=confirm]').disabled, paused: !!__g.paused, pauseMenu: !!document.getElementById('pause') }; });
     ok('O opens the stats window', !!w, JSON.stringify(w)?.slice(0, 120));
     ok('it is centred on the screen', w && Math.abs(w.cx - w.vw / 2) <= 2 && Math.abs(w.cy - w.vh / 2) <= 2, w && `${w.cx},${w.cy} of ${w.vw}x${w.vh}`);
-    ok('it lists the seven stats and the unspent points (792)', w?.rows === 7 && w.un === '792' && ['STR', 'DEX', 'INT', 'VIT', 'HP', 'MP', 'SPD'].every((k) => w.text.includes(k)));
+    ok('its title is the active job\'s page: "Stats – Warrior, level 100"', w?.title === 'Stats – Warrior, level 100', w?.title);
+    ok('it lists the eight stats in order (STR DEX INT LUK VIT HP MP SPD), each at 0, and the unspent points (792)', w && w.rows.map((r) => r[1]).join() === 'STR,DEX,INT,LUK,VIT,HP,MP,SPD' && w.rows.every((r) => r[4] === 0) && w.un === '792', JSON.stringify(w?.rows));
+    ok('the warrior\'s primary stat (STR) is marked primary, its secondary (DEX) secondary, no other', w && w.rows.filter((r) => r[2]).map((r) => r.slice(0, 4).join(':')).join() === 'str:STR:prim:primary,dex:DEX:sec:secondary', JSON.stringify(w?.rows.filter((r) => r[2])));
+    const nowWant = [['maxHp', `Max HP ${fmt(s0.maxHp)}`], ['maxMp', `Max Mana ${fmt(s0.maxMp)}`], ['power', `Power ${fmt(s0.power * 100)}%`], ['evade', 'Evasion (same level) 0%'], ['atkSpeed', `Attack speed +${pc(s0.atkSpeed)}`], ['crit', `Critical chance ${pc(s0.crit)}`], ['guard', `Guard ${pc(s0.guard)}`]];
+    ok('nothing chosen: "Now" lists her numbers as they are (Max HP, Max Mana, Power, Evasion, Attack speed, Critical chance, Guard)', w?.now === 'Now' && JSON.stringify(w.lines) === JSON.stringify(nowWant), JSON.stringify(w?.lines));
+    ok('nothing chosen: Confirm is shut, Recommended is open (a job\'s page)', w?.conf === true && w.rec === true);
     await frames(page, 3);
     const t1 = await page.evaluate(() => __g.time);
     ok('the game does not pause (game time runs on with the window open)', !w?.paused && !w?.pauseMenu && t1 > t0 + .02, `${t0.toFixed(2)} -> ${t1.toFixed(2)}`);
     // two points in HP: the preview line, nothing applied yet
+    const pl = () => page.evaluate(() => ({ head: document.querySelector('#statswin .prev h4')?.textContent, lines: Object.fromEntries([...document.querySelectorAll('#statswin .prev .pl[data-l]')].map((e) => [e.dataset.l, e.innerText.replace(/\s+/g, ' ')])), fast: !!document.querySelector('#statswin .prev .fastnote'), un: document.querySelector('#statswin .un').textContent, maxHp: __g.hero.maxHp, conf: document.querySelector('#statswin [data-a=confirm]').disabled }));
     await tap(page, '#statswin .srow[data-k=hp] .plus'); await tap(page, '#statswin .srow[data-k=hp] .plus');
-    const p1 = await page.evaluate(() => ({ line: document.querySelector('#statswin .pl[data-l=maxHp]')?.innerText.replace(/\s+/g, ' '), un: document.querySelector('#statswin .un').textContent, maxHp: __g.hero.maxHp }));
-    const fmt = (x) => Math.round(x).toLocaleString('en-US');
-    ok('the preview line: "Max HP <now> → <after>" (2 HP points = +0.2%)', p1.line === `Max HP ${fmt(s0.maxHp)} → ${fmt(s0.maxHp * 1.002)}`, p1.line);
-    ok('the points left count down (790), and nothing is applied before Confirm', p1.un === '790' && p1.maxHp === s0.maxHp);
+    let p1 = await pl();
+    ok('the preview: "What changes", only "Max HP <now> → <after>" (2 HP points = +0.2%)', p1.head === 'What changes' && JSON.stringify(Object.keys(p1.lines)) === '["maxHp"]' && p1.lines.maxHp === `Max HP ${fmt(s0.maxHp)} → ${fmt(s0.maxHp * 1.002)}`, JSON.stringify(p1.lines));
+    ok('the points left count down (790), Confirm opens, and nothing is applied before Confirm', p1.un === '790' && !p1.conf && p1.maxHp === s0.maxHp, JSON.stringify(p1));
     await tap(page, '#statswin .srow[data-k=hp] .minus');
     ok('- takes a point back', await page.evaluate(() => document.querySelector('#statswin .un').textContent) === '791');
     await tap(page, '#statswin .srow[data-k=hp] .plus');
-    // Shift: ten at a time; the rest of the build
+    // one STR: the primary moves Power (StatPower 1 + 4 x STR / 420) and max HP (+0.02%)
+    await tap(page, '#statswin .srow[data-k=str] .plus');
+    p1 = await pl();
+    ok('one STR: Power <now> → <after> (StatPower: 4 x the primary / 420), max HP with it', p1.lines.power === `Power ${fmt(s0.power * 100)}% → ${fmt(powerOf(s0, { str: 1 }) * 100)}%` && p1.lines.maxHp === `Max HP ${fmt(s0.maxHp)} → ${fmt(s0.maxHp * 1.0022)}` && p1.un === '789', JSON.stringify(p1.lines));
+    await tap(page, '#statswin .srow[data-k=str] .minus');
+    // Recommended (spec 3.11): 75% primary, 17% secondary, the rest VIT, all as a preview; Clear takes it all back
+    await tap(page, '#statswin [data-a=rec]');
+    const rec = await page.evaluate(() => ({ un: document.querySelector('#statswin .un').textContent, vals: Object.fromEntries([...document.querySelectorAll('#statswin .srow')].map((r) => [r.dataset.k, +r.querySelector('.val').firstChild.textContent])) }));
+    const rw = B.recommendedAdd(100, {}, 'warrior');
+    ok('Recommended fills the rest: STR 594, DEX 135, VIT the rest (balance.js recommendedAdd), as a preview', rec.un === '0' && B.STAT_KEYS.every((k) => rec.vals[k] === rw[k]) && rw.str === 594 && rw.dex === 135, JSON.stringify(rec));
+    await tap(page, '#statswin [data-a=clear]');
+    p1 = await pl();
+    ok('Clear takes every chosen point back (792, "Now" again, Confirm shut)', p1.un === '792' && p1.head === 'Now' && p1.conf, JSON.stringify(p1).slice(0, 160));
+    // a build, Shift ten at a time: HP 2, SPD 610 (+30.5% move speed, over the fast-run line), STR 150, LUK 10, VIT 10, DEX 10
     const shift = async (k, n) => { for (let i = 0; i < n; i++) await tap(page, `#statswin .srow[data-k=${k}] .plus`, true); };
-    await shift('spd', 61); // 610: +30.5% move speed, over the fast-run line
-    await shift('str', 5); await shift('int', 3); await shift('vit', 5); await shift('dex', 3);
-    await tap(page, '#statswin .srow[data-k=dex] .plus');
-    await shift('mp', 2); // (only 19 left by then: the last + adds what there is)
+    await tap(page, '#statswin .srow[data-k=hp] .plus'); await tap(page, '#statswin .srow[data-k=hp] .plus');
+    await shift('spd', 61); await shift('str', 15); await shift('luk', 1); await shift('vit', 1); await shift('dex', 1);
+    await shift('mp', 1); // (none left by then: nothing is added)
     await page.evaluate(() => { __g.hero.hp = 50; __g.hero.mp = 20; });
     await shot(page, 'stats-window-preview.png');
-    const pv = await page.evaluate(() => ({ lines: [...document.querySelectorAll('#statswin .pl')].map((e) => e.innerText.replace(/\s+/g, ' ')), un: document.querySelector('#statswin .un').textContent }));
-    ok('Shift adds ten at a time (2 + 610 + 50 + 30 + 50 + 31 + 20 = 793 asked, 792 there: all used, never more)', pv.un === '0', pv.un);
-    ok('the preview lists every number that changes, and the fast-run note', ['Max HP', 'Max Mana', 'Physical power', 'Magic power', 'Attack speed', 'Critical chance', 'Guard', 'Move speed'].every((n) => pv.lines.some((l) => l.startsWith(n))) && pv.lines.some((l) => /swept back/.test(l)), pv.lines.join(' | '));
-    ok('with nothing left, every + is disabled', await page.evaluate(() => [...document.querySelectorAll('#statswin .plus')].every((b) => b.disabled)));
+    const build = { hp: 2, spd: 610, str: 150, luk: 10, vit: 10, dex: 10 }, pv = await pl();
+    ok('Shift adds ten at a time (2 + 610 + 150 + 10 + 10 + 10 = 792, a last Shift on MP adds nothing: never more than there is)', pv.un === '0', pv.un);
+    const nx = { maxHp: s0.maxHp * (1 + B.statBonus(build).hp), power: powerOf(s0, build), evade: B.evadeChance(10, 100, 100), crit: Math.min(.85, s0.crit + B.statBonus(build).crit) };
+    ok('the preview lists what changes, to the right numbers (Max HP, Power, Evasion, Critical chance, Move speed), not Max Mana or Attack speed',
+      pv.lines.maxHp === `Max HP ${fmt(s0.maxHp)} → ${fmt(nx.maxHp)}` && pv.lines.power === `Power ${fmt(s0.power * 100)}% → ${fmt(nx.power * 100)}%` && pv.lines.evade === `Evasion (same level) 0% → ${pc(nx.evade)}`
+      && pv.lines.crit === `Critical chance ${pc(s0.crit)} → ${pc(nx.crit)}` && /^Move speed ×[\d.]+ → ×[\d.]+$/.test(pv.lines.speedRatio || '') && !pv.lines.maxMp && !pv.lines.atkSpeed, JSON.stringify(pv.lines));
+    ok('and the fast-run note (over +30% speed)', pv.fast);
+    ok('with nothing left, every + is disabled, and Recommended', await page.evaluate(() => [...document.querySelectorAll('#statswin .plus')].every((b) => b.disabled) && document.querySelector('#statswin [data-a=rec]').disabled));
     const want = await page.evaluate(() => { const o = {}; for (const r of document.querySelectorAll('#statswin .srow')) o[r.dataset.k] = +r.querySelector('.val').firstChild.textContent; return o; });
+    ok('the rows show the build as chosen (the pending points beside each)', B.STAT_KEYS.every((k) => want[k] === (build[k] || 0)), JSON.stringify(want));
     await tap(page, '#statswin [data-a=confirm]');
     await page.waitForFunction(() => /saved/.test(document.querySelector('#statswin .msg')?.textContent || ''), null, { timeout: 60000 });
     const srv = await rowOf(C, cC.id), s1 = await snap();
     ok('Confirm saves through the RPC: the server holds exactly what the window showed', JSON.stringify(B.cleanAlloc(srv.alloc)) === JSON.stringify(B.cleanAlloc(want)) && B.spent(srv.alloc) === 792, JSON.stringify(srv.alloc));
+    ok('after Confirm: no points left, nothing pending, "Now" again', await page.evaluate(() => document.querySelector('#statswin .un').textContent === '0' && document.querySelector('#statswin .prev h4')?.textContent === 'Now' && !document.querySelector('#statswin .srow.pend')));
     const X = B.statBonus(srv.alloc);
-    ok('max HP = (level + gear) x (1 + HP 0.1% + VIT 0.06% a point)', near(s1.maxHp, s0.maxHp * (1 + X.hp)) && X.hp > 0, `${s0.maxHp} -> ${s1.maxHp}`);
-    ok('max Mana = (level + gear) x (1 + MP 0.1% + INT 0.03% a point)', near(s1.maxMp, s0.maxMp * (1 + X.mp)) && X.mp > 0, `${s0.maxMp} -> ${s1.maxMp}`);
+    ok('max HP = (level + gear) x (1 + HP 0.1% + STR 0.02% + VIT 0.06% a point)', near(s1.maxHp, s0.maxHp * (1 + X.hp)) && near(X.hp, .002 + .03 + .006), `${s0.maxHp} -> ${s1.maxHp}`);
+    ok('max Mana unchanged (no INT, no MP)', near(s1.maxMp, s0.maxMp) && X.mp === 0, `${s0.maxMp} -> ${s1.maxMp}`);
     ok('guard + VIT 0.005 points a point (under the cap)', near(s1.guard, Math.min(.6, s0.guard + X.guard)) && X.guard > 0, `${s0.guard} -> ${s1.guard}`);
-    ok('crit + DEX 0.01% a point; attack speed + DEX 0.03% a point (the weapon\'s pace too)', near(s1.crit, Math.min(.85, s0.crit + X.crit)) && near(s1.atkSpeed, Math.min(.75, s0.atkSpeed + X.atkSpeed)) && s1.wspeed > s0.wspeed, `crit ${s0.crit}->${s1.crit} as ${s0.atkSpeed}->${s1.atkSpeed} w ${s0.wspeed}->${s1.wspeed}`);
+    ok('crit + DEX 0.01% a point; DEX no longer gives attack speed (spec 3.5: the weapon\'s pace stays)', near(s1.crit, Math.min(.85, s0.crit + X.crit)) && X.crit > 0 && s1.atkSpeed === s0.atkSpeed && s1.wspeed === s0.wspeed, `crit ${s0.crit}->${s1.crit} as ${s0.atkSpeed}->${s1.atkSpeed} w ${s0.wspeed}->${s1.wspeed}`);
     ok('move speed + SPD 0.05% a point; the speed ratio for the run pose is over 1.3', near(s1.speed, s0.speed + X.speed) && near(s1.ratio, 1 + s1.speed) && s1.ratio > B.FAST_RUN && near(await page.evaluate(() => __g.onlineStats.speedRatio()), s1.ratio), `ratio ${s1.ratio}`);
-    ok('STR on physical hits (basic, physical-tagged), INT on magic ones (legacy magic, magic-tagged)', near(s1.phys, 1 + X.phys) && near(s1.physTag, 1 + X.phys) && near(s1.magic, 1 + X.magic) && near(s1.magicTag, 1 + X.magic) && X.phys !== X.magic);
+    ok('Power is StatPower now: 1 + (4 x STR + DEX) / 420, the gear\'s on top', near(s1.power, powerOf(s1, srv.alloc)) && s1.power > s0.power && near(await page.evaluate(() => __g.onlineStats.power()), B.statPower(srv.alloc, 'warrior')), `${s0.power} -> ${s1.power}`);
+    ok('LUK gives evasion against a monster of her level (spec 3.6)', near(s1.evade, B.evadeChance(10, 100, 100)) && s1.evade > 0, String(s1.evade));
     const b1 = { phys: await blow({}), magic: await blow({ magic: true }) };
-    const exp = (a, b, k) => Math.round(a.amt / a.sb * b.sb * (1 + k));
-    ok('a real blow lands harder by STR (physical) and by INT (magic)', b0.phys.amt > 0 && Math.abs(b1.phys.amt - exp(b0.phys, b1.phys, X.phys)) <= 1 && Math.abs(b1.magic.amt - exp(b0.magic, b1.magic, X.magic)) <= 1, `phys ${b0.phys.amt}->${b1.phys.amt} (want ${exp(b0.phys, b1.phys, X.phys)}) magic ${b0.magic.amt}->${b1.magic.amt} (want ${exp(b0.magic, b1.magic, X.magic)})`);
-    ok('power itself is not touched (one stat multiplier, applied once, per hit kind)', s1.power === s0.power);
+    const exp = (a, b, o0, o1, k0, k1) => Math.round(a.amt / a.sb * b.sb * (o1.power * k1) / (o0.power * k0));
+    const ePhys = exp(b0.phys, b1.phys, s0, s1, s0.k, s1.k), eMagic = exp(b0.magic, b1.magic, s0, s1, s0.kMagic, s1.kMagic);
+    ok('a real blow lands harder by her Power, as much on a magic-flagged one (no INT bonus for a warrior any more)', b1.phys.amt > b0.phys.amt && Math.abs(b1.phys.amt - ePhys) <= 1 && Math.abs(b1.magic.amt - eMagic) <= 1, `phys ${b0.phys.amt}->${b1.phys.amt} (want ${ePhys}) magic ${b0.magic.amt}->${b1.magic.amt} (want ${eMagic})`);
     ok('spending never heals: HP and Mana stay where they were (50 / 20, plus a few seconds of regeneration)', s1.hp < 50 + s1.maxHp * .05 && s1.mp < 20 + s1.maxMp * .05, `${s1.hp.toFixed(1)} / ${s1.maxHp.toFixed(0)}, ${s1.mp.toFixed(1)} / ${s1.maxMp.toFixed(0)}`);
     await shot(page, 'stats-window-saved.png');
     // a modified client asking for more than the server allows: the server says no, the hero keeps the server's numbers
     const forged = await page.evaluate(async (id) => { const { online } = await import('/js/online/client.js'); const r = (await online.select(`characters?select=rev&id=eq.${id}`))[0]; try { await online.rpc('allocate_stats', { p_id: id, p_alloc: { str: 900 }, p_rev: r.rev }); return 'NO_ERROR'; } catch (e) { return e.code; } }, cC.id);
     ok('a forged request from the page (900 STR) is refused by the server', forged === 'ALLOC_DECREASE' || forged === 'ALLOC_OVER', forged);
+    const fj = await page.evaluate(async (id) => { const { online } = await import('/js/online/client.js'); const r = (await online.select(`characters?select=rev,alloc&id=eq.${id}`))[0]; try { await online.rpc('allocate_stats', { p_id: id, p_alloc: r.alloc, p_rev: r.rev, p_job: 'mage' }); return 'NO_ERROR'; } catch (e) { return e.code; } }, cC.id);
+    ok('and points for a job that is not the active one (mage) are refused', fj === 'JOB_NOT_ACTIVE', fj);
     // Escape closes it; O again opens it
     await press(page, 'Escape');
     ok('Escape closes the window (and opens no pause menu)', await page.evaluate(() => !document.getElementById('statswin') && !document.getElementById('pause')));
@@ -275,7 +322,8 @@ try {
     const D = client(); await D.register('stat_dora', 'dorad-pass-1');
     const cD = await D.rpc('create_character', { p_name: 'Danae', p_appearance: VAL });
     setLevel(cD.id, 21); // 160 points
-    await alloc(D, cD.id, { hp: 100, vit: 50 }, 0); // +13% max HP
+    await swear(D, cD.id, 'warrior'); // (a job keeps her last 10 points for the window: no auto split)
+    await alloc(D, cD.id, { hp: 100, vit: 50 }, (await rowOf(D, cD.id)).rev); // +13% max HP
     s.psql(`update public.characters set hp = 500 where id = '${cD.id}'`); // over the level's own 460, under the stats' 519.8
     const dctx = await newContext(D.store.getItem('so-online-session'));
     const page = await dctx.newPage(); const errors = [];
