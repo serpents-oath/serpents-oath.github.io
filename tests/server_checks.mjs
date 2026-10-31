@@ -41,7 +41,7 @@ if (want('sql')) {
   ok('setup.sql is up to date', (() => { try { execFileSync('node', [path.join(ROOT, 'server/supabase/make-setup.mjs'), '--check'], { stdio: 'pipe' }); return true; } catch { return false; } })());
   if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
   else {
-    const pg = await startPg({ db: 'server_checks' });
+    const pg = await startPg({ db: process.env.PG_DB || 'server_checks' });
     { const i = pg.files.indexOf('20261106120000_server_checks.sql'); // (later migrations follow: the skill economy's, 20261108130000)
       ok('sql: every migration applies on a fresh database, server_checks, creator_looks, then quest_items in order', i >= 0 && pg.files[i + 1] === '20261107150000_creator_looks.sql' && pg.files[i + 2] === '20261108120000_quest_items.sql', pg.files.slice(-4)); }
     ok('sql: the job_quest table holds the migration\'s rows', +pg.one('select count(*) from private.job_quest') === sqlQuests.length && sqlQuests.length === 28, sqlQuests.length);

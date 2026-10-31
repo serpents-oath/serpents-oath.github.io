@@ -20,7 +20,7 @@ const isoYearsAgo = (y, dDays = 0) => { const d = new Date(); d.setUTCFullYear(d
 
 if (!pgAvailable()) ok('sql: (skipped: no local Postgres server binaries or not root)', true);
 else {
-  const pg = await startPg({ db: 'account_test', completeProfiles: false });
+  const pg = await startPg({ db: process.env.PG_DB || 'account_test', completeProfiles: false });
   const TV = pg.one(`select private.legal() ->> 'terms_version'`);
   ok('the legal settings: the terms version and the minimum age of 13', TV === '2026-10-30' && pg.one(`select (public.legal_info() ->> 'min_age')`) === '13', TV);
   const signup = (email, meta, app = {}, pw = null) => pg.err(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data, encrypted_password) values (${lit(email)}, ${lit(JSON.stringify(meta))}, ${lit(JSON.stringify(app))}, ${pw ? `extensions.crypt(${lit(pw)}, extensions.gen_salt('bf', 4))` : 'null'})`);
@@ -113,7 +113,7 @@ else {
 
   ok('sql: the migration runs again cleanly', (() => { try { pg.migrate('20261109160000_account_profile.sql'); return true; } catch (e) { return String(e.stderr || e).slice(0, 200); } })());
   // the fixture the other SQL tests use: a new profile there is finished
-  const pg2 = await startPg({ db: 'account_fixture' });
+  const pg2 = await startPg({ db: process.env.PG_DB ? process.env.PG_DB + '_fx' : 'account_fixture' });
   const fx = pg2.one(`insert into auth.users (email, raw_user_meta_data) values ('fix@x.invalid', '{"username":"fix"}') returning id`);
   ok('the tests\' fixture finishes a new account (so the other SQL tests start from players who may play)', JSON.parse(pg2.one('select public.account_status()', fx)).ready === true);
 }
