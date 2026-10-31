@@ -17,7 +17,7 @@ export const LEGAL = {
   minAge: 13,
   reviewed: false,
   FILL: {
-    CONTACT_EMAIL: '[CONTACT EMAIL: TO BE FILLED IN BY ROY]',
+    CONTACT_EMAIL: 'serpents-oath@proton.me',
     GOVERNING_LAW: '[GOVERNING LAW AND COURTS: TO BE FILLED IN BY ROY]',
     OPERATOR: "[OPERATOR'S NAME: TO BE FILLED IN BY ROY] (\"The Serpent's Oath\" team)",
   },
