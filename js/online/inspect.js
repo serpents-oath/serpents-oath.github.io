@@ -145,7 +145,7 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     closeInfo();
     const p = player(id) || target;
     const W = gameWindow({ id: 'trinfo', title: t(IX.info), cls: 'trinfo', onClose: () => { info = null; closeEq(); sfx('inv_close'); } });
-    // Roy 29.10 (2): compact; Equipment is a small pixel arrow on the figure's outer side (the side it opens on; mirrored in Hebrew)
+    // Roy 29.10 (2): compact; Equipment is a small pixel arrow on the figure's outer side (the side it opens on)
     W.body.innerHTML = `<div class="trg-wrap"><div class="trg-facts"></div><div class="trg-figbox"><div class="trg-fig" data-nodrag title="${tx(IX.turn)}"><canvas aria-label="${esc(p.name)}"></canvas></div>
       <button type="button" class="trg-eq" data-a="equip" aria-controls="treqwin" aria-expanded="false" title="${tx(IX.eqShow)}" aria-label="${tx(IX.eqShow)}"><svg viewBox="0 0 5 9" width="10" height="18" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 0h1v9H0zM1 1h1v7H1zM2 2h1v5H2zM3 3h1v3H3zM4 4h1v1H4z"/></svg></button></div></div>`;
     info = { id, W, sig: '' };
@@ -162,7 +162,7 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     fig.addEventListener('dblclick', () => { if (pv) { pv.state.yaw = 0; draw(); } });
     W.el.querySelector('.trg-eq').addEventListener('click', () => { sfx('ui'); if (eq?.id === id) closeEq(); else openEq(id); });
     rigK = ''; renderInfo();
-    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 + (document.documentElement.dir === 'rtl' ? 165 : -165), Math.max(60, (innerHeight - r.height) / 2 - 30)); // (room beside it for Equipment)
+    const r = W.el.getBoundingClientRect(); if (!W.win.restore()) W.win.place((innerWidth - r.width) / 2 - 165, Math.max(60, (innerHeight - r.height) / 2 - 30)); // (room beside it for Equipment)
     sfx('inv_open');
     return info;
   }
@@ -194,9 +194,9 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
     W.body.addEventListener('focusin', (e) => { const r = e.target.closest('.treq-row'); if (r) tip(r); });
     W.body.addEventListener('focusout', () => ui()?.itemTipHide?.());
     renderEq();
-    // beside the Info window (after it: to its right, in Hebrew to its left)
-    const a = info?.W.el.getBoundingClientRect(), r = W.el.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
-    const after = a && (rtl ? a.left - r.width - 10 : a.right + 10), before = a && (rtl ? a.right + 10 : a.left - r.width - 10);
+    // beside the Info window (after it: to its right, in every language)
+    const a = info?.W.el.getBoundingClientRect(), r = W.el.getBoundingClientRect();
+    const after = a && a.right + 10, before = a && a.left - r.width - 10;
     const fits = (x) => x != null && x >= 0 && x + r.width <= innerWidth;
     if (!W.win.restore()) W.win.place(!a ? (innerWidth - r.width) / 2 : fits(after) ? after : fits(before) ? before : after, a ? a.top : 80);
     sfx('inv_open');

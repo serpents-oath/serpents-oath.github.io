@@ -312,7 +312,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   // temple's far end to the sea on the open side. A height field lit from the light's side (the slope's folds in light and
   // shade, dithered between five tones of grass), stone breaking through with a lit top and a dark foot, a farther ridge
   // in the haze above it, cypresses and olives throwing their shadows, nearer things larger and clearer.
-  // In the harbour's pixels (640 x 360), as drawn in Latin order (mirrored on screen in Hebrew).
+  // In the harbour's pixels (640 x 360), as drawn (the same on screen in every language).
   const SKY = [[642, 18], [612, 22], [586, 34], [548, 46], [512, 66], [470, 88], [420, 108], [366, 130], [318, 152], [272, 170], [232, 188], [198, 210], [168, 236], [146, 258], [126, 280], [112, 300], [100, 330], [94, 362]];
   const skyY = (xq) => { for (let i = 1; i < SKY.length; i++) if (xq >= SKY[i][0]) { const [x0, y0] = SKY[i - 1], [x1, y1] = SKY[i]; return y0 + (y1 - y0) * (xq - x0) / (x1 - x0); } return H + 1; };
   const ridgeY = (xq) => skyY(xq) - 26 - 16 * noise(xq / 40, 3) - 10 * noise(xq / 13, 7); // the farther ridge

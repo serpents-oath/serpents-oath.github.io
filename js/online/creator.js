@@ -7,7 +7,7 @@
 // Create stays shut until the name in the field is available. Create asks once more (the name is for good), then the server
 // makes the character (create_character: everything checked again there), the game paints its portrait for the website
 // (portrait.js, set_character_portrait) and the sanctuary opens with the new hero chosen.
-// Keys: up / down move between the rows, left / right change a row's choice (mirrored in Hebrew), Enter checks the name or
+// Keys: up / down move between the rows, left / right change a row's choice, Enter checks the name or
 // presses a button, Esc leaves a field, closes the window or goes back. The mouse: every choice, button and the hero.
 // uilang (Roy 27.10 07:30): the choices are one large window floating over the sanctuary (the game's window language,
 // style.css uilang), not a half-screen drawer; the camera comes closer (the harbour and the temple at 3x instead of 2x, so not
@@ -31,10 +31,9 @@ const PREV = [80, 144], FRAME = 2.8; // the new hero: 2.8 m from the feet up in 
 const ZOOM = 1.5, PX = 3; // the stage drawn 1.5 times larger: a canvas pixel of the harbour and the temple is 3 css pixels (2 on the select)
 const HERO_AT = [330, 600]; // where the hero's feet go on the 1280 x 720 stage: left of the window, near the foot (Roy 27.10 07:41: the window on the RIGHT in every language)
 
-// ctx: client, sfx, temple, rtl(), cssX(scene x), still, back(), made(row, note)
+// ctx: client, sfx, temple, cssX(scene x), still, back(), made(row, note)
 export function openCreator(scene, ctx) {
   const st = { a: { ...VAL_LOOK }, name: '', status: '', rule: '', err: '', checkedFor: null, busy: false, modal: false, yaw: 0, yawTo: 0, focusRow: 0, phase: '' };
-  const rtl = ctx.rtl;
   const HS = heroStage({ size: PREV, frame: FRAME });
   HS.light(ctx.temple.palette);
   // the camera: the stage (the harbour and the temple canvases) scaled by ZOOM about a point chosen so that one bay's plinth lands at
@@ -50,9 +49,9 @@ export function openCreator(scene, ctx) {
     return { i, O, at, miss: Math.hypot(at[0] - T[0], at[1] - T[1]) };
   }).sort((a, b) => a.miss - b.miss)[0];
   const stageEl = scene.closest('.hstage');
-  // the scale as a transform from the top-left corner (in Hebrew the canvases are mirrored as well: scaleX(-1) after the shift)
-  const tx = rtl() ? W * ZOOM - (ZOOM - 1) * cam.O[0] : -(ZOOM - 1) * cam.O[0], ty = -(ZOOM - 1) * cam.O[1];
-  stageEl?.style.setProperty('--cz', `translate(${tx}px, ${ty}px) scale(${ZOOM})${rtl() ? ' scaleX(-1)' : ''}`);
+  // the scale as a transform from the top-left corner
+  const tx = -(ZOOM - 1) * cam.O[0], ty = -(ZOOM - 1) * cam.O[1];
+  stageEl?.style.setProperty('--cz', `translate(${tx}px, ${ty}px) scale(${ZOOM})`);
   let rig = null, rigKey = '';
   // the idle (Roy 29.10: "she shouldn't just stand there": she looks round, shifts her weight, examines and plays with her
   // weapon, selectposes.js creatorIdle): its clock lives here, not on the rig, so a new look goes on in the same moment.
@@ -155,7 +154,7 @@ export function openCreator(scene, ctx) {
           ${statusHTML()}</div></div>
         <div class="cfoot"><button type="button" class="cbtn go" data-a="create" ${canCreate() ? '' : 'disabled aria-disabled="true"'}>${icon('plus')}${ot('createGo')}</button>
         ${st.phase ? `<p class="cphase" role="status">${icon('hourglass')}${esc(st.phase)}</p>` : ''}
-        <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint(rtl() ? '→ ←' : '← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div></div>
+        <div class="ckeys">${hint('↑ ↓', ot('keysRows'))}${hint('← →', ot('keysPick'))}${hint('Enter', ot('check'))}${hint('Esc', ot('back'))}</div></div>
       </div>
       <div class="cstage" style="left:${cam.at[0] - PREV[0] * PX / 2}px;top:${cam.at[1] - HS.foot * PX}px;width:${PREV[0] * PX}px;height:${PREV[1] * PX}px"></div>
       <div class="cturn" style="left:${cam.at[0] - 110}px;top:${Math.min(H - 50, cam.at[1] + 44)}px">
@@ -275,8 +274,8 @@ export function openCreator(scene, ctx) {
     if (a === 'create') return askCreate();
     if (a === 'cancel') return closeConfirm();
     if (a === 'confirm') return create();
-    if (a === 'turnL') return turn(rtl() ? 1 : -1);
-    if (a === 'turnR') return turn(rtl() ? -1 : 1);
+    if (a === 'turnL') return turn(-1);
+    if (a === 'turnR') return turn(1);
   }
 
   // ---- the keys (the sanctuary hands them on while this is open)
@@ -299,9 +298,9 @@ export function openCreator(scene, ctx) {
     }
     if (k === 'Escape' || (k === 'Backspace' && !a?.matches?.('input'))) { stop(); return act('back'); }
     const side = k === 'ArrowLeft' ? -1 : k === 'ArrowRight' ? 1 : 0;
-    if (a?.classList.contains('crow') && side) { stop(); if (!st.busy) stepRow(a.dataset.row, rtl() ? -side : side); return; }
+    if (a?.classList.contains('crow') && side) { stop(); if (!st.busy) stepRow(a.dataset.row, side); return; }
     if (side && (a?.dataset?.a === 'turnL' || a?.dataset?.a === 'turnR')) { stop(); turn(side); focusAt(box.querySelector(`[data-a=${side < 0 ? 'turnL' : 'turnR'}]`)); return; }
-    if (side && (a?.dataset?.a === 'check')) { stop(); if (side === (rtl() ? 1 : -1)) focusAt(box.querySelector('input[name=cname]')); return; }
+    if (side && (a?.dataset?.a === 'check')) { stop(); if (side === -1) focusAt(box.querySelector('input[name=cname]')); return; }
     if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); return move(k === 'ArrowDown' ? 1 : -1); }
     if (k === 'Tab') return; // (the browser's own order)
     if (k === 'Enter' || k === ' ') {

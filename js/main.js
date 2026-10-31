@@ -2164,7 +2164,7 @@ function togglePause(tab, mode) {
     if (g.online) { ui.toast?.(t({ he: 'שומרים…', en: 'Saving…', es: 'Guardando…' }), 4000); try { await g.onlineProgress?.flush(); await g.online.leave(g.state === 'play' ? saveRecord() : null); } finally { location.reload(); } return; }
     autosave(); setTimeout(() => location.reload(), 900);
   };
-  // the topics: a click, or the arrow keys / Home / End on the row (right-to-left in Hebrew), as the satchel's tabs
+  // the topics: a click, or the arrow keys / Home / End on the row (left to right in every language), as the satchel's tabs
   const tabs = [...o.querySelectorAll('.ptab')];
   const show = (id, focus) => {
     pauseTab = id; try { localStorage.setItem(PAUSE_TAB_KEY, id); } catch { /* */ }
@@ -2175,9 +2175,8 @@ function togglePause(tab, mode) {
   tabs.forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab !== pauseTab) { audio.sfxPlay('ui'); show(b.dataset.tab); } }));
   o.querySelector('.ptabs').addEventListener('keydown', (e) => {
     const i = tabs.indexOf(document.activeElement); if (i < 0) return;
-    const rtl = document.documentElement.dir === 'rtl';
     let n = null;
-    if (e.key === 'ArrowRight') n = i + (rtl ? -1 : 1); else if (e.key === 'ArrowLeft') n = i + (rtl ? 1 : -1);
+    if (e.key === 'ArrowRight') n = i + 1; else if (e.key === 'ArrowLeft') n = i - 1;
     else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = tabs.length - 1;
     if (n == null) return;
     e.preventDefault(); e.stopPropagation(); n = (n + tabs.length) % tabs.length; show(tabs[n].dataset.tab, true);

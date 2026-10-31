@@ -138,7 +138,7 @@ export function createScene(canvas, { hour } = {}) {
 
 // V on the cliff, seen from behind looking out to sea: the game's own model and pixel look (render.js), lit by the hour's light
 // She turns to the light that is up (lightAt): the body toward its side, the head a little further and up toward its height.
-// Seen from behind, so the turn is held to well short of a profile. (In Hebrew the stage mirrors the sea and V together.)
+// Seen from behind, so the turn is held to well short of a profile.
 export function vFacing(P) {
   const L = lightAt(P); if (!L) return { yaw: Math.PI - .25, head: 0, tilt: 0, which: null };
   const dx = L.x - V_AT[0], up = Math.max(0, V_AT[1] - L.y);

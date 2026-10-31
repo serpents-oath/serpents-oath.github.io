@@ -422,7 +422,7 @@ export function createHome(root, opts) {
     if (!el.isConnected || st.screen === 'loading') return;
     if (opts.busy?.()) return; // the settings, keys or how-to window is open over the home: it has the keys
     const list = focusables(); if (!list.length) return;
-    const i = list.indexOf(document.activeElement), k = e.key, rtl = document.documentElement.dir === 'rtl';
+    const i = list.indexOf(document.activeElement), k = e.key;
     // a text field keeps its keys (letters, Space, Backspace, the side arrows); Enter signs in, up / down move, Esc leaves the field
     if (e.target.matches?.('input, select')) {
       e.stopPropagation();
@@ -447,7 +447,6 @@ export function createHome(root, opts) {
       if (b.dataset.a === 'login') { if (!e.repeat) submit(); return; }
       if (!e.repeat) act(b.dataset.a, b);
     }
-    void rtl;
   }
   function onKeyUp(e) { if (e.key === 'Enter' || e.key === ' ') holdStop(); }
   addEventListener('keydown', onKey, true); addEventListener('keyup', onKeyUp, true);
