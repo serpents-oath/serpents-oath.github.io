@@ -254,7 +254,7 @@ try {
   await page.click('#hm-acts [data-a=launch-dismiss]');
   fa.hercules = 'absent';
   await page.click('#online');
-  await waitFor(() => gameWin(app), { what: 'online game (server without hercules_attest)' });
+  await waitFor(async () => gameWin(app) && (await M(app)).state === 'GAME_READY', { what: 'online game (server without hercules_attest)', timeout: 90000 });
   check('a server without hercules_attest yet (the migration not applied): ONLINE still starts (noted, not fatal)', true);
   await closeGame(app, page);
   fa.hercules = 'ok';
