@@ -184,8 +184,10 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (Math.abs(p - push) > .5 || Math.abs(f - fit) > .001) { push = p; fit = f; ui.style.setProperty('--o8-push', Math.round(p) + 'px'); ui.style.setProperty('--o8-fit', f.toFixed(3)); }
     let ceil = 0;
     for (const s of ['#minimap', '#hud .hudbtns', '#hudfold', '#objective', '#tracker']) { const r = shown(document.querySelector(s)); if (r && r.left < cr.right && r.right > cr.left && r.top < cr.bottom && r.bottom > ceil) ceil = r.bottom; }
-    el.style.setProperty('--chat-room', Math.max(72, Math.round(cr.bottom - ceil - 10)) + 'px');
+    const room = Math.max(72, Math.round(cr.bottom - ceil - 10)) + 'px';
+    if (room !== lastRoom) { lastRoom = room; el.style.setProperty('--chat-room', room); } // (Perf, Roy 31.10: written only when it changes)
   }
+  let lastRoom = '';
   // Roy 31.10: the field open but empty and nothing said or typed for half a minute: the whole chat goes away
   let lastAct = Date.now();
   const touch = () => { lastAct = Date.now(); };

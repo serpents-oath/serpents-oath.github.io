@@ -45,8 +45,14 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
     T.bub.hidden = false; T.bub.classList.remove('out'); void T.bub.offsetWidth; T.bub.classList.add('in');
     T.bubT = performance.now() + Math.min(OH.bubbleMax, Math.max(OH.bubbleMin, 2600 + s.length * 70));
   }
-  function setOverhead(cid, o = {}) { optsBy.set(cid, { ...optsBy.get(cid), ...o }); return tag(cid === rt.meId() ? 'me' : cid).el; }
+  function setOverhead(cid, o = {}) {
+    // (social/index.js sets every listed player's line on every players' update, i.e. each frame in a crowd: no change, no new object)
+    const was = optsBy.get(cid); let same = !!was; if (was) for (const k in o) if (was[k] !== o[k]) { same = false; break; }
+    if (!same) optsBy.set(cid, { ...was, ...o });
+    return tag(cid === rt.meId() ? 'me' : cid).el;
+  }
 
+  const hide = (T) => { if (T.off !== true) { T.off = true; T.el.hidden = true; } };
   function update() {
     const cam = g.R?.camera, W = innerWidth, H = innerHeight, list = rt.players(), now = performance.now(), me = g.player;
     if (!cam || !me) { layer.hidden = true; return; }
@@ -54,15 +60,19 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
     const seen = new Set();
     const place = (id, obj, info) => {
       const T = tag(id); seen.add(id);
-      obj.updateMatrixWorld?.();
+      // (Perf, Roy 31.10: the root's own place only; updateMatrixWorld() walked the whole rig, ~460 parts, again each frame)
+      if (obj.parent?.isScene) { if (obj.matrixAutoUpdate) obj.updateMatrix(); obj.matrixWorld.copy(obj.matrix); } else obj.updateWorldMatrix?.(true, false);
       v.setFromMatrixPosition(obj.matrixWorld); v.y += OH.head * (obj.scale?.y || 1);
       const d = Math.hypot(v.x - me.pos.x, v.z - me.pos.z);
       v.project(cam);
       const off = v.z > 1 || v.z < -1 || d > OH.hideAt || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2;
-      if (off) { T.el.hidden = true; return; }
-      T.el.hidden = false;
-      T.el.style.transform = `translate(${Math.round((v.x * .5 + .5) * W)}px, ${Math.round((-v.y * .5 + .5) * H)}px)`;
-      T.el.style.opacity = d <= OH.fadeFrom ? '' : String(Math.max(0, 1 - (d - OH.fadeFrom) / (OH.hideAt - OH.fadeFrom)).toFixed(2));
+      if (off) { hide(T); return; }
+      if (T.off !== false) { T.off = false; T.el.hidden = false; }
+      // (only what changed is written: a style write each frame per tag kept the browser restyling the layer)
+      const tr = `translate(${Math.round((v.x * .5 + .5) * W)}px, ${Math.round((-v.y * .5 + .5) * H)}px)`;
+      if (T.tr !== tr) { T.tr = tr; T.el.style.transform = tr; }
+      const op = d <= OH.fadeFrom ? '' : String(Math.max(0, 1 - (d - OH.fadeFrom) / (OH.hideAt - OH.fadeFrom)).toFixed(2));
+      if (T.op !== op) { T.op = op; T.el.style.opacity = op; }
       const o = optsBy.get(id === 'me' ? rt.meId() : id) || {};
       const emblem = okEmblem(o.emblem ?? info.guild_emblem), guild = o.guild || info.guild_name || '';
       // Roy 28.10 ("each other's HP"): every other player near shows how much life they have, a thinner, quieter bar than
@@ -77,13 +87,13 @@ export function createOverhead(g, rt, avatars, root = document.getElementById('u
         T.el.classList.toggle('party', party && hpOn); T.el.classList.toggle('guilded', !!(emblem || guild));
         T.hp.hidden = !hpOn;
       }
-      if (hpOn) { const f = Math.max(0, Math.min(1, info.hp / info.maxHp)); T.fill.style.width = (f * 100).toFixed(1) + '%'; T.hp.classList.toggle('low', f < .3); }
+      if (hpOn) { const f = Math.max(0, Math.min(1, info.hp / info.maxHp)), w = (f * 100).toFixed(1) + '%'; if (T.w !== w) { T.w = w; T.fill.style.width = w; T.hp.classList.toggle('low', f < .3); } }
     };
     if (me.rig?.root) { const mine = rt.me() || {}; place('me', me.rig.root, { name: mine.name, hp: mine.hp, maxHp: mine.maxHp, guild_emblem: mine.guild_emblem, guild_name: mine.guild_name }); }
     for (const [id, p] of list) { const o = rt.playerEntity(id); if (o) place(id, o, p); }
     for (const [id, T] of tags) {
       if (T.bubT && now > T.bubT) { T.bubT = 0; T.bub.classList.remove('in'); T.bub.classList.add('out'); setTimeout(() => { if (!T.bubT) T.bub.hidden = true; }, 600); }
-      if (!seen.has(id)) { T.el.hidden = true; if (!list.has(id) && id !== 'me') { T.el.remove(); tags.delete(id); } }
+      if (!seen.has(id)) { hide(T); if (!list.has(id) && id !== 'me') { T.el.remove(); tags.delete(id); } }
     }
   }
 
