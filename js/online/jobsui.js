@@ -12,6 +12,7 @@ import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { ITEMS } from '../weapons.js';
 import { JX } from './jobs.js';
+import { installJobTree } from './jobtreeui.js'; // Roy 31.10: the skills window shows the active job's tree (no job: only the starting skill)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const UX = {
@@ -80,7 +81,8 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
   const prevUse = g.onUseItem;
   g.onUseItem = (id, ...a) => (id === 'lethe_water' ? (askLethe(), true) : prevUse?.(id, ...a));
 
-  // ---- the skills window's job bar
+  // ---- the skills window: the active job's tree (jobtreeui.js), and its job bar
+  installJobTree(g, { ui, J });
   const prevOpen = ui.openSkills;
   ui.openSkills = (...a) => { const r = prevOpen.apply(ui, a); jobBar(); return r; };
   function jobBar() {

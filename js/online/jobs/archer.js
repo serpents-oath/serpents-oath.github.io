@@ -46,6 +46,7 @@ import { ARROW_RECIPES } from '../jobshops.js';
 import { ARC_ULT_QUEST, installArcherQuests } from './archer_quests.js';
 import { priceOf } from '../skillecon.js';
 import { ARC, ULTS, FREE_BY_TIER, MASTERY, ARC_STATUS, TIER_MUL, SCYTHIAN_EVERY } from './archer_data.js';
+import { installArcherArrows, flyArrow as zapArrow } from './archer_arrows.js'; // Roy 31.10: every archer skill an arrow
 
 const PI = Math.PI, TAU = PI * 2;
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -406,9 +407,11 @@ const RUN = {
   },
   arc_caltrops(c) {
     const p = c.p, e = c.e, h = e.hits[0], life = h.n * h.every + .3;
-    play('throw', .8);
+    play('bow_draw', { sp: 1.4 });
     runStd(c, {
       telegraph() {},
+      // Roy 31.10 (every archer skill an arrow): the caltrops ride an arrow that bursts where it lands
+      windup(c) { c.at(.12, null, () => { const pt = c.point || ahead(p, 8, 0); play('bow_twang', .9); flyArrow(c, hand(p), { x: pt.x, y: gyAt(c, pt.x, pt.z, pt.y) + .3, z: pt.z }, { speed: 36, arc: 1.6, trail: '#d8a860', look: LOOK.glass, launched: true }); }); },
       impact(c, hh, ctr, foes, i) {
         if (i === 0) {
           // the field: a scatter of bronze caltrops glinting on the ground for its whole life
@@ -427,7 +430,8 @@ const RUN = {
   },
   arc_eagle_eye(c) {
     const p = c.p, g = c.g, S = ARC_STATUS.eagle;
-    play('magic', .7); play('bell', .4);
+    play('bow_twang', .9); play('magic', .7); play('bell', .4);
+    flyArrow(c, hand(p), { x: p.pos.x, y: p.pos.y + 4.2, z: p.pos.z }, { speed: 30, trail: '#d8f4ff', look: LOOK.star, launched: true }); // (Roy 31.10: the eagle is an arrow loosed skyward)
     // the eagle: a bird of light wheeling over her
     const bird = new THREE.Group(), m = glow('#d8f4ff', .85); boxM(bird, .2, .12, .5, m, 0, 0, 0); const wl = boxM(bird, .9, .04, .24, m, -.5, 0, 0), wr = boxM(bird, .9, .04, .24, m, .5, 0, 0);
     c.kit.add(bird, 1.6, (en) => { const a = en.t * 3; bird.position.set(p.pos.x + Math.sin(a) * 2.2, p.pos.y + 4 + Math.sin(en.t * 5) * .2, p.pos.z + Math.cos(a) * 2.2); bird.rotation.y = a + PI / 2; wl.rotation.z = Math.sin(en.t * 12) * .5; wr.rotation.z = -wl.rotation.z; }).launched = true;
@@ -436,7 +440,7 @@ const RUN = {
       let n = 0;
       for (const e of g.enemies || []) { if (e.dead || flat(e.pos, p.pos) > S.r) continue; if (e.hidden || e.state === 'lurk') { e.hidden = false; if (e.state === 'lurk') e.state = 'idle'; n++; g.floatAt?.(e.pos, L('נחשף!', 'Revealed!'), 'miss', (e.T?.height || 2) + .4); } e.revealUntil = Math.max(e.revealUntil || 0, now() + S.dur); }
       const fs = c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: S.r, cap: S.n });
-      for (const f of fs) { ARS.eagle(g, f); bolt(c.kit, { x: p.pos.x, y: p.pos.y + 4, z: p.pos.z }, chest(f), '#d8f4ff', .25, .04); }
+      for (const f of fs) { ARS.eagle(g, f); flyArrow(c, { x: p.pos.x, y: p.pos.y + 4, z: p.pos.z }, chest(f), { speed: 50, trail: '#d8f4ff', look: LOOK.star, launched: true }); }
       g.floatAt?.(p.pos, fs.length ? L(`עין הנשר (${fs.length})`, `Eagle Eye (${fs.length})`) : L('עין הנשר', 'Eagle Eye'), 'exp', 2.8);
       void n;
     });
@@ -465,6 +469,7 @@ const RUN = {
     const p = c.p, g = c.g, e = c.e, h = e.hits[0], LIFE = h.at + (h.n - 1) * h.every + 4.6; // (+4 s of slack for the run to its prey; it leaves .6 s after its last bite)
     play('magic', .9); play('bell', .5);
     const dog = houndMesh('#dfe8ff', 1.1), pos = V3(p.pos.x - Math.sin(p.facing) * 1.2 + Math.cos(p.facing) * 1.2, p.pos.y, p.pos.z - Math.cos(p.facing) * 1.2 - Math.sin(p.facing) * 1.2);
+    flyArrow(c, hand(p), { x: pos.x, y: pos.y + .2, z: pos.z }, { speed: 30, arc: .8, trail: '#dfe8ff', look: LOOK.moon, launched: true }); play('bow_twang', .8); // (Roy 31.10: the hound leaps out of a silver arrow)
     c.kit.runes(pos, { n: 5, r: .9, color: '#dfe8ff', life: .9, rise: 1 }); c.kit.flash({ x: pos.x, y: pos.y + .8, z: pos.z }, { color: '#ffffff', r: 1.6, life: .25 });
     let bites = 0, next = h.at, prey = null, face = p.facing, gone = null;
     const ent = c.kit.add(dog, LIFE, (en, k, dt) => {
@@ -570,7 +575,8 @@ const RUN = {
   },
   arc_laurel_wreath(c) {
     const p = c.p, g = c.g;
-    play('heal_call', .6); play('bell', .5);
+    play('bow_twang', .8); play('heal_call', .6); play('bell', .5);
+    flyArrow(c, hand(p), { x: p.pos.x, y: p.pos.y + 5, z: p.pos.z }, { speed: 28, trail: '#c8e070', look: LOOK.gold, launched: true }); // (Roy 31.10: a laurel arrow, its leaves fall into the wreath)
     // the wreath: a ring of gold leaves turning over her head while it lasts
     const grp = new THREE.Group(), m = glow('#c8e070', .9), m2 = glow('#ffd24a', .9);
     for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, l = boxM(grp, .12, .03, .2, i % 2 ? m : m2, Math.sin(a) * .32, 0, Math.cos(a) * .32); l.rotation.y = a + .6; }
@@ -647,6 +653,7 @@ const RUN = {
           const dog = houndMesh('#e8f4ff', 1.6), from = { x: f.pos.x - Math.sin(c.origin.f) * 6, y: f.pos.y + 9, z: f.pos.z - Math.cos(c.origin.f) * 6 };
           c.kit.add(dog, .55, (en, k) => { const q = Math.min(1, en.t / .48); dog.position.set(from.x + (f.pos.x - from.x) * q, from.y + (f.pos.y + .2 - from.y) * q * q, from.z + (f.pos.z - from.z) * q); dog.rotation.y = c.origin.f; dog.rotation.x = .6 * (1 - q); runLegs(dog, en.t, 1); if (Math.random() < .8) g.fx?.spawn?.(dog.position.clone().setY(dog.position.y + .6), 3, { colors: ['#ffffff', '#bfe4ff', '#e8f4ff'], speed: 1, life: .4, gravity: 0, size: .12 }); });
           c.kit.flash({ x: from.x, y: from.y, z: from.z }, { color: '#ffffff', r: 2.4, life: .3 });
+          flyArrow(c, from, { x: f.pos.x, y: f.pos.y + .4, z: f.pos.z }, { speed: 22, scale: 4, size: .2, trail: '#e8f4ff', look: LOOK.star, launched: true }); play('bow_twang', 1.2); // (Roy 31.10: the Dog Star is a giant arrow, the hound its flame)
         });
         void tg;
       },
@@ -662,7 +669,7 @@ const RUN = {
     c.kit.runes(p.pos, { n: 5, r: 1.2, color: '#e8f0ff', life: 1, rise: 1.4 });
     c.at(.25, 'launch', () => {
       const fs = c.core.targets({ kind: 'circle', x: p.pos.x, z: p.pos.z, r: S.r, cap: S.n });
-      for (const f of fs) { ARS.star(g, f); bolt(c.kit, { x: f.pos.x, y: f.pos.y + 12, z: f.pos.z }, chest(f), '#e8f0ff', .3, .05); c.kit.flash(chest(f), { color: '#ffffff', r: 1.2, life: .2 }); }
+      for (const f of fs) { ARS.star(g, f); flyArrow(c, { x: f.pos.x + .6, y: f.pos.y + 12, z: f.pos.z + .6 }, chest(f), { speed: 70, scale: 1.6, trail: '#e8f0ff', look: LOOK.star, launched: true }); c.kit.flash(chest(f), { color: '#ffffff', r: 1.2, life: .2 }); } // (Roy 31.10: arrows of starlight)
       g.floatAt?.(p.pos, L(`סימן הכוכבים (${fs.length})`, `Marked by the Stars (${fs.length})`), 'exp', 2.8);
       if (fs.length) play('thunder_bolt', .3);
     });
@@ -829,6 +836,7 @@ export function installJobArcher(g, { ui } = {}) {
     if (RESKIN_RUN[id]) PACKS[id] = { ...(PACKS[id] || {}), run: RESKIN_RUN[id] };
   }
   for (const id of ['skill_011', 'skill_006', 'skill_080', 'skill_023', 'skill_039', 'skill_062', 'skill_056', 'chain']) { const s = SKILLS[id], ov = JOB_SKILLS[id]; if (s && ov) { s.name = ov.name; if (s.cat) s.cat.name = ov.name; } }
+  installArcherArrows(g); // (after the names above: the reworked skills' online names, words and arrows)
   // (7.3 / 6.2a: the weapon each needs is the jobs.js lock's, from JOB_SKILLS; castSkill's own check stays out of it)
   for (const id of Object.keys(ARC)) { const s = SKILLS[id]; if (s) { s.needs = null; s.jobNeeds = ARC[id].needs || null; s.source = SRC; } }
   for (const id of Object.values(ULTS)) { const s = SKILLS[id]; if (s) { s.ult = true; if (s.cat) s.cat.slot = 'ult'; } }
@@ -919,7 +927,7 @@ export function installJobArcher(g, { ui } = {}) {
       cp0(e);
       if (!mine || !fx.chainArm || !alive(e)) return;
       const s = A.s, from = e.pos.clone();
-      if ((A.zaps = (A.zaps || 0)) < 5) { A.zaps++; g.hitEnemy(e, s.power, false, from, { skill: true, el: 'lightning', knock: .1, stun: s.stun, chainZap: true }); bolt(g.skillCore.kit, { x: e.pos.x, y: e.pos.y + 6, z: e.pos.z }, chest(e), '#a8d8ff', .2, .06); }
+      if ((A.zaps = (A.zaps || 0)) < 5) { A.zaps++; g.hitEnemy(e, s.power, false, from, { skill: true, el: 'lightning', knock: .1, stun: s.stun, chainZap: true }); bolt(g.skillCore.kit, { x: e.pos.x, y: e.pos.y + 6, z: e.pos.z }, chest(e), '#a8d8ff', .2, .06); zapArrow(g.skillCore.kit, { x: e.pos.x + .4, y: e.pos.y + 6, z: e.pos.z + .4 }, chest(e), { look: LOOK.bolt, speed: 70, trail: '#a8d8ff' }); }
       let n = 0;
       for (const m of g.enemies || []) { if (m === e || !alive(m) || n >= 4 || flat(m.pos, e.pos) > 12 || !marked(m)) continue; n++; bolt(g.skillCore.kit, chest(e), chest(m), '#a8d8ff', .25, .05); g.hitEnemy(m, s.power * .6, false, from, { skill: true, el: 'lightning', stun: s.stun, chainZap: true }); }
     };
