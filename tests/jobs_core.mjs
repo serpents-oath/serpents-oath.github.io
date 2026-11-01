@@ -134,7 +134,7 @@ if (want('game')) {
       const later = new Set([...Object.keys(window.__g.mage?.NEW || {}), ...Object.keys(window.__g.jobWarrior?.NEW || {}), ...Object.entries(SKILLS).filter(([, s]) => s.phase7 || s.jobArc).map(([id]) => id)]).size; // phase 7: the mage's NEW and every job's phase7-flagged skills and the archer's jobArc ones
       return { n: Object.keys(SKILLS).length, later, ex: ex.length, missing: ex.filter((id) => !SKILLS[id]), touched: Object.values(SKILLS).filter((s) => 'job' in s || 'path' in s).length };
     });
-    ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills + phase 7\'s new ones; no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 + ov.later && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
+    ok('game: online the skill table is untouched (155 + phase 6\'s 15 new job-1 skills + phase 7\'s new ones; no job/path fields); the overlay\'s existing ids are all real', ov.n === 155 + 15 + ov.later + 1 /* (+ the Switch Main skill, online/jobswitch.js) */ && ov.touched === 0 && !ov.missing.length && ov.ex > 100, ov);
     const pre = await page.evaluate(() => { const g = __g, J = g.jobs, H = g.hero; return { skills: H.skills.slice(), locks: H.skills.filter((s) => J.skillLock(s)).length, drachma: H.items.drachma | 0 }; });
     ok('game 17.4: before a first job nothing is locked', pre.locks === 0 && pre.skills.length > 0, pre);
     // a first job: other jobs' skills grey, a refund for the ones she paid for
@@ -203,7 +203,7 @@ if (want('game')) {
       const cd = await J.switchMain({ instant: true });
       return { ok: r.ok, before, after, sameInv: inv0 === inv1, cd: cd.code };
     });
-    ok('game 5.3: Switch Main: archer 30, its own (empty) page, its own skills and bar', sw.ok && sw.after.job === 'archer' && sw.after.level === 30 && Object.values(sw.after.alloc).every((v) => v === 0) && sw.after.slots.every((s) => !s) && sw.after.title === 'Hunter', sw.after);
+    ok('game 5.3: Switch Main: archer 30, its own (empty) page, its own skills and bar', sw.ok && sw.after.job === 'archer' && sw.after.level === 30 && Object.values(sw.after.alloc).every((v) => v === 0) && sw.after.slots.every((s) => !s || s === 'switch_main') && sw.after.title === 'Hunter', sw.after);
     ok('game 5.5: the linked gear set changed to Set 2 with it', sw.before.set === 0 && sw.after.set === 1);
     ok('game 5.3: the satchel is shared (weapons, gear, items the same)', sw.sameInv);
     ok('game 5.3: again at once -> refused (10 s)', sw.cd === 'cd');

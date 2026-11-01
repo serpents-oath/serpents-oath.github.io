@@ -144,21 +144,42 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
     setTimeout(() => o.querySelector('[data-a=cancel]')?.focus(), 30);
   }
 
-  // ---- Switch Main's 1.5 s: two serpents of light round her, then the seal flares
+  // ---- Switch Main (Roy 1.11): she leaps, spins once in the air and lands as the other job (about 1.15 s). The model/gear swap
+  // (jobs.js) is made at the top of the spin, a small flash marks it; the landing finishes the turn. While it runs she answers no key
+  // and nothing can hit her (entities.js Player fxLock: no input, inv held). switchStart() returns {peak, land(ok), abort()}:
+  // peak: a promise, true once she hangs at the top (it holds there until the server has answered), false if cut short; land(ok):
+  // the swap is made, flash and come down; abort(): the server said no, she drops back with nothing changed.
+  const SPIN_T = 1.15, JUMP_H = 1.5;
   g.jobsFx = {
     switchStart() {
-      const p = g.player; if (!p || !g.fx) return; let k = 0;
+      const p = g.player; if (!p) return null;
+      let t = 0, released = false, done = false, hold = 0, resolvePeak; const peak = new Promise((r) => { resolvePeak = r; });
+      const end = () => { done = true; p.fxLift = 0; p.fxSpin = 0; p.fxLock = false; };
       sfx('fast_travel', { vol: .5 });
+      p.fxLock = true; p.fxLift = 0; p.fxSpin = 0;
       (g.updaters ||= []).push({ fn: (dt) => {
-        k += dt; if (k > 1.5 || !g.player) return false;
-        for (let i = 0; i < 2; i++) {
-          const a = k * 7 + i * Math.PI, r = 1.1 - k * .25, y = .2 + k * 1.1;
-          g.fx.spawn(new THREE.Vector3(p.pos.x + Math.sin(a) * r, p.pos.y + y, p.pos.z + Math.cos(a) * r), 2, { colors: i ? ['#34d1bf', '#bff6ee'] : ['#e2ad48', '#fbe7a1'], speed: .4, life: .5, gravity: -1, size: .12 });
+        if (done) return false;
+        if (!g.player || g.player !== p) { end(); resolvePeak(false); return false; }
+        const half = SPIN_T / 2;
+        if (!released) { t = Math.min(t + dt, half); if (t >= half) { if (!peak.settled) { peak.settled = true; resolvePeak(true); } hold += dt; if (hold > 8) { end(); resolvePeak(false); return false; } } } // (waits at the top for the server)
+        else t = Math.min(SPIN_T, t + dt);
+        const u = Math.min(1, t / SPIN_T), e = u * u * (3 - 2 * u);
+        p.fxSpin = e * Math.PI * 2; p.fxLift = JUMP_H * 4 * u * (1 - u);
+        p.inv = Math.max(p.inv, .2);
+        if (!released || t < SPIN_T) {
+          if (Math.random() < .6) g.fx?.spawn(new THREE.Vector3(p.pos.x + (Math.random() - .5) * .8, p.pos.y + p.fxLift + .2 + Math.random() * 1.3, p.pos.z + (Math.random() - .5) * .8), 1, { colors: u < .5 ? ['#e2ad48', '#fbe7a1'] : ['#34d1bf', '#bff6ee'], speed: .5, life: .45, gravity: -1, size: .11 });
         }
+        if (released && t >= SPIN_T) { end(); p.inv = Math.max(p.inv, .3); if (g.cam) g.cam.kick = 1; return false; }
         return true;
       } });
+      return {
+        peak,
+        land(ok) { if (done) return; released = true; if (ok) this.flash(); },
+        abort() { if (done) return; end(); resolvePeak(false); },
+        flash() { const q = new THREE.Vector3(p.pos.x, p.pos.y + p.fxLift + 1, p.pos.z); sfx('levelup', { vol: .7 }); g.fx?.spawn(q, 30, { colors: ['#fbe7a1', '#e2ad48', '#34d1bf', '#ffffff'], speed: 3.2, life: .7, gravity: -1, spread: 1 }); },
+      };
     },
-    switchEnd(ok) {
+    switchEnd(ok) { // (no animation: the tests' instant switch)
       const p = g.player; if (!ok || !p || !g.fx) return;
       sfx('levelup', { vol: .7 });
       g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 36, { colors: ['#fbe7a1', '#e2ad48', '#34d1bf'], speed: 4, life: .9, gravity: -2, spread: 1.2 });

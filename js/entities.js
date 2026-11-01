@@ -120,7 +120,7 @@ export class Actor {
     this.anim = { moving: false }; this.knock = new THREE.Vector3(); this.hitT = 0;
     g.scene.add(rig.root); this.sync();
   }
-  sync() { this.rig.root.position.set(this.pos.x, this.pos.y + this.hop, this.pos.z); this.rig.root.rotation.y = this.facing; }
+  sync() { this.rig.root.position.set(this.pos.x, this.pos.y + this.hop, this.pos.z); this.rig.root.rotation.y = this.facing + (this.fxSpin || 0); }
   // move with the terrain's rules; returns false when completely blocked
   moveBy(dx, dz) {
     // long strides (the speed cheat) go in short steps so walls, slopes and water still stop her
@@ -297,6 +297,7 @@ export class Player extends Actor {
   }
   update(dt, ctl) {
     const g = this.g, st = this.style;
+    if (this.fxLock) { ctl = null; this.inv = Math.max(this.inv, .2); } // Switch Main's jump and spin (jobsui.js): she answers no key and nothing can hit her
     this.inv = Math.max(0, this.inv - dt); this.rollCd = Math.max(0, this.rollCd - dt);
     this.atkCd = Math.max(0, this.atkCd - dt); this.comboWin = Math.max(0, this.comboWin - dt);
     this.hitT = Math.max(0, this.hitT - dt); this.atkBuf = Math.max(0, this.atkBuf - dt); this.calmT += dt;
@@ -467,7 +468,7 @@ export class Player extends Actor {
     { const u = this.hitT > 0 ? 1 - this.hitT / (this.hitDur || .25) : 1; this.anim.flinch = u < 1 && !swim && this.roll < 0 ? (u < .18 ? u / .18 : (1 - u) / .82) * (.09 + (this.hitW || 0) * .16) * (this.hitBack || 1) : 0; }
     // sink into deep-ish water a little
     if (!swim && this.skillT < 0 && this.lift) { this.lift = 0; if (this.g.cam) this.g.cam.kick = 1; }
-    this.hop = this.vertical(dt, swim, depth) + (swim ? 0 : this.lift || 0);
+    this.hop = this.vertical(dt, swim, depth) + (swim ? 0 : this.lift || 0) + (this.fxLift || 0); // (fxLift / fxSpin: the Switch Main jump and spin, jobsui.js)
     animateRig(this.rig, dt, this.anim);
     // lying in the water: the body tips forward around the hips
     this._tilt = (this._tilt || 0) + ((swim ? 1.3 : 0) - (this._tilt || 0)) * Math.min(1, dt * 7);

@@ -63,7 +63,7 @@ export const ULT_LEVEL = { oath: 14, rise: 18, hera: 24, zeus: 25, inferno: 32, 
 
 // a skill that came after this tree was drawn still gets a node (never orphaned): placed by what it does
 function guessBranch(s) {
-  if (s.buff || s.heal || s.guard || s.mount) return 'support';
+  if (s.buff || s.heal || s.guard || s.mount || s.switchMain) return 'support';
   if (/dash|charge|throw|slam/.test(s.anim || '') || s.lunge || s.range > 6 && !s.radius) return 'mobility';
   if (s.radius || s.targets || s.cone || s.arc) return 'area';
   return 'physical';
