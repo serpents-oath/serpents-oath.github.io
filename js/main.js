@@ -925,6 +925,7 @@ function castSkillId(id) {
   const H = g.hero, p = g.player, s = id && SKILLS[id];
   if (!s || !p || !H.skills.includes(id)) return false;
   if (g.jobs?.skillLock?.(id)) { ui.toast(g.jobs.lockText(id), 2600); audio.sfxPlay('ui'); return false; } // BETA ONLINE JOBS (spec 7.3): another job's skill, a higher tier, the other path, another job's weapon
+  if (s.switchMain) { g.jobs?.switchMain?.(); return true; } // BETA ONLINE JOBS: the Switch Main skill (online/jobswitch.js): a jump, a spin and the other job; its own refusals toast
   if (id === MOUNT_SKILL || s.mount) { g.vehicles.callMount(); return true; } // Call mount (mounts.js): riding, swimming and in town too (vehicles.js)
   if (g.townPeace && !s.peaceOk) { peaceHint(); return false; }
   if (!s.anyState && (p.mounted || p.swimming || p.rig.unarmed)) return false;

@@ -29,6 +29,7 @@ import { QUESTS } from '../quests.js';
 import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
 import { questOnly } from './questskills.js'; // (Roy 30.10: a job quest's gift has no price: the mobility skills)
+import { SWITCH_SKILL as SW, defineSwitchSkill } from './jobswitch.js'; // Roy 1.11: Switch Main as a skill on the bar (jobswitch.js)
 import { installJobsBeta } from './jobsbeta.js'; // phase 9a (spec 17.4): the beta characters (the refund on the server, the skills that come back; no quest shortcut, Roy 29.10)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -133,6 +134,7 @@ export function paidPrice(id) { // (exported: jobsbeta.js and tests/jobs_beta.mj
 }
 
 export function installJobs(g, { ui, S = g.onlineStats } = {}) {
+  defineSwitchSkill(); // Roy 1.11: the Switch Main skill joins the skill table (online only)
   let H = null, kit = {}, loadouts = null, activeLoadout = 0, link = true, other = null; // other: the second job's own copy {job, level, exp, frac}
   let lastSwitch = -1e9, lastSet = -1e9, switching = false, weakToastFor = null;
   const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
@@ -176,6 +178,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     if (loadouts) loadouts[activeLoadout] = snapSet();
     const S0 = jobsNow(), sj = secondId();
     other = sj ? { job: sj, level: S0[sj].level, exp: S0[sj].exp, frac: S0[sj].frac || 0 } : null;
+    seatSwitch(); // (a character that already holds a second job gets the Switch Main skill; one that does not, none)
     // the save carries the kits and the sets (never a server field: save_character_world strips jobs / activeJob / lethe)
     const base = H.toJSON.bind(H);
     H.toJSON = () => { const o = base(); kit[kitKey()] = { ...kit[kitKey()], ...snapKit() }; o.jobKit = JSON.parse(JSON.stringify(kit)); if (loadouts) { loadouts[activeLoadout] = snapSet(); o.loadouts = JSON.parse(JSON.stringify(loadouts)); o.activeLoadout = activeLoadout; } o.linkLoadout = link; return o; };
@@ -197,6 +200,20 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   const snapKit = () => ({ skills: [...H.skills], slots: [...H.slots], ult: H.ult || null });
   const cleanSet = (s) => ({ weapon: s?.weapon || null, gear: { head: s?.gear?.head || null, body: s?.gear?.body || null, feet: s?.gear?.feet || null, back: s?.gear?.back || null, shield: s?.gear?.shield || null } });
   const snapSet = () => cleanSet({ weapon: H.weapon, gear: H.gear });
+  // Roy 1.11: the Switch Main skill (jobswitch.js) exists while she holds a second job: in her skills (every job's kit) and, the first
+  // time, on a keyed place of the bar (or a key of its own, main.js learnSkill: the default hotkey); `want` is the place it had on the
+  // other job's bar, so it stays where her hand knows it. Without a second job it is gone (skills and bar).
+  function seatSwitch(want = -1) {
+    if (!H) return;
+    if (!secondId()) { if (H.skills.includes(SW)) H.skills = H.skills.filter((s) => s !== SW); if (H.slots.includes(SW)) H.slots = H.slots.map((s) => (s === SW ? null : s)); return; }
+    if (!H.skills.includes(SW)) H.skills.push(SW);
+    if (H.slots.includes(SW)) return;
+    if (want >= 0 && want !== 3 && want < H.slots.length && !H.slots[want]) { H.slots[want] = SW; return; }
+    H.skills = H.skills.filter((s) => s !== SW); // (learn it anew: a keyed free place, or a free key)
+    if (g.learnSkill) g.learnSkill(SW, true); else H.learn(SW);
+    if (!H.skills.includes(SW)) H.skills.push(SW);
+  }
+  J.seatSwitch = seatSwitch;
 
   // ---------------------------------------------------------------- the 30% (spec 5.4)
   function share(n) {
@@ -285,7 +302,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   // null (free), or why: 'job' | 'tier' | 'path' | 'weapon'. Before a first job nothing is locked (spec 17.4: the lock comes
   // with the oath); the shared skills (spec 17.1, not in the job tables) stay everyone's.
   J.skillLock = (id) => {
-    const j = job(); if (!j || !SKILLS[id] || SKILLS[id].mount) return null;
+    const j = job(); if (!j || !SKILLS[id] || SKILLS[id].mount || SKILLS[id].switchMain) return null;
     const ov = JOB_SKILLS[id];
     if (ov && !g.staffWardrobe?.()) { if (ov.job !== j) return 'job'; if (ov.tier > tierOf(j)) return 'tier'; if (ov.path && ov.path !== pathOf(j)) return 'path'; }
     if (J.offJob()) return 'weapon'; // (STAFF, online/staff.js: a GM / an admin uses every job's skills: /skill)
@@ -324,6 +341,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       if (!loadouts) { const s = snapSet(); loadouts = [s, JSON.parse(JSON.stringify(s))]; activeLoadout = 0; }
       const x = r.view.jobs[jobId]; other = { job: jobId, level: x.level, exp: x.exp, frac: 0 };
       g.flags.secondOath = 2;
+      seatSwitch(); // Roy 1.11: the Switch Main skill comes with the Second Oath
       toast(fmt(t(JX.secondOathGot), { title: J.title(jobId) }), 6000);
     } else toast(fmt(t(JX.advanced), { title: J.title() }), 5000);
     sfx('levelup'); refreshAll(); g.autosave?.();
@@ -341,16 +359,19 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     if ((g.time ?? 0) - lastSwitch < SWITCH_CD) return 'cd';
     return null;
   };
+  // Roy 1.11: a leap, a spin and the other job (jobsui.js g.jobsFx.switch). The server's switch_job starts with the leap; the visible
+  // swap (level, bar, gear set, weapon, outfit) is made at the top of the spin; a refusal ends the leap with no swap at all.
+  // instant: no animation (the tests)
   J.switchMain = async ({ instant = false } = {}) => {
     const why = J.canSwitch(); if (why) { toast(JX.noSwitch[why]); sfx('ui'); return { ok: false, code: why }; }
     switching = true;
+    const fx = !instant && g.jobsFx?.switchStart ? g.jobsFx.switchStart(job(), secondId()) : null; // {peak: Promise (true at the top, false if cut), land(ok)}
     try {
-      const from = job(), to = secondId(), hpK = H.hp / Math.max(1, H.maxHp), mpK = H.mp / Math.max(1, H.maxMp);
-      g.jobsFx?.switchStart?.(from, to);
-      await g.onlineProgress?.flush?.(); // the server has the outgoing job's last EXP before it is written back
-      if (!instant) await new Promise((res) => setTimeout(res, 1500)); // the 1.5 s of the two serpents (jobsui.js)
-      const r = await S.call('switch_job', {});
-      if (!r.ok) { const e = JX.err[r.code]; toast(e || r.code); g.jobsFx?.switchEnd?.(false); return r; }
+      const from = job(), to = secondId(), hpK = H.hp / Math.max(1, H.maxHp), mpK = H.mp / Math.max(1, H.maxMp), swAt = H.slots.indexOf(SW);
+      const server = (async () => { await g.onlineProgress?.flush?.(); return S.call('switch_job', {}); })(); // the server has the outgoing job's last EXP before it is written back
+      const r = await server;
+      if (!r.ok) { const e = JX.err[r.code]; toast(e || r.code); fx?.abort(); return r; }
+      if (fx && !(await fx.peak)) return { ok: false, code: 'CANCELLED' }; // (the leap was cut short, e.g. the page closed: nothing swapped here, the server's view rules)
       kit[from] = { ...kit[from], ...snapKit(), loadout: kit[from]?.loadout ?? (loadouts ? activeLoadout : 0) };
       // the other job's own: level, EXP, page (stats.js took the server's answer), skills, bar, ultimate, gear set
       const v = r.view;
@@ -358,12 +379,14 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
       H.level = v.level; H.exp = v.exp ?? 0; H.cds = {};
       H.skills = []; H.slots = [null, null, null, null, null, null]; H.ult = null;
       putKit(kit[to] || {});
+      seatSwitch(swAt);
       if (link && loadouts) J.setLoadout(kit[to]?.loadout ?? 1, { force: true, quiet: true });
       H.hp = Math.max(1, hpK * H.maxHp); H.mp = mpK * H.maxMp;
-      lastSwitch = g.time ?? 0;
-      g.jobsFx?.switchEnd?.(true);
+      lastSwitch = g.time ?? 0; if (SKILLS[SW]) SKILLS[SW].cd = SWITCH_CD; H.cds[SW] = SWITCH_CD; // (the skill's own cooldown ring on the bar; its cd is kept at the rule's 10 s)
+      if (fx) fx.land(true); else g.jobsFx?.switchEnd?.(true);
       toast(fmt(t(JX.switched), { title: J.title(), n: H.level }), 4000);
       refreshAll(); g.autosave?.(); g.onlineProgress?.report?.({ now: true });
+      // (the others see her new job, weapon and gear within a second: layer.js publishes them every second)
       return r;
     } finally { switching = false; }
   };
