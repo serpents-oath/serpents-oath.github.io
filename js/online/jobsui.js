@@ -12,6 +12,7 @@ import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { ITEMS } from '../weapons.js';
 import { JX } from './jobs.js';
+import { installJobTree } from './jobtreeui.js'; // Roy 31.10: the skills window shows the active job's tree (no job: only the starting skill)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const UX = {
@@ -44,7 +45,7 @@ function addStyle() {
 #skillwin .jobbar { display: flex; align-items: center; gap: 10px; margin: 6px 14px 0; padding: 6px 10px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .3); font: 600 14px/1.2 var(--font-body); color: var(--parch-hi); }
 #skillwin .jobbar .jseal { flex: none; width: 28px; height: 28px; }
 #skillwin .jobbar .jt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#skillwin .jobbar .jt small { margin-inline-start: 6px; font-weight: 500; color: var(--parch-3); }
+#skillwin .jobbar .jt small { margin: 0 8px; font-weight: 500; color: var(--parch-3); }
 #skillwin .jobbar .jsw { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border: 0; border-radius: 9px; font: 700 14px/1 var(--font-body); color: #1a0f17; background: linear-gradient(var(--gold), var(--bronze-hi)); box-shadow: inset 0 -3px 0 rgba(107, 64, 36, .55), 0 0 0 2px #150c11; cursor: var(--cur-pointer, pointer); }
 #skillwin .jobbar .jsw b { font-family: var(--font-num); }
 #skillwin .jobbar .jsw i { font-style: normal; opacity: .55; }
@@ -80,7 +81,8 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
   const prevUse = g.onUseItem;
   g.onUseItem = (id, ...a) => (id === 'lethe_water' ? (askLethe(), true) : prevUse?.(id, ...a));
 
-  // ---- the skills window's job bar
+  // ---- the skills window: the active job's tree (jobtreeui.js), and its job bar
+  installJobTree(g, { ui, J });
   const prevOpen = ui.openSkills;
   ui.openSkills = (...a) => { const r = prevOpen.apply(ui, a); jobBar(); return r; };
   function jobBar() {

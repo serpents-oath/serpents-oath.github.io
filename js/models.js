@@ -1610,6 +1610,7 @@ function retoneImage(img, T, tint) {
   x.putImageData(im, 0, 0); return c;
 }
 function dressMat(m, kind) {
+  if (m.pxv) m = Object.getPrototypeOf(m); // (a pixel-shaded twin, render.js pxTwin: the material it stands for, so the toned copy is made once per material, however it is worn; the twin of the copy is made where it is drawn)
   const key = m.uuid + kind; if (dressCache.has(key)) return dressCache.get(key);
   const T = hexRGB(DRESS_TONES[kind]), out = m.clone(), img = m.map?.image;
   if (img?.width && m.color) { // a texture: its texels toned (under the material's own colour), the colour then white
