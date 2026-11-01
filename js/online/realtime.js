@@ -62,7 +62,7 @@ const FAST = new Set(['x', 'y', 'z', 'ry', 'anim', 'hp', 'maxHp', 'stow', 'block
 // the actions a figure plays (avatars.js), and the longest each may take (s): anything else in a message is dropped
 export const ACTS = { a: 3, r: 1, s: 6, d: 2, c: 2 };
 const NAMED = new Set(['character_id', 'name', 'appearance', 'zone']); // never taken from a patch or a message
-const FROM_SERVER = new Set(['guild_id', 'guild_name', 'guild_emblem']); // others': only from rt_guilds, never from their message
+const FROM_SERVER = new Set(['guild_id', 'guild_name', 'guild_emblem', 'job2', 'job2_level']); // others': only from rt_guilds, never from their message
 const LOCAL_ONLY = ['guild_emblem']; // mine: kept for rt.me(), never published (too big for presence; the server has it)
 // a guild emblem from the server as an image URL (a base64 PNG only: it goes into a CSS url())
 const emblemUrl = (b64) => (typeof b64 === 'string' && b64.length <= 41000 && /^[A-Za-z0-9+/]+=*$/.test(b64) ? 'data:image/png;base64,' + b64 : null);
@@ -148,7 +148,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
       let key = null;
       try { key = await crypto.subtle.importKey('raw', unb64u(r.pubkey), ECDSA, false, ['verify']); } catch { key = null; }
       const old = who.get(r.character_id);
-      who.set(r.character_id, { ...(old || {}), name: r.name, level: r.level, appearance: r.appearance || {}, pub: r.pubkey, key, at: performance.now() });
+      who.set(r.character_id, { ...(old || {}), name: r.name, level: r.level, appearance: r.appearance || {}, job2: /^(warrior|archer|rogue|mage)$/.test(r.job2 || '') ? r.job2 : null, job2_level: r.job2 ? Math.max(1, Math.min(300, +r.job2_level || 1)) : null, pub: r.pubkey, key, at: performance.now() });
       guildAsk.add(r.character_id);
       if (old?.pub && old.pub !== r.pubkey) fast.delete(r.character_id); // a new session: its message numbers start again
     }
@@ -277,6 +277,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     o.x = f.x ?? null; o.y = f.y ?? null; o.z = f.z ?? null; o.ry = f.ry ?? 0; o.anim = f.anim || 'idle'; o.stow = !!f.stow;
     o.hp = f.hp ?? null; o.maxHp = f.maxHp ?? null;
     o.party_id = sl.party_id ?? null;
+    o.job2 = w.job2 ?? null; o.job2_level = w.job2_level ?? null; // the second job and its level: the server's (rt_who), never their message
     o.guild_id = w.guild_id ?? null; o.guild_name = w.guild_name ?? null; o.guild_emblem = w.guild_emblem ?? null;
     // their presence says another guild than the server told us: ask the server again (not more than every 5 s)
     if ((sl.guild_id ?? null) !== (w.guild_id ?? null) && w.key && !fakes.has(cid) && performance.now() - (w.gAt || 0) > 5000) { w.gAt = performance.now(); guildAsk.add(cid); setTimeout(askGuilds, 0); }

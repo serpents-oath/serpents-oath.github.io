@@ -69,7 +69,7 @@ S.addCharacter(ID.B, { account: ACC.B, rev: 0, drachma: 500, world: {} });
 let onCommit = null; // (i: a hook when a trade is made)
 function rpc(name, fn, a) {
   if (fn === 'rt_hello') { keys[a.p_character] = a.p_key; return { name: NAME[name], level: 40, appearance: LOOK[name], now: Date.now() }; }
-  if (fn === 'rt_who') return (a.p_ids || []).filter((i) => keys[i]).map((i) => ({ character_id: i, name: NAME[nameOf(i)], level: 40, appearance: LOOK[nameOf(i)], pubkey: keys[i] }));
+  if (fn === 'rt_who') return (a.p_ids || []).filter((i) => keys[i]).map((i) => ({ character_id: i, name: NAME[nameOf(i)], level: 40, appearance: LOOK[nameOf(i)], pubkey: keys[i], ...(nameOf(i) === 'A' ? { job2: 'mage', job2_level: 52 } : { job2: 'warrior', job2_level: 33 }) }));
   if (fn === 'rt_guilds') return (a.p_ids || []).filter((i) => i === ID.A).map((i) => ({ character_id: i, guild_id: '00000000-0000-4000-8000-0000000000c1', guild_name: 'Myrmidons', emblem: null }));
   try {
     const r = S.rpc(ACC[name], fn, a);
@@ -189,7 +189,7 @@ await shot(B, 'he_menu.png');
 await B.page.click('#rt-pmenu button[data-a="info"]');
 await until(B.page, () => !!document.querySelector('#trinfo .trg-job'), null, 30);
 await until(B.page, () => !!__g.inspect?.draws?.()?.frameNdc?.(), null, 60);
-const infoB = await B.page.evaluate(() => { const el = document.querySelector('#trinfo'); return el && { name: el.querySelector('.trg-name')?.textContent, lv: el.querySelector('.trg-lv b')?.textContent, job: el.querySelector('.trg-job')?.textContent, data: el.querySelector('.trg-job')?.dataset.job, guild: el.querySelector('.trg-guild b')?.textContent, framed: !!__g.inspect.draws()?.frameNdc?.() }; });
+const infoB = await B.page.evaluate(() => { const el = document.querySelector('#trinfo'); return el && { name: el.querySelector('.trg-name')?.textContent, lv: el.querySelector('.trg-lv b')?.textContent, job: el.querySelector('.trg-job')?.textContent, data: el.querySelector('.trg-job')?.dataset.job, guild: el.querySelector('.trg-guild b')?.textContent, j2: el.querySelector('.trg-j2')?.textContent.trim().replace(/\s+/g, ' '), j2d: el.querySelector('.trg-j2')?.dataset.job2, j2font: parseFloat(getComputedStyle(el.querySelector('.trg-j2') || el).fontSize), nameFont: parseFloat(getComputedStyle(el.querySelector('.trg-name')).fontSize), framed: !!__g.inspect.draws()?.frameNdc?.() }; });
 const infoGeo = (P) => P.page.evaluate(() => {
   const w = document.querySelector('#trinfo'), f = w.querySelector('.trg-fig').getBoundingClientRect(), a = w.querySelector('.trg-eq').getBoundingClientRect(), r = w.getBoundingClientRect(), b = w.querySelector('.trg-eq');
   const fonts = [...w.querySelectorAll('.trg-facts *, .trg-facts')].filter((e) => e.textContent.trim() && e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize));
@@ -201,6 +201,7 @@ const TIER = await B.page.evaluate(async () => { const J = await import('/js/onl
 ok('b. Info (Hebrew): her tier-2 title only, in the female form', infoB?.job === TIER.f2.he && infoB.data === 'archer:2', { infoB, want: TIER.f2.he });
 ok('b. Info: the one title, not the tier-1 one nor "job · title"', infoB.job.trim() === TIER.f2.he && !infoB.job.includes(TIER.f1.he) && !/[·:|]/.test(infoB.job), infoB.job);
 ok('b. Info: name, level, guild', infoB.name === NAME.A && infoB.lv === '40' && infoB.guild === 'Myrmidons', infoB);
+ok('b. Info (Hebrew): the second job in a subtler line (server level 52)', /^משני:/.test(infoB.j2 || '') && /52$/.test(infoB.j2) && infoB.j2d === 'mage' && infoB.j2font < infoB.nameFont, infoB);
 ok('b. Info: her figure is drawn (the preview framed her)', infoB.framed);
 const gB = await infoGeo(B); console.log('      Info (he):', JSON.stringify(gB));
 ok('b. Info is compact (at most 310 x 250, a 120 x 160 figure, no text under 12 px)', gB.w <= 310 && gB.h <= 250 && gB.fig[0] === 120 && gB.fig[1] === 160 && gB.minFont >= 12, gB);
@@ -210,8 +211,9 @@ await shot(B, 'he_info-v2.png');
 await openMenu(A, ID.B);
 await A.page.click('#rt-pmenu button[data-a="info"]');
 await until(A.page, () => !!document.querySelector('#trinfo .trg-job'), null, 30);
-const infoA = await A.page.evaluate(() => { const el = document.querySelector('#trinfo'); return { name: el.querySelector('.trg-name')?.textContent, job: el.querySelector('.trg-job')?.textContent, none: el.querySelector('.trg-job')?.classList.contains('none') }; });
+const infoA = await A.page.evaluate(() => { const el = document.querySelector('#trinfo'); return { name: el.querySelector('.trg-name')?.textContent, job: el.querySelector('.trg-job')?.textContent, none: el.querySelector('.trg-job')?.classList.contains('none'), j2: el.querySelector('.trg-j2')?.textContent.trim().replace(/\s+/g, ' ') }; });
 ok('b. Info (English) on a player with no job: "No job yet"', infoA.name === NAME.B && infoA.job === 'No job yet' && infoA.none, infoA);
+ok('b. Info (English): Second: Warrior 33', infoA.j2 === 'Second: Warrior 33', infoA);
 // the English title of a tier-2 archer, from A's own page (her job module)
 ok('b. the same title in English: Scythian Archer', (await A.page.evaluate(async (id) => { const I = await import('/js/online/inspect.js'); return I.jobTitle(I.jobOf({ jb: 'archer:2' }), 'f'); })) === 'Scythian Archer');
 await until(A.page, () => !!__g.inspect?.draws?.()?.frameNdc?.(), null, 60);

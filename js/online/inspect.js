@@ -26,7 +26,7 @@ import { JOB_NAME, TIER_NAME } from './jobs.js';
 
 export const IX = {
   info: L('מידע', 'Info'), equip: L('ציוד', 'Equipment'), eqShow: L('הצגת הציוד', 'Show equipment'), eqHide: L('הסתרת הציוד', 'Hide equipment'), close: L('סגירה', 'Close'),
-  level: L('רמה', 'Level'), noJob: L('עוד בלי מקצוע', 'No job yet'), guild: L('גילדה', 'Guild'),
+  level: L('רמה', 'Level'), second: L('משני', 'Second'), noJob: L('עוד בלי מקצוע', 'No job yet'), guild: L('גילדה', 'Guild'),
   worn: L('מה שהיא לובשת', 'What she wears'), wornM: L('מה שהוא לובש', 'What he wears'), turn: L('גררו כדי לסובב', 'Drag to turn'),
   gone: L('השחקן כבר לא כאן.', 'That player is not here any more.'), none: L('כלום', 'Nothing'),
   slot: { main: L('נשק', 'Weapon'), head: L('ראש', 'Head'), body: L('גוף', 'Body'), feet: L('רגליים', 'Feet'), back: L('גב', 'Back'), shield: L('יד שנייה', 'Off hand') },
@@ -127,15 +127,18 @@ export function installInspect(g, rt, { registerAction, sfx = () => {} } = {}) {
   function infoHtml(p) {
     const j = jobOf(p), title = jobTitle(j, bodyOf(p));
     const guild = p.guild_name ? `<p class="trg-guild">${p.guild_emblem ? `<i class="em" style="background-image:url('${esc(p.guild_emblem)}')"></i>` : ''}<span>${tx(IX.guild)}:</span> <b dir="auto">${esc(p.guild_name)}</b></p>` : '';
+    // her other job and its level (rt_who: the server's), subtler than the main one; nothing with no second job
+    const j2 = /^(warrior|archer|rogue|mage)$/.test(p.job2 || '') ? p.job2 : null;
+    const second = j2 ? `<p class="trg-j2" data-job2="${j2}"><span>${tx(IX.second)}:</span> <span>${esc(t(JOB_NAME[j2][bodyOf(p)]))}</span> <b dir="ltr">${esc(p.job2_level || 1)}</b></p>` : '';
     return `<p class="trg-name" dir="auto">${esc(p.name)}</p>
       <p class="trg-lv"><span>${tx(IX.level)}</span> <b dir="ltr">${esc(p.level || 1)}</b></p>
-      <p class="trg-job${j ? '' : ' none'}" data-job="${esc(j ? `${j.job}:${j.tier}` : '')}">${esc(title || t(IX.noJob))}</p>${guild}`;
+      <p class="trg-job${j ? '' : ' none'}" data-job="${esc(j ? `${j.job}:${j.tier}` : '')}">${esc(title || t(IX.noJob))}</p>${second}${guild}`;
   }
   function renderInfo() {
     if (!info) return;
     const p = player(info.id);
     if (!p) { info.W.el.querySelector('.trg-facts').innerHTML = `<p class="trg-gone">${tx(IX.gone)}</p>`; info.W.el.querySelector('.trg-eq').disabled = true; return; }
-    const sig = [p.name, p.level, p.jb, p.guild_name, p.guild_emblem ? 1 : 0].join('|');
+    const sig = [p.name, p.level, p.jb, p.job2, p.job2_level, p.guild_name, p.guild_emblem ? 1 : 0].join('|');
     if (sig !== info.sig) { info.sig = sig; info.W.el.querySelector('.trg-facts').innerHTML = infoHtml(p); }
     draw();
   }

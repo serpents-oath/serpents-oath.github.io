@@ -21,6 +21,8 @@ html[lang="he"] .sowin.trinfo .whead .ribbon > span { font-size: 18px; }
 .trg-lv b { font: 400 12px/1 var(--font-num); color: var(--gold); }
 .trg-job { align-self: flex-start; max-width: 100%; padding: 3px 8px 2px; border-radius: 999px; font: 700 12px/1.25 var(--font-body); color: #1a0f17; background: linear-gradient(var(--bronze-hi), var(--bronze)); box-shadow: inset 0 0 0 1px #f6d67a; }
 .trg-job.none { color: var(--parch-3); font-weight: 500; font-style: italic; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .2); }
+.trg-j2 { font: 500 12px/1.2 var(--font-body); color: var(--parch-3); opacity: .85; margin-top: -2px; }
+.trg-j2 b { font: 400 12px/1 var(--font-num); color: var(--parch-2); }
 .trg-guild { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: 500 12px/1.3 var(--font-body); color: var(--parch-2); }
 .trg-guild b { color: var(--parch-hi); overflow-wrap: anywhere; }
 .trg-guild .em { flex: none; width: 16px; height: 16px; border-radius: 4px; background: center / contain no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1px rgba(226, 173, 72, .4); }
