@@ -44,6 +44,7 @@ InstallDirRegKey HKCU "${APPKEY}" "InstallDir"
 BrandingText "${APPNAME} ${VERSION}"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
+SetAutoClose true
 
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -73,12 +74,9 @@ ShowUninstDetails nevershow
 
 ; ---- installer pages: welcome -> install -> finish (with "Launch now", ticked) ----
 !define MUI_WELCOMEPAGE_TEXT "$(WelcomeText)"
-!insertmacro MUI_PAGE_WELCOME
+; Roy 1.11: no wizard. One window with the logo and a progress bar; when the files are in, it closes and the launcher opens.
+!define MUI_INSTFILESPAGE_PROGRESSBAR "smooth"
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "$(LaunchNow)"
-!define MUI_FINISHPAGE_RUN_FUNCTION LaunchLauncher
-!insertmacro MUI_PAGE_FINISH
 
 ; ---- uninstaller pages: confirm -> components (the optional "also delete game files and saves" box) -> uninstall ----
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -88,7 +86,6 @@ ShowUninstDetails nevershow
 ; ---- languages (first = default) ----
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Hebrew"
-!insertmacro MUI_RESERVEFILE_LANGDLL
 
 LangString WelcomeText ${LANG_ENGLISH} "This installs the ${APPNAME} launcher on this computer. No administrator rights are needed.$\r$\n$\r$\nOnly the launcher is installed now. To get the game, open the launcher and press DOWNLOAD; it then keeps the game up to date and starts it.$\r$\n$\r$\nIf an older launcher is installed, it is updated. Your installed game and your saved games are kept."
 LangString WelcomeText ${LANG_HEBREW} "ההתקנה תתקין במחשב את המשגר של ${APPNAME}. אין צורך בהרשאות מנהל.$\r$\n$\r$\nעכשיו מותקן רק המשגר. כדי לקבל את המשחק, פותחים את המשגר ולוחצים על הורדה; מאז הוא מעדכן את המשחק ומפעיל אותו.$\r$\n$\r$\nאם כבר מותקן משגר ישן יותר, הוא יעודכן. המשחק המותקן והמשחקים השמורים נשארים במקומם."
@@ -160,12 +157,19 @@ Function .onInstSuccess
     ${IfNot} ${Errors}
       Exec `"$INSTDIR\${EXE}"`
     ${EndIf}
+  ${Else}
+    Exec `"$INSTDIR\${EXE}"` ; the one-click setup: straight into the launcher
   ${EndIf}
 FunctionEnd
 
 Function .onInit
-  StrCpy $LANGUAGE ${LANG_ENGLISH} ; the language box offers English first, whatever the system language (Roy, 27.10)
-  !insertmacro MUI_LANGDLL_DISPLAY
+  ; no language box: Hebrew when Windows is in Hebrew, English otherwise (the launcher itself asks for its language)
+  StrCpy $LANGUAGE ${LANG_ENGLISH}
+  System::Call 'kernel32::GetUserDefaultUILanguage() i.r0'
+  IntOp $0 $0 & 0x3ff
+  ${If} $0 == 13
+    StrCpy $LANGUAGE ${LANG_HEBREW}
+  ${EndIf}
 FunctionEnd
 
 Function un.onInit
@@ -202,6 +206,7 @@ Section "Install"
 
   WriteRegStr HKCU "${APPKEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${APPKEY}" "Version" "${VERSION}"
+  WriteRegStr HKCU "${APPKEY}" "InstallerLanguage" "$LANGUAGE"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXE},0"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
