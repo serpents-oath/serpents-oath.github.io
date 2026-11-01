@@ -1943,7 +1943,12 @@ export function createUI(root) {
     };
     const use = (code) => {
       if (!String(code).trim()) return;
-      const r = enter(code), m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
+      const r0 = enter(code);
+      if (r0 && typeof r0.then === 'function') { inp.disabled = true; r0.then((r) => { inp.disabled = false; done(r); inp.focus({ preventScroll: true }); }); return; } // (online: the server answers first, cheats.js onlineCode)
+      done(r0);
+    };
+    const done = (r) => {
+      const m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
       msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known || !!r.bad); msg.classList.toggle('list', /<div/.test(t(m))); if (!r.once) ui.toast(t(m), 2600); else if (r.msg && !r.quiet) ui.toast(t(m), 3200); // a one-off code (MAP) sends its own note
       sfx(r.known ? 'ui' : 'deflect'); inp.value = ''; draw(); msg.scrollIntoView({ block: 'nearest' });
     };

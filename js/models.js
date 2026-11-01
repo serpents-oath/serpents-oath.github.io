@@ -4595,7 +4595,7 @@ export function equipGear(rig, slot, model) {
     if (!has) addOutline(model, (m) => !m.castShadow || m.material.isMeshBasicMaterial || m.material.transparent);
     sock.add(model);
   }
-  if (helm && rig.hair) for (const h of rig.hair) h.visible = !model;
+  if (helm && rig.hair) { let keep = false; model?.traverse((o) => { if (o.userData.keepHair) keep = true; }); for (const h of rig.hair) h.visible = !model || keep; } // (keepHair: a circlet, not a helmet: online/staffgear.js)
   (rig.gear ||= {})[helm ? 'helm' : 'neck'] = model || null;
   return rig;
 }

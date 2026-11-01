@@ -286,13 +286,14 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   if (P.off && P.kind === 'cross') for (const [i, w] of (P.held || []).entries()) { w.W.position.copy(P.grab[i].p); w.W.quaternion.copy(P.grab[i].q); } // (planted: the animation may have moved it)
   const br = Math.sin((r.phase || 0) * .6), wb = 1 - ease(s), pose = POSES[P.kind];
   if (pose && wb > .001) pose(r, wb, P.t, br);
+  const fly = flyLegs(r, P); selectWings(r, P, fly); // (a winged hero is in the air: no standing legs, no kneeling for a low weapon)
   if (!reach || !P.grab) return r;
   // the hands that reach: to the grip (s < GRAB: from the pose), then with it into the stance
   const u = s < GRAB ? ease(s / GRAB) : 1 - ease((s - GRAB) / (1 - GRAB));
   // a weapon planted low (an axe on its head) is out of reach standing: bend the knees and lean down to it
   let low = 0;
   for (const g of P.grab) if (g.space === 'rig') low = Math.max(low, .86 - (g.p.y + g.d.y * g.gz));
-  const drop = Math.min(.36, Math.max(0, low)) * u;
+  const drop = Math.min(.36, Math.max(0, low)) * u * (1 - fly);
   if (drop > .001) {
     r.hip.position.y -= drop; r.torso.rotation.x += drop * 1.1;
     const fy = .1 - (r.hip.position.y - .02) - r.body.position.y, hz = r.hip.position.z;
@@ -306,7 +307,35 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   if (s >= GRAB) for (const w of P.held || []) { const g = P.grab.find((x) => x.side === w.side); if (g) w.W.position.z = -g.gz + (w.pos.z + g.gz) * ease((s - GRAB) / (1 - GRAB)); }
   return r;
 }
-export const poseOf = (r) => r?._sp ? { kind: r._sp.kind, s: r._sp.s, off: r._sp.off, t: r._sp.t } : null;
+// STAFF thread (Roy 31.10, "winged characters on the select fly"): a hero wearing flight wings is lifted by the game's own
+// hover (models.js hoverRig: the float, the bob and the wing beats, inside animateRig); the select's poses plant the feet,
+// so here the legs are the flier's instead (one long, toe down, one bent, drifting out of step), weighted by how far up
+// she is (r._hw). Returns that weight. Any winged hero, not only staff.
+// Her wings on the select: raised behind her, half open, beating slowly (the idle of a hover), and never wider than her bay
+// (SEL_WING.cap: a pair's drawn size, its level's growth included; the Seraph's great pair is brought down to it here
+// only, the world draws it whole), so a neighbour is never covered.
+export const SEL_WING = { cap: 1.45, sweep: .78, lift: .52, beat: .2, rate: 2.4 };
+function selectWings(r, P, w) {
+  if (!r.wings?.length) return;
+  const b = Math.sin((P.t || 0) * SEL_WING.rate);
+  for (const p of r.wings) {
+    const s0 = p.userData.selS ??= p.scale.x, inner = Math.abs(p.children[0]?.scale.x || 1);
+    p.scale.setScalar(s0 * Math.min(1, SEL_WING.cap / (s0 * inner)));
+    if (w < .01) continue;
+    const sx = p.userData.wing;
+    mix(p.rotation, 'y', sx * (SEL_WING.sweep - b * .06), w); mix(p.rotation, 'z', sx * (SEL_WING.lift + b * SEL_WING.beat), w);
+  }
+}
+export const isFlying = (r) => !!(r?.wings?.length && r.wingFlight !== false && (r._hw || 0) > .5);
+function flyLegs(r, P) {
+  const w = r.wings?.length && r.wingFlight !== false ? (r._hw || 0) : 0; if (w < .01) return 0;
+  const d = (P.t || 0) * .9;
+  mix(r.legL.rotation, 'x', .34 + Math.sin(d) * .05, w); mix(r.legR.rotation, 'x', -.24 + Math.sin(d + 1.9) * .06, w);
+  if (r.kneeL) { mix(r.kneeL.rotation, 'x', .1 + Math.sin(d + 2.6) * .03, w); mix(r.kneeR.rotation, 'x', .62 + Math.sin(d + .7) * .05, w); }
+  mix(r.legL.rotation, 'z', -.035, w); mix(r.legR.rotation, 'z', .05, w); mix(r.legL.rotation, 'y', 0, w); mix(r.legR.rotation, 'y', 0, w);
+  return w;
+}
+export const poseOf = (r) => r?._sp ? { kind: r._sp.kind, s: r._sp.s, off: r._sp.off, t: r._sp.t, fly: isFlying(r) } : null;
 
 // =====================================================================================================================
 // The creator's idle (Roy 29.10: "In character creation, the hero you make shouldn't just stand there. I want her to move a

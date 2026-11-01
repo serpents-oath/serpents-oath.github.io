@@ -24,8 +24,11 @@ export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000 }
 // The server only flags it (low; medium when two accounts saw it), never acts on it.
 export const WITNESS = { speed: 120, run: 4, span: 1000, gap: 300000, minDt: 100 };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// STAFF (online/staff.js): a staff-only piece shows on a figure only when the server says its character is staff
+export const GEAR_GATE = { ok: null };
+const gateOk = (p, id) => !GEAR_GATE.ok || GEAR_GATE.ok(p, id);
 const weaponId = (p) => {
-  const id = p.weapon && forgedWeapon(p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
+  const id = p.weapon && forgedWeapon(p.weapon) && gateOk(p, p.weapon) ? p.weapon : STARTER[p.appearance?.weapon] || STARTER[p.weapon];
   return id && forgedWeapon(id) ? id : 'village_spear';
 };
 
@@ -33,7 +36,7 @@ const weaponId = (p) => {
 export function gearOf(p) {
   const G = p?.gear, out = {};
   if (!G || typeof G !== 'object' || Array.isArray(G)) return out;
-  for (const slot of GEAR_SLOTS) if (gearPiece(G[slot], slot)) out[slot] = G[slot];
+  for (const slot of GEAR_SLOTS) if (gearPiece(G[slot], slot) && gateOk(p, G[slot])) out[slot] = G[slot];
   return out;
 }
 const gearKey = (p) => { const G = gearOf(p); return GEAR_SLOTS.map((k) => G[k] || '').join('|'); };
