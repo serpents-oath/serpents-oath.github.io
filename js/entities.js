@@ -456,6 +456,7 @@ export class Player extends Actor {
     // round 33: out of a fight (models.js carryLow: a two-hander in one hand points down then, clear of the ground under it)
     this.anim.calm = g.inCombat?.() === false;
     this.anim.ground ||= (x, z) => (this.g.world?.ground ? this.g.world.ground(x, z) : -1e9);
+    this.guardHit = this.block ? Math.max(0, (this.guardHit || 0) - dt * 4.5) : 0; this.anim.guardHit = this.guardHit; // (the recoil of a blow on her guard, ~0.22 s)
     this.anim.block = this.block; this.anim.attackT = this.atk; this.anim.combo = this.move?.pose ?? this.combo; this.anim.move = this.atk >= 0 && this.move?.move || null; this.anim.style = this.W.style;
     // footwork (models.js): where she stands and faces, the step still to come, and when the move's last blow lands
     const F = this.anim.feet ||= {}; F.x = this.pos.x; F.z = this.pos.z; F.fa = this.facing;
@@ -549,9 +550,12 @@ export class Player extends Actor {
         const shd = hasShield(this.hero); // round 23: the worn shield (weapons.js hasShield; an old save without the slot: the weapon's own)
         sfx(shd ? 'block_shield' : 'parry', 'clang', { heavy: o.heavy || heavy });
         tmp.set(this.pos.x + Math.sin(this.facing) * .6, this.pos.y + 1.1, this.pos.z + Math.cos(this.facing) * .6);
-        g.fx.spawn(tmp, 7 + Math.round(w * 10), { colors: ['#fff', '#ffd04a', '#fff6c0'], speed: 4 + w * 3, life: .3, gravity: 8, size: .1 });
-        g.cfx?.impact(tmp, ['#fff6c0', '#ffd04a'], heavy);
-        g.shake(.1 + w * .2); g.hitstop?.(.03 + w * .05);
+        // Roy 31.10 (the guard made to read from the game camera): more and bigger sparks, a flash of light across her guard
+        // facing the blow (cfx.guard), and the guard itself knocked back (anim.guardHit: models.js guardTarget); g.guardFx counts them
+        g.fx.spawn(tmp, 12 + Math.round(w * 14), { colors: ['#fff', '#ffd04a', '#fff6c0'], speed: 5 + w * 4, life: .36, gravity: 8, size: .14 });
+        g.cfx?.impact(tmp, ['#fff6c0', '#ffd04a'], heavy); g.cfx?.guard?.(tmp, a, heavy);
+        this.guardHit = 1; g.guardFx = (g.guardFx || 0) + 1;
+        g.shake(.14 + w * .22); g.hitstop?.(.04 + w * .05);
         const kb = 3 + w * 4; this.knock.set(Math.sin(a + Math.PI) * kb, 0, Math.cos(a + Math.PI) * kb);
         amount *= 1 - (shd ? Math.min(.95, this.style.block + (this.hero.bonus.block || 0)) : NO_SHIELD); if (amount < 1) return 'blocked'; // a better shield stops more (GEAR bonus.block)
         this.hp -= amount; g.floatAt?.(this.pos, Math.round(amount), 'miss', 2.3); g.onPlayerHurt?.(amount, true); return 'blocked';

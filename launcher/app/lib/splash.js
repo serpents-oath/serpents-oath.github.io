@@ -11,14 +11,16 @@
 const path = require('path');
 
 const SHOW_MS = 5000;
+const LOGO_SCALE = 0.7; // the splash window (and so the logo in it) at 70% of its round-34 size, same 3:2, same centre
 const READY_TIMEOUT_MS = 15000; // the logo not up by then: go on to the game without a splash (it is branding, not a check)
 
 function splashBounds(screen, near) {
   const d = near ? screen.getDisplayMatching(near) : screen.getPrimaryDisplay();
   const wa = d.workArea;
-  // about 42% of the shorter fit, at most the 1x rendition's 768 x 512 (crisp on 1x screens, @2x on 2x screens)
-  let h = Math.round(Math.min(wa.height * 0.42, (wa.width * 0.42) / 1.5, 512));
-  h = Math.max(160, h - (h % 2)); const w = Math.round(h * 1.5);
+  // about 42% of the shorter fit, at most 512 px high, then x0.7 (owner 31.10: "make the anti-cheat logo 30% smaller"):
+  // about 29% of the shorter fit, at most 537 x 358 (the 768 x 512 rendition drawn smaller: crisp on 1x and 2x screens)
+  let h = Math.round(LOGO_SCALE * Math.min(wa.height * 0.42, (wa.width * 0.42) / 1.5, 512));
+  h = Math.max(112, h - (h % 2)); const w = Math.round(h * 1.5);
   return { x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(wa.y + (wa.height - h) / 2), width: w, height: h };
 }
 
@@ -74,4 +76,4 @@ function createSplash({ BrowserWindow, screen, uiDir, platform = process.platfor
   return { show, info, get open() { return !!current; } };
 }
 
-module.exports = { createSplash, splashBounds, SHOW_MS };
+module.exports = { createSplash, splashBounds, SHOW_MS, LOGO_SCALE };

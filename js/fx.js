@@ -175,6 +175,16 @@ export class CombatFx {
     ring.material.color.set(colors[1] || '#ffffff'); ring.position.copy(pos); this.scene.add(ring);
     this.live.push({ kind: 'ring', s: ring, t: 0, life: .2, size: heavy ? 3 : 2.2 });
   }
+  // Roy 31.10: a blow taken on her guard: a curved sheet of light stands across her guard facing the blow (a: the way to it,
+  // as entities.js angTo) and flares out (~0.28 s), a bright rim over a faint fill, big enough to read from the game camera
+  guard(pos, a, heavy) {
+    const grp = new THREE.Group(); grp.position.copy(pos); grp.rotation.y = a; this.wardN = (this.wardN || 0) + 1;
+    this.wardGeo ||= [new THREE.RingGeometry(.62, .78, 24, 1, Math.PI * .05, Math.PI * .9), new THREE.CircleGeometry(.7, 24, Math.PI * .05, Math.PI * .9)];
+    const mk = (geo, c, o) => { const m = new THREE.Mesh(geo, pxify(new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))); pxTag(m); m.renderOrder = 10; m.userData.o = o; m.position.y = -.35; grp.add(m); return m; };
+    const parts = [mk(this.wardGeo[0], '#fff2b0', 1), mk(this.wardGeo[1], '#ffc84a', .38)];
+    this.scene.add(grp);
+    this.live.push({ kind: 'ward', grp, parts, t: 0, life: heavy ? .34 : .28, size: heavy ? 1.25 : 1 });
+  }
   // round 29 (Roy): the level-up burst: a gold pillar of light climbs out of the ground, two shock rings run out along it,
   // and sparks rise. Built once per level (rare), freed when it ends.
   levelBurst(pos) {
@@ -198,6 +208,7 @@ export class CombatFx {
         else if (e.kind === 'mote') { this.scene.remove(e.s); this.motePool.push(e.s); }
         else if (e.kind === 'burst') { this.scene.remove(e.grp); e.grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
         else if (e.kind === 'slash') { this.scene.remove(e.grp); for (const p of e.parts) { p.geometry.dispose(); p.material.dispose(); } }
+        else if (e.kind === 'ward') { this.scene.remove(e.grp); for (const p of e.parts) p.material.dispose(); }
         else { this.scene.remove(e.s); (e.kind === 'ring' ? this.ringPool : this.sparkPool).push(e.s); }
         this.live.splice(i, 1); continue;
       }
@@ -225,6 +236,11 @@ export class CombatFx {
         for (const sp of e.sparks) { const u = sp.userData, tt = Math.max(0, e.t - u.d); sp.position.set(Math.sin(u.a + tt * 1.5) * u.r, .3 + tt * u.v, Math.cos(u.a + tt * 1.5) * u.r); sp.scale.setScalar(.5 * (1 - Math.min(1, tt / 1.6))); sp.material.opacity = tt > 0 && tt < 1.6 ? 1 - tt / 1.6 : 0; }
         continue;
       }
+      if (e.kind === 'ward') {
+        const sc = e.size * (.75 + .85 * (1 - (1 - k) ** 3)); e.grp.scale.set(sc, sc, sc);
+        for (const p of e.parts) p.material.opacity = p.userData.o * (k < .15 ? 1 : 1 - (k - .15) / .85);
+        continue;
+      }
       if (e.kind === 'slash') {
         const sweep = Math.min(1, k / .45), segs = Math.ceil(16 * sweep);
         const fade = k < .45 ? 1 : 1 - (k - .45) / .55;
@@ -237,5 +253,5 @@ export class CombatFx {
       }
     }
   }
-  clear() { for (const e of this.live) { this.scene.remove(e.grp || e.s); if (e.kind === 'burst') e.grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); if (e.kind === 'trail') (e.tp.add ? this.trailPoolAdd : this.trailPool).push(e.tp); else if (e.kind === 'mote') this.motePool.push(e.s); else if (e.kind === 'spark') this.sparkPool.push(e.s); else if (e.kind === 'ring') this.ringPool.push(e.s); } this.live = []; }
+  clear() { for (const e of this.live) { this.scene.remove(e.grp || e.s); if (e.kind === 'burst') e.grp.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); if (e.kind === 'ward') for (const p of e.parts) p.material.dispose(); if (e.kind === 'trail') (e.tp.add ? this.trailPoolAdd : this.trailPool).push(e.tp); else if (e.kind === 'mote') this.motePool.push(e.s); else if (e.kind === 'spark') this.sparkPool.push(e.s); else if (e.kind === 'ring') this.ringPool.push(e.s); } this.live = []; }
 }

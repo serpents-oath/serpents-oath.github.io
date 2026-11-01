@@ -2511,7 +2511,7 @@ function animateRig0(r, dt, st0) {
   if (st.flinch) r.body.rotation.x = -st.flinch * 1.6;
   // ---- extensions (weapon styles, skills, riding, sitting, drinking, cheering, held props) ----
   const style = bare ? 'blade' : st.style || r.style || 'blade'; // empty hands hold no guard (it read as a raised hand)
-  if ((style !== 'blade' && r.elbowR) || ((st.move || (st.style && on(st.attackT))) && r.elbowR) || st.skill || st.ride || st.sit || on(st.drink) || on(st.cheer) || r.holds || st.drag) animateExt(r, dt, st, style, k);
+  if ((style !== 'blade' && r.elbowR) || ((st.move || (st.style && on(st.attackT))) && r.elbowR) || (st.block && r.isV && r.elbowR) || st.skill || st.ride || st.sit || on(st.drink) || on(st.cheer) || r.holds || st.drag) animateExt(r, dt, st, style, k);
   else if (r._ext) relaxExt(r, k);
   runPose(r, dt, st, style, moving);
   if (r.isV) poiseV(r, dt, st, k, idle && !slip && !st.block && !st.kneel && !st.reach && !st.sit && !st.ride && !st.skill && !on(st.drink) && !on(st.cheer) && !on(st.windup) && !r.holds && (bare || style === 'blade'), bare);
@@ -3049,6 +3049,10 @@ function xfMode(r, st) { // before last frame's overlays come off: the bones sti
     X.ix = du ? XF_ARMS : XF_OFF; for (const i of X.ix) { const o = r[XF_B[i]]; if (!o) continue; (X.q[i] ||= new THREE.Quaternion()).copy(o.quaternion); (X.p[i] ||= new THREE.Vector3()).copy(o.position); }
     X.t = 0; X.d = du ? held ? .1 : .06 : .1; return;
   }
+  // Roy 31.10: the guard raised out of a weapon held low or swaying (carryV, strainV, both overlays): it eases from the hold as
+  // shown, which drops at once (left to fade out under the guard, the keys began from the pose beneath it: the point swung
+  // the wrong way first and the guard took ~0.25 s to arrive)
+  if ((m & 4) && !(pm & 4) && ((r._cw || 0) > .005 || (r._sw || 0) > .005)) { poseFromRig(r, r._Ps ||= new Array(PN).fill(0)); r._Pon = true; r._cw = r._sw = 0; }
   const ch = m ^ pm, R0 = R && !(pm & 16);
   const d = R0 ? .1 : sk !== ps ? (sk ? .14 : .2) : ch & (32 | 64 | 128 | 256 | 512) ? .2 : ch & 4 ? .1 : .15;
   // the legs only where their own blends do not reach (a skill, a drink, a cheer, sitting, riding, kneeling): setting off and
@@ -3202,10 +3206,11 @@ function stance(r, drop, fwd, back, k, splay = .06, lift = 0) {
 // p chest pitch, rz chest roll, dr hips lowered, f/b left foot ahead / right foot behind, l front foot lifted, hz hips
 // pushed forward, j hop, s body spin, g where the off hand holds a haft (hand-local z; NaN = free), hl/dl the off hand and
 // its dir (dual), sh shield arm (-1 drawn in, 0 carried, 1 rammed out, 2 raised to block), eu elbow up (overhand),
-// gs the haft slid in the hand (1: rear hand near the butt, -1: held at the balance), e easing into the key
+// gs the haft slid in the hand (1: rear hand near the butt, -1: held at the balance), w the feet set wider apart (radians of
+// splay added to each leg: the guard's braced stance), e easing into the key
 // (0 smooth, 1 strike: fast, settling into the pose, 2 accelerating, 3 even).
 // ======================================================================================
-const PIX = { h: 1, d: 4, y: 7, p: 8, rz: 9, dr: 10, f: 11, b: 12, l: 13, hz: 14, j: 15, s: 16, g: 17, hl: 18, dl: 21, sh: 24, eu: 25, e: 26, gs: 27 }, PN = 28;
+const PIX = { h: 1, d: 4, y: 7, p: 8, rz: 9, dr: 10, f: 11, b: 12, l: 13, hz: 14, j: 15, s: 16, g: 17, hl: 18, dl: 21, sh: 24, eu: 25, e: 26, gs: 27, w: 28 }, PN = 29;
 function pose(t, o, base) { // a key: fields from o, the rest from base (the key before it); e is never inherited
   const k = base ? base.slice() : new Array(PN).fill(0);
   if (!base) { k[6] = 1; k[17] = NaN; k[18] = k[19] = k[20] = NaN; k[23] = 1; k[27] = 1; }
@@ -3510,7 +3515,7 @@ function applyPose(r, P, style, legs, dt, ride, bob = 0, fw = null) {
     const hy = H.position.y += (.9 - P[10] - H.position.y) * lk; H.position.z = P[14];
     const y = FOOT_Y - (hy - .02), W = fw && footwork(r, P, fw.F, fw.E, fw.atk, dt, y);
     if (W) { plantLeg(r, 'L', W.L[0], W.L[1], y + P[13] + W.L[2], H.rotation.y, P[14]); plantLeg(r, 'R', W.R[0], W.R[1], y + W.R[2], H.rotation.y, P[14]); }
-    else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07, lk); legIK(r, 'R', y, -P[12] - P[14], .07, lk); }
+    else { legIK(r, 'L', y + P[13], P[11] - P[14], -.07 - P[28], lk); legIK(r, 'R', y, -P[12] - P[14], .07 + P[28], lk); }
   }
   r.head.rotation.y = -.8 * P[7]; r.head.rotation.x = -.6 * P[8]; // eyes stay on the foe
   // the haft slides in the hand: near the butt for two-handed work, at the balance when trailed in one hand
@@ -3537,12 +3542,59 @@ const GUARD = { // idle hand pose (torso space) of the styles without a CARRY: r
   twohand: { h: [.06, .3, .32], d: [-.2, .75, .62], g: -.16 },
   dual: { h: [.32, .14, .14], d: [.12, .42, .9], hl: [-.32, .14, .14], dl: [-.12, .42, .9] }, // round 24: blades up and forward, not into the floor
 };
-const BLOCK = {
-  twohand: { h: [.3, .7, .24], d: [-.96, .22, .12], g: .45, ty: -.15 },
-  dual: { h: [.07, .46, .32], d: [-.55, .8, .2], hl: [-.07, .46, .32], dl: [.55, .8, .2], ty: 0 },
+// Roy 31.10 ("when she presses the right button she should look like she is really defending herself: now the sword's move
+// is almost invisible"): a guard of its own for every weapon, readable from the game camera (~29 m up at 56 degrees), so
+// everything is pushed well past where a still figure would hold it: the weapon (or the shield) comes up to her face, she
+// sinks into her knees with one foot back and turns her shoulder into the blow. Keys in V's pose fields (pose() above, body
+// frame: x her right, y up from the hips, z ahead; the shoulders are at y .56, her face at ~.78).
+//   sword or axe and a shield: the shield raised in front of her face (sh 2), the weapon cocked high over its rim, point at the foe
+//   sword or axe alone: the blade across her face rising to the left, the off hand braced on its flat (or the axe's haft)
+//   great sword / great axe: held flat over her head, the edge up, both hands on the grip, the point out to her right
+//   two-handed spear (and a scythe, a staff): the haft barred across her chest at chin height, both hands wide on it
+//   hoplite spear and shield: the shield raised, the spear overhand above it (as before, deeper)
+//   a pair: both blades crossed in an X in front of her face
+//   dagger: the dagger raised high, point at the foe, the free forearm barred across her chest
+//   bow, great bow (and a bow with no arrows): the bow raised slantwise across her face as a bar, both hands on it
+//   wand: the wand raised over her head toward the foe, the off hand thrust out, palm to the foe (the focus floats by it)
+//   empty hands: forearms crossed in front of her face, fists up
+// GUARD_IN: how fast she gets there (1 - e^-22t: two thirds in 0.05 s, 95% in 0.14 s); letting go eases back out over
+// ~0.25 s (the carries' own rates, and xfMode's crossfade on the block flag).
+const GUARD_IN = 22, G_LOW = { dr: .14, f: .18, b: .16, w: .22 }; // (the crouch: hips down 14 cm, the feet wide, the right one back)
+const GP = (style, o) => ({ style, k: pose(0, { ...G_LOW, ...o }) });
+const GUARD_POSE = {
+  bladeShield: GP('blade', { h: [.36, .8, .02], d: [-.22, .68, .7], y: .45, p: .08, sh: 2, eu: .9 }),
+  bladeFree: GP('blade', { h: [.3, .66, .3], d: [-.66, .66, .35], y: .3, p: .08, g: .38 }),
+  twohand: GP('twohand', { h: [-.04, .76, .28], d: [.9, .28, .33], y: -.2, p: .06, g: -.16 }),
+  polearm: GP('polearm', { h: [.32, .44, .22], d: [-.86, .36, .36], y: .35, p: .08, g: .72 }),
+  scythe: GP('polearm', { h: [.32, .44, .22], d: [-.8, .52, .3], y: .35, p: .08, g: .62 }),
+  spear: GP('spear', { h: [.31, .82, -.04], d: [0, -.14, 1], y: .45, p: .06, sh: 2, eu: 1 }),
+  dual: GP('dual', { h: [.1, .58, .38], d: [-.55, .8, .2], hl: [-.1, .58, .38], dl: [.55, .8, .2], y: 0, p: .1 }),
+  bare: GP('blade', { h: [.07, .76, .28], d: [-.3, .94, .15], hl: [-.07, .72, .3], dl: [.3, .94, .15], y: .15, p: .1 }),
+  dagger: GP('dagger', { h: [.26, .8, .26], d: [-.28, .6, .75], hl: [-.04, .52, .4], dl: [.92, .3, .25], y: .3, p: .1, eu: .8 }),
+  bow: GP('bow', { h: [.08, .7, .36], d: [-.74, .62, .25], hl: [-.2, .9, .4], dl: [-.3, .92, .25], y: .2, p: .08 }),
+  wand: GP('wand', { h: [.26, .9, .18], d: [-.12, .75, .65], hl: [-.18, .62, .5], dl: [0, .55, .83], y: .15, p: .08, eu: .8 }),
+  staff: GP('staff', { h: [.46, .64, .26], d: [-1, .14, .08], y: .2, p: .08, g: .9 }),
 };
+GUARD_POSE.greatbow = GUARD_POSE.bowmelee = GUARD_POSE.bow;
+// the guard this rig takes now (null: none, the older paths go on): by weapon style, a shield on the arm or not
+function guardPose(r, style) {
+  if (r.unarmed || r._stowed || (!r.weaponR && !r.sword)) return GUARD_POSE.bare;
+  if (style === 'blade') return r.shield && r.shield.visible !== false ? GUARD_POSE.bladeShield : GUARD_POSE.bladeFree;
+  if (style === 'polearm' && r.reap) return GUARD_POSE.scythe;
+  return GUARD_POSE[style] || null;
+}
+// the key with the recoil of a blow taken on the guard (st.guardHit 1 -> 0, entities.js): the hands driven back toward her
+// chest and up, the chest knocked back, the knees giving a little more
+const _gk = new Array(PN).fill(0);
+function guardTarget(G, st) {
+  const j = st.guardHit > 0 ? Math.min(1, st.guardHit) : 0, K = G.k; if (!j) return K;
+  for (let i = 0; i < PN; i++) _gk[i] = K[i];
+  _gk[3] -= .16 * j; _gk[2] += .05 * j; _gk[8] -= .3 * j; _gk[10] += .06 * j; _gk[14] -= .05 * j;
+  if (_gk[18] === _gk[18]) { _gk[20] -= .16 * j; _gk[19] += .05 * j; }
+  return _gk;
+}
 // BETA ONLINE JOBS (js/online/jobarms.js): the new styles' keyframes are added to these at run time, online only
-export const POSES = { KEYS, GUARD, BLOCK, CARRY, pose, seq };
+export const POSES = { KEYS, GUARD, GUARD_POSE, CARRY, pose, seq };
 export const OFF_MOUNTS = {}; // off hands that are no shield, by model id: { bone, pos, rot } (placeShield)
 // right hand at h (torso space) with the weapon along d; the left hand takes the grip `g` units along the weapon
 function twoHands(r, h, d, g, k) {
@@ -3567,7 +3619,7 @@ function animateExt(r, dt, st, style, k) {
   const two = style === 'twohand' || style === 'polearm', dual = style === 'dual', spear = style === 'spear';
   const T = r.torso, kk = k;
   const hideW = on(st.drink) || (sk && (sk.id === 'prophecy' || sk.id === 'swim'));
-  let armsDone = false, legsDone = false, gripG = null, spun = false, keys = null;
+  let armsDone = false, legsDone = false, gripG = null, spun = false, keys = null, G = null;
   // ---- lower body: riding / sitting ----
   if (st.ride) {
     const b = st.rideBob || 0;
@@ -3631,12 +3683,12 @@ function animateExt(r, dt, st, style, k) {
     applyPose(r, chase(r, sampleKeys(keys, atk), Math.max(1 - Math.exp(-dt * (10 + 300 * atk)), smooth(atk / .2))), style, !legsDone, dt, st.ride, 0, fw);
     r._blow = 0;
     armsDone = legsDone = spun = true;
-  } else if (st.block && (style === 'twohand' || dual)) {
-    const B = BLOCK[style];
-    T.rotation.y += (B.ty - T.rotation.y) * k; T.rotation.x += (.05 - T.rotation.x) * k;
-    if (dual) { armIK(r, 'R', _hR.fromArray(B.h), k); aimHand(r, 'R', _dR.fromArray(B.d), k); armIK(r, 'L', _hL.fromArray(B.hl), k); aimHand(r, 'L', _dL.fromArray(B.dl), k); }
-    else twoHands(r, _hR.fromArray(B.h), _dR.fromArray(B.d), B.g, k);
-    if (!legsDone && !st.moving) { stance(r, .08, .16, .16, k); legsDone = true; }
+  } else if (st.block && !st.ride && !st.sit && (G = guardPose(r, style))) {
+    // Roy 31.10: the guard, a keyed pose of its own for every weapon (GUARD_POSE): eased in over ~0.12 s, a recoil laid over
+    // it when a blow is taken on it (st.guardHit); walking, the legs keep the stride and only the upper body guards
+    const legs = !legsDone && !st.moving && !on(st.roll);
+    applyPose(r, chase(r, guardTarget(G, st), 1 - Math.exp(-dt * GUARD_IN)), G.style, legs, dt, false, 0);
+    if (legs) legsDone = true;
     armsDone = true;
   } else if (atk >= 0) {
     // blade style keeps the original cut; riding keeps the left hand on the reins

@@ -8,7 +8,7 @@
 //   3. The SERAPH set, staff only (models: staffgear.js): a halo, a robe, sandals, huge wings and twin blades of light.
 //      Catalog identities of their own (kind 'staff', level 300, Legendary only, never rolled, never sold, never tossed or
 //      traded), worn by staff alone: anyone else is refused (EQUIP_TEXT.staffOnly) and loses them off her if she was
-//      wearing them; the server strips them from a non-staff save (20261111120000_staff.sql). Staff get them with "/angel"
+//      wearing them; the server strips them from a non-staff save (20261114120000_staff.sql). Staff get them with "/angel"
 //      in the chat or the pause menu's button (rpc staff_outfit, staff only). On other players' pages a figure shows the
 //      set only when the server says its character is staff (rpc staff_characters; avatars.js GEAR_GATE).
 import { t } from '../i18n.js';
@@ -233,10 +233,12 @@ export function installStaff(g, { ui = null, client = null } = {}) {
   let known = false;
   onStaffRole(() => { known = true; if (!isStaff()) unwearStaff(g); });
   refreshStaffRole().then(() => { known = true; if (!isStaff()) unwearStaff(g); });
-  let tick = 0;
+  let tick = 0, charWas = g.onlineChar?.id ?? null;
   g.updaters?.push({ fn: () => {
     const now = performance.now(); if (now - tick < 1000) return; tick = now;
-    staleRefresh(); askPending();
+    // the role is per character (20261113120000_character_roles.sql): another character played -> ask again now
+    const ch = g.onlineChar?.id ?? null; if (ch !== charWas) { charWas = ch; refreshStaffRole(); } else staleRefresh();
+    askPending();
     if (known && g.state === 'play' && !isStaff()) unwearStaff(g);
   } });
   return S;

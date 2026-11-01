@@ -1,7 +1,7 @@
-// BETA ONLINE, STAFF (Roy 31.10): GM / ADMIN powers online and the Seraph set (server/supabase/migrations/20261111120000_staff.sql,
+// BETA ONLINE, STAFF (Roy 31.10): GM / ADMIN powers online and the Seraph set (server/supabase/migrations/20261114120000_staff.sql,
 // js/online/staffrole.js, staff.js, staffitems.js, staffgear.js; cheats.js, admindrop.js, jobs.js, main.js, sanctuary.js, selectposes.js).
-//   sql     on a plain local Postgres (tests/sql/pg.mjs; skipped when there is none): the ONE helper (private.staff_role: admin /
-//           gm / null), admin_code for unlocked admins only, the Seraph set given to staff only, staff_characters, a non-staff
+//   sql     on a plain local Postgres (tests/sql/pg.mjs; skipped when there is none): the ONE helper (private.staff_role(uid, character): admin /
+//           gm / null, on the per-character roles), admin_code for unlocked admins only, the Seraph set given to staff only, staff_characters, a non-staff
 //           save loses the set and is flagged (alert, never a ban) while staff are never flagged (not even worn over-level),
 //           /max /skill /tp /tp name /tp to name /kill checked and logged, the target told by the server (realtime.send).
 //   game    the online game in a browser, the server's answers stood in for (staffrole.js setStaffRpc): a normal player has no
@@ -41,18 +41,28 @@ if (want('sql')) {
     const banned = (uid) => pg.one(`select private.ac_kicked_uid('${uid}')`) === 't';
     const logs = (uid, action) => +pg.one(`select count(*) from private.admin_log where user_id = '${uid}' and action = '${action}'`);
     const role = (uid) => pg.one('select coalesce(public.staff_role(), \'-\')', uid);
+    // the per-character roles (20261113120000_character_roles.sql): the owner sets characters.role (postgres, no JWT); the
+    // powers are the character played now's (private.rt_active); an admin character's are unlocked by the code
+    const setRole = (id, r) => pg.q(`update public.characters set role = '${r}' where id = '${id}'`);
+    const live = (cid, uid) => pg.q(`insert into private.rt_active (account_id, character_id, at) values ('${uid}', '${cid}', now()) on conflict (account_id) do update set character_id = excluded.character_id, at = now()`);
+    const unlock = (uid) => JSON.parse(pg.one(`select public.admin_unlock('staff-code-1')`, uid));
+    pg.q(`select public.admin_set_code('staff-code-1')`);
     const hero = (o = {}) => ({ pos: [10, 20], hero: { weapon: 'village_blade', weapons: ['village_blade'], gear: { body: 'val_dress' }, gearOwned: ['val_dress'], spare: {}, items: { potion_hp: 2 }, ...o } });
     const SET = { weapon: 'sa_staff_blades^l', weapons: ['village_blade', 'sa_staff_blades^l'], gear: { body: 'sa_staff_robe^l', head: 'sa_staff_halo^l', feet: 'sa_staff_sandals^l', back: 'sa_staff_wings^l' },
       gearOwned: ['val_dress', 'sa_staff_robe^l', 'sa_staff_halo^l', 'sa_staff_sandals^l', 'sa_staff_wings^l'], spare: { 'sa_staff_halo^e': 1 } };
 
     // ---- who is staff: the ONE helper
     const ua = user('athena_admin'), ca = mk(ua, 'Kalliope'), ug = user('hermes_gm'), cg = mk(ug, 'Lykon'), un = user('dolon'), cn = mk(un, 'Dolon'), uo = user('outsider'), co = mk(uo, 'Outsider');
-    pg.q(`insert into private.admin_accounts (account_id) values ('${ua}'); update public.profiles set is_admin = true where id = '${ua}'; insert into private.gm_accounts (account_id) values ('${ug}')`);
-    ok('sql role: an unlocked admin is "admin", a GM "gm", anyone else none (public.staff_role -> private.staff_role)', role(ua) === 'admin' && role(ug) === 'gm' && role(un) === '-', [role(ua), role(ug), role(un)]);
+    setRole(ca, 'admin'); setRole(cg, 'gm'); live(ca, ua); live(cg, ug);
+    ok('sql role: an admin character before the code is "gm"; after "/admin <code>" "admin"; a GM character "gm"; anyone else none', role(ua) === 'gm' && unlock(ua).ok === true && role(ua) === 'admin' && role(ug) === 'gm' && role(un) === '-', [role(ua), role(ug), role(un)]);
     ok('sql role: one helper only (is_staff / is_admin_role read private.staff_role); none of them callable by players', pg.q(`select p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname in ('is_staff', 'is_admin_role') and p.prosrc like '%private.staff_role%' order by 1`).join() === 'is_admin_role,is_staff'
-      && pg.one(`select has_function_privilege('authenticated', 'private.staff_role(uuid)', 'execute')`) === 'f');
-    const ua2 = user('locked_admin'); pg.q(`insert into private.admin_accounts (account_id) values ('${ua2}')`);
-    ok('sql role: an admin account not unlocked is staff (gm) but not admin', role(ua2) === 'gm');
+      && pg.one(`select has_function_privilege('authenticated', 'private.staff_role(uuid, uuid)', 'execute')`) === 'f');
+    const ua2 = user('locked_admin'), ca2 = mk(ua2, 'Ianthe'); setRole(ca2, 'admin'); live(ca2, ua2);
+    ok('sql role: an admin character not unlocked is staff (gm) but not admin', role(ua2) === 'gm' && call(`select public.admin_code('${ca2}', '10')`, ua2) === 'NOT_ADMIN');
+    const sib = mk(ua, 'Phaedra');
+    ok('sql role: per character: the unlocked admin\'s NORMAL sibling has no role, gets no set, no codes', pg.one(`select coalesce(private.staff_role('${ua}', '${sib}'), '-')`) === '-' && pg.one(`select private.staff_role('${ua}', '${ca}')`) === 'admin'
+      && call(`select public.staff_outfit('${sib}')`, ua) === 'NOT_STAFF' && call(`select public.admin_code('${sib}', '10')`, ua) === 'NOT_ADMIN' && role(ua) === 'admin');
+    ok('sql role: an old account list grants nothing (private.gm_accounts)', (pg.q(`insert into private.gm_accounts (account_id) values ('${un}') on conflict do nothing`), role(un) === '-'));
 
     // ---- the codes (admin_code)
     ok('sql codes: a normal player -> NOT_ADMIN; a GM -> NOT_ADMIN', call(`select public.admin_code('${cn}', '10')`, un) === 'NOT_ADMIN' && call(`select public.admin_code('${cg}', '10')`, ug) === 'NOT_ADMIN');
@@ -76,7 +86,7 @@ if (want('sql')) {
     ok('sql save: the rules table says staff_item: alert', pg.one(`select value -> 'rules' ->> 'staff_item' from private.online_config where key = 'anticheat'`) === 'alert');
     // over-level gear (the staff wear any job's clothes at any level): the anticheat's equip_level never touches staff
     const hi = 'f~gladius~80~0~7', worn = (id, s = 61) => pg.q(`update private.ac_save_state set over_worn = jsonb_set(over_worn, '{${hi}}', to_jsonb(extract(epoch from now()) - ${s})) where character_id = '${id}'`);
-    const ug2 = user('iris_gm'), cg2 = mk(ug2, 'Melina'); pg.q(`insert into private.gm_accounts (account_id) values ('${ug2}')`);
+    const ug2 = user('iris_gm'), cg2 = mk(ug2, 'Melina'); setRole(cg2, 'gm'); live(cg2, ug2);
     save(cg2, ug2, hero({ weapon: hi, weapons: ['village_blade', hi] })); pg.q(`insert into private.ac_save_state (character_id, at) values ('${cg2}', now() - interval '90 seconds') on conflict (character_id) do update set at = excluded.at`); worn(cg2);
     ok('sql save: a GM at level 1 wearing a level-80 blade for a minute -> no flag, no ban', save(cg2, ug2, hero({ weapon: hi, weapons: ['village_blade', hi] })) === 'NO_ERROR' && nflags(cg2) === 0 && !banned(ug2));
     const un2 = user('thersites'), cn2 = mk(un2, 'Thersites');
@@ -96,7 +106,6 @@ if (want('sql')) {
       && pg.q(`select skill_id from public.character_skills where character_id = '${cg}' and source = 'admin' order by 1`).join() === 'dash,whirl' && logs(ug, 'staff_learn_all') === 1, nsrc);
 
     // ---- /tp /tp name /tp to name /kill
-    const live = (cid, uid) => pg.q(`insert into private.rt_active (account_id, character_id, at) values ('${uid}', '${cid}', now()) on conflict (account_id) do update set character_id = excluded.character_id, at = now()`);
     live(cn, un);
     const sc = (k, t, d, uid) => pg.one(`select public.staff_command('${k}', ${t == null ? 'null' : `'${t}'`}, ${J(d)})::text`, uid);
     const msgs = (cid) => pg.q(`select event || ' ' || (payload ->> 'k') from realtime.messages where topic = 'player:${cid}' order by id`);
@@ -113,7 +122,7 @@ if (want('sql')) {
       && call(`select public.staff_command('kill', 'Lykon', '{}'::jsonb)`, ug) === 'SELF' && call(`select public.staff_command('ban', 'Dolon', '{}'::jsonb)`, ug) === 'KIND_INVALID');
     ok('sql: every staff function is the signed-in player\'s (anon cannot call them)', ['staff_role()', 'admin_code(uuid, text)', 'staff_outfit(uuid)', 'staff_max(uuid)', 'staff_learn_all(uuid, text[])', 'staff_command(text, text, jsonb)', 'staff_characters(uuid[])']
       .every((f) => pg.one(`select has_function_privilege('anon', 'public.${f}', 'execute')`) === 'f' && pg.one(`select has_function_privilege('authenticated', 'public.${f}', 'execute')`) === 't'));
-    ok('sql: the migration runs again cleanly (idempotent)', (() => { try { pg.migrate('20261111120000_staff.sql'); return true; } catch { return false; } })() && save(cg, ug, hero(SET)) === 'NO_ERROR' && nflags(cg) === 0);
+    ok('sql: the migration runs again cleanly (idempotent)', (() => { try { pg.migrate('20261114120000_staff.sql'); return true; } catch { return false; } })() && save(cg, ug, hero(SET)) === 'NO_ERROR' && nflags(cg) === 0);
   }
 }
 

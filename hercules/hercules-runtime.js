@@ -118,23 +118,25 @@
     if (need && uiReady.round && uiReady.round < need) { st.badge.state = 'withheld'; st.badge.reason = 'GAME_ROUND'; return false; }
     return true;
   }
+  // the logo at 70% of its round-34 size (owner 31.10: "make the anti-cheat logo 30% smaller"): 96x64 -> 67x45, 72x48 ->
+  // 50x34 on small screens (object-fit keeps it 3:2); the text keeps its readable size, the corner anchor is unchanged
   function css() {
     if (document.getElementById('hercules-badge-css')) return;
     var s = document.createElement('style'); s.id = 'hercules-badge-css';
     s.textContent = [
-      '.hercules-badge{position:fixed;z-index:24;display:flex;align-items:center;gap:8px;direction:rtl;pointer-events:none;user-select:none;-webkit-user-select:none;',
+      '.hercules-badge{position:fixed;z-index:24;display:flex;align-items:center;gap:6px;direction:rtl;pointer-events:none;user-select:none;-webkit-user-select:none;',
       'padding:4px 12px 4px 6px;border-radius:10px;background:linear-gradient(90deg,rgba(14,9,6,0),rgba(14,9,6,.58) 30%,rgba(14,9,6,.66));',
       'opacity:0;transition:opacity ' + FADE_IN_MS + 'ms ease-out;font:600 13px/1.25 Rubik,"Pixelify Sans",system-ui,sans-serif;color:#f6e7c1;',
       'text-shadow:0 1px 0 #000,0 0 6px rgba(0,0,0,.8);letter-spacing:.01em;white-space:nowrap;transform-origin:100% 100%}',
       '.hercules-badge *{pointer-events:none}',
-      '.hercules-badge img{width:96px;height:64px;flex:none;image-rendering:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}',
+      '.hercules-badge img{width:67px;height:45px;object-fit:contain;flex:none;image-rendering:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}',
       '.hercules-badge .hb-t{unicode-bidi:plaintext}',
       '.hercules-badge .hb-t b{font-weight:700;color:#ffd86b;letter-spacing:.04em}',
       '.hercules-badge.on{opacity:.94}',
       '.hercules-badge.off{opacity:0;transition-duration:' + FADE_OUT_MS + 'ms;transition-timing-function:ease-in}',
       '.hercules-badge.still,.hercules-badge.still.off{transition:none}',
       '.hercules-badge.stack{flex-direction:column;gap:1px;padding:4px 8px 6px;background:radial-gradient(ellipse at 50% 60%,rgba(14,9,6,.62),rgba(14,9,6,0) 72%);transform-origin:100% 100%}',
-      '@media (max-height:640px),(max-width:900px){.hercules-badge img{width:72px;height:48px}.hercules-badge{font-size:12px}}',
+      '@media (max-height:640px),(max-width:900px){.hercules-badge img{width:50px;height:34px}.hercules-badge{font-size:12px}}',
     ].join('');
     document.head.appendChild(s);
   }
@@ -165,7 +167,7 @@
     el.setAttribute('aria-live', 'polite');
     el.setAttribute('lang', 'he'); el.setAttribute('dir', 'rtl');
     var img = new Image();
-    img.alt = BADGE_ALT; img.width = 96; img.height = 64; img.decoding = 'async'; img.draggable = false;
+    img.alt = BADGE_ALT; img.width = 67; img.height = 45; img.decoding = 'async'; img.draggable = false;
     img.src = base + 'hercules-badge.png';
     img.srcset = base + 'hercules-badge.png 1x, ' + base + 'hercules-badge-2x.png 2x';
     var t = document.createElement('span'); t.className = 'hb-t';

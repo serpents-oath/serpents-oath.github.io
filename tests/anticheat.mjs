@@ -9,7 +9,7 @@
 //          and the quest-only qi_...), each with its kind; the witness rule in js/online/avatars.js is wired.
 //   policy (20261110160000_anticheat_ban_policy.sql, Roy 31.10): any server flag bans until a GM lifts it; the GMs in the
 //          world are alerted, the whole game gets the 'ac_ban' line, the email goes to pg_net (a stub records it); a
-//          witness never bans or broadcasts (GMs alerted only); a GM (unlocked or private.gm_accounts) is exempt; /unban.
+//          witness never bans or broadcasts (GMs alerted only); a GM (a gm or admin character, 20261113120000_character_roles.sql) is exempt; /unban.
 //          The first checks above run with ban_on 'critical' (the first policy) so their counts stay meaningful.
 //   notice js/online/acnotice.js in node: the he/en/es lines, a friendly name per server kind, the listeners.
 //   vac    js/online/vacwatch.js in node: the watching page's mob-vacuum rule (reports a runner pulling, never a bystander).
@@ -37,7 +37,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_(hercules|staff)\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_character_roles\.sql$|_staff\.sql$/.test(f)), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
@@ -114,7 +114,7 @@ if (want('sql')) {
     // the GM
     const ug = user('nestor_gm'), gm = mk(ug, 'Nestor');
     ok('sql gm: a player may not read the flags (NOT_ADMIN)', pg.err(`select public.admin_anticheat_flags()`, u) === 'NOT_ADMIN' && pg.err(`select public.admin_anticheat_lift('${u3}')`, u) === 'NOT_ADMIN');
-    pg.q(`update public.profiles set is_admin = true where id = '${ug}'`);
+    pg.makeAdmin(ug, gm); // (20261113120000_character_roles.sql: Nestor is an ADMIN character, played now, code typed)
     const list = JSON.parse(pg.one(`select public.admin_anticheat_flags('medium')`, ug));
     ok('sql gm: admin_anticheat_flags(medium) lists medium and up, newest first, with the name', list.length > 0 && list.every((f) => ['medium', 'high', 'critical'].includes(f.severity)) && list.some((f) => f.name === 'Thersites' && f.kicked === true)
       && list.every((f, i) => i === 0 || f.at <= list[i - 1].at));
@@ -185,7 +185,7 @@ if (want('sql')) {
     const sent = (topic, event) => pg.q(`select payload from realtime.messages where topic = '${topic}'${event ? ` and event = '${event}'` : ''} order by id`).map((x) => JSON.parse(x));
     const banned = (uid) => pg.one(`select private.ac_kicked_uid('${uid}')`) === 't';
     const notices = (uid) => pg.q(`select row_to_json(n) from private.ac_notices n where account_id = '${uid}' order by id`).map((x) => JSON.parse(x));
-    // the GMs: Nestor (admin unlocked, above) and Mentor, marked in private.gm_accounts by Nestor; both in the world
+    // the GMs: Nestor (admin unlocked, above) and Mentor, whose character is made gm (admin_gm_add, now a role); both in the world
     const um = user('mentor_gm'), mc = mk(um, 'Mentor');
     pg.q(`select public.rt_hello('${gm}', '${key(4)}')`, ug);
     // Roy 31.10 (20261110180000_anticheat_rules.sql): GMs are a database setting: the SQL editor / service_role only
@@ -197,14 +197,14 @@ if (want('sql')) {
     ok('sql rules gm: through the API, a player AND an unlocked admin are refused (permission denied)', /permission denied/.test(asApi(`select public.admin_gm_add('Mentor')`, u))
       && /permission denied/.test(asApi(`select public.admin_gm_add('Mentor')`, ug)) && /permission denied/.test(asApi(`select public.admin_gm_list()`, ug)));
     ok('sql rules gm: a signed-in call that gets past the grant (a player\'s JWT) -> FORBIDDEN; nothing marked', pg.err(`select public.admin_gm_add('Mentor')`, ug) === 'FORBIDDEN'
-      && pg.err(`set request.jwt.claims = '{"role":"authenticated"}'; select public.admin_gm_add('Mentor')`) === 'FORBIDDEN' && +pg.one('select count(*) from private.gm_accounts') === 0);
+      && pg.err(`set request.jwt.claims = '{"role":"authenticated"}'; select public.admin_gm_add('Mentor')`) === 'FORBIDDEN' && pg.one(`select role from public.characters where id = '${mc}'`) === 'normal');
     ok('sql rules gm: in the SQL editor (no JWT) -> marked, listed, logged', JSON.parse(pg.one(`select public.admin_gm_add('Mentor', 'helps')`)).username === 'mentor_gm'
-      && +pg.one(`select count(*) from private.gm_accounts where account_id = '${um}'`) === 1 && JSON.parse(pg.one(`select public.admin_gm_list()`)).some((g) => g.names === 'Mentor')
+      && pg.one(`select role from public.characters where id = '${mc}'`) === 'gm' && JSON.parse(pg.one(`select public.admin_gm_list()`)).some((g) => g.names === 'Mentor')
       && +pg.one(`select count(*) from private.admin_log where action = 'gm_add'`) === 1);
     ok('sql rules gm: ... and as service_role (a script with the secret key)', pg.err(`set request.jwt.claims = '{"role":"service_role"}'; set role service_role; select public.admin_gm_list()`) === 'NO_ERROR');
+    pg.q(`select public.rt_hello('${mc}', '${key(5)}')`, um); // (roles: a GM's powers are the character played now's)
     ok('sql policy gm: a marked GM (not unlocked) may use the anticheat tools but not mark GMs', pg.one(`select public.ac_is_gm()`, um) === 't'
       && pg.err(`select public.admin_anticheat_flags()`, um) === 'NO_ERROR' && pg.err(`select public.admin_gm_add('Dolon')`, um) === 'FORBIDDEN' && pg.one(`select public.ac_is_gm()`, u) === 'f');
-    pg.q(`select public.rt_hello('${mc}', '${key(5)}')`, um);
     pg.q(`select private.ac_set_notify('https://ref.supabase.co/functions/v1/ac-notify', 's3cret')`);
 
     // any server flag (here a medium one) -> banned until further notice
@@ -392,9 +392,11 @@ if (want('sql')) {
     ago(pj, 600);
     ok('sql rules pos: 2 km in 10 minutes -> nothing', save(pj, uj, { ...hero({}), pos: [0, 0] }) === 'NO_ERROR' && flags(pj, 'pos_jump').length === 1);
 
-    // who may unlock admin: a list in the database (private.admin_accounts), managed from SQL only; /admin needs the code AND the list
+    // who may unlock admin: admin_allow_add (now: the character's role admin), SQL only; /admin needs the code AND an admin character played now
     pg.q(`select public.admin_set_code('acrules-code-1')`);
     const ua1 = user('alkinoos'), ua2 = user('arete');
+    // (20261113120000_character_roles.sql: admin is a character's role, while it is the one played: each plays one)
+    const ca1 = mk(ua1, 'Alkinoos'), ca2 = mk(ua2, 'Arete'); pg.q(`select public.rt_hello('${ca1}', '${key(23)}')`, ua1); pg.q(`select public.rt_hello('${ca2}', '${key(24)}')`, ua2);
     const unlock = (uid, code) => JSON.parse(pg.one(`select public.admin_unlock('${code}')`, uid));
     const isAdm = (uid) => pg.one(`select is_admin from public.profiles where id = '${uid}'`) === 't';
     const tries = (uid) => +pg.one(`select count(*) from private.admin_attempts where user_id = '${uid}'`);
@@ -403,7 +405,7 @@ if (want('sql')) {
     ok('sql rules admin: the list\'s functions refuse the API (not granted to anon / authenticated; FORBIDDEN with a player\'s JWT), even for an unlocked admin',
       afns.every((f) => pg.one(`select has_function_privilege('authenticated', 'public.${f}', 'execute')`) === 'f' && pg.one(`select has_function_privilege('service_role', 'public.${f}', 'execute')`) === 't')
       && /permission denied/.test(asApi(`select public.admin_allow_add('alkinoos')`, ug)) && pg.err(`select public.admin_allow_add('alkinoos')`, ug) === 'FORBIDDEN'
-      && +pg.one('select count(*) from private.admin_accounts') === 0);
+      && pg.one(`select role from public.characters where id = '${ca1}'`) === 'normal');
     ok('sql rules admin: in the SQL editor -> on the list (by username), listed, logged', JSON.parse(pg.one(`select public.admin_allow_add('alkinoos', 'Roy')`)).username === 'alkinoos'
       && JSON.parse(pg.one(`select public.admin_allow_list()`)).some((a) => a.username === 'alkinoos' && a.unlocked === false) && +pg.one(`select count(*) from private.admin_log where action = 'admin_allow'`) === 1);
     ok('sql rules admin: on the list: a wrong code -> WRONG_CODE; the right one -> unlocked', unlock(ua1, 'nope').error === 'WRONG_CODE' && unlock(ua1, 'acrules-code-1').ok === true && isAdm(ua1)
@@ -442,7 +444,7 @@ if (want('sql')) {
     ok('sql again: the config keeps its tuned values (on conflict do nothing)', pg.one(`select value ->> 'kick_after' from private.online_config where key = 'anticheat'`) === '2');
     pg.migrate(POLICY);
     ok('sql again: running the ban policy again puts its response back and keeps the tuned config (ban_on, the GMs)', pg.one(`select prosrc like '%ac_respond%' from pg_proc where proname = 'ac_flag'`) === 't'
-      && pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any' && +pg.one('select count(*) from private.gm_accounts') === 1
+      && pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'server_any' && pg.one(`select role from public.characters where id = '${mc}'`) === 'gm'
       && (ago(d, 1), save(d, u2, hero({ potion_hp: 2, wolf_pelt: 99000, odd2: 1 }))) === 'NO_ERROR' && pg.one(`select private.ac_kicked_uid('${u2}')`) === 't');
     ok('sql again: ... which also gave the API back admin_gm_add (the policy\'s grant)', pg.one(`select has_function_privilege('authenticated', 'public.admin_gm_add(text, text)', 'execute')`) === 't');
     pg.migrate(RULES);
@@ -453,9 +455,13 @@ if (want('sql')) {
       && pg.one(`select value -> 'rules' ->> 'item_unknown' from private.online_config where key = 'anticheat'`) === 'ban'
       && pg.one(`select prosrc like '%ac_grant_claim%' from pg_proc where proname = 'ac_check_save'`) === 't'
       && pg.one(`select prosrc like '%ac_exp_log%' from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and proname = 'report_progress'`) === 't');
-    ok('sql again: ... and an admin not on the list (Nestor, unlocked by hand) is admin no more; the listed one (Arete) still is',
-      pg.one(`select is_admin from public.profiles where id = '${ug}'`) === 'f' && pg.one(`select is_admin from public.profiles where id = '${ua2}'`) === 't'
+    ok('sql again: ... and its clean-up takes every unlock not on its old list (Nestor, Arete: roles are not on it); its own admin_unlock is back',
+      pg.one(`select is_admin from public.profiles where id = '${ug}'`) === 'f' && pg.one(`select is_admin from public.profiles where id = '${ua2}'`) === 'f'
       && pg.one(`select prosrc like '%admin_accounts%' from pg_proc where proname = 'admin_unlock'`) === 't');
+    pg.migrate('20261113120000_character_roles.sql');
+    ok('sql again: running the roles file again puts the roles back in charge: Arete (admin, played now) unlocks, the GMs are exempt again',
+      pg.one(`select prosrc like '%admin_accounts%' from pg_proc where proname = 'admin_unlock'`) === 'f' && unlock(ua2, 'acrules-code-1').ok === true
+      && pg.one('select public.is_admin()', ua2) === 't' && pg.one(`select private.ac_is_gm('${um}')`) === 't' && pg.one(`select role from public.characters where id = '${mc}'`) === 'gm');
   }
 }
 

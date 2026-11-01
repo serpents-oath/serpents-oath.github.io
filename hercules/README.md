@@ -18,7 +18,7 @@ HERCULES has no kernel driver, no native module and no fake progress. EAC was as
 | --- | --- |
 | `hercules.json` | The package description: product, format, `version`, runtime `protocol`, `requires` (`gameRound`, `launcher`) and every shipped file with its size and SHA-256. |
 | `hercules-runtime.js` | The runtime that runs in the game page, as `window.HERCULES`. |
-| `hercules-badge.png`, `hercules-badge-2x.png` | The in-game logo (96x64, 192x128). |
+| `hercules-badge.png`, `hercules-badge-2x.png` | The in-game logo (96x64, 192x128 renditions; drawn at 67x45 since 31.10, 70% of its first size). |
 | `brand/hercules-logo-source.png` | The source artwork (1536x1024, alpha). It is not shipped. |
 | `tools/renditions.py` | Makes the badge renditions and the launcher's copies (`launcher/app/ui/assets/hercules/`). It uses premultiplied downscaling, so the edges stay clean. |
 | `tools/package.mjs` | Rewrites `hercules.json`'s file list. `--check` verifies it, and the release build runs `--check`. |

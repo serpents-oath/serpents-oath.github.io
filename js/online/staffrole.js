@@ -1,7 +1,8 @@
 // BETA ONLINE, STAFF: is this player staff? The ONE place the game asks (Roy 31.10: codes for admins, every job's clothes
 // and the Seraph set for GMs and admins). The answer is the server's (rpc staff_role: server/supabase/migrations/
-// 20261111120000_staff.sql private.staff_role, 'admin' | 'gm' | null); the game only keeps it, asks again now and then,
-// and after "/admin <code>" or "/admin off". Nothing here grants anything: every staff action that changes a saved
+// 20261114120000_staff.sql private.staff_role, 'admin' | 'gm' | null, for the character played now: the roles are per
+// character, 20261113120000_character_roles.sql); the game only keeps it, asks again now and then, when another
+// character is played (staff.js), and after "/admin <code>" or "/admin off". Nothing here grants anything: every staff action that changes a saved
 // character is checked again on the server (admin_code, staff_outfit, report_progress, the world save).
 //   staffRole()   'admin' | 'gm' | null      isStaff()  a GM or an admin      isAdmin()  an unlocked admin
 //   refreshStaffRole()  ask the server now    onStaffRole(fn)  told on every change

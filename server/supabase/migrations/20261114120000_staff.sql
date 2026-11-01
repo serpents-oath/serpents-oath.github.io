@@ -4,15 +4,15 @@
 --   2. "Whoever is GM or ADMIN can wear the clothes of all the jobs."
 --   3. "Clothes that only GM or ADMIN can wear: clothes that make you look like an angel, with huge wings and a pair of
 --       weapons made of light."
--- Runs after 20261110180000_anticheat_rules.sql (it wraps save_character_world once more). It can be run again.
+-- Runs after 20261113120000_character_roles.sql (it wraps that file's save_character_world once more). It can be run again.
 --
--- WHO IS STAFF: ONE helper, private.staff_role(uid) -> 'admin' | 'gm' | null. Every staff decision below (and the game's,
--- through public.staff_role()) goes through it, so a later change of who counts as staff (e.g. a per-character role)
--- is made in this one function:
---   'admin'  an unlocked admin (profiles.is_admin: "/admin <code>", only for an account on private.admin_accounts)
---   'gm'     an account on private.gm_accounts (ac_is_gm's list), or on private.admin_accounts but not unlocked now
---   null     everyone else
--- private.is_staff(uid) = role is not null; private.is_admin_role(uid) = role = 'admin'.
+-- WHO IS STAFF: ONE helper, private.staff_role(uid, character default null) -> 'admin' | 'gm' | null, built on the
+-- per-character roles (public.characters.role, set only by the owner; powers only while that character is played).
+-- Every staff decision below (and the game's, through public.staff_role()) goes through it:
+--   with a character: 'admin' when private.admin_for(uid, character) (unlocked by "/admin <code>", that character played
+--                     now, its role 'admin'); 'gm' when that character's role is 'gm' or 'admin' (a locked admin); else null
+--   with none:        the same for the character played now (private.active_role / public.is_admin)
+-- private.is_staff(uid, character) = role is not null; private.is_admin_role(uid, character) = role = 'admin'.
 --
 -- What changes:
 --   1. THE CODES ONLINE (js/cheats.js, js/online/staff.js): public.admin_code(character, code), unlocked admins only
@@ -45,25 +45,27 @@
 -- ---------------------------------------------------------------------------------------------------------------------
 -- who is staff: the ONE helper
 -- ---------------------------------------------------------------------------------------------------------------------
-create or replace function private.staff_role(p_uid uuid) returns text
+drop function if exists private.is_staff(uuid);
+drop function if exists private.is_admin_role(uuid);
+drop function if exists private.staff_role(uuid);
+create or replace function private.staff_role(p_uid uuid, p_char uuid default null) returns text
 language sql stable security definer set search_path = ''
 as $$ select case
   when p_uid is null then null
-  when exists (select 1 from public.profiles p where p.id = p_uid and p.is_admin) then 'admin'
-  when exists (select 1 from private.gm_accounts g where g.account_id = p_uid)
-    or exists (select 1 from private.admin_accounts a where a.account_id = p_uid) then 'gm'
+  when private.admin_for(p_uid, coalesce(p_char, private.active_character(p_uid))) then 'admin'
+  when private.char_is_gm(p_uid, p_char) then 'gm'
   end $$;
-revoke all on function private.staff_role(uuid) from public, anon, authenticated;
+revoke all on function private.staff_role(uuid, uuid) from public, anon, authenticated;
 
-create or replace function private.is_staff(p_uid uuid) returns boolean
+create or replace function private.is_staff(p_uid uuid, p_char uuid default null) returns boolean
 language sql stable security definer set search_path = ''
-as $$ select private.staff_role(p_uid) is not null $$;
-revoke all on function private.is_staff(uuid) from public, anon, authenticated;
+as $$ select private.staff_role(p_uid, p_char) is not null $$;
+revoke all on function private.is_staff(uuid, uuid) from public, anon, authenticated;
 
-create or replace function private.is_admin_role(p_uid uuid) returns boolean
+create or replace function private.is_admin_role(p_uid uuid, p_char uuid default null) returns boolean
 language sql stable security definer set search_path = ''
-as $$ select coalesce(private.staff_role(p_uid) = 'admin', false) $$;
-revoke all on function private.is_admin_role(uuid) from public, anon, authenticated;
+as $$ select coalesce(private.staff_role(p_uid, p_char) = 'admin', false) $$;
+revoke all on function private.is_admin_role(uuid, uuid) from public, anon, authenticated;
 
 -- the signed-in player's role, for the game (js/online/staff.js)
 create or replace function public.staff_role() returns text
@@ -82,9 +84,9 @@ as $$
 declare uid uuid := auth.uid(); c text := upper(btrim(coalesce(p_code, ''))); lvl int;
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
-  if not private.is_admin_role(uid) then raise exception 'NOT_ADMIN' using errcode = 'P0001'; end if;
   select level into lvl from public.characters where id = p_id and account_id = uid for update;
   if not found then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
+  if not private.is_admin_role(uid, p_id) then raise exception 'NOT_ADMIN' using errcode = 'P0001'; end if;
   if c not in ('10', '1', '20', 'MAX', 'UNDEAD', 'CD', 'MAP') then raise exception 'CODE_UNKNOWN' using errcode = 'P0001'; end if;
   if c = 'MAX' and lvl < 300 then
     update public.characters set level = 300, exp = 0, updated_at = now() where id = p_id;
@@ -117,19 +119,19 @@ as $$
 declare uid uuid := auth.uid();
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
-  if not private.is_staff(uid) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   if not exists (select 1 from public.characters where id = p_id and account_id = uid) then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
+  if not private.is_staff(uid, p_id) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   insert into private.admin_log (user_id, action, detail) values (uid, 'staff_outfit', jsonb_build_object('character', p_id));
-  return jsonb_build_object('ok', true, 'items', to_jsonb(private.staff_items()), 'role', private.staff_role(uid));
+  return jsonb_build_object('ok', true, 'items', to_jsonb(private.staff_items()), 'role', private.staff_role(uid, p_id));
 end $$;
 revoke all on function public.staff_outfit(uuid) from public, anon, authenticated;
 grant execute on function public.staff_outfit(uuid) to authenticated;
 
--- which of these characters (at most 64) belong to staff accounts: the other pages draw the set only on them
+-- which of these characters (at most 64) are staff (role gm or admin): the other pages draw the set only on them
 create or replace function public.staff_characters(p_ids uuid[]) returns uuid[]
 language sql stable security definer set search_path = ''
 as $$ select coalesce(array_agg(c.id), '{}'::uuid[]) from public.characters c
-       where auth.uid() is not null and c.id = any ((coalesce(p_ids, '{}'::uuid[]))[1:64]) and private.is_staff(c.account_id) $$;
+       where auth.uid() is not null and c.id = any ((coalesce(p_ids, '{}'::uuid[]))[1:64]) and private.is_staff(c.account_id, c.id) $$;
 revoke all on function public.staff_characters(uuid[]) from public, anon, authenticated;
 grant execute on function public.staff_characters(uuid[]) to authenticated;
 
@@ -193,9 +195,9 @@ as $$
 declare uid uuid := auth.uid(); a jsonb; n int := private.stat_points_total(300);
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
-  if not private.is_staff(uid) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   perform 1 from public.characters where id = p_id and account_id = uid for update;
   if not found then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
+  if not private.is_staff(uid, p_id) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   select jsonb_object_agg(k, n) into a from unnest(private.stat_keys()) k;
   update public.characters set level = 300, exp = 0, alloc = a, updated_at = now() where id = p_id;
   insert into private.admin_log (user_id, action, detail) values (uid, 'staff_max', jsonb_build_object('character', p_id));
@@ -213,8 +215,8 @@ as $$
 declare uid uuid := auth.uid(); nj int; nm int;
 begin
   if uid is null then raise exception 'NOT_SIGNED_IN' using errcode = 'P0001'; end if;
-  if not private.is_staff(uid) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   if not exists (select 1 from public.characters where id = p_id and account_id = uid) then raise exception 'NOT_FOUND' using errcode = 'P0001'; end if;
+  if not private.is_staff(uid, p_id) then raise exception 'NOT_STAFF' using errcode = 'P0001'; end if;
   insert into private.job_skill_learnt (character_id, skill_id, source, fee)
     select p_id, x.skill_id, 'admin', 0 from private.job_skill_source x on conflict do nothing;
   get diagnostics nj = row_count;
@@ -272,7 +274,7 @@ revoke all on function public.staff_command(text, text, jsonb) from public, anon
 grant execute on function public.staff_command(text, text, jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------------
--- the world save (20261110140000_anticheat.sql's wrapper): staff skip the anticheat; anyone else loses staff pieces first
+-- the world save (20261113120000_character_roles.sql's wrapper): a non-staff character loses staff pieces first
 -- ---------------------------------------------------------------------------------------------------------------------
 create or replace function public.save_character_world(p_id uuid, p_world jsonb, p_rev int) returns int
 language plpgsql volatile security definer set search_path = ''
@@ -282,13 +284,14 @@ begin
   -- (the row locked first, so the world compared with is the one this save replaces)
   select c.world, c.level into old_w, lvl from public.characters c where c.id = p_id and c.account_id = uid for update;
   r := private.ac_save_world_inner(p_id, p_world, p_rev); -- (its own checks and errors: NOT_SIGNED_IN, NOT_FOUND, STALE_REV, ...)
-  if not private.is_staff(uid) then
+  if not private.is_staff(uid, p_id) then
     took := private.staff_strip(p_id);
     if cardinality(took) > 0 then
       perform private.ac_flag(uid, p_id, 'staff_item', 'medium', jsonb_build_object('ids', to_jsonb(took[1:20])), 'save');
     end if;
-    perform private.ac_check_save(uid, p_id, old_w, lvl);
   end if;
+  -- (as 20261113120000_character_roles.sql: the anticheat skips an unlocked admin; ac_flag never flags a GM / ADMIN character)
+  if not private.admin_for(uid, p_id) then perform private.ac_check_save(uid, p_id, old_w, lvl); end if;
   return r;
 end $$;
 revoke all on function public.save_character_world(uuid, jsonb, int) from public, anon, authenticated;
