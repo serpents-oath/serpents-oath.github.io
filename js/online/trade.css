@@ -42,23 +42,48 @@ html[lang="he"] .sowin.trinfo .whead .ribbon > span { font-size: 18px; }
 .treq-sl { font: 500 12px/1 var(--font-body); color: var(--parch-3); white-space: nowrap; }
 .treq-nm { min-width: 0; font: 600 14px/1.25 var(--font-body); color: var(--parch-hi); overflow-wrap: anywhere; }
 
-/* the trade window */
-.sowin.trwin { width: min(640px, calc(100vw - 16px)); max-height: min(720px, calc(100vh - 16px)); }
-.trwin .sobody { padding-bottom: 0; }
-.trd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* the trade window (Roy 31.10): as tall as the satchel, which stands docked on its right (trade.js size / follow); no satchel
+   grid inside any more: things are dragged in from the satchel itself; the two traders' chat fills the rest. The layout is the
+   same in every language (Hebrew too); text inside reads in its own direction (unicode-bidi: plaintext). */
+.sowin.trwin { width: min(540px, calc(100vw - 16px)); max-height: none; display: flex; flex-direction: column; box-sizing: border-box; }
+.trwin .sobody { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding-bottom: 8px; }
+.trd-cols { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .trd-side { min-width: 0; padding: 8px 10px 8px; border-radius: 12px; background: rgba(255, 255, 255, .035); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .16); transition: box-shadow .15s, background .15s; }
 .trd-side.locked { background: rgba(52, 209, 191, .07); box-shadow: inset 0 0 0 2px rgba(52, 209, 191, .55); }
-.trd-side h3 { margin: 0 0 8px; font: 700 14px/1.2 var(--font-body); color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trd-grid { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 5px; min-height: 52px; }
-.trd-grid.bag { max-height: 172px; overflow: auto; padding: 2px; }
-.trd-cell { position: relative; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 10px; background: #33232a; box-shadow: inset 0 0 0 2px #5c4a3c, inset 0 0 0 3px #150c11; cursor: var(--cur-hand, pointer); }
+.trd-side.mine.dropok { outline: 2px dashed var(--gold); outline-offset: -2px; }
+.trd-side.mine.dropover { background: rgba(226, 173, 72, .12); outline: 2px solid var(--gold); outline-offset: -2px; }
+.trd-side.mine.dropno { outline: 2px solid #c8553d; outline-offset: -2px; }
+.trd-side h3 { margin: 0 0 8px; font: 700 14px/1.2 var(--font-body); color: var(--gold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.trd-grid { display: grid; grid-template-columns: repeat(4, 52px); gap: 5px; min-height: 52px; justify-content: start; }
+.trd-cell { position: relative; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 10px; background: #33232a; box-shadow: inset 0 0 0 2px #5c4a3c, inset 0 0 0 3px #150c11; cursor: var(--cur-hand, pointer); touch-action: none; }
 .trd-cell.empty { background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .1); cursor: default; }
 .trd-grid[data-side="theirs"] .trd-cell[data-id] { cursor: help; }
 .trd-cell.off { opacity: .45; cursor: default; }
+.trd-cell.dndsrc { opacity: .4; }
 .trd-cell[data-id]:hover, .trd-cell.hov { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 3px #150c11; }
 .trd-cell:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .trd-cell .tic { position: absolute; inset: 2px; background: center / 48px 48px no-repeat; image-rendering: pixelated; pointer-events: none; }
 .trd-cell .n { position: absolute; inset-inline-end: 3px; bottom: 2px; font: 400 10px/1 var(--font-num); color: #fff6dc; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
+.dndghost.out { opacity: .6; filter: grayscale(.5); }
+.trd-tip { flex: none; display: flex; align-items: center; gap: 8px; }
+.trd-tip .trd-hint { flex: 1 1 auto; margin: 0; unicode-bidi: plaintext; }
+.trd-sat { flex: none; min-height: 30px; }
+.trd-sat[hidden] { display: none; }
+/* the traders' chat: its own log (no fading: the main chat's idle hide is not here) and field */
+.trd-chat { flex: 1 1 auto; min-height: 96px; display: flex; flex-direction: column; border-radius: 12px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .16); overflow: hidden; }
+.trd-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 6px 10px; font: 500 13px/1.4 var(--font-body); color: var(--parch); scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; }
+.trd-log li { margin: 0 0 3px; unicode-bidi: plaintext; text-align: start; overflow-wrap: anywhere; }
+.trd-log li .nm { font-weight: 700; color: var(--gold); unicode-bidi: plaintext; }
+.trd-log li.me .nm { color: var(--teal); }
+.trd-log li .tx { unicode-bidi: plaintext; }
+.trd-log li.sys { color: var(--parch-3); font-style: italic; font-size: 12px; }
+.trd-log li.sys.bad { color: #ff9a7a; font-style: normal; }
+.trd-say { flex: none; margin: 0; padding: 6px; border-top: 1px solid rgba(226, 173, 72, .16); }
+.trd-say input { width: 100%; box-sizing: border-box; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; font: 500 13px/1.2 var(--font-body); color: var(--parch-hi); background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); unicode-bidi: plaintext; text-align: start; }
+.trd-say input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+/* the satchel while trading: docked (trade.js places it), the world beside it neither dimmed nor closing it on a click */
+#inventory.trading { background: transparent; pointer-events: none; }
+#inventory.trading .invbook { pointer-events: auto; }
 .trd-dr { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 500 12px/1 var(--font-body); color: var(--parch-3); }
 .trd-dr b { font: 400 14px/1 var(--font-num); color: var(--gold); }
 .trd-dr input { width: 9em; min-height: 30px; padding: 2px 8px; border: 0; border-radius: 8px; font: 400 14px/1 var(--font-num); color: var(--gold); background: rgba(0, 0, 0, .35); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4); }
@@ -69,15 +94,13 @@ html[lang="he"] .sowin.trinfo .whead .ribbon > span { font-size: 18px; }
 .trd-st.on { color: var(--teal); }
 .trd-st.conf { color: var(--ally-hi); }
 .trd-st.on::before, .trd-st.conf::before { content: '✓ '; }
-.trd-bag { margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(0, 0, 0, .16); }
-.trd-bag h4 { margin: 0 0 6px; font: 600 12.5px/1.2 var(--font-body); color: var(--parch-2); }
 .trd-hint, .trd-none { margin: 6px 0 0; font: 500 12px/1.35 var(--font-body); color: var(--parch-3); }
-.trd-foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 0 0; }
+.trd-foot { flex: none; display: flex; gap: 8px; justify-content: flex-end; padding: 2px 0 0; }
 .trd-foot .sobtn { min-height: 34px; min-width: 92px; }
 .trd-foot .sobtn[aria-pressed="true"] { color: #082a26; background: var(--teal); box-shadow: inset 0 0 0 1px #9ff3e6; }
 .trd-foot .sobtn:disabled { opacity: .45; cursor: not-allowed; }
-.trwin .omsg { padding-inline: 4px; }
-@media (max-width: 560px) { .trd-cols { grid-template-columns: 1fr; } }
+.trwin .omsg { flex: none; margin: 0; padding-inline: 4px; unicode-bidi: plaintext; }
+@media (max-width: 560px) { .trd-grid { grid-template-columns: repeat(auto-fill, 52px); } }
 
 /* the card that asks */
 .soinvcard.trcard { position: relative; overflow: hidden; }

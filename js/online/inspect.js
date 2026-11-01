@@ -82,7 +82,7 @@ export function onlineCss() {
   }
 }
 // a window in the look of the party / guild windows (social.css .sowin): head with the title and ✕, a body
-export function gameWindow({ id, title, cls = '', root = document.getElementById('ui'), onClose }) {
+export function gameWindow({ id, title, cls = '', root = document.getElementById('ui'), onClose, onMove = null }) {
   const el = document.createElement('div');
   el.className = `win sowin ${cls}`; el.id = id; el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', id + '-t');
   el.innerHTML = `<div class="whead"><h2 class="ribbon" id="${id}-t"><span></span></h2><span class="sub"></span>
@@ -90,7 +90,7 @@ export function gameWindow({ id, title, cls = '', root = document.getElementById
   el.querySelector('.ribbon span').textContent = title;
   (root || document.body).appendChild(el);
   el.style.position = 'fixed';
-  const win = makeDraggable(el, { id, handle: el.querySelector('.whead') });
+  const win = makeDraggable(el, { id, handle: el.querySelector('.whead'), onMove }); // (onMove: a window docked to this one follows it)
   const W = { el, win, body: el.querySelector('.sobody'), sub: el.querySelector('.sub'),
     close() { if (!el.isConnected) return; win.destroy(); el.remove(); onClose?.(); },
     setTitle(s) { el.querySelector('.ribbon span').textContent = s; } };

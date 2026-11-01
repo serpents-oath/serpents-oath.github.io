@@ -204,7 +204,7 @@ ok('b. Info: name, level, guild', infoB.name === NAME.A && infoB.lv === '40' && 
 ok('b. Info: her figure is drawn (the preview framed her)', infoB.framed);
 const gB = await infoGeo(B); console.log('      Info (he):', JSON.stringify(gB));
 ok('b. Info is compact (at most 310 x 250, a 120 x 160 figure, no text under 12 px)', gB.w <= 310 && gB.h <= 250 && gB.fig[0] === 120 && gB.fig[1] === 160 && gB.minFont >= 12, gB);
-ok('b. the Equipment arrow sits right by the figure, on its outer side (left in Hebrew), pointing out, with its tooltip', gB.side === 'left' && gB.points === 'left' && gB.gap <= 6 && gB.title === 'הצגת הציוד' && gB.expanded === 'false', gB);
+ok('b. the Equipment arrow sits right by the figure, on its outer side (right: Hebrew keeps the English layout, 0464e98), pointing out, with its tooltip', gB.side === 'right' && gB.points === 'right' && gB.gap <= 6 && gB.title === 'הצגת הציוד' && gB.expanded === 'false', gB);
 await shot(B, 'he_info-v2.png');
 // A's English page on B (no job)
 await openMenu(A, ID.B);
@@ -242,7 +242,7 @@ const tipB = await B.page.evaluate(() => ({ on: document.querySelector('#itemtip
 ok('c. the satchel\'s hover card over a piece (name, numbers; no satchel moves)', tipB.on && tipB.nm === eqB[0].nm && !tipB.foot, tipB);
 await B.page.mouse.move(5, 5); await until(B.page, () => !document.querySelector('#itemtip')?.classList.contains('on'), null, 10);
 const gB2 = await infoGeo(B);
-ok('c. Hebrew: Equipment opens on the left of Info, the arrow turned back', gB2.eqSide === 'left' && gB2.points === 'right' && gB2.expanded === 'true' && gB2.title === 'הסתרת הציוד', gB2);
+ok('c. Hebrew (the English layout): Equipment opens on the right of Info, the arrow turned back', gB2.eqSide === 'right' && gB2.points === 'left' && gB2.expanded === 'true' && gB2.title === 'הסתרת הציוד', gB2);
 await shot(B, 'he_equipment-v2.png');
 await B.page.mouse.move(5, 5);
 await B.page.click('#trinfo .trg-eq');
@@ -272,7 +272,18 @@ const before = { A: await held(A), B: await held(B) };
 await ask();
 await B.page.click('.trcard button[data-a="yes"]');
 ok('e. accepted: the window opens on both', await until(A.page, () => !!document.querySelector('#trwin'), null, 30) && await until(B.page, () => !!document.querySelector('#trwin'), null, 30));
-const bagClick = (P, k, id, shift = false) => P.page.click(`#trwin .trd-grid.bag .trd-cell[data-k="${k}"][data-id="${id}"]`, { modifiers: shift ? ['Shift'] : [] });
+// (Roy 31.10: no satchel grid in the trade window any more: the satchel itself stands docked beside it; a right-click on a
+// card there puts one into the offer, Shift all; tests/online_trade2.mjs checks the drag and the rest)
+const invCell = async (P, k, id) => {
+  const sel = `#inventory .bcell[data-k="${k === 'i' ? 'item' : k === 'w' ? 'weapon' : 'gear'}:${id}"]`;
+  if (!(await until(P.page, () => !!document.querySelector('#inventory'), null, 5))) { // (diagnostics: who closed it)
+    console.log('      (no satchel on', P.name, JSON.stringify(await P.page.evaluate(() => ({ invOpen: __g.ui.invOpen, cut: !!__g.cutscene, st: __g.state, over: [...document.querySelectorAll('#ui > .overlay')].map((o) => o.id), tr: __g.trade.state?.phase }))) + ')');
+    await P.page.evaluate(() => __g.trade.openSatchel());
+  }
+  for (const tab of ['use', 'items', 'weapons', 'gear']) { if (await P.page.$(sel)) break; await P.page.click(`#inventory .tab[data-tab="${tab}"]`); }
+  return sel;
+};
+const bagClick = async (P, k, id, shift = false) => P.page.click(await invCell(P, k, id), { button: 'right', modifiers: shift ? ['Shift'] : [] });
 // A: 2 healing draughts, the spare sword, 100 drachmas; B: 3 nectars, the boots, 30 drachmas
 await bagClick(A, 'i', 'potion_hp'); await bagClick(A, 'i', 'potion_hp'); await bagClick(A, 'w', kitA.spare);
 await A.page.fill('#trwin input[name="trdrachma"]', '100'); await A.page.press('#trwin input[name="trdrachma"]', 'Tab');
@@ -285,11 +296,15 @@ ok('e. A sees B\'s side live (3 nectars, the boots, 30)', await seesOffer(A, wan
 // (icons: on A's page, the tier-2 archer's, the icon queue is still busy with her skill tiles on swiftshader, the same on
 // master, so A's cells keep the satchel's stand-in sprite there; B's page draws the real ones)
 const cellsBg = (P) => P.page.evaluate(() => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].map((e) => [e.parentElement.dataset.id, e.style.backgroundImage.slice(0, 24)]));
-ok('e. B\'s page shows A\'s things with their icons', await until(B.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 120), await cellsBg(B));
+// (Roy 31.10: the satchel now stands open beside the trade window and queues its own icons first, 240 weapons on this dev
+// kit: a cell may keep the stand-in sprite a while on swiftshader)
+await until(B.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 60);
+const bgB = await cellsBg(B);
+ok('e. B\'s page shows A\'s things (an icon, or the stand-in sprite while it is drawn)', bgB.length === 2 && bgB.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgB);
 const bgA = await cellsBg(A);
 ok('e. A\'s page shows B\'s things (an icon, or the stand-in sprite while it is drawn)', bgA.length === 2 && bgA.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgA);
-ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = document.querySelector(`#trwin .trd-grid.bag [data-id="${id}"]`), n = __g.hero.copies(id) - 1; return n > 0 ? +c?.dataset.n === n : !c; }), kitA));
-ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return [...document.querySelectorAll('#trwin .trd-grid.bag .trd-cell[data-id]')].every((c) => !['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton', 'drachma', 'lethe_water'].includes(c.dataset.id) && !(c.dataset.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.dataset.id]?.kind))); }));
+ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = __g.trade.tradeable().find((x) => x.id === id), n = __g.hero.copies(id) - 1; return n > 0 ? c?.max === n : !c; }), kitA));
+ok('e. quest things and the creation outfit are never offered', await A.page.evaluate(async () => { const W = await import('/js/weapons.js'); return __g.trade.tradeable().every((c) => !['val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton', 'drachma', 'lethe_water'].includes(c.id) && !(c.k === 'i' && ['quest', 'key'].includes(W.ITEMS[c.id]?.kind))); }));
 ok('e. Confirm is off before both lock', await A.page.evaluate(() => document.querySelector('#trwin [data-a="confirm"]').disabled));
 await A.page.click('#trwin [data-a="lock"]'); await B.page.click('#trwin [data-a="lock"]');
 const bothLocked = (P) => until(P.page, () => !document.querySelector('#trwin [data-a="confirm"]').disabled, null, 30);

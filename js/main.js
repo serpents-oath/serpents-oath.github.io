@@ -48,6 +48,8 @@ import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
+import { installPerfHud, perfFrame } from './perfhud.js';
+import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
@@ -121,7 +123,12 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
-window.__g = g; g.R = R; g.audio = audio; // (tests read the rendered camera, and the sound: round 33b)
+window.__g = g; g.R = R; g.audio = audio; installPerfHud(g);
+// Perf (Roy 31.10, "the game will just crash"): the graphics card can take the picture back (out of video memory, a driver
+// reset). three.js keeps the page alive and draws again when it is given back; the player is told what happened instead of
+// a frozen black screen, and the grid is set up again on its return
+canvas.addEventListener('webglcontextlost', () => { g.glLost = (g.glLost || 0) + 1; console.warn('[gl] context lost', g.glLost); try { ui.toast?.(t(L('כרטיס המסך איפס את התמונה. מחזירים אותה…', 'The graphics card reset the picture. Bringing it back…')), 6000); } catch { /* */ } });
+canvas.addEventListener('webglcontextrestored', () => { console.warn('[gl] context restored'); try { R.resize(); ui.toast?.(t(L('התמונה חזרה.', 'The picture is back.')), 3000); } catch { /* */ } }); // (tests read the rendered camera, and the sound: round 33b)
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -1139,6 +1146,7 @@ function usePotion(kind) {
 let mapT = 0; // nopause: the open map's arrow is moved five times a second
 function loop() {
   requestAnimationFrame(loop);
+  const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
   if (howOpen && consume('advance')) howOpen();
@@ -1161,7 +1169,7 @@ function loop() {
   // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
   // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
-  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // (the settings drop a wind-up)
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   if (ui.mapOpen && g.player && (mapT += dt) > .2) { mapT = 0; const P = g.player; ui.mapPlayer?.({ x: P.pos.x, z: P.pos.z, facing: P.facing, angle: P.facing }); } // her arrow follows her on the open map
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
@@ -1251,7 +1259,8 @@ function loop() {
   }
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);
-  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); animateRig(n.rig, dt, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
+  animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
+  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
   for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
   g.pickups = g.pickups.filter((h) => h.update(dt));
   g.fx.update(dt);
@@ -1339,6 +1348,7 @@ function loop() {
   R.render(g.scene);
   if (g.wantThumb) takeThumb(); // v31b: the save slot's picture
   renderPortrait();
+  perfFrame(lt0);
 }
 
 // ---------------- music and ambient sound follow the place and the hour ----------------
@@ -1951,6 +1961,7 @@ async function fastTravel(wp) {
 }
 g.fastTravel = fastTravel;
 g.invData = () => invData(); // (BETA ONLINE JOBS: jobs.js refreshes the open satchel)
+g.openInv = (tab) => openInv(tab); g.closeInv = () => closeInv(); // (BETA ONLINE trade: the satchel opens beside the trade window, trade.js)
 function invData() {
   const H = g.hero;
   return {

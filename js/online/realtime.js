@@ -250,6 +250,10 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     if (!who.get(cid)?.key) { need(cid); const q = pending.get(cid) || []; q.push(p); if (q.length > 3) q.shift(); pending.set(cid, q); return; }
     if (!(await verify(cid, p))) { need(cid, true); return; }
     let d; try { d = JSON.parse(p.d); } catch { return; }
+    applyState(cid, d);
+  }
+  // a verified position message's body (also rt._test.state: the same path for a crowd of test players, tools/crowdprof.mjs)
+  function applyState(cid, d) {
     if (d.c !== cid || !Number.isFinite(d.q) || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
     const f = fast.get(cid);
     if (f && d.q <= f.q) return; // an old or replayed message
@@ -535,6 +539,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     remove(id) { fakes.delete(id); pres.delete(id); fast.delete(id); who.delete(id); rebuild(); },
     deliver(topic, payload, meta = {}) { for (const fn of [...(subs.get(topic) || [])]) fn(payload, { event: 'msg', topic, from: null, signed: false, ...meta }); },
     mine: () => mySlow,
+    state: (cid, d) => applyState(cid, d), flush: () => flush(),
     tick() { const t = performance.now(); for (const id of fakes) { const f = fast.get(id); if (f) { f.at = t; f.t = now(); hooks.onState?.(id, f); } } },
   };
   return rt;

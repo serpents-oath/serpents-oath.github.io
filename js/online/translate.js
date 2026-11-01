@@ -16,6 +16,7 @@
 import { L } from '../text.js';
 import { t, LANG } from '../i18n.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { maskText } from './profanity.js'; // Roy 31.10: a translation can bring a curse word back: masked too
 
 export const TR = { key: 'so_translate', refreshMs: 10 * 60 * 1000, keepIds: 300, waitMs: 20000 };
 
@@ -107,8 +108,9 @@ export function installTranslate(rt, client, { overhead = null, fetchImpl = (...
   function apply(id, p) {
     const rec = lines.get(id), pref = translatePref();
     if (!rec || !pref.on) return;
-    const text = p?.tr?.[pref.lang];
-    if (typeof text !== 'string' || !text.trim() || p.src === pref.lang) return;
+    const raw = p?.tr?.[pref.lang];
+    if (typeof raw !== 'string' || !raw.trim() || p.src === pref.lang) return;
+    const text = maskText(raw);
     const from = NAME[p.src] || p.src || '';
     const tip = () => (from ? fmt(t(TX.from), { lang: from }) : t(TX.fromAny));
     for (const it of rec.els) {

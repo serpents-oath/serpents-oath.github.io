@@ -350,6 +350,8 @@ export function batchRig(r) {
   thawTree(root); // (cores: a rig in a town's subtree that freeze.js froze while it stood still is watched as it really is)
   const b = new RigBatch(root); root.userData.rb = b; batches.add(b);
 }
+// a rig taken out of the game for good (js/online/avatars.js remove): its merged copies let go at once
+export function releaseRig(root) { const b = root?.userData.rb; if (!b || typeof b !== 'object') return; b.dispose(); batches.delete(b); root.userData.rb = null; }
 export const rigBatchStats = () => { let p = 0, s = 0, bn = 0, w = 0; for (const b of batches) { p += b.proxies.length; s += b.sources.size; bn += b.skeleton?.bones.length || 0; if (!b.ready && b.root.visible && b.attached()) w++; } return { rigs: batches.size, proxies: p, sources: s, bones: bn, watching: w }; }; // (watching: shown rigs still drawn part by part, tools/perf.mjs waits them out)
 // (tools/perf-probe.js) why a rig's parts are or aren't merged
 export function rigBatchWhy(root) {
