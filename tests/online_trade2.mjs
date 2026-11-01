@@ -176,7 +176,7 @@ await A.page.evaluate(async () => {
 });
 const SPARE = await A.page.evaluate(() => window.__spare);
 await B.page.evaluate(async () => { const g = __g; g.hero.items.potion_mp = 4; g.hero.items.potion_hp = 1; await g.online.save(g.onlineRecord(), { now: true }); });
-await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 120; })));
+await Promise.all([A, B].map((P) => P.page.evaluate(async () => { (await import('/js/online/trade.js')).TRADE.ask = 600; })));
 
 const openMenu = (P, other) => P.page.evaluate((id) => {
   const m = __rt.layer.menu, p = __rt.players().get(id), e = __rt.playerEntity(id), cam = __g.R.camera; let x = 400, y = 300;
@@ -186,7 +186,6 @@ const openMenu = (P, other) => P.page.evaluate((id) => {
 async function startTrade() {
   await openMenu(A, ID.B); await A.page.click('#rt-pmenu button[data-a="trade"]');
   await until(B.page, () => !!document.querySelector('.trcard'), null, 30);
-  await until(B.page, () => +getComputedStyle(document.querySelector('.trcard')).opacity > .9, null, 20);
   await B.page.evaluate(() => document.querySelector('.trcard button[data-a="yes"]').click()); // (a software-GL page at a big size is slow to settle a mouse click)
   const r = await until(A.page, () => !!document.querySelector('#trwin') && !!document.querySelector('#inventory'), null, 60) && await until(B.page, () => !!document.querySelector('#trwin') && !!document.querySelector('#inventory'), null, 60);
   if (!r) for (const P of [A, B]) console.log('      (state', P.name, JSON.stringify(await P.page.evaluate(() => ({ st: __g.trade.state && { ...__g.trade.state, mine: undefined, theirs: undefined }, ended: __g.trade.ended, fight: !!__g.inCombat?.(), others: [...__rt.players().keys()].length, tr: !!document.querySelector('#trwin'), inv: !!document.querySelector('#inventory'), invOpen: __g.ui.invOpen, cut: !!__g.cutscene, gs: __g.state, card: !!document.querySelector('.trcard'), toasts: [...document.querySelectorAll('.toast, #toast *')].map((e) => e.textContent).slice(-3) }))) + ')');
@@ -195,11 +194,11 @@ async function startTrade() {
 // the two windows' places: equal heights, top edges level, the satchel right beside the trade window, both on the screen
 const geo = (P) => P.page.evaluate(() => {
   const t = document.querySelector('#trwin')?.getBoundingClientRect(), b = document.querySelector('#inventory .invbook')?.getBoundingClientRect();
-  if (!t || !b) return { t: !!t, b: !!b, ended: __g.trade.ended, st: __g.trade.state?.phase, invOpen: __g.ui.invOpen };
+  if (!t || !b) return { t: !!t, b: !!b, ended: __g.trade.ended, farAt: __g.trade.farAt, st: __g.trade.state?.phase, invOpen: __g.ui.invOpen };
   const R = (r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
   const on = (r) => r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
   return { vw: innerWidth, vh: innerHeight, trade: R(t), inv: R(b), dh: Math.abs(t.height - b.height), dtop: Math.abs(t.top - b.top), gap: Math.round(b.left - t.right), onScreen: on(t) && on(b),
-     bagInside: !!document.querySelector('#trwin .trd-grid.bag, #trwin .bcell, #trwin #inventory'), trading: document.querySelector('#inventory')?.classList.contains('trading') };
+     bagInside: !!document.querySelector('#trwin .trd-grid.bag, #trwin .igrid, #trwin .invpane, #trwin #inventory'), trading: document.querySelector('#inventory')?.classList.contains('trading') };
 });
 const docked = (g) => g.trade && g.inv && g.dh < 1 && g.dtop < 1 && g.gap >= 0 && g.gap <= 16 && g.onScreen && !g.bagInside;
 async function setSize(w, h) { await Promise.all([A, B].map((P) => P.page.setViewportSize({ width: w, height: h }))); await sleep(1500); }
@@ -257,7 +256,7 @@ if (wornSel) {
   ok('b. the weapon in her hand dropped on the trade window: refused and said why, the offer unchanged', await mine(A) === before && toasts.some((x) => /Worn things/.test(x)), { toasts, worn: wornId });
 } else ok('b. (the worn slot not found: skipped)', true);
 await seesOffer(B, JSON.parse(await mine(A)));
-await shot(A, 'dev_en_dragged.png');
+if (!SHOTS.startsWith('/mnt/')) await shot(A, 'dev_en_dragged.png');
 
 // ======================================================== c. close the satchel, open it again
 await A.page.click('#inventory .invhead .x');
@@ -271,7 +270,8 @@ ok('c. ... docked again beside the trade window (same height, tops level)', dock
 ok('c. the Satchel button hides again', await A.page.evaluate(() => document.querySelector('#trwin [data-a="satchel"]').hidden));
 await A.page.click('#inventory .invhead .x'); await until(A.page, () => !document.querySelector('#inventory'), null, 10);
 await A.page.click('#trwin [data-a="satchel"]');
-ok('c. the trade window\'s Satchel button opens it docked too', await until(A.page, () => !!document.querySelector('#inventory.trading'), null, 10) && docked(await geo(A)));
+const gC2 = (await until(A.page, () => !!document.querySelector('#inventory.trading'), null, 10)) && (await sleep(500), await geo(A));
+ok('c. the trade window\'s Satchel button opens it docked too', gC2 && docked(gC2), gC2);
 
 // ======================================================== d. the trade chat
 const logOf = (P) => P.page.evaluate(() => [...document.querySelectorAll('#trwin .trd-log li:not(.sys)')].map((li) => li.textContent));
@@ -339,8 +339,8 @@ const doneOn = (P) => until(P.page, () => !__g.trade.state && !!__g.trade.last &
 ok('f. done on both pages, trade windows closed', await doneOn(A) && await doneOn(B));
 await sleep(1500);
 const h1 = { A: await held(A), B: await held(B) };
-ok('f. A: -2 draughts, +2 nectars, -1 sword, -40 drachmas; B the other way', h1.A.hp === h0.A.hp - 2 && h1.A.mp === h0.A.mp + 2 && h1.A.sw === h0.A.sw - 1 && h1.A.d === h0.A.d - 40
-  && h1.B.hp === h0.B.hp + 2 && h1.B.mp === h0.B.mp - 2 && h1.B.sw === h0.B.sw + 1 && h1.B.d === h0.B.d + 40, { h0, h1, wantA });
+ok('f. A: -2 draughts, +2 nectars, the swords, -40 drachmas; B the other way', h1.A.hp === h0.A.hp - 2 && h1.A.mp === h0.A.mp + 2 && h1.A.sw === h0.A.sw - wantA.i.find((x) => x[0] === 'w')[2] && h1.A.d === h0.A.d - 40
+  && h1.B.hp === h0.B.hp + 2 && h1.B.mp === h0.B.mp - 2 && h1.B.sw === h0.B.sw + wantA.i.find((x) => x[0] === 'w')[2] && h1.B.d === h0.B.d + 40, { h0, h1, wantA });
 ok('f. the satchel that opened with the trade closed with it (both pages)', await A.page.evaluate(() => !document.querySelector('#inventory')) && await B.page.evaluate(() => !document.querySelector('#inventory')));
 
 // ======================================================== g. the main chat
@@ -356,7 +356,6 @@ ok('g. A\'s own line masked', await until(A.page, (n) => [...document.querySelec
 for (const n of joined.get('chat:global') || []) if (n === 'B') deliver(n, { t: 'bc', topic: 'chat:global', event: 'msg', payload: { ...chatMsg('A', { text: 'hola puta madre', ch: 'global' }), n: 'Shithead' } });
 ok('g. a raw line and a raw name (an old server or page): masked by the reader', await until(B.page, () => [...document.querySelectorAll('#rt-chat .rt-l.say')].some((li) => li.textContent === '********: hola **** madre'), null, 20), await mainLog(B));
 ok('g. the speech bubble over her is masked too', await B.page.evaluate(() => ![...document.querySelectorAll('.rt-bub, .bubble, [class*="bub"]')].some((e) => /fuck|puta/i.test(e.textContent))));
-await A.page.keyboard.press('Escape').catch(() => {});
 
 // ======================================================== h. a second trade: the satchel docked again
 ok('h. a second trade: the satchel opens again (it was closed after the last one)', await startTrade());

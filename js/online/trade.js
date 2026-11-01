@@ -22,7 +22,7 @@
 // same change to its hero, takes the new rev (play.js thaw) and saves at once, and asks the server for its purse
 // (progress.js sync: drachmas never change here). A second confirm, a lost answer, a page that asks again: the server
 // answers the same and moves nothing twice. What this protects and what it cannot: see the migration's head and the report.
-import { t } from '../i18n.js';
+import { t, LANG } from '../i18n.js';
 import { L } from '../text.js';
 import { ITEMS, WEAPONS, GEAR, forgedWeapon, itemOf, iconFor } from '../weapons.js';
 import { gameWindow, putIcon, onlineCss } from './inspect.js';
@@ -248,12 +248,11 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     follow(); showSatBtn();
   }
   const showSatBtn = () => { const s = W?.el.querySelector('[data-a="satchel"]'); if (s) s.hidden = !!ui()?.invOpen; };
-  // a new screen size: the pair centred again when the two no longer stand side by side on it as they are
-  const fits = () => { const b = invBook(); if (!W || !b) return true; const r = W.el.getBoundingClientRect(), bw = b.offsetWidth; return r.left >= 0 && r.top >= 0 && r.bottom <= innerHeight && (r.right + GAP + bw <= innerWidth || r.left - GAP - bw >= 0); };
-  const onResize = () => { if (W) requestAnimationFrame(() => { if (!W) return; size(false); if (!fits()) size(true); }); };
+  const onResize = () => { if (!W) return; size(true); requestAnimationFrame(() => { if (W) size(true); }); }; // (a new screen size: the pair centred on it again)
   // the satchel's side of it (ui.js ui.invHook): docked when it opens, cards dropped on the trade window, double-click / right-click
   const hook = {
-    dock(el) { el.classList.add('trading'); requestAnimationFrame(() => { size(false); showSatBtn(); }); },
+    dock(el) { el.classList.add('trading'); if (W) size(false); requestAnimationFrame(() => { size(false); showSatBtn(); }); },
+    closed: () => showSatBtn(),
     zones: () => (W && T?.phase === 'open' ? [W.el.querySelector('.trd-side.mine')] : []),
     target(el, e) {
       if (!W || !el.closest?.('#trwin')) return null;
@@ -304,7 +303,7 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     inp.addEventListener('change', () => { if (!T) return; const v = Math.max(0, Math.min(Math.floor(+inp.value || 0), H()?.count('drachma') | 0)); inp.value = String(v); if (v !== T.mine.d) { T.mine = { ...T.mine, d: v }; bump(); } });
     // the chat: Enter sends; every key stays in the field (Esc only leaves it: the trade stays open)
     const say0 = el.querySelector('input[name="trsay"]');
-    say0.placeholder = fmt(TX.chatPh, { name: T.name });
+    say0.placeholder = fmt(TX.chatPh, { name: '\u2068' + T.name + '\u2069' }); say0.dir = LANG === 'he' ? 'rtl' : 'auto'; // (the field stays where it is; Hebrew text starts at its right, unicode-bidi: plaintext)
     say0.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.isComposing) return;
@@ -567,11 +566,15 @@ export function installTrade(g, rt, { registerAction, sfx = () => {} } = {}) {
     if (T.phase === 'ask' && performance.now() - T.at > (TRADE.ask + 3) * 1000) { const n = T.name; T = null; toast(fmt(TX.noAnswer, { name: n })); return; }
     if (T.phase === 'prompt' && performance.now() - T.at > TRADE.ask * 1000) { answer(false, 'timeout'); return; }
     if (T.phase === 'ask') return;
-    if (!rt.players().has(T.other) || rt.status !== 'on') return end('gone');
+    if (!rt.players().has(T.other) || rt.status !== 'on') { if ((T.goneN = (T.goneN || 0) + 1) >= 3) return end('gone'); return; } // (for 1.5 s: not a moment's resync)
+    T.goneN = 0;
     if (g.player?.dead || g.state !== 'play') return end('cancel', { quiet: true });
     if (fighting()) return end('fight');
-    if (distTo(T.other) > TRADE.far) return end('far');
+    // (too far twice in a row; a position not known for a moment, as a busy page resyncs, is not "far": gone is checked above)
+    const d = distTo(T.other);
+    if (Number.isFinite(d) && d > TRADE.far) { if ((T.farN = (T.farN || 0) + 1) >= 2) { api.farAt = Math.round(d); return end('far'); } } else T.farN = 0;
     if (T.phase === 'open') { recheck(); render(); }
+    { const b = invBook(); if (W && b && Math.abs(W.el.offsetHeight - b.offsetHeight) > 0.5) size(false); } // (still as tall as the satchel)
   }, 500);
 
   registerAction({ id: 'trade', label: TX.menu, order: 12, show: (p) => !!me() && p.character_id !== me(), run: (p) => request(p) });

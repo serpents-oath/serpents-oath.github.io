@@ -2295,7 +2295,8 @@ export function createUI(root) {
   // BETA ONLINE trade (Roy 31.10): while a trade is open the trade window sets ui.invHook (js/online/trade.js), and the satchel
   // works with it: { dock(el, book) after the satchel opens (it stands beside the trade window), zones() the elements a card may
   // be dropped on (lit while dragging), target(el, e) -> {el, ok} for a card dragged over el, drop(e, target, ev) for one let go
-  // there, act(e, ev) -> true when a double-click / Enter / right-click on a card was taken (added to the offer) }.
+  // there, act(e, ev) -> true when a double-click / Enter / right-click on a card was taken (added to the offer), closed() after the
+  // satchel closes }.
   ui.invHook = null;
   // round 33 (Roy's spec §15): the equipment lives in three sections, Weapons (shields among them: a shield is a hand's
   // equipment), Armor (helmet, full-body armor, boots, wings) and Use (Roy 28.10: the mounts and the usable things); Items and Quests. The skills
@@ -2388,6 +2389,7 @@ export function createUI(root) {
     itemTipHide(); cfmClose();
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
     inv.el.remove(); inv = null; ui.invOpen = false;
+    ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
   // the drawer's head (VAL, her level, the satchel's key) and her numbers under her figure

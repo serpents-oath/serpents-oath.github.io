@@ -204,7 +204,7 @@ ok('b. Info: name, level, guild', infoB.name === NAME.A && infoB.lv === '40' && 
 ok('b. Info: her figure is drawn (the preview framed her)', infoB.framed);
 const gB = await infoGeo(B); console.log('      Info (he):', JSON.stringify(gB));
 ok('b. Info is compact (at most 310 x 250, a 120 x 160 figure, no text under 12 px)', gB.w <= 310 && gB.h <= 250 && gB.fig[0] === 120 && gB.fig[1] === 160 && gB.minFont >= 12, gB);
-ok('b. the Equipment arrow sits right by the figure, on its outer side (left in Hebrew), pointing out, with its tooltip', gB.side === 'left' && gB.points === 'left' && gB.gap <= 6 && gB.title === 'הצגת הציוד' && gB.expanded === 'false', gB);
+ok('b. the Equipment arrow sits right by the figure, on its outer side (right: Hebrew keeps the English layout, 0464e98), pointing out, with its tooltip', gB.side === 'right' && gB.points === 'right' && gB.gap <= 6 && gB.title === 'הצגת הציוד' && gB.expanded === 'false', gB);
 await shot(B, 'he_info-v2.png');
 // A's English page on B (no job)
 await openMenu(A, ID.B);
@@ -242,7 +242,7 @@ const tipB = await B.page.evaluate(() => ({ on: document.querySelector('#itemtip
 ok('c. the satchel\'s hover card over a piece (name, numbers; no satchel moves)', tipB.on && tipB.nm === eqB[0].nm && !tipB.foot, tipB);
 await B.page.mouse.move(5, 5); await until(B.page, () => !document.querySelector('#itemtip')?.classList.contains('on'), null, 10);
 const gB2 = await infoGeo(B);
-ok('c. Hebrew: Equipment opens on the left of Info, the arrow turned back', gB2.eqSide === 'left' && gB2.points === 'right' && gB2.expanded === 'true' && gB2.title === 'הסתרת הציוד', gB2);
+ok('c. Hebrew (the English layout): Equipment opens on the right of Info, the arrow turned back', gB2.eqSide === 'right' && gB2.points === 'left' && gB2.expanded === 'true' && gB2.title === 'הסתרת הציוד', gB2);
 await shot(B, 'he_equipment-v2.png');
 await B.page.mouse.move(5, 5);
 await B.page.click('#trinfo .trg-eq');
@@ -296,7 +296,11 @@ ok('e. A sees B\'s side live (3 nectars, the boots, 30)', await seesOffer(A, wan
 // (icons: on A's page, the tier-2 archer's, the icon queue is still busy with her skill tiles on swiftshader, the same on
 // master, so A's cells keep the satchel's stand-in sprite there; B's page draws the real ones)
 const cellsBg = (P) => P.page.evaluate(() => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].map((e) => [e.parentElement.dataset.id, e.style.backgroundImage.slice(0, 24)]));
-ok('e. B\'s page shows A\'s things with their icons', await until(B.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 120), await cellsBg(B));
+// (Roy 31.10: the satchel now stands open beside the trade window and queues its own icons first, 240 weapons on this dev
+// kit: a cell may keep the stand-in sprite a while on swiftshader)
+await until(B.page, () => [...document.querySelectorAll('#trwin .trd-grid[data-side="theirs"] .trd-cell[data-id] .tic')].every((e) => e.style.backgroundImage.startsWith('url(')), null, 60);
+const bgB = await cellsBg(B);
+ok('e. B\'s page shows A\'s things (an icon, or the stand-in sprite while it is drawn)', bgB.length === 2 && bgB.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgB);
 const bgA = await cellsBg(A);
 ok('e. A\'s page shows B\'s things (an icon, or the stand-in sprite while it is drawn)', bgA.length === 2 && bgA.every(([, b]) => /^(url\(|var\(--pi-)/.test(b)), bgA);
 ok('e. the worn bow and helmet stay: A\'s satchel offers only their spare copies', await A.page.evaluate((k) => [k.bow, k.helm].every((id) => { const c = __g.trade.tradeable().find((x) => x.id === id), n = __g.hero.copies(id) - 1; return n > 0 ? c?.max === n : !c; }), kitA));
