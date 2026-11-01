@@ -1147,13 +1147,31 @@ function planHamlets(ctx, towns) {
     put(ctx, S, 'shrine', [1 + Math.floor(R2() * 3)], 2, plaza ? 8 : 4, plaza ? 14 : 11, { road: 3, step: 2 });
     const pen = put(ctx, S, 'pen', null, 3.3, 10, 20, { lot: { noBuild: true } });
     if (pen) { for (const [lx, lz, a] of [[0, -2.1, 0], [-2.1, 0, HP], [2.1, 0, HP], [0, 2.1, 0]]) { const [dx, dz] = turn(lx, lz, pen.ry); H.lots.push({ type: 'fence', args: [4.2, 1 + k0()], x: pen.x + dx, z: pen.z + dz, ry: pen.ry + a, rad: 2.1, cost: .3 }); } H.herd = { x: pen.x, z: pen.z, hw: 1.5, hd: 1.5, rot: -pen.ry, kind: R2() < .5 ? 'goat' : 'sheep', n: 3 }; }
-    for (let k = 0; k < 6; k++) { const a = R2() * TAU, d = 6 + R2() * 16, tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d; if (fits(ctx, tx, tz, 1.2, { road: 4 })) { H.trees.push({ k: R2() < .5 ? 'olive' : R2() < .6 ? 'cypress' : 'fruit', x: tx, z: tz }); ctx.addLot({ x: tx, z: tz, rad: 1.2, type: 'tree' }); } }
+    for (let k = 0; k < 6; k++) { const a = R2() * TAU, d = 6 + R2() * (start ? 13 : 16), tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d; if (fits(ctx, tx, tz, 1.2, { road: 4 })) { H.trees.push({ k: R2() < .5 ? 'olive' : R2() < .6 ? 'cypress' : 'fruit', x: tx, z: tz }); ctx.addLot({ x: tx, z: tz, rad: 1.2, type: 'tree' }); } }
+    if (start) startFence(ctx, H, x, z);
     for (let k = 0; k < 3; k++) { const a = R2() * TAU, d = plaza ? 7.4 : 4; H.crowd.idle.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, ry: a }); }
     function k0() { return Math.floor(R2() * 3); }
     return H;
   });
   void towns;
   return hamlets;
+}
+// BETA ONLINE (Roy 31.10: "the village must be nicely fenced"): a ring of the rustic post-and-rail fence (props.js makeFence,
+// the pens' own) round the start hamlet, START_FENCE.r m out, open toward the road where she comes in (START_FENCE.gate rad
+// either side of the way to it, poi.js roadDir), and broken wherever a house, the pen or a tree already stands on the line
+// or the road comes too close (so nothing is cut through and no one is shut in). Each panel is a hamlet lot: built and solid
+// (its footprint, props.js rect) like the pen's. H.fence keeps the ring for the tutorial (online/tutorial.js).
+export const START_FENCE = { r: 23.5, panel: 4.2, gate: .19 };
+function startFence(ctx, H, cx, cz) {
+  const F = START_FENCE, n = Math.round(TAU * F.r / F.panel), gate = roadDir(cx, cz, F.r + 6);
+  H.fence = { x: cx, z: cz, r: F.r, gate, panels: 0 };
+  for (let i = 0; i < n; i++) {
+    const a = (i + .5) / n * TAU, x = cx + Math.sin(a) * F.r, z = cz + Math.cos(a) * F.r;
+    if (gate != null && Math.abs(Math.atan2(Math.sin(a - gate), Math.cos(a - gate))) < F.gate) continue; // the way in
+    if (ctx.hitsLot(x, z, 1.4, .3) || T.roadAt(x, z) < 4.5 || !T.inWorld(x, z) || dryAt(x, z) == null) continue;
+    H.lots.push({ type: 'fence', args: [TAU * F.r / n + .15, 1 + (i % 3)], x, z, ry: a, rad: 2.1, cost: .3, noPad: true });
+    H.fence.panels++;
+  }
 }
 // where the online start hamlet goes: beside a road that leaves Elaia, START_GAP-ish metres past its wall (the closest
 // spot that passes, from START_GAP[0] out), 24-34 m off the road on firm, dry, gentle ground in no one else's way, with a
