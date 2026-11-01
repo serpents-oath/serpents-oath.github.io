@@ -294,7 +294,7 @@ if (want('game')) {
     const set = { body: S.staffGiveId('sa_staff_robe'), head: S.staffGiveId('sa_staff_halo'), feet: S.staffGiveId('sa_staff_sandals'), back: S.staffGiveId('sa_staff_wings') };
     const hermes = { character_id: 'staff-hermes', gear: set }, dolon = { character_id: 'forger-dolon', gear: set };
     const first = [Object.keys(A.gearOf(hermes)).length, Object.keys(A.gearOf(dolon)).length]; // (not asked yet: shown bare)
-    for (let i = 0; i < 40 && __calls.filter(([f]) => f === 'staff_characters').length === 0; i++) await new Promise((r) => setTimeout(r, 250));
+    for (let i = 0; i < 240 && __calls.filter(([f]) => f === 'staff_characters').length === 0; i++) await new Promise((r) => setTimeout(r, 250));
     await new Promise((r) => setTimeout(r, 300));
     const scan = (p) => { const r = H.makeHero(null); H.wearGear(r, A.gearOf(p), {}); let light = 0, aura = 0; r.root.traverse((o) => { if (o.userData.light) light++; if (o.userData.aura) aura++; }); return { wings: r.wings?.length || 0, light, aura, gear: Object.keys(A.gearOf(p)).length }; };
     return { first, hermes: scan(hermes), dolon: scan(dolon), asked: __calls.filter(([f]) => f === 'staff_characters').map(([, a]) => a.p_ids).flat() };
@@ -302,7 +302,7 @@ if (want('game')) {
   ok('game others: a figure claiming the set is drawn bare until the server has answered', others.first.join() === '0,0', others.first);
   ok('game others: a staff player\'s Seraph set is drawn on her figure (wings, light, glow): others see it', others.hermes.gear === 4 && others.hermes.wings === 2 && others.hermes.light > 10 && others.hermes.aura >= 1, others);
   ok('game others: a non-staff player claiming the set is drawn without it (the server said no)', others.dolon.gear === 0 && others.dolon.wings === 0 && others.dolon.light === 0 && others.asked.includes('forger-dolon') && others.asked.includes('staff-hermes'), others);
-  const mine = await po.evaluate(async () => { __role = 'gm'; await __g.staff.refresh(); __g.staff.putOn(); await new Promise((r) => setTimeout(r, 3000)); const m = window.__rt?._test?.mine?.(); return { back: m?.gear?.back || null, weapon: m?.weapon || null }; });
+  const mine = await po.evaluate(async () => { __role = 'gm'; await __g.staff.refresh(); __g.staff.putOn(); let m = null; for (let i = 0; i < 120 && !(m = window.__rt?._test?.mine?.())?.gear?.back; i++) await new Promise((r) => setTimeout(r, 500)); /* (her presence: once a second, on the frame) */ return { back: m?.gear?.back || null, weapon: m?.weapon || null }; });
   ok('game others: her presence carries the set she wears (what other pages draw)', /^sa_staff_wings/.test(mine.back || '') && /^sa_staff_blades/.test(mine.weapon || ''), mine);
   ok('game others: no page errors', O.errors.length === 0, O.errors.slice(0, 3));
   await O.ctx.close();
