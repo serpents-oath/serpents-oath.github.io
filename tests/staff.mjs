@@ -334,13 +334,15 @@ if (want('select')) {
     const a = [0, 1, 2].map(look);
     for (let i = 0; i < 80 && H.pose(1).t < a[1].t + .4; i++) await new Promise((r) => setTimeout(r, 250)); // (the select's own frames: slow on a busy machine)
     const b = [0, 1, 2].map(look);
+    for (let i = 0; i < 80 && H.pose(1).t < b[1].t + .3; i++) await new Promise((r) => setTimeout(r, 250)); // (a third look: two can fall either side of a beat's top)
+    const c = [0, 1, 2].map(look);
     const win = [...document.querySelectorAll('#title .swin')].map((w) => parseFloat(w.style.top));
-    return { a, b, win, cap: SP.SEL_WING.cap, dbg: { rm: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden, conn: window.__S.state.loaded } };
+    return { a, b, c, win, cap: SP.SEL_WING.cap, dbg: { rm: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden, conn: window.__S.state.loaded } };
   });
   ok('select: a hero without wings stands on her plinth', sel.a[0].fly === false && sel.a[0].knee < .6 && sel.a[0].stage === '', sel.a[0]);
   ok('select: a hero on flight wings flies: lifted off the plinth (her knees ~.4 m higher)', sel.a[1].fly === true && sel.a[1].bodyY > .3 && sel.a[1].knee > sel.a[0].knee + .25, sel.a[1]);
   ok('select: the Seraph flies too, on its own wider canvas', sel.a[2].fly === true && sel.a[2].knee > sel.a[0].knee + .25 && sel.a[2].stage === 'winged' && sel.a[1].stage === 'winged', sel.a[2]);
-  ok('select: their wings beat (the idle moves them)', sel.a[1].wz.some((z, k) => Math.abs(z - sel.b[1].wz[k]) > .01) && sel.a[2].wz.some((z, k) => Math.abs(z - sel.b[2].wz[k]) > .01), [sel.a.map((x) => [x.t, x.wz]), sel.b.map((x) => [x.t, x.wz]), sel.dbg]);
+  ok('select: their wings beat (the idle moves them)', [1, 2].every((i) => [[sel.a, sel.b], [sel.b, sel.c], [sel.a, sel.c]].some(([p, q]) => p[i].wz.some((z, k) => Math.abs(z - q[i].wz[k]) > .01))), [sel.a, sel.b, sel.c].map((s) => s.map((x) => [x.t, x.wz])).concat([sel.dbg]));
   ok('select: the great wings are brought within the bay (drawn size at most the cap)', sel.a[2].span <= sel.cap + 1e-6 && sel.a[1].span <= sel.cap + 1e-6, [sel.a[2].span, sel.a[1].span]);
   ok('select: a flying hero\'s window rises clear of her head', sel.win.length === 3 && sel.win[1] < sel.win[0] - 20 && sel.win[2] < sel.win[0] - 20, sel.win);
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_select.png'), timeout: 180000 }).catch(() => {});
