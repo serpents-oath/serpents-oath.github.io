@@ -50,6 +50,12 @@ const M = {
   PORTRAIT_INVALID: ['הדיוקן לא נשמר (תמונה לא תקינה).', 'The portrait was not saved (not a valid picture).', 'El retrato no se guardó (imagen no válida).'],
   PORTRAIT_TOO_LARGE: ['הדיוקן לא נשמר (התמונה גדולה מדי).', 'The portrait was not saved (the picture is too large).', 'El retrato no se guardó (la imagen es demasiado grande).'],
   STALE_REV: ['הדמות הזאת שוחקה בחלון אחר. ההתקדמות מכאן לא נשמרת. כדאי לחזור למקדש ולהיכנס שוב.', 'This character was played in another window. Progress from here is not saved. Go back to the sanctuary and enter again.', 'Este personaje se jugó en otra ventana. El progreso de aquí no se guarda. Vuelve al santuario y entra de nuevo.'],
+  // the account bank (20261115120000_bank_lease.sql) and the Companion app's lock on a character
+  CHARACTER_IN_COMPANION: ['הדמות הזאת פתוחה כרגע באפליקציית Companion. צריך לסגור אותה שם (או לחכות כמה דקות) ואז להיכנס שוב.', 'This character is open in the Companion app right now. Close it there (or wait a few minutes) and enter again.', 'Este personaje está abierto ahora en la app Companion. Ciérralo allí (o espera unos minutos) y vuelve a entrar.'],
+  BANK_FULL: ['הבנק מלא: אין בו מקום פנוי לזה.', 'The bank is full: there is no free slot for that.', 'El banco está lleno: no hay un espacio libre para eso.'],
+  BANK_INVALID: ['אי אפשר להעביר את זה לבנק.', 'That cannot be moved to the bank.', 'Eso no se puede mover al banco.'],
+  ITEM_BOUND: ['חפצי משימה, מפתחות, דרכמות ובגדי ההתחלה לא נכנסים לבנק.', 'Quest items, keys, drachmas and starting outfits cannot go in the bank.', 'Los objetos de misión, las llaves, las dracmas y la ropa inicial no entran en el banco.'],
+  NOT_ENOUGH: ['אין מספיק מזה.', 'There is not enough of that.', 'No hay suficiente de eso.'],
   WORLD_TOO_LARGE: ['השמירה גדולה מדי ולא נשמרה.', 'The save is too large and was not stored.', 'La partida es demasiado grande y no se guardó.'],
 };
 

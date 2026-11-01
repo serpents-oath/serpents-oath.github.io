@@ -2367,6 +2367,9 @@ async function startOnline(id) {
   const { P, M } = await onlineMods();
   ensureTouch();
   let data;
+  // the Companion app may hold this character (a lease on the server): the realtime hello refuses it. Asked here with a key the
+  // server never accepts: it checks the lease first, so CHARACTER_IN_COMPANION comes back, else KEY_INVALID (nothing is written)
+  try { await online.rpc('rt_hello', { p_character: id, p_key: 'x'.repeat(86) }); } catch (e) { if (e?.code === 'CHARACTER_IN_COMPANION') return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
   try { data = await P.fetchCharacter(online, id); if (!worldClock.synced) await worldClock.sync(); }
   catch (e) { return showSanctuary({ msg: M.errorText(e, LANG), kind: 'err', select: id }); }
   const { row, skills } = data, pl = player();

@@ -18,6 +18,7 @@ import { installNetLoot } from './netloot.js';
 import { installCaveCycle } from './cavecycle.js';
 import { installInspect } from './inspect.js';
 import { installTrade } from './trade.js';
+import { installBank, installBanker } from './bank.js'; // Roy 1.11: the Banker in Elaia and the account bank panel (bank.js)
 import { installTranslate } from './translate.js'; // Roy 30.10: spontaneous translation of what players write
 import { installAdminChat } from '../admindrop.js'; // Roy 29.10: /? /admin /drop in the chat (admin checked on the server)
 import { installAcNotice } from './acnotice.js'; // Roy 31.10: the anticheat's ban line to everyone, GM alerts, my own ban
@@ -52,6 +53,8 @@ export function startOnlineLayer(g, { audio } = {}) {
   const inspect = installInspect(g, rt, { registerAction, sfx }); // Roy 29.10: Info on a player (her figure, level, job, what she wears)
   const trade = installTrade(g, rt, { registerAction, sfx }); // Roy 29.10: Trade with a player (the server makes it: trade.js)
 
+  const bank = installBank(g, { sfx }); // the account bank: 10 slots shared by the account's characters (the server moves things: bank.js)
+  installBanker(g, bank, { sfx });
   let busy = false, parked = false, kickedSaid = false;
   async function up() {
     clearTimeout(retryT); retryT = null;
@@ -59,6 +62,11 @@ export function startOnlineLayer(g, { audio } = {}) {
     const ok = await rt.connect({ g }).finally(() => { busy = false; });
     if (!ok) {
       if (['SIGNED_OUT', 'NOT_CONFIGURED', 'NO_CHARACTER', 'NO_CRYPTO'].includes(rt.lastError)) return; // (a dev start with no account or character: nothing to join)
+      if (rt.lastError === 'CHARACTER_IN_COMPANION') { // the Companion app holds this character (a lease that began after entering): say so, ask again every minute
+        g.ui?.toast?.(errorText('CHARACTER_IN_COMPANION', LANG), 10000);
+        retryT = setTimeout(up, 60000);
+        return;
+      }
       if (rt.lastError === 'KICKED') { // (the anticheat: banned until a GM lifts it; asked again every few minutes, quietly)
         if (!kickedSaid) { kickedSaid = true; g.ui?.toast?.(errorText('KICKED', LANG), 10000); }
         retryT = setTimeout(up, 5 * 60000);
@@ -125,7 +133,7 @@ export function startOnlineLayer(g, { audio } = {}) {
   };
   addEventListener('pagehide', () => { rt.disconnect(); });
   globalThis.__rt = rt; // (tests and the console)
-  started = { rt, avatars, overhead, shared, auth, loot, caves, vac, inspect, trade, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
+  started = { rt, bank, avatars, overhead, shared, auth, loot, caves, vac, inspect, trade, get chat() { return chat; }, get menu() { return menu; }, ready: up() };
   rt.layer = started;
   return started;
 }
