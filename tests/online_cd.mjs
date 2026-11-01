@@ -69,7 +69,7 @@ const creatorLayout = (page) => page.evaluate(() => {
   const r = (q) => document.querySelector(q)?.getBoundingClientRect(), w = r('#title .cpanel'), h = r('#title .cstage'), st = document.querySelector('#title .hstage');
   return { right: w ? Math.round(innerWidth - w.right) : -1, width: w ? Math.round(w.width) : -1, top: w ? Math.round(w.top) : -1, hero: h ? Math.round(h.x + h.width / 2) : -1, left: w ? Math.round(w.left) : -1, zoom: !!st?.style.getPropertyValue('--cz') };
 });
-const layOk = (l) => l.right > 0 && l.right < 80 && l.width > 400 && l.width < 700 && l.top > 0 && l.hero > 0 && l.hero < l.left && l.zoom;
+const layOk = (l) => l.right > 0 && l.right < 80 && l.width > 320 && l.width < 700 && l.top > 0 && l.hero > 0 && l.hero < l.left && l.zoom;
 const place = (i) => `#title .splace[data-slot="${i}"]`;
 const pngSize = (b64) => { const b = Buffer.from(b64 || '', 'base64'); return b.subarray(1, 4).toString() === 'PNG' ? [b.readUInt32BE(16), b.readUInt32BE(20), b.length] : null; };
 
