@@ -2292,6 +2292,11 @@ export function createUI(root) {
   let inv = null;
   let eqD = null, eqCb = {}; // round 33 INV: the last satchel data and callbacks, for the preview's worn slots while the satchel is closed
   ui.invOpen = false;
+  // BETA ONLINE trade (Roy 31.10): while a trade is open the trade window sets ui.invHook (js/online/trade.js), and the satchel
+  // works with it: { dock(el, book) after the satchel opens (it stands beside the trade window), zones() the elements a card may
+  // be dropped on (lit while dragging), target(el, e) -> {el, ok} for a card dragged over el, drop(e, target, ev) for one let go
+  // there, act(e, ev) -> true when a double-click / Enter / right-click on a card was taken (added to the offer) }.
+  ui.invHook = null;
   // round 33 (Roy's spec §15): the equipment lives in three sections, Weapons (shields among them: a shield is a hand's
   // equipment), Armor (helmet, full-body armor, boots, wings) and Use (Roy 28.10: the mounts and the usable things); Items and Quests. The skills
   // left the satchel for a window of their own (K, ui.openSkills); the 3D character preview is a window of its own too (§16).
@@ -2365,6 +2370,7 @@ export function createUI(root) {
     });
     wireGrid();
     renderInv();
+    ui.invHook?.dock?.(el, inv.book);
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
@@ -2657,7 +2663,7 @@ export function createUI(root) {
       const now = performance.now(), id = inv.tab + ':' + b.dataset.k, dbl = lastTap.id === id && now - lastTap.t < 500;
       lastTap = { id: dbl ? null : id, t: now };
       inv.sel[inv.tab] = b.dataset.k; markSel();
-      if (dbl) { actOn(e, b); return; }
+      if (dbl) { actOn(e, b, ev); return; }
       sfx('ui'); itemTipShow(b, e, inv.cur.all);
     });
     P.addEventListener('pointerdown', (ev) => { const b = cellOf(ev), e = b && ent(b); if (e && (e.kind !== 'item' || inv.cb.onToss)) dndDown(ev, b, { from: 'bag', e }); }); // (an item card drags too: only onto the world, to throw it)
@@ -2666,7 +2672,7 @@ export function createUI(root) {
     P.addEventListener('focusin', (ev) => { const b = cellOf(ev); if (b && b.matches(':focus-visible')) itemTipShow(b, ent(b), inv.cur.all); });
     P.addEventListener('focusout', () => itemTipHide());
     P.addEventListener('scroll', itemTipHide, { passive: true });
-    P.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const b = cellOf(ev), e = b && ent(b); if (e && canDiscard(e)) cfmOpen(b, e); });
+    P.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const b = cellOf(ev), e = b && ent(b); if (e && ui.invHook?.act?.(e, ev)) return; if (e && canDiscard(e)) cfmOpen(b, e); });
     P.addEventListener('keydown', (ev) => {
       const b = cellOf(ev); if (!b) return;
       const cells = $$('.bcell[data-k]', P), i = cells.indexOf(b);
@@ -2675,15 +2681,16 @@ export function createUI(root) {
       if (ev.key === 'ArrowRight') n = i + 1; else if (ev.key === 'ArrowLeft') n = i - 1;
       else if (ev.key === 'ArrowDown') n = i + cols; else if (ev.key === 'ArrowUp') n = i - cols;
       else if (ev.key === 'Home') n = 0; else if (ev.key === 'End') n = cells.length - 1;
-      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b); return; }
+      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b, ev); return; }
       else if (ev.key === 'Delete' || ev.key === 'Backspace') { const e = ent(b); if (e && canDiscard(e)) { ev.preventDefault(); cfmOpen(b, e); } return; }
       if (n == null) return;
       ev.preventDefault(); if (n >= 0 && n < cells.length) cells[n].focus(); else if (ev.key === 'ArrowDown') $('.invfoot button', inv.el)?.focus();
     });
   }
   // wear (or use) what a card holds; the keyboard's focus stays where it was in the grid
-  async function actOn(e, b) {
+  async function actOn(e, b, ev) {
     if (!e) return;
+    if (ui.invHook?.act?.(e, ev)) return; // (trading: into the offer)
     const had = b && document.activeElement === b, i = had ? $$('.bcell[data-k]', inv.pane).indexOf(b) : -1;
     const ok = e.kind === 'item' ? await useItem(e.o) : e.eq ? await unequipSlot(slotOfEntry(e), e) : await equipEntry(e);
     if (ok && had && inv) { const cells = $$('.bcell[data-k]', inv.pane); (cells[i] || cells[cells.length - 1])?.focus({ preventScroll: true }); }
@@ -3032,9 +3039,10 @@ export function createUI(root) {
     dnd = { ...info, el, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, ghost: null, over: null };
     addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true);
   }
-  const dndTargets = () => (dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane'));
+  const dndTargets = () => [...(dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane')), ...(ui.invHook?.zones?.() || [])];
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
+    const hk = ui.invHook?.target?.(el, dnd.e); if (hk) return { ...hk, hook: true }; // (trading: over the trade window)
     if (dnd.from === 'bag') {
       const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
       const v = dnd.e.kind !== 'item' && el.closest('#previewwin'); if (v) return { el: $('.pvview', v), ok: true }; // (anywhere on her figure's panel: its own slot)
@@ -3081,6 +3089,7 @@ export function createUI(root) {
     const D0 = dnd, tg = D0.on ? dndTargetAt(ev.clientX, ev.clientY) : null;
     dndEnd();
     if (!D0.on || !tg) return;
+    if (tg.hook) { ui.invHook?.drop?.(D0.e, tg, ev); return; }
     if (tg.ground) { tossAsk(D0.el, D0.e); return; }
     if (D0.from === 'bag') {
       if (!tg.ok) { ui.toast(esc(fmt(t(PD.wrongSlot), { s: t(PD_LAB[slotOfEntry(D0.e)]) })), 2600); return; }

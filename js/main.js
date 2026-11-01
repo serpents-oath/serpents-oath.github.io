@@ -1947,6 +1947,7 @@ async function fastTravel(wp) {
 }
 g.fastTravel = fastTravel;
 g.invData = () => invData(); // (BETA ONLINE JOBS: jobs.js refreshes the open satchel)
+g.openInv = (tab) => openInv(tab); g.closeInv = () => closeInv(); // (BETA ONLINE trade: the satchel opens beside the trade window, trade.js)
 function invData() {
   const H = g.hero;
   return {

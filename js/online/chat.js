@@ -11,6 +11,7 @@ import { L } from '../text.js';
 import { t, LANG } from '../i18n.js';
 import { input } from '../input.js';
 import { keyboardOpen } from '../keyboard.js';
+import { maskText } from './profanity.js'; // Roy 31.10: curse words come out as asterisks (sent masked, and masked again when shown)
 
 export const CHAT = { max: 200, keep: 60, fadeAfter: 30000, history: 20 };
 const S = {
@@ -59,19 +60,22 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (!m || typeof m.text !== 'string') return;
     const key = m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     if (seen.size > 400) seen.delete(seen.values().next().value);
-    const li = line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
-    overhead?.say(m.c, m.text);
-    if (m.c !== rt.meId()) translate?.track(m.id, li.querySelector('.rt-x'), m.text, m.c); // spontaneous translation (translate.js)
+    const text = maskText(m.text); // (an old page or a raw send: masked here too)
+    const li = line(m.c === rt.meId() ? 'say mine' : 'say', [['rt-n', maskText(m.n)], ['rt-sep', ': '], ['rt-x', text]]);
+    overhead?.say(m.c, text);
+    if (m.c !== rt.meId()) translate?.track(m.id, li.querySelector('.rt-x'), text, m.c); // spontaneous translation (translate.js)
   }
   function whisperIn(m) {
     if (!m || typeof m.text !== 'string') return;
+    if (typeof m.tag === 'string' && m.tag.startsWith('trade:') && g.trade?.hear?.(m)) return; // (a line of the trade window's chat: shown there, trade.js)
     const key = 'w|' + m.c + '|' + m.at + '|' + m.text; if (seen.has(key)) return; seen.add(key);
     lastFrom = m.n;
-    const li = line('wh in', [['rt-k', t(S.from) + ' '], ['rt-n', m.n], ['rt-sep', ': '], ['rt-x', m.text]]);
-    translate?.track(m.id, li.querySelector('.rt-x'), m.text);
+    const text = maskText(m.text);
+    const li = line('wh in', [['rt-k', t(S.from) + ' '], ['rt-n', maskText(m.n)], ['rt-sep', ': '], ['rt-x', text]]);
+    translate?.track(m.id, li.querySelector('.rt-x'), text);
     sfx('ui');
   }
-  const whisperOut = (m) => line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', m.to_n], ['rt-sep', ': '], ['rt-x', m.text]]);
+  const whisperOut = (m) => line('wh out', [['rt-k', t(S.to) + ' '], ['rt-n', maskText(m.to_n)], ['rt-sep', ': '], ['rt-x', maskText(m.text)]]);
   const errText = (e) => { const code = e?.code || 'UNEXPECTED'; return S.err[code] ? t(S.err[code]) : t(S.err.other).replace('{code}', code); };
 
   // ---------- sending ----------
@@ -82,7 +86,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     if (text.startsWith('/')) return command(text);
     if (rt.status !== 'on') return system(t(S.offline), true);
     try {
-      const m = await rt.rpc('chat_send', { p_channel: 'global', p_text: text });
+      const m = await rt.rpc('chat_send', { p_channel: 'global', p_text: maskText(text) });
       translate?.sent(m); // readers who want it in another language (the server says if there are any: m.tr)
       setTimeout(() => said(m), 4000); // (it comes back over the socket; this only covers a line that got lost on the way)
     } catch (e) { system(errText(e), true); }
@@ -90,7 +94,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
   async function whisper(to, text) {
     if (!to || !text) return system(t(S.wUsage), true);
     if (rt.status !== 'on') return system(t(S.offline), true);
-    try { const m = await rt.rpc('whisper', { p_to_name: to, p_text: text }); whisperOut(m); translate?.sent(m); } catch (e) { system(errText(e), true); }
+    try { const m = await rt.rpc('whisper', { p_to_name: to, p_text: maskText(text) }); whisperOut(m); translate?.sent(m); } catch (e) { system(errText(e), true); }
   }
   async function command(text) {
     const m = /^\/(\S*)\s*([\s\S]*)$/.exec(text), cmd = (m?.[1] || '').toLowerCase(), args = m?.[2] || '';
@@ -203,7 +207,7 @@ export function createChat(g, rt, overhead, { root = document.getElementById('ui
     rt.on('player:' + rt.meId(), (m, meta) => { if (meta.event === 'whisper' && !meta.signed) whisperIn(m); })];
 
   const api = {
-    el, update, system, open: openChat, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,
+    el, update, system, open: openChat, translate, close: closeChat, get isOpen() { return open; }, send: sendLine, whisper,
     // registerCommand('name', fn) for "/name ...", or registerCommand(fn) for any "/..." line nothing else took.
     // fn({ cmd, args, raw, chat, rt, g }): return false (or, for the catch-all, anything but true) to pass it on
     registerCommand(name, fn) { if (typeof name === 'function') { catchAll.push(name); return () => catchAll.splice(catchAll.indexOf(name), 1); } commands.set(String(name).toLowerCase(), fn); return () => commands.delete(String(name).toLowerCase()); },
