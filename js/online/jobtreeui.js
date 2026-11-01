@@ -97,19 +97,20 @@ function addStyle() {
   if (styled || typeof document === 'undefined') return; styled = true;
   const s = document.createElement('style'); s.id = 'jobtree-css';
   s.textContent = `
-#skillwin .sktabs.jtabs { flex-wrap: wrap; align-items: stretch; row-gap: 4px; }
-#skillwin .sktabs.jtabs .sktab { flex: 1 1 96px; min-height: 40px; font-size: 14px; padding: 2px 6px; }
+#skillwin.skwin { width: min(1220px, calc(100vw - 16px)); height: min(960px, calc(100vh - 16px)); }
+#skillwin .sktabs.jtabs { flex-direction: column; gap: 4px; padding-top: 8px; }
+#skillwin .sktabs.jtabs .jtgrp { display: flex; align-items: stretch; gap: 6px; }
+#skillwin .sktabs.jtabs .sktab { flex: 1 1 0; min-width: 0; min-height: 36px; font-size: 14px; padding: 2px 6px; }
 #skillwin .sktabs.jtabs .sktab span { unicode-bidi: plaintext; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#skillwin .sktabs.jtabs .jtg { flex: 0 0 100%; height: 0; margin: 0; }
-#skillwin .sktabs.jtabs .jtg:not(:empty) { height: auto; margin: 2px 0 -2px; font: 700 12px/1.2 var(--font-body); letter-spacing: .04em; color: var(--bc, var(--ink-3)); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); unicode-bidi: plaintext; }
+#skillwin .sktabs.jtabs .jtg { flex: 0 0 132px; display: flex; align-items: center; font: 700 12px/1.2 var(--font-body); color: var(--bc, var(--ink-3)); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); unicode-bidi: plaintext; }
 #skillwin .jtrow { position: absolute; left: 6px; right: 6px; border-top: 2px dashed rgba(168, 116, 44, .35); pointer-events: none; }
-#skillwin .jtrow span { position: absolute; top: 6px; left: 4px; width: 104px; font: 700 12px/1.25 var(--font-body); color: var(--ink-3); unicode-bidi: plaintext; text-align: left; }
+#skillwin .jtrow span { position: absolute; top: 6px; left: 4px; width: 92px; font: 700 12px/1.25 var(--font-body); color: var(--ink-3); unicode-bidi: plaintext; text-align: left; }
 #skillwin .jtrow.cur { background: linear-gradient(90deg, rgba(242, 207, 114, .22), rgba(242, 207, 114, .04)); border-top-color: rgba(201, 162, 74, .8); }
-#skillwin .jtrow.cur span { color: #6a4a08; }
+#skillwin .jtrow.cur span { color: #f6d67a; }
 #skillwin .jtblurb { unicode-bidi: plaintext; }
 #skillwin .jtnone { position: absolute; top: 14px; left: 12px; right: 12px; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; text-align: center; border: 2px dashed rgba(168, 116, 44, .55); background: rgba(242, 207, 114, .14); }
-#skillwin .jtnone b { font: 700 17px/1.25 var(--font-body); color: var(--ink); unicode-bidi: plaintext; }
-#skillwin .jtnone span { font: 500 14px/1.35 var(--font-body); color: var(--ink-3); unicode-bidi: plaintext; }
+#skillwin .jtnone b { font: 700 18px/1.25 var(--font-body); color: #f6d67a; unicode-bidi: plaintext; }
+#skillwin .jtnone span { font: 500 15px/1.35 var(--font-body); color: #e2d4b8; unicode-bidi: plaintext; }
 #skillwin .snode.st-tier .sic .tic { filter: grayscale(1) brightness(.5); }
 #skillwin .snode .snm, #skillwin .skdet .nm, #skillwin .skdet .desc, #skillwin .skdet .sstate span, #skillwin .skdet .note { unicode-bidi: plaintext; }
 #skillwin .skdet .jreq { flex-wrap: wrap; }

@@ -3197,8 +3197,8 @@ export function createUI(root) {
     const d = sk.d, cat = sk.cat, A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
     const TV = skTV()?.(d) || null; sk.tv = TV;
     if (TV?.extra) for (const x of TV.extra) if (!d.skills.some((s) => s.id === x.id)) d.skills.push(x);
-    $('.sktabs', sk.el).hidden = false; $('.sktabs', sk.el).classList.remove('jtabs');
-    $('.wpn', sk.el).innerHTML = `${catIco(cat)}<span>${tx(IX.inHand)}: <b>${tx(A.name)}</b></span>`;
+    $('.sktabs', sk.el).hidden = false; $('.sktabs', sk.el).style.display = ''; $('.sktabs', sk.el).classList.remove('jtabs');
+    $('.wpn', sk.el).innerHTML = `${catIco(cat)}<span>${tx(IX.inHand)}: <b>${tx(TV && uiG?.hero?.W?.name ? uiG.hero.W.name : A.name)}</b></span>`; // (online: the weapon's own name: a bow or a staff is no sword)
     const kk = actionKey('skills'); $('.kk', sk.el).innerHTML = kk && kk !== '—' ? `<kbd>${esc(kk)}</kbd>` : '';
     // the loadout: the places on the bar and their keys (as the satchel's skills tab showed it)
     const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
@@ -3213,11 +3213,12 @@ export function createUI(root) {
     // the branch tabs, each with how many of its skills she knows
     if (TV) { // BETA ONLINE (Roy 31.10): the active job's tree (online/jobtreeui.js); no job yet: no tabs, no tree
       if (!TV.branches.some((b) => b.id === SKB.branch)) { const n0 = SKB.sel && TV.node(SKB.sel); SKB.branch = n0 && n0.branch !== 'common' ? n0.branch : TV.branches[0]?.id; }
-      let grp = null;
-      $('.sktabs', sk.el).classList.toggle('jtabs', true); $('.sktabs', sk.el).hidden = TV.mode !== 'tree';
-      $('.sktabs', sk.el).innerHTML = TV.mode !== 'tree' ? '' : TV.branches.map((b) => { const ns = b.nodes.filter((x) => byId(x.id)), n = ns.filter((x) => byId(x.id)?.learned).length;
-        const head = b.group !== grp ? ((grp = b.group) ? `<span class="jtg" style="--bc:${b.color}">${esc(TV.groupName(b.group))}</span>` : '<span class="jtg"></span>') : '';
-        return `${head}<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
+      $('.sktabs', sk.el).classList.toggle('jtabs', true); $('.sktabs', sk.el).hidden = TV.mode !== 'tree'; $('.sktabs', sk.el).style.display = TV.mode !== 'tree' ? 'none' : '';
+      const tabOf = (b) => { const ns = b.nodes.filter((x) => byId(x.id)), n = ns.filter((x) => byId(x.id)?.learned).length;
+        return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; };
+      // one row per group (the mage: its foundations, then Hecate's attack schools, then Asclepius' support tree), its label first
+      const rowsG = []; for (const b of TV.branches) { const last = rowsG[rowsG.length - 1]; if (last && last.g === (b.group || null)) last.bs.push(b); else rowsG.push({ g: b.group || null, bs: [b] }); }
+      $('.sktabs', sk.el).innerHTML = TV.mode !== 'tree' ? '' : rowsG.map((r) => `<div class="jtgrp">${r.g ? `<span class="jtg" style="--bc:${r.bs[0].color}">${esc(TV.groupName(r.g))}</span>` : ''}${r.bs.map(tabOf).join('')}</div>`).join('');
     } else $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
       return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
     $$('.sktab', sk.el).forEach((b) => b.addEventListener('click', () => { if (SKB.branch !== b.dataset.b) { SKB.branch = b.dataset.b; SKB.sel = null; sfx('ui'); skRender(); } }));
@@ -3254,8 +3255,8 @@ export function createUI(root) {
   // no job yet: the skills she holds in a row under the line that says to choose a job
   function skRenderJob(d, cat, TV, byId) {
     const start = TV.mode !== 'tree', B = start ? TV.branches[0] : TV.branches.find((b) => b.id === SKB.branch) || TV.branches[0];
-    const nodes = (B?.nodes || []).filter((n) => byId(n.id)), CW = 116, RH = 112, LB = start ? 0 : 112, PX = 12, PY = start ? 132 : 40;
-    const rows = Math.max(1, ...nodes.map((n) => n.row + 1)), cols = Math.max(start ? 1 : 3, B?.cols || 1, ...nodes.map((n) => n.col + 1));
+    const nodes = (B?.nodes || []).filter((n) => byId(n.id)), CW = 112, RH = 120, LB = start ? 0 : 100, PX = 10, PY = start ? 132 : 40;
+    const rows = Math.max(1, ...nodes.map((n) => n.row + 1)), cols = Math.max(start ? 4 : 3, B?.cols || 1, ...nodes.map((n) => n.col + 1));
     const inRow = (r) => nodes.filter((n) => n.row === r).length;
     const pos = (n) => [LB + PX + (n.col + (cols - inRow(n.row)) / 2) * CW + CW / 2, PY + n.row * RH + 44];
     if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => byId(n.id)?.learned) || nodes.find((n) => TV.state(n.id) === 'ready') || nodes[0])?.id || null;
@@ -3308,8 +3309,8 @@ export function createUI(root) {
       ${isCat ? catDetail(s.id, uiG?.hero, t, fmt, esc, !!s.soon) : ''}
       <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(Math.round(s.cd * 10) / 10)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
       ${prof ? `<p class="dmgp">${ico('sword', 1)}<span>${esc(prof)}</span></p>` : ''}
-      ${(() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
-      <p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>
+      ${TV ? '' : (() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
+      ${TV ? '' : `<p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>`}
       ${TV ? TV.whereHtml(s.id) : !s.learned && s.note ? `<p class="note">${tx(IX.learnAt)}: ${tx(s.note)}</p>` : ''}
       <div class="skbind">${bindHtml()}${s.learned ? `<p class="hint">${tx(IX.dblCast)}</p>` : ''}</div>`;
     // BIND: the keyboard window, holding this skill (main.js openKeys -> keyboard.js): exactly the satchel's old binding
