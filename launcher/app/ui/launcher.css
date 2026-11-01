@@ -304,9 +304,9 @@ html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
 }
 
 /* ================= the account (Roy 30.10): the launcher's first page =================
-   The same plum panels, gold titles and gold "do this" slab as the launcher. Three parts (Roy 31.10, the third cut):
-   1. the whole window is Val's cinematic (wide views of the regions, Val fighting in the frame's lower right, a word with
-      the villagers, then the bosses), looping; 2. the sign-in card on the left, a little transparent (about 20%), the
+   The same plum panels, gold titles and gold "do this" slab as the launcher. Three parts (Roy 31.10, the fourth cut):
+   1. the whole window is Val's cinematic (1920x1080 at 60 fps: Val fighting packs of monsters across the regions in the
+      frame's lower right, a word with a villager, then the three giants), looping; 2. the sign-in card on the left, a little transparent (about 20%), the
       video showing through it; 3. the emblem and the name top right, above where she fights. */
 body:has(#gate:not([hidden])) .main { display: none; }
 /* the form on the left and the brand on the right in every language (the panels never mirror; inside them Hebrew still
