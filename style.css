@@ -322,8 +322,8 @@ html[lang="he"] #objective b, html[lang="he"] .tk-head, html[lang="he"] .ds-sub 
 .slot.recast { box-shadow: 0 0 0 2px #ffe08a, 0 0 12px 2px rgba(255, 224, 138, .75); animation: slotrecast .8s steps(4) infinite alternate; }
 @keyframes slotrecast { from { box-shadow: 0 0 0 2px #ffe08a, 0 0 6px 1px rgba(255, 224, 138, .5); } to { box-shadow: 0 0 0 2px #fff6d0, 0 0 16px 4px rgba(255, 224, 138, .9); } }
 @keyframes slotflash { 0%, 60% { box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 0 7px rgba(255, 241, 184, .7), 0 0 0 3px var(--gold); } }
-.slot.potion .ic { background: var(--pi-potion) center / 36px 36px no-repeat; }
-.slot.pmp .ic { background-image: var(--pi-potion-mp); }
+.slot.potion .ic { background: var(--pot-ic, var(--pi-potion)) center / 36px 36px no-repeat; }
+.slot.pmp .ic { background-image: var(--pot-ic, var(--pi-potion-mp)); }
 .slot.potion.empty .ic { filter: grayscale(1) brightness(.5); }
 .slot .cnt {
   position: absolute; right: -9px; bottom: -9px; min-width: 26px; height: 22px; padding: 0 4px;
@@ -1092,8 +1092,8 @@ html[lang="he"] .gsl { font: 700 16px/1.2 var(--font-body); letter-spacing: 0; }
   font: 400 8px/1 var(--font-num); color: #d8e8ff; background: var(--mp-dk); border: 2px solid var(--night);
 }
 #touch .tb.p1, #touch .tb.p2, #touch .tb.whistle { --s: var(--s-sm); font-size: 0; }
-#touch .tb.p1 { --x: 110px; --y: 278px; --tbi: var(--pi-potion); }
-#touch .tb.p2 { --x: 182px; --y: 268px; --tbi: var(--pi-potion-mp); }
+#touch .tb.p1 { --x: 110px; --y: 278px; --tbi: var(--pot-ic, var(--pi-potion)); }
+#touch .tb.p2 { --x: 182px; --y: 268px; --tbi: var(--pot-ic, var(--pi-potion-mp)); }
 #touch .tb.whistle { --x: 40px; --y: 284px; --tbi: var(--pi-horseshoe); }
 #touch .tb.p1::before, #touch .tb.p2::before { width: 28px; height: 28px; }
 #touch .tb.p1[data-count]::after, #touch .tb.p2[data-count]::after {

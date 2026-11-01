@@ -17,6 +17,7 @@ import { PXART, ramp, paOnce, paTex, stud } from './pxart.js';
 import { BOOK, BOOK_DRAW, gradeOf as skillTier, STORY_GIFTS } from './skillbook.js';
 import { GRADES, MAX_LEVEL, weaponDmgRef } from './progress.js';
 import { CATALOG as PATH_SKILLS, toSkill as catSkill } from './skillcat.js';
+import { TIERS as POTION_TIERS, amountText as potionAmount, levelText as potionLevelText, lighter as potionLight } from './potions.js';
 
 const PI = Math.PI, HP = PI / 2;
 // Round 33: the equipment catalog (catalog.js) plugs in here: resolve(id) registers a catalog id in WEAPONS / GEAR, migrateId(id)
@@ -757,10 +758,13 @@ export function swingLook(w) {
 // ---------------------------------------------------------------------------------------------
 const I = (id, kind, color, name, desc, extra) => ({ id, kind, color, name, desc, stack: kind === 'potion' || kind === 'trophy', ...extra });
 export const ITEMS = Object.fromEntries([
-  I('potion_hp', 'potion', '#d42a36', { he: 'שיקוי ריפוי', en: 'Healing Draught' },
-    { he: 'יין אדום ממקדש אסקלפיוס, סמיך מעשבים. משיב 40% מהחיים.', en: "Red wine from Asclepius' temple, thick with herbs. Restores 40% of your health." }, { restore: { hp: .4 } }),
-  I('potion_mp', 'potion', '#2f6dff', { he: 'צוף האלים', en: 'Nectar' },
-    { he: 'לגימה ממשקה האלים. משיבה 50% מהמאנה.', en: 'A sip of the drink of the gods. Restores 50% of your mana.' }, { restore: { mp: .5 } }),
+  // Roy 1.11: ten tiers of health draughts and ten of nectar (js/potions.js: the table, the level bands, the amounts). Tier 1
+  // keeps the ids potion_hp / potion_mp and its old 40% / 50%; tiers 2-10 are potion_hp2 .. potion_hp10, potion_mp2 .. potion_mp10.
+  ...POTION_TIERS.flatMap((T) => ['hp', 'mp'].map((k) => {
+    const X = T[k], fl = X.flat || 0, A = potionAmount(k, X.pct, fl), Lv = potionLevelText(T.tier);
+    return I(X.id, 'potion', X.color, X.name, { he: `${X.flav.he} ${A.he}${Lv.he}`, en: `${X.flav.en} ${A.en}${Lv.en}`, es: `${X.flav.es} ${A.es}${Lv.es}` },
+      { restore: k === 'hp' ? { hp: X.pct, ...(fl ? { hpMin: fl } : {}) } : { mp: X.pct, ...(fl ? { mpMin: fl } : {}) }, tier: T.tier });
+  })),
   // Roy 29.10: "add an item called exp potion: drinking it gives double EXP for half an hour" (a yellow test tube). Never in a
   // monster's, a cave's or a boss's drops, the random rolls or a shop (those lists name their potions one by one; noSell keeps
   // it off the sell list): a reward of the high-level quests later (reward.items [['exp_potion', 1]]), /drop until then.
@@ -3443,6 +3447,7 @@ function leafAt(p, x, y, z, ry, rz, len = .12, c = '#7f9a44') {
 }
 export const ITEM_BUILD = { // exported so a chapter's own key items can bring their models (isle.js)
   potion_hp(g) { flask(g, '#d42a36', '#ff6a6a'); },
+  ...Object.fromEntries(POTION_TIERS.slice(1).flatMap((T) => [[T.hp.id, (g) => { flask(g, T.hp.color, potionLight(T.hp.color)); if (T.tier >= 6) band0(g, .175, .12, .025, P.goldL); }], [T.mp.id, (g) => { flask(g, T.mp.color, potionLight(T.mp.color), false); for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } if (T.tier >= 6) band0(g, .15, .12, .025, P.goldL); }]])),
   potion_mp(g) { flask(g, '#2f6dff', '#8ad0ff', false); for (const sx of [-1, 1]) { const w = flat(g, [[0, 0], [.08, .04], [.12, .1], [.05, .07]], .015, P.goldL); w.position.set(sx * .12, .3, 0); w.scale.x = sx; } },
   moly_herb(g) {
     const r = ball(g, .08, '#1e1a1e', 0, .07, 0, 1); r.scale.set(1, 1.2, 1);

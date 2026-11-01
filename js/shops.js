@@ -16,6 +16,7 @@ import { regionLevel } from './rpg.js';
 import { isOnline } from './mode.js'; // BETA ONLINE: shops sell nothing past level 100 (townLevel)
 import { WEAPONS, ITEMS, SKILLS, GEAR, ULTS, SHIELD_NAMES, SHIELD_GEAR, iconFor, rollWeapon, forgedWeapon, withGrade, itemLevel, itemOf, heroicOnly, HEIRLOOM_IDS } from './weapons.js';
 import { gradeIndex } from './progress.js';
+import { price as potionCost, stockFor as potionStock } from './potions.js';
 import { drachmaPrice, relicPrice } from './drops.js';
 import { setOutfit } from './models.js';
 import { QUESTS } from './quests.js';
@@ -38,7 +39,7 @@ export const coinIncome = (n) => (isOnline() && n > 0 ? Math.round(n * ONLINE_CO
 // rpg.js); the hunt's trophies at SELL's prices; never what she wears or holds, a story gift, a quest's or a key item,
 // coins, relics, maps and scrolls. A stack is sold in part or whole.
 const NO_SELL_KINDS = new Set(['quest', 'key', 'coin', 'relic', 'map', 'scroll']);
-const potionPrice = (id, lv) => (id === 'potion_mp' ? (15 + lv * 2) * 2 : (12 + lv * 2) * 2); // (the temple's prices, stock below)
+const potionPrice = (id, lv) => potionCost(id, lv); // (the temple's prices, stock below; tier 1: (12 + 2 lv) x 2 health, (15 + 2 lv) x 2 mana as ever; the other nine tiers: potions.js price)
 const relic = (n) => ({ id: 'relic', n, name: ITEMS.relic.name, icon: iconFor('relic') });
 
 // the two smiths both buy the hunt
@@ -251,8 +252,9 @@ export class Shops {
       // v31: the Path of Ascent: every temple teaches its next steps (a ready skill whose prerequisites she has; the side skill
       // too), and shows the next ones her level does not reach yet; never a skill whose behaviour is still a placeholder
       out.push(...pathOffers(H));
-      out.push({ key: 'i:potion_hp', id: 'potion_hp', kind: 'item', name: ITEMS.potion_hp.name, desc: ITEMS.potion_hp.desc, icon: iconFor('potion_hp'), rarity: 'common', price: [coin((12 + lv * 2) * 2)] });
-      out.push({ key: 'i:potion_mp', id: 'potion_mp', kind: 'item', name: ITEMS.potion_mp.name, desc: ITEMS.potion_mp.desc, icon: iconFor('potion_mp'), rarity: 'common', price: [coin((15 + lv * 2) * 2)] });
+      // Roy 1.11: ten tiers of each draught (potions.js): a temple sells the tier of its town's level and the one below it (a
+      // town under level 10: only the first), the lower one first; the first tier's prices are what they always were
+      for (const id of [...potionStock('hp', lv), ...potionStock('mp', lv)]) out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: 'common', price: [coin(potionPrice(id, lv))] });
     } else if (role === 'weaponsmith') {
       // this week's rack: five weapons forged around the town's level, honed to fine; the same all day in a town
       const R = PR.rng((seed + this.day() * 7919) % 2147483647 || 1);

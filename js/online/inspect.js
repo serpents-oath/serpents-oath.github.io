@@ -17,6 +17,7 @@ import { makeDraggable } from '../winmgr.js';
 import { createPreview } from '../preview.js';
 import { setDress } from '../models.js';
 import { WEAPONS, GEAR, forgedWeapon, itemOf, iconFor } from '../weapons.js';
+import { parseId as parsePotion, iconName as potionIcon } from '../potions.js';
 import { t } from '../i18n.js';
 import { L } from '../text.js';
 import { heroOf, settle, GEAR_SLOTS } from './heroes.js';
@@ -67,6 +68,7 @@ const FB_SLOT = { head: 'helm', body: 'armor', feet: 'boots', shield: 'shield', 
 function fbOf(id) {
   const w = WEAPONS[id] || forgedWeapon(id); if (w) return w.style === 'dual' ? 'dual' : w.style === 'twohand' || w.style === 'polearm' ? 'axe' : 'sword';
   let G = null; try { G = GEAR[id] || itemOf(id); } catch { /* */ } if (G?.slot && FB_SLOT[G.slot]) return FB_SLOT[G.slot];
+  if (parsePotion(id)) return potionIcon(id); // (a tier of a draught: its own colour, potions.js)
   return /^potion_mp/.test(id) ? 'potion-mp' : /^potion/.test(id) ? 'potion' : 'diamond';
 }
 export function putIcon(el, id) {

@@ -14,6 +14,7 @@ import { animLod } from './animlod.js';
 import { NAMES, t } from './i18n.js';
 import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
+import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts; a cache holds the one of its land's level
 import { findSite } from './giants.js';
 import { ferryBerth } from './ferry.js';
 import { isOnline } from './mode.js';
@@ -1677,7 +1678,7 @@ function planSites(ctx) {
       // a third of them hide a small cache
       if (n % 3 === 1) {
         const sp = spotNear(ctx, x + 3, z + 3, 1.2, { road: 4, step: 2, d0: 2, d1: 16 });
-        if (sp) g.addChest({ id: sid, x: sp[0], z: sp[1], rarity: n % 9 === 4 ? 'rare' : 'common', items: n % 2 ? [['potion_hp', 1 + (n % 5 === 1 ? 1 : 0)]] : [['potion_hp', 1], ['potion_mp', 1]], quiet: true });
+        if (sp) g.addChest({ id: sid, x: sp[0], z: sp[1], rarity: n % 9 === 4 ? 'rare' : 'common', items: n % 2 ? [[potionFor('hp', monsterLevelAt(x, z)), 1 + (n % 5 === 1 ? 1 : 0)]] : [[potionFor('hp', monsterLevelAt(x, z)), 1], [potionFor('mp', monsterLevelAt(x, z)), 1]], quiet: true });
       }
       n++;
       break;

@@ -122,7 +122,7 @@ if (want('campaign')) {
   ok('match: "argive sword" is the one-handed sword (whole words first)', u.argive === 'set_argive_sword1', u.argive);
   ok('match: a Hebrew weapon name', u.heId === 'set_argive_sword1', u.heId);
   ok('match: a mount', u.mount === 'mount_bronze_warhorse', u.mount);
-  ok('ambiguous: "potion" lists the two potions', u.amb?.amb === 2 && u.amb.ids.includes('potion_hp') && u.amb.ids.includes('potion_mp'), u.amb);
+  ok('ambiguous: "potion" lists the twenty draughts (ten tiers of each: potions.js)', u.amb?.amb === 20 && u.amb.ids.includes('potion_hp') && u.amb.ids.includes('potion_mp'), u.amb);
   ok('ambiguous: "sword" fits many', u.sword?.amb > 8, u.sword?.amb);
   ok('no match', u.none?.amb === 0, u.none);
   ok('the item: EXP Potion / שיקוי ניסיון, yellow, stacks, not sold', u.exp?.name?.en === 'EXP Potion' && u.exp.name.he === 'שיקוי ניסיון' && u.exp.color === '#ffd23a' && u.exp.stack && u.exp.noSell, u.exp);

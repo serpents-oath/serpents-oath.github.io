@@ -6,6 +6,7 @@
 // The Mormo: on some nights a tall black shape blinks in behind her and follows. It strikes only while she looks at
 // it (faces it); turn away and it waits, blinks closer, and at dawn it is gone.
 import * as THREE from './three.module.min.js';
+import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts, the one of the level
 import * as T from './terrain.js';
 import { Enemy, ETYPES, angTo, lerpAng } from './entities.js';
 import { humanoid, box, tcyl, cone, finish, animateRig } from './models.js';
@@ -134,7 +135,7 @@ export class Giant extends Enemy {
   die() {
     if (this.dead) return;
     const G = this.G, lv = this.level;
-    this.drop = [...(itemRoll() ? [[dropItem(lv + 1, 0, Math.random, { heroLvl: this.g.hero?.level }), 1]] : []), ['drachma', 40 + lv * 8], ['potion_hp', 2]]; // (BETA ONLINE: the weapon or piece is rare, drops.js DROPS.online)
+    this.drop = [...(itemRoll() ? [[dropItem(lv + 1, 0, Math.random, { heroLvl: this.g.hero?.level }), 1]] : []), ['drachma', 40 + lv * 8], [potionFor('hp', lv), 2]]; // (BETA ONLINE: the weapon or piece is rare, drops.js DROPS.online)
     if (Math.random() < .35) this.drop.push(['relic', 1]);
     this.g.flags['giant_' + G.id] = (this.g.time || 0) + RESPAWN_MIN;
     this.disengage(); sfx('boss_roar', 'rumble', { vol: 1 });
