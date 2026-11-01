@@ -179,7 +179,7 @@ try {
   if (HAS_CLIP) {
     await waitFor(async () => { const x = await brand(page); return !x.bg.paused && x.bg.t > 0.3; }, { what: 'the cinematic playing', timeout: 20000 }).catch(() => null);
     br = await brand(page);
-    check('cinematic: plays by itself (the clip is in the app), 1280x720, 45 s or longer', !br.bg.paused && br.bg.t > 0.3 && /val-cinematic\.(webm|mp4)$/.test(br.bg.src) && br.bg.vw === 1280 && br.bg.vh === 720 && br.bg.dur >= 45, JSON.stringify({ paused: br.bg.paused, t: br.bg.t, src: br.bg.src, size: `${br.bg.vw}x${br.bg.vh}`, dur: br.bg.dur }));
+    check('cinematic: plays by itself (the clip is in the app), 1920x1080, 55-65 s (the fourth cut)', !br.bg.paused && br.bg.t > 0.3 && /val-cinematic\.(webm|mp4)$/.test(br.bg.src) && br.bg.vw === 1920 && br.bg.vh === 1080 && br.bg.dur >= 55 && br.bg.dur <= 65, JSON.stringify({ paused: br.bg.paused, t: br.bg.t, src: br.bg.src, size: `${br.bg.vw}x${br.bg.vh}`, dur: br.bg.dur }));
   } else check('cinematic: no clip in the app yet, the poster shows (no broken frame)', br.bg.poster && br.bg.shown, br.bg.src || 'no source');
   const ct = await formContrast(app, page);
   check('card: the form stays readable over the brightest scene behind it (the text 4.5:1 or more, the labels 3:1, the small print 2:1 against the brightest pixel)', ct.text >= 4.5 && ct.label >= 3 && ct.hint >= 2, JSON.stringify(ct));
