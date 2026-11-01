@@ -17,7 +17,6 @@ import { makeId } from '../catalog.js';
 import { Hero } from '../rpg.js';
 import { Player } from '../entities.js';
 import { L3, ONLY, STAFF_SET, STAFF_IDS, STAFF_LEVEL, isStaffItem, staffGiveId, registerStaffItems } from './staffitems.js';
-import { GEAR_GATE } from './avatars.js';
 import { isStaff, isAdmin, staffRole, setStaffRpc, refreshStaffRole, staleRefresh, onStaffRole, staffRpc, setStaffRole } from './staffrole.js';
 
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
@@ -111,7 +110,8 @@ export function installStaff(g, { ui = null, client = null } = {}) {
   registerStaffItems();
   patchHero();
   if (client?.rpc) setStaffRpc((fn, a) => client.rpc(fn, a));
-  GEAR_GATE.ok = gateOk;
+  // (avatars.js loads the realtime library: imported here, online only, never by the campaign's main.js import of this file)
+  import('./avatars.js').then((m) => { m.GEAR_GATE.ok = gateOk; }).catch(() => {});
   g.staffWardrobe = () => isStaff();
   const toast = (o, ms = 4000) => ui?.toast?.(t(o), ms);
   const S = g.staff = {
