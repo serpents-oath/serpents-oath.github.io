@@ -2,7 +2,7 @@
 // The launcher's link to Supabase Auth and the account functions (main process only; the page never sees a token).
 // Plain HTTPS calls, as the game's js/online/client.js makes them:
 //   Auth  <url>/auth/v1/token?grant_type=password|refresh_token|pkce, /signup, /logout, /user, /recover, /verify, /resend, /authorize
-//   REST  <url>/rest/v1/rpc/<fn>  (login_email, username_status, account_status, complete_profile, legal_info)
+//   REST  <url>/rest/v1/rpc/<fn>  (login_email, username_status, account_status, complete_profile, redeem_invite, legal_info)
 // The key is the project's publishable key (public by design, sent as `apikey` only; a legacy anon JWT also as Bearer).
 const crypto = require('crypto');
 
@@ -18,6 +18,7 @@ function toError(status, d) {
   if (status === 401 && /api key/i.test(msg)) return new AuthError('BAD_KEY', msg, status);
   if (code === 'invalid_credentials' || (code === 'invalid_grant' && /credentials/i.test(msg))) return new AuthError('BAD_CREDENTIALS', msg, status);
   if (code === 'email_not_confirmed') return new AuthError('EMAIL_NOT_CONFIRMED', msg, status);
+  if (/INVITE_(REQUIRED|INVALID)/.test(msg)) return new AuthError(/INVITE_REQUIRED/.test(msg) ? 'INVITE_REQUIRED' : 'INVITE_INVALID', msg, status); // the sign-up gate, when GoTrue passes its words on
   if (code === 'user_already_exists' || code === 'email_exists' || /already registered/i.test(msg)) return new AuthError('EMAIL_TAKEN', msg, status);
   if (code === 'weak_password') return new AuthError('PASSWORD_WEAK', msg, status);
   if (code === 'email_address_invalid' || (code === 'validation_failed' && /email/i.test(msg))) return new AuthError('EMAIL_INVALID', msg, status);
@@ -105,6 +106,8 @@ function createAuth({ url, key, fetch, timeoutMs = 20000 }) {
     accountStatus: (token) => rpc('account_status', {}, token),
     // any of the game's player functions as the signed-in player (HERCULES: ac_client_report, hercules_attest)
     rpc: (fn, args, token) => rpc(fn, args, token),
+    // the invitation code of a Google / Facebook account (returns account_status)
+    redeemInvite: (token, code) => rpc('redeem_invite', { p_code: code }, token),
     completeProfile: (token, { username, birthDate, gender, termsVersion }) => rpc('complete_profile', { p_username: username || null, p_birth_date: birthDate, p_gender: gender, p_terms_version: termsVersion }, token),
   };
 }

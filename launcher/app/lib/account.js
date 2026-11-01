@@ -17,7 +17,7 @@ const FIELD = {
   USERNAME_TAKEN: 'username', USERNAME_INVALID: 'username', EMAIL_TAKEN: 'email', EMAIL_INVALID: 'email',
   TOO_YOUNG: 'birthDate', BIRTH_DATE_INVALID: 'birthDate', BIRTH_DATE_LOCKED: 'birthDate', GENDER_INVALID: 'gender',
   TERMS_REQUIRED: 'acceptTerms', TERMS_OUTDATED: 'acceptTerms', BAD_CREDENTIALS: 'password', PASSWORD_WEAK: 'password',
-  SAME_PASSWORD: 'password', CODE_INVALID: 'code', CODE_WRONG: 'code', CODE_EXPIRED: 'code',
+  SAME_PASSWORD: 'password', INVITE_REQUIRED: 'inviteCode', INVITE_INVALID: 'inviteCode', INVITE_FORMAT: 'inviteCode', CODE_INVALID: 'code', CODE_WRONG: 'code', CODE_EXPIRED: 'code',
 };
 const fail = (e) => {
   const code = e instanceof AuthError || (e && typeof e.code === 'string') ? String(e.code) : 'ERROR';
@@ -51,7 +51,7 @@ class Account extends EventEmitter {
       provider: (this.session && this.session.user.provider) || null,
       remember: this.remember, storage: this.vault.mode(),
       need: this.status === 'incomplete' ? {
-        username: !p.has_profile, problem: p.problem || null,
+        username: !p.has_profile, invite: !!p.needs_invite, problem: p.problem || null,
         birthDate: p.birth_date || null, gender: p.gender || null, termsVersion: p.terms_version || null,
       } : null,
       terms: { version: this.legal.version, minAge: this.legal.minAge },
@@ -169,7 +169,7 @@ class Account extends EventEmitter {
       if (typeof st === 'string' && st.startsWith('INVALID:')) return { ok: false, error: 'USERNAME_INVALID', fields: { username: st.slice(8) } };
       const r = await this.auth.signUp({
         email: String(f.email).trim(), password: f.password,
-        data: { username, birth_date: f.birthDate, gender: f.gender, terms_version: this.legal.version },
+        data: { username, birth_date: f.birthDate, gender: f.gender, terms_version: this.legal.version, invite_code: R.cleanInvite(f.inviteCode) },
       });
       if (!r.session) return this._toConfirm(String(f.email).trim(), f.remember === true, 'register');
       await this._adopt(r.session, f.remember === true);
@@ -264,11 +264,18 @@ class Account extends EventEmitter {
       const needUsername = !p.has_profile;
       // a stored birth date cannot change (the server says BIRTH_DATE_LOCKED): it is sent as it is
       const birthDate = p.birth_date || f.birthDate;
-      const fields = R.finishProblems({ ...f, birthDate }, { needUsername }, this.today());
+      const needInvite = !!p.needs_invite;
+      const fields = R.finishProblems({ ...f, birthDate }, { needUsername, needInvite }, this.today());
       if (Object.keys(fields).length) return { ok: false, error: 'FORM', fields };
       if (needUsername) {
         const st = await this.auth.usernameStatus(nfkc(f.username));
         if (st === 'TAKEN') return { ok: false, error: 'USERNAME_TAKEN', fields: { username: 'TAKEN' } };
+      }
+      if (needInvite) {
+        // the code first (Google / Facebook): a good one is used up for good, so it is spent only after the username was checked
+        const r = await this._call((t) => this.auth.redeemInvite(t, R.cleanInvite(f.inviteCode)));
+        this.profile = r || {};
+        this._set({});
       }
       const st = await this._call((t) => this.auth.completeProfile(t, { username: needUsername ? nfkc(f.username) : null, birthDate, gender: f.gender, termsVersion: this.legal.version }));
       this.profile = st || {};

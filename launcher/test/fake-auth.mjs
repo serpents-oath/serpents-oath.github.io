@@ -17,8 +17,9 @@ const rid = () => crypto.randomBytes(12).toString('hex');
 export class FakeAuth {
   // confirmEmail: the project's "Confirm email" (sign-up gives no session; the "Confirm signup" mail carries a code, codeLength
   // digits, valid otpTtl seconds; /resend sends a new one, not twice within resendEvery seconds, and the older code dies)
-  constructor({ termsVersion = '2026-10-30', confirmEmail = false, accessTtl = 3600, codeLength = 6, otpTtl = 3600, resendEvery = 0, today = () => new Date() } = {}) {
-    Object.assign(this, { termsVersion, confirmEmail, accessTtl, codeLength, otpTtl, resendEvery, today });
+  constructor({ termsVersion = '2026-10-30', confirmEmail = false, accessTtl = 3600, codeLength = 6, otpTtl = 3600, resendEvery = 0, invites = true, today = () => new Date() } = {}) {
+    Object.assign(this, { termsVersion, confirmEmail, accessTtl, codeLength, otpTtl, resendEvery, invites, today });
+    this.codes = new Map(); // invitation codes (20261116120000_invite_codes.sql): code -> id of the account that used it (null = free)
     this.users = new Map(); this.refresh = new Map(); this.access = new Map(); this.flows = new Map(); this.recoveries = new Map();
     this.log = []; this.down = false; this.mail = []; this.reports = []; this.attests = []; this.hercules = 'ok';
     this.oauthIdentity = { google: { email: 'g.player@gmail.com', name: 'G Player' }, facebook: { email: 'f.player@example.com', name: 'F Player' } };
@@ -39,6 +40,16 @@ export class FakeAuth {
     this.users.set(id, user);
     return user;
   }
+  // a new invitation code (one use); invites=false is the project with registration open (invite_config.required = false)
+  newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 8; i++) c += a[crypto.randomInt(a.length)]; this.codes.set(c, null); return c; }
+  // the server's invite_use: INVITE_REQUIRED / INVITE_INVALID, else the code is used up
+  useCode(raw, uid) {
+    const c = String(raw ?? '').trim().toUpperCase();
+    if (!c) return 'INVITE_REQUIRED';
+    if (!/^[A-Z0-9]{8}$/.test(c) || this.codes.get(c) !== null) return 'INVITE_INVALID';
+    this.codes.set(c, uid); return null;
+  }
+  invited(u) { return !this.invites || u.invited !== false; }
   // the "Confirm signup" mail: a fresh code ({{ .Token }}), the older one void
   mailConfirm(usr) {
     const code = String(crypto.randomInt(10 ** (this.codeLength - 1), 10 ** this.codeLength));
@@ -59,10 +70,10 @@ export class FakeAuth {
     return null;
   }
   status(u) {
-    const p = u.profile;
-    if (!p) return { has_profile: false, ready: false, problem: 'NO_PROFILE', terms_current: this.termsVersion, min_age: 13 };
-    const pr = this.problem(p);
-    return { has_profile: true, username: p.username, is_admin: p.is_admin, birth_date: p.birth_date, gender: p.gender, terms_version: p.terms_version, terms_accepted_at: p.terms_accepted_at, problem: pr, ready: !pr, terms_current: this.termsVersion, min_age: 13 };
+    const p = u.profile, inv = this.invited(u);
+    if (!p) return { has_profile: false, ready: false, problem: inv ? 'NO_PROFILE' : 'INVITE_REQUIRED', needs_invite: !inv, terms_current: this.termsVersion, min_age: 13 };
+    const pr = inv ? this.problem(p) : 'INVITE_REQUIRED';
+    return { has_profile: true, username: p.username, is_admin: p.is_admin, birth_date: p.birth_date, gender: p.gender, terms_version: p.terms_version, terms_accepted_at: p.terms_accepted_at, problem: pr, ready: !pr, needs_invite: !inv, terms_current: this.termsVersion, min_age: 13 };
   }
   session(u) {
     const at = 'at_' + rid(), rt = 'rt_' + rid();
@@ -114,10 +125,12 @@ export class FakeAuth {
       if (this.byEmail(j.email)) return send(422, { error_code: 'user_already_exists', msg: 'User already registered' });
       if (R.emailProblem(j.email)) return send(400, { error_code: 'email_address_invalid', msg: 'Email address is invalid' });
       const d = j.data || {};
-      // the sign-up trigger: every detail checked; a refusal is GoTrue's 500 "Database error saving new user"
+      // the sign-up trigger (the invitation gate first: GoTrue shows only "Database error saving new user"): every detail checked; a refusal is GoTrue's 500 "Database error saving new user"
       const bad = R.usernameProblem(d.username) || this.byName(d.username) || this.problem({ birth_date: d.birth_date, gender: d.gender, terms_version: d.terms_version });
       if (bad) return send(500, { msg: 'Database error saving new user' });
+      if (this.invites && this.useCode(d.invite_code, null)) return send(500, { msg: 'Database error saving new user' }); // (a code is used up only by a sign-up that works)
       const usr = this.addUser({ username: R.usernameProblem(d.username) ? null : String(d.username).normalize('NFKC'), email: j.email, password: j.password, birth_date: d.birth_date, gender: d.gender, terms_version: d.terms_version });
+      if (this.invites) this.codes.set(String(d.invite_code).trim().toUpperCase(), usr.id);
       if (this.confirmEmail) { usr.unconfirmed = true; this.mailConfirm(usr); return send(200, { id: usr.id, email: usr.email }); }
       return send(200, this.session(usr));
     }
@@ -168,7 +181,7 @@ export class FakeAuth {
       if (!this.oauthIdentity[provider]) return send(400, { error_code: 'validation_failed', msg: 'Unsupported provider: provider is not enabled' });
       const idn = this.oauthIdentity[provider];
       let usr = this.byEmail(idn.email);
-      if (!usr) usr = this.addUser({ email: idn.email, provider }); // no profile: the trigger leaves OAuth accounts to complete_profile
+      if (!usr) { usr = this.addUser({ email: idn.email, provider }); usr.invited = false; } // (not ready until redeem_invite) no profile: the trigger leaves OAuth accounts to complete_profile
       const code = crypto.randomUUID();
       this.flows.set(code, { userId: usr.id, challenge });
       const to = new URL(redirect); to.searchParams.set('code', code);
@@ -181,6 +194,13 @@ export class FakeAuth {
     if (fn === 'username_status') { const pr = R.usernameProblem(j.p_username); return send(200, pr ? 'INVALID:' + pr : this.byName(j.p_username) ? 'TAKEN' : 'AVAILABLE'); }
     if (fn === 'login_email') { const usr = this.byName(j.p_username); return send(200, usr && usr.password && usr.password === j.p_password ? usr.email : null); }
     if (fn === 'account_status') { const w = this.who(req); return w ? send(200, this.status(w)) : send(401, { code: 'PGRST301', message: 'JWT expired' }); }
+    if (fn === 'redeem_invite') {
+      const w = this.who(req); if (!w) return send(401, { code: 'PGRST301', message: 'JWT expired' });
+      this.redeems = (this.redeems || []).concat(j.p_code);
+      if (this.invited(w)) return send(200, this.status(w));
+      const e = this.useCode(j.p_code, w.id); if (e) return p0001(e);
+      w.invited = true; return send(200, this.status(w));
+    }
     if (fn === 'complete_profile') {
       const w = this.who(req); if (!w) return send(401, { code: 'PGRST301', message: 'JWT expired' });
       const pr = this.problem({ birth_date: j.p_birth_date, gender: j.p_gender, terms_version: j.p_terms_version });

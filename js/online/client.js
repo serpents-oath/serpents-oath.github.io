@@ -41,6 +41,11 @@ export function profileProblem(p, today = new Date()) {
   return null;
 }
 
+// the invitation code: 8 letters and digits (A-Z, 2-9), typed in any case, spaces ignored
+export const INVITE_LENGTH = 8;
+export const cleanInvite = (raw) => String(raw ?? '').replace(/[\s\u00a0-]/g, '').toUpperCase();
+const INVITE_RE = /^[A-Z2-9]{8}$/;
+
 export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDomain = EMAIL_DOMAIN, storage = globalThis.localStorage, fetchImpl = (...a) => globalThis.fetch(...a), timeoutMs = 15000, shell = globalThis.soShell } = {}) {
   const base = String(url || '').replace(/\/+$/, '');
   const configured = () => /^https?:\/\/[^/]+/.test(base) && !!key && !/YOUR-/.test(base + key);
@@ -103,7 +108,7 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
   const toSession = (d, username) => ({
     access_token: d.access_token, refresh_token: d.refresh_token,
     expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600),
-    user: { id: d.user?.id, username: username ?? session?.user?.username ?? null, isAdmin: session?.user?.isAdmin ?? false, complete: session?.user?.complete, problem: session?.user?.problem, needUsername: session?.user?.needUsername, birthDate: session?.user?.birthDate },
+    user: { id: d.user?.id, username: username ?? session?.user?.username ?? null, isAdmin: session?.user?.isAdmin ?? false, complete: session?.user?.complete, problem: session?.user?.problem, needUsername: session?.user?.needUsername, needInvite: session?.user?.needInvite, birthDate: session?.user?.birthDate },
   });
 
   // a fresh access token (refreshed a minute before it runs out; one refresh at a time)
@@ -140,7 +145,10 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
     const rows = await authed(`/rest/v1/profiles?select=username,is_admin,birth_date,gender,terms_version&id=eq.${encodeURIComponent(session.user.id)}`, { method: 'GET' });
     const p = Array.isArray(rows) ? rows[0] : null;
     const problem = profileProblem(p);
-    keep({ ...session, user: { ...session.user, username: p?.username ?? null, isAdmin: !!p?.is_admin, complete: !problem, problem, needUsername: !p, birthDate: p?.birth_date || null, gender: p?.gender || null } });
+    // no profile yet = a Google / Facebook account: it may still need its invitation (account_status.needs_invite)
+    let needInvite = false;
+    if (!p) { try { needInvite = (await authed('/rest/v1/rpc/account_status', { body: {} }))?.needs_invite === true; } catch { /* the server before the invitations: none needed */ } }
+    keep({ ...session, user: { ...session.user, needInvite, username: p?.username ?? null, isAdmin: !!p?.is_admin, complete: !problem, problem, needUsername: !p, birthDate: p?.birth_date || null, gender: p?.gender || null } });
     return session.user;
   }
 
@@ -161,14 +169,18 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
 
     usernameStatus,
 
-    async register(username, password) {
+    // inviteCode: BETA, no account without one (20261116120000_invite_codes.sql); the server upper-cases and trims it
+    async register(username, password, inviteCode) {
+      const invite = cleanInvite(inviteCode);
       const u = checkCredentials(username, password);
       if ([...password].length < PASSWORD.min) throw new OnlineError('PASSWORD_SHORT');
       if (new TextEncoder().encode(password).length > PASSWORD.max) throw new OnlineError('PASSWORD_LONG');
+      if (invite && !INVITE_RE.test(invite)) throw new OnlineError('INVITE_INVALID');
+      // (the game's form always asks for a code; with none here the server decides: INVITE_REQUIRED while sign-up needs one)
       const st = await usernameStatus(u);
       if (st === 'TAKEN') throw new OnlineError('USERNAME_TAKEN');
       if (typeof st === 'string' && st.startsWith('INVALID:')) throw new OnlineError('USERNAME_INVALID:' + st.slice(8));
-      const d = await call('/auth/v1/signup', { body: { email: usernameEmail(u, emailDomain), password, data: { username: u.normalize('NFKC') } } });
+      const d = await call('/auth/v1/signup', { body: { email: usernameEmail(u, emailDomain), password, data: { username: u.normalize('NFKC'), ...(invite ? { invite_code: invite } : {}) } } });
       if (!d?.access_token) throw new OnlineError('EMAIL_CONFIRM_ON'); // the project still asks for email confirmation
       keep(toSession(d, u.normalize('NFKC')));
       return loadProfile();
@@ -210,12 +222,29 @@ export function createClient({ url = SUPABASE_URL, key = SUPABASE_KEY, emailDoma
 
     // "finish your account": birth date ('YYYY-MM-DD'), gender, the current terms; a username only for an account that has
     // none yet. The server checks everything again (complete_profile); errors: TOO_YOUNG, TERMS_REQUIRED, USERNAME_TAKEN...
-    async completeProfile({ username = null, birthDate, gender, acceptTerms }) {
+    async completeProfile({ username = null, birthDate, gender, acceptTerms, inviteCode = null }) {
       if (acceptTerms !== true) throw new OnlineError('TERMS_REQUIRED');
       if (session?.user?.needUsername) { const bad = usernameProblem(String(username ?? '').trim()); if (bad) throw new OnlineError('USERNAME_INVALID:' + bad); }
       const problem = profileProblem({ birth_date: birthDate, gender, terms_version: LEGAL.version });
       if (problem) throw new OnlineError(problem);
+      if (session?.user?.needInvite) { // Google / Facebook: the invitation first (INVITE_REQUIRED / INVITE_INVALID)
+        const invite = cleanInvite(inviteCode);
+        if (!invite) throw new OnlineError('INVITE_REQUIRED');
+        if (!INVITE_RE.test(invite)) throw new OnlineError('INVITE_INVALID');
+        await authed('/rest/v1/rpc/redeem_invite', { body: { p_code: invite } });
+        keep({ ...session, user: { ...session.user, needInvite: false } });
+      }
       await authed('/rest/v1/rpc/complete_profile', { body: { p_username: session?.user?.needUsername ? String(username).trim().normalize('NFKC') : null, p_birth_date: birthDate, p_gender: gender, p_terms_version: LEGAL.version } });
+      return loadProfile();
+    },
+
+    // an account made with Google / Facebook has no invitation yet (account_status.needs_invite): the code is redeemed while
+    // signed in. Errors: INVITE_REQUIRED, INVITE_INVALID (unknown or used).
+    async redeemInvite(code) {
+      const invite = cleanInvite(code);
+      if (!invite) throw new OnlineError('INVITE_REQUIRED');
+      if (!INVITE_RE.test(invite)) throw new OnlineError('INVITE_INVALID');
+      await authed('/rest/v1/rpc/redeem_invite', { body: { p_code: invite } });
       return loadProfile();
     },
 

@@ -25,10 +25,12 @@ const { LEGAL } = await import(pathToFileURL(path.join(here, '..', '..', 'js', '
 const TODAY = new Date(2026, 9, 30); // 30 Oct 2026
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const ADULT = iso(1995, 5, 17);
+const CODE = 'ABCD2345';
 
 async function setup(t, { fa: faOpts = {}, vaultFile = null, safeStorage = null, openUrl = null } = {}) {
   const fa = await new FakeAuth({ today: () => TODAY, ...faOpts }).start();
   t.after(() => fa.stop());
+  fa.codes.set(CODE, null); // (one invitation code, one use)
   const dir = await tmpdir('so-acct');
   const file = vaultFile || path.join(dir, 'launcher', 'account.dat');
   const mk = () => new Account({
@@ -41,9 +43,20 @@ async function setup(t, { fa: faOpts = {}, vaultFile = null, safeStorage = null,
   });
   return { fa, file, mk, acct: mk() };
 }
-const regForm = (o = {}) => ({ username: 'Perseus', email: 'perseus@example.com', password: 'Gorgon-slayer9', password2: 'Gorgon-slayer9', birthDate: ADULT, gender: 'male', acceptTerms: true, remember: false, ...o });
+const regForm = (o = {}) => ({ username: 'Perseus', email: 'perseus@example.com', password: 'Gorgon-slayer9', password2: 'Gorgon-slayer9', birthDate: ADULT, gender: 'male', acceptTerms: true, remember: false, inviteCode: CODE, ...o });
 
 // ---------------------------------------------------------------------------------------------------- the rules
+test('rules: the invitation code is 8 letters and digits (A-Z, 2-9), any case, spaces dropped', () => {
+  assert.equal(R.INVITE_LENGTH, 8);
+  assert.equal(R.cleanInvite(' abcd 2345 '), 'ABCD2345');
+  assert.equal(R.inviteProblem('abcd2345'), null);
+  assert.equal(R.inviteProblem(''), 'EMPTY'); assert.equal(R.inviteProblem('   '), 'EMPTY');
+  for (const bad of ['ABCD234', 'ABCD23456', 'ABCD2341', 'ABCD-23!']) assert.equal(R.inviteProblem(bad), 'INVITE_FORMAT', bad);
+  assert.equal(R.registerProblems(regForm({ inviteCode: 'x' }), TODAY).inviteCode, 'INVITE_FORMAT');
+  assert.equal(R.finishProblems({ birthDate: ADULT, gender: 'male', acceptTerms: true }, { needInvite: true }, TODAY).inviteCode, 'EMPTY');
+  assert.equal(R.finishProblems({ birthDate: ADULT, gender: 'male', acceptTerms: true }, {}, TODAY).inviteCode, undefined);
+});
+
 test('rules: usernames as the server (3-16, letters/digits/_, a letter first, reserved names)', () => {
   assert.equal(R.usernameProblem('Val'), null);
   assert.equal(R.usernameProblem('ולרי_2'), null);
@@ -84,7 +97,7 @@ test('rules: the age gate is 13 (a 13th birthday today passes, tomorrow does not
 test('rules: the registration form needs everything, matching passwords, a gender and the terms', () => {
   assert.deepEqual(R.registerProblems(regForm(), TODAY), {});
   const p = R.registerProblems({ username: '', email: 'x', password: 'abcdefgh1', password2: 'abcdefgh2', birthDate: '', gender: '', acceptTerms: false }, TODAY);
-  assert.deepEqual(p, { username: 'EMPTY', email: 'FORMAT', password2: 'MISMATCH', birthDate: 'EMPTY', gender: 'EMPTY', acceptTerms: 'REQUIRED' });
+  assert.deepEqual(p, { username: 'EMPTY', email: 'FORMAT', inviteCode: 'EMPTY', password2: 'MISMATCH', birthDate: 'EMPTY', gender: 'EMPTY', acceptTerms: 'REQUIRED' });
   assert.equal(R.registerProblems(regForm({ acceptTerms: 'yes' }), TODAY).acceptTerms, 'REQUIRED');
 });
 
@@ -186,14 +199,23 @@ test('register: every field checked first (age gate 13, terms required, password
   r = await acct.register(regForm({ gender: 'robot' }));
   assert.equal(r.fields.gender, 'EMPTY');
   assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').length, 0, 'nothing sent while the form is wrong');
+  r = await acct.register(regForm({ inviteCode: '' }));
+  assert.equal(r.fields.inviteCode, 'EMPTY');
+  r = await acct.register(regForm({ inviteCode: 'ZZZZZZZZ' })); // (well formed, but the server has no such code)
+  assert.equal(r.ok, false); assert.equal(r.error, 'SIGNUP_REJECTED');
+  assert.equal(fa.byName('perseus'), null, 'no account without a good code');
   r = await acct.register(regForm({ username: 'medusa' }));
   assert.equal(r.error, 'USERNAME_TAKEN'); assert.equal(r.fields.username, 'TAKEN');
   r = await acct.register(regForm({ email: 'medusa@example.com' }));
   assert.equal(r.error, 'EMAIL_TAKEN'); assert.equal(r.fields.email, 'EMAIL_TAKEN');
   r = await acct.register(regForm());
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(acct.status, 'signed-in');
-  const sent = fa.log.find((l) => l.path === '/auth/v1/signup' && l.body.email === 'perseus@example.com').body.data;
-  assert.deepEqual(sent, { username: 'Perseus', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version }, 'the accepted terms version goes along');
+  const sent = fa.log.filter((l) => l.path === '/auth/v1/signup' && l.body.email === 'perseus@example.com').pop().body.data;
+  assert.deepEqual(sent, { username: 'Perseus', birth_date: ADULT, gender: 'male', terms_version: LEGAL.version, invite_code: CODE }, 'the accepted terms version and the invitation code go along');
+  assert.equal(fa.codes.get(CODE), fa.byName('perseus').id, 'the code is used up');
+  await acct.signOut();
+  r = await acct.register(regForm({ username: 'perseus2', email: 'p2@example.com', inviteCode: ' abcd 2345 ' }));
+  assert.equal(r.ok, false, 'a code works once');
   const u = fa.byName('perseus');
   assert.equal(u.profile.terms_version, LEGAL.version); assert.ok(u.profile.terms_accepted_at);
 });
@@ -292,13 +314,23 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   assert.equal(opened.searchParams.get('code_challenge_method'), 's256'); assert.ok(opened.searchParams.get('code_challenge').length >= 43);
   assert.match(opened.searchParams.get('redirect_to'), /^http:\/\/127\.0\.0\.1:4761[5-7]\/auth\/callback\?s=/);
   assert.equal(acct.status, 'incomplete'); assert.equal(acct.view().need.username, true);
+  assert.equal(acct.view().need.invite, true, 'a Google account needs an invitation code (account_status.needs_invite)');
   assert.equal(acct.gameSession(), null, 'the game gets no session before the account is finished');
   // the finish step's checks
-  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: iso(2015, 3, 3), gender: 'other', acceptTerms: true })).fields.birthDate, 'TOO_YOUNG');
+  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.inviteCode, 'EMPTY');
+  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: 'nope' })).fields.inviteCode, 'INVITE_FORMAT');
+  assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: iso(2015, 3, 3), gender: 'other', acceptTerms: true, inviteCode: CODE })).fields.birthDate, 'TOO_YOUNG');
   assert.equal((await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: false })).fields.acceptTerms, 'REQUIRED');
   assert.equal((await acct.finish({ username: '', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.username, 'EMPTY');
-  assert.equal((await acct.finish({ username: 'taken_ONE', birthDate: ADULT, gender: 'other', acceptTerms: true })).fields.username, 'TAKEN');
-  const f = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true });
+  assert.equal((await acct.finish({ username: 'taken_ONE', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: CODE })).fields.username, 'TAKEN');
+  assert.equal(fa.codes.get(CODE), null, 'nothing was redeemed while the form was wrong');
+  const wrong = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: 'ZZZZZZZZ' });
+  assert.equal(wrong.ok, false); assert.equal(wrong.error, 'INVITE_INVALID'); assert.equal(wrong.fields.inviteCode, 'INVITE_INVALID');
+  assert.equal(acct.view().need.invite, true, 'still asked for a code');
+  const f = await acct.finish({ username: 'Gamer_g', birthDate: ADULT, gender: 'other', acceptTerms: true, inviteCode: 'abcd2345' });
+  const calls = fa.log.filter((l) => /rpc\/(redeem_invite|complete_profile)$/.test(l.path)).map((l) => l.path.split('/').pop());
+  assert.deepEqual(calls.slice(-2), ['redeem_invite', 'complete_profile'], 'redeem_invite first, then complete_profile');
+  assert.equal(fa.log.filter((l) => l.path.endsWith('/redeem_invite')).pop().body.p_code, CODE);
   assert.equal(f.ok, true, JSON.stringify(f)); assert.equal(acct.status, 'signed-in'); assert.equal(acct.view().username, 'Gamer_g');
   assert.equal(fa.byName('gamer_g').profile.terms_version, LEGAL.version);
   // remembered: the next start goes straight in
