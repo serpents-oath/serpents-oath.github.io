@@ -12,6 +12,7 @@ import { ok, tally, serve, browserUp, openGame, freshServer, quiet, sleep, SHOTS
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const only = process.argv.slice(2), want = (s) => !only.length || only.includes(s);
 const PORT = +(process.env.PORT || 9873);
@@ -224,18 +225,20 @@ if (needBrowser) {
       const only = process.env.SHOT_ONLY; // (e.g. 6_mage_fire: just that picture)
       for (const lang of langs) for (const [up, shots] of SETS) {
         if (only && !shots.some(([, n]) => n === only)) continue;
-        const { page } = await openGame(browser, PORT, { lvl: 40, w: 1920, h: 1080, label: 'shots-' + lang, lang });
+        if (shots.every(([, n]) => existsSync(path.join(out, `${lang}_${n}.png`)))) continue; // (already taken: the mount is written once)
+        let page = null;
         try {
+          ({ page } = await openGame(browser, PORT, { lvl: 40, w: 1920, h: 1080, label: 'shots-' + lang, lang }));
           await quiet(page); await lit(page); await gwait(page, 1); await dark(page); // (one fresh frame of the world behind the window, then no more drawing)
           await up(page); await win(page);
           for (const [t, name] of shots) {
             if (t) await tab(page, t); await sleep(3500);
             // (the bench's own weapon-requirement hint is not part of the window)
-            await page.evaluate(() => { for (const e of document.querySelectorAll('body *')) if (!e.closest('#skillwin') && !e.children.length && /needs STR|needs DEX|needs INT/.test(e.textContent || '')) (e.parentElement || e).style.visibility = 'hidden'; });
+            await page.evaluate(() => { for (const e of document.querySelectorAll('body *')) if (!e.closest('#skillwin') && !e.children.length && /50%/.test(e.textContent || '')) (e.parentElement || e).style.visibility = 'hidden'; });
             await save(page, `${lang}_${name}.png`);
           }
         } catch (e) { console.log('      (shots', lang, String(e.message).slice(0, 100) + ')'); }
-        await page.context().close().catch(() => {});
+        await page?.context().close().catch(() => {});
       }
     }
   } finally { await browser.close(); srv.close(); }
