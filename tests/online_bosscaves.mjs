@@ -103,7 +103,7 @@ const kill = await page.evaluate(async () => {
   return { dead: e.dead, got, flag: __g.flags.bcKill_kithairon, drop: e.drop, exp: calls, want: e.exp };
 });
 ok('the boss falls when the shared bar runs out', kill.dead, kill);
-ok('it leaves coin, potions, a relic and a sure Epic on the first kill', kill.got.includes('drachma') && kill.got.includes('potion_hp') && kill.got.includes('relic') && kill.drop.length >= 4, kill);
+ok('it leaves coin, potions, a relic and a sure Epic on the first kill', kill.got.includes('drachma') && kill.got.some((x) => /^potion_hp\d*$/.test(x)) && kill.got.includes('relic') && kill.drop.length >= 4, kill);
 ok('the kill is counted', kill.flag === 1, kill.flag);
 ok('the kill gives its EXP once, whole (not shared away twice)', kill.exp.length === 1 && kill.exp[0] === kill.want && kill.want > 0, { exp: kill.exp, want: kill.want });
 await page.evaluate(() => __g.interiors.leave());

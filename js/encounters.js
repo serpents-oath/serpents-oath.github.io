@@ -26,6 +26,7 @@ import { Animal } from './spawner.js';
 import { LeadRope, bitPoint, horseOffer, horsePrice } from './vehicles.js';
 import { coinIncome } from './shops.js'; // BETA ONLINE: coins earned x1.5 (Roy 27.10)
 import { audio } from './audio.js';
+import { forLevel as potionFor, mulForLevel as potionMul, ids as potionIds } from './potions.js'; // Roy 1.11: ten tiers of draughts; a traveller carries the one of the land's level
 
 const TAU = Math.PI * 2;
 const QS = new URLSearchParams(location.search), DBG = QS.get('enc'), DBG_TR = !!QS.get('trader');
@@ -330,10 +331,10 @@ export class Encounters {
     const it = g.addInteract({ pos: npc.pos, r: 2.6, h: 1.7, kind: 'quest', label: TX.woundedLabel, cond: () => !c.done && !g.cutscene,
       onUse: async () => {
         if (c.done) return; c.done = true; g.removeInteract(it);
-        const H = g.hero, lv = this.lvl(at.x, at.z), has = H.count('potion_hp') > 0;
+        const H = g.hero, lv = this.lvl(at.x, at.z), spare = potionIds('hp').find((id) => H.count(id) > 0), has = !!spare; // (the lowest tier she carries)
         const k = await S.choose('enc_wounded', TX.woundedCry, has ? [TX.give, TX.noSpare] : [TX.noneAt]);
         if (has && k === 0) {
-          H.takeItem('potion_hp', 1); npc.anim.sit = false; S.face(npc, g.player.pos);
+          H.takeItem(spare, 1); npc.anim.sit = false; S.face(npc, g.player.pos);
           await S.say('enc_wounded', TX.thanks);
           g.give('drachma', 20 + lv * 5);
           const r = Math.random();
@@ -364,7 +365,7 @@ export class Encounters {
         if (c.done) return; c.done = true; g.removeInteract(it); sfx('chest');
         const x = it.pos.x, z = it.pos.z, r = Math.random();
         g.dropLoot('drachma', 12 + lv * 4, x, z);
-        if (Math.random() < .6) g.dropLoot('potion_hp', 1, x, z);
+        if (Math.random() < .6) g.dropLoot(potionFor('hp', lv), 1, x, z);
         const w = r < .4 ? chestWeapon(lv, Math.random, g.hero.level) : null; // (BETA ONLINE: the weapon is rare, drops.js DROPS.online)
         if (w) g.dropLoot(w, 1, x, z, true); else if (r >= .4 && r < .55) g.dropLoot('treasure_map', 1, x, z, true); else g.dropLoot('wool', 3, x, z);
         S.exp(15 + lv * 4);
@@ -495,7 +496,7 @@ export class Encounters {
       }
       const gear = Object.values(GEAR).filter((x) => !x.gift && !x.set && x.slot !== 'shield' && (x.minLevel || 1) <= lv + 3 && (x.minLevel || 1) >= lv - 8); // never a story gift (her sun-and-moon shield, Poseidon's scallop) nor the dragon set
       if (gear.length) { const x = pickR(R, gear); out.push({ key: 'g:' + x.id, id: x.id, kind: 'gear', name: x.name, desc: x.desc, icon: iconFor(x.id), rarity: x.rarity, slot: x.slot, cost: Math.round(drachmaPrice(x.minLevel || 1, { gear: true }) * 1.3 / 5) * 5, once: true, min: x.minLevel || 1 }); }
-      for (const [id, cost, once] of [['potion_hp', (14 + lv * 2) * 2], ['potion_mp', (17 + lv * 2) * 2], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
+      for (const [id, cost, once] of [[potionFor('hp', lv), Math.round((14 + lv * 2) * 2 * potionMul(lv))], [potionFor('mp', lv), Math.round((17 + lv * 2) * 2 * potionMul(lv))], ['treasure_map', (90 + lv * 10) * 3, true], ['lore_scroll', (40 + lv * 5) * 3, true]])
         out.push({ key: 'i:' + id, id, kind: 'item', name: ITEMS[id].name, desc: ITEMS[id].desc, icon: iconFor(id), rarity: ITEMS[id].rarity || 'common', cost, once: !!once });
       if (tr.spare) out.unshift({ ...horseOffer(tr.spare, null), cost: horsePrice(lv), once: true });
       tr.stock = out;

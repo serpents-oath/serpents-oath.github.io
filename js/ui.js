@@ -12,7 +12,8 @@ import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
 import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
-import { SKILLS } from './weapons.js';
+import { SKILLS, ITEMS } from './weapons.js';
+import { TIERS as POTION_TIERS, iconName as potionIcon, parseId as parsePotion, lighter as potionLight, darker as potionDark } from './potions.js';
 import { BRANCHES, branchNodes, nodeOf, nodeState, skillLevel, damageProfile, weaponCat, WEAPON_ADAPT, skillIconFor, catGlyph, AFFINITY_TEXT, affinityFits } from './skilltree.js';
 import { makeDraggable, frontmost, raise } from './winmgr.js';
 import { pathSeg, segStrip, catDetail, isCatId, catEntry, PX_TXT } from './skillui.js'; // v31: the Path of Ascent's tab and tooltips
@@ -111,7 +112,8 @@ const IX = {
   tipQuest: L('חפץ משימה: נשאר בתיק עד המסירה', 'Quest item: kept until you hand it over'), tipKeep: L('נשמר בתיק', 'Kept in the satchel'),
   tipDiscard: L('קליק ימני או Delete: להשליך', 'Right-click or Delete to discard'),
   discardQ: L('להשליך את {x}?', 'Discard {x}?'), discard: L('להשליך', 'Discard'), keep: L('להשאיר', 'Keep'),
-  restoresHp: L('משיב {p}% מהחיים', 'Restores {p}% health'), restoresMp: L('משיב {p}% מהמאנה', 'Restores {p}% mana'),
+  restoresHp: L('משיב {p}% מהחיים', 'Restores {p}% health', 'Restaura el {p}% de salud'), restoresMp: L('משיב {p}% מהמאנה', 'Restores {p}% mana', 'Restaura el {p}% de maná'),
+  restoresMin: L('(לפחות {n})', '(at least {n})', '(al menos {n})'),
   slotEmpty: L('ריק: אפשר לגרור לכאן פריט מהתיק', 'Empty: drag an item here from the bag'),
   // Roy 29.10: dragged out of the satchel onto the world, it is thrown on the ground (main.js onToss, toss.js)
   toss: L('לזרוק', 'Drop'), tossHere: L('לזרוק על הקרקע', 'Drop on the ground'), tossQ: L('לזרוק את {x} על הקרקע?', 'Drop {x} on the ground?'),
@@ -950,6 +952,8 @@ function installArt() {
   set('pi-city', sprite(SPR.city)); set('pi-hut', sprite(SPR.hut)); set('pi-book', sprite(SPR.book));
   set('pi-home', sprite(SPR.village, { r: '#2fc0ac', R: '#0f5249', b: '#c8322f' }));
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
+  // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
+  for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
   // the quest marks (round 33): '?' to take, '!' to hand in / a story errand / the followed goal, a dim '?' above V's level
   set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
   set('pi-shield', ringSprite(12, { band: 2, fill: (dx, dy, d) => ((dx + 1.2) * (dx + 1.2) + dy * dy < 7 && !((dx - 0.3) * (dx - 0.3) + dy * dy < 4) ? '#d6dae2' : '#33404d') }));
@@ -1087,6 +1091,7 @@ function fbIcon(o) {
   if (o.style) return o.style === 'dual' ? 'dual' : o.style === 'twohand' || o.style === 'polearm' ? 'axe' : 'sword';
   if (o.mana != null || o.cd != null) return 'bolt';
   const id = String(o.id || '');
+  if (parsePotion(id)) return potionIcon(id); // (a tier of the health draught or the nectar: its own colour)
   if (id.startsWith('potion_mp')) return 'potion-mp';
   if (id.startsWith('potion')) return 'potion';
   return 'diamond';
@@ -1640,10 +1645,18 @@ export function createUI(root) {
   };
   const potEls = $$('.slot.potion', hud);
   const potCount = [null, null];
-  ui.setPotions = ({ hp, mp } = {}) => {
-    [hp, mp].forEach((n, i) => {
+  const potId = [null, null];
+  // hp / mp: how many of the draught the key will drink; hpId / mpId: which one it is (its own icon, name in the label)
+  ui.setPotions = ({ hp, mp, hpId, mpId } = {}) => {
+    [[hp, hpId], [mp, mpId]].forEach(([n, pid], i) => {
       if (n == null) return; n = Math.max(0, n | 0);
       const el = potEls[i];
+      if (pid !== undefined && (pid || null) !== potId[i]) {
+        potId[i] = pid || null;
+        const v = pid ? `var(--pi-${potionIcon(pid)})` : '';
+        for (const e of [el, root.querySelector(i ? '#touch .tb.p2' : '#touch .tb.p1')]) if (e) { if (v) e.style.setProperty('--pot-ic', v); else e.style.removeProperty('--pot-ic'); }
+        const base = t(i ? UI.potionMp : UI.potionHp); el.setAttribute('aria-label', pid && ITEMS[pid] ? `${base}: ${t(ITEMS[pid].name)}` : base); el.title = pid && ITEMS[pid] ? t(ITEMS[pid].name) : '';
+      }
       if (potCount[i] !== n) {
         const more = potCount[i] != null && n > potCount[i];
         potCount[i] = n; $('.cnt', el).textContent = n; el.classList.toggle('empty', n === 0);
@@ -2823,7 +2836,8 @@ export function createUI(root) {
   // a potion, a map, a quest thing, a trophy
   function itemCardHtml(e) {
     const it = e.o, cnt = it.count ?? 1, R = it.restore, usable = (it.usable ?? it.kind === 'potion') && cnt > 0;
-    const eff = R ? [R.hp ? [fmt(t(IX.restoresHp), { p: Math.round(R.hp * 100) }), 'potion'] : null, R.mp ? [fmt(t(IX.restoresMp), { p: Math.round(R.mp * 100) }), 'potion-mp'] : null].filter(Boolean) : [];
+    const minTx = (n) => (n ? ' ' + fmt(t(IX.restoresMin), { n }) : '');
+    const eff = R ? [R.hp ? [fmt(t(IX.restoresHp), { p: Math.round(R.hp * 100) }) + minTx(R.hpMin), 'potion'] : null, R.mp ? [fmt(t(IX.restoresMp), { p: Math.round(R.mp * 100) }) + minTx(R.mpMin), 'potion-mp'] : null].filter(Boolean) : [];
     return `<div class="tt-head r-${itemRar(it)}"><span class="tt-ic tic" ${iconAttr(it.icon, it.id, fbIcon(it))}></span><div class="tt-ti"><b class="tt-nm">${tx(it.name)}</b><span class="tt-sub">${it.kind ? tx(UI.kinds[it.kind] || it.kind) : ''}</span></div>${cnt !== 1 ? `<span class="tt-cnt" dir="ltr">×${esc(cnt)}</span>` : ''}</div>
       ${eff.length ? `<div class="tt-eff">${eff.map(([s, i]) => `<span>${ico(i, 1)}${esc(s)}</span>`).join('')}</div>` : ''}
       ${it.desc ? `<p class="tt-desc">${tx(it.desc)}</p>` : ''}

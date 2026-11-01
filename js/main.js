@@ -45,6 +45,7 @@ import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect 
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
+import { bestPotion, parseId as parsePotion, heal as potionHeal } from './potions.js';
 import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
@@ -897,7 +898,7 @@ function syncHud(force) {
   const H = g.hero, p = g.player; if (!H || !p) return;
   const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
   if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
-  ui.setPotions({ hp: H.count('potion_hp'), mp: H.count('potion_mp') });
+  { const hi = keyPotion('hp'), mi = keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
   ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
@@ -1131,16 +1132,21 @@ function unstick(dt, ctl) {
   stuck.x = p.pos.x; stuck.z = p.pos.z; stuck.t = 0; stuck.dirs = 0;
 }
 
-function usePotion(kind) {
-  const H = g.hero, p = g.player, id = kind === 'hp' ? 'potion_hp' : 'potion_mp';
+// the draught a HUD key (1 / 2) drinks: the highest tier she carries whose level band she has reached, else the lowest she
+// carries (potions.js bestPotion); null when she carries none. The slot's icon and count show this one.
+const keyPotion = (kind) => bestPotion(kind, g.hero.level, (id) => g.hero.count(id));
+// id: a particular draught (the satchel's Use tab); none: the key's choice
+function usePotion(kind, pid) {
+  const H = g.hero, p = g.player, id = pid || keyPotion(kind) || (kind === 'hp' ? 'potion_hp' : 'potion_mp');
   if (p.drinkT >= 0 || p.busy() || !H.count(id)) { if (!H.count(id)) audio.sfxPlay('ui'); return; }
   if (kind === 'hp' && H.hp >= H.maxHp) return; if (kind === 'mp' && H.mp >= H.maxMp) return;
-  H.takeItem(id); p.drinkT = 0; p.anim.drinkColor = kind === 'hp' ? '#d42a36' : '#2f6dff';
+  H.takeItem(id); p.drinkT = 0; p.anim.drinkColor = ITEMS[id].color || (kind === 'hp' ? '#d42a36' : '#2f6dff');
   audio.sfxPlay(audio.has?.('potion') === false ? 'pickup' : 'potion');
   const r = ITEMS[id].restore;
   setTimeout(() => {
-    if (kind === 'hp') { const v = H.maxHp * r.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
-    else { H.mp = Math.min(H.maxMp, H.mp + H.maxMp * r.mp); }
+    const got = potionHeal(r, H.maxHp, H.maxMp); // (max of the percentage and the tier's flat floor, potions.js)
+    if (kind === 'hp') { const v = got.hp; H.hp = Math.min(H.maxHp, H.hp + v); g.floatAt(p.pos, Math.round(v), 'heal', 2.2); }
+    else { H.mp = Math.min(H.maxMp, H.mp + got.mp); }
     g.fx.spawn(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 14, { colors: kind === 'hp' ? ['#ff6a6a', '#ffd0d0'] : ['#6aa0ff', '#d0e0ff'], speed: 2, gravity: -3, life: .8 });
     // the potion takes hold: a coloured ring at her feet and motes spiralling up her body
     g.skillFx?.ring(p.pos, { r0: .3, r1: 1.8, color: kind === 'hp' ? '#ff6a7a' : '#6aa0ff', life: .6 });
@@ -2041,7 +2047,7 @@ function invOpts(tab) {
       if (g.onUseItem?.(id)) { ui.closeInventory?.(); return false; } // BETA ONLINE: an online module's own readable item (js/online/craft/: the torn chart)
       if (id === 'treasure_map' || id === 'lore_scroll') { ui.closeInventory?.(); (id === 'treasure_map' ? readTreasureMap : readScroll)(); return false; }
       if (id === 'exp_potion') { const ok = g.expPotion.drink(); ui.refreshInventory(invData()); return ok ? undefined : false; } // Roy 29.10 (exppotion.js)
-      if (id === 'potion_hp') usePotion('hp'); else if (id === 'potion_mp') usePotion('mp'); ui.refreshInventory(invData());
+      { const P = parsePotion(id); if (P) usePotion(P.kind, id); } ui.refreshInventory(invData()); // (any tier, straight from the Use tab)
     },
     onAssignSkill: (id, slot) => { if (slot === 3) { if (!SKILLS[id]?.ult || !H.skills.includes(id)) return false; H.setUlt(id); } else { if (SKILLS[id]?.ult) return false; H.assign(slot, id); } ui.refreshInventory(invData()); syncHud(true); autosave(); },
     onBindSkill: (id) => openKeys(id),

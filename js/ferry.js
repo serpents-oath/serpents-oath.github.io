@@ -14,6 +14,7 @@
 // Debug: ?ferry=<place id> boards that port's ship at start (&to=<place id>), &kraken=1 forces the Kraken (0: never),
 // &ferryT=<s> sets the crossing's length. Console: __g.ferry.board('elaia', 'naxos', { kraken: true }).
 import * as THREE from './three.module.min.js';
+import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts, the one of the level
 import * as T from './terrain.js';
 import { mat, box, tcyl, ball, cone, pivot, humanoid, animateRig, finish } from './models.js';
 import { bake as bakeRig, hairCap, beard, chiton, chlamys, belt, sandals, pilos, makeVillager } from './cast.js';
@@ -1445,7 +1446,7 @@ class Kraken {
     const at = p ? { x: p.pos.x, z: p.pos.z } : { x: 0, z: 0 }, lvl = KRAKEN_LEVEL, rnd = Math.random, drops = [];
     for (let i = 0; i < 3; i++) drops.push(...bossDrops('story', lvl, rnd, H?.level));
     if (!drops.length && itemRoll(rnd)) drops.push([dropItem(lvl, 1, rnd, { heroLvl: H?.level }), 1]); // (BETA ONLINE: not always, drops.js DROPS.online) // never empty-handed: one Masterwork at least
-    drops.push(['drachma', 400 + Math.floor(rnd() * 300)], ['potion_hp', 3], ['potion_mp', 2], ['relic', 1]);
+    drops.push(['drachma', 400 + Math.floor(rnd() * 300)], [potionFor('hp', lvl), 3], [potionFor('mp', lvl), 2], ['relic', 1]);
     drops.forEach(([id, n], i) => setTimeout(() => { try { g.dropLoot(id, n, at.x + (Math.random() - .5) * 1.5, at.z + (Math.random() - .5) * 1.5, true); } catch (e) { console.warn('kraken drop', id, e); } }, 600 + i * 220));
     g.ui.discover?.(TX.krakenDead, TX.krakenDeadSub);
     g.flags.krakenSlain = (g.flags.krakenSlain || 0) + 1;

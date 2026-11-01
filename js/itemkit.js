@@ -6,6 +6,7 @@
 // (exaggerated so they read from above). They register in weapons.js ITEM_MODELS, ahead of the older ITEM_BUILD.
 import { KIT } from './weapons.js';
 import { GFX } from './render.js';
+import { TIERS as POTION_TIERS, lighter, darker } from './potions.js';
 
 const { THREE, box, tcyl, ball, cone, pivot, M, flat, seg, chain: chain0, noOL, plate, cyl0, crystal, torusGeo, cached, HP, PI, ITEM_MODELS, leafAt, inset } = KIT;
 const glow = { basic: true, noShadow: true }, nS = { noShadow: true };
@@ -41,17 +42,21 @@ function flask(g, liquid, o = {}) {
   const lb = pivot(g, 0, .16, .155); lb.rotation.x = -.15; px(box(lb, .13, .09, .012, '#e8dcb8', 0, 0, 0), 'parch'); // the label
   return top;
 }
-I.potion_hp = (g) => {
-  const t = flask(g, '#d42a36');
+// Roy 1.11: ten tiers of each (js/potions.js): the same flasks in the tier's own liquid; from tier 6 a gilded ring round the belly
+const potionHp = (color, tier) => (g) => {
+  const t = flask(g, color);
   const lb = pivot(g, 0, .16, .163); lb.rotation.x = -.15; // Asclepius' rod on the label: a staff and the serpent round it
   noOL(box(lb, .008, .07, .006, '#5a3a20', 0, 0, .006)); for (let i = 0; i < 3; i++) noOL(box(lb, .03, .009, .006, '#2a8a4a', 0, -.025 + i * .022, .009)).rotation.z = (i % 2 ? -.6 : .6);
-  px(B(g, .032, '#a8141e', 0, t + .005, 0), 'paint').scale.y = .55; // red wax over the cork
+  px(B(g, .032, tier === 1 ? '#a8141e' : darker(color, .3), 0, t + .005, 0), 'paint').scale.y = .55; // wax over the cork
+  if (tier >= 6) px(C(g, .172, .172, .02, GOLD, 0, .09, 0), 'band');
 };
-I.potion_mp = (g) => {
-  const t = flask(g, '#2f6dff', { tall: true, band: GOLDL });
+const potionMp = (color, tier) => (g) => {
+  const t = flask(g, color, { tall: true, band: GOLDL });
   for (const sx of [-1, 1]) { const w = pivot(g, sx * .13, .3, 0); w.scale.x = sx; w.rotation.z = -.25; const f = plate(w, [[0, 0], [.04, .02], [.1, .07], [.13, .14], [.09, .12], [.07, .09], [.04, .09], [0, .05]], .015, GOLDL, GOLD, .008); f.parent === w; for (const c of w.children) c.rotation.x = -HP; } // Hermes' little wings
-  const st = crystal(g, [0, t - .01, 0], [0, 1, 0], .07, .03, '#9ad8ff', true); // a star-cut stopper
+  const st = crystal(g, [0, t - .01, 0], [0, 1, 0], .07, .03, tier === 1 ? '#9ad8ff' : lighter(color, .55), true); // a star-cut stopper
+  if (tier >= 6) px(C(g, .15, .15, .02, GOLD, 0, .09, 0), 'band');
 };
+for (const T of POTION_TIERS) { I[T.hp.id] = potionHp(T.hp.color, T.tier); I[T.mp.id] = potionMp(T.mp.color, T.tier); }
 
 // Roy 29.10: the EXP potion is yellow and shaped like a test tube: a narrow glass vial, round at the bottom, full of yellow
 // light, corked and banded in gold, standing in a small turned-wood foot (a tube cannot stand by itself on the ground)

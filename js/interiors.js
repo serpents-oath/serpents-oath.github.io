@@ -17,6 +17,7 @@
 // fresh draw (and a full chest) when the next begins; one who falls in there is kept out until then. The rope at its end is
 // the one way out once it is cleared (no auto exit, Roy 27.10).
 import * as THREE from './three.module.min.js';
+import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts, the one of the level
 import { L, TX } from './text.js';
 import { t, NAMES } from './i18n.js';
 import { audio } from './audio.js';
@@ -812,7 +813,7 @@ function openCaveChest(g, R, def, lv) {
     if (c.ring) c.ring.visible = false; if (c.sparkles) c.sparkles.visible = false;
     g.flags['cave_' + def.id] = true; chestTaken(g, def.id); // (online: a time it fills again, caverest.js)
     const items = [[chestWeapon(lv, Math.random, g.hero.level, rich), 1], ['drachma', Math.round((rich ? 60 : 15) + lv * (rich ? 12 : 5) * (.8 + Math.random() * .5))]];
-    items.push([Math.random() < .65 ? 'potion_hp' : 'potion_mp', rich ? 2 : 1]);
+    items.push([potionFor(Math.random() < .65 ? 'hp' : 'mp', lv), rich ? 2 : 1]);
     if (!rich && Math.random() < .12) items.push(['treasure_map', 1]);
     if (!rich && Math.random() < .15) items.push(['lore_scroll', 1]);
     const relic = rich || Math.random() < .06;

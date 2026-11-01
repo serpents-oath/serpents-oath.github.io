@@ -28,7 +28,8 @@ const PORT = +(process.env.PORT || 9766);
 const FILE = '20261110140000_anticheat.sql', POLICY = '20261110160000_anticheat_ban_policy.sql', RULES = '20261110180000_anticheat_rules.sql';
 const MIG = readFileSync(path.join(ROOT, 'server/supabase/migrations', FILE), 'utf8');
 const between = (tag, src = MIG) => src.slice(src.indexOf(`-- ${tag}:begin`), src.indexOf(`-- ${tag}:end`));
-const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
+const POTIONS = readFileSync(path.join(ROOT, 'server/supabase/migrations', '20261118120000_potions.sql'), 'utf8'); // (the ten tiers of draughts add their rows: Roy 1.11)
+const sqlItems = [...between('ac_items').matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g), ...between('ac_potions', POTIONS).matchAll(/\('([A-Za-z0-9_]+)','([a-z]+)'\)/g)].map((m) => [m[1], m[2]]);
 
 // ------------------------------------------------------------------------------------------------ sql
 if (want('sql')) {
@@ -37,7 +38,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, FORUM, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_forum\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$|_bank_lease\.sql$|_invite_codes\.sql$|_who_jobs\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, FORUM, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_forum\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$|_bank_lease\.sql$|_invite_codes\.sql$|_who_jobs\.sql$|_potions\.sql$/.test(f)), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'

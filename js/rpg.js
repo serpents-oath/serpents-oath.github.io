@@ -1,6 +1,7 @@
 // Progression: levels and experience, mana, the satchel (weapons, items, potions), learned skills,
 // and how strong the world's monsters are wherever you stand.
 import { killDrops, drachmaPrice } from './drops.js';
+import { forLevel as potionFor } from './potions.js';
 import { WEAPONS, ITEMS, SKILLS, GEAR, forgedWeapon, rollWeapon, CRIT_BASE, shieldItemOf, itemLevel, itemOf, heroicOnly, migrateHeroic } from './weapons.js';
 // round 33 (Roy's MASTER spec 4-13, 25-28): the equipment catalog (17 sets, 48 standalone identities, rarities, hands rules, set
 // packages) and its models; every stat below comes through catalog.js heroEquip / effectiveWeapon
@@ -260,8 +261,9 @@ function CRIT_FROM(w) { const c = (w.specials || []).find((s) => s.type === 'cri
 // ------------------------------------------------------------------ loot
 export function lootFor(type, lvl, rnd = Math.random, elite = false, heroLvl) {
   const out = [];
-  if (rnd() < .14) out.push(['potion_hp', 1]);
-  if (rnd() < .07) out.push(['potion_mp', 1]);
+  // Roy 1.11: ten tiers of each draught (potions.js): a kill leaves the one of its own level (levels 1-9: the first, as ever)
+  if (rnd() < .14) out.push([potionFor('hp', lvl), 1]);
+  if (rnd() < .07) out.push([potionFor('mp', lvl), 1]);
   // (round 33: the trophies moved into each species' own drop table, monsterdb.js dropsFor, so none drops twice)
   // a few drachmas from most of them, more from the strong ones
   if (rnd() < .6) out.push(['drachma', Math.max(1, Math.round((2 + lvl * 1.2) * (.6 + rnd() * .8) * (elite ? 3 : 1)))]);

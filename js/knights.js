@@ -5,6 +5,7 @@
 // walks on, and heals. A felled knight leaves a heroic weapon, relics and a heap of drachmas, and walks again later.
 // Owner's ask (round 15): "האביר שמצא נחת" - an undead knight with bull legs, 10x V, peaceful until attacked, level 70.
 import * as THREE from './three.module.min.js';
+import { forLevel as potionFor } from './potions.js'; // Roy 1.11: ten tiers of draughts, the one of the level
 import * as T from './terrain.js';
 import { Enemy, ETYPES, angTo, lerpAng } from './entities.js';
 import { box, tcyl, ball, cone, pivot, finish } from './models.js';
@@ -291,7 +292,7 @@ export class Knight extends Enemy {
     const g = this.g, lv = this.level, at = this.pos.clone();
     // round 28: two relics and a hoard of drachmas; the knight's Epic / Legendary chance is main.js bossDrops (drops.js)
     this.drop = [...(itemRoll() ? [[dropItem(lv, 0, Math.random, { heroLvl: g.hero?.level, kind: 'weapon' }), 1]] : []), ['relic', 2], // (BETA ONLINE: the weapon is rare, drops.js DROPS.online)
-      ['drachma', 1500 + Math.round(Math.random() * 600)], ['potion_hp', 3], ['potion_mp', 2]];
+      ['drachma', 1500 + Math.round(Math.random() * 600)], [potionFor('hp', lv), 3], [potionFor('mp', lv), 2]];
     g.flags['knight_' + this.kid] = (g.time || 0) + KNIGHT.respawn;
     this.cancelAct(); this.hideBar();
     sfx('boss_roar', 'rumble', { vol: 1 }); sfx('quake_slam', 'rumble'); g.shake(.8); g.flash?.(.2, '#bff0ff');
