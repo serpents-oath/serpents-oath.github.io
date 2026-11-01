@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Players: full and baked</title>
+<style>html,body{margin:0;background:#202020;overflow:hidden} canvas{display:block;image-rendering:pixelated}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Perf (Roy 31.10): other players' looks side by side, each as its full rig (left of the pair) and as the baked figure the
+// game draws beyond the nearest few (js/online/avlod.js, right). ?w=1280&h=720&px=2&n=6&dist=9&cam=5&lvl=2
+import * as THREE from '../js/three.module.min.js';
+import { createRenderer } from '../js/render.js';
+import { animateRig, setDress, equipWeapon, stowWeapons } from '../js/models.js';
+import { makeWeapon, WEAPONS, GEAR } from '../js/weapons.js';
+import { makeHero, wearGear, GEAR_SLOTS } from '../js/online/heroes.js';
+import * as A from '../js/online/appearance.js';
+import { bakeFigure, folkClock } from '../js/folk.js';
+import { LOD } from '../js/models.js';
+const P = new URLSearchParams(location.search), W = +(P.get('w') || 1280), H = +(P.get('h') || 720), px = +(P.get('px') || 2), N = +(P.get('n') || 6), lvl = +(P.get('lvl') || 2);
+const c = document.getElementById('c'); c.style.width = W + 'px'; c.style.height = H + 'px';
+const R = createRenderer(c, { fixed: [Math.round(W / px), Math.round(H / px)], shadows: true, fov: 30 });
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#cdbf9c');
+scene.add(new THREE.HemisphereLight('#ffe6c4', '#6a5a48', 1.05));
+const sun = new THREE.DirectionalLight('#fff0d0', 1.6); sun.position.set(-12, 22, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 }); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshToonMaterial({ color: '#d8c8a0' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const bySlot = {}; for (const G of Object.values(GEAR)) (bySlot[G.slot] ||= []).push(G.id);
+const pick = (a, i) => a[i % a.length];
+const make = (i) => {
+  const body = pick(A.BODIES, i), app = { body, hair: pick(A.HAIRS[body], i >> 1), hair_color: pick(A.HAIR_COLORS, i * 7), skin: pick(A.SKINS, i * 3), eyes: pick(A.EYES, i), eye_color: pick(A.EYE_COLORS, i * 5), outfit: pick(A.OUTFITS[body], i * 11), weapon: pick(A.WEAPONS, i) };
+  const r = makeHero(app, { weapon: false });
+  wearGear(r, Object.fromEntries(GEAR_SLOTS.filter((s, k) => bySlot[s]?.length && (i + k) % 3).map((s) => [s, pick(bySlot[s], i * 5 + s.length)])));
+  const w = A.WEAPON_ITEM[app.weapon]; equipWeapon(r, makeWeapon(w), WEAPONS[w]?.style || 'blade'); r.style = WEAPONS[w]?.style || 'blade';
+  return r;
+};
+const full = [];
+for (let i = 0; i < N; i++) {
+  const x = (i - (N - 1) / 2) * 2.6;
+  const r = make(i); r.root.position.set(x - .55, 0, 0); scene.add(r.root); full.push(r);
+  LOD.cap = lvl === 1 ? 6 : 0; let b; try { b = make(i); } finally { LOD.cap = 0; }
+  b.root.userData.rb = 'off'; for (let k = 0; k < 24; k++) animateRig(b, 1 / 60, { calm: true }); b.root.position.set(0, 0, 0); b.root.rotation.set(0, 0, 0);
+  const B = bakeFigure(b, 'players', lvl);
+  const geo = B.geo.clone(); geo.setAttribute('iWalk', new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 0]), 3));
+  const im = new THREE.InstancedMesh(geo, B.mat, 1); im.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x + .55, 0, 0)); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+  const hl = new THREE.InstancedMesh(geo, B.hull, 1); hl.instanceMatrix = im.instanceMatrix; hl.frustumCulled = false; scene.add(hl);
+}
+const look = new THREE.Vector3(0, 1, 0), dist = +(P.get('dist') || 9), camH = +(P.get('cam') || 5);
+R.camera.position.set(0, camH, dist); R.camera.lookAt(look); R.camera.near = 1; R.camera.far = 120; R.camera.updateProjectionMatrix();
+let f = 0;
+(function step() { for (const r of full) animateRig(r, 1 / 60, { calm: true }); R.render(scene); if (++f < 40) requestAnimationFrame(step); else window.done = true; })();
+</script></body></html>

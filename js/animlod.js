@@ -1,0 +1,29 @@
+// Perf (Roy 31.10: "in the city I get 70-90 FPS on a very strong computer"): a character's animation (models.js animateRig:
+// the pose, the gait, the hands, hair braids, ropes and capes) is the heaviest thing the game does per person, and the
+// story people and townsfolk of a city were all animated every frame, seen or not. Here a person is animated
+//   every frame       within `near` m of her, or in a scene (cutscene), or one who talks or acts (`force`)
+//   every 2nd frame   further, every 3rd beyond `far` m (the time in between is given to the next step, so the
+//                     gait keeps its pace; at that range a step every 30-40 ms is not seen)
+//   not at all        hidden, or off screen and beyond `near` (it catches up when it comes back into view)
+// animLod.begin(g) once a frame (the camera's view), then animLod.step(rig, dt, pos, force) -> the dt to animate with, or 0.
+import * as THREE from './three.module.min.js';
+
+export const ANIM_LOD = { near: 18, far: 40, on: !(typeof location !== 'undefined' && /[?&]animall\b/.test(location.search)) };
+const F = new THREE.Frustum(), PM = new THREE.Matrix4(), S = new THREE.Sphere();
+let frame = 0, me = null, all = false;
+export const animLod = {
+  begin(g) {
+    frame++; me = g.player?.pos || null; all = !ANIM_LOD.on || !!g.cutscene || !g.R?.camera;
+    if (!all) { const c = g.R.camera; c.updateMatrixWorld(); PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); F.setFromProjectionMatrix(PM); }
+  },
+  step(rig, dt, pos, force = false) {
+    const acc = (rig._alAcc || 0) + dt;
+    if (all || force || !me || !pos) { rig._alAcc = 0; return acc; }
+    let shown = true; for (let o = rig.root; o; o = o.parent) if (!o.visible) { shown = false; break; }
+    const d = Math.hypot(pos.x - me.x, pos.z - me.z);
+    if (!shown || (d > ANIM_LOD.near && !(S.center.set(pos.x, (pos.y || 0) + 1, pos.z), S.radius = 2, F.intersectsSphere(S)))) { rig._alAcc = Math.min(acc, .25); return 0; }
+    const k = d > ANIM_LOD.far ? 3 : d > ANIM_LOD.near ? 2 : 1;
+    if (k > 1 && ((rig._alN = (rig._alN || 0) + 1) % k) && acc < .2) { rig._alAcc = acc; return 0; }
+    rig._alAcc = 0; return Math.min(acc, .25);
+  },
+};

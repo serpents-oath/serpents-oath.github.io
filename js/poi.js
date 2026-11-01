@@ -10,6 +10,7 @@ import { sash, neckTrim } from './cast.js';
 import { ARCHETYPES, archetype, regionOf, extraRoles, attend, pose as npcPose, validateArchetypes } from './npcs.js'; // round 33 (NPC): the roles as data, their lands, how they notice V, their work loops
 import { tradeBadge } from './ui.js';
 import { animateRig, box } from './models.js';
+import { animLod } from './animlod.js';
 import { NAMES, t } from './i18n.js';
 import { TX, L } from './text.js';
 import { regionLevel as monsterLevelAt } from './rpg.js';
@@ -2426,8 +2427,9 @@ class Townsfolk {
     for (const n of this.awake) {
       if (n.hidden) continue;
       this.step(n, dt);
-      animateRig(n.rig, dt, n.anim);
-      npcPose(n, dt); // round 33 (NPC): work loops, stances and talk gestures over the shared animation
+      const ad = animLod.step(n.rig, dt, n.pos, n.talking); if (!ad) continue; // (Perf, Roy 31.10: further off a step every 2nd / 3rd frame, off screen none: animlod.js)
+      animateRig(n.rig, ad, n.anim);
+      npcPose(n, ad); // round 33 (NPC): work loops, stances and talk gestures over the shared animation
     }
     // the trades' marks: within a short walk, out of cutscenes, and giving way to the gold mark of a quest. Round 33 (Roy):
     // the floating badge gives its place to the gold talk diamond everyone V can talk to wears (main.js, marks.js: it reads

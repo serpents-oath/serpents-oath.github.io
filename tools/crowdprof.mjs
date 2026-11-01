@@ -56,15 +56,16 @@ async function measure(label) {
   await page.evaluate(async () => { let last = -1, same = 0; const t0 = performance.now(); while (same < 4 && performance.now() - t0 < 180000) { await new Promise((r) => setTimeout(r, 1000)); const n = (__g.R.renderer.info.programs?.length || 0) + 1000 * (__rt?.layer?.avatars?.shown?.().length || 0); if (n === last) same++; else { same = 0; last = n; } } });
   await gc();
   const heap0 = await page.evaluate(() => performance.memory.usedJSHeapSize);
-  await page.evaluate(() => { window.__ft = []; window.__ftOn = true; });
+  await page.evaluate(async () => { await __P.instrument(__g); __P.timingStart(); window.__ft = []; window.__ftOn = true; });
   await cdp.send('Profiler.start');
   const w0 = Date.now();
   await page.waitForTimeout(SECS * 1000);
   const { profile } = await cdp.send('Profiler.stop');
   const wall = (Date.now() - w0) / 1000;
   const ft = await page.evaluate(() => { window.__ftOn = false; return __ft; });
+  const tm = await page.evaluate(() => __P.timingStop());
   const dr = await page.evaluate(() => __P.draws(__g));
-  const st = await page.evaluate(() => { const s = __P.stats(__g); s.shown = __rt?.layer?.avatars?.shown?.().length ?? 0; s.listed = __rt?.players?.().size ?? 0; return s; });
+  const st = await page.evaluate(() => { const s = __P.stats(__g); s.shown = __rt?.layer?.avatars?.shown?.().length ?? 0; s.lod = __rt?.layer?.avatars?.lod?.stats?.() ?? null; s.farFigures = __rt?.layer?.avatars?.shown?.().filter((a) => a.lod > 0).length ?? 0; s.listed = __rt?.players?.().size ?? 0; return s; });
   Object.assign(st, { calls: dr.total, mainCalls: dr.main, shadowCalls: dr.shadow, avCalls: dr.avMain + dr.avShadow, tris: dr.tris });
   await gc(); st.heapMB = +((await page.evaluate(() => performance.memory.usedJSHeapSize)) / 1e6).toFixed(1);
   // --- profile split by what loop() called
@@ -97,10 +98,11 @@ async function measure(label) {
   const f = ft.slice().sort((a, b) => a - b), q = (p) => f[Math.min(f.length - 1, Math.floor(f.length * p))] || 0, mean = f.reduce((a, b) => a + b, 0) / Math.max(1, f.length);
   const n = Math.max(1, f.length);
   const parts = Object.fromEntries([...C].sort((a, b) => b[1] - a[1]).map(([k, us]) => [k, +(us / 1000 / n).toFixed(2)]));
-  const row = { label, frames: f.length, fps: +(f.length / wall).toFixed(2), median: +q(.5).toFixed(1), mean: +mean.toFixed(1), p90: +q(.9).toFixed(1), busyPerFrame: +(busy / 1000 / n).toFixed(1), ...st, heapGrowMB: +((st.heapMB * 1e6 - heap0) / 1e6).toFixed(1), parts };
+  const row = { label, frames: f.length, fps: +(f.length / wall).toFixed(2), median: +q(.5).toFixed(1), mean: +mean.toFixed(1), p90: +q(.9).toFixed(1), busyPerFrame: +(busy / 1000 / n).toFixed(1), ...st, heapGrowMB: +((st.heapMB * 1e6 - heap0) / 1e6).toFixed(1), timed: tm, parts };
   rows.push(row);
   console.log(`-- ${label}: ${row.frames} frames (${row.fps}/s); loop median ${row.median} ms, mean ${row.mean}, p90 ${row.p90}; main thread busy ${row.busyPerFrame} ms/frame`);
-  console.log(`   draws ${st.calls} (main ${st.mainCalls}, shadow ${st.shadowCalls}; other players ${st.avCalls})  tris ${st.tris}  programs ${st.programs}  geo ${st.geometries}  tex ${st.textures}  meshes ${st.meshes} (visible ${st.visible}, casters ${st.casters})  objs ${st.objs}  lights ${st.lights}/${st.shadowLights} shadow ${st.shadowMap}  rt ${st.rt}  dom ${st.dom} tags ${st.tags}  heap ${st.heapMB} MB  shown ${st.shown}/${st.listed}`);
+  console.log(`   draws ${st.calls} (main ${st.mainCalls}, shadow ${st.shadowCalls}; other players ${st.avCalls})  tris ${st.tris}  programs ${st.programs}  geo ${st.geometries}  tex ${st.textures}  meshes ${st.meshes} (visible ${st.visible}, casters ${st.casters})  objs ${st.objs}  lights ${st.lights}/${st.shadowLights} shadow ${st.shadowMap}  rt ${st.rt}  dom ${st.dom} tags ${st.tags}  heap ${st.heapMB} MB  shown ${st.shown}/${st.listed} (baked figures ${st.farFigures})`);
+  console.log('   timed (ms/frame): ' + Object.entries(tm).map(([k, v]) => `${k} ${v}`).join(', '));
   for (const [k, ms] of Object.entries(parts).slice(0, +(process.env.TOPN || 22))) console.log(`     ${ms.toFixed(2).padStart(8)} ms  ${k}`);
   return row;
 }

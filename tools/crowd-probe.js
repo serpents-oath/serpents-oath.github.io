@@ -71,3 +71,25 @@ export function stats(g) {
     avatars: g.__crowdAv?.() ?? null,
   };
 }
+// exact JS time of a few parts per frame (performance.now() round each call; the sampling profile has too few frames on
+// a software GL): the other players' update and name tags, the world update, rigbatch's hooks, the render call
+const T = { on: false, n: 0, acc: {} };
+export async function instrument(g) {
+  if (T.inst) return; T.inst = true;
+  const wrap = (obj, k, name) => { const f = obj?.[k]; if (typeof f !== 'function') return; obj[k] = function (...a) { if (!T.on) return f.apply(this, a); const t0 = performance.now(); try { return f.apply(this, a); } finally { T.acc[name] = (T.acc[name] || 0) + performance.now() - t0; } }; };
+  const L = globalThis.__rt?.layer;
+  if (L) { wrap(L.avatars, 'update', 'avatars.update'); wrap(L.overhead, 'update', 'overhead.update'); }
+  wrap(g, 'rtFrame', 'rtFrame (all online)');
+  wrap(g.world, 'update', 'world.update');
+  wrap(g.poi, 'update', 'poi.update'); wrap(g.roamers, 'update', 'roamers.update'); wrap(g.fx, 'update', 'fx.update');
+  wrap(g.map, 'drawMinimap', 'minimap');
+  const { renderHooks } = await import('/js/render.js');
+  const pre = renderHooks.pre.slice(), post = renderHooks.post.slice();
+  renderHooks.pre.length = 0; renderHooks.post.length = 0;
+  renderHooks.pre.push((R) => { const t0 = performance.now(); for (const f of pre) f(R); if (T.on && R === g.R) T.acc['rigbatch pre (sync + swap)'] = (T.acc['rigbatch pre (sync + swap)'] || 0) + performance.now() - t0; });
+  renderHooks.post.push((R) => { for (const f of post) f(R); });
+  const r0 = g.R.render; g.R.render = function (...a) { if (!T.on) return r0.apply(this, a); const t0 = performance.now(); try { return r0.apply(this, a); } finally { T.acc['R.render (all, GL waits included)'] = (T.acc['R.render (all, GL waits included)'] || 0) + performance.now() - t0; } };
+  const raf = requestAnimationFrame; (function tick() { if (T.on) T.n++; raf(tick); })();
+}
+export const timingStart = () => { T.acc = {}; T.n = 0; T.on = true; };
+export const timingStop = () => { T.on = false; const n = Math.max(1, T.n); return Object.fromEntries(Object.entries(T.acc).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +(v / n).toFixed(2)])); };
