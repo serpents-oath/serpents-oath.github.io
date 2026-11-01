@@ -37,7 +37,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_character_roles\.sql$|_staff\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$/.test(f)), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
