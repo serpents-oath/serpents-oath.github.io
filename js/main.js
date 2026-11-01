@@ -1002,11 +1002,12 @@ function combatTick(rdt) {
   if (!combatNow) g.hasAttacked = false;
   const W = g.world, inTown = W.realm ? W.realm.kind === 'temple' : !!g.townAt?.(p.pos.x, p.pos.z);
   g.townPeace = inTown && !hunted && !g.storyFight;
-  const want = g.fast && !combatNow ? FAST_K : 1;
+  const want = g.fast && !combatNow && !isOnline() ? FAST_K : 1; // (never online: one shared world, Roy 31.10)
   g.timeK += (want - g.timeK) * Math.min(1, rdt * 6); if (Math.abs(want - g.timeK) < .01) g.timeK = want; // eases in and out over a moment
   ui.setFast?.(g.fast ? (want > 1 ? 'on' : 'held') : null);
 }
 function toggleFast() {
+  if (isOnline()) { g.fast = false; return; } // game speed x1.5 is the campaign's only (Roy 31.10)
   g.fast = !g.fast; audio.sfxPlay('ui');
   ui.toast(t(g.fast ? L('מהירות x1.5 (לא בזמן קרב). לחצי על Ctrl השמאלי כדי לכבות.', 'Speed x1.5 (never during a fight). Left Ctrl to turn it off.') : L('מהירות רגילה', 'Normal speed')), 2600);
 }
