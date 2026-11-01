@@ -39,7 +39,7 @@ end $d$;
 
 export const pgAvailable = () => existsSync(`${BIN}/postgres`) && existsSync(`${BIN}/initdb`) && process.getuid?.() === 0;
 
-export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles = true } = {}) {
+export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles = true, invites = false } = {}) {
   const su = (cmd) => execFileSync('su', [USER, '-c', cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (spawnSync('id', [USER]).status !== 0) execFileSync('useradd', ['-m', USER]);
   if (!existsSync(`${DATA}/PG_VERSION`)) su(`${BIN}/initdb -D ${DATA} -U postgres -A trust >/dev/null`);
@@ -53,6 +53,8 @@ export async function startPg({ db = 'jobs_test', upTo = null, completeProfiles 
   const all = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   for (const f of all) if (!upTo || f.slice(0, upTo.length) <= upTo) file(path.join(dir, f));
   if (completeProfiles) psql(['-d', db], TEST_COMPLETE_PROFILES);
+  // registration is closed by invitation codes in production (20261116120000_invite_codes.sql); the game's tests sign up freely
+  if (!invites) psql(['-d', db], `do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = false; end if; end $$;`);
   const withUid = (sql, uid) => (uid ? `set test.uid = '${uid}';\n` : `set test.uid = '';\n`) + sql;
   return {
     db, files: all,
