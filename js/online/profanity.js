@@ -8,7 +8,7 @@
 //      private.chat_recent never holds the raw word),
 //   3. every reader's page masks each line it shows (chat.js, trade.js, translate.js).
 // The word list is the website forum's starting list (forum-db branch, 20261111120000_forum.sql private.forum_words),
-// without "כוסית" (also "a small glass"); the server keeps the same list in private.chat_words (tests/chat_filter.mjs
+// (with כוסית / כוסיות, Roy 1.11); the server keeps the same list in private.chat_words (tests/chat_filter.mjs
 // checks that the two lists and the two maskers agree).
 //
 // How a text is read (the forum's normalizer, kept per character so each match maps back to the characters it came from):
@@ -44,10 +44,10 @@ export const WORDS = [
   ['chingadera', 'w'], ['culero', 'w'], ['culera', 'w'], ['maricon', 'w'], ['maricones', 'w'], ['marica', 'w'], ['follar', 'w'],
   ['malparido', 'w'], ['malparida', 'w'], ['mamon', 'w'], ['mamada', 'w'], ['pajero', 'w'], ['cojones', 'w'], ['culiao', 'w'],
   ['culiado', 'w'], ['conchetumare', 'w'], ['conchatumadre', 'w'],
-  // Hebrew (כוס alone is also "a cup", כוסית also "a small glass": only its phrases and joined forms)
+  // Hebrew (כוס alone is also "a cup": only its phrases and joined forms; כוסית / כוסיות are listed, Roy 1.11)
   ['זונה', 'w'], ['זונות', 'w'], ['בנזונה', 'w'], ['שרמוט', 's'], ['מניאק', 'w'], ['מניאקים', 'w'], ['מניאקית', 'w'],
   ['מזדיין', 'w'], ['מזדיינת', 'w'], ['מזדיינים', 'w'], ['תזדיין', 'w'], ['תזדייני', 'w'], ['תזדיינו', 'w'], ['יזדיין', 'w'],
-  ['להזדיין', 'w'], ['כוסאם', 's'], ['כוסעם', 's'], ['כוסומו', 'w'], ['כוסאומו', 'w'],
+  ['להזדיין', 'w'], ['כוסית', 'w'], ['כוסיות', 'w'], ['כוסאם', 's'], ['כוסעם', 's'], ['כוסומו', 'w'], ['כוסאומו', 'w'],
   ['חרא', 'w'], ['פאק', 'w'], ['פאקינג', 'w'], ['ביץ', 'w'], ['קוקסינל', 'w'], ['ערבוש', 'w'], ['ערבושים', 'w'], ['כושי', 'w'],
   ['כוס אמא', 'p'], ['כוס אמק', 'p'], ['כוס אמאשך', 'p'], ['כוס עמק', 'p'], ['כוס אמך', 'p'], ['כוס אחותך', 'p'], ['כוס אוחתק', 'p'],
 ];

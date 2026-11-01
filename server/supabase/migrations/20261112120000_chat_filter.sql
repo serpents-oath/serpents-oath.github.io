@@ -4,7 +4,7 @@
 -- realtime message. The speaker's page masks first and every reader's page masks again on display
 -- (js/online/profanity.js, the same steps; tests/chat_filter.mjs checks the two agree on the list and on the results).
 --   * private.chat_mask(text): the masker (the steps are explained in js/online/profanity.js)
---   * private.chat_words: the list (the website forum's starting list without "כוסית"; Roy adds or removes a word in the
+--   * private.chat_words: the list (the website forum's starting list; Roy adds or removes a word in the
 --     SQL Editor:  select public.chat_word_add('word');  ('s' a stem counted inside words, 'p' a phrase)
 --                  select public.chat_word_remove('word');
 --     and the same word in js/online/profanity.js WORDS for the pages)
@@ -182,7 +182,7 @@ insert into private.chat_words (word, kind) values
   ('mamada', 'w'), ('pajero', 'w'), ('cojones', 'w'), ('culiao', 'w'), ('culiado', 'w'), ('conchetumare', 'w'),
   ('conchatumadre', 'w'), ('זונה', 'w'), ('זונות', 'w'), ('בנזונה', 'w'), ('שרמוט', 's'), ('מניאק', 'w'),
   ('מניאקימ', 'w'), ('מניאקית', 'w'), ('מזדיינ', 'w'), ('מזדיינת', 'w'), ('מזדיינימ', 'w'), ('תזדיינ', 'w'),
-  ('תזדייני', 'w'), ('תזדיינו', 'w'), ('יזדיינ', 'w'), ('להזדיינ', 'w'), ('כוסאמ', 's'), ('כוסעמ', 's'), ('כוסומו', 'w'),
+  ('תזדייני', 'w'), ('תזדיינו', 'w'), ('יזדיינ', 'w'), ('להזדיינ', 'w'), ('כוסית', 'w'), ('כוסיות', 'w'), ('כוסאמ', 's'), ('כוסעמ', 's'), ('כוסומו', 'w'),
   ('כוסאומו', 'w'), ('חרא', 'w'), ('פאק', 'w'), ('פאקינג', 'w'), ('ביצ', 'w'), ('קוקסינל', 'w'), ('ערבוש', 'w'),
   ('ערבושימ', 'w'), ('כושי', 'w'), ('כוס אמא', 'p'), ('כוס אמק', 'p'), ('כוס אמאשכ', 'p'), ('כוס עמק', 'p'),
   ('כוס אמכ', 'p'), ('כוס אחותכ', 'p'), ('כוס אוחתק', 'p')
