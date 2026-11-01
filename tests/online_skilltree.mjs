@@ -195,13 +195,12 @@ if (needBrowser) {
       // (a fresh page for each picture group: a 1920x1080 page on a loaded machine does not last long; the world is drawn only
       // for the picture itself)
       const lit = (page) => page.evaluate(() => { const R = __g.R; if (R.__render) { R.render = R.__render; delete R.__render; } });
-      const pic = async (page, name) => { await lit(page); await sleep(3500); await save(page, name); await dark(page); };
       const langs = (process.env.SHOT_LANGS || 'en,he').split(',');
-      // a page per pair of pictures, set up from scratch (the archer's line, then Switch Main to the mage on Asclepius' path)
-      const archerUp = async (page) => {
+      // a page per picture (a second picture on the same page crashed it here), set up from scratch (the archer's line, then Switch Main to the mage on Asclepius' path)
+      const archerUp = async (page, mpath = 'asclepius') => {
         await page.addScriptTag({ content: BENCH });
         await page.evaluate(() => { __g.hero.level = 120; });
-        await job(page, { level: 120, active: 'archer', jobs: { archer: { level: 120, exp: 0, tier: 3, path: null, alloc: { dex: 600 }, frac: 0 }, mage: { level: 120, exp: 0, tier: 3, path: 'asclepius', alloc: { int: 600 }, frac: 0 } } });
+        await job(page, { level: 120, active: 'archer', jobs: { archer: { level: 120, exp: 0, tier: 3, path: null, alloc: { dex: 600 }, frac: 0 }, mage: { level: 120, exp: 0, tier: 3, path: mpath, alloc: { int: 600 }, frac: 0 } } });
         await page.evaluate(async () => { const g = __g, C = await import('/js/catalog.js'), b = g.jobArms.baseAtLevel('bow', 120); await window.__B.wear(C.makeId(b, 120, 0), g.jobArms.namedId('arc_bronze_arrows')); });
         await page.evaluate(() => { const H = __g.hero; H.skills = [...new Set(['charge', 'arc_double_shot', 'arc_piercing_arrow', 'arc_hunters_mark', 'arc_snare_arrow', 'arc_scatter_shot', 'arc_power_shot', 'spearrain', 'skill_020', 'skill_018', 'arc_pinning_volley', 'zephyr'])]; H.slots = ['arc_double_shot', 'spearrain', 'arc_power_shot', null, 'zephyr', 'charge']; __g.jobs.refresh(); });
       };
@@ -210,18 +209,31 @@ if (needBrowser) {
         await page.evaluate(async () => { await __g.jobs.switchMain({ instant: true }); });
         await page.evaluate(async () => { const g = __g, C = await import('/js/catalog.js'), b = g.jobArms.baseAtLevel('staff', 120); await window.__B.wear(C.makeId(b, 120, 0)); g.hero.gear.shield = null; g.player.wearGear(); const H = g.hero; H.skills = [...new Set([...H.skills, 'heal', 'fireball', 'skill_002', 'skill_008', 'heal_asclepius_touch', 'heal_serpent_dart', 'heal_aegis', 'heal_winged_sandals', 'prophecy', 'hera', 'heal_holy_lance', 'heal_dawn_ray', 'phoenix'])]; H.slots = ['heal_asclepius_touch', 'heal_aegis', 'heal_winged_sandals', 'hera', 'heal', 'prophecy']; g.jobs.refresh(); });
       };
+      // (the attack shots: a mage on Hecate's path, so her own fire and ice read as learnt or ready)
+      const hecateUp = async (page) => {
+        await archerUp(page, 'hecate');
+        await page.evaluate(async () => { await __g.jobs.switchMain({ instant: true }); });
+        await page.evaluate(async () => { const g = __g, C = await import('/js/catalog.js'), b = g.jobArms.baseAtLevel('staff', 120); await window.__B.wear(C.makeId(b, 120, 0)); g.hero.gear.shield = null; g.player.wearGear(); const H = g.hero; H.skills = [...new Set([...H.skills, 'fireball', 'skill_002', 'skill_073', 'meteor', 'chimaera', 'skill_019', 'skill_008', 'blizzard', 'iceprison', 'skill_029'])]; H.slots = ['fireball', 'meteor', 'skill_008', 'blizzard', 'chimaera', 'skill_019']; g.jobs.refresh(); });
+      };
       const SETS = [
         [async (page) => { await job(page, { level: 40 }); await page.evaluate(() => { const H = __g.hero; H.skills = ['charge']; H.slots = ['charge', null, null, null, null, null]; }); }, [[null, '1_jobless']]],
-        [archerUp, [['arc_volley', '2_archer_volleys'], ['arc_marks', '3_archer_marksman']]],
-        [mageUp, [['heal_bless', '4_switched_mage_support'], ['heal_mend', '5_mage_healing']]],
-        [mageUp, [['mag_fire', '6_mage_fire'], ['mag_ice', '7_mage_ice']]],
+        [archerUp, [['arc_volley', '2_archer_volleys']]], [archerUp, [['arc_marks', '3_archer_marksman']]],
+        [mageUp, [['heal_bless', '4_switched_mage_support']]], [mageUp, [['heal_mend', '5_mage_healing']]],
+        [hecateUp, [['mag_fire', '6_mage_fire']]], [hecateUp, [['mag_ice', '7_mage_ice']]],
       ];
+      const only = process.env.SHOT_ONLY; // (e.g. 6_mage_fire: just that picture)
       for (const lang of langs) for (const [up, shots] of SETS) {
+        if (only && !shots.some(([, n]) => n === only)) continue;
         const { page } = await openGame(browser, PORT, { lvl: 40, w: 1920, h: 1080, label: 'shots-' + lang, lang });
         try {
           await quiet(page); await lit(page); await gwait(page, 1); await dark(page); // (one fresh frame of the world behind the window, then no more drawing)
           await up(page); await win(page);
-          for (const [t, name] of shots) { if (t) await tab(page, t); await sleep(3500); await save(page, `${lang}_${name}.png`); }
+          for (const [t, name] of shots) {
+            if (t) await tab(page, t); await sleep(3500);
+            // (the bench's own weapon-requirement hint is not part of the window)
+            await page.evaluate(() => { for (const e of document.querySelectorAll('body *')) if (!e.closest('#skillwin') && !e.children.length && /needs STR|needs DEX|needs INT/.test(e.textContent || '')) (e.parentElement || e).style.visibility = 'hidden'; });
+            await save(page, `${lang}_${name}.png`);
+          }
         } catch (e) { console.log('      (shots', lang, String(e.message).slice(0, 100) + ')'); }
         await page.context().close().catch(() => {});
       }
