@@ -10,8 +10,6 @@
 </head>
 <body>
 <header class="tbar" id="tbar">
-  <img class="t-ico" src="assets/icon-64.png" alt="" width="22" height="22">
-  <span class="t-name" lang="en" dir="ltr">The Serpent's Oath</span>
   <span class="t-fill"></span>
   <div class="t-langw nodrag">
     <button class="t-lang" id="lang" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="lang-menu"><svg class="globe" viewBox="0 0 13 13" aria-hidden="true"><path d="M4 0h5v1h-5zM2 1h2v1h-2zM6 1h1v1h-1zM9 1h2v1h-2zM1 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM8 2h1v1h-1zM11 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM0 4h1v1h-1zM3 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM12 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h1v1h-1zM0 6h13v1h-13zM0 7h1v1h-1zM3 7h1v1h-1zM6 7h1v1h-1zM9 7h1v1h-1zM12 7h1v1h-1zM0 8h1v1h-1zM3 8h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM12 8h1v1h-1zM1 9h1v1h-1zM4 9h1v1h-1zM6 9h1v1h-1zM8 9h1v1h-1zM11 9h1v1h-1zM1 10h1v1h-1zM4 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM11 10h1v1h-1zM2 11h2v1h-2zM6 11h1v1h-1zM9 11h2v1h-2zM4 12h5v1h-5z"/></svg><span id="lang-cur"></span></button>
@@ -118,10 +116,9 @@
     <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
     <div class="g-alt" id="g-alt"></div>
   </div>
-  <!-- the gorgon crest and the name, big, between the card and the right edge (Roy 31.10) -->
-  <div class="g-brand" aria-hidden="true">
-    <div class="g-head"><div class="g-crest"><canvas id="g-gorgon" width="84" height="84"></canvas></div>
-    <p class="g-logo" lang="en" dir="ltr">The Serpent's Oath</p></div>
+  <!-- Roy's logotype (31.10, his pixel-art art), big, between the card and the right edge, above where Val fights -->
+  <div class="g-brand">
+    <img class="g-logotype" src="assets/logotype.png" alt="The Serpent's Oath" width="702" height="426" draggable="false">
   </div>
   <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
     <div class="m-card"><div class="g-spin" aria-hidden="true"></div><h2 id="g-wait-h"></h2><p id="g-wait-p"></p>

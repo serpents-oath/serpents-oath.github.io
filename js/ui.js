@@ -1943,7 +1943,12 @@ export function createUI(root) {
     };
     const use = (code) => {
       if (!String(code).trim()) return;
-      const r = enter(code), m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
+      const r0 = enter(code);
+      if (r0 && typeof r0.then === 'function') { inp.disabled = true; r0.then((r) => { inp.disabled = false; done(r); inp.focus({ preventScroll: true }); }); return; } // (online: the server answers first, cheats.js onlineCode)
+      done(r0);
+    };
+    const done = (r) => {
+      const m = r.msg ?? (!r.known ? C.unknown : r.on ? C.on(r.name, r.code) : C.off(r.name, r.code)); // (r.msg: a /command's answer, admindrop.js)
       msg.innerHTML = t(m); msg.classList.toggle('bad', !r.known || !!r.bad); msg.classList.toggle('list', /<div/.test(t(m))); if (!r.once) ui.toast(t(m), 2600); else if (r.msg && !r.quiet) ui.toast(t(m), 3200); // a one-off code (MAP) sends its own note
       sfx(r.known ? 'ui' : 'deflect'); inp.value = ''; draw(); msg.scrollIntoView({ block: 'nearest' });
     };
@@ -2292,6 +2297,12 @@ export function createUI(root) {
   let inv = null;
   let eqD = null, eqCb = {}; // round 33 INV: the last satchel data and callbacks, for the preview's worn slots while the satchel is closed
   ui.invOpen = false;
+  // BETA ONLINE trade (Roy 31.10): while a trade is open the trade window sets ui.invHook (js/online/trade.js), and the satchel
+  // works with it: { dock(el, book) after the satchel opens (it stands beside the trade window), zones() the elements a card may
+  // be dropped on (lit while dragging), target(el, e) -> {el, ok} for a card dragged over el, drop(e, target, ev) for one let go
+  // there, act(e, ev) -> true when a double-click / Enter / right-click on a card was taken (added to the offer), closed() after the
+  // satchel closes }.
+  ui.invHook = null;
   // round 33 (Roy's spec §15): the equipment lives in three sections, Weapons (shields among them: a shield is a hand's
   // equipment), Armor (helmet, full-body armor, boots, wings) and Use (Roy 28.10: the mounts and the usable things); Items and Quests. The skills
   // left the satchel for a window of their own (K, ui.openSkills); the 3D character preview is a window of its own too (§16).
@@ -2365,6 +2376,7 @@ export function createUI(root) {
     });
     wireGrid();
     renderInv();
+    ui.invHook?.dock?.(el, inv.book);
     setTimeout(() => inv?.book.focus({ preventScroll: true }), 30); // (the drawer takes the keys: an arrow reaches its sections, no ring drawn until then)
     ui.tip('satchel', UI.tips.satchel); ui.tip('tab_' + inv.tab, UI.tips['tab_' + inv.tab]);
   };
@@ -2382,6 +2394,7 @@ export function createUI(root) {
     itemTipHide(); cfmClose();
     pvShow(false); // (her figure goes with the drawer, kept for the next opening)
     inv.el.remove(); inv = null; ui.invOpen = false;
+    ui.invHook?.closed?.(); // (trading: the trade window's Satchel button shows)
     if (pf && pf.isConnected && pf !== document.body) pf.focus?.({ preventScroll: true }); else document.activeElement?.blur?.();
   };
   // the drawer's head (VAL, her level, the satchel's key) and her numbers under her figure
@@ -2657,7 +2670,7 @@ export function createUI(root) {
       const now = performance.now(), id = inv.tab + ':' + b.dataset.k, dbl = lastTap.id === id && now - lastTap.t < 500;
       lastTap = { id: dbl ? null : id, t: now };
       inv.sel[inv.tab] = b.dataset.k; markSel();
-      if (dbl) { actOn(e, b); return; }
+      if (dbl) { actOn(e, b, ev); return; }
       sfx('ui'); itemTipShow(b, e, inv.cur.all);
     });
     P.addEventListener('pointerdown', (ev) => { const b = cellOf(ev), e = b && ent(b); if (e && (e.kind !== 'item' || inv.cb.onToss)) dndDown(ev, b, { from: 'bag', e }); }); // (an item card drags too: only onto the world, to throw it)
@@ -2666,7 +2679,7 @@ export function createUI(root) {
     P.addEventListener('focusin', (ev) => { const b = cellOf(ev); if (b && b.matches(':focus-visible')) itemTipShow(b, ent(b), inv.cur.all); });
     P.addEventListener('focusout', () => itemTipHide());
     P.addEventListener('scroll', itemTipHide, { passive: true });
-    P.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const b = cellOf(ev), e = b && ent(b); if (e && canDiscard(e)) cfmOpen(b, e); });
+    P.addEventListener('contextmenu', (ev) => { ev.preventDefault(); const b = cellOf(ev), e = b && ent(b); if (e && ui.invHook?.act?.(e, ev)) return; if (e && canDiscard(e)) cfmOpen(b, e); });
     P.addEventListener('keydown', (ev) => {
       const b = cellOf(ev); if (!b) return;
       const cells = $$('.bcell[data-k]', P), i = cells.indexOf(b);
@@ -2675,15 +2688,16 @@ export function createUI(root) {
       if (ev.key === 'ArrowRight') n = i + 1; else if (ev.key === 'ArrowLeft') n = i - 1;
       else if (ev.key === 'ArrowDown') n = i + cols; else if (ev.key === 'ArrowUp') n = i - cols;
       else if (ev.key === 'Home') n = 0; else if (ev.key === 'End') n = cells.length - 1;
-      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b); return; }
+      else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); inv.sel[inv.tab] = b.dataset.k; markSel(); actOn(ent(b), b, ev); return; }
       else if (ev.key === 'Delete' || ev.key === 'Backspace') { const e = ent(b); if (e && canDiscard(e)) { ev.preventDefault(); cfmOpen(b, e); } return; }
       if (n == null) return;
       ev.preventDefault(); if (n >= 0 && n < cells.length) cells[n].focus(); else if (ev.key === 'ArrowDown') $('.invfoot button', inv.el)?.focus();
     });
   }
   // wear (or use) what a card holds; the keyboard's focus stays where it was in the grid
-  async function actOn(e, b) {
+  async function actOn(e, b, ev) {
     if (!e) return;
+    if (ui.invHook?.act?.(e, ev)) return; // (trading: into the offer)
     const had = b && document.activeElement === b, i = had ? $$('.bcell[data-k]', inv.pane).indexOf(b) : -1;
     const ok = e.kind === 'item' ? await useItem(e.o) : e.eq ? await unequipSlot(slotOfEntry(e), e) : await equipEntry(e);
     if (ok && had && inv) { const cells = $$('.bcell[data-k]', inv.pane); (cells[i] || cells[cells.length - 1])?.focus({ preventScroll: true }); }
@@ -3032,9 +3046,10 @@ export function createUI(root) {
     dnd = { ...info, el, pid: ev.pointerId, x0: ev.clientX, y0: ev.clientY, on: false, ghost: null, over: null };
     addEventListener('pointermove', dndMove, true); addEventListener('pointerup', dndUp, true); addEventListener('pointercancel', dndCancel, true);
   }
-  const dndTargets = () => (dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane'));
+  const dndTargets = () => [...(dnd.from === 'bag' ? dnd.e.kind === 'item' ? [] : $$(`#previewwin .pdslot[data-slot="${slotOfEntry(dnd.e)}"], #previewwin .pvview`) : $$('#inventory .invpane')), ...(ui.invHook?.zones?.() || [])];
   function dndTargetAt(x, y) {
     const el = document.elementFromPoint(x, y); if (!el) return null;
+    const hk = ui.invHook?.target?.(el, dnd.e); if (hk) return { ...hk, hook: true }; // (trading: over the trade window)
     if (dnd.from === 'bag') {
       const s = dnd.e.kind !== 'item' && el.closest('#previewwin .pdslot'); if (s) return { el: s, ok: s.dataset.slot === slotOfEntry(dnd.e), slot: s.dataset.slot };
       const v = dnd.e.kind !== 'item' && el.closest('#previewwin'); if (v) return { el: $('.pvview', v), ok: true }; // (anywhere on her figure's panel: its own slot)
@@ -3081,6 +3096,7 @@ export function createUI(root) {
     const D0 = dnd, tg = D0.on ? dndTargetAt(ev.clientX, ev.clientY) : null;
     dndEnd();
     if (!D0.on || !tg) return;
+    if (tg.hook) { ui.invHook?.drop?.(D0.e, tg, ev); return; }
     if (tg.ground) { tossAsk(D0.el, D0.e); return; }
     if (D0.from === 'bag') {
       if (!tg.ok) { ui.toast(esc(fmt(t(PD.wrongSlot), { s: t(PD_LAB[slotOfEntry(D0.e)]) })), 2600); return; }
@@ -3182,7 +3198,7 @@ export function createUI(root) {
     if (!sk) return;
     const d = sk.opts.data?.(); if (!d) return;
     const cat = skCat();
-    const sig = [d.level, d.skills.filter((s) => s.learned).map((s) => s.id).join(), (d.slots || []).join(), (d.keys || []).join(), cat, t({ he: 'he', en: 'en' }), d.bindKeys].join('|');
+    const sig = [d.level, d.skills.filter((s) => s.learned).map((s) => s.id).join(), (d.slots || []).join(), (d.keys || []).join(), cat, t({ he: 'he', en: 'en' }), d.bindKeys, skTV() ? ui.skillViewSig?.() : ''].join('|');
     sk.d = d; sk.cat = cat;
     if (force || sig !== sk.sig) { sk.sig = sig; skRender(); }
     skCooldowns();
@@ -3191,9 +3207,14 @@ export function createUI(root) {
     const d = sk?.d; if (!d) return;
     for (const b of $$('.snode', sk.el)) { const s = d.skills.find((x) => x.id === b.dataset.id); const left = d.cds?.[b.dataset.id] || 0; const f = s?.cd ? clamp(left / s.cd, 0, 1) : 0; b.style.setProperty('--cd', f.toFixed(3)); b.classList.toggle('cooling', f > 0); }
   }
+  // BETA ONLINE (Roy 31.10): online, the window shows the active job's tree (online/jobtreeui.js sets ui.skillView); never in the campaign
+  const skTV = () => (isOnline() && ui.skillView ? ui.skillView : null);
   function skRender() {
     const d = sk.d, cat = sk.cat, A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
-    $('.wpn', sk.el).innerHTML = `${catIco(cat)}<span>${tx(IX.inHand)}: <b>${tx(A.name)}</b></span>`;
+    const TV = skTV()?.(d) || null; sk.tv = TV;
+    if (TV?.extra) for (const x of TV.extra) if (!d.skills.some((s) => s.id === x.id)) d.skills.push(x);
+    $('.sktabs', sk.el).hidden = false; $('.sktabs', sk.el).style.display = ''; $('.sktabs', sk.el).classList.remove('jtabs');
+    $('.wpn', sk.el).innerHTML = `${catIco(cat)}<span>${tx(IX.inHand)}: <b>${tx(TV && uiG?.hero?.W?.name ? uiG.hero.W.name : A.name)}</b></span>`; // (online: the weapon's own name: a bow or a staff is no sword)
     const kk = actionKey('skills'); $('.kk', sk.el).innerHTML = kk && kk !== '—' ? `<kbd>${esc(kk)}</kbd>` : '';
     // the loadout: the places on the bar and their keys (as the satchel's skills tab showed it)
     const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
@@ -3204,11 +3225,20 @@ export function createUI(root) {
       return `<div class="ls${s ? '' : ' empty'}${i === 3 ? ' ultp' : ''}" style="--sk:${esc(s?.color || '#d29a3a')}" ${s ? `data-id="${esc(s.id)}"` : ''}><kbd${k === '—' ? ' class="none"' : ''}>${esc(k)}</kbd><span class="tic" ${s ? skIcon(s, cat) : ''}></span><span class="nm">${s ? tx(s.name) : '—'}</span></div>`; }).join('')}</div>
       ${bindMode ? `<button type="button" class="allkeys" title="${tx(UI.allKeysTip)}">${ico('scroll', 1)}<span>${tx(UI.allKeys)}</span></button>` : ''}`;
     const ak = $('.allkeys', sk.el); if (ak) ak.onclick = () => sk.opts.onKeys?.();
-    $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = nodeOf(id); if (n) { SKB.branch = n.branch; if (n.seg) SKB.seg = n.seg; } SKB.sel = id; sfx('ui'); skRender(); }));
+    $$('.skload .ls[data-id]', sk.el).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.id, n = TV ? TV.node(id) : nodeOf(id); if (n) { SKB.branch = n.branch; if (n.seg) SKB.seg = n.seg; } SKB.sel = id; sfx('ui'); skRender(); }));
     // the branch tabs, each with how many of its skills she knows
-    $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
+    if (TV) { // BETA ONLINE (Roy 31.10): the active job's tree (online/jobtreeui.js); no job yet: no tabs, no tree
+      if (!TV.branches.some((b) => b.id === SKB.branch)) { const n0 = SKB.sel && TV.node(SKB.sel); SKB.branch = n0 && n0.branch !== 'common' ? n0.branch : TV.branches[0]?.id; }
+      $('.sktabs', sk.el).classList.toggle('jtabs', true); $('.sktabs', sk.el).hidden = TV.mode !== 'tree'; $('.sktabs', sk.el).style.display = TV.mode !== 'tree' ? 'none' : '';
+      const tabOf = (b) => { const ns = b.nodes.filter((x) => byId(x.id)), n = ns.filter((x) => byId(x.id)?.learned).length;
+        return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; };
+      // one row per group (the mage: its foundations, then Hecate's attack schools, then Asclepius' support tree), its label first
+      const rowsG = []; for (const b of TV.branches) { const last = rowsG[rowsG.length - 1]; if (last && last.g === (b.group || null)) last.bs.push(b); else rowsG.push({ g: b.group || null, bs: [b] }); }
+      $('.sktabs', sk.el).innerHTML = TV.mode !== 'tree' ? '' : rowsG.map((r) => `<div class="jtgrp">${r.g ? `<span class="jtg" style="--bc:${r.bs[0].color}">${esc(TV.groupName(r.g))}</span>` : ''}${r.bs.map(tabOf).join('')}</div>`).join('');
+    } else $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
       return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
     $$('.sktab', sk.el).forEach((b) => b.addEventListener('click', () => { if (SKB.branch !== b.dataset.b) { SKB.branch = b.dataset.b; SKB.sel = null; sfx('ui'); skRender(); } }));
+    if (TV) { skRenderJob(d, cat, TV, byId); skDetail(); skCooldowns(); return; }
     // the tree: rows top to bottom (the way she grows), the ultimates on the last row; lines from each skill to what it opens
     const B = BNAME[SKB.branch], isPath = B.id === 'path';
     // v31: the Path of Ascent shows one of its twelve segments at a time (three rows: six skills in a snake, the side skill, the
@@ -3237,18 +3267,42 @@ export function createUI(root) {
     $$('.pseg', sk.el).forEach((b) => b.addEventListener('click', () => { const n = +b.dataset.seg; if (n !== SKB.seg) { SKB.seg = n; SKB.sel = null; sfx('ui'); skRender(); } }));
     skDetail(); skCooldowns();
   }
+  // the job tree: one category at a time, a row per tier (its title at the side, hers marked), the nodes centred on their row;
+  // no job yet: the skills she holds in a row under the line that says to choose a job
+  function skRenderJob(d, cat, TV, byId) {
+    const start = TV.mode !== 'tree', B = start ? TV.branches[0] : TV.branches.find((b) => b.id === SKB.branch) || TV.branches[0];
+    const nodes = (B?.nodes || []).filter((n) => byId(n.id)), CW = 112, RH = 120, LB = start ? 0 : 100, PX = 10, PY = start ? 132 : 40;
+    const rows = Math.max(1, ...nodes.map((n) => n.row + 1)), cols = Math.max(start ? 4 : 3, B?.cols || 1, ...nodes.map((n) => n.col + 1));
+    const inRow = (r) => nodes.filter((n) => n.row === r).length;
+    const pos = (n) => [LB + PX + (n.col + (cols - inRow(n.row)) / 2) * CW + CW / 2, PY + n.row * RH + 44];
+    if (!SKB.sel || !nodes.some((n) => n.id === SKB.sel)) SKB.sel = (nodes.find((n) => byId(n.id)?.learned) || nodes.find((n) => TV.state(n.id) === 'ready') || nodes[0])?.id || null;
+    const W = LB + PX * 2 + cols * CW, Ht = PY + rows * RH + 8;
+    const lines = nodes.flatMap((n) => (n.req || []).map((r) => { const m = nodes.find((x) => x.id === r); if (!m) return ''; const [x1, y1] = pos(m), [x2, y2] = pos(n), on = byId(r)?.learned && byId(n.id)?.learned, my = (y1 + y2) / 2;
+      return `<path class="${on ? 'on' : ''}${n.ult ? ' u' : ''}" d="M${x1} ${y1 + 56} C${x1} ${my + 12}, ${x2} ${my + 12}, ${x2} ${y2 - 38}"/>`; })).join('');
+    const bands = start || B?.id === 'common' ? '' : Array.from({ length: rows }, (_, r) => `<div class="jtrow${TV.curRow === r ? ' cur' : ''}" style="top:${PY + r * RH - 4}px;height:${RH - 4}px"><span>${esc(TV.rowLabel(r, B))}</span></div>`).join('');
+    const nodeHtml = (n) => {
+      const s = byId(n.id), state = TV.state(n.id), key = s.learned ? skKeyOf(d, s.id) : null, [x, y] = pos(n);
+      return `<button type="button" class="snode st-${TV.cls(state)}${n.ult ? ' ult' : ''}${n.start && !start ? ' start' : ''}${SKB.sel === n.id ? ' sel' : ''}" data-id="${esc(n.id)}" style="left:${x - 46}px;top:${y - 36}px;--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${esc(TV.stateText(n.id))}">
+        <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${/^(level|tier|path|soon)$/.test(state) ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
+        ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${esc(TV.lvText(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
+    };
+    const tg = $('.tgrid', sk.el);
+    tg.style.cssText = `width:${start ? Math.max(W, 420) : W}px;height:${Ht}px;--bc:${B?.color || '#d29a3a'}`;
+    tg.innerHTML = `${start ? `<div class="jtnone">${TV.msg}</div>` : `<p class="tblurb jtblurb">${tx(B.blurb)}</p>`}${bands}
+      <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
+  }
   function skMarkSel() { $$('.snode', sk.el).forEach((b) => b.classList.toggle('sel', b.dataset.id === SKB.sel)); }
   function skDetail() {
     const d = sk.d, cat = sk.cat, s = d.skills.find((x) => x.id === SKB.sel), det = $('.skdet', sk.el);
     if (!s) { det.innerHTML = ''; return; }
-    const n = nodeOf(s.id), B = BNAME[n?.branch] || BRANCHES[0], learned = d.skills.filter((x) => x.learned).map((x) => x.id);
-    const state = nodeState(s.id, { level: d.level, skills: learned }), lv = skillLevel(s.id), A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
+    const TV = sk.tv, n = TV ? TV.node(s.id) : nodeOf(s.id), B = (TV ? TV.branches.find((b) => b.id === n?.branch) || TV.branches[0] : BNAME[n?.branch]) || BRANCHES[0], learned = d.skills.filter((x) => x.learned).map((x) => x.id);
+    const state = TV ? TV.state(s.id) : nodeState(s.id, { level: d.level, skills: learned }), lv = TV ? TV.level(s.id) : skillLevel(s.id), A = WEAPON_ADAPT[cat] || WEAPON_ADAPT.sword1;
     const P = damageProfile(SKILLS[s.id] || s);
     const keysArr = d.keys || (input.touch ? ['I', 'II', 'III', 'IV'] : ['Q', 'E', 'R', 'F', 'X', 'Z']);
     const reg = input.touch ? [0, 1, 2] : [0, 1, 2, 4, 5], bindMode = !!d.bindKeys && !input.touch, locked = !s.learned;
     if (!d.slots) d.slots = [];
     const reqs = (n?.req || []).map((r) => { const m = d.skills.find((x) => x.id === r); return m ? `<span class="rq${m.learned ? ' ok' : ''}">${ico(m.learned ? 'check' : 'lock', 1)}${tx(m.name)}</span>` : ''; }).join('');
-    const stTxt = state === 'learned' ? t(IX.state.learned) : state === 'soon' ? t(PX_TXT.soon) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
+    const stTxt = TV ? TV.stateText(s.id) : state === 'learned' ? t(IX.state.learned) : state === 'soon' ? t(PX_TXT.soon) : state === 'level' ? fmt(t(IX.needLv), { n: lv }) : state === 'path' ? fmt(t(IX.needPath), { x: (n.req || []).filter((r) => !learned.includes(r)).map((r) => t(d.skills.find((x) => x.id === r)?.name || r)).join(', ') }) : t(IX.state.ready);
     const ULT = s.ult ? `<span class="ulttag${s.ultTier ? ' ut-' + s.ultTier : ''}">ULTIMATE${s.ultTier ? ' ' + ['I', 'II', 'III', 'IV', 'V'][s.ultTier - 1] : s.rank ? ' ' + 'I'.repeat(Math.min(3, s.rank)) : ''}</span>` : '';
     const isCat = isCatId(s.id);
     const prof = !isCat && P && P.kind !== 'utility' && P.totalDamage ? (P.kind === 'multi' || P.kind === 'ticks' || P.kind === 'waves'
@@ -3265,15 +3319,15 @@ export function createUI(root) {
     det.innerHTML = `
       <div class="dhead"><span class="bigic" style="--rc:${esc(s.color || '#d29a3a')}"><span class="tic" ${skIcon(s, cat)}></span></span>
         <div><h3 class="nm">${tx(s.name)}</h3><div class="tags"><span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
-      <p class="sstate st-${state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
-      ${reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
+      <p class="sstate st-${TV ? TV.cls(state) : state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
+      ${TV ? TV.reqHtml(s.id) : reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
       ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
       ${isCat ? catDetail(s.id, uiG?.hero, t, fmt, esc, !!s.soon) : ''}
-      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(s.cd)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
+      <span class="meta">${s.mana != null ? `<span class="mana">${ico('drop', 1)}${esc(s.mana)} ${tx(UI.mana)}</span>` : ''}${s.cd != null ? `<span>${tx(UI.cooldown)} ${esc(Math.round(s.cd * 10) / 10)}${tx(UI.sec)}</span>` : ''}${s.grade && !s.ult && !isCat ? `<span class="tierp">${tx({ he: 'דרגה', en: 'Grade' })} ${['I', 'II', 'III', 'IV', 'V'][s.grade - 1]}</span>` : ''}</span>
       ${prof ? `<p class="dmgp">${ico('sword', 1)}<span>${esc(prof)}</span></p>` : ''}
-      ${(() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
-      <p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>
-      ${!s.learned && s.note ? `<p class="note">${tx(IX.learnAt)}: ${tx(s.note)}</p>` : ''}
+      ${TV ? '' : (() => { const dp = (SKILLS[s.id] || s).dualPattern || 'none', on = !!A.dual; return `<p class="dualp${on ? ' on' : ''}">${catIco(on ? cat : 'dualSword')}<span>${esc(fmt(t(IX.pat[dp] || IX.pat.none), { n: P?.hitCount || 1 }))}</span></p>`; })()}
+      ${TV ? '' : `<p class="wadapt">${catIco(cat)}<span>${esc(fmt(t(IX.adapt), { w: t(A.name) }))}${aff ? ` <small>${tx(AFFINITY_TEXT[aff] || '')}${affinityFits(SKILLS[s.id] || s, cat) ? '' : ` · ${tx(IX.affAny)}`}</small>` : ''}</span></p>`}
+      ${TV ? TV.whereHtml(s.id) : !s.learned && s.note ? `<p class="note">${tx(IX.learnAt)}: ${tx(s.note)}</p>` : ''}
       <div class="skbind">${bindHtml()}${s.learned ? `<p class="hint">${tx(IX.dblCast)}</p>` : ''}</div>`;
     // BIND: the keyboard window, holding this skill (main.js openKeys -> keyboard.js): exactly the satchel's old binding
     $$('.bindb', det).forEach((b) => b.addEventListener('click', () => sk.opts.onBindSkill?.(b.dataset.skill)));

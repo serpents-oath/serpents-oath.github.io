@@ -66,8 +66,17 @@ function atlas(pool = AT?.pool || 'attica') {
 }
 // a material's place in the atlas: its texture (or a swatch of its colour) times its colour, with a margin of wrapped
 // copies all round so the few uvs just past an edge (a sphere's seam) still read their own texture
+const DATA_IMG = new WeakMap(); // a DataTexture's pixels as a canvas (weapons.js paints its blades so): rows flipped, as a canvas texture reads
+function drawable(t) {
+  const im = t?.image; if (!im || !im.data || typeof im.width !== 'number') return im;
+  let c = DATA_IMG.get(t); if (c) return c;
+  c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'), d = x.createImageData(im.width, im.height), row = im.width * 4;
+  const src = im.data instanceof Uint8Array || im.data instanceof Uint8ClampedArray ? im.data : null;
+  if (src) for (let y = 0; y < im.height; y++) d.data.set(src.subarray((t.flipY ? y : im.height - 1 - y) * row, (t.flipY ? y : im.height - 1 - y) * row + row), y * row);
+  x.putImageData(d, 0, 0); DATA_IMG.set(t, c); return c;
+}
 function atlasRect(m) {
-  const A = AT, img = m.map?.image, col = m.color ? '#' + m.color.getHexString() : '#ffffff';
+  const A = AT, img = drawable(m.map), col = m.color ? '#' + m.color.getHexString() : '#ffffff';
   const key = (img ? m.map.uuid : 'c') + col;
   let r = A.rects.get(key); if (r) return r;
   if (img && !A.cs) { A.cs = true; A.tex.colorSpace = m.map.colorSpace; }
@@ -108,7 +117,15 @@ function bakeLook(k, pool, lvl) {
   let r;
   LOD.cap = lvl === 1 ? 6 : 0; // the middle figure: few sides (models.js LOD)
   try { r = makeVillager(folkSeed(k, pool), regionOf(pool)); } finally { LOD.cap = 0; }
-  for (let i = 0; i < 24; i++) animateRig(r, 1 / 60, {}); // settled into its standing pose (hair and cloth hung)
+  const B = bakeRig(r, lvl);
+  // dispose of the source figure's own geometry (its materials and textures are the kit's, shared, and stay)
+  r.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.hd && o.geometry && !o.geometry.parameters) o.geometry.dispose(); }); // (the face's patches are shared)
+  return { k, pool, look: folkLook(k, pool), ...B };
+}
+// any built character rig r (models.js humanoid) baked into one static mesh on the atlas of the pool being baked (AT),
+// in its standing pose; r is left as it is otherwise (tests and js/online/avlod.js: the other players further off)
+function bakeRig(r, lvl, settle = true) {
+  if (settle) for (let i = 0; i < 24; i++) animateRig(r, 1 / 60, {}); // settled into its standing pose (hair and cloth hung)
   for (const E of [r.elbowL, r.elbowR]) if (Math.abs(E.rotation.x) < .1) E.rotation.x = -.16; // round 33 (NPC): a free arm hangs with the elbow eased, not locked straight
   r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.updateMatrixWorld(true);
   const P = [], N = [], U = [], Lb = [], I = [];
@@ -151,15 +168,27 @@ function bakeLook(k, pool, lvl) {
   const piv = [jp(r.legL), jp(r.legR), jp(r.kneeL), jp(r.kneeR), jp(r.armL), jp(r.armR)];
   const free = (a) => (Math.abs(a.rotation.x) + Math.abs(a.rotation.z) < .35 ? 1 : .15);
   const arm = new THREE.Vector2(free(r.armL), free(r.armR));
-  // its colours for the light figures further out (old crowd geometry: cloth tinted, skin tinted)
-  const look = folkLook(k, pool);
-  // dispose of the source figure's own geometry (its materials and textures are the kit's, shared, and stay)
-  r.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.hd && o.geometry && !o.geometry.parameters) o.geometry.dispose(); }); // (the face's patches are shared)
-  return { k, pool, lvl, geo, piv, arm, look, tris: I.length / 3 };
+  return { lvl, geo, piv, arm, tris: I.length / 3 };
 }
+// Perf (Roy 31.10, "with more people the game will just crash"): another player's figure baked the way a town's folk
+// are, for js/online/avlod.js: rig r (built for this) on pool `pool`'s own atlas, with the walking material and its
+// hull. Returns { geo, mat, hull, piv, arm, tris, full } (full: the atlas had no room left, so some parts are flat colour)
+export function bakeFigure(r, pool, lvl = 2) {
+  const prev = AT; AT = atlas(pool); const A = AT;
+  try {
+    const B = bakeRig(r, lvl, false); B.pool = pool; B.mat = lookMat(B); B.hull = lookHull(B); B.full = A.full;
+    if (A.dirty) atlasUpload(A);
+    return B;
+  } finally { AT = prev; }
+}
+// a pool's atlas let go and started again (js/online/avlod.js, when it fills up and none of its looks is drawn)
+export function resetPool(pool) { const A = ATS[pool]; if (!A?.tex) return; A.tex.dispose(); A.canvas.width = A.canvas.height = 1; delete ATS[pool]; }
+export const poolFull = (pool) => !!ATS[pool]?.full;
+export const setFolkRenderer = (r) => { REND = r || REND; };
 
 // ---------------------------------------------------------------- the walking shader
 const U_TIME = { value: 0 };
+export const folkClock = U_TIME; // (the walk's clock, js/online/avlod.js)
 const SWING = `
 attribute float aLimb; attribute vec3 iWalk; uniform float uTime; uniform vec3 uPiv[6]; uniform vec2 uArm;
 vec3 fkRx(vec3 p, vec3 c, float a){ p -= c; float s = sin(a), k = cos(a); return c + vec3(p.x, k * p.y - s * p.z, s * p.y + k * p.z); }

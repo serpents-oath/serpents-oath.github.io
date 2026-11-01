@@ -3,7 +3,8 @@
 //   campaign: the pause menu's Codes field (cheats.js enterCode: a line that starts with "/"), open to the player like every code
 //   online:   the chat (online/layer.js installs installAdminChat), for an account with admin unlocked only: the server says so
 //             (rpc is_admin, profiles.is_admin, set only by rpc admin_unlock with Roy's code: "/admin <code>" here, and only
-//             for an account Roy put on the list in the database: private.admin_accounts, 20261110180000_anticheat_rules.sql)
+//             while playing a character whose role Roy set to admin in the database: public.characters.role,
+//             20261113120000_character_roles.sql; the unlock ends when she plays another character)
 // Syntax:  /drop [count] <name> [count] [normal|epic|legendary] [@level]
 //   name   an item's English or Hebrew name, or its id, in any case; a part of it is enough when only one thing fits
 //          ("/drop exp potion", "/drop שיקוי ניסיון", "/drop potion_hp", "/drop argive sword"); when several fit
@@ -22,6 +23,7 @@ import { MOUNTS } from './mounts.js';
 import { parseId, makeId } from './catalog.js';
 import { L } from './text.js';
 import { t, LANG } from './i18n.js';
+import { isStaff, refreshStaffRole } from './online/staffrole.js'; // STAFF (Roy 31.10): who sees the staff's commands
 
 // a command or a code inside a Hebrew line: a left-to-right embedding (U+202A .. U+202C, with a left-to-right mark at each end),
 // so "/drop" reads as typed and not as "drop/"
@@ -45,8 +47,8 @@ export const DROP_TEXT = {
   adminWrong: (n) => L(`קוד שגוי. נותרו ${n} ניסיונות.`, `Wrong code. ${n} tries left.`),
   adminWait: (s) => L(`יותר מדי ניסיונות. אפשר לנסות שוב בעוד ${Math.ceil(s / 60)} דקות.`, `Too many tries. Try again in ${Math.ceil(s / 60)} min.`),
   adminOff: L('מצב אדמין נסגר.', 'Admin locked again.'),
-  // Roy 31.10: who may unlock admin is set in the database only (private.admin_accounts, SQL: admin_allow_add)
-  adminNotAllowed: L('החשבון הזה לא מורשה לפתוח מצב אדמין. ההרשאה נקבעת רק בבסיס הנתונים.', 'This account may not unlock admin. That is set in the database only.'),
+  // Roy 31.10: who may unlock admin is set in the database only: the character's role (public.characters.role: normal | gm | admin)
+  adminNotAllowed: L('הדמות הזאת לא מורשה לפתוח מצב אדמין. התפקיד של כל דמות (רגיל / GM / אדמין) נקבע רק בבסיס הנתונים.', 'This character may not unlock admin. Each character\'s role (normal / GM / admin) is set in the database only.'),
   adminUsage: L(`${C('/admin')} קוד   (או ${C('/admin off')})`, '/admin code   (or /admin off)'),
   helpHead: L('פקודות:', 'Commands:'),
   helpDrop: L(`${C('/drop')} שם [כמות]: מפיל כל חפץ לרגלייך. נשק: ${C('/drop')} שם [אפי|אגדי] [@רמה]`, '/drop name [count]: drops any item at your feet. Weapons: /drop name [epic|legendary] [@level]'),
@@ -171,9 +173,11 @@ function dropRun(g, args) {
 }
 
 // "/?": the codes (campaign) or the chat's commands (online), one line each
-export function helpLines({ online, codes = [] } = {}) {
+// online (Roy 31.10): a player sees only the players' commands; staff (online/staffrole.js, the server's word) see theirs too
+export function helpLines({ online, codes = [], staff = false, staffHelp = [] } = {}) {
   const out = [t(DROP_TEXT.helpHead)];
-  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, `${t(DROP_TEXT.helpAc)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  if (online && !staff) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, `${t(DROP_TEXT.helpAc)} ${t(DROP_TEXT.adminTag)}`, ...staffHelp.map((x) => t(x)), t(DROP_TEXT.helpHelp)); return out.map(rtl); }
   out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
   if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
   return out.map(rtl);
@@ -181,24 +185,29 @@ export function helpLines({ online, codes = [] } = {}) {
 
 // BETA ONLINE: the chat's commands (online/layer.js, once the chat is up). rt.rpc reaches the server as the signed-in player.
 export function installAdminChat(chat, g, rt, { client = null } = {}) {
-  let adminAt = 0;
+  // the server's answer is kept for DROP.adminTtl, and only for the character it was given for: admin is a character's role,
+  // so after a switch to another character the server is asked again (20261113120000_character_roles.sql)
+  let adminAt = 0, adminFor = null;
+  const me = () => rt.meId?.() ?? null;
   async function isAdmin() {
-    if (Date.now() - adminAt < DROP.adminTtl) return true;
-    const r = await rt.rpc('is_admin', {}); // (the server's own answer: profiles.is_admin of this account)
-    if (r === true) { adminAt = Date.now(); return true; }
+    if (Date.now() - adminAt < DROP.adminTtl && adminFor === me()) return true;
+    const r = await rt.rpc('is_admin', {}); // (the server's own answer: unlocked, and the character played now is an admin)
+    if (r === true) { adminAt = Date.now(); adminFor = me(); return true; }
+    adminAt = 0;
     return false;
   }
   const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
+  const help = async () => { try { await refreshStaffRole(); } catch { /* */ } say(helpLines({ online: true, staff: isStaff(), staffHelp: g.staff?.text?.help || [] })); };
   const acErr = (e) => t(e?.code === 'NOT_ADMIN' ? DROP_TEXT.admin : e?.code === 'NO_SUCH_PLAYER' ? DROP_TEXT.noPlayer : DROP_TEXT.adminNet);
   const offs = [
-    chat.registerCommand('?', () => { say(helpLines({ online: true })); }),
-    chat.registerCommand('help', () => { say(helpLines({ online: true })); }),
+    chat.registerCommand('?', () => help()),
+    chat.registerCommand('help', () => help()),
     chat.registerCommand('admin', async ({ args }) => {
       const code = String(args || '').trim();
       if (!code) return say(t(DROP_TEXT.adminUsage), true);
-      if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
+      if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; refreshStaffRole(); say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
       let r; try { r = client?.adminUnlock ? await client.adminUnlock(code) : await rt.rpc('admin_unlock', { p_code: code }); } catch { return say(t(DROP_TEXT.adminNet), true); }
-      if (r?.ok) { adminAt = Date.now(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
+      if (r?.ok) { adminAt = Date.now(); adminFor = me(); refreshStaffRole(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
       if (r?.error === 'RATE_LIMITED') return say(t(DROP_TEXT.adminWait(r.retry_after_s || 900)), true);
       if (r?.error === 'WRONG_CODE') return say(t(DROP_TEXT.adminWrong(r.tries_left ?? 0)), true);
       if (r?.error === 'NOT_ALLOWED') return say(t(DROP_TEXT.adminNotAllowed), true);
@@ -234,5 +243,10 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       say(r.map((b) => `${String(b.at || '').slice(5, 16).replace('T', ' ')} ${b.names || b.username || '?'} (${b.username || ''}) ${b.reason || ''} ${b.until ? '-> ' + String(b.until).slice(5, 16).replace('T', ' ') : '∞'}`));
     }),
   ];
+  // STAFF (Roy 31.10, js/online/staff.js): /angel /inventory /code /max /skill /tp /kill, and the server's staff_cmd to this page
+  // the codes' names come from cheats.js, which imports this file: read it once it has loaded (no import cycle at start)
+  let codesMod = null; import('./cheats.js').then((m) => { codesMod = m; }).catch(() => {});
+  const codesHelp = () => Object.entries(codesMod?.CODES || {}).map(([c, x]) => rtl(`${C(c)}: ${t(x.name)}`));
+  if (g.staff?.installChat) offs.push(g.staff.installChat(chat, say, codesHelp, rt));
   return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };
 }

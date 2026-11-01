@@ -38,6 +38,8 @@ import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS 
 import { installJobMobility } from './online/jobs/mobility.js'; import { installMobilityQuest } from './online/jobs/mobility_quest.js'; import { installQuestSkills } from './online/questskills.js'; // BETA ONLINE JOBS (Roy 30.10): each job's own move at its tier 2 (installed below, online only)
 import { installLessons } from './online/lessons.js'; // BETA ONLINE JOBS, the skill economy (Roy 30.10): the lessons and the server's skill fees (installed below, online only)
 import { installSynergy } from './online/synergy.js'; // BETA ONLINE JOBS phase 8: party statuses, reactions, the boss Break gauge, the caps (installed below, online only)
+import { installStaff } from './online/staff.js'; // BETA ONLINE, STAFF (Roy 31.10): installed below, online only
+import { isAdmin as staffAdmin, isStaff as staffAny } from './online/staffrole.js';
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
@@ -47,6 +49,8 @@ import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
+import { installPerfHud, perfFrame } from './perfhud.js';
+import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
 import { CATALOG, toSkill as catSkill } from './skillcat.js'; // v31: the Path of Ascent
@@ -121,7 +125,12 @@ const g = {
   claims: [], waystones: [], docks: [], villagers: new Map(), hiddenMarks: [], critBonus: 0, playerHidden: null,
 };
 installQuestLog(g, ui); ui.onQuestLog = () => g.questLog?.toggle(); // (g.questLog: the window; it reads g.quests live, every game)
-window.__g = g; g.R = R; g.audio = audio; // (tests read the rendered camera, and the sound: round 33b)
+window.__g = g; g.R = R; g.audio = audio; installPerfHud(g);
+// Perf (Roy 31.10, "the game will just crash"): the graphics card can take the picture back (out of video memory, a driver
+// reset). three.js keeps the page alive and draws again when it is given back; the player is told what happened instead of
+// a frozen black screen, and the grid is set up again on its return
+canvas.addEventListener('webglcontextlost', () => { g.glLost = (g.glLost || 0) + 1; console.warn('[gl] context lost', g.glLost); try { ui.toast?.(t(L('כרטיס המסך איפס את התמונה. מחזירים אותה…', 'The graphics card reset the picture. Bringing it back…')), 6000); } catch { /* */ } });
+canvas.addEventListener('webglcontextrestored', () => { console.warn('[gl] context restored'); try { R.resize(); ui.toast?.(t(L('התמונה חזרה.', 'The picture is back.')), 3000); } catch { /* */ } }); // (tests read the rendered camera, and the sound: round 33b)
 Object.defineProperty(window, '__S', { get: () => S });
 
 // ---------------- helpers the modules share ----------------
@@ -880,6 +889,7 @@ if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui });
 if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); installQuestSkills(g); } // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs; the only way to them is the Herald's Road (jobs/mobility_quest.js, a 4-stage quest; questskills.js grants a quest's skill)
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
+if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -1141,6 +1151,7 @@ function usePotion(kind) {
 let mapT = 0; // nopause: the open map's arrow is moved five times a second
 function loop() {
   requestAnimationFrame(loop);
+  const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
   if (howOpen && consume('advance')) howOpen();
@@ -1163,7 +1174,7 @@ function loop() {
   // nopause (Roy 26.10: "nothing pauses, in the campaign only the settings do; online not even the settings"): the map, the
   // satchel, the skills, the shops and scrolls, the key window and every other window leave the game running under them.
   // Only g.paused stops the world: the campaign's settings window (Esc / P, main.js togglePause) and the tests' hand-stepping.
-  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); return; } // (the settings drop a wind-up)
+  if (g.paused) { g.player?.cancelCharge?.(); g.ptLast = 0; R.render(g.scene); renderPortrait(); perfFrame(lt0); return; } // (the settings drop a wind-up)
   if (g.cutscene && (ui.mapOpen || ui.invOpen)) { if (ui.mapOpen) closeMap(); if (ui.invOpen) closeInv(); } // a scene (or her fall) starting under them puts them away
   if (ui.mapOpen && g.player && (mapT += dt) > .2) { mapT = 0; const P = g.player; ui.mapPlayer?.({ x: P.pos.x, z: P.pos.z, facing: P.facing, angle: P.facing }); } // her arrow follows her on the open map
   { const now = performance.now(); if (g.state === 'play' && g.ptLast) g.playTime = (g.playTime || 0) + Math.min(1, (now - g.ptLast) / 1000); g.ptLast = now; } // v31b: the slot's play time (real time; not while paused)
@@ -1253,7 +1264,8 @@ function loop() {
   }
   for (const a of g.allies) a.update(dt);
   for (const c of g.critters) c.update(dt);
-  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); animateRig(n.rig, dt, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
+  animLod.begin(g); // Perf (Roy 31.10): the people far off, hidden or off screen are animated less often or not at all (animlod.js)
+  for (const n of Object.values(g.npcs)) if (n.rig && n.rig.armL && !n.rig.static) { n.update?.(dt); const ad = animLod.step(n.rig, dt, n.pos, ui.speaker === n.name || !!n.anim?.talk); if (ad) animateRig(n.rig, ad, n.anim); } else if (n.rig?.root) pxRig(n.rig.root);
   for (const x of g.extraRigs) if (x.rig.armL) animateRig(x.rig, dt, x.anim);
   g.pickups = g.pickups.filter((h) => h.update(dt));
   g.fx.update(dt);
@@ -1341,6 +1353,7 @@ function loop() {
   R.render(g.scene);
   if (g.wantThumb) takeThumb(); // v31b: the save slot's picture
   renderPortrait();
+  perfFrame(lt0);
 }
 
 // ---------------- music and ambient sound follow the place and the hour ----------------
@@ -1938,7 +1951,8 @@ function openMap() {
   if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; }
   g.map.open({
     onPick: (wp) => fastTravel(wp),
-    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : null, groundHint: t(CX.tpHint), // code 20
+    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : g.staff?.tpMode && staffAny() ? (x, z) => { g.staff.logTp(x, z); mapTeleport(g, x, z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
+    groundHint: t(CX.tpHint), // code 20
   });
 }
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
@@ -1952,6 +1966,7 @@ async function fastTravel(wp) {
 }
 g.fastTravel = fastTravel;
 g.invData = () => invData(); // (BETA ONLINE JOBS: jobs.js refreshes the open satchel)
+g.openInv = (tab) => openInv(tab); g.closeInv = () => closeInv(); // (BETA ONLINE trade: the satchel opens beside the trade window, trade.js)
 function invData() {
   const H = g.hero;
   return {
@@ -1997,7 +2012,7 @@ function invOpts(tab) {
   return {
     tab: tab || 'weapons', data: invData(),
     onEquip: (id) => {
-      if (!H.canWield(id)) { ui.toast(t(TX.needLevel(WEAPONS[id].minLevel)), 2500); return; }
+      if (!H.canWield(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(WEAPONS[id].minLevel)), 2500); return; } // (lockText: online staff-only pieces, js/online/staff.js)
       g.player.equip(id); H.newWeapons.delete(id); audio.sfxPlay('equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
     },
@@ -2015,7 +2030,7 @@ function invOpts(tab) {
     onToss: (id, n) => g.toss.toss(id, n), tossInfo: (id) => ({ block: g.toss.tossBlock(id), have: g.toss.have(id), valuable: g.toss.valuable(id) }), // Roy 29.10: dragged out of the satchel onto the world (toss.js)
     onEquipGear: (id, slot) => {
       if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
-      if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
+      if (id && !H.canWear(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
       if (!H.wear(id, typeof slot === 'string' ? slot : null)) { if (H.lastRefusal && EQUIP_TEXT[H.lastRefusal]?.he) ui.toast(t(EQUIP_TEXT[H.lastRefusal]), 3200); return false; } // round 33: the hands rule says why
       g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
@@ -2175,7 +2190,12 @@ function togglePause(tab, mode) {
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages
   if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off
-  if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
+  if (!home && (!isOnline() || staffAdmin())) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10), but for an unlocked admin (Roy 31.10: every code; each one asked of the server, cheats.js)
+  if (!home && isOnline() && staffAny() && g.staff) { // STAFF (Roy 31.10): the Seraph set, for GMs and admins (js/online/staff.js; the server says yes first)
+    const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'slab ghost staffset'; sb.textContent = t(g.staff.text.outfitBtn);
+    sb.onclick = async () => { sb.disabled = true; const r = await g.staff.giveOutfit(); sb.disabled = false; ui.toast(t(r.ok ? g.staff.text.outfit : r.error === 'NOT_STAFF' ? g.staff.text.notStaff : g.staff.text.net), 3500); };
+    o.querySelector('.sync').before(sb);
+  }
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
     ui.closeOverlay('pause'); g.leaving = true;
     // BETA ONLINE: leaving saves at once and paints the character's picture again with what it wears (js/online/play.js)

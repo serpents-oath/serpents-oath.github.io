@@ -96,7 +96,7 @@ if (want('sql')) {
     // ---- a GM is not held to the quest, and it is logged
     const u3 = user('roy_gm'), gm = mk(u3, 'Archon');
     set(gm, { level: 20 }); quests(gm, {});
-    pg.q(`update public.profiles set is_admin = true where id = '${u3}'`);
+    pg.makeAdmin(u3, gm);
     ok('sql: a GM swears the first oath with no quest (logged)', adv(gm, u3, 'rogue') === 'NO_ERROR' && row(gm).active_job === 'rogue'
       && +pg.one(`select count(*) from private.admin_log where user_id = '${u3}' and action = 'job_advance_no_quest' and detail ->> 'job' = 'rogue'`) === 1);
 

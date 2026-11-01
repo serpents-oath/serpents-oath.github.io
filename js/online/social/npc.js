@@ -4,6 +4,7 @@
 //   placeGuildmaster(g, { onTalk }) -> { rig, pos, it } once the town is planned (null until then)
 import { makeGuildmaster } from '../../cast.js';
 import { animateRig } from '../../models.js';
+import { animLod } from '../../animlod.js';
 import { NAMES, t } from '../../i18n.js';
 import { S } from './strings.js';
 
@@ -39,7 +40,7 @@ export function placeGuildmaster(g, { onTalk } = {}) {
     const P = g.player?.pos; if (P) { const d = Math.hypot(P.x - pos.x, P.z - pos.z); const want = d < 6 ? Math.atan2(P.x - pos.x, P.z - pos.z) : at.ry; let da = want - rig.root.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); rig.root.rotation.y += da * Math.min(1, dt * 3); }
     pos.y = g.world.ground(pos.x, pos.z); // (the square is levelled as its land streams in)
     st.talk = g.ui?.speaker === GM_KEY;
-    animateRig(rig, dt, st);
+    const ad = animLod.step(rig, dt, pos, st.talk); if (ad) animateRig(rig, ad, st); // (Perf, Roy 31.10: animlod.js)
   } });
   return { rig, pos, it, at };
 }

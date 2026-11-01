@@ -250,6 +250,10 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     if (!who.get(cid)?.key) { need(cid); const q = pending.get(cid) || []; q.push(p); if (q.length > 3) q.shift(); pending.set(cid, q); return; }
     if (!(await verify(cid, p))) { need(cid, true); return; }
     let d; try { d = JSON.parse(p.d); } catch { return; }
+    applyState(cid, d);
+  }
+  // a verified position message's body (also rt._test.state: the same path for a crowd of test players, tools/crowdprof.mjs)
+  function applyState(cid, d) {
     if (d.c !== cid || !Number.isFinite(d.q) || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
     const f = fast.get(cid);
     if (f && d.q <= f.q) return; // an old or replayed message
@@ -525,7 +529,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
         guild_id: p.guild_id !== undefined ? p.guild_id : w.guild_id ?? null, guild_name: p.guild_name !== undefined ? p.guild_name : w.guild_name ?? null,
         guild_emblem: p.guild_emblem !== undefined ? p.guild_emblem : w.guild_emblem ?? null });
       const pr = pres.get(id) || { slow: {} }, f = fast.get(id) || {};
-      const slow = { ...pr.slow }; if ('party_id' in p) slow.party_id = p.party_id; if ('level' in p) slow.level = p.level;
+      const slow = { ...pr.slow }; if ('party_id' in p) slow.party_id = p.party_id; if ('level' in p) slow.level = p.level; for (const k of ['gear', 'weapon']) if (k in p) slow[k] = p[k]; // (STAFF tests: what a fake player wears)
       pres.set(id, { t: now(), zone: p.zone ?? pr.zone ?? zoneOf(g), slow });
       const st = { q: (f.q || 0) + 1, t: now(), x: p.x ?? f.x, y: null, z: p.z ?? f.z, ry: p.facing ?? p.ry ?? f.ry ?? 0, anim: 'idle', hp: p.hp ?? f.hp ?? 0, maxHp: p.maxHp ?? f.maxHp ?? 0, stow: false, zone: p.zone ?? f.zone ?? zoneOf(g), at: performance.now() };
       fast.set(id, st); hooks.onState?.(id, st);
@@ -535,6 +539,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
     remove(id) { fakes.delete(id); pres.delete(id); fast.delete(id); who.delete(id); rebuild(); },
     deliver(topic, payload, meta = {}) { for (const fn of [...(subs.get(topic) || [])]) fn(payload, { event: 'msg', topic, from: null, signed: false, ...meta }); },
     mine: () => mySlow,
+    state: (cid, d) => applyState(cid, d), flush: () => flush(),
     tick() { const t = performance.now(); for (const id of fakes) { const f = fast.get(id); if (f) { f.at = t; f.t = now(); hooks.onState?.(id, f); } } },
   };
   return rt;

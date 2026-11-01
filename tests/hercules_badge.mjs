@@ -39,7 +39,7 @@ const PLACE = async (n) => {
   await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
   await new Promise((ok) => setTimeout(ok, 400));
   const el = document.createElement('div'); el.className = 'hercules-badge on'; el.id = 'hb-preview'; el.lang = 'he'; el.dir = 'rtl';
-  el.innerHTML = '<img src="hercules/hercules-badge.png" width="96" height="64" alt=""><span class="hb-t">מוגן על ידי הרקולס <b>ANTICHEAT</b></span>';
+  el.innerHTML = '<img src="hercules/hercules-badge.png" width="67" height="45" alt=""><span class="hb-t">מוגן על ידי הרקולס <b>ANTICHEAT</b></span>';
   el.style.cssText = 'position:fixed;right:0;bottom:0;opacity:.94';
   document.body.appendChild(el);
   const row = el.getBoundingClientRect(); el.classList.add('stack'); const stack = el.getBoundingClientRect(); el.classList.remove('stack');
@@ -77,12 +77,16 @@ async function online(lang, hud = 0) {
   await sleep(600);
   const b = await page.evaluate((HR) => {
     const el = document.getElementById('hercules-badge'), r = el.getBoundingClientRect(), cs = getComputedStyle(el), img = el.querySelector('img');
-    const x = r.left + r.width / 2, y = r.top + r.height / 2;
-    return { text: el.textContent, pe: cs.pointerEvents, z: +cs.zIndex, op: +cs.opacity, under: document.elementFromPoint(x, y)?.id || document.elementFromPoint(x, y)?.tagName, img: img.naturalWidth, src: img.currentSrc.split('/').pop(),
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, ir = img.getBoundingClientRect();
+    return { logo: { w: ir.width, h: ir.height }, right: innerWidth - r.right, scale: el.style.transform, place: window.HERCULES.status().badge.layout, text: el.textContent, pe: cs.pointerEvents, z: +cs.zIndex, op: +cs.opacity, under: document.elementFromPoint(x, y)?.id || document.elementFromPoint(x, y)?.tagName, img: img.naturalWidth, src: img.currentSrc.split('/').pop(),
       rect: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, st: window.HERCULES.status(), lang: el.lang, dir: el.dir, page: document.documentElement.dir };
   });
   b.hud = await page.evaluate(HUD_RECTS);
   ok(`${tag}: the badge: the small logo and exactly "${TEXT}"`, b.text === TEXT && b.img > 0 && /hercules-badge/.test(b.src), JSON.stringify({ t: b.text, src: b.src }));
+  // owner 31.10 "make the anti-cheat logo 30% smaller": 96x64 -> 67x45 (72x48 -> 50x34 on a small screen), the badge
+  // anchored where it was (14 px from the right, js/hercules.js MARGIN); a scale() from badgePlace is applied on top
+  { const small = b.vh <= 640 || b.vw <= 900, want = small ? [50, 34] : [67, 45], k = /scale\(([\d.]+)\)/.test(b.scale) ? +RegExp.$1 : 1;
+    ok(`${tag}: the logo is 70% of its first size (${want.join('x')}${k !== 1 ? ' x' + k : ''}), anchored 14 px from the right`, Math.abs(b.logo.w - want[0] * k) < 0.6 && Math.abs(b.logo.h - want[1] * k) < 0.6 && Math.abs(b.right - 14) < 0.6, JSON.stringify({ logo: b.logo, right: b.right, scale: b.scale, layout: b.place, vw: b.vw, vh: b.vh })); }
   ok(`${tag}: pointer-events none, the game under it gets the pointer; z-index 24 (under the overlays)`, b.pe === 'none' && b.under !== 'hercules-badge' && b.z === 24, `${b.pe} ${b.under} z${b.z}`);
   const hits = b.hud.filter((h) => overlap(h, b.rect)).map((h) => h.name);
   ok(`${tag}: clear of every HUD element (${b.hud.length} checked)`, hits.length === 0 && b.rect.r <= b.vw && b.rect.b <= b.vh, JSON.stringify({ rect: b.rect, hits }));
