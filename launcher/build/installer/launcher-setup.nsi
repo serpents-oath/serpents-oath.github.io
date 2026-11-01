@@ -44,7 +44,7 @@ InstallDirRegKey HKCU "${APPKEY}" "InstallDir"
 BrandingText "${APPNAME} ${VERSION}"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-SetAutoClose true
+AutoCloseWindow true
 
 !include MUI2.nsh
 !include LogicLib.nsh
