@@ -21,7 +21,7 @@ import { createAvLod, avBudget } from './avlod.js';
 // Perf (Roy 31.10): `near` is still the furthest a figure is put in the world, but one past the fog's far edge (fully
 // fogged, not seen) is not; `builds` new figures are made per frame at most (a crowd coming into view: no long freeze),
 // nearest first; a full figure further than `step2` / `step3` m is animated every 2nd / 3rd frame, one off screen not at all
-export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000, builds: 2, step2: 18, step3: 40, lod: true, full: null }; // (full: a fixed number of full figures, tests)
+export const AV = { delay: 260, extrapolate: 300, near: 140, keepHidden: 15000, builds: 2, step2: 18, step3: 40, lod: true, full: null, keepFull: 8000 }; // (full: a fixed number of full figures, tests)
 // ANTICHEAT (server/supabase/migrations/20261110140000_anticheat.sql ac_witness): the server never sees a position, so the
 // pages that do tell it when another player keeps moving faster than anything in the game can (a gallop is <= 21 m/s, a
 // dragon's dash a few times that): over `speed` m/s across the ground for `run` signed positions in a row, spanning `span` ms
@@ -72,24 +72,41 @@ export function createAvatars(g, rt) {
   // what a player looks like now, as one key (the baked figure is per key), and a fresh rig dressed so (for the bake)
   const lookKey = (a, p, stow) => `${JSON.stringify(safeAppearance(p.appearance))}|${a.gearK}|${a.dress}|${a.weapon}|${stow ? 1 : 0}`;
   const lookMaker = (p, stow) => () => { const t = { rig: newRig(p), anim: {} }; dress(t, p); try { stowWeapons(t.rig, !!stow); } catch { /* */ } return t.rig; };
+  // a player in sight: at first only a stand-in (an empty node where they are, for the name over them and the menu); the
+  // full rig is made (upgrade) when they are among the nearest few, and let go again (downgrade) after AV.keepFull ms as a
+  // baked figure, so memory follows the few drawn in full, not the crowd (a full rig with its merged copies: ~3-9 MB)
+  const stubRig = (id) => { const root = new THREE.Object3D(); root.userData.onlinePlayer = id; root.name = 'avatar-stub'; return { root, stub: true }; };
   function build(p) {
-    const rig = newRig(p);
+    const rig = stubRig(p.character_id);
     const a = { id: p.character_id, rig, anim: { moving: false, speed: 1, run: false, calm: true, roll: -1, attackT: -1, stagger: 0, flinch: 0 }, weapon: null, dress: null, shown: false, hiddenAt: 0, x: 0, y: 0, z: 0, ry: 0, tilt: 0, swimT: 0 };
     a.anim.ground = (x, z) => (g.world?.ground ? g.world.ground(x, z) : -1e9);
     a.anim.feet = { x: 0, z: 0, fa: 0, left: 0, hit: 1, rem: 0 };
-    rig.root.userData.onlinePlayer = p.character_id;
     rig.root.visible = false;
     g.scene.add(rig.root);
-    g.scene.userData.warm?.(rig.root);
     av.set(p.character_id, a);
     dress(a, p);
     return a;
+  }
+  function upgrade(a, p) {
+    const old = a.rig.root, rig = newRig(p);
+    rig.root.userData.onlinePlayer = a.id;
+    rig.root.position.copy(old.position); rig.root.rotation.y = old.rotation.y; rig.root.visible = false;
+    old.removeFromParent(); g.scene.add(rig.root); g.scene.userData.warm?.(rig.root);
+    a.rig = rig; a.rigOn = undefined; a.gearK = null; a.gearRef = undefined; a.worn = {}; a.dress = null; a.weapon = null; a.animAcc = 0; a.fresh = true;
+    dress(a, p);
+  }
+  function downgrade(a) {
+    const old = a.rig.root, rig = stubRig(a.id);
+    rig.root.position.copy(old.position); rig.root.rotation.y = old.rotation.y; rig.root.visible = false;
+    old.removeFromParent(); releaseRig(old); g.scene.add(rig.root);
+    a.rig = rig; a.rigOn = undefined; a.worn = {};
   }
   function dress(a, p) {
     // Roy 27.10: "you also can't see other people's items: clothes etc.": what they wear (body, head, feet, back, shield)
     // comes in their presence (layer.js mine: p.gear, ids) and is put on with the heroine's own gear code (heroes.js
     // wearGear); an id that is not a real piece of that slot is left off (gearOf)
     const gk = a.gearRef === p.gear && a.gearK != null ? a.gearK : gearKey(p); a.gearRef = p.gear; // (a new object only when something changed: layer.js mine)
+    if (a.rig.stub) { a.gearK = gk; a.dress = typeof p.dress === 'string' ? p.dress : OUTFIT_DRESS[safeAppearance(p.appearance).outfit] || 'war'; a.weapon = weaponId(p); return; } // (a stand-in: only what it wears, for the baked figure's look)
     if (a.gearK !== gk) {
       const was = a.worn || {}; a.gearK = gk;
       try { a.worn = wearGear(a.rig, gearOf(p), was); } catch (e) { console.warn('avatar gear', e); }
@@ -190,7 +207,7 @@ export function createAvatars(g, rt) {
       // (past the fog's far edge along the view: fully fogged, nothing of them to see)
       const fogged = s && cam && fogFar < Infinity && (s.x - cam.position.x) * _fw.x + ((s.y ?? me.pos.y) - cam.position.y) * _fw.y + (s.z - cam.position.z) * _fw.z > fogFar;
       if (!(d < AV.near) || fogged) { if (a && a.shown) { a.shown = false; showRig(a, false); a.hiddenAt = now; } continue; }
-      if (!a) { if (builds >= AV.builds) continue; builds++; a = build(p); } // (the rest next frame: nearest first, see below)
+      if (!a) a = build(p); // (a stand-in: cheap; the full rig comes in pass 3, AV.builds a frame, nearest first)
       cand.push({ a, p, s, d, id });
     }
     // nearest first (the builds above then go to the nearest next frame too), a fight near me counts as nearer
@@ -231,19 +248,29 @@ export function createAvatars(g, rt) {
         if (lod.figure(a.lookK, a.maker, want)) lv = want;
         else if (want === 1 && lod.figure(a.lookK, a.maker, 2, false)) lv = 2; // (the full bake, when there is one, does far off too)
       }
+      // the full rig wanted but not made yet: made now if this frame still has room for one (nearest first), else the
+      // baked figure if there is one, else not drawn this frame
+      if (!lv && a.rig.stub) {
+        if (builds < AV.builds) { builds++; upgrade(a, p); }
+        else {
+          if (a.lookK && lod.figure(a.lookK, a.maker, 2, false)) lv = 2; else if (a.lookK && lod.figure(a.lookK, a.maker, 1, false)) lv = 1;
+          if (!lv) { showRig(a, false); const r = a.rig.root; r.updateMatrix(); r.matrixWorld.copy(r.matrix); continue; }
+        }
+      }
       if (lv) {
+        if (!a.rig.stub && now - (a.lodAt ??= now) > AV.keepFull) downgrade(a); // (a baked figure a while now: its full rig let go)
         showRig(a, false);
         const r = a.rig.root; r.updateMatrix(); r.matrixWorld.copy(r.matrix); // (its name tag and menu read where it is)
         lod.put(a.lookK, lv, a.x, a.y, a.z, a.ry, A.moving, A.speed, a.ph ??= phaseOf(id));
         a.lod = lv; a.animAcc = 0;
         continue;
       }
-      a.lod = 0; showRig(a, true);
+      a.lod = 0; a.lodAt = null; showRig(a, true);
       // animated every frame near; further off every 2nd or 3rd frame (the time in between given to the next one);
       // off screen and not near enough to cast a shadow into view: not at all, until it comes back
       a.animAcc = (a.animAcc || 0) + dt;
-      const step = first || a.act ? 1 : !view && d > 24 ? 0 : d > AV.step3 ? 3 : d > AV.step2 ? 2 : 1;
-      if (step && ((a.animN = (a.animN || 0) + 1) % step === 0 || a.animAcc > .2)) { animateRig(a.rig, Math.min(.2, a.animAcc), A); a.animAcc = 0; }
+      const step = first || a.act || a.fresh ? 1 : !view && d > 24 ? 0 : d > AV.step3 ? 3 : d > AV.step2 ? 2 : 1;
+      if (step && ((a.animN = (a.animN || 0) + 1) % step === 0 || a.animAcc > .2)) { animateRig(a.rig, Math.min(.2, a.animAcc), A); a.animAcc = 0; a.fresh = false; }
       else if (!step) a.animAcc = Math.min(a.animAcc, .2);
       a.tilt += ((swim ? 1.3 : 0) - a.tilt) * Math.min(1, dt * 7);
       if (a.tilt > .01) { const bd = a.rig.body; bd.rotation.x = a.tilt; bd.position.z = -Math.sin(a.tilt) * .9; bd.position.y = .9 - Math.cos(a.tilt) * .9 - .25 * a.tilt; }

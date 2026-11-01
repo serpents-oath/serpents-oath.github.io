@@ -53,6 +53,8 @@ const rows = [];
 
 async function measure(label) {
   // warm: every figure built and drawn once (its shaders compiled) before the clock starts
+  // (and every shown rig merged by rigbatch.js: one still watched is drawn part by part, hundreds of draws)
+  await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 240000) await new Promise((r) => setTimeout(r, 1000)); });
   await page.evaluate(async () => { let last = -1, same = 0; const t0 = performance.now(); while (same < 4 && performance.now() - t0 < 180000) { await new Promise((r) => setTimeout(r, 1000)); const n = (__g.R.renderer.info.programs?.length || 0) + 1000 * (__rt?.layer?.avatars?.shown?.().length || 0); if (n === last) same++; else { same = 0; last = n; } } });
   await gc();
   const heap0 = await page.evaluate(() => performance.memory.usedJSHeapSize);

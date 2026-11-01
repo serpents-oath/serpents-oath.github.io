@@ -7,6 +7,7 @@
 //   not at all        hidden, or off screen and beyond `near` (it catches up when it comes back into view)
 // animLod.begin(g) once a frame (the camera's view), then animLod.step(rig, dt, pos, force) -> the dt to animate with, or 0.
 import * as THREE from './three.module.min.js';
+import { batchRig } from './rigbatch.js';
 
 export const ANIM_LOD = { near: 18, far: 40, on: !(typeof location !== 'undefined' && /[?&]animall\b/.test(location.search)) };
 const F = new THREE.Frustum(), PM = new THREE.Matrix4(), S = new THREE.Sphere();
@@ -21,9 +22,11 @@ export const animLod = {
     if (all || force || !me || !pos) { rig._alAcc = 0; return acc; }
     let shown = true; for (let o = rig.root; o; o = o.parent) if (!o.visible) { shown = false; break; }
     const d = Math.hypot(pos.x - me.x, pos.z - me.z);
-    if (!shown || (d > ANIM_LOD.near && !(S.center.set(pos.x, (pos.y || 0) + 1, pos.z), S.radius = 2, F.intersectsSphere(S)))) { rig._alAcc = Math.min(acc, .25); return 0; }
+    // (a rig skipped is still merged for drawing, as animateRig would have it: rigbatch.js; else its shadow, cast into
+    // view from off screen, would go part by part)
+    if (!shown || (d > ANIM_LOD.near && !(S.center.set(pos.x, (pos.y || 0) + 1, pos.z), S.radius = 2, F.intersectsSphere(S)))) { rig._alAcc = Math.min(acc, .25); if (!rig.root.userData.rb) batchRig(rig); return 0; }
     const k = d > ANIM_LOD.far ? 3 : d > ANIM_LOD.near ? 2 : 1;
-    if (k > 1 && ((rig._alN = (rig._alN || 0) + 1) % k) && acc < .2) { rig._alAcc = acc; return 0; }
+    if (k > 1 && ((rig._alN = (rig._alN || 0) + 1) % k) && acc < .2) { rig._alAcc = acc; if (!rig.root.userData.rb) batchRig(rig); return 0; }
     rig._alAcc = 0; return Math.min(acc, .25);
   },
 };
