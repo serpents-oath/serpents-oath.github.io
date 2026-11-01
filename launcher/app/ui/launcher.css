@@ -347,6 +347,8 @@ html[dir="rtl"] .gate > * { direction: rtl; }
   box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .18); outline: none; transition: box-shadow .12s; }
 .g-in:focus { box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 2px rgba(246, 214, 122, .25); }
 .g-in:disabled { opacity: .7; }
+.g-invite { font-family: var(--font-body); font-weight: 700; letter-spacing: .22em; text-transform: uppercase; direction: ltr; text-align: left; } /* (never mirrored: the layout is the English one in every language) */
+.g-invite::placeholder { letter-spacing: .22em; opacity: .35; }
 .g-fld.bad .g-in, .g-fld.bad .g-birth .g-in { box-shadow: inset 0 0 0 1px var(--red), 0 0 0 2px rgba(232, 96, 79, .2); }
 .g-sel { padding-inline: 6px; appearance: auto; cursor: url(assets/cur-hand.png) 1 1, pointer; }
 .g-sel option { color: var(--tx); background: var(--card); }

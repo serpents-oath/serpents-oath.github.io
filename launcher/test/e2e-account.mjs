@@ -30,6 +30,7 @@ const yearsAgo = (n) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYea
 const P0 = +(process.env.SO_TEST_PORT || 0);
 const fa = await new FakeAuth().start(P0 ? P0 + 1 : 0);
 const TERMS = fa.termsVersion;
+const INV = { reg: fa.newCode(), google: fa.newCode(), confirm: fa.newCode() }; // (the invitation codes: one use each)
 fa.addUser({ username: 'Selene', email: 'selene@example.com', password: 'selene-pass-7', birth_date: '1994-03-02', gender: 'female', terms_version: TERMS });
 fa.addUser({ username: 'Old_Timer', email: 'old_timer@players.serpents-oath.invalid', password: 'old-timer-pass1' }); // made in the game before: no age / terms
 
@@ -67,12 +68,14 @@ const acct = (page) => page.evaluate(() => ({
   logout: !document.querySelector('#logout').hidden, dir: document.documentElement.dir,
   store: document.querySelector('#g-form .g-store')?.textContent || '',
   user: document.querySelector('#g-form input[name=username]') ? 1 : 0,
+  invite: document.querySelector('#g-form input[name=inviteCode]') ? 1 : 0,
 }));
 const onPage = (page, p) => waitFor(async () => { const a = await acct(page); return a.gate && a.page === p && !a.busy ? a : null; }, { what: 'page ' + p });
 const signedIn = (page) => waitFor(async () => { const a = await acct(page); return !a.gate && a.logout ? a : null; }, { what: 'signed in' });
 const settle = (page) => waitFor(async () => { const a = await acct(page); return !a.busy || !a.gate ? a : null; }, { what: 'not busy' });
 const submit = async (page) => { await page.click('#g-form .g-go'); await sleep(250); return settle(page); };
 async function fillReg(page, v) {
+  if (v.invite != null) await page.fill('#g-form input[name=inviteCode]', v.invite);
   for (const k of ['username', 'email', 'password', 'password2']) if (v[k] != null) await page.fill(`#g-form input[name=${k}]`, v[k]);
   if (v.birth) { const [y, m, d] = v.birth.split('-'); await page.selectOption('#g-form .g-birth [data-part=d]', d); await page.selectOption('#g-form .g-birth [data-part=m]', m); await page.selectOption('#g-form .g-birth [data-part=y]', y); }
   if (v.gender) await page.check(`#g-form input[name=gender][value=${v.gender}]`);
@@ -206,9 +209,14 @@ try {
   gr = await grid(page);
   check('grid (en, register): the taller form stays inside the same card (scrolling in it when it must), its edges still on the grid', gr.ok && await page.evaluate(() => { const c = document.querySelector('#g-card'); return c.scrollHeight <= c.clientHeight + 1 || getComputedStyle(c).overflowY === 'auto'; }), JSON.stringify(gr));
   await shot(page, 'register-en');
+  const iv = await page.evaluate(() => { const i = document.querySelector('#g-form input[name=inviteCode]'), f = i?.closest('.g-fld'); return { has: !!i, req: f?.querySelector('label')?.textContent || '', ltr: i && getComputedStyle(i).direction, caps: i && getComputedStyle(i).textTransform, wide: f?.classList.contains('wide'), first: document.querySelector('#g-form .g-fld')?.dataset.f }; });
+  check('register: an "Invitation code" field (wide, first, left to right, capitals)', iv.has && iv.req === 'Invitation code' && iv.ltr === 'ltr' && iv.caps === 'uppercase' && iv.wide && iv.first === 'inviteCode', JSON.stringify(iv));
+  await page.fill('#g-form input[name=inviteCode]', 'ab cd-23x5'); await page.dispatchEvent('#g-form input[name=inviteCode]', 'input');
+  check('register: typed in lower case with spaces, the code shows 8 capitals with no spaces', (await page.inputValue('#g-form input[name=inviteCode]')) === 'ABCD23X5', await page.inputValue('#g-form input[name=inviteCode]'));
+  await page.fill('#g-form input[name=inviteCode]', '');
   a = await submit(page);
-  check('register: an empty form marks every field (username, email, password, date, gender, terms)', ['username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
-  await fillReg(page, { username: 'Perseus_7', email: 'perseus@example.com', password: 'Gorgon-shield-77', password2: 'Gorgon-shield-77', birth: iso(yearsAgo(11)), gender: 'male', terms: true });
+  check('register: an empty form marks every field (code, username, email, password, date, gender, terms)', ['inviteCode', 'username', 'email', 'password2', 'birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
+  await fillReg(page, { invite: INV.reg.toLowerCase(), username: 'Perseus_7', email: 'perseus@example.com', password: 'Gorgon-shield-77', password2: 'Gorgon-shield-77', birth: iso(yearsAgo(11)), gender: 'male', terms: true });
   a = await submit(page);
   check('register: under 13 is refused (the age gate), with the reason on the date', a.page === 'register' && a.bad === 'birthDate' && /13/.test(a.errs.birthDate), JSON.stringify(a.errs));
   await fillReg(page, { birth: iso(yearsAgo(25)), terms: false });
@@ -231,6 +239,13 @@ try {
   await page.keyboard.press('Escape'); await sleep(200);
   check('terms: Esc closes the reader, the form is kept', !(await page.isVisible('#legal')) && (await page.inputValue('#g-form input[name=username]')) === 'Perseus_7');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await page.fill('#g-form input[name=password2]', 'Gorgon-shield-77');
+  await page.fill('#g-form input[name=inviteCode]', 'SHORT');
+  a = await submit(page);
+  check('register: a code that is not 8 letters and digits is refused on the field', a.page === 'register' && a.bad === 'inviteCode' && /8/.test(a.errs.inviteCode), JSON.stringify(a.errs));
+  await page.fill('#g-form input[name=inviteCode]', 'ZZZZZZZZ');
+  a = await submit(page);
+  check('register: a code the server does not know: no account, the message names the invitation code', a.page === 'register' && /invitation code/i.test(a.msg) && !fa.byName('perseus_7'), a.msg);
+  await page.fill('#g-form input[name=inviteCode]', INV.reg.toLowerCase());
   await page.click('#g-form .g-go');
   a = await signedIn(page);
   check('register: success -> the launcher, the account name and Log out in the footer', a.main && a.name === 'Perseus_7' && a.logout, a.name);
@@ -238,6 +253,7 @@ try {
   check('grid: the launcher\'s own screen after sign-in has the same 16 px outer margins', mg.ok, JSON.stringify(mg));
   const per = fa.byName('perseus_7');
   check('register: the server got the date of birth, the gender and the accepted terms version', per && per.profile.gender === 'male' && per.profile.terms_version === TERMS && !!per.profile.terms_accepted_at && per.email === 'perseus@example.com');
+  check('register: the invitation code went along as invite_code (upper case) and is used up', fa.log.filter((l) => l.path === '/auth/v1/signup').pop().body.data.invite_code === INV.reg && fa.codes.get(INV.reg) === per.id);
   const rec = fs.existsSync(vault(ud)) ? JSON.parse(fs.readFileSync(vault(ud), 'utf8')) : null;
   const mode = fs.existsSync(vault(ud)) ? (fs.statSync(vault(ud)).mode & 0o777).toString(8) : '';
   check('remember me (on): the session is kept in account.dat (OS-encrypted when the OS offers it, else a 0600 file; no password)', rec && rec.v === 1 && mode === '600' && (rec.enc === 'os' ? !/rt_/.test(rec.data) : /rt_/.test(rec.data)) && !/Gorgon-shield/.test(JSON.stringify(rec)), rec ? `${rec.enc}/${rec.mode} ${mode}` : 'no file');
@@ -271,7 +287,7 @@ try {
   await page.fill('#g-form input[name=identifier]', 'Old_Timer'); await page.fill('#g-form input[name=password]', 'old-timer-pass1');
   await page.click('#g-form .g-go');
   a = await onPage(page, 'finish');
-  check('finish: an older account (by username) must finish its account first; the username is not asked', a.user === 0);
+  check('finish: an older account (by username) must finish its account first; the username is not asked, nor a code (it is let in)', a.user === 0 && a.invite === 0);
   a = await submit(page);
   check('finish: date, gender and the terms are required', ['birthDate', 'gender', 'acceptTerms'].every((f) => a.bad.split(',').includes(f)), a.bad);
   await fillReg(page, { birth: iso(yearsAgo(30)), gender: 'other', terms: true });
@@ -284,14 +300,20 @@ try {
   await page.click('#g-alt .g-soc.google');
   a = await onPage(page, 'finish');
   check('Google: through the browser and back (PKCE), a new account must finish: username asked', a.user === 1);
+  check('Google: ... and the invitation code (needs_invite), before everything else', a.invite === 1 && await page.evaluate(() => document.querySelector('#g-form .g-fld')?.dataset.f === 'inviteCode'));
   await shot(page, 'finish-en');
+  a = await submit(page);
+  check('Google finish: the code is required with the other fields', a.bad.split(',').includes('inviteCode'), a.bad);
+  await page.fill('#g-form input[name=inviteCode]', INV.google.toLowerCase());
   await page.fill('#g-form input[name=username]', 'Selene'); // taken
   await fillReg(page, { birth: iso(yearsAgo(20)), gender: 'female', terms: true });
   a = await submit(page);
   check('Google finish: a taken username is refused', a.page === 'finish' && /username/.test(a.bad), a.bad + ' ' + a.msg);
+  check('Google finish: the code was not spent on a refused form', fa.codes.get(INV.google) === null);
   await page.fill('#g-form input[name=username]', 'Gaia_Player');
   await page.click('#g-form .g-go');
   a = await signedIn(page);
+  check('Google finish: redeem_invite was called with the code, and the code is used up', fa.redeems && fa.redeems.at(-1) === INV.google && fa.codes.get(INV.google) === fa.byName('gaia_player').id);
   check('Google finish: done -> the launcher as the new name', a.name === 'Gaia_Player');
   await page.click('#logout'); await onPage(page, 'signin');
 
@@ -342,7 +364,7 @@ try {
   let g = await genderRow(page);
   check('register (es): Hombre | Mujer exactly as wide as "Otro / prefiero no decirlo"', g.ok, g.detail);
   await setLang(page, 'en'); await onPage(page, 'register');
-  await fillReg(page, { username: 'Ariadne_3', email: 'ariadne@example.com', password: 'Labyrinth-thread-5', password2: 'Labyrinth-thread-5', birth: iso(yearsAgo(22)), gender: 'female', terms: true });
+  await fillReg(page, { invite: INV.confirm, username: 'Ariadne_3', email: 'ariadne@example.com', password: 'Labyrinth-thread-5', password2: 'Labyrinth-thread-5', birth: iso(yearsAgo(22)), gender: 'female', terms: true });
   await page.click('#g-form .g-go');
   a = await onPage(page, 'confirm');
   const cp = () => page.evaluate(() => ({ h: document.querySelector('#g-h').textContent, sub: document.querySelector('#g-sub').textContent, code: document.querySelectorAll('#g-form .g-otp-d').length === 6,

@@ -25,6 +25,9 @@ const M = {
   TERMS_OUTDATED: ['התנאים התעדכנו. צריך לאשר את הגרסה החדשה.', 'The terms were updated. Please accept the new version.', 'Los términos se actualizaron. Acepta la nueva versión.'],
   PROFILE_INCOMPLETE: ['צריך להשלים את פרטי החשבון לפני שמשחקים.', 'Finish your account before you play.', 'Completa tu cuenta antes de jugar.'],
   NO_PROFILE: ['צריך להשלים את פרטי החשבון לפני שמשחקים.', 'Finish your account before you play.', 'Completa tu cuenta antes de jugar.'],
+  // the invitation code (20261116120000_invite_codes.sql): no account without one in the beta
+  INVITE_REQUIRED: ['צריך קוד הזמנה כדי ליצור חשבון.', 'An invitation code is required to make an account.', 'Hace falta un código de invitación para crear una cuenta.'],
+  INVITE_INVALID: ['קוד ההזמנה לא תקין או שכבר נוצל. הקוד בן 8 אותיות וספרות.', 'That invitation code is not valid, or it was already used. A code has 8 letters and digits.', 'Ese código de invitación no es válido o ya se usó. Un código tiene 8 letras y cifras.'],
   PASSWORD_EMPTY: ['צריך למלא סיסמה.', 'Enter a password.', 'Escribe una contraseña.'],
   PASSWORD_SHORT: [`הסיסמה צריכה להיות באורך ${PASSWORD.min} תווים לפחות.`, `The password needs at least ${PASSWORD.min} characters.`, `La contraseña necesita al menos ${PASSWORD.min} caracteres.`],
   PASSWORD_LONG: ['הסיסמה ארוכה מדי.', 'That password is too long.', 'Esa contraseña es demasiado larga.'],
@@ -32,7 +35,7 @@ const M = {
   PASSWORD_MISMATCH: ['שתי הסיסמאות לא זהות.', 'The two passwords are not the same.', 'Las dos contraseñas no coinciden.'],
   RATE_LIMITED: ['יותר מדי ניסיונות. כדאי לחכות כמה דקות ולנסות שוב.', 'Too many tries. Wait a few minutes and try again.', 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo.'],
   SESSION_EXPIRED: ['החיבור פג. צריך להיכנס שוב.', 'The session has ended. Please sign in again.', 'La sesión ha terminado. Vuelve a iniciar sesión.'],
-  SIGNUP_REJECTED: ['השרת לא קיבל את שם המשתמש הזה. אפשר לנסות שם אחר.', 'The server did not accept that username. Try another one.', 'El servidor no aceptó ese nombre de usuario. Prueba con otro.'],
+  SIGNUP_REJECTED: ['השרת לא קיבל את שם המשתמש או את קוד ההזמנה. כדאי לבדוק את הקוד או לנסות שם אחר.', 'The server did not accept that username or invitation code. Check the code or try another name.', 'El servidor no aceptó ese usuario o código de invitación. Revisa el código o prueba con otro nombre.'],
   SIGNUP_CLOSED: ['ההרשמה סגורה כרגע.', 'Registration is closed right now.', 'El registro está cerrado ahora.'],
   EMAIL_CONFIRM_ON: ['השרת עוד מבקש אישור במייל. צריך לכבות את Confirm email בהגדרות של Supabase.', 'The server still asks for email confirmation. "Confirm email" must be turned off in the Supabase settings.', 'El servidor todavía pide confirmación por correo. Hay que desactivar "Confirm email" en los ajustes de Supabase.'],
   ACCOUNT_ADDRESS_REJECTED: ['השרת לא קיבל את הכתובת הפנימית של החשבון. צריך לעדכן את המפתחים.', 'The server rejected the account\'s internal address. Please tell the developers.', 'El servidor rechazó la dirección interna de la cuenta. Avisa a los desarrolladores.'],

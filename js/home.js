@@ -13,6 +13,7 @@ import { PLACES, HALF } from './terrain.js';
 import { LANG } from './i18n.js';
 import { createScene, renderV, LOOP } from './homescene.js';
 import { errorText } from './online/messages.js';
+import { cleanInvite } from './online/client.js';
 import { USERNAME } from './online/names.js';
 import { LEGAL, legalFill } from './online/legal.js';
 
@@ -55,6 +56,9 @@ const S = {
   onNeed: ['צריך למלא שם משתמש וסיסמה', 'Enter a username and a password', 'Escribe un usuario y una contraseña'],
   onFoot: ['גרסת בטא: המשחק המקוון בבנייה', 'Beta: online play is being built', 'Beta: el juego en línea está en construcción'],
   onRegTitle: ['יצירת חשבון', 'Create an account', 'Crear una cuenta'],
+  onInvite: ['קוד הזמנה', 'Invitation code', 'Código de invitación'],
+  onInviteHint: ['8 אותיות וספרות', '8 letters and digits', '8 letras y cifras'],
+  onNeedInvite: ['צריך למלא קוד הזמנה', 'Enter your invitation code', 'Escribe tu código de invitación'],
   onPass2: ['הסיסמה שוב', 'Password again', 'Repite la contraseña'],
   onCreate: ['ליצור חשבון', 'Create account', 'Crear cuenta'],
   onToReg: ['ליצור חשבון חדש', 'Create an account', 'Crear una cuenta'],
@@ -184,7 +188,7 @@ export function createHome(root, opts) {
   };
 
   const st = { screen: 'loading', slots: [], del: null, cloud: false,
-    on: { view: 'signin', busy: false, msg: '', kind: '', u: '', fin: null, terms: false } }; // online: signin | register | restoring | finish | in
+    on: { view: 'signin', busy: false, msg: '', kind: '', u: '', inv: '', fin: null, terms: false } }; // online: signin | register | restoring | finish | in
   const saves = () => st.slots.filter((s) => s.data).sort((a, b) => (b.data.t || 0) - (a.data.t || 0)); // newest first
   const pic = (s) => opts.thumb?.(s.n) || panelPic(summaryOf(s.data).ch);
   const areaTxt = (m) => (m.area ? L2(m.area.he, m.area.en) : '');
@@ -252,6 +256,7 @@ export function createHome(root, opts) {
       const reg = o.view === 'register';
       card = `<form class="login${reg ? ' reg' : ''}" novalidate autocomplete="on">
         <div class="ohead"><div class="orow">${badge}<button type="button" class="olink" data-a="${reg ? 'tosignin' : 'toreg'}">${tx(reg ? 'onToIn' : 'onToReg')}</button></div><b>${tx(reg ? 'onRegTitle' : 'onTitle')}</b></div>
+        ${reg ? inviteField(o.inv) : ''}
         <label class="fld"><span>${tx('onUser')}${reg ? ` <i class="ohint">· ${tx('onUserHint')}</i>` : ''}</span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" autocapitalize="off" maxlength="32" dir="auto" value="${esc(o.u)}"></label>
         <label class="fld"><span>${tx('onPass')}</span><input class="in" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" maxlength="72" dir="auto"></label>
         ${reg ? `<label class="fld"><span>${tx('onPass2')}</span><input class="in" name="password2" type="password" autocomplete="new-password" maxlength="72" dir="auto"></label>` : ''}
@@ -260,6 +265,8 @@ export function createHome(root, opts) {
     }
     return `<div class="rail online">${card}${list}${foot}</div>`;
   }
+  // the invitation code (BETA): 8 letters and digits, capitals, no spaces; left to right in every language
+  const inviteField = (v) => `<label class="fld" data-f="invite"><span>${tx('onInvite')} <i class="ohint">· ${tx('onInviteHint')}</i></span><input class="in oinvite" name="invite" type="text" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="16" dir="ltr" style="text-transform:uppercase;letter-spacing:.18em" value="${esc(v || '')}"></label>`;
   // "finish your account": the account may not play online until it has these (the server refuses it otherwise)
   function finishCard(msg, badge) {
     const u = opts.auth?.user || {}, d = st.on.fin || {};
@@ -274,6 +281,7 @@ export function createHome(root, opts) {
     const docs = st.on.terms ? `<div class="oterms" tabindex="0">${['terms', 'privacy'].map((k) => { const x = LEGAL.docs[k][L3]; return `<h4>${esc(x.title)}</h4><p>${esc(legalFill(x.intro))}</p>${x.sections.map(([h, ps]) => `<h5>${esc(h)}</h5>${ps.map((q) => `<p>${esc(legalFill(q))}</p>`).join('')}`).join('')}`; }).join('')}</div>` : '';
     return `<form class="login fin" novalidate autocomplete="off">
       <div class="ohead">${badge}<b>${tx('onFinTitle')}</b></div><p class="osoon">${tx(u.problem === 'TERMS_OUTDATED' ? 'onFinTerms' : 'onFinSub')}</p>
+      ${u.needInvite ? inviteField(d.invite) : ''}
       ${u.needUsername ? `<label class="fld"><span>${tx('onUser')} <i class="ohint">· ${tx('onUserHint')}</i></span><input class="in" name="username" type="text" autocomplete="username" spellcheck="false" maxlength="32" dir="auto" value="${esc(d.username || '')}"></label>` : ''}
       <div class="fld" data-f="birth"><span>${tx('onBirth')}</span><div class="obirth">
         <select class="in" name="bd" aria-label="${tx('onDay')}"${lock}><option value="">${tx('onDay')}</option>${days}</select>
@@ -288,14 +296,15 @@ export function createHome(root, opts) {
   function finRead(f) {
     const v = (n) => f.elements[n]?.value || '';
     const u = opts.auth?.user || {};
-    return { username: v('username').trim(), birth: u.birthDate || (v('by') && v('bm') && v('bd') ? `${v('by')}-${v('bm')}-${v('bd')}` : ''), gender: v('gender'), terms: !!f.elements.terms?.checked };
+    return { invite: cleanInvite(v('invite')), username: v('username').trim(), birth: u.birthDate || (v('by') && v('bm') && v('bd') ? `${v('by')}-${v('bm')}-${v('bd')}` : ''), gender: v('gender'), terms: !!f.elements.terms?.checked };
   }
   async function submitFinish(f) {
     const d = st.on.fin = finRead(f);
     const bad = (sel) => f.querySelector(sel)?.closest('.fld')?.classList.add('bad');
     for (const x of f.querySelectorAll('.fld.bad')) x.classList.remove('bad');
     let code = null;
-    if (opts.auth?.user?.needUsername && !d.username) { code = 'USERNAME_INVALID:EMPTY'; bad('[name=username]'); }
+    if (opts.auth?.user?.needInvite && !d.invite) { code = 'INVITE_REQUIRED'; bad('[name=invite]'); }
+    else if (opts.auth?.user?.needUsername && !d.username) { code = 'USERNAME_INVALID:EMPTY'; bad('[name=username]'); }
     else if (!d.birth) { code = 'BIRTH_DATE_INVALID'; bad('[name=bd]'); }
     else if (!d.gender) { code = 'GENDER_INVALID'; bad('[name=gender]'); }
     else if (!d.terms) { code = 'TERMS_REQUIRED'; bad('[name=terms]'); }
@@ -304,14 +313,14 @@ export function createHome(root, opts) {
     const btn = f.querySelector('[data-a=login]'); btn.disabled = true; btn.setAttribute('aria-busy', 'true');
     onlineMsg(tx('onBusyFin'), '');
     try {
-      const user = await opts.auth.completeProfile({ username: d.username, birthDate: d.birth, gender: d.gender, acceptTerms: d.terms });
+      const user = await opts.auth.completeProfile({ username: d.username, birthDate: d.birth, gender: d.gender, acceptTerms: d.terms, inviteCode: d.invite });
       if (!el.isConnected) return;
       if (user?.complete) onlineView('in'); else { st.on.busy = false; btn.disabled = false; onlineMsg(errorText(user?.problem || 'PROFILE_INCOMPLETE', LANG), 'err'); }
     } catch (e) {
       if (!el.isConnected) return;
       st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
       const c = e?.code || '';
-      if (/^USERNAME/.test(c)) bad('[name=username]'); else if (/BIRTH|TOO_YOUNG/.test(c)) bad('[name=bd]'); else if (/GENDER/.test(c)) bad('[name=gender]'); else if (/TERMS/.test(c)) bad('[name=terms]');
+      if (/^INVITE/.test(c)) bad('[name=invite]'); else if (/^USERNAME/.test(c)) bad('[name=username]'); else if (/BIRTH|TOO_YOUNG/.test(c)) bad('[name=bd]'); else if (/GENDER/.test(c)) bad('[name=gender]'); else if (/TERMS/.test(c)) bad('[name=terms]');
       onlineMsg(errorText(e, LANG), 'err'); opts.sfx?.('ui', .5);
     }
   }
@@ -320,7 +329,7 @@ export function createHome(root, opts) {
 
   function onlineView(view, { msg = '', kind = '', focus } = {}) {
     if (view === 'in' && opts.onSignedIn) return finish(() => opts.onSignedIn({ msg, kind })); // Phase C: the sanctuary (js/online/sanctuary.js, via main.js)
-    const f = scene.querySelector('form.login'); if (f?.username) st.on.u = f.username.value.trim();
+    const f = scene.querySelector('form.login'); if (f?.username) st.on.u = f.username.value.trim(); if (f?.invite) st.on.inv = cleanInvite(f.invite.value);
     Object.assign(st.on, { view, msg, kind, busy: false }); render();
     focusAt(scene.querySelector(focus || (view === 'in' ? '[data-a=signout]' : view === 'restoring' ? '[data-a=settings]' : '.in:not([disabled])')));
   }
@@ -328,10 +337,11 @@ export function createHome(root, opts) {
   async function submit() {
     const f = scene.querySelector('form.login'); if (!f || st.on.busy) return;
     if (st.on.view === 'finish') return submitFinish(f);
-    const reg = st.on.view === 'register', u = f.username, p = f.password, p2 = f.password2 || null;
-    const fields = [u, p, p2].filter(Boolean), empty = fields.filter((i) => (i === u ? !i.value.trim() : !i.value));
+    const reg = st.on.view === 'register', u = f.username, p = f.password, p2 = f.password2 || null, inv = reg ? f.invite : null;
+    const fields = [inv, u, p, p2].filter(Boolean), empty = fields.filter((i) => (i === inv ? !cleanInvite(i.value) : i === u ? !i.value.trim() : !i.value));
     for (const i of fields) i.closest('.fld').classList.toggle('bad', empty.includes(i));
-    if (empty.length) { onlineMsg(tx('onNeed'), 'err'); focusAt(empty[0]); opts.sfx?.('ui', .5); return; }
+    if (inv) st.on.inv = cleanInvite(inv.value);
+    if (empty.length) { onlineMsg(tx(empty[0] === inv ? 'onNeedInvite' : 'onNeed'), 'err'); focusAt(empty[0]); opts.sfx?.('ui', .5); return; }
     if (reg && p.value !== p2.value) { p2.closest('.fld').classList.add('bad'); onlineMsg(errorText('PASSWORD_MISMATCH', LANG), 'err'); p2.value = ''; focusAt(p2); opts.sfx?.('ui', .5); return; }
     opts.sfx?.('ui');
     st.on.u = u.value.trim(); st.on.busy = true;
@@ -339,7 +349,7 @@ export function createHome(root, opts) {
     onlineMsg(tx(reg ? 'onBusyReg' : 'onBusyIn'), '');
     try {
       if (!opts.auth) throw Object.assign(new Error('NOT_CONFIGURED'), { code: 'NOT_CONFIGURED' });
-      if (reg) await opts.auth.register(u.value, p.value); else await opts.auth.signIn(u.value, p.value);
+      if (reg) await opts.auth.register(u.value, p.value, inv.value); else await opts.auth.signIn(u.value, p.value);
       if (!el.isConnected) return;
       onlineView(nextView(), reg ? { msg: tx('onMade'), kind: 'ok' } : {});
     } catch (e) {
@@ -347,7 +357,7 @@ export function createHome(root, opts) {
       st.on.busy = false; btn.disabled = false; btn.removeAttribute('aria-busy');
       onlineMsg(errorText(e, LANG), 'err'); opts.sfx?.('ui', .5);
       const c = e?.code || '';
-      const bad = /^USERNAME/.test(c) ? u : /^PASSWORD|BAD_CREDENTIALS/.test(c) ? p : null;
+      const bad = /^INVITE/.test(c) ? inv : /^USERNAME/.test(c) ? u : /^PASSWORD|BAD_CREDENTIALS/.test(c) ? p : null;
       if (bad) { bad.closest('.fld').classList.add('bad'); if (bad === p) { p.value = ''; if (p2) p2.value = ''; } focusAt(bad); } else if (!scene.contains(document.activeElement)) focusAt(btn); // (else the focus stays where it was: Enter tries again)
     }
   }
