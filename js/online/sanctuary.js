@@ -35,6 +35,8 @@ import { normName } from './names.js';
 import { uploadPortrait } from './portrait.js';
 import { openCreator } from './creator.js';
 import { safeAppearance } from './appearance.js';
+import { isFlightId } from '../catalog.js'; // (STAFF thread: winged heroes fly on the select)
+import { registerStaffItems } from './staffitems.js';
 // the way a hero fights (the weapon chosen at the start), shown beside its level
 const fightStyle = (c) => ot(safeAppearance(c.appearance).weapon);
 
@@ -69,6 +71,7 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // at x 464, y 286 of the harbour's 640 x 360: the temple stands a little toward the open sea from her and a little lower
 // than her ground line, so the whole pediment shows (Roy 26.10), its far end at the screen's edge.
 export const LAYOUT = { geo: { tx: 414, sy: 324, k: 1.8, hill: true }, hk: .96 };
+export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
 // size: the canvas in pixels; frame: metres from the feet up that fit its height (the whole figure, an upright spear too)
@@ -138,6 +141,7 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
 // onSignOut(), onEnter(row), busy() -> true while a game window (settings) is open over it, select: an id to choose,
 // notice: { text, kind } to show first, hour: a forced hour (tests, screenshots), still: no motion
 export function openSanctuary(root, opts) {
+  registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
   const G = LAYOUT.geo, B = templeBox(G);
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct';
   el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
@@ -182,9 +186,19 @@ export function openSanctuary(root, opts) {
   });
   // (tests and pictures: each hero's pose, its rig, and the hero drawn at a point s of the change to its stance)
   Object.defineProperty(heroesEl, '__sp', { value: { pose: (i) => poseOf(st.rigs[i]?.r), rig: (i) => st.rigs[i]?.r || null,
-    at: (i, s, steps = 1) => { const r = st.rigs[i]?.r; if (!r) return null; poseAt(r, s, steps); r.root.rotation.y = FACING; HS.draw(r, cv[i]); return poseOf(r); } } });
+    at: (i, s, steps = 1) => { const r = st.rigs[i]?.r; if (!r) return null; poseAt(r, s, steps); r.root.rotation.y = FACING; drawOn(i, r); return poseOf(r); } } });
+  // STAFF thread (Roy 31.10): a winged hero flies on the select (selectposes.js flyLegs over the game's hover); its canvas is
+  // a taller, wider one at the same scale, so the lift and the wings are not cut off (made at the first winged hero)
+  let HSW = null;
+  const stageOf = (r) => { if (!r?.wings?.length || r.wingFlight === false) return HS; return (HSW ||= heroStage({ size: [Math.round(72 * LAYOUT.hk * WINGED.w), Math.round(128 * LAYOUT.hk * WINGED.h)], frame: 2.46 * WINGED.h })); };
+  function fitHero(i, S) {
+    const c = cv[i]; c.dataset.stage = S === HS ? '' : 'winged';
+    if (c.width !== S.size[0] || c.height !== S.size[1]) { c.width = S.size[0]; c.height = S.size[1]; c.style.width = S.size[0] * 2 + 'px'; c.style.height = S.size[1] * 2 + 'px'; }
+    c.style.left = (at.x(i) - S.size[0]) + 'px'; c.style.top = (at.feet - S.foot * 2) + 'px';
+  }
+  const drawOn = (i, r) => { const S = stageOf(r); fitHero(i, S); S.draw(r, cv[i]); };
   function place() {
-    cv.forEach((c, i) => { c.style.left = (at.x(i) - HS.size[0]) + 'px'; c.style.top = (at.feet - HS.foot * 2) + 'px'; });
+    cv.forEach((c, i) => fitHero(i, stageOf(st.rigs[i]?.r)));
   }
   function rigFor(i) {
     const ch = st.chars[i];
@@ -203,10 +217,10 @@ export function openSanctuary(root, opts) {
   function drawHero(i) {
     const c = cv[i], r = rigFor(i);
     heroClass(i);
-    if (!r) { c.getContext('2d').clearRect(0, 0, c.width, c.height); return; }
+    if (!r) { c.getContext('2d').clearRect(0, 0, c.width, c.height); fitHero(i, HS); return; }
     if (still) selectPose(r, 0, i === st.sel, { still: true }); // (no motion: a change of choice at once)
     r.root.rotation.y = FACING; c.dataset.yaw = r.root.rotation.y.toFixed(3); // (the turn it was drawn at, for the tests)
-    HS.draw(r, c);
+    drawOn(i, r);
   }
   const drawHeroes = () => { for (let i = 0; i < SLOTS; i++) drawHero(i); };
 
@@ -223,8 +237,10 @@ export function openSanctuary(root, opts) {
   // the window over a place, clear of the head: the name and level; the chosen one's also holds Enter world (a click on a
   // window chooses its place, as the place itself does); an empty place has none, only the "+" on the place itself; in delete mode each hero's
   // window has a box to mark it
+  // (STAFF thread: a hero on flight wings floats ~.45 m up, selectposes.js; its window goes up with it, clear of the head)
+  const flyUp = (ch) => { try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * WINGED.up) : 0; } catch { return 0; } };
   function winHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 12)}`;
+    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 12 - flyUp(ch))}`;
     if (!ch) return ''; // an empty place shows only its "+" (Roy 31.10: no "New hero" window over it)
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
     if (st.del) { const mk = marked(i); return `<div class="swin dmode${sel}${mk ? ' marked' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true"><span class="mbox">${mk ? icon('check') : ''}</span>${inner}</div>`; }
@@ -389,7 +405,7 @@ export function openSanctuary(root, opts) {
   function finish(fn) {
     if (leaving) return; leaving = true;
     removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKeyUp, true); removeEventListener('pointerup', holdStop); removeEventListener('resize', fit);
-    st.creator?.destroy(); for (const x of st.rigs) if (x) dropHero(x.r); HS.dispose();
+    st.creator?.destroy(); for (const x of st.rigs) if (x) dropHero(x.r); HS.dispose(); HSW?.dispose();
     el.remove(); fn?.();
   }
   function enter() {
@@ -546,7 +562,7 @@ export function openSanctuary(root, opts) {
       const d = Math.min(.2, (now - lastHero) / 1000);
       for (let i = 0; i < SLOTS; i++) {
         const r = st.rigs[i]?.r; if (!r || !st.chars[i]) continue;
-        selectPose(r, d, i === st.sel); r.root.rotation.y = FACING; HS.draw(r, cv[i]);
+        selectPose(r, d, i === st.sel); r.root.rotation.y = FACING; drawOn(i, r);
       }
       lastHero = now;
     }

@@ -248,13 +248,13 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   const offNeed = (id) => { const j = job(), G = GEAR[id]; if (!j || G?.slot !== 'shield' || offJob(id) !== j) return null; const k = JOB_STATS[j].secondary; return { stat: k, need: weaponNeed(itemLevel(G), G.rarity === 'legendary'), have: (S.alloc[k] | 0) + (J.gearStat?.(k) || 0) }; };
   J.gearWeak = (id) => { const n = offNeed(id); return !!n && n.have < n.need; };
   J.weakText = (id) => { const n = J.weaponNeed(id) || (J.gearWeak(id) ? offNeed(id) : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : ''; };
-  J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j); };
+  J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j) && !g.staffWardrobe?.(); }; // (STAFF: every weapon is a GM's / an admin's own, online/staff.js)
   // the multiplier on a hit (main.js hitEnemy and skillcore.js's damage over time, through g.statDamage)
   J.hitMul = (x = {}) => {
     const j = job(); if (!H || !j) return 1; // (no job yet: StatPower from the highest stat, on everything)
     const b = H.bonus.power || 0, ratio = (levelPower(H.level) + b) / Math.max(.01, S.power() + b);
     let k = 1;
-    if (!weaponFits(H.weapon, j)) k = ratio * .6;                       // another job's weapon: the level's power x .6 (decision 7)
+    if (!weaponFits(H.weapon, j) && !g.staffWardrobe?.()) k = ratio * .6;                       // another job's weapon: the level's power x .6 (decision 7)
     else if (j === 'mage' && !x.skill) k = ratio;                         // a mage's basic blow: INT does not touch it (3.4)
     if (J.weaponWeak()) {                                                 // a job weapon over her secondary stat: 50% (3.8)
       k *= .5;
@@ -287,8 +287,8 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
   J.skillLock = (id) => {
     const j = job(); if (!j || !SKILLS[id] || SKILLS[id].mount) return null;
     const ov = JOB_SKILLS[id];
-    if (ov) { if (ov.job !== j) return 'job'; if (ov.tier > tierOf(j)) return 'tier'; if (ov.path && ov.path !== pathOf(j)) return 'path'; }
-    if (J.offJob()) return 'weapon';
+    if (ov && !g.staffWardrobe?.()) { if (ov.job !== j) return 'job'; if (ov.tier > tierOf(j)) return 'tier'; if (ov.path && ov.path !== pathOf(j)) return 'path'; }
+    if (J.offJob()) return 'weapon'; // (STAFF, online/staff.js: a GM / an admin uses every job's skills: /skill)
     if (ov?.needs === 'bow' && !J.arrowsOn?.()) return 'arrows'; // spec 6.2a: a bow skill needs the bow AND arrows on (jobarms.js)
     return null;
   };

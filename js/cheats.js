@@ -10,7 +10,8 @@ import { WEAPONS, GEAR, SKILLS, withGrade } from './weapons.js';
 import { MAX_LEVEL } from './progress.js';
 import { isOnline } from './mode.js';
 import { runDrop, helpLines } from './admindrop.js'; // Roy 29.10: /drop and /? in the Codes field
-// BETA ONLINE (Roy 26.10): no cheat codes online. The pause menu does not offer Codes there (main.js), a code typed anyway
+import { isAdmin, staffRpc } from './online/staffrole.js'; // STAFF (Roy 31.10): online, an unlocked admin has every code (the server says yes to each)
+// BETA ONLINE (Roy 26.10): no cheat codes online (Roy 31.10: but for an unlocked admin, onlineCode below). The pause menu does not offer Codes there (main.js), a code typed anyway
 // is unknown, and no code is ever on (even one carried in a save). Online GM powers come later, through chat, and every
 // one of them is checked on the server against the account's admin flag (server/supabase: admin_unlock, require_admin).
 const ONLINE = isOnline();
@@ -66,21 +67,37 @@ export const CX = {
   mapAll: L('<b>כל המפה גלויה.</b> פתחי אותה עם M.', '<b>The whole map is revealed.</b> Open it with M.'),
 };
 export const SPEED_K = 10;
-export const cheatOn = (g, id) => !ONLINE && !!g.flags?.cheats?.[id];
+// STAFF (Roy 31.10, "the admin needs permissions for all the codes"): online, a code is on only for an unlocked admin (the
+// server's answer, js/online/staffrole.js); a code carried in anyone else's save does nothing
+export const cheatOn = (g, id) => (!ONLINE || isAdmin()) && !!g.flags?.cheats?.[id];
 export const activeCheats = (g) => Object.entries(CODES).filter(([, c]) => cheatOn(g, c.id)).map(([code, c]) => ({ code, id: c.id, name: c.name }));
 
 // toggles the code's cheat; returns {known, on, name, code}; a line that starts with "/" is a command (Roy 29.10, admindrop.js):
 // "/?" lists the codes and the commands, "/drop <name> [count]" drops any item at her feet; it returns {known, once, msg, bad}
 export function enterCode(g, raw) {
   if (!ONLINE && /^\s*\//.test(String(raw))) return command(g, String(raw).trim());
-  const code = String(raw).trim().toUpperCase(), c = ONLINE ? null : CODES[code];
+  if (ONLINE) return onlineCode(g, raw);
+  const code = String(raw).trim().toUpperCase(), c = CODES[code];
   if (!c) return { known: false };
+  return toggle(g, c, code);
+}
+function toggle(g, c, code) {
   if (c.once) { c.on?.(g); g.autosave?.(); return { known: true, on: true, once: true, name: c.name, code }; }
   const all = g.flags.cheats ||= {};
   if (all[c.id]) delete all[c.id]; else { all[c.id] = 1; c.on?.(g); }
   if (!Object.keys(all).length) delete g.flags.cheats;
   g.autosave?.();
   return { known: true, on: cheatOn(g, c.id), name: c.name, code };
+}
+// online (STAFF, Roy 31.10): only for an unlocked admin, and only once the server said yes (rpc admin_code: it checks the admin
+// again, logs the code and sets MAX's level 300 itself). A promise of the same answer as offline (ui.js codesPanel waits)
+export const CODE_NET = { denied: L('רק אדמין שפתח את מצב האדמין יכול להשתמש בקודים.', 'Only an unlocked admin can use codes.'), net: L('אין חיבור לשרת, אז הקוד לא הופעל.', 'No connection to the server, so the code was not used.') };
+function onlineCode(g, raw) {
+  const code = String(raw).trim().toUpperCase(), c = CODES[code];
+  if (!isAdmin() || /^\//.test(code) || !c) return { known: false };
+  return staffRpc('admin_code', { p_id: g.onlineChar?.id ?? null, p_code: code })
+    .then((r) => (r?.ok ? toggle(g, c, code) : { known: true, once: true, bad: true, msg: CODE_NET.denied }))
+    .catch((e) => ({ known: true, once: true, bad: true, msg: e?.code === 'NOT_ADMIN' ? CODE_NET.denied : CODE_NET.net }));
 }
 
 function command(g, line) {

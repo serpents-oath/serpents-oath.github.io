@@ -15,6 +15,7 @@ import { WEAPONS, GEAR, makeWeapon, makeGearModel, forgedWeapon, itemOf } from '
 import { PAL } from '../pxart.js';
 import { SKIN_HEX, HAIR_TONES, hairColorOf, WEAPON_ITEM, OUTFIT_DRESS, OUTFIT_ITEM, LEGACY_OUTFIT_ITEM, EYE_HEX, eyesOf, eyeColorOf, safeAppearance } from './appearance.js';
 import { registerStarterAxe } from './axe.js';
+import { registerStaffItems } from './staffitems.js'; // (STAFF, Roy 31.10: a staff hero's Seraph set is drawn in her pictures too)
 
 const PI = Math.PI;
 // the parts a builder adds: every new object whose parent was already there
@@ -202,6 +203,7 @@ export function wearGear(r, gear, worn = {}) {
   return out;
 }
 export function dressHero(r, { gear, weapon } = {}) {
+  registerStaffItems();
   const has = {}; for (const slot of GEAR_SLOTS) if (gearPiece(gear?.[slot], slot)) has[slot] = gear[slot];
   wearGear(r, has, {});
   if (weapon && (WEAPONS[weapon] || forgedWeapon(weapon))) { try { equipWeapon(r, makeWeapon(weapon), (WEAPONS[weapon] || forgedWeapon(weapon))?.style || 'blade'); r.weaponId = weapon; } catch (e) { console.warn('weapon', weapon, e); } }

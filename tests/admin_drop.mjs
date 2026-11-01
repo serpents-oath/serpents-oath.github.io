@@ -244,16 +244,16 @@ if (want('online')) {
     await N.cmds.get('drop')({ args: 'exp potion 2' });
     const refused = { sys: N.sys.slice(), dropped: __g.pickups.length - n0, calls: N.calls.slice() };
     await N.cmds.get('admin')({ args: 'wrong' }); const wrong = N.sys[N.sys.length - 1];
-    await N.cmds.get('?')({}); const help = N.sys.slice(-5).map((x) => x[0]);
+    await N.cmds.get('?')({}); const helpPlayer = N.sys.slice(-3).map((x) => x[0]), help = A.helpLines({ online: true, staff: true }); // (staff only: js/online/staffrole.js)
     const Y = made(true), n1 = __g.pickups.length;
     await Y.cmds.get('drop')({ args: 'exp potion 2' });
     const L = __g.pickups[__g.pickups.length - 1];
-    return { code, refused, wrong, help, admin: { sys: Y.sys, dropped: __g.pickups.length - n1, id: L?.id, n: L?.n, calls: Y.calls }, codes: !!document.querySelector('#pause .codes'), c0 };
+    return { code, refused, wrong, help, helpPlayer, admin: { sys: Y.sys, dropped: __g.pickups.length - n1, id: L?.id, n: L?.n, calls: Y.calls }, codes: !!document.querySelector('#pause .codes'), c0 };
   });
   ok('online: no cheat code /drop in the Codes path', !o.code.known, o.code);
   ok('online: not admin (the server says so): /drop is refused and drops nothing', o.refused.dropped === 0 && o.refused.calls.includes('is_admin') && o.refused.sys.some(([x, bad]) => bad && /admins only/.test(x)), o.refused);
   ok('online: a wrong /admin code is answered', o.wrong && /Wrong code/.test(o.wrong[0]), o.wrong);
-  ok('online: /? lists /admin and /drop', o.help.some((x) => /\/admin/.test(x)) && o.help.some((x) => /\/drop/.test(x)), o.help);
+  ok('online: /? lists /admin and /drop to staff; a player sees neither (tests/staff.mjs)', o.help.some((x) => /\/admin/.test(x)) && o.help.some((x) => /\/drop/.test(x)) && !o.helpPlayer.some((x) => /\/admin|\/drop/.test(x)), [o.help, o.helpPlayer]);
   ok('online: admin: /drop exp potion 2 drops a stack of 2 at her feet', o.admin.dropped === 1 && o.admin.id === 'exp_potion' && o.admin.n === 2 && /Dropped at your feet/.test(o.admin.sys[0]?.[0]), o.admin);
   await page.waitForFunction((c) => __g.hero.count('exp_potion') >= c + 2, o.c0, { timeout: 120000 }).catch(() => {});
   const r = await page.evaluate(async () => {

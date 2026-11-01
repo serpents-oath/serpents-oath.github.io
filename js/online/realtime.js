@@ -529,7 +529,7 @@ export function createRealtime({ client = defaultClient, vendor = null } = {}) {
         guild_id: p.guild_id !== undefined ? p.guild_id : w.guild_id ?? null, guild_name: p.guild_name !== undefined ? p.guild_name : w.guild_name ?? null,
         guild_emblem: p.guild_emblem !== undefined ? p.guild_emblem : w.guild_emblem ?? null });
       const pr = pres.get(id) || { slow: {} }, f = fast.get(id) || {};
-      const slow = { ...pr.slow }; if ('party_id' in p) slow.party_id = p.party_id; if ('level' in p) slow.level = p.level;
+      const slow = { ...pr.slow }; if ('party_id' in p) slow.party_id = p.party_id; if ('level' in p) slow.level = p.level; for (const k of ['gear', 'weapon']) if (k in p) slow[k] = p[k]; // (STAFF tests: what a fake player wears)
       pres.set(id, { t: now(), zone: p.zone ?? pr.zone ?? zoneOf(g), slow });
       const st = { q: (f.q || 0) + 1, t: now(), x: p.x ?? f.x, y: null, z: p.z ?? f.z, ry: p.facing ?? p.ry ?? f.ry ?? 0, anim: 'idle', hp: p.hp ?? f.hp ?? 0, maxHp: p.maxHp ?? f.maxHp ?? 0, stow: false, zone: p.zone ?? f.zone ?? zoneOf(g), at: performance.now() };
       fast.set(id, st); hooks.onState?.(id, st);

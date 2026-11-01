@@ -37,6 +37,8 @@ import { installJobArcher } from './online/jobs/archer.js'; // BETA ONLINE JOBS 
 import { installJobMobility } from './online/jobs/mobility.js'; import { installMobilityQuest } from './online/jobs/mobility_quest.js'; import { installQuestSkills } from './online/questskills.js'; // BETA ONLINE JOBS (Roy 30.10): each job's own move at its tier 2 (installed below, online only)
 import { installLessons } from './online/lessons.js'; // BETA ONLINE JOBS, the skill economy (Roy 30.10): the lessons and the server's skill fees (installed below, online only)
 import { installSynergy } from './online/synergy.js'; // BETA ONLINE JOBS phase 8: party statuses, reactions, the boss Break gauge, the caps (installed below, online only)
+import { installStaff } from './online/staff.js'; // BETA ONLINE, STAFF (Roy 31.10): installed below, online only
+import { isAdmin as staffAdmin, isStaff as staffAny } from './online/staffrole.js';
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
@@ -884,6 +886,7 @@ if (isOnline()) { installJobWarrior(g, { ui }); installWarriorQuests(g, { ui });
 if (isOnline()) { installJobMobility(g); installMobilityQuest(g, { ui }); installQuestSkills(g); } // BETA ONLINE JOBS (Roy 30.10: "every job its own MOBILITY skill, a skill of job 2"): js/online/jobs/mobility.js, after the four jobs; the only way to them is the Herald's Road (jobs/mobility_quest.js, a 4-stage quest; questskills.js grants a quest's skill)
 if (isOnline()) installLessons(g, { ui }); // BETA ONLINE JOBS, the skill economy phase 1 (Roy 30.10): the 16 lessons of job 2 and g.skillEcon (js/online/lessons.js; skillecon.js the table)
 if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12): shared statuses, reactions, Break, caps (js/online/synergy.js; after every job module it hooks); never in the campaign
+if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
 
 // ---------------- HUD sync ----------------
 let hudKey = '';
@@ -1943,7 +1946,8 @@ function openMap() {
   if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; }
   g.map.open({
     onPick: (wp) => fastTravel(wp),
-    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : null, groundHint: t(CX.tpHint), // code 20
+    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : g.staff?.tpMode && staffAny() ? (x, z) => { g.staff.logTp(x, z); mapTeleport(g, x, z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
+    groundHint: t(CX.tpHint), // code 20
   });
 }
 function closeMap() { ui.closeMap(); clock.getDelta(); clearEdges(); }
@@ -2003,7 +2007,7 @@ function invOpts(tab) {
   return {
     tab: tab || 'weapons', data: invData(),
     onEquip: (id) => {
-      if (!H.canWield(id)) { ui.toast(t(TX.needLevel(WEAPONS[id].minLevel)), 2500); return; }
+      if (!H.canWield(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(WEAPONS[id].minLevel)), 2500); return; } // (lockText: online staff-only pieces, js/online/staff.js)
       g.player.equip(id); H.newWeapons.delete(id); audio.sfxPlay('equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
     },
@@ -2021,7 +2025,7 @@ function invOpts(tab) {
     onToss: (id, n) => g.toss.toss(id, n), tossInfo: (id) => ({ block: g.toss.tossBlock(id), have: g.toss.have(id), valuable: g.toss.valuable(id) }), // Roy 29.10: dragged out of the satchel onto the world (toss.js)
     onEquipGear: (id, slot) => {
       if (MOUNTS[id] || slot === 'mount') { if (!g.vehicles.equipMount(MOUNTS[id] ? id : null)) return false; audio.sfxPlay('equip'); ui.refreshInventory(invData()); autosave(); return; } // round 30: the Mount slot
-      if (id && !H.canWear(id)) { ui.toast(t(TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
+      if (id && !H.canWear(id)) { ui.toast(t(H.lockText?.(id) || TX.needLevel(GEAR[id].minLevel)), 2500); return false; }
       if (!H.wear(id, typeof slot === 'string' ? slot : null)) { if (H.lastRefusal && EQUIP_TEXT[H.lastRefusal]?.he) ui.toast(t(EQUIP_TEXT[H.lastRefusal]), 3200); return false; } // round 33: the hands rule says why
       g.player.wearGear(); audio.sfxPlay(audio.has?.('gear_equip') === false ? 'equip' : 'gear_equip');
       ui.refreshInventory(invData()); syncHud(true); autosave();
@@ -2168,7 +2172,12 @@ function togglePause(tab, mode) {
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages
   if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off
-  if (!home && !isOnline()) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10)
+  if (!home && (!isOnline() || staffAdmin())) o.querySelector('.sync').before(ui.codesPanel({ text: CX, list: () => activeCheats(g), enter: (c) => enterCode(g, c) })); // online: no Codes (Roy 26.10), but for an unlocked admin (Roy 31.10: every code; each one asked of the server, cheats.js)
+  if (!home && isOnline() && staffAny() && g.staff) { // STAFF (Roy 31.10): the Seraph set, for GMs and admins (js/online/staff.js; the server says yes first)
+    const sb = document.createElement('button'); sb.type = 'button'; sb.className = 'slab ghost staffset'; sb.textContent = t(g.staff.text.outfitBtn);
+    sb.onclick = async () => { sb.disabled = true; const r = await g.staff.giveOutfit(); sb.disabled = false; ui.toast(t(r.ok ? g.staff.text.outfit : r.error === 'NOT_STAFF' ? g.staff.text.notStaff : g.staff.text.net), 3500); };
+    o.querySelector('.sync').before(sb);
+  }
   if (!home) o.querySelector('[data-a=quit]').onclick = async () => {
     ui.closeOverlay('pause'); g.leaving = true;
     // BETA ONLINE: leaving saves at once and paints the character's picture again with what it wears (js/online/play.js)

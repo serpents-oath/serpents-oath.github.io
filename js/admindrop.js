@@ -23,6 +23,7 @@ import { MOUNTS } from './mounts.js';
 import { parseId, makeId } from './catalog.js';
 import { L } from './text.js';
 import { t, LANG } from './i18n.js';
+import { isStaff, refreshStaffRole } from './online/staffrole.js'; // STAFF (Roy 31.10): who sees the staff's commands
 
 // a command or a code inside a Hebrew line: a left-to-right embedding (U+202A .. U+202C, with a left-to-right mark at each end),
 // so "/drop" reads as typed and not as "drop/"
@@ -172,9 +173,11 @@ function dropRun(g, args) {
 }
 
 // "/?": the codes (campaign) or the chat's commands (online), one line each
-export function helpLines({ online, codes = [] } = {}) {
+// online (Roy 31.10): a player sees only the players' commands; staff (online/staffrole.js, the server's word) see theirs too
+export function helpLines({ online, codes = [], staff = false, staffHelp = [] } = {}) {
   const out = [t(DROP_TEXT.helpHead)];
-  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, `${t(DROP_TEXT.helpAc)} ${t(DROP_TEXT.adminTag)}`, t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  if (online && !staff) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpHelp)); return out.map(rtl); }
+  if (online) { out.push(t(DROP_TEXT.helpW), t(DROP_TEXT.helpAdmin), `${t(DROP_TEXT.helpDrop)} ${t(DROP_TEXT.adminTag)}`, `${t(DROP_TEXT.helpAc)} ${t(DROP_TEXT.adminTag)}`, ...staffHelp.map((x) => t(x)), t(DROP_TEXT.helpHelp)); return out.map(rtl); }
   out.push(t(DROP_TEXT.helpDrop), t(DROP_TEXT.helpHelp));
   if (codes.length) { out.push(t(DROP_TEXT.helpCodes)); for (const c of codes) out.push(`${C(c.code)}: ${t(c.name)}`); }
   return out.map(rtl);
@@ -194,16 +197,17 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
     return false;
   }
   const say = (lines, bad) => { for (const l of [].concat(lines)) chat.system(rtl(l), bad); };
+  const help = async () => { try { await refreshStaffRole(); } catch { /* */ } say(helpLines({ online: true, staff: isStaff(), staffHelp: g.staff?.text?.help || [] })); };
   const acErr = (e) => t(e?.code === 'NOT_ADMIN' ? DROP_TEXT.admin : e?.code === 'NO_SUCH_PLAYER' ? DROP_TEXT.noPlayer : DROP_TEXT.adminNet);
   const offs = [
-    chat.registerCommand('?', () => { say(helpLines({ online: true })); }),
-    chat.registerCommand('help', () => { say(helpLines({ online: true })); }),
+    chat.registerCommand('?', () => help()),
+    chat.registerCommand('help', () => help()),
     chat.registerCommand('admin', async ({ args }) => {
       const code = String(args || '').trim();
       if (!code) return say(t(DROP_TEXT.adminUsage), true);
-      if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
+      if (/^(off|lock|כבוי)$/i.test(code)) { try { await rt.rpc('admin_lock', {}); adminAt = 0; refreshStaffRole(); say(t(DROP_TEXT.adminOff)); } catch { say(t(DROP_TEXT.adminNet), true); } return; }
       let r; try { r = client?.adminUnlock ? await client.adminUnlock(code) : await rt.rpc('admin_unlock', { p_code: code }); } catch { return say(t(DROP_TEXT.adminNet), true); }
-      if (r?.ok) { adminAt = Date.now(); adminFor = me(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
+      if (r?.ok) { adminAt = Date.now(); adminFor = me(); refreshStaffRole(); return say(t(r.already ? DROP_TEXT.adminAlready : DROP_TEXT.adminOk)); }
       if (r?.error === 'RATE_LIMITED') return say(t(DROP_TEXT.adminWait(r.retry_after_s || 900)), true);
       if (r?.error === 'WRONG_CODE') return say(t(DROP_TEXT.adminWrong(r.tries_left ?? 0)), true);
       if (r?.error === 'NOT_ALLOWED') return say(t(DROP_TEXT.adminNotAllowed), true);
@@ -239,5 +243,10 @@ export function installAdminChat(chat, g, rt, { client = null } = {}) {
       say(r.map((b) => `${String(b.at || '').slice(5, 16).replace('T', ' ')} ${b.names || b.username || '?'} (${b.username || ''}) ${b.reason || ''} ${b.until ? '-> ' + String(b.until).slice(5, 16).replace('T', ' ') : '∞'}`));
     }),
   ];
+  // STAFF (Roy 31.10, js/online/staff.js): /angel /inventory /code /max /skill /tp /kill, and the server's staff_cmd to this page
+  // the codes' names come from cheats.js, which imports this file: read it once it has loaded (no import cycle at start)
+  let codesMod = null; import('./cheats.js').then((m) => { codesMod = m; }).catch(() => {});
+  const codesHelp = () => Object.entries(codesMod?.CODES || {}).map(([c, x]) => rtl(`${C(c)}: ${t(x.name)}`));
+  if (g.staff?.installChat) offs.push(g.staff.installChat(chat, say, codesHelp, rt));
   return { isAdmin, dispose: () => offs.forEach((f) => f?.()) };
 }

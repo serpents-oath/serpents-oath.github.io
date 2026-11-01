@@ -37,7 +37,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_character_roles\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$/.test(f)), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
@@ -552,14 +552,14 @@ if (want('lists')) {
       const { ITEMS } = await import('/js/weapons.js'), { WITNESS } = await import('/js/online/avatars.js');
       const layer = await import('/js/online/layer.js'), { helpLines } = await import('/js/admindrop.js'), N = await import('/js/online/acnotice.js'), VW = await import('/js/online/vacwatch.js');
       return { items: Object.values(ITEMS).map((i) => [i.id, i.kind]), witness: WITNESS, layer: typeof layer.startOnlineLayer === 'function', vac: typeof VW.installVacWatch === 'function' && VW.VAC.mobs === 8,
-        help: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
+        help: helpLines({ online: true, staff: true }).join('\n'), helpPlayer: helpLines({ online: true }).join('\n'), ban: N.banLine({ n: 'A', k: 'kit_rate' }) };
     });
     const game = G.items.filter(([id]) => !['drachma', 'lethe_water'].includes(id) && !id.startsWith('qi_')).map(([i, k]) => `${i}:${k}`).sort();
     const sql = sqlItems.map(([i, k]) => `${i}:${k}`).sort();
     ok('lists: private.ac_items is exactly the game\'s items and kinds (not drachma, lethe_water, qi_...)', JSON.stringify(game) === JSON.stringify(sql),
       { missing: game.filter((x) => !sql.includes(x)).slice(0, 20), extra: sql.filter((x) => !game.includes(x)).slice(0, 20) });
     ok('lists: every quest-only item of the game starts with qi_ or is listed as quest / key', G.items.filter(([, k]) => k === 'quest' || k === 'key').every(([id]) => id.startsWith('qi_') || id === 'lethe_water' || sqlItems.some(([i, k]) => i === id && (k === 'quest' || k === 'key'))));
-    ok('lists: the online layer loads with the ban notices; /? lists /unban and /bans, and no /gm (GMs are set in the database); a ban line renders in the page', G.layer && /\/unban/.test(G.help) && /\/bans/.test(G.help) && !/\/gm/.test(G.help) && G.vac && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
+    ok('lists: the online layer loads with the ban notices; /? lists /unban and /bans to staff only (tests/staff.mjs), and no /gm (GMs are set in the database); a ban line renders in the page', G.layer && /\/unban/.test(G.help) && !/\/unban|\/bans/.test(G.helpPlayer) && /\/bans/.test(G.help) && !/\/gm/.test(G.help) && G.vac && /until further notice|עד להודעה חדשה|hasta nuevo aviso/.test(G.ban), { layer: G.layer, ban: G.ban });
     ok('lists: the witness rule is the documented one (120 m/s, 4 in a row, over 1 s, once per 300 s a player)', G.witness?.speed === 120 && G.witness.run === 4 && G.witness.span === 1000 && G.witness.gap === 300000, G.witness);
   } finally { await browser.close(); srv.close(); }
 }
