@@ -15,7 +15,6 @@
 import * as THREE from '../three.module.min.js';
 import { box, animateRig } from '../models.js';
 import { makeVillager } from '../cast.js';
-import { POSES } from '../npcs.js';
 import { bake } from '../props.js';
 import * as T from '../terrain.js';
 import { onlineSpawn } from './play.js';
@@ -337,13 +336,12 @@ export function placeStatue(g) {
 
 // ------------------------------------------------------------------ the worshippers (Roy 27.10: "show people praying to it")
 // A few villagers (cast.js makeVillager, the hamlet's own folk) kneel on one knee round the plinth, on its front and its
-// sides (so from the follow camera they never hide him), each turned to the statue and praying (npcs.js POSES.pray: now and
+// sides (so from the follow camera they never hide him), each turned to the statue and praying (the pray gesture of npcs.js: now and
 // then the palms lifted to the sky and the face raised, then lowered), each on a clock of its own, with a slow breath and
 // sway. Each is a small solid circle. Their rigs animate only while she is near (placeStatue's updater).
 export const WORSHIP = { n: 4, r: 2.45, arc: [-1.75, -.62, .62, 1.75] }; // how many, how far from his middle (m), where round him (rad from his front)
 function worshippers(g, at) {
   const W = g.world, list = [], cols = [], st = { moving: false, kneel: true, calm: true };
-  const free = { L: false, R: false };
   WORSHIP.arc.slice(0, WORSHIP.n).forEach((a0, i) => {
     const a = at.ry + a0, x = at.x + Math.sin(a) * WORSHIP.r, z = at.z + Math.cos(a) * WORSHIP.r;
     const r = makeVillager(4101 + i * 37);
@@ -353,10 +351,20 @@ function worshippers(g, at) {
     const c = W.collide?.add({ type: 'circle', x, z, r: .38, kind: 'worshipper' }); if (c) cols.push(c);
     list.push({ rig: r, x, z, t: i * 4.1 + 1.3, sway: i * 1.7 });
   });
+  // One knee down, the other foot flat (the pose models.js gives the player's own kneel, set here outright: for a villager's
+  // plain rig animateRig's walk-IK and smoothing left the legs half-way, one thigh forward, the other turned, a skirt in the
+  // ground), the back straight with a slight bow, the hands joined at the breast; now and then the palms lifted, the face raised.
   const pose = (w, dt) => {
-    animateRig(w.rig, dt, st);
-    POSES.pray(w.rig, w.t, 1, free);
-    w.rig.torso.rotation.x += .12 + Math.sin(w.t * .5 + w.sway) * .03; // bowed a little toward him, swaying slowly
+    const r = w.rig, ph = (w.t % 16) / 16, up = ph < .3 ? Math.sin(ph / .3 * Math.PI) : 0, br = Math.sin(w.t * .5 + w.sway);
+    animateRig(r, dt, st);
+    r.hip.position.y = .5; r.hip.rotation.set(0, 0, 0);
+    r.legL.rotation.set(-1.45, 0, 0); r.kneeL.rotation.set(1.5, 0, 0); r.legR.rotation.set(.25, 0, 0); r.kneeR.rotation.set(1.65, 0, 0);
+    r.torso.rotation.set(.1 + br * .02 + up * -.06, 0, 0);
+    for (const [arm, elb, sd] of [[r.armL, r.elbowL, 1], [r.armR, r.elbowR, -1]]) {
+      arm.rotation.set(-.62 - up * 1.0, 0, sd * (.2 - up * .1)); // (the hands in at the breast; lifted forward and up, a little apart)
+      elb.rotation.set(-1.55 + up * .85, 0, 0);
+    }
+    r.head.rotation.set(.1 - up * .4, 0, 0);
   };
   for (const w of list) for (let k = 0; k < 20; k++) pose(w, 1 / 30); // (kneeling from the first frame)
   return {
