@@ -362,14 +362,17 @@ const SOFT_ACTS = ['look', 'examine'];
 const smooth = (a, b, x) => ease((x - a) / (b - a));
 export function idleState(seed = Math.random) {
   const f = (param('cidle') || '').split(',').filter((k) => ACTS[k]);
-  return { t: 0, rnd: seed, act: null, a: 0, D: 0, wait: f.length ? .4 : 1.2, last: '', forced: f, fi: 0, g: { y: 0, x: 0, z: 0 }, gt: { y: 0, x: 0, z: 0 }, calm: 1, plan: null };
+  return { t: 0, rnd: seed, act: null, a: 0, D: 0, wait: f.length ? .4 : .5, last: '', forced: f, fi: 0, g: { y: 0, x: 0, z: 0 }, gt: { y: 0, x: 0, z: 0 }, calm: 1, plan: null };
 }
 export const idleOf = (I) => I ? { act: I.act, a: +I.a.toFixed(2), t: +I.t.toFixed(2), calm: +I.calm.toFixed(2), gaze: +I.g.y.toFixed(2) } : null;
 function nextAct(I, soft) {
   const f = I.forced.filter((k) => !soft || SOFT_ACTS.includes(k));
   if (f.length) return f[I.fi++ % f.length];
-  const pool = (soft ? SOFT_ACTS : Object.keys(ACTS)).filter((k) => k !== I.last);
-  const w = { look: 3, shift: 1.4, examine: 2.6, practice: 1.3, play: 1.2 }; let s = 0; for (const k of pool) s += w[k];
+  // (Roy 2.11 08:10: "in character creation the hero must keep examining the weapon, all the time": examining is now most of
+  // what she does, again and again (it may follow itself), broken now and then by playing with it or a practice cut; the
+  // glances round and the shifts of weight are rare, short asides)
+  const pool = (soft ? SOFT_ACTS : Object.keys(ACTS)).filter((k) => k === 'examine' || k !== I.last);
+  const w = { look: .5, shift: .3, examine: 6, practice: 1.2, play: 1.4 }; let s = 0; for (const k of pool) s += w[k];
   let x = I.rnd() * s; for (const k of pool) { x -= w[k]; if (x <= 0) return k; } return pool[0];
 }
 // a plan for the act just begun: the glances of a look (each a direction and how long it is held), the side of a step
@@ -482,7 +485,7 @@ export function creatorIdle(r, I, dt, { calm = 1, soft = false } = {}) {
   keepIdle(r);
   // the clock, the acts
   I.t += dt; I.calm += (calm - I.calm) * Math.min(1, dt * 4);
-  if (I.act) { I.a += dt * (soft ? .7 : 1); if (I.a >= I.D) { I.last = I.act; I.act = null; I.wait = I.forced.length ? .6 : soft ? 3.5 + I.rnd() * 3 : 1.4 + I.rnd() * 2.6; } }
+  if (I.act) { I.a += dt * (soft ? .7 : 1); if (I.a >= I.D) { I.last = I.act; I.act = null; I.wait = I.forced.length ? .6 : soft ? 2 + I.rnd() * 2 : .35 + I.rnd() * .6; } }
   else if ((I.wait -= dt) <= 0 && I.calm > .6) { const kd = nextAct(I, soft); I.act = kd; I.a = 0; const [d0, d1] = ACTS[kd]; I.D = d0 + I.rnd() * (d1 - d0); I.plan = planOf(I, kd); }
   const kind = !W ? '' : longW(r, W) ? 'spear' : isAxe(r, W) ? 'axe' : 'sword';
   I.gt.y = Math.sin(I.t * .21) * .14 + Math.sin(I.t * .53 + 1) * .06; I.gt.x = Math.sin(I.t * .3) * .04; I.gt.z = 0; I.tw = 0;

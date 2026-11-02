@@ -3776,10 +3776,32 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #title.home .oterms p { margin: 0 0 6px; font: 400 14px/1.45 var(--font-body); color: var(--rail-dim); }
 #title.home .olink.oout { display: block; margin: 10px 0 0; }
 
-/* (Roy 2.11: the three looks to choose from, ?selopt=A|B|C, sanctuary.js SELOPTS) */
-#title.sanct.selopt-B .swin { transform: translate(-50%, 0); }
-#title.sanct.selopt-C .heroes .hero:not(.sel):not(.hov) { filter: brightness(.45) saturate(.7); }
-#title.sanct.selopt-C .heroes .hero.sel { filter: none; }
-#title.sanct.selopt-C .heroes .hero.hov { filter: brightness(.75) saturate(.85); }
-#title.sanct.selopt-C .hstage .shade { background: radial-gradient(ellipse 70% 80% at 50% 60%, transparent 40%, rgba(6, 4, 10, .55)) !important; }
-#title.sanct.selopt-B .sbot { bottom: auto; top: 22px; left: auto; right: 22px; inset-inline-start: auto; align-items: flex-end; }
+/* Roy 2.11 08:10: the select's new look (sanctuary.js LAYOUT): the names on plates on the steps, under the plinths;
+   the buttons set into the annex's sunk panel (temple.js annexOf) as carved stone tablets, gold-lettered, rising into
+   place one after another when the screen opens; a tablet lights gold when pointed at or chosen with the keys */
+#title.sanct.wbelow .swin { transform: translate(-50%, 0); }
+#title.sanct .sbot.annex { bottom: auto; inset-inline-start: auto; box-sizing: border-box; padding: 10px 8px; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; direction: ltr; }
+#title.sanct .sbot.annex .sfoot { flex-direction: column; align-items: stretch; gap: 8px; padding: 0; background: none; box-shadow: none; border: 0; }
+#title.sanct .sbot.annex .ssep { display: none; }
+#title.sanct .sbot.annex .sb { justify-content: center; height: 40px; padding: 0 6px; gap: 6px; border-radius: 4px; font: 700 13px/1 var(--font-body); color: #f3d68c; letter-spacing: 0; white-space: nowrap; overflow: hidden;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .85), 0 -1px 0 rgba(255, 240, 200, .08);
+  background: linear-gradient(180deg, rgba(38, 26, 22, .62), rgba(24, 16, 14, .72));
+  box-shadow: inset 0 2px 2px rgba(0, 0, 0, .55), inset 0 -1px 0 rgba(255, 244, 220, .22), 0 1px 0 rgba(255, 248, 230, .35), 0 0 0 1px rgba(20, 12, 10, .55);
+  transition: color .18s, box-shadow .18s, background .18s, transform .18s; }
+#title.sanct .sbot.annex .sb .ic { color: #e2ad48; }
+#title.sanct .sbot.annex .sb:hover:not(:disabled), #title.sanct .sbot.annex .sb.focus { color: #fff3cc; transform: translateY(-1px);
+  background: linear-gradient(180deg, rgba(70, 46, 26, .75), rgba(40, 26, 18, .8));
+  box-shadow: inset 0 2px 2px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(246, 214, 122, .85), 0 0 14px rgba(246, 214, 122, .45), 0 1px 0 rgba(255, 248, 230, .35); }
+#title.sanct .sbot.annex .sb.danger { color: #ffe4dc; background: linear-gradient(#a32828, #7a1818); }
+#title.sanct .sbot.annex .dbar .dlab { justify-content: center; margin: 0 0 2px; font-size: 13px; white-space: normal; text-align: center; text-shadow: 0 1px 0 #000; }
+#title.sanct .sbot.annex .shint { align-self: center; padding: 5px 8px; font-size: 12px; background: rgba(24, 16, 14, .6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .5), 0 1px 0 rgba(255, 248, 230, .25); }
+#title.sanct .hstage.intro .sbot.annex > * , #title.sanct .hstage.intro .sbot.annex .sfoot > * { animation: annexIn .55s cubic-bezier(.2, .8, .25, 1) both; }
+#title.sanct .hstage.intro .sbot.annex .sfoot > :nth-child(1) { animation-delay: .25s; }
+#title.sanct .hstage.intro .sbot.annex .sfoot > :nth-child(2) { animation-delay: .37s; }
+#title.sanct .hstage.intro .sbot.annex .sfoot > :nth-child(3) { animation-delay: .49s; }
+#title.sanct .hstage.intro .sbot.annex .sfoot > :nth-child(4) { animation-delay: .61s; }
+#title.sanct .hstage.intro .sbot.annex .sfoot > :nth-child(5) { animation-delay: .73s; }
+@keyframes annexIn { from { opacity: 0; transform: translateY(10px); filter: brightness(1.8); } 60% { opacity: 1; filter: brightness(1.25); } to { opacity: 1; transform: none; filter: none; } }
+#title.sanct .hstage.intro .swin { animation: plateIn .5s cubic-bezier(.2, .8, .25, 1) both; }
+@keyframes plateIn { from { opacity: 0; margin-top: 8px; } to { opacity: 1; margin-top: 0; } }
+@media (prefers-reduced-motion: reduce) { #title.sanct .hstage.intro .sbot.annex *, #title.sanct .hstage.intro .swin { animation: none !important; } }

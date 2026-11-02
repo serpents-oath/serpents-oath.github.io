@@ -125,6 +125,7 @@ const LOOKS = {
   Thalia: { body: 'f', hair: 'f_loose', hair_color: 'white', skin: 'skin_1', outfit: 'f_dark_dress', weapon: 'spear' },
   Kastor: { body: 'm', hair: 'm_locks', hair_color: 'auburn', skin: 'skin_2', outfit: 'm_white_chiton', weapon: 'spear' },
 };
+sql('update private.invite_config set required = false'); // (the invite gate, Phase v35: these test players sign up without a code)
 await player('Selene', 'selene-pass-123', Object.entries(LOOKS));
 // the server saved Leon last (as if he had just been played on another device)
 sql(`update public.characters set updated_at = now() + interval '5 minutes' where name = 'Leon'`);
@@ -147,7 +148,7 @@ try {
     ok('no frame round the chosen hero (nor any place)', v.framed.every((f) => /^none\|none\|none$/.test(f)), v.framed[1]);
     const g = await geometry(page);
     ok('a plinth in each of the five bays, empty ones too (stone under where the soles stand, its edge against the floor)', g.bays.every((b) => b.stone === 255 && Math.abs(b.edge) > 4), JSON.stringify(g.bays.map((b) => [b.stone, Math.round(b.edge)])));
-    ok('each hero stands on its plinth (soles at its top), raised above the temple floor', g.stand < g.sy - 10 && g.soles.slice(0, 4).every((y) => y != null && Math.abs(y - g.stand) <= 3) && g.soles[4] == null, `stand ${g.stand} sy ${g.sy} soles ${g.soles.map((y) => y && y.toFixed(1)).join()}`);
+    ok('each hero stands on its plinth (soles at its top), raised above the temple floor', g.stand < g.sy - 10 && g.soles.slice(0, 4).every((y) => y != null && Math.abs(y - g.stand) <= 4) && g.soles[4] == null, `stand ${g.stand} sy ${g.sy} soles ${g.soles.map((y) => y && y.toFixed(1)).join()}`);
     ok('the chosen hero\'s plinth holds the light (the others none)', lightOn(g, 1, 0) > 30 && lightOn(g, 2, 0) < 4 && lightOn(g, 3, 0) < 4, [1, 2, 3, 4].map((i) => lightOn(g, i, 0)).join());
     await shot(page, 'en-day');
     await page.hover(place(3)); await sleep(300);

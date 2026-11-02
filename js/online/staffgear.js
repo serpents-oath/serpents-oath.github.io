@@ -150,15 +150,22 @@ function veil(f) {
   // a thin rim of light just outside the primaries' tips (shape space: x out, z up), not a sheet over the feathers
   const out = [[.62, .5], [.95, .66], [1.12, .55], [1.08, .3], [.96, .02], [.8, -.22], [.58, -.4]];
   const pts = [...out.map(([x, z]) => [x * 1.05, z * 1.05]), ...out.slice().reverse().map(([x, z]) => [x * .97, z * .97])];
-  const m = lightFlat(f, pts, .004, C.glow, .35, 1.1); m.position.y = -.03;
+  const m = lightFlat(f, pts, .004, C.glow, .22, 1.1); m.position.y = -.03;
 }
-const WING_SIZE = 1.95; // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
+const WING_SIZE = 1.56; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
 function wings(t) {
   const G = BUILD_CTX.item;
   const tier = G?.flight ? wingSpan(true, G.ilvl || G.minLevel || 300) : 1; // (weapons.js wingTier multiplies by this afterwards)
   const s = WING_SIZE * 1.3 / tier;
   const m = wingRig(t, (f) => {
-    featherWing(f, { n1: 13, n2: 12, rows: 3, len: .86, w: 1.6, c: { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' } });
+    featherWing(f, { n1: 16, n2: 15, rows: 4, len: .86, w: 1.45, c: { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' } });
+    // (Roy 2.11: "more detailed and impressive") a gold quill down each primary, a gold scale band over the coverts, three
+    // gold alula feathers and a sapphire at the wrist
+    for (let i = 0; i < 16; i += 2) { const u = i / 15, th = .62 - u * 1.2, pv = pivot(f, .58 - u * .06, -.012, .42 - u * .05); pv.rotation.y = Math.atan2(Math.cos(th), Math.sin(th));
+      noOL(box(pv, .008, .006, .86 * (1 - .25 * u) * .8, C.gold, 0, 0, .86 * (1 - .25 * u) * .42)); }
+    for (let i = 0; i < 9; i++) { const u = i / 8, pv = pivot(f, .56 * (1 - u) + .02, -.02, .4 * (1 - u) + .05); pv.rotation.y = -.3 - u; plate(pv, featherPts(.05, .1), .012, i % 2 ? C.goldL : C.gold, '#a8781e', .005); }
+    for (let i = 0; i < 3; i++) { const pv = pivot(f, .6, -.022, .44); pv.rotation.y = Math.atan2(Math.cos(.9 + i * .25), Math.sin(.9 + i * .25)); plate(pv, featherPts(.05, .2 - i * .03), .014, i % 2 ? C.goldL : C.gold, '#a8781e', .006); }
+    crystal(f, [.6, -.03, .43], [0, -1, 0], .06, .028, C.sky, true);
     veil(f);
     // a line of light along the arm (no sparks at the wrist: raised, they read as puffs over her head)
     for (const [a, b2] of [[[0, 0, 0], [.3, 0, .24]], [[.3, 0, .24], [.58, 0, .42]]]) {
@@ -191,12 +198,15 @@ function lightBlade(g) {
   // lost in the pixel pass's levels). Two plates crossed along the blade, so it reads as a beam from any side (a flat plate
   // seen edge-on is a line). The core writes depth (the select's and the portraits' pictures keep only what does).
   const unlit = (m) => { noOL(m); m.castShadow = false; m.receiveShadow = false; m.userData.px = 'none'; m.userData.light = true; m.onBeforeRender = breathe; return m; };
+  // (Roy 2.11: "less lit: now it is just light. It needs a shape, and only look like light"): a real blade's outline (a
+  // pale-gold edge with the game's outline round it, a ridge down the middle), its body the white light, and only a thin
+  // breath of glow close round it
   for (const rz of [0, HP]) {
     const q = pivot(g, 0, 0, 0); q.rotation.z = rz;
-    unlit(flat(q, pts.map(([x, z]) => [x * 1.4, z0 - .012 + (z - z0) * 1.02]), .014, C.goldL, { basic: true, noShadow: true }));
+    flat(q, pts.map(([x, z]) => [x * 1.3, z0 - .012 + (z - z0) * 1.02]), .014, C.goldL, { noShadow: true });
     unlit(flat(q, pts, .022, C.core, { basic: true, noShadow: true }));
-    lightFlat(q, pts.map(([x, z]) => [x * 2.4, z0 + (z - z0) * 1.04]), .04, C.glow, .55, 2.1);
-    lightFlat(q, pts.map(([x, z]) => [x * 4.6, z0 - .02 + (z - z0) * 1.08]), .02, C.sky, .22, 1.4);
+    unlit(flat(q, [[.008, z0], [.008, z0 + L * .86], [0, z0 + L * .93], [-.008, z0 + L * .86], [-.008, z0]], .026, C.sky, { basic: true, noShadow: true })); // the ridge
+    if (rz === 0) lightFlat(q, pts.map(([x, z]) => [x * 1.7, z0 + (z - z0) * 1.03]), .03, C.glow, .22, 2.1);
   }
   const rn = pivot(g, 0, 0, 0);
   for (let i = 0; i < 4; i++) noOL(box(rn, .028, .03, .028, C.goldL, 0, 0, z0 + .2 + i * .18, { basic: true, noShadow: true })).rotation.y = PI / 4; // runes of light

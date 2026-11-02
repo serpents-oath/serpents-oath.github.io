@@ -240,6 +240,12 @@ if (want('game')) {
     return urls.map((u) => (typeof u === 'string' && u.startsWith('data:image') && u.length > 400) || String(u).slice(0, 20)); });
   ok('game staff: each piece has an icon (drawn from its model)', icons.length === 5 && icons.every((x) => x === true), icons);
   if (process.env.SHOTS) await pn.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_on.png'), timeout: 180000 }).catch(() => {});
+  if (process.env.SHOTS) { // a close look at the wings and blades (only for the eye; no check)
+    await pn.evaluate(() => { __g.cam.zoom = .22; __g.cam.autoZoom = 1; __g.cam.pitch = .32; }); await pn.waitForTimeout(2500);
+    await pn.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_close.png'), timeout: 180000 }).catch(() => {});
+    await pn.evaluate(() => { __g.cam.yaw = (__g.cam.yaw || 0) + Math.PI; }); await pn.waitForTimeout(2500);
+    await pn.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_back.png'), timeout: 180000 }).catch(() => {});
+  }
   // /max /skill
   const mx = await say(pn, '/max');
   const mxs = await pn.evaluate(() => ({ asked: __calls.filter(([f]) => f === 'staff_max').length, level: __g.hero.level }));
@@ -344,7 +350,7 @@ if (want('select')) {
   ok('select: the Seraph flies too, on its own wider canvas', sel.a[2].fly === true && sel.a[2].knee > sel.a[0].knee + .25 && sel.a[2].stage === 'winged' && sel.a[1].stage === 'winged', sel.a[2]);
   ok('select: their wings beat (the idle moves them)', [1, 2].every((i) => [[sel.a, sel.b], [sel.b, sel.c], [sel.a, sel.c]].some(([p, q]) => p[i].wz.some((z, k) => Math.abs(z - q[i].wz[k]) > .01))), [sel.a, sel.b, sel.c].map((s) => s.map((x) => [x.t, x.wz])).concat([sel.dbg]));
   ok('select: the great wings are brought within the bay (drawn size at most the cap)', sel.a[2].span <= sel.cap + 1e-6 && sel.a[1].span <= sel.cap + 1e-6, [sel.a[2].span, sel.a[1].span]);
-  ok('select: a flying hero\'s window rises clear of her head', sel.win.length === 3 && sel.win[1] < sel.win[0] - 20 && sel.win[2] < sel.win[0] - 20, sel.win);
+  ok('select: (Roy 02.11) every window sits below its plinth, flying or not, on one line', sel.win.length === 3 && Math.max(...sel.win) - Math.min(...sel.win) <= 2, sel.win);
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_select.png'), timeout: 180000 }).catch(() => {});
   ok('select: no page errors', errors.length === 0, errors.slice(0, 2));
   await ctx.close();

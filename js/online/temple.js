@@ -40,9 +40,16 @@ const MARBLE = hex('#ece3cf'), GOLD = hex('#e0b048'), BRONZE = hex('#b07a3c'), F
 // stand: the y the heroes' soles stand at (the top of their plinths); plinth: its width and height
 export function templeBox(g = GEO) {
   const s = (v) => Math.round(v * g.k), half = s(118);
-  const plinth = { w: s(26), h: s(9), top: s(2.5), back: s(2) };
+  // (Roy 2.11: "the heroes must look as if they really stand on the plinths": a wider plinth with a deeper top, the soles a
+  // little in front of the middle of that top, and a contact shadow under them, draw occ)
+  const plinth = g.land ? { w: s(31), h: s(10), top: s(6), back: s(2) } : { w: s(26), h: s(9), top: s(2.5), back: s(2) };
+  const stand = g.sy - plinth.back - plinth.h - Math.round(plinth.top * (g.land ? .42 : .5));
+  // the annex (Roy 2.11: "the buttons as an integral part of the temple, on its right, a small part of the same stone"):
+  // a little shrine of the same marble standing beside the steps; face: the sunk panel the buttons sit in
+  const ax0 = g.tx + half + s(14), ax1 = ax0 + s(52);
+  const annex = g.annex ? { x0: ax0, x1: ax1, top: g.sy - s(84), base: g.sy + s(12), face: { x0: ax0 + s(6), x1: ax1 - s(6), y0: g.sy - s(68), y1: g.sy - s(4) } } : null;
   return { left: g.tx - half, right: g.tx + half, colTop: g.sy - s(110), archTop: g.sy - s(120), entTop: g.sy - s(136), apex: g.sy - s(169), bay: BAY * g.k,
-    brazier: half + s(14), plinth, stand: g.sy - plinth.back - plinth.h - Math.round(plinth.top / 2) };
+    brazier: half + s(14), plinth, stand, annex };
 }
 
 export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
@@ -71,7 +78,9 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     const stone = lit(MARBLE), shade = lit(MARBLE, .72), deep = lit(MARBLE, .5), dark = lit(MARBLE, .3);
     const cols = [-100, -60, -20, 20, 60, 100].map((d) => T0 + s(d)), cr = s(5);
     if (g.hill) hillside();
+    if (g.land) landscape();
     foundation(L, R, S0);
+    if (B.annex) annexOf(B.annex, S0, stone, shade, deep, dark);
     steps(L, R, S0, stone, shade, deep);
     porch(cols, S0, B, stone, shade, deep, dark);
     for (let i = 0; i < 5; i++) plinth(bayX(i, g), S0, B.plinth, stone, shade, deep);
@@ -83,6 +92,15 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   // ---- the rock the temple is built on: a course of foundation blocks, then the cliff (only its top shows)
   function foundation(L, R, S0) {
     const top = S0 + s(13), rock = mix(lit(hex('#857a68'), .62), P.cliff, .35);
+    if (g.land) { // (the select's new look) a paved court before the temple, flagstones running toward the viewer, as in Roy's reference
+      const pave = lit(hex('#b9ab90'), .78), paveD = mul(pave, .82), paveL = mix(pave, P.light, .12 * day);
+      for (let yy = top; yy < H; yy++) { const v = (yy - top) / (H - top); a.fillStyle = rgb(mix(paveL, pave, v)); a.fillRect(0, yy, W, 1); }
+      for (let row = 0, yy = top, hh = 4; yy < H; row++, yy += hh, hh = Math.round(hh * 1.35) + 1) { // courses, deeper toward the viewer
+        hline(a, 0, W, yy, rgb(paveD)); const sw = 18 + hh * 3;
+        for (let jx = (row % 2) * sw / 2; jx < W; jx += sw) { a.fillStyle = rgb(paveD); a.fillRect(Math.round(jx), yy, 1, hh); const v = hash(row, Math.round(jx)); if (v > .72) { a.fillStyle = rgb(v > .86 ? mul(pave, 1.05) : mul(pave, .93), .55); a.fillRect(Math.round(jx) + 1, yy + 1, Math.round(sw) - 1, hh - 1); } }
+      }
+      return;
+    }
     poly(a, [[L - s(16), top], [R + s(16), top], [R + s(34), H], [L - s(46), H], [L - s(30), top + s(20)]], rgb(rock));
     // the dressed course right under the steps: big blocks, their joints
     const fy = S0 + s(12), fb = mix(lit(MARBLE, .6), rock, .4);
@@ -111,12 +129,13 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     const c0 = cols[0], c5 = cols[5], top = B.colTop, fy = S0, bl = bx(c0), br = bx(c5), bt = by(top), bf = by(fy);
     // the cella wall: dressed blocks in courses, darker up under the ceiling (the porch's shade), lit low by the door
     const wall = lit(MARBLE, .56), wallD = lit(MARBLE, .4);
-    for (let yy = Math.floor(bt); yy < Math.ceil(bf); yy++) {
+    if (g.land) { openBack(bl, br, bt, bf, cols, wall, wallD, dark); }
+    else for (let yy = Math.floor(bt); yy < Math.ceil(bf); yy++) {
       const v = (yy - bt) / (bf - bt), k = .55 + .45 * Math.min(1, v * 1.4);
       a.fillStyle = rgb(mix(wallD, wall, k)); a.fillRect(Math.floor(bl), yy, Math.ceil(br - bl), 1);
     }
     const course = Math.max(5, s(7));
-    for (let yy = bt + course, row = 0; yy < bf - 1; yy += course, row++) {
+    if (!g.land) for (let yy = bt + course, row = 0; yy < bf - 1; yy += course, row++) {
       hline(a, bl, br, yy, rgb(mul(wallD, .8), .32));
       for (let jx = bl + (row % 2 ? s(13) : 0) + s(5); jx < br; jx += s(26)) { a.fillStyle = rgb(mul(wallD, .8), .26); a.fillRect(Math.round(jx), Math.round(yy - course + 1), 1, course - 1); }
       // a block a shade lighter or darker here and there
@@ -124,6 +143,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     }
     // the door: a tall opening with a bronze frame, the inner light warm (stronger at night)
     const dw = s(13), dt = by(S0 - s(78)), dX = g.tx;
+    if (!g.land) {
     a.fillStyle = rgb(mul(dark, .7)); a.fillRect(dX - dw - s(3), dt - s(3), (dw + s(3)) * 2, bf - dt + s(3));
     a.fillStyle = rgb(mix(BRONZE, dark, .45)); a.fillRect(dX - dw - s(2), dt - s(2), (dw + s(2)) * 2, bf - dt + s(2));
     const inner = a.createLinearGradient(0, dt, 0, bf); inner.addColorStop(0, rgb(mix(FIRE[2], dark, .6), .9)); inner.addColorStop(1, rgb(mix(FIRE[1], dark, .25), 1));
@@ -134,6 +154,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
       const lx = sd < 0 ? dX - dw : dX + dw - s(4);
       a.fillStyle = rgb(mix(BRONZE, dark, .55)); a.fillRect(lx, dt, s(4), bf - dt);
       a.fillStyle = rgb(mix(GOLD, BRONZE, .4)); for (let yy = dt + s(5); yy < bf - s(3); yy += s(8)) a.fillRect(lx + s(2) - 1, yy, 2, 1);
+    }
     }
     // the floor of the porch: marble slabs running back (lines toward the horizon), lit by the day
     const floor = mix(lit(MARBLE, .82), P.light, .05 * day);
@@ -195,6 +216,134 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     // the top, seen from a little above
     poly(a, [[l - 2, top], [l + w + 2, top], [l + w + 1, top - tp], [l - 1, top - tp]], rgb(mix(stone, [255, 252, 240], .12 + .1 * day)));
     a.fillStyle = rgb(mix(stone, [255, 255, 255], .35)); a.fillRect(l - 2, top, w + 4, 1);
+  }
+  // ---- (Roy 2.11, the select's new look: "invest more in the landscape") the land seen round the temple and through its
+  // open back: far mountains with snow on their peaks, a nearer green range, rolling ground with olives and cypresses, all in
+  // the hour's light and haze (farther = more of the sky's air), the lit flank of each slope toward the light
+  function landscape() {
+    const img = a.createImageData(W, H), d = img.data;
+    const put = (xq, yq, c) => { const o = (yq * W + xq) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255; };
+    const air = mix(P.hor, P.isleFar, .4), sgn = fromRight ? 1 : -1;
+    const farY = (xq) => HOR - 26 - (noise(xq / 64, 1) * .62 + noise(xq / 21, 2) * .28 + noise(xq / 7, 3) * .1) * 104;
+    const midY = (xq) => HOR - 4 - (noise(xq / 46, 5) * .7 + noise(xq / 15, 6) * .3) * 52;
+    const grdY = (xq) => HOR + 16 - noise(xq / 90, 9) * 26 - noise(xq / 30, 10) * 8;
+    const rockF = hex('#8d8a96'), rockM = hex('#6f7a58'), grass = hex('#7f8a4c'), dry = hex('#a09658');
+    const snow = mix([238, 240, 248], P.light, .25);
+    for (let xq = 0; xq < W; xq++) {
+      const f = Math.ceil(farY(xq)), m = Math.ceil(midY(xq)), gq = Math.ceil(grdY(xq));
+      const fs = (farY(xq + 1) - farY(xq - 1)) * sgn, ms = (midY(xq + 1) - midY(xq - 1)) * sgn; // a slope that falls toward the light is lit
+      for (let yq = Math.max(0, f); yq < H; yq++) {
+        const dth = BAYER[(yq & 3) * 4 + (xq & 3)] - .5;
+        if (yq < m) { // the far range: blue-grey rock, snow on the heights, the most air
+          const lk = Math.max(0, Math.min(1, .5 - fs * .9 + dth * .3 + (noise(xq / 9, yq / 6) - .5) * .5));
+          let c = mix(lit(mul(rockF, .7 + lk * .5)), air, .55);
+          const snowLine = HOR - 92 + noise(xq / 17, 4) * 22;
+          if (yq < snowLine && noise(xq / 6, yq / 4) > .28 - (snowLine - yq) * .012) c = mix(lit(mul(snow, .78 + lk * .3)), air, .3);
+          if (yq - f < 1) c = mix(c, P.lip, .5);
+          put(xq, yq, c); continue;
+        }
+        if (yq < gq) { // the nearer range: green and rock, less air
+          const lk = Math.max(0, Math.min(1, .5 - ms * 1.1 + dth * .35 + (noise(xq / 11, yq / 7) - .5) * .6));
+          let c = mix(lit(mul(mix(rockM, grass, noise(xq / 25, yq / 12)), .62 + lk * .55)), air, .38);
+          if (yq - m < 1) c = mix(c, P.lip, .45);
+          put(xq, yq, c); continue;
+        }
+        // the ground: grass in folds, dry patches, a little air far off
+        const h = noise(xq / 40, yq / 14), sh = Math.max(0, Math.min(.999, .55 + (noise(xq / 18 + 3, yq / 9) - .5) * .9 + dth * .25));
+        const base = h > .62 ? mix(grass, dry, (h - .62) * 2.2) : grass, hz = Math.max(0, .3 - (yq - HOR) / 260);
+        let c = mix(lit(mul(base, .58 + sh * .6)), air, hz);
+        if (yq - gq < 1) c = mix(c, P.lip, .4);
+        put(xq, yq, c);
+      }
+    }
+    a.putImageData(img, 0, 0);
+    // the trees on the ground, the nearer (lower) the larger; dark cypresses and silver olives, each with its shadow
+    const tree = (tx, kind, sc, lift = 0) => {
+      const by = Math.round(grdY(tx) + 4 + (sc - 1) * 26) + lift, hz = Math.max(0, .3 - (by - HOR) / 220);
+      const tint = (c) => mix(lit(c), air, hz);
+      a.fillStyle = 'rgba(16, 20, 12, .3)'; a.beginPath(); a.ellipse(tx + (fromRight ? -1 : 1) * 5 * sc, by + 1, 6 * sc, 1.6 * sc, 0, 0, TAU); a.fill();
+      if (kind === 'cypress') {
+        const h = Math.round(30 * sc), w = Math.round(4.2 * sc), dk = tint(hex('#2e4a2c')), md = tint(hex('#3f6038')), li = tint(hex('#5c7c48'));
+        a.fillStyle = rgb(tint(hex('#4a3a2c'))); a.fillRect(tx, by - 2, 1, 3);
+        for (let j = 0; j < h; j++) {
+          const v = j / h, ww = Math.max(1, Math.round(w * Math.sin(Math.min(1, (1 - v) * 1.1) * Math.PI * .5 + .25) * (v < .15 ? v / .15 * .6 + .4 : 1))), y = by - 2 - j;
+          a.fillStyle = rgb(dk); a.fillRect(tx - ww, y, ww * 2 + 1, 1);
+          a.fillStyle = rgb(md); a.fillRect(fromRight ? tx : tx - ww + 1, y, ww, 1);
+          if ((j + tx) % 4 === 0) { a.fillStyle = rgb(li); a.fillRect(fromRight ? tx + ww - 1 : tx - ww + 1, y, 1, 1); }
+        }
+        return;
+      }
+      const h = Math.round(6 * sc), r = Math.max(3, Math.round(4.5 * sc)), cy = by - h - r + 1;
+      const leaf = tint(hex('#93a274')), leafD = tint(hex('#5c6a46')), bark = tint(hex('#4a3a2c'));
+      const disc = (cx, cyy, rr, c) => { a.fillStyle = rgb(c); for (let yy = -rr; yy <= rr; yy++) { const w = Math.round(Math.sqrt(rr * rr - yy * yy)); a.fillRect(cx - w, cyy + yy, w * 2 + 1, 1); } };
+      a.fillStyle = rgb(bark); a.fillRect(tx, by - h, 2, h); a.fillRect(tx - 2, by - h - 1, 2, 2); a.fillRect(tx + 2, by - h - 2, 2, 2);
+      for (const [dx, dy, k] of [[-r, 1, .9], [r, 0, 1], [0, -2, 1.1]]) disc(tx + dx, cy + dy + 1, Math.round(r * k), leafD);
+      const lo = fromRight ? 1 : -1;
+      for (const [dx, dy, k] of [[-r, 0, .8], [r, -1, .9], [0, -3, 1]]) disc(tx + dx + lo, cy + dy, Math.round(r * k * .85), leaf);
+      a.fillStyle = rgb(mix(leaf, P.lip, .35)); for (const [dx, dy] of [[-r, -2], [0, -5], [r, -3]]) a.fillRect(tx + dx - 1 + lo, cy + dy - Math.round(r * .5), 3, 1);
+    };
+    for (const [tx, kind, sc] of [[150, 'cypress', .6], [178, 'olive', .55], [236, 'cypress', .55], [262, 'cypress', .7], [300, 'olive', .6], [352, 'cypress', .62], [386, 'olive', .55],
+      [418, 'cypress', .7], [462, 'olive', .6], [498, 'cypress', .6], [14, 'cypress', 1.2], [34, 'olive', 1.1], [52, 'cypress', .95], [618, 'olive', .9], [600, 'cypress', 1.05]]) tree(tx, kind, sc);
+    // bushes and rocks in the near corners, the darkest and largest things in the picture
+    for (const [bx0, by0, r, c] of [[6, 352, 14, '#3c5230'], [26, 358, 11, '#4a6238'], [-4, 330, 12, '#34482a'], [634, 356, 12, '#3c5230'], [618, 360, 9, '#4a6238']]) {
+      const col = lit(hex(c)), hi = mix(col, P.lip, .3);
+      for (let yy = -r; yy <= r; yy++) { const w = Math.round(Math.sqrt(r * r - yy * yy) * (1 + noise(bx0 + yy, 3) * .2)); a.fillStyle = rgb(yy < -r / 2 ? hi : col); a.fillRect(bx0 - w, by0 + yy, w * 2 + 1, 1); }
+    }
+  }
+  // the porch open at the back (the select's new look): a low parapet, slim columns of the back row, a frieze under the
+  // ceiling, and between them the land (landscape), so the heroes stand against the view
+  function openBack(bl, br, bt, bf, cols, wall, wallD, dark) {
+    const ph = Math.round(s(22) * DEPTH), fz = Math.round(s(7) * DEPTH);
+    for (let yy = Math.round(bf - ph); yy < Math.ceil(bf); yy++) { const v = (yy - (bf - ph)) / ph; a.fillStyle = rgb(mix(wall, wallD, v * .6)); a.fillRect(Math.floor(bl), yy, Math.ceil(br - bl), 1); }
+    hline(a, bl, br, Math.round(bf - ph), rgb(mix(wall, [255, 252, 240], .3 * day + .1))); // the parapet's lit coping
+    hline(a, bl, br, Math.round(bf - ph) + 1, rgb(wallD));
+    for (let jx = bl + s(9); jx < br; jx += s(18)) { a.fillStyle = rgb(mul(wallD, .85), .45); a.fillRect(Math.round(jx), Math.round(bf - ph) + 2, 1, ph - 2); }
+    a.fillStyle = rgb(wallD); a.fillRect(Math.floor(bl), Math.floor(bt), Math.ceil(br - bl), fz);
+    hline(a, bl, br, Math.floor(bt) + fz, rgb(mul(wallD, .7)));
+    for (const c of cols) { // the back row: thinner, in the porch's shade
+      const cx = Math.round(bx(c)), r = Math.max(2, Math.round(s(4.2) * DEPTH));
+      for (let i = -r; i <= r; i++) { const u = (i + r) / (2 * r), sd = sideK(u); a.fillStyle = rgb(mix(mul(wallD, .8), wall, sd)); a.fillRect(cx + i, Math.floor(bt) + fz, 1, Math.ceil(bf - ph - bt - fz)); }
+    }
+  }
+  // the annex: a small shrine of the temple's marble beside its steps, on three steps of its own; pilasters at its corners,
+  // a cornice and a low gable with a bronze fire bowl, and on its face a sunk panel the buttons are set into (sanctuary.js)
+  function annexOf(A, S0, stone, shade, deep, dark) {
+    const { x0, x1, top, base, face } = A, w = x1 - x0;
+    for (let i = 2; i >= 0; i--) { // its steps
+      const e = s(2 + i * 3), y = S0 + s(i * 4), y2 = S0 + s(i * 4 + 4);
+      a.fillStyle = rgb(mix(stone, P.light, .1 * day)); a.fillRect(x0 - e, y, w + e * 2, Math.max(2, s(1.4)));
+      a.fillStyle = rgb(shade); a.fillRect(x0 - e, y + Math.max(2, s(1.4)), w + e * 2, y2 - y - Math.max(2, s(1.4)));
+      a.fillStyle = rgb(mix(stone, [255, 250, 235], .25 * day)); a.fillRect(x0 - e, y, w + e * 2, 1);
+    }
+    const bodyTop = top + s(12);
+    for (let i = 0; i < w; i++) { const sd = sideK(i / (w - 1)); a.fillStyle = rgb(sd > .7 ? stone : sd > .3 ? mix(shade, stone, (sd - .3) / .4) : mix(deep, shade, sd / .3)); a.fillRect(x0 + i, bodyTop, 1, S0 - bodyTop); }
+    // courses of the wall
+    for (let yy = bodyTop + s(7), row = 0; yy < S0; yy += s(7), row++) { hline(a, x0, x1, yy, rgb(mul(deep, .9), .35)); for (let jx = x0 + (row % 2 ? s(8) : s(2)); jx < x1; jx += s(16)) { a.fillStyle = rgb(mul(deep, .9), .3); a.fillRect(Math.round(jx), yy - s(7) + 1, 1, s(7) - 1); } }
+    // the pilasters
+    const pw = s(5);
+    for (const [px0, lt] of [[x0, !fromRight], [x1 - pw, fromRight]]) { a.fillStyle = rgb(lt ? mix(stone, [255, 252, 240], .15 * day) : shade); a.fillRect(px0, bodyTop, pw, S0 - bodyTop); a.fillStyle = rgb(deep); a.fillRect(lt ? px0 + pw - 1 : px0, bodyTop, 1, S0 - bodyTop); }
+    // the sunk panel: shaded inside, its upper and inner edges dark, its sill lit
+    a.fillStyle = rgb(mul(shade, .78)); a.fillRect(face.x0, face.y0, face.x1 - face.x0, face.y1 - face.y0);
+    a.fillStyle = rgb(mul(deep, .8)); a.fillRect(face.x0, face.y0, face.x1 - face.x0, 2); a.fillRect(fromRight ? face.x0 : face.x1 - 2, face.y0, 2, face.y1 - face.y0);
+    a.fillStyle = rgb(mix(stone, [255, 252, 240], .25 * day + .1)); a.fillRect(face.x0 - 1, face.y1, face.x1 - face.x0 + 2, 1);
+    // the cornice: an overhanging band, lit on top, its shadow on the wall, dentils under it
+    const cy0 = top + s(6);
+    a.fillStyle = rgb(stone); a.fillRect(x0 - s(3), cy0, w + s(6), s(5));
+    a.fillStyle = rgb(mix(stone, [255, 252, 240], .3 * day + .1)); a.fillRect(x0 - s(3), cy0, w + s(6), 1);
+    a.fillStyle = rgb(deep); a.fillRect(x0 - s(3), cy0 + s(5) - 1, w + s(6), 1);
+    a.fillStyle = `rgba(20, 10, 30, ${.18 + .2 * day})`; a.fillRect(x0, cy0 + s(5), w, s(2));
+    for (let jx = x0 + 1; jx < x1 - 1; jx += 4) { a.fillStyle = rgb(shade); a.fillRect(jx, cy0 + s(5), 2, 2); }
+    // the low gable
+    const mx = Math.round((x0 + x1) / 2), gh = s(7);
+    poly(a, [[x0 - s(3), cy0], [x1 + s(3), cy0], [mx, cy0 - gh]], rgb(shade));
+    poly(a, [[x0, cy0 - 1], [x1, cy0 - 1], [mx, cy0 - gh + 2]], rgb(mix(stone, shade, .4)));
+    for (let i = 0; i <= gh; i++) { const xx = Math.round((x0 - s(3)) + (mx - (x0 - s(3))) * i / gh), yy = cy0 - i; a.fillStyle = rgb(mix(stone, [255, 252, 240], .3 * day + .1)); a.fillRect(xx, yy, 2, 1); a.fillRect(Math.round(x1 + s(3) - (x1 + s(3) - mx) * i / gh) - 1, yy, 2, 1); }
+    // the gold serpent ring over the panel
+    const rcx = mx, rcy = Math.round((cy0 + s(5) + face.y0) / 2) + 1;
+    a.fillStyle = rgb(mix(GOLD, deep, .2)); a.fillRect(rcx - 3, rcy - 3, 6, 1); a.fillRect(rcx - 3, rcy + 3, 6, 1); a.fillRect(rcx - 4, rcy - 2, 1, 5); a.fillRect(rcx + 3, rcy - 2, 1, 5);
+    a.fillStyle = rgb(mix(GOLD, [255, 248, 210], .4)); a.fillRect(rcx - 1, rcy - 3, 2, 1);
+    // its shadow on the ground, away from the light
+    a.fillStyle = `rgba(20, 10, 30, ${.12 + .18 * day * sunUp})`; poly(a, [[fromRight ? x0 : x1, S0 + s(12)], [fromRight ? x0 - s(18) : x1 + s(18), S0 + s(12)], [fromRight ? x0 - s(10) : x1 + s(10), S0 - s(30)], [fromRight ? x0 : x1, S0 - s(40)]], a.fillStyle);
   }
   // ---- a fluted Doric column: a little thinner at the top (entasis), shaded as a cylinder lit from one side, its flutes
   // in alternating light and shadow, an echinus and an abacus on top, its foot darkened where it meets the floor
@@ -384,10 +533,16 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   }
 
   // each frame: the stone, the light on the chosen plinth (and a fainter one on a hovered plinth), the fire
-  function draw(t, { sel = -1, hover = -1, marks = null } = {}) {
+  function draw(t, { sel = -1, hover = -1, marks = null, occ = null } = {}) {
     x.clearRect(0, 0, W, H);
     x.drawImage(cache, 0, 0);
     const B = templeBox(g), pl = B.plinth;
+    // where a hero stands, the shadow of its feet on the plinth's top (soft, a little toward the side away from the light)
+    if (occ && g.land) for (const i of occ) {
+      const cx = bayX(i, g) + (fromRight ? -1 : 1) * s(1), cy = B.stand + 1, rx = s(9), ry = Math.max(2, s(2.2));
+      const gr = x.createRadialGradient(cx, cy, 0, cx, cy, rx); gr.addColorStop(0, `rgba(24, 14, 20, ${.5 + .1 * day})`); gr.addColorStop(.6, 'rgba(24, 14, 20, .22)'); gr.addColorStop(1, 'rgba(24, 14, 20, 0)');
+      x.save(); x.translate(cx, cy); x.scale(1, ry / rx); x.translate(-cx, -cy); x.fillStyle = gr; x.fillRect(cx - rx, cy - rx, rx * 2, rx * 2); x.restore();
+    }
     const ring = (i, col, k) => {
       const cx = bayX(i, g), ty = g.sy - pl.back - pl.h - 2 - pl.top / 2, rx = pl.w / 2 + 1, ry = pl.top / 2 + 1.5;
       // the light standing up from the plinth
@@ -409,7 +564,8 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
       const cx = bayX(sel, g), ty = g.sy - pl.back - pl.h - 2;
       for (let n = 0; n < 6; n++) { const ph = (t * .4 + n / 6) % 1; x.fillStyle = rgb([255, 236, 170], (1 - ph) * .7); x.fillRect((cx + Math.sin(n * 2.3 + t * .7) * pl.w * .42) | 0, (ty - ph * s(60)) | 0, 1, 1); }
     }
-    for (const [d, ph] of [[-B.brazier, 0], [B.brazier, 1.7]]) { const bxx = g.tx + d; if (bxx > 10 && bxx < W - 10) brazier(bxx, g.sy + s(13), t + ph); }
+    for (const [d, ph] of [[-B.brazier, 0], [B.brazier, 1.7]]) { const bxx = g.tx + d; if (bxx > 10 && bxx < W - 10 && !(B.annex && d > 0)) brazier(bxx, g.sy + s(13), t + ph); }
+    if (B.annex) { const A = B.annex; brazier(Math.round((A.x0 + A.x1) / 2), A.top - s(2), t + 1.7, .7); }
   }
   // a bronze brazier on a tripod at each end of the steps; its glow on the stone around it, stronger at night
   function brazier(bxx, byy, t) {

@@ -80,12 +80,12 @@ const LOOKS = {
 };
 sql('update private.invite_config set required = false');
 await player('Selene', 'selene-pass-123', Object.entries(LOOKS));
-const OPTS = (process.env.OPTS || 'A,B,C').split(','), HOURS = (process.env.HOURS || '10,18').split(',');
+const OPTS = (process.env.OPTS || 'new').split(','), HOURS = (process.env.HOURS || '10,18').split(',');
 try {
   const ctx = await newContext();
   { const p0 = await ctx.newPage(); await p0.goto(GAME, { waitUntil: 'domcontentloaded' }); await p0.evaluate(() => { localStorage.clear(); localStorage.setItem('serpents-oath-player', JSON.stringify({ music: false, t: 1 })); }); await p0.close(); }
   for (const o of OPTS) for (const h of HOURS) {
-    const { page } = await signIn(ctx, 'Selene', 'selene-pass-123', `lang=${process.env.LANG2 || 'he'}&hour=${h}&still=1&selopt=${o}`);
+    const { page } = await signIn(ctx, 'Selene', 'selene-pass-123', `lang=${process.env.LANG2 || 'he'}&hour=${h}&still=1`);
     await sleep(1500); await page.screenshot({ path: path.join(SHOTS, `opt-${o}-${h}.png`) }); console.log('shot', o, h); await page.close();
   }
 } finally { await browser.close(); await s.stop(); srv.close(); }

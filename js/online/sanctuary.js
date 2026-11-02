@@ -70,15 +70,10 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // hillside) and the size the characters are drawn at (hk, against the small temple's). Val's feet on the home screen are
 // at x 464, y 286 of the harbour's 640 x 360: the temple stands a little toward the open sea from her and a little lower
 // than her ground line, so the whole pediment shows (Roy 26.10), its far end at the screen's edge.
-export const LAYOUT = { geo: { tx: 414, sy: 324, k: 1.8, hill: true }, hk: .96 };
-// (Roy 2.11 07:31: three new looks for this screen to choose from, after his reference: the temple seen square from the front
-// and filling the screen, the heroes about half its height. A preview switch only (?selopt=A|B|C) until Roy picks one.)
-export const SELOPTS = {
-  A: { id: 'A', geo: { tx: 320, sy: 344, k: 2.5, hill: false }, hk: 1.75 },
-  B: { id: 'B', geo: { tx: 320, sy: 286, k: 2.0, hill: false }, hk: 1.35, win: 'below' },
-  C: { id: 'C', geo: { tx: 320, sy: 372, k: 3.05, hill: false }, hk: 2.05 },
-};
-try { const o = SELOPTS[new URLSearchParams(location.search).get('selopt')]; if (o) Object.assign(LAYOUT, o); } catch { /* not in a page */ }
+// Roy 2.11 07:31 / 08:10: the screen's new look (option B of three): the temple square from the front and filling the screen,
+// open at the back onto a landscape (temple.js land), the heroes about half its height on deeper plinths, their names on
+// plates on the steps (win: 'below'), and the buttons set into a small annex of the same marble on its right (annex).
+export const LAYOUT = { geo: { tx: 290, sy: 286, k: 1.85, hill: false, land: true, annex: true }, hk: 1.28, win: 'below' };
 export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
@@ -151,13 +146,14 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
 export function openSanctuary(root, opts) {
   registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
   const G = LAYOUT.geo, B = templeBox(G);
-  const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct' + (LAYOUT.id ? ' selopt-' + LAYOUT.id : '');
+  const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct' + (LAYOUT.win === 'below' ? ' wbelow' : '') + (G.annex ? ' annexed' : '');
   el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
   const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
   addEventListener('resize', fit); fit();
   const still = opts.still || matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!still) { stage.classList.add('intro'); setTimeout(() => stage.classList.remove('intro'), 2000); } // (the plates and the annex's tablets rise into place once, when the screen opens)
   const cssX = (sx) => sx * 2; // a scene x on the stage
 
   // ---- the harbour at the world's hour, the temple on the cliff
@@ -293,7 +289,8 @@ export function openSanctuary(root, opts) {
         <div class="btns"><button type="button" class="mb keep" data-a="keep">${ot('delKeep')}</button><button type="button" class="mb hold kill" data-a="kill" ${d.busy ? 'aria-busy="true"' : ''}>${icon('trash')}<span>${d.busy ? ot('delBusy') : ot('delHold')}</span></button></div>
         <span class="hnote">${ot('delHoldNote')}</span></div></div>`;
     }
-    scene.innerHTML = logo + `<div class="stop">${heading}${note}</div>` + body + `<div class="sbot">${keys}${footHTML()}</div>` + modal;
+    const AX = B.annex, onAnnex = AX ? ` style="left:${px(AX.face.x0 * 2)};top:${px(AX.face.y0 * 2)};width:${px((AX.face.x1 - AX.face.x0) * 2)};height:${px((AX.face.y1 - AX.face.y0) * 2)}"` : '';
+    scene.innerHTML = logo + `<div class="stop">${heading}${note}</div>` + body + `<div class="sbot${AX ? ' annex' : ''}"${onAnnex}>${keys}${footHTML()}</div>` + modal;
     if (st.modal?.kind === 'delete') { const c = scene.querySelector('.dpic'), r = rigFor(st.modal.i); if (c && r) { r.root.rotation.y = .3; HS.draw(r, c); r.root.rotation.y = FACING; } syncKill(); }
   }
   const setNote = (text, kind = '') => { st.note = text ? { text, kind } : null; const n = scene.querySelector('.snote'); if (n) { n.className = 'snote ' + kind; n.textContent = text || ''; } };
@@ -563,7 +560,7 @@ export function openSanctuary(root, opts) {
     const still1 = still ? `${hour}|${selNow}|${hov}|${marks}` : null; // (still: drawn again only when something it shows changes)
     if (now - lastSea >= 33 && (!still || still1 !== lastStill)) {
       lastSea = now; lastStill = still1; const t = still ? 7 : ((now - t0) / 1000 + 7) % LOOP;
-      sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks });
+      sea.draw(t); temple.draw(t, { sel: selNow, hover: hov, marks, occ: st.screen === 'select' && st.loaded ? st.chars.map((c, i) => (c ? i : -1)).filter((i) => i >= 0) : st.screen === 'create' && st.creator ? [st.creator.bay] : [] });
     }
     if (st.screen === 'create') { st.creator?.frame(dt, now); return; }
     if (!still && st.loaded && now - lastHero >= 66) { // every hero lives in its pose; the chosen one goes into its stance (selectposes.js)
