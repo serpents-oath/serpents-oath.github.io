@@ -10,7 +10,9 @@
 //           renders (wings, two blades, the light, the soft glow) on her and on another player's figure (only when the
 //           server says that one is staff); /? per role; the server's staff_cmd obeyed only unsigned; the map's /tp mode.
 //   select  the sanctuary (character select) with stand-in characters: a winged hero flies (lifted, flier's legs, the wings
-//           beating, within its bay), a hero without wings stands; its window rises clear of the head.
+//           beating, within its bay), a hero without wings stands; its window rises clear of the head; (Roy 2.11) a winged
+//           hero leaning on its column stands, wings folded; no pair reaches over the next hero at any point of its stroke;
+//           no title, no "Your characters" plate, the annex's buttons text only, the emblem carved along the frieze.
 //   node tests/staff.mjs [sql|game|select]     Env: PORT (default 9771), PG_DB (default staff_test), SHOTS (pictures)
 // Prints one line per check and "STAFF: n passed, m failed"; exits 1 on any failure.
 import { ok, tally, serve, browserUp, openGame, sleep, ROOT } from './jobs_testkit.mjs';
@@ -322,14 +324,15 @@ if (want('select')) {
   await ctx.route((u) => u.pathname === '/__staffselect.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/style.css"></head><body></body></html>' }));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', (e) => { errors.push(String(e.stack || e)); console.log('PAGEERROR', String(e.stack || e).slice(0, 300)); });
-  await page.goto(`http://localhost:${PORT}/__staffselect.html?lang=en&selpose=cross,lean,play`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://localhost:${PORT}/__staffselect.html?lang=en&selpose=cross,play,ready,lean`, { waitUntil: 'load', timeout: 120000 });
   const sel = await page.evaluate(async () => {
     await import('/js/rpg.js'); const C = await import('/js/catalog.js'); const S = await import('/js/online/staffitems.js'); S.registerStaffItems();
     const SA = await import('/js/online/sanctuary.js'), SP = await import('/js/online/selectposes.js'), THREE = await import('/js/three.module.min.js');
     const now = new Date().toISOString();
     const row = (slot, name, gear, weapon) => ({ id: 'c' + slot, slot, name, level: 50, exp: 0, appearance: null, portrait_png: 'x', portrait_at: now, updated_at: now, gear, weapon });
     const rows = [row(0, 'Plain', {}, 'village_blade'), row(1, 'Winged', { back: C.makeId('sa_nike_triumph', 200, 1) }, 'village_blade'),
-      row(2, 'Seraph', { back: S.staffGiveId('sa_staff_wings'), body: S.staffGiveId('sa_staff_robe'), head: S.staffGiveId('sa_staff_halo'), feet: S.staffGiveId('sa_staff_sandals') }, S.staffGiveId('sa_staff_blades'))];
+      row(2, 'Seraph', { back: S.staffGiveId('sa_staff_wings'), body: S.staffGiveId('sa_staff_robe'), head: S.staffGiveId('sa_staff_halo'), feet: S.staffGiveId('sa_staff_sandals') }, S.staffGiveId('sa_staff_blades')),
+      row(3, 'Leaner', { back: C.makeId('sa_nike_triumph', 200, 1) }, 'village_blade')]; // (Roy 2.11: leaning on its column, a winged hero stands, wings folded)
     window.__S = SA.openSanctuary(document.body, { client: { select: async () => rows, rpc: async () => null, user: { id: 'u', username: 'u' } }, hour: 10, select: 'c0' });
     for (let i = 0; i < 60 && !window.__S.state.loaded; i++) await new Promise((r) => setTimeout(r, 200));
     await new Promise((r) => setTimeout(r, 1500));
@@ -337,21 +340,38 @@ if (want('select')) {
     const look = (i) => { const r = H.rig(i); r.root.updateWorldMatrix(true, true); const knees = [r.kneeL, r.kneeR].map((k) => k.getWorldPosition(v).y); const wz = (r.wings || []).map((p) => +p.rotation.z.toFixed(3));
       let span = 0; for (const p of r.wings || []) span = Math.max(span, p.scale.x * Math.abs(p.children[0]?.scale.x || 1));
       return { t: +H.pose(i).t.toFixed(3), fly: H.pose(i).fly, knee: Math.min(...knees), bodyY: r.body.position.y, wz, span, stage: document.querySelectorAll('#title .heroes canvas')[i].dataset.stage || '' }; };
-    const a = [0, 1, 2].map(look);
+    const a = [0, 1, 2, 3].map(look);
     for (let i = 0; i < 80 && H.pose(1).t < a[1].t + .4; i++) await new Promise((r) => setTimeout(r, 250)); // (the select's own frames: slow on a busy machine)
-    const b = [0, 1, 2].map(look);
+    const b = [0, 1, 2, 3].map(look);
     for (let i = 0; i < 80 && H.pose(1).t < b[1].t + .3; i++) await new Promise((r) => setTimeout(r, 250)); // (a third look: two can fall either side of a beat's top)
-    const c = [0, 1, 2].map(look);
+    const c = [0, 1, 2, 3].map(look);
     const win = [...document.querySelectorAll('#title .swin')].map((w) => parseFloat(w.style.top));
-    return { a, b, c, win, cap: SP.SEL_WING.cap, dbg: { rm: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden, conn: window.__S.state.loaded } };
+    // (Roy 2.11: no pair, at no point of its beat, over the hero beside it) the widest each flying pair reaches over a whole
+    // stroke, measured from the rig, against the room its bay leaves (SEL_WING.half: a bay less a hero's half-width)
+    const reach = [1, 2].map((i) => { const r = H.rig(i), P = r._sp, t0 = P.t; let m = 0; const fx = P.fixedT; P.fixedT = true;
+      for (let k = 0; k < 16; k++) { P.t = t0 + k / 16 * 2 * Math.PI / SP.SEL_WING.rate; SP.poseAt(r, P.s, 1); r.root.updateMatrixWorld(true); const inv = r.root.matrixWorld.clone().invert();
+        for (const p of r.wings) p.traverse((o) => { if (!o.isMesh || o.userData.outline) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox; for (let q = 0; q < 8; q++) { v.set(q & 1 ? bb.max.x : bb.min.x, q & 2 ? bb.max.y : bb.min.y, q & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld).applyMatrix4(inv); m = Math.max(m, Math.abs(v.x)); } }); }
+      P.t = t0; P.fixedT = fx; return +m.toFixed(3); });
+    const lean = (() => { const r = H.rig(3); return { ground: !!r._ground, sweep: r.wings.map((p) => +Math.abs(p.rotation.y).toFixed(2)) }; })();
+    const inkOf = () => { const fz = document.querySelector('#title .kfrieze'); if (!fz?.width) return 0; const d = fz.getContext('2d').getImageData(0, 0, fz.width, fz.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 0) n++; return n / (d.length / 4); };
+    for (let i = 0; i < 40 && !inkOf(); i++) await new Promise((r) => setTimeout(r, 250)); // (the emblem's art loads once)
+    const fz = document.querySelector('#title .kfrieze'), ink = inkOf();
+    const scr = { title: !!document.querySelector('#title .head.carved, #title h1.logo'), plate: !!document.querySelector('#title .shead'), icons: document.querySelectorAll('#title .sbot .ic, #title .sbot svg').length,
+      buttons: [...document.querySelectorAll('#title .sbot .sb')].map((b) => b.textContent.trim()), frieze: fz ? { w: fz.width, h: fz.height, ink: +ink.toFixed(3) } : null };
+    return { look: scr, a, b, c, win, reach, half: SP.SEL_WING.half, lean, cap: SP.SEL_WING.cap, dbg: { rm: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden, conn: window.__S.state.loaded } };
   });
   ok('select: a hero without wings stands on her plinth', sel.a[0].fly === false && sel.a[0].knee < .6 && sel.a[0].stage === '', sel.a[0]);
   ok('select: a hero on flight wings flies: lifted off the plinth (her knees ~.4 m higher)', sel.a[1].fly === true && sel.a[1].bodyY > .3 && sel.a[1].knee > sel.a[0].knee + .25, sel.a[1]);
   ok('select: the Seraph flies too, on its own wider canvas', sel.a[2].fly === true && sel.a[2].knee > sel.a[0].knee + .25 && sel.a[2].stage === 'winged' && sel.a[1].stage === 'winged', sel.a[2]);
+  ok('select: a winged hero leaning on its column stands on its plinth, its wings folded close down its back (Roy 2.11)', sel.a[3].fly === false && sel.c[3].fly === false && sel.a[3].knee < .6 && sel.lean.ground && sel.lean.sweep.every((y) => y > 1.3), [sel.a[3], sel.lean]);
+  ok('select: a flying pair never reaches over the hero beside it, at any point of its stroke (Roy 2.11)', sel.reach.every((m) => m > .3 && m <= sel.half), [sel.reach, sel.half]);
   ok('select: their wings beat (the idle moves them)', [1, 2].every((i) => [[sel.a, sel.b], [sel.b, sel.c], [sel.a, sel.c]].some(([p, q]) => p[i].wz.some((z, k) => Math.abs(z - q[i].wz[k]) > .01))), [sel.a, sel.b, sel.c].map((s) => s.map((x) => [x.t, x.wz])).concat([sel.dbg]));
   ok('select: the great wings are brought within the bay (drawn size at most the cap)', sel.a[2].span <= sel.cap + 1e-6 && sel.a[1].span <= sel.cap + 1e-6, [sel.a[2].span, sel.a[1].span]);
-  ok('select: a flying hero\'s window rises clear of her head (Roy 2.11: the windows over the heroes again)', sel.win.length === 3 && sel.win[1] < sel.win[0] - 20 && sel.win[2] < sel.win[0] - 20, sel.win);
+  ok('select: a flying hero\'s window rises clear of her head (Roy 2.11: the windows over the heroes again)', sel.win.length === 4 && sel.win[1] < sel.win[0] - 20 && sel.win[2] < sel.win[0] - 20 && Math.abs(sel.win[3] - sel.win[0]) < 2, sel.win);
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'staff_test_select.png'), timeout: 180000 }).catch(() => {});
+  ok('select (Roy 2.11): no title over the temple and no "Your characters" plate', !sel.look.title && !sel.look.plate, sel.look);
+  ok('select (Roy 2.11): the annex\'s buttons are text only', sel.look.icons === 0 && sel.look.buttons.join() === 'Create character,Settings,Delete character,Sign out', sel.look.buttons);
+  ok('select (Roy 2.11): the emblem is carved along the frieze (its own canvas, drawn on)', !!sel.look.frieze && sel.look.frieze.w > 1000 && sel.look.frieze.ink > .2, sel.look.frieze);
   ok('select: no page errors', errors.length === 0, errors.slice(0, 2));
   await ctx.close();
 }

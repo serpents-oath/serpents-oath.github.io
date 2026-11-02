@@ -28,7 +28,7 @@ import { LOOP } from '../homescene.js';
 import { createBackdrop } from './backdrop.js';
 import { createTemple, templeBox } from './temple.js';
 import { heroOf, dropHero } from './heroes.js';
-import { initSelectPose, selectPose, poseAt, poseOf, visitKinds } from './selectposes.js'; // (Roy 27.10 09:19: each hero's relaxed pose, the stance when chosen)
+import { initSelectPose, selectPose, poseAt, poseOf, visitKinds, SEL_WING } from './selectposes.js'; // (Roy 27.10 09:19: each hero's relaxed pose, the stance when chosen)
 import { ot } from './strings.js';
 import { errorText } from './messages.js';
 import { normName } from './names.js';
@@ -73,7 +73,11 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // Roy 2.11 07:31 / 08:10: the screen's new look (option B of three): the temple square from the front and filling the screen,
 // open at the back onto a landscape (temple.js land), the heroes about half its height on deeper plinths, their names on
 // plates on the steps (win: 'below'), and the buttons set into a small annex of the same marble on its right (annex).
-export const LAYOUT = { geo: { tx: 290, sy: 286, k: 1.85, hill: false, land: true, annex: true }, hk: 1.28, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
+// Roy 2.11 (round 4): the temple bigger still (a bay is ~1.3 m at the heroes' scale, so the widest wings, at their widest
+// beat, clear the hero beside them), no title (the game's emblem is carved along the frieze instead, temple.js), no
+// "Your characters" plate, the annex's buttons text only.
+export const LAYOUT = { geo: { tx: 240, sy: 300, k: 2.15, hill: false, land: true, annex: true, emblem: true }, hk: 1.1, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
+export const HERO_HALF = .32; // (metres: half a hero's width on the select, arms and a weapon at the side included)
 export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
@@ -147,7 +151,7 @@ export function openSanctuary(root, opts) {
   registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
   const G = LAYOUT.geo, B = templeBox(G);
   const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct' + (LAYOUT.win === 'below' ? ' wbelow' : '') + (G.annex ? ' annexed' : '');
-  el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
+  el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><canvas class="kfrieze" aria-hidden="true"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
   const fit = () => { const k = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H); stage.style.transform = `translate(-50%, -50%) scale(${k})`; };
@@ -161,8 +165,11 @@ export function openSanctuary(root, opts) {
   const hourNow = () => forced ?? opts.clock?.hour() ?? 21;
   let hour = hourNow();
   const sea = createBackdrop(el.querySelector('.sea'), { hour });
-  const temple = createTemple(el.querySelector('.ktemple'), { hour, geo: G });
+  const temple = createTemple(el.querySelector('.ktemple'), { hour, geo: G, frieze: el.querySelector('.kfrieze') }); // (kfrieze: the emblems carved along the frieze, temple.js)
   const HS = heroStage({ size: [Math.round(72 * LAYOUT.hk), Math.round(128 * LAYOUT.hk)] });
+  // (Roy 2.11: wings never over the hero beside it) the widest a pair may reach either side of its hero, in metres: the bay
+  // less the half-width of a hero (and the weapon at its side)
+  SEL_WING.half = B.bay / (HS.size[1] / 2.46) - HERO_HALF;
   const relight = () => { HS.light(temple.palette); stage.dataset.light = temple.palette.dark ? 'dark' : 'light'; };
   relight();
 
@@ -242,9 +249,9 @@ export function openSanctuary(root, opts) {
   // window chooses its place, as the place itself does); an empty place has none, only the "+" on the place itself; in delete mode each hero's
   // window has a box to mark it
   // (STAFF thread: a hero on flight wings floats ~.45 m up, selectposes.js; its window goes up with it, clear of the head)
-  const flyUp = (ch) => { try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * WINGED.up) : 0; } catch { return 0; } };
+  const flyUp = (ch, i) => { if (kinds[i] === 'lean' && i !== st.sel) return 0; /* (leaning on its column it stands, wings folded: selectposes.js) */ try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * WINGED.up) : 0; } catch { return 0; } };
   function winHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(LAYOUT.win === 'below' ? at.feet + B.plinth.h * 2 + B.plinth.back * 2 + 10 : at.head - 12 - flyUp(ch))}`;
+    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(LAYOUT.win === 'below' ? at.feet + B.plinth.h * 2 + B.plinth.back * 2 + 10 : at.head - 12 - flyUp(ch, i))}`;
     if (!ch) return ''; // an empty place shows only its "+" (Roy 31.10: no "New hero" window over it)
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
     if (st.del) { const mk = marked(i); return `<div class="swin dmode${sel}${mk ? ' marked' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true"><span class="mbox">${mk ? icon('check') : ''}</span>${inner}</div>`; }
@@ -254,21 +261,21 @@ export function openSanctuary(root, opts) {
   function footHTML() {
     if (st.del) {
       const n = st.del.marks.size;
-      return `<div class="sfoot splate dbar" role="group" aria-label="${ot('delMode')}"><span class="dlab">${icon('trash')}<span>${n ? ot('delCount', { n }) : ot('delPick')}</span></span>
+      return `<div class="sfoot splate dbar" role="group" aria-label="${ot('delMode')}"><span class="dlab"><span>${n ? ot('delCount', { n }) : ot('delPick')}</span></span>
         <button type="button" class="sb" data-a="delcancel">${ot('delCancel')}</button><button type="button" class="sb danger" data-a="delgo"${n ? '' : ' disabled aria-disabled="true"'}>${ot('delNext')}</button></div>`;
     }
     const who = user() ? ` title="${esc(ot('signedAs'))} ${esc(user())}"` : '';
-    return `<div class="sfoot splate"><button type="button" class="sb" data-a="create"${count() >= SLOTS ? ' disabled aria-disabled="true"' : ''}>${icon('plus')}<span>${ot('create')}</span></button><button type="button" class="sb" data-a="settings">${icon('gear')}<span>${ot('settings')}</span></button>`
-      + `<button type="button" class="sb" data-a="delmode"${count() ? '' : ' disabled aria-disabled="true"'}>${icon('trash')}<span>${ot('delMore')}</span></button><i class="ssep" aria-hidden="true"></i>`
-      + `<button type="button" class="sb" data-a="signout"${who}>${icon('door')}<span>${ot('signOut')}</span></button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit">${icon('door')}<span>${ot('quit')}</span></button>` : ''}</div>`;
+    return `<div class="sfoot splate"><button type="button" class="sb" data-a="create"${count() >= SLOTS ? ' disabled aria-disabled="true"' : ''}><span>${ot('create')}</span></button><button type="button" class="sb" data-a="settings"><span>${ot('settings')}</span></button>`
+      + `<button type="button" class="sb" data-a="delmode"${count() ? '' : ' disabled aria-disabled="true"'}><span>${ot('delMore')}</span></button><i class="ssep" aria-hidden="true"></i>`
+      + `<button type="button" class="sb" data-a="signout"${who}><span>${ot('signOut')}</span></button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit"><span>${ot('quit')}</span></button>` : ''}</div>`;
   }
   function render() {
     stage.dataset.screen = st.screen; stage.classList.toggle('delmode', !!st.del);
     if (st.screen !== 'select') return;
     const n = count(), ch = cur(), P = temple.palette;
-    const logo = `<div class="head carved" style="top:${px(B.archTop * 2)};height:${px(at.arch - B.archTop * 2)};left:${px(cssX(G.tx))}"><h1 class="logo">The Serpent's Oath</h1><div class="logo-he">שבועת הנחש</div></div>`;
-    const clock = `<span class="wclock" title="${ot('worldHour')}" aria-label="${ot('worldHour')} ${fmtHour(hour)}">${icon(P.night > .5 ? 'moon' : 'sun')}<span class="num">${fmtHour(hour)}</span></span>`;
-    const heading = `<div class="shead splate"><div class="r1"><h2>${ot('chars')}</h2><span class="obadge">${ot('badge')}</span></div><div class="r2"><span class="cnt num" aria-label="${ot('count', { n })}">⁦${n} / ${SLOTS}⁩</span><i class="dot" aria-hidden="true"></i>${clock}</div></div>`;
+    // (Roy 2.11: no title over the temple and no "Your characters" plate: the emblem carved along the frieze is the title,
+    // temple.js; the screen's name is still there for a screen reader)
+    const heading = `<h1 class="sr-only">${esc(ot('chars'))}</h1>`;
     const note = `<p class="snote${st.note?.kind ? ' ' + st.note.kind : ''}" role="status" aria-live="polite">${esc(st.note?.text || (st.loaded && n >= SLOTS && !ch ? ot('full') : ''))}</p>`;
     let body;
     if (!st.loaded) body = `<div class="sload splate" role="status">${st.failed ? `<p class="omsg err">${esc(st.failed)}</p><button type="button" class="sb big" data-a="retry">${icon('back')}<span>${ot('retry')}</span></button>` : `<p class="wait">${ot('loading')}</p>`}</div>`;
@@ -290,7 +297,7 @@ export function openSanctuary(root, opts) {
         <span class="hnote">${ot('delHoldNote')}</span></div></div>`;
     }
     const AX = B.annex, onAnnex = AX ? ` style="left:${px(AX.face.x0 * 2)};top:${px(AX.face.y0 * 2)};width:${px((AX.face.x1 - AX.face.x0) * 2)};height:${px((AX.face.y1 - AX.face.y0) * 2)}"` : '';
-    scene.innerHTML = logo + `<div class="stop">${heading}${note}</div>` + body + `<div class="sbot${AX ? ' annex' : ''}"${onAnnex}>${keys}${footHTML()}</div>` + modal;
+    scene.innerHTML = heading + `<div class="stop">${note}</div>` + body + `<div class="sbot${AX ? ' annex' : ''}"${onAnnex}>${keys}${footHTML()}</div>` + modal;
     if (st.modal?.kind === 'delete') { const c = scene.querySelector('.dpic'), r = rigFor(st.modal.i); if (c && r) { r.root.rotation.y = .3; HS.draw(r, c); r.root.rotation.y = FACING; } syncKill(); }
   }
   const setNote = (text, kind = '') => { st.note = text ? { text, kind } : null; const n = scene.querySelector('.snote'); if (n) { n.className = 'snote ' + kind; n.textContent = text || ''; } };

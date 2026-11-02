@@ -52,7 +52,18 @@ export function templeBox(g = GEO) {
     brazier: half + s(14), plinth, stand, annex };
 }
 
-export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
+// THE EMBLEM ON THE FRIEZE (Roy 2.11: "no title on top; engrave the game's logo on the temple wall, nicely, repeated in
+// place of the golden dots"): with geo.emblem, every metope of the frieze holds the Medusa (img/medusa-emblem.png, the
+// launcher's art) carved in relief in the temple's own marble: the art read as a height map, lit from the side the sun or
+// moon is on and from above, its raised parts catching the light, its far edges in shadow, a soft shadow cast into the
+// sunk panel. The frieze is too fine for the temple's 640 x 360 pixels, so the carvings are drawn on a canvas of their own
+// laid over the frieze at four times that (frieze: the canvas; sanctuary.js), in the same hour's light.
+export const EMBLEM_SRC = new URL('../../img/medusa-emblem.png', import.meta.url).href;
+const FQ = 4; // the frieze canvas's pixels per temple pixel
+let emblemImg = null, emblemP = null; // (the art, once loaded; the promise of it)
+const emblemLoad = () => emblemP ||= new Promise((res) => { const im = new Image(); im.onload = () => res(emblemImg = im); im.onerror = () => res(null); im.src = EMBLEM_SRC; });
+
+export function createTemple(canvas, { hour = 21, geo = GEO, frieze = null } = {}) {
   const x = canvas.getContext('2d'); canvas.width = W; canvas.height = H;
   const cache = document.createElement('canvas'); cache.width = W; cache.height = H; const a = cache.getContext('2d');
   let P = null, warm = 0, day = 1, fromRight = true, sunUp = 0, g = geo;
@@ -72,6 +83,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   // a side's light: +1 the lit side of a thing, -1 its shaded side (u: 0 left .. 1 right)
   const sideK = (u) => (fromRight ? u : 1 - u);
 
+  let slots = [], band = null;
   function drawStone() {
     a.clearRect(0, 0, W, H);
     const T0 = g.tx, S0 = g.sy, B = templeBox(g), L = B.left, R = B.right;
@@ -87,6 +99,48 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
     for (const cx of cols) column(cx, B.colTop, S0, cr, stone, shade, deep);
     entablature(L, R, S0, stone, shade, deep, dark);
     pediment(L, R, T0, S0, stone, shade, deep);
+    drawFrieze(lit(MARBLE, .5), lit(MARBLE, .72), lit(MARBLE, .95));
+  }
+  // the carvings (see EMBLEM_SRC): one relief made for the hour, set into every metope
+  let relief = null; // { w, h, hm: Float32Array, al: Float32Array }
+  function drawFrieze(deep, shade, hi) {
+    if (!frieze || !g.emblem || !band) return;
+    const [bx0, by0, bx1, by1] = band, fc = frieze, c = fc.getContext('2d');
+    if (fc.width !== (bx1 - bx0) * FQ || fc.height !== (by1 - by0) * FQ) { fc.width = (bx1 - bx0) * FQ; fc.height = (by1 - by0) * FQ; }
+    Object.assign(fc.style, { left: bx0 * 2 + 'px', top: by0 * 2 + 'px', width: (bx1 - bx0) * 2 + 'px', height: (by1 - by0) * 2 + 'px', transformOrigin: `${-bx0 * 2}px ${-by0 * 2}px` });
+    c.clearRect(0, 0, fc.width, fc.height);
+    if (!slots.length) return;
+    const im = emblemImg; if (!im) { emblemLoad().then((i) => { if (i) drawFrieze(deep, shade, hi); }); return; }
+    // the relief's size: the metope less a margin, the art's own proportions
+    const [, , sw, sh] = slots[0], fit = Math.min((sw - 2) * FQ / im.width, (sh - 2) * FQ / im.height), w = Math.max(8, Math.round(im.width * fit)), h = Math.max(8, Math.round(im.height * fit));
+    if (!relief || relief.w !== w || relief.h !== h) {
+      const t = document.createElement('canvas'); t.width = w; t.height = h; const tc = t.getContext('2d', { willReadFrequently: true });
+      tc.imageSmoothingQuality = 'high'; tc.drawImage(im, 0, 0, w, h); const d = tc.getImageData(0, 0, w, h).data;
+      const raw = new Float32Array(w * h), al = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) { const A = d[i * 4 + 3] / 255, lum = (d[i * 4] * .3 + d[i * 4 + 1] * .59 + d[i * 4 + 2] * .11) / 255; al[i] = A; raw[i] = A * (.2 + .8 * Math.min(1, lum * 1.5)); }
+      const hm = new Float32Array(w * h); // softened a little: a chisel, not a photograph
+      for (let y = 0; y < h; y++) for (let x0 = 0; x0 < w; x0++) { let v = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x0 + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; v += raw[yy * w + xx]; n++; } hm[y * w + x0] = v / n; }
+      relief = { w, h, hm, al };
+    }
+    const { hm, al } = relief, L = fromRight ? 1 : -1;
+    const out = document.createElement('canvas'); out.width = w; out.height = h; const oc = out.getContext('2d'); const img = oc.createImageData(w, h), o = img.data;
+    const panel = mix(deep, shade, .35), top = mix(shade, hi, .55), H_ = (x0, y) => hm[Math.max(0, Math.min(h - 1, y)) * w + Math.max(0, Math.min(w - 1, x0))];
+    for (let y = 0; y < h; y++) for (let x0 = 0; x0 < w; x0++) {
+      const i = y * w + x0, A = al[i]; if (A < .04) continue;
+      const v = hm[i], dx = H_(x0 + 1, y) - H_(x0 - 1, y), dy = H_(x0, y + 1) - H_(x0, y - 1);
+      const lite = Math.max(-.6, Math.min(.6, (-dx * L * .9 + dy * 1.1) * 3.2)); // (a slope facing the light catches it)
+      let col = mix(panel, top, Math.min(1, .25 + v * 1.1));
+      col = lite > 0 ? mix(col, [255, 250, 236], lite * .55 * (.5 + .5 * day)) : mul(col, 1 + lite * .75);
+      o[i * 4] = col[0]; o[i * 4 + 1] = col[1]; o[i * 4 + 2] = col[2]; o[i * 4 + 3] = Math.min(1, A * 1.4) * 255;
+    }
+    oc.putImageData(img, 0, 0);
+    // its shadow: the silhouette, dark, a little away from the light and down
+    const sh_ = document.createElement('canvas'); sh_.width = w; sh_.height = h; const sc = sh_.getContext('2d');
+    sc.drawImage(out, 0, 0); sc.globalCompositeOperation = 'source-in'; sc.fillStyle = `rgba(16, 8, 22, ${.4 + .2 * day})`; sc.fillRect(0, 0, w, h);
+    for (const [x0, y0, ww, hh] of slots) {
+      const px0 = (x0 - bx0) * FQ + Math.round((ww * FQ - w) / 2), py0 = (y0 - by0) * FQ + Math.round((hh * FQ - h) / 2);
+      c.drawImage(sh_, px0 - L * 2, py0 + 2); c.drawImage(out, px0, py0);
+    }
   }
 
   // ---- the rock the temple is built on: a course of foundation blocks, then the cliff (only its top shows)
@@ -377,6 +431,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   // ---- the entablature: the architrave (a plain band: the name is carved there, sanctuary.js), the frieze of triglyphs and
   // metopes with gold shields, the cornice overhanging on mutules and throwing its shadow down the frieze
   function entablature(L, R, S0, stone, shade, deep, dark) {
+    slots = []; band = [Math.max(0, L - s(4)), S0 - s(132), Math.min(W, R + s(4)), S0 - s(120)];
     const ar0 = S0 - s(120), ar1 = S0 - s(110);
     a.fillStyle = rgb(shade); a.fillRect(L - s(4), ar0, R - L + s(8), ar1 - ar0);
     a.fillStyle = rgb(stone); a.fillRect(L - s(4), ar0, R - L + s(8), s(1.5));
@@ -396,6 +451,7 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
       const mx = fx + tw, mw = step - tw;
       if (mx + mw > R + s(4)) break;
       a.fillStyle = rgb(mix(deep, shade, .35)); a.fillRect(mx + 1, fr0 + 1, mw - 2, fr1 - fr0 - 3);
+      if (g.emblem) { slots.push([mx + 1, fr0 + 1, mw - 2, fr1 - fr0 - 3]); continue; } // (the carved emblem goes here: drawFrieze)
       a.fillStyle = rgb(mix(GOLD, deep, .25)); a.beginPath(); a.arc(mx + mw / 2, (fr0 + fr1) / 2 - 1, s(2.4), 0, TAU); a.fill();
       a.fillStyle = rgb(mix(GOLD, [255, 250, 220], .35)); a.fillRect(Math.round(mx + mw / 2 - s(1.2)), Math.round((fr0 + fr1) / 2 - s(2)), 2, 1);
     }
@@ -591,5 +647,5 @@ export function createTemple(canvas, { hour = 21, geo = GEO } = {}) {
   }
 
   setHour(hour);
-  return { draw, setHour, setGeo(ng) { g = ng; drawStone(); }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
+  return { draw, setHour, setGeo(ng) { g = ng; drawStone(); }, get emblems() { return slots.length; }, get geo() { return g; }, bayX: (i) => bayX(i, g), get palette() { return P; }, get box() { return templeBox(g); } };
 }

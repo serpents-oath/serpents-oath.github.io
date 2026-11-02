@@ -1448,6 +1448,7 @@ html[lang="he"] #title.home .modal .top { letter-spacing: 0; font: 700 18px/1 va
 /* no list on the side here: only a band at the top for the title and the heading, and one at the foot for the buttons, under the heroes */
 #title.sanct .shade, #title.sanct [data-light="light"] .shade { transform: none; background: linear-gradient(180deg, rgba(6, 9, 26, .28), transparent 16%), linear-gradient(0deg, rgba(6, 9, 26, .3), transparent 10%); }
 #title.sanct .ktemple { position: absolute; inset: 0; width: 1280px; height: 720px; image-rendering: pixelated; }
+#title.sanct .kfrieze { position: absolute; pointer-events: none; } /* the Medusa carved in every metope (temple.js drawFrieze): placed and sized by the temple */
 #title.sanct .heroes { position: absolute; inset: 0; pointer-events: none; }
 /* ---- select v2 (Roy 27.10 06:08): every window of this screen in the game's own window language, the satchel / skills /
    stats plate (style.css #skillwin, statswin.js): dark plum, a thin gold line inside, a lit top edge, gold titles, the gold
@@ -1586,8 +1587,8 @@ html[lang="he"] #title.sanct .sdel .top { font: 700 21px/1 var(--font-title); le
 /* the creator (uilang, Roy 27.10 07:30): the camera comes closer (the harbour and the temple 1.5x larger, creator.js sets --cz so
    one plinth lands beside the window) and the choices are one large window in the game's window language (the uilang tokens at the end of this file),
    floating over the sanctuary on the reading side; the new hero on its lit plinth between two columns beside it */
-#title.sanct .hstage .sea, #title.sanct .hstage .ktemple { transform-origin: 0 0; transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
-html #title.sanct .hstage[data-screen="create"] .sea, html #title.sanct .hstage[data-screen="create"] .ktemple { transform: var(--cz, none); }
+#title.sanct .hstage .sea, #title.sanct .hstage .ktemple, #title.sanct .hstage .kfrieze { transform-origin: 0 0; transition: transform .55s cubic-bezier(.2, .7, .2, 1); }
+html #title.sanct .hstage[data-screen="create"] .sea, html #title.sanct .hstage[data-screen="create"] .ktemple, html #title.sanct .hstage[data-screen="create"] .kfrieze { transform: var(--cz, none); }
 #title.sanct [data-screen="create"] .head { display: none; }
 #title.sanct .creator .cpanel { position: absolute; top: 50%; translate: 0 -50%; max-height: calc(100% - 44px); right: 36px; /* (on the right in every language, Roy 27.10 07:41) */ width: 360px; /* (Roy 29.10: "much smaller, or at least much narrower": 600 before, as tall as the screen; Roy 31.10: "a bit less wide again": 404 before) */ box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; animation: cwin .32s ease-out; }
 @keyframes cwin { from { opacity: 0; transform: translateY(12px); } }
@@ -1671,7 +1672,7 @@ html[lang="he"] #title.sanct .creator h2.gw-title { font-size: 23px; }
 #title.sanct .mb.ok.focus { box-shadow: var(--gw-gold-ring), var(--gw-focus); }
 #title.sanct .cconf .mb.keep { color: var(--gw-text-hi); background: var(--gw-quiet); box-shadow: var(--gw-quiet-ring); }
 #title.sanct .cconf .mb.keep.focus { box-shadow: inset 0 0 0 2px var(--gold); }
-@media (prefers-reduced-motion: reduce) { #title.sanct .creator .cpanel { animation: none; } #title.sanct .heroes .hero { transition: none; } #title.sanct .hstage .sea, #title.sanct .hstage .ktemple { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #title.sanct .creator .cpanel { animation: none; } #title.sanct .heroes .hero { transition: none; } #title.sanct .hstage .sea, #title.sanct .hstage .ktemple, #title.sanct .hstage .kfrieze { transition: none; } }
 
 /* ---- quest list on the side: every open quest, tap to follow it, small button to head back to its giver ---- */
 #tracker { pointer-events: auto; }

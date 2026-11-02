@@ -6,6 +6,7 @@ import { PXART, PAL, paOnce, paTex, stud, rivet } from './pxart.js';
 import * as C from './cast.js'; // dress kit (cyclic import: only used inside makers, at call time)
 import * as PXK from './pxart.js'; // the creature kit (tiles, skin, eyes) for the beasts below
 import { ROPE, makeRope, stepRope, hitSphere, hitSection, hitBox, bendChain } from './rope.js'; // round 33: the shared rope physics (V's braids, hair, capes)
+import { wingFlex } from './wingflex.js'; // (Roy 2.11: the wings' own flight: tips trailing, feathers opening and closing)
 const RF = { willReadFrequently: true }; // painted canvases are read back for the flat mips: keep them in CPU memory
 
 // ---------- materials & geometry caches ----------
@@ -2539,7 +2540,7 @@ const HOVER_UP = .414; // the float of her flight, metres (round 33: .36 x 1.15)
 function hoverRig(r, dt, st) {
   const worn = r.backSock?.visible !== false && !r.unarmed;
   r._swim = st.skill?.id === 'swim'; // (the player's and an online avatar's swim, entities.js / online/avatars.js: the wings fold, wingBeat)
-  const fly = worn && r.wingFlight !== false && !st.ride && !st.sit && !st.kneel && !on(st.roll) && !r._swim && !st.dead; // (capes2: only flight wings lift her)
+  const fly = worn && r.wingFlight !== false && !r._ground && !st.ride && !st.sit && !st.kneel && !on(st.roll) && !r._swim && !st.dead; // (capes2: only flight wings lift her; r._ground: she stands, wings folded, e.g. leaning on a column on the select)
   r._hw = !fly && (on(st.roll) || st.ride || st.sit) ? 0 : clamp((r._hw || 0) + (fly ? dt * 3 : -dt * 3), 0, 1);
   const w = r._hw, sp = st.moving ? (st.run ? 1 : clamp((st.speed || 1) * .55, .2, .8)) : 0;
   r.hovering = w > .5;
@@ -2600,6 +2601,9 @@ function wingBeat(r, v, w, dt) {
   if (e > 0) { sweep += (WING_SWIM[0] - sweep) * e; lift += (WING_SWIM[1] - lift) * e; }
   const k = 1 - Math.exp(-dt * (sw > 0 ? 24 : 12)); // (in the water the wings follow the fold closely: it is the fold that eases)
   for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y += (sx * sweep - p.rotation.y) * k; p.rotation.z += (sx * lift - p.rotation.z) * k; }
+  // the wings' own life over the stroke (wingflex.js): full in flight, a little in a show pair's flutter, none folded or swimming
+  const fa = (r.wingFlight === false ? .45 : w * (1 + .3 * s)) * (1 - e) * (r.backSock?.visible === false || r.unarmed ? 0 : 1);
+  for (const p of r.wings) wingFlex(p, v.t, fa);
 }
 // V at rest stands tall: chest up, chin up, weight on the back leg with the front foot turned out, arms close at her
 // sides. While she talks a hand now and then comes up with the words, then settles back. Hand targets in torso space
