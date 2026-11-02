@@ -73,7 +73,7 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // Roy 2.11 07:31 / 08:10: the screen's new look (option B of three): the temple square from the front and filling the screen,
 // open at the back onto a landscape (temple.js land), the heroes about half its height on deeper plinths, their names on
 // plates on the steps (win: 'below'), and the buttons set into a small annex of the same marble on its right (annex).
-export const LAYOUT = { geo: { tx: 290, sy: 286, k: 1.85, hill: false, land: true, annex: true }, hk: 1.28, win: 'below' };
+export const LAYOUT = { geo: { tx: 290, sy: 286, k: 1.85, hill: false, land: true, annex: true }, hk: 1.28, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
 export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
@@ -236,7 +236,7 @@ export function openSanctuary(root, opts) {
     const mk = marked(i);
     const label = ch ? `${ch.name}. ${ot('lv')} ${ch.level}. ${fightStyle(ch)}${st.del ? '. ' + (mk ? ot('delMarked') : ot('delUnmarked')) : ''}` : `${ot('empty')}. ${ot('create')}`;
     return `<button type="button" class="splace${ch ? '' : ' empty'}${sel ? ' sel' : ''}${mk ? ' marked' : ''}" data-slot="${i}" role="radio" aria-checked="${sel}" tabindex="${sel ? 0 : -1}" aria-label="${esc(label)}"${st.del && !ch ? ' aria-disabled="true"' : ''}
-      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}">${ch ? '' : `<span class="splus">${icon('plus', 3)}</span>`}</button>`;
+      style="left:${px(x - w / 2)};top:${px(top)};width:${px(w)};height:${px(h)}"></button>`;
   }
   // the window over a place, clear of the head: the name and level; the chosen one's also holds Enter world (a click on a
   // window chooses its place, as the place itself does); an empty place has none, only the "+" on the place itself; in delete mode each hero's
@@ -258,7 +258,7 @@ export function openSanctuary(root, opts) {
         <button type="button" class="sb" data-a="delcancel">${ot('delCancel')}</button><button type="button" class="sb danger" data-a="delgo"${n ? '' : ' disabled aria-disabled="true"'}>${ot('delNext')}</button></div>`;
     }
     const who = user() ? ` title="${esc(ot('signedAs'))} ${esc(user())}"` : '';
-    return `<div class="sfoot splate"><button type="button" class="sb" data-a="settings">${icon('gear')}<span>${ot('settings')}</span></button>`
+    return `<div class="sfoot splate"><button type="button" class="sb" data-a="create"${count() >= SLOTS ? ' disabled aria-disabled="true"' : ''}>${icon('plus')}<span>${ot('create')}</span></button><button type="button" class="sb" data-a="settings">${icon('gear')}<span>${ot('settings')}</span></button>`
       + `<button type="button" class="sb" data-a="delmode"${count() ? '' : ' disabled aria-disabled="true"'}>${icon('trash')}<span>${ot('delMore')}</span></button><i class="ssep" aria-hidden="true"></i>`
       + `<button type="button" class="sb" data-a="signout"${who}>${icon('door')}<span>${ot('signOut')}</span></button>${opts.canQuit ? `<button type="button" class="sb" data-a="quit">${icon('door')}<span>${ot('quit')}</span></button>` : ''}</div>`;
   }
@@ -275,7 +275,7 @@ export function openSanctuary(root, opts) {
     else body = `<div class="splaces" role="radiogroup" aria-label="${ot('chars')}">${Array.from({ length: SLOTS }, (_, i) => slotHTML(i)).join('')}</div>
       <div class="swins">${Array.from({ length: SLOTS }, (_, i) => winHTML(i)).join('')}</div>`;
     // one key hint (Roy 27.10: "just say that Enter is select"); in delete mode, what Enter does there
-    const keys = st.loaded && (st.del || ch) ? `<div class="shint"><kbd>Enter</kbd><span>${st.del ? ot('delKey') : ot('enterKey')}</span></div>` : '';
+    const keys = st.loaded && st.del ? `<div class="shint"><kbd>Enter</kbd><span>${ot('delKey')}</span></div>` : ''; // (Roy 2.11: no Enter world among the buttons, the hero's window has it)
     let modal = '';
     if (st.modal?.kind === 'delete') {
       const d = st.modal, c = st.chars[d.i];

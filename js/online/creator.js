@@ -28,8 +28,8 @@ import { rest, restPose, idleState, creatorIdle, idleOf } from './selectposes.js
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lang = () => (LANG === 'he' ? 'he' : LANG === 'es' ? 'es' : 'en');
 const PREV = [80, 144], FRAME = 2.8; // the new hero: 2.8 m from the feet up in 144 pixels (the scale of 2.6 m in 134: room above for a spear standing at rest, selectposes.js), shown at 3x like the temple behind it (the select's pixel size, closer)
-const ZOOM = 1.5, PX = 3; // the stage drawn 1.5 times larger: a canvas pixel of the harbour and the temple is 3 css pixels (2 on the select)
-const HERO_AT = [330, 600]; // where the hero's feet go on the 1280 x 720 stage: left of the window, near the foot (Roy 27.10 07:41: the window on the RIGHT in every language)
+const ZOOM = 2, PX = +(2.59 * ZOOM).toFixed(2); // (Roy 2.11: "only the two columns and the hero, in proportion": one bay fills the place left of the window, and the hero is drawn at the select's own scale times ZOOM, 133 css px a metre there) // the stage drawn 1.5 times larger: a canvas pixel of the harbour and the temple is 3 css pixels (2 on the select)
+const HERO_AT = [440, 632]; // where the hero's feet go on the 1280 x 720 stage: left of the window, near the foot (Roy 27.10 07:41: the window on the RIGHT in every language)
 
 // ctx: client, sfx, temple, cssX(scene x), still, back(), made(row, note)
 export function openCreator(scene, ctx) {
@@ -69,7 +69,7 @@ export function openCreator(scene, ctx) {
   // the screen (its css size times the stage's scale times devicePixelRatio), and the hero is drawn at up to twice that and
   // filtered down (supersampled), within a budget of render pixels; the outlines keep a firm width on screen (about three and a half
   // device pixels at 1080p). It was 80 x 144 pixels blown up 4.5 times at 1920 x 1080. ?creatorpx=1 draws it the old way.
-  const OLD_PX = /[?&]creatorpx=1\b/.test(location.search), SS_MAX = 2, BUDGET = 2.4e6;
+  const OLD_PX = /[?&]creatorpx=1\b/.test(location.search), SS_MAX = 2, BUDGET = 5.2e6; // (Roy 2.11: the hero larger, PX 5.2: room for 2x at 1440p)
   let sharpKey = '';
   function sharpen() {
     if (OLD_PX) return false;

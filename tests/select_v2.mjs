@@ -141,8 +141,8 @@ try {
     ok('last played: on a new device, the one the server saved last (Leon) is chosen and focused', v.rows.join() === 'Ariadne,Leon,Thalia,Kastor,' && v.sel === 1 && v.focus === 'place1', `${v.rows.join()} sel ${v.sel} ${v.focus}`);
     ok('no "Signed in as" on the screen (the name only in Sign out\'s tooltip)', !/Signed in as|Logged in/i.test(v.text) && /Selene/.test(await page.$eval('#title [data-a=signout]', (b) => b.title)), v.text.slice(0, 60));
     ok('no arrows: the chosen hero\'s window holds Enter world only (no move buttons, no Delete)', v.acts === 'enter' && !(await page.$('#title [data-a=moveL], #title [data-a=moveR], #title .act.mv, #title .hacts [data-a=delete]')), v.acts);
-    ok('one key hint: Enter enters the world (no Choose / Move hints)', v.kbds.length === 1 && v.kbds[0] === 'Enter' && /enter the world/i.test(v.hint) && !/Choose|Move/.test(v.text), JSON.stringify(v.kbds) + ' ' + v.hint);
-    ok('the bottom bar: Settings, Delete character, Sign out', v.foot === 'settings,delmode,signout' && /Delete character/.test(v.text), v.foot);
+    ok('(Roy 2.11) no key hint among the buttons: Enter world is in the hero\'s window only (no Choose / Move hints)', v.kbds.length === 0 && !v.hint && !/Choose|Move/.test(v.text), JSON.stringify(v.kbds) + ' ' + v.hint);
+    ok('(Roy 2.11) the buttons: Create character, Settings, Delete character, Sign out; no + on the empty places', v.foot === 'create,settings,delmode,signout' && !(await page.$('#title .splus')) && /Delete character/.test(v.text), v.foot);
     const yaws = v.yaws.filter((y) => y != null).map(Number);
     ok('every hero is turned the same way (within 3 degrees), Thalia\'s turn', yaws.length === 4 && Math.max(...yaws) - Math.min(...yaws) < 3 * Math.PI / 180 && Math.abs(yaws[0] + .1) < .02, v.yaws.join());
     ok('no frame round the chosen hero (nor any place)', v.framed.every((f) => /^none\|none\|none$/.test(f)), v.framed[1]);
@@ -163,7 +163,7 @@ try {
     await page.keyboard.press('ArrowDown'); await sleep(80); const d2 = (await view(page)).focus;
     await page.keyboard.press('ArrowRight'); await sleep(80); const d3 = (await view(page)).focus;
     await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await sleep(100);
-    ok('keys: Down goes to Enter world, then to the bar (Settings, Right: Delete character); Up comes back', d1 === 'enter' && d2 === 'settings' && d3 === 'delmode' && (await view(page)).focus === 'place1', [d1, d2, d3].join());
+    ok('keys: Down goes to Enter world, then to the buttons (Create character, Right: Settings); Up comes back', d1 === 'enter' && d2 === 'create' && d3 === 'settings' && (await view(page)).focus === 'place1', [d1, d2, d3].join());
     // Shift + an arrow still moves a hero (unadvertised), saved on the server
     await page.keyboard.press('Shift+ArrowRight');
     await page.waitForFunction(() => /Order saved/.test(document.querySelector('#title .snote')?.textContent || ''), null, { timeout: 15000 });
@@ -247,7 +247,7 @@ try {
     // Hebrew
     const he = await signIn(ctx, 'Selene', 'selene-pass-123', 'lang=he&hour=10&still=1');
     const v = await view(he.page);
-    ok('Hebrew: laid out as in English (Hebrew lines right to left), the same hero chosen, the hint and the bar in Hebrew, no "מחוברים בתור"', (await he.page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext')) && v.sel === 3 && /כניסה לעולם/.test(v.hint) && /מחיקת דמות/.test(v.text) && !/מחוברים בתור/.test(v.text), v.hint);
+    ok('Hebrew: laid out as in English (Hebrew lines right to left), the same hero chosen, the hint and the bar in Hebrew, no "מחוברים בתור"', (await he.page.evaluate(() => document.documentElement.dir === 'ltr' && getComputedStyle(document.body).unicodeBidi === 'plaintext')) && v.sel === 3 && /כניסה לעולם/.test(v.text) && /מחיקת דמות/.test(v.text) && /יצירת דמות/.test(v.text) && !/מחוברים בתור/.test(v.text), v.hint);
     const yaws = v.yaws.filter((y) => y != null).map(Number);
     ok('Hebrew: every hero turned the same way as in English', yaws.length === 2 && yaws.every((y) => Math.abs(y + .1) < .02), v.yaws.join());
     const bx = [(await he.page.$eval(place(2), (e) => e.getBoundingClientRect().x)), (await he.page.$eval(place(3), (e) => e.getBoundingClientRect().x))];

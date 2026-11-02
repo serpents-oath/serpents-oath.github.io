@@ -152,7 +152,7 @@ function veil(f) {
   const pts = [...out.map(([x, z]) => [x * 1.05, z * 1.05]), ...out.slice().reverse().map(([x, z]) => [x * .97, z * .97])];
   const m = lightFlat(f, pts, .004, C.glow, .22, 1.1); m.position.y = -.03;
 }
-const WING_SIZE = 1.56; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
+const WING_SIZE = 1; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed; then 20% smaller twice more, 1.25 then 1: the heroes on the select must not overlap) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
 function wings(t) {
   const G = BUILD_CTX.item;
   const tier = G?.flight ? wingSpan(true, G.ilvl || G.minLevel || 300) : 1; // (weapons.js wingTier multiplies by this afterwards)
