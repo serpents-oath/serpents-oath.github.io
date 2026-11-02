@@ -1,5 +1,5 @@
 // Medusa's medallion on CAMPAIGN (option 7, v31b). Visual only: it follows what launcher.js already put on the page.
-// Her eyes glow when the game is ready (brighter on hover), a gold ring fills round her while downloading
+// She glows when the game is ready (brighter on hover), a gold ring fills round her while downloading
 // (the progress bar's aria-valuenow) and spins while checking (.pbar.indet); dimmed while busy.
 // Paused while the launcher is hidden (the game is running), still when the player asked for reduced motion.
 // Also keeps CAMPAIGN's name whole (fit(), below).
@@ -7,8 +7,8 @@
   'use strict';
   const P = document.getElementById('primary'), bar = document.getElementById('pbar'), ring = document.getElementById('ring'), cv = document.getElementById('gorgon');
   if (!P || !bar || !ring || !cv) return;
-  const art = cv.tagName === 'IMG'; // (Roy 2.11: the new Medusa art, not the pixel gorgon; her glow is a CSS variable)
-  if (!art && !window.SO_GORGON) return;
+  // (Roy 2.11) the medallion is the new Medusa art (assets/medusa-emblem.png); the old pixel gorgon is gone. Her glow is
+  // the CSS variable --glow.
   const C = 2 * Math.PI * 54;
   ring.style.strokeDasharray = `${C}`; ring.style.strokeDashoffset = `${C}`;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,8 +23,7 @@
   function draw() {
     const ready = P.classList.contains('ready'), busy = P.dataset.kind === 'busy';
     const glow = ready ? (hover ? 1 : 0.55 + 0.35 * Math.sin(t * 1.4)) : busy ? 0 : 0.3;
-    if (art) { cv.style.setProperty('--glow', glow.toFixed(3)); return; }
-    window.SO_GORGON.draw(cv, { shield: true, t, glow });
+    cv.style.setProperty('--glow', glow.toFixed(3));
   }
   function frame(now) {
     timer = 0;

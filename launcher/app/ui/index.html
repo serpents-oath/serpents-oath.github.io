@@ -30,6 +30,14 @@
      the title, the gameplay clip, and at its foot the action dock (status + progress right above CAMPAIGN, the ONLINE
      split button beside it). Inline-end column: the news, full height. -->
 <main class="main" id="main">
+  <!-- (Roy 2.11) behind the launcher: the landscapes of Val's cinematic (v4) only, cropped to the sky, the horizon and the
+       land, played slowly (launcher.js sets playbackRate); the still (its poster) with reduced motion -->
+  <div class="m-bg" id="m-bg" aria-hidden="true">
+    <video id="m-bg-v" muted loop playsinline disablepictureinpicture disableremoteplayback preload="none" tabindex="-1" poster="assets/bg-landscape.jpg">
+      <source src="assets/bg-landscape.webm" type="video/webm">
+      <source src="assets/bg-landscape.mp4" type="video/mp4">
+    </video>
+  </div>
   <section class="act" aria-labelledby="logo-h">
     <div class="logo"><h1 id="logo-h" lang="en" dir="ltr">The Serpent's Oath</h1><p class="ver" id="ver"></p></div>
     <figure class="show" id="show">
@@ -87,11 +95,37 @@
     </div>
   </section>
 
-  <section class="news" aria-labelledby="news-h">
-    <h2 class="sech" id="news-h"><span data-t="news"></span></h2>
-    <div class="news-list" id="news-list" tabindex="0"></div>
-    <p class="news-foot" id="news-foot"></p>
-  </section>
+  <!-- (Roy 2.11) the inline-end column: UPDATES as one wide tile on top, and under it four equal rounded tiles (2 x 2):
+       the forum, the wiki, pictures from the game (a slow crossfade) and HERCULES Anti-Cheat (opens #acmodal) -->
+  <div class="side" id="side">
+    <section class="news" aria-labelledby="news-h">
+      <h2 class="sech" id="news-h"><span data-t="news"></span></h2>
+      <div class="news-list" id="news-list" tabindex="0"></div>
+      <p class="news-foot" id="news-foot"></p>
+    </section>
+    <div class="tiles" id="tiles">
+      <button type="button" class="tile" id="t-forum" aria-describedby="t-forum-p">
+        <span class="tile-art"><img src="assets/shots/tile-forum.jpg" alt="" width="640" height="385" draggable="false"></span>
+        <span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2 2h12v8H7l-3 3v-3H2z"/></svg></span>
+        <span class="tile-tx"><span class="tile-h"><span data-t="tile_forum"></span><i class="ext" aria-hidden="true"></i></span><span class="tile-p" id="t-forum-p" data-t="tile_forum_p"></span></span>
+      </button>
+      <button type="button" class="tile" id="t-wiki" aria-describedby="t-wiki-p">
+        <span class="tile-art"><img src="assets/shots/tile-wiki.jpg" alt="" width="640" height="386" draggable="false"></span>
+        <span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2 3c2-1 4-1 6 1 2-2 4-2 6-1v10c-2-1-4-1-6 1-2-2-4-2-6-1zM7.25 5.2v6.9h1.5V5.2z" fill-rule="evenodd"/></svg></span>
+        <span class="tile-tx"><span class="tile-h"><span data-t="tile_wiki"></span><i class="ext" aria-hidden="true"></i></span><span class="tile-p" id="t-wiki-p" data-t="tile_wiki_p"></span></span>
+      </button>
+      <figure class="tile tile-shots" id="t-shots" aria-labelledby="t-shots-h">
+        <div class="tile-art sl" id="sl" aria-hidden="true"></div>
+        <span class="tile-badge" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M1 3h14v10H1zM3 11h10L9.5 6.5 7 9.5 5.5 8z" fill-rule="evenodd"/></svg></span>
+        <figcaption class="tile-tx"><span class="tile-h" id="t-shots-h" data-t="tile_shots"></span><span class="tile-p" id="sl-cap" aria-live="off"></span></figcaption>
+        <span class="sl-dots" id="sl-dots" aria-hidden="true"></span>
+      </figure>
+      <button type="button" class="tile tile-herc" id="t-herc" aria-haspopup="dialog" aria-describedby="t-herc-p">
+        <span class="tile-art herc-art"><img src="assets/hercules/hercules-logo.png" srcset="assets/hercules/hercules-logo.png 1x, assets/hercules/hercules-logo-2x.png 2x" alt="" width="768" height="512" draggable="false"></span>
+        <span class="tile-tx"><span class="tile-h"><span lang="en" dir="ltr">HERCULES</span> <span data-t="tile_herc"></span></span><span class="tile-p" id="t-herc-p" data-t="tile_herc_p"></span></span>
+      </button>
+    </div>
+  </div>
 </main>
 
 
@@ -118,8 +152,6 @@
   </div>
   <!-- Roy's logotype (31.10, his pixel-art art), big, between the card and the right edge, above where Val fights -->
   <div class="g-brand">
-    <!-- round 34 (Roy): the campaign's Medusa emblem (the site's new art) over the logotype; it lifts and glows on hover and focus -->
-    <span class="g-emblem" id="g-emblem" tabindex="0" role="img" aria-label="Medusa"><img src="assets/medusa-emblem.png" alt="" width="352" height="316" draggable="false"></span>
     <img class="g-logotype" src="assets/logotype.png" alt="The Serpent's Oath" width="702" height="426" draggable="false">
   </div>
   <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
@@ -175,6 +207,22 @@
     <div class="h-acts" id="hn-acts"></div>
   </div>
 </div>
+<!-- (Roy 2.11) HERCULES Anti-Cheat, explained: how the protection is built, layer by layer (launcher.js fills it) -->
+<div class="modal acmodal" id="acmodal" hidden>
+  <div class="m-card ac-card" role="dialog" aria-modal="true" aria-labelledby="ac-h" aria-describedby="ac-lead">
+    <button type="button" class="wbtn ac-x" id="ac-x"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2h2v2H2zM4 4h2v2H4zM6 6h2v2H6zM8 8h2v2H8zM8 2h2v2H8zM6 4h2v2H6zM4 6h2v2H4zM2 8h2v2H2z"/></svg></button>
+    <div class="ac-top">
+      <img class="ac-logo" src="assets/hercules/hercules-logo.png" srcset="assets/hercules/hercules-logo.png 1x, assets/hercules/hercules-logo-2x.png 2x" width="768" height="512" alt="HERCULES Anti-Cheat logo">
+      <div class="ac-head">
+        <p class="ac-kick" id="ac-kick"></p>
+        <h2 id="ac-h"></h2>
+        <p class="ac-lead" id="ac-lead"></p>
+      </div>
+    </div>
+    <ol class="ac-layers" id="ac-layers"></ol>
+    <div class="ac-foot"><p class="ac-close-l" id="ac-close-l"></p><button type="button" class="slab" id="ac-ok"></button></div>
+  </div>
+</div>
 <div class="modal" id="lmodal" hidden>
   <div class="m-card lcard" role="dialog" aria-modal="true" aria-labelledby="lm-h">
     <div class="m-crest" aria-hidden="true"></div>
@@ -193,7 +241,6 @@
 <script src="legal.js"></script>
 <script src="account.js"></script>
 <script src="launcher.js"></script>
-<script src="gorgon.js"></script>
 <script src="medal.js"></script>
 </body>
 </html>

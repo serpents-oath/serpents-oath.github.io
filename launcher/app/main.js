@@ -673,7 +673,7 @@ function start() {
     else if (what === 'maximize') { if (launcherWin.isMaximized()) launcherWin.unmaximize(); else launcherWin.maximize(); }
     else if (what === 'close') launcherWin.close();
   });
-  const LINKS = { learnMore: cfg.learnMore, launcherDownload: cfg.launcherDownload, news: cfg.newsPage };
+  const LINKS = { learnMore: cfg.learnMore, launcherDownload: cfg.launcherDownload, news: cfg.newsPage, forum: cfg.forumPage, wiki: cfg.wikiPage };
   ipcMain.handle('launcher:action', async (e, name, arg) => {
     if (!fromLauncher(e)) return null;
     switch (name) {

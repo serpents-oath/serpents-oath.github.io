@@ -54,6 +54,7 @@
     for (const [id, k] of [['#w-min', 'w_min'], ['#w-close', 'w_close']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
     winState(document.body.classList.contains('maxed'));
     caption();
+    slCaption(); renderAc();
     window.SO_ACCOUNT?.lang(T, L);
     if (model) render(model); else renderOnline(null);
     renderNews();
@@ -322,36 +323,41 @@
   }
 
   // ---------- showcase: the real gameplay clips, two <video>s crossfading; never blocks anything ----------
-  const show = { i: 0, plays: 0, held: false, failed: 0, cur: null, started: false };
+  // (Roy 2.11: the newest footage) first Val's cinematic (v4, shipped with the launcher, the same file as the sign-in's
+  // background), then the site's four gameplay clips
+  const show = { i: 0, plays: 0, held: false, failed: 0, cur: null, started: false, list: [] };
+  const CINE = { cine: true, src: 'assets/val-cinematic.webm', poster: 'assets/val-cinematic.jpg' };
+  const clipText = (c) => (c.cine ? T.cine : c[L] || c.en);
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function caption() {
-    const c = info?.clips?.[show.i];
-    $('#show-cap').textContent = c ? c[L] || c.en : '';
+    const c = show.list[show.i];
+    $('#show-cap').textContent = c ? clipText(c) : '';
     const pp = $('#pp'); pp.setAttribute('aria-label', show.held ? T.clip_play : T.clip_pause); pp.title = pp.getAttribute('aria-label');
   }
   function loadClip(v, i) {
-    const c = info.clips[i];
-    v.poster = info.mediaBase + c.name + '.jpg';
-    v.src = info.mediaBase + c.name + '.webm';
+    const c = show.list[i];
+    v.poster = c.cine ? c.poster : info.mediaBase + c.name + '.jpg';
+    v.src = c.cine ? c.src : info.mediaBase + c.name + '.webm';
     v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto';
-    v.setAttribute('aria-label', c[L] || c.en);
+    v.setAttribute('aria-label', clipText(c));
     v.load();
   }
   function startShow() {
-    if (show.started || !info?.clips?.length) return;
+    if (show.started) return;
     show.started = true;
+    show.list = [CINE, ...(info?.clips || [])];
     const va = $('#va'), vb = $('#vb');
     for (const v of [va, vb]) {
       v.addEventListener('ended', () => {
         if (v !== show.cur) return;
-        if (++show.plays < 2 || info.clips.length < 2) { v.currentTime = 0; v.play().catch(() => {}); return; }
+        if ((++show.plays < 2 && !show.list[show.i].cine) || show.list.length < 2) { v.currentTime = 0; v.play().catch(() => {}); return; }
         next();
       });
       v.addEventListener('error', () => {
         if (v.dataset.want !== '1') return;
         v.dataset.want = '';
-        if (++show.failed >= info.clips.length) { $('#show-empty').hidden = false; va.classList.remove('on'); vb.classList.remove('on'); $('#pp').hidden = true; return; }
-        show.i = (show.i + 1) % info.clips.length; caption(); want(v, show.i);
+        if (++show.failed >= show.list.length) { $('#show-empty').hidden = false; va.classList.remove('on'); vb.classList.remove('on'); $('#pp').hidden = true; return; }
+        show.i = (show.i + 1) % show.list.length; caption(); want(v, show.i);
       });
       v.addEventListener('playing', () => { show.failed = 0; });
     }
@@ -366,7 +372,7 @@
         if (!show.held && !document.hidden) v.play().catch(() => {});
       }, { once: true });
     };
-    const next = () => { show.i = (show.i + 1) % info.clips.length; caption(); want(show.cur === va ? vb : va, show.i); };
+    const next = () => { show.i = (show.i + 1) % show.list.length; caption(); want(show.cur === va ? vb : va, show.i); };
     show.held = STILL;
     $('#pp').setAttribute('aria-pressed', String(!show.held));
     caption();
@@ -505,6 +511,70 @@
     }
   });
 
+  // ---------- (Roy 2.11) the tiles under UPDATES: the forum, the wiki, pictures from the game, HERCULES ----------
+  $('#t-forum').onclick = () => api.action('open', 'forum');
+  $('#t-wiki').onclick = () => api.action('open', 'wiki');
+  // pictures from the game: real screenshots (assets/shots), a slow crossfade with a gentle drift; one still picture
+  // with reduced motion; paused while the window is hidden
+  const SHOTS = ['elaia-canals', 'boss-medusa', 'larisa-road', 'boss-frostwyrm', 'statue-village', 'road-fight', 'boss-typhon', 'elaia-seagate', 'winged'];
+  const sl = { i: 0, timer: 0, imgs: [] };
+  function slCaption() { $('#sl-cap').textContent = (T.shots && T.shots[SHOTS[sl.i]]) || ''; }
+  function slShow(i) {
+    const prev = sl.imgs[sl.i]; sl.i = i; const cur = sl.imgs[i];
+    if (prev && prev !== cur) prev.classList.remove('on');
+    cur.classList.remove('on'); void cur.offsetWidth; cur.classList.add('on'); // (restart the drift)
+    $('#sl-dots').querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
+    slCaption();
+  }
+  function slStart() {
+    const box = $('#sl'), dots = $('#sl-dots');
+    SHOTS.forEach((n, k) => {
+      const im = el('img'); im.alt = ''; im.draggable = false; im.decoding = 'async'; im.src = `assets/shots/${n}.jpg`;
+      if (k % 2) im.classList.add('rev');
+      box.append(im); sl.imgs.push(im); dots.append(el('i'));
+    });
+    slShow(0);
+    if (STILL) return;
+    const tick = () => { sl.timer = setTimeout(() => { if (!document.hidden) slShow((sl.i + 1) % SHOTS.length); tick(); }, 6500); };
+    tick();
+  }
+  // HERCULES Anti-Cheat, explained (a dialog over the launcher; Esc, the cross or Understood close it)
+  function renderAc() {
+    $('#ac-kick').textContent = T.ac_kick; $('#ac-h').textContent = T.ac_h; $('#ac-lead').textContent = T.ac_lead;
+    $('#ac-close-l').textContent = T.ac_close_l; $('#ac-ok').textContent = T.ac_ok;
+    $('#ac-x').setAttribute('aria-label', T.ac_x); $('#ac-x').title = T.ac_x;
+    const ol = $('#ac-layers'); ol.textContent = '';
+    (T.ac_layers || []).forEach(([h, p], k) => {
+      const li = el('li', 'ac-l'); li.append(el('span', 'ac-n', String(k + 1)));
+      const tx = el('div', 'ac-tx'); tx.append(el('h3', '', h), el('p', '', p)); li.append(tx); ol.append(li);
+    });
+  }
+  const acBox = $('#acmodal');
+  const acOpen = (on) => {
+    acBox.hidden = !on;
+    if (on) { acBox.querySelector('.ac-card').scrollTop = 0; $('#ac-ok').focus(); } else $('#t-herc').focus();
+  };
+  $('#t-herc').onclick = () => acOpen(true);
+  $('#ac-ok').onclick = () => acOpen(false);
+  $('#ac-x').onclick = () => acOpen(false);
+  acBox.addEventListener('pointerdown', (e) => { if (e.target === acBox) acOpen(false); });
+  acBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); acOpen(false); }
+    if (e.key === 'Tab') { e.preventDefault(); const bs = [$('#ac-x'), $('#ac-ok')], i = bs.indexOf(document.activeElement); bs[(i + 1) % 2].focus(); }
+  });
+  // the landscapes behind the launcher: slow (Roy: "much slower"), only while the launcher's own screen is up
+  function bgVideo() {
+    const v = $('#m-bg-v'), box = $('#m-bg');
+    if (STILL) { box.classList.add('still'); return; }
+    const rate = () => { v.defaultPlaybackRate = 0.45; v.playbackRate = 0.45; };
+    v.addEventListener('loadedmetadata', rate); v.addEventListener('play', rate);
+    v.addEventListener('error', () => box.classList.add('still'), true);
+    const sync = () => { const on = !$('#main').hidden && !document.hidden; if (on) { if (v.preload !== 'auto') { v.preload = 'auto'; v.load(); } rate(); v.play().catch(() => {}); } else v.pause(); };
+    new MutationObserver(sync).observe($('#main'), { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('visibilitychange', sync);
+    sync();
+  }
+
   // ---------- wiring ----------
   function winState(maxed) {
     document.body.classList.toggle('maxed', !!maxed);
@@ -569,5 +639,6 @@
     // the updater starts first; news and video follow and can never hold it up
     setTimeout(async () => { try { news = await api.news(); } catch { news = { entries: [], source: 'none' }; } renderNews(); }, 400);
     setTimeout(startShow, STILL ? 0 : 900);
+    slStart(); bgVideo();
   })();
 })();

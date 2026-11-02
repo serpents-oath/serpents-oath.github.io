@@ -231,7 +231,7 @@ html[lang="he"] .sech { letter-spacing: 0; }
 .m-card h2 { margin: 0; font: 700 18px/1.2 var(--font-title); color: var(--gold); }
 .m-card p { margin: 0; color: var(--tx-2); }
 .m-card .slab { min-height: 40px; min-width: 130px; padding: 0 22px; border-radius: var(--rad-box); font: 700 15px/1 var(--font-body); color: #1a0f17; background: linear-gradient(180deg, #f8dd8c, var(--bronze-hi) 52%, #c28a38); box-shadow: 0 0 0 1px var(--edge), 0 6px 16px rgba(0, 0, 0, .4); }
-@media (max-width: 700px) { .main { grid-template-columns: 1fr; } .news { display: none; } }
+@media (max-width: 700px) { .main { grid-template-columns: 1fr; } .side { display: none; } }
 @media (max-height: 470px) { .show { display: none; } }
 
 /* ================= the real launcher's additions to the option 7 mock ================= */
@@ -506,65 +506,44 @@ body:has(.hmodal:not([hidden])) .tbar { z-index: 40; }
   --gw-glow: 0 0 14px rgba(246, 214, 122, .45);
   --gw-tile-line: inset 0 0 0 1px var(--gw-gold-faint);
 }
-/* plates: the dock, the news, the install panel, every dialog and the sign-in card */
-.dock, .news, .ipanel, .m-card { background: var(--gw-plate); box-shadow: var(--gw-frame), var(--gw-drop-sm); }
-.dock, .ipanel { border-radius: 14px; }
-.g-card { background: var(--gw-plate-glass); box-shadow: var(--gw-frame), 0 18px 40px rgba(0, 0, 0, .35); border-radius: 16px; }
-.news { border-radius: 14px; }
-.m-card { border-radius: 16px; }
-.lmenu, .onl-menu { background: var(--gw-plate); box-shadow: var(--gw-frame), 0 14px 32px rgba(0, 0, 0, .6); }
+/* (Roy 2.11: "I never asked you to touch the sign-in; put it back") everything below is scoped to the launcher's own
+   screen: S = body:has(#gate[hidden]), the sign-in page is down. The sign-in page (the gate, its dialogs, its title bar
+   and footer) looks exactly as it did before round 34. */
+/* plates: the dock, the news, the install panel and the launcher's dialogs */
+body:has(#gate[hidden]) :is(.dock, .news, .ipanel, .m-card) { background: var(--gw-plate); box-shadow: var(--gw-frame), var(--gw-drop-sm); }
+body:has(#gate[hidden]) :is(.dock, .ipanel, .news) { border-radius: 14px; }
+body:has(#gate[hidden]) .m-card { border-radius: 16px; }
+body:has(#gate[hidden]) :is(.lmenu, .onl-menu) { background: var(--gw-plate); box-shadow: var(--gw-frame), 0 14px 32px rgba(0, 0, 0, .6); }
 /* titles: gold, with the black drop of the select screen */
-.g-h, .ip-h, .m-card h2, .lcard h2 { color: var(--gold); text-shadow: 0 2px 0 #000; }
-.m-card h2 { font-size: 19px; }
-.ip-h { font-size: 18px; }
+body:has(#gate[hidden]) :is(.ip-h, .m-card h2, .lcard h2) { color: var(--gold); text-shadow: 0 2px 0 #000; }
+body:has(#gate[hidden]) .m-card h2 { font-size: 19px; }
+body:has(#gate[hidden]) .ip-h { font-size: 18px; }
 .logo h1 { text-shadow: none; }
-/* fields: a sunken well with a gold hairline */
-.g-in, .ip-path, .g-otp-d, .g-tabs { background: var(--gw-well); }
-.g-in { box-shadow: inset 0 0 0 1px var(--gw-gold-soft); border-radius: 9px; }
-.g-in:focus { box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 2px rgba(246, 214, 122, .25); }
-.g-tabs { border-radius: 12px; box-shadow: var(--gw-tile-line); }
-.g-tab { border-radius: 9px; }
+body:has(#gate[hidden]) .ip-path { background: var(--gw-well); }
 /* tiles: rounded, quiet, with the gold ring when they are hovered or chosen */
-.chip, .g-soc, .news .n-item, .n-item { border-radius: 10px; }
-.chip.ghost, .g-soc { background: var(--gw-quiet); box-shadow: var(--gw-tile-line); }
-.chip.ghost:hover:not(:disabled), .g-soc:hover:not(:disabled) { background: var(--gw-quiet-hi); box-shadow: inset 0 0 0 1px var(--gold); }
-.g-soc { background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .04)); color: var(--parch-hi); }
-.g-soc:hover:not(:disabled) { color: var(--parch-hi); }
+body:has(#gate[hidden]) :is(.chip, .n-item) { border-radius: 10px; }
+body:has(#gate[hidden]) .chip.ghost { background: var(--gw-quiet); box-shadow: var(--gw-tile-line); }
+body:has(#gate[hidden]) .chip.ghost:hover:not(:disabled) { background: var(--gw-quiet-hi); box-shadow: inset 0 0 0 1px var(--gold); }
 .n-item { background: rgba(255, 255, 255, .035); box-shadow: var(--gw-tile-line); }
 .n-item:first-child { box-shadow: inset 0 0 0 1px var(--gw-gold-soft); }
-.g-pill span { border-radius: 9px; box-shadow: var(--gw-tile-line); }
 /* the gold "do this" buttons: the select screen's gold ring */
-.g-go, .big, .slab, .g-tab[aria-selected="true"], .g-pill input:checked + span { box-shadow: var(--gw-gold-ring); }
-.g-go, .slab { box-shadow: var(--gw-gold-ring), 0 8px 18px rgba(0, 0, 0, .4); }
-.g-go:hover:not(:disabled), .big:hover:not(:disabled) { box-shadow: var(--gw-gold-ring), var(--gw-glow), 0 10px 24px rgba(0, 0, 0, .45); }
-.g-link, .news-foot button { color: var(--gold); }
-
-/* the Medusa emblem over the campaign logo on the sign-in page. A slow glow pulse (opacity and transform only) and,
-   on hover or keyboard focus, a small lift and tilt. Reduced motion: the glow stays still and nothing moves. */
-.g-emblem { position: relative; display: block; width: clamp(120px, 30cqi, 190px); margin: 0 auto 8px; border-radius: 50%; outline: none; cursor: url(assets/cur-hand.png) 1 1, pointer; }
-.g-emblem::before { content: ""; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(246, 214, 122, .42) 0, rgba(52, 209, 191, .14) 46%, transparent 68%); opacity: .35; animation: so-glow 5.2s ease-in-out infinite; }
-.g-emblem img { position: relative; display: block; width: 100%; height: auto; transform: translateZ(0); transition: transform .5s cubic-bezier(.2, .7, .2, 1); filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .55)); -webkit-user-drag: none; }
-.g-emblem:hover img, .g-emblem:focus-visible img { transform: translateY(-4px) rotate(-1.8deg); }
-.g-emblem:hover::before, .g-emblem:focus-visible::before { opacity: .85; animation-duration: 2.6s; }
+.big { box-shadow: var(--gw-gold-ring); }
+body:has(#gate[hidden]) .slab { box-shadow: var(--gw-gold-ring), 0 8px 18px rgba(0, 0, 0, .4); }
+.big:hover:not(:disabled) { box-shadow: var(--gw-gold-ring), var(--gw-glow), 0 10px 24px rgba(0, 0, 0, .45); }
+.news-foot button { color: var(--gold); }
 @keyframes so-glow { 0%, 100% { opacity: .3; transform: scale(.94); } 50% { opacity: .75; transform: scale(1.04); } }
-/* CAMPAIGN's medallion: the same glow pulse behind the shield, and a small lift on hover or focus */
+/* CAMPAIGN's medallion: a glow pulse behind the shield */
 .medal::before { content: ""; position: absolute; inset: -10%; border-radius: 50%; pointer-events: none; z-index: -1;
   background: radial-gradient(circle, rgba(246, 214, 122, .4) 0, rgba(246, 214, 122, .08) 55%, transparent 70%); opacity: .3; animation: so-glow 5.2s ease-in-out infinite; }
-.big .medal canvas { transition: transform .45s cubic-bezier(.2, .7, .2, 1), filter .2s; }
-.big:hover:not(:disabled) .medal canvas, .big:focus-visible .medal canvas { transform: translateY(-2px) scale(1.04); }
 .big:disabled .medal::before, .big[data-kind="busy"] .medal::before { animation: none; opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .g-emblem::before, .medal::before { animation: none !important; opacity: .5; }
-  .g-emblem img, .big .medal canvas { transition: none; }
-  .g-emblem:hover img, .g-emblem:focus-visible img, .big:hover:not(:disabled) .medal canvas, .big:focus-visible .medal canvas { transform: none; }
-}
+@media (prefers-reduced-motion: reduce) { .medal::before { animation: none !important; opacity: .5; } }
 /* the layout is never mirrored (Roy): the page stays dir="ltr" in every language, so the columns, rows and buttons keep
    the English order. Hebrew only turns the text itself right to left (the text leaves, never a box); the English bits
-   and the icon-first rows keep their own order. */
-html[lang="he"] body :is(p, h1, h2, h3, h4, li, dt, dd, small, output, legend, span, .n-title, .g-hint, .ip-l) { direction: rtl; }
-html[lang="he"] .g-fld > label:not(.g-cb) { direction: rtl; }
-html[lang="he"] body :is(.b-acct, .b-herc, .phases li, .medal, .show, .show figcaption, .pp, [lang="en"], [dir="ltr"], .ltr, .g-invite) { direction: ltr; }
+   and the icon-first rows keep their own order. On the sign-in page the panels keep their places and the card's
+   content reads right to left, exactly as before round 34. */
+html[lang="he"] body:has(#gate[hidden]) :is(p, h1, h2, h3, h4, li, dt, dd, small, output, legend, span, .n-title, .ip-l) { direction: rtl; }
+html[lang="he"] body:has(#gate[hidden]) :is(.b-acct, .b-herc, .phases li, .medal, .show, .show figcaption, .pp, [lang="en"], [dir="ltr"], .ltr) { direction: ltr; }
+html[lang="he"] .gate > * { direction: rtl; }
 /* (Roy 2.11) CAMPAIGN's medallion: the new Medusa art (assets/medusa-emblem.png) on the dark bronze disc, a soft gold glow
    that breathes with medal.js's --glow, and on hover a small lift and tilt */
 .medal .mzimg { --glow: .4; width: 68px; height: 68px; object-fit: contain; border-radius: 50%; padding: 4px; box-sizing: border-box; image-rendering: auto;
@@ -574,3 +553,93 @@ html[lang="he"] body :is(.b-acct, .b-herc, .phases li, .medal, .show, .show figc
 .big[data-kind="busy"] .medal .mzimg { filter: saturate(.55) brightness(.62); }
 @media (min-width: 1300px) and (min-height: 760px) { .medal .mzimg { width: 84px; height: 84px; } }
 @media (prefers-reduced-motion: reduce) { .medal .mzimg { transition: none; } .big:hover:not(:disabled) .medal .mzimg, .big:focus-visible .medal .mzimg { transform: none; } }
+
+/* ================= (Roy 2.11) the main screen comes alive =================
+   Behind it: the landscapes of Val's cinematic, slow. The inline-end column: UPDATES as one wide tile on top, and four
+   equal rounded tiles under it (2 x 2) in the same plum and gold language: the forum, the wiki, pictures from the game
+   and HERCULES Anti-Cheat (its panel: #acmodal). Never mirrored. */
+.m-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #120a0f url(assets/bg-landscape.jpg) center 40% / cover no-repeat; }
+.m-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+.m-bg.still video { display: none; }
+/* a plum veil: the land shows through, the plates and their text stay easy to read */
+.m-bg::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 120% 90% at 50% 45%, rgba(26, 15, 23, .2), rgba(26, 15, 23, .6) 85%), linear-gradient(180deg, rgba(14, 8, 12, .45), rgba(14, 8, 12, .08) 30%, rgba(14, 8, 12, .15) 70%, rgba(14, 8, 12, .75)); }
+body:has(#gate[hidden]) .tbar { background: linear-gradient(180deg, rgba(27, 17, 23, .92), rgba(27, 17, 23, .72)); }
+body:has(#gate[hidden]) :is(.dock, .news) { background: linear-gradient(180deg, rgba(42, 27, 34, .8), rgba(27, 17, 23, .8)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.show-fr { box-shadow: var(--gw-frame), var(--gw-drop-sm); border-radius: 14px; }
+
+.side { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; }
+.side > .news { padding-bottom: 8px; }
+.side .sech { margin-bottom: 8px; }
+.tiles { min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.tile { position: relative; isolation: isolate; min-width: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; display: block; border-radius: 14px; text-align: start; color: var(--tx);
+  background: var(--gw-well); box-shadow: 0 0 0 2px var(--gw-edge), var(--gw-drop-sm); transition: transform .18s ease-out, box-shadow .18s; }
+/* the gold hairline over the picture (a layer of its own, so the picture never covers it) */
+.tile::before { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--gw-gold-line), var(--gw-lit); transition: box-shadow .18s; }
+/* the shade under the words */
+.tile::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(20, 12, 17, .1) 0, transparent 30%, rgba(20, 12, 17, .55) 58%, rgba(20, 12, 17, .94) 100%); }
+.tile-art { position: absolute; inset: 0; overflow: hidden; }
+.tile-art img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .7s cubic-bezier(.2, .7, .2, 1), filter .3s; -webkit-user-drag: none; }
+button.tile:hover, button.tile:focus-visible { transform: translateY(-2px); box-shadow: 0 0 0 2px var(--gw-edge), 0 10px 24px rgba(0, 0, 0, .5), 0 0 18px rgba(246, 214, 122, .22); }
+button.tile:hover::before, button.tile:focus-visible::before { box-shadow: inset 0 0 0 1.5px var(--gold), var(--gw-lit); }
+button.tile:hover .tile-art img, button.tile:focus-visible .tile-art img { transform: scale(1.06); filter: brightness(1.08); }
+button.tile:focus-visible { outline-offset: 3px; }
+.tile-tx { position: absolute; z-index: 2; left: 14px; right: 14px; bottom: 11px; display: grid; gap: 3px; }
+.tile-h { display: flex; align-items: baseline; gap: 6px; font: 700 18px/1.1 var(--font-title); color: var(--gold); letter-spacing: .03em; text-shadow: 0 2px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[lang="he"] .tile-h { letter-spacing: 0; }
+.tile-h .ext { font-style: normal; font: 600 13px/1 var(--font-body); color: var(--parch-hi); opacity: .85; } .tile-h .ext::after { content: "↗"; }
+.tile-p { font: 500 12px/1.32 var(--font-body); color: var(--parch-hi); text-shadow: 0 1px 2px rgba(0, 0, 0, .9); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tile-badge { position: absolute; z-index: 2; top: 10px; left: 10px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px;
+  background: rgba(20, 12, 17, .78); box-shadow: inset 0 0 0 1px var(--gw-gold-soft), 0 4px 10px rgba(0, 0, 0, .4); }
+.tile-badge svg { width: 16px; height: 16px; fill: var(--gold); }
+/* pictures from the game: a slow crossfade, each picture drifting gently */
+.sl img { position: absolute; inset: 0; opacity: 0; transition: opacity 1.8s ease-in-out; animation: sl-drift 22s ease-in-out infinite alternate; }
+.sl img.rev { animation-name: sl-drift-r; }
+.sl img.on { opacity: 1; }
+@keyframes sl-drift { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-2.5%, -1.5%); } }
+@keyframes sl-drift-r { from { transform: scale(1.12) translate(2%, -1%); } to { transform: scale(1.02) translate(0, 0); } }
+.sl-dots { position: absolute; z-index: 2; top: 21px; right: 12px; direction: ltr; display: flex; gap: 4px; }
+.sl-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(245, 236, 214, .35); box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); transition: background .4s, transform .4s; }
+.sl-dots i.on { background: var(--gold); transform: scale(1.25); }
+/* HERCULES: the logo on a deep night with a slow halo of light behind it */
+.herc-art { display: grid; place-items: start center; background: radial-gradient(ellipse 60% 55% at 50% 40%, rgba(70, 120, 235, .42), transparent 70%), radial-gradient(ellipse 80% 50% at 50% 110%, rgba(246, 214, 122, .28), transparent 70%), linear-gradient(180deg, #1c1531, #120b14 80%); }
+.herc-art::before { content: ""; position: absolute; left: 50%; top: 38%; width: 160%; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; opacity: .22;
+  background: repeating-conic-gradient(from 0deg, rgba(246, 214, 122, .55) 0 4deg, transparent 4deg 18deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 60%); mask: radial-gradient(circle, #000 0, transparent 60%); animation: herc-rays 60s linear infinite; }
+@keyframes herc-rays { to { rotate: 1turn; } }
+.herc-art img { position: relative; width: auto; height: 74%; max-width: 92%; margin-top: 1%; object-fit: contain; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .6)); }
+.tile-herc::after { background: linear-gradient(180deg, transparent 52%, rgba(20, 12, 17, .82) 78%, rgba(20, 12, 17, .96)); }
+.tile-herc .tile-h > span[lang="en"] { font-family: "Pixelify Sans", sans-serif; }
+/* (the tiles' boxes never mirror; HERCULES Anti-Cheat is its name in every language, so it reads left to right) */
+html[lang="he"] .tile-herc .tile-h { direction: ltr !important; justify-content: flex-end; }
+@media (min-width: 1300px) and (min-height: 760px) {
+  .tile-h { font-size: 21px; } .tile-p { font-size: 13px; } .tile-tx { left: 16px; right: 16px; bottom: 13px; }
+  .tile-badge { width: 34px; height: 34px; } .tile-badge svg { width: 18px; height: 18px; }
+}
+@media (max-height: 560px) { .tile-p { display: none; } }
+
+/* HERCULES Anti-Cheat, explained */
+.acmodal { z-index: 34; background: radial-gradient(ellipse at 50% 40%, rgba(30, 30, 70, .55), rgba(10, 6, 9, .82)); }
+.ac-card { position: relative; width: min(880px, 100%); max-height: calc(100vh - 72px); overflow-y: auto; justify-items: stretch; text-align: start; gap: 14px; padding: 22px 26px 18px;
+  background: radial-gradient(ellipse 70% 40% at 20% 0, rgba(70, 120, 235, .16), transparent 70%), var(--gw-plate) !important; scrollbar-width: thin; scrollbar-color: rgba(226, 173, 72, .35) transparent; user-select: text; }
+.ac-x { position: absolute; top: 10px; right: 10px; width: 34px; height: 30px; border-radius: 8px; z-index: 2; }
+.ac-top { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr); gap: 20px; align-items: center; }
+.ac-logo { width: 100%; height: auto; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .55)) drop-shadow(0 0 22px rgba(70, 120, 235, .25)); }
+.ac-head { display: grid; gap: 6px; padding-inline-end: 30px; }
+.ac-kick { margin: 0; font: 400 10px/1.4 var(--font-num) !important; letter-spacing: .14em; text-transform: uppercase; color: var(--teal) !important; direction: ltr !important; }
+.ac-card h2 { font: 700 27px/1.1 "Pixelify Sans", sans-serif !important; letter-spacing: .03em; text-align: start; }
+.ac-lead { margin: 0; font: 500 14px/1.55 var(--font-body) !important; color: var(--tx) !important; }
+.ac-layers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ac-l { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .035); box-shadow: var(--gw-tile-line); }
+.ac-l:last-child { grid-column: 1 / -1; background: linear-gradient(90deg, rgba(246, 214, 122, .1), rgba(246, 214, 122, .03)); box-shadow: inset 0 0 0 1px var(--gw-gold-line); }
+.ac-n { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font: 400 13px/1 var(--font-num); color: #1a0f17;
+  background: linear-gradient(180deg, #f8dd8c, var(--bronze-hi) 55%, #c28a38); box-shadow: 0 0 0 2px #150c11, 0 0 12px rgba(246, 214, 122, .35); direction: ltr !important; }
+.ac-tx { min-width: 0; display: grid; gap: 3px; }
+.ac-tx h3 { margin: 0; font: 700 15px/1.25 var(--font-title); color: var(--gold); text-shadow: 0 1px 0 #000; }
+.ac-tx p { margin: 0; font: 400 12.5px/1.5 var(--font-body); color: var(--tx-2); }
+.ac-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ac-close-l { margin: 0; font: italic 500 12.5px/1.45 var(--font-body) !important; color: var(--parch-2) !important; }
+.ac-foot .slab { flex: none; }
+@media (min-width: 1300px) and (min-height: 760px) { .ac-tx p { font-size: 13.5px; } .ac-tx h3 { font-size: 16.5px; } .ac-card { padding: 26px 30px 20px; } }
+@media (max-height: 800px) { .ac-card { gap: 10px; padding: 16px 22px 14px; } .ac-top { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 16px; } .ac-card h2 { font-size: 23px !important; } .ac-lead { font-size: 13px !important; line-height: 1.45 !important; } .ac-l { padding: 9px 12px; } .ac-tx p { font-size: 12px; line-height: 1.42; } .ac-layers { gap: 8px; } }
+@media (max-width: 760px) { .ac-layers { grid-template-columns: 1fr; } .ac-top { grid-template-columns: 1fr; } .ac-logo { width: 180px; } }
+@media (prefers-reduced-motion: reduce) { .tile, .tile-art img { transition: none; } button.tile:hover .tile-art img { transform: none; } }

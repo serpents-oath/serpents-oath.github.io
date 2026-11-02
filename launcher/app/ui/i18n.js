@@ -532,3 +532,76 @@ Object.assign(window.SO_TEXT.es, {
   e_SU_BAD_PACKAGE: 'El lanzador descargado no estaba completo, así que no se cambió nada. Reinténtalo o descárgalo de la web.',
   e_SU_SPAWN: 'No se pudo iniciar la actualización. Tu lanzador actual sigue funcionando; puedes descargar el nuevo de la web.',
 });
+
+// (Roy 2.11) the main screen's tiles: UPDATES on top; the forum, the wiki, pictures from the game and HERCULES under it.
+// The HERCULES panel explains how the protection is really built (anticheat.md, the HERCULES launch brief): nothing in it
+// is a number or a promise the system does not keep, only the way it is built, said with confidence.
+Object.assign(window.SO_TEXT.en, {
+  news: 'Updates',
+  tile_forum: 'Forum', tile_forum_p: 'Talk with other heroes, share tips and find a party.',
+  tile_wiki: 'Wiki', tile_wiki_p: 'Every monster, job, skill and city of the realm.',
+  tile_shots: 'From the game', tile_herc: 'Anti-Cheat', tile_herc_p: 'How the realm is guarded, layer by layer.',
+  shots: { 'elaia-canals': 'Elaia, the city of canals', 'elaia-seagate': 'The sea gate of Elaia', 'larisa-road': 'The north gate road of Larisa', 'statue-village': 'The faithful at a village statue',
+    'boss-medusa': 'Medusa, Queen of the Gorgons', 'boss-frostwyrm': 'The Frost Wyrm', 'boss-typhon': 'Typhon, father of all monsters', 'road-fight': 'An ambush on the road', winged: 'A winged hero in the golden fields' },
+  cine: 'Val\'s journey: snow, savanna, forest, the coast and the red desert',
+  ac_kick: 'Play fair. Stay legendary.',
+  ac_h: 'HERCULES Anti-Cheat',
+  ac_lead: 'HERCULES is not one wall. It is a fortress of walls, and every one of them was built on the assumption that the one before it has already fallen. To cheat in The Serpent\'s Oath you would have to beat all of them, at once, every single time, while the server is watching.',
+  ac_layers: [
+    ['The server has the last word', 'Your computer only asks. The server decides. Every save, every item, every drachma and every point of experience is checked on the server against what the game can truly produce. A number the game could never have given you is a number you do not keep.'],
+    ['Signed at the forge', 'Every release is signed with a key that never leaves our hands. Before anything is installed, the launcher checks that signature and the SHA-256 fingerprint of every single file. One changed byte, and the file is refused.'],
+    ['Checked before every launch', 'Before CAMPAIGN or ONLINE starts, HERCULES checks itself and the game\'s files again. Anything changed, removed or swapped, and the game does not start. A debugger or tampered files are noticed and reported.'],
+    ['Messages no one can forge', 'In the online world every message between players is signed. Nobody can speak, move or fight in another player\'s name.'],
+    ['It knows the rhythm of a real hero', 'HERCULES knows how fast a hero can really earn experience, drachmas and gear. It follows every character over time, not a single moment, and a pace no honest hero can reach stands out like a torch at night.'],
+    ['A thousand eyes', 'Every other hero is a witness. When something impossible happens near them, like monsters dragged across the map, their games report it on their own. Witnesses must be independent and the evidence must match the cheater\'s own record, so a group can neither cover for a cheater nor frame an innocent player.'],
+    ['Judgement', 'When the proof is beyond doubt, the account is banned until further notice, and forged counts are set right. HERCULES does not bargain.'],
+  ],
+  ac_close_l: 'Every layer was designed for a cheater who is clever, patient and has the game\'s code in front of them. That is exactly why it holds.',
+  ac_ok: 'Understood', ac_x: 'Close',
+});
+Object.assign(window.SO_TEXT.he, {
+  news: 'עדכונים',
+  tile_forum: 'פורום', tile_forum_p: 'דברו עם גיבורים אחרים, החליפו טיפים ומצאו קבוצה.',
+  tile_wiki: 'ויקי', tile_wiki_p: 'כל מפלצת, מקצוע, כישור ועיר בממלכה.',
+  tile_shots: 'מתוך המשחק', tile_herc: 'Anti-Cheat', tile_herc_p: 'איך הממלכה מוגנת, שכבה אחרי שכבה.',
+  shots: { 'elaia-canals': 'אליאה, עיר התעלות', 'elaia-seagate': 'שער הים של אליאה', 'larisa-road': 'הדרך לשער הצפוני של לריסה', 'statue-village': 'המאמינים ליד פסל בכפר',
+    'boss-medusa': 'מדוזה, מלכת הגורגונות', 'boss-frostwyrm': 'דרקון הכפור', 'boss-typhon': 'טיפון, אבי כל המפלצות', 'road-fight': 'מארב בדרך', winged: 'גיבורה מכונפת בשדות הזהב' },
+  cine: 'המסע של Val: שלג, סוואנה, יער, החוף והמדבר האדום',
+  ac_kick: 'Play fair. Stay legendary.',
+  ac_h: 'HERCULES Anti-Cheat',
+  ac_lead: 'HERCULES הוא לא חומה אחת. הוא מבצר של חומות, וכל אחת מהן נבנתה מתוך הנחה שזו שלפניה כבר נפלה. כדי לרמות ב-The Serpent\'s Oath צריך לנצח את כולן, בבת אחת, בכל פעם מחדש, כשהשרת צופה.',
+  ac_layers: [
+    ['לשרת יש את המילה האחרונה', 'המחשב שלך רק מבקש. השרת מחליט. כל שמירה, כל חפץ, כל דרכמה וכל נקודת ניסיון נבדקים בשרת מול מה שהמשחק באמת יכול לתת. מספר שהמשחק לא יכול היה לתת לך הוא מספר שלא נשאר אצלך.'],
+    ['חתום כבר בכור ההיתוך', 'כל גרסה נחתמת במפתח שלא יוצא מהידיים שלנו. לפני שמשהו מותקן, המשגר בודק את החתימה ואת טביעת האצבע (SHA-256) של כל קובץ וקובץ. בית אחד ששונה, והקובץ נדחה.'],
+    ['נבדק לפני כל הפעלה', 'לפני ש-CAMPAIGN או ONLINE עולים, HERCULES בודק שוב את עצמו ואת קובצי המשחק. משהו שונה, נמחק או הוחלף? המשחק לא עולה. דיבאגר או קבצים שנגעו בהם מתגלים ומדווחים.'],
+    ['הודעות שאי אפשר לזייף', 'בעולם האונליין כל הודעה בין שחקנים חתומה. אף אחד לא יכול לדבר, לזוז או להילחם בשם שחקן אחר.'],
+    ['הוא מכיר את הקצב של גיבור אמיתי', 'HERCULES יודע כמה מהר גיבור יכול באמת לצבור ניסיון, דרכמות וציוד. הוא עוקב אחרי כל דמות לאורך זמן, לא ברגע אחד, וקצב שאף גיבור הגון לא מגיע אליו בולט כמו לפיד בלילה.'],
+    ['אלף עיניים', 'כל גיבור אחר הוא עד. כשקורה לידו משהו בלתי אפשרי, כמו מפלצות שנגררות לאורך המפה, המשחק שלו מדווח על כך בעצמו. העדים חייבים להיות בלתי תלויים והראיות חייבות להתאים לרישום של הרמאי עצמו, כך שקבוצה לא יכולה לחפות על רמאי ולא להפליל שחקן תמים.'],
+    ['גזר הדין', 'כשההוכחה מעבר לכל ספק, החשבון מורחק עד להודעה חדשה, והכמויות המזויפות מתוקנות. HERCULES לא מתמקח.'],
+  ],
+  ac_close_l: 'כל שכבה תוכננה מול רמאי חכם, סבלני, שהקוד של המשחק פתוח מולו. בדיוק בגלל זה היא מחזיקה.',
+  ac_ok: 'הבנתי', ac_x: 'סגירה',
+});
+Object.assign(window.SO_TEXT.es, {
+  news: 'Novedades',
+  tile_forum: 'Foro', tile_forum_p: 'Habla con otros héroes, comparte consejos y busca grupo.',
+  tile_wiki: 'Wiki', tile_wiki_p: 'Cada monstruo, oficio, habilidad y ciudad del reino.',
+  tile_shots: 'Desde el juego', tile_herc: 'Anti-Cheat', tile_herc_p: 'Cómo se protege el reino, capa a capa.',
+  shots: { 'elaia-canals': 'Elaia, la ciudad de los canales', 'elaia-seagate': 'La puerta del mar de Elaia', 'larisa-road': 'El camino de la puerta norte de Larisa', 'statue-village': 'Los fieles ante una estatua del pueblo',
+    'boss-medusa': 'Medusa, reina de las Gorgonas', 'boss-frostwyrm': 'La Sierpe de Escarcha', 'boss-typhon': 'Tifón, padre de todos los monstruos', 'road-fight': 'Una emboscada en el camino', winged: 'Una heroína alada en los campos dorados' },
+  cine: 'El viaje de Val: nieve, sabana, bosque, la costa y el desierto rojo',
+  ac_kick: 'Play fair. Stay legendary.',
+  ac_h: 'HERCULES Anti-Cheat',
+  ac_lead: 'HERCULES no es un muro. Es una fortaleza de muros, y cada uno se construyó suponiendo que el anterior ya ha caído. Para hacer trampas en The Serpent\'s Oath tendrías que vencerlos todos, a la vez, cada vez, mientras el servidor observa.',
+  ac_layers: [
+    ['El servidor tiene la última palabra', 'Tu ordenador solo pide. El servidor decide. Cada guardado, cada objeto, cada dracma y cada punto de experiencia se comprueba en el servidor frente a lo que el juego puede dar de verdad. Un número que el juego nunca pudo darte es un número que no conservas.'],
+    ['Firmado en la forja', 'Cada versión se firma con una clave que nunca sale de nuestras manos. Antes de instalar nada, el lanzador comprueba esa firma y la huella SHA-256 de cada archivo. Un solo byte cambiado y el archivo se rechaza.'],
+    ['Comprobado antes de cada inicio', 'Antes de que arranque CAMPAIGN u ONLINE, HERCULES se comprueba a sí mismo y a los archivos del juego. Si algo se cambió, se borró o se sustituyó, el juego no arranca. Un depurador o archivos manipulados se detectan y se notifican.'],
+    ['Mensajes que nadie puede falsificar', 'En el mundo online cada mensaje entre jugadores va firmado. Nadie puede hablar, moverse ni luchar en nombre de otro jugador.'],
+    ['Conoce el ritmo de un héroe de verdad', 'HERCULES sabe a qué velocidad puede un héroe ganar experiencia, dracmas y equipo. Sigue a cada personaje a lo largo del tiempo, no en un solo instante, y un ritmo que ningún héroe honrado alcanza destaca como una antorcha en la noche.'],
+    ['Mil ojos', 'Cada héroe es un testigo. Cuando ocurre algo imposible a su lado, como monstruos arrastrados por el mapa, su juego lo notifica por su cuenta. Los testigos deben ser independientes y las pruebas deben coincidir con el propio registro del tramposo: un grupo no puede encubrir a un tramposo ni incriminar a un inocente.'],
+    ['El juicio', 'Cuando la prueba está fuera de toda duda, la cuenta queda vetada hasta nuevo aviso y las cantidades falsificadas se corrigen. HERCULES no negocia.'],
+  ],
+  ac_close_l: 'Cada capa se diseñó pensando en un tramposo listo, paciente y con el código del juego delante. Precisamente por eso resiste.',
+  ac_ok: 'Entendido', ac_x: 'Cerrar',
+});

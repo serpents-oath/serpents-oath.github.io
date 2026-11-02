@@ -15,6 +15,9 @@ const OFFICIAL = Object.freeze({
   launcherDownload: SITE + '#run',
   newsUrl: SITE + 'updates.js',
   newsPage: SITE + '#updates',
+  // the main screen's tiles (Roy 2.11): the site's forum and wiki
+  forumPage: SITE + 'forum.html',
+  wikiPage: SITE + 'wiki.html',
   mediaBase: SITE + 'assets/',
   repo: REPO,
   // "latest" = the newest published (non-draft, non-prerelease) release: the stable channel
