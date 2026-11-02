@@ -17,6 +17,8 @@ import { createWindows } from './windows.js';
 import { openEmblemEditor, toDataUrl } from './emblem.js';
 import { placeGuildmaster, GM_KEY } from './npc.js';
 import { createPartyMap } from './partymap.js';
+import { createPartyFrame } from './partyframe.js';
+import { makeDraggable } from '../../winmgr.js';
 import { S, fmt, socialError } from './strings.js';
 import { POLL_MS, GUILD_FEE, partyShare, sharers, PARTY_MAX } from './rules.js';
 import { consume } from '../../input.js';
@@ -44,6 +46,8 @@ export function initSocial(g, { client = online } = {}) {
   let st = null, partyTopic = null, unParty = null, unMine = null, myTopic = null, gm = null, talking = false, inflight = null, again = false;
   // (Roy 27.10) my party's members on the minimap and the world map, wherever they are: js/maps.js draws g.partyMap
   const partyMap = g.partyMap = createPartyMap(g, { rt });
+  // (Roy 2.11) the party frame at the top left: every other member's HP and MP, shown while I am in a party (partyframe.js)
+  const partyFrame = g.partyFrame = createPartyFrame(g, { rt, makeDraggable, pos: (id) => partyMap.members().find((m) => m.id === id) || null });
 
   // ---------------------------------------------------------------- the server's view
   async function refresh() {
@@ -64,6 +68,7 @@ export function initSocial(g, { client = online } = {}) {
     const topic = st?.party ? 'party:' + st.party.id : null;
     if (topic !== partyTopic) { unParty?.(); unParty = topic ? rt.on(topic, onPartyMsg) : null; partyTopic = topic; }
     partyMap.setParty(st?.party || null, topic);
+    partyFrame.setParty(st?.party || null, topic, st?.cfg?.party_max);
     const mt = 'player:' + me;
     if (mt !== myTopic) { unMine?.(); unMine = rt.on(mt, (m) => { if (m?.type === 'social') refresh(); }); myTopic = mt; }
     overheads(); cards(); wins.render();
@@ -251,7 +256,7 @@ export function initSocial(g, { client = online } = {}) {
   setInterval(() => { if (g.state === 'play' && document.visibilityState !== 'hidden') refresh(); }, POLL_MS);
   refresh();
 
-  g.social = { refresh, state: () => st, wins, act, api, openFound, openEmblem, talkGM, gm: () => gm, placeGM, rt, partyMap };
+  g.social = { refresh, state: () => st, wins, act, api, openFound, openEmblem, talkGM, gm: () => gm, placeGM, rt, partyMap, partyFrame };
   globalThis.__social = g.social; // (tests)
   return g.social;
 }
