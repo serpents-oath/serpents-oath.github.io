@@ -43,6 +43,7 @@ import * as THREE from '../three.module.min.js';
 import { underLevelMul } from '../pacing.js';
 import { ETYPES } from '../entities.js';
 import { worldSeconds } from './shared.js';
+import { DENSITY } from './mobs.js';
 
 export const AUTH = {
   near: 150,      // m: another player within this of a monster I run may have it too: it is sent
@@ -52,7 +53,7 @@ export const AUTH = {
   idle: 1,        // s: a still one (a beat: who runs it, where it stands)
   gap: .14,       // s: one state message at most this often
   gapNow: .05,    // s: hits, shots and blows go out this soon
-  batch: 64,      // monsters in one message at most (a slow page, a few frames a second, still keeps up with a crowd)
+  batch: 64 * DENSITY, // monsters in one message at most (a slow page, a few frames a second, still keeps up with a crowd; Roy r36: x the spots' DENSITY, online/mobs.js, ~17 KB a message at 2)
   quiet: 2.6,     // s without a word from its runner: the next page takes it over (or 3x the gap its states have been coming at, up to quietMax)
   quietMax: 8,    // s
   delay: [140, 1100], // ms: a copy is drawn this far behind its runner (1.3 x the gap between its states, within these)
@@ -75,6 +76,15 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const bossy = (e) => !!(e.boss || e.giant || e.T?.boss || e.T?.bossScale);
 const ttlOf = (id) => (String(id).startsWith('cv:') ? Math.max(AUTH.deadTtl, AUTH.cave + 60) : AUTH.deadTtl) * 1000; // (a cave's dead stay down for its whole cycle)
+
+// Roy r36 #5 ("still can't see the monsters other people are fighting"): a monster a page makes for its own player alone (the
+// tutorial's boars, a quest's hunt, a job quest's foes; at the start village that is most of what new players fight) had no name,
+// so no other page ever made it: they saw her strike at nothing. Every such one in the overworld is named now on the frame it
+// appears (frame below), PINNED to her page (it runs there, gone with her) and PRIVATE (_netSp flag 8): the others see it and
+// its fight, it never turns on them, their blows pass through it (hurt), and it is never counted as quarry of theirs (quests.js
+// hunt). Not these: a manager's (giants, knights, the oaks: mgr), the kraken's arms, a story foe, a sea thing of the ferry, the
+// animals; caves and other realms name their own (interiors.js).
+const solo = (e) => !!e.T && typeof e.update === 'function' && !e.animal && !e.story && !e.mgr && !e.K && !e.tree && !e.giant && !e.boss && !e.T.boss;
 
 export function installAuthority(g, rt, { avatars = null } = {}) {
   if (g.netAuth) return g.netAuth;
@@ -156,15 +166,15 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   function register(e) {
     const id = e.netId; if (!id || e._n) return;
     const old = byNet.get(id); if (old && old !== e && !old.dead) { /* the same name twice on this page: the newer one */ }
-    const N = e._n = { id, own: true, owner: null, recv: 0, buf: [], next: 0, tl: new Map(), ptl: new Map(), tid: 0, focus: null, pred: 0, hurtByMe: 0, sp: e._netSp || null, pin: e.netPin || null, iv: 300, at: now() };
+    const N = e._n = { id, own: true, owner: null, recv: 0, buf: [], next: 0, tl: new Map(), ptl: new Map(), tid: 0, focus: null, pred: 0, hurtByMe: 0, sp: e._netSp || null, pin: e.netPin || null, priv: !!e.netPriv, iv: 300, at: now() };
     byNet.set(id, e);
     const U = e.update, D = e.damage, AD = e.addDot, SB = e.slowBy, PT = e.petrify, DIE = e.die, DSP = e.dispose;
     N.orig = { U, D, AD, SB, PT, DIE, DSP };
     e.update = (dt) => step(e, dt);
     e.damage = (amount, from, o) => hurt(e, amount, from, o);
-    e.addDot = (kind, dps, dur, stacks = 1) => { if (!copy(e)) return AD.call(e, kind, dps, dur, stacks); const G = g.mdb?.levelGate?.(e); if (G && (G.miss || G.mul <= 0)) return AD.call(e, kind, dps, dur, stacks); N.hurtByMe = now(); out.d.push([id, 0, 64, kind, r2(dps * (G?.mul ?? 1)), r2(dur), stacks | 0]); };
-    e.slowBy = (k, dur, ...rest) => { SB.call(e, k, dur, ...rest); if (copy(e)) out.d.push([id, 0, 128, r2(k), r2(dur)]); };
-    e.petrify = (dur) => { PT.call(e, dur); if (copy(e)) out.d.push([id, 0, 256, r2(dur)]); };
+    e.addDot = (kind, dps, dur, stacks = 1) => { if (!copy(e)) return AD.call(e, kind, dps, dur, stacks); if (N.priv) return; const G = g.mdb?.levelGate?.(e); if (G && (G.miss || G.mul <= 0)) return AD.call(e, kind, dps, dur, stacks); N.hurtByMe = now(); out.d.push([id, 0, 64, kind, r2(dps * (G?.mul ?? 1)), r2(dur), stacks | 0]); };
+    e.slowBy = (k, dur, ...rest) => { if (copy(e) && N.priv) return; SB.call(e, k, dur, ...rest); if (copy(e)) out.d.push([id, 0, 128, r2(k), r2(dur)]); };
+    e.petrify = (dur) => { if (copy(e) && N.priv) return; PT.call(e, dur); if (copy(e)) out.d.push([id, 0, 256, r2(dur)]); };
     e.die = () => died(e);
     e.dispose = () => disposed(e);
     const dt = dead.get(id);
@@ -175,7 +185,8 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   function spawned(e, o = {}) {
     if (!e || e.netId) return e;
     e.netId = 'n:' + short(me() || 'x') + nonce + ':' + (++ctr);
-    e._netSp = [e.type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0) | (e.wild ? 4 : 0), Math.round(e.aggro - (e.T?.aggro || 13)) || 0];
+    if (o.priv) { e.netPriv = true; o.pin = true; }
+    e._netSp = [e.type, e.level | 0, (e.elite ? 1 : 0) | (e.leader ? 2 : 0) | (e.wild ? 4 : 0) | (e.netPriv ? 8 : 0), Math.round(e.aggro - (e.T?.aggro || 13)) || 0];
     if (o.pin) e.netPin = me() || 'me';
     register(e);
     return e;
@@ -213,6 +224,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   // whom it is after: the one it was after while they stay near, else the nearest player within AUTH.focus (null: my own hero)
   function focusOf(e) {
     const N = e._n, P = g.player, mine = me();
+    if (N.priv) return null; // (one of her own, the others only watching it: it fights her alone)
     const dm = P && !P.dead ? Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z) : Infinity;
     const R = remotes();
     if (N.focus === mine && dm < AUTH.keep) return null;
@@ -316,6 +328,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   // ---------------------------------------------------------------- blows on it
   function hurt(e, amount, from, o = {}) {
     const N = e._n; if (typeof o === 'boolean') o = { heavy: o };
+    if (N.priv && copy(e)) return false; // (another player's own: a quest's quarry, a tutorial boar: shown here, not hers to strike)
     N.hurtByMe = now(); if (!N.focus || N.focus !== me()) N.focus = me();
     if (!copy(e)) return N.orig.D.call(e, amount, from, o);
     if (e.dead) return false;
@@ -334,7 +347,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
   function takeDamage(list, from) {
     for (const d of list) {
       if (!Array.isArray(d) || typeof d[0] !== 'string') continue;
-      const e = byNet.get(d[0]); if (!e || e.dead || !e._n?.own) continue;
+      const e = byNet.get(d[0]); if (!e || e.dead || !e._n?.own || e._n.priv) continue;
       const N = e._n, fl = d[2] | 0;
       if (fl & 64) { addDotNet(e, String(d[3]), Math.min(+d[4] || 0, e.maxHp), Math.min(+d[5] || 0, 30), Math.max(1, Math.min(9, d[6] | 0))); N.focus ||= from; continue; }
       if (fl & 128) { N.orig.SB.call(e, Math.min(.9, +d[3] || 0), Math.min(20, +d[4] || 0)); continue; }
@@ -400,7 +413,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     if (!p || typeof from !== 'string' || from === me()) return;
     stats.recv++;
     const t = Number.isFinite(p.t) ? p.t : rt.serverNow();
-    if (Array.isArray(p.m)) for (const o of p.m.slice(0, 80)) recvEntry(o, from, t);
+    if (Array.isArray(p.m)) for (const o of p.m.slice(0, Math.max(80, AUTH.batch + 16))) recvEntry(o, from, t);
     if (Array.isArray(p.ev)) for (const v of p.ev.slice(0, 40)) recvEvent(v, from);
     if (Array.isArray(p.d)) takeDamage(p.d.slice(0, 80), from);
     if (Array.isArray(p.h)) takeHits(p.h.slice(0, 40), from);
@@ -431,6 +444,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     try { e = g.spawnEnemy(ty, o.x, o.z, { level: Math.max(1, Math.min(999, lv | 0)), elite: !!(fl & 1), leader: !!(fl & 2), aggroBonus: Math.max(0, Math.min(99, ab | 0)), spawnFx: false }); } catch (err) { console.warn('[online] monster', ty, err); return null; }
     if (!e) return null;
     e.netId = o.i; e._netSpawned = true; e._netSp = o.sp; if (fl & 4) e.wild = true; if (o.pn) e.netPin = from;
+    if (fl & 8) { e.netPriv = true; e.noAim = true; } // (another player's own: shown, never aimed at, never struck: hurt)
     if (Number.isFinite(o.f)) e.facing = o.f;
     register(e); e._n.owner = from; e._n.recv = now(); e._n.own = false; stats.spawned++;
     return e;
@@ -538,6 +552,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     frameN++;
     wrapProj();
     for (const e of g.enemies) if (e.netId && !e._n && !e.dead) register(e);
+    if (on() && !g.world?.realm) for (const e of g.enemies) if (!e.netId && !e.dead && solo(e)) spawned(e, { priv: true });
     const t = now(), P = g.player?.pos;
     for (const [id, e] of byNet) {
       if (e.dead && !g.enemies.includes(e)) { byNet.delete(id); continue; }

@@ -20,12 +20,12 @@
 import * as T from '../terrain.js';
 import { ETYPES } from '../entities.js';
 import { rng, hashStr, leaderLevel } from '../mlevels.js';
-import { spawnScale, WILD_CAP } from './mobs.js';
+import { spawnScale, WILD_CAP, DENSITY } from './mobs.js';
 import { worldSeconds } from './shared.js';
 
 // Roy 27.10 ("we need to spread a bit more monsters from now on, but not make the packs bigger; they're a good size"): the
 // spots closer together (big ones 60 -> 52 m, small ones 30 -> 26 m: about a third more of each), the packs as they were
-export const CELL = 52; // one candidate spot per 52 x 52 m (was 60)
+export const CELL = Math.round(52 / Math.sqrt(DENSITY)); // one candidate spot per 52 x 52 m (was 60; Roy r36: x DENSITY spots, 37 m)
 export const KEEP = .85; // the share of candidate cells that hold a spot (before the rules below)
 export const WAKE = 85, NEAR = 42; // it fills when she is between NEAR and WAKE metres from it
 export const REST = 90; // (was: seconds a fought spot rested; now it rests until the next GEN window, the same moment for everyone)
@@ -40,7 +40,7 @@ export const GEN = 90; // s of the world clock: a spot's pack is drawn anew each
 // Roy 29.10 (online/bestiary.js SEA_BANDS): a spot with open water near (.4-4 m deep, 4-60 m off) holds a sea pack, in the water,
 // `share` of its windows; drawn from the spot's own seeded stream, so every page has the same
 export const SEA = { share: .5, near: 4, far: 60, deep: [.4, 4], tries: 16 };
-export const MINOR = { cell: 26, /* (was 30) */ keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
+export const MINOR = { cell: Math.round(26 / Math.sqrt(DENSITY)), /* (was 30, then 26; Roy r36: x DENSITY, 18 m) */ keep: .9, wake: 80, near: 28, road: 12, elite: .04 };
 
 const cache = new Map();
 const key = (i, j) => i * 65536 + j;

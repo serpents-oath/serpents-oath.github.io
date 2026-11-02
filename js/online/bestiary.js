@@ -558,7 +558,7 @@ export function register({ ETYPES, META, BESTIARY, SPECIES, PLANS, ABIL, FEATS }
     const T = Object.assign({}, B, {
       name: R.name, make: makerOf(R, B, SPEC[R.b], PLANS), height: (B.height || 1.8) * k, radius: +((B.radius || .5) * k).toFixed(3), range: +((B.range || 1.8) * reach).toFixed(2),
       speed: +((B.speed ?? 3.6) * (1 + HUM.speed * hum * hk)).toFixed(2), dmg: +((B.dmg ?? 10) * (1 + HUM.dmg * hum * hk)).toFixed(2),
-      fixedLv: R.lv, obBand: R.band, species: R.id,
+      fixedLv: R.lv, obBand: R.band, species: R.id, obBody: R.b, // (obBody: what it is built on, for the quests that ask for that kind: quests.js isKind)
     });
     if (B.hy != null) T.hy = B.hy * k;
     const mab = [...(B.mab || [])];
