@@ -27,12 +27,23 @@ const SCENES = {
   forest: `${BASE}&lvl=30&story=ch2&place=larisa&dx=160&dz=160&hour=10`,
   elaia: `${BASE}&lvl=5&story=ch1&place=elaia&hour=15`,
   online: `${BASE}&lvl=5&mode=online`,
+  onelaia: `${BASE}&lvl=40&mode=online&story=ch2&place=elaia&hour=15`,
+  cave: `${BASE}&lvl=20&story=ch1&done=c1_card&place=elaia&hour=15`,
+};
+// a scene's first step after the start (cave: into cave1, the way tests/cave_rope.mjs goes in)
+const PRE = {
+  cave: `const c = __g.caves.find((q) => q.id === 'cave1'); await __g.interiors.enterCave(c); const t0 = performance.now(); while ((__g.world.realm?.id !== 'interior:cave:cave1' || __g.interiors.busy) && performance.now() - t0 < 120000) await new Promise((r) => setTimeout(r, 300)); return __g.world.realm?.id;`,
 };
 const pick = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 for (const name of pick) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H } });
   await ctx.route((u) => !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) && /^https?:$/.test(u.protocol), (r) => r.abort());
+  // every frame of the game's loop timed (the loop is the only rAF user in play): update = the loop's time less the render's
+  await ctx.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window); window.__ft = { on: false, loop: [] };
+    window.requestAnimationFrame = (cb) => cb.name !== 'loop' ? raf(cb) : raf((t) => { const t0 = performance.now(); try { cb(t); } finally { if (window.__ft.on) window.__ft.loop.push(performance.now() - t0); } });
+  });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
   const t0 = Date.now();
@@ -44,16 +55,27 @@ for (const name of pick) {
   // part, ~830 more calls for Val alone. In software GL a frame can take a second, so on a busy machine the old fixed wait
   // sampled that window now and then (Athens 1040 / road 1043 on one run, 533 / 136 on the next, the same code)
   const waited = await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); return ((performance.now() - t0) / 1000).toFixed(0); });
+  await page.evaluate((s) => { window.__SECS = s; }, +(process.env.SECS || 10));
+  const pre = process.env.PRE || PRE[name];
+  if (pre) { console.log('   PRE ->', JSON.stringify(await page.evaluate(`(async () => { ${pre} })()`))); await page.waitForTimeout(6000); await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); }); }
+  if (process.env.SETTLE) await page.evaluate(async () => { let last = -1, same = 0; const t0 = performance.now(); while (same < 4 && performance.now() - t0 < 180000) { await new Promise((r) => setTimeout(r, 1000)); const n = (__g.R.renderer.info.programs?.length || 0) + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } });
   const r = await page.evaluate(async () => {
     const g = __g, R = g.R, ren = R.renderer, info = ren.info;
     // time the world update and the render; the draw calls and triangles of every render call over the window (info reset
     // before each one), reported as the median frame with the range (a single read could take one frame's or two frames' sum)
     const T = { upd: 0, ren: 0, n: 0, calls: [], tris: [] };
     const wu = g.world.update.bind(g.world); g.world.update = (...a) => { const t = performance.now(); const v = wu(...a); T.upd += performance.now() - t; return v; };
-    const rr = R.render; R.render = (s) => { info.autoReset = false; info.reset(); const t = performance.now(); try { rr(s); } finally { T.ren += performance.now() - t; T.n++; T.calls.push(info.render.calls); T.tris.push(info.render.triangles); info.autoReset = true; } };
-    await new Promise((res) => setTimeout(res, 6000));
-    g.world.update = wu; R.render = rr;
+    // the draw calls split by pass: the main view draws into R.rt, the shadow pass into the light's shadow map
+    let sh = 0; T.sh = []; T.rens = []; const rbd = ren.renderBufferDirect; ren.renderBufferDirect = function (...a) { if (ren.getRenderTarget() !== R.rt) sh++; return rbd.apply(this, a); };
+    const rr = R.render; R.render = (s) => { info.autoReset = false; info.reset(); sh = 0; const t = performance.now(); try { rr(s); } finally { const d = performance.now() - t; T.ren += d; T.rens.push(d); T.n++; T.calls.push(info.render.calls); T.tris.push(info.render.triangles); T.sh.push(sh); info.autoReset = true; } };
+    window.__ft.loop.length = 0; window.__ft.on = true;
+    await new Promise((res) => setTimeout(res, +(window.__SECS || 6) * 1000));
+    window.__ft.on = false; g.world.update = wu; R.render = rr; ren.renderBufferDirect = rbd;
     const frames = Math.max(1, T.n), med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1] || 0;
+    const loopMed = med(window.__ft.loop), renMed = med(T.rens), shadow = med(T.sh);
+    // the render call alone, back to back (no game frame between): the least of 15, which a busy machine disturbs least
+    const bench = []; for (let i = 0; i < 15; i++) { const t = performance.now(); R.render(g.scene); bench.push(performance.now() - t); }
+    const renMin = Math.min(...bench), loopMin = Math.min(...window.__ft.loop);
     const calls = med(T.calls), tris = med(T.tris), cmin = Math.min(...T.calls), cmax = Math.max(...T.calls);
     // the scene as the renderer draws it: the rig batches swapped in (render.js renderHooks), so a batched character
     // counts as its merged meshes, not as the hundreds of parts it is built from
@@ -86,7 +108,7 @@ for (const name of pick) {
     const owners = [...own.values()].sort((x, y) => y.n - x.n).slice(0, 16).map((e) => `${e.n}  ${e.key}`);
     const top = [...geo.values()].sort((a, b) => b.tris - a.tris).slice(0, 14).map((e) => `${(e.tris / 1000).toFixed(0)}k tris  x${e.n}  ${e.k}${e.shadow ? '  (casts)' : ''}`);
     const sm = g.world.sky?.sun?.shadow?.mapSize?.x;
-    return { inview, inviewOl, owners, calls, cmin, cmax, tris, frames, upd: (T.upd / frames).toFixed(1), ren: (T.ren / frames).toFixed(1), meshes, casters, inst, outlines, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, progs: ren.info.programs?.length, sm, rw: R.w, rh: R.h, top };
+    return { renMin: renMin.toFixed(1), loopMin: loopMin.toFixed(1), loopMed: loopMed.toFixed(1), renMed: renMed.toFixed(1), updMed: (loopMed - renMed).toFixed(1), shadow, inview, inviewOl, owners, calls, cmin, cmax, tris, frames, upd: (T.upd / frames).toFixed(1), ren: (T.ren / frames).toFixed(1), meshes, casters, inst, outlines, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, progs: ren.info.programs?.length, sm, rw: R.w, rh: R.h, top };
     } finally { for (const f of renderHooks.post) f(R); }
   });
   if (process.env.OWNERS) console.log('   owners', JSON.stringify(await page.evaluate(async () => (await import('/tools/perf-probe.js')).drawOwners(__g))));
@@ -102,6 +124,8 @@ for (const name of pick) {
   console.log(`\n== ${name} (start ${((Date.now() - t0) / 1000) | 0}s) grid ${r.rw}x${r.rh}, shadow map ${r.sm}`);
   console.log(`   draw calls ${r.calls} (median of ${r.frames} frames, ${r.cmin}..${r.cmax}; rigs batched after ${waited} s more), triangles ${(r.tris / 1e6).toFixed(2)}M (incl. shadow pass), visible meshes ${r.meshes} (instanced ${r.inst}, outline hulls ${r.outlines}), casters ${r.casters}`);
   console.log(`   CPU per frame: world.update ${r.upd} ms, render ${r.ren} ms (swiftshader: render includes software rasterising)`);
+  console.log(`   median frame: loop ${r.loopMed} ms = update ${r.updMed} + render ${r.renMed}; shadow-pass draws ${r.shadow} of ${r.calls}`);
+  console.log(`ROW ${name} | calls ${r.calls} (shadow ${r.shadow}) | programs ${r.progs} | tris ${(r.tris / 1e6).toFixed(2)}M | render ${r.renMed} ms (min ${r.renMin}) | update ${r.updMed} ms | loop min ${r.loopMin} | frames ${r.frames}`);
   console.log(`   geometries ${r.geos}, textures ${r.tex}, programs ${r.progs}`);
   for (const l of r.top) console.log('   ' + l);
   console.log(`   in view: ${r.inview} meshes (${r.inviewOl} outline hulls); by owner:`);
