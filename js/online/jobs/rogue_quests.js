@@ -168,7 +168,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
   // ---- Cerberus (q_job_rog_4 'flee'): asleep by the cap's cave; awake, he runs her down; Charon's boat is safety
   let hound = null;
   function tickHound(p, dt) {
-    const q = BY.q_job_rog_4, on = stepOf(q.id) === 'flee', den = spotOf(q.id, 1), goal = spotOf(q.id, 0);
+    const q = BY.q_job_rog_4, on = stepOf(q.id) === 'flee', den = on && spotOf(q.id, 1), goal = on && spotOf(q.id, 0); // (perf: a spot is only looked for on its step: one that is not found is searched for again every call, quests.js spotFor)
     if (!on || !den || !goal) { if (hound) { hound.rig.root.removeFromParent(); hound = null; } return; }
     if (!hound) { const rig = makeCerberus(); rig.root.scale.setScalar(1.6); g.scene.add(rig.root); hound = { rig, mode: 'wait', x: den.x + 4, z: den.z + 4, t: 0, f: 0 }; }
     const P = g.player, run = (P.speed || 6) * (P.speedK || 1) * 1.65, sp = run * .92, pos = hound.rig.root.position;
@@ -191,7 +191,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
   // ---- the matriarch of the minotaur-kin (q_job_rog_3 'assassin'): seen, she has 12 s before help comes
   let mother = null;
   function tickMother(p, dt) {
-    const on = stepOf('q_job_rog_3') === 'assassin', at = spotOf('q_job_rog_3', 2);
+    const on = stepOf('q_job_rog_3') === 'assassin', at = on && spotOf('q_job_rog_3', 2);
     if (!on || !at) { if (mother) { drop(mother.e); mother = null; } return; }
     if (mother?.wait > 0) { mother.wait -= dt; return; }
     if (!mother || (!alive(mother.e) && !mother.e?.dead)) {
@@ -225,7 +225,7 @@ export function installRogueQuests(g, { ui = null, RS } = {}) {
     return eyes;
   }
   function tickArgus(p, dt) {
-    const on = stepOf('q_job_rog_5') === 'argus', at = spotOf('q_job_rog_5', 1);
+    const on = stepOf('q_job_rog_5') === 'argus', at = on && spotOf('q_job_rog_5', 1);
     if (!on || !at) { if (argus) { drop(argus.e); argus = null; } return; }
     if (!argus) {
       if (Math.hypot(p.x - at.x, p.z - at.z) > 60) return;
