@@ -40,6 +40,10 @@ export const BX = {
   done: L('בוצע.', 'Done.', 'Hecho.'),
   noRoom: L('אין מקום בתיק ({tab}).', 'No room in your satchel ({tab}).', 'No hay espacio en tu bolsa ({tab}).'),
   close: L('סגירה', 'Close', 'Cerrar'),
+  // Roy 2.11: the Companion app deposits drachmas too; they wait in the account's coin vault (no slot) until a character takes them
+  vault: L('דרכמות מהאפליקציה', 'Drachmas from the Companion', 'Dracmas de Companion'),
+  take: L('לקחת', 'Take', 'Tomar'),
+  took: L('{n} דרכמות נכנסו לארנק.', '{n} drachmas went into your purse.', '{n} dracmas entraron en tu bolsa.'),
 };
 const fmt = (o, v) => t(o).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -80,6 +84,12 @@ const CSS = `
 .bkwin .bk-note { min-height: 18px; margin: 0; font: 500 12px/1.35 var(--font-body); color: var(--parch-2); }
 .bkwin .bk-note.err { color: #ffb9ae; }
 .bkwin .bk-note.ok { color: #9ff3e6; }
+.bkwin .bk-vault { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); }
+.bkwin .bk-vault .tic { width: 28px; height: 28px; flex: none; background: center / 28px 28px no-repeat; image-rendering: pixelated; }
+.bkwin .bk-vault span { flex: 1; font: 600 12px/1.25 var(--font-body); color: var(--parch-2); unicode-bidi: plaintext; }
+.bkwin .bk-vault b { font: 400 14px/1 var(--font-num); color: var(--gold); }
+.bkwin .bk-vault .sobtn { min-height: 30px; min-width: 70px; }
+.bkwin .bk-vault .sobtn:disabled { opacity: .45; cursor: not-allowed; }
 `;
 function bankCss() {
   onlineCss();
@@ -96,6 +106,7 @@ export function installBank(g, { sfx = () => {} } = {}) {
   const api = { get open() { return !!W; }, get state() { return S; }, bank: null };
 
   const bankItems = () => S?.bank?.items || [];
+  const vault = () => Math.max(0, Math.floor(+S?.bank?.drachma || 0));
   const inBank = (k, id) => bankItems().filter((x) => x.kind === k && x.id === id).reduce((a, x) => a + x.n, 0);
   // what the satchel can put in: { k, id, max }
   const satItems = () => tradeable(H()).map((x) => ({ ...x, max: Math.min(x.max, bankCap(x.k)) }));
@@ -129,12 +140,14 @@ export function installBank(g, { sfx = () => {} } = {}) {
     W.body.innerHTML = `<p class="bk-shared">${esc(t(BX.shared))}</p>
       <div class="bk-area"><div class="bk-h"><span>${esc(t(BX.satchel))}</span></div><div class="bk-grid sat" data-side="sat">${satHtml}</div></div>
       <div class="bk-area"><div class="bk-h"><span>${esc(t(BX.bank))}</span><span class="cnt" dir="ltr" data-slots="${used}">${esc(fmt(BX.slots, { n: used, m: BANK_SLOTS }))}</span></div><div class="bk-grid bank" data-side="bank">${S.loading ? `<p class="bk-empty">${esc(t(BX.loading))}</p>` : bankHtml}</div></div>
+      ${S.loading ? '' : `<div class="bk-vault"><span class="tic" data-coin></span><span>${esc(t(BX.vault))}</span><b dir="ltr" data-vault="${vault()}">${vault()}</b><button type="button" class="sobtn mini" data-a="take" ${vault() > 0 && !busy ? '' : 'disabled'}>${esc(t(BX.take))}</button></div>`}
       <div class="bk-act"><p class="bk-sel">${esc(selTxt)}</p>
         <input class="bk-qty" type="number" min="1" max="${max || 1}" value="${q}" aria-label="${esc(t(BX.qty))}" ${stack && can ? '' : 'hidden'}>
         <button type="button" class="sobtn mini" data-a="max" ${stack && can ? '' : 'hidden'}>${esc(t(BX.max))}</button>
         <button type="button" class="sobtn go" data-a="act" ${can && !busy ? '' : 'disabled'}>${esc(t(verb))}</button></div>
       <p class="bk-note ${S.note?.kind || ''}" role="status">${esc(S.note?.text || '')}</p>`;
     for (const c of W.body.querySelectorAll('.bk-cell[data-id]')) putIcon(c.querySelector('.tic'), c.dataset.id);
+    const ct = W.body.querySelector('.bk-vault .tic'); if (ct) putIcon(ct, 'drachma');
   }
   const note = (text, kind = '') => { if (S) S.note = { text, kind }; };
 
@@ -148,6 +161,7 @@ export function installBank(g, { sfx = () => {} } = {}) {
     const c = e.target.closest('.bk-cell[data-id]');
     if (c) return pick(c.closest('.bk-grid').dataset.side, c);
     const b = e.target.closest('button[data-a]'); if (!b || b.disabled) return;
+    if (b.dataset.a === 'take') return api.takeDrachma(vault());
     if (b.dataset.a === 'max') {
       const sel = S.sel; if (!sel) return;
       S.qty = sel.side === 'sat' ? (satItems().find((x) => x.k === sel.k && x.id === sel.id)?.max || 1) : inBank(sel.k, sel.id); sfx('ui'); return render();
@@ -191,9 +205,28 @@ export function installBank(g, { sfx = () => {} } = {}) {
     return { ok: true, rev: v?.rev };
   };
 
+  // the coin vault (Roy 2.11): the Companion's deposited drachmas into this character's purse. The purse is the server's: it
+  // adds them, and the progress report that follows brings the hero's count in line (never added here as well)
+  api.takeDrachma = async function takeDrachma(n) {
+    if (busy || !S || !(n > 0)) return { ok: false, code: 'BUSY' };
+    const charId = g.onlineChar?.id; if (!charId) return { ok: false, code: 'NOT_FOUND' };
+    busy = true; render();
+    let v = null;
+    try {
+      try { await g.onlineProgress?.flush?.(); } catch { /* the purse is the server's anyway */ }
+      v = await client.rpc('bank_take_drachma', { p_char: charId, p_n: n });
+    } catch (e) { busy = false; note(errorText(e, LANG), 'err'); sfx('ui'); render(); return { ok: false, code: e?.code || 'NETWORK' }; }
+    if (v?.bank) S.bank = v.bank;
+    try { if (g.onlineProgress?.sync) await g.onlineProgress.sync(); else H()?.addItem?.('drachma', n); } catch { /* the next report brings it */ }
+    busy = false; note(fmt(BX.took, { n }), 'ok'); sfx('gold'); g.syncHud?.(true);
+    api.last = { dir: 'take', id: 'drachma', n };
+    render();
+    return { ok: true, drachma: v?.drachma };
+  };
+
   api.show = async function show() {
     if (W) return;
-    S = { sel: null, qty: 1, bank: { slots: BANK_SLOTS, items: [] }, loading: true, note: null };
+    S = { sel: null, qty: 1, bank: { slots: BANK_SLOTS, items: [], drachma: 0 }, loading: true, note: null };
     W = gameWindow({ id: 'bankwin', title: t(BX.title), cls: 'bkwin', onClose: () => { W = null; S = null; ui()?.itemTipHide?.(); } });
     W.el.addEventListener('click', onClick);
     W.win.place?.(Math.max(4, (innerWidth - W.el.offsetWidth) / 2), Math.max(4, (innerHeight - W.el.offsetHeight) / 2));
