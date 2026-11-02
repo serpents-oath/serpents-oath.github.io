@@ -3775,3 +3775,11 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #title.home .oterms h5 { margin: 10px 0 4px; font: 700 15px/1.2 var(--font-body); color: var(--rail-ink); }
 #title.home .oterms p { margin: 0 0 6px; font: 400 14px/1.45 var(--font-body); color: var(--rail-dim); }
 #title.home .olink.oout { display: block; margin: 10px 0 0; }
+
+/* (Roy 2.11: the three looks to choose from, ?selopt=A|B|C, sanctuary.js SELOPTS) */
+#title.sanct.selopt-B .swin { transform: translate(-50%, 0); }
+#title.sanct.selopt-C .heroes .hero:not(.sel):not(.hov) { filter: brightness(.45) saturate(.7); }
+#title.sanct.selopt-C .heroes .hero.sel { filter: none; }
+#title.sanct.selopt-C .heroes .hero.hov { filter: brightness(.75) saturate(.85); }
+#title.sanct.selopt-C .hstage .shade { background: radial-gradient(ellipse 70% 80% at 50% 60%, transparent 40%, rgba(6, 4, 10, .55)) !important; }
+#title.sanct.selopt-B .sbot { bottom: auto; top: 22px; left: auto; right: 22px; inset-inline-start: auto; align-items: flex-end; }

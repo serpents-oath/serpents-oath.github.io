@@ -71,6 +71,14 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // at x 464, y 286 of the harbour's 640 x 360: the temple stands a little toward the open sea from her and a little lower
 // than her ground line, so the whole pediment shows (Roy 26.10), its far end at the screen's edge.
 export const LAYOUT = { geo: { tx: 414, sy: 324, k: 1.8, hill: true }, hk: .96 };
+// (Roy 2.11 07:31: three new looks for this screen to choose from, after his reference: the temple seen square from the front
+// and filling the screen, the heroes about half its height. A preview switch only (?selopt=A|B|C) until Roy picks one.)
+export const SELOPTS = {
+  A: { id: 'A', geo: { tx: 320, sy: 344, k: 2.5, hill: false }, hk: 1.75 },
+  B: { id: 'B', geo: { tx: 320, sy: 286, k: 2.0, hill: false }, hk: 1.35, win: 'below' },
+  C: { id: 'C', geo: { tx: 320, sy: 372, k: 3.05, hill: false }, hk: 2.05 },
+};
+try { const o = SELOPTS[new URLSearchParams(location.search).get('selopt')]; if (o) Object.assign(LAYOUT, o); } catch { /* not in a page */ }
 export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
@@ -143,7 +151,7 @@ export function heroStage({ size = [72, 128], frame = 2.46, fov = 14 } = {}) {
 export function openSanctuary(root, opts) {
   registerStaffItems(); // (a staff hero's Seraph set is a real piece here too: drawn, and its wings fly)
   const G = LAYOUT.geo, B = templeBox(G);
-  const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct';
+  const el = document.createElement('div'); el.id = 'title'; el.className = 'home sanct' + (LAYOUT.id ? ' selopt-' + LAYOUT.id : '');
   el.innerHTML = `<div class="hstage" data-screen="select"><canvas class="sea"></canvas><canvas class="ktemple"></canvas><div class="shade"></div><div class="heroes"></div><div class="scene"></div></div>`;
   root.appendChild(el);
   const stage = el.querySelector('.hstage'), scene = el.querySelector('.scene'), heroesEl = el.querySelector('.heroes');
@@ -240,7 +248,7 @@ export function openSanctuary(root, opts) {
   // (STAFF thread: a hero on flight wings floats ~.45 m up, selectposes.js; its window goes up with it, clear of the head)
   const flyUp = (ch) => { try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * WINGED.up) : 0; } catch { return 0; } };
   function winHTML(i) {
-    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(at.head - 12 - flyUp(ch))}`;
+    const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(LAYOUT.win === 'below' ? at.feet + B.plinth.h * 2 + B.plinth.back * 2 + 10 : at.head - 12 - flyUp(ch))}`;
     if (!ch) return ''; // an empty place shows only its "+" (Roy 31.10: no "New hero" window over it)
     const inner = `<b><bdi>${esc(ch.name)}</bdi></b><span class="m">${ot('lv')} <span class="num">${ch.level}</span> · ${fightStyle(ch)}</span>`;
     if (st.del) { const mk = marked(i); return `<div class="swin dmode${sel}${mk ? ' marked' : ''}" data-slot="${i}" style="${pos}" aria-hidden="true"><span class="mbox">${mk ? icon('check') : ''}</span>${inner}</div>`; }
