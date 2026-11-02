@@ -1,6 +1,6 @@
 // The launcher's account (app/lib/account.js + auth.js + vault.js + loopback.js + ui/rules.js) against a fake Supabase
 // (test/fake-auth.mjs, real HTTP): the form rules (username, email, password strength, the age gate of 13, the terms),
-// sign in by username or email, register, remember me (kept, restored, forgotten), log out, Google / Facebook through the
+// sign in by username or email, register, remember me (kept, restored, forgotten), log out, Google (no Facebook) through the
 // loopback redirect with PKCE and the "finish your account" step, forgot password (code and link), the session handed to
 // the game (refresh, rotation, sign-out from the game), offline start, and the legal texts / Supabase settings in sync.
 //   node --test launcher/test/account.test.mjs
@@ -301,7 +301,7 @@ test('confirm: signing in unconfirmed right after registering (Supabase refuses 
   assert.equal((await acct.verifyConfirm({ code: fa.lastCode('perseus@example.com') })).ok, true);
 });
 
-// ---------------------------------------------------------------------------------------------------- Google / Facebook + finish
+// ---------------------------------------------------------------------------------------------------- Google + finish
 test('Google: system browser + loopback + PKCE; no profile yet -> "finish your account" (username, age, gender, terms)', async (t) => {
   let opened = null;
   const { fa, mk, file } = await setup(t, { openUrl: (u) => { opened = new URL(u); return fetch(u, { redirect: 'follow' }).then((x) => x.text()); } });
@@ -338,13 +338,12 @@ test('Google: system browser + loopback + PKCE; no profile yet -> "finish your a
   const again = mk(); await again.start(); assert.equal(again.status, 'signed-in');
 });
 
-test('Facebook: a second sign-in with a finished account goes straight in; the loopback refuses a wrong nonce; cancel', async (t) => {
-  const { fa, acct } = await setup(t);
-  const fb = fa.addUser({ username: 'Fbhero', email: 'f.player@example.com', provider: 'facebook', birth_date: ADULT, gender: 'female', terms_version: LEGAL.version });
-  assert.ok(fb);
+test('Facebook is gone (Roy 2.11, v5): refused before any browser opens; the loopback refuses a wrong nonce; cancel', async (t) => {
+  let opened = 0;
+  const { acct } = await setup(t, { openUrl: async () => { opened++; } });
   await acct.start();
-  assert.equal((await acct.oauth('facebook')).ok, true); assert.equal(acct.status, 'signed-in');
-  await acct.signOut();
+  const fbr = await acct.oauth('facebook');
+  assert.equal(fbr.ok, false); assert.equal(fbr.error, 'PROVIDER_OFF'); assert.equal(opened, 0); assert.notEqual(acct.status, 'signed-in');
   // a page that never comes back: cancel
   const stuck = await setup(t, { openUrl: async (u) => { const red = new URL(new URL(u).searchParams.get('redirect_to')); const bad = await fetch(`http://127.0.0.1:${red.port}/auth/callback?s=wrong&code=x`); assert.equal(bad.status, 400); } });
   const p = stuck.acct.oauth('google');

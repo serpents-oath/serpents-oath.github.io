@@ -307,18 +307,20 @@ html[lang="en"] .om-tag { font: 400 9.5px/1.5 var(--font-num); }
    The same plum panels, gold titles and gold "do this" slab as the launcher. Three parts (Roy 31.10, the fourth cut):
    1. the whole window is Val's cinematic (1920x1080 at 60 fps: Val fighting packs of monsters across the regions in the
       frame's lower right, a word with a villager, then the three giants), looping; 2. the sign-in card on the left, a little transparent (about 20%), the
-      video showing through it; 3. the emblem and the name top right, above where she fights. */
+      video showing through it; 3. the Medusa emblem small in the card, above its heading (Roy 2.11, v5: the big logotype top right is gone). */
 body:has(#gate:not([hidden])) .main { display: none; }
-/* the form on the left and the brand on the right in every language (the panels never mirror; inside them Hebrew still
+/* the form on the left, the video free on the right, in every language (the panels never mirror; inside them Hebrew still
    reads right to left); the same outer margin (--g) as the launcher's other screens on every side */
 .gate { min-height: 0; display: grid; grid-template-columns: minmax(0, clamp(440px, 42%, 620px)) minmax(0, 1fr); gap: var(--g); padding: var(--g); position: relative; direction: ltr; }
-.gate > .g-card { grid-column: 1; grid-row: 1; } .gate > .g-brand { grid-column: 2; grid-row: 1; }
+.gate > .g-card { grid-column: 1; grid-row: 1; }
 html[dir="rtl"] .gate > * { direction: rtl; }
-/* the crest and the name, top right, over the video (no panel, no frame) */
-.g-brand { position: relative; min-height: 0; justify-self: stretch; align-self: start; text-align: center; container-type: inline-size; }
-/* the crest and the name big, centred in the space between the card and the window's right edge (Roy 31.10) */
-.g-logotype { display: block; width: clamp(220px, 86cqi, 560px); max-height: 42vh; height: auto; object-fit: contain; margin-inline: auto;
-  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, .55)); -webkit-user-drag: none; }
+/* (Roy 2.11, v5) no logotype over the video any more: the Medusa emblem sits in the card, centred above the heading, in
+   proportion to it (about 80 px tall in a 1280x720 window, never more than 96), with a soft gold glow under it */
+.g-crest { flex: none; display: block; align-self: center; height: clamp(56px, 11.5vh, 96px); width: auto; aspect-ratio: 352 / 316; margin: 0 0 2px;
+  filter: drop-shadow(0 0 10px rgba(246, 214, 122, .22)) drop-shadow(0 4px 8px rgba(0, 0, 0, .55)); -webkit-user-drag: none; user-select: none; pointer-events: none; }
+/* (the long "create an account" page keeps it a little smaller, so the form fits without scrolling) */
+.g-card:has(> .g-form.g-register) > .g-crest { height: clamp(44px, 7.5vh, 64px); }
+.g-card > .g-h, .g-card > .g-sub { text-align: center; }
 /* the cinematic behind the whole window while the account page is up: as it is, muted, looping; the still (its poster) with
    reduced motion. A faint shade at the top and the foot only, so the name, the title bar and the footer stay readable. */
 .g-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #120a0f url(assets/val-cinematic.jpg) center / cover no-repeat; }
@@ -392,13 +394,12 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 .g-alt:empty { display: none; }
 .g-or { display: flex; align-items: center; gap: 10px; font: 600 11px/1 var(--font-body); color: var(--tx-3); text-transform: uppercase; }
 .g-or::before, .g-or::after { content: ""; flex: 1; height: 1px; background: var(--line-lo); }
-.g-social { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.g-social { display: grid; grid-template-columns: 1fr; gap: 8px; } /* (v5: Google only, the button across the card) */
 .g-soc { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 36px; padding: 5px 10px; border-radius: var(--rad-btn); font: 600 13px/1.15 var(--font-body); color: var(--parch-hi);
   background: linear-gradient(var(--tab-a), var(--tab-b)); box-shadow: 0 0 0 1px var(--edge), 0 4px 12px rgba(0, 0, 0, .3); transition: transform .12s, box-shadow .12s; }
 .g-soc:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--edge), var(--sh-glow); }
 .g-soc-ico { flex: none; width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font: 700 13px/1 Arial, sans-serif; font-style: normal; }
 .google .g-soc-ico { background: #fff; } .google .g-soc-ico::after { content: "G"; color: #4285f4; }
-.facebook .g-soc-ico { background: #1877f2; border-radius: 50%; } .facebook .g-soc-ico::after { content: "f"; color: #fff; font-size: 14px; }
 .g-who { margin: 0; font-size: 12px; color: var(--tx-2); }
 .g-notyou, .g-back, .g-resend { justify-self: start; }
 /* the confirmation code: six boxes, evenly spaced (a wider gap in the middle), left to right in every language */
@@ -446,7 +447,7 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 .legal-foot { display: flex; justify-content: flex-end; }
 #lang-menu .lopt[lang="es"] { font-family: "Rubik", sans-serif; }
 .lm-row .slab[lang="es"] { font-family: "Rubik", sans-serif; font-weight: 700; }
-@media (max-width: 760px) { .gate { grid-template-columns: 1fr; } .g-brand { display: none; } }
+@media (max-width: 760px) { .gate { grid-template-columns: 1fr; } }
 @media (min-width: 1300px) and (min-height: 760px) { .g-card { padding: 20px 26px; gap: 10px; } .g-h { font-size: 23px; } .g-in, .g-pill span { min-height: 36px; } }
 
 /* ---------- HERCULES Anti-Cheat ---------- */

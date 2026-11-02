@@ -2567,8 +2567,8 @@ function hoverRig(r, dt, st) {
   wingBeat(r, v, w, dt);
   if (w <= 0) return;
   // round 26 (Roy: "20% higher, it's barely noticeable"): the float is .36 m (was .3), her lowest foot clear by ~.43;
-  // round 33 (Roy: "15% higher, the feet roughly touch the floor"): .414 m
-  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1) + v.str * .14) * w, h = .95, lift = (HOVER_UP + v.beat * (.042 + v.str * .03) + v.sp * .06 + v.str * .04) * w;
+  // round 33 (Roy: "15% higher, the feet roughly touch the floor"): .414 m; r._hoverK: the select's lower float (selectposes.js SEL_HOVER)
+  const pitch = (.05 + v.fw * .17 + clamp(v.acc, -2, 2) * .03 * Math.sign(v.fw || 1) + v.str * .14) * w, h = .95, lift = (HOVER_UP * (r._hoverK ?? 1) + v.beat * (.042 + v.str * .03) + v.sp * .06 + v.str * .04) * w;
   r.body.rotation.z += v.bank * w; r.body.rotation.x += pitch; // (the body sits in the mirrored flip: +z here tips her head to her own left; round 22 had it the wrong way, she leaned out of her turns)
   // the fighting poses' hips: no crouch into a stance and no push over a planted front foot in the air, only a dip
   const H = r.hip, m = (o, p, val) => { o[p] += (val - o[p]) * w; };

@@ -6,10 +6,9 @@
 //                     feathered gold pauldrons, a burning star on the breast, lines of light down the robe
 //   sa_staff_sandals  white greaves, gold knees, a feathered wing at each ankle, light at the instep
 //   sa_staff_wings    white wings on the angel's harness, gold-quilled; beaten, folded in the water and lifting her like every
-//                     pair (models.js wingBeat / hoverRig: the same two wing pivots). ADMIN (Roy's reference, 2.11): four
-//                     slender blades a side with clear gaps, two upper and a lower pair, that open and close and beat one
-//                     after the other on their own (wingflex.js); a red-iris eye near each blade's tip, a blue eye in a gold
-//                     ring on her back: nine, searching (eyeAt / gazeStep)
+//                     pair (models.js wingBeat / hoverRig: the same two wing pivots). ADMIN (Roy's sheet, v5): three
+//                     feathered wings a side in an X (up, out, down), white with a soft glow, many dark eyes on both faces
+//                     of every wing, searching (wingEye / gazeStep); slow strokes and a revelation on the select (selectposes.js)
 //   sa_staff_blades   twin blades of pure light: a white-hot core in a soft additive glow, a gold winged guard, a crystal
 //                     at the pommel and motes of light drifting up the blade
 // The light parts breathe (opacity, a slow shimmer) and the halo turns and bobs: a mesh's onBeforeRender, so it runs for
@@ -153,7 +152,7 @@ const WING_SIZE = 1; // (Roy 2.11: about 20% smaller than the first cut, 1.95, a
 // quick glance), so it never freezes. It runs on the white ball's draw (nothing is spent while it is unseen; each eye keeps its
 // own state). With prefers-reduced-motion the eyes hold still, looking straight ahead.
 const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
-const EYE = { white: '#fffaf0', rim: '#3b2a33', red: '#e23a52', blue: '#2a8fe0', pupil: '#140a10', navy: '#06121c' };
+const EYE = { white: '#fffdf6', rim: '#3b2a33', lid: '#2e2838', iris: '#101a34', red: '#e23a52', blue: '#2a8fe0', pupil: '#05060a', navy: '#06121c' };
 const rnd = () => Math.random() * 2 - 1;
 const clampN = (v, a) => Math.max(-a, Math.min(a, v));
 function gazeStep(g) {
@@ -164,7 +163,8 @@ function gazeStep(g) {
     else { g.ty = clampN(g.ty + rnd() * .5 * dt, .55); g.tp = clampN(g.tp + rnd() * .3 * dt, .32); } // a slow wander while it looks
     const k = 1 - Math.exp(-dt * 12); g.yaw += (g.ty - g.yaw) * k; g.pitch += (g.tp - g.pitch) * k;
   }
-  g.gaze.rotation.set(g.pitch, 0, -g.yaw); // the front of the eye is its local +y: pitch tips it toward +z, yaw toward +x
+  if (g.slide) g.gaze.position.set(g.yaw * g.r * .62, 0, g.pitch * g.r * 1.1); // (a wing's eye: the iris slides over the white)
+  else g.gaze.rotation.set(g.pitch, 0, -g.yaw); // the front of the eye is its local +y: pitch tips it toward +z, yaw toward +x
 }
 // one eye at (x, y, z) in parent's space, its front along +y (rotX turns the whole eye, e.g. -HP to face back)
 function eyeAt(parent, x, y, z, r, iris, rotX = 0, both = false) {
@@ -181,38 +181,65 @@ function eyeAt(parent, x, y, z, r, iris, rotX = 0, both = false) {
   white.onBeforeRender = () => gazeStep(g);
   return root;
 }
-// Roy 2.11 (the reference again): "notice they also have a LOWER part", "less crowded between wing and wing", "they must move
-// by themselves, as if she is really flying". Four slender blades a side, each a feathered wing of its own on its own arm,
-// fanned round the shoulder with clear sky between them: two upper ones (high, and out) and a lower pair (down and out, down
-// and back past her legs), their roots a little lower. Each blade is tagged for wingflex.js: on the downstroke the fan opens
-// (the upper blades rise, the lower sink), on the upstroke it closes, and each beats out of its plane a moment after the one
-// above it. One red-iris eye near each blade's tip, and the blue one on her back: nine, searching.
-const WING_C = { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' };
-export const SERAPH_BLADES = [
-  { ang: .8, len: .86, n: 7, root: [0, .02], eye: .05 }, // up
-  { ang: .36, len: .96, n: 8, root: [.02, -.02], eye: .05 }, // out
-  { ang: -.45, len: .74, n: 7, root: [.02, -.1], eye: .042 }, // down and out (the lower pair)
-  { ang: -.98, len: .6, n: 6, root: [0, -.16], eye: .04 }, // down, past her legs
+// Roy 2.11 (v5, his articulation sheet "Voxel angel wing module", one to one but WHITE and glowing ~10%): three feathered
+// wings a side in an X, a star from the front and from the back alike: an upper wing up and out, a middle one straight out, a
+// lower one down and out. Each is a whole bird's wing: an arm to the wrist, long primaries off the hand with stepped tips,
+// secondaries and tertials down the arm, a row of coverts over them on both faces and small marginal coverts along the
+// leading edge; and MANY eyes scattered over it, on both faces, larger near the root: a white almond, a dark iris and pupil
+// with a catch of light, a dark lid round it. They search (wingEye: the iris wanders over the white, now and then a glance).
+// Each wing is tagged for wingflex.js: on the downstroke the X opens (the upper wings rise, the lower sink), on the upstroke
+// it closes, each beating out of its plane a moment after the one above; `spread` (the select's revelation) opens it wide.
+const WING_C = { arm: '#eef0f2', a: '#ffffff', b: '#f3f4f6', edge: '#8e96a6', cov: '#ffffff', covE: '#bcc2cc', em: '#2a2c30' };
+export const SERAPH_BLADES = [ // (the wings' layout: ang up from straight out, len their reach before the feathers, root on the harness up its spine)
+  { ang: .78, len: 1, root: [0, .2] }, // upper (the sheet's X: the long diagonals)
+  { ang: .02, len: .56, root: [.06, 0] }, // middle, shorter, straight out
+  { ang: -.84, len: .94, root: [0, -.2] }, // lower
 ];
+// the eyes on a wing: [along (x L), toward the trailing edge (x L), radius]; the big ones on the coverts near the root
+const WING_EYES = [[.18, .14, .1], [.42, .1, .088], [.28, .32, .072], [.66, .1, .074], [.56, .26, .062], [.9, .1, .06], [1.12, .08, .048], [.8, .22, .05]];
 const MEAN = SERAPH_BLADES.reduce((a, b) => a + b.ang, 0) / SERAPH_BLADES.length;
 const dirY = (th) => Math.atan2(Math.cos(th), Math.sin(th)); // (a pivot's turn that points its +z at angle th, up from out)
-function seraphBlade(f, B, i) {
-  const bp = pivot(f, B.root[0], 0, B.root[1]); bp.rotation.y = -B.ang; // (rotation.y turns +x toward -z: the blade points at ang, up from out)
-  bp.userData.flex = { r0: bp.rotation.y, d: -(B.ang - MEAN) * .6, lag: i * .45, fk: .3 };
-  const q = pivot(bp, 0, 0, 0); q.userData.flexFlap = true; // its beat out of the plane (wingflex.js)
-  const L = B.len, ts = B.ang > 0 ? -1 : 1, arm = L * .48; // ts: the side its feathers trail to (toward the level)
-  chain(q, [[0, 0, 0], [arm * .55, 0, ts * -.012], [arm, 0, 0]], .034, .02, WING_C.arm, 6);
-  const put = (x, z, th, w, l, col, y, edge) => { const pv = pivot(q, x, y, z); pv.rotation.y = dirY(th); return plate(pv, featherPts(w, l), .016, col, edge, .008, { emissive: WING_C.em }); };
-  for (let k = 0; k < B.n; k++) { // the flight feathers, longer toward the tip, the last one straight on; the outer three gold-quilled
-    const u = k / (B.n - 1), th = ts * (.62 * (1 - u) + .04), l = L * (.34 + .5 * u), x = arm * (.18 + .82 * u);
-    put(x, 0, th, .085, l, k % 2 ? WING_C.a : WING_C.b, -.004 * (k % 2), k > B.n - 4 ? WING_C.tip : WING_C.edge);
-    if (k > B.n - 4) { const qv = pivot(q, x, -.014, 0); qv.rotation.y = dirY(th); noOL(box(qv, .007, .006, l * .8, C.gold, 0, 0, l * .42)); }
+// an eye lying in a wing (its plane x-z, faces +y and -y): a flattened white almond with a dark lid round its edge and, on each
+// face, a dark iris, a black pupil and a catch of light; the iris (both faces at once) wanders over the white, searching
+function wingEye(parent, x, z, r, rot = 0) {
+  const root = pivot(parent, x, 0, z); root.rotation.y = rot;
+  const o = { basic: true, noShadow: true };
+  noOL(ball(root, r * 1.13, EYE.lid, 0, 0, 0, 1, o)).scale.set(1.42, .3, 1); // the lid: a dark ring round the white
+  const white = noOL(ball(root, r, EYE.white, 0, 0, 0, 1, o)); white.scale.set(1.4, .42, 1);
+  const gaze = pivot(root, 0, 0, 0);
+  for (const sy of [1, -1]) {
+    noOL(ball(gaze, r * .62, EYE.iris, 0, sy * r * .2, 0, 1, o)).scale.set(1, .5, 1);
+    noOL(ball(gaze, r * .32, EYE.pupil, 0, sy * r * .3, 0, 1, o)).scale.set(1, .4, 1);
+    noOL(ball(gaze, r * .17, EYE.white, r * .18, sy * r * .4, -r * .18, 1, o)); // the catch of light
   }
-  for (let k = 0; k < B.n - 1; k++) { const u = k / (B.n - 2); put(arm * (.08 + .85 * u), .014, ts * (.95 - .3 * u), .075, L * (.2 + .06 * u), WING_C.cov, .014, WING_C.edge); } // a row of coverts over the arm
-  for (let k = 0; k < 3; k++) { const pv = pivot(q, arm * (.3 + k * .25), -.02, 0); pv.rotation.y = dirY(ts * 1.1); plate(pv, featherPts(.04, .09), .012, k % 2 ? C.goldL : C.gold, '#a8781e', .005); } // gold scales on the arm
-  // a line of light along the arm, and the eye near the tip, on the blade's leading edge
-  const g = lightMesh(q, new THREE.CylinderGeometry(.022, .022, arm, 6), C.glow, .45, 1.5, arm / 2, -.03, 0); g.rotation.z = HP;
-  eyeAt(q, arm + L * .3, 0, -ts * .05, B.eye, EYE.red, 0, true);
+  const g = { gaze, r, yaw: 0, pitch: 0, ty: 0, tp: 0, next: .4 + Math.random() * 1.6, t: -1, slide: true };
+  white.onBeforeRender = () => gazeStep(g);
+  return root;
+}
+function seraphWing(f, B, i) {
+  const bp = pivot(f, B.root[0], 0, B.root[1]); bp.rotation.y = -B.ang; // (rotation.y turns +x toward -z: the wing points at ang, up from out)
+  bp.userData.flex = { r0: bp.rotation.y, d: -(B.ang - MEAN) * .4, lag: i * .45, fk: .22 };
+  const q = pivot(bp, 0, 0, 0); q.userData.flexFlap = true; // its beat out of the plane (wingflex.js)
+  const L = B.len, ts = B.ang > 0 ? -1 : 1; // ts: the side its feathers trail to (toward the middle wing)
+  const em = { emissive: WING_C.em };
+  const put = (x, z, th, w, l, col, y, edge) => { const pv = pivot(q, x, y, z); pv.rotation.y = dirY(th); const m = plate(pv, featherPts(w, l), .018, col, edge, .013, em); m.userData.px = 'feather'; return m; };
+  // the arm: shoulder, elbow (a little toward the leading edge), wrist, the hand to the alula
+  chain(q, [[0, 0, 0], [L * .22, 0, -ts * L * .045], [L * .46, 0, 0], [L * .64, 0, ts * L * .02]], .045, .026, WING_C.arm, 6, em);
+  // the primaries off the hand, the outermost nearly straight on, longest; their tips step back toward the arm
+  const NP = 11;
+  for (let k = 0; k < NP; k++) { const u = k / (NP - 1); put(L * (.4 + .24 * u), ts * L * .01, ts * (.72 * (1 - u) + .02), L * .11, L * (.46 + .3 * u), k % 2 ? WING_C.a : WING_C.b, -.006 * (k % 2), WING_C.edge); }
+  // the secondaries and tertials down the arm, trailing back
+  const NS = 8;
+  for (let k = 0; k < NS; k++) { const u = k / (NS - 1); put(L * (.4 - .38 * u), ts * L * .02, ts * (.98 + .4 * u), L * .12, L * (.44 - .1 * u), k % 2 ? WING_C.b : WING_C.a, .004 * (k % 2), WING_C.edge); }
+  // the greater coverts over both faces, then the marginal coverts along the leading edge (both faces too)
+  for (const fy of [1, -1]) {
+    for (let k = 0; k < 7; k++) { const u = k / 6; put(L * (.02 + .6 * u), ts * L * .03, ts * (1.05 - .55 * u), L * .14, L * (.2 - .03 * u), WING_C.cov, fy * .018, WING_C.covE); }
+    for (let k = 0; k < 5; k++) { const u = k / 4; put(L * (.03 + .58 * u), -ts * L * .02, ts * (1.0 - .5 * u), L * .11, L * .13, WING_C.cov, fy * .026, WING_C.covE); }
+  }
+  // a faint line of light along the leading edge (the wings glow a little)
+  const g = lightMesh(q, new THREE.CylinderGeometry(.02, .02, L * .62, 6), C.glow, .26, 1.5, L * .32, 0, -ts * L * .035); g.rotation.z = HP;
+  // the eyes: many, on both faces, larger near the root
+  for (const [u, v, r] of WING_EYES) wingEye(q, L * u, ts * L * v, r * (1.0 + .3 * L), ts * .12 * u);
   return bp;
 }
 function wings(t) {
@@ -220,13 +247,14 @@ function wings(t) {
   const tier = G?.flight ? wingSpan(true, G.ilvl || G.minLevel || 300) : 1; // (weapons.js wingTier multiplies by this afterwards)
   const s = WING_SIZE * 1.3 / tier;
   const m = wingRig(t, (f) => {
-    SERAPH_BLADES.forEach((B, i) => seraphBlade(f, B, i));
-    crystal(f, [.02, -.03, 0], [0, -1, 0], .06, .028, C.sky, true); // a sapphire where the blades meet
+    SERAPH_BLADES.forEach((B, i) => seraphWing(f, B, i));
   }, { scale: s, harness: (h) => { box(h, .2, .32, .05, C.gold, 0, -.02, 0);
-    // the central eye (the reference's blue eye in its gold ring of light), on her back, facing the wings' side
-    noOL(M(h, torusGeo(.085, .012), C.goldL, 0, .05, -.06, { basic: true, noShadow: true }));
-    eyeAt(h, 0, .05, -.06, .05, EYE.blue, -HP);
-    lightMesh(h, sphere(.11), C.glow, .35, 1.6, 0, .05, -.06); } });
+    // the spine where the six wings meet (the sheet's centre post), a gold ring and one more eye on her back
+    box(h, .06, .46, .06, WING_C.arm, 0, .02, -.05, { emissive: WING_C.em });
+    noOL(M(h, torusGeo(.085, .012), C.goldL, 0, .05, -.09, { basic: true, noShadow: true }));
+    eyeAt(h, 0, .05, -.09, .055, EYE.iris, -HP);
+    lightMesh(h, sphere(.11), C.glow, .3, 1.6, 0, .05, -.08); } });
+  m.userData.seraph = true; // (the select's slow strokes and its revelation: selectposes.js)
   return m;
 }
 
@@ -277,6 +305,7 @@ export function registerStaffModels() {
   GEAR_BUILD.sa_staff_wings = wings;
   BUILD.sa_staff_blades = lightBlade;
   for (const id of ['sa_staff_halo', 'sa_staff_robe', 'sa_staff_sandals', 'sa_staff_wings', 'sa_staff_blades']) PXACC[id] = C.gold;
+  PXACC.sa_staff_wings = '#cdd6e4'; // (v5: white wings, a cool silver in the pixel dressing, not gold)
 }
 // (for tests: does a built model carry the parts it must)
 export const isLightPart = (o) => !!o?.userData?.light;

@@ -129,11 +129,12 @@
 </main>
 
 
-<!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / Facebook / forgot password /
+<!-- The account (Roy 30.10): the launcher's first page. Sign in / create an account / Google / forgot password /
      finish your account. account.js draws it from main.js's model.account; it hides #main while it is up.
      Three parts (Roy 31.10, the fourth cut): the whole window is Val's cinematic (1920x1080 at 60 fps: Val fighting packs
      of monsters across the regions in the lower right, a word with a villager, then the three giants), looping; the sign-in card on the left, a little
-     transparent; the emblem and the name top right, above where she fights. -->
+     transparent; (Roy 2.11, v5) no big logotype over the video any more: the Medusa emblem sits small in the card, above the
+     heading. -->
 <section class="gate" id="gate" aria-labelledby="g-h" hidden>
   <!-- the cinematic, behind the whole window. account.js plays it (muted, looping) only while this page is up, and shows
        the still (the poster) when the system asks for reduced motion. -->
@@ -144,15 +145,13 @@
     </video>
   </div>
   <div class="g-card" id="g-card">
+    <!-- (Roy 2.11, v5) the Medusa emblem, in proportion, above "Welcome back, hero" (it replaces the big logotype top right) -->
+    <img class="g-crest" src="assets/medusa-emblem.png" alt="" width="352" height="316" draggable="false">
     <h2 class="g-h" id="g-h"></h2>
     <p class="g-sub" id="g-sub"></p>
     <form class="g-form" id="g-form" novalidate autocomplete="on"></form>
     <p class="g-msg" id="g-msg" role="alert" aria-live="assertive"></p>
     <div class="g-alt" id="g-alt"></div>
-  </div>
-  <!-- Roy's logotype (31.10, his pixel-art art), big, between the card and the right edge, above where Val fights -->
-  <div class="g-brand">
-    <img class="g-logotype" src="assets/logotype.png" alt="The Serpent's Oath" width="702" height="426" draggable="false">
   </div>
   <div class="g-wait" id="g-wait" hidden role="dialog" aria-modal="true" aria-labelledby="g-wait-h">
     <div class="m-card"><div class="g-spin" aria-hidden="true"></div><h2 id="g-wait-h"></h2><p id="g-wait-p"></p>

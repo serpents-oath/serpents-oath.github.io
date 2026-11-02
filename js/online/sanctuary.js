@@ -36,7 +36,7 @@ import { uploadPortrait } from './portrait.js';
 import { openCreator } from './creator.js';
 import { safeAppearance } from './appearance.js';
 import { isFlightId } from '../catalog.js'; // (STAFF thread: winged heroes fly on the select)
-import { registerStaffItems } from './staffitems.js';
+import { registerStaffItems, isStaffItem } from './staffitems.js';
 // the way a hero fights (the weapon chosen at the start), shown beside its level
 const fightStyle = (c) => ot(safeAppearance(c.appearance).weapon);
 
@@ -78,7 +78,7 @@ const lastSet = (uid, id) => { try { if (uid && id) localStorage.setItem(LAST_KE
 // "Your characters" plate, the annex's buttons text only.
 export const LAYOUT = { geo: { tx: 240, sy: 300, k: 2.15, hill: false, land: true, annex: true, emblem: true }, hk: 1.1, win: 'above' }; // (Roy 2.11: the window over the hero again, lighter and see-through; the + places gone, Create character with the buttons)
 export const HERO_HALF = .32; // (metres: half a hero's width on the select, arms and a weapon at the side included)
-export const WINGED = { w: 2.2, h: 1.4, up: .5 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame)
+export const WINGED = { w: 2.2, h: 1.4, up: .5 * .74, seraph: .26 }; // a winged hero's canvas, x the usual one (same scale: the lift and the wings in frame); up: v5, the float lowered with selectposes.js SEL_HOVER; seraph: the ADMIN's six wings rise over her head, her window clears their tips
 
 // the 3D side: a small renderer for heroes on this stage, lit by the harbour's hour (as homescene.js renderV lights Val).
 // size: the canvas in pixels; frame: metres from the feet up that fit its height (the whole figure, an upright spear too)
@@ -249,7 +249,7 @@ export function openSanctuary(root, opts) {
   // window chooses its place, as the place itself does); an empty place has none, only the "+" on the place itself; in delete mode each hero's
   // window has a box to mark it
   // (STAFF thread: a hero on flight wings floats ~.45 m up, selectposes.js; its window goes up with it, clear of the head)
-  const flyUp = (ch, i) => { if (kinds[i] === 'lean' && i !== st.sel) return 0; /* (leaning on its column it stands, wings folded: selectposes.js) */ try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * WINGED.up) : 0; } catch { return 0; } };
+  const flyUp = (ch, i) => { if (kinds[i] === 'lean' && i !== st.sel) return 0; /* (leaning on its column it stands, wings folded: selectposes.js) */ try { return isFlightId(ch?.gear?.back) ? Math.round((HS.foot - HS.head) * 2 / 1.9 * (WINGED.up + (isStaffItem(ch.gear.back) ? WINGED.seraph : 0))) : 0; } catch { return 0; } };
   function winHTML(i) {
     const ch = st.chars[i], sel = i === st.sel ? ' sel' : '', pos = `left:${px(at.x(i))};top:${px(LAYOUT.win === 'below' ? at.feet + B.plinth.h * 2 + B.plinth.back * 2 + 10 : at.head - 12 - flyUp(ch, i))}`;
     if (!ch) return ''; // an empty place shows only its "+" (Roy 31.10: no "New hero" window over it)

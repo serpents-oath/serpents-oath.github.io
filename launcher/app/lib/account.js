@@ -1,5 +1,5 @@
 'use strict';
-// The player's account in the launcher (Roy 30.10): sign in, register, Google / Facebook, "finish your account",
+// The player's account in the launcher (Roy 30.10): sign in, register, Google (v5, Roy 2.11: Facebook removed), "finish your account",
 // forgot password, remember me, log out, and the session handed to the game for BETA ONLINE.
 // It holds the session (tokens) in this process only; the page gets view() (who is signed in, what is missing) and the
 // answer of each action ({ ok } or { ok: false, error, fields }). main.js wires it to IPC; test/account.test.mjs drives it
@@ -234,9 +234,9 @@ class Account extends EventEmitter {
   // back to sign in (the page fills in the address); the account stays as it is, waiting for its code
   backFromConfirm() { this.confirm = null; this._set({ status: 'signed-out', confirmEmail: null }); }
 
-  // ---------- Google / Facebook: the system browser, PKCE, a loopback redirect ----------
+  // ---------- Google: the system browser, PKCE, a loopback redirect (Roy 2.11, v5: Facebook removed; only Google is allowed) ----------
   oauth(provider, { remember = false } = {}) {
-    if (provider !== 'google' && provider !== 'facebook') return Promise.resolve({ ok: false, error: 'PROVIDER_OFF' });
+    if (provider !== 'google') return Promise.resolve({ ok: false, error: 'PROVIDER_OFF' });
     return this._run('oauth', async () => {
       this._cancelPending();
       const nonce = crypto.randomBytes(16).toString('base64url');
@@ -272,7 +272,7 @@ class Account extends EventEmitter {
         if (st === 'TAKEN') return { ok: false, error: 'USERNAME_TAKEN', fields: { username: 'TAKEN' } };
       }
       if (needInvite) {
-        // the code first (Google / Facebook): a good one is used up for good, so it is spent only after the username was checked
+        // the code first (Google): a good one is used up for good, so it is spent only after the username was checked
         const r = await this._call((t) => this.auth.redeemInvite(t, R.cleanInvite(f.inviteCode)));
         this.profile = r || {};
         this._set({});
