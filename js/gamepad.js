@@ -27,6 +27,18 @@ const PLAY = { [B]: 'dodge', [X]: 'interact', [Y]: 'skill0', [LB]: 'skill1', [RB
 // with View held: the windows that have no button of their own (the keys K and U)
 const SHIFT = { [Y]: 'skills', [X]: 'quests' };
 const ADV = new Set([B, X]); // these move dialogue on too, like their keys
+// held (not pressed once): the strike (held: the charged blow) and the shield; a press of L3 turns running on or off
+const HOLD = { [A]: 'attack', [LT]: 'block' }, TOGGLE = { [L3]: 'sprint' };
+const btnOf = (tbl, a) => +Object.keys(tbl).find((i) => tbl[i] === a);
+const ATK = btnOf(HOLD, 'attack'), SHD = btnOf(HOLD, 'block'), RUN = btnOf(TOGGLE, 'sprint');
+// the whole mapping as data, for the controller picture in Settings > Controls (paddiagram.js): what it draws is read from
+// the same tables pollPad uses, so the picture and the controller never disagree
+export const PAD_MAP = Object.freeze({
+  buttons: Object.freeze({ A, B, X, Y, LB, RB, LT, RT, VIEW, MENU, L3, R3, UP, DOWN, LEFT, RIGHT }),
+  press: Object.freeze({ ...PLAY }), hold: Object.freeze({ ...HOLD }), toggle: Object.freeze({ ...TOGGLE }),
+  view: Object.freeze({ tap: 'inventory', shift: Object.freeze({ ...SHIFT }) }),
+  sticks: Object.freeze({ left: 'move', right: 'aim' }),
+});
 
 let prev = [];
 let attack = false, block = false, menuWas = false;
@@ -147,11 +159,11 @@ export function pollPad(state) {
   // play
   const ls = stickOf(p, 0, 1); input.padStick.x = ls.x; input.padStick.y = ls.y;
   const rs = stickOf(p, 2, 3); input.padAim = rs.l > .3 ? { x: rs.x, y: rs.y } : null;
-  if (hit(A)) { pressEdge('attack'); pressEdge('advance'); attack = true; input.attackHeld = true; }
-  if (!down[A] && attack) { attack = false; input.attackHeld = false; }
-  if (down[LT] && !block) { block = true; input.blockHeld = true; }
-  if (!down[LT] && block) { block = false; input.blockHeld = false; }
-  if (hit(L3)) input.sprintHeld = !input.sprintHeld;
+  if (hit(ATK)) { pressEdge('attack'); pressEdge('advance'); attack = true; input.attackHeld = true; }
+  if (!down[ATK] && attack) { attack = false; input.attackHeld = false; }
+  if (down[SHD] && !block) { block = true; input.blockHeld = true; }
+  if (!down[SHD] && block) { block = false; input.blockHeld = false; }
+  if (hit(RUN)) input.sprintHeld = !input.sprintHeld;
   // View: the satchel on its release, unless it was held as a shift for another button meanwhile
   if (hit(VIEW)) view = 1;
   if (view && down[VIEW]) for (const i in SHIFT) if (hit(+i)) { pressEdge(SHIFT[i]); view = 2; down[i] = 'shift'; }

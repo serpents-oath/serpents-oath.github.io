@@ -3168,6 +3168,17 @@ html:not([lang="he"]) .overlay h2 { font-weight: 700; }
 .ppanes { border-radius: var(--gw-rad-md); }
 .pfoot { margin-top: 14px; }
 #pause .sync { color: var(--gw-text-3); }
+/* Roy 02.11: the settings a little wider, for five topics and the controller's picture (js/paddiagram.js) */
+#pause > .frame.pauseframe { width: min(800px, 100%); }
+#pause .cambox .slab { font-size: 18px; }
+#pause .cambox .volrow { grid-template-columns: 92px 1fr 56px; }
+/* the control mode picked (controls.js ctlRow): a lit tab, as the topics' (the old pale fill left its parchment text unreadable) */
+.ctlrow .slab[aria-checked=true] { color: var(--gw-text-hi); background: var(--gw-tab-on); box-shadow: inset 0 0 0 1px var(--gw-gold-line), inset 0 -2px 0 0 var(--gold); }
+.ctlrow .slab[aria-checked=true]:focus-visible { box-shadow: inset 0 0 0 2px var(--gold), inset 0 -2px 0 0 var(--gold); }
+#pause .ctlhelp { margin: 0; }
+/* the free camera's way back onto her (main.js edgePan): a quiet chip at the top centre, shown only while the camera is away */
+#camcentre { position: absolute; top: calc(10px + var(--saT, 0px)); left: 50%; transform: translateX(-50%); z-index: 6; pointer-events: auto; background: var(--gw-plate-glass); box-shadow: var(--gw-frame), var(--gw-drop-sm); }
+#camcentre[hidden] { display: none; }
 /* the boxes inside (volume, explanations, codes, audio options, the bug report's "sent automatically") */
 .volbox { margin: 6px 0 2px; padding: 8px 14px 12px; border: 0; border-radius: var(--gw-rad-md); background: var(--gw-box); box-shadow: var(--gw-box-line); }
 .volbox legend { padding: 0 8px; border: 0; border-radius: 0; font: 700 13px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); background: none; box-shadow: none; text-shadow: 0 1px 0 #000; }

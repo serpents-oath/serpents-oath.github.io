@@ -26,6 +26,7 @@ export const ACTIONS = [
   { id: 'skill4', group: 'skill', slot: 4 }, { id: 'skill5', group: 'skill', slot: 5 }, { id: 'skill3', group: 'skill', slot: 3 },
   { id: 'potion0', group: 'item', name: { he: 'שיקוי חיים', en: 'Health potion' }, short: { he: 'חיים', en: 'HP' }, pi: 'potion' },
   { id: 'potion1', group: 'item', name: { he: 'שיקוי מאנה', en: 'Mana potion' }, short: { he: 'מאנה', en: 'MP' }, pi: 'potion-mp' },
+  { id: 'camcentre', group: 'world', name: { he: 'מרכוז המצלמה על הדמות (בהחזקה: נשארת עליה)', en: 'Centre camera on character (hold: keep it there)', es: 'Centrar la cámara (mantener: fijarla)' }, short: { he: 'מצלמה', en: 'CAM', es: 'CÁM' }, pi: 'compass' }, // Roy 02.11: with the camera lock off (prefs.js), as League of Legends' Space
   { id: 'whistle', group: 'world', name: { he: 'לקרוא לרכוב / לשלוח אותו', en: 'Call / send off your mount' }, short: { he: 'רכוב', en: 'MOUNT' }, pi: 'horseshoe' }, // round 30: the Call mount skill (vehicles.js callMount)
   { id: 'map', group: 'menu', name: { he: 'מפת העולם', en: 'World map' }, short: { he: 'מפה', en: 'MAP' }, pi: 'compass' },
   { id: 'inventory', group: 'menu', name: { he: 'התיק', en: 'Satchel' }, short: { he: 'תיק', en: 'BAG' }, pi: 'bag' },
@@ -70,6 +71,7 @@ export const DEFAULTS = Object.freeze({
   ...Object.fromEntries(SKILL_KEYS.map((k, i) => [k, 'skill' + i])),
   Digit1: 'potion0', Numpad1: 'potion0', Digit2: 'potion1', Numpad2: 'potion1',
   KeyH: 'whistle', KeyM: 'map', KeyI: 'inventory', Tab: 'inventory', KeyP: 'pause', ControlLeft: 'fast',
+  Backquote: 'camcentre', // Roy 02.11: the camera back onto her (prefs.js camLock off); ` is free and under the left hand
   ...(ONLINE ? { KeyO: 'stats', ...SOCIAL_KEYS } : {}), // BETA ONLINE: the stats window; P party (Escape still pauses), G guild, B friends
 });
 // keys that keep their job whatever the table says (and can't take another)
@@ -119,7 +121,7 @@ export const keys = {
   // the actions in `list` that sit on no key: the tray
   unbound: (list) => list.filter((a) => !keys.keysOf(a).length),
   // what the save keeps: null while nothing changed (an old save and a fresh one read the same), else the whole table
-  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
+  toJSON: () => (keys.isDefault() ? null : { v: ONLINE ? 4 : KEYS_V, q: 1, c: 1, map: { ...map } }), // (q: saved since the quest log's key; versions untouched, so online keeps reading campaign tables as before)
   load(d) {
     map = { ...DEFAULTS };
     if (d && d.map && typeof d.map === 'object') {
@@ -129,6 +131,7 @@ export const keys = {
       if (ONLINE && (d.v | 0) < 3) map = withStats(map); // (online tables are v 3: one saved since then keeps the player's choice)
       if (ONLINE && (d.v | 0) < 4) map = withSocial(map); // (and v 4 since the social windows)
       if (!d.q) map = withQuests(map); // (and the quest log, Roy 30.10)
+      if (!d.c) map = withCamCentre(map); // (and the camera's centring key, Roy 02.11)
     }
     changed();
   },
@@ -178,6 +181,11 @@ export function withSocial(m) {
 export function withQuests(m) {
   if (Object.values(m).includes('quests')) return m;
   return m.KeyU ? m : { ...m, KeyU: 'quests' };
+}
+// Roy 02.11: a key table saved before the camera's centring key gets it on ` when ` holds nothing; otherwise it waits in the tray
+export function withCamCentre(m) {
+  if (Object.values(m).includes('camcentre')) return m;
+  return m.Backquote ? m : { ...m, Backquote: 'camcentre' };
 }
 // how a key is written: `label` on the keyboard window and in help text, `short` on the small HUD caps
 const NAMED = {

@@ -4,9 +4,11 @@ import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
-import { fpsOn, setFps } from './fpsmeter.js';
-import { padOn, setPad, pollPad, PAD_HELP } from './gamepad.js';
-import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
+import { fpsOn, setFps, markFrame } from './fpsmeter.js';
+import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
+import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
+import { padOn, setPad, pollPad } from './gamepad.js';
+import { ctlMode, ctlZoom, ctlRow, initCtl, syncFromPad, CTL_TEXT } from './controls.js'; // Roy 31.10: mouse / keyboard only / controller
 import * as T from './terrain.js';
 import { World } from './overworld.js';
 import { Player, Enemy, Ally, Heart, Loot, Particles, angTo, STYLE, registerMonsters, ETYPES } from './entities.js';
@@ -137,7 +139,11 @@ Object.defineProperty(window, '__S', { get: () => S });
 // ---------------- helpers the modules share ----------------
 const projV = new THREE.Vector3();
 function toScreen(x, y, z) { projV.set(x, y, z).project(R.camera); if (projV.z > 1) return null; return [(projV.x * .5 + .5) * innerWidth, (-projV.y * .5 + .5) * innerHeight]; }
-g.floatAt = (pos, text, kind, h = 2, o) => { const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
+// Roy 02.11 (prefs.js dmgNums off): no numbers over the heads for blows dealt, taken or blocked; words (MISS, Open!) and
+// EXP, healing and levels still show
+const COMBAT_NUM = /^(dmg|crit|hurt|miss|burn|poison)\b/;
+const hideNum = (text, kind) => !pref('dmgNums') && COMBAT_NUM.test(kind || 'dmg') && (typeof text === 'number' || /^[\d.,]+[kM]?$/.test(String(text)));
+g.floatAt = (pos, text, kind, h = 2, o) => { if (hideNum(text, kind)) return; const s = toScreen(pos.x, pos.y + h, pos.z); if (s) ui.floatText(s[0], s[1], text, kind === 'burn' || kind === 'poison' ? 'dmg' : kind, kind === 'burn' || kind === 'poison' ? { up: true, ...o } : o); }; // o.up: straight up, no drift (a skill's ticks, round 31)
 g.shake = (s) => (g.cam.shake = Math.max(g.cam.shake, s));
 // round 33 (SHIP): an impact jolt (the Kraken's arm on the deck): the frame is knocked down and rings out in a few quick,
 // damped bounces, instead of the random jitter. No shake setting exists; a 'reduce motion' system preference softens it
@@ -555,19 +561,69 @@ function followOffset(yaw) {
 function followTarget() {
   const F = g.cam.focus;
   if (F) { g.cam.tLook.set(F.x, F.y, F.z); g.cam.tPos.copy(g.cam.tLook).add(followOffset(g.cam.yawCur)); return; }
-  const p = g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos;
-  g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
+  const p = followPos(), A = g.cam.anchor;
+  if (A) g.cam.tLook.set(A.x, Math.max(g.player.pos.y, g.world.realm ? -1e9 : g.world.ground?.(A.x, A.z) ?? -1e9) + .8, A.z); // the free camera (camLock off): its own spot
+  else g.cam.tLook.set(p.x, (g.player.pos.y) + .8, p.z);
   g.cam.tPos.copy(g.cam.tLook).add(camOffset(g.cam.yawCur));
 }
-function snapCam() { g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
+const followPos = () => (g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos);
+function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
 function cameraInput(dt) {
-  { const z = ctlZoom(); if (z) input.wheel += z * Math.min(1, dt * 8); } // keyboard only: - and = zoom (controls.js)
-  if (input.wheel) { g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + input.wheel * .08), .6, ZOOM_OUT); input.wheel = 0; } // the wheel comes in to .6 and back out to the default, as far as it goes
+  // the wheel, at the player's speed and way round (prefs.js camSpeed, zoomInvert); keyboard only: - and = zoom (controls.js)
+  let w = input.wheel * (pref('zoomInvert') ? -1 : 1) * pref('camSpeed'); input.wheel = 0;
+  { const z = ctlZoom(); if (z) w += z * Math.min(1, dt * 8); }
+  if (w) g.cam.zoom = THREE.MathUtils.clamp(g.cam.zoom * (1 + w * .08), .6, ZOOM_OUT); // the wheel comes in to .6 and back out to the default, as far as it goes
+  edgePan();
   const want = (g.player?.boat ? BOAT_ZOOM : g.player?.mounted ? g.player.mounted.camK || 1.15 : 1) * (g.camWide || 1); // camWide: a colossus close by (knights.js)
   g.cam.autoZoom += (want - g.cam.autoZoom) * (1 - Math.exp(-1.5 * dt));
   g.cam.yawCur += (g.cam.yaw - g.cam.yawCur) * (1 - Math.exp(-14 * dt));
+}
+
+// ---------------- the free camera ----------------
+// Roy 02.11 ("an option to turn off the camera lock on the character, so the camera can be moved with the mouse by pushing it
+// to the screen edges, like League of Legends; the default must be camera locked"): with Settings > Camera's lock off
+// (prefs.js camLock), in Mouse and keyboard mode, the follow camera looks at its own spot on the ground (g.cam.anchor)
+// instead of at her. The cursor within PAN_EDGE px of a side of the window pans it that way (faster the nearer the edge, at
+// Camera speed), in the camera's own screen directions; it stays put while she walks, up to PAN_MAX m from her (then she
+// drags it along, so the world around her keeps streaming). The Centre camera key (` by default, keys.js) puts it back on her
+// and, held, keeps it there; so does the HUD's button. Any cut (snapCam: a teleport, a realm, a scene) starts it on her again.
+// Locked (the default), in Keyboard only or Controller mode, on touch, in a scene or at her grave: no anchor, as always.
+const PAN_EDGE = 26, PAN_MAX = 45;
+let panLast = 0, camBtn = null;
+const camFree = () => !pref('camLock') && ctlMode() === 'mouse' && !input.touch && g.state === 'play' && !g.cutscene && !g.cam.focus && g.cam.mode === 'follow' && !!g.player;
+function recentre() { const me = g.player && followPos(); if (me && g.cam.anchor) { g.cam.anchor.x = me.x; g.cam.anchor.z = me.z; } }
+g.recentreCam = recentre;
+function edgePan() {
+  const now = performance.now(), rdt = panLast ? Math.min(.05, (now - panLast) / 1000) : 0; panLast = now;
+  if (!camFree()) { g.cam.anchor = null; camBtnShow(false); return; }
+  const me = followPos(), A = g.cam.anchor ||= { x: me.x, z: me.z };
+  if (held('camcentre')) recentre();
+  else if (input.mouseIn && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)')) {
+    const W = innerWidth, H = innerHeight, e = PAN_EDGE, mx = input.mx, my = input.my;
+    const ramp = (d) => (d < e ? .4 + .6 * (1 - Math.max(0, d) / e) : 0); // nearer the edge, faster
+    const ex = ramp(W - 1 - mx) - ramp(mx), ey = ramp(H - 1 - my) - ramp(my); // (right / down positive, as the screen)
+    if (ex || ey) {
+      const y = g.cam.yawCur, v = 30 * pref('camSpeed') * (g.cam.zoom / ZOOM_OUT) * rdt;
+      A.x += (Math.cos(y) * ex + Math.sin(y) * ey) * v; // screen right is (cos y, -sin y) on the ground, screen up (-sin y, -cos y)
+      A.z += (-Math.sin(y) * ex + Math.cos(y) * ey) * v;
+    }
+  }
+  const dx = A.x - me.x, dz = A.z - me.z, d = Math.hypot(dx, dz);
+  if (d > PAN_MAX) { A.x = me.x + dx / d * PAN_MAX; A.z = me.z + dz / d * PAN_MAX; }
+  camBtnShow(d > 3);
+}
+// the HUD's "Centre camera" button: shown while the free camera is away from her
+function camBtnShow(on) {
+  if (!on && !camBtn) return;
+  if (!camBtn) {
+    camBtn = document.createElement('button'); camBtn.type = 'button'; camBtn.id = 'camcentre'; camBtn.className = 'gw-btn';
+    camBtn.onclick = () => { audio.sfxPlay('ui'); recentre(); camBtn.blur(); };
+    document.getElementById('ui').appendChild(camBtn);
+  }
+  if (on) { const lbl = `${t(PREF_TEXT.centre)} (${actionKey('camcentre')})`; if (camBtn.textContent !== lbl) camBtn.textContent = lbl; }
+  camBtn.hidden = !on;
 }
 
 // ---------------- objective markers ----------------
@@ -1157,9 +1213,12 @@ function usePotion(kind, pid) {
 }
 
 let mapT = 0; // nopause: the open map's arrow is moved five times a second
+const capSt = { last: 0 };
 function loop() {
   requestAnimationFrame(loop);
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
+  if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
+  markFrame(lt0); // (the FPS counter counts the frames drawn: fpsmeter.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
   if (howOpen && consume('advance')) howOpen();
@@ -1326,6 +1385,7 @@ function loop() {
   if (TF.w > .002 && TF.aw > .002) R.camera.position.lerp(TF.ap, TF.aw * TF.w); // (round in front of a giant's face)
   const camLook = TF.w > .002 ? tfL.copy(g.cam.look).lerp(TF.c, TF.w) : ceLook.copy(g.cam.look);
   camEase(dt, R.camera.position, camLook, !!dc);
+  if (!pref('shake')) { g.cam.shake = 0; g.cam.imp = null; } // Roy 02.11: Screen shake off (prefs.js): no shake, no jolt
   if (g.cam.shake > 0) { g.cam.shake = Math.max(0, g.cam.shake - dt); const s = g.cam.shake * 1.2; R.camera.position.x += (Math.random() - .5) * s; R.camera.position.y += (Math.random() - .5) * s; }
   if (g.cam.imp) { const I = g.cam.imp; I.t += dt; const e = I.s * Math.exp(-6 * I.t), w = Math.sin(I.t * 26) * e; // (camera and its aim together: a jolt, not a tilt)
     if (e < .004) g.cam.imp = null; else { R.camera.position.y -= w * .55; camLook.y -= w * .55; R.camera.position.x += w * I.dx * .25; camLook.x += w * I.dx * .25; R.camera.position.z += w * I.dz * .25; camLook.z += w * I.dz * .25; } }
@@ -2135,13 +2195,18 @@ function deskHelp() {
 //   Display   full screen (where the browser allows it), graphics quality
 //   Controls  the keys window (desktop) and the key / touch help
 // v31b (Roy 24.10, items 2-3): no Language topic; the language is chosen in the launcher only (i18n.js resolveLang).
-const PAUSE_TABS = [['game', L('משחק', 'Game')], ['sound', L('שמע', 'Sound')], ['display', L('תצוגה', 'Display')], ['controls', L('שליטה', 'Controls')]];
+// Roy 02.11: a Camera topic (prefs.js: the camera lock and edge pan, camera and mouse speed, the wheel's way round)
+const PAUSE_TABS = [['game', L('משחק', 'Game', 'Juego')], ['sound', L('שמע', 'Sound', 'Sonido')], ['display', L('תצוגה', 'Display', 'Pantalla')], ['camera', L('מצלמה', 'Camera', 'Cámara')], ['controls', L('שליטה', 'Controls', 'Controles')]];
 const PX = { explain: L('הסברים', 'Explanations') };
 const PAUSE_TAB_KEY = 'so_pause_tab';
 let pauseTab = (() => { try { const v = localStorage.getItem(PAUSE_TAB_KEY); return PAUSE_TABS.some(([id]) => id === v) ? v : 'game'; } catch { return 'game'; } })();
 // v31b (Roy 24.10: "the home screen's Settings must hold every setting the game has"): the home screen opens this same window
 // (mode 'home'): the same topics and controls minus Language (the launcher's) and minus the cheat codes (they belong to a
 // journey: g.flags), titled Settings, with one Back button at its foot in place of Resume / Save & quit.
+// Roy 02.11 ("on the home screen the settings should be different: key bindings aren't relevant there; only general game
+// settings; keep the choice of controller or keyboard, nothing beyond that; and of course graphics, sound and so on"): in home
+// mode Controls holds only the control mode (the row of three, with the controller's picture when it is picked); the keys
+// window, the controller switch and the key help lines are the game's own Settings only.
 let pauseHome = null; // home mode: the function that gives the focus back to the home screen when the window closes
 function togglePause(tab, mode) {
   if (document.getElementById('pause')) { closePause(); return; }
@@ -2162,12 +2227,33 @@ function togglePause(tab, mode) {
       <button class="slab ghost" data-a="sfx">${t(audio.sfxOn ? UI.sfxOn : UI.sfxOff)}</button></div>`)}
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
-      <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>`)}
-    ${pane('controls', `${input.touch ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div><button class="slab ghost" data-a="pad">${t(padLabel())}</button><p class="help padhelp"${padOn() ? '' : ' hidden'}>${t(PAD_HELP)}</p><p class="help keyhelp">${help}</p>`)}
+      <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
+      <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>
+      <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
+      <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>`)}
+    ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
+      <button class="slab ghost" data-a="camlock" aria-pressed="${pref('camLock')}">${t(pref('camLock') ? PREF_TEXT.lockOn : PREF_TEXT.lockOff)}</button>
+      <small class="sethelp camhelp">${t(PREF_TEXT.lockHelp).replace('{k}', `<kbd class="gw-kbd">${actionKey('camcentre')}</kbd>`)}</small>
+      <label class="volrow"><span class="vl">${t(PREF_TEXT.speed)}</span><input type="range" data-a="camspeed" min="${SPEED_RANGE[0] * 100}" max="${SPEED_RANGE[1] * 100}" step="5" value="${Math.round(pref('camSpeed') * 100)}" style="--v:${speedPct(pref('camSpeed'))}%" aria-label="${t(PREF_TEXT.speedFull)}"><output>${Math.round(pref('camSpeed') * 100)}%</output></label>
+      <small class="sethelp">${t(PREF_TEXT.speedHelp)}</small>
+      <button class="slab ghost" data-a="zoominv" aria-pressed="${pref('zoomInvert')}">${t(pref('zoomInvert') ? PREF_TEXT.invOn : PREF_TEXT.invOff)}</button></fieldset>`)}
+    ${pane('controls', `${input.touch || home ? '' : `<button class="slab ghost" data-a="keys">${t(KX.title)}</button>`}<div class="ctlslot"></div>${home ? '' : `<button class="slab ghost" data-a="pad">${t(padLabel())}</button>`}<div class="padhelp"${padOn() ? '' : ' hidden'}></div>${home ? `<p class="help ctlhelp"${padOn() ? ' hidden' : ''}>${t(CTL_TEXT[ctlMode() + 'D'])}</p>` : `<p class="help keyhelp"${padOn() ? ' hidden' : ''}>${help}</p>`}`)}
     </div>
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
   if (home) o.classList.add('homeset');
+  const padBox = o.querySelector('.padhelp'), drawPad = () => { padBox.hidden = !padOn(); padBox.replaceChildren(...(padOn() ? [padDiagram(t, LANG)] : [])); };
+  drawPad();
+  // Roy 02.11, the general settings (prefs.js): each button flips its option and says it; the speed slider as the volumes
+  const flip = (a, k, on, off, after) => { const b = o.querySelector(`[data-a=${a}]`); b.onclick = () => { const v = setPref(k, !pref(k)); b.textContent = t(v ? on : off); b.setAttribute('aria-pressed', String(v)); audio.sfxPlay('ui'); after?.(v); }; };
+  flip('camlock', 'camLock', PREF_TEXT.lockOn, PREF_TEXT.lockOff, (v) => { if (v) g.cam.anchor = null; }); // locked again: back on her (followTarget glides there)
+  flip('zoominv', 'zoomInvert', PREF_TEXT.invOn, PREF_TEXT.invOff);
+  flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
+  flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
+  o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
+  { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');
+    sp.addEventListener('input', () => { const v = setPref('camSpeed', +sp.value / 100); sp.style.setProperty('--v', speedPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
+    sp.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); }); }
   o.querySelector('[data-a=resume]').onclick = closePause;
   o.querySelector('[data-a=how]').onclick = async () => { ui.closeOverlay('pause'); await showHowTo(); togglePause(undefined, home ? 'home' : null); o2focus('how'); }; // back to the menu it came from
   o.querySelector('[data-a=bug]').onclick = () => bugReport(); // over the settings window; closing it comes back here
@@ -2183,16 +2269,19 @@ function togglePause(tab, mode) {
   if (disp) disp.onclick = async () => { const on = await display.set(!display.full); disp.textContent = t(on ? UI.dispFull : UI.dispWin); };
   // round 33: graphics quality (render.js GFX), auto -> high -> medium -> low, kept in this browser and applied at once
   o.querySelector('[data-a=gfx]').onclick = (e) => { setGfx(GFX_LEVELS[(GFX_LEVELS.indexOf(GFX.setting) + 1) % GFX_LEVELS.length]); e.target.textContent = t(gfxLabel()); };
-  o.querySelector('[data-a=pad]').onclick = (e) => { // the controller (gamepad.js), Roy 27.10
-    setPad(!padOn()); e.target.textContent = t(padLabel()); o.querySelector('.padhelp').hidden = !padOn();
+  const padSw = o.querySelector('[data-a=pad]');
+  if (padSw) padSw.onclick = (e) => { // the controller (gamepad.js), Roy 27.10 (the game's Settings only: home mode picks it in the row)
+    setPad(!padOn()); e.target.textContent = t(padLabel()); drawPad(); const kh0 = o.querySelector('.keyhelp'); if (kh0) kh0.hidden = padOn();
     syncFromPad(); drawCtl(); if (g.state === 'play' && g.flags) g.flags.ctl = ctlMode();
     if (padOn() && !navigator.getGamepads?.().some((p) => p?.connected)) ui.toast(t({ he: 'חברו שלט ולחצו על כפתור כלשהו', en: 'Connect a controller and press any button', es: 'Conecta un mando y pulsa cualquier botón' }), 3200);
   };
   // Roy 31.10: the control mode (controls.js), three to pick from; online the character keeps it too (g.flags.ctl)
   const drawCtl = () => { const slot = o.querySelector('.ctlslot'); if (!slot) return; slot.replaceChildren(ctlRow(t, (m) => {
     if (g.state === 'play' && g.flags) { g.flags.ctl = m; autosave(); }
-    o.querySelector('[data-a=pad]').textContent = t(padLabel()); o.querySelector('.padhelp').hidden = !padOn();
-    const kh = o.querySelector('.keyhelp'); if (kh) kh.innerHTML = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>');
+    if (padSw) padSw.textContent = t(padLabel());
+    drawPad();
+    const kh = o.querySelector('.keyhelp'); if (kh) { kh.innerHTML = t(input.touch ? TX.helpTouch : deskHelp()).replace(/\n/g, '<br>'); kh.hidden = padOn(); }
+    const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[m + 'D']); ch.hidden = padOn(); }
   })); };
   drawCtl();
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
@@ -2234,6 +2323,8 @@ const GFX_NAME = { high: L('גבוהה', 'High'), medium: L('בינונית', 'M
 const padLabel = () => (padOn() ? { he: 'שלט: מופעל', en: 'Controller: On', es: 'Mando: sí' } : { he: 'שלט: כבוי', en: 'Controller: Off', es: 'Mando: no' });
 // a controller plugged in while the setting is off: say once where to turn it on
 addEventListener('gamepadconnected', () => { if (!padOn() && !g.padHinted) { g.padHinted = true; ui.toast?.(t({ he: 'זוהה שלט: אפשר להפעיל אותו בהגדרות > שליטה', en: 'Controller found: turn it on in Settings > Controls', es: 'Mando detectado: actívalo en Ajustes > Controles' }), 4200); } });
+const capLabel = () => { const c = pref('fpsCap'); return { he: PREF_TEXT.cap.he + (c || PREF_TEXT.capNone.he), en: PREF_TEXT.cap.en + (c || PREF_TEXT.capNone.en), es: PREF_TEXT.cap.es + (c || PREF_TEXT.capNone.es) }; };
+const speedPct = (v) => Math.round((v - SPEED_RANGE[0]) / (SPEED_RANGE[1] - SPEED_RANGE[0]) * 100); // (the slider's gold fill)
 const fpsLabel = () => (fpsOn() ? { he: 'מונה FPS: מופעל', en: 'FPS counter: On', es: 'Contador de FPS: sí' } : { he: 'מונה FPS: כבוי', en: 'FPS counter: Off', es: 'Contador de FPS: no' });
 function gfxLabel() {
   const n = GFX_NAME[GFX.tier];

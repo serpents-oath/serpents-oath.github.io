@@ -1,7 +1,7 @@
 // Unified input: keyboard + mouse, and on-screen touch controls. Keys go through the binding table in keys.js.
 import { keys, isModifier } from './keys.js';
 export const input = {
-  keys: new Set(), mx: 0, my: 0, mouseMoved: false,
+  keys: new Set(), mx: 0, my: 0, mouseMoved: false, mouseIn: false,
   attackHeld: false, blockHeld: false, sprintHeld: false,
   edges: new Set(), // one-frame presses: attack, dodge, interact, advance, pause
   touch: false, stick: { x: 0, y: 0 }, wheel: 0,
@@ -69,7 +69,10 @@ export function initInput(canvas) {
   // (pause, map, satchel, shop, key window, scrolls: the #ui overlays) is open. Over any window, panel, HUD box or tooltip it
   // only scrolls that element (the browser does it), so windows added later are covered too
   window.addEventListener('wheel', (e) => { if (e.target === canvas && !document.querySelector('#ui > .overlay:not(.hidden), #ui > .kbov:not(.hidden)')) input.wheel += Math.sign(e.deltaY); }, { passive: true });
-  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; input.padUsed = false; });
+  window.addEventListener('mousemove', (e) => { input.mx = e.clientX; input.my = e.clientY; input.mouseMoved = true; input.padUsed = false; input.mouseIn = true; });
+  // Roy 02.11: the free camera pans at the window's edges (main.js edgePan) only while the cursor is inside the window
+  document.documentElement.addEventListener('mouseleave', () => { input.mouseIn = false; });
+  window.addEventListener('blur', () => { input.mouseIn = false; });
   canvas.addEventListener('mousedown', (e) => {
     if (e.button === 0) { press('attack'); press('advance'); input.attackHeld = true; }
     if (e.button === 2) input.blockHeld = true;
