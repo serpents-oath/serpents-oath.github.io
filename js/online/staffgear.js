@@ -7,7 +7,9 @@
 //   sa_staff_sandals  white greaves, gold knees, a feathered wing at each ankle, light at the instep
 //   sa_staff_wings    HUGE white wings (the angel's feathered wing, more feathers, three rows of coverts, half again as big
 //                     as any other pair), gold-rimmed primaries, a glowing veil along every edge; beaten, folded in the
-//                     water and lifting her like every pair (models.js wingBeat / hoverRig: the same two wing pivots)
+//                     water and lifting her like every pair (models.js wingBeat / hoverRig: the same two wing pivots).
+//                     ADMIN (Roy's reference): three blades a side, fanned up, out and down; red-iris eyes on the leading
+//                     edge and the tips, a blue eye in a gold ring on her back; the eyes search (eyeAt / gazeStep)
 //   sa_staff_blades   twin blades of pure light: a white-hot core in a soft additive glow, a gold winged guard, a crystal
 //                     at the pommel and motes of light drifting up the blade
 // The light parts breathe (opacity, a slow shimmer) and the halo turns and bobs: a mesh's onBeforeRender, so it runs for
@@ -153,6 +155,43 @@ function veil(f) {
   const m = lightFlat(f, pts, .004, C.glow, .22, 1.1); m.position.y = -.03;
 }
 const WING_SIZE = 1; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed; then 20% smaller twice more, 1.25 then 1: the heroes on the select must not overlap) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
+// the eyes (Roy: "make them actively move, as if constantly searching for something"): a small dark-rimmed white ball with a
+// coloured iris and a pupil on a gaze pivot. The gaze wanders (a slow random walk) and now and then jumps to a new spot (a
+// quick glance), so it never freezes. It runs on the white ball's draw (nothing is spent while it is unseen; each eye keeps its
+// own state). With prefers-reduced-motion the eyes hold still, looking straight ahead.
+const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
+const EYE = { white: '#fffaf0', rim: '#3b2a33', red: '#e23a52', blue: '#2a8fe0', pupil: '#140a10', navy: '#06121c' };
+const rnd = () => Math.random() * 2 - 1;
+const clampN = (v, a) => Math.max(-a, Math.min(a, v));
+function gazeStep(g) {
+  const T = clock(), dt = g.t < 0 ? 0 : Math.min(T - g.t, .1); g.t = T;
+  if (!reduceMotion && dt > 0) {
+    g.next -= dt;
+    if (g.next <= 0) { g.ty = rnd() * .55; g.tp = rnd() * .32; g.next = .6 + Math.random() * 2; } // a quick glance somewhere new
+    else { g.ty = clampN(g.ty + rnd() * .5 * dt, .55); g.tp = clampN(g.tp + rnd() * .3 * dt, .32); } // a slow wander while it looks
+    const k = 1 - Math.exp(-dt * 12); g.yaw += (g.ty - g.yaw) * k; g.pitch += (g.tp - g.pitch) * k;
+  }
+  g.gaze.rotation.set(g.pitch, 0, -g.yaw); // the front of the eye is its local +y: pitch tips it toward +z, yaw toward +x
+}
+// one eye at (x, y, z) in parent's space, its front along +y (rotX turns the whole eye, e.g. -HP to face back)
+function eyeAt(parent, x, y, z, r, iris, rotX = 0) {
+  const root = pivot(parent, x, y, z); root.rotation.x = rotX;
+  const white = noOL(ball(root, r, EYE.white, 0, 0, 0, 1, { basic: true, noShadow: true }));
+  noOL(ball(root, r * 1.13, EYE.rim, 0, -.2 * r, 0, 1, { basic: true, noShadow: true })); // a dark rim, showing round its edge
+  const gaze = pivot(root, 0, 0, 0);
+  noOL(ball(gaze, r * .6, iris, 0, r * .62, 0, 1, { basic: true, noShadow: true }));
+  noOL(ball(gaze, r * .3, EYE.pupil, 0, r * .92, 0, 1, { basic: true, noShadow: true }));
+  const g = { gaze, yaw: 0, pitch: 0, ty: 0, tp: 0, next: .4 + Math.random() * 1.6, t: -1 };
+  white.onBeforeRender = () => gazeStep(g);
+  return root;
+}
+// the two blades fanned above and below the main one (Roy's reference: wings splayed in a cross, six tips round the body); each
+// is a feathered wing of its own, turned about the wing's thickness axis from the shoulder. tip: the eye's place on its blade
+const WING_C = { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' };
+const FAN = [
+  { ang: -.9, len: .7, n1: 9, n2: 8, rows: 2, w: 1.25, tip: [.88, .035, .1], r: .04 }, // up and out
+  { ang: .75, len: .66, n1: 8, n2: 7, rows: 2, w: 1.2, tip: [.82, .035, -.02], r: .04 }, // down and out
+];
 function wings(t) {
   const G = BUILD_CTX.item;
   const tier = G?.flight ? wingSpan(true, G.ilvl || G.minLevel || 300) : 1; // (weapons.js wingTier multiplies by this afterwards)
@@ -167,12 +206,19 @@ function wings(t) {
     for (let i = 0; i < 3; i++) { const pv = pivot(f, .6, -.022, .44); pv.rotation.y = Math.atan2(Math.cos(.9 + i * .25), Math.sin(.9 + i * .25)); plate(pv, featherPts(.05, .2 - i * .03), .014, i % 2 ? C.goldL : C.gold, '#a8781e', .006); }
     crystal(f, [.6, -.03, .43], [0, -1, 0], .06, .028, C.sky, true);
     veil(f);
+    for (const b of FAN) { const sub = pivot(f, 0, 0, 0); sub.rotation.y = b.ang; featherWing(sub, { n1: b.n1, n2: b.n2, rows: b.rows, len: b.len, w: b.w, c: WING_C }); eyeAt(sub, b.tip[0], b.tip[1], b.tip[2], b.r, EYE.red); }
+    // the eyes: one on the main blade's leading edge, one at its tip (the reference's red irises)
+    eyeAt(f, .3, .035, .24, .03, EYE.red); eyeAt(f, .98, .035, .08, .05, EYE.red);
     // a line of light along the arm (no sparks at the wrist: raised, they read as puffs over her head)
     for (const [a, b2] of [[[0, 0, 0], [.3, 0, .24]], [[.3, 0, .24], [.58, 0, .42]]]) {
       const len = Math.hypot(b2[0] - a[0], b2[2] - a[2]), g = lightMesh(f, new THREE.CylinderGeometry(.03, .03, len, 6), C.glow, .5, 1.5, (a[0] + b2[0]) / 2, -.03, (a[2] + b2[2]) / 2);
       g.rotation.z = HP; g.rotation.y = -Math.atan2(b2[2] - a[2], b2[0] - a[0]);
     }
-  }, { scale: s, harness: (h) => { box(h, .2, .32, .05, C.gold, 0, -.02, 0); noOL(ball(h, .045, C.core, 0, .05, -.05, 1, { basic: true })); lightMesh(h, sphere(.11), C.glow, .35, 1.6, 0, .05, -.06); } });
+  }, { scale: s, harness: (h) => { box(h, .2, .32, .05, C.gold, 0, -.02, 0);
+    // the central eye (the reference's blue eye in its gold ring of light), on her back, facing the wings' side
+    noOL(M(h, torusGeo(.085, .012), C.goldL, 0, .05, -.06, { basic: true, noShadow: true }));
+    eyeAt(h, 0, .05, -.06, .05, EYE.blue, -HP);
+    lightMesh(h, sphere(.11), C.glow, .35, 1.6, 0, .05, -.06); } });
   return m;
 }
 
