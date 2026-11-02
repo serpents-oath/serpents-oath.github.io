@@ -36,6 +36,9 @@ try {
       gameRound: Number(h.gameRound) || null, checks: Object.freeze((Array.isArray(h.checks) ? h.checks : []).map(String)), server: h.server ? String(h.server) : null });
   }
 } catch { /* an older launcher */ }
+// V-Sync: this run's and the chosen one (the launcher's "Unlimited (no V-Sync)", js/vsync.js)
+let vsync = null;
+try { const v = ipcRenderer.sendSync('game:vsync'); if (v && typeof v.on === 'boolean') vsync = { on: v.on, want: v.want !== false }; } catch { /* an older launcher */ }
 contextBridge.exposeInMainWorld('soShell', {
   hercules,
   herculesReady: (token) => ipcRenderer.invoke('game:hercules-ready', String(token)),
@@ -52,6 +55,9 @@ contextBridge.exposeInMainWorld('soShell', {
   },
   setFullScreen: (on) => ipcRenderer.invoke('game:setFullScreen', !!on),
   isFullScreen: () => ipcRenderer.invoke('game:isFullScreen'),
+  displayHz: () => ipcRenderer.invoke('game:displayHz'), // the screen's refresh rate (js/perfhud.js, F3)
+  vsync, // { on: this run's V-Sync, want: the choice for the next start } (js/vsync.js; null: an older launcher)
+  setVsync: (on) => ipcRenderer.invoke('game:setVsync', !!on), // -> { on, want }
   onFullScreen: (fn) => ipcRenderer.on('game:fullscreen', (_e, v) => fn(!!v)),
 });
 

@@ -53,7 +53,8 @@ import { bossKind, bossDrops, itemMul } from './drops.js';
 import { TX, L } from './text.js';
 import { checkForUpdate, BUILD_ROUND } from './update.js';
 import { herculesUiReady } from './hercules.js'; // HERCULES Anti-Cheat: the in-game badge, after the HUD is up
-import { installPerfHud, perfFrame } from './perfhud.js';
+import { installPerfHud, perfFrame, perfArm, perfContext } from './perfhud.js';
+import { vsyncHtml, wireVsync } from './vsync.js'; // the launcher's "Unlimited (no V-Sync)" (Settings > Display)
 import { animLod } from './animlod.js'; // Perf (Roy 31.10): F3, the FPS / draw calls / players overlay
 import { openBugReport, bugReportOpen, initBugReports, currentFps, BUGX } from './bugreport.js'; // Roy 26.10: Report a bug (settings, Game topic)
 import { castSkill, SkillFx } from './skills.js';
@@ -2229,7 +2230,7 @@ function togglePause(tab, mode) {
     ${pane('display', `${display.can ? `<button class="slab ghost" data-a="disp">${t(display.full ? UI.dispFull : UI.dispWin)}</button>` : ''}
       <button class="slab ghost" data-a="gfx">${t(gfxLabel())}</button>
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
-      <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>
+      <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
       <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>`)}
     ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
@@ -2252,6 +2253,7 @@ function togglePause(tab, mode) {
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
   o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
+  wireVsync(o, () => audio.sfxPlay('ui'));
   { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');
     sp.addEventListener('input', () => { const v = setPref('camSpeed', +sp.value / 100); sp.style.setProperty('--v', speedPct(v) + '%'); out.textContent = Math.round(v * 100) + '%'; });
     sp.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End)/.test(e.key)) e.stopPropagation(); }); }
@@ -2335,6 +2337,7 @@ function gfxLabel() {
 // Report a bug (js/bugreport.js): the window over the settings, with what goes along by itself: the round, the launcher's
 // version, the language, and where she is (the nearest named place, level, rough position) and the frame rate
 function bugReport() {
+  perfArm(); // (the F3 overlay measures, unseen, while the report is written: its snapshot goes in the context, perfhud.js)
   return openBugReport({
     root: document.getElementById('ui'), build: 'r' + BUILD_ROUND, launcher: window.soShell?.version || null, lang: LANG,
     signedIn: isOnline() && online.signedIn(), onClose: () => { clock.getDelta(); clearEdges(); },
@@ -2345,6 +2348,7 @@ function bugReport() {
         c.area = areaOf(at, realm?.id)?.en; c.realm = realm?.id; c.level = g.hero.level; c.chapter = g.story?.ch;
         c.pos = [Math.round(p.x / 10) * 10, Math.round(p.z / 10) * 10];
       }
+      try { Object.assign(c, perfContext()); } catch { /* no snapshot */ } // perf: FPS, frame / CPU / GPU ms, refresh, draws, verdict; gpuName
       return c;
     },
   });
