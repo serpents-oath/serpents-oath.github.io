@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const PW = process.env.PW_CORE || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/npm/node_modules/playwright-core/index.mjs';
 const { chromium } = await import(PW);
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(process.env.ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')); // ROOT=<another checkout> to measure that one
 const PORT = +(process.env.PORT || 9241), W = +(process.env.W || 1280), H = +(process.env.H || 720);
 const OUT = process.env.OUT || '/tmp/claude-0/-home-claude/74703188-d8f3-55f1-abdd-58bc3f840e0b/scratchpad/perf';
 await mkdir(OUT, { recursive: true });
@@ -58,7 +58,7 @@ for (const name of pick) {
   await page.evaluate((s) => { window.__SECS = s; }, +(process.env.SECS || 10));
   const pre = process.env.PRE || PRE[name];
   if (pre) { console.log('   PRE ->', JSON.stringify(await page.evaluate(`(async () => { ${pre} })()`))); await page.waitForTimeout(6000); await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); }); }
-  if (process.env.SETTLE) await page.evaluate(async () => { let last = -1, same = 0; const t0 = performance.now(); while (same < 4 && performance.now() - t0 < 180000) { await new Promise((r) => setTimeout(r, 1000)); const n = (__g.R.renderer.info.programs?.length || 0) + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } });
+  if (process.env.SETTLE) await page.evaluate(async () => { let last = -1, same = 0; const t0 = performance.now(); while (same < 4 && performance.now() - t0 < 180000) { await new Promise((r) => setTimeout(r, 1000)); const n = (__g.R.renderer.info.programs?.length || 0) + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } const Z = __g.world?.freezer; while (Z && performance.now() - t0 < 300000 && Z.recs.some((r) => !r.frozen)) await new Promise((r) => setTimeout(r, 500)); });
   const r = await page.evaluate(async () => {
     const g = __g, R = g.R, ren = R.renderer, info = ren.info;
     // time the world update and the render; the draw calls and triangles of every render call over the window (info reset
@@ -120,7 +120,7 @@ for (const name of pick) {
     fs.writeFileSync(path.join(OUT, `${name}-batch.png`), Buffer.from(a.split(',')[1], 'base64'));
     fs.writeFileSync(path.join(OUT, `${name}-nobatch.png`), Buffer.from(b.split(',')[1], 'base64'));
   }
-  await page.screenshot({ path: path.join(OUT, `${name}.jpg`), quality: 80 });
+  await page.screenshot({ path: path.join(OUT, `${name}.jpg`), quality: 80, timeout: 120000 }).catch(() => console.log("   (no screenshot: the page was too slow)"));
   console.log(`\n== ${name} (start ${((Date.now() - t0) / 1000) | 0}s) grid ${r.rw}x${r.rh}, shadow map ${r.sm}`);
   console.log(`   draw calls ${r.calls} (median of ${r.frames} frames, ${r.cmin}..${r.cmax}; rigs batched after ${waited} s more), triangles ${(r.tris / 1e6).toFixed(2)}M (incl. shadow pass), visible meshes ${r.meshes} (instanced ${r.inst}, outline hulls ${r.outlines}), casters ${r.casters}`);
   console.log(`   CPU per frame: world.update ${r.upd} ms, render ${r.ren} ms (swiftshader: render includes software rasterising)`);

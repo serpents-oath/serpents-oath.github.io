@@ -154,13 +154,14 @@ class RigBatch {
     this.live = new Set(); // parts left to draw by themselves (they keep changing)
     this.flips = new Map(); // part -> frames it changed in (recent)
     this.snaps = new Map(); // node -> snapshot (every node under the root but the batch's own)
+    this.sn = []; this.ss = []; // (the same, as two lists: the per-frame check walks these, no entry arrays made for a Map's for-of)
     this.cache = new Map(); // anchor -> { groups: Map(key -> {meta, geo, src}), hulls: Map(key -> {meta, geo}), sign }
     this.proxies = []; this.sources = new Set(); this.skeleton = null;
     this.collect();
   }
   collect() {
-    this.snaps.clear();
-    const walk = (o) => { this.snaps.set(o, snap(o)); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); };
+    this.snaps.clear(); this.sn.length = 0; this.ss.length = 0;
+    const walk = (o) => { const s = snap(o); this.snaps.set(o, s); this.sn.push(o); this.ss.push(s); for (const c of o.children) if (!c.userData.rbProxy && !c.userData.outline) walk(c); };
     walk(this.root);
   }
   // the nearest anchor above a node and the transform from it, or null when a still parent is hidden on the way. A part
@@ -257,30 +258,30 @@ class RigBatch {
   sync() {
     if (frameNo - this.born < WATCH) { // watching: which pivots and parts move (a node set by hand, matrixAutoUpdate off, counts as moving)
       let grew = false;
-      for (const [o, s] of this.snaps) {
-        const c = changed(o, s); if (c & 4) grew = true;
+      for (let i = 0, N = this.sn.length; i < N; i++) {
+        const o = this.sn[i], c = changed(o, this.ss[i]); if (c & 4) grew = true;
         if (c & 1 || !o.matrixAutoUpdate) this.moving.add(o);
       }
       if (grew) this.collect();
       return;
     }
     if (!this.ready) { this.ready = true; this.collect(); this.build(); return; }
-    let full = false, join = false; const touched = new Set();
-    for (const [o, s] of this.snaps) {
-      const c = changed(o, s); if (!c) continue;
+    let full = false, join = false; let touched = null; // (made on the first change: most frames nothing changes)
+    for (let i = 0, N = this.sn.length; i < N; i++) {
+      const o = this.sn[i], c = changed(o, this.ss[i]); if (!c) continue;
       if (c & 4) { full = true; why('parts added/removed'); break; }
       if (o === this.root || this.live.has(o)) continue;
       if (this.moving.has(o)) { // a bone: its pieces follow it as they are; shown or hidden, the rig's meshes are put together again
         if (!(c & 2)) continue;
-        if (o.isMesh) { this.flip(o, c); touched.add(o); } else { join = true; why('bone shown/hidden'); }
+        if (o.isMesh) { this.flip(o, c); (touched ||= new Set()).add(o); } else { join = true; why('bone shown/hidden'); }
         continue;
       }
-      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); touched.add(this.ownerAnchor(o)); touched.add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
+      if (c & 1 || !o.matrixAutoUpdate) { this.moving.add(o); (touched ||= new Set()).add(this.ownerAnchor(o)); (touched ||= new Set()).add(o); why(o.isMesh ? 'part moves' : 'pivot moves'); continue; }
       if (o.isMesh) this.flip(o, c); else why('pivot shown/hidden');
-      touched.add(this.ownerAnchor(o));
+      (touched ||= new Set()).add(this.ownerAnchor(o));
     }
     if (full) { this.dispose(); this.collect(); this.build(); return; }
-    if (touched.size) this.build(touched); else if (join) { const t0 = performance.now(); ST.builds++; this.assemble(); ST.buildMs += performance.now() - t0; }
+    if (touched) this.build(touched); else if (join) { const t0 = performance.now(); ST.builds++; this.assemble(); ST.buildMs += performance.now() - t0; }
   }
   // a part changed (material, visibility...): one that keeps changing is left to draw by itself
   flip(o, c) {
