@@ -2039,9 +2039,9 @@ function invData() {
   const H = g.hero;
   return {
     hero: { level: H.level, hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, power: H.stats.power, guard: H.stats.guard },
-    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
+    weapons: H.weapons.map((id) => ({ ...WEAPONS[id], id, copies: H.copies(id), icon: iconFor(id), equipped: id === H.weapon, locked: !H.canWield(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.weaponWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newWeapons.has(id), specialText: specialText(WEAPONS[id].special) })), // (weak: BETA ONLINE JOBS, spec 3.8)
     equipped: H.weapon, weaponStyle: H.W.style,
-    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
+    gear: [...H.gearOwned.map((id) => ({ ...GEAR[id], id, copies: H.copies(id), icon: iconFor(id), equipped: H.gear[GEAR[id].slot] === id, locked: !H.canWear(id), lockWhy: H.lockText?.(id) || null, reqs: g.jobs?.gearReqs?.(id) || null, weak: g.jobs?.gearWeak?.(id) ? g.jobs.weakText(id) : null, isNew: H.newGear.has(id) })), ...(g.vehicles?.mountList?.() || [])], // round 30: the mounts (vehicles.js, mounts.js)
     equippedGear: { ...H.gear, mount: g.vehicles?.equipped || null },
     items: Object.entries(H.items).filter(([, n]) => n > 0).map(([id, n]) => ({ ...ITEMS[id], id, icon: iconFor(id), count: n })),
     skills: Object.values(SKILLS).map((s) => { const has = H.skills.includes(s.id), jl = has && g.jobs?.skillLock?.(s.id); return { ...s, icon: iconFor(s.id), learned: has && !jl, unlocked: has && !jl, note: jl ? g.jobs.lockText(s.id) : has ? null : s.source, slot: H.slots.indexOf(s.id) }; }) // (jl: BETA ONLINE JOBS, a skill of another job stays known but grey, spec 7.3 / 17.4)

@@ -13,7 +13,7 @@
 --   * claim_quest_lethe(p_id, p_rev, p_quest): the Water of Lethe a quest gives (spec 15.1: q_four_paths), once a character
 --     per quest (characters.lethe_claims), only for the quests that give one and only once she holds a job (its last step).
 --   * auto_allocate_stats(p_id, p_rev) and private.normal_split: a jobless character's points spent in the normal split
---     (Roy 28.10: so the beta's characters are not weak before a job); run once below for every existing jobless character.
+--     (Roy 28.10: so the beta's characters are not weak before a job) (the one-time pass is gone: see below).
 -- Errors (new): NOT_HELD, QUEST_INVALID, QUEST_CLAIMED, HAS_JOB. Also JOB_INVALID, JOB_TAKEN, NO_LETHE, NO_JOB.
 -- Paste it after 20261101120000_jobs_core.sql.
 -- =====================================================================================================================
@@ -124,6 +124,7 @@ end $$;
 revoke all on function public.auto_allocate_stats(uuid, int) from public, anon, authenticated;
 grant execute on function public.auto_allocate_stats(uuid, int) to authenticated;
 
--- and once, now: every existing jobless character with points left (the beta's characters before the jobs)
-update public.characters c set alloc = private.normal_split(c.level, c.alloc)
-  where c.active_job is null and private.stat_points_total(c.level) > (select coalesce(sum(private.alloc_of(c.alloc, k)), 0) from unnest(private.stat_keys()) k);
+-- (Here a one-time pass placed every existing jobless character's points in the normal split. It ran on the live database
+-- on 28.10. It was taken out (Roy r36, "it raises STR and DEX by itself, every time"): setup.sql is pasted again after
+-- updates, and each paste ran it again over every jobless character's unspent points. 20261120120000_stats_gear_skills.sql
+-- also makes auto_allocate_stats refuse.)

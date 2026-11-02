@@ -21,3 +21,26 @@
 - DROPS agent (after items): rpg.js lootFor, main.js rareDrop/boss drops, quests.js rewards, shops.js stock/prices, encounters/interiors/roamers/vistas drops.
 - FUSION agent (after items): hero.spare, the fusion NPC (poi.js, cast.js, shops.js, ui.js panel), item detail min-level in ui.js item descriptions/inventory.
 - TOOLTIP agent: ui.js skill bar hover tooltip.
+
+## Online: equipment stat requirements (Roy r36, after MapleStory Classic)
+Roy: "if you're a mage, for example, you need STATS to wear mage items, and gradually you need more of those stats; obviously the main stat is always higher." MapleStory Classic (pre-Big Bang): each class has a primary and a secondary stat (Warrior STR/DEX, Bowman DEX/STR, Magician INT/LUK, Thief LUK/DEX); 5 AP a level; a piece asks for its level and a primary stat that rises with it (about 95 at 30, 150 at 50, 210 at 70: roughly 60% of all the AP a character of that level has), sometimes a little of the secondary; an unmet requirement means the piece cannot be equipped.
+
+Ours (ONLINE ONLY; js/online/balance.js `primaryNeed`, `weaponNeed`, `gearNeeds`; js/online/jobs.js `gearReqs`):
+- The pairs are the same as MapleStory's (balance.js `JOB_STATS`): Warrior STR / DEX, Archer DEX / STR, Rogue LUK / DEX, Mage INT / LUK.
+- We give 8 points a level (`POINTS_PER_LEVEL`), so a character of level L has 8 (L - 1). The stats window's "Recommended" puts 75% in the primary (6 a level) and 17% in the secondary.
+- A job's OWN weapon or off hand (shield, arrows, charm, focus) of item level n > 10 asks for:
+  - primary = 5 x (n - 10) (Legendary x1.25): about 5/8 of every point of that level, as in MapleStory; the first ten levels are free, so the starters and the first oath's weapon ask nothing;
+  - secondary = ceil(1.2 x n) (Legendary 1.5 x; the Bow of Odysseus x2): the need that already existed (spec 3.8).
+- So a player who puts most points into the primary stat wears gear of her level: the recommended split covers a piece of her own level from level 10 on (6 (L - 1) >= 5 (L - 10) and 1.36 (L - 1) >= 1.2 L), and lets her reach a little above it.
+
+| item level | 10 | 20 | 30 | 40 | 60 | 80 | 100 | 150 | 200 | 250 | 300 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| primary needed | 0 | 50 | 100 | 150 | 250 | 350 | 450 | 700 | 950 | 1200 | 1450 |
+| secondary needed | 0 | 24 | 36 | 48 | 72 | 96 | 120 | 180 | 240 | 300 | 360 |
+| points of that level, all | 72 | 152 | 232 | 312 | 472 | 632 | 792 | 1192 | 1592 | 1992 | 2392 |
+| primary at 75% | 54 | 114 | 174 | 234 | 354 | 474 | 594 | 894 | 1194 | 1494 | 1794 |
+
+- Unmet = it cannot be put ON (MapleStory's rule, as Roy asked): the satchel shows it locked, its card lists the requirements (met in the normal colour, unmet in red) and its foot says "Can't equip: requires STR 150, DEX 48" (he / en / es); the job outfitters list the same requirements on each piece.
+- Pieces she ALREADY wears are never taken off by the rule (a character made before it, or one who just drank a Water of Lethe): they stay on and work at 50% without their specials (the old spec 3.8 penalty) until she meets them, and can be put back on later only once she does. Nothing a player owns is lost.
+- Not covered: another job's weapon keeps its old rule (the level's power x .6, no skills); armour (helm, body, boots, back) belongs to no job and asks no stats; a jobless character (before Chiron) has no requirements; staff (GM / ADMIN) and the MAX code have none.
+- The server: equipping is not an RPC, and the only server rule on worn gear is the anticheat's item level; the stat requirement is the game's (no migration for it), so a character who wore a piece before the rule is never flagged.

@@ -172,6 +172,26 @@ export function jobNodeState(id, o) {
   if ((o.level || 1) < ov.lvl) return 'level';
   return 'ready';
 }
+// Roy r36: "Make it impossible to buy skills that aren't of your profession" and "write on every skill which profession it
+// belongs to". A skill's profession is its JOB_SKILLS job (warrior, archer, rogue, mage), its job tier and the mage's path; a
+// skill in no job's table is GENERAL (everyone's: Dash, a mount's call, Switch Main). skillProf(id): { job, tier, path } or
+// null (general). profBlockCode(id, o): why she may not buy / learn it, or null:
+//   null         a general skill; a skill of her profession (the tier, the path, the level are the shop's own notes); staff
+//   'noJob'      a profession's skill and she has no profession yet
+//   'otherProf'  another profession's skill
+export const skillProf = (id) => { const ov = JOB_SKILLS[id]; return ov ? { job: ov.job, tier: ov.tier | 0 || 1, path: ov.path || null } : null; };
+export function profBlockCode(id, { job = null, staff = false } = {}) {
+  const ov = JOB_SKILLS[id]; if (!ov || staff) return null;
+  if (!job) return 'noJob';
+  return ov.job === job ? null : 'otherProf';
+}
+export const PROF_TX = {
+  general: L('כללי', 'General', 'General'),
+  tier: L('דרגה {n}', 'Job {n}', 'Trabajo {n}'),
+  otherProf: L('כישור של {p}: אפשר ללמוד רק כישורים של המקצוע שלך', '{p} skill: you can only learn skills of your own profession', 'Habilidad de {p}: solo puedes aprender habilidades de tu profesión'),
+  noJob: L('כישור של {p}: קודם בוחרים מקצוע (כירון, רמה 8)', '{p} skill: choose your profession first (Chiron, level 8)', 'Habilidad de {p}: primero elige tu profesión (Quirón, nivel 8)'),
+};
+
 // where a job skill is learnt (skillecon.js SOURCE): a short line for the window
 export const SRC_TEXT = {
   oath: L('מתנת השבועה הראשונה של המקצוע', "The job's first oath gives it", 'Lo da el primer juramento de la clase'),

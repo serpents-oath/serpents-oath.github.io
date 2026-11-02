@@ -87,6 +87,23 @@ export function evadeChance(luk, level, monLevel, { elite = false, boss = false,
 }
 // a job weapon's secondary-stat need (3.8): 1.2 x the item's level (Legendary 1.5)
 export const weaponNeed = (itemLevel, legendary = false) => Math.ceil((legendary ? 1.5 : 1.2) * Math.max(1, itemLevel | 0) - 1e-9);
+// Roy r36 (MapleStory Classic: "if you're a mage you need STATS to wear mage items, and gradually more; the main stat is always
+// higher"): a job's own weapon or off hand also asks for the job's PRIMARY stat, 5 points for every item level above 10
+// (Legendary x1.25). 8 points come every level, so a piece of her own level asks 5/8 of everything she ever got, less 50:
+// a player who puts most points into the primary stat (the recommended 75%: 6 a level) wears gear of her level and a little
+// above. The secondary stat's need is weaponNeed above (1.2 x the item level: 15%). Pieces of item level 10 and under (the
+// starters) ask nothing to be put on (under weaponNeed they still work at 50%, spec 3.8, as before).
+//   item level   10    20    30    40    60    80   100   150   200   250   300
+//   primary       0    50   100   150   250   350   450   700   950  1200  1450
+//   secondary     -    24    36    48    72    96   120   180   240   300   360
+export const PRIMARY_FREE = 10, PRIMARY_PER = 5;
+export const primaryNeed = (itemLevel, legendary = false) => Math.max(0, Math.ceil(PRIMARY_PER * Math.max(0, (itemLevel | 0) - PRIMARY_FREE) * (legendary ? 1.25 : 1) - 1e-9));
+// every stat a job's own piece asks for: [{ stat, need, role: 'primary' | 'secondary' }] (a need of 0 is left out)
+export function gearNeeds(itemLevel, legendary, job, needMul = 1) {
+  const J = JOB_STATS[job]; if (!J) return [];
+  if ((itemLevel | 0) <= PRIMARY_FREE) return []; // (the first ten levels' pieces, the starters among them, are anyone's of the job to put on)
+  return [{ stat: J.primary, need: primaryNeed(itemLevel, legendary), role: 'primary' }, { stat: J.secondary, need: Math.ceil(weaponNeed(itemLevel, legendary) * (needMul || 1) - 1e-9), role: 'secondary' }].filter((x) => x.need > 0);
+}
 // the recommended split (3.11): 75% of all the points in the primary, 17% in the secondary (enough for the job's weapons),
 // the rest in VIT. Only adds (spent points stay): returns what to add to each stat
 export function recommendedAdd(level, alloc, job) {

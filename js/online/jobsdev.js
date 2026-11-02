@@ -3,7 +3,7 @@
 // server/supabase/migrations/20261101120000_jobs_core.sql (allocate_stats with p_job, reset_stats, job_advance, switch_job;
 // tests/jobs_core.mjs runs the SQL on a real Postgres and checks the two agree), on one row kept here. Nothing is saved: a
 // reload starts over (dev starts are ?nosave=1 anyway). The row's level and EXP are the hero's own (no report_progress here).
-import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem, normalSplitAdd } from './balance.js';
+import { STAT_KEYS, JOB_IDS, JOB_STATS, TIER_LEVEL, ADVANCE_PRIMARY, cleanAlloc, allocProblem } from './balance.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 const empty = () => Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -87,12 +87,9 @@ export function devServer(g, { level = 1, exp = 0, alloc = null, lethe = 1, jobs
         row.lethe_claims ||= []; if (row.lethe_claims.includes(a.p_quest)) throw err('QUEST_CLAIMED');
         row.lethe = Math.min(1000, row.lethe + 1); row.lethe_claims.push(a.p_quest); return view();
       }
-      // the normal split of a jobless character (Roy 28.10): private.normal_split / auto_allocate_stats
-      if (name === 'auto_allocate_stats') {
-        if (row.active_job) throw err('HAS_JOB');
-        const add = normalSplitAdd(row.level, row.alloc); if (add) for (const k of STAT_KEYS) row.alloc[k] += add[k];
-        return view();
-      }
+      // the normal split was placed for a jobless character every 2 s (Roy 28.10); Roy r36: the points are the player's alone,
+      // so the server refuses the call (20261120120000_stats_gear_skills.sql), and so does the stand-in
+      if (name === 'auto_allocate_stats') throw err('AUTO_ALLOC_OFF');
       for (const f of DEV_RPC) { const r = f(name, a, { row, view, err, g }); if (r !== undefined) return r; } // (DEV_RPC, phase 7)
       throw err('UNEXPECTED');
     },

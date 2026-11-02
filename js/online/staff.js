@@ -65,7 +65,8 @@ function patchHero() {
   H.wear = function (id, slot) { if (id && isStaffItem(id) && !isStaff()) { this.lastRefusal = 'staffOnly'; return null; } return wear0.call(this, id, slot); };
   H.setWeapon = function (id) { if (isStaffItem(id) && !isStaff()) { this.lastRefusal = 'staffOnly'; return []; } return sw0.call(this, id); };
   // why canWear / canWield said no, when it is not the level (main.js's satchel toast)
-  H.lockText = function (id) { return isStaffItem(id) && !isStaff() ? ONLY : null; };
+  const lt0 = H.lockText; // (jobs.js: a job piece whose stat requirements she does not meet, Roy r36)
+  H.lockText = function (id) { return isStaffItem(id) && !isStaff() ? ONLY : lt0 ? lt0.call(this, id) : null; };
   const eq0 = Player.prototype.equip;
   Player.prototype.equip = function (id) { if (isStaffItem(id) && !isStaff()) return; return eq0.call(this, id); };
 }
