@@ -27,6 +27,7 @@ import { questOnly } from './questskills.js';
 import * as T from '../terrain.js';
 import { SOURCE, PRIESTS } from './skillecon.js';
 import { LESSON_Q_BY, MASTER } from './jobs/lessons_all.js';
+import { isStaff } from './staffrole.js';
 
 const coin = (n) => ({ id: 'drachma', n, name: ITEMS.drachma.name, icon: iconFor('drachma') });
 const mat = (id, n) => ({ id, n, name: ITEMS[id]?.name || L(id, id), icon: iconFor(id) });
@@ -53,13 +54,13 @@ export function installJobShops(g) {
       const out = npc.role === 'job_trainer' ? trainer(this.g, npc) : outfitter(this, npc);
       const lvOk = (o) => H.noLocks || (o.min || 1) <= H.level;
       for (const o of out) if (o.can !== false) o.can = (!o.owned || o.kind === 'weapon' || o.kind === 'gear') && o.price.every((c) => H.count(c.id) >= c.n) && lvOk(o);
-      return out;
+      return decorate(this.g, out);
     }
     let out = stock0.call(this, npc);
     if (npc?.role === 'priest') { out = out.filter((o) => !(o.kind === 'skill' && JOB_SKILLS[o.id])); out.unshift(...priestOffers(this.g, npc)); } // 16.4: the jobs' skills are the halls' (but the economy's 8: priestOffers)
     else if (npc?.role === 'armourer') out = out.filter((o) => !(o.kind === 'gear' && JOB_OF_CAT[catOf(o.id)]));
     else if (npc?.role === 'weaponsmith') { let n = 0; out = out.filter((o) => { const w = o.kind === 'weapon' && WEAPONS[o.id]; if (!w || !STYLE_JOB[w.style]) return true; return n++ < 1; }); }
-    return out;
+    return decorate(this.g, out);
   };
   // the skill economy (Roy 30.10): a skill above job 1 (a lesson's, an ultimate's, an arrow quest's, a priest's) is paid on the
   // server (lessons.js g.skillEcon.learn -> learn_job_skill, which checks the quest and takes the fee from her purse), so its
@@ -81,6 +82,22 @@ export function installJobShops(g) {
   return { ARROW_RECIPES };
 }
 
+// Roy r36: every offer of every shop online. A skill carries its profession's tag (skillprof.js), and one of another profession
+// (or a profession's skill before she has a profession) cannot be bought: `can` false, the note says why (her second job's
+// trainer keeps its own note: only while it is the active job). A weapon or off hand of her job carries its stat requirements
+// (jobs.js gearReqs: shown in the list, met plain and unmet red); bought, it waits in the satchel until she meets them.
+function decorate(g, out) {
+  const P = g.skillProf, J = g.jobs;
+  for (const o of out) {
+    if (o.kind === 'skill' && P) {
+      o.prof = P.tag(o.id);
+      const b = P.block(o.id);
+      if (b) { o.can = false; o.profBlocked = b.code; if (!(o.note && J?.second === b.job)) o.note = b.text; }
+    } else if ((o.kind === 'weapon' || o.kind === 'gear') && J?.gearReqs) o.reqs = J.gearReqs(o.id);
+  }
+  return out;
+}
+
 // 16.2, and the skill economy (Roy 30.10, skillecon.js SOURCE): every skill of the hall's job that is paid for
 const placeName = (id) => T.PLACES[id]?.name || L(id, id);
 const L3 = (he, en, es) => ({ he, en, es: es ?? en });
@@ -90,7 +107,8 @@ function questNote(src) {
   return L3('קודם ניסיון האולטימייט', "First the ultimate's trial", 'Primero la prueba del definitivo');
 }
 function trainer(g, npc) {
-  const H = g.hero, J = g.jobs, j = npc.job, mine = J?.active === j, tier = mine ? J.tier : 0, path = mine ? J.path : null, out = [];
+  const H = g.hero, J = g.jobs, j = npc.job, staff = isStaff(), out = []; // (Roy r36: staff buy every job's skills, of every tier)
+  const mine = J?.active === j || staff, tier = staff ? 5 : mine ? J.tier : 0, path = staff ? null : mine ? J.path : null;
   const done = (q) => !!g.quests?.done?.has(q);
   for (const [id, ov] of Object.entries(JOB_SKILLS)) {
     const s = SKILLS[id], src = SOURCE[id]; if (ov.job !== j || !s || !src) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)

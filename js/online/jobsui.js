@@ -12,7 +12,8 @@ import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { ITEMS } from '../weapons.js';
 import { JX } from './jobs.js';
-import { installJobTree } from './jobtreeui.js'; // Roy 31.10: the skills window shows the active job's tree (no job: only the starting skill)
+import { installJobTree } from './jobtreeui.js';
+import { installSkillProf } from './skillprof.js'; // Roy r36: each skill's profession tag, and only her profession's skills for sale // Roy 31.10: the skills window shows the active job's tree (no job: only the starting skill)
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
 export const UX = {
@@ -83,6 +84,7 @@ export function installJobsUi(g, { ui, J = g.jobs } = {}) {
 
   // ---- the skills window: the active job's tree (jobtreeui.js), and its job bar
   installJobTree(g, { ui, J });
+  installSkillProf(g, { ui });
   const prevOpen = ui.openSkills;
   ui.openSkills = (...a) => { const r = prevOpen.apply(ui, a); jobBar(); return r; };
   function jobBar() {

@@ -14,7 +14,7 @@ import { t, LANG } from '../i18n.js';
 import { audio } from '../audio.js';
 import { actionKey } from '../keys.js';
 import { makeDraggable, frontmost } from '../winmgr.js';
-import { STAT_KEYS, STATS, statEffect, FAST_RUN, JOB_STATS, evadeChance, recommendedAdd } from './balance.js';
+import { STAT_KEYS, STATS, statEffect, FAST_RUN, JOB_STATS, evadeChance, recommendedAdd, normalSplitAdd } from './balance.js';
 import { errorText } from './messages.js';
 
 const L = (he, en, es) => ({ he, en, es: es ?? en });
@@ -41,6 +41,8 @@ export const SX = {
   now: L('עכשיו', 'Now', 'Ahora'),
   recommend: L('חלוקה מומלצת', 'Recommended', 'Recomendado'),
   recommendTip: L('75% לראשי, 17% למשני (מספיק לנשקים), השאר ל־VIT. רק מוסיף: אפשר לשנות לפני האישור.', '75% primary, 17% secondary (enough for weapons), the rest VIT. It only adds: change it before you confirm.', '75% principal, 17% secundario (suficiente para las armas), el resto VIT. Solo añade: puedes cambiarlo antes de confirmar.'),
+  // (a jobless character, Roy r36: nothing places her points by itself; the button offers the normal split as a preview)
+  recommendTipNoJob: L('כמו לוחם בלי מקצוע: רוב הנקודות ל־STR, 15% ל־DEX, השאר ל־VIT. רק תצוגה: שום דבר לא נשמר בלי אישור.', 'As a warrior without a job: most points to STR, 15% to DEX, the rest VIT. Only a preview: nothing is saved until you confirm.', 'Como un guerrero sin clase: casi todo a STR, 15% a DEX, el resto a VIT. Solo una vista previa: nada se guarda hasta confirmar.'),
   lethe: L('מי הלתה ({n})', 'Water of Lethe ({n})', 'Agua del Lete ({n})'),
   letheTip: L('לשכוח את כל הנקודות של הדף הזה ולחלק מחדש', 'Forget every point on this page and spend them again', 'Olvidar todos los puntos de esta página y repartirlos de nuevo'),
   evadeVs: L('התחמקות מול מפלצת: ', 'Evasion against a monster ', 'Esquiva contra un monstruo '),
@@ -230,7 +232,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
         </span></div>`;
     }).join('');
     const title = S.job && g.jobs ? fmt(t(SX.titleJob), { job: g.jobs.jobName(S.job), n: lv }) : t(SX.title);
-    const recBtn = S.job ? `<button type="button" class="sbtn clr" data-a="rec" title="${esc(t(SX.recommendTip))}"${un > 0 && !busy ? '' : ' disabled'}>${esc(t(SX.recommend))}</button>` : '';
+    const recBtn = S.bound || S.job ? `<button type="button" class="sbtn clr" data-a="rec" title="${esc(t(S.job ? SX.recommendTip : SX.recommendTipNoJob))}"${un > 0 && !busy ? '' : ' disabled'}>${esc(t(SX.recommend))}</button>` : '';
     const letheBtn = S.lethe > 0 ? `<button type="button" class="sbtn clr" data-a="lethe" title="${esc(t(SX.letheTip))}"${S.total - S.unspent > 0 && !busy ? '' : ' disabled'}>${esc(fmt(t(SX.lethe), { n: S.lethe }))}</button>` : '';
     el.innerHTML = `<div class="whead"><h2 id="stttl" class="ribbon"><span>${esc(title)}</span></h2>
         <span class="kk">${key && key !== '—' ? `<kbd>${esc(key)}</kbd>` : ''}</span>
@@ -245,7 +247,7 @@ export function openStatsWindow(g, S, { ui } = {}) {
     for (const b of el.querySelectorAll('.pm')) b.onclick = (e) => step(b.dataset.k, b.dataset.a === 'add' ? (e.shiftKey ? 10 : 1) : (e.shiftKey ? -10 : -1));
     el.querySelector('[data-a=clear]').onclick = () => { pend = zero(); msg = { text: '', kind: '' }; sfx('ui'); render(); };
     el.querySelector('[data-a=confirm]').onclick = confirm;
-    const rb = el.querySelector('[data-a=rec]'); if (rb) rb.onclick = () => { const add = recommendedAdd(S.level, S.alloc, S.job); if (add) { pend = { ...zero(), ...add }; msg = { text: '', kind: '' }; sfx('ui'); render(); } };
+    const rb = el.querySelector('[data-a=rec]'); if (rb) rb.onclick = () => { const add = S.job ? recommendedAdd(S.level, S.alloc, S.job) : normalSplitAdd(S.level, S.alloc); if (add) { pend = { ...zero(), ...add }; msg = { text: '', kind: '' }; sfx('ui'); render(); } };
     const lb = el.querySelector('[data-a=lethe]'); if (lb) lb.onclick = () => { sfx('ui'); g.onUseItem?.('lethe_water'); };
     if (focus) { const [k, a] = focus.split('|'); const f = el.querySelector(`[data-k="${k}"][data-a="${a}"]`) || el.querySelector(`[data-a="${a}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); }
     win?.clamp?.();

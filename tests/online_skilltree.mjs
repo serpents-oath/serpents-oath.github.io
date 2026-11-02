@@ -12,7 +12,15 @@
 //            mage) and inside each by job (Job I Hoplite...; the mage's paths each under their label, then both paths), every
 //            job skill once in its own profession and job, the skills of no profession last; he / es labels; a player's
 //            window (no job: Dash; a job: its tabs) is unchanged; SHOTS_GM=dir: the GM window in English at 1920x1080
+//   prof     (Roy r36) "impossible to buy skills that aren't of your profession" and "write on every skill which profession it
+//            belongs to": the rule (jobtree.js profBlockCode, skillProf), the tags he/en/es ("General" for a skill of no
+//            job); every shop online refuses another profession's skill (the hall trainers, a priest, the trader) with the
+//            reason, and buy() refuses it too; staff buy anything; the skills window and the bar's tooltip show the tag; on
+//            Postgres (tests/sql/pg.mjs): a saved job kit keeps only its own job's skills (and the general ones), a GM keeps
+//            everything, learn_job_skill refuses another job (JOB_NOT_ACTIVE) and lets a GM learn it. SHOTS_PROF=dir: one
+//            English 1920x1080 picture (a skill with its profession tag, and another profession's skill refused)
 import { ok, tally, serve, browserUp, openGame, freshServer, quiet, sleep, SHOTS, ROOT } from './jobs_testkit.mjs';
+import { startPg, pgAvailable } from './sql/pg.mjs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -71,7 +79,49 @@ if (want('data')) {
     && st('heal_aegis', { job: 'mage', tier: 1, path: null, level: 60 }) === 'tier' && st('heal_aegis', { job: 'mage', tier: 2, path: 'hecate', level: 60 }) === 'path' && st('heal_aegis', { job: 'mage', tier: 2, path: 'asclepius', level: 60, has: () => true }) === 'learned');
 }
 
-const needBrowser = ['window', 'arrows', 'party', 'shots', 'staff'].some(want);
+// ------------------------------------------------------------------------------------------------ prof (Roy r36): the rule
+if (want('prof')) {
+  const T = await import(pathToFileURL(path.join(ROOT, 'js/online/jobtree.js')).href);
+  const { JOB_SKILLS } = await import(pathToFileURL(path.join(ROOT, 'js/online/jobskills.js')).href);
+  const B = (id, o) => T.profBlockCode(id, o);
+  ok('prof: a skill of her profession -> free; another profession\'s -> otherProf; before a profession -> noJob; staff -> free; a general skill (no job) -> free for all',
+    B('pierce', { job: 'warrior' }) === null && B('arc_double_shot', { job: 'warrior' }) === 'otherProf' && B('fireball', { job: 'rogue' }) === 'otherProf' && B('pierce', { job: null }) === 'noJob'
+    && B('arc_double_shot', { job: 'warrior', staff: true }) === null && B('charge', { job: 'warrior' }) === null && B('charge', { job: null }) === null && !JOB_SKILLS.charge);
+  ok('prof: skillProf names the job, the tier and the mage\'s path (null for a general skill)', JSON.stringify(T.skillProf('heal_aegis')) === JSON.stringify({ job: 'mage', tier: JOB_SKILLS.heal_aegis.tier, path: 'asclepius' }) && T.skillProf('charge') === null);
+  ok('prof: the texts are in he / en / es ("General" for a skill of no profession)', ['general', 'tier', 'otherProf', 'noJob'].every((k) => T.PROF_TX[k].he && T.PROF_TX[k].en && T.PROF_TX[k].es && T.PROF_TX[k].he !== T.PROF_TX[k].en) && T.PROF_TX.general.en === 'General');
+  if (!pgAvailable()) ok('prof sql: (skipped: no local Postgres server binaries or not root)', true);
+  else {
+    const pg = await startPg({ db: 'skill_prof' });
+    ok('prof sql: every migration applies (20261120120000_stats_gear_skills.sql the last)', pg.files.includes('20261120120000_stats_gear_skills.sql'), pg.files.slice(-2));
+    const mkU = (n) => pg.one(`insert into auth.users (email, raw_user_meta_data) values ('${n}@x.invalid', '{"username":"${n}"}') returning id`);
+    const mkC = (u, n) => pg.one(`select (public.create_character('${n}', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u);
+    const SRC = pg.q(`select skill_id || '|' || job || '|' || src || '|' || tier from private.job_skill_source`).map((l) => { const [id, job, src, tier] = l.split('|'); return { id, job, src, tier: +tier }; });
+    const hall = (j) => SRC.filter((x) => x.job === j && (x.src === 'hall' || x.src === 'oath') && x.tier === 1).map((x) => x.id);
+    const [hw, ha] = [hall('warrior')[0], hall('archer')[0]];
+    const u = mkU('prof_p'), c = mkC(u, 'Prokne');
+    pg.q(`update public.characters set level = 40, drachma = 900000, active_job = 'warrior', jobs = '{"warrior":{"level":40,"exp":0,"tier":1,"path":null}}' where id = '${c}'`);
+    const row = (id) => JSON.parse(pg.one(`select row_to_json(x) from (select rev, world, role from public.characters where id = '${id}') x`));
+    const save = (id, uid, w) => pg.one(`select public.save_character_world('${id}', '${JSON.stringify(w).replace(/'/g, "''")}'::jsonb, ${row(id).rev})`, uid);
+    const forged = { hero: { jobKit: { warrior: { skills: [hw, ha, 'charge'], slots: [hw, ha, null, null, null, null], ult: null }, none: { skills: [ha, 'charge'], slots: [] } } } };
+    save(c, u, forged);
+    const k = row(c).world.hero.jobKit;
+    ok(`prof sql: a warrior's saved kit keeps her own hall skill (${hw}) and the general one (charge), and loses the archer's (${ha}), on the bar too; the jobless kit is not judged`,
+      JSON.stringify(k.warrior.skills) === JSON.stringify([hw, 'charge']) && JSON.stringify(k.warrior.slots) === JSON.stringify([hw, null, null, null, null, null]) && JSON.stringify(k.none.skills) === JSON.stringify([ha, 'charge']), k);
+    const learn = (id, uid, s0) => pg.err(`select public.learn_job_skill('${id}', ${row(id).rev}, '${s0}')`, uid);
+    const lesson = SRC.find((x) => x.job === 'archer' && x.src === 'priest' && x.tier === 1) || SRC.find((x) => x.job === 'archer' && ['lesson', 'priest'].includes(x.src));
+    ok(`prof sql: learn_job_skill refuses another profession's skill (${lesson.id}) -> JOB_NOT_ACTIVE`, learn(c, u, lesson.id) === 'JOB_NOT_ACTIVE');
+    // a GM: keeps every job's skills in any kit, and may learn another job's (logged)
+    const ug = mkU('prof_gm'), cg = mkC(ug, 'Aglaia');
+    pg.q(`update public.characters set role = 'gm', level = 300, drachma = 90000000, active_job = 'warrior', jobs = '{"warrior":{"level":300,"exp":0,"tier":5,"path":null}}', world = '{"quests":{"done":[]}}' where id = '${cg}'`);
+    pg.q(`insert into private.rt_active (account_id, character_id, at) values ('${ug}', '${cg}', now()) on conflict (account_id) do update set character_id = excluded.character_id, at = excluded.at`);
+    save(cg, ug, forged);
+    ok('prof sql: a GM\'s kit keeps another profession\'s skill', JSON.stringify(row(cg).world.hero.jobKit.warrior.skills) === JSON.stringify([hw, ha, 'charge']), row(cg).world.hero.jobKit.warrior);
+    const gl = learn(cg, ug, lesson.id);
+    ok(`prof sql: a GM learns another profession's skill (${lesson.id}: ${gl}), logged`, gl === 'NO_ERROR' && +pg.one(`select count(*) from private.admin_log where action = 'learn_job_skill_staff'`) >= 1, gl);
+  }
+}
+
+const needBrowser = ['window', 'arrows', 'party', 'shots', 'staff', 'prof'].some(want);
 if (needBrowser) {
   const srv = await serve(ROOT, PORT), browser = await browserUp();
   try {
@@ -254,6 +304,85 @@ if (needBrowser) {
       ok('party: on the member\'s page the heal and the blessing apply (the blessing clamped to +50%)', recv.healed > .19 && recv.power > 0 && recv.power <= recv.base * .51 + 1e-6, recv);
       ok('party: no page errors', errors.length === 0, errors.slice(0, 3));
       await page.context().close();
+    }
+
+    // ---------------------------------------------------------------------------------------------- prof (Roy r36): the game
+    if (want('prof')) {
+      const { page, errors } = await openGame(browser, PORT, { lvl: 40, label: 'prof' });
+      await quiet(page); await dark(page);
+      const W = { level: 40, active: 'warrior', jobs: { warrior: { level: 40, exp: 0, tier: 1, path: null, alloc: {}, frac: 0 } } };
+      await job(page, W);
+      const shop = await page.evaluate(async () => {
+        const g = __g, H = g.hero, ppl = g.jobPlaces.people.list, npc = (k) => ppl.find((p) => p.key === k).shop; H.items.drachma = 1e7;
+        H.skills = H.skills.filter((s) => g.skillEcon.source(s)?.src !== 'hall');
+        const tag = (o) => o.prof?.en || '';
+        const arc = g.shops.stock(npc('iphigenia')).filter((o) => o.kind === 'skill'), war = g.shops.stock(npc('enyo')).filter((o) => o.kind === 'skill');
+        const pick = arc[0], d0 = H.count('drachma'), r = g.shops.buy(npc('iphigenia'), pick.key), after = { has: H.skills.includes(pick.id), paid: d0 - H.count('drachma') };
+        const mine = war.find((o) => o.can), r2 = mine && g.shops.buy(npc('enyo'), mine.key);
+        // a stand-in trader (the one shop that sells skills of any job for relics): its skill offers obey the same rule
+        let trader = null; try { H.items.relic = 99; const t = g.shops.stock({ role: 'trader', place: 'prof_test', key: 'trader', S: { cx: 0, cz: 0 } }).filter((o) => o.kind === 'skill'); trader = t.map((o) => ({ id: o.id, can: o.can, blocked: o.profBlocked || null, tag: tag(o) })); } catch (e) { trader = String(e.message); }
+        // staff buy anything (a GM: staffrole.js)
+        const SR = await import('/js/online/staffrole.js'); SR.setStaffRole('gm');
+        const staffArc = g.shops.stock(npc('iphigenia')).filter((o) => o.kind === 'skill');
+        SR.setStaffRole(null);
+        // the outfitter: a job piece above level 10 carries its stat requirements
+        const lyk = g.shops.stock(npc('lykos')).filter((o) => (o.kind === 'weapon' || o.kind === 'gear') && o.reqs?.length);
+        return {
+          arc: arc.map((o) => ({ id: o.id, can: o.can, blocked: o.profBlocked, note: o.note?.en, tag: tag(o), he: o.prof?.he, es: o.prof?.es })), war: war.map((o) => ({ id: o.id, can: o.can, tag: tag(o) })),
+          r: r === false, after, mine: mine?.id, r2: !!r2, has2: !!mine && H.skills.includes(mine.id), trader, staffBlocked: staffArc.filter((o) => o.profBlocked).length, staffCan: staffArc.some((o) => o.can),
+          lyk: lyk.slice(0, 3).map((o) => ({ id: o.id, reqs: o.reqs })),
+        };
+      });
+      ok('prof: a warrior at the archer\'s trainer: every skill refused, "you can only learn skills of your own profession", each tagged "Archer · Job N"', shop.arc.length > 3 && shop.arc.every((o) => o.can === false && o.blocked === 'otherProf' && /only learn skills of your own profession/.test(o.note || '') && /^Archer · Job [IV]+/.test(o.tag)), shop.arc.slice(0, 3));
+      ok('prof: the tag in Hebrew and Spanish too (the job\'s names: קשתית / Arquera)', shop.arc.every((o) => /קשתית/.test(o.he || '') && /^Arquera · Trabajo/.test(o.es || '')), shop.arc[0]);
+      ok('prof: buy() refuses it: nothing learnt, nothing paid', shop.r && !shop.after.has && shop.after.paid === 0, shop.after);
+      ok('prof: her own trainer\'s skills are tagged "Warrior · Job I · Hoplite" and one is bought as before', shop.war.length > 3 && shop.war.every((o) => /^Warrior · Job [IV]+/.test(o.tag)) && shop.war.some((o) => /^Warrior · Job I · Hoplite$/.test(o.tag)) && shop.r2 && shop.has2, { war: shop.war.slice(0, 3), mine: shop.mine });
+      ok('prof: the trader\'s skills follow the rule too (another profession\'s refused, tagged)', Array.isArray(shop.trader) && shop.trader.every((o) => o.tag && (o.blocked !== 'otherProf' || o.can === false)), shop.trader);
+      ok('prof: staff (a GM) buy any profession\'s skill: nothing refused for the profession', shop.staffBlocked === 0 && shop.staffCan, { blocked: shop.staffBlocked, can: shop.staffCan });
+      ok('prof (Roy r36): Lykos\' warrior pieces above level 10 show their STR / DEX requirements', shop.lyk.length > 0 && shop.lyk.every((o) => o.reqs.some((x) => x.stat === 'str' && x.role === 'primary') && o.reqs.every((x) => typeof x.ok === 'boolean')), shop.lyk);
+      // jobless: a profession's skill cannot be bought before a profession
+      await job(page, { level: 40 });
+      const nj = await page.evaluate(() => { const g = __g, n = g.jobPlaces.people.list.find((p) => p.key === 'enyo').shop; return g.shops.stock(n).filter((o) => o.kind === 'skill').map((o) => ({ can: o.can, blocked: o.profBlocked })); });
+      ok('prof: no profession yet: a warrior skill is refused (noJob)', nj.length > 0 && nj.every((o) => o.can === false && o.blocked === 'noJob'), nj.slice(0, 2));
+      // the skills window and the bar's tooltip carry the tag
+      await job(page, W);
+      const sw = await page.evaluate(async () => {
+        const g = __g, H = g.hero; H.skills = [...new Set(['charge', 'pierce', ...H.skills])]; H.slots = ['pierce', 'charge', null, null, null, null];
+        if (!g.ui.skillsOpen) g.ui.onOpenSkills(); else g.ui.refreshSkills();
+        for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150));
+        document.querySelector('#skillwin .snode[data-id="pierce"]')?.click(); await new Promise((r) => setTimeout(r, 300));
+        const det = document.querySelector('#skillwin .skdet .proftag')?.textContent || '';
+        g.ui.closeSkills?.();
+        return { det, bar: g.ui.skillProfTag('pierce'), gen: g.ui.skillProfTag('charge') };
+      });
+      ok('prof: the skills window\'s detail shows the profession tag ("Warrior · Job I · Hoplite")', /^Warrior · Job I/.test(sw.det), sw);
+      ok('prof: the skill bar\'s tooltip tag; a skill of no profession says "General"', /^Warrior · Job I/.test(sw.bar) && sw.gen === 'General', sw);
+      ok('prof: no page errors', errors.length === 0, errors.slice(0, 3));
+      await page.context().close();
+      // the picture (SHOTS_PROF=dir): a warrior at the archer's trainer, her own skill's tag in the skills window beside it
+      if (process.env.SHOTS_PROF) {
+        const out = process.env.SHOTS_PROF; await mkdir(out, { recursive: true }).catch(() => {});
+        const { page: pp } = await openGame(browser, PORT, { lvl: 40, w: 1920, h: 1080, label: 'prof-shot', lang: 'en' });
+        try {
+          await quiet(pp); await gwait(pp, 1);
+          await job(pp, W);
+          await pp.evaluate(async () => {
+            const g = __g, H = g.hero; H.items.drachma = 250000; H.skills = ['charge', 'pierce', 'bluearc']; H.slots = ['pierce', 'bluearc', 'charge', null, null, null];
+            g.ui.onOpenSkills(); for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150));
+            document.querySelector('#skillwin .snode[data-id="pierce"]')?.click();
+            const n = g.jobPlaces.people.list.find((p) => p.key === 'iphigenia').shop;
+            g.ui.openShop(g.shops.state(n), { onBuy: (k) => g.shops.buy(n, k) });
+            await new Promise((r) => setTimeout(r, 600));
+            // side by side: the skills window to the left, the trainer's scroll to the right (both are dragged windows)
+            const sk = document.getElementById('skillwin'), sc = document.querySelector('#shop .qscroll');
+            if (sk) { sk.style.left = '16px'; sk.style.top = '60px'; sk.style.width = '1000px'; sk.style.height = '960px'; sk.style.transform = 'none'; }
+            if (sc) { sc.style.position = 'fixed'; sc.style.left = '1040px'; sc.style.top = '40px'; sc.style.transform = 'none'; }
+          });
+          await sleep(2500);
+          const b = await pp.screenshot({ timeout: 300000 }); await writeFile(path.join(out, 'en_skill_profession.png'), b); console.log('      shot en_skill_profession.png');
+        } catch (e) { console.log('      (prof shot', String(e.message).slice(0, 120) + ')'); }
+        await pp.context().close().catch(() => {});
+      }
     }
 
     // ---------------------------------------------------------------------------------------------- shots

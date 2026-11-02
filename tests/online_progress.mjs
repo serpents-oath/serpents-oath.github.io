@@ -273,11 +273,11 @@ try {
     await page.waitForFunction(() => __g.onlineStats.view().level === 3, null, { timeout: 60000 }).catch(() => {});
     const v = await page.evaluate(() => __g.onlineStats.view());
     ok('the stat points follow at once, no reload (level 3: ' + B.pointsTotal(3) + ' to spend)', v.level === 3 && v.unspent === B.pointsTotal(3), JSON.stringify(v));
-    // a jobless character's new points are placed for her at once, in the normal split (Roy 28.10, js/online/jobs.js autoAlloc:
-    // rpc auto_allocate_stats, balance.js normalSplitAdd its twin); the window opens on them all the same
-    const want = B.normalSplitAdd(3, {});
-    let al = null; for (let k = 0; k < 60; k++) { al = JSON.parse(q(`select alloc from public.characters where id = '${cD.id}'`)); if (B.spent(al) === B.pointsTotal(3)) break; await sleep(500); }
-    ok('the new points are placed at once (jobless: the normal split, on the server)', B.spent(al) === B.pointsTotal(3) && ['str', 'dex', 'vit'].every((k) => al[k] === want[k]), `${JSON.stringify(al)} want ${JSON.stringify(want)}`);
+    // Roy r36 ("it raises STR and DEX by itself, every time"): nothing places a jobless character's new points for her any more
+    // (the game used to ask rpc/auto_allocate_stats every 2 s; the server now refuses it: AUTO_ALLOC_OFF). They wait for her.
+    await sleep(6000);
+    const al = JSON.parse(q(`select alloc from public.characters where id = '${cD.id}'`));
+    ok('the new points wait for her: nothing spent by itself, on the server, 6 s on (Roy r36)', B.spent(al) === 0 && (await page.evaluate(() => __g.onlineStats.unspent)) === B.pointsTotal(3), JSON.stringify(al));
     await page.keyboard.press('KeyO'); await frames(page, 3);
     await frames(page, 2);
     await page.screenshot({ path: path.join(SHOTS, 'progress-levelup-stats.png'), timeout: 240000 });

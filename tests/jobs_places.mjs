@@ -78,6 +78,7 @@ if (want('sql')) {
     const c3 = pg.one(`select (public.create_character('Melite', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u3);
     pg.q(`update public.characters set level = 40 where id = '${c3}'`);
     const rv = () => +pg.one(`select rev from public.characters where id = '${c3}'`);
+    // (Roy r36: 20261120120000_stats_gear_skills.sql makes it refuse; this database stops at jobs_places, where it still worked)
     ok('sql (Roy 28.10): auto_allocate_stats spends a jobless character\'s 312 points (STR 246, DEX 46, VIT 20)', pg.err(`select public.auto_allocate_stats('${c3}', ${rv()})`, u3) === 'NO_ERROR' && (() => { const a = JSON.parse(pg.one(`select alloc from public.characters where id = '${c3}'`)); return a.str === 246 && a.dex === 46 && a.vit === 20; })());
     pg.q(`select public.job_advance('${c3}', 'archer', ${rv()})`, u3);
     ok('sql (Roy 28.10): with a job -> HAS_JOB (she spends her own points)', pg.err(`select public.auto_allocate_stats('${c3}', ${rv()})`, u3) === 'HAS_JOB');
@@ -89,7 +90,13 @@ if (want('sql')) {
     pg2.q(`update public.characters set level = 40 where id = '${b2}'`); pg2.q(`select public.job_advance('${b2}', 'warrior', (select rev from public.characters where id = '${b2}'))`, u4);
     pg2.migrate('20261102130000_jobs_places.sql');
     const a1 = JSON.parse(pg2.one(`select alloc from public.characters where id = '${b1}'`)), a2 = JSON.parse(pg2.one(`select alloc from public.characters where id = '${b2}'`)), want1 = B.normalSplitAdd(30, { vit: 40 });
-    ok('sql (Roy 28.10): the migration spends every existing jobless character\'s points once (her 40 VIT kept); a character with a job untouched', a1.str === want1.str && a1.dex === want1.dex && a1.vit === 40 + want1.vit && Object.values(a2).every((v) => v === 0), { a1, a2 });
+    ok('sql (Roy r36): the migration no longer spends anyone\'s points (pasting setup.sql again used to place every jobless character\'s new points)', a1.vit === 40 && B.spent(a1) === 40 && Object.values(a2).every((v) => v === 0), { a1, a2, was: want1 });
+    // and from 20261120120000_stats_gear_skills.sql on (every migration), auto_allocate_stats refuses everyone (an old page)
+    const pg3 = await startPg({ db: 'jobs_places_r36' });
+    const u5 = pg3.one(`insert into auth.users (email, raw_user_meta_data) values ('lete@x.invalid', '{"username":"lete"}') returning id`);
+    const c5 = pg3.one(`select (public.create_character('Lete', '{"body":"f","hair":"f_braids","skin":"skin_2","outfit":"f_white_dress","weapon":"sword"}'::jsonb)).id`, u5);
+    pg3.q(`update public.characters set level = 40 where id = '${c5}'`);
+    ok('sql (Roy r36): auto_allocate_stats -> AUTO_ALLOC_OFF on the full database, nothing spent', pg3.err(`select public.auto_allocate_stats('${c5}', (select rev from public.characters where id = '${c5}'))`, u5) === 'AUTO_ALLOC_OFF' && B.spent(JSON.parse(pg3.one(`select alloc from public.characters where id = '${c5}'`))) === 0);
   }
 }
 
@@ -138,13 +145,26 @@ if (want('game')) {
       const { page: pa, errors: ea, ctx: ca } = await openGame(browser, PORT, { lvl: 40, label: 'autoalloc' });
       await quiet(pa); await freshServer(pa, { lethe: 1 });
       const before = await pa.evaluate(() => ({ un: __g.onlineStats.unspent, job: __g.jobs.active }));
+      // Roy r36 ("it raises STR and DEX by itself, every time"): nothing spends a jobless character's points for her any more,
+      // not even with the old dev switch on; the stand-in refuses the old call as the server does (AUTO_ALLOC_OFF)
       await pa.evaluate(() => { __g.flags.autoAllocDev = true; });
-      await until(pa, () => __g.onlineStats.unspent === 0, null, 60000);
-      const aa = await pa.evaluate(async () => { const g = __g, S = g.onlineStats, B = await import('/js/online/balance.js'); return { un: S.unspent, alloc: S.alloc, power: g.hero.stats.power, lp: B.levelPower(g.hero.level) + (g.hero.bonus.power || 0), row: window.__dv.row.alloc }; });
-      ok('game (Roy 28.10): a jobless character\'s unspent points are spent at once in the normal split (STR, DEX, VIT), on the server too', before.un === 312 && !before.job && aa.un === 0 && aa.alloc.str === 246 && aa.alloc.dex === 46 && aa.alloc.vit === 20 && aa.row.str === 246, { before, aa });
-      ok('game (Roy 28.10): and she is as strong as the level\'s power (not weak)', Math.abs(aa.power - aa.lp) < .05, { power: aa.power, lp: aa.lp });
-      const lr = await pa.evaluate(async () => { const r = await __g.onlineStats.reset(); await new Promise((r2) => setTimeout(r2, 300)); return { ok: r.ok, un: __g.onlineStats.unspent }; });
-      ok('game (Roy 28.10): the free Water of Lethe still resets them', lr.ok && lr.un === 312, lr);
+      await sleep(6000);
+      const still = await pa.evaluate(async () => { const S = __g.onlineStats, r = await __g.jobs.autoAlloc({ force: true }), c = await S.call('auto_allocate_stats', {}); return { un: S.unspent, row: { ...window.__dv.row.alloc }, auto: r, code: c.code }; });
+      ok('game (Roy r36): a jobless character\'s points are never spent by themselves (6 s on, the page and the stand-in)', before.un === 312 && !before.job && still.un === 312 && Object.values(still.row).every((v) => v === 0) && still.auto === null && still.code === 'AUTO_ALLOC_OFF', { before, still });
+      // the stats window's "Recommended" offers her the normal split as a preview; only Confirm spends it
+      const rec = await pa.evaluate(async () => {
+        const g = __g, S = g.onlineStats, B = await import('/js/online/balance.js'); g.statsWin.open(); await new Promise((r) => setTimeout(r, 300));
+        const btn = document.querySelector('#statswin [data-a=rec]'); btn?.click(); await new Promise((r) => setTimeout(r, 200));
+        const pend = Object.fromEntries([...document.querySelectorAll('#statswin .srow')].map((r) => [r.dataset.k, +(r.querySelector('.val small')?.textContent || 0)]));
+        const un0 = S.unspent; document.querySelector('#statswin [data-a=confirm]')?.click();
+        for (let i = 0; i < 30 && S.unspent === un0; i++) await new Promise((r) => setTimeout(r, 100));
+        const out = { btn: !!btn, pend, want: B.normalSplitAdd(S.level, {}), un0, un: S.unspent, alloc: S.alloc, power: g.hero.stats.power, lp: B.levelPower(g.hero.level) + (g.hero.bonus.power || 0) };
+        g.statsWin.close(); return out;
+      });
+      ok('game (Roy r36): jobless, "Recommended" previews the normal split (STR 246, DEX 46, VIT 20) and saves nothing until Confirm', rec.btn && rec.un0 === 312 && rec.pend.str === 246 && rec.pend.dex === 46 && rec.pend.vit === 20, rec);
+      ok('game (Roy 28.10): confirmed, she is as strong as the level\'s power (not weak)', rec.un === 0 && rec.alloc.str === 246 && Math.abs(rec.power - rec.lp) < .05, { un: rec.un, power: rec.power, lp: rec.lp });
+      const lr = await pa.evaluate(async () => { const r = await __g.onlineStats.reset(); await new Promise((r2) => setTimeout(r2, 2500)); return { ok: r.ok, un: __g.onlineStats.unspent }; });
+      ok('game (Roy 28.10): the free Water of Lethe resets them, and they stay unspent (nothing puts them back)', lr.ok && lr.un === 312, lr);
       await pa.evaluate(() => { __g.flags.autoAllocDev = false; });
       const sh = await pa.evaluate(async () => {
         const g = __g, J = g.jobs, H = g.hero; await J.advance('warrior'); await new Promise((r) => setTimeout(r, 300));

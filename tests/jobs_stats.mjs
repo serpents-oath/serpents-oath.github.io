@@ -65,6 +65,12 @@ if (want('math')) {
   // 3.8
   const T38 = [[10, 12, 15], [50, 60, 75], [100, 120, 150], [150, 180, 225], [200, 240, 300], [300, 360, 450]];
   ok('math 3.8: the need table (1.2x, legendary 1.5x)', T38.every(([l, n, g]) => weaponNeed(l) === n && weaponNeed(l, true) === g));
+  // Roy r36 (MapleStory Classic): a job piece's primary-stat requirement, 5 a level above 10 (PROGRESSION.md's table)
+  const PRI = [[1, 0], [10, 0], [11, 5], [20, 50], [30, 100], [40, 150], [60, 250], [80, 350], [100, 450], [150, 700], [200, 950], [250, 1200], [300, 1450]];
+  ok('math r36: the primary requirement table (5 x (level - 10); legendary x1.25)', PRI.every(([l, n]) => B.primaryNeed(l) === n) && B.primaryNeed(40, true) === 188, PRI.map(([l]) => B.primaryNeed(l)));
+  ok('math r36: gearNeeds: the job\'s primary then its secondary (a mage: INT, LUK); nothing at item level 10 and under', JSON.stringify(B.gearNeeds(40, false, 'mage')) === JSON.stringify([{ stat: 'int', need: 150, role: 'primary' }, { stat: 'luk', need: 48, role: 'secondary' }]) && B.gearNeeds(10, false, 'warrior').length === 0 && B.gearNeeds(40, false, null).length === 0);
+  const fits = [10, 20, 40, 80, 150, 300].every((L) => { const tot = pointsTotal(L), rec = recommendedAdd(L, {}, 'archer'); return B.gearNeeds(L, false, 'archer').every((x) => rec[x.stat] >= x.need) && B.primaryNeed(L) < B.primaryNeed(L + 1) && B.primaryNeed(L) <= tot * .63; });
+  ok('math r36: the recommended split wears gear of her own level at every level; the primary need always grows and stays under 63% of her points', fits);
   // 3.11 the recommended split
   const ra = recommendedAdd(100, { str: 10 }, 'warrior');
   ok('math: recommended at 100 for a warrior: 75% STR, 17% DEX, the rest VIT, all spent', ra.str + 10 === 594 && ra.dex === 135 && ra.str + ra.dex + ra.vit + 10 === 792, ra);
@@ -192,13 +198,18 @@ if (want('game')) {
       const cand = Object.keys(W.WEAPONS).filter((id) => W.forgedWeapon(id) && J.weaponJob(id) === 'warrior' && W.itemLevel(W.forgedWeapon(id)) * 1.2 > 30 && W.itemLevel(W.forgedWeapon(id)) <= H.level && (W.forgedWeapon(id).specials || []).length).sort((a, b) => W.itemLevel(W.forgedWeapon(a)) - W.itemLevel(W.forgedWeapon(b)));
       const id = cand[0] || Object.keys(W.WEAPONS).find((id) => W.forgedWeapon(id) && J.weaponJob(id) === 'warrior' && W.itemLevel(W.forgedWeapon(id)) * 1.2 > 30 && W.itemLevel(W.forgedWeapon(id)) <= H.level);
       out.id = id; out.prev = H.weapon; if (!id) return out;
-      H.addWeapon(id); g.player.equip(id); await new Promise((r) => setTimeout(r, 300));
+      // Roy r36 (MapleStory): under its requirements it cannot be put on (canWield false: the satchel locks it and names the reason) ...
+      H.addWeapon(id); out.reqs = J.gearReqs(id); out.can = H.canWield(id); out.why = H.lockText?.(id)?.en || null;
+      const inv = g.invData().weapons.find((w) => w.id === id); out.locked = !!inv?.locked; out.lockWhy = inv?.lockWhy?.en || null; out.invReqs = inv?.reqs;
+      // ... and one she already wears (made before the rule, or after a Water of Lethe) stays on, weak: 50%, no specials
+      g.player.equip(id); await new Promise((r) => setTimeout(r, 300)); out.kept = H.weapon === id; out.canNow = H.canWield(id);
       out.need = J.weaponNeed(); out.weak = J.weaponWeak(); out.mul = J.hitMul({}); out.skillMul = J.hitMul({ skill: true }); out.specialsOff = J.specialsOff();
       out.inv = g.invData().weapons.find((w) => w.id === id)?.weak;
       out.toast = [...document.querySelectorAll('.toast, #toast, .toasts *')].map((e) => e.textContent).join(' | ').slice(0, 300);
       return out;
     });
-    ok('game 3.8: a warrior weapon over her DEX: weak, 50% (basic and skills), its specials off', !!weak.id && weak.weak && weak.mul === .5 && weak.skillMul === .5 && weak.specialsOff, weak);
+    ok('game (Roy r36): a warrior weapon over her DEX cannot be put on: canWield false, locked in the satchel with "Can\'t equip: requires DEX n", its requirements (STR met, DEX not)', !!weak.id && weak.can === false && weak.locked && /Can't equip: requires .*DEX \d+/.test(weak.why || '') && weak.lockWhy === weak.why && weak.invReqs?.some((x) => x.stat === 'dex' && !x.ok) && weak.invReqs?.some((x) => x.stat === 'str' && x.ok), { can: weak.can, locked: weak.locked, why: weak.why, reqs: weak.reqs });
+    ok('game 3.8: worn already (before the rule): stays on, weak, 50% (basic and skills), its specials off', !!weak.id && weak.kept && weak.canNow && weak.weak && weak.mul === .5 && weak.skillMul === .5 && weak.specialsOff, weak);
     ok('game 3.8: the satchel marks it ("Needs DEX n")', /Needs DEX \d+/.test(weak.inv || ''), weak.inv);
     await keyTo(page, 'KeyI', 'inventory', invOpen); await sleep(900);
     const red = await page.evaluate((id) => { const c = document.querySelector('.bcell.weak, .pdslot.weak'); return { any: !!c, n: document.querySelectorAll('.bcell.weak, .pdslot.weak').length, inv: !!__g.ui.invOpen, state: __g.state, talking: !!__g.ui.talking, modal: !!__g.ui.modal, cut: !!__g.cutscene, act: document.activeElement?.tagName + '#' + (document.activeElement?.id || '') + '.' + (document.activeElement?.className || '') }; }, weak.id);

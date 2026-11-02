@@ -23,10 +23,10 @@ import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { SKILLS, WEAPONS, forgedWeapon, itemLevel, GEAR } from '../weapons.js';
 import { catOf, CATS } from '../catalog.js';
-import { expFor, MAX_LEVEL } from '../rpg.js';
+import { expFor, MAX_LEVEL, Hero } from '../rpg.js';
 import { TEMPLE_PRICE } from '../skillcat.js';
 import { QUESTS } from '../quests.js';
-import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, evadeChance, pointsTotal } from './balance.js';
+import { JOB_STATS, JOB_IDS, TIER_LEVEL, ADVANCE_PRIMARY, SECOND_OATH_LEVEL, levelPower, weaponNeed, gearNeeds, evadeChance, pointsTotal } from './balance.js';
 import { JOB_SKILLS } from './jobskills.js';
 import { questOnly } from './questskills.js'; // (Roy 30.10: a job quest's gift has no price: the mobility skills)
 import { SWITCH_SKILL as SW, defineSwitchSkill } from './jobswitch.js'; // Roy 1.11: Switch Main as a skill on the bar (jobswitch.js)
@@ -68,8 +68,10 @@ export const JX = {
     arrows: L('צריך חצים: שימי חצים ביד השנייה.', 'Needs arrows: put arrows in your off hand.', 'Necesitas flechas: ponlas en la otra mano.'),
   },
   weak: L('הנשק דורש {stat} {n} (יש לך {have}): הוא עובד ב־50% ובלי האפקטים שלו.', 'This weapon needs {stat} {n} (you have {have}): it works at 50% and without its effects.', 'Esta arma requiere {stat} {n} (tienes {have}): funciona al 50% y sin sus efectos.'),
-  autoAlloc: L('הנקודות שלך חולקו כרגיל (STR, DEX, VIT). רוצה אחרת? מי לתה מאפסים אותן (O).', 'Your points were placed the usual way (STR, DEX, VIT). Want them otherwise? The Water of Lethe resets them (O).', 'Tus puntos se repartieron como siempre (STR, DEX, VIT). ¿Los quieres de otra forma? El Agua del Leteo los reinicia (O).'),
   weakShort: L('דורש {stat} {n}', 'Needs {stat} {n}', 'Requiere {stat} {n}'),
+  // Roy r36 (MapleStory): a job's own piece asks for her stats; under them it cannot be put on
+  reqLock: L('אי אפשר ללבוש: דורש {list}', "Can't equip: requires {list}", 'No se puede equipar: requiere {list}'),
+  reqHead: L('דרישות', 'Requires', 'Requisitos'),
   otherLevel: L('ה{job} שלך הגיע לרמה {n} (+{p} נקודות).', 'Your {job} reached level {n} (+{p} points).', 'Tu {job} llegó al nivel {n} (+{p} puntos).'),
   switched: L('עכשיו את {title}, רמה {n}.', 'You are now a {title}, level {n}.', 'Ahora eres {title}, nivel {n}.'),
   noSwitch: {
@@ -115,6 +117,27 @@ export const JX = {
 };
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const STAT_AB = { str: 'STR', dex: 'DEX', int: 'INT', luk: 'LUK' };
+
+// Roy r36: the requirement gate on the Hero (online only: installJobs runs only online). canWield / canWear say no to a job
+// piece she does not meet, so every way a PLAYER puts a piece on (the satchel's Equip, a drag onto her, a shop's "put it on")
+// refuses it with the reason (lockText). A piece already on her (worn, or a shield put away by the hands rule) is never
+// refused or taken off; the game's own changes (a job's starter weapon at the oath, a remembered gear set coming back on a
+// Switch Main) are not player choices and still go through.
+let CUR_JOBS = null, reqPatched = false;
+function patchHeroReqs() {
+  if (reqPatched) return; reqPatched = true;
+  const P = Hero.prototype, cw0 = P.canWield, cr0 = P.canWear, lt0 = P.lockText;
+  const worn = (h, id) => h.weapon === id || Object.values(h.gear || {}).includes(id) || h.stowedShield === id;
+  const blocked = (h, id) => !!CUR_JOBS && !worn(h, id) && CUR_JOBS.equipBlocked(id, h);
+  P.canWield = function (id) { return cw0.call(this, id) && !blocked(this, id); };
+  P.canWear = function (id) { return cr0.call(this, id) && !blocked(this, id); };
+  // why canWield / canWear said no when the level is not the reason (main.js's satchel toast, the item card's foot)
+  P.lockText = function (id) {
+    const it = forgedWeapon(id) || GEAR[id];
+    if (CUR_JOBS && it && (this.noLocks || itemLevel(it) <= this.level) && blocked(this, id)) { const list = CUR_JOBS.reqText(id); return { he: fmt(JX.reqLock.he, { list }), en: fmt(JX.reqLock.en, { list }), es: fmt(JX.reqLock.es, { list }) }; }
+    return lt0 ? lt0.call(this, id) : null;
+  };
+}
 
 export function weaponJob(id) {
   const w = forgedWeapon(id); if (!w) return null;
@@ -233,24 +256,13 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     if (!other || other.job !== sj || tot(x) > tot(other)) other = { job: sj, level: x.level, exp: x.exp, frac: x.frac || 0 };
   };
   J.onRow = () => { if (H) { refreshAll(); } };
-  // Roy 28.10 (via the coordinator): "existing beta characters and any jobless character with unspent points get their stat
-  // points auto-allocated in the normal split (the split that reproduces today's level power, per spec 3.7), so they aren't
-  // weak; they can still reset with the free Water of Lethe". The server does the split (rpc auto_allocate_stats, the
-  // migration 20261102130000_jobs_places.sql; balance.js normalSplitAdd is its twin); a dev start spends by hand (tests) unless
-  // g.flags.autoAllocDev or force
-  let autoBusy = false, autoT = 0, autoSaid = false;
-  J.autoAlloc = async ({ force = false } = {}) => {
-    if (autoBusy || !H || job() || !S?.bound || !S.hasJobs || S.unspent <= 0) return null;
-    if (S.local && !force && !g.flags?.autoAllocDev) return null;
-    autoBusy = true;
-    try {
-      const r = await S.call('auto_allocate_stats', {});
-      if (r.ok) { H.clamp?.(); refreshAll(); if (!autoSaid) { autoSaid = true; toast(t(JX.autoAlloc), 6000); } }
-      return r;
-    } finally { autoBusy = false; }
-  };
-  // (every 2 s of real time: a server call's cadence, not the game's clock, which a slow frame or Ctrl's x1.5 stretches)
-  g.updaters?.push({ fn: () => { const now = performance.now(); if (now - autoT < 2000 || g.state !== 'play') return; autoT = now; J.autoAlloc(); } });
+  // Roy 28.10 asked for the beta's jobless characters to get their points placed once in the normal split (the migration
+  // 20261102130000_jobs_places.sql did that pass on the live database). The game then kept asking the server for it every 2 s
+  // (rpc auto_allocate_stats), so every new level's points, and every point a Water of Lethe gave back, went into STR, DEX and
+  // VIT by themselves. Roy r36: "The STATS system doesn't work: it raises STR and DEX by itself, every time". The points are
+  // the player's alone now: nothing spends them for her (the stats window's "Recommended" offers the normal split to a
+  // jobless character, as a preview she confirms), and the server refuses the old call (20261120120000_stats_gear_skills.sql).
+  J.autoAlloc = async () => null; // (kept for an older caller; it never spends anything)
 
   // ---------------------------------------------------------------- hits, weapons, evasion
   J.weaponJob = weaponJob; J.weaponFits = weaponFits; J.jobHasWeapons = jobHasWeapons;
@@ -259,12 +271,36 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     const j = job(), w = forgedWeapon(id); if (!j || !w || !weaponFits(id, j)) return null;
     const k = JOB_STATS[j].secondary; return { stat: k, need: Math.ceil(weaponNeed(itemLevel(w), w.rarity === 'legendary') * (J.needMul?.(id) || 1)), have: (S.alloc[k] | 0) + (J.gearStat?.(k) || 0) }; // (needMul: the Bow of Odysseus asks twice; gearStat: a charm's LUK, jobarms.js)
   };
-  J.weaponWeak = (id = H?.weapon) => { const n = J.weaponNeed(id); return !!n && n.have < n.need; };
+  J.weaponWeak = (id = H?.weapon) => { const n = J.weaponNeed(id); return (!!n && n.have < n.need) || (!!id && !!forgedWeapon(id) && !J.reqsMet(id)); };
   // the off hand of the job (spec 3.8: "every weapon and off hand of a job"; 6.1: shield / arrows / charm / focus): marked red in
   // the satchel when its secondary-stat need is not met
   const offNeed = (id) => { const j = job(), G = GEAR[id]; if (!j || G?.slot !== 'shield' || offJob(id) !== j) return null; const k = JOB_STATS[j].secondary; return { stat: k, need: weaponNeed(itemLevel(G), G.rarity === 'legendary'), have: (S.alloc[k] | 0) + (J.gearStat?.(k) || 0) }; };
-  J.gearWeak = (id) => { const n = offNeed(id); return !!n && n.have < n.need; };
-  J.weakText = (id) => { const n = J.weaponNeed(id) || (J.gearWeak(id) ? offNeed(id) : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : ''; };
+  J.gearWeak = (id) => { const n = offNeed(id); return (!!n && n.have < n.need) || (!!GEAR[id] && !J.reqsMet(id)); };
+  J.weakText = (id) => {
+    const miss = (J.gearReqs(id) || []).filter((x) => !x.ok); // (every stat she is under, the primary first)
+    if (miss.length) return miss.map((x) => fmt(t(JX.weakShort), { stat: x.ab, n: x.need })).join(' · ');
+    const n = J.weaponNeed(id) || (J.gearWeak(id) ? offNeed(id) : null); return n ? fmt(t(JX.weakShort), { stat: STAT_AB[n.stat], n: n.need }) : '';
+  };
+  // Roy r36 (MapleStory Classic): a job's own weapon or off hand asks for the job's PRIMARY stat as well as its secondary
+  // (balance.js gearNeeds: primary 5 a level above 10, secondary 1.2 a level). Under them it cannot be put on (the satchel
+  // says what is missing); a piece she already wears when she falls under them (made before this rule, or after a Water of
+  // Lethe) stays on, and works at 50% without its specials until she meets them (the old rule, spec 3.8). Another job's
+  // piece is unchanged (x.6, no skills); a jobless character and staff have no requirements.
+  // gearReqs(id): null (no requirements) or [{ stat, ab, need, have, ok, role }]
+  const pieceJob = (id) => (forgedWeapon(id) ? weaponJob(id) : GEAR[id]?.slot === 'shield' ? offJob(id) : null);
+  J.gearReqs = (id) => {
+    const j = job(); if (!j || !id || pieceJob(id) !== j) return null;
+    const it = forgedWeapon(id) || GEAR[id]; if (!it) return null;
+    const list = gearNeeds(itemLevel(it), it.rarity === 'legendary', j, forgedWeapon(id) ? J.needMul?.(id) || 1 : 1);
+    if (!list.length) return null;
+    return list.map((x) => { const have = (S.alloc[x.stat] | 0) + (J.gearStat?.(x.stat) || 0); return { ...x, ab: STAT_AB[x.stat], have, ok: have >= x.need }; });
+  };
+  J.reqsMet = (id) => !(J.gearReqs(id) || []).some((x) => !x.ok);
+  J.reqText = (id) => (J.gearReqs(id) || []).filter((x) => !x.ok).map((x) => `${x.ab} ${x.need}`).join(', ');
+  // may she put this on now? (false only for a job piece whose requirements she does not meet; staff and the MAX code: always)
+  J.equipBlocked = (id, hero = H) => !!hero && !hero.noLocks && !g.staffWardrobe?.() && !J.reqsMet(id);
+  CUR_JOBS = J;
+  patchHeroReqs();
   J.offJob = () => { const j = job(); return !!j && !!H && !weaponFits(H.weapon, j) && !g.staffWardrobe?.(); }; // (STAFF: every weapon is a GM's / an admin's own, online/staff.js)
   // the multiplier on a hit (main.js hitEnemy and skillcore.js's damage over time, through g.statDamage)
   J.hitMul = (x = {}) => {
@@ -275,7 +311,7 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     else if (j === 'mage' && !x.skill) k = ratio;                         // a mage's basic blow: INT does not touch it (3.4)
     if (J.weaponWeak()) {                                                 // a job weapon over her secondary stat: 50% (3.8)
       k *= .5;
-      if (weakToastFor !== H.weapon) { weakToastFor = H.weapon; const n = J.weaponNeed(); toast(fmt(t(JX.weak), { stat: STAT_AB[n.stat], n: n.need, have: n.have }), 5000); }
+      if (weakToastFor !== H.weapon) { weakToastFor = H.weapon; const n = (J.gearReqs(H.weapon) || []).find((x) => !x.ok) || J.weaponNeed(); if (n) toast(fmt(t(JX.weak), { stat: STAT_AB[n.stat], n: n.need, have: n.have }), 5000); }
     }
     return k;
   };

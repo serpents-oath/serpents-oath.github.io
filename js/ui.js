@@ -1603,6 +1603,7 @@ export function createUI(root) {
       const wrong = !!(s.wrongWeapon ?? !needsOk(s.needs, ui.weaponStyle)), n = Array.isArray(s.needs) ? s.needs[0] : s.needs;
       const cdLeft = (s.cd || 0) * (s.cdTotal || 0), state = wrong ? ['bad', t(UI.wrongWeapon)] : cdLeft > 0 ? ['cool', fmt(t(UI.skTipCool), { n: cdLeft.toFixed(1) })] : s.noMana ? ['bad', t(UI.noMana)] : ['ok', t(UI.skTipReady)];
       html = `<div class="tt-h"><b style="color:${esc(s.color || '#f2cf72')}">${esc(label(s.name))}</b><kbd>${esc(k)}</kbd></div>`
+        + (ui.skillProfTag && s.id ? `<div class="tt-prof">${esc(ui.skillProfTag(s.id))}</div>` : '') // (BETA ONLINE, Roy r36: the skill's profession)
         + `<div class="tt-t${n && wrong ? ' bad' : ''}">${esc(s.ult ? t(UI.skTipUlt) : n ? fmt(t(UI.needs), { x: t(UI.needsKind[n]) || n }) : t(UI.skTipAny))}</div>`
         + (s.desc ? `<p>${esc(label(s.desc))}</p>` : '')
         + `<div class="tt-n">${s.mana ? `<span class="m">${esc(s.mana)} ${esc(t(UI.mana))}</span>` : ""}<span>${esc(t(UI.cooldown))} ${esc(s.cdTotal != null ? +(+s.cdTotal).toFixed(1) : '—')}${esc(t(UI.sec))}</span>${s.power && !s.ult ? `<span>${esc(t({ he: 'עוצמה', en: 'Power' }))} ×${esc(s.power.toFixed(1))}</span>` : ''}</div>`
@@ -2798,7 +2799,9 @@ export function createUI(root) {
     const sh0 = all.find((x) => x.cat === 'shield' && x.eq);
     const ld = wsec && !e.eq && (sh0 || e.cat === 'shield') ? loadoutCmp(e, all, true) : '';
     const spec = e.src === 'weapon' && !e.info?.familyPassive ? o.specialText ?? (o.special && (o.special.he || o.special.en) ? o.special : null) : null; // (a catalog weapon's special is its family passive, shown above)
-    const foot = e.locked ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></p>`
+    // BETA ONLINE (Roy r36, MapleStory): a job piece's stat requirements, each met (plain) or not (red); the primary first
+    const rq = Array.isArray(o.reqs) && o.reqs.length ? `<p class="tt-reqs"><span>${tx(UI.requires)}:</span>${o.reqs.map((x) => `<b class="${x.ok ? 'ok' : 'no'}" dir="ltr">${esc(x.ab)} ${esc(x.need)}</b>`).join('')}</p>` : '';
+    const foot = e.locked ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(o.lockWhy && !(e.req > lvl) ? t(o.lockWhy) : e.req ? fmt(t(UI.needLevel), { n: e.req }) : t(UI.locked))}</span></p>`
       : e.unowned ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${tx(IX.notOwned)}</span></p>`
       : e.weak ? `<p class="tt-foot warn">${ico('lock', 1)}<span>${esc(e.weak)} · 50%</span></p>` // (BETA ONLINE JOBS, spec 3.8: under the job's secondary-stat need)
       : `<p class="tt-foot">${e.eq ? `${ico('check', 1)}<span>${tx(UI.equipped)} · ${tx(slotOfEntry(e) === 'main' ? IX.tipMain : IX.tipOff)}</span>` : `<span>${tx(IX.tipEquip)}</span>`}
@@ -2809,7 +2812,7 @@ export function createUI(root) {
       ${wsec ? handsBlock(e, all, true) : hand && !mount ? `<p class="tt-hand">${ico('shield', 1)}<span>${tx(hand)}</span></p>` : ''}
       ${o.element ? `<p class="tt-perk">${ico(ELEM_ICON[o.element] || 'star', 1)}<span>${tx(UI.elements[o.element] || o.element)}</span></p>` : ''}
       ${spec ? `<p class="tt-perk">${ico('star', 1)}<span><b>${tx(UI.special)}:</b> ${tx(spec)}</span></p>` : ''}
-      ${o.desc || e.info?.desc ? `<p class="tt-desc">${tx(e.info?.desc || o.desc)}</p>` : ''}${foot}`;
+      ${o.desc || e.info?.desc ? `<p class="tt-desc">${tx(e.info?.desc || o.desc)}</p>` : ''}${rq}${foot}`;
   }
   // a set: its pieces worn, the bonus now, the passive, the next threshold (catalog.js setStatus, worked out by main.js)
   function setTip(e) {
@@ -3358,7 +3361,7 @@ export function createUI(root) {
     };
     det.innerHTML = `
       <div class="dhead"><span class="bigic" style="--rc:${esc(s.color || '#d29a3a')}"><span class="tic" ${skIcon(s, cat)}></span></span>
-        <div><h3 class="nm">${tx(s.name)}</h3><div class="tags"><span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
+        <div><h3 class="nm">${tx(s.name)}</h3><div class="tags">${ui.skillProfTag ? `<span class="proftag">${esc(ui.skillProfTag(s.id))}</span>` : ''}<span style="--bc:${B.color}" class="brtag">${tx(B.name)}</span>${ULT}<span class="minlv${lv > d.level ? ' low' : ''}">${esc(fmt(t(UI.minLevel), { n: lv }))}</span></div></div></div>
       <p class="sstate st-${TV ? TV.cls(state) : state}">${ico(state === 'learned' ? 'check' : state === 'ready' ? 'star' : 'lock', 1)}<span>${esc(stTxt)}</span></p>
       ${TV ? TV.reqHtml(s.id) : reqs ? `<div class="sreq"><span>${tx(IX.path)}:</span>${reqs}</div>` : n?.start ? `<div class="sreq"><span>${tx(IX.firstNode)}</span></div>` : ''}
       ${s.desc ? `<p class="desc">${tx(s.desc)}</p>` : ''}
@@ -3506,8 +3509,11 @@ export function createUI(root) {
     const price = (p) => p.map((c) => `<span class="coin"><i class="tic" ${iconAttr(c.icon, c.id, 'diamond')}></i><b>${esc(c.n)}</b><span class="sr">${tx(c.name)}</span></span>`).join('');
     const shopTags = (f) => {
       const d = f.kind === 'weapon' || f.kind === 'gear' ? itemOf(f.id) : null, mn = f.min || (d ? itemLevel(d) : 0), r = rar(f.rarity);
-      if (!d && !f.min) return '';
-      return `<span class="tags shoptags">${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}</span>`;
+      // BETA ONLINE (Roy r36): a skill's profession (online/skillprof.js), red when it is not hers; a job piece's stat requirements
+      const pf = f.prof ? `<span class="proftag${f.profBlocked ? ' no' : ''}">${tx(f.prof)}</span>` : '';
+      const rq = Array.isArray(f.reqs) ? f.reqs.map((x) => `<span class="reqtag${x.ok ? '' : ' no'}" dir="ltr">${esc(x.ab)} ${esc(x.need)}</span>`).join('') : '';
+      if (!d && !f.min && !pf) return '';
+      return `<span class="tags shoptags">${pf}${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}${rq}</span>`;
     };
     const draw = (focusKey) => {
       const top = offersEl.scrollTop;

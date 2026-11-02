@@ -167,6 +167,7 @@ export const UI = {
   use: { he: 'להשתמש', en: 'Use' },
   minLevel: { he: 'רמה מינימלית {n}', en: 'Min. level {n}' },
   needLevel: { he: 'דרושה רמה {n}', en: 'Requires level {n}' },
+  requires: { he: 'דרישות', en: 'Requires', es: 'Requisitos' }, // (BETA ONLINE, Roy r36: a job piece's stat requirements in its tooltip)
   dmg: { he: 'נזק', en: 'Damage' },
   speed: { he: 'מהירות', en: 'Speed' },
   reach: { he: 'טווח', en: 'Reach' },
