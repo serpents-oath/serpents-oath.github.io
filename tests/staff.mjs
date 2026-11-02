@@ -352,7 +352,13 @@ if (want('select')) {
       for (let k = 0; k < 16; k++) { P.t = t0 + k / 16 * 2 * Math.PI / SP.SEL_WING.rate; SP.poseAt(r, P.s, 1); r.root.updateMatrixWorld(true); const inv = r.root.matrixWorld.clone().invert();
         for (const p of r.wings) p.traverse((o) => { if (!o.isMesh || o.userData.outline) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox; for (let q = 0; q < 8; q++) { v.set(q & 1 ? bb.max.x : bb.min.x, q & 2 ? bb.max.y : bb.min.y, q & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld).applyMatrix4(inv); m = Math.max(m, Math.abs(v.x)); } }); }
       P.t = t0; P.fixedT = fx; return +m.toFixed(3); });
-    const lean = (() => { const r = H.rig(3); return { ground: !!r._ground, sweep: r.wings.map((p) => +Math.abs(p.rotation.y).toFixed(2)) }; })();
+    // (v5: "the folded wings must show on BOTH sides of the back") how far each folded wing reaches out to its own side of her middle
+    const lean = (() => { const r = H.rig(3); r.root.updateMatrixWorld(true); const inv = r.root.matrixWorld.clone().invert(), mx = r.wingMount.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv).x;
+      // each folded wing's reach past her back's middle, to the left and to the right (in her frame)
+      const xs = r.wings.map((p) => { let lo = 0, hi = 0; p.traverse((o) => { if (!o.isMesh || o.userData.outline) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox;
+        for (let q = 0; q < 8; q++) { v.set(q & 1 ? bb.max.x : bb.min.x, q & 2 ? bb.max.y : bb.min.y, q & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld).applyMatrix4(inv); lo = Math.min(lo, v.x - mx); hi = Math.max(hi, v.x - mx); } }); return [+lo.toFixed(2), +hi.toFixed(2)]; });
+      const side = [Math.max(...xs.map((x) => -x[0])), Math.max(...xs.map((x) => x[1]))].map((x) => +x.toFixed(2)); // (how far wing reaches out on the left, and on the right)
+      return { ground: !!r._ground, sweep: r.wings.map((p) => +Math.abs(p.rotation.y).toFixed(2)), side, xs }; })();
     const inkOf = () => { const fz = document.querySelector('#title .kfrieze'); if (!fz?.width) return 0; const d = fz.getContext('2d').getImageData(0, 0, fz.width, fz.height).data; let n = 0; for (let k = 3; k < d.length; k += 4) if (d[k] > 0) n++; return n / (d.length / 4); };
     for (let i = 0; i < 40 && !inkOf(); i++) await new Promise((r) => setTimeout(r, 250)); // (the emblem's art loads once)
     const fz = document.querySelector('#title .kfrieze'), ink = inkOf();
@@ -361,9 +367,9 @@ if (want('select')) {
     return { look: scr, a, b, c, win, reach, half: SP.SEL_WING.half, lean, cap: SP.SEL_WING.cap, dbg: { rm: matchMedia('(prefers-reduced-motion: reduce)').matches, hidden: document.hidden, conn: window.__S.state.loaded } };
   });
   ok('select: a hero without wings stands on her plinth', sel.a[0].fly === false && sel.a[0].knee < .6 && sel.a[0].stage === '', sel.a[0]);
-  ok('select: a hero on flight wings flies: lifted off the plinth (her knees ~.4 m higher)', sel.a[1].fly === true && sel.a[1].bodyY > .3 && sel.a[1].knee > sel.a[0].knee + .25, sel.a[1]);
+  ok('select: a hero on flight wings flies: lifted off the plinth (her knees ~.3 m higher; v5: a little lower than in the world)', sel.a[1].fly === true && sel.a[1].bodyY > .2 && sel.a[1].knee > sel.a[0].knee + .25, sel.a[1]);
   ok('select: the Seraph flies too, on its own wider canvas', sel.a[2].fly === true && sel.a[2].knee > sel.a[0].knee + .25 && sel.a[2].stage === 'winged' && sel.a[1].stage === 'winged', sel.a[2]);
-  ok('select: a winged hero leaning on its column stands on its plinth, its wings folded close down its back (Roy 2.11)', sel.a[3].fly === false && sel.c[3].fly === false && sel.a[3].knee < .6 && sel.lean.ground && sel.lean.sweep.every((y) => y > 1.3), [sel.a[3], sel.lean]);
+  ok('select: a winged hero leaning on its column stands on its plinth, its wings folded back and down, showing on both sides of her back (Roy 2.11, v5)', sel.a[3].fly === false && sel.c[3].fly === false && sel.a[3].knee < .6 && sel.lean.ground && sel.lean.sweep.every((y) => y > .6 && y < 1.2) && sel.lean.side.every((x) => x > .45), [sel.a[3], sel.lean]);
   ok('select: a flying pair never reaches over the hero beside it, at any point of its stroke (Roy 2.11)', sel.reach.every((m) => m > .3 && m <= sel.half), [sel.reach, sel.half]);
   ok('select: their wings beat (the idle moves them)', [1, 2].every((i) => [[sel.a, sel.b], [sel.b, sel.c], [sel.a, sel.c]].some(([p, q]) => p[i].wz.some((z, k) => Math.abs(z - q[i].wz[k]) > .01))), [sel.a, sel.b, sel.c].map((s) => s.map((x) => [x.t, x.wz])).concat([sel.dbg]));
   ok('select: the great wings are brought within the bay (drawn size at most the cap)', sel.a[2].span <= sel.cap + 1e-6 && sel.a[1].span <= sel.cap + 1e-6, [sel.a[2].span, sel.a[1].span]);

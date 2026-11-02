@@ -1,4 +1,4 @@
-// The launcher's first page (Roy 30.10): sign in, create an account, Google / Facebook, forgot password, finish your
+// The launcher's first page (Roy 30.10): sign in, create an account, Google (v5: no Facebook), forgot password, finish your
 // account, and the Terms / Privacy reader. It draws what main.js reports in model.account (lib/account.js view()) and
 // sends named actions (window.soLauncher.auth). Every rule is checked here for quick messages (rules.js) and again in
 // main.js and on the server. Nothing from the network goes in as markup (textContent only).
@@ -103,7 +103,8 @@
     const social = () => alt.append(el('div', { class: 'g-or' }, el('span', { text: T.g_or })),
       el('div', { class: 'g-social' },
         el('button', { type: 'button', class: 'g-soc google', 'data-p': 'google', onclick: () => oauth('google') }, el('i', { class: 'g-soc-ico', 'aria-hidden': 'true' }), el('span', { text: T.g_google })),
-        el('button', { type: 'button', class: 'g-soc facebook', 'data-p': 'facebook', onclick: () => oauth('facebook') }, el('i', { class: 'g-soc-ico', 'aria-hidden': 'true' }), el('span', { text: T.g_facebook }))));
+        // (Roy 2.11, v5: no Facebook sign-in; Google and email only)
+        ));
     if (p === 'checking') {
       h.textContent = T.g_checking; sub.textContent = a.username ? fill(T.g_finish_who, { who: a.username }) : '';
       form.append(el('div', { class: 'g-spin', 'aria-hidden': 'true' }));
@@ -381,7 +382,7 @@
       key = k; curPage = p; build(p);
       if (wasIn || p !== 'checking') { const f = $('#g-form .g-fld.bad input, #g-form .g-otp-d:not([disabled]), #g-form .g-in:not([disabled]), #g-form .g-go'); if (f && !document.querySelector('#lmodal:not([hidden]), #legal:not([hidden])')) f.focus(); }
     }
-    // busy: every control waits; Google / Facebook: the browser is open
+    // busy: every control waits; Google: the browser is open
     const busy = !!(a && a.busy);
     for (const c of document.querySelectorAll('#g-card button, #g-card input, #g-card select')) c.disabled = busy || (c.closest('.g-birth') && !!(a.need && a.need.birthDate));
     // a page drawn while busy (its fields disabled) gets its focus once the wait is over
@@ -396,7 +397,7 @@
     $('#g-wait').hidden = !waiting;
     if (waiting) {
       $('#g-wait-h').textContent = T.g_oauth_wait;
-      $('#g-wait-p').textContent = fill(T.g_oauth_wait_p, { provider: a.oauth === 'google' ? 'Google' : 'Facebook' });
+      $('#g-wait-p').textContent = fill(T.g_oauth_wait_p, { provider: 'Google' });
       $('#g-wait-cancel').disabled = false; $('#g-wait-cancel').textContent = T.g_cancel;
     }
     if (a && a.notice && !msg && (p === 'signin') && T['ae_' + a.notice]) showMsg(T['ae_' + a.notice], a.notice === 'SIGNED_OUT' ? 'ok' : 'err');

@@ -14,13 +14,13 @@ const flexOf = (p) => {
 };
 // (prefers-reduced-motion: the wing's own life is kept subtle, a third of it; the select draws its heroes still then)
 const REDUCED = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
-export function wingFlex(p, phase, amp) {
+export function wingFlex(p, phase, amp, spread = 0) { // spread 0..1: the fan held wide open (the select's revelation)
   const F = flexOf(p); if (!F) return;
   if (REDUCED) amp *= .33;
   const c = Math.cos(phase), s = Math.sin(phase);
   F.f.rotation.y = F.y0 + amp * .13 * c; F.f.rotation.z = F.z0 + amp * .07 * s;
   for (const [o, X, fl] of F.list) {
-    o.rotation.y = X.r0 + X.d * amp * .2 * -Math.cos(phase - X.lag);
+    o.rotation.y = X.r0 + X.d * (amp * .2 * -Math.cos(phase - X.lag) + spread * .45);
     if (fl) fl.rotation.z = (X.fk || 0) * amp * Math.sin(phase - X.lag - .5);
   }
 }

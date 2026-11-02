@@ -111,6 +111,7 @@ export function visitKinds(n, rnd = Math.random) {
 export function initSelectPose(r, { id = '', slot = 0, kind } = {}) {
   const h = hash(id + ':t');
   r._sp = { kind: kind || visitKinds(slot + 1)[slot], s: null, want: 0, t: (h % 1000) / 1000 * 7, held: null, grab: null, off: false };
+  r._hoverK = SEL_HOVER; // (models.js hoverRig: the select's fliers float a little lower than in the world)
   r._sp.base = inHands(r).map((w) => ({ W: w.W, pos: w.W.position.clone(), q: w.W.quaternion.clone() })); // (as held: play and lean move it about in the hand)
   const t = +param('selposet'); if (Number.isFinite(t) && param('selposet') != null) r._sp.t = t, r._sp.fixedT = true;
   return r._sp;
@@ -322,11 +323,27 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
 // stroke (its own life included) and drawn at the size whose widest moment reaches at most `half` metres either side of
 // the hero's middle (sanctuary.js sets it from the bay: a bay less the half-width of the hero beside it), so no pair, at
 // no point of its beat, crosses into the next bay's hero.
-export const SEL_WING = { cap: 1.45, sweep: .6, lift: .4, beat: .22, sweepBeat: .1, rate: 3.6, half: 1, foldSweep: 1.42, foldLift: .12 };
+// (v5, Roy 2.11: "the folded wings must show on BOTH sides of her back"): leaning, the pair folds back and down along her
+// back but not straight back (foldSweep a little under a right angle), so a folded wing's edge shows beside her on either side
+// v5 (Roy's sheet): the Seraph (her harness marked userData.seraph) beats slower and fuller (seraphRate, seraphBeat), and
+// now and then holds a revelation: the six wings spread wide and open, facing out, still, then back into the stroke (REVEAL)
+export const SEL_WING = { cap: 1.45, sweep: .6, lift: .4, beat: .22, sweepBeat: .1, rate: 3.6, half: 1, foldSweep: .78, foldLift: -.46,
+  seraphRate: .6, seraphBeat: 1.8, seraphLiftBeat: .5, seraphSweep: .36, seraphLift: .02, revSweep: .12, revLift: .06 };
+export const SEL_HOVER = .74; // (v5, Roy 2.11: "lower the flight a bit"): the select's heroes float at this share of the game's height
+export const REVEAL = { every: 15, from: 9.6, full: 10.8, hold: 13.2, end: 14.4 }; // (seconds into each cycle of the select's own time)
+const revealAt = (t) => { const c = ((t + 3) % REVEAL.every + REVEAL.every) % REVEAL.every; return smooth(REVEAL.from, REVEAL.full, c) * (1 - smooth(REVEAL.hold, REVEAL.end, c)); };
+const REDUCED = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
+const isSeraph = (r) => !!r.wingMount?.userData.seraph;
+// the pair at stroke phase ph with the revelation rev (0..1) mixed in by k (1: set outright)
+function strokeAt(r, p, ph, rev, k = 1) {
+  const sx = p.userData.wing, ser = isSeraph(r), bk = ser ? SEL_WING.seraphBeat : 1, b = Math.sin(ph) * (1 - rev);
+  const sw = (ser ? SEL_WING.seraphSweep : SEL_WING.sweep) + b * SEL_WING.sweepBeat * bk, li = (ser ? SEL_WING.seraphLift : SEL_WING.lift) + b * SEL_WING.beat * (ser ? SEL_WING.seraphLiftBeat : 1); // (the Seraph's X spread flatter behind her, level, so it reads from the front)
+  mix(p.rotation, 'y', sx * (sw + (SEL_WING.revSweep - sw) * rev), k); mix(p.rotation, 'z', sx * (li + (SEL_WING.revLift - li) * rev), k);
+}
 // the stroke: the wing highest at sin(phase) = 1; down it comes forward a little (sweep less), up it goes back. wingFlex
 // (wingflex.js) adds the wing's own life on the same phase: the tip trailing, the feathers (the Seraph's blades) opening on
 // the downstroke and closing on the upstroke. Under reduced motion the select draws them still (P.t does not run)
-export const selPhase = (P) => (P?.t || 0) * SEL_WING.rate;
+export const selPhase = (P, r) => (P?.t || 0) * SEL_WING.rate * (r && isSeraph(r) ? SEL_WING.seraphRate : 1);
 const _wv = new THREE.Vector3(), _wi = new THREE.Matrix4();
 // the widest the pair reaches from her middle (metres), the wings as they are now
 function wingReach(r) {
@@ -342,9 +359,9 @@ function wingReach(r) {
 export function selWingFit(r) {
   if (r._selFit) return r._selFit;
   const keep = r.wings.map((p) => [p.rotation.y, p.rotation.z]); let m = 0;
-  for (let i = 0; i < 12; i++) {
-    const ph = i / 12 * Math.PI * 2, b = Math.sin(ph);
-    for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y = sx * (SEL_WING.sweep + b * SEL_WING.sweepBeat); p.rotation.z = sx * (SEL_WING.lift + b * SEL_WING.beat); wingFlex(p, ph, 1); }
+  for (let i = 0; i < (isSeraph(r) ? 14 : 12); i++) { // (the Seraph's revelation, spread wide, measured too)
+    const ph = i / 12 * Math.PI * 2, rev = i >= 12 ? 1 : 0;
+    for (const p of r.wings) { strokeAt(r, p, ph, rev); wingFlex(p, ph, 1 - rev * .8, rev * .3); }
     m = Math.max(m, wingReach(r));
   }
   r.wings.forEach((p, i) => { p.rotation.y = keep[i][0]; p.rotation.z = keep[i][1]; });
@@ -352,7 +369,7 @@ export function selWingFit(r) {
 }
 function selectWings(r, P, w) {
   if (!r.wings?.length) return;
-  const ph = selPhase(P), b = Math.sin(ph);
+  const ph = selPhase(P, r), rev = isSeraph(r) && !REDUCED ? revealAt(P.t || 0) * w : 0;
   let fresh = false;
   for (const p of r.wings) {
     const s0 = p.userData.selS ??= p.scale.x, inner = Math.abs(p.children[0]?.scale.x || 1);
@@ -365,9 +382,9 @@ function selectWings(r, P, w) {
     // standing (leaning on the column, r._ground): folded close down the back, swept straight back and tips low, so only
     // their edges show past her (Roy 2.11: "spread wings against a wall look silly"); the fold opens as she takes off
     if (r._ground || (r.wingFlight !== false && w < .99)) { const f = 1 - w; mix(p.rotation, 'y', sx * SEL_WING.foldSweep, f); mix(p.rotation, 'z', sx * SEL_WING.foldLift, f); }
-    if (w < .01) { wingFlex(p, ph, 0); continue; }
-    mix(p.rotation, 'y', sx * (SEL_WING.sweep + b * SEL_WING.sweepBeat), w); mix(p.rotation, 'z', sx * (SEL_WING.lift + b * SEL_WING.beat), w);
-    wingFlex(p, ph, w);
+    if (w < .01) { wingFlex(p, ph, 0, isSeraph(r) ? -.3 : 0); continue; } // (folded, the Seraph's X closes up too)
+    strokeAt(r, p, ph, rev, w);
+    wingFlex(p, ph, w * (1 - rev * .8), rev * .3 - (1 - w) * .3);
   }
 }
 export const isFlying = (r) => !!(r?.wings?.length && r.wingFlight !== false && (r._hw || 0) > .5);

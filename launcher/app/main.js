@@ -90,7 +90,7 @@ function start() {
   const account = new Account({
     auth,
     vault: createVault({ file: path.join(STATE_DIR, 'account.dat'), safeStorage }),
-    // Google / Facebook open in the player's own browser (never inside the launcher); a test run "clicks through" instead
+    // Google opens in the player's own browser (never inside the launcher); a test run "clicks through" instead
     openUrl: (u) => (env('SO_LAUNCHER_FAKE_BROWSER') ? net.fetch(u).then((r) => r.text()) : shell.openExternal(u)),
     legal: LEGAL,
     // test runs only (with the fake Supabase): a short "send a new code" wait, and the return ports the test may use

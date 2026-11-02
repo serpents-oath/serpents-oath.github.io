@@ -115,7 +115,7 @@
     if (f.acceptTerms !== true) out.acceptTerms = 'REQUIRED';
     return out;
   }
-  // "finish your account": the username only when the account has none yet (a first Google / Facebook sign-in)
+  // "finish your account": the username only when the account has none yet (a first Google sign-in)
   function finishProblems(f, { needUsername = false, needInvite = false } = {}, today) {
     const out = {};
     const put = (k, v) => { if (v) out[k] = v; };

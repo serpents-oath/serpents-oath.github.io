@@ -95,12 +95,12 @@ const genderRow = (page) => page.evaluate(() => {
 // else its poster; as it is: no blur, nothing laid over it but a faint shade at the top and the foot), the sign-in card
 // (80% opaque, the video showing through), and top right the crest and the name only (no tagline, no panel, no frame)
 const brand = (page) => page.evaluate(() => {
-  const bp = document.querySelector('.g-brand'), b = bp.getBoundingClientRect(), bs = getComputedStyle(bp), h = document.querySelector('.g-logotype').getBoundingClientRect();
+  // (Roy 2.11, v5) no logotype over the video: the Medusa emblem, small, in the card above its heading
+  const ce = document.querySelector('#g-card > img.g-crest'), h = ce.getBoundingClientRect(), gh = document.querySelector('#g-h').getBoundingClientRect();
   const g = document.querySelector('#g-bg'), gv = document.querySelector('#g-bg-v'), gs = getComputedStyle(g), vs = getComputedStyle(gv), r = gv.getBoundingClientRect();
   const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, card = getComputedStyle(document.querySelector('#g-card'));
   const alpha = +(/rgba\([^)]*,\s*([\d.]+)\)/.exec(card.backgroundColor) || [])[1] || 1;
-  return { tag: !!document.querySelector('.g-brand .g-tag, .g-brand [data-t=g_tagline]'), texts: [...document.querySelectorAll('.g-brand p')].map((p) => p.textContent), logo: (() => { const i = document.querySelector('.g-brand img.g-logotype'); return !!i && i.complete && i.naturalWidth > 0 && /logotype\.png/.test(i.src); })(), tbarTxt: document.querySelector('#tbar').innerText.replace(/\s+/g, ' ').trim(), tbarBg: getComputedStyle(document.querySelector('#tbar')).backgroundImage, panel: !!document.querySelector('#g-cine, .g-cine'),
-    frameless: bs.boxShadow === 'none' && bs.backgroundImage === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor), crestW: h.width, crestTop: h.top - b.top,
+  return { brandGone: !document.querySelector('.g-brand, .g-logotype'), crest: !!ce && ce.complete && ce.naturalWidth > 0 && /medusa-emblem\.png/.test(ce.src), crestH: h.height, crestAbove: h.bottom <= gh.top + 1, tbarTxt: document.querySelector('#tbar').innerText.replace(/\s+/g, ' ').trim(), tbarBg: getComputedStyle(document.querySelector('#tbar')).backgroundImage, panel: !!document.querySelector('#g-cine, .g-cine'),
     bg: { fixed: gs.position === 'fixed', poster: /val-cinematic\.jpg/.test(gs.backgroundImage), paused: gv.paused, t: gv.currentTime, src: gv.currentSrc, still: g.classList.contains('still'), shown: vs.display !== 'none',
       sources: [...gv.querySelectorAll('source')].map((s) => s.getAttribute('src')).join(), muted: gv.muted, loop: gv.loop, fit: vs.objectFit, filter: vs.filter, covers: r.left <= 0 && r.top <= 0 && r.right >= W && r.bottom >= H,
       vw: gv.videoWidth, vh: gv.videoHeight, dur: +gv.duration.toFixed(1) },
@@ -112,10 +112,10 @@ const HAS_CLIP = fs.existsSync(path.join(APP, 'ui', 'assets', 'val-cinematic.web
 // the same everywhere (the launcher's --g, 16 px)
 const grid = (page) => page.evaluate(() => {
   const R = (q) => document.querySelector(q).getBoundingClientRect();
-  const c = R('#g-card'), b = R('.g-brand'), h = R('.g-logotype'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
-  const m = [c.left, c.top - t.bottom, f.top - c.bottom, b.top - t.bottom, W - b.right].map((x) => Math.round(x * 10) / 10);
+  const c = R('#g-card'), t = R('#tbar'), f = R('.bbar'), W = document.documentElement.clientWidth;
+  const m = [c.left, c.top - t.bottom, f.top - c.bottom].map((x) => Math.round(x * 10) / 10);
   const near = (a, b) => Math.abs(a - b) <= 1;
-  return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && b.left - c.right > 8 && near(h.top, b.top) && b.height < (f.top - t.bottom) * .7, m, cw: c.width | 0, brand: [b.left | 0, b.top | 0, b.width | 0, b.height | 0] };
+  return { ok: m.every((x) => near(x, 16)) && c.width >= 439 && c.width <= 621 && c.right < W / 2, m, cw: c.width | 0 };
 });
 // the launcher's own screen after sign-in: the same outer margins
 const mainGrid = (page) => page.evaluate(() => {
@@ -165,9 +165,9 @@ try {
   ({ app, page } = await launch(ud));
   a = await onPage(page, 'signin');
   check('first page: a fresh launcher opens on the sign-in page, the launcher itself hidden', a.gate && !a.main && !a.logout);
-  check('first page: Google and Facebook, Forgot password, Remember me (on by default)', await page.evaluate(() => !!document.querySelector('#g-alt .g-soc.google') && !!document.querySelector('#g-alt .g-soc.facebook') && !!document.querySelector('#g-form .g-forgot') && document.querySelector('#gf-remember').checked));
+  check('first page: Google (no Facebook: Roy 2.11, v5), Forgot password, Remember me (on by default)', await page.evaluate(() => !!document.querySelector('#g-alt .g-soc.google') && !document.querySelector('#g-alt .g-soc.facebook') && !/facebook/i.test(document.querySelector('#g-card').textContent) && !!document.querySelector('#g-form .g-forgot') && document.querySelector('#gf-remember').checked));
   const lay = () => page.evaluate(() => {
-    const c = document.querySelector('#g-card').getBoundingClientRect(), b = document.querySelector('.g-brand').getBoundingClientRect();
+    const c = document.querySelector('#g-card').getBoundingClientRect(), b = { left: document.documentElement.clientWidth / 2 };
     const f = document.querySelector('#g-form .g-forgot')?.getBoundingClientRect(), r = document.querySelector('#g-form .g-toreg')?.getBoundingClientRect();
     return { left: c.right <= b.left, tabs: !!document.querySelector('#g-tabs, .g-tab[data-v]'), formDir: getComputedStyle(document.querySelector('#g-form')).direction,
       reg: !!r && !!f && r.top >= f.bottom - 1 && Math.abs(r.right - f.right) <= 1, regText: document.querySelector('#g-form .g-switch')?.textContent || '' };
@@ -176,7 +176,7 @@ try {
   check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
   check('first page: says where "remember me" keeps the session', /secure storage|this computer/i.test(a.store), a.store);
   let br = await brand(page);
-  check('brand: top right only Roy\'s logotype image (no text, no crest), no panel, no frame; the title bar empty and see-through over the video', !br.tag && br.texts.length === 0 && br.logo && br.frameless && !br.panel && br.crestW >= 200 && br.crestTop <= 1 && br.tbarBg === 'none' && !/Serpent|Launcher/i.test(br.tbarTxt), JSON.stringify({ texts: br.texts, logo: br.logo, frameless: br.frameless, panel: br.panel, w: br.crestW | 0, tbar: br.tbarTxt, tbg: br.tbarBg }));
+  check('brand (Roy 2.11, v5): no logotype over the video; the Medusa emblem in the card above the heading, in proportion (56-96 px tall); the title bar empty and see-through over the video', br.brandGone && br.crest && br.crestAbove && br.crestH >= 55 && br.crestH <= 97 && !br.panel && br.tbarBg === 'none' && !/Serpent|Launcher/i.test(br.tbarTxt), JSON.stringify({ crest: br.crest, h: br.crestH | 0, above: br.crestAbove, gone: br.brandGone, panel: br.panel, tbar: br.tbarTxt, tbg: br.tbarBg }));
   check('cinematic: behind the whole window (fixed, covering it, object-fit cover, as it is: no blur), muted, looping, the .webm then the .mp4, the poster under it', br.bg.fixed && br.bg.covers && br.bg.fit === 'cover' && br.bg.filter === 'none' && br.bg.poster && br.bg.muted && br.bg.loop && br.bg.sources === 'assets/val-cinematic.webm,assets/val-cinematic.mp4', JSON.stringify(br.bg));
   check('card: a dark glass, 80% opaque (Roy: "a bit transparent, about 20%, no more"), the video softened behind it', Math.abs(br.card.alpha - 0.8) < 0.011 && br.card.glass, JSON.stringify(br.card));
   if (HAS_CLIP) {
@@ -202,7 +202,7 @@ try {
   check('sign in: a wrong password is refused with a message', a.page === 'signin' && /err/.test(a.kind) && a.msg.length > 5, a.msg);
 
   await page.click('#g-form .g-toreg'); a = await onPage(page, 'register');
-  check('register: "Already have an account? Sign in" at the top, the form still on the left', await page.evaluate(() => /Already have an account\?\s*Sign in/.test(document.querySelector('#g-form .g-switch-top')?.textContent || '') && document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left));
+  check('register: "Already have an account? Sign in" at the top, the form still on the left', await page.evaluate(() => /Already have an account\?\s*Sign in/.test(document.querySelector('#g-form .g-switch-top')?.textContent || '') && document.querySelector('#g-card').getBoundingClientRect().right <= document.documentElement.clientWidth / 2));
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   let g = await genderRow(page);
   check('register (en): Male | Female on one line, exactly as wide as "Other / prefer not to say"', g.ok, g.detail);
@@ -438,14 +438,14 @@ try {
   ({ app, page } = await launch(ud, { lang: 'he', env: { SO_LAUNCHER_TEST_RESEND_MS: '' } })); // (the real minute: the code page's shots show it)
   a = await onPage(page, 'signin');
   check('Hebrew: the sign-in page, in Hebrew, its text right to left (the page itself stays dir ltr: never mirrored)', a.dir === 'ltr' && (await page.evaluate(() => getComputedStyle(document.querySelector('#g-h')).direction)) === 'rtl' && /[֐-׿]/.test(await page.textContent('#g-h')));
-  const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left,
+  const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.documentElement.clientWidth / 2,
     formDir: getComputedStyle(document.querySelector('#g-form')).direction, reg: document.querySelector('#g-form .g-switch')?.textContent || '' }));
   check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'ltr' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
   const grs = await grid(page);
   check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
   const brh = await brand(page);
-  check('Hebrew: the logotype top right, no tagline, the cinematic behind the whole window', !brh.tag && brh.texts.length === 0 && brh.logo && brh.frameless && !brh.panel && brh.bg.fixed && brh.bg.covers, JSON.stringify({ texts: brh.texts, panel: brh.panel }));
+  check('Hebrew: the Medusa emblem in the card above the heading, no logotype, the cinematic behind the whole window', brh.brandGone && brh.crest && brh.crestAbove && !brh.panel && brh.bg.fixed && brh.bg.covers, JSON.stringify({ crest: brh.crest, above: brh.crestAbove, panel: brh.panel }));
   await page.click('#g-form .g-toreg'); await onPage(page, 'register');
   await page.fill('#g-form input[name=password]', 'Gorgon-shield-77'); await sleep(150);
   const gh = await genderRow(page);

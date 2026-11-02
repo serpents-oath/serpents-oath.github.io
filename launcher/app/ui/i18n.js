@@ -216,7 +216,7 @@ window.SO_TEXT.es = {
   units: ['B', 'KB', 'MB', 'GB'],
 };
 
-// ---------- the account (Roy 30.10): the sign-in page, register, Google / Facebook, finish your account, forgot password,
+// ---------- the account (Roy 30.10): the sign-in page, register, Google (v5: no Facebook), finish your account, forgot password,
 // the terms reader, the footer's Log out. ae_<CODE>: an action's error; fe_<CODE>: a field's problem (account.js). ----------
 Object.assign(window.SO_TEXT.en, {
   g_new_here: 'New here?', g_register_link: 'Create an account', g_have_account: 'Already have an account?', g_signin_link: 'Sign in',
@@ -224,7 +224,7 @@ Object.assign(window.SO_TEXT.en, {
   g_title_register: 'Create your account', g_sub_register: 'One account for BETA ONLINE and everything that comes next.',
   g_identifier: 'Username or email', g_password: 'Password', g_remember: 'Remember me',
   g_store_os: 'Stays signed in on this computer, protected by your system\'s secure storage.', g_store_file: 'Stays signed in on this computer (kept in the launcher\'s folder). Don\'t use it on a shared computer.',
-  g_forgot_link: 'Forgot password?', g_signin_btn: 'SIGN IN', g_or: 'or', g_google: 'Continue with Google', g_facebook: 'Continue with Facebook',
+  g_forgot_link: 'Forgot password?', g_signin_btn: 'SIGN IN', g_or: 'or', g_google: 'Continue with Google',
   g_invite: 'Invitation code', g_invite_hint: '8 letters and digits, from the person who invited you. Capitals, no spaces.',
   fe_INVITE_FORMAT: 'The code has 8 letters and digits.', ae_INVITE_REQUIRED: 'An invitation code is required.', ae_INVITE_INVALID: 'That invitation code is not valid, or it was already used.',
   g_username: 'Username', g_username_hint: '3–16 letters, digits or _, starting with a letter', g_email: 'Email', g_password2: 'Confirm password',
@@ -273,7 +273,7 @@ Object.assign(window.SO_TEXT.he, {
   g_title_register: 'יצירת חשבון', g_sub_register: 'חשבון אחד ל-BETA ONLINE ולכל מה שיבוא אחריו.',
   g_identifier: 'שם משתמש או אימייל', g_password: 'סיסמה', g_remember: 'זכור אותי',
   g_store_os: 'נשארים מחוברים במחשב הזה, בהגנת האחסון המאובטח של מערכת ההפעלה.', g_store_file: 'נשארים מחוברים במחשב הזה (נשמר בתיקיית המשגר). לא במחשב משותף.',
-  g_forgot_link: 'שכחתם סיסמה?', g_signin_btn: 'כניסה', g_or: 'או', g_google: 'המשך עם Google', g_facebook: 'המשך עם Facebook',
+  g_forgot_link: 'שכחתם סיסמה?', g_signin_btn: 'כניסה', g_or: 'או', g_google: 'המשך עם Google',
   g_invite: 'קוד הזמנה', g_invite_hint: '8 אותיות וספרות מהמזמין/ה שלכם. אותיות גדולות, בלי רווחים.',
   fe_INVITE_FORMAT: 'הקוד בן 8 אותיות וספרות.', ae_INVITE_REQUIRED: 'צריך קוד הזמנה.', ae_INVITE_INVALID: 'קוד ההזמנה לא תקין או שכבר נוצל.',
   g_username: 'שם משתמש', g_username_hint: 'בין 3 ל-16 אותיות, ספרות או _, מתחיל באות', g_email: 'אימייל', g_password2: 'אימות סיסמה',
@@ -322,7 +322,7 @@ Object.assign(window.SO_TEXT.es, {
   g_title_register: 'Crea tu cuenta', g_sub_register: 'Una cuenta para BETA ONLINE y todo lo que venga después.',
   g_identifier: 'Usuario o correo', g_password: 'Contraseña', g_remember: 'Recordarme',
   g_store_os: 'Sigues conectado en este ordenador, protegido por el almacenamiento seguro del sistema.', g_store_file: 'Sigues conectado en este ordenador (se guarda en la carpeta del lanzador). No lo uses en un ordenador compartido.',
-  g_forgot_link: '¿Olvidaste la contraseña?', g_signin_btn: 'ENTRAR', g_or: 'o', g_google: 'Continuar con Google', g_facebook: 'Continuar con Facebook',
+  g_forgot_link: '¿Olvidaste la contraseña?', g_signin_btn: 'ENTRAR', g_or: 'o', g_google: 'Continuar con Google',
   g_invite: 'Código de invitación', g_invite_hint: '8 letras y cifras, de quien te invitó. Mayúsculas, sin espacios.',
   fe_INVITE_FORMAT: 'El código tiene 8 letras y cifras.', ae_INVITE_REQUIRED: 'Hace falta un código de invitación.', ae_INVITE_INVALID: 'Ese código de invitación no es válido o ya se usó.',
   g_username: 'Usuario', g_username_hint: '3–16 letras, cifras o _, empezando por una letra', g_email: 'Correo electrónico', g_password2: 'Confirmar contraseña',
