@@ -13,6 +13,7 @@
 // Its size and place: geo { tx, sy, k, hill } (the middle, the top of the steps, the scale: k = 1 is a bay of 40 pixels
 // and columns of 110; hill: set into a hillside, Roy 26.10: "as if part of the mountain").
 import { paletteAt, lightAt } from '../homescene.js';
+import { EMBLEM_DATA } from './emblemdata.js';
 
 export const W = 640, H = 360;
 // where Val stands on the home screen, in these pixels: the middle of her figure and the soles of her boots
@@ -58,7 +59,7 @@ export function templeBox(g = GEO) {
 // moon is on and from above, its raised parts catching the light, its far edges in shadow, a soft shadow cast into the
 // sunk panel. The frieze is too fine for the temple's 640 x 360 pixels, so the carvings are drawn on a canvas of their own
 // laid over the frieze at four times that (frieze: the canvas; sanctuary.js), in the same hour's light.
-export const EMBLEM_SRC = new URL('../../img/medusa-emblem.png', import.meta.url).href;
+export const EMBLEM_SRC = EMBLEM_DATA; // (inlined: the launcher's build has no import.meta.url, and new URL() on it threw at load)
 const FQ = 4; // the frieze canvas's pixels per temple pixel
 let emblemImg = null, emblemP = null; // (the art, once loaded; the promise of it)
 const emblemLoad = () => emblemP ||= new Promise((res) => { const im = new Image(); im.onload = () => res(emblemImg = im); im.onerror = () => res(null); im.src = EMBLEM_SRC; });
