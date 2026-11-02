@@ -45,6 +45,22 @@ const STATE_DIR = path.join(app.getPath('userData'), 'launcher');
 const ICON = path.join(__dirname, process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const log = (...a) => { if (DEV || process.argv.includes('--verbose')) console.log('[launcher]', ...a); };
 
+// GPU (02.11, a friend's RTX 5070 Ti at ~70 FPS): on a laptop with two GPUs (Optimus / hybrid), run the GPU process on the
+// discrete one, as a game should; the page's WebGL powerPreference 'high-performance' alone is not enough on Windows, where
+// Chromium otherwise takes the system's default adapter (often the integrated one). No effect with one GPU; must be set
+// before the app is ready. --integrated-gpu on the command line keeps the default (battery). Vsync stays on (no
+// disable-gpu-vsync / disable-frame-rate-limit): the game never draws faster than the screen refreshes.
+if ((process.platform === 'win32' || process.platform === 'darwin') && !process.argv.includes('--integrated-gpu')) app.commandLine.appendSwitch('force_high_performance_gpu');
+// V-Sync (02.11, Roy: "see FPS above the refresh rate for comparison"): the game's Settings > Display "Unlimited (no
+// V-Sync)" (js/vsync.js, opt-in, default off) is kept here in launcher/gpu.json. Chromium reads these switches only as the
+// app starts, so a change takes effect at the next start: when the game window closes with a change pending, the launcher
+// restarts itself (see gw 'closed'), and the next Play runs with it. Off: no vsync and no frame rate limit, for the game
+// and the launcher window alike (frames can tear; the GPU runs flat out).
+const GPU_FILE = path.join(STATE_DIR, 'gpu.json');
+const gpuPrefs = (() => { try { return { vsync: JSON.parse(fs.readFileSync(GPU_FILE, 'utf8')).vsync !== false }; } catch { return { vsync: true }; } })();
+const VSYNC_ON = gpuPrefs.vsync; // this run's (the switches below), whatever is chosen later
+if (!VSYNC_ON) { app.commandLine.appendSwitch('disable-gpu-vsync'); app.commandLine.appendSwitch('disable-frame-rate-limit'); }
+
 if (!app.requestSingleInstanceLock()) { app.quit(); } else { start(); }
 
 function start() {
@@ -354,6 +370,8 @@ function start() {
       coordinator.gameClosed(null);
       if (launcherWin && !launcherWin.isDestroyed()) { if (launcherWin.isMinimized()) launcherWin.restore(); launcherWin.show(); }
       if (applyRelease) { const r = applyRelease; applyRelease = null; r(); }
+      // V-Sync changed in the game: the switches need a fresh process; restart the launcher now (nothing else running)
+      else if (gpuPrefs.vsync !== VSYNC_ON && !jobAbort && !quitting) { log('vsync', gpuPrefs.vsync, '-> restarting the launcher'); quitting = true; app.relaunch(); app.exit(0); }
     });
     watchHercules(st.installDir, marker, gameMode);
     try { await gw.loadURL(GAME_URL); } catch (e) { log('loadURL', e.message); /* did-fail-load reports it */ }
@@ -766,6 +784,16 @@ function start() {
     if (what === 'shown' && !launchRec.badge.shown) launchRec.badge = { ...launchRec.badge, shown: true, shownAt: Date.now() };
     else if (what === 'done') launchRec.badge = { ...launchRec.badge, doneAt: Date.now() };
     model.launch = { ...model.launch, badge: launchRec.badge }; push();
+  });
+  // the refresh rate of the screen the game window is on (the F3 performance overlay, js/perfhud.js: is the frame rate the screen's?)
+  ipcMain.handle('game:displayHz', (e) => { if (!fromGame(e) || gameWin.isDestroyed()) return null; try { return screen.getDisplayMatching(gameWin.getBounds()).displayFrequency || null; } catch { return null; } });
+  // V-Sync (js/vsync.js): this run's and the chosen one; the choice goes to launcher/gpu.json for the next start
+  ipcMain.on('game:vsync', (e) => { e.returnValue = fromGame(e) ? { on: VSYNC_ON, want: gpuPrefs.vsync } : null; });
+  ipcMain.handle('game:setVsync', async (e, on) => {
+    if (!fromGame(e)) return null;
+    gpuPrefs.vsync = on !== false;
+    try { await fs.promises.mkdir(STATE_DIR, { recursive: true }); await fs.promises.writeFile(GPU_FILE, JSON.stringify({ vsync: gpuPrefs.vsync })); } catch (err) { log('gpu.json', err.message); }
+    return { on: VSYNC_ON, want: gpuPrefs.vsync };
   });
   ipcMain.on('game:initialDisplay', (e, full) => { if (fromGame(e) && full) gameWin.setFullScreen(true); });
 
