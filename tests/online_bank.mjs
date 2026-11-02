@@ -36,10 +36,10 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || 
 // ---------------------------------------------------------------- the stand-in server (the SQL, in JavaScript)
 const ID = '00000000-0000-4000-8000-0000000000b1';
 const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dress', 'leather_chiton', 'dark_chiton', 'quest_scroll']);
-const srv = { rev: 0, world: { hero: {} }, bank: [], inCompanion: false, calls: [] };
+const srv = { rev: 0, world: { hero: {} }, bank: [], coins: 0, purse: 0, inCompanion: false, calls: [] };
 const err = (c) => ({ __err: c });
 const cap = (k) => (k === 'i' ? 9999 : 999);
-const view = () => ({ slots: 10, items: srv.bank.map((x) => ({ ...x })).sort((a, b) => a.slot - b.slot) });
+const view = () => ({ slots: 10, items: srv.bank.map((x) => ({ ...x })).sort((a, b) => a.slot - b.slot), drachma: srv.coins });
 function put(k, id, n) {
   let left = n; const plan = srv.bank.map((x) => ({ ...x }));
   for (const s of plan.filter((x) => x.kind === k && x.id === id && x.n < cap(k)).sort((a, b) => a.slot - b.slot)) { const p = Math.min(left, cap(k) - s.n); s.n += p; left -= p; }
@@ -57,6 +57,11 @@ function rpc(fn, a) {
   if (fn === 'save_character_world') { if (a.p_rev !== srv.rev) return err('STALE_REV'); srv.world = a.p_world; srv.rev++; return srv.rev; }
   if (fn === 'rt_hello') return srv.inCompanion ? err('CHARACTER_IN_COMPANION') : err('KEY_INVALID');
   if (fn === 'bank_get') return view();
+  if (fn === 'bank_take_drachma') { // 20261119120000_bank_companion.sql: the Companion's coin vault into the character's purse
+    if (a.p_char !== ID) return err('NOT_FOUND'); if (srv.inCompanion) return err('CHARACTER_IN_COMPANION');
+    if (!(a.p_n >= 1)) return err('BANK_INVALID'); if (srv.coins < a.p_n) return err('NOT_ENOUGH');
+    srv.coins -= a.p_n; srv.purse += a.p_n; return { drachma: srv.purse, bank: view() };
+  }
   if (fn === 'bank_deposit' || fn === 'bank_withdraw') {
     const { p_kind: k, p_id: id, p_n: n } = a, dep = fn === 'bank_deposit';
     if (!['i', 'w', 'g'].includes(k) || !/^[A-Za-z0-9_@.:-]{1,80}$/.test(id || '') || !(n >= 1) || n > cap(k)) return err('BANK_INVALID');
@@ -243,6 +248,18 @@ lay.en = await page.evaluate(() => { __rt.layer.bank.close(); return null; }); /
 ok('g. Hebrew panel: ltr window, Hebrew title and "מקומות"', lay.he.dir === 'ltr' && /בנק החשבון/.test(lay.he.txt) && /מקומות/.test(lay.he.txt), lay.he);
 ok('g. Spanish panel: "Banco de la cuenta", "espacios"', /Banco de la cuenta/.test(lay.es.txt) && /espacios/.test(lay.es.txt), lay.es);
 ok('g. the grids sit at the same place in Hebrew and Spanish (layout not mirrored)', lay.he.sat?.[0] === lay.es.sat?.[0] && lay.he.bank?.[0] === lay.es.bank?.[0] && lay.he.sat[0] < 40, [lay.he.sat, lay.es.sat]);
+
+// ---------------------------------------------------------------- i. the Companion's coin vault (Roy 2.11)
+srv.coins = 250;
+await page.evaluate(async () => { __rt.layer.bank.close(); await __rt.layer.bank.show(); });
+ok('i. the vault shows the drachmas the Companion deposited, with Take', await until(page, () => document.querySelector('#bankwin .bk-vault b')?.dataset.vault === '250' && !document.querySelector('#bankwin [data-a="take"]').disabled, null, 60));
+await shot(A, 'bank_vault.png');
+await page.click('#bankwin [data-a="take"]');
+ok('i. Take: the server moved 250 into the purse, the vault is empty, the note says so', await until(page, () => /250 drachmas went into your purse/.test(document.querySelector('#bankwin .bk-note')?.innerText || '') && document.querySelector('#bankwin .bk-vault b')?.dataset.vault === '0', null, 60) && srv.coins === 0 && srv.purse === 250, [srv.coins, srv.purse]);
+srv.coins = 5; srv.inCompanion = true;
+r = await msg(`(async () => { __rt.layer.bank.state.bank = await (await import('/js/online/client.js')).online.rpc('bank_get', {}); return __rt.layer.bank.takeDrachma(5); })()`);
+ok('i. a character the Companion holds cannot take (its text), the vault keeps them', r.r.code === 'CHARACTER_IN_COMPANION' && srv.coins === 5, r);
+srv.inCompanion = false;
 
 ok('h. no page errors', errors.length === 0, errors.slice(0, 2));
 console.log(`ONLINE BANK: ${pass} passed, ${fail} failed`);
