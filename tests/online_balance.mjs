@@ -134,7 +134,7 @@ async function measure(G, mode) {
       return { tried: pts.length, spawns, walk, land: pts.length };
     } finally { Math.random = mr; delete g.world.sky.isNight; }
   });
-  if (want('quests')) out.quests = await G.page.evaluate(async () => { const Q = await import('./js/quests.js'); return Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp, q.jobs || /^q_(job|ult)_/.test(q.id) ? 1 : 0]); });
+  if (want('quests')) out.quests = await G.page.evaluate(async () => { const Q = await import('./js/quests.js'); return Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp, q.jobs || /^q_(job|ult)_/.test(q.id) ? 1 : 0, q.expMul || .45, q.lvlCampaign ?? null]); });
   if (want('drops')) out.drops = await G.page.evaluate(async () => {
     const RP = await import('./js/rpg.js'), D = await import('./js/drops.js');
     let s = 777; const rnd = () => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296);
@@ -206,11 +206,18 @@ if (want('quests')) {
   // (Roy 2.11: quest EXP in proportion, pacing.js questExp, the same in both modes: so online is x1.5 the branch's own campaign,
   // and both pay at least what master did)
   const bcq = new Map(bc.quests.map((q) => [q[0], q])), onC = bo.quests.filter(([id]) => bcq.has(id));
-  ok('quests: every quest gives x1.5 EXP online (vs the campaign; rounding only)', onC.length > 0 && onC.every(([id, , e]) => Math.abs(e - bcq.get(id)[2] * 1.5) <= 1));
+  // (Roy 2.11 "change the quests so they fit ONLINE": online, a side quest is levelled by its giver's area, online/questlevels.js;
+  // its campaign level kept as lvlCampaign. A quest of the same level in both pays x1.5 online; every online quest pays
+  // questExp at its online level x1.5)
+  const P2 = P;
+  ok('quests: online every quest pays questExp(its online level, its effort) x1.5', bo.quests.every(([, l, e, , m]) => e === Math.round(P2.questExp(l, m) * 1.5)));
+  ok('quests: a side quest\'s campaign level is kept aside online (lvlCampaign = the campaign\'s level), the rest keep theirs', onC.length > 0 && onC.every(([id, l, , , , lc]) => (lc ?? l) === bcq.get(id)[1]));
+  ok('quests: a quest of the same level in both modes gives x1.5 EXP online (rounding only)', onC.filter(([id, l]) => l === bcq.get(id)[1]).every(([id, , e]) => Math.abs(e - bcq.get(id)[2] * 1.5) <= 1));
+  log(`online side quests re-levelled by their giver's area: ${onC.filter(([id, l]) => l !== bcq.get(id)[1]).length} of ${onC.length}; e.g. ${['q_boars', 'q_smith', 'q_sun', 'q_zeus'].map((id) => { const o = onC.find((q) => q[0] === id), c = bcq.get(id); return o && c ? `${id} lvl ${c[1]} -> ${o[1]}, EXP ${Math.round(c[2] * 1.5)} -> ${o[2]}` : id; }).join('; ')}`);
   const bcBoth = bc.quests.filter(([id]) => mcq.has(id));
   ok('quests: the campaign has master\'s quests, each paying at least master\'s EXP (Roy 2.11: questExp)', bcBoth.length === mc.quests.length && bcBoth.every((q) => q[1] === mcq.get(q[0])[1] && q[2] >= mcq.get(q[0])[2]));
   // what she gets (main.js giveExp: x EXP_RATE .7, + up to 20% from gear), at a level 10 under the quest's, two of the richest at once
-  const gain = (e) => Math.round(e * P.EXP_RATE * 1.2), capOld = (L) => 3 * P.expFor(Math.min(299, L + 20)), capNew = (L) => 5 * P.expFor(Math.min(299, L + 20)); // (4.5 -> 5: 20261120140000_quest_exp_low_boost.sql)
+  const gain = (e) => Math.round(e * P.EXP_RATE * 1.2), capOld = (L) => 3 * P.expFor(Math.min(299, L + 20)), capNew = (L) => 5.25 * P.expFor(Math.min(299, L + 20)); // (4.5 -> 5: 20261120140000_quest_exp_low_boost.sql; -> 5.25: 20261121120000_online_quest_levels.sql)
   // (a job's road and its ultimate's trial open only at their level (the job's tier), and she walks one job's road on one path
   // at a time: never 10 under one, never two of them at once. Such a quest is paired with the richest other quest she may hold
   // there (a plain quest up to 10 levels over her); a plain quest, as before, with itself)
@@ -221,8 +228,9 @@ if (want('quests')) {
   const overOld = bo.quests.filter((q) => two(q) > capOld(atL(q[1], q[3]))).length, overNew = bo.quests.filter((q) => two(q) > capNew(atL(q[1], q[3])));
   if (overNew.length) log(`over the new cap: ${overNew.map((q) => `${q[0]} (lvl ${q[1]}, at ${atL(q[1], q[3])}: ${two(q)} > ${Math.round(capNew(atL(q[1], q[3])))})`).join(', ')}`);
   const overMaster = mo.quests.filter(([, l, e]) => 2 * gain(e) > capOld(Math.max(1, l - 10))).length;
-  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (5 x need(L + 20)) ${overNew.length}; tightest ${JSON.stringify(worst)}`);
-  ok('quests: with the new cap (migrations 20261031140000, 20261120140000) an honest double hand-in always fits the bucket', overNew.length === 0, { overOld, overNew: overNew.length, overMaster });
+  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (5.25 x need(L + 20)) ${overNew.length}; tightest ${JSON.stringify(worst)}`);
+  ok('quests: with the new cap (migrations 20261031140000, 20261120140000, 20261121120000) an honest double hand-in always fits the bucket', overNew.length === 0, { overOld, overNew: overNew.length, overMaster });
+  ok('quests: the online-levels migration sets CAP 5.25', /select 5\.25 \* need::numeric \* \(case when private\.exp_boosted\(\)/.test(await readFile(path.join(ROOT, 'server/supabase/migrations/20261121120000_online_quest_levels.sql'), 'utf8')));
   ok('quests: the migration sets the new cap', /select 4\.5 \* need::numeric from private\.exp_curve/.test(await readFile(path.join(ROOT, 'server/supabase/migrations/20261031140000_online_quest_exp_x15.sql'), 'utf8')));
 }
 // 5. drops
