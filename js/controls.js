@@ -102,11 +102,22 @@ export function openCtlPicker(ui, t, { sfx } = {}) {
 }
 // the row of three in Settings > Controls (main.js): returns the element; onPick(mode) after it is set up
 export function ctlRow(t, onPick) {
+  // (Roy 2.11) three rounded tiles side by side across the window, each its icon over its name and one line; a tile is
+  // marked with a click and the mark is kept with Save (the mode in use, stored, is the one with the gold tick)
   css();
   const el = document.createElement('div');
-  el.className = 'ctlrow'; el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', t(CTL_TEXT.label)); el.dir = 'ltr';
-  const draw = () => { el.innerHTML = CTL_MODES.map((m) => `<button type="button" class="slab ghost" role="radio" data-ctl="${m}" aria-checked="${m === ctlMode()}" title="${esc(t(CTL_TEXT[m + 'D']))}">${ICON[m]}${esc(t(CTL_TEXT[m]))}</button>`).join(''); };
+  el.className = 'ctlwrap'; el.dir = 'ltr';
+  let mark = ctlMode(), saved = false;
+  const S = { save: { he: 'שמירת הבחירה', en: 'Save choice', es: 'Guardar elección' }, done: { he: 'נשמר', en: 'Saved', es: 'Guardado' }, inUse: { he: 'בשימוש', en: 'In use', es: 'En uso' } };
+  const draw = () => {
+    const cur = ctlMode(), dirty = mark !== cur;
+    el.innerHTML = `<div class="ctlrow" role="radiogroup" aria-label="${esc(t(CTL_TEXT.label))}">${CTL_MODES.map((m) => `<button type="button" class="slab ghost ctltile${m === cur ? ' inuse' : ''}" role="radio" data-ctl="${m}" aria-checked="${m === mark}"><span class="ti" aria-hidden="true">${ICON[m]}</span><span class="tx"><b>${esc(t(CTL_TEXT[m]))}</b><small>${esc(t(CTL_TEXT[m + 'D']))}</small></span>${m === cur ? `<i class="tick" title="${esc(t(S.inUse))}" aria-label="${esc(t(S.inUse))}"></i>` : ''}</button>`).join('')}</div>`
+      + `<div class="ctlsave"${dirty || saved ? '' : ' hidden'}><button type="button" class="slab ctlsavebtn${dirty ? '' : ' off'}" data-ctlsave${dirty ? '' : ' disabled aria-disabled="true"'}>${dirty ? esc(t(S.save)) : '✓ ' + esc(t(S.done))}</button></div>`; // (shown only with a choice to keep, then "Saved" for a moment)
+  };
   draw();
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-ctl]'); if (!b) return; setCtlMode(b.dataset.ctl); draw(); el.querySelector(`[data-ctl="${b.dataset.ctl}"]`)?.focus(); onPick?.(b.dataset.ctl); });
+  el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ctlsave]')) { if (mark === ctlMode()) return; setCtlMode(mark); saved = true; draw(); el.querySelector('[data-ctlsave]')?.focus(); onPick?.(mark); setTimeout(() => { if (saved && mark === ctlMode()) { saved = false; draw(); el.querySelector(`[data-ctl="${mark}"]`)?.focus(); } }, 1600); return; }
+    const b = e.target.closest('[data-ctl]'); if (!b) return; mark = b.dataset.ctl; saved = false; draw(); el.querySelector(`[data-ctl="${mark}"]`)?.focus(); el.dispatchEvent(new CustomEvent('ctlmark', { detail: mark, bubbles: true }));
+  });
   return el;
 }

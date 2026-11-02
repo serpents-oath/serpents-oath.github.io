@@ -2242,7 +2242,7 @@ function togglePause(tab, mode) {
     <div class="pfoot">${home ? `<button class="slab" data-a="resume">${t(L('חזרה', 'Back'))}</button>` : `<button class="slab" data-a="resume">${t(UI.resume)}</button><button class="slab ghost" data-a="quit">${t(TX.saveQuit)}</button>`}</div>`);
   o.querySelector('.frame').classList.add('pauseframe');
   if (home) o.classList.add('homeset');
-  const padBox = o.querySelector('.padhelp'), drawPad = () => { padBox.hidden = !padOn(); padBox.replaceChildren(...(padOn() ? [padDiagram(t, LANG)] : [])); };
+  const padBox = o.querySelector('.padhelp'), drawPad = (show = padOn()) => { padBox.hidden = !show; padBox.replaceChildren(...(show ? [padDiagram(t, LANG)] : [])); }; // (show: the controller tile marked, before Save: Roy 2.11)
   drawPad();
   // Roy 02.11, the general settings (prefs.js): each button flips its option and says it; the speed slider as the volumes
   const flip = (a, k, on, off, after) => { const b = o.querySelector(`[data-a=${a}]`); b.onclick = () => { const v = setPref(k, !pref(k)); b.textContent = t(v ? on : off); b.setAttribute('aria-pressed', String(v)); audio.sfxPlay('ui'); after?.(v); }; };
@@ -2284,6 +2284,7 @@ function togglePause(tab, mode) {
     const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[m + 'D']); ch.hidden = padOn(); }
   })); };
   drawCtl();
+  o.querySelector('.ctlslot')?.addEventListener('ctlmark', (e) => { drawPad(e.detail === 'pad'); const ch = o.querySelector('.ctlhelp'); if (ch) { ch.textContent = t(CTL_TEXT[e.detail + 'D']); ch.hidden = e.detail === 'pad'; } });
   o.querySelector('[data-a=fps]').onclick = (e) => { setFps(!fpsOn()); e.target.textContent = t(fpsLabel()); }; // the FPS counter (fpsmeter.js)
   if (isOnline()) translateSettingsRow(o.querySelector('#ppane-game'), { sfx: (n) => audio.sfxPlay?.(n) }); // Roy 30.10: spontaneous translation of other players' messages
   if (!home && isOnline()) g.jobs?.settingsRow?.(o.querySelector('#ppane-game')); // BETA ONLINE JOBS (spec 5.5): Switch Main changes the gear set too, on or off

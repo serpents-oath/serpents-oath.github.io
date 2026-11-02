@@ -54,7 +54,12 @@ async function home(lang) {
   ok(`home ${lang}: Controls has the control mode row (mouse, keyboard, controller)`, c.modes.join() === 'mouse,keyboard,pad', c.modes);
   let d = await diagram(page);
   ok(`home ${lang}: no controller picture while the mouse is picked`, !d.shown, d);
-  await page.evaluate(() => document.querySelector('#pause .ctlrow [data-ctl=pad]').click()); await sleep(300);
+  const mk = await page.evaluate(async () => { const C = await import('/js/controls.js'); document.querySelector('#pause .ctlrow [data-ctl=keyboard]').click();
+    const r = { mode: C.ctlMode(), marked: document.querySelector('#pause .ctlrow [aria-checked=true]')?.dataset.ctl, inuse: document.querySelector('#pause .ctlrow .inuse')?.dataset.ctl, save: !document.querySelector('#pause [data-ctlsave]').disabled,
+      tiles: [...document.querySelectorAll('#pause .ctlrow .ctltile')].map((b) => { const i = b.querySelector('.ti').getBoundingClientRect(), x = b.querySelector('.tx').getBoundingClientRect(), r = b.getBoundingClientRect(); return { above: i.bottom <= x.top + 1, mid: Math.abs((i.left + i.right) / 2 - (r.left + r.right) / 2) < 2 && Math.abs((x.left + x.right) / 2 - (r.left + r.right) / 2) < 2, vmid: Math.abs((i.top - r.top) - (r.bottom - x.bottom)) < 14, w: r.width }; }) };
+    document.querySelector('#pause [data-ctlsave]').click(); r.after = C.ctlMode(); r.saved = document.querySelector('#pause [data-ctlsave]').disabled; return r; });
+  ok(`home ${lang}: (Roy 2.11) three rounded tiles side by side, icon above the words, both in the middle; a click only marks one, Save keeps it`, mk.tiles.length === 3 && mk.tiles.every((x) => x.above && x.mid && x.vmid && x.w > 150) && mk.mode === 'mouse' && mk.marked === 'keyboard' && mk.inuse === 'mouse' && mk.save && mk.after === 'keyboard' && mk.saved, mk);
+  await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=pad]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(300);
   d = await diagram(page);
   const byC = Object.fromEntries((d.labels || []).map((l) => [l.c, l.text]));
   ok(`home ${lang}: picking the controller draws it, a leader and a label for every control`, d.shown && d.n >= 13 && d.leads === d.n, { n: d.n, leads: d.leads });
@@ -64,7 +69,7 @@ async function home(lang) {
     /Strike/.test(byC.A) && /charged/.test(byC.A) && /Roll/.test(byC.B) && /Shield/.test(byC.LT) && /Ultimate/.test(byC.RT) && /Satchel/.test(byC.VIEW) && /Skills window/.test(byC.VIEW) && /Health potion/.test(byC.DPAD) && /World map/.test(byC.RS), byC);
   if (lang === 'he') ok('home he: the labels are in Hebrew', /מכה/.test(byC.A) && /גלגול/.test(byC.B) && /מגן/.test(byC.LT), byC);
   await page.screenshot({ path: `${SHOTS}/home-controls-gamepad-${lang}.png` });
-  await page.evaluate(() => document.querySelector('#pause .ctlrow [data-ctl=mouse]').click()); await sleep(250);
+  await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=mouse]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(250);
   d = await diagram(page); ok(`home ${lang}: back on the mouse, the picture goes`, !d.shown);
   await page.screenshot({ path: `${SHOTS}/home-controls-${lang}.png` });
   for (const id of ['camera', 'display', 'sound']) { await tab(page, id); await page.screenshot({ path: `${SHOTS}/home-${id}-${lang}.png` }); }
@@ -150,12 +155,12 @@ async function game(lang) {
   ok(`game ${lang}: the wheel follows Invert zoom and Camera speed`, wz.plain > .7 && wz.inv < .7 && wz.fast > wz.plain, wz);
   // the controller picture in the game's settings too
   await page.keyboard.press('Escape'); await sleep(400); await tab(page, 'controls');
-  await page.evaluate(() => document.querySelector('#pause .ctlrow [data-ctl=pad]').click()); await sleep(300);
+  await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=pad]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(300);
   const d = await diagram(page);
   ok(`game ${lang}: the game's Controls draws the controller when it is picked`, d.shown && d.n >= 13 && d.labels.every((l) => l.inside), { n: d.n });
   await page.evaluate(() => document.querySelector('#ppane-controls .padhelp').scrollIntoView({ block: 'start' })); await sleep(150);
   await page.screenshot({ path: `${SHOTS}/game-controls-gamepad-${lang}.png` });
-  await page.evaluate(() => document.querySelector('#pause .ctlrow [data-ctl=mouse]').click()); await sleep(200);
+  await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=mouse]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(200);
   await page.keyboard.press('Escape'); await sleep(300);
   ok(`game ${lang}: no page errors`, errors.length === 0, errors.slice(0, 2));
   await ctx.close();

@@ -202,7 +202,7 @@ ok('once done she can leave: no bounds, a step out stays out', !free.confine && 
 await page.keyboard.press('Escape'); await sleep(600);
 await page.evaluate(() => document.querySelector('#pause .ptab[data-tab="controls"]')?.click()); await sleep(300);
 const set0 = await page.evaluate(() => ({ n: document.querySelectorAll('#pause .ctlrow [data-ctl]').length, on: document.querySelector('#pause .ctlrow [aria-checked=true]')?.dataset.ctl }));
-await page.evaluate(() => document.querySelector('#pause .ctlrow [data-ctl=mouse]').click()); await sleep(200);
+await page.evaluate(() => (document.querySelector('#pause .ctlrow [data-ctl=mouse]').click(), document.querySelector('#pause [data-ctlsave]')?.click())); await sleep(200);
 const set1 = await page.evaluate(async () => ({ mode: (await import('/js/controls.js')).ctlMode(), flag: __g.flags.ctl, on: document.querySelector('#pause .ctlrow [aria-checked=true]')?.dataset.ctl, help: document.querySelector('#pause .keyhelp')?.textContent.slice(0, 60) }));
 if (SHOTS) await shot(page, '07-settings-controls');
 await page.keyboard.press('Escape'); await sleep(300);

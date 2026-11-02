@@ -3828,3 +3828,39 @@ html[lang="he"] #qbanner .qb-n, html[lang="he"] #qbanner .qb-name, html[lang="he
 #title.sanct:not(.wbelow) .swin .act.go { height: 30px; font-size: 13px; opacity: .92; }
 #title.sanct:not(.wbelow) .swin .act.go:hover { opacity: 1; }
 #title.sanct .splace.empty .splus { display: none; }
+/* (Roy 2.11) the control mode as three rounded tiles side by side, across the whole settings window: a big icon in a
+   round well, the name, one line on what it is; the picked one lit gold with a tick */
+.ctlrow { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; }
+.ctlrow .slab.ctltile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; min-height: 168px; padding: 18px 14px 16px;
+  border-radius: 16px; font-size: 18px; text-align: center; white-space: normal; line-height: 1.15;
+  background: linear-gradient(180deg, rgba(255, 240, 210, .06), rgba(0, 0, 0, .14)); box-shadow: inset 0 0 0 1px var(--gw-gold-line, rgba(226, 173, 72, .35)), 0 4px 12px rgba(0, 0, 0, .25);
+  transition: transform .14s, box-shadow .14s, background .14s; }
+.ctlrow .slab.ctltile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--gold), 0 8px 18px rgba(0, 0, 0, .3), 0 0 16px rgba(246, 214, 122, .12); }
+.ctlrow .ctltile .ti { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--gold); background: rgba(0, 0, 0, .28); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .4), inset 0 2px 6px rgba(0, 0, 0, .5); }
+.ctlrow .ctltile .ti svg { width: 36px !important; height: 36px !important; margin: 0 !important; vertical-align: 0 !important; }
+.ctlrow .ctltile b { font-size: 18px; color: var(--gw-text-hi, #fbe9c4); }
+.ctlrow .ctltile small { font-size: 13px; line-height: 1.3; color: var(--gw-text-3, #c9b28a); font-weight: 500; }
+.ctlrow .ctltile .tick { position: absolute; top: 10px; inset-inline-end: 10px; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
+.ctlrow .slab.ctltile[aria-checked=true] { background: linear-gradient(180deg, rgba(246, 214, 122, .2), rgba(120, 70, 20, .18)); box-shadow: inset 0 0 0 2px var(--gold), 0 6px 16px rgba(0, 0, 0, .3), 0 0 22px rgba(246, 214, 122, .18); }
+.ctlrow .ctltile[aria-checked=true] .ti { color: #2a1708; background: linear-gradient(180deg, #f6d67a, #d9a441); box-shadow: inset 0 0 0 1px #fff2c4, 0 2px 8px rgba(0, 0, 0, .4); }
+.ctlrow .ctltile[aria-checked=true] .tick { background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%232a1708' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .ctlrow .slab.ctltile { transition: none; } .ctlrow .slab.ctltile:hover { transform: none; } }
+/* (Roy 2.11) in each tile the icon above, the words below, the two together in the tile's middle; then Save under the row */
+.ctlwrap { display: grid; gap: 12px; width: 100%; }
+.ctlrow .slab.ctltile { justify-content: center; gap: 14px; min-height: 176px; }
+.ctlrow .ctltile .tx { display: flex; flex-direction: column; align-items: center; gap: 5px; max-width: 100%; }
+.ctlrow .ctltile .ti { width: 68px; height: 68px; }
+.ctlrow .slab.ctltile[aria-checked=true]:not(.inuse) { box-shadow: inset 0 0 0 2px var(--gold), 0 6px 16px rgba(0, 0, 0, .3); background: linear-gradient(180deg, rgba(246, 214, 122, .12), rgba(0, 0, 0, .12)); }
+.ctlsave { display: flex; justify-content: center; }
+.ctlsave .ctlsavebtn { min-width: 220px; height: 44px; font-size: 17px; border-radius: 12px; color: #2a1708; background: linear-gradient(180deg, #f6d67a, #d9a441); box-shadow: inset 0 0 0 1px #fff2c4, 0 3px 0 #7a4f16, 0 6px 14px rgba(0, 0, 0, .35); }
+.ctlsave .ctlsavebtn.off { color: var(--gw-text-3, #c9b28a); background: rgba(0, 0, 0, .2); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25); cursor: default; }
+/* with the controller's picture under them, the tiles shorter (icon over words still) so the picture fits a 720p screen */
+.ppanes:has(.padhelp:not([hidden])) .ctlrow .slab.ctltile { min-height: 0; padding: 10px 10px 9px; gap: 6px; }
+.ppanes:has(.padhelp:not([hidden])) .ctlrow .ctltile .ti { width: 40px; height: 40px; }
+.ppanes:has(.padhelp:not([hidden])) .ctlrow .ctltile .ti svg { width: 24px !important; height: 24px !important; }
+.ppanes:has(.padhelp:not([hidden])) .ctlrow .ctltile small { display: none; }
+.ppanes:has(.padhelp:not([hidden])) .ctlwrap { gap: 8px; }
+.ppanes:has(.padhelp:not([hidden])) .ctlsave .ctlsavebtn { height: 36px; font-size: 15px; }
+.ctlsave .ctlsavebtn, .ctlsave .slab.ctlsavebtn { width: auto; flex: none; padding: 0 28px; }
+.ctlsave[hidden] { display: none; }
+#pause .ctlslot ~ .ctlhelp, #pause .ctlhelp { display: none; } /* (the tile says it) */
