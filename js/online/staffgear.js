@@ -18,7 +18,7 @@ import * as THREE from '../three.module.min.js';
 import { KIT, BUILD_CTX, wingSpan } from '../weapons.js';
 
 const { box, tcyl, ball, cone, pivot, M, flat, noOL, px, blade, plate, grip, crystal, featherPts, featherWing, wingRig, torusGeo, chain,
-  cuirass, cuiBand, onCui, belt, pteruges, cap, bootPair, bootFoot, shin, shinBand, BUILD, GEAR_BUILD, PXACC, HP, PI } = KIT;
+  cuirass, cuiBand, onCui, belt, pteruges, cap, bootPair, bootFoot, shin, shinBand, BUILD, GEAR_BUILD, PXACC, PXFAM, HP, PI } = KIT;
 
 export const SERAPH = { white: '#f6f2ea', whiteD: '#dcd6cc', gold: '#e8b840', goldL: '#ffe490', light: '#fff6d0', core: '#ffffff', glow: '#ffe9a0', sky: '#cfe8ff' };
 const C = SERAPH;
@@ -149,8 +149,8 @@ function sandals(t, b) {
 const WING_SIZE = 1; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed; then 20% smaller twice more, 1.25 then 1: the heroes on the select must not overlap) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
 // the eyes (Roy: "make them actively move, as if constantly searching for something"): a small dark-rimmed white ball with a
 // coloured iris and a pupil on a gaze pivot. The gaze wanders (a slow random walk) and now and then jumps to a new spot (a
-// quick glance), so it never freezes. It runs on the white ball's draw (nothing is spent while it is unseen; each eye keeps its
-// own state). With prefers-reduced-motion the eyes hold still, looking straight ahead.
+// quick glance), so it never freezes. It runs on a draw (nothing is spent while it is unseen; each eye keeps its own state):
+// the white ball's for the harness eye, the wing's glow for a wing's eyes (wingEye). With prefers-reduced-motion the eyes hold still, looking straight ahead.
 const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })();
 const EYE = { white: '#fffdf6', rim: '#3b2a33', lid: '#2e2838', iris: '#101a34', red: '#e23a52', blue: '#2a8fe0', pupil: '#05060a', navy: '#06121c' };
 const rnd = () => Math.random() * 2 - 1;
@@ -212,9 +212,9 @@ function wingEye(parent, x, z, r, rot = 0) {
     noOL(ball(gaze, r * .32, EYE.pupil, 0, sy * r * .3, 0, 1, o)).scale.set(1, .4, 1);
     noOL(ball(gaze, r * .17, EYE.white, r * .18, sy * r * .4, -r * .18, 1, o)); // the catch of light
   }
-  const g = { gaze, r, yaw: 0, pitch: 0, ty: 0, tp: 0, next: .4 + Math.random() * 1.6, t: -1, slide: true };
-  white.onBeforeRender = () => gazeStep(g);
-  return root;
+  // (Perf, Roy 2.11 #7: the gaze is stepped by the wing's glow, seraphWing below, not by this white's own onBeforeRender: a
+  // mesh with a hook of its own is never merged (rigbatch.js), so each of the 48 whites was a draw call of its own every frame)
+  return { gaze, r, yaw: 0, pitch: 0, ty: 0, tp: 0, next: .4 + Math.random() * 1.6, t: -1, slide: true };
 }
 function seraphWing(f, B, i) {
   const bp = pivot(f, B.root[0], 0, B.root[1]); bp.rotation.y = -B.ang; // (rotation.y turns +x toward -z: the wing points at ang, up from out)
@@ -238,8 +238,10 @@ function seraphWing(f, B, i) {
   }
   // a faint line of light along the leading edge (the wings glow a little)
   const g = lightMesh(q, new THREE.CylinderGeometry(.02, .02, L * .62, 6), C.glow, .26, 1.5, L * .32, 0, -ts * L * .035); g.rotation.z = HP;
-  // the eyes: many, on both faces, larger near the root
-  for (const [u, v, r] of WING_EYES) wingEye(q, L * u, ts * L * v, r * (1.0 + .3 * L), ts * .12 * u);
+  // the eyes: many, on both faces, larger near the root; their search runs on the glow's draw (one hook for the wing's eyes,
+  // so the eyes themselves merge into the rig's batched meshes; the glow is see-through and drawn by itself anyway)
+  const eyes = WING_EYES.map(([u, v, r]) => wingEye(q, L * u, ts * L * v, r * (1.0 + .3 * L), ts * .12 * u));
+  g.onBeforeRender = () => { breathe(); for (const e of eyes) gazeStep(e); };
   return bp;
 }
 function wings(t) {
@@ -306,6 +308,10 @@ export function registerStaffModels() {
   BUILD.sa_staff_blades = lightBlade;
   for (const id of ['sa_staff_halo', 'sa_staff_robe', 'sa_staff_sandals', 'sa_staff_wings', 'sa_staff_blades']) PXACC[id] = C.gold;
   PXACC.sa_staff_wings = '#cdd6e4'; // (v5: white wings, a cool silver in the pixel dressing, not gold)
+  // (Perf, Roy 2.11 #7: the feathers' dark edge plates were dressed as 'steel' cut to each feather's own outline, a texture,
+  // and so a material, for every feather shape: ~200 of the rig's merged meshes, a draw call each, every frame. As feathers
+  // (the family the feathers themselves already wear) they share one look per colour and merge; only a thin rim shows)
+  PXFAM.sa_staff_wings = { ['pedge' + WING_C.edge]: 'feather', ['pedge' + WING_C.covE]: 'feather' };
 }
 // (for tests: does a built model carry the parts it must)
 export const isLightPart = (o) => !!o?.userData?.light;
