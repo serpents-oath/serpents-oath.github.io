@@ -1,17 +1,26 @@
 // BETA ONLINE ONLY: the skills window's view of the jobs (Roy 31.10; the data and the rules are jobtree.js). jobsui.js installs
 // it; it sets ui.skillView(d), which ui.js reads only online: the campaign's window (four trees and the Path of Ascent) is
 // untouched. The view follows the ACTIVE job (g.jobs.active), so a Switch Main shows the switched-to job's tree.
+// STAFF (Roy 2.11): a GM / an admin (staffrole.js isStaff) holds every skill of every job, so the window is no one job's
+// tree for them: it lists every skill by profession (the four main jobs), and inside each by job (its tiers: Job I Hoplite,
+// Job II Myrmidon...; the mage's paths each under their own label, then the spells of both paths), with the skills of no
+// profession (the game's general ones, staff-only ones) in a last group of their own (jobtree.js staffSections; ui.js draws
+// mode 'list'). A player's window is never this one.
 import { t } from '../i18n.js';
 import { SKILLS, iconFor } from '../weapons.js';
 import { JOB_SKILLS } from './jobskills.js';
 import { TIER_NAME, JOB_NAME } from './jobs.js';
-import { jobTree, jobNodeState, STARTER, TX, GROUP_NAME, PATH_NAME, SRC_TEXT, TIER_TOP } from './jobtree.js';
+import { jobTree, jobNodeState, staffSections, STARTER, TX, GROUP_NAME, PATH_NAME, SRC_TEXT, TIER_TOP } from './jobtree.js';
+import { isStaff } from './staffrole.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? ''));
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+const L0 = { he: '', en: '', es: '' };
 // a city's name for the priest line (the towns' own names live in the world modules; the id reads well enough capitalised)
 const cityName = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : '');
+// each profession's colour and icon in the staff's list (the job's own first category's), the last group's
+const PROF_LOOK = { warrior: ['#e8a050', 'sword'], archer: ['#8ee08a', 'target'], rogue: ['#b08aff', 'chevrons'], mage: ['#7fd0ff', 'star'], general: ['#d29a3a', 'diamond'] };
 
 export function installJobTree(g, { ui, J = g.jobs } = {}) {
   if (!ui || !J) return null;
@@ -23,10 +32,11 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
   const has = (id) => !!g.hero?.skills?.includes(id);
   const exists = (id) => !!SKILLS[id];
   const icons = {}; // the icons of skills not in the game yet (a placeholder record for the window)
-  ui.skillViewSig = () => [J.active || '-', J.tier, J.path || '-', J.second || '-'].join(':');
+  ui.skillViewSig = () => [isStaff() ? 'staff' : '-', J.active || '-', J.tier, J.path || '-', J.second || '-'].join(':');
   ui.skillView = (d) => {
     const job = J.active, H = g.hero; if (!H) return null;
     const learnt = new Set(d.skills.filter((s) => s.learned).map((s) => s.id));
+    if (isStaff()) return staffView(d, H, learnt);
     // ---- no job yet: no tree (Roy: "what would it show them?"): the skills she holds, Dash first
     if (!job) {
       const ids = [...new Set([...STARTER, ...(H.skills || []).filter((id) => SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain)])].filter((id) => SKILLS[id]);
@@ -88,6 +98,42 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
       rowLabel: (r, b) => { const tr = r + 1; if (b.id === 'common') return ''; const ttl = tierTitle(job, tr, b.group || (job === 'mage' ? path : null)); return `${fmt(t(TX.tierRow), { n: ROMAN[tr] || tr })}${ttl ? ' · ' + ttl : ''}`; },
     };
   };
+  // ---- STAFF: every skill, by profession and then by job (no tabs, one list); the skills of no profession last
+  const extraOf = (id) => { const ov = JOB_SKILLS[id]; if (!icons[id]) icons[id] = iconFor(id); return { id, name: ov.name, icon: icons[id], learned: false, unlocked: false, soon: true, note: null, slot: -1, color: '#8a7a6a', ult: !!ov.ult }; };
+  function staffView(d, H, learnt) {
+    const b = body(), runHead = (job, r) => {
+      if (r.path === 'both') return fmt(t(TX.bothRun), { p: t(TX.bothPaths) });
+      const ttl = tierTitle(job, r.tier, r.path); return `${fmt(t(TX.tierRow), { n: ROMAN[r.tier] || r.tier })}${ttl ? ' · ' + ttl : ''}`;
+    };
+    const sections = staffSections().map((S) => {
+      let lastPath = null;
+      const runs = S.runs.map((r) => { const p = r.path && r.path !== 'both' ? r.path : null, sub = p && p !== lastPath ? t(GROUP_NAME[p]) : null; if (p) lastPath = p; return { key: r.key, tier: r.tier, head: runHead(S.job, r), sub, ids: r.ids }; });
+      const [color, icon] = PROF_LOOK[S.job];
+      return { id: S.job, name: JOB_NAME[S.job][b], color, icon, blurb: L0, runs };
+    });
+    const general = [...new Set([...(H.skills || []), ...d.skills.filter((s) => s.learned).map((s) => s.id)])].filter((id) => SKILLS[id] && !JOB_SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain);
+    if (general.length) sections.push({ id: 'general', name: TX.general, color: PROF_LOOK.general[0], icon: PROF_LOOK.general[1], blurb: TX.generalBlurb, runs: [{ key: 'general', tier: null, head: '', sub: null, ids: general }] });
+    const where = {}; for (const S of sections) for (const r of S.runs) for (const id of r.ids) where[id] ||= { id, branch: S.id, run: r.key, req: [] };
+    const node = (id) => where[id] || null;
+    const extra = Object.keys(where).filter((id) => !SKILLS[id] && JOB_SKILLS[id]).map(extraOf);
+    const state = (id) => (learnt.has(id) || has(id) ? 'learned' : JOB_SKILLS[id] && !exists(id) ? 'soon' : 'ready');
+    const jobOf = (id) => { const ov = JOB_SKILLS[id]; if (!ov) return ''; const r = staffSections().find((S) => S.job === ov.job)?.runs.find((x) => x.ids.includes(id)); return r ? runHead(ov.job, { ...r, tier: r.path === 'both' ? ov.tier : r.tier, path: r.path === 'both' ? null : r.path }) : ''; };
+    return {
+      mode: 'list', sections, branches: sections, node, extra, curRow: -1,
+      note: t(TX.staffNote),
+      state, cls: (s) => s,
+      stateText: (id) => t(TX.state[state(id)] || TX.state.ready),
+      reqHtml: (id) => {
+        const ov = JOB_SKILLS[id]; if (!ov) return '';
+        const chip = (txt) => `<span class="rq ok"><span dir="auto">${esc(txt)}</span></span>`;
+        return `<div class="sreq jreq">${chip(t(JOB_NAME[ov.job][b]))}${chip(jobOf(id))}${ov.path ? chip(fmt(t(TX.rqPath), { p: t(PATH_NAME[ov.path]) })) : ''}${chip(fmt(t(TX.rqLevel), { n: ov.lvl }))}</div>`;
+      },
+      whereHtml: () => '',
+      level: (id) => JOB_SKILLS[id]?.lvl || SKILLS[id]?.unlock || 1,
+      lvText: (id) => { const ov = JOB_SKILLS[id]; return ov ? `${t(TX.tierShort).replace('{n}', ov.tier)} · ${t(TX.lv)} ${ov.lvl}` : ''; },
+      groupName: () => '', rowLabel: () => '',
+    };
+  }
   addStyle();
   return { TIER_TOP };
 }
@@ -114,6 +160,22 @@ function addStyle() {
 #skillwin .snode.st-tier .sic .tic { filter: grayscale(1) brightness(.5); }
 #skillwin .snode .snm, #skillwin .skdet .nm, #skillwin .skdet .desc, #skillwin .skdet .sstate span, #skillwin .skdet .note { unicode-bidi: plaintext; }
 #skillwin .skdet .jreq { flex-wrap: wrap; }
+#skillwin .tgrid.stf { width: auto; padding: 10px 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+#skillwin .stfnote { margin: 0; font: 600 14px/1.3 var(--font-body); color: #e2d4b8; text-align: left; unicode-bidi: plaintext; }
+#skillwin .stsec { border: 3px solid var(--night); background: rgba(242, 207, 114, .08); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--bc) 55%, transparent); }
+#skillwin .stph { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; background: color-mix(in srgb, var(--bc) 30%, #2a1a12); border-bottom: 3px solid var(--night); font: 700 20px/1.2 var(--font-body); color: #f6e6c0; text-shadow: 0 2px 0 rgba(0, 0, 0, .5); }
+#skillwin .stph .ico { color: var(--bc); }
+#skillwin .stph b { unicode-bidi: plaintext; font: inherit; }
+#skillwin .stph small { margin-left: auto; font: 700 13px/1 var(--font-num); color: #e2d4b8; }
+#skillwin .stsub { margin: 10px 10px 0; padding: 3px 8px; font: 700 14px/1.25 var(--font-body); color: var(--bc); background: rgba(20, 10, 16, .55); border-left: 4px solid var(--bc); text-align: left; unicode-bidi: plaintext; }
+#skillwin .strun { margin: 8px 10px 0; }
+#skillwin .strun:last-child { margin-bottom: 10px; }
+#skillwin .strh { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; padding-bottom: 2px; border-bottom: 2px dashed rgba(201, 162, 74, .55); font: 700 16px/1.25 var(--font-body); color: #f6d67a; text-shadow: 0 1px 0 rgba(0, 0, 0, .45); text-align: left; }
+#skillwin .strh span { unicode-bidi: plaintext; }
+#skillwin .strh small { margin-left: auto; font: 700 12px/1 var(--font-num); color: #e2d4b8; }
+#skillwin .strun .stnodes { display: flex; flex-wrap: wrap; gap: 12px 6px; padding: 10px 0 2px; }
+#skillwin .tgrid.stf .snode { position: relative; left: auto; top: auto; width: 104px; }
+#skillwin .tgrid.stf .snode .snm { max-width: 104px; unicode-bidi: plaintext; }
 #skillwin .skdet .jafter { margin: 2px 0 0; font-size: 13px; color: var(--ink-3); unicode-bidi: plaintext; }
 `;
   document.head.appendChild(s);

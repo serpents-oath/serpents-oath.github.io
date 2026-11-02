@@ -8,6 +8,10 @@
 //   party    the support mage's heals and blessings on herself and on a party member (the signed zone message), and the
 //            member's side (the clamped message applied)
 //   shots    1920x1080, en + he: jobless, the archer's tree, the mage's attack and support trees, after Switch Main (SHOTS=...)
+//   staff    (Roy 2.11) a GM / an admin who knows every skill: the window lists them by profession (warrior, archer, rogue,
+//            mage) and inside each by job (Job I Hoplite...; the mage's paths each under their label, then both paths), every
+//            job skill once in its own profession and job, the skills of no profession last; he / es labels; a player's
+//            window (no job: Dash; a job: its tabs) is unchanged; SHOTS_GM=dir: the GM window in English at 1920x1080
 import { ok, tally, serve, browserUp, openGame, freshServer, quiet, sleep, SHOTS, ROOT } from './jobs_testkit.mjs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -67,7 +71,7 @@ if (want('data')) {
     && st('heal_aegis', { job: 'mage', tier: 1, path: null, level: 60 }) === 'tier' && st('heal_aegis', { job: 'mage', tier: 2, path: 'hecate', level: 60 }) === 'path' && st('heal_aegis', { job: 'mage', tier: 2, path: 'asclepius', level: 60, has: () => true }) === 'learned');
 }
 
-const needBrowser = ['window', 'arrows', 'party', 'shots'].some(want);
+const needBrowser = ['window', 'arrows', 'party', 'shots', 'staff'].some(want);
 if (needBrowser) {
   const srv = await serve(ROOT, PORT), browser = await browserUp();
   try {
@@ -110,6 +114,70 @@ if (needBrowser) {
       const cw = await c.page.evaluate(async () => { __g.ui.onOpenSkills(); for (let i = 0; i < 40 && !document.querySelector('#skillwin .snode'); i++) await new Promise((r) => setTimeout(r, 150)); return { tabs: [...document.querySelectorAll('#skillwin .sktab')].map((b) => b.dataset.b), view: !!__g.ui.skillView, none: !!document.querySelector('#skillwin .jtnone') }; });
       ok('window: the campaign\'s window is unchanged (physical, mobility, area, support, path)', cw.tabs.join() === 'physical,mobility,area,support,path' && !cw.view && !cw.none, cw);
       await c.page.context().close();
+    }
+
+    // ---------------------------------------------------------------------------------------------- staff
+    if (want('staff')) {
+      const big = !!process.env.SHOTS_GM;
+      const { page, errors } = await openGame(browser, PORT, { lvl: 300, w: big ? 1920 : 1280, h: big ? 1080 : 720, label: 'staff' });
+      await quiet(page); await dark(page);
+      await job(page, { level: 300, active: 'warrior', jobs: { warrior: { level: 300, exp: 0, tier: 5, path: null, alloc: {}, frac: 0 } } });
+      // a player first (the same character): her window is the warrior's tabs, as always
+      const p0 = await win(page);
+      ok('staff: a player (the warrior) keeps her tabbed job tree, no staff list', p0 && p0.job === 'warrior' && !p0.tabsHidden && p0.tabs.some((x) => x.id === 'war_blade') && await page.evaluate(() => !document.querySelector('#skillwin .stsec')), p0?.tabs);
+      await page.evaluate(() => __g.ui.closeSkills());
+      // she becomes a GM and learns everything (/skill's page side: every skill of SKILLS)
+      await page.evaluate(async () => { const R = await import('/js/online/staffrole.js'), { SKILLS } = await import('/js/weapons.js'); R.setStaffRole('gm'); const H = __g.hero; for (const id of Object.keys(SKILLS)) if (!H.skills.includes(id)) H.learn(id); __g.jobs.refresh(); });
+      const list = () => page.evaluate(async () => {
+        const g = __g; if (!g.ui.skillsOpen) g.ui.onOpenSkills(); else g.ui.refreshSkills();
+        for (let i = 0; i < 40 && !document.querySelector('#skillwin .stsec'); i++) await new Promise((r) => setTimeout(r, 150));
+        const w = document.getElementById('skillwin'); if (!w) return null;
+        return {
+          tabsHidden: w.querySelector('.sktabs').hidden, note: w.querySelector('.stfnote')?.textContent || '',
+          secs: [...w.querySelectorAll('.stsec')].map((S) => ({ id: S.dataset.sec, name: S.querySelector('.stph b').textContent, subs: [...S.querySelectorAll('.stsub')].map((x) => x.textContent),
+            runs: [...S.querySelectorAll('.strun')].map((r) => ({ key: r.dataset.run, head: r.querySelector('.strh span')?.textContent || '', ids: [...r.querySelectorAll('.snode')].map((b) => b.dataset.id) })) })),
+          learnt: w.querySelectorAll('.snode.st-learned').length, nodes: w.querySelectorAll('.snode').length,
+        };
+      });
+      const L = await list();
+      const { JOB_SKILLS } = await import(pathToFileURL(path.join(ROOT, 'js/online/jobskills.js')).href);
+      const ids = L?.secs.flatMap((S) => S.runs.flatMap((r) => r.ids)) || [];
+      ok('staff: the GM\'s window is one list, no tabs: Warrior, Archer, Rogue, Mage, then the skills of no profession last', L && L.tabsHidden && L.secs.map((S) => S.id).join() === 'warrior,archer,rogue,mage,general' && L.secs.map((S) => S.name).slice(0, 4).join() === 'Warrior,Archer,Rogue,Mage' && /every skill, by profession/.test(L.note), L?.secs.map((S) => S.id + ':' + S.name));
+      ok('staff: every job skill shown exactly once', ids.length === new Set(ids).size && Object.keys(JOB_SKILLS).every((id) => ids.includes(id)), { shown: ids.length, jobSkills: Object.keys(JOB_SKILLS).length });
+      const misplaced = L.secs.filter((S) => S.id !== 'general').flatMap((S) => S.runs.flatMap((r) => r.ids.filter((id) => { const ov = JOB_SKILLS[id]; const t = +(/_(\d)$/.exec(r.key)?.[1] || 0), p = /hecate|asclepius/.exec(r.key)?.[0] || null;
+        return !ov || ov.job !== S.id || (r.key === 'mage_both' ? ov.tier < 2 || ov.path : ov.tier !== t || (ov.path || null) !== p); }).map((id) => `${S.id}/${r.key}/${id}`)));
+      ok('staff: each skill sits in its own profession and its own job (tier, and the mage\'s path)', !misplaced.length, misplaced.slice(0, 8));
+      const W = L.secs.find((S) => S.id === 'warrior'), M = L.secs.find((S) => S.id === 'mage'), G = L.secs.find((S) => S.id === 'general');
+      ok('staff: the warrior\'s jobs in order, each named (Job I · Hoplite ... Job V · Heir of Heracles)', W.runs.map((r) => r.key).join() === 'warrior_1,warrior_2,warrior_3,warrior_4,warrior_5' && /^Job I · Hoplite$/.test(W.runs[0].head) && /^Job V · Heir of Heracles$/.test(W.runs[4].head), W.runs.map((r) => r.head));
+      ok('staff: the mage: Acolyte, then Hecate\'s path (Magos...), then Asclepius\' (Healer...), then both paths', M.runs[0].key === 'mage_1' && /Acolyte of Hecate/.test(M.runs[0].head) && M.subs.length === 2 && /Hecate/.test(M.subs[0]) && /Asclepius/.test(M.subs[1])
+        && M.runs.find((r) => r.key === 'mage_hecate_2')?.head.endsWith('Magos') && M.runs.find((r) => r.key === 'mage_asclepius_2')?.head.endsWith('Healer') && M.runs[M.runs.length - 1].key === 'mage_both' && /Both paths/.test(M.runs[M.runs.length - 1].head), { runs: M.runs.map((r) => r.head), subs: M.subs });
+      ok('staff: the last group holds only skills of no job (the game\'s general ones), Dash among them', G && G.runs.length === 1 && G.runs[0].ids.length > 0 && G.runs[0].ids.every((id) => !JOB_SKILLS[id]) && G.runs[0].ids.includes('charge') && /no profession/.test(G.name), { n: G?.runs[0].ids.length, name: G?.name });
+      ok('staff: what she knows reads learnt', L.learnt > 150, { learnt: L.learnt, nodes: L.nodes });
+      const det = await page.evaluate(async () => { document.querySelector('#skillwin .snode[data-id="impale"]')?.click(); await new Promise((r) => setTimeout(r, 200)); return document.querySelector('#skillwin .skdet')?.textContent.replace(/\s+/g, ' '); });
+      ok('staff: a skill\'s detail names its profession and its job', /Warrior/.test(det) && /Job II · Myrmidon/.test(det), det?.slice(0, 240));
+      // the labels in Hebrew and Spanish (the layout stays left to right)
+      for (const [lang, prof, gen] of [['he', 'לוחמת', 'בלי מקצוע'], ['es', 'Guerrera', 'sin profesión']]) {
+        const r = await page.evaluate(async (lang) => { const I = await import('/js/i18n.js'); I.setLang?.(lang); __g.ui.refreshSkills(); await new Promise((r) => setTimeout(r, 250));
+          const w = document.getElementById('skillwin'); return { names: [...w.querySelectorAll('.stsec .stph b')].map((b) => b.textContent), dir: getComputedStyle(w.querySelector('.tgrid')).direction, head: w.querySelector('.strh span')?.textContent }; }, lang);
+        ok(`staff: ${lang} labels (${r.names[0]} · ${r.names[4]}), the list still laid out left to right`, r.names[0] === prof && r.names[4]?.includes(gen) && r.dir === 'ltr' && !!r.head, r);
+      }
+      await page.evaluate(async () => { const I = await import('/js/i18n.js'); I.setLang?.('en'); __g.ui.refreshSkills(); });
+      if (big) {
+        const out = process.env.SHOTS_GM; await mkdir(out, { recursive: true }).catch(() => {});
+        const lit = () => page.evaluate(() => { const R = __g.R; if (R.__render) { R.render = R.__render; delete R.__render; } });
+        await lit(); await sleep(600);
+        const snap = async (name, sec, off = 0) => { await page.evaluate(async ([sec, off]) => { const t = document.querySelector('#skillwin .sktree'), s = sec && document.querySelector(`#skillwin .stsec[data-sec="${sec}"]`); t.scrollTop = s ? s.offsetTop - t.offsetTop + off : 0; await new Promise((r) => setTimeout(r, 300)); }, [sec, off]);
+          try { await writeFile(path.join(out, name), await page.screenshot({ timeout: 300000 })); console.log('      shot', name); } catch (e) { console.log('      (no shot', name, String(e.message || e).slice(0, 120) + ')'); } };
+        await snap('gm_skills_top.png', null);
+        await snap('gm_skills_rogue_mage.png', 'mage', -330);
+        await snap('gm_skills_mage_general.png', 'general', -330);
+      }
+      // no longer staff: the player's window is back (the warrior's tabs)
+      await page.evaluate(async () => { const R = await import('/js/online/staffrole.js'); R.setStaffRole(null); __g.ui.closeSkills(); });
+      const p1 = await win(page);
+      ok('staff: back to a player: the warrior\'s tabbed tree again, no staff list', p1 && !p1.tabsHidden && p1.tabs.some((x) => x.id === 'war_blade') && await page.evaluate(() => !document.querySelector('#skillwin .stsec')), p1?.tabs);
+      ok('staff: no page errors', errors.length === 0, errors.slice(0, 3));
+      await page.context().close();
     }
 
     // ---------------------------------------------------------------------------------------------- arrows

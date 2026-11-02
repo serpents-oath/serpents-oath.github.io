@@ -3252,7 +3252,7 @@ export function createUI(root) {
     } else $('.sktabs', sk.el).innerHTML = BRANCHES.map((b) => { const ns = branchNodes(b.id), n = ns.filter((x) => byId(x.id)?.learned).length;
       return `<button type="button" role="tab" class="tab sktab" data-b="${b.id}" aria-selected="${SKB.branch === b.id}" style="--bc:${b.color}">${ico(b.icon)}<span>${tx(b.name)}</span><small dir="ltr">${n}/${ns.length}</small></button>`; }).join('');
     $$('.sktab', sk.el).forEach((b) => b.addEventListener('click', () => { if (SKB.branch !== b.dataset.b) { SKB.branch = b.dataset.b; SKB.sel = null; sfx('ui'); skRender(); } }));
-    if (TV) { skRenderJob(d, cat, TV, byId); skDetail(); skCooldowns(); return; }
+    if (TV) { if (TV.mode === 'list') skRenderList(d, cat, TV, byId); else skRenderJob(d, cat, TV, byId); skDetail(); skCooldowns(); return; }
     // the tree: rows top to bottom (the way she grows), the ultimates on the last row; lines from each skill to what it opens
     const B = BNAME[SKB.branch], isPath = B.id === 'path';
     // v31: the Path of Ascent shows one of its twelve segments at a time (three rows: six skills in a snake, the side skill, the
@@ -3274,7 +3274,7 @@ export function createUI(root) {
         <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'level' || state === 'path' || state === 'soon' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
         ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${tx(IX.lv)} ${esc(skillLevel(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
-    $('.tgrid', sk.el).style.cssText = `width:${W}px;height:${Ht}px;--bc:${B.color}`;
+    $('.tgrid', sk.el).className = 'tgrid'; $('.tgrid', sk.el).style.cssText = `width:${W}px;height:${Ht}px;--bc:${B.color}`;
     $('.tgrid', sk.el).innerHTML = `${isPath ? segStrip(SKB.seg, d.skills.filter((x) => x.learned).map((x) => x.id), tx, esc) : ''}<p class="tblurb">${tx(B.blurb)}</p>
       <div class="ultband" style="top:${PY + (lastRow + 1) * RH + 2}px"><span>${tx(IX.ultimate)}</span></div>
       <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
@@ -3300,10 +3300,34 @@ export function createUI(root) {
         <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${/^(level|tier|path|soon)$/.test(state) ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
         ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${esc(TV.lvText(n.id))}</span><span class="snm">${tx(s.name)}</span></button>`;
     };
-    const tg = $('.tgrid', sk.el);
+    const tg = $('.tgrid', sk.el); tg.className = 'tgrid';
     tg.style.cssText = `width:${start ? Math.max(W, 420) : W}px;height:${Ht}px;--bc:${B?.color || '#d29a3a'}`;
     tg.innerHTML = `${start ? `<div class="jtnone">${TV.msg}</div>` : `<p class="tblurb jtblurb">${tx(B.blurb)}</p>`}${bands}
       <svg class="tlines" width="${W}" height="${Ht}" aria-hidden="true">${lines}</svg>${nodes.map(nodeHtml).join('')}`;
+  }
+  // STAFF (Roy 2.11, online/jobtreeui.js staffView): every skill in one list, a section per profession (its name, its colour,
+  // learnt / all), inside it a run per job (Job I · Hoplite...; the mage's paths under their own label), the skills of no
+  // profession last. The nodes flow left to right in every language (the window's layout is never mirrored)
+  function skRenderList(d, cat, TV, byId) {
+    const all = TV.sections.flatMap((S) => S.runs.flatMap((r) => r.ids)).filter((id) => byId(id));
+    if (!SKB.sel || !all.includes(SKB.sel)) SKB.sel = all.find((id) => byId(id)?.learned) || all[0] || null;
+    const nodeHtml = (id, S) => {
+      const s = byId(id); if (!s) return '';
+      const state = TV.state(id), key = s.learned ? skKeyOf(d, id) : null;
+      return `<button type="button" class="snode st-${TV.cls(state)}${s.ult ? ' ult' : ''}${SKB.sel === id ? ' sel' : ''}" data-id="${esc(id)}" data-sec="${esc(S.id)}" style="--sk:${esc(s.color || '#d29a3a')}" aria-label="${tx(s.name)}: ${esc(TV.stateText(id))}">
+        <span class="sic"><span class="tic" ${skIcon(s, cat)}></span><span class="scd" aria-hidden="true"></span>${state === 'soon' ? `<span class="lk">${ico('lock', 1)}</span>` : ''}</span>
+        ${key ? `<kbd>${esc(key)}</kbd>` : ''}<span class="slv" dir="ltr">${esc(TV.lvText(id))}</span><span class="snm">${tx(s.name)}</span></button>`;
+    };
+    const runHtml = (r, S) => { const ids = r.ids.filter((id) => byId(id)); if (!ids.length) return '';
+      return `${r.sub ? `<h4 class="stsub">${esc(r.sub)}</h4>` : ''}<div class="strun" data-run="${esc(r.key)}">${r.head ? `<h5 class="strh"><span>${esc(r.head)}</span><small dir="ltr">${ids.length}</small></h5>` : ''}<div class="stnodes">${ids.map((id) => nodeHtml(id, S)).join('')}</div></div>`; };
+    const secHtml = (S) => { const ids = S.runs.flatMap((r) => r.ids).filter((id) => byId(id)); if (!ids.length) return '';
+      return `<section class="stsec" data-sec="${esc(S.id)}" style="--bc:${esc(S.color)}"><h3 class="stph">${ico(S.icon)}<b>${tx(S.name)}</b><small dir="ltr">${ids.filter((id) => TV.state(id) === 'learned').length}/${ids.length}</small></h3>
+        ${S.blurb && t(S.blurb) ? `<p class="stfnote" style="margin:6px 10px 0">${tx(S.blurb)}</p>` : ''}${S.runs.map((r) => runHtml(r, S)).join('')}</section>`; };
+    const tg = $('.tgrid', sk.el);
+    tg.className = 'tgrid stf'; tg.style.cssText = '';
+    tg.innerHTML = `${TV.note ? `<p class="stfnote">${esc(TV.note)}</p>` : ''}${TV.sections.map(secHtml).join('')}`;
+    // (a skill picked elsewhere, the loadout above: brought into view once; a refresh never moves the list)
+    const sel = $('.snode.sel', tg); if (sel && sk.listSel !== SKB.sel) { if (sk.listSel !== undefined) sel.scrollIntoView({ block: 'nearest' }); sk.listSel = SKB.sel; }
   }
   function skMarkSel() { $$('.snode', sk.el).forEach((b) => b.classList.toggle('sel', b.dataset.id === SKB.sel)); }
   function skDetail() {
