@@ -38,7 +38,7 @@ if (want('sql')) {
   else {
     const pg = await startPg({ db: process.env.PG_DB || 'anticheat' });
     const J = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
-    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, FORUM, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_forum\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$|_bank_lease\.sql$|_invite_codes\.sql$|_who_jobs\.sql$|_potions\.sql$/.test(f)), pg.files.slice(-4));
+    ok('sql: every migration applies on a fresh database, the anticheat, its ban policy and then its rules (only HERCULES, FORUM, CHAT FILTER, ROLES and STAFF after them)', pg.files[pg.files.indexOf(FILE) + 1] === POLICY && pg.files[pg.files.indexOf(FILE) + 2] === RULES && pg.files.slice(pg.files.indexOf(RULES) + 1).every((f) => /_hercules\.sql$|_forum\.sql$|_chat_filter\.sql$|_character_roles\.sql$|_staff\.sql$|_bank_lease\.sql$|_invite_codes\.sql$|_who_jobs\.sql$|_potions\.sql$|_bank_companion\.sql$|_quest_exp_low_boost\.sql$/.test(f)), pg.files.slice(-4));
     ok('sql policy: the config holds the defaults (ban_on rules, a rules table, no time limit, broadcast, email to the game\'s address)',
       pg.one(`select value ->> 'ban_on' from private.online_config where key = 'anticheat'`) === 'rules'
       && pg.one(`select value -> 'rules' ->> 'equip_level' from private.online_config where key = 'anticheat'`) === 'ban'
@@ -379,8 +379,9 @@ if (want('sql')) {
 
     // the EXP log and exp_rate (an alert only)
     const ue = user('euryalos'), eu = mk(ue, 'Euryalos');
-    ok('sql rules exp: an accepted report writes its gain to the EXP log', pg.err(`select public.report_progress('${eu}', 2, 10, 60)`, ue) === 'NO_ERROR'
-      && +pg.one(`select sum(gain) from private.ac_exp_log where character_id = '${eu}'`) === 71);
+    // (Roy 2.11, 20261120140000_quest_exp_low_boost.sql: the log keeps a gain without the x1.5 of level 10 and under: 71 / 1.5)
+    ok('sql rules exp: an accepted report writes its gain to the EXP log (without the low-level boost)', pg.err(`select public.report_progress('${eu}', 2, 10, 60)`, ue) === 'NO_ERROR'
+      && +pg.one(`select sum(gain) from private.ac_exp_log where character_id = '${eu}'`) === 47.33);
     pg.q(`insert into private.ac_exp_log (character_id, gain) values ('${eu}', 10000000)`);
     ok('sql rules exp: EXP far over the half-hour rate -> exp_rate (medium): an alert, no ban', pg.err(`select public.report_progress('${eu}', 2, 20, 60)`, ue) === 'NO_ERROR'
       && JSON.stringify(flags(eu, 'exp_rate')) === '["medium"]' && !banned(ue) && nalerts(ue) === 1);

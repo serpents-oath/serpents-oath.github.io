@@ -57,8 +57,9 @@ const rowOf = (id) => JSON.parse(q(`select row_to_json(x) from (select level, ex
 const report = (c, id, level, exp, secs = 0) => c.rpc('report_progress', { p_id: id, p_level: level, p_exp: exp, p_play_seconds: secs });
 const bucket = (id, credit, agoSec) => q(`update private.character_progress set credit = ${credit}, at = now() - interval '${agoSec} seconds' where character_id = '${id}'`);
 const cum = (L) => { let t = 0; for (let i = 1; i < L; i++) t += expFor(i); return t; };
+// CAP 4.5 -> 5 (Roy 2.11, quest EXP in proportion: 20261120140000_quest_exp_low_boost.sql; the x1.5 up to level 10 needs no more)
 const rate = (L) => 5 * killExp(Math.min(300, L + 20));
-const cap = (L) => 4.5 * expFor(Math.min(299, L + 20)); // x1.5: 20261031140000_online_quest_exp_x15.sql (Roy 27.10, quests x1.5 EXP)
+const cap = (L) => 5 * expFor(Math.min(299, L + 20)); // (was 4.5 x: 20261031140000_online_quest_exp_x15.sql)
 const price = (x) => Math.max(5, Math.round((20 + 25 * x + 0.45 * x * x) / 5) * 5); // js/drops.js drachmaPrice (weapons, Normal)
 const dRate = (L) => 1.5 * 4.2 * (2 + 1.2 * Math.min(300, L + 20)); // x1.5: 20261031120000_online_coin_x15.sql (Roy 27.10)
 const dCap = (L) => 1.5 * 5 * price(Math.min(300, L + 20));
@@ -83,8 +84,8 @@ try {
       c += need;
     }
     ok('the server\'s EXP curve is js/pacing.js expFor, all 300 levels (need and running total)', rows.length === 300 && !bad.length, bad.slice(0, 3).join('; '));
-    ok('the rate and the cap are the ones explained (5 x killExp(L+20) a second, 3 x need(L+20))',
-      [1, 50, 150, 280, 300].every((L) => +q(`select private.progress_rate(${L})`) === rate(L) && +q(`select private.progress_cap(${L})`) === cap(L)));
+    ok('the rate and the cap are the ones explained (5 x killExp(L+20) a second, 5 x need(L+20))',
+      [1, 10, 11, 50, 150, 280, 300].every((L) => +q(`select private.progress_rate(${L})`) === rate(L) && +q(`select private.progress_cap(${L})`) === cap(L)));
     // the fastest any client can go from 1 to 300 (always at the rate, never refused), against the honest pace
     const fastest = +q(`select sum(need::numeric / private.progress_rate(level)) from private.exp_curve where level < 300`) / 3600;
     let honest = 0; for (let L = 1; L < 300; L++) honest += expFor(L) / (killExp(L) * 0.7 / 6); honest /= 3600; // an on-level kill every 6 s
@@ -105,7 +106,7 @@ try {
   ok('no such character: NOT_FOUND', (await errCode(report(A, '00000000-0000-4000-8000-000000000000', 2, 0))) === 'NOT_FOUND');
   ok('a refusal changes nothing (level 1, no bucket yet)', rowOf(cA.id).level === 1 && q(`select count(*) from private.character_progress`) === '0');
 
-  // the bound: a new character's bucket is full (CAP(1) = 4.5 x need(21) = 58473; was 3 x = 38982): level 16 fits, level 20 does not
+  // the bound: a new character's bucket is full (CAP(1) = 5 x need(21) = 64970 since 20261120140000; 4.5 x = 58473; 3 x = 38982): level 16 fits, level 20 does not
   {
     ok('a jump from 1 to 20 (69,865 EXP at once): PROGRESS_TOO_FAST', (await errCode(report(A, cA.id, 20, 0))) === 'PROGRESS_TOO_FAST' && rowOf(cA.id).level === 1, `cap ${cap(1)}, needed ${cum(20)}`);
     // (ANTICHEAT, 20261110140000_anticheat.sql: a gain over 10 x the bucket is answered {refused} without an error, so it can be logged)

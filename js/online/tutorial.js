@@ -20,6 +20,7 @@ import { ITEMS } from '../rpg.js';
 import { makeElder } from '../cast.js';
 import { onlineSpawn } from './play.js';
 import { ONLINE_QUEST_EXP } from '../quests.js'; // (Roy 27.10: quests give x1.5 EXP online)
+import { questExp } from '../pacing.js';
 import { statueSpot, WORSHIP } from './statue.js';
 import { ctlMode, openCtlPicker } from '../controls.js';
 
@@ -245,7 +246,7 @@ export function runTutorial(g, S, o = {}) {
       await meet();
       await talk(TX.back2);
       S.give('potion_hp', 3); S.give('potion_mp', 2);
-      S.exp(Math.round(40 * ONLINE_QUEST_EXP)); // (Roy 27.10: quests x1.5 online, quests.js ONLINE_QUEST_EXP: 60)
+      S.exp(Math.round(questExp(1) * ONLINE_QUEST_EXP)); // (a level-1 quest by pacing.js questExp (Roy 2.11), x1.5 online as every quest: 473)
       F.tutDone = 1; delete F.tut;
       bounds.off();
       refresh(); save();
