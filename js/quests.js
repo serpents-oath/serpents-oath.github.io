@@ -11,6 +11,7 @@ import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
 import { questExp } from './pacing.js';
+import { onlineQuestLevels } from './online/questlevels.js';
 import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 
@@ -1046,6 +1047,17 @@ const Q = [
 export const ONLINE_QUEST_EXP = 1.5;
 const QUEST_EXP = isOnline() ? ONLINE_QUEST_EXP : 1;
 const BY = Object.fromEntries(Q.map((q) => [q.id, q]));
+// BETA ONLINE (Roy 2.11: "change the quests so they fit ONLINE"): the side quests were levelled for the campaign (1-25, the
+// Athens smith's at 3) while the online world's areas run 1-300 (Athens' monsters are level 8). Online only, a side quest's
+// level follows the area its giver stands in (online/levels.js ANCHORS: the level the monsters round that place are made
+// at): its giver's area level, plus how far it stood over the easiest quest of the same giver place in the campaign (at most
+// 5: a harder errand stays a little harder), never under the area it sends her to fight in, nor under a quest it follows
+// (`after`). Everything that
+// reads q.lvl follows: the EXP (questExp below), the "recommended level" gate and the quest log, the forged weapon and the
+// added piece (drops.js questGrade / questItem). The campaign's q.lvl is kept as q.lvlCampaign. A giver place without an
+// anchor (the giants: their own level-50 fight, giants.js) keeps its level; the jobs' quests (addQuests) and the tutorial
+// (online/tutorial.js) are levelled for their own halls and are not touched. The campaign is unchanged. (online/questlevels.js)
+if (isOnline()) { const lv = onlineQuestLevels(Q); for (const q of Q) { q.lvlCampaign = q.lvl; q.lvl = lv[q.id]; } }
 function settle(q) {
   q.steps = q.steps.slice();
   if (!q.noReturn) q.steps.push({ k: 'return' });

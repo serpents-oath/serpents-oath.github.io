@@ -59,7 +59,7 @@ const bucket = (id, credit, agoSec) => q(`update private.character_progress set 
 const cum = (L) => { let t = 0; for (let i = 1; i < L; i++) t += expFor(i); return t; };
 // CAP 4.5 -> 5 (Roy 2.11, quest EXP in proportion: 20261120140000_quest_exp_low_boost.sql; the x1.5 up to level 10 needs no more)
 const rate = (L) => 5 * killExp(Math.min(300, L + 20));
-const cap = (L) => 5 * expFor(Math.min(299, L + 20)); // (was 4.5 x: 20261031140000_online_quest_exp_x15.sql)
+const cap = (L) => 5.25 * expFor(Math.min(299, L + 20)); // (was 4.5 x: 20261031140000_online_quest_exp_x15.sql; 5 x: 20261120140000; 5.25 x: 20261121120000_online_quest_levels.sql)
 const price = (x) => Math.max(5, Math.round((20 + 25 * x + 0.45 * x * x) / 5) * 5); // js/drops.js drachmaPrice (weapons, Normal)
 const dRate = (L) => 1.5 * 4.2 * (2 + 1.2 * Math.min(300, L + 20)); // x1.5: 20261031120000_online_coin_x15.sql (Roy 27.10)
 const dCap = (L) => 1.5 * 5 * price(Math.min(300, L + 20));
