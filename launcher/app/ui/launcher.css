@@ -565,3 +565,12 @@ body:has(.hmodal:not([hidden])) .tbar { z-index: 40; }
 html[lang="he"] body :is(p, h1, h2, h3, h4, li, dt, dd, small, output, legend, span, .n-title, .g-hint, .ip-l) { direction: rtl; }
 html[lang="he"] .g-fld > label:not(.g-cb) { direction: rtl; }
 html[lang="he"] body :is(.b-acct, .b-herc, .phases li, .medal, .show, .show figcaption, .pp, [lang="en"], [dir="ltr"], .ltr, .g-invite) { direction: ltr; }
+/* (Roy 2.11) CAMPAIGN's medallion: the new Medusa art (assets/medusa-emblem.png) on the dark bronze disc, a soft gold glow
+   that breathes with medal.js's --glow, and on hover a small lift and tilt */
+.medal .mzimg { --glow: .4; width: 68px; height: 68px; object-fit: contain; border-radius: 50%; padding: 4px; box-sizing: border-box; image-rendering: auto;
+  background: radial-gradient(circle at 50% 40%, #3a2618, #160d10 70%); box-shadow: inset 0 0 0 1px rgba(246, 214, 122, .45), 0 0 calc(4px + 14px * var(--glow)) rgba(246, 214, 122, calc(.15 + .4 * var(--glow)));
+  transition: transform .45s cubic-bezier(.2, .7, .2, 1), filter .2s; }
+.big:hover:not(:disabled) .medal .mzimg, .big:focus-visible .medal .mzimg { transform: translateY(-3px) rotate(-4deg) scale(1.06); filter: brightness(1.12) drop-shadow(0 0 8px rgba(246, 214, 122, .45)); }
+.big[data-kind="busy"] .medal .mzimg { filter: saturate(.55) brightness(.62); }
+@media (min-width: 1300px) and (min-height: 760px) { .medal .mzimg { width: 84px; height: 84px; } }
+@media (prefers-reduced-motion: reduce) { .medal .mzimg { transition: none; } .big:hover:not(:disabled) .medal .mzimg, .big:focus-visible .medal .mzimg { transform: none; } }

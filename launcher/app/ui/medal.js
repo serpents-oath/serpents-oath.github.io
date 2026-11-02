@@ -6,7 +6,9 @@
 (() => {
   'use strict';
   const P = document.getElementById('primary'), bar = document.getElementById('pbar'), ring = document.getElementById('ring'), cv = document.getElementById('gorgon');
-  if (!P || !bar || !ring || !cv || !window.SO_GORGON) return;
+  if (!P || !bar || !ring || !cv) return;
+  const art = cv.tagName === 'IMG'; // (Roy 2.11: the new Medusa art, not the pixel gorgon; her glow is a CSS variable)
+  if (!art && !window.SO_GORGON) return;
   const C = 2 * Math.PI * 54;
   ring.style.strokeDasharray = `${C}`; ring.style.strokeDashoffset = `${C}`;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,7 +22,9 @@
   }
   function draw() {
     const ready = P.classList.contains('ready'), busy = P.dataset.kind === 'busy';
-    window.SO_GORGON.draw(cv, { shield: true, t, glow: ready ? (hover ? 1 : 0.55 + 0.35 * Math.sin(t * 1.4)) : busy ? 0 : 0.3 });
+    const glow = ready ? (hover ? 1 : 0.55 + 0.35 * Math.sin(t * 1.4)) : busy ? 0 : 0.3;
+    if (art) { cv.style.setProperty('--glow', glow.toFixed(3)); return; }
+    window.SO_GORGON.draw(cv, { shield: true, t, glow });
   }
   function frame(now) {
     timer = 0;
