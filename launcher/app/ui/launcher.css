@@ -451,7 +451,7 @@ html[dir="rtl"] .gate > * { direction: rtl; }
 @media (min-width: 1300px) and (min-height: 760px) { .g-card { padding: 20px 26px; gap: 10px; } .g-h { font-size: 23px; } .g-in, .g-pill span { min-height: 36px; } }
 
 /* ---------- HERCULES Anti-Cheat ---------- */
-/* ONLINE stands alone now (no arrow menu): a whole rounded button */
+/* (unused since the arrow menu came back, Roy 2.11) ONLINE alone: a whole rounded button */
 .online.solo, html[dir="rtl"] .online.solo { border-radius: var(--rad-box); }
 /* the two install phases above the status line: the game's files, then HERCULES */
 .phases { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font: 600 12px/1 var(--font-body); color: var(--tx-3); }

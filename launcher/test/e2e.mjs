@@ -94,11 +94,22 @@ check('each content file (the game and HERCULES) was downloaded exactly once', s
 server.faults.delete('/releases/download/v30/content-game.js.gz');
 check('after the installation: the mandatory HERCULES notice, passed by verifying HERCULES', await passHerculesNotice(page));
 
-// ---------- 2. ONLINE (one button: the online beta, through the HERCULES gate), LEARN MORE, window controls, Hebrew ----------
+// ---------- 2. ONLINE + its arrow menu (BETA ONLINE by default, through the HERCULES gate), LEARN MORE, window controls, Hebrew ----------
 step('2.');
-const on = () => page.evaluate(() => { const o = document.querySelector('#online'); return { t: document.querySelector('#online-t').textContent, s: document.querySelector('#online-s').textContent, tag: document.querySelector('#online-tag').textContent, beta: o.classList.contains('beta'), disabled: o.disabled, menu: !!document.querySelector('#online-more, #online-menu') }; });
+const on = () => page.evaluate(() => { const o = document.querySelector('#online'); return { t: document.querySelector('#online-t').textContent, s: document.querySelector('#online-s').textContent, tag: document.querySelector('#online-tag').textContent, beta: o.classList.contains('beta'), disabled: o.disabled, menu: !!document.querySelector('#online-more') && !!document.querySelector('#online-menu') }; });
 let o = await on();
-check('ONLINE is one button with a BETA tag, enabled once the game is installed, no menu', o.t === 'ONLINE' && o.tag === 'BETA' && o.beta && !o.disabled && !o.menu && /online/i.test(o.s), JSON.stringify(o));
+check('BETA ONLINE (the default) with a BETA tag, enabled once the game is installed, with its arrow menu', o.t === 'BETA ONLINE' && o.tag === 'BETA' && o.beta && !o.disabled && o.menu && /online/i.test(o.s), JSON.stringify(o));
+await page.click('#online-more'); await sleep(200);
+check('the arrow opens the menu: ONLINE (SOON) and BETA ONLINE (chosen)', await page.evaluate(() => !document.querySelector('#online-menu').hidden && [...document.querySelectorAll('#online-menu .lopt')].map((b) => b.dataset.m + ':' + b.getAttribute('aria-checked')).join() === 'online:false,beta:true'));
+await page.click('#online-menu [data-m=online]'); await sleep(200);
+o = await on();
+check('choosing ONLINE: the button reads ONLINE with SOON and opens the coming-soon notice (nothing starts)', o.t === 'ONLINE' && o.tag === 'SOON' && !o.beta, JSON.stringify(o));
+await page.click('#online'); await sleep(200);
+check('ONLINE (not the beta) opens the coming-soon notice, no game window', await page.isVisible('#modal') && app.windows().length === 1);
+await page.keyboard.press('Escape');
+await page.click('#online-more'); await page.click('#online-menu [data-m=beta]'); await sleep(200);
+o = await on();
+check('choosing BETA ONLINE again brings back the gold BETA ONLINE button', o.t === 'BETA ONLINE' && o.beta && !o.disabled, JSON.stringify(o));
 
 await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async (url) => { globalThis.__opened.push(url); }; });
 await page.click('#learn');
@@ -226,7 +237,7 @@ await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'u
 u = await ui(page);
 check('next start: install location recognised, files verified, "Up to date" only after a successful check', u.primary === 'CAMPAIGN' && !u.disabled, u.status);
 o = await on();
-check('next start: ONLINE (beta) enabled', o.t === 'ONLINE' && !o.disabled && o.beta, JSON.stringify(o));
+check('next start: BETA ONLINE enabled', o.t === 'BETA ONLINE' && !o.disabled && o.beta, JSON.stringify(o));
 await sleep(1500); await shot(page, '16-up-to-date');
 await app.close();
 

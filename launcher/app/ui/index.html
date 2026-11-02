@@ -84,12 +84,18 @@
           <span class="medal" aria-hidden="true"><svg class="ring" viewBox="0 0 116 116"><circle class="trk" cx="58" cy="58" r="54"/><circle class="val" id="ring" cx="58" cy="58" r="54"/></svg><img id="gorgon" class="mzimg" src="assets/medusa-emblem.png" alt="" width="84" height="84" draggable="false"></span>
           <span class="lbl"><span id="primary-t"></span><small id="primary-s"></small></span>
         </button>
-        <!-- ONLINE (HERCULES brief): starts the online game (the beta) through the same launch gate as CAMPAIGN; the BETA tag
-             says what it really is today -->
+        <!-- ONLINE + its arrow (Roy 2.11: put back as it was before 31.10): the arrow opens a small menu, ONLINE (in
+             development, SOON) / BETA ONLINE (the online beta, today). BETA ONLINE is the default; it starts the online
+             game through the same HERCULES launch gate as CAMPAIGN (launcher.js renderOnline / chooseOnline). -->
         <div class="onl" id="online-w">
-          <button class="online beta solo" id="online" type="button" aria-describedby="online-s">
-            <span id="online-t" data-t="online"></span><span class="soon is-beta" id="online-tag" data-t="beta_tag"></span><small id="online-s" class="vh"></small>
+          <button class="online beta" id="online" type="button" aria-describedby="online-s">
+            <span id="online-t" data-t="beta_online"></span><span class="soon is-beta" id="online-tag" data-t="beta_tag"></span><small id="online-s" class="vh"></small>
           </button>
+          <button class="onl-more" id="online-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="online-menu"><i aria-hidden="true"></i></button>
+          <div class="onl-menu" id="online-menu" role="menu" hidden>
+            <button type="button" role="menuitemradio" class="lopt om-item" data-m="online" aria-checked="false"><span class="om-l"><span class="o-name" data-t="online"></span><small class="o-hint" data-t="om_online"></small></span><i class="om-tag" data-t="soon"></i></button>
+            <button type="button" role="menuitemradio" class="lopt om-item is-beta" data-m="beta" aria-checked="true"><span class="om-l"><span class="o-name" lang="en">BETA ONLINE</span><small class="o-hint" data-t="om_beta"></small></span><i class="om-tag" data-t="beta_tag"></i></button>
+          </div>
         </div>
       </div>
     </div>
@@ -185,6 +191,15 @@
   <button type="button" class="chip ghost exit" id="exit"><span data-t="exit"></span></button>
 </footer>
 
+<!-- ONLINE (not the beta) is not available yet: the coming-soon notice (focus kept inside, Esc closes) -->
+<div class="modal" id="modal" hidden>
+  <div class="m-card" role="dialog" aria-modal="true" aria-labelledby="m-h" aria-describedby="m-p">
+    <div class="m-crest" aria-hidden="true"></div>
+    <h2 id="m-h" data-t="online_h"></h2>
+    <p id="m-p" data-t="online_p"></p>
+    <button type="button" class="slab" id="m-ok" data-t="online_ok"></button>
+  </div>
+</div>
 <!-- HERCULES Anti-Cheat: the launch gate's error (nothing starts until it is solved), and the mandatory notice after an
      installation (main.js verifyHercules). Only actions that can really be done are offered. -->
 <div class="modal hmodal" id="hmodal" hidden>
