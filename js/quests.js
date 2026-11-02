@@ -12,6 +12,11 @@ import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
 import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
+// Roy r36 #4 ("pigs spawn infinitely"): online every monster is its region's own species (online/bestiary.js: the Olive-Grove
+// Boar of the fields of Elaia is a 'boar' body, ETYPES[...].obBody), so a quest that asks for boars counts them, and its hunt (update)
+// sees them as the quarry already there. Before, only the campaign's 'boar' counted: the land's boars she fought did nothing for
+// the quest, and its hunt kept bringing more boars out beside her. The campaign has no obBody: the type alone, as before.
+export const isKind = (types, e) => !!e && (types.includes(e.type) || (!!e.T?.obBody && types.includes(e.T.obBody)));
 
 const TAU = Math.PI * 2;
 const SETTLE = new Set(['city', 'town', 'village', 'home']);
@@ -1383,7 +1388,7 @@ export class Quests {
     for (const q of Q) {
       const s = this.step(q); if (!s) continue;
       if (s.k === 'kill') {
-        if (s.type ? !s.type.includes(e.type) : e.animal) continue; // "any monster" never counts a sheep
+        if (s.type ? !isKind(s.type, e) : e.animal) continue; // "any monster" never counts a sheep
         if (s.night && !g.world.sky.isNight) continue;
         const c = centreOf(s);
         if (c && s.r && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > s.r + 40) continue;
@@ -1485,7 +1490,7 @@ export class Quests {
       const d = Math.hypot(p.x - c.x, p.z - c.z);
       if (d > s.r || (s.night && !g.world.sky.isNight)) continue;
       if (this.hunters.filter((e) => e.questHunt === q.id).length >= 3) continue;
-      const near = g.enemies.filter((e) => !e.dead && types.includes(e.type) && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 45).length;
+      const near = g.enemies.filter((e) => !e.dead && isKind(types, e) && !(e.netPriv && e._netSpawned) && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 45).length; // (online: the land's own boars count, online/bestiary.js obBody; another player's own quarry, which she cannot fight, does not)
       if (near >= 3) continue;
       for (let k = 0; k < 12; k++) {
         const a = Math.random() * TAU, r = 24 + Math.random() * 10, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;

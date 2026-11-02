@@ -48,8 +48,22 @@ export function settlementGap(g, T, x, z) {
 }
 // may the night stalker be at (x, z)? (keep: it is already out, the smaller berth) Always yes in the campaign.
 export function stalkerOk(g, T, x, z, keep = false) { return !MOB_RULES || settlementGap(g, T, x, z) >= (keep ? STALKER_KEEP : STALKER_CLEAR); }
+// Roy r36 ("in general there should be 2x the monsters there are now"): the online world holds DENSITY times the monster spots
+// it held in round 36 (online/mobspots.js: both grids' cells shrink by its square root, so twice the spots on the same land; the
+// packs keep their size, Roy 27.10). 1: round 36's spots.
+export const DENSITY = 2;
 // all wild monsters alive at once (the campaign's spawner keeps its own 80): the hard ceiling that protects the frame rate
-export const WILD_CAP = 110;
+// (round 36: 110; x DENSITY's share that reaches her: tests/online_mobs_r36.mjs measures the frame time at the cap)
+export const WILD_CAP = 180;
+// Roy r36 #8 ("monsters run away from you"): a monster under PASSIVE_BELOW never saw her (sight k 0), so one she struck that
+// went home (its leash, entities.js chase -> 'return') walked off, healing, and never turned on her again while she stood by it.
+// Online, a monster she provoked (a blow, a burn, a touch) is ANGRY for this many seconds: it sees as it always did (k 1) and
+// follows at least LEASH_MIN metres from home, so it turns back on her as in the campaign. Off (the campaign): nothing changes.
+export const ANGRY = 20, LEASH_MIN = 40;
+export function provoke(e) { if (MOB_RULES && e?.g) e.angryT = (e.g.time || 0) + ANGRY; }
+export const angry = (e) => MOB_RULES && e.angryT > (e.g?.time || 0);
+// how far from home it follows (base: its own leash, species/ai.js or 45)
+export function leashOf(e, base) { return angry(e) ? Math.max(base, LEASH_MIN) : base; }
 
 const SAME = Object.freeze({ k: 1, touch: 0 });
 // how a monster sees: k scales its sight radius (1: as it always did; 0: never by sight), touch: the body-contact radius

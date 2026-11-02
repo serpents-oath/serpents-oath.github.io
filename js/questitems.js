@@ -21,7 +21,7 @@
 //   * it goes when the quest is handed in (quests.js complete takes the count) or left (dropped, abandoned): a check every
 //     second takes away what no open quest needs, and anything over the count
 // The ITEMS entry gets questItem: true (the satchel and tests can read it). Nothing here changes quests.js.
-import { QUESTS, Quests } from './quests.js';
+import { QUESTS, Quests, isKind } from './quests.js';
 import { ITEMS } from './weapons.js';
 import { iconFor } from './weapons.js';
 import { questBanner } from './questlog.js';
@@ -88,7 +88,7 @@ export function installQuestItems(g) {
         for (const [, list] of table()) for (const [q, i, s] of list) {
           const s0 = before[q.id]; if (s0 == null || s0 < i) continue; // (not open, or the step not reached yet)
           if (s0 === i && e.questHunt === q.id) continue; // (quests.js dropped for its own spawn already)
-          if (!(s.hunt || []).includes(e.type)) continue;
+          if (!isKind(s.hunt || [], e)) continue; // (online: the land's own species of that body too, quests.js isKind)
           const P = s.at && PLACES[s.at];
           if (s.r && P && Math.hypot(e.pos.x - P.x, e.pos.z - P.z) > s.r + 40) continue;
           if (Math.random() < (s.drop ?? .45)) G.dropLoot(s.item, 1, e.pos.x + .6, e.pos.z + .4);

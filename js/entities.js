@@ -13,7 +13,7 @@ import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
-import { sightOf, HP_MUL } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
+import { sightOf, HP_MUL, provoke, angry, leashOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -1117,7 +1117,7 @@ export class Enemy extends Actor {
       case 'idle': {
         // graze around the den until someone comes close
         const dd = this.sightD(d); // (BETA ONLINE: the distance as its sight judges it, see sightD; touchR: she is on it)
-        if (tgt && ((this.ai && !this.story ? g.mdb.ai.wantsFight(this, dd, tp) : dd < this.aggro) || d < this.touchR) && !g.cutscene && !this.townShut(tp)) { this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
+        if (tgt && ((this.ai && !this.story ? g.mdb.ai.wantsFight(this, dd, tp) : dd < this.aggro) || d < this.touchR || (angry(this) && dd < this.aggro)) && !g.cutscene && !this.townShut(tp)) { if (d < this.touchR) provoke(this); this.state = 'chase'; this.alert(); break; } // round 33: its aggression profile (species/ai.js)
         this.wanderT -= dt;
         if (this.wanderT <= 0) { this.wanderT = 2 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * (this.ai ? g.mdb.ai.wanderR(this) : 7); this.wanderTo = Math.random() < .55 ? new THREE.Vector3(this.home.x + Math.cos(a) * r, 0, this.home.z + Math.sin(a) * r) : null; }
         if (this.wanderTo) {
@@ -1148,7 +1148,7 @@ export class Enemy extends Actor {
       }
       case 'chase': {
         if (g.freeze || !tgt) break;
-        if (!this.story && (homeD > (this.ai ? g.mdb.ai.leash(this) : 45) || d > this.aggro * 2.6 || this.townShut(tp))) { this.state = 'return'; break; }
+        if (!this.story && (homeD > leashOf(this, this.ai ? g.mdb.ai.leash(this) : 45) || d > this.aggro * 2.6 || this.townShut(tp))) { this.state = 'return'; break; } // (BETA ONLINE: a provoked one follows a little farther, online/mobs.js leashOf)
         if (this.ai && g.mdb.ai.chaseStep(this, dt, d, tp)) break; // round 33: the cunning ones fall back when hurt, side-step her swing
         this.faceTo(tp, 1 - Math.pow(.001, dt));
         const Rg = T.ranged, Lp = T.leap, onV = tgt === g.player && !g.cutscene && g.proj;
@@ -1335,7 +1335,7 @@ export class Enemy extends Actor {
   }
   // BETA ONLINE (online/mobs.js sightOf): the distance as its sight judges it: d itself (sightK 1, always so when the rules are off),
   // farther for a narrowed sight, never in sight at all (k 0: under level 30)
-  sightD(d) { const k = this.sightK ?? 1; return k === 1 ? d : k > 0 ? d / k : Infinity; }
+  sightD(d) { const k = angry(this) ? 1 : this.sightK ?? 1; return k === 1 ? d : k > 0 ? d / k : Infinity; } // (online: a provoked one sees as it always did for a while, online/mobs.js ANGRY)
   alert() { if (this.T.flying) audio.sfxPlay('swing'); if (this.ai) this.g.mdb?.ai.alerted(this); }
   restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
   // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
@@ -1494,6 +1494,7 @@ export class Enemy extends Actor {
       amount *= 1.25; if (!g.hitFx) g.fx.spawn(tmp.set(this.pos.x, this.pos.y + 1.5, this.pos.z), 8, { colors: ['#fff2b0', '#ffcf5a', '#ffffff'], speed: 4, life: .35, gravity: 4, size: .11 }); // (v31b: the blow's own effect, hitfx.js, marks it)
     }
     if (this.state === 'idle' || this.state === 'return' || (this.state === 'lurk' && this.T.ambush)) { this.state = 'chase'; if (this.ai) g.mdb?.ai.alerted(this); }
+    provoke(this); // BETA ONLINE (online/mobs.js ANGRY): struck, it keeps after her for a while (off: nothing)
     // round 33 (spec 5.1): the player-vs-monster level rule, applied here once to every blow and tick from her side (swings, skills,
     // skill ticks, spirits, allies, procs): x max(0, 1 + .05 (P - M)), and a forced MISS when P < M - 20 (no crit, no proc gets past it)
     let gate = null;
@@ -1553,6 +1554,7 @@ export class Enemy extends Actor {
   }
   addDot(kind, dps, dur, stacks = 1) {
     if (this.touchR && (this.state === 'idle' || this.state === 'return' || this.state === 'lurk')) { this.state = 'chase'; if (this.ai) this.g.mdb?.ai.alerted(this); } // BETA ONLINE (online/mobs.js): a burn or poison from her side is an attack too
+    provoke(this);
     if (this.g.mdb) { const G = this.g.mdb.levelGate(this); if (G.miss || G.mul <= 0) { if (G.miss) this.g.floatAt?.(this.pos, t(L('החטאה', 'MISS')), 'miss', (this.T.height || 2) + .2); return; } dps *= G.mul; } // round 33: the level rule (spec 5.1)
     const same = this.dots.filter((d) => d.kind === kind);
     if (same.length >= stacks) { same[0].t = dur; return; }
