@@ -52,7 +52,7 @@ export function trialSteps(area, guard, n) {
 export function trialMin(q, job) { return questMin(q.steps, HALL_OF_MASTER[MASTER_OF[job]]); }
 
 // make a trial quest long, in place (once): q.steps = [champion, ...trialSteps, back]; expMul .5 -> 1 (two hours of play, the
-// exp of two hours: quests.js pays expFor(lvl) x expMul x 1.5 online)
+// exp of two hours: quests.js pays pacing.js questExp(lvl, expMul) x 1.5 online)
 export function longTrial(q, { job, tier, guard }) {
   if (!q || q._long) return q; q._long = true;
   const area = TRIAL_AREA[job][tier]; q._trialArea = area;

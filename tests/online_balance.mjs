@@ -203,11 +203,14 @@ if (want('quests')) {
   const both = bo.quests.filter(([id]) => mq.has(id)), added = bo.quests.filter(([id]) => !mq.has(id)).map(([id]) => id);
   const ratio = both.map(([id, , e]) => e / mq.get(id)[2]);
   log(`quest EXP online x${Math.min(...ratio).toFixed(3)}..x${Math.max(...ratio).toFixed(3)} (${both.length} quests also on ${MASTER_REF}; ${added.length} new since: ${added.slice(0, 8).join(', ')}${added.length > 8 ? ', ...' : ''}); e.g. ${both.slice(0, 3).map(([id, l, e]) => `${id} (lvl ${l}) ${mq.get(id)[2]} -> ${e}`).join(', ')}`);
-  ok('quests: every quest gives x1.5 EXP online (rounding only)', both.length > 0 && both.every(([id, , e]) => Math.abs(e - mq.get(id)[2] * 1.5) <= 1));
+  // (Roy 2.11: quest EXP in proportion, pacing.js questExp, the same in both modes: so online is x1.5 the branch's own campaign,
+  // and both pay at least what master did)
+  const bcq = new Map(bc.quests.map((q) => [q[0], q])), onC = bo.quests.filter(([id]) => bcq.has(id));
+  ok('quests: every quest gives x1.5 EXP online (vs the campaign; rounding only)', onC.length > 0 && onC.every(([id, , e]) => Math.abs(e - bcq.get(id)[2] * 1.5) <= 1));
   const bcBoth = bc.quests.filter(([id]) => mcq.has(id));
-  ok('quests: the campaign gives exactly master\'s EXP', bcBoth.length === mc.quests.length && bcBoth.every((q) => JSON.stringify(q) === JSON.stringify(mcq.get(q[0]))));
+  ok('quests: the campaign has master\'s quests, each paying at least master\'s EXP (Roy 2.11: questExp)', bcBoth.length === mc.quests.length && bcBoth.every((q) => q[1] === mcq.get(q[0])[1] && q[2] >= mcq.get(q[0])[2]));
   // what she gets (main.js giveExp: x EXP_RATE .7, + up to 20% from gear), at a level 10 under the quest's, two of the richest at once
-  const gain = (e) => Math.round(e * P.EXP_RATE * 1.2), capOld = (L) => 3 * P.expFor(Math.min(299, L + 20)), capNew = (L) => 4.5 * P.expFor(Math.min(299, L + 20));
+  const gain = (e) => Math.round(e * P.EXP_RATE * 1.2), capOld = (L) => 3 * P.expFor(Math.min(299, L + 20)), capNew = (L) => 5 * P.expFor(Math.min(299, L + 20)); // (4.5 -> 5: 20261120140000_quest_exp_low_boost.sql)
   // (a job's road and its ultimate's trial open only at their level (the job's tier), and she walks one job's road on one path
   // at a time: never 10 under one, never two of them at once. Such a quest is paired with the richest other quest she may hold
   // there (a plain quest up to 10 levels over her); a plain quest, as before, with itself)
@@ -218,8 +221,8 @@ if (want('quests')) {
   const overOld = bo.quests.filter((q) => two(q) > capOld(atL(q[1], q[3]))).length, overNew = bo.quests.filter((q) => two(q) > capNew(atL(q[1], q[3])));
   if (overNew.length) log(`over the new cap: ${overNew.map((q) => `${q[0]} (lvl ${q[1]}, at ${atL(q[1], q[3])}: ${two(q)} > ${Math.round(capNew(atL(q[1], q[3])))})`).join(', ')}`);
   const overMaster = mo.quests.filter(([, l, e]) => 2 * gain(e) > capOld(Math.max(1, l - 10))).length;
-  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (4.5 x need(L + 20)) ${overNew.length}; tightest ${JSON.stringify(worst)}`);
-  ok('quests: with the new cap (migration 20261031140000) an honest double hand-in always fits the bucket', overNew.length === 0, { overOld, overNew: overNew.length, overMaster });
+  log(`EXP bucket: two quests handed in together, 10 levels over her: master's quests over the old cap ${overMaster}; x1.5 quests over the old cap ${overOld}, over the new cap (5 x need(L + 20)) ${overNew.length}; tightest ${JSON.stringify(worst)}`);
+  ok('quests: with the new cap (migrations 20261031140000, 20261120140000) an honest double hand-in always fits the bucket', overNew.length === 0, { overOld, overNew: overNew.length, overMaster });
   ok('quests: the migration sets the new cap', /select 4\.5 \* need::numeric from private\.exp_curve/.test(await readFile(path.join(ROOT, 'server/supabase/migrations/20261031140000_online_quest_exp_x15.sql'), 'utf8')));
 }
 // 5. drops

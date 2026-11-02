@@ -10,6 +10,7 @@ import { keys as KEYS, actionKey } from './keys.js';
 import { audio } from './audio.js';
 import { CRIT_BASE, itemOf, itemLevel } from './weapons.js';
 import { GRADES, gradeIndex } from './progress.js';
+import { LOW_BOOST_MAX } from './pacing.js';
 import { save, localLoad } from './save.js';
 import * as CAT from './catalog.js';
 import { SKILLS, ITEMS } from './weapons.js';
@@ -1103,6 +1104,7 @@ function setIconVar(el, icon, prop = '--icon', isCurrent = () => true) {
   else if (icon instanceof HTMLCanvasElement) apply(icon.toDataURL());
   else if (typeof icon.then === 'function') { el.style.removeProperty(prop); icon.then(apply).catch(() => {}); }
 }
+const EXP_BOOST_NOTE = { he: '+50% EXP עד רמה 10', en: '+50% EXP until level 10', es: '+50% de EXP hasta el nivel 10' }; // Roy 2.11 (pacing.js expBoost): the EXP bar's tooltip says so while it runs
 const QLOG_LABEL = { he: 'יומן המשימות', en: 'Quest log', es: 'Diario de misiones' }; // the HUD's quest log button (Roy 30.10, questlog.js)
 // anything that may be a {he,en} object, a NAMES key, or plain text
 const label = (o) => (o == null ? '' : t(o));
@@ -1281,7 +1283,7 @@ export function createUI(root) {
     if (lastHp != null && st.hp < lastHp - .01) hpHit(); lastHp = st.hp; lastHpF = hpF;
     setFill('hp', hpF); fills.hp.num.textContent = `${Math.max(0, Math.ceil(st.hp))}/${Math.round(st.maxHp)}`;
     setFill('mp', st.mp / (st.maxMp || 1)); fills.mp.num.textContent = st.maxMp ? `${Math.max(0, Math.floor(st.mp))}/${Math.round(st.maxMp)}` : '';
-    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`; fills.exp.bar.setAttribute('title', `EXP ${Math.floor(st.exp).toLocaleString()} / ${Math.round(st.expNext).toLocaleString()} (${Math.floor(100 * st.exp / (st.expNext || 1))}%)`); // Roy 27.10: hover the EXP bar to see how much of how much
+    setFill('exp', st.exp / (st.expNext || 1)); fills.exp.num.textContent = `${Math.floor(st.exp)}/${Math.round(st.expNext)}`; fills.exp.bar.setAttribute('title', `EXP ${Math.floor(st.exp).toLocaleString()} / ${Math.round(st.expNext).toLocaleString()} (${Math.floor(100 * st.exp / (st.expNext || 1))}%)${st.level <= LOW_BOOST_MAX ? ' · ' + t(EXP_BOOST_NOTE) : ''}`); // Roy 27.10: hover the EXP bar to see how much of how much
     stats.classList.toggle('low', hpF < 0.25 && st.hp > 0);
     stats.classList.toggle('nomp', !st.maxMp);
     const n = $('.lvl .n', stats);

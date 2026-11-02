@@ -45,6 +45,7 @@ import { isAdmin as staffAdmin, isStaff as staffAny } from './online/staffrole.j
 import { CombatFx } from './fx.js';
 import { installHitFx } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, delicate, at the contact point
 import { Hero, REG_SLOTS, isRegSlot, swingDamage, skillBase, critRoll, lootFor, monsterLevel, weaponEdge, killGrowth, WEAPONS, ITEMS, SKILLS, GEAR } from './rpg.js';
+import { expBoost } from './pacing.js'; // (Roy 2.11: x1.5 EXP up to level 10)
 import { drawTitleArt } from './titleart.js';
 import { makeItemModel, makeGearModel, makeWeapon, iconFor, RARITY, meetsNeeds, specialText, ULTS, cleaveFor, forgedWeapon, gradeOf, OUTFITS, swingLook, heroicOnly } from './weapons.js';
 import { bestPotion, parseId as parsePotion, heal as potionHeal } from './potions.js';
@@ -455,7 +456,7 @@ function readScroll() {
 const EXP_RATE = .7; // the owner asked for levels to come 30% slower
 function giveExp(n, pos) {
   const H = g.hero; const before = H.level;
-  n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0)) * (g.expMult?.() || 1))); // (x2 while an EXP potion runs: exppotion.js)
+  n = Math.max(1, Math.round(n * EXP_RATE * (1 + (H.stats.exp || 0)) * (g.expMult?.() || 1) * expBoost(H.level))); // (x2 while an EXP potion runs: exppotion.js; x1.5 up to level 10: pacing.js expBoost, Roy 2.11)
   const up = H.gainExp(n);
   if (pos) g.floatAt(pos, n, 'exp', 2.6);
   if (up) {

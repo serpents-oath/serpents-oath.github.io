@@ -35,7 +35,7 @@ if (want('sql')) {
     const B = pg.one(`select (public.create_character('Ismene', '${LOOK}'::jsonb)).id`, ub);
     const J = (sql, u) => JSON.parse(pg.one(sql, u));
     const cap0 = +pg.one('select private.progress_cap(40)', ua), rate0 = +pg.one('select private.progress_rate(40)', ua);
-    ok('sql: no potion: the bucket is 4.5 x need(60) and 5 x killExp(60) a second', cap0 === 4.5 * 188347 && rate0 === 5 * (10 + 6 * 60), { cap0, rate0 });
+    ok('sql: no potion: the bucket is 5 x need(60) (4.5 before 20261120140000_quest_exp_low_boost.sql) and 5 x killExp(60) a second', cap0 === 5 * 188347 && rate0 === 5 * (10 + 6 * 60), { cap0, rate0 });
     ok('sql: another player\'s character is refused', pg.err(`select public.exp_potion_boost('${B}', 1800)`, ua) === 'NOT_FOUND');
     ok('sql: signed out is refused', pg.err(`select public.exp_potion_boost('${A}', 1800)`) === 'NOT_SIGNED_IN');
     ok('sql: a negative time is refused', pg.err(`select public.exp_potion_boost('${A}', -5)`, ua) === 'SECONDS_INVALID');

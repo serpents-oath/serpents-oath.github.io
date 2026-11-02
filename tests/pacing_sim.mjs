@@ -62,13 +62,13 @@ const quests = [...fs.readFileSync(ROOT + '/quests.js', 'utf8').matchAll(/\blvl:
 const INCID_BY = [8, 30, 30, 30, 30], INCID = +(process.env.INCID || 30); // wild kills along the way per chapter (the road is lined with them), at the chapter's floor +1
 function runStory(sideShare) {
   let L = 1, exp = 0; const out = []; const done = new Set();
-  const give = (n) => { exp += n; while (L < MAX_LEVEL && exp >= expFor(L)) { exp -= expFor(L); L++; } };
+  const give = (n) => { exp += n * (P.expBoost ? P.expBoost(L) : 1); while (L < MAX_LEVEL && exp >= expFor(L)) { exp -= expFor(L); L++; } }; // (Roy 2.11: x1.5 up to level 10)
   CH.forEach((c, ci) => {
     for (const [cnt, lv, mul] of c.fights) for (let i = 0; i < cnt; i++) give(killExp(lv, mul) * EXP_RATE);
     for (const [lv, mul] of c.boss) give(killExp(lv, mul) * EXP_RATE);
     for (let i = 0; i < (process.env.INCID ? INCID : INCID_BY[ci]); i++) give(killExp(CHAPTER_LEVEL[c.stage] + 1, AVG_EXPMUL) * EXP_RATE);
     if (sideShare) { // side quests: a share of those the hero is already level enough for (re-checked a few times as levels come)
-      for (let pass = 0; pass < (sideShare >= 1 ? 2 : 1); pass++) quests.forEach((ql, qi) => { if (!done.has(qi) && ql <= L && (qi % 100) / 100 < sideShare) { done.add(qi); give(expFor(ql) * .45 * EXP_RATE); } });
+      for (let pass = 0; pass < (sideShare >= 1 ? 2 : 1); pass++) quests.forEach((ql, qi) => { if (!done.has(qi) && ql <= L && (qi % 100) / 100 < sideShare) { done.add(qi); give((P.questExp ? P.questExp(ql) : expFor(ql) * .45) * EXP_RATE); } });
     }
     out.push({ ch: c.n, L, exp });
   });

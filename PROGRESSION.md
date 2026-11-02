@@ -21,3 +21,25 @@
 - DROPS agent (after items): rpg.js lootFor, main.js rareDrop/boss drops, quests.js rewards, shops.js stock/prices, encounters/interiors/roamers/vistas drops.
 - FUSION agent (after items): hero.spare, the fusion NPC (poi.js, cast.js, shops.js, ui.js panel), item detail min-level in ui.js item descriptions/inventory.
 - TOOLTIP agent: ui.js skill bar hover tooltip.
+
+## Quest EXP and the low-level boost (Roy 2.11)
+"Quests need to give more EXP; it makes no sense that a quest gives 100 EXP when a monster gives 20. It needs proportions. Up to level 10, there should be 150% EXP."
+- A kill of a level-L monster is worth `killExp(L) = 10 + 6 L` (js/pacing.js; x elite 3, night 1.3, the kill growth). A level takes `expFor(L)`: only ~4 kills at level 1, ~40 at 10, ~90 at 20, ~370 at 50, ~1,320 from 100 on.
+- Quest EXP was `effort x expFor(L)` (effort = the quest's `expMul`: .45 by default, .6-.8 for longer ones, 1-2 for the job roads and the late story quests). So early quests were worth 2-18 kills of their own level: a level-3 quest paid 156 when a level-3 kill pays 28.
+- Now (js/pacing.js `questExp`, used by js/quests.js `settle` for every quest, the BETA ONLINE jobs' quests and the online tutorial):
+  `questExp(L, effort) = effort x (expFor(L) + QUEST_KILLS x killExp(L))`, QUEST_KILLS = 40.
+  The bar's share keeps a quest a slice of a level everywhere; the kills' share keeps it worth many monsters of its level early on. From level ~50 the bar dominates and little changes (+3-11%).
+- Online every quest still pays x1.5 (js/quests.js ONLINE_QUEST_EXP); all EXP still goes through main.js giveExp (x EXP_RATE .7, gear's EXP bonus, the EXP potion's x2).
+
+| level | kill | default quest (.45) before | after | in kills, before -> after |
+| --- | --- | --- | --- | --- |
+| 1 | 16 | 27 | 315 | 1.7 -> 19.7 |
+| 3 | 28 | 156 | 660 | 5.6 -> 23.6 |
+| 5 | 40 | 363 | 1,083 | 9.1 -> 27.1 |
+| 10 | 70 | 1,251 | 2,511 | 17.9 -> 35.9 |
+| 20 | 130 | 5,237 | 7,577 | 40.3 -> 58.3 |
+| 50 | 310 | 51,381 | 56,961 | 166 -> 184 |
+| 100 | 610 | 363,396 | 374,376 | 596 -> 614 |
+
+- **x1.5 EXP up to level 10 (inclusive)**: js/pacing.js `expBoost(L)` (LOW_BOOST 1.5, LOW_BOOST_MAX 10), applied in main.js giveExp on her level before the gain, so kills, quests, a party's share and discoveries alike, in the campaign and online. The EXP bar's tooltip adds "+50% EXP until level 10" (he / en / es) while it runs.
+- The server (server/supabase/migrations/20261120140000_quest_exp_low_boost.sql, run after 20261119120000_bank_companion.sql): the EXP bucket's size CAP(L) = 5 x need(L + 20) (was 4.5: two of the richest quests handed in together past level 150 were at ~1.05 x CAP); the anticheat's EXP log (exp_rate, 30 min, and the vacuum ban's EXP bar, 10 min) keeps each gain without the x1.5 of level 10 and under, so both still compare against unboosted on-level kills. tests/quest_exp.mjs checks all of it.

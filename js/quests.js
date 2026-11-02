@@ -6,10 +6,11 @@ import * as PR from './props.js';
 import { L } from './text.js';
 import { t } from './i18n.js';
 import { actionKey } from './keys.js';
-import { expFor, WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
+import { WEAPONS, GEAR, ITEMS, SKILLS } from './rpg.js';
 import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
+import { questExp } from './pacing.js';
 import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 
@@ -1050,7 +1051,7 @@ function settle(q) {
   if (!q.noReturn) q.steps.push({ k: 'return' });
   // an explicit return step may name what the giver takes back
   for (const s of q.steps) if (s.k === 'return' && s.take) q.take = [...(q.take || []), ...s.take];
-  q.reward.exp = Math.round(expFor(q.lvl) * (q.expMul || .45) * QUEST_EXP);
+  q.reward.exp = Math.round(questExp(q.lvl, q.expMul || .45) * QUEST_EXP); // (pacing.js questExp: effort x (the level's bar + 40 on-level kills))
 }
 for (const q of Q) settle(q);
 // BETA ONLINE JOBS (js/online/jobquests.js): the jobs' quests join the table at run time, online only, before the Quests are
