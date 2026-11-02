@@ -53,6 +53,7 @@
     $('#lm-p').textContent = T.lang_first;
     for (const [id, k] of [['#w-min', 'w_min'], ['#w-close', 'w_close']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
     winState(document.body.classList.contains('maxed'));
+    $('#online-more').setAttribute('aria-label', T.online_more); $('#online-more').title = T.online_more;
     caption();
     slCaption(); renderAc();
     window.SO_ACCOUNT?.lang(T, L);
@@ -384,15 +385,26 @@
     document.addEventListener('visibilitychange', () => { if (!show.cur) return; if (document.hidden) show.cur.pause(); else if (!show.held) show.cur.play().catch(() => {}); });
   }
 
-  // ---------- ONLINE (HERCULES brief, Roy 31.10): the online game (the beta, as its tag says), through the same launch
-  // gate as CAMPAIGN (main.js 'online' -> LaunchCoordinator -> soShell.mode 'online' -> js/mode.js). Enabled exactly when
-  // CAMPAIGN is: the game installed and ready, nothing being installed over it, no launch in progress. ----------
+  // ---------- ONLINE + its arrow menu (v31b, put back by Roy 2.11): ONLINE / BETA ONLINE ----------
+  // BETA ONLINE (the default) is the online game, through the same launch gate as CAMPAIGN (main.js 'online' ->
+  // LaunchCoordinator -> soShell.mode 'online' -> js/mode.js); enabled exactly when CAMPAIGN is: the game installed and
+  // ready, nothing being installed over it, no launch in progress. ONLINE (the real online mode) is in development: it
+  // shows SOON and its button opens the coming-soon notice. The choice is remembered here ('so-launcher-online').
+  const OKEY = 'so-launcher-online';
+  let beta = true;
+  try { beta = localStorage.getItem(OKEY) !== 'online'; } catch { beta = true; }
   let primaryNow = null;
   function renderOnline(m, prim = primaryNow) {
     primaryNow = prim;
     const O = $('#online'), ot = $('#online-t'), os = $('#online-s'), tag = $('#online-tag');
-    ot.textContent = T.online; ot.lang = L === 'he' ? 'he' : L === 'es' ? 'es' : 'en';
-    tag.textContent = T.beta_tag;
+    O.classList.toggle('beta', beta); $('#online-more').classList.toggle('beta', beta);
+    for (const b of document.querySelectorAll('#online-menu .lopt')) b.setAttribute('aria-checked', String((b.dataset.m === 'beta') === beta));
+    tag.textContent = beta ? T.beta_tag : T.soon; tag.classList.toggle('is-beta', beta); os.hidden = !beta;
+    if (!beta) {
+      ot.textContent = T.online; ot.lang = L; O.setAttribute('aria-haspopup', 'dialog'); O.disabled = false; O.title = '';
+      return;
+    }
+    ot.textContent = T.beta_online; ot.lang = 'en'; O.removeAttribute('aria-haspopup'); // Latin in every language
     const ok = !!(m && prim && prim.kind === 'campaign' && !prim.disabled && !(m.launch && m.launch.busy));
     let sub = T.sub_online;
     if (!m || !prim || prim.kind === 'busy') sub = prim ? prim.sub : T.sub_wait;
@@ -402,7 +414,40 @@
     else if (m.game.running && m.game.mode === 'online') sub = T.sub_playing;
     os.textContent = sub; O.title = sub; O.disabled = !ok;
   }
-  $('#online').onclick = () => api.action('online');
+  function chooseOnline(v) {
+    beta = v === 'beta';
+    try { if (beta) localStorage.removeItem(OKEY); else localStorage.setItem(OKEY, 'online'); } catch { /* kept for this session only */ }
+    renderOnline(model);
+  }
+  // the coming-soon notice (ONLINE without the beta): focus kept inside, Esc or a click outside closes it
+  let lastFocus = null;
+  function openModal() { lastFocus = document.activeElement; $('#modal').hidden = false; $('#m-ok').focus(); }
+  function closeModal() { $('#modal').hidden = true; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+  $('#online').onclick = () => { if (beta) api.action('online'); else openModal(); };
+  const omenu = $('#online-menu'), obtn = $('#online-more');
+  const omenuOpen = (on, focus) => {
+    omenu.hidden = !on; obtn.setAttribute('aria-expanded', String(on));
+    if (on) (omenu.querySelector('[aria-checked="true"]') || omenu.querySelector('.lopt')).focus();
+    else if (focus) obtn.focus();
+  };
+  obtn.onclick = () => omenuOpen(omenu.hidden);
+  for (const b of omenu.querySelectorAll('.lopt')) b.onclick = () => { chooseOnline(b.dataset.m); omenuOpen(false); $('#online').focus(); };
+  omenu.addEventListener('keydown', (e) => {
+    const it = [...omenu.querySelectorAll('.lopt')], i = it.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); omenuOpen(false, true); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); it[(i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length].focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); it[e.key === 'Home' ? 0 : it.length - 1].focus(); }
+    else if (e.key === 'Tab') omenuOpen(false);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!omenu.hidden && !e.target.closest('#online-w')) omenuOpen(false); });
+  window.addEventListener('blur', () => { if (!omenu.hidden) omenuOpen(false); });
+  $('#m-ok').onclick = closeModal;
+  $('#modal').addEventListener('click', (e) => { if (e.target === $('#modal')) closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if ($('#modal').hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+    if (e.key === 'Tab') { e.preventDefault(); $('#m-ok').focus(); }
+  });
 
   // ---------- HERCULES Anti-Cheat: the gate's error dialog, the completion notice, the footer line ----------
   function renderPhases(m) {

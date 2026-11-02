@@ -53,7 +53,7 @@ check('no download happens before DOWNLOAD is pressed (no game file requested, n
 check('the manifest was checked (so the version and size can be shown)', server.hits(/game-manifest\.json$/).length >= 1);
 const auto0 = await page.evaluate(() => document.querySelector('#auto-upd').checked);
 check('"Update automatically" is off by default', auto0 === false);
-check('ONLINE is one button (the online beta, no menu)', (await page.textContent('#online-t')) === 'ONLINE' && !(await page.$('#online-more')));
+check('BETA ONLINE by default, with its arrow menu (ONLINE / BETA ONLINE)', (await page.textContent('#online-t')) === 'BETA ONLINE' && !!(await page.$('#online-more')) && (await page.$$('#online-menu .lopt')).length === 2);
 await shot(page, 'launcher-1-download-en');
 await lang(page, 'he');
 u = await ui(page);
@@ -76,7 +76,7 @@ await waitFor(async () => /Up to date/.test((await ui(page)).status), { what: 'u
 check('the HERCULES notice not yet verified comes back at the next start, and verifying closes it', await passHerculesNotice(page));
 u = await ui(page);
 check('up to date: CAMPAIGN, enabled, ready', u.primary === 'CAMPAIGN' && !u.disabled && u.kind === 'campaign', u.status);
-check('up to date: ONLINE is enabled', (await page.textContent('#online-t')) === 'ONLINE' && !(await page.evaluate(() => document.querySelector('#online').disabled)));
+check('up to date: BETA ONLINE is enabled', (await page.textContent('#online-t')) === 'BETA ONLINE' && !(await page.evaluate(() => document.querySelector('#online').disabled)));
 await shot(page, 'launcher-3-campaign-en');
 await app.close();
 
