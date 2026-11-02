@@ -42,7 +42,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const rm = (name) => spawnSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
 
-export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, completeProfiles = true, realtime = false, privateOnly = true, tag = process.env.OB_TAG || `ob${base}`, log = () => {} } = {}) {
+export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), migrations = true, completeProfiles = true, invites = false, realtime = false, privateOnly = true, tag = process.env.OB_TAG || `ob${base}`, log = () => {} } = {}) {
   const P = { db: base, auth: base + 1, rest: base + 2, gw: base + 3, rt: base + 4, epmd: base + 5, dist: base + 6, rpc: base + 7 };
   const names = { db: `${tag}-db`, auth: `${tag}-auth`, rest: `${tag}-rest`, rt: `${tag}-rt` };
   for (const n of Object.values(names)) rm(n);
@@ -132,6 +132,8 @@ export async function startStack({ base = +(process.env.OB_PORT_BASE || 54340), 
     // gender, the current terms), so the tests of the game start from players who may play. completeProfiles: false
     // leaves them as a real sign-up makes them (tests/launcher_session.mjs tests the "finish your account" step)
     if (completeProfiles) psql(TEST_COMPLETE_PROFILES);
+    // invite codes (20261116120000_invite_codes.sql): off for the tests of the game, as tests/sql/pg.mjs does; invites: true keeps them
+    if (!invites) psql(`do $$ begin if to_regclass('private.invite_config') is not null then update private.invite_config set required = false; end if; end $$;`);
   }
 
   log('rest: starting');
