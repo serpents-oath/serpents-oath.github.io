@@ -339,6 +339,7 @@ renderHooks.pre.push(() => {
     if (!b.attached()) { if (frameNo - b.seen > 600) { b.dispose(); batches.delete(b); b.root.userData.rb = null; } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
+    if (b.root.userData.rbPause) continue; // a passing look on the whole rig (entities.js: a monster's white hit blink): its parts draw as they are, unchecked, and the merge carries on unchanged after it
     try { if (check) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.dispose(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
 });

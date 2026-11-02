@@ -9,6 +9,7 @@ import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
 import { ATK_SLOW } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
+import { batchRig } from './rigbatch.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
@@ -1319,7 +1320,7 @@ export class Enemy extends Actor {
     const night = !!this.g.world?.sky?.isNight;
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
     if (this.g.mdb) this.g.mdb.nightTick(this); // round 33 (spec 8): x1.3 at night on every applicable number, applied once, off at dawn
-    if (this.T.animate) { pxRig(this.rig.root); this.T.animate(this.rig, dt, this.anim); } else animateRig(this.rig, dt, this.anim);
+    if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); pxRig(this.rig.root); this.T.animate(this.rig, dt, this.anim); } else animateRig(this.rig, dt, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
     this.markSafe();
     this.sync();
     if (this.T.aquatic) { const wl = this.g.world.waterLevel?.(this.pos.x, this.pos.z); if (wl != null) this.rig.root.position.y = Math.max(this.rig.root.position.y, wl - .3); }
@@ -1337,7 +1338,7 @@ export class Enemy extends Actor {
   // farther for a narrowed sight, never in sight at all (k 0: under level 30)
   sightD(d) { const k = this.sightK ?? 1; return k === 1 ? d : k > 0 ? d / k : Infinity; }
   alert() { if (this.T.flying) audio.sfxPlay('swing'); if (this.ai) this.g.mdb?.ai.alerted(this); }
-  restoreMats() { for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
+  restoreMats() { this.rig.root.userData.rbPause = false; for (const [m, mt] of this.mats) m.material = this.petT > 0 ? STONE : mt; if (this.petT <= 0) for (const [m, mt] of this.faceBits) m.material = mt; pxRig(this.rig.root); } // pxRig: back into the pixel-shaded twins this frame, not the next
   // ---- the stone hoplite (round 27, Roy): "1. they CHARGE at you. 2. they jump into the air and disappear, then a circle
   // on the floor shows where they will land as it charges up, then they land in that circle and deal damage". Starts one
   // when its own cooldown is out and no other hoplite started one in the last T.stone.gap seconds (g._sgGap), so three
@@ -1525,7 +1526,7 @@ export class Enemy extends Actor {
     if (o.dot) g.floatAt?.(this.pos, amount, o.dot === 'poison' ? 'poison' : 'burn', this.T.height);
     else if (o.skill) { const q = g.time - (this._ftT ?? -9) < .6 ? (this._ftN = (this._ftN + 1) % 5) : (this._ftN = 0); this._ftT = g.time; g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, { up: true, lift: q * 18, tone }); }
     else g.floatAt?.(this.pos, amount, o.crit ? 'crit' : 'dmg', this.T.height, tone ? { tone } : undefined);
-    if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; }
+    if (this.petT <= 0) { this.flashT = .09; for (const [m] of this.mats) m.material = WHITE; this.rig.root.userData.rbPause = true; } // (rbPause: the white blink draws the parts as they are, rigbatch.js, so it neither re-merges the rig twice nor leaves its parts unmerged for good)
     const a = angTo(from, this.pos); const kb = (heavy ? 12 : 7.5) * (this.T.heavy ? .25 : 1) * (this.T.turret ? 0 : 1) * (o.knock ?? 1); if (!o.tick2 && !o.dot) this.knock.set(Math.sin(a) * kb, 0, Math.cos(a) * kb); // (a second tick keeps the first's push; so does a damage-over-time tick)
     if (!this.T.heavy && !o.dot) { this.vy = heavy ? 5 : 3.2; this.flinch = heavy ? .32 : .22; }
     const hy = this.T.hy ?? (this.T.height || 1.8) * .6;
