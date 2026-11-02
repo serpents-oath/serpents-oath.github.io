@@ -9,7 +9,7 @@
 //            bucket (CAP 5.25 x need(L + 20), 20261121120000) takes two of the richest quests she may hold handed in together, at every level
 //   levels   Roy 2.11 ("change the quests so they fit ONLINE, only online"): online, a side quest's level is its giver's area
 //            level (online/levels.js ANCHORS) + up to 5 for a harder errand of that giver, at least the area it sends her to
-//            fight in and at least what it follows (online/questlevels.js); in the game every online side quest's lvl and
+//            fight in and at least what it follows (online/questlevels.js), and can be taken 3 levels under that (never under 1); in the game every online side quest's lvl and
 //            EXP (questExp at that level x1.5) are that, the campaign's are the source's own and the jobs' are untouched
 //   sql      on a plain local Postgres (tests/sql/pg.mjs; skipped without one): exp_level_boost, the new CAP, the EXP log
 //            without the boost at level 10 and under and whole above it, a report of quest EXP at level 5 accepted
@@ -65,6 +65,7 @@ if (want('levels')) {
   ok('levels: the Athens smith\'s quest is Athens\' level online (8, was 3)', SIDE.find((q) => q.id === 'q_smith').lvl === 3 && OLV.q_smith === 8 && ANCHORS.athenai === 8);
   ok('levels: Zeus\'s trial (cyclopes at Olympus) is Olympus\' level, and the chain after it never under it', OLV.q_zeus === ANCHORS.olympus && ['q_inferno', 'q_gaia', 'q_void'].every((id) => OLV[id] >= OLV.q_zeus));
   ok('levels: the giants keep their 50', OLV.q_giants === 50);
+  ok('levels: online a re-levelled quest can be taken 3 levels under its level, never under 1 (Elaia\'s first quest, level 4: at 1)', QL.ONLINE_TAKE_UNDER === 3 && QL.takeLevel(OLV.q_boars) === 1 && QL.takeLevel(1) === 1 && QL.takeLevel(OLV.q_smith) === 5 && QL.takeLevel(275) === 272);
   for (const id of ['q_boars', 'q_smith', 'q_nets', 'q_hermes', 'q_sun', 'q_sparta', 'q_feathers', 'q_cyclops', 'q_poem']) {
     const q = SIDE.find((x) => x.id === id), A = ANCHORS[q.giver.place], e = .45;
     console.log(`      ${id} (${q.giver.place}, area ${A}, a kill there ${killExp(A)}): level ${q.lvl} -> ${OLV[id]}, EXP online ${Math.round(questExp(q.lvl, e) * 1.5)} -> ${Math.round(questExp(OLV[id], e) * 1.5)}`);
@@ -82,6 +83,10 @@ if (want('game')) {
       const r = await page.evaluate(async () => {
         const g = __g, Q = await import('/js/quests.js'), Pc = await import('/js/pacing.js'), M = await import('/js/mode.js');
         const mul = M.isOnline() ? Q.ONLINE_QUEST_EXP : 1;
+        // the take gate (online: 3 under the quest's level, never under 1; the campaign: its level), and the scroll's lock
+        const QS = g.quests, H0 = g.hero.level, gate = (id, lv) => { g.hero.level = lv; const r = [QS.canTake(id), QS.offerLevel(Q.QUESTS.find((q) => q.id === id))]; return r; };
+        const take = { boars1: gate('q_boars', 1), smith5: gate('q_smith', 5), smith4: gate('q_smith', 4), sun36: gate('q_sun', 36), sun33: gate('q_sun', 33), boarsAt: Q.QUESTS.find((q) => q.id === 'q_boars').takeLvl ?? null, giants: Q.QUESTS.find((q) => q.id === 'q_giants').takeLvl ?? null, jobs: Q.QUESTS.filter((q) => q.jobs && q.takeLvl != null).length, s3: gate('q_smith', 3), s2: gate('q_smith', 2) };
+        g.hero.level = H0;
         const bad = Q.QUESTS.filter((q) => q.reward.exp !== Math.round(Pc.questExp(q.lvl, q.expMul || .45) * mul)).map((q) => [q.id, q.lvl, q.reward.exp]);
         const rows = Q.QUESTS.map((q) => [q.id, q.lvl, q.reward.exp, q.jobs || /^q_(job|ult)_/.test(q.id) ? 1 : 0, q.lvlCampaign ?? null]);
         const H = g.hero, pot = g.expMult; g.expMult = () => 1; const se = H.stats.exp; H.stats.exp = 0;
@@ -94,11 +99,14 @@ if (want('game')) {
         // the land round each giver place (its centre and 16 bearings x 100 / 250 / 400 m): the levels its monsters are made at (onlineLevelAt)
         const ring = (P) => { const v = []; for (let a = 0; a < 16; a++) for (const d of [0, 100, 250, 400]) { const x = P.x + Math.sin(a * Math.PI / 8) * d, z = P.z + Math.cos(a * Math.PI / 8) * d; if (T.heightAt(x, z) > 1) v.push(g.onlineLevels.level(x, z)); } v.sort((a, b) => a - b); return [v[0], v[v.length >> 1], v[v.length - 1]]; };
         const areaGap = M.isOnline() ? [...new Set(Q.QUESTS.filter((q) => !q.jobs).map((q) => q.giver?.place))].filter((p) => LV.ANCHORS[p] != null && T.PLACES[p]?.x != null).map((p) => [p, LV.ANCHORS[p], ring(T.PLACES[p])]) : [];
-        return { n: Q.QUESTS.length, bad, rows, eff, areaGap, at10, at11, at3, t10, t11, online: M.isOnline() };
+        return { n: Q.QUESTS.length, bad, rows, eff, areaGap, take, at10, at11, at3, t10, t11, online: M.isOnline() };
       });
       ok(`${mode}: every quest's EXP is questExp(lvl, expMul)${mode === 'online' ? ' x1.5' : ''} (${r.n} quests${r.online ? ', the jobs\' too' : ''})`, r.n > 80 && r.bad.length === 0, r.bad.slice(0, 5));
       // Roy 2.11: online, a side quest is levelled by its giver's area (online/questlevels.js); the campaign as written
       const side = r.rows.filter((q) => SIDE.some((x) => x.id === q[0])), src = (id) => SIDE.find((x) => x.id === id).lvl;
+      const tk = r.take;
+      if (mode === 'campaign') ok('campaign: a quest is taken at its own level (the smith\'s at 3, not 2), no take level', tk.s3[0] && !tk.s2[0] && tk.boars1[0] && tk.boarsAt === null && tk.s3[1] === 3, tk);
+      else ok('online: Elaia\'s first quest (level 4) can be taken at level 1; the smith\'s (8) at 5 not 4; the Sun\'s (37) at 34 (36 yes, 33 no); the scroll is open at its recommended level; not the giants\' nor the jobs\'', tk.boars1[0] && tk.boars1[1] === 4 && tk.boarsAt === 1 && tk.smith5[0] && tk.smith5[1] === 8 && !tk.smith4[0] && tk.smith4[1] === 4 && tk.sun36[0] && !tk.sun33[0] && tk.giants === null && tk.jobs === 0, tk);
       if (mode === 'campaign') ok('campaign: every side quest keeps the level the source gives it (and no online level)', side.length === SIDE.length && side.every((q) => q[1] === src(q[0]) && q[4] === null), side.filter((q) => q[1] !== src(q[0])).slice(0, 4));
       else {
         ok('online: every side quest\'s level is its giver\'s area level (online/questlevels.js), its campaign level kept aside', side.length === SIDE.length && side.every((q) => q[1] === OLV[q[0]] && q[4] === src(q[0])), side.filter((q) => q[1] !== OLV[q[0]]).slice(0, 4));

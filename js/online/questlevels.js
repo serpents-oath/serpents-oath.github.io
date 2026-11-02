@@ -24,3 +24,7 @@ export function onlineQuestLevels(list, area = ONLINE_AREA) {
   }
   return out;
 }
+// Roy's coordinator, 2.11: "a new character must be able to take Elaia's first quest at level 1": online, a re-levelled side quest
+// can be TAKEN up to ONLINE_TAKE_UNDER levels under its level (never under 1); its EXP, rewards and recommended level stay at it
+export const ONLINE_TAKE_UNDER = 3;
+export const takeLevel = (lvl) => Math.max(1, lvl - ONLINE_TAKE_UNDER);

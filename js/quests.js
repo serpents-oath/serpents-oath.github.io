@@ -11,7 +11,8 @@ import { rollWeapon, withGrade } from './weapons.js';
 import { questGrade, questItem, itemRoll } from './drops.js';
 import { isOnline } from './mode.js';
 import { questExp } from './pacing.js';
-import { onlineQuestLevels } from './online/questlevels.js';
+import { onlineQuestLevels, takeLevel } from './online/questlevels.js';
+import { ANCHORS as ONLINE_ANCHORS } from './online/levels.js';
 import { GoalMark, HeadMarks } from './marks.js';
 import { tutSellers, tutSpot } from './maps.js';
 
@@ -1057,7 +1058,12 @@ const BY = Object.fromEntries(Q.map((q) => [q.id, q]));
 // added piece (drops.js questGrade / questItem). The campaign's q.lvl is kept as q.lvlCampaign. A giver place without an
 // anchor (the giants: their own level-50 fight, giants.js) keeps its level; the jobs' quests (addQuests) and the tutorial
 // (online/tutorial.js) are levelled for their own halls and are not touched. The campaign is unchanged. (online/questlevels.js)
-if (isOnline()) { const lv = onlineQuestLevels(Q); for (const q of Q) { q.lvlCampaign = q.lvl; q.lvl = lv[q.id]; } }
+// It can be taken up to 3 levels under that (q.takeLvl, never under 1: Elaia's first quest is level 4 online, a new character
+// takes it at 1); the EXP, the rewards and the "recommended level" stay at q.lvl. (Re-levelled quests only: not the giants.)
+if (isOnline()) { const lv = onlineQuestLevels(Q); for (const q of Q) { q.lvlCampaign = q.lvl; q.lvl = lv[q.id]; if (anchored(q)) q.takeLvl = takeLevel(q.lvl); } }
+function anchored(q) { return ONLINE_ANCHORS[q.giver?.place] != null; }
+// the level she can take a quest at (q.takeLvl online, else its level)
+const needOf = (q) => q.takeLvl ?? q.lvl;
 function settle(q) {
   q.steps = q.steps.slice();
   if (!q.noReturn) q.steps.push({ k: 'return' });
@@ -1152,23 +1158,26 @@ export class Quests {
   available(q) {
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level >= q.lvl;
+    return this.storyOpen() && (!q.story || this.g.story?.done?.has(q.story)) && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level >= needOf(q);
   }
   soon(q) { // offered once the level is there
     const H = this.g.hero;
     if (q.ext) return false;
-    return this.storyOpen() && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level < q.lvl;
+    return this.storyOpen() && !this.done.has(q.id) && !this.act[q.id] && (q.after || []).every((a) => this.done.has(a)) && H && H.level < needOf(q);
   }
   get tracking() { return false; } // main.js: the story's gold arrow is never handed to a quest (see `follow`)
   step(q) { const st = this.act[q.id]; return st ? q.steps[st.s] : null; }
   // ------------------------------------------------------------ level gates (round 22, Roy)
   levelOf(id) { return BY[id]?.lvl ?? 1; }
-  canTake(id) { const q = BY[id], H = this.g.hero; return !!q && !this.done.has(id) && !this.act[id] && !!H && H.level >= q.lvl; }
+  // the scroll's Accept is locked under `need` (ui.js questOffer): online a quest she can already take (needOf) shows its
+  // recommended level and is open, so the scroll is told her level is at least that
+  offerLevel(q) { const lv = this.g.hero?.level ?? 1; return lv >= needOf(q) ? Math.max(lv, q.lvl) : lv; }
+  canTake(id) { const q = BY[id], H = this.g.hero; return !!q && !this.done.has(id) && !this.act[id] && !!H && H.level >= needOf(q); }
   // the quest offer as a scroll: "recommended level N" on every offer; below it Accept is locked. For an `ext` quest the
   // module that runs it asks here (giants.js: `await g.quests.offer('q_giants', 'giants')`) and the quest starts on Accept.
   async offer(id, who, giverName) {
     const q = BY[id], g = this.g; if (!q || this.act[id] || this.done.has(id) || !g.ui?.questOffer) return false;
-    const ok = await g.ui.questOffer({ giver: who, title: q.title, text: q.offer, reward: this.rewardView(q), need: q.lvl, level: g.hero?.level ?? 1 });
+    const ok = await g.ui.questOffer({ giver: who, title: q.title, text: q.offer, reward: this.rewardView(q), need: q.lvl, level: this.offerLevel(q) });
     if (!ok || !this.canTake(id)) return false;
     if (q.ext) return this.begin(id, giverName ?? who);
     this.accept(q, { name: giverName ?? null }); return true;
@@ -1199,7 +1208,7 @@ export class Quests {
       else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; sign = '!'; }
       else if (s && mine) { if (!sign) sign = 'wait'; }
       else if (this.available(q) && mine) { m = true; if (sign !== '!') sign = '?'; }
-      else if (mine && this.soon(q) && (!lock || q.lvl < lock)) lock = q.lvl;
+      else if (mine && this.soon(q) && (!lock || needOf(q) < lock)) lock = needOf(q);
     }
     if (sign === 'wait' && lock) sign = null;
     npc.questMark = m; npc.questSign = sign || (lock ? 'lock' : null); npc.questLvl = lock || 0;
@@ -1230,7 +1239,7 @@ export class Quests {
       }
       const q = Q.find((x) => this.available(x) && this.isWho(npc, x.giver));
       if (q) {
-        const ok = await g.ui.questOffer({ giver: npc.key, title: q.title, text: q.offer, reward: this.rewardView(q), need: q.lvl, level: g.hero.level });
+        const ok = await g.ui.questOffer({ giver: npc.key, title: q.title, text: q.offer, reward: this.rewardView(q), need: q.lvl, level: this.offerLevel(q) });
         if (ok) this.accept(q, npc);
         return;
       }
@@ -1634,7 +1643,7 @@ export class Quests {
     for (const q of Q) {
       if (!q.ext || this.act[q.id] || this.done.has(q.id) || !this.storyOpen()) continue;
       const o = this.extOffer?.[q.id]?.(); if (!o) continue;
-      if ((g.hero?.level ?? 1) < q.lvl) continue; // above her level: not on the map until she is there (Roy, 27.10)
+      if ((g.hero?.level ?? 1) < needOf(q)) continue; // above her level: not on the map until she is there (Roy, 27.10)
       out.push({ id: 'qa_' + q.id, kind: 'qoffer', lvl: 0, x: o.x, z: o.z, name: t(TXQ.where(q)), sub: t(o.sub), known: true });
     }
     return out;
