@@ -43,6 +43,12 @@ const geo = await app.evaluate(({ BrowserWindow, screen }) => {
   const w = BrowserWindow.getAllWindows()[0], b = w.getBounds(), wa = screen.getPrimaryDisplay().workArea;
   return { b, wa, max: w.isMaximized(), full: w.isFullScreen(), resizable: w.isResizable(), min: w.getMinimumSize() };
 });
+check('the launcher is 3:2, and so is its smallest size', Math.abs(geo.b.width / geo.b.height - 1.5) < 0.01 && Math.abs(geo.min[0] / geo.min[1] - 1.5) < 0.01, JSON.stringify(geo));
+// a resize by hand that leaves 3:2 (as a snap would) is put back when it ends ('resized' is Windows / macOS only)
+if (process.platform !== 'linux') {
+  const fixed = await app.evaluate(async ({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0], b0 = w.getBounds(); w.setBounds({ ...b0, width: b0.width + 200 }); w.emit('resized'); await new Promise((r) => setTimeout(r, 300)); const b = w.getBounds(); w.setBounds(b0); return b; });
+  check('a size that left 3:2 is put back to 3:2', Math.abs(fixed.width / fixed.height - 1.5) < 0.01, JSON.stringify(fixed));
+}
 const frac = (geo.b.width * geo.b.height) / (geo.wa.width * geo.wa.height);
 check('initial window is about 25% of the work area, not maximized/fullscreen, resizable', frac <= 0.255 && !geo.max && !geo.full && geo.resizable, `${geo.b.width}x${geo.b.height} on ${geo.wa.width}x${geo.wa.height} = ${(frac * 100).toFixed(1)}%`);
 await sleep(2500); // let the first clip and the news arrive
@@ -117,9 +123,11 @@ await sleep(300);
 const opened = await app.evaluate(() => globalThis.__opened);
 check('LEARN MORE opens the official site in the default browser (shell.openExternal)', opened.length === 1 && opened[0] === 'https://serpents-oath.github.io/', opened.join(','));
 
-const winq = () => app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/ui/index.html')); return { max: w.isMaximized(), min: w.isMinimized(), b: w.getBounds() }; });
+// "maximize" keeps 3:2 (lib/winshape.js): the largest 3:2 window in the work area (one side filled), not a system maximize
+const winq = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('/ui/index.html')), b = w.getBounds(), wa = screen.getDisplayMatching(b).workArea; return { max: Math.abs(b.width - wa.width) <= 2 || Math.abs(b.height - wa.height) <= 2, sysMax: w.isMaximized(), min: w.isMinimized(), b, r: b.width / b.height }; });
+const before = (await winq()).b;
 await page.click('#w-max'); await waitFor(async () => (await winq()).max, { what: 'maximize' }); await sleep(500);
-check('custom maximize button maximizes', (await winq()).max);
+{ const q = await winq(); check('custom maximize button zooms to the largest 3:2 size (not a system maximize)', q.max && !q.sysMax && Math.abs(q.r - 1.5) < 0.01, JSON.stringify(q)); }
 await shot(page, '07-maximized-en');
 await page.click('#lang'); await sleep(200);
 check('the globe opens the language menu (Hebrew, English, Spanish)', await page.evaluate(() => !document.querySelector('#lang-menu').hidden && document.querySelectorAll('#lang-menu .lopt').length === 3));
@@ -127,7 +135,7 @@ await page.click('#lang-menu [data-l=he]'); await sleep(400);
 check('language switch: Hebrew, right-to-left, kept for the game', (await ui(page)).dir === 'rtl' && (await page.evaluate(() => localStorage.getItem('serpents-oath-lang') + localStorage.getItem('so-launcher-lang'))) === 'hehe');
 await shot(page, '08-maximized-he');
 await page.click('#w-max'); await waitFor(async () => !(await winq()).max, { what: 'restore' }); await sleep(400);
-check('custom restore button restores the compact size', !(await winq()).max);
+{ const q = await winq(); check('custom restore button restores the compact size (the same as before)', !q.max && Math.abs(q.b.width - before.width) <= 2 && Math.abs(q.b.height - before.height) <= 2, JSON.stringify(q)); }
 await shot(page, '09-compact-he');
 await shot(page, '10-online-he');
 await page.click('#lang'); await page.click('#lang-menu [data-l=en]'); await sleep(200);

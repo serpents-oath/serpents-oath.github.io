@@ -18,7 +18,7 @@ const APP = path.join(here, '..', 'app');
 const R = require(path.join(APP, 'ui', 'rules.js'));
 const { createAuth } = require(path.join(APP, 'lib', 'auth.js'));
 const { createVault } = require(path.join(APP, 'lib', 'vault.js'));
-const { Account } = require(path.join(APP, 'lib', 'account.js'));
+const { Account, cleanForm, FORM } = require(path.join(APP, 'lib', 'account.js'));
 const { OFFICIAL } = require(path.join(APP, 'lib', 'config.js'));
 const { LEGAL } = await import(pathToFileURL(path.join(here, '..', '..', 'js', 'online', 'legal.js')).href);
 
@@ -218,6 +218,28 @@ test('register: every field checked first (age gate 13, terms required, password
   assert.equal(r.ok, false, 'a code works once');
   const u = fa.byName('perseus');
   assert.equal(u.profile.terms_version, LEGAL.version); assert.ok(u.profile.terms_accepted_at);
+});
+
+// main.js passes each form through cleanForm (IPC launcher:auth) before Account sees it. Before 1.6.2 it had no inviteCode,
+// so the code typed on "Create account" (and on Google's "finish your account") never arrived: every launcher sign-up was
+// refused as "An invitation code is required" and nothing reached Supabase. The unit tests above call Account directly,
+// so this test drives the same forms through cleanForm.
+test('IPC forms: cleanForm keeps every field the page sends (the invitation code too), and register works through it', async (t) => {
+  const page = fs.readFileSync(path.join(APP, 'ui', 'account.js'), 'utf8');
+  const names = new Set([...page.matchAll(/\b(?:text|check)\('([A-Za-z0-9]+)'/g)].map((m) => m[1]));
+  names.add('gender'); // the radio group (values() puts out.gender)
+  assert.ok(names.has('inviteCode') && names.has('username') && names.size >= 9, [...names].join(','));
+  for (const n of names) assert.ok(n in FORM, `cleanForm drops the page's field "${n}"`);
+  assert.equal(cleanForm({ inviteCode: ' abcd-2345 ' }).inviteCode, ' abcd-2345 ', 'kept as typed (Account cleans it)');
+  assert.equal(cleanForm({ inviteCode: 'X'.repeat(40) }).inviteCode.length, 16, 'length-capped');
+  assert.deepEqual(cleanForm({ inviteCode: 12345678, evil: 'x', acceptTerms: 'yes' }), {}, 'strings and booleans of known fields only');
+
+  const { fa, acct } = await setup(t);
+  await acct.start();
+  const r = await acct.register(cleanForm(regForm({ inviteCode: CODE.toLowerCase() })));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(fa.log.filter((l) => l.path === '/auth/v1/signup').pop().body.data.invite_code, CODE, 'the code reaches the sign-up as invite_code, in capitals');
+  assert.equal(fa.codes.get(CODE), fa.byName('perseus').id, 'and is used up');
 });
 
 test('register: a project that confirms addresses -> the code page; a wrong code, then the code from the mail signs in', async (t) => {

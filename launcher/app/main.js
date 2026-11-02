@@ -25,13 +25,14 @@ const { cmpSemver } = require('./lib/manifest');
 const { defaultInstallDir } = require('./lib/paths');
 const { createAuth } = require('./lib/auth');
 const { createVault } = require('./lib/vault');
-const { Account } = require('./lib/account');
+const { Account, cleanForm } = require('./lib/account');
 const { startLoopback } = require('./lib/loopback');
 const { Hercules, splitManifest } = require('./lib/hercules');
 const { LaunchCoordinator } = require('./lib/launch');
 const { createSplash } = require('./lib/splash');
 const { SelfUpdater } = require('./lib/selfupdate');
 const { createAccessKeys } = require('./lib/stickykeys');
+const Shape = require('./lib/winshape');
 
 const pkg = require('./package.json');
 const LAUNCHER_VERSION = pkg.version;
@@ -105,21 +106,24 @@ function start() {
   const push = () => { if (launcherWin && !launcherWin.isDestroyed()) launcherWin.webContents.send('model', model); };
   const set = (patch) => { Object.assign(model, patch); push(); };
 
-  function initialBounds() {
-    // about a quarter of the usable screen (work area = minus taskbar/dock), in a calm 3:2 shape, centred
-    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    const wa = d.workArea;
-    const aspect = 1.5, area = wa.width * wa.height * 0.25;
-    let h = Math.round(Math.sqrt(area / aspect)), w = Math.round(h * aspect);
-    const minW = Math.min(560, wa.width), minH = Math.min(380, wa.height);
-    w = Math.min(Math.max(w, minW), wa.width); h = Math.min(Math.max(h, minH), wa.height);
-    return { x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(wa.y + (wa.height - h) / 2), width: w, height: h, minWidth: minW, minHeight: minH };
+  // the launcher keeps its 3:2 shape (lib/winshape.js): first size, smallest size, resize, "maximize" and restore
+  const workArea = (w) => (w ? screen.getDisplayMatching(w.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
+  let zoom = null; // { prev: the bounds before "maximize" } while the launcher is zoomed to the largest 3:2 size
+  const isZoomed = () => !!zoom;
+  function setZoom(on) {
+    const w = launcherWin; if (!w || w.isDestroyed()) return;
+    const wa = workArea(w);
+    if (on && !zoom) { zoom = { prev: w.getBounds() }; w.setBounds(Shape.zoomBounds(wa)); }
+    else if (!on && zoom) { const prev = zoom.prev; zoom = null; w.setBounds(Shape.restoreBounds(prev, wa)); }
+    sendWin();
   }
+  const sendWin = () => launcherWin && !launcherWin.isDestroyed() && launcherWin.webContents.send('win', { maximized: isZoomed() });
 
   function createLauncherWindow() {
-    const b = initialBounds();
+    const b = Shape.initialBounds(workArea(null));
     launcherWin = new BrowserWindow({
-      ...b, title: "The Serpent's Oath", show: false, frame: false, resizable: true, maximizable: true, minimizable: true,
+      // maximizable: false, so the system never fills the screen (rarely 3:2): our own zoom does (setZoom)
+      ...b, title: "The Serpent's Oath", show: false, frame: false, resizable: true, maximizable: false, minimizable: true,
       fullscreenable: false, backgroundColor: '#160e08', icon: ICON, autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -127,10 +131,18 @@ function start() {
       },
     });
     launcherWin.setMenuBarVisibility(false);
+    launcherWin.setAspectRatio(Shape.ASPECT);
     launcherWin.once('ready-to-show', () => { if (!env('SO_LAUNCHER_HIDDEN')) launcherWin.show(); });
     lockDown(launcherWin.webContents, pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href);
-    const sendWin = () => launcherWin && !launcherWin.isDestroyed() && launcherWin.webContents.send('win', { maximized: launcherWin.isMaximized() });
-    launcherWin.on('maximize', sendWin); launcherWin.on('unmaximize', sendWin);
+    // a system maximize all the same (Win+Up, a window manager): our zoom instead
+    launcherWin.on('maximize', () => { const w = launcherWin; setImmediate(() => { if (w.isDestroyed()) return; w.unmaximize(); setZoom(true); }); });
+    // the end of a resize: still 3:2 (a snap to half the screen is put back); resized by hand, it is no longer zoomed
+    launcherWin.on('resized', () => {
+      const w = launcherWin; if (!w || w.isDestroyed() || w.isMaximized() || w.isMinimized() || w.isFullScreen()) return;
+      const wa = workArea(w), bnow = w.getBounds();
+      if (zoom && !Shape.sameBounds(bnow, Shape.zoomBounds(wa))) { zoom = null; sendWin(); }
+      const fix = Shape.conform(bnow, wa); if (fix) w.setBounds(fix);
+    });
     launcherWin.on('close', (e) => {
       // EXIT / close: a download is cancelled cleanly (it resumes next time); files being swapped in are finished first
       if (model.job && ['installing', 'verifying-update', 'rolling-back'].includes(model.job.phase)) {
@@ -632,21 +644,10 @@ function start() {
   });
   ipcMain.handle('launcher:news', async (e) => (fromLauncher(e) ? loadNews({ cfg, fetch: net.fetch.bind(net) }, cachePath(STATE_DIR)) : null));
   ipcMain.on('launcher:lang', (e, l) => { if (fromLauncher(e) && (l === 'he' || l === 'en' || l === 'es')) model.lang = l; });
-  // the account's actions: a fixed list, each with a small form of known fields (strings / booleans, length-capped)
-  const FORM = { identifier: 254, password: 200, password2: 200, username: 32, email: 254, birthDate: 10, gender: 8, code: 12, provider: 10, acceptTerms: 0, remember: 0 };
-  const clean = (f) => {
-    const o = {};
-    if (!f || typeof f !== 'object') return o;
-    for (const [k, max] of Object.entries(FORM)) {
-      const v = f[k];
-      if (max === 0) { if (v === true || v === false) o[k] = v; }
-      else if (typeof v === 'string') o[k] = v.slice(0, max);
-    }
-    return o;
-  };
+  // the account's actions: a fixed list, each with a small form of known fields (lib/account.js cleanForm)
   ipcMain.handle('launcher:auth', async (e, name, form) => {
     if (!fromLauncher(e)) return null;
-    const f = clean(form);
+    const f = cleanForm(form);
     switch (name) {
       case 'signin': return account.signIn(f);
       case 'register': return account.register(f);
@@ -670,7 +671,7 @@ function start() {
   ipcMain.on('launcher:win', (e, what) => {
     if (!fromLauncher(e) || !launcherWin) return;
     if (what === 'minimize') launcherWin.minimize();
-    else if (what === 'maximize') { if (launcherWin.isMaximized()) launcherWin.unmaximize(); else launcherWin.maximize(); }
+    else if (what === 'maximize') setZoom(!isZoomed()); // the largest 3:2 size and back (lib/winshape.js)
     else if (what === 'close') launcherWin.close();
   });
   const LINKS = { learnMore: cfg.learnMore, launcherDownload: cfg.launcherDownload, news: cfg.newsPage, forum: cfg.forumPage, wiki: cfg.wikiPage };

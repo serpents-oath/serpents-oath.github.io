@@ -369,4 +369,19 @@ class Account extends EventEmitter {
   }
 }
 
-module.exports = { Account, DEAD, FIELD };
+// The page's forms as main.js lets them through IPC (launcher:auth): only these fields, strings length-capped, the two
+// checkboxes as booleans. Every field a form sends must be listed here, or it reaches Account as missing: before 1.6.2
+// inviteCode was not, so the code typed on "Create account" was dropped and every launcher sign-up was refused (EMPTY).
+const FORM = { identifier: 254, password: 200, password2: 200, username: 32, email: 254, birthDate: 10, gender: 8, inviteCode: 16, code: 12, provider: 10, acceptTerms: 0, remember: 0 };
+function cleanForm(f) {
+  const o = {};
+  if (!f || typeof f !== 'object') return o;
+  for (const [k, max] of Object.entries(FORM)) {
+    const v = f[k];
+    if (max === 0) { if (v === true || v === false) o[k] = v; }
+    else if (typeof v === 'string') o[k] = v.slice(0, max);
+  }
+  return o;
+}
+
+module.exports = { Account, DEAD, FIELD, FORM, cleanForm };
