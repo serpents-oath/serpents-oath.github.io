@@ -639,7 +639,7 @@ function buildCave(g, I, def) {
     id: 'interior:cave:' + def.id, kind: 'cave', root, colliders: cols, lamps, surface: 'cave', fogNear: den ? 4 : 1, fogFar: den ? 32 : 24, points: pts, floorSpot,
     music: 'rl_cave', // round 33b: the caves' theme (songs33.js; our own score plays rx_cave for it)
     sky: { sun: '#8a7c98', sunI: .35, sky: '#8a7c96', ground: '#3a2e24', hemiI: 1.25, fog: '#060508', night: 1, lamps: true },
-    ground, layout: LY, chest, own, arenaGate: AG, ...(DZ?.realm || {}),
+    ground, layout: LY, chest, own, arenaGate: AG, rope: way, ...(DZ?.realm || {}), // (rope: the way out's group, shaft and knotted rope: tests/cave_rope.mjs)
     waterLevel: (x, z) => { const pd = inPuddle(x, z); return pd ? pd.p.y : null; },
     inBounds: (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1,
     blocked: (x, z) => f(x, z) < .25 || z > M.z + 1.2 || gateShut(x, z),
@@ -665,10 +665,15 @@ function buildCave(g, I, def) {
       }
       // the way out at the far end: everything that lived here is down
       const clear = !alive && (realm.spawned || []).every((e) => e.hp <= 0) && !g.enemies.some((e) => !e.dead && !e.animal); // (killed, not cleared away by her own fall)
-      if (clear && !realm.cleared && p && !p.dead) g.ui?.toast?.(t(L('המערה נוקתה. בקצה המערה מחכה חבל שמוביל החוצה.', 'The cave is clear. At its far end a rope leads up and out.')), 4200);
+      if (clear && !realm.cleared && !realm.ropeDown && p && !p.dead) g.ui?.toast?.(t(L('המערה נוקתה. בקצה המערה מחכה חבל שמוביל החוצה.', 'The cave is clear. At its far end a rope leads up and out.')), 4200);
       if (realm.ep != null) cycleTick(p);
-      realm.cleared = clear; way.visible = clear;
-      if (clear) { const pu = .7 + .3 * Math.sin(tt * 2.2); way.userData.shaft.opacity = .16 * pu; way.userData.pool.opacity = .3 * pu; }
+      // Roy 2.11 (#6, "There's no rope inside the cave anymore"): the rope was tied to `clear` frame by frame, so anything that
+      // made the cave look busy again after she had cleared it pulled it back up while she was on her way to it: online, the
+      // 15-minute cycle filling the cave again round her (cycleTick), or a monster another page made in here. Once it is down
+      // it stays down for the rest of her visit (her way out; online the only one Roy asked for); a new visit starts it up again.
+      if (clear) realm.ropeDown = true;
+      realm.cleared = clear; way.visible = !!realm.ropeDown;
+      if (way.visible) { const pu = .7 + .3 * Math.sin(tt * 2.2); way.userData.shaft.opacity = .16 * pu; way.userData.pool.opacity = .3 * pu; }
       if (p && !p.dead && !g.cutscene && !I.busy && Math.abs(p.pos.x - M.x) < mouthW && p.pos.z > M.z - .2 && Math.hypot(p.pos.x - M.x, p.pos.z - (M.z + .4)) < mouthW) I.leave();
       // all done here (Roy, round 22): she opened the chest on this visit, nothing is left alive and nothing a story holds
       // her for (g.caveHolds: fn(realm, def) -> true to keep her): a short beat, then out she goes
@@ -683,7 +688,7 @@ function buildCave(g, I, def) {
     enter(def2) {
       const its = [];
       sweepCaves(g); // (online: the cycles that are over end, the chests that are due fill, this one too)
-      realm.def2 = def2; realm.fell = false; realm.openedNow = false; realm.doneT = 0;
+      realm.def2 = def2; realm.fell = false; realm.openedNow = false; realm.doneT = 0; realm.ropeDown = false; // (a new visit: the rope is up until she clears it)
       if (AG) { AG.closed = false; AG.k = 0; AG.bars.visible = false; AG.bars.position.y = -4.6; }
       stock(def2);
       // the chest (its cond: while it is shut; online it fills again with the next cycle, even while she is in here)
@@ -693,7 +698,7 @@ function buildCave(g, I, def) {
         onUse: () => openCaveChest(g, realm, def2, realm.lv),
       }));
       its.push(g.addInteract({ pos: { x: M.x, z: M.z - 1.4 }, r: 2.2, h: 2.4, kind: 'quiet', label: L('לצאת מהמערה', 'Leave the cave'), cond: () => g.world.realm === realm, onUse: () => I.leave() }));
-      its.push(g.addInteract({ pos: { x: exitAt.x, z: exitAt.z }, r: 2.4, h: 2.4, label: L('לטפס החוצה מהמערה', 'Climb out of the cave'), cond: () => g.world.realm === realm && realm.cleared, onUse: () => I.autoLeave({ quiet: true }) }));
+      its.push(g.addInteract({ pos: { x: exitAt.x, z: exitAt.z }, r: 2.4, h: 2.4, label: L('לטפס החוצה מהמערה', 'Climb out of the cave'), cond: () => g.world.realm === realm && !!realm.ropeDown, onUse: () => I.autoLeave({ quiet: true }) }));
       return its;
     },
   };
@@ -701,7 +706,7 @@ function buildCave(g, I, def) {
   function stock(def2) {
     let lv = Math.max(1, Math.round(def2.level || g.hero?.level || 1));
     const looted = chestLooted(g, def2.id);
-    realm.cleared = false; way.visible = false;
+    realm.cleared = false; way.visible = !!realm.ropeDown; // (a cycle filling the cave while she is in here leaves her rope down)
     if (looted && !chest.opened) { chest.opened = true; chest.lid.rotation.x = chest.openAngle; }
     else if (!looted && chest.opened) P.resetChest(chest);
     if (chest.ring) chest.ring.visible = !looted; if (chest.sparkles) chest.sparkles.visible = !looted;
@@ -757,7 +762,7 @@ function buildCave(g, I, def) {
     bury(def2, [...killsOf(g, def2.id, EP), ...(g.caveNet?.known(def2.id, EP) || [])], true);
     g.caveNet?.fetch(def2.id, EP).then((list) => { if (g.world.realm === realm && realm.ep === EP && list?.length) bury(def2, list, false); }).catch(() => {});
     if (realm.down.size && realm.down.size >= realm.spawned.length) {
-      realm.cleared = true; way.visible = true;
+      realm.cleared = true; realm.ropeDown = true; way.visible = true;
       g.ui?.toast?.(t(L('המערה כבר נוקתה במחזור הזה. המפלצות יחזרו בעוד ', 'This cave was cleared this cycle. Its monsters return in ')) + t(restText(cycleLeft(g), L)) + '.', 4200);
     }
   }

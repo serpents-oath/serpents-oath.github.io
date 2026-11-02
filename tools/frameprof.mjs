@@ -19,7 +19,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 const srv = http.createServer(async (req, res) => { const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname)); try { const b = await readFile(p); res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); res.end(b); } catch { res.writeHead(404); res.end(); } });
 await new Promise((r) => srv.listen(PORT, '127.0.0.1', r));
 const BASE = 'play=1&nohow=1&nosave=1&gfx=high&god=1&lang=en&fullres';
-const SCENES = { athens: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=16`, road: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=11&dx=260&dz=40`, elaia: `${BASE}&lvl=5&story=ch1&place=elaia&hour=15`, online: `${BASE}&lvl=5&mode=online` };
+const SCENES = { onelaia: `${BASE}&lvl=40&mode=online&story=ch2&place=elaia&hour=15`, athens: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=16`, road: `${BASE}&lvl=20&story=ch1&done=c1_card&place=athenai&hour=11&dx=260&dz=40`, elaia: `${BASE}&lvl=5&story=ch1&place=elaia&hour=15`, online: `${BASE}&lvl=5&mode=online` };
 const name = process.argv[2] || 'athens', secs = +(process.argv[3] || 30);
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: +(process.env.W || 1280), height: +(process.env.H || 720) } });
@@ -37,6 +37,8 @@ await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}${process.en
 await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig && !__g.cutscene, null, { timeout: 600000 });
 await page.waitForTimeout(8000);
 await page.evaluate(async () => { const rb = await import('/js/rigbatch.js'), t0 = performance.now(); while (rb.rigBatchStats().watching && performance.now() - t0 < 90000) await new Promise((res) => setTimeout(res, 500)); });
+// PRE=<js>: an async function body run in the page first (e.g. put on the Seraph set, walk into a cave; WALK=0 to stand); onelaia: online at Elaia, level 40
+if (process.env.PRE) { const r = await page.evaluate(`(async () => { ${process.env.PRE} })()`); console.log('   PRE ->', JSON.stringify(r)); await page.waitForTimeout(4000); }
 // SETTLE=1: first wait (up to 4 min) for the town to be done building its people and looks (folk.js bakes one look at a
 // time, poi.js one villager at a time) and, where freeze.js is there, for its watch to end, so the profile is the steady cost of the place, not its first minute
 if (process.env.SETTLE) await page.evaluate(async () => { const F = await import('/js/folk.js'), t0 = performance.now(); let last = -1, same = 0; while (performance.now() - t0 < 240000 && same < 6) { await new Promise((r) => setTimeout(r, 1000)); const n = F.folkStats().baked + 1000 * (__g.poi?.queue?.length || 0); if (n === last) same++; else { same = 0; last = n; } } const Z = __g.world?.freezer; while (Z && performance.now() - t0 < 300000 && Z.recs.some((r) => !r.frozen)) await new Promise((r) => setTimeout(r, 500)); });
