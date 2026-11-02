@@ -121,6 +121,31 @@ export function jobTree(job) {
   });
   return (LAYOUT[job] = branches);
 }
+// STAFF (Roy 2.11: "the way a GM sees skills: by professions and then jobs, so I know exactly which skill belongs to whom"):
+// every skill of every job, one section per profession (the four main jobs, JOB_IDS_TREE order), inside it one run per job
+// (the tier: Job I Hoplite, Job II Myrmidon...). The mage from job 2 splits by path: Hecate's jobs, then Asclepius', then the
+// spells of both paths (jobs 2-5, each node says its own tier). Each run's skills in the order of the job's categories, then
+// level. Pure: jobtreeui.js draws it (staff only); the skills of no job are the window's own last group.
+//   [{ job, runs: [{ key, tier, path ('hecate' | 'asclepius' | 'both' | null), ids }] }]
+let STAFF_SECTIONS = null;
+export function staffSections() {
+  if (STAFF_SECTIONS) return STAFF_SECTIONS;
+  const order = (job) => { const o = {}; jobTree(job).forEach((b, bi) => b.nodes.forEach((n, ni) => { o[n.id] = bi * 1000 + ni; })); return o; };
+  STAFF_SECTIONS = JOB_IDS_TREE.map((job) => {
+    const ids = jobLineSkills(job), o = order(job);
+    const sort = (a) => a.sort((x, y) => JOB_SKILLS[x].tier - JOB_SKILLS[y].tier || JOB_SKILLS[x].lvl - JOB_SKILLS[y].lvl || (o[x] ?? 9e9) - (o[y] ?? 9e9));
+    const runs = [];
+    const run = (key, tier, path, pick) => { const r = sort(ids.filter(pick)); if (r.length) runs.push({ key, tier, path, ids: r }); };
+    if (job !== 'mage') for (let t = 1; t <= TIER_TOP; t++) run(`${job}_${t}`, t, null, (id) => JOB_SKILLS[id].tier === t);
+    else {
+      run('mage_1', 1, null, (id) => JOB_SKILLS[id].tier === 1);
+      for (const p of ['hecate', 'asclepius']) for (let t = 2; t <= TIER_TOP; t++) run(`mage_${p}_${t}`, t, p, (id) => JOB_SKILLS[id].tier === t && JOB_SKILLS[id].path === p);
+      run('mage_both', null, 'both', (id) => JOB_SKILLS[id].tier >= 2 && !JOB_SKILLS[id].path);
+    }
+    return { job, runs };
+  });
+  return STAFF_SECTIONS;
+}
 // every job skill in exactly one category of its own job; returns the problems (empty: all good)
 export function validateJobTree() {
   const bad = [], seen = {};
@@ -176,6 +201,10 @@ export const TX = {
     pathPick: L('נפתח בדרגה 2, בשביל של {p}', "Opens at job 2, on {p}'s path", 'Se abre en el trabajo 2, en la senda de {p}'),
     soon: L('בקרוב', 'Coming soon', 'Próximamente'),
   },
+  staffNote: L('תצוגת צוות (GM/אדמין): כל הכישורים, לפי מקצוע ואז לפי דרגה.', 'Staff view (GM/admin): every skill, by profession and then by job.', 'Vista de staff (GM/admin): todas las habilidades, por profesión y luego por trabajo.'),
+  general: L('כללי וצוות · בלי מקצוע', 'General & staff · no profession', 'General y staff · sin profesión'),
+  generalBlurb: L('כישורים שאינם שייכים לאף מקצוע ולאף דרגה.', 'Skills that belong to no profession and no job.', 'Habilidades que no pertenecen a ninguna profesión ni trabajo.'),
+  bothRun: L('דרגות 2–5 · {p}', 'Jobs 2–5 · {p}', 'Trabajos 2–5 · {p}'),
   needs: L('דרישות', 'Requires', 'Requisitos'),
   rqLevel: L('רמה {n}', 'Level {n}', 'Nivel {n}'),
   rqTier: L('דרגה {n}: {title}', 'Job {n}: {title}', 'Trabajo {n}: {title}'),
