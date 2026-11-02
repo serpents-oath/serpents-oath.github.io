@@ -97,12 +97,13 @@ const THREE = { 'serpents-oath-slots': '1', 'serpents-oath-save-1': rec(5, 'ch1'
   // settings on the home screen: the game's own window, every topic but Language
   await page.click('[data-a=settings]'); await sleep(400);
   const hs = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('#pause .ptab')].map((b) => b.dataset.tab), acts: [...document.querySelectorAll('#pause [data-a]')].map((b) => b.dataset.a), title: document.querySelector('#pause h2')?.textContent, vol: document.querySelectorAll('#pause .volbox input').length }));
-  ok('home settings: the game\'s settings window with Game / Sound / Display / Controls (no Language)', hs.tabs.join() === 'game,sound,display,controls' && hs.title === 'Settings', hs.tabs.join());
+  ok('home settings: the game\'s settings window with Game / Sound / Display / Camera / Controls (no Language)', hs.tabs.join() === 'game,sound,display,camera,controls' && hs.title === 'Settings', hs.tabs.join()); // (Roy 02.11: the Camera topic)
   const ctr = await page.evaluate(() => { const r = document.querySelector('#pause .frame').getBoundingClientRect(); return { dx: r.x + r.width / 2 - innerWidth / 2, dy: r.y + r.height / 2 - innerHeight / 2 }; });
   const hb2 = await page.evaluate(() => ({ cont: Math.round(document.querySelector('#title .cont').getBoundingClientRect().height), li: Math.round(document.querySelector('#title .li').getBoundingClientRect().height) }));
   ok('home: the Continue card and the buttons are the larger size (Roy 26.10)', hb2.cont >= 135 && hb2.li >= 60, JSON.stringify(hb2));
   ok('home settings: the window is centred on the screen (Roy 26.10)', Math.abs(ctr.dx) < 4 && Math.abs(ctr.dy) < 4, JSON.stringify(ctr));
-  ok('home settings: music, effects, volumes, graphics, keys, how to play are there', ['music', 'sfx', 'gfx', 'keys', 'how'].every((a) => hs.acts.includes(a)) && hs.vol >= 3, hs.acts.join());
+  ok('home settings: music, effects, volumes, graphics, camera, how to play are there', ['music', 'sfx', 'gfx', 'camlock', 'how'].every((a) => hs.acts.includes(a)) && hs.vol >= 3, hs.acts.join());
+  ok('home settings: no key bindings on the home screen (Roy 02.11: the control mode only)', !hs.acts.includes('keys') && !hs.acts.includes('pad'), hs.acts.join());
   await page.click('#pause .ptab[data-tab=sound]');
   await page.click('#pause [data-a=music]');
   await page.evaluate(() => { const i = document.querySelector('#pause .volbox input[data-k=sfx]'); i.value = 35; i.dispatchEvent(new Event('input')); });

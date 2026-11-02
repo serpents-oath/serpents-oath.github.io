@@ -5,10 +5,11 @@
 const KEY = 'so_fps';
 let on = (() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } })();
 let el = null, raf = 0, n = 0, t0 = 0, last = 0, worst = 0;
+// Roy 02.11 (the frame rate limit, prefs.js): it counts the frames the game draws (main.js loop calls markFrame), not the
+// screen's refreshes, so a limit of 30 reads 30
+export function markFrame(now) { if (last) worst = Math.max(worst, now - last); last = now; n++; }
 function tick(now) {
   raf = requestAnimationFrame(tick);
-  if (last) worst = Math.max(worst, now - last);
-  last = now; n++;
   if (!t0) t0 = now;
   if (now - t0 >= 500) {
     const fps = Math.round(n * 1000 / (now - t0));
