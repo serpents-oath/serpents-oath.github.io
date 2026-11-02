@@ -84,8 +84,9 @@ check('the launcher UI stays responsive during the download', lag < 1000, `slowe
 u = await ui(page);
 check('after install: CAMPAIGN is the primary action, status says installed and verified', u.primary === 'CAMPAIGN' && /verified/i.test(u.status), u.status);
 await shot(page, '05-installed-ready');
-const medal = await page.evaluate(() => { const c = document.querySelector('#gorgon'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return { px: n, ready: document.querySelector('#primary').classList.contains('ready') }; });
-check('option 7: Medusa is drawn on CAMPAIGN and CAMPAIGN calls (ready)', medal.px > 3000 && medal.ready, JSON.stringify(medal));
+// (Roy 2.11) the medallion is the new Medusa art (an <img>, assets/medusa-emblem.png), no longer the pixel gorgon
+const medal = await page.evaluate(() => { const c = document.querySelector('#gorgon'); return { src: c.getAttribute('src'), w: c.naturalWidth, ready: document.querySelector('#primary').classList.contains('ready') }; });
+check('option 7: Medusa is drawn on CAMPAIGN and CAMPAIGN calls (ready)', medal.src === 'assets/medusa-emblem.png' && medal.w > 100 && medal.ready, JSON.stringify(medal));
 const listing = fs.readdirSync(root).sort();
 check('install folder holds only the markers (game, HERCULES, the signed release it came from) and the game files (no setup leftovers)', JSON.stringify(listing) === JSON.stringify(['.hercules-install.json', '.serpents-oath-install.json', '.so-release.json', '.so-release.json.sig', 'game']), listing.join(','));
 check('unrelated files next to the chosen folder are untouched', fs.readFileSync(path.join(myGames, 'notes.txt'), 'utf8') === 'not the game');
