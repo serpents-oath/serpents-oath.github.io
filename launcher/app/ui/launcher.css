@@ -316,10 +316,10 @@ body:has(#gate:not([hidden])) .main { display: none; }
 html[dir="rtl"] .gate > * { direction: rtl; }
 /* (Roy 2.11, v5) no logotype over the video any more: the Medusa emblem sits in the card, centred above the heading, in
    proportion to it (about 80 px tall in a 1280x720 window, never more than 96), with a soft gold glow under it */
-.g-crest { flex: none; display: block; align-self: center; height: clamp(56px, 11.5vh, 96px); width: auto; aspect-ratio: 352 / 316; margin: 0 0 2px;
+.g-crest { flex: none; display: block; align-self: center; height: clamp(120px, 22vh, 190px); width: auto; max-width: 100%; aspect-ratio: 702 / 426; margin: 0 0 2px;
   filter: drop-shadow(0 0 10px rgba(246, 214, 122, .22)) drop-shadow(0 4px 8px rgba(0, 0, 0, .55)); -webkit-user-drag: none; user-select: none; pointer-events: none; }
 /* (the long "create an account" page keeps it a little smaller, so the form fits without scrolling) */
-.g-card:has(> .g-form.g-register) > .g-crest { height: clamp(44px, 7.5vh, 64px); }
+.g-card:has(> .g-form.g-register) > .g-crest { height: clamp(72px, 12vh, 110px); }
 .g-card > .g-h, .g-card > .g-sub { text-align: center; }
 /* the cinematic behind the whole window while the account page is up: as it is, muted, looping; the still (its poster) with
    reduced motion. A faint shade at the top and the foot only, so the name, the title bar and the footer stay readable. */
