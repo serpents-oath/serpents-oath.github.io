@@ -169,8 +169,8 @@ for (const [w, h, dpr] of [[1920, 1080, 1], [2560, 1440, 1], [1280, 720, 2]]) {
     return { canvas: [c.width, c.height], css: [r.width, r.height], dpr: devicePixelRatio, gl: [gl.width, gl.height], ms: +ms.toFixed(1), ir: getComputedStyle(c).imageRendering };
   });
   const want = v.css.map((x) => x * v.dpr);
-  ok(`4. ${w}x${h} @${dpr}: the preview holds the screen's pixels (${v.canvas.join('x')} for ${want.map(Math.round).join('x')}), drawn at ${v.gl.join('x')} (2x, filtered down); ${v.ms} ms a frame here (software GL)`,
-    v.canvas.every((x, i) => Math.abs(x - want[i]) <= 1.5) && v.gl.every((x, i) => Math.abs(x - v.canvas[i] * 2) <= 2) && v.ir === 'auto', v);
+  ok(`4. ${w}x${h} @${dpr}: the preview holds the screen's pixels (${v.canvas.join('x')} for ${want.map(Math.round).join('x')}), drawn at ${v.gl.join('x')} (up to 2x within the 2.4 M pixel budget, at least 1.3x, filtered down; Roy 2.11 the hero larger); ${v.ms} ms a frame here (software GL)`,
+    v.canvas.every((x, i) => Math.abs(x - want[i]) <= 1.5) && v.gl.every((x, i) => x <= v.canvas[i] * 2 + 2 && x >= v.canvas[i] * 1.3) && v.gl[0] * v.gl[1] <= 2.41e6 + 4 * (v.gl[0] + v.gl[1]) && v.ir === 'auto', v);
   if (SHOTS && dpr === 1 && w === 1920) await page.screenshot({ path: `${SHOTS}/steady-sharp-1920.png` });
   ok(`4. ${w}x${h} @${dpr}: no page errors`, !errors.length, errors.slice(0, 2));
   await ctx.close();

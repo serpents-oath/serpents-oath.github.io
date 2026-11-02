@@ -69,7 +69,7 @@ export function openCreator(scene, ctx) {
   // the screen (its css size times the stage's scale times devicePixelRatio), and the hero is drawn at up to twice that and
   // filtered down (supersampled), within a budget of render pixels; the outlines keep a firm width on screen (about three and a half
   // device pixels at 1080p). It was 80 x 144 pixels blown up 4.5 times at 1920 x 1080. ?creatorpx=1 draws it the old way.
-  const OLD_PX = /[?&]creatorpx=1\b/.test(location.search), SS_MAX = 2, BUDGET = 5.2e6; // (Roy 2.11: the hero larger, PX 5.2: room for 2x at 1440p)
+  const OLD_PX = /[?&]creatorpx=1\b/.test(location.search), SS_MAX = 2, BUDGET = 2.4e6;
   let sharpKey = '';
   function sharpen() {
     if (OLD_PX) return false;
