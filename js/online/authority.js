@@ -43,6 +43,7 @@ import * as THREE from '../three.module.min.js';
 import { underLevelMul } from '../pacing.js';
 import { ETYPES } from '../entities.js';
 import { worldSeconds } from './shared.js';
+import { DENSITY } from './mobs.js';
 
 export const AUTH = {
   near: 150,      // m: another player within this of a monster I run may have it too: it is sent
@@ -52,7 +53,7 @@ export const AUTH = {
   idle: 1,        // s: a still one (a beat: who runs it, where it stands)
   gap: .14,       // s: one state message at most this often
   gapNow: .05,    // s: hits, shots and blows go out this soon
-  batch: 64,      // monsters in one message at most (a slow page, a few frames a second, still keeps up with a crowd)
+  batch: 64 * DENSITY, // monsters in one message at most (a slow page, a few frames a second, still keeps up with a crowd; Roy r36: x the spots' DENSITY, online/mobs.js, ~17 KB a message at 2)
   quiet: 2.6,     // s without a word from its runner: the next page takes it over (or 3x the gap its states have been coming at, up to quietMax)
   quietMax: 8,    // s
   delay: [140, 1100], // ms: a copy is drawn this far behind its runner (1.3 x the gap between its states, within these)
@@ -412,7 +413,7 @@ export function installAuthority(g, rt, { avatars = null } = {}) {
     if (!p || typeof from !== 'string' || from === me()) return;
     stats.recv++;
     const t = Number.isFinite(p.t) ? p.t : rt.serverNow();
-    if (Array.isArray(p.m)) for (const o of p.m.slice(0, 80)) recvEntry(o, from, t);
+    if (Array.isArray(p.m)) for (const o of p.m.slice(0, Math.max(80, AUTH.batch + 16))) recvEntry(o, from, t);
     if (Array.isArray(p.ev)) for (const v of p.ev.slice(0, 40)) recvEvent(v, from);
     if (Array.isArray(p.d)) takeDamage(p.d.slice(0, 80), from);
     if (Array.isArray(p.h)) takeHits(p.h.slice(0, 40), from);
