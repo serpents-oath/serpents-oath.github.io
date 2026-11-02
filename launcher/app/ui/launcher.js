@@ -45,7 +45,7 @@
   }
   function setLang(l) {
     L = l; T = { ...TXT.en, ...TXT[l] };
-    const h = document.documentElement; h.lang = l; h.dir = l === 'he' ? 'rtl' : 'ltr';
+    const h = document.documentElement; h.lang = l; h.dir = 'ltr'; // the layout is never mirrored (Roy): Hebrew text is set right to left in launcher.css
     api.setLang(l);
     document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = T[e.dataset.t]; });
     const lb = $('#lang'); $('#lang-cur').textContent = T.lang; lb.setAttribute('aria-label', T.lang_aria); lb.title = T.lang_aria;

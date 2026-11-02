@@ -170,7 +170,7 @@ try {
     const c = document.querySelector('#g-card').getBoundingClientRect(), b = document.querySelector('.g-brand').getBoundingClientRect();
     const f = document.querySelector('#g-form .g-forgot')?.getBoundingClientRect(), r = document.querySelector('#g-form .g-toreg')?.getBoundingClientRect();
     return { left: c.right <= b.left, tabs: !!document.querySelector('#g-tabs, .g-tab[data-v]'), formDir: getComputedStyle(document.querySelector('#g-form')).direction,
-      reg: !!r && !!f && r.top >= f.bottom - 1 && Math.abs((document.documentElement.dir === 'rtl' ? r.left - f.left : r.right - f.right)) <= 1, regText: document.querySelector('#g-form .g-switch')?.textContent || '' };
+      reg: !!r && !!f && r.top >= f.bottom - 1 && Math.abs(r.right - f.right) <= 1, regText: document.querySelector('#g-form .g-switch')?.textContent || '' };
   });
   let L0 = await lay();
   check('layout: the form on the left, the brand on the right; no Sign in / Register switch; "Create an account" under "Forgot password?"', L0.left && !L0.tabs && L0.reg && L0.formDir === 'ltr' && /Create an account/.test(L0.regText), JSON.stringify(L0));
@@ -437,10 +437,10 @@ try {
   fa.oauthIdentity.google = { email: 'he.player@gmail.com', name: 'He Player' };
   ({ app, page } = await launch(ud, { lang: 'he', env: { SO_LAUNCHER_TEST_RESEND_MS: '' } })); // (the real minute: the code page's shots show it)
   a = await onPage(page, 'signin');
-  check('Hebrew: the sign-in page, right to left, in Hebrew', a.dir === 'rtl' && /[֐-׿]/.test(await page.textContent('#g-h')));
+  check('Hebrew: the sign-in page, in Hebrew, its text right to left (the page itself stays dir ltr: never mirrored)', a.dir === 'ltr' && (await page.evaluate(() => getComputedStyle(document.querySelector('#g-h')).direction)) === 'rtl' && /[֐-׿]/.test(await page.textContent('#g-h')));
   const Lh = await page.evaluate(() => ({ left: document.querySelector('#g-card').getBoundingClientRect().right <= document.querySelector('.g-brand').getBoundingClientRect().left,
     formDir: getComputedStyle(document.querySelector('#g-form')).direction, reg: document.querySelector('#g-form .g-switch')?.textContent || '' }));
-  check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'rtl' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
+  check('Hebrew: the form stays on the left (not mirrored), its text right to left; "יצירת חשבון" under "שכחתם סיסמה?"', Lh.left && Lh.formDir === 'ltr' && /יצירת חשבון/.test(Lh.reg), JSON.stringify(Lh));
   const grs = await grid(page);
   check('grid (he, sign in): the same grid, not mirrored', grs.ok, JSON.stringify(grs));
   await shot(page, 'signin-he');
