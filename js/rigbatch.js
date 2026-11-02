@@ -45,6 +45,22 @@ void main(){
   mv.xyz += n * px * -mv.z;
   gl_Position = projectionMatrix * mv;
 }`;
+// the shadow pass's depth material for the merged (skinned) meshes: three's own is one material for every caster, built
+// skinned or not by the object it draws, so with merged characters among still props it was rebuilt (its program looked
+// up again) at every switch between the two, dozens of times a frame; this one stays skinned. The same settings as three's
+// (RGBA depth packing); a cut-out material (alphaTest) keeps three's own, which copies the cut-out per material
+let SKIN_DEPTH = null;
+const skinDepth = () => SKIN_DEPTH || (SKIN_DEPTH = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+// likewise a character's own material drawn on a merged (skinned) mesh: when the same material still drew a plain mesh
+// somewhere (a part left by itself, a rig not merged yet, a prop) three rebuilt its program state at every switch. The
+// merged mesh gets a twin of it (Object.create, as render.js pxTwin does): it reads every setting of the material itself,
+// so a change to the material shows at once (its version too, both ways), but three keeps the twin's program apart
+const skinTwins = new WeakMap(); let twinIds = 2e6;
+function skinTwin(m) {
+  let t = skinTwins.get(m);
+  if (!t) { t = Object.create(m); Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, version: { get: () => m.version, set: (v) => { m.version = v; } } }); t._listeners = {}; skinTwins.set(m, t); }
+  return t;
+}
 const hullMat = () => HULL || (HULL = Object.assign(new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: outlineMat.uniforms, vertexShader: HULL_VS, fragmentShader: outlineMat.fragmentShader }), { shadowSide: THREE.BackSide }));
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _v = new THREE.Vector3();
 const MAT_ORB = THREE.Material.prototype.onBeforeRender, OBJ_ORB = THREE.Object3D.prototype.onBeforeRender;
@@ -243,12 +259,14 @@ class RigBatch {
     const make = (meta, parts, mat, hull) => {
       const geo = joinParts(parts), m = new THREE.SkinnedMesh(geo, mat);
       m.bind(this.skeleton, I4); m.boundingSphere = sphere(parts);
-      m.castShadow = meta.cast; m.receiveShadow = hull ? false : meta.rs; m.renderOrder = meta.ro || 0; m.frustumCulled = meta.fc ?? true;
+      m.castShadow = meta.cast; m.receiveShadow = hull ? false : meta.rs;
+      if (!(mat.alphaTest > 0) && !mat.alphaToCoverage) m.customDepthMaterial = skinDepth(); // (perf: see skinDepth)
+      m.renderOrder = meta.ro || 0; m.frustumCulled = meta.fc ?? true;
       m.layers.mask = meta.lm; m.visible = false; m.raycast = () => {};
       m.userData.rbProxy = true; if (hull) m.userData.outline = true; m.name = hull ? 'rbhull' : 'rb';
       root.add(m); this.proxies.push(m);
     };
-    for (const e of by.values()) make(e.meta, e.parts, e.meta.material, false);
+    for (const e of by.values()) make(e.meta, e.parts, e.meta.tint ? e.meta.material : skinTwin(e.meta.material), false);
     for (const e of hb.values()) make(e.meta, e.parts, hullMat(), true);
   }
   dropProxies() { for (const m of this.proxies) { m.parent?.remove(m); m.geometry.dispose(); } this.proxies.length = 0; this.sources.clear(); this.skeleton?.dispose(); this.skeleton = null; }
