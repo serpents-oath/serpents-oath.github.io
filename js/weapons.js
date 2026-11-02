@@ -2859,9 +2859,12 @@ function featherWing(f, o) {
   const C = o.c, n1 = o.n1 || 7, n2 = o.n2 || 6, len = o.len || .62;
   const J = [[0, 0, 0], [.3, 0, .24], [.58, 0, .42]];
   chain(f, J, .04, .03, C.arm, 6);
-  const k = o.w || 1, put = (x, z, th, w, l, col, y = 0, edge = C.edge) => { const pv = pivot(f, x, y, z); pv.rotation.y = Math.atan2(Math.cos(th), Math.sin(th)); return plate(pv, featherPts(w * k, l), .016, col, edge, .008, C.em ? { emissive: C.em } : undefined); };
-  for (let i = 0; i < n1; i++) { const u = i / (n1 - 1), th = .62 - u * 1.2; put(.58 - u * .06, .42 - u * .05, th, .1, len * (1 - .25 * u), i % 2 ? C.a : C.b, -.004 * (i % 2), C.tip || C.edge); } // primaries off the wrist
-  for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, th = -.62 - u * .8; put(.52 * (1 - u), .4 * (1 - u), th, .11, len * (.62 - .12 * u), i % 2 ? C.a : C.b, .006); } // secondaries down the arm
+  // (Roy 2.11: "less crowded between feather and feather"): the primaries fan wider and a little slimmer, so each shows on its
+  // own with a gap at its tip; every primary and secondary is tagged for wingFlex (they spread on the downstroke, close on the
+  // upstroke, a ripple running out along the wing)
+  const k = o.w || 1, put = (x, z, th, w, l, col, y = 0, edge = C.edge, flex = 0, lag = 0) => { const pv = pivot(f, x, y, z); pv.rotation.y = Math.atan2(Math.cos(th), Math.sin(th)); if (flex) pv.userData.flex = { r0: pv.rotation.y, d: flex, lag }; return plate(pv, featherPts(w * k, l), .016, col, edge, .008, C.em ? { emissive: C.em } : undefined); };
+  for (let i = 0; i < n1; i++) { const u = i / (n1 - 1), th = .76 - u * 1.5; put(.58 - u * .06, .42 - u * .05, th, .085, len * (1 - .22 * u), i % 2 ? C.a : C.b, -.004 * (i % 2), C.tip || C.edge, (u - .5) * 1.5 + .1, .4 + u * .9); } // primaries off the wrist
+  for (let i = 0; i < n2; i++) { const u = (i + .5) / n2, th = -.7 - u * .8; put(.52 * (1 - u), .4 * (1 - u), th, .1, len * (.62 - .12 * u), i % 2 ? C.a : C.b, .006, C.edge, .35 + u * .3, .2 + (1 - u) * .3); } // secondaries down the arm
   for (let r = 0; r < (o.rows || 1); r++) for (let i = 0; i < n2 + 2; i++) { const u = i / (n2 + 1), th = -.3 - u * 1.0 + r * .1; put(.58 * (1 - u), .42 * (1 - u) + .02, th, .09, len * (.3 - r * .06), C.cov, .014 + r * .006); } // coverts over the arm
 }
 function wingRig(t, fill, o = {}) {
@@ -2875,6 +2878,7 @@ function wingRig(t, fill, o = {}) {
   }
   return m;
 }
+// (the wings' own flight, every frame: wingflex.js, on the userData.flex tags featherWing and the Seraph's blades leave)
 // Hermes' petasos: the pilos with a small white wing on each side
 GEAR_BUILD.hermes_helm = (h) => {
   GEAR_BUILD.pilos_helm(h);

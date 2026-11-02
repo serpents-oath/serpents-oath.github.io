@@ -9,6 +9,7 @@
 // the butt behind the hip. The other hand hangs loose at the side. Both breathe with the body (r.phase).
 import * as THREE from '../three.module.min.js';
 import { armIK, aimHand, animateRig, legIK, stowWeapons } from '../models.js';
+import { wingFlex } from '../wingflex.js';
 
 const _h = new THREE.Vector3(), _d = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3(), FWD = new THREE.Vector3(0, 0, 1);
 const long = (r) => ['polearm', 'twohand', 'spear'].includes(r.style);
@@ -281,6 +282,9 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
   if (reach) { if (s < GRAB) release(r, P); else take(r, P); }
   if (P.kind !== 'cross' && P.kind !== 'back' && P.off) take(r, P);
   if (!P.off && (P.kind === 'play' || P.kind === 'lean')) for (const b of P.base || []) if (b.W.parent) { b.W.position.copy(b.pos); b.W.quaternion.copy(b.q); } // (last frame's toss or slide off)
+  // (Roy 2.11: "spread wings against a wall look silly") a winged hero leaning on its column stands on its plinth, the wings
+  // folded down its back (models.js hoverRig: r._ground); chosen, it leaves the column and takes to the air
+  r._ground = P.kind === 'lean' && s < .5;
   // the state under the pose: at rest, or (on the way to it, and chosen) the fighting stance
   for (let i = 0; i < steps; i++) animateRig(r, dt, s > 0 || P.kind === 'ready' ? COMBAT : REST);
   if (P.off && P.kind === 'cross') for (const [i, w] of (P.held || []).entries()) { w.W.position.copy(P.grab[i].p); w.W.quaternion.copy(P.grab[i].q); } // (planted: the animation may have moved it)
@@ -314,16 +318,56 @@ export function poseAt(r, s, steps = 1, dt = 1 / 60) {
 // Her wings on the select: raised behind her, half open, beating slowly (the idle of a hover), and never wider than her bay
 // (SEL_WING.cap: a pair's drawn size, its level's growth included; the Seraph's great pair is brought down to it here
 // only, the world draws it whole), so a neighbour is never covered.
-export const SEL_WING = { cap: 1.45, sweep: .78, lift: .52, beat: .2, rate: 2.4 };
+// Roy 2.11 (round 4: "the wings still cover the hero beside it"): besides the cap, every pair is measured once over a whole
+// stroke (its own life included) and drawn at the size whose widest moment reaches at most `half` metres either side of
+// the hero's middle (sanctuary.js sets it from the bay: a bay less the half-width of the hero beside it), so no pair, at
+// no point of its beat, crosses into the next bay's hero.
+export const SEL_WING = { cap: 1.45, sweep: .6, lift: .4, beat: .22, sweepBeat: .1, rate: 3.6, half: 1, foldSweep: 1.42, foldLift: .12 };
+// the stroke: the wing highest at sin(phase) = 1; down it comes forward a little (sweep less), up it goes back. wingFlex
+// (wingflex.js) adds the wing's own life on the same phase: the tip trailing, the feathers (the Seraph's blades) opening on
+// the downstroke and closing on the upstroke. Under reduced motion the select draws them still (P.t does not run)
+export const selPhase = (P) => (P?.t || 0) * SEL_WING.rate;
+const _wv = new THREE.Vector3(), _wi = new THREE.Matrix4();
+// the widest the pair reaches from her middle (metres), the wings as they are now
+function wingReach(r) {
+  // (in the frame of the body the wings hang on: the pose under them, a lean or a flier's pitch, does not move the measure)
+  const B = r.wingMount?.parent || r.root; r.root.updateMatrixWorld(true); _wi.copy(B.matrixWorld).invert(); let m = 0;
+  for (const p of r.wings) p.traverse((o) => {
+    if (!o.isMesh || o.userData.outline || !o.visible) return;
+    const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox;
+    for (let k = 0; k < 8; k++) { _wv.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).applyMatrix4(_wi); m = Math.max(m, Math.abs(_wv.x)); }
+  });
+  return m;
+}
+export function selWingFit(r) {
+  if (r._selFit) return r._selFit;
+  const keep = r.wings.map((p) => [p.rotation.y, p.rotation.z]); let m = 0;
+  for (let i = 0; i < 12; i++) {
+    const ph = i / 12 * Math.PI * 2, b = Math.sin(ph);
+    for (const p of r.wings) { const sx = p.userData.wing; p.rotation.y = sx * (SEL_WING.sweep + b * SEL_WING.sweepBeat); p.rotation.z = sx * (SEL_WING.lift + b * SEL_WING.beat); wingFlex(p, ph, 1); }
+    m = Math.max(m, wingReach(r));
+  }
+  r.wings.forEach((p, i) => { p.rotation.y = keep[i][0]; p.rotation.z = keep[i][1]; });
+  return (r._selFit = { k: m > SEL_WING.half * .85 ? SEL_WING.half * .85 / m : 1, reach: m, half: SEL_WING.half });
+}
 function selectWings(r, P, w) {
   if (!r.wings?.length) return;
-  const b = Math.sin((P.t || 0) * SEL_WING.rate);
+  const ph = selPhase(P), b = Math.sin(ph);
+  let fresh = false;
   for (const p of r.wings) {
     const s0 = p.userData.selS ??= p.scale.x, inner = Math.abs(p.children[0]?.scale.x || 1);
-    p.scale.setScalar(s0 * Math.min(1, SEL_WING.cap / (s0 * inner)));
-    if (w < .01) continue;
+    if (!r._selFit) fresh = true;
+    p.scale.setScalar(s0 * Math.min(1, SEL_WING.cap / (s0 * inner)) * (r._selFit?.k || 1));
+  }
+  if (fresh) { const k = selWingFit(r).k; for (const p of r.wings) p.scale.multiplyScalar(k); }
+  for (const p of r.wings) {
     const sx = p.userData.wing;
-    mix(p.rotation, 'y', sx * (SEL_WING.sweep - b * .06), w); mix(p.rotation, 'z', sx * (SEL_WING.lift + b * SEL_WING.beat), w);
+    // standing (leaning on the column, r._ground): folded close down the back, swept straight back and tips low, so only
+    // their edges show past her (Roy 2.11: "spread wings against a wall look silly"); the fold opens as she takes off
+    if (r._ground || (r.wingFlight !== false && w < .99)) { const f = 1 - w; mix(p.rotation, 'y', sx * SEL_WING.foldSweep, f); mix(p.rotation, 'z', sx * SEL_WING.foldLift, f); }
+    if (w < .01) { wingFlex(p, ph, 0); continue; }
+    mix(p.rotation, 'y', sx * (SEL_WING.sweep + b * SEL_WING.sweepBeat), w); mix(p.rotation, 'z', sx * (SEL_WING.lift + b * SEL_WING.beat), w);
+    wingFlex(p, ph, w);
   }
 }
 export const isFlying = (r) => !!(r?.wings?.length && r.wingFlight !== false && (r._hw || 0) > .5);

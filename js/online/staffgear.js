@@ -5,11 +5,11 @@
 //   sa_staff_robe     white-and-gold plate over a long white robe (pteruges long to the shins, swung clear of her legs),
 //                     feathered gold pauldrons, a burning star on the breast, lines of light down the robe
 //   sa_staff_sandals  white greaves, gold knees, a feathered wing at each ankle, light at the instep
-//   sa_staff_wings    HUGE white wings (the angel's feathered wing, more feathers, three rows of coverts, half again as big
-//                     as any other pair), gold-rimmed primaries, a glowing veil along every edge; beaten, folded in the
-//                     water and lifting her like every pair (models.js wingBeat / hoverRig: the same two wing pivots).
-//                     ADMIN (Roy's reference): three blades a side, fanned up, out and down; red-iris eyes on the leading
-//                     edge and the tips, a blue eye in a gold ring on her back; the eyes search (eyeAt / gazeStep)
+//   sa_staff_wings    white wings on the angel's harness, gold-quilled; beaten, folded in the water and lifting her like every
+//                     pair (models.js wingBeat / hoverRig: the same two wing pivots). ADMIN (Roy's reference, 2.11): four
+//                     slender blades a side with clear gaps, two upper and a lower pair, that open and close and beat one
+//                     after the other on their own (wingflex.js); a red-iris eye near each blade's tip, a blue eye in a gold
+//                     ring on her back: nine, searching (eyeAt / gazeStep)
 //   sa_staff_blades   twin blades of pure light: a white-hot core in a soft additive glow, a gold winged guard, a crystal
 //                     at the pommel and motes of light drifting up the blade
 // The light parts breathe (opacity, a slow shimmer) and the halo turns and bobs: a mesh's onBeforeRender, so it runs for
@@ -18,7 +18,7 @@
 import * as THREE from '../three.module.min.js';
 import { KIT, BUILD_CTX, wingSpan } from '../weapons.js';
 
-const { box, tcyl, ball, cone, pivot, M, flat, noOL, px, blade, plate, grip, crystal, featherPts, featherWing, wingRig, torusGeo,
+const { box, tcyl, ball, cone, pivot, M, flat, noOL, px, blade, plate, grip, crystal, featherPts, featherWing, wingRig, torusGeo, chain,
   cuirass, cuiBand, onCui, belt, pteruges, cap, bootPair, bootFoot, shin, shinBand, BUILD, GEAR_BUILD, PXACC, HP, PI } = KIT;
 
 export const SERAPH = { white: '#f6f2ea', whiteD: '#dcd6cc', gold: '#e8b840', goldL: '#ffe490', light: '#fff6d0', core: '#ffffff', glow: '#ffe9a0', sky: '#cfe8ff' };
@@ -147,13 +147,6 @@ function sandals(t, b) {
 }
 
 // ------------------------------------------------------------------------------------------------ the wings (torso space)
-// a glowing veil along a wing's edge (shape space: x out, z up), drawn on top of the feathers
-function veil(f) {
-  // a thin rim of light just outside the primaries' tips (shape space: x out, z up), not a sheet over the feathers
-  const out = [[.62, .5], [.95, .66], [1.12, .55], [1.08, .3], [.96, .02], [.8, -.22], [.58, -.4]];
-  const pts = [...out.map(([x, z]) => [x * 1.05, z * 1.05]), ...out.slice().reverse().map(([x, z]) => [x * .97, z * .97])];
-  const m = lightFlat(f, pts, .004, C.glow, .22, 1.1); m.position.y = -.03;
-}
 const WING_SIZE = 1; // (Roy 2.11: about 20% smaller than the first cut, 1.95, and more detailed; then 20% smaller twice more, 1.25 then 1: the heroes on the select must not overlap) // the angel's pair is 1.25 (and no level growth); this one is drawn at ~2.5 at level 300
 // the eyes (Roy: "make them actively move, as if constantly searching for something"): a small dark-rimmed white ball with a
 // coloured iris and a pupil on a gaze pivot. The gaze wanders (a slow random walk) and now and then jumps to a new spot (a
@@ -174,46 +167,61 @@ function gazeStep(g) {
   g.gaze.rotation.set(g.pitch, 0, -g.yaw); // the front of the eye is its local +y: pitch tips it toward +z, yaw toward +x
 }
 // one eye at (x, y, z) in parent's space, its front along +y (rotX turns the whole eye, e.g. -HP to face back)
-function eyeAt(parent, x, y, z, r, iris, rotX = 0) {
+function eyeAt(parent, x, y, z, r, iris, rotX = 0, both = false) {
   const root = pivot(parent, x, y, z); root.rotation.x = rotX;
   const white = noOL(ball(root, r, EYE.white, 0, 0, 0, 1, { basic: true, noShadow: true }));
-  noOL(ball(root, r * 1.13, EYE.rim, 0, -.2 * r, 0, 1, { basic: true, noShadow: true })); // a dark rim, showing round its edge
+  if (both) noOL(ball(root, r * 1.12, EYE.rim, 0, 0, 0, 1, { basic: true, noShadow: true })).scale.set(1, .62, 1); // a dark lid ring, showing round it from either face
+  else noOL(ball(root, r * 1.13, EYE.rim, 0, -.2 * r, 0, 1, { basic: true, noShadow: true })); // a dark rim, showing round its edge
   const gaze = pivot(root, 0, 0, 0);
-  noOL(ball(gaze, r * .6, iris, 0, r * .62, 0, 1, { basic: true, noShadow: true }));
-  noOL(ball(gaze, r * .3, EYE.pupil, 0, r * .92, 0, 1, { basic: true, noShadow: true }));
+  for (const sy of both ? [1, -1] : [1]) { // (both: an iris on each face, so the eye looks out at the front and the back alike)
+    noOL(ball(gaze, r * .6, iris, 0, sy * r * .62, 0, 1, { basic: true, noShadow: true }));
+    noOL(ball(gaze, r * .3, EYE.pupil, 0, sy * r * .92, 0, 1, { basic: true, noShadow: true }));
+  }
   const g = { gaze, yaw: 0, pitch: 0, ty: 0, tp: 0, next: .4 + Math.random() * 1.6, t: -1 };
   white.onBeforeRender = () => gazeStep(g);
   return root;
 }
-// the two blades fanned above and below the main one (Roy's reference: wings splayed in a cross, six tips round the body); each
-// is a feathered wing of its own, turned about the wing's thickness axis from the shoulder. tip: the eye's place on its blade
+// Roy 2.11 (the reference again): "notice they also have a LOWER part", "less crowded between wing and wing", "they must move
+// by themselves, as if she is really flying". Four slender blades a side, each a feathered wing of its own on its own arm,
+// fanned round the shoulder with clear sky between them: two upper ones (high, and out) and a lower pair (down and out, down
+// and back past her legs), their roots a little lower. Each blade is tagged for wingflex.js: on the downstroke the fan opens
+// (the upper blades rise, the lower sink), on the upstroke it closes, and each beats out of its plane a moment after the one
+// above it. One red-iris eye near each blade's tip, and the blue one on her back: nine, searching.
 const WING_C = { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' };
-const FAN = [
-  { ang: -.9, len: .7, n1: 9, n2: 8, rows: 2, w: 1.25, tip: [.88, .035, .1], r: .04 }, // up and out
-  { ang: .75, len: .66, n1: 8, n2: 7, rows: 2, w: 1.2, tip: [.82, .035, -.02], r: .04 }, // down and out
+export const SERAPH_BLADES = [
+  { ang: .8, len: .86, n: 7, root: [0, .02], eye: .05 }, // up
+  { ang: .36, len: .96, n: 8, root: [.02, -.02], eye: .05 }, // out
+  { ang: -.45, len: .74, n: 7, root: [.02, -.1], eye: .042 }, // down and out (the lower pair)
+  { ang: -.98, len: .6, n: 6, root: [0, -.16], eye: .04 }, // down, past her legs
 ];
+const MEAN = SERAPH_BLADES.reduce((a, b) => a + b.ang, 0) / SERAPH_BLADES.length;
+const dirY = (th) => Math.atan2(Math.cos(th), Math.sin(th)); // (a pivot's turn that points its +z at angle th, up from out)
+function seraphBlade(f, B, i) {
+  const bp = pivot(f, B.root[0], 0, B.root[1]); bp.rotation.y = -B.ang; // (rotation.y turns +x toward -z: the blade points at ang, up from out)
+  bp.userData.flex = { r0: bp.rotation.y, d: -(B.ang - MEAN) * .6, lag: i * .45, fk: .3 };
+  const q = pivot(bp, 0, 0, 0); q.userData.flexFlap = true; // its beat out of the plane (wingflex.js)
+  const L = B.len, ts = B.ang > 0 ? -1 : 1, arm = L * .48; // ts: the side its feathers trail to (toward the level)
+  chain(q, [[0, 0, 0], [arm * .55, 0, ts * -.012], [arm, 0, 0]], .034, .02, WING_C.arm, 6);
+  const put = (x, z, th, w, l, col, y, edge) => { const pv = pivot(q, x, y, z); pv.rotation.y = dirY(th); return plate(pv, featherPts(w, l), .016, col, edge, .008, { emissive: WING_C.em }); };
+  for (let k = 0; k < B.n; k++) { // the flight feathers, longer toward the tip, the last one straight on; the outer three gold-quilled
+    const u = k / (B.n - 1), th = ts * (.62 * (1 - u) + .04), l = L * (.34 + .5 * u), x = arm * (.18 + .82 * u);
+    put(x, 0, th, .085, l, k % 2 ? WING_C.a : WING_C.b, -.004 * (k % 2), k > B.n - 4 ? WING_C.tip : WING_C.edge);
+    if (k > B.n - 4) { const qv = pivot(q, x, -.014, 0); qv.rotation.y = dirY(th); noOL(box(qv, .007, .006, l * .8, C.gold, 0, 0, l * .42)); }
+  }
+  for (let k = 0; k < B.n - 1; k++) { const u = k / (B.n - 2); put(arm * (.08 + .85 * u), .014, ts * (.95 - .3 * u), .075, L * (.2 + .06 * u), WING_C.cov, .014, WING_C.edge); } // a row of coverts over the arm
+  for (let k = 0; k < 3; k++) { const pv = pivot(q, arm * (.3 + k * .25), -.02, 0); pv.rotation.y = dirY(ts * 1.1); plate(pv, featherPts(.04, .09), .012, k % 2 ? C.goldL : C.gold, '#a8781e', .005); } // gold scales on the arm
+  // a line of light along the arm, and the eye near the tip, on the blade's leading edge
+  const g = lightMesh(q, new THREE.CylinderGeometry(.022, .022, arm, 6), C.glow, .45, 1.5, arm / 2, -.03, 0); g.rotation.z = HP;
+  eyeAt(q, arm + L * .3, 0, -ts * .05, B.eye, EYE.red, 0, true);
+  return bp;
+}
 function wings(t) {
   const G = BUILD_CTX.item;
   const tier = G?.flight ? wingSpan(true, G.ilvl || G.minLevel || 300) : 1; // (weapons.js wingTier multiplies by this afterwards)
   const s = WING_SIZE * 1.3 / tier;
   const m = wingRig(t, (f) => {
-    featherWing(f, { n1: 16, n2: 15, rows: 4, len: .86, w: 1.45, c: { arm: C.whiteD, a: C.white, b: '#fbf8f2', edge: '#cfc8bc', cov: '#fffdf8', tip: C.gold, em: '#4a4030' } });
-    // (Roy 2.11: "more detailed and impressive") a gold quill down each primary, a gold scale band over the coverts, three
-    // gold alula feathers and a sapphire at the wrist
-    for (let i = 0; i < 16; i += 2) { const u = i / 15, th = .62 - u * 1.2, pv = pivot(f, .58 - u * .06, -.012, .42 - u * .05); pv.rotation.y = Math.atan2(Math.cos(th), Math.sin(th));
-      noOL(box(pv, .008, .006, .86 * (1 - .25 * u) * .8, C.gold, 0, 0, .86 * (1 - .25 * u) * .42)); }
-    for (let i = 0; i < 9; i++) { const u = i / 8, pv = pivot(f, .56 * (1 - u) + .02, -.02, .4 * (1 - u) + .05); pv.rotation.y = -.3 - u; plate(pv, featherPts(.05, .1), .012, i % 2 ? C.goldL : C.gold, '#a8781e', .005); }
-    for (let i = 0; i < 3; i++) { const pv = pivot(f, .6, -.022, .44); pv.rotation.y = Math.atan2(Math.cos(.9 + i * .25), Math.sin(.9 + i * .25)); plate(pv, featherPts(.05, .2 - i * .03), .014, i % 2 ? C.goldL : C.gold, '#a8781e', .006); }
-    crystal(f, [.6, -.03, .43], [0, -1, 0], .06, .028, C.sky, true);
-    veil(f);
-    for (const b of FAN) { const sub = pivot(f, 0, 0, 0); sub.rotation.y = b.ang; featherWing(sub, { n1: b.n1, n2: b.n2, rows: b.rows, len: b.len, w: b.w, c: WING_C }); eyeAt(sub, b.tip[0], b.tip[1], b.tip[2], b.r, EYE.red); }
-    // the eyes: one on the main blade's leading edge, one at its tip (the reference's red irises)
-    eyeAt(f, .3, .035, .24, .03, EYE.red); eyeAt(f, .98, .035, .08, .05, EYE.red);
-    // a line of light along the arm (no sparks at the wrist: raised, they read as puffs over her head)
-    for (const [a, b2] of [[[0, 0, 0], [.3, 0, .24]], [[.3, 0, .24], [.58, 0, .42]]]) {
-      const len = Math.hypot(b2[0] - a[0], b2[2] - a[2]), g = lightMesh(f, new THREE.CylinderGeometry(.03, .03, len, 6), C.glow, .5, 1.5, (a[0] + b2[0]) / 2, -.03, (a[2] + b2[2]) / 2);
-      g.rotation.z = HP; g.rotation.y = -Math.atan2(b2[2] - a[2], b2[0] - a[0]);
-    }
+    SERAPH_BLADES.forEach((B, i) => seraphBlade(f, B, i));
+    crystal(f, [.02, -.03, 0], [0, -1, 0], .06, .028, C.sky, true); // a sapphire where the blades meet
   }, { scale: s, harness: (h) => { box(h, .2, .32, .05, C.gold, 0, -.02, 0);
     // the central eye (the reference's blue eye in its gold ring of light), on her back, facing the wings' side
     noOL(M(h, torusGeo(.085, .012), C.goldL, 0, .05, -.06, { basic: true, noShadow: true }));
