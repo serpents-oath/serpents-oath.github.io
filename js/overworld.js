@@ -111,8 +111,8 @@ export class World {
   addSurface(x, z, r, kind) { const s = { x, z, r, kind }; this.surfaces.push(s); return s; }
   // ---------------------------------------------------------------- features
   // f: {id, x, z, r (keep-alive radius), build(world) -> {root, colliders(world space), lamps, update(dt,t), dispose()}}
-  addFeature(f) { f.built = null; f.r = f.r || 150; this.features.push(f); return f; }
-  removeFeature(f) { this.unbuild(f); const i = this.features.indexOf(f); if (i >= 0) this.features.splice(i, 1); }
+  addFeature(f) { f.built = null; f.r = f.r || 150; this.features.push(f); this.featScan = null; return f; }
+  removeFeature(f) { this.unbuild(f); const i = this.features.indexOf(f); if (i >= 0) this.features.splice(i, 1); this.featScan = null; }
   build(f) {
     const b = f.build(this) || {};
     if (b.root && !b.root.parent) { const wp = this.scene.userData.warm?.(b.root); if (wp) wp.then(() => { if (f.built === b && !b.root.parent) this.scene.add(b.root); }); else this.scene.add(b.root); } // (new materials link first: main.js)
@@ -129,9 +129,14 @@ export class World {
     b.dispose?.();
     if (b.root) { b.root.removeFromParent(); b.root.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
     f.built = null; this.live.delete(f); f.onUnbuilt?.();
+    this.featScan = null; // (unbuilt from outside too: the next frame looks again)
   }
-  // build what is near (nearest first, a little each frame), drop what is far
+  // build what is near (nearest first, a little each frame), drop what is far. Perf (Roy 2.11): the list (every feature of
+  // the world) is walked again only when something waits to be built, the focus has moved 4 m, the realm or the list
+  // changed, or after 30 frames anyway; standing still it is not walked every frame
   updateFeatures(px, pz, force = false) {
+    const rk = this.realm ? this.realm.id : undefined, S = this.featScan;
+    if (!force && S && !S.pend && S.rk === rk && Math.abs(px - S.x) + Math.abs(pz - S.z) < 4 && ++S.n < 30) return 0;
     let built = 0;
     const want = [];
     for (const f of this.features) {
@@ -142,6 +147,7 @@ export class World {
     }
     want.sort((a, b) => a[0] - b[0]);
     for (const [, f] of want) { if (!force && built >= 1) break; this.build(f); built++; }
+    this.featScan = { x: px, z: pz, rk, n: 0, pend: want.length - built };
     return want.length - built;
   }
   // ---------------------------------------------------------------- per frame

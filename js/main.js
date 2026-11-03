@@ -951,18 +951,27 @@ if (isOnline()) installSynergy(g, { ui }); // BETA ONLINE JOBS phase 8 (spec 12)
 if (isOnline()) installStaff(g, { ui, client: online }); // BETA ONLINE, STAFF (Roy 31.10): GM / admin roles, the codes online, every job's clothes, the Seraph set (js/online/staff.js; after the jobs' Hero hooks)
 
 // ---------------- HUD sync ----------------
-let hudKey = '';
+let hudKey = '', skKey = '', skAt = 0;
+// what the skill bar shows that changes from frame to frame (cooldowns, mana against each cost, a waiting recast, the hands)
+function skillsKey(H) {
+  let k = (H.W?.style || '') + '|' + H.weapon + '|' + (H.gear?.shield || '') + '|' + H.level;
+  const rc = g.skillFx?.recasts;
+  for (const id of H.slots) { const s = id && SKILLS[id]; if (!s) { k += ',-'; continue; } const cd = H.cds[id] || 0; k += ',' + id + ':' + (cd > 0 ? Math.ceil(cd / s.cd * 1000) : 0) + (H.mp >= s.mana ? 'm' : '') + (rc?.[id]?.ready ? 'r' : ''); }
+  return k;
+}
 function syncHud(force) {
   const H = g.hero, p = g.player; if (!H || !p) return;
   const k = [Math.ceil(H.hp), Math.floor(H.mp), H.exp, H.level].join(',');
   if (force || k !== hudKey) { hudKey = k; ui.setStats({ hp: H.hp, maxHp: H.maxHp, mp: H.mp, maxMp: H.maxMp, exp: H.exp, expNext: H.expNext, level: H.level }); }
   { const hi = keyPotion('hp'), mi = keyPotion('mp'); ui.setPotions({ hp: hi ? H.count(hi) : 0, mp: mi ? H.count(mi) : 0, hpId: hi, mpId: mi }); } // the slot shows the draught its key will drink and how many of it
-  ui.setSkills(H.slots.map((id, i) => {
+  // perf (Roy 2.11): the bar's data is made again only when that changes, and twice a second for the rest (key labels, icons)
+  const now = performance.now(), sk = skillsKey(H);
+  if (force || sk !== skKey || now - skAt > 500) { skKey = sk; skAt = now; ui.setSkills(H.slots.map((id, i) => {
     if (!id) return null; const s = SKILLS[id]; if (!s) return null; const cd = H.cds[id] || 0;
     const blocked = !meetsNeeds(s, H.W.style, H); // round 23: a shield skill needs a worn shield
     const rc = !!g.skillFx?.recasts?.[id]?.ready; // round 31: a double cast's second cast is waiting (free)
     return { key: actionKey('skill' + i, true), id, name: s.name, icon: skillIcons[id], color: s.color, cd: cd > 0 && !rc ? cd / s.cd : 0, ready: rc || (cd <= 0 && H.mp >= s.mana && !blocked), mana: s.mana, noMana: !rc && H.mp < s.mana, recast: rc, needs: s.needs, wrongWeapon: blocked, desc: s.desc, cdTotal: s.cd, power: s.power, ult: !!s.ult };
-  }), barSlots());
+  }), barSlots()); }
   if (ui.weaponStyle !== H.W.style) ui.setWeaponStyle?.(H.W.style);
   if (p) ui.setStamina?.(p.st / p.stMax, p.tired);
 }
@@ -1089,7 +1098,7 @@ async function teleport(x, z, o = {}) {
 g.teleport = teleport;
 
 // ---------------- saving ----------------
-let saveT = 0;
+let saveT = 0, mmAt = 0; // (mmAt: when the minimap was last drawn)
 function saveRecord() {
   const p = g.player;
   return {
@@ -1410,7 +1419,7 @@ function loop() {
   g.tick = (g.tick || 0) + 1;
   if (g.tick % 10 === 0 && p && !g.world.realm) checkDiscovery();
   syncHud();
-  if (g.tick % 4 === 0) g.map.drawMinimap(p.pos, p.facing, g.world.realm);
+  if (lt0 - mmAt >= 40 || lt0 < mmAt) { mmAt = lt0; g.map.drawMinimap(p.pos, p.facing, g.world.realm); } // 25 a second whatever the frame rate (it was every 4th frame: 30 a second at 120 FPS)
   if (g.tick % 90 === 0 && g.flags.tmap && g.flags['cave_' + g.flags.tmap]) markTreasure();
   if (g.tick % 60 === 0) ownDresses();
   if (g.tick % 30 === 0) { ui.setClock(g.world.realm ? null : g.world.sky.hour); if (!g.world.realm) g.map.reveal(p.pos.x, p.pos.z); ui.setTracker(g.quests?.trackerRows?.() || []); }
