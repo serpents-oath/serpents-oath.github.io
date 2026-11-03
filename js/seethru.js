@@ -1,99 +1,302 @@
-// See-through (Roy 03.11: "it must be impossible for the character to be hidden by objects: buildings, trees... the same for the
-// cave signs; if something is in the way it should turn transparent so you can see the character").
-// A screen-space cutout, no per-object state and no raycast: every world material (toon, basic, lambert, standard, phong:
-// houses, trees, rocks, walls, props, instanced or merged alike) gets a few lines in its fragment shader. Around each
-// "target" (the hero, and the cave signs near her) there is an ellipse on the screen; a fragment inside it that is nearer
-// to the camera than the target (by a margin) and higher than the target's feet is dropped, with a dithered, pixel-art
-// edge. Whatever stands between the camera and the target thus has a hole exactly where it hides her, and nothing is cut
-// when nothing is in the way. The ground and low things at her feet stay (the world-y floor), characters (the PXSHADE
-// define: the hero, monsters, NPCs) are never cut, and the shadow pass uses other shaders, so shadows keep the full shape.
-// The uniforms live in ShaderLib (three clones the values by reference for typed arrays), so every material shares them.
+// See-through (Roy 03.11: "it must be impossible for the character to be hidden by objects: buildings, trees... the same for
+// the cave signs; if something is in the way it should turn transparent so you can see the character through it"; then, of
+// the first, dithered-hole version: "make the buildings slightly transparent, to where you can see the character; right now
+// it doesn't look good"). So: no hole. Whatever stands between the camera and the hero (or a cave sign) turns TRANSLUCENT,
+// as a whole, smoothly, and is opaque again when it no longer hides anyone.
+//
+//  * Plain meshes (houses, walls, temples, props, as merged per material): a few rays from the camera to the target
+//    (chest, head, feet, both sides) against the meshes whose bounds lie near that line; a mesh that is hit makes its whole
+//    prop (the group under the world feature: all of a house's materials) a "ghost": its meshes swap their material for a
+//    twin (the same trick as render.js pxTwin: it inherits everything from the original through the prototype) that is
+//    transparent, with an opacity eased down to GHOST over FADE_IN seconds, and back up over FADE_OUT, then the original is put
+//    back. The ghost keeps its depth write, so it still sorts against itself (no see-into-the-back-wall mess) and the post
+//    pass keeps its silhouette lines. Nothing is cut: the hero shows through at (1 - GHOST).
+//  * Instanced meshes (the chunks' trees, rocks): one draw holds hundreds of trees, so the fade is per instance and on the
+//    GPU: the twin's vertex shader weighs each instance by how closely the line camera-target passes its (ellipsoid) bounds
+//    and fades that whole tree by it, continuously: walking behind a tree fades it in as she goes, the others stay solid.
+//  * Shadows keep the full geometry (the depth and distance materials are other programs and the twin never touches them);
+//    characters (the PXSHADE define: the hero, monsters, NPCs) are never faded; skinned, transparent, shader-made and tiny
+//    things (water, grass, effects, pebbles) are not occluders; the rays are not used by anything else (picking and targeting
+//    raycast on their own and see geometry, not material opacity).
+//  * Cost: no per-frame traversal (the candidate list is rebuilt twice a second), a sphere test per candidate per frame, the
+//    rays only for the few meshes the line passes, material swaps only on those; the draw calls are the same ones moved from
+//    the opaque to the transparent pass. A twin's program is compiled in the background (compileAsync) before it is first
+//    used, so fading in never hitches.
 import * as THREE from './three.module.min.js';
-import { renderHooks } from './render.js';
 
 const N = 4; // targets at once: the hero and three signs
-const A = new Float32Array(N * 4), B = new Float32Array(N * 4), C = new Float32Array(4), INV = new THREE.Matrix4(), ROW = new Float32Array(4), RES = new THREE.Vector2(4, 4);
-const U = {
-  uSTa: { value: A }, uSTb: { value: B }, uSTc: { value: C }, uSTinv: { value: INV }, uSTrow: { value: ROW }, uSTres: { value: RES },
-};
-const DECL = `#ifndef PXSHADE
-uniform vec4 uSTa[${N}]; uniform vec4 uSTb[${N}]; uniform vec4 uSTc; uniform mat4 uSTinv; uniform vec4 uSTrow; uniform vec2 uSTres;
-bool seeThruCut() {
-  int n = int( uSTc.x );
-  for ( int i = 0; i < ${N}; i ++ ) {
-    if ( i >= n ) break;
-    vec2 d = ( gl_FragCoord.xy - uSTa[ i ].xy ) / uSTa[ i ].zw;
-    float q = dot( d, d );
-    if ( q < 1.0 && gl_FragCoord.z < uSTb[ i ].x ) {
-      ivec2 c = ivec2( gl_FragCoord.xy ) & 3;
-      float th = float( ( c.x * 5 + c.y * 3 + ( c.x ^ c.y ) * 7 ) & 15 ) / 16.0;
-      if ( q < .62 || ( q - .62 ) / .38 < 1.0 - th ) {
-        vec4 v = uSTinv * vec4( gl_FragCoord.xy / uSTres * 2.0 - 1.0, gl_FragCoord.z * 2.0 - 1.0, 1.0 );
-        if ( dot( uSTrow, vec4( v.xyz / v.w, 1.0 ) ) > uSTb[ i ].y ) return true;
-      }
-    }
-  }
-  return false;
-}
+const NS = 6; // sample points the weight tests: three on the hero (feet, chest, head), one on each sign
+const GHOST = .3; // the opacity a faded thing settles at (the hero reads through it)
+const FADE_IN = .28, FADE_OUT = .42, HOLD = .35; // seconds: to ghost, back to solid, and how long a hit keeps counting (no flicker)
+const P = new Float32Array(NS * 4), W = new Float32Array(4);
+const U = { uSTp: { value: P }, uSTw: { value: W } }; // targets (world xyz, radius); x: how many, y: GHOST, z: margin before the target
+
+// the instanced twin's vertex weight (a define ST_INST on that twin only): every instance is tested in its own space, an
+// ellipsoid (ST_C, ST_E: the geometry's bounds) against the segment camera -> target, which stops a margin short of the target
+const VDECL = `#ifdef ST_INST
+uniform vec4 uSTp[${NS}]; uniform vec4 uSTw; varying float vSTf;
 #endif
 `;
-const CALL = `#include <alphatest_fragment>
-#ifndef PXSHADE
-if ( uSTc.x > 0.0 && seeThruCut() ) discard;
+const VCALL = `#include <project_vertex>
+#if defined( ST_INST ) && defined( USE_INSTANCING )
+{
+  mat4 stM = modelMatrix * instanceMatrix; mat3 stI = inverse( mat3( stM ) );
+  float stS = pow( abs( determinant( mat3( stM ) ) ), 0.3333 ), stW = 0.0;
+  vec3 stO = stI * ( cameraPosition - stM[ 3 ].xyz );
+  for ( int i = 0; i < ${NS}; i ++ ) {
+    if ( float( i ) >= uSTw.x ) break;
+    vec3 stD = stI * ( uSTp[ i ].xyz - stM[ 3 ].xyz ) - stO;
+    vec3 stE = ST_E + uSTp[ i ].w / stS;
+    vec3 o2 = ( stO - ST_C ) / stE, d2 = stD / stE;
+    float tm = max( 0.0, 1.0 - uSTw.z / max( length( uSTp[ i ].xyz - cameraPosition ), 0.1 ) );
+    float t = clamp( - dot( o2, d2 ) / max( dot( d2, d2 ), 1e-6 ), 0.0, tm );
+    stW = max( stW, 1.0 - smoothstep( 0.7, 1.2, length( o2 + d2 * t ) ) );
+  }
+  vSTf = mix( 1.0, uSTw.y, stW );
+}
 #endif`;
+const FDECL = `#ifdef ST_INST
+varying float vSTf;
+#endif
+`;
+const FCALL = `#ifdef ST_INST
+diffuseColor.a *= vSTf;
+#endif
+#include <alphatest_fragment>`;
 
 let installed = false;
 export function installSeeThru() {
   if (installed) return; installed = true;
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'toon']) {
-    const S = THREE.ShaderLib[k]; if (!S || S.fragmentShader.includes('seeThruCut')) continue;
+    const S = THREE.ShaderLib[k]; if (!S || S.fragmentShader.includes('vSTf')) continue;
     S.uniforms = Object.assign(S.uniforms, U);
-    S.fragmentShader = DECL + S.fragmentShader.replace('#include <alphatest_fragment>', CALL);
+    S.vertexShader = S.vertexShader.replace('#include <common>', '#include <common>\n' + VDECL).replace('#include <project_vertex>', VCALL);
+    S.fragmentShader = FDECL + S.fragmentShader.replace('#include <alphatest_fragment>', FCALL);
   }
 }
 
-// the frame's targets: [{ x, y, z (world, the point to keep in view), rx, ry (metres of the ellipse), m (metres in front of the
-// point that may be cut), floor (world y below which nothing is cut) }]; set after the camera is final, used by the next render
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
-let frameR = null, count = 0;
-const NOCUT = /[?&]noseethru\b/.test(location.search); // (debug and the perf comparison: no cutout)
-export function setSeeThru(R, targets) {
-  installed || installSeeThru();
-  const cam = R.camera; cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
-  const pm = cam.projectionMatrix, f = R.h / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
-  let n = 0;
-  for (const T of NOCUT ? [] : targets) {
-    if (n >= N) break;
-    _v.set(T.x, T.y, T.z).applyMatrix4(cam.matrixWorldInverse);
-    const dv = -_v.z; if (dv < cam.near + 1) continue;
-    _w.set(_v.x, _v.y, -(dv - T.m)).applyMatrix4(pm); // (the depth a fragment must be nearer than)
-    const s = _v.applyMatrix4(pm); // screen centre
-    if (Math.abs(s.x) > 1.6 || Math.abs(s.y) > 1.6) continue;
-    A[n * 4] = (s.x * .5 + .5) * R.w; A[n * 4 + 1] = (s.y * .5 + .5) * R.h; A[n * 4 + 2] = T.rx * f / dv; A[n * 4 + 3] = T.ry * f / dv;
-    B[n * 4] = _w.z * .5 + .5; B[n * 4 + 1] = T.floor; n++;
+// ------------------------------------------------------------------------------------------------ the twins
+const MATS = ['isMeshToonMaterial', 'isMeshBasicMaterial', 'isMeshLambertMaterial', 'isMeshPhongMaterial', 'isMeshStandardMaterial'];
+let twinIds = 2e6;
+function mkTwin(m, inst, geo) {
+  const t = Object.create(m);
+  Object.defineProperties(t, { id: { value: twinIds++ }, uuid: { value: THREE.MathUtils.generateUUID() }, stv: { value: true } });
+  t._listeners = {}; t.transparent = true; t.depthWrite = true; t.forceSinglePass = true; t.opacity = 1;
+  t.defines = Object.assign({}, m.defines);
+  if (inst) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const b = geo.boundingBox, f = (v) => v.toFixed(3), c = b.getCenter(new THREE.Vector3()), e = b.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    t.defines.ST_INST = ''; t.defines.ST_C = `vec3(${f(c.x)},${f(c.y)},${f(c.z)})`; t.defines.ST_E = `vec3(${f(e.x)},${f(e.y)},${f(e.z)})`;
   }
-  C[0] = n; frameR = R; count = n;
-  if (n) { INV.copy(pm).invert(); const e = cam.matrixWorld.elements; ROW[0] = e[1]; ROW[1] = e[5]; ROW[2] = e[9]; ROW[3] = e[13]; RES.set(R.w, R.h); }
+  return t;
 }
-export const seeThruCount = () => count;
-// (only the game's own renderer cuts: the portraits and previews, which draw the same materials, are left whole)
-renderHooks.pre.push((R) => { C[0] = R === frameR ? count : 0; });
-renderHooks.post.push(() => { C[0] = 0; });
+const okMat = (m) => !!m && !m.stv && !m.pxv && m.defines?.PXSHADE === undefined && !m.transparent && m.depthWrite !== false && m.colorWrite !== false && m.blending === THREE.NormalBlending
+  && !m.wireframe && !m.defines?.TALL && MATS.some((k) => m[k]);
+// (a vertex shader that replaces project_vertex, like the meadow's, never carries the weight: those are never instanced occluders)
+const weighable = (m) => !/<project_vertex>/.test(String(m.onBeforeCompile));
+
+// ------------------------------------------------------------------------------------------------ candidates
+// rec: a candidate mesh { o, inst, grp, c (world centre), r, orig, twin, ready, on (swapped in), seen, stamp }
+// grp: a prop { node, k (0..1 fade), members, stamp, r }
+const RECS = new WeakMap(), GRPS = new WeakMap();
+let cand = [], swapped = new Set(), castT = -1e9, castC = new THREE.Vector3(), castScene = null, seenId = 0;
+const warmQ = [];
+let warmR = null, warmScene = null;
+const _s = new THREE.Sphere(), _b = new THREE.Box3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _m = new THREE.Matrix4();
+const NOCUT = /[?&]noseethru\b/.test(location.search); // (debug and the perf comparison: nothing fades)
+
+function groupNode(o, scene) { let a = o; while (a.parent && a.parent.parent && a.parent.parent !== scene) a = a.parent; return a; }
+// (a cave sign is a target, not an occluder; a rig that rigbatch.js merges is a character, whose parts must keep their own materials)
+function ownedBySign(o) { for (let a = o; a; a = a.parent) if (a.userData.seeThru || a.userData.rb) return true; return false; }
+
+function rebuild(scene, hero) {
+  castT = performance.now(); castC.copy(hero); castScene = scene; seenId++;
+  cand = [];
+  const nodes = new Map(); // prop node -> its plain meshes
+  scene.traverseVisible((o) => {
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain) return;
+    let rec = RECS.get(o); const mt = rec?.on ? rec.orig : o.material, arr = Array.isArray(mt); // (a faded mesh is judged by its own material)
+    if (arr ? !mt.length || !mt.every(okMat) : !okMat(mt)) return;
+    const inst = !!o.isInstancedMesh, geo = o.geometry; if (!geo?.attributes?.position) return;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
+    else _s.copy(geo.boundingSphere);
+    _s.applyMatrix4(o.matrixWorld);
+    if (_s.center.distanceTo(hero) - _s.radius > 55) return;
+    if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true }; RECS.set(o, rec); }
+    rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
+    if (inst) {
+      // (bushes, tufts, pebbles: only a tree or a boulder, about a metre across or more, can hide anyone)
+      _m.fromArray(o.instanceMatrix.array, 0); rec.big = _m.getMaxScaleOnAxis() * geo.boundingSphere.radius >= .9;
+    } else {
+      if (ownedBySign(o)) return;
+      // (a floor, a step, a paving stone: flat and low, never the thing in the way; they still fade with their prop)
+      _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
+      const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
+      L.list.push(rec); L.box.expandByPoint(_s.center);
+    }
+    cand.push(rec);
+  });
+  // a prop is the group below the world feature (all of a house's materials); one too wide to be a thing (a whole town built
+  // as one root) fades mesh by mesh
+  for (const [nd, L] of nodes) {
+    const wide = L.box.getSize(_v).length() > 60;
+    for (const rec of L.list) {
+      const key = wide ? rec.o : nd; let G = GRPS.get(key); if (!G) GRPS.set(key, G = { k: 0, members: [], stamp: -1e9, seen: 0 });
+      if (G.seen !== seenId) { G.seen = seenId; G.members = []; }
+      G.members.push(rec); rec.grp = G;
+    }
+  }
+  // swapped meshes that left (an unloaded chunk) go back to their own material
+  for (const rec of [...swapped]) if (rec.seen !== seenId) restore(rec);
+  // the twins of what is near are compiled in the background before they are first needed
+  for (const rec of cand) if (!rec.ready && !rec.queued && rec.big && rec.c.distanceTo(hero) - rec.r < 32) queueWarm(rec);
+}
+
+// what decides a twin's program (so what has to be compiled once): material kind and switches, the geometry kind of an instanced one
+const sigOf = (m, rec) => [m.type, m.vertexColors ? 1 : 0, m.map ? 1 : 0, m.alphaMap ? 1 : 0, m.normalMap ? 1 : 0, m.emissiveMap ? 1 : 0, m.gradientMap ? 1 : 0, m.side, m.flatShading ? 1 : 0, m.fog ? 1 : 0,
+  m.defines ? JSON.stringify(m.defines) : '', m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? '' : String(m.onBeforeCompile).length, m.customProgramCacheKey?.() || '',
+  rec.inst ? rec.o.geometry.uuid + (rec.o.instanceColor ? 'c' : '') : (rec.o.geometry.attributes.color ? 'c' : '') + (rec.o.geometry.attributes.uv ? 'u' : ''), rec.o.receiveShadow ? 's' : ''].join('|');
+const sigs = (rec, orig) => Array.isArray(orig) ? orig.map((m) => sigOf(m, rec)).join('&') : sigOf(orig, rec);
+function twinsFor(rec) {
+  const o = rec.o, orig = rec.on ? rec.orig : o.material; if (rec.twin && rec.twinOf === orig) return rec.twin;
+  rec.twinOf = orig; rec.orig = orig;
+  rec.twin = Array.isArray(orig) ? orig.map((m) => mkTwin(m, rec.inst, o.geometry)) : mkTwin(orig, rec.inst, o.geometry);
+  const sg = sigs(rec, orig); if (sg !== rec.sig) { rec.sig = sg; rec.ready = false; rec.queued = false; }
+  return rec.twin;
+}
+// a twin's program is compiled in the background before its first use (compileAsync on a stand-in of the same kind); one
+// compile serves every twin of the same signature; what is wanted now goes to the front
+const WARM = new Map(); // signature -> { done, waiters }
+function queueWarm(rec, urgent) {
+  const orig = rec.on ? rec.orig : rec.o.material; twinsFor(rec);
+  const E = WARM.get(rec.sig);
+  if (E?.done) { rec.ready = true; rec.queued = false; return; }
+  if (E) { if (!E.waiters.includes(rec)) E.waiters.push(rec); rec.queued = true; if (urgent) { const i = warmQ.findIndex((q) => q.sig === rec.sig); if (i > 0) warmQ.unshift(...warmQ.splice(i, 1)); } return; }
+  void orig; WARM.set(rec.sig, { done: false, waiters: [rec] }); rec.queued = true; urgent ? warmQ.unshift(rec) : warmQ.push(rec);
+}
+function pumpWarm() {
+  if (!warmR) return;
+  for (let k = 0; k < 2 && warmQ.length; k++) {
+    const rec = warmQ.shift(), o = rec.o, E = WARM.get(rec.sig);
+    if (!o.parent || !E || E.done) { if (E && !E.done) { WARM.delete(rec.sig); for (const w of E.waiters) w.queued = false; } continue; }
+    const tw = twinsFor(rec);
+    let proxy;
+    if (rec.inst) { proxy = new THREE.InstancedMesh(o.geometry, tw, 1); proxy.setMatrixAt(0, _m.identity()); if (o.instanceColor) proxy.setColorAt(0, new THREE.Color()); }
+    else proxy = new THREE.Mesh(o.geometry, tw);
+    proxy.receiveShadow = o.receiveShadow; proxy.castShadow = o.castShadow;
+    const holder = new THREE.Group(); holder.add(proxy);
+    const done = () => { E.done = true; for (const w of E.waiters) { w.ready = true; w.queued = false; } E.waiters.length = 0; };
+    try { warmR.renderer.compileAsync(holder, warmR.camera, warmScene).then(done, done); } catch (e) { done(); }
+  }
+}
+function swap(rec) {
+  const o = rec.o, tw = twinsFor(rec); if (!rec.ready) { queueWarm(rec, true); return false; }
+  if (!rec.on) { rec.on = true; o.material = tw; swapped.add(rec); o.userData.stGhost = true; }
+  return true;
+}
+function restore(rec) {
+  if (rec.on) { rec.on = false; if (rec.o.material === rec.twin) rec.o.material = rec.orig; rec.o.userData.stGhost = false; }
+  swapped.delete(rec);
+}
+const setOp = (rec, op) => { const t = rec.twin; if (Array.isArray(t)) for (const m of t) m.opacity = op; else t.opacity = op; };
+
+// ------------------------------------------------------------------------------------------------ per frame
+const rc = new THREE.Raycaster(), _hit = [], _dir = new THREE.Vector3(), _a = new THREE.Vector3(), _cp = new THREE.Vector3(), _rt = new THREE.Vector3();
+let frameNo = 0, exactT = 0, lastNow = 0, count = 0, ghosts = 0, tcount = 0;
+const activeG = new Set();
+function segDist2(a, b, c) { // squared distance from point c to the segment a-b
+  _a.subVectors(b, a); const l = _a.lengthSq(); let t = l > 0 ? _w.subVectors(c, a).dot(_a) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return _w.copy(a).addScaledVector(_a, t).sub(c).lengthSq();
+}
+
+// the frame's targets: [{ x, y, z (world, the point to keep in view), rx, ry (metres: how wide and tall it is), m (metres in
+// front of the point that may be faded) }]; called once a frame after the camera is final, before the render
+export function setSeeThru(R, targets, scene, force) {
+  installed || installSeeThru();
+  warmR = R; warmScene = scene;
+  const now = performance.now(), dt = Math.min(.1, Math.max(0, (now - (lastNow || now)) / 1000)); lastNow = now;
+  const cam = R.camera.position;
+  let n = 0, ns = 0;
+  for (const T of NOCUT ? [] : targets) {
+    if (n >= N) break; n++;
+    const rad = Math.max(.3, Math.min(T.rx, 1.2) * .5), dys = n === 1 ? [-.6, 0, .7] : [0];
+    for (const dy of dys) { if (ns >= NS) break; P[ns * 4] = T.x; P[ns * 4 + 1] = T.y + dy; P[ns * 4 + 2] = T.z; P[ns * 4 + 3] = rad; ns++; }
+  }
+  W[0] = ns; W[1] = GHOST; W[2] = .25; tcount = n;
+  if (!n) { release(); return; }
+  _hero(targets[0]);
+  if (force || scene !== castScene || now - castT > 500 || castC.distanceToSquared(_cp) > 25) rebuild(scene, _cp);
+  frameNo++;
+  const exact = force || now - exactT >= 45, S = now / 1000; if (exact) exactT = now; // (the rays at most every 45 ms)
+  _rt.set(1, 0, 0).applyQuaternion(R.camera.quaternion); _rt.y = 0; _rt.normalize();
+  for (const rec of cand) {
+    if (!rec.big) continue;
+    let near = false;
+    for (let i = 0; i < n; i++) { // the line camera -> a target passes within the candidate's bounds (and its far end is not before it)
+      const T = targets[i]; _v.set(T.x, T.y, T.z);
+      const reach = rec.r + 1.5; if (segDist2(cam, _v, rec.c) < reach * reach && rec.c.distanceToSquared(cam) < _v.distanceToSquared(cam) + rec.r * rec.r) { near = true; break; }
+    }
+    if (!near) continue;
+    if (rec.inst) { rec.stamp = S; continue; }
+    if (!exact) continue;
+    for (let i = 0; i < n && rec.stamp !== S; i++) if (hits(rec, targets[i], i, cam)) { rec.stamp = S; if (rec.grp) rec.grp.stamp = S; }
+  }
+  // the fades
+  for (const rec of cand) if (rec.grp && rec.grp.stamp > S - HOLD) activeG.add(rec.grp);
+  ghosts = 0;
+  for (const G of activeG) {
+    const want = G.stamp > S - HOLD ? 1 : 0;
+    G.k = Math.min(1, Math.max(0, G.k + (want ? dt / FADE_IN : -dt / FADE_OUT)));
+    if (G.k <= 0 && !want) { activeG.delete(G); for (const rec of G.members) restore(rec); continue; }
+    const e = G.k * G.k * (3 - 2 * G.k), op = 1 - e * (1 - GHOST);
+    for (const rec of G.members) { if (!rec.o.parent) continue; if (swap(rec)) setOp(rec, op); }
+    ghosts++;
+  }
+  for (const rec of cand) {
+    if (!rec.inst) continue;
+    const want = rec.stamp > S - HOLD * 1.7;
+    if (want) { if (swap(rec)) { setOp(rec, 1); ghosts++; } } else if (rec.on) restore(rec);
+  }
+  pumpWarm();
+}
+function _hero(T) { _cp.set(T.x, T.y, T.z); }
+function hits(rec, T, i, cam) {
+  const o = rec.o, ry = T.ry;
+  const lat = Math.max(.25, T.rx * .5);
+  for (let j = 0; j < 6; j++) {
+    _v.set(T.x, T.y + (j === 1 ? ry * .45 : j === 2 ? -ry * .3 : j === 5 ? -ry * .5 : 0), T.z);
+    if (j === 3 || j === 4) _v.addScaledVector(_rt, j === 3 ? lat : -lat);
+    _dir.subVectors(_v, cam); const L = _dir.length(); if (L < 1) continue; _dir.divideScalar(L);
+    rc.set(cam, _dir); rc.near = 0; rc.far = L - .12; _hit.length = 0;
+    rc.intersectObject(o, false, _hit);
+    if (_hit.length) { _hit.length = 0; return true; }
+  }
+  return false;
+}
+function release() { for (const G of [...activeG]) { activeG.delete(G); G.k = 0; } for (const rec of [...swapped]) restore(rec); ghosts = 0; }
+export const seeThruCount = () => tcount;
+export const seeThruGhosts = () => ghosts;
+// (tests and the perf comparison: jump every fade to its end)
+export function seeThruSettle() { for (const G of activeG) G.k = G.stamp > performance.now() / 1000 - HOLD ? 1 : 0; }
 
 // the game's targets: the hero, and the cave signs near her (sign groups carry userData.seeThru = { y, rx, ry } in their own
 // units, scaled by the group's scale; signs: species/signs.js, online/bosscaves.js)
-const TL = [], POOL = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, rx: 1, ry: 1, m: .6, floor: 0 }));
-export function seeThruFrame(g, R, signGroups) {
+const TL = [], POOL = Array.from({ length: N }, () => ({ x: 0, y: 0, z: 0, rx: 1, ry: 1, m: .6 }));
+export function seeThruFrame(g, R, signGroups, force) {
   const p = g.player; TL.length = 0;
-  if (p?.pos && !p.dead) { const T = POOL[0]; T.x = p.pos.x; T.y = p.pos.y + 1; T.z = p.pos.z; T.rx = .9; T.ry = 1.5; T.m = .6; T.floor = p.pos.y + .45; TL.push(T); }
+  if (p?.pos && !p.dead) { const T = POOL[0]; T.x = p.pos.x; T.y = p.pos.y + 1; T.z = p.pos.z; T.rx = .9; T.ry = 1.5; T.m = .6; TL.push(T); }
   if (p?.pos && signGroups) {
     for (const gr of signGroups) {
       const u = gr.userData.seeThru; if (!u || !gr.visible || TL.length >= N) continue;
       const dx = gr.position.x - p.pos.x, dz = gr.position.z - p.pos.z; if (dx * dx + dz * dz > 1600) continue;
-      const k = gr.scale.x, T = POOL[TL.length]; T.x = gr.position.x; T.y = gr.position.y + u.y * k; T.z = gr.position.z; T.rx = u.rx * k; T.ry = u.ry * k; T.m = .5 * k; T.floor = gr.position.y + .3 * k; TL.push(T);
+      const k = gr.scale.x, T = POOL[TL.length]; T.x = gr.position.x; T.y = gr.position.y + u.y * k; T.z = gr.position.z; T.rx = u.rx * k; T.ry = u.ry * k; T.m = .5 * k; TL.push(T);
     }
   }
-  setSeeThru(R, TL);
+  setSeeThru(R, TL, g.scene, force);
 }
 
 installSeeThru();
+// (tests and debugging: what is faded now)
+export const seeThruList = () => [...swapped].map((r) => ({ inst: r.inst, o: r.o, k: r.grp?.k ?? 1, op: Array.isArray(r.twin) ? r.twin[0].opacity : r.twin.opacity }));
+export const seeThruDebug = () => ({ cand: cand.length, big: cand.filter((r) => r.big).length, ready: cand.filter((r) => r.ready).length, warmQ: warmQ.length, active: activeG.size, cast: castT, tcount, hits: cand.filter((r) => r.stamp > performance.now() / 1000 - .5).length });
