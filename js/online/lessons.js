@@ -43,6 +43,7 @@ export const ERR = {
   SKILL_NOT_SOLD: L('את הכישור הזה לא מוכרים', 'This skill is not for sale', 'Esta habilidad no se vende'),
   LESSON_NOT_READY: L('השיעור שלו יגיע בעדכון הבא', 'Its lesson comes in a later update', 'Su lección llegará en una próxima actualización'),
   JOB_NOT_ACTIVE: L('רק למקצוע הפעיל שלך', 'Only for your active job', 'Solo para tu oficio activo'),
+  NO_JOB: L('קודם בוחרים מקצוע (כירון, רמה 8)', 'Choose your profession first (Chiron, level 8)', 'Primero elige tu profesión (Quirón, nivel 8)'),
   TIER_LOW: L('צריך עבודה גבוהה יותר', 'You need a higher job tier', 'Necesitas un rango de oficio más alto'),
   PATH_INVALID: L('זה לא הנתיב שלך', 'That is not your path', 'Ese no es tu camino'),
   LEVEL_LOW: L('הרמה שלך עוד נמוכה מדי', 'Your level is still too low', 'Tu nivel aún es demasiado bajo'),
@@ -129,7 +130,7 @@ export function installLessons(g, { ui } = {}) {
   }
 
   // ---- g.skillEcon: paying for a skill above job 1 (and a priest's) on the server
-  const why = (id) => { const J = g.jobs, H = g.hero; return learnProblem(id, { job: J?.active || null, tier: J?.tier || 1, path: J?.path || null, level: H?.level || 1, done, known: !!H?.skills?.includes(id), drachma: H?.count?.('drachma') ?? 0 }); };
+  const why = (id) => { const J = g.jobs, H = g.hero; return learnProblem(id, { job: J?.active || null, tier: J?.tier || 1, path: J?.path || null, jobs: g.onlineStats?.jobs || {}, level: H?.level || 1, done, known: !!H?.skills?.includes(id), drachma: H?.count?.('drachma') ?? 0 }); };
   async function learn(id) {
     const H = g.hero, S = g.onlineStats, src = SOURCE[id];
     const bad = why(id); if (bad) { toast(ERR[bad] || bad); return { ok: false, code: bad }; }
@@ -160,7 +161,7 @@ export function installLessons(g, { ui } = {}) {
 DEV_RPC.push((name, a, { row, view, err, g }) => {
   if (name !== 'learn_job_skill') return undefined;
   const id = a.p_skill, j = row.active_job, jr = j && row.jobs[j], H = g.hero;
-  const bad = learnProblem(id, { job: j, tier: jr?.tier || 1, path: jr?.path || null, level: row.level, done: (q) => !!g.quests?.done?.has(q), known: !!H?.skills?.includes(id), drachma: H?.count?.('drachma') ?? 0 });
+  const bad = learnProblem(id, { job: j, tier: jr?.tier || 1, path: jr?.path || null, jobs: row.jobs || {}, level: row.level, done: (q) => !!g.quests?.done?.has(q), known: !!H?.skills?.includes(id), drachma: H?.count?.('drachma') ?? 0 });
   if (bad) throw err(bad);
   (row.learnt ||= []).push(id);
   return { ...view(), fee: SOURCE[id].price, skill: id };

@@ -65,11 +65,11 @@ if (want('sources')) {
   // learnProblem: the reasons in order
   const base = { job: 'warrior', tier: 2, path: null, level: 60, done: () => true, known: false, drachma: 1e9 };
   const P = (id, o = {}) => E.learnProblem(id, { ...base, ...o });
-  ok('sources: learnProblem: a gift / a hall skill -> SKILL_NOT_SOLD? (hall: sold, page-side); later lesson -> LESSON_NOT_READY; another job -> JOB_NOT_ACTIVE; tier, level, quest, known, purse',
+  ok('sources: learnProblem: a gift / a hall skill -> SKILL_NOT_SOLD? (hall: sold, page-side); later lesson -> LESSON_NOT_READY; no profession -> NO_JOB; another profession (Roy r37) -> by her standing in it (job 1 unless it is her second job); tier, level, quest, known, purse',
     P('fury_warrior_never') === 'SKILL_NOT_SOLD' && P(SRC.find((s) => s.src === 'gift' && s.job === 'warrior').id) === 'SKILL_NOT_SOLD'
     && (() => { const u = SRC.find((s) => s.src === 'lesson' && !s.open); return !u || P(u.id, { job: u.job, path: u.path, tier: u.tier, level: 300 }) === 'LESSON_NOT_READY'; })()
     && P('titanedge', { tier: 3, level: 300, done: () => false }) === 'QUEST_NEEDED' && P('war_heroes_rally', { tier: 5, level: 300 }) === null && E.learnProblem('skill_072', { ...base, job: 'archer', tier: 5, level: 300 }) === null
-    && P('chain') === 'JOB_NOT_ACTIVE' && P('earthsplit', { tier: 1 }) === 'TIER_LOW' && P('earthsplit', { level: 43 }) === 'LEVEL_LOW'
+    && P('chain') === 'TIER_LOW' && P('chain', { jobs: { archer: { tier: 2, path: null } } }) === null && P('chain', { jobs: { archer: { tier: 2, archived: true } } }) === 'TIER_LOW' && P('earthsplit', { job: null }) === 'NO_JOB' && P('earthsplit', { tier: 1 }) === 'TIER_LOW' && P('earthsplit', { level: 43 }) === 'LEVEL_LOW'
     && P('earthsplit', { done: () => false }) === 'QUEST_NEEDED' && P('earthsplit', { known: true }) === 'SKILL_KNOWN' && P('earthsplit', { drachma: 45499 }) === 'NO_DRACHMA' && P('earthsplit') === null
     && E.learnProblem('meteor', { ...base, job: 'mage', path: 'asclepius' }) === 'PATH_INVALID');
 }
@@ -386,7 +386,7 @@ if (want('model') || want('game') || want('t345')) {
       ok('game: above job 1 the hall sells nothing without its quest (a lesson\'s, an ultimate\'s): every tier-2+ offer is shut', !up.sold.length, up.sold);
       ok(`game: a lesson skill shows its fee (${up.lock.price}) and "${up.lock.note}"; buying it fails at the shop, in the page and on the server (QUEST_NEEDED)`, up.lock.can === false && up.lock.price === E.priceOf('earthsplit') && /After The Lesson/.test(up.lock.note) && up.buy === false && up.direct === 'QUEST_NEEDED' && up.rpc === 'QUEST_NEEDED' && !up.has, up);
       ok(`game: the warrior's tier-3 lessons are built now: no longer "comes in a later update" but "${up.t3[0]?.note}", shut until the lesson; the server no longer says LESSON_NOT_READY (${up.rpc3})`, up.t3.length === 5 && up.t3.every((o) => o.can === false && /^After The Lesson/.test(o.note) && !/later update/.test(o.note)) && ['LEVEL_LOW', 'QUEST_NEEDED'].includes(up.rpc3), up.t3.slice(0, 2));
-      // ---- the priests: each only his skill, in his town, to her active job, x3
+      // ---- the priests: each only his skill, in his town, x3 (Roy r37: to any profession)
       const pr = [];
       for (const job of JOBS) {
         const t = 4; // (every priest skill is within job 4)
@@ -404,9 +404,11 @@ if (want('model') || want('game') || want('t345')) {
         }, { job, P: Object.fromEntries(SRC.filter((s) => s.src === 'priest').map((s) => [s.id, { job: s.job, city: s.city }])) }));
       }
       for (const p of pr) {
-        const exp = Object.fromEntries(p.mine.map(([id, c]) => [c, id]));
-        const right = Object.entries(p.sells).every(([c, ids]) => JSON.stringify(ids) === JSON.stringify(exp[c] ? [exp[c]] : []));
-        ok(`game (${p.job}): each priest sells only his own skill of her job, in his own town (${p.mine.map((x) => x.join('@')).join(', ')}), none elsewhere; the hall says where`, right && p.hall?.can === false && /priest of/.test(p.hall?.note || ''), p);
+        // (Roy r37: a priest teaches his skill to any profession, another's after the shop's question: every town lists exactly
+        // the priests' skills of that town, hers among them)
+        const exp = {}; for (const x of SRC.filter((y) => y.src === 'priest')) (exp[x.city] ||= []).push(x.id);
+        const right = Object.entries(p.sells).every(([c, ids]) => JSON.stringify([...ids].sort()) === JSON.stringify([...(exp[c] || [])].sort())) && p.mine.every(([id, c]) => p.sells[c].includes(id));
+        ok(`game (${p.job}): each priest sells his own skill (any profession's, r37), in his own town (${p.mine.map((x) => x.join('@')).join(', ')}), none elsewhere; the hall says where`, right && p.hall?.can === false && /priest of/.test(p.hall?.note || ''), p);
         ok(`game (${p.job}): the priest's skill is paid on the server at x3 (${p.bought.id}: ${p.bought.paid} = ${E.priceOf(p.bought.id)})`, p.bought.promise && p.bought.ok && p.bought.has && p.bought.paid === E.priceOf(p.bought.id) && E.priceOf(p.bought.id) === Math.round(TEMPLE_PRICE(E.SOURCE[p.bought.id].lvl) * 3 / 500) * 500, p.bought);
       }
       // ---- one tier-2 lesson per job, end to end

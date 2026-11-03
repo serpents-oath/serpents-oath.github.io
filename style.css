@@ -3519,53 +3519,52 @@ body.padnav :focus { outline: 3px solid #ffd36b !important; outline-offset: 2px;
 #inventory .invhead .purse { margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px; font: 700 15px/1 var(--font-num); color: var(--gold); background: rgba(0, 0, 0, .3); box-shadow: inset 0 0 0 1px var(--gw-gold-line, rgba(226, 173, 72, .55)); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #inventory .invhead .purse .tic { width: 22px; height: 22px; background: center / 22px 22px no-repeat; image-rendering: pixelated; }
 #inventory .invhead .purse ~ .x { margin-inline-start: 6px; }
-/* Roy 27.10 (#11): the sale window (sellwin.js): the shop's scroll facing her satchel; stacked on a narrow screen */
-.sellov .sellwrap { display: flex; align-items: stretch; justify-content: center; gap: 14px; width: min(1080px, calc(100% - 28px)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px - var(--saT, 0px) - var(--saB, 0px)); }
-.sellov .qscroll.sellshop { flex: 1 1 0; width: auto; min-width: 0; max-width: 560px; }
+/* Roy 27.10 (#11), r37: the sale window (sellwin.js): one wide scroll, a big list of what she may sell (two columns when
+   there is room), a double click sells at once; the question over it (a stack's number, an Epic piece) is ui.js shopAsk */
+.sellov .qscroll.sellscroll { width: min(1120px, calc(100% - 28px)); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px - var(--saT, 0px) - var(--saB, 0px)); }
 .sellov .sheet { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
-.sellov .salelist { flex: 1 1 auto; min-height: 90px; overflow-y: auto; list-style: none; margin: 0; padding: 2px 6px 2px 2px; display: flex; flex-direction: column; gap: 6px; }
-.sellov .salelist .obuy { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.sellov .salelist .unsell { min-height: 30px; padding: 4px 12px; font-size: 14px; }
+.sellov .shead .qtext.sold { color: var(--gw-ok, #9be08a); font-weight: 700; }
+.sellov .spbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sellov .spbar .spsl { margin-inline-end: 4px; font-size: 15px; color: var(--gw-text-3, var(--ink-3)); }
+.sellov .spbar .slab { flex: none; width: auto; min-width: 84px; min-height: 34px; padding: 4px 14px; font-size: 15px; }
+.sellov .spbar .wallet { margin: 0; margin-inline-start: auto; }
+.sellov .spbar .slab.on { box-shadow: inset 0 0 0 2px var(--gold); background: rgba(246, 214, 122, .28); }
+.sellov .sheet > .splist { flex: 1 1 auto; min-height: 140px; display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); align-content: start; gap: 8px; }
+.sellov .sprow { grid-template-columns: minmax(0, 1fr) auto; padding: 0; gap: 0; min-height: 72px; }
+.sellov .sprow.on { box-shadow: inset 0 0 0 3px var(--gold), var(--gw-box-line, none); background: rgba(255, 236, 170, .55); }
+.sellov .sppick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: var(--cur-hand, pointer); border-radius: inherit; user-select: none; -webkit-user-select: none; }
+.sellov .sppick:focus-visible { outline: 3px solid var(--gold); outline-offset: -3px; }
+.sellov .sppick:hover { background: rgba(255, 255, 255, .25); }
+.sellov .sprow .otx b { font-size: 18px; line-height: 1.2; overflow-wrap: anywhere; }
+.sellov .sprow .otx b .cnt { font: 700 16px/1 var(--font-num); color: var(--gw-text-2, var(--ink-2)); }
+.sellov .sprow .otx small { font-size: 15px; }
+.sellov .spprice { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.sellov .spprice .coin { font-size: 18px; }
+.sellov .spprice small { font-size: 13px; color: var(--gw-text-3, var(--ink-3)); }
+.sellov .spsell { align-self: center; margin-inline-end: 10px; min-height: 40px; padding: 4px 16px; font-size: 16px; }
 .sellov .coin.sm { font-size: 14px; gap: 2px; vertical-align: middle; }
 .sellov .coin.sm .tic { width: 16px; height: 16px; background-size: 16px 16px; }
-.sellov .saletotal { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: var(--gw-rad-md, 8px); background: var(--gw-box); box-shadow: var(--gw-box-line, none); color: var(--gw-text-2); font-weight: 700; }
 .sellov .sfoot { flex-wrap: wrap; }
-.sellov .qbtns .slab.dosell { flex: 1.8 1 0; }
-.sellov .sfoot .dosell[disabled] { opacity: .5; }
-.sellov .sellbag { flex: 1 1 0; min-width: 0; max-width: 460px; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px; border-radius: 16px; color: var(--parch); background: linear-gradient(180deg, rgba(42, 27, 34, .97), rgba(27, 17, 23, .97)); box-shadow: var(--gw-frame, none), 0 16px 40px rgba(0, 0, 0, .55); }
-.sellov .sbhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.sellov .sbhead h3 { margin: 0; font: 700 19px/1 var(--font-title); color: var(--gold); letter-spacing: .05em; text-shadow: 0 2px 0 #000; }
-.sellov .sbhead .purse { font-size: 16px; color: var(--gold); }
-.sellov .sbgrid { flex: 1 1 auto; min-height: 120px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; align-content: start; padding: 2px; }
-.sellov .sbcell { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-height: 62px; padding: 4px 4px 16px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .25), inset 0 -2px 0 var(--rc, transparent); cursor: var(--cur-hand, pointer); color: var(--parch-hi); }
-.sellov .sbcell:hover, .sellov .sbcell:focus-visible { background: rgba(255, 255, 255, .11); box-shadow: inset 0 0 0 2px var(--gold); outline: none; }
-.sellov .sbcell.on { background: rgba(246, 214, 122, .16); box-shadow: inset 0 0 0 2px var(--gold); }
-.sellov .sbcell.gone, .sellov .sbcell[disabled] { opacity: .32; cursor: var(--cur-arrow, default); }
-.sellov .sbcell .sbic { display: grid; place-items: center; }
-.sellov .sbcell .sbic .tic { width: 40px; height: 40px; background: center / 40px 40px no-repeat; image-rendering: pixelated; }
-.sellov .sbcell .cnt { position: absolute; top: 3px; inset-inline-end: 5px; font: 700 12px/1 var(--font-num); color: var(--parch-hi); text-shadow: 0 1px 0 #000; }
-.sellov .sbcell .pr { position: absolute; bottom: 3px; inset-inline: 0; text-align: center; font: 700 12px/1 var(--font-num); color: var(--gold); text-shadow: 0 1px 0 #000; }
-.sellov .sbcell .pr::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 3px; border-radius: 50%; background: var(--gold); vertical-align: 1px; }
-.sellov .sbpick:empty { display: none; }
-.sellov .sbpick { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .35); }
-.sellov .sbsel { display: flex; align-items: center; gap: 10px; }
-.sellov .sbsel .bigic { width: 52px; height: 52px; }
-.sellov .sbsel .bigic .tic { width: 44px; height: 44px; background-size: 44px 44px; }
-.sellov .sbsel .otx { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.sellov .sbsel small { color: var(--parch-3); }
-.sellov .sbqty { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sellov .sbqty label { margin-inline-end: auto; color: var(--parch-2); }
-.sellov .sbqty .slab { min-width: 38px; min-height: 36px; padding: 4px 10px; }
-.sellov .sbqty input { width: 64px; min-height: 36px; text-align: center; font: 700 16px/1 var(--font-num); color: var(--parch-hi); background: rgba(0, 0, 0, .35); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
-.sellov .qadd .coin { color: inherit; }
-.sellov .sbnote, .sellov .sbempty { margin: 0; font-size: 13px; color: var(--parch-3); }
+.sellov .sbnote { margin: 0; font-size: 13px; color: var(--gw-text-3, var(--ink-3)); }
 @media (max-width: 760px) {
-  .sellov .sellwrap { flex-direction: column; justify-content: flex-start; overflow-y: auto; width: calc(100% - 32px); }
-  .sellov .qscroll.sellshop, .sellov .sellbag { max-width: none; flex: none; }
-  .sellov .qscroll.sellshop, .sellov .sheet { max-height: none; }
-  .sellov .salelist { overflow: visible; }
-  .sellov .sbgrid { max-height: 44vh; }
+  .sellov .sheet > .splist { grid-template-columns: minmax(0, 1fr); }
+  .sellov .sppick { grid-template-columns: auto minmax(0, 1fr); }
+  .sellov .spprice { grid-column: 2; align-items: flex-start; }
 }
+/* the question inside a shop (ui.js shopAsk: another profession's skill, a stack's number, an Epic piece to sell) */
+.shopov .shopask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(10, 6, 8, .55); }
+.shopov .shopask .sabox { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 16px; border-radius: 14px; color: var(--parch); background: linear-gradient(180deg, rgba(42, 27, 34, .98), rgba(27, 17, 23, .98)); box-shadow: var(--gw-frame, none), 0 18px 44px rgba(0, 0, 0, .6); }
+.shopov .shopask .sahead { display: flex; align-items: center; gap: 12px; }
+.shopov .shopask .bigic { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: var(--rad-btn, 8px); background: rgba(255, 255, 255, .06); }
+.shopov .shopask .bigic .tic { width: 44px; height: 44px; background: center / 44px 44px no-repeat; image-rendering: pixelated; }
+.shopov .shopask h3 { margin: 0; font: 700 20px/1.2 var(--font-title); color: var(--gold); text-shadow: 0 2px 0 #000; }
+.shopov .shopask p { margin: 0; font-size: 17px; line-height: 1.45; color: var(--parch-hi); unicode-bidi: plaintext; }
+.shopov .shopask .saqty { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.shopov .shopask .saqty .slab { flex: none; width: auto; min-width: 44px; min-height: 38px; padding: 4px 12px; }
+.shopov .shopask .saqty input { flex: none; width: 76px; min-height: 38px; text-align: center; font: 700 18px/1 var(--font-num); color: var(--parch-hi); background: rgba(0, 0, 0, .35); border: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(226, 173, 72, .45); }
+.shopov .shopask .saline { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 700; }
+.shopov .shopask .sabtns { display: flex; gap: 10px; }
+.shopov .shopask .sabtns .slab { flex: 1 1 0; min-height: 42px; }
 /* Roy 27.10: hovering (or tapping) the EXP bar shows how much EXP of how much the next level needs */
 #hud .bar.exp { pointer-events: auto; cursor: var(--cur-arrow, default); }
 #hud .bar.exp:hover .num, #hud .bar.exp.shownum .num { display: block; }

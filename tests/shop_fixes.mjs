@@ -65,34 +65,31 @@ async function run(online) {
   // a helmet of the town's own level (Elaia: 3 in the campaign, 4 online), in the satchel, not worn
   const HELM = await page.evaluate(() => { const H = __g.hero, id = __g.shops.state(_arm).offers.find((o) => /^set_hunt_helmet/.test(o.id)).id; H.addItem('wool', 5); H.addItem('garum_jar', 1); H.addItem('relic', 2); __g.give(id, 1, true); return id; });
   await page.click('#shop .sellwin');
-  await page.waitForSelector('.sellov .sbcell');
-  r = await page.evaluate(() => [...document.querySelectorAll('.sellov .sbcell')].map((b) => b.dataset.k));
+  await page.waitForSelector('.sellov .sprow');
+  r = await page.evaluate(() => [...document.querySelectorAll('.sellov .sprow')].map((b) => b.dataset.k));
   ok(`#11 ${tag}: the sale window lists what she may sell`, r.includes('i:wool') && r.includes('g:' + HELM) && r.includes('i:potion_hp'), r);
   ok(`#11 ${tag}: never her worn or held things, quest items, relics or coins`, !r.includes('w:village_blade') && !r.includes('g:battle_dress') && !r.includes('i:garum_jar') && !r.includes('i:relic') && !r.includes('i:drachma'), r);
   ok(`#11 ${tag}: the worn cap's spare copy is sellable (one copy, the worn one stays)`, await page.evaluate(() => __g.shops.sellList().find((e) => e.key === 'g:sa_boar_cap')?.n === 1));
-  // a stack: how many first (3 of 5 wool), then a single piece straight in
-  const wool = await page.evaluate(() => __g.shops.sellList().find((e) => e.key === 'i:wool').each);
-  await page.click('.sellov .sbcell[data-k="i:wool"]');
-  await page.waitForSelector('.sellov #sbq');
-  await page.fill('.sellov #sbq', '3'); await page.press('.sellov #sbq', 'Tab');
-  await page.click('.sellov .qadd');
-  await page.click(`.sellov .sbcell[data-k="g:${HELM}"]`);
-  const helm = await page.evaluate((id) => __g.shops.sellList().find((e) => e.key === 'g:' + id).each, HELM);
-  r = await page.evaluate(() => ({ rows: document.querySelectorAll('.sellov .salelist .offer').length, total: document.querySelector('.sellov .saletotal b')?.textContent, left: document.querySelector('.sellov .sbcell[data-k="i:wool"] .cnt')?.textContent }));
-  ok(`#11 ${tag}: the sale shows 3 wool and the helmet, with the total`, r.rows === 2 && +r.total === 3 * wool + helm && r.left === '×2', { ...r, wool, helm });
+  // Roy r37: no pile any more: a stack asks how many and sells at once (3 of 5 wool), a single piece goes on a double click
+  const lvA = await page.evaluate(() => __g.shops.townLevel(_arm));
+  const wool = await page.evaluate((lv) => __g.shops.sellList(lv).find((e) => e.key === 'i:wool').each, lvA);
+  const helm = await page.evaluate(([id, lv]) => __g.shops.sellList(lv).find((e) => e.key === 'g:' + id).each, [HELM, lvA]);
+  const before = await page.evaluate((id) => ({ d: __g.hero.count('drachma'), wool: __g.hero.count('wool'), helm: __g.hero.gearOwned.includes(id) }), HELM);
+  await page.dblclick('.sellov .sppick[data-k="i:wool"]');
+  await page.waitForSelector('.sellov .shopask input');
+  await page.fill('.sellov .shopask input', '3'); await page.press('.sellov .shopask input', 'Enter'); await sleep(500);
+  await page.dblclick(`.sellov .sppick[data-k="g:${HELM}"]`); await sleep(500);
+  r = await page.evaluate((id) => ({ d: __g.hero.count('drachma'), wool: __g.hero.count('wool'), helm: __g.hero.gearOwned.includes(id), msg: document.querySelector('.sellov .shead .qtext')?.textContent, left: document.querySelector('.sellov .sprow[data-k="i:wool"] .cnt')?.textContent }), HELM);
+  ok(`#11 ${tag} (r37): sold at once: 3 wool (asked how many) and the helmet (a double click), paid, 2 wool left, the helmet gone`, r.d - before.d === 3 * wool + helm && r.wool === 2 && !r.helm && before.helm && r.left === '×2', { before, r, wool, helm });
   await sleep(400);
   await page.screenshot({ path: `${SHOTS}/sell_window_${lang}.png` });
-  // a phone's width: the two panels stack, nothing runs off the side
+  // a phone's width: one column, nothing runs off the side
   await page.setViewportSize({ width: 390, height: 844 }); await sleep(500);
-  r = await page.evaluate(() => { const w = document.querySelector('.sellov .sellwrap').getBoundingClientRect(), b = document.querySelector('.sellov .sellbag').getBoundingClientRect(), s = document.querySelector('.sellov .sellshop').getBoundingClientRect();
-    return { left: Math.round(w.left), right: Math.round(w.right), vw: innerWidth, stacked: b.top >= s.bottom - 1 }; });
-  ok(`#11 ${tag}: at phone width the panels stack inside the screen`, r.left >= 8 && r.right <= r.vw - 8 && r.stacked, r);
+  r = await page.evaluate(() => { const w = document.querySelector('.sellov .qscroll').getBoundingClientRect(), L = document.querySelector('.sellov .splist');
+    return { left: Math.round(w.left), right: Math.round(w.right), vw: innerWidth, cols: getComputedStyle(L).gridTemplateColumns.split(' ').length, over: L.scrollWidth > L.clientWidth + 1 }; });
+  ok(`#11 ${tag}: at phone width one column inside the screen`, r.left >= 8 && r.right <= r.vw - 8 && r.cols === 1 && !r.over, r);
   if (online) await page.screenshot({ path: `${SHOTS}/sell_window_phone_${lang}.png` });
   await page.setViewportSize({ width: 1280, height: 720 }); await sleep(300);
-  const before = await page.evaluate((id) => ({ d: __g.hero.count('drachma'), wool: __g.hero.count('wool'), helm: __g.hero.gearOwned.includes(id) }), HELM);
-  await page.click('.sellov .dosell');
-  r = await page.evaluate((id) => ({ d: __g.hero.count('drachma'), wool: __g.hero.count('wool'), helm: __g.hero.gearOwned.includes(id), rows: document.querySelectorAll('.sellov .salelist .offer').length, msg: document.querySelector('.sellov .shead .qtext')?.textContent }), HELM);
-  ok(`#11 ${tag}: sold: paid the total, 2 wool left, the helmet gone, the sale empty`, r.d - before.d === 3 * wool + helm && r.wool === 2 && !r.helm && before.helm && r.rows === 0, { before, r });
   // the price rule: half the shop's price (wool at the hunt's price); online x1.5
   r = await page.evaluate(async () => { const { SELL } = await import('/js/shops.js'); const D = await import('/js/drops.js'); const W = await import('/js/weapons.js');
     return { wool: __g.shops.sellList().find((e) => e.key === 'i:wool').each, woolBase: SELL.wool, cap: __g.shops.sellList().find((e) => e.key === 'g:sa_boar_cap').each, capBase: Math.round(D.drachmaPrice(W.itemLevel(W.GEAR.sa_boar_cap), { gear: true }) / 2) }; });

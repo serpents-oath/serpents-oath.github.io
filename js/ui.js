@@ -3563,6 +3563,40 @@ export function createUI(root) {
   });
 
   // ---- town shops: the priest (skills), the weaponsmith (weapons), the armourer (gear) and the trader (anything, for relics).
+  // Roy r37: a question asked inside a shop (never window.confirm): over the shop's own window, which waits under a dim veil.
+  // host: the shop's overlay element. o = { title, text, yes, no (text objects), icon: { icon, id, rarity, kind } | null,
+  // qty: { max, value } | null (a number to choose: -, +, All), focus: 'yes' | 'no' (where the focus starts), price(n): the
+  // line under the number (a stack's total) }. Resolves { ok, n }. Escape or "no" -> { ok: false }; Enter on the number -> yes.
+  // While it is open the shop's own keys (X, Escape) leave the shop alone (they look for .shopask).
+  ui.shopAsk = (host, o = {}) => new Promise((resolve) => {
+    host.querySelector('.shopask')?.remove();
+    const q = o.qty ? { max: Math.max(1, o.qty.max | 0), n: Math.max(1, Math.min(o.qty.max | 0, (o.qty.value ?? o.qty.max) | 0)) } : null;
+    const ic = o.icon ? `<span class="bigic r-${rar(o.icon.rarity)}"><span class="tic" ${iconAttr(o.icon.icon, o.icon.id, fbIcon(o.icon))}></span></span>` : '';
+    const box = h(`<div class="shopask" role="alertdialog" aria-modal="true" aria-labelledby="saskT" aria-describedby="saskP"><div class="sabox">
+      <div class="sahead">${ic}<h3 id="saskT">${tx(o.title)}</h3></div><p id="saskP" dir="auto">${tx(o.text)}</p>
+      ${q ? `<div class="saqty"><button type="button" class="slab ghost qm" aria-label="−1">−</button><input id="saskN" type="number" inputmode="numeric" min="1" max="${esc(q.max)}" value="${esc(q.n)}" aria-label="${esc(t(o.qtyLabel || { he: 'כמה', en: 'How many', es: 'Cuántos' }))}"><button type="button" class="slab ghost qp" aria-label="+1">+</button><button type="button" class="slab ghost qa">${tx({ he: 'הכול', en: 'All', es: 'Todo' })}</button><span class="saline" aria-live="polite"></span></div>` : ''}
+      <div class="sabtns qbtns"><button type="button" class="slab go yes">${tx(o.yes || { he: 'כן', en: 'Yes', es: 'Sí' })}</button><button type="button" class="slab ghost no">${tx(o.no || { he: 'ביטול', en: 'Cancel', es: 'Cancelar' })}</button></div></div></div>`);
+    host.appendChild(box);
+    const prev = document.activeElement, inp = $('#saskN', box), line = $('.saline', box), t0 = performance.now();
+    const early = () => performance.now() - t0 < 450; // (the second click of the double click that opened it lands on nothing in it)
+    const setN = (v) => { if (!q) return; q.n = Math.max(1, Math.min(q.max, Math.floor(+v) || 1)); inp.value = q.n; if (line && o.price) line.innerHTML = o.price(q.n); };
+    setN(q?.n);
+    const fin = (ok) => { if (!box.isConnected) return; box.remove(); window.removeEventListener('keydown', keys, true); if (prev?.isConnected) prev.focus?.({ preventScroll: true }); resolve({ ok, n: q ? q.n : 1 }); };
+    const keys = (e) => {
+      if (!box.isConnected) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sfx('ui'); fin(false); return; }
+      if (e.key === 'Enter' && e.target === inp) { e.preventDefault(); e.stopPropagation(); setN(inp.value); fin(true); return; }
+      if (e.key === 'Tab') { const f = [...box.querySelectorAll('button, input')]; const i = f.indexOf(document.activeElement); e.preventDefault(); e.stopPropagation(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length]?.focus(); return; }
+      if (box.contains(e.target)) e.stopPropagation(); // (the game's keys stay out of the question)
+    };
+    window.addEventListener('keydown', keys, true);
+    if (inp) { inp.onchange = () => setN(inp.value); $('.qm', box).onclick = (e) => { e.stopPropagation(); if (!early()) setN(q.n - 1); }; $('.qp', box).onclick = (e) => { e.stopPropagation(); if (!early()) setN(q.n + 1); }; $('.qa', box).onclick = (e) => { e.stopPropagation(); if (!early()) setN(q.max); }; }
+    $('.yes', box).onclick = (e) => { e.stopPropagation(); if (early()) return; if (inp) setN(inp.value); fin(true); };
+    $('.no', box).onclick = (e) => { e.stopPropagation(); if (early()) return; sfx('ui'); fin(false); };
+    box.addEventListener('pointerdown', (e) => { if (e.target === box) { e.stopPropagation(); if (early()) return; sfx('ui'); fin(false); } }); // (a click on the veil: no)
+    sfx('ui');
+    setTimeout(() => { const f = inp || $(o.focus === 'yes' ? '.yes' : '.no', box); f?.focus({ preventScroll: true }); if (inp) inp.select?.(); }, 20);
+  });
   // o = { who: speaker key, title, intro, wallet: [{ id, name, icon, n }], offers: [{ key, id, name, desc, icon, rarity, kind,
   //   price: [{ id, n, name, icon }], can, owned, note }], sell: { text, n } | null }. onBuy(key) / onSell() do the trade and
   // return the shop's new state (or false); the scroll redraws from it. Resolves when it closes.
@@ -3586,7 +3620,7 @@ export function createUI(root) {
     const shopTags = (f) => {
       const d = f.kind === 'weapon' || f.kind === 'gear' ? itemOf(f.id) : null, mn = f.min || (d ? itemLevel(d) : 0), r = rar(f.rarity);
       // BETA ONLINE (Roy r36): a skill's profession (online/skillprof.js), red when it is not hers; a job piece's stat requirements
-      const pf = f.prof ? `<span class="proftag${f.profBlocked ? ' no' : ''}">${tx(f.prof)}</span>` : '';
+      const pf = f.prof ? `<span class="proftag${f.profBlocked || f.profOther ? ' no' : ''}">${tx(f.prof)}</span>` : ''; // (red: not her profession's; r37: another's is sold after a question)
       const rq = Array.isArray(f.reqs) ? f.reqs.map((x) => `<span class="reqtag${x.ok ? '' : ' no'}" dir="ltr">${esc(x.ab)} ${esc(x.need)}</span>`).join('') : '';
       if (!d && !f.min && !pf) return '';
       return `<span class="tags shoptags">${pf}${d ? `<span class="rar r-${r}">${tx(gradeTxt(r))}</span>` : ''}${minLvTag(mn, S.level)}${rq}</span>`;
@@ -3614,6 +3648,12 @@ export function createUI(root) {
       $$('.buy', sheet).forEach((b) => { b.onclick = (e) => {
         e.stopPropagation(); const f = S.offers.find((x) => x.key === b.dataset.k);
         if (f?.owned && armed !== b.dataset.k) { armed = b.dataset.k; b.classList.add('arm'); b.textContent = t({ he: 'בטוח? עוד עותק', en: 'Sure? Another copy' }); sfx('ui'); setTimeout(() => { if (armed === b.dataset.k && b.isConnected) { armed = null; draw(); } }, 8000); return; }
+        // Roy r37: another profession's skill is sold after a question of its own (online/skillprof.js profAsk: whose it is, that
+        // it works only while that profession is her active job, "Buy it anyway?")
+        if (f?.confirm && !b.dataset.asked) {
+          ui.shopAsk(el, { ...f.confirm, icon: f, focus: 'no' }).then((a) => { if (!a.ok || !b.isConnected) { if (b.isConnected) b.focus({ preventScroll: true }); return; } b.dataset.asked = '1'; b.click(); });
+          return;
+        }
         armed = null; const k = b.dataset.k, r = onBuy?.(k);
         const fin = (x) => { if (!sheet.isConnected) return; if (x) { S = x; play('equip'); draw(k); } else { sfx('ui'); draw(k); } };
         if (r && typeof r.then === 'function') { b.disabled = true; r.then(fin, () => fin(null)); } else if (r) { S = r; play('equip'); draw(k); } else sfx('ui'); }; }); // (the skill economy: a skill paid on the server answers later, online/jobshops.js)
@@ -3631,9 +3671,9 @@ export function createUI(root) {
     ui.closeShop = () => done();
     // (round 30, Roy: no tip note at the foot of the screen with a shop)
     // X or Escape closes any shop, wherever the focus is (caught before the game's own keys)
-    const keyClose = (e) => { if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } };
+    const keyClose = (e) => { if (el.querySelector('.shopask')) return; if (e.code === 'KeyX' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(); } }; // (a question open: its own keys, ui.shopAsk)
     window.addEventListener('keydown', keyClose, true);
-    el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.key === 'Escape') { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her; a held Enter does not buy again and again)
+    el.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); if (e.key === 'Escape' && !el.querySelector('.shopask')) { e.preventDefault(); done(); } if (!moveKey(e)) e.stopPropagation(); }); // (nopause: WASD still walk her; a held Enter does not buy again and again)
     draw();
     shopWin.restore();
   });

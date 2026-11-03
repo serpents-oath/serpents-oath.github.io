@@ -373,7 +373,7 @@ export class Shops {
     return this.state(npc);
   }
   // ------------------------------------------------------------ the sale window (Roy 27.10, #11; ui sellwin.js)
-  // what she could sell here: [{ key, id, kind, name, icon, rarity, slot, style, n (how many she can sell), each (drachmas each,
+  // what she could sell here: [{ key, id, kind, name, icon, rarity, slot, style, lvl (a piece's item level), n (how many she can sell), each (drachmas each,
   // online x1.5 included), stack }]; lv: the town's level (potions), or her own away from a town
   sellList(lv = this.g.hero?.level || 1) {
     const g = this.g, H = g.hero, out = [], keep = new Set();
@@ -383,7 +383,7 @@ export class Shops {
       const d = itemOf(id); if (!d || d.gift || d.outfit || HEIRLOOM_IDS.includes(id)) return; // (her story's keepsakes and her two dresses stay hers)
       const n = H.copies(id) - (worn(id) ? 1 : 0); if (n <= 0) return;
       const each = coinIncome(Math.max(1, Math.round(drachmaPrice(itemLevel(d), { gear: kind === 'gear', grade: gradeIndex(d.rarity) }) / 2)));
-      out.push({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, n, each, stack: n > 1 });
+      out.push({ key: (kind === 'weapon' ? 'w:' : 'g:') + id, id, kind, name: d.name, icon: iconFor(id), rarity: d.rarity || 'common', slot: d.slot, style: d.style, lvl: itemLevel(d), n, each, stack: n > 1 });
     };
     for (const id of H.weapons) piece(id, 'weapon');
     for (const id of H.gearOwned) piece(id, 'gear');
