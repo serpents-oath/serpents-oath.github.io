@@ -48,7 +48,7 @@ function build(c) {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.08, .56), new THREE.MeshBasicMaterial({ map: tex, fog: true }));
   face.position.set(0, 0, .04); face.userData.fx = true; brd.add(face);
   const r = { root: g }; try { dress(r, [[wood, 'wood'], [dark, 'wood'], [stone, 'stone'], ['#b4822e', 'metal']]); } catch (err) { /* plain colours are fine */ }
-  g.scale.setScalar(S);
+  g.scale.setScalar(S); g.userData.seeThru = { y: 1.2, rx: 1.0, ry: .9 }; // (seethru.js: kept in view)
   return { g, cv, tex, key: '', brd };
 }
 // the hourglass (online, over a resting cave's sign): wooden caps and posts, a glass waist, sand that runs from the top bulb

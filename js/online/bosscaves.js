@@ -547,7 +547,7 @@ function buildSign(c) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.56), new THREE.MeshBasicMaterial({ map: tex, fog: true }));
   face.position.set(0, 2.1, .235); face.userData.fx = true; g.add(face);
-  g.scale.setScalar(S);
+  g.scale.setScalar(S); g.userData.seeThru = { y: 2.2, rx: 1.6, ry: 2.4 }; // (seethru.js: kept in view)
   return { g, cv, tex, key: '' };
 }
 const signSpot = (c) => { const S = c.S || 1, f = c.face || 0, sx = Math.cos(f), sz = -Math.sin(f), fx = Math.sin(f), fz = Math.cos(f), side = 3.4 * S + 2.4, out = 2.4; return { x: c.x + sx * side + fx * out, z: c.z + sz * side + fz * out }; };
@@ -597,6 +597,7 @@ export function installBossCaves(g) {
     back: (id) => { const c = api.byId(id), at = c && +g.flags?.['bcNext_' + c.boss.id]; return at > Date.now() ? Math.ceil((at - Date.now()) / 60000) : 0; },
     seen: (id) => { const c = api.byId(id); return !!(c && g.flags?.['bcSeen_' + c.boss.id]); },
     sign: (id) => signs.get(api.byId(id)?.id)?.read || null,
+    signGroups: () => [...signs.values()].map((s) => s.g), // (seethru.js)
     signLock: (id) => { const s = signs.get(api.byId(id)?.id); return !!s?.lk?.sp.visible; },
     // another player's blows on the boss of the cave I am in (rt 'bcd' from my zone: only players in this same cave hear it)
     onRemote(p) {
