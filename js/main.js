@@ -4,6 +4,7 @@ import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
+import { seeThruFrame, seeThruCount } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
 import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
@@ -571,6 +572,7 @@ function followTarget() {
 const followPos = () => (g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos);
 function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
+g.seeThruCount = seeThruCount; g.seeThruTick = () => seeThruTick(); // (tests/see_through.mjs)
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
 function cameraInput(dt) {
   // the wheel, at the player's speed and way round (prefs.js camSpeed, zoomInvert); keyboard only: - and = zoom (controls.js)
@@ -1402,6 +1404,7 @@ function loop() {
     if (e < .004) g.cam.imp = null; else { R.camera.position.y -= w * .55; camLook.y -= w * .55; R.camera.position.x += w * I.dx * .25; camLook.x += w * I.dx * .25; R.camera.position.z += w * I.dz * .25; camLook.z += w * I.dz * .25; } }
   R.camera.lookAt(camLook);
   nearFit(p);
+  seeThruTick();
   const cd = R.camera.position.distanceTo(g.cam.look);
   g.weather?.update(dt);
   const wet = g.world.realm ? 0 : g.world.sky.rain || 0; // rain pulls the haze in
@@ -1692,6 +1695,13 @@ g.camPathHit = (a, b) => { rtM.addVectors(a, b).multiplyScalar(.5); return segHi
 // that: a talk shot pulled in off a house wall (TF.clr goes down to 1.8 m), a story glide past her head. It comes in to
 // clear whoever is that close, and goes back out after
 const nfV = new THREE.Vector3();
+// Roy 03.11: nothing may hide her or a cave sign (seethru.js): the cutout around them, set from the final camera
+const sgGroups = [];
+function seeThruTick() {
+  sgGroups.length = 0;
+  if (!g.world.realm) { for (const s of g.caveSigns?.list?.values() || []) sgGroups.push(s.g); if (g.bossCaves?.signGroups) sgGroups.push(...g.bossCaves.signGroups()); }
+  seeThruFrame(g, R, sgGroups);
+}
 function nearFit(p) {
   const cp = R.camera.position; let nr = 4;
   const near1 = (r) => {
