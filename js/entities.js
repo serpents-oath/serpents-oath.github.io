@@ -680,7 +680,9 @@ export function registerMonsters(MONSTERS = {}) {
 // a little parchment HP plate above each monster: frame, red fill, level
 // (Roy 3.11: "enlarge the HP bar by 50% so it looks nice": 1.6 x .4 m -> 2.4 x .6 m, and drawn at 72 x 18 texels instead of
 // 48 x 12 scaled up, so its pixels stay the size of the scene's own; the same frame, a fuller bar with a two-texel highlight)
-export const PLATE = { w: 72, h: 18, sx: 2.4, sy: .6, lift: .45 };
+// (Roy 3.11, later: the +50% was meant for the bar over a PARTY member, not the monsters': the monsters' plate is back to its
+// first size, 1.6 x .4 m, keeping the 72 x 18 texel drawing)
+export const PLATE = { w: 72, h: 18, sx: 1.6, sy: .4, lift: .35 };
 function plate(lvl, elite) {
   const W = PLATE.w, H = PLATE.h, c = document.createElement('canvas'); c.width = W; c.height = H;
   const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;

@@ -7,7 +7,7 @@
 //           player's own quarry; others (a wolf, a boar far outside) are not; a hunt (collect) quest marks its quarry until
 //           she has what it asks; a quest over level 20 marks nothing; a finished step's marks go
 //   draw    all the arrows are one InstancedMesh: one draw call for any number of marks, none with none marked
-//   look    the HP plate is 2.4 x .6 m (was 1.6 x .4) drawn at 72 x 18 texels; the name tag is bold, 15 px at 720 lines
+//   look    the monsters' HP plate stays 1.6 x .4 m (the +50% was for a party member's bar) drawn at 72 x 18 texels; the name tag is bold, 15 px at 720 lines
 //           and 17 at 1080; online the bar over a player is 72 x 9 (party) / 54 x 6 (others), the name 700 weight
 //   PORT=10810 node tests/mob_marks.mjs [campaign] [online]      (a static server serving this folder on PORT)
 // Prints one line per check and "MOB_MARKS: n passed, m failed"; exits 1 on any failure.
@@ -109,7 +109,7 @@ async function run(tag, q, online) {
     const cs = tag ? getComputedStyle(tag) : null;
     return { sx: e.bar.scale.x, sy: e.bar.scale.y, tw: e.bar.material.map.image.width, th: e.bar.material.map.image.height, font: E.tagFont(720), font1080: E.tagFont(1080), weight: cs?.fontWeight, size: cs?.fontSize, op: tag?.style.opacity };
   });
-  ok(`${tag}: the HP plate is 50% larger (2.4 x .6 m, 72 x 18 texels)`, look.sx === 2.4 && Math.abs(look.sy - .6) < 1e-9 && look.tw === 72 && look.th === 18, look);
+  ok(`${tag}: the monsters' HP plate is 1.6 x .4 m, 72 x 18 texels`, look.sx === 1.6 && Math.abs(look.sy - .4) < 1e-9 && look.tw === 72 && look.th === 18, look);
   ok(`${tag}: the name is bold, 15 px at 720 lines and 17 at 1080`, look.font === 15 && look.font1080 === 17 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === '15px'), look);
   if (online) {
     const css = await page.evaluate(() => {
