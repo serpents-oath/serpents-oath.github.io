@@ -97,8 +97,9 @@ const CAMPAIGN = [
   ['shop', ['#shop'], (page) => page.evaluate(async () => { const S = __g.poiTowns.find((s) => s.id === 'elaia'); window._arm = { role: 'armourer', place: 'elaia', S, key: 'armourer' }; __g.shops.open(_arm); await new Promise((r) => setTimeout(r, 900)); })],
   ['sell', ['#shop'], async (page) => {
     await page.evaluate(async () => { const H = __g.hero; H.addItem('wool', 5); H.addItem('potion_hp', 2); const S = __g.poiTowns.find((s) => s.id === 'elaia'); window._arm = { role: 'armourer', place: 'elaia', S, key: 'armourer' }; __g.shops.open(_arm); await new Promise((r) => setTimeout(r, 700)); document.querySelector('#shop .sellwin')?.click(); });
-    await until(page, () => !!document.querySelector('.sellov .sbcell'), null, 10);
-    await page.evaluate(async () => { document.querySelector('.sellov .sbcell[data-k="i:wool"]')?.click(); await new Promise((r) => setTimeout(r, 300)); document.querySelector('.sellov .qadd')?.click(); await new Promise((r) => setTimeout(r, 400)); });
+    await until(page, () => !!document.querySelector('.sellov .sprow'), null, 10);
+    // Roy r37: a double click on the wool's row: the stack's question over the list (both are measured)
+    await page.evaluate(async () => { document.querySelector('.sellov .sppick[data-k="i:wool"]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await new Promise((r) => setTimeout(r, 500)); });
   }],
   ['settings', ['#pause'], openSettings],
   // Roy 30.10: the quest log (U) with a running quest picked, and the quest progress banner (questlog.js)

@@ -172,24 +172,37 @@ export function jobNodeState(id, o) {
   if ((o.level || 1) < ov.lvl) return 'level';
   return 'ready';
 }
-// Roy r36: "Make it impossible to buy skills that aren't of your profession" and "write on every skill which profession it
-// belongs to". A skill's profession is its JOB_SKILLS job (warrior, archer, rogue, mage), its job tier and the mage's path; a
-// skill in no job's table is GENERAL (everyone's: Dash, a mount's call, Switch Main). skillProf(id): { job, tier, path } or
-// null (general). profBlockCode(id, o): why she may not buy / learn it, or null:
+// Roy r36: "write on every skill which profession it belongs to". A skill's profession is its JOB_SKILLS job (warrior, archer,
+// rogue, mage), its job tier and the mage's path; a skill in no job's table is GENERAL (everyone's: Dash, a mount's call,
+// Switch Main). skillProf(id): { job, tier, path } or null (general).
+// Roy r37: "you can buy skills that aren't your profession's, but it shows a note that it's not your skill and asks if you
+// still want to buy" (r36 had made them unbuyable). profBlockCode(id, o) says how she stands to it, or null:
 //   null         a general skill; a skill of her profession (the tier, the path, the level are the shop's own notes); staff
-//   'noJob'      a profession's skill and she has no profession yet
-//   'otherProf'  another profession's skill
+//   'noJob'      a profession's skill and she has no profession yet: still refused (a profession first: Chiron, level 8; and
+//                the first oath pays back the skills of the other professions, jobsbeta.js, which must not be a shop)
+//   'otherProf'  another profession's skill: SOLD, after the shop's question (askOther); learnt, it is hers in every kit and
+//                locked (grey, jobs.js skillLock 'job') until that profession is her active job (her second job, after a
+//                Switch Main), where it is filed too (jobs.js fileSkill)
 export const skillProf = (id) => { const ov = JOB_SKILLS[id]; return ov ? { job: ov.job, tier: ov.tier | 0 || 1, path: ov.path || null } : null; };
 export function profBlockCode(id, { job = null, staff = false } = {}) {
   const ov = JOB_SKILLS[id]; if (!ov || staff) return null;
   if (!job) return 'noJob';
   return ov.job === job ? null : 'otherProf';
 }
+// may she buy it at all? (only 'noJob' refuses: another profession's skill asks first)
+export const profRefuses = (code) => code === 'noJob';
 export const PROF_TX = {
   general: L('כללי', 'General', 'General'),
   tier: L('דרגה {n}', 'Job {n}', 'Trabajo {n}'),
-  otherProf: L('כישור של {p}: אפשר ללמוד רק כישורים של המקצוע שלך', '{p} skill: you can only learn skills of your own profession', 'Habilidad de {p}: solo puedes aprender habilidades de tu profesión'),
+  otherProf: L('כישור של {p}: לא מהמקצוע שלך (אפשר לקנות בכל זאת)', "{p} skill: not of your profession (you can still buy it)", 'Habilidad de {p}: no es de tu profesión (puedes comprarla igualmente)'),
   noJob: L('כישור של {p}: קודם בוחרים מקצוע (כירון, רמה 8)', '{p} skill: choose your profession first (Chiron, level 8)', 'Habilidad de {p}: primero elige tu profesión (Quirón, nivel 8)'),
+  // the shop's question before another profession's skill is bought (ui.js openShop: an in-game dialog)
+  askTitle: L('כישור של מקצוע אחר', "Another profession's skill", 'Habilidad de otra profesión'),
+  ask: L('{skill} הוא כישור של {p}, לא של המקצוע שלך ({mine}). אפשר להשתמש בו רק כש{p} הוא המקצוע הפעיל שלך (כמקצוע שני, אחרי החלפת מקצוע). לקנות בכל זאת?',
+    '{skill} is a skill of the {p} profession, not of yours ({mine}). You can use it only while {p} is your active job (as your second job, after a Switch Main). Buy it anyway?',
+    '{skill} es una habilidad de {p}, no de tu profesión ({mine}). Solo puedes usarla mientras {p} sea tu clase activa (como segunda clase, tras un Cambio de principal). ¿Comprarla de todos modos?'),
+  askYes: L('לקנות בכל זאת', 'Buy anyway', 'Comprar igualmente'),
+  askNo: L('ביטול', 'Cancel', 'Cancelar'),
 };
 
 // where a job skill is learnt (skillecon.js SOURCE): a short line for the window
@@ -209,6 +222,9 @@ export const TX = {
   starter: L('הכישורים שלך', 'Your skills', 'Tus habilidades'),
   starterNote: L('נלמד במדריך הפתיחה', 'Taught in the opening tutorial', 'Se aprende en el tutorial inicial'),
   common: L('משותף', 'Common', 'Común'),
+  otherProf: L('מקצועות אחרים', 'Other professions', 'Otras profesiones'),
+  otherProfBlurb: L('כישורים של מקצועות אחרים שקנית: נעולים עד שהמקצוע שלהם הוא המקצוע הפעיל שלך.', "Skills of other professions you bought: locked until their profession is your active job.", 'Habilidades de otras profesiones que compraste: bloqueadas hasta que su profesión sea tu clase activa.'),
+  otherProfState: L('נלמד · כישור של {p}: עובד רק כש{p} הוא המקצוע הפעיל שלך', 'Learnt · a {p} skill: works only while {p} is your active job', 'Aprendida · habilidad de {p}: solo funciona mientras {p} sea tu clase activa'),
   commonBlurb: L('כישורים של כל מקצוע, שכבר למדת.', "Skills of no single job that you already know.", 'Habilidades de ninguna clase concreta que ya conoces.'),
   tierRow: L('דרגה {n}', 'Job {n}', 'Trabajo {n}'),
   tierShort: L('ד{n}', 'T{n}', 'T{n}'),

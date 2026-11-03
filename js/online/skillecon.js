@@ -176,15 +176,19 @@ export const sourceOf = (id) => SOURCE[id] || null;
 export const priceOf = (id) => SOURCE[id]?.price || 0;
 
 // May she learn (pay for) this skill now? null = yes, else the reason's code (the server's learn_job_skill raises the same):
-// SKILL_NOT_SOLD (a gift, or not a job skill), LESSON_NOT_READY (its lesson is a later phase's), JOB_NOT_ACTIVE, TIER_LOW,
-// PATH_INVALID, LEVEL_LOW, QUEST_NEEDED, SKILL_KNOWN, NO_DRACHMA. o: { job (active), tier, path, level, done(questId), known, drachma }
+// SKILL_NOT_SOLD (a gift, or not a job skill), LESSON_NOT_READY (its lesson is a later phase's), NO_JOB, TIER_LOW,
+// PATH_INVALID, LEVEL_LOW, QUEST_NEEDED, SKILL_KNOWN, NO_DRACHMA. o: { job (active), tier, path (the active job's), jobs (her
+// characters.jobs: { job: { tier, path, archived } }), level, done(questId), known, drachma }
+// Roy r37: another profession's skill may be learnt too (the shop asks first): by her standing in THAT profession (its tier
+// and path when she holds it as her second job; else job 1), never before she has a profession (NO_JOB)
 export function learnProblem(id, o) {
   const s = SOURCE[id];
   if (!s || !s.sold) return 'SKILL_NOT_SOLD';
   if (!s.open) return 'LESSON_NOT_READY';
-  if (o.job !== s.job) return 'JOB_NOT_ACTIVE';
-  if ((o.tier || 1) < s.tier) return 'TIER_LOW';
-  if (s.path && o.path !== s.path) return 'PATH_INVALID';
+  if (!o.job) return 'NO_JOB';
+  const row = o.job === s.job ? { tier: o.tier, path: o.path } : (o.jobs?.[s.job] && !o.jobs[s.job].archived ? o.jobs[s.job] : {});
+  if ((row.tier || 1) < s.tier) return 'TIER_LOW';
+  if (s.path && (row.path || null) !== s.path) return 'PATH_INVALID';
   if ((o.level || 1) < s.lvl) return 'LEVEL_LOW';
   if (s.quest && !o.done(s.quest)) return 'QUEST_NEEDED';
   if (o.known) return 'SKILL_KNOWN';

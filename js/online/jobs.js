@@ -346,6 +346,20 @@ export function installJobs(g, { ui, S = g.onlineStats } = {}) {
     return null;
   };
   J.lockText = (id) => { const k = J.skillLock(id); return k ? fmt(t(JX.lock[k]), { n: JOB_SKILLS[id]?.tier }) : ''; };
+  // Roy r37: "you can buy skills that aren't your profession's" (after the shop's question, jobshops.js / skillprof.js). Such a
+  // skill is hers: in the active job's kit (the shop shows it owned, the skills window lists it under "Other professions"),
+  // but locked there (skillLock 'job', as every other profession's skill), so it does not take a place on her bar; and it is
+  // filed in its own profession's kit when she holds that one (her second job), where a Switch Main finds it unlocked. A
+  // profession she takes later (the Second Oath) gets it back with the rest (jobsbeta.js returning). The server keeps it in
+  // every kit (20261122120000_cross_job_skills.sql).
+  J.fileSkill = (id) => {
+    const ov = JOB_SKILLS[id], j = job(); if (!H || !ov || !j || ov.job === j || g.staffWardrobe?.() || !H.skills.includes(id)) return false;
+    if (H.slots.includes(id)) H.slots = H.slots.map((s) => (s === id ? null : s));
+    if (H.ult === id) { H.ult = null; H.slots[3] = null; }
+    const k = kit[ov.job]; if (k && typeof k === 'object' && !k.archived) k.skills = [...new Set([...(Array.isArray(k.skills) ? k.skills : []), id])];
+    refreshAll(); g.autosave?.();
+    return true;
+  };
 
   // ---------------------------------------------------------------- job_advance: the first oath, a tier, the second oath
   // (Chiron and the job masters, phase 3, call these; jobsui.js's dev buttons and the tests too)

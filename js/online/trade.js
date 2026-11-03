@@ -45,7 +45,7 @@ export const NEVER = new Set(['drachma', 'lethe_water', 'val_dress', 'battle_dre
 const NO_KIND = new Set(['quest', 'key', 'coin']);
 export const TRADE_OK = new Set(['sun_shard', 'star_shard']); // quest-kind arrow materials Roy lets trade (29.10)
 const noTrade = (id) => (NO_KIND.has(ITEMS[id]?.kind) || String(id).startsWith('qi_')) && !TRADE_OK.has(id); // (qi_: a quest's own item, js/questitems.js)
-const ID_RE = /^[A-Za-z0-9_@.:-]{1,80}$/;
+const ID_RE = /^[A-Za-z0-9_@.:~^-]{1,80}$/; // (Roy r37: an Epic / Legendary piece ends in ^e / ^l, a forged weapon is f~...: tradeable too; 20261122120000_cross_job_skills.sql)
 
 export const TX = {
   trade: L('מסחר', 'Trade'), menu: L('מסחר', 'Trade'),

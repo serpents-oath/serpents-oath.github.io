@@ -70,9 +70,11 @@ export function installJobShops(g) {
     const g = this.g, econ = g.skillEcon;
     if (econ && (npc?.role === 'job_trainer' || npc?.role === 'priest') && String(key).startsWith('s:')) {
       const o = this.stock(npc).find((x) => x.key === key), src = o?.kind === 'skill' && SOURCE[o.id];
-      if (src && src.sold && src.src !== 'hall') { if (!o.can) return false; return econ.learn(o.id).then((r) => (r?.ok ? this.state(npc) : false)); }
+      if (src && src.sold && src.src !== 'hall') { if (!o.can) return false; return econ.learn(o.id).then((r) => { if (!r?.ok) return false; g.jobs?.fileSkill?.(o.id); return this.state(npc); }); }
     }
-    return buy0.call(this, npc, key);
+    const r = buy0.call(this, npc, key);
+    if (r && String(key).startsWith('s:')) g.jobs?.fileSkill?.(String(key).slice(2)); // Roy r37: another profession's skill goes where it works (jobs.js)
+    return r;
   };
   P.state = function (npc) {
     const r = state0.call(this, npc);
@@ -82,20 +84,29 @@ export function installJobShops(g) {
   return { ARROW_RECIPES };
 }
 
-// Roy r36: every offer of every shop online. A skill carries its profession's tag (skillprof.js), and one of another profession
-// (or a profession's skill before she has a profession) cannot be bought: `can` false, the note says why (her second job's
-// trainer keeps its own note: only while it is the active job). A weapon or off hand of her job carries its stat requirements
-// (jobs.js gearReqs: shown in the list, met plain and unmet red); bought, it waits in the satchel until she meets them.
+// Roy r36: every offer of every shop online. A skill carries its profession's tag (skillprof.js). Roy r37: one of another
+// profession is SOLD after a question: `profOther` (its tag red), a note that it is not of her profession, and `confirm` (the
+// dialog ui.js openShop shows before it buys); a profession's skill before she has a profession stays refused (`can` false,
+// the note says why). A weapon or off hand of her job carries its stat requirements (jobs.js gearReqs: shown in the list,
+// met plain and unmet red); bought, it waits in the satchel until she meets them.
 function decorate(g, out) {
   const P = g.skillProf, J = g.jobs;
   for (const o of out) {
     if (o.kind === 'skill' && P) {
       o.prof = P.tag(o.id);
       const b = P.block(o.id);
-      if (b) { o.can = false; o.profBlocked = b.code; if (!(o.note && J?.second === b.job)) o.note = b.text; }
+      if (b?.code === 'noJob') { o.can = false; o.profBlocked = b.code; o.note = b.text; }
+      else if (b?.code === 'otherProf') { o.profOther = b.code; if (!o.note) o.note = b.text; if (!o.owned) o.confirm = P.ask(o.id); }
     } else if ((o.kind === 'weapon' || o.kind === 'gear') && J?.gearReqs) o.reqs = J.gearReqs(o.id);
   }
   return out;
+}
+// her standing in a profession: the active one's tier and path, her second job's own, else job 1 and no path (Roy r37: another
+// profession's skills are bought by that profession's tier: its job-1 skills by anyone with a profession)
+function standing(g, j) {
+  const J = g.jobs, row = g.onlineStats?.jobs?.[j];
+  if (J?.active === j) return { tier: J.tier || 1, path: J.path || null };
+  return { tier: (row && !row.archived && row.tier) || 1, path: (row && !row.archived && row.path) || null };
 }
 
 // 16.2, and the skill economy (Roy 30.10, skillecon.js SOURCE): every skill of the hall's job that is paid for
@@ -108,7 +119,9 @@ function questNote(src) {
 }
 function trainer(g, npc) {
   const H = g.hero, J = g.jobs, j = npc.job, staff = isStaff(), out = []; // (Roy r36: staff buy every job's skills, of every tier)
-  const mine = J?.active === j || staff, tier = staff ? 5 : mine ? J.tier : 0, path = staff ? null : mine ? J.path : null;
+  // Roy r37: with a profession she buys at every hall: another profession's skills by her standing in it (standing: job 1
+  // unless it is her second job), after the shop's question (decorate); before a profession, nothing here (the first oath first)
+  const mine = !!J?.active || staff, st = standing(g, j), tier = staff ? 5 : mine ? st.tier : 0, path = staff ? null : mine ? st.path : null;
   const done = (q) => !!g.quests?.done?.has(q);
   for (const [id, ov] of Object.entries(JOB_SKILLS)) {
     const s = SKILLS[id], src = SOURCE[id]; if (ov.job !== j || !s || !src) continue; // (phase 6: a skill the table marks as new is sold once it is in the game: jobt1.js adds the first tier's)
@@ -116,7 +129,7 @@ function trainer(g, npc) {
     if (j === 'mage' && ov.path && path && ov.path !== path) continue; // her path's and the shared ones (a mage still on job 1 sees both)
     const own = H.skills.includes(id), lvl = src.lvl;
     let note = null, can;
-    if (!mine) { note = J?.active ? L('רק למי שזה המקצוע הפעיל שלה', 'Only while this is your active job') : L('קודם להישבע שבועה ראשונה', 'Swear your first oath first'); can = false; }
+    if (!mine) { note = L('קודם להישבע שבועה ראשונה', 'Swear your first oath first'); can = false; }
     else if (src.tier > tier) { note = L(`דורש עבודה ${src.tier}`, `Needs job ${src.tier}`); can = false; }
     else if (src.src === 'priest') { const c = placeName(src.city); note = L3(`מלמד אותו רק הכוהן של ${c.he}`, `Only the priest of ${c.en} teaches it`, `Solo el sacerdote de ${c.es || c.en} la enseña`); can = false; }
     else if (!src.open) { note = L3('השיעור שלו יגיע בעדכון הבא', 'Its lesson comes in a later update', 'Su lección llegará en una próxima actualización'); can = false; }
@@ -128,15 +141,18 @@ function trainer(g, npc) {
   }
   return out.sort((a, b) => a.tier - b.tier || a.min - b.min);
 }
-// the skill economy (Roy 30.10, proposal 2.2): this town's priest teaches her active job's one skill of skillecon.js PRIESTS, x3
+// the skill economy (Roy 30.10, proposal 2.2): this town's priest teaches his skill of skillecon.js PRIESTS, x3 (Roy r37: to any
+// profession, by her standing in its own; another profession's asks first)
 function priestOffers(g, npc) {
   const H = g.hero, J = g.jobs, out = [];
+  if (!J?.active) return out; // (a profession's skills wait for a profession: jobtree.js profBlockCode 'noJob')
   for (const id of Object.keys(PRIESTS)) {
-    const src = SOURCE[id], s = SKILLS[id]; if (!src || !s || src.city !== npc.place || J?.active !== src.job) continue;
-    if (src.path && J.path && src.path !== J.path) continue;
+    const src = SOURCE[id], s = SKILLS[id]; if (!src || !s || src.city !== npc.place) continue; // Roy r37: every profession's (another's asks first: decorate)
+    const st = standing(g, src.job);
+    if (src.path && st.path && src.path !== st.path) continue;
     const own = H.skills.includes(id);
     let note = null, can;
-    if ((J.tier || 1) < src.tier) { note = L(`דורש עבודה ${src.tier}`, `Needs job ${src.tier}`); can = false; }
+    if ((st.tier || 1) < src.tier) { note = L(`דורש עבודה ${src.tier}`, `Needs job ${src.tier}`); can = false; }
     else if (src.lvl > H.level) note = lvLine(src.lvl);
     const o = { key: 's:' + id, id, kind: 'skill', name: s.name, desc: s.desc, icon: iconFor(id), rarity: 'epic', mana: s.mana, cd: s.cd, price: [coin(src.price)], owned: own, min: src.lvl, note, tier: src.tier, src: 'priest' };
     o.can = can !== false && !own && H.count('drachma') >= src.price && (H.noLocks || src.lvl <= H.level);

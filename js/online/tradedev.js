@@ -20,7 +20,7 @@ export const UNTRADEABLE = ['achilles_spear', 'arcadian_hide', 'ares_bronze', 'a
 const err = (code) => Object.assign(new Error(code), { code });
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-const ID_RE = /^[A-Za-z0-9_@.:-]{1,80}$/;
+const ID_RE = /^[A-Za-z0-9_@.:~^-]{1,80}$/; // (Roy r37: an Epic / Legendary piece ends in ^e / ^l, a forged weapon is f~...: tradeable too; 20261122120000_cross_job_skills.sql)
 
 // an offer, checked and in its one shape (as private.trade_norm)
 export function tradeNorm(o) {

@@ -58,6 +58,10 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
     const cats = jobTree(job).map((b) => ({ ...b }));
     const common = (H.skills || []).filter((id) => SKILLS[id] && !JOB_SKILLS[id] && !SKILLS[id].mount && !SKILLS[id].switchMain);
     if (common.length) cats.push({ id: 'common', name: TX.common, color: '#d29a3a', icon: 'star', blurb: TX.commonBlurb, group: null, cols: Math.min(6, common.length), nodes: common.map((id, i) => ({ id, branch: 'common', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
+    // Roy r37: another profession's skills she bought (jobshops.js asks first): a tab of their own, locked until that profession
+    // is her active job (jobs.js skillLock 'job'), each saying whose it is
+    const foreign = (H.skills || []).filter((id) => SKILLS[id] && JOB_SKILLS[id] && JOB_SKILLS[id].job !== job), isForeign = (id) => foreign.includes(id);
+    if (foreign.length) cats.push({ id: 'otherprof', name: TX.otherProf, color: '#c0563a', icon: 'lock', blurb: TX.otherProfBlurb, group: null, cols: Math.min(6, foreign.length), nodes: foreign.map((id, i) => ({ id, branch: 'otherprof', col: i % 6, row: Math.floor(i / 6), req: [], tier: 0 })) });
     const all = cats.flatMap((b) => b.nodes), node = (id) => all.find((n) => n.id === id) || null;
     const extra = all.filter((n) => !SKILLS[n.id]).map((n) => {
       const ov = JOB_SKILLS[n.id]; if (!icons[n.id]) icons[n.id] = iconFor(n.id);
@@ -65,10 +69,11 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
     });
     const O = { job, tier, path, level: H.level, has, exists };
     const lock = (id) => J.skillLock?.(id) || null;
-    const state = (id) => (JOB_SKILLS[id] ? jobNodeState(id, O) : has(id) ? 'learned' : 'soon');
+    const state = (id) => (isForeign(id) ? 'tier' : JOB_SKILLS[id] ? jobNodeState(id, O) : has(id) ? 'learned' : 'soon');
     const cls = (s) => (s === 'tier' ? 'level tier' : s);
     const stateText = (id) => {
       const s = state(id), ov = JOB_SKILLS[id];
+      if (isForeign(id)) return fmt(t(TX.otherProfState), { p: t(JOB_NAME[ov.job][body()]) });
       if (s === 'learned') { const k = lock(id); return k === 'weapon' || k === 'arrows' ? `${t(TX.state.learned)} · ${J.lockText(id)}` : t(TX.state.learned); }
       if (s === 'level') return fmt(t(TX.state.level), { n: ov.lvl });
       if (s === 'tier') return ov.path && !path && ov.tier <= tier + 1 && tier < 2 ? fmt(t(TX.state.pathPick), { p: t(PATH_NAME[ov.path]) }) : fmt(t(TX.state.tier), { n: ov.tier, title: tierTitle(job, ov.tier, ov.path || path) });
@@ -77,14 +82,14 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
       return t(TX.state.ready);
     };
     const reqHtml = (id) => {
-      const ov = JOB_SKILLS[id]; if (!ov) return '';
+      const ov = JOB_SKILLS[id]; if (!ov || isForeign(id)) return '';
       const okT = tier >= ov.tier, okL = H.level >= ov.lvl, okP = !ov.path || ov.path === path;
       const chip = (ok, txt) => `<span class="rq${ok ? ' ok' : ''}"><span dir="auto">${esc(txt)}</span></span>`;
       const n = node(id), up = n?.req?.[0] && (SKILLS[n.req[0]]?.name || JOB_SKILLS[n.req[0]]?.name);
       return `<div class="sreq jreq"><span>${esc(t(TX.needs))}:</span>${chip(okT, fmt(t(TX.rqTier), { n: ov.tier, title: tierTitle(job, ov.tier, ov.path || path) || t(JOB_NAME[job][body()]) }))}${chip(okL, fmt(t(TX.rqLevel), { n: ov.lvl }))}${job === 'mage' ? chip(okP, ov.path ? fmt(t(TX.rqPath), { p: t(PATH_NAME[ov.path]) }) : t(TX.bothPaths)) : ''}</div>${up ? `<p class="jafter">${esc(fmt(t(TX.after), { x: t(up) }))}</p>` : ''}`;
     };
     const whereHtml = (id) => {
-      if (has(id) && state(id) === 'learned') return '';
+      if (isForeign(id) || (has(id) && state(id) === 'learned')) return '';
       const src = g.skillEcon?.source?.(id); if (!src) return '';
       const line = fmt(t(SRC_TEXT[src.src] || SRC_TEXT.lesson), { city: cityName(src.city) });
       return `<p class="note">${esc(t(TX.where))}: ${esc(line)}${src.price ? ` · <span dir="ltr">${esc(src.price)}</span> ₯` : ''}</p>`;
@@ -95,7 +100,7 @@ export function installJobTree(g, { ui, J = g.jobs } = {}) {
       level: (id) => JOB_SKILLS[id]?.lvl || SKILLS[id]?.unlock || 1,
       lvText: (id) => { const ov = JOB_SKILLS[id]; return ov ? `${t(TX.tierShort).replace('{n}', ov.tier)} · ${t(TX.lv)} ${ov.lvl}` : ''; },
       groupName: (gid) => t(GROUP_NAME[gid] || ''),
-      rowLabel: (r, b) => { const tr = r + 1; if (b.id === 'common') return ''; const ttl = tierTitle(job, tr, b.group || (job === 'mage' ? path : null)); return `${fmt(t(TX.tierRow), { n: ROMAN[tr] || tr })}${ttl ? ' · ' + ttl : ''}`; },
+      rowLabel: (r, b) => { const tr = r + 1; if (b.id === 'common' || b.id === 'otherprof') return ''; const ttl = tierTitle(job, tr, b.group || (job === 'mage' ? path : null)); return `${fmt(t(TX.tierRow), { n: ROMAN[tr] || tr })}${ttl ? ' · ' + ttl : ''}`; },
     };
   };
   // ---- STAFF: every skill, by profession and then by job (no tabs, one list); the skills of no profession last
