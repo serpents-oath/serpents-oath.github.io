@@ -106,7 +106,7 @@ const INTRO = {
 // (the skills owner's 'charge'; without it the list is three). Her savings cover exactly what is left on the list (story.js
 // sets the purse when the morning starts). Each item is bought once and put on at the stall; nothing else in those
 // three shops can be bought until the list is done (so she can't spend the sword's money on a second dress and be stuck).
-// Each tutorial seller wears a "?" (npc.tutSign, drawn by ui.js) until all of theirs is bought, and the first time she
+// Each tutorial seller wears a "!" (npc.tutSign, drawn by quests.js and maps.js) until all of theirs is bought, and the first time she
 // steps up to one, the seller says what to buy in a dialogue line before the shop opens.
 // State, saved in g.flags.tutShop: {place, want: [item], got: {item: 1}, said: {role: 1}, skill, done, v: 2}.
 export const TUT_ITEMS = {

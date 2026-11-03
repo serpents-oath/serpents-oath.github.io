@@ -1158,7 +1158,14 @@ export class Quests {
   }
   // ------------------------------------------------------------ who is who
   storyOpen() { const s = this.g.story; return !!s && s.ch !== 'prologue'; }
-  roleIn(npc, who) { return npc.S?.folk?.some((f) => f.role === who.role) ? who.role : 'elder'; }
+  // a town without the giver's trade has its elder stand in for her. Only for a townsfolk trade: a giver no town has (the
+  // jobs' Chiron and the masters, js/online/jobquests.js) is never stood in for (Roy 3.11: Elaia's elder wore the mark of
+  // Chiron's quests, and the tracker's way back to "the giver" led to the elder, who has nothing to do with them)
+  folkRole(role) {
+    if (!this.folkRoles?.size) { const R = new Set(); for (const S of [...(this.g.poiTowns || []), ...(this.g.poiHamlets || [])]) for (const f of S.folk || []) R.add(f.role); this.folkRoles = R; }
+    return this.folkRoles.has(role);
+  }
+  roleIn(npc, who) { return npc.S?.folk?.some((f) => f.role === who.role) || !this.folkRole(who.role) ? who.role : 'elder'; }
   isWho(npc, who) { return !!who && npc.place === who.place && npc.role === this.roleIn(npc, who) && (npc.f?.i ?? 0) === 0; }
   available(q) {
     const H = this.g.hero;
@@ -1201,18 +1208,19 @@ export class Quests {
     npc.onTalk = () => this.talk(npc);
     this.markNpc(npc);
   }
-  // round 33 (Roy): what floats over a quest-giver's head (and marks her on the map): '?' when she has a quest V can take,
-  // '!' when V has something to hand in or a delivery to make here, nothing while a quest of hers is under way and not
-  // ready (questSign 'wait': the tracker carries it), a dim '?' with the level when the next one is still above V.
+  // round 33 (Roy): what floats over a quest-giver's head (and marks her on the map). MapleStory's way (Roy, 3.11: "swap
+  // the question marks and the exclamation marks: a question mark is when you completed the quest"): '!' when she has a
+  // quest V can take, '?' when V has something to hand in or a delivery to make here, a still grey '?' while a quest of
+  // hers is under way and not ready (questSign 'wait'), a dim '!' with the level when the next one is still above V.
   // questMark stays "something to do here now" (it hides the trade badge, poi.js).
   markNpc(npc) {
     let m = false, sign = null, lock = 0;
     for (const q of Q) {
       const s = this.step(q), mine = this.isWho(npc, q.giver);
-      if (s && s.k === 'return' && mine) { m = true; sign = '!'; }
-      else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; sign = '!'; }
+      if (s && s.k === 'return' && mine) { m = true; sign = '?'; }
+      else if (s && s.k === 'talk' && this.isWho(npc, s.who)) { m = true; sign = '?'; }
       else if (s && mine) { if (!sign) sign = 'wait'; }
-      else if (this.available(q) && mine) { m = true; if (sign !== '!') sign = '?'; }
+      else if (this.available(q) && mine) { m = true; if (sign !== '?') sign = '!'; }
       else if (mine && this.soon(q) && (!lock || needOf(q) < lock)) lock = needOf(q);
     }
     if (sign === 'wait' && lock) sign = null;
@@ -1240,7 +1248,7 @@ export class Quests {
         }
       }
       for (const q of Q) { // a nudge
-        if (this.act[q.id] && this.isWho(npc, q.giver)) { await S.say(npc.key, q.remind); return; }
+        if (this.act[q.id] && q.remind && this.isWho(npc, q.giver)) { await S.say(npc.key, q.remind); return; } // (a quest with no reminder line, the jobs' own: nothing to nudge with)
       }
       const q = Q.find((x) => this.available(x) && this.isWho(npc, x.giver));
       if (q) {
@@ -1321,7 +1329,7 @@ export class Quests {
   track(id, guide = 'step') {
     if (id === 'story') { this.follow = false; return true; } // the story always has its arrow: this only puts the yellow one away
     if (!this.act[id]) return false;
-    this.tracked = id; this.follow = true; this.guide = guide === 'giver' ? 'giver' : 'step'; return true;
+    this.tracked = id; this.follow = true; this.guide = guide === 'giver' && !BY[id]?.noReturn ? 'giver' : 'step'; return true; // (a quest that never goes back to its giver has no way back to show)
   }
   // a step's anchor in the world: a chest, a shrine, an offering spot, a lost thing, a place to look at.
   // The first step keeps the quest's own key (older saves); later steps get their own.
@@ -1438,9 +1446,10 @@ export class Quests {
     if (s?.k === 'collect' && this.g.hero.count(s.item) >= s.n) this.advance(q);
   }
   // ------------------------------------------------------------ the marks in the world (round 33, Roy; marks.js)
-  // a gold '?' / '!' or a dim '?'+level bobbing over each quest-giver near V, and the followed quest's next spot under the
-  // big gold "go here" mark: the quest's own, beside the story's, never instead of it. A followed quest that leads to a
-  // person (a delivery, the way back) shows no ground mark: her '!' marks her, from further off.
+  // a gold '!' (to take) / '?' (to hand in), a still grey '?' (under way) or a dim '!'+level over each quest-giver near V,
+  // and the followed quest's next spot under the big gold "go here" mark: the quest's own, beside the story's, never
+  // instead of it. A followed quest that leads to a person (a delivery, the way back) shows no ground mark: her '?' marks
+  // her, from further off.
   drawSigns(dt) {
     const g = this.g, p = g.player; if (!g.scene || !p) return;
     const show = !g.cutscene && g.state === 'play' && !p.dead && !g.world?.realm;
@@ -1449,8 +1458,8 @@ export class Quests {
     const near = [];
     if (show) for (const v of g.villagers?.values?.() || []) {
       if (v.pos === tg) tgWho = v;
-      if (v.tutSign || !v.questSign || v.questSign === 'wait' || v.hidden || !v.rig?.root?.visible) continue;
-      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (v.pos === tg ? 120 : 56)) near.push([d, v, v.questSign, v.pos]);
+      if (v.tutSign || !v.questSign || v.hidden || !v.rig?.root?.visible) continue;
+      const d = Math.abs(v.pos.x - p.pos.x) + Math.abs(v.pos.z - p.pos.z); if (d < (v.pos === tg ? 120 : v.questSign === 'wait' ? 30 : 56)) near.push([d, v, v.questSign, v.pos]);
     }
     // round 23 (Roy): the tutorial's sellers (story.js sets npc.tutSign until V buys there) wear a '!' from further off
     // (a story errand: round 33), over the temple door when the priest keeps shop inside; only those, never every seller
@@ -1462,11 +1471,11 @@ export class Quests {
     const t0 = g.time || 0, yaw = g.cam?.yawCur ?? Math.PI / 4, H = (this.heads ||= new HeadMarks(10));
     H.begin();
     for (const [, v, kind, at] of near) {
-      // above the head, and a trade's dim '?' above her gold talk diamond (main.js); a priest inside her temple: over the
+      // above the head, and a trade's dim mark above her gold talk diamond (main.js); a priest inside her temple: over the
       // spot at the door where her diamond floats
       let head = v.inside && v.badge ? v.badge.position.y + .35 : (v.pos.y || g.world.ground(v.pos.x, v.pos.z)) + 2.55 * (v.rig?.s?.scale || 1) - .05;
       if (!v.inside && g.overRoof) head = g.overRoof(v, at.x, at.z, head); // v31 (Roy): over a stall's roof, not up through it
-      H.put(g.scene, kind, at.x, head + (v.badgeOn && kind === 'lock' ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null); // turned the way she looks (Roy)
+      H.put(g.scene, kind, at.x, head + (v.badgeOn && (kind === 'lock' || kind === 'wait') ? .4 : 0), at.z, t0, yaw, kind === 'lock' ? v.questLvl : 0, at.x * .7, at === v.pos && v.rig?.root ? v.rig.root.rotation.y : null); // turned the way she looks (Roy)
     }
     H.end();
     const goal = (this.goal ||= new GoalMark()), on = !!tg && !tgWho && dd > 2.4 && dd < 90;
@@ -1548,7 +1557,7 @@ export class Quests {
   markTarget() {
     if (!this.follow || !this.tracked || !this.act[this.tracked]) return null;
     const q = BY[this.tracked];
-    const tg = this.guide === 'giver' ? this.giverAt(q) : this.targetOf(q);
+    const tg = this.guide === 'giver' && !q.noReturn ? this.giverAt(q) : this.targetOf(q);
     return tg && !tg.inside ? tg : null;
   }
   stepText(q) {
@@ -1593,7 +1602,7 @@ export class Quests {
       const q = BY[id], s = this.step(q), on = id === this.tracked && this.follow;
       return {
         id, title: q.title, text: this.stepText(q), progress: this.progressOf(q), tracked: on, night: !!s?.night,
-        giver: this.act[id].giver || L('נותן המשימה', 'the quest giver'), giverPlace: P(q.giver.place)?.name || null,
+        giver: this.act[id].giver || L('נותן המשימה', 'the quest giver'), giverPlace: P(q.giver.place)?.name || null, back: !q.noReturn, // (back false: no way back to show for a quest that never goes back)
         toGiver: on && this.guide === 'giver', ready: s?.k === 'return', steps: this.stepsOf(q),
       };
     });
@@ -1613,26 +1622,30 @@ export class Quests {
     for (const id of this.done) { const q = BY[id]; if (q) out.push({ id, title: q.title, text: q.offer, done: true, reward: this.rewardView(q) }); }
     return out;
   }
-  // the map's quest marks (round 22, Roy): '!' where an open quest leads (the followed one rides the minimap's rim),
-  // '?' on a giver with a quest V can take (a quest still above her level is not shown: Roy, 27.10)
+  // the map's quest marks (round 22, Roy; MapleStory's way since 3.11): '?' ('qturn') on the person an open quest leads
+  // back to (a hand-in, a delivery), '!' ('quest') where the followed quest's step is (it rides the minimap's rim), '!'
+  // ('qoffer') on a giver with a quest V can take (a quest still above her level is not shown: Roy, 27.10)
   mapMarkers() {
     const g = this.g, out = [], seen = new Set();
     for (const id of Object.keys(this.act)) {
       const q = BY[id], tg = this.targetOf(q); if (!tg) continue;
       const on = id === this.tracked && this.follow, s = this.step(q);
-      // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('!')
-      if (!on && s?.k !== 'return' && s?.k !== 'talk') continue;
-      out.push({ id: 'q_' + id, kind: 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && (this.guide !== 'giver') });
+      // round 33: a quest under way shows on the map only as the followed goal, or once it leads to a person ('?')
+      const turn = s?.k === 'return' || s?.k === 'talk';
+      if (!on && !turn) continue;
+      out.push({ id: 'q_' + id, kind: turn ? 'qturn' : 'quest', x: tg.x, z: tg.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: on, qnext: on && (this.guide !== 'giver') });
     }
-    if (this.follow && this.guide === 'giver' && this.act[this.tracked]) {
+    if (this.follow && this.guide === 'giver' && this.act[this.tracked] && !BY[this.tracked]?.noReturn) {
       const q = BY[this.tracked], at = this.giverAt(q);
-      if (at) out.push({ id: 'qg_' + q.id, kind: 'quest', x: at.x, z: at.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: true, qnext: true });
+      const same = at && out.find((m) => m.id === 'q_' + q.id && Math.hypot(m.x - at.x, m.z - at.z) < 1); // (on her way back the step's mark is the giver's: one mark, not two)
+      if (same) Object.assign(same, { tracked: true, qnext: true });
+      else if (at) out.push({ id: 'qg_' + q.id, kind: this.step(q)?.k === 'return' ? 'qturn' : 'qwait', x: at.x, z: at.z, name: t(q.title), sub: t(this.stepText(q) || ''), known: true, tracked: true, qnext: true });
     }
     // a giver: the mark stands on her once she is about; from far away it marks her town (one mark a town: a quest she
     // can take wins over one she can't yet). Close by with no giver in sight there is nothing to point at, so no mark.
     const me = g.player?.pos;
     // Roy, 27.10: a quest above her level is not on the map at all; its mark appears when she reaches the level
-    // (the grey '?' with a level, 'qlock', is no longer drawn)
+    // (the dim '!' with a level, 'qlock', is no longer drawn)
     const offers = Q.filter((q) => this.available(q));
     for (const q of offers) {
       const pl = P(q.giver.place); if (!pl || !g.discovered?.has(q.giver.place)) continue;
@@ -1640,7 +1653,7 @@ export class Quests {
       const n = this.npcFor(q.giver), far = !me || Math.hypot(me.x - pl.x, me.z - pl.z) > 300;
       const at = n && !n.hidden && n.pos ? n.pos : far ? pl : null, key = n && !n.hidden ? n.key || q.giver.place + ':' + q.id : q.giver.place;
       if (!at || seen.has(key) || (!n && seen.has(q.giver.place))) continue;
-      if (n && (n.questSign === '!' || n.questSign === 'wait')) continue; // her own open quest marks her already
+      if (n && (n.questSign === '?' || n.questSign === 'wait')) continue; // her own open quest marks her already
       seen.add(key); seen.add(q.giver.place);
       out.push({ id: 'qa_' + key, kind: lock ? 'qlock' : 'qoffer', lvl: lock ? q.lvl : 0, x: at.x, z: at.z, name: t(TXQ.where(q)), sub: lock ? `${t(TXQ.recLvl(q.lvl))} · ${t(pl.name)}` : t(pl.name), known: true });
     }
