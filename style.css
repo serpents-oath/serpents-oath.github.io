@@ -2931,9 +2931,14 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-tag { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .rt-stack { position: absolute; left: 0; bottom: 0; width: max-content; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
 .rt-name {
-  display: block; white-space: nowrap; font: 600 13px/1.15 var(--font-body); color: var(--parch-hi); letter-spacing: .02em; opacity: .9;
-  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 0 2px 0 rgba(20, 8, 30, .45);
+  display: block; white-space: nowrap; font: 700 15px/1.15 var(--font-body); color: var(--parch-hi); letter-spacing: .03em;
+  /* Roy 3.11 ("make the name read a bit better"): bold and a size up (17px on a 1080-line screen), a full one-pixel rim
+     with a drop under it (the monsters' names wear the same, entities.js TAG_INK) */
+  text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018, 1px 1px 0 #1c1018, -1px 1px 0 #1c1018, 1px -1px 0 #1c1018, -1px -1px 0 #1c1018,
+    0 2px 0 #1c1018, 1px 2px 0 #1c1018, -1px 2px 0 #1c1018, 0 3px 2px rgba(20, 8, 30, .55);
 }
+@media (min-height: 900px) { .rt-name { font-size: 16px; } }
+@media (min-height: 1040px) { .rt-name { font-size: 17px; } }
 .rt-tag.me:not(.guilded) .rt-line { display: none; } /* (over me: only my bubble; my name only beside my guild's emblem) */
 .rt-line { display: flex; align-items: center; gap: 4px; }
 .rt-emb { flex: none; width: 16px; height: 16px; border-radius: 3px; background: center / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: 0 0 0 1.5px #1c1018, 0 0 0 2.5px rgba(246, 214, 122, .5); }
@@ -2941,10 +2946,10 @@ html[lang="he"] #skillwin .ultband span { font: 600 12px/1 var(--font-body); let
 .rt-guild { font: 600 11px/1 var(--font-body); color: var(--parch-2); white-space: nowrap; opacity: .85; text-shadow: 1px 0 0 #1c1018, -1px 0 0 #1c1018, 0 1px 0 #1c1018, 0 -1px 0 #1c1018; }
 .rt-guild::before { content: "· "; }
 .rt-tag.party .rt-name { color: #b9f0a8; }
-.rt-hp.low i { background: linear-gradient(#ff8a6a 0 1px, var(--hp-hi) 1px); }
-.rt-hp { width: 48px; height: 6px; margin-top: 2px; background: var(--hp-dk); border: 1px solid #1c1018; border-radius: var(--rad-pip, 2px); overflow: hidden; }
-.rt-hp i { display: block; height: 100%; background: linear-gradient(var(--hp-hi) 0 1px, var(--hp) 1px); transition: width .2s linear; }
-.rt-tag:not(.party) .rt-hp { width: 36px; height: 4px; opacity: .72; border-color: rgba(28, 16, 24, .8); } /* Roy 28.10: every player's life, quieter than a party member's */
+.rt-hp.low i { background: linear-gradient(#ff8a6a 0 2px, var(--hp-hi) 2px); }
+.rt-hp { width: 72px; height: 9px; margin-top: 3px; /* (Roy 3.11: the bars over heads 50% larger: 48 x 6 -> 72 x 9) */ background: var(--hp-dk); border: 1px solid #1c1018; border-radius: var(--rad-pip, 2px); overflow: hidden; }
+.rt-hp i { display: block; height: 100%; background: linear-gradient(var(--hp-hi) 0 2px, var(--hp) 2px); transition: width .2s linear; }
+.rt-tag:not(.party) .rt-hp { width: 54px; height: 6px; opacity: .72; border-color: rgba(28, 16, 24, .8); } /* Roy 28.10: every player's life, quieter than a party member's */
 .rt-bub {
   position: relative; width: max-content; max-width: 196px; margin-bottom: 7px; padding: 3px 8px 4px; border-radius: 6px;
   font: 500 13px/1.3 var(--font-body); color: var(--ink); background: rgba(245, 236, 214, .93); border: 2px solid var(--night);

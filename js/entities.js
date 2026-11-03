@@ -15,6 +15,7 @@ import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
 import { sightOf, HP_MUL, provoke, angry, leashOf } from './online/mobs.js'; // BETA ONLINE: under level 30 no fight by sight (one switch there: MOB_RULES); monsters' HP x1.5 (HP_MUL)
+import { markPass } from './mobmarks.js'; // Roy 3.11: the monsters a kill / hunt quest asks for are marked
 import { bladeAt, HIT_TINT } from './hitfx.js'; // v31b (Roy 27.10): a blow's effect on a monster, at the contact point (campaign + online)
 
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
@@ -677,20 +678,24 @@ export function registerMonsters(MONSTERS = {}) {
 }
 
 // a little parchment HP plate above each monster: frame, red fill, level
+// (Roy 3.11: "enlarge the HP bar by 50% so it looks nice": 1.6 x .4 m -> 2.4 x .6 m, and drawn at 72 x 18 texels instead of
+// 48 x 12 scaled up, so its pixels stay the size of the scene's own; the same frame, a fuller bar with a two-texel highlight)
+export const PLATE = { w: 72, h: 18, sx: 2.4, sy: .6, lift: .45 };
 function plate(lvl, elite) {
-  const c = document.createElement('canvas'); c.width = 48; c.height = 12;
+  const W = PLATE.w, H = PLATE.h, c = document.createElement('canvas'); c.width = W; c.height = H;
   const tex = new THREE.CanvasTexture(c); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, fog: false }));
-  sp.scale.set(1.6, .4, 1); sp.renderOrder = 20;
+  sp.scale.set(PLATE.sx, PLATE.sy, 1); sp.renderOrder = 20;
   const draw = (k) => {
-    const x = c.getContext('2d'); x.clearRect(0, 0, 48, 12);
-    x.fillStyle = elite ? '#e8b840' : '#2a1d14'; x.fillRect(0, 2, 48, 9);
-    x.fillStyle = '#1a120c'; x.fillRect(12, 3, 35, 7);
-    x.fillStyle = '#5a1414'; x.fillRect(13, 4, 33, 5);
-    x.fillStyle = '#bd2b2b'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 5);
-    x.fillStyle = '#e65a4a'; x.fillRect(13, 4, Math.round(33 * Math.max(0, k)), 1);
-    x.fillStyle = '#e7ddc4'; x.fillRect(1, 3, 10, 7);
-    x.fillStyle = '#2a1d14'; x.font = 'bold 7px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(lvl), 6, 7); // (under the sharp page-text level, levelPass; shows only when that is off)
+    const x = c.getContext('2d'), f = Math.round(51 * Math.max(0, Math.min(1, k))); x.clearRect(0, 0, W, H);
+    x.fillStyle = elite ? '#e8b840' : '#2a1d14'; x.fillRect(0, 2, 72, 15); // frame (rows 2..16)
+    x.fillStyle = '#1a120c'; x.fillRect(18, 3, 53, 13); // the bar's well
+    x.fillStyle = '#5a1414'; x.fillRect(19, 4, 51, 11); // what is lost
+    x.fillStyle = '#bd2b2b'; x.fillRect(19, 4, f, 11); // what is left
+    x.fillStyle = '#e65a4a'; x.fillRect(19, 4, f, 2); // its lit top
+    x.fillStyle = '#8e1c1c'; x.fillRect(19, 13, f, 2); // its shaded foot
+    x.fillStyle = '#e7ddc4'; x.fillRect(1, 3, 16, 13); // the level box (cols 1..16)
+    x.fillStyle = '#2a1d14'; x.font = 'bold 11px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(lvl), 9, 10); // (under the sharp page-text level, levelPass; shows only when that is off)
     tex.needsUpdate = true;
   };
   draw(1);
@@ -707,6 +712,10 @@ function plate(lvl, elite) {
 // has moved for the frame, so the tags never trail the monsters.
 let BEST = null; import('./bestiary.js').then((B) => { BEST = B.BESTIARY; }).catch(() => {});
 const TAGS = { el: null, pool: [], scene: null }, tagV = new THREE.Vector3(), TAG_NEAR = 9, TAG_FAR = 20, TAG_MAX = 5;
+// Roy 3.11: the name's size from the screen's height (15 px up to 720 lines, 17 at 1080) and its rim: a hard one-pixel
+// outline all round, a second ring on the diagonals' outside and a drop below, so it holds on grass, sand and snow alike
+export const tagFont = (H) => 15 + Math.round(Math.max(0, Math.min(2, (H - 720) / 180)));
+const TAG_INK = ['1px 0', '-1px 0', '0 1px', '0 -1px', '1px 1px', '-1px 1px', '1px -1px', '-1px -1px'].map((o) => o + ' 0 #140d08').join(',') + ',0 2px 0 #140d08,1px 2px 0 #140d08,-1px 2px 0 #140d08,0 3px 2px rgba(8,5,3,.55)';
 const tagName = (e) => { if (e.title) return t(e.title); const n = BEST?.[e.type]?.name || e.T.name || e.B?.name; return n ? t(n) : ''; }; // round 33: a leader's title
 function hookTags(g) {
   if (TAGS.scene === g.scene || !g.scene || typeof document === 'undefined') return;
@@ -721,7 +730,7 @@ function tagPass(g, cam) {
     TAGS.el.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:9';
     host.insertBefore(TAGS.el, host.firstChild); // under the HUD, the dialogue and the menus
   }
-  const p = g.player, ui = g.ui || {}, used = [];
+  const p = g.player, ui = g.ui || {}, used = [], fs = tagFont(innerHeight);
   const on = g.state === 'play' && p && !p.dead && !g.cutscene && !g.paused && !ui.mapOpen && !ui.invOpen && !ui.questOpen && !(ui.speaker && ui.speaker !== 'none');
   if (on) {
     const cand = [];
@@ -731,36 +740,39 @@ function tagPass(g, cam) {
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z); if (d < TAG_FAR) cand.push([d - (e.elite ? 4 : 0), e, d]);
     }
     cand.sort((a, b) => a[0] - b[0]);
-    const W = innerWidth, H = innerHeight;
+    const W = innerWidth, H = innerHeight, cw = fs * .56;
     for (const [, e, d] of cand) {
       if (used.length >= TAG_MAX) break;
       const name = tagName(e); if (!name) continue;
       // just over the hp plate (or where it would be): the plate's own height formula (updateBar), plus its half-height
-      const top = e.pos.y + (e.hop || 0) + ((e.T.height || 2) + (e.rig.lift || 0)) * (e.elite ? 1.25 : 1) * (e.boss ? 1.2 : 1) + (e.bar?.visible ? .62 : .4);
+      const top = e.pos.y + (e.hop || 0) + ((e.T.height || 2) + (e.rig.lift || 0)) * (e.elite ? 1.25 : 1) * (e.boss ? 1.2 : 1) + (e.bar?.visible ? PLATE.lift + PLATE.sy / 2 + .07 : .5); // (Roy 3.11: over the larger plate)
       tagV.set(e.pos.x, top, e.pos.z).project(cam); if (tagV.z > 1 || tagV.z < -1) continue;
       const x = (tagV.x * .5 + .5) * W, y = (-tagV.y * .5 + .5) * H; if (x < -60 || x > W + 60 || y < 0 || y > H + 20) continue;
-      const w = name.length * 6.8 + 16, box = [x - w / 2, y - 15, x + w / 2, y];
+      const w = name.length * cw + 18, box = [x - w / 2, y - fs - 4, x + w / 2, y];
       if (used.some((u) => box[0] < u.b[2] && box[2] > u.b[0] && box[1] < u.b[3] + 2 && box[3] + 2 > u.b[1])) continue; // on top of a nearer one
       if (used.some((u) => u.name === name && Math.hypot(u.x - x, u.y - y) < 150)) continue; // a pack wears its name once
       used.push({ e, d, x, y, name, b: box });
     }
   }
   levelPass(g, cam);
+  markPass(g, cam, on, PLATE.lift + PLATE.sy / 2); // (Roy 3.11: the arrow over a monster a quest asks for, mobmarks.js)
   for (let i = 0; i < Math.max(used.length, TAGS.pool.length); i++) {
     let s = TAGS.pool[i];
-    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:1px 0 0 #1a120c,-1px 0 0 #1a120c,0 1px 0 #1a120c,0 -1px 0 #1a120c,1px 1px 0 #1a120c,-1px 1px 0 #1a120c,1px -1px 0 #1a120c,-1px -1px 0 #1a120c,0 2px 0 rgba(10,6,4,.5)'; TAGS.el.appendChild(s); TAGS.pool.push(s); }
+    if (!s) { if (i >= used.length) break; s = document.createElement('span'); s.dir = 'auto'; s.style.cssText = 'position:absolute;left:0;top:0;white-space:nowrap;will-change:transform,opacity;text-shadow:' + TAG_INK; TAGS.el.appendChild(s); TAGS.pool.push(s); }
     const u = used[i];
     if (!u) { if (s.style.display !== 'none') s.style.display = 'none'; continue; }
-    const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite || u.e.leader ? '*' : '') + he;
+    const he = /[֐-׿]/.test(u.name), key = u.name + (u.e.elite || u.e.leader ? '*' : '') + he + ':' + fs;
     if (s._k !== key) {
       s._k = key; s.textContent = u.name;
       // round 33 (Roy: the names over the monsters are hard to read): Rubik, hinted, a size up, in both languages (Pixelify
-      // blurs at 12 px), with a full one-pixel outline. An elite's and a group's leader's name (with its title) in gold
-      s.style.font = '600 13px/1 Rubik, sans-serif';
-      s.style.color = u.e.elite || u.e.leader ? '#f6d684' : '#f2ead6'; s.style.letterSpacing = he ? '0' : '.02em';
+      // blurs at 12 px), with a full one-pixel outline. An elite's and a group's leader's name (with its title) in gold.
+      // Roy 3.11 ("make the name read a bit better"): bold, 15 px (17 on a 1080-line screen), a full dark rim with a
+      // drop under it (TAG_INK), the parchment a shade brighter, and no longer see-through up close
+      s.style.font = `700 ${fs}px/1 Rubik, sans-serif`;
+      s.style.color = u.e.elite || u.e.leader ? '#ffdf8a' : '#fbf4e2'; s.style.letterSpacing = he ? '0' : '.03em';
     }
     s.style.display = '';
-    s.style.opacity = (.94 * Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR)))).toFixed(2);
+    s.style.opacity = Math.min(1, Math.max(0, (TAG_FAR - u.d) / (TAG_FAR - TAG_NEAR))).toFixed(2);
     s.style.transform = `translate(${(u.x).toFixed(1)}px, ${(u.y).toFixed(1)}px) translate(-50%, -100%)`;
   }
 }
@@ -787,10 +799,10 @@ function levelPass(g, cam) {
       TAGS.el.appendChild(s); LVC.pool.push(s);
     }
     n++;
-    const fs = Math.max(10, Math.min(15, Math.round(half * .3))), gold = e.elite || e.leader, key = e.level + (gold ? '*' : '') + ':' + fs; // (round 33: a group's leader wears the elite's gold too)
+    const fs = Math.max(10, Math.min(21, Math.round(half * .3))), gold = e.elite || e.leader, key = e.level + (gold ? '*' : '') + ':' + fs; // (round 33: a group's leader wears the elite's gold too)
     if (s._k !== key) { s._k = key; s.textContent = String(e.level); s.style.fontSize = fs + 'px'; s.style.border = gold ? '2px solid #e8b840' : '1px solid #2a1d14'; }
     if (s.style.display === 'none') s.style.display = '';
-    // the level box: 1..11 of the plate's 48 columns, rows 3..10 of 12 (plate())
+    // the level box: 1..16 of the plate's 72 columns, rows 3..15 of 18 (plate())
     s.style.transform = `translate(${(cx - half * .75).toFixed(1)}px, ${(cy + half * .02).toFixed(1)}px) translate(-50%, -50%)`;
   }
   for (let i = n; i < LVC.pool.length; i++) if (LVC.pool[i].style.display !== 'none') LVC.pool[i].style.display = 'none';
@@ -1328,10 +1340,10 @@ export class Enemy extends Actor {
   }
   updateBar() {
     const g = this.g;
-    this.bar.position.set(this.pos.x, this.pos.y + this.hop + ((this.T.height || 2) + (this.rig.lift || 0)) * (this.elite ? 1.25 : 1) + .35, this.pos.z);
+    this.bar.position.set(this.pos.x, this.pos.y + this.hop + ((this.T.height || 2) + (this.rig.lift || 0)) * (this.elite ? 1.25 : 1) + PLATE.lift, this.pos.z);
     const show = (this.hp < this.maxHp || this.state === 'chase' || this.elite) && !this.dead && !this.hidden && this.state !== 'lurk';
     this.bar.visible = show;
-    const k = Math.round(this.hp / this.maxHp * 33);
+    const k = Math.round(this.hp / this.maxHp * 51);
     if (k !== this._k) { this._k = k; this.drawBar(this.hp / this.maxHp); }
   }
   // BETA ONLINE (online/mobs.js sightOf): the distance as its sight judges it: d itself (sightK 1, always so when the rules are off),
