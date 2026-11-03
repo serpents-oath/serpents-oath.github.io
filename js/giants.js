@@ -548,7 +548,7 @@ export class GiantsQuest {
     }
     return { hard, soft, n: hard * 100 + soft.length };
   }
-  solids() { const ms = []; this.g.scene.traverseVisible((o) => { if (o.isMesh && !(o.material?.transparent && o.material.opacity < .6)) ms.push(o); }); return ms; }
+  solids() { const ms = []; this.g.scene.traverseVisible((o) => { if (o.isMesh && !(o.material?.transparent && o.material.opacity < .6 && !o.userData.stGhost)) ms.push(o); }); return ms; }
   // try the spots in order: the first with nothing in the way wins, else the one with the least, and the trees in its way
   // step aside till the scene ends (unclear())
   // (c.see must be clear of everything but skip; c.seeB, points on the giants themselves, of everything but skipB)

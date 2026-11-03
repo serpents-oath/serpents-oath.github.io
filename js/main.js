@@ -4,7 +4,7 @@ import { online } from './online/client.js';
 import { updateWind } from './wind.js';
 import * as THREE from './three.module.min.js';
 import { createRenderer, LOOK, pxRig, GFX, GFX_LEVELS, setGfx } from './render.js';
-import { seeThruFrame, seeThruCount } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
+import { seeThruFrame, seeThruCount, seeThruGhosts, seeThruSettle } from './seethru.js'; // Roy 03.11: nothing may hide her or a cave sign
 import { fpsOn, setFps, markFrame } from './fpsmeter.js';
 import { pref, setPref, PREF_TEXT, FPS_CAPS, SPEED_RANGE, frameDue } from './prefs.js'; // Roy 02.11: the general settings (camera lock, speeds, shake, numbers, frame cap)
 import { padDiagram } from './paddiagram.js'; // Roy 02.11: the controller, drawn, in Settings > Controls
@@ -572,7 +572,7 @@ function followTarget() {
 const followPos = () => (g.player.mounted ? g.player.mounted.pos : g.player.boat ? g.player.boat.pos : g.player.pos);
 function snapCam() { g.cam.anchor = null; g.cam.yawCur = g.cam.yaw; followTarget(); g.cam.pos.copy(g.cam.tPos); g.cam.look.copy(g.cam.tLook); g.cam.locked = true; g.camCut = true; }
 g.snapCam = snapCam;
-g.seeThruCount = seeThruCount; g.seeThruTick = () => seeThruTick(); // (tests/see_through.mjs)
+g.seeThruCount = seeThruCount; g.seeThruGhosts = seeThruGhosts; g.seeThruSettle = seeThruSettle; g.seeThruTick = (force) => seeThruTick(force); // (tests/see_through.mjs)
 g.camDist = camDist; // (deathfx.js: how far the follow camera stands, to find a clear view of the grave)
 function cameraInput(dt) {
   // the wheel, at the player's speed and way round (prefs.js camSpeed, zoomInvert); keyboard only: - and = zoom (controls.js)
@@ -1697,10 +1697,10 @@ g.camPathHit = (a, b) => { rtM.addVectors(a, b).multiplyScalar(.5); return segHi
 const nfV = new THREE.Vector3();
 // Roy 03.11: nothing may hide her or a cave sign (seethru.js): the cutout around them, set from the final camera
 const sgGroups = [];
-function seeThruTick() {
+function seeThruTick(force) {
   sgGroups.length = 0;
   if (!g.world.realm) { for (const s of g.caveSigns?.list?.values() || []) sgGroups.push(s.g); if (g.bossCaves?.signGroups) sgGroups.push(...g.bossCaves.signGroups()); }
-  seeThruFrame(g, R, sgGroups);
+  seeThruFrame(g, R, sgGroups, force);
 }
 function nearFit(p) {
   const cp = R.camera.position; let nr = 4;
@@ -1754,7 +1754,7 @@ const tfS = new THREE.Sphere();
 function solidsNear(c, r) { // the scene's meshes that might stand within r of c
   const ms = [];
   g.scene.traverseVisible((o) => {
-    if (!o.isMesh || o.userData.outline || (o.material?.transparent && o.material.opacity < .6)) return;
+    if (!o.isMesh || o.userData.outline || (o.material?.transparent && o.material.opacity < .6 && !o.userData.stGhost)) return;
     if (!o.isInstancedMesh) {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       tfS.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld); if (tfS.center.distanceTo(c) - tfS.radius > r) return;
