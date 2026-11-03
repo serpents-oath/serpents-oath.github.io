@@ -19,6 +19,7 @@ import { tutSellers, tutSpot } from './maps.js';
 // Boar of the fields of Elaia is a 'boar' body, ETYPES[...].obBody), so a quest that asks for boars counts them, and its hunt (update)
 // sees them as the quarry already there. Before, only the campaign's 'boar' counted: the land's boars she fought did nothing for
 // the quest, and its hunt kept bringing more boars out beside her. The campaign has no obBody: the type alone, as before.
+export const MARK_LVL = 20; // (Roy 3.11: the monsters a kill or hunt quest asks for wear a mark up to this quest level; Quests.markGoals)
 export const isKind = (types, e) => !!e && (types.includes(e.type) || (!!e.T?.obBody && types.includes(e.T.obBody)));
 
 const TAU = Math.PI * 2;
@@ -1428,6 +1429,26 @@ export class Quests {
         g.dropLoot?.(s.item, 1, e.pos.x + .6, e.pos.z + .4); // the hunted ones carry what the quest asks for more often
       }
     }
+  }
+  // Roy 3.11 ("if you need to kill a specific monster, up to level 20 at least, it should really mark the monster, not only
+  // the area"): what the open kill and hunt steps of quests of level MARK_LVL and under (online: the re-levelled q.lvl) ask
+  // for, for the marks over those monsters' heads (mobmarks.js). A kill step by onKill's own rule: its kinds (isKind), at
+  // night when it says so, inside its grounds + 40 m; a hunt (collect) step's quarry while she still needs what it drops.
+  // A step for "any monster" (no kinds) marks nothing: every monster would wear one. Only while the step is unfinished.
+  markGoals() {
+    const out = [], H = this.g.hero;
+    for (const id of Object.keys(this.act)) {
+      const q = BY[id], s = this.step(q); if (!s || !(q.lvl <= MARK_LVL)) continue;
+      if (s.k === 'kill' && s.type?.length && this.act[id].n < s.n) { const c = s.r ? centreOf(s) : null; out.push({ q: id, types: s.type, night: !!s.night, c, r: (s.r || 0) + 40 }); }
+      else if (s.k === 'collect' && s.hunt?.length && (H?.count(s.item) ?? 0) < s.n) out.push({ q: id, types: s.hunt, night: false, c: null, r: 0 });
+    }
+    return out;
+  }
+  // does this monster count toward one of those goals now (another player's own quarry, which she cannot fight, never does)
+  markHit(goals, e, night = !!this.g.world?.sky?.isNight) {
+    if (!e || e.dead || e.animal || (e.netPriv && e._netSpawned)) return false;
+    for (const G of goals) if ((!G.night || night) && isKind(G.types, e) && (!G.c || Math.hypot(e.pos.x - G.c.x, e.pos.z - G.c.z) <= G.r)) return true;
+    return false;
   }
   onItem(id) {
     const p = this.g.player?.pos;
