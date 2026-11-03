@@ -8,6 +8,7 @@
 // animLod.begin(g) once a frame (the camera's view), then animLod.step(rig, dt, pos, force) -> the dt to animate with, or 0.
 import * as THREE from './three.module.min.js';
 import { batchRig } from './rigbatch.js';
+import { viewSees } from './viewcull.js';
 
 export const ANIM_LOD = { near: 18, far: 40, on: !(typeof location !== 'undefined' && /[?&]animall\b/.test(location.search)) };
 const F = new THREE.Frustum(), PM = new THREE.Matrix4(), S = new THREE.Sphere();
@@ -17,15 +18,15 @@ export const animLod = {
     frame++; me = g.player?.pos || null; all = !ANIM_LOD.on || !!g.cutscene || !g.R?.camera;
     if (!all) { const c = g.R.camera; c.updateMatrixWorld(); PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); F.setFromProjectionMatrix(PM); }
   },
-  step(rig, dt, pos, force = false) {
+  step(rig, dt, pos, force = false, lod = ANIM_LOD, r = 0) {
     const acc = (rig._alAcc || 0) + dt;
     if (all || force || !me || !pos) { rig._alAcc = 0; return acc; }
     let shown = true; for (let o = rig.root; o; o = o.parent) if (!o.visible) { shown = false; break; }
     const d = Math.hypot(pos.x - me.x, pos.z - me.z);
     // (a rig skipped is still merged for drawing, as animateRig would have it: rigbatch.js; else its shadow, cast into
     // view from off screen, would go part by part)
-    if (!shown || (d > ANIM_LOD.near && !(S.center.set(pos.x, (pos.y || 0) + 1, pos.z), S.radius = 2, F.intersectsSphere(S)))) { rig._alAcc = Math.min(acc, .25); if (!rig.root.userData.rb) batchRig(rig); return 0; }
-    const k = d > ANIM_LOD.far ? 3 : d > ANIM_LOD.near ? 2 : 1;
+    if (!shown || (d > lod.near && !(r ? viewSees(pos.x, (pos.y || 0) + r * .5, pos.z, r) : (S.center.set(pos.x, (pos.y || 0) + 1, pos.z), S.radius = 2, F.intersectsSphere(S))))) { rig._alAcc = Math.min(acc, .25); if (!rig.root.userData.rb) batchRig(rig); return 0; }
+    const k = d > lod.far ? 3 : d > lod.near ? 2 : 1;
     if (k > 1 && ((rig._alN = (rig._alN || 0) + 1) % k) && acc < .2) { rig._alAcc = acc; if (!rig.root.userData.rb) batchRig(rig); return 0; }
     rig._alAcc = 0; return Math.min(acc, .25);
   },

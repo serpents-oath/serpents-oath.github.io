@@ -196,7 +196,7 @@ export function createRenderer(canvas, opts = {}) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false; postScene.add(quad);
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  const R = { renderer, rt, post, camera, w: 4, h: 4, aspect: 1, q: 1 };
+  const R = { renderer, rt, post, camera, w: 4, h: 4, aspect: 1, q: 1, fixed: !!opts.fixed, scene: null };
   R.resize = () => {
     if (opts.fixed) {
       const [w, h] = opts.fixed; R.w = w; R.h = h; R.aspect = w / h;
@@ -237,19 +237,26 @@ export function createRenderer(canvas, opts = {}) {
   // round 33: the old dynamic resolution (autoRes: after 3 slow seconds a pixel grid one step coarser, 3x3, for good) is
   // gone. In its place, in auto quality only, the load governor: the mean frame time over 2.5 s windows slides GFX.load
   // (what chunks.js reads for the grass round her and the draw distance) down a tenth when slow, up a tenth when quick
-  let lastT = 0, winT = 0, winN = 0; const born = performance.now();
+  // (Roy 03.11, v37 F3 read "auto/high 80%" in a town at 74 FPS with the GPU nearly idle: the governor lowered the grass and
+  // the draw distance for frames that were slow because the CPU was, which the thinner land hardly helps and costs looks.
+  // Now it also reads how much of each frame the main thread was busy (R.cpuStart, set by the loop, to the end of the render
+  // submit): only a frame mostly spent waiting, on the GPU, thins the land; a busy-CPU frame gives everything back at once)
+  let lastT = 0, winT = 0, winN = 0, winB = 0; const born = performance.now();
   const govern = !opts.fixed && !/[?&]fullres\b/.test(location.search);
   R.render = (scene) => {
+    const tr0 = performance.now();
     if (govern && GFX.setting === 'auto') {
-      const now = performance.now(), dt = now - lastT; lastT = now;
-      if (now - born > 6000 && dt < 400) { winT += dt; winN++; } // start-up hitches (shader compiles, first chunks) don't count
-      if (winT > 2500) {
-        const mean = winT / winN; winT = 0; winN = 0;
-        if (mean > 30 && GFX.load > .5) GFX.load = Math.max(.5, GFX.load - .1);
-        else if (mean < 21 && GFX.load < 1) GFX.load = Math.min(1, GFX.load + .1);
+      const now = tr0, dt = now - lastT; lastT = now;
+      if (now - born > 6000 && dt < 400) { winT += dt; winN++; winB += Math.max(0, now - (R.cpuStart || now) + (R.lastSubmit || 0)); } // (start-up hitches don't count; busy: the update before this render plus the last render's submit)
+      if (winT > 1500) {
+        const mean = winT / winN, busy = winB / winN; winT = 0; winN = 0; winB = 0;
+        const gpuBound = busy < mean * .7;
+        if (mean > 30 && gpuBound && GFX.load > .5) GFX.load = Math.max(.5, GFX.load - .1);
+        else if ((mean < 21 || !gpuBound) && GFX.load < 1) GFX.load = Math.min(1, GFX.load + (gpuBound ? .1 : .3));
       }
     }
     outlineMat.uniforms.px.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / R.h * (opts.outlinePx ?? LOOK.outlinePx);
+    R.scene = scene;
     for (const f of renderHooks.pre) f(R);
     try {
       renderer.setRenderTarget(rt);
@@ -258,6 +265,7 @@ export function createRenderer(canvas, opts = {}) {
     } finally { for (const f of renderHooks.post) f(R); }
     renderer.setRenderTarget(null);
     renderer.render(postScene, postCam);
+    R.lastSubmit = performance.now() - tr0;
   };
   return R;
 }

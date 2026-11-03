@@ -18,6 +18,7 @@
 import * as THREE from './three.module.min.js';
 import { outlineMat, renderHooks } from './render.js';
 import { thawTree } from './freeze.js';
+import { viewBegin, viewSees } from './viewcull.js';
 
 const OFF = typeof location !== 'undefined' && /[?&]nobatch\b/.test(location.search);
 const WATCH = 12; // frames a new rig is watched before it is batched
@@ -100,8 +101,10 @@ function tintMat(m) {
   }
   return t;
 }
-const colSig = (o) => (Array.isArray(o.material) ? o.material.map((m) => m?.color?.getHex()).join() : o.material?.color?.getHex());
-const emSig = (o) => (Array.isArray(o.material) ? o.material.map((m) => m?.emissive?.getHex()).join() : o.material?.emissive?.getHex());
+// (Perf, Roy 03.11: these run for every mesh of every rig every frame: numbers from the colour's channels, no hex strings, no arrays made)
+const cnum = (c) => (c ? c.r * 7.1 + c.g * 131.3 + c.b * 1031.7 : 0);
+const colSig = (o) => { const m = o.material; if (!Array.isArray(m)) return cnum(m?.color); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + cnum(m[i]?.color); return h; };
+const emSig = (o) => { const m = o.material; if (!Array.isArray(m)) return cnum(m?.emissive); let h = 0; for (let i = 0; i < m.length; i++) h = h * 31 + cnum(m[i]?.emissive); return h; };
 
 // The atlas (Roy 2.11, "60-100 FPS on a strong PC"). Merged, a rig still drew once per pixel-art texture: ~40 calls a
 // monster, ~63 for Val, ~8 a villager. So a textured toon material is merged like a plain colour: the parts whose
@@ -193,9 +196,9 @@ function changed(o, s) {
   const p = o.position, q = o.quaternion, k = o.scale;
   let r = 0;
   if (s[0] !== p.x || s[1] !== p.y || s[2] !== p.z || s[3] !== q.x || s[4] !== q.y || s[5] !== q.z || s[6] !== q.w || s[7] !== k.x || s[8] !== k.y || s[9] !== k.z) r |= 1;
-  if (s[10] !== o.visible || s[11] !== o.layers.mask || s[12] !== kids(o) || s[21] !== o.matrixAutoUpdate) r |= 2;
+  const kn = kids(o), k4 = s[12] !== kn ? 4 : 0;
+  if (s[10] !== o.visible || s[11] !== o.layers.mask || k4 || s[21] !== o.matrixAutoUpdate) r |= 2;
   else if (o.isMesh && (s[13] !== o.material || s[14] !== o.geometry || s[15] !== o.geometry?.attributes.position?.version || s[16] !== o.castShadow || s[17] !== o.receiveShadow || s[18] !== o.renderOrder || s[19] !== o.frustumCulled || s[20] !== o.customDepthMaterial || s[22] !== colSig(o) || s[23] !== emSig(o) || s[24] !== texSig(o))) r |= 2;
-  const k4 = s[12] !== kids(o) ? 4 : 0;
   if (r) snap(o, s);
   return r | k4;
 }
@@ -542,20 +545,41 @@ function shadowWrap(ren) {
     try { return draw.apply(this, a); } finally { for (const b of shown) for (const m of b.shadows) m.visible = false; }
   };
 }
+// Perf (Roy 03.11): a rig that opted in (userData.rbCull = the radius of what hangs on it: monsters) and that neither the
+// camera nor the sun's shadow box can see is left out of the frame altogether: not checked, not merged, its root hidden
+// for the draw (three's projectObject and shadow pass skip a hidden subtree whole) and its subtree's matrices not worked
+// out (rigMW; they are brought up to date the frame it is seen again). After the draw everything is as it was.
+const OBJ_UMW = THREE.Object3D.prototype.updateMatrixWorld;
+function rigMW(force) {
+  if (!this.userData.rbSkip) return OBJ_UMW.call(this, force);
+  if (this.matrixAutoUpdate) this.updateMatrix();
+  if (this.matrixWorldNeedsUpdate || force) { if (this.matrixWorldAutoUpdate === true) { if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); } this.matrixWorldNeedsUpdate = false; }
+}
+let hid = []; const _wp = new THREE.Vector3();
+export const CULL = { culled: 0, rigs: 0 }; // (tools/perf.mjs)
 renderHooks.pre.push((R) => {
   shadowWrap(R?.renderer);
   if (!enabled) { shown = []; return; }
   const check = synced !== rafN; synced = rafN; if (check) frameNo++;
-  shown = [];
+  const cull = check && !R.fixed && R.scene; // (the main view decides once a frame; the portraits and previews draw with what it decided)
+  if (cull) viewBegin(R.camera, R.scene);
+  shown = []; hid.length = 0; if (cull) { CULL.culled = 0; CULL.rigs = 0; }
   for (const b of batches) {
     if (!b.attached()) { if (frameNo - b.seen > 600) { b.release(); batches.delete(b); b.root.userData.rb = null; } continue; }
     b.seen = frameNo;
     if (!b.root.visible) continue;
-    if (b.root.userData.rbPause) continue; // a passing look on the whole rig (entities.js: a monster's white hit blink): its parts draw as they are, unchecked, and the merge carries on unchanged after it
+    const root = b.root;
+    if (cull && root.userData.rbCull) {
+      const r = root.userData.rbCull, p = root.parent?.isScene ? root.position : root.getWorldPosition(_wp);
+      const was = b.culled; b.culled = !viewSees(p.x, p.y + r * .5, p.z, r); CULL.rigs++;
+      if (b.culled) CULL.culled++; else if (was) root.matrixWorldNeedsUpdate = true; // (its subtree's matrices are old: all of them again)
+    }
+    if (b.culled && root.userData.rbCull) { if (!Object.prototype.hasOwnProperty.call(root, 'updateMatrixWorld')) root.updateMatrixWorld = rigMW; root.visible = false; root.userData.rbSkip = true; hid.push(root); continue; }
+    if (root.userData.rbPause) continue; // a passing look on the whole rig (entities.js: a monster's white hit blink): its parts draw as they are, unchecked, and the merge carries on unchanged after it
     try { if (check) { const t0 = performance.now(); b.sync(); ST.syncMs += performance.now() - t0; } b.show(true); shown.push(b); } catch (e) { console.warn('[rigbatch]', e); b.show(false); b.release(); batches.delete(b); b.root.userData.rb = 'off'; }
   }
 });
-renderHooks.post.push(() => { for (const b of shown) b.show(false); shown = []; });
+renderHooks.post.push(() => { for (const b of shown) b.show(false); shown = []; for (const r of hid) { r.visible = true; r.userData.rbSkip = false; } hid.length = 0; });
 
 // a rig to batch (models.js animateRig: every character the game animates)
 export function batchRig(r) {

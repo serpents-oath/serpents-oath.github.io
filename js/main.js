@@ -1231,6 +1231,7 @@ function loop() {
   requestAnimationFrame(loop);
   const lt0 = performance.now(); // (the F3 overlay: the frame's own work, perfhud.js)
   if (!frameDue(capSt, lt0, pref('fpsCap'))) return; // Roy 02.11: the frame rate limit (prefs.js): a refresh before the next frame is due draws nothing
+  R.cpuStart = lt0; // (render.js's quality governor: how much of a frame the main thread is busy)
   markFrame(lt0); // (the FPS counter counts the frames drawn: fpsmeter.js)
   let dt = Math.min(clock.getDelta(), 1 / 20);
   pollPad(g.state); // the controller, when it is on in Settings (gamepad.js)
