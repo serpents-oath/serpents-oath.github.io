@@ -2,8 +2,10 @@
 //  GoalMark  : "go here" (a story trigger spot, the followed quest's next spot): a gold voxel '!' that leans toward the
 //              player's eye, over a small glowing plate in a broken ring of gold blocks, a soft beam and a few sparks.
 //  HeadMarks : "talk here": a small voxel '!' or '?' over a person's head, slim, with a round coin for its dot, bobbing
-//              gently and turned the way she looks. '?' = a quest she can take, '!' = a quest ready to hand in / a story
-//              person V must talk to, 'lock' = a dim '?' with the quest's level (above V for now).
+//              gently and turned the way she looks. MapleStory's way (Roy, 3.11: "a question mark is when you completed the
+//              quest"): '!' = a quest she can take / a story person V must talk to, '?' = a quest ready to hand in (or a
+//              delivery to make here), 'wait' = a dim '?' that holds still (her quest is under way, not done yet),
+//              'lock' = a dim '!' with the quest's level (above V for now).
 //  TalkDots  : anyone else V can talk to (townsfolk, the trades, the ferryman): the small gold diamond, holding still.
 // Everything is built once and shared; the per-frame work only moves things and writes a few floats in place.
 import * as THREE from './three.module.min.js';
@@ -107,7 +109,7 @@ function bandGlow(size, rgb, bands = 5, power = 1.6) {
 }
 const addMat = (map, opacity = 1) => new THREE.SpriteMaterial({ map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 const addPlaneMat = (map, opacity = 1) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
-// 3x5 pixel digits for the level plate under a dim '?'
+// 3x5 pixel digits for the level plate under a dim '!'
 const DIG = ['111101101101111', '010110010010111', '111001111100111', '111001111001111', '101101111001001', '111100111001111', '111100111101111', '111001010010010', '111101111101111', '111101111001111'];
 const plateCache = new Map();
 function levelPlate(lvl) {
@@ -223,10 +225,11 @@ export class GoalMark {
 // ================================================================ the marks over heads
 // One pooled slot holds a group per kind; only the one in use is shown.
 function buildHead(kind) {
-  const dim = kind === 'lock', root = new THREE.Group(), U = { root, kind };
-  const lean0 = new THREE.Group(), glyph = inked(voxelGeo(kind === '!' ? G_BANG : G_ASK, CELL, .085, dim ? DIM : GOLD, .014));
+  const dim = kind === 'lock' || kind === 'wait', root = new THREE.Group(), U = { root, kind };
+  const lean0 = new THREE.Group(), glyph = inked(voxelGeo(kind === '!' || kind === 'lock' ? G_BANG : G_ASK, CELL, .085, dim ? DIM : GOLD, .014));
   lean0.add(glyph); root.add(lean0); Object.assign(U, { lean: lean0, glyph, h: G_BANG.length * CELL });
-  if (!dim) { const halo = new THREE.Sprite(addMat(bandGlow(24, '255,196,70', 4), .2)); halo.scale.set(.8, 1, 1); halo.position.y = .28; root.add(halo); U.halo = halo; }
+  if (kind === 'wait') { /* a quiet grey '?': no glow, no level */ }
+  else if (!dim) { const halo = new THREE.Sprite(addMat(bandGlow(24, '255,196,70', 4), .2)); halo.scale.set(.8, 1, 1); halo.position.y = .28; root.add(halo); U.halo = halo; }
   else { const plate = new THREE.Sprite(new THREE.SpriteMaterial({ fog: false, transparent: true })); plate.center.set(.5, 1); plate.position.y = -.04; root.add(plate); U.plate = plate; }
   return U;
 }
@@ -245,8 +248,8 @@ export class HeadMarks {
     if (!U) { U = buildHead(kind); S.v.set(kind, U); S.root.add(U.root); }
     if (S.cur && S.cur !== U) S.cur.root.visible = false;
     S.cur = U; U.root.visible = true; S.root.visible = true;
-    const bob = kind === 'lock' ? 0 : Math.sin(t * 2.2 + phase) * .06; // the sprite look's motion (Roy): a plain, gentle bob
-    S.root.position.set(x, y + bob + (kind === 'lock' && lvl ? .3 : 0), z); // (the level plate hangs under a dim '?')
+    const bob = kind === 'lock' || kind === 'wait' ? 0 : Math.sin(t * 2.2 + phase) * .06; // the sprite look's motion (Roy): a plain, gentle bob
+    S.root.position.set(x, y + bob + (kind === 'lock' && lvl ? .3 : 0), z); // (the level plate hangs under a dim '!')
     // leaning back toward the camera, and turned the way she looks
     lean(U.lean, yaw, MARKCAM.tilt);
     const off = face == null ? 0 : wrapA(face - yaw);

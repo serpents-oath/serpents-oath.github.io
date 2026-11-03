@@ -300,7 +300,7 @@ const SPR = {
     '..kggk..',
     '..kkkk..',
   ],
-  // a quest V can take (round 33: the "!" above is one to hand in, or a story errand)
+  // a quest to hand in (Roy 3.11, MapleStory's way: the "!" above is one to take, or a story errand)
   qmark: [
     '..kkkkkk..',
     '.kYGGGGgk.',
@@ -917,8 +917,8 @@ function parchTex(S = 64) {
 }
 
 const ART = { size: {}, url: {}, cnv: {}, tex: null };
-// the quest marks share the gold of the marks in the world (round 33, marks.js): '?' a quest to take, '!' one to hand in
-// or a story errand, a dim '?' while the quest is above V's level
+// the quest marks share the gold of the marks in the world (round 33, marks.js; MapleStory's way since Roy 3.11): '!' a
+// quest to take or a story errand, '?' one to hand in, a dim '!' while the quest is above V's level
 const QYEL = { Y: '#fff1a0', G: '#ffd23e', g: '#d9711a' }, QDIM = { Y: '#f3eff6', G: '#a69db4', g: '#7d7390', k: '#2c2640' };
 function installArt() {
   if (ART.ready) return ART;
@@ -955,8 +955,9 @@ function installArt() {
   set('pi-potion-mp', sprite(SPR.potion, { r: '#3f7fe0', R: '#1d3a7a', w: '#cfe4ff' }));
   // Roy 1.11: the other nine tiers of each draught (js/potions.js): the same sprite in the tier's own liquid (pi-potion2 .. 10, pi-potion-mp2 .. 10)
   for (const T of POTION_TIERS.slice(1)) for (const k of ['hp', 'mp']) { const c = T[k].color; set('pi-' + potionIcon(T[k].id), sprite(SPR.potion, { r: c, R: potionDark(c, .45), w: potionLight(c, .6) })); }
-  // the quest marks (round 33): '?' to take, '!' to hand in / a story errand / the followed goal, a dim '?' above V's level
-  set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
+  // the quest marks, MapleStory's way (Roy 3.11): '!' to take / a story errand / the followed goal, '?' to hand in, a grey
+  // '?' under way, a dim '!' above V's level
+  set('pi-quest', sprite(SPR.quest, QYEL)); set('pi-quest-dim', sprite(SPR.quest, QDIM)); set('pi-qmark', sprite(SPR.qmark, QYEL)); set('pi-qmark-dim', sprite(SPR.qmark, QDIM));
   set('pi-shield', ringSprite(12, { band: 2, fill: (dx, dy, d) => ((dx + 1.2) * (dx + 1.2) + dy * dy < 7 && !((dx - 0.3) * (dx - 0.3) + dy * dy < 4) ? '#d6dae2' : '#33404d') }));
   set('pi-emblem', sprite(SPR.emblem));
   set('pi-gstar', sprite(SPR.star, { Y: '#ffe08a', G: '#e9a92a' }));
@@ -1030,7 +1031,7 @@ const ELEM_ICON = { fire: 'fire', frost: 'frost', lightning: 'bolt', poison: 'po
 // map marker kinds -> sprite. Places (city/town/village/landmark/home/story) are always drawn, even under fog.
 const MK_ICON = {
   city: 'city', town: 'village', village: 'hut', landmark: 'landmark', home: 'home', story: 'book', waystone: 'waystone',
-  quest: 'quest', qoffer: 'qmark', qlock: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
+  quest: 'quest', qoffer: 'quest', qlock: 'quest-dim', qturn: 'qmark', qwait: 'qmark-dim', portal: 'portal', dock: 'dock', ferry: 'ferry', horse: 'horse', player: 'player', next: 'star', cave: 'cave',
   weaponsmith: 'dual', armourer: 'helm', trader: 'amphora', priest: 'shrine', alchemist: 'star', crafter: 'fire', // the town trades (shops.js; crafter: online only, js/online/craft/)
   giant: 'helm', // a roaming colossus where she last saw it (knights.js)
   merchant: 'merchant', // round 23: the wandering trader while he is near (encounters.js sets g.mapPins 'trader'; maps.js turns it into this)
@@ -1359,7 +1360,7 @@ export function createUI(root) {
           <i class="dot" aria-hidden="true"></i><b>${tx(q.title)}</b>${mn && cur?.progress != null ? `<em class="tk-mp">${esc(cur.progress)}</em>` : ''}</button>
           <button type="button" class="tk-min" data-id="${esc(q.id)}" aria-pressed="${mn}" aria-label="${esc(tx(mn ? TK.unmin : TK.min))}" title="${esc(tx(mn ? TK.unmin : TK.min))}"><i aria-hidden="true"></i></button></div>
         ${mn ? '' : `<ul class="tk-steps">${steps.map(stepHtml).join('')}</ul>`}
-        ${!mn && q.giver && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico('quest', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
+        ${!mn && q.giver && q.back !== false && (q.tracked || q.ready) ? `<button class="tk-giver${q.toGiver ? ' on' : ''}" data-id="${esc(q.id)}" aria-pressed="${!!q.toGiver}" title="${esc(tx(TK.goGiver))}">${ico(q.ready ? 'qmark' : 'qmark-dim', 1)}<span>${tx(TK.giver(q.giver, q.giverPlace))}</span></button>` : ''}
       </div>`;
     }).join('') + '</div>';
     $('.tk-head', tracker).onclick = () => {
@@ -1439,6 +1440,10 @@ export function createUI(root) {
       setTimeout(() => mm.classList.remove('ping'), 1200); res();
     };
   });
+  // the minimap's pins by importance (Roy 3.11): where two would sit on one another, the higher keeps its spot
+  const MM_RANK = { qturn: 9, qoffer: 8, tutshop: 8, quest: 7, story: 7, qwait: 6, qlock: 5, giant: 5, merchant: 5, waystone: 4, portal: 4, chiron: 3, dock: 3, ferry: 3, horse: 3, cave: 2, city: 2, town: 1, home: 1, village: 1, landmark: 1 };
+  const MM_A = [-135, -45, 135, 45, 180, 0, -90, 90].map((d) => (d * Math.PI) / 180);
+  const mmRank = (m, kind) => (MM_RANK[kind] ?? 3) + (m.tracked ? 10 : 0);
   // Draws the minimap from the same data as the world map. Cheap enough to call every frame or a few times a second.
   const MMS = { imgSrc: undefined, img: null, fogSrc: undefined, fogVer: undefined, fogC: null, last: null, t0: performance.now() };
   function mmFog(src, ver) {
@@ -1454,6 +1459,7 @@ export function createUI(root) {
       MMS.fogC = c; if (MMS.last) ui.updateMinimap(MMS.last);
     });
   }
+  ui.minimapPins = () => ({ pins: MMS.pins || [], gap: MMS.gap, w: ui.minimapCanvas?.width || 0 }); // the pins the minimap drew last, most important first (tests)
   ui.updateMinimap = (o = {}) => {
     MMS.last = o; MMS.goal = null;
     if (o.image !== MMS.imgSrc) {
@@ -1481,7 +1487,34 @@ export function createUI(root) {
     const tm = (performance.now() - MMS.t0) / 1000;
     const blit = (name, sx, sy, k = 1) => { const im = ART.cnv['pi-' + name]; if (!im) return; const w = im.width * k, hh = im.height * k; x.drawImage(im, Math.round(sx - w / 2), Math.round(sy - hh / 2), w, hh); };
     const list = [...(o.markers || [])].sort((m1, m2) => (m1.next ? 2 : m1.qnext ? 1 : 0) - (m2.next ? 2 : m2.qnext ? 1 : 0));
+    // Roy 3.11 ("arrange the icons, many sit on top of each other in the town"): in a town the trades, its waystone, its
+    // own sign and the quest marks fall within a few pixels of one another. The plain pins are gathered first; the more
+    // important one keeps its spot (a quest to hand in, then one to take, then the waystone and the trades, the town's own
+    // sign last) and one that would sit on it steps aside next to it (left off only when there is no room); V's own arrow
+    // in the middle keeps its spot too. Then the goal and the followed quest (the list ends with them) are drawn over it.
+    const pins = []; let flushed = false;
+    const flush = () => {
+      flushed = true;
+      pins.sort((p1, p2) => p2.r - p1.r);
+      const kept = [], gap = W >= 140 ? 12 : 10, me = { sx: W / 2, sy: W / 2 }, lim = W / 2 - 12;
+      const hit = (x, y) => (Math.abs(x - me.sx) < gap * .8 && Math.abs(y - me.sy) < gap * .8 ? me : kept.find((k) => Math.abs(k.sx - x) < gap && Math.abs(k.sy - y) < gap));
+      for (const q of pins) {
+        const h = hit(q.sx, q.sy);
+        if (!h) { kept.push(q); continue; }
+        // a step aside, round what it would sit on, if there is room inside the rim; else it is left off
+        let at = null;
+        for (const R of [gap + 1, gap * 1.8]) {
+          for (const a of MM_A) { const x = h.sx + Math.cos(a) * R, y = h.sy + Math.sin(a) * R; if (Math.hypot(x - W / 2, y - W / 2) < lim && !hit(x, y)) { at = [x, y]; break; } }
+          if (at) break;
+        }
+        if (at) { q.sx = at[0]; q.sy = at[1]; kept.push(q); }
+      }
+      MMS.pins = kept.map((q) => ({ kind: q.kind, x: Math.round(q.sx), y: Math.round(q.sy) })); MMS.gap = gap; // (tests: what the minimap shows, and where)
+      for (let i = kept.length - 1; i >= 0; i--) { const q = kept[i]; x.globalAlpha = q.known ? 1 : 0.6; blit(MK_ICON[q.kind], q.sx, q.sy, q.kind === 'city' && W >= 140 ? 1.5 : 1); }
+      x.globalAlpha = 1;
+    };
     for (const m of list) {
+      if (!flushed && (m.next || m.qnext)) flush();
       const kind = mkKind(m), known = mkKnown(m);
       if (!known && !PLACE_KINDS.includes(kind) && !m.next) continue;
       const [mx, mz] = wz(m), dx = (mx - px) * sc, dz = (mz - pz) * sc;
@@ -1520,14 +1553,14 @@ export function createUI(root) {
           const ph = (tm * 1.2 + .5) % 1, rr = 6 + Math.floor(ph * 4) * 2;
           x.globalAlpha = 1 - ph * 0.8; x.strokeStyle = '#ffe14a'; x.lineWidth = 2; x.beginPath(); x.arc(Math.round(sx), Math.round(sy), rr, 0, Math.PI * 2); x.stroke();
         }
-        x.globalAlpha = 1; blit('quest', sx, sy);
+        x.globalAlpha = 1; blit(MK_ICON[kind] || 'quest', sx, sy); // its own mark: '!' the step, '?' the hand-in
         continue;
       }
       if (d > rim) { if (!(m.active || m.tracked)) continue; sx *= rim / d; sy *= rim / d; }
       sx += W / 2; sy += W / 2;
-      x.globalAlpha = known ? 1 : 0.6;
-      blit(MK_ICON[kind], sx, sy, kind === 'city' && W >= 140 ? 1.5 : 1);
+      pins.push({ kind, known, sx, sy, r: mmRank(m, kind) });
     }
+    if (!flushed) flush();
     x.globalAlpha = 1;
     const a = P.angle ?? P.yaw ?? P.facing ?? Math.PI, pl = ART.cnv['pi-player'];
     if (pl) { x.save(); x.translate(W / 2, W / 2); x.rotate(Math.PI - a + rot); x.drawImage(pl, -pl.width / 2, -pl.height / 2); x.restore(); }
@@ -2060,6 +2093,7 @@ export function createUI(root) {
           M.ptr.firstElementChild.style.transform = `rotate(${a.toFixed(3)}rad)`;
         }
       } else M.ptr.classList.add('hidden');
+      mapSpread(M);
       if (M.popFor) placePop();
       mapDeclutter(M);
     };
@@ -2209,7 +2243,12 @@ export function createUI(root) {
         ${m.next ? '<span class="ring" aria-hidden="true"></span><span class="ring r2" aria-hidden="true"></span>' : ''}${ico(MK_ICON[kind], MK_SCALE[kind] || 2)}
         ${m.next ? `<span class="nstar" aria-hidden="true">${ico('gstar', 2)}</span>` : ''}${m.lvl ? `<span class="lvtag">${esc(m.lvl)}</span>` : ''}${named || m.next ? `<span class="lb">${esc(name)}</span>` : ''}</button>`, m, toUV(m.ax != null ? { x: m.ax, z: m.az } : m));
       if (m.ax != null) e.style.cssText = `--i:${m.i | 0};--n:${m.n || 1}`; // a town's trades in a row under its name
-      e.addEventListener('click', (ev) => { ev.stopPropagation(); showPop(m, e); });
+      e.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        // the teleport (code 20, a staff member's /tp map mode): a click on a town's sign goes to the town itself (Roy 3.11)
+        if (M.opts.onGround && place && kind !== 'story') { M.opts.onGround(m.x, m.z, m); return; }
+        showPop(m, e);
+      });
       if (m.next && !M.nextEl) M.nextEl = e;
     }
     const p = M.opts.player;
@@ -2232,11 +2271,48 @@ export function createUI(root) {
     const ms = M.opts.markers || [];
     const kinds = new Set(ms.map(mkKind));
     if (M.opts.player) kinds.add('player');
-    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
+    const order = ['player', 'city', 'town', 'village', 'home', 'landmark', 'story', 'tutshop', 'qoffer', 'qturn', 'qwait', 'quest', 'qlock', 'waystone', 'portal', 'dock', 'ferry', 'horse', ...TRADE_KINDS, 'merchant'];
     const rows = order.filter((k) => kinds.has(k)).map((k) => `<li>${ico(MK_ICON[k], 2)}<span>${tx(UI.mk[k])}</span></li>`);
     if (ms.some((m) => m.next)) rows.splice(kinds.has('player') ? 1 : 0, 0, `<li class="lg-next">${ico('gstar', 2)}<span>${tx(UI.mk.next)}</span></li>`);
     if (ms.some((m) => !mkKnown(m))) rows.push(`<li class="lg-unknown">${ico('hut', 2)}<span>${tx(UI.mk.unexplored)}</span></li>`);
     $('.legend ul', M.el).innerHTML = rows.join('');
+  }
+  // Roy 3.11 ("arrange the icons on the map a bit, many sit on top of each other in the town"): pins closer than an icon's
+  // width on screen are gathered round the most important of them, which keeps its true spot (a town's own sign first, so
+  // its name stays under it, and two places never move for each other; else the goal, a tracked quest, a quest to hand in,
+  // one to take...); the others step out on a
+  // small ring round it, upper side first, so every one of them can still be seen and clicked. Only screen positions
+  // move; zooming in far enough parts them by themselves. (A town's trades already stand in their own row: left alone.)
+  const SPREAD_RANK = { qturn: 8, qoffer: 7, tutshop: 7, quest: 6, story: 6, qwait: 5, qlock: 4, waystone: 3, portal: 3, dock: 2, ferry: 2 };
+  const SPREAD_A = [-135, -45, 180, 0, -90, 135, 45, 90, -112, -68, 158, 22, -158, -22, 112, 68].map((d) => (d * Math.PI) / 180);
+  function mapSpread(M) {
+    const pins = [];
+    for (const e of M.els) {
+      if (e === M.playerEl || e._x == null) continue;
+      const m = e._m, kind = mkKind(m || {});
+      if (TRADE_KINDS.includes(kind) || m?.ax != null) continue;
+      if (e._x < -60 || e._y < -60 || e._x > M.vw + 60 || e._y > M.vh + 60) continue;
+      const place = PLACE_KINDS.includes(kind) && kind !== 'story', pi = e._pi ?? (e._pi = e.querySelector(':scope > .pi') || false);
+      const sz = (e._sz ||= (pi && pi.offsetWidth) || 24);
+      pins.push({ e, x: e._x, y: e._y, sz, place, r: place ? 100 + (MK_RANK[kind] || 0) : (m.next ? 50 : m.tracked ? 40 : 0) + (SPREAD_RANK[kind] ?? 1) });
+    }
+    pins.sort((a, b) => b.r - a.r);
+    const placed = [], hit = (x, y, sz) => placed.find((q) => Math.abs(q.x - x) < (q.sz + sz) / 2 - 1 && Math.abs(q.y - y) < (q.sz + sz) / 2 - 1);
+    let moved = 0;
+    for (const p of pins) {
+      const h = !p.place && hit(p.x, p.y, p.sz); // (places never move)
+      if (!h) { placed.push(p); continue; }
+      let at = null;
+      for (const k of [1, 1.7, 2.4]) {
+        const R = Math.max(34, (h.sz + p.sz) / 2 + 6) * k;
+        for (const a of SPREAD_A) { const x = h.x + Math.cos(a) * R, y = h.y + Math.sin(a) * R; if (!hit(x, y, p.sz)) { at = [x, y]; break; } }
+        if (at) break;
+      }
+      if (!at) { placed.push(p); continue; }
+      p.x = at[0]; p.y = at[1]; p.e._x = p.x; p.e._y = p.y; moved++; placed.push(p);
+      p.e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+    }
+    M.spread = moved; // (tests: how many stepped aside)
   }
   // round 33 (Roy: map labels hard to read): where names fall on one another, the more important one keeps its name (the
   // next goal or a tracked quest, then cities, towns, villages, then the rest) and the other's name waits for a hover or a
@@ -2261,7 +2337,7 @@ export function createUI(root) {
   function placePop() {
     const M = map, e = M.els.find((x) => x._m === M.popFor); if (!e) return hidePop();
     const sw = M.iw * M.s, sh = M.ih * M.s;
-    const x = M.ox + e._uv[0] * sw, y = M.oy + e._uv[1] * sh;
+    const x = e._x ?? M.ox + e._uv[0] * sw, y = e._y ?? M.oy + e._uv[1] * sh; // (where it is drawn: mapSpread may have stepped it aside)
     const pw = M.pop.offsetWidth, ph = M.pop.offsetHeight;
     let left = clamp(x - pw / 2, 6, M.vw - pw - 6), top = y - ph - 30;
     if (top < 6) top = y + 28;
@@ -3452,7 +3528,7 @@ export function createUI(root) {
     const el = h(`<div id="questoffer" class="overlay qov" role="dialog" aria-modal="true" aria-labelledby="qottl">
       <div class="qscroll"><div class="rod" aria-hidden="true" data-drag></div>
         <div class="sheet scrolly">
-          <div class="kicker" data-drag>${ico(locked ? 'qmark-dim' : 'qmark', 2)}<span>${tx(UI.newQuest)}</span>${ico(locked ? 'qmark-dim' : 'qmark', 2)}</div>
+          <div class="kicker" data-drag>${ico(locked ? 'quest-dim' : 'quest', 2)}<span>${tx(UI.newQuest)}</span>${ico(locked ? 'quest-dim' : 'quest', 2)}</div>
           ${gname ? `<div class="giver"><span class="name${lum(gcol) < 0.5 ? ' dark' : ''}" style="--spk:${esc(gcol)}"><span class="rb">${esc(gname)}</span></span></div>` : ''}
           <h2 id="qottl">${tx(title)}</h2>
           <div class="mzr" aria-hidden="true"></div>

@@ -61,7 +61,7 @@ export const CX = {
   on: (n, c) => L(`קוד ${c} הופעל: <b>${n.he}</b>`, `Code ${c} on: <b>${n.en}</b>`),
   off: (n, c) => L(`קוד ${c} כובה: <b>${n.he}</b>`, `Code ${c} off: <b>${n.en}</b>`),
   unknown: L('קוד לא מוכר', 'Code unknown'),
-  tpHint: L('שיגור פעיל: לחצי על כל נקודה במפה כדי להשתגר אליה', 'Teleport is on: click any point on the map to go there'),
+  tpHint: L('שיגור פעיל: לחצי על כל נקודה במפה כדי להשתגר אליה. לחיצה על עיר מביאה לכיכר שלה', 'Teleport is on: click any point on the map to go there. A click on a town takes you to its square', 'Teletransporte activo: haz clic en cualquier punto del mapa para ir allí. Un clic en una ciudad te lleva a su plaza'),
   noTpRealm: L('השיגור לא עובד כאן. צאי קודם החוצה.', "Teleport doesn't work here. Step outside first."),
   noTpFight: L('אי אפשר להשתגר באמצע קרב של הסיפור.', "Can't teleport out of a story fight."),
   mapAll: L('<b>כל המפה גלויה.</b> פתחי אותה עם M.', '<b>The whole map is revealed.</b> Open it with M.'),
@@ -143,12 +143,24 @@ export function landNear(x, z) {
   return { x, z };
 }
 
-// a click on the open world map (only while code 20 is on)
-export async function mapTeleport(g, x, z, closeMap) {
+// Roy 3.11 ("TELEPORT: for now make the teleport go to the town itself"): a point in or by a town (or a click on its sign)
+// stands for the town: the middle of its square, which every town keeps open (poi.js 'plaza-centre'). null elsewhere.
+export function townSpot(g, x, z) {
+  let best = null, bd = Infinity;
+  for (const S of g.poiTowns || []) {
+    if (S.cx == null) continue;
+    const d = Math.hypot(x - S.cx, z - S.cz), r = Math.max(S.Rw || 0, S.r || 0, 40) + 12;
+    if (d < r && d < bd) { bd = d; best = S; }
+  }
+  return best ? { x: best.cx, z: best.cz, id: best.id } : null;
+}
+// a click on the open world map (only while code 20 is on, or a staff member's /tp map mode); o.town: a click in a town
+// lands on its square (map clicks only; /tp x z, a summon and a go-to keep their exact spot)
+export async function mapTeleport(g, x, z, closeMap, o = {}) {
   const toast = (o) => g.ui.toast(t(o), 3000);
   if (g.world.realm) { toast(CX.noTpRealm); return; }
   if (g.storyFight) { toast(CX.noTpFight); return; }
-  const s = landNear(x, z);
+  const s = (o.town && townSpot(g, x, z)) || landNear(x, z);
   closeMap?.();
   g.cutscene = true;
   await g.fade(1, .25);

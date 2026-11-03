@@ -154,7 +154,7 @@ function activeNow(g) {
   const out = [];
   for (const id of Object.keys(Qs.act)) {
     const q = byId(id); if (!q) continue;
-    out.push({ id, q, title: q.title, text: Qs.stepText(q), progress: Qs.progressOf(q), where: whereNow(g, q), tracked: Qs.follow && Qs.tracked === id, job: !!q.jobs });
+    out.push({ id, q, title: q.title, text: Qs.stepText(q), progress: Qs.progressOf(q), where: whereNow(g, q), tracked: Qs.follow && Qs.tracked === id, job: !!q.jobs, ready: Qs.step(q)?.k === 'return' });
   }
   return out.sort((a, b) => (b.tracked - a.tracked));
 }
@@ -227,7 +227,7 @@ export function installQuestLog(g, ui) {
       const mn = kind === 'act' && ui.questMin?.(x.id);
       const sub = kind === 'act' ? t(x.text || '') : [x.who ? t(x.who) : '', x.place ? t(x.place) : ''].filter(Boolean).join(', ');
       return `<button type="button" class="qlrow ${kind}${x.id === sel ? ' sel' : ''}${x.tracked ? ' trk' : ''}" data-q="${esc(x.id)}" aria-pressed="${x.id === sel}">
-        ${K.ico(kind === 'act' ? (x.tracked ? 'target' : 'quest') : 'qmark', 2)}
+        ${K.ico(kind === 'act' ? (x.tracked ? 'target' : x.ready ? 'qmark' : 'qmark-dim') : 'quest', 2)}
         <span class="qlt"><b>${tx(x.title)}</b><small>${esc(sub)}</small></span>
         ${kind === 'act' ? `${x.progress != null ? `<em dir="ltr">${esc(x.progress)}</em>` : ''}${mn ? `<i class="qlmin" title="${tx(QX.minimised)}">${tx(QX.minimised)}</i>` : ''}` : `<em class="lv">${tx(QX.lv)} ${esc(x.lvl)}</em>`}
       </button>`;
@@ -274,7 +274,7 @@ export function installQuestLog(g, ui) {
     }
     const who = v.who ? t(v.who) : '', pl = v.place ? t(v.place) : '';
     return `${backBtn}<div class="qlkick">${tx(QX.avail)}${v.job ? ` · ${tx(QX.job)}` : ''}</div><h3 class="qltitle">${tx(q.title)}</h3>
-      <p class="qlwhere">${K.ico('qmark', 2)}<span>${esc(fmt(t(QX.start), { who: [who, pl].filter(Boolean).join(', ') || '?' }))}${v.far ? ` · <em dir="auto">${esc(v.far)}</em>` : ''}</span></p>
+      <p class="qlwhere">${K.ico('quest', 2)}<span>${esc(fmt(t(QX.start), { who: [who, pl].filter(Boolean).join(', ') || '?' }))}${v.far ? ` · <em dir="auto">${esc(v.far)}</em>` : ''}</span></p>
       <p class="qllv">${K.ico('star', 2)}<span>${esc(fmt(t(QX.level), { n: q.lvl }))}</span></p>
       ${q.offer ? `<p class="qloffer">${tx(q.offer)}</p>` : ''}
       <h4>${tx(QX.steps)}</h4>

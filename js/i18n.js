@@ -143,7 +143,7 @@ export const UI = {
   travelTo: { he: 'לנסוע לכאן', en: 'Travel here' },
   notAttuned: { he: 'אבן הדרך עוד ישנה. געי בה כדי להעיר אותה.', en: 'This waystone is still asleep. Touch it to wake it up.' },
   mk: {
-    player: { he: 'את', en: 'You' }, quest: { he: 'משימה להחזיר / יעד', en: 'Quest to hand in / goal' }, waystone: { he: 'אבן דרך', en: 'Waystone' },
+    player: { he: 'את', en: 'You' }, quest: { he: 'יעד המשימה', en: 'Quest goal', es: 'Objetivo de misión' }, waystone: { he: 'אבן דרך', en: 'Waystone' },
     village: { he: 'כפר', en: 'Village' }, landmark: { he: 'אתר', en: 'Landmark' }, portal: { he: 'שער', en: 'Portal' },
     dock: { he: 'רציף', en: 'Dock' }, ferry: { he: 'מעבורת', en: 'Ferry' }, horse: { he: 'הסוס שלך', en: 'Your horse' }, giant: { he: 'ענק משוטט', en: 'Roaming giant' },
     city: { he: 'עיר', en: 'City' }, town: { he: 'עיירה', en: 'Town' }, home: { he: 'בית', en: 'Home' },
@@ -151,8 +151,10 @@ export const UI = {
     unexplored: { he: 'עוד לא ביקרת', en: 'Not visited yet' },
     weaponsmith: { he: 'נשקייה', en: 'Weaponsmith' }, armourer: { he: 'שריונאי', en: 'Armourer' },
     trader: { he: 'סוחר נודד', en: 'Trader' }, alchemist: { he: 'אלכימאי: איחוד פריטים', en: 'Alchemist: fusion' }, crafter: { he: 'אומנית: יצירת ציוד', en: 'Artificer: crafting' }, priest: { he: 'כוהן: כישורים', en: 'Priest: skills' },
-    // round 33 (Roy): ? = a quest to take, ! = one to hand in (or the followed goal), dim ? = a quest above her level
-    qoffer: { he: 'משימה לקחת', en: 'Quest to take' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level' },
+    // Roy 3.11, MapleStory's way: ! = a quest to take (or the followed goal), ? = one to hand in, grey ? = one under way,
+    // dim ! = a quest above her level
+    qoffer: { he: 'משימה לקחת', en: 'Quest to take', es: 'Misión para aceptar' }, qlock: { he: 'משימה ברמה גבוהה', en: 'Quest above your level', es: 'Misión de nivel superior' },
+    qturn: { he: 'משימה להחזיר', en: 'Quest to hand in', es: 'Misión para entregar' }, qwait: { he: 'משימה בדרך', en: 'Quest under way', es: 'Misión en curso' },
     // round 23 (Roy): the wandering trader while he is near, and a tutorial seller V still has to buy from
     merchant: { he: 'סוחר בדרכים', en: 'Travelling trader' }, tutshop: { he: 'קונים כאן', en: 'Buy here' },
   },
@@ -232,9 +234,9 @@ export const UI = {
     tab_items: { he: 'חפצים: דברים למשימות, מפתחות, שלל ומטבעות.', en: 'Items: quest things, keys, trophies and coins.' },
     tab_skills: { he: 'כישורים: לחצי על מקש כדי לשים כישור על Q, E, R, X או Z.', en: 'Skills: press a key button to put a skill on Q, E, R, X or Z.' },
     tab_quests: { he: 'משימות: כל מה שלקחת. "לעקוב" מדליק את החץ הצהוב.', en: "Quests: everything you've taken. Track one to light its yellow arrow." },
-    map: { he: 'המפה: כוכב הזהב הוא הסיפור, ? זהוב משימה לקחת, ! משימה להחזיר או מישהו לדבר איתו. אבן דרך = מסע מהיר.', en: 'The map: the gold star is the story, a gold ? a quest to take, ! a quest to hand in or someone to talk to. Waystones = fast travel.' },
+    map: { he: 'המפה: כוכב הזהב הוא הסיפור, ! זהוב משימה לקחת או מישהו לדבר איתו, ? משימה להחזיר. אבן דרך = מסע מהיר.', en: 'The map: the gold star is the story, a gold ! a quest to take or someone to talk to, ? a quest to hand in. Waystones = fast travel.', es: 'El mapa: la estrella dorada es la historia, un ! dorado una misión para aceptar o alguien con quien hablar, ? una misión para entregar. Piedras de paso = viaje rápido.' },
     tracker: { he: 'לוח המשימות: הצעדים של כל משימה. לחיצה על משימה מכוונת אליה את החץ הצהוב.', en: 'The quest panel lists each quest\'s steps. Click a quest to point the yellow arrow at it.' },
-    questOffer: { he: 'משימה: ? זהוב מעל מישהו אומר שיש לו משימה, ו-! שאפשר להחזיר אותה. רמה מומלצת מופיעה למטה.', en: 'A gold ? over someone means a quest to take; a gold ! means one to hand in. Its recommended level is shown below.' },
+    questOffer: { he: 'משימה: ! זהוב מעל מישהו אומר שיש לו משימה, ו-? שאפשר להחזיר אותה. רמה מומלצת מופיעה למטה.', en: 'A gold ! over someone means a quest to take; a gold ? means one to hand in. Its recommended level is shown below.', es: 'Un ! dorado sobre alguien significa una misión para aceptar; un ? dorado, una para entregar. Su nivel recomendado aparece abajo.' },
     shop: { he: 'חנות: הכסף שלך למעלה. אפשר לחזור ולשדרג בהמשך.', en: 'A shop: your money is at the top. Come back later to upgrade.' },
   },
   exp: { he: 'EXP', en: 'EXP' },

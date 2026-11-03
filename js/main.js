@@ -92,7 +92,7 @@ import { storyFight, Calm } from './flow.js';
 import { registerFences } from './fences.js';
 import { WorldMap } from './maps.js';
 import { Waypoint } from './waypoint.js'; // round 33: V's own map mark
-import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport } from './cheats.js';
+import { CX, activeCheats, enterCode, cheatOn, cheatTick, mapTeleport, townSpot } from './cheats.js';
 import { initItems } from './passives.js'; // round 33: the equipment's passives and legendary impacts
 import { EQUIP_TEXT } from './catalog.js';
 import * as SAT from './satchel.js'; // Roy 29.10: the satchel's slots per tab (48, rows bought up to 96)
@@ -748,7 +748,7 @@ function updateMarkers(dt) {
   if (show) {
     const folk = [];
     for (const v of g.villagers.values()) {
-      if (v.tutSign || v.questSign && v.questSign !== 'wait' && !(v.badge && v.questSign === 'lock')) continue; // quests.js draws the "?" / "!" sign over this one (a trade's dim '?' floats above her diamond)
+      if (v.tutSign || v.questSign && !(v.badge && (v.questSign === 'lock' || v.questSign === 'wait'))) continue; // quests.js draws the "!" / "?" sign over this one (a trade's dim mark floats above her diamond)
       if (v.badge) {
         if (!v.badgeOn) continue;
         if (v.inside) markers.trades.put(g.scene, v.badge.position.x, v.badge.position.y, v.badge.position.z);
@@ -2030,7 +2030,7 @@ function openMap() {
   if (g.world.realm) { ui.toast(t(TX.noMapHere), 2500); return; }
   g.map.open({
     onPick: (wp) => fastTravel(wp),
-    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap) : g.staff?.tpMode && staffAny() ? (x, z) => { g.staff.logTp(x, z); mapTeleport(g, x, z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
+    onGround: cheatOn(g, 'tp') ? (x, z) => mapTeleport(g, x, z, closeMap, { town: true }) : g.staff?.tpMode && staffAny() ? (x, z) => { const q = townSpot(g, x, z) || { x, z }; g.staff.logTp(q.x, q.z); mapTeleport(g, q.x, q.z, closeMap); } : null, // (STAFF: "/tp" alone, online/staff.js; the server logs it)
     groundHint: t(CX.tpHint), // code 20
   });
 }
@@ -2040,7 +2040,11 @@ async function fastTravel(wp) {
   if (g.inCombat() || g.storyFight || g.enemies.some((e) => e.state === 'chase' && e.pos.distanceTo(g.player.pos) < 20)) { ui.toast(t(TX.noTravelFight), 3000); return; } // round 30 (Roy): no fast travel in a fight
   g.cutscene = true; audio.sfxPlay('fast_travel');
   await fade(1, .5);
-  await teleport(wp.x + 2.5, wp.z + 2.5);
+  // Roy 3.11: a town's waystone brings her into the town itself, the middle of its square (the stone stands on the square's
+  // edge); a waystone out of town (none at present) by the stone as before
+  const sq = townSpot(g, wp.x, wp.z);
+  await teleport(sq ? sq.x : wp.x + 2.5, sq ? sq.z : wp.z + 2.5);
+  if (sq) { const p = g.player; g.world.resolve(p.pos, p.radius); p.snapGround(); p.facing = Math.atan2(wp.x - sq.x, wp.z - sq.z); }
   g.cutscene = false; fade(0, .7); autosave();
 }
 g.fastTravel = fastTravel;

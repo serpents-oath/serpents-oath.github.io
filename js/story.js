@@ -1710,7 +1710,7 @@ export class Story {
     tutApply(g); // (a reload in the middle of the list: what she bought is on her again)
     // nothing she hasn't bought shows on her (a new game's hero owns the village spear; the sword brings its own aspis)
     S.every(() => { tutHold(g); return !T0.done; });
-    // the "?" over each seller still on her list (ui.js draws npc.tutSign over the head and on the map)
+    // the "!" over each seller still on her list (quests.js draws npc.tutSign over the head, maps.js on the map)
     const signs = () => {
       for (const n of g.villagers?.values?.() || []) if (n.place === T0.place) n.tutSign = !T0.done && tutRoleLeft(g, n.role);
       if (town?.priestStub) town.priestStub.tutSign = !T0.done && tutRoleLeft(g, 'priest');
@@ -1724,13 +1724,13 @@ export class Story {
       await S.say('V', L('ובשר משומר, כמו ש-Roye תמיד אמר. ליתר ביטחון.', 'And canned meat, like Roye always said. Just in case.'));
     }
     S.setCutscene(false);
-    S.toast(L('<b>כל החסכונות</b> מספיקים בדיוק לרשימה. המוכרים עם <b>?</b> מחכים לך.', '<b>All the savings</b> cover your list exactly. The sellers with a <b>?</b> are waiting for you.'), 7000);
+    S.toast(L('<b>כל החסכונות</b> מספיקים בדיוק לרשימה. המוכרים עם <b>!</b> מחכים לך.', '<b>All the savings</b> cover your list exactly. The sellers with a <b>!</b> are waiting for you.', '<b>Todos los ahorros</b> cubren tu lista justo. Los vendedores con un <b>!</b> te esperan.'), 7000); // (they wear the gold '!', round 33)
     // the arrow goes to the nearest trade she still needs; the list shows what is left
     const ITEM = { sword: L('חרב', 'a sword'), shield: L('מגן', 'a shield'), dress: L('שמלת קרב', 'a battle dress'), charge: L('כישור', 'a skill') };
     const list = () => { const L0 = T0.want.map((k) => (T0.got[k] ? '✓ ' : '') + t(ITEM[k])); return L(`קני בעיר: ${L0.join(' · ')}`, `Buy in town: ${L0.join(' · ')}`); };
     let shown = '';
     while (!tutDone(g)) {
-      // round 24 (Roy): no gold star on the nearest one; every seller on the list wears the same "?"
+      // round 24 (Roy): no gold star on the nearest one; every seller on the list wears the same "!"
       this.setGoal(null);
       const k = JSON.stringify(T0.got); if (k !== shown) { shown = k; S.objective(list()); }
       signs();
