@@ -155,3 +155,67 @@ export async function newPrograms(g, ms = 15000) {
   ren.renderBufferDirect = orig;
   return out;
 }
+// (atlas) every textured merged mesh of every batched rig: how its map is made (size, wrap, filters, mips, transform)
+export async function atlasInv(g) {
+  const sig = {}, per = [], mats = {};
+  const seen = new Set();
+  g.scene.traverse((r) => {
+    const b = r.userData?.rb; if (!b || typeof b !== 'object' || seen.has(b)) return; seen.add(b);
+    let tex = 0, plain = 0; const maps = new Set();
+    for (const m of b.proxies) {
+      if (m.userData.rbShadow || m.userData.outline) continue;
+      const t = m.material; if (!t.map) { plain++; continue; } tex++;
+      const x = t.map, im = x.image, mm = x.mipmaps || [];
+      let mipOk = mm.length > 0; for (let L = 0; L < mm.length; L++) if (!mm[L] || mm[L].width !== Math.max(1, im.width >> L) || mm[L].height !== Math.max(1, im.height >> L)) mipOk = false;
+      maps.add(x.source.uuid);
+      const k = `${im?.constructor?.name} ws${x.wrapS} wt${x.wrapT} mag${x.magFilter} min${x.minFilter} mips${mm.length}${mipOk ? '' : '!'} flipY${x.flipY} cs${x.colorSpace} fmt${x.format} typ${x.type} rep${x.repeat.x !== 1 || x.repeat.y !== 1 ? 1 : 0} off${x.offset.x || x.offset.y ? 1 : 0} rot${x.rotation} an${x.anisotropy} chan${x.channel}`;
+      sig[k] = (sig[k] || 0) + 1;
+      const mk = `${t.type} pxv${!!t.pxv} grad${!!t.gradientMap} am${!!t.alphaMap} em${!!t.emissiveMap} at${t.alphaTest} side${t.side} obc${t.onBeforeCompile !== Object.getPrototypeOf(Object.getPrototypeOf(t)).onBeforeCompile} vc${t.vertexColors} def${Object.keys(t.defines || {}).join('+')}`;
+      mats[mk] = (mats[mk] || 0) + 1;
+    }
+    per.push([r.name || r.userData.name || r.uuid.slice(0, 4), b.proxies.length, tex, plain, maps.size]);
+  });
+  return { sig, mats, per };
+}
+// the same frame drawn with the atlas, again with it (the noise of two identical frames) and without it: data URLs and
+// the pixels that differ (count, and the largest channel difference) between each pair
+export async function abAtlas(g) {
+  const m = await import('/js/rigbatch.js'), c = g.R.renderer.domElement;
+  g.paused = true; await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+  // window.__abCam = [dx, dy, dz, target]: the camera that far from a target (default the player), looking at its chest
+  const cam = g.R.camera, keep = cam.position.clone(), kq = cam.quaternion.clone(), abc = window.__abCam;
+  if (abc) { const P = (abc[3] || g.player).pos || abc[3].position; cam.position.set(P.x + abc[0], P.y + abc[1], P.z + abc[2]); cam.lookAt(P.x, P.y + 1, P.z); cam.updateMatrixWorld(); }
+  const shot = () => { g.R.render(g.scene); return c.toDataURL('image/png'); };
+  const a = shot(), a2 = shot();
+  m.setRigAtlas(false); const b = shot(); m.setRigAtlas(true); const a3 = shot();
+  if (abc) { cam.position.copy(keep); cam.quaternion.copy(kq); }
+  g.paused = false;
+  const px = async (u) => { const im = new Image(); im.src = u; await im.decode(); const k = document.createElement('canvas'); k.width = im.width; k.height = im.height; const x = k.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, im.width, im.height); };
+  const [A, A2, B, A3] = await Promise.all([a, a2, b, a3].map(px));
+  const diff = (P, Q, mark) => { let n = 0, mx = 0; const D = mark ? new ImageData(P.width, P.height) : null; for (let i = 0; i < P.data.length; i += 4) { const d = Math.max(Math.abs(P.data[i] - Q.data[i]), Math.abs(P.data[i + 1] - Q.data[i + 1]), Math.abs(P.data[i + 2] - Q.data[i + 2])); if (d) { n++; mx = Math.max(mx, d); } if (D) { const v = d ? 255 : P.data[i] * .25; D.data[i] = d ? 255 : v; D.data[i + 1] = d ? 0 : v; D.data[i + 2] = d ? 0 : v; D.data[i + 3] = 255; } } return { n, mx, D }; };
+  const noise = diff(A, A2), ab = diff(A, B, true), back = diff(A, A3);
+  // the pixels where the atlas changed the picture and two identical frames did not (water, sparks: their own noise)
+  const same = (P, Q, i) => P.data[i] === Q.data[i] && P.data[i + 1] === Q.data[i + 1] && P.data[i + 2] === Q.data[i + 2];
+  const real = []; for (let i = 0; i < A.data.length; i += 4) if (!same(A, B, i) && same(A, A2, i) && same(A, A3, i)) real.push([(i / 4) % A.width, (i / 4 / A.width) | 0]);
+  const k = document.createElement('canvas'); k.width = A.width; k.height = A.height; k.getContext('2d').putImageData(ab.D, 0, 0);
+  return { real: real.length, realAt: real.slice(0, 12), size: [A.width, A.height], noise: [noise.n, noise.mx], atlasVsNoAtlas: [ab.n, ab.mx], atlasAgain: [back.n, back.mx], a, b, d: k.toDataURL('image/png') };
+}
+// (atlas) every batched rig's merged meshes by kind (tint, atlas, own material, hull, shadow), summed over the rigs, and
+// for the tint and atlas ones the looks that keep them apart
+export async function rigKinds(g) {
+  const kinds = {}, sigs = {}, seen = new Set(), rb = await import('/js/rigbatch.js');
+  g.scene.traverse((r) => {
+    const b = r.userData?.rb; if (!b || typeof b !== 'object' || seen.has(b)) return; seen.add(b);
+    for (const m of b.proxies) {
+      const t = m.material, k = m.userData.rbShadow ? 'shadow' : m.userData.outline ? 'hull' : t.name === 'rbatlas' ? 'atlas' : t.vertexColors ? 'tint' : 'own:' + t.type + (t.map ? '+map' : '') + (t.alphaTest ? '+at' : '');
+      kinds[k] = (kinds[k] || 0) + 1;
+      if (k === 'atlas' || k === 'tint') { const s = `${k} side${t.side} em${t.emissive?.getHexString()} ei${t.emissiveIntensity} pxv${!!t.pxv} ${t.type}`; sigs[s] = (sigs[s] || 0) + 1; }
+    }
+  });
+  return { rigs: seen.size, kinds, sigs, stats: rb.rigBatchStats() };
+}
+export async function atlasSizes(g) {
+  const out = [], seen = new Set();
+  g.scene.traverse((r) => { const b = r.userData?.rb; if (!b || typeof b !== 'object' || seen.has(b) || !b.atlas) return; seen.add(b); out.push([r === g.player.rig.root ? 'VAL' : r.name || '', b.atlas.W + "x" + b.atlas.H, b.atlas.W * b.atlas.H, b.atlas.used, b.atlas.at.size]); });
+  return out.sort((a, b) => b[2] - a[2]);
+}
