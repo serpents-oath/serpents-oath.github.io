@@ -3,6 +3,9 @@
 // and of the render call, plus the heaviest geometries (triangles x copies drawn).
 //   PORT=9241 node tools/perf.mjs [scene ...]       scenes: athens road forest elaia online (default: all)
 //   OUT=<folder>  a screenshot per scene; W=1280 H=720 the view
+//   ABATLAS=1  the same frame with and without rigbatch's atlas (PNGs in OUT, and the pixels that differ beyond the noise
+//   of two identical frames); CAM='<js>' runs first (e.g. window.__abCam = [1.6, 1.6, 2.2]: the camera close to Val)
+//   CONSOLE=1  the page's console errors and warnings
 import http from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -49,6 +52,7 @@ for (const name of pick) {
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('PAGEERROR', String(e).slice(0, 200)));
+  if (process.env.CONSOLE) page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('CONSOLE', m.type(), m.text().slice(0, 400)); });
   const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/index.html?${SCENES[name]}${process.env.X || ""}`);
   try { await page.waitForFunction(() => window.__g && __g.state === 'play' && __g.player?.rig, null, { timeout: 400000 }); }
@@ -122,6 +126,13 @@ for (const name of pick) {
     const fs = await import('node:fs');
     fs.writeFileSync(path.join(OUT, `${name}-batch.png`), Buffer.from(a.split(',')[1], 'base64'));
     fs.writeFileSync(path.join(OUT, `${name}-nobatch.png`), Buffer.from(b.split(',')[1], 'base64'));
+  }
+  if (process.env.ABATLAS) {
+    const fs = await import('node:fs');
+    if (process.env.CAM) console.log('   CAM ->', JSON.stringify(await page.evaluate(`(async () => { ${process.env.CAM} })()`)));
+    const r = await page.evaluate(async () => (await import('/tools/perf-probe.js')).abAtlas(__g));
+    console.log(`   atlas A/B ${r.size.join('x')}: two identical frames differ in ${r.noise[0]} px (max ${r.noise[1]}); atlas vs no atlas ${r.atlasVsNoAtlas[0]} px (max ${r.atlasVsNoAtlas[1]}); atlas rebuilt ${r.atlasAgain[0]} px (max ${r.atlasAgain[1]}); beyond the noise ${r.real} px ${JSON.stringify(r.realAt)}`);
+    for (const [k, u] of [['atlas', r.a], ['noatlas', r.b], ['atlasdiff', r.d]]) fs.writeFileSync(path.join(OUT, `${name}${process.env.TAG || ''}-${k}.png`), Buffer.from(u.split(',')[1], 'base64'));
   }
   await page.screenshot({ path: path.join(OUT, `${name}.jpg`), quality: 80, timeout: 120000 }).catch(() => console.log("   (no screenshot: the page was too slow)"));
   console.log(`\n== ${name} (start ${((Date.now() - t0) / 1000) | 0}s) grid ${r.rw}x${r.rh}, shadow map ${r.sm}`);
