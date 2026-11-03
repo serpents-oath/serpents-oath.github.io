@@ -10,6 +10,7 @@ import { underLevelMul } from './pacing.js';
 import { ATK_SLOW } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
+import { animLod } from './animlod.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
@@ -810,6 +811,7 @@ function levelPass(g, cam) {
   for (let i = n; i < LVC.pool.length; i++) if (LVC.pool[i].style.display !== 'none') LVC.pool[i].style.display = 'none';
 }
 
+const MOB_LOD = { near: 26, far: 50 }; // (animlod.js: a monster in view is animated every frame within 26 m, every 2nd to 50 m, every 3rd beyond; out of view and past 26 m not at all)
 export class Enemy extends Actor {
   constructor(g, type, x, z, opts = {}) {
     const T = ETYPES[type] || ETYPES.hound;
@@ -834,6 +836,8 @@ export class Enemy extends Actor {
     hookTags(g); // the small name over its head (round 23)
     this.baseScale = (this.rig.s?.scale || 1) * (this.elite ? 1.25 : 1);
     if (this.state === 'spawn') this.rig.root.scale.setScalar(.01); else this.rig.root.scale.setScalar(this.baseScale);
+    // Perf (Roy 03.11): a monster neither the camera nor the sun's shadow box can see is left out of the frame (rigbatch.js, viewcull.js) and not animated (finish); bosses and the big ones always are
+    this.cullR = this.boss || this.giant ? 0 : Math.max(4, (T.height || 2) * this.baseScale * 1.3 + 2); if (this.cullR) this.rig.root.userData.rbCull = this.cullR;
     this.mats = []; this.faceBits = []; this.rig.root.traverse((o) => { if (o.isMesh && !o.userData.outline && !o.userData.fx) this.mats.push([o, o.material]); else if (o.isMesh && o.userData.hd) this.faceBits.push([o, o.material]); }); // faceBits: the painted eyes, brows and mouth
     this.flashT = 0; this.flinch = 0;
     this.flank = (Math.random() < .5 ? -1 : 1) * (.35 + Math.random() * .5); // packs come at her from the sides
@@ -1334,7 +1338,8 @@ export class Enemy extends Actor {
     const night = !!this.g.world?.sky?.isNight;
     if (night !== this.night) { this.night = night; this.rig.setNight?.(night); }
     if (this.g.mdb) this.g.mdb.nightTick(this); // round 33 (spec 8): x1.3 at night on every applicable number, applied once, off at dawn
-    if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); pxRig(this.rig.root); this.T.animate(this.rig, dt, this.anim); } else animateRig(this.rig, dt, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
+    const ad = this.cullR && !this.story ? animLod.step(this.rig, dt, this.pos, false, MOB_LOD, this.cullR) : dt; // (perf: out of view and past 26 m, or far, a monster is animated less often or not at all: animlod.js; it catches up with the dt it saved)
+    if (this.T.animate) { if (!this.rig.root.userData.rb) batchRig(this.rig); if (ad) { pxRig(this.rig.root); this.T.animate(this.rig, ad, this.anim); } } else if (ad) animateRig(this.rig, ad, this.anim); // (perf: a monster's still parts drawn merged, one draw per bone and material, as animateRig does for people: rigbatch.js)
     this.markSafe();
     this.sync();
     if (this.T.aquatic) { const wl = this.g.world.waterLevel?.(this.pos.x, this.pos.z); if (wl != null) this.rig.root.position.y = Math.max(this.rig.root.position.y, wl - .3); }

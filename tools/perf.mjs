@@ -33,11 +33,13 @@ const SCENES = {
   onelaia: `${BASE}&lvl=40&mode=online&story=ch2&place=elaia&hour=15`,
   cave: `${BASE}&lvl=20&story=ch1&done=c1_card&place=elaia&hour=15`,
   onmobs: `${BASE}&lvl=40&mode=online&story=ch2&place=elaia&hour=15`,
+  manymobs: `${BASE}&lvl=40&mode=online&story=ch2&place=elaia&hour=15`, // 120 online monsters round her (N=<count>): the busy field of a 2x DENSITY world
 };
 // a scene's first step after the start (cave: into cave1, the way tests/cave_rope.mjs goes in)
 const PRE = {
   // online Elaia with ten monsters of ten kinds in view (a fight in a busy town)
   onmobs: `const P = __g.player.pos; __g.godmode = true; const k = ['wolf', 'boar', 'harpy', 'skeleton', 'satyr', 'cyclops', 'crab', 'scorpion', 'centaur', 'serpent']; k.forEach((t, i) => { const a = i / k.length * Math.PI * 2; __g.spawnEnemy(t, P.x - 6 + Math.cos(a) * 5, P.z - 6 + Math.sin(a) * 5, { level: 1 }); }); return __g.enemies.length;`,
+  manymobs: `const g = __g, P = g.player.pos, n = ${+(process.env.N || 120)}, k = ['obFieldRat', 'obBilly', 'obGoose', 'obOliveBoar', 'obOliveCrow']; g.godmode = true; for (let i = 0; i < n; i++) { const a = i * 2.39996, r = 5 + Math.sqrt(i) * 4, e = g.spawnEnemy(k[i % 5], P.x + Math.sin(a) * r, P.z + Math.cos(a) * r, { spawnFx: false }); e.wild = true; } return g.enemies.length;`,
   cave: `const c = __g.caves.find((q) => q.id === 'cave1'); await __g.interiors.enterCave(c); const t0 = performance.now(); while ((__g.world.realm?.id !== 'interior:cave:cave1' || __g.interiors.busy) && performance.now() - t0 < 120000) await new Promise((r) => setTimeout(r, 300)); return __g.world.realm?.id;`,
 };
 const pick = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SCENES);
