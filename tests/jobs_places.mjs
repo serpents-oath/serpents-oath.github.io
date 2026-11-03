@@ -209,7 +209,7 @@ if (want('game')) {
     // ---- Chiron's talk: q_four_paths, the Den revealed
     const c1 = await talkTo(page, 'chiron');
     const fp = await page.evaluate(() => ({ act: !!__g.quests.act.q_four_paths, step: __g.jobQuests.stepOf('q_four_paths'), denKnown: !!__g.flags.jp?.denKnown, tracked: __g.quests.tracked }));
-    ok('game 15.1: talking to Chiron starts "The Four Paths" and moves it to "visit a hall"; the Den is now known', !c1.none && fp.act && fp.step === 'hall' && fp.denKnown, fp);
+    ok('game 15.1: talking to Chiron starts "The Four Paths" and moves it to "swear a first oath" (Roy 3.11: no "visit a hall" step); the Den is now known', !c1.none && fp.act && fp.step === 'job' && fp.denKnown, fp);
     // Roy 29.10: the giver's name is kept as its key (both languages), so a quest begun in English shows the Hebrew name in Hebrew;
     // an older save's translated name is put back to the key
     const gv = await page.evaluate(async () => {
@@ -223,7 +223,7 @@ if (want('game')) {
     await page.evaluate(() => { __g.cam.yaw = Math.PI / 4; __g.cam.zoom = 2.2; });
     await goto(page, m.x + 3, m.z + 6, 4000);
     const fp2 = await page.evaluate(() => __g.jobQuests.stepOf('q_four_paths'));
-    ok('game 15.1: at a hall the step moves to "swear a first oath" (job)', fp2 === 'job', fp2);
+    ok('game 15.1: at a hall the step is still "swear a first oath" (job): nothing to visit', fp2 === 'job', fp2);
     // a monster that walks in is gone (the safe yard)
     await page.evaluate(([x, z]) => { window.__intruder = __g.spawnEnemy('skeleton', x + 4, z + 4, { level: 5 }); }, [m.x, m.z]); await until(page, () => window.__intruder?.dead); 
     const safe = await page.evaluate(() => { const g = __g, e = window.__intruder; return { spawned: !!e, gone: !!e && (e.dead || !g.enemies.includes(e)) }; });

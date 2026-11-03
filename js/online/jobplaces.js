@@ -27,6 +27,7 @@ import { PEOPLE, makeChiron, makeDummy, recolor, shiftHue } from './jobcast.js';
 import { installJobQuests, HALL_OF, MASTER_OF } from './jobquests.js';
 import { installJobShops } from './jobshops.js';
 import { JOB_IDS } from './balance.js';
+import { TOUR, TOUR_JOBS, installTourSite, buildTemple, masterSpot, tourTalk } from './jobtour.js';
 
 const TAU = Math.PI * 2;
 const sfx = (n, o) => { try { audio.sfxPlay(n, o); } catch { /* audio not started */ } };
@@ -106,6 +107,7 @@ export async function installJobPlaces(g, { ui } = {}) {
     const end = stop == null ? [h.x, h.z + 2 + 36] : [h.x + ux * stop, h.z + uz * stop];
     try { h.road = T.addRoad([[b[0], b[1]], end], { hall: h.id }); } catch (e) { console.warn('jobplaces road', e); }
   }
+  const TR = installTourSite(g, siteSpot); // Roy 3.11: the Temple of the Four Paths by Elaia, the four masters together from level 1 (jobtour.js)
   UI.mk.chiron ||= L('כירון', 'Chiron');
   // the grove is a new forest (14.3: "biome forest, oaks, pines and cypresses, dense; the rest of the world stays as it is"), with
   // its clearing; Marathon an open plain of grass; the healer garden green
@@ -115,13 +117,14 @@ export async function installJobPlaces(g, { ui } = {}) {
   T.setBiomeHook(jobBiomeHook(biome), { mod: 'jobbiome', spec: biome });
   // ---- their buildings, people and dummies, built as she comes near (world features)
   for (const h of Object.values(HALLS)) W.addFeature({ id: 'jobhall_' + h.id, x: h.x, z: h.z, r: 260, build: () => buildHall(g, h) });
+  if (TR) W.addFeature({ id: 'jobtour', x: TR.x, z: TR.z, r: 260, build: () => buildTemple(g) });
   const P = new People(g, ui);
+  if (TR) for (const j of TOUR_JOBS) { const s = masterSpot(j); P.add('tour_' + j, s.x, s.z, TR); }
   for (const h of Object.values(HALLS)) for (const [key, [dx, dz]] of Object.entries(h.people)) if (key !== 'chiron') P.add(key, h.x + dx, h.z + dz, h);
   // ---- the quests (before g.quests is made) and their hooks into the halls
   const ctx = {
     hall: (job) => { const h = HALLS[HALL_BY_JOB[job]]; return h && { x: h.x, z: h.z, job, known: h.known, name: h.name }; },
     npcPos: (key) => P.posOf(key), elaia: () => ({ x: T.PLACES.elaia.x, z: T.PLACES.elaia.z }),
-    anyHallNear: (p) => Object.values(HALLS).some((h) => Math.hypot(p.x - h.x, p.z - h.z) < h.r * .85),
     placeTiresias: (on, at) => P.tiresias(on, at),
   };
   const JQ = installJobQuests(g, ctx);
@@ -130,7 +133,7 @@ export async function installJobPlaces(g, { ui } = {}) {
   let safeT = 0;
   g.updaters.push({ fn: (dt) => {
     if ((safeT += dt) < .5 || g.state !== 'play' || g.world.realm) return; safeT = 0;
-    for (const h of Object.values(HALLS)) for (const e of g.enemies || []) {
+    for (const h of [...Object.values(HALLS), ...(TR ? [TR] : [])]) for (const e of g.enemies || []) {
       if (e.dead || e.animal || e.trialFoe || e.lairGuard || e.story || e.boss) continue;
       if (Math.hypot(e.pos.x - h.x, e.pos.z - h.z) > h.r * .8) continue;
       g.fx?.spawn?.(new THREE.Vector3(e.pos.x, e.pos.y + .8, e.pos.z), 16, { colors: ['#e8d9a0', '#c8b080', '#ffffff'], speed: 3, life: .8, gravity: -1, size: .18, spread: .8 });
@@ -140,7 +143,7 @@ export async function installJobPlaces(g, { ui } = {}) {
   // ---- the map: the Den's mark once Chiron told of it; Chiron's own pin
   const showDen = () => { const h = HALLS.den; if (!T.PLACES.den) T.PLACES.den = h.place; F().denKnown = 1; };
   g.jobsHallsOnMap = () => { if (JQ.act('q_second_oath')) JQ.track('q_second_oath'); else if (JQ.act('q_four_paths')) JQ.track('q_four_paths'); };
-  g.jobPlaces = { HALLS, people: P, showDen, ctx };
+  g.jobPlaces = { HALLS, people: P, showDen, ctx, tour: TR };
   P.showDen = showDen;
   return g.jobPlaces;
 }
@@ -241,6 +244,7 @@ class People {
     try {
       if (p.key === 'chiron') await this.talkChiron(p);
       else if (p.key === 'tiresias') await this.talkTiresias();
+      else if (p.def.role === 'tour_master') await tourTalk(g, this.ui, p);
       else if (p.def.role === 'job_master') await this.talkMaster(p);
       else if (await g.jobExt?.[p.def.job]?.talk?.(p)) { /* phase 7 hook (Roy 28.10): a job's own quest line with a hall person (js/online/jobs/*) */ }
       else if (p.shop) { if (p.def.shifts) shiftHue(p.rig, .07); await g.shops?.open(p.shop); }
@@ -354,7 +358,7 @@ class People {
 // ------------------------------------------------------------------------------------------- the words (14.1; 15)
 const CHIRON_LINES = [
   L('את גדלה מהר, גיבורה. בקרוב הנשק הפשוט הזה לא יספיק.', 'You are growing fast, heroine. Soon that simple weapon will not be enough.'),
-  L('יש ארבע דרכים, ולכל אחת היכל לא רחוק מכאן.', 'There are four paths, and each has a hall not far from here.'),
+  L('יש ארבע דרכים. המדריכים שלהן עומדים יחד במקדש ארבע הדרכים, ליד אליאה, ולכל דרך יש גם היכל משלה, לא רחוק מכאן.', 'There are four paths. Their masters stand together in the Temple of the Four Paths, by Elaia, and each path has a hall of its own, not far from here.', 'Hay cuatro caminos. Sus maestros están juntos en el Templo de los Cuatro Caminos, junto a Elaia, y cada camino tiene además su propia sala, no lejos de aquí.'),
   L('הלוחמים מתאמנים בשדה מרתון, דרומה לאורך החוף: כוח ואומץ, STR ו־DEX.', 'The warriors train on the Plain of Marathon, south along the coast: strength and courage, STR and DEX.'),
   L('הקשתים חיים ביער החדש של ארטמיס, צפונה: זריזות ועין חדה, DEX ו־STR.', "The archers live in Artemis' new forest, to the north: quickness and a sharp eye, DEX and STR."),
   L('הנוכלים, אם תמצאי אותם, מתחת לאדמה, בדרך לאתונה: מזל וידיים מהירות, LUK ו־DEX. למי שיש מזל, המכות פשוט מחטיאות אותה.', 'The rogues, if you can find them, are underground, on the way to Athens: luck and quick hands, LUK and DEX. Blows simply miss the lucky.'),

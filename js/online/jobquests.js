@@ -1,6 +1,7 @@
 // BETA ONLINE JOBS, phase 3 (Roy's jobs spec, SerpentsOath_Jobs.md 14.1, 15.1, 15.6, 15.8): Chiron, the quests of the jobs and
 // the three new step kinds (15: "trial, sneak, job"). ONLINE ONLY: jobplaces.js installs it, only online (main.js).
-//   q_four_paths   (15.1, level 8, Chiron in Elaia) talk to Chiron · visit a hall · swear a first oath (job) -> Water of Lethe
+//   q_four_paths   (15.1, level 8, Chiron in Elaia) talk to Chiron · swear a first oath (job) -> Water of Lethe (Roy 3.11: the old
+//                  "visit a hall" step is gone: from level 1 the four masters stand together in Elaia's Temple of the Four Paths, jobtour.js)
 //                  (the server: claim_quest_lethe, once a character), 2 healing draughts, 2 nectars (the mana draught), drachmas
 //   q_second_oath  (15.1, level 30, Chiron in the first job's hall) talk to Chiron · pass another hall's trial -> the second job
 //   q_oath_<job>   (15.6) the trials: warrior a `trial` (three Spartoi rise by Thebes, in time), archer kill 15 Stymphalian
@@ -37,7 +38,6 @@ export const JQ = [
     offer: L('כירון מחכה בכיכר של אליאה. יש ארבע דרכים, ולכל אחת היכל לא רחוק.', "Chiron waits on Elaia's square. There are four paths, each with a hall not far off."),
     steps: [
       { k: 'ext', id: 'chiron', text: L('דברי עם כירון בכיכר של אליאה', "Talk to Chiron on Elaia's square") },
-      { k: 'ext', id: 'hall', text: L('בקרי באחד מארבעת ההיכלים (מסומנים במפה)', 'Visit one of the four halls (marked on the map)') },
       { k: 'job', text: L('ברמה 10: עברי את הניסיון של אחד המדריכים, והישבעי שבועה ראשונה', "At level 10: pass one master's trial, and swear a first oath") },
     ],
     reward: { items: [['potion_hp', 2], ['potion_mp', 2], ['drachma', 300]] } },
@@ -166,7 +166,7 @@ function addItems() {
 }
 
 // ------------------------------------------------------------------------------------------- install
-// ctx (jobplaces.js): { hall(job) -> {x, z, place, name}, npcPos(key) -> {x, z} | null, placeTiresias(on, at), anyHallNear(p) }
+// ctx (jobplaces.js): { hall(job) -> {x, z, place, name}, npcPos(key) -> {x, z} | null, placeTiresias(on, at) }
 export function installJobQuests(g, ctx) {
   addItems();
   for (const q of JQ) for (const s of q.reward.items || []) if (typeof s[0] === 'string' && s[0].startsWith('arrows:')) { const id = namedId(s[0].slice(7)); s[0] = id && resolve(id) ? id : 'potion_hp'; }
@@ -181,7 +181,6 @@ export function installJobQuests(g, ctx) {
   const where = (q, s) => {
     const J = g.jobs, Qs = Q();
     if (s.id === 'chiron') return ctx.npcPos('chiron') || ctx.elaia();
-    if (s.id === 'hall') { const p = g.player?.pos; let best = null, bd = Infinity; for (const j of JOBS) { const h = ctx.hall(j); if (!h?.known()) continue; const d = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (d < bd) { bd = d; best = h; } } return best && { x: best.x, z: best.z }; }
     if (s.k === 'job') { const p = g.player?.pos; let best = null, bd = Infinity; for (const j of JOBS) { const h = ctx.hall(j); if (!h?.known()) continue; const d = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (d < bd) { bd = d; best = h; } } return best && ctx.npcPos(MASTER_OF[best.job]); }
     if (s.id === 'oath') { for (const j of JOBS) if (act('q_oath_' + j)) return Qs.targetOf(JQ_BY['q_oath_' + j]); const p = g.player?.pos; let best = null, bd = Infinity; for (const j of JOBS) { if (j === J?.active || !ctx.hall(j)?.known()) continue; const h = ctx.hall(j), d = p ? Math.hypot(h.x - p.x, h.z - p.z) : 0; if (d < bd) { bd = d; best = h; } } return best && { x: best.x, z: best.z }; }
     if (s.id === 'back') return ctx.npcPos(MASTER_OF[s.job]) || ctx.hall(s.job);
@@ -332,7 +331,7 @@ export function installJobQuests(g, ctx) {
     const p = g.player?.pos; if (!p || g.world?.realm) return;
     // job: an oath sworn (also when she already had a job when she met Chiron)
     if (Qs.extStep('q_four_paths') === 'job' && g.jobs?.active) Qs.advanceExt('q_four_paths', 'job');
-    if (Qs.extStep('q_four_paths') === 'hall' && ctx.anyHallNear(p)) { toast(L('היכל של אחת הדרכים. המדריך מחכה לך ברמה 10.', 'A hall of one of the paths. Its master waits for you at level 10.'), 5000); Qs.advanceExt('q_four_paths', 'hall'); }
+    { const fp = Qs.act.q_four_paths, n = JQ_BY.q_four_paths.steps.length; if (fp && fp.s >= n) fp.s = n - 1; } // (a save from before the "visit a hall" step went: it was the third step, now the second)
     // the trials (the Spartoi; "hold the line")
     const ts = TRIALS.map(([id, sid]) => (Qs.extStep(id) === sid ? JQ_BY[id] : null)).find(Boolean) || null;
     if (ts) {
