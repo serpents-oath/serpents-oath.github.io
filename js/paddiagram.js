@@ -8,6 +8,7 @@
 import { PAD_MAP } from './gamepad.js';
 import { ACTION } from './keys.js';
 import { isOnline } from './mode.js';
+import { glyph } from './padui.js';
 
 const X3 = (he, en, es) => ({ he, en, es });
 // a short name for every action the controller can do in play (keys.js ACTION's name is used for anything not here)
@@ -18,6 +19,7 @@ const ACT = {
   skill3: X3('כוח עליון', 'Ultimate', 'Definitiva'), skill4: X3('כישור 4', 'Skill 4', 'Habilidad 4'),
   potion0: X3('שיקוי חיים', 'Health potion', 'Poción de vida'), potion1: X3('שיקוי מאנה', 'Mana potion', 'Poción de maná'),
   whistle: X3('לקרוא לרכוב', 'Call mount', 'Llamar montura'), map: X3('מפת העולם', 'World map', 'Mapa del mundo'),
+  padmenu: X3('תפריט צד: כל החלונות', 'Side menu: every window', 'Menú lateral: todas las ventanas'),
   pause: isOnline() ? X3('הגדרות', 'Settings', 'Ajustes') : X3('הפסקה והגדרות', 'Pause and settings', 'Pausa y ajustes'), // (nopause: online the settings don't pause)
   inventory: X3('התיק', 'Satchel', 'Morral'), skills: X3('חלון הכישורים', 'Skills window', 'Ventana de habilidades'), quests: X3('יומן המשימות', 'Quest log', 'Diario de misiones'),
   sprint: X3('ריצה (הפעלה / כיבוי)', 'Run (on / off)', 'Correr (sí / no)'), move: X3('תנועה', 'Move', 'Mover'), aim: X3('כיוון המכות', 'Aim', 'Apuntar'),
@@ -31,9 +33,11 @@ export const PAD_TEXT = {
   tapView: X3('לחיצה', 'Tap', 'Pulsar'),
   ls: X3('סטיק שמאלי', 'Left stick', 'Stick izquierdo'), rs: X3('סטיק ימני', 'Right stick', 'Stick derecho'),
   dpad: X3('חיצים', 'D-pad', 'Cruceta'),
-  menus: X3('בחלונות: חיצים או סטיק שמאלי לבחירה · A לחיצה · B חזרה · LB / RB לשוניות · סטיק ימני גלילה',
-    'In windows: D-pad or left stick to choose · A to press · B to go back · LB / RB for tabs · right stick scrolls',
-    'En ventanas: cruceta o stick izquierdo para elegir · A pulsar · B volver · LB / RB pestañas · stick derecho desplaza'),
+  menus: X3('בחלונות: חיצים או סטיק שמאלי לבחירה · A בחירה / שימוש · X משני · Y מידע · B חזרה · LB / RB בין חלונות · LT / RT לשוניות · סטיק ימני גלילה',
+    'In windows: D-pad or left stick to choose · A select / use · X secondary · Y info · B back · LB / RB between windows · LT / RT tabs · right stick scrolls',
+    'En ventanas: cruceta o stick izquierdo para elegir · A elegir / usar · X secundaria · Y info · B atrás · LB / RB entre ventanas · LT / RT pestañas · stick derecho desplaza'),
+  bank2: X3('LT + {b}: כישור {n}', 'Hold LT + {b}: skill {n}', 'LT + {b}: habilidad {n}'),
+  zoom: X3('View + סטיק ימני: זום', 'Hold View + right stick: zoom', 'View + stick derecho: zoom'),
 };
 
 // a line too long for its side of the picture (Spanish, a long skill name) is set a little smaller, never cut: measured with
@@ -64,7 +68,7 @@ const COL_L = 232, COL_R = 588; // the chips' inner edges (the leaders start 4 p
 
 // the callouts, read from the mapping. Each: control, side, row (its first line's baseline), elbow x, chip, lines
 function callouts(t) {
-  const M = PAD_MAP, B = M.buttons, nm = (a) => nameOf(t, a);
+  const gl = (k) => glyph({ VIEW: 'View', MENU: 'Menu' }[k] || k), M = PAD_MAP, B = M.buttons, nm = (a) => nameOf(t, a);
   const act = (b) => M.press[B[b]] || M.hold[B[b]] || M.toggle[B[b]] || null;
   const btn = (b) => { // a button's own line, and "(hold)" for one that is held
     const a = act(b); if (!a) return null;
@@ -72,25 +76,26 @@ function callouts(t) {
     return held ? `${nm(a)} (${t(PAD_TEXT.hold)})` : nm(a);
   };
   const sub = (b) => (M.hold[B[b]] === 'attack' ? [t(PAD_TEXT.charged)] : []);
-  const shifts = Object.entries(M.view.shift).map(([i, a]) => t(PAD_TEXT.withView).replace('{b}', Object.keys(B).find((k) => B[k] === +i)) + nm(a));
+  const shifts = Object.entries(M.view.shift).map(([i, a]) => t(PAD_TEXT.withView).replace('{b}', gl(Object.keys(B).find((k) => B[k] === +i))) + nm(a));
+  const bank2 = Object.entries(M.bank2 || {}).map(([i, a]) => t(PAD_TEXT.bank2).replace('{b}', gl(Object.keys(B).find((k) => B[k] === +i))).replace('{n}', +a.slice(5) + 1));
   const dir = (k, g) => (M.press[B[k]] ? `${g} ${nm(M.press[B[k]])}` : null);
   const pressOf = (b) => { const a = M.press[B[b]] || M.toggle[B[b]]; return a ? [t(PAD_TEXT.press) + nm(a)] : []; };
   const L = [
-    { c: 'LT', row: 52, elbow: 268, chip: 'LT', lines: [btn('LT'), ...sub('LT')] },
-    { c: 'LB', row: 100, elbow: 268, chip: 'LB', lines: [btn('LB'), ...sub('LB')] },
-    { c: 'VIEW', row: 156, elbow: 268, chip: 'View', lines: [`${nm(M.view.tap)} (${t(PAD_TEXT.tapView)})`, ...shifts] },
+    { c: 'LT', row: 52, elbow: 268, chip: gl('LT'), lines: [btn('LT'), ...bank2] },
+    { c: 'LB', row: 100, elbow: 268, chip: gl('LB'), lines: [btn('LB'), ...sub('LB')] },
+    { c: 'VIEW', row: 156, elbow: 268, chip: gl('View'), lines: [`${nm(M.view.tap)} (${t(PAD_TEXT.tapView)})`, ...shifts] },
     { c: 'LS', row: 232, elbow: 268, chip: 'LS', lines: [`${t(PAD_TEXT.ls)}: ${nm(M.sticks.left)}`, ...pressOf('L3')] },
     { c: 'DPAD', row: 300, elbow: 268, chip: '✚', lines: [t(PAD_TEXT.dpad), [dir('UP', '▲'), dir('DOWN', '▼')].filter(Boolean).join(' · '), [dir('LEFT', '◀'), dir('RIGHT', '▶')].filter(Boolean).join(' · ')] },
   ];
   const R = [
-    { c: 'RT', row: 52, elbow: 552, chip: 'RT', lines: [btn('RT'), ...sub('RT')] },
-    { c: 'RB', row: 98, elbow: 552, chip: 'RB', lines: [btn('RB'), ...sub('RB')] },
-    { c: 'MENU', row: 144, elbow: 500, chip: 'Menu', lines: [btn('MENU')] },
-    { c: 'Y', row: 188, elbow: 552, chip: 'Y', lines: [btn('Y'), ...sub('Y')] },
-    { c: 'X', row: 230, elbow: 552, chip: 'X', lines: [btn('X'), ...sub('X')] },
-    { c: 'B', row: 272, elbow: 552, chip: 'B', lines: [btn('B'), ...sub('B')] },
-    { c: 'A', row: 314, elbow: 552, chip: 'A', lines: [btn('A'), ...sub('A')] },
-    { c: 'RS', row: 362, elbow: 552, chip: 'RS', lines: [`${t(PAD_TEXT.rs)}: ${nm(M.sticks.right)}`, ...pressOf('R3')] },
+    { c: 'RT', row: 52, elbow: 552, chip: gl('RT'), lines: [btn('RT'), ...sub('RT')] },
+    { c: 'RB', row: 98, elbow: 552, chip: gl('RB'), lines: [btn('RB'), ...sub('RB')] },
+    { c: 'MENU', row: 144, elbow: 500, chip: gl('Menu'), lines: [btn('MENU')] },
+    { c: 'Y', row: 188, elbow: 552, chip: gl('Y'), lines: [btn('Y'), ...sub('Y')] },
+    { c: 'X', row: 230, elbow: 552, chip: gl('X'), lines: [btn('X'), ...sub('X')] },
+    { c: 'B', row: 272, elbow: 552, chip: gl('B'), lines: [btn('B'), ...sub('B')] },
+    { c: 'A', row: 314, elbow: 552, chip: gl('A'), lines: [btn('A'), ...sub('A')] },
+    { c: 'RS', row: 362, elbow: 552, chip: 'RS', lines: [`${t(PAD_TEXT.rs)}: ${nm(M.sticks.right)}`, ...pressOf('R3'), t(PAD_TEXT.zoom)] },
   ];
   return [...L.map((o) => ({ ...o, side: 'L' })), ...R.map((o) => ({ ...o, side: 'R' }))].filter((o) => o.lines[0]);
 }
@@ -110,7 +115,7 @@ function padControls() {
   const stick = (p) => `<circle class="pd-ctl" cx="${p.x}" cy="${p.y}" r="${p.r}"/><circle class="pd-in" cx="${p.x}" cy="${p.y}" r="${p.r - 8}"/>`;
   const D = P.DPAD, a = 7, l = 21;
   const cross = `<path class="pd-ctl" d="M${D.x - a} ${D.y - l}h${2 * a}v${l - a}h${l - a}v${2 * a}h${-(l - a)}v${l - a}h${-2 * a}v${-(l - a)}h${-(l - a)}v${-2 * a}h${l - a}z"/>`;
-  const face = ['Y', 'X', 'B', 'A'].map((k) => `<circle class="pd-ctl" cx="${P[k].x}" cy="${P[k].y}" r="${P[k].r}"/><text class="pd-fl" x="${P[k].x}" y="${P[k].y + 4.5}">${k}</text>`).join('');
+  const face = ['Y', 'X', 'B', 'A'].map((k) => `<circle class="pd-ctl" cx="${P[k].x}" cy="${P[k].y}" r="${P[k].r}"/><text class="pd-fl" x="${P[k].x}" y="${P[k].y + 4.5}">${glyph(k)}</text>`).join('');
   return `${rr(P.LT, 8)}${rr(P.RT, 8)}${rr(P.LB, 6)}${rr(P.RB, 6)}${rr(P.VIEW, 3)}${rr(P.MENU, 3)}${stick(P.LS)}${stick(P.RS)}${cross}${face}`;
 }
 
