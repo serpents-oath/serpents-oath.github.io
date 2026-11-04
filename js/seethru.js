@@ -93,10 +93,12 @@ function mkTwin(m, inst, geo) {
   }
   return t;
 }
+const okKind = (m) => { for (let i = 0; i < MATS.length; i++) if (m[MATS[i]]) return true; return false; }; // (no closure a call: rebuild runs it on every mesh in view)
 const okMat = (m) => !!m && !m.stv && !m.pxv && m.defines?.PXSHADE === undefined && !m.transparent && m.depthWrite !== false && m.colorWrite !== false && m.blending === THREE.NormalBlending
-  && !m.wireframe && !m.defines?.TALL && MATS.some((k) => m[k]);
+  && !m.wireframe && !m.defines?.TALL && okKind(m);
 // (a vertex shader that replaces project_vertex, like the meadow's, never carries the weight: those are never instanced occluders)
-const weighable = (m) => !/<project_vertex>/.test(String(m.onBeforeCompile));
+const WEIGH = new WeakMap(); // onBeforeCompile -> weighable (it used to be turned into a string on every instanced mesh at every rebuild)
+const weighable = (m) => { const f = m.onBeforeCompile; let v = WEIGH.get(f); if (v === undefined) { v = !/<project_vertex>/.test(String(f)); WEIGH.set(f, v); } return v; };
 
 // ------------------------------------------------------------------------------------------------ candidates
 // rec: a candidate mesh { o, inst, grp, c (world centre), r, orig, twin, ready, on (swapped in), seen, stamp }
@@ -109,37 +111,48 @@ const _s = new THREE.Sphere(), _b = new THREE.Box3(), _v = new THREE.Vector3(), 
 const NOCUT = /[?&]noseethru\b/.test(location.search); // (debug and the perf comparison: nothing fades)
 
 function groupNode(o, scene) { let a = o; while (a.parent && a.parent.parent && a.parent.parent !== scene) a = a.parent; return a; }
-// (a cave sign is a target, not an occluder; a rig that rigbatch.js merges is a character, whose parts must keep their own materials)
-function ownedBySign(o) { for (let a = o; a; a = a.parent) if (a.userData.seeThru || a.userData.rb) return true; return false; }
+// (a cave sign is a target, not an occluder; a rig that rigbatch.js merges is a character, whose parts must keep their own
+// materials: walk() carries that down as "owned")
 
+// one node of the rebuild: a candidate occluder or not (owned: inside a cave sign or a character rig)
+function consider(o, owned, scene, hero, nodes) {
+  if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain || o.userData.farland) return;
+  if (owned && !o.isInstancedMesh) return;
+  let rec = RECS.get(o); const mt = rec?.on ? rec.orig : o.material, arr = Array.isArray(mt); // (a faded mesh is judged by its own material)
+  if (arr ? !mt.length || !mt.every(okMat) : !okMat(mt)) return;
+  const inst = !!o.isInstancedMesh, geo = o.geometry; if (!geo?.attributes?.position) return;
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
+  else _s.copy(geo.boundingSphere);
+  _s.applyMatrix4(o.matrixWorld);
+  if (_s.center.distanceTo(hero) - _s.radius > 55 || _s.radius >= 1000) return; // (no prop is a kilometre wide: the far land, the far sea)
+  if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true }; RECS.set(o, rec); }
+  rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
+  if (inst) {
+    // (bushes, tufts, pebbles: only a tree or a boulder, about a metre across or more, can hide anyone)
+    _m.fromArray(o.instanceMatrix.array, 0); rec.big = _m.getMaxScaleOnAxis() * geo.boundingSphere.radius >= .9;
+  } else {
+    // (a floor, a step, a paving stone: flat and low, never the thing in the way; they still fade with their prop)
+    _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
+    const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
+    L.list.push(rec); L.box.expandByPoint(_s.center);
+  }
+  cand.push(rec);
+}
+function walk(o, owned, scene, hero, nodes) {
+  if (o.visible === false) return;
+  owned = owned || !!(o.userData.seeThru || o.userData.rb);
+  consider(o, owned, scene, hero, nodes);
+  const ch = o.children; for (let i = 0; i < ch.length; i++) walk(ch[i], owned, scene, hero, nodes);
+}
 function rebuild(scene, hero) {
   castT = performance.now(); castC.copy(hero); castScene = scene; seenId++;
   cand = [];
   const nodes = new Map(); // prop node -> its plain meshes
-  scene.traverseVisible((o) => {
-    if (!o.isMesh || o.isSkinnedMesh || o.userData.outline || o.userData.fx || o.userData.terrain || o.userData.farland) return;
-    let rec = RECS.get(o); const mt = rec?.on ? rec.orig : o.material, arr = Array.isArray(mt); // (a faded mesh is judged by its own material)
-    if (arr ? !mt.length || !mt.every(okMat) : !okMat(mt)) return;
-    const inst = !!o.isInstancedMesh, geo = o.geometry; if (!geo?.attributes?.position) return;
-    if (!geo.boundingSphere) geo.computeBoundingSphere();
-    if (inst) { if (!o.count || (arr ? !mt.every(weighable) : !weighable(mt))) return; if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere); }
-    else _s.copy(geo.boundingSphere);
-    _s.applyMatrix4(o.matrixWorld);
-    if (_s.center.distanceTo(hero) - _s.radius > 55 || _s.radius >= 1000) return; // (no prop is a kilometre wide: the far land, the far sea)
-    if (!rec) { rec = { o, inst, grp: null, c: new THREE.Vector3(), r: 0, orig: null, twin: null, twinOf: null, ready: false, queued: false, sig: '', on: false, seen: 0, stamp: -1e9, big: true }; RECS.set(o, rec); }
-    rec.c.copy(_s.center); rec.r = _s.radius; rec.seen = seenId;
-    if (inst) {
-      // (bushes, tufts, pebbles: only a tree or a boulder, about a metre across or more, can hide anyone)
-      _m.fromArray(o.instanceMatrix.array, 0); rec.big = _m.getMaxScaleOnAxis() * geo.boundingSphere.radius >= .9;
-    } else {
-      if (ownedBySign(o)) return;
-      // (a floor, a step, a paving stone: flat and low, never the thing in the way; they still fade with their prop)
-      _b.setFromObject(o); rec.big = _s.radius >= .45 && !(_b.max.y - _b.min.y < .45 && Math.max(_b.max.x - _b.min.x, _b.max.z - _b.min.z) > 2);
-      const nd = groupNode(o, scene); let L = nodes.get(nd); if (!L) nodes.set(nd, L = { list: [], box: new THREE.Box3() });
-      L.list.push(rec); L.box.expandByPoint(_s.center);
-    }
-    cand.push(rec);
-  });
+  // (GPU pass, 04.11: a walk of its own, not traverseVisible with a closure: inside a character rig (rigbatch) or a cave sign
+  // only an instanced mesh can be a candidate, so the ~100 nodes of each monster cost one property check, not the full test.
+  // With 120 monsters about her this rebuild was ~13% of the main thread's busy time.)
+  walk(scene, false, scene, hero, nodes);
   // a prop is the group below the world feature (all of a house's materials); one too wide to be a thing (a whole town built
   // as one root) fades mesh by mesh
   for (const [nd, L] of nodes) {
