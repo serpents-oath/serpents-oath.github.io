@@ -19,6 +19,7 @@ import { openKeyboard, keyboardOpen, KX } from './keyboard.js';
 import { createUI, sleep } from './ui.js';
 import { installQuestItems } from './questitems.js';
 import { installQuestLog } from './questlog.js'; // Roy 30.10: the quest log (U), the tracker's folds, the "1/20 Harpy Feather" banner
+import { mouseAim, createAimMark } from './mouseaim.js'; // Roy 03.11: skills and blows aim at the cursor in Mouse and keyboard mode (castSkill, jobarms.js), and the aim mark
 import { createHover } from './hover.js'; // v31b: the sword over a monster, the speech bubble over someone to talk to
 import { audio, battleSong, LOOP_NAMES } from './audio.js';
 import { installHitReact } from './hitreact.js'; // v31b (Roy): the monsters' hit reactions and their own hurt sounds
@@ -1158,6 +1159,8 @@ const raycaster = new THREE.Raycaster(); const groundPlane = new THREE.Plane(new
 const ndc = new THREE.Vector2(); const aimPt = new THREE.Vector3();
 const hover = g.hover = createHover(g, canvas, input);
 let touchUI = null;
+g.mouseAim = (reach) => mouseAim(g, reach); // (skills.js castSkill, online/jobarms.js, jobt1.js: null outside Mouse and keyboard, over a window, or with the mouse never moved)
+let aimMark = null;
 function aimPoint() {
   if (input.touch) return g.nearestEnemy(g.player.pos, 6)?.pos || null;
   const cm = ctlMode();
@@ -1308,6 +1311,7 @@ function loop() {
     if (touchUI) { touchUI.el.classList.toggle('cut', !!g.cutscene); if (g.cutscene) input.stick.x = input.stick.y = 0; }
     if (p.mounted || p.boat) { p.cancelAttack?.(); g.vehicles.control(dt, ctl); } // no wind-up, swing or charged blow carries onto the saddle
     else { p.update(dt, ctl); unstick(dt, ctl); g.confine?.(p); } // g.confine: the tutorial's bounds (online/tutorial.js)
+    (aimMark ||= createAimMark(g, g.scene)).update(dt); // the aim mark on the ground (mouseaim.js)
     g.deathFx?.update(dt); // v31b: after her own update (it sinks her body into the grave)
   }
   for (const k of ['attack', 'dodge', 'interact', 'potion0', 'potion1', 'whistle', 'attackCancel']) consume(k);
@@ -2256,7 +2260,8 @@ function togglePause(tab, mode) {
       <button class="slab ghost" data-a="fps">${t(fpsLabel())}</button>
       <button class="slab ghost" data-a="fpscap">${t(capLabel())}</button>${vsyncHtml()}
       <button class="slab ghost" data-a="shake" aria-pressed="${pref('shake')}">${t(pref('shake') ? PREF_TEXT.shakeOn : PREF_TEXT.shakeOff)}</button>
-      <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>`)}
+      <button class="slab ghost" data-a="dmgnums" aria-pressed="${pref('dmgNums')}">${t(pref('dmgNums') ? PREF_TEXT.dmgOn : PREF_TEXT.dmgOff)}</button>
+      <button class="slab ghost" data-a="aimhint" aria-pressed="${pref('aimHint')}">${t(pref('aimHint') ? PREF_TEXT.aimOn : PREF_TEXT.aimOff)}</button>`)}
     ${pane('camera', `<fieldset class="volbox cambox"><legend>${t(PREF_TEXT.camera)}</legend>
       <button class="slab ghost" data-a="camlock" aria-pressed="${pref('camLock')}">${t(pref('camLock') ? PREF_TEXT.lockOn : PREF_TEXT.lockOff)}</button>
       <small class="sethelp camhelp">${t(PREF_TEXT.lockHelp).replace('{k}', `<kbd class="gw-kbd">${actionKey('camcentre')}</kbd>`)}</small>
@@ -2276,6 +2281,7 @@ function togglePause(tab, mode) {
   flip('zoominv', 'zoomInvert', PREF_TEXT.invOn, PREF_TEXT.invOff);
   flip('shake', 'shake', PREF_TEXT.shakeOn, PREF_TEXT.shakeOff);
   flip('dmgnums', 'dmgNums', PREF_TEXT.dmgOn, PREF_TEXT.dmgOff);
+  flip('aimhint', 'aimHint', PREF_TEXT.aimOn, PREF_TEXT.aimOff);
   o.querySelector('[data-a=fpscap]').onclick = (e) => { setPref('fpsCap', FPS_CAPS[(FPS_CAPS.indexOf(pref('fpsCap')) + 1) % FPS_CAPS.length]); e.target.textContent = t(capLabel()); audio.sfxPlay('ui'); };
   wireVsync(o, () => audio.sfxPlay('ui'));
   { const sp = o.querySelector('[data-a=camspeed]'), out = sp.parentElement.querySelector('output');

@@ -49,7 +49,7 @@ export function runStd(c, H = {}) {
 function pickTarget(c) {
   const e = c.e, t = c.tgt, o = c.origin, R = e.range || 10;
   if (alive(t) && flat(o, t.pos) <= R + (t.radius || .5) && losClear(c.g, o, t.pos)) return t;
-  return c.core.targets({ kind: 'cone', x: o.x, z: o.z, f: o.f, r: R, arc: 1.6, cap: 1 })[0] || null;
+  return c.core.targets({ kind: 'cone', x: o.x, z: o.z, f: o.f, r: R, arc: c.aim ? .5 : 1.6, cap: 1 })[0] || null; // (aimed with the mouse: only a foe in a narrow cone about the cursor's way)
 }
 export function centerOf(c, h) {
   const e = c.e, p = c.p;

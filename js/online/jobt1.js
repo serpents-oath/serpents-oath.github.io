@@ -533,7 +533,9 @@ export function installJobT1(g, { ui } = {}) {
     if (!fromBar) H.mp -= SKILLS.mag_hecate_spark?.mana || 3;
     const [el, col, col2] = SPARK_EL[T1S.sparkEl++ % 3];
     let e = alive(tgt) ? tgt : null;
-    if (!e) { let bs = Infinity; for (const f of [...(g.enemies || []), ...(g.dummies || [])]) { if (!alive(f) || f.noAim) continue; const d = flat(f.pos, p.pos); if (d > 15) continue; const da = angDiff(Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), p.facing), s = d + da * 9 + (da > 1.2 ? 30 : 0); if (s < bs) { bs = s; e = f; } } }
+    const am = g.mouseAim?.(15); // Roy 03.11: Mouse and keyboard: the foe under the cursor, else the spark flies at the cursor (mouseaim.js)
+    if (am) { e = am.foe; if (!e && Math.hypot(am.pt.x - p.pos.x, am.pt.z - p.pos.z) > .05) p.facing = Math.atan2(am.pt.x - p.pos.x, am.pt.z - p.pos.z); }
+    else if (!e) { let bs = Infinity; for (const f of [...(g.enemies || []), ...(g.dummies || [])]) { if (!alive(f) || f.noAim) continue; const d = flat(f.pos, p.pos); if (d > 15) continue; const da = angDiff(Math.atan2(f.pos.x - p.pos.x, f.pos.z - p.pos.z), p.facing), s = d + da * 9 + (da > 1.2 ? 30 : 0); if (s < bs) { bs = s; e = f; } } }
     if (e) p.facing = Math.atan2(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     const from = hand(p); const m = orbMesh(col, .15); m.position.copy(from); g.scene?.add(m);
     const dir = e ? V3(e.pos.x - from.x, e.pos.y + 1.1 - from.y, e.pos.z - from.z).normalize() : V3(Math.sin(p.facing), 0, Math.cos(p.facing));

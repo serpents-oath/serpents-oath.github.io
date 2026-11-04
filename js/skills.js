@@ -141,9 +141,15 @@ export function castSkill(g, id) {
   if (p.skillT >= 0) { if (skillLocked(g)) { sfx('ui'); return false; } interruptSkill(g, 'recast'); }
   if (p.atk >= 0) p.cancelAttack?.(); if (p.charge >= 0) p.cancelCharge?.();
   H.mp -= s.mana; H.cds[id] = s.cd;
-  const tgt = g.nearestEnemy?.(p.pos, (s.aim || 8) * adapt.reach); // a spear finds a foe a little further off, a pair of daggers a little closer
+  // Roy 03.11: in Mouse and keyboard mode the skill goes toward the cursor: she turns to its ground point at once, the foe under the
+  // cursor (or standing at it) is the target, and nothing else is auto-locked; with the cursor over a window, or in the other
+  // schemes, the nearest foe as before (mouseaim.js)
+  const reach = (s.aim || 8) * adapt.reach, am = g.mouseAim?.(reach);
+  const tgt = am ? am.foe : g.nearestEnemy?.(p.pos, reach); // a spear finds a foe a little further off, a pair of daggers a little closer
+  p.castAim = am ? am.pt : null; // (Cast reads it as c.aim: the point ground skills and leaps land on, clamped to their range)
   p.skillAdapt = adapt; p.skillDual = adapt.dual ? s.dualPattern || null : null; // (addendum §6: how a pair shows this skill's hits; never extra hits)
   if (tgt) p.facing = Math.atan2(tgt.pos.x - p.pos.x, tgt.pos.z - p.pos.z);
+  else if (am && Math.hypot(am.pt.x - p.pos.x, am.pt.z - p.pos.z) > .05) p.facing = Math.atan2(am.pt.x - p.pos.x, am.pt.z - p.pos.z);
   p.atk = -1; p.block = false; p.calmT = 0;
   p.skillId = id; p.skillAnim = s.anim; p.skillPV = POSE_VAR[id] || 0; p.skillDur = s.dur; p.skillT = 0; p.skillMove = s.move || 0;
   p.skillNoRoll = !!s.ult; p.skillCarry = CARRIES.has(id) || !!s.carry; // round 31: a roll may cut into a skill (entities.js): never an ultimate; one that carries her just stops
@@ -151,7 +157,7 @@ export function castSkill(g, id) {
   const fx = g.skillFx, tok = p.skillToken = { id, cancelled: false, serial: (p.skillSerial = (p.skillSerial || 0) + 1) };
   if (fx) fx.owner = tok;
   const n0 = fx?.live.length ?? 0;
-  let tick; try { tick = (CAST[id] || (() => null))(g, p, s, tgt) || null; } finally { if (fx) fx.owner = null; }
+  let tick; try { tick = (CAST[id] || (() => null))(g, p, s, tgt) || null; } finally { if (fx) fx.owner = null; p.castAim = null; }
   tok.pose = fx ? fx.live.slice(n0) : []; // (what the skill set up around her as it began: its pose's effects, gone if it is cut; what it launches later keeps living)
   if (PHASE_SND[id]) tick = phased(PHASE_SND[id](s), tick);
   else if (!s.lateSound) sfx(...(SND[id] || []));

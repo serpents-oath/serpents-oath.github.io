@@ -9,9 +9,10 @@
 //   zoomInvert  the mouse wheel zooms the other way round
 //   shake       the camera's shakes and jolts on heavy blows (main.js, where they are applied)
 //   dmgNums     the numbers over the heads (damage dealt and taken, blocked); EXP, healing and level-ups still show
+//   aimHint     the small aim mark on the ground at the cursor while a skill key or a bow / staff is held (mouseaim.js)
 //   fpsCap      at most this many frames a second (0: as many as the screen shows); the main loop skips frames over it
 const KEY = 'so_prefs';
-export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0 });
+export const PREF_DEFAULTS = Object.freeze({ camLock: true, camSpeed: 1, zoomInvert: false, shake: true, dmgNums: true, fpsCap: 0, aimHint: true });
 export const FPS_CAPS = [0, 30, 60, 120];
 const SPEED_MIN = .25, SPEED_MAX = 2.5;
 const fix = (k, v) => {
@@ -63,5 +64,7 @@ export const PREF_TEXT = {
   dmgOff: { he: 'מספרי נזק: מוסתרים', en: 'Damage numbers: Off', es: 'Números de daño: no' },
   cap: { he: 'הגבלת FPS: ', en: 'Frame rate limit: ', es: 'Límite de FPS: ' },
   capNone: { he: 'ללא', en: 'None', es: 'Sin límite' },
+  aimOn: { he: 'סימן כוונה על הקרקע: מופעל', en: 'Aim mark on the ground: On', es: 'Marca de puntería en el suelo: sí' },
+  aimOff: { he: 'סימן כוונה על הקרקע: כבוי', en: 'Aim mark on the ground: Off', es: 'Marca de puntería en el suelo: no' },
   centre: { he: 'מרכוז המצלמה', en: 'Centre camera', es: 'Centrar cámara' },
 };
