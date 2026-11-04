@@ -25,3 +25,4 @@ what changed, why, verification. Keep entries to a few lines; details belong in 
   `server/README.md`, `docs/*.md`, `hercules/README.md`) kept and linked. `.claude/` and
   `Documentation/AI_SKILLS_CATALOG.md` are owned by other setup agents.
 - **Verification:** docs only; facts checked against the repository and the v37 handoff (`START-HERE.md`). No tests run.
+- 2026-11-04 — NPC overlap fix (branch npc-overlap): shopkeepers, temple keepers, crowd figures and wandering townsfolk keep apart; Chiron/Guild Master/Banker reserve separate square spots online; click/[E] picks the person under the cursor. Test: `tests/npc_overlap.mjs` (0 overlaps in 37 campaign + 42 online places).
