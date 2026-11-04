@@ -2418,8 +2418,12 @@ function animateRig0(r, dt, st0) {
   r._fwWas = r._fwOn; r._fwOn = false; // and footwork the frames it planted her feet
   r._plWas = r._plOn; r._plOn = false; // and the frames it planted the legs (the stance blends in from elsewhere: motion 29.10)
   xfMode(r, st); // (motion 29.10: before last frame's overlays come off)
+  // Roy 3.11 (wings: "all kinds of attacks make you go into the floor"): last frame's hover (hoverRig) comes off BEFORE the undo list is
+  // put back. A pose overlay (poseVar, carryV, ...) snapshots r.body on the list before the hover is added, so putting it back already
+  // gives the un-hovered body; taking the hover off after that took it off twice, and the body's decay toward 0 (below) made every
+  // frame's lift one more hover lower: the skill variants sank her ~1.7 m at 30 fps, ~3 m at 60.
+  if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; }
   if (r._undo) { for (const [o, q, p] of r._undo) { o.quaternion.copy(q); o.position.copy(p); } r._undo = null; } // last frame's carry, strain and edge roll (carryV, strainV, axeRoll) off first: they lie over the poses, which ease from their own values
-  if (r._hov) { r.body.position.y -= r._hov.y; r.body.position.z -= r._hov.z; r.body.rotation.x -= r._hov.rx; r._hov = null; } // last frame's hover (hoverRig) off first
   const moving = st.moving;
   const spd = st.speed || 1;
   const gw = gaitPhase(r, dt, st, moving, spd); // (round 33 physics: the stride follows her real ground speed)
