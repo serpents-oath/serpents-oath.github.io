@@ -113,12 +113,12 @@ async function run(tag, q, online) {
   ok(`${tag}: the name is bold, 15 px at 720 lines and 17 at 1080`, look.font === 15 && look.font1080 === 17 && (!look.weight || +look.weight >= 700) && (!look.size || look.size === '15px'), look);
   if (online) {
     const css = await page.evaluate(() => {
-      const d = document.createElement('div'); d.innerHTML = '<div class="rt-tag party"><b class="rt-name">X</b><div class="rt-hp"><i></i></div></div><div class="rt-tag"><div class="rt-hp"><i></i></div></div>';
+      const d = document.createElement('div'); d.innerHTML = '<div class="rt-tag party"><b class="rt-name">X</b></div>';
       (document.getElementById('rt-over') || document.body).appendChild(d);
-      const [a, b] = d.querySelectorAll('.rt-hp'), n = d.querySelector('.rt-name'), q = (el) => [parseFloat(getComputedStyle(el).width), parseFloat(getComputedStyle(el).height)];
-      const out = { party: q(a), other: q(b), weight: getComputedStyle(n).fontWeight, size: getComputedStyle(n).fontSize }; d.remove(); return out;
+      const n = d.querySelector('.rt-name'), cs = getComputedStyle(n);
+      const out = { weight: cs.fontWeight, size: cs.fontSize, stroke: cs.webkitTextStrokeWidth, hpRules: !!document.querySelector('.rt-hp'), hpEl: !!window.__g && !!document.querySelector('#rt-over .rt-hp') }; d.remove(); return out;
     });
-    ok(`${tag}: the bar over a player is 72 x 9 in a party, 54 x 6 otherwise; the name bold 15 px`, css.party[0] === 72 && css.party[1] === 9 && css.other[0] === 54 && css.other[1] === 6 && +css.weight >= 700 && css.size === '15px', css);
+    ok(`${tag}: the name over a player is heavy (800) and 18-20 px with a dark stroke; no HP bar element over players`, +css.weight >= 800 && ['18px', '19px', '20px'].includes(css.size) && parseFloat(css.stroke) >= 2 && !css.hpEl, css);
   }
   ok(`${tag}: no page errors`, errors.length === 0, errors.slice(0, 3));
   await ctx.close();

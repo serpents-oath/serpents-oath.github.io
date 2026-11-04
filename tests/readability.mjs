@@ -126,8 +126,8 @@ const ONLINE = [
   // other players' names over their heads (overhead.js): a sample tag with the real markup, over the world
   ['overhead', ['.rd-sample'], (page) => page.evaluate(async () => {
     const d = document.createElement('div'); d.className = 'rd-sample'; d.style.cssText = 'position:fixed;left:50%;top:40%;';
-    d.innerHTML = '<div class="rt-tag party" style="position:relative"><div class="rt-stack"><div class="rt-bub"><span>On my way!</span></div><div class="rt-line"><b class="rt-name">Atalanta</b><small class="rt-guild">Argonauts</small></div><div class="rt-hp"><i style="width:70%"></i></div></div></div>'
-      + '<div class="rt-tag" style="position:relative;left:160px"><div class="rt-stack"><div class="rt-line"><b class="rt-name">Kastor</b></div><div class="rt-hp"><i style="width:40%"></i></div></div></div>';
+    d.innerHTML = '<div class="rt-tag party" style="position:relative"><div class="rt-stack"><div class="rt-bub"><span>On my way!</span></div><div class="rt-line"><b class="rt-name">Atalanta</b><small class="rt-guild">Argonauts</small></div></div></div>'
+      + '<div class="rt-tag" style="position:relative;left:160px"><div class="rt-stack"><div class="rt-line"><b class="rt-name">Kastor</b></div></div></div>';
     (document.getElementById('rt-over') || document.getElementById('ui')).appendChild(d); await new Promise((r) => setTimeout(r, 300));
   })],
   ['settings', ['#pause'], openSettings],

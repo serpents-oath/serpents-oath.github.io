@@ -154,7 +154,7 @@ try {
   ok('see: each lists the other with the server\'s name and level', a?.name === 'Kadmos' && b?.name === 'Hera' && a.level === 1, JSON.stringify({ a, b }));
   ok('see: the other stands in my world where they really are (< 1 m)', bothSee && Math.hypot(a.ex - pB.x, a.ez - pB.z) < 1 && Math.hypot(b.ex - pA.x, b.ez - pA.z) < 1, JSON.stringify({ a, pB }));
   // (Roy 28.10 "each other's HP", js/online/overhead.js: a non-member shows a quiet HP bar too, without the party's green)
-  ok('see: the name and a quiet HP bar over the other\'s head (no party look, no level)', a.tag === 'Kadmos' && b.tag === 'Hera' && await A.page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return !e.querySelector('.rt-hp').hidden && !e.classList.contains('party') && !/\d/.test(e.querySelector('.rt-line').textContent); }, ZEUS.ch.id));
+  ok('see: the name only (no HP bar) over the other\'s head (no party look, no level)', a.tag === 'Kadmos' && b.tag === 'Hera' && await A.page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return !e.querySelector('.rt-hp') && !e.classList.contains('party') && !/\d/.test(e.querySelector('.rt-line').textContent); }, ZEUS.ch.id));
   ok('see: the zone is the overworld cell, the same for both', /^w\.\d+\.\d+$/.test(a.zone) && a.zone === b.zone, a.zone);
   const api1 = await A.page.evaluate((id) => { const p = __rt.players().get(id); return Object.keys(p).filter((k) => ['character_id', 'name', 'level', 'weapon', 'appearance', 'zone', 'x', 'z', 'ry', 'anim', 'hp', 'maxHp', 'party_id', 'guild_id', 'guild_emblem'].includes(k)).length; }, ZEUS.ch.id);
   ok('api: players() entries carry every field of the contract', api1 === 15, String(api1));
@@ -276,7 +276,7 @@ try {
 
   // ============================================================== 4b. party HP bars and the guild emblem over heads (social)
   {
-    const tagOf = (page, id) => page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && { shown: !e.hidden, name: e.querySelector('.rt-name').textContent, hp: !e.querySelector('.rt-hp').hidden, party: e.classList.contains('party'), w: e.querySelector('.rt-hp i').style.width, emb: !e.querySelector('.rt-emb').hidden && /^url\("data:image\/png/.test(e.querySelector('.rt-emb').style.backgroundImage), guild: e.querySelector('.rt-guild').hidden ? '' : e.querySelector('.rt-guild').textContent }; }, id);
+    const tagOf = (page, id) => page.evaluate((id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && { shown: !e.hidden, name: e.querySelector('.rt-name').textContent, hp: !!e.querySelector('.rt-hp'), party: e.classList.contains('party'),  emb: !e.querySelector('.rt-emb').hidden && /^url\("data:image\/png/.test(e.querySelector('.rt-emb').style.backgroundImage), guild: e.querySelector('.rt-guild').hidden ? '' : e.querySelector('.rt-guild').textContent }; }, id);
     const refresh = (page) => page.evaluate(() => window.__social?.refresh());
     let a0 = await tagOf(A.page, ZEUS.ch.id), b0 = await tagOf(B.page, HERA.ch.id);
     ok('party: not in a party, the other\'s quiet HP bar only (no party look)', a0 && a0.hp && !a0.party && b0 && b0.hp && !b0.party, JSON.stringify({ a0, b0 }));
@@ -285,13 +285,13 @@ try {
     const acc = await api('/rest/v1/rpc/invite_answer', { p_char: ZEUS.ch.id, p_invite: inv.d?.invite_id, p_accept: true }, ZEUS.token);
     ok('party: formed on the server', inv.ok && acc.ok, JSON.stringify({ inv: inv.d, acc: acc.d }));
     await refresh(A.page); await refresh(B.page);
-    const hpA = await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && !e.querySelector('.rt-hp').hidden && parseFloat(e.querySelector('.rt-hp i').style.width) > 0; }, ZEUS.ch.id, 20000);
-    const hpB = await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && !e.querySelector('.rt-hp').hidden; }, HERA.ch.id, 20000);
+    const hpA = await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && e.classList.contains('party'); }, ZEUS.ch.id, 20000);
+    const hpB = await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.hidden && e.classList.contains('party'); }, HERA.ch.id, 20000);
     a0 = await tagOf(A.page, ZEUS.ch.id); b0 = await tagOf(B.page, HERA.ch.id);
-    ok('party: each sees the other\'s HP bar under the name (full: 100%)', hpA && hpB && parseFloat(a0.w) === 100, JSON.stringify({ a0, b0 }));
+    ok('party: each sees the other in the party look (green name, no bar over the head)', hpA && hpB && !a0.hp && !b0.hp, JSON.stringify({ a0, b0 }));
     // Hera is hurt: Kadmos sees her bar drop (her hp goes out with her position)
     await A.page.evaluate(() => { __g.hero.hp = Math.round(__g.hero.maxHp * .4); });
-    ok('party: her HP over her head follows (40%)', await until(B.page, (id) => Math.abs(parseFloat(document.querySelector(`.rt-tag[data-id="${id}"] .rt-hp i`).style.width) - 40) < 1.5, HERA.ch.id, 20000), JSON.stringify(await tagOf(B.page, HERA.ch.id)));
+    ok('party: no HP bar over her head (her HP is in the party frame)', await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.querySelector('.rt-hp'); }, HERA.ch.id, 20000), JSON.stringify(await tagOf(B.page, HERA.ch.id)));
     // a guild for Hera, with an emblem drawn in her page (32 x 32): Kadmos sees the emblem and the name beside hers
     const em = await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#142d63'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#f6d67a'; x.fillRect(6, 14, 20, 4); x.fillRect(14, 6, 4, 20); return c.toDataURL('image/png').split(',')[1]; });
     s.psql(`update public.characters set drachma = 900 where id = '${HERA.ch.id}'`);
@@ -310,7 +310,7 @@ try {
     // she leaves the party: the bar goes, the name (and emblem) stay
     await api('/rest/v1/rpc/party_leave', { p_char: HERA.ch.id }, HERA.token);
     await refresh(A.page); await refresh(B.page);
-    ok('party: out of the party again, the party look goes (a non-member keeps only the quiet bar)', await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp').hidden; }, HERA.ch.id, 20000) && await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp').hidden; }, ZEUS.ch.id, 20000));
+    ok('party: out of the party again, the party look goes (name only)', await until(B.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp'); }, HERA.ch.id, 20000) && await until(A.page, (id) => { const e = document.querySelector(`.rt-tag[data-id="${id}"]`); return e && !e.classList.contains('party') && !e.querySelector('.rt-hp'); }, ZEUS.ch.id, 20000));
     await A.page.evaluate(() => { __g.hero.hp = __g.hero.maxHp; });
   }
 
