@@ -62,6 +62,7 @@ export function initInput(canvas) {
     tapKey = null;
     if (a === 'block' && !held('block')) input.blockHeld = false;
     if (a === 'attack' && !held('attack')) input.attackHeld = false;
+    if (a === 'sprint' && !held('sprint')) input.sprintHeld = false; // letting go of Shift ends the run, even if a pad / touch toggle had left it latched
   });
   window.addEventListener('blur', () => { input.keys.clear(); input.blockHeld = false; if (input.attackHeld) press('attackCancel'); input.attackHeld = false; }); // a lost focus drops a wind-up, it doesn't fire it
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

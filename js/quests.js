@@ -1146,7 +1146,7 @@ export class Quests {
     // arrow), which now always answers no, so the story's arrow stays the story's.
     this.tracked = saved?.tracked || null; this.follow = saved?.follow ?? true; this.guide = saved?.guide === 'giver' ? 'giver' : 'step';
     this.spots = { ...(saved?.spots || {}) };
-    for (const [id, st] of Object.entries(saved?.act || {})) if (BY[id]) this.act[id] = { s: Math.min(st.s | 0, BY[id].steps.length - 1), n: st.n | 0, giver: st.giver || null };
+    for (const [id, st] of Object.entries(saved?.act || {})) if (BY[id]) this.act[id] = { s: Math.min(st.s | 0, BY[id].steps.length - 1), n: st.n | 0, giver: st.giver || null, ...(st.x ? { x: { ...st.x } } : {}) };
     if (this.tracked && !this.act[this.tracked]) this.tracked = Object.keys(this.act)[0] || null;
     this.placed = new Map(); // step anchors made this session: chests, shrines, offering spots, lost things
     this.hunters = []; this.huntT = 3; this.acc = 0; this.markAcc = 0; this.busy = false;
@@ -1180,6 +1180,28 @@ export class Quests {
   }
   get tracking() { return false; } // main.js: the story's gold arrow is never handed to a quest (see `follow`)
   step(q) { const st = this.act[q.id]; return st ? q.steps[st.s] : null; }
+  // Parallel objectives: a run of kill / collect steps one after another ("kill deer AND boars") is one set of goals that
+  // count in any order; the quest moves on once every one of them is met. A lone kill / collect step is a set of one.
+  // st.s is the first step of the open set (its count is st.n); the others' kill counts are st.x[index].
+  openSteps(q) {
+    const st = this.act[q.id]; if (!st) return [];
+    const fight = (s) => s && (s.k === 'kill' || s.k === 'collect');
+    let e = st.s + 1; if (fight(q.steps[st.s])) while (fight(q.steps[e])) e++;
+    const out = []; for (let i = st.s; i < e; i++) out.push(i); return out;
+  }
+  countOf(q, i) { const st = this.act[q.id]; return !st ? 0 : i === st.s ? st.n : (st.x?.[i] | 0); }
+  stepMet(q, i) {
+    const s = q.steps[i];
+    if (s?.k === 'kill') return this.countOf(q, i) >= s.n;
+    if (s?.k === 'collect') return this.g.hero.count(s.item) >= s.n;
+    return false;
+  }
+  // the first open objective not yet met (the one the tracker names and the arrow points at), else the first
+  focusOf(q) { const o = this.openSteps(q); return o.find((i) => !this.stepMet(q, i)) ?? o[0]; }
+  checkGroup(q) {
+    const o = this.openSteps(q), s = q.steps[o[0]];
+    if (o.length && (s.k === 'kill' || s.k === 'collect') && o.every((i) => this.stepMet(q, i))) this.advance(q);
+  }
   // ------------------------------------------------------------ level gates (round 22, Roy)
   levelOf(id) { return BY[id]?.lvl ?? 1; }
   // the scroll's Accept is locked under `need` (ui.js questOffer): online a quest she can already take (needOf) shows its
@@ -1292,7 +1314,7 @@ export class Quests {
   advance(q) {
     const st = this.act[q.id]; if (!st) return;
     this.leaveStep(q);
-    st.s++; st.n = 0;
+    st.s = this.openSteps(q).pop() + 1; st.n = 0; delete st.x;
     if (st.s >= q.steps.length) { this.complete(q); return; }
     this.enterStep(q);
     this.g.S.toast(TXQ.updated(this.stepText(q)), 4000); this.g.S.sfx('ui');
@@ -1417,17 +1439,23 @@ export class Quests {
   onKill(e) {
     const g = this.g;
     for (const q of Q) {
-      const s = this.step(q); if (!s) continue;
-      if (s.k === 'kill') {
-        if (s.type ? !isKind(s.type, e) : e.animal) continue; // "any monster" never counts a sheep
-        if (s.night && !g.world.sky.isNight) continue;
-        const c = centreOf(s);
-        if (c && s.r && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > s.r + 40) continue;
-        const st = this.act[q.id]; st.n++;
-        if (st.n >= s.n) this.advance(q); else g.autosave?.();
-      } else if (s.k === 'collect' && e.questHunt === q.id && Math.random() < .45) {
-        g.dropLoot?.(s.item, 1, e.pos.x + .6, e.pos.z + .4); // the hunted ones carry what the quest asks for more often
+      const st = this.act[q.id]; if (!st) continue;
+      let counted = false;
+      for (const i of this.openSteps(q)) { // every open objective counts the kill, in any order
+        const s = q.steps[i];
+        if (s.k === 'kill') {
+          if (this.countOf(q, i) >= s.n) continue; // (a goal already met takes no more)
+          if (s.type ? !isKind(s.type, e) : e.animal) continue; // "any monster" never counts a sheep
+          if (s.night && !g.world.sky.isNight) continue;
+          const c = centreOf(s);
+          if (c && s.r && Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > s.r + 40) continue;
+          if (i === st.s) st.n++; else (st.x ||= {})[i] = (st.x[i] | 0) + 1;
+          counted = true;
+        } else if (s.k === 'collect' && e.questHunt === q.id && (!s.hunt || isKind(s.hunt, e)) && Math.random() < .45) {
+          g.dropLoot?.(s.item, 1, e.pos.x + .6, e.pos.z + .4); // the hunted ones carry what the quest asks for more often
+        }
       }
+      if (counted) { this.checkGroup(q); if (this.act[q.id] === st) g.autosave?.(); }
     }
   }
   // Roy 3.11 ("if you need to kill a specific monster, up to level 20 at least, it should really mark the monster, not only
@@ -1438,9 +1466,12 @@ export class Quests {
   markGoals() {
     const out = [], H = this.g.hero;
     for (const id of Object.keys(this.act)) {
-      const q = BY[id], s = this.step(q); if (!s || !(q.lvl <= MARK_LVL)) continue;
-      if (s.k === 'kill' && s.type?.length && this.act[id].n < s.n) { const c = s.r ? centreOf(s) : null; out.push({ q: id, types: s.type, night: !!s.night, c, r: (s.r || 0) + 40 }); }
-      else if (s.k === 'collect' && s.hunt?.length && (H?.count(s.item) ?? 0) < s.n) out.push({ q: id, types: s.hunt, night: false, c: null, r: 0 });
+      const q = BY[id]; if (!this.step(q) || !(q.lvl <= MARK_LVL)) continue;
+      for (const i of this.openSteps(q)) {
+        const s = q.steps[i];
+        if (s.k === 'kill' && s.type?.length && this.countOf(q, i) < s.n) { const c = s.r ? centreOf(s) : null; out.push({ q: id, types: s.type, night: !!s.night, c, r: (s.r || 0) + 40 }); }
+        else if (s.k === 'collect' && s.hunt?.length && (H?.count(s.item) ?? 0) < s.n) out.push({ q: id, types: s.hunt, night: false, c: null, r: 0 });
+      }
     }
     return out;
   }
@@ -1462,10 +1493,7 @@ export class Quests {
     }
   }
   onDiscover() { this.refreshMarks(); }
-  checkCollect(q) {
-    const s = this.step(q);
-    if (s?.k === 'collect' && this.g.hero.count(s.item) >= s.n) this.advance(q);
-  }
+  checkCollect(q) { this.checkGroup(q); }
   // ------------------------------------------------------------ the marks in the world (round 33, Roy; marks.js)
   // a gold '!' (to take) / '?' (to hand in), a still grey '?' (under way) or a dim '!'+level over each quest-giver near V,
   // and the followed quest's next spot under the big gold "go here" mark: the quest's own, beside the story's, never
@@ -1535,7 +1563,8 @@ export class Quests {
     this.huntT = 5 + Math.random() * 3;
     // a hunting quest keeps a few of its quarry around while V is in its grounds
     for (const id of Object.keys(this.act)) {
-      const q = BY[id], s = this.step(q); if (!s) continue;
+      const q = BY[id]; if (!this.step(q)) continue;
+      const open = this.openSteps(q).filter((i) => !this.stepMet(q, i)), s = q.steps[open[Math.floor(Math.random() * open.length)] ?? this.act[id].s]; // (one of the unmet goals, by turns)
       const types = s.hunt || (s.k === 'kill' ? s.type : null);
       const c = centreOf(s);
       if (!types || !c || !s.r) continue;
@@ -1557,7 +1586,7 @@ export class Quests {
   }
   // ------------------------------------------------------------ where to go
   targetOf(q) {
-    const g = this.g, s = this.step(q);
+    const g = this.g, s = this.step(q) && q.steps[this.focusOf(q)];
     if (!s) return null;
     const pl = (id) => (P(id) ? { x: P(id).x, z: P(id).z } : null);
     if (s.k === 'kill' || s.k === 'collect') {
@@ -1582,7 +1611,7 @@ export class Quests {
     return tg && !tg.inside ? tg : null;
   }
   stepText(q) {
-    const s = this.step(q); if (!s) return null;
+    const s = this.step(q) && q.steps[this.focusOf(q)]; if (!s) return null;
     if (s.k === 'return') {
       const st = this.act[q.id], pl = P(q.giver.place);
       return TXQ.back(st.giver || L('נותן המשימה', 'the quest giver'), pl?.name || L('', ''));
@@ -1590,8 +1619,9 @@ export class Quests {
     return s.text;
   }
   progressOf(q) {
-    const s = this.step(q), st = this.act[q.id]; if (!s || !st) return null;
-    if (s.k === 'kill' || (EXTK.has(s.k) && s.n > 1)) return `${st.n}/${s.n}`;
+    const st = this.act[q.id], fi = st && this.focusOf(q), s = st && q.steps[fi]; if (!s || !st) return null;
+    if (s.k === 'kill') return `${Math.min(s.n, this.countOf(q, fi))}/${s.n}`;
+    if (EXTK.has(s.k) && s.n > 1) return `${st.n}/${s.n}`;
     if (s.k === 'collect') return `${Math.min(s.n, this.g.hero.count(s.item))}/${s.n}`;
     return null;
   }
@@ -1612,10 +1642,16 @@ export class Quests {
   stepsOf(q) {
     const st = this.act[q.id]; if (!st) return [];
     const back = () => TXQ.back(st.giver || L('נותן המשימה', 'the quest giver'), P(q.giver.place)?.name || L('', ''));
-    return q.steps.map((s, i) => ({
-      text: i === st.s ? this.stepText(q) : s.k === 'return' ? back() : s.text,
-      done: i < st.s, cur: i === st.s, progress: i === st.s ? this.progressOf(q) : s.n > 1 && i > st.s ? `0/${s.n}` : null, night: !!s.night,
-    }));
+    const open = this.openSteps(q), fi = this.focusOf(q), many = open.length > 1;
+    return q.steps.map((s, i) => {
+      const inSet = open.includes(i), met = many && inSet && this.stepMet(q, i);
+      const prog = s.k === 'kill' ? `${Math.min(s.n, this.countOf(q, i))}/${s.n}` : s.k === 'collect' ? `${Math.min(s.n, this.g.hero.count(s.item))}/${s.n}` : null;
+      return {
+        text: i === fi ? this.stepText(q) : s.k === 'return' ? back() : s.text,
+        done: i < st.s || met, cur: inSet && !met, night: !!s.night,
+        progress: inSet ? (many ? prog : this.progressOf(q)) : s.n > 1 && i > st.s ? `0/${s.n}` : null,
+      };
+    });
   }
   trackerRows() {
     const ids = Object.keys(this.act).sort((a, b) => (b === this.tracked) - (a === this.tracked));
@@ -1689,7 +1725,7 @@ export class Quests {
   }
   state() {
     const act = {};
-    for (const [id, st] of Object.entries(this.act)) act[id] = { s: st.s, n: st.n, giver: st.giver };
+    for (const [id, st] of Object.entries(this.act)) act[id] = { s: st.s, n: st.n, giver: st.giver, ...(st.x ? { x: { ...st.x } } : {}) };
     return { act, done: [...this.done], tracked: this.tracked, follow: this.follow, tracking: this.follow, guide: this.guide, spots: this.spots };
   }
 }

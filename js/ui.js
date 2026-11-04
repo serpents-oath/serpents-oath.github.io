@@ -1476,7 +1476,7 @@ export function createUI(root) {
     const wz = (q) => [q.x ?? b.x0 + (q.u ?? 0.5) * bw, q.z ?? q.y ?? b.z0 + (q.v ?? 0.5) * bh];
     const P = o.player || { x: b.x0 + bw / 2, z: b.z0 + bh / 2 };
     const [px, pz] = wz(P);
-    const R = o.radius ?? Math.max(bw, bh) / 8, sc = W / 2 / R, rot = o.rotate || 0;
+    const R = o.radius ?? Math.max(bw, bh) / 8, sc = W / 2 / R, rot = 0; // north is always up: the map never turns with the camera (only the player arrow turns)
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = '#cdbb8e'; x.fillRect(0, 0, W, W);
     x.save(); x.translate(W / 2, W / 2); x.rotate(rot); x.scale(sc, sc); x.translate(-px, -pz);

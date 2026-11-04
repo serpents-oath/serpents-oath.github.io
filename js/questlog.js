@@ -331,18 +331,17 @@ export function installBanner(g, ui) {
 // the collect steps' counts as last shown, so a pickup shows only when the count went up (and an item already in the
 // satchel when the quest was taken does not)
 const seen = new Map();
-const stepKey = (q, st) => q.id + ':' + st.s;
 function wrapQuests() {
   const Pr = Quests.prototype; if (Pr._qlWrapped) return; Pr._qlWrapped = true;
   const onItem = Pr.onItem, onKill = Pr.onKill, accept = Pr.accept, advance = Pr.advance;
   // a step entered with items already in hand: that count is where the banner starts from
-  const note = (Qs, q) => { const st = Qs.act[q.id], s = st && q.steps[st.s]; if (s?.k === 'collect' && Qs.g.hero) seen.set(stepKey(q, st), Math.min(s.n, Qs.g.hero.count(s.item))); };
+  const note = (Qs, q) => { const st = Qs.act[q.id]; if (!st) return; for (const i of Qs.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && Qs.g.hero) seen.set(q.id + ':' + i, Math.min(s.n, Qs.g.hero.count(s.item))); } };
   Pr.accept = function (q, npc) { const r = accept.call(this, q, npc); try { note(this, q); } catch { /* */ } return r; };
   Pr.advance = function (q) { const r = advance.call(this, q); try { note(this, q); } catch { /* */ } return r; };
   Pr.onItem = function (id) {
     const pre = [];
     try {
-      for (const [qid, st] of Object.entries(this.act)) { const q = byId(qid), s = q?.steps[st.s]; if (s?.k === 'collect' && s.item === id && s.n > 1) pre.push({ q, s, i: st.s, was: seen.get(stepKey(q, st)) }); }
+      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'collect' && s.item === id && s.n > 1) pre.push({ q, s, i, was: seen.get(q.id + ':' + i) }); } }
     } catch { /* */ }
     const r = onItem.call(this, id);
     try { for (const x of pre) report(this, x, 'item'); } catch (e) { console.warn('questlog banner', e); }
@@ -351,7 +350,7 @@ function wrapQuests() {
   Pr.onKill = function (e) {
     const pre = [];
     try {
-      for (const [qid, st] of Object.entries(this.act)) { const q = byId(qid), s = q?.steps[st.s]; if (s?.k === 'kill' && s.n > 1) pre.push({ q, s, i: st.s, n: st.n }); }
+      for (const qid of Object.keys(this.act)) { const q = byId(qid); for (const i of this.openSteps(q)) { const s = q.steps[i]; if (s?.k === 'kill' && s.n > 1) pre.push({ q, s, i, n: this.countOf(q, i) }); } }
     } catch { /* */ }
     const r = onKill.call(this, e);
     try { for (const x of pre) report(this, x, 'kill', e); } catch (err) { console.warn('questlog banner', err); }
@@ -360,7 +359,7 @@ function wrapQuests() {
 }
 function report(Qs, x, kind, e) {
   const B = banner; if (!B || B.g.quests !== Qs) return;
-  const { q, s, i } = x, st = Qs.act[q.id], moved = !st || st.s !== i;
+  const { q, s, i } = x, st = Qs.act[q.id], moved = !st || !Qs.openSteps(q).includes(i);
   const key = q.id + ':' + i;
   if (kind === 'item') {
     const have = moved ? s.n : Math.min(s.n, Qs.g.hero.count(s.item));
@@ -368,7 +367,7 @@ function report(Qs, x, kind, e) {
     if (!moved && have <= was) return;
     B.show({ key, n: have, of: s.n, name: ITEMS[s.item]?.name || s.text, quest: q.title, icon: iconFor(s.item), done: moved || have >= s.n });
   } else {
-    const n = moved ? s.n : st.n; if (!moved && n <= x.n) return;
+    const n = moved ? s.n : Qs.countOf(q, i); if (!moved && n <= x.n) return;
     B.show({ key, n, of: s.n, name: foeName(e?.type, s), quest: q.title, icon: null, done: moved || n >= s.n });
   }
 }

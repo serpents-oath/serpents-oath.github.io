@@ -282,7 +282,7 @@ if (MODE === 'sim' || MODE === 'all') {
     console.log(`   ${RN[gi]}: dual swords vs mastered 2H sword + shield ${(e1 * 100).toFixed(1)}% | dual axes vs mastered 2H axe + shield ${(e2 * 100).toFixed(1)}% | spear+shield vs mastered sword+shield ${((res['m_spear2' + gi].f.edps / res['m_sword2' + gi].f.edps - 1) * 100).toFixed(1)}%`);
     ok(e1 >= .14 && e1 <= .21, `${RN[gi]} dual swords +15-20% (measured ${(e1 * 100).toFixed(1)}%)`);
     ok(e2 >= .09 && e2 <= .16, `${RN[gi]} dual axes +10-15% (measured ${(e2 * 100).toFixed(1)}%)`);
-    ok(res['dualAxe' + gi].f.avgHit > res['dualSword' + gi].f.avgHit && res['dualAxe' + gi].f.hits < res['dualSword' + gi].f.hits, `${RN[gi]} dual axes: heavier hits, slower cadence than dual swords`);
+    ok(Math.abs(res['dualAxe' + gi].f.hits / res['dualSword' + gi].f.hits - 1) <= .05, `${RN[gi]} dual axes and dual swords share one cadence (small-fixes: every combo is as long as three bow shots)`);
     ok(res['m_sword2' + gi].f.avgHit > res['dualSword' + gi].f.avgHit && res['m_axe2' + gi].f.avgHit > res['dualAxe' + gi].f.avgHit, `${RN[gi]} mastered two-handers hit harder per blow than the pairs`);
     for (const k of Object.keys(LO)) ok(res[k + gi].f.dup === 0 && res[k + gi].f.hits === res[k + gi].f.swingsLanded, `${RN[gi]} ${k}: one registered hit per landed blow`, res[k + gi].f);
   }

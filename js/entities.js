@@ -7,7 +7,7 @@ import { audio } from './audio.js';
 import { makeWeapon, makeGearModel, WEAPONS, GEAR, hasShield, forgedWeapon } from './weapons.js';
 import { swingDamage, scaleMonster, MAX_LEVEL } from './rpg.js';
 import { underLevelMul } from './pacing.js';
-import { ATK_SLOW } from './catalog.js'; // v31 T5: normal attacks 30% slower
+import { ATK_SLOW, paceOf } from './catalog.js'; // v31 T5: normal attacks 30% slower
 import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
 import { animLod } from './animlod.js';
@@ -229,7 +229,7 @@ export class Player extends Actor {
   startMove(st, i, ctl, mv, moving, cm = 1) {
     const M = this.move = cm > 1 ? st.heavy : st.steps[i];
     this.combo = i; this.charged = cm > 1; this.chargeMul = cm; this.block = false;
-    this.atk = 0; this.hitIx = 0; this.atkSp = (this.W.speed || 1) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
+    this.atk = 0; this.hitIx = 0; this.atkSp = paceOf(this.W) / (cm > 1 ? 1 : ATK_SLOW); this.atkDur = M.dur / this.atkSp; this.chainAt = M.h[M.h.length - 1][0] + .12; // (v31 T5: a normal move x1.3 long)
     this.atkQ = cm > 1 ? 0 : Math.max(0, (this.atkQ || 0) - 1); this.atkBuf = this.atkQ > 0 ? this.atkDur + .35 : 0; // a second queued press waits out this move
     if (moving && !ctl.aim) this.facing = Math.atan2(mv.x, mv.y);
     if (ctl.aim) this.faceTo(ctl.aim);
