@@ -90,3 +90,13 @@ More in `ENGINE.md`.
 - Older focused docs: `ENGINE.md` (game object API), `DESIGN.md` (art direction, module contracts),
   `PROGRESSION.md` (levels/EXP math), `server/README.md`, `docs/launcher-architecture.md`, `docs/skills-rework.md`,
   `hercules/README.md`. Update the relevant one when you change that system; record changes in `CHANGE_LEDGER.md`.
+
+## Studio tools
+- Skills (`.claude/skills/`): `/studio-start`, `/feature`, `/bugfix`, `/architecture-review`, `/performance-audit`,
+  `/visual-review`, `/gameplay-review`, `/regression-test`, `/release-check` (only when the client asks for a build),
+  `/documentation-update`; vetted external: `threejs-performance`, `threejs-shaders`, `supabase-postgres-best-practices`.
+  Catalog and provenance: `Documentation/AI_SKILLS_CATALOG.md`.
+- Agents (`.claude/agents/`): technical-architect, gameplay-engineer, rendering-performance-engineer,
+  online-backend-engineer, ui-ux-techart, qa-release-engineer. Use the fewest that help; the lead integrates and verifies.
+- Live dashboard: opens on session start (http://127.0.0.1, see `Documentation/STUDIO_DASHBOARD.md`). Set milestones
+  with `node .claude/studio-dashboard/update-state.js milestone "<task>" <phase> [pct]`; percentages are estimates.
