@@ -1946,7 +1946,7 @@ const TRADE_WHERE = {
 // its places that is SPACE (m) clear of the ones already given (the smith's forge, the temple keeper, the stalls' keepers);
 // with none clear, the next free plaza spot, else a step aside from its first choice. S.tradeAt keeps the answer.
 export const SPACE = 2; // m between two people who keep one spot
-const SPACE_REST = 1.3; // m between a townsman at rest and anyone else standing
+const SPACE_REST = 1.4; // m between a townsman at rest and anyone else standing
 const TRADE_SEAT = ['priest', 'weaponsmith', 'armourer', 'trader', 'alchemist', 'crafter'];
 function tradeChoices(S, role) {
   const sp = S.spots, st = sp.stalls, nM = S.folk.reduce((n, f) => n + (f.role === 'merchant'), 0), last = st.length - 1;
@@ -2354,7 +2354,7 @@ class Townsfolk {
       if (Math.hypot(q.x - x, q.z - z) < gap) return true;
     }
     const own = S.spots && this.homeSpot(npc); // (the smith's anvil and a merchant's own stall are theirs to stand at)
-    if (S.spots && keptSpots(S).some((q) => q !== own && Math.hypot(q.x - x, q.z - z) < gap)) return true;
+    if (S.spots && keptSpots(S).some((q) => q !== own && Math.hypot(q.x - x, q.z - z) < Math.max(gap, 1.6))) return true; // (a trade, with the sign at her side, wants a little more room)
     return this.others(S).some((q) => Math.hypot(q.x - x, q.z - z) < Math.max(gap, q.r || 0));
   }
   // a kept spot that the buildings, once up, show to be inside a solid (Pella's and Delphi's temple keeper stood in the citadel's
@@ -2374,7 +2374,7 @@ class Townsfolk {
     const C = this.g.world.collide, own = this.homeSpot(npc);
     // (a spot inside a solid, a chat's middle in a stall, is never reached: the walk ends pressed to its edge, where the stall's
     // keeper steps out too. Her own spot, a seat, is hers however it stands)
-    if (!this.taken(npc, spot.x, spot.z) && (spot.sit || spot === own || !C.blocked(spot.x, spot.z, .3))) return spot;
+    if (!this.taken(npc, spot.x, spot.z) && (spot.sit || own && Math.hypot(spot.x - own.x, spot.z - own.z) < .05 || !C.blocked(spot.x, spot.z, .3))) return spot;
     if (spot.sit) return null;
     const a0 = (hashStr(npc.id) % 360) * Math.PI / 180;
     for (const d of [1.4, 2, 2.6]) for (let k = 0; k < 8; k++) {
@@ -2404,7 +2404,7 @@ class Townsfolk {
     const stay = (spot, mode, d0, d1) => this.goTo(npc, spot, mode, d0 + R() * (d1 - d0));
     const Bh = archetype(role).behavior, busy = R() < (Bh.share ?? 0) ? 'work' : 'idle'; // round 33 (NPC): the role's work loop at its spot, part of the time (npcs.js)
     if (role === 'smith' && sp.forge && r < .72 && stay(sp.forge, 'work', 10, 22)) return;
-    if (role === 'merchant' && sp.stalls[npc.f.i] && r < .8 && stay(sp.stalls[npc.f.i].back, busy, 10, 24)) return;
+    if (role === 'merchant' && sp.stalls[npc.f.i] && stay(sp.stalls[npc.f.i].back, busy, 10, 24)) return; // (Roy 04.11: always at her stall: off on errands she came back wedged against its edge, in someone's place)
     // the trades never leave their spot, day or night, so V always finds them in the same place
     if (SHOP_ROLES.has(role) || role === 'acolyte') { const h = this.homeSpot(npc); if (h && this.goTo(npc, { x: h.x, z: h.z, ry: h.ry }, busy, 20 + R() * 20)) return; npc.mode = 'idle'; npc.t = 4; return; }
     if (role === 'guard') { const h = r < .7 ? this.homeSpot(npc) : this.post(npc, 1); if (h && this.goTo(npc, { ...h }, r < .7 ? 'work' : 'idle', r < .7 ? 18 + R() * 20 : 6 + R() * 6)) return; }
@@ -2548,9 +2548,13 @@ class Townsfolk {
         n.rig.root.userData.rbLazy = n.asleep; // (rigbatch.js: the ones that hold still are checked every 16th frame)
       }
       for (const n of this.awake) if (this.keeps(n) && !n.inside && n.mode !== 'walk' && !n.talking) this.unwall(n);
-      // (Roy 04.11) whoever still finds themselves at rest in someone's place (they came while that one was away, or stopped short
-      // on the way) chooses again now, and goes somewhere clear
-      for (const n of this.awake) if (!this.keeps(n) && !n.hidden && !n.talking && n.mode !== 'walk' && n.mode !== 'sit' && this.taken(n, n.pos.x, n.pos.z)) n.t = Math.min(n.t, .05);
+      // (Roy 04.11) whoever still finds themselves at rest in someone's place chooses again now; one wedged there, against a
+      // stall or a wall with no way out, steps to the nearest clear place beside it
+      for (const n of this.awake) {
+        if (this.keeps(n) || n.hidden || n.talking || n.mode === 'walk' || n.mode === 'sit' || !this.taken(n, n.pos.x, n.pos.z)) { n.kicked = 0; continue; }
+        if ((n.kicked = (n.kicked || 0) + 1) < 3) { n.t = Math.min(n.t, .05); continue; }
+        const f = this.freeAt(n, { x: n.pos.x, z: n.pos.z, ry: n.facing }); if (f && f !== n.spot) { n.pos.set(f.x, g.world.ground(f.x, f.z), f.z); n.kicked = 0; if (n.spot) n.spot.occ = null; n.spot = null; }
+      }
     }
     // new villagers. Roy 27.10 (stutters on the way into a town): building one takes 10-50 ms, and a town's twenty came one
     // per frame, so the frames ran slow for the whole approach. A town still far ahead (they come alive 85 m out) now has
