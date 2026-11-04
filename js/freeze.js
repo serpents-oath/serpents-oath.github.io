@@ -16,6 +16,7 @@ function same(o, a, k) { const p = o.position, q = o.quaternion, s = o.scale; re
 // a character rig (rigbatch.js) learns which of its parts move by watching them, and a part with its matrix frozen would
 // read to it as one set by hand (moving): a rig is never frozen, and one batched after its feature froze is thawed first
 const FROZEN = new WeakMap(); // node -> its record
+export const isFrozen = (o) => FROZEN.has(o); // (shadowmerge.js: only what is frozen is merged for the shadow pass)
 const underRig = (o, top) => { for (let a = o; a; a = a.parent) { if (a.userData.rb) return true; if (a === top) return false; } return false; };
 export function thawTree(root) {
   root.traverse((o) => {

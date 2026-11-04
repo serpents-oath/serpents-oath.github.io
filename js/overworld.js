@@ -10,6 +10,7 @@ import { Ice } from './ice.js';
 import { FarLand } from './farland.js';
 import { Skyline } from './skyline.js';
 import { Freezer } from './freeze.js';
+import { attachShadowMerge } from './shadowmerge.js';
 
 const SURF = {
   [T.B.SEA]: 'sand', [T.B.BEACH]: 'sand', [T.B.MEADOW]: 'grass', [T.B.OLIVE]: 'grass', [T.B.FOREST]: 'leaves', [T.B.PINE]: 'leaves',
@@ -39,6 +40,7 @@ export class World {
     this.features = []; this.live = new Set(); this.realm = null; this.surfaces = [];
     this.buildQueue = 0;
     this.freezer = new Freezer(); // cores (Roy 29.10): the still parts of the sites and towns keep their matrices (freeze.js)
+    attachShadowMerge(this.freezer); // GPU pass (04.11): and their still casters draw the shadow map merged (shadowmerge.js)
   }
   // ---------------------------------------------------------------- queries
   ground(x, z) { if (this.realm) return this.realm.ground(x, z); const d = T.deckAt(x, z); return d != null ? Math.max(d, this.chunks.ground(x, z)) : this.chunks.ground(x, z); }
