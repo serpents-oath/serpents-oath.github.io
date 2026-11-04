@@ -35,6 +35,7 @@ three.js and `@supabase/supabase-js` 2.117.3 are vendored in `js/`.
 - **Does:** low-res render target + post (depth outline, banded colour, Bayer dither, vignette); procedural toon rigs.
 - **Files:** `render.js`, `models.js` (primitives, `mat()`, `humanoid`, `animateRig`), `cast.js`, `pxart.js`/`pxfx.js`,
   `rigbatch.js` (merges rig parts to cut draw calls), `viewcull.js`, `animlod.js`, `seethru.js` (occluder translucency),
+  `shadowmerge.js` (frozen casters merged for the shadow pass only), `fxbatch.js` (particles as one instanced mesh),
   `wingflex.js`, `posevar.js`, `display.js`/`vsync.js`, `perfhud.js` (F3 overlay).
 - **Risks:** performance is CPU-bound on render submission (F3 on the client's PC: town ~10-13 ms render CPU, GPU 6-8 ms).
   Real-GPU behaviour of the atlas is unverified (sandbox renders with SwiftShader).

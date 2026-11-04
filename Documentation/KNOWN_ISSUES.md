@@ -11,7 +11,7 @@ Unresolved issues with evidence. Priority: P0 critical · P1 high · P2 normal �
 | K4 | P3 | `tests/online_authority.mjs` flaky at double monster density | Intermittent | Since v37's 2x monsters. |
 | K5 | P3 | `tests/online_progress.mjs` "jump to 300" case needs `realtime.send`, missing in the local stack | Run locally | Environment gap, not a known product bug. |
 | K6 | P2 | Drop mix of other jobs' items is uneven | Client/lead observation | Needs measurement (drop sim) before tuning `js/drops.js` / online drops. |
-| K7 | P1 | Performance is CPU-bound on main-thread render submission | Client's F3: town ~10-13 ms render CPU, GPU 6-8 ms | Ongoing perf work (`rigbatch.js`, `viewcull.js`). GPU brief queued. |
+| K7 | P1 | Performance is CPU-bound on main-thread render submission | Client's F3: town ~10-13 ms render CPU, GPU 6-8 ms | Ongoing perf work (`rigbatch.js`, `viewcull.js`, GPU pass: `shadowmerge.js`, `fxbatch.js`, see-through cost). Needs the client's F3 on the `gpu-pass` build. |
 | K8 | P2 | Real-GPU behaviour of the texture atlas is unverified | Sandbox uses SwiftShader | Needs a check on the client's PC (F3 + Copy). |
 | K9 | P2 | Controller overhaul + side menu untested on a real pad | Only `tests/gamepad.mjs` (emulated) | Unreleased on master. |
 | K10 | P3 | Terms/Privacy still mention Facebook sign-in | `js/online/legal.js`, `launcher/app/ui/legal.js` | Client's legal call; do not change without him. Code comments in `js/online/client.js` also mention it. |
