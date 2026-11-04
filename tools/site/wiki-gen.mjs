@@ -1,7 +1,7 @@
 // Builds the website's wiki data from the running game: wiki/data.json and the pictures in wiki/img/ (monster, NPC and
 // mount portraits, item and skill icons, the world map), all drawn by the game's own renderer.
 //
-//   node tools/site/wiki-gen.mjs --site /path/to/serpents-oath.github.io [--port 8976] [--no-portraits] [--no-icons] [--no-online]
+//   node tools/site/wiki-gen.mjs --site /path/to/serpents-oath.github.io [--port 8976] [--no-portraits] [--no-icons] [--no-online] [--no-sources]
 //
 // The campaign is read in one page; the BETA ONLINE jobs (and the online bestiary's numbers) in a second page in online mode
 // (wiki-extract.js extractOnline), written to data.online and marked online only on the site.
@@ -35,7 +35,7 @@ try {
     await openGame(op, PORT, 'play=1&nohow=1&nosave=1&gfx=high&god=1&lang=en&mode=online&lvl=40&story=ch2&place=elaia&hour=11');
     console.log(`online game loaded in ${((Date.now() - t1) / 1000) | 0}s; extracting the jobs...`);
     op.setDefaultTimeout(0);
-    const r2 = await op.evaluate(async (o) => { const X = await import('/tools/site/wiki-extract.js'); return X.extractOnline(o); }, { portraits: !A['no-portraits'], icons: !A['no-icons'] });
+    const r2 = await op.evaluate(async (o) => { const X = await import('/tools/site/wiki-extract.js'); return X.extractOnline(o); }, { portraits: !A['no-portraits'], icons: !A['no-icons'], skipIds: (res.data.items || []).map((x) => x.id) });
     if (oerr.length) console.log(`online page errors: ${oerr.length}`);
     const O = r2.data.online, MS = O.monsterStats || {};
     for (const m of res.data.onlineMonsters || []) if (MS[m.id]) { m.stats = MS[m.id]; m.hpMul = O.hpMul; }
@@ -64,4 +64,9 @@ fs.writeFileSync(path.join(OUT, 'data.json'), json);
 console.log(`wiki/data.json ${kb(json.length)}, ${Object.keys(res.images).length} pictures ${kb(bytes)} in wiki/img/`);
 console.log('counts', JSON.stringify(res.data.counts)); // (onlineMonsters / onlineRegions: the online bestiary, each species at its one level in its home region: data.onlineMonsters)
 if (res.data.warnings?.length) console.log(`warnings (${res.data.warnings.length}):\n  ` + res.data.warnings.slice(0, 40).join('\n  '));
+// where each job skill is learned and the lessons' quest items: the second step (wiki-skill-sources.mjs), run here so one command rebuilds the whole wiki data
+if (!A['no-sources']) {
+  const { execFileSync } = await import('child_process'), { GAME } = await import('./common.mjs');
+  console.log(execFileSync('node', [path.join(path.dirname(new URL(import.meta.url).pathname), 'wiki-skill-sources.mjs'), GAME, path.join(OUT, 'data.json')], { encoding: 'utf8' }).trim());
+}
 console.log(`done in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
