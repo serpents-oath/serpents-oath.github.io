@@ -12,6 +12,7 @@ import { pxRig } from './render.js';
 import { batchRig } from './rigbatch.js';
 import { animLod } from './animlod.js';
 import { pxify, fxRamp, fxCount } from './pxfx.js';
+import { ParticleBatch, FXINST } from './fxbatch.js';
 import { t } from './i18n.js';
 import { L } from './text.js';
 import { isOnline } from './mode.js';
@@ -83,14 +84,20 @@ export class Particles {
   constructor(scene) {
     this.scene = scene; this.pool = []; this.live = [];
     this.geo = new THREE.BoxGeometry(1, 1, 1);
+    // GPU pass (04.11): drawn as one instanced mesh (fxbatch.js), not one mesh and draw call each; ?nofxinst: as before
+    this.batch = FXINST ? new ParticleBatch(scene, this.geo) : null; this.ids = 0;
+    if (this.batch) this.batch.set(this.live);
   }
   // returns how many it threw (fewer on the low tier), newest last in this.live
   spawn(pos, n, opts = {}) {
     n = fxCount(n);
     for (let i = 0; i < n; i++) {
       let p = this.pool.pop();
-      if (!p) { p = new THREE.Mesh(this.geo, pxify(new THREE.MeshBasicMaterial({ color: '#fff', transparent: true }))); this.scene.add(p); }
-      if (p.parent !== this.scene) this.scene.add(p);
+      if (this.batch) { if (!p) p = { id: this.ids++, visible: true, z: 0, position: new THREE.Vector3(), scale: new THREE.Vector3(1, 1, 1), material: { color: new THREE.Color('#fff'), opacity: 1 }, userData: null }; } // (a particle of the batch: what the drawing reads)
+      else {
+        if (!p) { p = new THREE.Mesh(this.geo, pxify(new THREE.MeshBasicMaterial({ color: '#fff', transparent: true }))); this.scene.add(p); }
+        if (p.parent !== this.scene) this.scene.add(p);
+      }
       const hex = opts.colors ? opts.colors[i % opts.colors.length] : opts.color || '#fff';
       p.visible = true; p.material.color.copy(fxRamp(hex)[3]); p.material.opacity = 1;
       const s = (opts.size || .14) * (.6 + Math.random() * .8); p.scale.setScalar(s);
@@ -111,7 +118,7 @@ export class Particles {
       p.material.opacity = Math.min(1, k * 2);
     }
   }
-  clear() { for (const p of this.live) { p.visible = false; this.pool.push(p); } this.live = []; }
+  clear() { for (const p of this.live) { p.visible = false; this.pool.push(p); } this.live.length = 0; }
 }
 
 // ---------------- base actor ----------------
